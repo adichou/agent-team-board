@@ -192,9 +192,8 @@ function f_writeViewSnapshot(project, snap) {
   } catch (error) { console.debug('board：视图快照写入失败（存储不可用），放弃记忆', error); }
 }
 
-// 快照落盘（单一写者）：各交互挂点（切模块/筛选/抽屉/页签/搜索/任务页签/目录/文件/讨论事件）
+// 快照落盘（单一写者）：各交互挂点（切模块/筛选/抽屉/页签/搜索/任务页签等）
 // 经 View 即时调用；项目切换收口（switchProject）亦经此以重置后的默认态覆盖新项目快照。
-// 讨论模块状态经 atb:oncall-state 事件驱动（oncall.js 内部 state 不外露，同 atb:open-req 先例）。
 export function i_saveViewSnapshot(components) {
   const snap = f_buildViewSnapshot(components);
   if (snap) f_writeViewSnapshot(components.state.project, snap);
@@ -220,26 +219,15 @@ function f_buildViewSnapshot(components) {
     globalStatus: state.global.statusFilter,
     globalKind: state.global.kindFilter,
     globalQ: state.global.q || '',
-    oncall: window.pkg_ATBOncall?.snapshot?.() || null,
-    // REQ-20260910-019：营销模块浏览态（页签 / 选中版本；表单草稿与未保存内容不进快照）
-    marketing: window.pkg_ATBMarketing?.snapshot?.() || null,
-    // REQ-20260910-029：发布模块浏览态（选中运行 / 页签 / 筛选）
-    release: window.pkg_ATBRelease?.snapshot?.() || null,
     // REQ-20260913-001：构建模块浏览态（子页签 / 选中版本 / 当前分支）
     build: window.pkg_ATBBuild?.snapshot?.() || null,
-    files: state.banner.layers.length ? {
-      layers: state.banner.layers,
-      activeFile: state.banner.activeFile,
-      mdSource: !!state.banner.mdSource,
-    } : null,
   };
 }
 
 // REQ-20261007-001：主页面board交互流程，View 注入输入收集与展示回调。
 function f_createBoardInteractionActions(components) {
   const {
-    HIDDEN_VIEWS = new Set(),
-    VIEWS = ['status','oncall','build','runs','files','marketing','release','commands','settings'],
+    VIEWS = ['status','build','runs','commands','settings'],
     TASK_PANES = [{key:'overview'},{key:'queue'},{key:'prompt'},{key:'records'}],
     restoreSearchInput, restoreGlobalSearchInput, restoreModule, openDrawer, activateDrawerTab,
     clearSearchInput,
@@ -253,7 +241,6 @@ function f_createBoardInteractionActions(components) {
     refreshGlobal,
     refreshCronTasks,
     refreshHolds,
-    refreshReqDiscussions,
     refreshSummary,
     refreshTranslate,
     renderBatchDrawer,
@@ -287,8 +274,7 @@ function f_createBoardInteractionActions(components) {
     clearSearchInput();
     syncSearchClearBtn();
     window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：清空后的空关键词进入快照
-    // 讨论/任务/构建为前端过滤：清空即时恢复全量
-    if (state.view === 'oncall') window.pkg_ATBOncall?.setQuery('');
+    // 任务/构建为前端过滤：清空即时恢复全量
     if (state.view === 'build') window.pkg_ATBBuild?.setQuery('');
     // BUG-20261102-009：任务页开发批次与 AI 分析面板都在渲染时消费搜索词（REQ-20260907-004
     // 前端过滤），任一批次数据在场即重绘任务抽屉恢复全量并清对应轮询签名；此前只认
@@ -309,13 +295,8 @@ function f_createBoardInteractionActions(components) {
     s.error = null; // 新一轮搜索开始：上一次失败说明不再保留（重试成功的口径一致）
     syncSearchClearBtn();
     window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：关键词落定即进入快照（结果不进快照，恢复后按模块重新解释）
-    // REQ-20260907-004：讨论按标题/编号前端过滤；任务按编号/标题/执行器前端过滤，不发 API；
+    // REQ-20260907-004：任务按编号/标题/执行器前端过滤，不发 API；
     // REQ-20260913-001：构建按版本名 / 单号前端过滤，不发 API
-    if (state.view === 'oncall') {
-      window.pkg_ATBOncall?.setQuery(q);
-      renderSearchHits();
-      return;
-    }
     if (state.view === 'build') {
       window.pkg_ATBBuild?.setQuery(q);
       renderSearchHits();
@@ -391,14 +372,6 @@ function f_createBoardInteractionActions(components) {
       // REQ-20261030-001：定时任务随主轮询刷新（任务模块页 / 全局面板在途时拉取；签名剪枝；
       // 运行中提示、结果区、任务行徽标随数据变化重绘）
       if (b?.initialized && (state.view === 'runs' || state.global.open)) await refreshCronTasks?.();
-      // REQ-20260907-001：Oncall 咨询视图随主轮询刷新（内部按签名去重；codex 回传后状态自动流转）
-      if (state.view === 'oncall') await window.pkg_ATBOncall?.poll(project);
-      // REQ-20260908-022：需求抽屉「需求讨论」区块随主轮询刷新（讨论状态不在 /api/board 响应内）；
-      // REQ-20260909-013：讨论模块暂隐藏——隐藏态不发起讨论相关请求（机制保留待恢复）
-      if (!HIDDEN_VIEWS.has('oncall') && state.drawer.id && state.drawer.item?.type === 'requirement') await refreshReqDiscussions();
-      // REQ-20260909-003：文档讨论区块随主轮询刷新（内部按签名去重；发布标记出现后自动展示纪要与草稿）；
-      // REQ-20260909-013：同上，隐藏态不发起 /api/req-disc 请求
-      if (!HIDDEN_VIEWS.has('oncall') && state.drawer.id && state.drawer.item?.type === 'requirement') await window.pkg_ATBReqDisc?.refresh();
       // REQ-20260906-024：待处理记录随主轮询刷新（顶栏徽标 + 卡片标记 + Codex 面板待处理区）
       const pendingChanged = await refreshCodexPending();
       if (pendingChanged && state.batch.open && state.batch.mode === 'codex') renderBatchDrawer();
@@ -432,25 +405,8 @@ function f_createBoardInteractionActions(components) {
       state.global.q = snap.globalQ;
       restoreGlobalSearchInput(snap.globalQ);
     }
-    // 讨论模块：委托 oncall.js 落位（filter/详情/页签）；讨论已删时其内部静默回列表
-    // REQ-20260909-013：讨论模块暂隐藏——跳过其快照落位（不发起讨论内部请求；恢复后照常恢复）
-    if (!HIDDEN_VIEWS.has('oncall') && snap.oncall && typeof snap.oncall === 'object') await restoreModule('oncall', snap.oncall);
-    // REQ-20260910-019：营销模块浏览态（页签 / 选中版本）——暂存待 enter 时数据到位后落位
-    if (snap.marketing && typeof snap.marketing === 'object') restoreModule('marketing', snap.marketing);
-    // REQ-20260910-029：发布模块浏览态——暂存待 enter 时数据到位后落位（运行已删则回落列表）
-    if (snap.release && typeof snap.release === 'object') restoreModule('release', snap.release);
     // REQ-20260913-001：构建模块浏览态——暂存待 enter 时数据到位后落位（版本已删则回落列表）
     if (snap.build && typeof snap.build === 'object') restoreModule('build', snap.build);
-    // 文件模块：层栈与当前文件暂存，initFileBoard 首次初始化时逐层展开消费（失效逐层回落）
-    // REQ-20260909-013：文件模块暂隐藏——跳过其快照层栈落位（隐藏期间不初始化文件横幅；恢复后照常）
-    if (!HIDDEN_VIEWS.has('files') && snap.files && Array.isArray(snap.files.layers) && snap.files.layers.length) {
-      const layers = snap.files.layers.filter((p) => typeof p === 'string');
-      if (layers.length) {
-        state.banner.restoredLayers = layers;
-        state.banner.restoredFile = typeof snap.files.activeFile === 'string' ? snap.files.activeFile : null;
-        if (state.banner.restoredFile) state.banner.mdSource = !!snap.files.mdSource; // md 渲染/源码态随快照
-      }
-    }
     // 需求抽屉：条目仍存活才重开（刷新间隙被删 → 静默保持空态，不触发 refreshDrawer 的报错 toast）；
     // 页签失效（文档被删）由 activateDrawerTab 内 drawerTabValid 回落「基本信息」
     if (snap.drawer && typeof snap.drawer.id === 'string'

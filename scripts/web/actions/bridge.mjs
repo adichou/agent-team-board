@@ -5,7 +5,6 @@
 // 各域对象通过 i_ 具名导出在包内聚合，由桥接层挂载到既有页面通道。
 import { i_appActions as app } from './app.mjs';
 import { i_applicationActions as application } from './application.mjs';
-import { i_filesActions as files } from './files.mjs';
 import { i_projectActions as project } from './project.mjs';
 import { i_boardActions as board } from './board.mjs';
 import { i_itemsActions as items } from './items.mjs';
@@ -14,13 +13,9 @@ import { i_tasksActions as tasks } from './tasks.mjs';
 import { i_confirmsActions as confirms } from './confirms.mjs';
 import { i_settingsActions as settings } from './settings.mjs';
 import { i_gitActions as git } from './git.mjs';
-import { i_releaseActions as release } from './release.mjs';
 import { i_dispatchActions as dispatch } from './dispatch.mjs';
-import { i_marketingActions as marketing } from './marketing.mjs';
 import { i_buildActions as build } from './build.mjs';
 import { i_commandsActions as commands } from './commands.mjs';
-import { i_discussionActions as discussion } from './discussion.mjs';
-import { i_reqDiscussionActions as reqDiscussion } from './reqDiscussion.mjs';
 
-window.ATBActions = { application, app, files, project, board, items, holds, tasks, confirms, settings, git, release, dispatch, marketing, build, commands, discussion, reqDiscussion };
+window.ATBActions = { application, app, project, board, items, holds, tasks, confirms, settings, git, dispatch, build, commands };
 window.dispatchEvent(new Event('atb:actions-ready'));

@@ -42,8 +42,8 @@ Node 项目启用测试入口检查时，分析与开发按 [测试入口与分�
         ├── config.json                # 按日重置的全局计数器（需求、Bug 各一；Bug 全局唯一）
         ├── .locks/                    # 认领锁与实施互斥锁
         ├── dispatch/ refine/ commits/ confirms/ holds/   # 执行账本
-        ├── tasks/ discussions/ oncall/ builds/ releases/ # 模块设置与运行记录
-        └── README.md / test-runs/ / test-audits/ / marketing/ …
+        ├── tasks/ builds/ releases/ test-runs/ …         # 模块设置与运行记录
+        └── README.md / test-runs/ / test-audits// …
 ```
 
 - **用户数据 / 应用数据分离（REQ-20260916-007）**：条目文档整目录提交进 git；运行数据（状态、计数器、锁、账本、设置）只在本地、不跨设备同步。**单设备约束**：`runtime/` 不跨设备同步，条目状态与单号计数器以本地文件为准，多设备使用不在支持范围。旧布局（`docs/agent-team-board/`）项目用 `$ATB migrate` 或 Status Board 设置页「数据布局迁移」一键迁移。

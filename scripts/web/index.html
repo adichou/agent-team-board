@@ -28,13 +28,9 @@
         <span id="dataDir" class="path"></span>
       </div>
     </div>
-    <!-- REQ-20260910-012：模块页签（讨论 → 需求 → 任务 → 文件 → 营销，设置为末位辅助入口）上移并入顶栏；
-         REQ-20260910-019：营销模块插在「文件」与「设置」之间；
-         REQ-20260910-029：发布模块插在「营销」与「设置」之间（Git 远端 / Apple App Store 发布流水线）；
-         REQ-20260909-013：「讨论（oncall）」「文件（files）」入口暂态隐藏（非删除：数据与服务端零改动，
-         app.js HIDDEN_VIEWS 统一兜底旧深链与间接入口回落需求模块；恢复步骤见条目 design.md）；
-         REQ-20260911-002：「营销（marketing）」「发布（release）」入口同口径暂态隐藏（模块源码与
-         #marketingView / #releaseView 容器、服务端接口与数据零改动；恢复步骤见条目 design.md） -->
+    <!-- 模块页签上移并入顶栏（REQ-20260910-012）。REQ-20261201-005：讨论、文件、营销、发布四个
+         隐藏模块连同其容器（#oncallView / #fileView / #marketingView / #releaseView）一并删除；
+         旧深链 ?view=oncall|files|marketing|release 由 setView 的 VIEWS 白名单回落需求模块 -->
     <nav class="module-nav" aria-label="模块导航">
       <button type="button" class="view-tab active" data-view="status">需求</button>
       <!-- REQ-20260913-001 构建模块；REQ-20260920-003 入口更名为「发布」（版本计划 → 关联 → 文档 → 合并 → 正式发布） -->
@@ -189,21 +185,23 @@
     <label><input type="radio" name="reqSort" data-sort="id-asc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>单号</span></label>
   </div>
 
-  <!-- REQ-20260906-007：目录树改横幅呈现（面包屑 + 分层横幅条带），文件内容占满剩余高度。
-    REQ-20260910-009：文件搜索命中统一在 #searchFeedback 呈现，横幅保持模块原有内容不再被替代 -->
-  <section id="fileView" class="file-view hidden">
-    <div id="fileBanner" class="file-banner">
-      <nav id="fileCrumb" class="file-crumb" aria-label="当前目录路径"></nav>
-      <div id="bannerStack" class="banner-stack" aria-label="目录分层横幅"></div>
-    </div>
-    <article id="fileViewer" class="file-viewer"><p class="muted">点击上方横幅中的文件查看内容（md 默认渲染可切源码、图片直接预览、其余语法高亮；点击行号复制「路径:行号」便于在讨论对话框中引用）</p></article>
-  </section>
 
-  <!-- REQ-20260909-004 开放式讨论模块（重构自 REQ-20260907-001 讨论看板；沿用 ASK 序列兼容旧数据）：
-       两态筛选 + 宽屏左右分栏 + 窄屏详情覆盖（结构复用需求模块 req-split），内容动态渲染于 oncall.js -->
-  <section id="oncallView" class="disc-view hidden" aria-label="讨论看板"></section>
 
   <div id="oncallLightbox" class="oncall-lightbox hidden" title="点击任意处关闭放大图"><img alt="放大查看"></div>
+  <!-- REQ-20261201-005：灯箱关闭交互原在 oncall.js（已随讨论模块删除），迁入保留侧：
+       点击任意处 / Escape 关闭（附件截图与文档图片放大共用） -->
+  <script>
+    (function () {
+      'use strict';
+      var lb = document.getElementById('oncallLightbox');
+      if (!lb) return;
+      lb.addEventListener('click', function () { lb.classList.add('hidden'); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        if (!lb.classList.contains('hidden')) lb.classList.add('hidden');
+      });
+    })();
+  </script>
 
   <!-- REQ-20260907-004 任务模块：集中呈现任务轮次、队列、执行记录与对应操作（页面化，不再用抽屉遮罩） -->
   <section id="runsView" class="runs-view hidden" aria-label="任务">
@@ -215,15 +213,7 @@
        内容动态渲染于 commands.js（服务端白名单校验 + 参数数组传递 + --dir 绑定当前项目） -->
   <section id="commandsView" class="commands-view hidden" aria-label="命令"></section>
 
-  <!-- REQ-20260910-019 营销模块：概览 / 定位与定价 / 渠道与行动 / 效果与复盘四页签，
-       后两页由关联需求（020 / 021）交付，当前禁用并标注暂不可用；
-       内容动态渲染于 marketing.js（营销档案初始化由用户点击触发，未建立前显示引导） -->
-  <section id="marketingView" class="marketing-view hidden" aria-label="营销"></section>
 
-  <!-- REQ-20260910-029 发布模块：运行列表 / 运行详情分栏 + 阶段进度 + 四页签 + 新建侧拉面板，
-       内容动态渲染于 release.js（Git 七阶段 / Apple 八阶段；预检不推送，启动须计划确认；
-       深浅色走既有 CSS 变量，窄屏 ≤960px 分栏改上下排列） -->
-  <section id="releaseView" class="release-view hidden" aria-label="发布"></section>
 
   <!-- REQ-20260913-001 构建模块：版本计划（列表 / 详情分栏 + 新建侧拉面板 + 回填弹窗）
        与分支浏览（分支列表 / 提交记录分栏 + 同步远端 + 推送）两个子页签，
@@ -285,7 +275,7 @@
           </select>
         </label>
         <label class="field">标题
-          <input id="fTitle" required maxlength="120" placeholder="一句话说清这条需求 / Bug / 讨论">
+          <input id="fTitle" required maxlength="120" placeholder="一句话说清这条需求 / Bug">
         </label>
         <label class="field" id="fDescRow"><span id="fDescLabel">描述</span>
           <textarea id="fDesc" rows="4" placeholder="验收标准、现象与复现步骤等（可留空，后续补充）"></textarea>
@@ -521,43 +511,21 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <!-- REQ-20260910-019 营销档案未保存切换项目确认：保存并切换 / 放弃 / 取消（取消回弹项目选择器；
-       保存失败弹窗保留，可重试或改选放弃 / 取消；本地草稿在放弃前不丢弃） -->
-  <div id="mktSwitchWrap" class="modal-wrap hidden" role="dialog" aria-modal="true" aria-labelledby="mktSwitchTitle">
-    <div class="modal mkt-switch-modal">
-      <header class="modal-head">
-        <h3 id="mktSwitchTitle">营销档案有未保存内容</h3>
-        <button type="button" class="icon-btn" id="mktSwitchClose" aria-label="关闭确认弹窗" title="关闭（等于取消）">✕</button>
-      </header>
-      <p id="mktSwitchText" class="mkt-switch-text"></p>
-      <footer class="modal-foot">
-        <button type="button" class="btn" id="mktSwitchCancel">取消</button>
-        <button type="button" class="btn warn" id="mktSwitchDiscard">放弃</button>
-        <button type="button" class="btn primary" id="mktSwitchSave">保存并切换</button>
-      </footer>
-    </div>
-  </div>
-
   <script src="/marked.min.js"></script>
   <!-- REQ-20260911-005：i18n 运行时翻译层（须在 app.js 之前加载；静态 HTML 先译，动态渲染由 MutationObserver 接住） -->
   <script src="/i18n.js"></script>
-  <script src="/banner.js"></script>
-  <script src="/highlight.min.js"></script>
+    <script src="/highlight.min.js"></script>
   <!-- BUG-20260923-002 Markdown 预览富媒体增强层：图片相对路径改写 + mermaid 渲染 + plantuml 降级
-       （在 app.js / oncall.js / req-disc.js 之前加载，宿主渲染后经 window.ATBMdRich?.enhance 调用；
+       （在 app.js 之前加载，宿主渲染后经 window.ATBMdRich?.enhance 调用；
        mermaid 本体 /mermaid.min.js 由本层懒加载注入，不静态引入） -->
   <script src="/md-rich.js"></script>
   <!-- REQ-20261107-001 测试用例引用块增强层：code-ref 围栏 → 方法源码卡片 + JS 单用例运行
        （在 app.js 之前加载，宿主渲染后经 window.ATBCaseRef?.enhance 调用） -->
   <script src="/case-ref.js"></script>
-  <script src="/oncall.js"></script>
-  <!-- REQ-20260909-003 需求文档引用讨论：需求抽屉区块（提示词/引用/纪要/应用），app.js 挂载 -->
-  <script src="/req-disc.js"></script>
-  <!-- REQ-20260910-019 营销模块：档案 / 定位证据 / 定价版本（在 app.js 之前加载，挂载 window.ATBMarketing） -->
-  <script src="/marketing.js"></script>
-  <!-- REQ-20260910-029 发布模块：Git 远端 / Apple App Store 发布流水线（在 app.js 之前加载，挂载 window.ATBRelease） -->
-  <script src="/release.js"></script>
-  <!-- REQ-20260913-001 构建模块：版本管理 + 分支浏览与同步（在 app.js 之前加载，挂载 window.ATBBuild） -->
+    <!-- REQ-20260909-003 需求文档引用讨论：需求抽屉区块（提示词/引用/纪要/应用），app.js 挂载 -->
+    <!-- REQ-20260910-019 营销模块：档案 / 定位证据 / 定价版本（在 app.js 之前加载，挂载 window.ATBMarketing） -->
+    <!-- REQ-20260910-029 发布模块：Git 远端 / Apple App Store 发布流水线（在 app.js 之前加载，挂载 window.ATBRelease） -->
+    <!-- REQ-20260913-001 构建模块：版本管理 + 分支浏览与同步（在 app.js 之前加载，挂载 window.ATBBuild） -->
   <!-- REQ-20260921-002 分支浏览提交树渲染：vendored @gitgraph/js 1.4.0 官方 UMD min 构建产物
        （vendor 例外与 License 记录见 agent-team-board/data/requirements/REQ-20260921-002/licenses.md；
        须在 build.js 之前加载，加载失败时 build.js 降级为行式列表，不出失效入口） -->

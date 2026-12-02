@@ -12,8 +12,6 @@ function f_applicationActions() {
     homepageSettings,
     releaseTargetSettings,
     VIEWS,
-    HIDDEN_VIEWS,
-    HIDDEN_VIEW_LABEL,
     TASK_PANES,
     syncAcceptance: (...args) => f_syncAcceptance(...args),
     syncPlan: (...args) => f_syncPlan(...args),
@@ -29,7 +27,6 @@ function f_applicationActions() {
     renderProjectSel: (...args) => f_renderProjectSel(...args),
     updateSearchPlaceholder: (...args) => f_updateSearchPlaceholder(...args),
     syncProjectUrl: (...args) => f_syncProjectUrl(...args),
-    initFileBoard: (...args) => f_initFileBoard(...args),
     renderSettingsView: (...args) => f_renderSettingsView(...args),
     renderBoard: (...args) => f_renderBoard(...args),
     closeDocCtxMenu: (...args) => f_closeDocCtxMenu(...args),
@@ -76,8 +73,6 @@ function f_applicationActions() {
     hideProjectManagementPanel: (...args) => f_hideProjectManagementPanel(...args),
     restoreProjectManagementFocus: (...args) => f_restoreProjectManagementFocus(...args),
     renderBanner: (...args) => f_renderBanner(...args),
-    scrollLastLayer: (...args) => f_scrollLastLayer(...args),
-    showFile: (...args) => f_showFile(...args),
     collectHoldAnswers: (...args) => f_collectHoldAnswers(...args),
     holdPanelMsg: (...args) => f_holdPanelMsg(...args),
     setHoldSaveBusy: (...args) => f_setHoldSaveBusy(...args),
@@ -117,7 +112,6 @@ function f_applicationActions() {
     clearSearchInput: (...args) => f_clearSearchInput(...args),
     markConnection: (...args) => f_markConnection(...args),
     readSearchQuery: (...args) => f_readSearchQuery(...args),
-    refreshReqDiscussions: (...args) => f_refreshReqDiscussions(...args),
     renderSearchHits: (...args) => f_renderSearchHits(...args),
     setSearchLoading: (...args) => f_setSearchLoading(...args),
     renderNewProjBanner: (...args) => f_renderNewProjBanner(...args),
@@ -160,7 +154,6 @@ function f_testFlagHtml(it) {
 // 看板浏览状态快照协议（键 / 版本 / 读写容错 / 载荷 schema / 档位合法性）归 action 管理
 //（actions/board.mjs）：View 只在各交互挂点采集落盘、恢复时落位，不感知协议本身。
 // 文件模块失效回落文案：刷新前查看的文件在刷新间隙被删时的查看器引导（静默降级，非报错）
-const FILE_VIEWER_FALLBACK_HINT = '<p class="muted">刷新前查看的文件已不存在；请从上方横幅选择其他文件。</p>';
 
 const state = window.ATBActions?.app?.createState() || {};
 
@@ -774,27 +767,13 @@ async function f_projListClick(e) { const sw = e.target.closest?.('[data-pj-swit
 
 /* ---------- File Board：横幅文件浏览 + 语法高亮（REQ-20260906-007） ---------- */
 
-const HL_LANG = {
-  md: 'markdown', markdown: 'markdown',
-  js: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript',
-  json: 'json', css: 'css', scss: 'scss', less: 'less',
-  html: 'xml', htm: 'xml', xml: 'xml', svg: 'xml',
-  sh: 'bash', bash: 'bash', zsh: 'bash',
-  py: 'python', swift: 'swift', yml: 'yaml', yaml: 'yaml',
-  java: 'java', go: 'go', rs: 'rust', rb: 'ruby', sql: 'sql',
-};
-
-// REQ-20261124-001：模块副标题收敛——需求 / 发布 / 任务模块的副标题随布局调整删除（原三句不再显示），
-// 仅命令模块保留一句；设置模块本无副标题。整行（#pageHead）只在有副标题的模块出现，其余整行收起
 const MODULE_SUB = {
   commands: 'atb 命令统一入口：选择命令，按提示填参执行',
 };
 
-const VIEWS = ['status', 'oncall', 'build', 'runs', 'files', 'marketing', 'release', 'commands', 'settings'];
+const VIEWS = ['status', 'build', 'runs', 'commands', 'settings'];
 
-const HIDDEN_VIEWS = new Set(['oncall', 'files', 'marketing', 'release']);
 
-const HIDDEN_VIEW_LABEL = { oncall: '讨论', files: '文件', marketing: '营销', release: '发布' };
 
 // 第三行内容同步：副标题整行显隐（REQ-20261124-001：无副标题的模块整行收起、不占高度）
 function f_updatePageHead() {
@@ -814,8 +793,7 @@ let searchDockExpanded = false;
 function f_syncSearchDock() {
   const dock = f_$('#searchDock');
   if (!dock) return;
-  const searchable = state.view !== 'settings' && state.view !== 'commands'
-    && state.view !== 'marketing' && state.view !== 'release';
+  const searchable = state.view !== 'settings' && state.view !== 'commands';
   dock.classList.toggle('hidden', !searchable);
   dock.classList.toggle('expanded', searchDockExpanded);
   f_$('#searchToggle')?.setAttribute('aria-expanded', String(searchDockExpanded));
@@ -951,11 +929,8 @@ function f_renderSearchFeedback() {
       const empty = !(r.items || []).length && !(r.docs || []).length && !(r.files || []).length;
       body = empty
         ? '<span class="hits-note">未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。</span>'
-        : (view === 'status' ? f_renderDocHits() : f_renderFileHits());
+        : f_renderDocHits();
     } // 结果未到 / 加载新词：只显示「正在搜索」，不显示「无匹配」
-  } else if (view === 'oncall') {
-    const st = window.pkg_ATBOncall?.searchStats?.();
-    if (st) body = `<span class="hits-note">命中 ${st.matched} / 共 ${st.total}（当前筛选可见 ${st.visible}）</span>`;
   } else if (view === 'runs') {
     body = '<span class="hits-note">关键词在下方面板内前端过滤（编号 / 标题 / 执行器），不发请求</span>';
   } else if (view === 'build') {
@@ -977,9 +952,6 @@ function f_renderSearchFeedback() {
   }
   for (const b of i_el.querySelectorAll('.hit-row.doc')) {
     b.addEventListener('click', () => f_applicationActions().app.openDocumentHit(b.dataset.hitId, b.dataset.hitDoc));
-  }
-  for (const b of i_el.querySelectorAll('.hit-file')) {
-    b.addEventListener('click', () => f_applicationActions().files.openFile(b.dataset.path)); // 文件命中打开预览
   }
   for (const b of i_el.querySelectorAll('[data-goto-view]')) {
     b.addEventListener('click', () => f_applicationActions().app.setView(b.dataset.gotoView)); // 跨模块入口：只切视图，关键词保留由目标模块重新解释
@@ -1003,120 +975,22 @@ function f_renderDocHits() {
   return `
     <div class="hits-group"><span class="hits-group-title">条目 ${items.length}</span>${itemRows || '<span class="muted small">无命中</span>'}</div>
     <div class="hits-group"><span class="hits-group-title">文档 ${docs.length}</span>${docRows || '<span class="muted small">无命中</span>'}</div>
-    ${HIDDEN_VIEWS.has('files') ? '' : `<button type="button" class="btn small quiet hits-goto" data-goto-view="files">文件 ${files.length} · 在文件查看</button>`}`;
+    <div class="hits-group"><span class="hits-group-title">文件 ${files.length}</span>${files.length ? '<span class="muted small">文件桶仅后端保留（REQ-20261031-004），入口未接线</span>' : ''}</div>`;
 }
 
-function f_renderFileHits() {
-  const res = state.search.res || {};
-  const files = res.files || [];
-  const others = (res.items || []).length + (res.docs || []).length;
-  const chips = files.map((f) => `
-      <button type="button" class="fchip file hit-file" data-path="${f_esc(f.path)}" data-kind="file" title="${f_esc(f.path)}">
-        <span class="fchip-icon file" aria-hidden="true"></span><span class="fchip-name">${f_esc(f.path)}</span>
-      </button>`).join('');
-  return `
-    <div class="hits-group"><span class="hits-group-title">文件 ${files.length}</span>${chips || '<span class="muted small">无命中文件</span>'}</div>
-    <button type="button" class="btn small quiet hits-goto" data-goto-view="status">需求 / Bug / 文档命中 ${others} · 在需求查看</button>`;
-}
 
 // 目录/文件 chip：data-path 为从项目根起的完整路径，data-kind 区分动作
-function f_fchipHtml(en, dirPath) {
-  const p = dirPath ? `${dirPath}/${en.name}` : en.name;
-  const isDir = !!en.dir;
-  const active = !isDir && p === state.banner.activeFile ? ' active' : '';
-  return `<button type="button" class="fchip ${isDir ? 'dir' : 'file'}${active}" data-path="${f_esc(p)}" data-kind="${isDir ? 'dir' : 'file'}" title="${f_esc(p)}" aria-label="${isDir ? '打开目录' : '打开文件'} ${f_esc(en.name)}"><span class="fchip-icon ${isDir ? 'dir' : 'file'}" aria-hidden="true"></span><span class="fchip-name">${f_esc(en.name)}</span></button>`;
-}
 
-function f_renderBanner() {
-  const crumbEl = f_$('#fileCrumb');
-  const stackEl = f_$('#bannerStack');
-  const segs = ATBBanner.crumbOf(state.banner.layers, f_shortProject(state.project || '项目'));
-  crumbEl.replaceChildren(...segs.map((s, i) => {
-    const item = document.createElement('span');
-    item.className = 'crumb-item';
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = `crumb-seg${i === segs.length - 1 ? ' current' : ''}`;
-    b.dataset.path = s.path;
-    b.textContent = s.name;
-    item.appendChild(b);
-    if (i < segs.length - 1) {
-      const sep = document.createElement('span');
-      sep.className = 'crumb-sep';
-      sep.setAttribute('aria-hidden', 'true');
-      sep.textContent = '›';
-      item.appendChild(sep);
-    }
-    return item;
-  }));
-  stackEl.innerHTML = state.banner.layers.map((dirPath) => {
-    const entries = state.banner.entriesByPath[dirPath] || [];
-    const chips = entries.length
-      ? entries.map((en) => f_fchipHtml(en, dirPath)).join('')
-      : '<span class="muted small banner-empty">（空目录）</span>';
-    return `<div class="banner-row" role="group" aria-label="${f_esc(dirPath || '项目根')}下的条目">${chips}</div>`;
-  }).join('');
-}
 
 // 查看器工具条：当前文件相对路径 + 复制路径（md 追加 源码/渲染 切换；源码态追加 自动换行 开关）
 // wrap 仅源码视图调用点传入（boolean）：渲染态 md / 图片不传（undefined）→ 按钮不出现
-function f_viewerBarHtml(key, { isMd, mdSource, wrap }) {
-  return `
-    <div class="file-viewer-bar">
-      <span class="path" title="${f_esc(key)}">${f_esc(key)}</span>
-      <span class="file-viewer-acts">
-        ${isMd ? `<button type="button" class="btn" data-md-toggle title="切换 Markdown 的渲染 / 源码视图">${mdSource ? '渲染' : '源码'}</button>` : ''}
-        ${wrap === undefined ? '' : `<button type="button" class="btn${wrap ? ' active' : ''}" data-wrap-toggle aria-pressed="${wrap}" title="切换自动换行（设置在切换文件后保持）">${wrap ? '不换行' : '自动换行'}</button>`}
-        <button type="button" class="btn" data-copy-path="${f_esc(key)}" title="复制文件相对路径">复制路径</button>
-      </span>
-    </div>`;
-}
 
-function f_elFromHtml(html) {
-  const i_t = document.createElement('template');
-  i_t.innerHTML = html.trim();
-  return i_t.content.firstElementChild;
-}
 
 // 源码视图：行号槽 + 语法高亮代码。两栏同一字体行高、代码不换行（水平滚动），
 // 行号与内容恒 1:1 对齐；行号槽 sticky 跟随，横向滚动时保持可见。
 // wrap=true（REQ-20260906-021）时容器挂 wrap class → CSS 软换行并隐藏行号槽
-function f_buildCodeView(key, content, ext, wrap) {
-  const wrapEl = document.createElement('div');
-  wrapEl.className = 'file-code';
-  if (wrap) wrapEl.classList.add('wrap');
-  const lns = document.createElement('div');
-  lns.className = 'code-lns';
-  const lines = content.split('\n');
-  const frag = document.createDocumentFragment();
-  for (let i = 1; i <= lines.length; i++) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'ln';
-    b.setAttribute('data-line', String(i));
-    b.setAttribute('data-path', key);
-    b.title = `复制 ${f_fileLineRef(key, i)} 到剪贴板`;
-    b.textContent = String(i);
-    frag.appendChild(b);
-  }
-  lns.appendChild(frag);
-  const pre = document.createElement('pre');
-  const code = document.createElement('code');
-  const lang = HL_LANG[ext];
-  if (lang) code.classList.add(`language-${lang}`);
-  code.textContent = content;
-  pre.appendChild(code);
-  wrapEl.append(lns, pre);
-  if (window.hljs) {
-    try { window.hljs.highlightElement(code); } catch (error) { console.warn('源码高亮失败（保留纯文本，不阻断渲染）', error); }
-  }
-  return wrapEl;
-}
 
 // 讨论引用格式：相对路径:行号（如 scripts/web/app.js:123）
-function f_fileLineRef(p, n) {
-  return `${p}:${n}`;
-}
 
 // 通用剪贴板复制：navigator.clipboard 优先，非安全上下文/权限拒绝时 execCommand 降级
 async function f_copyPlain(text) {
@@ -1140,61 +1014,9 @@ async function f_copyPlain(text) {
   }
 }
 
-function f_bindFileViewerOnce() {
-  const viewer = f_$('#fileViewer');
-  if (!viewer || viewer.dataset.viewerBound) return;
-  viewer.dataset.viewerBound = '1';
-  viewer.addEventListener('click', async (e) => {
-    const ln = e.target.closest('.ln');
-    if (ln) {
-      const ref = f_fileLineRef(ln.dataset.path, ln.dataset.line);
-      const ok = await f_copyPlain(ref);
-      f_toast(ok ? `已复制 ${ref}` : '复制失败，请手动复制', !ok);
-      return;
-    }
-    const cp = e.target.closest('[data-copy-path]');
-    if (cp) {
-      const ok = await f_copyPlain(cp.dataset.copyPath);
-      f_toast(ok ? `已复制 ${cp.dataset.copyPath}` : '复制失败，请手动复制', !ok);
-      return;
-    }
-    if (e.target.closest('[data-md-toggle]')) {
-      f_applicationActions().files.openFile(state.banner.activeFile, { source: !state.banner.mdSource });
-      return;
-    }
-    if (e.target.closest('[data-wrap-toggle]')) {
-      f_applicationActions().app.toggleFileWrap();
-      f_applicationActions().files.openFile(state.banner.activeFile);
-    }
-  });
-}
 
 // 幂等：首次进入加载根层，并逐层展开默认路径（与旧目录树行为一致）；
 // 默认路径任一层缺失（如未初始化看板的项目）时静默停在已展开层
-async function f_initFileBoard() {
-  const banner = f_$('#fileBanner');
-  if (!banner.dataset.bannerBound) {
-    banner.dataset.bannerBound = '1';
-    f_$('#fileBanner').addEventListener('click', (e) => {
-      const chip = e.target.closest('.fchip');
-      if (chip) {
-        if (chip.dataset.kind === 'dir') f_applicationActions().files.openDirLayer(chip.dataset.path).catch((err) => f_toast(`读取目录失败：${err.message}`, true));
-        else f_applicationActions().files.openFile(chip.dataset.path);
-        return;
-      }
-      const seg = e.target.closest('.crumb-seg');
-      if (seg) {
-        f_applicationActions().files.truncateLayer(seg.dataset.path ?? ''); // REQ-20260910-001：面包屑回跳后层栈进入快照
-      }
-    });
-  }
-  f_bindFileViewerOnce(); // 工具条/行号点击委托（REQ-20260906-010，同样只绑一次）
-  if (!window.ATBBanner || !window.hljs) {
-    f_$('#fileViewer').innerHTML = '<p class="muted">⚠ 文件视图组件（banner.js / highlight.js）未加载</p>';
-    return;
-  }
-  return f_applicationActions().files.initialize();
-}
 
 function f_renderFilterBar() {
   // REQ-20261124-001：六档 chips 收进 #filterChips 内层容器重写——排序图标与浮层菜单不随刷新重建
@@ -2616,7 +2438,6 @@ function f_renderDrawer() {
         <nav class="tabs drawer-tabs" role="tablist" aria-label="详情分页">
           <button type="button" class="tab drawer-tab${tab === 'info' ? ' active' : ''}" role="tab" aria-selected="${tab === 'info' ? 'true' : 'false'}" data-tab="info">${f_esc(window.ATBActions.items.DOC_LABEL.info)}</button>
           ${window.ATBActions.items.drawerDocTabs(it, { worktree: wtViewing }).map((d) => `<button type="button" class="tab drawer-tab${tab === d ? ' active' : ''}" role="tab" aria-selected="${tab === d ? 'true' : 'false'}" data-tab="${f_esc(d)}">${f_esc(window.ATBActions.items.DOC_LABEL[d] || d)}</button>`).join('')}
-          ${HIDDEN_VIEWS.has('oncall') ? '' : `<button type="button" class="tab drawer-tab${tab === 'disc' ? ' active' : ''}" role="tab" aria-selected="${tab === 'disc' ? 'true' : 'false'}" data-tab="disc">${f_esc(window.ATBActions.items.DOC_LABEL.disc)}</button>`}
         </nav>
         ${f_testFlagHtml(it)}
         ${it.worktree && it.worktree.state !== 'cleanup-pending' ? `<button type="button" class="btn small" data-wt-switch title="查看该条目独立工作区里的在途内容，尚未合回 ${f_esc(it.worktree.targetBranch || 'dev')}">${wtViewing ? '切回看板目录' : '切换到工作区'}</button>` : ''}
@@ -2635,7 +2456,6 @@ function f_renderDrawer() {
         <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? f_refineBadgeHtml(it) : ''}</div>
         <div><label>类型</label><span>${im.isRequirement ? '需求' : 'Bug'}</span></div>
         ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${f_esc(it.parent)}">${f_esc(it.parent)}</span></div>` : ''}
-        ${!HIDDEN_VIEWS.has('oncall') && it.sourceDiscussion ? `<div><label>来源讨论</label><span class="link" data-goto-disc="${f_esc(it.sourceDiscussion.id)}" title="跳转到来源讨论详情">${f_esc(it.sourceDiscussion.id)}</span></div>` : ''}
         <div><label>认领者</label><span>${f_esc(it.owner || '—')}</span></div>
         ${wtInfoPath && !wtPathAtTop ? `<div><label>工作区</label><div class="wt-path-row"><span class="wt-path mono" data-wt-path title="${f_esc(wtInfoPath)}">${f_esc(wtInfoPath)}</span>${f_wtCopyButtonHtml('info')}</div></div>` : ''}
         <div><label>创建</label><span>${f_fmtTime(it.createdAt)}</span></div>
@@ -2677,13 +2497,9 @@ function f_renderDrawer() {
         : ''}
       ${f_reportSummaryHtml()}
       </section>
-      <section class="drawer-pane${tab !== 'info' && tab !== 'disc' ? '' : ' hidden'}" data-pane="doc" role="tabpanel" aria-label="文档">
+      <section class="drawer-pane${tab !== 'info' ? '' : ' hidden'}" data-pane="doc" role="tabpanel" aria-label="文档">
         <article id="docView" class="md"><p class="muted">选择上方文档查看</p></article>
       </section>
-      ${HIDDEN_VIEWS.has('oncall') ? '' : `<section class="drawer-pane${tab === 'disc' ? '' : ' hidden'}" data-pane="disc" role="tabpanel" aria-label="讨论纪要">
-        ${f_reqDiscussionsHtml(it)}
-        ${im.isRequirement ? '<section id="reqDocDisc" class="req-doc-disc" aria-label="文档讨论、纪要归档与说明同步"></section>' : ''}
-      </section>`}
     </div>`;
 
   f_$('#drawerClose').addEventListener('click', (...args) => f_applicationActions().app.closeDrawer(...args)); // 唯一头部关闭出口；窄屏另有 Escape / 遮罩（BUG-20260909-007 移除冗余返回按钮）
@@ -2694,11 +2510,6 @@ function f_renderDrawer() {
   }
   for (const b of drawer.querySelectorAll('[data-goto]')) {
     b.addEventListener('click', () => f_applicationActions().app.openDrawer(b.dataset.goto));
-  }
-  for (const b of drawer.querySelectorAll('[data-goto-disc]')) {
-    b.addEventListener('click', () => {
-      f_applicationActions().app.openDiscussion(b.dataset.gotoDisc);
-    });
   }
   f_bindCopyIdButtons(drawer);
   f_bindRenameButtons(drawer); // REQ-20260908-011：详情页待接受编辑标题/描述
@@ -2718,8 +2529,6 @@ function f_renderDrawer() {
   // REQ-20261031-001 / REQ-20261124-004：基本信息「代码检视」按钮与摘要区按钮——一键生成测试报告
   //（开发代码变更 + 覆盖率），见 f_generateItemReport。
   f_bindReportGeneration(drawer, it);
-  if (!HIDDEN_VIEWS.has('oncall')) f_bindReqDiscussions(it);
-  if (!HIDDEN_VIEWS.has('oncall') && im.isRequirement) window.pkg_ATBReqDisc?.mount(it.id, state.project);
   f_syncAcceptance();
   // REQ-20261107-001：覆盖率页签随抽屉重建自装载——提交状态轮询（refreshCommitStatus）等
   // 路径会整体重建抽屉，报告页签不恢复即空白（生成完成 ≤2s 内恰有一次此类重建）；
@@ -2775,52 +2584,6 @@ function f_activateDrawerTab(tab) {
   else f_applicationActions().items.loadDoc(tab, false);
 }
 
-function f_reqDiscussionsHtml(it) {
-  const im = f_applicationActions().app.itemPresentation(it);
-  if (!im.isRequirement) return '<p class="muted">Bug 单暂不支持关联讨论；如需讨论请到「讨论」模块发起。</p>';
-  return `
-      <section class="req-disc">
-        <div class="req-disc-head">
-          <h4 style="margin:4px 0 6px">关联讨论（旧绑定记录） <span id="reqDiscCount" class="muted"></span></h4>
-        </div>
-        <ul class="bug-list" id="reqDiscList"><li class="muted">加载中…</li></ul>
-      </section>`;
-}
-
-// 列表内容随主轮询由 refreshReqDiscussions 填充（见 poll）
-function f_bindReqDiscussions(it) {
-  f_refreshReqDiscussions();
-}
-
-// 拉取本需求的讨论列表并渲染（按签名去重；讨论状态变化不受 /api/board 影响，故挂主轮询独立刷新）
-async function f_refreshReqDiscussions() { const list = f_$('#reqDiscList'); if (!list) return; return f_applicationActions().app.refreshReqDiscussions((res) => {
-    const sig = JSON.stringify(res.tickets);
-    if (list.dataset.sig === sig) return;
-    list.dataset.sig = sig;
-    const count = f_$('#reqDiscCount');
-    if (count) count.textContent = `（${res.tickets.length}）`;
-    if (!res.tickets.length) {
-      list.innerHTML = '<li class="muted">无关联讨论记录。新版讨论不绑定需求；就本需求文档讨论请用上方「文档讨论」区块。</li>';
-      return;
-    }
-    list.replaceChildren(...res.tickets.map((tk) => {
-      const li = document.createElement('li');
-      li.className = 'link';
-      li.title = '点击进入讨论详情';
-      li.innerHTML = `
-        <span class="cid">${f_esc(tk.id)}</span>
-        <span style="flex:1;min-width:120px">${f_esc(tk.title)}</span>
-        <span class="chip oc-${f_applicationActions().app.discussionPresentation(tk).cls}">${window.ATBActions.items.discStatusLabel(tk.status)}</span>
-        <span class="muted small">${tk.roundCount || 0} 轮 · ${f_fmtTime(tk.updatedAt)}</span>`;
-      li.addEventListener('click', () => {
-        // 跳入讨论模块并打开该讨论详情（旧绑定记录双向跳转）
-        f_applicationActions().app.openDiscussion(tk.id);
-      });
-      return li;
-    }));
-
-  });
-}
 
 /* ---------- 开源许可页签展示层警示（REQ-20260909-015） ----------
    licenses.md 表格按 License 列（表头含 license / 许可）逐行标注：禁用名单（GPL / LGPL / AGPL / SSPL 等
@@ -5602,12 +5365,6 @@ window.addEventListener('atb:open-req', (e) => {
   if (id) f_applicationActions().app.openDrawer(id);
 });
 
-window.addEventListener('atb:oncall-state', () => window.ATBActions.board.saveViewSnapshot({ state }));
-
-window.addEventListener('atb:release-state', () => window.ATBActions.board.saveViewSnapshot({ state }));
-
-window.addEventListener('atb:marketing-state', () => window.ATBActions.board.saveViewSnapshot({ state }));
-
 window.addEventListener('atb:build-state', () => window.ATBActions.board.saveViewSnapshot({ state }));
 
 window.addEventListener('atb:open-item', (e) => {
@@ -5672,45 +5429,6 @@ function f_collectHoldAnswers() {
 function f_setHoldSaveBusy(on) { const btn = f_$('#holdPanelSave'); btn.disabled = on; btn.textContent = on ? '保存中…' : '保存决策'; }
 
 
-function f_showFile(result) {
-  const viewer = f_$('#fileViewer');
-  const { key, source, isMd } = result;
-  const f = result;
-  if (result.phase === 'loading') { viewer.innerHTML = '<p class="muted">加载中…</p>'; return; }
-  if (result.phase === 'missing') { viewer.innerHTML = FILE_VIEWER_FALLBACK_HINT; return; }
-  if (result.phase === 'init-error') { viewer.innerHTML = `<p class="muted">⚠ 文件横幅初始化失败：${f_esc(result.error)}</p>`; return; }
-  if (result.phase === 'error') { viewer.innerHTML = `<p class="muted">⚠ ${f_esc(result.error)}</p>`; return; }
-  if (result.kind === 'image') {
-    viewer.replaceChildren(f_elFromHtml(f_viewerBarHtml(key, { isMd: false })));
-    const wrap = document.createElement('figure');
-    wrap.className = 'file-image-wrap';
-    const img = document.createElement('img');
-    img.className = 'file-image';
-    img.alt = key;
-    img.src = result.url;
-    img.addEventListener('error', () => {
-      const p = document.createElement('p');
-      p.className = 'muted';
-      p.textContent = `⚠ 图片加载失败：${key}（超过 8MB 或读取异常）`;
-      wrap.replaceChildren(p);
-    });
-    wrap.appendChild(img);
-    viewer.appendChild(wrap);
-    return;
-  }
-  if (result.kind === 'markdown') {
-      viewer.replaceChildren(f_elFromHtml(f_viewerBarHtml(key, { isMd, mdSource: source })));
-      const div = document.createElement('div');
-      div.className = 'md file-md';
-      div.innerHTML = f_renderMd(f.content);
-      globalThis.ATBMdRich?.enhance(div, { imgBase: (raw) => f_applicationActions().app.apiUrl(`/api/fs/raw?path=${encodeURIComponent(globalThis.ATBMdRich.relFrom(key.split('/').slice(0, -1).join('/'), raw))}`) });
-      viewer.appendChild(div);
-    return;
-  }
-  viewer.replaceChildren(f_elFromHtml(f_viewerBarHtml(key, { isMd, mdSource: source, wrap: result.wrap })));
-  viewer.appendChild(f_buildCodeView(key, result.content, result.ext, result.wrap));
-}
-function f_scrollLastLayer() { const rows = f_$('#bannerStack').querySelectorAll('.banner-row'); rows[rows.length - 1]?.scrollIntoView({ block: 'nearest', inline: 'start' }); }
 
 // REQ-20261107-001：测试用例页签上方已有页签名与条目标题，test-cases.md 文档自带的第一个
 // 一级标题与之重复——渲染前剥除（仅当其位于正文最前；文档其余标题不受影响，无一级标题不动）。
@@ -6749,14 +6467,10 @@ function f_paintView(v) {
   f_$('#emptyState').classList.toggle('hidden', !showStatus || !!b?.initialized);
   f_syncEmptyCards(); // REQ-20260910-005：无项目空态引导卡（noProject 载荷）
   f_$('#filterBar')?.classList.toggle('hidden', !showStatus || !b?.initialized); // BUG-20260907-016 恢复第四行筛选条显隐
-  f_$('#fileView').classList.toggle('hidden', v !== 'files');
-  f_$('#oncallView').classList.toggle('hidden', v !== 'oncall');
   f_$('#runsView').classList.toggle('hidden', v !== 'runs');
   f_$('#commandsView').classList.toggle('hidden', v !== 'commands');
 
-  f_$('#marketingView').classList.toggle('hidden', v !== 'marketing');
 
-  f_$('#releaseView').classList.toggle('hidden', v !== 'release');
 
   f_$('#buildView').classList.toggle('hidden', v !== 'build');
 

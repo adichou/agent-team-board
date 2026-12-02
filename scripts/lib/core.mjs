@@ -345,7 +345,7 @@ function f_safeAttachmentName(name) {
 }
 
 // 落盘单个附件到 <dir>/attachments/：返回最终文件名（同名单附件自动加序号后缀，不覆盖既有文件）
-export function i_saveItemAttachment(dir, name, buf) {
+function f_saveItemAttachment(dir, name, buf) {
   const base = f_safeAttachmentName(name);
   if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);
   if (buf.length > f_ATTACHMENT_MAX_BYTES) {
@@ -382,7 +382,7 @@ export function i_readItemAttachment(dir, name) {
 // 解析创建请求附件数组：[{ name, dataBase64 }] → [{ name, buf }]。
 // 逐项校验（张数 / 白名单 / 大小 / 数据形态），任一非法抛错——配合 createItem
 // 「先全量校验再占号落盘」的原子性口径（对齐 core.editItem，整单拒绝不留半写入目录）。
-export function i_parseItemAttachments(list) {
+function f_parseItemAttachments(list) {
   if (list == null) return [];
   if (!Array.isArray(list)) throw new i_AtbError('attachments 必须是数组');
   if (list.length > f_ITEM_ATTACHMENTS_MAX) {
@@ -543,7 +543,7 @@ export function i_createItem(dataDir, { type, title, description = '', parent = 
     throw new i_AtbError('需求不能归属其他需求');
   }
 
-  const atts = i_parseItemAttachments(attachments); // 先全量校验再占号（不合规不消耗单号）
+  const atts = f_parseItemAttachments(attachments); // 先全量校验再占号（不合规不消耗单号）
 
   const { id, dir } = f_reserveItemDir(dataDir, type);
   const now = new Date().toISOString();
@@ -563,7 +563,7 @@ export function i_createItem(dataDir, { type, title, description = '', parent = 
   i_writeStatus(dir, st);
 
   // 落盘附件并按最终文件名生成引用行（按添加顺序），追加在描述正文末尾
-  const saved = atts.map((a) => i_saveItemAttachment(dir, a.name, a.buf));
+  const saved = atts.map((a) => f_saveItemAttachment(dir, a.name, a.buf));
   const descBody = saved.length
     ? (description.trim()
         ? `${description.trim()}\n\n${saved.map((n) => `![截图](attachments/${encodeURIComponent(n)})`).join('\n')}`

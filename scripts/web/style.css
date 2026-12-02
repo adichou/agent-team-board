@@ -831,12 +831,7 @@ span.state { color: var(--sc); font-weight: 650; }
   border-radius: 4px;
   padding: 4px 12px;
 }
-/* BUG-20260923-002 Markdown 富媒体：图片宽度约束（.file-md img 先例口径——超宽图不撑破
-   栏布局、不拉横向滚动，覆盖 .md 各宿主、req-disc 阅读器 rd-rich 与审查对话框预览容器） */
-.md img, .rd-rich img, .bld-review-preview img {
-  max-width: 100%;
-  border-radius: 8px;
-}
+
 /* mermaid 图表容器：SVG 按栏宽收敛（高度随比例），超宽图表面板内横向滚动兜底；
    深浅色由 mermaid 主题随 prefers-color-scheme 跟随（md-rich 渲染时选择 dark/default） */
 .md-mermaid {
@@ -1493,14 +1488,9 @@ span.state { color: var(--sc); font-weight: 650; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 文件命中：复用 .fchip chip 造型，流式换行 */
-.hits-body:has(.hit-file) {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.hit-file { max-width: 100%; }
-.hit-file .fchip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+
 
 /* ---------- 项目切换器 ---------- */
 /* BUG-20260921-011：宽度稳定——加载中 / 空 / 失败占位与常态同宽（固定 200px，替代原
@@ -1524,37 +1514,8 @@ span.state { color: var(--sc); font-weight: 650; }
 }
 .project-sel:hover { border-color: var(--muted); }
 
-/* ---------- File Board 横幅浏览（REQ-20260906-007）：面包屑 + 分层横幅条带，内容占满剩余 ----------
-   模块切换样式已上移至第二行 .module-nav（REQ-20260907-004），靛蓝主题色沿用 --viewrail-accent */
-.file-view {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px 18px 24px;
-  overflow: hidden;
-  min-height: 0;
-}
-.file-banner {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 0;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 8px 10px;
-}
-/* 面包屑：根 › 一级 › 二级 …，末段为当前层 */
-.file-crumb {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px 4px;
-  font-size: 12.5px;
-}
+
+
 .crumb-item { display: inline-flex; align-items: center; gap: 2px; }
 .crumb-seg {
   border: none;
@@ -1568,113 +1529,24 @@ span.state { color: var(--sc); font-weight: 650; }
 .crumb-seg:hover { color: var(--text); background: var(--viewrail-accent-soft); }
 .crumb-seg.current { color: var(--text); font-weight: 600; cursor: default; }
 .crumb-sep { color: var(--muted); padding: 0 1px; }
-/* 层栈：每层一条横向条带，多层纵向堆叠限高滚动，不挤压下方内容区 */
-.banner-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 0;
-  max-height: 34vh;
-  overflow-y: auto;
-  padding: 2px 2px 4px;
-}
-.banner-row {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 4px;
-}
-.banner-row + .banner-row { border-top: 1px dashed var(--border); padding-top: 8px; }
-.banner-empty { padding: 2px 6px; white-space: nowrap; }
-/* 目录/文件 chip：目录可进入下一层，文件打开查看；配色全部取主题变量 */
-.fchip {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 220px;
-  padding: 3px 10px 3px 8px;
-  border: 1px solid var(--border);
-  border-radius: 99px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  line-height: 1.4;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.fchip-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.fchip:hover { border-color: var(--viewrail-accent); background: var(--viewrail-accent-soft); }
-.fchip.dir { color: var(--text); }
-.fchip.active {
-  background: color-mix(in srgb, var(--primary) 16%, transparent);
-  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
-  color: var(--text);
-}
-/* chip 小图标：mask 矢量随主题变色（与看板卡片图标同方案，零图标字体依赖） */
-.fchip-icon {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-  -webkit-mask-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 1.5h5.5L13 5v9a.5.5 0 0 1-.5.5h-8A.5.5 0 0 1 4 14zM9.5 2v3h3z' fill='%23000'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 1.5h5.5L13 5v9a.5.5 0 0 1-.5.5h-8A.5.5 0 0 1 4 14zM9.5 2v3h3z' fill='%23000'/%3E%3C/svg%3E");
-  background-color: var(--muted);
-}
-.fchip-icon.dir {
-  -webkit-mask-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1.5 3.5A1 1 0 0 1 2.5 2.5h3l1.5 1.8h6a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-10.5a1 1 0 0 1-1-1z' fill='%23000'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1.5 3.5A1 1 0 0 1 2.5 2.5h3l1.5 1.8h6a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-10.5a1 1 0 0 1-1-1z' fill='%23000'/%3E%3C/svg%3E");
-  background-color: var(--inprogress);
-}
-.file-viewer {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 12px 16px;
-  font-size: 13px;
-}
-.file-viewer pre {
-  margin: 0;
-  overflow: visible;
-}
-.file-viewer pre code.hljs {
-  background: transparent;
-  padding: 0;
-}
 
-/* ---------- 文件查看器：md 渲染 / 图片预览 / 路径与行号复制（REQ-20260906-010）---------- */
-.file-viewer-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex: none;
-  margin: -2px 0 10px;
-}
-.file-viewer-bar .path {
-  font-size: 12px;
-  color: var(--muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.file-viewer-acts { display: flex; gap: 6px; flex: none; }
-.file-viewer-acts .btn { padding: 2px 8px; font-size: 11px; line-height: 1.5; }
+
+
+.banner-empty { padding: 2px 6px; white-space: nowrap; }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 .file-md { max-width: 860px; }
 .file-md img { max-width: 100%; border-radius: 8px; }
 .file-image-wrap {
@@ -1689,58 +1561,16 @@ span.state { color: var(--sc); font-weight: 650; }
   border-radius: 8px;
   margin: 0 auto;
 }
-.file-code { display: flex; align-items: flex-start; }
-.file-code pre { flex: 1; margin: 0; }
-.code-lns {
-  display: flex;
-  flex-direction: column;
-  flex: none;
-  user-select: none;
-  position: sticky;
-  left: 0;
-  background: var(--panel);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  line-height: 1.6;
-  text-align: right;
-  padding-right: 10px;
-  margin-right: 10px;
-  border-right: 1px solid var(--border);
-  z-index: 1;
-}
-.code-lns .ln {
-  display: block;
-  min-width: 28px;
-  padding: 0 4px;
-  border: 0;
-  margin: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-  border-radius: 4px;
-}
-.code-lns .ln:hover { background: rgba(127, 140, 170, 0.18); color: var(--text); text-decoration: underline; }
-.code-lns .ln:focus-visible { outline: 2px solid var(--inprogress); outline-offset: 1px; }
-/* 行号与代码两栏同字体行高对齐（pre 不换行，水平滚动时行号槽 sticky 保持可见） */
-.file-code pre,
-.file-code pre code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  line-height: 1.6;
-  background: transparent;
-  padding: 0;
-}
 
-/* ---------- 源码视图自动换行（REQ-20260906-021）---------- */
-/* 软换行下两栏行号无法与折行代码保持 1:1 对齐，开启时隐藏行号槽；关闭即恢复现状（不换行 + sticky 行号） */
-.file-code.wrap pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.file-code.wrap .code-lns { display: none; }
-/* 换行开关选中态：与 .fchip.active 同手法取主题色 */
-.file-viewer-acts .btn[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--primary) 16%, transparent);
-  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
-}
+
+
+
+
+
+
+
+
+
 
 /* ---------- 单号导航与显式复制按钮（REQ-20260906-006）---------- */
 .card > .card-top, .drawer-head > .card-top { flex-wrap: wrap; }
@@ -1994,11 +1824,7 @@ span.state { color: var(--sc); font-weight: 650; }
 .cx-retry summary { cursor: pointer; font-size: 12px; color: var(--fg); opacity: 0.85; }
 .flag.warn { background: rgba(220, 38, 38, 0.14); color: var(--warn); }
 
-/* ---------- 讨论看板（REQ-20260907-001 建立；REQ-20260907-004 更名讨论；REQ-20260907-008 删头部、筛选样式统一 filter-chip；
-   REQ-20260909-004 重构为开放式讨论：两态筛选 + 复用 req-split 左右分栏 + 窄屏详情覆盖；
-   REQ-20260910-012 两态筛选迁为内容区左缘纵向竖排栏，工作区改行向） ---------- */
-.disc-view { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: row; overflow: hidden; }
-.disc-view .req-split { flex: 1; min-height: 0; }
+
 .disc-filters {
   display: flex;
   flex-direction: column;
@@ -2116,9 +1942,9 @@ button.chip.oc-req {
 }
 button.chip.oc-req:hover { border-style: solid; text-decoration: underline; }
 button.link.oc-req { border: none; background: none; padding: 0; font: inherit; color: var(--accent, #3b82f6); }
-.req-disc { margin-top: 4px; }
-.req-disc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.req-disc .bug-list { margin: 6px 0 10px; }
+
+
+
 .oc-req-line { margin: 2px 0 0; }
 
 /* 设置页按任务、规范、发布和维护分组；定位不卸载表单，避免切区丢失输入。 */
@@ -2368,17 +2194,6 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   .rd-block { grid-template-columns: 40px minmax(0, 1fr); gap: 6px; }
 }
 
-/* REQ-20260909-014：需求抽屉文档页签右键「讨论」菜单（fixed 浮层，面板变量体系内取色） */
-.doc-ctx-menu {
-  position: fixed;
-  z-index: 300; /* 与 oncall-lightbox 同层（互不同时出现），盖过抽屉 */
-  min-width: 120px;
-  padding: 4px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: var(--shadow);
-}
 .doc-ctx-item {
   display: block;
   width: 100%;
@@ -2612,17 +2427,6 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   .proj-acts { justify-content: flex-end; }
 }
 
-/* ---------- REQ-20260910-019 营销模块：概览 / 定位与定价（渠道与行动、效果与复盘待后续需求交付） ----------
-   颜色与主题全部走既有 CSS 变量（--panel / --border / --text / --muted / --primary / --warn），
-   深浅色随 prefers-color-scheme 自动适配；窄屏（≤960px）分栏改上下排列。 */
-.marketing-view {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 14px 18px 18px;
-  overflow: auto;
-}
 .mkt-tabs {
   display: flex;
   gap: 6px;
@@ -2797,9 +2601,7 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 }
 .mkt-later { max-width: 520px; margin: 40px auto; text-align: center; }
 
-/* 未保存切换确认弹窗（复用 .modal-wrap / .modal 遮罩与居中形态） */
-.mkt-switch-modal { width: min(460px, calc(100vw - 32px)); }
-.mkt-switch-text { margin: 0 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 
 /* 窄屏：概览卡片与定位/定价分栏改上下排列 */
 @media (max-width: 960px) {
@@ -3166,17 +2968,6 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 .mkt-ai-badge.acc { color: var(--accepted); border-color: var(--accepted); }
 .mkt-ai-badge.ok { color: var(--done); border-color: var(--done); }
 
-/* ---------- REQ-20260910-029 发布模块：运行列表 / 详情分栏 + 阶段进度 + 四页签 + 新建侧拉面板 ----------
-   颜色与主题全部走既有 CSS 变量（--panel / --border / --text / --muted / --primary / --warn），
-   深浅色随 prefers-color-scheme 自动适配；窄屏（≤960px）分栏改上下排列。 */
-.release-view {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 14px 18px 18px;
-  overflow: auto;
-}
 .release-toolbar {
   display: flex;
   gap: 8px;

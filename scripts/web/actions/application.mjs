@@ -2,7 +2,7 @@
 function f_createApplicationActions(ports) {
   const {
     state, projPanel, editSide, holdSide, confirmSide,
-    homepageSettings, releaseTargetSettings, VIEWS, HIDDEN_VIEWS, HIDDEN_VIEW_LABEL,
+    homepageSettings, releaseTargetSettings, VIEWS,
     TASK_PANES, syncAcceptance, syncPlan, syncImpl, toast,
     renderHolds, renderBatchDrawer, refreshCronTasks, renderProjScanBar, renderProjPanelList, projNotice,
     shortProject, renderProjectSel, updateSearchPlaceholder, syncProjectUrl, initFileBoard,
@@ -86,8 +86,6 @@ function f_createApplicationActions(ports) {
       showConfirmPanel,
       hideConfirmPanel,
       VIEWS,
-      HIDDEN_VIEWS,
-      HIDDEN_VIEW_LABEL,
       paintView,
       TASK_PANES,
       showProjBatchConfirm,
@@ -267,7 +265,6 @@ function f_createApplicationActions(ports) {
       openDrawer: (...args) => appActions().openDrawer(...args),
       activateDrawerTab,
       clearSearchInput,
-      HIDDEN_VIEWS,
       detectNewItem: (...args) => detectNewItem(...args),
       refreshDrawer: (...args) => itemInteractionActions().refreshDrawer(...args),
       markConnection,
@@ -294,7 +291,6 @@ function f_createApplicationActions(ports) {
     return {
       state,
       projPanel,
-      newBannerState: (...args) => window.ATBActions.files.newBannerState(...args),
       renderNewProjBanner,
       renderProjectSel,
       renderBoard,
@@ -412,9 +408,6 @@ function f_createApplicationActions(ports) {
     // 批量委托 action：资格过滤（完善中单被服务端拦截计失败）/ 失败保留勾选全在 action
     return window.ATBActions.items.rejectToSubmittedItems(batchComponents(), ids);
   }
-  function i_buildDocRef({ id, name, path, start, end, text, workspace }) {
-    return window.ATBActions.items.buildDocRef({ id, name, path, start, end, text, workspace });
-  }
   function i_shotValidate(name, size) {
     return window.ATBActions.items.shotValidate(name, size, appActions().shotDraft().shots.length);
   }
@@ -465,7 +458,6 @@ function f_createApplicationActions(ports) {
     planCandidates: i_planCandidates,
     moveToPlan,
     rejectToSubmitted,
-    buildDocRef: i_buildDocRef,
     shotValidate: i_shotValidate,
     shotServeSupportsAttachments,
     discussionServeSupportsAttachments,

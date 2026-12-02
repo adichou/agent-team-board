@@ -144,7 +144,6 @@ async function f_resetToNoProject(components) {
 // 切换项目：按项目隔离重置全部业务态 → 注册表重拉 → 跨模块重置 → 首轮刷新与快照覆盖。
 // components 契约（除 state 外全部可选）：
 //   renderNewProjBanner(opts)        新建面板目标条同步（切换即时 flash 高亮，已填内容保留）
-//   newBannerState()                 文件横幅初值工厂
 //   hideBoard()                      旧板画面先隐藏（#board 显隐归 View）
 //   rememberProject(p)               记忆选择（localStorage 口径归 View）
 //   syncProjectUrl()                 URL 同步
@@ -182,7 +181,6 @@ async function f_switchProject(components, next) {
   // 已在途复制时旧回包迟到释放不得提前解锁」的竞态；其余 confirms 字段沿用既有切换行为
   state.confirms = { ...state.confirms, resume: new Map(), resumeBusy: false };
   state.board = null;
-  state.banner = components.newBannerState ? components.newBannerState() : null;
   components.hideBoard?.();
   state.listSig = '';
   components.rememberProject?.(next);

@@ -51,12 +51,11 @@ function f_createState() {
       // BUG-20260921-011：项目注册表加载状态（loading=请求中；ok=已加载非空；empty=确认无项目；
       // error=健康检查失败——与空态严格区分，互不冒充），驱动顶栏项目选择器四态占位渲染
       projectsState: 'loading',
-      view: 'status', // status | oncall | runs | files | settings（REQ-20260907-004 五模块）
+      view: 'status', // status | runs | commands | settings | build（视图清单见 app.js VIEWS）
       reqFilter: 'submitted', // 需求状态筛选档（BUG-20260907-016：五档无「全部」，默认第一档「待接受」）
       reqSort: null, // REQ-20260908-002：列表排序键（boot 等桥就绪后经 action 恢复 localStorage 记忆）
       listSig: '', // 列表内容签名（增量渲染，替代原看板列签名）
       search: { q: '', seq: 0, res: null, resQ: '', timer: null, loading: false, error: null }, // 模块搜索（REQ-20260906-015 起；REQ-20260907-004 移至第三行随模块解释；REQ-20260910-009 增 resQ 结果对应词与 error 持久失败态）
-      banner: { initialized: false, layers: [], entriesByPath: {}, activeFile: null, refreshing: false }, // 文件横幅层栈（REQ-20260906-007）
       knownIds: null, // 当前项目已见条目 id 基线；null = 待首轮播种（REQ-20260908-017 起仅登记，不再驱动自动导航）
       laneQuick: { pending: false }, // REQ-20260917-001：需求页快捷入口创建请求进行中（连点防重复，回执后复位）
       acceptance: { selected: new Set(), pending: false, message: '', failures: [] },
@@ -179,7 +178,6 @@ function f_createAppActions(components) {
     renderProjectSel,
     updateSearchPlaceholder,
     syncProjectUrl,
-    initFileBoard,
     renderSettingsView,
     scopeIdsFor: i_scopeIdsFor,
     renderBoard,
@@ -206,8 +204,6 @@ function f_createAppActions(components) {
     showConfirmPanel,
     hideConfirmPanel,
     VIEWS,
-    HIDDEN_VIEWS,
-    HIDDEN_VIEW_LABEL,
     paintView,
     TASK_PANES,
     showProjBatchConfirm,
@@ -725,14 +721,6 @@ function f_createAppActions(components) {
       openGlobalPanel();
       return;
     }
-    // REQ-20260909-013 / REQ-20260911-002：隐藏模块统一兜底——旧深链（?view=oncall / ?view=files /
-    // ?view=marketing / ?view=release）、刷新快照与残余跨模块入口一律回落需求模块（无空白视图）；
-    // toast 按模块名一次性提示，URL 由下方 syncProjectUrl 按回落后的模块重写
-    // （view 参数清理、project 等无关参数保留）
-    if (HIDDEN_VIEWS.has(v)) {
-      toast(`「${HIDDEN_VIEW_LABEL[v] || v}」模块已暂时隐藏，已回到需求模块`);
-      v = 'status';
-    }
     if (!VIEWS.includes(v))
       v = 'status';
     state.view = v;
@@ -742,22 +730,12 @@ function f_createAppActions(components) {
       closeDrawer();
     if (v === 'commands')
       window.pkg_ATBCommands?.enter(state.project);
-    if (v === 'marketing')
-      window.pkg_ATBMarketing?.enter(state.project);
-    if (v === 'release')
-      window.pkg_ATBRelease?.enter(state.project);
     if (v === 'build')
       window.pkg_ATBBuild?.enter(state.project);
     if (v === 'build')
       window.pkg_ATBBuild?.setQuery(state.search.q);
     ensureSearchForView();
     syncProjectUrl();
-    if (v === 'files')
-      initFileBoard();
-    if (v === 'oncall') {
-      window.pkg_ATBOncall?.setQuery(state.search.q);
-      window.pkg_ATBOncall?.poll(state.project, true);
-    }
     if (v === 'runs') {
       // REQ-20261030-001：进入任务模块先同步渲染面板骨架（模式页签即时可见），数据随后由
       // refreshBatch / refreshCronTasks 异步刷新——只靠 fetch 后重绘会让页签在首帧缺席
@@ -1256,7 +1234,7 @@ function f_createAppActions(components) {
     const canonical = window.ATBActions.items.normalizeDrawerTab(tab);
     // REQ-20261107-003：界面演示页签失效（演示文件被删除后刷新详情）回落「说明」；
     // 其余失效页签维持「基本信息」回落。
-    const value = it && window.ATBActions.items.drawerTabValid(tab, it, { oncallVisible: !HIDDEN_VIEWS.has('oncall'), worktree: window.ATBActions.app.wtDrawerSourceOf?.(it.id) === 'worktree' })
+    const value = it && window.ATBActions.items.drawerTabValid(tab, it, { worktree: window.ATBActions.app.wtDrawerSourceOf?.(it.id) === 'worktree' })
       ? canonical
       : (canonical === 'ui-demo' ? 'README.md' : 'info');
     state.drawer.tab = value;
@@ -1525,7 +1503,7 @@ function f_createAppActions(components) {
     const s = state.search;
     if (!s.q)
       return;
-    if (state.view !== 'status' && state.view !== 'files')
+    if (state.view !== 'status')
       return;
     if (!s.loading && s.resQ !== s.q)
       runSearch();
@@ -1626,12 +1604,6 @@ function f_createAppActions(components) {
     }
     if (!next)
       return; // 占位选项（无 value）不触发切换
-    // REQ-20260910-019：营销档案有未保存内容时先确认——保存并切换 / 放弃 / 取消
-    //（取消回弹项目选择器，不切换；保存失败弹窗保留可重试）
-    if (window.pkg_ATBMarketing?.hasUnsaved?.()) {
-      window.pkg_ATBMarketing.guardProjectSwitch(next, () => i_switchProject(next), () => renderProjectSel());
-      return;
-    }
     i_switchProject(next);
   }
   function newSession(agent) {
@@ -1668,17 +1640,6 @@ function f_createAppActions(components) {
     const dataUrl = String(shot.dataUrl || ''), comma = dataUrl.indexOf(',');
     return { shot: { name: String(shot.name), size: Number(shot.size) || 0, dataUrl, base64: comma >= 0 ? dataUrl.slice(comma + 1) : '' } };
   }
-  async function copyDocumentReference(info) {
-    if (!info)
-      return;
-    const ok = await copyPlain(info.text);
-    if (ok)
-      toast(`已复制 引用：${info.name} ${info.rangeLabel}`);
-    else {
-      toast('自动复制失败，请在弹出的文本框中手动复制', true);
-      uiCopyBox('手动复制讨论引用', info.text);
-    }
-  }
   function itemPresentation(it = {}) {
     return { submitted: it.status === 'submitted', accepted: it.status === 'accepted', planned: it.status === 'planned', developing: it.status === 'in-progress', done: it.status === 'done', isRequirement: it.type === 'requirement', testFlag: !!it.agentCompletedAt && it.status !== 'done', refining: it.refineState === 'refining', holding: !!(it.hold && it.hold.state === 'holding'), confirmWaiting: !!it.confirm && it.confirm.state === 'waiting', confirmDevelop: it.confirm?.kind === 'develop', commitVisible: it.status === 'done' || (it.status === 'in-progress' && !!it.agentCompletedAt), actionLayout: ({ submitted: 'submitted', accepted: 'accepted', planned: 'planned', 'in-progress': 'in-progress', done: 'done' })[it.status] || null };
   }
@@ -1699,9 +1660,6 @@ function f_createAppActions(components) {
   }
   function holdResumeModel(h) {
     return { disabled: h.unanswered > 0, title: h.unanswered > 0 ? `尚缺 ${h.unanswered} 项决策，补齐后可复工` : '决策已齐备：条目回已计划队列，可被 AI 开发重新取单' };
-  }
-  function toggleFileWrap() {
-    state.banner.wrap = !state.banner.wrap;
   }
   async function refreshGitState() {
     try {
@@ -1984,21 +1942,12 @@ function f_createAppActions(components) {
     const normalized = type === 'bug' || type === 'ask' ? type : 'req', isDiscussion = normalized === 'ask';
     return { type: normalized, isDiscussion, label: isDiscussion ? '背景（可选）' : '描述', placeholder: isDiscussion ? '填写讨论背景，不需要关联需求；留空也可创建' : '验收标准、现象与复现步骤等（可留空，后续补充）' };
   }
-  function docContextAvailable() {
-    const d = state.drawer;
-    return (d.item?.type === 'requirement' || d.item?.type === 'bug') && !!d.doc && d.tab === d.doc;
-  }
   function batchResultPresentation(modules) {
     return { hidden: !modules.some(m => m.message), error: modules.some(m => m.failures.length > 0) };
   }
   function resetModulesForProject(p) {
-    window.pkg_ATBOncall?.closeDrawer();
-    window.pkg_ATBMarketing?.reset?.();
-    window.pkg_ATBRelease?.reset?.();
     if (state.view === 'commands')
       window.pkg_ATBCommands?.enter(p);
-    if (state.view === 'oncall')
-      return window.pkg_ATBOncall?.poll(p, true);
     // BUG-20261026-002：停在设置视图时切项目，设置各分区按新项目重新装配——旧项目在途
     // 读取的加载态不再滞留（官网保存按钮不永久禁用），开关/表单回新项目默认值
     if (state.view === 'settings')
@@ -2011,10 +1960,6 @@ function f_createAppActions(components) {
   async function openDocumentHit(id, name) {
     await openDrawer(id);
     return loadDoc(name, true);
-  }
-  function openDiscussion(id) {
-    setView('oncall');
-    window.pkg_ATBOncall?.openItem(id);
   }
   async function retryConfiguration(kind, paint) {
     if (kind === 'homepage')
@@ -2059,7 +2004,7 @@ function f_createAppActions(components) {
     return { sel, explicit, modelsOk, models, info, efforts: info ? info.efforts : [] };
   }
   function searchFeedbackModel() {
-    const s = state.search, view = state.view, remote = view === 'status' || view === 'files', stale = !!s.res && s.resQ !== s.q;
+    const s = state.search, view = state.view, remote = view === 'status', stale = !!s.res && s.resQ !== s.q;
     return { s, view, remote, stale, hidden: view === 'settings' || !s.q, truncated: remote && s.res && !stale && !!(s.res.truncated || []).length };
   }
   function devStartModel() {
@@ -2091,7 +2036,7 @@ function f_createAppActions(components) {
     return confirmSide.attr instanceof Map ? confirmSide.attr.get(path) || null : null;
   }
   function restoreModule(name, snap) {
-    const modules = { oncall: window.pkg_ATBOncall, marketing: window.pkg_ATBMarketing, release: window.pkg_ATBRelease, build: window.pkg_ATBBuild };
+    const modules = { build: window.pkg_ATBBuild };
     return modules[name]?.restoreView?.(snap);
   }
   function dispatchConfiguration() {
@@ -2303,13 +2248,11 @@ function f_createAppActions(components) {
     recopyContinuation,
     licenseAssessment,
     prepareShot,
-    copyDocumentReference,
     itemPresentation,
     confirmPresentation,
     confirmationFilesModel,
     docsTaskPresentation,
     holdResumeModel,
-    toggleFileWrap,
     refreshGitState,
     refreshLayoutState,
     refreshCodexPending,
@@ -2348,12 +2291,10 @@ function f_createAppActions(components) {
     discussionPresentation,
     globalRenderModel,
     newFormPresentation,
-    docContextAvailable,
     batchResultPresentation,
     resetModulesForProject,
     openBuildRelease,
     openDocumentHit,
-    openDiscussion,
     retryConfiguration,
     retryCommitStatus,
     toggleCommitStatus,

@@ -19,7 +19,6 @@ import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFro
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_readWorktree, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_BATCH_RETENTION_MAX, i_abortBatch, i_batchSummary, i_batchTerminalReason, i_checkBatch, i_createBatch, i_deleteBatch, i_effectiveCandidates, i_finishRun, i_getBatch, i_latestBatch, i_listRuns, i_nextItem, i_pauseBatch, i_queueHeadBatch, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
-import { i_answerTicket, i_appendDiscussionRound, i_askTicket, i_createTicket, i_discussionFull, i_dispatchTickets, i_listTickets, i_readTicketFull, i_saveDiscussionMinutes, i_ticketDir } from './lib/oncall-store.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_checkRefineBatch, i_createRefineBatch, i_declareRefineHold, i_finishRefineRun, i_getRefineBatch, i_listRefineRuns, i_nextRefineItem, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineCommitResultText, i_refineSummary, i_releaseRefineRun } from './lib/refine-store.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
@@ -30,7 +29,6 @@ import { i_checkCaseRegistration } from './lib/case-registration.mjs';
 import { i_checkReportSpecMapping } from './lib/report-spec-mapping.mjs';
 // REQ-20261125-001 已确认用例保护：report 与批量成功回执拦截已确认用例的修改 / 删除（判定共用）
 import { i_checkConfirmedCases } from './lib/case-protection.mjs';
-import { i_CANDIDATE_KIND_LABEL, i_GROWTH_TYPE_LABEL, i_readAgentRun, i_readGrowth, i_saveAgentRunReceipt } from './lib/growth-store.mjs';
 import { i_answerHold, i_cancelHold, i_declareHold, i_holdDetail, i_listHolds, i_resumeHold, i_waitingText } from './lib/hold-store.mjs';
 import { i_unansweredCount } from './lib/hold-states.mjs';
 import { i_confirmDetail, i_legacyConfirmViews, i_listConfirms, i_waitingText as confirmStore__waitingText, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
@@ -147,26 +145,6 @@ const USAGE = `atb —— 智能体团队看板 CLI
   用 npm pack 在发布包目录打出安装包，再 npm install -g <安装包路径> 安装 atb 命令；
   卸载用 npm uninstall -g agent-team-board。
 
-Oncall 咨询看板（REQ-20260907-001；咨询单独立 ASK 序列，不进 REQ/BUG 状态机）：
-  atb oncall new --title <标题> [--req <REQ-ID>] [--question-file <md>]
-                                              创建咨询单（状态 待回复；正文可留空＝以标题作为正文；
-                                              --req 绑定需求：派单读单自动携带该需求 README/design/test-cases）
-  atb oncall list [--status pending|answering|answered|failed] [--req <REQ-ID>] [--json]
-  atb oncall show <ASK-ID> [--json]           咨询单详情（含问题与各轮回答全文；绑定单含需求文档上下文）
-  atb oncall ask <ASK-ID> --question-file <md> 追问（追加轮次，拉回待回复）
-  atb oncall answer <ASK-ID> --by <会话> --mode zcode|codex [--file <md>]
-                                              回答回传（缺省 --file 时从 stdin 读；转已回复）
-  atb oncall dispatch <ASK-ID>… --mode zcode [--staff <客服人员>]
-                                              生成 Oncall 主调度提示词（复制到 Zcode 新会话）
-
-开放式讨论逐轮记录（REQ-20260910-018；讨论 Agent 会话经统一入口逐轮保存，看板只读展示）：
-  atb disc show <ASK-ID> [--json]               讨论（新会话恢复上下文用：背景 + 纪要版本 + 全部轮次）
-  atb disc round <ASK-ID> --file <round.json>   保存一轮（统一追加入口；round.json =
-                                               {"user":"用户原文","summary":"回复总结","session":"来源会话","key":"幂等键"}；
-                                               同 key 重试返回既有轮不重复；归属/字段不符明确报错）
-  atb disc minutes <ASK-ID> --file <minutes.md> --base-version <N>
-                                               更新纪要（乐观版本校验；版本冲突提示重读后再整理）
-
 需求完善（REQ-20260907-003；REQ-20260908-020 起面向已接受单批量补 README 说明文档，涉及 UI 需含界面展示；design/test-cases 留待开发阶段；全程保持 accepted，不占实施互斥）：
   atb refine create [--ids ID1,ID2]
                                               创建完善任务（候选=已接受未完善；冻结候选+缺失原因+文档基线）
@@ -225,15 +203,7 @@ AI 技能核对（REQ-20261201-007；以已审核的发布文档为口径，只�
   （人工触发的批量 commit 命令组已随 REQ-20260911-010 回退下线；本地提交唯一路径为
    开发完成到待测试的自动提交，见 atb run autocommit）
 
-状态机：submitted → accepted → planned → in-progress → done（人工驳回：done → in-progress、accepted → submitted、planned → accepted 移出计划）
-
-营销 project-growth 工作流（REQ-20260910-022；外部 Agent 会话的统一回执入口，写入 marketing/agent-runs/）：
-  atb growth receipt <RUN-ID> --file <draft.json> [--session <来源会话>]
-                                              写入 AI 任务回执草稿（幂等：同任务重复提交跳过；
-                                              输入基线过期 / 跨项目 / 数据不足带候选均拒绝，不覆盖他人更新）
-  atb growth show <RUN-ID>                    查看任务（输入引用及版本 / 状态 / 摘要 / 草稿引用 / 回执日志；
-                                              新会话按任务 ID 读取接续上下文）
-  atb growth list                             任务列表（waiting / received / done 与执行结果）`;
+状态机：submitted → accepted → planned → in-progress → done（人工驳回：done → in-progress、accepted → submitted、planned → accepted 移出计划）`;
 
 // REQ-20261129-003：领取回执里的工作目录要求——宿主不能为子代理指定工作目录，所以随工作区
 // 绝对路径一并写明：先进入工作区，文件操作用工作区下的绝对路径，命令显式指定工作目录。
@@ -656,17 +626,9 @@ async function f_main() {
 
   // ---------- Oncall 咨询看板（REQ-20260907-001） ----------
 
-  if (cmd === 'oncall') {
-    await f_oncallCmd(rest);
-    return;
-  }
 
   // ---------- 开放式讨论逐轮记录（REQ-20260910-018） ----------
 
-  if (cmd === 'disc') {
-    await f_discCmd(rest);
-    return;
-  }
 
   // ---------- 需求完善（REQ-20260907-003） ----------
 
@@ -819,10 +781,6 @@ async function f_main() {
     return;
   }
 
-  if (cmd === 'growth') {
-    await f_growthCmd(rest);
-    return;
-  }
 
   if (cmd === 'serve') {
     await f_serveCmd(rest);
@@ -830,341 +788,6 @@ async function f_main() {
   }
 
   f_die(`未知命令：${cmd}\n\n${USAGE}`);
-}
-
-// ---------- 营销 project-growth 工作流（REQ-20260910-022）：growth 子命令 ----------
-
-const GROWTH_STATUS_LABEL = { waiting: '等待回执 · 尚未收到结果', received: '草稿待处理', done: '已处理' };
-
-async function f_growthCmd(rest) {
-  const [sub, idArg, ...subRest] = rest;
-  const { opts } = f_parseOpts(subRest, new Set(['file', 'session']));
-  const dataDir = i_requireDataDir(cwd);
-
-  if (sub === 'receipt') {
-    if (!idArg || !opts.file) f_die('用法：atb growth receipt <任务ID> --file <草稿JSON文件> [--session <来源会话>]');
-    let draft;
-    try {
-      draft = JSON.parse(fs.readFileSync(String(opts.file), 'utf8'));
-    } catch (e) {
-      f_die(`草稿文件读取失败（${opts.file}）：${e.message}`);
-    }
-    let r;
-    try {
-      r = i_saveAgentRunReceipt(dataDir, { id: idArg, draft, session: opts.session || null, by: 'cli' });
-    } catch (e) {
-      if (e.fields) {
-        console.error(`✗ ${e.message}`);
-        for (const [k, v] of Object.entries(e.fields)) console.error(`  · ${k}：${v}`);
-        liteProcess.exit(1);
-      }
-      f_die(e.message);
-    }
-    const run = r.run;
-    // 一行 JSON 回执：外部会话可核验「已保存」（没有回执不宣称已保存）
-    const line = r.duplicate
-      ? { ok: true, duplicate: true, runId: idArg, status: run.status, result: 'idempotent-skip', contentChanged: !!r.contentChanged, draftRef: run.draftRef }
-      : { ok: true, duplicate: false, runId: idArg, status: run.status, result: 'success', session: run.session, summary: run.summary, draftRef: run.draftRef, receiptAt: run.receiptAt };
-    console.log(JSON.stringify(line));
-    return;
-  }
-
-  if (sub === 'show') {
-    if (!idArg) f_die('用法：atb growth show <任务ID>');
-    let run;
-    try {
-      run = i_readAgentRun(dataDir, idArg);
-    } catch (e) {
-      f_die(e.message);
-    }
-    if (jsonOut) {
-      console.log(JSON.stringify(run, null, 2));
-      return;
-    }
-    const i_inputs = run.inputs.map((i) => `${i.ref}${i.revision == null ? '' : `@r${i.revision}`}`).join(' · ');
-    console.log(`◉ ${run.id}  [${GROWTH_STATUS_LABEL[run.status] || run.status}]  ${i_GROWTH_TYPE_LABEL[run.type]}${run.continueOf ? `（接续 ${run.continueOf}）` : ''}`);
-    console.log(`  来源会话：${run.session || '—'}    写入时间：${run.receiptAt || '—'}    执行结果：${run.receipts.at(-1)?.result || 'waiting'}`);
-    console.log(`  输入引用及版本：${i_inputs || '—'}`);
-    if (run.observation) console.log(`  观察期：${run.observation.from} ~ ${run.observation.to}`);
-    console.log(`  输出摘要：${run.summary || '—（尚未收到回执）'}`);
-    console.log(`  草稿引用：${run.draftRef || '—'}`);
-    if (run.draft && run.draft.candidates.length) {
-      for (const c of run.draft.candidates) {
-        const mark = c.state === 'adopted' ? '已采纳' : c.state === 'kept' ? '保留草稿' : '待处理';
-        console.log(`  候选 [${c.id}] ${i_CANDIDATE_KIND_LABEL[c.kind] || c.kind} · ${mark}${c.resultRef ? ` → ${c.resultRef}` : ''}：${f_truncate(c.title, 60)}`);
-      }
-    }
-    if (run.receipts.length > 1 || (run.receipts.length && run.receipts.at(-1).result !== 'success')) {
-      console.log('  回执日志：');
-      for (const x of run.receipts) console.log(`    - ${x.at} ${x.result}${x.reason ? `（${f_truncate(x.reason, 120)}）` : ''}`);
-    }
-    console.log('  任务提示词与草稿全文见 agent-team-board/runtime/marketing/agent-runs/ 目录（跨会话接续可直接读取）');
-    return;
-  }
-
-  if (sub === 'list') {
-    const g = i_readGrowth(dataDir);
-    if (!g.initialized) {
-      console.log('= 营销档案未初始化（无 project-growth 任务）');
-      return;
-    }
-    if (jsonOut) {
-      console.log(JSON.stringify(g.runs, null, 2));
-      return;
-    }
-    if (!g.runs.length) {
-      console.log('= 暂无 project-growth 任务（在看板营销模块右上角入口复制提示词后登记）');
-      return;
-    }
-    for (const r of g.runs) {
-      if (r.corrupt) {
-        console.log(`✗ ${r.id}  [记录损坏 · 只读]`);
-        continue;
-      }
-      console.log(`◉ ${r.id}  [${GROWTH_STATUS_LABEL[r.status] || r.status}]  ${r.typeLabel}${r.continueOf ? `（接续 ${r.continueOf}）` : ''}  ${r.result}`);
-    }
-    return;
-  }
-
-  f_die(`未知子命令：${sub}\n\n用法：atb growth receipt <任务ID> --file <draft.json> [--session <会话>] | atb growth show <任务ID> | atb growth list`);
-}
-
-// ---------- Oncall 咨询看板（REQ-20260907-001）：oncall 子命令 ----------
-
-const ONCALL_USAGE = `用法：
-  atb oncall new --title <标题> [--req <REQ-ID>] [--question-file <md>]
-                                                             创建咨询单（状态 待回复；正文可留空＝以标题作为正文；
-                                                             --req 绑定需求，派单读单自动携带需求文档上下文）
-  atb oncall list [--status pending|answering|answered|failed] [--req <REQ-ID>] [--json]
-  atb oncall show <ASK-ID> [--json]                          详情（含问题与各轮回答全文；绑定单含需求文档上下文）
-  atb oncall ask <ASK-ID> --question-file <md>               追问（追加轮次，拉回待回复）
-  atb oncall answer <ASK-ID> --by <会话> --mode zcode|codex [--file <md>|--stdin]
-                                                             回答回传（转已回复）
-  atb oncall dispatch <ASK-ID>… --mode zcode [--staff <客服人员>]
-                                                             生成主调度提示词（zcode 派单）`;
-
-const ONCALL_STATUS_LABEL = { pending: '待回复', answering: '回复中', answered: '已回复', failed: '失败' };
-
-function f_readStdinAll() {
-  return new Promise((resolve) => {
-    if (process.stdin.isTTY) return resolve('');
-    let s = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (c) => { s += c; });
-    process.stdin.on('end', () => resolve(s));
-    process.stdin.on('error', () => resolve(s));
-  });
-}
-
-async function f_oncallCmd(rest) {
-  const [sub, ...subRest] = rest;
-  if (!sub) f_die(ONCALL_USAGE);
-  const dataDir = i_requireDataDir(cwd);
-  const { pos, opts } = f_parseOpts(subRest, new Set(['title', 'question-file', 'question', 'status', 'req', 'by', 'mode', 'file', 'staff', 'stdin']));
-
-  if (sub === 'new') {
-    if (!opts.title) f_die('缺少 --title');
-    let question = opts.question || '';
-    if (opts['question-file']) {
-      try { question = fs.readFileSync(path.resolve(cwd, opts['question-file']), 'utf8'); }
-      catch (e) { f_die(`读取问题文件失败：${e.message}`); }
-    }
-    // REQ-20260908-013：正文可留空（--question/--question-file 均缺省时以标题作为正文，store 层回退）
-    // REQ-20260908-022：--req 绑定需求（store 层校验 REQ- 编号且存在，落 ticket.json reqId）
-    const t = i_createTicket(dataDir, { title: opts.title, question, req: opts.req || null, by: i_actor() });
-    console.log(`✓ 已创建 ${t.id}：${t.title}（状态 ${ONCALL_STATUS_LABEL[t.status]}，无需人工接受）`);
-    console.log(`  目录：${i_ticketDir(dataDir, t.id)}`);
-    if (t.reqId) console.log(`  归属需求：${t.reqId}（派单读单将自动携带该需求 README/design/test-cases 上下文）`);
-    if (jsonOut) console.log(JSON.stringify(t, null, 2));
-    return;
-  }
-
-  if (sub === 'list') {
-    // REQ-20260908-022：--req 按归属需求过滤（可与 --status 组合）
-    const tickets = i_listTickets(dataDir, { status: opts.status || null, reqId: opts.req || null });
-    if (jsonOut) { console.log(JSON.stringify({ count: tickets.length, tickets }, null, 2)); return; }
-    if (!tickets.length) {
-      console.log(opts.req ? `（需求 ${opts.req} 暂无讨论单；用 atb oncall new --req ${opts.req} --title … 创建）` : '（暂无咨询单；用 atb oncall new 创建）');
-      return;
-    }
-    console.log(['ID', '状态', '模式', '轮数', '标题'].join('  '));
-    for (const x of tickets) {
-      const title = `${x.reqId ? `[${x.reqId}] ` : ''}${f_truncate(x.title, 40)}`;
-      console.log(`${x.id}  ${(ONCALL_STATUS_LABEL[x.status] || x.status).padEnd(4)}  ${(x.lastMode || '-').padEnd(6)}  ${String(x.roundCount).padEnd(2)}  ${title}`);
-    }
-    console.log(`\n共 ${tickets.length} 单`);
-    return;
-  }
-
-  if (sub === 'show') {
-    if (!pos[0]) f_die('用法：atb oncall show <ASK-ID> [--json]');
-    const full = i_readTicketFull(dataDir, pos[0]);
-    if (jsonOut) { console.log(JSON.stringify(full, null, 2)); return; }
-    console.log(`${full.id}  ${full.title}`);
-    console.log(`  状态：${ONCALL_STATUS_LABEL[full.status] || full.status}    轮数：${full.roundCount}    创建：${full.createdAt}`);
-    // REQ-20260908-022：绑定单输出归属需求与文档全文（zcode 子代理读单即得上下文，追问轮同样生效）
-    if (full.req) {
-      console.log(`  归属需求：${full.req.id}（${full.req.missing || !full.req.title ? '需求已删除' : full.req.title}，状态 ${full.req.missing || !full.req.status ? '—' : full.req.status}）`);
-      if (!full.req.missing && full.req.docs.length) {
-        console.log('  ── 需求文档上下文（回答须基于以下最新落盘文档）──');
-        for (const d of full.req.docs) {
-          console.log(`  【${d.name}】`);
-          for (const line of String(d.content).trim().split('\n')) console.log(`  ${line}`);
-        }
-      }
-    }
-    for (const r of full.rounds) {
-      console.log(`  —— 第 ${r.no} 轮${r.mode ? `（${r.mode}${r.staff ? ` · 客服 ${r.staff}` : ''}）` : ''}${r.error ? ` ⚠ ${r.error}` : ''}`);
-      console.log(`  问题：${String(r.question || '').trim().split('\n').join(' ').slice(0, 200)}`);
-      if (r.answer) console.log(`  回答：${String(r.answer).trim().split('\n').join(' ').slice(0, 200)}`);
-    }
-    return;
-  }
-
-  if (sub === 'ask') {
-    if (!pos[0]) f_die('用法：atb oncall ask <ASK-ID> --question-file <md>');
-    if (!opts['question-file']) f_die('缺少 --question-file');
-    let question;
-    try { question = fs.readFileSync(path.resolve(cwd, opts['question-file']), 'utf8'); }
-    catch (e) { f_die(`读取追问文件失败：${e.message}`); }
-    const t = i_askTicket(dataDir, pos[0], { question, by: i_actor() });
-    console.log(`✓ 已追问 ${t.id}（第 ${t.rounds.length} 轮，状态 ${ONCALL_STATUS_LABEL[t.status]}）`);
-    return;
-  }
-
-  if (sub === 'answer') {
-    if (!pos[0]) f_die('用法：atb oncall answer <ASK-ID> --by <会话> --mode zcode|codex [--file <md>]');
-    if (!opts.by) f_die('缺少 --by（回答来源会话，如 oncall-20260907-张三）');
-    const mode = opts.mode || 'zcode';
-    if (mode !== 'zcode' && mode !== 'codex') f_die('--mode 只能是 zcode 或 codex');
-    let answer = '';
-    if (opts.file) {
-      try { answer = fs.readFileSync(path.resolve(cwd, opts.file), 'utf8'); }
-      catch (e) { f_die(`读取回答文件失败：${e.message}`); }
-    } else {
-      answer = await f_readStdinAll();
-    }
-    const t = i_answerTicket(dataDir, pos[0], { answer, by: opts.by, mode, staff: opts.staff || '' });
-    console.log(`✓ 已回传 ${t.id} 第 ${t.rounds[t.rounds.length - 1].no} 轮回答（来源 ${opts.by}，状态 ${ONCALL_STATUS_LABEL[t.status]}）`);
-    return;
-  }
-
-  if (sub === 'dispatch') {
-    if (!pos.length) f_die('用法：atb oncall dispatch <ASK-ID>… --mode zcode [--staff <客服人员>]');
-    const mode = opts.mode || 'zcode';
-    const r = i_dispatchTickets(dataDir, { ids: pos, mode, staff: opts.staff || '', by: i_actor(), kind: 'batch' });
-    if (mode === 'zcode') {
-      console.log(`✓ 已派单 ${pos.length} 单（zcode${r.staff ? ` · 客服 ${r.staff}` : ' · 客服 未指定'}）；提示词如下（复制到 Zcode 本项目新会话发送）：`);
-      console.log('  -----');
-      for (const line of r.prompt.split('\n')) console.log(`  ${line}`);
-      console.log('  -----');
-    } else {
-      console.log(`✓ 已派单 ${pos.length} 单（codex 后台执行由看板服务发起，CLI 仅记账；请通过看板派发）`);
-    }
-    return;
-  }
-
-  f_die(`未知子命令：oncall ${sub}\n\n${ONCALL_USAGE}`);
-}
-
-// ---------- 开放式讨论逐轮记录（REQ-20260910-018）：disc 子命令 ----------
-// 统一写入入口的命令行形态：Agent 会话按启动/继续讨论提示词逐轮调用 round 与 minutes；
-// 看板侧不提供写入端点，全部写入经此处（归属校验、幂等与版本保护在 oncall-store）。
-
-const DISC_USAGE = `用法：
-  atb disc show <ASK-ID> [--json]                讨论详情（背景 + 纪要版本 + 全部轮次；新会话恢复上下文用）
-  atb disc round <ASK-ID> --file <round.json>    保存一轮（统一追加入口，同 key 重试不重复）
-  atb disc minutes <ASK-ID> --file <minutes.md> --base-version <N>
-                                                 更新纪要（乐观版本校验，冲突提示重读）`;
-
-async function f_discCmd(rest) {
-  const [sub, ...subRest] = rest;
-  if (!sub) f_die(DISC_USAGE);
-  const dataDir = i_requireDataDir(cwd);
-  const { pos, opts } = f_parseOpts(subRest, new Set(['file', 'base-version']));
-
-  if (sub === 'show') {
-    if (!pos[0]) f_die('用法：atb disc show <ASK-ID> [--json]');
-    const full = i_discussionFull(dataDir, pos[0]);
-    if (jsonOut) {
-      console.log(JSON.stringify({
-        id: full.id,
-        title: full.title,
-        status: full.status,
-        phase: full.phase,
-        background: full.background,
-        minutes: full.minutes,
-        rounds: full.rounds,
-        legacyRoundCount: full.legacyRoundCount,
-      }, null, 2));
-      return;
-    }
-    console.log(`◆ ${full.id} ${full.title}（${full.status === 'archived' ? '已归档' : '讨论中'}）`);
-    console.log(`  已保存轮数：${full.rounds.length}${full.legacyRoundCount ? `（另有旧版历史问答 ${full.legacyRoundCount} 轮）` : ''}`);
-    console.log(`  纪要版本：${full.minutes.version}${full.minutes.updatedAt ? `（更新于 ${full.minutes.updatedAt}）` : '（尚无纪要）'}${full.minutes.stale ? ' · 纪要待更新（落后于最新轮次）' : ''}`);
-    if (full.minutes.content) console.log(`  纪要文件：${path.join(i_ticketDir(dataDir, full.id), 'minutes.md')}`);
-    for (const r of full.rounds) {
-      console.log(`  [${r.roundId}] ${r.at}${r.session ? ` · ${r.session}` : ''}`);
-      console.log(`    用户：${f_truncate(r.user.replace(/\s+/g, ' '), 80)}`);
-      console.log(`    总结：${f_truncate(r.summary.replace(/\s+/g, ' '), 80)}`);
-    }
-    return;
-  }
-
-  if (sub === 'round') {
-    if (!pos[0]) f_die('用法：atb disc round <ASK-ID> --file <round.json>');
-    let raw = '';
-    if (opts.file) {
-      try { raw = fs.readFileSync(path.resolve(cwd, opts.file), 'utf8'); }
-      catch (e) { f_die(`读取轮次文件失败：${e.message}（本轮未保存，请检查路径后重试）`); }
-    } else if (!process.stdin.isTTY) {
-      raw = await f_readStdinAll();
-    } else {
-      f_die('缺少 --file <round.json>（或经 stdin 提供 JSON）');
-    }
-    let body;
-    try { body = JSON.parse(raw); }
-    catch (e) { f_die(`轮次文件不是合法 JSON：${e.message}（本轮未保存）`); }
-    try {
-      const r = i_appendDiscussionRound(dataDir, pos[0], {
-        user: body.user,
-        summary: body.summary,
-        session: body.session,
-        key: body.key,
-      });
-      if (r.duplicate) {
-        console.log(`✓ 本轮此前已保存：第 ${r.no} 轮（${r.roundId}）——同 key 重试不产生重复轮次`);
-      } else {
-        console.log(`✓ 已保存第 ${r.no} 轮（${r.roundId}，${r.at}）`);
-      }
-      if (jsonOut) console.log(JSON.stringify(r, null, 2));
-    } catch (e) {
-      f_die(`保存轮次失败：${e.message}（本轮未保存；同 key 重试不会产生重复轮次）`);
-    }
-    return;
-  }
-
-  if (sub === 'minutes') {
-    if (!pos[0]) f_die('用法：atb disc minutes <ASK-ID> --file <minutes.md> --base-version <N>');
-    if (!opts.file) f_die('缺少 --file <minutes.md>');
-    if (opts['base-version'] == null || opts['base-version'] === true) f_die('缺少 --base-version <N>（先 atb disc show 读取当前纪要版本）');
-    let minutes = '';
-    try { minutes = fs.readFileSync(path.resolve(cwd, opts.file), 'utf8'); }
-    catch (e) { f_die(`读取纪要文件失败：${e.message}（纪要未更新，已保存轮次不受影响）`); }
-    try {
-      const r = i_saveDiscussionMinutes(dataDir, pos[0], {
-        minutes,
-        baseVersion: Number(opts['base-version']),
-      });
-      console.log(`✓ 纪要已更新（版本 ${r.version}，${r.updatedAt}）`);
-      if (jsonOut) console.log(JSON.stringify(r, null, 2));
-    } catch (e) {
-      f_die(`纪要更新失败：${e.message}`);
-    }
-    return;
-  }
-
-  f_die(`未知子命令：disc ${sub}\n\n${DISC_USAGE}`);
 }
 
 // ---------- 需求完善（REQ-20260907-003）：refine 子命令 ----------

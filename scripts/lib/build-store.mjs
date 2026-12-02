@@ -76,7 +76,7 @@ function f_defaultName() {
 // BUG-20260921-015：一条目可关联多个提交——入参支持 commit（单提交，向后兼容）或
 // commits（数组，允许为空）；落盘形态 commits 数组 + commit 别名（= 首个提交，旧读取方
 // 向后兼容）。同一条目内提交按 hash 去重。
-export function i_commitsOf(it) {
+function f_commitsOf(it) {
   const arr = Array.isArray(it?.commits) && it.commits.length
     ? it.commits
     : (it?.commit ? [it.commit] : []);
@@ -91,7 +91,7 @@ function f_normalizeItems(items, existingIds = new Set()) {
   for (const raw of items) {
     const itemId = String(raw?.itemId || '').trim();
     if (!ITEM_ID_RE.test(itemId)) throw new i_AtbError(`条目编号不合法：${itemId || '（空）'}`);
-    const commits = i_commitsOf(raw);
+    const commits = f_commitsOf(raw);
     const invalidShape = raw?.commits !== undefined && !Array.isArray(raw.commits);
     const supplied = Array.isArray(raw?.commits) ? raw.commits : (raw?.commit !== undefined ? [raw.commit] : []);
     if (invalidShape || supplied.some((c) => typeof c !== 'string' || !HASH_RE.test(c.trim().toLowerCase())) || commits.some((c) => !HASH_RE.test(c))) {
@@ -116,7 +116,7 @@ function f_normalizeItems(items, existingIds = new Set()) {
 // 后续写操作（saveInfo / addItems / appendItemCommits …）都会以新形态整体写回。
 function f_migrateItems(items) {
   if (!Array.isArray(items)) return items;
-  return items.map((it) => (it && Array.isArray(it.commits) && it.commits.length ? it : { ...it, commits: i_commitsOf(it) }));
+  return items.map((it) => (it && Array.isArray(it.commits) && it.commits.length ? it : { ...it, commits: f_commitsOf(it) }));
 }
 
 function f_validateInfo({ name, description }) {
@@ -449,7 +449,7 @@ export function i_finishMerge(dataDir, id, { results = [], mainSha = null, by = 
   }
   for (const it of v.items) {
     // 空提交条目无重放动作，合并步骤直接完成。
-    const r = byItem.get(it.itemId) || (!i_commitsOf(it).length ? { ok: true } : null);
+    const r = byItem.get(it.itemId) || (!f_commitsOf(it).length ? { ok: true } : null);
     if (!r) continue; // 未覆盖到的条目（如重试新增）保持原状
     if (r.ok) {
       it.mergedAt = it.mergedAt || f_nowIso();
