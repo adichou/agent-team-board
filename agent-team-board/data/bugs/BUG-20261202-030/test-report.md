@@ -32,8 +32,14 @@ ok 2 - EXPECT-02 跑绿提单用例名与引入来源写核验对象，不取首
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T23:09:01.360Z · /Users/adichou/Documents/src/agent-team-board · 2d7fccc6a5bd9f7d2f49b23f6fee2cffc11239d8 · `node --test --test-name-pattern ^(?:EXPECT-01 混合文件只核验断言变更用例，存量用例不得记为跑绿证据|EXPECT-02 跑绿提单用例名与引入来源写核验对象，不取首条存量用例顶替)$ scripts/tests/ui/tasks/cron-mutation-mixed-file-bug-20261202-030.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - EXPECT-01 混合文件只核验断言变更用例，存量用例不得记为跑绿证据
+ok 2 - EXPECT-02 跑绿提单用例名与引入来源写核验对象，不取首条存量用例顶替
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-030/1796252878940-344dd936`。
