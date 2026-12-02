@@ -903,15 +903,30 @@ function f_splitTestCaseBlocks(text) {
   return blocks;
 }
 
-// 私有：窗口内用例级核验范围——新增用例 + 用例块内容有变化（断言变更）的用例；基线与窗口
-// 块内容一致的存量用例（含被搬移波及但逐字未动的）不在范围内（BUG-20261202-008
-// EXPECT-01/02）。取不到基线内容（窗口内新建的文件）时范围 = 全部用例。
+// 私有：提取用例块内的断言表达式签名——逐个抓取 assert.xxx(...) / expect(...)（一层括号配平，
+// 覆盖单行用例与多行块）按出现顺序拼接。用例级比对只看断言：装配迁移（helper 异步化、加
+// import、用例体 await）不改断言表达式，不该把存量用例误判为「断言变更」（BUG-20261202-012
+// EXPECT-01）。
+function f_caseAssertionSignature(blockBody) {
+  const matches = String(blockBody || '').match(/(?:assert\.\w+|expect)\s*\((?:[^()]|\([^()]*\))*\)/g);
+  return matches ? matches.map((m) => m.trim()).join('\n') : '';
+}
+
+// 私有：窗口内用例级核验范围——新增用例 + 断言有变更的用例（按断言行签名比对，BUG-20261202-012）；
+// 基线与窗口断言逐字一致的存量用例不在范围内（含被搬移波及、仅装配迁移的，BUG-20261202-008
+// EXPECT-01/02）。断言签名取不到（块内识别不出断言行）时回退整块比对（宁误报不漏报）；
+// 取不到基线内容（窗口内新建的文件）时范围 = 全部用例。
 function f_mutationCaseScope(baselineText, windowText) {
   const base = f_splitTestCaseBlocks(baselineText);
   const win = f_splitTestCaseBlocks(windowText);
   const scope = [];
   for (const [name, body] of win) {
-    if (!base.has(name) || base.get(name) !== body) scope.push(name);
+    if (!base.has(name)) { scope.push(name); continue; }
+    const baseBody = base.get(name);
+    if (baseBody === body) continue; // 整块一致：存量用例未动
+    const baseSig = f_caseAssertionSignature(baseBody);
+    const winSig = f_caseAssertionSignature(body);
+    if (!baseSig || !winSig || baseSig !== winSig) scope.push(name);
   }
   return scope;
 }
