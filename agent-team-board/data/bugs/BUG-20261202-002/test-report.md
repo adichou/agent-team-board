@@ -32,8 +32,14 @@ ok 2 - SC-BUG-20261202-002-02 账本读取失败一次时列表照常返回且�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T02:42:19.580Z · /Users/adichou/Documents/src/agent-team-board · 3c7be893d71256cf0b3e3e9346dfbbd3f12951e3 · `node --test --test-name-pattern ^(?:SC-BUG-20261202-002-01 一次列表请求内账本只读一次且徽标齐全|SC-BUG-20261202-002-02 账本读取失败一次时列表照常返回且徽标一致)$ scripts/tests/ui/tasks/board-confirm-ledger-bug-20261202-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261202-002-01 一次列表请求内账本只读一次且徽标齐全
+ok 2 - SC-BUG-20261202-002-02 账本读取失败一次时列表照常返回且徽标一致
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-002/1796179245166-8aae4dae`。
