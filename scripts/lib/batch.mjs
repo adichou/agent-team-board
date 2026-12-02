@@ -1151,13 +1151,19 @@ export function i_retryAutoCommit(dataDir, runId) {
   if (run.phase !== 'reported') {
     throw new i_AtbError(`运行 ${runId} 当前为 ${run.phase}：只有回执核验通过（reported）的运行才能重试自动提交`);
   }
-  const flowBatch = i_getBatch(dataDir, run.batchId);
+  // BUG-20261202-001：手工 /dev 开发的运行编号形如 manual-<单号>、批次号为空，按批次号取
+  // 批次会在路径拼接处拿到 null 直接崩溃（The "path" argument … null）。批次取不到时回退
+  // 用看板数据目录的父目录（即项目根）：手工运行没有批次账本，项目根就是看板所在项目，
+  // 与批量运行经 batch.projectRoot 拿到的是同一个值。
+  const flowProjectRoot = (() => {
+    try { return i_getBatch(dataDir, run.batchId).projectRoot; } catch { return path.dirname(path.resolve(dataDir)); }
+  })();
   // REQ-20261125-005：工作区运行的重试入口 = 重试合回（SPEC-05）。条目挂着「待人工确认」
   // 时不再拒绝——重试从没完成的步骤接着做，合回成功后这条待人工确认随之关闭
   //（README「待确认」第 9 项）；没有工作区的运行保留既有守卫（确认闭环内授权补交）。
   const wtRecord = i_readWorktree(dataDir, run.itemId);
   if (wtRecord || (run.worktree && run.worktree.path)) {
-    const merged = i_mergeBack({ dataDir, projectRoot: flowBatch.projectRoot, itemId: run.itemId, run });
+    const merged = i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
     const autoCommit = {
       status: merged.status,
       commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),
@@ -1191,7 +1197,7 @@ export function i_retryAutoCommit(dataDir, runId) {
       },
     };
   }
-  const autoCommit = i_autoCommitForRun({ dataDir, projectRoot: flowBatch.projectRoot, run });
+  const autoCommit = i_autoCommitForRun({ dataDir, projectRoot: flowProjectRoot, run });
   run.autoCommit = autoCommit;
   f_saveRun(dataDir, run);
   return { ok: true, runId, itemId: run.itemId, autoCommit };
