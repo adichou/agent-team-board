@@ -48,7 +48,7 @@ import { i_checkRunView, i_createCheckRun, i_finishCheckRun, i_getCheckRun, i_la
 import { i_readVersion } from './lib/build-store.mjs';
 // REQ-20261201-007：技能文档检测 + AI 技能核对执行账本（独立锁 skillscheck.lock，只读核对项目根 skills/）。
 import { i_addSkillsCheckIssue, i_finishSkillsCheckRun, i_getSkillsCheckRun, i_latestSkillsCheckRun, i_skillsCheckView, i_startSkillsCheck } from './lib/skills-check-store.mjs';
-import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow } from './lib/publish-flow.mjs';
+import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_hasGuideOf } from './lib/publish-flow.mjs';
 
 const args = liteProcess.argv.slice(2);
 
@@ -1096,8 +1096,9 @@ async function f_summaryCmd(rest) {
     const { opts } = f_parseOpts(subRest, new Set(['id', 'by']));
     if (!opts.id) f_die('用法：atb summary start --id <BLD-ID> [--by 会话]');
     const v = i_readVersion(dataDir, opts.id);
-    // REQ-20260922-003：自定义文档并入总结账本与提示词清单（与服务端 start 同口径）
-    const run = i_createSummaryRun(dataDir, { verId: v.id, owner: opts.by || 'summary', langs: i_docLangsOf(v), customDocs: i_customDocsOf(v) });
+    // REQ-20260922-003：自定义文档并入总结账本与提示词清单（与服务端 start 同口径）；
+    // REQ-20261201-008：带教程计划（v.guide）GUIDE.md 并入清单与教程写法约束
+    const run = i_createSummaryRun(dataDir, { verId: v.id, owner: opts.by || 'summary', langs: i_docLangsOf(v), customDocs: i_customDocsOf(v), guide: i_hasGuideOf(v) });
     const prompt = i_buildDocSummaryPrompt({
       projectRoot,
       planId: v.id,
@@ -1107,6 +1108,7 @@ async function f_summaryCmd(rest) {
       customDocs: i_customDocsOf(v),
       atbPath: 'node scripts/atb.mjs',
       version: v.version || null,
+      guide: i_hasGuideOf(v),
     });
     const payload = { runId: run.runId, verId: v.id, owner: run.owner, phase: run.phase, prompt };
     if (jsonOut) { console.log(JSON.stringify(payload)); return; }
@@ -1214,9 +1216,10 @@ async function f_translateCmd(rest) {
       f_die(`AI 翻译未解锁：默认语言尚缺 ${flowEval.translateMissing.length} 个文件审核（${gap || '无文件'}）；请先在看板「文档编写」页完成默认语言文档的人工审核`);
     }
     const langs = i_docLangsOf(v);
-    // BUG-20260922-002：自定义文档其余语言份进入 AI 翻译（账本 + 提示词，与标准 4 类同口径）
+    // BUG-20260922-002：自定义文档其余语言份进入 AI 翻译（账本 + 提示词，与标准 4 类同口径）；
+    // REQ-20261201-008：带教程计划 GUIDE 其余语言份同口径进入
     const customDocs = i_customDocsOf(v);
-    const run = i_createTranslateRun(dataDir, { verId: v.id, owner: opts.by || 'translate', langs, customDocs });
+    const run = i_createTranslateRun(dataDir, { verId: v.id, owner: opts.by || 'translate', langs, customDocs, guide: i_hasGuideOf(v) });
     const prompt = i_buildDocTranslatePrompt({
       projectRoot,
       planId: v.id,
@@ -1225,6 +1228,7 @@ async function f_translateCmd(rest) {
       customDocs,
       atbPath: 'node scripts/atb.mjs',
       version: v.version || null,
+      guide: i_hasGuideOf(v),
     });
     const payload = { runId: run.runId, verId: v.id, owner: run.owner, phase: run.phase, prompt, baselineShift: flowEval.baselineShift };
     if (jsonOut) { console.log(JSON.stringify(payload)); return; }
@@ -1315,7 +1319,8 @@ async function f_docsCheckCmd(rest) {
     if (!opts.id) f_die('用法：atb docscheck start --id <BLD-ID> [--by 会话]');
     const v = i_readVersion(dataDir, opts.id);
     if (v.status === 'merging') f_die('版本合并中，暂不可启动 AI 校对');
-    const run = i_createCheckRun(dataDir, { verId: v.id, owner: opts.by || 'docscheck', langs: i_docLangsOf(v), customDocs: i_customDocsOf(v) });
+    // REQ-20261201-008：带教程计划 GUIDE.md 并入校对账本与提示词清单
+    const run = i_createCheckRun(dataDir, { verId: v.id, owner: opts.by || 'docscheck', langs: i_docLangsOf(v), customDocs: i_customDocsOf(v), guide: i_hasGuideOf(v) });
     const prompt = i_buildDocProofreadPrompt({
       projectRoot,
       planId: v.id,
@@ -1324,6 +1329,7 @@ async function f_docsCheckCmd(rest) {
       customDocs: i_customDocsOf(v),
       atbPath: 'node scripts/atb.mjs',
       version: v.version || null,
+      guide: i_hasGuideOf(v),
     });
     const payload = { runId: run.runId, verId: v.id, owner: run.owner, phase: run.phase, prompt };
     if (jsonOut) { console.log(JSON.stringify(payload)); return; }

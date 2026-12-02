@@ -1334,7 +1334,7 @@ function f_createBuildActions(components) {
     try {
       await ensurePublishPlan(true);
       if (pf.review?.open) await loadReviewPair(pf.review.key);
-      const n = (pf.plan?.docsFlow?.files || []).length || docFilesOf(pf.plan?.langs, pf.plan?.customDocs).length;
+      const n = (pf.plan?.docsFlow?.files || []).length || docFilesOf(pf.plan?.langs, pf.plan?.customDocs, pf.plan?.guide === true).length;
       toast(`已刷新：${n} 个文件已同步为磁盘最新内容`);
     } finally {
       pf.refreshing = false;
@@ -1375,7 +1375,8 @@ function f_createBuildActions(components) {
       if (pf.review?.open) { pf.review.contents = {}; } // 语言集变化：对话框按新清单重建（只读预览，无编辑草稿）
       await ensurePublishPlan(true);
       if (pf.review?.open) await loadReviewPair(pf.review.key);
-      toast(`✓ 语言集已应用：${next}（文档清单 4 类 × ${r.langs.length} 语言 + LICENSE 单文件）`);
+      // REQ-20261201-008：提示如实反映包含教程（带教程计划五类标准文档；SPEC-07）
+      toast(`✓ 语言集已应用：${next}（文档清单 ${pf.plan?.guide ? 5 : 4} 类 × ${r.langs.length} 语言 + LICENSE 单文件）`);
     } catch (e) {
       pf.langsErr = e.message; // 保存失败：保持上次有效语言集，可改后重试
       toast(`✕ 语言集保存失败：${e.message}`, true);
@@ -1743,7 +1744,7 @@ function f_createBuildActions(components) {
     const v = selVersion();
     const pf = v ? pfOf(v) : null;
     if (!pf?.review?.open || !state.project) return;
-    const pair = docFilesOf(pf.plan?.langs, pf.plan?.customDocs).filter((f) => f.key === key);
+    const pair = docFilesOf(pf.plan?.langs, pf.plan?.customDocs, pf.plan?.guide === true).filter((f) => f.key === key);
     const stamp = ++pf.seq;
     await Promise.all(pair.map(async (f) => {
       try {
@@ -1776,7 +1777,7 @@ function f_createBuildActions(components) {
       if (!r.ok) throw new Error(data.error || `审核失败（${r.status}）`);
       if (data.docsFlow) pf.plan = { ...(pf.plan || {}), docsFlow: data.docsFlow };
       const n = data.docsFlow?.reviewedCount ?? 0;
-      const total = data.docsFlow?.files?.length || docFilesOf(pf.plan?.langs, pf.plan?.customDocs).length;
+      const total = data.docsFlow?.files?.length || docFilesOf(pf.plan?.langs, pf.plan?.customDocs, pf.plan?.guide === true).length;
       toast(`✓ ${file} 已通过审核（${n}/${total}）`);
     } catch (e) {
       toast(`✕ 审核失败：${e.message}`, true);
@@ -2189,8 +2190,12 @@ function f_createBuildActions(components) {
     return n;
   }
 
-  function docFilesOf(langs, customDocs) {
+  // REQ-20261201-008：guide = 版本计划包含教程标记（plan.guide === true）——标准类键序列
+  // 在 README 后插入 GUIDE（第五类，随语言集展开，与服务端 publish-flow 同口径镜像）；
+  // 缺省 / false 时输出与既有口径逐字节一致（存量计划零变化）。
+  function docFilesOf(langs, customDocs, guide = false) {
     const ls = Array.isArray(langs) && langs.length ? langs : DEFAULT_DOC_LANGS;
+    const keys = guide ? ['README', 'GUIDE', ...DOC_KEYS.slice(1)] : DOC_KEYS;
     const cus = [];
     const seen = Object.create(null);
     for (const raw of Array.isArray(customDocs) ? customDocs : []) {
@@ -2200,14 +2205,14 @@ function f_createBuildActions(components) {
       ls.forEach((lang, i) => cus.push({ key: k, lang, file: `${k}${i === 0 ? '' : `_${lang}`}.md`, custom: true }));
     }
     return [
-      ...DOC_KEYS.flatMap((key) => ls.map((lang, i) => ({ key, lang, file: `${key}${i === 0 ? '' : `_${lang}`}.md` }))),
+      ...keys.flatMap((key) => ls.map((lang, i) => ({ key, lang, file: `${key}${i === 0 ? '' : `_${lang}`}.md` }))),
       ...DOC_SINGLE_KEYS.map((key) => ({ key, lang: null, file: `${key}.md`, single: true, isDefault: true })),
       ...cus,
     ];
   }
 
   function customDocKeyOfFile(plan, file) {
-    const f = docFilesOf(plan?.langs, plan?.customDocs).find((x) => x.custom && x.file === String(file || ''));
+    const f = docFilesOf(plan?.langs, plan?.customDocs, plan?.guide === true).find((x) => x.custom && x.file === String(file || ''));
     return f ? f.key : null;
   }
 
@@ -2220,8 +2225,10 @@ function f_createBuildActions(components) {
     if (name.length > CUSTOM_DOC_KEY_MAX) return { error: `文件名过长（上限 ${CUSTOM_DOC_KEY_MAX} 字符）` };
     if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(name)) return { error: '存在非法字符：仅允许字母开头，字母 / 数字 / 连字符 / 下划线（.md 后缀可省略，自动补全；不支持子目录）' };
     const key = name.toUpperCase();
-    if (/^(?:README|CHANGELOG|FEATURES|AGENTS|LICENSE)(?:_[A-Za-z]{2,3})?$/.test(key)) {
-      return { error: `与标准发布文档重名：${key}（README / CHANGELOG / FEATURES / AGENTS / LICENSE 及 _语言 后缀为保留名）` };
+    // REQ-20261201-008：GUIDE 是所有计划的保留名（含存量——旧计划不能补教程，人工第 1 轮选 B），
+    // 与服务端 normalizeCustomDocName 同口径镜像
+    if (/^(?:README|CHANGELOG|FEATURES|AGENTS|GUIDE|LICENSE)(?:_[A-Za-z]{2,3})?$/.test(key)) {
+      return { error: `与标准发布文档重名：${key}（README / CHANGELOG / FEATURES / AGENTS / GUIDE / LICENSE 及 _语言 后缀为保留名）` };
     }
     const have = (Array.isArray(existing) ? existing : []).map((x) => String(x ?? '').trim().toUpperCase());
     if (have.includes(key)) return { error: `自定义文档重复：${key}.md 已在清单中` };
@@ -2257,7 +2264,7 @@ function f_createBuildActions(components) {
 
   function normalizeFlowEval(p) {
     const langs = Array.isArray(p?.langs) && p.langs.length ? p.langs : DEFAULT_DOC_LANGS;
-    const files = ((p?.docsFlow && p.docsFlow.files) || docFilesOf(langs, p?.customDocs))
+    const files = ((p?.docsFlow && p.docsFlow.files) || docFilesOf(langs, p?.customDocs, p?.guide === true))
       .map((f) => ({ ...f, isDefault: f.isDefault != null ? !!f.isDefault : (f.lang == null ? true : f.lang === langs[0]) }));
     const defaultFiles = files.filter((f) => f.isDefault);
     const restFiles = files.filter((f) => !f.isDefault);
@@ -2809,9 +2816,11 @@ function f_createBuildActions(components) {
   // 展示模型只计算业务结果，不在模板计算过程中修改输入。
   function versionControls(v) {return {deleteDisabled:publishedOf(v)||v?.status==='merging'||state.mergeBusy,partialMerge:v?.status==='merged'&&!docsMergedOf(v),merging:v?.status==='merging',failed:v?.status==='failed',merged:v?.status==='merged',lockItems:v?.status==='merging'||releasedOf(v)};}
   function reviewModel(plan,key) {
-    const flow=plan?.docsFlow || {files:docFilesOf(plan?.langs,plan?.customDocs).map(f=>({...f,state:f.custom?(f.lang==null||f.lang===(plan?.langs||DEFAULT_DOC_LANGS)[0]?'unsummarized':'untranslated'):(!f.single?'unsummarized':'unwritten')})),reviewedCount:0};
-    const files=flow.files.length?flow.files:docFilesOf(plan?.langs,plan?.customDocs),stateOf=file=>(flow.files.find(f=>f.file===file)||{}).state||'unsummarized';
-    return {flow,files,pair:files.filter(f=>f.key===key),stateOf,keys:[...DOC_KEYS,...DOC_SINGLE_KEYS,...(plan?.customDocs||[]).map(x=>String(x||'').trim().toUpperCase()).filter(Boolean)]};
+    const flow=plan?.docsFlow || {files:docFilesOf(plan?.langs,plan?.customDocs,plan?.guide===true).map(f=>({...f,state:f.custom?(f.lang==null||f.lang===(plan?.langs||DEFAULT_DOC_LANGS)[0]?'unsummarized':'untranslated'):(!f.single?'unsummarized':'unwritten')})),reviewedCount:0};
+    const files=flow.files.length?flow.files:docFilesOf(plan?.langs,plan?.customDocs,plan?.guide===true),stateOf=file=>(flow.files.find(f=>f.file===file)||{}).state||'unsummarized';
+    // REQ-20261201-008：页签键随包含教程标记展开（带教程计划 GUIDE 页签排在 README 之后）
+    const docKeys=plan?.guide===true?['README','GUIDE',...DOC_KEYS.slice(1)]:DOC_KEYS;
+    return {flow,files,pair:files.filter(f=>f.key===key),stateOf,keys:[...docKeys,...DOC_SINGLE_KEYS,...(plan?.customDocs||[]).map(x=>String(x||'').trim().toUpperCase()).filter(Boolean)]};
   }
   function selectLogRow(hash,{toggle=false}={}) {if(toggle&&state.logSelected===hash){state.logSelected=null;render();return false;}if(state.logSelected===hash)return false;state.logSelected=hash;render();return true;}
   function beginInlineEdit(field) {const v=selVersion();if(!v||blockPublished(v))return;if(v.status==='merging'){toast('版本合并中，暂不可修改',true);return;}state.edit={id:v.id,field};render();}

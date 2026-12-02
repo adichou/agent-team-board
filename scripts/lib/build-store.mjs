@@ -13,7 +13,7 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { i_AtbError, i_writeJsonAtomic } from './core.mjs';
-import { i_customDocFilesOf, i_customDocsExpandConflict, i_customDocsOf, i_docLangsOf, i_isPublishDocFile, i_normalizeCustomDocName, i_normalizeDocLangs, i_normalizeLangsList } from './publish-flow.mjs';
+import { i_customDocFilesOf, i_customDocsExpandConflict, i_customDocsOf, i_docLangsOf, i_hasGuideOf, i_isPublishDocFile, i_normalizeCustomDocName, i_normalizeDocLangs, i_normalizeLangsList } from './publish-flow.mjs';
 
 const f_pad = (n, len) => String(n).padStart(len, '0');
 const f_nowIso = () => new Date().toISOString();
@@ -238,6 +238,11 @@ export function i_createVersion(dataDir, { name, items, targetBranch = i_TARGET_
     status: 'draft',
     targetBranch: String(targetBranch || i_TARGET_BRANCH),
     items: normalized,
+    // REQ-20261201-008：新建版本计划默认包含教程 GUIDE.md（第五类标准发布文档，随文档
+    // 与翻译流程编写审核）——「包含教程」随计划记录保存（v.guide = true），清单展开 /
+    // 提示词 / 门禁按本标记判定；存量计划无该标记则不展开（旧计划清单与提示词逐字不变，
+    // 也不能补 GUIDE——GUIDE 对所有计划都是保留名，见 publish-flow RESERVED_DOC_KEY_RE）。
+    guide: true,
     createdAt: f_nowIso(),
     updatedAt: f_nowIso(),
     merge: { startedAt: null, finishedAt: null, error: null, baseBranch: null, mainSha: null },
@@ -513,7 +518,7 @@ export function i_recordDocsCommit(dataDir, id, { commitHash, files, scopeFp } =
   if (!/^[0-9a-f]{40}$/i.test(String(commitHash || ''))) throw new i_AtbError('文档提交记录缺少有效 commit hash');
   if (!files || typeof files !== 'object') throw new i_AtbError('文档提交记录缺少文件清单');
   for (const name of Object.keys(files)) {
-    if (!i_isPublishDocFile(name, i_docLangsOf(v), i_customDocsOf(v))) throw new i_AtbError(`非发布文档文件：${name}`);
+    if (!i_isPublishDocFile(name, i_docLangsOf(v), i_customDocsOf(v), i_hasGuideOf(v))) throw new i_AtbError(`非发布文档文件：${name}`);
   }
   v.docs = {
     commitHash: String(commitHash).toLowerCase(),
@@ -553,7 +558,7 @@ function f_markDocsScopeStale(dataDir, v, reason) {
 // hash 缺省按 readFile（缺省读项目根磁盘）现算当前内容。
 export function i_recordDocsReview(dataDir, id, { file, hash, readFile } = {}) {
   const v = i_readVersion(dataDir, id);
-  if (!i_isPublishDocFile(file, i_docLangsOf(v), i_customDocsOf(v))) throw new i_AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可审核）`);
+  if (!i_isPublishDocFile(file, i_docLangsOf(v), i_customDocsOf(v), i_hasGuideOf(v))) throw new i_AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可审核）`);
   let h = String(hash || '');
   if (!h) {
     const read = typeof readFile === 'function'

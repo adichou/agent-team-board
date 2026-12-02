@@ -122,7 +122,9 @@ export function i_latestCheckRun(dataDir, verId = null) {
 // 启动一轮 AI 校对：按语言集展开**默认语言**（首语言）全部非单文件文件 pending
 //（标准 4 类 + 自定义文档默认语言份；单文件类 LICENSE 不进校对——许可证文本不翻译），
 // 占用独立锁。同一时间至多一个进行中的 run（锁单一，跨版本亦互斥）；重复 start 报错不排队。
-export function i_createCheckRun(dataDir, { verId, owner, langs, customDocs = [] } = {}) {
+// REQ-20261201-008：guide = 版本计划包含教程标记（v.guide === true）——带教程计划
+// GUIDE.md 并入默认语言校对账本；无标记计划沿用既有清单。
+export function i_createCheckRun(dataDir, { verId, owner, langs, customDocs = [], guide = false } = {}) {
   const id = String(verId || '').trim();
   if (!/^BLD-\d{8}-\d{3,}$/.test(id)) throw new i_AtbError(`版本计划号非法：${id || '（空）'}（形如 BLD-YYYYMMDD-NNN）`);
   f_ensureDocsCheck(dataDir);
@@ -137,7 +139,7 @@ export function i_createCheckRun(dataDir, { verId, owner, langs, customDocs = []
   const files = {};
   const issues = {};
   const ls = i_docLangsOf({ langs });
-  for (const f of i_publishDocFiles(ls, customDocs).filter((x) => x.lang === ls[0] && !x.single)) files[f.file] = 'pending';
+  for (const f of i_publishDocFiles(ls, customDocs, guide).filter((x) => x.lang === ls[0] && !x.single)) files[f.file] = 'pending';
   const run = {
     version: 1,
     runId,

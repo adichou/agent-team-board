@@ -119,8 +119,10 @@ export function i_latestSummaryRun(dataDir, verId = null) {
 // 阶段一范围收窄：只总结默认语言 4 文件，剩余语言由阶段二 AI 翻译产出），占用独立锁。
 // REQ-20260922-003：customDocs（版本记录 v.customDocs）随入参并入账本——自定义文档
 // 与标准 4 类并列逐文件回执（pending 起步，markSummaryFile 按 run 自身账本校验）。
+// REQ-20261201-008：guide = 版本计划包含教程标记（v.guide === true）——带教程计划
+// GUIDE.md 并入默认语言账本（与标准类并列）；无标记计划沿用既有清单。
 // 同一时间至多一个进行中的 run（锁单一，跨版本亦互斥）；重复 start 报错不排队。
-export function i_createSummaryRun(dataDir, { verId, owner, langs, customDocs = [] } = {}) {
+export function i_createSummaryRun(dataDir, { verId, owner, langs, customDocs = [], guide = false } = {}) {
   const id = String(verId || '').trim();
   if (!/^BLD-\d{8}-\d{3,}$/.test(id)) throw new i_AtbError(`版本计划号非法：${id || '（空）'}（形如 BLD-YYYYMMDD-NNN）`);
   f_ensureDocsSummary(dataDir);
@@ -137,7 +139,7 @@ export function i_createSummaryRun(dataDir, { verId, owner, langs, customDocs = 
   // 装默认语言（首语言）全部非单文件文件：标准 4 类 + 自定义文档默认语言 <KEY>.md
   //（BUG-20260922-002 起自定义随语言集展开，其余语言份属阶段二 AI 翻译，不进总结账本）；
   // 单文件类（LICENSE，lang=null，REQ-20260922-002 口径 B）不进 AI 总结
-  for (const f of i_publishDocFiles(ls, customDocs).filter((x) => x.lang === ls[0])) files[f.file] = 'pending';
+  for (const f of i_publishDocFiles(ls, customDocs, guide).filter((x) => x.lang === ls[0])) files[f.file] = 'pending';
   const run = {
     version: 1,
     runId,

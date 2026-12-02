@@ -29,7 +29,7 @@ import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchS
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
 import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
-import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
+import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
 import { i_assertBetaRebuildable, i_assertPlanVersion, i_betaView, i_completeBeta, i_createBetaAdapter, i_fixBetaCapabilities, i_planVersionOf, i_recoverBeta, i_runBetaPush, i_runStorefront, i_storefrontView, i_syncWhatsNewFromChangelog } from './lib/beta-flow.mjs';
 import { i_layoutState, i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
@@ -1500,6 +1500,8 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       versionNumber: v.version || i_versionNumberOf(v.id),
       langs: i_docLangsOf(v), // REQ-20260921-010 文档语言集（缺省 cn,en）
       customDocs: i_customDocsOf(v), // REQ-20260922-003 自定义文档清单（缺省空，回显）
+      // REQ-20261201-008 包含教程标记（新建计划 true；存量计划 false——前端清单 / 文案按它展开）
+      guide: i_hasGuideOf(v),
       // BUG-20260928-015：门禁 released 以 isReleased(v, board) 兜底口径传入（确认运行
       // failed / canceled 不锁范围）；REQ-20260929-004 第四参：六步门禁（App Store 目标）
       // + 内测完成门禁（v.beta.completedAt）。
@@ -1547,12 +1549,13 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     const board = requireBoard();
     const v = i_readVersion(board, String(u.searchParams.get('id') || ''));
     const file = String(u.searchParams.get('file') || 'README.md');
-    if (!i_isPublishDocFile(file, i_docLangsOf(v), i_customDocsOf(v))) return f_sendJson(res, 400, { error: `非发布文档文件：${file}` });
+    if (!i_isPublishDocFile(file, i_docLangsOf(v), i_customDocsOf(v), i_hasGuideOf(v))) return f_sendJson(res, 400, { error: `非发布文档文件：${file}` });
     const docsEval = i_evaluateDocsState(v, docReadFile);
     return f_sendJson(res, 200, {
       file,
       content: docReadFile(file),
-      links: i_readmeDocLinks(file),
+      // REQ-20261201-008：带教程计划 README 链接提示追加同语言 GUIDE
+      links: i_readmeDocLinks(file, i_hasGuideOf(v)),
       docs: docsEval,
       docsFlow: docsFlowOf(board, v),
     });
@@ -1638,8 +1641,9 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       const board = requireBoard();
       const v = i_readVersion(board, body.id);
       if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，暂不可启动 AI 总结');
-      // REQ-20260922-003：自定义文档并入总结账本与提示词清单（与标准 4 类并列逐文件回执）
-      const run = i_createSummaryRun(board, { verId: v.id, owner: 'summary', langs: i_docLangsOf(v), customDocs: i_customDocsOf(v) });
+      // REQ-20260922-003：自定义文档并入总结账本与提示词清单（与标准 4 类并列逐文件回执）；
+      // REQ-20261201-008：带教程计划（v.guide）GUIDE.md 并入清单与教程写法约束
+      const run = i_createSummaryRun(board, { verId: v.id, owner: 'summary', langs: i_docLangsOf(v), customDocs: i_customDocsOf(v), guide: i_hasGuideOf(v) });
       const prompt = i_buildDocSummaryPrompt({
         projectRoot: root,
         planId: v.id,
@@ -1649,6 +1653,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         customDocs: i_customDocsOf(v),
         atbPath: `node ${JSON.stringify(ATB_CLI)}`,
         version: v.version || null,
+        guide: i_hasGuideOf(v),
       });
       return f_sendJson(res, 200, { ok: true, runId: run.runId, prompt, run: i_summaryRunView(run) });
     });
@@ -1701,9 +1706,10 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         );
       }
       const langs = i_docLangsOf(v);
-      // BUG-20260922-002：自定义文档其余语言份进入 AI 翻译（账本 + 提示词与标准 4 类同口径）
+      // BUG-20260922-002：自定义文档其余语言份进入 AI 翻译（账本 + 提示词与标准 4 类同口径）；
+      // REQ-20261201-008：带教程计划 GUIDE 其余语言份同口径进入
       const customDocs = i_customDocsOf(v);
-      const run = i_createTranslateRun(board, { verId: v.id, owner: 'translate', langs, customDocs });
+      const run = i_createTranslateRun(board, { verId: v.id, owner: 'translate', langs, customDocs, guide: i_hasGuideOf(v) });
       const prompt = i_buildDocTranslatePrompt({
         projectRoot: root,
         planId: v.id,
@@ -1712,6 +1718,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         customDocs,
         atbPath: `node ${JSON.stringify(ATB_CLI)}`,
         version: v.version || null,
+        guide: i_hasGuideOf(v),
       });
       const baselineShift = flowEval.baselineShift;
       return f_sendJson(res, 200, {
@@ -1798,7 +1805,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       const v = i_readVersion(board, body.id);
       if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，暂不可审核文档');
       const file = String(body.file || '');
-      if (!i_isPublishDocFile(file, i_docLangsOf(v), i_customDocsOf(v))) throw new i_AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可审核）`);
+      if (!i_isPublishDocFile(file, i_docLangsOf(v), i_customDocsOf(v), i_hasGuideOf(v))) throw new i_AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可审核）`);
       const text = docReadFile(file);
       if (text == null) throw new i_AtbError(`${file} 不存在或不可读：先编写并保存再通过审核`);
       const hash = crypto.createHash('sha256').update(text).digest('hex');
@@ -1820,7 +1827,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       const v = i_readVersion(board, body.id);
       if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，暂不可修改文档');
       const file = String(body.file || '');
-      if (!i_isPublishDocFile(file, i_docLangsOf(v), i_customDocsOf(v))) throw new i_AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可编辑）`);
+      if (!i_isPublishDocFile(file, i_docLangsOf(v), i_customDocsOf(v), i_hasGuideOf(v))) throw new i_AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可编辑）`);
       const content = String(body.content ?? '');
       if (Buffer.byteLength(content, 'utf8') > 2 * 1024 * 1024) throw new i_AtbError('文档内容过大（上限 2 MiB）');
       fs.writeFileSync(path.join(root, file), content);
@@ -1867,7 +1874,9 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       // REQ-20260922-003：自定义文档随清单进入 pathspec 与范围指纹。
       const langs = i_docLangsOf(v);
       const customDocs = i_customDocsOf(v);
-      const docFiles = i_publishDocFiles(langs, customDocs).map((f) => f.file);
+      // REQ-20261201-008：带教程计划 GUIDE.md 随清单进入提交 pathspec 与范围指纹
+      const guide = i_hasGuideOf(v);
+      const docFiles = i_publishDocFiles(langs, customDocs, guide).map((f) => f.file);
       const r = i_commitPublishDocs(root, { message: `docs: 发布文档 ${v.id}`, files: docFiles });
       if (r.noop) {
         // BUG-20260926-004 范围过期恢复路径：文档内容与最近一次文档提交一致（无新 git 提交
@@ -1882,12 +1891,12 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
             const text = docReadFile(f);
             if (text != null) hashes[f] = crypto.createHash('sha256').update(text).digest('hex');
           }
-          const scopeFp = i_publishScopeFingerprint(version.items, docReadFile, langs, customDocs);
+          const scopeFp = i_publishScopeFingerprint(version.items, docReadFile, langs, customDocs, guide);
           version = i_recordDocsCommit(board, body.id, { commitHash: version.docs.commitHash, files: hashes, scopeFp });
         }
         return f_sendJson(res, 200, { ok: true, noop: true, files: r.files, version });
       }
-      const scopeFp = i_publishScopeFingerprint(v.items, docReadFile, langs, customDocs);
+      const scopeFp = i_publishScopeFingerprint(v.items, docReadFile, langs, customDocs, guide);
       const version = i_recordDocsCommit(board, body.id, { commitHash: r.commitHash, files: r.hashes, scopeFp });
       return f_sendJson(res, 200, { ok: true, commitHash: r.commitHash, files: r.files, version });
     });
@@ -1919,9 +1928,9 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         versionId: v.id,
         commitHash: v.docs.commitHash,
         replays: (v.docsMerge && v.docsMerge.replays) || [],
-        // 文档白名单（语言集 + 自定义文档展开）：兜底重放按其从文档提交树中检出内容，
-        // 防止把 dev 上的业务文件带进 main
-        docFiles: i_publishDocFiles(i_docLangsOf(v), i_customDocsOf(v)).map((f) => f.file),
+        // 文档白名单（语言集 + 自定义文档展开；REQ-20261201-008 起带教程计划含 GUIDE）：
+        // 兜底重放按其从文档提交树中检出内容，防止把 dev 上的业务文件带进 main
+        docFiles: i_publishDocFiles(i_docLangsOf(v), i_customDocsOf(v), i_hasGuideOf(v)).map((f) => f.file),
         // REQ-20261201-007：技能文档提交（dev 上单独一笔）随文档提交一起重放进 main
         extraCommits: skillsCommit ? [{ hash: skillsCommit.commitHash, files: skillsCommit.files, label: '技能文档' }] : [],
       });
@@ -2063,7 +2072,8 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       }
       const langs = i_docLangsOf(v);
       const customDocs = i_customDocsOf(v);
-      const run = i_createCheckRun(board, { verId: v.id, owner: 'docscheck', langs, customDocs });
+      // REQ-20261201-008：带教程计划 GUIDE.md 并入校对账本与提示词清单
+      const run = i_createCheckRun(board, { verId: v.id, owner: 'docscheck', langs, customDocs, guide: i_hasGuideOf(v) });
       const prompt = i_buildDocProofreadPrompt({
         projectRoot: root,
         planId: v.id,
@@ -2072,6 +2082,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         customDocs,
         atbPath: `node ${JSON.stringify(ATB_CLI)}`,
         version: v.version || null,
+        guide: i_hasGuideOf(v),
       });
       // BUG-20260925-002：回执 run 视图带 supersededDecided（新 run 旧决断失效提示依据）
       return f_sendJson(res, 200, { ok: true, runId: run.runId, prompt, run: docsCheckView(board, v.id) });

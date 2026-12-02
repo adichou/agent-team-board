@@ -2101,7 +2101,10 @@ const EN_DYNAMIC = {
   '存在非法缩写「◇」：语言缩写以国际规范为准（2–3 个字母，如 cn / zh / en / fr / ja）': 'Invalid language code "$1": codes follow the international standard (2–3 letters, e.g. cn / zh / en / fr / ja)',
   '语言重复：「◇」出现多次': 'Duplicate language: "$1" appears more than once',
   '✕ 语言集未应用：◇': '✕ Language set not applied: $1',
+  // REQ-20261201-008：语言集应用反馈按计划区分——存量计划沿用 4 类词条；带教程计划为
+  // 五类标准文档（README / GUIDE / CHANGELOG / FEATURES / AGENTS），如实反映包含教程（SPEC-07）
   '✓ 语言集已应用：◇（文档清单 4 类 × ◇ 语言 + LICENSE 单文件）': '✓ Language set applied: $1 (doc list: 4 types × $2 languages + single LICENSE.md)',
+  '✓ 语言集已应用：◇（文档清单 5 类 × ◇ 语言 + LICENSE 单文件）': '✓ Language set applied: $1 (doc list: 5 types × $2 languages + single LICENSE.md)',
   '✕ 语言集保存失败：◇': '✕ Failed to save the language set: $1',
   // REQ-20260921-014 概况页签编辑保存失败 toast（沿用 saveInfo 失败口径）
   '✕ 保存失败：◇': '✕ Save failed: $1',
@@ -2126,8 +2129,9 @@ const EN_DYNAMIC = {
   '协议目录读取失败：◇（可重试，或「暂不选择」直接总结，LICENSE.md 稍后在「审查」中人工编写）': 'Failed to load the license catalog: $1 (retry, or "Skip for now" to continue summarizing and write LICENSE.md manually later in "Review")',
   // REQ-20260922-003 自定义文档：校验错误与添加 / 移除反馈（◇ = KEY / 文件名 / 错误信息）；
   // BUG-20260922-002 起随语言集展开——展开重名报错、整份移除反馈与添加成功反馈更新
-  //（旧「✓ 已添加 ◇（初始状态：未总结）」「已移除自定义文档 ◇」随文案变更清理）
-  '与标准发布文档重名：◇（README / CHANGELOG / FEATURES / AGENTS / LICENSE 及 _语言 后缀为保留名）': 'Conflicts with a standard release document: $1 (README / CHANGELOG / FEATURES / AGENTS / LICENSE and their _lang suffixes are reserved)',
+  //（旧「✓ 已添加 ◇（初始状态：未总结）」「已移除自定义文档 ◇」随文案变更清理）；
+  // REQ-20261201-008 保留名列表把 GUIDE 算进去（教程成为第五类标准发布文档，SPEC-07）
+  '与标准发布文档重名：◇（README / CHANGELOG / FEATURES / AGENTS / GUIDE / LICENSE 及 _语言 后缀为保留名）': 'Conflicts with a standard release document: $1 (README / CHANGELOG / FEATURES / AGENTS / GUIDE / LICENSE and their _lang suffixes are reserved)',
   '自定义文档重复：◇ 已在清单中': 'Duplicate custom document: $1 is already in the list',
   '自定义文档重复：◇.md 展开后与自定义文档 ◇ 的 ◇ 重名（自定义文档添加一次即随语言集自动展开）': 'Duplicate custom document: $1.md expands into the file $3 of the existing custom document $2 (a custom document is added once and auto-expands with the language set)',
   '✕ 添加失败：◇': '✕ Add failed: $1',

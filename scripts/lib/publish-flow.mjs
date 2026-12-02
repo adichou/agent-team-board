@@ -39,6 +39,22 @@ export function i_versionNumberOf(planId) {
 // ---------- 发布文档清单（REQ-20260921-010 按语言集动态展开） ----------
 
 export const i_PUBLISH_DOC_KEYS = ['README', 'CHANGELOG', 'FEATURES', 'AGENTS'];
+// REQ-20261201-008 教程文档（GUIDE）：新建版本计划默认包含，作为第五类标准发布文档，
+// 位置在 README 之后（README → GUIDE → CHANGELOG → FEATURES → AGENTS），随语言集展开
+//（默认语言 GUIDE.md + 其余 GUIDE_<lang>.md），走与四类完全相同的总结 / 审核 / 翻译 /
+// 校对 / 提交流程。包含与否按**版本计划记录**判定（v.guide === true，仅在「＋ 新建版本」
+// 创建时写入）：不能并进全局常量 i_PUBLISH_DOC_KEYS——那会让所有存量计划也冒出 GUIDE 行，
+// 违背「旧计划清单与提示词逐字不变」（SPEC-05）。GUIDE 名字本身对所有计划都是保留名，
+// 不能当自定义文档添加（RESERVED_DOC_KEY_RE）；守卫侧按标准发布文档口径静态放行
+//（state-guard，守卫看不到计划上下文）。
+export function i_hasGuideOf(v) {
+  return v?.guide === true;
+}
+// 私有：带教程计划的文档键序列——README 后插入 GUIDE；无标记计划与既有四类逐字一致
+//（零回归）。仅本文件清单展开使用，不导出（各消费方经 i_publishDocFiles / i_hasGuideOf 传标记）。
+function f_publishDocKeysOf(guide = false) {
+  return guide ? ['README', 'GUIDE', ...i_PUBLISH_DOC_KEYS.slice(1)] : [...i_PUBLISH_DOC_KEYS];
+}
 // REQ-20260922-002 单文件类（A1 口径）：LICENSE 恒单文件 LICENSE.md，不随语言集展开
 //（无 LICENSE_<lang>.md，许可证文本不翻译）；仅人工在审查对话框编写（口径 B：不进 AI
 // 总结 / AI 翻译），参与状态机与门禁计数（口径 C：必选）。
@@ -51,12 +67,14 @@ const f_DEFAULT_DOC_LANGS = ['cn', 'en'];
 // 语种就位；其余语言文件进 AI 翻译（基准 = 默认语言 <KEY>.md）；默认语言份进 AI 总结；七态
 // 状态机、「通过审核」hash、全审提交门禁、pathspec、范围指纹与基准变更检测全参与。
 // 命名与上限口径（design.md 落定）：字母开头 + 字母 / 数字 / 连字符 / 下划线，≤40 字符，
-// .md 后缀可省略自动补全，大写归一；保留名 = 标准 4 类 / LICENSE 及其 _lang(2–3 字母)
-// 后缀形态（防语言集变化后撞名）；上限 20 份；不支持子目录。
+// .md 后缀可省略自动补全，大写归一；保留名 = 标准 4 类 / GUIDE（REQ-20261201-008 起教程
+// 成为第五类标准发布文档）/ LICENSE 及其 _lang(2–3 字母) 后缀形态（防语言集变化后撞名）；
+// 上限 20 份；不支持子目录。GUIDE 对所有计划（含存量）都是保留名——旧计划不能补教程，
+// 要配教程请新建版本计划（README 待确认 3 人工选 B）。
 const f_CUSTOM_DOC_MAX = 20;
 const f_CUSTOM_DOC_KEY_MAX = 40;
 const CUSTOM_DOC_KEY_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
-const RESERVED_DOC_KEY_RE = /^(?:README|CHANGELOG|FEATURES|AGENTS|LICENSE)(?:_[A-Za-z]{2,3})?$/;
+const RESERVED_DOC_KEY_RE = /^(?:README|CHANGELOG|FEATURES|AGENTS|GUIDE|LICENSE)(?:_[A-Za-z]{2,3})?$/;
 
 // 版本记录 v.customDocs 容错读取 + 归一（大写 / 去重保序 / 过滤非法；读取宽容不抛错，
 // 非法历史数据静默剔除——写入侧 addCustomDoc / normalizeCustomDocName 才是权威校验）。
@@ -110,7 +128,7 @@ export function i_normalizeCustomDocName(raw, { existing = [], langs = f_DEFAULT
   }
   const key = name.toUpperCase();
   if (RESERVED_DOC_KEY_RE.test(key)) {
-    return { key: null, error: `与标准发布文档重名：${key}（README / CHANGELOG / FEATURES / AGENTS / LICENSE 及 _语言 后缀为保留名）` };
+    return { key: null, error: `与标准发布文档重名：${key}（README / CHANGELOG / FEATURES / AGENTS / GUIDE / LICENSE 及 _语言 后缀为保留名）` };
   }
   const have = (Array.isArray(existing) ? existing : []).map((x) => String(x ?? '').trim().toUpperCase());
   if (have.includes(key)) return { key: null, error: `自定义文档重复：${key}.md 已在清单中` };
@@ -169,16 +187,18 @@ export function i_docLangsOf(v) {
   return r.langs || [...f_DEFAULT_DOC_LANGS];
 }
 
-// 文档清单 = 4 类 × 语言集全部语言 + 单文件类（REQ-20260922-002）：第一个语言（默认语言）
+// 文档清单 = 标准类 × 语言集全部语言 + 单文件类（REQ-20260922-002）：第一个语言（默认语言）
 // 不带后缀，其余 <KEY>_<lang>.md（REQ-20260921-010 需求原文命名；存量 <KEY>.en.md 点号命名
 // 不迁移、不并存识别）；单文件类（LICENSE）恒 <KEY>.md、lang=null、single=true，追加在末尾。
-// BUG-20260922-002：自定义文档（customDocs = 大写 KEY 数组）随语言集自动展开（与标准 4 类
+// REQ-20261201-008：guide=true 时标准类键序列在 README 后插入 GUIDE（第五类，随语言集展开）；
+// 缺省 / false 时输出与既有口径逐字节一致（不回归，存量计划零变化）。
+// BUG-20260922-002：自定义文档（customDocs = 大写 KEY 数组）随语言集自动展开（与标准类
 // 同构：默认语言 <KEY>.md + 其余 <KEY>_<lang>.md），逐 KEY 追加在末尾；不传 / 空数组时输出
 // 与既有口径逐字节一致（不回归）。
-export function i_publishDocFiles(langs = f_DEFAULT_DOC_LANGS, customDocs = []) {
+export function i_publishDocFiles(langs = f_DEFAULT_DOC_LANGS, customDocs = [], guide = false) {
   const ls = i_docLangsOf({ langs });
   const out = [];
-  for (const key of i_PUBLISH_DOC_KEYS) {
+  for (const key of f_publishDocKeysOf(guide)) {
     ls.forEach((lang, i) => {
       out.push({ key, lang, file: `${key}${i === 0 ? '' : `_${lang}`}.md` });
     });
@@ -194,9 +214,9 @@ export function i_publishDocFiles(langs = f_DEFAULT_DOC_LANGS, customDocs = []) 
 
 
 
-export function i_isPublishDocFile(file, langs = f_DEFAULT_DOC_LANGS, customDocs = []) {
+export function i_isPublishDocFile(file, langs = f_DEFAULT_DOC_LANGS, customDocs = [], guide = false) {
   const name = String(file || '').trim();
-  return i_publishDocFiles(langs, customDocs).some((f) => f.file === name);
+  return i_publishDocFiles(langs, customDocs, guide).some((f) => f.file === name);
 }
 
 // 常见语言显示名（未命中原样显示缩写）；显示名随文件名一并 data-i18n-skip 豁免（标识不是文案）。
@@ -209,13 +229,16 @@ function f_langNameOf(lang) {
   return LANG_NAMES[l] || l;
 }
 
-// README 按语言链接 CHANGELOG 与 FEATURES（同语言互链）；其余文档无链接要求。
+// README 按语言链接 CHANGELOG 与 FEATURES（同语言互链）；REQ-20261201-008 起带教程计划
+// 追加同语言 GUIDE（README 必须有指向同语言教程的真实链接）；其余文档无链接要求。
 // README.md → 无后缀互链；README_<lang>.md → 同后缀互链。
-export function i_readmeDocLinks(file) {
+export function i_readmeDocLinks(file, guide = false) {
   const m = /^README(_[a-z]{2,3})?\.md$/.exec(String(file || '').trim());
   if (!m) return [];
   const suffix = m[1] || '';
-  return [`CHANGELOG${suffix}.md`, `FEATURES${suffix}.md`];
+  const links = [`CHANGELOG${suffix}.md`, `FEATURES${suffix}.md`];
+  if (guide) links.push(`GUIDE${suffix}.md`);
+  return links;
 }
 
 // BUG-20260928-009 语言切换行（引入来源 REQ-20260921-012：两阶段流水线提示词无切换行要求，
@@ -240,13 +263,13 @@ function f_docLangSwitchLine(key, langs = f_DEFAULT_DOC_LANGS) {
 // single 条目（defaultDocFiles 按 lang === 首语言天然排除；restDocFiles 显式排除 lang=null）。
 // BUG-20260922-002：自定义文档随语言集展开后天然分流——默认语言 <KEY>.md 进 AI 总结
 //（defaultDocFiles），其余语言 <KEY>_<lang>.md 进 AI 翻译（restDocFiles），与标准 4 类同口径。
-function f_defaultDocFiles(langs = f_DEFAULT_DOC_LANGS, customDocs = []) {
+function f_defaultDocFiles(langs = f_DEFAULT_DOC_LANGS, customDocs = [], guide = false) {
   const ls = i_docLangsOf({ langs });
-  return i_publishDocFiles(ls, customDocs).filter((f) => f.lang === ls[0]);
+  return i_publishDocFiles(ls, customDocs, guide).filter((f) => f.lang === ls[0]);
 }
-function f_restDocFiles(langs = f_DEFAULT_DOC_LANGS, customDocs = []) {
+function f_restDocFiles(langs = f_DEFAULT_DOC_LANGS, customDocs = [], guide = false) {
   const ls = i_docLangsOf({ langs });
-  return i_publishDocFiles(ls, customDocs).filter((f) => f.lang != null && f.lang !== ls[0]);
+  return i_publishDocFiles(ls, customDocs, guide).filter((f) => f.lang != null && f.lang !== ls[0]);
 }
 
 // ---------- 提示词装配 ----------
@@ -289,17 +312,22 @@ function f_docScopeLines(items = []) {
 //（含自定义文档；无自定义时与既有提示词逐字节一致），文档清单本体仍在尾部参数区。
 // BUG-20260928-007：版本号同源——优先取调用方传入的计划 x.y.z version（REQ-20260922-006），
 // 未传 / 存量计划（无 version 字段）沿用计划编号派生口径（YYYYMMDD-NNN，旧数据不迁移）。
-export function i_buildDocSummaryPrompt({ projectRoot, planId, items = [], runId = null, langs = f_DEFAULT_DOC_LANGS, customDocs = [], atbPath = 'node scripts/atb.mjs', version = null } = {}) {
+export function i_buildDocSummaryPrompt({ projectRoot, planId, items = [], runId = null, langs = f_DEFAULT_DOC_LANGS, customDocs = [], atbPath = 'node scripts/atb.mjs', version = null, guide = false } = {}) {
   const ver = version || i_versionNumberOf(planId) || planId;
   const ls = i_docLangsOf({ langs });
-  const docFiles = f_defaultDocFiles(ls, customDocs);
-  // REQ-20260922-003：默认语言文档清单 = 标准 4 类 + 全部自定义文档；总数与构成说明随清单
+  const docFiles = f_defaultDocFiles(ls, customDocs, guide);
+  // REQ-20260922-003：默认语言文档清单 = 标准类 + 全部自定义文档；总数与构成说明随清单
   //联动（无自定义时保持原文「4 个文档（4 类 × 1）」，与既有提示词逐字节一致）。
+  // REQ-20261201-008：带教程计划标准类为五类（README / GUIDE / CHANGELOG / FEATURES /
+  // AGENTS），GUIDE.md 进默认语言待写清单；无标记计划沿用四类，提示词逐字不变（SPEC-05）。
+  const keyCount = f_publishDocKeysOf(guide).length;
   const customCount = docFiles.filter((f) => f.custom).length;
   const shapeText = customCount > 0
-    ? `${i_PUBLISH_DOC_KEYS.length} 类 + ${customCount} 自定义 × 1`
-    : `${i_PUBLISH_DOC_KEYS.length} 类 × 1`;
-  const readmePair = 'README.md → CHANGELOG.md / FEATURES.md';
+    ? `${keyCount} 类 + ${customCount} 自定义 × 1`
+    : `${keyCount} 类 × 1`;
+  // REQ-20261201-008：README 链接要求由互链清单生成（README → 链接清单以「 / 」相连；
+  // 带教程计划含 GUIDE）；无标记计划与既有静态行逐字节一致（README.md → CHANGELOG.md / FEATURES.md）。
+  const readmePair = `README.md → ${i_readmeDocLinks('README.md', guide).join(' / ')}`;
   // BUG-20260928-009：语言切换行进总结约束——默认语言产物在首行一级标题下生成切换行（语言集内
   // 全互链），重写既有文档时保留（跨轮稳定）；翻译 / 校对轮对应镜像 / 核查（见各自提示词）。
   // 静态前缀口径（REQ-20260921-006）：约束行不含语言集相关内容（语言名 / 变体文件名），具体
@@ -322,7 +350,13 @@ export function i_buildDocSummaryPrompt({ projectRoot, planId, items = [], runId
     '',
     '写作约束：',
     '- 文字简练、通俗易懂：说明用户能做什么、使用方式与本次变化；不得编造已实现能力。',
-    `- README 按语言链接同语言 CHANGELOG 与 FEATURES（${readmePair}），链接必须真实可达。`,
+    guide
+      ? `- README 按语言链接同语言 CHANGELOG、FEATURES 与 GUIDE（${readmePair}），链接必须真实可达。`
+      : `- README 按语言链接同语言 CHANGELOG 与 FEATURES（${readmePair}），链接必须真实可达。`,
+    // REQ-20261201-008：教程写法约束（仅带教程计划；SPEC-02 四句原文落进提示词才算数）
+    ...(guide
+      ? ['- GUIDE 是上手教程（不是功能列表）：按「安装 → 第一次使用 → 常见任务」的顺序组织，每一步写明做什么、敲什么命令、看到什么结果；只写本版实际合入的功能，不写成功能列表。']
+      : []),
     ls.length === 1
       ? '- 单语言发布：不添加语言切换行；重写既有文档时移除旧语言切换行，保留正文中的正常文档链接。'
       : `- 语言切换行：每个文档在首行一级标题下加一行语言切换行，语言集内全互链且同一文档的各语言变体中该行完全一致${switchCustomNote}，行内容按运行参数「语言切换行」以本 KEY 对应语言文件名生成，链接必须真实可达；重写 / 总结既有文档时保留该行。`,
@@ -362,16 +396,18 @@ export function i_buildDocSummaryPrompt({ projectRoot, planId, items = [], runId
 // translate.lock 与门禁行为不变；不得引入基准外信息、不得编造。
 // BUG-20260928-007：版本号同源（口径同 buildDocSummaryPrompt）——优先取调用方传入的计划
 // x.y.z version（REQ-20260922-006），未传 / 存量计划沿用计划编号派生口径（YYYYMMDD-NNN）。
-export function i_buildDocTranslatePrompt({ projectRoot, planId, runId = null, langs = f_DEFAULT_DOC_LANGS, customDocs = [], atbPath = 'node scripts/atb.mjs', version = null } = {}) {
+export function i_buildDocTranslatePrompt({ projectRoot, planId, runId = null, langs = f_DEFAULT_DOC_LANGS, customDocs = [], atbPath = 'node scripts/atb.mjs', version = null, guide = false } = {}) {
   const ver = version || i_versionNumberOf(planId) || planId;
   const ls = i_docLangsOf({ langs });
   // BUG-20260922-002：自定义文档随语言集展开后进入 AI 翻译——基准为其默认语言 <KEY>.md，
-  // 目标为其剩余语言 <KEY>_<lang>.md（与标准 4 类同口径）。
-  const targets = f_restDocFiles(ls, customDocs);
+  // 目标为其剩余语言 <KEY>_<lang>.md（与标准类同口径）。
+  // REQ-20261201-008：带教程计划 GUIDE 其余语言份（GUIDE_<lang>.md）同样进入翻译范围。
+  const targets = f_restDocFiles(ls, customDocs, guide);
+  const keyCount = f_publishDocKeysOf(guide).length;
   const customTargetCount = targets.filter((f) => f.custom).length;
   const targetShape = customTargetCount > 0
-    ? `${i_PUBLISH_DOC_KEYS.length} 类 + ${customTargetCount} 自定义 × ${ls.length - 1} 语言`
-    : `${i_PUBLISH_DOC_KEYS.length} 类 × ${ls.length - 1} 语言`;
+    ? `${keyCount} 类 + ${customTargetCount} 自定义 × ${ls.length - 1} 语言`
+    : `${keyCount} 类 × ${ls.length - 1} 语言`;
   const lines = [];
   lines.push(`你是发布文档 AI 翻译任务的派发协调者，负责「${planId}」（版本号 ${ver}）的翻译派发（阶段二：默认语言已全部人工审核）：对下列每个目标文件各派发一个子代理，全部并行（并行子代理数 = 目标文件数，不设上限），每个子代理只负责翻译自己名下的一个文件；派发与回执之外不展开代码修改。`);
   lines.push('');
@@ -396,7 +432,12 @@ export function i_buildDocTranslatePrompt({ projectRoot, planId, runId = null, l
   lines.push('翻译约束：');
   lines.push('- 以基准文档为唯一翻译基准：与默认语言语义一致，不增删信息，不得编造能力或范围。');
   lines.push('- 各剩余语言行文地道（README / CHANGELOG 面向用户，AGENTS 为协作规则），结构与基准对应。');
-  lines.push(`- README 按语言链接同语言 CHANGELOG 与 FEATURES（${ls.slice(1).map((l) => `README_${l}.md → CHANGELOG_${l}.md / FEATURES_${l}.md`).join('；')}），链接必须真实可达。`);
+  // REQ-20261201-008：README 链接要求由互链清单生成——带教程计划追加同语言 GUIDE
+  //（README_<lang>.md → CHANGELOG_<lang>.md / FEATURES_<lang>.md / GUIDE_<lang>.md）；
+  // 无标记计划与既有静态行逐字节一致（CHANGELOG 与 FEATURES，无 GUIDE）。
+  lines.push(guide
+    ? `- README 按语言链接同语言 CHANGELOG、FEATURES 与 GUIDE（${ls.slice(1).map((l) => `README_${l}.md → ${i_readmeDocLinks(`README_${l}.md`, guide).join(' / ')}`).join('；')}），链接必须真实可达。`
+    : `- README 按语言链接同语言 CHANGELOG 与 FEATURES（${ls.slice(1).map((l) => `README_${l}.md → CHANGELOG_${l}.md / FEATURES_${l}.md`).join('；')}），链接必须真实可达。`);
   // BUG-20260928-009：语言切换行镜像规则——切换行是「不增删信息」约束的显式例外（固定结构）；
   // 该行本身已按语言变体互链（各语言变体中完全一致），翻译轮直接镜像、无需改写，
   // 与下方「文内链接只改目标不改文本」口径（BUG-20260923-004）合并表述。
@@ -429,14 +470,16 @@ export function i_buildDocTranslatePrompt({ projectRoot, planId, runId = null, l
 // 运行参数区」缓存优化（REQ-20260921-006）：有无 runId 均恒定形态。
 // BUG-20260928-007：版本号同源（口径同 buildDocSummaryPrompt）——优先取调用方传入的计划
 // x.y.z version（REQ-20260922-006），未传 / 存量计划沿用计划编号派生口径（YYYYMMDD-NNN）。
-export function i_buildDocProofreadPrompt({ projectRoot, planId, runId = null, langs = f_DEFAULT_DOC_LANGS, customDocs = [], atbPath = 'node scripts/atb.mjs', version = null } = {}) {
+export function i_buildDocProofreadPrompt({ projectRoot, planId, runId = null, langs = f_DEFAULT_DOC_LANGS, customDocs = [], atbPath = 'node scripts/atb.mjs', version = null, guide = false } = {}) {
   const ver = version || i_versionNumberOf(planId) || planId;
   const ls = i_docLangsOf({ langs });
-  const docFiles = i_publishDocFiles(ls, customDocs).filter((f) => f.lang === ls[0] && !f.single);
+  // REQ-20261201-008：带教程计划 GUIDE.md 进默认语言校对清单（与标准类同口径）。
+  const docFiles = i_publishDocFiles(ls, customDocs, guide).filter((f) => f.lang === ls[0] && !f.single);
+  const keyCount = f_publishDocKeysOf(guide).length;
   const customCount = docFiles.filter((f) => f.custom).length;
   const shapeText = customCount > 0
-    ? `${i_PUBLISH_DOC_KEYS.length} 类 + ${customCount} 自定义`
-    : `${i_PUBLISH_DOC_KEYS.length} 类`;
+    ? `${keyCount} 类 + ${customCount} 自定义`
+    : `${keyCount} 类`;
   const common = [
     `你是校对人员，以子代理身份完成当前版本发布文档的 AI 校对任务（默认语言文档的错别字与语言习惯行文规范核查）；主会话只派发本提示词并接收短回执，不在此展开代码修改。`,
     `本任务只校对默认语言（语言集首语言，见运行参数）的 ${docFiles.length} 个文档（${shapeText}）；逐文件读取磁盘内容核查，逐文件回执结果（清单见运行参数）。`,
@@ -635,12 +678,13 @@ export const i_DOCS_FLOW_LABEL = {
 // statFile(file) → mtimeMs | null（注入解耦 fs）；mtime 缺失 / 相同不回退（mtime 为弱信号，
 // 内容 hash 复核豁免按 README 待确认口径暂不做）。检测在每次求值读盘时发生，不依赖审查
 // 界面的保存按钮——保存只是修改途径之一，外部编辑器 / IDE 直接落盘同样更新 mtime 被捕获。
-function f_detectBaselineShift(langs, statFile, customDocs = []) {
+// REQ-20261201-008：带教程计划 GUIDE 同口径参与（GUIDE.md ↔ GUIDE_<lang>.md）。
+function f_detectBaselineShift(langs, statFile, customDocs = [], guide = false) {
   const stat = typeof statFile === 'function' ? statFile : () => null;
   const ls = i_docLangsOf({ langs });
   if (ls.length < 2) return [];
   const shifted = [];
-  for (const key of [...i_PUBLISH_DOC_KEYS, ...i_customDocsOf({ customDocs })]) {
+  for (const key of [...f_publishDocKeysOf(guide), ...i_customDocsOf({ customDocs })]) {
     const baseMtime = stat(`${key}.md`);
     if (baseMtime == null || !Number.isFinite(Number(baseMtime))) continue;
     for (const lang of ls.slice(1)) {
@@ -704,8 +748,11 @@ export function i_evaluateDocsFlow(v, readFile, marks = {}, opts = {}) {
   const langs = i_docLangsOf(v);
   const customDocs = i_customDocsOf(v);
   const defaultLang = langs[0];
-  const baselineShift = new Set(f_detectBaselineShift(langs, opts.statFile, customDocs));
-  const files = i_publishDocFiles(langs, customDocs).map((f) => {
+  // REQ-20261201-008：文档清单与基准变更检测随版本计划的包含教程标记展开（新建计划 v.guide
+  // = true；存量计划无标记，清单与既有口径逐字节一致）。
+  const guide = i_hasGuideOf(v);
+  const baselineShift = new Set(f_detectBaselineShift(langs, opts.statFile, customDocs, guide));
+  const files = i_publishDocFiles(langs, customDocs, guide).map((f) => {
     const isDefault = !!f.single || f.lang === defaultLang; // 单文件类归默认语言组（默认语言页签展示并计数）
     let text = null;
     try { text = read(f.file); } catch { text = null; }
@@ -789,7 +836,8 @@ export function i_evaluateDocsState(v, readFile) {
   const record = v?.docs || null;
   const langs = i_docLangsOf(v);
   const customDocs = i_customDocsOf(v);
-  const files = i_publishDocFiles(langs, customDocs).map((f) => {
+  const guide = i_hasGuideOf(v);
+  const files = i_publishDocFiles(langs, customDocs, guide).map((f) => {
     const text = (() => { try { return read(f.file); } catch { return null; } })();
     const exists = text != null;
     const diskHash = exists ? f_hashOf(text) : null;
@@ -807,9 +855,11 @@ export function i_evaluateDocsState(v, readFile) {
     const written = files.filter((f) => f.exists).length;
     // BUG-20260922-002：自定义文档随语言集展开为多文件，提示按 KEY 份数计（非文件数）
     const customKeyCount = new Set(files.filter((f) => f.custom).map((f) => f.key)).size;
+    // REQ-20261201-008：标准类清单随包含教程标记展开（带教程计划含 GUIDE）
+    const keyList = f_publishDocKeysOf(guide).join(' / ');
     reasons.push(written
       ? `已编写 ${written}/${files.length} 个文档，尚未提交到 Git（提交后才能合并）`
-      : `尚未编写发布文档（README / CHANGELOG / FEATURES / AGENTS × 语言集 ${langs.join(',')}${customKeyCount ? ` + ${customKeyCount} 个自定义文档` : ''} + LICENSE.md 共 ${files.length} 个文件）`);
+      : `尚未编写发布文档（${keyList} × 语言集 ${langs.join(',')}${customKeyCount ? ` + ${customKeyCount} 个自定义文档` : ''} + LICENSE.md 共 ${files.length} 个文件）`);
   } else {
     if (record.scopeStale) reasons.push(`发布范围已变化（${record.staleReason || '条目或提交变化'}），文档需重新核对 / 编写后重新提交`);
     for (const f of files) {
@@ -838,7 +888,7 @@ export function i_evaluateDocsState(v, readFile) {
 // 范围指纹：所选条目 + 每条全部提交 hash + 文档基准（当前语言集全文件内容 hash）共同构成发布范围。
 // 任一变化（增删条目 / 换 commit / 补入提交 / 修改文档 / 语言集变化）→ 指纹变化 → 旧提交标识不放行。
 // BUG-20260921-015：一条目多提交全量参与指纹（补入提交即范围变化）；旧单提交形态兜底 [commit]。
-export function i_publishScopeFingerprint(items, readFile, langs = f_DEFAULT_DOC_LANGS, customDocs = []) {
+export function i_publishScopeFingerprint(items, readFile, langs = f_DEFAULT_DOC_LANGS, customDocs = [], guide = false) {
   const read = typeof readFile === 'function' ? readFile : () => null;
   const part = (Array.isArray(items) ? items : [])
     .map((it) => {
@@ -847,8 +897,9 @@ export function i_publishScopeFingerprint(items, readFile, langs = f_DEFAULT_DOC
       return `${it.itemId}:${commits.join(',')}`;
     })
     .sort();
-  // REQ-20260922-003：自定义文档随 pathspec 进入提交范围，内容一并参与指纹
-  const docs = i_publishDocFiles(langs, customDocs).map((f) => {
+  // REQ-20260922-003：自定义文档随 pathspec 进入提交范围，内容一并参与指纹；
+  // REQ-20261201-008：带教程计划 GUIDE 随清单进入指纹（文档内容变化即范围变化）。
+  const docs = i_publishDocFiles(langs, customDocs, guide).map((f) => {
     let h = null;
     try { const t = read(f.file); h = t == null ? null : f_hashOf(t); } catch { h = null; }
     return `${f.file}:${h}`;

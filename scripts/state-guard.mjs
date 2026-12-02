@@ -85,23 +85,31 @@ const CLAIM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 //      version.json，发布文档位于板根上一级 = 插件根第一层，守卫按目标落点取值、与
 //      hook.cwd 无关；多条版本记录取并集——守卫做静态判定无「当前活跃版本」可用，
 //      比活跃版口径宽的部分见条目 test-report.md 待人工落定）。
+// REQ-20261201-008：GUIDE 教程成为第五类标准发布文档，按标准发布文档口径静态加入豁免——
+// 对所有项目生效（写根 GUIDE.md / GUIDE_<lang>.md 无锁放行）。守卫看不到版本计划上下文
+//（分不清新建计划与存量计划），这与「GUIDE 对所有计划都是保留名」是同一口径的两面：
+// 文档流程里存量计划不出 GUIDE 行，但 GUIDE 名字本身已是标准发布文档名；语言变体
+// GUIDE_<lang>.md 一并放行（教程随语言集展开，AI 写作 / 翻译轮要写这些文件，不同于四类
+// 保守口径——四类语言变体不豁免的边界不变）。
 // 边界保守口径（README「待确认」1/2 落定前不弱化既有拦截）：语言变体 <KEY>_<lang>.md
-// 与点号命名（README_en.md / README.en.md / MIGRATION_en.md）不豁免；LICENSE.md（单文件
-// 类，保留名不可能进 customDocs）与不在清单内的文件不豁免。文件名大小写敏感（customDocsOf
-// 归一为大写 KEY，publishDocFiles 恒输出大写文件名；小写变体不匹配不豁免，与既有 README
-// 口径一致）。
+// 与点号命名（README_en.md / README.en.md / MIGRATION_en.md）不豁免（GUIDE 见上除外）；
+// LICENSE.md（单文件类，保留名不可能进 customDocs）与不在清单内的文件不豁免。文件名
+// 大小写敏感（customDocsOf 归一为大写 KEY，publishDocFiles 恒输出大写文件名；小写变体
+// 不匹配不豁免，与既有 README 口径一致）。
 // BUG-20260927-001：豁免发布文档正文引用的仓库内本地图片与文档同为纯资源——写入侧无锁
 // 可改（realpathAncestralHitsPluginRoot 内按「被引用图片集合」判定）、提交侧可随文档一并
 // 入库（pathspecIsReferencedRootDocImage），集合按文档正文静态解析，不入源码 / 看板目录。
 let exemptRootDocsCache = null;
 function f_exemptRootDocNames() {
   if (exemptRootDocsCache) return exemptRootDocsCache;
-  const names = new Set(i_PUBLISH_DOC_KEYS.map((key) => `${key}.md`));
+  // REQ-20261201-008：GUIDE.md（默认语言份）静态并入豁免集合；其余语言份由
+  // f_isExemptRootDocName 按 GUIDE_<lang>.md 形态放行（语言集可配置，不做静态枚举）。
+  const names = new Set([...i_PUBLISH_DOC_KEYS, 'GUIDE'].map((key) => `${key}.md`));
   const versionsRoot = path.join(PLUGIN_ROOT, 'agent-team-board', 'runtime', 'builds', 'versions');
   let versionDirs = [];
   try {
     versionDirs = fs.readdirSync(versionsRoot);
-  } catch { versionDirs = []; } // 无看板版本记录（如缓存安装形态）→ 按空清单处理，仅标准四类豁免
+  } catch { versionDirs = []; } // 无看板版本记录（如缓存安装形态）→ 按空清单处理，仅标准文档豁免
   for (const name of versionDirs) {
     if (!/^BLD-\d{8}-\d{3}$/.test(name)) continue;
     try {
@@ -113,9 +121,12 @@ function f_exemptRootDocNames() {
   return names;
 }
 
-// 豁免精确到插件根第一层的文档单文件名（REQ-20260923-001 规则 5）。
+// 豁免精确到插件根第一层的文档单文件名（REQ-20260923-001 规则 5）；
+// REQ-20261201-008：GUIDE 教程的语言变体 GUIDE_<lang>.md（2–3 字母缩写，与保留名后缀
+// 形态同构）一并豁免——带教程计划的翻译轮要写这些文件。
 function f_isExemptRootDocName(name) {
-  return typeof name === 'string' && f_exemptRootDocNames().has(name);
+  return typeof name === 'string'
+    && (f_exemptRootDocNames().has(name) || /^GUIDE(?:_[A-Za-z]{2,3})?\.md$/.test(name));
 }
 
 // 归一路径为「插件根内绝对路径 + 相对 posix 路径」：目标已存在直接 realpath；目标不存在
