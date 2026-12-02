@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261201-021 界面演示：Bug 登记文档三段校验与界面演示门槛</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; margin: 0; background: #f5f6fa; color: #1f2733; }
+  header { background: #24344d; color: #fff; padding: 14px 20px; }
+  header h1 { font-size: 16px; margin: 0; }
+  header p { margin: 4px 0 0; font-size: 12px; opacity: .8; }
+  main { max-width: 960px; margin: 16px auto; padding: 0 16px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .toolbar button { padding: 6px 12px; border: 1px solid #c8d0dc; background: #fff; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .toolbar button.active { background: #24344d; color: #fff; border-color: #24344d; }
+  .card { background: #fff; border: 1px solid #dde3ec; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+  .card h2 { font-size: 14px; margin: 0 0 8px; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+  .badge.ok { background: #e2f5e8; color: #1b7a3d; }
+  .badge.err { background: #fdeaea; color: #b42318; }
+  .doc { font-size: 12px; line-height: 1.6; background: #f8f9fb; border: 1px dashed #c8d0dc; border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; }
+  .muted { color: #6b7686; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261201-021 · 变异测试误报（界面演示门槛与本单界面无关）</h1>
+  <p>本演示展示被点名用例覆盖的「Bug 登记文档三段校验与界面演示门槛」表单行为，作为本条 EXPECT-01 的界面基线；本单修复不改动该界面。</p>
+</header>
+<main>
+  <div class="toolbar">
+    <button data-sc="full" class="active">完整三段</button>
+    <button data-sc="no-phenomenon">现象缺失</button>
+    <button data-sc="no-steps">复现缺失</button>
+    <button data-sc="no-expected">期望缺失</button>
+    <button data-sc="ui">带界面设计</button>
+  </div>
+  <div class="card">
+    <h2>Bug 登记文档（README.md）校验</h2>
+    <div class="row"><span id="st-phenomenon" class="badge"></span><span class="muted">「问题现象」段</span></div>
+    <div class="row"><span id="st-steps" class="badge"></span><span class="muted">「复现步骤」段</span></div>
+    <div class="row"><span id="st-expected" class="badge"></span><span class="muted">「预期行为」段</span></div>
+    <div class="row"><span id="st-ui" class="badge"></span><span class="muted">界面演示门槛（正文含界面关键词时要求「界面展示」链接）</span></div>
+    <div class="row"><span id="st-verdict" class="badge"></span><span class="muted">AI 分析完善校验结论</span></div>
+  </div>
+  <div class="card">
+    <h2>当前文档内容</h2>
+    <div class="doc" id="doc"></div>
+    <p class="muted">说明：本页为纯静态演示（单文件、无外网依赖），校验逻辑按被点名用例 SC-LITENVI-BUGDOC-01 的口径模拟：三段齐全且不含「（待补充）」为通过；涉及界面调整的正文须带「界面展示」链接。</p>
+  </div>
+</main>
+<script>
+const PHENOMENON = '导出空记录时命令没有给出明确结果，用户无法判断是没有数据还是处理失败。';
+const STEPS = '1. 准备没有记录的数据目录。\n2. 执行导出命令并检查退出信息。';
+const EXPECTED = '无记录时明确提示没有数据，退出结果符合约定，不生成空产物，不覆盖已有导出文件。';
+function doc(sc) {
+  const p = sc === 'no-phenomenon' ? '（待补充）' : PHENOMENON;
+  const s = sc === 'no-steps' ? '1.\n2.' : STEPS;
+  const e = sc === 'no-expected' ? '（待补充）' : EXPECTED;
+  let d = '# 导出结果缺失\n\n## 问题现象\n' + p + '\n\n## 复现步骤\n' + s + '\n\n## 预期行为\n' + e + '\n';
+  if (sc === 'ui') d += '\n### 界面设计\n导出按钮显示处理结果，失败后允许重试。\n#### 界面展示\n[交互演示](./ui-demo.html)\n';
+  return d;
+}
+function setBadge(el, ok, text) { el.className = 'badge ' + (ok ? 'ok' : 'err'); el.textContent = text; }
+function render(sc) {
+  document.querySelectorAll('.toolbar button').forEach((b) => b.classList.toggle('active', b.dataset.sc === sc));
+  const d = doc(sc);
+  document.getElementById('doc').textContent = d;
+  const phenOk = sc !== 'no-phenomenon';
+  const stepsOk = sc !== 'no-steps';
+  const expOk = sc !== 'no-expected';
+  setBadge(document.getElementById('st-phenomenon'), phenOk, phenOk ? '✓ 齐全' : '✕ 缺失（待补充）');
+  setBadge(document.getElementById('st-steps'), stepsOk, stepsOk ? '✓ 齐全' : '✕ 缺失（空步骤）');
+  setBadge(document.getElementById('st-expected'), expOk, expOk ? '✓ 齐全' : '✕ 缺失（待补充）');
+  const mentionsUi = sc === 'ui';
+  setBadge(document.getElementById('st-ui'), true, mentionsUi ? '✓ 已带界面展示链接' : '— 不涉及界面');
+  const pass = phenOk && stepsOk && expOk;
+  const v = document.getElementById('st-verdict');
+  v.className = 'badge ' + (pass ? 'ok' : 'err');
+  v.textContent = pass ? '✓ 通过：三段齐全，可进入分析完善' : '✕ 不通过：三段正文信息缺失';
+}
+document.querySelectorAll('.toolbar button').forEach((b) => b.addEventListener('click', () => render(b.dataset.sc)));
+render('full');
+</script>
+</body>
+</html>
