@@ -32,8 +32,14 @@ ok 2 - SC-W02 实现只改 scripts 之外时也计入窗口实现提交
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T23:23:49.307Z · /Users/adichou/Documents/src/agent-team-board · ed7f9163184f08efe1888c0f612e3822c46040fd · `node --test --test-name-pattern ^(?:SC-W01 窗口内其它单的实现提交修订本单用例文件时仍复验|SC-W02 实现只改 scripts 之外时也计入窗口实现提交)$ scripts/tests/ui/tasks/cron-mutation-window-bug-20261202-035.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-W01 窗口内其它单的实现提交修订本单用例文件时仍复验
+ok 2 - SC-W02 实现只改 scripts 之外时也计入窗口实现提交
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-035/1796253766204-105cb2ef`。
