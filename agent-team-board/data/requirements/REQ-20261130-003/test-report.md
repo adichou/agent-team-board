@@ -37,8 +37,8 @@ ok 5 - SC-05 仓库旧路径不再保留测试规范正文
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-02T03:08:12.549Z · /Users/adichou/Documents/src/agent-team-board · 874ee918811744540e379d130905b9294cc53cf5 · `npm run lint` · 通过（退出码 0）
-- 2026-12-02T03:09:08.202Z · /Users/adichou/Documents/src/agent-team-board · 874ee918811744540e379d130905b9294cc53cf5 · `node --test --test-name-pattern ^(?:SC-01 分发包内的 ATB 测试规范只有一份且位于主技能目录|SC-05 仓库旧路径不再保留测试规范正文|SC-02 主技能 SKILL\.md 有指向测试规范的可用入口|SC-03 通用 Node 分析指引链接到测试规范的新位置|SC-04 测试规范与主技能的站内相对链接在包内全部有效)$ scripts/tests/bin/commands/test-spec-skill-req-20261130-003.test.mjs` · 通过（退出码 0）
+- 2026-12-02T04:05:32.072Z · /Users/adichou/Documents/src/agent-team-board · 22831d0bb6b94a08990c93181cdaab92a1bf01f4 · `npm run lint` · 通过（退出码 0）
+- 2026-12-02T04:06:26.708Z · /Users/adichou/Documents/src/agent-team-board · 22831d0bb6b94a08990c93181cdaab92a1bf01f4 · `node --test --test-name-pattern ^(?:SC-01 分发包内的 ATB 测试规范只有一份且位于主技能目录|SC-05 仓库旧路径不再保留测试规范正文|SC-02 主技能 SKILL\.md 有指向测试规范的可用入口|SC-03 通用 Node 分析指引链接到测试规范的新位置|SC-04 测试规范与主技能的站内相对链接在包内全部有效)$ scripts/tests/bin/commands/test-spec-skill-req-20261130-003.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 分发包内的 ATB 测试规范只有一份且位于主技能目录
