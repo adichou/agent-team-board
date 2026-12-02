@@ -1,0 +1,265 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：2（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 76f00a4 test: 定时任务变异测试会漏报：别的单修订过的用例文件因单号对不上被整份跳过，不再复验 BUG-20261202-035
+  - `scripts/tests/ui/tasks/cron-mutation-window-bug-20261202-035.test.mjs`（新增文件）：新增用例「SC-W01 窗口内其它单的实现提交修订本单用例文件时仍复验」「SC-W02 实现只改 scripts 之外时也计入窗口实现提交」「SC-W03 窗口内只有 test 提交时仍按单号核查跳过」；行 +161 −0
+    - + // BUG-20261202-035：BUG-20261201-011 的窗口实现核查按「文件名单号 === 实现提交单号」比对，
+    - + // 别的单修订过的用例文件（文件名单号对不上窗口实现提交单号）被整份跳过，改坏的行为抓不到；
+    - + // 且实现只改 scripts/ 之外（hooks/、package.json）时不计为实现提交，同样被跳过。本文件验证：
+    - + // 窗口内任何一笔 feat/fix 提交（触及该测试文件）即让该文件进入复验，不看单号是否一致、
+    - + // 不限变更路径在 scripts/ 之内；只有改到它的全是 test:/doc: 提交时才按文件名单号查实现提交。
+    - + 
+    - + // 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-mutation-bug-20261201-020 同一装配）
+    - + import assert from 'node:assert/strict';
+    - + import { register } from 'node:module';
+    - + import { after, test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import liteTimer from 'litenvi-node/lite-timer.mjs';
+    - + import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
+    - + 
+    - + const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
+    - + const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
+    - + register('data:text/javascript,' + encodeURIComponent(`
+    - + export async function load(url, context, next) {
+    - +   const result = await next(url, context);
+    - +   if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
+    - +   return result;
+    - + }`), { parentURL: import.meta.url });
+    - + 
+    - + const f_originalTick = process.env.ATB_CRON_TICK_MS;
+    - + after(() => {
+    - +   if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;
+    - + });
+    - + process.env.ATB_CRON_TICK_MS = '100';
+    - + 
+    - + // 被点名的专属用例文件（归属 REQ-20261031-001）；窗口内的实现提交是别的单（REQ-20261101-003）
+    - + const f_CASE = 'scripts/tests/sort-req-20261031-001.test.mjs';
+    - + // 实现提交载体：SC-W01 触及 scripts/lib 源码；SC-W03 只触及 hooks/（scripts/ 之外）
+    - + const f_IMPL_SRC = 'scripts/lib/req-20261101-003-helper.mjs';
+    - + const f_IMPL_HOOK = 'hooks/req-20261101-003-hook.mjs';
+    - + const f_RUNS = i_BOARD_ROOT + '/runtime/cron/runs.json';
+    - + const f_BUGS = i_BOARD_ROOT + '/data/bugs';
+    - + const f_CASE_TAP = 'TAP version 13\nok 1 - SC-ORDER 排序遵循更新时间\n# tests 1\n# pass 1\n# fail 0\n';
+    - + 
+    - + function f_git(git, args) {
+    - +   const result = git.i_run(args);
+    - +   if (result.status !== 0) throw new Error('内存 Git 装配失败：' + result.stderr);
+    - +   return result.stdout.trim();
+    - + }
+    - + 
+    - + /** 装配：基线后一个分支里先合入被点名用例文件（test: 提交），再以别的单号（REQ-20261101-003）
+    - +  * 的 feat 提交合入实现载体（options.hookOnly 时载体在 hooks/ 下），ff 合回 dev 后推进 24 小时
+    - +  * 触发「昨日集成核验」。node --test 对被点名文件稳定返回 ok TAP。 */
+    - + async function f_fixture(t, { hookOnly = false } = {}) {
+    - +   const baselineTime = Date.parse('2026-11-24T15:59:00Z');
+    - +   liteTimer.t_mock({ now: baselineTime });
+    - +   t.after(() => liteTimer.t_unmock());
+    - +   const implPath = hookOnly ? f_IMPL_HOOK : f_IMPL_SRC;
+    - +   const f = await i_openBoard(t, i_boardData({
+    - +     items: [i_item(3, { id: 'REQ-20261101-003', title: '排序校验', status: 'done' })],
+    - +     gitChanges: ['?? ' + implPath, '?? ' + f_CASE],
+    - +     setup: async ({ git }) => {
+    - +       f_git(git, ['switch', '-c', 'helper']);
+    - +       f_git(git, ['add', f_CASE]);
+    - +       f_git(git, ['commit', '-m', 'test: 修订排序用例 REQ-20261031-001']);
+    - +       f_git(git, ['add', implPath]);
+    - +       f_git(git, ['commit', '-m', 'feat: 排序实现调整 REQ-20261101-003']);
+    - +       await liteTimer.t_advanceMs(120_000);
+    - +       f_git(git, ['switch', 'dev']);
+    - +       f_git(git, ['merge', '--ff-only', 'helper']);
+    - +       await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);
+    - +       mgr.t_defineUserCommand('npm', {
+    - +         i_run(_argv, _ctx, proc) {
+    - +           proc.stdout.write('TAP version 13\nok 1 - 全量占位\n# tests 1\n# pass 1\n# fail 0\n');
+    - +           proc.emit('exit', 0, null);
+    - +           proc.emit('close', 0, null);
+    - +         },
+    - +       });
+    - +       const node = mgr.command('node');
+    - +       node.t_onRun(call => {
+    - +         if (!call.argv.includes('--test')) return undefined;
+    - +         return { status: 0, stdout: f_CASE_TAP, stderr: '' };
+    - +       });
+    - +       t.after(() => node.t_onRun(null));
+    - +     },
+    - +   }));
+    - +   return f;
+    - + }
+    - + 
+    - + async function f_run(f, count) {
+    - +   const endpoint = '/api/cron-tasks?project=' + encodeURIComponent(i_PROJECT_ROOT);
+    - +   const response = await f.environment.http.request('POST', endpoint, { name: '昨日集成核验', cron: '* * * * *', enabled: true, timezone: 'Asia/Shanghai' });
+    - +   if (![200, 201].includes(response.status)) throw new Error('定时任务无法创建：' + response.status);
+    - +   await liteTimer.t_advanceMs(61_000);
+    - +   const runs = () => f.environment.fs.exists(f_RUNS) ? JSON.parse(f.environment.fs.readTextFile(f_RUNS)).runs : [];
+    - +   const finished = () => runs().filter(entry => entry.status !== 'running').length;
+    - +   await expect.poll(finished, { timeout: 30_000, message: '到期后应写入定时运行终态' }).toBe(count);
+    - +   return runs()[0];
+    - + }
+    - + 
+    - + /** 场景：窗口内实现提交是别的单（REQ-20261101-003，feat 触及 scripts/lib 源码），但它同时修订了
+    - +  * REQ-20261031-001 的专属用例文件。输入：【Git】test: 提交合入用例文件，随后 feat 提交（不同单号）
+    - +  * 合入 scripts/lib 源码。
+    - +  * 预期：被点名文件不因单号对不上被跳过（无 skippedNoImpl 留痕），进入逐文件复验；实现改坏行为时
+    - +  * 变异测试能抓到（此处复验跑绿即视为进入复验的证据，不提 Bug）。
+    - +  * 单号：BUG-20261202-035。 */
+    - + test('SC-W01 窗口内其它单的实现提交修订本单用例文件时仍复验', async function testCrossItemImplCommitStillVerifies(t) {
+    - +   const f = await f_fixture(t);
+    - +   const run = await f_run(f, 1);
+    - +   assert.equal(run.mutation?.skippedNoImpl, undefined, `单号对不上时不得整份跳过，实际留痕：${JSON.stringify(run.mutation?.skippedNoImpl)}`);
+    - +   const result = (run.mutation?.results ?? []).find(entry => entry.file === f_CASE);
+    - +   assert.ok(result, `被点名文件应进入逐文件复验，实际结果：${JSON.stringify(run.mutation?.results)}`);
+    - +   assert.notEqual(run.mutation?.status, 'skipped', `变异阶段不得整体跳过，实际：${run.mutation?.status} ${run.mutation?.reason || ''}`);
+    - + });
+    - + 
+    - + /** 场景：窗口内实现提交只改 scripts/ 之外（hooks/ 下的钩子源码），同样是别的单号。
+    - +  * 输入：【Git】test: 提交合入用例文件，feat 提交只改 hooks/ 文件。
+    - +  * 预期：hooks/ 源码实现也算窗口实现提交，被点名文件进入复验，不被跳过。
+    - +  * 单号：BUG-20261202-035。 */
+    - + test('SC-W02 实现只改 scripts 之外时也计入窗口实现提交', async function testOutsideScriptsImplStillCounts(t) {
+    - +   const f = await f_fixture(t, { hookOnly: true });
+    - +   const run = await f_run(f, 1);
+    - +   assert.equal(run.mutation?.skippedNoImpl, undefined, `hooks/ 实现不得被无视，实际留痕：${JSON.stringify(run.mutation?.skippedNoImpl)}`);
+    - +   const result = (run.mutation?.results ?? []).find(entry => entry.file === f_CASE);
+    - +   assert.ok(result, `被点名文件应进入逐文件复验，实际结果：${JSON.stringify(run.mutation?.results)}`);
+    - +   assert.notEqual(run.mutation?.status, 'skipped', `变异阶段不得整体跳过，实际：${run.mutation?.status} ${run.mutation?.reason || ''}`);
+    - + });
+    - + 
+    - + /** 场景：窗口内只有 test: 提交改到被点名用例文件、没有任何 feat/fix 提交触及它，文件名单号
+    - +  * 在窗口内也没有实现提交（护栏：既有跳过行为保留）。
+    - +  * 输入：【Git】仅 test: 提交合入用例文件。
+    - +  * 预期：变异阶段整体跳过并留 skippedNoImpl，不判稳定跑绿、不提 Bug、运行不失败。
+    - +  * 单号：BUG-20261202-035（回归护栏，既有行为）。 */
+    - + test('SC-W03 窗口内只有 test 提交时仍按单号核查跳过', async function testTestOnlyCommitsStillSkip(t) {
+    - +   const baselineTime = Date.parse('2026-11-24T15:59:00Z');
+    - +   liteTimer.t_mock({ now: baselineTime });
+    - +   t.after(() => liteTimer.t_unmock());
+    - +   const f = await i_openBoard(t, i_boardData({
+    - +     items: [i_item(3, { id: 'REQ-20261101-003', title: '排序校验', status: 'done' })],
+    - +     gitChanges: ['?? ' + f_CASE],
+    - +     setup: async ({ git }) => {
+    - +       f_git(git, ['switch', '-c', 'helper']);
+    - +       f_git(git, ['add', f_CASE]);
+    - +       f_git(git, ['commit', '-m', 'test: 修订排序用例 REQ-20261031-001']);
+    - +       await liteTimer.t_advanceMs(120_000);
+    - +       f_git(git, ['switch', 'dev']);
+    - +       f_git(git, ['merge', '--ff-only', 'helper']);
+    - +       await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);
+    - +       mgr.t_defineUserCommand('npm', {
+    - +         i_run(_argv, _ctx, proc) {
+    - +           proc.stdout.write('TAP version 13\nok 1 - 全量占位\n# tests 1\n# pass 1\n# fail 0\n');
+    - +           proc.emit('exit', 0, null);
+    - +           proc.emit('close', 0, null);
+    - +         },
+    - +       });
+    - +       const node = mgr.command('node');
+    - +       node.t_onRun(() => ({ status: 0, stdout: f_CASE_TAP, stderr: '' }));
+    - +       t.after(() => node.t_onRun(null));
+    - +     },
+    - +   }));
+    - +   const run = await f_run(f, 1);
+    - +   assert.equal(run.mutation?.status, 'skipped', `无窗口实现时变异阶段应整体跳过，实际：${run.mutation?.status}`);
+    - +   assert.ok(String(run.mutation?.reason || '').includes('REQ-20261031-001'), `跳过原因应点名归属单号，实际 mutation：${JSON.stringify(run.mutation)}`);
+    - +   assert.equal(f.environment.fs.listDir(f_BUGS).filter(name => name.startsWith('BUG-')).length, 0, '跳过路径不得自动提跑绿 Bug');
+    - +   assert.equal(run.status, 'ok', '跳过不应使本次运行失败');
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- fa6afda doc: 定时任务变异测试会漏报：别的单修订过的用例文件因单号对不上被整份跳过，不再复验 BUG-20261202-035
+  - `agent-team-board/data/bugs/BUG-20261202-035/README.md`（修改文件）：行 +30 −2
+    - + 另：实现只改了 scripts/ 之外（如 hooks/、package.json）时目前不算实现提交（f_implItemIdOfCommit 要求触及 scripts/ 非测试源码），也会被同样跳过。
+    - + ### 分析核实的事实（2026-12-03，AI 分析）
+    - + 
+    - + 1. 机制位置：scripts/lib/cron-tasks.mjs 第 3.5 步「窗口实现核查」——`f_itemIdOfTestFile` 解析文件名单号，`f_implItemIdOfCommit` 收集窗口实现提交单号，候选文件按「两单号相同」过滤，不匹配即进 skippedNoImpl 整份跳过。
+    - + 2. 两处漏报缺口实测可复现（红灯用例 SC-W01 / SC-W02，见 test-cases.md）：跨单号实现提交修订的用例文件、只改 hooks/ 的实现提交，两种情形下被点名文件都被整份跳过（mutation.status='skipped'）。
+    - + 
+    - + 1. 在内存 Git 装配里：基线后以 test: 提交合入 REQ-20261031-001 的专属用例文件，再以 REQ-20261101-003 单号的 feat 提交合入 scripts/lib 源码（或仅 hooks/ 文件），ff 合回 dev。
+    - + 2. 推进 24 小时触发「昨日集成核验」：窗口内没有 REQ-20261031-001 单号的实现提交，窗口实现核查把用例文件整份跳过（mutation.status='skipped'，reason 点名 REQ-20261031-001）。
+    - + 3. 此时若 REQ-20261101-003 的实现改坏了该用例验证的行为，变异测试不会复验、不会发现——漏报成立。
+    - + 
+    - + ### EXPECT-01 窗口内任何触及该文件的 feat/fix 提交都触发复验（正常流程）
+    - + 
+    - + 被点名用例文件在基线跑绿时：窗口内任何一笔 feat:/fix: 提交（不限单号、不限变更路径）只要改到该测试文件，该文件就进入逐文件复验，不再要求「文件名单号 === 实现提交单号」。现行 SC-W01 红灯验证跨单号情形。
+    - + 
+    - + ### EXPECT-02 实现提交不限 scripts/ 路径（正常流程）
+    - + 
+    - + feat:/fix: 提交触及 scripts/ 之外的非测试源码（hooks/、package.json、根配置等）同样计入窗口实现提交：只要它改到该测试文件，复验照常触发。现行 SC-W02 红灯验证 hooks/ 情形。
+    - + 
+    - + ### EXPECT-03 只有 test:/doc: 提交时维持按单号核查（护栏，不可改变）
+    - + 
+    - + 窗口内改到该测试文件的提交全是 test:/doc:（无任何 feat/fix 触及它）时，维持现行口径：按文件名单号查窗口实现提交，没有则整份跳过、留痕、不判稳定跑绿、不提 Bug、运行不失败。SC-W03 护栏用例现行绿。
+    - + 
+    - + ### EXPECT-04 判定收紧只影响核查过滤，不放宽其余口径（边界）
+    - + 
+    - + EXPECT-01/02 只放宽「哪笔提交算触发复验的证据」；实现提交收集 implItemIds、结果判定（stable-green / failed / non-case）、提 Bug 与失败口径均不变。验收：SC-W03 护栏保持绿，SC-W01/SC-W02 转绿后其余既有变异用例不受影响。
+    - + 
+    - + ## 验收
+    - + 
+    - + - SC-W01、SC-W02 由红转绿；SC-W03 保持绿。
+    - + - 修复只改 scripts/lib/cron-tasks.mjs 的窗口实现核查逻辑，不改测试文件与提单机制。
+    - − 期望：窗口内任何一笔改到该测试文件的提交如果是 feat:/fix: 且改了非测试源码，这份文件就要复验，不看单号是否一致；只有改到它的全是 test:/doc: 提交时，才按文件名单号去查有没有同单号的实现提交。另：实现只改了 scripts/ 之外（如 hooks/、package.json）时目前不算实现提交，也会被跳过，需要一并考虑。
+    - − 1.
+  - `agent-team-board/data/bugs/BUG-20261202-035/design.md`（修改文件）：行 +19 −15
+    - + # 设计 — BUG-20261202-035 变异测试窗口实现核查按单号比对导致漏报
+    - + - 引入来源：BUG-20261201-011（窗口实现核查机制本身；其按「文件名单号 === 实现提交单号」比对的过滤条件造成本漏报）
+    - + scripts/lib/cron-tasks.mjs 第 3.5 步用 `f_implItemIdOfCommit` 收集窗口实现提交单号集合，再用 `f_itemIdOfTestFile` 解析候选文件单号，二者必须相同才复验。两处缺口：
+    - + 
+    - + 1. 跨单号修订：实现 REQ-A 时顺手修订 BUG-B 的用例文件（本仓常见），文件名单号 BUG-B 在实现单号集合里只有 REQ-A，对不上 → 整份跳过。
+    - + 2. 路径限制：`f_implItemIdOfCommit` 要求触及 scripts/ 非测试源码才认实现提交，hooks/、package.json 等真实实现改动不算 → 同样跳过。
+    - + 
+    - + 两者方向一致：核查把「宁误报不漏报」的初衷做反了——过滤条件过强，宁可漏报。
+    - + 
+    - + 收紧过滤条件为「触发证据」口径（只改 cron-tasks.mjs 窗口核查段）：
+    - + 1. 记录每笔窗口提交触及的测试文件集合（feat/fix 与 test/doc 都记）；对候选文件，若窗口内任何一笔 feat:/fix: 提交触及它 → 直接进入复验（EXPECT-01）。
+    - + 2. `f_implItemIdOfCommit` 的 touchesSource 判断放宽为「触及 scripts/tests/ 之外的任何路径」（含 hooks/、package.json、根配置），implItemIds 集合含义不变（EXPECT-02，同时保证按单号兜底核查的准确性）。
+    - + 3. 无 feat/fix 触及时维持现行按单号兜底核查（EXPECT-03 护栏）；其余判定与提单机制不动（EXPECT-04）。
+    - + 
+    - + 
+    - + - 放宽后复验量略增（跨单号修订、hooks 实现两类文件重新进入复验），可接受——复验跑绿无副作用。
+    - + - doc-only 提交（纯文档）不触发复验，避免发布文档轮误触发。
+    - + 
+    - + **开源选型（REQ-20260909-015）**：本单不引入新开源库，无 licenses.md。
+    - − # 设计 — BUG-20261202-035 定时任务变异测试会漏报：别的单修订过的用例文件因单号对不上被整份跳过，不再复验
+    - − > 由 Agent 在 /dev 开发前补充，人可随时批注。
+    - − 
+    - − 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+    - − 
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
+
+## 本次合回的文件
+
+- `scripts/lib/cron-tasks.mjs`
+- `scripts/tests/ui/tasks/cron-mutation-window-bug-20261202-035.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261202-035/README.md`
+- `agent-team-board/data/bugs/BUG-20261202-035/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261202-035","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"fa6afda","subject":"doc: 定时任务变异测试会漏报：别的单修订过的用例文件因单号对不上被整份跳过，不再复验 BUG-20261202-035","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-035/README.md","status":"M","lines":{"added":["另：实现只改了 scripts/ 之外（如 hooks/、package.json）时目前不算实现提交（f_implItemIdOfCommit 要求触及 scripts/ 非测试源码），也会被同样跳过。","### 分析核实的事实（2026-12-03，AI 分析）","","1. 机制位置：scripts/lib/cron-tasks.mjs 第 3.5 步「窗口实现核查」——\u0060f_itemIdOfTestFile\u0060 解析文件名单号，\u0060f_implItemIdOfCommit\u0060 收集窗口实现提交单号，候选文件按「两单号相同」过滤，不匹配即进 skippedNoImpl 整份跳过。","2. 两处漏报缺口实测可复现（红灯用例 SC-W01 / SC-W02，见 test-cases.md）：跨单号实现提交修订的用例文件、只改 hooks/ 的实现提交，两种情形下被点名文件都被整份跳过（mutation.status='skipped'）。","","1. 在内存 Git 装配里：基线后以 test: 提交合入 REQ-20261031-001 的专属用例文件，再以 REQ-20261101-003 单号的 feat 提交合入 scripts/lib 源码（或仅 hooks/ 文件），ff 合回 dev。","2. 推进 24 小时触发「昨日集成核验」：窗口内没有 REQ-20261031-001 单号的实现提交，窗口实现核查把用例文件整份跳过（mutation.status='skipped'，reason 点名 REQ-20261031-001）。","3. 此时若 REQ-20261101-003 的实现改坏了该用例验证的行为，变异测试不会复验、不会发现——漏报成立。","","### EXPECT-01 窗口内任何触及该文件的 feat/fix 提交都触发复验（正常流程）","","被点名用例文件在基线跑绿时：窗口内任何一笔 feat:/fix: 提交（不限单号、不限变更路径）只要改到该测试文件，该文件就进入逐文件复验，不再要求「文件名单号 === 实现提交单号」。现行 SC-W01 红灯验证跨单号情形。","","### EXPECT-02 实现提交不限 scripts/ 路径（正常流程）","","feat:/fix: 提交触及 scripts/ 之外的非测试源码（hooks/、package.json、根配置等）同样计入窗口实现提交：只要它改到该测试文件，复验照常触发。现行 SC-W02 红灯验证 hooks/ 情形。","","### EXPECT-03 只有 test:/doc: 提交时维持按单号核查（护栏，不可改变）","","窗口内改到该测试文件的提交全是 test:/doc:（无任何 feat/fix 触及它）时，维持现行口径：按文件名单号查窗口实现提交，没有则整份跳过、留痕、不判稳定跑绿、不提 Bug、运行不失败。SC-W03 护栏用例现行绿。","","### EXPECT-04 判定收紧只影响核查过滤，不放宽其余口径（边界）","","EXPECT-01/02 只放宽「哪笔提交算触发复验的证据」；实现提交收集 implItemIds、结果判定（stable-green / failed / non-case）、提 Bug 与失败口径均不变。验收：SC-W03 护栏保持绿，SC-W01/SC-W02 转绿后其余既有变异用例不受影响。","","## 验收","","- SC-W01、SC-W02 由红转绿；SC-W03 保持绿。","- 修复只改 scripts/lib/cron-tasks.mjs 的窗口实现核查逻辑，不改测试文件与提单机制。"],"removed":["期望：窗口内任何一笔改到该测试文件的提交如果是 feat:/fix: 且改了非测试源码，这份文件就要复验，不看单号是否一致；只有改到它的全是 test:/doc: 提交时，才按文件名单号去查有没有同单号的实现提交。另：实现只改了 scripts/ 之外（如 hooks/、package.json）时目前不算实现提交，也会被跳过，需要一并考虑。","1."],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":10,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"问题在于比对要求「文件名单号」和「实现提交单号」相同。本仓常见的情形是实现 REQ-A 时顺手修订了 Bug-B 的用例文件：文件名是 Bug-B，窗口内只有 REQ-A 的实现提交，对不上，整份文件被跳过。如果 REQ-A 的实现把行为改坏了、用例在基线上仍然跑绿，变异测试抓不到。"},{"k":"ctx","t":""},{"k":"del","t":"期望：窗口内任何一笔改到该测试文件的提交如果是 feat:/fix: 且改了非测试源码，这份文件就要复验，不看单号是否一致；只有改到它的全是 test:/doc: 提交时，才按文件名单号去查有没有同单号的实现提交。另：实现只改了 scripts/ 之外（如 hooks/、package.json）时目前不算实现提交，也会被跳过，需要一并考虑。"},{"k":"add","t":"另：实现只改了 scripts/ 之外（如 hooks/、package.json）时目前不算实现提交（f_implItemIdOfCommit 要求触及 scripts/ 非测试源码），也会被同样跳过。"},{"k":"ctx","t":""},{"k":"add","t":"### 分析核实的事实（2026-12-03，AI 分析）"},{"k":"add","t":""},{"k":"add","t":"1. 机制位置：scripts/lib/cron-tasks.mjs 第 3.5 步「窗口实现核查」——\u0060f_itemIdOfTestFile\u0060 解析文件名单号，\u0060f_implItemIdOfCommit\u0060 收集窗口实现提交单号，候选文件按「两单号相同」过滤，不匹配即进 skippedNoImpl 整份跳过。"},{"k":"add","t":"2. 两处漏报缺口实测可复现（红灯用例 SC-W01 / SC-W02，见 test-cases.md）：跨单号实现提交修订的用例文件、只改 hooks/ 的实现提交，两种情形下被点名文件都被整份跳过（mutation.status='skipped'）。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"1. 在内存 Git 装配里：基线后以 test: 提交合入 REQ-20261031-001 的专属用例文件，再以 REQ-20261101-003 单号的 feat 提交合入 scripts/lib 源码（或仅 hooks/ 文件），ff 合回 dev。"},{"k":"add","t":"2. 推进 24 小时触发「昨日集成核验」：窗口内没有 REQ-20261031-001 单号的实现提交，窗口实现核查把用例文件整份跳过（mutation.status='skipped'，reason 点名 REQ-20261031-001）。"},{"k":"add","t":"3. 此时若 REQ-20261101-003 的实现改坏了该用例验证的行为，变异测试不会复验、不会发现——漏报成立。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 期望行为"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-01 窗口内任何触及该文件的 feat/fix 提交都触发复验（正常流程）"},{"k":"add","t":""},{"k":"add","t":"被点名用例文件在基线跑绿时：窗口内任何一笔 feat:/fix: 提交（不限单号、不限变更路径）只要改到该测试文件，该文件就进入逐文件复验，不再要求「文件名单号 === 实现提交单号」。现行 SC-W01 红灯验证跨单号情形。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 实现提交不限 scripts/ 路径（正常流程）"},{"k":"add","t":""},{"k":"add","t":"feat:/fix: 提交触及 scripts/ 之外的非测试源码（hooks/、package.json、根配置等）同样计入窗口实现提交：只要它改到该测试文件，复验照常触发。现行 SC-W02 红灯验证 hooks/ 情形。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-03 只有 test:/doc: 提交时维持按单号核查（护栏，不可改变）"},{"k":"add","t":""},{"k":"add","t":"窗口内改到该测试文件的提交全是 test:/doc:（无任何 feat/fix 触及它）时，维持现行口径：按文件名单号查窗口实现提交，没有则整份跳过、留痕、不判稳定跑绿、不提 Bug、运行不失败。SC-W03 护栏用例现行绿。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-04 判定收紧只影响核查过滤，不放宽其余口径（边界）"},{"k":"add","t":""},{"k":"add","t":"EXPECT-01/02 只放宽「哪笔提交算触发复验的证据」；实现提交收集 implItemIds、结果判定（stable-green / failed / non-case）、提 Bug 与失败口径均不变。验收：SC-W03 护栏保持绿，SC-W01/SC-W02 转绿后其余既有变异用例不受影响。"},{"k":"add","t":""},{"k":"add","t":"## 验收"},{"k":"add","t":""},{"k":"add","t":"- SC-W01、SC-W02 由红转绿；SC-W03 保持绿。"},{"k":"add","t":"- 修复只改 scripts/lib/cron-tasks.mjs 的窗口实现核查逻辑，不改测试文件与提单机制。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261202-035/design.md","status":"M","lines":{"added":["# 设计 — BUG-20261202-035 变异测试窗口实现核查按单号比对导致漏报","- 引入来源：BUG-20261201-011（窗口实现核查机制本身；其按「文件名单号 === 实现提交单号」比对的过滤条件造成本漏报）","scripts/lib/cron-tasks.mjs 第 3.5 步用 \u0060f_implItemIdOfCommit\u0060 收集窗口实现提交单号集合，再用 \u0060f_itemIdOfTestFile\u0060 解析候选文件单号，二者必须相同才复验。两处缺口：","","1. 跨单号修订：实现 REQ-A 时顺手修订 BUG-B 的用例文件（本仓常见），文件名单号 BUG-B 在实现单号集合里只有 REQ-A，对不上 → 整份跳过。","2. 路径限制：\u0060f_implItemIdOfCommit\u0060 要求触及 scripts/ 非测试源码才认实现提交，hooks/、package.json 等真实实现改动不算 → 同样跳过。","","两者方向一致：核查把「宁误报不漏报」的初衷做反了——过滤条件过强，宁可漏报。","","收紧过滤条件为「触发证据」口径（只改 cron-tasks.mjs 窗口核查段）：","1. 记录每笔窗口提交触及的测试文件集合（feat/fix 与 test/doc 都记）；对候选文件，若窗口内任何一笔 feat:/fix: 提交触及它 → 直接进入复验（EXPECT-01）。","2. \u0060f_implItemIdOfCommit\u0060 的 touchesSource 判断放宽为「触及 scripts/tests/ 之外的任何路径」（含 hooks/、package.json、根配置），implItemIds 集合含义不变（EXPECT-02，同时保证按单号兜底核查的准确性）。","3. 无 feat/fix 触及时维持现行按单号兜底核查（EXPECT-03 护栏）；其余判定与提单机制不动（EXPECT-04）。","","","- 放宽后复验量略增（跨单号修订、hooks 实现两类文件重新进入复验），可接受——复验跑绿无副作用。","- doc-only 提交（纯文档）不触发复验，避免发布文档轮误触发。","","**开源选型（REQ-20260909-015）**：本单不引入新开源库，无 licenses.md。"],"removed":["# 设计 — BUG-20261202-035 定时任务变异测试会漏报：别的单修订过的用例文件因单号对不上被整份跳过，不再复验","> 由 Agent 在 /dev 开发前补充，人可随时批注。","","本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）","","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"del","t":"# 设计 — BUG-20261202-035 定时任务变异测试会漏报：别的单修订过的用例文件因单号对不上被整份跳过，不再复验"},{"k":"add","t":"# 设计 — BUG-20261202-035 变异测试窗口实现核查按单号比对导致漏报"},{"k":"ctx","t":""},{"k":"del","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"del","t":""},{"k":"ctx","t":"## 引入来源（源单）"},{"k":"ctx","t":""},{"k":"del","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":"- 引入来源：BUG-20261201-011（窗口实现核查机制本身；其按「文件名单号 === 实现提交单号」比对的过滤条件造成本漏报）"},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"del","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"scripts/lib/cron-tasks.mjs 第 3.5 步用 \u0060f_implItemIdOfCommit\u0060 收集窗口实现提交单号集合，再用 \u0060f_itemIdOfTestFile\u0060 解析候选文件单号，二者必须相同才复验。两处缺口："},{"k":"add","t":""},{"k":"add","t":"1. 跨单号修订：实现 REQ-A 时顺手修订 BUG-B 的用例文件（本仓常见），文件名单号 BUG-B 在实现单号集合里只有 REQ-A，对不上 → 整份跳过。"},{"k":"add","t":"2. 路径限制：\u0060f_implItemIdOfCommit\u0060 要求触及 scripts/ 非测试源码才认实现提交，hooks/、package.json 等真实实现改动不算 → 同样跳过。"},{"k":"add","t":""},{"k":"add","t":"两者方向一致：核查把「宁误报不漏报」的初衷做反了——过滤条件过强，宁可漏报。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"收紧过滤条件为「触发证据」口径（只改 cron-tasks.mjs 窗口核查段）："},{"k":"ctx","t":""},{"k":"add","t":"1. 记录每笔窗口提交触及的测试文件集合（feat/fix 与 test/doc 都记）；对候选文件，若窗口内任何一笔 feat:/fix: 提交触及它 → 直接进入复验（EXPECT-01）。"},{"k":"add","t":"2. \u0060f_implItemIdOfCommit\u0060 的 touchesSource 判断放宽为「触及 scripts/tests/ 之外的任何路径」（含 hooks/、package.json、根配置），implItemIds 集合含义不变（EXPECT-02，同时保证按单号兜底核查的准确性）。"},{"k":"add","t":"3. 无 feat/fix 触及时维持现行按单号兜底核查（EXPECT-03 护栏）；其余判定与提单机制不动（EXPECT-04）。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- 放宽后复验量略增（跨单号修订、hooks 实现两类文件重新进入复验），可接受——复验跑绿无副作用。"},{"k":"add","t":"- doc-only 提交（纯文档）不触发复验，避免发布文档轮误触发。"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：本单不引入新开源库，无 licenses.md。"}]}]}}],"entryFields":[]},{"short":"76f00a4","subject":"test: 定时任务变异测试会漏报：别的单修订过的用例文件因单号对不上被整份跳过，不再复验 BUG-20261202-035","config":[],"tests":[{"path":"scripts/tests/ui/tasks/cron-mutation-window-bug-20261202-035.test.mjs","status":"A","added":["SC-W01 窗口内其它单的实现提交修订本单用例文件时仍复验","SC-W02 实现只改 scripts 之外时也计入窗口实现提交","SC-W03 窗口内只有 test 提交时仍按单号核查跳过"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// BUG-20261202-035：BUG-20261201-011 的窗口实现核查按「文件名单号 === 实现提交单号」比对，","// 别的单修订过的用例文件（文件名单号对不上窗口实现提交单号）被整份跳过，改坏的行为抓不到；","// 且实现只改 scripts/ 之外（hooks/、package.json）时不计为实现提交，同样被跳过。本文件验证：","// 窗口内任何一笔 feat/fix 提交（触及该测试文件）即让该文件进入复验，不看单号是否一致、","// 不限变更路径在 scripts/ 之内；只有改到它的全是 test:/doc: 提交时才按文件名单号查实现提交。","","// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-mutation-bug-20261201-020 同一装配）","import assert from 'node:assert/strict';","import { register } from 'node:module';","import { after, test } from 'node:test';","import { expect } from '@playwright/test';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import liteTimer from 'litenvi-node/lite-timer.mjs';","import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';","","const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;","const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;","register('data:text/javascript,' + encodeURIComponent(\u0060","export async function load(url, context, next) {","  const result = await next(url, context);","  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };","  return result;","}\u0060), { parentURL: import.meta.url });","","const f_originalTick = process.env.ATB_CRON_TICK_MS;","after(() => {","  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;","});","process.env.ATB_CRON_TICK_MS = '100';","","// 被点名的专属用例文件（归属 REQ-20261031-001）；窗口内的实现提交是别的单（REQ-20261101-003）","const f_CASE = 'scripts/tests/sort-req-20261031-001.test.mjs';","// 实现提交载体：SC-W01 触及 scripts/lib 源码；SC-W03 只触及 hooks/（scripts/ 之外）","const f_IMPL_SRC = 'scripts/lib/req-20261101-003-helper.mjs';","const f_IMPL_HOOK = 'hooks/req-20261101-003-hook.mjs';","const f_RUNS = i_BOARD_ROOT + '/runtime/cron/runs.json';","const f_BUGS = i_BOARD_ROOT + '/data/bugs';","const f_CASE_TAP = 'TAP version 13\\nok 1 - SC-ORDER 排序遵循更新时间\\n# tests 1\\n# pass 1\\n# fail 0\\n';","","function f_git(git, args) {","  const result = git.i_run(args);","  if (result.status !== 0) throw new Error('内存 Git 装配失败：' + result.stderr);","  return result.stdout.trim();","}","","/** 装配：基线后一个分支里先合入被点名用例文件（test: 提交），再以别的单号（REQ-20261101-003）"," * 的 feat 提交合入实现载体（options.hookOnly 时载体在 hooks/ 下），ff 合回 dev 后推进 24 小时"," * 触发「昨日集成核验」。node --test 对被点名文件稳定返回 ok TAP。 */","async function f_fixture(t, { hookOnly = false } = {}) {","  const baselineTime = Date.parse('2026-11-24T15:59:00Z');","  liteTimer.t_mock({ now: baselineTime });","  t.after(() => liteTimer.t_unmock());","  const implPath = hookOnly ? f_IMPL_HOOK : f_IMPL_SRC;","  const f = await i_openBoard(t, i_boardData({","    items: [i_item(3, { id: 'REQ-20261101-003', title: '排序校验', status: 'done' })],","    gitChanges: ['?? ' + implPath, '?? ' + f_CASE],","    setup: async ({ git }) => {","      f_git(git, ['switch', '-c', 'helper']);","      f_git(git, ['add', f_CASE]);","      f_git(git, ['commit', '-m', 'test: 修订排序用例 REQ-20261031-001']);","      f_git(git, ['add', implPath]);","      f_git(git, ['commit', '-m', 'feat: 排序实现调整 REQ-20261101-003']);","      await liteTimer.t_advanceMs(120_000);","      f_git(git, ['switch', 'dev']);","      f_git(git, ['merge', '--ff-only', 'helper']);","      await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);","      mgr.t_defineUserCommand('npm', {","        i_run(_argv, _ctx, proc) {","          proc.stdout.write('TAP version 13\\nok 1 - 全量占位\\n# tests 1\\n# pass 1\\n# fail 0\\n');","          proc.emit('exit', 0, null);","          proc.emit('close', 0, null);","        },","      });","      const node = mgr.command('node');","      node.t_onRun(call => {","        if (!call.argv.includes('--test')) return undefined;","        return { status: 0, stdout: f_CASE_TAP, stderr: '' };","      });","      t.after(() => node.t_onRun(null));","    },","  }));","  return f;","}","","async function f_run(f, count) {","  const endpoint = '/api/cron-tasks?project=' + encodeURIComponent(i_PROJECT_ROOT);","  const response = await f.environment.http.request('POST', endpoint, { name: '昨日集成核验', cron: '* * * * *', enabled: true, timezone: 'Asia/Shanghai' });","  if (![200, 201].includes(response.status)) throw new Error('定时任务无法创建：' + response.status);","  await liteTimer.t_advanceMs(61_000);","  const runs = () => f.environment.fs.exists(f_RUNS) ? JSON.parse(f.environment.fs.readTextFile(f_RUNS)).runs : [];","  const finished = () => runs().filter(entry => entry.status !== 'running').length;","  await expect.poll(finished, { timeout: 30_000, message: '到期后应写入定时运行终态' }).toBe(count);","  return runs()[0];","}","","/** 场景：窗口内实现提交是别的单（REQ-20261101-003，feat 触及 scripts/lib 源码），但它同时修订了"," * REQ-20261031-001 的专属用例文件。输入：【Git】test: 提交合入用例文件，随后 feat 提交（不同单号）"," * 合入 scripts/lib 源码。"," * 预期：被点名文件不因单号对不上被跳过（无 skippedNoImpl 留痕），进入逐文件复验；实现改坏行为时"," * 变异测试能抓到（此处复验跑绿即视为进入复验的证据，不提 Bug）。"," * 单号：BUG-20261202-035。 */","test('SC-W01 窗口内其它单的实现提交修订本单用例文件时仍复验', async function testCrossItemImplCommitStillVerifies(t) {","  const f = await f_fixture(t);","  const run = await f_run(f, 1);","  assert.equal(run.mutation?.skippedNoImpl, undefined, \u0060单号对不上时不得整份跳过，实际留痕：${JSON.stringify(run.mutation?.skippedNoImpl)}\u0060);","  const result = (run.mutation?.results ?? []).find(entry => entry.file === f_CASE);","  assert.ok(result, \u0060被点名文件应进入逐文件复验，实际结果：${JSON.stringify(run.mutation?.results)}\u0060);","  assert.notEqual(run.mutation?.status, 'skipped', \u0060变异阶段不得整体跳过，实际：${run.mutation?.status} ${run.mutation?.reason || ''}\u0060);","});","","/** 场景：窗口内实现提交只改 scripts/ 之外（hooks/ 下的钩子源码），同样是别的单号。"," * 输入：【Git】test: 提交合入用例文件，feat 提交只改 hooks/ 文件。"," * 预期：hooks/ 源码实现也算窗口实现提交，被点名文件进入复验，不被跳过。"," * 单号：BUG-20261202-035。 */","test('SC-W02 实现只改 scripts 之外时也计入窗口实现提交', async function testOutsideScriptsImplStillCounts(t) {","  const f = await f_fixture(t, { hookOnly: true });","  const run = await f_run(f, 1);","  assert.equal(run.mutation?.skippedNoImpl, undefined, \u0060hooks/ 实现不得被无视，实际留痕：${JSON.stringify(run.mutation?.skippedNoImpl)}\u0060);","  const result = (run.mutation?.results ?? []).find(entry => entry.file === f_CASE);","  assert.ok(result, \u0060被点名文件应进入逐文件复验，实际结果：${JSON.stringify(run.mutation?.results)}\u0060);","  assert.notEqual(run.mutation?.status, 'skipped', \u0060变异阶段不得整体跳过，实际：${run.mutation?.status} ${run.mutation?.reason || ''}\u0060);","});","","/** 场景：窗口内只有 test: 提交改到被点名用例文件、没有任何 feat/fix 提交触及它，文件名单号"," * 在窗口内也没有实现提交（护栏：既有跳过行为保留）。"," * 输入：【Git】仅 test: 提交合入用例文件。"," * 预期：变异阶段整体跳过并留 skippedNoImpl，不判稳定跑绿、不提 Bug、运行不失败。"," * 单号：BUG-20261202-035（回归护栏，既有行为）。 */","test('SC-W03 窗口内只有 test 提交时仍按单号核查跳过', async function testTestOnlyCommitsStillSkip(t) {","  const baselineTime = Date.parse('2026-11-24T15:59:00Z');","  liteTimer.t_mock({ now: baselineTime });","  t.after(() => liteTimer.t_unmock());","  const f = await i_openBoard(t, i_boardData({","    items: [i_item(3, { id: 'REQ-20261101-003', title: '排序校验', status: 'done' })],","    gitChanges: ['?? ' + f_CASE],","    setup: async ({ git }) => {","      f_git(git, ['switch', '-c', 'helper']);","      f_git(git, ['add', f_CASE]);","      f_git(git, ['commit', '-m', 'test: 修订排序用例 REQ-20261031-001']);","      await liteTimer.t_advanceMs(120_000);","      f_git(git, ['switch', 'dev']);","      f_git(git, ['merge', '--ff-only', 'helper']);","      await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);","      mgr.t_defineUserCommand('npm', {","        i_run(_argv, _ctx, proc) {","          proc.stdout.write('TAP version 13\\nok 1 - 全量占位\\n# tests 1\\n# pass 1\\n# fail 0\\n');","          proc.emit('exit', 0, null);","          proc.emit('close', 0, null);","        },","      });","      const node = mgr.command('node');","      node.t_onRun(() => ({ status: 0, stdout: f_CASE_TAP, stderr: '' }));","      t.after(() => node.t_onRun(null));","    },","  }));","  const run = await f_run(f, 1);","  assert.equal(run.mutation?.status, 'skipped', \u0060无窗口实现时变异阶段应整体跳过，实际：${run.mutation?.status}\u0060);","  assert.ok(String(run.mutation?.reason || '').includes('REQ-20261031-001'), \u0060跳过原因应点名归属单号，实际 mutation：${JSON.stringify(run.mutation)}\u0060);","  assert.equal(f.environment.fs.listDir(f_BUGS).filter(name => name.startsWith('BUG-')).length, 0, '跳过路径不得自动提跑绿 Bug');","  assert.equal(run.status, 'ok', '跳过不应使本次运行失败');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// BUG-20261202-035：BUG-20261201-011 的窗口实现核查按「文件名单号 === 实现提交单号」比对，"},{"k":"add","t":"// 别的单修订过的用例文件（文件名单号对不上窗口实现提交单号）被整份跳过，改坏的行为抓不到；"},{"k":"add","t":"// 且实现只改 scripts/ 之外（hooks/、package.json）时不计为实现提交，同样被跳过。本文件验证："},{"k":"add","t":"// 窗口内任何一笔 feat/fix 提交（触及该测试文件）即让该文件进入复验，不看单号是否一致、"},{"k":"add","t":"// 不限变更路径在 scripts/ 之内；只有改到它的全是 test:/doc: 提交时才按文件名单号查实现提交。"},{"k":"add","t":""},{"k":"add","t":"// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-mutation-bug-20261201-020 同一装配）"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { register } from 'node:module';"},{"k":"add","t":"import { after, test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import liteTimer from 'litenvi-node/lite-timer.mjs';"},{"k":"add","t":"import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;"},{"k":"add","t":"const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;"},{"k":"add","t":"register('data:text/javascript,' + encodeURIComponent(\u0060"},{"k":"add","t":"export async function load(url, context, next) {"},{"k":"add","t":"  const result = await next(url, context);"},{"k":"add","t":"  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };"},{"k":"add","t":"  return result;"},{"k":"add","t":"}\u0060), { parentURL: import.meta.url });"},{"k":"add","t":""},{"k":"add","t":"const f_originalTick = process.env.ATB_CRON_TICK_MS;"},{"k":"add","t":"after(() => {"},{"k":"add","t":"  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;"},{"k":"add","t":"});"},{"k":"add","t":"process.env.ATB_CRON_TICK_MS = '100';"},{"k":"add","t":""},{"k":"add","t":"// 被点名的专属用例文件（归属 REQ-20261031-001）；窗口内的实现提交是别的单（REQ-20261101-003）"},{"k":"add","t":"const f_CASE = 'scripts/tests/sort-req-20261031-001.test.mjs';"},{"k":"add","t":"// 实现提交载体：SC-W01 触及 scripts/lib 源码；SC-W03 只触及 hooks/（scripts/ 之外）"},{"k":"add","t":"const f_IMPL_SRC = 'scripts/lib/req-20261101-003-helper.mjs';"},{"k":"add","t":"const f_IMPL_HOOK = 'hooks/req-20261101-003-hook.mjs';"},{"k":"add","t":"const f_RUNS = i_BOARD_ROOT + '/runtime/cron/runs.json';"},{"k":"add","t":"const f_BUGS = i_BOARD_ROOT + '/data/bugs';"},{"k":"add","t":"const f_CASE_TAP = 'TAP version 13\\nok 1 - SC-ORDER 排序遵循更新时间\\n# tests 1\\n# pass 1\\n# fail 0\\n';"},{"k":"add","t":""},{"k":"add","t":"function f_git(git, args) {"},{"k":"add","t":"  const result = git.i_run(args);"},{"k":"add","t":"  if (result.status !== 0) throw new Error('内存 Git 装配失败：' + result.stderr);"},{"k":"add","t":"  return result.stdout.trim();"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/** 装配：基线后一个分支里先合入被点名用例文件（test: 提交），再以别的单号（REQ-20261101-003）"},{"k":"add","t":" * 的 feat 提交合入实现载体（options.hookOnly 时载体在 hooks/ 下），ff 合回 dev 后推进 24 小时"},{"k":"add","t":" * 触发「昨日集成核验」。node --test 对被点名文件稳定返回 ok TAP。 */"},{"k":"add","t":"async function f_fixture(t, { hookOnly = false } = {}) {"},{"k":"add","t":"  const baselineTime = Date.parse('2026-11-24T15:59:00Z');"},{"k":"add","t":"  liteTimer.t_mock({ now: baselineTime });"},{"k":"add","t":"  t.after(() => liteTimer.t_unmock());"},{"k":"add","t":"  const implPath = hookOnly ? f_IMPL_HOOK : f_IMPL_SRC;"},{"k":"add","t":"  const f = await i_openBoard(t, i_boardData({"},{"k":"add","t":"    items: [i_item(3, { id: 'REQ-20261101-003', title: '排序校验', status: 'done' })],"},{"k":"add","t":"    gitChanges: ['?? ' + implPath, '?? ' + f_CASE],"},{"k":"add","t":"    setup: async ({ git }) => {"},{"k":"add","t":"      f_git(git, ['switch', '-c', 'helper']);"},{"k":"add","t":"      f_git(git, ['add', f_CASE]);"},{"k":"add","t":"      f_git(git, ['commit', '-m', 'test: 修订排序用例 REQ-20261031-001']);"},{"k":"add","t":"      f_git(git, ['add', implPath]);"},{"k":"add","t":"      f_git(git, ['commit', '-m', 'feat: 排序实现调整 REQ-20261101-003']);"},{"k":"add","t":"      await liteTimer.t_advanceMs(120_000);"},{"k":"add","t":"      f_git(git, ['switch', 'dev']);"},{"k":"add","t":"      f_git(git, ['merge', '--ff-only', 'helper']);"},{"k":"add","t":"      await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);"},{"k":"add","t":"      mgr.t_defineUserCommand('npm', {"},{"k":"add","t":"        i_run(_argv, _ctx, proc) {"},{"k":"add","t":"          proc.stdout.write('TAP version 13\\nok 1 - 全量占位\\n# tests 1\\n# pass 1\\n# fail 0\\n');"},{"k":"add","t":"          proc.emit('exit', 0, null);"},{"k":"add","t":"          proc.emit('close', 0, null);"},{"k":"add","t":"        },"},{"k":"add","t":"      });"},{"k":"add","t":"      const node = mgr.command('node');"},{"k":"add","t":"      node.t_onRun(call => {"},{"k":"add","t":"        if (!call.argv.includes('--test')) return undefined;"},{"k":"add","t":"        return { status: 0, stdout: f_CASE_TAP, stderr: '' };"},{"k":"add","t":"      });"},{"k":"add","t":"      t.after(() => node.t_onRun(null));"},{"k":"add","t":"    },"},{"k":"add","t":"  }));"},{"k":"add","t":"  return f;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"async function f_run(f, count) {"},{"k":"add","t":"  const endpoint = '/api/cron-tasks?project=' + encodeURIComponent(i_PROJECT_ROOT);"},{"k":"add","t":"  const response = await f.environment.http.request('POST', endpoint, { name: '昨日集成核验', cron: '* * * * *', enabled: true, timezone: 'Asia/Shanghai' });"},{"k":"add","t":"  if (![200, 201].includes(response.status)) throw new Error('定时任务无法创建：' + response.status);"},{"k":"add","t":"  await liteTimer.t_advanceMs(61_000);"},{"k":"add","t":"  const runs = () => f.environment.fs.exists(f_RUNS) ? JSON.parse(f.environment.fs.readTextFile(f_RUNS)).runs : [];"},{"k":"add","t":"  const finished = () => runs().filter(entry => entry.status !== 'running').length;"},{"k":"add","t":"  await expect.poll(finished, { timeout: 30_000, message: '到期后应写入定时运行终态' }).toBe(count);"},{"k":"add","t":"  return runs()[0];"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/** 场景：窗口内实现提交是别的单（REQ-20261101-003，feat 触及 scripts/lib 源码），但它同时修订了"},{"k":"add","t":" * REQ-20261031-001 的专属用例文件。输入：【Git】test: 提交合入用例文件，随后 feat 提交（不同单号）"},{"k":"add","t":" * 合入 scripts/lib 源码。"},{"k":"add","t":" * 预期：被点名文件不因单号对不上被跳过（无 skippedNoImpl 留痕），进入逐文件复验；实现改坏行为时"},{"k":"add","t":" * 变异测试能抓到（此处复验跑绿即视为进入复验的证据，不提 Bug）。"},{"k":"add","t":" * 单号：BUG-20261202-035。 */"},{"k":"add","t":"test('SC-W01 窗口内其它单的实现提交修订本单用例文件时仍复验', async function testCrossItemImplCommitStillVerifies(t) {"},{"k":"add","t":"  const f = await f_fixture(t);"},{"k":"add","t":"  const run = await f_run(f, 1);"},{"k":"add","t":"  assert.equal(run.mutation?.skippedNoImpl, undefined, \u0060单号对不上时不得整份跳过，实际留痕：${JSON.stringify(run.mutation?.skippedNoImpl)}\u0060);"},{"k":"add","t":"  const result = (run.mutation?.results ?? []).find(entry => entry.file === f_CASE);"},{"k":"add","t":"  assert.ok(result, \u0060被点名文件应进入逐文件复验，实际结果：${JSON.stringify(run.mutation?.results)}\u0060);"},{"k":"add","t":"  assert.notEqual(run.mutation?.status, 'skipped', \u0060变异阶段不得整体跳过，实际：${run.mutation?.status} ${run.mutation?.reason || ''}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/** 场景：窗口内实现提交只改 scripts/ 之外（hooks/ 下的钩子源码），同样是别的单号。"},{"k":"add","t":" * 输入：【Git】test: 提交合入用例文件，feat 提交只改 hooks/ 文件。"},{"k":"add","t":" * 预期：hooks/ 源码实现也算窗口实现提交，被点名文件进入复验，不被跳过。"},{"k":"add","t":" * 单号：BUG-20261202-035。 */"},{"k":"add","t":"test('SC-W02 实现只改 scripts 之外时也计入窗口实现提交', async function testOutsideScriptsImplStillCounts(t) {"},{"k":"add","t":"  const f = await f_fixture(t, { hookOnly: true });"},{"k":"add","t":"  const run = await f_run(f, 1);"},{"k":"add","t":"  assert.equal(run.mutation?.skippedNoImpl, undefined, \u0060hooks/ 实现不得被无视，实际留痕：${JSON.stringify(run.mutation?.skippedNoImpl)}\u0060);"},{"k":"add","t":"  const result = (run.mutation?.results ?? []).find(entry => entry.file === f_CASE);"},{"k":"add","t":"  assert.ok(result, \u0060被点名文件应进入逐文件复验，实际结果：${JSON.stringify(run.mutation?.results)}\u0060);"},{"k":"add","t":"  assert.notEqual(run.mutation?.status, 'skipped', \u0060变异阶段不得整体跳过，实际：${run.mutation?.status} ${run.mutation?.reason || ''}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/** 场景：窗口内只有 test: 提交改到被点名用例文件、没有任何 feat/fix 提交触及它，文件名单号"},{"k":"add","t":" * 在窗口内也没有实现提交（护栏：既有跳过行为保留）。"},{"k":"add","t":" * 输入：【Git】仅 test: 提交合入用例文件。"},{"k":"add","t":" * 预期：变异阶段整体跳过并留 skippedNoImpl，不判稳定跑绿、不提 Bug、运行不失败。"},{"k":"add","t":" * 单号：BUG-20261202-035（回归护栏，既有行为）。 */"},{"k":"add","t":"test('SC-W03 窗口内只有 test 提交时仍按单号核查跳过', async function testTestOnlyCommitsStillSkip(t) {"},{"k":"add","t":"  const baselineTime = Date.parse('2026-11-24T15:59:00Z');"},{"k":"add","t":"  liteTimer.t_mock({ now: baselineTime });"},{"k":"add","t":"  t.after(() => liteTimer.t_unmock());"},{"k":"add","t":"  const f = await i_openBoard(t, i_boardData({"},{"k":"add","t":"    items: [i_item(3, { id: 'REQ-20261101-003', title: '排序校验', status: 'done' })],"},{"k":"add","t":"    gitChanges: ['?? ' + f_CASE],"},{"k":"add","t":"    setup: async ({ git }) => {"},{"k":"add","t":"      f_git(git, ['switch', '-c', 'helper']);"},{"k":"add","t":"      f_git(git, ['add', f_CASE]);"},{"k":"add","t":"      f_git(git, ['commit', '-m', 'test: 修订排序用例 REQ-20261031-001']);"},{"k":"add","t":"      await liteTimer.t_advanceMs(120_000);"},{"k":"add","t":"      f_git(git, ['switch', 'dev']);"},{"k":"add","t":"      f_git(git, ['merge', '--ff-only', 'helper']);"},{"k":"add","t":"      await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);"},{"k":"add","t":"      mgr.t_defineUserCommand('npm', {"},{"k":"add","t":"        i_run(_argv, _ctx, proc) {"},{"k":"add","t":"          proc.stdout.write('TAP version 13\\nok 1 - 全量占位\\n# tests 1\\n# pass 1\\n# fail 0\\n');"},{"k":"add","t":"          proc.emit('exit', 0, null);"},{"k":"add","t":"          proc.emit('close', 0, null);"},{"k":"add","t":"        },"},{"k":"add","t":"      });"},{"k":"add","t":"      const node = mgr.command('node');"},{"k":"add","t":"      node.t_onRun(() => ({ status: 0, stdout: f_CASE_TAP, stderr: '' }));"},{"k":"add","t":"      t.after(() => node.t_onRun(null));"},{"k":"add","t":"    },"},{"k":"add","t":"  }));"},{"k":"add","t":"  const run = await f_run(f, 1);"},{"k":"add","t":"  assert.equal(run.mutation?.status, 'skipped', \u0060无窗口实现时变异阶段应整体跳过，实际：${run.mutation?.status}\u0060);"},{"k":"add","t":"  assert.ok(String(run.mutation?.reason || '').includes('REQ-20261031-001'), \u0060跳过原因应点名归属单号，实际 mutation：${JSON.stringify(run.mutation)}\u0060);"},{"k":"add","t":"  assert.equal(f.environment.fs.listDir(f_BUGS).filter(name => name.startsWith('BUG-')).length, 0, '跳过路径不得自动提跑绿 Bug');"},{"k":"add","t":"  assert.equal(run.status, 'ok', '跳过不应使本次运行失败');"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"ed7f916","subject":"fix: 定时任务变异测试会漏报：别的单修订过的用例文件因单号对不上被整份跳过，不再复验 BUG-20261202-035","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-035/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261202-035/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":2,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
