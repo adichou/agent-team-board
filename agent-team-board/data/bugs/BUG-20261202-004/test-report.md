@@ -37,8 +37,19 @@ ok 1 - 确认超时：page.clock 触发、释放忙态与重试落盘
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T15:31:33.392Z · /Users/adichou/Documents/src/agent-team-board · edca23a0ad597d416ae75c3ed8396067850280e1 · `node --test --test-name-pattern ^(?:SC-CONFIRM-11 六十秒超时释放忙态)$ scripts/tests/ui/tasks/confirms.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CONFIRM-11 六十秒超时释放忙态
+````
+
+- 2026-12-02T15:31:34.752Z · /Users/adichou/Documents/src/agent-team-board · edca23a0ad597d416ae75c3ed8396067850280e1 · `node --test --test-name-pattern ^(?:确认超时：page\.clock 触发、释放忙态与重试落盘)$ scripts/tests/ui/tasks/browser-timer.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 确认超时：page.clock 触发、释放忙态与重试落盘
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-004/1796225382457-19e669b5`。
