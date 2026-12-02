@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261202-011 变异测试计数与提单明细口径演示</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2329; padding: 24px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: #646a73; font-size: 13px; margin-bottom: 20px; }
+  .card { background: #fff; border: 1px solid #e1e4e8; border-radius: 8px; padding: 16px; margin-bottom: 16px; max-width: 760px; }
+  .card h2 { font-size: 15px; margin-bottom: 10px; }
+  .toggle { display: inline-flex; border: 1px solid #d0d3d9; border-radius: 6px; overflow: hidden; margin-bottom: 12px; }
+  .toggle button { border: none; background: #fff; padding: 6px 14px; font-size: 13px; cursor: pointer; color: #1f2329; }
+  .toggle button.active { background: #3370ff; color: #fff; }
+  .panel { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.7; background: #f7f8fa; border: 1px solid #e8eaed; border-radius: 6px; padding: 12px; white-space: pre-wrap; }
+  .panel .bad { color: #d83931; }
+  .panel .good { color: #2ea44f; }
+  .panel .dim { color: #8a8f99; }
+  .note { font-size: 13px; color: #646a73; margin-top: 10px; line-height: 1.6; }
+  .tag { display: inline-block; font-size: 12px; border-radius: 4px; padding: 1px 8px; margin-right: 6px; }
+  .tag.red { background: #fee9e7; color: #d83931; }
+  .tag.green { background: #e8f3ee; color: #1a7f4e; }
+</style>
+</head>
+<body>
+<h1>变异测试摘要计数与提单明细：修复口径演示</h1>
+<div class="sub">BUG-20261202-011 · 界面沿用 REQ-20261127-001 定时测试结果卡片，本演示说明修复后两个场景下摘要与明细应如何呈现</div>
+
+<div class="card">
+  <h2>场景一（EXPECT-01）：窗口内文件变更只删了存量用例，无新增或断言变更用例</h2>
+  <div class="toggle">
+    <button id="btnBefore1" class="active" onclick="show(1, false)">修复前（误报）</button>
+    <button id="btnAfter1" onclick="show(1, true)">修复后（预期）</button>
+  </div>
+  <div class="panel" id="panel1"></div>
+  <div class="note" id="note1"></div>
+</div>
+
+<div class="card">
+  <h2>场景二（EXPECT-02）：文件内存量用例与昨日新增用例同时跑绿，提 Bug 记录用例名</h2>
+  <div class="toggle">
+    <button id="btnBefore2" class="active" onclick="show(2, false)">修复前（cases[0] 顶替）</button>
+    <button id="btnAfter2" onclick="show(2, true)">修复后（预期）</button>
+  </div>
+  <div class="panel" id="panel2"></div>
+  <div class="note" id="note2"></div>
+</div>
+
+<script>
+const DATA = {
+  1: {
+    before: `<span class="bad">定时测试结果 · 项目 /path/to/project            [复制结果与输出]</span>
+┌ 最近一次运行 ────────────────────────────────┐
+│ 失败 · 触发 12-02 12:30 · 耗时 6 分           │
+│ 全量：    通过 1280 · 失败 51                 │
+│ <span class="bad">变异测试：核验 56 条 · 断言成功 27 条（有问题）</span> │
+│ <span class="bad">  · case-registration-…004.test.mjs 稳定跑绿</span>  │
+│ <span class="bad">    用例名：SC-01 开发新增用例未登记时上报被拦下…</span> │
+└──────────────────────────────────────────────┘`,
+    after: `<span class="good">定时测试结果 · 项目 /path/to/project            [复制结果与输出]</span>
+┌ 最近一次运行 ────────────────────────────────┐
+│ 失败 · 触发 12-02 12:30 · 耗时 6 分           │
+│ 全量：    通过 1280 · 失败 51                 │
+│ <span class="good">变异测试：核验 55 条 · 断言成功 26 条（有问题）</span> │
+│ <span class="dim">  · case-registration-…004.test.mjs 不再计入：</span> │
+│ <span class="dim">    窗口内只删存量用例，无核验对象用例</span>          │
+└──────────────────────────────────────────────┘`,
+    note: '修复后：该文件没有「新增或断言有变更」的用例，不进跑绿判定，核验计数从 56 减为 55、跑绿计数从 27 减为 26，不再自动提 Bug；可在摘要说明处看到不计入原因。',
+  },
+  2: {
+    before: `<span class="bad">「查看输出」展开 · 变异测试断言成功的用例</span>
+<span class="bad">· 所属条目：REQ-20261124-002（按文件名归因）</span>
+<span class="bad">· 测试文件：refine-verification-…-002.test.mjs</span>
+<span class="bad">· 用例名：SC-01 无引用块拒绝并给写法示例   ← cases[0]（文件内第一条）</span>
+<span class="dim">· 其余 30 条同时跑绿的用例名未记录</span>`,
+    after: `<span class="good">「查看输出」展开 · 变异测试断言成功的用例</span>
+<span class="good">· 所属条目：带来该用例或断言变更的条目（可多个）</span>
+<span class="good">· 测试文件：refine-verification-…-002.test.mjs</span>
+<span class="good">· 用例名：SC-ORDER-NEW 新增排序行为按更新时间排序  ← 昨日新增的核验对象</span>
+<span class="good">· （核验对象逐用例列出；窗口内无变更的存量用例不作为跑绿证据）</span>`,
+    note: '修复后：Bug 的「用例名」记录实际核验出跑绿的用例（昨日新增或断言有变更的用例），不再取文件内 TAP 第一条顶替；多核验对象跑绿时逐条记录，来源写带来该用例/断言变更的条目。',
+  },
+};
+
+function show(scene, fixed) {
+  document.getElementById('panel' + scene).innerHTML = DATA[scene][fixed ? 'after' : 'before'];
+  document.getElementById('note' + scene).textContent = DATA[scene].note;
+  document.getElementById('btnBefore' + scene).className = fixed ? '' : 'active';
+  document.getElementById('btnAfter' + scene).className = fixed ? 'active' : '';
+}
+show(1, false);
+show(2, false);
+</script>
+</body>
+</html>
