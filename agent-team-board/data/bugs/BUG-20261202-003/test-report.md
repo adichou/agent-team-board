@@ -32,8 +32,14 @@ ok 2 - testBoardPollResumesNormalRhythmAfterSlowPeriod
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T05:32:47.262Z · /Users/adichou/Documents/src/agent-team-board · 0a06313487ad4895e1b1873e51ed494cf6e4d43b · `node --test --test-name-pattern ^(?:testBoardPollSkipsWhileListRequestInFlight|testBoardPollResumesNormalRhythmAfterSlowPeriod)$ scripts/tests/ui/tasks/board-poll-inflight-bug-20261202-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - testBoardPollSkipsWhileListRequestInFlight
+ok 2 - testBoardPollResumesNormalRhythmAfterSlowPeriod
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-003/1796189467875-63cbe964`。
