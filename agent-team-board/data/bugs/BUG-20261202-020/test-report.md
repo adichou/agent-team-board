@@ -32,8 +32,14 @@ ok 2 - SC-CASELEVEL-02 跑绿提单只落在断言变更用例上
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T23:00:23.208Z · /Users/adichou/Documents/src/agent-team-board · 6df82a0688ad97c0580611cf0cbb14388e459b41 · `node --test --test-name-pattern ^(?:SC-CASELEVEL-01 窗口内未变更用例不得判稳定跑绿提单|SC-CASELEVEL-02 跑绿提单只落在断言变更用例上)$ scripts/tests/ui/tasks/cron-mutation-caselevel-bug-20261202-020.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CASELEVEL-01 窗口内未变更用例不得判稳定跑绿提单
+ok 2 - SC-CASELEVEL-02 跑绿提单只落在断言变更用例上
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-020/1796252361148-6de72c7d`。
