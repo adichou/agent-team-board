@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261201-008 界面演示 · 发布文档默认增加 GUIDE.md 教程</title>
+<style>
+  :root { --fg:#1f2328; --mute:#6b7280; --line:#d7dbe0; --bg:#f6f7f9; --card:#fff; --ok:#1a7f37; --run:#9a6700; --wait:#6639ba; --err:#cf222e; --accent:#0969da; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--fg); background:var(--bg); }
+  header { padding:16px 24px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { margin:0 0 4px; font-size:18px; }
+  header p { margin:0; color:var(--mute); }
+  .wrap { max-width:1080px; margin:20px auto; padding:0 24px; display:grid; grid-template-columns:220px 1fr; gap:20px; }
+  aside { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; align-self:start; }
+  aside h2 { font-size:13px; color:var(--mute); margin:0 0 8px; font-weight:600; }
+  aside button.demo { display:block; width:100%; text-align:left; margin:4px 0; padding:6px 8px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; font:inherit; }
+  aside button.demo[aria-pressed="true"] { border-color:var(--accent); background:#ddf4ff; }
+  aside .note { color:var(--mute); font-size:12px; margin-top:10px; }
+  main { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 20px; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:12px; flex-wrap:wrap; }
+  .tabs button { border:0; background:none; padding:8px 12px; cursor:pointer; font:inherit; color:var(--mute); border-bottom:2px solid transparent; }
+  .tabs button[aria-selected="true"] { color:var(--fg); border-bottom-color:var(--accent); font-weight:600; }
+  .steps { display:flex; gap:8px; flex-wrap:wrap; margin:4px 0 12px; }
+  .btn { font:inherit; padding:5px 10px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
+  .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .btn.small { padding:3px 8px; font-size:13px; }
+  .btn[aria-disabled="true"], .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .langset { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+  .langset input { padding:4px 8px; border:1px solid var(--line); border-radius:6px; width:200px; font:inherit; }
+  .files-head { display:flex; justify-content:space-between; align-items:center; color:var(--mute); font-size:13px; margin-bottom:6px; }
+  ul.list { list-style:none; margin:0; padding:0; }
+  ul.list li { display:flex; align-items:center; gap:8px; padding:6px 4px; border-top:1px solid var(--line); }
+  ul.list li.guide { background:#f1f8ff; }
+  .fname { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .tag { font-size:12px; color:var(--mute); border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+  .st { margin-left:auto; font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line); color:var(--mute); }
+  .st.run { color:var(--run); border-color:var(--run); }
+  .st.wait { color:var(--wait); border-color:var(--wait); }
+  .st.ok { color:var(--ok); border-color:var(--ok); }
+  .empty { color:var(--mute); font-size:12px; }
+  .addrow { display:flex; gap:8px; align-items:center; margin:8px 0; }
+  .addrow input { padding:4px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  .err { color:var(--err); margin:0 0 8px; }
+  .ok-msg { color:var(--ok); margin:0 0 8px; }
+  .banner { padding:8px 12px; border-radius:6px; margin-bottom:12px; }
+  .banner.error { background:#ffebe9; color:var(--err); border:1px solid #ffc1c0; }
+  .banner.loading { background:#fff8c5; color:var(--run); border:1px solid #d4a72c; }
+  dialog { border:1px solid var(--line); border-radius:8px; width:min(860px,92vw); padding:0; }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  .dlg-head { display:flex; justify-content:space-between; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); }
+  .dlg-body { padding:12px 16px; }
+  .dlg-body pre { white-space:pre-wrap; background:var(--bg); padding:10px; border-radius:6px; max-height:220px; overflow:auto; margin:0 0 10px; }
+  .prompt { width:100%; height:180px; font-family:ui-monospace,Menlo,monospace; font-size:12px; }
+  fieldset { border:1px solid var(--line); border-radius:6px; margin:0 0 8px; padding:6px 10px; }
+  fieldset label { margin-right:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>界面演示：发布文档默认增加 GUIDE.md 教程</h1>
+  <p>REQ-20261201-008 ·「文档与翻译」步骤多一行 GUIDE，其余控件不变。左侧切换场景，右侧是页面效果。</p>
+</header>
+<div class="wrap">
+  <aside>
+    <h2>演示场景</h2>
+    <button class="demo" data-scene="new" aria-pressed="true">① 新建计划：默认带 GUIDE</button>
+    <button class="demo" data-scene="old" aria-pressed="false">② 旧计划：没有 GUIDE</button>
+    <button class="demo" data-scene="loading" aria-pressed="false">③ 加载中 / 加载失败</button>
+    <button class="demo" data-scene="guide-missing" aria-pressed="false">④ 门禁：GUIDE 未审核</button>
+    <button class="demo" data-scene="reserved" aria-pressed="false">⑤ 添加文档：GUIDE 是保留名</button>
+    <p class="note">可操作：切换语言页签、改语言集、打开「审查」逐文件审核、点「① AI 总结」看提示词、「＋ 添加文档」试名字。</p>
+  </aside>
+  <main>
+    <div id="banner"></div>
+    <div class="tabs" role="tablist" id="stepTabs"></div>
+    <div class="steps">
+      <button class="btn" id="bSummary">① AI 总结</button>
+      <button class="btn" id="bEdit">② 二次编辑</button>
+      <button class="btn" id="bProof">③ AI 校对</button>
+      <button class="btn" id="bTranslate">④ AI 翻译</button>
+      <button class="btn" id="bCommit">⑤ 提交</button>
+    </div>
+    <div class="langset"><label for="langs">语言集</label><input id="langs" autocomplete="off"><button class="btn small" id="bRefresh">刷新</button><button class="btn small" id="bReview">审查</button><span id="langMsg"></span></div>
+    <div class="files-head"><span id="head"></span><span><span>状态</span> <button class="btn small primary" id="bAddOpen">＋ 添加文档</button></span></div>
+    <div class="addrow" id="addRow" hidden><input id="addName" placeholder="如 MIGRATION.md"><button class="btn small primary" id="bAddOk">添加</button><button class="btn small" id="bAddCancel">取消</button></div>
+    <p class="err" id="addErr" hidden></p>
+    <p class="ok-msg" id="toast" hidden></p>
+    <div class="tabs" role="tablist" id="langTabs"></div>
+    <ul class="list" id="fileList"></ul>
+  </main>
+</div>
+
+<dialog id="reviewDlg">
+  <div class="dlg-head"><strong>审查发布文档（只读核对）</strong><button class="btn small" id="bReviewClose">关闭</button></div>
+  <div class="tabs" role="tablist" id="reviewTabs"></div>
+  <div class="dlg-body">
+    <pre id="reviewText"></pre>
+    <button class="btn" id="bApprove">通过审核</button> <span id="reviewState" class="st"></span>
+  </div>
+</dialog>
+
+<dialog id="promptDlg">
+  <div class="dlg-head"><strong id="promptTitle"></strong><button class="btn small" id="bPromptClose">关闭</button></div>
+  <div class="dlg-body"><textarea class="prompt" id="promptText" readonly></textarea></div>
+</dialog>
+
+<script>
+(() => {
+  const STANDARD = ['README', 'CHANGELOG', 'FEATURES', 'AGENTS'];
+  const RESERVED = /^(?:README|CHANGELOG|FEATURES|AGENTS|GUIDE|LICENSE)(?:_[A-Za-z]{2,3})?$/i;
+  const LANG_NAMES = { cn: '中文', en: 'English', ja: '日本語', fr: 'Français' };
+  const ORDER = (withGuide) => withGuide ? ['README', 'GUIDE', 'CHANGELOG', 'FEATURES', 'AGENTS'] : STANDARD;
+
+  // 世界状态：是否带教程、语言集、每语言页签、每份文件的状态、自定义文档、加载/失败态、提示消息
+  const world = { withGuide: true, langs: ['cn', 'en'], activeLang: 'cn', files: {}, customDocs: [], loading: false, loadError: false, message: '', reviewTab: 'README' };
+  const fileName = (key, lang, i) => `${key}${i === 0 ? '' : `_${lang}`}.md`;
+  const allKeys = () => [...ORDER(world.withGuide), 'LICENSE', ...world.customDocs];
+  const filesOf = (lang) => {
+    const i = world.langs.indexOf(lang);
+    return allKeys().flatMap((key) => {
+      if (key === 'LICENSE') return lang === world.langs[0] ? [{ key, file: 'LICENSE.md', single: true }] : [];
+      return [{ key, file: fileName(key, lang, i) }];
+    });
+  };
+  const defaultState = (file) => file.endsWith('_en.md') || /_[a-z]{2,3}\.md$/.test(file) ? 'untranslated' : (file === 'LICENSE.md' ? 'unwritten' : 'unsummarized');
+  const stateOf = (file) => world.files[file] || defaultState(file);
+  const LABEL = { unsummarized: '未总结', summarizing: '正在总结', summarized: '已总结待审核', untranslated: '未翻译', translating: '正在翻译', translated: '已翻译待审核', reviewed: '已审核', unwritten: '未编写', pending: '待审核' };
+  const CLS = { unsummarized: '', summarizing: 'run', summarized: 'wait', untranslated: '', translating: 'run', translated: 'wait', reviewed: 'ok', unwritten: '', pending: 'wait' };
+
+  const $ = (id) => document.getElementById(id);
+  const reviewedCount = (lang) => filesOf(lang).filter((f) => stateOf(f.file) === 'reviewed').length;
+  const defaultReviewed = () => reviewedCount(world.langs[0]);
+  const allReviewed = () => world.langs.every((lang) => reviewedCount(lang) === filesOf(lang).length);
+  const guideMissing = () => world.withGuide && stateOf('GUIDE.md') !== 'reviewed';
+
+  function render() {
+    // 横幅：加载中 / 加载失败
+    const banner = $('banner');
+    if (world.loading) banner.innerHTML = '<div class="banner loading">正在加载发布流程数据…</div>';
+    else if (world.loadError) banner.innerHTML = '<div class="banner error">发布流程数据加载失败：读取项目文件时出错。<button class="btn small" id="bRetry">重试</button></div>';
+    else banner.innerHTML = '';
+    $('bRetry')?.addEventListener('click', () => { world.loadError = false; world.loading = true; render(); setTimeout(() => { world.loading = false; render(); }, 500); });
+    const busy = world.loading || world.loadError;
+    // 步骤页签
+    $('stepTabs').innerHTML = ['plan:关联计划', 'merge:合并', 'docs:文档与翻译', 'docmerge:文档合并', 'release:发布'].map((s) => { const [k, l] = s.split(':'); return `<button role="tab" aria-selected="${k === 'docs'}">${l}</button>`; }).join('');
+    // 语言集
+    $('langs').value = world.langs.join(',');
+    $('langs').disabled = busy;
+    $('langMsg').textContent = world.message;
+    // 表头
+    const total = world.langs.reduce((n, lang) => n + filesOf(lang).length, 0);
+    const restTotal = total - filesOf(world.langs[0]).length;
+    const restReviewed = world.langs.slice(1).reduce((n, lang) => n + reviewedCount(lang), 0);
+    $('head').textContent = `文件（${total} · 默认语言 ${defaultReviewed()}/${filesOf(world.langs[0]).length} 已审核 · 剩余语言 ${restReviewed}/${restTotal} 已审核）`;
+    // 五步按钮门禁
+    const gap = filesOf(world.langs[0]).filter((f) => stateOf(f.file) !== 'reviewed').map((f) => `${f.file}（${LABEL[stateOf(f.file)]}）`);
+    setGate($('bTranslate'), gap.length > 0, `默认语言尚缺 ${gap.length} 个文件审核（${gap.join('、')}）`);
+    setGate($('bCommit'), !allReviewed(), `文档未全部通过审查（${world.langs.reduce((n, l) => n + reviewedCount(l), 0)}/${total} 已审核）：${gap.join('、') || '无文件'}`);
+    for (const id of ['bSummary', 'bProof', 'bEdit', 'bReview', 'bAddOpen', 'bRefresh']) $(id).disabled = busy;
+    // 语言页签与文件列表
+    if (!world.langs.includes(world.activeLang)) world.activeLang = world.langs[0];
+    $('langTabs').innerHTML = world.langs.map((lang, i) => `<button role="tab" data-lang="${lang}" aria-selected="${lang === world.activeLang}">${lang} · ${LANG_NAMES[lang] || lang}${i === 0 ? '（默认）' : ''} ${reviewedCount(lang)}/${filesOf(lang).length}</button>`).join('');
+    $('langTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { world.activeLang = b.dataset.lang; render(); }));
+    const rows = filesOf(world.activeLang);
+    $('fileList').innerHTML = busy ? '<li class="empty">' + (world.loading ? '正在读取最新内容…' : '—') + '</li>' : rows.map((f) => `<li class="${f.key === 'GUIDE' ? 'guide' : ''}"><span class="fname">${f.file}</span>${f.key === 'GUIDE' ? '<span class="tag">新增 · 教程</span>' : ''}${f.single ? '<span class="tag">不分语言</span>' : ''}${world.customDocs.includes(f.key) ? '<span class="tag">自定义</span>' : ''}<span class="st ${CLS[stateOf(f.file)]}">${LABEL[stateOf(f.file)]}</span></li>`).join('');
+    renderReview();
+  }
+  function setGate(btn, disabled, reason) {
+    if (disabled) { btn.setAttribute('aria-disabled', 'true'); btn.title = reason; } else { btn.removeAttribute('aria-disabled'); btn.title = ''; }
+  }
+  function renderReview() {
+    const keys = allKeys();
+    if (!keys.includes(world.reviewTab)) world.reviewTab = keys[0];
+    $('reviewTabs').innerHTML = keys.map((k) => `<button role="tab" data-key="${k}" aria-selected="${k === world.reviewTab}">${k}（${world.langs.filter((l) => stateOf(fileName(k, l, world.langs.indexOf(l))) === 'reviewed').length}/${k === 'LICENSE' ? 1 : world.langs.length}）</button>`).join('');
+    $('reviewTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { world.reviewTab = b.dataset.key; renderReview(); }));
+    const file = world.reviewTab === 'LICENSE' ? 'LICENSE.md' : fileName(world.reviewTab, world.langs[0], 0);
+    const written = !['unsummarized', 'untranslated', 'unwritten'].includes(stateOf(file));
+    $('reviewText').textContent = written ? `# ${world.reviewTab}\n\n原始正文（演示）` : `（${file} 尚未编写——空态：AI 总结后此处显示正文）`;
+    const done = stateOf(file) === 'reviewed';
+    $('bApprove').disabled = done || !written;
+    $('bApprove').textContent = done ? '已审核' : '通过审核';
+    $('reviewState').textContent = `${file} · ${LABEL[stateOf(file)]}`;
+    $('reviewState').className = `st ${CLS[stateOf(file)]}`;
+  }
+
+  // 场景
+  const SCENES = {
+    new() { Object.assign(world, { withGuide: true, langs: ['cn', 'en'], customDocs: [], loading: false, loadError: false, message: '经「＋ 新建版本」创建的计划：README 后多出 GUIDE.md，英文组多出 GUIDE_en.md。' }); world.files = { 'README.md': 'reviewed', 'CHANGELOG.md': 'reviewed', 'FEATURES.md': 'reviewed', 'AGENTS.md': 'reviewed', 'LICENSE.md': 'reviewed' }; },
+    old() { Object.assign(world, { withGuide: false, langs: ['cn', 'en'], customDocs: [], loading: false, loadError: false, message: '上线前就存在的计划：清单、门禁和提示词与现在完全一样，没有 GUIDE。' }); world.files = {}; },
+    loading() { Object.assign(world, { withGuide: true, langs: ['cn', 'en'], customDocs: [], loading: true, loadError: false, message: '' }); world.files = {}; setTimeout(() => { if (world.loading) { world.loading = false; world.loadError = true; render(); } }, 900); },
+    'guide-missing'() { Object.assign(world, { withGuide: true, langs: ['cn', 'en'], customDocs: [], loading: false, loadError: false, message: '五份默认文档已审核、GUIDE.md 未审核：翻译与提交保持禁用，悬浮提示点名 GUIDE.md。打开「审查」→ GUIDE 页签 → 通过审核，即可解锁翻译。' }); world.files = { 'README.md': 'reviewed', 'CHANGELOG.md': 'reviewed', 'FEATURES.md': 'reviewed', 'AGENTS.md': 'reviewed', 'LICENSE.md': 'reviewed', 'GUIDE.md': 'summarized' }; },
+    reserved() { SCENES.old(); world.message = '在「＋ 添加文档」里输入 GUIDE_en.md 或 GUIDE（旧计划也一样）：被当作保留名拒绝，零保存请求。旧计划不能补 GUIDE，要教程请新建版本计划。'; setTimeout(() => { $('bAddOpen').click(); $('addName').value = 'GUIDE_en.md'; $('bAddOk').click(); }, 0); },
+  };
+  document.querySelectorAll('button.demo').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('button.demo').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    $('toast').hidden = true; $('addErr').hidden = true; $('addRow').hidden = true;
+    SCENES[b.dataset.scene](); render();
+  }));
+
+  // 操作
+  $('bReview').addEventListener('click', () => { renderReview(); $('reviewDlg').showModal(); });
+  $('bReviewClose').addEventListener('click', () => $('reviewDlg').close());
+  $('bApprove').addEventListener('click', () => {
+    const file = world.reviewTab === 'LICENSE' ? 'LICENSE.md' : fileName(world.reviewTab, world.langs[0], 0);
+    if (['unsummarized', 'unwritten'].includes(stateOf(file))) world.files[file] = 'pending';
+    world.files[file] = 'reviewed'; render();
+  });
+  const SUMMARY = (guide) => [`你是技术写作人员，以子代理身份完成当前版本发布文档的 AI 总结任务（阶段一：默认语言先行）。`, ``, `写作约束：`, `- 文字简练、通俗易懂；不得编造已实现能力。`, `- README 按语言链接同语言 CHANGELOG 与 FEATURES（README.md → CHANGELOG.md / FEATURES.md${guide ? ' / GUIDE.md' : ''}），链接必须真实可达。`, ...(guide ? [`- GUIDE.md 是教程，不是功能列表：按「安装 → 第一次使用 → 常见任务」的顺序，每一步写明做什么、敲什么命令、看到什么结果；内容以本版实际合入的功能为准，不写成功能列表。`] : []), `- AGENTS 只描述适用协作规则。`, ``, `默认语言文档清单：`, ...ORDER(guide).map((k) => `- ${k}.md（中文 / ${k}）`), `- LICENSE.md（不分语言）`].join('\n');
+  const TRANSLATE = (guide) => [`目标文件与基准文件对应：`, ...ORDER(guide).flatMap((k) => world.langs.slice(1).map((l) => `- ${k}.md → ${k}_${l}.md（${LANG_NAMES[l]} / ${k}）`)), `- README 按语言链接同语言 CHANGELOG 与 FEATURES（README_${world.langs[1]}.md → CHANGELOG_${world.langs[1]}.md / FEATURES_${world.langs[1]}.md${guide ? ` / GUIDE_${world.langs[1]}.md` : ''}）。`].join('\n');
+  const showPrompt = (title, text) => { $('promptTitle').textContent = title; $('promptText').value = text; $('promptDlg').showModal(); };
+  $('bSummary').addEventListener('click', () => showPrompt('① AI 总结提示词（演示节选）', SUMMARY(world.withGuide)));
+  $('bTranslate').addEventListener('click', () => { if ($('bTranslate').getAttribute('aria-disabled') === 'true') { $('toast').hidden = false; $('toast').style.color = 'var(--err)'; $('toast').textContent = $('bTranslate').title; return; } showPrompt('④ AI 翻译提示词（演示节选）', TRANSLATE(world.withGuide)); });
+  $('bProof').addEventListener('click', () => showPrompt('③ AI 校对提示词（演示节选）', `本任务只校对默认语言的 ${ORDER(world.withGuide).length} 个文档：\n${ORDER(world.withGuide).map((k) => `- ${k}.md（中文 / ${k}）`).join('\n')}`));
+  $('bEdit').addEventListener('click', () => { $('toast').hidden = false; $('toast').style.color = 'var(--fg)'; $('toast').textContent = '二次编辑：默认语言弹窗（沿用现有交互，本单不改）。'; });
+  $('bCommit').addEventListener('click', () => { $('toast').hidden = false; $('toast').style.color = 'var(--err)'; $('toast').textContent = $('bCommit').title; });
+  $('langs').addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; const parts = $('langs').value.split(',').map((x) => x.trim()); if (parts.some((p) => !/^[a-z]{2,3}$/.test(p))) { world.message = '存在非法缩写：语言缩写以国际规范为准（2–3 个字母）'; render(); return; } world.langs = parts; world.message = `文档清单 ${ORDER(world.withGuide).length} 类 × ${parts.length} 语言 + LICENSE 单文件`; render(); });
+  $('bRefresh').addEventListener('click', () => { world.message = '已从磁盘重读（演示：状态不变）'; render(); });
+  $('bAddOpen').addEventListener('click', () => { $('addRow').hidden = false; $('addErr').hidden = true; $('addName').value = ''; $('addName').focus(); });
+  $('bAddCancel').addEventListener('click', () => { $('addRow').hidden = true; });
+  $('bAddOk').addEventListener('click', () => {
+    const raw = $('addName').value.trim();
+    const name = raw.replace(/\.md$/i, '');
+    const key = name.toUpperCase();
+    let error = '';
+    if (!name) error = '文件名不能为空（如 MIGRATION.md）';
+    else if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(name)) error = '存在非法字符：仅允许字母开头，字母 / 数字 / 连字符 / 下划线';
+    else if (RESERVED.test(key)) error = `与标准发布文档重名：${key}（README / CHANGELOG / FEATURES / AGENTS / GUIDE / LICENSE 及 _语言 后缀为保留名）`;
+    else if ([...allKeys()].includes(key)) error = `自定义文档重复：${key}.md 已在清单中`;
+    if (error) { $('addErr').textContent = error; $('addErr').hidden = false; return; }
+    world.customDocs.push(key); $('addRow').hidden = true; $('toast').hidden = false; $('toast').style.color = 'var(--ok)'; $('toast').textContent = `已添加 ${key}.md（一次添加即随语言集展开）`; render();
+  });
+  SCENES.new(); render();
+})();
+</script>
+</body>
+</html>
