@@ -39,8 +39,21 @@ ok 9 - SC-BUG-005-09 只有覆盖率报告时摘要区仍显示
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T17:43:22.377Z · /Users/adichou/Documents/src/agent-team-board · ebf5b69a94137a72e51561e0cc25bb5309c62a45 · `node --test --test-name-pattern ^(?:SC-BUG-005-01 弹层最大宽度 1188 像素高度约 79vh 且不超出视口|SC-BUG-005-02 宽屏左栏约四成且文件行分两行显示|SC-BUG-005-03 窄屏计数组不拆开且弹层不超出视口|SC-BUG-005-04 弹层只列当前分类下有文件的提交|SC-BUG-005-05 其它代码与导出面未变的入口脚本不进弹层|SC-BUG-005-06 去掉代码检视页签且生成后留在基本信息就地刷新|SC-BUG-005-07 旧快照停在代码检视页签时回落基本信息|SC-BUG-005-08 无报告时隐藏摘要区且只点按钮才生成|SC-BUG-005-09 只有覆盖率报告时摘要区仍显示)$ scripts/tests/ui/requirements/dev-changes-tips-bug-20261202-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-005-01 弹层最大宽度 1188 像素高度约 79vh 且不超出视口
+ok 2 - SC-BUG-005-02 宽屏左栏约四成且文件行分两行显示
+ok 3 - SC-BUG-005-03 窄屏计数组不拆开且弹层不超出视口
+ok 4 - SC-BUG-005-04 弹层只列当前分类下有文件的提交
+ok 5 - SC-BUG-005-05 其它代码与导出面未变的入口脚本不进弹层
+ok 6 - SC-BUG-005-06 去掉代码检视页签且生成后留在基本信息就地刷新
+ok 7 - SC-BUG-005-07 旧快照停在代码检视页签时回落基本信息
+ok 8 - SC-BUG-005-08 无报告时隐藏摘要区且只点按钮才生成
+ok 9 - SC-BUG-005-09 只有覆盖率报告时摘要区仍显示
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-005/1796233323603-7ace1209`。
