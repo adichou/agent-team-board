@@ -8,16 +8,18 @@
 
 ## 覆盖率
 
-- 本单新增行覆盖：80/80（100.00%）
+- 本单新增行覆盖：82/83（98.80%）
 
 ````text
-（无未覆盖行——本单新增行均已覆盖或无本单新增行）
+# file               | uncovered lines
+#                    | ---------------
+# scripts/server.mjs | 1059
 ````
 
 ## 标准错误输出
 
 ````text
-(node:38471) ExperimentalWarning: glob is an experimental feature and might change at any time
+(node:24875) ExperimentalWarning: glob is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 
 ````
