@@ -32,8 +32,14 @@ ok 2 - SC-MCA-02 同文件其他用例失败不得掩盖合入用例的跑绿登
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T23:02:01.105Z · /Users/adichou/Documents/src/agent-team-board · e730fdf624a06ef70d5084cdebeca2635e122d32 · `node --test --test-name-pattern ^(?:SC-MCA-01 稳定跑绿提单应点名当日合入用例并归属来源条目|SC-MCA-02 同文件其他用例失败不得掩盖合入用例的跑绿登记)$ scripts/tests/ui/tasks/cron-mutation-case-attribution-bug-20261202-021.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MCA-01 稳定跑绿提单应点名当日合入用例并归属来源条目
+ok 2 - SC-MCA-02 同文件其他用例失败不得掩盖合入用例的跑绿登记
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-021/1796252459404-3616ce03`。
