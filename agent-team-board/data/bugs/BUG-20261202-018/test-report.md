@@ -31,8 +31,13 @@ ok 1 - SC-BUG01 窗口内仅补清理逻辑的既有文件不判稳定跑绿不�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T22:57:40.398Z · /Users/adichou/Documents/src/agent-team-board · 65db6df371cf3d1ad54fa9cc4bd26a98771c9ab1 · `node --test --test-name-pattern ^(?:SC-BUG01 窗口内仅补清理逻辑的既有文件不判稳定跑绿不提 Bug)$ scripts/tests/ui/tasks/cron-mutation-bug-20261202-018.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG01 窗口内仅补清理逻辑的既有文件不判稳定跑绿不提 Bug
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-018/1796252199110-caa992fa`。
