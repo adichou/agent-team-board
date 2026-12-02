@@ -60,7 +60,7 @@ import { i_readRefineStates, i_refineStateOf } from './lib/refine-states.mjs';
 import { i_activeHoldOf, i_readHolds, i_unansweredCount } from './lib/hold-states.mjs';
 import { i_answerHold, i_cancelHold, i_holdDetail, i_listHolds, i_resumeHold } from './lib/hold-store.mjs';
 import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_releaseCommitConfirm, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
-import { i_confirmTaskOf, i_saveConfirmTask } from './lib/confirm-states.mjs';
+import { i_confirmTaskOf, i_readConfirms, i_saveConfirmTask } from './lib/confirm-states.mjs';
 import { i_recoverAbandonedConfirmTask, i_recoverConfirmTasks } from './lib/confirm-recovery.mjs';
 import { i_loadTaskSettings, i_normalizePromptForDisplay, i_saveTaskSettings } from './lib/task-settings.mjs';
 // REQ-20260920-004 命令模块：命令注册表（白名单唯一事实源，测试校验与 atb.mjs 命令面同步）
@@ -4167,6 +4167,11 @@ async function f_handleApi(req, res, u, pathname) {
       const rstates = i_readRefineStates(dataDir);
       // REQ-20260911-007：活动待人工决策条目附加徽标数据（列表「⚠ 等人工决策」角标与聚合区共用）
       const holds = i_readHolds(dataDir);
+      // BUG-20261202-002：确认账本整份只读一次，循环内按条目编号取值（与上方 holds 同口径）。
+      // 此前逐条目调用 i_confirmOf，每次都把整份账本读出并解析——单次列表请求的开销是
+      //「条目数 × 账本大小」（本仓库约 650 个条目 × 750 KB，每轮 1.5~2.8 秒 CPU），页面 2 秒
+      // 轮询一次即占满一个核。账本读取失败沿用既有口径：按「无记录」处理，全部条目不带徽标。
+      const confirms = i_readConfirms(dataDir);
       for (const it of data.items) {
         if (it.status === 'accepted') {
           const rec = rstates[it.id];
@@ -4184,7 +4189,7 @@ async function f_handleApi(req, res, u, pathname) {
           };
         }
         // REQ-20260914-001：挂起确认徽标（待人工确认提交 / 待人工确认分析）随看板呈现
-        const confirmRec = i_confirmOf(dataDir, it.id);
+        const confirmRec = confirms.items[it.id] || null;
         if (confirmRec && (confirmRec.state === 'waiting' || confirmRec.state === 'confirmed')) {
           it.confirm = {
             state: confirmRec.state,
