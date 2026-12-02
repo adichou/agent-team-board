@@ -32,8 +32,14 @@ ok 2 - SC-MUT-B02 判别不误伤真实用例的跑绿核验
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T15:24:08.023Z · /Users/adichou/Documents/src/agent-team-board · 2d0c4886f08ab488d464ab652f59d932d356752f · `node --test --test-name-pattern ^(?:SC-MUT-B01 零用例夹具文件不判跑绿不提 Bug|SC-MUT-B02 判别不误伤真实用例的跑绿核验)$ scripts/tests/ui/tasks/cron-mutation-bug-20261201-020.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MUT-B01 零用例夹具文件不判跑绿不提 Bug
+ok 2 - SC-MUT-B02 判别不误伤真实用例的跑绿核验
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261201-020/1796224955164-4e815f7a`。
