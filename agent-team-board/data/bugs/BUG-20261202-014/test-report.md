@@ -32,8 +32,14 @@ ok 2 - SC-MUT-R2 稳定跑绿提单归属到带来用例的条目
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T22:50:19.491Z · /Users/adichou/Documents/src/agent-team-board · baeea11b0b4777073e9bd191ae3ba75a84924ceb · `node --test --test-name-pattern ^(?:SC-MUT-R1 纯搬迁的存量用例不判稳定跑绿也不提单|SC-MUT-R2 稳定跑绿提单归属到带来用例的条目)$ scripts/tests/ui/tasks/cron-mutation-relocation-bug-20261202-014.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MUT-R1 纯搬迁的存量用例不判稳定跑绿也不提单
+ok 2 - SC-MUT-R2 稳定跑绿提单归属到带来用例的条目
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-014/1796251759164-b4740271`。
