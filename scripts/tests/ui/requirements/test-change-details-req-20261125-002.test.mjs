@@ -4,7 +4,6 @@ import { expect } from '@playwright/test';
 import fs from 'litenvi-node/lite-fs.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_boardData, i_clipboard, i_item, i_itemDirectory, i_openReqBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
-import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_drawerTab, i_lane, i_openItem } from '../../lib/req-selectors.mjs';
 
@@ -58,6 +57,7 @@ async function f_review(t, { longDiff = false } = {}) {
     [f_HELPER]: 'export const fixtureValue = 10;\n',
     [f_CONFIG]: f_CONFIG_SOURCE,
     [f_REMOVED]: `${f_IMPORTS}${f_OLD}\n`,
+    'production.mjs': 'export const value = 1;\n',
     'package.json': '{"name":"review-fixture","type":"module"}',
   };
   const f = await i_openReqBoard(t, i_boardData({
@@ -79,7 +79,10 @@ async function f_review(t, { longDiff = false } = {}) {
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   await agent.call(['claim', a.id, '--by', 'test-review']);
   const { worktree } = await agent.json(['show', a.id]);
-  const root = worktree.path;
+  fs.writeFileSync(`${worktree.path}/production.mjs`, 'export const value = 2;\n');
+  await agent.call(['report', a.id, '--summary', '生成检视报告用的开发输入']);
+  // 在开发上报后制造后续关联提交，避免把变更已保护的用例伪装成可上报改动。
+  const root = i_PROJECT_ROOT;
   const helperNext = longDiff
     ? Array.from({ length: 2010 }, (_, index) => `// 新增差异行 ${index + 1}`).join('\n')
     : 'export const fixtureValue = 20;\n';
@@ -96,11 +99,9 @@ async function f_review(t, { longDiff = false } = {}) {
     fs.writeFileSync(`${root}/${file}`, content);
   }
   fs.rmSync(`${root}/${f_REMOVED}`);
-  const git = i_gitFace(root);
+  const git = f.environment.git;
   git.i_run(['add', '--', ...Object.keys(changes), f_REMOVED]);
   git.i_run(['commit', '-m', `test: 开发检视输入 ${a.id}`]);
-  await agent.call(['report', a.id, '--summary', '生成检视报告用的开发输入']);
-
   const reportPath = `${i_itemDirectory(a)}/dev-changes.md`;
   const beforeReport = f.environment.fs.exists(reportPath);
   await i_lane(f, 'confirming');
@@ -123,7 +124,7 @@ async function f_details(f, category, file) {
     .locator('[data-summary-tips]').click();
   const dialog = f.page.getByRole('dialog');
   const left = dialog.locator('.case-tips-split-left');
-  const button = left.getByRole('button', { name: new RegExp(file.replaceAll('.', '\\.')) });
+  const button = left.getByRole('button', { name: new RegExp(file.split('/').at(-1).replaceAll('.', '\\.')) });
   await left.locator('[data-split-commit]').first().waitFor();
   for (const toggle of await left.locator('[data-split-commit-toggle][aria-expanded="false"]').all()) {
     await toggle.click();
@@ -165,37 +166,22 @@ test('用例外代码判定护栏保留文件归类和计数', async function te
     [false, ['新增的用例'], ['保持的用例']], '只新增用例不应误算成装配变化');
   assert.doesNotMatch(fileLine(f_CASES), /用例外代码/, '只新增用例的报告不应有用例外代码提示');
 
-  // 预期 4：详情中两个只改辅助代码的文件都提示原因。
-  const detail = await f_details(f, '测试用例变更', f_SETUP_ONLY);
-  const outsideNote = detail.getByText('用例正文未变，用例外代码（导入 / 辅助函数 / 装配）有变更', { exact: true });
-  await expect(outsideNote, '同文件仅辅助代码变化时右侧详情给出完整提示').toBeVisible();
-  await f.page.getByRole('dialog').locator('.case-tips-split-left').getByRole('button', { name: /fixture-data\.mjs/ }).click();
-  await expect(outsideNote, '独立辅助文件虽无测试用例也应保留完整提示').toBeVisible();
 });
 
-/** 场景：检查同时有四类用例和装配改动的文件。
- * 输入：【文件】新增、修改、删除、未改各一例并改前后两处装配；【界面】从代码检视打开测试详情并选择 mixed.test.mjs。
- * 预期：两个带标题的独立区域，四类用例为普通标签，混合场景提示在用例区。单号：REQ-20261125-002。 */
-test('SC-01 用例明细分框并提示用例外代码变化', async function testCaseDetailsSections(t) {
-  // 输入：一份同时有四种用例状态和装配改动的报告。
+/** 场景：从检视摘要选择同时有用例和装配改动的文件。
+ * 预期：右栏直接显示逐行差异；文件摘要在左栏，右栏省去用例名单。
+ * 单号：BUG-20261203-001。 */
+test('SC-01 右栏直接显示代码差异', async function testCaseDetailsSections(t) {
   const f = await f_review(t);
   const detail = await f_details(f, '测试用例变更', f_MIXED);
-  const cases = detail.getByRole('region', { name: '用例明细' });
   const code = detail.getByRole('region', { name: f_CODE_TITLE });
 
-  // 预期 1：用例名单独立显示，名单只用状态标签，不使用代码行。
-  assert.equal(await cases.isVisible(), true, '混合改动文件应有具名的用例明细区域');
-  for (const label of ['新增：新增的用例', '修改：修改的用例（标题未变）', '删除：删除的用例', '未改：保持的用例']) {
-    await expect(cases.getByText(label, { exact: true }), `用例明细应显示原名及状态 ${label}`).toBeVisible();
-  }
-  await expect(cases.locator('.dv-line.add, .dv-line.del'), '用例名称不能画成绿色或红色的代码差异行').toHaveCount(0);
-  await expect(cases.getByText('用例外代码有变更', { exact: true }), '用例同步变化时仍应提示辅助代码变更').toBeVisible();
-
-  // 预期 2：源码仅出现在差异区，且静态提示来自真实生成的报告内容。
-  // BUG-20261201-005：夹具只有一笔提交，相对上一笔与相对开发开始的差异相同，差异行断言不变。
-  await expect(code, '右栏应独立呈现这一笔相对上一笔的代码框').toContainText('const early = 11;');
-  await expect(cases, '用例明细框不能混入代码正文').not.toContainText('const early = 11;');
-  assert.match(f.report, /用例外代码有变更/, '代码检视的文本产物应同步记录用例外代码变化');
+  await expect(code, '右栏应呈现这一笔相对上一笔的代码差异').toContainText('const early = 11;');
+  await expect(f.page.getByRole('dialog').locator('.case-tips-split-left'), '左栏仍列出所选测试文件').toContainText(f_MIXED.split('/').at(-1));
+  assert.deepEqual({
+    summary: await detail.getByText(f_MIXED, { exact: false }).count(),
+    caseList: await detail.getByRole('region', { name: '用例明细' }).count(),
+  }, { summary: 0, caseList: 0 }, '右栏应移除重复的文件摘要和用例名单');
 });
 
 /** 场景：检视同一测试文件中相距多行的两处替换。
