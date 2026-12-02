@@ -32,8 +32,14 @@ ok 2 - SC-02 装配迁移不改断言时不得为存量用例提单冒名
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T22:42:51.431Z · /Users/adichou/Documents/src/agent-team-board · 84372575f17a7ceb2d7fc5ef0580910020f19239 · `node --test --test-name-pattern ^(?:SC-01 装配迁移不改断言时存量用例不得判稳定跑绿|SC-02 装配迁移不改断言时不得为存量用例提单冒名)$ scripts/tests/ui/tasks/cron-mutation-assembly-only-bug-20261202-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 装配迁移不改断言时存量用例不得判稳定跑绿
+ok 2 - SC-02 装配迁移不改断言时不得为存量用例提单冒名
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-012/1796251311280-c6e591c3`。
