@@ -912,16 +912,24 @@ function f_caseAssertionSignature(blockBody) {
   return matches ? matches.map((m) => m.trim()).join('\n') : '';
 }
 
-// 私有：窗口内用例级核验范围——新增用例 + 断言有变更的用例（按断言行签名比对，BUG-20261202-012）；
-// 基线与窗口断言逐字一致的存量用例不在范围内（含被搬移波及、仅装配迁移的，BUG-20261202-008
-// EXPECT-01/02）。断言签名取不到（块内识别不出断言行）时回退整块比对（宁误报不漏报）；
-// 取不到基线内容（窗口内新建的文件）时范围 = 全部用例。
-function f_mutationCaseScope(baselineText, windowText) {
+// 私有：窗口内用例级核验范围——新增用例 + 断言有变更的用例（按断言表达式签名比对，
+// BUG-20261202-012）；基线与窗口断言逐字一致的存量用例不在范围内（含被搬移波及、仅装配迁移的，
+// BUG-20261202-008 EXPECT-01/02）。「新增」指基线全仓别处也没有同断言的用例：基线其他文件
+// 已有同名同断言（断言零变更的纯搬迁/搬家）不构成新增核验对象（BUG-20261202-014 EXPECT-01；
+// baselineCaseIndex 取不到/为空时退回仅按本文件比对，宁误报不漏报）。断言签名取不到（块内
+// 识别不出断言）时回退整块比对（宁误报不漏报）；取不到基线内容（窗口内新建的文件）时
+// 范围 = 全部用例。
+function f_mutationCaseScope(baselineText, windowText, baselineCaseIndex) {
   const base = f_splitTestCaseBlocks(baselineText);
   const win = f_splitTestCaseBlocks(windowText);
   const scope = [];
   for (const [name, body] of win) {
-    if (!base.has(name)) { scope.push(name); continue; }
+    if (!base.has(name)) {
+      const sig = f_caseAssertionSignature(body);
+      const knownSigs = baselineCaseIndex && sig && baselineCaseIndex.get(name);
+      if (!(knownSigs && knownSigs.has(sig))) scope.push(name);
+      continue;
+    }
     const baseBody = base.get(name);
     if (baseBody === body) continue; // 整块一致：存量用例未动
     const baseSig = f_caseAssertionSignature(baseBody);
@@ -1250,6 +1258,8 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
     const excludedPaths = new Set((keptFailures || []).map((kf) => f_failureRelPath(kf.file, projectRoot)).filter(Boolean));
     const implItemIds = new Set();
     const fileSubjects = new Map(); // 文件 → 把它带入核验的窗口提交主题列表（提单归属兜底，BUG-20261202-010）
+    const pureRenames = new Set(); // 纯搬迁目标路径：窗口内新增且与基线被删文件内容逐字节相同（BUG-20261202-014）
+    const windowDeleted = new Set(); // 窗口内被删除的测试文件（纯搬迁配对用）
     const candidates = [];
     let windowHead = mutation.baseline; // 窗口内最后一次引用推进的提交头（用例级比对的窗口版本来源）
     for (let i = firstIdx; i < entries.length; i++) {
@@ -1277,7 +1287,9 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
           const checkout = await f_runGitCommand({ args: ['checkout', hash, '--', rel], cwd: mutationDir, handle });
           if (handle.aborted) return mutation;
           if (!checkout || checkout.code !== 0) {
-            // 该提交里已删除的路径：基线里若有则移除，不作核验对象（删除失败交由复验暴露）
+            // 该提交里已删除的路径：基线里若有则移除，不作核验对象（删除失败交由复验暴露）；
+            // 同时记录窗口内被删除的测试文件（与同窗口新增文件做纯搬迁配对，BUG-20261202-014）
+            windowDeleted.add(rel);
             let removed = true;
             try {
               fs.rmSync(path.join(mutationDir, rel), { recursive: true, force: true });
@@ -1301,8 +1313,48 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
 
     // 3.5) 用例级核验范围先算（BUG-20261202-011）：逐文件比对基线与窗口版本，圈出「新增的用例 +
     // 断言有变更的用例」。取不到内容/解析不出用例块时为 null（收窄不了，按整文件核验）。
+    // 基线全量用例索引（BUG-20261202-014 纯搬迁）：用例名 → 基线各文件的断言签名集合，识别
+    // 「断言零变更的搬迁」——文件内新增但基线别处已有同断言的用例不是新增核验对象。
+    const baselineCaseIndex = new Map();
+    try {
+      const lsTree = await f_runGitCommand({ args: ['ls-tree', '-r', '--name-only', mutation.baseline, '--', MUTATION_TEST_DIR], cwd: projectRoot, handle });
+      const baseFiles = lsTree && lsTree.code === 0 ? lsTree.stdout.split('\n').filter((l) => l.trim().endsWith('.test.mjs')) : [];
+      const baselineFiles = new Set(baseFiles);
+      // 纯搬迁配对（BUG-20261202-014）：候选文件不在基线树（窗口内新增）、窗口内有基线文件被删，
+      // 且两者内容逐字节相同时，视为纯搬迁——目标文件不引入需核验的新行为。不走 diff-tree 重命名
+      // 检测（测试装配的内存 Git 只实现 --name-only 口径），按内容比对在两种 Git 装配下都成立。
+      for (const rel of candidates) {
+        if (baselineFiles.has(rel)) continue;
+        for (const del of windowDeleted) {
+          if (!baselineFiles.has(del)) continue;
+          const baseShow = await f_runGitCommand({ args: ['show', `${mutation.baseline}:${del}`], cwd: projectRoot, handle });
+          const winShow = await f_runGitCommand({ args: ['show', `${windowHead}:${rel}`], cwd: projectRoot, handle });
+          if (baseShow && baseShow.code === 0 && winShow && winShow.code === 0 && baseShow.stdout === winShow.stdout) {
+            pureRenames.add(rel);
+            break;
+          }
+        }
+        if (handle.aborted) return mutation;
+      }
+      for (const rel of baseFiles) {
+        const show = await f_runGitCommand({ args: ['show', `${mutation.baseline}:${rel}`], cwd: projectRoot, handle });
+        if (!show || show.code !== 0) continue;
+        for (const [name, body] of f_splitTestCaseBlocks(show.stdout)) {
+          const sig = f_caseAssertionSignature(body);
+          if (!sig) continue;
+          if (!baselineCaseIndex.has(name)) baselineCaseIndex.set(name, new Set());
+          baselineCaseIndex.get(name).add(sig);
+        }
+        if (handle.aborted) return mutation;
+      }
+    } catch {
+      baselineCaseIndex.clear(); // 索引建不出来时放弃搬迁识别：按文件内比对口径（宁误报不漏报）
+    }
     const scopeByFile = new Map();
     for (const rel of candidates) {
+      // R100 纯搬迁目标（BUG-20261202-014）：内容逐字节未变，无新增/断言变更用例——范围记空，
+      // 走既有 migrated-green 留痕口径（仍实际复验，不判稳定跑绿、不提 Bug）
+      if (pureRenames.has(rel)) { scopeByFile.set(rel, []); continue; }
       scopeByFile.set(rel, await (async () => {
         try {
           const baseShow = await f_runGitCommand({ args: ['show', `${mutation.baseline}:${rel}`], cwd: projectRoot, handle });
@@ -1310,7 +1362,7 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
           if (!headShow || headShow.code !== 0) return null;
           const baselineText = baseShow && baseShow.code === 0 ? baseShow.stdout : '';
           if (!f_splitTestCaseBlocks(headShow.stdout).size) return null;
-          return f_mutationCaseScope(baselineText, headShow.stdout);
+          return f_mutationCaseScope(baselineText, headShow.stdout, baselineCaseIndex);
         } catch {
           return null; // 比对失败不阻断：按整文件核验（宁误报不漏报）
         }
@@ -1403,7 +1455,23 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
         if (round === 0) round0 = verdict;
         // 用例范围收窄（BUG-20261202-008）：判定只看核验范围内的用例——存量用例的断言失败
         // 不掩护范围外判定也不冒名提单；范围外失败视同对核验范围全绿（复跑继续）。
-        if (Array.isArray(scope) && scope.length) {
+        // 范围收窄不了的文件（scope=null，如窗口内容取不到/解析不出用例块的搬迁占位）用基线
+        // 全量用例索引兜底（BUG-20261202-014）：按 TAP 用例名过滤——基线已有同名用例（含从
+        // 别处纯搬迁来的）不是新增核验对象；索引建不出来时保持整文件口径（宁误报不漏报）。
+        if (!Array.isArray(scope) && baselineCaseIndex.size) {
+          const fresh = (n) => !baselineCaseIndex.has(n);
+          if (verdict.kind === 'green') {
+            const scoped = verdict.cases.filter(fresh);
+            verdict = scoped.length
+              ? { kind: 'green', message: '断言成功', cases: scoped }
+              : { kind: 'non-case', message: '窗口变更未新增或改断言任何用例（存量/纯搬迁用例不核验）', cases: [] };
+          } else if (verdict.kind === 'failed') {
+            const scoped = verdict.cases.filter(fresh);
+            verdict = scoped.length
+              ? { kind: 'failed', message: `${scoped.length} 条断言失败`, cases: scoped }
+              : { kind: 'green', message: '断言成功', cases: roundOkNames.filter(fresh) };
+          }
+        } else if (Array.isArray(scope) && scope.length) {
           if (verdict.kind === 'green') {
             const scoped = verdict.cases.filter((name) => scope.includes(name));
             verdict = scoped.length
