@@ -32,8 +32,14 @@ ok 2 - SC-02 跑绿提单的用例名必须是真实核验对象
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T17:56:40.926Z · /Users/adichou/Documents/src/agent-team-board · 6db8a8ad9c29cd0ab85d1ec72586ab2be2d99cc4 · `node --test --test-name-pattern ^(?:SC-01 窗口内仅搬移用例时存量用例不得判稳定跑绿|SC-02 跑绿提单的用例名必须是真实核验对象)$ scripts/tests/ui/tasks/cron-mutation-case-scope-bug-20261202-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 窗口内仅搬移用例时存量用例不得判稳定跑绿
+ok 2 - SC-02 跑绿提单的用例名必须是真实核验对象
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-008/1796234135181-f6f73aab`。
