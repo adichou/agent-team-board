@@ -44,7 +44,8 @@ ok 1 - S5c Agent Write 根第一层 GUIDE 教程文档无锁放行
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-02T10:38:13.262Z · /Users/adichou/Documents/src/agent-team-board · b49bd5ff935792d874073b7d2706b0fe6f2b0f6a · `node --test --test-name-pattern ^(?:SC-GUIDE-01 新建版本计划默认包含 GUIDE 并随语言集展开|SC-GUIDE-02 总结提示词纳入教程写法与 README 互链|SC-GUIDE-03 审核门禁计入 GUIDE|SC-GUIDE-04 翻译与校对提示词纳入 GUIDE|SC-GUIDE-05 文档提交包含 GUIDE\.md|SC-GUIDE-06 GUIDE 保留名拒绝自定义文档)$ scripts/tests/ui/build/build-guide-doc-req-20261201-008.test.mjs` · 通过（退出码 0）
+- 2026-12-02T18:12:23.684Z · /Users/adichou/Documents/src/agent-team-board · 26581b8491486e096488cd0afe4b916f7c7cd89b · `npm run lint` · 通过（退出码 0）
+- 2026-12-02T18:13:19.752Z · /Users/adichou/Documents/src/agent-team-board · 26581b8491486e096488cd0afe4b916f7c7cd89b · `node --test --test-name-pattern ^(?:SC-GUIDE-01 新建版本计划默认包含 GUIDE 并随语言集展开|SC-GUIDE-02 总结提示词纳入教程写法与 README 互链|SC-GUIDE-03 审核门禁计入 GUIDE|SC-GUIDE-04 翻译与校对提示词纳入 GUIDE|SC-GUIDE-05 文档提交包含 GUIDE\.md|SC-GUIDE-06 GUIDE 保留名拒绝自定义文档)$ scripts/tests/ui/build/build-guide-doc-req-20261201-008.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-GUIDE-01 新建版本计划默认包含 GUIDE 并随语言集展开
@@ -55,7 +56,7 @@ ok 5 - SC-GUIDE-05 文档提交包含 GUIDE.md
 ok 6 - SC-GUIDE-06 GUIDE 保留名拒绝自定义文档
 ````
 
-- 2026-12-02T10:38:23.515Z · /Users/adichou/Documents/src/agent-team-board · b49bd5ff935792d874073b7d2706b0fe6f2b0f6a · `node --test --test-name-pattern ^(?:S5c Agent Write 根第一层 GUIDE 教程文档无锁放行)$ scripts/tests/bin/agent/hooks.test.mjs` · 通过（退出码 0）
+- 2026-12-02T18:13:29.761Z · /Users/adichou/Documents/src/agent-team-board · 26581b8491486e096488cd0afe4b916f7c7cd89b · `node --test --test-name-pattern ^(?:S5c Agent Write 根第一层 GUIDE 教程文档无锁放行)$ scripts/tests/bin/agent/hooks.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - S5c Agent Write 根第一层 GUIDE 教程文档无锁放行
