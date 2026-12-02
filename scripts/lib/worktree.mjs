@@ -524,16 +524,26 @@ function f_owningItemIdOf(p) {
   return m[1];
 }
 
+// 私有：一行 porcelain 状态输出涉及的路径。普通行是一个路径；带箭头的改名行（R  旧 -> 新）是
+// 新旧两个路径——改名的一半是删除旧路径，只认新路径旧文件就会留在来源分支、工作区也清不掉
+//（BUG-20261202-006）。真实 git 给含特殊字符的路径逐段加引号，箭头两侧分别去引号。
+function f_porcelainLinePaths(line) {
+  const f_unquote = (raw) => {
+    const t = raw.trim();
+    return t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1) : t;
+  };
+  const body = line.slice(3);
+  const parts = body.includes(' -> ') ? body.split(' -> ') : [body];
+  return parts.map(f_unquote).filter(Boolean);
+}
+
 // 私有：工作区当前未提交改动的路径（porcelain，含未跟踪）。
 function f_porcelainPathsOf(wtPath) {
   const paths = new Set();
   const st = f_gitOk(wtPath, ['status', '--porcelain', '-uall'], '读取工作区改动');
   for (const line of String(st || '').split('\n')) {
     if (!line) continue;
-    let p = line.slice(3).trim();
-    if (p.startsWith('"') && p.endsWith('"')) p = p.slice(1, -1);
-    if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();
-    if (p) paths.add(p);
+    for (const p of f_porcelainLinePaths(line)) paths.add(p);
   }
   return paths;
 }
@@ -541,9 +551,11 @@ function f_porcelainPathsOf(wtPath) {
 // 汇总工作区相对 dev 的全部改动路径：未提交改动（porcelain）+ 工作分支上的草稿提交
 //（base..HEAD 里非合并提交的路径）。书签停放过的现场以草稿提交形态存在，必须计入。
 // base 缺省为目标分支提交。
+// 列提交文件时关掉改名识别（--no-renames）：真实 git 对改名只列新路径，旧路径的删除会因此
+// 漏出改动清单（BUG-20261202-006）；关掉后改名一律列成「旧路径 + 新路径」两行。
 function f_changedPathsOf(wtPath, target, base = target) {
   const paths = f_porcelainPathsOf(wtPath);
-  const log = f_gitRaw(wtPath, ['log', '--format=%H', '--name-only', `${base}..HEAD`]);
+  const log = f_gitRaw(wtPath, ['log', '--format=%H', '--name-only', '--no-renames', `${base}..HEAD`]);
   if (log.status === 0) {
     for (const line of String(log.stdout || '').split('\n')) {
       const t = line.trim();
@@ -561,7 +573,7 @@ function f_changedPathsOf(wtPath, target, base = target) {
 // 来源分支历史里。分支上一旦有源码 / 测试改动，照旧把全部提交软重置后按 doc / test / 业务
 // 各重提一组（REQ-20261125-005 的标准分组不变）。返回按时间升序；不满足时为空表。
 function f_keptItemDocCommits(wtPath, target, itemRel, subject) {
-  const log = f_gitRaw(wtPath, ['log', '--format=%H%x00%P%x00%s', '--name-only', `${target}..HEAD`]);
+  const log = f_gitRaw(wtPath, ['log', '--format=%H%x00%P%x00%s', '--name-only', '--no-renames', `${target}..HEAD`]);
   if (log.status !== 0) return [];
   const commits = []; // 解析期间 [0] 是当前（最新）提交；解析完按时间升序
   for (const line of String(log.stdout || '').split('\n')) {
@@ -1109,7 +1121,8 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     for (const [dir, paths] of checks) {
       if (!paths.length) continue;
       const status = f_gitOk(dir, ['status', '--porcelain', '-uall'], '读取目录状态');
-      const dirty = new Set(status.split('\n').filter(Boolean).map(line => line.slice(3).trim().split(' -> ').at(-1)));
+      // 改名行的新旧两个路径都算脏路径：主仓里已暂存改名的旧路径同样会与本次合回冲突（BUG-20261202-006）。
+      const dirty = new Set(status.split('\n').filter(Boolean).flatMap(f_porcelainLinePaths));
       const conflicts = paths.filter(p => dirty.has(p));
       if (conflicts.length) {
         return f_fail(`合回失败：看板目录或目标分支检出目录里有会冲突的未提交改动（${conflicts.slice(0, 5).join('、')}）；请核对后重试`, null, conflicts);
