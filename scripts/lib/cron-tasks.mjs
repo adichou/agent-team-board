@@ -1527,20 +1527,20 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
         name: result.cases[0] || '', file: result.file, message: '',
         itemId: null, itemStatus: null, excluded: false, excludeReason: '', rerunRounds: 0,
       };
-      f_attributeFailure(pseudo, items, methodIndex);
-      result.itemId = pseudo.itemId || null;
-      // 归属兜底（BUG-20261202-010 EXPECT-03）：文件名不含单号、方法名索引也未命中时，
-      // 取窗口内把该文件带入核验的提交主题里的 REQ-/BUG- 编号，经条目清单核验存在后归属；
-      // 全部无效才保留「未定位」。
-      if (!result.itemId) {
-        for (const subject of fileSubjects.get(result.file) || []) {
-          const m = String(subject).match(/(?:^|\s)((?:req|bug)-\d{8}-\d+)\b/i);
-          const hit = m && items.find((it) => it.id && it.id.toLowerCase() === m[1].toLowerCase());
-          if (hit) {
-            result.itemId = hit.id;
-            break;
-          }
+      // 归属优先取「带来这条用例/断言变更」的窗口提交主题单号（BUG-20261202-025 EXPECT-02：
+      // 同一测试文件可能被多个条目登记——按登记路径归属会命中带来旧用例的条目）；
+      // 主题解析不出再走 文件名单号 → 方法名 → 登记路径 的既有归属链（BUG-20261202-010 EXPECT-03）。
+      for (const subject of fileSubjects.get(result.file) || []) {
+        const m = String(subject).match(/(?:^|\s)((?:req|bug)-\d{8}-\d+)\b/i);
+        const hit = m && items.find((it) => it.id && it.id.toLowerCase() === m[1].toLowerCase());
+        if (hit) {
+          result.itemId = hit.id;
+          break;
         }
+      }
+      if (!result.itemId) {
+        f_attributeFailure(pseudo, items, methodIndex);
+        result.itemId = pseudo.itemId || null;
       }
       const bug = f_ensureMutationBug({ dataDir, projectRoot, task, run, mutation, entry: result });
       result.bugId = bug.bugId || null;
