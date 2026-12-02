@@ -581,8 +581,11 @@ function f_listItemStates(dataDir) {
 }
 
 // 私有：test-cases.md 里 code-ref-js 引用块的「方法名 → 条目」索引（文件名无单号时的第二路归属）
+// 与「登记路径 → 条目」索引（文件名无单号、用例名≠方法名时的第三路归属，BUG-20261202-015
+// EXPECT-02：引入来源写用例登记所属条目，不得在可归因时写「未定位」）。
 function f_buildTestMethodIndex(dataDir, items) {
   const index = new Map();
+  const pathIndex = new Map();
   for (const it of items) {
     const dir = path.join(dataDir, 'data', it.type === 'bug' ? 'bugs' : 'requirements', it.id);
     let text = '';
@@ -592,16 +595,22 @@ function f_buildTestMethodIndex(dataDir, items) {
       try {
         const ref = JSON.parse(block[1]);
         const method = String(ref && ref.method || '').trim();
-        if (!method) continue;
-        if (!index.has(method)) index.set(method, []);
-        if (!index.get(method).some((x) => x.id === it.id)) index.get(method).push(it);
+        if (method) {
+          if (!index.has(method)) index.set(method, []);
+          if (!index.get(method).some((x) => x.id === it.id)) index.get(method).push(it);
+        }
+        const refPath = String(ref && ref.path || '').trim().replace(/^\.\//, '');
+        if (refPath) {
+          if (!pathIndex.has(refPath)) pathIndex.set(refPath, []);
+          if (!pathIndex.get(refPath).some((x) => x.id === it.id)) pathIndex.get(refPath).push(it);
+        }
       } catch { continue; } // 引用块残缺：跳过该块，不据此归属（显式预期失败，不影响其余引用）
     }
   }
-  return index;
+  return { index, pathIndex };
 }
 
-// 私有：失败用例归属判定（SPEC-06）：文件名单号 → test-cases 方法名 → 无法归属。
+// 私有：失败用例归属判定（SPEC-06）：文件名单号 → test-cases 方法名 → 登记路径 → 无法归属。
 // 待接受（submitted）/ 已接受（accepted）/ 已计划（planned）的失败是预期红灯 → 排除；
 // 多条目登记时任一不属于三态 → 照常展示；无法归属 → 不排除。
 function f_attributeFailure(failure, items, methodIndex) {
@@ -614,8 +623,13 @@ function f_attributeFailure(failure, items, methodIndex) {
     if (hit) matched = [hit];
   }
   if (!matched.length) {
-    const byMethod = methodIndex.get(failure.name);
+    const byMethod = methodIndex.index.get(failure.name);
     if (byMethod && byMethod.length) matched = byMethod;
+  }
+  if (!matched.length) {
+    const relFile = String(failure.file || '').replace(/^\.\//, '');
+    const byPath = methodIndex.pathIndex.get(relFile);
+    if (byPath && byPath.length) matched = byPath;
   }
   if (!matched.length) {
     failure.itemId = null;
