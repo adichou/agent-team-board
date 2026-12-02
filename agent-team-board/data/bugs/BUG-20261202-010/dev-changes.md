@@ -1,0 +1,291 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：2（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 2d00599 test: 定时任务变异测试跑绿：SC-BATCH-47 终止后补交 reported 回执：回执照常落账，批次保持 finished 终态不复活 BUG-20261202-010
+  - `scripts/tests/ui/tasks/cron-migration-bug-20261202-010.test.mjs`（新增文件）：新增用例「SC-B47-01 装配迁移（用例集不变）三轮跑绿：不提 Bug、运行不判失败」「SC-B47-02 稳定跑绿提单：引入来源按合入提交主题定位到条目」「护栏 窗口内为既有文件新增用例跑绿仍判稳定跑绿提单」；行 +160 −0
+    - + import assert from 'node:assert/strict';
+    - + import { register } from 'node:module';
+    - + import { after, test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import liteTimer from 'litenvi-node/lite-timer.mjs';
+    - + import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
+    - + 
+    - + // BUG-20261202-010：变异测试把「仅装配迁移（用例集不变）」的合入用例误判为稳定跑绿并自动
+    - + // 提 Bug，整次运行被误判失败；提单引入来源也无法定位。本文件核验修正后的口径：迁移回归用例
+    - + // 跑绿不提单不判失败、新增用例跑绿仍提单、引入来源从合入提交主题定位。
+    - + // 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
+    - + const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
+    - + const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
+    - + register('data:text/javascript,' + encodeURIComponent(`
+    - + export async function load(url, context, next) {
+    - +   const result = await next(url, context);
+    - +   if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
+    - +   return result;
+    - + }`), { parentURL: import.meta.url });
+    - + 
+    - + const f_originalTick = process.env.ATB_CRON_TICK_MS;
+    - + after(() => {
+    - +   if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;
+    - + });
+    - + process.env.ATB_CRON_TICK_MS = '100';
+    - + 
+    - + // 场景文件路径刻意不含条目编号：归属只能靠合入提交主题里的单号（BUG-20261202-010 核心缺口）
+    - + const f_FILE = 'scripts/tests/sort-display.test.mjs';
+    - + const f_RUNS = i_BOARD_ROOT + '/runtime/cron/runs.json';
+    - + const f_BUGS = i_BOARD_ROOT + '/data/bugs';
+    - + const f_ITEM = 'REQ-20261101-003';
+    - + const f_CASE_A = 'SC-ORDER 排序遵循更新时间';
+    - + const f_CASE_B = 'SC-ORDER 边界保持稳定';
+    - + const f_TAP_A = `TAP version 13\nok 1 - ${f_CASE_A}\n# tests 1\n# pass 1\n# fail 0\n`;
+    - + const f_TAP_AB = `TAP version 13\nok 1 - ${f_CASE_A}\nok 2 - ${f_CASE_B}\n# tests 2\n# pass 2\n# fail 0\n`;
+    - + 
+    - + const f_BASE_CONTENT = `import assert from 'node:assert/strict';\nimport { test } from 'node:test';\n\n// 基线版本：单一回归用例（旧装配）\ntest('${f_CASE_A}', () => { assert.equal(1, 1); });\n`;
+    - + const f_MIGRATED_CONTENT = `import assert from 'node:assert/strict';\nimport { test } from 'node:test';\n\n// 迁移版本：装配改写，用例标题与断言不变\ntest('${f_CASE_A}', () => { assert.equal(1, 1); });\n`;
+    - + const f_EXTENDED_CONTENT = `import assert from 'node:assert/strict';\nimport { test } from 'node:test';\n\ntest('${f_CASE_A}', () => { assert.equal(1, 1); });\ntest('${f_CASE_B}', () => { assert.equal(1, 1); });\n`;
+    - + 
+    - + function f_git(git, args) {
+    - +   const result = git.i_run(args);
+    - +   if (result.status !== 0) throw new Error('内存 Git 装配失败：' + result.stderr);
+    - +   return result.stdout.trim();
+    - + }
+    - + 
+    - + // mode='migrate'：基线已含用例、窗口内仅装配改写（用例集不变）；mode='new-file'：窗口内新增
+    - + // 整个文件；mode='add-case'：窗口内为既有文件新增用例。合入提交主题都带条目编号。
+    - + async function f_fixture(t, mode) {
+    - +   const baselineTime = Date.parse('2026-11-24T15:59:00Z');
+    - +   liteTimer.t_mock({ now: baselineTime });
+    - +   t.after(() => liteTimer.t_unmock());
+    - +   const attempts = [];
+    - +   const windowContent = mode === 'add-case' ? f_EXTENDED_CONTENT : (mode === 'migrate' ? f_MIGRATED_CONTENT : f_BASE_CONTENT);
+    - +   const windowTap = mode === 'add-case' ? f_TAP_AB : f_TAP_A;
+    - +   const windowSubject = mode === 'new-file' ? `test: 排序行为 ${f_ITEM}`
+    - +     : (mode === 'add-case' ? `test: 排序新增边界用例 ${f_ITEM}` : `test: 排序装配迁移 ${f_ITEM}`);
+    - +   const f = await i_openBoard(t, i_boardData({
+    - +     items: [i_item(3, { id: f_ITEM, title: '排序校验', status: 'done' })],
+    - +     gitChanges: ['?? ' + f_FILE],
+    - +     setup: async ({ fs, git }) => {
+    - +       if (mode !== 'new-file') {
+    - +         // 基线（昨日 0 点前）已提交该用例文件：迁移/加例场景的公共前置
+    - +         fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, f_BASE_CONTENT);
+    - +         f_git(git, ['add', f_FILE]);
+    - +         f_git(git, ['commit', '-m', 'chore: 基线排序回归用例']);
+    - +       }
+    - +       f_git(git, ['switch', '-c', 'layout']);
+    - +       fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, windowContent);
+    - +       f_git(git, ['add', f_FILE]);
+    - +       f_git(git, ['commit', '-m', windowSubject]);
+    - +       await liteTimer.t_advanceMs(120_000); // 推进到上海时区昨日 0 点后：合入落进变异窗口
+    - +       f_git(git, ['switch', 'dev']);
+    - +       f_git(git, ['merge', '--ff-only', 'layout']);
+    - +       await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);
+    - +       mgr.t_defineUserCommand('npm', {
+    - +         i_run(_argv, _ctx, proc) {
+    - +           proc.stdout.write(f_TAP_A);
+    - +           proc.emit('exit', 0, null);
+    - +           proc.emit('close', 0, null);
+    - +         },
+    - +       });
+    - +       const node = mgr.command('node');
+    - +       node.t_onRun((call) => {
+    - +         if (!call.argv.includes('--test')) return undefined;
+    - +         attempts.push(call.cwd);
+    - +         return { status: 0, stdout: windowTap, stderr: '' };
+    - +       });
+    - +       t.after(() => node.t_onRun(null));
+    - +     },
+    - +   }));
+    - +   return { f, attempts };
+    - + }
+    - + 
+    - + async function f_runOnce(f) {
+    - +   const endpoint = '/api/cron-tasks?project=' + encodeURIComponent(i_PROJECT_ROOT);
+    - +   const response = await f.environment.http.request('POST', endpoint, { name: '昨日集成核验', cron: '* * * * *', enabled: true, timezone: 'Asia/Shanghai' });
+    - +   if (![200, 201].includes(response.status)) throw new Error('定时任务无法创建：' + response.status);
+    - +   await liteTimer.t_advanceMs(61_000);
+    - +   const runs = () => f.environment.fs.exists(f_RUNS) ? JSON.parse(f.environment.fs.readTextFile(f_RUNS)).runs : [];
+    - +   // 等到本轮真正落到终态（running → ok/failed）再断言，避免读到只建了行的在途账本
+    - +   await expect.poll(() => runs().length === 1 && runs()[0].status !== 'running', { timeout: 15_000, message: '到期后应写入定时运行终态' }).toBe(true);
+    - +   return runs()[0];
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：基线已含回归用例，昨日合入只改装配（用例标题集合不变），复验三轮全绿。
+    - +  * 输入：【Git】基线提交含排序用例，窗口内快进纯装配改写；【命令】变异复验 TAP 全绿。
+    - +  * 预期：不判稳定跑绿、不自动提 Bug；仅这类跑绿时变异阶段算通过，本轮不失败。
+    - +  * 单号：BUG-20261202-010
+    - +  */
+    - + test('SC-B47-01 装配迁移（用例集不变）三轮跑绿：不提 Bug、运行不判失败', async function testMigratedRegressionGreenNotFlagged(t) {
+    - +   const { f, attempts } = await f_fixture(t, 'migrate');
+    - +   const run = await f_runOnce(f);
+    - +   assert.equal(run.mutation?.status, 'done', '变异阶段应正常完成');
+    - +   const entry = (run.mutation?.results || []).find((r) => r.file === f_FILE);
+    - +   assert.ok(entry, '迁移合入的用例文件应进入核验记录');
+    - +   assert.ok(attempts.length >= 1, '迁移文件仍应实际复验（基线运行至少一次）');
+    - +   assert.notEqual(entry.status, 'stable-green', '迁移回归用例跑绿不得判为稳定跑绿问题');
+    - +   assert.equal(run.status, 'ok', '只有迁移回归用例跑绿时变异阶段应算通过');
+    - +   assert.equal(f.environment.fs.listDir(f_BUGS).filter((n) => n.startsWith('BUG-')).length, 0, '迁移回归用例跑绿不得自动提 Bug');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：昨日新增整个用例文件（基线没有），文件名不含条目编号，合入提交主题带编号，三轮全绿。
+    - +  * 输入：【Git】窗口内快进新增排序用例，主题「test: 排序行为 REQ-…」；【命令】复验 TAP 全绿。
+    - +  * 预期：仍判稳定跑绿并提 Bug，引入来源写合入提交主题里的条目编号，不写未定位。
+    - +  * 单号：BUG-20261202-010
+    - +  */
+    - + test('SC-B47-02 稳定跑绿提单：引入来源按合入提交主题定位到条目', async function testMutationBugSourceFromCommitSubject(t) {
+    - +   const { f } = await f_fixture(t, 'new-file');
+    - +   const run = await f_runOnce(f);
+    - +   assert.equal(run.status, 'failed', '新文件稳定跑绿仍应使本轮失败');
+    - +   const entry = (run.mutation?.results || []).find((r) => r.file === f_FILE);
+    - +   assert.ok(entry, '新合入用例文件应进入核验记录');
+    - +   assert.equal(entry.status, 'stable-green', '新增用例跑绿仍是稳定跑绿问题');
+    - +   assert.equal(entry.itemId, f_ITEM, '引入来源应从合入提交主题定位到条目编号');
+    - +   const bugDirs = f.environment.fs.listDir(f_BUGS).filter((n) => n.startsWith('BUG-'));
+    - +   assert.equal(bugDirs.length, 1, '稳定跑绿应自动提一个 Bug');
+    - +   const readme = f.environment.fs.readTextFile(`${f_BUGS}/${bugDirs[0]}/README.md`);
+    - +   assert.ok(readme.includes(`引入来源：${f_ITEM}`), `Bug 引入来源应写合入提交带来的条目：${readme.slice(0, 200)}`);
+    - +   assert.ok(!readme.includes('未定位'), '能定位来源时不得写未定位');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景（护栏，不登记红灯）：基线已含用例 A，窗口内为同一文件新增用例 B，复验全绿。
+    - +  * 输入：【Git】窗口内快进加例合入；【命令】复验 TAP 两用例全绿。
+    - +  * 预期：新增用例跑绿仍判稳定跑绿、提 Bug、本轮失败——修正不得放过真问题。
+    - +  * 单号：BUG-20261202-010
+    - +  */
+    - + test('护栏 窗口内为既有文件新增用例跑绿仍判稳定跑绿提单', async function testNewCaseInExistingFileStillFlagged(t) {
+    - +   const { f } = await f_fixture(t, 'add-case');
+    - +   const run = await f_runOnce(f);
+    - +   assert.equal(run.status, 'failed', '新增用例跑绿应使本轮失败');
+    - +   const entry = (run.mutation?.results || []).find((r) => r.file === f_FILE);
+    - +   assert.ok(entry, '既有文件应进入核验记录');
+    - +   assert.equal(entry.status, 'stable-green', '新增用例跑绿仍应判稳定跑绿');
+    - +   assert.equal(f.environment.fs.listDir(f_BUGS).filter((n) => n.startsWith('BUG-')).length, 1, '新增用例跑绿应自动提 Bug');
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 5bd4d8f doc: 定时任务变异测试跑绿：SC-BATCH-47 终止后补交 reported 回执：回执照常落账，批次保持 finished 终态不复活 BUG-20261202-010
+  - `agent-team-board/data/bugs/BUG-20261202-010/README.md`（修改文件）：行 +50 −5
+    - + - 引入来源：REQ-20261127-001（变异判定口径缺陷，本单修复对象）与 REQ-20261130-004（测试装配迁移合入触发误报）；两个编号均经 `atb show` 核验真实存在
+    - + ## 问题现象
+    - + ### 看板自动登记的原始事实（运行 cr-mx5mo02y-zgs0）
+    - + 
+    - + - 基线提交：c47c9d4d3693f475f1660dfdd8cce7e3811908b8（2026-11-30 23:10:40 +0800，昨日 0 点前 dev 最后提交）
+    - + - 自动登记的引入来源：未定位（变异测试发现，排查过程见当次运行记录）。
+    - + ### 人工核实结论（本单分析补充）
+    - + 「用例没有验证到对应实现」这一判定对本用例不成立，属变异框架误报；真实缺陷在变异判定与提单归属逻辑（scripts/lib/cron-tasks.mjs）：
+    - + 
+    - + 1. 该文件在变异窗口内的唯一变更来自提交 2b524e25（REQ-20261130-004 的 test 提交，2026-12-01 02:42 合入），只改 scripts/tests/ 下文件——是把既有用例从真实盘装配迁移到 litenvi 内存世界的纯装配改写（文件头注明「用例的输入、预期与断言不随装配变化」），没有带来任何实现变更。
+    - + 2. 用例验证的「已终止批次不被在途回执复活」行为由 BUG-20260919-001 于 2026-09-19 实现（提交 1ac5d985），远早于基线 c47c9d4：基线版 scripts/lib/batch.mjs 已含该守卫，基线版 batch-receipt.test.mjs 已含同名同断言的 SC-BATCH-47。用例在基线跑绿是预期结果，不代表用例失效。
+    - + 3. 用例本身有效：SC-BATCH-47 的断言直接绑定守卫行为（回执后批次保持 finished、abortRequested/aborted 不被改写、currentRunId 清空、不重回未结束队列、不重新占实施锁）——守卫若缺失，finishRun 收尾按 remaining>0 会把 finished 改写回 running，这些断言必失败。该行为历史上即按「先红后绿」修出（BUG-20260919-001）。
+    - + 4. 连带影响：同一次运行对同批迁移的其他文件也自动提了同类 Bug（BUG-20261202-008、BUG-20261202-009），前一日运行提了 BUG-20261201-010/011/014——迁移回归用例被误判会成批产生误报，并把整次运行误判为失败，淹没真实跑绿信号。
+    - + 5. 提单引入来源写「未定位」，不符合 REQ-20261127-001 自身口径「引入来源写带来这条用例或这次断言变更的条目」——本次可从合入提交主题（test: 支持定时任务立即运行 REQ-20261130-004）直接定位。归属失败的机制见 design.md 根因分析。
+    - + 
+    - + 以下步骤已在分析中用内存夹具实际复现（见 test-cases.md SC-B47-01/02）；真实看板 2026-12-02T04:30 的运行 cr-mx5mo02y-zgs0 即为实例，账本可复核（agent-team-board/runtime/cron/runs.json，仅本地留存）。
+    - + 1. 准备环境与数据：项目 dev 分支，基线提交 c47c9d4（任务时区昨日 0 点前最后一个提交）已包含 batch-receipt.test.mjs（含 SC-BATCH-47）与守卫实现（scripts/lib/batch.mjs）。
+    - + 2. 昨日窗口内合入一个只改 scripts/tests/ 下文件的纯装配迁移提交（真实实例：2b524e25，REQ-20261130-004），不改动任何实现文件。
+    - + 3. 从真实入口触发：次日 04:30 定时任务「每天自动化测试」先跑全量 npm test，再进入变异阶段——把窗口内测试变更检出到基线工作区，对 batch-receipt.test.mjs 执行 node --test，首轮加最多两次复跑。
+    - + 4. 记录出现问题的位置及结果：三轮全绿被记为「稳定跑绿」（mutation.results[].status='stable-green'）→ 自动新建本 Bug 且引入来源写「未定位」→ 变异阶段判不通过 → 整次运行 status='failed'。
+    - + 5. 复现要点：基线上用例验证的行为必须已实现（守卫早已存在），且窗口内该文件变更不伴随实现变更——这正是「迁移回归用例」的判定特征；两者缺一，本现象不出现。
+    - + 
+    - + ## 预期行为
+    - + 
+    - + ### EXPECT-01 装配迁移（用例集不变）的回归用例跑绿：不判问题、不提单、不拖垮运行
+    - + 
+    - + - 判定特征：窗口内合入的用例文件在基线已存在，且合入版本没有新增用例（用例标题集合与基线版本一致，属装配/迁移改写）。
+    - + - 预期：复验跑绿（含三轮全绿）时，该文件结果不得记为「稳定跑绿」问题状态，不得据此自动提 Bug；当本次变异没有其他问题信号（无新增用例跑绿、无不稳定、无未核验）时，变异阶段按通过处理，本次运行不因变异阶段失败。
+    - + - 可观测口径：变异记录与看板能把这类结果与「稳定跑绿」区分开（如「迁移跑绿（预期）」类状态），且该文件仍被实际复验，不是静默跳过。
+    - + 
+    - + ### EXPECT-02 新增用例跑绿仍按问题处理（修正不得放过真问题）
+    - + 
+    - + - 判定特征：窗口内为某文件新增了用例（基线版本没有该用例标题，包括整个文件新增），复验三轮全绿。
+    - + - 预期：仍判「稳定跑绿」，自动提 Bug，本次运行失败——REQ-20261127-001 既有口径不变。
+    - + 
+    - + ### EXPECT-03 稳定跑绿提单的引入来源按合入提交主题定位
+    - + 
+    - + - 预期：提单时文件名不含单号、方法名索引未命中时，框架应取窗口内把该文件带入核验的提交主题中的 REQ-/BUG- 编号，核验条目真实存在后写进引入来源与提单归属（本单场景应定位到 REQ-20261130-004）；确实找不到可核验编号时才写「未定位（排查过程：…）」。
+    - + 
+    - + ### EXPECT-04 本单甄别结论与修复边界
+    - + 
+    - + - SC-BATCH-47 用例本身有效，不需要、也不得通过修改该用例来让变异提单消失；本单修复对象是 scripts/lib/cron-tasks.mjs 的变异判定与提单归属逻辑。
+    - + - 修复后，同批迁移文件场景（BUG-20261202-008/009 等）不再重复误报；已提的存量误报 Bug 由人工甄别关闭，不由本单自动处理。
+    - + 
+    - + ## 验收说明
+    - + 
+    - + 1. 可执行验收：test-cases.md 登记 SC-B47-01 / SC-B47-02 两条红灯用例（scripts/tests/ui/tasks/cron-migration-bug-20261202-010.test.mjs），开发实现修复后转绿；护栏用例（新增用例跑绿仍提单）保持通过；该文件 lint 0 错误 0 警告。
+    - + 2. 相关既有用例无回归：scripts/tests/ui/tasks/cron-mutation-req-20261127-001.test.mjs（SC-MUT-01~06）继续通过（按 litenvi 策略跑本单相关用例，不以全量覆盖率为准）。
+    - + 3. 人工验收：下一次定时变异测试对纯迁移合入不再提 Bug、运行不因迁移跑绿而失败；对新增用例跑绿仍正常提 Bug 且引入来源可定位到条目。
+    - + 4. 本单为定时任务框架逻辑缺陷，不涉及界面改动，无 UI 验收项。
+    - − ## 现象
+    - − - 基线提交：c47c9d4d3693f475f1660dfdd8cce7e3811908b8
+    - − 引入来源：未定位（变异测试发现，排查过程见当次运行记录）。
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261202-010/design.md`（修改文件）：行 +27 −11
+    - + 两个编号均经 `atb show` 核验真实存在（2026-12-02）：
+    - + - **缺陷根源：REQ-20261127-001**（定时任务升级为自动化变异测试）——变异判定口径把窗口内合入的全部 scripts/tests 变更都当作「当日新行为的验收用例」，未区分「装配迁移改写的历史回归用例」；提单归属只认文件名单号与方法名索引，未利用合入提交主题，导致本单引入来源被自动写成「未定位」。
+    - + - **触发源：REQ-20261130-004**（支持定时任务立即运行）——其 test 提交 2b524e25（2026-12-01 02:42 合入 dev）把 batch-receipt.test.mjs 等一批既有用例迁移到 litenvi 内存世界装配（只改 scripts/tests/，输入/预期/断言不变），合入变异窗口后触发上述误判，看板据此自动登记本 Bug。
+    - + - 用例原始出处：BUG-20260919-001（2026-09-19 由提交 1ac5d985 修复「已终止批次被在途回执复活」并留下回归用例；该条目没有 test-cases.md，方法名索引也无法命中，是归属缺口的另一成因）。
+    - + 问题链条（涉及 scripts/lib/cron-tasks.mjs）：
+    - + 
+    - + 1. **变异阶段怎么工作**（f_runMutationPhase）：取任务时区昨日 0 点前最后一个 dev 提交为基线（本单即 c47c9d4），把窗口内各提交的 scripts/tests/ 变更检出到基线工作区，逐文件跑 node --test 复验；断言失败=没问题，三轮全绿=「稳定跑绿」自动提 Bug（f_ensureMutationBug），且任一稳定跑绿都使整次运行失败（f_mutationOk 只认全部 'failed'）。
+    - + 2. **口径的隐含假设被迁移打破**：该流程假设「窗口合入的用例=验收当日合入实现的新用例」。REQ-20261130-004 的迁移提交不满足假设——它合入的 batch-receipt.test.mjs（SC-BATCH-47~51）是历史回归用例的装配改写，其验证的「终止后补交回执不复活」守卫 2026-09-19 已实现（1ac5d985）并在基线就存在。基线跑绿是必然结果，与用例质量无关；框架没有「用例集是否新增」的判定，只能误判为稳定跑绿。
+    - + 3. **归属链两条路都断**（f_attributeFailure）：文件名 batch-receipt.test.mjs 不含单号；方法名索引的键是各条目 test-cases.md code-ref-js 引用块的 method 字段（具名测试函数名），而提单时拿到的名字是 TAP 输出的用例标题，两者永不相等；源条目 BUG-20260919-001 又没有 test-cases.md。于是 itemId=null，README 写「未定位」。
+    - + 4. **放大效应**：每次大规模装配迁移合入，次日变异阶段会成批提误报 Bug（本次运行 3 个：BUG-20261202-008/009/010；前一日 3 个：BUG-20261201-010/011/014），并把整次运行误判失败，淹没真实跑绿信号。
+    - + 5. **对「用例没有验证到对应实现」的反证**：SC-BATCH-47 的断言直接绑定守卫——守卫缺失时 finishRun 收尾按 remaining>0 会把 finished 改写回 running，「批次保持 finished、abortRequested/aborted 不被改写、currentRunId 清空、队首解析不命中、无实施锁」这些断言必失败；该行为历史上按先红后绿修出。用例有效，问题在框架判定与归属。
+    - + 
+    - + 修复 scripts/lib/cron-tasks.mjs（项目自有看板框架的纯逻辑修订）：
+    - + 1. **区分迁移回归用例**：检出候选时框架已逐提交遍历窗口变更——顺带记录每个文件窗口版本的用例标题集合，与基线版本比较：
+    - +    - 文件在基线已存在且标题集合不变（纯装配改写）→ 复验跑绿记「迁移跑绿（预期）」类状态，f_mutationOk 视为通过，不提 Bug，运行不因此失败；
+    - +    - 标题集合有新增（含整文件新增）→ 维持现口径：三轮全绿判「稳定跑绿」提 Bug，运行失败。
+    - + 2. **归属兜底**：提单前若 entry.itemId 为空，解析窗口内把该文件带入核验的提交主题中的 REQ-/BUG- 编号（如 2b524e25 的主题 → REQ-20261130-004），经条目清单核验存在后写进引入来源与归属；全部无效才保留「未定位（排查过程：…）」。
+    - + 3. **口径回补**：REQ-20261127-001 README 的判定口径（「变异测试有断言成功的用例这次运行就算失败」）需按上述区分同步修订。该文档属他人条目，交人工确认后随本单开发一并修订或另行处理，分析阶段不代改。
+    - + 
+    - + **开源选型（REQ-20260909-015）**：无合适开源库可复用——本单是对项目自有看板框架（cron-tasks.mjs）既有判定与归属逻辑的行为修订，属自研范围；理由：引用了项目自身代码，引入外部依赖的成本高于自研修改。未使用开源库，不创建 licenses.md。
+    - + 
+    - + 
+    - + - **标题集合判定的边界**：若迁移改写同时改弱了断言但用例标题不变，本规则不设防——依赖 REQ-20261130-004 的迁移契约（「用例的输入、预期与断言不随装配变化」）。更强的保证（迁移提交逐用例比对断言）成本高，作为流程约束交迁移类提交评审把关，不在本单自动化范围。
+    - + - **窗口归属口径不变**：仍按 reflog 引用推进时刻归属，基线取昨日 0 点前最后提交；提交日期早于合入日期不影响归属。
+    - + - **存量误报不追溯**：BUG-20261201-010/011/014、BUG-20261202-008/009 等已提误报 Bug 由人工甄别关闭；框架修复只保证不再新增同类误报。
+    - + - **纯测试新文件仍会提单**：窗口内首次出现的用例文件跑绿仍判稳定跑绿——符合预期（新增用例跑绿说明未验证到实现，这正是变异测试要抓的）。
+    - + - **禁止改用例凑结论**：SC-BATCH-47 用例有效，不得通过修改或弱化该用例让提单消失。
+    - − 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
+
+## 本次合回的文件
+
+- `scripts/lib/cron-tasks.mjs`
+- `scripts/tests/ui/tasks/cron-migration-bug-20261202-010.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261202-010/README.md`
+- `agent-team-board/data/bugs/BUG-20261202-010/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261202-010","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"5bd4d8f","subject":"doc: 定时任务变异测试跑绿：SC-BATCH-47 终止后补交 reported 回执：回执照常落账，批次保持 finished 终态不复活 BUG-20261202-010","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-010/README.md","status":"M","lines":{"added":["- 引入来源：REQ-20261127-001（变异判定口径缺陷，本单修复对象）与 REQ-20261130-004（测试装配迁移合入触发误报）；两个编号均经 \u0060atb show\u0060 核验真实存在","## 问题现象","### 看板自动登记的原始事实（运行 cr-mx5mo02y-zgs0）","","- 基线提交：c47c9d4d3693f475f1660dfdd8cce7e3811908b8（2026-11-30 23:10:40 +0800，昨日 0 点前 dev 最后提交）","- 自动登记的引入来源：未定位（变异测试发现，排查过程见当次运行记录）。","### 人工核实结论（本单分析补充）","「用例没有验证到对应实现」这一判定对本用例不成立，属变异框架误报；真实缺陷在变异判定与提单归属逻辑（scripts/lib/cron-tasks.mjs）：","","1. 该文件在变异窗口内的唯一变更来自提交 2b524e25（REQ-20261130-004 的 test 提交，2026-12-01 02:42 合入），只改 scripts/tests/ 下文件——是把既有用例从真实盘装配迁移到 litenvi 内存世界的纯装配改写（文件头注明「用例的输入、预期与断言不随装配变化」），没有带来任何实现变更。","2. 用例验证的「已终止批次不被在途回执复活」行为由 BUG-20260919-001 于 2026-09-19 实现（提交 1ac5d985），远早于基线 c47c9d4：基线版 scripts/lib/batch.mjs 已含该守卫，基线版 batch-receipt.test.mjs 已含同名同断言的 SC-BATCH-47。用例在基线跑绿是预期结果，不代表用例失效。","3. 用例本身有效：SC-BATCH-47 的断言直接绑定守卫行为（回执后批次保持 finished、abortRequested/aborted 不被改写、currentRunId 清空、不重回未结束队列、不重新占实施锁）——守卫若缺失，finishRun 收尾按 remaining>0 会把 finished 改写回 running，这些断言必失败。该行为历史上即按「先红后绿」修出（BUG-20260919-001）。","4. 连带影响：同一次运行对同批迁移的其他文件也自动提了同类 Bug（BUG-20261202-008、BUG-20261202-009），前一日运行提了 BUG-20261201-010/011/014——迁移回归用例被误判会成批产生误报，并把整次运行误判为失败，淹没真实跑绿信号。","5. 提单引入来源写「未定位」，不符合 REQ-20261127-001 自身口径「引入来源写带来这条用例或这次断言变更的条目」——本次可从合入提交主题（test: 支持定时任务立即运行 REQ-20261130-004）直接定位。归属失败的机制见 design.md 根因分析。","","以下步骤已在分析中用内存夹具实际复现（见 test-cases.md SC-B47-01/02）；真实看板 2026-12-02T04:30 的运行 cr-mx5mo02y-zgs0 即为实例，账本可复核（agent-team-board/runtime/cron/runs.json，仅本地留存）。","1. 准备环境与数据：项目 dev 分支，基线提交 c47c9d4（任务时区昨日 0 点前最后一个提交）已包含 batch-receipt.test.mjs（含 SC-BATCH-47）与守卫实现（scripts/lib/batch.mjs）。","2. 昨日窗口内合入一个只改 scripts/tests/ 下文件的纯装配迁移提交（真实实例：2b524e25，REQ-20261130-004），不改动任何实现文件。","3. 从真实入口触发：次日 04:30 定时任务「每天自动化测试」先跑全量 npm test，再进入变异阶段——把窗口内测试变更检出到基线工作区，对 batch-receipt.test.mjs 执行 node --test，首轮加最多两次复跑。","4. 记录出现问题的位置及结果：三轮全绿被记为「稳定跑绿」（mutation.results[].status='stable-green'）→ 自动新建本 Bug 且引入来源写「未定位」→ 变异阶段判不通过 → 整次运行 status='failed'。","5. 复现要点：基线上用例验证的行为必须已实现（守卫早已存在），且窗口内该文件变更不伴随实现变更——这正是「迁移回归用例」的判定特征；两者缺一，本现象不出现。","","## 预期行为","","### EXPECT-01 装配迁移（用例集不变）的回归用例跑绿：不判问题、不提单、不拖垮运行","","- 判定特征：窗口内合入的用例文件在基线已存在，且合入版本没有新增用例（用例标题集合与基线版本一致，属装配/迁移改写）。","- 预期：复验跑绿（含三轮全绿）时，该文件结果不得记为「稳定跑绿」问题状态，不得据此自动提 Bug；当本次变异没有其他问题信号（无新增用例跑绿、无不稳定、无未核验）时，变异阶段按通过处理，本次运行不因变异阶段失败。","- 可观测口径：变异记录与看板能把这类结果与「稳定跑绿」区分开（如「迁移跑绿（预期）」类状态），且该文件仍被实际复验，不是静默跳过。","","### EXPECT-02 新增用例跑绿仍按问题处理（修正不得放过真问题）","","- 判定特征：窗口内为某文件新增了用例（基线版本没有该用例标题，包括整个文件新增），复验三轮全绿。","- 预期：仍判「稳定跑绿」，自动提 Bug，本次运行失败——REQ-20261127-001 既有口径不变。","","### EXPECT-03 稳定跑绿提单的引入来源按合入提交主题定位","","- 预期：提单时文件名不含单号、方法名索引未命中时，框架应取窗口内把该文件带入核验的提交主题中的 REQ-/BUG- 编号，核验条目真实存在后写进引入来源与提单归属（本单场景应定位到 REQ-20261130-004）；确实找不到可核验编号时才写「未定位（排查过程：…）」。","","### EXPECT-04 本单甄别结论与修复边界","","- SC-BATCH-47 用例本身有效，不需要、也不得通过修改该用例来让变异提单消失；本单修复对象是 scripts/lib/cron-tasks.mjs 的变异判定与提单归属逻辑。","- 修复后，同批迁移文件场景（BUG-20261202-008/009 等）不再重复误报；已提的存量误报 Bug 由人工甄别关闭，不由本单自动处理。","","## 验收说明","","1. 可执行验收：test-cases.md 登记 SC-B47-01 / SC-B47-02 两条红灯用例（scripts/tests/ui/tasks/cron-migration-bug-20261202-010.test.mjs），开发实现修复后转绿；护栏用例（新增用例跑绿仍提单）保持通过；该文件 lint 0 错误 0 警告。","2. 相关既有用例无回归：scripts/tests/ui/tasks/cron-mutation-req-20261127-001.test.mjs（SC-MUT-01~06）继续通过（按 litenvi 策略跑本单相关用例，不以全量覆盖率为准）。","3. 人工验收：下一次定时变异测试对纯迁移合入不再提 Bug、运行不因迁移跑绿而失败；对新增用例跑绿仍正常提 Bug 且引入来源可定位到条目。","4. 本单为定时任务框架逻辑缺陷，不涉及界面改动，无 UI 验收项。"],"removed":["## 现象","- 基线提交：c47c9d4d3693f475f1660dfdd8cce7e3811908b8","引入来源：未定位（变异测试发现，排查过程见当次运行记录）。","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":3,"rows":[{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"ctx","t":"- 创建：2026-12-02T04:40:42.045Z"},{"k":"add","t":"- 引入来源：REQ-20261127-001（变异判定口径缺陷，本单修复对象）与 REQ-20261130-004（测试装配迁移合入触发误报）；两个编号均经 \u0060atb show\u0060 核验真实存在"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"add","t":"### 看板自动登记的原始事实（运行 cr-mx5mo02y-zgs0）"},{"k":"add","t":""},{"k":"ctx","t":"- 来源：定时任务变异测试自动登记（REQ-20261127-001）"},{"k":"ctx","t":"看板定时任务「每天自动化测试」在 2026-12-02T04:30:00.000Z 的变异测试中，昨日合入的用例在昨日 0 点基线上复验三次全部通过——用例没有验证到当日合入的实现，由看板自动登记。"},{"k":"ctx","t":""},{"k":"ctx","t":"- 用例名：SC-BATCH-47 终止后补交 reported 回执：回执照常落账，批次保持 finished 终态不复活"},{"k":"ctx","t":"- 所在测试文件：scripts/tests/bin/batch/batch-receipt.test.mjs"},{"k":"ctx","t":"- 执行次数与结果：首轮及 2 次复跑均断言成功（稳定跑绿，未验证到对应实现）"},{"k":"del","t":"- 基线提交：c47c9d4d3693f475f1660dfdd8cce7e3811908b8"},{"k":"add","t":"- 基线提交：c47c9d4d3693f475f1660dfdd8cce7e3811908b8（2026-11-30 23:10:40 +0800，昨日 0 点前 dev 最后提交）"},{"k":"ctx","t":"- 当次运行：cr-mx5mo02y-zgs0 · 触发 2026-12-02T04:30:00.000Z · 耗时 362413ms"},{"k":"ctx","t":"- 结果摘要：npm test 失败（保留 51 条失败用例 · 排除 0 条预期红灯）；输出过长已截断（保存前 120000 字符），通过/失败总数未知；第 1 轮重跑未取得结果：相关用例按仍失败处理；第 2 轮重跑未取得结果：相关用例按仍失败处理"},{"k":"add","t":"- 自动登记的引入来源：未定位（变异测试发现，排查过程见当次运行记录）。"},{"k":"ctx","t":""},{"k":"del","t":"引入来源：未定位（变异测试发现，排查过程见当次运行记录）。"},{"k":"add","t":"### 人工核实结论（本单分析补充）"},{"k":"ctx","t":""},{"k":"add","t":"「用例没有验证到对应实现」这一判定对本用例不成立，属变异框架误报；真实缺陷在变异判定与提单归属逻辑（scripts/lib/cron-tasks.mjs）："},{"k":"add","t":""},{"k":"add","t":"1. 该文件在变异窗口内的唯一变更来自提交 2b524e25（REQ-20261130-004 的 test 提交，2026-12-01 02:42 合入），只改 scripts/tests/ 下文件——是把既有用例从真实盘装配迁移到 litenvi 内存世界的纯装配改写（文件头注明「用例的输入、预期与断言不随装配变化」），没有带来任何实现变更。"},{"k":"add","t":"2. 用例验证的「已终止批次不被在途回执复活」行为由 BUG-20260919-001 于 2026-09-19 实现（提交 1ac5d985），远早于基线 c47c9d4：基线版 scripts/lib/batch.mjs 已含该守卫，基线版 batch-receipt.test.mjs 已含同名同断言的 SC-BATCH-47。用例在基线跑绿是预期结果，不代表用例失效。"},{"k":"add","t":"3. 用例本身有效：SC-BATCH-47 的断言直接绑定守卫行为（回执后批次保持 finished、abortRequested/aborted 不被改写、currentRunId 清空、不重回未结束队列、不重新占实施锁）——守卫若缺失，finishRun 收尾按 remaining>0 会把 finished 改写回 running，这些断言必失败。该行为历史上即按「先红后绿」修出（BUG-20260919-001）。"},{"k":"add","t":"4. 连带影响：同一次运行对同批迁移的其他文件也自动提了同类 Bug（BUG-20261202-008、BUG-20261202-009），前一日运行提了 BUG-20261201-010/011/014——迁移回归用例被误判会成批产生误报，并把整次运行误判为失败，淹没真实跑绿信号。"},{"k":"add","t":"5. 提单引入来源写「未定位」，不符合 REQ-20261127-001 自身口径「引入来源写带来这条用例或这次断言变更的条目」——本次可从合入提交主题（test: 支持定时任务立即运行 REQ-20261130-004）直接定位。归属失败的机制见 design.md 根因分析。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"以下步骤已在分析中用内存夹具实际复现（见 test-cases.md SC-B47-01/02）；真实看板 2026-12-02T04:30 的运行 cr-mx5mo02y-zgs0 即为实例，账本可复核（agent-team-board/runtime/cron/runs.json，仅本地留存）。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"1. 准备环境与数据：项目 dev 分支，基线提交 c47c9d4（任务时区昨日 0 点前最后一个提交）已包含 batch-receipt.test.mjs（含 SC-BATCH-47）与守卫实现（scripts/lib/batch.mjs）。"},{"k":"add","t":"2. 昨日窗口内合入一个只改 scripts/tests/ 下文件的纯装配迁移提交（真实实例：2b524e25，REQ-20261130-004），不改动任何实现文件。"},{"k":"add","t":"3. 从真实入口触发：次日 04:30 定时任务「每天自动化测试」先跑全量 npm test，再进入变异阶段——把窗口内测试变更检出到基线工作区，对 batch-receipt.test.mjs 执行 node --test，首轮加最多两次复跑。"},{"k":"add","t":"4. 记录出现问题的位置及结果：三轮全绿被记为「稳定跑绿」（mutation.results[].status='stable-green'）→ 自动新建本 Bug 且引入来源写「未定位」→ 变异阶段判不通过 → 整次运行 status='failed'。"},{"k":"add","t":"5. 复现要点：基线上用例验证的行为必须已实现（守卫早已存在），且窗口内该文件变更不伴随实现变更——这正是「迁移回归用例」的判定特征；两者缺一，本现象不出现。"},{"k":"add","t":""},{"k":"add","t":"## 预期行为"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-01 装配迁移（用例集不变）的回归用例跑绿：不判问题、不提单、不拖垮运行"},{"k":"add","t":""},{"k":"add","t":"- 判定特征：窗口内合入的用例文件在基线已存在，且合入版本没有新增用例（用例标题集合与基线版本一致，属装配/迁移改写）。"},{"k":"add","t":"- 预期：复验跑绿（含三轮全绿）时，该文件结果不得记为「稳定跑绿」问题状态，不得据此自动提 Bug；当本次变异没有其他问题信号（无新增用例跑绿、无不稳定、无未核验）时，变异阶段按通过处理，本次运行不因变异阶段失败。"},{"k":"add","t":"- 可观测口径：变异记录与看板能把这类结果与「稳定跑绿」区分开（如「迁移跑绿（预期）」类状态），且该文件仍被实际复验，不是静默跳过。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 新增用例跑绿仍按问题处理（修正不得放过真问题）"},{"k":"add","t":""},{"k":"add","t":"- 判定特征：窗口内为某文件新增了用例（基线版本没有该用例标题，包括整个文件新增），复验三轮全绿。"},{"k":"add","t":"- 预期：仍判「稳定跑绿」，自动提 Bug，本次运行失败——REQ-20261127-001 既有口径不变。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-03 稳定跑绿提单的引入来源按合入提交主题定位"},{"k":"add","t":""},{"k":"add","t":"- 预期：提单时文件名不含单号、方法名索引未命中时，框架应取窗口内把该文件带入核验的提交主题中的 REQ-/BUG- 编号，核验条目真实存在后写进引入来源与提单归属（本单场景应定位到 REQ-20261130-004）；确实找不到可核验编号时才写「未定位（排查过程：…）」。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-04 本单甄别结论与修复边界"},{"k":"add","t":""},{"k":"add","t":"- SC-BATCH-47 用例本身有效，不需要、也不得通过修改该用例来让变异提单消失；本单修复对象是 scripts/lib/cron-tasks.mjs 的变异判定与提单归属逻辑。"},{"k":"add","t":"- 修复后，同批迁移文件场景（BUG-20261202-008/009 等）不再重复误报；已提的存量误报 Bug 由人工甄别关闭，不由本单自动处理。"},{"k":"add","t":""},{"k":"add","t":"## 验收说明"},{"k":"add","t":""},{"k":"add","t":"1. 可执行验收：test-cases.md 登记 SC-B47-01 / SC-B47-02 两条红灯用例（scripts/tests/ui/tasks/cron-migration-bug-20261202-010.test.mjs），开发实现修复后转绿；护栏用例（新增用例跑绿仍提单）保持通过；该文件 lint 0 错误 0 警告。"},{"k":"add","t":"2. 相关既有用例无回归：scripts/tests/ui/tasks/cron-mutation-req-20261127-001.test.mjs（SC-MUT-01~06）继续通过（按 litenvi 策略跑本单相关用例，不以全量覆盖率为准）。"},{"k":"add","t":"3. 人工验收：下一次定时变异测试对纯迁移合入不再提 Bug、运行不因迁移跑绿而失败；对新增用例跑绿仍正常提 Bug 且引入来源可定位到条目。"},{"k":"add","t":"4. 本单为定时任务框架逻辑缺陷，不涉及界面改动，无 UI 验收项。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261202-010/design.md","status":"M","lines":{"added":["两个编号均经 \u0060atb show\u0060 核验真实存在（2026-12-02）：","- **缺陷根源：REQ-20261127-001**（定时任务升级为自动化变异测试）——变异判定口径把窗口内合入的全部 scripts/tests 变更都当作「当日新行为的验收用例」，未区分「装配迁移改写的历史回归用例」；提单归属只认文件名单号与方法名索引，未利用合入提交主题，导致本单引入来源被自动写成「未定位」。","- **触发源：REQ-20261130-004**（支持定时任务立即运行）——其 test 提交 2b524e25（2026-12-01 02:42 合入 dev）把 batch-receipt.test.mjs 等一批既有用例迁移到 litenvi 内存世界装配（只改 scripts/tests/，输入/预期/断言不变），合入变异窗口后触发上述误判，看板据此自动登记本 Bug。","- 用例原始出处：BUG-20260919-001（2026-09-19 由提交 1ac5d985 修复「已终止批次被在途回执复活」并留下回归用例；该条目没有 test-cases.md，方法名索引也无法命中，是归属缺口的另一成因）。","问题链条（涉及 scripts/lib/cron-tasks.mjs）：","","1. **变异阶段怎么工作**（f_runMutationPhase）：取任务时区昨日 0 点前最后一个 dev 提交为基线（本单即 c47c9d4），把窗口内各提交的 scripts/tests/ 变更检出到基线工作区，逐文件跑 node --test 复验；断言失败=没问题，三轮全绿=「稳定跑绿」自动提 Bug（f_ensureMutationBug），且任一稳定跑绿都使整次运行失败（f_mutationOk 只认全部 'failed'）。","2. **口径的隐含假设被迁移打破**：该流程假设「窗口合入的用例=验收当日合入实现的新用例」。REQ-20261130-004 的迁移提交不满足假设——它合入的 batch-receipt.test.mjs（SC-BATCH-47~51）是历史回归用例的装配改写，其验证的「终止后补交回执不复活」守卫 2026-09-19 已实现（1ac5d985）并在基线就存在。基线跑绿是必然结果，与用例质量无关；框架没有「用例集是否新增」的判定，只能误判为稳定跑绿。","3. **归属链两条路都断**（f_attributeFailure）：文件名 batch-receipt.test.mjs 不含单号；方法名索引的键是各条目 test-cases.md code-ref-js 引用块的 method 字段（具名测试函数名），而提单时拿到的名字是 TAP 输出的用例标题，两者永不相等；源条目 BUG-20260919-001 又没有 test-cases.md。于是 itemId=null，README 写「未定位」。","4. **放大效应**：每次大规模装配迁移合入，次日变异阶段会成批提误报 Bug（本次运行 3 个：BUG-20261202-008/009/010；前一日 3 个：BUG-20261201-010/011/014），并把整次运行误判失败，淹没真实跑绿信号。","5. **对「用例没有验证到对应实现」的反证**：SC-BATCH-47 的断言直接绑定守卫——守卫缺失时 finishRun 收尾按 remaining>0 会把 finished 改写回 running，「批次保持 finished、abortRequested/aborted 不被改写、currentRunId 清空、队首解析不命中、无实施锁」这些断言必失败；该行为历史上按先红后绿修出。用例有效，问题在框架判定与归属。","","修复 scripts/lib/cron-tasks.mjs（项目自有看板框架的纯逻辑修订）：","1. **区分迁移回归用例**：检出候选时框架已逐提交遍历窗口变更——顺带记录每个文件窗口版本的用例标题集合，与基线版本比较：","   - 文件在基线已存在且标题集合不变（纯装配改写）→ 复验跑绿记「迁移跑绿（预期）」类状态，f_mutationOk 视为通过，不提 Bug，运行不因此失败；","   - 标题集合有新增（含整文件新增）→ 维持现口径：三轮全绿判「稳定跑绿」提 Bug，运行失败。","2. **归属兜底**：提单前若 entry.itemId 为空，解析窗口内把该文件带入核验的提交主题中的 REQ-/BUG- 编号（如 2b524e25 的主题 → REQ-20261130-004），经条目清单核验存在后写进引入来源与归属；全部无效才保留「未定位（排查过程：…）」。","3. **口径回补**：REQ-20261127-001 README 的判定口径（「变异测试有断言成功的用例这次运行就算失败」）需按上述区分同步修订。该文档属他人条目，交人工确认后随本单开发一并修订或另行处理，分析阶段不代改。","","**开源选型（REQ-20260909-015）**：无合适开源库可复用——本单是对项目自有看板框架（cron-tasks.mjs）既有判定与归属逻辑的行为修订，属自研范围；理由：引用了项目自身代码，引入外部依赖的成本高于自研修改。未使用开源库，不创建 licenses.md。","","","- **标题集合判定的边界**：若迁移改写同时改弱了断言但用例标题不变，本规则不设防——依赖 REQ-20261130-004 的迁移契约（「用例的输入、预期与断言不随装配变化」）。更强的保证（迁移提交逐用例比对断言）成本高，作为流程约束交迁移类提交评审把关，不在本单自动化范围。","- **窗口归属口径不变**：仍按 reflog 引用推进时刻归属，基线取昨日 0 点前最后提交；提交日期早于合入日期不影响归属。","- **存量误报不追溯**：BUG-20261201-010/011/014、BUG-20261202-008/009 等已提误报 Bug 由人工甄别关闭；框架修复只保证不再新增同类误报。","- **纯测试新文件仍会提单**：窗口内首次出现的用例文件跑绿仍判稳定跑绿——符合预期（新增用例跑绿说明未验证到实现，这正是变异测试要抓的）。","- **禁止改用例凑结论**：SC-BATCH-47 用例有效，不得通过修改或弱化该用例让提单消失。"],"removed":["本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 引入来源（源单）"},{"k":"ctx","t":""},{"k":"del","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":"两个编号均经 \u0060atb show\u0060 核验真实存在（2026-12-02）："},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"add","t":"- **缺陷根源：REQ-20261127-001**（定时任务升级为自动化变异测试）——变异判定口径把窗口内合入的全部 scripts/tests 变更都当作「当日新行为的验收用例」，未区分「装配迁移改写的历史回归用例」；提单归属只认文件名单号与方法名索引，未利用合入提交主题，导致本单引入来源被自动写成「未定位」。"},{"k":"add","t":"- **触发源：REQ-20261130-004**（支持定时任务立即运行）——其 test 提交 2b524e25（2026-12-01 02:42 合入 dev）把 batch-receipt.test.mjs 等一批既有用例迁移到 litenvi 内存世界装配（只改 scripts/tests/，输入/预期/断言不变），合入变异窗口后触发上述误判，看板据此自动登记本 Bug。"},{"k":"add","t":"- 用例原始出处：BUG-20260919-001（2026-09-19 由提交 1ac5d985 修复「已终止批次被在途回执复活」并留下回归用例；该条目没有 test-cases.md，方法名索引也无法命中，是归属缺口的另一成因）。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"问题链条（涉及 scripts/lib/cron-tasks.mjs）："},{"k":"add","t":""},{"k":"add","t":"1. **变异阶段怎么工作**（f_runMutationPhase）：取任务时区昨日 0 点前最后一个 dev 提交为基线（本单即 c47c9d4），把窗口内各提交的 scripts/tests/ 变更检出到基线工作区，逐文件跑 node --test 复验；断言失败=没问题，三轮全绿=「稳定跑绿」自动提 Bug（f_ensureMutationBug），且任一稳定跑绿都使整次运行失败（f_mutationOk 只认全部 'failed'）。"},{"k":"add","t":"2. **口径的隐含假设被迁移打破**：该流程假设「窗口合入的用例=验收当日合入实现的新用例」。REQ-20261130-004 的迁移提交不满足假设——它合入的 batch-receipt.test.mjs（SC-BATCH-47~51）是历史回归用例的装配改写，其验证的「终止后补交回执不复活」守卫 2026-09-19 已实现（1ac5d985）并在基线就存在。基线跑绿是必然结果，与用例质量无关；框架没有「用例集是否新增」的判定，只能误判为稳定跑绿。"},{"k":"add","t":"3. **归属链两条路都断**（f_attributeFailure）：文件名 batch-receipt.test.mjs 不含单号；方法名索引的键是各条目 test-cases.md code-ref-js 引用块的 method 字段（具名测试函数名），而提单时拿到的名字是 TAP 输出的用例标题，两者永不相等；源条目 BUG-20260919-001 又没有 test-cases.md。于是 itemId=null，README 写「未定位」。"},{"k":"add","t":"4. **放大效应**：每次大规模装配迁移合入，次日变异阶段会成批提误报 Bug（本次运行 3 个：BUG-20261202-008/009/010；前一日 3 个：BUG-20261201-010/011/014），并把整次运行误判失败，淹没真实跑绿信号。"},{"k":"add","t":"5. **对「用例没有验证到对应实现」的反证**：SC-BATCH-47 的断言直接绑定守卫——守卫缺失时 finishRun 收尾按 remaining>0 会把 finished 改写回 running，「批次保持 finished、abortRequested/aborted 不被改写、currentRunId 清空、队首解析不命中、无实施锁」这些断言必失败；该行为历史上按先红后绿修出。用例有效，问题在框架判定与归属。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"修复 scripts/lib/cron-tasks.mjs（项目自有看板框架的纯逻辑修订）："},{"k":"ctx","t":""},{"k":"add","t":"1. **区分迁移回归用例**：检出候选时框架已逐提交遍历窗口变更——顺带记录每个文件窗口版本的用例标题集合，与基线版本比较："},{"k":"add","t":"   - 文件在基线已存在且标题集合不变（纯装配改写）→ 复验跑绿记「迁移跑绿（预期）」类状态，f_mutationOk 视为通过，不提 Bug，运行不因此失败；"},{"k":"add","t":"   - 标题集合有新增（含整文件新增）→ 维持现口径：三轮全绿判「稳定跑绿」提 Bug，运行失败。"},{"k":"add","t":"2. **归属兜底**：提单前若 entry.itemId 为空，解析窗口内把该文件带入核验的提交主题中的 REQ-/BUG- 编号（如 2b524e25 的主题 → REQ-20261130-004），经条目清单核验存在后写进引入来源与归属；全部无效才保留「未定位（排查过程：…）」。"},{"k":"add","t":"3. **口径回补**：REQ-20261127-001 README 的判定口径（「变异测试有断言成功的用例这次运行就算失败」）需按上述区分同步修订。该文档属他人条目，交人工确认后随本单开发一并修订或另行处理，分析阶段不代改。"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：无合适开源库可复用——本单是对项目自有看板框架（cron-tasks.mjs）既有判定与归属逻辑的行为修订，属自研范围；理由：引用了项目自身代码，引入外部依赖的成本高于自研修改。未使用开源库，不创建 licenses.md。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- **标题集合判定的边界**：若迁移改写同时改弱了断言但用例标题不变，本规则不设防——依赖 REQ-20261130-004 的迁移契约（「用例的输入、预期与断言不随装配变化」）。更强的保证（迁移提交逐用例比对断言）成本高，作为流程约束交迁移类提交评审把关，不在本单自动化范围。"},{"k":"add","t":"- **窗口归属口径不变**：仍按 reflog 引用推进时刻归属，基线取昨日 0 点前最后提交；提交日期早于合入日期不影响归属。"},{"k":"add","t":"- **存量误报不追溯**：BUG-20261201-010/011/014、BUG-20261202-008/009 等已提误报 Bug 由人工甄别关闭；框架修复只保证不再新增同类误报。"},{"k":"add","t":"- **纯测试新文件仍会提单**：窗口内首次出现的用例文件跑绿仍判稳定跑绿——符合预期（新增用例跑绿说明未验证到实现，这正是变异测试要抓的）。"},{"k":"add","t":"- **禁止改用例凑结论**：SC-BATCH-47 用例有效，不得通过修改或弱化该用例让提单消失。"}]}]}}],"entryFields":[]},{"short":"2d00599","subject":"test: 定时任务变异测试跑绿：SC-BATCH-47 终止后补交 reported 回执：回执照常落账，批次保持 finished 终态不复活 BUG-20261202-010","config":[],"tests":[{"path":"scripts/tests/ui/tasks/cron-migration-bug-20261202-010.test.mjs","status":"A","added":["SC-B47-01 装配迁移（用例集不变）三轮跑绿：不提 Bug、运行不判失败","SC-B47-02 稳定跑绿提单：引入来源按合入提交主题定位到条目","护栏 窗口内为既有文件新增用例跑绿仍判稳定跑绿提单"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["import assert from 'node:assert/strict';","import { register } from 'node:module';","import { after, test } from 'node:test';","import { expect } from '@playwright/test';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import liteTimer from 'litenvi-node/lite-timer.mjs';","import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';","","// BUG-20261202-010：变异测试把「仅装配迁移（用例集不变）」的合入用例误判为稳定跑绿并自动","// 提 Bug，整次运行被误判失败；提单引入来源也无法定位。本文件核验修正后的口径：迁移回归用例","// 跑绿不提单不判失败、新增用例跑绿仍提单、引入来源从合入提交主题定位。","// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）","const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;","const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;","register('data:text/javascript,' + encodeURIComponent(\u0060","export async function load(url, context, next) {","  const result = await next(url, context);","  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };","  return result;","}\u0060), { parentURL: import.meta.url });","","const f_originalTick = process.env.ATB_CRON_TICK_MS;","after(() => {","  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;","});","process.env.ATB_CRON_TICK_MS = '100';","","// 场景文件路径刻意不含条目编号：归属只能靠合入提交主题里的单号（BUG-20261202-010 核心缺口）","const f_FILE = 'scripts/tests/sort-display.test.mjs';","const f_RUNS = i_BOARD_ROOT + '/runtime/cron/runs.json';","const f_BUGS = i_BOARD_ROOT + '/data/bugs';","const f_ITEM = 'REQ-20261101-003';","const f_CASE_A = 'SC-ORDER 排序遵循更新时间';","const f_CASE_B = 'SC-ORDER 边界保持稳定';","const f_TAP_A = \u0060TAP version 13\\nok 1 - ${f_CASE_A}\\n# tests 1\\n# pass 1\\n# fail 0\\n\u0060;","const f_TAP_AB = \u0060TAP version 13\\nok 1 - ${f_CASE_A}\\nok 2 - ${f_CASE_B}\\n# tests 2\\n# pass 2\\n# fail 0\\n\u0060;","","const f_BASE_CONTENT = \u0060import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\n\\n// 基线版本：单一回归用例（旧装配）\\ntest('${f_CASE_A}', () => { assert.equal(1, 1); });\\n\u0060;","const f_MIGRATED_CONTENT = \u0060import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\n\\n// 迁移版本：装配改写，用例标题与断言不变\\ntest('${f_CASE_A}', () => { assert.equal(1, 1); });\\n\u0060;","const f_EXTENDED_CONTENT = \u0060import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\n\\ntest('${f_CASE_A}', () => { assert.equal(1, 1); });\\ntest('${f_CASE_B}', () => { assert.equal(1, 1); });\\n\u0060;","","function f_git(git, args) {","  const result = git.i_run(args);","  if (result.status !== 0) throw new Error('内存 Git 装配失败：' + result.stderr);","  return result.stdout.trim();","}","","// mode='migrate'：基线已含用例、窗口内仅装配改写（用例集不变）；mode='new-file'：窗口内新增","// 整个文件；mode='add-case'：窗口内为既有文件新增用例。合入提交主题都带条目编号。","async function f_fixture(t, mode) {","  const baselineTime = Date.parse('2026-11-24T15:59:00Z');","  liteTimer.t_mock({ now: baselineTime });","  t.after(() => liteTimer.t_unmock());","  const attempts = [];","  const windowContent = mode === 'add-case' ? f_EXTENDED_CONTENT : (mode === 'migrate' ? f_MIGRATED_CONTENT : f_BASE_CONTENT);","  const windowTap = mode === 'add-case' ? f_TAP_AB : f_TAP_A;","  const windowSubject = mode === 'new-file' ? \u0060test: 排序行为 ${f_ITEM}\u0060","    : (mode === 'add-case' ? \u0060test: 排序新增边界用例 ${f_ITEM}\u0060 : \u0060test: 排序装配迁移 ${f_ITEM}\u0060);","  const f = await i_openBoard(t, i_boardData({","    items: [i_item(3, { id: f_ITEM, title: '排序校验', status: 'done' })],","    gitChanges: ['?? ' + f_FILE],","    setup: async ({ fs, git }) => {","      if (mode !== 'new-file') {","        // 基线（昨日 0 点前）已提交该用例文件：迁移/加例场景的公共前置","        fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, f_BASE_CONTENT);","        f_git(git, ['add', f_FILE]);","        f_git(git, ['commit', '-m', 'chore: 基线排序回归用例']);","      }","      f_git(git, ['switch', '-c', 'layout']);","      fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, windowContent);","      f_git(git, ['add', f_FILE]);","      f_git(git, ['commit', '-m', windowSubject]);","      await liteTimer.t_advanceMs(120_000); // 推进到上海时区昨日 0 点后：合入落进变异窗口","      f_git(git, ['switch', 'dev']);","      f_git(git, ['merge', '--ff-only', 'layout']);","      await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);","      mgr.t_defineUserCommand('npm', {","        i_run(_argv, _ctx, proc) {","          proc.stdout.write(f_TAP_A);","          proc.emit('exit', 0, null);","          proc.emit('close', 0, null);","        },","      });","      const node = mgr.command('node');","      node.t_onRun((call) => {","        if (!call.argv.includes('--test')) return undefined;","        attempts.push(call.cwd);","        return { status: 0, stdout: windowTap, stderr: '' };","      });","      t.after(() => node.t_onRun(null));","    },","  }));","  return { f, attempts };","}","","async function f_runOnce(f) {","  const endpoint = '/api/cron-tasks?project=' + encodeURIComponent(i_PROJECT_ROOT);","  const response = await f.environment.http.request('POST', endpoint, { name: '昨日集成核验', cron: '* * * * *', enabled: true, timezone: 'Asia/Shanghai' });","  if (![200, 201].includes(response.status)) throw new Error('定时任务无法创建：' + response.status);","  await liteTimer.t_advanceMs(61_000);","  const runs = () => f.environment.fs.exists(f_RUNS) ? JSON.parse(f.environment.fs.readTextFile(f_RUNS)).runs : [];","  // 等到本轮真正落到终态（running → ok/failed）再断言，避免读到只建了行的在途账本","  await expect.poll(() => runs().length === 1 && runs()[0].status !== 'running', { timeout: 15_000, message: '到期后应写入定时运行终态' }).toBe(true);","  return runs()[0];","}","","/**"," * 场景：基线已含回归用例，昨日合入只改装配（用例标题集合不变），复验三轮全绿。"," * 输入：【Git】基线提交含排序用例，窗口内快进纯装配改写；【命令】变异复验 TAP 全绿。"," * 预期：不判稳定跑绿、不自动提 Bug；仅这类跑绿时变异阶段算通过，本轮不失败。"," * 单号：BUG-20261202-010"," */","test('SC-B47-01 装配迁移（用例集不变）三轮跑绿：不提 Bug、运行不判失败', async function testMigratedRegressionGreenNotFlagged(t) {","  const { f, attempts } = await f_fixture(t, 'migrate');","  const run = await f_runOnce(f);","  assert.equal(run.mutation?.status, 'done', '变异阶段应正常完成');","  const entry = (run.mutation?.results || []).find((r) => r.file === f_FILE);","  assert.ok(entry, '迁移合入的用例文件应进入核验记录');","  assert.ok(attempts.length >= 1, '迁移文件仍应实际复验（基线运行至少一次）');","  assert.notEqual(entry.status, 'stable-green', '迁移回归用例跑绿不得判为稳定跑绿问题');","  assert.equal(run.status, 'ok', '只有迁移回归用例跑绿时变异阶段应算通过');","  assert.equal(f.environment.fs.listDir(f_BUGS).filter((n) => n.startsWith('BUG-')).length, 0, '迁移回归用例跑绿不得自动提 Bug');","});","","/**"," * 场景：昨日新增整个用例文件（基线没有），文件名不含条目编号，合入提交主题带编号，三轮全绿。"," * 输入：【Git】窗口内快进新增排序用例，主题「test: 排序行为 REQ-…」；【命令】复验 TAP 全绿。"," * 预期：仍判稳定跑绿并提 Bug，引入来源写合入提交主题里的条目编号，不写未定位。"," * 单号：BUG-20261202-010"," */","test('SC-B47-02 稳定跑绿提单：引入来源按合入提交主题定位到条目', async function testMutationBugSourceFromCommitSubject(t) {","  const { f } = await f_fixture(t, 'new-file');","  const run = await f_runOnce(f);","  assert.equal(run.status, 'failed', '新文件稳定跑绿仍应使本轮失败');","  const entry = (run.mutation?.results || []).find((r) => r.file === f_FILE);","  assert.ok(entry, '新合入用例文件应进入核验记录');","  assert.equal(entry.status, 'stable-green', '新增用例跑绿仍是稳定跑绿问题');","  assert.equal(entry.itemId, f_ITEM, '引入来源应从合入提交主题定位到条目编号');","  const bugDirs = f.environment.fs.listDir(f_BUGS).filter((n) => n.startsWith('BUG-'));","  assert.equal(bugDirs.length, 1, '稳定跑绿应自动提一个 Bug');","  const readme = f.environment.fs.readTextFile(\u0060${f_BUGS}/${bugDirs[0]}/README.md\u0060);","  assert.ok(readme.includes(\u0060引入来源：${f_ITEM}\u0060), \u0060Bug 引入来源应写合入提交带来的条目：${readme.slice(0, 200)}\u0060);","  assert.ok(!readme.includes('未定位'), '能定位来源时不得写未定位');","});","","/**"," * 场景（护栏，不登记红灯）：基线已含用例 A，窗口内为同一文件新增用例 B，复验全绿。"," * 输入：【Git】窗口内快进加例合入；【命令】复验 TAP 两用例全绿。"," * 预期：新增用例跑绿仍判稳定跑绿、提 Bug、本轮失败——修正不得放过真问题。"," * 单号：BUG-20261202-010"," */","test('护栏 窗口内为既有文件新增用例跑绿仍判稳定跑绿提单', async function testNewCaseInExistingFileStillFlagged(t) {","  const { f } = await f_fixture(t, 'add-case');","  const run = await f_runOnce(f);","  assert.equal(run.status, 'failed', '新增用例跑绿应使本轮失败');","  const entry = (run.mutation?.results || []).find((r) => r.file === f_FILE);","  assert.ok(entry, '既有文件应进入核验记录');","  assert.equal(entry.status, 'stable-green', '新增用例跑绿仍应判稳定跑绿');","  assert.equal(f.environment.fs.listDir(f_BUGS).filter((n) => n.startsWith('BUG-')).length, 1, '新增用例跑绿应自动提 Bug');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { register } from 'node:module';"},{"k":"add","t":"import { after, test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import liteTimer from 'litenvi-node/lite-timer.mjs';"},{"k":"add","t":"import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';"},{"k":"add","t":""},{"k":"add","t":"// BUG-20261202-010：变异测试把「仅装配迁移（用例集不变）」的合入用例误判为稳定跑绿并自动"},{"k":"add","t":"// 提 Bug，整次运行被误判失败；提单引入来源也无法定位。本文件核验修正后的口径：迁移回归用例"},{"k":"add","t":"// 跑绿不提单不判失败、新增用例跑绿仍提单、引入来源从合入提交主题定位。"},{"k":"add","t":"// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）"},{"k":"add","t":"const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;"},{"k":"add","t":"const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;"},{"k":"add","t":"register('data:text/javascript,' + encodeURIComponent(\u0060"},{"k":"add","t":"export async function load(url, context, next) {"},{"k":"add","t":"  const result = await next(url, context);"},{"k":"add","t":"  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };"},{"k":"add","t":"  return result;"},{"k":"add","t":"}\u0060), { parentURL: import.meta.url });"},{"k":"add","t":""},{"k":"add","t":"const f_originalTick = process.env.ATB_CRON_TICK_MS;"},{"k":"add","t":"after(() => {"},{"k":"add","t":"  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;"},{"k":"add","t":"});"},{"k":"add","t":"process.env.ATB_CRON_TICK_MS = '100';"},{"k":"add","t":""},{"k":"add","t":"// 场景文件路径刻意不含条目编号：归属只能靠合入提交主题里的单号（BUG-20261202-010 核心缺口）"},{"k":"add","t":"const f_FILE = 'scripts/tests/sort-display.test.mjs';"},{"k":"add","t":"const f_RUNS = i_BOARD_ROOT + '/runtime/cron/runs.json';"},{"k":"add","t":"const f_BUGS = i_BOARD_ROOT + '/data/bugs';"},{"k":"add","t":"const f_ITEM = 'REQ-20261101-003';"},{"k":"add","t":"const f_CASE_A = 'SC-ORDER 排序遵循更新时间';"},{"k":"add","t":"const f_CASE_B = 'SC-ORDER 边界保持稳定';"},{"k":"add","t":"const f_TAP_A = \u0060TAP version 13\\nok 1 - ${f_CASE_A}\\n# tests 1\\n# pass 1\\n# fail 0\\n\u0060;"},{"k":"add","t":"const f_TAP_AB = \u0060TAP version 13\\nok 1 - ${f_CASE_A}\\nok 2 - ${f_CASE_B}\\n# tests 2\\n# pass 2\\n# fail 0\\n\u0060;"},{"k":"add","t":""},{"k":"add","t":"const f_BASE_CONTENT = \u0060import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\n\\n// 基线版本：单一回归用例（旧装配）\\ntest('${f_CASE_A}', () => { assert.equal(1, 1); });\\n\u0060;"},{"k":"add","t":"const f_MIGRATED_CONTENT = \u0060import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\n\\n// 迁移版本：装配改写，用例标题与断言不变\\ntest('${f_CASE_A}', () => { assert.equal(1, 1); });\\n\u0060;"},{"k":"add","t":"const f_EXTENDED_CONTENT = \u0060import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\n\\ntest('${f_CASE_A}', () => { assert.equal(1, 1); });\\ntest('${f_CASE_B}', () => { assert.equal(1, 1); });\\n\u0060;"},{"k":"add","t":""},{"k":"add","t":"function f_git(git, args) {"},{"k":"add","t":"  const result = git.i_run(args);"},{"k":"add","t":"  if (result.status !== 0) throw new Error('内存 Git 装配失败：' + result.stderr);"},{"k":"add","t":"  return result.stdout.trim();"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// mode='migrate'：基线已含用例、窗口内仅装配改写（用例集不变）；mode='new-file'：窗口内新增"},{"k":"add","t":"// 整个文件；mode='add-case'：窗口内为既有文件新增用例。合入提交主题都带条目编号。"},{"k":"add","t":"async function f_fixture(t, mode) {"},{"k":"add","t":"  const baselineTime = Date.parse('2026-11-24T15:59:00Z');"},{"k":"add","t":"  liteTimer.t_mock({ now: baselineTime });"},{"k":"add","t":"  t.after(() => liteTimer.t_unmock());"},{"k":"add","t":"  const attempts = [];"},{"k":"add","t":"  const windowContent = mode === 'add-case' ? f_EXTENDED_CONTENT : (mode === 'migrate' ? f_MIGRATED_CONTENT : f_BASE_CONTENT);"},{"k":"add","t":"  const windowTap = mode === 'add-case' ? f_TAP_AB : f_TAP_A;"},{"k":"add","t":"  const windowSubject = mode === 'new-file' ? \u0060test: 排序行为 ${f_ITEM}\u0060"},{"k":"add","t":"    : (mode === 'add-case' ? \u0060test: 排序新增边界用例 ${f_ITEM}\u0060 : \u0060test: 排序装配迁移 ${f_ITEM}\u0060);"},{"k":"add","t":"  const f = await i_openBoard(t, i_boardData({"},{"k":"add","t":"    items: [i_item(3, { id: f_ITEM, title: '排序校验', status: 'done' })],"},{"k":"add","t":"    gitChanges: ['?? ' + f_FILE],"},{"k":"add","t":"    setup: async ({ fs, git }) => {"},{"k":"add","t":"      if (mode !== 'new-file') {"},{"k":"add","t":"        // 基线（昨日 0 点前）已提交该用例文件：迁移/加例场景的公共前置"},{"k":"add","t":"        fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, f_BASE_CONTENT);"},{"k":"add","t":"        f_git(git, ['add', f_FILE]);"},{"k":"add","t":"        f_git(git, ['commit', '-m', 'chore: 基线排序回归用例']);"},{"k":"add","t":"      }"},{"k":"add","t":"      f_git(git, ['switch', '-c', 'layout']);"},{"k":"add","t":"      fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, windowContent);"},{"k":"add","t":"      f_git(git, ['add', f_FILE]);"},{"k":"add","t":"      f_git(git, ['commit', '-m', windowSubject]);"},{"k":"add","t":"      await liteTimer.t_advanceMs(120_000); // 推进到上海时区昨日 0 点后：合入落进变异窗口"},{"k":"add","t":"      f_git(git, ['switch', 'dev']);"},{"k":"add","t":"      f_git(git, ['merge', '--ff-only', 'layout']);"},{"k":"add","t":"      await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);"},{"k":"add","t":"      mgr.t_defineUserCommand('npm', {"},{"k":"add","t":"        i_run(_argv, _ctx, proc) {"},{"k":"add","t":"          proc.stdout.write(f_TAP_A);"},{"k":"add","t":"          proc.emit('exit', 0, null);"},{"k":"add","t":"          proc.emit('close', 0, null);"},{"k":"add","t":"        },"},{"k":"add","t":"      });"},{"k":"add","t":"      const node = mgr.command('node');"},{"k":"add","t":"      node.t_onRun((call) => {"},{"k":"add","t":"        if (!call.argv.includes('--test')) return undefined;"},{"k":"add","t":"        attempts.push(call.cwd);"},{"k":"add","t":"        return { status: 0, stdout: windowTap, stderr: '' };"},{"k":"add","t":"      });"},{"k":"add","t":"      t.after(() => node.t_onRun(null));"},{"k":"add","t":"    },"},{"k":"add","t":"  }));"},{"k":"add","t":"  return { f, attempts };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"async function f_runOnce(f) {"},{"k":"add","t":"  const endpoint = '/api/cron-tasks?project=' + encodeURIComponent(i_PROJECT_ROOT);"},{"k":"add","t":"  const response = await f.environment.http.request('POST', endpoint, { name: '昨日集成核验', cron: '* * * * *', enabled: true, timezone: 'Asia/Shanghai' });"},{"k":"add","t":"  if (![200, 201].includes(response.status)) throw new Error('定时任务无法创建：' + response.status);"},{"k":"add","t":"  await liteTimer.t_advanceMs(61_000);"},{"k":"add","t":"  const runs = () => f.environment.fs.exists(f_RUNS) ? JSON.parse(f.environment.fs.readTextFile(f_RUNS)).runs : [];"},{"k":"add","t":"  // 等到本轮真正落到终态（running → ok/failed）再断言，避免读到只建了行的在途账本"},{"k":"add","t":"  await expect.poll(() => runs().length === 1 && runs()[0].status !== 'running', { timeout: 15_000, message: '到期后应写入定时运行终态' }).toBe(true);"},{"k":"add","t":"  return runs()[0];"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：基线已含回归用例，昨日合入只改装配（用例标题集合不变），复验三轮全绿。"},{"k":"add","t":" * 输入：【Git】基线提交含排序用例，窗口内快进纯装配改写；【命令】变异复验 TAP 全绿。"},{"k":"add","t":" * 预期：不判稳定跑绿、不自动提 Bug；仅这类跑绿时变异阶段算通过，本轮不失败。"},{"k":"add","t":" * 单号：BUG-20261202-010"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-B47-01 装配迁移（用例集不变）三轮跑绿：不提 Bug、运行不判失败', async function testMigratedRegressionGreenNotFlagged(t) {"},{"k":"add","t":"  const { f, attempts } = await f_fixture(t, 'migrate');"},{"k":"add","t":"  const run = await f_runOnce(f);"},{"k":"add","t":"  assert.equal(run.mutation?.status, 'done', '变异阶段应正常完成');"},{"k":"add","t":"  const entry = (run.mutation?.results || []).find((r) => r.file === f_FILE);"},{"k":"add","t":"  assert.ok(entry, '迁移合入的用例文件应进入核验记录');"},{"k":"add","t":"  assert.ok(attempts.length >= 1, '迁移文件仍应实际复验（基线运行至少一次）');"},{"k":"add","t":"  assert.notEqual(entry.status, 'stable-green', '迁移回归用例跑绿不得判为稳定跑绿问题');"},{"k":"add","t":"  assert.equal(run.status, 'ok', '只有迁移回归用例跑绿时变异阶段应算通过');"},{"k":"add","t":"  assert.equal(f.environment.fs.listDir(f_BUGS).filter((n) => n.startsWith('BUG-')).length, 0, '迁移回归用例跑绿不得自动提 Bug');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：昨日新增整个用例文件（基线没有），文件名不含条目编号，合入提交主题带编号，三轮全绿。"},{"k":"add","t":" * 输入：【Git】窗口内快进新增排序用例，主题「test: 排序行为 REQ-…」；【命令】复验 TAP 全绿。"},{"k":"add","t":" * 预期：仍判稳定跑绿并提 Bug，引入来源写合入提交主题里的条目编号，不写未定位。"},{"k":"add","t":" * 单号：BUG-20261202-010"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-B47-02 稳定跑绿提单：引入来源按合入提交主题定位到条目', async function testMutationBugSourceFromCommitSubject(t) {"},{"k":"add","t":"  const { f } = await f_fixture(t, 'new-file');"},{"k":"add","t":"  const run = await f_runOnce(f);"},{"k":"add","t":"  assert.equal(run.status, 'failed', '新文件稳定跑绿仍应使本轮失败');"},{"k":"add","t":"  const entry = (run.mutation?.results || []).find((r) => r.file === f_FILE);"},{"k":"add","t":"  assert.ok(entry, '新合入用例文件应进入核验记录');"},{"k":"add","t":"  assert.equal(entry.status, 'stable-green', '新增用例跑绿仍是稳定跑绿问题');"},{"k":"add","t":"  assert.equal(entry.itemId, f_ITEM, '引入来源应从合入提交主题定位到条目编号');"},{"k":"add","t":"  const bugDirs = f.environment.fs.listDir(f_BUGS).filter((n) => n.startsWith('BUG-'));"},{"k":"add","t":"  assert.equal(bugDirs.length, 1, '稳定跑绿应自动提一个 Bug');"},{"k":"add","t":"  const readme = f.environment.fs.readTextFile(\u0060${f_BUGS}/${bugDirs[0]}/README.md\u0060);"},{"k":"add","t":"  assert.ok(readme.includes(\u0060引入来源：${f_ITEM}\u0060), \u0060Bug 引入来源应写合入提交带来的条目：${readme.slice(0, 200)}\u0060);"},{"k":"add","t":"  assert.ok(!readme.includes('未定位'), '能定位来源时不得写未定位');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景（护栏，不登记红灯）：基线已含用例 A，窗口内为同一文件新增用例 B，复验全绿。"},{"k":"add","t":" * 输入：【Git】窗口内快进加例合入；【命令】复验 TAP 两用例全绿。"},{"k":"add","t":" * 预期：新增用例跑绿仍判稳定跑绿、提 Bug、本轮失败——修正不得放过真问题。"},{"k":"add","t":" * 单号：BUG-20261202-010"},{"k":"add","t":" */"},{"k":"add","t":"test('护栏 窗口内为既有文件新增用例跑绿仍判稳定跑绿提单', async function testNewCaseInExistingFileStillFlagged(t) {"},{"k":"add","t":"  const { f } = await f_fixture(t, 'add-case');"},{"k":"add","t":"  const run = await f_runOnce(f);"},{"k":"add","t":"  assert.equal(run.status, 'failed', '新增用例跑绿应使本轮失败');"},{"k":"add","t":"  const entry = (run.mutation?.results || []).find((r) => r.file === f_FILE);"},{"k":"add","t":"  assert.ok(entry, '既有文件应进入核验记录');"},{"k":"add","t":"  assert.equal(entry.status, 'stable-green', '新增用例跑绿仍应判稳定跑绿');"},{"k":"add","t":"  assert.equal(f.environment.fs.listDir(f_BUGS).filter((n) => n.startsWith('BUG-')).length, 1, '新增用例跑绿应自动提 Bug');"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"bc659e3","subject":"fix: 定时任务变异测试跑绿：SC-BATCH-47 终止后补交 reported 回执：回执照常落账，批次保持 finished 终态不复活 BUG-20261202-010","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-010/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261202-010/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":2,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
