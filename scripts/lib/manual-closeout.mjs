@@ -18,15 +18,17 @@
 //     声明「待人工确认提交」挂起（任务页呈现 + waitingDevelopConfirm 项目级防呆），
 //     上报本身不受阻断、条目照常进入待测试。
 
-import { i_autoCommitForRun, i_readManualRun, i_saveManualRunResult } from './git-flow.mjs';
+import { i_autoCommitForRun, i_readManualRun, i_saveManualRunResult, i_updateManualRun } from './git-flow.mjs';
 import { i_commitIncompleteReason, i_confirmOf, i_declareCommitConfirm } from './confirm-store.mjs';
 import { i_commitReportDocOnly, i_mergeBack, i_readWorktree } from './worktree.mjs';
 
 const f_clip = (s, n) => String(s ?? '').slice(0, n);
 
 // 手动收口（永不抛错：失败原样记录在结果中，改动保留在工作区，重复上报可重试）。
-// 返回 { skipped, suspended: { itemId, reason } | null, autoCommit, mergeBack?: boolean }。
-export function i_closeoutManualReport({ dataDir, projectRoot, itemId }) {
+// cronRun：调用方传入的「定时测试运行中」事实（i_cronRunBlock 查询结果，非本模块依赖，
+// 避免与 cron 模块互相导入）——REQ-20261201-011 MD-4 运行中收口不合回、延后待空闲补做。
+// 返回 { skipped, suspended: { itemId, reason } | null, autoCommit, mergeBack?, deferred? }。
+export function i_closeoutManualReport({ dataDir, projectRoot, itemId, cronRun = null }) {
   // 已挂起待人工确认提交：提交动作转入确认闭环（重新核验 / 确认并继续的授权补交或
   // 工作区合回重试），不越权重放提交——与批量通道 retryAutoCommit 对挂起运行的重试守卫同口径。
   const waiting = i_confirmOf(dataDir, itemId);
@@ -44,6 +46,21 @@ export function i_closeoutManualReport({ dataDir, projectRoot, itemId }) {
   const run = i_readManualRun(dataDir, itemId);
   const worktree = i_readWorktree(dataDir, itemId);
   if (worktree) {
+    // REQ-20261201-011 MD-4 定时测试运行中收口不合回：上报照常完成（报告已写、条目进入待
+    // 测试、认领锁已释放），合回延后——dev 分支不前进、工作区目录与未提交改动原样保留，
+    // 待补做标记落在 manual 运行记录（mergeBackDeferred），定时测试结束后的空闲检查自动补做
+    //（cron 到期检查 / 看板轮询经 i_retryDeferredMergeBack，无需人工干预）。标记与工作区事实
+    // 仅在 manual 运行记录存在时落账（无记录属异常残留，补做无从登记，不伪造）。
+    if (cronRun) {
+      const deferReason = `定时测试运行中，合回延后（${cronRun.taskName ? `任务「${cronRun.taskName}」` : '定时测试'}结束后自动补做）`;
+      const autoCommit = { status: 'deferred', commits: [], reason: deferReason };
+      i_saveManualRunResult(dataDir, itemId, autoCommit);
+      i_updateManualRun(dataDir, itemId, {
+        worktree: { path: worktree.path, state: worktree.state || 'active' },
+        mergeBackDeferred: { at: new Date().toISOString(), cronRunId: cronRun.runId || null, reason: deferReason },
+      });
+      return { skipped: false, suspended: null, autoCommit, mergeBack: true, deferred: true };
+    }
     // REQ-20261125-005 工作区在途：收口 = 合回 dev（SPEC-03）。永不抛错；失败即
     // 「合回失败」——工作区保留、声明待人工确认，人工处理后经确认闭环重试合回。
     const merged = i_mergeBack({ dataDir, projectRoot, itemId, run });
@@ -113,4 +130,48 @@ export function i_closeoutManualReport({ dataDir, projectRoot, itemId }) {
     suspended = { itemId, reason: f_clip(`${reason}；挂起登记失败：${e && e.message ? e.message : e}`, 200) };
   }
   return { skipped: false, suspended, autoCommit };
+}
+
+// 内部：包内协作（cron 空闲检查调用）——补做延后的合回（REQ-20261201-011 MD-4）。永不抛错。
+// 无延后标记或已挂起待人工确认 → 不重试（恢复走确认闭环）；工作区记录已不存在 → 标记视为
+// 残留直接清除；补做成功 → 清除标记（合回成功本就删除工作区记录）；补做失败 → 清除标记并
+// 走既有「合回失败→待人工确认提交」挂起，人工处理后经确认闭环重试合回。
+export function i_retryDeferredMergeBack({ dataDir, projectRoot, itemId }) {
+  const run = i_readManualRun(dataDir, itemId);
+  if (!run || !run.mergeBackDeferred) return { retried: false };
+  const waiting = i_confirmOf(dataDir, itemId);
+  if (waiting && waiting.kind === 'develop' && waiting.state === 'waiting') {
+    return { retried: false, suspended: true };
+  }
+  const worktree = i_readWorktree(dataDir, itemId);
+  if (!worktree) {
+    i_updateManualRun(dataDir, itemId, { mergeBackDeferred: null });
+    return { retried: false, cleared: true };
+  }
+  const merged = i_mergeBack({ dataDir, projectRoot, itemId, run });
+  const autoCommit = {
+    status: merged.status,
+    commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),
+    ...(merged.reason ? { reason: merged.reason } : {}),
+    ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
+    ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+  };
+  const saved = i_saveManualRunResult(dataDir, itemId, autoCommit);
+  i_updateManualRun(dataDir, itemId, { mergeBackDeferred: null });
+  if (merged.status === 'committed') {
+    return { retried: true, merged };
+  }
+  const reason = i_commitIncompleteReason(autoCommit) || merged.reason || '合回失败';
+  let suspended = { itemId, reason };
+  try {
+    i_declareCommitConfirm(dataDir, {
+      run: saved || run || { runId: `manual-${itemId}`, itemId, owner: null, batchId: null },
+      batch: null,
+      autoCommit,
+      projectRoot,
+    });
+  } catch (e) {
+    suspended = { itemId, reason: f_clip(`${reason}；挂起登记失败：${e && e.message ? e.message : e}`, 200) };
+  }
+  return { retried: true, merged, suspended };
 }

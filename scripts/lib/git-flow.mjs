@@ -518,6 +518,16 @@ export function i_saveManualRunResult(dataDir, itemId, autoCommit, worktree = nu
   return next;
 }
 
+// 内部：包内协作——按字段更新 manual 运行记录（REQ-20261201-011 MD-4 延后合回标记的写入与
+// 清除；其余字段原样保留），无记录返回 null。
+export function i_updateManualRun(dataDir, itemId, patch) {
+  const cur = i_readManualRun(dataDir, itemId);
+  if (!cur) return null;
+  const next = { ...cur, ...patch, updatedAt: f_nowIso() };
+  i_writeJsonAtomic(f_manualRunPath(dataDir, itemId), next);
+  return next;
+}
+
 // ---------- 3. 到待测试自动提交 ----------
 
 // 条目目录相对路径归属解析（REQ-20260916-007 新口径）：

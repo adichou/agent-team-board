@@ -21,6 +21,7 @@ import { i_AtbError, i_createItem } from './core.mjs';
 import { i_commitItemCreation, i_DEV_BRANCH } from './git-flow.mjs';
 import { i_readHolds } from './hold-states.mjs';
 import { i_readConfirms } from './confirm-states.mjs';
+import { i_retryDeferredMergeBack } from './manual-closeout.mjs';
 
 // 账本保留上限（SPEC-03，2026-11-25 人工确认）：runs 最近 50 条、deferrals 最近 100 条，
 // 按项目计（每个项目各一个账本文件，文件内所有任务共用）；超限裁最旧、运行中的记录不裁。
@@ -29,6 +30,9 @@ const DEFERRAL_KEEP_LIMIT = 100;
 const SKIPPED_KEEP_LIMIT = 100;
 // 延后重试节奏（SPEC-07）：存在在途时按小时顺延，直到能启动为止。
 const RETRY_DELAY_MS = 60 * 60 * 1000;
+// 手工 /dev 认领在途的认领锁新鲜度阈值（REQ-20261201-011 MD-1）：与 core.mjs 的
+// CLAIM_LOCK_STALE_MS、state-guard.mjs 同值（24 小时未续认即过期，过期锁可被接管）。
+const MANUAL_CLAIM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 // 输出摘要与 lint 错误摘要的落账上限（防长输出撑爆账本文件）。
 const OUTPUT_MAX_CHARS = 120_000;
 const ERROR_MAX_CHARS = 400;
@@ -390,6 +394,21 @@ function f_readRunDirEntries(dir) {
   }
 }
 
+// 私有：认领锁是否新鲜（REQ-20261201-011 MD-1）：锁文件存在且 mtime 年龄未过 24 小时阈值。
+// 与 core.mjs i_acquireLock 的过期接管、i_pruneLocks 的保留判定同口径（age < 阈值视为新鲜；
+// 读失败按无锁处理——在途信号宁缺勿滥，不因单文件异常挡住定时任务）。
+function f_claimLockFresh(dataDir, itemId) {
+  if (!itemId) return false;
+  let stat = null;
+  try {
+    stat = fs.statSync(path.join(dataDir, 'runtime', '.locks', `${itemId}.lock`));
+  } catch {
+    return false;
+  }
+  const ageMs = Date.now() - stat.mtimeMs;
+  return Number.isFinite(ageMs) && ageMs < MANUAL_CLAIM_LOCK_STALE_MS;
+}
+
 // 私有：查找在途来源；返回 null（空闲）或 { itemId, reason }（原因写明在途来源，可读留痕）
 function f_findCronBlocker(dataDir) {
   // 1) 在途的 AI 分析（完善）运行：已领取、未回执
@@ -398,14 +417,26 @@ function f_findCronBlocker(dataDir) {
       return { itemId: r.itemId || null, reason: `${r.itemId || 'AI 分析'} AI 分析运行在途（run ${r.runId || ''}）` };
     }
   }
-  // 2) 在途的 AI 开发运行：已领取、未回执。/dev 认领生成的 manual-<ID> 是认领周期的归因记录
-  //    （不随上报收尾），不算在途——与批次调度 f_itemInFlightRun 的口径一致（BUG-20261130-002）；
+  // 2) 在途的 AI 开发运行：已领取、未回执。批量 / Codex 运行（executor 非 manual）按现状判定；
   //    批次终止时剩余条目的 skipped（出局）与完成本轮开发交回分析的 returned 也是终态
   //    记录，不再占用执行（BUG-20261130-004）
+  //    REQ-20261201-011 MD-1：manual-<ID> 归因记录不再一律跳过——executor 为 manual 且 phase
+  //    为 reserved 的记录与新鲜认领锁同时在场即「手工 AI 开发在途（/dev 认领中）」，排在非
+  //    manual 检查之后（批量 / Codex 运行在途优先按现状原因留痕）；只有记录没有锁（已收尾 /
+  //    已交回 / 中断残留过期）不算在途，判定只读文件、不改状态。
+  const manualReserved = [];
   for (const r of f_readRunDirEntries(path.join(dataDir, 'runtime', 'dispatch', 'runs'))) {
-    if (r.executor === 'manual') continue;
+    if (r.executor === 'manual') {
+      if (r.phase === 'reserved' && r.itemId) manualReserved.push(r);
+      continue;
+    }
     if (!['reported', 'blocked', 'failed', 'interrupted', 'skipped', 'returned'].includes(r.phase)) {
       return { itemId: r.itemId || null, reason: `${r.itemId || 'AI 开发'} AI 开发运行在途（run ${r.runId || ''}）` };
+    }
+  }
+  for (const r of manualReserved) {
+    if (f_claimLockFresh(dataDir, r.itemId)) {
+      return { itemId: r.itemId, reason: `${r.itemId} 手工 AI 开发在途（/dev 认领中）` };
     }
   }
   // 3) 等待人工决策（holds holding）与等待人工确认（confirms waiting）的条目
@@ -431,6 +462,77 @@ function i_cronRunBlock(dataDir) {
   const ledger = f_readLedger(dataDir);
   const running = (ledger.runs || []).find((r) => r && r.status === 'running');
   return running ? { runId: running.id, taskName: running.taskName || '', startedAt: running.startedAt || '' } : null;
+}
+
+// ---------- 空闲补做延后的合回（REQ-20261201-011 MD-4） ----------
+// 手工开发在定时测试运行中收口时，合回被延后并把待补做标记落在 manual 运行记录
+//（mergeBackDeferred）。定时测试结束后的空闲检查在这里补做：f_tickProject 每次到期判定前、
+// 看板轮询经 i_cronIdleCatchUp，都先确认无运行中的定时测试再补做，两边不与定时运行重叠。
+
+// 延后合回扫描缓存：manual 运行目录可能积累较多记录，键为「runs 目录 mtime + 全部 run.json
+// 最大 mtime」——延后标记的写入 / 清除都改写既有 run.json，键必然变化，未变化时复用上次
+// 扫描结果（读目录与 stat 探测，不重复读账本内容）。
+let f_deferredScanCache = null;
+// 补做在途守卫：同一 dataDir + 条目的补做不并发重入（到期检查与看板轮询两个触发点共用）。
+const f_CATCHUP_INFLIGHT = new Set();
+
+// 私有：扫描待补做的延后合回（manual 运行记录 phase='reported' 且带 mergeBackDeferred 的条目）
+function f_scanDeferredMergeBacks(dataDir) {
+  const runsDir = path.join(dataDir, 'runtime', 'dispatch', 'runs');
+  let dirMtimeMs = 0;
+  let names = [];
+  try {
+    dirMtimeMs = fs.statSync(runsDir).mtimeMs;
+    names = fs.readdirSync(runsDir);
+  } catch {
+    return []; // 无运行账本目录：没有延后合回
+  }
+  let recordsMtimeMs = 0;
+  for (const name of names) {
+    try {
+      recordsMtimeMs = Math.max(recordsMtimeMs, fs.statSync(path.join(runsDir, name, 'run.json')).mtimeMs);
+    } catch {
+      recordsMtimeMs = Number.MAX_SAFE_INTEGER; // 目录项探测异常：本 tick 禁用缓存，直接重扫
+    }
+  }
+  const key = `${dataDir}:${dirMtimeMs}:${recordsMtimeMs}`;
+  if (f_deferredScanCache && f_deferredScanCache.key === key) return f_deferredScanCache.items;
+  const items = [];
+  for (const name of names) {
+    const rec = f_readJson(path.join(runsDir, name, 'run.json'));
+    if (rec && rec.executor === 'manual' && rec.phase === 'reported' && rec.mergeBackDeferred && rec.itemId) {
+      items.push({ itemId: rec.itemId });
+    }
+  }
+  f_deferredScanCache = { key, items };
+  return items;
+}
+
+// 私有：对全部待补做条目执行补做（不抛错：单条失败留痕后继续其余条目，下个空闲检查点重试）
+function f_catchUpMergeBacks({ projectRoot, dataDir }) {
+  for (const entry of f_scanDeferredMergeBacks(dataDir)) {
+    const guardKey = `${dataDir}|${entry.itemId}`;
+    if (f_CATCHUP_INFLIGHT.has(guardKey)) continue;
+    f_CATCHUP_INFLIGHT.add(guardKey);
+    try {
+      i_retryDeferredMergeBack({ dataDir, projectRoot, itemId: entry.itemId });
+    } catch (e) {
+      console.warn(`延后合回补做失败（${entry.itemId}，下个空闲检查点重试）：`, e && e.message ? e.message : e);
+    } finally {
+      f_CATCHUP_INFLIGHT.delete(guardKey);
+    }
+  }
+}
+
+// 内部：空闲补做入口（到期检查与看板轮询共用；只读判定，不抛错）。定时测试运行中不做补做
+//（MD-4 口径：合回避让运行），返回 { ok: false, running: true }；空闲时补做并返回 { ok: true }。
+function i_cronIdleCatchUp({ projectRoot, dataDir }) {
+  const ledger = f_readLedger(dataDir);
+  if ((ledger.runs || []).some((r) => r && r.status === 'running')) {
+    return { ok: false, running: true };
+  }
+  f_catchUpMergeBacks({ projectRoot, dataDir });
+  return { ok: true, running: false };
 }
 
 // ---------- TAP 解析与归属（SPEC-06） ----------
@@ -1395,13 +1497,16 @@ function f_deferTask({ ledger, cfg, task, atIso, reason, nextAttemptAt }) {
   ledger.__dirty = true;
 }
 
-// 私有：单项目到期检查（每 tick 一次；同一分钟不重复触发；创建/启用分钟不回溯）
+// 私有：单项目到期检查（每 tick 一次；同一分钟不重复触发；创建/启用分钟不回溯）。
+// REQ-20261201-011 MD-4：无运行中的定时测试时，先补做延后的合回再判定任务启动——补做先于
+// 下一次定时运行、两边不重叠。
 async function f_tickProject({ projectRoot, dataDir }) {
+  const ledger = f_readLedger(dataDir);
+  if (ledger.runs.some((r) => r && r.status === 'running')) return; // 已有运行：本 tick 不再判定（也不补做）
+  f_catchUpMergeBacks({ projectRoot, dataDir });
   const cfg = i_readTaskConfig(dataDir);
   const tasks = cfg.tasks.filter((t) => t && t.enabled !== false);
   if (!tasks.length) return;
-  const ledger = f_readLedger(dataDir);
-  if (ledger.runs.some((r) => r && r.status === 'running')) return; // 已有运行：本 tick 不再判定
   const nowMs = Date.now();
   const currentMinute = Math.floor(nowMs / 60000) * 60000;
   delete cfg.__dirty;
@@ -1515,4 +1620,5 @@ export {
   i_ensureCronLoop,
   i_abortCronRun,
   i_triggerCronRun,
+  i_cronIdleCatchUp,
 };

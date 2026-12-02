@@ -62,7 +62,7 @@ import { i_handleDemoEmbedApiRoutes } from './lib/demo-embed-routes.mjs';
 import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
 // REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
-import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_readTaskConfig, i_triggerCronRun, i_updateCronTask } from './lib/cron-tasks.mjs';
+import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_readTaskConfig, i_triggerCronRun, i_updateCronTask } from './lib/cron-tasks.mjs';
 import { i_startCodexExec, i_classifyFailure } from './lib/codex-adapter.mjs';
 import { i_checkCodexEnvironment } from './lib/codex-preflight.mjs';
 import {
@@ -3084,8 +3084,17 @@ async function f_handleApi(req, res, u, pathname) {
   }
   if (req.method === 'GET' && pathname === '/api/board') {
     const data = i_boardData(root);
-    // REQ-20260913-003：去批次概念——「已入批次」（batchEntry）数据源下线，board 不再附加该字段。
+    // REQ-20260913-003：去批次概念——「已入批次」（batchEntry）不再下发（与 /api/board 同口径）。
     if (dataDir) {
+      // REQ-20261201-011 MD-4：看板轮询即一次空闲检查——定时测试结束后延后的合回在此补做。
+      // 异步触发不阻塞本次回包；无延后时开销仅为运行账本与目录的探测，失败只留痕不阻断看板读取。
+      setTimeout(() => {
+        try {
+          i_cronIdleCatchUp({ projectRoot: root, dataDir });
+        } catch (e) {
+          console.warn(`延后合回空闲补做失败（${root}）：`, e && e.message ? e.message : e);
+        }
+      }, 0).unref?.();
       // REQ-20260908-020：已接受条目附加完善三态（未完善/完善中/已完善），徽标随轮询刷新
       const rstates = i_readRefineStates(dataDir);
       // REQ-20260911-007：活动待人工决策条目附加徽标数据（列表「⚠ 等人工决策」角标与聚合区共用）

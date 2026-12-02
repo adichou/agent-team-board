@@ -586,7 +586,9 @@ async function f_main() {
     // 失败/归属不明挂起待人工确认）；上报本身不受收口结果影响，条目已进入待测试。
     let closeout = null;
     if (!opts.run) {
-      closeout = i_closeoutManualReport({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: st.id });
+      // REQ-20261201-011 MD-4：上报收口前查询定时测试是否运行中——运行中不合回、延后待空闲补做
+      //（cronRun 为查询事实，判定与标记落在收口编排内）。
+      closeout = i_closeoutManualReport({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: st.id, cronRun: i_cronRunBlock(dataDir) });
       const ac = closeout.autoCommit;
       if (ac.status === 'committed') {
         console.log(`✓ 系统收口提交 ${ac.commits.length} 组（只 commit 不 push，atb commit log ${st.id} 可查）：`);
