@@ -32,8 +32,14 @@ ok 2 - SC-B47-02 稳定跑绿提单：引入来源按合入提交主题定位到
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T21:27:07.149Z · /Users/adichou/Documents/src/agent-team-board · bc659e31fc89586889d08c1e0ba670bc60ed2cb1 · `node --test --test-name-pattern ^(?:SC-B47-01 装配迁移（用例集不变）三轮跑绿：不提 Bug、运行不判失败|SC-B47-02 稳定跑绿提单：引入来源按合入提交主题定位到条目)$ scripts/tests/ui/tasks/cron-migration-bug-20261202-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-B47-01 装配迁移（用例集不变）三轮跑绿：不提 Bug、运行不判失败
+ok 2 - SC-B47-02 稳定跑绿提单：引入来源按合入提交主题定位到条目
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-010/1796246766676-478bcd44`。
