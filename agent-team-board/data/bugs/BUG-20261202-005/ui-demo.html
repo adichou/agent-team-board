@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261202-005 界面演示：代码变更详情弹层与检视报告摘要区</title>
+<style>
+  :root { --bg:#f4f6fa; --panel:#fff; --border:#d9dee8; --text:#1f2430; --muted:#6b7280; --accent:#2f6fed; --ok:#15803d; --mid:#b45309; --warn:#b91c1c; --add:#dcfce7; --del:#fee2e2; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; color:var(--text); background:var(--bg); }
+  .layout { display:flex; min-height:100vh; }
+  .side { width:260px; flex:none; padding:16px; border-right:1px solid var(--border); background:#eef1f6; }
+  .side h1 { font-size:15px; margin:0 0 6px; }
+  .side p { margin:0 0 12px; color:var(--muted); }
+  .side fieldset { border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin:0 0 12px; background:var(--panel); }
+  .side legend { font-weight:600; padding:0 4px; }
+  .side label { display:block; margin:4px 0; cursor:pointer; }
+  .btn { font:inherit; padding:4px 10px; border:1px solid var(--border); border-radius:6px; background:var(--panel); cursor:pointer; }
+  .btn.accent { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn.small { padding:2px 8px; font-size:12px; }
+  .btn:disabled { opacity:.6; cursor:not-allowed; }
+  .stage { flex:1; min-width:0; padding:16px; }
+  .frame { width:100%; height:calc(100vh - 32px); min-height:560px; border:1px solid var(--border); border-radius:12px; background:var(--panel); display:flex; flex-direction:column; overflow:hidden; }
+  .frame.narrow { max-width:640px; margin:0 auto; }
+  .drawer-head { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .drawer-head .title { font-weight:700; }
+  .tabs { display:flex; gap:4px; flex-wrap:wrap; }
+  .tab { padding:4px 10px; border-radius:6px; color:var(--muted); cursor:pointer; border:1px solid transparent; }
+  .tab.active { color:var(--accent); border-color:var(--accent); background:#eaf1ff; font-weight:600; }
+  .drawer-body { flex:1; overflow:auto; padding:12px 16px; }
+  .meta-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:6px 14px; margin-bottom:10px; }
+  .meta-grid label { display:block; color:var(--muted); font-size:12px; }
+  .drawer-actions { display:flex; align-items:center; justify-content:space-between; margin:10px 0 14px; }
+  .report-summary { margin:4px 0 14px; }
+  .report-summary-head { display:flex; align-items:center; justify-content:space-between; margin:4px 0 6px; }
+  .report-summary-head h4 { margin:0; }
+  .report-meta { color:var(--muted); margin:0 0 6px; }
+  .report-block > .block-head { display:flex; align-items:center; justify-content:space-between; }
+  .report-block > .block-head h1 { font-size:13px; font-weight:600; margin:0; }
+  .report-block + .report-block { margin-top:14px; }
+  .report-row { display:flex; align-items:center; justify-content:space-between; padding:3px 0; border-bottom:1px dashed var(--border); }
+  .report-row .muted, .muted { color:var(--muted); }
+  .cov { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; background:#f7f8fb; border:1px solid var(--border); border-radius:6px; padding:8px 10px; white-space:pre-wrap; }
+  .overlay { position:fixed; inset:0; background:rgba(15,23,42,.45); display:flex; align-items:center; justify-content:center; padding:12px; }
+  .case-tips { width:100%; max-width:1188px; height:79vh; background:var(--panel); border:1px solid var(--border); border-radius:14px; box-shadow:0 20px 60px rgba(0,0,0,.3); padding:16px 18px; display:flex; flex-direction:column; }
+  .case-tips-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; font-weight:600; }
+  .case-tips-body { flex:1; min-height:0; overflow:hidden; }
+  .case-tips-split { display:flex; gap:10px; align-items:stretch; height:100%; }
+  .case-tips-split-left { flex:0 0 40%; min-width:0; overflow:auto; border:1px solid var(--border); border-radius:6px; padding:6px 8px; }
+  .case-tips-split-right { flex:1; min-width:0; overflow:auto; }
+  .case-tips-commit-toggle { display:flex; align-items:center; gap:6px; width:100%; text-align:left; border:none; background:transparent; font:inherit; padding:4px 6px; border-radius:5px; cursor:pointer; }
+  .case-tips-commit-toggle:hover { background:rgba(127,140,170,.15); }
+  .case-tips-commit.active > .case-tips-commit-toggle { background:rgba(127,140,170,.22); font-weight:600; }
+  .case-tips-commit-body { padding:0 0 4px 16px; }
+  .case-tips-dir > summary { list-style:none; cursor:pointer; color:var(--muted); font-size:12px; padding:2px 6px; }
+  .case-tips-dir > summary::-webkit-details-marker { display:none; }
+  .case-tips-dir > summary::before { content:'▾ '; }
+  .case-tips-file { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; column-gap:6px; width:100%; text-align:left; font:inherit; font-size:12px; border:none; background:transparent; padding:3px 6px; border-radius:5px; cursor:pointer; word-break:break-all; }
+  .case-tips-file:hover { background:rgba(127,140,170,.15); }
+  .case-tips-file.active { background:rgba(127,140,170,.22); }
+  .case-tips-file-name { flex:1 1 0; min-width:0; }
+  .case-tips-count { flex:none; font-size:11px; }
+  .case-tips-count.ok { color:var(--ok); } .case-tips-count.mid { color:var(--mid); } .case-tips-count.warn { color:var(--warn); }
+  .case-tips-metrics { flex-basis:100%; display:flex; flex-wrap:wrap; gap:2px 10px; padding-left:6px; color:var(--muted); }
+  .case-tips-metrics span { white-space:nowrap; }
+  .case-tips-empty { padding:2px 6px; color:var(--muted); }
+  .case-tips-sec { margin:10px 0 4px; font-size:12.5px; color:var(--muted); display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .case-tips-pre { margin:0; padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:#fafbfc; font-size:12px; white-space:pre-wrap; font-family:ui-monospace,Menlo,Consolas,monospace; }
+  .dv-line { display:flex; gap:6px; padding:1px 8px; } .dv-line.add { background:var(--add); } .dv-line.del { background:var(--del); }
+  #toast { position:fixed; top:14px; right:14px; background:#7f1d1d; color:#fff; padding:8px 12px; border-radius:8px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  #toast.show { opacity:1; }
+  .hint { color:var(--muted); font-size:12px; }
+  .narrow .case-tips-split-left { flex-basis:40%; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <h1>BUG-20261202-005 界面演示</h1>
+    <p>右侧是条目详情的示意。数据是固定样例，不连接真实看板。</p>
+    <fieldset>
+      <legend>条目状态（决定摘要区显不显示）</legend>
+      <label><input type="radio" name="state" value="report" checked> 已有两份检视报告</label>
+      <label><input type="radio" name="state" value="none"> 没有任何报告</label>
+      <label><input type="radio" name="state" value="coverage"> 只有覆盖率报告</label>
+    </fieldset>
+    <fieldset>
+      <legend>下一次点「代码检视」</legend>
+      <label><input type="radio" name="gen" value="ok" checked> 生成成功</label>
+      <label><input type="radio" name="gen" value="fail"> 生成失败（接口返回 500）</label>
+    </fieldset>
+    <fieldset>
+      <legend>浏览器宽度</legend>
+      <label><input type="radio" name="vw" value="wide" checked> 宽屏（两栏 40% / 60%）</label>
+      <label><input type="radio" name="vw" value="narrow"> 窄屏（不超过 640 像素）</label>
+    </fieldset>
+    <p class="hint">试一试：点「代码检视」看生成中与就地刷新；点各行「详情」看弹层尺寸、文件行两行、只列有文件的提交；打开「公开接口变更」看「本分类无变更」。</p>
+  </aside>
+  <main class="stage">
+    <div class="frame" id="frame">
+      <header class="drawer-head">
+        <span class="title">BUG-20261201-005 示例条目</span>
+        <nav class="tabs" id="tabs"></nav>
+      </header>
+      <div class="drawer-body" id="body"></div>
+    </div>
+  </main>
+</div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var state = { report: 'report', gen: 'ok', vw: 'wide', tab: 'info', busy: false, open: null };
+  var COMMITS = [
+    { short: 'a1b2c3d', subject: 'feat: 新增开发接口与配置' },
+    { short: 'e4f5a6b', subject: 'doc: 补充需求说明' },
+    { short: '9c8d7e6', subject: 'test: 调整开发新增用例' },
+  ];
+  // 每个分类：哪些提交在这个分类下有文件
+  var CATEGORIES = [
+    { key: 'config', label: '配置变更', count: '新增 0 · 修改 1 · 删除 0', commits: [0], files: [[{ name: 'eslint.config.mjs', status: 'M', metrics: ['修改 1'], detail: ['- rules: {}\n+ rules: { eqeqeq: "error" }'] }]] },
+    { key: 'tests', label: '测试用例变更', count: '新增 1 · 修改 1 · 删除 0（按文件） · 用例总数 2', commits: [0, 2], files: [
+      [{ name: 'dev-added.test.mjs', status: 'A', metrics: ['用例 +1 −0', '行 +3 −0'], detail: ['+ test("开发新增用例", () => {', '+   assert.equal(1, 1);', '+ });'] }],
+      [{ name: 'dev-added.test.mjs', status: 'M', metrics: ['用例 +1 −0 · 修改 1', '行 +2 −1'], detail: ['-   assert.equal(1, 1);', '+   assert.equal(2, 2);', '+ test("开发补充用例", () => {', '+   assert.equal(3, 3);', '+ });'] }],
+    ] },
+    { key: 'api', label: '公开接口变更', count: '新增 0 · 修改 0 · 删除 0', commits: [], files: [] },
+    { key: 'docs', label: '需求说明文档变更', count: '无变更', commits: [], files: [] },
+  ];
+  // 第二笔提交只改了条目 README：在「需求说明文档变更」里才有文件
+  CATEGORIES[3].commits = [1];
+  CATEGORIES[3].count = '新增 0 · 修改 1 · 删除 0';
+  CATEGORIES[3].files = [[{ name: 'README.md', status: 'M', metrics: ['+2 −0'], detail: ['+ ## 开发补充', '+ 这一段是开发时补的说明。'] }]];
+  var $ = function (sel) { return document.querySelector(sel); };
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function toast(text) { var t = $('#toast'); t.textContent = text; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 2200); }
+
+  function summaryHtml() {
+    var changes = CATEGORIES.map(function (c, i) {
+      return '<div class="report-row"><span>' + esc(c.label) + ' <span class="muted">· ' + esc(c.count) + '</span></span><button type="button" class="btn small" data-tips="' + i + '">详情</button></div>';
+    }).join('');
+    var head = '<div class="report-summary-head"><h4>代码检视报告摘要</h4><button type="button" class="btn small" data-summary-gen' + (state.busy ? ' disabled' : '') + '>' + (state.busy ? '检视中…' : '代码检视') + '</button></div>';
+    var meta = '<p class="report-meta muted">检视报告生成时间：12-02 11:20</p>';
+    if (state.report === 'report') {
+      return head + meta + '<section class="report-block"><div class="block-head"><h1>关键代码变更</h1></div>' + changes + '</section>' +
+        '<section class="report-block"><div class="block-head"><h1>测试用例覆盖率</h1><button type="button" class="btn small" data-copy>复制</button></div><div class="cov">用例总数 2 · 通过 2 · 失败 0\n# scripts/demo.mjs | 5, 9</div></section>';
+    }
+    if (state.report === 'coverage') {
+      return head + meta + '<section class="report-block"><div class="block-head"><h1>关键代码变更</h1></div><p class="muted">尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。</p></section>' +
+        '<section class="report-block"><div class="block-head"><h1>测试用例覆盖率</h1><button type="button" class="btn small" data-copy>复制</button></div><div class="cov">用例总数 2 · 通过 2 · 失败 0\n# scripts/demo.mjs | 5, 9</div></section>';
+    }
+    return ''; // 没有任何报告：摘要区整体不显示
+  }
+
+  function render() {
+    var frame = $('#frame');
+    frame.classList.toggle('narrow', state.vw === 'narrow');
+    var tabs = [['info', '基本信息'], ['README.md', '说明'], ['design.md', '设计'], ['cases', '测试用例'], ['test-report.md', '自测报告']];
+    $('#tabs').innerHTML = tabs.map(function (t) { return '<span class="tab' + (state.tab === t[0] ? ' active' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</span>'; }).join('');
+    var info = '<section class="meta-grid"><div><label>状态</label><span>待测试</span></div><div><label>类型</label><span>Bug</span></div><div><label>认领者</label><span>refine-74</span></div><div><label>创建</label><span>12-02 10:48</span></div></section>' +
+      '<div class="drawer-actions"><span class="muted">—</span><button type="button" class="btn accent" data-report-gen' + (state.busy ? ' disabled' : '') + '>' + (state.busy ? '检视中…' : '代码检视') + '</button><span class="muted">3 / 12</span></div>' +
+      '<section class="report-summary" id="reportSummary">' + summaryHtml() + '</section>';
+    var doc = state.tab === 'README.md' ? '<h2>说明</h2><p>这是条目 README 的示意内容。</p>' : '<h2>文档</h2><p>该页签的示意内容。</p>';
+    $('#body').innerHTML = state.tab === 'info' ? info : doc;
+    if (state.open !== null) renderTips(state.open);
+  }
+
+  function fileButton(cat, ci, fi) {
+    var f = cat.files[ci][fi];
+    var tone = { A: 'ok', M: 'mid', D: 'warn' }[f.status], text = { A: '新增', M: '修改', D: '删除' }[f.status];
+    return '<button type="button" class="case-tips-file' + (state.picked === ci + ':' + fi ? ' active' : '') + '" data-ci="' + ci + '" data-fi="' + fi + '">' +
+      '<span class="case-tips-file-name">' + esc(f.name) + '</span><span class="case-tips-count ' + tone + '">' + text + '</span>' +
+      '<span class="case-tips-metrics">' + f.metrics.map(function (m) { return '<span>' + esc(m) + '</span>'; }).join('') + '</span></button>';
+  }
+
+  function renderTips(index) {
+    var old = $('.overlay'); if (old) old.remove();
+    if (state.open === null) return;
+    var cat = CATEGORIES[index];
+    var left = '';
+    var listed = cat.commits; // 只列在当前分类下有文件的提交
+    if (!listed.length) {
+      left = '<div class="muted case-tips-empty">本分类无变更</div>';
+    } else {
+      left = listed.map(function (ci, n) {
+        var open = state.expanded === undefined ? n === 0 : state.expanded === ci;
+        return '<div class="case-tips-commit' + (open ? ' active' : '') + '"><button type="button" class="case-tips-commit-toggle" data-commit="' + ci + '"><span>' + (open ? '▾' : '▸') + '</span><span><span class="mono">' + COMMITS[ci].short + '</span> ' + esc(COMMITS[ci].subject) + '</span></button>' +
+          (open ? '<div class="case-tips-commit-body"><details class="case-tips-dir" open><summary>scripts/tests</summary>' + cat.files[ci].map(function (_, fi) { return fileButton(cat, ci, fi); }).join('') + '</details></div>' : '') + '</div>';
+      }).join('');
+    }
+    var right;
+    var pick = state.picked ? state.picked.split(':').map(Number) : null;
+    var f = pick ? cat.files[pick[0]][pick[1]] : null;
+    if (!f) {
+      right = '<p class="muted">左侧暂无变更项</p>';
+    } else {
+      right = '<div class="case-tips-sec"><span>' + esc(f.name) + ' <span class="muted">· ' + COMMITS[pick[0]].short + ' ' + esc(COMMITS[pick[0]].subject) + '</span></span><button type="button" class="btn small" data-split-copy>复制</button></div>' +
+        '<div class="case-tips-pre">' + f.detail.map(function (l) { var cls = l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : 'note'; return '<div class="dv-line ' + cls + '"><span>' + (l[0] === '+' ? '+' : l[0] === '-' ? '−' : ' ') + '</span><span>' + esc(l.slice(2)) + '</span></div>'; }).join('') + '</div>';
+    }
+    var overlay = document.createElement('div');
+    overlay.className = 'overlay';
+    overlay.innerHTML = '<div class="case-tips" role="dialog" aria-modal="true"><div class="case-tips-head"><span>' + esc(cat.label) + ' · 变更明细</span><button type="button" class="btn small close" aria-label="关闭">✕</button></div><div class="case-tips-body"><div class="case-tips-split"><div class="case-tips-split-left">' + left + '</div><div class="case-tips-split-right">' + right + '</div></div></div></div>';
+    document.body.appendChild(overlay);
+  }
+
+  function generate() {
+    if (state.busy) return;
+    state.busy = true;
+    render();
+    setTimeout(function () {
+      state.busy = false;
+      if (state.gen === 'fail') {
+        toast('生成失败：检视生成故障');
+      } else {
+        state.report = 'report';
+        document.querySelector('input[name=state][value=report]').checked = true;
+      }
+      render();
+    }, 900);
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-tab],[data-report-gen],[data-summary-gen],[data-tips],[data-commit],[data-ci],[data-split-copy],[data-copy],.close,.overlay');
+    if (!t) return;
+    if (t.classList.contains('overlay')) { state.open = null; state.picked = null; t.remove(); return; }
+    if (t.classList.contains('close')) { state.open = null; state.picked = null; t.closest('.overlay').remove(); return; }
+    if (t.hasAttribute('data-tab')) { state.tab = t.dataset.tab; state.open = null; render(); return; }
+    if (t.hasAttribute('data-report-gen') || t.hasAttribute('data-summary-gen')) { generate(); return; }
+    if (t.hasAttribute('data-tips')) {
+      state.open = Number(t.dataset.tips); state.expanded = undefined;
+      var cat = CATEGORIES[state.open];
+      state.picked = cat.commits.length ? cat.commits[0] + ':0' : null;
+      renderTips(state.open); return;
+    }
+    if (t.hasAttribute('data-commit')) { var ci = Number(t.dataset.commit); state.expanded = state.expanded === ci ? -1 : ci; renderTips(state.open); return; }
+    if (t.hasAttribute('data-ci')) { state.picked = t.dataset.ci + ':' + t.dataset.fi; renderTips(state.open); return; }
+    if (t.hasAttribute('data-split-copy') || t.hasAttribute('data-copy')) { toast('已复制，可粘贴给 Agent 进一步处理'); }
+  });
+  document.addEventListener('change', function (e) {
+    var n = e.target.name;
+    if (n === 'state') { state.report = e.target.value; state.open = null; render(); }
+    if (n === 'gen') { state.gen = e.target.value; }
+    if (n === 'vw') { state.vw = e.target.value; render(); }
+  });
+  render();
+})();
+</script>
+</body>
+</html>
