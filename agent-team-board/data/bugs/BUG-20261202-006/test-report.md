@@ -33,8 +33,15 @@ ok 3 - SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T03:29:21.895Z · /Users/adichou/Documents/src/agent-team-board · d979627f9848e9019efc275a6cb86ae2573f3656 · `node --test --test-name-pattern ^(?:SC-BUG-20261202-006-01 改名随保存现场提交后收口同时提交新旧两个路径|SC-BUG-20261202-006-02 现场保存失败改名留在暂存区时收口仍提交新旧两个路径|SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动时合回失败并点名旧路径)$ scripts/tests/bin/agent/worktree-rename-closeout-bug-20261202-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261202-006-01 改名随保存现场提交后收口同时提交新旧两个路径
+ok 2 - SC-BUG-20261202-006-02 现场保存失败改名留在暂存区时收口仍提交新旧两个路径
+ok 3 - SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动时合回失败并点名旧路径
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-006/1796182105181-3c45f0aa`。
