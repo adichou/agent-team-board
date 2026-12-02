@@ -32,6 +32,11 @@ const EN = {
   // BUG-20261130-003：复验信息异步核对的进行中提示与失败降级提示
   "正在核对 dev 提交…": "Checking the dev commit…",
   "Git 查询失败，复验信息暂不可用": "Git query failed; verification info is temporarily unavailable",
+  // BUG-20261202-007：收口复验异步任务——进行中阶段提示（提示条）、互斥冲突提示与中断警示
+  "重新复验中…": "Re-verifying…",
+  "收口处理中…": "Closing out…",
+  "该条目的收口复验已在进行中，请等待完成后再发起": "A close-out verification is already running for this item; wait for it to finish before starting another",
+  "⚠ 上次复验被打断，未得出结论（不计通过）": "⚠ The last verification was interrupted; no conclusion was recorded (not counted as passed)",
   "已在当前 dev 上重新复验通过": "Re-verified on current dev",
   "将在该版本上重新运行 lint 和本单登记用例。复验期间 dev 再次前进时，本次结果作废。": "Lint and the registered cases of this item will run again on this commit. If dev moves forward again during the run, the result is void.",
   "工作区和临时分支已清理": "Workspace and temporary branches removed",

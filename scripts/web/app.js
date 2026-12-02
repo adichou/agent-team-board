@@ -168,15 +168,34 @@ function f_wtNoticeHtml(it) {
     const title = it.worktree.verificationPending ? '已合回，收口待处理' : '已合回，清理待处理';
     const retry = it.worktree.verificationPending ? '重试收口' : '重试清理';
     const w = it.worktree;
-    // BUG-20261130-003：targetTip 改为抽屉打开后异步核对——进行中按钮先以等待态同步渲染
-    //（点击会等待核对完成再弹确认框），失败只影响复验信息区，详情与其余区块照常可用。
-    const tipNote = w.targetTipPending
-      ? '<span class="muted" data-wt-tip-loading>正在核对 dev 提交…</span>'
-      : (w.targetTipFailed ? '<span class="muted" data-wt-tip-failed>Git 查询失败，复验信息暂不可用</span>' : '');
-    const reverify = w.verificationPending && w.mergedTip && !w.targetTipFailed && (w.targetTip ? w.targetTip !== w.mergedTip : true)
-      ? `<button type="button" class="btn small primary" data-wt-reverify${w.targetTip ? '' : ` disabled title="${w.targetTipPending ? '正在核对 dev 提交…' : 'dev 未检出，无法确定要验证的提交'}"`}>在当前 dev 上重新复验</button>`
-      : '';
-    return `<div class="notice warn wt-notice"><span>${title}</span> <button type="button" class="btn small" data-wt-cleanup>${retry}</button>${reverify}${tipNote}<div>${f_esc(it.worktree.reason || '')}</div></div>`;
+    // BUG-20261202-007：收口复验异步任务——进行中显示蓝色信息条与当前阶段（lint / 测试），
+    // 复验按钮不出现可点的二次入口（互斥）；服务重启中断显示红色警示条（不记通过，可直接再次复验）。
+    const task = w.cleanupTask;
+    if (task?.status === 'running') {
+      const label = task.atCurrent ? '重新复验中…' : '收口处理中…';
+      const stageText = task.stage === 'lint' ? 'lint' : (task.stage === 'test' ? '测试' : '');
+      return `<div class="notice info wt-notice" data-wt-notice="cleanup-task"><span class="proj-banner-spin" aria-hidden="true"></span> <span>${label}</span>${stageText ? ` <span class="wt-task-stage" data-wt-task-stage>${stageText}</span>` : ''}</div>`;
+    }
+    const standard = () => {
+      // BUG-20261130-003：targetTip 改为抽屉打开后异步核对——进行中按钮先以等待态同步渲染
+      //（点击会等待核对完成再弹确认框），失败只影响复验信息区，详情与其余区块照常可用。
+      const tipNote = w.targetTipPending
+        ? '<span class="muted" data-wt-tip-loading>正在核对 dev 提交…</span>'
+        : (w.targetTipFailed ? '<span class="muted" data-wt-tip-failed>Git 查询失败，复验信息暂不可用</span>' : '');
+      const reverify = w.verificationPending && w.mergedTip && !w.targetTipFailed && (w.targetTip ? w.targetTip !== w.mergedTip : true)
+        ? `<button type="button" class="btn small primary" data-wt-reverify${w.targetTip ? '' : ` disabled title="${w.targetTipPending ? '正在核对 dev 提交…' : 'dev 未检出，无法确定要验证的提交'}"`}>在当前 dev 上重新复验</button>`
+        : '';
+      return `<div class="notice warn wt-notice"><span>${title}</span> <button type="button" class="btn small" data-wt-cleanup>${retry}</button>${reverify}${tipNote}<div>${f_esc(it.worktree.reason || '')}</div></div>`;
+    };
+    if (task?.status === 'interrupted') {
+      // BUG-20261202-007：中断说明并入同一条提示条（单元素），打断结论与收口待处理一起显示
+      const base = standard();
+      return base.replace(
+        '<div class="notice warn wt-notice">',
+        '<div class="notice warn wt-notice" data-wt-notice="cleanup-interrupted"><div>⚠ 上次复验被打断，未得出结论（不计通过）</div>',
+      );
+    }
+    return standard();
   }
   const notice = f_wtDrawerState.notice;
   if (!notice || f_wtDrawerState.id !== it.id) return '';
@@ -239,6 +258,51 @@ function f_loadWtTargetTip(it) {
   return load;
 }
 
+// BUG-20261202-007：收口复验任务轮询——详情提示条进行中显示当前阶段（lint / 测试），结束后按
+// 任务结论提示（口径与同步版一致：通过或失败原因）。每条目一个 2 秒定时器，抽屉切走或任务终态
+// 即停；阶段 / 结论变化才重渲染（比对任务视图 JSON，不干扰文档区交互）。
+const f_wtTaskPolls = new Map();
+function f_pollCleanupTask(id) {
+  if (f_wtTaskPolls.has(id)) return;
+  let armed = true; // 轮询只在任务运行中被拉起（抽屉打开时已在运行，或本页刚发起）：首个终态即提示
+  const timer = setInterval(async () => {
+    const drawer = state.drawer;
+    if (drawer?.item?.id !== id) { clearInterval(timer); f_wtTaskPolls.delete(id); return; }
+    let task = null;
+    try { task = (await f_applicationActions().items.fetchCleanupTask(id))?.task || null; } catch { return; } // 网络抖动：下一轮再试
+    if (!task) return;
+    // 任务终态先处理（BUG-20261202-007）：成功路径上工作区记录与目录被清理，条目载荷可能不再带
+    // worktree——终态提示不能依赖 worktree 存在，否则通过 toast 永远不出现。
+    if (task.status && task.status !== 'running') {
+      const wNow = drawer.item?.worktree;
+      const snapshot = JSON.stringify(task);
+      if (!wNow || wNow.cleanupTaskJson !== snapshot || armed) {
+        if (wNow) { wNow.cleanupTaskJson = snapshot; wNow.cleanupTask = task; }
+        if (armed) {
+          armed = false;
+          const ok = task.status === 'done' && task.result && !task.result.reason;
+          f_toast(ok ? (task.atCurrent ? '已在当前 dev 上重新复验通过' : '工作区和临时分支已清理')
+            : (task.result?.reason || task.reason || task.error || '复验未完成'), !ok);
+        }
+        clearInterval(timer);
+        f_wtTaskPolls.delete(id);
+      }
+      f_renderDrawer();
+      f_activateDrawerTab(state.drawer.tab);
+      return;
+    }
+    const w = drawer.item?.worktree;
+    if (!w) return; // 运行中但载荷还没有 worktree：下一轮再试
+    const snapshot = JSON.stringify(task);
+    if (w.cleanupTaskJson === snapshot) return;
+    w.cleanupTaskJson = snapshot;
+    w.cleanupTask = task;
+    f_renderDrawer();
+    f_activateDrawerTab(state.drawer.tab);
+  }, 2000);
+  f_wtTaskPolls.set(id, timer);
+}
+
 // 切换 / 复制 / 重试的事件绑定（renderDrawer 装配后调用）。
 function f_bindWorktreeWidgets(drawer, it) {
   drawer.querySelector('[data-wt-cleanup]')?.addEventListener('click', async event => {
@@ -250,6 +314,8 @@ function f_bindWorktreeWidgets(drawer, it) {
   // BUG-20261130-003：详情首屏不再内联核对 dev 提交——抽屉装配后异步补齐复验信息（每条目在途
   // 去重），完成或失败都只更新提示条区域；点击「重新复验」时会先等待在途核对再弹确认框。
   if (it.worktree?.targetTipPending) f_loadWtTargetTip(it);
+  // BUG-20261202-007：详情打开即有进行中的收口复验任务（刷新后重开、其它入口发起）时继续轮询。
+  if (it.worktree?.cleanupTask?.status === 'running') f_pollCleanupTask(it.id);
   // BUG-20261129-008：「在当前 dev 上重新复验」先弹确认框列出原合回提交与本次要验证的提交，确认后才发请求。
   drawer.querySelector('[data-wt-reverify]')?.addEventListener('click', async event => {
     const button = event.currentTarget;
@@ -272,8 +338,12 @@ function f_bindWorktreeWidgets(drawer, it) {
     });
     if (!ok) return;
     button.disabled = true;
-    try { await f_applicationActions().items.retryWorkspaceCleanup(it.id, { atCurrent: true }); }
-    finally { button.disabled = false; }
+    try {
+      await f_applicationActions().items.retryWorkspaceCleanup(it.id, { atCurrent: true });
+      // BUG-20261202-007：发起复验后无条件挂轮询——任务可能在抽屉刷新前就已跑完（替身/快任务），
+      // 只在 running 时挂轮询会错过终态提示（toast）。
+      f_pollCleanupTask(it.id);
+    } finally { button.disabled = false; }
   });
   drawer.querySelector('[data-wt-switch]')?.addEventListener('click', () => {
     const toWorktree = f_wtDrawerState.source !== 'worktree';

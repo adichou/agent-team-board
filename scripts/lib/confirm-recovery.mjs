@@ -49,7 +49,9 @@ function f_probeProcessStartTime(pid) {
 //   · pid 不存在（ESRCH）→ 不存活；EPERM（存在但非本用户）按存活（无法排除即不误伤）；
 //   · 有 startedAt 且 ps 能实测该 pid 启动时间 → 比对（容差内才视为同一实例，辨识 PID 复用）；
 //   · 无 startedAt 或无法实测 → 退化为存在性判定（兼容形态 / 探测不可用）。
-function f_instanceAlive(owner) {
+// 内部协作导出（BUG-20261202-007）：收口复验任务账本（cleanup-tasks）的启动恢复与冲突路径
+// 复用同一归属核对原语，口径与核验/确认任务一致。
+export function i_instanceAlive(owner) {
   const pid = owner && Number(owner.pid);
   if (!Number.isInteger(pid) || pid <= 1) return false;
   try {
@@ -90,7 +92,7 @@ export function i_recoverConfirmTasks(dataDir) {
   for (const seeded of Object.values(ledger.tasks)) {
     if (!seeded || seeded.status !== 'running') continue;
     const legacy = seeded.ownerPid == null;
-    if (!legacy && f_instanceAlive({ pid: seeded.ownerPid, startedAt: seeded.ownerStartedAt })) continue;
+    if (!legacy && i_instanceAlive({ pid: seeded.ownerPid, startedAt: seeded.ownerStartedAt })) continue;
     f_interruptConfirmTask(dataDir, seeded, { legacy });
     recovered++;
   }
@@ -101,7 +103,7 @@ export function i_recoverConfirmTasks(dataDir) {
 // 恢复落账并返回 true（调用方继续接受新任务）；历史无归属或归属存活返回 false（保持互斥）。
 export function i_recoverAbandonedConfirmTask(dataDir, task) {
   if (!task || task.status !== 'running' || task.ownerPid == null) return false;
-  if (f_instanceAlive({ pid: task.ownerPid, startedAt: task.ownerStartedAt })) return false;
+  if (i_instanceAlive({ pid: task.ownerPid, startedAt: task.ownerStartedAt })) return false;
   f_interruptConfirmTask(dataDir, task, { legacy: false });
   return true;
 }

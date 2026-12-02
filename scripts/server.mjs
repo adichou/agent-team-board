@@ -21,7 +21,7 @@ const { spawn, spawnSync } = liteChildProcess;
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
-import { i_retryWorktreeCleanup, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
+import { i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 import { i_abortBatch, i_batchBrief, i_batchSummary, i_batchTerminalReason, i_candidateItems, i_continueRun, i_createBatch, i_deleteBatch, i_effectiveCandidates, i_getBatch, i_latestBatch, i_listRuns, i_pauseBatch, i_queueHeadBatch, i_resumeAfterConfirm, i_resumeAfterConfirmCancel, i_retryRun, i_unfinishedBatches } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
@@ -51,6 +51,8 @@ import { i_answerHold, i_cancelHold, i_holdDetail, i_listHolds, i_resumeHold } f
 import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_releaseCommitConfirm, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
 import { i_confirmTaskOf, i_readConfirms, i_saveConfirmTask } from './lib/confirm-states.mjs';
 import { i_recoverAbandonedConfirmTask, i_recoverConfirmTasks } from './lib/confirm-recovery.mjs';
+// BUG-20261202-007 收口复验异步任务账本（worktree-cleanup 后台任务的账本、互斥恢复与重启收场）
+import { i_cleanupTaskOf, i_recoverAbandonedCleanupTask, i_recoverCleanupTasks, i_saveCleanupTask } from './lib/cleanup-tasks.mjs';
 import { i_loadTaskSettings, i_normalizePromptForDisplay, i_saveTaskSettings } from './lib/task-settings.mjs';
 // REQ-20260920-004 命令模块：命令注册表（白名单唯一事实源，测试校验与 atb.mjs 命令面同步）
 import { i_EXCLUDED_PREFIXES, i_validateRunRequest, i_visibleGroups } from './lib/cli-registry.mjs';
@@ -2401,6 +2403,87 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
   return { conflict: false, task };
 }
 
+// ---------- BUG-20261202-007 收口复验异步任务（防同步 lint/测试冻结看板服务） ----------
+// 原缺陷：POST /api/item/<编号>/worktree-cleanup 在 HTTP 处理路径同步执行 lint 与登记用例
+//（spawnSync 上限 300 秒，lint 实测 56～66 秒），事件循环停摆期间整个看板服务不响应。
+// 修复：POST 立即返回任务句柄，复验经异步 spawn 后台执行（i_retryWorktreeCleanup 已异步化），
+// 阶段（lint / test）与结论落 cleanup-tasks 账本供页面轮询；同条目互斥（重复请求返回进行中
+// 冲突不启动第二次复验）；服务重启时遗留 running 任务按实例归属核对后标记 interrupted——
+// 复验不记成通过、「收口待处理」不关闭、条目可直接再次复验（恢复原语：lib/cleanup-tasks.mjs）。
+
+// 任务视图（页面轮询与详情载荷的回包形态；结果对象随 result 透传，与同步版返回结构一致）
+function f_cleanupTaskView(task) {
+  if (!task) return null;
+  const startedMs = Date.parse(task.startedAt);
+  return {
+    taskId: task.taskId,
+    itemId: task.itemId,
+    action: task.action, // reverify（在当前 dev 上重新复验）| retry（重试收口，只跑登记用例）
+    atCurrent: task.atCurrent === true,
+    status: task.status, // running | done | failed | interrupted
+    stage: task.stage || null, // lint | test | null
+    startedAt: task.startedAt,
+    updatedAt: task.updatedAt || null,
+    finishedAt: task.finishedAt || null,
+    by: task.by || 'board',
+    result: task.result ?? null,
+    error: task.error || null,
+    reason: task.reason || null,
+    elapsedMs: Number.isFinite(startedMs) ? Math.max(0, Date.now() - startedMs) : null,
+  };
+}
+
+// 启动收口复验任务：互斥冲突返回 { conflict, task, reason }；成功落账本并立即返回（不等待完成）。
+// 后台执行 i_retryWorktreeCleanup（lint 与登记用例 spawn 后台跑，onStage 上报阶段），结论口径与
+// 同步版一致：通过时照旧触发 i_resolveConfirmAfterMerge；过期写回守卫与确认任务同型（BUG-20260922-004
+// 口径）——盘上任务已非本任务或已离开 running 时只更新内存视角、不落盘。
+function f_startCleanupTask({ dataDir, root, itemId, atCurrent }) {
+  const cur = i_cleanupTaskOf(dataDir, itemId);
+  if (cur && cur.status === 'running') {
+    // 归属实例已确认退出的遗留 running 任务先恢复落账再接受新任务；归属存活或历史无归属仍拒绝。
+    if (!i_recoverAbandonedCleanupTask(dataDir, cur, { pid: SERVER_PID, startedAt: SERVER_STARTED_AT })) {
+      return { conflict: true, task: f_cleanupTaskView(cur), reason: '该条目的收口复验已在进行中，请等待完成后再发起' };
+    }
+  }
+  const task = {
+    taskId: `wt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    itemId,
+    action: atCurrent ? 'reverify' : 'retry',
+    atCurrent: atCurrent === true,
+    status: 'running',
+    stage: null,
+    startedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ownerPid: SERVER_PID,
+    ownerStartedAt: SERVER_STARTED_AT,
+    by: 'board',
+    result: null,
+    error: null,
+    reason: null,
+  };
+  i_saveCleanupTask(dataDir, task);
+  const touch = (patch) => {
+    Object.assign(task, patch, { updatedAt: new Date().toISOString() });
+    const disk = i_cleanupTaskOf(dataDir, itemId);
+    if (!disk || disk.taskId !== task.taskId || disk.status !== 'running') return;
+    i_saveCleanupTask(dataDir, task);
+  };
+  // 异步执行（不 await 接口响应）：结果 / 异常 / 阶段推进全部落任务账本，前端轮询回填
+  void (async () => {
+    try {
+      const result = await i_retryWorktreeCleanupAsync({ dataDir, projectRoot: root, itemId, atCurrent, onStage: (stage) => touch({ stage }) });
+      if (result.verifiedCloseout && !result.reason) {
+        try { i_resolveConfirmAfterMerge(dataDir, itemId, { commits: result.commits }); }
+        catch (error) { console.warn(`收口后确认动作失败（复验结论不受影响）：${error && error.message ? error.message : error}`); }
+      }
+      touch({ status: result.reason ? 'failed' : 'done', stage: null, finishedAt: new Date().toISOString(), result, reason: result.reason || null });
+    } catch (e) {
+      touch({ status: 'failed', stage: null, finishedAt: new Date().toISOString(), error: String(e.message || e).slice(0, 400) });
+    }
+  })();
+  return { conflict: false, task };
+}
+
 // 服务重启恢复：账本遗留 running = 归属实例已退出（任务结果不可能再落账）时明确标记
 // interrupted 并在确认记录留痕；归属实例仍存活的任务不得误伤（BUG-20261023-001，含历史
 // 无归属记录的兼容口径）。恢复原语与冲突路径共用：lib/confirm-recovery.mjs。
@@ -3476,9 +3559,20 @@ async function f_handleApi(req, res, u, pathname) {
     i_resolveItemDir(dataDir, id);
     const body = JSON.parse((await f_readBody(req)) || '{}');
     // BUG-20261129-008：请求体 atCurrent=true 表示人工已选定当前 dev 版本重新复验。
-    const result = i_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId: id, atCurrent: body.atCurrent === true });
-    if (result.verifiedCloseout && !result.reason) i_resolveConfirmAfterMerge(dataDir, id, { commits: result.commits });
-    return f_sendJson(res, 200, result);
+    // BUG-20261202-007：两条路径（重试收口 atCurrent=false / 在当前 dev 上重新复验 atCurrent=true）
+    // 都改走同一条异步通道——接口立即返回任务句柄，lint 与测试在后台执行，进度与结论落任务账本
+    //（GET 同路径 /task 端点轮询）；进行中互斥：重复请求返回 conflict 与原任务，不启动第二次复验。
+    const started = f_startCleanupTask({ dataDir, root, itemId: id, atCurrent: body.atCurrent === true });
+    if (started.conflict) return f_sendJson(res, 200, started);
+    return f_sendJson(res, 200, { accepted: true, taskId: started.task.taskId, task: f_cleanupTaskView(started.task) });
+  }
+
+  // BUG-20261202-007：收口复验任务运行态（前端轮询回填阶段与结论）
+  const cleanupTaskMatch = pathname.match(/^\/api\/item\/([^/]+)\/worktree-cleanup\/task$/);
+  if (cleanupTaskMatch && req.method === 'GET') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(cleanupTaskMatch[1]);
+    return f_sendJson(res, 200, { itemId: id, task: f_cleanupTaskView(i_cleanupTaskOf(dataDir, id)) });
   }
 
   const itemMatch = pathname.match(/^\/api\/item\/([^/]+)$/);
@@ -3488,7 +3582,10 @@ async function f_handleApi(req, res, u, pathname) {
   if (worktreeMatch && req.method === 'GET') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(worktreeMatch[1]);
-    return f_sendJson(res, 200, i_worktreeView(dataDir, id));
+    const view = i_worktreeView(dataDir, id);
+    // BUG-20261202-007：工作区视图同样附带收口复验任务运行态（详情打开后的异步补齐口径一致）。
+    if (view) view.cleanupTask = f_cleanupTaskView(i_cleanupTaskOf(dataDir, id));
+    return f_sendJson(res, 200, view);
   }
   // REQ-20260908-003：删除待接受条目（仅 submitted；目录整体移除。跨站防护已在 /api/* 入口统一生效）
   // REQ-20260923-004：删除即留痕——CLI 与网页端同口径同步提交被删目录的删除差异
@@ -3523,6 +3620,9 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(itemMatch[1]);
     const detail = i_getItemDetail(dataDir, id);
+    // BUG-20261202-007：收口复验任务运行态随详情载荷下发（提示条进行中 / 中断形态的数据源，
+    // 随抽屉刷新与任务轮询更新）；无任务为 null，历史行为不变。
+    if (detail.worktree) detail.worktree.cleanupTask = f_cleanupTaskView(i_cleanupTaskOf(dataDir, id));
     // 最近一次 Codex 自动派发执行（执行账本信息，不改变业务状态列）
     const lastRun = i_lastRunForItem(dataDir, id);
     if (lastRun) {
@@ -3714,6 +3814,15 @@ function f_onListening() {
         if (n) console.log(`  已标记 ${n} 个运行中断的核验/确认任务（${p}）：请重新核验或确认`);
       }
     } catch (e) { console.error(`  核验任务恢复核对失败（${p}）：${e.message}`); }
+    // BUG-20261202-007：收口复验异步任务的恢复核对——遗留 running 标记 interrupted（不记通过、
+    // 收口待处理不关闭、条目可直接再次复验）；归属核对与核验/确认任务同口径。
+    try {
+      const dd = i_dataDirFrom(p);
+      if (dd) {
+        const n = i_recoverCleanupTasks(dd);
+        if (n) console.log(`  已标记 ${n} 个运行中断的收口复验任务（${p}）：可重新发起复验`);
+      }
+    } catch (e) { console.error(`  收口复验任务恢复核对失败（${p}）：${e.message}`); }
   }
 }
 

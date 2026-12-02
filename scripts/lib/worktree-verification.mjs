@@ -147,6 +147,56 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
   return results;
 }
 
+// 内部：i_closeoutCommand 的异步版本（BUG-20261202-007）——用 spawn 在后台跑外部命令，期间事件
+// 循环不被阻塞，看板服务照常处理其它请求。记录文件与返回值口径与同步版一致：同一批字段写入
+// <logDir>/NNNN.json，stdout / stderr 截断后随结果返回。超时上限与同步版相同（300 秒）。
+function f_closeoutCommandAsync(logDir, step, root, revision, command, args) {
+  return new Promise((resolve) => {
+    const at = new Date().toISOString();
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const proc = child.spawn(command, args, { cwd: root, env, timeout: 300_000 });
+    const out = [];
+    const errOut = [];
+    let error = null;
+    let exitCode = null;
+    let signal = null;
+    proc.stdout?.on('data', (chunk) => out.push(Buffer.from(chunk)));
+    proc.stderr?.on('data', (chunk) => errOut.push(Buffer.from(chunk)));
+    proc.on('error', (e) => { error = e?.message || String(e); });
+    proc.on('close', (code, sig) => {
+      exitCode = code;
+      signal = sig;
+      const entry = {
+        step, at, root, revision, command, args,
+        exitCode, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(errOut).toString('utf8'),
+        error: error || signal || null,
+      };
+      fs.mkdirSync(logDir, { recursive: true });
+      i_writeJsonAtomic(path.join(logDir, `${String(fs.readdirSync(logDir).length + 1).padStart(4, '0')}.json`), entry);
+      resolve({ ...entry, stdout: entry.stdout.slice(0, 12_000), stderr: entry.stderr.slice(0, 12_000) });
+    });
+  });
+}
+
+// 内部：i_runCloseoutChecks 的异步版本（BUG-20261202-007）——命令改走 spawn 后台执行，阶段经
+// onStage 上报（'lint' / 'test'，进度落任务账本供页面轮询）；判定顺序与记录口径与同步版一致。
+export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cases, { withLint = false, onStage } = {}) {
+  const results = [];
+  if ((step === '合回前验证' || withLint) && i_hasCloseoutLint(root)) {
+    onStage?.('lint');
+    const lint = await f_closeoutCommandAsync(logDir, step, root, revision, 'npm', ['run', 'lint']);
+    results.push(lint);
+    if (lint.exitCode !== 0) return results;
+  }
+  onStage?.('test');
+  for (const [file, names] of cases) {
+    const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
+    results.push(await f_closeoutCommandAsync(logDir, step, root, revision, 'node', ['--test', '--test-name-pattern', pattern, file]));
+  }
+  return results;
+}
+
 // 私有：提取 Node TAP 的失败用例与诊断，不把失败的父套件计作一条用例。
 function f_tapFailures(entry) {
   if (entry.command !== 'node' || !entry.args.includes('--test')) return [];

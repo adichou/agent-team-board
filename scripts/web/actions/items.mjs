@@ -848,13 +848,19 @@ function f_createItemInteractionActions(components) {
   }
   // 私有：清理只操作已合回的条目，并刷新当前详情。atCurrent（BUG-20261129-008）：
   // 人工已在确认框里选定当前 dev 版本，请求体声明 atCurrent，服务端在该版本上重新复验。
+  // BUG-20261202-007：接口改为异步任务——立即返回句柄（accepted + task）后不再同步等结论，
+  // 进行中阶段与最终结论由详情提示条的任务轮询展示与提示；互斥冲突（conflict）如实提示不新起任务。
   async function retryWorkspaceCleanup(id, { atCurrent = false } = {}) {
     try {
       const result = await i_fetchApi(`/api/item/${encodeURIComponent(id)}/worktree-cleanup`,
         { method: 'POST', ...(atCurrent ? { body: { atCurrent: true } } : {}) }, state.project);
-      toast(result.reason || (atCurrent ? '已在当前 dev 上重新复验通过' : '工作区和临时分支已清理'), Boolean(result.reason));
+      if (result.conflict) { toast(result.reason || '该条目的收口复验已在进行中，请等待完成后再发起', true); return; }
       if (state.drawer.id === id) await refreshDrawer();
     } catch (e) { toast(e.message, true); }
+  }
+  // BUG-20261202-007：收口复验任务运行态轮询（详情提示条进行中阶段 / 结论回填的数据源）。
+  async function fetchCleanupTask(id) {
+    return i_fetchApi(`/api/item/${encodeURIComponent(id)}/worktree-cleanup/task`, {}, state.project);
   }
   // BUG-20261130-003：详情首屏不内联核对 dev 提交——工作区复验视图（含同步 Git 核对）经本动作
   // 在抽屉打开后异步补齐；Git 失败向上抛错，由调用方降级为复验信息区提示，不影响详情其余部分。
@@ -954,7 +960,7 @@ function f_createItemInteractionActions(components) {
     showUiDemoFailed(res.body && typeof res.body.error === 'string' ? res.body.error : `${res.status} ${res.statusText}`);
   }
 
-  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, fetchWorktreeView, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
+  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, fetchWorktreeView, fetchCleanupTask, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
 }
 
 // 完善徽标的三态与存量缺字段回退口径。
