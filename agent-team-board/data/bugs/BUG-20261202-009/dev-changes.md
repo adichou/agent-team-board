@@ -1,0 +1,257 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：1（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 764ec4e test: 定时任务变异测试跑绿：SC-02 Agent 命令经 ZCode Bash 工具执行并自动经过守卫 BUG-20261202-009
+  - `scripts/tests/ui/tasks/cron-mutation-bug-20261202-009.test.mjs`（新增文件）：新增用例「SC-BUG01 窗口内仅删除用例的既有文件不判稳定跑绿不提 Bug」；行 +128 −0
+    - + // BUG-20261202-009：变异测试把「实现先于基线合入、窗口内只被顺带删了无关用例」的测试文件误判为稳定跑绿。
+    - + // 本例按真实事故链路复现：基线（昨日 0 点前）已包含实现与用例文件；昨日窗口内另一条目的提交只从该
+    - + // 文件删除了一个无关用例（对应 REQ-20261130-004 从 mock-agent 文件删除 SC-18）；基线复验必然三轮全绿。
+    - + // 预期（修复后）：这种「用例只减不增、断言无变化」的文件不作为跑绿核验对象——不判稳定跑绿、不提 Bug、
+    - + // 本轮不因此判失败。修复前该场景会自动登记变异跑绿 Bug（事故即 BUG-20261202-009），本用例红灯。
+    - + import assert from 'node:assert/strict';
+    - + import { register } from 'node:module';
+    - + import { after, test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import liteTimer from 'litenvi-node/lite-timer.mjs';
+    - + import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
+    - + 
+    - + // 时钟遮蔽注入（仅 cron-tasks.mjs）：定时调度与变异窗口判定都读被遮蔽的 Date/定时器
+    - + const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
+    - + const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
+    - + register('data:text/javascript,' + encodeURIComponent(`
+    - + export async function load(url, context, next) {
+    - +   const result = await next(url, context);
+    - +   if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
+    - +   return result;
+    - + }`), { parentURL: import.meta.url });
+    - + 
+    - + const f_originalTick = process.env.ATB_CRON_TICK_MS;
+    - + after(() => {
+    - +   if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;
+    - + });
+    - + process.env.ATB_CRON_TICK_MS = '100';
+    - + 
+    - + // 文件名带条目编号：变异提单按文件名归属条目（与真实事故的归属路径一致）
+    - + const f_FILE = 'scripts/tests/mutation-del-req-20261101-003.test.mjs';
+    - + const f_RUNS = i_BOARD_ROOT + '/runtime/cron/runs.json';
+    - + const f_BUGS = i_BOARD_ROOT + '/data/bugs';
+    - + // 基线版本：两个用例；窗口版本：只删除第二个用例（其余内容逐字不变——复刻「纯删除触碰」）
+    - + const f_FILE_V1 = [
+    - +   "import { test } from 'node:test';",
+    - +   "import assert from 'node:assert/strict';",
+    - +   '',
+    - +   "test('SC-DEL-01 基线已合入且内容未变的用例', function test_SC_DEL_01() {",
+    - +   '  assert.equal(1 + 1, 2);',
+    - +   '});',
+    - +   '',
+    - +   "test('SC-DEL-02 无关条目在窗口内删除的用例', function test_SC_DEL_02() {",
+    - +   '  assert.equal(2 + 2, 4);',
+    - +   '});',
+    - + ].join('\n');
+    - + const f_FILE_V2 = f_FILE_V1.split('\n').slice(0, 6).join('\n');
+    - + const f_TAP = 'TAP version 13\nok 1 - SC-DEL-01 基线已合入且内容未变的用例\n# tests 1\n# pass 1\n# fail 0\n';
+    - + 
+    - + function f_git(git, args) {
+    - +   const result = git.i_run(args);
+    - +   if (result.status !== 0) throw new Error('内存 Git 装配失败：' + result.stderr);
+    - +   return result.stdout.trim();
+    - + }
+    - + 
+    - + // 世界装配：基线提交含用例文件 v1（实现同步在基线，形态上与真实事故一致）→ 昨日窗口内快进合入只删用例的 v2。
+    - + // npm/node --test 均回绿 TAP：模拟基线上实现齐备、复验全绿。
+    - + async function f_fixture(t) {
+    - +   const baselineTime = Date.parse('2026-11-24T15:59:00Z'); // 上海 11-25 23:59，尚在窗口（11-26）开始前
+    - +   liteTimer.t_mock({ now: baselineTime });
+    - +   t.after(() => liteTimer.t_unmock());
+    - +   let baseline;
+    - +   const f = await i_openBoard(t, i_boardData({
+    - +     items: [i_item(3, { id: 'REQ-20261101-003', title: '删除用例被误报', status: 'done' })],
+    - +     gitChanges: ['?? ' + f_FILE],
+    - +     setup: async ({ git, fs }) => {
+    - +       fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, f_FILE_V1);
+    - +       baseline = f_git(git, ['rev-parse', 'dev']);
+    - +       // 窗口开始前：实现与用例一起落在基线（REQ-20261130-002 的实现与测试 11-30 合入）
+    - +       f_git(git, ['add', f_FILE]);
+    - +       f_git(git, ['commit', '-m', 'test: 基线已含实现与用例 BUG-20261202-009']);
+    - +       // 越过昨日 0 点后：另一条目只删除无关用例并快进 dev（REQ-20261130-004 删 SC-18）
+    - +       await liteTimer.t_advanceMs(120_000);
+    - +       f_git(git, ['switch', '-c', 'layout']);
+    - +       fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, f_FILE_V2);
+    - +       f_git(git, ['add', f_FILE]);
+    - +       f_git(git, ['commit', '-m', 'test: 其他条目删除自身用例 BUG-20261202-009']);
+    - +       f_git(git, ['switch', 'dev']);
+    - +       f_git(git, ['merge', '--ff-only', 'layout']);
+    - +       // 推进到次日触发（昨日窗口即上面快进的 11-26）
+    - +       await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);
+    - +       mgr.t_defineUserCommand('npm', {
+    - +         i_run(_argv, _ctx, proc) {
+    - +           proc.stdout.write('npm test 通过\n');
+    - +           proc.emit('exit', 0, null);
+    - +           proc.emit('close', 0, null);
+    - +         },
+    - +       });
+    - +       const node = mgr.command('node');
+    - +       node.t_onRun(call => {
+    - +         if (!call.argv.includes('--test')) return undefined;
+    - +         return { status: 0, stdout: f_TAP, stderr: '' };
+    - +       });
+    - +       t.after(() => node.t_onRun(null));
+    - +     },
+    - +   }));
+    - +   return { f, baseline };
+    - + }
+    - + 
+    - + async function f_run(f) {
+    - +   const endpoint = '/api/cron-tasks?project=' + encodeURIComponent(i_PROJECT_ROOT);
+    - +   const response = await f.environment.http.request('POST', endpoint, { name: '昨日集成核验', cron: '* * * * *', enabled: true, timezone: 'Asia/Shanghai' });
+    - +   if (![200, 201].includes(response.status)) throw new Error('定时任务无法创建：' + response.status);
+    - +   await liteTimer.t_advanceMs(61_000);
+    - +   const runs = () => f.environment.fs.exists(f_RUNS) ? JSON.parse(f.environment.fs.readTextFile(f_RUNS)).runs : [];
+    - +   await expect.poll(() => runs().length, { timeout: 15_000, message: '到期后应写入定时运行结果' }).toBe(1);
+    - +   // 变异阶段（git 工作区 + 复验进程）是异步链：轮询到运行落定终态再读结果，不读 running 期的首写账本
+    - +   await expect.poll(() => Boolean(runs()[0] && runs()[0].status !== 'running'), { timeout: 30_000, message: '运行应落定终态（含变异阶段）' }).toBe(true);
+    - +   return runs()[0];
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：基线已含实现与用例文件，昨日窗口内该文件只被顺带删除了一个无关用例。
+    - +  * 输入：【Git】基线提交带两用例文件，昨日快进合入只删一个用例的版本；【命令】基线复验回绿 TAP。
+    - +  * 预期：该文件不判稳定跑绿、不自动提变异跑绿 Bug，本轮不因此判失败。
+    - +  * 单号：BUG-20261202-009
+    - +  */
+    - + test('SC-BUG01 窗口内仅删除用例的既有文件不判稳定跑绿不提 Bug', async function test_SC_BUG01_窗口内仅删除用例的既有文件不判稳定跑绿不提_Bug(t) {
+    - +   const { f } = await f_fixture(t);
+    - +   const bugDirs = () => f.environment.fs.listDir(f_BUGS).filter(name => name.startsWith('BUG-'));
+    - +   assert.equal(bugDirs().length, 0, '运行前应没有 Bug');
+    - +   const run = await f_run(f);
+    - +   const entry = (run.mutation?.results || []).find(item => item.file === f_FILE);
+    - +   const flagged = entry && entry.status === 'stable-green';
+    - +   assert.equal(flagged, false, '只删除用例的既有文件不得判稳定跑绿：' + JSON.stringify(entry || null));
+    - +   assert.equal(bugDirs().length, 0, '误报场景不得自动登记变异跑绿 Bug：' + bugDirs().join('、'));
+    - +   assert.equal(run.status, 'ok', '全量通过且无有效跑绿证据时本轮不得判失败：' + run.summary);
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 10119e4 doc: 定时任务变异测试跑绿：SC-02 Agent 命令经 ZCode Bash 工具执行并自动经过守卫 BUG-20261202-009
+  - `agent-team-board/data/bugs/BUG-20261202-009/README.md`（修改文件）：行 +55 −4
+    - + - 引入来源：REQ-20261127-001（变异测试机制自身的核验口径缺陷；编号经 `atb show` 核验真实存在。自动登记原文把 REQ-20261130-002 写成来源，是按文件名归属的错位——该单的用例本身能有效验证实现，见下方核实结论与 design.md 根因分析）
+    - + ## 问题现象
+    - + ### 人工核实结论（2026-12-02 分析）：这是一次误报，用例本身没有问题
+    - + 变异测试的口径是「昨日合入的用例，放到昨日 0 点基线（缺当日实现的代码）上应当跑红」。但逐项核对 Git 历史与定时任务账本后确认，本次被标记的 18 条用例不满足这个前提——**它们的实现早在基线之前就已合入**：
+    - + 
+    - + 1. 基线提交 c47c9d4d（2026-11-30 23:10 +0800 的 dev 头）里已经同时包含：REQ-20261130-002 的实现改动（提交 26363e1e：state-guard 支持 ZCode 补丁的 `patch_text` 字段）和原测试文件（提交 08e38f02，含 SC-02 至 SC-20 全部用例）。两笔提交都经 `git merge-base --is-ancestor` 核验确为基线祖先。
+    - + 2. 12 月 1 日窗口内唯一触碰该测试文件的提交是 2b524e25（REQ-20261130-004「支持定时任务立即运行」），它只删除了 SC-18（claude 协议用例移到别处），没有新增、也没有修改任何用例；对基线版本做 `git diff` 仅有 8 行删除。窗口版本的用例是基线版本的子集。
+    - + 3. 基线上实现齐备，这批用例跑绿是必然结果，不能说明「用例没有验证到实现」。
+    - + 4. 旁证：前一日运行 cr-mx4qk02t-deex（窗口 11-30，基线 ad3877614b 确实缺 REQ-20261130-002 实现）里，同一个测试文件被判「断言失败」（SC-10 红，属「没问题」的有效核验）。同一文件在真缺实现的基线上会红、在实现齐备的基线上绿，说明用例有效；12 月 2 日的跑绿标记纯属「实现先于基线合入 + 窗口内被无关提交顺带触碰」造成的错位。
+    - + 5. 连带错位：Bug 标题取了跑绿名单里第一个用例（SC-02），归属按文件名里的「req-20261130-002」匹配到 REQ-20261130-002，而窗口内真正改文件的提交来自 REQ-20261130-004。
+    - + 
+    - + 受影响对象：变异测试机制的候选选取与跑绿判定（scripts/lib/cron-tasks.mjs），以及被它误报牵连的条目与用例（本单）；同类误报还会波及任何「测试文件在窗口内只被删除/未改用例」的场景。
+    - + 
+    - + 真实事故已发生并核实（证据见上）。照做复现有两条路：
+    - + **路 A：跑本单红灯用例（推荐，一键复现）**
+    - + 
+    - + 1. 准备环境与数据：在条目工作区安装依赖（`npm install`）。
+    - + 2. 从实际入口执行操作：`node --test scripts/tests/ui/tasks/cron-mutation-bug-20261202-009.test.mjs`。用例经看板 HTTP 接口创建「昨日集成核验」定时任务并等它到期触发，完整走变异阶段真实链路（内存 Git 仓库 + 基线工作区 + 复验进程）；唯一定制的环境边界是复验用的 `node --test` 子进程一律回绿 TAP（模拟基线上实现齐备）。
+    - + 3. 记录出现问题的位置及结果：运行账本里该文件被判 `stable-green`（复验 3 次）、自动登记变异跑绿 Bug、本轮运行判 `failed`——三条断言在当前代码上全部红灯。
+    - + 
+    - + **路 B：按真实事故时序手工构造**
+    - + 
+    - + 1. 准备环境与数据：基线（昨日 0 点前）把「实现 + 测试文件」一起合入 dev；昨日窗口内，另一条目从同一测试文件只删除一个无关用例并快进合入 dev。
+    - + 2. 从实际入口执行操作：等「每天自动化测试」定时任务触发（或在定时任务面板立即运行），让全量通过后进入变异阶段。
+    - + 3. 记录出现问题的位置及结果：该文件进入变异核验并在基线上三轮全绿，被记 `stable-green` 并按文件名归属自动提 Bug，标题取名单里第一个用例——与 BUG-20261202-009 的产生过程一致。
+    - + 
+    - + ## 预期行为
+    - + 
+    - + ### EXPECT-01 只删除或未改用例的既有文件，不作为跑绿核验对象（核心）
+    - + 
+    - + 窗口内提交对某测试文件的改动，若没有新增用例、也没有修改任何既有用例的内容（窗口版本的用例集合是基线版本的子集，含「纯删除用例」「文件内容不变」两种情况），则该文件不满足「昨日合入的用例」前提：
+    - + 
+    - + - 不得判 `stable-green`，运行账本的变异结果里不得出现该文件的稳定跑绿记录；
+    - + - 不得自动登记变异跑绿 Bug；
+    - + - 本轮运行不得因此判 `failed`（全量与变异其余部分正常时，本轮应通过）；
+    - + - 该文件按跳过处理，结果中给出可读原因（说明窗口内改动只是删除/未动用例、实现已先于基线合入），人能在运行明细里看懂为什么没核验。
+    - + 
+    - + 验收：按「复现步骤 路 A」重跑本单红灯用例应转绿——无新建 Bug、无 stable-green 记录、运行状态为通过。
+    - + 
+    - + ### EXPECT-02 新增或断言有变更的用例，仍照常核验（护栏，现有行为保持）
+    - + 
+    - + 窗口内新增的用例、断言内容有变更的用例，仍是核验目标：放到基线上三轮全绿仍判稳定跑绿并自动提 Bug（REQ-20261127-001 原口径「不只看新增的用例，断言有变更的用例也要跑」不变）。既有用例 SC-MUT-03（`scripts/tests/ui/tasks/cron-mutation-req-20261127-001.test.mjs`）继续通过，防止修复把变异核验整体关掉。
+    - + 
+    - + ### EXPECT-03 三轮复验、不稳定与未核验口径不变（护栏，现有行为保持）
+    - + 
+    - + 红绿混合记不稳定不提 Bug（SC-MUT-05）、加载失败记未核验不提 Bug（SC-MUT-06）、工作区创建失败记未核验（SC-MUT-04）、昨日无合入跳过变异（SC-MUT-02）——这些既有判定不受本单修复影响。
+    - + 
+    - + ### 界面展示
+    - + 
+    - + 不涉及界面改动：本单修复的是定时任务变异测试的核验口径与提单逻辑，全部发生在后台链路（调度、Git 基线工作区、复验进程、Bug 落盘），不改动任何页面、控件或布局；运行明细里现有「变异测试」摘要行的展示口径保持不变。
+    - + 
+    - + ### 待确认建议（不在本单验收范围，开发时可顺带评估）
+    - + 
+    - + - 同一文件既新增用例又保留未改动用例时，稳定跑绿判定是否只看新增/变更用例的结果，避免误报名单与 Bug 标题被无关用例占据。
+    - + - 变异提单的归属目前按文件名里的条目编号匹配；窗口内真正改文件的往往是另一条目，是否改为按窗口提交归属。
+    - − ## 现象
+    - − 引入来源：REQ-20261130-002。
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261202-009/design.md`（修改文件）：行 +27 −5
+    - + - 引入来源：REQ-20261127-001（经 `atb show REQ-20261127-001` 核验，条目真实存在，状态 done）。
+    - + - 排查过程与结论：缺陷不在任何被标记的用例，而在 REQ-20261127-001 落地的变异测试实现（`scripts/lib/cron-tasks.mjs` 的变异阶段）。它按「文件粒度 + 窗口内被提交触碰」选取核验对象，隐含假设「窗口内被触碰的用例都是当日合入的新用例或断言有变更的用例」。REQ-20261127-001 的需求原文写的是「不只看新增的用例，**断言有变更的用例**也要跑」——未改动断言的既有用例本不是核验目标，但实现没有做用例级比对，文件被触碰就整文件复验，于是出现本单误报。
+    - + - 自动登记原文写的「引入来源：REQ-20261130-002」不成立：REQ-20261130-002 的实现（26363e1e）与测试（08e38f02）在 11-30 就已合入 dev，先于本次基线 c47c9d4d；12-1 窗口内改这个文件的提交 2b524e25 属于 REQ-20261130-004（只删除了 SC-18）。按文件名归属把无关提交的触碰记到了 REQ-20261130-002 头上，属归属错位，一并说明于此。
+    - + **误报链路（每个环节都有账本或 Git 证据）：**
+    - + 
+    - + 1. **基线里已含实现与用例**：本次基线 c47c9d4d（11-30 23:10 +0800 的 dev 头）包含 26363e1e（REQ-20261130-002 的实现：state-guard file 模式解析 `patch_text`）和 08e38f02（该单测试文件原版，含 SC-02…SC-18、SC-19、SC-20）。二者经 `git merge-base --is-ancestor` 核验为基线祖先。
+    - + 2. **窗口内只是「纯删除触碰」**：12-1 窗口内唯一触碰该文件的提交 2b524e25（REQ-20261130-004）删除 SC-18，`git diff` 基线版本仅 8 行删除，无新增无修改。窗口版本用例 ⊆ 基线版本用例。
+    - + 3. **文件级复验 + 全绿即整文件跑绿**：变异阶段检出窗口版本文件到基线工作区后按整文件跑 `node --test`；三轮全绿则把文件内全部用例名单记为 `stable-green`（账本 cr-mx5mo02y-zgs0：runs 3、cases 18 条、断言成功）。基线上实现齐备，全绿是必然，不构成任何「用例无效」的证据。
+    - + 4. **标题与归属二次错位**：Bug 标题取名单第一个用例（SC-02），归属按文件名含「req-20261130-002」匹配（`f_attributeFailure` 先按文件名匹配条目），与窗口内真实改动来源（REQ-20261130-004）无关。
+    - + 5. **用例有效性旁证**：前一日运行 cr-mx4qk02t-deex（窗口 11-30，基线 ad3877614b 确实缺 26363e1e）里同一文件判 `failed`（SC-10 断言失败=有效核验）。同一文件「缺实现时红、实现齐备时绿」，证明用例本身有效。
+    - + 
+    - + **一句话根因**：变异阶段把「窗口内被触碰的文件」当成「窗口内合入的用例」，没有比对窗口版本与基线版本里用例集合的差异，导致实现先于基线合入、用例只减未增的场景必然产生稳定跑绿误报。
+    - + 
+    - + 修复方向（实现细节由开发定，验收以 README 预期行为为准）：
+    - + 
+    - + 1. **候选过滤（EXPECT-01）**：检出候选文件后、复验前，先取基线副本里同一文件的内容，比对两者的用例集合（可按用例标题或具名测试回调比对；项目已有 espree 依赖可做 JS 解析，正则提取 `test('标题'` 行亦可，不新增依赖）。窗口版本的全部用例都能在基线副本中找到且内容一致（即只有删除或完全未动）时，该文件按跳过处理：不进三轮复验、不记 stable-green、不提 Bug，在结果明细里记录可读的跳过原因。
+    - + 2. **目标照旧（EXPECT-02/03）**：存在新增或内容有变更的用例时，维持现行「检出 → 三轮复验 → 断言失败=没问题 / 三绿=稳定跑绿提 Bug / 红绿混合=不稳定 / 加载失败=未核验」全流程不变。
+    - + 3. **防止修复过度**：本单红灯用例（`scripts/tests/ui/tasks/cron-mutation-bug-20261202-009.test.mjs` SC-BUG01）与既有 `cron-mutation-req-20261127-001.test.mjs` 全部用例共同守护——前者红转绿证明误报消除，后者全绿证明真实核验能力未被削弱。
+    - + 
+    - + 本单不引入新开源库：比对用例集合用项目既有依赖（espree 已在 dependencies，或直接文本比对用例行），引入第三方「变异测试/用例 diff」库对该单点问题成本高于自研。
+    - + 
+    - + 
+    - + - **不得削弱真实核验**：过滤只对「用例只减不增」的文件生效；只要窗口内有新增或断言变更的用例，核验照旧。SC-MUT-03 是回归红线。
+    - + - **混合文件的残余误报**：同一文件既有新增用例又保留大量未改动用例时，若新用例也在基线上跑绿，整文件仍会被判 stable-green，名单与标题会被未改动用例污染——已列为 README 待确认建议，不在本单硬性验收内。
+    - + - **归属错位不在本单修复范围**：按文件名归属条目的问题随 EXPECT-01 消失于本场景（不再提 Bug），但「真新增用例 + 文件名含他单编号」时仍可能归错条目，已列为待确认建议。
+    - + - **比对成本**：每个候选文件多读一次基线副本并做文本比对，量级为单文件 KB 级字符串操作，对运行耗时无可感知影响。
+    - + - **用例标题解析的鲁棒性**：若用正则提取用例行，多行/模板字符串标题可能漏判；漏判方向必须安全——把「不确定是否新增」的用例按核验目标处理（宁可多核验，不可漏核验）。
+    - − 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+    - − 
+
+## 本次合回的文件
+
+- `scripts/lib/cron-tasks.mjs`
+- `scripts/tests/ui/tasks/cron-mutation-bug-20261202-009.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261202-009/README.md`
+- `agent-team-board/data/bugs/BUG-20261202-009/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261202-009","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"10119e4","subject":"doc: 定时任务变异测试跑绿：SC-02 Agent 命令经 ZCode Bash 工具执行并自动经过守卫 BUG-20261202-009","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-009/README.md","status":"M","lines":{"added":["- 引入来源：REQ-20261127-001（变异测试机制自身的核验口径缺陷；编号经 \u0060atb show\u0060 核验真实存在。自动登记原文把 REQ-20261130-002 写成来源，是按文件名归属的错位——该单的用例本身能有效验证实现，见下方核实结论与 design.md 根因分析）","## 问题现象","### 人工核实结论（2026-12-02 分析）：这是一次误报，用例本身没有问题","变异测试的口径是「昨日合入的用例，放到昨日 0 点基线（缺当日实现的代码）上应当跑红」。但逐项核对 Git 历史与定时任务账本后确认，本次被标记的 18 条用例不满足这个前提——**它们的实现早在基线之前就已合入**：","","1. 基线提交 c47c9d4d（2026-11-30 23:10 +0800 的 dev 头）里已经同时包含：REQ-20261130-002 的实现改动（提交 26363e1e：state-guard 支持 ZCode 补丁的 \u0060patch_text\u0060 字段）和原测试文件（提交 08e38f02，含 SC-02 至 SC-20 全部用例）。两笔提交都经 \u0060git merge-base --is-ancestor\u0060 核验确为基线祖先。","2. 12 月 1 日窗口内唯一触碰该测试文件的提交是 2b524e25（REQ-20261130-004「支持定时任务立即运行」），它只删除了 SC-18（claude 协议用例移到别处），没有新增、也没有修改任何用例；对基线版本做 \u0060git diff\u0060 仅有 8 行删除。窗口版本的用例是基线版本的子集。","3. 基线上实现齐备，这批用例跑绿是必然结果，不能说明「用例没有验证到实现」。","4. 旁证：前一日运行 cr-mx4qk02t-deex（窗口 11-30，基线 ad3877614b 确实缺 REQ-20261130-002 实现）里，同一个测试文件被判「断言失败」（SC-10 红，属「没问题」的有效核验）。同一文件在真缺实现的基线上会红、在实现齐备的基线上绿，说明用例有效；12 月 2 日的跑绿标记纯属「实现先于基线合入 + 窗口内被无关提交顺带触碰」造成的错位。","5. 连带错位：Bug 标题取了跑绿名单里第一个用例（SC-02），归属按文件名里的「req-20261130-002」匹配到 REQ-20261130-002，而窗口内真正改文件的提交来自 REQ-20261130-004。","","受影响对象：变异测试机制的候选选取与跑绿判定（scripts/lib/cron-tasks.mjs），以及被它误报牵连的条目与用例（本单）；同类误报还会波及任何「测试文件在窗口内只被删除/未改用例」的场景。","","真实事故已发生并核实（证据见上）。照做复现有两条路：","**路 A：跑本单红灯用例（推荐，一键复现）**","","1. 准备环境与数据：在条目工作区安装依赖（\u0060npm install\u0060）。","2. 从实际入口执行操作：\u0060node --test scripts/tests/ui/tasks/cron-mutation-bug-20261202-009.test.mjs\u0060。用例经看板 HTTP 接口创建「昨日集成核验」定时任务并等它到期触发，完整走变异阶段真实链路（内存 Git 仓库 + 基线工作区 + 复验进程）；唯一定制的环境边界是复验用的 \u0060node --test\u0060 子进程一律回绿 TAP（模拟基线上实现齐备）。","3. 记录出现问题的位置及结果：运行账本里该文件被判 \u0060stable-green\u0060（复验 3 次）、自动登记变异跑绿 Bug、本轮运行判 \u0060failed\u0060——三条断言在当前代码上全部红灯。","","**路 B：按真实事故时序手工构造**","","1. 准备环境与数据：基线（昨日 0 点前）把「实现 + 测试文件」一起合入 dev；昨日窗口内，另一条目从同一测试文件只删除一个无关用例并快进合入 dev。","2. 从实际入口执行操作：等「每天自动化测试」定时任务触发（或在定时任务面板立即运行），让全量通过后进入变异阶段。","3. 记录出现问题的位置及结果：该文件进入变异核验并在基线上三轮全绿，被记 \u0060stable-green\u0060 并按文件名归属自动提 Bug，标题取名单里第一个用例——与 BUG-20261202-009 的产生过程一致。","","## 预期行为","","### EXPECT-01 只删除或未改用例的既有文件，不作为跑绿核验对象（核心）","","窗口内提交对某测试文件的改动，若没有新增用例、也没有修改任何既有用例的内容（窗口版本的用例集合是基线版本的子集，含「纯删除用例」「文件内容不变」两种情况），则该文件不满足「昨日合入的用例」前提：","","- 不得判 \u0060stable-green\u0060，运行账本的变异结果里不得出现该文件的稳定跑绿记录；","- 不得自动登记变异跑绿 Bug；","- 本轮运行不得因此判 \u0060failed\u0060（全量与变异其余部分正常时，本轮应通过）；","- 该文件按跳过处理，结果中给出可读原因（说明窗口内改动只是删除/未动用例、实现已先于基线合入），人能在运行明细里看懂为什么没核验。","","验收：按「复现步骤 路 A」重跑本单红灯用例应转绿——无新建 Bug、无 stable-green 记录、运行状态为通过。","","### EXPECT-02 新增或断言有变更的用例，仍照常核验（护栏，现有行为保持）","","窗口内新增的用例、断言内容有变更的用例，仍是核验目标：放到基线上三轮全绿仍判稳定跑绿并自动提 Bug（REQ-20261127-001 原口径「不只看新增的用例，断言有变更的用例也要跑」不变）。既有用例 SC-MUT-03（\u0060scripts/tests/ui/tasks/cron-mutation-req-20261127-001.test.mjs\u0060）继续通过，防止修复把变异核验整体关掉。","","### EXPECT-03 三轮复验、不稳定与未核验口径不变（护栏，现有行为保持）","","红绿混合记不稳定不提 Bug（SC-MUT-05）、加载失败记未核验不提 Bug（SC-MUT-06）、工作区创建失败记未核验（SC-MUT-04）、昨日无合入跳过变异（SC-MUT-02）——这些既有判定不受本单修复影响。","","### 界面展示","","不涉及界面改动：本单修复的是定时任务变异测试的核验口径与提单逻辑，全部发生在后台链路（调度、Git 基线工作区、复验进程、Bug 落盘），不改动任何页面、控件或布局；运行明细里现有「变异测试」摘要行的展示口径保持不变。","","### 待确认建议（不在本单验收范围，开发时可顺带评估）","","- 同一文件既新增用例又保留未改动用例时，稳定跑绿判定是否只看新增/变更用例的结果，避免误报名单与 Bug 标题被无关用例占据。","- 变异提单的归属目前按文件名里的条目编号匹配；窗口内真正改文件的往往是另一条目，是否改为按窗口提交归属。"],"removed":["## 现象","引入来源：REQ-20261130-002。","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":3,"rows":[{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"ctx","t":"- 创建：2026-12-02T04:40:41.976Z"},{"k":"add","t":"- 引入来源：REQ-20261127-001（变异测试机制自身的核验口径缺陷；编号经 \u0060atb show\u0060 核验真实存在。自动登记原文把 REQ-20261130-002 写成来源，是按文件名归属的错位——该单的用例本身能有效验证实现，见下方核实结论与 design.md 根因分析）"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"ctx","t":"- 来源：定时任务变异测试自动登记（REQ-20261127-001）"},{"k":"ctx","t":"看板定时任务「每天自动化测试」在 2026-12-02T04:30:00.000Z 的变异测试中，昨日合入的用例在昨日 0 点基线上复验三次全部通过——用例没有验证到当日合入的实现，由看板自动登记。"}]},{"start":16,"rows":[{"k":"ctx","t":"- 当次运行：cr-mx5mo02y-zgs0 · 触发 2026-12-02T04:30:00.000Z · 耗时 362413ms"},{"k":"ctx","t":"- 结果摘要：npm test 失败（保留 51 条失败用例 · 排除 0 条预期红灯）；输出过长已截断（保存前 120000 字符），通过/失败总数未知；第 1 轮重跑未取得结果：相关用例按仍失败处理；第 2 轮重跑未取得结果：相关用例按仍失败处理"},{"k":"ctx","t":""},{"k":"del","t":"引入来源：REQ-20261130-002。"},{"k":"add","t":"### 人工核实结论（2026-12-02 分析）：这是一次误报，用例本身没有问题"},{"k":"ctx","t":""},{"k":"add","t":"变异测试的口径是「昨日合入的用例，放到昨日 0 点基线（缺当日实现的代码）上应当跑红」。但逐项核对 Git 历史与定时任务账本后确认，本次被标记的 18 条用例不满足这个前提——**它们的实现早在基线之前就已合入**："},{"k":"add","t":""},{"k":"add","t":"1. 基线提交 c47c9d4d（2026-11-30 23:10 +0800 的 dev 头）里已经同时包含：REQ-20261130-002 的实现改动（提交 26363e1e：state-guard 支持 ZCode 补丁的 \u0060patch_text\u0060 字段）和原测试文件（提交 08e38f02，含 SC-02 至 SC-20 全部用例）。两笔提交都经 \u0060git merge-base --is-ancestor\u0060 核验确为基线祖先。"},{"k":"add","t":"2. 12 月 1 日窗口内唯一触碰该测试文件的提交是 2b524e25（REQ-20261130-004「支持定时任务立即运行」），它只删除了 SC-18（claude 协议用例移到别处），没有新增、也没有修改任何用例；对基线版本做 \u0060git diff\u0060 仅有 8 行删除。窗口版本的用例是基线版本的子集。"},{"k":"add","t":"3. 基线上实现齐备，这批用例跑绿是必然结果，不能说明「用例没有验证到实现」。"},{"k":"add","t":"4. 旁证：前一日运行 cr-mx4qk02t-deex（窗口 11-30，基线 ad3877614b 确实缺 REQ-20261130-002 实现）里，同一个测试文件被判「断言失败」（SC-10 红，属「没问题」的有效核验）。同一文件在真缺实现的基线上会红、在实现齐备的基线上绿，说明用例有效；12 月 2 日的跑绿标记纯属「实现先于基线合入 + 窗口内被无关提交顺带触碰」造成的错位。"},{"k":"add","t":"5. 连带错位：Bug 标题取了跑绿名单里第一个用例（SC-02），归属按文件名里的「req-20261130-002」匹配到 REQ-20261130-002，而窗口内真正改文件的提交来自 REQ-20261130-004。"},{"k":"add","t":""},{"k":"add","t":"受影响对象：变异测试机制的候选选取与跑绿判定（scripts/lib/cron-tasks.mjs），以及被它误报牵连的条目与用例（本单）；同类误报还会波及任何「测试文件在窗口内只被删除/未改用例」的场景。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"真实事故已发生并核实（证据见上）。照做复现有两条路："},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"**路 A：跑本单红灯用例（推荐，一键复现）**"},{"k":"add","t":""},{"k":"add","t":"1. 准备环境与数据：在条目工作区安装依赖（\u0060npm install\u0060）。"},{"k":"add","t":"2. 从实际入口执行操作：\u0060node --test scripts/tests/ui/tasks/cron-mutation-bug-20261202-009.test.mjs\u0060。用例经看板 HTTP 接口创建「昨日集成核验」定时任务并等它到期触发，完整走变异阶段真实链路（内存 Git 仓库 + 基线工作区 + 复验进程）；唯一定制的环境边界是复验用的 \u0060node --test\u0060 子进程一律回绿 TAP（模拟基线上实现齐备）。"},{"k":"add","t":"3. 记录出现问题的位置及结果：运行账本里该文件被判 \u0060stable-green\u0060（复验 3 次）、自动登记变异跑绿 Bug、本轮运行判 \u0060failed\u0060——三条断言在当前代码上全部红灯。"},{"k":"add","t":""},{"k":"add","t":"**路 B：按真实事故时序手工构造**"},{"k":"add","t":""},{"k":"add","t":"1. 准备环境与数据：基线（昨日 0 点前）把「实现 + 测试文件」一起合入 dev；昨日窗口内，另一条目从同一测试文件只删除一个无关用例并快进合入 dev。"},{"k":"add","t":"2. 从实际入口执行操作：等「每天自动化测试」定时任务触发（或在定时任务面板立即运行），让全量通过后进入变异阶段。"},{"k":"add","t":"3. 记录出现问题的位置及结果：该文件进入变异核验并在基线上三轮全绿，被记 \u0060stable-green\u0060 并按文件名归属自动提 Bug，标题取名单里第一个用例——与 BUG-20261202-009 的产生过程一致。"},{"k":"add","t":""},{"k":"add","t":"## 预期行为"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-01 只删除或未改用例的既有文件，不作为跑绿核验对象（核心）"},{"k":"add","t":""},{"k":"add","t":"窗口内提交对某测试文件的改动，若没有新增用例、也没有修改任何既有用例的内容（窗口版本的用例集合是基线版本的子集，含「纯删除用例」「文件内容不变」两种情况），则该文件不满足「昨日合入的用例」前提："},{"k":"add","t":""},{"k":"add","t":"- 不得判 \u0060stable-green\u0060，运行账本的变异结果里不得出现该文件的稳定跑绿记录；"},{"k":"add","t":"- 不得自动登记变异跑绿 Bug；"},{"k":"add","t":"- 本轮运行不得因此判 \u0060failed\u0060（全量与变异其余部分正常时，本轮应通过）；"},{"k":"add","t":"- 该文件按跳过处理，结果中给出可读原因（说明窗口内改动只是删除/未动用例、实现已先于基线合入），人能在运行明细里看懂为什么没核验。"},{"k":"add","t":""},{"k":"add","t":"验收：按「复现步骤 路 A」重跑本单红灯用例应转绿——无新建 Bug、无 stable-green 记录、运行状态为通过。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 新增或断言有变更的用例，仍照常核验（护栏，现有行为保持）"},{"k":"add","t":""},{"k":"add","t":"窗口内新增的用例、断言内容有变更的用例，仍是核验目标：放到基线上三轮全绿仍判稳定跑绿并自动提 Bug（REQ-20261127-001 原口径「不只看新增的用例，断言有变更的用例也要跑」不变）。既有用例 SC-MUT-03（\u0060scripts/tests/ui/tasks/cron-mutation-req-20261127-001.test.mjs\u0060）继续通过，防止修复把变异核验整体关掉。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-03 三轮复验、不稳定与未核验口径不变（护栏，现有行为保持）"},{"k":"add","t":""},{"k":"add","t":"红绿混合记不稳定不提 Bug（SC-MUT-05）、加载失败记未核验不提 Bug（SC-MUT-06）、工作区创建失败记未核验（SC-MUT-04）、昨日无合入跳过变异（SC-MUT-02）——这些既有判定不受本单修复影响。"},{"k":"add","t":""},{"k":"add","t":"### 界面展示"},{"k":"add","t":""},{"k":"add","t":"不涉及界面改动：本单修复的是定时任务变异测试的核验口径与提单逻辑，全部发生在后台链路（调度、Git 基线工作区、复验进程、Bug 落盘），不改动任何页面、控件或布局；运行明细里现有「变异测试」摘要行的展示口径保持不变。"},{"k":"add","t":""},{"k":"add","t":"### 待确认建议（不在本单验收范围，开发时可顺带评估）"},{"k":"add","t":""},{"k":"add","t":"- 同一文件既新增用例又保留未改动用例时，稳定跑绿判定是否只看新增/变更用例的结果，避免误报名单与 Bug 标题被无关用例占据。"},{"k":"add","t":"- 变异提单的归属目前按文件名里的条目编号匹配；窗口内真正改文件的往往是另一条目，是否改为按窗口提交归属。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261202-009/design.md","status":"M","lines":{"added":["- 引入来源：REQ-20261127-001（经 \u0060atb show REQ-20261127-001\u0060 核验，条目真实存在，状态 done）。","- 排查过程与结论：缺陷不在任何被标记的用例，而在 REQ-20261127-001 落地的变异测试实现（\u0060scripts/lib/cron-tasks.mjs\u0060 的变异阶段）。它按「文件粒度 + 窗口内被提交触碰」选取核验对象，隐含假设「窗口内被触碰的用例都是当日合入的新用例或断言有变更的用例」。REQ-20261127-001 的需求原文写的是「不只看新增的用例，**断言有变更的用例**也要跑」——未改动断言的既有用例本不是核验目标，但实现没有做用例级比对，文件被触碰就整文件复验，于是出现本单误报。","- 自动登记原文写的「引入来源：REQ-20261130-002」不成立：REQ-20261130-002 的实现（26363e1e）与测试（08e38f02）在 11-30 就已合入 dev，先于本次基线 c47c9d4d；12-1 窗口内改这个文件的提交 2b524e25 属于 REQ-20261130-004（只删除了 SC-18）。按文件名归属把无关提交的触碰记到了 REQ-20261130-002 头上，属归属错位，一并说明于此。","**误报链路（每个环节都有账本或 Git 证据）：**","","1. **基线里已含实现与用例**：本次基线 c47c9d4d（11-30 23:10 +0800 的 dev 头）包含 26363e1e（REQ-20261130-002 的实现：state-guard file 模式解析 \u0060patch_text\u0060）和 08e38f02（该单测试文件原版，含 SC-02…SC-18、SC-19、SC-20）。二者经 \u0060git merge-base --is-ancestor\u0060 核验为基线祖先。","2. **窗口内只是「纯删除触碰」**：12-1 窗口内唯一触碰该文件的提交 2b524e25（REQ-20261130-004）删除 SC-18，\u0060git diff\u0060 基线版本仅 8 行删除，无新增无修改。窗口版本用例 ⊆ 基线版本用例。","3. **文件级复验 + 全绿即整文件跑绿**：变异阶段检出窗口版本文件到基线工作区后按整文件跑 \u0060node --test\u0060；三轮全绿则把文件内全部用例名单记为 \u0060stable-green\u0060（账本 cr-mx5mo02y-zgs0：runs 3、cases 18 条、断言成功）。基线上实现齐备，全绿是必然，不构成任何「用例无效」的证据。","4. **标题与归属二次错位**：Bug 标题取名单第一个用例（SC-02），归属按文件名含「req-20261130-002」匹配（\u0060f_attributeFailure\u0060 先按文件名匹配条目），与窗口内真实改动来源（REQ-20261130-004）无关。","5. **用例有效性旁证**：前一日运行 cr-mx4qk02t-deex（窗口 11-30，基线 ad3877614b 确实缺 26363e1e）里同一文件判 \u0060failed\u0060（SC-10 断言失败=有效核验）。同一文件「缺实现时红、实现齐备时绿」，证明用例本身有效。","","**一句话根因**：变异阶段把「窗口内被触碰的文件」当成「窗口内合入的用例」，没有比对窗口版本与基线版本里用例集合的差异，导致实现先于基线合入、用例只减未增的场景必然产生稳定跑绿误报。","","修复方向（实现细节由开发定，验收以 README 预期行为为准）：","","1. **候选过滤（EXPECT-01）**：检出候选文件后、复验前，先取基线副本里同一文件的内容，比对两者的用例集合（可按用例标题或具名测试回调比对；项目已有 espree 依赖可做 JS 解析，正则提取 \u0060test('标题'\u0060 行亦可，不新增依赖）。窗口版本的全部用例都能在基线副本中找到且内容一致（即只有删除或完全未动）时，该文件按跳过处理：不进三轮复验、不记 stable-green、不提 Bug，在结果明细里记录可读的跳过原因。","2. **目标照旧（EXPECT-02/03）**：存在新增或内容有变更的用例时，维持现行「检出 → 三轮复验 → 断言失败=没问题 / 三绿=稳定跑绿提 Bug / 红绿混合=不稳定 / 加载失败=未核验」全流程不变。","3. **防止修复过度**：本单红灯用例（\u0060scripts/tests/ui/tasks/cron-mutation-bug-20261202-009.test.mjs\u0060 SC-BUG01）与既有 \u0060cron-mutation-req-20261127-001.test.mjs\u0060 全部用例共同守护——前者红转绿证明误报消除，后者全绿证明真实核验能力未被削弱。","","本单不引入新开源库：比对用例集合用项目既有依赖（espree 已在 dependencies，或直接文本比对用例行），引入第三方「变异测试/用例 diff」库对该单点问题成本高于自研。","","","- **不得削弱真实核验**：过滤只对「用例只减不增」的文件生效；只要窗口内有新增或断言变更的用例，核验照旧。SC-MUT-03 是回归红线。","- **混合文件的残余误报**：同一文件既有新增用例又保留大量未改动用例时，若新用例也在基线上跑绿，整文件仍会被判 stable-green，名单与标题会被未改动用例污染——已列为 README 待确认建议，不在本单硬性验收内。","- **归属错位不在本单修复范围**：按文件名归属条目的问题随 EXPECT-01 消失于本场景（不再提 Bug），但「真新增用例 + 文件名含他单编号」时仍可能归错条目，已列为待确认建议。","- **比对成本**：每个候选文件多读一次基线副本并做文本比对，量级为单文件 KB 级字符串操作，对运行耗时无可感知影响。","- **用例标题解析的鲁棒性**：若用正则提取用例行，多行/模板字符串标题可能漏判；漏判方向必须安全——把「不确定是否新增」的用例按核验目标处理（宁可多核验，不可漏核验）。"],"removed":["本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）",""],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 引入来源（源单）"},{"k":"ctx","t":""},{"k":"del","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":"- 引入来源：REQ-20261127-001（经 \u0060atb show REQ-20261127-001\u0060 核验，条目真实存在，状态 done）。"},{"k":"add","t":"- 排查过程与结论：缺陷不在任何被标记的用例，而在 REQ-20261127-001 落地的变异测试实现（\u0060scripts/lib/cron-tasks.mjs\u0060 的变异阶段）。它按「文件粒度 + 窗口内被提交触碰」选取核验对象，隐含假设「窗口内被触碰的用例都是当日合入的新用例或断言有变更的用例」。REQ-20261127-001 的需求原文写的是「不只看新增的用例，**断言有变更的用例**也要跑」——未改动断言的既有用例本不是核验目标，但实现没有做用例级比对，文件被触碰就整文件复验，于是出现本单误报。"},{"k":"add","t":"- 自动登记原文写的「引入来源：REQ-20261130-002」不成立：REQ-20261130-002 的实现（26363e1e）与测试（08e38f02）在 11-30 就已合入 dev，先于本次基线 c47c9d4d；12-1 窗口内改这个文件的提交 2b524e25 属于 REQ-20261130-004（只删除了 SC-18）。按文件名归属把无关提交的触碰记到了 REQ-20261130-002 头上，属归属错位，一并说明于此。"},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"del","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"**误报链路（每个环节都有账本或 Git 证据）：**"},{"k":"add","t":""},{"k":"add","t":"1. **基线里已含实现与用例**：本次基线 c47c9d4d（11-30 23:10 +0800 的 dev 头）包含 26363e1e（REQ-20261130-002 的实现：state-guard file 模式解析 \u0060patch_text\u0060）和 08e38f02（该单测试文件原版，含 SC-02…SC-18、SC-19、SC-20）。二者经 \u0060git merge-base --is-ancestor\u0060 核验为基线祖先。"},{"k":"add","t":"2. **窗口内只是「纯删除触碰」**：12-1 窗口内唯一触碰该文件的提交 2b524e25（REQ-20261130-004）删除 SC-18，\u0060git diff\u0060 基线版本仅 8 行删除，无新增无修改。窗口版本用例 ⊆ 基线版本用例。"},{"k":"add","t":"3. **文件级复验 + 全绿即整文件跑绿**：变异阶段检出窗口版本文件到基线工作区后按整文件跑 \u0060node --test\u0060；三轮全绿则把文件内全部用例名单记为 \u0060stable-green\u0060（账本 cr-mx5mo02y-zgs0：runs 3、cases 18 条、断言成功）。基线上实现齐备，全绿是必然，不构成任何「用例无效」的证据。"},{"k":"add","t":"4. **标题与归属二次错位**：Bug 标题取名单第一个用例（SC-02），归属按文件名含「req-20261130-002」匹配（\u0060f_attributeFailure\u0060 先按文件名匹配条目），与窗口内真实改动来源（REQ-20261130-004）无关。"},{"k":"add","t":"5. **用例有效性旁证**：前一日运行 cr-mx4qk02t-deex（窗口 11-30，基线 ad3877614b 确实缺 26363e1e）里同一文件判 \u0060failed\u0060（SC-10 断言失败=有效核验）。同一文件「缺实现时红、实现齐备时绿」，证明用例本身有效。"},{"k":"add","t":""},{"k":"add","t":"**一句话根因**：变异阶段把「窗口内被触碰的文件」当成「窗口内合入的用例」，没有比对窗口版本与基线版本里用例集合的差异，导致实现先于基线合入、用例只减未增的场景必然产生稳定跑绿误报。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"add","t":"修复方向（实现细节由开发定，验收以 README 预期行为为准）："},{"k":"add","t":""},{"k":"add","t":"1. **候选过滤（EXPECT-01）**：检出候选文件后、复验前，先取基线副本里同一文件的内容，比对两者的用例集合（可按用例标题或具名测试回调比对；项目已有 espree 依赖可做 JS 解析，正则提取 \u0060test('标题'\u0060 行亦可，不新增依赖）。窗口版本的全部用例都能在基线副本中找到且内容一致（即只有删除或完全未动）时，该文件按跳过处理：不进三轮复验、不记 stable-green、不提 Bug，在结果明细里记录可读的跳过原因。"},{"k":"add","t":"2. **目标照旧（EXPECT-02/03）**：存在新增或内容有变更的用例时，维持现行「检出 → 三轮复验 → 断言失败=没问题 / 三绿=稳定跑绿提 Bug / 红绿混合=不稳定 / 加载失败=未核验」全流程不变。"},{"k":"add","t":"3. **防止修复过度**：本单红灯用例（\u0060scripts/tests/ui/tasks/cron-mutation-bug-20261202-009.test.mjs\u0060 SC-BUG01）与既有 \u0060cron-mutation-req-20261127-001.test.mjs\u0060 全部用例共同守护——前者红转绿证明误报消除，后者全绿证明真实核验能力未被削弱。"},{"k":"add","t":""},{"k":"ctx","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"ctx","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"ctx","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："}]},{"start":22,"rows":[{"k":"ctx","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"ctx","t":"未使用开源库的条目不创建该文件。"},{"k":"ctx","t":""},{"k":"add","t":"本单不引入新开源库：比对用例集合用项目既有依赖（espree 已在 dependencies，或直接文本比对用例行），引入第三方「变异测试/用例 diff」库对该单点问题成本高于自研。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- **不得削弱真实核验**：过滤只对「用例只减不增」的文件生效；只要窗口内有新增或断言变更的用例，核验照旧。SC-MUT-03 是回归红线。"},{"k":"add","t":"- **混合文件的残余误报**：同一文件既有新增用例又保留大量未改动用例时，若新用例也在基线上跑绿，整文件仍会被判 stable-green，名单与标题会被未改动用例污染——已列为 README 待确认建议，不在本单硬性验收内。"},{"k":"add","t":"- **归属错位不在本单修复范围**：按文件名归属条目的问题随 EXPECT-01 消失于本场景（不再提 Bug），但「真新增用例 + 文件名含他单编号」时仍可能归错条目，已列为待确认建议。"},{"k":"add","t":"- **比对成本**：每个候选文件多读一次基线副本并做文本比对，量级为单文件 KB 级字符串操作，对运行耗时无可感知影响。"},{"k":"add","t":"- **用例标题解析的鲁棒性**：若用正则提取用例行，多行/模板字符串标题可能漏判；漏判方向必须安全——把「不确定是否新增」的用例按核验目标处理（宁可多核验，不可漏核验）。"}]}]}}],"entryFields":[]},{"short":"764ec4e","subject":"test: 定时任务变异测试跑绿：SC-02 Agent 命令经 ZCode Bash 工具执行并自动经过守卫 BUG-20261202-009","config":[],"tests":[{"path":"scripts/tests/ui/tasks/cron-mutation-bug-20261202-009.test.mjs","status":"A","added":["SC-BUG01 窗口内仅删除用例的既有文件不判稳定跑绿不提 Bug"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// BUG-20261202-009：变异测试把「实现先于基线合入、窗口内只被顺带删了无关用例」的测试文件误判为稳定跑绿。","// 本例按真实事故链路复现：基线（昨日 0 点前）已包含实现与用例文件；昨日窗口内另一条目的提交只从该","// 文件删除了一个无关用例（对应 REQ-20261130-004 从 mock-agent 文件删除 SC-18）；基线复验必然三轮全绿。","// 预期（修复后）：这种「用例只减不增、断言无变化」的文件不作为跑绿核验对象——不判稳定跑绿、不提 Bug、","// 本轮不因此判失败。修复前该场景会自动登记变异跑绿 Bug（事故即 BUG-20261202-009），本用例红灯。","import assert from 'node:assert/strict';","import { register } from 'node:module';","import { after, test } from 'node:test';","import { expect } from '@playwright/test';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import liteTimer from 'litenvi-node/lite-timer.mjs';","import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';","","// 时钟遮蔽注入（仅 cron-tasks.mjs）：定时调度与变异窗口判定都读被遮蔽的 Date/定时器","const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;","const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;","register('data:text/javascript,' + encodeURIComponent(\u0060","export async function load(url, context, next) {","  const result = await next(url, context);","  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };","  return result;","}\u0060), { parentURL: import.meta.url });","","const f_originalTick = process.env.ATB_CRON_TICK_MS;","after(() => {","  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;","});","process.env.ATB_CRON_TICK_MS = '100';","","// 文件名带条目编号：变异提单按文件名归属条目（与真实事故的归属路径一致）","const f_FILE = 'scripts/tests/mutation-del-req-20261101-003.test.mjs';","const f_RUNS = i_BOARD_ROOT + '/runtime/cron/runs.json';","const f_BUGS = i_BOARD_ROOT + '/data/bugs';","// 基线版本：两个用例；窗口版本：只删除第二个用例（其余内容逐字不变——复刻「纯删除触碰」）","const f_FILE_V1 = [","  \"import { test } from 'node:test';\",","  \"import assert from 'node:assert/strict';\",","  '',","  \"test('SC-DEL-01 基线已合入且内容未变的用例', function test_SC_DEL_01() {\",","  '  assert.equal(1 + 1, 2);',","  '});',","  '',","  \"test('SC-DEL-02 无关条目在窗口内删除的用例', function test_SC_DEL_02() {\",","  '  assert.equal(2 + 2, 4);',","  '});',","].join('\\n');","const f_FILE_V2 = f_FILE_V1.split('\\n').slice(0, 6).join('\\n');","const f_TAP = 'TAP version 13\\nok 1 - SC-DEL-01 基线已合入且内容未变的用例\\n# tests 1\\n# pass 1\\n# fail 0\\n';","","function f_git(git, args) {","  const result = git.i_run(args);","  if (result.status !== 0) throw new Error('内存 Git 装配失败：' + result.stderr);","  return result.stdout.trim();","}","","// 世界装配：基线提交含用例文件 v1（实现同步在基线，形态上与真实事故一致）→ 昨日窗口内快进合入只删用例的 v2。","// npm/node --test 均回绿 TAP：模拟基线上实现齐备、复验全绿。","async function f_fixture(t) {","  const baselineTime = Date.parse('2026-11-24T15:59:00Z'); // 上海 11-25 23:59，尚在窗口（11-26）开始前","  liteTimer.t_mock({ now: baselineTime });","  t.after(() => liteTimer.t_unmock());","  let baseline;","  const f = await i_openBoard(t, i_boardData({","    items: [i_item(3, { id: 'REQ-20261101-003', title: '删除用例被误报', status: 'done' })],","    gitChanges: ['?? ' + f_FILE],","    setup: async ({ git, fs }) => {","      fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, f_FILE_V1);","      baseline = f_git(git, ['rev-parse', 'dev']);","      // 窗口开始前：实现与用例一起落在基线（REQ-20261130-002 的实现与测试 11-30 合入）","      f_git(git, ['add', f_FILE]);","      f_git(git, ['commit', '-m', 'test: 基线已含实现与用例 BUG-20261202-009']);","      // 越过昨日 0 点后：另一条目只删除无关用例并快进 dev（REQ-20261130-004 删 SC-18）","      await liteTimer.t_advanceMs(120_000);","      f_git(git, ['switch', '-c', 'layout']);","      fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, f_FILE_V2);","      f_git(git, ['add', f_FILE]);","      f_git(git, ['commit', '-m', 'test: 其他条目删除自身用例 BUG-20261202-009']);","      f_git(git, ['switch', 'dev']);","      f_git(git, ['merge', '--ff-only', 'layout']);","      // 推进到次日触发（昨日窗口即上面快进的 11-26）","      await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);","      mgr.t_defineUserCommand('npm', {","        i_run(_argv, _ctx, proc) {","          proc.stdout.write('npm test 通过\\n');","          proc.emit('exit', 0, null);","          proc.emit('close', 0, null);","        },","      });","      const node = mgr.command('node');","      node.t_onRun(call => {","        if (!call.argv.includes('--test')) return undefined;","        return { status: 0, stdout: f_TAP, stderr: '' };","      });","      t.after(() => node.t_onRun(null));","    },","  }));","  return { f, baseline };","}","","async function f_run(f) {","  const endpoint = '/api/cron-tasks?project=' + encodeURIComponent(i_PROJECT_ROOT);","  const response = await f.environment.http.request('POST', endpoint, { name: '昨日集成核验', cron: '* * * * *', enabled: true, timezone: 'Asia/Shanghai' });","  if (![200, 201].includes(response.status)) throw new Error('定时任务无法创建：' + response.status);","  await liteTimer.t_advanceMs(61_000);","  const runs = () => f.environment.fs.exists(f_RUNS) ? JSON.parse(f.environment.fs.readTextFile(f_RUNS)).runs : [];","  await expect.poll(() => runs().length, { timeout: 15_000, message: '到期后应写入定时运行结果' }).toBe(1);","  // 变异阶段（git 工作区 + 复验进程）是异步链：轮询到运行落定终态再读结果，不读 running 期的首写账本","  await expect.poll(() => Boolean(runs()[0] && runs()[0].status !== 'running'), { timeout: 30_000, message: '运行应落定终态（含变异阶段）' }).toBe(true);","  return runs()[0];","}","","/**"," * 场景：基线已含实现与用例文件，昨日窗口内该文件只被顺带删除了一个无关用例。"," * 输入：【Git】基线提交带两用例文件，昨日快进合入只删一个用例的版本；【命令】基线复验回绿 TAP。"," * 预期：该文件不判稳定跑绿、不自动提变异跑绿 Bug，本轮不因此判失败。"," * 单号：BUG-20261202-009"," */","test('SC-BUG01 窗口内仅删除用例的既有文件不判稳定跑绿不提 Bug', async function test_SC_BUG01_窗口内仅删除用例的既有文件不判稳定跑绿不提_Bug(t) {","  const { f } = await f_fixture(t);","  const bugDirs = () => f.environment.fs.listDir(f_BUGS).filter(name => name.startsWith('BUG-'));","  assert.equal(bugDirs().length, 0, '运行前应没有 Bug');","  const run = await f_run(f);","  const entry = (run.mutation?.results || []).find(item => item.file === f_FILE);","  const flagged = entry && entry.status === 'stable-green';","  assert.equal(flagged, false, '只删除用例的既有文件不得判稳定跑绿：' + JSON.stringify(entry || null));","  assert.equal(bugDirs().length, 0, '误报场景不得自动登记变异跑绿 Bug：' + bugDirs().join('、'));","  assert.equal(run.status, 'ok', '全量通过且无有效跑绿证据时本轮不得判失败：' + run.summary);","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// BUG-20261202-009：变异测试把「实现先于基线合入、窗口内只被顺带删了无关用例」的测试文件误判为稳定跑绿。"},{"k":"add","t":"// 本例按真实事故链路复现：基线（昨日 0 点前）已包含实现与用例文件；昨日窗口内另一条目的提交只从该"},{"k":"add","t":"// 文件删除了一个无关用例（对应 REQ-20261130-004 从 mock-agent 文件删除 SC-18）；基线复验必然三轮全绿。"},{"k":"add","t":"// 预期（修复后）：这种「用例只减不增、断言无变化」的文件不作为跑绿核验对象——不判稳定跑绿、不提 Bug、"},{"k":"add","t":"// 本轮不因此判失败。修复前该场景会自动登记变异跑绿 Bug（事故即 BUG-20261202-009），本用例红灯。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { register } from 'node:module';"},{"k":"add","t":"import { after, test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import liteTimer from 'litenvi-node/lite-timer.mjs';"},{"k":"add","t":"import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';"},{"k":"add","t":""},{"k":"add","t":"// 时钟遮蔽注入（仅 cron-tasks.mjs）：定时调度与变异窗口判定都读被遮蔽的 Date/定时器"},{"k":"add","t":"const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;"},{"k":"add","t":"const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;"},{"k":"add","t":"register('data:text/javascript,' + encodeURIComponent(\u0060"},{"k":"add","t":"export async function load(url, context, next) {"},{"k":"add","t":"  const result = await next(url, context);"},{"k":"add","t":"  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };"},{"k":"add","t":"  return result;"},{"k":"add","t":"}\u0060), { parentURL: import.meta.url });"},{"k":"add","t":""},{"k":"add","t":"const f_originalTick = process.env.ATB_CRON_TICK_MS;"},{"k":"add","t":"after(() => {"},{"k":"add","t":"  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;"},{"k":"add","t":"});"},{"k":"add","t":"process.env.ATB_CRON_TICK_MS = '100';"},{"k":"add","t":""},{"k":"add","t":"// 文件名带条目编号：变异提单按文件名归属条目（与真实事故的归属路径一致）"},{"k":"add","t":"const f_FILE = 'scripts/tests/mutation-del-req-20261101-003.test.mjs';"},{"k":"add","t":"const f_RUNS = i_BOARD_ROOT + '/runtime/cron/runs.json';"},{"k":"add","t":"const f_BUGS = i_BOARD_ROOT + '/data/bugs';"},{"k":"add","t":"// 基线版本：两个用例；窗口版本：只删除第二个用例（其余内容逐字不变——复刻「纯删除触碰」）"},{"k":"add","t":"const f_FILE_V1 = ["},{"k":"add","t":"  \"import { test } from 'node:test';\","},{"k":"add","t":"  \"import assert from 'node:assert/strict';\","},{"k":"add","t":"  '',"},{"k":"add","t":"  \"test('SC-DEL-01 基线已合入且内容未变的用例', function test_SC_DEL_01() {\","},{"k":"add","t":"  '  assert.equal(1 + 1, 2);',"},{"k":"add","t":"  '});',"},{"k":"add","t":"  '',"},{"k":"add","t":"  \"test('SC-DEL-02 无关条目在窗口内删除的用例', function test_SC_DEL_02() {\","},{"k":"add","t":"  '  assert.equal(2 + 2, 4);',"},{"k":"add","t":"  '});',"},{"k":"add","t":"].join('\\n');"},{"k":"add","t":"const f_FILE_V2 = f_FILE_V1.split('\\n').slice(0, 6).join('\\n');"},{"k":"add","t":"const f_TAP = 'TAP version 13\\nok 1 - SC-DEL-01 基线已合入且内容未变的用例\\n# tests 1\\n# pass 1\\n# fail 0\\n';"},{"k":"add","t":""},{"k":"add","t":"function f_git(git, args) {"},{"k":"add","t":"  const result = git.i_run(args);"},{"k":"add","t":"  if (result.status !== 0) throw new Error('内存 Git 装配失败：' + result.stderr);"},{"k":"add","t":"  return result.stdout.trim();"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 世界装配：基线提交含用例文件 v1（实现同步在基线，形态上与真实事故一致）→ 昨日窗口内快进合入只删用例的 v2。"},{"k":"add","t":"// npm/node --test 均回绿 TAP：模拟基线上实现齐备、复验全绿。"},{"k":"add","t":"async function f_fixture(t) {"},{"k":"add","t":"  const baselineTime = Date.parse('2026-11-24T15:59:00Z'); // 上海 11-25 23:59，尚在窗口（11-26）开始前"},{"k":"add","t":"  liteTimer.t_mock({ now: baselineTime });"},{"k":"add","t":"  t.after(() => liteTimer.t_unmock());"},{"k":"add","t":"  let baseline;"},{"k":"add","t":"  const f = await i_openBoard(t, i_boardData({"},{"k":"add","t":"    items: [i_item(3, { id: 'REQ-20261101-003', title: '删除用例被误报', status: 'done' })],"},{"k":"add","t":"    gitChanges: ['?? ' + f_FILE],"},{"k":"add","t":"    setup: async ({ git, fs }) => {"},{"k":"add","t":"      fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, f_FILE_V1);"},{"k":"add","t":"      baseline = f_git(git, ['rev-parse', 'dev']);"},{"k":"add","t":"      // 窗口开始前：实现与用例一起落在基线（REQ-20261130-002 的实现与测试 11-30 合入）"},{"k":"add","t":"      f_git(git, ['add', f_FILE]);"},{"k":"add","t":"      f_git(git, ['commit', '-m', 'test: 基线已含实现与用例 BUG-20261202-009']);"},{"k":"add","t":"      // 越过昨日 0 点后：另一条目只删除无关用例并快进 dev（REQ-20261130-004 删 SC-18）"},{"k":"add","t":"      await liteTimer.t_advanceMs(120_000);"},{"k":"add","t":"      f_git(git, ['switch', '-c', 'layout']);"},{"k":"add","t":"      fs.writeTextFile(i_PROJECT_ROOT + '/' + f_FILE, f_FILE_V2);"},{"k":"add","t":"      f_git(git, ['add', f_FILE]);"},{"k":"add","t":"      f_git(git, ['commit', '-m', 'test: 其他条目删除自身用例 BUG-20261202-009']);"},{"k":"add","t":"      f_git(git, ['switch', 'dev']);"},{"k":"add","t":"      f_git(git, ['merge', '--ff-only', 'layout']);"},{"k":"add","t":"      // 推进到次日触发（昨日窗口即上面快进的 11-26）"},{"k":"add","t":"      await liteTimer.t_advanceMs(24 * 60 * 60 * 1000);"},{"k":"add","t":"      mgr.t_defineUserCommand('npm', {"},{"k":"add","t":"        i_run(_argv, _ctx, proc) {"},{"k":"add","t":"          proc.stdout.write('npm test 通过\\n');"},{"k":"add","t":"          proc.emit('exit', 0, null);"},{"k":"add","t":"          proc.emit('close', 0, null);"},{"k":"add","t":"        },"},{"k":"add","t":"      });"},{"k":"add","t":"      const node = mgr.command('node');"},{"k":"add","t":"      node.t_onRun(call => {"},{"k":"add","t":"        if (!call.argv.includes('--test')) return undefined;"},{"k":"add","t":"        return { status: 0, stdout: f_TAP, stderr: '' };"},{"k":"add","t":"      });"},{"k":"add","t":"      t.after(() => node.t_onRun(null));"},{"k":"add","t":"    },"},{"k":"add","t":"  }));"},{"k":"add","t":"  return { f, baseline };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"async function f_run(f) {"},{"k":"add","t":"  const endpoint = '/api/cron-tasks?project=' + encodeURIComponent(i_PROJECT_ROOT);"},{"k":"add","t":"  const response = await f.environment.http.request('POST', endpoint, { name: '昨日集成核验', cron: '* * * * *', enabled: true, timezone: 'Asia/Shanghai' });"},{"k":"add","t":"  if (![200, 201].includes(response.status)) throw new Error('定时任务无法创建：' + response.status);"},{"k":"add","t":"  await liteTimer.t_advanceMs(61_000);"},{"k":"add","t":"  const runs = () => f.environment.fs.exists(f_RUNS) ? JSON.parse(f.environment.fs.readTextFile(f_RUNS)).runs : [];"},{"k":"add","t":"  await expect.poll(() => runs().length, { timeout: 15_000, message: '到期后应写入定时运行结果' }).toBe(1);"},{"k":"add","t":"  // 变异阶段（git 工作区 + 复验进程）是异步链：轮询到运行落定终态再读结果，不读 running 期的首写账本"},{"k":"add","t":"  await expect.poll(() => Boolean(runs()[0] && runs()[0].status !== 'running'), { timeout: 30_000, message: '运行应落定终态（含变异阶段）' }).toBe(true);"},{"k":"add","t":"  return runs()[0];"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：基线已含实现与用例文件，昨日窗口内该文件只被顺带删除了一个无关用例。"},{"k":"add","t":" * 输入：【Git】基线提交带两用例文件，昨日快进合入只删一个用例的版本；【命令】基线复验回绿 TAP。"},{"k":"add","t":" * 预期：该文件不判稳定跑绿、不自动提变异跑绿 Bug，本轮不因此判失败。"},{"k":"add","t":" * 单号：BUG-20261202-009"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-BUG01 窗口内仅删除用例的既有文件不判稳定跑绿不提 Bug', async function test_SC_BUG01_窗口内仅删除用例的既有文件不判稳定跑绿不提_Bug(t) {"},{"k":"add","t":"  const { f } = await f_fixture(t);"},{"k":"add","t":"  const bugDirs = () => f.environment.fs.listDir(f_BUGS).filter(name => name.startsWith('BUG-'));"},{"k":"add","t":"  assert.equal(bugDirs().length, 0, '运行前应没有 Bug');"},{"k":"add","t":"  const run = await f_run(f);"},{"k":"add","t":"  const entry = (run.mutation?.results || []).find(item => item.file === f_FILE);"},{"k":"add","t":"  const flagged = entry && entry.status === 'stable-green';"},{"k":"add","t":"  assert.equal(flagged, false, '只删除用例的既有文件不得判稳定跑绿：' + JSON.stringify(entry || null));"},{"k":"add","t":"  assert.equal(bugDirs().length, 0, '误报场景不得自动登记变异跑绿 Bug：' + bugDirs().join('、'));"},{"k":"add","t":"  assert.equal(run.status, 'ok', '全量通过且无有效跑绿证据时本轮不得判失败：' + run.summary);"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"86e8b45","subject":"fix: 定时任务变异测试跑绿：SC-02 Agent 命令经 ZCode Bash 工具执行并自动经过守卫 BUG-20261202-009","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-009/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261202-009/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":1,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
