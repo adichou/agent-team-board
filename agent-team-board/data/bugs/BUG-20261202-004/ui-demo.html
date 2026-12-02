@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261202-004 界面演示 — 修复后确认面板 60 秒超时行为（预期）</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --border: #d8dce3; --text: #24292f;
+    --muted: #57606a; --accent: #1f6feb; --accent-text: #ffffff;
+    --ok-bg: #dafbe1; --ok-border: #2da44e; --ok-text: #116329;
+    --err-bg: #ffebe9; --err-border: #cf222e; --err-text: #82071e;
+    --info-bg: #ddf4ff; --info-border: #0969da; --info-text: #0550ae;
+    --btn-disabled: #a5b2c1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --card: #161b22; --border: #30363d; --text: #e6edf3;
+      --muted: #8b949e; --accent: #388bfd; --accent-text: #ffffff;
+      --ok-bg: #12261e; --ok-border: #2ea043; --ok-text: #56d364;
+      --err-bg: #25171c; --err-border: #f85149; --err-text: #ff7b72;
+      --info-bg: #0c2d57; --info-border: #388bfd; --info-text: #79c0ff;
+      --btn-disabled: #414c56;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+  header { max-width: 860px; margin: 0 auto 16px; }
+  header h1 { font-size: 18px; margin: 0 0 6px; }
+  header p { margin: 0; color: var(--muted); }
+  .cols { max-width: 860px; margin: 0 auto; display: grid; grid-template-columns: 1fr 300px; gap: 16px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  /* 模拟确认面板：布局对齐产品 #confirmForm —— 问题区 / 说明输入 / 按钮区 / 反馈区 */
+  .q-label { font-weight: 600; margin-bottom: 6px; }
+  .q-hint { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+  textarea {
+    width: 100%; min-height: 54px; resize: vertical; padding: 8px;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text);
+    font: inherit;
+  }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+  button {
+    font: inherit; padding: 6px 14px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button:disabled { background: var(--btn-disabled); border-color: var(--btn-disabled); color: var(--accent-text); cursor: not-allowed; }
+  #panelMsg {
+    min-height: 44px; margin-top: 10px; padding: 8px 10px; border-radius: 6px;
+    border: 1px solid var(--border); color: var(--muted); white-space: pre-line;
+  }
+  #panelMsg.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
+  #panelMsg.err { background: var(--err-bg); border-color: var(--err-border); color: var(--err-text); }
+  #panelMsg.info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
+  /* 环境控制台：模拟服务与时钟（对应测试里的 HTTP 闸门与 page.clock） */
+  .ctl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .ctl-row .label { color: var(--muted); }
+  #clock { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .steps { display: flex; flex-wrap: wrap; gap: 6px; }
+  .steps button { padding: 4px 10px; font-size: 13px; }
+  .stat { display: flex; justify-content: space-between; font-size: 13px; margin-top: 4px; }
+  .stat b { font-variant-numeric: tabular-nums; }
+  ol { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 13px; }
+  ol li { margin-bottom: 4px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; border: 1px solid var(--border); margin-right: 6px; }
+  footer { max-width: 860px; margin: 14px auto 0; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261202-004 界面演示：修复后确认面板 60 秒超时行为（预期）</h1>
+  <p>本单缺陷不在界面：真实浏览器里超时提示一直可用；问题是生产实现未跟上 REQ-20261102-001 的可测时钟口径，导致测试里超时永远不来。修复（按该单 SPEC-01/02/04 补齐 AbortController+setTimeout）后界面与本页一致——布局、控件与反馈全部保持现状。本页模拟「确认并继续 / 保持挂起」两条动作的完整状态机：在途禁用 → 虚拟时钟快进 60 秒提示超时并恢复按钮 → 迟到响应不改写提示、不重复请求；右侧控制台扮演测试环境（服务闸门与可快进的时钟）。</p>
+</header>
+<div class="cols">
+  <section class="card" aria-label="模拟确认面板">
+    <h2>确认面板（模拟 #confirmForm）</h2>
+    <div class="q-label">Q1 · 是否采用方案 A？（必答）</div>
+    <div class="q-hint">演示用输入，内容任意；作答失败时输入会保留（既有口径）</div>
+    <textarea id="answer" placeholder="例如：采用方案A">采用方案A</textarea>
+    <div class="q-label" style="margin-top:12px">处理说明（选填）</div>
+    <textarea id="note" style="min-height:38px" placeholder="例如：补交后继续"></textarea>
+    <div class="btns">
+      <button id="draftBtn" class="primary">保存草稿</button>
+      <button id="keepBtn">保持挂起</button>
+      <button id="continueBtn" class="primary">确认并继续</button>
+    </div>
+    <div id="panelMsg" role="status" aria-live="polite">（空）等待操作</div>
+    <div class="stat"><span>写请求已发送（当前动作）</span><b id="reqCount">0</b></div>
+    <div class="stat"><span>面板状态</span><b id="stateLabel">空闲</b></div>
+  </section>
+  <section class="card" aria-label="环境控制台">
+    <h2>环境控制台（模拟服务与时钟）</h2>
+    <div class="ctl-row"><span class="label">虚拟时钟</span><span id="clock">0.0 秒</span></div>
+    <div class="ctl-row"><span class="label">服务响应</span><label><input type="checkbox" id="hangResp" checked> 挂起响应（模拟无应答）</label></div>
+    <div class="ctl-row"><label><input type="checkbox" id="failResp"> 服务失败（取消挂起时生效）</label><button id="emptyBtn">无待确认项</button><button id="restoreBtn">恢复示例</button></div>
+    <div class="ctl-row"><span class="label">时钟快进</span></div>
+    <div class="steps">
+      <button id="ff15">+15 秒</button>
+      <button id="ff60">+60 秒</button>
+    </div>
+    <div class="ctl-row" style="margin-top:10px"><span class="label">挂起中的响应</span></div>
+    <div class="steps">
+      <button id="releaseBtn" disabled>放行迟到响应</button>
+      <button id="resetBtn">重置演示</button>
+    </div>
+    <ol>
+      <li>勾选「挂起响应」→ 点「确认并继续」或「保持挂起」：按钮全部禁用（在途），对应 EXPECT-01 前置。</li>
+      <li>快进 +60 秒：出现「请求超时（60 秒无响应）（可重试）」提示，按钮恢复——EXPECT-01。</li>
+      <li>点「放行迟到响应」：提示不被改写、请求计数不增加——EXPECT-02（保持挂起路径可再人工重试成功）。</li>
+      <li>取消勾选再点动作按钮：正常成功路径对照；空作答点「确认并继续」见必答拦截。</li>
+    </ol>
+  </section>
+</div>
+<footer>
+  <span class="tag">状态覆盖</span>空闲（空态可恢复） / 在途（禁用） / 必答拦截 / 成功 / 服务失败（输入保留） / 超时（可重试） / 迟到响应不改写 &nbsp;·&nbsp;
+  单文件内联 CSS/JS，无外网依赖；深浅色跟随系统。
+</footer>
+<script>
+(() => {
+  'use strict';
+  const TIMEOUT_MS = 60_000; // 与产品 CONFIRM_REQ_TIMEOUT_MS 同值
+  const $ = (id) => document.getElementById(id);
+  const msg = $('panelMsg'), continueBtn = $('continueBtn'), draftBtn = $('draftBtn'),
+        keepBtn = $('keepBtn'), releaseBtn = $('releaseBtn'), clockEl = $('clock'),
+        reqCountEl = $('reqCount'), stateLabel = $('stateLabel'), answer = $('answer');
+  let virtualMs = 0, reqCount = 0, busy = false, hungKind = 'continue',
+      hungResponse = null, timedOut = false;
+
+  const setMsg = (text, kind) => { msg.textContent = text; msg.className = kind || ''; };
+  const setBusy = (on) => {
+    busy = on;
+    for (const b of [continueBtn, draftBtn, keepBtn]) b.disabled = on;
+    stateLabel.textContent = on ? '在途（按钮禁用）' : '空闲';
+  };
+  const renderClock = () => { clockEl.textContent = (virtualMs / 1000).toFixed(1) + ' 秒'; };
+
+  // 模拟 60 秒客户端超时：setTimeout 到期 abort（TimeoutError）——即修复采用的实现形态。
+  // 页面自己的时钟是虚拟的：只有「快进」按钮推进它；到 60 秒触发在途请求的超时路径。
+  function fireTimeoutIfDue() {
+    if (!hungResponse || timedOut || virtualMs < TIMEOUT_MS) return;
+    timedOut = true;
+    hungResponse = null; // 请求被中止，服务稍后的回包成为「迟到响应」
+    const label = hungKind === 'keep' ? '保持挂起失败' : '确认失败';
+    setBusy(false);
+    setMsg(`${label}：请求超时（60 秒无响应）（可重试）`, 'err');
+    releaseBtn.disabled = false; // 迟到的服务回包现在可以放行，验证它不改写提示
+  }
+
+  function beginAction(kind) {
+    reqCount += 1; reqCountEl.textContent = String(reqCount);
+    setBusy(true); timedOut = false; hungKind = kind;
+    if ($('hangResp').checked) {
+      hungResponse = { kind };
+      setMsg('（在途）已发送请求，等待服务响应…', 'info');
+      return true;
+    }
+    return false;
+  }
+
+  function submitContinue() {
+    if (busy) return; // busy 门控：在途重复点击不产生第二个请求（SC-CONFIRM-12 口径）
+    if (!answer.value.trim()) { setMsg('请完成作答后再确认', 'err'); return; }
+    if (!beginAction('continue')) {
+      if ($('failResp').checked) setMsg('确认失败：服务暂不可用（可重试），作答已保留', 'err');
+      else setMsg('已确认并加入续跑队列：正在自动复制续跑提示词，请按引导到 AI Agent 会话粘贴发送', 'ok');
+      setBusy(false);
+    }
+  }
+
+  function submitKeep() {
+    if (busy) return;
+    if (!beginAction('keep')) {
+      if ($('failResp').checked) setMsg('保持挂起失败：服务暂不可用（可重试）', 'err');
+      else setMsg('已保持挂起：现场与队列暂停保留（取消队列须显式终止任务或恢复领取）', 'ok');
+      setBusy(false);
+    }
+  }
+
+  continueBtn.addEventListener('click', submitContinue);
+  keepBtn.addEventListener('click', submitKeep);
+  draftBtn.addEventListener('click', () => { if (!busy) setMsg('草稿已保存：必答已齐，可「确认并继续」', 'ok'); });
+
+  $('ff15').addEventListener('click', () => { virtualMs += 15_000; renderClock(); fireTimeoutIfDue(); });
+  $('ff60').addEventListener('click', () => { virtualMs += 60_000; renderClock(); fireTimeoutIfDue(); });
+
+  releaseBtn.addEventListener('click', () => {
+    // 迟到响应：请求已被超时中止，回包到达不写面板、不重试（EXPECT-02 断言口径）
+    releaseBtn.disabled = true;
+    if (msg.textContent.includes('请求超时')) setMsg(msg.textContent + '\n（迟到响应已到达：提示保持不变，未产生新请求）', 'err');
+  });
+
+  $('resetBtn').addEventListener('click', () => {
+    virtualMs = 0; reqCount = 0; timedOut = false; hungResponse = null;
+    reqCountEl.textContent = '0'; releaseBtn.disabled = true;
+    setBusy(false); setMsg('（空）等待操作'); renderClock();
+  });
+
+  $('emptyBtn').addEventListener('click', () => { $('resetBtn').click(); setBusy(true); stateLabel.textContent = '无待确认项'; setMsg('暂无待确认事项，请选择其他任务或恢复示例'); });
+  $('restoreBtn').addEventListener('click', () => $('resetBtn').click());
+  renderClock();
+})();
+</script>
+</body>
+</html>
