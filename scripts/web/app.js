@@ -6435,13 +6435,21 @@ function f_openDevChangesTips(row) {
       const it = row.split.items[i];
       if (!it) { detailHost.innerHTML = '<p class="muted">左侧暂无变更项</p>'; return; }
       // 区域分框（REQ-20261125-002）：regions 声明时右栏按区域渲染（每框 role=region +
-      // 区域标题，末框占满剩余高度）；无区域数据的条目（配置 / 接口 / 旧报告）沿用单一清单
-      const body = it.regions && it.regions.length
-        ? it.regions.map((rg) => `<section class="case-tips-region" role="region" aria-label="${f_esc(rg.title)}"><div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(rg.title)}</span>${rg.countsHtml ? `<span class="muted"> ${rg.countsHtml}</span>` : ''}</div><div class="case-tips-pre case-tips-dv">${f_dvRows(rg.rows) || `<div class="dv-line note">${f_esc('（无）')}</div>`}</div></section>`).join('')
+      // 区域标题，末框占满剩余高度）；无区域数据的条目（配置 / 接口 / 旧报告）沿用单一清单。
+      // BUG-20261203-001 EXPECT-01：测试文件逐笔详情右栏直接从代码差异开始——移除顶部文件
+      // 摘要（文件名 / 计数 / 提交标注，左栏已有）与「用例明细」名单区；复制入口保留、与代码
+      // 区同栏；配置等其余区域条目沿用既有渲染。
+      const isCaseDetail = it.regions && it.regions.some((rg) => rg.title === '用例明细');
+      const renderRegions = isCaseDetail ? it.regions.filter((rg) => rg.title !== '用例明细') : it.regions;
+      const body = renderRegions && renderRegions.length
+        ? renderRegions.map((rg) => `<section class="case-tips-region" role="region" aria-label="${f_esc(rg.title)}"><div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(rg.title)}</span>${rg.countsHtml ? `<span class="muted"> ${rg.countsHtml}</span>` : ''}</div><div class="case-tips-pre case-tips-dv">${f_dvRows(rg.rows) || `<div class="dv-line note">${f_esc('（无）')}</div>`}</div></section>`).join('')
         : `<div class="case-tips-pre case-tips-dv">${f_dvRows(it.rows) || `<div class="dv-line note">${f_esc(it.emptyNote || '（无行级变更）')}</div>`}</div>`;
-      // 逐笔条目的右栏头部带这笔提交的短编号与主题（REQ-20261201-002）
-      const commitNote = it.commitShort ? f_commitNoteOf(it) : '';
-      detailHost.innerHTML = `<div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span>${commitNote}</span><button type="button" class="btn small" data-split-copy>复制</button></div>${body}`;
+      // 逐笔条目的右栏头部带这笔提交的短编号与主题（REQ-20261201-002）；测试详情按本单移除
+      const commitNote = it.commitShort && !isCaseDetail ? f_commitNoteOf(it) : '';
+      const headHtml = isCaseDetail
+        ? '<button type="button" class="btn small" data-split-copy>复制</button>'
+        : `<span class="case-tips-file-title">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span>${commitNote}</span><button type="button" class="btn small" data-split-copy>复制</button>`;
+      detailHost.innerHTML = `<div class="case-tips-sec">${headHtml}</div>${body}`;
       detailHost.querySelector('[data-split-copy]')?.addEventListener('click', async () => {
         // 复制（REQ-20261125-002）：区域条目按界面顺序各带区域标题，文字顺序与界面一致
         const text = it.regions && it.regions.length
