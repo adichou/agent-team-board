@@ -97,6 +97,30 @@ test('S5 Agent Write 根第一层发布文档无锁放行', async function test_
   assert.equal(liteFs.readFileSync(readme, 'utf8'), '# 更新后的发布文档\n', '写入应生效');
 });
 
+/** 场景：Agent Write 插件根第一层教程文档 GUIDE.md（及其英文份），无锁也放行。
+ * 输入：mock Agent 先读取、再 write() 插件根 GUIDE.md 与 GUIDE_en.md。
+ * 预期：两份教程文档与四类标准发布文档同口径放行，写入生效。
+ * 依据：REQ-20261201-008 SPEC-07——GUIDE 成为标准发布文档，沿用 REQ-20260918-002 / REQ-20260923-001 的根第一层发布文档豁免。 */
+test('S5c Agent Write 根第一层 GUIDE 教程文档无锁放行', async function test_S5c_Agent_Write_根第一层_GUIDE_教程文档无锁放行() {
+  // 输入：卷内播种插件根 GUIDE.md 与 GUIDE_en.md，mock Agent 读取后无锁 write() 两份教程文档
+  i_resetHookWorld();
+  i_seedRootDoc('GUIDE.md');
+  i_seedRootDoc('GUIDE_en.md');
+  const agent = i_createMockAgent({ projectRoot: i_MOCK_PROJECT_ROOT });
+  const guide = path.join(i_hookPluginRoot(), 'GUIDE.md');
+  const guideEn = path.join(i_hookPluginRoot(), 'GUIDE_en.md');
+  await agent.read(guide);
+  await agent.read(guideEn);
+  const cn = await agent.write(guide, '# GUIDE\n\n# 安装\n');
+  const en = await agent.write(guideEn, '# GUIDE\n\n# Install\n');
+  // 预期 1：中文教程无锁放行且写入生效
+  assert.equal(cn.blocked, false, `中文教程应无锁放行（拦截原因：${cn.reason || '无'}）`);
+  assert.equal(liteFs.readFileSync(guide, 'utf8'), '# GUIDE\n\n# 安装\n', '中文教程写入应生效');
+  // 预期 2：英文教程同口径放行且写入生效
+  assert.equal(en.blocked, false, `英文教程应无锁放行（拦截原因：${en.reason || '无'}）`);
+  assert.equal(liteFs.readFileSync(guideEn, 'utf8'), '# GUIDE\n\n# Install\n', '英文教程写入应生效');
+});
+
 /** 场景：Agent 在特性分支（非 dev/main）Edit 源码，分支豁免放行。
  * 输入：卷内播种插件根 .git/HEAD = ref: refs/heads/subcutaneous-refact；无认领锁；Agent 先读取再 edit。
  * 预期：放行且替换生效（REQ-20261008-001 仅放宽锁要求，不改其他门禁）。
