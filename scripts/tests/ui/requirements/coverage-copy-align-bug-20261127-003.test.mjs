@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { i_openReqBoard, i_item, i_boardData } from '../../lib/lite-board.mjs';
-import { i_openItem, i_drawerTab, i_lane } from '../../lib/req-selectors.mjs';
+import { i_openItem, i_lane } from '../../lib/req-selectors.mjs';
 
 // 私有：构造检视报告（沿用生产覆盖率报告「# file | uncovered lines」表格格式；rows 为空即无未覆盖行）
 function f_report(rows) {
@@ -13,30 +13,30 @@ function f_report(rows) {
     '', '## 覆盖率', '', '```text', ...lines, '```', ''].join('\n');
 }
 
-// 私有：播种一条已接受条目并打开检视报告页签，等待覆盖率表渲染完成。
+// 私有：播种一条已接受条目并打开详情，等基本信息摘要区的覆盖率表渲染完成。
 async function f_open(t, rows) {
   const item = i_item(1, { status: 'accepted', docs: { 'coverage-report.md': f_report(rows) } });
   const fixture = await i_openReqBoard(t, i_boardData({ items: [item] }));
   await i_lane(fixture, 'accepted');
   await i_openItem(fixture, item.id);
-  await fixture.page.locator(i_drawerTab('coverage')).click();
-  await fixture.page.locator('[data-report-block="runs"] .coverage-report pre').waitFor({ state: 'visible' });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示，下面的等待即就绪信号。
+  await fixture.page.locator('#reportSummary [data-summary-block="runs"] .coverage-report pre').waitFor({ state: 'visible' });
   return { ...fixture, item };
 }
 
 /**
  * 场景：报告有未覆盖行时，块头「复制」与「查看代码」按钮成组靠右。
- * 输入：【报告】demo.mjs 第 2 行未覆盖；【界面】打开条目详情「代码检视」页签。
+ * 输入：【报告】demo.mjs 第 2 行未覆盖；【界面】打开条目详情基本信息摘要区。
  * 预期：标题贴块头左缘；两按钮在块头内水平并排成一行、垂直居中对齐，组内间距均匀（设计值
  * 8px）且不重叠；最右「查看代码」右缘贴近块头右缘，标题与按钮组之间不留中部空洞。
  * 单号：BUG-20261127-003（EXPECT-01）
  */
 test('SC-01 有未覆盖行时块头按钮成组靠右', async function testCoverageHeadButtonsAlignRight(t) {
   const f = await f_open(t, [['scripts/demo.mjs', '2']]);
-  const runs = f.page.locator('[data-report-block="runs"]');
+  const runs = f.page.locator('#reportSummary [data-summary-block="runs"]');
   const head = runs.locator('.block-head');
-  const copy = runs.locator('[data-copy-uncovered]');
-  const view = runs.locator('[data-view-uncovered]');
+  const copy = runs.locator('[data-summary-copy]');
+  const view = runs.locator('[data-summary-view-uncovered]');
   assert.equal(await copy.count(), 1, '覆盖率块头应有「复制」按钮');
   assert.equal(await view.count(), 1, '报告有未覆盖行时块头应有「查看代码」按钮');
   const headBox = await head.boundingBox();
@@ -65,16 +65,16 @@ test('SC-01 有未覆盖行时块头按钮成组靠右', async function testCove
 
 /**
  * 场景（护栏，不登记）：报告无未覆盖行时块头只有「复制」，仍贴右缘。
- * 输入：【报告】无未覆盖行；【界面】打开条目详情「代码检视」页签。
+ * 输入：【报告】无未覆盖行；【界面】打开条目详情基本信息摘要区。
  * 预期：无「查看代码」入口，「复制」贴块头右缘，布局调整不改变该行为。
  * 单号：BUG-20261127-003（EXPECT-02）
  */
 test('SC-02 无未覆盖行时复制按钮仍贴右缘', async function testCopyStaysRightWithoutUncoveredRows(t) {
   const f = await f_open(t, []);
-  const runs = f.page.locator('[data-report-block="runs"]');
+  const runs = f.page.locator('#reportSummary [data-summary-block="runs"]');
   const head = runs.locator('.block-head');
-  const copy = runs.locator('[data-copy-uncovered]');
-  const view = runs.locator('[data-view-uncovered]');
+  const copy = runs.locator('[data-summary-copy]');
+  const view = runs.locator('[data-summary-view-uncovered]');
   assert.equal(await copy.count(), 1, '无未覆盖行时块头仍应有「复制」按钮');
   assert.equal(await view.count(), 0, '无未覆盖行时不提供「查看代码」入口');
   const headBox = await head.boundingBox();

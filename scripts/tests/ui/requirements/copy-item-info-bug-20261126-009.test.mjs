@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_boardData, i_clipboard, i_item, i_itemDirectory, i_openReqBoard, i_PROJECT_ROOT, i_readState } from '../../lib/lite-board.mjs';
-import { i_drawerTab, i_lane, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_lane, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
 
 const f_source = '// 上下文起点\nexport const first = 1;\n// 中间上下文\nexport const second = 2;\nexport const third = 3;\n// 上下文终点\n';
 const f_other = '// 另一个文件\nexport const other = 9;\n';
@@ -45,12 +45,12 @@ function f_reportMarker(item) {
   return match ? match[1] : '（无未覆盖行';
 }
 
-// 私有：打开指定条目的详情、切到「代码检视」页签，等该条目自己的报告（未覆盖行清单或空态
+// 私有：打开指定条目的详情，等基本信息摘要区里该条目自己的报告（未覆盖行清单或空态
 // 说明）渲染出来，避免把上一个条目的报告当成当前条目的。
 async function f_showCoverage(fixture, item) {
   await i_openItem(fixture, item.id);
-  await fixture.page.locator(i_drawerTab('coverage')).click();
-  await fixture.page.locator('[data-report-block="runs"] .coverage-report pre', { hasText: f_reportMarker(item) }).first().waitFor({ state: 'visible' });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示，下面的等待即就绪信号。
+  await fixture.page.locator('#reportSummary [data-summary-block="runs"] .coverage-report pre', { hasText: f_reportMarker(item) }).first().waitFor({ state: 'visible' });
 }
 
 // 私有：装配真实看板与给定条目（同一状态泳道，工作区放两份源码供查看代码入口识别），
@@ -67,7 +67,7 @@ async function f_open(t, items) {
 }
 
 /**
- * 场景：在代码检视页签「测试用例覆盖率」块点复制，剪贴板应同时包含条目信息、未覆盖行说明与清单。
+ * 场景：在基本信息摘要区的「测试用例覆盖率」块点复制，剪贴板应同时包含条目信息、未覆盖行说明与清单。
  * 输入：【条目】Bug BUG-20261001-009「复制按钮缺少条目信息」，报告列 demo.mjs 2、4-5 与 other.mjs 2；
  * 【界面】先写入剪贴板原文「复制前的内容」，点块头「复制」。
  * 预期：复制成功反馈保留；剪贴板文本包含条目完整编号、标题原文与「未覆盖」性质说明（本单
@@ -87,7 +87,7 @@ test('SC-01 复制内容包含条目信息、未覆盖行说明与清单', async
   assert.equal(await i_clipboard(f), f_baseline, '操作前剪贴板应为写入的原内容（基线）');
 
   // 操作：从真实按钮触发生产复制逻辑。
-  await f.page.locator('[data-copy-uncovered]').click();
+  await f.page.locator('[data-summary-copy]').click();
   // 预期 1：复制执行完成——剪贴板已被重新写入（完成信号只看「不再是原内容」，整串排版不断言）。
   await expect.poll(() => i_clipboard(f), { message: '点复制后剪贴板应被重新写入' }).not.toBe(f_baseline);
   await expect(f.page.locator(i_SEL.toast), '复制成功应保留明确反馈').toContainText('已复制');
@@ -116,14 +116,14 @@ test('SC-01 复制内容包含条目信息、未覆盖行说明与清单', async
  * 场景：先后打开两个条目并各点一次复制，第二次复制带的是当前条目的信息与清单。
  * 输入：【条目】需求 REQ-20261001-001「告警阈值支持按项目配置」（报告列 scripts/alpha.mjs 7、9）与
  * Bug BUG-20261001-009「未覆盖行高亮错位 | 含 3 个区间」（标题自带「未覆盖」「|」和数字；报告列
- * scripts/beta.mjs 3、8 与 scripts/gamma.mjs 12）；【界面】在需求的代码检视页签点「复制」，再切到
- * Bug 的代码检视页签点「复制」。
+ * scripts/beta.mjs 3、8 与 scripts/gamma.mjs 12）；【界面】在需求的基本信息摘要区点「复制」，再切到
+ * Bug 的基本信息摘要区点「复制」。
  * 预期：第二次复制后剪贴板含 Bug 的完整编号、标题原文（特殊字符原样保留）、独立于标题的
  * 「未覆盖」说明与 Bug 的清单整段；上一个条目的编号、标题与清单行都不残留。
  * 单号：BUG-20261126-009（EXPECT-01）
  */
 test('SC-02 切换条目后复制带当前条目的信息与清单', async function testCopyCarriesCurrentItemAfterSwitch(t) {
-  // 输入：同泳道的两个条目各带一份报告；先在需求 A 的代码检视页签点复制，让剪贴板带上 A 的清单。
+  // 输入：同泳道的两个条目各带一份报告；先在需求 A 的基本信息摘要区点复制，让剪贴板带上 A 的清单。
   const a = i_item(1, {
     status: 'accepted', title: '告警阈值支持按项目配置',
     docs: { 'coverage-report.md': f_report([['scripts/alpha.mjs', '7, 9']]) },
@@ -134,13 +134,13 @@ test('SC-02 切换条目后复制带当前条目的信息与清单', async funct
   });
   const listB = 'scripts/beta.mjs: 3, 8\nscripts/gamma.mjs: 12';
   const f = await f_open(t, [a, b]);
-  await f.page.locator('[data-copy-uncovered]').click();
+  await f.page.locator('[data-summary-copy]').click();
   // 预期 1：A 的清单先进入剪贴板（作为后面「不残留」判断的操作前事实）。
   await expect.poll(() => i_clipboard(f), { message: '条目 A 点复制后剪贴板应带上 A 的未覆盖行清单' }).toContain('scripts/alpha.mjs: 7, 9');
 
-  // 操作：切换到 Bug B 的代码检视页签，等 B 自己的报告渲染后再点复制。
+  // 操作：切换到 Bug B 的详情，等 B 自己的报告渲染后再点复制。
   await f_showCoverage(f, b);
-  await f.page.locator('[data-copy-uncovered]').click();
+  await f.page.locator('[data-summary-copy]').click();
   // 预期 2：B 的清单进入剪贴板（完成信号）。
   await expect.poll(() => i_clipboard(f), { message: '切到条目 B 点复制后剪贴板应带上 B 的未覆盖行清单' }).toContain('scripts/beta.mjs: 3, 8');
   const text = await i_clipboard(f);
@@ -175,7 +175,7 @@ test('SC-G1 无未覆盖行不复制空壳内容', async function testEmptyRepor
   assert.equal(await i_clipboard(f), f_baseline, '操作前剪贴板应为写入的原内容（基线）');
 
   // 操作：点复制。
-  await f.page.locator('[data-copy-uncovered]').click();
+  await f.page.locator('[data-summary-copy]').click();
   // 预期：明确提示且剪贴板保持原内容。
   await expect(f.page.locator(i_SEL.toast), '空态应提示无未覆盖行可复制').toContainText('无未覆盖行可复制');
   assert.equal(await i_clipboard(f), f_baseline, '空态不得覆盖剪贴板或复制只有条目信息的空壳内容');
@@ -216,7 +216,7 @@ test('SC-03 复制失败保留原剪贴板且重试后复制完整内容', async
   });
   try {
     // 操作：故障期间点复制。
-    await f.page.locator('[data-copy-uncovered]').click();
+    await f.page.locator('[data-summary-copy]').click();
     // 预期 1：失败反馈明确，原剪贴板内容不丢。
     await expect(f.page.locator(i_SEL.toast), '复制失败应提示用户').toContainText('复制失败');
     assert.equal(await i_clipboard(f), f_baseline, '复制失败时剪贴板应保留原内容');
@@ -226,7 +226,7 @@ test('SC-03 复制失败保留原剪贴板且重试后复制完整内容', async
   }
 
   // 操作：恢复剪贴板能力后重试同一按钮。
-  await f.page.locator('[data-copy-uncovered]').click();
+  await f.page.locator('[data-summary-copy]').click();
   // 预期 2：重试成功——剪贴板被重新写入并给出成功反馈。
   await expect.poll(() => i_clipboard(f), { message: '恢复后重试应重新写入剪贴板' }).not.toBe(f_baseline);
   await expect(f.page.locator(i_SEL.toast), '重试成功应提示已复制').toContainText('已复制');

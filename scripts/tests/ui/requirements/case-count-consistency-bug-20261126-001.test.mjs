@@ -87,7 +87,9 @@ test('SC-01 覆盖率统计只计登记用例', async function test_SC_01_覆盖
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
-  await expect(f.page.locator(i_drawerTab('coverage')), '生成完成后应切到测试报告页签').toHaveClass(/active/, { timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
 
   const report = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/coverage-report.md`);
   // 预期 1：用例统计按登记口径——登记 1 例且该例通过，未登记的失败用例不进统计行
@@ -123,7 +125,9 @@ test('SC-02 检视用例总数只计登记用例', async function test_SC_02_检
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
-  await expect(f.page.locator(i_drawerTab('coverage')), '生成完成后应切到测试报告页签').toHaveClass(/active/, { timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
 
   // 预期：检视报告的用例总数按登记口径（1），范围口径的 3（demo 2 例 + extra 1 例）不再出现
   const payload = f_devChangesPayload(f, a);
@@ -153,7 +157,9 @@ test('SC-03 失效登记引用不计入总数并注明', async function test_SC_
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
-  await expect(f.page.locator(i_drawerTab('coverage')), '生成完成后应切到测试报告页签').toHaveClass(/active/, { timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
 
   // 预期 1：两处总数都只计可解析登记（1），并注明失效引用（方法名 ghostCase）
   const coverageReport = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/coverage-report.md`);
@@ -200,7 +206,7 @@ test('SC-04 无登记引用时说明原因不出示其他口径数字', async fu
 });
 
 // 私有：页面「关键代码变更 → 测试用例变更」一行（检视的人在页面上看到用例总数的位置）。
-const f_changesRow = (page) => page.locator('#docView [data-report-changes-host] .report-row').filter({ hasText: '测试用例变更' });
+const f_changesRow = (page) => page.locator('#reportSummary [data-summary-changes] .report-row').filter({ hasText: '测试用例变更' });
 
 // 私有：该行里带悬停说明的节点收集到的 title 全文（逐个拼接），用于核对说明文字而不依赖具体样式类名。
 async function f_rowTitles(row) {
@@ -228,6 +234,9 @@ test('SC-05 无登记引用时页面在原位置说明原因', async function te
   assert.equal(f.environment.fs.exists(`${f_itemDirectory(a)}/dev-changes.md`), false, '生成前不应已有检视报告');
   assert.equal(await f_changesRow(f.page).count(), 0, '生成前页面不应已有「测试用例变更」一行');
   await f.page.locator('#drawer [data-report-gen]').click();
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；修复前生成会切到该页签，这里回到基本信息再读摘要区
+  await expect(f.page.locator('#drawer [data-report-gen]'), '生成结束后基本信息按钮应恢复可用').toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab('info')).getAttribute('class')).includes('active')) await f.page.locator(i_drawerTab('info')).click();
   const row = f_changesRow(f.page);
   await expect(row, '代码检视完成后页面应渲染「测试用例变更」一行').toBeVisible({ timeout: 20000 });
 
@@ -266,7 +275,9 @@ test('SC-06 失效登记引用时页面注明个数与方法名', async function
   assert.doesNotMatch(f_DEMO_SOURCE, /ghostCase|missingCase/, '失效登记指向的方法不应存在于夹具文件');
   assert.equal(await f_changesRow(f.page).count(), 0, '生成前页面不应已有「测试用例变更」一行');
   await f.page.locator('#drawer [data-report-gen]').click();
-  await expect(f.page.locator(i_drawerTab('coverage')), '生成完成后应切到测试报告页签').toHaveClass(/active/, { timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
   const row = f_changesRow(f.page);
   await expect(row, '代码检视完成后页面应渲染「测试用例变更」一行').toBeVisible({ timeout: 20000 });
 
@@ -280,6 +291,6 @@ test('SC-06 失效登记引用时页面注明个数与方法名', async function
   const titles = await f_rowTitles(row);
   assert.match(titles, /ghostCase[\s\S]*missingCase/, `失效引用的悬停说明应覆盖全部失效方法：\n${titles}`);
   // 预期 4：页面覆盖率区块同样注明（两份报告在页面上都注明）
-  const coverageBlock = await f.page.locator('#docView [data-report-block="runs"]').innerText();
+  const coverageBlock = await f.page.locator('#reportSummary [data-summary-block="runs"]').innerText();
   assert.match(coverageBlock, /无法解析的登记引用[\s\S]*ghostCase[\s\S]*missingCase/, `页面覆盖率区块应注明失效登记引用：\n${coverageBlock}`);
 });

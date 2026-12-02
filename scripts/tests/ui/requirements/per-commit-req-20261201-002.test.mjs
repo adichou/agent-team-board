@@ -59,7 +59,9 @@ test('SC-PER-COMMIT-01 保留临时测试及分析与混合提交', async functi
   await i_lane(fixture, 'confirming');
   await i_openItem(fixture, item.id);
   await fixture.page.locator('#drawer [data-report-gen]').click();
-  await fixture.page.locator(`${i_drawerTab('coverage')}.active`).waitFor();
+  await expect(fixture.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；修复前生成会切到该页签，这里回到基本信息再读摘要区
+  if (!(await fixture.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await fixture.page.locator(i_drawerTab("info")).click();
   const report = fixture.environment.fs.readTextFile(`${dir}/dev-changes.md`);
 
   // 预期 2：报告保留各笔历史差异，过滤留痕文件。
@@ -69,7 +71,7 @@ test('SC-PER-COMMIT-01 保留临时测试及分析与混合提交', async functi
   assert.ok(report.includes('逐笔保留验收记录') && report.includes('eqeqeq') && report.includes('publicExample'), '同笔提交的规格、配置与公开接口差异应保存在报告');
 
   // 预期 3：从真实分类入口打开详情，测试提交顺序从旧到新。
-  const changes = fixture.page.locator('#docView .report-row');
+  const changes = fixture.page.locator('#reportSummary .report-row');
   await expect(changes, '检视应提供四个分类').toHaveCount(4);
   await changes.filter({ hasText: '测试用例变更' }).getByRole('button', { name: '详情' }).click();
   const details = await fixture.page.getByRole('dialog').innerText();
@@ -103,7 +105,9 @@ test('SC-PER-COMMIT-02 无法读取一笔时保留其余记录', async function 
   await i_lane(fixture, 'confirming');
   await i_openItem(fixture, item.id);
   await fixture.page.locator('#drawer [data-report-gen]').click();
-  await fixture.page.locator(`${i_drawerTab('coverage')}.active`).waitFor();
+  await expect(fixture.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；修复前生成会切到该页签，这里回到基本信息再读摘要区
+  if (!(await fixture.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await fixture.page.locator(i_drawerTab("info")).click();
 
   // 预期 1：报告指出缺失提交，同时保存后续仍可读的差异。
   const report = fixture.environment.fs.readTextFile(`${i_itemDirectory(item)}/dev-changes.md`);
@@ -111,7 +115,7 @@ test('SC-PER-COMMIT-02 无法读取一笔时保留其余记录', async function 
   assert.ok(report.includes(readable) && report.includes('visibleSample = 2'), '报告应保留随后提交的编号与测试差异');
 
   // 预期 2：页面可区分不可读历史与真正没有变更的分类。
-  const changes = fixture.page.locator('#docView [data-report-block="changes"]');
+  const changes = fixture.page.locator('#reportSummary [data-summary-block="changes"]');
   await expect(changes, '页面应显示不可读提交编号').toContainText(unavailable);
   await expect(changes.locator('.report-row').filter({ hasText: '需求说明文档变更' }), '没有文档差异的分类应显示空态').toContainText('无变更');
 });

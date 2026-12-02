@@ -434,13 +434,17 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   }, gitChanges: ['?? docs/notes.md'] }));
   const gate = f_executionGate(t, f.commandOutputs);
   await i_lane(f, 'confirming');
+  // 等摘要区读取报告文件结束，再判断它显示与否
+  const summarySettled = f.page.waitForResponse(response => response.url().includes('dev-changes.md'));
   await i_openItem(f, a.id);
-  // 预期 1：测试报告页签不再提供生成按钮（生成统一由基本信息「测试」触发），未生成时空态指引
-  await f.page.locator(i_drawerTab('coverage')).click();
+  await summarySettled;
+  // 预期 1：不再有「代码检视」页签（BUG-20261202-005：报告只在基本信息摘要区显示）；生成统一由基本信息
+  // 「代码检视」按钮触发；未生成时不显示摘要区，头部也不挂覆盖率工具栏
   await f_awaitCasesRendered(f);
   await expect(f.page.locator('#drawer .drawer-title-row .cr-toolbar .cr-coverage'), "测试报告页签不再提供生成按钮：f.page.locator('#drawer .drawer-title-row .cr-toolbar .cr-coverage')").toHaveCount(0);
   await expect(f.page.locator('#drawer [data-cr-toolbar]'), "头部不再挂覆盖率工具栏：f.page.locator('#drawer [data-cr-toolbar]')").toHaveCount(0);
-  await expect(f.page.locator(`${i_SEL.docView} [data-coverage-empty]`), "未生成时空态指引：f.page.locator(`${t_SEL.docView} [data-coverage-empty]`)").toHaveText('尚未生成覆盖率报告');
+  await expect(f.page.locator('#drawer [data-tab="coverage"]'), '「代码检视」页签已去掉').toHaveCount(0);
+  assert.equal(await f.page.locator('#reportSummary').evaluate(el => !el || el.getClientRects().length > 0), false, '尚未生成检视报告时不应显示摘要区');
   // 范围锚定（未覆盖行只显示本单变更代码）：基线提交（主题不含单号）先纳入必然未覆盖的
   // neverBase；条目提交（主题含单号）追加 scopeProbe——报告未覆盖行应含 scopeProbe、不含 neverBase
   const demoPath = path.join(f_PROJECT_ROOT, f_DEMO_TEST_FILE);
@@ -482,10 +486,12 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   assert.match(covCalls[0], /^--test --experimental-test-coverage --test-coverage-exclude=\*\*\/node_modules\/\*\* --test-coverage-exclude=\S*litenvi-node\//, '命令应先带依赖排除再带测试门面排除旗标');
   assert.match(covCalls[0], /\S*demo\.test\.mjs$/, '命令应以测试文件收尾');
   assert.ok(!covCalls[0].includes('--test-name-pattern'), '覆盖率运行不应带用例名模式');
-  // 预期 3：完成后自动切到测试报告页签；报告按 Markdown 预览渲染；两份报告各一次留痕提交
+  // 预期 3：完成后应留在基本信息页签；报告按 Markdown 预览渲染；两份报告各一次留痕提交
   // 且 pathspec 各自仅报告文件；板外脏文件不被卷入
-  await expect(f.page.locator(i_drawerTab('coverage')), "完成后自动切到测试报告页签：f.page.locator(t_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
-  const reportView = f.page.locator(`${i_SEL.docView} [data-report-block="runs"] .coverage-report`);
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
+  const reportView = f.page.locator(`#reportSummary [data-summary-block="runs"] .coverage-report`);
   await expect(reportView.locator('pre').first(), "报告按 Markdown 预览渲染：reportView.locator('pre').first()").toContainText('uncovered lines');
   const reportPath = `${f_itemDirectory(a)}/coverage-report.md`;
   assert.ok(f.environment.fs.exists(reportPath), '覆盖率报告应落条目目录');
@@ -512,7 +518,7 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   // 复制未覆盖按钮：复制内容带条目编号、标题与「未覆盖」说明（BUG-20261126-009），清单部分仍是
   // 「路径: 行号」且只列本单新增行中的未覆盖行（scopeProbe 行，不含 neverBase 行），文件恰好一个
   await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await f.page.locator('[data-copy-uncovered]').click();
+  await f.page.locator('[data-summary-copy]').click();
   await f.page.locator(i_SEL.toast, { hasText: '已复制' }).waitFor({ state: 'visible' });
   const copiedUncovered = await f.page.evaluate(() => navigator.clipboard.readText());
   assert.ok(copiedUncovered.includes(a.id), `复制内容应包含条目完整编号 ${a.id}：${copiedUncovered}`);
@@ -552,7 +558,9 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   await f.page.locator('#drawer [data-report-gen]').click();
   await gate2.ready;
   gate2.releaseGate();
-  await expect(f.page.locator(i_drawerTab('coverage')), "再次生成后页签回到测试报告：f.page.locator(t_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
   const report2 = f.environment.fs.readTextFile(reportPath);
   assert.equal(report2, report1, '再次生成覆盖原文件；命令输出相同时内容与上轮完全一致');
   await expect(reportView.locator('pre').first(), "再次生成后页签预览保持最新报告：reportView.locator('pre').first()").toContainText('uncovered lines');
@@ -604,7 +612,9 @@ test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', a
   assert.match(stdout, /# +atb-eslint-plugin +\|/, '覆盖率树应包含真实插件目录行');
   assert.match(stdout, /no-silent-catch\.mjs\s*\|\s*[\d.]+/, '真实规则模块应按源码路径进入覆盖率表并含行覆盖数据');
   assert.doesNotMatch(stdout, /litenvi-node/, '测试门面按命令排除项整包排除，不进覆盖率表');
-  await expect(f.page.locator(i_drawerTab('coverage')), "生成后切到测试报告页签：f.page.locator(t_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
   // 预期 2：报告落盘留痕（两份报告各一次提交、pathspec 仅报告文件）；用例统计与未覆盖行清单口径
   const report = f.environment.fs.readTextFile(`${baseItemDirectory(a, f_ATTR_ROOT)}/coverage-report.md`);
   assert.match(report, /- 用例总数：1/, '用例统计来自真实 TAP 汇总（总数 1）');
@@ -620,7 +630,7 @@ test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', a
   assert.deepEqual(log.at(-1).paths, [`agent-team-board/data/requirements/${a.id}/coverage-report.md`], '覆盖率留痕提交 pathspec 应仅覆盖率报告文件');
   assert.deepEqual(log.at(-2).paths, [`agent-team-board/data/requirements/${a.id}/dev-changes.md`], '开发代码变更留痕提交 pathspec 应仅变更报告文件');
   // 预期 3：页签按 Markdown 预览最新报告，夹具路径行可见
-  await expect(f.page.locator(`${i_SEL.docView} [data-report-block="runs"] .coverage-report pre`).first(), "页签渲染应保留规则模块路径：f.page.locator(`${t_SEL.docView} [data-report-block=\"runs\"] .coverage-report pre`).first()").toContainText('coverage-rule.fixture.mjs');
+  await expect(f.page.locator(`#reportSummary [data-summary-block="runs"] .coverage-report pre`).first(), "页签渲染应保留规则模块路径：f.page.locator(`#reportSummary [data-summary-block=\"runs\"] .coverage-report pre`).first()").toContainText('coverage-rule.fixture.mjs');
 });
 
 /** 场景：本单新增行范围不受关联提交条数限制，并按「最早触达前 → 工作区」的净新增代码行计算。
@@ -670,7 +680,9 @@ test('SC-CASES-TAB-08 本单范围不限提交条数并按净新增代码行计�
     '# end of coverage report', '',
   ].join('\n') };
   await f.page.locator('#drawer [data-report-gen]').click();
-  await expect(f.page.locator(i_drawerTab('coverage')), "生成后切到代码检视页签：f.page.locator(i_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
   // 预期：本单新增代码行 = earlyProbe 的 3 行代码（2/3 覆盖）；早期源码提交不因 52 条后续
   // 文档提交被挤出范围；净变化为零的 churnProbe 与注释行、空行均不计入
   const report = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/coverage-report.md`);
@@ -720,7 +732,9 @@ test('SC-CASES-TAB-09 大文件净新增行精确计算', async function testCov
     '# end of coverage report', '',
   ].join('\n') };
   await f.page.locator('#drawer [data-report-gen]').click();
-  await expect(f.page.locator(i_drawerTab('coverage')), "生成后切到代码检视页签：f.page.locator(i_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
   // 预期：只认 3 行新增代码（首行已覆盖；中部插入行与末行未覆盖）；既有的第 5 行不入清单
   const report = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/coverage-report.md`);
   assert.match(report, /本单新增行覆盖：1\/3（33\.33%）/, `大文件应只计入真实新增代码行：${report}`);

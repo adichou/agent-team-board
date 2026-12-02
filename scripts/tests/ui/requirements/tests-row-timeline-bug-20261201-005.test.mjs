@@ -68,18 +68,20 @@ async function f_review(f) {
   await i_lane(f, 'confirming');
   await i_openItem(f, f.a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
-  await f.page.locator(`${i_drawerTab('coverage')}.active`).waitFor();
-  await f.page.locator('#docView [data-report-changes-host] .report-list').waitFor();
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；修复前生成会切到该页签，这里回到基本信息再读摘要区
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
+  await f.page.locator('#reportSummary [data-summary-changes] .report-list').waitFor();
 }
 
 // 私有：摘要行（按分类文字定位）。
 function f_row(f, category) {
-  return f.page.locator('#docView .report-row').filter({ hasText: category });
+  return f.page.locator('#reportSummary .report-row').filter({ hasText: category });
 }
 
 // 私有：从摘要行打开弹层，返回弹层与左右两栏定位器。
 async function f_openTips(f, category) {
-  await f_row(f, category).locator('[data-report-tips]').click();
+  await f_row(f, category).locator('[data-summary-tips]').click();
   const dialog = f.page.getByRole('dialog');
   await dialog.locator('.case-tips-split-left').waitFor();
   return { dialog, left: dialog.locator('.case-tips-split-left'), right: dialog.locator('.case-tips-split-right') };
@@ -112,7 +114,8 @@ async function f_click(locator) {
 /** 场景：开发先新增一个测试文件、再把它删除，聚合的测试变更因此为空，逐笔数据里却有两笔。
  * 输入：【文件】分析阶段 2 个登记用例；【Git】上报后主仓先新增 dev-added.test.mjs 并提交，再删除并提交，第三笔提交的文件清单读取失败；【界面】待确认泳道打开条目，点「代码检视」。
  * 预期：测试用例变更行显示逐笔的 新增 1 · 修改 0 · 删除 1 并带「详情」；弹层左栏按从旧到新列出两笔可读提交，能选到该文件并看到这一笔的行级差异；
- * 用例总数与 AI 开发后变更计数保持登记口径；读不到的提交在摘要行下方标明且不进左栏；没有文件的分类仍有「详情」并显示「无变更」。
+ * 用例总数与 AI 开发后变更计数保持登记口径；读不到的提交在摘要行下方标明且不进左栏；没有文件的分类仍有「详情」并显示「本分类无变更」
+ *（BUG-20261202-005 修订：文案由「无变更」改为「本分类无变更」）。
  * 单号：BUG-20261201-005。 */
 test('SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可打开详情', async function testTestsRowReadsPerCommit(t) {
   // 输入：真实认领与上报后，在主仓逐笔提交；第三笔注入文件清单读取失败。
@@ -142,7 +145,7 @@ test('SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可�
   await testsRow.waitFor();
   const testsRowText = await testsRow.innerText();
   assert.match(testsRowText, /新增 1 · 修改 0 · 删除 1/, `测试用例变更行应按逐笔显示新增与撤回各一个文件，实际：${testsRowText}`);
-  assert.equal(await testsRow.locator('[data-report-tips]').count(), 1, '聚合为空时也应有「详情」按钮');
+  assert.equal(await testsRow.locator('[data-summary-tips]').count(), 1, '聚合为空时也应有「详情」按钮');
 
   // 预期 3：弹层左栏按从旧到新列出两笔可读提交，默认只展开第一笔；读不到的第三笔不进左栏。
   const { left, right } = await f_openTips(f, '测试用例变更');
@@ -196,15 +199,15 @@ test('SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可�
   assert.match(rowAfter, /AI 开发后变更：新增 0 · 修改 0 · 删除 0/, 'AI 开发后变更仍按开发开始基线显示三个 0，不被逐笔文件数替代');
 
   // 预期 7：读不到的提交在摘要行下方如实标明。
-  assert.match(await f_text(f.page.locator('#docView [data-report-block="changes"]')), new RegExp(`无法读取 ${third}`), '摘要行下方应标明读不到的提交');
+  assert.match(await f_text(f.page.locator('#reportSummary [data-summary-block="changes"]')), new RegExp(`无法读取 ${third}`), '摘要行下方应标明读不到的提交');
 
-  // 预期 8：没有文件的分类仍保留「详情」，点开显示「无变更」。
+  // 预期 8：没有文件的分类仍保留「详情」，点开显示「本分类无变更」（BUG-20261202-005）。
   for (const [category, label] of [['配置变更', /新增 0 · 修改 0 · 删除 0/], ['需求说明文档变更', /无变更/]]) {
     const row = f_row(f, category);
     assert.match(await f_text(row), label, `${category}行计数应为空`);
-    assert.equal(await row.locator('[data-report-tips]').count(), 1, `${category}行应保留「详情」按钮`);
+    assert.equal(await row.locator('[data-summary-tips]').count(), 1, `${category}行应保留「详情」按钮`);
     const empty = await f_openTips(f, category);
-    assert.match(await f_text(empty.left), /无变更/, `${category}弹层应显示空态`);
+    assert.match(await f_text(empty.left), /本分类无变更/, `${category}弹层应显示「本分类无变更」`);
     assert.equal(await empty.left.locator('[data-split-file]').count(), 0, `${category}弹层不应有文件行`);
     await f_click(f.page.getByRole('dialog').getByRole('button', { name: '关闭' }));
   }
@@ -248,14 +251,18 @@ test('SC-BUG-05-02 四行摘要与各自弹层同源且公开接口按文件计�
   assert.ok(apiRight.includes(first), `右栏头部应带提交编号 ${first}，实际：${apiRight}`);
   await f_click(f.page.getByRole('dialog').getByRole('button', { name: '关闭' }));
 
-  // 预期 3：配置弹层——两笔提交都列出，第二笔在该分类下没有文件。
+  // 预期 3：配置弹层——只列出有配置文件的第一笔；第二笔在该分类下没有文件，不列出
+  //（BUG-20261202-005 修订：原为两笔都列出、第二笔展开显示「无变更」）。
   const config = await f_openTips(f, '配置变更');
   assert.equal(await config.left.locator('[data-split-file][data-split-status="M"]').count(), 1, '配置弹层应有一个修改文件行');
   const configFile = config.left.locator(`[data-split-commit="${first}"] [data-split-file="eslint.config.mjs"]`);
   await configFile.waitFor();
-  assert.equal(await config.left.locator('[data-split-commit]').count(), 2, '两笔提交都应列出');
-  await f_click(config.left.locator(`[data-split-commit="${second}"] [data-split-commit-toggle]`));
-  assert.match(await f_text(config.left.locator(`[data-split-commit="${second}"]`)), /无变更/, '没有文件的提交展开后显示无变更');
+  assert.deepEqual(
+    await config.left.locator('[data-split-commit]').evaluateAll(els => els.map(el => el.dataset.splitCommit)),
+    [first],
+    '配置弹层左栏应只列出有配置文件的提交',
+  );
+  assert.equal(await config.left.locator(`[data-split-commit="${second}"]`).count(), 0, '没有配置文件的提交不应列出');
   // 配置弹层是全屏遮罩，不关闭会挡住背后摘要行的点击（BUG-20261201-005 开发交回修订：补关闭步骤）。
   await f_click(f.page.getByRole('dialog').getByRole('button', { name: '关闭' }));
 
@@ -286,10 +293,11 @@ test('SC-BUG-05-02 四行摘要与各自弹层同源且公开接口按文件计�
 
 /** 场景：同一分类跨三笔提交，其中只有两笔有文件。
  * 输入：【Git】第一笔新增 dev-added.test.mjs，第二笔只改 eslint.config.mjs，第三笔修改 dev-added.test.mjs；【界面】打开测试用例变更「详情」。
- * 预期：左栏从旧到新列出三笔提交，短编号与主题齐全；第二笔展开后显示「无变更」；默认展开并选中第一笔，右栏显示它的第一个文件；
+ * 预期：左栏从旧到新列出有测试文件的两笔提交，短编号与主题齐全；只改配置的第二笔不列出
+ *（BUG-20261202-005 修订：原为三笔全部列出、第二笔展开显示「无变更」）；默认展开并选中第一笔，右栏显示它的第一个文件；
  * 文件行按状态分组的数量等于摘要行数字；再点第一笔的切换按钮可收起。
  * 单号：BUG-20261201-005。 */
-test('SC-BUG-05-03 左栏按提交时间线列出全部提交', async function testTimelineLeftPanel(t) {
+test('SC-BUG-05-03 左栏按提交时间线列出有文件的提交', async function testTimelineLeftPanel(t) {
   // 输入：三笔关联提交，中间一笔与测试无关。
   const f = await f_claim(t);
   const first = f_commit(f, `test: 新增开发用例 ${f.a.id}`, { [f_DEV_TEST]: f_DEV_FIRST });
@@ -297,26 +305,22 @@ test('SC-BUG-05-03 左栏按提交时间线列出全部提交', async function t
   const last = f_commit(f, `test: 修改开发用例 ${f.a.id}`, { [f_DEV_TEST]: f_DEV_SECOND });
   await f_review(f);
 
-  // 预期 1：三笔提交从旧到新排列，每笔都带短编号与主题。
+  // 预期 1：有测试文件的两笔提交从旧到新排列，每笔都带短编号与主题；只改配置的一笔不列出。
   const { left, right } = await f_openTips(f, '测试用例变更');
   const commits = left.locator('[data-split-commit]');
-  assert.deepEqual(await commits.evaluateAll(els => els.map(el => el.dataset.splitCommit)), [first, middle, last], '左栏应按从旧到新列出本单全部三笔提交');
+  assert.deepEqual(await commits.evaluateAll(els => els.map(el => el.dataset.splitCommit)), [first, last], '左栏应按从旧到新只列出有测试文件的两笔提交');
   assert.match(await f_text(commits.nth(0)), /新增开发用例/, '第一笔应显示提交主题');
-  assert.match(await f_text(commits.nth(1)), /调整 lint 配置/, '第二笔应显示提交主题');
-  assert.match(await f_text(commits.nth(2)), /修改开发用例/, '第三笔应显示提交主题');
+  assert.match(await f_text(commits.nth(1)), /修改开发用例/, '第二笔应显示提交主题');
+  assert.equal(await left.locator(`[data-split-commit="${middle}"]`).count(), 0, '只改配置的提交不应出现在测试弹层');
 
   // 预期 2：默认展开并选中第一笔有文件的提交，右栏显示它的第一个文件。
   assert.equal(await f_attr(commits.nth(0), 'data-open'), 'true', '第一笔默认展开');
   assert.match(await f_attr(commits.nth(0), 'class'), /active/, '第一笔默认选中');
   assert.equal(await f_attr(commits.nth(1), 'data-open'), 'false', '第二笔默认收起');
-  assert.equal(await f_attr(commits.nth(2), 'data-open'), 'false', '第三笔默认收起');
   const rightFirst = await f_text(right);
   assert.ok(rightFirst.includes(f_DEV_TEST) && rightFirst.includes(first), `右栏默认显示第一笔的测试文件与提交编号，实际：${rightFirst}`);
 
-  // 预期 3：中间一笔没有测试文件，展开后显示「无变更」；再收起第一笔。
-  await f_click(commits.nth(1).locator('[data-split-commit-toggle]'));
-  assert.match(await f_text(commits.nth(1)), /无变更/, '没有文件的提交展开后显示无变更');
-  assert.equal(await commits.nth(1).locator('[data-split-file]').count(), 0, '没有文件的提交下不应有文件行');
+  // 预期 3：再点第一笔的切换按钮可收起。
   await f_click(commits.nth(0).locator('[data-split-commit-toggle]'));
   assert.equal(await f_attr(commits.nth(0), 'data-open'), 'false', '再点切换按钮应收起');
 

@@ -1,4 +1,5 @@
-// REQ-20261031-001 测试报告：基本信息「代码检视」按钮一键生成两块报告并切到「测试报告」页签。
+// REQ-20261031-001 测试报告：基本信息「代码检视」按钮一键生成两块报告。BUG-20261202-005 起报告只在
+// 基本信息摘要区显示（「代码检视」页签已去掉），生成完成后不离开基本信息。
 // 第一块关键代码变更（关联提交四类呈现：配置/测试用例/需求说明/公开接口，其它与排除不出现在检视
 // 报告）；第二块测试用例覆盖率（先统计、后未覆盖行清单，真实生成管线）。命令经 litenvi 钩子
 // 预置输出，数据与 git 均在内存卷。
@@ -39,19 +40,19 @@ async function f_openReqBoard(t, provided) {
 }
 
 /** 场景：待测试条目（开发中且 Agent 已上报）的基本信息出现「代码检视」按钮，一键生成测试报告
- * ——开发代码变更三类归档呈现（配置/测试用例/公开接口）、覆盖率报告落盘留痕，完成后自动切到
- * 「测试报告」页签两块呈现。
+ * ——开发代码变更三类归档呈现（配置/测试用例/公开接口）、覆盖率报告落盘留痕，完成后留在基本信息、
+ * 摘要区就地显示两块（BUG-20261202-005：「代码检视」页签已去掉）。
  * 输入：【文件】JS 项目与引用 demo 用例的 test-cases.md；【Git】基线 chore 提交（不含单号）、
  * 一条 feat 提交同时变更配置/依赖/公开接口/测试用例并新增测试与生产文件、一条分析轮 doc 提交；
  * 【界面】待确认泳道打开条目，点击「测试」。
- * 预期：自动切页签且两块标题齐备；覆盖率表呈现；变更报告含配置（eslint.config.mjs）、
+ * 预期：留在基本信息且摘要区两块标题齐备；覆盖率表呈现；变更报告含配置（eslint.config.mjs）、
  * 依赖（新增 demo-lib，并入配置变更分类）、测试用例（demo.test.mjs）、公开接口（新增导出 pointFn/extraFn、
  * 修改导出 base/default）；测试用例详情弹层按新增/修改/删除三组拆分（新文件归新增组、
  * 存量文件归修改组、删除文件仅列路径）；公开接口详情弹层按导出（函数/变量，含 default）
  * 粒度三组拆分，入口之外模块导出与 t_ 均行内 ⚠ 并顶部汇总提示；
  * 分析轮条目 README 在需求说明分类可见；dev-changes.md 落条目目录并留痕提交（pathspec 仅该文件）。
  * 单号：REQ-20261031-001。 */
-test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async function testItemReportGeneration(t) {
+test('SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息', async function testItemReportGeneration(t) {
   // 输入：JS 项目 + test-cases.md 引用 demo 用例；条目为待测试（开发中 + Agent 已上报）；种子含配置、清单与生产模块
   const casesMd = ['# 测试用例', '', '```code-ref-js', JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'passCase' }, null, 2), '```', ''].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': casesMd } });
@@ -117,23 +118,25 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   f.commandOutputs.gate = { entered() {}, wait: new Promise((r) => { f_releaseCoverage = r; }) };
   await genBtn.click();
   // 生成中重新打开同一详情：openDrawer 整体重建抽屉——忙态须随重建保留（此前只写在旧按钮
-  // 节点上，重建后按钮看似恢复「代码检视」，用户误判已完成且迟迟不自动跳页签）
+  // 节点上，重建后按钮看似恢复「代码检视」，用户误判已完成且迟迟不刷新摘要区）
   await i_openItem(f, a.id);
   const busyBtn = f.page.locator('#drawer [data-report-gen]');
   await expect(busyBtn, '生成中重建详情后按钮忙态应保留').toHaveText('检视中…');
   await expect(busyBtn, '生成中按钮应禁用防重复点击').toBeDisabled();
   f_releaseCoverage();
 
-  // 预期 1：生成完成（按钮文案恢复「代码检视」且可用），随后自动切到「代码检视」页签
+  // 预期 1：生成完成（按钮文案恢复「代码检视」且可用），留在基本信息、摘要区就地显示报告
+  //（BUG-20261202-005：「代码检视」页签已去掉，原「完成后切到页签」改为不离开基本信息）
   await expect(genBtn, '生成完成后按钮文案应恢复').toHaveText('代码检视', { timeout: 20000 });
   await expect(genBtn, '生成完成后按钮恢复可用').toBeEnabled();
-  await expect(f.page.locator(i_drawerTab('coverage')), '完成后应切到测试报告页签').toHaveClass(/active/, { timeout: 30000 });
-  await expect(f.page.locator('#docView [data-report-block="changes"] .block-head h1'), '第一块标题（一级标题）').toHaveText('关键代码变更');
-  await expect(f.page.locator('#docView [data-report-meta]'), '顶部应显示检视报告生成时间').toContainText('检视报告生成时间：');
-  await expect(f.page.locator('#docView [data-report-block="runs"] .block-head h1'), '第二块标题（一级标题）').toHaveText('测试用例覆盖率');
+  assert.match(await f.page.locator(i_drawerTab('info')).getAttribute('class'), /active/, 'SC-ITEM-REPORT-01 生成完成后应留在基本信息（BUG-20261202-005：「代码检视」页签已去掉，不再切页签）');
+  assert.equal(await f.page.locator('#drawer [data-tab="coverage"]').count(), 0, '详情页不应再有「代码检视」页签');
+  await expect(f.page.locator('#reportSummary [data-summary-block="changes"] .block-head h1'), '第一块标题（一级标题）').toHaveText('关键代码变更');
+  await expect(f.page.locator('#reportSummary [data-summary-meta]'), '顶部应显示检视报告生成时间').toContainText('检视报告生成时间：');
+  await expect(f.page.locator('#reportSummary [data-summary-block="runs"] .block-head h1'), '第二块标题（一级标题）').toHaveText('测试用例覆盖率');
   // 两块顺序（用户口径换位）：关键代码变更在上、测试用例覆盖率在下
   assert.deepEqual(
-    await f.page.locator('#docView [data-report-block]').evaluateAll((els) => els.map((el) => el.dataset.reportBlock)),
+    await f.page.locator('#reportSummary [data-summary-block]').evaluateAll((els) => els.map((el) => el.dataset.summaryBlock)),
     ['changes', 'runs'],
     '两块顺序应为 关键代码变更 → 测试用例覆盖率',
   );
@@ -141,12 +144,12 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   // 预期 2：第二块（测试用例覆盖率）先统计（用例总数/通过）、后未覆盖行清单（真实生成管线
   // 产物）；二级标题「用例统计」「覆盖率」不在页签展示（用户口径），仅保留「标准错误输出」；
   // 统计与汇总按普通行显示（各项以「 · 」连成一行，不渲染为列表）；块头按钮文案为「复制」
-  const runsBlock = f.page.locator('#docView [data-report-block="runs"]');
-  await expect(runsBlock.locator('[data-copy-uncovered]'), '块头复制按钮文案应为「复制」').toHaveText('复制');
+  const runsBlock = f.page.locator('#reportSummary [data-summary-block="runs"]');
+  await expect(runsBlock.locator('[data-summary-copy]'), '块头复制按钮文案应为「复制」').toHaveText('复制');
   await expect(runsBlock, '统计应含通过计数').toContainText('通过 1');
   await expect(runsBlock.locator('.coverage-report ul'), '用例统计不渲染为列表').toHaveCount(0);
   await expect(runsBlock.locator('.coverage-report .report-line'), '统计与汇总各显示为普通行').toHaveText(['用例总数 1 · 通过 1 · 失败 0', '本单新增行覆盖 3/4（75.00%）']);
-  await expect(runsBlock.locator('.coverage-report h2'), '二级标题「用例统计」「覆盖率」不展示').toHaveText(['标准错误输出']);
+  await expect(runsBlock.locator('.coverage-report h2, .coverage-report .md-h2'), '二级标题「用例统计」「覆盖率」不展示（摘要区里的小节标题是同款样式的普通块）').toHaveText(['标准错误输出']);
   await expect(runsBlock.locator('.coverage-report pre').first(), '覆盖率表应呈现（未覆盖行清单）').toContainText('uncovered lines');
   // 未覆盖清单只认本单新增代码行：既有的第 3 行（基线代码）不入清单，本单新增的 probeCase 行
   // 入清单；汇总为本单净新增代码行口径（新增 4 行代码：probeCase + 新用例 3 行，其中 1 行
@@ -157,7 +160,7 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   // 预期 3：第一块（关键代码变更）为聚合摘要行（分类 · 数量 + 「详情」弹提示框展示变更内容）
   const devChangesText = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/dev-changes.md`);
   assert.match(devChangesText, /```dev-changes-json\n\{/, 'md 末尾应附界面弹层数据围栏');
-  const changes = f.page.locator('#docView [data-report-block="changes"] .report-list');
+  const changes = f.page.locator('#reportSummary [data-summary-block="changes"] .report-list');
   await changes.waitFor();
   assert.equal(await changes.locator('.report-row').count(), 4, '报告应摘要显示配置、测试、公开接口与需求说明四类');
   // 摘要行统计口径统一（用户口径）：配置/测试用例变更按文件净状态 新增·修改·删除 计数
@@ -166,18 +169,18 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   // 详情弹提示框：配置变更左右两栏——左栏按提交时间线列出该笔提交下的文件（BUG-20261201-005：
   // 由「新增/修改/删除三组」改为「提交 → 目录 → 文件」，文件行带状态标记；可点选），右栏显示
   // 选中文件的行级增删（+新增/−移除），点击左栏文件即刷新右栏
-  await changes.locator('[data-report-tips="0"]').click();
+  await changes.locator('[data-summary-tips="0"]').click();
   const configTips = f.page.locator('.case-tips-overlay .case-tips');
   const configLeft = configTips.locator('.case-tips-split-left');
   const configRight = configTips.locator('.case-tips-split-right');
-  // 弹层加宽（宽版类）且左栏 1/3 右栏 2/3：宽度比例实测锁定
+  // 弹层加宽（宽版类）且左栏约 40% 右栏约 60%（BUG-20261202-005：由 1/3 : 2/3 放宽左栏）：宽度比例实测锁定
   await expect(configTips, '配置弹层应加宽为宽版').toHaveClass(/case-tips-wide/);
   const leftBox = await configLeft.boundingBox();
   const rightBox = await configRight.boundingBox();
   assert.ok(leftBox && rightBox, '两栏应渲染出可测盒子');
-  assert.ok(Math.abs(leftBox.width / rightBox.width - 0.5) < 0.08, `左栏应约为右栏一半（1/3 : 2/3），实际 ${leftBox.width}/${rightBox.width}`);
+  assert.ok(Math.abs(leftBox.width / rightBox.width - 2 / 3) < 0.04, `左栏应约为右栏的三分之二（40% : 60%），实际 ${leftBox.width}/${rightBox.width}`);
   assert.ok(leftBox.width + rightBox.width > 900, `宽版弹层内容总宽应 >900px，实际 ${leftBox.width + rightBox.width}`);
-  // 弹层加高（最小 72vh）：两栏随弹层等高拉伸
+  // 弹层加高（BUG-20261202-005：约 79vh，不小于原 72vh）：两栏随弹层等高拉伸
   const tipsBox = await configTips.boundingBox();
   assert.ok(tipsBox.height > 450, `宽版弹层应加高（>450px），实际 ${tipsBox.height}`);
   assert.ok(Math.abs(leftBox.height - rightBox.height) < 4, `两栏应等高拉伸，实际 ${leftBox.height}/${rightBox.height}`);
@@ -220,7 +223,7 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   // ⚠ 徽标：入口外新增标非外部接口定义，入口内修改/删除标外部接口变更）；新增接口覆盖全部
   // 生产代码，修改/删除仅列举 package.json bin/exports/main 入口文件（point.mjs 经 exports
   // 指向入范围），i_ 不出现
-  await changes.locator('[data-report-tips="2"]').click();
+  await changes.locator('[data-summary-tips="2"]').click();
   const apiTips = f.page.locator('.case-tips-overlay .case-tips');
   const apiLeft = apiTips.locator('.case-tips-split-left');
   const apiRight = apiTips.locator('.case-tips-split-right');
@@ -255,7 +258,7 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   // 默认折叠）」改为按提交时间线列出该笔提交下的测试文件（文件行带状态标记，彩色双计数；
   // 代码有变更的测试文件一律入统计，零计数行标注「标题无变化·实现有变更」），默认选中首笔
   // 提交的首个文件；右栏为选中文件的全量代码变更点（行级 diff：+ 绿 / − 红）
-  await changes.locator('[data-report-tips="1"]').click();
+  await changes.locator('[data-summary-tips="1"]').click();
   const testTips = f.page.locator('.case-tips-overlay .case-tips');
   const testLeft = testTips.locator('.case-tips-split-left');
   const testRight = testTips.locator('.case-tips-split-right');
@@ -310,24 +313,24 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   assert.equal(liteFs.t_isPassthrough(reportPath), false, '报告路径必须属于内存域');
   // 预期 6：两块平铺不折叠（用户口径去掉折叠显示）——块为普通 section、无 summary 折叠结构，
   // 内容直接可见
-  const blockShapes = await f.page.locator('#docView [data-report-block]').evaluateAll((els) => els.map((el) => `${el.tagName}:${el.querySelectorAll(':scope > summary').length}`));
+  const blockShapes = await f.page.locator('#reportSummary [data-summary-block]').evaluateAll((els) => els.map((el) => `${el.tagName}:${el.querySelectorAll(':scope > summary').length}`));
   assert.deepEqual(blockShapes, ['SECTION:0', 'SECTION:0'], `两块应为平铺 section 且无 summary：${blockShapes.join(' / ')}`);
-  await expect(f.page.locator('#docView [data-report-block="changes"] .report-list'), '内容平铺直接可见').toBeVisible();
-  await expect(f.page.locator('#docView [data-report-block="runs"] .report-list, #docView [data-report-block="runs"] .coverage-report').first(), '覆盖率内容平铺直接可见').toBeVisible();
+  await expect(f.page.locator('#reportSummary [data-summary-block="changes"] .report-list'), '内容平铺直接可见').toBeVisible();
+  await expect(f.page.locator('#reportSummary [data-summary-block="runs"] .report-list, #reportSummary [data-summary-block="runs"] .coverage-report').first(), '覆盖率内容平铺直接可见').toBeVisible();
   // 预期 7：顶部生成时间行随界面语言翻译（动态词条：时间插值）——切英文译文、切回中文还原
   await f.page.locator('#btnLang').click();
   await expect(f.page.locator('html'), '切换后界面语言为英文').toHaveAttribute('lang', 'en');
-  await expect(f.page.locator('#docView [data-report-meta]'), '英文界面生成时间行应翻译').toHaveText(/^Review report generated at: \d{2}-\d{2} \d{2}:\d{2}$/);
+  await expect(f.page.locator('#reportSummary [data-summary-meta]'), '英文界面生成时间行应翻译').toHaveText(/^Review report generated at: \d{2}-\d{2} \d{2}:\d{2}$/);
   await f.page.locator('#btnLang').click();
   await expect(f.page.locator('html'), '切回后界面语言为中文').toHaveAttribute('lang', 'zh-CN');
-  await expect(f.page.locator('#docView [data-report-meta]'), '切回中文生成时间行应还原').toHaveText(/^检视报告生成时间：\d{2}-\d{2} \d{2}:\d{2}$/);
+  await expect(f.page.locator('#reportSummary [data-summary-meta]'), '切回中文生成时间行应还原').toHaveText(/^检视报告生成时间：\d{2}-\d{2} \d{2}:\d{2}$/);
 });
 
 /** 场景：生成中途切换到其他条目——完成不跨条目跳转。
  * 输入：【文件】两个条目（条目1待测试）；【界面】条目1点「代码检视」（覆盖率命令挂起）→
  * 生成中打开条目2详情 → 放行命令完成生成 → 重新打开条目1。
- * 预期：条目2详情不被自动切到「代码检视」页签（仅当仍停留生成条目详情才切换）；
- * 重新打开条目1按钮恢复可用（忙态已随生成完成清除）。
+ * 预期：条目2详情的摘要区不被条目1的生成结果刷新（仅当仍停留生成条目详情才刷新）；
+ * 重新打开条目1按钮恢复可用（忙态已随生成完成清除）。BUG-20261202-005：「代码检视」页签已去掉。
  * 单号：REQ-20261031-001。 */
 test('SC-ITEM-REPORT-02 生成完成不跨条目跳转', async function testItemReportNoCrossJump(t) {
   // 输入：条目1待测试（引用 demo 用例，生成挂起中）、条目2默认态；生成中切换到条目2详情
@@ -357,12 +360,14 @@ test('SC-ITEM-REPORT-02 生成完成不跨条目跳转', async function testItem
   await i_lane(f, 'submitted'); // 条目2在已上报泳道：切泳道后行可见方可打开详情
   await i_openItem(f, b.id);
   await expect(f.page.locator('#drawer [data-tab="info"]'), '生成中打开条目2应停留基本信息').toHaveClass(/active/);
-  // 放行完成生成：自动切换仅限仍停留生成条目详情——条目2不得被跨条目切页签
+  // 放行完成生成：刷新仅限仍停留生成条目详情——条目2不得被跨条目刷新摘要区
   f_releaseCoverage();
   // 覆盖率命令已消费并完成：覆盖率留痕提交出现（证明 gate 真实挂起过、生成真实跑完）
   await expect.poll(() => f.environment.git.i_log().some((c) => c.subject === `doc: 测试覆盖率报告 ${a.id}`), { timeout: 15000, message: '放行后覆盖率生成应完成并留痕' }).toBe(true);
-  await expect(f.page.locator('#drawer [data-tab="coverage"]'), '完成后不得跨条目切到代码检视页签').not.toHaveClass(/active/, { timeout: 10000 });
-  // 重新打开条目1：按钮恢复可用（忙态已随生成完成清除，迟到的跳转不跨条目补发）
+  await expect(f.page.locator('#drawer [data-tab="info"]'), '完成后条目2仍应停留在基本信息').toHaveClass(/active/, { timeout: 10000 });
+  assert.equal(await f.page.locator('#drawer [data-report-gen]').count(), 0, '条目2不是待测试条目，不得出现「代码检视」按钮');
+  assert.deepEqual(await f.page.locator('#reportSummary .report-row').allTextContents(), [], '条目2没有检视报告，不得被条目1迟到的生成结果刷新出摘要');
+  // 重新打开条目1：按钮恢复可用（忙态已随生成完成清除，迟到的刷新不跨条目补发）
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
   await expect(f.page.locator('#drawer [data-report-gen]'), '重新打开后按钮应恢复可用').toBeEnabled({ timeout: 15000 });

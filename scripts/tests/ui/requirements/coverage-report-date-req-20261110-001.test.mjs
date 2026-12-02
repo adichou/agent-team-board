@@ -16,7 +16,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_openReqBoard as openBaseBoard, i_boardData as baseBoardData, i_item, i_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
-import { i_openItem, i_SEL, i_drawerTab, i_lane } from '../../lib/req-selectors.mjs';
+import { i_openItem, i_drawerTab, i_lane } from '../../lib/req-selectors.mjs';
 
 // 时钟遮蔽注入：仅 case-coverage.mjs 的 Date 绑定落在 lite-timer 门面（进程级幂等注册，
 // 须先于服务端动态导入链执行——模块体即执行）。不注入定时器绑定：覆盖率运行的真实
@@ -106,12 +106,12 @@ const f_FENCE_TO_STDERR = /## 覆盖率\n+(?:- 本单新增行覆盖：[^\n]*\n+
 /** 场景：基本信息「代码检视」按钮生成覆盖率报告——运行输出（「覆盖率」节）之后不再带执行日期行
  * （REQ-20261126-006 取消 REQ-20261110-001 加的日期行）：「覆盖率」节代码围栏结束后隔一个空行，
  * 下一行直接是「## 标准错误输出」，不留日期、空白占位或替代文字；三节内容与顺序不变；「代码检视」
- * 页签的 Markdown 预览同样看不到这一行。
+ * 摘要区的 Markdown 预览同样看不到这一行。
  * 输入：【文件】内存卷项目根与被引测试文件；【命令】覆盖率命令返回通过 TAP 与全绿覆盖率表；
  * 【时钟】lite-timer 冻结在 2026-11-24T17:30:00.000Z，时区钉东八区（本地 2026-11-25 01:30，与 UTC
  * 日期不同——报告不应再读取日期，任何时点生成的结果都相同）。
  * 预期：生成前没有报告；生成后报告不含「执行日期」，「覆盖率」围栏之后直接是「## 标准错误输出」；
- * 三节顺序为「用例统计 → 覆盖率 → 标准错误输出」，统计与标准错误内容照常写入；页签预览不含
+ * 三节顺序为「用例统计 → 覆盖率 → 标准错误输出」，统计与标准错误内容照常写入；摘要区预览不含
  * 「执行日期」。
  * 单号：REQ-20261126-006（修订自 REQ-20261110-001 的同名用例，预期按新规格翻转）。 */
 test('SC-01 覆盖率报告不再带执行日期', async function testCoverageReportCarriesLocalExecutionDate(t) {
@@ -125,10 +125,12 @@ test('SC-01 覆盖率报告不再带执行日期', async function testCoverageRe
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
-  // 操作：基本信息「代码检视」按钮一键生成——完成后自动切到代码检视页签
+  // 操作：基本信息「代码检视」按钮一键生成——完成后留在基本信息（BUG-20261202-005：代码检视页签已去掉）
   await f.page.locator(i_drawerTab('info')).click();
   await f.page.locator('#drawer [data-report-gen]').click();
-  await expect(f.page.locator(i_drawerTab('coverage')), "生成完成后自动切到代码检视页签：f.page.locator(i_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
   // 预期 1：报告落条目目录，运行输出之后不再有执行日期行
   assert.ok(f.environment.fs.exists(reportPath), '覆盖率报告应落条目目录');
   const report = f.environment.fs.readTextFile(reportPath);
@@ -142,10 +144,10 @@ test('SC-01 覆盖率报告不再带执行日期', async function testCoverageRe
   assert.ok(statsAt !== -1 && coverageAt > statsAt && stderrAt > coverageAt, `三节顺序应为用例统计 → 覆盖率 → 标准错误输出：\n${report}`);
   assert.match(report, /- 用例总数：1\n- 通过：1\n- 失败：0/, `用例统计应照常写入：\n${report}`);
   assert.match(report, /## 标准错误输出\n\n````text\n（无）\n````/, `无标准错误时应写入既有的「（无）」：\n${report}`);
-  // 预期 4：页签 Markdown 预览同步不再呈现执行日期行（既有渲染管线；等预览渲染完成再核对）
-  const preview = f.page.locator(`${i_SEL.docView} [data-report-block="runs"] .coverage-report`);
-  await expect(preview.locator('pre').first(), "页签预览应渲染报告代码块：f.page.locator(`${i_SEL.docView} [data-report-block=\"runs\"] .coverage-report pre`)").toBeVisible();
-  await expect(preview, "页签预览不应再呈现执行日期行：f.page.locator(`${i_SEL.docView} [data-report-block=\"runs\"] .coverage-report`)").not.toContainText('执行日期');
+  // 预期 4：摘要区 Markdown 预览同步不再呈现执行日期行（既有渲染管线；等预览渲染完成再核对）
+  const preview = f.page.locator(`#reportSummary [data-summary-block="runs"] .coverage-report`);
+  await expect(preview.locator('pre').first(), "摘要区预览应渲染报告代码块：f.page.locator(`#reportSummary [data-summary-block=\"runs\"] .coverage-report pre`)").toBeVisible();
+  await expect(preview, "摘要区预览不应再呈现执行日期行：f.page.locator(`#reportSummary [data-summary-block=\"runs\"] .coverage-report`)").not.toContainText('执行日期');
 });
 
 /** 场景：覆盖率命令退出码非 0（有用例失败）时报告照常生成，同样不带执行日期行——去掉日期不以
@@ -182,7 +184,9 @@ test('SC-02 命令失败的报告同样不带执行日期', async function testF
   // 操作：仍从基本信息「代码检视」按钮生成
   await f.page.locator(i_drawerTab('info')).click();
   await f.page.locator('#drawer [data-report-gen]').click();
-  await expect(f.page.locator(i_drawerTab('coverage')), "失败运行的报告生成后同样切到代码检视页签：f.page.locator(i_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
   // 预期：失败运行的报告同样不带执行日期，围栏之后直接是标准错误输出节，失败计数与标准错误原文保留
   assert.ok(f.environment.fs.exists(reportPath), '失败运行也应生成覆盖率报告');
   const report = f.environment.fs.readTextFile(reportPath);
@@ -215,7 +219,9 @@ test('SC-03 跨日重复生成内容不变且不再重新留痕', async function
   const f_generate = async () => {
     await f.page.locator(i_drawerTab('info')).click();
     await f.page.locator('#drawer [data-report-gen]').click();
-    await f.page.locator(`${i_drawerTab('coverage')}.active`).waitFor({ state: 'visible', timeout: 30000 });
+    await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+    // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；修复前生成会切到该页签，这里回到基本信息再读摘要区
+    if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
   };
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
   assert.equal(f_coverageCommits().length, 0, '生成前不应有覆盖率留痕提交');
@@ -261,7 +267,7 @@ test('SC-03 跨日重复生成内容不变且不再重新留痕', async function
  * 「覆盖率执行没有产出表格」；【时钟】东八区 2026-11-25 凌晨（UTC 2026-11-24T18:00:00.000Z）；
  * 【界面】基本信息点击「代码检视」。
  * 预期：报告落盘且不含「执行日期」，覆盖率节之后直接是标准错误输出节，标准错误保持原文，
- * 页签预览同样不含执行日期。
+ * 摘要区预览同样不含执行日期。
  * 单号：REQ-20261126-006（修订自 REQ-20261110-001 的同名用例，预期按新规格翻转）。 */
 test('SC-04 无覆盖率表的报告同样不带执行日期', async function testCoverageReportWithoutTableStillCarriesDate(t) {
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': f_casesMd() } });
@@ -276,7 +282,9 @@ test('SC-04 无覆盖率表的报告同样不带执行日期', async function te
   await i_openItem(f, a.id);
   await f.page.locator(i_drawerTab('info')).click();
   await f.page.locator('#drawer [data-report-gen]').click();
-  await f.page.locator(`${i_drawerTab('coverage')}.active`).waitFor({ state: 'visible', timeout: 30000 });
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；修复前生成会切到该页签，这里回到基本信息再读摘要区
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
   // 预期：无覆盖率表的报告同样不带执行日期，覆盖率节之后直接是标准错误输出节
   assert.ok(f.environment.fs.exists(reportPath), '无覆盖率表时也应生成覆盖率报告');
   const report = f.environment.fs.readTextFile(reportPath);
@@ -284,8 +292,8 @@ test('SC-04 无覆盖率表的报告同样不带执行日期', async function te
   assert.match(report, f_FENCE_TO_STDERR, `无覆盖率表时覆盖率节之后也应直接是标准错误输出节：\n${report}`);
   assert.match(report, /````text\n（无未覆盖行[^\n]*）\n````/, `无覆盖率表时覆盖率节应沿用既有的占位说明：\n${report}`);
   assert.match(report, /## 标准错误输出[\s\S]*覆盖率执行没有产出表格/, '报告应保留原始标准错误');
-  // 预期：页签预览同样不再呈现执行日期行（等预览渲染完成再核对）
-  const preview = f.page.locator(`${i_SEL.docView} [data-report-block="runs"] .coverage-report`);
-  await expect(preview.locator('pre').first(), "页签预览应渲染报告代码块：f.page.locator(`${i_SEL.docView} [data-report-block=\"runs\"] .coverage-report pre`)").toBeVisible();
-  await expect(preview, "页签预览不应呈现无覆盖率表报告的执行日期：f.page.locator(`${i_SEL.docView} [data-report-block=\"runs\"] .coverage-report`)").not.toContainText('执行日期');
+  // 预期：摘要区预览同样不再呈现执行日期行（等预览渲染完成再核对）
+  const preview = f.page.locator(`#reportSummary [data-summary-block="runs"] .coverage-report`);
+  await expect(preview.locator('pre').first(), "摘要区预览应渲染报告代码块：f.page.locator(`#reportSummary [data-summary-block=\"runs\"] .coverage-report pre`)").toBeVisible();
+  await expect(preview, "摘要区预览不应呈现无覆盖率表报告的执行日期：f.page.locator(`#reportSummary [data-summary-block=\"runs\"] .coverage-report`)").not.toContainText('执行日期');
 });

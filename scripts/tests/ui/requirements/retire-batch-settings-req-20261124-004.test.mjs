@@ -1,7 +1,7 @@
 // REQ-20261124-004：下线详情页「批量执行设置」（依赖与 Codex 本项模型），并在原位置增加
 // 「代码检视报告摘要」区。真实页面与生产前后端，环境边界使用 litenvi-node（lite 链）。
 // 覆盖面：详情页不再出现该块（需求与 Bug、中英文）、条目策略接口删除、policies.json 不再新建
-// 且旧文件被清理、检视报告摘要区的位置 / 内容 / 交互 / 生成中状态 / 与页签同源。
+// 且旧文件被清理、检视报告摘要区的位置 / 内容 / 交互 / 生成中状态 / 与页签同源（BUG-20261202-005：「代码检视」页签已去掉，报告只在摘要区显示）。
 // 用例注释格式：用例上方「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -210,17 +210,17 @@ test('SC-04 旧策略文件在初始化时被删除', async function testLegacyP
 });
 
 /**
- * 场景：已生成检视报告的条目，基本信息里出现「代码检视报告摘要」，内容与「代码检视」页签一致。
- * 输入：【文件】条目目录已有 dev-changes.md 与 coverage-report.md；【界面】打开详情基本信息，再切到页签比对。
- * 预期：摘要区位于操作按钮行之后、文档区域之前；含报告生成时间、关键代码变更各行、测试用例覆盖率，
- * 文字与页签逐行一致；页签保留；比对过程不重新生成报告。
- * 单号：REQ-20261124-004（SPEC-06-1）。
+ * 场景：已生成检视报告的条目，基本信息里出现「代码检视报告摘要」。
+ * 输入：【文件】条目目录已有 dev-changes.md 与 coverage-report.md；【界面】打开详情基本信息。
+ * 预期：摘要区位于操作按钮行之后、文档区域之前；含报告生成时间、关键代码变更各行、测试用例覆盖率；
+ * 「代码检视」页签已去掉（BUG-20261202-005：报告只在摘要区显示，原「与页签逐行一致」随之取消）；
+ * 查看过程不重新生成报告。
+ * 单号：REQ-20261124-004（SPEC-06-1）；BUG-20261202-005 修订。
  */
-test('SC-05 检视报告摘要区与页签内容一致', async function testReportSummaryMatchesTab(t) {
+test('SC-05 检视报告摘要区显示报告且不再有代码检视页签', async function testReportSummaryMatchesTab(t) {
   // 输入：带检视报告与覆盖率报告的条目，打开详情
   const f = await f_openWithReports(t);
   const changesPath = `${i_itemDirectory(f.item)}/dev-changes.md`;
-  const before = f.environment.fs.readTextFile(changesPath);
   assert.equal(await f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).count(), 3, '基本信息应在原「批量执行设置」位置显示检视报告摘要（关键代码变更各行）');
   await expect(f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).first(), '摘要区应显示关键代码变更各行').toBeVisible({ timeout: 15_000 });
 
@@ -248,27 +248,23 @@ test('SC-05 检视报告摘要区与页签内容一致', async function testRepo
   const summaryRuns = f_flat(await f.page.locator(`${f_SUMMARY} [data-summary-runs]`).innerText());
   assert.match(summaryRuns, /用例总数 2/, `摘要区应显示用例总数，实际：${summaryRuns}`);
 
-  // 预期 3：切到「代码检视」页签，页签保留且逐行文字与摘要区一致
-  await f.page.locator(i_drawerTab('coverage')).click();
-  await expect(f.page.locator('#docView [data-report-changes-host] .report-list'), '页签应照常显示关键代码变更').toBeVisible({ timeout: 15_000 });
-  const tabRows = await f_rowTexts(f, '#docView [data-report-changes-host] .report-row');
-  assert.deepEqual(tabRows, summaryRows, '页签与摘要区的关键代码变更各行文字应一致');
-  const tabMeta = f_flat(await f.page.locator('#docView [data-report-meta]').innerText());
-  assert.equal(tabMeta, meta, '页签与摘要区的报告生成时间应一致');
-  const tabRuns = f_flat(await f.page.locator('#docView [data-report-block="runs"] .block-body').innerText());
-  assert.equal(tabRuns, summaryRuns, '页签与摘要区的测试用例覆盖率文字应一致');
+  // 预期 3：「代码检视」页签已去掉，基本信息摘要区是报告唯一的展示位置（BUG-20261202-005）
+  const tabIds = await f.page.locator('#drawer .drawer-tab').evaluateAll(els => els.map(el => el.dataset.tab));
+  assert.equal(tabIds.includes('coverage'), false, `详情页不应再有「代码检视」页签，实际：${tabIds.join(' → ')}`);
+  assert.equal(await f.page.locator('#reportSummary [data-summary-changes] .report-row').count(), 3, '去掉页签后摘要区仍应显示关键代码变更各行');
 
-  // 预期 4：查看与比对不重新生成报告
-  assert.equal(f.environment.fs.readTextFile(changesPath), before, '查看摘要区与页签不应改写检视报告');
+  // 预期 4：查看不重新生成报告
+  assert.equal(f.environment.fs.readTextFile(changesPath), before, '查看摘要区不应改写检视报告');
 });
 
 /**
- * 场景：在摘要区点「详情」「复制」「查看代码」，效果与在页签里点相同。
- * 输入：【文件】报告含 demo.mjs 第 2 行未覆盖；【界面】摘要区依次点三个按钮，再在页签点「复制」比对。
- * 预期：详情弹层与查看代码弹层都能在当前页面打开并显示对应内容；摘要区与页签复制出的文本相同。
- * 单号：REQ-20261124-004（SPEC-06-2）。
+ * 场景：在摘要区点「详情」「复制」「查看代码」。
+ * 输入：【文件】报告含 demo.mjs 第 2 行未覆盖；【界面】摘要区依次点三个按钮。
+ * 预期：详情弹层与查看代码弹层都能在当前页面打开并显示对应内容；「复制」写出带条目编号与未覆盖行清单的文本。
+ * 单号：REQ-20261124-004（SPEC-06-2）；BUG-20261202-005 修订：「代码检视」页签已去掉，
+ * 原「再在页签点复制、两处文本相同」随页签取消，摘要区是唯一入口。
  */
-test('SC-06 摘要区按钮与页签按钮效果相同', async function testReportSummaryActionsMatchTab(t) {
+test('SC-06 摘要区三个按钮在当前页面生效', async function testReportSummaryActionsMatchTab(t) {
   // 输入：带检视报告（含未覆盖行）的条目，打开详情并等摘要区就绪
   const f = await f_openWithReports(t);
   const tips = f.page.locator(`${f_SUMMARY} [data-summary-tips="1"]`);
@@ -289,18 +285,14 @@ test('SC-06 摘要区按钮与页签按钮效果相同', async function testRepo
   await source.locator('.close').click();
   await expect(f.page.getByRole('dialog'), '关闭后弹层应消失').toHaveCount(0);
 
-  // 预期 3：摘要区与页签的「复制」写出同一份文本
+  // 预期 3：摘要区的「复制」写出带条目编号与未覆盖行清单的文本
   await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await f.page.evaluate(() => navigator.clipboard.writeText('sentinel-before-copy'));
   await f.page.locator(`${f_SUMMARY} [data-summary-copy]`).click();
-  await expect.poll(() => i_clipboard(f), { message: '摘要区复制后应取得未覆盖行清单' }).toContain('scripts/demo.mjs');
+  await expect.poll(() => i_clipboard(f), { message: '摘要区复制后剪贴板应被改写' }).not.toBe('sentinel-before-copy');
   const summaryCopy = await i_clipboard(f);
   assert.match(summaryCopy, /REQ-20261001-001/, '复制内容应带上点击时所看条目的编号');
-  await f.page.evaluate(() => navigator.clipboard.writeText('sentinel-before-tab-copy'));
-  await f.page.locator(i_drawerTab('coverage')).click();
-  await expect(f.page.locator('#docView [data-copy-uncovered]'), '页签应照常提供「复制」').toBeVisible({ timeout: 15_000 });
-  await f.page.locator('#docView [data-copy-uncovered]').click();
-  await expect.poll(() => i_clipboard(f), { message: '页签复制后剪贴板应被改写' }).not.toBe('sentinel-before-tab-copy');
-  assert.equal(await i_clipboard(f), summaryCopy, '页签与摘要区复制出的文本应相同');
+  assert.match(summaryCopy, /scripts\/demo\.mjs/, '复制内容应带未覆盖文件 scripts/demo.mjs');
 });
 
 // 私有：真实生成检视报告的命令边界——用例执行与覆盖率命令由环境提供输出；gate 挂起覆盖率命令制造生成中窗口。
@@ -358,23 +350,22 @@ function f_gate() {
 }
 
 /**
- * 场景：还没生成检视报告时，摘要区提供生成入口；生成期间两处按钮同步忙态，完成后就地填入内容。
- * 输入：【文件】待测试条目，尚无检视报告；【界面】在摘要区点「代码检视」，覆盖率命令挂起后再放行。
- * 预期：先显示「尚未生成代码检视报告」与按钮；生成中摘要区与基本信息两处按钮都显示「检视中…」并禁用；
- * 完成后摘要区自动出现报告内容、两处按钮恢复、页面不刷新也不跳页签，页签内容与摘要区一致。
- * 单号：REQ-20261124-004（SPEC-06-3）。
+ * 场景：已有检视报告时，在摘要区点「代码检视」重新生成；生成期间两处按钮同步忙态，完成后就地刷新。
+ * 输入：【文件】待测试条目带着一份旧检视报告；【界面】在摘要区点「代码检视」，覆盖率命令挂起后再放行。
+ * 预期：生成中摘要区与基本信息两处按钮都显示「检视中…」并禁用，摘要区始终显示报告；
+ * 完成后摘要区就地换成新报告、两处按钮恢复、页面不刷新也不离开基本信息。
+ * 单号：REQ-20261124-004（SPEC-06-3）；BUG-20261202-005 修订：没有报告时摘要区不显示（不再提供
+ * 「尚未生成」说明与入口，生成入口只在基本信息按钮），所以本例改为从已有报告出发。
  */
-test('SC-07 未生成报告时从摘要区生成并就地填入', async function testGenerateFromSummaryFillsInPlace(t) {
-  // 输入：待测试条目，尚无检视报告
-  const f = await f_openPendingTestItem(t);
+test('SC-07 从摘要区重新生成并就地刷新', async function testGenerateFromSummaryFillsInPlace(t) {
+  // 输入：待测试条目带着一份旧检视报告
+  const f = await f_openPendingTestItem(t, { withStaleReports: true });
   const changesPath = `${i_itemDirectory(f.item)}/dev-changes.md`;
-  assert.equal(f.environment.fs.exists(changesPath), false, '基线：操作前尚无检视报告');
+  const summaryRows = f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`);
+  await expect(summaryRows.first(), '已有报告时摘要区应显示报告').toBeVisible({ timeout: 15_000 });
   const summaryButton = f.page.locator(`${f_SUMMARY} [data-summary-gen]`);
-  assert.equal(await summaryButton.count(), 1, '未生成报告时摘要区应提供「代码检视」按钮');
-  await expect(summaryButton, '未生成报告时摘要区应提供「代码检视」按钮').toBeVisible();
-
-  // 预期 1：摘要区说明尚未生成报告
-  await expect(f.page.locator(`${f_SUMMARY} [data-summary-empty]`), '未生成报告时摘要区应给出说明').toContainText('尚未生成代码检视报告');
+  assert.equal(await summaryButton.count(), 1, '已有报告时摘要区应提供「代码检视」按钮');
+  await expect(summaryButton, '已有报告时摘要区应提供「代码检视」按钮').toBeVisible();
 
   // 输入：挂起覆盖率命令后，点摘要区的「代码检视」
   const pending = f_gate();
@@ -382,42 +373,39 @@ test('SC-07 未生成报告时从摘要区生成并就地填入', async function
   await f.page.evaluate(() => { window.__atbSummaryMarker = 'kept'; });
   await summaryButton.click();
 
-  // 预期 2：生成中两处按钮都显示「检视中…」并禁用
+  // 预期 1：生成中两处按钮都显示「检视中…」并禁用，摘要区始终显示着一份报告（不闪回「尚未生成」）
   await expect(summaryButton, '生成中摘要区按钮应显示检视中').toHaveText('检视中…');
   await expect(summaryButton, '生成中摘要区按钮应禁用').toBeDisabled();
   const infoButton = f.page.locator('#drawer [data-report-gen]');
   await expect(infoButton, '生成中基本信息按钮应同步显示检视中').toHaveText('检视中…');
   await expect(infoButton, '生成中基本信息按钮应同步禁用').toBeDisabled();
+  assert.equal(await summaryRows.count() > 0, true, '生成中摘要区应始终显示报告');
 
   // 输入：放行覆盖率命令
   pending.release();
 
-  // 预期 3：完成后摘要区自动填入报告内容，两处按钮恢复
-  await expect(f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).first(), '完成后摘要区应自动显示关键代码变更').toBeVisible({ timeout: 30_000 });
-  assert.equal(await f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).count() > 0, true, '完成后摘要区应自动显示关键代码变更');
+  // 预期 2：完成后摘要区就地刷新，两处按钮恢复（开发代码变更报告在生成一开始就已重写，所以与旧报告不同）
+  await expect(f.page.locator('#drawer [data-report-gen]'), '完成后基本信息按钮应恢复').toHaveText('代码检视', { timeout: 30_000 });
+  await expect(f.page.locator('#drawer [data-report-gen]'), '完成后基本信息按钮应可用').toBeEnabled();
+  assert.doesNotMatch(f.environment.fs.readTextFile(changesPath), /过期配置文件\.mjs/, '完成后检视报告应已更新为真实生成的新报告');
+  await expect(summaryRows.first(), '完成后摘要区应显示关键代码变更').toBeVisible({ timeout: 15_000 });
   await expect(summaryButton, '完成后摘要区按钮应恢复').toHaveText('代码检视');
   await expect(summaryButton, '完成后摘要区按钮应可用').toBeEnabled();
   await expect(infoButton, '完成后基本信息按钮应恢复').toHaveText('代码检视');
-  assert.equal(f.environment.fs.exists(changesPath), true, '完成后检视报告应真实落盘');
 
-  // 预期 4：没有刷新页面，也仍停留在基本信息页签
+  // 预期 3：没有刷新页面，也仍停留在基本信息页签
   assert.equal(await f.page.evaluate(() => window.__atbSummaryMarker), 'kept', '摘要区生成完成不应刷新页面');
   await expect(f.page.locator(i_drawerTab('info')), '从摘要区生成后应仍停留在基本信息页签').toHaveClass(/active/);
-
-  // 预期 5：页签与摘要区读同一份报告
-  const summaryRows = await f_rowTexts(f, `${f_SUMMARY} [data-summary-changes] .report-row`);
-  await f.page.locator(i_drawerTab('coverage')).click();
-  await expect(f.page.locator('#docView [data-report-changes-host] .report-list'), '页签应显示同一份报告').toBeVisible({ timeout: 15_000 });
-  assert.deepEqual(await f_rowTexts(f, '#docView [data-report-changes-host] .report-row'), summaryRows, '页签与摘要区应显示同一份报告');
 });
 
 /**
- * 场景：摘要区与页签读同一份报告，在基本信息重新生成后摘要区随之更新。
+ * 场景：在基本信息重新生成后摘要区随之更新。
  * 输入：【文件】待测试条目带着一份「上一次」的检视报告；【界面】点基本信息的「代码检视」重新生成。
- * 预期：生成前摘要区显示旧报告；重新生成后摘要区换成新报告，旧文件名不再出现，与页签逐行一致。
- * 单号：REQ-20261124-004（SPEC-06-4）。
+ * 预期：生成前摘要区显示旧报告；重新生成后留在基本信息，摘要区换成新报告，旧文件名不再出现。
+ * 单号：REQ-20261124-004（SPEC-06-4）；BUG-20261202-005 修订：「代码检视」页签已去掉，
+ * 原「与页签逐行一致」随页签取消；生成后不再切到页签。
  */
-test('SC-08 重新生成后摘要区与页签同步更新', async function testSummaryFollowsRegeneration(t) {
+test('SC-08 重新生成后摘要区同步更新', async function testSummaryFollowsRegeneration(t) {
   // 输入：待测试条目带旧报告，打开详情
   const f = await f_openPendingTestItem(t, { withStaleReports: true });
   const summaryRowsBefore = f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`);
@@ -435,20 +423,12 @@ test('SC-08 重新生成后摘要区与页签同步更新', async function testS
   await expect(f.page.locator('#drawer [data-report-gen]'), '生成中基本信息按钮应显示检视中').toHaveText('检视中…');
   pending.release();
 
-  await expect(f.page.locator(i_drawerTab('coverage')), '基本信息按钮生成完成后应切到代码检视页签').toHaveClass(/active/, { timeout: 30_000 });
   await expect(f.page.locator('#drawer [data-report-gen]'), '完成后按钮应恢复').toHaveText('代码检视', { timeout: 30_000 });
-  // 预期 2：页签显示新报告
-  await expect(f.page.locator('#docView [data-report-changes-host] .report-list'), '页签应显示新报告').toBeVisible({ timeout: 15_000 });
-  const tabRows = await f_rowTexts(f, '#docView [data-report-changes-host] .report-row');
-
-  // 从基本信息按钮生成会切到页签（基本信息页签随之隐藏）；切回基本信息再读摘要区
-  await f.page.locator(i_drawerTab('info')).click();
+  await expect(f.page.locator('#drawer [data-report-gen]'), '完成后按钮应可用').toBeEnabled({ timeout: 30_000 });
+  assert.match(await f.page.locator(i_drawerTab('info')).getAttribute('class'), /active/, '基本信息按钮生成完成后应留在基本信息（BUG-20261202-005：「代码检视」页签已去掉）');
   await expect(summaryRowsBefore.first(), '重新生成后摘要区仍应显示报告').toBeVisible({ timeout: 15_000 });
   // 预期 1：重新生成后摘要区换成新报告
   const summaryRows = await f_rowTexts(f, `${f_SUMMARY} [data-summary-changes] .report-row`);
   assert.equal(summaryRows.some(row => row.startsWith('配置变更 · 新增 0')), true, `重新生成后摘要区应换成新报告（配置变更新增 0），实际：${summaryRows.join(' / ')}`);
   assert.equal(JSON.stringify(summaryRows) === JSON.stringify(staleRows), false, `重新生成后摘要区应换成新报告，实际仍为：${summaryRows.join(' / ')}`);
-
-  // 预期 3：摘要区与页签逐行一致
-  assert.deepEqual(summaryRows, tabRows, '重新生成后页签与摘要区应显示同一份新报告');
 });

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { i_openReqBoard, i_boardData, i_item, i_itemDirectory, i_PROJECT_ROOT, i_readState } from '../../lib/lite-board.mjs';
-import { i_openItem, i_drawerTab, i_lane, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_openItem, i_lane, i_SEL } from '../../lib/req-selectors.mjs';
 
 const f_source = '// 上下文起点\nexport const first = 1;\n// 中间上下文\nexport const second = 2;\nexport const third = 3;\n// 上下文终点\n';
 const f_other = '// 另一个文件\nexport const other = 9;\n';
@@ -36,8 +36,8 @@ async function f_open(t, rows, faults = []) {
   } }));
   await i_lane(fixture, 'accepted');
   await i_openItem(fixture, item.id);
-  await fixture.page.locator(i_drawerTab('coverage')).click();
-  await fixture.page.locator('[data-report-block="runs"] .coverage-report pre').waitFor({ state: 'visible' });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示，下面的等待即就绪信号。
+  await fixture.page.locator('#reportSummary [data-summary-block="runs"] .coverage-report pre').waitFor({ state: 'visible' });
   return { ...fixture, item, empty, reportPath: `${i_itemDirectory(item)}/coverage-report.md` };
 }
 
@@ -79,7 +79,7 @@ test('SC-01 查看未覆盖源码并切换区间', async function testViewUncove
   await expect(dialog, '切换后显示所选文件精确代码').toContainText('export const other = 9;');
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
   // 预期 3：关闭返回报告，独立文件与提交账本证明只读。
-  await expect(f.page.locator('[data-report-block="runs"]'), '关闭后报告仍可见').toBeVisible();
+  await expect(f.page.locator('#reportSummary [data-summary-block="runs"]'), '关闭后报告仍可见').toBeVisible();
   assert.equal(f.environment.fs.readTextFile(f.reportPath), report, '查看不能改覆盖率报告');
   assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/scripts/demo.mjs`), f_source, '查看不能改源码');
   assert.equal(JSON.stringify(i_readState(f, f.item.id)), state, '查看不能修改条目状态');
@@ -171,7 +171,7 @@ test('SC-04 加载期间关闭不迟到重开', async function testSourceLoading
 
     // 预期 2：对应请求结束后检查关闭状态，原报告和状态仍保持原样。
     await expect(dialog, '已结束的源码请求不得重新打开弹层').toBeHidden();
-    await expect(f.page.locator('[data-report-block="runs"]'), '关闭后原报告保持可见').toBeVisible();
+    await expect(f.page.locator('#reportSummary [data-summary-block="runs"]'), '关闭后原报告保持可见').toBeVisible();
     assert.equal(f.environment.fs.readTextFile(f.reportPath), report, '关闭读取不能改报告');
     assert.deepEqual(i_readState(f, f.item.id), state, '关闭读取不能改条目状态');
     assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${sourcePath}`), f_source, '关闭读取不能改源码');
@@ -264,7 +264,7 @@ test('SC-06 旧文件迟到不覆盖最新选择', async function testLatestSour
 test('SC-07 英文查看源码并返回空报告', async function testUncoveredSourceLocaleAndEmptyReport(t) {
   // 输入：两条已接受需求，一条含未覆盖位置，一条为空报告。
   const f = await f_open(t, [['scripts/demo.mjs', '2']]);
-  const pane = f.page.locator('[data-report-block="runs"]');
+  const pane = f.page.locator('#reportSummary [data-summary-block="runs"]');
   await f.page.locator('#btnLang').click();
   await expect(f.page.locator('html'), '切换后页面语言应为英文').toHaveAttribute('lang', 'en');
   await pane.locator('.coverage-report pre').waitFor({ state: 'visible' });
@@ -286,7 +286,7 @@ test('SC-07 英文查看源码并返回空报告', async function testUncoveredS
   // 预期 2：空报告加载结束后仍有说明，不显示无效入口也不再读取源码。
   await f.page.locator(i_SEL.drawerCloseButton).click();
   await i_openItem(f, f.empty.id);
-  await f.page.locator(i_drawerTab('coverage')).click();
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示，下面的等待即就绪信号。
   await pane.locator('.coverage-report pre').waitFor({ state: 'visible' });
   await expect(pane, '空报告应明确没有未覆盖行').toContainText(/无未覆盖行|no uncovered lines/i);
   assert.equal(await open.count(), 0, '空报告不提供查看源码入口');

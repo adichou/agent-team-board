@@ -106,8 +106,10 @@ async function f_review(t, { longDiff = false } = {}) {
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
-  await f.page.locator(`${i_drawerTab('coverage')}.active`).waitFor();
-  await f.page.locator('#docView [data-report-changes-host] .report-list').waitFor();
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；修复前生成会切到该页签，这里回到基本信息再读摘要区
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
+  await f.page.locator('#reportSummary [data-summary-changes] .report-list').waitFor();
   const report = f.environment.fs.readTextFile(reportPath);
   const payload = JSON.parse(/\x60{3}dev-changes-json\s*\n([\s\S]*?)\x60{3}/.exec(report)[1]);
   return { ...f, beforeReport, reportPath, report, payload };
@@ -117,8 +119,8 @@ async function f_review(t, { longDiff = false } = {}) {
 // BUG-20261201-005：左栏改为「提交 → 目录 → 文件」，不再有「新增组默认折叠」——先逐笔展开
 // 收起的提交，再按文件名点选（目录默认展开）。
 async function f_details(f, category, file) {
-  await f.page.locator('#docView .report-row').filter({ hasText: category })
-    .locator('[data-report-tips]').click();
+  await f.page.locator('#reportSummary .report-row').filter({ hasText: category })
+    .locator('[data-summary-tips]').click();
   const dialog = f.page.getByRole('dialog');
   const left = dialog.locator('.case-tips-split-left');
   const button = left.getByRole('button', { name: new RegExp(file.replaceAll('.', '\\.')) });

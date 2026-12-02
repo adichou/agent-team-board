@@ -60,12 +60,15 @@ test('SC-REQ-DETAIL-02 说明设计许可页签', async function test_SC_REQ_DET
 /** 场景：缺失文档页签不出现或显示「尚未创建」空态（不伪造内容），固定测试页签始终可见；
  * 测试用例页签缺 test-cases.md 时按 REQ-20261107-001 显示专用空态。单号 REQ-20261021-001。 单号 REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。
  * REQ-20261031-001：覆盖率页签升级为「测试报告」两块——缺失时不显示「尚未创建」，
- * 而是两块各自的空态指引（关键代码变更在上 / 覆盖率在下），开发代码变更不依赖 test-cases.md。 */
+ * 而是两块各自的空态指引（关键代码变更在上 / 覆盖率在下），开发代码变更不依赖 test-cases.md。
+ * BUG-20261202-005：「代码检视」页签去掉，报告只在基本信息摘要区显示；没有报告时摘要区不显示。 */
 test('SC-REQ-DETAIL-03 缺失文档与固定测试页签空态', async function test_SC_REQ_DETAIL_03_缺失文档与固定测试页签空态(t) {
   // 输入：一个条目 REQ-20261001-001，仅有 README（design/cases/coverage/licenses/test-report 均未构造）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  // 输入：① 打开详情并查看自测报告。
+  // 输入：① 打开详情并查看自测报告（等摘要区读取报告文件结束，再判断它显示与否）。
+  const summarySettled = f.page.waitForResponse(response => response.url().includes('dev-changes.md'));
   await i_openItem(f, a.id);
+  await summarySettled;
   // 预期 1：许可页签隐藏，自测报告可打开并显示无报告提示。
   await expect(f.page.locator(i_drawerTab('licenses.md')), '缺少许可证文档时不显示开源许可页签').toHaveCount(0);
   const selfReportTab = f.page.getByRole('tab', { name: '自测报告', exact: true });
@@ -77,12 +80,11 @@ test('SC-REQ-DETAIL-03 缺失文档与固定测试页签空态', async function 
   await f.page.locator(i_drawerTab('design.md')).click();
   // 预期 2：缺失文档显示「尚未创建」明确空态，固定测试页签始终可见
   await expect(f.page.locator(i_SEL.docView), "缺失文档显示「尚未创建」明确空态，固定测试页签始终可见：f.page.locator(t_SEL.docView)").toContainText('尚未创建');
-  // 输入：③ 点击测试报告页签（coverage，无 test-cases.md 与已生成报告）
-  await f.page.locator(i_drawerTab('coverage')).click();
-  // 预期 3：测试报告两块各自空态指引（REQ-20261031-001），页签保持可见
-  await expect(f.page.locator(`${i_SEL.docView} [data-report-block="runs"] .block-head h1`), '第一块标题（一级标题）').toHaveText('测试用例覆盖率');
-  await expect(f.page.locator(`${i_SEL.docView} [data-report-block="runs"] [data-coverage-empty]`), '覆盖率空态指引').toHaveText('尚未生成覆盖率报告');
-  await expect(f.page.locator(`${i_SEL.docView} [data-report-block="changes"] [data-dev-changes-empty]`), '开发代码变更空态指引').toHaveText('尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。');
+  // 输入：③ 没有任何检视报告的条目，查看基本信息摘要区（BUG-20261202-005：「代码检视」页签已去掉，
+  // 报告只在基本信息摘要区显示；两块各自的空态指引随页签一并取消，改为没有报告时不显示摘要区）
+  await expect(f.page.locator(i_drawerTab('coverage')), '「代码检视」页签已去掉').toHaveCount(0);
+  // 预期 3：没有报告时摘要区不显示
+  assert.equal(await f.page.locator('#reportSummary').evaluate(el => !el || el.getClientRects().length > 0), false, '没有任何检视报告时不应显示摘要区');
   // 输入：③ 点击测试用例页签（无 test-cases.md）
   await f.page.locator(i_drawerTab('cases')).click();
   // 预期 3：测试用例页签显示「暂无测试用例文档」专用空态（REQ-20261107-001），页签保持可见

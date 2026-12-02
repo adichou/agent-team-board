@@ -1,6 +1,7 @@
 // 真实代码检视页面回归：环境边界使用既有 litenvi 卷、Git 与命令门面。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { expect } from '@playwright/test'; // 仅用于等待就绪信号，决定性断言一律 node:assert
 import fs from 'litenvi-node/lite-fs.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_openReqBoard, i_boardData, i_item, i_itemDirectory, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
@@ -55,8 +56,10 @@ async function f_prepare(t, { changed = true, historical = false, finalSource = 
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
-  await f.page.locator(`${i_drawerTab('coverage')}.active`).waitFor();
-  await f.page.locator('#docView [data-report-changes-host] .report-list').waitFor();
+  await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
+  // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；修复前生成会切到该页签，这里回到基本信息再读摘要区
+  if (!(await f.page.locator(i_drawerTab("info")).getAttribute("class")).includes("active")) await f.page.locator(i_drawerTab("info")).click();
+  await f.page.locator('#reportSummary [data-summary-changes] .report-list').waitFor();
   return { ...f, a, reportPath: `${i_itemDirectory(a)}/dev-changes.md` };
 }
 
@@ -92,7 +95,7 @@ test('SC-02 分析阶段文件开发未改不计开发净变化', async function
 test('SC-03 关联范围总用例包含开发未改用例', async function testTotalCasesShown(t) {
   // 输入：1 个文件包含 2 个关联用例。
   const f = await f_prepare(t);
-  const row = f.page.locator('#docView .report-row').filter({ hasText: '测试用例变更' });
+  const row = f.page.locator('#reportSummary .report-row').filter({ hasText: '测试用例变更' });
   // 预期 1：总数是用例数量，未改的用例也计算。
   assert.match(await row.innerText(), /用例总数 2/, '测试用例区域应显示开发后全部关联用例数2');
   assert.match(await row.innerText(), /AI 开发后变更/, '测试用例区域应明确展示AI开发后变更口径');
@@ -105,7 +108,7 @@ test('SC-04 历史条目缺失开发基线不得默认开发新增', async funct
   // 输入：历史条目无快照。
   const f = await f_prepare(t, { historical: true });
   // 预期 1：缺少开发基线应给可信度提示，而不是猜成新增。
-  assert.match(await f.page.locator('#docView [data-report-block="changes"]').innerText(), /无法准确区分/, '无基线时应明确说明不能准确区分开发变化');
+  assert.match(await f.page.locator('#reportSummary [data-summary-block="changes"]').innerText(), /无法准确区分/, '无基线时应明确说明不能准确区分开发变化');
 });
 
 /** 场景：上报后人工修改同文件用例并增删各1例。输入：【文件】分析2例（登记甲、乙）；上报后人工删除乙新增丙。
@@ -116,7 +119,7 @@ test('SC-05 开发增删用例计入净变化且删除不计总数', async funct
   // 输入：上报后人工删除分析用例乙、新增开发用例丙，甲保持。
   const f = await f_prepare(t, { finalSource: f_SOURCE.replace('分析用例乙', '开发用例丙').replace('caseBeta', 'caseGamma') });
   const entry = f_payload(f).tests.find(row => row.path === f_TEST);
-  const row = f.page.locator('#docView .report-row').filter({ hasText: '测试用例变更' });
+  const row = f.page.locator('#reportSummary .report-row').filter({ hasText: '测试用例变更' });
   // 预期 1：同文件净增删须相对开发开始内容，而非空文件。
   assert.deepEqual(entry.added, ['开发用例丙'], '仅开发新建用例丙应计新增，甲不能重复新增');
   assert.deepEqual(entry.removed, ['分析用例乙'], '分析用例乙在开发删除后应列删除明细');
