@@ -252,9 +252,17 @@ function f_createBoardInteractionActions(components) {
   } = components;
 
   // 主轮询计时器归业务生命周期管理；重复启动与停止均幂等。
+  // BUG-20261202-003：周期触发的轮询带在途保护——上一轮（列表及其后的待确认 / 提交状态 / 待处理
+  // 等串行请求）没结束前跳过本次触发，接口变慢时请求不再每 2 秒叠加一层。
   let pollTimer = null;
+  let polling = false;
   function startPolling() {
-    if (pollTimer === null) pollTimer = setInterval(poll, 2000);
+    if (pollTimer === null) pollTimer = setInterval(tickPoll, 2000);
+  }
+  function tickPoll() {
+    if (polling) return; // 在途：本次触发跳过，下一拍再看
+    polling = true;
+    return poll().finally(() => { polling = false; }); // 返回本轮 promise：推进方（测试门面）可等到刷新结束
   }
   function stopPolling() {
     if (pollTimer === null) return;
