@@ -103,12 +103,14 @@ function f_ensureDispatch(dataDir) {
   }
   // REQ-20261124-004：条目依赖与本项模型已下线，旧策略文件只存这两项设置——存在即清理，不再新建
   fs.rmSync(path.join(f_dispatchDir(dataDir), 'policies.json'), { force: true });
-  // 执行规范快照进项目数据目录：提示词引用项目内路径，插件升级不致悬空
+  // 执行规范快照进项目数据目录：提示词引用项目内路径，插件升级不致悬空。
+  // BUG-20261202-034：每次初始化都从插件当前规范刷新副本（旧副本只指向 docs 旧布局时会永远
+  // 不刷新，新批次继续按旧快照把运行材料写进 docs 旧目录）；批次内快照与历史证据不受影响
   const specDst = path.join(f_dispatchDir(dataDir), 'worker-spec.md');
-  if (!fs.existsSync(specDst)) {
-    try {
-      fs.copyFileSync(WORKER_SPEC_SRC, specDst);
-    } catch {
+  try {
+    fs.copyFileSync(WORKER_SPEC_SRC, specDst);
+  } catch {
+    if (!fs.existsSync(specDst)) {
       fs.writeFileSync(specDst, '# AI 开发执行规范\n\n（生成时插件规范文件缺失，请更新插件后重新启动任务。）\n');
     }
   }
