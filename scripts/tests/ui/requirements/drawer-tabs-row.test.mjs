@@ -173,7 +173,9 @@ test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async function test_SC_REQ
 });
 
 /** 场景：f_renderDrawer 全形态渲染矩阵——各状态 / 归属 / 报告 / 完成态 / 下属 Bug / Bug 单自然路径
- * 逐条渲染，文档页签激活态、占位、空守卫、讨论模块形态与词典缺键容错在真实页面执行。
+ * 逐条渲染，文档页签激活态、占位、空守卫与词典缺键容错在真实页面执行。
+ * 讨论纪要页签、来源讨论归属行与讨论面板随 REQ-20261201-005 删除讨论模块一并移除，
+ * 原讨论模块形态分支（HIDDEN_VIEWS 摘除模拟）随模块删除，不再存在。
  * 单号 REQ-20261107-002。 */
 test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_000 }, async function test_SC_REQ_TABSROW_07_f_renderDrawer_全形态渲染矩阵(t) {
   // 输入：覆盖 f_renderDrawer 全部分支的条目矩阵——各状态 / 归属 / 报告 / 完成态 / 下属 Bug / Bug 单
@@ -185,8 +187,7 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
   const devQuiet = i_item(6, { status: 'in-progress' }); // 开发中未上报：提交状态单元不出现（&& 右假）
   const planReq = i_item(7, { status: 'planned' }); // 下属 Bug 列表（详情按 bugs/ 子目录真实派生）
   const bugChild = i_item(8, { id: 'BUG-20261001-001', type: 'bug', parent: planReq.id, status: 'in-progress', agentCompletedAt: f_NOW, lastReport: { at: f_NOW, coverage: 85 } }); // Bug 单：非需求分支 + 提交状态 + 通知带覆盖率
-  const discReq = i_item(9, { sourceDiscussion: { id: 'DISC-20261001-001' }, docs: { 'design.md': '# 设计说明\n\n讨论条目设计正文。' } }); // 来源讨论（讨论模块可见时才渲染归属行）
-  const f = await i_openReqBoard(t, i_boardData({ items: [aReq, aReq2, accReq, devReq, doneReq, devQuiet, planReq, discReq], seed(fs) {
+  const f = await i_openReqBoard(t, i_boardData({ items: [aReq, aReq2, accReq, devReq, doneReq, devQuiet, planReq], seed(fs) {
     // 存量下属 Bug：需求目录下 bugs/BUG-…/README.md + runtime/status 状态文件（对齐 SC-REQ-ASSOC-04 播种口径）
     const directory = `${i_itemDirectory(planReq)}/bugs/${bugChild.id}`;
     fs.mkdirSync(directory, { recursive: true });
@@ -196,8 +197,6 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
 
   // —— 自然路径渲染矩阵：切档逐条打开（f_renderDrawer 随真实数据渲染执行）——
   await i_openItem(f, aReq.id); // submitted + info 页签 + 全文档
-  await f.page.locator(i_SEL.drawerCloseButton).click();
-  await i_openItem(f, discReq.id); // 来源讨论条目（讨论模块隐藏形态——归属行不渲染）
   await f.page.locator(i_SEL.drawerCloseButton).click();
   await i_lane(f, 'accepted');
   await i_openItem(f, accReq.id); // accepted 徽标 + 归属 + 最近报告（覆盖率 85%）
@@ -232,7 +231,7 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
   await expect(f.page.locator(i_SEL.drawerTitle), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator(t_SEL.drawerTitle)").toHaveText(aReq2.title);
   await f.page.locator(i_SEL.drawerCloseButton).click();
 
-  // —— 渲染分支补齐（形态一）：文档页签激活态、占位操作按钮、空条目守卫、讨论模块可见但无来源讨论 ——
+  // —— 渲染分支补齐（形态一）：文档页签激活态、占位操作按钮、空条目守卫 ——
   await i_openItem(f, aReq.id);
   const renderBranchesA = await f.page.evaluate(() => {
     const out = {};
@@ -251,33 +250,15 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
     f_renderDrawer();
     out.earlyReturn = true;
     state.drawer.item = saved;
-    // 讨论模块可见形态：暂态隐藏集合移除 oncall → 讨论纪要页签出现、当前条目无来源讨论（&& 右假）
-    HIDDEN_VIEWS.delete('oncall');
-    f_renderDrawer();
-    out.discTabShown = !!document.querySelector('#drawer [data-tab="disc"]');
-    out.sourceDiscussionHiddenForBare = !document.querySelector('#drawer [data-goto-disc]');
     return out;
   });
   // 预期 2：形态一全部落地
   assert.equal(renderBranchesA.docTabActive, true, '文档页签激活态重渲染');
   assert.equal(renderBranchesA.placeholder, true, '未知状态操作区占位');
   assert.equal(renderBranchesA.earlyReturn, true, '空条目守卫提前返回');
-  assert.equal(renderBranchesA.discTabShown, true, '讨论模块可见时讨论纪要页签出现');
-  assert.equal(renderBranchesA.sourceDiscussionHiddenForBare, true, '讨论模块可见但无来源讨论时不渲染归属行');
-  // —— 渲染分支补齐（形态二）：来源讨论归属行、讨论页签激活态、挂载点缺位短路 ——
-  await i_openItem(f, discReq.id);
+  // —— 渲染分支补齐（形态二）：页签标签回退容错（讨论模块相关分支已随模块删除） ——
   const renderBranchesB = await f.page.evaluate(() => {
     const out = {};
-    f_renderDrawer();
-    out.sourceDiscussionShown = !!document.querySelector('#drawer [data-goto-disc]');
-    // Bug 单形态（讨论面板渲染中的非需求分支）：无 reqDocDisc 挂载区、讨论列表给 Bug 提示
-    const bugItem = state.board.items.find(i => i.type === 'bug');
-    const savedItem = state.drawer.item;
-    state.drawer.item = { ...savedItem, ...bugItem, docs: savedItem.docs };
-    f_renderDrawer();
-    out.bugDiscPane = !!document.querySelector('#drawer [data-pane="disc"]');
-    state.drawer.item = savedItem;
-    f_renderDrawer();
     // 页签标签回退分支：DOC_LABEL 缺键时页签文案回退页签名（容错路径）。
     // 以下三行为 evaluate 内页面环境夹具——模拟词典缺键以验证渲染容错，非业务交互驱动，
     // 仅环境改写，不触发任何业务动作。
@@ -288,24 +269,7 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
     out.labelFallback = document.querySelector('#drawer [data-tab="design.md"]').textContent;
     labelDict['design.md'] = savedLabel;
     f_renderDrawer();
-    // 讨论页签激活态重渲染（tab==='disc' 真路径 + disc pane 非 hidden）
-    state.drawer.tab = 'disc';
-    f_renderDrawer();
-    out.discPaneVisible = !document.querySelector('#drawer [data-pane="disc"]').classList.contains('hidden');
-    // ATBReqDisc 缺位（?. 短路）形态
-    const savedDisc = window.pkg_ATBReqDisc;
-    window.pkg_ATBReqDisc = null;
-    f_renderDrawer();
-    window.pkg_ATBReqDisc = savedDisc;
-    // 恢复讨论模块隐藏形态（条件假路径复核）
-    HIDDEN_VIEWS.add('oncall');
-    f_renderDrawer();
-    out.discTabRestoredHidden = !document.querySelector('#drawer [data-tab="disc"]');
     return out;
   });
-  assert.equal(renderBranchesB.sourceDiscussionShown, true, '讨论模块可见时来源讨论归属行出现');
-  assert.equal(renderBranchesB.bugDiscPane, true, '讨论面板渲染 Bug 单形态（非需求分支）');
   assert.equal(renderBranchesB.labelFallback, 'design.md', '页签标签缺词典时回退页签名');
-  assert.equal(renderBranchesB.discPaneVisible, true, '讨论纪要面板激活');
-  assert.equal(renderBranchesB.discTabRestoredHidden, true, '恢复隐藏形态后讨论页签不渲染');
 });

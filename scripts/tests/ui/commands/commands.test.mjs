@@ -48,7 +48,8 @@ test('SC-CMD-01 命令目录搜索与清除', async function test_SC_CMD_01_命�
       await expect(f.page.locator('.cmd-detail .cmd-desc').first(), "关键词清空、目录恢复全量：f.page.locator('.cmd-detail .cmd-desc').first()").toHaveText(command.desc);
     }
   }
-  for (const prefix of ['oncall', 'disc', 'growth']) assert.ok(catalog.excluded.includes(prefix), '隐藏工作流前缀应明确排除');
+  // 隐藏工作流前缀排除断言已随 REQ-20261201-005 删除讨论/工单/增长模块一并移除：
+  // 模块删除后目录自然不含这些命令，不再需要专门的排除清单核验。
   // 预期 5：目录浏览零执行请求
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '目录浏览不执行命令');
 });

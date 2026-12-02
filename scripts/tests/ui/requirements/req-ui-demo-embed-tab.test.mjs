@@ -555,7 +555,7 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
   });
   assert.equal(staleFail.drawerStillOpen, true, '迟到失败静默不关抽屉');
 
-  // —— 剩余形态：disc 页签（oncall 可见形态，paneKey disc 路径）与失败原因双形态 ——
+  // —— 剩余形态：失败原因双形态（disc 页签形态随 REQ-20261201-005 删除讨论模块一并移除） ——
   await f.page.locator(i_SEL.drawerCloseButton).click();
   await i_openItem(f, demo.id);
   // 输入：500 故障回 JSON 错误体（失败原因三元真路 → 服务端 error 文案）
@@ -568,18 +568,7 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
   await f.page.locator(i_drawerTab('README.md')).click();
   await f.page.locator(i_drawerTab('ui-demo')).click();
   await expect(f.page.locator('[data-ui-demo-failed] .muted'), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator('[data-ui-demo-failed] .muted')").toContainText('502');
-  // 输入：重试恢复演示，再补 disc 页签形态（|| 右路 paneKey='disc'）
+  // 输入：重试恢复演示
   await f.page.locator('[data-ui-demo-retry]').click();
   await expect(f_demoFrame(f).locator('h1'), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
-  const discShown = await f.page.evaluate(() => {
-    HIDDEN_VIEWS.delete('oncall');
-    f_renderDrawer();
-    const tab = document.querySelector('#drawer [data-tab="disc"]');
-    if (tab) tab.click();
-    const on = tab ? tab.classList.contains('active') : false;
-    HIDDEN_VIEWS.add('oncall');
-    f_renderDrawer();
-    return on;
-  });
-  assert.equal(discShown, true, 'disc 页签激活（paneKey disc 路径）');
 });

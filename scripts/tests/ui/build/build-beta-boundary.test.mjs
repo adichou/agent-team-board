@@ -31,7 +31,7 @@ export default { ...liteHttp,
   request(options, ...rest) { f_record(options); return liteHttp.request({ ...options, protocol: 'https:' }, ...rest); },
   httpsRequest(options, ...rest) { f_record(options); return liteHttp.httpsRequest(options, ...rest); },
 };`);
-const f_apple = new URL('../../../lib/release-apple.mjs', import.meta.url).href;
+const f_apple = new URL('../../../lib/beta-apple.mjs', import.meta.url).href;
 const f_betaFlow = new URL('../../../lib/beta-flow.mjs', import.meta.url).href;
 const f_timerImport = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
 const f_fsDirent = 'data:text/javascript,' + encodeURIComponent(`

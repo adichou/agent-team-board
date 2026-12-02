@@ -90,7 +90,7 @@ test('SC-REQ-TAB-04 有效文档页签快照恢复', async function test_SC_REQ_
  * 回归锚点：历史原文由自测报告页签展示）；【界面】打开详情抽屉读取页签序列与文案。
  * 预期：序列为 info、说明、设计、开源许可（插设计之后）、测试用例、代码检视（固定结构化；REQ-20261031-001 起覆盖率页签更名为代码检视）；
  * 「自测报告」为固定页签；
- * 页签文案按 DOC_LABEL 中文名展示；disc 页签随讨论模块暂态隐藏不渲染（oncallVisible 恒 false，规则保留在 action 层）。
+ * 页签文案按 DOC_LABEL 中文名展示；disc（讨论纪要）页签随 REQ-20261201-005 删除讨论模块不再存在。
  * 单号：REQ-20261007-001、BUG-20261102-007；来源 testing-domain.mjs#drawerTabRules。
  */
 test('SC-REQ-TAB-05 页签序列与文案规则', async function test_SC_REQ_TAB_05_页签序列与文案规则(t) {
@@ -104,7 +104,7 @@ test('SC-REQ-TAB-05 页签序列与文案规则', async function test_SC_REQ_TAB
   await f_restoreDrawer(f, i_PROJECT_ROOT, a.id, 'design.md');
   // 预期 1：页签序列——info 固定首位，README/design 固定，licenses 插设计之后，cases/coverage
   // 固定结构化页签，自测报告固定展示；
-  // disc 随讨论模块暂态隐藏不出现在序列中
+  // disc（讨论纪要）随讨论模块删除，不在序列中
   const tabIds = [];
   for (const b of await f.page.locator('#drawer .drawer-tab').all()) tabIds.push(await b.getAttribute('data-tab'));
   assert.deepEqual(tabIds, ['info', 'README.md', 'design.md', 'licenses.md', 'cases', 'test-report.md', 'coverage'],
@@ -118,6 +118,6 @@ test('SC-REQ-TAB-05 页签序列与文案规则', async function test_SC_REQ_TAB
   assert.equal(await labelOf('licenses.md'), '开源许可', '页签序列与文案规则');
   assert.equal(await labelOf('cases'), '测试用例', '页签序列与文案规则');
   assert.equal(await labelOf('coverage'), '代码检视', '页签序列与文案规则（REQ-20261031-001：覆盖率页签升级为代码检视）');
-  // 预期 3：disc 无页面承载点（讨论模块暂态隐藏；drawerTabValid 的 oncallVisible 分支保留在 action 层）
-  assert.equal(await f.page.locator('#drawer [data-tab="disc"]').count(), 0, 'disc 页签随讨论模块暂态隐藏，不渲染');
+  // 预期 3：disc 无页面承载点（讨论模块已随 REQ-20261201-005 删除）
+  assert.equal(await f.page.locator('#drawer [data-tab="disc"]').count(), 0, 'disc 页签随讨论模块删除，不渲染');
 });
