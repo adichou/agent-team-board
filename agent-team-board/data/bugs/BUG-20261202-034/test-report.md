@@ -31,8 +31,13 @@ ok 1 - SC-WS-01 存量旧规范副本在创建批次时刷新为插件当前版�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T23:20:01.585Z · /Users/adichou/Documents/src/agent-team-board · 25cd3edad2bf5b83c20102a0441221329d0a4450 · `node --test --test-name-pattern ^(?:SC-WS-01 存量旧规范副本在创建批次时刷新为插件当前版本)$ scripts/tests/ui/batch/worker-spec-refresh-bug-20261202-034.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-WS-01 存量旧规范副本在创建批次时刷新为插件当前版本
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-034/1796253540269-c347414f`。
