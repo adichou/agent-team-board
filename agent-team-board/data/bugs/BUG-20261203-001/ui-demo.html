@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>测试用例变更明细</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;color:#e3e9f5;background:#10151f}body{margin:24px}button,select{font:inherit;padding:.4em .65em}dialog{background:#171e2a;color:inherit;border:1px solid #364257;border-radius:14px;width:min(90vw,1100px);box-sizing:border-box}header,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:1.2rem}main{display:grid;grid-template-columns:minmax(10rem,2fr) minmax(0,3fr);gap:12px;margin-top:12px}aside,article{border:1px solid #303b50;border-radius:8px;padding:12px;min-width:0}aside button{display:block;margin:.5rem 0;text-align:left;max-width:100%;overflow-wrap:anywhere}[aria-pressed=true]{outline:2px solid #8db7f6}pre{white-space:pre-wrap;overflow:auto;margin:0}.add,.del{display:block;padding:.4em}.add{background:#1b3b32;color:#a2efcb}.del{background:#412831;color:#ffb0ba}#notice{color:#ffa1a1}[hidden]{display:none}@media(max-width:600px){body{margin:8px}main{grid-template-columns:1fr}}
+</style>
+<button id="open">打开测试用例变更明细</button>
+<dialog id="modal" aria-labelledby="title">
+<header><h1 id="title">测试用例变更 · 变更明细</h1><form method="dialog"><button aria-label="关闭">✕</button></form></header>
+<label>演示状态 <select id="mode"><option value="after">改动后</option><option value="before">改动前</option><option value="empty">空分类</option><option value="loading">加载中</option><option value="error">加载失败</option></select></label>
+<p id="notice">⚠ 无法准确区分 AI 开发后变更。文件与用例计数按 Git 提交统计。</p>
+<main>
+<aside aria-label="测试文件"><p id="state" role="status" hidden></p><details id="files" open><summary>ad4352e · 更新检视用例</summary><button data-file="review" aria-pressed="true">review.test.mjs · 修改 · 行 +1 −1</button><button data-file="report" aria-pressed="false">report.test.mjs · 新增 · 行 +1</button></details></aside>
+<article id="detail">
+<p id="oldSummary" hidden></p>
+<section id="oldList" hidden><h2>用例明细</h2><p id="caseName"></p></section>
+<div class="toolbar"><h2>代码变更（相对上一笔）</h2><button id="copy">复制</button></div>
+<pre><code id="diff"></code></pre><p id="feedback" role="status"></p>
+</article>
+</main>
+</dialog>
+<script>
+const byId = (id) => document.getElementById(id);
+const fileButtons = [...document.querySelectorAll('[data-file]')];
+const rows = {
+  review: ['− assert.equal(actual, oldValue);', '+ assert.equal(actual, expected);'],
+  report: ['+ await expect(report).toBeVisible();'],
+};
+let selected = 'review';
+function render() {
+  const mode = byId('mode').value;
+  const status = { empty: '本分类无变更', loading: '正在加载', error: '加载失败，可切回改动后重试' }[mode] || '';
+  byId('state').textContent = status;
+  byId('state').hidden = !status;
+  byId('files').hidden = Boolean(status);
+  byId('detail').hidden = Boolean(status);
+  byId('notice').hidden = Boolean(status);
+  byId('oldSummary').hidden = mode !== 'before';
+  byId('oldList').hidden = mode !== 'before';
+  byId('oldSummary').textContent = selected + '.test.mjs · 用例 1 · ad4352e';
+  byId('caseName').textContent = selected === 'review' ? '修改：检视结果正确' : '新增：报告可见';
+  byId('feedback').textContent = '';
+  byId('diff').replaceChildren(...rows[selected].map((text) => {
+    const row = document.createElement('span');
+    row.className = text.startsWith('+') ? 'add' : 'del';
+    row.textContent = text;
+    return row;
+  }));
+  for (const button of fileButtons) button.setAttribute('aria-pressed', String(button.dataset.file === selected));
+}
+for (const button of fileButtons) button.onclick = () => { selected = button.dataset.file; render(); };
+byId('mode').onchange = render;
+byId('open').onclick = () => byId('modal').showModal();
+byId('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText([selected + '.test.mjs', '用例明细', byId('caseName').textContent, '代码变更（相对上一笔）', ...rows[selected]].join('\n'));
+    byId('feedback').textContent = '已复制';
+  } catch {
+    byId('feedback').textContent = '复制失败';
+  }
+};
+render();
+byId('modal').showModal();
+</script>
+</html>
