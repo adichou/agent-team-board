@@ -1006,13 +1006,14 @@ function f_itemIdOfTestFile(file) {
 }
 
 // 私有：判断一笔窗口提交是否为某单号的实现提交（BUG-20261201-011）：主题为 feat:/fix: 且
-// 以单号结尾（本仓提交主题规范「类型: 描述 单号」），并且变更触及 scripts/ 下非测试源码
-//（scripts/tests/ 之外）。是则返回大写单号，否则返回 null。
+// 以单号结尾（本仓提交主题规范「类型: 描述 单号」），并且变更触及 scripts/tests/ 之外的
+// 任何路径——BUG-20261202-035 EXPECT-02 放宽：hooks/、package.json、根配置等非测试源码
+// 同样算实现提交，不再限于 scripts/。是则返回大写单号，否则返回 null。
 function f_implItemIdOfCommit(subject, changedPaths) {
   if (!/^(?:feat|fix):\s/.test(String(subject || ''))) return null;
   const m = String(subject).trim().match(/(?:^|\s)((?:req|bug)-\d{8}-\d+)$/i);
   if (!m) return null;
-  const touchesSource = (changedPaths || []).some((rel) => rel.startsWith('scripts/') && !rel.startsWith(MUTATION_TEST_DIR));
+  const touchesSource = (changedPaths || []).some((rel) => !rel.startsWith(MUTATION_TEST_DIR));
   return touchesSource ? m[1].toUpperCase() : null;
 }
 
@@ -1395,7 +1396,10 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
       const scope = scopeByFile.get(rel);
       if (Array.isArray(scope) && scope.length) return true; // 有核验对象用例：即便窗口无实现提交也按用例核验
       const itemId = f_itemIdOfTestFile(rel);
-      if (itemId && !implItemIds.has(itemId)) {
+      // BUG-20261202-035 EXPECT-01：窗口内存在任何实现提交（feat/fix，不限单号）时不再按
+      // 「文件名单号 === 实现提交单号」逐文件过滤——别的单修订过的用例文件同样复验，
+      // 宁误报不漏报；窗口内没有任何实现提交时维持按单号整份跳过（EXPECT-03 护栏）
+      if (itemId && !implItemIds.size) {
         skippedNoImpl.push({ file: rel, itemId });
         return false;
       }
