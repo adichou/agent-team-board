@@ -31,8 +31,13 @@ ok 1 - SC-01 右栏直接显示代码差异
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T23:29:52.602Z · /Users/adichou/Documents/src/agent-team-board · 53c50d7cca378e70ed9c5a8102d2e5209869e1e3 · `node --test --test-name-pattern ^(?:SC-01 右栏直接显示代码差异)$ scripts/tests/ui/requirements/test-change-details-req-20261125-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 右栏直接显示代码差异
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-001/1796254125345-4f45b560`。
