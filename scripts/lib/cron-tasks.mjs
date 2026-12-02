@@ -1082,8 +1082,12 @@ function f_ensureMutationBug({ dataDir, projectRoot, task, run, mutation, entry 
   try {
     const caseName = (entry.cases && entry.cases[0]) || '（未记录用例名）';
     const existing = f_findOpenMutationBug(dataDir, { itemId: entry.itemId, file: entry.file, caseName: entry.cases && entry.cases[0] });
+    // 用例名按核验对象逐条记录（BUG-20261202-011 EXPECT-02）：跑绿的核验对象可能不止一条，
+    // 不得只写第一条；标题与去重仍取第一条（同来源合单口径不变）
+    const caseLines = ((entry.cases && entry.cases.length ? entry.cases : ['（未记录用例名）']))
+      .map((name) => `- 用例名：${name}`);
     const evidence = [
-      `- 用例名：${caseName}`,
+      ...caseLines,
       `- 所在测试文件：${entry.file}`,
       `- 执行次数与结果：首轮及 ${MUTATION_RERUN_MAX_ROUNDS} 次复跑均断言成功（稳定跑绿，未验证到对应实现）`,
       ...(mutation.baseline ? [`- 基线提交：${mutation.baseline}`] : []),
@@ -1280,12 +1284,35 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
       return mutation;
     }
 
-    // 3.5) 窗口实现核查（BUG-20261201-011 EXPECT-01）：文件名能解析出归属单号、且窗口内没有
-    // 该单号的实现提交时，窗口变更未引入需验证的新行为——该文件不进入复验，不判稳定跑绿、
-    // 不登记/不追加跑绿 Bug、运行不因此失败。文件名解析不出单号（共享测试文件）或窗口内有
-    // 对应实现提交时维持现判定：宁误报不漏报（EXPECT-02 / EXPECT-03）。
+    // 3.5) 用例级核验范围先算（BUG-20261202-011）：逐文件比对基线与窗口版本，圈出「新增的用例 +
+    // 断言有变更的用例」。取不到内容/解析不出用例块时为 null（收窄不了，按整文件核验）。
+    const scopeByFile = new Map();
+    for (const rel of candidates) {
+      scopeByFile.set(rel, await (async () => {
+        try {
+          const baseShow = await f_runGitCommand({ args: ['show', `${mutation.baseline}:${rel}`], cwd: projectRoot, handle });
+          const headShow = await f_runGitCommand({ args: ['show', `${windowHead}:${rel}`], cwd: projectRoot, handle });
+          if (!headShow || headShow.code !== 0) return null;
+          const baselineText = baseShow && baseShow.code === 0 ? baseShow.stdout : '';
+          if (!f_splitTestCaseBlocks(headShow.stdout).size) return null;
+          return f_mutationCaseScope(baselineText, headShow.stdout);
+        } catch {
+          return null; // 比对失败不阻断：按整文件核验（宁误报不漏报）
+        }
+      })());
+      if (handle.aborted) return mutation;
+    }
+
+    // 3.6) 窗口实现核查（BUG-20261201-011 EXPECT-01）：文件名能解析出归属单号、窗口内没有该单号的
+    // 实现提交、且用例级比对也圈不出核验对象（范围解析失败或为空——纯删除/改注释/改装配，存量用例
+    // 不核验）时，窗口变更未引入需验证的新行为——该文件不进入复验，不判稳定跑绿、不登记/不追加
+    // 跑绿 Bug、运行不因此失败（BUG-20261202-011 EXPECT-01）。窗口内有对应实现提交，或用例级比对
+    // 圈出了新增/断言变更用例时，按用例核验：宁误报不漏报（BUG-20261201-011 EXPECT-02/03、
+    // BUG-20261202-011 EXPECT-02）。
     const skippedNoImpl = [];
     const verifiable = candidates.filter((rel) => {
+      const scope = scopeByFile.get(rel);
+      if (Array.isArray(scope) && scope.length) return true; // 有核验对象用例：即便窗口无实现提交也按用例核验
       const itemId = f_itemIdOfTestFile(rel);
       if (itemId && !implItemIds.has(itemId)) {
         skippedNoImpl.push({ file: rel, itemId });
@@ -1319,23 +1346,9 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
     //    断言变更的用例；文件不含任何核验对象（窗口内仅搬移/删除存量用例）时不复验、
     //    不判跑绿、不提单（记 non-case 如实留痕）；取不到基线内容时按整文件核验。
     for (const rel of verifiable) {
-      const scope = await (async () => {
-        try {
-          // 基线/窗口两版内容都经 git show 取（变异 worktree 的文件内容不物化，读盘不可靠）；
-          // 基线取不到（窗口内新建）按空文本 → 范围 = 全部用例；任一版本取不到时收窄不了，
-          // 返回 null 按整文件核验（宁误报不漏报）
-          const baseShow = await f_runGitCommand({ args: ['show', `${mutation.baseline}:${rel}`], cwd: projectRoot, handle });
-          const headShow = await f_runGitCommand({ args: ['show', `${windowHead}:${rel}`], cwd: projectRoot, handle });
-          if (!headShow || headShow.code !== 0) return null;
-          const baselineText = baseShow && baseShow.code === 0 ? baseShow.stdout : '';
-          // 窗口版本解析不出任何用例块时说明内容取不到（如内存 Git 夹具只存占位内容），
-          // 此时收窄不了，按整文件核验；真实仓库里零用例块文件本就无可归因，同样整文件核验
-          if (!f_splitTestCaseBlocks(headShow.stdout).size) return null;
-          return f_mutationCaseScope(baselineText, headShow.stdout);
-        } catch {
-          return null; // 比对失败不阻断：按整文件核验（宁误报不漏报）
-        }
-      })();
+      // 核验范围已在 3.5 步用例级比对得出（基线/窗口两版内容都经 git show 取）：新增用例 +
+      // 断言变更用例；null 表示收窄不了，按整文件核验（宁误报不漏报）
+      const scope = scopeByFile.get(rel) ?? null;
       // 迁移回归文件（BUG-20261202-010）：基线已有同一用例集、窗口内只是装配改写——仍实际
       // 复验（不是静默跳过），但全绿时记 migrated-green（预期），不判稳定跑绿、不提 Bug、
       // 运行不因此失败；复验出现断言失败仍照常记录（宁误报不漏报）。
