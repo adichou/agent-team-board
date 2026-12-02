@@ -927,6 +927,25 @@ function f_parseReflog(text) {
   return entries.sort((a, b) => a.atMs - b.atMs);
 }
 
+// 私有：从专属测试文件名解析归属单号（本仓命名约定 -<单号小写>.test.mjs 后缀；解析不出
+// 返回 null，共享测试文件即走此路）。单号锚定在 .test.mjs 之前，REQ-…-001 与 REQ-…-0010
+// 不会互相误配（BUG-20261201-011 窗口实现核查的第一步）。
+function f_itemIdOfTestFile(file) {
+  const m = path.basename(String(file || '')).toLowerCase().match(/-((?:req|bug)-\d{8}-\d+)\.test\.mjs$/);
+  return m ? m[1].toUpperCase() : null;
+}
+
+// 私有：判断一笔窗口提交是否为某单号的实现提交（BUG-20261201-011）：主题为 feat:/fix: 且
+// 以单号结尾（本仓提交主题规范「类型: 描述 单号」），并且变更触及 scripts/ 下非测试源码
+//（scripts/tests/ 之外）。是则返回大写单号，否则返回 null。
+function f_implItemIdOfCommit(subject, changedPaths) {
+  if (!/^(?:feat|fix):\s/.test(String(subject || ''))) return null;
+  const m = String(subject).trim().match(/(?:^|\s)((?:req|bug)-\d{8}-\d+)$/i);
+  if (!m) return null;
+  const touchesSource = (changedPaths || []).some((rel) => rel.startsWith('scripts/') && !rel.startsWith(MUTATION_TEST_DIR));
+  return touchesSource ? m[1].toUpperCase() : null;
+}
+
 // 私有：把全量阶段保留失败的文件路径归一为仓库相对路径（TAP at: 位置 → 相对路径）
 function f_failureRelPath(file, projectRoot) {
   let s = String(file || '').trim().replace(/^file:\/\//, '');
@@ -1099,6 +1118,9 @@ async function f_cleanupMutationWorktree({ mutationDir, projectRoot, handle }) {
 // scripts/tests/ 下的全部变更检出到临时 worktree（排除主分支上保留失败的文件）后逐文件复验：
 // 断言失败 = 没问题；三轮全绿 = 稳定跑绿（自动提 Bug）；先绿后断言失败 = 不稳定；加载失败、
 // 非断言错误等 = 未核验。以上任一非「没问题」结果都使本次运行失败。工作区在任何出口都清理。
+// BUG-20261201-011 窗口实现核查：文件名带单号的专属测试文件，若窗口内没有该单号的实现提交
+//（feat:/fix: 主题带单号、触及 scripts/ 非测试源码），判「窗口变更未引入需验证的新行为」——
+// 不复验、不提 Bug、运行不因此失败；共享测试文件与有窗口实现的文件维持原判定（宁误报不漏报）。
 async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, keptFailures }) {
   const mutationDir = path.join(f_cronDir(dataDir), 'mutation', run.id);
   const window = f_mutationWindow(task, Date.parse(run.triggerAt) || Date.now());
@@ -1164,23 +1186,32 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
       }
     }
 
-    // 3) 检出窗口内各引用推进首次可达提交的 scripts/tests/ 变更（按提交先后覆盖，删除的移除）
+    // 3) 检出窗口内各引用推进首次可达提交的 scripts/tests/ 变更（按提交先后覆盖，删除的移除）。
+    //    同一遍历顺带记录窗口实现提交（BUG-20261201-011）：主题以单号结尾的 feat:/fix: 提交且
+    //    触及 scripts/ 下非测试源码——供第 4 步前判定「窗口变更是否引入需验证的新行为」。
     const excludedPaths = new Set((keptFailures || []).map((kf) => f_failureRelPath(kf.file, projectRoot)).filter(Boolean));
+    const implItemIds = new Set();
     const candidates = [];
     for (let i = firstIdx; i < entries.length; i++) {
       const entry = entries[i];
       if (entry.atMs >= window.endMs) break;
       const old = entries[i - 1].hash;
-      const commits = await f_runGitCommand({ args: ['log', '--format=%H', `${old}..${entry.hash}`], cwd: projectRoot, handle });
+      const commits = await f_runGitCommand({ args: ['log', '--format=%H%x00%s', `${old}..${entry.hash}`], cwd: projectRoot, handle });
       if (!commits || commits.code !== 0) {
         f_noteUnverified(`读取合入提交范围失败：${f_firstLine(commits ? commits.stderr : '') || `退出码 ${commits ? commits.code : '无'}`}`);
         return mutation;
       }
-      const hashes = commits.stdout.trim().split('\n').filter(Boolean).reverse(); // 旧 → 新
-      for (const hash of hashes) {
+      const hashes = commits.stdout.trim().split('\n').filter(Boolean).map((line) => {
+        const [hash, subject] = line.split('\0');
+        return { hash, subject: subject || '' };
+      }).reverse(); // 旧 → 新
+      for (const { hash, subject } of hashes) {
         const changed = await f_runGitCommand({ args: ['diff-tree', '--no-commit-id', '--name-only', '-r', hash], cwd: projectRoot, handle });
         if (!changed || changed.code !== 0) continue; // 单提交取不到变更：跳过，不影响其余提交
-        for (const rel of changed.stdout.trim().split('\n').filter(Boolean)) {
+        const rels = changed.stdout.trim().split('\n').filter(Boolean);
+        const implItem = f_implItemIdOfCommit(subject, rels);
+        if (implItem) implItemIds.add(implItem);
+        for (const rel of rels) {
           if (!rel.startsWith(MUTATION_TEST_DIR) || excludedPaths.has(rel)) continue;
           const checkout = await f_runGitCommand({ args: ['checkout', hash, '--', rel], cwd: mutationDir, handle });
           if (handle.aborted) return mutation;
@@ -1204,8 +1235,28 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
       return mutation;
     }
 
+    // 3.5) 窗口实现核查（BUG-20261201-011 EXPECT-01）：文件名能解析出归属单号、且窗口内没有
+    // 该单号的实现提交时，窗口变更未引入需验证的新行为——该文件不进入复验，不判稳定跑绿、
+    // 不登记/不追加跑绿 Bug、运行不因此失败。文件名解析不出单号（共享测试文件）或窗口内有
+    // 对应实现提交时维持现判定：宁误报不漏报（EXPECT-02 / EXPECT-03）。
+    const skippedNoImpl = [];
+    const verifiable = candidates.filter((rel) => {
+      const itemId = f_itemIdOfTestFile(rel);
+      if (itemId && !implItemIds.has(itemId)) {
+        skippedNoImpl.push({ file: rel, itemId });
+        return false;
+      }
+      return true;
+    });
+    if (!verifiable.length) {
+      mutation.status = 'skipped';
+      mutation.reason = `昨日合入的测试变更未对应窗口内实现提交（${[...new Set(skippedNoImpl.map((s) => s.itemId))].join('、')}），没有需复验的新行为`;
+      return mutation;
+    }
+    if (skippedNoImpl.length) mutation.skippedNoImpl = skippedNoImpl; // 账本留痕：哪些文件因无窗口实现被跳过
+
     // 4) 逐文件复验：断言失败 = 没问题；首轮绿后最多复跑两轮，三轮全绿 = 稳定跑绿
-    for (const rel of candidates) {
+    for (const rel of verifiable) {
       const result = { file: rel, status: 'unverified', itemId: null, runs: 0, cases: [], message: '', bugId: null };
       mutation.results.push(result);
       let round0 = null;
