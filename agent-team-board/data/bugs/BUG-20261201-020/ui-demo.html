@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>变异测试 · 零用例文件判定（BUG-20261201-020）</title>
+<style>body{font:16px system-ui,sans-serif;color:#202938;background:#f2f5fa;margin:0}main{max-width:760px;margin:3rem auto;background:white;border:1px solid #d8e0ed;padding:2rem;border-radius:12px}button,select{font:inherit;padding:.45rem;margin:.3rem 0}pre{white-space:pre-wrap;background:#f3f6fa;padding:1rem}summary{cursor:pointer}.tag{display:inline-block;padding:.1rem .5rem;border-radius:6px;font-size:.85rem;margin-left:.4rem}.bad{background:#fde8e8;color:#a12622}.good{background:#e5f3e8;color:#186a2c}.warn{background:#fff3d6;color:#7a5b12}</style>
+<main><h1>变异测试结果 · 零用例文件判定</h1>
+<p>BUG-20261201-020：修复后，<code>scripts/tests/</code> 下没有真实用例的夹具文件（如 scripts/tests/lib/mock-agent.mjs）不再被判「断言成功」提误报 Bug；含真实用例的文件照常核验。切换状态查看结果卡与明细。</p>
+<label>演示状态 <select id="state">
+<option>修复后 · 仅夹具变更</option>
+<option>修复后 · 夹具 + 真用例跑绿</option>
+<option>修复前对照 · 夹具被误报（现状）</option>
+<option>边界 · 真用例断言失败不受影响</option>
+</select></label> <span id="tag" class="tag"></span> <button id="copy">复制结果与明细</button>
+<h2>最近一次运行</h2><p id="run"></p><p id="full"></p><details><summary>查看变异测试明细</summary><pre id="output"></pre></details><p id="notice" role="status"></p>
+<h2>适用状态说明</h2><ul>
+<li>夹具文件无论走「不计入核验」还是「保留非用例条目」实现，都不出现在「断言成功（有问题）」里、不关联 Bug、不使运行失败（EXPECT-01 / EXPECT-02）。</li>
+<li>真用例文件的断言失败、稳定跑绿、未核验判定与现状一致（EXPECT-03）。</li>
+<li>本演示不含新增界面状态：修复只影响计数与提单，不改结果卡结构。</li>
+</ul>
+</main><script>
+const states=[
+ {tag:['通过','good'],run:'通过 · 触发 12-02 04:30 · 耗时 14 分',full:'全量：通过 51 项，失败 0 项\n变异测试：核验 0 条 · 断言失败 0 条（没问题）\n昨日合入的测试变更为夹具文件（scripts/tests/lib/mock-agent.mjs），无真实用例，未核验、未提单。',out:'基线 c47c9d4d\nscripts/tests/lib/mock-agent.mjs · 零真实用例（文件级 ok）· 按非用例处理 · 未提 Bug'},
+ {tag:['失败','bad'],run:'失败 · 变异稳定跑绿 1 项',full:'全量：通过 51 项，失败 0 项\n变异测试：核验 2 条 · 断言失败 0 条（没问题），断言成功 1 条（有问题）\n夹具文件未计入，也未提单。',out:'基线 c47c9d4d\nscripts/tests/sort.test.mjs · SC-ORDER 排序遵循更新时间 · 三次通过 · BUG-20261202-001\nscripts/tests/lib/mock-agent.mjs · 零真实用例（文件级 ok）· 按非用例处理 · 未提 Bug'},
+ {tag:['现状对照','warn'],run:'失败 · 变异稳定跑绿 1 项（误报）',full:'全量：通过 51 项，失败 0 项\n变异测试：核验 1 条 · 断言失败 0 条（没问题），断言成功 1 条（有问题）\n夹具文件被当成用例判跑绿，自动提误报 Bug，本单要修的就是这一态。',out:'基线 c47c9d4d\nscripts/tests/lib/mock-agent.mjs · 文件级 ok · 三次通过 · BUG-20261201-020（误报）'},
+ {tag:['通过','good'],run:'通过 · 已核验 1 项',full:'全量：通过 51 项，失败 0 项\n变异测试：核验 1 条 · 断言失败 1 条（没问题）\n真用例在基线上断言失败，判定不受本单修复影响。',out:'基线 a17b23c\nscripts/tests/sort.test.mjs · SC-ORDER 排序遵循更新时间 · 断言失败（没问题）'}
+];
+const state=document.querySelector('#state'),run=document.querySelector('#run'),full=document.querySelector('#full'),output=document.querySelector('#output'),notice=document.querySelector('#notice'),tag=document.querySelector('#tag');
+function update(){const s=states[state.selectedIndex];tag.textContent=s.tag[0];tag.className='tag '+s.tag[1];run.textContent=s.run;full.textContent=s.full;output.textContent=s.out;notice.textContent=''}
+state.addEventListener('change',update);
+document.querySelector('#copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(run.textContent+'\n'+full.textContent+'\n'+output.textContent);notice.textContent='已复制'}catch{notice.textContent='当前浏览器不允许复制，请选中结果后手动复制'}});
+update();
+</script></html>
