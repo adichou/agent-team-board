@@ -46,8 +46,28 @@ ok 1 - SC-MD-05 定时测试运行中收口不合回结束后自动补做
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T11:28:59.586Z · /Users/adichou/Documents/src/agent-team-board · 2b83b2317a2815be0f2f03935ae227f69c11994e · `node --test --test-name-pattern ^(?:SC-MD-01 手工认领在途时到点延后并留痕|SC-MD-06 手工认领在途时立即运行被拒)$ scripts/tests/ui/tasks/cron-manual-dev-defer-req-20261201-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MD-01 手工认领在途时到点延后并留痕
+ok 2 - SC-MD-06 手工认领在途时立即运行被拒
+````
+
+- 2026-12-02T11:29:01.800Z · /Users/adichou/Documents/src/agent-team-board · 2b83b2317a2815be0f2f03935ae227f69c11994e · `node --test --test-name-pattern ^(?:SC-MD-02 上报收尾后定时任务可启动|SC-MD-03 交回分析后定时任务可启动|SC-MD-04 会话中断认领锁过期后定时任务可启动)$ scripts/tests/ui/tasks/cron-manual-dev-resolve-req-20261201-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MD-02 上报收尾后定时任务可启动
+ok 2 - SC-MD-03 交回分析后定时任务可启动
+ok 3 - SC-MD-04 会话中断认领锁过期后定时任务可启动
+````
+
+- 2026-12-02T11:29:06.566Z · /Users/adichou/Documents/src/agent-team-board · 2b83b2317a2815be0f2f03935ae227f69c11994e · `node --test --test-name-pattern ^(?:SC-MD-05 定时测试运行中收口不合回结束后自动补做)$ scripts/tests/ui/tasks/cron-manual-dev-mergeback-req-20261201-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MD-05 定时测试运行中收口不合回结束后自动补做
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-011/1796210866498-53c5b889`。
