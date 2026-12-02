@@ -1047,7 +1047,7 @@ const refineRunners = new Map(); // 项目根 → runner
 //   POST /api/build/push              推送本地分支（未建立上游时首推 -u 建立跟踪）
 async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
   const notFound = () => f_sendJson(res, 404, { error: `未知接口：${req.method} ${pathname}` });
-  // 冲突类（409）：合并重入 / 锁定态操作 / release git 运行互斥
+  // 冲突类（409）：合并重入 / 锁定态操作
   const runPost = async (fn) => {
     const body = JSON.parse((await f_readBody(req)) || '{}');
     try {
@@ -1056,7 +1056,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       if (dataDir && body.id) i_assertUnpublished(dataDir, body.id);
       return await fn(body);
     } catch (e) {
-      if (e instanceof i_BuildConflictError || e instanceof i_ReleaseConflictError) {
+      if (e instanceof i_BuildConflictError) {
         return f_sendJson(res, 409, { error: e.message, conflict: true });
       }
       throw e; // AtbError → 外层统一 400；其余 → 500
@@ -1246,8 +1246,6 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       // REQ-20260926-002 流程重排：挑选合并不再要求先完成发布文档（先合入功能，再依据实际
       // 合入内容编写文档）；条目与提交是多对多关系，共享提交不再判混合阻断（按 hash 去重
       // 只执行一次），原 assertMergeDocsGate 与 analysis.blocked 前置随流程移除。
-      // 与发布模块互斥（design.md 落定）：release 有活动 git 目标运行时拒绝合并（读侧校验，不改发布状态）
-      i_assertTargetFree(board, 'git', {});
       // 影响分析：未选祖先提示与共享提交说明（不再阻断；notes 随响应透出供前端展示）
       // REQ-20260927-004：传入版本语言集与自定义文档清单，发布文档提交分类按版本口径判定
       const analysis = i_analyzePublishIsolation(root, v.items, { langs: v.langs, customDocs: v.customDocs });
@@ -1916,8 +1914,6 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       // 建议一律不合并（与页面按钮禁用原因同文案）；没有技能文档的项目不设这道门禁。
       const skillsGate = i_skillsMergeGate(root, board, v.id);
       if (skillsGate) throw new i_AtbError(skillsGate);
-      // 与发布模块互斥（同合并入 main 口径）：release 有活动 git 目标运行时拒绝文档合并
-      i_assertTargetFree(board, 'git', {});
       const skillsCommit = i_applyAcceptedSkills(root, board, v);
       const r = i_mergeDocsCommitIntoMain(root, {
         versionId: v.id,
