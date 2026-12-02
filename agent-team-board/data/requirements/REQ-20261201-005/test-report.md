@@ -45,8 +45,27 @@ ok 1 - SC-HIDDEN-DOC-01 使用文档不再列已删除模块的运行时目录
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T02:50:01.099Z · /Users/adichou/Documents/src/agent-team-board · 3d41787012940e8a0f0a6b794db6e0481535e261 · `node --test --test-name-pattern ^(?:SC-HIDDEN-API-01 发布模块接口删除返回404|SC-HIDDEN-API-02 讨论与工单接口删除返回404|SC-HIDDEN-API-03 营销与增长接口删除返回404)$ scripts/tests/ui/site/hidden-modules-req-20261201-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-HIDDEN-API-01 发布模块接口删除返回404
+ok 2 - SC-HIDDEN-API-02 讨论与工单接口删除返回404
+ok 3 - SC-HIDDEN-API-03 营销与增长接口删除返回404
+````
+
+- 2026-12-02T02:50:02.183Z · /Users/adichou/Documents/src/agent-team-board · 3d41787012940e8a0f0a6b794db6e0481535e261 · `node --test --test-name-pattern ^(?:SC-HIDDEN-CLI-01 工单与讨论子命令及模块文件删除)$ scripts/tests/bin/commands/hidden-modules-req-20261201-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-HIDDEN-CLI-01 工单与讨论子命令及模块文件删除
+````
+
+- 2026-12-02T02:50:02.366Z · /Users/adichou/Documents/src/agent-team-board · 3d41787012940e8a0f0a6b794db6e0481535e261 · `node --test --test-name-pattern ^(?:SC-HIDDEN-DOC-01 使用文档不再列已删除模块的运行时目录)$ scripts/tests/config/agent-team-board.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-HIDDEN-DOC-01 使用文档不再列已删除模块的运行时目录
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-005/1796179741564-3818a021`。
