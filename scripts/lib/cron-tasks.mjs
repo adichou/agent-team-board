@@ -1286,6 +1286,20 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
       }
       return true;
     });
+    // 跳过的文件在结果明细留可读原因（BUG-20261202-009 EXPECT-01）：窗口内没有该单号的
+    // 实现提交、也没有新增或改断言的用例（纯删除/未动用例的实现早已先于基线合入），
+    // 不作为跑绿核验对象——不判 stable-green、不提 Bug、运行不因此失败，但账本可查。
+    for (const s of skippedNoImpl) {
+      mutation.results.push({
+        file: s.file,
+        status: 'non-case',
+        itemId: null,
+        runs: 0,
+        cases: [],
+        message: `窗口内没有单号 ${s.itemId} 的实现提交，且未新增或改断言任何用例（存量用例不核验），不作为跑绿核验对象`,
+        bugId: null,
+      });
+    }
     if (!verifiable.length) {
       mutation.status = 'skipped';
       mutation.reason = `昨日合入的测试变更未对应窗口内实现提交（${[...new Set(skippedNoImpl.map((s) => s.itemId))].join('、')}），没有需复验的新行为`;
