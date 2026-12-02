@@ -964,6 +964,7 @@ function f_mutationCounts(mutation) {
     green: count('stable-green'),
     unstable: count('unstable'),
     unverified: count('unverified'),
+    nonCase: count('non-case'),
     total: results.length,
   };
 }
@@ -979,6 +980,7 @@ function f_mutationSummaryText(mutation) {
   if (c.green) rest.push(`断言成功 ${c.green} 条（有问题）`);
   if (c.unstable) rest.push(`不稳定 ${c.unstable} 条`);
   if (c.unverified) rest.push(`未真正执行 ${c.unverified} 条`);
+  if (c.nonCase) rest.push(`非用例文件 ${c.nonCase} 条（不计入判定）`);
   if (rest.length) parts.push(rest.join(' · '));
   return parts.join('，');
 }
@@ -1006,13 +1008,14 @@ function f_mutationView(mutation) {
   };
 }
 
-// 私有：变异阶段整体是否算通过——跳过算通过；完成时全部条目断言失败（没问题）才算通过
+// 私有：变异阶段整体是否算通过——跳过算通过；完成时全部条目断言失败（没问题）或为
+// 零真实用例文件（非用例，BUG-20261201-020：不参与判定，也不使运行失败）才算通过
 function f_mutationOk(mutation) {
   if (!mutation) return true;
   if (mutation.status === 'skipped') return true;
   if (mutation.status !== 'done') return false;
   const results = Array.isArray(mutation.results) ? mutation.results : [];
-  return results.every((r) => r && r.status === 'failed');
+  return results.every((r) => r && (r.status === 'failed' || r.status === 'non-case'));
 }
 
 // 私有：找可承接追加的变异跑绿 Bug（未 done、含变异标记、同一来源条目 + 测试路径 + 用例名）
@@ -1269,8 +1272,15 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
           verdict = { kind: 'unverified', message: 'node --test 启动失败', cases: [] };
         } else {
           const tap = f_parseMutationTap(res.output);
+          // 零真实用例文件判别（BUG-20261201-020）：node --test 对没有 test() 注册的文件
+          //（共享夹具等）输出文件级 ok——ok 行仅为被测文件自身路径、没有任何真实用例结果。
+          // 这类文件不是用例，不判跑绿、不提 Bug、不使运行失败（EXPECT-01/02），也不误伤
+          // 含真实用例的文件（EXPECT-03：只要存在用例级 ok 行即按真实用例判定）。
+          const fileLevelOkOnly = tap.okNames.length > 0 && tap.okNames.every((n) => n === rel || n === `./${rel}`);
           if (!tap.ran) {
             verdict = { kind: 'unverified', message: f_firstLine(res.stderr) || '测试未产出任何用例结果', cases: [] };
+          } else if (fileLevelOkOnly && !tap.assertFails.length && !tap.otherFails.length) {
+            verdict = { kind: 'non-case', message: '零真实用例文件：node --test 仅输出文件级 ok，无用例结果', cases: [] };
           } else if (tap.otherFails.length) {
             const names = tap.otherFails.map((f) => `${f.name}${f.code ? `（${f.code}）` : ''}`).join('、');
             verdict = { kind: 'unverified', message: `非断言错误（未真正执行）：${names}`.slice(0, 300), cases: [] };
@@ -1291,6 +1301,8 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
       } else if (verdict.kind === 'failed') {
         result.status = round0.kind === 'failed' ? 'failed' : 'unstable';
         result.cases = verdict.cases;
+      } else if (verdict.kind === 'non-case') {
+        result.status = 'non-case'; // 零真实用例文件（夹具）：留痕便于排查，不参与跑绿/未核验计数（BUG-20261201-020）
       } else {
         result.status = 'unverified';
       }
