@@ -32,8 +32,14 @@ ok 2 - SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T15:27:40.264Z · /Users/adichou/Documents/src/agent-team-board · a4814cfe848b9c4e5c0120bac49216931e7c6304 · `node --test --test-name-pattern ^(?:SC-BUG-01 手工开发合回失败挂起后，故障仍在时重试得到明确失败，故障撤销后再重试完成合回|SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重复提交)$ scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-01 手工开发合回失败挂起后，故障仍在时重试得到明确失败，故障撤销后再重试完成合回
+ok 2 - SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重复提交
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-001/1796225176711-37648c6b`。
