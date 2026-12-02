@@ -7,7 +7,6 @@
 //   （busyId 防打断 / 失败保留旧值）、详情写入、核验触发与任务态读取、保留挂起、草稿作答、
 //   挂起原因归类。面板业务编排（seq 迟到丢弃 / busy / 显式归属校验）归本模块；DOM 归 View。
 import { i_fetchApi, i_fetchApiResponse } from './http.mjs';
-import { AbortSignal } from 'litenvi-node/lite-browser-timer.mjs';
 
 const f_call = (components, pathname, opts = {}) =>
   i_fetchApiResponse(pathname, opts, components.state.project);
@@ -54,8 +53,11 @@ function f_loadConfirmDetailData(components, id) {
 }
 
 // 面板动作请求统一 60 秒客户端超时（BUG-20260923-001：请求悬挂时忙标志与按钮不会永久
-// 停在「进行中」；服务端稍后实际完成的结论由轮询回填）。环境无 AbortSignal.timeout
-//（旧浏览器 / 测试沙箱）时优雅降级为无超时，不阻断动作。超时错误统一由 action 格式化。
+// 停在「进行中」；服务端稍后实际完成的结论由轮询回填）。超时按 REQ-20261102-001 规格
+// 用 AbortController + setTimeout 实现（BUG-20261202-004 补齐落库）：setTimeout 归页面
+// JS 可见计时器，Playwright page.clock 等可测时钟能推进；原生 AbortSignal.timeout 的计时
+// 在浏览器内部实现、假时钟推不动，测试口径对不上。请求 settle（成功/失败/超时）后
+// clearTimeout，不残留计时器（SC-CONFIRM-34 护栏）。超时错误统一由 action 格式化。
 const CONFIRM_REQ_TIMEOUT_MS = 60_000;
 function f_confirmRequestError(e) {
   if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
@@ -63,17 +65,20 @@ function f_confirmRequestError(e) {
   }
   return e?.message || String(e);
 }
-const f_reqOpts = (opts = {}) => (
-  typeof AbortSignal === 'undefined' || !AbortSignal.timeout
-    ? opts
-    : { ...opts, signal: AbortSignal.timeout(CONFIRM_REQ_TIMEOUT_MS) }
-);
+const f_reqFetch = (url, opts = {}, project) => {
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(new DOMException(`请求超过 ${Math.round(CONFIRM_REQ_TIMEOUT_MS / 1000)} 秒无响应`, 'TimeoutError')),
+    CONFIRM_REQ_TIMEOUT_MS,
+  );
+  return i_fetchApi(url, { ...opts, signal: controller.signal }, project).finally(() => clearTimeout(timer));
+};
 
 // 重新核验触发：POST 立即返回任务句柄（服务端异步跑核验与测试，不冻结面板）；
 // accepted false 表示未启动（error 说明原因）。观察循环由本模块 watchConfirmTask 管理。
 async function f_triggerVerify(components, id) {
   const { state } = components;
-  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/verify`, f_reqOpts({ method: 'POST', body: {} }), state.project);
+  return f_reqFetch(`/api/confirms/${encodeURIComponent(id)}/verify`, { method: 'POST', body: {} }, state.project);
 }
 
 // 核验 / 确认任务运行态读取（观察循环轮询通道）：返回 { task }（task 为 null 表示句柄未落账）。
@@ -85,19 +90,19 @@ async function f_fetchTaskState(components, id) {
 // 保持挂起：现场与队列暂停保留（note 可选）。
 async function f_keepPending(components, id, note = '') {
   const { state } = components;
-  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/keep`, f_reqOpts({ method: 'POST', body: { note } }), state.project);
+  return f_reqFetch(`/api/confirms/${encodeURIComponent(id)}/keep`, { method: 'POST', body: { note } }, state.project);
 }
 
 // 分析草稿作答：保存不解除阻塞；返回 { ready, missing? }（齐备提示归 View）。
 async function f_answerPending(components, id, answers) {
   const { state } = components;
-  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/answer`, f_reqOpts({ method: 'POST', body: { answers } }), state.project);
+  return f_reqFetch(`/api/confirms/${encodeURIComponent(id)}/answer`, { method: 'POST', body: { answers } }, state.project);
 }
 
 // 确认并继续：开发侧（fingerprint + note + include）为异步任务句柄，分析侧（version）同步确认。
 async function f_continuePending(components, id, body) {
   const { state } = components;
-  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/continue`, f_reqOpts({ method: 'POST', body }), state.project);
+  return f_reqFetch(`/api/confirms/${encodeURIComponent(id)}/continue`, { method: 'POST', body }, state.project);
 }
 
 // BUG-20261128-006 解除挂起（同步）：返回 { ok, itemId, state:'cancelled', idempotent, batchId }；
@@ -105,7 +110,7 @@ async function f_continuePending(components, id, body) {
 // 错误文案取服务端 error。
 async function f_releasePending(components, id, note = '') {
   const { state } = components;
-  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/cancel`, f_reqOpts({ method: 'POST', body: { note } }), state.project);
+  return f_reqFetch(`/api/confirms/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: { note } }, state.project);
 }
 
 // 差异读取：返回 { diff }（空差异 = 工作区与 Git 基线一致；语义渲染归 View）。
