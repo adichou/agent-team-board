@@ -33,7 +33,20 @@
 1. `/api/board` 处理器：循环外调用一次 `i_readConfirms(dataDir)`，循环内改为按条目编号取值。这一项开销预期从约 1.5~2.8 秒降到约 2 毫秒。
 2. 可选加固：给 `i_confirmOf` 这类按编号取值的函数加「账本没变就不重读」的缓存（按文件修改时间或大小判断）。其他调用点如果也在循环里调用，会出现同样的放大。是否纳入本单由人工决定。
 
+> 分析阶段补充（2026-12-02）：验收口径是「一次 `/api/board` 请求内账本文件至多读 1 次」，由用例 `scripts/tests/ui/tasks/board-confirm-ledger-bug-20261202-002.test.mjs` 验证。因此第 2 点的缓存不能单独作为修复（缓存未命中那一次仍逐条目读取，用例仍红），只能作为第 1 点之上的附加项；是否纳入本单仍待人工确认（见 README「分析补充，待人工确认」）。
+
 自研理由：改动是把循环内的重复读取提到循环外，只调整既有代码的组织方式，没有需要引入的第三方库。
+
+## 实施记录（2026-12-02）
+
+- **改动范围**：只有 `scripts/server.mjs` 三处。① 从 `confirm-states.mjs` 增加导入 `i_readConfirms`；② `/api/board` 处理器在遍历条目之前调用一次 `i_readConfirms(dataDir)`，与同一段里 `holds` 的读法对齐；③ 循环内把 `i_confirmOf(dataDir, it.id)` 换成 `confirms.items[it.id] || null`。徽标的六个字段和「waiting 或 confirmed 才显示」的判定条件原样未动。
+- **「可选加固：按编号取值加缓存」没有纳入**，原因有三：验收口径「一次请求内账本至多读 1 次」靠循环外读一次已经满足；这种缓存是跨进程的（命令行 `atb` 写账本、看板服务读账本），按文件修改时间判断有读到旧数据的风险；分析文档也写明它是否纳入还待人工确认。需要的话另行处理。
+- **其余调用点核对**：`i_confirmOf` 的其他调用（`core.mjs` 里状态流转前的守卫、`confirm-store.mjs` 里的单条目操作、服务端按单个条目查询的接口）都是对单个条目使用，不在循环里，没有同样的放大。
+- **验证**：
+  - 本单 2 例由红转绿。读取次数 3 → 1；账本读失败一次时带徽标的条目 2 个 → 0 个，恢复后 3 个徽标全部回来。
+  - lint：`scripts/server.mjs` 与本单测试文件 0 错误 0 警告。
+  - 关联回归：`confirms`、`confirm-project-isolation`、`requirements-list`、`site-poll-badge`、`board-isolation-bug-20261117-001`、`hold-panel-isolation`、`requirements-holds` 共 7 个文件 67 例，66 例通过。唯一失败的是 `confirms.test.mjs` 的 SC-CONFIRM-11「六十秒超时释放忙态」。做了对照：在同一工作区把 `server.mjs` 换回修复前的版本再跑这一条，失败信息完全相同，所以它是 dev 上既有的红灯，不是本单引入；BUG-20261127-004 的文档里从 11 月 27 日起就记录了它「原因尚未排查」。
+- **EXPECT-03（真实规模下的 CPU 与接口耗时）**：自动化不覆盖，实测结果写在 test-report.md。
 
 **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
 （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
