@@ -65,8 +65,47 @@ ok 2 - SC-20 全新项目页面初始化成功且看板产物完整
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T17:03:36.429Z · /Users/adichou/Documents/src/agent-team-board · 6ddad3708016da70fb92ca78775c20dc814ebcee · `node --test --test-name-pattern ^(?:SC-01 没有批次时 loop next 领到最早的已计划条目且不带批次|SC-09 运行中新移入计划的条目被下一次 loop next 领到|SC-04 存量依赖不阻止领取|SC-02 人工退回已计划的受阻条目无需重新执行即可被 loop next 再领|SC-08 没有分析批次时 refine next 直接领到已接受条目且不带批次|SC-03 队列取空后 loop next 返回 stop finished 并释放实施锁|SC-07 loop check 返回 nextAction continue 且不带批次编号|SC-05 旧 batch 子命令只给迁移提示不再创建批次|SC-06 开发调度提示词不含批次号且含 loop check 核对入口|SC-11 终止本轮后 loop next 返回 stop aborted 且不再派发|SC-12 终止本轮不影响在途运行并保留实施锁)$ scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 没有批次时 loop next 领到最早的已计划条目且不带批次
+ok 2 - SC-02 人工退回已计划的受阻条目无需重新执行即可被 loop next 再领
+ok 3 - SC-03 队列取空后 loop next 返回 stop finished 并释放实施锁
+ok 4 - SC-04 存量依赖不阻止领取
+ok 5 - SC-05 旧 batch 子命令只给迁移提示不再创建批次
+ok 6 - SC-06 开发调度提示词不含批次号且含 loop check 核对入口
+ok 7 - SC-07 loop check 返回 nextAction continue 且不带批次编号
+ok 8 - SC-08 没有分析批次时 refine next 直接领到已接受条目且不带批次
+ok 9 - SC-09 运行中新移入计划的条目被下一次 loop next 领到
+ok 10 - SC-11 终止本轮后 loop next 返回 stop aborted 且不再派发
+ok 11 - SC-12 终止本轮不影响在途运行并保留实施锁
+````
+
+- 2026-12-03T17:03:37.110Z · /Users/adichou/Documents/src/agent-team-board · 6ddad3708016da70fb92ca78775c20dc814ebcee · `node --test --test-name-pattern ^(?:SC-10 任务面板以 loop 为中心且不再出现批次入口|SC-13 面板终止本轮需二次确认且不改写在途运行|SC-14 终止本轮且在途未收尾时可以再开一轮|SC-15 终止本轮且在途已收尾时可以再开一轮)$ scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-10 任务面板以 loop 为中心且不再出现批次入口
+ok 2 - SC-13 面板终止本轮需二次确认且不改写在途运行
+ok 3 - SC-14 终止本轮且在途未收尾时可以再开一轮
+ok 4 - SC-15 终止本轮且在途已收尾时可以再开一轮
+````
+
+- 2026-12-03T17:03:40.270Z · /Users/adichou/Documents/src/agent-team-board · 6ddad3708016da70fb92ca78775c20dc814ebcee · `node --test --test-name-pattern ^(?:SC-16 全新看板 atb new req 成功创建首条需求且落盘为待接受|SC-17 全新看板 atb new bug 成功创建首条缺陷且落盘为待接受|SC-18 全新项目 atb init 成功且初始化产物完整可用)$ scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-16 全新看板 atb new req 成功创建首条需求且落盘为待接受
+ok 2 - SC-17 全新看板 atb new bug 成功创建首条缺陷且落盘为待接受
+ok 3 - SC-18 全新项目 atb init 成功且初始化产物完整可用
+````
+
+- 2026-12-03T17:03:40.623Z · /Users/adichou/Documents/src/agent-team-board · 6ddad3708016da70fb92ca78775c20dc814ebcee · `node --test --test-name-pattern ^(?:SC-19 看板新建表单提交后需求与 Bug 均创建成功并显示在列表|SC-20 全新项目页面初始化成功且看板产物完整)$ scripts/tests/ui/requirements/new-form-entry-req-20261201-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-19 看板新建表单提交后需求与 Bug 均创建成功并显示在列表
+ok 2 - SC-20 全新项目页面初始化成功且看板产物完整
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-012/1796317318255-b76ebc73`。
