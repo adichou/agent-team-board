@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<title>发布失败原因与运行记录状态 · BUG-20261203-010</title>
+<style>
+  body { font: 15px system-ui, sans-serif; background: #f1f5f9; color: #182230; margin: 32px; }
+  main { max-width: 760px; background: #fff; border: 1px solid #d0d5dd; border-radius: 12px; padding: 20px 24px; margin-bottom: 24px; }
+  h1 { font-size: 18px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 18px 0 8px; color: #475467; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  select, button { font: inherit; padding: 6px 12px; border: 1px solid #98a2b3; border-radius: 8px; background: #fff; }
+  button.primary { background: #1570ef; color: #fff; border-color: #1570ef; }
+  .card { border: 1px solid #d0d5dd; border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  ol.steps { list-style: none; margin: 0; padding: 0; }
+  ol.steps li { display: grid; grid-template-columns: 20px 150px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px dashed #eaecf0; }
+  ol.steps li:last-child { border-bottom: 0; }
+  .icon { text-align: center; } .icon.done { color: #067647; } .icon.failed { color: #b42318; } .icon.pending { color: #98a2b3; }
+  .detail { color: #475467; } .detail.err { color: #b42318; }
+  .alert { color: #b42318; } .muted { color: #667085; } .small { font-size: 13px; }
+  .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid #98a2b3; }
+  .tag.bad { color: #b42318; border-color: #fecdc9; background: #fef3f2; }
+  .tag.good { color: #067647; border-color: #abefc6; background: #ecfdf3; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border: 1px solid #eaecf0; padding: 8px 10px; text-align: left; }
+  th { background: #f9fafb; color: #475467; font-weight: 600; }
+  .wt-path { color: #667085; font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<main>
+  <h1>BUG-20261203-010 演示</h1>
+  <p class="muted small">本页对照演示两处缺陷的「修复前 / 修复后」状态切换：发布失败原因只报数量不列失败用例（EXPECT-01），运行记录在清理未确认时提前宣称「已合回并删除」（EXPECT-02）。用下拉切换对照。</p>
+</main>
+
+<main>
+  <h2>EXPECT-01 发布失败原因应列出失败用例</h2>
+  <div class="row">
+    <label>状态 <select id="e1mode">
+      <option value="before">修复前（缺陷现象：只显示数量）</option>
+      <option value="after">修复后（期望：列出失败用例）</option>
+    </select></label>
+    <button id="e1run" class="primary">重新发布</button>
+    <span id="e1state" class="muted small">尚未发布</span>
+  </div>
+  <div class="card">
+    <ol class="steps" id="e1steps">
+      <li><span class="icon" id="e1i1">○</span><span>main 全量测试</span><span class="detail" id="e1d1">待执行</span></li>
+      <li><span class="icon pending">○</span><span>推送 main</span><span class="detail">未执行</span></li>
+      <li><span class="icon pending">○</span><span>推送 dev</span><span class="detail">未执行</span></li>
+      <li><span class="icon pending">○</span><span>置为已发布</span><span class="detail">未执行</span></li>
+    </ol>
+    <div id="e1alert"></div>
+  </div>
+  <p class="small muted">不变量：测试失败后不得推送任何分支，版本保持未发布；异常分支是失败原因必须能定位到具体用例，否则无法另单追踪。</p>
+</main>
+
+<main>
+  <h2>EXPECT-02 运行记录：清理未确认时不得宣称「已合回并删除」</h2>
+  <div class="row">
+    <label>状态 <select id="e2mode">
+      <option value="before">修复前（缺陷现象：目录删了就报已删除）</option>
+      <option value="after">修复后（期望：清理未确认时显示待处理）</option>
+    </select></label>
+  </div>
+  <table id="e2table">
+    <thead><tr><th>运行</th><th>条目</th><th>工作区</th></tr></thead>
+    <tbody>
+      <tr><td class="wt-path">run-20261203-001</td><td>REQ-20261001-001 示例需求</td>
+        <td><span id="e2cell" class="tag good">已合回，清理待处理</span><div class="wt-path" title="/mock/project-worktrees/REQ-20261001-001">悬停提示：/mock/project-worktrees/REQ-20261001-001</div></td></tr>
+      <tr><td class="wt-path">run-20261203-002</td><td>REQ-20261001-002 示例需求二</td>
+        <td><span class="tag">已停放</span></td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">不变量：合回成功但清理（删工作区 / 快进核对）未能确认完成时，运行记录应停留在「已合回，清理待处理」，不得因为目录不存在就宣称「已合回并删除」；悬停提示保留工作区路径。</p>
+</main>
+
+<script>
+const el = id => document.getElementById(id);
+
+// EXPECT-01：发布失败原因对照
+function e1Render() {
+  const after = el('e1mode').value === 'after';
+  const icon = el('e1i1'), detail = el('e1d1');
+  icon.textContent = '✕'; icon.className = 'icon failed';
+  detail.textContent = '失败 · 0m1s'; detail.className = 'detail err';
+  el('e1state').textContent = '发布失败（版本保持未发布）';
+  const cases = ['SC-08 main 全量测试失败后不推送（示例用例）'];
+  el('e1alert').innerHTML = after
+    ? `<p class="alert small" role="alert">✕ 发布失败：main 全量测试失败 1 个用例：${cases.join('、')}</p>
+       <p class="small muted">失败步骤：main 全量测试。版本保持未发布，未推送任何分支。解决后点「重试」。</p>`
+    : `<p class="alert small" role="alert">✕ 发布失败：main 全量测试失败 1 个用例</p>
+       <p class="small muted">失败步骤：main 全量测试。版本保持未发布，未推送任何分支——但失败原因没有列出具体用例，无法定位是哪条用例失败（缺陷现象）。</p>`;
+}
+el('e1mode').addEventListener('change', e1Render);
+el('e1run').addEventListener('click', () => {
+  el('e1d1').textContent = '执行中…'; el('e1i1').textContent = '◍'; el('e1i1').className = 'icon running'; el('e1i1').style.color = '#1570ef';
+  el('e1alert').innerHTML = ''; el('e1state').textContent = '发布中…';
+  setTimeout(e1Render, 600);
+});
+e1Render();
+
+// EXPECT-02：运行记录状态对照
+function e2Render() {
+  const after = el('e2mode').value === 'after';
+  const cell = el('e2cell');
+  cell.textContent = after ? '已合回，清理待处理' : '已合回并删除';
+  cell.className = 'tag ' + (after ? 'good' : 'bad');
+}
+el('e2mode').addEventListener('change', e2Render);
+e2Render();
+</script>
+</html>
