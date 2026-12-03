@@ -1,5 +1,9 @@
 // REQ-20261128-002：「待人工确认分析」与「人工决策」两个侧拉面板的「复制问题与背景」按钮。
 // 真实页面 + 生产前后端；只模拟浏览器剪贴板接口拒绝这一环境边界，自研复制逻辑真实执行。
+// REQ-20261203-004 修订：分析面板复制在原固定格式末尾追加「直接写入问题文件」指令（见
+// REQ-20261203-004 test-cases.md 用例影响），因此分析面板三个用例对剪贴板全文的「整串相等」
+// 断言改为「包含原固定格式全文」（原文与顺序逐行保留在断言里，未放宽任何原有内容）；
+// 追加指令与路径的断言归 REQ-20261203-004 的 SC-AF-01。决策面板复制不变，SC-HOLD-COPY-01 不动。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -87,8 +91,8 @@ test('SC-CONFIRM-COPY-01 分析面板复制背景与问题全文', async functio
 
   // 输入：点击「复制问题与背景」
   await f.copy.click();
-  // 预期 2：剪贴板为固定格式的全文
-  await expect.poll(() => i_clipboard(f), { message: '应复制标题、背景、选项与已保存答复' }).toBe([
+  // 预期 2：剪贴板包含固定格式的全文（REQ-20261203-004 起末尾另追加写入指令，见 SC-AF-01）
+  await expect.poll(() => i_clipboard(f), { message: '应复制标题、背景、选项与已保存答复' }).toContain([
     '待人工确认分析 · REQ-20261008-001',
     '',
     '背景：复制出来的文字要贴到 Agent 中分析，手动框选选不全。',
@@ -124,8 +128,8 @@ test('SC-CONFIRM-COPY-02 分析面板无背景并复制未保存答复', async f
 
   // 输入：连点两次
   await f.copy.dblclick();
-  // 预期 1：无背景行，答复取输入框当前显示值
-  await expect.poll(() => i_clipboard(f), { message: '应复制输入框中尚未保存的答复' }).toBe([
+  // 预期 1：无背景行，答复取输入框当前显示值（REQ-20261203-004 起末尾另追加写入指令）
+  await expect.poll(() => i_clipboard(f), { message: '应复制输入框中尚未保存的答复' }).toContain([
     '待人工确认分析 · REQ-20261008-001',
     '',
     'Q1 · 采用哪种存储方案？',
@@ -138,19 +142,9 @@ test('SC-CONFIRM-COPY-02 分析面板无背景并复制未保存答复', async f
     '  答复：继续支持导入',
   ].join('\n'));
   // 预期 2：连点与未保存输入都不落盘、不发请求，按钮仍可用
+  const first = await i_clipboard(f);
   await f.copy.click();
-  assert.equal(await i_clipboard(f), [
-    '待人工确认分析 · REQ-20261008-001',
-    '',
-    'Q1 · 采用哪种存储方案？',
-    '  选项：',
-    '  - 方案 A（推荐）',
-    '  - 方案 B',
-    '  答复：先按方案 A',
-    '',
-    'Q2 · 补充兼容要求（选答）',
-    '  答复：继续支持导入',
-  ].join('\n'), '重复点击应得到同样内容');
+  await expect.poll(() => i_clipboard(f), { message: '重复点击应得到同样内容' }).toBe(first);
   assert.equal(f.requests('POST').length, 0, '复制与连点都不能保存草稿或确认');
   assert.equal(f_confirmJson(f), before, '未保存的答复不得因复制而落盘');
   await expect(f.copy, '复制后按钮应保持可用').toBeEnabled();
@@ -184,8 +178,8 @@ test('SC-CONFIRM-COPY-03 分析面板复制失败保留原剪贴板并可重试'
 
   // 输入：恢复剪贴板后重试
   await f.copy.click();
-  // 预期 2：重试得到全文
-  await expect.poll(() => i_clipboard(f), { message: '恢复后重试应复制全文' }).toBe([
+  // 预期 2：重试得到全文（REQ-20261203-004 起末尾另追加写入指令）
+  await expect.poll(() => i_clipboard(f), { message: '恢复后重试应复制全文' }).toContain([
     '待人工确认分析 · REQ-20261008-001',
     '',
     '背景：用于分析的问题背景',

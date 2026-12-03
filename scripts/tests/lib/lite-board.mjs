@@ -278,8 +278,12 @@ export async function i_openBoard(t, provided = {}) {
         i_tickIntervals: f_liteBrowser.i_tickIntervals,
       },
     },
-    requests: (method, target) => liteServer.t_requests().filter((r) =>
-      r.method === method && (typeof target === 'string' ? r.path === target : target.test(r.path))),
+    // 观测账目：target 缺省匹配全部（REQ-20261203-004 用例按方法全量清点写请求）；
+    // 条目补 url = path + query（lite-server 账本只有 path/query，用例按 url 过滤 answers-file 通道）。
+    requests: (method, target) => liteServer.t_requests()
+      .map((r) => ({ ...r, url: r.url ?? `${r.path}${r.query ? `?${r.query}` : ''}` }))
+      .filter((r) =>
+        r.method === method && (target == null || (typeof target === 'string' ? r.path === target : target.test(r.path)))),
     dispose: () => {}, // 共享引擎：隔离由下一用例的卷复位承接；钩子保留兼容原用例写法
   };
   t.after(fixture.dispose);
