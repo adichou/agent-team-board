@@ -3,12 +3,12 @@
 阅读说明：
 
 - README 无带编号规格，不做规格映射核对。用例按 README「期望行为」的 EXPECT-01～EXPECT-04 分组，编号与 README「验收标准」AC-01～AC-06 一一对应。
-- 本阶段只写文档用例：没有可执行测试文件，也没有源码引用块（code-ref-js）；可执行用例在开发阶段按 litenvi 流程登记（先红后绿）后再实现修复。
+- 分析阶段只写文档用例；开发阶段（BUG-20261204-002）已把 6 条全部登记为可执行测试并跑绿（先红后绿：C01、C02、C03、C06 在修复前跑红，C04、C05 守住既有终止语义、写出即绿）。
 - 用例全部是黑盒：从面板、CLI 或公开接口触发，独立核对 runtime/refine/loop.json 的内容与运行记录；不把「接口返回成功」单独当作业务正确的证据。
 
 ## 用例统计
 
-总数：6 条（C01～C06），全部为文档用例，尚未登记可执行测试文件与方法。
+总数：6 条（C01～C06），全部已登记可执行测试文件与方法（scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs）。
 
 | 预期行为（README） | 用例编号 | 数量 |
 | --- | --- | --- |
@@ -17,7 +17,7 @@
 | EXPECT-03 没有可完善候选或未点「开始」时，保持终止语义 | C04、C05 | 2 |
 | EXPECT-04 在途运行回执不受影响（回归） | C06 | 1 |
 
-用例影响：本轮全部为新增文档用例（Bug 新缺陷，此前没有本单相关用例）；无保留、修改或删除的既有用例。开发阶段需把 6 条全部登记为可执行红灯用例并通过后再收口。
+用例影响：本轮全部为新增用例（Bug 新缺陷，此前没有本单相关用例）；无保留、修改或删除的既有用例。开发阶段 6 条已全部登记为可执行用例并通过（C01/C02/C03/C06 修复前红灯，C04/C05 写出即绿）。
 
 ## 具体用例
 
@@ -39,6 +39,10 @@
   - 面板不再显示「已终止」。
   - 已接受条目的状态不被这次操作改动。
 
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs","method":"testC01RestartClearsAbortFlag"}
+```
+
 ### EXPECT-02 清除终止标记后，派发与核对恢复正常
 
 #### 正常流程
@@ -54,6 +58,10 @@
   - 不再返回 stop: aborted，不出现「任务已终止：不再派发后续项」。
   - 返回一条待分析条目的编号与工作区信息，并产生对应的运行记录；被领条目按既有口径进入运行中状态。
 
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs","method":"testC02NextClaimsAfterRestart"}
+```
+
 ##### C03 清除标记后 atb refine check 回到 idle 或 running
 
 - 对应预期行为：EXPECT-02（README 验收标准 AC-03）。
@@ -62,6 +70,10 @@
 - 预期结果：
   - status 为 running（有在途）或 idle（无在途），不再是 aborted。
   - 有剩余候选且未达并行上限时 nextAction 为 continue，不再出现「任务已人工终止」提示。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs","method":"testC03CheckRecoversAfterRestart"}
+```
 
 ### EXPECT-03 没有可完善候选或未点「开始」时，保持终止语义
 
@@ -79,6 +91,10 @@
   - 返回错误提示「当前没有可完善候选：已接受条目均已完善（或尚无已接受条目）」，不带调度提示词。
   - loop.json 的 aborted 保持 true；面板仍显示「已终止」。
 
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs","method":"testC04NoCandidatesKeepsAbortFlag"}
+```
+
 ##### C05 未点「开始」前，后台领取仍被终止拦截
 
 - 对应预期行为：EXPECT-03（README 验收标准 AC-05）。
@@ -90,6 +106,10 @@
 - 预期结果：
   - next 返回 stop: aborted（「任务已终止：不再派发后续项」），不领取任何条目、不产生新运行记录。
   - check 的 status 为 aborted、nextAction 为 stop；loop.json 的 aborted 仍为 true。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs","method":"testC05NextStillBlockedBeforeRestart"}
+```
 
 ### EXPECT-04 在途运行回执不受影响（回归）
 
@@ -107,3 +127,7 @@
   - 第 2 步回执照常成功（回执路径不看终止标记），条目按回执口径正常流转，与未终止时的回执行为一致。
   - 第 3 步开新一轮后，原运行的记录（阶段、回执内容、时间）不被改写或清除；新一轮领取按既有候选口径只领「已接受、未完善」条目，不重跑已完善条目（除非走既有的重新接受口径）。
   - 全程除终止与开始两次点击外，不需要人工改 runtime/refine/loop.json。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs","method":"testC06InflightReceiptUnaffected"}
+```
