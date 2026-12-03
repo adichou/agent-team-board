@@ -1324,6 +1324,16 @@ export function i_abortRefineLoop(dataDir) {
   return { ok: true, aborted: true, notice: '任务已终止：停止派发后续项；在途子代理请在对应子代理会话人工停止' };
 }
 
+// 内部：包内协作——重置分析 loop 终止标记（面板「开始新一轮」开出新一轮时调用，BUG-20261204-002）。
+// 形态对齐开发侧 batch.mjs 的 i_loopReset：写入缺省形态（aborted: false + startedAt），abortedAt
+// 一并移除；只由人工显式开新一轮触发，不放 refine next——后台残留调度不得自行解除人工终止。
+export function i_resetRefineLoop(dataDir) {
+  const st = f_readRefineLoopState(dataDir);
+  if (!st.aborted && !st.startedAt) return { ok: true, changed: false };
+  f_saveRefineLoopState(dataDir, { version: 1, aborted: false, startedAt: f_nowIso() });
+  return { ok: true, changed: true };
+}
+
 // 私有：全部 loop 分析运行（排除批次存量），创建时间倒序。
 function f_refineLoopRuns(dataDir) {
   const dir = f_refineRunsDir(dataDir);

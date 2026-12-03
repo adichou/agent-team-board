@@ -33,7 +33,7 @@ import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, 
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
 import { i_assertBetaRebuildable, i_assertPlanVersion, i_betaView, i_completeBeta, i_createBetaAdapter, i_fixBetaCapabilities, i_planVersionOf, i_recoverBeta, i_runBetaPush, i_runStorefront, i_storefrontView, i_syncWhatsNewFromChangelog } from './lib/beta-flow.mjs';
 import { i_layoutState, i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
-import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
+import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_resetRefineLoop, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
 import { i_createSummaryRun, i_finishSummaryRun, i_getSummaryRun, i_latestSummaryRun, i_summaryBrief, i_summaryMarksForVer, i_summaryRunView, i_unfinishedSummaryRuns } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
 import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latestTranslateRun, i_translateBrief, i_translateMarksForVer, i_translateRunView, i_unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
@@ -3075,9 +3075,13 @@ async function f_handleApi(req, res, u, pathname) {
     const body = JSON.parse((await f_readBody(req)) || '{}');
     void body; // REQ-20261201-012：loop 无需创建——body.ids / body.mode 等遗留参数忽略
     // SPEC-02 / SPEC-03：领取即开一轮，不建批次账本；没有可完善候选时提示不进入运行态
+    // BUG-20261204-002：候选非空、确定开出新一轮时清除上一轮终止标记——与开发侧
+    // /api/batch/create 的 i_loopReset 同位置同顺序（先拦截无候选，后重置标记）；
+    // 无候选报错分支保留标记，清除点不放 refine next（后台残留调度不得自行解除人工终止）
     if (!i_refineCandidates(dataDir).length) {
       throw new i_AtbError('当前没有可完善候选：已接受条目均已完善（或尚无已接受条目）');
     }
+    i_resetRefineLoop(dataDir);
     return f_sendJson(res, 200, {
       ok: true,
       created: true,
