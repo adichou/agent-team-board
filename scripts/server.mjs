@@ -26,7 +26,7 @@ import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardDat
 import { i_abortBatch, i_batchBrief, i_batchSummary, i_batchTerminalReason, i_candidateItems, i_continueRun, i_createBatch, i_deleteBatch, i_effectiveCandidates, i_getBatch, i_latestBatch, i_listRuns, i_pauseBatch, i_queueHeadBatch, i_resumeAfterConfirm, i_resumeAfterConfirmCancel, i_retryRun, i_unfinishedBatches } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
-import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
+import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
 import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
@@ -41,6 +41,8 @@ import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latest
 import { i_checkBrief, i_checkRunView, i_createCheckRun, i_latestCheckRun, i_recordCheckDecision, i_supersededCheckDecisionCount, i_unfinishedCheckRuns } from './lib/docs-check-store.mjs';
 // REQ-20261201-007：技能文档检测 + AI 技能核对执行账本（独立锁 skillscheck.lock）。
 import { i_detectSkillDocs, i_latestSkillsCheckRun, i_markSkillsStale, i_recordSkillsDecision, i_skillsCheckView, i_skillsMergeGate, i_startSkillsCheck } from './lib/skills-check-store.mjs';
+// REQ-20261201-006：API 接口文档检测 + AI 查漏补缺执行账本（独立锁 apidocs.lock；初稿生成 / 决断 / 定稿）。
+import { i_apiDocsView, i_buildApiDraftPrompt, i_detectApiDocs, i_finalizeApiDocs, i_latestApiDocsRun, i_recordApiDecision, i_startApiDocs } from './lib/api-docs-store.mjs';
 // REQ-20260922-005：主流开源协议目录（弹框「选择开源协议」静态数据源，含 SPDX 标准文本）。
 import { i_licenseCatalogView } from './lib/license-catalog.mjs';
 // REQ-20260911-010：commit-store（提交规范内核/已提交索引）不再被服务端直接引用——
@@ -1471,6 +1473,16 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     return { docs, check: i_skillsCheckView(i_latestSkillsCheckRun(dir, verId), docs) };
   };
 
+  // REQ-20261201-006：API 接口文档块视图——检测清单 + 该版本最新一轮查漏补缺视图；
+  // 定稿行状态按版本计划 customDocs 里是否已登记对应 KEY 判定（精确大小写 API-export / API-bin）。
+  const apiDocsViewOf = (dir, v) => {
+    const detect = i_detectApiDocs(root);
+    const finalized = i_customDocsOf(v);
+    const finalizedFiles = { 'API-export': 'API-export.md', 'API-bin': 'API-bin.md' };
+    const done = Object.entries(finalizedFiles).filter(([key]) => finalized.includes(key)).map(([, file]) => file);
+    return i_apiDocsView(i_latestApiDocsRun(dir, v.id), detect, { finalizedFiles: done });
+  };
+
   // GET /api/build/publish-plan?id=：五步导航装配（版本号 / 步骤门禁 / 文档状态 / AI 总结与
   // 官网提示词 / 合并影响分析 / 当前分支与主分支 / 发布状态），只读。
   // REQ-20260921-008：新增 docsFlow（八文件四态求值：未总结/正在总结/已总结待审核/已审核）与
@@ -1526,6 +1538,8 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       // REQ-20261201-007：技能及配套文档清单 + AI 技能核对视图（文档与翻译页技能文档块 / 合并步门禁提示）
       skillsDocs: skillsViewOf(dataDir, v.id).docs,
       skillsCheck: skillsViewOf(dataDir, v.id).check,
+      // REQ-20261201-006：API 接口文档块视图（检测清单 + 最新查漏补缺轮 + 定稿状态；初稿不入发布文档清单）
+      apiDocs: apiDocsViewOf(dataDir, v),
       // BUG-20260928-006：官网提示词版本号同源——传入计划 x.y.z version（存量计划无该字段时
       // 由构建函数回退计划编号派生口径），与 versionNumber 展示口径一致（REQ-20260922-006）。
       sitePrompt: config.homepageRepoRoot
@@ -2051,6 +2065,63 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         all: body.all === true,
       });
       return f_sendJson(res, 200, { ok: true, run: i_skillsCheckView(run, i_detectSkillDocs(root)) });
+    });
+  }
+
+  // REQ-20261201-006 API 接口文档查漏补缺启动（独立一轮，独立锁 apidocs.lock）：门禁 = 非
+  // merging + Node 项目 + 检测出至少一类接口文档 + 没有进行中的轮次；先生成初稿（覆盖旧稿）
+  // 再返回 runId + 提示词（与 atb apidocs start 同一份），前端复制给 AI Agent 执行。
+  if (req.method === 'POST' && pathname === '/api/build/docs-api/start') {
+    return runPost(async (body) => {
+      const board = requireBoard();
+      const v = i_readVersion(board, body.id);
+      const started = await i_startApiDocs(root, board, { v, owner: 'apidocs', atbPath: `node ${JSON.stringify(ATB_CLI)}` });
+      return f_sendJson(res, 200, { ok: true, runId: started.run.runId, prompt: started.prompt, run: apiDocsViewOf(board, v) });
+    });
+  }
+
+  // REQ-20261201-006 API 查漏补缺差异决断落库：接受 / 拒绝逐条持久化（all=true 为「全部采纳
+  // 建议」）。校验：run 属本版本、已收尾（done）、file 在本轮清单、idx 在该文件差异数内、
+  // decision 二值；非法一律 400 不记决断。决断只是记录，不改初稿、不改源码。
+  if (req.method === 'POST' && pathname === '/api/build/docs-api/decision') {
+    return runPost((body) => {
+      const board = requireBoard();
+      const verId = String(body.id || '');
+      const v = i_readVersion(board, verId); // 版本不存在 → AtbError → 400
+      const run = i_recordApiDecision(board, {
+        verId,
+        runId: String(body.runId || ''),
+        file: String(body.file || ''),
+        idx: body.idx,
+        decision: String(body.decision || ''),
+        all: body.all === true,
+      });
+      return f_sendJson(res, 200, { ok: true, run: apiDocsViewOf(board, v) });
+    });
+  }
+
+  // REQ-20261201-006 改稿提示词生成（有已接受差异且全部决断后）：返回提示词，前端复制给 AI
+  // 按确认的方案直接改运行目录里的初稿；看板不做机械替换。
+  if (req.method === 'POST' && pathname === '/api/build/docs-api/draft-prompt') {
+    return runPost((body) => {
+      const board = requireBoard();
+      const v = i_readVersion(board, body.id);
+      const latest = i_latestApiDocsRun(board, v.id);
+      const prompt = i_buildApiDraftPrompt(root, board, { verId: v.id, runId: String(body.runId || (latest ? latest.runId : '')) });
+      return f_sendJson(res, 200, { ok: true, prompt });
+    });
+  }
+
+  // REQ-20261201-006 定稿：把运行目录里改好的初稿写入项目根并登记进版本计划 customDocs
+  //（KEY 精确大小写 API-export / API-bin，语言变体由既有展开与翻译机制接管）；防重复登记
+  //（已登记 400「已加入发布文档」）；成功返回最新 apiDocs 视图与版本记录，前端联动文件列表。
+  if (req.method === 'POST' && pathname === '/api/build/docs-api/finalize') {
+    return runPost((body) => {
+      const board = requireBoard();
+      // 定稿结果（customDocs 清单）必须落盘：经 i_mutateVersion 读改写整份 version.json，
+      // 否则刷新后 finalizedFiles 丢失、行状态与按钮回退（BUG 口径：定稿持久化）。
+      const v = i_mutateVersion(board, body.id, (vv) => i_finalizeApiDocs(root, board, { v: vv, by: 'board' }));
+      return f_sendJson(res, 200, { ok: true, customDocs: i_customDocsOf(v), version: v, docs: i_evaluateDocsState(v, docReadFile), docsFlow: docsFlowOf(board, v), apiDocs: apiDocsViewOf(board, v) });
     });
   }
 

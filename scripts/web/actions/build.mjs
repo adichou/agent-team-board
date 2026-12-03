@@ -1671,6 +1671,160 @@ function f_createBuildActions(components) {
     return decideSkillsSuggestion(null, null, null, true);
   }
 
+  // REQ-20261201-006 API 接口文档块控制模型（纯函数）：检测清单行（带状态）、最新一轮视图、
+  // 待确认计数与按钮可用性。检测不出接口文档 / 非 Node 时块只显示空态说明、没有查漏补缺按钮。
+  function apiDocsControls(pf) {
+    const plan = pf?.plan || null;
+    const api = plan?.apiDocs || null;
+    const files = Array.isArray(api?.files) ? api.files : [];
+    const phase = api?.phase || null;
+    const detectNote = !api
+      ? ''
+      : api.node === false
+        ? '非 Node 项目，不做接口文档检测'
+        : api.files.length === 2
+          ? '检测到 JS 接口与命令行接口'
+          : (files[0]?.kind === 'JS 接口' ? '仅检测到 JS 接口（scripts/tests/export）' : files[0]?.kind === '命令行' ? '仅检测到命令行接口（scripts/tests/bin）' : '未检测到 scripts/tests/export 与 scripts/tests/bin，不生成接口文档');
+    let disabled = false;
+    let reason = '复制 AI 查漏补缺提示词：先生成初稿再由 AI 只读对比，差异回执到本区，逐条接受或拒绝后定稿';
+    if (phase === 'running') {
+      disabled = true;
+      reason = 'API 文档查漏补缺进行中：提示词已交给 AI Agent，差异经 atb apidocs 逐条回执，本页自动刷新';
+    } else if (pf?.apiBusy) {
+      disabled = true;
+      reason = '正在处理，请稍候';
+    }
+    return {
+      ready: !!plan,
+      hasApi: files.length > 0,
+      files,
+      api,
+      phase,
+      pending: api ? (api.pending || 0) : 0,
+      detectNote,
+      disabled,
+      reason,
+    };
+  }
+
+  // 启动 API 文档查漏补缺（「AI 查漏补缺」与「重试 AI 查漏补缺」同入口）：服务端先生成初稿
+  //（覆盖旧稿）再返回提示词，复制到剪贴板并在 API 块展开预览；空态 / 非 Node / 合并中 /
+  // 已有进行中轮次由服务端 400 给出原因（toast）。
+  async function startApiDocsCheck() {
+    if (blockPublished(selVersion())) return;
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (!pf || pf.phase !== 'ready' || pf.apiBusy || !state.project) return;
+    pf.apiBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/docs-api/start?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `启动失败（${r.status}）`);
+      pf.apiPrompt = { text: data.prompt };
+      pf.plan = { ...(pf.plan || {}), apiDocs: data.run || null };
+      const ok = await copyText(data.prompt);
+      if (ok) toast('✓ API 查漏补缺提示词已复制：初稿已生成，交给 AI Agent 只读对比，差异自动回执到本页');
+      else toast('提示词已生成但复制失败：请在下方提示词文本框中全选（⌘A）并手动复制', true);
+    } catch (e) {
+      toast(`✕ API 查漏补缺启动失败：${e.message}`, true);
+    } finally {
+      pf.apiBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  // 差异决断（接受 / 拒绝单条；all=true 为「全部采纳建议」）：只记录决断，不改初稿、不改源码；
+  // 成功后用服务端视图整体替换（计数 / 状态章 / 行状态同步）。
+  async function decideApiIssue(file, idx, decision, all = false) {
+    if (blockPublished(selVersion())) return;
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    const run = pf?.plan?.apiDocs || null;
+    if (!pf || pf.phase !== 'ready' || pf.apiBusy || !state.project || !run || run.phase !== 'done') return;
+    pf.apiBusy = true;
+    render();
+    try {
+      const body = all
+        ? { id: pf.verId, runId: run.runId, all: true }
+        : { id: pf.verId, runId: run.runId, file, idx, decision };
+      const r = await fetch(`/api/build/docs-api/decision?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `决断失败（${r.status}）`);
+      pf.plan = { ...(pf.plan || {}), apiDocs: data.apiDocs || data.run || null };
+    } catch (e) {
+      toast(`✕ 差异处理失败：${e.message}（初稿与源码未修改，可重试）`, true);
+    } finally {
+      pf.apiBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  async function acceptAllApiIssues() {
+    return decideApiIssue(null, null, null, true);
+  }
+
+  // 改稿提示词（有已接受差异且全部决断后）：服务端按已接受方案生成，复制到剪贴板并展开预览；
+  // AI 按方案直接改运行目录里的初稿，本页不做机械替换。
+  async function generateApiDraftPrompt() {
+    if (blockPublished(selVersion())) return;
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (!pf || pf.phase !== 'ready' || pf.apiBusy || !state.project) return;
+    pf.apiBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/docs-api/draft-prompt?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `生成失败（${r.status}）`);
+      pf.apiPrompt = { text: data.prompt };
+      const ok = await copyText(data.prompt);
+      if (ok) toast('✓ 改稿提示词已复制：交给 AI Agent 按已确认方案只改运行目录里的初稿，改完点「定稿并加入发布文档」');
+      else toast('提示词已生成但复制失败：请在下方提示词文本框中全选（⌘A）并手动复制', true);
+    } catch (e) {
+      toast(`✕ 改稿提示词生成失败：${e.message}`, true);
+    } finally {
+      pf.apiBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  // 定稿：把运行目录里改好的初稿写入项目根并登记为发布文档（含语言变体行）；重复定稿由
+  // 服务端 400「已加入发布文档」兜底。成功后用响应整体替换版本 / 文档状态 / API 视图。
+  async function finalizeApiDocs() {
+    if (blockPublished(selVersion())) return;
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (!pf || pf.phase !== 'ready' || pf.apiBusy || !state.project) return;
+    pf.apiBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/docs-api/finalize?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `定稿失败（${r.status}）`);
+      pf.plan = { ...(pf.plan || {}), apiDocs: data.apiDocs || null, customDocs: data.customDocs || pf.plan?.customDocs, docs: data.docs || pf.plan?.docs, docsFlow: data.docsFlow || pf.plan?.docsFlow };
+      pf.version = data.version || pf.version;
+      toast('✓ 已加入发布文档：接口文档随发布文档流程参与 AI 总结、AI 翻译与人工审核');
+    } catch (e) {
+      toast(`✕ 定稿失败：${e.message}`, true);
+    } finally {
+      pf.apiBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
   async function submitAddDoc() {
     if (blockPublished(selVersion())) return;
     const v = selVersion();
@@ -2199,10 +2353,12 @@ function f_createBuildActions(components) {
     const cus = [];
     const seen = Object.create(null);
     for (const raw of Array.isArray(customDocs) ? customDocs : []) {
-      const k = String(raw ?? '').trim().toUpperCase();
+      // REQ-20261201-006：清单键保留精确大小写（API-export / API-bin），大小写不敏感去重
+      const name = String(raw ?? '').trim();
+      const k = name.toUpperCase();
       if (!k || !/^[A-Z][A-Z0-9_-]*$/.test(k) || k.length > CUSTOM_DOC_KEY_MAX || seen[k]) continue;
       seen[k] = true;
-      ls.forEach((lang, i) => cus.push({ key: k, lang, file: `${k}${i === 0 ? '' : `_${lang}`}.md`, custom: true }));
+      ls.forEach((lang, i) => cus.push({ key: name, lang, file: `${name}${i === 0 ? '' : `_${lang}`}.md`, custom: true }));
     }
     return [
       ...keys.flatMap((key) => ls.map((lang, i) => ({ key, lang, file: `${key}${i === 0 ? '' : `_${lang}`}.md` }))),
@@ -2820,7 +2976,7 @@ function f_createBuildActions(components) {
     const files=flow.files.length?flow.files:docFilesOf(plan?.langs,plan?.customDocs,plan?.guide===true),stateOf=file=>(flow.files.find(f=>f.file===file)||{}).state||'unsummarized';
     // REQ-20261201-008：页签键随包含教程标记展开（带教程计划 GUIDE 页签排在 README 之后）
     const docKeys=plan?.guide===true?['README','GUIDE',...DOC_KEYS.slice(1)]:DOC_KEYS;
-    return {flow,files,pair:files.filter(f=>f.key===key),stateOf,keys:[...docKeys,...DOC_SINGLE_KEYS,...(plan?.customDocs||[]).map(x=>String(x||'').trim().toUpperCase()).filter(Boolean)]};
+    return {flow,files,pair:files.filter(f=>f.key===key),stateOf,keys:[...docKeys,...DOC_SINGLE_KEYS,...(plan?.customDocs||[]).map(x=>String(x||'').trim()).filter(Boolean)]};
   }
   function selectLogRow(hash,{toggle=false}={}) {if(toggle&&state.logSelected===hash){state.logSelected=null;render();return false;}if(state.logSelected===hash)return false;state.logSelected=hash;render();return true;}
   function beginInlineEdit(field) {const v=selVersion();if(!v||blockPublished(v))return;if(v.status==='merging'){toast('版本合并中，暂不可修改',true);return;}state.edit={id:v.id,field};render();}
@@ -3018,6 +3174,12 @@ function f_createBuildActions(components) {
     startSkillsCheck,
     decideSkillsSuggestion,
     acceptAllSkills,
+    apiDocsControls,
+    startApiDocsCheck,
+    decideApiIssue,
+    acceptAllApiIssues,
+    generateApiDraftPrompt,
+    finalizeApiDocs,
     submitAddDoc,
     removeCustomDocFile,
     loadReviewPair,

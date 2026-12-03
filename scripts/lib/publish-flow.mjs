@@ -76,15 +76,19 @@ const f_CUSTOM_DOC_KEY_MAX = 40;
 const CUSTOM_DOC_KEY_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const RESERVED_DOC_KEY_RE = /^(?:README|CHANGELOG|FEATURES|AGENTS|GUIDE|LICENSE)(?:_[A-Za-z]{2,3})?$/;
 
-// 版本记录 v.customDocs 容错读取 + 归一（大写 / 去重保序 / 过滤非法；读取宽容不抛错，
+// 版本记录 v.customDocs 容错读取 + 归一（去空白 / 去重保序 / 过滤非法；读取宽容不抛错，
 // 非法历史数据静默剔除——写入侧 addCustomDoc / normalizeCustomDocName 才是权威校验）。
+// REQ-20261201-006：KEY 保留写入侧的原始大小写——接口文档定稿登记的「API-export」「API-bin」
+// 必须按精确文件名展开为 API-export.md / API-bin.md（_lang 变体同构）；保留名与展开重名核对
+// 用大写形态比（RESERVED 正则与 i_customDocsExpandConflict 口径不变），历史全大写 KEY 读取不变。
 export function i_customDocsOf(v) {
   const raw = v?.customDocs;
   if (!Array.isArray(raw)) return [];
   const out = [];
   for (const x of raw) {
-    const key = String(x ?? '').trim().toUpperCase();
-    if (!CUSTOM_DOC_KEY_RE.test(key) || key.length > f_CUSTOM_DOC_KEY_MAX || RESERVED_DOC_KEY_RE.test(key)) continue;
+    const key = String(x ?? '').trim();
+    const norm = key.toUpperCase();
+    if (!CUSTOM_DOC_KEY_RE.test(norm) || key.length > f_CUSTOM_DOC_KEY_MAX || RESERVED_DOC_KEY_RE.test(norm)) continue;
     if (!out.includes(key)) out.push(key);
   }
   return out;

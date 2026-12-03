@@ -48,6 +48,7 @@ import { i_checkRunView, i_createCheckRun, i_finishCheckRun, i_getCheckRun, i_la
 import { i_readVersion } from './lib/build-store.mjs';
 // REQ-20261201-007：技能文档检测 + AI 技能核对执行账本（独立锁 skillscheck.lock，只读核对项目根 skills/）。
 import { i_addSkillsCheckIssue, i_finishSkillsCheckRun, i_getSkillsCheckRun, i_latestSkillsCheckRun, i_skillsCheckView, i_startSkillsCheck } from './lib/skills-check-store.mjs';
+import { i_addApiDocsIssue, i_buildApiDraftPrompt, i_finalizeApiDocs, i_finishApiDocsRun, i_getApiDocsRun, i_latestApiDocsRun, i_apiDocsShow, i_apiDocsView, i_startApiDocs } from './lib/api-docs-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_hasGuideOf } from './lib/publish-flow.mjs';
 
 const args = liteProcess.argv.slice(2);
@@ -664,6 +665,13 @@ async function f_main() {
 
   if (cmd === 'skillscheck') {
     await f_skillsCheckCmd(rest);
+    return;
+  }
+
+  // ---------- API 接口文档检测与查漏补缺（REQ-20261201-006） ----------
+
+  if (cmd === 'apidocs') {
+    await f_apiDocsCmd(rest);
     return;
   }
 
@@ -1488,6 +1496,109 @@ async function f_skillsCheckCmd(rest) {
   }
 
   f_die(SKILLS_CHECK_USAGE);
+}
+
+// ---------- API 接口文档检测与查漏补缺（REQ-20261201-006）：apidocs 子命令 ----------
+
+const API_DOCS_USAGE = `用法：
+  atb apidocs start --id <BLD-ID> [--by 会话]   生成 API-export.md / API-bin.md 初稿并返回查漏补缺提示词（runId 形如 api-…）
+  atb apidocs issue <RUN-ID> --file <API-export.md|API-bin.md> --type <缺失|多余> --symbol "<接口名或命令名>" --new "<修改方案>" --note "<说明>"
+                                                回执一条差异（缺失 = 代码里有、初稿没有或写错；多余 = 初稿里有、代码里没有或已变）
+  atb apidocs done <RUN-ID> --summary <要点>    收尾回执（差异自动回显看板，供人工逐条接受 / 拒绝）
+  atb apidocs fail <RUN-ID> --reason <短句>     中断回执（看板显示原因并提供重试入口）
+  atb apidocs show <RUN-ID>                     视图（初稿全文 / 差异 / 决断 / 状态；缺省最新 run）
+  atb apidocs finalize --id <BLD-ID>            定稿：初稿写入项目根并登记为发布文档（差异全部决断后才可用）
+（检测：项目根 package.json + scripts/tests/{export,bin} 目录存在性；初稿写在版本运行目录 api-docs/ 下，
+ 不进发布文档清单；独立锁 apidocs.lock，与总结/翻译/校对/技能核对/分析/开发互不占用）`;
+
+async function f_apiDocsCmd(rest) {
+  const [sub, ...subRest] = rest;
+  if (!sub) f_die(API_DOCS_USAGE);
+  const dataDir = i_requireDataDir(cwd);
+  const projectRoot = i_projectRootOfBoard(dataDir);
+
+  if (sub === 'start') {
+    const { opts } = f_parseOpts(subRest, new Set(['id', 'by']));
+    if (!opts.id) f_die('用法：atb apidocs start --id <BLD-ID> [--by 会话]');
+    const v = i_readVersion(dataDir, opts.id);
+    const started = await i_startApiDocs(projectRoot, dataDir, { v, owner: opts.by || 'apidocs', atbPath: 'node scripts/atb.mjs' });
+    const payload = { runId: started.run.runId, verId: v.id, owner: started.run.owner, phase: started.run.phase, prompt: started.prompt };
+    if (jsonOut) { console.log(JSON.stringify(payload)); return; }
+    console.log(`✓ 已生成初稿并启动 API 文档查漏补缺：${started.run.runId}（版本 ${v.id}，独立锁 apidocs.lock）`);
+    console.log('  逐条回执：atb apidocs issue <RUN-ID> --file <API-export.md|API-bin.md> --type <缺失|多余> --symbol "<接口名或命令名>" --new "<修改方案>" --note "<说明>"');
+    console.log('  提示词（复制后在当前项目的 Agent 会话发送）：');
+    console.log('  -----');
+    for (const line of started.prompt.split('\n')) console.log(`  ${line}`);
+    console.log('  -----');
+    return;
+  }
+
+  if (sub === 'issue') {
+    const { pos, opts } = f_parseOpts(subRest, new Set(['file', 'type', 'symbol', 'new', 'note']));
+    const runId = pos[0];
+    if (!runId || !opts.file) f_die('用法：atb apidocs issue <RUN-ID> --file <API-export.md|API-bin.md> --type <缺失|多余> --symbol "<接口名或命令名>" --new "<修改方案>" --note "<说明>"');
+    const run = i_addApiDocsIssue(dataDir, runId, { file: opts.file, type: opts.type, symbol: opts.symbol, new: opts.new, note: opts.note });
+    if (jsonOut) { console.log(JSON.stringify(i_apiDocsView(run))); return; }
+    console.log(`✓ 已回执差异：${opts.file}（${opts.type} · ${opts.symbol}）→ ${run.runId}`);
+    return;
+  }
+
+  if (sub === 'done' || sub === 'fail') {
+    const { pos, opts } = f_parseOpts(subRest, new Set(['summary', 'reason']));
+    const runId = pos[0];
+    if (!runId) f_die(sub === 'done' ? '用法：atb apidocs done <RUN-ID> --summary "<一两句要点>"' : '用法：atb apidocs fail <RUN-ID> --reason "<短句原因>"');
+    const run = sub === 'done'
+      ? i_finishApiDocsRun(dataDir, runId, { result: 'done', summary: opts.summary || '' })
+      : i_finishApiDocsRun(dataDir, runId, { result: 'failed', reason: opts.reason || '' });
+    if (jsonOut) { console.log(JSON.stringify(i_apiDocsView(run))); return; }
+    console.log(sub === 'done'
+      ? `✓ API 文档查漏补缺完成（${run.runId}）：共回执 ${run.issues.length} 条差异，已自动回显到看板「文档与翻译」页，请逐条接受或拒绝`
+      : `✓ API 文档查漏补缺中断（${run.runId}）：${run.reason}；看板提供「重试 AI 查漏补缺」入口`);
+    return;
+  }
+
+  if (sub === 'show') {
+    const { pos } = f_parseOpts(subRest, new Set());
+    const run = pos[0] ? i_getApiDocsRun(dataDir, pos[0]) : i_latestApiDocsRun(dataDir);
+    if (!run) {
+      if (jsonOut) { console.log(JSON.stringify({ run: null })); return; }
+      console.log('（暂无 API 文档查漏补缺执行：看板「文档与翻译」页点「AI 查漏补缺」，或 atb apidocs start --id <BLD-ID>）');
+      return;
+    }
+    const view = i_apiDocsShow(dataDir, run);
+    if (jsonOut) { console.log(JSON.stringify(view)); return; }
+    const PHASE_LABEL = { running: '进行中', done: '已完成', failed: '中断' };
+    console.log(`API 文档查漏补缺 ${run.runId}（版本 ${run.verId}，owner ${run.owner}）：${PHASE_LABEL[run.phase] || run.phase}`);
+    for (const d of view.files) console.log(`  · ${d.file}（${d.kind}）：${d.state}`);
+    for (const x of view.issues) console.log(`  ${x.type} · ${x.file} · ${x.symbol} · ${x.decision || '待处理'}${x.note ? ` · ${x.note}` : ''}`);
+    if (view.reason) console.log(`  原因：${view.reason}`);
+    if (view.summary) console.log(`  要点：${view.summary}`);
+    console.log('  锁：apidocs（独立锁，与 AI 总结 / AI 翻译 / AI 校对 / AI 技能核对 / AI 分析 / AI 开发互不占用）');
+    return;
+  }
+
+  if (sub === 'draft-prompt') {
+    const { opts } = f_parseOpts(subRest, new Set(['id', 'run']));
+    if (!opts.id) f_die('用法：atb apidocs draft-prompt --id <BLD-ID> [--run <RUN-ID>]');
+    const latest = i_latestApiDocsRun(dataDir, opts.id);
+    const runId = opts.run || (latest ? latest.runId : null);
+    if (!runId) f_die('（暂无 API 文档查漏补缺执行：先 atb apidocs start --id <BLD-ID>）');
+    const prompt = i_buildApiDraftPrompt(projectRoot, dataDir, { verId: opts.id, runId });
+    if (jsonOut) { console.log(JSON.stringify({ runId, prompt })); return; }
+    console.log(prompt);
+    return;
+  }
+
+  if (sub === 'finalize') {
+    const { opts } = f_parseOpts(subRest, new Set(['id', 'by']));
+    if (!opts.id) f_die('用法：atb apidocs finalize --id <BLD-ID> [--by 会话]');
+    const v = i_finalizeApiDocs(projectRoot, dataDir, { v: i_readVersion(dataDir, opts.id), by: opts.by || 'apidocs' });
+    if (jsonOut) { console.log(JSON.stringify({ ok: true, customDocs: i_customDocsOf(v) })); return; }
+    console.log(`✓ 接口文档已定稿并加入发布文档：${i_customDocsOf(v).filter((k) => k.startsWith('API-')).join('、')}（语言变体随既有翻译与审核流程）`);
+    return;
+  }
+
+  f_die(API_DOCS_USAGE);
 }
 
 // ---------- 提交索引查询（REQ-20260911-009）：commit 子命令 ----------

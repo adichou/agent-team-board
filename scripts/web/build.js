@@ -1078,6 +1078,27 @@ const ATBBuild = (() => {
     return buildActions().acceptAllSkills(...arguments);
   }
 
+  // REQ-20261201-006 API 接口文档块动作：查漏补缺启动 / 重试 / 改稿提示词 / 单条决断 / 全部采纳 / 定稿
+  function startApiDocsCheck() {
+    return buildActions().startApiDocsCheck(...arguments);
+  }
+
+  function decideApiIssue(file, idx, decision) {
+    return buildActions().decideApiIssue(...arguments);
+  }
+
+  function acceptAllApiIssues() {
+    return buildActions().acceptAllApiIssues(...arguments);
+  }
+
+  function generateApiDraftPrompt() {
+    return buildActions().generateApiDraftPrompt(...arguments);
+  }
+
+  function finalizeApiDocs() {
+    return buildActions().finalizeApiDocs(...arguments);
+  }
+
   // 弹框触发条件：当前版本文档清单里 LICENSE.md（单文件类，002 A1 口径）状态 = 未编写
   //（在盘（待审核 / 已审核）不弹框，用户改协议 = 审查对话框人工编辑，不走快捷入口）。
   function licenseGuardNeeded() {
@@ -2440,6 +2461,87 @@ ${langsField}
           ${skcPromptBox}
           ${skcBodyHtml}
         </section>`;
+    // REQ-20261201-006 API 接口文档块（技能块下方、提交门禁条上方）：上半检测清单（两行接口
+    // 文档 + 检测摘要 + 待确认计数 + 查漏补缺按钮），下半运行状态与差异卡。空态 / 非 Node 只显示
+    // 说明、没有按钮；接口文档不进发布文档文件列表与计数。
+    const api = buildActions().apiDocsControls(pf);
+    const apiRun = api.api;
+    const apiPhase = api.phase;
+    const apiStartBtn = api.hasApi
+      ? `<button type="button" class="btn small" data-pf-apidocs${api.disabled ? ' aria-disabled="true"' : ''} title="${i_esc(api.reason)}">${apiPhase === 'running' ? '对比中' : 'AI 查漏补缺'}</button>`
+      : '';
+    const apiRowsHtml = api.hasApi
+      ? api.files.map((d) => `
+            <li class="bld-api-row">
+              <span class="bld-api-name" data-i18n-skip>${i_esc(d.file)}</span>
+              <span class="bld-api-kind" data-i18n-skip>${i_esc(d.kind)}</span>
+              <span class="bld-api-state">${i_esc(d.state || '初稿未生成')}</span>
+            </li>`).join('')
+      : '';
+    const apiCountHtml = apiRun
+      ? `<span class="bld-docs-api-count${api.pending ? '' : ' ok'}" title="还没接受或拒绝的差异数：全部决断后可定稿">待确认 ${api.pending} 处</span>`
+      : '';
+    const apiCardsHtml = (apiRun?.issues || []).map((x) => {
+      const dec = x.decision || null;
+      const busy = pf.apiBusy ? ' disabled' : '';
+      const acts = dec
+        ? `<span class="st ${dec === 'accepted' ? 'st-ok' : 'st-mute'} bld-api-state-chip"><i class="st-ico" aria-hidden="true">${dec === 'accepted' ? '✔' : '○'}</i>${dec === 'accepted' ? '已接受' : '已拒绝'}</span>`
+        : `<button type="button" class="btn small primary" data-api-accept="${i_esc(`${x.file}|${x.idx}`)}"${apiPhase === 'done' ? busy : ' disabled'} title="记录为接受：改稿提示词按这条方案给出（现在不改初稿）">接受</button>
+           <button type="button" class="btn small" data-api-reject="${i_esc(`${x.file}|${x.idx}`)}"${apiPhase === 'done' ? busy : ' disabled'} title="记录为拒绝：初稿保持原样">拒绝</button>`;
+      return `
+            <li class="bld-api-issue">
+              <div class="bld-api-issue-head">
+                <span class="bld-api-type">${i_esc(x.type)}</span>
+                <code class="bld-api-symbol" data-i18n-skip>${i_esc(x.symbol)}</code>
+                <span class="muted small" data-i18n-skip>${i_esc(x.file)}</span>
+              </div>
+              ${x.note ? `<p class="muted small" data-i18n-skip>${i_esc(x.note)}</p>` : ''}
+              <p class="small" data-i18n-skip>方案：${i_esc(x.new)}</p>
+              <div class="bld-api-acts">${acts}</div>
+            </li>`;
+    }).join('');
+    const apiStatusHtml = (() => {
+      if (!apiRun || !apiPhase) return api.hasApi ? '<p class="muted small bld-api-status" role="status">初稿未生成：点击「AI 查漏补缺」生成初稿并复制提示词，差异自动回执到本区</p>' : '';
+      if (apiPhase === 'running') {
+        return `<p class="small bld-api-status" role="status"><span>API 文档查漏补缺进行中 · 已回执 ${(apiRun.issues || []).length} 条差异</span>${apiCountHtml}</p>`;
+      }
+      if (apiPhase === 'failed') {
+        return `<p class="rel-form-err small bld-api-status" role="alert">API 文档查漏补缺中断：${i_esc(apiRun.reason || '未知原因')}——已回执的差异保留，可重试新一轮。</p>
+          <p class="bld-api-status"><button type="button" class="btn small" data-api-retry title="重新生成初稿并复制查漏补缺提示词（新一轮覆盖旧结论，上一轮的接受 / 拒绝不带入）">重试 AI 查漏补缺</button>${apiCountHtml}</p>`;
+      }
+      // 定稿后（检测出的接口文件都已登记进发布文档清单）不再提供决断 / 定稿操作，只展示状态
+      const finalizedFiles = Array.isArray(apiRun.finalizedFiles) ? apiRun.finalizedFiles : [];
+      const allFinalized = api.hasApi && api.files.every((x) => finalizedFiles.includes(x.file));
+      if (allFinalized) {
+        return `<p class="small bld-api-status ok" role="status">接口文档已加入发布文档：随发布文档流程参与 AI 总结、AI 翻译与人工审核</p>`;
+      }
+      const allDone = (apiRun.issues || []).every((x) => x.decision);
+      const hasAccepted = (apiRun.issues || []).some((x) => x.decision === 'accepted');
+      const finalizeBtn = allDone && api.pending === 0
+        ? `<button type="button" class="btn small primary" data-api-finalize title="把改好的初稿写入项目根并登记为发布文档（语言变体随既有翻译与审核流程）">定稿并加入发布文档</button>`
+        : '';
+      const draftBtn = allDone && api.pending === 0 && hasAccepted
+        ? `<button type="button" class="btn small" data-api-draft-prompt title="按已接受的差异方案生成改稿提示词，交给 AI 只改运行目录里的初稿">生成改稿提示词</button>`
+        : '';
+      const acceptAllBtn = api.pending > 0 ? `<button type="button" class="btn small" data-api-accept-all title="把剩余未决断的差异全部记为接受（不改变初稿与源码）">全部采纳建议</button>` : '';
+      return `<p class="small bld-api-status" role="status"><span>API 文档查漏补缺已完成${api.pending ? '' : '：差异已全部决断'}</span>${apiCountHtml}</p>
+        <p class="bld-api-status">${draftBtn}${acceptAllBtn}${finalizeBtn}</p>`;
+    })();
+    const apiPromptBox = pf.apiPrompt
+      ? `<details class="bld-docs-prompt-box">
+          <summary>API 查漏补缺提示词（已复制到剪贴板，交给 AI Agent 执行；差异经 atb apidocs 逐条回执，本页自动刷新）</summary>
+          <textarea class="bld-docs-prompt" rows="7" readonly>${i_esc(pf.apiPrompt.text || '')}</textarea>
+          <p><button type="button" class="btn small" data-pf-copy-apiprompt>复制提示词</button></p>
+        </details>`
+      : '';
+    const apiBlockHtml = `
+        <section class="bld-docs-api" aria-label="API 接口文档">
+          <div class="bld-skills-head"><span class="bld-skills-title">API 接口文档<span class="muted small bld-api-detect"> · ${i_esc(api.detectNote || (api.hasApi ? '检测到接口文档' : '未检测到接口文档'))}</span></span>${apiStartBtn}</div>
+          ${apiRowsHtml ? `<ul class="bld-api-list">${apiRowsHtml}</ul>` : `<p class="muted small bld-api-status" role="status">${api.ready && !api.hasApi ? i_esc(api.detectNote || '未检测到 scripts/tests/export 与 scripts/tests/bin，不生成接口文档') : ''}</p>`}
+          ${apiStatusHtml}
+          ${apiPromptBox}
+          ${apiCardsHtml ? `<ul class="bld-api-issues">${apiCardsHtml}</ul>` : ''}
+        </section>`;
     const chkPanelHtml = `
         <aside class="bld-docs-chk" aria-label="校对建议">
           <div class="bld-docs-chk-head">
@@ -2474,6 +2576,7 @@ ${langsField}
         ${chkPanelHtml}
         </div>
         ${skillsBlockHtml}
+        ${apiBlockHtml}
         ${gateBar}
         ${pf.commitMsg ? `<p class="small" role="status">${i_esc(pf.commitMsg)}</p>` : ''}
         ${docs.overall !== 'committed' && (docs.reasons || []).length && !flowEval.canCommit ? `<p class="muted small">${docs.reasons.map((x) => i_esc(x)).join('；')}</p>` : ''}
@@ -3930,6 +4033,24 @@ ${langsField}
       });
     }
     q('[data-skc-accept-all]')?.addEventListener('click', () => acceptAllSkills());
+    // REQ-20261201-006 API 接口文档块：查漏补缺启动 / 重试 / 改稿提示词 / 定稿 / 单条接受拒绝 / 全部采纳
+    q('[data-pf-apidocs]')?.addEventListener('click', startApiDocsCheck);
+    q('[data-api-retry]')?.addEventListener('click', startApiDocsCheck);
+    q('[data-api-draft-prompt]')?.addEventListener('click', generateApiDraftPrompt);
+    q('[data-api-finalize]')?.addEventListener('click', finalizeApiDocs);
+    q('[data-api-accept-all]')?.addEventListener('click', () => acceptAllApiIssues());
+    for (const i_el of view.querySelectorAll('[data-api-accept]')) {
+      i_el.addEventListener('click', () => {
+        const [file, idx] = String(i_el.dataset.apiAccept || '').split('|');
+        decideApiIssue(file, parseInt(idx, 10), 'accepted');
+      });
+    }
+    for (const i_el of view.querySelectorAll('[data-api-reject]')) {
+      i_el.addEventListener('click', () => {
+        const [file, idx] = String(i_el.dataset.apiReject || '').split('|');
+        decideApiIssue(file, parseInt(idx, 10), 'rejected');
+      });
+    }
     // REQ-20260924-006 五步条新增入口：② 二次编辑（默认语言单语言弹窗）与 ③ AI 校对（直接启动）
     q('[data-pf-edit]')?.addEventListener('click', () => openSecondaryEdit());
     q('[data-pf-proofstep]')?.addEventListener('click', startProofread);
