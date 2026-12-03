@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261202-033 代码检视报告摘要区修复演示</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --line: #e3e6ea; --text: #1f2328; --muted: #6a737d;
+    --ok: #1a7f37; --mid: #9a6700; --warn: #cf222e; --accent: #0969da;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar button { font: inherit; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); cursor: pointer; }
+  .toolbar button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .note { background: #fff8c6; border: 1px solid #d4a72c66; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; }
+  .summary { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; max-width: 760px; }
+  .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .head h4 { margin: 0; font-size: 14px; }
+  .btn { font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fafbfc; cursor: pointer; }
+  .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn[disabled] { opacity: .55; cursor: not-allowed; }
+  .meta { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+  .block-title { font-weight: 600; margin: 10px 0 6px; font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-top: 1px solid var(--line); }
+  .row .label { min-width: 110px; }
+  .row .count { color: var(--muted); }
+  .row .extra { color: var(--warn); }
+  .row .extra.muted-note { color: var(--muted); }
+  .overlay { position: fixed; inset: 0; background: rgba(129,139,152,.45); display: none; align-items: center; justify-content: center; z-index: 10; }
+  .overlay.show { display: flex; }
+  .modal { background: var(--card); border-radius: 10px; width: min(720px, 92vw); max-height: 82vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,.2); }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .close { border: 0; background: none; font-size: 15px; cursor: pointer; color: var(--muted); }
+  .modal-body { padding: 12px 16px; overflow: auto; }
+  .tips-warn { background: #ffebe9; border: 1px solid #ff818266; color: var(--warn); border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; }
+  .split { display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px; }
+  .pane { border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-height: 220px; }
+  .commit { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; }
+  .commit-toggle { display: flex; gap: 8px; align-items: center; width: 100%; padding: 7px 9px; border: 0; background: none; font: inherit; cursor: pointer; text-align: left; }
+  .commit-toggle .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+  .caret { color: var(--muted); }
+  .commit-body { padding: 4px 10px 8px 26px; border-top: 1px dashed var(--line); }
+  .dir { color: var(--muted); font-size: 12px; margin: 6px 0 2px; }
+  .file-btn { display: flex; gap: 8px; align-items: center; width: 100%; padding: 4px 6px; border: 1px solid transparent; border-radius: 6px; background: none; font: inherit; cursor: pointer; text-align: left; }
+  .file-btn:hover, .file-btn.active { background: #ddf4ff; }
+  .status { margin-left: auto; font-size: 12px; }
+  .status.ok { color: var(--ok); } .status.mid { color: var(--mid); } .status.warn { color: var(--warn); }
+  .region-title { font-weight: 600; font-size: 13px; margin: 8px 0 4px; }
+  .dv { background: #f6f8fa; border-radius: 6px; padding: 6px 8px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .dv-line { white-space: pre-wrap; }
+  .dv-line.add { color: var(--ok); } .dv-line.del { color: var(--warn); } .dv-line.note { color: var(--muted); }
+  .legend { color: var(--muted); font-size: 12px; margin-top: 14px; max-width: 760px; }
+  .legend b { color: var(--text); }
+</style>
+</head>
+<body>
+  <h1>代码检视报告摘要区 — 修复后交互演示（BUG-20261202-033）</h1>
+  <p class="sub">单文件演示，无外网依赖。用「修复前 / 修复后」切换对照三类改动：摘要区去重复按钮、测试行与其他三行同模板、详情弹层顶部收敛 AI 口径说明。</p>
+
+  <div class="toolbar">
+    <button id="btnFixed" class="on" type="button">修复后（本单预期）</button>
+    <button id="btnBefore" type="button">修复前（现状对照）</button>
+    <button id="btnHistorical" type="button" class="on">基线缺失条目</button>
+    <button id="btnBaseline" type="button">基线可用条目</button>
+  </div>
+  <div class="note" id="scenarioNote">当前场景：历史条目缺开发基线（登记截图的形态）。修复前测试行带「（按文件）· 用例总数 · 无法准确区分 AI 开发后变更」长尾，弹层顶部有 ⚠ 多段说明；修复后与其他三行同模板、弹层顶部收敛。</div>
+
+  <div class="summary">
+    <div class="head">
+      <h4>代码检视报告摘要</h4>
+      <span id="headSlot"><!-- 修复前：这里会多出一个「代码检视」按钮；修复后无按钮 --></span>
+    </div>
+    <p class="meta" id="meta">检视报告生成时间：12-02 15:30</p>
+    <div class="block-title">关键代码变更</div>
+    <div id="rows"></div>
+  </div>
+
+  <p class="legend"><b>对应预期：</b>EXPECT-01 摘要区头部不再有第二个「代码检视」按钮（生成入口只保留基本信息一处，下方灰色按钮代表基本信息入口）；EXPECT-02 测试行与其他三行统一为「新增 N · 修改 M · 删除 K」，行上不再有（按文件）/用例总数/AI 开发后变更等段；EXPECT-03 测试行「详情」弹层顶部不再出现 AI 口径说明，逐笔内容照常。落盘报告与「测试用例覆盖率」块的用例统计不受影响。</p>
+
+  <div class="overlay" id="overlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="测试用例变更 · 变更明细">
+      <div class="modal-head"><span id="modalTitle">测试用例变更 · 变更明细</span><button class="close" id="btnClose" type="button" title="关闭">✕</button></div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  var fixed = true;       // 修复后 / 修复前
+  var historical = true;  // 基线缺失 / 基线可用
+  var rowsHost = document.getElementById('rows');
+  var headSlot = document.getElementById('headSlot');
+  var note = document.getElementById('scenarioNote');
+
+  var ROWS = [
+    { label: '配置变更', counts: '新增 0 · 修改 0 · 删除 0', tips: true },
+    { label: '测试用例变更', counts: '新增 1 · 修改 0 · 删除 0', tips: true, tests: true },
+    { label: '公开接口变更', counts: '新增 0 · 修改 1 · 删除 0', tips: true },
+    { label: '需求说明文档变更', counts: '新增 2 · 修改 4 · 删除 0', tips: true },
+  ];
+
+  function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function renderRows() {
+    rowsHost.innerHTML = ROWS.map(function (r) {
+      var extra = '';
+      if (!fixed && r.tests) {
+        extra = historical
+          ? ' <span class="extra" title="文件数为 Git 提交口径">· 无法准确区分 AI 开发后变更：开发中途退回已计划后重新认领</span>'
+          : ' <span class="extra muted-note" title="文件数为 Git 提交口径">· 用例总数 2 · AI 开发后变更：新增 0 · 修改 1 · 删除 0</span>';
+        if (historical) extra += ' <span class="extra muted-note">（按文件）· 用例总数 2</span>';
+        else extra = ' <span class="extra muted-note">（按文件）</span>' + extra;
+      }
+      return '<div class="row"><span class="label">' + esc(r.label) + '</span><span class="count">· ' + esc(r.counts) + '</span>' + extra +
+        (r.tips ? '<button class="btn" type="button" data-tips="' + esc(r.label) + '">详情</button>' : '') + '</div>';
+    }).join('');
+    headSlot.innerHTML = fixed ? '' : '<button class="btn" type="button" title="代码检视（生成评审报告）">代码检视</button>';
+    Array.prototype.forEach.call(rowsHost.querySelectorAll('[data-tips="测试用例变更"]'), function (b) {
+      b.addEventListener('click', openModal);
+    });
+  }
+
+  function openModal() {
+    var warn = (!fixed && historical)
+      ? '<div class="tips-warn">⚠ 无法准确区分 AI 开发后变更 <span>—— 缺少开发开始基线：</span><span> 该条目本轮 AI 开发开始时没有留存测试文件内容（历史条目，或认领时留存失败）。</span><span> 下列文件数与用例标题按 Git 提交统计，不等于 AI 开发新增。</span></div>'
+      : '';
+    document.getElementById('modalBody').innerHTML = warn +
+      '<div class="split">' +
+        '<div class="pane">' +
+          '<div class="commit"><button class="commit-toggle" type="button"><span class="caret">▾</span><span class="dot"></span><span><b>8eca5a5</b> test: 人工维护测试 REQ-…</span></button>' +
+            '<div class="commit-body"><div class="dir">scripts/tests</div>' +
+              '<button class="file-btn active" type="button"><span>analysis.test.mjs</span><span class="status ok">新增</span></button>' +
+            '</div></div>' +
+        '</div>' +
+        '<div class="pane">' +
+          '<div><span><b>scripts/tests/analysis.test.mjs</b><span class="count">（用例 +2 −0 · 行 +4 −0） · 8eca5a5</span></span><button class="btn" type="button">复制</button></div>' +
+          '<div class="region-title">用例明细</div>' +
+          '<div class="dv"><div class="dv-line note">新增：分析用例甲</div><div class="dv-line note">新增：分析用例乙</div></div>' +
+          '<div class="region-title">代码变更（相对上一笔）</div>' +
+          '<div class="dv"><div class="dv-line add">+ import { test } from "node:test";</div><div class="dv-line add">+ test("分析用例甲", function caseAlpha() { … });</div></div>' +
+        '</div>' +
+      '</div>';
+    document.getElementById('overlay').classList.add('show');
+  }
+
+  function syncNote() {
+    var mode = (fixed ? '修复后' : '修复前') + ' + ' + (historical ? '基线缺失条目' : '基线可用条目');
+    var text;
+    if (fixed && historical) text = '当前场景：' + mode + '。测试行与其他三行同模板；弹层顶部不再有 ⚠ AI 口径说明。';
+    else if (fixed && !historical) text = '当前场景：' + mode + '。测试行同模板；基线可用时修复前行尾为「（按文件）· 用例总数 · AI 开发后变更」，修复后同样只留统一模板。';
+    else if (!fixed && historical) text = '当前场景：' + mode + '（登记截图形态）。测试行长尾溢出，摘要区头部多一个「代码检视」按钮，弹层顶部有 ⚠ 多段说明。';
+    else text = '当前场景：' + mode + '。测试行带「（按文件）· 用例总数 · AI 开发后变更」长尾，摘要区头部多一个按钮。';
+    note.textContent = text;
+  }
+
+  // 按钮组：点击即设置对应值（fixed=true 表示修复后；historical=true 表示基线缺失）。
+  document.getElementById('btnFixed').addEventListener('click', function () { fixed = true; toggle(this, document.getElementById('btnBefore')); renderRows(); syncNote(); });
+  document.getElementById('btnBefore').addEventListener('click', function () { fixed = false; toggle(this, document.getElementById('btnFixed')); renderRows(); syncNote(); });
+  document.getElementById('btnHistorical').addEventListener('click', function () { historical = true; toggle(this, document.getElementById('btnBaseline')); renderRows(); syncNote(); });
+  document.getElementById('btnBaseline').addEventListener('click', function () { historical = false; toggle(this, document.getElementById('btnHistorical')); renderRows(); syncNote(); });
+  function toggle(on, off) { on.classList.add('on'); off.classList.remove('on'); }
+
+  document.getElementById('btnClose').addEventListener('click', function () { document.getElementById('overlay').classList.remove('show'); });
+  document.getElementById('overlay').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('show'); });
+
+  renderRows(); syncNote();
+})();
+</script>
+</body>
+</html>
