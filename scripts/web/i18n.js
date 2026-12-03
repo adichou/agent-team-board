@@ -672,6 +672,16 @@ const EN = {
   '已加入本轮重试队列': 'Added to this round\'s retry queue',
   '已加载设置': 'Settings loaded',
   '已加载设置（未配置，按默认生效）': 'Settings loaded (unset; defaults apply)',
+  // REQ-20261203-001 任务设置「测试运行器」分区与用例卡「运行整个文件」操作
+  '测试运行器': 'Test runners',
+  '自动推断不出测试位置时，按此处声明执行。': 'When test locations cannot be inferred automatically, the declarations below apply.',
+  '测试目录（每行一个仓库根相对路径）': 'Test directories (one repo-relative path per line)',
+  'Swift target（可选，逗号分隔）': 'Swift targets (optional, comma-separated)',
+  'scheme（可选）': 'Scheme (optional)',
+  'destination（可选）': 'Destination (optional)',
+  'Python 命令': 'Python command',
+  '已保存测试运行器设置': 'Test runner settings saved',
+  '运行整个文件': 'Run whole file',
   '已取消，项目列表未变更。': 'Cancelled; the project list is unchanged.',
   // BUG-20260916-003 任务面板处理记录：已取消的受阻回执标注（'已取消' 通用词条另有收录）
   '已取消（随条目完成关闭）': 'Canceled (closed with item completion)',

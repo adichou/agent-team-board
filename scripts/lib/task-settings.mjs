@@ -276,6 +276,66 @@ function f_defaultDevelopmentTesting() {
 
 const f_cloneDevelopmentTesting = (dt) => JSON.parse(JSON.stringify(dt));
 
+// REQ-20261203-001 测试运行器分区（testing）：自动推断不出测试位置时，按项目声明执行复验。
+//   testing: { testDirs: ['Tests/AppTests', ...],          // 测试目录（仓库根相对路径，收口分组与复验范围共用）
+//              swiftTargets: ['AppTests', ...],            // Swift 测试 target（数组）
+//              scheme: '', destination: '', pythonCommand: 'python3' }
+const TESTING_FIELD_MAX = { scheme: 120, destination: 200, pythonCommand: 120 };
+const TESTING_LIST_MAX = 50;
+
+function f_defaultTesting() {
+  return { testDirs: [], swiftTargets: [], scheme: '', destination: '', pythonCommand: 'python3' };
+}
+
+// 列表字段归一：只保留非空字符串并去首尾空白，截断到上限。
+function f_normalizeStringList(list) {
+  return Array.isArray(list)
+    ? list.filter((d) => typeof d === 'string' && d.trim()).map((d) => d.trim()).slice(0, TESTING_LIST_MAX)
+    : [];
+}
+
+// 宽松读归一：非法 / 缺失形态回落默认（与 agents / refine 读取口径一致）；testDirs /
+// swiftTargets 是字符串数组，其余字符串字段截断到上限。
+function f_normalizeTesting(saved) {
+  const out = f_defaultTesting();
+  const t = saved && typeof saved.testing === 'object' && !Array.isArray(saved.testing) ? saved.testing : null;
+  if (!t) return out;
+  out.testDirs = f_normalizeStringList(t.testDirs);
+  out.swiftTargets = f_normalizeStringList(t.swiftTargets);
+  for (const [field, max] of Object.entries(TESTING_FIELD_MAX)) {
+    if (typeof t[field] === 'string' && t[field].trim()) out[field] = t[field].trim().slice(0, max);
+  }
+  return out;
+}
+
+// testing 保存（REQ-20261203-001）：子键可局部提交（缺省保値）；testDirs / swiftTargets 必须是
+// 字符串数组，其余字段必须是字符串（显式空串视为清除）；非法值整体拒绝（不产生半截配置）。
+function f_applyTestingPatch(cur, patchTesting) {
+  if (!patchTesting || typeof patchTesting !== 'object' || Array.isArray(patchTesting)) {
+    throw new i_AtbError('testing 必须是对象');
+  }
+  const merged = { ...f_defaultTesting(), ...(cur.testing || {}) };
+  for (const field of ['testDirs', 'swiftTargets']) {
+    if (patchTesting[field] === undefined) continue;
+    if (!Array.isArray(patchTesting[field])) throw new i_AtbError(`testing.${field} 必须是字符串数组，得到：${JSON.stringify(patchTesting[field])}`);
+    const bad = patchTesting[field].filter((d) => typeof d !== 'string');
+    if (bad.length) throw new i_AtbError(`testing.${field} 只能包含字符串，得到：${JSON.stringify(bad)}`);
+    merged[field] = f_normalizeStringList(patchTesting[field]);
+  }
+  for (const field of Object.keys(TESTING_FIELD_MAX)) {
+    if (patchTesting[field] === undefined) continue;
+    if (typeof patchTesting[field] !== 'string') {
+      throw new i_AtbError(`testing.${field} 必须是字符串，得到：${JSON.stringify(patchTesting[field])}`);
+    }
+    const value = patchTesting[field].trim();
+    if ([...value].length > TESTING_FIELD_MAX[field]) {
+      throw new i_AtbError(`testing.${field} 不能超过 ${TESTING_FIELD_MAX[field]} 字符`);
+    }
+    merged[field] = value;
+  }
+  cur.testing = f_normalizeTesting({ testing: merged });
+}
+
 // 宽松读归一：非法/缺失形态一律回落关闭与默认（与 agents/models/refine 读取口径一致）。
 function f_normalizeDevelopmentTesting(saved) {
   const out = f_defaultDevelopmentTesting();
@@ -372,6 +432,9 @@ function f_defaultSettings() {
     // REQ-20261007-001：三组独立开关默认全关（口径见 defaultDevelopmentTesting / applyQualityPatch）
     quality: { enforceChangedBranch100: false },
     developmentTesting: f_defaultDevelopmentTesting(),
+    // REQ-20261203-001：测试运行器分区默认形态（未配置时 testDirs / swiftTargets 为空、
+    // Python 命令缺省 python3——复验与收口分组退回 scripts/tests/ 单前缀口径）
+    testing: f_defaultTesting(),
   };
 }
 
@@ -422,6 +485,8 @@ export function i_loadTaskSettings(dataDir) {
     out.quality.enforceChangedBranch100 = true;
   }
   out.developmentTesting = f_normalizeDevelopmentTesting(saved);
+  // REQ-20261203-001：testing 分区归一读（未知形态回默认；声明目录供收口分组与复验消费）
+  out.testing = f_normalizeTesting(saved);
   // 未知分区（如过渡期残留的 commit / eslint / litenvi，随 REQ-20261031-001 去配置化下线）
   // 按既有口径忽略：读取不透出、保存不写回
   return out;
@@ -445,6 +510,8 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
     // REQ-20261007-001：三组独立开关随既有分区一并保値（合并保存不丢字段）
     quality: { ...cur.quality },
     developmentTesting: f_cloneDevelopmentTesting(cur.developmentTesting),
+    // REQ-20261203-001：测试运行器分区随既有分区一并保値（合并保存不丢字段）
+    testing: f_normalizeTesting({ testing: cur.testing }),
   };
   if (patch.agents !== undefined) {
     if (!patch.agents || typeof patch.agents !== 'object') throw new i_AtbError('agents 必须是对象');
@@ -508,6 +575,8 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
   // REQ-20261007-001：quality / developmentTesting 局部保存（缺省保値；非法整体拒绝见两个 apply 函数）
   if (patch.quality !== undefined) f_applyQualityPatch(next, patch.quality);
   if (patch.developmentTesting !== undefined) f_applyDevelopmentTestingPatch(next, patch.developmentTesting);
+  // REQ-20261203-001：testing 局部保存（缺省保値；非法整体拒绝见 f_applyTestingPatch）
+  if (patch.testing !== undefined) f_applyTestingPatch(next, patch.testing);
   fs.mkdirSync(path.dirname(f_taskSettingsPath(dataDir)), { recursive: true });
   i_writeJsonAtomic(f_taskSettingsPath(dataDir), next);
   return next;

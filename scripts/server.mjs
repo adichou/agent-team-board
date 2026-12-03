@@ -2441,8 +2441,10 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
         // REQ-20261101-001：测试用例逐条上报（节流落任务账本 testProgress）
         onTestCase: testProgress.onTestCase,
         // REQ-20261110-002：只跑本单涉及用例——确认闭环现算的测试文件列表经 testFiles 透传
-        // （直连 node --test <文件…>，不再执行 npm test 全量；无涉及用例时执行器自行 skipped）
+        // （执行器按文件类型分组选运行器；无涉及用例时执行器自行 skipped）
         testFiles,
+        // REQ-20261203-001：Python 运行命令取项目任务设置声明（缺省 python3）
+        pythonCommand: i_loadTaskSettings(dataDir).testing.pythonCommand,
       });
       const onStage = (stage) => touch({ stage });
       let r;
@@ -2983,6 +2985,9 @@ async function f_handleApi(req, res, u, pathname) {
     // 旧客户端传入的 litenvi 键由保存层忽略，不再落盘。
     const settings = i_saveTaskSettings(dataDir, {
       refine: body.refine ?? undefined,
+      // REQ-20261203-001：测试运行器分区（声明测试目录 / Swift target / scheme / destination /
+      // Python 命令）——省略时保留既有值，非法值由保存层整体拒绝
+      testing: body.testing ?? undefined,
     });
     return f_sendJson(res, 200, { ok: true, settings });
   }

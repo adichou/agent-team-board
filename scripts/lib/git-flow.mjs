@@ -37,7 +37,8 @@ import {
   i_releaseLock,
 } from './core-base.mjs';
 import {
-  i_TEST_PATH_PREFIX,
+  i_isTestPath,
+  i_declaredTestDirs,
   i_validateCommitSubject,
   i_itemCommittedInGit,
   i_committedItemIndex,
@@ -1160,7 +1161,8 @@ export function i_autoCommitForRun({ dataDir, projectRoot, run }) {
         if (lineageSet.has(p)) pendingManual.push(p);
         continue; // 看板外路径只认快照差集（同条目历史 run 遗留例外见上）
       }
-      if (p.startsWith(i_TEST_PATH_PREFIX)) groups.test.push(p);
+      // REQ-20261203-001：测试组判定与复验同口径——scripts/tests/ 前缀或项目声明 testDirs 目录
+      if (i_isTestPath(p, i_declaredTestDirs(projectRoot))) groups.test.push(p);
       else groups.biz.push(p);
     }
 

@@ -27,7 +27,8 @@ import {
 import { i_confirmScopeForRun, i_itemTouchedPaths, i_pathStates, i_saveManualRunResult, i_supplementCommitForRun } from './git-flow.mjs';
 import { i_clearStaleIndexLock, i_isIndexLockConflict, i_probeIndexLock } from './git-index-lock.mjs';
 import { i_mergeBack, i_readWorktree } from './worktree.mjs';
-import { i_TEST_PATH_PREFIX } from './commit-store.mjs';
+import { i_declaredTestDirs, i_isTestPath } from './commit-store.mjs';
+import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 import {
   i_readConfirms, i_confirmOf, i_activeConfirmOf, i_saveConfirmRecord, i_archiveConfirmRecord,
@@ -169,6 +170,13 @@ export function i_declareCommitConfirm(dataDir, { run, batch, autoCommit, projec
 // 嵌套子测试行）。只读旁路：不命中的行（TAP 版本 / 计划 / 汇总 / 日志 / lint 文本等）一律忽略，
 // 不产生任何用例；spec 等非 TAP 报告器的输出自然落空（页面不显示假用例）。
 const TEST_POINT_RE = /^\s*(not )?ok (\d+) - (.*)$/;
+// REQ-20261203-001 非 TAP 运行器的用例行识别（只读旁路，均不伪造汇总之外的结论）：
+// - Python unittest 详细输出：`<用例名> ... ok` / `... FAIL|ERROR`（ok 计通过，其余计失败）；
+// - xcodebuild：`Test Case '-[Target.Suite case]' passed|failed`；
+// - swift test：`✔ 用例名` / `✘ 用例名`。
+const PY_POINT_RE = /^\s*(\S+) \.\.\. (ok|FAIL|FAILED|ERROR|skipped|SKIPPED)\s*$/;
+const XCODE_POINT_RE = /^Test Case '(.+)' (passed|failed)(.*)$/;
+const SWIFT_POINT_RE = /^\s*([✔✘])\s+(.+)$/;
 // 失败用例诊断块（YAML）的起止标记行：块内是错误详情与堆栈，文本形似用例行也不是用例
 const TAP_BLOCK_RE = /^(\s*)(---|\.\.\.)\s*$/;
 // node 测试运行器会把用例名里的 # 转义成 \#；显示时还原成测试本来的名称
@@ -217,7 +225,17 @@ function f_createTestCaseTracker(onTestCase) {
     if (stream.blockIndent != null) return;
     stream.afterFail = false;
     const m = TEST_POINT_RE.exec(text);
-    if (!m) return;
+    if (!m) {
+      // REQ-20261203-001：非 TAP 运行器（Python / Swift）的用例行兜底识别——不命中保持沉默，
+      // 识别不了的格式不伪造用例条数
+      const py = PY_POINT_RE.exec(text);
+      if (py) { f_report(py[2] === 'ok', py[1]); return; }
+      const xc = XCODE_POINT_RE.exec(text);
+      if (xc) { f_report(xc[2] === 'passed', xc[1].trim()); return; }
+      const sw = SWIFT_POINT_RE.exec(text);
+      if (sw) { f_report(sw[1] === '✔', sw[2].trim().slice(0, TEST_CASE_NAME_MAX_CHARS)); return; }
+      return;
+    }
     stream.afterFail = Boolean(m[1]);
     const name = m[3].trim().replace(TAP_ESCAPED_HASH_RE, '#');
     f_report(!m[1], name ? [...name].slice(0, TEST_CASE_NAME_MAX_CHARS).join('') : `#${m[2]}`);
@@ -267,25 +285,125 @@ function f_createTestCaseTracker(onTestCase) {
 // 本默认值保护未注入的调用方——CLI / 直连 / 未来新增）。
 // REQ-20261101-001：新增可选 onTestCase({ name, ok, seq })——每识别一条 TAP 用例行回调一次
 // （只读旁路，不传则不回调）；测试实际跑过时结果带 cases（用例汇总），未运行 / 解析失败时缺省。
-// REQ-20261110-002：新增 testFiles——调用方算出的本单涉及用例文件（仓库根相对路径）。只运行这些
-// 文件：直连 `node --test <文件…>`，不再执行项目清单里的全量测试脚本（npm test 及其 pretest
-// 附带的全仓 lint 均不参与——lint 属开发阶段门禁）。没有涉及用例（纯文档单、本单未改动任何
-// 测试文件）按 skipped 如实跳过，不凭空要求，也不再看 package.json 有没有测试脚本。
-// 结果口径不变：cmd 记录实际执行的命令，exitCode / ok / tail / skipped 同前。
-export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn, onTestCase, testFiles } = {}) {
+// REQ-20261110-002：新增 testFiles——调用方算出的本单涉及文件（仓库根相对路径）。
+// REQ-20261203-001：按文件类型分组选运行器——测试范围（scripts/tests/ 前缀或任务设置
+// testing.testDirs 声明目录）内的 `.mjs`/`.js`/`.cjs` 直连 `node --test <文件…>`（现状不变）；
+// `.py` 用声明的 Python 命令逐文件执行（默认 python3）；`.swift` 在 SwiftPM 工程
+//（根目录有 Package.swift 且可从路径推断 Tests/<目标名>）用 `swift test --filter <目标>`，
+// 推断不出时按「跳过并说明」处理。测试范围外的本单涉及文件（如 .sh 脚本、文档）不执行、
+// 以 skippedFiles 列出文件与原因（不判失败、也不隐瞒）；没有任何可运行组时整单按 skipped
+// 跳过（原因口径不变）。各组依序执行，每组记录实际命令；任一组失败即停，结果对象的
+// cmd / exitCode / ok / tail / skipped 结构对调用方保持兼容，组级明细在 groups / skippedFiles。
+export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn, onTestCase, testFiles, pythonCommand = 'python3' } = {}) {
   const files = [...new Set((Array.isArray(testFiles) ? testFiles : []).filter((file) => typeof file === 'string' && file))];
-  if (!files.length) return Promise.resolve({ skipped: true, reason: '本单无涉及测试用例，按声明的文件范围核验' });
-  const argv = ['--test', ...files];
-  const cmd = ['node', ...argv].join(' '); // 落账（verify.test.cmd）与失败文案使用的实际命令
-  return new Promise((resolve) => {
-    // detached + 进程组：node --test 会为每个测试文件再派生执行子进程（孙进程），超时须整组
-    // 终止——只杀测试运行器会留下孤儿测试进程占着 stdio 管道，close 事件等到测试自身结束才
-    // 触发（假超时）。
-    const child = spawn('node', argv, {
-      cwd: projectRoot,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: process.platform !== 'win32',
+  const py = typeof pythonCommand === 'string' && pythonCommand.trim() ? pythonCommand.trim() : 'python3';
+  const { js, pyFiles, swiftFiles, skipped } = f_groupRunnerFiles(projectRoot, files);
+  const runs = [];
+  if (js.length) runs.push({ runner: 'node', command: 'node', argv: ['--test', ...js], cmd: `node --test ${js.join(' ')}` });
+  for (const file of pyFiles) runs.push({ runner: py, command: py, argv: [file], cmd: `${py} ${file}` });
+  for (const item of f_swiftRuns(projectRoot, swiftFiles, skipped)) runs.push(item);
+  if (!runs.length) {
+    return Promise.resolve({
+      skipped: true,
+      reason: '本单无涉及测试用例，按声明的文件范围核验',
+      ...(skipped.length ? { skippedFiles: skipped } : {}),
     });
+  }
+  return (async () => {
+    // REQ-20261101-001：用例进度只读旁路——各组输出照旧全量攒内存（tail 证据链不变），顺带
+    // 识别 TAP / Python / Swift 用例行：运行中经 onTestCase 逐条上报，结束时以 cases 汇总返回。
+    const cases = f_createTestCaseTracker(onTestCase);
+    const results = [];
+    for (const run of runs) {
+      const r = await f_spawnTestRun(projectRoot, run, { timeoutMs, onSpawn, cases });
+      results.push(r);
+      if (!r.ok) break; // 失败即停：失败文案写明是哪一组、哪条命令，后续组不再执行
+    }
+    const ok = results.every((r) => r.ok);
+    const failed = results.find((r) => !r.ok) || null;
+    const cmd = results.map((r) => r.cmd).join(' && ');
+    const tailText = results.map((r) => [r.cmd, r.tail].filter(Boolean).join('\n')).join('\n');
+    const tail = tailText.trim().split('\n').slice(-15).join('\n').slice(0, 2000);
+    cases.flush();
+    return {
+      cmd,
+      exitCode: failed ? failed.exitCode : 0,
+      ok,
+      timedOut: results.some((r) => r.timedOut) ? true : undefined,
+      tail: tail || null,
+      cases: cases.summary(),
+      groups: results.map((r) => ({ runner: r.runner, cmd: r.cmd, exitCode: r.exitCode, ok: r.ok, ...(r.error ? { error: r.error } : {}) })),
+      ...(skipped.length ? { skippedFiles: skipped } : {}),
+    };
+  })();
+}
+
+// 内部：包内协作——本单涉及文件按运行器分组（REQ-20261203-001）。测试范围（i_isTestPath：
+// scripts/tests/ 前缀或项目声明 testDirs）内按扩展名分 node / python / swift 三组；范围外的
+// 文件（文档、.sh 脚本等）不执行，逐个带原因记入 skipped。
+function f_groupRunnerFiles(projectRoot, files) {
+  const testDirs = i_declaredTestDirs(projectRoot);
+  const js = [];
+  const pyFiles = [];
+  const swiftFiles = [];
+  const skipped = [];
+  for (const p of files) {
+    if (!i_isTestPath(p, testDirs)) {
+      skipped.push({ path: p, reason: '跳过：本单涉及文件，但没有对应的测试运行器' });
+      continue;
+    }
+    const ext = path.extname(p).toLowerCase();
+    if (['.js', '.mjs', '.cjs'].includes(ext)) js.push(p);
+    else if (ext === '.py') pyFiles.push(p);
+    else if (ext === '.swift') swiftFiles.push(p);
+    else skipped.push({ path: p, reason: `跳过：测试范围内的 ${ext || '无扩展名'} 文件没有对应运行器` });
+  }
+  return { js, pyFiles, swiftFiles, skipped };
+}
+
+// 内部：包内协作——Swift 用例的运行命令（REQ-20261203-001）。SwiftPM 工程（根目录有
+// Package.swift）按路径推断 Tests/<目标名>，逐目标 `swift test --filter <目标>`；推断不出
+// 目标、或非 SwiftPM 工程（Xcode 工程需 scheme / destination，真实工程验证见条目 README
+// 「开发阶段补充验证与人工核对维度」）时按「跳过并说明」处理，不冒充执行。
+function f_swiftRuns(projectRoot, swiftFiles, skipped) {
+  const runs = [];
+  if (!swiftFiles.length) return runs;
+  const isSwiftPM = fs.existsSync(path.join(projectRoot, 'Package.swift'));
+  if (!isSwiftPM) {
+    for (const p of swiftFiles) skipped.push({ path: p, reason: '跳过：Swift 用例需要 Xcode 工程 scheme / destination 或 SwiftPM 包才能运行' });
+    return runs;
+  }
+  const byTarget = new Map();
+  for (const p of swiftFiles) {
+    const m = /(?:^|\/)Tests\/([^/]+)\//.exec(p);
+    const target = m ? m[1] : null;
+    if (!target) { skipped.push({ path: p, reason: '跳过：无法从路径推断 SwiftPM 测试目标（应为 Tests/<目标名>/…）' }); continue; }
+    if (!byTarget.has(target)) byTarget.set(target, []);
+    byTarget.get(target).push(p);
+  }
+  for (const [target] of byTarget) {
+    runs.push({ runner: 'swift', command: 'swift', argv: ['test', '--filter', target], cmd: `swift test --filter ${target}` });
+  }
+  return runs;
+}
+
+// 私有：单组测试命令的异步执行（detached 进程组 + 超时整组终止 + 只读进度旁路）。
+// BUG-20260918-004 / BUG-20260915-008 口径不变；REQ-20261203-001 起各组复用同一实现。
+function f_spawnTestRun(projectRoot, run, { timeoutMs, onSpawn, cases }) {
+  return new Promise((resolve) => {
+    // detached + 进程组：测试运行器会派生执行子进程（孙进程），超时须整组终止——只杀运行器
+    // 会留下孤儿测试进程占着 stdio 管道，close 事件等到测试自身结束才触发（假超时）。
+    let child;
+    try {
+      child = spawn(run.command, run.argv, {
+        cwd: projectRoot,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: process.platform !== 'win32',
+      });
+    } catch (e) {
+      resolve({ runner: run.runner, cmd: run.cmd, exitCode: null, ok: false, error: String(e.message || e), tail: null });
+      return;
+    }
     if (typeof onSpawn === 'function') {
       try { onSpawn(child); } catch (error) { console.warn('onSpawn 回调执行失败（不影响测试执行）', error); }
     }
@@ -306,9 +424,6 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
     let timedOut = false;
     let timer = null;
     const tail = () => `${out}\n${errOut}`.trim().split('\n').slice(-15).join('\n').slice(0, 2000);
-    // REQ-20261101-001：用例进度只读旁路——输出照旧全量攒内存（tail 证据链不变），顺带识别
-    // TAP 用例行：运行中经 onTestCase 逐条上报，结束时以 cases 汇总随结果返回。
-    const cases = f_createTestCaseTracker(onTestCase);
     if (Number(timeoutMs) > 0) {
       timer = setTimeout(() => {
         timedOut = true;
@@ -316,23 +431,22 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
       }, timeoutMs);
       if (typeof timer.unref === 'function') timer.unref();
     }
-    child.stdout.on('data', (c) => { out += c; cases.feed('stdout', c); });
-    child.stderr.on('data', (c) => { errOut += c; cases.feed('stderr', c); });
+    child.stdout.on('data', (c) => { out += c; cases.feed(`${run.cmd}:stdout`, c); });
+    child.stderr.on('data', (c) => { errOut += c; cases.feed(`${run.cmd}:stderr`, c); });
     child.on('error', (e) => {
       if (timer) clearTimeout(timer);
-      resolve({ cmd, exitCode: null, ok: false, error: String(e.message || e), tail: tail() || null });
+      resolve({ runner: run.runner, cmd: run.cmd, exitCode: null, ok: false, error: String(e.message || e), tail: tail() || null });
     });
     // exit（非 close）：进程退出即结算，不被孤儿孙进程持有的 stdio 管道拖住
     child.on('exit', (code) => {
       if (timer) clearTimeout(timer);
-      cases.flush();
       resolve({
-        cmd,
+        runner: run.runner,
+        cmd: run.cmd,
         exitCode: code,
         ok: code === 0 && !timedOut,
         timedOut: timedOut ? true : undefined,
         tail: tail() || null,
-        cases: cases.summary(),
       });
     });
   });
@@ -393,15 +507,16 @@ function f_scopeReasons(scope) {
   return reasons;
 }
 
-// REQ-20261110-002 本单涉及测试用例（人工确认测试复验的运行范围，只读）：两路取并集、去重、排序。
+// REQ-20261110-002 本单涉及文件（人工确认测试复验的范围输入，只读）：两路取并集、去重、排序。
 //   1) git 历史路：提交消息含本单编号的提交所触及的文件——自动收口提交、终端人工补交、
 //      确认闭环授权补交的提交消息都含单号，天然命中；
 //   2) 工作区路：仍留在工作区的本单候选路径（候选范围里的本单可归属 + 人工计入的归属待确认
 //      路径；included 为 null 表示未经人工筛选、全部计入）与挂起记录账面（pendingManual、
 //      heldGroups.test）。
-// 只保留测试文件：仓库根相对路径以 i_TEST_PATH_PREFIX 开头（与产品收口分组同口径），且文件当前
-// 仍在工作区——本单后来改名或删除的测试文件已无法运行（node --test 找不到文件会以退出码 1
-// 结束，照带会让确认永远无法通过）。只做查询，不产生任何写入。
+// REQ-20261203-001：不再在此按 scripts/tests/ 前缀截断——本单涉及文件全量交给运行器分组
+//（i_runProjectTestsAsync 内部按 i_isTestPath 与扩展名选运行器，范围外文件跳过并说明）。
+// 只保留当前仍在工作区的文件——本单后来改名或删除的文件已无法运行（运行器找不到文件会以
+// 退出码 1 结束，照带会让确认永远无法通过）。只做查询，不产生任何写入。
 function f_involvedTestFiles(root, rec, scope, included) {
   const workspace = scope ? [...scope.attributed, ...scope.uncertain] : [];
   const candidates = new Set([
@@ -411,8 +526,27 @@ function f_involvedTestFiles(root, rec, scope, included) {
     ...((rec.heldGroups && rec.heldGroups.test) || []),
   ]);
   return [...candidates]
-    .filter((p) => typeof p === 'string' && p.startsWith(i_TEST_PATH_PREFIX) && fs.existsSync(path.join(root, p)))
+    .filter((p) => typeof p === 'string' && fs.existsSync(path.join(root, p)))
     .sort();
+}
+
+// 私有：复验测试失败文案（REQ-20261203-001：写明是哪一组、哪条命令）。
+function f_testFailReason(test) {
+  const groups = Array.isArray(test.groups) ? test.groups.filter((g) => g && g.ok === false) : [];
+  const detail = groups.length
+    ? `；失败组：${groups.map((g) => `${g.runner}（${g.cmd} 退出码 ${g.exitCode ?? '—'}）`).join('、')}`
+    : '';
+  return `测试未通过（${test.cmd} 退出码 ${test.exitCode}）${detail}：提交后内容验证失败`;
+}
+
+// 私有：项目声明的 Python 命令（任务设置 testing.pythonCommand，缺省 python3）。
+function f_declaredPythonCommand(dataDir) {
+  try {
+    const cmd = i_loadTaskSettings(dataDir).testing.pythonCommand;
+    return typeof cmd === 'string' && cmd.trim() ? cmd.trim() : 'python3';
+  } catch {
+    return 'python3';
+  }
 }
 
 // 重新核验（人工入口，幂等可重试）：重算候选范围 + 可选跑测试；结果落账本与卡片。
@@ -442,9 +576,9 @@ export async function i_verifyCommitConfirm(dataDir, itemId, { projectRoot, runT
   if (scope && !paths.length && runTests) {
     emit('test');
     const testFiles = f_involvedTestFiles(root, rec, scope, null);
-    test = await (testRunner ? testRunner(root, testFiles) : i_runProjectTestsAsync(root, { testFiles }));
+    test = await (testRunner ? testRunner(root, testFiles) : i_runProjectTestsAsync(root, { testFiles, pythonCommand: f_declaredPythonCommand(dataDir) }));
     if (!test.skipped && !test.ok) {
-      reasons.push(`测试未通过（${test.cmd} 退出码 ${test.exitCode}）：提交后内容验证失败`);
+      reasons.push(f_testFailReason(test));
     }
   }
   const ok = reasons.length === 0;
@@ -649,9 +783,9 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
       emit('test');
       // REQ-20261110-002：授权补交之后才算涉及用例——补交提交的消息含单号，其测试文件经 git 历史路并入
       const testFiles = f_involvedTestFiles(root, rec, after, includeSet);
-      test = await (testRunner ? testRunner(root, testFiles) : i_runProjectTestsAsync(root, { testFiles }));
+      test = await (testRunner ? testRunner(root, testFiles) : i_runProjectTestsAsync(root, { testFiles, pythonCommand: f_declaredPythonCommand(dataDir) }));
       if (!test.skipped && !test.ok) {
-        reasons.push(`测试未通过（${test.cmd} 退出码 ${test.exitCode}）：提交后内容验证失败`);
+        reasons.push(f_testFailReason(test));
       }
     }
   }

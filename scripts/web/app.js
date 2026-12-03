@@ -5229,7 +5229,41 @@ function f_taskSettingsAreaHtml() {
     </section>`;
   }
   const ts = state.tasks.settings;
-  return f_taskSettingsHtml(ts);
+  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml();
+}
+
+// REQ-20261203-001 「测试运行器」分区块（与批量任务分区并列）：项目声明的测试目录、可选的
+// Swift target / scheme / destination 与 Python 命令。自动推断不出测试位置时复验按此声明执行；
+// 字段值取任务设置 testing 分区（服务端恒回归一形态，缺省 Python 命令为 python3）。
+function f_testRunnerSettingsHtml() {
+  const t = (state.tasks.settings && state.tasks.settings.testing) || {};
+  const dirs = Array.isArray(t.testDirs) ? t.testDirs.join('\n') : '';
+  const targets = Array.isArray(t.swiftTargets) ? t.swiftTargets.join(', ') : '';
+  const val = (key, fallback = '') => (typeof t[key] === 'string' && t[key] ? f_esc(t[key]) : fallback);
+  return `
+    <section class="cx-config task-settings test-runner-settings" aria-label="测试运行器">
+      <h3 style="margin:0 0 4px">测试运行器</h3>
+      <p class="muted small" style="margin:2px 0 8px">自动推断不出测试位置时，按此处声明执行。</p>
+      <label class="field">测试目录（每行一个仓库根相对路径）
+        <textarea id="trtDirs" rows="3" placeholder="Tests/AppTests">${f_esc(dirs)}</textarea>
+      </label>
+      <label class="field">Swift target（可选，逗号分隔）
+        <input id="trtSwiftTargets" value="${f_esc(targets)}" placeholder="AppTests" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">scheme（可选）
+        <input id="trtScheme" value="${val('scheme')}" placeholder="CamMediaMan" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">destination（可选）
+        <input id="trtDestination" value="${val('destination')}" placeholder="platform=iOS Simulator,name=iPhone 16" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">Python 命令
+        <input id="trtPython" value="${val('pythonCommand', 'python3')}" placeholder="python3" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="dep-toolbar">
+        <button type="button" class="btn primary" id="trtSave">保存</button>
+        <span class="muted small" id="trtStatus" role="status">已加载设置</span>
+      </div>
+    </section>`;
 }
 
 function f_gitWorkflowAreaHtml() {
@@ -5460,6 +5494,31 @@ function f_bindSettingsView(view) {
   view.querySelector('#tsAutoPlan')?.addEventListener('change', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });
   tsSave?.addEventListener('click', () => f_applicationActions().app.saveTaskSettings(view.querySelector('#tsAutoPlan')?.checked,
     (text) => { if (tsStatus) tsStatus.textContent = text; }, (busy) => { tsSave.disabled = busy; tsSave.textContent = busy ? '保存中…' : '保存'; }));
+  // REQ-20261203-001 「测试运行器」分区：编辑未保存提示 + 保存（testing 分区局部提交，失败保留输入可重试）
+  const trtStatus = view.querySelector('#trtStatus'), trtSave = view.querySelector('#trtSave');
+  for (const id of ['#trtDirs', '#trtSwiftTargets', '#trtScheme', '#trtDestination', '#trtPython']) {
+    view.querySelector(id)?.addEventListener('input', () => { if (trtStatus) trtStatus.textContent = '有未保存的更改'; });
+  }
+  trtSave?.addEventListener('click', async () => {
+    const testing = {
+      testDirs: (view.querySelector('#trtDirs')?.value || '').split('\n').map((s) => s.trim()).filter(Boolean),
+      swiftTargets: (view.querySelector('#trtSwiftTargets')?.value || '').split(',').map((s) => s.trim()).filter(Boolean),
+      scheme: (view.querySelector('#trtScheme')?.value || '').trim(),
+      destination: (view.querySelector('#trtDestination')?.value || '').trim(),
+      pythonCommand: (view.querySelector('#trtPython')?.value || '').trim() || 'python3',
+    };
+    trtSave.disabled = true;
+    trtSave.textContent = '保存中…';
+    try {
+      await f_applicationActions().settings.saveTaskSettingsFlow({ state }, { testing });
+      if (trtStatus) trtStatus.textContent = '已保存测试运行器设置';
+    } catch (e) {
+      if (trtStatus) trtStatus.textContent = `保存失败：${e.message}`;
+    } finally {
+      trtSave.disabled = false;
+      trtSave.textContent = '保存';
+    }
+  });
   for (const [id, kind] of [['#lmRetry', 'layout'], ['#gwRetry', 'git']]) view.querySelector(id)?.addEventListener('click', () => f_applicationActions().app.retrySettingsSection(kind, paint));
   const lmMigrate = view.querySelector('#lmMigrate');
   lmMigrate?.addEventListener('click', () => f_applicationActions().app.migrateDataLayout(paint, (text) => { const i_el = view.querySelector('#lmStatus'); if (i_el) i_el.textContent = text; }, (busy) => { lmMigrate.disabled = busy; }));

@@ -111,7 +111,15 @@ function f_buildCard(pre, lang, ref, opts, entries, onSettle) {
   head.appendChild(acts);
   card.appendChild(head);
   pre.replaceWith(card);
-  const entry = { card, runBtn: null, state, ref };
+  const entry = { card, runBtn: null, runFileBtn: null, state, ref };
+  // REQ-20261203-001 显式「运行整个文件」操作：不依赖方法源码解析（源码解析失败也可用），
+  // 请求带 wholeFile: true 由服务端按文件类型选运行器整文件运行。
+  const runFileBtn = f_el('button', 'btn small cr-runfile');
+  runFileBtn.type = 'button';
+  runFileBtn.textContent = f_t99('运行整个文件');
+  runFileBtn.addEventListener('click', () => f_startRunFile(entry, opts));
+  acts.insertBefore(runFileBtn, state);
+  entry.runFileBtn = runFileBtn;
   entries.push(entry);
   fetch(`/api/testing/case-source?${q}`).then(async (r) => {
     const body = await r.json().catch(() => ({}));
@@ -154,6 +162,43 @@ async function f_requestRun(ref, opts) {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.error || `${r.status}`);
   return body;
+}
+
+// REQ-20261203-001 显式「运行整个文件」请求：wholeFile: true，服务端按文件类型选运行器
+// 整文件运行；非 2xx（如「此脚本不支持单用例运行」类拒绝）按错误抛出，结果与单跑同态回填。
+async function f_requestRunFile(ref, opts) {
+  const q = f_caseQuery(opts);
+  const r = await fetch(`/api/testing/case-run?${q}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: ref.path, method: ref.method, wholeFile: true }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || `${r.status}`);
+  return body;
+}
+
+// 「运行整个文件」运行中态切换（on：禁用 + 「运行中…」；off：恢复可再次运行）。
+function f_setCardRunningFile(entry, on) {
+  const runFileBtn = entry.runFileBtn;
+  if (!runFileBtn) return;
+  runFileBtn.disabled = on;
+  runFileBtn.classList.toggle('running', on);
+  runFileBtn.textContent = f_t99(on ? '运行中…' : '运行整个文件');
+}
+
+function f_startRunFile(entry, opts) {
+  const { runFileBtn } = entry;
+  if (!runFileBtn || runFileBtn.disabled) return;
+  entry.state.textContent = '';
+  f_setCardRunningFile(entry, true);
+  f_requestRunFile(entry.ref, opts).then((body) => {
+    f_setCardRunningFile(entry, false);
+    f_applyResult(entry, body, null);
+  }).catch((e) => {
+    f_setCardRunningFile(entry, false);
+    f_applyResult(entry, null, e);
+  });
 }
 
 // 当前卡运行按钮的运行中态切换（on：禁用 + 「运行中…」；off：恢复「运行」可再次运行）。
@@ -260,6 +305,7 @@ async function f_startRunAll(ctx, entries, opts) {
     e.card.removeAttribute('data-last-run');
     e.card.removeAttribute('data-runall-result');
     e.runBtn.disabled = true; // 批量期间禁用各卡单跑，防并发交错
+    if (e.runFileBtn) e.runFileBtn.disabled = true;
   }
   ctx.nav.setAttribute('hidden', '');
   ctx.navStatus.textContent = '';
@@ -289,6 +335,7 @@ async function f_startRunAll(ctx, entries, opts) {
   ctx.btn.disabled = false;
   ctx.btn.classList.remove('running');
   ctx.btn.textContent = f_t99('运行全部');
+  for (const e of live) if (e.runFileBtn && e.card.isConnected) e.runFileBtn.disabled = false;
   const failed = ctx.container.querySelectorAll('.coderef[data-runall-result="failed"]').length;
   if (failed > 0) {
     ctx.status.textContent = f_t99(`失败 ${failed}`);

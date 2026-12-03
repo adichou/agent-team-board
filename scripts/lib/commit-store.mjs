@@ -11,6 +11,8 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import { i_loadTaskSettings } from './task-settings.mjs';
+import { i_dataDirFrom } from './core-base.mjs';
 
    // 失败原因 / 摘要上限（与批次回执口径一致）
  // 回执/check 协议载荷上限
@@ -20,7 +22,33 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const f_COMMIT_TYPES = ['feat', 'fix', 'chore', 'doc', 'test'];
 const f_DESC_MAX_CHARS = 120;
 // 测试代码路径前缀（README：本项目测试代码集中在 scripts/tests/*.test.mjs）
-export const i_TEST_PATH_PREFIX = 'scripts/tests/';
+const f_TEST_PATH_PREFIX = 'scripts/tests/';
+
+// 内部：包内协作——测试文件路径判定（REQ-20261203-001，收口分组与确认复验共用同一口径）：
+// 仓库根相对路径以 scripts/tests/ 开头（现状不变），或落在任务设置 testing.testDirs 声明的
+// 测试目录（每行一个仓库根相对路径）之下。testDirs 缺省 / 未配置时退回单前缀口径——
+// 本仓库与其他 Node 项目现状零变化。
+export function i_isTestPath(relPath, testDirs = []) {
+  const p = String(relPath || '');
+  if (p.startsWith(f_TEST_PATH_PREFIX)) return true;
+  const dirs = Array.isArray(testDirs) ? testDirs : [];
+  return dirs.some((d) => {
+    const dir = String(d || '').trim().replace(/\/+$/, '');
+    return dir && (p === dir || p.startsWith(`${dir}/`));
+  });
+}
+
+// 内部：包内协作——读取项目任务设置 testing 分区声明的测试目录（收口分组与复验范围共用；
+// 看板数据目录解析不出或设置不可读时返回空数组，退回 scripts/tests/ 单前缀口径）。
+export function i_declaredTestDirs(projectRoot) {
+  try {
+    const dataDir = i_dataDirFrom(projectRoot);
+    if (!dataDir) return [];
+    return i_loadTaskSettings(dataDir).testing.testDirs;
+  } catch {
+    return [];
+  }
+}
 
 const f_readJson = (file) => {
   try {

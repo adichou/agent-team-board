@@ -14,11 +14,24 @@ import path from 'node:path';
 import { i_dataDirFrom, i_resolveItemDir } from './core.mjs';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_runCase } from './case-run.mjs';
+import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_runCoverage } from './case-coverage.mjs';
 import { i_runDevChanges } from './case-dev-changes.mjs';
 import { i_worktreeView } from './worktree.mjs';
 
 const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
+
+// 私有：项目声明的 Python 运行命令（任务设置 testing.pythonCommand；设置不可读回缺省 python3）。
+function f_projectPythonCommand(root) {
+  try {
+    const dataDir = i_dataDirFrom(root);
+    if (!dataDir) return 'python3';
+    const cmd = i_loadTaskSettings(dataDir).testing.pythonCommand;
+    return typeof cmd === 'string' && cmd.trim() ? cmd.trim() : 'python3';
+  } catch {
+    return 'python3';
+  }
+}
 
 function f_sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -95,7 +108,14 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
         f_sendJson(res, 400, { error: '缺少 path/method 参数' });
         return true;
       }
-      const result = await i_runCase({ root, path: body.path, method: body.method });
+      const result = await i_runCase({
+        root,
+        path: body.path,
+        method: body.method,
+        // REQ-20261203-001：显式「运行整个文件」操作按文件类型选运行器；Python 命令取项目声明
+        wholeFile: body.wholeFile === true,
+        pythonCommand: f_projectPythonCommand(root),
+      });
       if (!result.ok) {
         f_sendJson(res, 400, { error: result.error, phase: result.phase });
         return true;

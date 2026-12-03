@@ -36,7 +36,7 @@ import {
   i_writeCloseoutReport,
 } from './worktree-verification.mjs';
 import { i_commitPaths } from './git-flow.mjs';
-import { i_TEST_PATH_PREFIX, i_validateCommitSubject } from './commit-store.mjs';
+import { i_declaredTestDirs, i_isTestPath, i_validateCommitSubject } from './commit-store.mjs';
 
 // 已存在的旧版记录创建于 dev，缺少目标字段时保持原交付目标。
 const LEGACY_TARGET = 'dev';
@@ -599,9 +599,10 @@ function f_keptItemDocCommits(wtPath, target, itemRel, subject) {
 }
 
 // 分组（与收口规范一致）：根第一层发布文档带回看板目录不提交；看板数据路径（含本单条目
-// 目录）→ doc；scripts/tests/ → test；其余 → 业务组。别的条目目录里的改动不卷入本单提交，
-// 原样带回看板目录保持未提交（不丢失）。
+// 目录）→ doc；scripts/tests/ 或项目声明 testDirs（REQ-20261203-001，与确认复验同口径）→
+// test；其余 → 业务组。别的条目目录里的改动不卷入本单提交，原样带回看板目录保持未提交（不丢失）。
 function f_groupChangedPaths(projectRoot, itemId, paths) {
+  const testDirs = i_declaredTestDirs(projectRoot);
   const groups = { doc: [], test: [], biz: [], rootDocs: [], returned: [] };
   for (const p of paths) {
     if (f_isRootLevelDoc(p)) { groups.rootDocs.push(p); continue; }
@@ -611,7 +612,7 @@ function f_groupChangedPaths(projectRoot, itemId, paths) {
       groups.doc.push(p);
       continue;
     }
-    if (p.startsWith(i_TEST_PATH_PREFIX)) groups.test.push(p);
+    if (i_isTestPath(p, testDirs)) groups.test.push(p);
     else groups.biz.push(p);
   }
   for (const key of Object.keys(groups)) groups[key].sort();
