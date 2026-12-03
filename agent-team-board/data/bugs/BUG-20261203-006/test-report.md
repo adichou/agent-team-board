@@ -31,7 +31,7 @@ ok 1 - BUG-20261203-006 整理后仍有未提交业务文件时停止合回
 
 ## 合回后复验
 
-- 2026-12-03T15:13:31.116Z · /Users/adichou/Documents/src/agent-team-board · eb6c4ab10c698b49c4217f83d0be9691f49743cf · `npm install` · 通过（退出码 0）
+- 2026-12-03T18:27:36.832Z · /Users/adichou/Documents/src/agent-team-board · 5b5f0abb6d5106cfacfe763bd35288d852757f8e · `npm install` · 通过（退出码 0）
 
 - 2026-12-03T15:13:32.295Z · /Users/adichou/Documents/src/agent-team-board · eb6c4ab10c698b49c4217f83d0be9691f49743cf · `npm run lint` · 通过（退出码 0）
 - 2026-12-03T15:16:11.663Z · /Users/adichou/Documents/src/agent-team-board · eb6c4ab10c698b49c4217f83d0be9691f49743cf · `node --test --test-name-pattern ^(?:BUG-20261203-006 整理后仍有未提交业务文件时停止合回)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 失败（退出码 1）
@@ -41,6 +41,6 @@ not ok 1 - BUG-20261203-006 整理后仍有未提交业务文件时停止合回
 ````
 
 
-已合回，复验失败：关联用例未通过（1 条）：BUG-20261203-006 整理后仍有未提交业务文件时停止合回；期望 'a0f9bb7d6bd93a66484dabf62617ede11db01485'，实际 '2550b026af17d62dacbb77249071941932fcf007'
+已合回，复验未完成：复验期间 dev 已前进（本次选定 5b5f0abb6d5106cfacfe763bd35288d852757f8e，现为 6f769c59be7d607a7b44720cac9262b6e183f3f7），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-006/1796299606331-c99420a8`。
