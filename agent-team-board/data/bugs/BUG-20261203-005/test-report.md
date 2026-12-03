@@ -39,8 +39,21 @@ ok 1 - testServiceBlockageLoggedWhenEventLoopStalls
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T15:11:53.401Z · /Users/adichou/Documents/src/agent-team-board · 5fb91cab7cfb22e49bfc412a7663a85513121287 · `node --test --test-name-pattern ^(?:testRequestLoggedWithMethodPathStatusAndRequestIdAtZeroThreshold|testSyncCommandLoggedWithCommandDurationAndRequestId|testBrowserDetailTimingRecordCorrelatesWithServerLogByRequestId)$ scripts/tests/ui/tasks/perf-cmd-log-bug-20261203-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - testSyncCommandLoggedWithCommandDurationAndRequestId
+ok 2 - testRequestLoggedWithMethodPathStatusAndRequestIdAtZeroThreshold
+ok 3 - testBrowserDetailTimingRecordCorrelatesWithServerLogByRequestId
+````
+
+- 2026-12-03T15:12:02.243Z · /Users/adichou/Documents/src/agent-team-board · 5fb91cab7cfb22e49bfc412a7663a85513121287 · `node --test --test-name-pattern ^(?:testServiceBlockageLoggedWhenEventLoopStalls)$ scripts/tests/ui/tasks/detail-perf-logging-bug-20261203-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - testServiceBlockageLoggedWhenEventLoopStalls
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-005/1796310578173-d54129eb`。
