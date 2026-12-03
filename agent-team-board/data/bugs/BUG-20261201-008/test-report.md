@@ -56,8 +56,38 @@ ok 2 - SC-B8-11 截断点后失败用例仍登记提单
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T00:47:18.811Z · /Users/adichou/Documents/src/agent-team-board · e24a255064a56fbb28dafbdeff9616abd9e3d0d3 · `node --test --test-name-pattern ^(?:长标题在 Agent 自动收口提交中完整保留)$ scripts/tests/ui/batch/batch-agent.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 长标题在 Agent 自动收口提交中完整保留
+````
+
+- 2026-12-03T00:47:20.116Z · /Users/adichou/Documents/src/agent-team-board · e24a255064a56fbb28dafbdeff9616abd9e3d0d3 · `node --test --test-name-pattern ^(?:SC-01 最近一次成功上报覆盖旧摘要且重读不重跑|SC-02 未完成核验保留上轮结果)$ scripts/tests/ui/requirements/analysis-test-result-req-20261124-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 最近一次成功上报覆盖旧摘要且重读不重跑
+ok 2 - SC-02 未完成核验保留上轮结果
+````
+
+- 2026-12-03T00:47:22.693Z · /Users/adichou/Documents/src/agent-team-board · e24a255064a56fbb28dafbdeff9616abd9e3d0d3 · `node --test --test-name-pattern ^(?:用例外代码判定护栏保留文件归类和计数|SC-01 右栏直接显示代码差异|SC-02 测试差异把同处旧行和新行放在一起|SC-03 配置差异沿用同一种文件内顺序|SC-04 复制结果保留区域标题提示和差异顺序|SC-05 新增删除和长差异在独立代码区展示)$ scripts/tests/ui/requirements/test-change-details-req-20261125-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 用例外代码判定护栏保留文件归类和计数
+ok 2 - SC-01 右栏直接显示代码差异
+ok 3 - SC-02 测试差异把同处旧行和新行放在一起
+ok 4 - SC-03 配置差异沿用同一种文件内顺序
+ok 5 - SC-04 复制结果保留区域标题提示和差异顺序
+ok 6 - SC-05 新增删除和长差异在独立代码区展示
+````
+
+- 2026-12-03T00:47:40.470Z · /Users/adichou/Documents/src/agent-team-board · e24a255064a56fbb28dafbdeff9616abd9e3d0d3 · `node --test --test-name-pattern ^(?:SC-B8-10 新版TAP字段归属排除预期红灯|SC-B8-11 截断点后失败用例仍登记提单)$ scripts/tests/ui/tasks/cron-failure-attribution-bug-20261201-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-B8-10 新版TAP字段归属排除预期红灯
+ok 2 - SC-B8-11 截断点后失败用例仍登记提单
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261201-008/1796258721870-7c141936`。
