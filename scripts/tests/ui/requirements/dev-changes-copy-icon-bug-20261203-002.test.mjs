@@ -152,7 +152,8 @@ async function f_close(f) {
  * 输入：【文件】混合用例与装配差异的测试文件；【界面】从基本信息摘要区打开「测试用例变更」详情并选中该文件。
  * 预期：复制入口是弹层标题行里的图标按钮（无文字、悬停提示与读屏名称为「复制」），与关闭按钮同行对齐并在其左侧；
  * 右栏不再有复制按钮，直接从代码差异开始；点它复制的仍是当前文件的全部变更内容并提示已复制。
- * 单号：BUG-20261203-002（EXPECT-01、EXPECT-02、EXPECT-03）。 */
+ * 代码差异的可见说明行隐去。
+ * 单号：BUG-20261203-002（EXPECT-01、EXPECT-02、EXPECT-03）、BUG-20261203-008（EXPECT-01）。 */
 test('SC-01 测试详情的复制是标题行图标并与关闭同行', async function testHeadCopyIconAlignsWithClose(t) {
   // 输入：真实生成报告后打开测试用例变更，选中 mixed.test.mjs。
   const f = await f_review(t);
@@ -184,12 +185,10 @@ test('SC-01 测试详情的复制是标题行图标并与关闭同行', async fu
   assert.ok(copyBox.x > dialogBox.x + dialogBox.width / 2, `复制应在弹层右半边：复制 ${JSON.stringify(copyBox)}，弹层 ${JSON.stringify(dialogBox)}`);
 
   // 预期 4：测试文件详情右栏直接从代码差异开始，不留只剩按钮的空头部行（文件级头部）。
-  // 只去掉文件级头部行；代码差异区域自己的标题行「代码变更（相对上一笔）」属于区域分框，保留。
   assert.equal(await tips.right.locator(':scope > .case-tips-sec').count(), 0, '测试详情右栏不应保留文件级头部行');
   assert.equal(await tips.right.locator(':scope > .case-tips-file-title').count(), 0, '测试详情右栏不应显示文件级标题');
   assert.equal(await tips.right.locator(':scope > .case-tips-region').count(), 1, '测试详情右栏应直接由代码差异区域开始');
   await expect(tips.right.getByRole('region', { name: f_CODE_TITLE }), '右栏应直接显示代码差异').toContainText('const early = 11;');
-  await expect(tips.right.getByRole('region', { name: f_CODE_TITLE }).locator('.case-tips-sec'), '代码差异区域的标题行应保留').toContainText(f_CODE_TITLE);
 
   // 预期 5：复制内容与提示沿用现状——仍是当前文件的区域标题与逐行差异。
   await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -202,6 +201,7 @@ test('SC-01 测试详情的复制是标题行图标并与关闭同行', async fu
     '标题行复制的内容应仍是该文件的区域标题与逐行差异',
   );
   assert.equal(f.environment.fs.readTextFile(f.reportPath), f.report, '复制只读，报告文字应保持原样');
+  assert.equal(await tips.right.getByRole('region', { name: f_CODE_TITLE }).locator('.case-tips-sec').isVisible(), false, '代码差异顶部的说明和增删行数应整行隐藏');
 });
 
 /** 场景：同一弹层里切换所选文件。
