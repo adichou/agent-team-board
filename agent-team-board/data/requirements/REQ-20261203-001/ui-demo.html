@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261203-001 测试运行器设置 — 界面演示</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73;
+    --border: #d2d2d7; --accent: #0071e3; --ok: #1d8a4e; --err: #d0342c;
+    --warn-bg: #fff3cd; --ok-bg: #e6f4ec; --err-bg: #fdecea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1e; --card: #2c2c2e; --text: #f2f2f7; --muted: #98989d;
+      --border: #48484a; --accent: #0a84ff; --ok: #30d158; --err: #ff453a;
+      --warn-bg: #3a3325; --ok-bg: #1f3629; --err-bg: #3a2320;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+         font: 14px/1.6 -apple-system, "PingFang SC", "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .page-sub { color: var(--muted); margin: 0 0 20px; font-size: 13px; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+           max-width: 640px; padding: 16px 20px; }
+  .panel h2 { font-size: 15px; margin: 0; }
+  .panel .desc { color: var(--muted); font-size: 12px; margin: 2px 0 14px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .field textarea, .field input {
+    width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px;
+    background: var(--bg); color: var(--text); font: inherit; font-size: 13px;
+  }
+  .field textarea { min-height: 64px; resize: vertical; }
+  .field .ph { color: var(--muted); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+  button.primary {
+    background: var(--accent); color: #fff; border: 0; border-radius: 7px;
+    padding: 7px 18px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  button.primary:disabled { opacity: 0.5; cursor: default; }
+  button.ghost { background: transparent; color: var(--accent); border: 0; cursor: pointer;
+                 font: inherit; font-size: 13px; padding: 4px; }
+  #tsStatus { font-size: 12px; color: var(--muted); }
+  #tsStatus.dirty { color: var(--text); }
+  #tsStatus.saved { color: var(--ok); background: var(--ok-bg); padding: 2px 8px; border-radius: 5px; }
+  #tsStatus.failed { color: var(--err); background: var(--err-bg); padding: 2px 8px; border-radius: 5px; }
+  .sim { margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--border);
+         font-size: 12px; color: var(--muted); }
+  .sim label { margin-right: 12px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; background: var(--card);
+           border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px;
+           font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); display: none; }
+</style>
+</head>
+<body>
+<h1>设置 — 测试运行器（REQ-20261203-001 演示）</h1>
+<p class="page-sub">演示 SPEC-01 声明入口的布局与五态切换。真实实现落在 Status Board 任务页设置分区，与「批量任务」并列。</p>
+
+<div class="panel">
+  <h2>测试运行器</h2>
+  <p class="desc">自动推断不出测试位置时，按此处声明执行。</p>
+
+  <div class="field">
+    <label for="tsDirs">测试目录（每行一个仓库根相对路径）</label>
+    <textarea id="tsDirs" placeholder="例如：&#10;Tests/AppTests&#10;scripts/tests"></textarea>
+  </div>
+  <div class="field">
+    <label for="tsTargets">Swift target（可选，逗号分隔）</label>
+    <input id="tsTargets" placeholder="例如：AppTests, UITests">
+  </div>
+  <div class="row2">
+    <div class="field">
+      <label for="tsScheme">scheme（可选）</label>
+      <input id="tsScheme" placeholder="自动推断">
+    </div>
+    <div class="field">
+      <label for="tsDest">destination（可选）</label>
+      <input id="tsDest" placeholder="默认取已启动模拟器">
+    </div>
+  </div>
+  <div class="field">
+    <label for="tsPy">Python 命令（可选）</label>
+    <input id="tsPy" placeholder="python3">
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="tsSave">保存</button>
+    <span id="tsStatus">已加载项目设置</span>
+    <button class="ghost" id="tsReload" hidden>重新加载</button>
+  </div>
+
+  <div class="sim">
+    演示辅助（真实页面无此行）：
+    <label><input type="checkbox" id="simFail"> 下次保存失败（503）</label>
+    <label><input type="checkbox" id="simLoadFail"> 加载失败态</label>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var FIELDS = ['tsDirs', 'tsTargets', 'tsScheme', 'tsDest', 'tsPy'];
+  var savedSnapshot = '';
+  var statusEl = document.getElementById('tsStatus');
+  var saveBtn = document.getElementById('tsSave');
+  var reloadBtn = document.getElementById('tsReload');
+  var toastEl = document.getElementById('toast');
+
+  function readForm() {
+    return {
+      testDirs: document.getElementById('tsDirs').value.split('\n')
+        .map(function (s) { return s.trim(); }).filter(Boolean),
+      swiftTargets: document.getElementById('tsTargets').value.split(',')
+        .map(function (s) { return s.trim(); }).filter(Boolean),
+      scheme: document.getElementById('tsScheme').value.trim(),
+      destination: document.getElementById('tsDest').value.trim(),
+      pythonCommand: document.getElementById('tsPy').value.trim() || 'python3',
+    };
+  }
+  function writeForm(t) {
+    document.getElementById('tsDirs').value = (t.testDirs || []).join('\n');
+    document.getElementById('tsTargets').value = (t.swiftTargets || []).join(', ');
+    document.getElementById('tsScheme').value = t.scheme || '';
+    document.getElementById('tsDest').value = t.destination || '';
+    document.getElementById('tsPy').value = t.pythonCommand === 'python3' ? '' : (t.pythonCommand || '');
+    savedSnapshot = JSON.stringify(readForm());
+  }
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.style.display = 'block';
+    setTimeout(function () { toastEl.style.display = 'none'; }, 2400);
+  }
+  function setStatus(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = cls || '';
+  }
+
+  // 初次加载（正常态 / 失败态演示）
+  window.__load = function () {
+    if (document.getElementById('simLoadFail').checked) {
+      setStatus('设置加载失败：服务暂不可用', 'failed');
+      reloadBtn.hidden = false;
+      saveBtn.disabled = true;
+      return;
+    }
+    reloadBtn.hidden = true;
+    saveBtn.disabled = false;
+    // 演示数据：模拟 cam-media-man 项目声明
+    writeForm({ testDirs: ['Tests/AppTests'], pythonCommand: 'python3' });
+    setStatus('已加载项目设置', '');
+  };
+
+  FIELDS.forEach(function (id) {
+    document.getElementById(id).addEventListener('input', function () {
+      if (JSON.stringify(readForm()) !== savedSnapshot) setStatus('有未保存的更改', 'dirty');
+      else setStatus('已加载项目设置', '');
+    });
+  });
+
+  saveBtn.addEventListener('click', function () {
+    saveBtn.disabled = true;
+    setStatus('保存中…', '');
+    setTimeout(function () {
+      if (document.getElementById('simFail').checked) {
+        // 失败态：保留输入、按钮恢复、可重试
+        setStatus('设置写入失败：服务 503（输入已保留，可重试）', 'failed');
+        saveBtn.disabled = false;
+        toast('保存失败');
+        return;
+      }
+      savedSnapshot = JSON.stringify(readForm());
+      setStatus('已保存测试运行器设置', 'saved');
+      saveBtn.disabled = false;
+      toast('✓ 已保存测试运行器设置');
+    }, 600);
+  });
+
+  reloadBtn.addEventListener('click', function () {
+    document.getElementById('simLoadFail').checked = false;
+    window.__load();
+  });
+
+  window.__load();
+})();
+</script>
+</body>
+</html>
