@@ -33,8 +33,15 @@ ok 3 - SC-CASE-03 仅注释变更不产出整文件跑绿提单
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T01:14:35.239Z · /Users/adichou/Documents/src/agent-team-board · 7aaee1279776d12ad14b9b11fec506b9996e0f0a · `node --test --test-name-pattern ^(?:SC-CASE-01 文件内红绿并存不漏检跑绿用例|SC-CASE-02 稳定跑绿提单记录全部跑绿用例名|SC-CASE-03 仅注释变更不产出整文件跑绿提单)$ scripts/tests/ui/tasks/cron-mutation-case-level-bug-20261202-024.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CASE-01 文件内红绿并存不漏检跑绿用例
+ok 2 - SC-CASE-02 稳定跑绿提单记录全部跑绿用例名
+ok 3 - SC-CASE-03 仅注释变更不产出整文件跑绿提单
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-024/1796260353359-f813924f`。
