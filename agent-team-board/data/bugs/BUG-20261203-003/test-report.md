@@ -21,8 +21,8 @@
 
 ## 合回前验证
 
-- 2026-12-03T10:22:31.471Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-003 · 9d3f97acb5a9cef500613ed5c6d92b9ce5ce7a9e · `npm run lint` · 通过（退出码 0）
-- 2026-12-03T10:25:43.987Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-003 · 9d3f97acb5a9cef500613ed5c6d92b9ce5ce7a9e · `node --test --test-name-pattern ^(?:SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息|SC-ITEM-REPORT-02 生成完成不跨条目跳转)$ scripts/tests/ui/requirements/item-report.test.mjs` · 通过（退出码 0）
+- 2026-12-03T10:26:07.442Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-003 · 3b149f1a9d3e765d43a6c58e56a98186d5171453 · `npm run lint` · 通过（退出码 0）
+- 2026-12-03T10:31:05.738Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-003 · 3b149f1a9d3e765d43a6c58e56a98186d5171453 · `node --test --test-name-pattern ^(?:SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息|SC-ITEM-REPORT-02 生成完成不跨条目跳转)$ scripts/tests/ui/requirements/item-report.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息
@@ -36,4 +36,4 @@ ok 2 - SC-ITEM-REPORT-02 生成完成不跨条目跳转
 
 关联用例尚未运行。
 
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-003/1796293350975-9af8187a`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-003/1796293567324-c603871c`。
