@@ -18,7 +18,7 @@ import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFro
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_readWorktree, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
-import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_loopReset, i_checkLoop, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
+import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_releaseRefineRun } from './lib/refine-store.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
@@ -1848,8 +1848,8 @@ async function f_loopCmd(rest) {
 
   if (sub === 'next') {
     const { opts } = f_parseOpts(subRest, new Set(['by']));
-    // 领取即开新一轮：清除上一轮的终止标记（终止后允许再开新一轮，SPEC-03-4）
-    i_loopReset(dataDir);
+    // SPEC-03-4：本轮被人工终止后 loop next 一律返回 stop aborted、不再派发；
+    // 终止标记只由面板「开始 / 启动新一轮」（POST /api/batch/create）清除后再开新一轮
     const r = i_loopNext(dataDir, { owner: opts.by || undefined });
     if (r.stop) {
       // SPEC-04：取空即停是预期调度态——stop 结果按退出码 0 返回，调度会话据此收尾

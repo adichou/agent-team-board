@@ -2936,9 +2936,11 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await f_readBody(req)) || '{}');
     void body; // REQ-20261201-012：loop 无需创建——body.ids 等遗留参数忽略
-    // SPEC-03 / SPEC-03-1：启动即开一轮，不建批次账本；队列已空时不进入运行态
+    // SPEC-03 / SPEC-03-1：启动即开一轮，不建批次账本；队列已空时不进入运行态。
+    // SPEC-03-4：上一轮被终止（含在途未收尾或已收尾、队列里还有待领条目）时允许再开新一轮——
+    // 拦截只看实时队列是否为空（终止态由下方 i_loopReset 清除），不能因 aborted 的 stop 误拒
     const check = i_checkLoop(dataDir);
-    if (check.nextAction === 'stop' && !check.current) {
+    if (!check.current && (check.counts?.remaining ?? 0) === 0) {
       throw new i_AtbError('当前没有可领条目：请先在看板接受条目并「移入计划」（仅已计划且未被认领的条目进入实时队列）');
     }
     i_loopReset(dataDir);

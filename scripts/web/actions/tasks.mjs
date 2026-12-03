@@ -579,7 +579,7 @@ function f_createTaskInteractionActions(components) {
     if (!b) return;
     const ok = await uiConfirm({
       title: '终止 AI 分析任务？',
-      message: '确认后停止派发后续项：账本剩余未领取项标记出局，在途项标记人工终止并释放占用；本轮全部处理记录保留。在途子代理需在对应 Agent 会话人工停止。终止后可立即「启动新一轮」。',
+      message: '确认后停止派发后续项：不再领取下一项，本轮全部处理记录保留；在途分析不受影响。在途子代理需在对应 Agent 会话人工停止。终止后可立即「启动新一轮」。',
       confirmText: '终止任务',
       danger: true,
     });
@@ -600,7 +600,7 @@ function f_createTaskInteractionActions(components) {
     if (!b) return;
     const ok = await uiConfirm({
       title: '终止 AI 开发任务？',
-      message: '确认后停止派发后续项：账本剩余未领取项标记出局，在途项标记人工终止并释放项目占用（已认领条目的业务状态不动，由人工后续处理）；本轮全部处理记录保留。在途子代理需在对应 Agent 会话人工停止。终止后可立即「启动新一轮」。',
+      message: '确认后停止派发后续项：不再领取下一项，本轮全部处理记录保留；在途执行不受影响，实施锁保留给在途运行。在途子代理需在对应 Agent 会话人工停止。终止后可立即「启动新一轮」。',
       confirmText: '终止任务',
       danger: true,
     });

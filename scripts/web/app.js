@@ -3923,7 +3923,7 @@ function f_renderZcodeBatchPanel() {
       ${b.aborted ? '<div class="notice warn">任务已人工终止：本轮全部处理记录已保留；在途子代理请在对应子代理会话人工停止。</div>' : ''}
       ${b.pauseRequested ? '<div class="notice info">已请求暂停后续领取：当前项继续执行，完成后暂停，不再领取下一项。</div>' : ''}
       ${batchDone && !b.aborted ? `<div class="notice ok">${f_esc(data.notice || '本轮已处理完毕')}</div>` : ''}
-      ${batchDone ? `<div class="drawer-actions batch-actions">
+      ${batchDone || b.aborted ? `<div class="drawer-actions batch-actions">
         <button type="button" class="btn primary" id="batchNext" ${nextDisabled ? `disabled title="${nextTitle}"` : `title="${nextTitle}"`}>启动新一轮</button>
       </div>` : ''}
       <section class="meta-grid">
@@ -3935,7 +3935,7 @@ function f_renderZcodeBatchPanel() {
       </section>
       ${f_taskStatsLine(f_applicationActions().app.developPanelModel().stats)}
       <div class="drawer-actions batch-actions">
-        ${!batchDone ? '<button type="button" class="btn danger" id="batchAbort" title="停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止">终止本轮</button>' : ''}
+        ${!batchDone && !b.aborted ? '<button type="button" class="btn danger" id="batchAbort" title="停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止">终止本轮</button>' : ''}
       </div>
       <p class="muted small">「暂停后续领取」只阻止领取下一项（当前项继续）；立即停止正在运行的工具请到 Zcode 原生任务界面操作。</p>`,
     // 队列分区：仅实时待处理队列（终态待处理记 0，给空态说明而非空白）
@@ -3997,7 +3997,7 @@ function f_renderRefinePanel() {
       ${b.aborted ? '<div class="notice warn">任务已人工终止：本轮全部处理记录已保留；在途子代理请在对应子代理会话人工停止；终止后可立即「启动新一轮」。</div>' : ''}
       ${b.pauseRequested ? '<div class="notice info">已请求暂停后续领取：当前项继续执行，完成后暂停，不再领取下一项。</div>' : ''}
       ${batchDone && !b.aborted ? `<div class="notice ok">${f_esc(data.notice || '本轮完善队列已处理完毕（条目均保持已接受，后续流转由人工判断）')}</div>` : ''}
-      ${batchDone ? `<div class="drawer-actions batch-actions">
+      ${batchDone || b.aborted ? `<div class="drawer-actions batch-actions">
         <button type="button" class="btn primary" id="refineNext" ${nextDisabled ? `disabled title="${nextTitle}"` : `title="${nextTitle}"`}>启动新一轮</button>
       </div>` : ''}
       ${actives.length ? `
@@ -4017,7 +4017,7 @@ function f_renderRefinePanel() {
       </section>`}
       ${f_taskStatsLine(f_applicationActions().app.refinePanelModel().stats)}
       <div class="drawer-actions batch-actions">
-        ${!batchDone ? '<button type="button" class="btn danger" id="refineAbort" title="停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止">终止本轮</button>' : ''}
+        ${!batchDone && !b.aborted ? '<button type="button" class="btn danger" id="refineAbort" title="停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止">终止本轮</button>' : ''}
       </div>`,
     // 队列分区：待完善队列（终态给空态说明而非空白）
     queue: !batchTerminal
