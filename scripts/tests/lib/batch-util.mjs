@@ -100,7 +100,3 @@ export async function i_openPane(f, pane) {
   return f.page.locator(`#batchDrawer .task-pane[data-pane="${pane}"]:not(.hidden)`);
 }
 
-// 读回批次账本（断言 UI 动作的真实落账后果）
-export function i_readBatchLedger(f, batchId = i_BATCH_ID) {
-  return JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/batches/${batchId}/batch.json`));
-}
