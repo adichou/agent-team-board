@@ -36,8 +36,18 @@ ok 6 - C06 终止与再开都不影响在途运行交回执
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T22:59:39.654Z · /Users/adichou/Documents/src/agent-team-board · ab9390be3d798bff82a53bcf295677c12c9262cf · `node --test --test-name-pattern ^(?:C01 终止后点「开始」开出新一轮并清除终止标记|C02 清除标记后 refine next 能正常领取|C03 清除标记后 refine check 回到 idle 或 running|C04 没有可完善候选时点「开始」报错且终止标记保留|C05 未点「开始」前后台领取仍被终止拦截|C06 终止与再开都不影响在途运行交回执)$ scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - C01 终止后点「开始」开出新一轮并清除终止标记
+ok 2 - C02 清除标记后 refine next 能正常领取
+ok 3 - C03 清除标记后 refine check 回到 idle 或 running
+ok 4 - C04 没有可完善候选时点「开始」报错且终止标记保留
+ok 5 - C05 未点「开始」前后台领取仍被终止拦截
+ok 6 - C06 终止与再开都不影响在途运行交回执
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-002/1796338712841-83e7d459`。
