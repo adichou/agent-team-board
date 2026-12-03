@@ -33,8 +33,15 @@ ok 3 - SC-03 无登记用例总数时测试行省略用例段
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T12:20:06.912Z · /Users/adichou/Documents/src/agent-team-board · ba069153cf3e0c9806de83ce3d32122b53e09b57 · `node --test --test-name-pattern ^(?:SC-01 基线可用时测试行显示文件数与登记用例总数|SC-02 缺开发基线时测试行不显示文件计数并保留用例总数|SC-03 无登记用例总数时测试行省略用例段)$ scripts/tests/ui/requirements/report-summary-case-count-bug-20261203-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 基线可用时测试行显示文件数与登记用例总数
+ok 2 - SC-02 缺开发基线时测试行不显示文件计数并保留用例总数
+ok 3 - SC-03 无登记用例总数时测试行省略用例段
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-009/1796300335119-24e6dbf8`。
