@@ -32,8 +32,14 @@ ok 2 - 健康检查持续失败时 serve 应明确提示端口已有监听
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T13:14:01.452Z · /Users/adichou/Documents/src/agent-team-board · a5366597a55e73302f42707184256bc510527fc7 · `node --test --test-name-pattern ^(?:首次探活失败后恢复时 serve 应复用现有看板|健康检查持续失败时 serve 应明确提示端口已有监听)$ scripts/tests/bin/tasks/serve-probe-recovery-bug-20261127-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 首次探活失败后恢复时 serve 应复用现有看板
+ok 2 - 健康检查持续失败时 serve 应明确提示端口已有监听
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261127-002/1796303578914-52029cee`。
