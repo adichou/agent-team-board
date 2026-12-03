@@ -44,6 +44,9 @@ import {
   i_ensureRuntimeIgnore,
   i_implAttentionError,
   i_listItems,
+  // 本文件自用：看板初始化写 config.json、编号生成取当日日期段。REQ-20261201-012 去掉批次概念时，
+  // 经下方再导出块取用它的 refine-store 与再导出行一并删除，本导入曾跟着被误删（new / init 报未定义）。
+  i_localDateStamp,
   i_orderedDocs,
   i_projectRootOfBoard,
   i_readImplLockIfExists,
