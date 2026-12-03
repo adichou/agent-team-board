@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<title>发布前 main 全量测试 · 界面演示</title>
+<style>
+  :root { --ok:#16803c; --bad:#b42318; --mute:#667085; --line:#d0d5dd; --bg:#f1f5f9; --card:#fff; --accent:#155eef; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"PingFang SC",sans-serif; background:var(--bg); color:#182230; }
+  header { padding:16px 24px; background:#fff; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; }
+  header p { margin:4px 0 0; color:var(--mute); font-size:13px; }
+  main { display:grid; grid-template-columns:220px 1fr 280px; gap:16px; padding:20px 24px; align-items:start; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 18px; }
+  section h2 { margin:0 0 10px; font-size:14px; color:var(--mute); font-weight:600; }
+  .card { border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin-bottom:10px; }
+  .card.sel { border-color:var(--accent); box-shadow:0 0 0 2px #d1e0ff; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:10px; background:#e4e7ec; color:var(--mute); margin-left:6px; }
+  .badge.ok { background:#d1fadf; color:var(--ok); }
+  .tabs { display:flex; gap:4px; margin-bottom:12px; flex-wrap:wrap; }
+  .tabs button { border:1px solid var(--line); background:#fff; padding:4px 10px; border-radius:6px; cursor:pointer; font-size:13px; }
+  .tabs button[aria-selected="true"] { background:#155eef; color:#fff; border-color:#155eef; }
+  .btn { border:1px solid var(--line); background:#fff; padding:6px 14px; border-radius:6px; cursor:pointer; font-size:14px; }
+  .btn.primary { background:#155eef; color:#fff; border-color:#155eef; }
+  .btn.small { padding:3px 10px; font-size:13px; }
+  .btn:disabled { opacity:.55; cursor:not-allowed; }
+  .checks { list-style:none; margin:0; padding:0; }
+  .checks li { padding:6px 0; border-bottom:1px solid #eaecf0; display:flex; gap:10px; align-items:baseline; }
+  .checks li:last-child { border-bottom:0; }
+  .checks .mark { width:14px; text-align:center; }
+  .checks .ok .mark { color:var(--ok); }
+  .checks .bad .mark { color:var(--bad); }
+  .checks .run .mark { color:var(--accent); }
+  .checks .skip .mark { color:var(--mute); }
+  .checks strong { min-width:110px; font-weight:600; }
+  .checks .detail { color:var(--mute); font-size:13px; flex:1; }
+  .result { margin-top:12px; padding:10px 12px; border-radius:6px; font-size:14px; }
+  .result.ok { background:#ecfdf3; color:var(--ok); }
+  .result.bad { background:#fef3f2; color:var(--bad); }
+  .result.run { background:#eff4ff; color:#1849a9; }
+  details { margin-top:8px; }
+  summary { cursor:pointer; color:var(--accent); font-size:13px; }
+  .fail-file { font-family:ui-monospace,Menlo,monospace; font-size:13px; margin:8px 0 2px; color:#344054; }
+  .fail-case { margin-left:16px; font-size:13px; }
+  .fail-msg { margin-left:16px; color:var(--bad); font-size:13px; }
+  label { display:block; font-size:13px; color:var(--mute); margin-bottom:6px; }
+  select, input[type=number] { width:100%; font:inherit; padding:4px 6px; }
+  .field { margin-bottom:12px; }
+  dialog { border:0; border-radius:10px; padding:0; width:520px; max-width:92vw; box-shadow:0 20px 40px rgba(16,24,40,.2); }
+  dialog h3 { margin:0; padding:14px 18px; font-size:16px; border-bottom:1px solid var(--line); }
+  dialog .body { padding:14px 18px; }
+  dialog footer { display:flex; justify-content:flex-end; gap:8px; padding:12px 18px; border-top:1px solid var(--line); }
+  dialog .hint { color:var(--mute); font-size:13px; margin:10px 0 0; }
+  .log { font-family:ui-monospace,Menlo,monospace; font-size:12px; background:#0f172a; color:#e2e8f0; border-radius:6px; padding:10px; max-height:220px; overflow:auto; white-space:pre-wrap; }
+  .note { color:var(--mute); font-size:12px; margin-top:8px; }
+</style>
+<header>
+  <h1>发布前 main 全量测试（REQ-20261201-009）界面演示</h1>
+  <p>点「发布」走一遍：发布前检查 → 二次确认 → 在 main 的隔离目录里跑全量测试 → 结果。右侧可以选测试的结局。</p>
+</header>
+<main>
+  <section>
+    <h2>版本计划</h2>
+    <div class="card sel">发布版 <span class="badge ok">已合并</span><div class="note">BLD-20261201-001 · 版本号 1.2.3 · 6 个关联单</div></div>
+    <div class="card">上一版 <span class="badge ok">已发布</span><div class="note">BLD-20261120-003 · 版本号 1.2.2</div></div>
+    <div class="note">演示固定选中「发布版 1.2.3」。</div>
+  </section>
+  <section>
+    <h2>版本发布流程</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab">选择条目与提交</button><button role="tab">挑选合并</button><button role="tab">文档与翻译</button><button role="tab">文档合并</button><button role="tab" aria-selected="true">发布</button>
+    </div>
+    <div id="pane"></div>
+  </section>
+  <section>
+    <h2>演示设置</h2>
+    <div class="field"><label>测试结局
+      <select id="outcome">
+        <option value="pass">通过（12 个用例全过）</option>
+        <option value="fail">失败（1 个用例失败）</option>
+        <option value="moved">测试期间 main 有新提交</option>
+        <option value="timeout">超时未完成</option>
+        <option value="notest">项目没有 test 脚本（跳过）</option>
+      </select></label></div>
+    <div class="field"><label>演示用测试耗时（秒）<input id="duration" type="number" min="2" max="60" value="6"></label></div>
+    <div class="field"><label>重跑时的结局（仅失败后出现「重试」时生效）
+      <select id="rerun"><option value="same">同样的失败</option><option value="other">换一条用例失败</option><option value="pass">修好后通过</option></select></label></div>
+    <div class="note">界面上的时间按真实秒数走；「已用」从点「确认发布」开始算。</div>
+  </section>
+</main>
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <h3 id="dlgTitle">发布前检查</h3>
+  <div class="body" id="dlgBody"></div>
+  <footer><button class="btn" id="cancel">取消</button><button class="btn primary" id="go" disabled>发布检查中…</button></footer>
+</dialog>
+<script>
+(() => {
+  const el = id => document.getElementById(id);
+  const pane = el('pane'), dlg = el('dlg'), dlgTitle = el('dlgTitle'), dlgBody = el('dlgBody'), go = el('go'), cancel = el('cancel');
+  const outcome = el('outcome'), rerun = el('rerun'), duration = el('duration');
+  const BASE_CHECKS = [['ok', '发布文档', '4 类文档已审核'], ['ok', '挑选条目', '6 个条目均已在 main']];
+  const FAILS = {
+    a: { file: 'scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs', name: 'SC-24 打包技能同步核验合同', msg: '真实插件应可打包：✗ 未知命令：pack' },
+    b: { file: 'scripts/tests/ui/build/build-publish.test.mjs', name: 'SC-BUILD-PUBLISH-07 冻结链主分支解析', msg: 'Expected values to be strictly equal' },
+  };
+  let phase = 'idle';       // idle | checking | confirm | testing | passed | failed | moved | timeout | skipped
+  let bugCount = 0, bugId = '', lastFail = [], startedAt = 0, timer = null, released = false, firstRun = true, bugLog = [];
+
+  const fmt = ms => { const s = Math.max(1, Math.ceil(ms / 1000)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`; };
+  const row = (mark, cls, label, detail = '') => `<li class="${cls}"><span class="mark">${mark}</span><strong>${label}</strong><span class="detail">${detail}</span></li>`;
+  const baseRows = () => BASE_CHECKS.map(([c, l, d]) => row('✓', c, l, d)).join('');
+  const testRow = () => {
+    const elapsed = startedAt ? Date.now() - startedAt : 0;
+    if (phase === 'testing') return row('…', 'run', 'main 全量测试', `正在测试 · 已用 ${fmt(elapsed)}`);
+    if (phase === 'passed') return row('✓', 'ok', 'main 全量测试', `通过 · 12 个用例 · 耗时 ${fmt(elapsed)}`);
+    if (phase === 'failed') return row('✕', 'bad', 'main 全量测试', `失败 ${lastFail.length} 个用例 · 已提 ${bugId}`);
+    if (phase === 'moved') return row('✕', 'bad', 'main 全量测试', 'main 在测试期间有新提交，本次发布作废');
+    if (phase === 'timeout') return row('✕', 'bad', 'main 全量测试', `测试超时未完成 · 已提 ${bugId}`);
+    if (phase === 'skipped') return row('–', 'skip', 'main 全量测试', '已跳过 · 项目未配置 test 脚本，未做全量测试');
+    return '';
+  };
+  const failDetails = () => `<details><summary>查看失败详情</summary>${lastFail.map(f => `<div class="fail-file">${f.file}</div><div class="fail-case">${f.name}</div><div class="fail-msg">${f.msg}</div>`).join('')}</details>`;
+  const bugNote = () => bugCount ? `<div class="note">自动 Bug：${bugId}（待接受）${bugLog.map(l => `<br>${l}`).join('')}</div>` : '';
+  const publishBtn = () => {
+    if (released) return `<button class="btn primary" disabled>已发布</button>`;
+    if (phase === 'testing') return `<button class="btn primary" disabled>发布中…</button>`;
+    return `<button class="btn primary" id="publish">发布</button>`;
+  };
+  const render = () => {
+    let body = '';
+    if (phase === 'idle') body = `<p class="note">尚未发布。点击「发布」：先按检查规则检查，全部通过并二次确认后，先在 main 的隔离目录里跑全量测试，通过才发布。</p>`;
+    if (phase === 'passed' || released) body = `<div class="result ok">✓ 发布成功（v1.2.3）<div class="note">发布时间：刚刚（本地时间）。版本计划已更新为「已发布」。</div></div><ul class="checks">${baseRows()}${testRow()}</ul>`;
+    if (phase === 'failed') body = `<div class="result bad">✕ 发布失败：main 全量测试失败 ${lastFail.length} 个用例<div class="note">本次未发布；处理上方原因后可点「重试」重新走发布流程。</div></div><ul class="checks">${baseRows()}${testRow()}</ul>${failDetails()}${bugNote()}`;
+    if (phase === 'moved') body = `<div class="result bad">✕ 发布中止：main 在测试期间有新提交，本次发布作废，请重新点击「发布」</div><ul class="checks">${baseRows()}${testRow()}</ul>`;
+    if (phase === 'timeout') body = `<div class="result bad">✕ 发布失败：测试超时未完成<div class="note">本次未发布。</div></div><ul class="checks">${baseRows()}${testRow()}</ul>${bugNote()}`;
+    if (phase === 'skipped') body = `<div class="result ok">✓ 发布成功（v1.2.3）</div><ul class="checks">${baseRows()}${testRow()}</ul>`;
+    if (phase === 'testing') body = `<ul class="checks">${baseRows()}${testRow()}</ul><p class="note">可以离开本步，回来后仍能看到进度和结果。</p>`;
+    pane.innerHTML = body + `<div style="margin-top:12px;display:flex;gap:8px">${publishBtn()}${(phase === 'failed' || phase === 'moved' || phase === 'timeout') ? '<button class="btn" id="retry">重试</button>' : ''}</div>`;
+    el('publish')?.addEventListener('click', openFlow);
+    el('retry')?.addEventListener('click', openFlow);
+    // 弹窗
+    if (phase === 'checking') { dlgTitle.textContent = '发布前检查'; dlgBody.innerHTML = '<p class="note">正在按检查规则检查…</p>'; go.textContent = '发布检查中…'; go.disabled = true; cancel.disabled = true; }
+    if (phase === 'confirm') { dlgTitle.textContent = '发布二次确认（BLD-20261201-001）'; dlgBody.innerHTML = `<ul class="checks">${baseRows()}</ul><p style="margin:10px 0 0">检查已全部通过。确认后会先在 main 的隔离目录里跑全量测试，通过才发布版本 v1.2.3。</p><p class="hint">发布计划：main 全量测试 → 将版本计划状态更新为「已发布」</p>`; go.textContent = '确认发布'; go.disabled = false; cancel.disabled = false; }
+    if (phase === 'testing') { dlgTitle.textContent = '发布（BLD-20261201-001）'; dlgBody.innerHTML = `<ul class="checks">${baseRows()}${testRow()}</ul><p class="hint">隔离目录：/tmp/atb-release-test-…（main 的干净检出）</p><div class="log" id="log"></div>`; go.textContent = '测试中…'; go.disabled = true; cancel.disabled = true; }
+  };
+  const openFlow = () => {
+    phase = 'checking'; render();
+    if (!dlg.open) dlg.showModal();
+    setTimeout(() => { phase = 'confirm'; render(); }, 500);
+  };
+  const settle = () => {
+    clearInterval(timer);
+    dlg.close();
+    released = phase === 'passed' || phase === 'skipped';
+    render();
+  };
+  const ensureBug = (title) => {
+    if (!bugCount) { bugCount = 1; bugId = 'BUG-20261201-011'; bugLog.push(`新建：${title}`); }
+    else bugLog.push(`追加失败记录到 ${bugId}`);
+  };
+  const startTest = () => {
+    phase = 'testing'; startedAt = Date.now(); released = false; render();
+    const log = el('log');
+    const lines = ['> agent-team-board@1.2.3 test', '> node --test "scripts/tests/**/*.test.mjs"', '', 'TAP version 13'];
+    const ticks = Math.max(2, Math.min(60, Number(duration.value) || 6));
+    let n = 0;
+    timer = setInterval(() => {
+      n += 1;
+      if (log) { if (n % 2 === 0) lines.push(`ok ${n} - 用例 ${n}`); log.textContent = lines.join('\n'); }
+      render(); // 已用时间每秒刷新
+      if (n >= ticks) finish();
+    }, 1000);
+  };
+  const finish = () => {
+    const pick = firstRun ? outcome.value : rerun.value;
+    firstRun = false;
+    if (pick === 'pass') { phase = 'passed'; return settle(); }
+    if (pick === 'moved') { phase = 'moved'; return settle(); }
+    if (pick === 'timeout') { phase = 'timeout'; ensureBug('发布前 main 全量测试失败（v1.2.3，测试超时）'); return settle(); }
+    if (pick === 'notest') { phase = 'skipped'; return settle(); }
+    lastFail = [pick === 'other' ? FAILS.b : FAILS.a];
+    phase = 'failed';
+    ensureBug(`发布前 main 全量测试失败（v1.2.3，${lastFail.length} 个用例）`);
+    settle();
+  };
+  go.addEventListener('click', () => { if (phase === 'confirm') startTest(); });
+  cancel.addEventListener('click', () => { if (!cancel.disabled) { phase = 'idle'; dlg.close(); render(); } });
+  dlg.addEventListener('cancel', e => { if (cancel.disabled) e.preventDefault(); });
+  outcome.addEventListener('change', () => { firstRun = true; });
+  render();
+})();
+</script>
+</html>
