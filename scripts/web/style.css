@@ -4560,3 +4560,19 @@ dl.bld-beta-facts dd { margin: 0; }
 .uncovered-src-line.is-hit { background: rgba(220, 38, 38, 0.10); }
 .uncovered-src-ln { flex: none; min-width: 34px; text-align: right; color: var(--muted); user-select: none; }
 .uncovered-src-text { flex: 1; min-width: 0; }
+/* REQ-20261203-003 定时测试结果：分支覆盖率说明行 / 下降告警 / 用例耗时告警块。
+   说明行沿用灰字小字；两类告警沿用现有告警的警示配色（淡红底 + warn 文字，深浅色随系统变量），
+   与 .notice.warn 既有写法一致，不需要用户展开即可看到。 */
+.cron-coverage-note { color: var(--muted); }
+.cron-coverage-alert, .cron-slow-cases-alert {
+  background: rgba(220, 38, 38, 0.08);
+  color: var(--warn);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cron-slow-case { overflow-wrap: anywhere; }

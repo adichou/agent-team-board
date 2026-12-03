@@ -1758,14 +1758,16 @@ const EN = {
   '保留失败：': 'Kept failures: ',
   '复制失败，请手动复制（已全选）': 'Copy failed — please copy manually (text pre-selected)',
   '确认终止本次定时测试？': 'Abort this scheduled test run?',
-  '任务类型固定为「跑自动化测试（npm test）」，分两步执行，不接受自定义命令。': 'The task type is fixed to "run automated tests (npm test)" and runs in two steps; custom commands are not accepted.',
-  '第一步跑全量测试：先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。': 'Step 1 runs the full test suite: lint first, then all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are not treated as problems.',
-  '第二步做变异测试：用昨天 0 点的代码核对昨天合入的测试用例；昨天没有条目提交、或提交没改测试文件时跳过这一步。': 'Step 2 runs mutation checks: test cases merged yesterday are run against the code as of midnight yesterday. This step is skipped when no item commit was made yesterday or those commits changed no test files.',
-  '什么情况会自动提 Bug：第一步 lint 失败，或有用例重跑后仍失败；第二步有用例跑绿（说明用例没有验证到当天合入的实现）。同一用例不会重复提，会追加到之前未完成的 Bug 上。': 'When a Bug is filed automatically: in Step 1, when lint fails or a case still fails after the reruns; in Step 2, when a case passes (the case does not verify the implementation merged that day). The same case is not filed twice; new records are appended to the earlier Bug that is still open.',
-  '运行结果怎么算：第一步 lint 失败或有保留失败、或第二步有用例跑绿或没有真正执行，这次运行记为失败；变异测试没做完时也不算通过。': 'How the run result is decided: the run counts as failed when Step 1 has a lint failure or retained failures, or when Step 2 has cases that pass or never really ran; when the mutation checks do not finish, the run does not count as passed either.',
+  // REQ-20261203-003 SPEC-07 页脚五改：去变异测试两步，改讲覆盖率与耗时统计，历史变异记录只读保留
+  '任务类型固定为「跑自动化测试（npm test）」，不接受自定义命令。': 'The task type is fixed to "run automated tests (npm test)"; custom commands are not accepted.',
+  '全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。': 'The full run lints first, then runs all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are not treated as problems.',
+  '全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过 2 秒也告警；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。': 'The full run also tracks branch coverage and per-case durations: branch coverage is compared with the most recent successful full run of the same project that collected coverage, and an alert is raised when it drops; a case that takes longer than 2 seconds also raises an alert; when there is no comparable baseline or this run collected no coverage, the panel says so plainly and it is not treated as a problem.',
+  '什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。': 'When a Bug is filed automatically: when lint fails, or when a case still fails after the reruns. The same case is not filed twice; new records are appended to the earlier Bug that is still open.',
+  '运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。': 'How the run result is decided: the run counts as failed when lint fails or there are retained failures; mutation test records from earlier runs stay available read-only.',
   // BUG-20261130-001 定时任务空状态提示：行内代码 npm test 把段落切成前后两截文本，分别登记
+  // REQ-20261203-003 SPEC-07：后半截改讲覆盖率与耗时统计
   '定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍': 'Scheduled tasks run',
-  '（先 lint 再全部测试文件），接着做变异测试：用昨天 0 点的代码核对昨天合入的测试用例，用例跑绿的自动提 Bug。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。': ' (lint first, then all test files) automatically on the server at the cron schedule (minute hour day month weekday), then run mutation checks: test cases merged yesterday are run against the code as of midnight yesterday, and a case that passes leads to a Bug filed automatically. Results appear under "Scheduled test results" in the Global panel. Click "New scheduled task" to create the first one.',
+  '（先 lint 再全部测试文件），同时统计分支覆盖率与用例执行耗时，覆盖率下降或有用例超过 2 秒就告警。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。': ' (lint first, then all test files) automatically on the server at the cron schedule (minute hour day month weekday), and also track branch coverage and per-case durations, alerting when coverage drops or a case takes over 2 seconds. Results appear under "Scheduled test results" in the Global panel. Click "New scheduled task" to create the first one.',
   'cron 表达式为五段式「分 时 日 月 周」，按看板服务所在机器的本地时区解释；如': 'A cron expression has five fields "minute hour day month weekday", interpreted in the board server\'s local timezone; e.g.',
   '表示每天 02:30。': 'means 02:30 every day.',
   // REQ-20261127-001 变异测试：固定小节标题（带数字的拼接句见 EN_DYNAMIC）
@@ -2804,6 +2806,12 @@ const EN_DYNAMIC = {
   '删除后不再触发；已产生的运行记录保留在账本里。': 'It will never trigger again; existing run records stay in the ledger.',
   '终止后本次运行记为「已人工终止」（◇），等待中的新任务即可开始。': 'After aborting, this run is recorded as "manually aborted" ($1) and waiting tasks can start right away.',
   '复制 ◇ 这次运行的结果与输出': 'Copy result & output of the run at $1',
+  // REQ-20261203-003 分支覆盖率与用例耗时统计：带数字的拼接句（◇ = 插值占位，$1..$n 取值）
+  '分支覆盖率 ◇%（暂无比较基准）': 'Branch coverage $1% (no comparable baseline yet)',
+  '分支覆盖率 ◇%（基准 ◇%，未下降）': 'Branch coverage $1% (baseline $2%, not dropped)',
+  '分支覆盖率 ◇%，较基准 ◇% 下降 ◇%，告警': 'Branch coverage $1%, down $3% from baseline $2%, alert',
+  '用例耗时告警：◇ 条用例超过 2 秒': 'Slow-case alert: $1 case(s) took longer than 2 seconds',
+  '◇ · ◇ms': '$1 · $2ms',
   // REQ-20261127-001 变异测试：带数字 / 名称 / 路径的拼接句（◇ = 插值占位，$1..$n 取值）
   '变异测试：核验 ◇ 条 · 断言失败 ◇ 条（没问题）': 'Mutation checks: $1 verified · $2 assertion failed (no problem)',
   '断言成功 ◇ 条（有问题）': '$1 passed (suspect)',

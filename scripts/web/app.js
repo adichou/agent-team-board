@@ -4208,7 +4208,7 @@ function f_renderCronPanel() {
   const rows = tasks.map((t) => f_cronTaskRowHtml(t)).join('');
   const list = tasks.length
     ? `<div class="cron-task-list">${rows}</div>`
-    : '<div class="empty"><div class="empty-card"><h3>还没有定时任务</h3><p>定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍 <code>npm test</code>（先 lint 再全部测试文件），接着做变异测试：用昨天 0 点的代码核对昨天合入的测试用例，用例跑绿的自动提 Bug。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。</p></div></div>';
+    : '<div class="empty"><div class="empty-card"><h3>还没有定时任务</h3><p>定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍 <code>npm test</code>（先 lint 再全部测试文件），同时统计分支覆盖率与用例执行耗时，覆盖率下降或有用例超过 2 秒就告警。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。</p></div></div>';
   const runningNote = data.running
     ? `<p class="muted small cron-running-note">运行中：${f_esc(data.running.taskName || '定时任务')}（${f_esc(f_cronTime(data.running.startedAt))} 开始）。</p>`
     : '';
@@ -4217,7 +4217,7 @@ function f_renderCronPanel() {
     ${form}
     ${runningNote}
     ${list}
-    <p class="muted small">任务类型固定为「跑自动化测试（npm test）」，分两步执行，不接受自定义命令。<br>第一步跑全量测试：先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。<br>第二步做变异测试：用昨天 0 点的代码核对昨天合入的测试用例；昨天没有条目提交、或提交没改测试文件时跳过这一步。<br>什么情况会自动提 Bug：第一步 lint 失败，或有用例重跑后仍失败；第二步有用例跑绿（说明用例没有验证到当天合入的实现）。同一用例不会重复提，会追加到之前未完成的 Bug 上。<br>运行结果怎么算：第一步 lint 失败或有保留失败、或第二步有用例跑绿或没有真正执行，这次运行记为失败；变异测试没做完时也不算通过。</p>
+    <p class="muted small">任务类型固定为「跑自动化测试（npm test）」，不接受自定义命令。<br>全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。<br>全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过 2 秒也告警；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。<br>什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。<br>运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。</p>
   </section>`;
 }
 
@@ -4440,6 +4440,30 @@ function f_cronMutationDetailHtml(m) {
   return sections.length ? `<div class="muted small cron-mutation-detail">${sections.join('')}</div>` : '';
 }
 
+// REQ-20261203-003 覆盖率说明行 / 下降告警（最近一次摘要卡与历史展开共用；数据取自各运行
+// 自身的账本字段）。有覆盖率时显示「分支覆盖率 ◇%」加比较结论；下降时整行变为告警样式，
+// 不需要用户展开即可看到；未采集到覆盖率时不显示该行（说明随运行摘要展示）。
+function f_cronCoverageHtml(run) {
+  const c = run && run.coverage;
+  if (!c || !Number.isFinite(Number(c.branch))) return '';
+  const pct = (v) => Number(v).toFixed(2);
+  if (c.alert && c.baseline) {
+    const drop = (Number(c.baseline.branch) - Number(c.branch)).toFixed(2);
+    return `<div class="cron-coverage-alert">分支覆盖率 ${pct(c.branch)}%，较基准 ${pct(c.baseline.branch)}% 下降 ${drop}%，告警</div>`;
+  }
+  const tail = c.baseline ? `基准 ${pct(c.baseline.branch)}%，未下降` : '暂无比较基准';
+  return `<div class="muted small cron-coverage-note">分支覆盖率 ${pct(c.branch)}%（${tail}）</div>`;
+}
+
+// REQ-20261203-003 用例耗时告警块：首行「用例耗时告警：N 条用例超过 2 秒」，逐条列出
+// 「用例名 · 耗时 ms」；无超时用例不显示该块。
+function f_cronSlowCasesHtml(run) {
+  const cases = Array.isArray(run && run.slowCases) ? run.slowCases : [];
+  if (!cases.length) return '';
+  const lines = cases.map((c) => `<div class="cron-slow-case">${f_esc(`${c.name || ''} · ${c.durationMs}ms`)}</div>`).join('');
+  return `<div class="cron-slow-cases-alert"><div class="cron-slow-cases-head">用例耗时告警：${cases.length} 条用例超过 2 秒</div>${lines}</div>`;
+}
+
 // 复制结果与输出：剪贴板成功后按钮短暂显示「已复制」；浏览器拒绝时弹手动复制框（文本全选）
 async function f_cronCopyAction(text, btn) {
   let ok = false;
@@ -4498,6 +4522,8 @@ function f_cronProjectHtml(p) {
       ${r.testRan && !r.countsUnknown ? `<div class="cron-counts">${r.displayPass} 通过 / ${r.displayFail} 失败</div>` : ''}
       ${r.excludedCount ? `<div class="muted small cron-excluded-note">已排除 ${r.excludedCount} 条未开发条目的预期红灯</div>` : ''}
       ${f_cronMutationSummaryHtml(r.mutation)}
+      ${f_cronCoverageHtml(r)}
+      ${f_cronSlowCasesHtml(r)}
       ${r.bugIds && r.bugIds.length ? `<div class="muted small cron-bug-note">关联 Bug ${r.bugIds.length} 条：${f_esc(r.bugIds.join('、'))}</div>` : ''}
       ${!r.lintOk ? `<div class="notice warn cron-lint-note">lint 失败：${f_esc(r.lintError || '')}，测试未运行</div>` : ''}
       ${(r.keptFailures || []).length ? `<div class="muted small cron-kept-failures">保留失败：${r.keptFailures.map((n) => `<span class="cron-kept-failure">${f_esc(n)}</span>`).join('、')}</div>` : ''}
@@ -4536,6 +4562,8 @@ function f_cronHistoryRowHtml(run) {
         ${run.summary ? `<div class="muted small">${f_esc(run.summary)}</div>` : ''}
         ${(run.keptFailures || []).length ? `<div class="muted small cron-kept-failures">保留失败：${run.keptFailures.map((n) => f_esc(n)).join('、')}</div>` : ''}
         ${run.excludedCount ? `<div class="muted small">已排除 ${run.excludedCount} 条未开发条目的预期红灯</div>` : ''}
+        ${f_cronCoverageHtml(run)}
+        ${f_cronSlowCasesHtml(run)}
         ${f_cronMutationDetailHtml(run.mutation)}
         <pre class="cron-run-output">${f_esc(run.output || '')}</pre>
       </div>` : ''}
