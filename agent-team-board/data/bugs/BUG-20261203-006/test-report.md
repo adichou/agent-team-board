@@ -33,13 +33,13 @@ ok 1 - BUG-20261203-006 整理后仍有未提交业务文件时停止合回
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-03T12:07:53.306Z · /Users/adichou/Documents/src/agent-team-board · 21691292022735b2806da268f2f3636fcd843f77 · `node --test --test-name-pattern ^(?:BUG-20261203-006 整理后仍有未提交业务文件时停止合回)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 失败（退出码 1）
+- 2026-12-03T12:08:17.599Z · /Users/adichou/Documents/src/agent-team-board · 21691292022735b2806da268f2f3636fcd843f77 · `node --test --test-name-pattern ^(?:BUG-20261203-006 整理后仍有未提交业务文件时停止合回)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 失败（退出码 1）
 
 ````text
 not ok 1 - BUG-20261203-006 整理后仍有未提交业务文件时停止合回
 ````
 
 
-已合回，复验失败：关联用例未通过（1 条）：BUG-20261203-006 整理后仍有未提交业务文件时停止合回；期望 '034ed622485bd23f20a9116e75e3e8b0b63b8984'，实际 '6c20aa2a40e3e09ad054b5e9609c03f2acd032cb'
+已合回，复验失败：关联用例未通过（1 条）：BUG-20261203-006 整理后仍有未提交业务文件时停止合回；期望 '844ffe8b2f03bc503184b82874224d3d0bf5d0ae'，实际 'c6d79c75e9e270de2908000031073e1932e7d39b'
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-006/1796299606331-c99420a8`。
