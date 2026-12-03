@@ -669,6 +669,67 @@ export function i_readAscCredentials(ascConfigPath) {
   return { keyId, issuerId, privateKeyPem };
 }
 
+
+// BUG-20261203-007：以下两个文件私有函数与上面的两个常量同属拆分遗漏（原在 release-apple.mjs），
+// 内容按拆分前原样补回：f_runTool 跑外部命令（xcodebuild 等），f_derToJwsRaw 把 node:crypto 的
+// DER 签名转成 JWS ES256 raw 格式。
+function f_runTool(cmd, args, { timeoutMs = 120000 } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, {});
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    child.stdout.on('data', (c) => { stdout += c; });
+    child.stderr.on('data', (c) => { stderr += c; });
+    child.on('error', () => { clearTimeout(timer); resolve({ code: 1, stdout, stderr: `无法启动 ${cmd}` }); });
+    child.on('close', (code) => { clearTimeout(timer); resolve({ code: code == null ? 1 : code, stdout, stderr }); });
+  });
+}
+
+// ASC JWT（ES256，node:crypto 原生签名；无第三方依赖）
+// REQ-20260929-004：导出供 beta-flow（版本计划内测 / 上架）复用同一签名与请求口径。
+// BUG-20260930-003：node:crypto 对 EC 密钥输出 ASN.1 DER 签名（SEQUENCE 包 r/s 两个
+// INTEGER），而 RFC 7518 §3.4 规定 JWS ES256 签名为 raw 格式（r‖s 各 32 字节大端拼接，
+// 共 64 字节）——Apple 服务端按规范校验，DER 直接 401。纯函数导出供测试。
+function f_derToJwsRaw(der) {
+  const buf = Buffer.isBuffer(der) ? der : Buffer.from(der);
+  let off = 0;
+  const expectTag = (tag, what) => {
+    if (off >= buf.length || buf[off] !== tag) throw new Error(`ES256 DER 解析失败：期望 ${what}`);
+  };
+  const readLength = () => {
+    const first = buf[off++];
+    if (first < 0x80) return first;
+    if (first === 0x81) return buf[off++];
+    if (first === 0x82) { const n = (buf[off] << 8) | buf[off + 1]; off += 2; return n; }
+    throw new Error('ES256 DER 解析失败：不支持的长度编码');
+  };
+  expectTag(0x30, 'SEQUENCE 头');
+  off += 1;
+  readLength(); // SEQUENCE 总长（读取推进偏移即可，边界由各 INTEGER 自校验）
+  const parts = [];
+  for (let i = 0; i < 2; i += 1) {
+    expectTag(0x02, 'INTEGER 标签');
+    off += 1;
+    const len = readLength();
+    if (off + len > buf.length) throw new Error('ES256 DER 解析失败：INTEGER 截断');
+    let v = buf.subarray(off, off + len);
+    off += len;
+    while (v.length > 0 && v[0] === 0) v = v.subarray(1); // DER 最小编码 / 高位补零
+    if (v.length > 32) throw new Error('ES256 DER 解析失败：INTEGER 超过 32 字节');
+    const padded = Buffer.alloc(32); // 左填充至 32 字节大端
+    v.copy(padded, 32 - v.length);
+    parts.push(padded);
+  }
+  return Buffer.concat(parts);
+}
+
+// 真实适配器的缺省入参。BUG-20261203-007：本文件从 release-apple.mjs 拆出时（REQ-20261201-005）
+// 这两个常量没有随 i_createRealAdapter 一起搬过来，缺参调用即抛「DEFAULT_APP_REPO is not defined」，
+// 内测推送整条链路在起点中断；此处按拆分前的取值补回。
+const DEFAULT_APP_REPO = '/Users/adichou/Documents/src/app-info-repo';
+const ASC_CONFIG_PATH = path.join(os.homedir(), '.appstoreconnect', 'config.json');
+
 // BUG-20260930-007：ascGetFn 为 ASC 查询响应桩注入点（与 runToolFn 同模式，供测试）。
 export function i_createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH, runToolFn = f_runTool, ascGetFn = i_ascGet } = {}) {
   // BUG-20260930-005：凭据读取走统一导出的 readAscCredentials（返回 privateKeyPem，与
