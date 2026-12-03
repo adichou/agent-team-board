@@ -36,8 +36,18 @@ ok 6 - SC-C06 运行详情按用例逐条显示结论并可复制
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T00:41:10.228Z · /Users/adichou/Documents/src/agent-team-board · 4cdbaf0273a1a3ed268a656a56a50b7bfedfbb1b · `node --test --test-name-pattern ^(?:SC-C01 红绿混合文件跑满三轮且跑绿用例各自提 Bug|SC-C02 先通过后失败的用例判不稳定且不影响跑绿用例提 Bug|SC-C05 范围内用例全部定案后不再复跑|SC-C04 复跑轮次缺结果的用例判未核验且不提 Bug|SC-C03 同名用例按识别键区分各自提 Bug|SC-C06 运行详情按用例逐条显示结论并可复制)$ scripts/tests/ui/tasks/cron-mutation-percase-bug-20261202-036.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-C01 红绿混合文件跑满三轮且跑绿用例各自提 Bug
+ok 2 - SC-C02 先通过后失败的用例判不稳定且不影响跑绿用例提 Bug
+ok 3 - SC-C03 同名用例按识别键区分各自提 Bug
+ok 4 - SC-C04 复跑轮次缺结果的用例判未核验且不提 Bug
+ok 5 - SC-C05 范围内用例全部定案后不再复跑
+ok 6 - SC-C06 运行详情按用例逐条显示结论并可复制
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-036/1796258061067-3a55854f`。
