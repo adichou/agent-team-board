@@ -324,6 +324,19 @@ export function i_readManualRun(dataDir, itemId) {
   return rec && rec.itemId === itemId && rec.executor === 'manual' ? rec : null;
 }
 
+// 私有：条目当前在途的 loop 运行（无批次编号、非手工归因、未收尾）——认领快照的承接目标。
+function f_inflightLoopRunOf(dataDir, itemId) {
+  const runsDir = path.join(dataDir, 'runtime', 'dispatch', 'runs');
+  let entries;
+  try { entries = fs.readdirSync(runsDir); } catch { return null; }
+  const f_FINAL = new Set(['reported', 'blocked', 'failed', 'returned', 'interrupted', 'skipped']);
+  for (const n of entries) {
+    const r = f_readJsonFile(path.join(runsDir, n, 'run.json'));
+    if (r && r.runId && !r.batchId && r.executor !== 'manual' && r.itemId === itemId && !f_FINAL.has(r.phase)) return r;
+  }
+  return null;
+}
+
 // ---------- 2b-2. BUG-20261101-002 撤单重排遗留基线 ----------
 // 撤单重排（in-progress → planned，REQ-20260927-003）清 owner / 认领锁 / 实施占用，但保留
 // run 记录与工作区：重新认领（batch 每次预留重拍快照；manual 上一周期非 reserved 终态时覆写
@@ -455,6 +468,19 @@ function f_archiveManualCycleSnapshot(dataDir, itemId, cur) {
 // 留存（确认用例与开发改动都在工作区里，项目根看不到分析阶段修订）；工作区失效或未传时
 // 回落项目根。归因快照（treeSnapshot）仍按项目根口径，仅供无工作区收口归因使用。
 export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner = null, note = null, cycleStart = false, worktreePath = null, baselineSync = null }) {
+  // REQ-20261201-012：loop 预留的在途运行承接认领快照——不再另写 manual-<ID> 归因记录，
+  // 快照与测试基线直接记到该 loop 运行上（回执收口经 run receipt 走同一运行）。
+  const loopRun = f_inflightLoopRunOf(dataDir, itemId);
+  if (loopRun) {
+    if (!loopRun.treeSnapshot) loopRun.treeSnapshot = i_workingTreeSnapshot(projectRoot);
+    if (owner && !loopRun.owner) loopRun.owner = owner;
+    i_writeJsonAtomic(path.join(dataDir, 'runtime', 'dispatch', 'runs', loopRun.runId, 'run.json'), loopRun);
+    if (cycleStart) {
+      const baselineRoot0 = f_baselineRootOf(projectRoot, worktreePath);
+      i_captureTestBaseline({ dataDir, projectRoot: baselineRoot0, itemId, owner, snapshot: i_workingTreeSnapshot(baselineRoot0), baselineSync });
+    }
+    return loopRun;
+  }
   const cur = i_readManualRun(dataDir, itemId);
   if (cur && cur.phase === 'reserved') {
     if (cycleStart) {

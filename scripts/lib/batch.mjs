@@ -20,6 +20,7 @@ import {
   i_localDateStamp,
   i_readImplLockIfExists,
   i_assertNoImplAttention,
+  i_projectRootOfBoard,
 } from './core-base.mjs';
 import { i_FOLLOW_SESSION_PROMPT_LINE } from './task-settings.mjs';
 import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
@@ -51,9 +52,6 @@ export function i_registerItemDocTemplateJudge(fn) {
 }
 
 // REQ-20260908-019：批次上限设置已移除（BATCH_LIMIT_* 常量随之删除）——
-// 上限原本只截断创建时点的初始快照，REQ-20260908-010 实时队列后已无实际约束意义。
-// REQ-20260906-023：批次账本保留上限——batches/ 最多保留 100 个批次目录，超出删除最旧的
-export const i_BATCH_RETENTION_MAX = 100;
 // 协议载荷上限（REQ-20260906-002 §4）：回执与核对响应分别不超过 2 KiB UTF-8
 const f_RECEIPT_MAX_BYTES = 2048;
 const f_CHECK_MAX_BYTES = 2048;
@@ -162,7 +160,7 @@ function f_runPath(dataDir, runId) {
   return path.join(f_runsDir(dataDir), runId, 'run.json');
 }
 
-export function i_getBatch(dataDir, batchId) {
+function f_getBatch(dataDir, batchId) {
   const b = f_readJson(f_batchPath(dataDir, batchId));
   if (!b || !b.batchId) throw new i_AtbError(`找不到批次：${batchId}`);
   return b;
@@ -181,78 +179,28 @@ function f_listBatches(dataDir) {
     .filter(Boolean)
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
-
-export function i_latestBatch(dataDir, mode = null) {
-  const all = f_listBatches(dataDir).filter((b) => !mode || b.mode === mode);
-  return all[0] || null;
-}
-
-// REQ-20260906-025 批次排队：未结束批次（status !== 'finished'）按创建时间升序构成
-// 项目级单队列（次键 batchId 字符串序，与 prune 同口径）；账本无需迁移，原 batch.json 即队列成员。
-export function i_unfinishedBatches(dataDir) {
+function f_unfinishedBatches(dataDir) {
   return f_listBatches(dataDir)
     .filter((b) => b.status !== 'finished')
     .sort((a, b) =>
       String(a.createdAt || '').localeCompare(String(b.createdAt || '')) ||
       String(a.batchId).localeCompare(String(b.batchId)));
 }
-
-// 队首 = 最早未结束批次：next/check/summary 与 serve/UI 的缺省解析目标。
-// 无未结束批次时调用方回退 latestBatch（保留「已结束批次面板 / 创建下一批」展示语义）。
-export function i_queueHeadBatch(dataDir) {
-  return i_unfinishedBatches(dataDir)[0] || null;
-}
-
-// 批次保留清理（REQ-20260906-023）：保留最近 keep 个批次目录，更旧的删除。
-// 「最旧」按 createdAt（次键 batchId，编号含日期与全局递增序号，字符串序即创建序）；
-// 存在未收尾运行（在途执行）的批次跳过不删，防止删除正在执行的批次账本；
-// 单个批次删除失败跳过继续，不向调用方抛错。返回 { kept, removed: [batchId…] }（removed 旧→新）。
-function f_pruneBatches(dataDir, keep = i_BATCH_RETENTION_MAX) {
-  const all = f_listBatches(dataDir)
-    .sort((a, b) =>
-      String(a.createdAt || '').localeCompare(String(b.createdAt || '')) ||
-      String(a.batchId).localeCompare(String(b.batchId))); // 升序：旧 → 新
-  const removed = [];
-  for (const b of all.slice(0, Math.max(0, all.length - keep))) {
-    if (b.currentRunId) {
-      const run = f_readJson(f_runPath(dataDir, b.currentRunId));
-      if (run && !f_FINAL_RUN_PHASES.has(run.phase) && run.phase !== 'interrupted' && run.phase !== 'skipped') continue; // 在途保护
-    }
-    try {
-      fs.rmSync(path.join(f_batchesDir(dataDir), b.batchId), { recursive: true, force: true });
-      removed.push(b.batchId);
-    } catch (error) {
-      console.error(`批次目录删除失败（跳过该批次，不中断创建流程）：${error.message}`); // 单个失败不向调用方抛错，removed 不计该批次
-    }
-  }
-  return { kept: all.length - removed.length, removed };
-}
-
 function f_getRun(dataDir, runId) {
   const r = f_readJson(f_runPath(dataDir, runId));
   if (!r || !r.runId) throw new i_AtbError(`找不到运行：${runId}`);
   return r;
 }
 
-// REQ-20260907-013 删除未在执行的批次：无在途运行且非 needs_attention 才允许。
-// 在途判定与 checkBatch 同口径并全量扫描本批运行（不只看 currentRunId，防异常残留）；
-// needs_attention 批次承载 attention 项目占用的恢复入口（暂停→恢复），删除会丢失入口，故拒绝。
-// 仅移除批次账本目录（与 pruneBatches 同口径）：runs/ 运行记录与条目业务状态不动，
-// 被删批次的候选回到可入批候选池；队列为动态计算，删除后位次自动前移、防抢随之解除。
-export function i_deleteBatch(dataDir, batchId) {
-  const batch = i_getBatch(dataDir, batchId);
-  const state = f_batchState(dataDir, batch);
-  const open = state.runs.find((r) => !f_FINAL_OR_SKIP(r.phase) && r.phase !== 'interrupted');
-  if (open) {
-    throw new i_AtbError(`批次 ${batchId} 正在执行（${open.runId} ${open.itemId}，owner ${open.owner}，${open.phase}），不能删除；请先收尾后在途运行`);
+// REQ-20261201-012：loop 运行不再挂批次账本——运行归属的项目根按「批次账本 → 数据目录父目录」
+// 回退解析（与 i_retryAutoCommit 的手工运行回退同口径）。
+function f_runProjectRoot(dataDir, run) {
+  try {
+    return f_getBatch(dataDir, run.batchId).projectRoot;
+  } catch {
+    return i_projectRootOfBoard(dataDir);
   }
-  if (batch.status === 'needs_attention') {
-    throw new i_AtbError(`批次 ${batchId} 待人工核对（needs_attention），请先到 Status Board 核对并恢复后再删除`);
-  }
-  fs.rmSync(path.join(f_batchesDir(dataDir), batchId), { recursive: true, force: true });
-  return { ok: true, batchId };
 }
-
 function f_saveRun(dataDir, run) {
   run.updatedAt = f_nowIso();
   i_writeJsonAtomic(f_runPath(dataDir, run.runId), run);
@@ -305,7 +253,7 @@ function f_batchState(dataDir, batch) {
   if (batch.currentRunId) {
     currentRun = runs.find((r) => r.runId === batch.currentRunId) || f_readJson(f_runPath(dataDir, batch.currentRunId));
   }
-  const candidates = i_effectiveCandidates(dataDir, batch);
+  const candidates = f_effectiveCandidates(dataDir, batch);
   const counts = {
     total: candidates.length,
     reported: 0,
@@ -331,64 +279,6 @@ function f_batchState(dataDir, batch) {
   counts.remaining = candidates.filter((id) => !finalByItem.has(id) || retryItems.has(id)).length;
   return { runs, finalByItem, retryItems, currentRun, counts };
 }
-
-// 剩余候选的当前可派发性盘点（BUG-20260906-001）：与 nextItem 的逐候选出局判定同口径——
-// 已有终态运行跳过；目录损坏 / 盘点后被认领或流转（含升级前遗留的 accepted 候选）→ 出局；
-// 待人工确认提交（REQ-20261129-001：条目自己挂着确认记录，确认闭环前不派发）→ 待确认；
-// 否则可派发。check 的 stop 判定与 next 的收尾共用，保证两处不会口径漂移。
-function f_remainingDisposition(dataDir, batch, state) {
-  const confirmItemIds = new Set(i_waitingDevelopConfirms(dataDir).map((c) => c.itemId));
-  const outIds = [];
-  const confirmIds = [];
-  let dispatchable = 0;
-  for (const itemId of i_effectiveCandidates(dataDir, batch)) {
-    // REQ-20260908-026：retryItems 标记的条目已回到待处理，按普通候选盘点
-    if (state.finalByItem.has(itemId) && !state.retryItems.has(itemId)) continue;
-    let st = null;
-    try {
-      st = i_readStatus(i_resolveItemDir(dataDir, itemId).dir);
-    } catch {
-      outIds.push(itemId); // 条目目录损坏：不可派发
-      continue;
-    }
-    if (st.status !== 'planned' || st.owner) { outIds.push(itemId); continue; }
-    if (confirmItemIds.has(itemId)) { confirmIds.push(itemId); continue; }
-    dispatchable++;
-  }
-  return { dispatchable, outIds, confirmIds };
-}
-
-// REQ-20261129-001：本轮没有可派发条目时的停止提示——next 与 check 两处共用（逐字一致）。
-// 仍有条目等人工确认提交：批次不就地收尾，提示说明还剩几项待确认；剩余项本身因流转 /
-// 待确认不可实施的，先说这一层原因。返回 null 表示与待确认无关（沿用原有收尾口径）。
-function f_waitingCommitStop(dataDir, state, dispo) {
-  const waiting = i_waitingDevelopConfirms(dataDir);
-  if (!waiting.length) return null;
-  const parts = [];
-  if (dispo.outIds.length) parts.push(`已被认领或流转 ${dispo.outIds.length} 项`);
-  if (dispo.confirmIds.length) parts.push(`待人工确认提交 ${dispo.confirmIds.length} 项`);
-  const undispatchable = parts.length
-    ? `本轮剩余 ${state.counts.remaining} 项暂不可实施（${parts.join('，')}），不派空 worker；`
-    : '';
-  return {
-    waiting,
-    blocked: parts.length > 0, // 仍有不可实施项（非待确认原因）：沿用 stop=blocked 的收尾口径
-    notice: `${undispatchable}${i_waitingConfirmNotice('待人工确认提交', waiting, '请到 Status Board 任务页「待人工确认」核对差异并确认后继续')}`,
-  };
-}
-
-// 主调度提示词（REQ-20260913-003 去批次化：不含批次号/批次摘要入口/排队接续，核对入口不依赖
-// 批次标识；含实时取单指令——每完成一项实时从已计划队列最旧优先领取下一项，队列取空即本轮结束）。
-// REQ-20260910-027：开发人员设置已移除——不再生成会话命名指令；developer 参数保留但忽略（兼容旧调用）。
-// REQ-20260909-011 通用化：单一版本（agent 参数保留但忽略）——同一份提示词可在任意一种 Agent 会话中
-// 直接粘贴执行；调度要素完整保留。
-// REQ-20260909-005：modelSource='follow'（默认）→ 注入「与主调度会话保持一致」指令
-// （FOLLOW_SESSION_PROMPT_LINE）。
-// BUG-20260909-017：模型指令行统一跟随口径——manual 或仅传 model/level（兼容旧调用）同样注入
-// 跟随指令；均未传 → 不注入任何行（直连调用行为不变）。
-// REQ-20260921-006 提示词缓存命中优化：重组为「静态段在前 + 尾部运行参数区」——角色与调度纪律
-// 构成稳定公共前缀；随调用变化的值（项目根 / 规范路径 / atbPath）与条件行（模型跟随行）收敛到
-// 尾部参数区，不再出现在前部（条件行不再改变公共前缀）。调度/领取/回执/锁语义不变。
 function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, developer = null, agent = null, modelSource = null, model = null, level = null, atbPath = ATB_PATH }) {
   void batchId; // REQ-20260913-003：调度不依赖批次标识，参数仅作兼容
   void agent; // REQ-20260909-011：执行端无关，参数仅作兼容
@@ -416,101 +306,11 @@ function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, develop
     '运行参数（随项目与任务变化，命令占位符以本区实际值为准）：',
     `项目：${projectRoot}`,
     `执行规范：${workerSpecPath}`,
-    `调度核对入口：node ${atbPath} batch check --dir ${projectRoot}`,
+    `调度核对入口：node ${atbPath} loop check --dir ${projectRoot}`,
     ...modelLine,
   ];
   return i_applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'develop');
 }
-
-// 启动一轮批量开发（REQ-20260913-003 去批次化）：不再排队——
-// - 账本 candidates 记下启动时登记的候选（显式 ids 时为队首种子，供终态任务单条目重建路径）；
-//   领取并不按它冻结：每次领取仍实时读取当前已计划队列（见 effectiveCandidates / nextItem），
-//   登记后已认领 / 流转的条目领取时自然出局（REQ-20261124-004 起缺省启动同样登记候选）；
-// - 同一项目同一时间只有一轮执行：创建前盘点未结束账本，空转（无在途运行且无剩余）账本就地
-//   收尾后仍存在未结束账本（待启动/执行中/暂停/待核对）→ 抛「已有进行中的任务」，不产生排队对象；
-// - 启动行为保持「复制调度提示词，登记运行后才算执行中」口径。
-// ids（BUG-20260909-006 起语义收敛）：显式指定队首种子——种子 = 规范候选序 ∩ ids；
-// 现役调用方为终态任务「按原配置重试本项」的单条目重建（REQ-20260908-026）。
-// REQ-20260909-011：agent 缺省记通用子代理模式标识 subagent；mode 维持 'zcode'。
-// REQ-20260909-005：modelSource（follow | manual）来自调用方；follow 时忽略 model/level。
-export function i_createBatch(dataDir, { ids = null, projectRoot, mode = 'zcode', agent = null, developer = null, modelSource = null, model = null, level = null } = {}) {
-  f_ensureDispatch(dataDir);
-  void developer; // REQ-20260910-027：开发人员设置已移除，入参保留但忽略（不再校验/落账）
-  const execAgent = agent === 'codex' || agent === 'zcode' ? agent : 'subagent';
-  if (ids != null && !Array.isArray(ids)) {
-    throw new i_AtbError('ids 必须是编号数组');
-  }
-  const scoped = ids != null;
-
-  // 队列盘点（REQ-20260913-003：先于候选检查——已有进行中的一轮时，即便当前无新增候选
-  // 也必须以「重复启动」拒绝，不得误报「没有可实施候选」；盘点不按 mode 区分——同项目
-  // 同一时间只有一个执行会话，zcode 轮同样拦下 codex 启动）：无在途运行且无剩余（实时口径）
-  // 的未结束账本就地收尾，防旧空转轮卡住启动；待核对（needs_attention）轮承载人工恢复入口，
-  // 不自动收尾——按重复启动拒绝；其余未结束账本即进行中的一轮——不排队、不新建对象。
-  for (const b of i_unfinishedBatches(dataDir)) {
-    const st = f_batchState(dataDir, b);
-    const active = st.currentRun && !f_FINAL_RUN_PHASES.has(st.currentRun.phase);
-    if (b.status !== 'needs_attention' && !active && st.counts.remaining === 0) {
-      if (b.status !== 'finished') {
-        b.status = 'finished';
-        f_saveBatch(dataDir, b);
-      }
-      continue;
-    }
-    throw new i_AtbError(
-      `已有进行中的任务（${b.status === 'prepared' ? '待启动' : '执行中'}）：同一时间只有一轮执行，无需重复启动；` +
-      '如需重开请先完成、恢复或终止当前任务',
-    );
-  }
-
-  const want = scoped ? new Set(ids.filter((x) => typeof x === 'string')) : null;
-  let base = i_candidateItems(dataDir);
-  if (scoped) base = base.filter((x) => want.has(x.id));
-  // scoped 空集先报错（显式指定集合无候选，错误信息指向重新指定/置计划）
-  if (scoped && !base.length) {
-    throw new i_AtbError('指定的条目均不可入队：可能已被认领或不在已计划状态');
-  }
-  if (!scoped && !base.length) {
-    throw new i_AtbError('没有可实施候选：请先在 Status Board 接受条目并「移入计划」（仅 planned 且未被认领的条目会进入实时队列）');
-  }
-
-  const batchId = f_nextDispatchId(dataDir, 'batch');
-  let workerSpecPath = path.join(f_dispatchDir(dataDir), 'worker-spec.md');
-  const originalSpec = fs.readFileSync(workerSpecPath, 'utf8');
-  const selectedSpec = i_applyLitenviPrompt(originalSpec, projectRoot, 'develop');
-  if (selectedSpec !== originalSpec) {
-    // 开启时为本轮冻结规范，避免开关切换污染其他批次或默认关闭的行为。
-    workerSpecPath = path.join(path.dirname(f_batchPath(dataDir, batchId)), 'worker-spec.md');
-    fs.mkdirSync(path.dirname(workerSpecPath), { recursive: true });
-    fs.writeFileSync(workerSpecPath, selectedSpec);
-  }
-  const prompt = f_generatePrompt({ projectRoot, workerSpecPath, agent: execAgent, modelSource: modelSource === 'follow' ? 'follow' : (modelSource === 'manual' ? 'manual' : null), model: modelSource === 'follow' ? null : model, level: modelSource === 'follow' ? null : level });
-  const batch = {
-    batchId,
-    mode,
-    agent: execAgent, // REQ-20260908-020：执行 Agent（存量账本缺字段同义 zcode）
-    projectRoot,
-    createdAt: f_nowIso(),
-    lastActivityAt: f_nowIso(),
-    // REQ-20260910-027：developer 字段不再写（存量账本保留不迁移，读取侧不透出）
-    // 登记候选：启动时的规范候选序（显式 ids 时已按 ids 过滤）。只是账面登记，领取仍实时读取。
-    candidates: base.map((x) => x.id),
-    prompt,
-    ...(selectedSpec !== originalSpec ? { workerSpecPath } : {}),
-    status: 'prepared',
-    pauseRequested: false,
-    abortRequested: false,
-    currentRunId: null,
-  };
-  fs.mkdirSync(path.dirname(f_batchPath(dataDir, batchId)), { recursive: true });
-  f_saveBatch(dataDir, batch);
-  // REQ-20260906-023：新账本落盘后清理超出保留上限的最旧记录
-  const pruned = f_pruneBatches(dataDir);
-  return { batch, created: true, pruned };
-}
-
-// ---------- 实施互斥（.locks/impl.lock；无超时接管，异常走人工核对） ----------
-
 function f_implLockPath(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'impl.lock');
 }
@@ -562,142 +362,15 @@ function f_releaseImplLockIf(dataDir, pred) {
 // 实时候选（REQ-20260913-003）：批次概念退役后，本轮执行不再冻结候选快照——每次盘点都实时
 // 读取当前已计划队列（最旧优先）。返回生效候选 = 账本已登记候选（含显式 ids 队首种子与存量账本）
 // ∪ 当前实时候选（排除其他未结束账本已登记条目，兼容存量排队数据，一个条目至多属于一轮）。
-export function i_effectiveCandidates(dataDir, batch) {
+function f_effectiveCandidates(dataDir, batch) {
   const known = new Set(batch.candidates);
-  for (const other of i_unfinishedBatches(dataDir)) {
+  for (const other of f_unfinishedBatches(dataDir)) {
     if (other.batchId !== batch.batchId) {
       for (const id of other.candidates || []) known.add(id);
     }
   }
   return [...batch.candidates, ...i_candidateItems(dataDir).filter((x) => !known.has(x.id)).map((x) => x.id)];
 }
-
-export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
-  owner = owner || i_actor();
-  const batch = i_getBatch(dataDir, batchId);
-  if (batch.status === 'needs_attention') {
-    throw new i_AtbError(`任务 ${batchId} 待人工核对（needs_attention），请先到 Status Board 查看失败原因`);
-  }
-  // 存量数据防抢：存在更早的未结束账本时本轮仍在排队，不得越过队首领取；
-  // impl 互斥为第二道防线，此检查保证 A 项间空隙 B 也不会被派发。
-  const prior = i_unfinishedBatches(dataDir).find((b) => b.batchId !== batchId &&
-    (String(b.createdAt || '').localeCompare(String(batch.createdAt || '')) < 0 ||
-      (String(b.createdAt || '') === String(batch.createdAt || '') && b.batchId < batchId)));
-  if (prior) {
-    throw new i_AtbError(`任务 ${batchId} 排队中：前序任务 ${prior.batchId} 尚未结束，当前任务结束后自动接续，不得抢先领取`);
-  }
-  // REQ-20260908-020：任务已终止——停止派发（在途执行不受影响，需在对应子代理会话人工停止）
-  if (batch.abortRequested) {
-    return { stop: 'aborted', counts: f_batchState(dataDir, batch).counts, notice: '任务已终止：不再派发后续项' };
-  }
-  const state0 = f_batchState(dataDir, batch);
-  if (state0.currentRun && !f_FINAL_RUN_PHASES.has(state0.currentRun.phase)) {
-    const r = state0.currentRun;
-    throw new i_AtbError(
-      `当前执行未收尾：${r.runId}（${r.itemId}，owner ${r.owner}，${r.phase}）。` +
-      '先核对旧子 Agent 是否结束，不得创建第二个实施任务'
-    );
-  }
-  // REQ-20261129-001：「待人工确认提交」只挂起该条目的收口，不再拦住整个队列——后续条目
-  // 照常领取（人工暂停 / 终止 / 在途保护的判定都在前面）。条目自己挂着确认记录的不可再派发
-  //（下方逐候选跳过）；一条都领不到且还有待确认时才停下并如实说明（见收尾分支）。
-  if (batch.pauseRequested) {
-    return { stop: 'paused', counts: state0.counts, notice: '已暂停后续领取（在途执行不受影响）' };
-  }
-
-  // 项目实施互斥：预留 → 认领 → 实施 → 收尾核对 全程持有（跨进程文件锁），
-  // 回执收尾（finishRun/releaseReservation）才释放；获取失败即说明被占用（Z04）
-  f_acquireImplLock(dataDir, { kind: 'batch', batchId, owner, at: f_nowIso() });
-  const candidates = i_effectiveCandidates(dataDir, batch);
-  // REQ-20261129-001：挂着「待人工确认提交」的条目在确认闭环前不派发（认领入口同样只拦该条目）
-  const confirmItemIds = new Set(i_waitingDevelopConfirms(dataDir).map((c) => c.itemId));
-  for (const itemId of candidates) {
-    // 已有终态运行跳过；REQ-20260908-026：retryItems 标记的条目重新领取（新执行尝试）
-    if (state0.finalByItem.has(itemId) && !state0.retryItems.has(itemId)) continue;
-    let st = null;
-    try {
-      st = i_readStatus(i_resolveItemDir(dataDir, itemId).dir);
-    } catch {
-      continue; // 条目目录损坏：跳过，不派发
-    }
-    if (st.status !== 'planned' || st.owner) continue; // 已被认领/流转：自然出局
-    if (confirmItemIds.has(itemId)) continue; // 待人工确认提交：确认闭环前不派发
-    if (batch.retryItems && batch.retryItems[itemId]) {
-      delete batch.retryItems[itemId]; // 重新领取成功：清除重试标记（随下方 saveBatch 落盘）
-      if (!Object.keys(batch.retryItems).length) delete batch.retryItems;
-    }
-    const runId = f_nextDispatchId(dataDir, 'run');
-    const run = {
-      runId,
-      batchId,
-      itemId,
-      owner,
-      executor: batch.mode,
-      createdAt: f_nowIso(),
-      startedAt: null,
-      phase: 'reserved',
-      childSessionId: null,
-      attempts: 1,
-      cancelRequested: false,
-      reason: null,
-      reportRef: null,
-    };
-    fs.mkdirSync(path.dirname(f_runPath(dataDir, runId)), { recursive: true });
-    // REQ-20260911-009：预留即拍工作区快照——回执核验通过后的自动提交以此为归因基线
-    // （期间未变化的预留前脏改动不卷入；非 git 项目为 null，收尾时明确跳过）。
-    run.treeSnapshot = i_workingTreeSnapshot(batch.projectRoot);
-    f_saveRun(dataDir, run);
-    f_stampImplLock(dataDir, { runId, itemId });
-    batch.currentRunId = runId;
-    batch.status = 'running'; // 有效运行登记：待启动 → 执行中
-    f_saveBatch(dataDir, batch);
-    const boardDir = i_resolveItemDir(dataDir, itemId).dir;
-    // REQ-20261125-005：领取返回带工作区路径（不创建目录——工作区在认领时由 claim 确保存在；
-    // 非 git 项目为 null）
-    const worktree = i_predictWorktree(batch.projectRoot, itemId);
-    // BUG-20261201-007：条目已有有效工作区时，条目目录与文档清单改取工作区里的——分析稿、停放现场的
-    // 改动都只在工作区里，看板目录里的同名文档可能还是登记模板；执行者照「条目目录」读到模板会误判受阻。
-    const worktreeRec = i_readWorktree(dataDir, itemId);
-    const usableWorktree = worktreeRec && i_worktreeView(dataDir, itemId)?.valid ? worktreeRec : null;
-    const dir = usableWorktree ? i_worktreeItemDirOf(batch.projectRoot, usableWorktree.path, boardDir) : boardDir;
-    return {
-      runId,
-      batchId,
-      itemId,
-      title: st.title,
-      itemDir: dir,
-      docs: i_orderedDocs(dir),
-      workerSpec: batch.workerSpecPath || path.join(f_dispatchDir(dataDir), 'worker-spec.md'),
-      owner,
-      ...(worktree ? { worktree } : {}),
-    };
-  }
-  // 无可实施候选：释放互斥并收尾（含仅余阻塞项——不派空 worker）
-  const state = f_batchState(dataDir, batch);
-  const dispo = f_remainingDisposition(dataDir, batch, state);
-  // REQ-20261129-001：还有条目待人工确认提交时批次不就地收尾（保持可恢复，确认后从收口
-  // 环节继续）；提示与 check 逐字一致。没有待确认时沿用原收尾口径。
-  const confirmStop = f_waitingCommitStop(dataDir, state, dispo);
-  batch.currentRunId = null;
-  if (!confirmStop) batch.status = 'finished';
-  f_saveBatch(dataDir, batch);
-  f_releaseImplLockIf(dataDir, () => true);
-  const counts = { ...state.counts };
-  if (confirmStop) {
-    return {
-      stop: confirmStop.blocked ? 'blocked' : 'confirm',
-      counts,
-      notice: confirmStop.notice,
-      waiting: confirmStop.waiting.slice(0, 20).map((c) => c.itemId), // CLI 文本输出逐项指名
-    };
-  }
-  return {
-    stop: state.counts.remaining > 0 ? 'blocked' : 'finished',
-    counts,
-  };
-}
-
-// 预留释放：仅限「尚未认领」或「已被他人认领」的竞态；本运行已认领则拒绝
 export function i_releaseReservation(dataDir, runId, { reason = '' } = {}) {
   const run = f_getRun(dataDir, runId);
   if (f_FINAL_RUN_PHASES.has(run.phase) || run.phase === 'interrupted') {
@@ -714,159 +387,26 @@ export function i_releaseReservation(dataDir, runId, { reason = '' } = {}) {
   run.reason = String(reason || '预留释放').slice(0, f_REASON_MAX_CHARS);
   run.finishedAt = f_nowIso();
   f_saveRun(dataDir, run);
-  const batch = i_getBatch(dataDir, run.batchId);
-  if (batch.currentRunId === runId) batch.currentRunId = null;
-  const state = f_batchState(dataDir, batch);
-  if (!batch.pauseRequested) {
-    batch.status = state.counts.remaining > 0 ? 'running' : 'finished';
+  // REQ-20261201-012：loop 运行没有批次账本——跳过批次状态重算，只释放实施互斥
+  if (run.batchId) {
+    const batch = f_getBatch(dataDir, run.batchId);
+    if (batch.currentRunId === runId) batch.currentRunId = null;
+    const state = f_batchState(dataDir, batch);
+    if (!batch.pauseRequested) {
+      batch.status = state.counts.remaining > 0 ? 'running' : 'finished';
+    }
+    f_saveBatch(dataDir, batch);
   }
-  f_saveBatch(dataDir, batch);
   f_releaseImplLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return { ok: true, runId, itemId: run.itemId };
 }
-
-// ---------- 重新执行（REQ-20260908-026） ----------
-
-// 异常 / 已中断执行记录的「重新执行」：核验占用后把条目重新纳入本轮待处理
-// （标记 retryItems，计数改记待处理、保留原记录与失败原因），下一轮 next 重新领取产生新尝试。
-// 不自动修改人工管理的业务状态：被认领条目一律拒绝并给出人工处理指引；
-// 终态任务不在此路径——由前端以该条目重建新的待启动任务并复制调度提示词承接。
-export function i_retryRun(dataDir, runId) {
-  const run = f_getRun(dataDir, runId);
-  if (run.phase === 'reported' || run.phase === 'skipped') {
-    throw new i_AtbError(`运行 ${runId} 结果为 ${run.phase}（非异常记录），无需重新执行`);
-  }
-  if (!f_FINAL_RUN_PHASES.has(run.phase) && run.phase !== 'interrupted') {
-    throw new i_AtbError(`运行 ${runId} 尚未收尾（${run.phase}）：在途执行不得重复派发，请先核对旧子代理是否结束`);
-  }
-  const batch = i_getBatch(dataDir, run.batchId);
-  if (batch.status === 'needs_attention') {
-    throw new i_AtbError(`任务 ${batch.batchId} 待人工核对（needs_attention）：请先在面板恢复领取（暂停→恢复）后再重试`);
-  }
-  if (batch.abortRequested || batch.status === 'finished') {
-    throw new i_AtbError(`任务 ${batch.batchId} 已${batch.abortRequested ? '终止' : '结束'}：请通过新一轮任务承接（按该条目重建并复制调度提示词）`);
-  }
-  const state = f_batchState(dataDir, batch);
-  if (state.runs.some((r) => r.itemId === run.itemId && !f_FINAL_OR_SKIP(r.phase) && r.phase !== 'interrupted')) {
-    throw new i_AtbError(`${run.itemId} 已有在途执行：不得重复派发造成双执行`);
-  }
-  const { dir } = i_resolveItemDir(dataDir, run.itemId);
-  const st = i_readStatus(dir);
-  if (st.status !== 'planned' || st.owner) {
-    throw new i_AtbError(
-      `${run.itemId} 当前为 ${st.status}${st.owner ? `（由 ${st.owner} 认领）` : ''}：重新执行不自动修改人工管理的业务状态，` +
-      '请先确认旧子代理已停止并在 Status Board 人工处理该条目（回到已计划且未认领），再点「重新执行」',
-    );
-  }
-  if (!state.finalByItem.has(run.itemId)) {
-    return { ok: true, batchId: batch.batchId, itemId: run.itemId, alreadyPending: true, notice: '该条目已在待处理队列中，等待下一轮领取' };
-  }
-  if (state.retryItems.has(run.itemId)) {
-    return { ok: true, batchId: batch.batchId, itemId: run.itemId, alreadyQueued: true, notice: '已在重试队列中（重复点击不产生重复执行）' };
-  }
-  batch.retryItems = { ...(batch.retryItems || {}), [run.itemId]: runId };
-  const counts = f_batchState(dataDir, batch).counts;
-  batch.status = batch.pauseRequested ? 'paused' : (counts.remaining > 0 ? 'running' : 'finished');
-  batch.lastActivityAt = f_nowIso();
-  f_saveBatch(dataDir, batch);
-  const attempt = state.runs.filter((r) => r.itemId === run.itemId).length + 1;
-  return {
-    ok: true, batchId: batch.batchId, itemId: run.itemId, attempt,
-    notice: `已加入本轮重试队列（第 ${attempt} 次尝试），保留原异常记录；遵守暂停与串行领取规则`,
-  };
-}
-
-// ---------- 续接（BUG-20260916-002）：blocked 终态记录 + 条目仍被原 owner 认领 ----------
-
-// 该条目当前是否存在在途（非终态）运行：全量扫描运行账本（跨批次，与 nextItem 在途保护同口径）。
-// 排除 manual-<itemId> 手动 /dev 归因记录（BUG-20260915-007：executor='manual'、batchId=null，
-// 承载认领快照周期而非执行占用；续接流程本身按同 owner 续认复用该周期）。
-function f_itemInFlightRun(dataDir, itemId) {
-  const dir = f_runsDir(dataDir);
-  if (!fs.existsSync(dir)) return null;
-  for (const n of fs.readdirSync(dir)) {
-    const r = f_readJson(path.join(dir, n, 'run.json'));
-    if (r && r.itemId === itemId && r.executor !== 'manual'
-      && !f_FINAL_OR_SKIP(r.phase) && r.phase !== 'interrupted') return r;
-  }
-  return null;
-}
-
-// 续接提示词（BUG-20260916-002）：任务记录「重新执行」对 blocked 终态记录的承接——
-// 条目业务状态未被 blocked 回执改变（仍 in-progress、原 owner 持有）时，不走普通新批次
-// 重建入队（createBatch scoped 候选只收 planned 且未认领，必然报「均不可入队」），而是生成
-// 续接提示词：新执行代理沿用原 owner 幂等续认（core.claim 对 in-progress 同 owner 放行），
-// 按单项 /dev 流程继续实施、测试、上报。不新建 run 账目、不改人工管理的业务状态。
-// 返回：{ ok:true, prompt,… } 或 { ok:false, fallback:'none'|'rebuild', message }——
-// fallback=none（在途防线）由前端直接展示指引；fallback=rebuild 维持既有重建路径与报错口径。
-export function i_continueRun(dataDir, runId, { projectRoot = null, atbPath = ATB_PATH } = {}) {
-  const run = f_getRun(dataDir, runId);
-  // 防线优先（防双执行）：该条目存在在途（非终态）运行 → 不得生成续接提示词
-  const inflight = f_itemInFlightRun(dataDir, run.itemId);
-  if (inflight) {
-    return {
-      ok: false, fallback: 'none',
-      message: `${run.itemId} 已有在途执行（${inflight.runId}，owner ${inflight.owner}）：不得重复派发造成双执行，请先核对旧子代理是否结束`,
-    };
-  }
-  if (run.phase !== 'blocked') {
-    return {
-      ok: false, fallback: 'rebuild',
-      message: `运行 ${runId} 结果为 ${run.phase}（非受阻记录）：续接仅适用于 blocked 回执的记录，请走原「重新执行」路径`,
-    };
-  }
-  const { dir } = i_resolveItemDir(dataDir, run.itemId);
-  const st = i_readStatus(dir);
-  if (st.status !== 'in-progress' || st.owner !== run.owner) {
-    return {
-      ok: false, fallback: 'rebuild',
-      message: `${run.itemId} 当前为 ${st.status}${st.owner ? `（由 ${st.owner} 认领）` : ''}：不满足续接条件（须仍为 in-progress 且由原认领身份 ${run.owner} 持有），请按原路径处理`,
-    };
-  }
-  const root0 = projectRoot || i_getBatch(dataDir, run.batchId).projectRoot;
-  const workerSpecPath = path.join(f_dispatchDir(dataDir), 'worker-spec.md');
-  const prompt = [
-    '你是本项目的单项续接执行代理，只负责一项，完成后即结束；不得派发新的子代理。',
-    '本提示词由任务记录「重新执行」对受阻（blocked）记录生成：条目仍由原认领身份持有（in-progress），请沿用原认领身份续认后继续实施，不走普通新批次入队。',
-    '',
-    `项目根：${root0}`,
-    `条目：${run.itemId} ${st.title || ''}`,
-    `原认领身份（owner）：${run.owner}`,
-    `条目文档：${path.join(dir, 'README.md')}、${path.join(dir, 'design.md')}（Bug 必读引入来源节）`,
-    `执行规范：${workerSpecPath}（事实源 skills/agent-team-board/worker-spec.md，派发时已复制到数据目录）`,
-    '',
-    '执行步骤：',
-    '1. 开工前核对：确认旧 worker 已停止且无活动 worker——后端已核验该条目无在途运行，旧子代理会话是否已停止请与人工确认后再继续。',
-    '2. 以原认领身份幂等续认（同 owner 放行补锁，不改动业务状态）：',
-    `   node ${atbPath} claim ${run.itemId} --by ${run.owner}`,
-    '3. 按单项 /dev 流程继续实施：读条目 README.md 与 design.md → TDD（测试先红后绿，npm test 全量通过）→ 收口上报（report 不带 --run，由系统按认领快照自动收口提交）：',
-    `   node ${atbPath} report ${run.itemId} --framework <框架> --summary "<要点>" --by ${run.owner}`,
-    '',
-    '红线（必须遵守）：',
-    '- 不走普通新批次入队（不 batch next / batch create）；',
-    '- 不复用终态旧运行、不新建 run 账目、不 run receipt；',
-    '- 不代替人工接受条目或确认完成（accepted / planned / done 仅限人工）；',
-    '- 不修改人工管理的业务状态（不退回已计划、不清除认领身份）。',
-  ].join('\n');
-  return { ok: true, runId, itemId: run.itemId, title: st.title || '', owner: run.owner, prompt: i_applyLitenviPrompt(prompt, root0, 'develop') };
-}
-
-// ---------- 已取消回执（BUG-20260916-003） ----------
-
-// 条目人工确认完成（in-progress → done）时自动关闭其名下仍处 blocked 终态的批次 run：
-// 账本留痕（run.cancelled 记录取消时间 / 路径 / 操作者），phase 保持 'blocked' 不改写——
-// 回执历史原样保留，只是叠加取消标记；batchState 计数（checkBatch / batchSummary /
-// batchBrief 与面板受阻口径）经 blockedRunCancelled 不再计入。幂等：已标记的 run 跳过。
-// 只处理批次账本（batchId 非空）：manual-<ID> 归因记录（executor='manual'）与
-// codex-exec 运行（各有独立口径）不改写。由 core.setStatus 在 done 流转时调用；
-// 留痕失败不阻断人工确认完成（读时口径按条目 done 兜底）。
 export function i_cancelBlockedRunsWithItemDone(dataDir, itemId, { by = null, note = '随条目完成关闭' } = {}) {
   const dir = f_runsDir(dataDir);
   if (!fs.existsSync(dir)) return { cancelled: [] };
   const cancelled = [];
   for (const name of fs.readdirSync(dir)) {
     const r = f_readJson(path.join(dir, name, 'run.json'));
-    if (!r || r.itemId !== itemId || !r.batchId || r.phase !== 'blocked' || r.cancelled) continue;
+    if (!r || r.itemId !== itemId || r.executor === 'manual' || r.phase !== 'blocked' || r.cancelled) continue;
     r.cancelled = { at: f_nowIso(), kind: 'item-done', by: by || i_actor(), note };
     f_saveRun(dataDir, r);
     cancelled.push(r.runId);
@@ -900,8 +440,8 @@ function f_blockedReasonDocContradiction(dataDir, run, reason) {
   if (!claims.length) return null;
   const worktree = i_readWorktree(dataDir, run.itemId);
   if (!worktree || !i_worktreeView(dataDir, run.itemId)?.valid) return null;
-  let projectRoot = null;
-  try { projectRoot = i_getBatch(dataDir, run.batchId).projectRoot; } catch { return null; }
+  let projectRoot = f_runProjectRoot(dataDir, run);
+  if (!projectRoot) return null;
   const boardDir = i_resolveItemDir(dataDir, run.itemId).dir;
   const worktreeDir = i_worktreeItemDirOf(projectRoot, worktree.path, boardDir);
   const st = i_readStatus(boardDir);
@@ -947,9 +487,7 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
   }
   const receipt = f_buildReceipt(run, { result, reportRef, reason, safeToContinue: safe });
 
-  const flowProjectRoot = (() => {
-    try { return i_getBatch(dataDir, run.batchId).projectRoot; } catch { return null; }
-  })();
+  const flowProjectRoot = f_runProjectRoot(dataDir, run);
   // 证据核对（Z10）：reported 必须能关联本次 runId/owner/条目与新的上报时间
   if (result === 'reported') {
     const st = i_readStatus(i_resolveItemDir(dataDir, run.itemId).dir);
@@ -1099,7 +637,27 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
   }
   i_writeJsonAtomic(path.join(f_runsDir(dataDir), runId, 'receipt.json'), receipt);
 
-  const batch = i_getBatch(dataDir, run.batchId);
+  // REQ-20261201-012：loop 运行没有批次账本——收尾只做占用处理，不重算批次状态
+  if (!run.batchId) {
+    if (suspendReason) {
+      try {
+        i_declareCommitConfirm(dataDir, {
+          run, batch: null, autoCommit, projectRoot: f_runProjectRoot(dataDir, run),
+        });
+      } catch (e) {
+        suspendReason = `${i_clipReasonKeepEnds(suspendReason, 120)}；挂起登记失败：${String(e.message || e).slice(0, 60)}`;
+        console.warn(`提交挂起声明失败（回执照常落账）：${e.message}`);
+      }
+      f_releaseImplLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+    } else if (result === 'reported' || result === 'returned' || safe) {
+      f_releaseImplLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+    } else {
+      // 环境级失败：不释放项目实施占用（暂停项目），直到人工核对（面板恢复解除）
+      f_holdImplAttention(dataDir, run, reason);
+    }
+    return { ok: true, receipt };
+  }
+  const batch = f_getBatch(dataDir, run.batchId);
   if (batch.currentRunId === runId) batch.currentRunId = null;
   // BUG-20260919-001：已终止批次不复活——在途子代理被人工终止后仍可能补交回执（interrupted
   // 不在 FINAL_RUN_PHASES，回执不拒绝、上方已照常落账），但收尾重算不得把 abortRequested 终态
@@ -1158,7 +716,7 @@ export function i_retryAutoCommit(dataDir, runId) {
   // 用看板数据目录的父目录（即项目根）：手工运行没有批次账本，项目根就是看板所在项目，
   // 与批量运行经 batch.projectRoot 拿到的是同一个值。
   const flowProjectRoot = (() => {
-    try { return i_getBatch(dataDir, run.batchId).projectRoot; } catch { return path.dirname(path.resolve(dataDir)); }
+    try { return f_getBatch(dataDir, run.batchId).projectRoot; } catch { return path.dirname(path.resolve(dataDir)); }
   })();
   // REQ-20261125-005：工作区运行的重试入口 = 重试合回（SPEC-05）。条目挂着「待人工确认」
   // 时不再拒绝——重试从没完成的步骤接着做，合回成功后这条待人工确认随之关闭
@@ -1204,102 +762,18 @@ export function i_retryAutoCommit(dataDir, runId) {
   f_saveRun(dataDir, run);
   return { ok: true, runId, itemId: run.itemId, autoCommit };
 }
-
-// 最小核对（主调度入口）：只含当前执行、计数与 nextAction，≤2 KiB
-export function i_checkBatch(dataDir, batchId) {
-  const batch = i_getBatch(dataDir, batchId);
-  const state = f_batchState(dataDir, batch);
-  const currentRun = state.currentRun;
-  const active = currentRun && !f_FINAL_RUN_PHASES.has(currentRun.phase) && currentRun.phase !== 'interrupted';
-
-  // REQ-20261129-001：判定顺序与 nextItem 同源同序（在途 → 待核对 → 终止 → 人工暂停 →
-  // 有无可派发条目）。「待人工确认提交」只挂起该条目：还有可派发条目时照常 continue；
-  // 一条都派不了且还有待确认时才 stop，并与 next 同报「待人工确认提交：共 N 项（…）」——
-  // 不就地置 finished、不提示可启动新一轮（BUG-20261025-001）。人工暂停与终止照旧优先。
-  let nextAction = 'continue';
-  let notice = '';
-  if (active) {
-    nextAction = 'needs_attention';
-    notice = `当前执行未收尾（${currentRun.runId} ${currentRun.itemId} owner ${currentRun.owner}），执行状态待核对`;
-  } else if (batch.status === 'needs_attention') {
-    nextAction = 'needs_attention';
-    const bad = state.runs.find((r) => f_FINAL_RUN_PHASES.has(r.phase) && r.phase !== 'reported');
-    notice = `任务待人工核对：${bad ? `${bad.itemId} ${bad.phase}（${bad.reason || ''}）` : '存在失败/受阻运行'}`
-      + '；核对遗留改动后通过 暂停→恢复 解除项目占用';
-  } else if (batch.abortRequested) {
-    nextAction = 'stop';
-    notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
-  } else if (batch.pauseRequested) {
-    nextAction = 'stop';
-    notice = '已暂停后续领取（在途执行不受影响；立即停止请到 Zcode 原生任务界面操作）';
-  } else if (state.counts.remaining === 0) {
-    const confirmStop = f_waitingCommitStop(dataDir, state, f_remainingDisposition(dataDir, batch, state));
-    nextAction = 'stop';
-    if (confirmStop) {
-      notice = confirmStop.notice;
-    } else {
-      notice = '本轮队列已处理完毕：实时队列已取空，可启动新一轮';
-      if (batch.status !== 'finished') {
-        batch.status = 'finished';
-        f_saveBatch(dataDir, batch);
-      }
-    }
-  } else {
-    // BUG-20260906-001：remaining 只看终态运行，覆盖不了「剩余项当前全部不可派发」——
-    // 全部不可派发（盘点后被认领/流转）时若仍返回 continue，主调度会反复派空 worker
-    // （next 每轮都 stop=blocked）。须与 next 同口径判 stop。
-    const dispo = f_remainingDisposition(dataDir, batch, state);
-    if (dispo.dispatchable === 0) {
-      nextAction = 'stop';
-      const confirmStop = f_waitingCommitStop(dataDir, state, dispo);
-      if (confirmStop) {
-        notice = confirmStop.notice;
-      } else {
-        const parts = [];
-        if (dispo.outIds.length) parts.push(`已被认领或流转 ${dispo.outIds.length} 项`);
-        notice = `本轮剩余 ${state.counts.remaining} 项暂不可实施（${parts.join('，')}），不派空 worker`;
-        if (batch.status !== 'finished') {
-          batch.status = 'finished';
-          f_saveBatch(dataDir, batch);
-        }
-      }
-    }
-  }
-
-  const payload = {
-    version: 1,
-    batchId: batch.batchId,
-    status: batch.status,
-    current: active
-      ? { runId: currentRun.runId, itemId: currentRun.itemId, owner: currentRun.owner, phase: currentRun.phase, at: currentRun.createdAt }
-      : null,
-    counts: state.counts,
-    nextAction,
-    notice: notice || undefined,
-  };
-  const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
-  if (bytes > f_CHECK_MAX_BYTES) {
-    throw new i_AtbError(`核对响应超过 ${f_CHECK_MAX_BYTES} 字节（${bytes}）：请检查 notice/reason 长度`);
-  }
-  return payload;
-}
-
-// ---------- 暂停/摘要/记录 ----------
-
-// BUG-20260908-023：终态批次判定——已终止（abortRequested/aborted）或已结束（finished）的开发批次
-// 不得再被暂停/恢复改写状态；返回可读原因（供 CLI/HTTP 入口透传明确错误），非终态返回 null
-export function i_batchTerminalReason(batch) {
+function f_batchTerminalReason(batch) {
   if (batch.abortRequested || batch.aborted) return '任务已人工终止，不能暂停/恢复';
   if (batch.status === 'finished') return '任务已结束，不能暂停/恢复';
   return null;
 }
 
-export function i_pauseBatch(dataDir, batchId, paused) {
-  const batch = i_getBatch(dataDir, batchId);
+function f_pauseBatch(dataDir, batchId, paused) {
+  const batch = f_getBatch(dataDir, batchId);
   // BUG-20260908-023：终态批次（已终止/已结束）幂等拒绝——不写 pauseRequested、不改 status，
   // 防止暂停请求把 finished 复活为 paused（恢复方向也不得把终止态翻回 running）；
   // 已终止批次的 attention 占用在 abortBatch 内已全量释放，拒绝不影响恢复解除占用的语义
-  if (i_batchTerminalReason(batch)) return batch;
+  if (f_batchTerminalReason(batch)) return batch;
   batch.pauseRequested = Boolean(paused);
   const state = f_batchState(dataDir, batch);
   const active = state.currentRun && !f_FINAL_RUN_PHASES.has(state.currentRun.phase);
@@ -1317,15 +791,15 @@ export function i_pauseBatch(dataDir, batchId, paused) {
 // 直到人工恢复领取。唯一例外是升级前旧版挂起留下的占用（attentionKind='confirm'）：它和
 // 配套写入的旧版暂停标志一起随确认解除，存量挂起确认后照旧恢复派发。
 export function i_resumeAfterConfirm(dataDir, batchId) {
-  const batch = i_getBatch(dataDir, batchId);
-  const term = i_batchTerminalReason(batch);
+  const batch = f_getBatch(dataDir, batchId);
+  const term = f_batchTerminalReason(batch);
   if (term) {
     // 已终止/已结束的批次无需恢复：占用已在终止时全量释放，如实返回
     return { ok: true, batchId, alreadyTerminal: true, notice: term };
   }
   const before = i_readImplLockIfExists(dataDir);
   if (before && before.attentionKind === 'confirm') {
-    if (batch.pauseRequested) i_pauseBatch(dataDir, batchId, false);
+    if (batch.pauseRequested) f_pauseBatch(dataDir, batchId, false);
     f_releaseImplLockIf(dataDir, (l) => l.attentionKind === 'confirm');
   }
   const after = i_readImplLockIfExists(dataDir);
@@ -1333,7 +807,7 @@ export function i_resumeAfterConfirm(dataDir, batchId) {
     ok: true,
     batchId,
     released: Boolean(before && (before.attention || before.attentionKind)) && (!after || !after.attention),
-    status: i_getBatch(dataDir, batchId).status,
+    status: f_getBatch(dataDir, batchId).status,
   };
 }
 
@@ -1353,96 +827,224 @@ export function i_resumeAfterConfirmCancel(dataDir, cancelled) {
     return false;
   }
 }
-
-// REQ-20260908-020 终止出局账（不占 currentRun；直接写终态 run 供记录展示）
-function f_skipBatchRun(dataDir, batch, itemId, reason) {
-  const runId = f_nextDispatchId(dataDir, 'run');
-  const run = {
-    runId,
-    batchId: batch.batchId,
-    itemId,
-    owner: 'batch-abort',
-    executor: batch.agent || batch.mode,
-    createdAt: f_nowIso(),
-    startedAt: null,
-    phase: 'skipped',
-    childSessionId: null,
-    attempts: 0,
-    cancelRequested: false,
-    reason: String(reason).slice(0, f_REASON_MAX_CHARS),
-    reportRef: null,
-    finishedAt: f_nowIso(),
-  };
-  fs.mkdirSync(path.dirname(f_runPath(dataDir, runId)), { recursive: true });
-  f_saveRun(dataDir, run);
-  return run;
+function f_itemTitleOrEmpty(dataDir, itemId) {
+  try {
+    return i_readStatus(i_resolveItemDir(dataDir, itemId).dir).title || '';
+  } catch {
+    return '';
+  }
+}
+function f_loopStatePath(dataDir) {
+  return path.join(f_dispatchDir(dataDir), 'loop.json');
 }
 
-// REQ-20260908-020 终止开发任务（人工，二次确认后调用）：
-// - 停止派发后续项（abortRequested，next 一律 stop=aborted）；
-// - 在途/排队运行落 interrupted 并注明人工终止（已认领条目的业务状态不动，由人工后续处理）；
-// - 剩余未领取项落 skipped 出局账；impl 互斥全部释放（含 attention 占用）；批次转 finished + aborted 终止态。
-// 在途子代理运行在主调度会话内，看板无法直接停止——notice 提示到对应会话人工停止。
-export function i_abortBatch(dataDir, batchId) {
-  const batch = i_getBatch(dataDir, batchId);
-  if (batch.abortRequested) {
-    // BUG-20260919-001：幂等分支不能只返回——账本可能已被在途回执复活（abortRequested=true +
-    // status=running 并存，队首永久 stop=aborted 阻塞后续批次派发）。重复终止应具备自愈能力：
-    // 在途运行补 interrupted、未出局候选补 skipped 出局账、清 currentRunId、status 重算回 finished。
-    // 不触碰项目实施锁：原终止时已全量释放，其后锁可能已归后续批次/手工认领，重放释放会误伤
-    // 现任持锁者。
-    const state = f_batchState(dataDir, batch);
-    for (const r of state.runs) {
-      if (f_FINAL_OR_SKIP(r.phase) || r.phase === 'interrupted') continue;
-      r.phase = 'interrupted';
-      r.reason = '人工终止任务（幂等修复）';
-      r.finishedAt = f_nowIso();
-      f_saveRun(dataDir, r);
-    }
-    const handled = new Set(state.runs.filter((r) => f_FINAL_OR_SKIP(r.phase) || r.phase === 'interrupted').map((r) => r.itemId));
-    for (const itemId of i_effectiveCandidates(dataDir, batch)) {
-      if (handled.has(itemId)) continue;
-      f_skipBatchRun(dataDir, batch, itemId, '任务终止，剩余项出局（幂等修复）');
-    }
-    batch.currentRunId = null;
-    if (batch.status !== 'finished') {
-      batch.status = 'finished';
-      f_saveBatch(dataDir, batch);
-    }
-    return { ok: true, batchId, aborted: true, counts: f_batchState(dataDir, batch).counts, notice: '任务已终止（幂等返回，账本已核校为终止终态）' };
+// 私有：读 loop 状态（缺省未终止）。
+function f_readLoopState(dataDir) {
+  return f_readJson(f_loopStatePath(dataDir)) || { version: 1, aborted: false };
+}
+
+// 私有：写 loop 状态。
+function f_saveLoopState(dataDir, st) {
+  i_writeJsonAtomic(f_loopStatePath(dataDir), st);
+}
+
+// 内部：包内协作——终止本轮（面板「终止本轮」与 atb loop abort 共用）。
+// 只写终止标记：之后 loop next 一律返回 stop: aborted；在途执行不受影响，
+// 实施锁保留给在途运行；终止后可再开新一轮（clearLoop 重置标记）。
+export function i_loopAbort(dataDir) {
+  f_ensureDispatch(dataDir);
+  const st = f_readLoopState(dataDir);
+  st.aborted = true;
+  st.abortedAt = f_nowIso();
+  f_saveLoopState(dataDir, st);
+  return { ok: true, aborted: true, notice: '任务已终止：停止派发后续项；在途子代理请在对应子代理会话人工停止' };
+}
+
+// 内部：包内协作——重置终止标记（开新一轮时调用）。
+export function i_loopReset(dataDir) {
+  const st = f_readLoopState(dataDir);
+  if (!st.aborted && !st.startedAt) return { ok: true, changed: false };
+  f_saveLoopState(dataDir, { version: 1, aborted: false, startedAt: f_nowIso() });
+  return { ok: true, changed: true };
+}
+
+// 私有：全部 loop 运行记录（排除批次存量与手工 /dev 归因记录），创建时间倒序。
+function f_loopRuns(dataDir) {
+  const dir = f_runsDir(dataDir);
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
+    .filter((r) => r && r.runId && !r.batchId && r.executor !== 'manual')
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+
+// 私有：loop 在途运行（未收尾且非中断/出局）。
+function f_loopActiveRun(dataDir) {
+  return f_loopRuns(dataDir).find((r) =>
+    !f_FINAL_RUN_PHASES.has(r.phase) && r.phase !== 'interrupted' && r.phase !== 'skipped') || null;
+}
+
+// 私有：loop 计数（面板/核对展示用；队列只看条目状态，终态计数仅作留痕汇总）。
+function f_loopCounts(dataDir) {
+  const runs = f_loopRuns(dataDir);
+  const counts = { total: 0, reported: 0, blocked: 0, failed: 0, returned: 0, remaining: 0 };
+  const finalByItem = new Map();
+  for (const r of runs) {
+    if (f_FINAL_OR_SKIP(r.phase) && !finalByItem.has(r.itemId)) finalByItem.set(r.itemId, r);
   }
-  const state = f_batchState(dataDir, batch);
-  for (const r of state.runs) {
-    if (f_FINAL_OR_SKIP(r.phase) || r.phase === 'interrupted') continue;
-    r.phase = 'interrupted';
-    r.reason = '人工终止任务';
-    r.finishedAt = f_nowIso();
-    f_saveRun(dataDir, r);
+  for (const r of finalByItem.values()) {
+    if (f_blockedRunCancelled(dataDir, r)) continue;
+    if (counts[r.phase] != null) counts[r.phase]++;
   }
-  const handled = new Set(state.runs.filter((r) => f_FINAL_OR_SKIP(r.phase) || r.phase === 'interrupted').map((r) => r.itemId));
-  for (const itemId of i_effectiveCandidates(dataDir, batch)) {
-    if (handled.has(itemId)) continue;
-    f_skipBatchRun(dataDir, batch, itemId, '任务终止，剩余项出局');
+  const confirmItemIds = new Set(i_waitingDevelopConfirms(dataDir).map((c) => c.itemId));
+  const candidates = i_candidateItems(dataDir).filter((x) => !confirmItemIds.has(x.id));
+  counts.remaining = candidates.length;
+  counts.total = candidates.length + counts.reported + counts.blocked + counts.failed + counts.returned;
+  return counts;
+}
+
+// loop 领取：与批次 next 同一套互斥与回执协议，只是不再有批次账本——
+// 候选实时读取「已计划、未被认领」队列（最旧优先），没有「本轮已有终态记录就跳过」的判定；
+// 预留成功写运行记录（无批次编号字段）并持有实施互斥直到回执收尾。
+export function i_loopNext(dataDir, { owner = null } = {}) {
+  owner = owner || i_actor();
+  f_ensureDispatch(dataDir);
+  const loop = f_readLoopState(dataDir);
+  if (loop.aborted) {
+    return { stop: 'aborted', counts: f_loopCounts(dataDir), notice: '任务已终止：不再派发后续项' };
   }
-  batch.abortRequested = true;
-  batch.aborted = true;
-  batch.currentRunId = null;
-  batch.status = 'finished';
-  f_saveBatch(dataDir, batch);
+  // 在途保护（SPEC-01-3 / SC-03）：已有未收尾运行时不重复派发同一条目；同项目串行
+  //（实施互斥照旧生效），在途未收尾时不派新项——还有可领条目时提示等待回执，
+  // 没有可领条目时按取空收尾（stop finished），不再像批次那样抛错中断。
+  const active = f_loopActiveRun(dataDir);
+  if (active) {
+    const counts0 = f_loopCounts(dataDir);
+    if (counts0.remaining > 0) {
+      return {
+        stop: 'busy',
+        counts: counts0,
+        notice: `当前执行未收尾：${active.runId}（${active.itemId}，owner ${active.owner}，${active.phase}）。先核对旧子 Agent 是否结束，不得创建第二个实施任务`,
+      };
+    }
+    return { stop: 'finished', counts: counts0 };
+  }
+  // 项目实施互斥：预留 → 认领 → 实施 → 收尾核对 全程持有（与批次 next 同口径）
+  f_acquireImplLock(dataDir, { kind: 'loop', owner, at: f_nowIso() });
+  // REQ-20261129-001 沿用：挂着「待人工确认提交」的条目在确认闭环前不派发
+  const confirmItemIds = new Set(i_waitingDevelopConfirms(dataDir).map((c) => c.itemId));
+  const projectRoot = i_projectRootOfBoard(dataDir);
+  for (const item of i_candidateItems(dataDir)) {
+    if (confirmItemIds.has(item.id)) continue;
+    let st = null;
+    try {
+      st = i_readStatus(i_resolveItemDir(dataDir, item.id).dir);
+    } catch {
+      continue; // 条目目录损坏：跳过，不派发
+    }
+    if (st.status !== 'planned' || st.owner) continue; // 已被认领/流转：自然出局
+    const runId = f_nextDispatchId(dataDir, 'run');
+    const run = {
+      runId,
+      itemId: item.id,
+      owner,
+      executor: 'subagent',
+      createdAt: f_nowIso(),
+      startedAt: null,
+      phase: 'reserved',
+      childSessionId: null,
+      attempts: 1,
+      cancelRequested: false,
+      reason: null,
+      reportRef: null,
+    };
+    fs.mkdirSync(path.dirname(f_runPath(dataDir, runId)), { recursive: true });
+    // REQ-20260911-009：预留即拍工作区快照（与批次 next 同口径）
+    run.treeSnapshot = i_workingTreeSnapshot(projectRoot);
+    f_saveRun(dataDir, run);
+    f_stampImplLock(dataDir, { runId, itemId: item.id });
+    const boardDir = i_resolveItemDir(dataDir, item.id).dir;
+    const worktree = i_predictWorktree(projectRoot, item.id);
+    // BUG-20261201-007：条目已有有效工作区时，条目目录与文档清单改取工作区里的
+    const worktreeRec = i_readWorktree(dataDir, item.id);
+    const usableWorktree = worktreeRec && i_worktreeView(dataDir, item.id)?.valid ? worktreeRec : null;
+    const dir = usableWorktree ? i_worktreeItemDirOf(projectRoot, usableWorktree.path, boardDir) : boardDir;
+    return {
+      runId,
+      itemId: item.id,
+      title: st.title,
+      itemDir: dir,
+      docs: i_orderedDocs(dir),
+      workerSpec: path.join(f_dispatchDir(dataDir), 'worker-spec.md'),
+      owner,
+      ...(worktree ? { worktree } : {}),
+    };
+  }
+  // 无可实施候选：释放互斥并按 stop 收尾（不派空 worker）
+  const counts = f_loopCounts(dataDir);
+  const waiting = i_waitingDevelopConfirms(dataDir);
   f_releaseImplLockIf(dataDir, () => true);
-  const counts = f_batchState(dataDir, batch).counts;
-  return {
-    ok: true,
-    batchId,
-    aborted: true,
-    counts,
-    notice: '任务已终止：停止派发后续项，剩余项已出局；在途子代理请在对应子代理会话人工停止',
-  };
+  if (waiting.length) {
+    return {
+      stop: 'confirm',
+      counts,
+      notice: `${i_waitingConfirmNotice('待人工确认提交', waiting, '请到 Status Board 任务页「待人工确认」核对差异并确认后继续')}`,
+      waiting: waiting.slice(0, 20).map((c) => c.itemId),
+    };
+  }
+  return { stop: 'finished', counts };
 }
 
-export function i_listRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
-  const runs = f_batchRuns(dataDir, batchId);
-  // REQ-20260908-026：attempt = 本批次内该条目的第几次执行（按创建时间正序计数，供记录「第 N 次」展示）
+// loop 最小核对（主调度入口）：nextAction（continue/stop/needs_attention）+ 当前执行 + 计数，≤2 KiB。
+export function i_checkLoop(dataDir) {
+  f_ensureDispatch(dataDir);
+  const loop = f_readLoopState(dataDir);
+  const current = f_loopActiveRun(dataDir);
+  let nextAction = 'continue';
+  let notice = '';
+  if (current) {
+    nextAction = 'needs_attention';
+    notice = `当前执行未收尾（${current.runId} ${current.itemId} owner ${current.owner}），执行状态待核对`;
+  } else if (loop.aborted) {
+    nextAction = 'stop';
+    notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
+  } else {
+    const counts = f_loopCounts(dataDir);
+    if (counts.remaining === 0) {
+      nextAction = 'stop';
+      const waiting = i_waitingDevelopConfirms(dataDir);
+      notice = waiting.length
+        ? i_waitingConfirmNotice('待人工确认提交', waiting, '请到 Status Board 任务页「待人工确认」核对差异并确认后继续')
+        : '本轮队列已处理完毕：实时队列已取空，可启动新一轮';
+    }
+  }
+  const payload = {
+    version: 1,
+    status: loop.aborted ? 'aborted' : (current ? 'running' : 'idle'),
+    current: current
+      ? { runId: current.runId, itemId: current.itemId, owner: current.owner, phase: current.phase, at: current.createdAt }
+      : null,
+    counts: f_loopCounts(dataDir),
+    nextAction,
+    notice: notice || undefined,
+  };
+  const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
+  if (bytes > f_CHECK_MAX_BYTES) {
+    throw new i_AtbError(`核对响应超过 ${f_CHECK_MAX_BYTES} 字节（${bytes}）：请检查 notice 长度`);
+  }
+  return payload;
+}
+
+// loop 调度提示词（SPEC-07）：只含核对入口与启动下一项两个动作及必要纪律，不含批次编号。
+export function i_loopPrompt(dataDir, { projectRoot = null, modelSource = 'follow' } = {}) {
+  f_ensureDispatch(dataDir);
+  const root = projectRoot || i_projectRootOfBoard(dataDir);
+  const workerSpecPath = path.join(f_dispatchDir(dataDir), 'worker-spec.md');
+  return f_generatePrompt({ projectRoot: root, workerSpecPath, modelSource });
+}
+
+// loop 运行记录分页（面板「本轮记录」读取；无批次维度，全量 loop 运行倒序）。
+export function i_listLoopRuns(dataDir, { offset = 0, limit = 20 } = {}) {
+  const runs = f_loopRuns(dataDir);
   const attemptByRun = new Map();
   const seenPerItem = new Map();
   for (const r of [...runs].reverse()) {
@@ -1452,13 +1054,9 @@ export function i_listRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
   const records = runs.slice(offset, offset + limit).map((r) => ({
     runId: r.runId,
     itemId: r.itemId,
-    // REQ-20260908-001：记录带条目标题（看板批次记录单号后展示）；条目已删除等读取失败回退空串
     title: f_itemTitleOrEmpty(dataDir, r.itemId),
     owner: r.owner,
-    // REQ-20260908-020：skipped（终止出局）原样透出，其余非终态映射 in-flight
     result: f_FINAL_RUN_PHASES.has(r.phase) || r.phase === 'interrupted' || r.phase === 'skipped' ? r.phase : 'in-flight',
-    // BUG-20260916-003：已取消的受阻回执透出标注（写时留痕优先；条目已 done 的存量
-    // 未标记 run 就地识别为 legacy），供面板展示「已取消（…）」并收敛「重新执行」入口。
     cancelled: r.phase === 'blocked'
       ? (r.cancelled
         ? { kind: r.cancelled.kind || 'item-done', at: r.cancelled.at || null }
@@ -1466,7 +1064,6 @@ export function i_listRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
       : null,
     reason: r.reason || null,
     reportRef: r.reportRef || null,
-    // REQ-20261125-005：工作区信息透出（运行记录「工作区」一格：在途/已停放/合回失败/已合回并删除）
     ...(r.worktree ? { worktree: {
       ...r.worktree,
       state: r.worktree.state === 'cleanup-pending' && !i_readWorktree(dataDir, r.itemId)
@@ -1478,61 +1075,21 @@ export function i_listRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
   return { total: runs.length, records };
 }
 
-// 条目标题读取（容错）：与 server.mjs /api/batch/current 的 currentRun 同口径
-function f_itemTitleOrEmpty(dataDir, itemId) {
-  try {
-    return i_readStatus(i_resolveItemDir(dataDir, itemId).dir).title || '';
-  } catch {
-    return '';
-  }
-}
-
-// 批次摘要（新主会话续接 / 看板展示）：当前执行、计数、最近记录与提示词（候选实时口径）。
-// 缺省解析队首（最早未结束账本），排队账本不被最新账本顶掉；
-// 全部结束时回退最新账本（已结束面板 / 启动新一轮入口语义）。
-export function i_batchSummary(dataDir, batchId = null) {
-  const batch = batchId
-    ? i_getBatch(dataDir, batchId)
-    : (i_queueHeadBatch(dataDir) || i_latestBatch(dataDir));
-  if (!batch) throw new i_AtbError('尚无进行中的任务：请先在看板启动');
-  const state = f_batchState(dataDir, batch);
-  const { records, total: recordsTotal } = i_listRuns(dataDir, batch.batchId, { offset: 0, limit: 5 });
-  // REQ-20260908-026：待处理队列（按领取顺序，含重试标记条目）——面板仅展示最近 2 条
-  const pending = i_effectiveCandidates(dataDir, batch)
-    .filter((id) => !state.finalByItem.has(id) || state.retryItems.has(id))
-    .map((id) => ({ id, title: f_itemTitleOrEmpty(dataDir, id) }));
-  return {
-    batch,
-    currentRun: state.currentRun,
-    counts: state.counts,
-    records,
-    recordsTotal, // REQ-20260908-026：完整账面数（展示上限仅为界面限制）
-    pending,
-    check: i_checkBatch(dataDir, batch.batchId),
-  };
-}
-
-// REQ-20260910-003 全局看板：本轮执行简报（纯只读，REQ-20260913-003 起不透出批次号）。
-// 计数与当前项与 /api/batch/current 面板同源（batchState 同一函数，实时候选口径）；
-// 不调用 checkBatch（它可能改账本状态）、不写任何账本、不碰锁。
-export function i_batchBrief(dataDir, batchOrId) {
-  const b = typeof batchOrId === 'string' ? i_getBatch(dataDir, batchOrId) : batchOrId;
-  const state = f_batchState(dataDir, b);
-  const cur = state.currentRun;
+// 全局看板 loop 简报（只读）：在途运行存在时给一行运行中简报，否则返回 null。
+export function i_loopBrief(dataDir) {
+  const check = i_checkLoop(dataDir);
+  const cur = check.current;
+  if (!cur) return null; // 未运行（idle/aborted 且无在途）：全局总览不显示该行
   return {
     kind: 'develop',
-    mode: b.mode,
-    status: b.status,
-    pauseRequested: Boolean(b.pauseRequested),
-    abortRequested: Boolean(b.abortRequested),
-    aborted: Boolean(b.aborted),
-    // REQ-20260910-027：不再透出 developer（存量账本字段保留不迁移）
-    createdAt: b.createdAt,
-    lastActivityAt: b.lastActivityAt,
-    current: cur
-      ? { itemId: cur.itemId, title: f_itemTitleOrEmpty(dataDir, cur.itemId), owner: cur.owner, createdAt: cur.createdAt }
-      : null,
-    counts: { ...state.counts },
+    mode: 'subagent',
+    status: 'running',
+    pauseRequested: false,
+    abortRequested: Boolean(f_readLoopState(dataDir).aborted),
+    aborted: false,
+    createdAt: cur.at,
+    lastActivityAt: cur.at,
+    current: { itemId: cur.itemId, title: f_itemTitleOrEmpty(dataDir, cur.itemId), owner: cur.owner, createdAt: cur.at },
+    counts: { ...check.counts },
   };
 }
-

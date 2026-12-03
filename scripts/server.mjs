@@ -23,7 +23,7 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
-import { i_abortBatch, i_batchBrief, i_batchSummary, i_batchTerminalReason, i_candidateItems, i_continueRun, i_createBatch, i_deleteBatch, i_effectiveCandidates, i_getBatch, i_latestBatch, i_listRuns, i_pauseBatch, i_queueHeadBatch, i_resumeAfterConfirm, i_resumeAfterConfirmCancel, i_retryRun, i_unfinishedBatches } from './lib/batch.mjs';
+import { i_candidateItems, i_checkLoop, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopReset, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
@@ -33,7 +33,7 @@ import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, 
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
 import { i_assertBetaRebuildable, i_assertPlanVersion, i_betaView, i_completeBeta, i_createBetaAdapter, i_fixBetaCapabilities, i_planVersionOf, i_recoverBeta, i_runBetaPush, i_runStorefront, i_storefrontView, i_syncWhatsNewFromChangelog } from './lib/beta-flow.mjs';
 import { i_layoutState, i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
-import { i_abortRefineBatch, i_createRefineBatch, i_effectiveRefineCandidates, i_getRefineBatch, i_latestAnalysisTestResult, i_listRefineRuns, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchBrief, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineCandidates, i_refineSummary, i_resumeAfterAnalysisConfirm, i_retryRefineRun, i_unfinishedRefineBatches } from './lib/refine-store.mjs';
+import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
 import { i_createSummaryRun, i_finishSummaryRun, i_getSummaryRun, i_latestSummaryRun, i_summaryBrief, i_summaryMarksForVer, i_summaryRunView, i_unfinishedSummaryRuns } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
 import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latestTranslateRun, i_translateBrief, i_translateMarksForVer, i_translateRunView, i_unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
@@ -331,14 +331,16 @@ function f_corruptBatchIds(batchesDir) {
 function f_projectTaskRows(root) {
   const dataDir = i_dataDirFrom(root);
   if (!dataDir) return []; // 未初始化注册项目：按「该项目无任务」处理而非报错（README 边界）
-  const devBatches = i_unfinishedBatches(dataDir).filter((b) => !b.aborted);
-  const rfBatches = i_unfinishedRefineBatches(dataDir).filter((b) => !b.aborted);
   const sumRuns = i_unfinishedSummaryRuns(dataDir);
   const trRuns = i_unfinishedTranslateRuns(dataDir);
   const chkRuns = i_unfinishedCheckRuns(dataDir);
   const rows = [];
-  devBatches.forEach((b) => rows.push(i_batchBrief(dataDir, b)));
-  rfBatches.forEach((b) => rows.push(i_refineBatchBrief(dataDir, b)));
+  // REQ-20261201-012：开发 / 分析各是一个实时 loop——全局总览按运行账本在途状态出简报，
+  // 不再读批次账本（存量批次账本保留只读，不作为任何调度与展示依据）。
+  const devLoop = i_loopBrief(dataDir);
+  if (devLoop) rows.push(devLoop);
+  const rfLoop = i_refineLoopBrief(dataDir);
+  if (rfLoop) rows.push(rfLoop);
   sumRuns.forEach((r) => rows.push(i_summaryBrief(r)));
   trRuns.forEach((r) => rows.push(i_translateBrief(r)));
   // REQ-20260924-001：AI 校对（独立锁 docscheck.lock）同口径进入全局聚合——进行中展示、收尾移出。
@@ -2931,37 +2933,26 @@ async function f_handleApi(req, res, u, pathname) {
   if (req.method === 'POST' && pathname === '/api/batch/create') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await f_readBody(req)) || '{}');
-    // REQ-20260908-019：上限设置已移除——body.limit 被忽略（存量字段不报错），候选全量冻结
-    // REQ-20260909-011：提示词通用化（不再按执行 Agent 分叉）——body.agent 保留但忽略；
-    // 子代理模型指令固定「跟随主调度会话」（手动覆盖入口已随设置精简移除，design.md 结论）
-    // REQ-20260910-027：开发人员设置已移除——遗留同名入参忽略，响应不再含该字段
-    // REQ-20260913-003：去批次概念——响应不再透出批次号与排队字段；重复启动由核心层抛
-    // 「已有进行中的任务」→ 400 明确提示（不排队、不新建对象）。
-    const { batch: b, created } = i_createBatch(dataDir, {
-      ids: Array.isArray(body.ids) ? body.ids : null, // 显式指定候选（REQ-20260908-026 终态任务单条目重试；列表勾选范围已随 BUG-20260909-006 移除）
-      projectRoot: root,
-      modelSource: 'follow',
-    });
+    void body; // REQ-20261201-012：loop 无需创建——body.ids 等遗留参数忽略
+    // SPEC-03 / SPEC-03-1：启动即开一轮，不建批次账本；队列已空时不进入运行态
+    const check = i_checkLoop(dataDir);
+    if (check.nextAction === 'stop' && !check.current) {
+      throw new i_AtbError('当前没有可领条目：请先在看板接受条目并「移入计划」（仅已计划且未被认领的条目进入实时队列）');
+    }
+    i_loopReset(dataDir);
     return f_sendJson(res, 200, {
       ok: true,
-      created,
-      agent: b.agent,
-      // 实时候选计数（领取不按账本登记的候选冻结，按实时口径盘点）
-      counts: { candidates: i_effectiveCandidates(dataDir, b).length },
-      // BUG-20260910-001：存量批次幂等返回时按当前口径归一（与批量完善同口径；新建路径幂等无变化）
-      prompt: i_normalizePromptForDisplay(b.prompt),
+      created: true,
+      agent: 'subagent',
+      counts: { candidates: i_candidateItems(dataDir).length },
+      prompt: i_normalizePromptForDisplay(i_loopPrompt(dataDir, { projectRoot: root, modelSource: 'follow' })),
     });
   }
 
-  // REQ-20260908-020 终止开发任务（人工，二次确认后调用）
+  // REQ-20260908-020 沿革 → REQ-20261201-012：终止本轮 AI 开发 loop（人工，二次确认后调用）
   if (req.method === 'POST' && pathname === '/api/batch/abort') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    const b = body.batchId
-      ? i_getBatch(dataDir, String(body.batchId))
-      : (i_queueHeadBatch(dataDir) || i_latestBatch(dataDir));
-    if (!b) throw new i_AtbError('尚无批次：请先创建');
-    const r = i_abortBatch(dataDir, b.batchId);
+    const r = i_loopAbort(dataDir);
     return f_sendJson(res, 200, r);
   }
 
@@ -2994,124 +2985,72 @@ async function f_handleApi(req, res, u, pathname) {
 
   if (req.method === 'GET' && pathname === '/api/batch/prompt') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    // 缺省解析队首（存量排队账本兼容）：全部结束回退最新（「已结束面板 / 启动新一轮」语义）
-    const b = i_queueHeadBatch(dataDir) || i_latestBatch(dataDir);
-    if (!b) throw new i_AtbError('尚无任务：请先启动');
-    // BUG-20260910-001：存量批次提示词按当前口径归一（点名 codex exec 的旧跟随行等不再透出）
-    // REQ-20260913-003：不再透出批次号（提示词本身已去批次，核对入口不依赖批次标识）
-    return f_sendJson(res, 200, { prompt: i_normalizePromptForDisplay(b.prompt) });
+    // REQ-20261201-012：提示词实时生成（领取即开一轮，无批次账本可读）
+    return f_sendJson(res, 200, { prompt: i_normalizePromptForDisplay(i_loopPrompt(dataDir, { projectRoot: root, modelSource: 'follow' })) });
   }
 
   if (req.method === 'GET' && pathname === '/api/batch/current') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    // 缺省解析队首（REQ-20260906-025）：面板始终显示正在执行的批次，排队批次进 queue
-    const b = i_queueHeadBatch(dataDir) || i_latestBatch(dataDir);
-    if (!b) {
-      // 创建表单数据：当前可入批候选数（实时，不建批次）。
-      // BUG-20260909-006：勾选范围统计过滤已随列表「进入批量开发」入口移除——
-      // 统计恒为已计划队列全量口径，残留的 ?ids= 参数被忽略
-      const cands = i_candidateItems(dataDir);
-      // REQ-20260910-027：git user.name 预填字段已随开发人员输入框移除
-      return f_sendJson(res, 200, { batch: null, stats: { candidates: cands.length } });
+    // REQ-20261201-012：loop 视图——运行状态只由运行账本与条目状态推导，不再读批次账本
+    const check = i_checkLoop(dataDir);
+    const loopIdle = !check.current && check.counts.reported + check.counts.blocked + check.counts.failed + check.counts.returned === 0;
+    if (loopIdle) {
+      return f_sendJson(res, 200, { batch: null, stats: { candidates: check.counts.remaining } });
     }
-    const s = i_batchSummary(dataDir, b.batchId);
     let current = null;
-    if (s.currentRun) {
+    if (check.current) {
       let title = '';
-      try { title = i_readStatus(i_resolveItemDir(dataDir, s.currentRun.itemId).dir).title; } catch { title = ''; } // 条目目录/状态读取失败：标题降级为空串，当前运行仍照常展示
-      current = { ...s.currentRun, title };
+      try { title = i_readStatus(i_resolveItemDir(dataDir, check.current.itemId).dir).title; } catch { title = ''; }
+      current = {
+        runId: check.current.runId,
+        itemId: check.current.itemId,
+        owner: check.current.owner,
+        phase: check.current.phase,
+        createdAt: check.current.at,
+        title,
+      };
     }
-    // REQ-20260913-003：去批次概念——批次载荷不再透出批次号；排队批次列表（queue）整体移除
-    //（存量排队账本仍按队首解析展示，不再透出队列概念）；待处理队列（pending）实时读取。
+    const records = i_listLoopRuns(dataDir, { offset: 0, limit: 5 });
+    const pending = i_candidateItems(dataDir).slice(0, 20).map((x) => ({ id: x.id, title: x.title }));
     return f_sendJson(res, 200, {
       batch: {
-        mode: s.batch.mode,
-        status: s.batch.status,
-        pauseRequested: s.batch.pauseRequested,
-        createdAt: s.batch.createdAt,
-        lastActivityAt: s.batch.lastActivityAt,
-        // BUG-20260909-001：透出人工终止口径（Boolean 归一化：存量缺字段 → false，自然结束不误判）
-        abortRequested: Boolean(s.batch.abortRequested),
-        aborted: Boolean(s.batch.aborted),
-        // REQ-20260910-027：不再透出开发人员字段（存量账本保留不迁移）
-        // BUG-20260910-001：面板「提示词」页签（#batchPrompt / 重新复制）数据源——存量批次按当前口径归一
-        prompt: i_normalizePromptForDisplay(s.batch.prompt),
+        mode: 'subagent',
+        status: check.current ? 'running' : (check.nextAction === 'stop' ? 'finished' : 'running'),
+        pauseRequested: false, // 暂停功能已随批次机制取消（README 修订说明第 8 条）
+        createdAt: records.records.length ? records.records[records.records.length - 1].at : null,
+        lastActivityAt: records.records.length ? records.records[0].at : null,
+        abortRequested: check.status === 'aborted',
+        aborted: check.status === 'aborted',
+        prompt: i_normalizePromptForDisplay(i_loopPrompt(dataDir, { projectRoot: root, modelSource: 'follow' })),
       },
       current,
-      // blockedRuns = 已按 blocked 收尾的运行数（worker 上交的受阻回执，照常展示）
       counts: {
-        total: s.counts.total,
-        reported: s.counts.reported,
-        failed: s.counts.failed,
-        interrupted: s.counts.interrupted, // REQ-20260908-026：中断账计数（面板「异常」口径组成部分）
-        remaining: s.counts.remaining,
-        blockedRuns: s.counts.blocked,
+        total: check.counts.total,
+        reported: check.counts.reported,
+        failed: check.counts.failed,
+        interrupted: 0,
+        remaining: check.counts.remaining,
+        blockedRuns: check.counts.blocked,
       },
-      records: s.records,
-      recordsTotal: s.recordsTotal, // REQ-20260908-026：完整账面数（面板仅展示最近 2 次）
-      pending: s.pending, // REQ-20260908-026：待处理队列（领取顺序，面板仅展示最近 2 条）
-      nextAction: s.check.nextAction,
-      notice: s.check.notice || null,
+      records: records.records,
+      recordsTotal: records.total,
+      pending,
+      nextAction: check.nextAction,
+      notice: check.notice || null,
     });
   }
 
-  // REQ-20260908-026：异常/已中断执行记录「重新执行」——核验占用后重排队本轮（终态任务由前端重建新任务承接）
-  if (req.method === 'POST' && pathname === '/api/batch/retry') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    const runId = String(body.runId || '').trim();
-    if (!runId) throw new i_AtbError('缺少 runId：请指定要重新执行的运行');
-    const r = i_retryRun(dataDir, runId);
-    return f_sendJson(res, 200, r);
-  }
-
-  // BUG-20260916-002：blocked 终态记录 + 条目仍被原 owner 认领 → 生成续接提示词（同 owner 幂等续认，
-  // 单项 /dev 流程承接）；不满足条件返回 fallback 指示（none=在途防线直接指引 / rebuild=维持原重建路径）。
-  // 只读账本与条目状态：不新建 run、不改业务状态。
-  if (req.method === 'POST' && pathname === '/api/batch/continue') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    const runId = String(body.runId || '').trim();
-    if (!runId) throw new i_AtbError('缺少 runId：请指定要续接的运行');
-    const r = i_continueRun(dataDir, runId, { projectRoot: root });
-    return f_sendJson(res, 200, r);
-  }
-
-  if (req.method === 'POST' && pathname === '/api/batch/pause') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    const b = body.batchId
-      ? i_getBatch(dataDir, String(body.batchId))
-      : (i_queueHeadBatch(dataDir) || i_latestBatch(dataDir));
-    if (!b) throw new i_AtbError('尚无批次：请先创建批次');
-    // BUG-20260908-023：已终止/已结束批次不能暂停/恢复——返回明确错误而不是静默成功
-    const terminalReason = i_batchTerminalReason(b);
-    if (terminalReason) throw new i_AtbError(terminalReason);
-    const paused = body.paused !== false;
-    const updated = i_pauseBatch(dataDir, b.batchId, paused);
-    return f_sendJson(res, 200, { ok: true, batchId: updated.batchId, pauseRequested: updated.pauseRequested, status: updated.status });
-  }
-
-  if (req.method === 'POST' && pathname === '/api/batch/delete') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    // REQ-20260907-013：删除未在执行的批次（在途运行 / needs_attention 由核心层拒绝 → 400）
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    const batchId = String(body.batchId || '').trim();
-    if (!batchId) throw new i_AtbError('缺少 batchId：请指定要删除的批次');
-    const r = i_deleteBatch(dataDir, batchId);
-    return f_sendJson(res, 200, r);
+  // REQ-20261201-012：批次专属操作随批次机制取消——条目恢复可领状态后自动出现在实时队列
+  if (req.method === 'POST' && (pathname === '/api/batch/retry' || pathname === '/api/batch/continue' || pathname === '/api/batch/pause' || pathname === '/api/batch/delete')) {
+    throw new i_AtbError('批次机制已移除（REQ-20261201-012）：「重新执行 / 续接 / 暂停 / 删除批次」不再使用——条目恢复已计划且未认领后，下一次 loop next 自动领取');
   }
 
   if (req.method === 'GET' && pathname === '/api/batch/records') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const b = u.searchParams.get('batchId')
-      ? i_getBatch(dataDir, String(u.searchParams.get('batchId')))
-      : (i_queueHeadBatch(dataDir) || i_latestBatch(dataDir));
-    if (!b) throw new i_AtbError('尚无批次：请先创建批次');
     const offset = Math.max(0, Number(u.searchParams.get('offset') || 0) || 0);
     const limit = Math.min(100, Math.max(1, Number(u.searchParams.get('limit') || 20) || 20));
-    const r = i_listRuns(dataDir, b.batchId, { offset, limit });
-    return f_sendJson(res, 200, { ...r }); // REQ-20260913-003：不再透出批次号
+    const r = i_listLoopRuns(dataDir, { offset, limit });
+    return f_sendJson(res, 200, { ...r });
   }
 
   // ---------- 需求完善（REQ-20260907-003）：待接受条目批量补文档（不进状态机、不占实施互斥） ----------
@@ -3130,99 +3069,72 @@ async function f_handleApi(req, res, u, pathname) {
   if (req.method === 'POST' && pathname === '/api/refine/create') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await f_readBody(req)) || '{}');
-    // REQ-20260909-011：提示词通用化（不再按执行 Agent 分叉）——body.mode 保留但忽略（任意值均按
-    // 通用子代理模式创建，不再 400）；子代理模型指令固定「跟随主调度会话」（设置手动覆盖入口已移除）
-    // REQ-20260910-027：开发人员设置已移除——遗留同名入参忽略，响应不再含该字段
-    const ids = Array.isArray(body.ids) ? body.ids : null;
-    // REQ-20260913-003：去批次概念——响应不再透出批次号与排队字段；重复启动由核心层抛
-    // 「已有进行中的完善任务」→ 400 明确提示（不排队、不新建对象）。
-    const { batch: b, created } = i_createRefineBatch(dataDir, {
-      ids, projectRoot: root,
-      modelSource: 'follow',
-    });
+    void body; // REQ-20261201-012：loop 无需创建——body.ids / body.mode 等遗留参数忽略
+    // SPEC-02 / SPEC-03：领取即开一轮，不建批次账本；没有可完善候选时提示不进入运行态
+    if (!i_refineCandidates(dataDir).length) {
+      throw new i_AtbError('当前没有可完善候选：已接受条目均已完善（或尚无已接受条目）');
+    }
     return f_sendJson(res, 200, {
       ok: true,
-      created,
-      mode: b.mode,
-      agent: b.agent || b.mode,
-      // 实时候选计数（领取不按账本登记的候选冻结，按实时口径盘点）
-      counts: { candidates: i_effectiveRefineCandidates(dataDir, b).length },
-      // BUG-20260909-017：幂等返回存量批次时按当前口径归一（旧模型行不再透出；账本不回写）
-      // BUG-20260910-001：归一升级为全量口径（执行端段/旧领取前缀一并归一）
-      // BUG-20260910-008：按当前「完善完成后自动转入计划」开关分态（实时口径，账本不回写）
-      prompt: i_normalizePromptForDisplay(b.prompt, { autoPlan: i_refineAutoPlanOn(dataDir) }),
+      created: true,
+      mode: 'subagent',
+      agent: 'subagent',
+      counts: { candidates: i_refineCandidates(dataDir).length },
+      prompt: i_normalizePromptForDisplay(i_refineLoopPrompt(dataDir, { projectRoot: root, modelSource: 'follow' }), { autoPlan: i_refineAutoPlanOn(dataDir) }),
     });
   }
 
   if (req.method === 'POST' && pathname === '/api/refine/abort') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    const b = body.batchId
-      ? i_getRefineBatch(dataDir, String(body.batchId))
-      : i_queueHeadRefineBatch(dataDir);
-    if (!b) throw new i_AtbError('尚无完善任务：请先创建');
-    const r = i_abortRefineBatch(dataDir, b.batchId);
+    const r = i_abortRefineLoop(dataDir);
     return f_sendJson(res, 200, r);
   }
 
   if (req.method === 'GET' && pathname === '/api/refine/current') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const stats = { candidates: i_refineCandidates(dataDir).length };
-    const b = u.searchParams.get('batchId')
-      ? i_getRefineBatch(dataDir, String(u.searchParams.get('batchId')))
-      : i_queueHeadRefineBatch(dataDir);
-    if (!b) return f_sendJson(res, 200, { batch: null, stats });
-    const s = i_refineSummary(dataDir, b.batchId);
+    const check = i_checkRefineLoop(dataDir);
+    const loopIdle = (!check.currents || !check.currents.length) && check.counts.done + check.counts.failed + check.counts.interrupted === 0;
+    if (loopIdle) return f_sendJson(res, 200, { batch: null, stats });
+    const actives = (check.currents || []).map((a) => {
+      let title = '';
+      try { title = i_readStatus(i_resolveItemDir(dataDir, a.itemId).dir).title; } catch { title = ''; }
+      return { ...a, title };
+    });
+    const records = i_listRefineLoopRuns(dataDir, { offset: 0, limit: 5 });
     return f_sendJson(res, 200, {
-      batch: i_refineBatchPublicView(s.batch),
-      current: s.currentRun,
-      // REQ-20260922-004：多在途列表透传（面板概况区在途卡片数据源）；current 保留单条兼容
-      activeRuns: s.activeRuns,
-      counts: s.counts,
-      records: s.records,
-      // BUG-20260908-018：透传 run 总数，面板据此渲染「加载更多（x/N）」/「共 N 条」
-      recordsTotal: s.recordsTotal,
-      nextAction: s.check.nextAction,
-      notice: s.check.notice ?? null,
+      batch: {
+        mode: 'subagent',
+        status: actives.length ? 'running' : 'finished',
+        pauseRequested: false,
+        createdAt: records.records.length ? records.records[records.records.length - 1].at : null,
+        lastActivityAt: records.records.length ? records.records[0].at : null,
+        abortRequested: check.status === 'aborted',
+        aborted: check.status === 'aborted',
+        prompt: i_normalizePromptForDisplay(i_refineLoopPrompt(dataDir, { projectRoot: root, modelSource: 'follow' }), { autoPlan: i_refineAutoPlanOn(dataDir) }),
+      },
+      current: actives[actives.length - 1] || null,
+      activeRuns: actives,
+      counts: check.counts,
+      records: records.records,
+      recordsTotal: records.total,
+      nextAction: check.nextAction,
+      notice: check.notice ?? null,
       stats,
     });
   }
 
   if (req.method === 'GET' && pathname === '/api/refine/records') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const b = u.searchParams.get('batchId')
-      ? i_getRefineBatch(dataDir, String(u.searchParams.get('batchId')))
-      : i_queueHeadRefineBatch(dataDir);
-    if (!b) throw new i_AtbError('尚无完善批次：请先创建');
     const offset = Math.max(0, Number(u.searchParams.get('offset') || 0) || 0);
     const limit = Math.min(100, Math.max(1, Number(u.searchParams.get('limit') || 20) || 20));
-    const r = i_listRefineRuns(dataDir, b.batchId, { offset, limit });
-    return f_sendJson(res, 200, { ...r }); // REQ-20260913-003：不再透出批次号
+    const r = i_listRefineLoopRuns(dataDir, { offset, limit });
+    return f_sendJson(res, 200, { ...r });
   }
 
-  if (req.method === 'POST' && pathname === '/api/refine/pause') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    const b = body.batchId
-      ? i_getRefineBatch(dataDir, String(body.batchId))
-      : i_queueHeadRefineBatch(dataDir);
-    if (!b) throw new i_AtbError('尚无完善批次：请先创建');
-    // BUG-20260908-015：已终止/已结束批次不能暂停/恢复——返回明确错误而不是静默成功
-    const terminalReason = i_refineBatchTerminalReason(b);
-    if (terminalReason) throw new i_AtbError(terminalReason);
-    const paused = body.paused !== false;
-    const updated = i_pauseRefineBatch(dataDir, b.batchId, paused);
-    return f_sendJson(res, 200, { ok: true, batchId: updated.batchId, pauseRequested: updated.pauseRequested, status: updated.status });
-  }
-
-  // REQ-20260908-026：异常/已中断完善记录「重新执行」——核验后重排队尾（终态任务由前端重建新任务承接）
-  if (req.method === 'POST' && pathname === '/api/refine/retry') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    const runId = String(body.runId || '').trim();
-    if (!runId) throw new i_AtbError('缺少 runId：请指定要重新执行的完善运行');
-    const r = i_retryRefineRun(dataDir, runId);
-    return f_sendJson(res, 200, r);
+  // REQ-20261201-012：批次专属操作随批次机制取消
+  if (req.method === 'POST' && (pathname === '/api/refine/pause' || pathname === '/api/refine/retry')) {
+    throw new i_AtbError('批次机制已移除（REQ-20261201-012）：分析侧不再有「暂停 / 重新执行」——条目恢复可领状态后，下一次 refine next 自动领取');
   }
 
   // ---------- 已完成条目提交状态（BUG-20260910-014 保留部分；REQ-20260911-010 换源） ----------

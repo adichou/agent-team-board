@@ -18,8 +18,8 @@ import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFro
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_readWorktree, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
-import { i_BATCH_RETENTION_MAX, i_abortBatch, i_batchSummary, i_batchTerminalReason, i_checkBatch, i_createBatch, i_deleteBatch, i_effectiveCandidates, i_finishRun, i_getBatch, i_latestBatch, i_listRuns, i_nextItem, i_pauseBatch, i_queueHeadBatch, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
-import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_checkRefineBatch, i_createRefineBatch, i_declareRefineHold, i_finishRefineRun, i_getRefineBatch, i_listRefineRuns, i_nextRefineItem, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineCommitResultText, i_refineSummary, i_releaseRefineRun } from './lib/refine-store.mjs';
+import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_loopReset, i_checkLoop, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
+import { i_REFINE_PARALLEL_LIMIT, i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_releaseRefineRun } from './lib/refine-store.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
@@ -103,14 +103,11 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb return-analysis <ID> --reason 短句 [--by 会话]
                                                交回分析（REQ-20261125-005）：怀疑已确认用例有误时，
                                                条目退回已接受、工作区停放，重新走 AI 分析
-  atb batch create                           创建 AI 开发批次（有未结束批次时入队排队，结束后自动接续）
-  atb batch next [--batch ID] [--by 会话]      worker 领取本批一项（原子预留 + 项目实施互斥）
-  atb batch check [--batch ID]                 主调度最小核对（当前项/计数/nextAction，≤2KiB）
-  atb batch summary [--batch ID]               批次摘要（续接/看板用：当前执行、计数、最近记录、提示词）
-  atb batch pause [--off] [--batch ID]         暂停/恢复后续领取（不停止在途执行）
-  atb batch records [--batch ID] [--offset N] [--limit N]
-                                               执行记录分页
-  atb batch delete <BATCH-ID>                 删除未在执行的批次（在途/待核对会被拒绝）
+  atb loop next [--by 会话]                    worker 领取一项（原子预留 + 项目实施互斥；领取即开新一轮，队列只看条目状态）
+  atb loop check                              主调度最小核对（当前项/计数/nextAction，≤2KiB）
+  atb loop prompt [--json]                    输出主调度提示词（复制到 Agent 会话开一轮）
+  atb loop abort                              终止本轮（停止派发后续项；在途需人工停止）
+  （批次子命令已移除：执行 atb batch 只会给出迁移提示，存量账本保留只读——REQ-20261201-012）
   atb run receipt <RUN-ID> --result reported --report-ref 文件
                                                上报回执（reported 必带 --report-ref：条目 test-report 相对引用）
   atb run receipt <RUN-ID> --result blocked|failed --reason 短句
@@ -146,19 +143,14 @@ const USAGE = `atb —— 智能体团队看板 CLI
   用 npm pack 在发布包目录打出安装包，再 npm install -g <安装包路径> 安装 atb 命令；
   卸载用 npm uninstall -g agent-team-board。
 
-需求完善（REQ-20260907-003；REQ-20260908-020 起面向已接受单批量补 README 说明文档，涉及 UI 需含界面展示；design/test-cases 留待开发阶段；全程保持 accepted，不占实施互斥）：
-  atb refine create [--ids ID1,ID2]
-                                              创建完善任务（候选=已接受未完善；冻结候选+缺失原因+文档基线）
-  atb refine next [--batch ID] [--by 会话]   子 Agent 领取一项（并行 ≤3：不同子代理同时领取不同条目；在途满 3 提示等待回执）
+需求完善（REQ-20260907-003；REQ-20260908-020 起面向已接受单批量补 README 说明文档，涉及 UI 需含界面展示；design/test-cases 留待开发阶段；全程保持 accepted，不占实施互斥；REQ-20261201-012 起为实时 loop，无需 create）：
+  atb refine next [--by 会话]                子 Agent 领取一项（并行 ≤3：不同子代理同时领取不同条目；在途满 3 提示等待回执；领取即开新一轮）
   atb refine done <RUN-ID> --summary <要点>  完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因；
                                                核验通过后系统提交本单文档与登记用例，提交完成才记完善成功）
   atb refine fail <RUN-ID> --reason <短句>   失败回执
   atb refine release <RUN-ID> [--reason 短句] 释放未回执的预留
-  atb refine check [--batch ID]              主调度最小核对（≤2KiB；在途列表 + nextAction=continue 即补派）
-  atb refine summary [--batch ID]            批次摘要（当前/计数/最近记录/提示词）
-  atb refine pause [--off] [--batch ID]      暂停/恢复后续领取
-  atb refine abort [--batch ID]              终止任务（剩余项出局；在途需在对应子代理会话人工停止）
-  atb refine records [--batch ID] [--offset N] [--limit N]  执行记录分页
+  atb refine check                           主调度最小核对（≤2KiB；在途列表 + nextAction=continue 即补派）
+  atb refine abort                           终止本轮分析（停止派发后续项；在途需在对应子代理会话人工停止）
 
 发布文档 AI 总结（REQ-20260921-008；文档编写三阶段（REQ-20260921-012）阶段一「默认语言先行」；
 独立锁 summary.lock，与 AI 分析 / AI 开发互不占用；只总结默认语言四个发布文档，人工审查与提交
@@ -620,10 +612,21 @@ async function f_main() {
     return;
   }
 
-  // ---------- 批量开发（REQ-20260906-002；REQ-20260908-010 改名） ----------
+  // ---------- 批次机制已退役（REQ-20261201-012 SPEC-06-1）：只给迁移提示 ----------
 
   if (cmd === 'batch') {
-    await f_batchCmd(rest);
+    f_die(
+      '批次机制已移除（REQ-20261201-012）：不再创建/暂停/删除批次，领取即开一轮实时 loop。\n' +
+      '  请改用：atb loop check（调度核对）· atb loop next（领取一项）· atb loop abort（终止本轮）· atb loop prompt（调度提示词）；\n' +
+      '  回执与收尾不变：atb run receipt / release / autocommit。\n' +
+      '  存量批次账本原样保留只读，不再作为调度依据。'
+    );
+  }
+
+  // ---------- AI 开发 loop（REQ-20261201-012） ----------
+
+  if (cmd === 'loop') {
+    await f_loopCmd(rest);
     return;
   }
 
@@ -803,20 +806,16 @@ async function f_main() {
 // ---------- 需求完善（REQ-20260907-003）：refine 子命令 ----------
 
 const REFINE_USAGE = `用法：
-  atb refine create [--ids ID1,ID2]          创建完善任务并冻结候选（候选=已接受未完善；提示词通用，--mode 已忽略）
-  atb refine next [--batch ID] [--by 会话]      子 Agent 领取一项（并行 ≤3：不同子代理可同时领取不同条目；
-                                               在途已达 3 时返回「等待回执」提示，退出码 0）
+  atb refine next [--by 会话]                   子 Agent 领取一项（并行 ≤3：不同子代理可同时领取不同条目；
+                                               在途已达 3 时返回「等待回执」提示，退出码 0；领取即开新一轮，无需 create）
   atb refine done <RUN-ID> --summary <要点>     完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因；
                                                核验通过后系统提交本单文档与登记用例，提交完成才记完善成功）
   atb refine fail <RUN-ID> --reason <短句>      失败回执
   atb refine hold <RUN-ID> --reason <短句> (--question <问题>)... [--background <背景>]
                                                声明分析挂起（REQ-20260914-001：待人工确认分析，只挂起当前条目、队列继续）
   atb refine release <RUN-ID> [--reason 短句]   释放未回执的预留
-  atb refine check [--batch ID]                 主调度最小核对（≤2KiB；在途列表 + nextAction：continue=可补派）
-  atb refine summary [--batch ID]               批次摘要
-  atb refine pause [--off] [--batch ID]         暂停/恢复后续领取
-  atb refine abort [--batch ID]                 终止任务（剩余项出局、在途需人工停止）
-  atb refine records [--batch ID] [--offset N] [--limit N]  执行记录分页
+  atb refine check                              主调度最小核对（≤2KiB；在途列表 + nextAction：continue=可补派）
+  atb refine abort                              终止本轮分析（停止派发后续项；在途需人工停止）
 
 完善口径（REQ-20260908-015 / REQ-20260908-021 / BUG-20260908-017）：需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、
 交互行为、状态反馈与界面展示——条目目录内可交互 html 演示 ui-demo.html，README 界面展示节链接
@@ -832,62 +831,23 @@ async function f_refineCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub || sub === '--help' || sub === 'help') { console.log(REFINE_USAGE); return; }
   const dataDir = i_requireDataDir(cwd);
-  const projectRoot = i_projectRootOfBoard(dataDir);
 
   if (sub === 'create') {
-    const { opts } = f_parseOpts(subRest, new Set(['mode', 'ids']));
-    // REQ-20260909-011：--mode 保留但忽略（提示词单一通用版，任意值均按通用子代理模式创建）；
-    // 子代理模型指令固定「跟随主调度会话」（设置手动覆盖入口已随本需求移除）
-    void opts.mode;
-    if (opts.dev !== undefined) {
-      f_die('开发人员设置已移除（REQ-20260910-027）：创建完善任务不再需要开发人员。用法：atb refine create [--ids ID1,ID2]');
-    }
-    const ids = opts.ids ? String(opts.ids).split(',').map((s) => s.trim()).filter(Boolean) : null;
-    const { batch: b, created, queued, queuePosition } = i_createRefineBatch(dataDir, {
-      ids, projectRoot,
-      modelSource: 'follow',
-    });
-    // BUG-20260909-017：幂等返回存量批次时回显 prompt 按当前口径归一（旧模型行不再透出；账本不回写）
-    // BUG-20260910-001：归一升级为全量口径（执行端段/旧领取前缀一并归一）
-    // BUG-20260910-008：回显按当前「完善完成后自动转入计划」开关分态（实时口径，账本不回写）
-    const autoPlanOn = i_refineAutoPlanOn(dataDir);
-    const prompt = i_normalizePromptForDisplay(b.prompt, { autoPlan: autoPlanOn });
-    const payload = {
-      batchId: b.batchId, created,
-      queued: queued || undefined, queuePosition,
-      mode: b.mode,
-      counts: { candidates: b.candidates.length },
-      prompt,
-    };
-    if (jsonOut) { console.log(JSON.stringify(payload)); return; }
-    if (created && queued) console.log(`✓ 已创建完善批次 ${b.batchId} 并已加入队列，排第 ${queuePosition} 位`);
-    else if (created) console.log(`✓ 已创建完善批次：${b.batchId}（子代理模式）`);
-    else if (queued) console.log(`= 已有未结束的完善批次（幂等返回，未新建）：${b.batchId}（排第 ${queuePosition} 位）`);
-    else console.log(`= 已有未结束完善批次（幂等返回，未新建）：${b.batchId}`);
-    console.log(`  候选 ${b.candidates.length} 项 · 子代理模式（提示词通用，任意 Agent 会话可执行） · ${autoPlanOn ? '条目保持 accepted（已接受），不占实施互斥 · 完善后自动转入计划已开启：done 回执后系统自动 accepted → planned（回显「已自动转入计划」，属预期系统行为，Agent 不得据此暂停）' : '条目保持 accepted（已接受），不占实施互斥'}`);
-    console.log('  完整清单已存：agent-team-board/runtime/refine/batches/' + b.batchId + '/batch.json');
-    if (prompt) {
-      console.log('  主调度提示词（复制后在当前项目的 Agent 会话发送）：');
-      console.log('  -----');
-      for (const line of prompt.split('\n')) console.log(`  ${line}`);
-      console.log('  -----');
-    }
-    return;
+    f_die(
+      '批次机制已移除（REQ-20261201-012）：AI 分析是一轮实时 loop，直接领取即开新一轮，无需创建。\n' +
+      '  请改用：atb refine next（领取一项）· atb refine check（调度核对）· atb refine abort（终止本轮）；\n' +
+      '  回执与释放不变：atb refine done / fail / hold / release。'
+    );
   }
 
-  const needBatch = (opts) => opts.batch
-    || (i_queueHeadRefineBatch(dataDir) || {}).batchId
-    || f_die('尚无完善批次：请先 atb refine create');
-
   if (sub === 'next') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch', 'by']));
-    const batchId = needBatch(opts);
-    const r = i_nextRefineItem(dataDir, batchId, { owner: opts.by || undefined });
+    const { opts } = f_parseOpts(subRest, new Set(['by']));
+    const r = i_nextRefineItemLoop(dataDir, { owner: opts.by || undefined });
     if (r.stop) {
       // REQ-20260922-004：满槽 busy 是预期调度态（等待回执），exit 0 明确提示而非报错中断
       if (r.stop === 'busy') {
         if (jsonOut) { console.log(JSON.stringify(r)); return; }
-        console.log(`= 完善批次 ${batchId} 未派发：在途已达并行上限（${i_REFINE_PARALLEL_LIMIT}），等待任一子代理回执并核对后补派`);
+        console.log(`= 未派发：在途已达并行上限（${i_REFINE_PARALLEL_LIMIT}），等待任一子代理回执并核对后补派`);
         if (r.notice) console.log(`  ${r.notice}`);
         console.log(`  计数：${JSON.stringify(r.counts)}`);
         return;
@@ -897,12 +857,10 @@ async function f_refineCmd(rest) {
       const explain = r.stop === 'confirm'
         ? `待人工确认分析：${(r.waiting || []).join('、')}（队列未暂停，确认后优先续跑）`
         : {
-          paused: '已暂停后续领取（在途执行不受影响）',
-          blocked: '剩余项暂不可完善（不派空 worker）',
-          finished: '本批完善范围已处理完毕',
+          finished: '本轮完善队列已处理完毕（实时队列已取空）',
           aborted: '任务已终止：不再派发后续项',
         }[r.stop] || r.stop;
-      f_die(`完善批次 ${batchId} 未派发：${explain}${r.notice ? `\n  ${r.notice}` : ''}\n  计数：${JSON.stringify(r.counts)}`);
+      f_die(`未派发：${explain}${r.notice && r.stop !== 'aborted' ? `\n  ${r.notice}` : ''}\n  计数：${JSON.stringify(r.counts)}`);
     }
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已预留 ${r.itemId}（runId: ${r.runId}，owner: ${r.owner}）`);
@@ -1001,80 +959,34 @@ async function f_refineCmd(rest) {
   }
 
   if (sub === 'abort') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch']));
-    const batchId = needBatch(opts);
-    const r = i_abortRefineBatch(dataDir, batchId);
+    const r = i_abortRefineLoop(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`✓ 已终止完善任务 ${batchId}：停止派发后续项，剩余项已出局。`);
+    console.log('✓ 已终止本轮 AI 分析 loop：停止派发后续项。');
     console.log(`  ${r.notice}`);
-    console.log(`  计数：${JSON.stringify(r.counts)}`);
     return;
   }
 
   if (sub === 'check') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch']));
-    const r = i_checkRefineBatch(dataDir, needBatch(opts));
+    const r = i_checkRefineLoop(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    // REQ-20260922-004：在途运行列表（并行 ≤3；currents 缺失回退单条 current——存量兼容）
-    const actives = (r.currents && r.currents.length ? r.currents : (r.current ? [r.current] : []));
-    console.log(`完善批次 ${r.batchId} [${r.status}]  nextAction: ${r.nextAction}`);
+    // REQ-20260922-004：在途运行列表（并行 ≤3）
+    const actives = (r.currents && r.currents.length ? r.currents : []);
+    console.log(`AI 分析 loop [${r.status}]  nextAction: ${r.nextAction}`);
     console.log(`  在途执行：${actives.length}/${i_REFINE_PARALLEL_LIMIT}`);
     for (const a of actives) {
       console.log(`  - ${a.itemId}（${a.runId}，owner ${a.owner}，${a.phase}）`);
     }
-    console.log(`  计数：总计 ${r.counts.total} · 完成 ${r.counts.done} · 失败 ${r.counts.failed} · 出局 ${r.counts.skipped} · 已释放 ${r.counts.interrupted} · 待处理 ${r.counts.remaining}`);
-    for (const declaration of r.declarations || []) console.log(`  ${declaration.itemId} 无红灯声明：${declaration.reason}（待人工核对）`);
+    console.log(`  计数：总计 ${r.counts.total} · 完成 ${r.counts.done} · 失败 ${r.counts.failed} · 待处理 ${r.counts.remaining}`);
     if (r.notice) console.log(`  ${r.notice}`);
     return;
   }
 
-  if (sub === 'summary') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch']));
-    const s = i_refineSummary(dataDir, opts.batch || undefined);
-    const payload = {
-      batch: i_refineBatchPublicView(s.batch),
-      current: s.currentRun,
-      counts: s.counts,
-      records: s.records,
-      nextAction: s.check.nextAction,
-      notice: s.check.notice || null,
-    };
-    if (jsonOut) { console.log(JSON.stringify(payload)); return; }
-    // REQ-20260913-003：公开视图不再透出批次号——文本摘要按本轮执行状态输出
-    console.log(`完善任务 [${s.batch.status}]（${s.batch.mode}）  nextAction: ${s.check.nextAction}`);
-    console.log(`  计数：${JSON.stringify(s.counts)}`);
-    if (s.currentRun) console.log(`  当前执行：${s.currentRun.itemId}（${s.currentRun.runId}，${s.currentRun.phase}）`);
-    for (const rec of s.records) console.log(`  · ${rec.itemId} ${rec.result} ${rec.at}${rec.summary ? `（${rec.summary}）` : ''}${rec.reason ? `（${rec.reason}）` : ''}`);
-    if (s.check.notice) console.log(`  ${s.check.notice}`);
-    return;
-  }
-
-  if (sub === 'pause') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch']));
-    const batchId = needBatch(opts);
-    const paused = !opts.off;
-    // BUG-20260908-015：已终止/已结束批次不能暂停/恢复——透传明确错误而不是静默成功
-    const terminalReason = i_refineBatchTerminalReason(i_getRefineBatch(dataDir, batchId));
-    if (terminalReason) f_die(`完善批次 ${batchId} ${terminalReason}`);
-    const b = i_pauseRefineBatch(dataDir, batchId, paused);
-    if (jsonOut) { console.log(JSON.stringify({ ok: true, batch: i_refineBatchPublicView(b, { autoPlan: i_refineAutoPlanOn(dataDir) }) })); return; }
-    console.log(paused
-      ? `✓ 已请求暂停后续领取（${batchId}）。在途执行不会被取消。`
-      : `✓ 已恢复后续领取（${batchId}）。`);
-    return;
-  }
-
-  if (sub === 'records') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch', 'offset', 'limit']));
-    const batchId = needBatch(opts);
-    const r = i_listRefineRuns(dataDir, batchId, { offset: Number(opts.offset || 0), limit: Number(opts.limit || 20) });
-    if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`完善批次 ${batchId} 执行记录（${r.total} 条，offset ${Number(opts.offset || 0)}）：`);
-    for (const rec of r.records) {
-      console.log(`  · ${rec.runId}  ${rec.itemId}  ${rec.result}  ${rec.at}${rec.summary ? `（${rec.summary}）` : ''}${rec.reason ? `（${rec.reason}）` : ''}`);
-    }
-    if (!r.records.length) console.log('  （本页无记录）');
-    return;
+  if (sub === 'summary' || sub === 'pause' || sub === 'records') {
+    f_die(
+      `批次机制已移除（REQ-20261201-012）：refine ${sub} 不再使用。\n` +
+      '  请改用：atb refine check（调度核对与计数）· atb refine next（领取）· atb refine abort（终止本轮）；\n' +
+      '  执行记录请在 Status Board 任务页「AI 分析 loop」分区查看。'
+    );
   }
 
   f_die(`未知子命令：refine ${sub}\n\n${REFINE_USAGE}`);
@@ -1898,206 +1810,98 @@ async function f_confirmCmd(rest) {
   f_die(`未知子命令：confirm ${sub}\n\n${CONFIRM_USAGE}`);
 }
 
-// ---------- 批量开发（REQ-20260906-002；REQ-20260908-010 改名）：batch / run 子命令 ----------
+// ---------- AI 开发 loop（REQ-20261201-012）：批次机制退役，loop next/check/prompt/abort + run 子命令 ----------
 
 const BATCH_USAGE = `用法：
-  atb batch create                      创建批次并输出主调度提示词（有未结束批次时入队排队）
-  atb batch next [--batch ID] [--by 会话]   worker 领取一项（原子预留 + 项目实施互斥）
-  atb batch check [--batch ID]        主调度最小核对（≤2KiB）
-  atb batch summary [--batch ID]      批次摘要（当前执行/计数/最近记录/提示词）
-  atb batch pause [--off] [--batch ID]  暂停/恢复后续领取
-  atb batch abort [--batch ID]          终止任务（停止派发、剩余项出局；在途需人工停止）
-  atb batch records [--batch ID] [--offset N] [--limit N]  执行记录分页
-  atb batch delete <BATCH-ID>     删除未在执行的批次（在途/待核对会被拒绝）
+  atb loop next [--by 会话]              worker 领取一项（原子预留 + 项目实施互斥；队列只看条目状态）
+  atb loop check                       主调度最小核对（≤2KiB）
+  atb loop prompt [--json]             输出主调度提示词（复制到 Agent 会话开一轮）
+  atb loop abort                       终止本轮（停止派发后续项；在途需人工停止）
   atb run receipt <RUN-ID> --result reported --report-ref <文件>  上报回执（--report-ref 必填）
   atb run receipt <RUN-ID> --result blocked|failed --reason <短句>  阻塞/失败回执（--reason 必填）
   atb run receipt <RUN-ID> --result returned --reason <短句>  交回分析回执（REQ-20261125-005：条目退回已接受并停放工作区）
   atb run release <RUN-ID> [--reason 短句]  释放未认领的预留
   atb run autocommit <RUN-ID>  重试到待测试自动提交（幂等；仅 reported 运行可重试）`;
 
-function f_batchPublicView(b) {
-  // 主会话/摘要视图：不含 candidates 全队列（上下文载荷合同）；limit 已随上限设置移除（REQ-20260908-019）
-  // BUG-20260910-001：prompt 按当前口径归一（存量批次冻结的执行端字样不再透出；账本不回写）
-  // REQ-20260910-027：不再透出开发人员字段（存量账本保留不迁移）
-  const { batchId, mode, status, pauseRequested, createdAt, lastActivityAt } = b;
-  const prompt = i_normalizePromptForDisplay(b.prompt);
-  // BUG-20260909-001：公开人工终止口径（Boolean 归一化：存量缺字段 → false，自然结束不误判）
-  return {
-    batchId, mode, status, pauseRequested, createdAt, lastActivityAt, prompt,
-    abortRequested: Boolean(b.abortRequested), aborted: Boolean(b.aborted),
-  };
+// 私有：worker 领取回执的文本输出（loop next；与旧 batch next 同一口径）。
+function f_printLoopNextReceipt(r) {
+  console.log(`✓ 已预留 ${r.itemId}（runId: ${r.runId}，owner: ${r.owner}）`);
+  console.log(`  条目目录：${r.itemDir}`);
+  if (r.worktree) {
+    console.log(f_workdirReceiptLines(r.worktree.path).join('\n'));
+    // BUG-20261201-007：条目目录取自工作区时明说——看板目录里的同名文档可能只是登记模板，不要读
+    if (path.resolve(r.itemDir).startsWith(`${path.resolve(r.worktree.path)}${path.sep}`)) {
+      console.log('  上面的「条目目录」和文档清单取自工作区；看板目录里的同名文档可能只是登记模板，不要按它判断。');
+    }
+  }
+  console.log(`  执行规范：${r.workerSpec}`);
+  console.log(`  文档：${(r.docs || []).join(' · ') || '无'}`);
+  console.log('  下一步：claim 同一 owner → TDD 实施 → report --run → run receipt');
 }
 
-async function f_batchCmd(rest) {
+// AI 开发 loop 命令（REQ-20261201-012）：启动即开一轮（不需要 create），领到队列取空为止。
+async function f_loopCmd(rest) {
   const [sub, ...subRest] = rest;
-  if (!sub) f_die(BATCH_USAGE);
+  if (!sub || sub === '--help' || sub === 'help') { console.log(BATCH_USAGE); return; }
   const dataDir = i_requireDataDir(cwd);
   const projectRoot = i_projectRootOfBoard(dataDir);
 
-  if (sub === 'create') {
-    const { opts } = f_parseOpts(subRest, new Set());
-    if (opts.limit !== undefined) {
-      f_die('批次上限设置已移除（REQ-20260908-019）：创建批次默认冻结全部可入批候选，无需 --limit。用法：atb batch create');
-    }
-    if (opts.dev !== undefined) {
-      f_die('开发人员设置已移除（REQ-20260910-027）：创建批次不再需要开发人员。用法：atb batch create');
-    }
-    // REQ-20260909-011：提示词单一通用版（不再按执行 Agent 分叉）；子代理模型指令固定
-    // 「跟随主调度会话」（设置手动覆盖入口已随本需求移除）
-    const { batch: b, created, queued, queuePosition, pruned } = i_createBatch(dataDir, {
-      projectRoot,
-      modelSource: 'follow',
-    });
-    const prunedCount = created && pruned ? pruned.removed.length : 0;
-    // BUG-20260910-001：幂等返回存量批次时回显 prompt 按当前口径归一（新建路径幂等无变化；账本不回写）
-    const prompt = i_normalizePromptForDisplay(b.prompt);
-    const payload = { batchId: b.batchId, created, queued: queued || undefined, queuePosition, counts: { candidates: i_effectiveCandidates(dataDir, b).length, pruned: prunedCount }, prompt };
-    if (jsonOut) { console.log(JSON.stringify(payload)); return; }
-    if (created && queued) {
-      console.log(`✓ 已创建批次 ${b.batchId} 并已加入队列，排第 ${queuePosition} 位，当前批次结束后自动开始`);
-    } else if (created) {
-      console.log(`✓ 已创建批次：${b.batchId}`);
-    } else if (queued) {
-      console.log(`= 队尾已有相同候选的排队批次（幂等返回，未新建）：${b.batchId}（排第 ${queuePosition} 位，当前批次结束后自动开始）`);
-    } else {
-      console.log(`= 已有未结束批次（幂等返回，未新建）：${b.batchId}`);
-    }
-    console.log(`  已计划候选 ${i_effectiveCandidates(dataDir, b).length}`);
-    if (prunedCount) {
-      console.log(`  已清理最旧批次 ${prunedCount} 个（最多保留 ${i_BATCH_RETENTION_MAX} 个）：${pruned.removed.join('、')}`);
-    }
-    console.log('  完整清单已存：agent-team-board/runtime/dispatch/batches/' + b.batchId + '/batch.json');
-    console.log('  提示词（复制后在当前项目的 Agent 会话发送；复制成功不代表已启动，登记运行后才显示执行中）：');
-    console.log('  -----');
-    for (const line of prompt.split('\n')) console.log(`  ${line}`);
-    console.log('  -----');
-    return;
-  }
-
-  // 缺省批次解析队首（最早未结束，REQ-20260906-025）：排队批次不被最新批次顶掉；
-  // 全部结束时回退最新批次（已结束面板 / 创建下一批语义）。
-  const needBatch = (opts) => opts.batch
-    || (i_queueHeadBatch(dataDir) || i_latestBatch(dataDir) || {}).batchId
-    || f_die('尚无批次：请先 atb batch create');
-
   if (sub === 'next') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch', 'by']));
-    const batchId = needBatch(opts);
-    const r = i_nextItem(dataDir, batchId, { owner: opts.by || undefined });
+    const { opts } = f_parseOpts(subRest, new Set(['by']));
+    // 领取即开新一轮：清除上一轮的终止标记（终止后允许再开新一轮，SPEC-03-4）
+    i_loopReset(dataDir);
+    const r = i_loopNext(dataDir, { owner: opts.by || undefined });
     if (r.stop) {
-      // REQ-20261129-001：只剩待人工确认提交的条目——队列没有暂停，确认后从收口环节继续；
-      // 提示先逐项指名，再给出与 check 逐字一致的同一句
+      // SPEC-04：取空即停是预期调度态——stop 结果按退出码 0 返回，调度会话据此收尾
+      if (jsonOut) { console.log(JSON.stringify(r)); return; }
       const explain = r.stop === 'confirm'
         ? `待人工确认提交：${(r.waiting || []).join('、')}（队列未暂停，确认后从收口环节继续）`
         : {
-          paused: '已暂停后续领取（在途执行不受影响；立即停止请到 Zcode 原生任务界面操作）',
-          blocked: '本批剩余条目已被认领或流转，暂无可实施候选（不派空 worker）',
-          finished: '本批范围已处理完毕（新接受的条目留给下一批）',
+          aborted: '任务已终止：不再派发后续项',
+          finished: '本轮队列已处理完毕（实时队列已取空）',
+          busy: '当前执行未收尾：先核对旧子 Agent 是否结束，不得创建第二个实施任务',
+          blocked: '剩余条目暂不可实施（不派空 worker）',
         }[r.stop] || r.stop;
-      f_die(`批次 ${batchId} 未派发：${explain}${r.notice && r.stop !== 'paused' ? `\n  ${r.notice}` : ''}\n  计数：${JSON.stringify(r.counts)}`);
+      console.log(`= 未派发：${explain}`);
+      if (r.notice && r.stop !== 'aborted') console.log(`  ${r.notice}`);
+      console.log(`  计数：${JSON.stringify(r.counts)}`);
+      return;
     }
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`✓ 已预留 ${r.itemId}（runId: ${r.runId}，owner: ${r.owner}）`);
-    console.log(`  条目目录：${r.itemDir}`);
-    if (r.worktree) {
-      console.log(f_workdirReceiptLines(r.worktree.path).join('\n'));
-      // BUG-20261201-007：条目目录取自工作区时明说——看板目录里的同名文档可能只是登记模板，不要读
-      if (path.resolve(r.itemDir).startsWith(`${path.resolve(r.worktree.path)}${path.sep}`)) {
-        console.log('  上面的「条目目录」和文档清单取自工作区；看板目录里的同名文档可能只是登记模板，不要按它判断。');
-      }
-    }
-    console.log(`  执行规范：${r.workerSpec}`);
-    console.log(`  文档：${(r.docs || []).join(' · ') || '无'}`);
-    console.log('  下一步：claim 同一 owner → TDD 实施 → report --run → run receipt');
+    f_printLoopNextReceipt(r);
     return;
   }
 
   if (sub === 'check') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch']));
-    const batchId = needBatch(opts);
-    const r = i_checkBatch(dataDir, batchId);
+    const r = i_checkLoop(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     const cur = r.current ? `${r.current.itemId}（${r.current.runId}，owner ${r.current.owner}，${r.current.phase}）` : '—';
-    console.log(`批次 ${r.batchId} [${r.status}]  nextAction: ${r.nextAction}`);
+    console.log(`AI 开发 loop [${r.status}]  nextAction: ${r.nextAction}`);
     console.log(`  当前执行：${cur}`);
     console.log(`  计数：总计 ${r.counts.total} · 已上报 ${r.counts.reported} · 受阻 ${r.counts.blocked} · 失败 ${r.counts.failed} · 待处理 ${r.counts.remaining}`);
     if (r.notice) console.log(`  ${r.notice}`);
     return;
   }
 
-  if (sub === 'summary') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch']));
-    const batchId = opts.batch || undefined;
-    const s = i_batchSummary(dataDir, batchId);
-    const payload = {
-      batch: f_batchPublicView(s.batch),
-      current: s.currentRun,
-      counts: s.counts,
-      records: s.records,
-      nextAction: s.check.nextAction,
-      notice: s.check.notice || null,
-    };
-    if (jsonOut) { console.log(JSON.stringify(payload)); return; }
-    console.log(`批次 ${s.batch.batchId} [${s.batch.status}]  nextAction: ${s.check.nextAction}`);
-    console.log(`  计数：${JSON.stringify(s.counts)}`);
-    if (s.currentRun) console.log(`  当前执行：${s.currentRun.itemId}（${s.currentRun.runId}，${s.currentRun.phase}）`);
-    for (const rec of s.records) console.log(`  · ${rec.itemId} ${rec.result} ${rec.at}${rec.reason ? `（${rec.reason}）` : ''}`);
-    if (s.check.notice) console.log(`  ${s.check.notice}`);
-    return;
-  }
-
-  if (sub === 'pause') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch']));
-    const batchId = needBatch(opts);
-    const paused = !opts.off;
-    // BUG-20260908-023：已终止/已结束批次不能暂停/恢复——透传明确错误而不是静默成功
-    const terminalReason = i_batchTerminalReason(i_getBatch(dataDir, batchId));
-    if (terminalReason) f_die(`批次 ${batchId} ${terminalReason}`);
-    const b = i_pauseBatch(dataDir, batchId, paused);
-    if (jsonOut) { console.log(JSON.stringify({ ok: true, batch: f_batchPublicView(b) })); return; }
-    console.log(paused
-      ? `✓ 已请求暂停后续领取（${batchId}）。在途执行不会被取消；立即停止请到 Zcode 原生任务界面操作。`
-      : `✓ 已恢复后续领取（${batchId}），worker 可继续领取下一项。`);
+  if (sub === 'prompt') {
+    const prompt = i_normalizePromptForDisplay(i_loopPrompt(dataDir, { projectRoot, modelSource: 'follow' }));
+    if (jsonOut) { console.log(JSON.stringify({ prompt })); return; }
+    console.log('  调度提示词（复制后在当前项目的 Agent 会话发送；领取即开新一轮，无需创建）：');
+    console.log('  -----');
+    for (const line of prompt.split('\n')) console.log(`  ${line}`);
+    console.log('  -----');
     return;
   }
 
   if (sub === 'abort') {
-    // REQ-20260908-020 终止开发任务：停止派发、剩余项出局、在途运行落人工终止 interrupted、锁释放
-    const { opts } = f_parseOpts(subRest, new Set(['batch']));
-    const batchId = needBatch(opts);
-    const r = i_abortBatch(dataDir, batchId);
+    const r = i_loopAbort(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`✓ 已终止开发任务 ${batchId}：停止派发后续项，剩余项已出局。`);
+    console.log('✓ 已终止本轮 AI 开发 loop：停止派发后续项。');
     console.log(`  ${r.notice}`);
-    console.log(`  计数：${JSON.stringify(r.counts)}`);
     return;
   }
 
-  if (sub === 'records') {
-    const { opts } = f_parseOpts(subRest, new Set(['batch', 'offset', 'limit']));
-    const batchId = needBatch(opts);
-    const offset = Number(opts.offset || 0);
-    const limit = Number(opts.limit || 20);
-    const r = i_listRuns(dataDir, batchId, { offset, limit });
-    if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`批次 ${batchId} 执行记录（${r.total} 条，offset ${offset}）：`);
-    for (const rec of r.records) console.log(`  · ${rec.runId}  ${rec.itemId}  ${rec.result}  ${rec.at}${rec.reason ? `（${rec.reason}）` : ''}`);
-    if (!r.records.length) console.log('  （本页无记录）');
-    return;
-  }
-
-  if (sub === 'delete') {
-    // REQ-20260907-013 删除未在执行的批次：破坏性操作必须显式指定批次号，不走缺省解析（防误删队首）
-    const { pos, opts } = f_parseOpts(subRest, new Set(['batch']));
-    const batchId = pos[0] || opts.batch;
-    if (!batchId) f_die(`用法：atb batch delete <BATCH-ID>（或 --batch <ID>）\n只允许删除未在执行的批次；在途运行 / 待人工核对会被拒绝。`);
-    const r = i_deleteBatch(dataDir, String(batchId));
-    if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`✓ 已删除批次 ${r.batchId}（仅移除批次账本；条目与运行记录不受影响，队列位次自动前移）`);
-    return;
-  }
-
-  f_die(`未知子命令：batch ${sub}\n\n${BATCH_USAGE}`);
+  f_die(`未知子命令：loop ${sub}\n\n${BATCH_USAGE}`);
 }
 
 async function f_runCmd(rest) {

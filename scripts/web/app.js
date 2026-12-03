@@ -3222,9 +3222,7 @@ function f_runAttemptsHtml(records, total, kind, q = '') {
         ${r.autoPlan && window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan) ? `<div class="muted small" title="${f_esc(window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan))}">${f_esc(f_shortOwner(window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan)))}</div>` : ''}
       </td>
       <td>第 ${f_applicationActions().app.attemptPresentation(r).attempt} 次</td>
-      <td>${retryable(r)
-        ? `<button type="button" class="btn small" data-retry-run="${f_esc(r.runId)}" data-retry-kind="${f_esc(kind)}" title="保留原记录并增加一次执行尝试；不可重试时会给出原因与后续操作">重新执行</button>`
-        : '—'}</td>
+      <td>—</td>
     </tr>`).join('');
   return `
     <section class="task-records">
@@ -3238,23 +3236,6 @@ function f_runAttemptsHtml(records, total, kind, q = '') {
       </table></div>
     </section>`;
 }
-
-function f_batchContinueHtml() {
-  const c = state.batchContinue;
-  if (!c) return '';
-  return `
-    <div class="batch-prompt-block">
-      <div class="dep-toolbar">
-        <span class="muted small">续接提示词（条目 ${f_esc(c.itemId)} · 沿用原认领身份 ${f_esc(c.owner)}）：在原项目会话粘贴发送，先确认旧子代理已停止</span>
-        <button type="button" class="btn" id="continueRecopy" title="复制失败可重试；重试复制不会创建新任务">重新复制</button>
-      </div>
-      <pre id="continuePrompt" class="batch-prompt" tabindex="0">${f_esc(c.prompt)}</pre>
-    </div>`;
-}
-
-// 兼容旧调用名：打开批量开发 = 进入任务模块「批量开发」子面板
-
-
 /* ---------- 全局任务总览（REQ-20260910-003）：跨项目只读聚合 + 跳转 ---------- */
 
 // 面板开合（顶栏 #btnGlobal ↔ #globalPanel）。打开幂等（重复点击不叠加面板）；
@@ -3426,16 +3407,20 @@ function f_renderDevStartBar() {
   const preview = enabled
     ? `${previewIds.map(f_esc).join('、')}${overflow ? ` 等 ${queue.length} 项` : ''}`
     : '（空，等待已计划条目）';
+  // REQ-20261201-012：启动即开一轮实时 loop，无需创建批次——「开始」复制调度提示词，
+  // 子代理领取直到队列取空；另有「复制调度提示词」单独复制入口。
   return `
     <section class="dev-start">
+      <h4 class="dev-loop">AI 开发 loop</h4>
       <div class="cx-head-line">
-        <button type="button" class="btn primary" id="devStart" ${enabled ? '' : 'disabled title="暂无已计划候选：请先在看板接受条目并「移入计划」"'}>启动</button>
+        <button type="button" class="btn primary" id="devStart" ${enabled ? '' : 'disabled title="暂无已计划候选：请先在看板接受条目并「移入计划」"'}>开始</button>
+        <button type="button" class="btn" id="devCopyPrompt" title="复制调度提示词，粘贴到任意 Agent 会话即可开始领取">复制调度提示词</button>
       </div>
-      <p class="muted small">已计划队列（最旧优先）：${preview}——运行中新置计划的条目自动进入队列。启动 = 创建任务并复制调度提示词（复制成功 ≠ 执行中，登记运行后才算执行中）；提示词通用，可在任意一种 Agent 会话粘贴执行。</p>
+      <p class="muted small">已计划队列（最旧优先）：${preview}——运行中新置计划的条目自动进入队列。开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空（复制成功 ≠ 执行中，登记运行后才算执行中）；提示词通用，可在任意一种 Agent 会话粘贴执行。</p>
     </section>`;
 }
 
-// 启动 = 批次创建 + 复制通用主调度提示词（子代理模式；模型跟随主调度会话）。
+// 开始一轮 = 复制通用主调度提示词（子代理模式；模型跟随主调度会话；无需创建批次）。
 async function f_startDevelopment() {
   await f_applicationActions().tasks.createBatchAndCopy();
 }
@@ -3443,6 +3428,8 @@ async function f_startDevelopment() {
 function f_bindDevStart(drawer) {
   const start = drawer.querySelector('#devStart');
   if (start) start.addEventListener('click', () => f_startDevelopment());
+  const copyPrompt = drawer.querySelector('#devCopyPrompt');
+  if (copyPrompt) copyPrompt.addEventListener('click', () => f_applicationActions().tasks.copyBatchPrompt('已复制调度提示词；请在当前项目的 Agent 会话粘贴发送'));
 }
 
 function f_renderBatchDrawer() {
@@ -3913,6 +3900,7 @@ function f_renderZcodeBatchPanel() {
   // 入口随批次排队能力一并移除；队列分区仅保留实时待处理队列。
   return f_taskPaneShell('develop', state.batch, {
     overview: `
+      <h4 class="dev-loop">AI 开发 loop</h4>
       <div class="batch-status-line">
         <span class="chip batch-st ${b.aborted ? 's-aborted' : `s-${f_esc(b.status)}`}">${b.aborted ? '已终止' : window.ATBActions.tasks.batchStatusLabel(b.status)}</span>
         <span class="muted small">${window.ATBActions.tasks.taskAgentModeText(b)} · 创建 ${f_fmtTime(b.createdAt)}</span>
@@ -3934,8 +3922,7 @@ function f_renderZcodeBatchPanel() {
       </section>
       ${f_taskStatsLine(f_applicationActions().app.developPanelModel().stats)}
       <div class="drawer-actions batch-actions">
-        ${!terminal ? `<button type="button" class="btn ${b.pauseRequested ? 'primary' : 'warn'}" id="batchPause">${b.pauseRequested ? '恢复后续领取' : '暂停后续领取'}</button>` : ''}
-        ${!batchDone ? '<button type="button" class="btn danger" id="batchAbort" title="停止派发后续项；剩余项出局；本轮记录保留；在途子代理需在对应会话人工停止">终止任务</button>' : ''}
+        ${!batchDone ? '<button type="button" class="btn danger" id="batchAbort" title="停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止">终止本轮</button>' : ''}
       </div>
       <p class="muted small">「暂停后续领取」只阻止领取下一项（当前项继续）；立即停止正在运行的工具请到 Zcode 原生任务界面操作。</p>`,
     // 队列分区：仅实时待处理队列（终态待处理记 0，给空态说明而非空白）
@@ -3951,7 +3938,7 @@ function f_renderZcodeBatchPanel() {
         </div>
         <pre id="batchPrompt" class="batch-prompt" tabindex="0">${f_esc(b.prompt)}</pre>
       </div>`,
-    records: f_runAttemptsHtml(data.records, data.recordsTotal, 'develop', ql) + f_batchContinueHtml(),
+    records: f_runAttemptsHtml(data.records, data.recordsTotal, 'develop', ql),
   });
 }
 
@@ -3965,11 +3952,12 @@ function f_renderRefinePanel() {
   if (!data.batch) {
     return `
       <section class="batch-create refine-create">
+        <h4 class="dev-loop">AI 分析 loop</h4>
         <p class="muted small" style="margin:0 0 6px">AI 分析：对已接受条目批量补全文档——需求补 README（描述 + 验收标准；涉及 UI 需含界面展示），Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须提供可交互 ui-demo.html 演示）。派子代理只补文档：条目保持已接受、不写业务源码、未知事实标「待确认」。</p>
         <div class="batch-stats">候选：已接受未完善 <b>${cands.length}</b> 项（每轮实时读取，含本轮新接受的单）</div>
         ${canStart ? `
         <div class="dep-toolbar">
-          <button type="button" class="btn primary" id="refineCreate" title="创建任务并复制通用主调度提示词（子代理模型跟随主调度会话）">启动</button>
+          <button type="button" class="btn primary" id="refineCreate" title="复制调度提示词并开始一轮（子代理模型跟随主调度会话）">开始</button>
         </div>
         <p class="muted small">启动 = 创建任务并复制主调度提示词（复制成功 ≠ 执行中，登记运行后才算执行中）；提示词通用，可在任意一种 Agent 会话粘贴执行；条目保持 accepted，不占实施互斥。</p>` : `<div class="notice">暂无可完善候选：已接受条目均已完善（或尚无已接受条目）。</div>`}
       </section>
@@ -3986,6 +3974,7 @@ function f_renderRefinePanel() {
       </div>`).join('');
   return f_taskPaneShell('refine', state.refine, {
     overview: `
+      <h4 class="dev-loop">AI 分析 loop</h4>
       <div class="batch-status-line">
         <span class="chip batch-st ${b.aborted ? 's-aborted' : `s-${f_esc(b.status)}`}">${b.aborted ? '已终止' : window.ATBActions.tasks.batchStatusLabel(b.status)}</span>
         <span class="muted small">${window.ATBActions.tasks.taskAgentModeText(b)} · 创建 ${f_fmtTime(b.createdAt)}</span>
@@ -4015,8 +4004,7 @@ function f_renderRefinePanel() {
       </section>`}
       ${f_taskStatsLine(f_applicationActions().app.refinePanelModel().stats)}
       <div class="drawer-actions batch-actions">
-        ${!batchTerminal ? `<button type="button" class="btn ${b.pauseRequested ? 'primary' : 'warn'}" id="refinePause">${b.pauseRequested ? '恢复后续领取' : '暂停后续领取'}</button>` : ''}
-        ${!batchDone ? '<button type="button" class="btn danger" id="refineAbort" title="停止派发后续项；剩余项出局；本轮记录保留；在途子代理需在对应会话人工停止">终止任务</button>' : ''}
+        ${!batchDone ? '<button type="button" class="btn danger" id="refineAbort" title="停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止">终止本轮</button>' : ''}
       </div>`,
     // 队列分区：待完善队列（终态给空态说明而非空白）
     queue: !batchTerminal

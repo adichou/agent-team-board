@@ -9,6 +9,16 @@
 
 // ---------- 英文词典（静态精确：键 = 中文原文全文） ----------
 const EN = {
+    // REQ-20261201-012：批次退役、面板改 loop 视图——新标题 / 按钮与新句子（旧「创建任务」句不再透出）
+  "AI 开发 loop": "AI development loop",
+  "AI 分析 loop": "AI analysis loop",
+  "复制调度提示词": "Copy dispatch prompt",
+  "终止本轮": "End this round",
+  "开始": "Start",
+  "复制调度提示词并开始一轮（子代理模型跟随主调度会话）": "Copy the dispatch prompt and start a round (subagent model follows the dispatcher session)",
+  "停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止": "Stop dispatching further items; this round's records are kept; stop in-flight subagents in their own sessions",
+  "✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送": "✓ Dispatch prompt copied; paste it into an Agent session of this project",
+  '已计划队列（最旧优先）：◇——运行中新置计划的条目自动进入队列。开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空（复制成功 ≠ 执行中，登记运行后才算执行中）；提示词通用，可在任意一种 Agent 会话粘贴执行。': 'Planned queue (oldest first): $1 — items planned while running join automatically. Starting a round = copy the dispatch prompt and paste it into an Agent session; subagents keep claiming until the queue is empty (copied ≠ running; it counts as running only after the run is registered). The prompt is agent-agnostic and can run in any Agent session.',
   // REQ-20261125-005 独立工作区：切换按钮 / 提示条 / 卡片标注 / 基本信息格 / 运行记录一格
   "复制给 Agent": "Copy for Agent",
   "同步目标分支时遇到 Git 内容冲突": "Git reported a content conflict while merging the target branch",
