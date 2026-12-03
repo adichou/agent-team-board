@@ -152,6 +152,15 @@ async function f_packToRunDir(dataDir,root,run){
 const f_NPM_UNKNOWN_RE=/ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|EAI_AGAIN|EPIPE|socket hang up|network/i;
 // 私有：npm 错误摘要（多行 stderr 取末两行，进度噪声不进界面）。
 const f_npmReason=(stderr)=>{const lines=String(stderr||'').split('\n').map((l)=>l.trim()).filter(Boolean);return (lines.slice(-2).join('；')||'未提供错误信息').slice(0,300);};
+// 私有：全量测试失败用例名列表（BUG-20261203-010 EXPECT-01：失败原因必须列出失败用例名，
+// 只报数量无法另单追踪）。最多列 5 个、超出以「等 N 个」收尾，整体截断到 300 字防刷屏。
+const f_failureNames=(failures)=>{
+ const names=(Array.isArray(failures)?failures:[]).map((f)=>String(f&&f.name||'').trim()).filter(Boolean);
+ if(!names.length)return '';
+ const shown=names.slice(0,5).join('、');
+ const text=names.length>5?`${shown} 等 ${names.length} 个`:shown;
+ return text.length>300?`${text.slice(0,297)}…`:text;
+};
 // 私有：执行 npm 命令（异步 execFile 门面，命令账本可观测）；非零回包不抛出，由调用方按
 // 明确失败 / 结果不明分派。
 async function f_npmExec(root,args){
@@ -254,7 +263,8 @@ async function f_mainTestStep(dataDir,root,run){
  }
  const voided=result.status==='voided',timeout=result.status==='timeout';
  const bug=voided?{bugIds:[],error:null}:i_ensureMainTestBug({dataDir,projectRoot:root,version:run.version,runId:run.id,failures:result.failures||[],timeout});
- const message=voided?'main 在测试期间有新提交，本次发布作废，请重新点击「发布」':timeout?'main 全量测试超时未完成':`main 全量测试失败 ${result.failures?.length||0} 个用例${result.failures?.length?'':`：${f_npmReason(result.outputTail)}`}`;
+ // BUG-20261203-010 EXPECT-01：有失败清单时附失败用例名（只报数量无法另单追踪）；清单为空才退回 npm 摘要
+ const message=voided?'main 在测试期间有新提交，本次发布作废，请重新点击「发布」':timeout?'main 全量测试超时未完成':`main 全量测试失败 ${result.failures?.length||0} 个用例${result.failures?.length?`：${f_failureNames(result.failures)}`:`：${f_npmReason(result.outputTail)}`}`;
  f_stepFailed(dataDir,run.id,'main-test',message);
  const failed=i_updateRun(dataDir,run.id,r=>{r.status='failed';r.error={message,kind:voided?'main-test-void':'main-test'};r.mainTest={phase:'done',...result,bugIds:bug.bugIds,bugError:bug.error};});
  f_rollbackConfirm(dataDir,failed);

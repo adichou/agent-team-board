@@ -102,7 +102,9 @@ async function f_refreshBatchData(components) {
   const sig = JSON.stringify({
     b: data.batch, c: data.current, n: data.counts, s: data.stats,
     p: data.pending, rt: data.recordsTotal,
-    r: (data.records || []).map((x) => x.runId + x.result + x.attempt),
+    // BUG-20261203-010：记录行的工作区状态（确认并继续完成合回只改 worktree.state）也要进签名，
+    // 否则「合回失败」→「已合回并删除」的变化不会触发抽屉重绘，记录格停在旧状态
+    r: (data.records || []).map((x) => x.runId + x.result + x.attempt + (x.worktree ? x.worktree.state : '')),
     // REQ-20261129-001：概况区待确认提交横幅按确认账本和核对结论显示数量与「后续继续派发」；
     // 人工确认只改确认账本、不改批次账本，这两项不进签名时横幅会停留在旧数量
     a: data.nextAction,
@@ -150,7 +152,9 @@ async function f_refreshRefineData(components) {
     b: data.batch, c: data.counts, n: data.nextAction, t: data.stats, rt: data.recordsTotal,
     a: (data.activeRuns || []).map((x) => x.runId + x.itemId + x.owner + x.phase),
     d: (data.candidates || []).map((x) => x.id + (x.reasons || []).join()),
-    r: (data.records || []).map((x) => x.runId + x.result + x.attempt + (x.summary || '') + (x.reason || '')),
+    // BUG-20261203-010：同批量开发——工作区状态变化（如确认并继续完成合回）也要驱动重绘
+    r: (data.records || []).map((x) => x.runId + x.result + x.attempt + (x.summary || '') + (x.reason || '')
+      + (x.worktree ? x.worktree.state : '')),
   });
   const changed = sig !== state.refine.sig;
   if (changed) state.refine.sig = sig;
