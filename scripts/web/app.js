@@ -4354,6 +4354,9 @@ function f_cronMutationCopyText(m) {
       out.push(`- 所属条目：${r.itemId || '未定位'} · 测试文件：${r.file} · 用例名：${r.cases.join('、') || '（未记录）'}${r.bugId ? ` · Bug：${r.bugId}` : ''}`);
     }
   }
+  // BUG-20261202-036 EXPECT-04：逐用例结论（有 caseVerdicts 的新记录才有）
+  const caseLines = f_cronMutationCaseLines(m);
+  if (caseLines.length) out.push('变异测试逐用例结论：', ...caseLines);
   const unverifies = m.results.filter((r) => r.status === 'unverified');
   if (unverifies.length) {
     out.push('未真正执行的用例：');
@@ -4379,6 +4382,32 @@ function f_cronMutationSummaryHtml(m) {
   return lines.map((l) => `<div class="muted small cron-mutation-note">${f_esc(l)}</div>`).join('');
 }
 
+// BUG-20261202-036 EXPECT-04 逐用例结论的结论用词：沿用摘要既有说法（断言成功 = 有问题）
+const f_CRON_CASE_VERDICT_TEXT = {
+  'stable-green': '断言成功（有问题）',
+  failed: '断言失败（没问题）',
+  unstable: '不稳定（先通过后失败）',
+  unverified: '未真正执行（复跑轮次缺结果）',
+};
+
+// BUG-20261202-036 EXPECT-04：逐用例结论行——每条用例一行「所属条目 · 测试文件 · 用例名 · 识别键 ·
+// 结论 · Bug」；结论按用例识别键对应到自己的 Bug（文件内 bugIds 与稳定跑绿用例同序）。
+// 旧记录没有 caseVerdicts 时返回空数组，界面与复制文本都不显示这一段。
+function f_cronMutationCaseLines(m) {
+  const out = [];
+  for (const r of (m && m.results) || []) {
+    const verdicts = Array.isArray(r.caseVerdicts) ? r.caseVerdicts : [];
+    let greenIndex = 0;
+    for (const v of verdicts) {
+      const isGreen = v.status === 'stable-green';
+      const bugId = isGreen ? (r.bugIds || [])[greenIndex] : null;
+      if (isGreen) greenIndex += 1;
+      out.push(`- 所属条目：${r.itemId || '未定位'} · 测试文件：${r.file} · 用例名：${v.name} · 识别键：${v.key} · 结论：${f_CRON_CASE_VERDICT_TEXT[v.status] || v.status}${bugId ? ` · Bug：${bugId}` : ''}`);
+    }
+  }
+  return out;
+}
+
 // REQ-20261127-001 历史展开里的变异明细：基线 + 「变异测试断言成功的用例」「未真正执行的用例」
 // 两段，每条写明所属条目、测试文件、用例名和关联的 Bug
 function f_cronMutationDetailHtml(m) {
@@ -4400,6 +4429,14 @@ function f_cronMutationDetailHtml(m) {
     }
   }
   if (m.status === 'unverified' && m.reason) sections.push(`<div class="cron-mutation-line">变异测试未完成：${f_esc(m.reason)}</div>`);
+  // BUG-20261202-036 EXPECT-04：逐用例结论段（有 caseVerdicts 的新记录才显示）
+  const caseLines = f_cronMutationCaseLines(m);
+  if (caseLines.length) {
+    sections.push('<div class="cron-mutation-line">变异测试逐用例结论：</div>');
+    for (const line of caseLines) {
+      sections.push(`<div class="cron-mutation-line cron-mutation-case">${f_esc(line)}</div>`);
+    }
+  }
   return sections.length ? `<div class="muted small cron-mutation-detail">${sections.join('')}</div>` : '';
 }
 

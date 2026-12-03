@@ -1771,6 +1771,12 @@ const EN = {
   // REQ-20261127-001 变异测试：固定小节标题（带数字的拼接句见 EN_DYNAMIC）
   '变异测试断言成功的用例：': 'Mutation checks — cases that passed (suspects):',
   '未真正执行的用例：': 'Cases not actually run:',
+  // BUG-20261202-036 变异测试逐用例结论段：小节标题与四种结论用词（沿用摘要既有说法）
+  '变异测试逐用例结论：': 'Mutation checks — verdict per case:',
+  '断言成功（有问题）': 'passed (suspect)',
+  '断言失败（没问题）': 'failed (verified)',
+  '不稳定（先通过后失败）': 'unstable (passed then failed)',
+  '未真正执行（复跑轮次缺结果）': 'not actually run (missing from a rerun)',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -2811,6 +2817,9 @@ const EN_DYNAMIC = {
   '- 所属条目：◇ · 测试文件：◇ · 用例名：◇': '- item $1 · file $2 · case: $3',
   '- 所属条目：◇ · 测试文件：◇ · 原因：◇ · Bug：◇': '- item $1 · file $2 · reason: $3 · bug: $4',
   '- 所属条目：◇ · 测试文件：◇ · 原因：◇': '- item $1 · file $2 · reason: $3',
+  // BUG-20261202-036 逐用例结论行（比用例名行多「识别键」「结论」两段，排在前面先匹配）
+  '- 所属条目：◇ · 测试文件：◇ · 用例名：◇ · 识别键：◇ · 结论：◇ · Bug：◇': '- item $1 · file $2 · case: $3 · key: $4 · verdict: $5 · bug: $6',
+  '- 所属条目：◇ · 测试文件：◇ · 用例名：◇ · 识别键：◇ · 结论：◇': '- item $1 · file $2 · case: $3 · key: $4 · verdict: $5',
   '复制失败，请手动复制（已全选）': 'Copy failed — please copy manually (text pre-selected)',
   '项目：◇': 'Project: $1',
   '任务：◇': 'Task: $1',

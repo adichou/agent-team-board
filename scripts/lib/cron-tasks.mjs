@@ -1028,15 +1028,19 @@ function f_parseMutationTap(text) {
   const okNames = [];
   const assertFails = [];
   const otherFails = [];
+  // BUG-20261202-036：ok 与 not ok 合并后的用例出现顺序（同名序据此计数）
+  const ordered = [];
   for (let i = 0; i < lines.length; i++) {
     const ok = lines[i].match(/^ok\s+\d+\s+-\s+(.+)$/);
     if (ok) {
       okNames.push(f_stripQuotes(ok[1].trim()));
+      ordered.push(okNames.at(-1));
       continue;
     }
     const bad = lines[i].match(/^not ok\s+\d*\s*-?\s*(.*)$/);
     if (!bad) continue;
     const name = f_stripQuotes(bad[1].trim());
+    ordered.push(name);
     let code = '';
     for (let j = i + 1; j < Math.min(lines.length, i + 40); j++) {
       if (/^(ok|not ok|#)\b/.test(lines[j]) || lines[j].trim() === '...') break;
@@ -1046,7 +1050,7 @@ function f_parseMutationTap(text) {
     (code === 'ERR_ASSERTION' ? assertFails : otherFails).push({ name, code });
   }
   const ran = okNames.length + assertFails.length + otherFails.length > 0;
-  return { ran, okNames, assertFails, otherFails };
+  return { ran, okNames, assertFails, otherFails, ordered };
 }
 
 // 私有：解析 reflog 行「<hash>|<ref>@{<值>}」；--date=unix 下值是引用更新的 Unix 秒，
@@ -1143,10 +1147,44 @@ function f_mutationView(mutation) {
       itemId: r.itemId ?? null,
       runs: Number(r.runs) || 0,
       cases: Array.isArray(r.cases) ? r.cases : [],
+      // BUG-20261202-036：逐用例结论与识别键、文件内全部跑绿 Bug（旧记录没有该字段时为空数组）
+      caseVerdicts: Array.isArray(r.caseVerdicts) ? r.caseVerdicts : [],
+      bugIds: Array.isArray(r.bugIds) ? r.bugIds : (r.bugId ? [r.bugId] : []),
       message: r.message || '',
       bugId: r.bugId ?? null,
     })),
   };
+}
+
+// 私有：按识别键归并各轮结果，给出核验范围内每条用例的结论（BUG-20261202-036）。跨轮用识别键
+//（用例名#同名序）对齐而不是用例名：两条同名用例一条通过、一条失败时结论各归各的。
+// 出现断言失败且从未通过 → failed；先通过后失败 → unstable；已出现的用例在某轮缺结果 →
+// unverified；每轮都通过且已跑满三轮 → stable-green；每轮都通过但未满三轮 → pending（未定案，
+// 还需复跑）。按用例首次出现的顺序返回；核验范围外的用例不进列表。
+function f_mutationCaseVerdicts(rounds, inScope) {
+  const stats = []; // { name, key, ok, fail, seen }，首次出现顺序
+  const f_statOf = (name, key) => {
+    let st = stats.find((s) => s.key === key);
+    if (!st) { st = { name, key, ok: 0, fail: 0, seen: 0 }; stats.push(st); }
+    return st;
+  };
+  for (const round of rounds) {
+    for (const c of round) {
+      const st = f_statOf(c.name, c.key);
+      if (c.ok) st.ok += 1; else st.fail += 1;
+      st.seen += 1;
+    }
+  }
+  return stats
+    .filter((s) => inScope(s.name))
+    .map((s) => {
+      let status = 'pending';
+      if (s.fail > 0 && s.ok > 0) status = 'unstable';
+      else if (s.fail > 0) status = 'failed';
+      else if (s.seen < rounds.length) status = 'unverified';
+      else if (rounds.length >= MUTATION_RERUN_MAX_ROUNDS + 1) status = 'stable-green';
+      return { name: s.name, key: s.key, status };
+    });
 }
 
 // 私有：变异阶段整体是否算通过——跳过算通过；完成时全部条目断言失败（没问题）、为零真实
@@ -1161,7 +1199,7 @@ function f_mutationOk(mutation) {
 }
 
 // 私有：找可承接追加的变异跑绿 Bug（未 done、含变异标记、同一来源条目 + 测试路径 + 用例名）
-function f_findOpenMutationBug(dataDir, { itemId, file, caseName }) {
+function f_findOpenMutationBug(dataDir, { itemId, file, caseName, caseKey }) {
   let states = [];
   try {
     states = fs.readdirSync(path.join(dataDir, 'runtime', 'status'))
@@ -1177,7 +1215,11 @@ function f_findOpenMutationBug(dataDir, { itemId, file, caseName }) {
     if (file && !readme.includes(file)) continue;
     if (itemId && !readme.includes(itemId)) continue;
     if (!itemId && !readme.includes('引入来源：未定位')) continue;
-    if (caseName && !readme.includes(caseName)) continue;
+    // BUG-20261202-036 EXPECT-03：带识别键（名#同名序）时按识别键整行相等匹配，同名用例不合并
+    //（不用子串匹配：避免「案同#1」误配「案同#10」）；无识别键沿用用例名匹配（既有口径）
+    if (caseKey) {
+      if (!readme.split('\n').some((line) => line.trim() === `- 用例识别键：${caseKey}`)) continue;
+    } else if (caseName && !readme.includes(caseName)) continue;
     return st;
   }
   return null;
@@ -1187,13 +1229,15 @@ function f_findOpenMutationBug(dataDir, { itemId, file, caseName }) {
 function f_ensureMutationBug({ dataDir, projectRoot, task, run, mutation, entry }) {
   try {
     const caseName = (entry.cases && entry.cases[0]) || '（未记录用例名）';
-    const existing = f_findOpenMutationBug(dataDir, { itemId: entry.itemId, file: entry.file, caseName: entry.cases && entry.cases[0] });
+    const existing = f_findOpenMutationBug(dataDir, { itemId: entry.itemId, file: entry.file, caseName: entry.cases && entry.cases[0], caseKey: entry.caseKey });
     // 用例名按核验对象逐条记录（BUG-20261202-011 EXPECT-02）：跑绿的核验对象可能不止一条，
     // 不得只写第一条；标题与去重仍取第一条（同来源合单口径不变）
     const caseLines = ((entry.cases && entry.cases.length ? entry.cases : ['（未记录用例名）']))
       .map((name) => `- 用例名：${name}`);
     const evidence = [
       ...caseLines,
+      // BUG-20261202-036 EXPECT-03：识别键区分同名用例（去重与追加都按它精确匹配）
+      ...(entry.caseKey ? [`- 用例识别键：${entry.caseKey}`] : []),
       `- 所在测试文件：${entry.file}`,
       `- 执行次数与结果：首轮及 ${MUTATION_RERUN_MAX_ROUNDS} 次复跑均断言成功（稳定跑绿，未验证到对应实现）`,
       ...(mutation.baseline ? [`- 基线提交：${mutation.baseline}`] : []),
@@ -1494,10 +1538,14 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
     }
     if (skippedNoImpl.length) mutation.skippedNoImpl = skippedNoImpl; // 账本留痕：哪些文件因无窗口实现被跳过
 
-    // 4) 逐文件复验：断言失败 = 没问题；首轮绿后最多复跑两轮，三轮全绿 = 稳定跑绿。
-    //    复验范围按用例归因（BUG-20261202-008）：逐用例比对基线与窗口版本，只核验新增 /
-    //    断言变更的用例；文件不含任何核验对象（窗口内仅搬移/删除存量用例）时不复验、
-    //    不判跑绿、不提单（记 non-case 如实留痕）；取不到基线内容时按整文件核验。
+    // 4) 逐文件复验、逐用例判定（BUG-20261202-036）：每轮记录每条用例的通过 / 断言失败；
+    //    本轮核验范围内有任一用例通过就复跑满三轮（EXPECT-01），范围内全失败则失败即已验证
+    //    不再复跑；未真正执行（启动失败、非断言错误）与零真实用例文件口径不变。
+    //    三轮全绿 → 稳定跑绿；断言失败且从未通过 → 已验证（failed）；先通过后失败 → 不稳定
+    //    （unstable，运行失败）；某轮缺结果 → 未核验（EXPECT-02）。留痕按用例粒度给
+    //    caseVerdicts（EXPECT-04），稳定跑绿逐条提 Bug、识别键区分同名用例（EXPECT-03）。
+    //    复验范围按用例归因（BUG-20261202-008）：只核验新增 / 断言变更的用例；范围收窄
+    //    不了时按整文件核验；迁移回归文件（BUG-20261202-010）全绿记 migrated-green 不提 Bug。
     for (const rel of verifiable) {
       // 核验范围已在 3.5 步用例级比对得出（基线/窗口两版内容都经 git show 取）：新增用例 +
       // 断言变更用例；null 表示收窄不了，按整文件核验（宁误报不漏报）
@@ -1508,95 +1556,102 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
       const migratedOnly = Array.isArray(scope) && !scope.length;
       const result = { file: rel, status: 'unverified', itemId: null, runs: 0, cases: [], message: '', bugId: null, ...(Array.isArray(scope) && scope.length ? { scope } : {}) };
       mutation.results.push(result);
-      let round0 = null;
-      let verdict = null;
-      let roundOkNames = []; // 本轮 TAP 的 ok 用例名（范围收窄复用；启动失败时为空）
+      // 核验范围谓词（BUG-20261202-008 收窄 / BUG-20261202-014 基线索引兜底）：判定只看范围内用例
+      const inScope = (Array.isArray(scope) && scope.length)
+        ? (n) => scope.includes(n)
+        : (!Array.isArray(scope) && baselineCaseIndex.size ? (n) => !baselineCaseIndex.has(n) : () => true);
+      const rounds = []; // 每轮 [{ name, ok }]：本轮 TAP 里 ok / not ok 合并后的用例序列（逐用例判定输入）
+      let fileLevel = null; // 整文件终态：启动失败 / 未产出结果 / 零真实用例 / 非断言错误
       for (let round = 0; round <= MUTATION_RERUN_MAX_ROUNDS; round++) {
         const res = await f_runMutationTest({ cwd: mutationDir, file: rel, handle });
         result.runs += 1;
         if (handle.aborted) return mutation;
         if (!res) {
-          verdict = { kind: 'unverified', message: 'node --test 启动失败', cases: [] };
-        } else {
-          const tap = f_parseMutationTap(res.output);
-          roundOkNames = tap.okNames;
-          // 零真实用例文件判别（BUG-20261201-020）：node --test 对没有 test() 注册的文件
-          //（共享夹具等）输出文件级 ok——ok 行仅为被测文件自身路径、没有任何真实用例结果。
-          // 这类文件不是用例，不判跑绿、不提 Bug、不使运行失败（EXPECT-01/02），也不误伤
-          // 含真实用例的文件（EXPECT-03：只要存在用例级 ok 行即按真实用例判定）。
-          const fileLevelOkOnly = tap.okNames.length > 0 && tap.okNames.every((n) => n === rel || n === `./${rel}`);
-          if (!tap.ran) {
-            verdict = { kind: 'unverified', message: f_firstLine(res.stderr) || '测试未产出任何用例结果', cases: [] };
-          } else if (fileLevelOkOnly && !tap.assertFails.length && !tap.otherFails.length) {
-            verdict = { kind: 'non-case', message: '零真实用例文件：node --test 仅输出文件级 ok，无用例结果', cases: [] };
-          } else if (tap.otherFails.length) {
-            const names = tap.otherFails.map((f) => `${f.name}${f.code ? `（${f.code}）` : ''}`).join('、');
-            verdict = { kind: 'unverified', message: `非断言错误（未真正执行）：${names}`.slice(0, 300), cases: [] };
-          } else if (tap.assertFails.length) {
-            verdict = { kind: 'failed', message: `${tap.assertFails.length} 条断言失败`, cases: tap.assertFails.map((f) => f.name) };
-          } else {
-            verdict = { kind: 'green', message: '断言成功', cases: tap.okNames };
-          }
+          fileLevel = { status: 'unverified', message: 'node --test 启动失败' };
+          break;
         }
-        if (round === 0) round0 = verdict;
-        // 用例范围收窄（BUG-20261202-008）：判定只看核验范围内的用例——存量用例的断言失败
-        // 不掩护范围外判定也不冒名提单；范围外失败视同对核验范围全绿（复跑继续）。
-        // 范围收窄不了的文件（scope=null，如窗口内容取不到/解析不出用例块的搬迁占位）用基线
-        // 全量用例索引兜底（BUG-20261202-014）：按 TAP 用例名过滤——基线已有同名用例（含从
-        // 别处纯搬迁来的）不是新增核验对象；索引建不出来时保持整文件口径（宁误报不漏报）。
-        if (!Array.isArray(scope) && baselineCaseIndex.size) {
-          const fresh = (n) => !baselineCaseIndex.has(n);
-          if (verdict.kind === 'green') {
-            const scoped = verdict.cases.filter(fresh);
-            verdict = scoped.length
-              ? { kind: 'green', message: '断言成功', cases: scoped }
-              : { kind: 'non-case', message: '窗口变更未新增或改断言任何用例（存量/纯搬迁用例不核验）', cases: [] };
-          } else if (verdict.kind === 'failed') {
-            const scoped = verdict.cases.filter(fresh);
-            verdict = scoped.length
-              ? { kind: 'failed', message: `${scoped.length} 条断言失败`, cases: scoped }
-              : { kind: 'green', message: '断言成功', cases: roundOkNames.filter(fresh) };
-          }
-        } else if (Array.isArray(scope) && scope.length) {
-          if (verdict.kind === 'green') {
-            const scoped = verdict.cases.filter((name) => scope.includes(name));
-            verdict = scoped.length
-              ? { kind: 'green', message: '断言成功', cases: scoped }
-              : { kind: 'non-case', message: '窗口变更未新增或改断言任何用例（存量用例不核验）', cases: [] };
-          } else if (verdict.kind === 'failed') {
-            const scoped = verdict.cases.filter((name) => scope.includes(name));
-            verdict = scoped.length
-              ? { kind: 'failed', message: `${scoped.length} 条断言失败`, cases: scoped }
-              : { kind: 'green', message: '断言成功', cases: scope.filter((name) => roundOkNames.includes(name)) };
-          }
+        const tap = f_parseMutationTap(res.output);
+        // 零真实用例文件判别（BUG-20261201-020）：文件级 ok（ok 行仅为被测文件路径）不是用例，
+        // 不判跑绿、不提 Bug、不使运行失败，也不误伤害真实用例文件
+        const fileLevelOkOnly = tap.okNames.length > 0 && tap.okNames.every((n) => n === rel || n === `./${rel}`);
+        if (!tap.ran) {
+          fileLevel = { status: 'unverified', message: f_firstLine(res.stderr) || '测试未产出任何用例结果' };
+          break;
         }
-        if (verdict.kind !== 'green') break; // 断言失败已验证 / 未真正执行不重跑
-        if (round === MUTATION_RERUN_MAX_ROUNDS) break; // 三轮全绿
+        if (fileLevelOkOnly && !tap.assertFails.length && !tap.otherFails.length) {
+          fileLevel = { status: 'non-case', message: '零真实用例文件：node --test 仅输出文件级 ok，无用例结果' };
+          break;
+        }
+        if (tap.otherFails.length) {
+          const names = tap.otherFails.map((f) => `${f.name}${f.code ? `（${f.code}）` : ''}`).join('、');
+          fileLevel = { status: 'unverified', message: `非断言错误（未真正执行）：${names}`.slice(0, 300) };
+          break;
+        }
+        const failedNames = new Set(tap.assertFails.map((f) => f.name));
+        const sameNameSeen = new Map(); // 同一轮内同名用例的出现序（识别键的「同名序」，从 1 起）
+        const thisRound = [];
+        for (const name of tap.ordered) {
+          const seq = (sameNameSeen.get(name) || 0) + 1;
+          sameNameSeen.set(name, seq);
+          thisRound.push({ name, key: `${name}#${seq}`, ok: !failedNames.has(name) });
+        }
+        rounds.push(thisRound);
+        // 复跑条件：核验范围内还有「未定案」的用例（到目前为止每轮都通过、从未失败）且未满
+        // 三轮才继续；范围内全部定案（都失败过 / 有轮次缺结果）就不再复跑
+        const decided = f_mutationCaseVerdicts(rounds, inScope);
+        if (round === MUTATION_RERUN_MAX_ROUNDS || !decided.some((v) => v.status === 'pending')) break;
       }
-      result.message = verdict.message;
-      if (verdict.kind === 'green') {
-        // 迁移回归文件全绿是预期结果（用例集与基线一致），与「稳定跑绿」问题区分开（BUG-20261202-010）
-        result.status = migratedOnly ? 'migrated-green' : 'stable-green';
-        result.cases = verdict.cases;
-        if (migratedOnly) result.message = '迁移跑绿（预期）：窗口内用例集与基线一致，复验跑绿不判问题';
-      } else if (verdict.kind === 'failed') {
-        result.status = round0.kind === 'failed' ? 'failed' : 'unstable';
-        result.cases = verdict.cases;
-      } else if (verdict.kind === 'non-case') {
-        result.status = 'non-case'; // 零真实用例文件（夹具）：留痕便于排查，不参与跑绿/未核验计数（BUG-20261201-020）
-      } else {
+      if (fileLevel) {
+        result.status = fileLevel.status;
+        result.message = fileLevel.message;
+        continue;
+      }
+      const judged = f_mutationCaseVerdicts(rounds, inScope).filter((v) => v.status !== 'pending');
+      if (!judged.length) {
+        // 窗口变更未新增或改断言任何用例：范围收窄后为空——存量用例不核验（non-case 如实留痕）；
+        // 迁移回归文件（基线用例集一致）全绿记 migrated-green 预期口径（BUG-20261202-010）
+        result.status = migratedOnly ? 'migrated-green' : 'non-case';
+        result.message = migratedOnly ? '迁移跑绿（预期）：窗口内用例集与基线一致，复验跑绿不判问题' : '窗口变更未新增或改断言任何用例（存量用例不核验）';
+        continue;
+      }
+      // EXPECT-04：留痕按用例给结论与识别键；result.cases 列稳定跑绿用例名（提单输入），
+      // 没有稳定跑绿时沿用现状列 failed / unstable 名单
+      result.caseVerdicts = judged.map((v) => ({ name: v.name, key: v.key, status: v.status }));
+      const greens = judged.filter((v) => v.status === 'stable-green');
+      const faileds = judged.filter((v) => v.status === 'failed');
+      const unstables = judged.filter((v) => v.status === 'unstable');
+      const unverifieds = judged.filter((v) => v.status === 'unverified');
+      result.cases = greens.length ? greens.map((v) => v.name) : (faileds.length ? faileds.map((v) => v.name) : unstables.map((v) => v.name));
+      // 文件级结论取最严：unverified > unstable > stable-green > failed——含跑绿用例的文件不得
+      // 记成 failed（f_mutationOk 据此判整轮运行成败）
+      if (unverifieds.length) {
         result.status = 'unverified';
+        result.message = `${unverifieds.length} 条用例在复跑轮次缺结果（未核验）：${unverifieds.map((v) => v.name).join('、').slice(0, 200)}`;
+      } else if (unstables.length) {
+        result.status = 'unstable';
+        result.message = `${unstables.length} 条用例先通过后失败（不稳定）：${unstables.map((v) => v.name).join('、').slice(0, 200)}`;
+      } else if (greens.length) {
+        result.status = migratedOnly ? 'migrated-green' : 'stable-green';
+        result.message = migratedOnly ? '迁移跑绿（预期）：窗口内用例集与基线一致，复验跑绿不判问题' : '断言成功';
+      } else {
+        result.status = 'failed';
+        result.message = `${faileds.length} 条断言失败`;
       }
     }
 
-    // 5) 稳定跑绿自动提 Bug（引入来源 = 用例归属条目；同一用例复用未完成 Bug 追加）
+    // 5) 稳定跑绿自动提 Bug（BUG-20261202-036 EXPECT-03：逐条用例各自提单或追加，识别键区分
+    // 同名用例；引入来源 = 用例归属条目，归属优先取带来用例的窗口提交主题单号）
     const items = f_listItemStates(dataDir);
     const methodIndex = f_buildTestMethodIndex(dataDir, items);
     let bugError = '';
     for (const result of mutation.results) {
-      if (result.status !== 'stable-green') continue;
+      // 迁移跑绿（预期）/ 零真实用例文件本来就不是核验对象：逐用例结论不用于提单。文件里
+      // 有不稳定或未核验用例时，三轮全绿的那几条照常各自提单（BUG-20261202-036 SC-C02/SC-C04）
+      if (result.status === 'migrated-green' || result.status === 'non-case' || result.status === 'failed') continue;
+      const greenVerdicts = (result.caseVerdicts || []).filter((v) => v.status === 'stable-green');
+      if (!greenVerdicts.length) continue;
       const pseudo = {
-        name: result.cases[0] || '', file: result.file, message: '',
+        name: greenVerdicts[0]?.name || '', file: result.file, message: '',
         itemId: null, itemStatus: null, excluded: false, excludeReason: '', rerunRounds: 0,
       };
       // 归属优先取「带来这条用例/断言变更」的窗口提交主题单号（BUG-20261202-025 EXPECT-02：
@@ -1614,9 +1669,17 @@ async function f_runMutationPhase({ projectRoot, dataDir, task, run, handle, kep
         f_attributeFailure(pseudo, items, methodIndex);
         result.itemId = pseudo.itemId || null;
       }
-      const bug = f_ensureMutationBug({ dataDir, projectRoot, task, run, mutation, entry: result });
-      result.bugId = bug.bugId || null;
-      if (bug.error) bugError = bug.error;
+      // 每条稳定跑绿用例各自提单 / 追加；同名用例按识别键（名#同名序）区分，不合并去重
+      result.bugIds = [];
+      for (const v of greenVerdicts) {
+        const bug = f_ensureMutationBug({
+          dataDir, projectRoot, task, run, mutation,
+          entry: { ...result, cases: [v.name], caseKey: v.key },
+        });
+        if (bug.bugId) result.bugIds.push(bug.bugId);
+        if (bug.error) bugError = bug.error;
+      }
+      result.bugId = result.bugIds[0] || null;
     }
     if (bugError) mutation.reason = `变异跑绿提 Bug 失败：${bugError}`;
     return mutation;
@@ -1792,7 +1855,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       summary: run.summary,
       failures: [],
       excludedCount: 0,
-      bugIds: (mutation.results || []).map((r) => r.bugId).filter(Boolean),
+      bugIds: (mutation.results || []).flatMap((r) => r.bugIds || (r.bugId ? [r.bugId] : [])),
       bugError: mutation.reason && mutation.status === 'done' ? mutation.reason : null,
       rerun: { rounds: 0, passedOnRerun: [], output: '' },
       mutation,
@@ -1824,7 +1887,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   if (handle.aborted) return; // 人工终止：迟到回调不改写终态
   const mutationOk = f_mutationOk(mutation);
   run.summary = `${run.summary}；${f_mutationSummaryText(mutation)}`;
-  const bugIds = [...(bug.bugIds || []), ...(mutation.results || []).map((r) => r.bugId).filter(Boolean)];
+  const bugIds = [...(bug.bugIds || []), ...(mutation.results || []).flatMap((r) => r.bugIds || (r.bugId ? [r.bugId] : []))];
   f_finishRun(dataDir, run.id, {
     status: ok && mutationOk ? 'ok' : 'failed',
     finishedAt: new Date().toISOString(),
