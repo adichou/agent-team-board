@@ -4,16 +4,24 @@
 
 ## 背景
 
+定时任务原来在全量测试通过后还会做一步变异测试（建基线工作区、逐文件复验昨日合入用例、跑绿自动提 Bug），人工作答（q1）决定取消这一步；同时全量测试要新增分支覆盖率统计（与最近一次可比运行比较，下降告警）和用例耗时统计（单例超 2 秒告警）。
+
 ## 方案
 
 （技术选型、接口设计、影响面）
 
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
+**实现全部落在既有文件内，不引入新的开源依赖**（无需 licenses.md）：
+
+- `scripts/lib/cron-tasks.mjs`（服务端）：
+  - 删除变异测试阶段的启动入口（`f_runMutationPhase` 及其基线 / reflog / worktree 复验辅助函数，约 700 行）。历史运行账本里的 `mutation` 字段原样保留，`f_mutationView` 只读展示面不变（SPEC-02）；新运行不再写 `mutation` 字段、摘要不再追加变异行，成败只由全量阶段决定（SPEC-01）。
+  - 新增覆盖率与耗时采集（SPEC-03～06）：从首轮全量输出解析 node 覆盖率报告的「all files」行分支百分比（保留两位，`f_parseBranchCoverage`）与每条用例的 `duration_ms`（`f_parseCaseDurations`）。覆盖率记录 `{ branch, baseline, alert }` 落账本 `coverage` 字段；基准取「最近一次 status 为 ok 且采集到覆盖率」的运行（失败与无覆盖率的运行跳过，人工作答 q2），严格低于基准才算下降（相等不算）。超 2000ms 的用例进账本 `slowCases`。两类结论各拼一句话进运行摘要（未采集到覆盖率写「本次未采集到分支覆盖率」）。
+  - 顺带按分析修订口径把 TAP 汇总通过 / 失败计数改为按保存范围解析：汇总行被截掉时记 null，界面不再显示臆造计数（失败明细与覆盖率 / 耗时统计仍基于完整输出）。
+- `scripts/web/app.js` + `i18n.js` + `style.css`（界面，SPEC-07 / 界面设计）：
+  - 「定时测试结果」摘要卡与历史展开新增覆盖率说明行（`.cron-coverage-note`，下降时变告警样式 `.cron-coverage-alert`）与耗时告警块（`.cron-slow-cases-alert`，逐条「用例名 · 耗时ms」）；告警配色沿用现有 `.notice.warn` 的淡红底 + 警示字深浅色变量。历史变异明细展示代码原样保留。
+  - 定时任务页签底部说明改为五行新定稿（去变异测试两步，第三行讲覆盖率与耗时统计，第五行写明历史变异记录只读保留）；空状态提示同步改写。中文原文为词条键，静态精确 EN 与动态 EN_DYNAMIC 词条同步增删。
 
 ## 风险与边界
+
+- 历史 `mutation` 记录只在界面与复制文本只读展示，任何新代码不再写该字段；`cron-mutation-*` 既有用例已随规格取消删除（见 test-cases.md 用例影响表）。
+- 覆盖率解析只认 node 内置覆盖率报告格式；项目 `package.json` 的 `test` 脚本需自带 `--experimental-test-coverage` 才能采到（分析阶段已改，属测试环境装配）。
+- 耗时统计按首轮全量输出，失败重跑轮次不重复计；测试未运行（lint 失败等）不采集不告警。

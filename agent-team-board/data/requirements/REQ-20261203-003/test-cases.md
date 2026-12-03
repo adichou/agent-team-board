@@ -1,6 +1,247 @@
-# 测试用例 — REQ-20261203-003 定时任务去掉变异测试部分，全量测试加上分支覆盖率统计和用例执行耗时统计。分支覆盖率如果比前一次要低需要告警显示。用例执行耗时统计如果有用例超过 2s 执行也要告警显示
+# 测试用例 — REQ-20261203-003 定时任务去掉变异测试部分，全量测试加上分支覆盖率统计和用例执行耗时统计
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
+> 规格全文见同目录 README.md「规格」节（SPEC-01～SPEC-07），本文件按同一编号逐项映射。
 
-| # | 用例 | 优先级 | 结果 |
-| -- | ---- | ------ | ---- |
+## 用例统计
+
+- 总数：登记 11 条（本单新行为 9 条 + 受影响修订 2 条），全部为浏览器黑盒用例（lite 链：真实页面 + 生产前后端，环境边界经 litenvi-node 命令/时钟替身控制）。
+- 规格维度分布：
+  - SPEC-01 新运行不再执行变异测试：1 条（SC-MU-01）。
+  - SPEC-02 历史变异记录只读保留：1 条（SC-MU-02，关联 SPEC-01）。
+  - SPEC-03 覆盖率采集与展示：1 条（SC-CV-01，兼验 SPEC-05b 暂无基准）。
+  - SPEC-04 基准比较与下降告警：3 条（SC-CV-02 下降告警、SC-CV-03 持平不告警、SC-CV-04 基准选取跳过不可比运行）。
+  - SPEC-05 未采集到覆盖率：1 条（SC-CV-05）。
+  - SPEC-06 用例耗时告警：2 条（SC-DU-01 超 2 秒告警、SC-DU-02 不超时不告警）。
+  - SPEC-07 页面说明文字：2 条（SC-CRONFOOT2-01 中文定稿、SC-CRONFOOT2-02 英文同步；另 SC-CRONFOOT-01～04 同步修订但不重复登记）。
+- 涉及文件与方法：`scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`（9 条）、`scripts/tests/ui/tasks/cron-footer-bug-20261201-004.test.mjs`（2 条登记）；页脚文案同步修订另涉及 `scripts/tests/ui/tasks/cron-footer-bug-20261130-001.test.mjs`。
+- 运行命令：`node --test scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`；lint：`npx eslint scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`。
+- 本轮登记用例当前全部红灯（已实测 `node --test scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`：9 条全部失败，失败原因均为功能缺失——无 coverage/slowCases 字段、摘要无覆盖率与耗时告警、新运行仍带变异测试记录），红灯有效，无占位用例。页脚 2 条登记用例红灯原因：界面仍为含变异测试的旧文案。
+- 测试环境装配说明：账本历史运行经 `runtime/cron/runs.json` 种子文件预置；npm 用户命令经 lite-cmd-mgr 替身返回受控 TAP（含 `duration_ms` 与覆盖率报告段）；不 Mock 任何自研业务函数。
+
+## 用例影响（既有用例修订与淘汰）
+
+本轮规格取消「定时任务执行变异测试」，影响领取时已存在的变异测试用例与相关口径用例，处置如下：
+
+| 用例编号与名称 | 实际文件/方法 | 对应规格变化 | 受影响输入、预期或副作用 | 修订动作及原因 | 本轮执行命令 |
+| --- | --- | --- | --- | --- | --- |
+| SC-TR-01 输出截断且有失败用例时如实报告测试失败 | cron-truncated-output-bug-20261201-003.test.mjs / testTruncatedOutputWithFailures | SPEC-01：不再执行变异测试 | 原断言「摘要含变异测试、账本有 mutation 记录」失效 | 修改：改为断言摘要不含「变异测试」、账本无 mutation 字段（BUG-20261201-003 其余断言保留，行为未变） | `node --test scripts/tests/ui/tasks/cron-truncated-output-bug-20261201-003.test.mjs` |
+| SC-CRONFOOT-01/02 底部说明、SC-CRONFOOT-03/04 空状态提示 | cron-footer-bug-20261130-001.test.mjs / testCronFooterZhListsTwoSteps 等 4 个方法 | SPEC-07：文案去变异测试、改讲覆盖率与耗时统计 | 定稿中英文逐字比对文本整体更新 | 修改：定稿常量更新为 SPEC-07 新文案（不登记红灯，行为由 SC-CRONFOOT2-01/02 登记） | `node --test scripts/tests/ui/tasks/cron-footer-bug-20261130-001.test.mjs` |
+| SC-CRONFOOT2-01/02 底部说明分五行（中/英） | cron-footer-bug-20261201-004.test.mjs / testCronFooterZhFiveLinesWithTask、testCronFooterEnFiveLinesFollowsLanguage | SPEC-07 | 定稿五行文案更新；断言改为覆盖第三行覆盖率耗时口径、第五行只读保留说明 | 修改并登记为本单红灯用例（实现前界面仍为旧文案，红灯有效） | `node --test scripts/tests/ui/tasks/cron-footer-bug-20261201-004.test.mjs` |
+| cron-mutation-* 与 cron-migration-bug-20261202-010 共 26 个文件（约 98 条用例） | scripts/tests/ui/tasks/ 下对应 .test.mjs | SPEC-01/SPEC-02：变异测试启动入口被移除，逐用例核验、跑绿提 Bug、纯搬迁识别、窗口核查等行为整体取消 | 这些用例全部通过「到点触发 → 全量通过后进入变异阶段」驱动，其断言的行为被本单取消 | 删除：规格证明行为已取消（人工作答 q1）；历史记录只读保留由本单 SC-MU-02 替代验证；git 历史仍可回查原用例 | 删除后无需执行 |
+| SC-TR-02 / SC-TR-03 等其余 cron-* 既有用例 | cron-run-*、cron-dispatch-history 等 | 无行为变化（全量命令保持 `npm test`、提 Bug 与重跑口径不变） | 摘要新增覆盖率/耗时后缀不命中这些用例的断言 | 保留不动 | 全量 `npm test` 时随套件执行 |
+
+## 具体用例
+
+### SPEC-01 新运行不再执行变异测试
+
+规格全文（与 README 逐字一致）：**SPEC-01 新运行不再执行变异测试**：前置环境：同上。操作：定时测试到点触发，全量测试（含失败重跑）执行完毕。预期结果：运行结束后不再启动变异测试阶段——不创建基线工作区、不生成新的 `mutation` 结果与逐用例记录；运行账本里本次运行没有 `mutation` 字段（视图返回 null），运行摘要不含「变异测试」字样；运行成败只由全量阶段（lint、失败用例重跑、预期红灯排除）决定。历史运行已有的 `mutation` 记录照常留在账本里，不被改写、不追加新结论。
+
+#### 正常流程
+
+##### SC-MU-01 全量通过后不再有变异测试记录
+
+- 对应规格：SPEC-01。
+- 前置数据：一条启用任务；无历史运行。
+- 操作：定时到点触发，npm 替身返回全量通过的 TAP（无覆盖率段）。
+- 预期：运行账本无 `mutation` 字段（视图为 null）；运行摘要不含「变异测试」；界面最近一次摘要卡无变异测试内容；运行成败只由全量阶段决定。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronNoMutationNewRuns"
+}
+```
+
+- 预期红灯：当前代码仍执行变异测试阶段，摘要追加「变异测试」行、账本带 mutation 字段。
+
+### SPEC-02 历史变异记录只读保留
+
+规格全文（与 README 逐字一致）：**SPEC-02 历史变异记录只读保留**：前置环境：账本里存在带 `mutation` 字段的历史运行（本轮需求合入前生成）。操作：打开「全局」面板「定时测试结果」区，查看该历史运行的摘要卡与「查看输出」展开。预期结果：变异测试摘要行、明细（基线、断言成功用例、未真正执行用例、逐用例结论）与用例详情入口照常展示，内容与历史账本一致；只读——不新增、不重算、不据其提 Bug。新运行的卡片与展开不再出现任何变异测试内容。
+
+#### 正常流程
+
+##### SC-MU-02 历史变异明细仍可查看且新运行无变异内容
+
+- 对应规格：SPEC-02（关联 SPEC-01）。
+- 前置数据：账本种子一条含 `mutation` 字段的历史运行（基线 abc1234def5678、稳定跑绿用例「旧变异用例」）。
+- 操作：触发一次新运行（通过、无覆盖率）；打开「全局」面板「定时测试结果」区，展开历史运行「查看输出」。
+- 预期：历史运行的展开里仍显示变异明细（基线、用例结论），内容与账本一致、只读；新运行无 mutation 记录、摘要不含「变异测试」。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronMutationHistoryReadOnly"
+}
+```
+
+- 预期红灯：当前代码对新运行仍执行变异测试并在摘要追加变异行（SPEC-01 部分）。
+
+### SPEC-03 分支覆盖率采集与展示
+
+规格全文（与 README 逐字一致）：**SPEC-03 分支覆盖率采集与展示**：前置环境：全量测试输出末尾带 node 覆盖率报告（`# start of coverage report` … `# all files | … | 分支% | …`）。操作：全量测试执行完毕。预期结果：定时任务从输出解析出整卷「all files」行的分支覆盖率百分比（保留两位小数），落进本次运行账本 `coverage` 字段（`coverage.branch` 为数值），摘要追加一句「分支覆盖率 ◇%（…）」，界面「定时测试结果」卡片显示该覆盖率。全量测试命令与口径不变（仍是 `npm test`，先 lint 再全部测试文件）；覆盖率的采集来源由项目 `package.json` 的 `test` 脚本自带 `--experimental-test-coverage` 提供（分析阶段已一并修改该脚本，属测试环境装配）。
+
+#### 正常流程
+
+##### SC-CV-01 首次运行采集覆盖率并说明暂无比较基准
+
+- 对应规格：SPEC-03、SPEC-05（无基准分支）。
+- 前置数据：一条启用任务；无历史运行；npm 替身返回含覆盖率报告（all files 分支 76.25%）的通过 TAP。
+- 操作：定时到点触发全量测试。
+- 预期：全量命令保持 `npm test` 且只执行一次；账本 `coverage.branch = 76.25`、`baseline = null`、`alert = false`；摘要含「分支覆盖率 76.25%（暂无比较基准）」；界面摘要卡 `.cron-coverage-note` 显示该覆盖率，无 `.cron-coverage-alert`。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronCoverageFirstRunNoBaseline"
+}
+```
+
+- 预期红灯：当前代码不解析覆盖率，账本无 coverage 字段、摘要无覆盖率内容。
+
+### SPEC-04 覆盖率基准比较与下降告警
+
+规格全文（与 README 逐字一致）：**SPEC-04 覆盖率基准比较与下降告警**：前置环境：本次运行采集到分支覆盖率，且同一项目账本里存在早于本次的成功（status 为 ok）且采集到覆盖率的运行。操作：本次运行结束后比较。预期结果：基准取「最近一次成功且采集到覆盖率」的运行（失败运行、未采集到覆盖率的运行都跳过，按运行时间倒序向前找）；本次分支覆盖率严格低于基准（保留两位比较）时判为下降：摘要写「较基准 ◇% 下降 ◇%，告警」，界面卡片以告警样式（`.cron-coverage-alert`）显示本次值、基准值与下降幅度；未低于基准时摘要写「基准 ◇%，未下降」，不显示告警。相等不算下降。
+
+#### 正常流程
+
+##### SC-CV-02 覆盖率低于基准时告警
+
+- 对应规格：SPEC-04。
+- 前置数据：账本种子一条 ok 且 `coverage.branch = 80` 的历史运行；本次覆盖率 75.50%。
+- 操作：触发新运行。
+- 预期：账本 `coverage = { branch: 75.5, baseline: { runId: 'cr-seed-a', branch: 80 }, alert: true }`；摘要含「分支覆盖率 75.50%（较基准 80.00% 下降 4.50%，告警）」；界面 `.cron-coverage-alert` 可见且含 75.50%、80.00% 与「告警」。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronCoverageDropAlert"
+}
+```
+
+##### SC-CV-03 覆盖率与基准持平不算下降
+
+- 对应规格：SPEC-04（相等不算下降）。
+- 前置数据：历史 ok 运行 `coverage.branch = 70`；本次覆盖率 70.00%。
+- 预期：摘要含「分支覆盖率 70.00%（基准 70.00%，未下降）」，`alert = false`，界面无告警。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronCoverageEqualNoAlert"
+}
+```
+
+#### 异常流程
+
+##### SC-CV-04 基准选取跳过失败运行与无覆盖率运行
+
+- 对应规格：SPEC-04（基准选取，人工作答 q2）。
+- 前置数据：历史三条（新 → 旧）：ok 无覆盖率、failed 有覆盖率 60、ok 有覆盖率 82.40；本次覆盖率 81.90%。
+- 预期：基准取 82.40 那条（`baseline = { runId: 'cr-seed-old', branch: 82.4 }`）；摘要含「较基准 82.40% 下降 0.50%，告警」；界面告警显示基准 82.40%。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronCoverageBaselineSelection"
+}
+```
+
+### SPEC-05 无覆盖率或无基准时的说明
+
+规格全文（与 README 逐字一致）：**SPEC-05 无覆盖率或无基准时的说明**：前置环境（a）：输出没有可解析的覆盖率报告（如项目未开覆盖率采集）。预期结果：本次运行 `coverage` 记为空，摘要追加「本次未采集到分支覆盖率」，不告警；该运行此后也不作为其他运行的比较基准。前置环境（b）：本次采集到覆盖率，但项目里没有任何可比基准（首跑，或历史成功运行都没有覆盖率）。预期结果：摘要写「分支覆盖率 ◇%（暂无比较基准）」，正常记录 `coverage.branch`（可作后续基准），不告警。
+
+#### 异常流程
+
+##### SC-CV-05 未采集到覆盖率时如实说明
+
+- 对应规格：SPEC-05（未采集分支）。
+- 前置数据：一条启用任务；npm 替身返回不含覆盖率报告的通过 TAP。
+- 预期：账本 `coverage` 为空；摘要含「本次未采集到分支覆盖率」且不含「告警」；界面无 `.cron-coverage-alert`。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronCoverageNotCollected"
+}
+```
+
+- 说明：SPEC-05「暂无比较基准」分支由 SC-CV-01 兼验，不重复登记。
+
+### SPEC-06 用例执行耗时统计与超时告警
+
+规格全文（与 README 逐字一致）：**SPEC-06 用例执行耗时统计与超时告警**：前置环境：全量测试实际执行（测试已运行，首轮输出含用例 TAP 结果块，块内有 `duration_ms`）。操作：解析每条用例的执行毫秒数。预期结果：有任一用例严格大于 2000ms 时判为超时告警：运行账本 `slowCases` 列出 `{ name, durationMs }`，摘要追加「用例耗时告警：N 条用例超过 2 秒：…」，界面卡片以告警样式（`.cron-slow-cases-alert`）逐条列出用例名与耗时；全部不超过 2 秒时 `slowCases` 为空、无告警。耗时统计照常判定，不因全量有失败用例而跳过（按首轮全量输出统计，重跑轮次不重复计）；测试未运行（lint 失败等）时不统计、不告警。
+
+#### 正常流程
+
+##### SC-DU-01 用例超过 2 秒时告警
+
+- 对应规格：SPEC-06。
+- 前置数据：npm 替身返回两条用例的通过 TAP（duration_ms 2450.5 与 300.5），含覆盖率段。
+- 预期：账本 `slowCases = [{ name: 'SC-OK-06 慢用例', durationMs: 2450.5 }]`；摘要含「用例耗时告警：1 条用例超过 2 秒」并点名用例与耗时；界面 `.cron-slow-cases-alert` 列出用例名与 2450.5ms。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronSlowCaseAlert"
+}
+```
+
+##### SC-DU-02 用例均不超 2 秒时不告警
+
+- 对应规格：SPEC-06（不超时分支）。
+- 前置数据：两条用例 duration_ms 1999 与 30，无覆盖率段。
+- 预期：`slowCases` 为空；摘要不含「用例耗时告警」；界面无 `.cron-slow-cases-alert`。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronSlowCaseNone"
+}
+```
+
+### SPEC-07 页面说明文字随行为更新
+
+规格全文（与 README 逐字一致）：**SPEC-07 页面说明文字随行为更新**：定时任务页签底部说明、空状态提示不再描述「第二步做变异测试 / 跑绿自动提 Bug」，改为说明覆盖率与耗时统计（与 SPEC-03～SPEC-06 一致）并写明历史变异记录只读保留；中英文同步更新（词条键随中文原文变化）。
+
+#### 正常流程
+
+##### SC-CRONFOOT2-01 有任务时底部说明分五行讲清提 Bug 条件（中文定稿）
+
+- 对应规格：SPEC-07。
+- 前置数据：一条启用的定时任务。
+- 操作：顶栏「任务」→「定时任务」页签，读面板底部灰色说明段。
+- 预期：说明为五行新定稿中文（去变异测试两步；第三行讲覆盖率与耗时统计口径；第四行提 Bug 条件去掉跑绿；第五行写明历史变异记录只读保留），逐字一致。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-footer-bug-20261201-004.test.mjs",
+  "method": "testCronFooterZhFiveLinesWithTask"
+}
+```
+
+##### SC-CRONFOOT2-02 切换英文后底部说明分五行同步更新
+
+- 对应规格：SPEC-07（英文词条同步）。
+- 操作：同上后点 #btnLang 切英文。
+- 预期：五行新定稿英文逐字一致，不残留中文。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-footer-bug-20261201-004.test.mjs",
+  "method": "testCronFooterEnFiveLinesFollowsLanguage"
+}
+```
+
+- 说明：空状态提示（SC-CRONFOOT-03/04）与底部说明首版用例（SC-CRONFOOT-01/02）随 SPEC-07 同步修订定稿常量，见「用例影响」表，不重复登记。
