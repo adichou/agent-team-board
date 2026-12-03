@@ -4,27 +4,30 @@
 
 ## 用例统计
 
-本单一共登记 10 条新行为用例（SC-01～SC-10），全部是真实黑盒用例、当前全部红灯（功能未实现）。规格共 26 项（含父项与子项），其中 16 项有专用用例，10 项没有专用用例、复用已登记的红灯用例引用或由既有绿灯用例间接覆盖（见各规格条目下的说明与文末清单）。
+本单一共登记 15 条新行为用例（SC-01～SC-15），全部是真实黑盒用例。SC-01～SC-10 在首轮分析时登记、当时为红灯；SC-11～SC-15 是开发核查后补写的「终止本轮」专用用例（见「待补用例」），当前为红灯且暴露出实现与规格不符。规格共 26 项（含父项与子项），其中 17 项有专用用例，9 项没有专用用例、复用已登记的用例引用或由既有绿灯用例间接覆盖（见各规格条目下的说明与「待补用例」）。
 
 | 维度 | 用例 | 数量 | 文件 |
 | --- | --- | --- | --- |
 | 开发 loop 领取 / 队列（SPEC-01、03、04、05、08） | SC-01、SC-02、SC-03、SC-04、SC-07、SC-09 | 6 | scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs |
 | 批次入口下线与提示词（SPEC-06、07） | SC-05、SC-06 | 2 | scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs |
 | 分析 loop 领取（SPEC-02） | SC-08 | 1 | scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs |
+| 终止本轮——命令行（SPEC-03-4） | SC-11、SC-12 | 2 | scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs |
 | 面板 loop 视图（SPEC-06-2） | SC-10 | 1 | scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs |
+| 终止本轮——面板二次确认与再开一轮（SPEC-03-4） | SC-13、SC-14、SC-15 | 3 | scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs |
 | 定时任务避让（SPEC-09）、合回互斥（SPEC-10）、存量数据（SPEC-11） | 无专用用例 | 0 | 见各条目说明 |
 
 **用例影响（人工已确认下线条目依赖）**：SC-04 保留 B 已计划、A 未验收与存量 dependsOn 装配。scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs 的原 test_SC_04_只剩依赖未验收条目时返回_stop_blocked 改为 test_SC_04_存量依赖不阻止领取，预期领取 B 并写入对应运行记录。随 SPEC-01 验证。执行 node --test --test-name-pattern=SC-04 scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs。
 
 ### 待补用例（2026-12-03 开发核查后登记，条目退回已计划后由 AI 分析补写）
 
-下面的规格点目前没有专用用例。条目退回「已计划」后，AI 分析按下表补写并登记 SC 编号；补写前这些点不算验证完成。编号与用例正文待分析补写时再定，这里只列范围，不预先占用编号。
+下面的规格点目前没有专用用例，AI 分析按下表补写并登记 SC 编号；补写前这些点不算验证完成。
+
+**已补（2026-12-03 第二轮分析，run-20261203-231318-c636）**：SPEC-03-4 终止本轮 → SC-11、SC-12（命令行）、SC-13、SC-14、SC-15（面板）。五条实测均为有效红灯，暴露的实现问题见下方「第二轮分析：终止本轮实测结果」。
 
 **必须补（现在完全没有黑盒用例覆盖）**
 
 | 规格点 | 要补的场景 | 前置条件 |
 | --- | --- | --- |
-| SPEC-03-4 终止本轮 | 一轮运行中执行 `atb loop abort` 后，`loop next` 返回 `stop: aborted` 且不再派发；在途运行不受影响、实施锁保留；之后可以再开新一轮。面板侧另补一条：点「终止本轮」并二次确认后的同样结果 | 人工先确认命令名（README 待确认第 6 条）和「终止本轮」按钮的控件 id |
 | SPEC-10 合回前等待定时测试 | 定时测试运行中触发收口合回：合回等待、运行记录保持未收尾；定时测试结束后合回完成。对照一条：没有定时测试时合回不等待 | 需要同时装配条目工作区、上报和定时任务运行账本；可与 REQ-20261201-011 一并补 |
 | SPEC-11 存量数据 | 磁盘上留有升级前的进行中批次账本和未回执运行记录：启动一轮后旧账本不参与调度、原样保留；未回执的运行记录可以继续用原运行编号交回执；记录页能看到这些记录 | 人工先确认存量处置口径（README 待确认第 3 条） |
 
@@ -39,7 +42,7 @@
 | SPEC-03-1 队列已空时点「开始」 | 没有可领条目时点「开始」：提示「当前没有可领条目」，面板保持「未运行」，不产生运行记录 | 需要新按钮 id |
 | SPEC-03-2 重复点「开始」被拒绝 | 已有一轮在运行时再点「开始」：提示「已有进行中的任务：同一时间只有一轮执行」，不产生新运行 | 需要新按钮 id |
 | SPEC-06 其余旧子命令 | `batch pause / delete / summary / records / retry / continue` 逐条执行：退出码非零、输出含「loop」、账本无变化 | SC-05 只验证了 `batch create` 和 `batch next` |
-| 面板加载中 / 读取失败 / 二次确认弹层 | 三种状态各一条 UI 用例 | 等控件 id 定下后补 |
+| 面板加载中 / 读取失败 | 两种状态各一条 UI 用例（终止的二次确认弹层已由 SC-13 覆盖） | 等控件 id 定下后补 |
 
 **可不补（行为不变且已有不依赖批次账本的绿灯用例）**
 
@@ -47,10 +50,25 @@
 
 ### 运行命令与当前结果（开发阶段更新，REQ-20261201-012）
 
-- `npm run lint`（eslint 全仓）：0 错误 0 警告。
-- `node --test scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`：9 例全部通过（SC-09 已由分析修订操作步后复跑通过，见下方修订记录）。
-- `node --test scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`：1 例通过（SC-10）。
-- `node --test scripts/tests/ui/i18n/i18n-wiring.test.mjs`：4 例通过（本轮面板文案改动后的 i18n 接线回归）。
+- `npm run lint`（eslint 全仓）：0 错误 0 警告（r3 复核轮实测）。
+- `node --test scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`：11 例全部通过（r3 按用例修正终止本轮实现后，SC-11、SC-12 由红转绿；SC-09 修订记录见下方）。
+- `node --test scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`：4 例全部通过（r3 修正后 SC-13、SC-14、SC-15 由红转绿）。
+- `node --test scripts/tests/ui/i18n/i18n-wiring.test.mjs`：4 例通过（面板文案改动后的 i18n 接线回归，r3 复跑）。
+- （第二轮分析，run-20261203-231318-c636）补写的 SC-11、SC-12（命令行）与 SC-13、SC-14、SC-15（面板）实测为有效红灯，暴露的出入见下表；r3 开发按用例修正实现后全部转绿，用例本身未改动。
+
+### 第二轮分析：终止本轮实测结果（run-20261203-231318-c636）
+
+补写 SPEC-03-4 的五条用例后实测，全部是断言红灯（不是装配失败），说明已实现的「终止本轮」与规格有出入。开发按用例修正实现，不要改用例：
+
+| 用例 | 实测到的现象 | 与规格的出入 |
+| --- | --- | --- |
+| SC-11 | 终止后 `loop next` 照样领走最早的一条，返回运行编号和条目 | 规格：应返回 `stop: aborted`、不派发 |
+| SC-12 | 有在途时终止后 `loop next` 返回 `stop: busy` | 规格：应返回 `stop: aborted` |
+| SC-13 | 确认框写「在途项标记人工终止并释放项目占用」；终止后「终止本轮」按钮仍在 | 规格：在途不受影响、实施锁保留；终止后按钮退场 |
+| SC-14 | 终止后（在途未收尾、队列里还有待领条目）面板没有开新一轮的入口 | 规格：终止后可以再点「开始」开新一轮 |
+| SC-15 | 终止后、在途已收尾、队列里还有待领条目时，面板没有开新一轮的入口 | 规格：同上 |
+
+读代码看到的可能原因（供开发定位，未逐条实测验证）：`scripts/atb.mjs` 的 `loop next` 一进来先调用 `i_loopReset` 清掉终止标记，所以终止标记永远到不了 `i_loopNext`；面板的 `POST /api/batch/create` 在终止且无在途时会先判「没有可领条目」而拒绝；面板「启动新一轮」按钮只在队列已空时出现；确认框文案 `scripts/web/actions/tasks.mjs` 还是批次时代的说法。
 
 ### 分析修订记录：SC-09 用例操作步修正（REQ-20261125-005 交回分析，run-20261203-191051-1e41）
 
@@ -523,12 +541,58 @@
 
 ### SPEC-03-4 终止本轮：前置环境是一轮正在运行；操作是点「终止本轮」并二次确认（或执行 `atb loop abort`）；预期结果是之后 `loop next` 返回 `stop: aborted`、提示「任务已终止：不再派发后续项」，在途执行不受影响，实施锁保留给在途运行；终止后可以再点「开始」开新一轮。
 
-本项没有专用用例。终止本轮（面板二次确认与 `atb loop abort`）没有专用用例：命令名是分析补充待确认（README 待确认第 6 条）；SC-03 间接覆盖终止后的收尾形态（stop、不再派发）。确认命令名后补专用用例。
+#### 异常流程
 
-复用红灯用例 SC-03（队列取空后 loop next 返回 stop finished 并释放实施锁，`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`，`test_SC_03_队列取空后返回_stop_finished_并释放实施锁`）的引用：
+##### SC-11 终止本轮后 loop next 返回 stop aborted 且不再派发
+
+前置：三条可领条目，没有在途运行。操作：`atb loop abort --json`，再 `atb loop next --by w1 --json`，再 `atb loop check --json`。预期：终止回执 `aborted: true`、含「任务已终止」；`loop next` 返回 `stop: "aborted"`、不带 itemId 和 runId、提示「任务已终止：不再派发后续项」、`counts.remaining` 仍为 3；运行账本里没有运行记录；`loop check` 的 `status` 为 `aborted`、`nextAction` 为 `stop`。
+
+- 对应规格：SPEC-03-4；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_11_终止本轮后_loop_next_返回_stop_aborted_且不再派发`。
 
 ```code-ref-js
-{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_03_队列取空后返回_stop_finished_并释放实施锁"}
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_11_终止本轮后_loop_next_返回_stop_aborted_且不再派发"}
+```
+
+##### SC-12 终止本轮不影响在途运行并保留实施锁
+
+前置：`loop next` 领到 A 并 `claim`，B、C 待领。操作：`atb loop abort --json`，再 `atb loop next --by w2 --json`，最后对 A 的运行编号交 `run receipt --result blocked`。预期：`loop next` 返回 `stop: "aborted"`、不派发 B；A 的运行记录文件与终止前逐字相同；实施锁文件 `runtime/.locks/impl.lock` 仍存在且内容不变；运行账本里只有 A 这一条；终止后 A 仍能正常交回执，阶段变为 `blocked`。
+
+- 对应规格：SPEC-03-4；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_12_终止本轮不影响在途运行并保留实施锁`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_12_终止本轮不影响在途运行并保留实施锁"}
+```
+
+##### SC-13 面板终止本轮需二次确认且不改写在途运行
+
+前置：一轮运行中（A 在途、B 待领）。操作：点「终止本轮」→ 读确认框文字 → 点「取消」→ 再点「终止本轮」→ 点「终止任务」。预期：确认框说明「停止派发后续项」，且不说「在途项标记人工终止」「释放项目占用」（规格是在途不受影响、实施锁保留）；取消后终止请求数为 0、终止标记文件 `runtime/dispatch/loop.json` 不存在、在途运行仍为 `running`；确认后只发出 1 次终止请求并返回 200，`loop.json` 的 `aborted` 为 `true`；在途运行记录与终止前逐字相同；面板状态为「已终止」、显示「任务已人工终止」、不再有「终止本轮」按钮。
+
+- 对应规格：SPEC-03-4；文件：`scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`；方法：`test_SC_13_面板终止本轮需二次确认且不改写在途运行`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_13_面板终止本轮需二次确认且不改写在途运行"}
+```
+
+#### 正常流程
+
+##### SC-14 终止本轮且在途未收尾时可以再开一轮
+
+前置：同 SC-13。操作：经面板终止本轮（在途 A 还没收尾、B 还在队列里），再点开新一轮的按钮（「开始」或「启动新一轮」）。预期：终止后面板上有这个入口；点击后发出 1 次启动请求（`POST /api/batch/create`）并返回 200；`loop.json` 的 `aborted` 变回 `false`；面板不再显示「已终止」；在途运行记录自始至终不变。
+
+- 对应规格：SPEC-03-4；文件：`scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`；方法：`test_SC_14_终止本轮且在途未收尾时可以再开一轮`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_14_终止本轮且在途未收尾时可以再开一轮"}
+```
+
+##### SC-15 终止本轮且在途已收尾时可以再开一轮
+
+前置：同 SC-13，经面板终止后，在途运行已经收尾（运行记录装配为已上报的形态；回执流程本身由 SC-12 守护）。操作：点开新一轮的按钮。预期：B 还在队列里，所以面板上有开新一轮的入口；点击后启动请求返回 200，不能被「当前没有可领条目」拒绝；`loop.json` 的 `aborted` 变回 `false`；B 的状态仍是已计划、等待被领。
+
+- 对应规格：SPEC-03-4；文件：`scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`；方法：`test_SC_15_终止本轮且在途已收尾时可以再开一轮`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_15_终止本轮且在途已收尾时可以再开一轮"}
 ```
 
 ### SPEC-06-2 面板不再出现批次入口：前置环境是打开任务面板；操作是查看 AI 开发与 AI 分析两个分区；预期结果是面板里没有「创建批次」「重新执行」文案，标题为「AI 开发 loop」「AI 分析 loop」，有「开始」「终止本轮」「复制调度提示词」。
