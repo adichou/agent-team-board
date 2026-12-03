@@ -40,7 +40,8 @@ ok 8 - SC-08 测试超过时限按失败处理并在 Bug 里注明超时
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-03T00:36:42.461Z · /Users/adichou/Documents/src/agent-team-board · 0d31e812587d7390eed56f6415c6687eb02cbd06 · `node --test --test-name-pattern ^(?:SC-01 确认发布后先在 main 隔离工作树跑全量测试，通过才发布|SC-02 main 全量测试失败时停止发布、列出失败用例并自动提 Bug|SC-03 同版本重跑仍失败不重复提 Bug 只追加记录|SC-04 测试进行中显示进度、禁止重复触发且离开再返回可见|SC-05 测试期间 main 有新提交时发布作废|SC-08 测试超过时限按失败处理并在 Bug 里注明超时|SC-06 没有 test 脚本的项目跳过全量测试并注明|SC-07 没有 package\.json 的项目跳过全量测试并注明)$ scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs` · 通过（退出码 0）
+- 2026-12-03T01:51:26.200Z · /Users/adichou/Documents/src/agent-team-board · 6920bfe408a065dbcffa3182381ec79f670520a5 · `npm run lint` · 通过（退出码 0）
+- 2026-12-03T01:53:02.596Z · /Users/adichou/Documents/src/agent-team-board · 6920bfe408a065dbcffa3182381ec79f670520a5 · `node --test --test-name-pattern ^(?:SC-01 确认发布后先在 main 隔离工作树跑全量测试，通过才发布|SC-02 main 全量测试失败时停止发布、列出失败用例并自动提 Bug|SC-03 同版本重跑仍失败不重复提 Bug 只追加记录|SC-04 测试进行中显示进度、禁止重复触发且离开再返回可见|SC-05 测试期间 main 有新提交时发布作废|SC-08 测试超过时限按失败处理并在 Bug 里注明超时|SC-06 没有 test 脚本的项目跳过全量测试并注明|SC-07 没有 package\.json 的项目跳过全量测试并注明)$ scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 确认发布后先在 main 隔离工作树跑全量测试，通过才发布
