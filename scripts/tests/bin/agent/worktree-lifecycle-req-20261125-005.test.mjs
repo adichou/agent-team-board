@@ -1843,3 +1843,51 @@ test('SC-POST-REPORT-08 复验待重试时主工作区出现别人的提交，�
   assert.deepEqual(f_commitsOf(git, f_ID_A), own, '不得为本次合回新增任何提交');
   assert.equal(typeof (await f_worktreeOf(agent, f_ID_A))?.path, 'string', '现场应保留待人工处理');
 });
+
+// 私有：阻断首次删除后，用真实模拟 Git 注销工作区，再放回残留快照。
+async function f_prepareUnregisteredResidue(t, unique) {
+  const { agent, git } = f_world(t);
+  const { worktree, rel } = await f_prepareCloseoutVerification(agent);
+  f_observeCloseoutTests(t, rel, []);
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  const command = mgr.command('git');
+  t.after(() => command.t_onRun(null));
+  command.t_onRun(call => {
+    if (!call.argv.includes('worktree') || !call.argv.includes('remove')) return undefined;
+    return { status: 128, stdout: '', stderr: 'Directory not empty' };
+  });
+  await agent.run(['report', f_ID_A, '--summary', '自测通过', '--by', 'w1']);
+  assert.match((await f_worktreeOf(agent, f_ID_A))?.reason ?? '', /Directory not empty/, '应已合回且首次删除失败');
+  command.t_onRun(null);
+  const removed = git.i_run(['worktree', 'remove', worktree.path]);
+  assert.equal(removed.status, 0, '环境装配：Git 应注销工作区');
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  if (unique) f_write(worktree.path, 'notes.txt', '尚未交付');
+  return { agent, git, worktree };
+}
+
+/**
+ * 已入库的残留应能随重试清理。
+ * 单号：BUG-20261203-004。
+ */
+test('注销工作区后只剩已入库残留可重试', async function testRetriesUnregisteredWorktreeResidue(t) {
+  const { agent, git, worktree } = await f_prepareUnregisteredResidue(t, false);
+  const before = f_commitsOf(git, f_ID_A);
+  const retried = await f_retryCleanup(agent, f_ID_A);
+  assert.equal(retried.worktreeState, 'merged', retried.reason);
+  assert.equal(fs.existsSync(worktree.path), false, "残留目录应删除");
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, "工作区记录应清除");
+  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '清理不得重复提交');
+});
+
+/**
+ * 未交付的文件应保留，并在反馈中指出路径。
+ * 单号：BUG-20261203-004。
+ */
+test('注销工作区后有独有文件应标出路径并保留', async function testPreservesUniqueUnregisteredWorktreeFile(t) {
+  const { agent, worktree } = await f_prepareUnregisteredResidue(t, true);
+  const retried = await f_retryCleanup(agent, f_ID_A);
+  assert.equal(retried.worktreeState, 'cleanup-pending', '含独有文件时保持待清理');
+  assert.equal(fs.readFileSync(path.join(worktree.path, 'notes.txt'), 'utf8'), '尚未交付', '独有内容应原样保留');
+  assert.match(retried.reason, /notes\.txt/, '提示须定位未交付文件');
+});
