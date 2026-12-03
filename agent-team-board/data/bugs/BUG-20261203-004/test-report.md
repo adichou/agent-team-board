@@ -32,8 +32,14 @@ ok 2 - 注销工作区后有独有文件应标出路径并保留
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T11:16:43.453Z · /Users/adichou/Documents/src/agent-team-board · 0642ce8cf8e17bdea3029797c6a41de8f576a077 · `node --test --test-name-pattern ^(?:注销工作区后只剩已入库残留可重试|注销工作区后有独有文件应标出路径并保留)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 注销工作区后只剩已入库残留可重试
+ok 2 - 注销工作区后有独有文件应标出路径并保留
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-004/1796296542199-5951d5dd`。
