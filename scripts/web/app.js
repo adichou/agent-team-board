@@ -6513,10 +6513,12 @@ function f_openDevChangesTips(row) {
       // BUG-20261203-001 EXPECT-01：测试文件逐笔详情右栏直接从代码差异开始——移除顶部文件
       // 摘要（文件名 / 计数 / 提交标注，左栏已有）与「用例明细」名单区；配置等其余区域条目沿用
       // 既有渲染。BUG-20261203-002：复制入口移到标题行后，测试详情不再输出头部行
+      // BUG-20261203-008 EXPECT-01：测试文件详情的代码差异区域不再显示「代码变更（相对上一笔）」
+      // 与增删行数说明行——右栏直接从差异内容开始，区域读屏名称保留
       const isCaseDetail = it.regions && it.regions.some((rg) => rg.title === '用例明细');
       const renderRegions = isCaseDetail ? it.regions.filter((rg) => rg.title !== '用例明细') : it.regions;
       const body = renderRegions && renderRegions.length
-        ? renderRegions.map((rg) => `<section class="case-tips-region" role="region" aria-label="${f_esc(rg.title)}"><div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(rg.title)}</span>${rg.countsHtml ? `<span class="muted"> ${rg.countsHtml}</span>` : ''}</div><div class="case-tips-pre case-tips-dv">${f_dvRows(rg.rows) || `<div class="dv-line note">${f_esc('（无）')}</div>`}</div></section>`).join('')
+        ? renderRegions.map((rg) => `<section class="case-tips-region" role="region" aria-label="${f_esc(rg.title)}">${isCaseDetail ? '' : `<div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(rg.title)}</span>${rg.countsHtml ? `<span class="muted"> ${rg.countsHtml}</span>` : ''}</div>`}<div class="case-tips-pre case-tips-dv">${f_dvRows(rg.rows) || `<div class="dv-line note">${f_esc('（无）')}</div>`}</div></section>`).join('')
         : `<div class="case-tips-pre case-tips-dv">${f_dvRows(it.rows) || `<div class="dv-line note">${f_esc(it.emptyNote || '（无行级变更）')}</div>`}</div>`;
       // 逐笔条目的右栏头部带这笔提交的短编号与主题（REQ-20261201-002）；测试详情不输出头部
       const commitNote = it.commitShort && !isCaseDetail ? f_commitNoteOf(it) : '';
