@@ -45,8 +45,27 @@ ok 4 - SC-API-04 空态非Node门禁与回执校验
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T00:23:09.498Z · /Users/adichou/Documents/src/agent-team-board · 47e44b87ddb514f732ff8f165a0b26a6955ff79c · `node --test --test-name-pattern ^(?:SC-API-05 页面检测清单与空态|SC-API-06 查漏补缺提示词与不进总结|SC-API-07 差异回执与清单展示|SC-API-08 人工确认与决断持久化|SC-API-09 定稿加入发布文档与语言变体|SC-API-10 定稿后随文档合并入库)$ scripts/tests/ui/build/build-api-docs-req-20261201-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-API-05 页面检测清单与空态
+ok 2 - SC-API-06 查漏补缺提示词与不进总结
+ok 3 - SC-API-07 差异回执与清单展示
+ok 4 - SC-API-08 人工确认与决断持久化
+ok 5 - SC-API-09 定稿加入发布文档与语言变体
+ok 6 - SC-API-10 定稿后随文档合并入库
+````
+
+- 2026-12-03T00:23:17.861Z · /Users/adichou/Documents/src/agent-team-board · 47e44b87ddb514f732ff8f165a0b26a6955ff79c · `node --test --test-name-pattern ^(?:SC-API-01 start 生成两份初稿并返回查漏补缺提示词|SC-API-04 空态非Node门禁与回执校验|SC-API-02 export 初稿收录范围与 JSDoc 标注|SC-API-03 bin 初稿与单个命令 help 失败)$ scripts/tests/bin/tasks/api-docs-req-20261201-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-API-01 start 生成两份初稿并返回查漏补缺提示词
+ok 2 - SC-API-02 export 初稿收录范围与 JSDoc 标注
+ok 3 - SC-API-03 bin 初稿与单个命令 help 失败
+ok 4 - SC-API-04 空态非Node门禁与回执校验
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-006/1796257311255-d35af6dd`。
