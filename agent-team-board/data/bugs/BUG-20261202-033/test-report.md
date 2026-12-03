@@ -34,8 +34,16 @@ ok 4 - SC-04 测试详情弹层顶部不再显示 AI 开发口径说明
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T01:17:26.338Z · /Users/adichou/Documents/src/agent-team-board · 88bc7f05f128b3e48bac6d39208215b9cc347dbf · `node --test --test-name-pattern ^(?:SC-01 摘要区不再重复提供代码检视按钮|SC-02 测试行描述与其他三行同模板|SC-03 历史条目测试行不再出现无法准确区分说明|SC-04 测试详情弹层顶部不再显示 AI 开发口径说明)$ scripts/tests/ui/requirements/report-summary-copy-bug-20261202-033.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 摘要区不再重复提供代码检视按钮
+ok 2 - SC-02 测试行描述与其他三行同模板
+ok 3 - SC-03 历史条目测试行不再出现无法准确区分说明
+ok 4 - SC-04 测试详情弹层顶部不再显示 AI 开发口径说明
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-033/1796260526653-8d2ad2ca`。
