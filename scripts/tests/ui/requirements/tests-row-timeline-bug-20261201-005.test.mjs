@@ -179,11 +179,12 @@ test('SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可�
   await f_click(f.page.getByRole('dialog').getByRole('button', { name: '关闭' }));
   assert.equal(await f.page.locator('.case-tips-overlay').count(), 0, '关闭后弹层应移除');
 
-  // 预期 6（BUG-20261202-033 修订）：行描述与其他三行同模板——不再追加用例总数与 AI 开发后变更
-  // 等测试行独有的口径段，逐笔计数保持 新增 1 · 修改 0 · 删除 1。用例口径数据仍在落盘报告里（数据层不动）。
+  // 预期 6（BUG-20261202-033 修订，措辞按 BUG-20261203-009 再修订）：行标明文件口径并追加登记
+  // 用例总数（本夹具登记甲、乙共 2 条），不再追加（按文件）与 AI 开发后变更等口径段。用例口径数据
+  // 仍在落盘报告里（数据层不动）。
   const rowAfter = await testsRow.innerText();
-  assert.match(rowAfter, /测试用例变更\s*·\s*新增 1 · 修改 0 · 删除 1/, '测试行应保持与其他三行一致的逐笔计数');
-  assert.doesNotMatch(rowAfter, /（按文件）|用例总数|AI 开发后变更|无法准确区分/, `测试行不得再追加其他三行没有的口径段：\n${rowAfter}`);
+  assert.match(rowAfter, /测试用例变更\s*·\s*文件新增 1 · 修改 0 · 删除 1\s*·\s*已登记用例共 2 条/, '测试行应标明文件口径并显示登记用例总数（BUG-20261203-009）');
+  assert.doesNotMatch(rowAfter, /（按文件）|AI 开发后变更|无法准确区分/, `测试行不得再追加口径段：\n${rowAfter}`);
   assert.match(f.environment.fs.readTextFile(`${i_itemDirectory(f.a)}/dev-changes.md`), /用例总数：2/, '落盘检视报告仍应保留登记口径的用例总数（数据层不动）');
 
   // 预期 7：读不到的提交在摘要行下方如实标明。

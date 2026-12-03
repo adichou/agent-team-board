@@ -215,12 +215,14 @@ async function f_rowTitles(row) {
 
 /** 目标：范围无法确定时如实说明（落盘报告说明，页面行保持统一模板）
  * 场景：test-cases.md 没有任何登记引用——落盘的检视报告写明「无法统计」及原因；页面「测试用例变更」
- * 一行按四行统一模板只显示 新增/修改/删除 文件计数，不再追加用例总数或无法统计说明（BUG-20261202-033）。
+ * 一行在缺开发基线时不再显示文件计数数字、改说明「缺少开发基线，无法统计」，用例总数取不到则整体
+ * 省略用例段（BUG-20261203-009，人工确认口径）。
  * 输入：【文件】test-cases.md 无 code-ref-js 块；【Git】feat 提交（主题含单号）新增 extra.test.mjs（1 例）；
  * 【界面】点「代码检视」。
- * 预期：页面「测试用例变更」一行与其他三行同模板，不出示任何形式的用例总数文字与口径悬停说明；
- * 落盘检视报告仍写明「用例总数：无法统计」及原因（数据层不动）。
- * 单号：BUG-20261126-001（EXPECT-02 说明位置按 BUG-20261202-033 修订为落盘报告）。 */
+ * 预期：页面「测试用例变更」一行显示「缺少开发基线，无法统计」，不出示任何形式的用例数与文件计数
+ * 数字；落盘检视报告仍写明「用例总数：无法统计」及原因（数据层不动）。
+ * 单号：BUG-20261126-001（EXPECT-02 说明位置按 BUG-20261202-033 修订为落盘报告；行措辞按
+ * BUG-20261203-009 EXPECT-02 / EXPECT-03 修订）。 */
 test('SC-05 无登记引用时页面在原位置说明原因', async function test_SC_05_无登记引用时页面在原位置说明原因(t) {
   const casesMd = ['# 测试用例', '', '本条目用例尚未登记引用。', ''].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-26T00:00:00.000Z', docs: { 'test-cases.md': casesMd } });
@@ -240,10 +242,11 @@ test('SC-05 无登记引用时页面在原位置说明原因', async function te
   const row = f_changesRow(f.page);
   await expect(row, '代码检视完成后页面应渲染「测试用例变更」一行').toBeVisible({ timeout: 20000 });
 
-  // 预期 1（BUG-20261202-033 修订）：页面行与其他三行同模板，不出示任何形式的用例总数文字（数字或无法统计说明）
+  // 预期 1（BUG-20261202-033、BUG-20261203-009 修订）：缺基线时不显示文件计数数字、说明原因；
+  // 登记用例总数取不到（无登记引用），用例段整体省略。
   const text = await row.innerText();
-  assert.match(text, /测试用例变更\s*·\s*新增 1 · 修改 0 · 删除 0/, '页面行应显示与其他三行一致的变更计数');
-  assert.doesNotMatch(text, /（按文件）|用例总数|无法准确区分|AI 开发后变更/, `页面「测试用例变更」一行不得再出示用例总数或 AI 开发口径说明：\n${text}`);
+  assert.match(text, /^测试用例变更\s*·\s*缺少开发基线，无法统计\s*详情$/, `页面行应说明缺少开发基线且省略用例段，实际：\n${text}`);
+  assert.doesNotMatch(text, /（按文件）|用例总数|已登记用例共|新增 \d|无法准确区分|AI 开发后变更/, `页面「测试用例变更」一行不得再出示用例数、文件计数数字或口径说明：\n${text}`);
   // 预期 2：行上不再带口径悬停说明（说明位置收敛到落盘报告）
   const titles = await f_rowTitles(row);
   assert.doesNotMatch(titles, /登记引用|无法统计/, `页面行不得再带用例口径悬停说明：\n${titles}`);
@@ -255,12 +258,14 @@ test('SC-05 无登记引用时页面在原位置说明原因', async function te
 
 /** 目标：失效的登记引用不静默丢弃（落盘报告注明，页面行保持统一模板）
  * 场景：登记引用里有 2 个指向不存在的方法（ghostCase、missingCase）——落盘的两份报告都已注明；
- * 页面「测试用例变更」一行按四行统一模板只显示文件计数，不再显示总数或失效引用说明（BUG-20261202-033）。
+ * 页面「测试用例变更」一行在缺开发基线时说明「缺少开发基线，无法统计」并显示登记用例总数 1（只计
+ * 可解析的 passCase），不显示文件计数数字或失效引用说明（BUG-20261202-033、BUG-20261203-009）。
  * 输入：【文件】demo.test.mjs（2 例）；test-cases.md 登记 passCase + ghostCase + missingCase；【Git】feat 提交
  * 触达 extra.test.mjs（1 例）；【命令】覆盖率命令返回整份文件 TAP（2 例全过）；【界面】点「代码检视」。
- * 预期：页面「测试用例变更」一行与其他三行同模板，不出示用例总数与失效引用说明；落盘检视报告与
- * 页面覆盖率区块仍注明失效引用（ghostCase、missingCase）。
- * 单号：BUG-20261126-001（EXPECT-02 说明位置按 BUG-20261202-033 修订为落盘报告与覆盖率区块）。 */
+ * 预期：页面「测试用例变更」一行显示「缺少开发基线，无法统计 · 已登记用例共 1 条」，不出示文件计数
+ * 数字与失效引用说明；落盘检视报告与页面覆盖率区块仍注明失效引用（ghostCase、missingCase）。
+ * 单号：BUG-20261126-001（EXPECT-02 说明位置按 BUG-20261202-033 修订为落盘报告与覆盖率区块；行措辞
+ * 按 BUG-20261203-009 EXPECT-02 修订）。 */
 test('SC-06 失效登记引用时页面注明个数与方法名', async function test_SC_06_失效登记引用时页面注明个数与方法名(t) {
   const casesMd = ['# 测试用例', '', '登记口径素材：passCase 有效，ghostCase 与 missingCase 指向不存在的方法。', '', f_refBlock('passCase'), '', f_refBlock('ghostCase'), '', f_refBlock('missingCase')].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-26T00:00:00.000Z', docs: { 'test-cases.md': casesMd } });
@@ -283,9 +288,10 @@ test('SC-06 失效登记引用时页面注明个数与方法名', async function
   await expect(row, '代码检视完成后页面应渲染「测试用例变更」一行').toBeVisible({ timeout: 20000 });
 
   const text = await row.innerText();
-  // 预期 1（BUG-20261202-033 修订）：页面行与其他三行同模板，不出示用例总数与失效引用说明
-  assert.match(text, /测试用例变更\s*·\s*新增 1 · 修改 0 · 删除 0/, '页面行应显示与其他三行一致的变更计数');
-  assert.doesNotMatch(text, /（按文件）|用例总数|登记引用无法解析|无法准确区分|AI 开发后变更/, `页面行不得再出示用例总数或失效引用说明：\n${text}`);
+  // 预期 1（BUG-20261202-033、BUG-20261203-009 修订）：缺基线时说明原因并显示登记用例总数 1，
+  // 不出示文件计数数字与失效引用说明
+  assert.match(text, /^测试用例变更\s*·\s*缺少开发基线，无法统计\s*·\s*已登记用例共 1 条\s*详情$/, `页面行应说明缺少开发基线并显示登记用例总数 1，实际：\n${text}`);
+  assert.doesNotMatch(text, /（按文件）|用例总数|新增 \d|登记引用无法解析|无法准确区分|AI 开发后变更/, `页面行不得再出示文件计数数字或失效引用说明：\n${text}`);
   // 预期 2：行上不再带失效引用的悬停说明
   const titles = await f_rowTitles(row);
   assert.doesNotMatch(titles, /ghostCase|登记引用/, `页面行不得再带失效引用的悬停说明：\n${titles}`);
