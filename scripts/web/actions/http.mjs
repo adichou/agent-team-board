@@ -39,6 +39,23 @@ export async function i_fetchApi(pathname, opts = {}, project) {
   return j;
 }
 
+// BUG-20261203-005 详情耗时观测：fetch 发起到响应体读完的端到端耗时（requestMs，含网络投递
+// 阶段）+ 回包 x-request-id（与服务端 perf.log 的 kind:"request" 记录关联）。非 2xx 同样抛错。
+export async function i_fetchApiMeasured(pathname, opts = {}, project) {
+  const startedAt = performance.now();
+  const r = await fetch(i_apiUrl(pathname, project), f_apiOpts(opts));
+  let j = {};
+  try { j = await r.json(); } catch { j = {}; }
+  const requestMs = performance.now() - startedAt;
+  if (!r.ok) throw i_apiError(r.status, r.statusText, j);
+  return { body: j, requestId: r.headers?.get('x-request-id') || null, requestMs };
+}
+
+// 浏览器诊断入口：详情加载记录保留在页面内存（window.boardPerf 数组），不上报服务端。
+export function i_recordBoardPerf(entry) {
+  (window.boardPerf = window.boardPerf || []).push({ ...entry });
+}
+
 // 原始响应形态：不抛错、保留状态码——供 action 层数据函数返回 { status, ok, body, text,
 // headers }，让调用方（编排或用例）自行判定契约（创建 201、守卫 400/403/404、二进制附件等）。
 // body 的 JSON 解析用响应对象的 json()（宿主侧替身预解析，保证 realm 一致），本模块不做本地 parse。

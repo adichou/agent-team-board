@@ -6,7 +6,7 @@
 // 已渲染文档内容做业务性接管改写（链接 / 截图指向本域端点），不承担文档渲染本身。
 // API 通道统一 fetchApi 语义：成功返回解析后载荷，非 2xx 抛错（服务端 error 文案优先），
 // 错误由调用方承接（View toast、批量失败清单都依赖抛错语义）。行为覆盖见 web-actions/items-business.mjs。
-import { i_fetchApi, i_fetchApiResponse, i_apiError, i_apiUrl } from './http.mjs';
+import { i_fetchApi, i_fetchApiResponse, i_apiError, i_apiUrl, i_fetchApiMeasured, i_recordBoardPerf } from './http.mjs';
 
 // ---------- 创建（REQ-20260910-015 创建并接受 / REQ-20260909-009 截图 / REQ-20260910-028 讨论单） ----------
 
@@ -877,15 +877,27 @@ function f_createItemInteractionActions(components) {
     const wasDemoTab = drawer.tab === 'ui-demo'; // REQ-20261107-003：进入时是否在演示页签（回落判定基准）
     const mine = () => state.drawer === drawer && state.project === project;
     try {
-      const item = await f_loadItemDetail({ state: { project } }, drawer.id);
+      // BUG-20261203-005：详情改走带耗时观测的读取——requestMs 覆盖 fetch 发起到响应体读完
+      // （含网络投递的端到端耗时），请求 ID 取自回包 x-request-id，与服务端 perf.log 关联。
+      const detail = await i_fetchApiMeasured(`/api/item/${encodeURIComponent(drawer.id)}`, {}, project);
+      const item = detail.body;
       if (!mine()) return;
       drawer.item = item;
       // REQ-20261125-005：查看期间工作区被合回删除 → 自动切回看板目录并提示（SPEC-09 异常）。
       // 工作区字段消失必然改变详情载荷，重渲染后下方既有的 doc 重载按新数据源取看板目录内容。
       if (window.ATBActions.app.syncWorktreeOnDetail) window.ATBActions.app.syncWorktreeOnDetail(item);
       const j = JSON.stringify(item);
-      if (j === drawer.itemJson) return;
+      // BUG-20261203-005：浏览器侧耗时记录——renderMs 为数据就绪到详情渲染完成；记录只留
+      // 浏览器内存诊断入口 window.boardPerf，不上报服务端。
+      const dataReadyAt = performance.now();
+      const f_recordBoardPerfEntry = () => i_recordBoardPerf({
+        requestId: detail.requestId,
+        requestMs: detail.requestMs,
+        renderMs: performance.now() - dataReadyAt,
+      });
+      if (j === drawer.itemJson) { f_recordBoardPerfEntry(); return; }
       drawer.itemJson = j; renderDrawer();
+      f_recordBoardPerfEntry();
       if (drawer.doc) {
         const cur = drawer.doc;
         if (window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) === 'worktree' || item.docs.includes(f_backingDocOf(cur))) await loadDoc(cur, false);

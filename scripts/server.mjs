@@ -73,6 +73,8 @@ import {
   i_effectiveSelection, i_readModelConfigLayers, i_resolveInheritedModel,
   i_buildModelSnapshot, i_loadModelCatalog, i_normalizeModelSelection,
 } from './lib/codex-model-config.mjs';
+// BUG-20261203-005 诊断日志：慢请求 / 同步命令 / 服务阻塞统一记 perf.log（并终端输出）。
+import { i_beginPerfRequest, i_endPerfRequest, i_installSyncCommandLogging, i_runInRequest, i_startPerfBlockWatch } from './lib/perf-log.mjs';
 
 const HOST = process.env.ATB_HOST || '127.0.0.1';
 const cwd = liteProcess.cwd();
@@ -3747,34 +3749,57 @@ async function f_handleApi(req, res, u, pathname) {
   return f_sendJson(res, 404, { error: `未知接口：${req.method} ${pathname}` });
 }
 
+// BUG-20261203-005：诊断日志接线——/api/ 请求生成请求 ID（x-request-id 回给页面，供浏览器
+// 记录与服务端日志关联）；耗时口径为「收到请求到 handler 写完回包」（res.end 包装点，不含
+// 网络投递阶段），超阈值写 perf.log。同步命令观测与阻塞心跳在启动时装好（见文件末尾）。
 const server = liteServer.createServer(i_withBrowserTimerResource((req, res) => {
   const u = new URL(req.url, `http://${HOST}`);
   const pathname = decodeURIComponent(u.pathname);
-  Promise.resolve()
-    .then(async () => {
-      if (pathname.startsWith('/api/')) {
-        // BUG-20260907-005：跨站防护先于业务处理（含人工专属状态流转接口）
-        const guardReason = f_apiGuardReason(req);
-        if (guardReason) {
-          return f_sendJson(res, 403, { error: `已拒绝：${guardReason}。本地看板 API 仅接受同源页面或本机命令行调用。` });
-        }
-        // REQ-20261007-001：开发测试规范路由优先分派（未匹配返回 false 放行既有 handleApi）
-        if (await i_handleTestingApiRoutes(req, res, u, pathname)) return;
-        // REQ-20261107-001：测试用例引用块路由（case-source / case-run，未匹配返回 false 放行）
-        if (await i_handleCaseApiRoutes(req, res, u, pathname)) return;
-        // REQ-20261107-003：条目界面演示内嵌路由（demo-embed，未匹配返回 false 放行既有 handleApi）
-        if (i_handleDemoEmbedApiRoutes(req, res, u, pathname)) return;
-        return await f_handleApi(req, res, u, pathname);
+  const isApi = pathname.startsWith('/api/');
+  const perfRequestId = isApi ? i_beginPerfRequest(req.method, pathname) : null;
+  if (perfRequestId) {
+    res.setHeader('x-request-id', perfRequestId);
+    // handler 写完回包即计时终点：包装 end（只记一次）；状态码以写回包时的值为准。
+    const f_originalEnd = res.end.bind(res);
+    let f_perfEnded = false;
+    res.end = (...args) => {
+      if (!f_perfEnded) {
+        f_perfEnded = true;
+        i_endPerfRequest(perfRequestId, res.statusCode);
       }
-      if (req.method !== 'GET') {
-        return f_sendJson(res, 405, { error: 'method not allowed' });
+      return f_originalEnd(...args);
+    };
+  }
+  const f_dispatch = async () => {
+    if (isApi) {
+      // BUG-20260907-005：跨站防护先于业务处理（含人工专属状态流转接口）
+      const guardReason = f_apiGuardReason(req);
+      if (guardReason) {
+        return f_sendJson(res, 403, { error: `已拒绝：${guardReason}。本地看板 API 仅接受同源页面或本机命令行调用。` });
       }
-      return f_serveFile(res, pathname === '/' ? 'index.html' : pathname.slice(1));
-    })
+      // REQ-20261007-001：开发测试规范路由优先分派（未匹配返回 false 放行既有 handleApi）
+      if (await i_handleTestingApiRoutes(req, res, u, pathname)) return;
+      // REQ-20261107-001：测试用例引用块路由（case-source / case-run，未匹配返回 false 放行）
+      if (await i_handleCaseApiRoutes(req, res, u, pathname)) return;
+      // REQ-20261107-003：条目界面演示内嵌路由（demo-embed，未匹配返回 false 放行既有 handleApi）
+      if (i_handleDemoEmbedApiRoutes(req, res, u, pathname)) return;
+      return await f_handleApi(req, res, u, pathname);
+    }
+    if (req.method !== 'GET') {
+      return f_sendJson(res, 405, { error: 'method not allowed' });
+    }
+    return f_serveFile(res, pathname === '/' ? 'index.html' : pathname.slice(1));
+  };
+  // 请求上下文：处理链路上同步命令的 kind:"cmd" 记录携带本请求 ID（无请求上下文时为 null）。
+  Promise.resolve(perfRequestId ? i_runInRequest(perfRequestId, f_dispatch) : f_dispatch())
     .catch((e) => {
       f_sendJson(res, e instanceof i_AtbError ? 400 : 500, { error: e.message });
     });
 }));
+
+// BUG-20261203-005：服务启动即装好同步命令观测（覆盖全部 spawnSync 调用点）与阻塞心跳。
+i_installSyncCommandLogging();
+i_startPerfBlockWatch();
 
 function f_onListening() {
   console.log(`agent-team-board Status Board → http://${HOST}:${PORT}`);
