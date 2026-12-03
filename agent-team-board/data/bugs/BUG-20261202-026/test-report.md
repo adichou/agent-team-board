@@ -32,8 +32,14 @@ ok 2 - SC-MUTH-02 辅助模块合入不影响运行成败与后续调度
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T01:22:25.386Z · /Users/adichou/Documents/src/agent-team-board · 3d13de7df51bc1b26ff604e94b4d1e82fd55f766 · `node --test --test-name-pattern ^(?:SC-MUTH-01 无用例辅助模块不判稳定跑绿不提单|SC-MUTH-02 辅助模块合入不影响运行成败与后续调度)$ scripts/tests/ui/tasks/cron-mutation-helper-file-bug-20261202-026.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MUTH-01 无用例辅助模块不判稳定跑绿不提单
+ok 2 - SC-MUTH-02 辅助模块合入不影响运行成败与后续调度
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-026/1796260704937-8becdc69`。
