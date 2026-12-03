@@ -34,8 +34,16 @@ ok 4 - SC-AF-04 英文界面加载答案按钮文案同步
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T15:38:49.135Z · /Users/adichou/Documents/src/agent-team-board · 0fa6841addc0c8f0dc261482541907df56fd92e7 · `node --test --test-name-pattern ^(?:SC-AF-01 复制提示词包含写入问题文件指令与绝对路径|SC-AF-02 加载答案按钮回填文件答复且不落盘|SC-AF-04 英文界面加载答案按钮文案同步|SC-AF-03 问题文件缺失时反馈明确且表单不变)$ scripts/tests/ui/tasks/confirm-answer-file-req-20261203-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-AF-01 复制提示词包含写入问题文件指令与绝对路径
+ok 2 - SC-AF-02 加载答案按钮回填文件答复且不落盘
+ok 3 - SC-AF-03 问题文件缺失时反馈明确且表单不变
+ok 4 - SC-AF-04 英文界面加载答案按钮文案同步
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261203-004/1796312196176-c8369654`。
