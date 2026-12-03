@@ -6361,11 +6361,24 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     // 新报告摘要行计数取逐笔数据（每笔提交里的每个文件各算一次），与弹层文件行状态标记同源；
     // 旧报告沿用聚合计数（公开接口行按接口数）
     const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs'].map((k) => [k, f_timelineSplit(k).items])) : null;
+    // BUG-20261203-009：测试行同时说清两件事——文件数（标明「文件」口径）与本单登记用例总数，
+    // 单位用文字标明，不再让读者把文件数误读成用例数（人工确认措辞，批次 RFB-20261203-143）：
+    // - 基线可用或旧报告（无 testBaseline 字段）：文件计数沿用逐笔/聚合同源口径，前缀「文件」；
+    //   登记用例总数可靠（落盘 testCases.total 非 null，与覆盖率块「用例总数」同一次读取）时追加
+    //   「已登记用例共 T 条」，取不到时省略、不用 0 冒充；
+    // - 缺开发基线（testBaseline.state 非 ok）：Git 逐笔文件数没有开发归属口径、容易误读成开发
+    //   新增，不再显示计数数字，改显示「缺少开发基线，无法统计」，登记用例总数照常展示。
+    const f_testsSummary = (p) => {
+      const base = p.testBaseline;
+      const fileCounts = (!base || base.state === 'ok')
+        ? `文件${timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(p.tests)}`
+        : '缺少开发基线，无法统计';
+      const total = p.testCases && p.testCases.total;
+      return total != null ? `${fileCounts} · 已登记用例共 ${total} 条` : fileCounts;
+    };
     const rows = [
       { ...f_cat('配置变更', timeline ? f_statusSummary(perCommit.config) : f_statusSummary(configItems), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
-      // BUG-20261202-033：测试行与其他三行同模板——只显示 新增/修改/删除 文件计数，不再追加
-      //（按文件）、用例总数、AI 开发后变更等口径段（用例口径数据仍在落盘报告里，数据层不动）
-      { ...f_cat('测试用例变更', timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(payload.tests), []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), notices: f_testsNotices(payload) },
+      { ...f_cat('测试用例变更', f_testsSummary(payload), []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), notices: f_testsNotices(payload) },
       { ...f_cat('公开接口变更', timeline ? f_statusSummary(perCommit.api) : `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_splitOf('api', f_apiSplit(payload.api)) },
       // 需求说明文档变更（REQ-20261201-002 第四分类）：条目 README 等规格文档的逐笔变更；
       // 旧报告无 docs 数据不补空行
