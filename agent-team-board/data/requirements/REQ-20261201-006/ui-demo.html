@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261201-006 界面演示 — API 接口文档块（文档与翻译页）</title>
+<style>
+  /* 深浅色跟随系统；全部内联，无外网依赖。 */
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e2e5ea; --text: #1f2329; --muted: #6b7280;
+    --accent: #2563eb; --accent-weak: #e8f0fe; --ok: #16a34a; --ok-weak: #e7f6ec;
+    --warn: #d97706; --warn-weak: #fdf3e3; --err: #dc2626; --err-weak: #fdeaea;
+    --code-bg: #f0f2f5; --chip-border: #d3d7de;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17191d; --card: #212429; --line: #34383f; --text: #e8eaed; --muted: #9aa1aa;
+      --accent: #6ea8fe; --accent-weak: #24344d; --ok: #4ade80; --ok-weak: #1d3527;
+      --warn: #fbbf24; --warn-weak: #3a2d14; --err: #f87171; --err-weak: #402020;
+      --code-bg: #2a2e34; --chip-border: #454a52;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+         font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .page-note { color: var(--muted); margin: 0 0 16px; }
+  /* 世界切换（演示用，真实页面没有） */
+  .world { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+  .world button { border: 1px solid var(--chip-border); background: var(--card); color: var(--text);
+                  border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .world button.on { background: var(--accent-weak); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .world .hint { color: var(--muted); font-size: 12px; }
+
+  /* —— 以下模拟「文档与翻译」页内区域 —— */
+  .pane { max-width: 860px; }
+  .fake-docs { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 14px; color: var(--muted); margin-bottom: 14px; }
+  section.api { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .api-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .api-title { font-weight: 700; }
+  .api-detect { color: var(--muted); }
+  .api-count { margin-left: auto; border: 1px solid var(--warn); color: var(--warn); border-radius: 999px; padding: 1px 10px; font-size: 12px; }
+  .api-count.zero { border-color: var(--ok); color: var(--ok); }
+  .api-status { width: 100%; margin: 6px 0 2px; color: var(--muted); font-size: 13px; }
+  .api-status.err { color: var(--err); }
+  .api-rows { margin: 8px 0; }
+  .api-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .api-row code { background: var(--code-bg); border-radius: 6px; padding: 1px 8px; }
+  .chip { border: 1px solid var(--chip-border); border-radius: 999px; padding: 1px 10px; font-size: 12px; color: var(--muted); }
+  .chip.js { border-color: var(--accent); color: var(--accent); }
+  .chip.bin { border-color: var(--ok); color: var(--ok); }
+  .chip.warn { border-color: var(--warn); color: var(--warn); }
+  .chip.err { border-color: var(--err); color: var(--err); }
+  .chip.ok { border-color: var(--ok); color: var(--ok); }
+  details.preview { margin-left: auto; }
+  details.preview summary { cursor: pointer; color: var(--accent); }
+  details.preview pre { background: var(--code-bg); border-radius: 8px; padding: 10px 12px; max-width: 620px;
+                        overflow: auto; font-size: 12px; line-height: 1.5; }
+  .api-issues { margin: 8px 0; }
+  .issue { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+  .issue-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .issue .sym { font-weight: 600; }
+  .issue .file { color: var(--muted); font-size: 12px; }
+  .issue-note { color: var(--muted); margin: 4px 0; }
+  .issue-plan { background: var(--code-bg); border-radius: 6px; padding: 6px 10px; font-size: 12px; white-space: pre-wrap; }
+  .issue .acts { margin-top: 6px; display: flex; gap: 8px; align-items: center; }
+  .acts .state { color: var(--muted); }
+  button.act { border: 1px solid var(--chip-border); background: var(--card); color: var(--text); border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+  button.act.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.act:disabled { opacity: .45; cursor: not-allowed; }
+  .api-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .promptbox { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .promptbox summary { cursor: pointer; padding: 8px 12px; color: var(--muted); }
+  .promptbox textarea { width: 100%; min-height: 120px; border: 0; border-top: 1px solid var(--line);
+                        background: var(--code-bg); color: var(--text); padding: 10px 12px; font: 12px/1.5 ui-monospace, monospace; }
+  .empty { color: var(--muted); padding: 8px 0 2px; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--card);
+           border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px; box-shadow: 0 4px 16px rgba(0,0,0,.15);
+           opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <h1>「API 接口文档」块 — 界面演示（REQ-20261201-006）</h1>
+  <p class="page-note">演示「文档与翻译」页新增的 API 接口文档块。上方虚线区域是页面既有内容（发布文档列表、技能文档块），本演示只做占位。</p>
+
+  <!-- 演示专用：切换四种检测世界 -->
+  <div class="world" role="group" aria-label="演示场景切换">
+    <button data-world="both" class="on">正常：检测到 export + bin</button>
+    <button data-world="binonly">仅 bin（含 help 失败）</button>
+    <button data-world="none">未检测到子目录</button>
+    <button data-world="nonode">非 Node 项目</button>
+    <span class="hint">正常场景内可逐步点按钮体验：查漏补缺 → 确认差异 → 改稿 → 定稿</span>
+  </div>
+
+  <div class="pane">
+    <div class="fake-docs">（占位）发布文档文件列表：README.md / CHANGELOG.md / FEATURES.md / AGENTS.md …（语言页签、审核状态为页面既有内容，本单不改其布局）</div>
+    <div class="fake-docs">（占位）技能及配套文档块（REQ-20261201-007 已实现）</div>
+
+    <section class="api" aria-label="API 接口文档">
+      <div class="api-head">
+        <span class="api-title">API 接口文档</span>
+        <span class="api-detect" id="detect"></span>
+        <span class="api-count" id="count"></span>
+      </div>
+      <div class="api-status" id="status"></div>
+      <div class="api-rows" id="rows"></div>
+      <div class="api-issues" id="issues"></div>
+      <div class="api-foot" id="foot"></div>
+      <details class="promptbox" id="promptbox" hidden>
+        <summary id="promptTitle">AI 查漏补缺提示词（已复制到剪贴板，交给 AI Agent 执行）</summary>
+        <textarea readonly id="promptText"></textarea>
+      </details>
+    </section>
+  </div>
+  <div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* 状态机演示：world = both | binonly | none | nonode
+ * phase = idle(初稿未生成) → running(对比中) → done(已收尾) → decided(全部决断) → finalized(已定稿)
+ * interrupted = AI 中断态叠加（重试回到 running） */
+var world = 'both', phase = 'idle', interrupted = false;
+var issues = [
+  { idx: 0, file: 'API-export.md', type: '缺失', symbol: 'i_verifySpecMapping', note: '入参 readme、cases 未写明', plan: '补：| readme | String | — | 待核对文档清单 |', decision: null },
+  { idx: 1, file: 'API-export.md', type: '缺失', symbol: 'i_readAnalysisDocumentsAt', note: '整个函数未收录', plan: '补一节：读取条目分析文档（README / design / test-cases）', decision: null },
+  { idx: 2, file: 'API-export.md', type: '多余', symbol: 'i_oldEntry', note: '代码里已删除', plan: '删掉该条目整节', decision: null }
+];
+var binHelpFail = true; // 仅 bin 场景演示一条命令 help 失败的标注
+
+function $(id) { return document.getElementById(id); }
+function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2200); }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+var PROMPT = [
+  '你是 API 文档核对人员，以子代理身份完成版本 BLD-20261201-001 的 API 文档查漏补缺。',
+  '初稿：…/runtime/builds/versions/BLD-20261201-001/api-docs/API-export.md',
+  '比对范围：scripts/lib/*.mjs 入口文件；bin 命令：atb',
+  '回执：atb apidocs issue <执行编号> --file <API-export.md|API-bin.md> --type <缺失|多余> --symbol "<接口名>" --new "<修改方案>" --note "<说明>"',
+  '收尾：atb apidocs done <执行编号> --summary "<要点>"',
+  '约束：只读对比：不改初稿、不改源码、不提交任何文件。'
+].join('\n');
+
+function stateChip(issue) {
+  if (issue.decision === 'accepted') return '<span class="chip ok">已接受</span>';
+  if (issue.decision === 'rejected') return '<span class="chip">已拒绝</span>';
+  return '';
+}
+
+function render() {
+  var rowsEl = $('rows'), issuesEl = $('issues'), footEl = $('foot');
+  var detect = $('detect'), count = $('count'), status = $('status');
+  footEl.innerHTML = ''; issuesEl.innerHTML = ''; rowsEl.innerHTML = '';
+  $('promptbox').hidden = true;
+
+  if (world === 'nonode') {
+    detect.textContent = '非 Node 项目，不做接口文档检测';
+    count.hidden = true; status.textContent = '';
+    rowsEl.innerHTML = '<div class="empty">项目根没有 package.json：跳过接口文档检测，其余发布文档流程不受影响。</div>';
+    return;
+  }
+  if (world === 'none') {
+    detect.textContent = '未检测到 scripts/tests/export 与 scripts/tests/bin';
+    count.hidden = true; status.textContent = '';
+    rowsEl.innerHTML = '<div class="empty">不生成接口文档，不报错。</div>';
+    return;
+  }
+
+  var hasExport = (world === 'both');
+  var hasBin = true;
+  detect.textContent = hasExport ? '检测到 JS 接口与命令行接口' : '检测到命令行接口';
+  count.hidden = false;
+
+  var rowHtml = '';
+  if (hasExport) rowHtml += apiRow('API-export.md', 'js', 'JS 接口');
+  rowHtml += apiRow('API-bin.md', 'bin', '命令行');
+  rowsEl.innerHTML = rowHtml;
+
+  // 计数与状态行
+  var pending = issues.filter(function (x) { return !x.decision; }).length;
+  count.textContent = pending ? '待确认 ' + pending + ' 处' : '待确认 0 处';
+  count.className = 'api-count' + (pending ? '' : ' zero');
+  if (interrupted) {
+    status.className = 'api-status err';
+    status.textContent = 'API 文档查漏补缺中断：读取入口文件失败——已回执的差异保留，可重试新一轮。';
+  } else if (phase === 'running') {
+    status.className = 'api-status';
+    status.textContent = 'API 文档查漏补缺进行中 · 已回执 3 条差异';
+  } else if (phase === 'done') {
+    status.className = 'api-status';
+    status.textContent = 'API 文档查漏补缺已完成';
+  } else if (phase === 'decided') {
+    status.className = 'api-status';
+    status.textContent = '差异已全部确认' + (hasAccepted() ? '，请让 AI 按方案改初稿，完成后定稿' : '，没有需要改稿的内容，可直接定稿');
+  } else if (phase === 'finalized') {
+    status.className = 'api-status';
+    status.textContent = '接口文档已加入发布文档，随发布文档一起审核与合并。';
+  } else {
+    status.className = 'api-status';
+    status.textContent = '尚未生成初稿：点「AI 查漏补缺」生成初稿并开始对比。';
+  }
+
+  // 差异卡
+  if (issues.length && (phase === 'running' || phase === 'done' || phase === 'decided')) {
+    issuesEl.innerHTML = issues.map(function (x) {
+      return '<div class="issue"><div class="issue-head">'
+        + '<span class="chip ' + (x.type === '缺失' ? 'warn' : 'err') + '">' + x.type + '</span>'
+        + '<span class="sym">' + esc(x.symbol) + '</span>'
+        + '<span class="file">' + x.file + '</span>'
+        + stateChip(x)
+        + '</div><div class="issue-note">' + esc(x.note) + '</div>'
+        + '<div class="issue-plan">' + esc(x.plan) + '</div>'
+        + (x.decision ? '' : '<div class="acts"><button class="act primary" data-acc="' + x.idx + '"' + (phase === 'done' ? '' : ' disabled') + '>接受</button>'
+          + '<button class="act" data-rej="' + x.idx + '"' + (phase === 'done' ? '' : ' disabled') + '>拒绝</button>'
+          + '<span class="state">接受 / 拒绝只是记录方案，不改文件</span></div>')
+        + '</div>';
+    }).join('');
+  }
+
+  // 底部按钮
+  var btns = '';
+  if (phase === 'idle' && !interrupted) btns += '<button class="act primary" id="bStart">AI 查漏补缺</button>';
+  if (interrupted) btns += '<button class="act primary" id="bRetry">重试 AI 查漏补缺</button>';
+  if (phase === 'done' && pending) btns += '<button class="act" id="bAll">全部采纳建议</button>';
+  if (phase === 'decided' && hasAccepted()) btns += '<button class="act primary" id="bDraftPrompt">生成改稿提示词</button>';
+  if (phase === 'decided' || phase === 'done') btns += '<button class="act primary" id="bFinal">定稿并加入发布文档</button>';
+  footEl.innerHTML = btns;
+  wire();
+}
+
+function hasAccepted() { return issues.some(function (x) { return x.decision === 'accepted'; }); }
+
+function apiRow(file, chipCls, chipText) {
+  var st;
+  if (phase === 'idle') st = '初稿未生成';
+  else if (phase === 'running') st = '对比中';
+  else if (phase === 'done') { var mine = issues.filter(function (x) { return x.file === file; });
+    st = mine.length ? '有 ' + mine.filter(function (x) { return !x.decision; }).length + ' 处待确认' : '无差异'; }
+  else if (phase === 'decided') st = file === 'API-export.md' ? '已确认 3 处' : '无差异';
+  else st = '已加入发布文档';
+  var preview = '';
+  if (phase !== 'idle' && file === 'API-bin.md' && world === 'binonly' && binHelpFail) {
+    preview = '<details class="preview"><summary>预览初稿</summary><pre>## atb\n用法：atb …\n参数：…\n> 未获取到 help（config 子命令 --help 退出码 1）：已标注，不影响其他命令。\n</pre></details>';
+  } else if (phase !== 'idle') {
+    preview = '<details class="preview"><summary>预览初稿</summary><pre>' + esc(file) + ' 初稿全文…（版本运行目录，不进 Git）</pre></details>';
+  }
+  return '<div class="api-row"><code>' + file + '</code><span class="chip ' + chipCls + '">' + chipText + '</span>'
+    + '<span class="chip">' + st + '</span>' + preview + '</div>';
+}
+
+function wire() {
+  var b;
+  b = $('bStart'); if (b) b.onclick = function () { interrupted = false; phase = 'running'; render(); showPrompt('AI 查漏补缺提示词（已复制到剪贴板，交给 AI Agent 执行）'); };
+  b = $('bRetry'); if (b) b.onclick = function () { interrupted = false; phase = 'running'; issues.forEach(function (x) { x.decision = null; }); render(); toast('已重试：新一轮覆盖旧结论'); };
+  b = $('bAll'); if (b) b.onclick = function () { issues.forEach(function (x) { if (!x.decision) x.decision = 'accepted'; }); phase = 'decided'; render(); };
+  b = $('bDraftPrompt'); if (b) b.onclick = function () { showPrompt('API 文档改稿提示词（含已确认的修改方案清单；约束：只改初稿，不改源码、不提交）'); };
+  b = $('bFinal'); if (b) b.onclick = function () { phase = 'finalized'; render(); toast('已加入发布文档：API-export.md、API-bin.md 进入文件列表（含语言变体）'); };
+  document.querySelectorAll('[data-acc]').forEach(function (el) { el.onclick = function () { issues[+el.dataset.acc].decision = 'accepted'; render(); }; });
+  document.querySelectorAll('[data-rej]').forEach(function (el) { el.onclick = function () { issues[+el.dataset.rej].decision = 'rejected'; render(); }; });
+}
+
+function showPrompt(title) {
+  $('promptTitle').textContent = title;
+  $('promptText').value = PROMPT;
+  $('promptbox').hidden = false;
+}
+
+document.querySelectorAll('.world button').forEach(function (btn) {
+  btn.onclick = function () {
+    document.querySelectorAll('.world button').forEach(function (x) { x.classList.remove('on'); });
+    btn.classList.add('on');
+    world = btn.dataset.world; phase = 'idle'; interrupted = false;
+    issues.forEach(function (x) { x.decision = null; });
+    render();
+  };
+});
+
+// 演示中断态入口：连点标题 3 次切换（避免多一个常驻按钮）
+var hits = 0;
+document.querySelector('.api-title').onclick = function () { if (++hits >= 3) { hits = 0; interrupted = !interrupted; render(); toast(interrupted ? '演示：AI 中断态' : '演示：恢复'); } };
+
+render();
+</script>
+</body>
+</html>
