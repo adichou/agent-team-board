@@ -46,8 +46,28 @@ ok 2 - SC-CRONFOOT2-02 切换英文后底部说明分五行同步更新
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-03T12:47:04.986Z · /Users/adichou/Documents/src/agent-team-board · f4de343d88c7922eb083fe94c6060655b31c1a73 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-03T12:47:05.727Z · /Users/adichou/Documents/src/agent-team-board · f4de343d88c7922eb083fe94c6060655b31c1a73 · `node --test --test-name-pattern ^(?:SC-MU-01 新运行不再执行变异测试|SC-MU-02 历史变异记录只读保留且新运行无变异内容|SC-CV-01 首次运行采集覆盖率并说明暂无比较基准|SC-CV-02 覆盖率低于基准时告警|SC-CV-03 覆盖率与基准持平不算下降|SC-CV-04 基准选取跳过失败运行与无覆盖率运行|SC-CV-05 未采集到覆盖率时如实说明|SC-DU-01 用例超过 2 秒时告警|SC-DU-02 用例均不超 2 秒时不告警)$ scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CV-01 首次运行采集覆盖率并说明暂无比较基准
+ok 2 - SC-CV-02 覆盖率低于基准时告警
+ok 3 - SC-CV-03 覆盖率与基准持平不算下降
+ok 4 - SC-CV-04 基准选取跳过失败运行与无覆盖率运行
+ok 5 - SC-CV-05 未采集到覆盖率时如实说明
+ok 6 - SC-DU-01 用例超过 2 秒时告警
+ok 7 - SC-DU-02 用例均不超 2 秒时不告警
+ok 8 - SC-MU-01 新运行不再执行变异测试
+ok 9 - SC-MU-02 历史变异记录只读保留且新运行无变异内容
+````
+
+- 2026-12-03T12:47:08.212Z · /Users/adichou/Documents/src/agent-team-board · f4de343d88c7922eb083fe94c6060655b31c1a73 · `node --test --test-name-pattern ^(?:SC-CRONFOOT2-01 有任务时底部说明分五行讲清提 Bug 条件|SC-CRONFOOT2-02 切换英文后底部说明分五行同步更新)$ scripts/tests/ui/tasks/cron-footer-bug-20261201-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CRONFOOT2-01 有任务时底部说明分五行讲清提 Bug 条件
+ok 2 - SC-CRONFOOT2-02 切换英文后底部说明分五行同步更新
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261203-003/1796301955949-d15d4e6d`。
