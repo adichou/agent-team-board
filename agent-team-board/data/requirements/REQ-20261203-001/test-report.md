@@ -35,8 +35,17 @@ ok 5 - SC-TR-05 显式运行整个文件按类型选择 python3
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T12:02:54.350Z · /Users/adichou/Documents/src/agent-team-board · e0ba8f16bc274d2921366dc9463a22ba248eec87 · `node --test --test-name-pattern ^(?:SC-TR-03 项目声明的测试运行器设置保存后原样读回|SC-TR-01 声明目录下 Python 用例按 python3 复验并识别进度|SC-TR-02 未知类型文件跳过并说明且不判失败|SC-TR-04 Python 脚本点单用例明确提示不支持且不执行命令|SC-TR-05 显式运行整个文件按类型选择 python3)$ scripts/tests/ui/tasks/test-runner-selection-req-20261203-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-TR-01 声明目录下 Python 用例按 python3 复验并识别进度
+ok 2 - SC-TR-02 未知类型文件跳过并说明且不判失败
+ok 3 - SC-TR-03 项目声明的测试运行器设置保存后原样读回
+ok 4 - SC-TR-04 Python 脚本点单用例明确提示不支持且不执行命令
+ok 5 - SC-TR-05 显式运行整个文件按类型选择 python3
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261203-001/1796299297684-e7a49481`。
