@@ -32,8 +32,14 @@ ok 2 - SC-FG-02 夹具文件不影响同窗口真实用例核验
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T01:24:00.557Z · /Users/adichou/Documents/src/agent-team-board · 31a253107b8dc70ec6b2639c06450b3503279a26 · `node --test --test-name-pattern ^(?:SC-FG-01 无用例夹具文件不得判稳定跑绿提 Bug|SC-FG-02 夹具文件不影响同窗口真实用例核验)$ scripts/tests/ui/tasks/cron-mutation-fixture-bug-20261202-027.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-FG-01 无用例夹具文件不得判稳定跑绿提 Bug
+ok 2 - SC-FG-02 夹具文件不影响同窗口真实用例核验
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-027/1796260834132-f458994f`。
