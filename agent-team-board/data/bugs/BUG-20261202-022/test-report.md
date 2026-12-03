@@ -33,8 +33,15 @@ ok 3 - SC-BUG22-03 引入来源按窗口合入提交归属
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T01:20:02.618Z · /Users/adichou/Documents/src/agent-team-board · 82fde1e4cf1c5b971118f1767693c4bf115223cb · `node --test --test-name-pattern ^(?:SC-BUG22-01 跑绿清单只记当日合入用例不混入窗口外存量用例|SC-BUG22-02 提单逐条覆盖当日合入且跑绿的用例|SC-BUG22-03 引入来源按窗口合入提交归属)$ scripts/tests/ui/tasks/cron-mutation-green-scope-bug-20261202-022.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG22-01 跑绿清单只记当日合入用例不混入窗口外存量用例
+ok 2 - SC-BUG22-02 提单逐条覆盖当日合入且跑绿的用例
+ok 3 - SC-BUG22-03 引入来源按窗口合入提交归属
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-022/1796260445548-1066b31c`。
