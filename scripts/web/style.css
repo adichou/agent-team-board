@@ -4377,6 +4377,8 @@ dl.bld-beta-facts dd { margin: 0; }
 /* 行内非外部接口/测试专用标注：warn 色徽标显著高亮（pre 行内随文字排布，深浅色随系统） */
 .case-tips .case-tips-flag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 4px; background: rgba(220, 38, 38, 0.14); color: var(--warn); font-weight: 600; }
 .case-tips .case-tips-actions { display: flex; align-items: center; gap: 8px; }
+/* BUG-20261203-002 标题行的逐文件复制入口：紧凑纯图标（同工作区路径旁的 .wt-copy），与关闭按钮同行居中 */
+.case-tips .case-tips-head [data-split-copy] { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 4px; }
 /* 配置变更弹层左右两栏：左统计（分组文件清单，可点选）右详情（选中文件行级增删）——
    左栏独立滚动，点选底色同 .icon-btn hover 口径（深浅色随系统）；弹层加宽加高且尺寸恒定
    （定高 72vh，不随右栏内容增减变化，内容多时内部滚动），左栏 1/3 右栏 2/3 */

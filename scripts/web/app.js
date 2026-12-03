@@ -6455,8 +6455,14 @@ function f_openDevChangesTips(row) {
       ? row.groups.map((g) => `<div class="case-tips-sec"><span>${f_esc(g.title)}<span class="case-tips-count ${f_groupTone(g.title)}">（${g.lines.length}）</span></span><button type="button" class="btn small" data-tips-copy="${f_esc(g.title)}">复制</button></div><pre class="case-tips-pre">${f_decorate(f_esc(g.lines.join('\n'))) || '（无）'}</pre>`).join('')
       : `<pre class="case-tips-pre">${f_esc(row.lines.join('\n'))}</pre>`}`;
   }
+  // BUG-20261203-002：两栏逐文件详情的「复制」从右栏移到标题行——关闭按钮左侧的纯图标按钮
+  // （外观 / 悬停 / 键盘焦点沿用 .icon-btn，图标同工作区路径旁的复制入口）；分类下没有文件时不显示
+  const f_copyIcon = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M2 11V2h9"/></svg>';
+  const splitCopyBtn = row.split && row.split.items.length
+    ? `<button type="button" class="icon-btn" data-split-copy title="复制" aria-label="复制">${f_copyIcon}</button>`
+    : '';
   const headHtml = (row.groups || row.split)
-    ? `<span>${f_esc(row.label)} · 变更明细</span><button type="button" class="icon-btn close" title="关闭" aria-label="关闭">✕</button>`
+    ? `<span>${f_esc(row.label)} · 变更明细</span><span class="case-tips-actions">${splitCopyBtn}<button type="button" class="icon-btn close" title="关闭" aria-label="关闭">✕</button></span>`
     : `<span>${f_esc(row.label)} · 变更明细</span><span class="case-tips-actions"><button type="button" class="btn small" data-tips-copy>复制内容</button><button type="button" class="icon-btn close" title="关闭" aria-label="关闭">✕</button></span>`;
   overlay.innerHTML = `<div class="modal case-tips${row.split ? ' case-tips-wide' : ''}" role="dialog" aria-modal="true">
     <div class="confirm-title case-tips-head">${headHtml}</div>
@@ -6466,36 +6472,41 @@ function f_openDevChangesTips(row) {
   overlay.querySelector('.close').addEventListener('click', () => overlay.remove());
   if (row.split) {
     // 右栏详情渲染：选中项的 dv 行（add 绿 / del 红 / note 灰注，配置行级增删与依赖版本/区块
-    // 同构），头部带单项「复制」
+    // 同构）。BUG-20261203-002：单项「复制」移到弹层标题行，这里只记录当前选中项
     const detailHost = overlay.querySelector('[data-split-detail]');
+    let currentItem = null;
     const f_renderDetail = (i) => {
       const it = row.split.items[i];
+      currentItem = it || null;
       if (!it) { detailHost.innerHTML = '<p class="muted">左侧暂无变更项</p>'; return; }
       // 区域分框（REQ-20261125-002）：regions 声明时右栏按区域渲染（每框 role=region +
       // 区域标题，末框占满剩余高度）；无区域数据的条目（配置 / 接口 / 旧报告）沿用单一清单。
       // BUG-20261203-001 EXPECT-01：测试文件逐笔详情右栏直接从代码差异开始——移除顶部文件
-      // 摘要（文件名 / 计数 / 提交标注，左栏已有）与「用例明细」名单区；复制入口保留、与代码
-      // 区同栏；配置等其余区域条目沿用既有渲染。
+      // 摘要（文件名 / 计数 / 提交标注，左栏已有）与「用例明细」名单区；配置等其余区域条目沿用
+      // 既有渲染。BUG-20261203-002：复制入口移到标题行后，测试详情不再输出头部行
       const isCaseDetail = it.regions && it.regions.some((rg) => rg.title === '用例明细');
       const renderRegions = isCaseDetail ? it.regions.filter((rg) => rg.title !== '用例明细') : it.regions;
       const body = renderRegions && renderRegions.length
         ? renderRegions.map((rg) => `<section class="case-tips-region" role="region" aria-label="${f_esc(rg.title)}"><div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(rg.title)}</span>${rg.countsHtml ? `<span class="muted"> ${rg.countsHtml}</span>` : ''}</div><div class="case-tips-pre case-tips-dv">${f_dvRows(rg.rows) || `<div class="dv-line note">${f_esc('（无）')}</div>`}</div></section>`).join('')
         : `<div class="case-tips-pre case-tips-dv">${f_dvRows(it.rows) || `<div class="dv-line note">${f_esc(it.emptyNote || '（无行级变更）')}</div>`}</div>`;
-      // 逐笔条目的右栏头部带这笔提交的短编号与主题（REQ-20261201-002）；测试详情按本单移除
+      // 逐笔条目的右栏头部带这笔提交的短编号与主题（REQ-20261201-002）；测试详情不输出头部
       const commitNote = it.commitShort && !isCaseDetail ? f_commitNoteOf(it) : '';
       const headHtml = isCaseDetail
-        ? '<button type="button" class="btn small" data-split-copy>复制</button>'
-        : `<span class="case-tips-file-title">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span>${commitNote}</span><button type="button" class="btn small" data-split-copy>复制</button>`;
-      detailHost.innerHTML = `<div class="case-tips-sec">${headHtml}</div>${body}`;
-      detailHost.querySelector('[data-split-copy]')?.addEventListener('click', async () => {
-        // 复制（REQ-20261125-002）：区域条目按界面顺序各带区域标题，文字顺序与界面一致
-        const text = it.regions && it.regions.length
-          ? [it.copyTitle, ...it.regions.flatMap((rg) => [`【${rg.title}】`, ...rg.rows.map(f_copyLineOf)])].join('\n')
-          : [it.copyTitle, ...it.copyLines].join('\n');
-        const ok = await f_copyPlain(text);
-        f_toast(ok ? '已复制，可粘贴给 Agent 进一步处理' : '复制失败', !ok);
-      });
+        ? ''
+        : `<div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span>${commitNote}</span></div>`;
+      detailHost.innerHTML = `${headHtml}${body}`;
     };
+    // BUG-20261203-002：标题行复制按钮只创建一次，点它复制当前所选文件
+    overlay.querySelector('.case-tips-head [data-split-copy]')?.addEventListener('click', async () => {
+      const it = currentItem;
+      if (!it) return;
+      // 复制（REQ-20261125-002）：区域条目按界面顺序各带区域标题，文字顺序与界面一致
+      const text = it.regions && it.regions.length
+        ? [it.copyTitle, ...it.regions.flatMap((rg) => [`【${rg.title}】`, ...rg.rows.map(f_copyLineOf)])].join('\n')
+        : [it.copyTitle, ...it.copyLines].join('\n');
+      const ok = await f_copyPlain(text);
+      f_toast(ok ? '已复制，可粘贴给 Agent 进一步处理' : '复制失败', !ok);
+    });
     const files = [...overlay.querySelectorAll('[data-split-file]')];
     const commitBoxes = [...overlay.querySelectorAll('[data-split-commit]')];
     // 私有：展开 / 收起一笔提交（逐笔左栏）：同步 data-open、aria-expanded、箭头与正文显隐
