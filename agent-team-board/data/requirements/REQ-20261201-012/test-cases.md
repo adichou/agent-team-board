@@ -4,7 +4,7 @@
 
 ## 用例统计
 
-本单一共登记 15 条新行为用例（SC-01～SC-15），全部是真实黑盒用例。SC-01～SC-10 在首轮分析时登记、当时为红灯；SC-11～SC-15 是开发核查后补写的「终止本轮」专用用例（见「待补用例」），当前为红灯且暴露出实现与规格不符。规格共 26 项（含父项与子项），其中 17 项有专用用例，9 项没有专用用例、复用已登记的用例引用或由既有绿灯用例间接覆盖（见各规格条目下的说明与「待补用例」）。
+本单一共登记 20 条新行为用例（SC-01～SC-20），全部是真实黑盒用例。SC-01～SC-10 在首轮分析时登记、当时为红灯；SC-11～SC-15 是开发核查后补写的「终止本轮」专用用例（见「待补用例」），登记时为红灯并暴露出实现与规格不符，r3 开发修正实现后转绿；SC-16～SC-20 是第三轮分析补写的回归用例，守住「与批次无关的登记条目、初始化看板入口照常可用」（见下方「第三轮分析：登记与初始化入口回归」），当前为红灯，原因是开发提交里的一处真实回归。红绿情况：SC-01～SC-15 按 r3 复核记录为绿灯（见「运行命令与当前结果」），SC-16～SC-20 当前红灯。规格共 27 项（含父项与子项），其中 18 项有专用用例，9 项没有专用用例、复用已登记的用例引用或由既有绿灯用例间接覆盖（见各规格条目下的说明与「待补用例」）。
 
 | 维度 | 用例 | 数量 | 文件 |
 | --- | --- | --- | --- |
@@ -14,9 +14,13 @@
 | 终止本轮——命令行（SPEC-03-4） | SC-11、SC-12 | 2 | scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs |
 | 面板 loop 视图（SPEC-06-2） | SC-10 | 1 | scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs |
 | 终止本轮——面板二次确认与再开一轮（SPEC-03-4） | SC-13、SC-14、SC-15 | 3 | scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs |
+| 与批次无关的既有入口——命令行（SPEC-05-2） | SC-16、SC-17、SC-18 | 3 | scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs |
+| 与批次无关的既有入口——页面（SPEC-05-2） | SC-19、SC-20 | 2 | scripts/tests/ui/requirements/new-form-entry-req-20261201-012.test.mjs |
 | 定时任务避让（SPEC-09）、合回互斥（SPEC-10）、存量数据（SPEC-11） | 无专用用例 | 0 | 见各条目说明 |
 
 **用例影响（人工已确认下线条目依赖）**：SC-04 保留 B 已计划、A 未验收与存量 dependsOn 装配。scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs 的原 test_SC_04_只剩依赖未验收条目时返回_stop_blocked 改为 test_SC_04_存量依赖不阻止领取，预期领取 B 并写入对应运行记录。随 SPEC-01 验证。执行 node --test --test-name-pattern=SC-04 scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs。
+
+**用例影响（第三轮分析新增，2026-12-04）**：新增 SC-16～SC-20 五条回归用例，对应新增子规格 SPEC-05-2；SC-01～SC-15 未改动。既有用例本轮未删改，但实测有 9 个既有测试文件变红，其中 5 个确认完全由这次回归造成，其余 4 个的归因见下方「第三轮分析：登记与初始化入口回归」。
 
 ### 待补用例（2026-12-03 开发核查后登记，条目退回已计划后由 AI 分析补写）
 
@@ -55,6 +59,7 @@
 - `node --test scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`：4 例全部通过（r3 修正后 SC-13、SC-14、SC-15 由红转绿）。
 - `node --test scripts/tests/ui/i18n/i18n-wiring.test.mjs`：4 例通过（面板文案改动后的 i18n 接线回归，r3 复跑）。
 - （第二轮分析，run-20261203-231318-c636）补写的 SC-11、SC-12（命令行）与 SC-13、SC-14、SC-15（面板）实测为有效红灯，暴露的出入见下表；r3 开发按用例修正实现后全部转绿，用例本身未改动。
+- （第三轮分析，run-20261203-235513-b5b8）新登记的 SC-16、SC-17、SC-18（`node --test scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs`，退出码 1，3/3 红）与 SC-19、SC-20（`node --test scripts/tests/ui/requirements/new-form-entry-req-20261201-012.test.mjs`，退出码 1，2/2 红）实测为有效断言红灯，原因与原始输出见「第三轮分析：登记与初始化入口回归」；两个新文件 lint 0 错误 0 警告。
 
 ### 第二轮分析：终止本轮实测结果（run-20261203-231318-c636）
 
@@ -70,14 +75,76 @@
 
 读代码看到的可能原因（供开发定位，未逐条实测验证）：`scripts/atb.mjs` 的 `loop next` 一进来先调用 `i_loopReset` 清掉终止标记，所以终止标记永远到不了 `i_loopNext`；面板的 `POST /api/batch/create` 在终止且无在途时会先判「没有可领条目」而拒绝；面板「启动新一轮」按钮只在队列已空时出现；确认框文案 `scripts/web/actions/tasks.mjs` 还是批次时代的说法。
 
+### 第三轮分析：登记与初始化入口回归（2026-12-04，run-20261203-235513-b5b8）
+
+**发生了什么**：r3 开发上报后，条目以「用例缺失：已确认用例未覆盖 atb new 入口」交回分析。实测发现，登记条目这个入口在新代码上根本不能用——这不是用例漏写的小缺口，而是一处真实的回归。开发提交 `26c602fe` 在 `scripts/lib/core.mjs` 里清理批次相关代码时，把对一个「取当天日期」的内部函数（`i_localDateStamp`）的导入和再导出一并删掉了，而同一个文件里还有两处在调用它：
+
+- 初始化看板时写计数器文件的日期（终端 `atb init` 和看板页面「初始化」都走这里）；
+- 生成条目编号时取「今天」（终端 `atb new req` / `atb new bug` 和看板页面「新建」表单的服务端建单都走这里）。
+
+一执行到这两处就报 `i_localDateStamp is not defined`。lint 拦不住它：项目的 ESLint 配置没有启用「使用未定义变量」这类规则；按约束，本轮不修改任何 lint 规则或配置。
+
+**影响哪些入口**（2026-12-04 00:01–00:04，在全新临时目录里用真实进程实测）：
+
+| 入口 | 实测结果 | 留下的现场 |
+| --- | --- | --- |
+| 终端 `atb init`（全新项目） | 输出 `✗ i_localDateStamp is not defined`，退出码 1 | 半成品：`agent-team-board/data/{requirements,bugs}`、`runtime/{status,.locks}` 目录和 dev 分支已建好，但计数器文件 `runtime/config.json`、`runtime/README.md` 和 `.gitignore` 忽略规则没写。重跑 `atb init` 报 `✗ 已初始化` 被拒绝，靠重跑恢复不了 |
+| 终端 `atb new req "<标题>" --desc "<描述>"` | 同上报错，退出码 1；加 `--json` 也一样 | 条目没有创建，计数器没被消耗，`atb list` 仍为空 |
+| 终端 `atb new bug "<标题>" --desc "<描述>"` | 同上 | 同上 |
+| 看板页面「新建需求 / 新建 Bug」表单（服务端 `POST /api/new`） | HTTP 500，回包 `{"error":"i_localDateStamp is not defined"}` | 条目没有创建 |
+| 看板页面「初始化」按钮（服务端 `POST /api/init`） | HTTP 500，回包同上 | 半成品目录同终端 `atb init` |
+
+**本轮登记的回归用例**（对应新增子规格 SPEC-05-2）：
+
+| 用例 | 覆盖的入口 | 文件 |
+| --- | --- | --- |
+| SC-16 | 终端 `atb new req "<标题>" --desc "<描述>"` | scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs |
+| SC-17 | 终端 `atb new bug "<标题>" --desc "<描述>"` | 同上 |
+| SC-18 | 终端 `atb init`（全新项目），并含初始化后的第一条 `new req` 与重复 `init` 被拒 | 同上 |
+| SC-19 | 看板页面「新建」表单（需求与 Bug 两种类型） | scripts/tests/ui/requirements/new-form-entry-req-20261201-012.test.mjs |
+| SC-20 | 看板页面「初始化」按钮 | 同上 |
+
+**当前实测红灯**（当前代码，2026-12-04）：
+
+- `node --test scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs`：退出码 1，3/3 红，失败类型都是 `ERR_ASSERTION`：
+  - SC-16：`atb new req 应成功（退出码应为 0）：✗ i_localDateStamp is not defined`（实际 1，期望 0）
+  - SC-17：`atb new bug 应成功（退出码应为 0）：✗ i_localDateStamp is not defined`（实际 1，期望 0）
+  - SC-18：`atb init 应成功（退出码应为 0）：✗ i_localDateStamp is not defined`（实际 1，期望 0）
+- `node --test scripts/tests/ui/requirements/new-form-entry-req-20261201-012.test.mjs`：退出码 1，2/2 红，失败类型都是 `ERR_ASSERTION`：
+  - SC-19：`新建需求应创建成功（服务器回包：{"error":"i_localDateStamp is not defined"}）`（实际 500，期望 201）
+  - SC-20：`页面初始化应成功（服务器回包：{"error":"i_localDateStamp is not defined"}）`（实际 500，期望 200）
+- 两次运行的 stderr 都为空；两个新文件按核验器同款命令跑 ESLint（`--max-warnings 0`）：0 错误 0 警告。
+- 确认不是用例自身写错：在 /tmp 的一次性副本里，只把 `scripts/lib/core.mjs` 缺的那两行导入与再导出补回去，五条用例全部转绿（副本已删除；工作区与主仓的业务源码没有改动）。
+
+**哪些既有测试文件因此变红**（在当前代码的工作区里实跑；只是运行，没有改这些文件）：静态盘点出 11 个会走到建单或初始化的既有测试文件，其中 9 个变红、2 个全绿（`ui/project/project.test.mjs`、`ui/requirements/requirements-races.test.mjs`）。为了确认原因，在同一个一次性副本里（补回导入后）把变红的文件又跑了一遍：
+
+| 既有测试文件 | 当前代码 | 补回导入后 | 结论 |
+| --- | --- | --- | --- |
+| bin/commands/new-id-collision-bug-20261128-003.test.mjs | 4/4 红，失败信息直接带 `i_localDateStamp` | 4/4 绿 | 完全是这次回归造成的 |
+| ui/requirements/new-id-collision-bug-20261128-003.test.mjs | 2/2 红（提交后面板不关闭） | 2/2 绿 | 完全是这次回归造成的 |
+| ui/project/project-init.test.mjs | 1/3 红（SC-PROJECT-15：初始化后缺 `runtime/README.md`） | 3/3 绿 | 完全是这次回归造成的 |
+| ui/requirements/requirements-create.test.mjs | 11/16 红（提交后面板不关闭） | 16/16 绿 | 完全是这次回归造成的 |
+| ui/requirements/requirements-lifecycle.test.mjs | 4/4 红（提交后面板不关闭） | 4/4 绿 | 完全是这次回归造成的 |
+| ui/requirements/requirements-resilience.test.mjs | 2/9 红（SC-REQ-ROBUST-05、SC-REQ-ROBUST-08） | 副本复核没有跑完：05 已转绿，08 未确认 | 05 确认是这次回归造成的；08 待定 |
+| bin/tasks/confirm-cancel-return-planned-bug-20261128-006.test.mjs | 3/3 红，失败信息直接带 `i_localDateStamp` | 1/3 绿；SC-02、SC-03 仍红，因为它们调用已下线的 `atb batch create` | 回归只是原因之一；这两条同时属于下方「受影响的既有用例」B 类改写范围 |
+| bin/agent/codex.test.mjs | 2/2 红 | 1/2 绿；另一条失败在 Codex 命令钩子的拦截断言，与本次回归无关 | 回归只是原因之一，另有无关失败 |
+| bin/agent/mock-agent-init-adapter-req-20261130-002.test.mjs | 8/18 红（其中 2 条失败信息带 `i_localDateStamp`） | 12/18 绿；仍红的 6 条失败在守卫拦截断言，与本次回归无关 | 回归只是原因之一，另有无关失败 |
+
+页面用例的失败信息里不带服务端错误文字（错误只显示在页面提示里），所以上表「当前代码」一列对页面文件写的是失败断言；归因以「补回导入后是否转绿」为准。
+
+**给开发的提示**：
+
+- 修复点在 `scripts/lib/core.mjs`：把 `i_localDateStamp` 加回从 `./core-base.mjs` 的导入列表和紧随其后的再导出列表（函数本身仍由 core-base.mjs 导出；`scripts/lib/batch.mjs` 直接从 core-base.mjs 导入，不受影响）。修好后 SC-16～SC-20 应全部转绿，上表前 5 个「完全是这次回归造成的」既有文件也应回到全绿；用例不需要改。
+- `atb init` 失败会留下半成品目录：在含回归代码的版本上执行过 `atb init` 的项目，目录和 dev 分支已存在，但缺 `runtime/config.json` 与 `runtime/README.md`，重跑 init 会被「已初始化」拒绝。读代码看，生成编号时计数器文件缺失会按空计数处理，这类项目之后执行 `atb new` 应该仍能建单，但本轮没有实测；要不要补救请人工决定。
+
 ### 分析修订记录：SC-09 用例操作步修正（REQ-20261125-005 交回分析，run-20261203-191051-1e41）
 
 开发核查结论成立：SC-09 原操作步「人工 `atb status C planned`」在 C 处于 submitted 时是非法流转（状态机只允许 submitted → accepted → planned）。本单规格（SPEC-03-3「把一条新条目移入已计划」）并未要求新增 submitted → planned 直连边，因此修订的是用例操作步而非状态机：人工改为先接受（`atb status C accepted`）、再移入计划（`atb status C planned`），预期不变（运行中被下一次 loop next 领到，新运行编号）。同步修订文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs` 方法 `test_SC_09_运行中新移入计划的条目被下一次_loop_next_领到`（新增人工接受一步及退出码断言）与本文档三处 SC-09 用例描述。修订后复跑 `node --test scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`，9 例全部通过。
 
 ### 测试入口与装配
 
-- 两个文件都放在各自的入口分区：`bin/loop/…` 经 lite 虚拟 node 子进程执行真实 `atb` 命令（package.json 的 `bin.atb`）；`ui/tasks/…` 执行 `scripts/atb.mjs serve` 并用浏览器进入首页后点「任务」页签。
-- `bin` 用例调用的 helper 链：`scripts/tests/lib/atb-git-proxy.mjs`（内存 Git）、`scripts/tests/lib/mock-agent.mjs`（`i_createMockAgent` / `i_createHumanTerminal`）。`ui` 用例调用 `scripts/tests/lib/lite-board.mjs`（`i_openBoard` / `i_boardData` / `i_item`）。
+- 四个文件都放在各自的入口分区：`bin/loop/…` 与 `bin/commands/…` 经 lite 虚拟 node 子进程执行真实 `atb` 命令（package.json 的 `bin.atb`，按 npm 目录安装后的命令，用 `--dir` 指向内存卷里的临时项目）；`ui/tasks/…` 与 `ui/requirements/…` 执行 `scripts/atb.mjs serve` 并用浏览器进入首页——前者点「任务」页签，后者直接操作首页的「新建」表单与「初始化」按钮。
+- `bin` 用例调用的 helper 链：`scripts/tests/lib/atb-git-proxy.mjs`（内存 Git）、`scripts/tests/lib/mock-agent.mjs`（`i_createMockAgent` / `i_createHumanTerminal`，内部经 `scripts/tests/lib/installed-atb.mjs` 把 atb 装进内存卷）。`ui` 用例调用 `scripts/tests/lib/lite-board.mjs`（`i_openBoard` / `i_openReqBoard` / `i_boardData` / `i_item` / `i_readItems` / `i_readState` / `i_itemDirectory`）与 `scripts/tests/lib/req-selectors.mjs`（`i_SEL` 选择器）。
 - 环境控制只用 litenvi 门面：`lite-fs.t_mock` / `t_unmock`、`lite-child_process.t_mock` / `t_unmock`、`lite-cmd-git` / `lite-cmd-os` 的 `t_install`，命令钩子在 `t.after` 复位。没有 Mock 任何自研业务函数。
 
 ### 受影响的既有用例（一次性移除批次后必须删除或改写）
@@ -339,6 +406,62 @@
 
 ```code-ref-js
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_08_没有分析批次时_refine_next_直接领到已接受条目且不带批次"}
+```
+
+### SPEC-05-2 登记条目与初始化看板照常可用：前置环境是任意项目，与有没有一轮在运行无关；操作是在终端执行 `atb init`（全新项目）或 `atb new req|bug "<标题>" --desc "<描述>"`，或者在看板页面点「初始化」、在「新建」表单登记需求或 Bug；预期结果是这些入口的行为与去掉批次前完全一致——全新项目 `atb init` 成功，写好当日计数器（两类计数为 0）、运行目录说明、Git 忽略规则并停在 dev 分支，看板里没有条目，再次执行提示「已初始化」且不动已有数据；`atb new req|bug` 退出码为 0，输出含当日编号（`REQ-YYYYMMDD-NNN` 或 `BUG-YYYYMMDD-NNN`），条目目录生成 README 等登记文档，描述写进 README，状态为待接受（submitted），对应类别的当日计数加 1，并新增一笔只含该条目目录的创建提交，另一类条目目录保持不变；页面「新建」表单提交后服务器返回创建成功（201）、面板关闭、新条目出现在列表里，刷新后仍是同一条；页面「初始化」只发出一次初始化请求且成功（200）。
+
+本项是 SPEC-05 的子规格，把「与批次无关的既有能力行为与改动前一致」这条承诺落到「登记条目」和「初始化看板」两组入口上（第三轮分析新增，背景见上文「第三轮分析：登记与初始化入口回归」）。下面五条用例当前都是红灯，原因相同：开发提交 `26c602fe` 删掉了 `scripts/lib/core.mjs` 对日期函数的导入。修好这一处后五条都应转绿，用例本身不需要改。
+
+#### 正常流程
+
+##### SC-16 全新看板 atb new req 成功创建首条需求且落盘为待接受
+
+前置：一个刚初始化好的空看板（当日两类计数为 0），dev 分支上一笔基线提交。操作：执行真实命令 `atb new req "登记一条新需求" --desc "这是通过命令行登记的需求描述。"`（等同于在项目目录里执行 `node scripts/atb.mjs new req …`，用例里用 `--dir` 指向临时项目），再执行两次 `atb list --json`。预期：退出码 0，输出含 `REQ-<今天>-001` 形式的编号和「已创建」「状态 submitted」；状态文件为待接受、类型需求、无归属无认领；条目目录生成 README / design / test-cases，README「描述」节写入命令里的描述；需求计数变 1、Bug 计数仍为 0；恰好新增一笔只含该条目目录的留痕提交；bugs 目录仍为空、登记的条目只有这一条；两次读取结果一致，读取不改动文档、状态文件和计数器。
+
+- 对应规格：SPEC-05-2；文件：`scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs`；方法：`test_SC_16_全新看板_new_req_成功创建首条需求`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs","method":"test_SC_16_全新看板_new_req_成功创建首条需求"}
+```
+
+##### SC-17 全新看板 atb new bug 成功创建首条缺陷且落盘为待接受
+
+前置：同 SC-16。操作：执行真实命令 `atb new bug "登记一个新缺陷" --desc "打开列表后发生故障。"`，再执行两次 `atb list --json`。预期：退出码 0，输出含 `BUG-<今天>-001` 形式的编号；状态为待接受、类型 Bug、独立不归属任何条目；条目目录生成 README / design，README「现象」节写入命令里的描述；Bug 计数变 1、需求计数仍为 0；恰好新增一笔只含该条目目录的留痕提交；requirements 目录仍为空；两次读取结果一致，读取不改动任何文件。
+
+- 对应规格：SPEC-05-2；文件：`scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs`；方法：`test_SC_17_全新看板_new_bug_成功创建首条缺陷`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs","method":"test_SC_17_全新看板_new_bug_成功创建首条缺陷"}
+```
+
+##### SC-18 全新项目 atb init 成功且初始化产物完整可用
+
+前置：一个空的项目目录（没有看板，也不是 Git 仓库）。操作：人工终端执行 `atb init`；接着执行 `atb new req "初始化后的第一条需求" --desc "…"`；最后人工终端再次执行 `atb init`。预期：第一次 init 退出码 0、输出「已初始化看板数据目录」；生成 `data/requirements`、`data/bugs`、`runtime/status`、`runtime/.locks` 四个目录和一份说明 runtime 用途的 README，看板里没有条目；计数器文件记录当日日期、两类计数为 0；`.gitignore` 忽略 `agent-team-board/runtime/`，当前分支为 dev；随后 new req 成功拿到 `REQ-<今天>-001` 并落盘为待接受；再次 init 退出码非 0、提示「已初始化」，已有条目和计数器保持不变。
+
+- 对应规格：SPEC-05-2；文件：`scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs`；方法：`test_SC_18_全新项目_init_成功且初始化产物完整可用`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs","method":"test_SC_18_全新项目_init_成功且初始化产物完整可用"}
+```
+
+##### SC-19 看板新建表单提交后需求与 Bug 均创建成功并显示在列表
+
+前置：空看板。操作：点「新建」→ 标题「页面登记的需求」、描述「页面表单里填的描述」→ 点「创建」；再点「新建」→ 类型切「Bug」、标题「页面登记的缺陷」、描述「打开列表后发生故障。」→ 点「创建」；最后刷新页面。预期：两次提交服务器都回 201；每次提交后面板关闭、列表出现新条目；需求落盘为 `REQ-<今天>-001`、缺陷为 `BUG-<今天>-001`，状态均为待接受；需求 README 的「描述」节、缺陷 README 的「现象」节写入表单里填的文字；需求与 Bug 计数各为 1；每次创建各新增一笔只含该条目目录的留痕提交；新建请求恰好两次，刷新后仍是这两条，读取不改动任何文件。
+
+- 对应规格：SPEC-05-2；文件：`scripts/tests/ui/requirements/new-form-entry-req-20261201-012.test.mjs`；方法：`test_SC_19_看板新建表单提交后需求与_Bug_均创建成功`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/new-form-entry-req-20261201-012.test.mjs","method":"test_SC_19_看板新建表单提交后需求与_Bug_均创建成功"}
+```
+
+##### SC-20 全新项目页面初始化成功且看板产物完整
+
+前置：一个还没有任何提交的空 main 仓库，首页显示初始化卡。操作：点「初始化」，之后刷新一次。预期：初始化请求成功（200）且只发出一次；初始化卡消失、「新建」按钮可用；生成四个看板目录和一份说明 runtime 用途的 README，看板里没有条目；计数器记录当日日期、两类计数为 0；`.gitignore` 忽略 runtime 目录，当前分支为 dev；刷新后仍是可用看板，没有条目，不重复初始化。
+
+- 对应规格：SPEC-05-2；文件：`scripts/tests/ui/requirements/new-form-entry-req-20261201-012.test.mjs`；方法：`test_SC_20_全新项目页面初始化成功且看板产物完整`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/new-form-entry-req-20261201-012.test.mjs","method":"test_SC_20_全新项目页面初始化成功且看板产物完整"}
 ```
 
 ### SPEC-06 去掉批次相关入口：前置环境是升级后的项目；操作是执行 `atb batch create / pause / delete / summary / records / retry / continue` 或打开任务面板；预期结果是命令以非零退出码给出迁移提示（指向 `atb loop check / next / abort` 与 `atb run receipt / release / autocommit`），不产生任何账本变化；面板上没有「创建批次」「重新执行」按钮，没有批次卡片和批次计数，也没有批次间排队；执行规范只有全局一份，每轮启动取最新内容。
