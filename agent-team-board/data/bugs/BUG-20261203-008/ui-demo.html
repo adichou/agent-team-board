@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>测试用例变更详情</title>
+<style>
+:root{color-scheme:dark;font:15px system-ui;background:#10151d;color:#dae3f0}
+main{max-width:58rem;margin:3rem auto;background:#161d29;border:1px solid #303b4c;border-radius:12px;padding:1rem}
+header,nav,section{display:flex;gap:.7rem;align-items:center}header{justify-content:space-between}
+nav{margin:1rem 0;flex-wrap:wrap}button,select{background:#243044;color:inherit;padding:.5rem;border:1px solid #47566c;border-radius:5px}section{align-items:stretch}aside{min-width:11rem;display:grid;gap:.3rem;align-content:start}
+article{min-width:0;flex:1}pre{margin:0;padding:1rem;background:#0d141e;overflow:auto}del,ins{display:block;text-decoration:none}del{color:#ffaaaa}ins{color:#94e9b9}
+#note{display:flex;justify-content:space-between;padding:.45rem;color:#aebcd0}#note[hidden],[hidden]{display:none}
+</style>
+<main>
+<header><h1>测试用例变更详情</h1><button id="close">关闭</button></header>
+<nav><label><input id="before" type="checkbox"> 修复前布局</label><label>演示状态 <select id="state"><option value="ready">有差异</option><option value="loading">加载中</option><option value="empty">空列表</option><option value="error">加载失败</option></select></label><button id="retry" hidden>重试</button></nav>
+<section id="details"><aside><button data-file="early">mixed.test.mjs</button><button data-file="late">fixture-data.mjs</button></aside><article><div id="note" hidden><span>代码变更（相对上一笔）</span><span>行 +1 −1</span></div><pre aria-label="代码变更（相对上一笔）"><del id="old"></del><ins id="next"></ins></pre></article></section>
+<p id="feedback" role="status" hidden></p>
+</main>
+<script>
+const state=document.querySelector('#state'), before=document.querySelector('#before'), details=document.querySelector('#details'), feedback=document.querySelector('#feedback'), retry=document.querySelector('#retry');
+const close=document.querySelector('#close'), note=document.querySelector('#note');
+let file='early', open=true;
+function render(){
+  details.hidden=!open||state.value!=='ready';
+  note.hidden=!before.checked;
+  retry.hidden=!open||state.value!=='error';
+  feedback.textContent=open?({loading:'正在加载变更…',empty:'没有测试用例变更',error:'加载失败，请重试'}[state.value]||''):'详情已关闭';
+  feedback.hidden=!feedback.textContent;
+  document.querySelector('#old').textContent='− const '+file+' = 10;';
+  document.querySelector('#next').textContent='+ const '+file+' = 11;';
+  close.textContent=open?'关闭':'重新打开';
+  for(const button of details.querySelectorAll('[data-file]'))button.setAttribute('aria-pressed',String(button.dataset.file===file));
+}
+state.onchange=before.onchange=render;
+retry.onclick=()=>{state.value='ready';render();};
+close.onclick=()=>{open=!open;render();};
+for(const button of details.querySelectorAll('[data-file]'))button.onclick=()=>{file=button.dataset.file;render();};
+render();
+</script>
