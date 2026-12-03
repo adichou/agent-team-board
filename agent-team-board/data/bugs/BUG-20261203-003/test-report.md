@@ -32,8 +32,14 @@ ok 2 - SC-ITEM-REPORT-02 生成完成不跨条目跳转
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T10:31:20.535Z · /Users/adichou/Documents/src/agent-team-board · 0e830754789d0812849b13e461914c6528fb9ece · `node --test --test-name-pattern ^(?:SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息|SC-ITEM-REPORT-02 生成完成不跨条目跳转)$ scripts/tests/ui/requirements/item-report.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息
+ok 2 - SC-ITEM-REPORT-02 生成完成不跨条目跳转
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-003/1796293567324-c603871c`。
