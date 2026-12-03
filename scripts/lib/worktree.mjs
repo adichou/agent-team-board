@@ -670,6 +670,40 @@ function f_cleanupFileHash(file) {
   }
 }
 
+// 私有：BUG-20261203-004——Git 已注销工作区但残留目录仍在时的重试清理。
+// 残留只含与提交快照一致的文件、Git 忽略项或已失效的 .git 指针时，删除整个残留目录；
+// 发现未入库的独有文件时抛错并指出路径，保留现场待人工处理。
+// Git 的 check-ignore 不认仓库外路径，忽略判定用残留目录内的相对路径在看板目录执行
+// （工作区本就是该仓库的检出，忽略规则的相对结构一致）。
+function f_pruneUnregisteredResidue(root, rec) {
+  const { mergedTip } = rec.cleanup;
+  const snapshot = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
+  const unexpected = [];
+  const walk = dir => {
+    for (const name of fs.readdirSync(dir)) {
+      const file = path.join(dir, name);
+      const rel = path.relative(rec.path, file);
+      // 工作区注销后残留的 .git 指针文件不再指向任何登记，属 Git 自身机械文件，可安全删除。
+      if (rel === '.git') continue;
+      if (fs.lstatSync(file).isDirectory()) { walk(file); continue; }
+      const ignored = f_gitRaw(root, ['check-ignore', '--', rel]).status === 0;
+      if (ignored) continue;
+      // 基线：合回快照登记的指纹，或合回提交树里的内容（cleanup.files 只登记文档与回带文件）。
+      // 非常规文件（软链接等）无法按内容比对，一律视为独有内容。
+      const isFile = fs.lstatSync(file).isFile();
+      const committed = isFile
+        ? (() => { const r = f_gitRaw(root, ['show', `${mergedTip}:${rel}`]); return r.status === 0 ? r.stdout : null; })()
+        : null;
+      const matches = committed !== null
+        && (snapshot.get(rel) === f_cleanupFileHash(file) || committed === fs.readFileSync(file, 'utf8'));
+      if (!matches) unexpected.push(rel);
+    }
+  };
+  walk(rec.path);
+  if (unexpected.length) throw new i_AtbError(`残留含未入库的独有文件：${unexpected.join('、')}`);
+  fs.rmSync(rec.path, { recursive: true, force: true });
+}
+
 // 私有：仅在源文件和目的文件仍与合回时一致的情况下执行回带。
 function f_restoreCleanupFiles(root, rec) {
   for (const entry of rec.cleanup.files) {
@@ -1084,22 +1118,27 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
     f_assertMerged();
     f_restoreCleanupFiles(root, rec);
     if (fs.existsSync(rec.path)) {
-      if (!f_isValidWorktreeDir(root, rec)
-          || f_gitOk(rec.path, ['branch', '--show-current'], '核对条目工作分支').trim() !== rec.branch
-          || f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对工作区提交').trim() !== workTip) {
-        throw new i_AtbError('工作区或工作分支已变化，已保留');
-      }
-      const status = f_gitOk(rec.path, ['status', '--porcelain', '-uall'], '核对工作区改动').trimEnd();
-      const copied = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
-      for (const line of status.split('\n').filter(Boolean)) {
-        const rel = line.slice(3);
-        if (!copied.has(rel) || f_cleanupFileHash(path.join(rec.path, rel)) !== copied.get(rel)
-            || f_cleanupFileHash(path.join(root, rel)) !== copied.get(rel)) {
-          throw new i_AtbError(`工作区存在未交付的改动：${rel}`);
+      if (!f_isValidWorktreeDir(root, rec)) {
+        // BUG-20261203-004：Git 已注销工作区但目录残留（首次删除中途失败）。
+        // 残留只含已入库或忽略内容时直接清掉，否则指出独有文件并保留现场。
+        f_pruneUnregisteredResidue(root, rec);
+      } else {
+        if (f_gitOk(rec.path, ['branch', '--show-current'], '核对条目工作分支').trim() !== rec.branch
+            || f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对工作区提交').trim() !== workTip) {
+          throw new i_AtbError('工作区或工作分支已变化，已保留');
         }
+        const status = f_gitOk(rec.path, ['status', '--porcelain', '-uall'], '核对工作区改动').trimEnd();
+        const copied = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
+        for (const line of status.split('\n').filter(Boolean)) {
+          const rel = line.slice(3);
+          if (!copied.has(rel) || f_cleanupFileHash(path.join(rec.path, rel)) !== copied.get(rel)
+              || f_cleanupFileHash(path.join(root, rel)) !== copied.get(rel)) {
+            throw new i_AtbError(`工作区存在未交付的改动：${rel}`);
+          }
+        }
+        const args = status ? ['worktree', 'remove', '--force', rec.path] : ['worktree', 'remove', rec.path];
+        f_gitOk(root, args, '删除工作区目录');
       }
-      const args = status ? ['worktree', 'remove', '--force', rec.path] : ['worktree', 'remove', rec.path];
-      f_gitOk(root, args, '删除工作区目录');
     }
     f_removeCleanupRef(root, rec.branch, workTip);
     f_removeCleanupRef(root, rec.bookmark, rec.bookmarkCommit);
@@ -1154,22 +1193,27 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
     f_assertMerged();
     f_restoreCleanupFiles(root, rec);
     if (fs.existsSync(rec.path)) {
-      if (!f_isValidWorktreeDir(root, rec)
-          || f_gitOk(rec.path, ['branch', '--show-current'], '核对条目工作分支').trim() !== rec.branch
-          || f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对工作区提交').trim() !== workTip) {
-        throw new i_AtbError('工作区或工作分支已变化，已保留');
-      }
-      const status = f_gitOk(rec.path, ['status', '--porcelain', '-uall'], '核对工作区改动').trimEnd();
-      const copied = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
-      for (const line of status.split('\n').filter(Boolean)) {
-        const rel = line.slice(3);
-        if (!copied.has(rel) || f_cleanupFileHash(path.join(rec.path, rel)) !== copied.get(rel)
-            || f_cleanupFileHash(path.join(root, rel)) !== copied.get(rel)) {
-          throw new i_AtbError(`工作区存在未交付的改动：${rel}`);
+      if (!f_isValidWorktreeDir(root, rec)) {
+        // BUG-20261203-004：Git 已注销工作区但目录残留（首次删除中途失败）。
+        // 残留只含已入库或忽略内容时直接清掉，否则指出独有文件并保留现场。
+        f_pruneUnregisteredResidue(root, rec);
+      } else {
+        if (f_gitOk(rec.path, ['branch', '--show-current'], '核对条目工作分支').trim() !== rec.branch
+            || f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对工作区提交').trim() !== workTip) {
+          throw new i_AtbError('工作区或工作分支已变化，已保留');
         }
+        const status = f_gitOk(rec.path, ['status', '--porcelain', '-uall'], '核对工作区改动').trimEnd();
+        const copied = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
+        for (const line of status.split('\n').filter(Boolean)) {
+          const rel = line.slice(3);
+          if (!copied.has(rel) || f_cleanupFileHash(path.join(rec.path, rel)) !== copied.get(rel)
+              || f_cleanupFileHash(path.join(root, rel)) !== copied.get(rel)) {
+            throw new i_AtbError(`工作区存在未交付的改动：${rel}`);
+          }
+        }
+        const args = status ? ['worktree', 'remove', '--force', rec.path] : ['worktree', 'remove', rec.path];
+        f_gitOk(root, args, '删除工作区目录');
       }
-      const args = status ? ['worktree', 'remove', '--force', rec.path] : ['worktree', 'remove', rec.path];
-      f_gitOk(root, args, '删除工作区目录');
     }
     f_removeCleanupRef(root, rec.branch, workTip);
     f_removeCleanupRef(root, rec.bookmark, rec.bookmarkCommit);
