@@ -35,8 +35,17 @@ ok 5 - SC-06 标题行复制提示随界面语言切换
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-03T00:55:20.562Z · /Users/adichou/Documents/src/agent-team-board · 64540eab51b5526f3ffb21a4389c48fd56bbc4d9 · `node --test --test-name-pattern ^(?:SC-01 测试详情的复制是标题行图标并与关闭同行|SC-03 配置与文档详情的复制同样在标题行|SC-02 切换文件后标题行复制随当前文件变化|SC-05 标题行复制失败保留原剪贴板且可重试|SC-06 标题行复制提示随界面语言切换)$ scripts/tests/ui/requirements/dev-changes-copy-icon-bug-20261203-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 测试详情的复制是标题行图标并与关闭同行
+ok 2 - SC-02 切换文件后标题行复制随当前文件变化
+ok 3 - SC-03 配置与文档详情的复制同样在标题行
+ok 4 - SC-05 标题行复制失败保留原剪贴板且可重试
+ok 5 - SC-06 标题行复制提示随界面语言切换
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-002/1796258921222-6c3e24e2`。
