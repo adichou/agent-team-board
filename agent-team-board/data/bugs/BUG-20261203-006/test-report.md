@@ -31,15 +31,16 @@ ok 1 - BUG-20261203-006 整理后仍有未提交业务文件时停止合回
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+- 2026-12-03T14:59:05.069Z · /Users/adichou/Documents/src/agent-team-board · 34d0171864b6b3a273425486e332721a80f2e60a · `npm install` · 通过（退出码 0）
 
-- 2026-12-03T12:08:17.599Z · /Users/adichou/Documents/src/agent-team-board · 21691292022735b2806da268f2f3636fcd843f77 · `node --test --test-name-pattern ^(?:BUG-20261203-006 整理后仍有未提交业务文件时停止合回)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 失败（退出码 1）
+- 2026-12-03T14:59:05.820Z · /Users/adichou/Documents/src/agent-team-board · 34d0171864b6b3a273425486e332721a80f2e60a · `npm run lint` · 通过（退出码 0）
+- 2026-12-03T15:00:09.122Z · /Users/adichou/Documents/src/agent-team-board · 34d0171864b6b3a273425486e332721a80f2e60a · `node --test --test-name-pattern ^(?:BUG-20261203-006 整理后仍有未提交业务文件时停止合回)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 失败（退出码 1）
 
 ````text
 not ok 1 - BUG-20261203-006 整理后仍有未提交业务文件时停止合回
 ````
 
 
-已合回，复验失败：关联用例未通过（1 条）：BUG-20261203-006 整理后仍有未提交业务文件时停止合回；期望 '844ffe8b2f03bc503184b82874224d3d0bf5d0ae'，实际 'c6d79c75e9e270de2908000031073e1932e7d39b'
+已合回，复验失败：关联用例未通过（1 条）：BUG-20261203-006 整理后仍有未提交业务文件时停止合回；期望 '378b21ed963e86642bf4146e910a258e7f1b6fe7'，实际 'afc22c863d928504bd652e957574b03f60de7e6e'
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-006/1796299606331-c99420a8`。
