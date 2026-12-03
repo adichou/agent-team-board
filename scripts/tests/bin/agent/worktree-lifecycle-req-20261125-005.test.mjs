@@ -1844,6 +1844,41 @@ test('SC-POST-REPORT-08 复验待重试时主工作区出现别人的提交，�
   assert.equal(typeof (await f_worktreeOf(agent, f_ID_A))?.path, 'string', '现场应保留待人工处理');
 });
 
+/**
+ * 场景：整理提交期间有业务文件留在工作区。
+ * 输入：经 CLI 上报，模拟 Git 在合回整理提交的业务组提交（软重置后按 doc/test/业务重提阶段）
+ *       时新增一个不在提交计划里的业务文件。注入点选业务组提交而非更早的首笔 commit：
+ *       上报阶段的首笔 commit 是「同步前现场保存」（REQ-20261128-001 SPEC-02），那时留下的
+ *       文件会在合回前被现场收编兜底进提交计划，覆盖不到「整理提交漏掉业务组」的本单缺陷。
+ * 预期：阻止快进，点名遗留路径并保留工作区。
+ * 单号：BUG-20261203-006。
+ */
+test('BUG-20261203-006 整理后仍有未提交业务文件时停止合回', async function testStopsMergeWithUncommittedBusinessFile(t) {
+  const { agent, git } = f_world(t);
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  const leftover = 'src/leftover.js';
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  t.after(() => mgr.command('git').t_onRun(null));
+  let injected = false;
+  mgr.command('git').t_onRun((call) => {
+    if (injected || call.options.cwd !== worktree.path || call.argv[0] !== 'commit') return undefined;
+    const message = call.argv[call.argv.indexOf('-m') + 1];
+    // 整理提交的业务组（需求单「feat:」/Bug 单「fix:」主题）经 git commit --only 落地（现场保存是 chore 主题）。
+    if (typeof message !== 'string' || !/^(?:feat|fix): /.test(message)) return undefined;
+    injected = true;
+    f_write(worktree.path, leftover, f_FIX_JS);
+    return undefined;
+  });
+  const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+  assert.equal(injected, true, '夹具应在整理提交时留下未被安排提交的文件');
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '有遗留业务文件时不得快进 dev');
+  assert.ok((report.out + report.err).includes(leftover), '上报应点名未提交文件');
+  assert.equal(fs.readFileSync(path.join(worktree.path, leftover), 'utf8'), f_FIX_JS, '应保留遗留实现');
+  assert.equal((await f_worktreeOf(agent, f_ID_A)).state, 'merge-failed', '应记录合回失败');
+});
+
 // 私有：阻断首次删除后，用真实模拟 Git 注销工作区，再放回残留快照。
 async function f_prepareUnregisteredResidue(t, unique) {
   const { agent, git } = f_world(t);
