@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261202-036 界面演示：运行详情按用例逐条显示变异结论</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; margin: 0; background: #f5f6fa; color: #1f2733; }
+  header { background: #24344d; color: #fff; padding: 14px 20px; }
+  header h1 { font-size: 16px; margin: 0; }
+  header p { margin: 4px 0 0; font-size: 12px; opacity: .8; }
+  main { max-width: 960px; margin: 16px auto; padding: 0 16px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; font-size: 13px; }
+  .toolbar button { padding: 6px 12px; border: 1px solid #c8d0dc; background: #fff; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .toolbar button.active { background: #24344d; color: #fff; border-color: #24344d; }
+  .card { background: #fff; border: 1px solid #dde3ec; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+  .card h2 { font-size: 14px; margin: 0 0 8px; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; flex-wrap: wrap; }
+  .case { font-size: 12px; color: #4a5568; margin: 4px 0; font-family: ui-monospace, Menlo, monospace; }
+  .badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+  .badge.ok { background: #fdeaea; color: #b42318; }
+  .badge.err { background: #e2f5e8; color: #1b7a3d; }
+  .badge.mid { background: #fdf3e2; color: #9a6b0f; }
+  .badge.muted { background: #eef1f6; color: #6b7686; }
+  .note { background: #eef4fb; border-left: 3px solid #24344d; padding: 8px 12px; font-size: 12px; color: #33415c; margin: 8px 0; }
+  pre { background: #f7f8fb; border: 1px solid #e3e7ee; border-radius: 6px; padding: 10px; font-size: 12px; white-space: pre-wrap; margin: 8px 0 0; }
+  .muted { color: #6b7686; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261202-036 · 变异运行详情按用例逐条显示</h1>
+  <p>定时任务跑完后，在「全局」面板的「定时测试结果」里展开一次历史运行的「查看输出」，变异明细除了原有的文件级两段，再多一段「变异测试逐用例结论」。</p>
+</header>
+<main>
+  <div class="toolbar">
+    <span class="muted">账本形态：</span>
+    <button data-ledger="percase" class="active">逐用例账本（修复后）</button>
+    <button data-ledger="legacy">旧账本（兼容，不显示新段）</button>
+    <span class="muted">　场景：</span>
+    <button data-sc="mixed" class="active">红绿并存</button>
+    <button data-sc="unstable">有人不稳定</button>
+    <button data-sc="missing">有人缺结果</button>
+  </div>
+  <div class="card">
+    <h2>定时测试结果 · 历史运行展开 <span class="muted">（模拟 .cron-run-detail）</span></h2>
+    <div class="row"><span class="badge ok">失败</span><span>11-26 00:01</span><span class="muted">耗时 8 秒</span><span class="muted">查看输出 · 复制</span></div>
+    <div id="detail"></div>
+  </div>
+  <div class="card">
+    <h2>点「复制」得到的文本（节选变异部分）</h2>
+    <pre id="copy"></pre>
+  </div>
+  <div class="note">
+    怎么读：每条用例一行，依次是 所属条目 · 测试文件 · 用例名 · 识别键 · 结论 · 关联 Bug。
+    结论四种：<b>断言失败（没问题）</b> / <b>断言成功（有问题）</b>（即稳定跑绿，会提 Bug）/ <b>不稳定</b>（先通过后失败）/ <b>未真正执行</b>（某一轮没有这条的结果）。
+    识别键 = 用例名#同名序，用来区分同一文件里的同名用例；同一条用例再次跑绿时追加到它自己的 Bug。
+    旧账本没有逐用例字段时，这一段不显示，其余内容与现在一样。
+  </div>
+</main>
+<script>
+const FILE = 'scripts/tests/sort-req-20261031-001.test.mjs';
+const ITEM = 'REQ-20261101-003';
+const LABEL = { 'stable-green': ['断言成功（有问题）', 'ok'], failed: ['断言失败（没问题）', 'err'], unstable: ['不稳定', 'mid'], unverified: ['未真正执行', 'muted'] };
+const SCENES = {
+  mixed: [
+    { name: '案甲', key: '案甲#1', status: 'failed' },
+    { name: '案乙', key: '案乙#1', status: 'stable-green', bug: 'BUG-20261203-001' },
+    { name: '案同', key: '案同#1', status: 'stable-green', bug: 'BUG-20261203-002' },
+    { name: '案同', key: '案同#2', status: 'stable-green', bug: 'BUG-20261203-003' },
+  ],
+  unstable: [
+    { name: '案甲', key: '案甲#1', status: 'unstable' },
+    { name: '案乙', key: '案乙#1', status: 'stable-green', bug: 'BUG-20261203-001' },
+    { name: '案丙', key: '案丙#1', status: 'stable-green', bug: 'BUG-20261203-002' },
+  ],
+  missing: [
+    { name: '案甲', key: '案甲#1', status: 'stable-green', bug: 'BUG-20261203-001' },
+    { name: '案乙', key: '案乙#1', status: 'unverified' },
+    { name: '案丙', key: '案丙#1', status: 'unverified' },
+  ],
+};
+const LEGACY = { mixed: 'failed', unstable: 'unstable', missing: 'stable-green' };
+let ledger = 'percase';
+let scene = 'mixed';
+function render() {
+  document.querySelectorAll('[data-ledger]').forEach((b) => b.classList.toggle('active', b.dataset.ledger === ledger));
+  document.querySelectorAll('[data-sc]').forEach((b) => b.classList.toggle('active', b.dataset.sc === scene));
+  const cases = SCENES[scene];
+  const line = (c) => `- 所属条目：${ITEM} · 测试文件：${FILE} · 用例名：${c.name} · 识别键：${c.key} · ${LABEL[c.status][0]}${c.bug ? ` · Bug：${c.bug}` : ''}`;
+  const rows = ledger === 'percase'
+    ? ['<div class="cron-mutation-line">变异测试逐用例结论：</div>', ...cases.map((c) => `<div class="case"><span class="badge ${LABEL[c.status][1]}">${LABEL[c.status][0]}</span> ${line(c)}</div>`)]
+    : ['<div class="cron-mutation-line">（旧账本：没有逐用例字段，按文件显示一句话结论）</div>', `<div class="case">测试文件：${FILE} · 文件级结论：${LEGACY[scene]}</div>`];
+  document.getElementById('detail').innerHTML = rows.join('');
+  document.getElementById('copy').textContent = ledger === 'percase'
+    ? ['变异测试逐用例结论：', ...cases.map(line)].join('\n')
+    : '（旧账本：复制文本里没有逐用例结论）';
+}
+document.querySelectorAll('[data-ledger]').forEach((b) => b.addEventListener('click', () => { ledger = b.dataset.ledger; render(); }));
+document.querySelectorAll('[data-sc]').forEach((b) => b.addEventListener('click', () => { scene = b.dataset.sc; render(); }));
+render();
+</script>
+</body>
+</html>
