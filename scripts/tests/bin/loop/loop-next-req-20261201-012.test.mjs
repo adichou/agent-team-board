@@ -275,3 +275,71 @@ test('SC-09 运行中新移入计划的条目被下一次 loop next 领到', asy
   assert.equal(second.itemId, f_ID_C, '运行中新移入计划的条目应能被立即领到');
   assert.equal(second.runId !== first.runId, true, '应产生新的运行编号');
 });
+
+/**
+ * 场景：SC-11 人工终止本轮后，loop next 返回 stop: aborted，不再派发任何条目（没有在途运行）。
+ * 输入：【文件】同 SC-01（三条可领条目）。【命令】atb loop abort --json；atb loop next --json；atb loop check --json。
+ * 预期：终止回执 aborted 为 true；之后 loop next 返回 stop: aborted、不带 itemId、提示「任务已终止：不再派发后续项」；
+ *       运行账本里没有新记录；loop check 的 status 为 aborted、nextAction 为 stop。
+ * 单号：REQ-20261201-012（SPEC-03-4）。
+ */
+test('SC-11 终止本轮后 loop next 返回 stop aborted 且不再派发', async function test_SC_11_终止本轮后_loop_next_返回_stop_aborted_且不再派发(t) {
+  const { agent } = f_world(t);
+  // 输入：人工终止本轮
+  const abort = f_parseJson(await agent.run(['loop', 'abort', '--json']));
+  // 预期 1：终止回执
+  assert.equal(abort.aborted, true, `终止回执应标明已终止：${JSON.stringify(abort)}`);
+  assert.match(abort.notice, /任务已终止/, '终止回执应说明任务已终止');
+  // 输入：终止后调度会话再次领取
+  const next = f_parseJson(await agent.run(['loop', 'next', '--by', 'w1', '--json']));
+  // 预期 2：返回 stop: aborted，不派发
+  assert.equal(next.stop, 'aborted', `终止后 loop next 应返回 stop aborted：${JSON.stringify(next)}`);
+  assert.equal(next.itemId, undefined, '终止后不应再派发条目');
+  assert.equal(next.runId, undefined, '终止后不应产生运行编号');
+  assert.match(next.notice ?? '', /任务已终止：不再派发后续项/, '应提示任务已终止、不再派发后续项');
+  assert.equal(next.counts.remaining, 3, '未派发的条目仍留在实时队列里，计数如实');
+  // 预期 3：运行账本里没有新记录
+  const runsDir = `${f_BOARD}/runtime/dispatch/runs`;
+  assert.deepEqual(fs.existsSync(runsDir) ? fs.readdirSync(runsDir) : [], [], '终止后不应产生运行记录');
+  // 预期 4：核对入口如实反映已终止
+  const check = f_parseJson(await agent.run(['loop', 'check', '--json']));
+  assert.equal(check.status, 'aborted', 'loop check 应显示本轮已终止');
+  assert.equal(check.nextAction, 'stop', '终止后 nextAction 应为 stop');
+});
+
+/**
+ * 场景：SC-12 终止本轮不影响在途运行，实施锁保留给在途，在途仍可交回执。
+ * 输入：【命令】loop next 领到 A → claim A → atb loop abort --json → atb loop next --json → run receipt --result blocked。
+ * 预期：终止后 loop next 返回 stop: aborted、不派发 B；A 的运行记录与终止前逐字相同；实施锁文件仍指向 A 的运行且内容不变；
+ *       运行账本只有 A 这一条；终止后在途仍能正常交回执。
+ * 单号：REQ-20261201-012（SPEC-03-4）。
+ */
+test('SC-12 终止本轮不影响在途运行并保留实施锁', async function test_SC_12_终止本轮不影响在途运行并保留实施锁(t) {
+  const { agent } = f_world(t);
+  const first = f_parseJson(await agent.run(['loop', 'next', '--by', 'w1', '--json']));
+  assert.equal(first.itemId, f_ID_A, '应领到最早的条目');
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const runFile = f_runFile(first.runId);
+  const lockFile = `${f_BOARD}/runtime/.locks/impl.lock`;
+  // 基线：终止前的在途运行记录与实施锁
+  const runBefore = fs.readFileSync(runFile, 'utf8');
+  const lockBefore = fs.readFileSync(lockFile, 'utf8');
+  // 输入：人工终止本轮
+  const abort = f_parseJson(await agent.run(['loop', 'abort', '--json']));
+  assert.equal(abort.aborted, true, `终止回执应标明已终止：${JSON.stringify(abort)}`);
+  const next = f_parseJson(await agent.run(['loop', 'next', '--by', 'w2', '--json']));
+  // 预期 1：不再派发后续项
+  assert.equal(next.stop, 'aborted', `终止后 loop next 应返回 stop aborted：${JSON.stringify(next)}`);
+  assert.equal(next.itemId, undefined, '终止后不应派发 B');
+  // 预期 2：在途运行记录未被改写（没被标成人工终止、没收尾）
+  assert.equal(fs.readFileSync(runFile, 'utf8'), runBefore, '终止不应改写在途运行记录');
+  // 预期 3：实施锁保留给在途运行
+  assert.equal(fs.existsSync(lockFile), true, '终止后实施锁应保留给在途运行');
+  assert.equal(fs.readFileSync(lockFile, 'utf8'), lockBefore, '实施锁内容不应被改写');
+  // 预期 4：运行账本里只有 A 这一条
+  assert.deepEqual(fs.readdirSync(`${f_BOARD}/runtime/dispatch/runs`), [first.runId], '终止后不应产生新运行记录');
+  // 预期 5：在途仍可照常交回执
+  const receipt = await agent.run(['run', 'receipt', first.runId, '--result', 'blocked', '--reason', '需要人工决定范围', '--safe-to-continue']);
+  assert.equal(receipt.code, 0, `终止后在途应仍能交回执：${receipt.err || receipt.out}`);
+  assert.equal(f_readJson(runFile).phase, 'blocked', '在途回执后应正常记为受阻');
+});
