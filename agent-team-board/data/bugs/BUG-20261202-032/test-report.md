@@ -47,27 +47,26 @@ ok 1 - SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-03T01:56:51.028Z · /Users/adichou/Documents/src/agent-team-board · 73c94afc2bdc5581077d3ecffaf887dc40d87c16 · `node --test --test-name-pattern ^(?:SC-BUG-32-01 弹层只列本分类有变更文件的提交|SC-BUG-32-02 超过一笔提交时标明排序方向)$ scripts/tests/ui/requirements/commit-filter-direction-bug-20261202-032.test.mjs` · 失败（退出码 1）
+- 2026-12-03T02:05:24.738Z · /Users/adichou/Documents/src/agent-team-board · 5ae2b5c898d636ecff34531b6da9f2fd94812249 · `npm run lint` · 通过（退出码 0）
+- 2026-12-03T02:06:24.322Z · /Users/adichou/Documents/src/agent-team-board · 5ae2b5c898d636ecff34531b6da9f2fd94812249 · `node --test --test-name-pattern ^(?:SC-BUG-32-01 弹层只列本分类有变更文件的提交|SC-BUG-32-02 超过一笔提交时标明排序方向)$ scripts/tests/ui/requirements/commit-filter-direction-bug-20261202-032.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-BUG-32-01 弹层只列本分类有变更文件的提交
-not ok 2 - SC-BUG-32-02 超过一笔提交时标明排序方向
+ok 2 - SC-BUG-32-02 超过一笔提交时标明排序方向
 ````
 
-- 2026-12-03T01:56:57.357Z · /Users/adichou/Documents/src/agent-team-board · 73c94afc2bdc5581077d3ecffaf887dc40d87c16 · `node --test --test-name-pattern ^(?:SC-BUG-05-03 左栏按提交时间线列出有文件的提交|SC-BUG-05-02 四行摘要与各自弹层同源且公开接口按文件计数)$ scripts/tests/ui/requirements/tests-row-timeline-bug-20261201-005.test.mjs` · 通过（退出码 0）
+- 2026-12-03T02:06:30.865Z · /Users/adichou/Documents/src/agent-team-board · 5ae2b5c898d636ecff34531b6da9f2fd94812249 · `node --test --test-name-pattern ^(?:SC-BUG-05-03 左栏按提交时间线列出有文件的提交|SC-BUG-05-02 四行摘要与各自弹层同源且公开接口按文件计数)$ scripts/tests/ui/requirements/tests-row-timeline-bug-20261201-005.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-BUG-05-02 四行摘要与各自弹层同源且公开接口按文件计数
 ok 2 - SC-BUG-05-03 左栏按提交时间线列出有文件的提交
 ````
 
-- 2026-12-03T01:57:03.936Z · /Users/adichou/Documents/src/agent-team-board · 73c94afc2bdc5581077d3ecffaf887dc40d87c16 · `node --test --test-name-pattern ^(?:SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息)$ scripts/tests/ui/requirements/item-report.test.mjs` · 通过（退出码 0）
+- 2026-12-03T02:06:37.412Z · /Users/adichou/Documents/src/agent-team-board · 5ae2b5c898d636ecff34531b6da9f2fd94812249 · `node --test --test-name-pattern ^(?:SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息)$ scripts/tests/ui/requirements/item-report.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息
 ````
 
-
-已合回，复验失败：关联用例未通过（1 条）：SC-BUG-32-02 超过一笔提交时标明排序方向；期望 1，实际 0
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-032/1796262695141-427d8d6a`。
