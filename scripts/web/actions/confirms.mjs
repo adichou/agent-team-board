@@ -23,6 +23,9 @@ const f_triggerConfirmVerify = (components, id, payload) => f_post(components, `
 const f_confirmContinue = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/continue`, payload ?? {});
 // BUG-20261128-006 解除挂起：作废一条待人工确认提交（服务端人工专属接口；不核验、不补交、不跑测试）。
 const f_cancelConfirm = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/cancel`, payload ?? {});
+// REQ-20261203-004 加载答案：读取条目问题文件 confirm-answers.md（只读文件，服务端解析按问题 ID）。
+// 非 2xx 抛错（文案 = 服务端 error），与 answerPending 等面板动作同一通道与超时口径。
+const f_fetchConfirmAnswersFile = (components, id) => f_reqFetch(`/api/confirms/${encodeURIComponent(id)}/answers-file`, { method: 'POST', body: {} }, components.state.project);
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/confirms-flow.mjs） ----------
 
@@ -517,7 +520,44 @@ function f_createConfirmInteractionActions(components) {
     }
   }
 
-  return { confirmKeepAction, confirmCancelAction, fetchAndCopyResumePrompt, recopyResumePrompt, watchConfirmTask, verifyConfirmItem, confirmDraftAction, confirmContinueAction };
+  // REQ-20261203-004 加载答案：读取问题文件 confirm-answers.md，按问题 ID 把答复回填到面板输入框。
+  // 只改界面显示、不写确认记录（仍需人工保存草稿或确认并继续才落盘）；失败如实提示、表单不动、
+  // 按钮恢复可点可重试。补充说明在已有答复时不并入输入框（答复优先），无答复时以补充说明兜底。
+  async function confirmLoadAnswersAction(d) {
+    if (confirmSide.busy) return;
+    // 面板代 token：busy 期间面板关闭 / 重开 / 换条目后，旧请求的迟到回包不再写新面板。
+    const token = confirmSide.seq;
+    const mine = () => confirmSide.open && confirmSide.seq === token && confirmSide.id === d.itemId;
+    const btn = document.querySelector('#confirmLoadAnswersBtn');
+    confirmSide.busy = true;
+    setConfirmButtonsDisabled(true);
+    if (btn) btn.disabled = true;
+    try {
+      const r = await window.ATBActions.confirms.fetchConfirmAnswersFile(confirmComponents(), d.itemId);
+      if (!mine()) return;
+      const answers = r.answers || {};
+      let filled = 0;
+      for (const field of document.querySelectorAll('#confirmForm [data-cq]')) {
+        const a = answers[field.dataset.cq];
+        if (!a) continue;
+        const value = a.answer ? a.answer : (a.note || '');
+        field.value = value;
+        filled += 1;
+      }
+      if (filled) toast(`已从问题文件加载 ${filled} 项答复，保存草稿或确认并继续后生效`);
+      else if (mine()) confirmPanelMsg('问题文件里没有与当前问题对应的答复', true);
+    } catch (e) {
+      if (mine()) toast(confirmReqErr(e), true);
+    } finally {
+      if (mine()) {
+        confirmSide.busy = false;
+        setConfirmButtonsDisabled(false);
+        if (btn) btn.disabled = false;
+      }
+    }
+  }
+
+  return { confirmKeepAction, confirmCancelAction, fetchAndCopyResumePrompt, recopyResumePrompt, watchConfirmTask, verifyConfirmItem, confirmDraftAction, confirmContinueAction, confirmLoadAnswersAction };
 }
 
 // 分析答复归一：文本去空白，与所选方案不同的补充意见合并，空答复不保存。
@@ -532,4 +572,4 @@ function f_normalizeAnalysisAnswers(inputs) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_confirmsActions = { fetchConfirms: f_fetchConfirms, fetchConfirm: f_fetchConfirm, fetchConfirmDiff: f_fetchConfirmDiff, answerConfirm: f_answerConfirm, keepConfirm: f_keepConfirm, fetchConfirmTask: f_fetchConfirmTask, triggerConfirmVerify: f_triggerConfirmVerify, confirmContinue: f_confirmContinue, cancelConfirm: f_cancelConfirm, refreshConfirmList: f_refreshConfirmList, loadConfirmDetailData: f_loadConfirmDetailData, confirmRequestError: f_confirmRequestError, triggerVerify: f_triggerVerify, fetchTaskState: f_fetchTaskState, keepPending: f_keepPending, answerPending: f_answerPending, continuePending: f_continuePending, releasePending: f_releasePending, loadDiff: f_loadDiff, classifySuspendReason: f_classifySuspendReason, confirmScopeText: f_confirmScopeText, createConfirmInteractionActions: f_createConfirmInteractionActions, normalizeAnalysisAnswers: f_normalizeAnalysisAnswers };
+export const i_confirmsActions = { fetchConfirms: f_fetchConfirms, fetchConfirm: f_fetchConfirm, fetchConfirmDiff: f_fetchConfirmDiff, answerConfirm: f_answerConfirm, keepConfirm: f_keepConfirm, fetchConfirmTask: f_fetchConfirmTask, triggerConfirmVerify: f_triggerConfirmVerify, confirmContinue: f_confirmContinue, cancelConfirm: f_cancelConfirm, fetchConfirmAnswersFile: f_fetchConfirmAnswersFile, refreshConfirmList: f_refreshConfirmList, loadConfirmDetailData: f_loadConfirmDetailData, confirmRequestError: f_confirmRequestError, triggerVerify: f_triggerVerify, fetchTaskState: f_fetchTaskState, keepPending: f_keepPending, answerPending: f_answerPending, continuePending: f_continuePending, releasePending: f_releasePending, loadDiff: f_loadDiff, classifySuspendReason: f_classifySuspendReason, confirmScopeText: f_confirmScopeText, createConfirmInteractionActions: f_createConfirmInteractionActions, normalizeAnalysisAnswers: f_normalizeAnalysisAnswers };

@@ -1223,12 +1223,67 @@ function f_viewRecord(dataDir, rec, { projectRoot = null } = {}) {
       answer: q.answer || null, answeredAt: q.answeredAt || null, answeredBy: q.answeredBy || null,
       note: q.note || null,
     })),
+    answerFile: f_confirmAnswerFileOf(dataDir, rec.itemId),
     questionsVersion: rec.questionsVersion || null,
     answered: i_answeredCount(rec),
     unansweredRequired: i_unansweredRequired(rec),
     total: (rec.questions || []).length,
     confirmedAt: rec.confirmedAt || null,
   };
+}
+
+// REQ-20261203-004：条目问题文件的绝对路径（Agent 按复制提示词把答复写入该文件，面板再读取回填）。
+// 条目目录不存在（已删除 / 非法编号）时返回 null——面板复制提示词退回原格式，不写路径。
+// 私有：只在本文件视图层使用
+function f_confirmAnswerFileOf(dataDir, itemId) {
+  try {
+    return path.join(i_resolveItemDir(dataDir, itemId).dir, 'confirm-answers.md');
+  } catch {
+    return null;
+  }
+}
+
+// REQ-20261203-004 加载答案：读取条目问题文件 confirm-answers.md 并按问题 ID 解析。
+// 书写格式（复制提示词中已约定）：每题一节「## 问题ID」，其下「答复：」一行，必要时「补充说明：」一行。
+// 只读文件、不写确认记录；文件缺失或解析不出任何问题答复时抛错（前端如实反馈，表单不动）。
+export function i_readConfirmAnswersFile(dataDir, itemId) {
+  let file;
+  try {
+    file = f_confirmAnswerFileOf(dataDir, itemId);
+  } catch {
+    file = null;
+  }
+  if (!file) throw new i_AtbError(`${itemId} 条目目录不存在，无法读取问题文件`);
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    throw new i_AtbError('问题文件不存在：请先让 Agent 按复制提示词把答复写入问题文件 confirm-answers.md 后重试');
+  }
+  const parsed = {};
+  let current = null;
+  for (const line of String(text).split(/\r?\n/)) {
+    const heading = line.match(/^##\s+(.+?)\s*$/);
+    if (heading) {
+      current = heading[1];
+      if (!parsed[current]) parsed[current] = { answer: null, note: null };
+      continue;
+    }
+    if (!current) continue;
+    const answer = line.match(/^答复：\s*(.*)$/);
+    if (answer) {
+      parsed[current].answer = answer[1].trim();
+      continue;
+    }
+    const note = line.match(/^补充说明：\s*(.*)$/);
+    if (note) parsed[current].note = note[1].trim();
+  }
+  const answers = Object.fromEntries(
+    Object.entries(parsed).filter(([, v]) => (v.answer != null && v.answer !== '') || (v.note != null && v.note !== '')));
+  if (!Object.keys(answers).length) {
+    throw new i_AtbError('问题文件格式不合法：未解析出任何问题答复（每题一节：## 问题ID，其下「答复：」一行，必要时「补充说明：」一行）');
+  }
+  return { ok: true, itemId, file, answers };
 }
 
 // 活动清单（waiting + confirmed；all=true 含各终态最近一轮），最早声明在前

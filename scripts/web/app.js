@@ -1810,10 +1810,13 @@ function f_questionCopySection(question, answer, note) {
   return lines.join('\n');
 }
 
-async function f_copyPanelQuestions(title, background, questions) {
+// REQ-20261203-004：tail 为可选拖尾段——分析确认面板复制时追加「直接写入问题文件」指令
+// （问题文件绝对路径与书写格式）；决策（hold）面板复制不传，保持原固定格式不变。
+async function f_copyPanelQuestions(title, background, questions, tail = null) {
   const sections = [title];
   if (background) sections.push(`背景：${background}`);
   sections.push(...questions);
+  if (tail) sections.push(tail);
   const ok = await f_copyPlain(sections.join('\n\n'));
   f_toast(ok ? '已复制问题和背景' : '复制失败，请手动框选', !ok);
 }
@@ -2212,6 +2215,7 @@ function f_renderConfirmForm(d) {
       ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，队列保持暂停 · 保存草稿＝暂存作答，不确认不续跑 · 确认并继续＝答案回传当前条目继续分析，未决问题清零才处理下一条</p>'}
       <footer class="modal-foot">
         <button type="button" class="btn" id="confirmCopyQuestionsBtn" title="复制标题、背景、问题和当前答复，贴到 Agent 中分析">复制问题与背景</button>
+        <button type="button" class="btn" id="confirmLoadAnswersBtn" title="加载答案：读取问题文件 confirm-answers.md，把各题答复回填到输入框（只改显示不落盘，保存草稿或确认并继续后才生效）">加载答案</button>
         <button type="button" class="btn" id="confirmPanelCancel">关闭</button>
         <button type="button" class="btn" id="confirmKeepBtn"${controls.actionDisabled ? ' disabled' : ''} title="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来" aria-label="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来">保持挂起</button>
         <button type="button" class="btn" id="confirmDraftBtn"${controls.actionDisabled ? ' disabled' : ''} title="保存草稿：暂存当前作答，不确认不续跑，稍后可继续作答" aria-label="保存草稿：暂存当前作答，不确认不续跑，稍后可继续作答">保存草稿</button>
@@ -2237,8 +2241,17 @@ function f_bindConfirmFormActions(d) {
   foot.querySelector('#confirmCopyQuestionsBtn')?.addEventListener('click', () => {
     const answers = new Map([...form.querySelectorAll('[data-cq]')].map((field) => [field.dataset.cq, field.value]));
     const questions = (d.questions || []).map((question) => f_questionCopySection(question, answers.get(question.id)));
-    return f_copyPanelQuestions(f_$('#confirmPanelTitle').textContent, d.background, questions);
+    // REQ-20261203-004：分析面板复制在原固定格式末尾追加「直接写入问题文件」指令（问题文件绝对
+    // 路径与书写格式），Agent 把答复写进文件、人工在面板点「加载答案」读取；原格式内容与取值口径不变。
+    const tail = d.answerFile ? [
+      '请把每个问题的答复直接写入问题文件（Agent 直接写入，无需人工抄回面板）：',
+      `问题文件（绝对路径）：${d.answerFile}`,
+      '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行，必要时加「补充说明：」一行。',
+    ].join('\n') : null;
+    return f_copyPanelQuestions(f_$('#confirmPanelTitle').textContent, d.background, questions, tail);
   });
+  // REQ-20261203-004 加载答案：读问题文件回填各题输入框（动作实现在 confirms 交互 action，View 只触发）
+  foot.querySelector('#confirmLoadAnswersBtn')?.addEventListener('click', () => f_applicationActions().confirms.confirmLoadAnswersAction(d));
   foot.querySelector('#confirmPanelCancel')?.addEventListener('click', () => f_applicationActions().app.closeConfirmPanel());
   foot.querySelector('#confirmKeepBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmKeepAction(d); });
   // BUG-20261128-006 解除挂起（仅提交挂起面板渲染该按钮；分析面板没有此节点，绑定自然落空）

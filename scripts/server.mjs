@@ -50,7 +50,7 @@ import { i_licenseCatalogView } from './lib/license-catalog.mjs';
 import { i_readRefineStates, i_refineStateOf } from './lib/refine-states.mjs';
 import { i_activeHoldOf, i_readHolds, i_unansweredCount } from './lib/hold-states.mjs';
 import { i_answerHold, i_cancelHold, i_holdDetail, i_listHolds, i_resumeHold } from './lib/hold-store.mjs';
-import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_releaseCommitConfirm, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
+import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_readConfirmAnswersFile, i_releaseCommitConfirm, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
 import { i_confirmTaskOf, i_readConfirms, i_saveConfirmTask } from './lib/confirm-states.mjs';
 import { i_recoverAbandonedConfirmTask, i_recoverConfirmTasks } from './lib/confirm-recovery.mjs';
 // BUG-20261202-007 收口复验异步任务账本（worktree-cleanup 后台任务的账本、互斥恢复与重启收场）
@@ -3370,6 +3370,16 @@ async function f_handleApi(req, res, u, pathname) {
       return f_sendJson(res, 200, { ok: true, accepted: true, itemId: id, task: f_confirmTaskView(started.task) });
     }
     return f_sendJson(res, 200, r);
+  }
+
+  // REQ-20261203-004 加载答案：读取条目问题文件 confirm-answers.md（Agent 按复制提示词写入的人工
+  // 答复），按问题 ID 解析后返回给面板回填。只读文件、不写确认记录；文件缺失 / 格式不合法经
+  // AtbError → 400（前端如实反馈，表单不动，可重试）。
+  const confirmAnswersFileMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/answers-file$/);
+  if (confirmAnswersFileMatch && req.method === 'POST') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(confirmAnswersFileMatch[1]);
+    return f_sendJson(res, 200, i_readConfirmAnswersFile(dataDir, id));
   }
 
   const confirmDiffMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/diff$/);

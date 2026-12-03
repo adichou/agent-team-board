@@ -646,6 +646,12 @@ const EN = {
   '复制问题与背景': 'Copy questions and background',
   '复制标题、背景、问题和当前答复，贴到 Agent 中分析': 'Copy the title, background, questions, and current answers to share with an agent',
   '已复制问题和背景': 'Questions and background copied',
+  // REQ-20261203-004 加载答案按钮与反馈文案（成功带数字的拼接句见 EN_DYNAMIC）
+  '加载答案': 'Load answers',
+  '加载答案：读取问题文件 confirm-answers.md，把各题答复回填到输入框（只改显示不落盘，保存草稿或确认并继续后才生效）': 'Load answers: read confirm-answers.md and fill each answer back into the form (display only — save draft or confirm & continue to apply)',
+  '问题文件不存在：请先让 Agent 按复制提示词把答复写入问题文件 confirm-answers.md 后重试': 'Answer file not found — ask the Agent to write the answers into confirm-answers.md as instructed by the copied prompt, then retry',
+  '问题文件格式不合法：未解析出任何问题答复（每题一节：## 问题ID，其下「答复：」一行，必要时「补充说明：」一行）': 'Invalid answer file: no answers parsed (one section per question — "## QuestionID" heading, with a "答复：" line, and optionally "补充说明：")',
+  '问题文件里没有与当前问题对应的答复': 'The answer file has no answers matching the current questions',
   '复制失败，请手动框选': 'Copy failed. Please select the text manually.',
   '复制失败，请手动框选单号': 'Copy failed; please select the ID manually',
   '复制失败，请手动框选完整提交号': 'Copy failed; please select the full commit hash manually',
@@ -2430,6 +2436,8 @@ const EN_DYNAMIC = {
   '已提交：◇ 组（补交 ◇ 组）· 待人工：◇ 路径': 'Committed: $1 groups ($2 supplemented) · pending manual: $3 paths',
   '已确认恢复：补交 ◇ 组提交，核验通过，队列已恢复；条目验收仍走「确认完成」': 'Confirmed & resumed: $1 supplemental commit(s), verification passed, queue resumed; item acceptance still goes through "Confirm done"',
   '必答项未完成（缺 ◇）：完成作答后才能确认并继续': 'Required questions incomplete (missing $1): finish answering before confirm & continue',
+  // REQ-20261203-004 加载答案成功反馈（答复数动态拼接）
+  '已从问题文件加载 ◇ 项答复，保存草稿或确认并继续后生效': 'Loaded $1 answer(s) from the answer file — save draft or confirm & continue to apply',
   // BUG-20260920-003 分析确认续跑提示词卡（元信息 / 获取失败动态拼接）
   '条目 ◇ · 项目 ◇': 'Item $1 · project $2',
   '续跑提示词获取失败：◇。已确认与排队结果保留（不会重复确认），可点「重新获取」。': 'Failed to fetch the continuation prompt: $1. The confirmation and queue placement are kept (no duplicate confirmation); click "Fetch again" to retry.',
