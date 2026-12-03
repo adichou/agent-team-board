@@ -100,6 +100,8 @@ const EN = {
   '无变更': 'No changes',
   // BUG-20261202-005 EXPECT-09/10：变更明细弹层按分类列出有文件的提交；分类下没有提交的空态与英文译文
   '本分类无变更': 'No changes in this category',
+  // BUG-20261202-032 EXPECT-03：变更明细弹层多笔提交时的排序方向标注
+  '按提交时间从旧到新排列': 'Sorted by commit time, oldest first',
   '左侧暂无变更项': 'No changes on the left',
   '根目录': 'Root',
   // REQ-20261125-002 测试用例变更详情分框：用例明细区域标题、用例外代码短提示（用例同改时）

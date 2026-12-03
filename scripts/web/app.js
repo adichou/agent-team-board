@@ -6394,6 +6394,9 @@ function f_openDevChangesTips(row) {
         return [...dirs].map(([dir, list]) => `<details class="case-tips-dir" open><summary class="muted" title="${f_esc(dir)}">${f_esc(dir)}</summary>${list.map(f_fileButton).join('')}</details>`).join('');
       };
       if (items.length) {
+        // BUG-20261202-032 EXPECT-03/04：超过一笔提交时在左栏首个提交容器上方标明排序方向
+        //（固定文案「按提交时间从旧到新排列」，muted 弱化样式，不可点击）；单笔与空分类不渲染
+        if (row.split.commits.length > 1) leftParts.unshift('<div class="muted case-tips-sort-note">按提交时间从旧到新排列</div>');
         for (const c of row.split.commits) {
           // BUG-20261202-005 EXPECT-05：进入逐笔容器的提交都带文件（无文件的提交不再列出）
           leftParts.push(`<div class="case-tips-commit" data-split-commit="${f_esc(c.short)}" data-open="false"><button type="button" class="case-tips-commit-toggle" data-split-commit-toggle aria-expanded="false" title="${f_esc(`${c.short} ${c.subject}`)}"><span class="case-tips-caret" aria-hidden="true">▸</span><span class="case-tips-dot" aria-hidden="true"></span><span class="case-tips-commit-text"><span class="mono">${f_esc(c.short)}</span> ${f_esc(c.subject)}</span></button><div class="case-tips-commit-body" hidden>${f_dirGroups(c.idx)}</div></div>`);
