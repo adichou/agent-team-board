@@ -42,7 +42,7 @@ const f_SOURCE = [
   "import { fileURLToPath } from 'node:url';",
   "import child from 'litenvi-node/lite-child_process.mjs';",
   "import { t_install } from 'litenvi-node/lite-cmd-node.mjs';",
-  ...f_CASES.map(({ name, method }) => `/** 场景：样本 CLI 帮助尚不包含账本功能。 */
+  ...f_CASES.map(({ name, method }) => `/** 场景：样本 CLI 帮助尚不包含账本功能。单号：REQ-20261124-007。 */
 test('${name}', async function ${method}(t) {
   child.t_mock();
   t_install();
@@ -133,7 +133,8 @@ const f_testCalls = () => child.t_calls().filter(call => call.command === 'node'
 /**
  * 场景：先上报一条红灯，再上报两条，打开需求详情并刷新。
  * 输入：【文件】已接受的「账本条目」，两轮依次引用甲、甲和乙；【界面】重新接受，打开基本信息并刷新。
- * 预期：只显示第二轮的两条和完成时间；刷新读到账本留档，读取不运行用例。
+ * 预期：第二轮只执行新登记的乙（领取时已有的甲登记按 REQ-20261125-004 SPEC-05 不重复执行，
+ * 2026-12-03 分析裁决对齐现行语义）；只显示最新一轮的执行摘要和完成时间；刷新读到账本留档，读取不运行用例。
  * 单号：REQ-20261124-007。
  */
 test('SC-01 最近一次成功上报覆盖旧摘要且重读不重跑', async function testLatestCompletedAnalysis(t) {
@@ -147,14 +148,14 @@ test('SC-01 最近一次成功上报覆盖旧摘要且重读不重跑', async fu
   const latest = await f_prepareRound(item, 2);
   await f_AGENT.json(['refine', 'done', latest, '--summary', '执行甲和乙']);
 
-  // 预期 1：独立命令账本分别执行一轮一条和一轮两条，最后一次真实落账。
+  // 预期 1：独立命令账本分别执行一轮一条和一轮一条（第二轮甲为领取时已有登记，只执行新登记的乙），最后一次真实落账。
   const calls = f_testCalls();
   assert.equal(calls.length, 2, '两轮上报应各执行一次 Node 测试命令');
   const selected = calls.map(call => {
     const names = new RegExp(call.args[call.args.indexOf('--test-name-pattern') + 1]);
     return ['账本用例甲', '账本用例乙', '无关用例'].filter(name => names.test(name));
   });
-  assert.deepEqual(selected, [['账本用例甲'], ['账本用例甲', '账本用例乙']], '每轮只执行该轮文档登记的用例名称');
+  assert.deepEqual(selected, [['账本用例甲'], ['账本用例乙']], '每轮只执行该轮新登记的用例名称（领取时已有登记不重复执行）');
   const persisted = f_ledger(board, latest);
   assert.equal(persisted.phase, 'done', '最新轮次已实际完成并保存');
 
@@ -167,12 +168,12 @@ test('SC-01 最近一次成功上报覆盖旧摘要且重读不重跑', async fu
     const pad = n => String(n).padStart(2, '0');
     return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }, persisted.finishedAt);
-  await expect(result, '基本信息应按最新一轮显示 2 条执行和 2 条预期红灯').toHaveText(/已执行\s*2\s*条.*预期红灯\s*2\s*条/);
+  await expect(result, '基本信息应按最新一轮显示本轮实际执行的 1 条和 1 条预期红灯').toHaveText(/已执行\s*1\s*条.*预期红灯\s*1\s*条/);
   await expect(result, '应显示第二轮上报时间').toContainText(timestamp);
   await board.page.locator(i_SEL.drawerCloseButton).click();
   await board.page.reload();
   await i_openItem(board, item.id);
-  await expect(result, '刷新后仍应保留最新的两条执行结果').toHaveText(/已执行\s*2\s*条.*预期红灯\s*2\s*条/);
+  await expect(result, '刷新后仍应保留最新一轮的执行结果').toHaveText(/已执行\s*1\s*条.*预期红灯\s*1\s*条/);
   assert.deepEqual(f_ledger(board, latest), persisted, '详情重读不应改写上报账本');
   assert.equal(f_testCalls().length, 2, '两次详情读取不能额外执行测试');
 });
