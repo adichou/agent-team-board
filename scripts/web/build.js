@@ -979,6 +979,16 @@ const ATBBuild = (() => {
     return buildActions().releasePoll(...arguments);
   }
 
+  // REQ-20261201-009 main 全量测试进度刷新（1 秒一轮；测试进行中 / 确认后启动在途时读取运行记录，
+  // 已用时间逐秒重算；离开发布步 / 切换版本 / 项目即停止，render 自愈重启）
+  function stopMainTestTick() {
+    return buildActions().stopMainTestTick(...arguments);
+  }
+
+  function ensureMainTestTick() {
+    return buildActions().ensureMainTestTick(...arguments);
+  }
+
   // BUG-20260928-012 直线流程第一步：按检查规则检查（服务端预检单一事实源，BUG-20260928-011
   // 口径）。检查 = 复用 / 创建草稿（from-build，内部机制不上屏）+ 预检（run/:id/precheck）；
   // 有不通过项 → 「检查未通过」弹窗明确提示，不进入二次确认、不发 start；全部通过 → 进入
@@ -1422,6 +1432,54 @@ const ATBBuild = (() => {
       ${rel?.publishError ? `<p class="rel-form-err" role="alert">${i_esc(rel.publishError)}</p>` : ''}</section>`;
   }
 
+  // REQ-20261201-009：耗时 / 已用时间显示——不足 1 分钟按整秒向上取整（如 4s），满 1 分钟按「XmYs」
+  function fmtElapsed(ms) {
+    const sec = Math.ceil(Math.max(0, Number(ms) || 0) / 1000);
+    return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m${sec % 60}s`;
+  }
+
+  // REQ-20261201-009：「main 全量测试」一行（SPEC-03～08）——按运行记录里的 mainTest 渲染：
+  // 进行中（正在测试 · 已用）/ 通过（用例数与耗时）/ 已跳过 / 失败（用例数与 Bug 编号 + 失败详情）/
+  // 测试超时 / main 变化作废 / 服务重启中断。失败详情按测试文件分组、默认展开，可点按钮收起。
+  function renderMainTest(run, rel) {
+    const mt = run?.mainTest;
+    if (!mt) return '';
+    const row = (mark, text, extra = '') => `<p class="small bld-main-test">${mark ? `<span class="bld-mt-mark">${mark}</span> ` : ''}<strong>main 全量测试</strong>${text ? ` <span>${i_esc(text)}</span>` : ''}${extra}</p>`;
+    if (mt.phase === 'testing') {
+      return row('…', `正在测试 · 已用 ${fmtElapsed(Date.now() - Date.parse(mt.startedAt || Date.now()))}`, '<span class="muted small">（通过后才继续发布）</span>');
+    }
+    const bugs = (mt.bugIds || []).join('、');
+    if (mt.status === 'passed') {
+      return row('✓', `通过 · ${mt.tests ?? '—'} 个用例 · 耗时 ${fmtElapsed(mt.durationMs)}`);
+    }
+    if (mt.status === 'skipped') {
+      return row('–', `已跳过 · ${mt.reason || '项目未配置 test 脚本，未做全量测试'}`);
+    }
+    if (mt.status === 'voided') {
+      return `${row('✕', 'main 在测试期间有新提交，本次发布作废')}<p class="muted small">这不是测试失败，不提 Bug；请重新点击「发布」重新发布。</p>`;
+    }
+    if (mt.status === 'interrupted') {
+      return row('✕', '服务重启，main 全量测试中断，请重新发布');
+    }
+    if (mt.status === 'timeout') {
+      return `${row('✕', `测试超时未完成 · 已提 ${bugs || 'Bug 失败'}`)}<p class="muted small">全量测试超过时限被终止，没有拿到用例结果；处理后重新点击「发布」。</p>`;
+    }
+    if (mt.status === 'failed') {
+      const failures = mt.failures || [];
+      const byFile = new Map();
+      for (const f of failures) {
+        const file = f.file || '（未提供文件）';
+        if (!byFile.has(file)) byFile.set(file, []);
+        byFile.get(file).push(f);
+      }
+      const collapsed = !!rel?.mainTestCollapsed;
+      const detail = collapsed ? '' : `<div class="bld-mt-failures">${[...byFile].map(([file, list]) => `<div class="bld-mt-file"><code>${i_esc(file)}</code><ul>${list.map((f) => `<li><span>${i_esc(f.name || '（未提供用例名）')}</span><span class="muted">${i_esc(f.message || '（未提供错误原因）')}</span></li>`).join('')}</ul></div>`).join('')}</div>`;
+      const bugNote = bugs ? `已提 ${bugs}` : mt.bugError ? `自动提 Bug 失败：${mt.bugError}` : '未提 Bug';
+      return `${row('✕', `失败 ${failures.length} 个用例 · ${bugNote}`, `<button type="button" class="btn small" data-rel-mt-toggle>${collapsed ? '查看失败详情' : '收起失败详情'}</button>`)}${detail}`;
+    }
+    return '';
+  }
+
   // BUG-20260928-012 发布页签主体：不再展示发布运行记录模块（列表卡片 / 运行详情已删除），
   // 直线流程出结果——成功：发布时间（本地时区格式化）+ 标签更新与锁定说明；执行中：无中间
   // 进度界面（人工口径，仅按钮「发布中…」）；失败：错误信息 + 「重试」；空闲：直线流程说明。
@@ -1444,18 +1502,27 @@ const ATBBuild = (() => {
     }
     const runs = rel.runs || [];
     const succeededRun = runs.find((r) => r.status === 'succeeded');
+    // REQ-20261201-009：确认后启动请求在途、服务端运行记录尚未取回时，按占位把它视同进行中的运行
+    //（占位带点击时间且 main 配置了 test 脚本时显示「正在测试」；未配置时只禁用按钮）
+    const pending = rel.mainTestPending && !runs.some((r) => r.id === rel.mainTestPending.runId && !['running', 'prechecking'].includes(r.status))
+      ? { id: rel.mainTestPending.runId, status: 'running', version: v.release?.version || '', mainTest: rel.mainTestPending.startedAt ? { phase: 'testing', startedAt: new Date(rel.mainTestPending.startedAt).toISOString() } : null }
+      : null;
     if (succeededRun) {
       // BUG-20260928-002 已发布态从简 + BUG-20260928-012 发布时间本地时区格式化
       // REQ-20261201-004（SPEC-06）：本地模式成功后在「发布成功」下方显示产物路径。
       const localPackage = succeededRun.npm && !succeededRun.npm.registry ? succeededRun.npm.tarball : null;
+      // REQ-20261201-010：发布成功后动作清单留在页签；REQ-20261201-009：结果面板保留「main 全量测试」一行（通过或已跳过）
       return pane(`${renderRelSteps(succeededRun.steps)}<p class="small"><span class="st st-ok">✓ 发布成功</span>（v${i_esc(succeededRun.version || '未提供')}）</p>
+        ${renderMainTest(succeededRun, rel)}
         ${localPackage ? `<p class="small">本地版本包：<code>${i_esc(localPackage)}</code></p>` : ''}
         <p class="bld-rel-pubtime">发布时间：${i_esc(fmtTimeLocal(succeededRun.updatedAt))}（本地时间）</p>
         <p class="bld-iso-note" role="status">发布成功：版本计划标签已更新为「已发布」，发布计划已锁定、不允许再修改（关联条目与提交 / 合并入 main / AI 完善 / 文档合并等不可再调整，如需调整请新建版本）。</p>`);
     }
-    if (runs.some((r) => ['running', 'prechecking'].includes(r.status))) {
-      const runningRun = runs.find((r) => r.status === 'running');
-      return pane(runningRun?.steps?.length ? renderRelSteps(runningRun.steps) : ''); // 执行中：无中间进度界面（人工口径），仅按钮「发布中…」
+    if (runs.some((r) => ['running', 'prechecking'].includes(r.status)) || pending) {
+      // REQ-20261201-010：执行中显示动作清单当前进度；REQ-20261201-009：main 全量测试进行中时
+      // 额外显示「正在测试 · 已用」一行（离开再回来按服务端运行记录重新渲染）
+      const activeRun = runs.find((r) => ['running', 'prechecking'].includes(r.status)) || pending;
+      return pane(`${activeRun?.steps?.length ? renderRelSteps(activeRun.steps) : ''}${renderMainTest(activeRun, rel)}`);
     }
     const failedRun = runs.find((r) => r.status === 'failed');
     const npmOutcome = npmStepOutcome(failedRun);
@@ -1480,6 +1547,7 @@ const ATBBuild = (() => {
       const failedStage = (failedRun.stages || []).find((s) => s.status === 'failed'); // 存量旧运行（有执行阶段）沿用失败阶段说明
       return pane(`${stepsHtml}<p class="meta err small" role="alert">✕ 发布失败：${i_esc(String(errMsg || failedStage?.error || '未提供'))}</p>
         ${failedStage?.label ? `<p class="muted small">失败阶段：${i_esc(failedStage.label)}</p>` : ''}
+        ${renderMainTest(failedRun, rel)}
         <p><button type="button" class="btn small primary" data-rel-retry-publish="${i_esc(v.id)}">重试</button>
           <span class="muted small">版本保持未发布。解决后点「重试」（重新检查 → 确认，不跳过确认），从失败的一步继续，已成功的动作不重做。</span></p>`);
     }
@@ -3647,6 +3715,7 @@ ${langsField}
     // BUG-20260925-001：校对建议列表滚动位置恢复 / 刚操作条目锚定（轮询等被动重渲染不打断）
     applyChkScrollAfterRender(view, chkScrollSaved);
     state.rendered = true;
+    ensureMainTestTick(); // REQ-20261201-009：main 全量测试进行中时按最新状态重启秒级进度刷新
   }
 
   const PUBLISHED_READ_ONLY = '已发布，版本计划仅可查看；如需调整请新建版本';
@@ -4203,6 +4272,14 @@ ${langsField}
     });
     // BUG-20260928-012：运行记录展示模块已删除——原运行卡片 / 详情动作 / 目录打开 /
     // 计划确认弹窗绑定随之移除；新增失败结果面板「重试」入口。
+    // REQ-20261201-009：失败详情展开 / 收起（默认展开；状态记在当前版本的发布数据上）
+    for (const i_el of view.querySelectorAll('[data-rel-mt-toggle]')) {
+      i_el.addEventListener('click', () => {
+        const rel = state.rel;
+        if (rel) rel.mainTestCollapsed = !rel.mainTestCollapsed;
+        render();
+      });
+    }
     for (const i_el of view.querySelectorAll('[data-rel-retry-publish]')) {
       i_el.addEventListener('click', () => retryPublish());
     }

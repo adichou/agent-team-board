@@ -31,7 +31,7 @@ export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
  if(method==='GET'&&pathname==='/api/build-publish/state'){
   // REQ-20261127-003：附带项目 npm 发布配置（package.json publishConfig.registry）——前端
   // 据此为已配置项目显示「发布到 npm」入口。
-  i_recover(dataDir);return {runs:i_listRuns(dataDir),config:i_readConfig(),npm:i_npmPublishConfigOf(root)};
+  i_recover(dataDir,root);return {runs:i_listRuns(dataDir),config:i_readConfig(),npm:i_npmPublishConfigOf(root)};
  }
  if(method==='POST'&&body.bldId)i_assertUnpublished(dataDir,body.bldId);
  if(method==='POST'&&pathname==='/api/build-publish/from-build')return {run:await i_create(dataDir,root,i_readVersion(dataDir,body.bldId),body.version)};
@@ -39,7 +39,7 @@ export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
  if(!match)throw new i_AtbError('未知构建发布接口');
  const [,id,action]=match;
  if(method==='GET'&&!action){
-  i_recover(dataDir);const run=i_readRun(dataDir,id);
+  i_recover(dataDir,root);const run=i_readRun(dataDir,id);
   let current;try{current=await i_inputs(root,run);}catch(e){console.warn(`冻结输入读取失败（新鲜度核对按失配处理）：${e.message}`);} // current 保持未取到，指纹比对如实反映
   if(run.precheck?.ok&&i_fingerprint(current)!==run.precheck.fingerprint)run.precheck={...run.precheck,ok:false,stale:true};
   return {run,logs:run.logs,directories:{webapp:i_directoryInfo(run,'webapp'),site:i_directoryInfo(run,'site')}};

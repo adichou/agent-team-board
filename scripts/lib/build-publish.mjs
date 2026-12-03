@@ -17,6 +17,8 @@ import { i_createBetaAdapter } from './beta-flow.mjs';
 import { i_summaryMarksForVer } from './docs-summary-store.mjs';
 import { i_translateMarksForVer } from './docs-translate-store.mjs';
 import { i_scanLocalDeps, i_localDepsMessage } from './build-local-deps.mjs';
+import { i_removeWorktree, i_runMainTest } from './build-main-test.mjs';
+import { i_ensureMainTestBug } from './cron-tasks.mjs';
 const exec=promisify(execFile);
 const active=new Map();
 // git 一律经 lite-git 门面（默认原样本机 spawnSync，测试可 mock 换内存实现）；口径与 command
@@ -222,31 +224,41 @@ async function f_publishNpm(dataDir,root,id){
  console.warn('npm 发布响应不明（超时 / 中断），转入仓库对账');
  return f_npmReconcile(dataDir,root,id);
 }
-// REQ-20261201-010 第①步 main 全量测试。有没有 test 脚本以 main 引用上的 package.json 为准：
-// 没有（含非 Node 项目）按已跳过处理（SPEC-02 / REQ-20261201-009 SPEC-08）。注意：REQ-20261201-009
-//（隔离工作树检出 main、先装依赖、失败自动提 Bug、超时口径）尚未落地，这里先按「在项目目录
-// 执行同一 test 脚本」的简化口径运行；009 实现后由它替换执行方式，本步的顺序、状态与
-//「失败即停、不推送」口径不变。失败原因带上输出里的失败用例行。
-async function f_runMainTest(root){
- const manifest=f_mainManifestOf(root);
- const script=manifest?.scripts?.test;
- if(!script)return {skipped:true,detail:'项目未配置 test 脚本'};
- const started=Date.now();
- let r;
- try{const out=await exec('npm',['test'],{cwd:root,encoding:'utf8',timeout:1800000,maxBuffer:32*1024*1024});r={status:0,stdout:String(out.stdout||''),stderr:''};}
- catch(e){r={status:1,stdout:String(e.stdout||''),stderr:String(e.stderr||e.message||'')};}
- const secs=Math.max(1,Math.round((Date.now()-started)/1000));
- if(r.status!==0)throw new i_AtbError(`main 全量测试失败：${f_testFailures(`${r.stdout}\n${r.stderr}`)}`);
- const m=/^# pass (\d+)/m.exec(r.stdout);
- return {skipped:false,detail:m?`通过 · ${m[1]} 个用例 · ${secs}s`:`通过 · ${secs}s`};
-}
-// 私有：从测试输出里挑出失败用例（TAP 的 not ok 行、node:test 的 ✖ 行与 failing 段），最多 10 行；
-// 挑不到时给输出末尾几行，保证失败原因不空。
-function f_testFailures(text){
- const lines=String(text||'').split('\n').map(l=>l.trim()).filter(Boolean);
- const hits=lines.filter(l=>/^not ok|✖|failing tests/i.test(l)).slice(0,10);
- const picked=(hits.length?hits:lines.slice(-5)).join('；');
- return (picked||'未提供输出').slice(0,500);
+// REQ-20261201-009：动作清单第①步「main 全量测试」的真实执行（替代 REQ-20261201-010 落地时的
+// 简化口径）。有没有 test 脚本以 main 引用上的 package.json 为准：没有（含非 Node 项目）按已跳过
+// 处理（SPEC-08）。在 main 的隔离工作树里检出、装依赖并跑全量测试（build-main-test.mjs）：
+// 通过 / 跳过更新步骤与 mainTest 后返回 null 继续后面的发布动作；失败、超时、作废或环境错误把
+// 运行置为失败、回退确认锁并返回最终运行——后面的动作都不执行，版本保持未发布。失败与超时自动
+// 提 Bug（同版本未完成的此类 Bug 只追加记录，SPEC-04-1）；main 在测试期间有新提交则作废、不提
+// Bug（SPEC-06）。时限取发布配置 mainTestTimeoutMs（缺省 30 分钟）。
+const f_mainTestElapsed=(result)=>{
+ const secs=Math.max(1,Math.ceil((result.durationMs||0)/1000));
+ return secs<60?`${secs}s`:`${Math.floor(secs/60)}m${secs%60}s`;
+};
+async function f_mainTestStep(dataDir,root,run){
+ let timeoutMs;try{timeoutMs=i_readConfig().mainTestTimeoutMs;}catch{timeoutMs=undefined;} // 配置读不到：按默认时限执行，不因此阻断发布
+ let result;
+ try{
+  result=await i_runMainTest({root,runId:run.id,version:run.version,timeoutMs,onProgress:(p)=>{i_updateRun(dataDir,run.id,r=>{r.mainTest={status:'running',phase:'testing',...p};});}});
+ }catch(e){
+  f_stepFailed(dataDir,run.id,'main-test',e.message);
+  const failed=i_updateRun(dataDir,run.id,r=>{r.status='failed';r.error={message:`main 全量测试未能执行：${e.message}`,kind:'main-test'};if(r.mainTest?.phase==='testing')r.mainTest={...r.mainTest,status:'failed',phase:'done'};});
+  f_rollbackConfirm(dataDir,failed);
+  return {run:failed};
+ }
+ if(result.status==='passed'||result.status==='skipped'){
+  const detail=result.status==='skipped'?result.reason:`通过 · ${result.tests??'—'} 个用例 · 耗时 ${f_mainTestElapsed(result)}`;
+  if(result.status==='skipped')f_stepSkipped(dataDir,run.id,'main-test',detail);else f_stepDone(dataDir,run.id,'main-test',detail);
+  i_updateRun(dataDir,run.id,r=>{r.mainTest={phase:'done',...result};});
+  return null;
+ }
+ const voided=result.status==='voided',timeout=result.status==='timeout';
+ const bug=voided?{bugIds:[],error:null}:i_ensureMainTestBug({dataDir,projectRoot:root,version:run.version,runId:run.id,failures:result.failures||[],timeout});
+ const message=voided?'main 在测试期间有新提交，本次发布作废，请重新点击「发布」':timeout?'main 全量测试超时未完成':`main 全量测试失败 ${result.failures?.length||0} 个用例${result.failures?.length?'':`：${f_npmReason(result.outputTail)}`}`;
+ f_stepFailed(dataDir,run.id,'main-test',message);
+ const failed=i_updateRun(dataDir,run.id,r=>{r.status='failed';r.error={message,kind:voided?'main-test-void':'main-test'};r.mainTest={phase:'done',...result,bugIds:bug.bugIds,bugError:bug.error};});
+ f_rollbackConfirm(dataDir,failed);
+ return {run:failed};
 }
 // REQ-20261201-010 第②③步：把本地分支普通推送到 origin（不加任何强制参数；远端有本地没有的
 // 提交时由 Git 拒绝）。推送命令结果不明（超时 / 被打断）时先 ls-remote 查远端指向（SPEC-08）：
@@ -463,7 +475,11 @@ export async function i_plan(dataDir,root,id,opts={}){
   if(npm.registry)steps.push(`将包 ${npm.name}@${npm.version}（${npm.filename}）发布到 npm 仓库 ${npm.registry}`);
   else steps.push('生成本地版本包（未配置 npm 仓库，不上传）');
  }
- return {token:run.precheck.fingerprint,frozen:run.frozen,steps,warning:run.frozen.extraCommits?.length?`冻结范围含额外提交：${run.frozen.extraCommits.join('；')}`:null,npm:run.npm||null,actions:f_STEP_KEYS.map(key=>({key,label:f_STEP_LABELS(mainBranch)[key]}))};
+ // REQ-20261201-009：main 上配置了 test 脚本时，确认后先跑全量测试——只透出「是否配置」，供确认弹窗
+ // 与发布页在确认后立刻显示进行中状态；检查清单本身不列这一项（SPEC-01 触发时机在确认之后）。
+ let mainTestConfigured=false;
+ try{mainTestConfigured=!!String(f_mainManifestOf(root)?.scripts?.test||'').trim();}catch(e){mainTestConfigured=false;}
+ return {token:run.precheck.fingerprint,frozen:run.frozen,steps,warning:run.frozen.extraCommits?.length?`冻结范围含额外提交：${run.frozen.extraCommits.join('；')}`:null,npm:run.npm||null,actions:f_STEP_KEYS.map(key=>({key,label:f_STEP_LABELS(mainBranch)[key]})),mainTest:{configured:mainTestConfigured}};
 }
 // BUG-20260928-015 确认锁回退：发布运行以失败 / 取消终态收尾时调用（取消 ≠ 发布成功）。
 // 仅当该运行的确认仍挂账（confirmedRunId 匹配）且按失败口径判定时清除确认锁（成功不可逆）；
@@ -481,8 +497,9 @@ export async function i_start(dataDir,root,id,token){
  try{
   // REQ-20261201-010（SPEC-06 / 07）：动作清单随运行记录持久化——首次发布五步都是「未开始」；
   // 重试时已成功 / 已跳过的步骤原样保留，其余（上次失败或没轮到的）回到「未开始」。
+  // REQ-20261201-009：重试同时清掉上一轮 mainTest 结果，页面不残留旧状态。
   i_updateRun(dataDir,id,r=>{
-   r.status='running';r.cancelRequested=false;r.error=null;
+   r.status='running';r.cancelRequested=false;r.error=null;r.mainTest=null;
    const labels=f_STEP_LABELS(f_mainBranchOf(root));
    r.steps=f_STEP_KEYS.map((key)=>{const prev=Array.isArray(r.steps)?r.steps.find(s=>s.key===key):null;return prev&&['done','skipped'].includes(prev.status)?prev:{key,label:labels[key],status:'pending',detail:null,error:null,at:null};});
    // 项目没有 package.json（未配置 npm）：npm 一步一开始就是「已跳过」（SPEC-10），不随前面的失败停在「未开始」；
@@ -512,8 +529,10 @@ export async function i_start(dataDir,root,id,token){
    f_stepRunning(dataDir,id,key);
    try{
     if(key==='main-test'){
-     const result=await f_runMainTest(root);
-     if(result.skipped)f_stepSkipped(dataDir,id,key,result.detail);else f_stepDone(dataDir,id,key,result.detail);
+     // REQ-20261201-009：真实执行——在 main 的隔离工作树里装依赖并跑全量测试（f_mainTestStep），
+     // 通过 / 跳过才继续；失败 / 超时 / 作废到此停止（返回的运行已是 failed 终态）。
+     const stopped=await f_mainTestStep(dataDir,root,ready);
+     if(stopped)return stopped;
     }else if(key==='push-main'||key==='push-dev'){
      const branch=key==='push-main'?f_mainBranchOf(root):'dev';
      // 没有 origin（或远端配置读不出来）时这一步直接失败并说明，不发推送命令
@@ -546,7 +565,9 @@ export async function i_start(dataDir,root,id,token){
 export function i_cancel(dataDir,id){const run=i_updateRun(dataDir,id,r=>{if(['running','prechecking'].includes(r.status))r.cancelRequested=true;else if(r.status!=='succeeded')r.status='canceled';});if(run.status==='canceled')f_rollbackConfirm(dataDir,run);return run;}
 // REQ-20261201-010：服务中断恢复时，动作清单里「进行中」的那一步记为失败（不残留假结果）；
 // 已置为已发布而 npm 结果不明的运行保留已发布（确认锁不回退，见 build-store 的失败口径）。
-export function i_recover(dataDir){for(const r of i_listRuns(dataDir))if(['running','prechecking'].includes(r.status)&&!active.has(`${dataDir}:${r.id}`)){i_updateRun(dataDir,r.id,x=>{x.status='failed';for(const s of x.steps||[])if(s.status==='running'){s.status='failed';s.error='服务中断，这一步没有完成';s.at=new Date().toISOString();}if(r.npm?.registry){x.npmPending=true;x.error={message:'npm 发布结果待核对：服务中断导致上传结果不明，请查询仓库确认版本状态'};}else{x.error={message:'服务中断，请重新预检并确认重试'};}});f_rollbackConfirm(dataDir,r);}}
+// REQ-20261201-009（SPEC-07）：中断发生在 main 全量测试中时，原因写固定文案、测试项回到未测试
+// 状态（不显示用例数），隔离工作树一并清理。
+export function i_recover(dataDir,root){for(const r of i_listRuns(dataDir))if(['running','prechecking'].includes(r.status)&&!active.has(`${dataDir}:${r.id}`)){i_updateRun(dataDir,r.id,x=>{x.status='failed';for(const s of x.steps||[])if(s.status==='running'){s.status='failed';s.error='服务中断，这一步没有完成';s.at=new Date().toISOString();}if(x.mainTest?.phase==='testing'){x.mainTest={...x.mainTest,status:'interrupted',phase:'done'};x.error={message:'服务重启，main 全量测试中断，请重新发布',kind:'main-test-interrupted'};if(x.mainTest.worktree){try{i_removeWorktree(root,x.mainTest.worktree);}catch(e){console.warn(`服务重启后清理 main 全量测试隔离目录失败（不阻断恢复）：${e.message}`);}}}else if(r.npm?.registry){x.npmPending=true;x.error={message:'npm 发布结果待核对：服务中断导致上传结果不明，请查询仓库确认版本状态'};}else{x.error={message:'服务中断，请重新预检并确认重试'};}});f_rollbackConfirm(dataDir,r);}}
 export async function i_openDirectory(dataDir,id,target,{platform=process.platform,open=p=>exec('/usr/bin/open',['-a','Finder',p])}={}){
  // REQ-20260929-002：目录查看仅对存量旧运行有意义（新发布不产生目录数据），保留既有读取。
  const info=i_directoryInfo(i_readRun(dataDir,id),target);

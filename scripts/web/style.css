@@ -3161,6 +3161,15 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
    详情页签行紧凑化）；发布区左运行列表 + 右运行详情分栏，窄屏纵向堆叠 */
 .bld-detail-tabs { margin: 8px 0 10px; padding-bottom: 6px; }
 .bld-rel-pane { display: flex; flex-direction: column; gap: 8px; min-height: 80px; }
+/* REQ-20261201-009：发布结果面板「main 全量测试」一行与失败详情（按测试文件分组）——沿用面板字体、
+   边框与次要文字色，不另起配色 */
+.bld-main-test { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.bld-main-test .bld-mt-mark { display: inline-block; min-width: 1.2em; }
+.bld-main-test .btn { margin-left: auto; }
+.bld-mt-failures { display: flex; flex-direction: column; gap: 6px; border-left: 3px solid var(--border); padding-left: 8px; }
+.bld-mt-file code { font-size: 12.5px; }
+.bld-mt-file ul { margin: 2px 0 0; padding-left: 18px; font-size: 12.5px; }
+.bld-mt-file li { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 /* REQ-20261201-010 发布动作清单（发布页签与执行中弹窗共用）：五个动作各一行，行首状态图标取
    四态色（成功绿 / 失败红 / 进行中橙 / 未开始与已跳过灰），沿用看板状态色变量 */
 .bld-rel-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }

@@ -51,6 +51,8 @@ function f_createBuildState() { return {
     // BUG-20260928-012 发布执行轮询句柄（3 秒一轮；执行结束直接出结果面板，离开发布步 /
     // 切换版本 / 切换项目即停止，返回发布步自愈重启——覆盖确认执行与服务重启恢复两场景）
     releasePollTimer: null,
+    // REQ-20261201-009 main 全量测试秒级刷新句柄（测试进行中 / 确认后启动在途时每秒读运行记录；离开发布步停止）
+    mainTestTimer: null,
     // 发布页签数据（以 verId 归属隔离；seq 丢弃切换版本 / 项目后迟到的旧响应）
     // phase: idle → loading → ready | error（BUG-20260928-012：运行记录不再上屏展示，
     // runs 仅驱动结果面板 / 按钮态与内部草稿复用）
@@ -91,6 +93,7 @@ const f_BUILD_RULES = Object.freeze({
   INFO_NAME_MAX: 80,
   INFO_DESC_MAX: 4000,
   RELEASE_POLL_MS: 3000,
+  MAIN_TEST_TICK_MS: 1000, // REQ-20261201-009：main 全量测试进行中的进度刷新间隔（已用时间逐秒走动）
   SUMMARY_POLL_MS: 15_000,
   BETA_POLL_MS: 5000,
   MERGE_PARTIAL_LABEL: '代码已并入 · 文档与翻译未合并',
@@ -129,6 +132,7 @@ function f_createBuildActions(components) {
     MERGE_PARTIAL_LABEL = f_BUILD_RULES.MERGE_PARTIAL_LABEL,
     PUBLISHED_READ_ONLY = f_BUILD_RULES.PUBLISHED_READ_ONLY,
     RELEASE_POLL_MS = f_BUILD_RULES.RELEASE_POLL_MS,
+    MAIN_TEST_TICK_MS = f_BUILD_RULES.MAIN_TEST_TICK_MS,
     SUMMARY_POLL_MS = f_BUILD_RULES.SUMMARY_POLL_MS,
     copyText,
     focusPlanError = () => {},
@@ -172,6 +176,7 @@ function f_createBuildActions(components) {
     state.pf = null;
     stopSummaryTimer(); // REQ-20260921-008：旧版本 AI 总结进度轮询停止
     stopReleasePoll(); // BUG-20260928-012：旧版本发布执行轮询停止
+    stopMainTestTick(); // REQ-20261201-009：旧版本全量测试进度刷新停止
     resetItemsList();
   }
 
@@ -206,6 +211,7 @@ function f_createBuildActions(components) {
         rendered: false, pendingRestore: state.pendingRestore,
       });
       stopReleasePoll(); // BUG-20260928-012：切换项目停止旧项目发布执行轮询
+      stopMainTestTick(); // REQ-20261201-009：切换项目停止旧项目全量测试进度刷新
       render(); // 拉取前先呈现加载态
     }
     i_refreshWorkspaceApps(); // BUG-20260913-005：宿主探测预热（fire-and-forget，loaded 后为 no-op）
@@ -333,6 +339,7 @@ function f_createBuildActions(components) {
     state.step = s;
     stopSummaryTimer();
     stopReleasePoll(); // BUG-20260928-012：离开发布步停止执行轮询（返回由 render 自愈重启）
+    stopMainTestTick(); // REQ-20261201-009：离开发布步停止全量测试进度刷新（返回由 render 自愈重启）
     stopBetaPoll(); // REQ-20260929-004：离开内测步停止内测轮询
     render();
     if (s === 'docs' || s === 'merge' || s === 'docmerge' || s === 'beta' || s === 'release') ensurePublishPlan();
@@ -964,6 +971,7 @@ function f_createBuildActions(components) {
     return {
       verId, seq: 0, phase: 'idle', error: null, runs: null, config: null,
       publishError: null,
+      mainTestPending: null, // REQ-20261201-009：确认后启动请求在途、服务端尚未回运行记录时的占位（runId + 点击时间）
     };
   }
 
@@ -976,7 +984,7 @@ function f_createBuildActions(components) {
     if (!v || !state.project) return;
     let rel = relOf(v);
     if (!rel) { rel = defaultRel(v.id); state.rel = rel; }
-    if (!force && (rel.phase === 'loading' || (rel.phase === 'ready' && rel.runs))) return;
+    if (!force && (rel.phase === 'loading' || (rel.phase === 'ready' && rel.runs))) { ensureReleasePoll(); return; } // REQ-20261201-009：回到发布步时自愈重启执行轮询
     const seq = ++rel.seq;
     rel.phase = 'loading';
     rel.error = null;
@@ -1032,6 +1040,53 @@ function f_createBuildActions(components) {
       await ensureReleaseData(true);
       await refresh(); // 构建列表「已发布」标识随最新发布状态更新（单轮显式刷新，不额外轮询）
     } catch (error) { console.debug('build：发布状态轮询单轮失败，下轮再试', error); }
+  }
+
+  // REQ-20261201-009 main 全量测试进度刷新：测试进行中（或确认后启动请求在途、服务端记录尚未
+  // 取回）每秒读一次运行记录——已用时间按开始时间逐秒重算，进度以服务端为准；读到终态即刷新
+  // 结果面板（覆盖刷新页面后启动请求已丢失的场景）。离开发布步 / 切换版本 / 项目即停止，返回由
+  // render 自愈重启。
+  function stopMainTestTick() {
+    if (state.mainTestTimer) { clearInterval(state.mainTestTimer); state.mainTestTimer = null; }
+  }
+
+  // 当前需要逐秒跟踪的运行：正在测试的活动运行；其次是确认后启动在途的占位运行（活动记录未取回前）
+  function mainTestTarget(rel) {
+    if (!rel) return null;
+    const active = (rel.runs || []).find((r) => ['running', 'prechecking'].includes(r.status));
+    if (active?.mainTest?.phase === 'testing') return active.id;
+    if (rel.mainTestPending && !active) return rel.mainTestPending.runId;
+    return null;
+  }
+
+  function ensureMainTestTick() {
+    stopMainTestTick();
+    if (typeof setInterval !== 'function') return; // 测试沙箱无定时器：跳过
+    if (state.step !== 'release' || !state.project || !mainTestTarget(state.rel)) return;
+    state.mainTestTimer = setInterval(() => { mainTestTick(); }, MAIN_TEST_TICK_MS);
+  }
+
+  let mainTestTicking = false;
+  async function mainTestTick() {
+    if (mainTestTicking) return;
+    mainTestTicking = true;
+    const rel = state.rel, runId = mainTestTarget(rel);
+    let finished = false;
+    try {
+      if (rel && runId && state.project) {
+        const r = await fetch(`/api/build-publish/run/${encodeURIComponent(runId)}?project=${encodeURIComponent(state.project)}`);
+        const data = await r.json().catch(() => ({}));
+        if (r.ok && data.run && state.rel === rel) {
+          const runs = rel.runs || (rel.runs = []);
+          const at = runs.findIndex((x) => x.id === data.run.id);
+          if (at === -1) runs.unshift(data.run); else runs[at] = data.run;
+          finished = !['running', 'prechecking'].includes(data.run.status);
+        }
+      }
+    } catch (error) { console.debug('build：main 全量测试进度刷新单轮失败，下轮再试', error); }
+    finally { mainTestTicking = false; }
+    if (finished) { await ensureReleaseData(true); await refresh(); return; } // 终态：按执行轮询同一出口出结果面板
+    render();
   }
 
   async function doPublishCheck() {
@@ -1094,6 +1149,7 @@ function f_createBuildActions(components) {
         flow.planSteps = ldata.plan?.steps || [];
         flow.planActions = ldata.plan?.actions || null; // REQ-20261201-010：执行中弹窗列五个发布动作
         flow.npm = ldata.plan?.npm || null; // REQ-20261127-003：确认弹窗列包名 / 版本 / 仓库 / 产物
+        flow.mainTest = ldata.plan?.mainTest || null; // REQ-20261201-009：main 配置了 test 脚本时确认后先跑全量测试
         flow.phase = 'confirm';
         toast('✓ 检查已全部通过，请二次确认');
       }
@@ -1122,8 +1178,22 @@ function f_createBuildActions(components) {
     // 打包这类动作清单之前的准备失败（REQ-20261201-004）仍留在弹窗里说明处理办法。
     const npmFlow = !!flow.npm;
     const localPack = npmFlow && !flow.npm.registry; // REQ-20261201-004：本地版本包模式（不上传）
-    flow.phase = 'publishing';
     flow.errorKind = null;
+    // REQ-20261201-009：非 npm 项目，以及 main 配置了 test 脚本的项目（确认后先跑全量测试，可能
+    // 跑十几分钟），确认后立即关闭弹窗，进度与结果改在发布步面板显示——弹窗开着会挡住步骤页签，
+    // 用户无法离开再回来。启动请求在途期间用 mainTestPending 占位：按钮「发布中…」禁用，面板按
+    //「正在测试 · 已用」渲染，秒级刷新器随后以服务端运行记录为准覆盖。main 未配置 test 脚本的
+    // npm 项目沿用弹窗内进度与结果（既有行为）。
+    const inPane = !npmFlow || !!flow.mainTest?.configured;
+    if (npmFlow && !inPane) flow.phase = 'publishing';
+    if (inPane) {
+      const relNow = relOf(v) || (state.rel = defaultRel(v.id));
+      relNow.mainTestPending = { runId: flow.runId, startedAt: flow.mainTest?.configured ? Date.now() : null };
+      state.releaseFlow = null;
+      toast('✓ 发布已开始，执行结束后在本页显示结果');
+      if (state.selVerId !== v.id) selectVersion(v.id);
+      state.step = 'release';
+    }
     render();
     try {
       const q = `?project=${encodeURIComponent(state.project)}`;
@@ -1134,29 +1204,37 @@ function f_createBuildActions(components) {
       });
       const sdata = await sr.json().catch(() => ({}));
       if (!sr.ok) throw new Error(sdata.error || `发布启动失败（${sr.status}）`);
-      const run = sdata.run || {};
-      const prepKind = run.error?.kind;
-      if (run.status === 'succeeded') {
-        state.releaseFlow = null;
-        // REQ-20261201-004：本地模式成功提示产物已生成（不上传）；带仓库沿用 npm 文案。
-        toast(localPack ? '✓ 本地版本包已生成，版本计划已更新为「已发布」' : npmFlow ? '✓ npm 包已发布，版本计划已更新为「已发布」' : '✓ 发布成功，版本计划已更新为「已发布」');
-      } else if (npmFlow && ['writeback', 'pack', 'verify', 'confirm'].includes(prepKind)) {
-        // 失败环节由服务端 error.kind 给出（writeback / pack / verify / confirm）：弹窗展示原因与处理办法
-        flow.phase = 'failed-publish';
-        flow.error = run.error?.message || (localPack ? '生成本地版本包失败：请修正后重新发布' : 'npm 发布失败：请修正后重新发布');
-        flow.errorKind = prepKind || 'publish';
+      if (inPane) {
+        // REQ-20261201-009：结果面板按服务端运行记录渲染（成功 / 失败 / 作废 / 待核对），这里只补成功提示
+        const done = sdata.run || {};
+        if (done.status === 'succeeded' && localPack) toast('✓ 本地版本包已生成，版本计划已更新为「已发布」');
+        else if (done.status === 'succeeded' && npmFlow) toast('✓ npm 包已发布，版本计划已更新为「已发布」');
       } else {
-        // 动作清单里有一步失败（或 npm 结果待核对）：版本是否已发布以页签步骤清单为准
-        state.releaseFlow = null;
-        toast(run.npmPending ? 'npm 发布结果待核对：请在发布页签点「查询版本」' : `✕ 发布未完成：${run.error?.message || '请在发布页签查看失败原因'}`, true);
-      }
-      if (!state.releaseFlow) {
-        if (state.selVerId !== v.id) selectVersion(v.id);
-        state.step = 'release';
+        // REQ-20261201-010：main 未配置 test 脚本的 npm 项目沿用确认弹窗内进度与结果（既有行为）
+        const run = sdata.run || {};
+        const prepKind = run.error?.kind;
+        if (run.status === 'succeeded') {
+          state.releaseFlow = null;
+          // REQ-20261201-004：本地模式成功提示产物已生成（不上传）；带仓库沿用 npm 文案。
+          toast(localPack ? '✓ 本地版本包已生成，版本计划已更新为「已发布」' : npmFlow ? '✓ npm 包已发布，版本计划已更新为「已发布」' : '✓ 发布成功，版本计划已更新为「已发布」');
+        } else if (npmFlow && ['writeback', 'pack', 'verify', 'confirm'].includes(prepKind)) {
+          // 失败环节由服务端 error.kind 给出（writeback / pack / verify / confirm）：弹窗展示原因与处理办法
+          flow.phase = 'failed-publish';
+          flow.error = run.error?.message || (localPack ? '生成本地版本包失败：请修正后重新发布' : 'npm 发布失败：请修正后重新发布');
+          flow.errorKind = prepKind || 'publish';
+        } else {
+          // 动作清单里有一步失败（或 npm 结果待核对）：版本是否已发布以页签步骤清单为准
+          state.releaseFlow = null;
+          toast(run.npmPending ? 'npm 发布结果待核对：请在发布页签点「查询版本」' : `✕ 发布未完成：${run.error?.message || '请在发布页签查看失败原因'}`, true);
+        }
+        if (!state.releaseFlow) {
+          if (state.selVerId !== v.id) selectVersion(v.id);
+          state.step = 'release';
+        }
       }
       render();
     } catch (e) {
-      if (npmFlow) {
+      if (npmFlow && !inPane) {
         // 请求级失败（网络 / 服务端拒绝）：保持未发布，弹窗展示原因可返回重试
         flow.phase = 'failed-publish';
         flow.error = e.message;
@@ -1174,6 +1252,9 @@ function f_createBuildActions(components) {
       render();
       await ensureReleaseData(true); // 按钮与结果面板随最新运行记录刷新（npm 成功即已发布）
       await refresh();
+      // REQ-20261201-009：运行记录已从服务端取回，启动在途占位退场，面板以真实运行记录为准
+      const relNow = relOf(v);
+      if (relNow && relNow.mainTestPending?.runId === flow.runId) relNow.mainTestPending = null;
       render();
     }
   }
@@ -3012,7 +3093,8 @@ function f_createBuildActions(components) {
   //「发布到 npm」；结果待核对（超时后查询未确认）时禁用发布并就近说明——确认前不重复提交。
   // REQ-20261201-010：版本已置为已发布而 npm 一步失败 / 待核对时，主按钮同样显示「已发布」且不可再点
   //（SPEC-05-1）——续跑入口在结果区单独给出；released 即「已发布」的汇总口径（成功运行或 released 步骤成功）。
-  function publishControls(v,rel) {const runs=rel?.runs||[],flowBusy=!!state.releaseFlow,running=flowBusy||runs.some(r=>['running','prechecking'].includes(r.status)),succeeded=runs.some(r=>r.status==='succeeded'),released=succeeded||npmResumable(v),pending=!running&&!succeeded&&runs.some(r=>r.npmPending),reason=v.status!=='merged'?'请先完成合并入 main':running?'发布中…':released?'已发布':pending?'结果待核对，请先查询仓库':'';return {flowBusy,running,succeeded,released,pending,reason,label:running?'发布中…':released?'已发布':rel?.npm?.configured?'发布到 npm':'发布'};}
+  // REQ-20261201-009：确认后启动请求在途（mainTestPending）与全量测试进行中的运行同样按「发布中…」禁用。
+  function publishControls(v,rel) {const runs=rel?.runs||[],flowBusy=!!state.releaseFlow,running=flowBusy||!!rel?.mainTestPending||runs.some(r=>['running','prechecking'].includes(r.status)),succeeded=runs.some(r=>r.status==='succeeded'),released=succeeded||npmResumable(v),pending=!running&&!succeeded&&runs.some(r=>r.npmPending),reason=v.status!=='merged'?'请先完成合并入 main':running?'发布中…':released?'已发布':pending?'结果待核对，请先查询仓库':'';return {flowBusy,running,succeeded,released,pending,reason,label:running?'发布中…':released?'已发布':rel?.npm?.configured?'发布到 npm':'发布'};}
   function betaPresentation(beta) {return {done:beta.status==='done',failed:beta.status==='failed',pushing:beta.status==='pushing',processing:beta.status==='processing',fixDisabled:beta.status==='pushing'||beta.status==='processing',testing:beta.status==='testing'};}
   function documentStageControls(flow){const defTotal=flow.defaultFiles.length,restTotal=flow.restFiles.length;return {defTotal,restTotal,defDone:defTotal>0&&flow.defaultReviewedCount===defTotal,restDone:restTotal===0||flow.restReviewedCount===restTotal};}
   function reviewTabModel(review,key){const files=review.files.filter(f=>f.key===key);return {files,reviewed:files.filter(f=>review.stateOf(f.file)==='reviewed').length};}
@@ -3153,6 +3235,9 @@ function f_createBuildActions(components) {
     stopReleasePoll,
     ensureReleasePoll,
     releasePoll,
+    stopMainTestTick,
+    ensureMainTestTick,
+    mainTestTarget,
     doPublishConfirm,
     doNpmQuery,
     refreshReleasePane,

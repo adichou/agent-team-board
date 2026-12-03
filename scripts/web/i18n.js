@@ -317,6 +317,16 @@ const EN = {
   // BUG-20260928-002 发布区收敛为唯一「发布」入口：发布条禁用原因 / 前往设置 / 守卫 toast
   '前往设置': 'Go to settings',
   '发布中…': 'Publishing…',
+  // REQ-20261201-009 发布前 main 全量测试：结果行标签 / 各状态固定文案 / 失败详情开关与说明 / 弹窗进度说明
+  'main 全量测试': 'Main full test',
+  'main 在测试期间有新提交，本次发布作废': 'main received new commits during the test — this release is void',
+  '服务重启，main 全量测试中断，请重新发布': 'Service restarted — the main full test was interrupted; please release again',
+  '已跳过 · 项目未配置 test 脚本，未做全量测试': 'Skipped · no test script configured, full test not run',
+  '查看失败详情': 'Show failure details',
+  '收起失败详情': 'Hide failure details',
+  '这不是测试失败，不提 Bug；请重新点击「发布」重新发布。': 'This is not a test failure, so no bug is filed. Click "Release" again to restart.',
+  '全量测试超过时限被终止，没有拿到用例结果；处理后重新点击「发布」。': 'The full test was stopped after exceeding the time limit, so no case results are available. Fix the cause and click "Release" again.',
+  '未提 Bug': 'No bug filed',
   '仅已合并（merged）的版本计划可发布：请先完成「合并入 main」': 'Only merged version plans can be released: merge into main first',
   '暂无条目：点「＋ 添加条目」纳入需求单 / Bug 单': 'No linked items yet: click "＋ Add items" to include requirement or bug items',
   // REQ-20260921-014 概况页签（详情第 1 步「版本计划」）显式编辑版本名称与描述：
@@ -2278,6 +2288,17 @@ const EN_DYNAMIC = {
   '本次未发布；版本号已回写为 v◇（保留）。请处理上方原因后重新点击「发布」。': 'Nothing was published; the version was written back as v$1 (kept). Resolve the reason above and click "Release" again.',
   '✕ 生成本地版本包失败：◇': '✕ Failed to build the local package: $1',
   '✕ npm 发布失败：◇': '✕ npm release failed: $1',
+  // REQ-20261201-009 发布前 main 全量测试：进度 / 结果行 / 服务端失败原因（动态拼接）
+  '正在测试 · 已用 ◇': 'Running · $1 elapsed',
+  '通过 · ◇ 个用例 · 耗时 ◇': 'Passed · $1 cases · $2',
+  '失败 ◇ 个用例 · 已提 ◇': 'Failed · $1 cases · bug $2 filed',
+  '失败 ◇ 个用例 · 未提 Bug': 'Failed · $1 cases · no bug filed',
+  '失败 ◇ 个用例 · 自动提 Bug 失败：◇': 'Failed · $1 cases · filing the bug failed: $2',
+  '测试超时未完成 · 已提 ◇': 'Timed out · bug $1 filed',
+  '已跳过 · ◇': 'Skipped · $1',
+  'main 全量测试失败 ◇ 个用例': 'Main full test failed — $1 cases',
+  'main 全量测试超时未完成': 'Main full test timed out',
+  'main 全量测试未能执行：◇': 'Main full test could not run: $1',
   // REQ-20261201-004 版本号回写与本地版本包：检查项 / 确认窗回写计划与产物 / 进度 / 失败出口 / 成功提示
   '本地版本包': 'Local package',
   '本地版本包：': 'Local package: ',

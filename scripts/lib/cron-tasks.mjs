@@ -537,8 +537,11 @@ function i_cronIdleCatchUp({ projectRoot, dataDir }) {
 
 // ---------- TAP 解析与归属（SPEC-06） ----------
 
-// 私有：解析 TAP 输出中的失败用例（名称 / 所在文件 / 错误信息；取 not ok 块的 YAML 面）
-function f_parseTapFailures(text) {
+// 内部：包内协作（定时全量测试与发布前 main 全量测试共用）——解析 TAP 输出中的失败用例
+//（名称 / 所在文件 / 错误信息；取 not ok 块的 YAML 面）。REQ-20261201-009：除断言现场里的
+// message: / at: 之外，兼容 node --test 失败块的 location:（'./文件:行:列'）与 error: 字段——
+// 先出现的字段优先，定时任务既有输出形态的解析结果不变。
+export function i_parseTapFailures(text) {
   const lines = String(text || '').split('\n');
   const out = [];
   for (let i = 0; i < lines.length; i++) {
@@ -554,8 +557,12 @@ function f_parseTapFailures(text) {
       if (line.trim() === '---') continue;
       const mm = line.match(/^\s+message:\s*(.*)$/);
       if (mm && !message) message = f_stripQuotes(mm[1].trim());
+      const em = line.match(/^\s+error:\s*(.*)$/);
+      if (em && !message) message = f_stripQuotes(em[1].trim());
       const am = line.match(/^\s+at:[^(]*\(([^)]+)\)/);
       if (am && !file) file = am[1].replace(/:\d+(?::\d+)?$/, '').trim();
+      const lm = line.match(/^\s+location:\s*(.*)$/);
+      if (lm && !file) file = f_stripQuotes(lm[1].trim()).replace(/:\d+(?::\d+)?$/, '').replace(/^\.\//, '').trim();
     }
     out.push({ name, file, message, itemId: null, itemStatus: null, excluded: false, excludeReason: '', rerunRounds: 0 });
   }
@@ -701,7 +708,7 @@ async function f_rerunFailures({ projectRoot, failures, handle }) {
       const pattern = group.map((f) => `^${f_escapeRegex(f.name)}$`).join('|');
       const res = await f_runNodeTest({ projectRoot, pattern, file, handle });
       if (handle.aborted) return null;
-      const reportedFailures = f_parseTapFailures(res?.output);
+      const reportedFailures = i_parseTapFailures(res?.output);
       const reportedPasses = new Set(Array.from(
         (res?.output || '').matchAll(/^ok\s+\d+\s+-\s+(.+)$/gm),
         (match) => match[1].trim(),
@@ -844,6 +851,67 @@ function f_ensureAutoBug({ dataDir, projectRoot, task, run, failures, lintError,
     return { bugIds: [st.id], error: null };
   } catch (e) {
     // 提 Bug 失败：运行账本如实记录原因（SPEC-09 异常），运行结果本身不改判
+    return { bugIds: [], error: String(e && e.message ? e.message : e).slice(0, 200) };
+  }
+}
+
+// ---------- 发布前 main 全量测试自动提 Bug（REQ-20261201-009 SPEC-04 / 04-1 / 07） ----------
+
+// 去重识别标记：README 含此行即发布前 main 全量测试自动登记的 Bug（与定时任务的标记互不混用）
+const f_MAIN_TEST_BUG_MARKER = '- 来源：发布前 main 全量测试自动登记（REQ-20261201-009）';
+// 去重键：同一版本的失败记录都追加到同一条尚未完成的 Bug 上（按版本号，不按失败用例）
+const f_MAIN_TEST_VERSION_KEY = '- 版本：';
+
+// 私有：一次失败的清单行（新建正文与追加记录共用同一写法，页面与正文口径一致）
+function f_mainTestFailureLines({ failures, timeout }) {
+  if (timeout) return ['- 测试超时未完成：全量测试超过时限被终止，没有拿到用例结果'];
+  return (failures || []).flatMap((f) => [`- 失败用例：${f.name}`, `- 所在测试文件：${f.file || '（未提供）'}`, `- 错误信息：${f.message || '（未提供）'}`]);
+}
+
+// 内部：包内协作（build-publish 发布流程调用）——为发布前 main 全量测试失败创建或追加自动 Bug。
+// 同版本已有未完成（非 done）的此类 Bug 时只追加一条失败记录，否则新建待接受的 Bug 并留痕提交；
+// 失败路径如实返回原因，不抛错（发布运行仍按失败收尾，不因提 Bug 失败改判）。
+export function i_ensureMainTestBug({ dataDir, projectRoot, version, runId, failures = [], timeout = false }) {
+  try {
+    const versionKey = `${f_MAIN_TEST_VERSION_KEY}v${version}`;
+    const existing = f_listItemStates(dataDir)
+      .filter((st) => st.type === 'bug' && st.status !== 'done')
+      .find((st) => {
+        const readme = f_readItemReadme(dataDir, 'bug', st.id);
+        return readme.includes(f_MAIN_TEST_BUG_MARKER) && readme.includes(versionKey);
+      });
+    const lines = f_mainTestFailureLines({ failures, timeout });
+    if (existing) {
+      f_appendBugRecord(dataDir, existing.id, [
+        `## 追加失败记录 ${new Date().toISOString()}`,
+        '',
+        `- 发布运行：${runId}`,
+        ...lines,
+      ]);
+      return { bugIds: [existing.id], error: null };
+    }
+    const title = timeout
+      ? `发布前 main 全量测试失败（v${version}，测试超时）`
+      : `发布前 main 全量测试失败（v${version}，${failures.length} 个用例）`;
+    const description = [
+      f_MAIN_TEST_BUG_MARKER, // 去重识别标记：同版本再次失败时追加到本 Bug
+      versionKey,
+      `发布版本 v${version} 前在本地 main 的隔离工作树里跑全量测试未通过，由看板自动登记；发布已停止，版本保持未发布。`,
+      '',
+      ...lines,
+      '',
+      `- 发布运行：${runId}`,
+      '',
+      '引入来源：未定位（发布前 main 全量测试发现，排查过程见发布运行记录）。',
+    ].join('\n');
+    const st = i_createItem(dataDir, { type: 'bug', title, description, by: 'cron' });
+    i_commitItemCreation({
+      projectRoot,
+      itemId: st.id,
+      itemDir: path.join(dataDir, 'data', 'bugs', st.id),
+    });
+    return { bugIds: [st.id], error: null };
+  } catch (e) {
     return { bugIds: [], error: String(e && e.message ? e.message : e).slice(0, 200) };
   }
 }
@@ -1736,7 +1804,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // → 变异测试（REQ-20261127-001：主分支保留失败文件不进变异核验）
   const items = f_listItemStates(dataDir);
   const methodIndex = f_buildTestMethodIndex(dataDir, items);
-  const failures = f_parseTapFailures(outputText);
+  const failures = i_parseTapFailures(outputText);
   for (const f of failures) f_attributeFailure(f, items, methodIndex);
   const kept = failures.filter((f) => !f.excluded);
   const rerun = kept.length ? await f_rerunFailures({ projectRoot, failures: kept, handle }) : { rounds: 0, passedOnRerun: [], output: '' };
