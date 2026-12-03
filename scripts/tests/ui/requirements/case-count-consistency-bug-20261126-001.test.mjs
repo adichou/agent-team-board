@@ -213,14 +213,14 @@ async function f_rowTitles(row) {
   return row.locator('[title]').evaluateAll(nodes => nodes.map(node => node.getAttribute('title') || '').join('\n'));
 }
 
-/** 目标：范围无法确定时如实说明（页面上也要说明）
- * 场景：test-cases.md 没有任何登记引用——落盘的检视报告已写明「无法统计」，但检视的人只看页面；
- * 页面「测试用例变更」一行如果只是把「用例总数」空着，读者不知道数字是没了还是没统计。
+/** 目标：范围无法确定时如实说明（落盘报告说明，页面行保持统一模板）
+ * 场景：test-cases.md 没有任何登记引用——落盘的检视报告写明「无法统计」及原因；页面「测试用例变更」
+ * 一行按四行统一模板只显示 新增/修改/删除 文件计数，不再追加用例总数或无法统计说明（BUG-20261202-033）。
  * 输入：【文件】test-cases.md 无 code-ref-js 块；【Git】feat 提交（主题含单号）新增 extra.test.mjs（1 例）；
  * 【界面】点「代码检视」。
- * 预期：页面「测试用例变更」一行不出示任何用例总数数字，在原位置显示「用例总数：无法统计（无登记引用）」，
- * 悬停说明指出用例文档没有登记引用；说明与开发开始基线是否可用无关（本场景无基线）。
- * 单号：BUG-20261126-001（EXPECT-02 页面说明）。 */
+ * 预期：页面「测试用例变更」一行与其他三行同模板，不出示任何形式的用例总数文字与口径悬停说明；
+ * 落盘检视报告仍写明「用例总数：无法统计」及原因（数据层不动）。
+ * 单号：BUG-20261126-001（EXPECT-02 说明位置按 BUG-20261202-033 修订为落盘报告）。 */
 test('SC-05 无登记引用时页面在原位置说明原因', async function test_SC_05_无登记引用时页面在原位置说明原因(t) {
   const casesMd = ['# 测试用例', '', '本条目用例尚未登记引用。', ''].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-26T00:00:00.000Z', docs: { 'test-cases.md': casesMd } });
@@ -240,26 +240,27 @@ test('SC-05 无登记引用时页面在原位置说明原因', async function te
   const row = f_changesRow(f.page);
   await expect(row, '代码检视完成后页面应渲染「测试用例变更」一行').toBeVisible({ timeout: 20000 });
 
+  // 预期 1（BUG-20261202-033 修订）：页面行与其他三行同模板，不出示任何形式的用例总数文字（数字或无法统计说明）
   const text = await row.innerText();
-  // 预期 1：不出示任何口径的用例总数数字（范围口径会拿 extra.test.mjs 的 1 例凑数）
-  assert.doesNotMatch(text, /用例总数 \d/, `无登记引用时页面不得出示任何口径的用例总数：\n${text}`);
-  // 预期 2：在原位置说明原因，而不是把「用例总数」空着
-  assert.match(text, /用例总数：无法统计（无登记引用）/, `页面「测试用例变更」一行应在原位置说明无法统计的原因：\n${text}`);
-  // 预期 3：悬停说明指出用例文档没有登记引用
+  assert.match(text, /测试用例变更\s*·\s*新增 1 · 修改 0 · 删除 0/, '页面行应显示与其他三行一致的变更计数');
+  assert.doesNotMatch(text, /（按文件）|用例总数|无法准确区分|AI 开发后变更/, `页面「测试用例变更」一行不得再出示用例总数或 AI 开发口径说明：\n${text}`);
+  // 预期 2：行上不再带口径悬停说明（说明位置收敛到落盘报告）
   const titles = await f_rowTitles(row);
-  assert.match(titles, /登记引用/, `无法统计的说明应有悬停解释（指出用例文档没有登记引用）：\n${titles}`);
-  // 预期 4：说明与开发开始基线无关——本场景没有基线，无法准确区分 AI 开发后变更的提示照常保留
-  assert.match(text, /无法准确区分 AI 开发后变更/, `缺少开发开始基线的既有提示应保留：\n${text}`);
+  assert.doesNotMatch(titles, /登记引用|无法统计/, `页面行不得再带用例口径悬停说明：\n${titles}`);
+  // 预期 3：落盘检视报告仍如实说明无法统计及原因（数据层不动）
+  const report = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/dev-changes.md`);
+  assert.match(report, /用例总数：无法统计/, `落盘检视报告仍应说明用例总数无法统计：\n${report}`);
+  assert.match(report, /无登记引用/, `落盘检视报告仍应说明无登记引用的原因：\n${report}`);
 });
 
-/** 目标：失效的登记引用不静默丢弃（页面上也要注明）
- * 场景：登记引用里有 2 个指向不存在的方法（ghostCase、missingCase）——落盘的两份报告都已注明，
- * 但页面「测试用例变更」一行只显示总数，看不到有登记引用被剔除。
+/** 目标：失效的登记引用不静默丢弃（落盘报告注明，页面行保持统一模板）
+ * 场景：登记引用里有 2 个指向不存在的方法（ghostCase、missingCase）——落盘的两份报告都已注明；
+ * 页面「测试用例变更」一行按四行统一模板只显示文件计数，不再显示总数或失效引用说明（BUG-20261202-033）。
  * 输入：【文件】demo.test.mjs（2 例）；test-cases.md 登记 passCase + ghostCase + missingCase；【Git】feat 提交
  * 触达 extra.test.mjs（1 例）；【命令】覆盖率命令返回整份文件 TAP（2 例全过）；【界面】点「代码检视」。
- * 预期：页面「测试用例变更」一行显示用例总数 1（只计可解析登记），并注明「2 个登记引用无法解析：
- * ghostCase、missingCase」，悬停说明逐条给出原因；页面覆盖率区块同样注明失效引用。
- * 单号：BUG-20261126-001（EXPECT-02 页面说明）。 */
+ * 预期：页面「测试用例变更」一行与其他三行同模板，不出示用例总数与失效引用说明；落盘检视报告与
+ * 页面覆盖率区块仍注明失效引用（ghostCase、missingCase）。
+ * 单号：BUG-20261126-001（EXPECT-02 说明位置按 BUG-20261202-033 修订为落盘报告与覆盖率区块）。 */
 test('SC-06 失效登记引用时页面注明个数与方法名', async function test_SC_06_失效登记引用时页面注明个数与方法名(t) {
   const casesMd = ['# 测试用例', '', '登记口径素材：passCase 有效，ghostCase 与 missingCase 指向不存在的方法。', '', f_refBlock('passCase'), '', f_refBlock('ghostCase'), '', f_refBlock('missingCase')].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-26T00:00:00.000Z', docs: { 'test-cases.md': casesMd } });
@@ -282,14 +283,16 @@ test('SC-06 失效登记引用时页面注明个数与方法名', async function
   await expect(row, '代码检视完成后页面应渲染「测试用例变更」一行').toBeVisible({ timeout: 20000 });
 
   const text = await row.innerText();
-  // 预期 1：总数只计可解析登记（1），范围口径的 3（demo 2 例 + extra 1 例）与含失效引用的 3 个登记都不出现
-  assert.match(text, /用例总数 1/, `页面用例总数应只计可解析的登记用例（passCase）：\n${text}`);
-  assert.doesNotMatch(text, /用例总数 [23]/, `页面不得出示范围口径或含失效引用的总数：\n${text}`);
-  // 预期 2：注明失效引用的个数与方法名（按登记顺序），不静默丢弃
-  assert.match(text, /2 个登记引用无法解析：ghostCase、missingCase/, `页面应注明失效登记引用的个数与方法名：\n${text}`);
-  // 预期 3：悬停说明逐条给出原因
+  // 预期 1（BUG-20261202-033 修订）：页面行与其他三行同模板，不出示用例总数与失效引用说明
+  assert.match(text, /测试用例变更\s*·\s*新增 1 · 修改 0 · 删除 0/, '页面行应显示与其他三行一致的变更计数');
+  assert.doesNotMatch(text, /（按文件）|用例总数|登记引用无法解析|无法准确区分|AI 开发后变更/, `页面行不得再出示用例总数或失效引用说明：\n${text}`);
+  // 预期 2：行上不再带失效引用的悬停说明
   const titles = await f_rowTitles(row);
-  assert.match(titles, /ghostCase[\s\S]*missingCase/, `失效引用的悬停说明应覆盖全部失效方法：\n${titles}`);
+  assert.doesNotMatch(titles, /ghostCase|登记引用/, `页面行不得再带失效引用的悬停说明：\n${titles}`);
+  // 预期 3：落盘检视报告仍注明失效引用的个数与方法名（不静默丢弃，数据层不动）
+  const report = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/dev-changes.md`);
+  assert.match(report, /无法解析的登记引用[\s\S]*ghostCase[\s\S]*missingCase/, `落盘检视报告仍应注明失效登记引用：\n${report}`);
+  assert.match(report, /- 用例总数：1/, `落盘检视报告的用例总数应仍只计可解析登记（passCase）：\n${report}`);
   // 预期 4：页面覆盖率区块同样注明（两份报告在页面上都注明）
   const coverageBlock = await f.page.locator('#reportSummary [data-summary-block="runs"]').innerText();
   assert.match(coverageBlock, /无法解析的登记引用[\s\S]*ghostCase[\s\S]*missingCase/, `页面覆盖率区块应注明失效登记引用：\n${coverageBlock}`);

@@ -188,11 +188,12 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息', as
   await expect(configLeft.locator('[data-split-file][data-split-status="M"]'), '配置弹层左栏应有三个修改文件（两配置文件与 package.json 依赖项）').toHaveCount(3);
   await expect(configLeft.locator('[data-split-file][data-split-status="A"]'), '配置弹层左栏不应有新增文件').toHaveCount(0);
   await expect(configLeft.locator('[data-split-file][data-split-status="D"]'), '配置弹层左栏不应有删除文件').toHaveCount(0);
-  // BUG-20261201-005 开发交回修订：夹具有 feat 与「doc: 分析轮补充」两笔带单号提交，配置分类下第二笔没有文件，
-  // 按 EXPECT-03-5 没有文件的提交也要列出，所以是两笔（此前断言 1 与规格矛盾）。
-  await expect(configLeft.locator('[data-split-commit]'), '配置弹层左栏应列出两笔提交（无文件的一笔也列出）').toHaveCount(2);
-  await expect(configLeft, '左栏应列 .gitignore 与行数').toContainText('.gitignore （+1 −0）');
-  await expect(configLeft, '左栏应列 eslint.config.mjs 与行数').toContainText('eslint.config.mjs （+1 −1）');
+  // BUG-20261202-005 修订（EXPECT-05，取代 BUG-20261201-005 的「无文件的一笔也列出」）：进入逐笔容器的
+  // 提交都带文件；夹具里「doc: 分析轮补充」这笔在配置分类下没有文件，不再列出，所以是一笔
+  await expect(configLeft.locator('[data-split-commit]'), '配置弹层左栏应只列出有文件的一笔提交（无文件的 doc 提交不列出）').toHaveCount(1);
+  // BUG-20261202-005 修订：文件行分成两行显示——第一行文件名 + 状态标记，第二行行数计数（原为同一行「文件名 （+1 −0）」）
+  await expect(configLeft.locator('[data-split-file=".gitignore"]'), '左栏 .gitignore 文件行应带修改标记与行数').toHaveText('.gitignore修改（+1 −0）');
+  await expect(configLeft.locator('[data-split-file="eslint.config.mjs"]'), '左栏 eslint.config.mjs 文件行应带修改标记与行数').toHaveText('eslint.config.mjs修改（+1 −1）');
   await expect(configLeft, '左栏应列 package.json 依赖项与彩色计数').toContainText('package.json');
   await expect(configLeft, '左栏应含彩色依赖计数').toContainText('新增 1');
   // 默认选中首文件（.gitignore 按路径序在前）：右栏显示其详情（git diff 配色行：+ 绿 / − 红）
@@ -264,8 +265,8 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息', as
   const testLeft = testTips.locator('.case-tips-split-left');
   const testRight = testTips.locator('.case-tips-split-right');
   await expect(testTips, '用例弹层应加宽为宽版两栏').toHaveClass(/case-tips-wide/);
-  // 同配置弹层口径：测试分类下第二笔（doc）没有文件也照列，共两笔（EXPECT-03-5）。
-  await expect(testLeft.locator('[data-split-commit]'), '左栏应列出两笔提交（无文件的一笔也列出）').toHaveCount(2);
+  // 同配置弹层口径（BUG-20261202-005 修订，EXPECT-05）：测试分类下第二笔（doc）没有文件，不列出，只有一笔
+  await expect(testLeft.locator('[data-split-commit]'), '左栏应只列出有文件的一笔提交（无文件的 doc 提交不列出）').toHaveCount(1);
   await expect(testLeft.locator('[data-split-file][data-split-status="A"]'), '左栏新增文件应为新测试文件').toHaveText(/extra\.test\.mjs/);
   await expect(testLeft.locator('[data-split-file][data-split-status="M"]'), '左栏修改文件应为存量测试文件与无标题变化文件').toHaveText([/demo\.test\.mjs/, /muted-helper\.mjs/]);
   await expect(testLeft.locator('[data-split-file][data-split-status="D"]'), '左栏删除文件应为删除的测试文件').toHaveText(/gone-helper\.mjs/);

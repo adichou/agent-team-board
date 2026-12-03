@@ -221,6 +221,8 @@ test('SC-05 检视报告摘要区显示报告且不再有代码检视页签', as
   // 输入：带检视报告与覆盖率报告的条目，打开详情
   const f = await f_openWithReports(t);
   const changesPath = `${i_itemDirectory(f.item)}/dev-changes.md`;
+  // 操作前基线：夹具预置的检视报告原文（BUG-20261202-033 分析轮补回：005 修订时这行基线丢失，引用了未定义的 before）
+  const before = f.environment.fs.readTextFile(changesPath);
   assert.equal(await f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).count(), 3, '基本信息应在原「批量执行设置」位置显示检视报告摘要（关键代码变更各行）');
   await expect(f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).first(), '摘要区应显示关键代码变更各行').toBeVisible({ timeout: 15_000 });
 
@@ -350,52 +352,54 @@ function f_gate() {
 }
 
 /**
- * 场景：已有检视报告时，在摘要区点「代码检视」重新生成；生成期间两处按钮同步忙态，完成后就地刷新。
- * 输入：【文件】待测试条目带着一份旧检视报告；【界面】在摘要区点「代码检视」，覆盖率命令挂起后再放行。
- * 预期：生成中摘要区与基本信息两处按钮都显示「检视中…」并禁用，摘要区始终显示报告；
- * 完成后摘要区就地换成新报告、两处按钮恢复、页面不刷新也不离开基本信息。
- * 单号：REQ-20261124-004（SPEC-06-3）；BUG-20261202-005 修订：没有报告时摘要区不显示（不再提供
- * 「尚未生成」说明与入口，生成入口只在基本信息按钮），所以本例改为从已有报告出发。
+ * 场景：已有检视报告时，摘要区不再重复提供「代码检视」按钮；从基本信息重新生成，摘要区就地刷新。
+ * 输入：【文件】待测试条目带着一份旧检视报告；【界面】点基本信息的「代码检视」，覆盖率命令挂起后再放行。
+ * 预期：摘要区显示报告但没有生成按钮；生成中基本信息按钮显示「检视中…」并禁用，摘要区始终显示报告；
+ * 完成后摘要区就地换成新报告、基本信息按钮恢复、摘要区仍无按钮，页面不刷新也不离开基本信息。
+ * 单号：REQ-20261124-004（SPEC-06-3）；BUG-20261202-005 修订：没有报告时摘要区不显示，生成入口只在
+ * 基本信息按钮，所以本例从已有报告出发；BUG-20261202-033 修订：摘要区的生成按钮取消，只保留基本信息一处。
  */
-test('SC-07 从摘要区重新生成并就地刷新', async function testGenerateFromSummaryFillsInPlace(t) {
+test('SC-07 已有报告时摘要区无重复按钮，从基本信息重新生成就地刷新', async function testGenerateFromSummaryFillsInPlace(t) {
   // 输入：待测试条目带着一份旧检视报告
   const f = await f_openPendingTestItem(t, { withStaleReports: true });
   const changesPath = `${i_itemDirectory(f.item)}/dev-changes.md`;
   const summaryRows = f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`);
   await expect(summaryRows.first(), '已有报告时摘要区应显示报告').toBeVisible({ timeout: 15_000 });
-  const summaryButton = f.page.locator(`${f_SUMMARY} [data-summary-gen]`);
-  assert.equal(await summaryButton.count(), 1, '已有报告时摘要区应提供「代码检视」按钮');
-  await expect(summaryButton, '已有报告时摘要区应提供「代码检视」按钮').toBeVisible();
+  const infoButton = f.page.locator('#drawer [data-report-gen]');
+  await expect(infoButton, '基本信息应保留「代码检视」按钮').toBeVisible();
 
-  // 输入：挂起覆盖率命令后，点摘要区的「代码检视」
+  // 预期 1（BUG-20261202-033）：摘要区有报告、标题照常，但不再有第二个「代码检视」按钮
+  const summaryButton = f.page.locator(`${f_SUMMARY} [data-summary-gen]`);
+  assert.equal(await summaryButton.count(), 0, '摘要区不应再重复提供「代码检视」按钮（生成入口只保留基本信息一处）');
+  assert.equal(await f.page.locator('#drawer [data-summary-gen]').count(), 0, '整个详情里不得再有摘要区生成按钮');
+  await expect(f.page.locator(`${f_SUMMARY} .report-summary-head`), '摘要区标题应照常显示').toContainText('代码检视报告摘要');
+  assert.equal(await summaryRows.count() > 0, true, '取消按钮不得影响摘要区显示报告');
+
+  // 输入：挂起覆盖率命令后，点基本信息的「代码检视」
   const pending = f_gate();
   f.outputs.gate = pending;
   await f.page.evaluate(() => { window.__atbSummaryMarker = 'kept'; });
-  await summaryButton.click();
+  await infoButton.click();
 
-  // 预期 1：生成中两处按钮都显示「检视中…」并禁用，摘要区始终显示着一份报告（不闪回「尚未生成」）
-  await expect(summaryButton, '生成中摘要区按钮应显示检视中').toHaveText('检视中…');
-  await expect(summaryButton, '生成中摘要区按钮应禁用').toBeDisabled();
-  const infoButton = f.page.locator('#drawer [data-report-gen]');
-  await expect(infoButton, '生成中基本信息按钮应同步显示检视中').toHaveText('检视中…');
-  await expect(infoButton, '生成中基本信息按钮应同步禁用').toBeDisabled();
+  // 预期 2：生成中基本信息按钮显示「检视中…」并禁用，摘要区始终显示着一份报告
+  await expect(infoButton, '生成中基本信息按钮应显示检视中').toHaveText('检视中…');
+  await expect(infoButton, '生成中基本信息按钮应禁用').toBeDisabled();
   assert.equal(await summaryRows.count() > 0, true, '生成中摘要区应始终显示报告');
+  assert.equal(await summaryButton.count(), 0, '生成中摘要区也不得出现生成按钮');
 
   // 输入：放行覆盖率命令
   pending.release();
 
-  // 预期 2：完成后摘要区就地刷新，两处按钮恢复（开发代码变更报告在生成一开始就已重写，所以与旧报告不同）
+  // 预期 3：完成后摘要区就地刷新，基本信息按钮恢复（开发代码变更报告在生成一开始就已重写，所以与旧报告不同）
   await expect(f.page.locator('#drawer [data-report-gen]'), '完成后基本信息按钮应恢复').toHaveText('代码检视', { timeout: 30_000 });
-  await expect(f.page.locator('#drawer [data-report-gen]'), '完成后基本信息按钮应可用').toBeEnabled();
+  await expect(f.page.locator('#drawer [data-report-gen]'), '完成后基本信息按钮应恢复可用').toBeEnabled();
   assert.doesNotMatch(f.environment.fs.readTextFile(changesPath), /过期配置文件\.mjs/, '完成后检视报告应已更新为真实生成的新报告');
   await expect(summaryRows.first(), '完成后摘要区应显示关键代码变更').toBeVisible({ timeout: 15_000 });
-  await expect(summaryButton, '完成后摘要区按钮应恢复').toHaveText('代码检视');
-  await expect(summaryButton, '完成后摘要区按钮应可用').toBeEnabled();
-  await expect(infoButton, '完成后基本信息按钮应恢复').toHaveText('代码检视');
+  assert.equal(await f.page.locator(`${f_SUMMARY} [data-summary-gen]`).count(), 0, '就地刷新后摘要区仍不得重新出现生成按钮');
 
-  // 预期 3：没有刷新页面，也仍停留在基本信息页签
-  assert.equal(await f.page.evaluate(() => window.__atbSummaryMarker), 'kept', '摘要区生成完成不应刷新页面');
-  await expect(f.page.locator(i_drawerTab('info')), '从摘要区生成后应仍停留在基本信息页签').toHaveClass(/active/);
+  // 预期 4：没有刷新页面，也仍停留在基本信息页签
+  assert.equal(await f.page.evaluate(() => window.__atbSummaryMarker), 'kept', '生成完成不应刷新页面');
+  await expect(f.page.locator(i_drawerTab('info')), '生成后应仍停留在基本信息页签').toHaveClass(/active/);
 });
 
 /**

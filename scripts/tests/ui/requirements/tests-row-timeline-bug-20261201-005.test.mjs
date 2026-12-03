@@ -114,7 +114,7 @@ async function f_click(locator) {
 /** 场景：开发先新增一个测试文件、再把它删除，聚合的测试变更因此为空，逐笔数据里却有两笔。
  * 输入：【文件】分析阶段 2 个登记用例；【Git】上报后主仓先新增 dev-added.test.mjs 并提交，再删除并提交，第三笔提交的文件清单读取失败；【界面】待确认泳道打开条目，点「代码检视」。
  * 预期：测试用例变更行显示逐笔的 新增 1 · 修改 0 · 删除 1 并带「详情」；弹层左栏按从旧到新列出两笔可读提交，能选到该文件并看到这一笔的行级差异；
- * 用例总数与 AI 开发后变更计数保持登记口径；读不到的提交在摘要行下方标明且不进左栏；没有文件的分类仍有「详情」并显示「本分类无变更」
+ * 测试行描述与其他三行同模板、不再追加用例总数与 AI 开发后变更口径段（BUG-20261202-033 修订）；读不到的提交在摘要行下方标明且不进左栏；没有文件的分类仍有「详情」并显示「本分类无变更」
  *（BUG-20261202-005 修订：文案由「无变更」改为「本分类无变更」）。
  * 单号：BUG-20261201-005。 */
 test('SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可打开详情', async function testTestsRowReadsPerCommit(t) {
@@ -179,10 +179,12 @@ test('SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可�
   await f_click(f.page.getByRole('dialog').getByRole('button', { name: '关闭' }));
   assert.equal(await f.page.locator('.case-tips-overlay').count(), 0, '关闭后弹层应移除');
 
-  // 预期 6：用例总数与 AI 开发后变更计数保持登记口径，不随改读逐笔变化。
+  // 预期 6（BUG-20261202-033 修订）：行描述与其他三行同模板——不再追加用例总数与 AI 开发后变更
+  // 等测试行独有的口径段，逐笔计数保持 新增 1 · 修改 0 · 删除 1。用例口径数据仍在落盘报告里（数据层不动）。
   const rowAfter = await testsRow.innerText();
-  assert.match(rowAfter, /用例总数 2/, '用例总数应按登记口径显示 2');
-  assert.match(rowAfter, /AI 开发后变更：新增 0 · 修改 0 · 删除 0/, 'AI 开发后变更仍按开发开始基线显示三个 0，不被逐笔文件数替代');
+  assert.match(rowAfter, /测试用例变更\s*·\s*新增 1 · 修改 0 · 删除 1/, '测试行应保持与其他三行一致的逐笔计数');
+  assert.doesNotMatch(rowAfter, /（按文件）|用例总数|AI 开发后变更|无法准确区分/, `测试行不得再追加其他三行没有的口径段：\n${rowAfter}`);
+  assert.match(f.environment.fs.readTextFile(`${i_itemDirectory(f.a)}/dev-changes.md`), /用例总数：2/, '落盘检视报告仍应保留登记口径的用例总数（数据层不动）');
 
   // 预期 7：读不到的提交在摘要行下方如实标明。
   assert.match(await f_text(f.page.locator('#reportSummary [data-summary-block="changes"]')), new RegExp(`无法读取 ${third}`), '摘要行下方应标明读不到的提交');

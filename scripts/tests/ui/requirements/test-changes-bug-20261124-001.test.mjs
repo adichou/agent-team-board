@@ -91,30 +91,45 @@ test('SC-02 分析阶段文件开发未改不计开发净变化', async function
   assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), f_SOURCE, '检视不得修改测试文件');
 });
 
-/** 场景：页面同时展示总数和开发变更。输入：【文件】单文件2个用例、仅1个修改；【界面】代码检视。预期：总数2并明确开发变更。单号：BUG-20261124-001。 */
+/** 场景：页面同时展示总数和开发变更。输入：【文件】单文件2个用例、仅1个修改；【界面】代码检视。
+ * 预期：行描述与其他三行同模板——只显示 新增/修改/删除 文件计数，不再追加用例总数、AI 开发后变更等
+ * 测试行独有的口径段（BUG-20261202-033）；数据层仍保留用例口径（总数 2、修改 1）。
+ * 单号：BUG-20261124-001；行模板按 BUG-20261202-033 修订。 */
 test('SC-03 关联范围总用例包含开发未改用例', async function testTotalCasesShown(t) {
   // 输入：1 个文件包含 2 个关联用例。
   const f = await f_prepare(t);
   const row = f.page.locator('#reportSummary .report-row').filter({ hasText: '测试用例变更' });
-  // 预期 1：总数是用例数量，未改的用例也计算。
-  assert.match(await row.innerText(), /用例总数 2/, '测试用例区域应显示开发后全部关联用例数2');
-  assert.match(await row.innerText(), /AI 开发后变更/, '测试用例区域应明确展示AI开发后变更口径');
-  assert.match(await row.innerText(), /AI 开发后变更[\s\S]*修改 1/, '单文件内仅甲发生修改，应只计1个修改用例');
+  // 预期 1（BUG-20261202-033 修订）：行描述与其他三行同模板——只显示逐笔文件计数（关联提交里分析提交
+  // 首次入库记新增 1、人工维护提交记修改 1，BUG-20261201-005 逐笔口径），不再追加口径段。
+  const text = await row.innerText();
+  assert.match(text, /^测试用例变更\s*·\s*新增 1 · 修改 1 · 删除 0\s*详情$/, `测试用例区域应只显示与其他三行一致的变更计数，实际：\n${text}`);
+  assert.doesNotMatch(text, /（按文件）|用例总数|AI 开发后变更/, `测试用例区域不得再追加其他三行没有的口径段：\n${text}`);
+  // 预期 2：数据层不动——总数是用例数量，未改的用例也计算；修改只计甲。
+  const payload = f_payload(f);
+  assert.equal(payload.testCases?.total, 2, '落盘报告数据的用例总数应包含开发后全部关联用例（甲、乙）');
+  assert.equal(payload.testCases?.modified, 1, '数据层的 AI 开发后变更应只计修改的甲');
+  assert.match(f.environment.fs.readTextFile(f.reportPath), /用例总数：2/, '落盘检视报告正文仍应写明用例总数 2（数据层不动）');
   assert.match(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), /分析用例乙/, '未修改的用例乙仍应存在');
 });
 
-/** 场景：历史条目无开发快照时检视。输入：【Git】首次测试提交；【文件】无开发快照；【界面】代码检视。预期：提示无法准确区分。单号：BUG-20261124-001。 */
+/** 场景：历史条目无开发快照时检视。输入：【Git】首次测试提交；【文件】无开发快照；【界面】代码检视。
+ * 预期：页面行上不再出现「无法准确区分 AI 开发后变更」口径说明（BUG-20261202-033：四行模板统一）；
+ * 落盘检视报告仍保留统计口径说明（数据层不动），不把文件数默认成开发新增。
+ * 单号：BUG-20261124-001；口径说明位置按 BUG-20261202-033 修订。 */
 test('SC-04 历史条目缺失开发基线不得默认开发新增', async function testMissingBaselineNotice(t) {
   // 输入：历史条目无快照。
   const f = await f_prepare(t, { historical: true });
-  // 预期 1：缺少开发基线应给可信度提示，而不是猜成新增。
-  assert.match(await f.page.locator('#reportSummary [data-summary-block="changes"]').innerText(), /无法准确区分/, '无基线时应明确说明不能准确区分开发变化');
+  // 预期 1（BUG-20261202-033 修订）：页面「关键代码变更」块不再出现 AI 开发口径说明。
+  const blockText = await f.page.locator('#reportSummary [data-summary-block="changes"]').innerText();
+  assert.doesNotMatch(blockText, /无法准确区分|AI 开发后变更/, `无基线时页面上不得再出现 AI 开发口径说明：\n${blockText}`);
+  // 预期 2：落盘报告仍如实交代统计口径（数据层不动）。
+  assert.match(f.environment.fs.readTextFile(f.reportPath), /统计口径：无法准确区分 AI 开发后变更/, '落盘检视报告仍应保留统计口径说明');
 });
 
 /** 场景：上报后人工修改同文件用例并增删各1例。输入：【文件】分析2例（登记甲、乙）；上报后人工删除乙新增丙。
- * 预期：用例标题净增删准确；用例总数按登记口径为 1（BUG-20261126-001：登记引用中仅甲仍可解析——
- * 乙被改名后登记失效、丙未登记），不再出示混入未登记用例的范围口径总数（甲+丙=2）。
- * 单号：BUG-20261124-001（总数断言按 BUG-20261126-001 修订）。 */
+ * 预期：用例标题净增删准确；用例总数数据按登记口径为 1（BUG-20261126-001：登记引用中仅甲仍可解析——
+ * 乙被改名后登记失效、丙未登记）；页面行与其他三行同模板、不再显示用例总数（BUG-20261202-033）。
+ * 单号：BUG-20261124-001（总数断言按 BUG-20261126-001 登记、BUG-20261202-033 修订）。 */
 test('SC-05 开发增删用例计入净变化且删除不计总数', async function testAddedRemovedCases(t) {
   // 输入：上报后人工删除分析用例乙、新增开发用例丙，甲保持。
   const f = await f_prepare(t, { finalSource: f_SOURCE.replace('分析用例乙', '开发用例丙').replace('caseBeta', 'caseGamma') });
@@ -123,10 +138,11 @@ test('SC-05 开发增删用例计入净变化且删除不计总数', async funct
   // 预期 1：同文件净增删须相对开发开始内容，而非空文件。
   assert.deepEqual(entry.added, ['开发用例丙'], '仅开发新建用例丙应计新增，甲不能重复新增');
   assert.deepEqual(entry.removed, ['分析用例乙'], '分析用例乙在开发删除后应列删除明细');
-  // 预期 2（BUG-20261126-001 修订）：用例总数按登记口径——登记甲、乙，乙已不存在，总数 1
-  assert.equal(f_payload(f).testCases.total, 1, '用例总数应只计仍可解析的登记用例（甲），失效的乙不计、未登记的丙不计');
-  assert.match(await row.innerText(), /用例总数 1/, '检视行应显示登记口径总数 1');
-  assert.doesNotMatch(await row.innerText(), /用例总数 2/, '不再出示混入未登记用例的范围口径总数');
+  // 预期 2（BUG-20261126-001 登记）：用例总数数据按登记口径——登记甲、乙，乙已不存在，总数 1
+  assert.equal(f_payload(f).testCases.total, 1, '用例总数数据应只计仍可解析的登记用例（甲），失效的乙不计、未登记的丙不计');
+  // 预期 3（BUG-20261202-033 修订）：页面行与其他三行同模板，不再显示用例总数口径段。
+  const text = await row.innerText();
+  assert.match(text, /^测试用例变更\s*·\s*新增 1 · 修改 1 · 删除 0\s*详情$/, `检视行应只显示与其他三行一致的变更计数（逐笔口径），实际：\n${text}`);
 });
 
 /** 场景：开发先改后还原分析文件。输入：【文件】2个分析用例，开发临时改断言后恢复原文。预期：无开发净变更。单号：BUG-20261124-001。 */
