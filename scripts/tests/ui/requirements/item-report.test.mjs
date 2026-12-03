@@ -248,7 +248,8 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息', as
   await expect(apiTips.locator('.close'), '关闭按钮应用 ✕ 图标而非文字').toHaveText('✕');
   // 单文件复制：接口明细（含 ⚠ 标注）入剪贴板，供粘贴给 Agent 进一步修改
   await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await apiRight.locator('[data-split-copy]').click();
+  // BUG-20261203-002 修订：复制入口从右栏移到弹层标题行（关闭按钮左侧）并改为图标，点击位置随之迁移
+  await apiTips.locator('.case-tips-head [data-split-copy]').click();
   const copiedModify = await f.page.evaluate(() => navigator.clipboard.readText());
   assert.match(copiedModify, /【公开接口变更】scripts\/lib\/point\.mjs（新增 2 · 修改 2 · 删除 0）\n\+ pointFn\n\+ t_probeFixture\n± base ⚠ 外部接口变更\n± default ⚠ 外部接口变更/, '单文件复制应含接口明细全文（入口文件新增不标、修改标 ⚠）');
   assert.doesNotMatch(await apiTips.textContent(), /i_pointHelper/, 'i_ 包内协作导出不入公开接口弹层');

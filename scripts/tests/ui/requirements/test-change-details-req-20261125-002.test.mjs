@@ -229,7 +229,9 @@ test('SC-04 复制结果保留区域标题提示和差异顺序', async function
   const f = await f_review(t);
   const detail = await f_details(f, '测试用例变更', f_MIXED);
   await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await detail.locator('[data-split-copy]').click();
+  // BUG-20261203-002 修订：复制入口从右栏移到弹层标题行（关闭按钮左侧）并改为图标，定位随之迁到标题行；
+  // 复制内容断言不变
+  await f.page.getByRole('dialog').locator('.case-tips-head [data-split-copy]').click();
 
   // 预期 1：异步复制完成后，两区标题、提示及差异风格与页面顺序一致。
   await expect.poll(() => i_clipboard(f), { message: '复制异步完成后，应取得所选测试文件的文本' }).toContain(f_MIXED);

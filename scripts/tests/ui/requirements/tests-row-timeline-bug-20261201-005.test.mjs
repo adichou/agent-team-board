@@ -148,7 +148,7 @@ test('SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可�
   assert.equal(await testsRow.locator('[data-summary-tips]').count(), 1, '聚合为空时也应有「详情」按钮');
 
   // 预期 3：弹层左栏按从旧到新列出两笔可读提交，默认只展开第一笔；读不到的第三笔不进左栏。
-  const { left, right } = await f_openTips(f, '测试用例变更');
+  const { dialog, left, right } = await f_openTips(f, '测试用例变更');
   const commits = left.locator('[data-split-commit]');
   assert.deepEqual(await commits.evaluateAll(els => els.map(el => el.dataset.splitCommit)), [first, second], '左栏应按从旧到新列出两笔可读提交');
   assert.equal(await f_attr(commits.nth(0), 'data-open'), 'true', '第一笔默认展开');
@@ -174,7 +174,8 @@ test('SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可�
   assert.match(await f_attr(commits.nth(1), 'class'), /active/, '切换后选中的提交改为第二笔');
   assert.doesNotMatch(await f_attr(commits.nth(0), 'class'), /active/, '第一笔不再高亮');
   assert.match(await f_text(right.locator('.dv-line.del')), /test\("开发新增用例"/, '撤回的文件应显示被删代码行');
-  assert.equal(await right.locator('[data-split-copy]').count(), 1, '右栏保留复制按钮');
+  // BUG-20261203-002 修订：复制入口移到弹层标题行（关闭按钮左侧）并改为图标，数量断言随之迁到标题行
+  assert.equal(await dialog.locator('.case-tips-head [data-split-copy]').count(), 1, '弹层标题行保留一个复制按钮');
   await f_click(f.page.getByRole('dialog').getByRole('button', { name: '关闭' }));
   assert.equal(await f.page.locator('.case-tips-overlay').count(), 0, '关闭后弹层应移除');
 
@@ -262,11 +263,12 @@ test('SC-BUG-05-02 四行摘要与各自弹层同源且公开接口按文件计�
   await f_click(f.page.getByRole('dialog').getByRole('button', { name: '关闭' }));
 
   // 预期 5：测试弹层——复制结果带分类名、文件路径与提交编号（右栏口径不变）。
+  // BUG-20261203-002 修订：复制入口移到弹层标题行（关闭按钮左侧）并改为图标，点击位置随之迁移；复制内容断言不变
   const tests = await f_openTips(f, '测试用例变更');
   await f_click(tests.left.locator(`[data-split-commit="${second}"] [data-split-commit-toggle]`));
   await f_click(tests.left.locator(`[data-split-commit="${second}"] [data-split-file="${f_DEV_TEST}"]`));
   await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await f_click(tests.right.locator('[data-split-copy]'));
+  await f_click(tests.dialog.locator('.case-tips-head [data-split-copy]'));
   await expect.poll(() => i_clipboard(f), { message: '复制异步完成后应取得所选测试文件的文本' }).toContain(f_DEV_TEST);
   const copied = await i_clipboard(f);
   assert.match(copied, /【测试用例变更】scripts\/tests\/dev-added\.test\.mjs/, '复制结果应带分类名与文件路径');
