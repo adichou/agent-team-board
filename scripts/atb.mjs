@@ -2157,6 +2157,12 @@ async function f_runCmd(rest) {
 // 注入错误响应（如 500 模拟心跳接口不可达）——同进程同实例，无需改 f_serveCmd 逻辑。
 const http = await import('litenvi-node/lite-http.mjs');
 
+// BUG-20261127-002：探活结局三态区分（原实现把超时/失败/拒绝折叠成 { ok:false }，
+// 导致「已有看板但没应答」被当成「端口空闲」而盲目冷启动）：
+//   · kind 'ok'         —— 200 健康响应；
+//   · kind 'responded'  —— 端口上有服务应答但非 200（健康检查未通过，端口已被监听）；
+//   · kind 'unconfirmed'—— 请求超时（可能有慢服务在监听，无法确认可用）；
+//   · kind 'refused'    —— 连接错误（大概率端口空闲，可安全冷启动）。
 function f_probeHealth(port) {
   return new Promise((resolve) => {
     const req = http.default.request(
@@ -2164,13 +2170,25 @@ function f_probeHealth(port) {
       (res) => {
         let data = '';
         res.on('data', (c) => { data += c; });
-        res.on('end', () => resolve({ ok: res.statusCode === 200, body: data }));
+        res.on('end', () => resolve({ ok: res.statusCode === 200, kind: res.statusCode === 200 ? 'ok' : 'responded', status: res.statusCode, body: data }));
       }
     );
-    req.on('error', () => resolve({ ok: false }));
-    req.on('timeout', () => { req.destroy(); resolve({ ok: false }); });
+    req.on('error', () => resolve({ ok: false, kind: 'refused' }));
+    req.on('timeout', () => { req.destroy(); resolve({ ok: false, kind: 'unconfirmed' }); });
     req.end();
   });
+}
+
+// BUG-20261127-002：探活失败但非「连接拒绝」时，短暂复探确认——给慢看板恢复的机会，
+// 也让「端口已有监听但健康持续失败」的最终报错建立在多次确认之上（而非一次偶发失败）。
+async function f_confirmProbe(port, tries = 10, gapMs = 250) {
+  let health = { ok: false, kind: 'unconfirmed' };
+  for (let i = 0; i < tries; i++) {
+    await f_sleepMs(gapMs);
+    health = await f_probeHealth(port);
+    if (health.ok || health.kind === 'refused') return health; // 复用成功或确认端口空闲，提前结束
+  }
+  return health;
 }
 
 const f_sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2243,6 +2261,11 @@ async function f_serveCmd(rest) {
 
   // 探活：已运行 → 校验版本（过旧自动重启，否则复用）
   let health = await f_probeHealth(port);
+  if (!health.ok && health.kind !== 'refused') {
+    // BUG-20261127-002：探活失败 ≠ 端口空闲——端口上可能有慢看板/健康暂未通过的服务，
+    // 先短暂复探确认，避免把「已有看板」误判为「没人听」而盲目冷启动。
+    health = await f_confirmProbe(port);
+  }
   if (health.ok) {
     let info = null;
     try { info = JSON.parse(health.body || '{}'); } catch { info = null; }
@@ -2275,6 +2298,13 @@ async function f_serveCmd(rest) {
   if (!health.ok) {
     const serverPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'server.mjs');
     const logFile = opts.log || '/tmp/agent-team-board.log';
+    if (health.kind !== 'refused') {
+      // BUG-20261127-002：多次复探后仍无法确认可用，但端口确定已有监听——明确报告真实处境，
+      // 不再盲目另起注定绑不上端口的守护进程（原实现只给通用「服务启动失败」，且日志里留下端口占用报错）。
+      console.error(`✗ 端口 ${port} 已有监听，但健康检查未通过（${health.status ? `HTTP ${health.status}` : '响应超时'}），无法确认已有看板是否可用。`);
+      console.error(`  未另起新实例。请检查端口 ${port} 上的服务，或查看其日志确认状态：${logFile}`);
+      liteProcess.exit(1);
+    }
     // 守护进程 spawn 经 lite-child_process 门面（默认真实 spawn，生产行为不变）；测试可 mock()
     // 换入内存实现——不再起真实进程，spawn 参数入账供断言（与 serve 探活的 lite-http 同机制）。
     const child = liteChildProcess.spawn(process.execPath, [serverPath], {
