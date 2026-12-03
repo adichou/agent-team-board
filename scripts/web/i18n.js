@@ -85,18 +85,9 @@ const EN = {
   "新增": "added",
   "移除": "removed",
   "条": " item(s)",
-  // BUG-20261124-001 代码检视：测试用例变更行的开发开始基线口径——摘要行说明、悬停提示、
-  // 详情弹层的用例级标注与分段说明（静态短语；带数字 / 路径 / 标题的拼接句见 EN_DYNAMIC）
-  '· 无法准确区分 AI 开发后变更：缺少开发开始基线': '· Cannot accurately determine AI development changes: no development-start baseline',
-  '· 无法准确区分 AI 开发后变更：开发中途退回已计划后重新认领': '· Cannot accurately determine AI development changes: sent back to planned and re-claimed mid-development',
-  '· 无法准确区分 AI 开发后变更：基线记录损坏或原文缺失': '· Cannot accurately determine AI development changes: baseline record damaged or source content missing',
-  '用例总数：test-cases.md 登记引用解析到的现存用例（失效或未登记的引用不计入）；不是全项目用例数，也不是文件数': 'Total cases: cases currently resolvable from the code-ref-js registrations in test-cases.md (invalid or unregistered references are not counted); not the project-wide count and not a file count',
-  '文件数为 Git 提交口径：分析阶段已有、开发阶段才首次入库的文件会显示为新增，不等于 AI 开发新增': 'File counts follow Git commits: files that existed in the analysis stage but were first committed during development show as added, which does not mean AI development added them',
-  '相对 AI 开发开始时的新增 / 修改 / 删除用例；修改 = 标题未变而实现有改': 'Cases added / modified / removed relative to the start of AI development; modified = same title but changed implementation',
+  // BUG-20261124-001 代码检视：详情弹层的用例级标注（静态短语；带数字 / 路径 / 标题的拼接句见
+  // EN_DYNAMIC）。BUG-20261202-033：测试行不再追加用例总数与 AI 开发后变更口径段，相关词条已清理
   '无法按用例区分': 'Cannot be broken down by case',
-  // BUG-20261126-001 用例总数的两处如实说明（无登记引用 / 含失效登记引用；带个数与方法名的见 EN_DYNAMIC）
-  '· 用例总数：无法统计（无登记引用）': '· Total cases: not available (no registered references)',
-  'test-cases.md（或 testcase.md）里没有 code-ref-js 登记引用，无法确定本条目登记了哪些用例': 'There are no code-ref-js registration references in test-cases.md (or testcase.md), so which cases are registered for this item cannot be determined',
   '· 行': '· lines',
   '用例正文未变，用例外代码有变更': 'Case bodies unchanged; code outside the cases changed',
   '（无用例增删改）': 'No case additions, modifications or removals',
@@ -114,11 +105,6 @@ const EN = {
   // REQ-20261125-002 测试用例变更详情分框：用例明细区域标题、用例外代码短提示（用例同改时）
   '用例明细': 'Case details',
   '用例外代码有变更': 'Code outside the cases changed',
-  '无法准确区分 AI 开发后变更': 'Cannot accurately determine AI development changes',
-  '—— 缺少开发开始基线：': '— no development-start baseline: ',
-  '—— 开发中途退回已计划后重新认领：': '— sent back to planned and re-claimed mid-development: ',
-  '—— 基线记录损坏或原文缺失：': '— baseline record damaged or source content missing: ',
-  '该条目本轮 AI 开发开始时没有留存测试文件内容（历史条目，或认领时留存失败）。': 'No test file content was retained when AI development of this item started (a historical item, or retention failed at claim time).',
   // REQ-20261124-007 基本信息「AI 开发前的用例执行情况」：标签 / 声明无红灯结论 / 空态
   //（执行计数的拼接句见 EN_DYNAMIC；完成时间与声明原因为数据不翻译）
   "AI 开发前的用例执行情况": "Test case results before AI development",
@@ -127,7 +113,6 @@ const EN = {
   '撤单重排或待人工决策复工后，被退回轮次的改动已混入工作区，无法再区分它们与开发前已有内容。': 'After a send-back-and-requeue or a pending-decision resume, changes from the interrupted round are already mixed into the working tree and can no longer be told apart from content that existed before development.',
   '基线清单内容无法读取。': 'The baseline manifest content cannot be read.',
   '基线清单记录的状态无法识别。': 'The state recorded in the baseline manifest is not recognized.',
-  '下列文件数与用例标题按 Git 提交统计，不等于 AI 开发新增。': 'The file counts and case titles below are computed from Git commits and do not equal additions made by AI development.',
   // REQ-20261031-001 设置页：左栏分类 + 单屏面板（代码规范去配置化，规则以项目 eslint.config.mjs 为准）
   "设置分区": "Settings sections",
   "任务流程": "Task workflow",
@@ -2059,29 +2044,21 @@ const EN_DYNAMIC = {
   //（日期与行号为数字插值；服务端错误文案随「无法读取源码：◇」前缀透传展示）
   '无法读取源码：◇': 'Unable to read source: $1',
   '行号 ◇ 超出当前文件范围（共 ◇ 行），无法定位': 'Line $1 is beyond the current file ($2 lines); cannot locate it',
-  // BUG-20261124-001 代码检视：测试用例变更行的文件数（注明按文件）、用例总数、AI 开发后变更
-  // 计数，详情弹层的用例四项计数、修改 / 未改用例明细与分段说明（数字 / 路径 / 标题为插值）
-  '· 新增 ◇ · 修改 ◇ · 删除 ◇（按文件）': '· $1 added · $2 modified · $3 deleted (files)',
+  // BUG-20261124-001 代码检视：详情弹层的用例四项计数、修改 / 未改用例明细与分段说明（数字 /
+  // 路径 / 标题为插值）。BUG-20261202-033：测试行的（按文件）、用例总数、AI 开发后变更等
+  // 口径段拼接句已随界面收敛一并清理
   // REQ-20261201-002 代码检视按提交逐笔：需求说明文档变更分类的空态计数、无法读取提交的
   // 标注行（提交号与主题为插值）
   '· 无变更': '· no changes',
   '无法读取 ◇ ◇：这一笔的变更内容缺失，其余提交仍可检视。': "Unable to read $1 $2: this commit's changes are missing; other commits remain reviewable.",
-  '· 用例总数 ◇': '· Total cases: $1',
-  '· AI 开发后变更：新增 ◇ · 修改 ◇ · 删除 ◇': '· AI development changes: $1 added · $2 modified · $3 removed',
-  '· 另有 ◇ 个文件无法按用例区分': '· $1 more file(s) cannot be broken down by case',
-  // BUG-20261126-001：失效登记引用的个数与方法名（悬停逐条说明的路径 / 方法名 / 原因为数据）
-  '· ◇ 个登记引用无法解析：◇': '· $1 registered reference(s) cannot be resolved: $2',
-  '◇ 的 ◇（◇），不计入用例总数': '$1 — $2 ($3), not counted in the total cases',
-  '用例 新增 ◇ · 修改 ◇ · 删除 ◇ · 未改 ◇': 'Cases: $1 added · $2 modified · $3 removed · $4 unchanged',
-  '修改：◇（标题未变）': 'Modified: $1 (title unchanged)',
-  '未修改，只计入总数：◇': 'Unchanged (counted in the total only): $1',
   // REQ-20261125-002 用例明细分框：新增 / 删除 / 未改用例的状态标签行（用例名为插值）
   '新增：◇': 'Added: $1',
   '删除：◇': 'Removed: $1',
   '未改：◇': 'Unchanged: $1',
+  '用例 新增 ◇ · 修改 ◇ · 删除 ◇ · 未改 ◇': 'Cases: $1 added · $2 modified · $3 removed · $4 unchanged',
+  '修改：◇（标题未变）': 'Modified: $1 (title unchanged)',
+  '未修改，只计入总数：◇': 'Unchanged (counted in the total only): $1',
   '另有 ◇ 个文件无法按用例区分（文件解析失败），未计入用例计数': '$1 more file(s) cannot be broken down by case (the file failed to parse) and are not counted in case totals',
-  '测试文件 ◇ 的开发开始内容未能留存（◇）。': 'The development-start content of test file $1 was not retained ($2).',
-  '测试文件 ◇ 的开发开始内容已丢失或损坏，无法读取。': 'The development-start content of test file $1 is lost or damaged and cannot be read.',
   // REQ-20261107-001 运行全部：批量进度 / 失败导航计数 / 全部通过汇总（动态拼接）
   '运行全部进行中：◇/◇': 'Running all: $1/$2',
   '失败 ◇': 'Failed $1',

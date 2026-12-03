@@ -4915,11 +4915,10 @@ function f_reportSummaryHtml() {
   return '<section class="report-summary" id="reportSummary" aria-label="代码检视报告摘要" hidden></section>';
 }
 
-// 私有：摘要区头部（标题 + 「代码检视」按钮）。忙态按条目存放在 reportGenBusy：抽屉重建后
-// 摘要区按钮与基本信息原按钮都按它渲染「检视中…」禁用，两处状态同步。
-function f_reportSummaryHeadHtml(it) {
-  const busy = reportGenBusy.has(it.id);
-  return `<div class="report-summary-head"><h4>代码检视报告摘要</h4><button type="button" class="btn small" data-summary-gen${busy ? ' disabled' : ''} title="代码检视（生成评审报告：用例统计 + 覆盖率 + 代码变更）">${busy ? '检视中…' : '代码检视'}</button></div>`;
+// 私有：摘要区头部（只有标题）。BUG-20261202-033：摘要区不再重复提供「代码检视」按钮，生成入口
+// 只保留基本信息操作行的按钮；忙态仍按条目存放在 reportGenBusy，供抽屉重建后的基本信息按钮恢复。
+function f_reportSummaryHeadHtml() {
+  return '<div class="report-summary-head"><h4>代码检视报告摘要</h4></div>';
 }
 
 // 私有：装载摘要区。先探测两份报告文件是否存在：至少一份时显示并画与检视报告相同的两块
@@ -4944,8 +4943,7 @@ async function f_renderReportSummary(it) {
   if (!host.isConnected || state.drawer.id !== it.id) return;
   if (!hasChanges && !hasCoverage) return; // 没有任何报告：整块不显示，不闪现标题与「尚未生成」
   host.hidden = false;
-  host.innerHTML = `${f_reportSummaryHeadHtml(it)}<div data-summary-body></div>`;
-  f_bindReportGeneration(f_$('#drawer'), it, '[data-summary-gen]'); // 头部按钮随重画换新节点，重新挂生成入口
+  host.innerHTML = `${f_reportSummaryHeadHtml()}<div data-summary-body></div>`;
   f_renderReportBlocks(host.querySelector('[data-summary-body]'), f_SUMMARY_MARKS, 0, () => {
     // 缺开发代码变更报告（EXPECT-16）：只把关键代码变更块换成本文档说明，摘要区与覆盖率块保留
     const changesBody = host.querySelector(`[${f_SUMMARY_MARKS.changesHost}]`);
@@ -4958,10 +4956,9 @@ function f_bindReportSummary(it) {
   f_renderReportSummary(it);
 }
 
-// REQ-20261124-004：两处「代码检视」入口（基本信息原按钮、摘要区按钮）共用同一生成流程与忙态，
-// 区别只在收尾——从摘要区点的不切换页签、就地重读报告；从原按钮点的保持原行为（完成后切到
-// 「代码检视」页签，SC-ITEM-REPORT-01）。两处收尾都重读摘要区，保证与页签同源。
-function f_bindReportGeneration(drawer, it, selector = '[data-report-gen], [data-summary-gen]') {
+// REQ-20261124-004「代码检视」生成入口。BUG-20261202-005 取消「代码检视」页签：生成后停留在基本
+// 信息、摘要区就地重读；BUG-20261202-033 取消摘要区的第二个入口，只剩基本信息按钮。
+function f_bindReportGeneration(drawer, it, selector = '[data-report-gen]') {
   drawer?.querySelectorAll(selector).forEach((btn) => {
     btn.addEventListener('click', () => f_generateItemReport(it));
   });
@@ -4975,7 +4972,7 @@ async function f_generateItemReport(it) {
   reportGenBusy.add(it.id);
   const f_setBusy = (on) => {
     if (state.drawer.id !== it.id) return;
-    for (const live of f_$('#drawer')?.querySelectorAll('[data-report-gen], [data-summary-gen]') ?? []) {
+    for (const live of f_$('#drawer')?.querySelectorAll('[data-report-gen]') ?? []) {
       live.disabled = on;
       live.textContent = on ? '检视中…' : '代码检视';
     }
@@ -6055,46 +6052,15 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
         };
       }),
     });
-    // 私有：测试用例变更行的口径补充（BUG-20261124-001）——「用例总数」（BUG-20261126-001 起
-    // 按登记口径：test-cases.md 登记引用解析到的现存用例）与「AI 开发后变更」的用例计数（开发
-    // 开始基线可用时）；基线缺失时给「无法准确区分」说明，不把 Git 提交口径的文件数冒充开发新增。
-    // 旧报告无基线数据不追加。
-    const f_testsScopeHtml = (payload) => {
-      const base = payload.testBaseline;
-      if (!base) return '';
-      const cases = payload.testCases;
-      const total = cases && cases.total != null
-        ? `<span class="muted" title="${f_esc('用例总数：test-cases.md 登记引用解析到的现存用例（失效或未登记的引用不计入）；不是全项目用例数，也不是文件数')}"> · ${f_esc(`用例总数 ${cases.total}`)}</span>`
-        : cases
-          // BUG-20261126-001（EXPECT-02）：无登记引用时在原位置说明原因，不拿其他口径的数字凑数
-          //（旧报告缺 testCases 字段时 cases 为空，保持不追加）
-          ? `<span class="report-unknown" title="${f_esc('test-cases.md（或 testcase.md）里没有 code-ref-js 登记引用，无法确定本条目登记了哪些用例')}"> · ${f_esc('用例总数：无法统计（无登记引用）')}</span>`
-          : '';
-      // BUG-20261126-001（EXPECT-02）：失效的登记引用不静默丢弃——紧跟用例总数注明个数与方法名，
-      // 悬停逐条给出原因；与开发开始基线是否可用无关
-      const invalidRefs = (cases && cases.invalidRefs) || [];
-      const invalid = invalidRefs.length
-        ? `<span class="report-unknown" title="${f_esc(invalidRefs.map((r) => `${r.path} 的 ${r.method}（${r.error}），不计入用例总数`).join('\n'))}"> · ${f_esc(`${invalidRefs.length} 个登记引用无法解析：${invalidRefs.map((r) => r.method).join('、')}`)}</span>`
-        : '';
-      if (base.state !== 'ok') {
-        return `${total}${invalid}<span class="report-unknown" title="${f_esc('文件数为 Git 提交口径：分析阶段已有、开发阶段才首次入库的文件会显示为新增，不等于 AI 开发新增')}"> · ${f_esc(`无法准确区分 AI 开发后变更：${base.reason}`)}</span>`;
-      }
-      const unknown = cases && cases.unknownFiles
-        ? `<span class="report-unknown"> · ${f_esc(`另有 ${cases.unknownFiles} 个文件无法按用例区分`)}</span>`
-        : '';
-      return `${total}${invalid}<span title="${f_esc('相对 AI 开发开始时的新增 / 修改 / 删除用例；修改 = 标题未变而实现有改')}"> · ${f_esc(`AI 开发后变更：新增 ${cases.added} · 修改 ${cases.modified} · 删除 ${cases.removed}`)}</span>${unknown}`;
-    };
-    // 私有：测试用例变更详情弹层顶部说明（BUG-20261124-001）——基线缺失时解释无法准确区分的
-    // 原因与下列数据的口径；基线可用但有文件无法按用例区分时提示未计数。每段独立成节点。
+    // 私有：测试用例变更详情弹层顶部说明（BUG-20261124-001）。BUG-20261202-033：四行摘要统一
+    // 模板后，行上不再追加用例总数与 AI 开发后变更等口径段，弹层顶部也不再显示基线缺失的口径
+    // 说明；只在基线可用但有文件无法按用例区分时提示未计数。每段独立成节点。
     const f_testsNotices = (payload) => {
       const base = payload.testBaseline;
-      if (!base) return [];
-      if (base.state === 'ok') {
-        return payload.testCases && payload.testCases.unknownFiles
-          ? [`另有 ${payload.testCases.unknownFiles} 个文件无法按用例区分（文件解析失败），未计入用例计数`]
-          : [];
-      }
-      return ['无法准确区分 AI 开发后变更', `—— ${base.reason}：`, base.detail, '下列文件数与用例标题按 Git 提交统计，不等于 AI 开发新增。'];
+      if (!base || base.state !== 'ok') return [];
+      return payload.testCases && payload.testCases.unknownFiles
+        ? [`另有 ${payload.testCases.unknownFiles} 个文件无法按用例区分（文件解析失败），未计入用例计数`]
+        : [];
     };
     // 私有：公开接口变更左右两栏（同配置弹层，用户口径）——左栏按文件净状态三组列文件
     //（次文本为彩色接口计数 新增 N 绿 · 修改 M 橙 · 删除 K 红），右栏为选中文件的接口明细
@@ -6187,8 +6153,7 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     const f_statusCount = (list, key) => (list || []).filter((x) => (x.status || 'M') === key).length;
     const f_statusSummary = (list) => `新增 ${f_statusCount(list, 'A')} · 修改 ${f_statusCount(list, 'M')} · 删除 ${f_statusCount(list, 'D')}`;
     const configItems = [...payload.config, ...(f_depsItem(payload.deps) ? [{ status: 'M' }] : [])];
-    // 测试用例行的文件计数注明按文件计（BUG-20261124-001：文件数与用例数是两个口径）；
-    // extraHtml 追加用例总数与 AI 开发后变更（或无法准确区分的说明），notices 供详情弹层顶部说明
+    // testsByBaseline：开发开始基线可用时逐文件详情按基线区分用例；notices 供详情弹层顶部说明
     const testsByBaseline = payload.testBaseline?.state === 'ok';
     // REQ-20261201-002 逐笔检视：新报告带 timeline（每笔提交 × 四类文件触达，旧 → 新）——弹层
     // 左栏按提交时间线组织（BUG-20261201-005）：从旧到新列出每一笔提交，展开后按「目录 → 文件」
@@ -6339,7 +6304,9 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs'].map((k) => [k, f_timelineSplit(k).items])) : null;
     const rows = [
       { ...f_cat('配置变更', timeline ? f_statusSummary(perCommit.config) : f_statusSummary(configItems), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
-      { ...f_cat('测试用例变更', `${timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(payload.tests)}（按文件）`, []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), extraHtml: f_testsScopeHtml(payload), notices: f_testsNotices(payload) },
+      // BUG-20261202-033：测试行与其他三行同模板——只显示 新增/修改/删除 文件计数，不再追加
+      //（按文件）、用例总数、AI 开发后变更等口径段（用例口径数据仍在落盘报告里，数据层不动）
+      { ...f_cat('测试用例变更', timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(payload.tests), []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), notices: f_testsNotices(payload) },
       { ...f_cat('公开接口变更', timeline ? f_statusSummary(perCommit.api) : `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_splitOf('api', f_apiSplit(payload.api)) },
       // 需求说明文档变更（REQ-20261201-002 第四分类）：条目 README 等规格文档的逐笔变更；
       // 旧报告无 docs 数据不补空行
