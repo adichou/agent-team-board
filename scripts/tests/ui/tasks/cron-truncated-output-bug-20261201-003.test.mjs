@@ -1,6 +1,6 @@
 // BUG-20261201-003 定时测试输出过长被误报为「lint 失败、测试未运行」：浏览器黑盒用例（lite 链：
 // 真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身返回超过保存上限（12 万字符）
-// 的受控输出与退出码（命令边界，不替换解析、归属、提 Bug、变异测试编排）；时钟边界经
+// 的受控输出与退出码（命令边界，不替换解析、归属、提 Bug 编排）；时钟边界经
 // node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定（与
 // cron-run-failure 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
 // 覆盖面：输出被截断且含失败用例（EXPECT-01 正常流程）、输出被截断且全部通过（EXPECT-01）、
@@ -124,10 +124,10 @@ const f_rerunFailTap = ['TAP version 13', ...f_failureBlock(1, 'SC-B-01 截断�
  * 输入：【命令】npm 替身退出码 1、超过 12 万字符的输出；重跑仍失败；【时钟】推进到触发分钟。
  * 预期：账本如实记 lint 通过、测试已运行；摘要点明「输出过长已截断」并列出保留失败数，不写
  * 「lint 失败」「测试未运行」；两条失败进入明细并重跑两轮；自动提的是测试失败 Bug（含失败用例名、
- * 不含「测试未运行」）；变异测试阶段照常执行并进入摘要；界面卡片不显示 lint 失败提示。
+ * 不含「测试未运行」）；运行不再执行变异测试（REQ-20261203-003 SPEC-01）；界面卡片不显示 lint 失败提示。
  * 单号 BUG-20261201-003（EXPECT-01）。
  * 当前红灯原因：代码把「无 TAP 汇总」当作 lint 失败，lint.ok=false、test.ran=false、摘要写
- * 「lint 失败，测试未运行」，且直接结束不进入变异测试。 */
+ * 「lint 失败，测试未运行」，摘要与账本没有变异测试内容（REQ-20261203-003 SPEC-01）。 */
 test('SC-TR-01 输出截断且有失败用例时如实报告测试失败', async function testTruncatedOutputWithFailures(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -167,8 +167,9 @@ test('SC-TR-01 输出截断且有失败用例时如实报告测试失败', async
   assert.match(run.summary, /保留\s*2\s*条失败用例/, `摘要应列出保留失败数：${run.summary}`);
   assert.doesNotMatch(run.summary, /lint\s*失败/, `摘要不得写 lint 失败：${run.summary}`);
   assert.doesNotMatch(run.summary, /测试未运行/, `摘要不得写测试未运行：${run.summary}`);
-  assert.match(run.summary, /变异测试/, `测试实际跑过时变异测试摘要应出现在结果里：${run.summary}`);
-  assert.ok(run.mutation && run.mutation.status, `账本应有变异测试阶段记录：${JSON.stringify(run.mutation)}`);
+  // REQ-20261203-003 SPEC-01：定时任务不再执行变异测试，摘要与账本都不再有变异测试内容
+  assert.doesNotMatch(run.summary, /变异测试/, `去掉变异测试后摘要不应再出现变异测试：${run.summary}`);
+  assert.equal(run.mutation ?? null, null, `去掉变异测试后账本不应再有 mutation 记录：${JSON.stringify(run.mutation)}`);
   // 自动提 Bug：按测试失败提单
   const bugs = f_bugDirs(f);
   assert.equal(bugs.length, 1, `保留失败应恰自动创建 1 条 Bug：${bugs.join(',')}`);
