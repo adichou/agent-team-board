@@ -15,12 +15,12 @@ import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_mockAgent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 const f_OWNER = 'wt-dev';
-const f_NEXT_HINT = 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）';
+const f_NEXT_HINT = 'atb loop next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）';
 
-// 私有：批量领取队首条目并认领，返回 batch next 的返回值。
-async function f_batchReserve(owner, create = true) {
-  if (create) await f_mockAgent.call(['batch', 'create', '--json']);
-  const next = await f_mockAgent.json(['batch', 'next', '--by', owner, '--json']);
+// 私有：经 loop 入口领取队首条目并认领，返回 loop next 的返回值
+//（REQ-20261201-012 移除批次机制：不再有 batch create/next，loop next 实时领已计划队列队首）。
+async function f_batchReserve(owner) {
+  const next = await f_mockAgent.json(['loop', 'next', '--by', owner, '--json']);
   await f_mockAgent.call(['claim', next.itemId, '--by', owner]);
   return next;
 }
@@ -33,8 +33,8 @@ function f_writeInWorktree(worktreePath, rel, text) {
 
 /**
  * 场景：SC-40 运行记录显示工作区路径与状态。
- * 输入：【命令】批量开发里两个条目：甲上报并合回，乙受阻停放；【界面】打开任务页的「运行记录」页签，读两行记录。
- * 预期：甲那行的工作区状态是「已合回并删除」，悬停提示是它的工作区路径；乙那行的状态是「已停放」。
+ * 输入：【命令】loop 领取两个条目：甲上报并合回，乙受阻停放；【界面】打开任务页的「运行记录」页签，读两行记录。
+ * 预期：合回成功且清理完整成功（工作区目录删除、工作区记录删除）时，甲那行的工作区状态如实显示「已合回并删除」，悬停提示是它的工作区路径；乙那行的状态是「已停放」。BUG-20261203-010 修订：原「已合回，清理待处理」断言的前提（内存 Git 无法核对分支与删除）已失效，litenvi-node 模拟 Git 实测清理可完整成功，界面应如实展示清理成功结果。
  * 单号：REQ-20261125-005。
  */
 test('SC-40 运行记录显示工作区路径与状态', async function testRunRecordsShowWorktreePathAndState(t) {
@@ -49,15 +49,18 @@ test('SC-40 运行记录显示工作区路径与状态', async function testRunR
   await f_mockAgent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', merged.runId]);
   await f_mockAgent.json(['run', 'receipt', merged.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
   // 输入：乙领取后交受阻回执
-  const parked = await f_batchReserve(f_OWNER, false);
+  const parked = await f_batchReserve(f_OWNER);
   assert.equal(parked.itemId, b.id, '甲收口后应领到乙');
   f_writeInWorktree(parked.worktree.path, 'src/wip.js', 'export const wip = 1;\n');
   await f_mockAgent.json(['run', 'receipt', parked.runId, '--result', 'blocked', '--reason', '等待口径确认', '--safe-to-continue']);
   // 输入：打开「运行记录」页签
   const records = await i_openPane(f, 'records');
-  // 预期 1：甲那行显示已合回并删除，悬停提示是工作区路径
+  // 预期 1：清理完整成功后甲那行如实显示已合回并删除，悬停提示是工作区路径
+  assert.equal(liteFs.existsSync(merged.worktree.path), false, '合回收口成功后工作区目录应已删除');
+  assert.equal(liteFs.existsSync(`${i_BOARD_ROOT}/runtime/workspaces/${a.id}.json`), false, '合回收口成功后工作区记录应已删除');
   const mergedCell = records.locator(`[data-wt-run="${merged.runId}"]`);
-  await expect(mergedCell, '内存 Git 无法验证分支时应显示已合回、清理待处理').toContainText('已合回，清理待处理');
+  await expect(mergedCell, '运行记录应渲染甲那行的工作区一格').toBeVisible();
+  assert.match(await mergedCell.textContent(), /已合回并删除/, '清理确实成功完成时应如实显示已合回并删除');
   await expect(mergedCell, '运行记录应保留它的工作区路径作为悬停提示').toHaveAttribute('title', merged.worktree.path);
   // 预期 2：乙那行显示已停放
   await expect(records.locator(`[data-wt-run="${parked.runId}"]`), '停放的运行应显示工作区已停放').toContainText('已停放');
@@ -65,7 +68,7 @@ test('SC-40 运行记录显示工作区路径与状态', async function testRunR
 
 /**
  * 场景：SC-41 「交回分析」的回执显示原因。
- * 输入：【命令】批量开发里一个条目交回分析，原因写「SC-01 断言与规格不符」；【界面】打开任务页的「运行记录」页签，读这行记录。
+ * 输入：【命令】loop 领取一个条目交回分析，原因写「SC-01 断言与规格不符」；【界面】打开任务页的「运行记录」页签，读这行记录。
  * 预期：结果标注是「交回分析」；原因一栏是「SC-01 断言与规格不符」。
  * 单号：REQ-20261125-005。
  */
@@ -90,8 +93,8 @@ test('SC-41 「交回分析」的回执显示原因', async function testReturne
 
 /**
  * 场景：SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回。
- * 输入：【命令】批量领取并认领，工作区写实现并上报；回执前把看板目录切到别的分支（合回失败）；【界面】读确认卡；人工把看板目录切回 dev 后打开确认面板，核验、保持挂起、确认并继续。
- * 预期：回执里合回失败并挂起，dev 不变；确认卡可见且原因提到看板目录不在 dev；页面的只读 Git 扫描关闭可选锁、不取得索引锁；确认闭环的留痕保存在 runtime，条目目录与 Git 不出现留痕文件；确认并继续后卡片消失，dev 出现本单提交，工作区删除，运行记录显示已合回并删除。
+ * 输入：【命令】loop 领取并认领，工作区写实现并上报；回执前把看板目录切到别的分支（合回失败）；【界面】读确认卡；人工把看板目录切回 dev 后打开确认面板，核验、保持挂起、确认并继续。
+ * 预期：回执里合回失败并挂起，dev 不变；确认卡可见且原因提到看板目录不在 dev；页面的只读 Git 扫描关闭可选锁、不取得索引锁；确认闭环的留痕保存在 runtime，条目目录与 Git 不出现留痕文件；确认并继续后卡片消失，dev 出现本单提交，工作区删除，运行记录如实显示已合回并删除（BUG-20261203-010 修订：模拟 Git 下清理实测完整成功，界面应如实展示；清理未确认完成时才显示「已合回，清理待处理」）。
  * 单号：REQ-20261125-005。
  */
 test('SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回', async function testMergeFailureConfirmAndContinueCompletesMerge(t) {
@@ -149,9 +152,14 @@ test('SC-42 合回失败进入待人工确认，处理后「确认并继续」�
   assert.equal(liteFs.existsSync(`${itemDir}/decisions.md`), false, '条目目录不应产生决策留痕');
   assert.doesNotMatch(f.environment.git.i_run(['status', '--porcelain', '-uall']).stdout, /confirmations\.md|decisions\.md/, 'Git 状态不应包含留痕文件');
   assert.doesNotMatch(f.environment.git.i_run(['ls-files']).stdout, /confirmations\.md|decisions\.md/, 'Git 不应跟踪留痕文件');
-  // 预期 5：合回完成——dev 出现本单的提交，工作区删除，运行记录显示已合回并删除
+  // 预期 5：合回完成——dev 出现本单的提交，工作区删除，运行记录如实显示已合回并删除
   assert.equal(f.environment.git.i_log().some((commit) => commit.subject.includes(a.id)), true, '确认并继续后 dev 上应出现本单的提交');
   assert.equal(liteFs.existsSync(next.worktree.path), false, '确认并继续后工作区应删除');
+  assert.equal(liteFs.existsSync(`${i_BOARD_ROOT}/runtime/workspaces/${a.id}.json`), false, '确认并继续后工作区记录应已删除');
   const records = await i_openPane(f, 'records');
-  await expect(records.locator(`[data-wt-run="${next.runId}"]`), '合回重试成功后应显示已合回、清理待处理').toContainText('已合回，清理待处理');
+  const mergedCell = records.locator(`[data-wt-run="${next.runId}"]`);
+  await expect(mergedCell, '运行记录应渲染本条运行的工作区一格').toBeVisible();
+  // 页签切换纯前端复用旧渲染，状态经页面轮询刷新（BUG-20261203-010 附带发现①：刷新滞后约 8 秒，另单建议），
+  // 这里等待页面自身的轮询刷新到账本终态再断言。
+  await expect(mergedCell, '清理确实成功完成时运行记录应如实显示已合回并删除（经轮询刷新）').toContainText('已合回并删除', { timeout: 20_000 });
 });
