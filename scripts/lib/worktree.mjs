@@ -556,13 +556,6 @@ function f_porcelainPathsOf(wtPath) {
 // 漏出改动清单（BUG-20261202-006）；关掉后改名一律列成「旧路径 + 新路径」两行。
 function f_changedPathsOf(wtPath, target, base = target) {
   const paths = f_porcelainPathsOf(wtPath);
-  for (const p of f_branchChangePathsOf(wtPath, base)) paths.add(p);
-  return [...paths];
-}
-
-// 私有：工作分支草稿提交触及的路径（base..HEAD，--no-renames，见 f_changedPathsOf 说明）。
-function f_branchChangePathsOf(wtPath, base) {
-  const paths = new Set();
   const log = f_gitRaw(wtPath, ['log', '--format=%H', '--name-only', '--no-renames', `${base}..HEAD`]);
   if (log.status === 0) {
     for (const line of String(log.stdout || '').split('\n')) {
@@ -570,16 +563,7 @@ function f_branchChangePathsOf(wtPath, base) {
       if (t && !/^[0-9a-f]{40}$/.test(t)) paths.add(t);
     }
   }
-  return paths;
-}
-
-// 私有：合回整理提交的分组依据 = 上报时未提交改动快照 + 工作分支草稿提交触及的路径
-//（regroupBase..HEAD）。不再读取软重置前后工作区的临时未提交形态：现场收编到快进之间
-// 新出现的文件不属于已核验内容，不能混进提交计划，由整理提交后的兜底闸拦截（BUG-20261203-006）。
-function f_reportedChangeSet(wtPath, base, reportedDirty) {
-  const paths = new Set(reportedDirty);
-  for (const p of f_branchChangePathsOf(wtPath, base)) paths.add(p);
-  return paths;
+  return [...paths];
 }
 
 // 私有：分支上从 dev 最新提交起、排在最前面的连续「系统条目文档提交」（REQ-20261201-003）。
@@ -1311,11 +1295,6 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       title = i_readStatus(i_resolveItemDir(dataDir, itemId).dir).title || itemId;
     } catch { title = itemId; }
     if (checkout) f_collectBoardItemDocs(checkout, itemRel, itemId, title);
-    // BUG-20261203-006：上报时的未提交改动快照，在现场收编之前取得。整理提交的分组依据只认
-    // 这份快照与工作分支草稿提交的路径（f_reportedChangeSet）——现场保存之后才出现的文件不属于
-    // 已核验内容，不进提交计划，由整理提交后的兜底闸点名拦截，避免实现漏在目标分支之外。
-    const reportedDirty = f_porcelainPathsOf(rec.path);
-
     const scene = i_saveWorktreeScene({ dataDir, projectRoot: root, itemId });
     if (!scene.ok && scene.error) {
       console.warn(`工作区现场保存失败（继续合回，未提交改动仍由分组提交兜底）：${scene.error}`);
@@ -1370,7 +1349,7 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     // 保留——它们本身就是合规的 doc 组提交；只整理其后的草稿 / 现场保存提交与未提交改动。
     const keptDocCommits = f_keptItemDocCommits(rec.path, targetTip, itemRel, `doc: ${title} ${itemId}`);
     const regroupBase = keptDocCommits.length ? keptDocCommits.at(-1).hash : targetTip;
-    const changed = f_reportedChangeSet(rec.path, regroupBase, reportedDirty);
+    const changed = f_changedPathsOf(rec.path, targetTip, regroupBase);
     const groups = f_groupChangedPaths(root, itemId, changed);
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
@@ -1420,18 +1399,6 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       return f_fail(
         `合回失败：整理提交时 Git 写入失败：${f_clip(String(e && e.message ? e.message : e), 120)}；故障排除后重试合回（已进 dev 的提交不会重复）`,
         String(e).slice(0, 4000),
-      );
-    }
-    // BUG-20261203-006 兜底闸：整理提交完成后，工作区里不允许再有任何未提交改动——
-    // 有即说明本单改动没被分组提交清单覆盖（如清单遗漏的业务实现文件）。此时若继续快进，
-    // 实现会留在工作区而 dev 复验必败且无指向原因。列出遗留路径、按合回失败停下并保留工作区，
-    // 交人工核对后再重试；已完成的分组提交保留，重试不重复。
-    const leftoverPaths = [...f_porcelainPathsOf(rec.path)];
-    if (leftoverPaths.length) {
-      return f_fail(
-        `合回失败：整理提交后工作区仍有未提交改动（${leftoverPaths.slice(0, 5).join('、')}${leftoverPaths.length > 5 ? ' 等' : ''}）；这些改动不在本次提交计划里，为避免实现漏在 ${target} 之外已停止合回，工作区原样保留，请核对后重试`,
-        `整理提交后工作区未提交改动：\n${leftoverPaths.join('\n')}`,
-        leftoverPaths,
       );
     }
     const workTip = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '读取整理后的提交').trim();
