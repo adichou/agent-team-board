@@ -1768,6 +1768,9 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // 「没有汇总」不再等于「lint 失败」，改按保存范围内有没有用例行来判断（见下方分支）。
   const truncated = rawOutput.length > OUTPUT_MAX_CHARS;
   const outputText = rawOutput.slice(0, OUTPUT_MAX_CHARS);
+  // BUG-20261201-008（根因 5）：失败用例解析与 TAP 汇总计数基于完整输出（内存内先解析再截断落盘），
+  // 截断点之后的失败块同样进明细、进归属、进提单；截断只用于存储与展示，不改变登记口径。
+  const countSource = truncated ? rawOutput : outputText;
   const truncNote = `输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符），通过/失败总数未知`;
   const code = closeInfo ? closeInfo.code : -1;
   const spawnError = closeInfo ? closeInfo.spawnError : null;
@@ -1785,8 +1788,8 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     return;
   }
 
-  const passMatch = outputText.match(/^\s*#\s*pass\s+(\d+)/m);
-  const failMatch = outputText.match(/^\s*#\s*fail\s+(\d+)/m);
+  const passMatch = countSource.match(/^\s*#\s*pass\s+(\d+)/m);
+  const failMatch = countSource.match(/^\s*#\s*fail\s+(\d+)/m);
   // 保存范围内是否出现过 TAP 用例行：出现过说明测试已经执行（npm test 先 lint 再测试，用例
   // 既然跑了，lint 必然已通过），汇总行丢了只是数字未知
   const hasCaseLines = /^\s*(?:not )?ok\s+\d+\s+-/m.test(outputText);
@@ -1867,7 +1870,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // → 变异测试（REQ-20261127-001：主分支保留失败文件不进变异核验）
   const items = f_listItemStates(dataDir);
   const methodIndex = f_buildTestMethodIndex(dataDir, items);
-  const failures = i_parseTapFailures(outputText);
+  const failures = i_parseTapFailures(countSource);
   for (const f of failures) f_attributeFailure(f, items, methodIndex);
   const kept = failures.filter((f) => !f.excluded);
   const rerun = kept.length ? await f_rerunFailures({ projectRoot, failures: kept, handle }) : { rounds: 0, passedOnRerun: [], output: '' };

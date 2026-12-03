@@ -1360,9 +1360,13 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     const files = [...groups.rootDocs, ...groups.returned].map(rel => ({
       rel, source: f_cleanupFileHash(path.join(rec.path, rel)), destination: f_cleanupFileHash(path.join(root, rel)),
     }));
-    // 先确认目标仍可快进，再登记已合回后的清理计划。
-    if (commits.length) {
-      const newTip = workTip;
+    // 先确认目标仍可快进，再登记已合回后的清理计划。快进对象除了本单新提交，还包括被原样
+    // 保留的系统条目文档提交（REQ-20261201-003）——它们已把工作分支头推到 dev 之前；没有
+    // 剩余改动可重提时 commits 为空、workTip 仍领先 dev，同样必须快进，否则保留的 doc 提交
+    // 随工作区删除一起丢失，dev 上看不到收口文档提交（BUG-20261201-008：长标题提交主题缺失）。
+    const advanceTip = workTip !== targetTip ? workTip : null;
+    if (advanceTip) {
+      const newTip = advanceTip;
       if (f_gitRaw(root, ['merge-base', '--is-ancestor', targetTip, newTip]).status !== 0
           || f_gitOk(root, ['rev-parse', ref], '重新读取目标分支').trim() !== targetTip
           || f_targetCheckout(root, target) !== checkout) {
@@ -1376,13 +1380,18 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
         return f_fail(`合回失败：快进 ${target} 被 Git 拒绝：${f_clip(error, 120)}`, f_clip(error, 4000));
       }
     }
-    const mergedTip = commits.length ? workTip : targetTip;
+    const mergedTip = advanceTip ? workTip : targetTip;
+    // 落在 dev 上的提交如实记账：本单新提交之外，被保留并随本次快进入库的系统条目文档提交
+    // 也是本单 doc 组提交（工作分支与来源分支随清理删除，git 历史只在 dev 上可检索）。
+    const landedCommits = advanceTip
+      ? [...keptDocCommits.map((c) => ({ hash: c.hash, subject: c.subject })), ...commits]
+      : [];
     if (verification) verification.installRequired = f_dependenciesChanged(root, targetTip, mergedTip);
-    rec.cleanup = { target, mergedTip, workTip, commits, files, ...(verification ? { verification } : {}) };
+    rec.cleanup = { target, mergedTip, workTip, commits: landedCommits, files, ...(verification ? { verification } : {}) };
     rec.state = 'cleanup-pending';
     rec.reason = '已合回，清理待处理';
     f_saveWorktree(dataDir, rec);
-    f_writeMergeLedger(dataDir, { itemId, title, commits, runId: run && run.runId });
+    f_writeMergeLedger(dataDir, { itemId, title, commits: landedCommits, runId: run && run.runId });
     return f_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId });
   } catch (e) {
     return f_fail(
