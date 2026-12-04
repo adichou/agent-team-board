@@ -7,14 +7,14 @@
 
 ## 用例统计
 
-总数：10 条，全部已登记可执行测试，按 README 的 4 条规格分组：
+总数：15 条，全部已登记可执行测试，按 README 的 4 条规格分组（SC-1.4 ~ SC-4.3 共 5 条为 2026-12-04 QA 第二轮头脑风暴补充）：
 
 | 规格 | 用例编号 | 数量 | 验证点 |
 | --- | --- | --- | --- |
-| SPEC-01 未定义名字检查的启用与覆盖 | SC-1.1 ~ SC-1.3 | 3 | 人为错误让 lint 失败且可定位；移除后 lint 与 npm test 全过 |
-| SPEC-02 运行环境内置全局如实声明、不误报 | SC-2.1 ~ SC-2.2 | 2 | 浏览器全局、Node 全局都不误报 |
-| SPEC-03 启用时查出的存量悬空引用逐个核实后修复 | SC-3.1 ~ SC-3.3 | 3 | 红态抓到 f_renderBanner；死链整体清理；看板行为回归 |
-| SPEC-04 接线位置先评估，改公共工厂先交人工 | SC-4.1 ~ SC-4.2 | 2 | 只改本仓库配置不动插件仓库；不豁免规则、忽略项与扫描范围 |
+| SPEC-01 未定义名字检查的启用与覆盖 | SC-1.1 ~ SC-1.5 | 5 | 人为错误让 lint 失败且可定位；移除后 lint 与 npm test 全过；全受管面（含 hooks/commands 通配）逐一报错；属性访问不误报、裸名必报 |
+| SPEC-02 运行环境内置全局如实声明、不误报 | SC-2.1 ~ SC-2.3 | 3 | 浏览器全局、Node 全局都不误报；补采样全局（structuredClone、alert、ResizeObserver 等）无声明缺口 |
+| SPEC-03 启用时查出的存量悬空引用逐个核实后修复 | SC-3.1 ~ SC-3.4 | 4 | 红态抓到 f_renderBanner；死链整体清理；看板行为回归；死链名字文本级零残留 |
+| SPEC-04 接线位置先评估，改公共工厂先交人工 | SC-4.1 ~ SC-4.3 | 3 | 只改本仓库配置不动插件仓库；不豁免规则、忽略项与扫描范围；无针对 no-undef 的 eslint-disable |
 
 可执行化落点：SC-1.1 ~ SC-2.2 与 SC-3.1 ~ SC-4.2 共 9 条集中在 `scripts/tests/config/eslint.config.test.mjs`（config 分区约定守护名固定为 `eslint.config.test.mjs`，故文件名不含单号，单号写入每例注释与用例名）；SC-3.3 在 `scripts/tests/ui/board/no-undef-cleanup-board-req-20261203-002.test.mjs`。lint 执行走 ESLint 官方入口（`new ESLint({ cwd })` 的 lintFiles / lintText / calculateConfigForFile）：真实引擎、真实根配置、真实源码树，全量扫描结果全文件共享（等价 `eslint .`，进程内执行避免在测试里递归拉起 npm）。
 
@@ -67,6 +67,32 @@
 }
 ```
 
+#### SC-1.4 全受管面探针逐一报 no-undef（含 hooks/commands 通配）
+
+- 前置：no-undef 已接线生效；工作区没有其他未预期改动。
+- 操作：把同一行悬空名字探针代码分别挂到 scripts 根目录脚本、scripts/lib、scripts/tests、scripts/web（浏览器分片）、hooks/、commands/ 六个受管面路径（不落盘，经 ESLint 真实引擎 lintText 逐面检查）。
+- 预期：六个面全部触发 no-undef 且为 error 级、行号正确——hooks/ 与 commands/ 当前虽无 JS 脚本，目录通配接线对其今后出现的脚本同样生效；Node 分片配置块的 files 含 hooks/** 与 commands/**。
+
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_1_4_全受管面探针逐一报no_undef"
+}
+```
+
+#### SC-1.5 属性访问不报而裸名必报
+
+- 前置：no-undef 已接线。
+- 操作：在同一探针片段里混排属性链赋值（window.ATBActions.files）与裸悬空名字引用，挂 scripts/web 路径检查。
+- 预期：诊断恰好一条、落在裸名行且为 error——属性链（键缺失属运行期问题）不被误报，裸悬空名不因属性访问在场而逃逸。
+
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_1_5_属性访问不报而裸名必报"
+}
+```
+
 ### SPEC-02 运行环境内置全局如实声明、不误报
 
 规格原文（与 README 逐字一致，供上报映射核对）：**SPEC-02 运行环境内置全局如实声明、不误报**：Node 环境文件（scripts 根目录脚本、scripts/lib、scripts/tests）声明 Node 内置全局（process、Buffer、console、setTimeout、fetch 等），浏览器环境文件（scripts/web）声明 window、document 等浏览器全局；两类内置全局在源码中的既有真实用法都不得被误报为未定义。不得为了让检查通过而关闭规则、添加忽略项（eslint-disable、ignores 等）或缩小扫描范围。
@@ -94,6 +120,19 @@
 {
   "path": "scripts/tests/config/eslint.config.test.mjs",
   "method": "test_SC_2_2_Node全局不误报且Node侧源码零未定义名字"
+}
+```
+
+#### SC-2.3 Node 与浏览器全局补采样零误报
+
+- 前置：no-undef 已接线。
+- 操作：对 SC-2.1/SC-2.2 未抽样的既有真实用法全局补采样探针：Node 侧 structuredClone、queueMicrotask、TextEncoder、URLSearchParams、Intl、WebAssembly、globalThis、crypto；浏览器侧 alert、localStorage、history、requestAnimationFrame、ResizeObserver、MutationObserver、getComputedStyle、addEventListener、Headers、performance、navigator。
+- 预期：两组探针零 no-undef 诊断（声明无缺口）；配置分片的 globals 预设对补采样名单逐一声明。
+
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_2_3_Node与浏览器全局补采样零误报"
 }
 ```
 
@@ -140,6 +179,19 @@
 }
 ```
 
+#### SC-3.4 死链名字在非测试源码零文本残留
+
+- 前置：SPEC-03 清理完成。
+- 操作：把收口阶段的文本级检索收编为可执行用例——对非测试源码（scripts 根、scripts/lib、scripts/web，排除 scripts/tests，文件读取走 litenvi lite-fs 门面并在用例内装配清理）逐行检索 f_renderBanner 及同链清理的 scrollLastLayer、showFile、fileInteractionActions、ATBActions.files。
+- 预期：五个死链名字零命中——引擎对「解构后成 undefined 值」等形态不报（no-undef 管不到），文本级检索补上这个盲区。
+
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_3_4_死链名字在非测试源码零文本残留"
+}
+```
+
 ### SPEC-04 接线位置先评估，改公共工厂先交人工
 
 规格原文（与 README 逐字一致，供上报映射核对）：**SPEC-04 接线位置先评估，改公共工厂先交人工**：规则加在哪里由开发评估后写入 design.md；评估结论：本仓库 eslint.config.mjs 调用的 atb-eslint-plugin 公共工厂没有 no-undef 与全局声明的现成开关。接线优先复用工厂既有开关，工厂没有适用开关时在本仓库 eslint.config.mjs 内追加配置块完成；两条途径都不改 atb-eslint-plugin 插件仓库——若评估后确需修改插件公共工厂（跨仓库改动），本条目在实施前停下交人工决定，未获同意不得动插件。
@@ -167,5 +219,18 @@
 {
   "path": "scripts/tests/config/eslint.config.test.mjs",
   "method": "test_SC_4_2_no_undef无降级无忽略且受管面全在检查范围内"
+}
+```
+
+#### SC-4.3 受管源码无 no-undef 豁免注释
+
+- 前置：实现完成，lint 处于通过状态。
+- 操作：引擎不会报豁免注释本身，把收口阶段的 diff 核验收编为可执行用例——对全部受管 JS 源码（含测试，文件读取走 litenvi lite-fs 门面并在用例内装配清理）逐行做文本级扫描，查找针对 no-undef 的 eslint-disable 豁免注释。
+- 预期：零条针对 no-undef 的 eslint-disable（其他规则的既有豁免不受影响）；no-undef 在配置中保持 error。
+
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_4_3_受管源码无no_undef豁免注释"
 }
 ```
