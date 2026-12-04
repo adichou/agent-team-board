@@ -20,7 +20,7 @@ import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_readWorktree, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
 // REQ-20260908-024 AI 测试 loop（第三套实时 loop）：Agent 以 QA 身份给待测试条目只补用例
-import { i_abortTestLoop, i_checkTestLoop, i_finishTestRun, i_nextTestItemLoop, i_releaseTestRun, i_testLoopPrompt } from './lib/test-store.mjs';
+import { i_abortTestLoop, i_checkTestLoop, i_finishTestRun, i_nextTestItemLoop, i_releaseTestRun, i_specifiedTestItemHold, i_testLoopPrompt } from './lib/test-store.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_releaseRefineRun } from './lib/refine-store.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
@@ -1020,6 +1020,8 @@ async function f_refineCmd(rest) {
 const TEST_USAGE = `用法：
   atb test next [--by 会话]                   QA 子 Agent 领取一条待测试条目（一次一条、按上报时间最旧优先；领取即开一轮，
                                                无需 create；同一时间全项目只跑一个运行，在途未收尾时返回「等待回执」）
+  atb test next <条目ID> [--by 会话]          指定领取：只领取并测试该条待测试条目，该条回执后本轮自动结束；
+                                               该条目领不了时明确报错（写明编号与原因），不自动改领其他条目
   atb test done <RUN-ID> --summary <要点> [--issue <问题>]...
                                                完成回执（只增用例：对照领取时基线核验已有用例未被改动、lint 0 错误 0 警告、
                                                新用例真实执行；绿灯红灯都如实记录，红灯不算核验失败；核验通过后合回来源分支，
@@ -1028,6 +1030,8 @@ const TEST_USAGE = `用法：
   atb test release <RUN-ID> [--reason 短句]   释放未回执的领取（没开始就换单等）
   atb test check                              主调度最小核对（≤2KiB；nextAction：continue=等回执 / dispatch=可领取 / stop=结束）
   atb test prompt [--json]                    输出主调度提示词（复制到 Agent 会话开一轮）
+  atb test prompt <条目ID> [--json]           输出指定条目的调度提示词（带该条目编号与只领该条的领取命令；
+                                               该条目不在待测试队列时明确报错）
   atb test abort                              终止本轮（停止派发后续项；在途需在对应子代理会话人工停止）
 
 AI 测试口径（REQ-20260908-024）：队列是「待测试」条目（已上报测试报告、等待人工确认完成）；Agent 以 QA 身份只补用例、
@@ -1062,16 +1066,19 @@ async function f_testCmd(rest) {
   const projectRoot = i_projectRootOfBoard(dataDir);
 
   if (sub === 'next') {
-    const { opts } = f_parseOpts(subRest, new Set(['by']));
+    const { pos, opts } = f_parseOpts(subRest, new Set(['by']));
+    // REQ-20260908-024 规格 1：支持指定一条待测试条目（位置参数）——本轮只处理该条目，处理结束后停止；
+    // 指定条目领不了时明确报错（编号 + 原因，退出码非 0），不自动改领其他条目
+    const specifiedId = pos[0] || null;
     // REQ-20261030-001 定时测试运行期间的领取互斥（SPEC-07 反向，与 atb claim 同一道）：立即返回，
     // 等待提示输出到 stdout，退出码非 0；不产生认领锁、不建运行记录、不改条目状态
     const cronRun = i_cronRunBlock(dataDir);
     if (cronRun) {
-      const notice = `定时测试运行中：${cronRun.taskName || '定时任务'}（${cronRun.startedAt} 开始），领取暂缓；请等本次定时测试结束（或人工终止）后重试，届时可直接重新执行本命令正常领取，无需人工干预。`;
+      const notice = `定时测试运行中：${cronRun.taskName || '定时任务'}（${cronRun.startedAt} 开始），${specifiedId ? `${specifiedId} 的指定领取暂缓` : '领取暂缓'}；请等本次定时测试结束（或人工终止）后重试，届时可直接重新执行本命令正常领取，无需人工干预。`;
       console.log(jsonOut ? JSON.stringify({ stop: 'cron', notice }) : `⏳ ${notice}`);
       process.exit(1);
     }
-    const r = i_nextTestItemLoop(dataDir, { owner: opts.by || undefined });
+    const r = i_nextTestItemLoop(dataDir, { owner: opts.by || undefined, itemId: specifiedId });
     if (r.stop) {
       // 在途未收尾 / 取空 / 已终止都是预期调度态——stop 结果按退出码 0 返回，调度会话据此收尾
       if (jsonOut) { console.log(JSON.stringify(r)); return; }
@@ -1086,7 +1093,7 @@ async function f_testCmd(rest) {
       return;
     }
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`✓ 已领取待测试条目 ${r.itemId}（runId: ${r.runId}，owner: ${r.owner}）`);
+    console.log(`✓ 已领取待测试条目 ${r.itemId}（runId: ${r.runId}，owner: ${r.owner}）${specifiedId ? '——指定条目轮：该条回执后本轮自动结束' : ''}`);
     console.log(`  条目目录：${r.itemDir}`);
     console.log(`  上报时间：${r.reportedAt}`);
     if (r.worktree) {
@@ -1154,7 +1161,15 @@ async function f_testCmd(rest) {
   }
 
   if (sub === 'prompt') {
-    const prompt = i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot }));
+    const { pos } = f_parseOpts(subRest, new Set());
+    // REQ-20260908-024 规格 8 第 4 条：可为指定条目生成调度提示词（带条目编号、只领该条的领取命令）；
+    // 该条目不在待测试队列时按同一准入口径明确报错（编号 + 原因，退出码非 0）
+    const specifiedId = pos[0] || null;
+    if (specifiedId) {
+      const hold = i_specifiedTestItemHold(dataDir, specifiedId);
+      if (hold) f_die(`指定条目无法生成调度提示词：${specifiedId}（${hold}）`);
+    }
+    const prompt = i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot, itemId: specifiedId }));
     if (jsonOut) { console.log(JSON.stringify({ prompt })); return; }
     console.log('  调度提示词（复制后在当前项目的 Agent 会话发送；领取即开一轮，无需创建）：');
     console.log('  -----');

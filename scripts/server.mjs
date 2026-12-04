@@ -3149,17 +3149,18 @@ async function f_handleApi(req, res, u, pathname) {
   if (req.method === 'POST' && pathname === '/api/test/create') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await f_readBody(req)) || '{}');
-    void body; // loop 无需创建参数——遗留参数忽略
-    // 规格 8：队列已空 → 「当前没有待测试条目」；本轮仍在进行 → 「已有进行中的任务：同一时间只有一轮执行」。
-    // 两种情况都不改本轮状态（先拦截、后重置，与 /api/refine/create 同位置同顺序）
-    i_startTestRound(dataDir);
+    // REQ-20260908-024 规格 8 第 4 条：body.itemId 非空 = 「按条目发起」——为指定条目开指定轮（同一时间
+    // 仍只有一轮执行；该条目此刻不可领时带编号与原因拒绝）；不带编号按原「开始」口径开整轮。
+    const itemId = typeof body?.itemId === 'string' && body.itemId.trim() ? body.itemId.trim() : null;
+    const started = i_startTestRound(dataDir, itemId ? { itemId } : {});
     return f_sendJson(res, 200, {
       ok: true,
       created: true,
       mode: 'subagent',
       agent: 'subagent',
-      counts: { candidates: i_checkTestLoop(dataDir).counts.remaining },
-      prompt: i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot: root })),
+      ...(itemId ? { itemId, specifiedRound: true } : {}),
+      counts: { candidates: i_checkTestLoop(dataDir).counts.remaining, ...(itemId ? { specifiedItemId: started.specifiedItemId } : {}) },
+      prompt: i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot: root, itemId })),
     });
   }
 

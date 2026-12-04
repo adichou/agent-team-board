@@ -58,6 +58,10 @@ const EN = {
   "当前没有待测试条目：有条目的新用例已核验通过、合回等待定时测试结束后自动补做": "No items awaiting test: some items have verified new cases whose merge is waiting for the scheduled test run to end",
   "已有进行中的任务：同一时间只有一轮执行（在途运行未收尾：等待子代理交回执；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）": "Already running: only one round runs at a time (the in-flight run has not closed out: wait for the subagent's receipt; to continue this round in a new session click \"Copy dispatch prompt\"; to start over, click \"End this round\" first)",
   "已有进行中的任务：同一时间只有一轮执行（本轮已开始、等待调度会话领取；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）": "Already running: only one round runs at a time (the round has started and is waiting for the dispatcher session to claim; to continue it in a new session click \"Copy dispatch prompt\"; to start over, click \"End this round\" first)",
+  // REQ-20260908-024 规格 8 第 4 条：按条目发起（队列行入口按钮 / 悬停说明 / 复制失败提示）
+  "按条目发起": "Start for this item",
+  "为该条目发起 AI 测试：本轮只领取并测试该条目，该条收尾后本轮自动结束": "Start AI testing for this item: this round claims and tests only this item, and the round ends automatically once the item is finished",
+  "任务已发起，但复制失败：请到提示词分区选中提示词手动复制，或点「重新复制」（不会产生新任务）": "The task was started, but the copy failed: select and copy the prompt manually in the Prompt pane, or click \"Recopy\" (this does not create a new task)",
   // REQ-20261125-005 独立工作区：切换按钮 / 提示条 / 卡片标注 / 基本信息格 / 运行记录一格
   "复制给 Agent": "Copy for Agent",
   "同步目标分支时遇到 Git 内容冲突": "Git reported a content conflict while merging the target branch",
@@ -2112,6 +2116,9 @@ const EN_DYNAMIC = {
   '✓ AI 测试任务已创建、提示词已复制，请在当前项目的 Agent 会话粘贴发送（待测试候选 ◇；状态：待启动）': '✓ AI testing task created and prompt copied; paste it into an Agent session of the current project ($1 candidates awaiting test; status: prepared)',
   '✓ 已终止 AI 测试任务：◇': '✓ AI testing task aborted: $1',
   '当前没有待测试条目：暂不可领取——◇': 'No items awaiting test: not claimable yet — $1',
+  // REQ-20260908-024 规格 8 第 4 条：按条目发起（成功 toast / 服务端带编号与原因的拒绝提示）
+  '✓ 已按条目发起 AI 测试、提示词已复制，请在当前项目的 Agent 会话粘贴发送（本轮只领取并测试 ◇；该条收尾后本轮自动结束）': '✓ AI testing started for this item and prompt copied; paste it into an Agent session of the current project (this round claims and tests $1 only; the round ends automatically once the item is finished)',
+  '条目 ◇ 现在不能发起 AI 测试（◇）': 'AI testing cannot be started for item $1 right now ($2)',
   // BUG-20261129-008：重新复验确认框里带提交号的两行
   '原合回提交：◇': 'Merged commit: $1',
   '本次验证的提交：◇': 'Commit to verify: $1',

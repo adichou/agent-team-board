@@ -105,13 +105,20 @@ function f_qaInstructions(projectRoot) {
 }
 
 // 私有：主调度提示词——只含核对入口与启动下一项两个动作及必要纪律，不含批次编号。
-function f_buildPrompt(projectRoot) {
+// specifiedItemId 非空时生成指定条目轮的提示词（REQ-20260908-024 规格 8 第 4 条：复制出的调度提示词带上
+// 该条目编号，使调度会话只领取该条目）：领取命令带条目编号，并写明本轮只领取并测试该条、收尾后本轮结束。
+function f_buildPrompt(projectRoot, specifiedItemId = null) {
+  const claimTarget = specifiedItemId
+    ? `只领取并测试指定条目 ${specifiedItemId}（本轮只处理该条目：该条收尾后本轮自动结束、处理结束后停止，不领取其他条目）`
+    : '领取当前队列中最早进入待测试的一个条目';
   const common = [
     '你是当前项目的 AI 测试调度员，只负责派发与接收短回执。',
     '定位是 QA（测试人员）：根本目的是找到问题，不是证明功能没问题；只补用例，不改业务实现。',
     '工作目录规则：子代理领取条目后，先进入领取回执给出的条目工作区（cd <工作区绝对路径>）；文件操作一律使用该工作区下的绝对路径，不要写进主仓；执行 Git、测试等命令时显式指定工作目录。',
-    '每轮新启动一个子代理，按领取回执里的 QA 指引领取当前队列中最早进入待测试的一个条目，对照规格补用例、头脑风暴补路径分支、交回执。',
-    '实时取单：每完成一项，立即核对并从当前待测试队列（按上报时间最旧优先）领取下一项；运行中新上报的条目立即可领取，无需任何并入操作；实时队列取空即本轮结束。',
+    `每轮新启动一个子代理，按领取回执里的 QA 指引${claimTarget}，对照规格补用例、头脑风暴补路径分支、交回执。`,
+    ...(specifiedItemId
+      ? [`本轮是 ${specifiedItemId} 的指定条目轮：领取命令必须带该条目编号（见运行参数），该条回执后本轮结束，不得改领其他条目。`]
+      : ['实时取单：每完成一项，立即核对并从当前待测试队列（按上报时间最旧优先）领取下一项；运行中新上报的条目立即可领取，无需任何并入操作；实时队列取空即本轮结束。']),
     '每个子代理只做一项；子代理会话命名统一为：<条目编号>（与主调度会话区分）。',
     '同一时间只运行一个；不要让子代理再派发子代理。',
     '只传项目根与领取命令，不复制本会话的历史记录。',
@@ -125,7 +132,7 @@ function f_buildPrompt(projectRoot) {
   const params = [
     '运行参数（随项目变化，命令占位符以本区实际值为准）：',
     `项目：${projectRoot}`,
-    `领取入口：node ${ATB_PATH} test next --by <会话标识> --dir ${projectRoot}`,
+    `领取入口：node ${ATB_PATH} test next ${specifiedItemId || '--by <会话标识>'} --by <会话标识> --dir ${projectRoot}`,
     `调度核对入口：node ${ATB_PATH} test check --dir ${projectRoot}`,
     '领取回执里有完整的 QA 指引（两步做法、头脑风暴清单、只增用例铁律与回执命令），主调度须原样传达到每个执行者。',
   ];
@@ -164,7 +171,7 @@ function f_ensureTest(dataDir) {
 }
 
 function f_readLoopState(dataDir) {
-  return f_readJson(f_loopStatePath(dataDir)) || { version: 1, aborted: false, startedAt: null, finishedAt: null };
+  return f_readJson(f_loopStatePath(dataDir)) || { version: 1, aborted: false, startedAt: null, finishedAt: null, specifiedItemId: null };
 }
 
 function f_saveLoopState(dataDir, st) {
@@ -635,13 +642,14 @@ export function i_abortTestLoop(dataDir) {
   return { ok: true, aborted: true, notice: '任务已终止：停止派发后续项；在途子代理请在对应子代理会话人工停止' };
 }
 
-// 私有：开新一轮（面板「开始」经 i_startTestRound 调用）：清除终止标记并记下本轮起点。之后才交失败回执的
-// 条目不再被本轮跳过；只由人工显式开始触发，不放 test next——后台残留调度不得自行解除人工终止。
-function f_resetTestLoop(dataDir) {
+// 私有：开新一轮（面板「开始」/「按条目发起」经 i_startTestRound 调用）：清除终止标记并记下本轮起点，
+// specifiedItemId 非空表示这是指定条目轮（该条回执后本轮自动结束）。之后才交失败回执的条目不再被本轮
+// 跳过；只由人工显式开始触发，不放 test next——后台残留调度不得自行解除人工终止。
+function f_resetTestLoop(dataDir, { specifiedItemId = null } = {}) {
   f_ensureTest(dataDir);
   const st = f_readLoopState(dataDir);
   const changed = st.aborted === true || Boolean(st.startedAt);
-  f_saveLoopState(dataDir, { version: 1, aborted: false, startedAt: f_nowIso(), finishedAt: null });
+  f_saveLoopState(dataDir, { version: 1, aborted: false, startedAt: f_nowIso(), finishedAt: null, specifiedItemId: specifiedItemId || null });
   return { ok: true, changed };
 }
 
@@ -654,6 +662,17 @@ function f_roundOpen(loop) {
 function f_finishRound(dataDir, loop) {
   if (loop.aborted || loop.finishedAt) return;
   f_saveLoopState(dataDir, { ...loop, finishedAt: f_nowIso() });
+}
+
+// 私有：指定轮收尾（REQ-20260908-024 规格 1「本轮只处理该条目，处理结束后停止」）——指定条目的回执
+//（done / fail / release）落地后本轮自动结束：写 finishedAt、清除指定标记，面板回到「可再点开始」；
+// 非指定轮的回执不改本轮状态。
+function f_finishSpecifiedRound(dataDir, run) {
+  const loop = f_readLoopState(dataDir);
+  if (!loop.specifiedItemId || loop.specifiedItemId !== run.itemId) return;
+  f_finishRound(dataDir, loop);
+  const latest = f_readLoopState(dataDir);
+  if (latest.specifiedItemId) f_saveLoopState(dataDir, { ...latest, specifiedItemId: null });
 }
 
 // 私有：待测试队列按此刻是否可领拆成两组（面板的队列分区与「开始」前的准入判断共用）。
@@ -676,15 +695,55 @@ export function i_testQueueView(dataDir) {
   return f_testQueue(dataDir);
 }
 
+// 私有：指定条目此刻为什么不可领（null = 在可领队列里）。CLI 指定领取（atb test next <条目ID>）、指定提示词
+//（atb test prompt <条目ID>）与看板「按条目发起」共用同一准入：不在可领队列时区分「挂起 / 锁被持有 / 登记
+// 失效等暂不可领原因」「不在待测试队列（未上报或已流转）」「条目不存在或编号非法」三类，原因都带进报错。
+function f_specifiedHold(dataDir, itemId) {
+  const { queue, skipped } = f_testQueue(dataDir);
+  if (queue.some((entry) => entry.id === itemId)) return null;
+  const skip = skipped.find((entry) => entry.id === itemId);
+  if (skip) return skip.reason;
+  let st = null;
+  try {
+    st = i_readStatus(i_resolveItemDir(dataDir, itemId).dir);
+  } catch {
+    return '条目不存在或编号非法';
+  }
+  if (st.status !== 'in-progress' || !st.agentCompletedAt) {
+    return `不在待测试队列（当前 ${st.status}${st.agentCompletedAt ? '' : '、未上报进入待测试'}）`;
+  }
+  return '不在待测试队列';
+}
+
+// 内部：包内协作——指定条目准入结果（atb test prompt <条目ID> 用）：null = 此刻可领，否则返回原因文字。
+export function i_specifiedTestItemHold(dataDir, itemId) {
+  f_ensureTest(dataDir);
+  return f_specifiedHold(dataDir, itemId);
+}
+
 // 内部：包内协作——面板「开始」开一轮的准入（/api/test/create）。队列已空时抛「当前没有待测试条目」；本轮仍在
 // 进行（在途运行未收尾，或人工已开始、尚未取空也未被终止）时抛「已有进行中的任务：同一时间只有一轮执行」——
 // 两种情况都不改本轮状态。通过时重置本轮（清除终止标记、记下起点）并返回可领计数。
-export function i_startTestRound(dataDir) {
+// 带 itemId（看板「按条目发起」，REQ-20260908-024 规格 8 第 4 条）：同一时间仍只有一轮执行；该条目此刻
+// 可领才开指定轮（本轮只领取并测试该条目，回执后自动结束），不可领时带编号与原因拒绝。
+export function i_startTestRound(dataDir, { itemId = null } = {}) {
   f_ensureTest(dataDir);
   const loop = f_readLoopState(dataDir);
   const active = f_activeRun(dataDir);
   const deferred = f_deferredRun(dataDir);
   const { queue, skipped } = f_testQueue(dataDir);
+  const f_busy = () => {
+    throw new i_AtbError(active
+      ? '已有进行中的任务：同一时间只有一轮执行（在途运行未收尾：等待子代理交回执；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）'
+      : '已有进行中的任务：同一时间只有一轮执行（本轮已开始、等待调度会话领取；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）');
+  };
+  if (itemId) {
+    if (!loop.aborted && (active || f_roundOpen(loop))) f_busy();
+    const hold = f_specifiedHold(dataDir, itemId);
+    if (hold) throw new i_AtbError(`条目 ${itemId} 现在不能发起 AI 测试（${hold}）`);
+    f_resetTestLoop(dataDir, { specifiedItemId: itemId });
+    return { counts: { candidates: queue.length }, specifiedItemId: itemId };
+  }
   if (!queue.length && !active) {
     if (deferred) {
       throw new i_AtbError('当前没有待测试条目：有条目的新用例已核验通过、合回等待定时测试结束后自动补做');
@@ -694,28 +753,138 @@ export function i_startTestRound(dataDir) {
     }
     throw new i_AtbError('当前没有待测试条目：条目开发上报（atb report）后进入待测试队列');
   }
-  if (!loop.aborted && (active || f_roundOpen(loop))) {
-    throw new i_AtbError(active
-      ? '已有进行中的任务：同一时间只有一轮执行（在途运行未收尾：等待子代理交回执；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）'
-      : '已有进行中的任务：同一时间只有一轮执行（本轮已开始、等待调度会话领取；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）');
-  }
+  if (!loop.aborted && (active || f_roundOpen(loop))) f_busy();
   f_resetTestLoop(dataDir);
   return { counts: { candidates: queue.length } };
 }
 
 // ---------- 领取 ----------
 
+// 私有：领取机制（自动队列与指定领取共用同一套）：确认条目仍在待测试 → 取条目认领锁（锁主 test:<会话>）→
+// 确保工作区（复用 / 新建；非 Git 无工作区）→ 冻结基线 → 落运行记录。
+// 返回 { ok: true, receipt }；领不了时 { ok: false, reason, silent? }——silent 标记「自然出局」（目录损坏 /
+// 已流转），自动队列按跳过处理且不进 skipped 清单，指定领取则按原因抛错。
+function f_claimTestItem(dataDir, { owner, itemId, specified = false }) {
+  let dir;
+  let st;
+  try {
+    dir = i_resolveItemDir(dataDir, itemId).dir;
+    st = i_readStatus(dir);
+  } catch {
+    return { ok: false, reason: '条目目录损坏或编号非法', silent: true };
+  }
+  if (st.status !== 'in-progress' || !st.agentCompletedAt) {
+    return { ok: false, reason: `不在待测试队列（当前 ${st.status}）`, silent: true }; // 已流转：自然出局
+  }
+  const projectRoot = i_projectRootOfBoard(dataDir);
+  const lockFile = f_itemLockPath(dataDir, itemId);
+  try {
+    i_acquireLock(lockFile, f_ITEM_LOCK_STALE_MS, { owner: `test:${owner}`, at: f_nowIso() });
+  } catch {
+    return { ok: false, reason: '条目认领锁被其他会话持有' };
+  }
+  let view = null;
+  try {
+    i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId });
+    const record = i_readWorktree(dataDir, itemId);
+    view = record ? i_worktreeView(dataDir, itemId, { reverify: false }) : null;
+    if (view && !view.valid) throw new Error('工作区目录无效');
+  } catch (error) {
+    i_releaseLock(lockFile);
+    return { ok: false, reason: `工作区无法就绪：${error.message}` };
+  }
+  const itemDir = view ? i_worktreeItemDirOf(projectRoot, view.path, dir) : dir;
+  const verifyRoot = view ? view.path : projectRoot;
+  const testDirs = i_declaredTestDirs(projectRoot);
+  const casesText = ['test-cases.md', 'testcase.md']
+    .map((name) => path.join(itemDir, name))
+    .find((file) => fs.existsSync(file));
+  const run = {
+    version: 1,
+    runId: f_newRunId(),
+    itemId,
+    type: st.type || (String(itemId).startsWith('BUG-') ? 'bug' : 'requirement'),
+    itemTitle: st.title || '',
+    owner,
+    executor: 'subagent',
+    phase: 'reserved',
+    createdAt: f_nowIso(),
+    startedAt: null,
+    finishedAt: null,
+    completedAt: null,
+    reportedAt: st.agentCompletedAt,
+    reason: null,
+    summary: null,
+    issues: [],
+    ...(specified ? { specified: true } : {}),
+    existingCaseRefs: casesText ? f_refBlocks(fs.readFileSync(casesText, 'utf8')) : [],
+    claim: f_captureBaseline({ dataDir, root: verifyRoot, itemDir, testDirs }),
+    worktree: view ? { path: view.path, state: 'active', branch: view.branch } : null,
+    targetBranch: view ? view.targetBranch : null,
+    cases: [],
+    counts: { green: 0, red: 0 },
+    merge: null,
+    mergeBackDeferred: null,
+    transition: null,
+    attempts: [],
+  };
+  f_saveRun(dataDir, run);
+  f_collectGarbage(dataDir);
+  return {
+    ok: true,
+    receipt: {
+      runId: run.runId,
+      itemId,
+      type: run.type,
+      title: run.itemTitle,
+      itemDir,
+      docs: i_orderedDocs(itemDir),
+      ...(view ? { worktree: { path: view.path, state: 'active' } } : {}),
+      ...(view ? { targetBranch: view.targetBranch } : {}),
+      reportedAt: st.agentCompletedAt,
+      owner,
+      qaInstructions: f_qaInstructions(verifyRoot),
+    },
+  };
+}
+
+// 私有：指定条目领取（atb test next <条目ID>，REQ-20260908-024 规格 1「支持指定一条符合领取条件的待测试
+// 条目」）：本轮只处理该条目、处理结束后停止（f_finishSpecifiedRound）。指定条目领不了时抛错（编号 + 具体
+// 原因，命令以非 0 退出），不创建运行记录、不自动改领其他条目；未指定时的队列规则不受影响。
+function f_nextSpecifiedTestItem(dataDir, { owner, itemId, loop }) {
+  if (loop.aborted) {
+    throw new i_AtbError(`指定领取被拒：本轮已被人工终止，不能领取 ${itemId}（终止后不再派发后续项；可点「开始」开新一轮后再指定）`);
+  }
+  const active = f_activeRun(dataDir);
+  if (active) {
+    throw new i_AtbError(`指定领取被拒：已有在途 AI 测试运行未收尾（${active.runId}，${active.itemId}，owner ${active.owner}），同一时间全项目只跑一个 AI 测试运行，不能领取 ${itemId}`);
+  }
+  const hold = f_specifiedHold(dataDir, itemId);
+  if (hold) {
+    throw new i_AtbError(`指定领取失败：${itemId} 当前不可领取（${hold}）；不自动改领其他条目`);
+  }
+  const claimed = f_claimTestItem(dataDir, { owner, itemId, specified: true });
+  if (!claimed.ok) {
+    throw new i_AtbError(`指定领取失败：${itemId}（${claimed.reason || '条目目录损坏'}）；不自动改领其他条目`);
+  }
+  // 记下指定轮标记：该条回执（done / fail / release）后本轮自动结束，面板回「可再点开始」
+  const st = f_readLoopState(dataDir);
+  if (st.specifiedItemId !== itemId) f_saveLoopState(dataDir, { ...st, specifiedItemId: itemId });
+  return claimed.receipt;
+}
+
 // 内部：包内协作——AI 测试领取（atb test next）：候选实时读取待测试队列（最旧优先），一次领一条。
 // 返回领取回执 { runId, itemId, type, title, itemDir, docs, worktree?, targetBranch?, reportedAt, owner,
 // qaInstructions }；无可领时返回 { stop: 'busy'|'aborted'|'finished', counts, notice, skipped? }。
-// 领取即：取条目认领锁（锁主 test:<会话>）→ 确保工作区（复用 / 新建；非 Git 无工作区）→ 冻结基线 → 落运行记录。
-export function i_nextTestItemLoop(dataDir, { owner = null } = {}) {
+// 带 itemId（REQ-20260908-024 规格 1）：只领取该指定条目，领不了按明确报错抛出（不自动改领）。
+export function i_nextTestItemLoop(dataDir, { owner = null, itemId = null } = {}) {
   owner = owner || i_actor();
   f_ensureTest(dataDir);
   const nextLockPath = path.join(dataDir, 'runtime', '.locks', 'test-next.lock');
   i_acquireLock(nextLockPath, f_NEXT_LOCK_STALE_MS, { kind: 'test-loop-next', owner, at: f_nowIso() });
   try {
     const loop = f_readLoopState(dataDir);
+    if (itemId) return f_nextSpecifiedTestItem(dataDir, { owner, itemId, loop });
     if (loop.aborted) return { stop: 'aborted', counts: f_testCounts(dataDir).counts, notice: '任务已终止：不再派发后续项' };
     const active = f_activeRun(dataDir);
     if (active) {
@@ -726,7 +895,6 @@ export function i_nextTestItemLoop(dataDir, { owner = null } = {}) {
         notice: `当前执行未收尾：${active.runId}（${active.itemId}，owner ${active.owner}）。先等在途子代理交回执（atb test check 核对），不得创建第二个 AI 测试运行`,
       };
     }
-    const projectRoot = i_projectRootOfBoard(dataDir);
     const latest = f_latestRunByItem(dataDir);
     const candidates = f_testCandidates(dataDir);
     const skipped = [];
@@ -736,82 +904,12 @@ export function i_nextTestItemLoop(dataDir, { owner = null } = {}) {
         skipped.push({ id: cand.id, reason: why });
         continue;
       }
-      let dir;
-      let st;
-      try {
-        dir = i_resolveItemDir(dataDir, cand.id).dir;
-        st = i_readStatus(dir);
-      } catch {
-        continue; // 条目目录损坏：跳过，不派发
-      }
-      if (st.status !== 'in-progress' || !st.agentCompletedAt) continue; // 已流转：自然出局
-      const lockFile = f_itemLockPath(dataDir, cand.id);
-      try {
-        i_acquireLock(lockFile, f_ITEM_LOCK_STALE_MS, { owner: `test:${owner}`, at: f_nowIso() });
-      } catch {
-        skipped.push({ id: cand.id, reason: '条目认领锁被其他会话持有' });
+      const claimed = f_claimTestItem(dataDir, { owner, itemId: cand.id });
+      if (!claimed.ok) {
+        if (!claimed.silent) skipped.push({ id: cand.id, reason: claimed.reason });
         continue;
       }
-      let view = null;
-      try {
-        i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId: cand.id });
-        const record = i_readWorktree(dataDir, cand.id);
-        view = record ? i_worktreeView(dataDir, cand.id, { reverify: false }) : null;
-        if (view && !view.valid) throw new Error('工作区目录无效');
-      } catch (error) {
-        i_releaseLock(lockFile);
-        skipped.push({ id: cand.id, reason: `工作区无法就绪：${error.message}` });
-        continue;
-      }
-      const itemDir = view ? i_worktreeItemDirOf(projectRoot, view.path, dir) : dir;
-      const verifyRoot = view ? view.path : projectRoot;
-      const testDirs = i_declaredTestDirs(projectRoot);
-      const casesText = ['test-cases.md', 'testcase.md']
-        .map((name) => path.join(itemDir, name))
-        .find((file) => fs.existsSync(file));
-      const run = {
-        version: 1,
-        runId: f_newRunId(),
-        itemId: cand.id,
-        type: st.type || (String(cand.id).startsWith('BUG-') ? 'bug' : 'requirement'),
-        itemTitle: st.title || '',
-        owner,
-        executor: 'subagent',
-        phase: 'reserved',
-        createdAt: f_nowIso(),
-        startedAt: null,
-        finishedAt: null,
-        completedAt: null,
-        reportedAt: st.agentCompletedAt,
-        reason: null,
-        summary: null,
-        issues: [],
-        existingCaseRefs: casesText ? f_refBlocks(fs.readFileSync(casesText, 'utf8')) : [],
-        claim: f_captureBaseline({ dataDir, root: verifyRoot, itemDir, testDirs }),
-        worktree: view ? { path: view.path, state: 'active', branch: view.branch } : null,
-        targetBranch: view ? view.targetBranch : null,
-        cases: [],
-        counts: { green: 0, red: 0 },
-        merge: null,
-        mergeBackDeferred: null,
-        transition: null,
-        attempts: [],
-      };
-      f_saveRun(dataDir, run);
-      f_collectGarbage(dataDir);
-      return {
-        runId: run.runId,
-        itemId: cand.id,
-        type: run.type,
-        title: run.itemTitle,
-        itemDir,
-        docs: i_orderedDocs(itemDir),
-        ...(view ? { worktree: { path: view.path, state: 'active' } } : {}),
-        ...(view ? { targetBranch: view.targetBranch } : {}),
-        reportedAt: st.agentCompletedAt,
-        owner,
-        qaInstructions: f_qaInstructions(verifyRoot),
-      };
+      return claimed.receipt;
     }
     const { counts } = f_testCounts(dataDir);
     f_finishRound(dataDir, loop); // 队列取空即停：本轮到此结束（面板据此回到「可再点开始」的状态）
@@ -880,9 +978,12 @@ export function i_checkTestLoop(dataDir) {
 }
 
 // 内部：包内协作——AI 测试 loop 调度提示词（复制到 Agent 会话开一轮；领取即开一轮，不含批次号）。
-export function i_testLoopPrompt(dataDir, { projectRoot = null } = {}) {
+// itemId 非空时生成该指定条目的提示词（REQ-20260908-024 规格 8 第 4 条）；未指定时若本轮是按条目发起的
+// 指定轮，沿本轮指定条目生成（面板提示词分区与「复制调度提示词」带编号），否则输出通用提示词。
+export function i_testLoopPrompt(dataDir, { projectRoot = null, itemId = null } = {}) {
   const root = projectRoot || i_projectRootOfBoard(dataDir);
-  return f_buildPrompt(root);
+  const specified = itemId || f_readLoopState(dataDir).specifiedItemId || null;
+  return f_buildPrompt(root, specified);
 }
 
 // ---------- 回执 ----------
@@ -1129,7 +1230,9 @@ export async function i_finishTestRun(dataDir, runId, { result, summary = '', re
   const run = f_getRun(dataDir, runId);
   const projectRoot = i_projectRootOfBoard(dataDir);
   if (result === 'done') {
-    return f_finishDone(dataDir, run, { summary, issues: f_normalizeIssues(issues), cronRun, projectRoot });
+    const out = await f_finishDone(dataDir, run, { summary, issues: f_normalizeIssues(issues), cronRun, projectRoot });
+    f_finishSpecifiedRound(dataDir, run); // 指定轮：该条收尾后本轮自动结束（规格 1「处理结束后停止」）
+    return out;
   }
   if (result !== 'failed') throw new i_AtbError(`result 必须是 done | failed，得到：${result}`);
   reason = String(reason || '').trim();
@@ -1143,6 +1246,7 @@ export async function i_finishTestRun(dataDir, runId, { result, summary = '', re
   f_releaseItemLock(dataDir, run.itemId);
   f_saveRun(dataDir, run);
   f_collectGarbage(dataDir);
+  f_finishSpecifiedRound(dataDir, run);
   const receipt = { version: 1, runId, itemId: run.itemId, title: run.itemTitle, result: 'failed', reason, ...(run.worktree ? { worktree: { path: run.worktree.path, state: run.worktree.state } } : {}) };
   return { ok: true, receipt };
 }
@@ -1160,6 +1264,7 @@ export function i_releaseTestRun(dataDir, runId, { reason = '' } = {}) {
   f_releaseItemLock(dataDir, run.itemId);
   f_saveRun(dataDir, run);
   f_collectGarbage(dataDir);
+  f_finishSpecifiedRound(dataDir, run);
   return { ok: true, runId, itemId: run.itemId, result: 'interrupted', reason: run.reason, ...(run.worktree ? { worktree: { path: run.worktree.path, state: run.worktree.state } } : {}) };
 }
 

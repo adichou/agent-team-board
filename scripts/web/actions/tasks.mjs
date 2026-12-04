@@ -223,9 +223,10 @@ async function f_refreshTestData(components) {
 
 // AI 测试开一轮（开始 = 开一轮 + 复制调度提示词，复制归 View）。服务端两道准入都以 400 明确提示：
 // 队列已空（当前没有待测试条目）、本轮仍在进行（同一时间只有一轮执行）。
-async function f_createTestFlow(components) {
+// REQ-20260908-024 规格 8 第 4 条：itemId 非空 = 「按条目发起」——为该条目开指定轮，提示词带该条目编号。
+async function f_createTestFlow(components, itemId = null) {
   const { state } = components;
-  return i_fetchApi('/api/test/create', { method: 'POST', body: {} }, state.project);
+  return i_fetchApi('/api/test/create', { method: 'POST', body: itemId ? { itemId } : {} }, state.project);
 }
 
 // AI 测试终止本轮：停止派发后续项（在途运行不受影响，记录保留）。
@@ -764,6 +765,25 @@ function f_createTaskInteractionActions(components) {
     }
   }
 
+  // REQ-20260908-024 规格 8 第 4 条：按条目发起 AI 测试 = 为指定条目开指定轮 + 复制带该条目编号的调度
+  // 提示词（复制归 View）。同一时间仍只有一轮执行、该条目此刻不可领时，服务端 400 带编号与原因明确提示，
+  // 面板保持原状（不开轮、不复制）。
+  async function createTestForItemAndCopy(itemId) {
+    try {
+      const res = await window.ATBActions.tasks.createTestFlow({ state }, itemId);
+      const copied = await copyDispatchText(res.prompt);
+      if (copied) {
+        toast(`✓ 已按条目发起 AI 测试、提示词已复制，请在当前项目的 Agent 会话粘贴发送（本轮只领取并测试 ${itemId}；该条收尾后本轮自动结束）`);
+      } else {
+        toast('任务已发起，但复制失败：请到提示词分区选中提示词手动复制，或点「重新复制」（不会产生新任务）', true);
+      }
+      state.test.sig = '';
+      await refreshTest();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
   // REQ-20260908-024：只复制 AI 测试调度提示词（不开一轮；本轮进行中要在新会话继续时用它）。
   async function copyTestPrompt(okMsg) {
     try {
@@ -871,7 +891,7 @@ function f_createTaskInteractionActions(components) {
     try { if (state.reqFilter === 'accepted') await createRefineBatchAndCopy({ fromLane: true }); else await createBatchAndCopy({ fromLane: true }); }
     finally { state.laneQuick.pending = false; setQuickEntryBusy(false); syncAcceptance(); }
   }
-  return { copyPromptAndOpenSession, laneQuickCreate, retryRunFromRecord, createRefineBatchAndCopy, createBatchAndCopy, copyBatchPrompt, toggleRefinePause, toggleBatchPause, abortRefineTask, abortDevTask, abortSummaryTask, abortTranslateTask, createTestAndCopy, copyTestPrompt, abortTestTask, refreshGlobal };
+  return { copyPromptAndOpenSession, laneQuickCreate, retryRunFromRecord, createRefineBatchAndCopy, createBatchAndCopy, copyBatchPrompt, toggleRefinePause, toggleBatchPause, abortRefineTask, abortDevTask, abortSummaryTask, abortTranslateTask, createTestAndCopy, createTestForItemAndCopy, copyTestPrompt, abortTestTask, refreshGlobal };
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。

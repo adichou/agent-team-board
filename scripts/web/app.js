@@ -4038,6 +4038,8 @@ function f_renderRefinePanel() {
 /* ---------- REQ-20260908-024 AI 测试 loop 面板（任务页签「AI 测试」分区，布局与样式沿用 AI 开发分区） ---------- */
 
 // 私有：AI 测试的待测试队列分区——此刻可领取的条目（最旧优先，最近 2 条）与暂不可领取的条数说明。
+// REQ-20260908-024 规格 8 第 4 条：可领条目行带「按条目发起」入口——为该条目开指定轮并复制带编号的
+// 调度提示词（本轮只领取并测试该条目，该条收尾后本轮自动结束）；同一时间仍只有一轮执行（服务端准入）。
 function f_testQueueHtml(queue, skipped, q = '') {
   const { shown, total, recent } = f_applicationActions().app.pendingQueueModel(queue, q);
   const rows = recent.map((x) => `
@@ -4045,6 +4047,7 @@ function f_testQueueHtml(queue, skipped, q = '') {
       <span class="cid link" data-goto-item="${f_esc(x.id)}" role="button" title="查看条目">${f_esc(x.id)}</span>
       <span class="dep-title" title="${f_esc(x.title || '')}">${f_esc(f_shortOwner(x.title || ''))}</span>
       <span class="muted small">待测试</span>
+      <button type="button" class="btn" data-test-item-start="${f_esc(x.id)}" title="为该条目发起 AI 测试：本轮只领取并测试该条目，该条收尾后本轮自动结束">按条目发起</button>
     </li>`).join('');
   const skippedLines = (skipped || []).map((x) => `${x.id}：${x.reason}`).join('；');
   return `
@@ -5079,6 +5082,10 @@ function f_bindBatchDrawer() {
   // REQ-20260908-024：AI 测试面板——开始（开一轮 + 复制调度提示词）、单独复制 / 重新复制、终止本轮、读取失败后重试
   const testStart = drawer.querySelector('#testStart');
   if (testStart) testStart.addEventListener('click', () => f_applicationActions().tasks.createTestAndCopy());
+  // REQ-20260908-024 规格 8 第 4 条：队列行「按条目发起」——为指定条目开指定轮并复制带编号的调度提示词
+  for (const i_el of drawer.querySelectorAll('[data-test-item-start]')) {
+    i_el.addEventListener('click', () => f_applicationActions().tasks.createTestForItemAndCopy(i_el.dataset.testItemStart));
+  }
   const testCopy = drawer.querySelector('#testCopyPrompt');
   if (testCopy) testCopy.addEventListener('click', () => f_applicationActions().tasks.copyTestPrompt('✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送'));
   const testRecopy = drawer.querySelector('#testRecopy');
