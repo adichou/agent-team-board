@@ -1,5 +1,10 @@
 // 开发上报（atb report、批量 run receipt）与只读试运行按提交版本核对 README 规格与用例文档的逐项对应：
 // 经 Agent CLI 驱动完整 atb 逻辑，环境数据仅落 lite 内存卷；外部 Node 测试运行器与 ESLint 命令在命令边界承接。
+// REQ-20260916-008 第一次交回分析修订（2026-12-04）：SC-01～SC-04 的样例用例文档由「只有引用块」补齐
+// 为「引用块 + ##### SC-xx 用例说明块」（装配 f_casesDoc），断言与预期未改——这四条用例测的是既有
+// 三项判定与通过路径，样例文档须符合该单新增的「没有专用用例」判定才能维持原预期，依据见
+// f_casesDoc 注释。SC-06 / SC-09 调用已被 REQ-20261201-012 移除的 batch create，在 dev 基线就失败，
+// 该测试债归 BUG-20261204-001，本单不动。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -94,9 +99,22 @@ function f_boundaryCommand(call) {
 }
 
 const f_ref = (method, file = f_FILE) => '```code-ref-js\n' + JSON.stringify({ path: file, method }) + '\n```';
-// 私有：样例条目的用例文档——按规格清单逐项列出同编号条目、完整规格文字和一个用例引用。
+// 私有：样例条目的用例文档——按规格清单逐项列出同编号条目、完整规格文字，以及一个用例引用和
+// 它的「##### SC-数字」用例说明块（写在 #### 正常流程子小节下，与真实文档形态一致）。
+// 修订依据（REQ-20260916-008 第一次交回分析，2026-12-04）：该单在规格映射判定里新增「没有专用
+// 用例」——规格条目只有引用块、没有任何 ##### SC-xx 说明块时拦下上报。本文件 SC-01～SC-04 的
+// 样例文档原本只有引用块，旧预期（上报通过、或只报旧三类映射问题）与新判定不可两全；这四条
+// 用例的本意是回归既有三项判定与通过路径，不为「只有引用块也放行」背书，因此不改断言，改为
+// 在这里给每个有用例引用的规格补一个说明块，让样例文档符合新规格后维持原预期。「只有引用块
+// 被拦下」的新行为由本单之外的用例文件 spec-mapping-no-dedicated-case-req-20260916-008.test.mjs
+// 覆盖。withRef = false 的条目（SC-03「没有用例引用」变体）保持既无引用也无说明块的形态——
+// 「没有专用用例」判定以有用例引用为前提，该变体不受新判定影响。
 function f_casesDoc(entries) {
-  const body = entries.map(([id, text, withRef = true]) => `### ${id} ${text}\n\n${text}\n\n${withRef ? f_ref(f_ANALYSIS_CASE.name) : ''}`.trim() + '\n');
+  const body = entries.map(([id, text, withRef = true]) => {
+    const head = `### ${id} ${text}\n\n${text}\n\n${withRef ? f_ref(f_ANALYSIS_CASE.name) : ''}`;
+    const scBlock = withRef ? `\n\n#### 正常流程\n\n##### SC-${id.split('-')[1]} ${id} 的专用用例\n\n验证 ${id} 的规格（样本断言：帮助命令的退出码）。\n` : '';
+    return (head + scBlock).trim() + '\n';
+  });
   return `# 测试用例 — ${f_ID}\n\n## 具体用例\n\n${body.join('\n')}`;
 }
 // 私有：读回条目状态文件的原文（用于比对上报前后是否被改写）。
