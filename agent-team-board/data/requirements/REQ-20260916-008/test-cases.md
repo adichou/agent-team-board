@@ -36,6 +36,44 @@
 
 ### 1. 对应规格 1：新增判定「没有专用用例」
 
+QA 第二轮头脑风暴补充（2026-12-04，聚焦说明块识别与条目范围的两个口径边界，均走开发上报试运行路径）：
+
+##### 1.6 四级标题的 SC 块不算用例说明块仍拦下
+
+- 对应规格：规格 1（说明块必须是 `##### SC-数字` 五级标题的口径边界）。
+- 前置：SPEC-01 条目只有引用块，把说明块写成 `#### SC-09 …` 四级标题。
+- 操作：走任一上报路径核对规格映射。
+- 预期：四级标题不构成五级说明块，仍判「没有专用用例」并拦下，问题信息提示豁免标准形态。
+- 可执行登记：
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/spec-mapping-no-dedicated-case-req-20260916-008.test.mjs","method":"testFourLevelScHeadingNotCounted"}
+```
+
+##### 1.7 SC 前有前缀文字的标题不算用例说明块仍拦下
+
+- 对应规格：规格 1（SC 后紧跟数字的口径边界）。
+- 前置：SPEC-01 条目只有引用块，写了一个 `##### 说明块 SC-09 …` 五级标题（SC 前有前缀文字，不以 SC-数字开头）。
+- 操作：走任一上报路径核对规格映射。
+- 预期：标题不以 SC-数字开头不算说明块，仍判「没有专用用例」并拦下。
+- 可执行登记：
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/spec-mapping-no-dedicated-case-req-20260916-008.test.mjs","method":"testNonNumericScHeadingNotCounted"}
+```
+
+##### 1.8 说明块写在下一个条目范围里不算前一条目专用
+
+- 对应规格：规格 1（条目范围在下一个三级标题处切换的口径边界）。
+- 前置：SPEC-01 条目只有引用块；给 SPEC-01 补的 `##### SC-01 …` 说明块误写在 `### SPEC-02` 标题之后（落在 SPEC-02 的条目范围内），SPEC-02 自己另有 SC-09 说明块与引用块。
+- 操作：走任一上报路径核对规格映射。
+- 预期：SPEC-01 仍判「没有专用用例」并拦下；说明块归属 SPEC-02 范围，SPEC-02 不受牵连、不列为问题。
+- 可执行登记：
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/spec-mapping-no-dedicated-case-req-20260916-008.test.mjs","method":"testScBlockBeyondEntryRangeNotAttributed"}
+```
+
 #### 正常流程
 
 ##### 1.1 条目既有用例说明块又有引用块，不报新问题
@@ -173,6 +211,32 @@
 ```
 
 ### 3. 对应规格 3：显式豁免
+
+QA 第二轮头脑风暴补充（2026-12-04，聚焦豁免行落点的两个口径边界：围栏内容不算正文、子小节算条目内）：
+
+##### 3.4 豁免行写在代码围栏内不算有效豁免仍拦下
+
+- 对应规格：规格 3（豁免行要写在条目正文里的口径边界）。
+- 前置：SPEC-01 条目只有引用块，豁免行写在普通 ``` 围栏内部而非条目正文。
+- 操作：走任一上报路径核对规格映射。
+- 预期：围栏内容不算条目正文的豁免行，仍按未豁免拦下，问题信息提示标准形态。
+- 可执行登记：
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/spec-mapping-no-dedicated-case-req-20260916-008.test.mjs","method":"testExemptLineInsideFenceNotCounted"}
+```
+
+##### 3.5 豁免行写在条目子小节内算条目内豁免放行
+
+- 对应规格：规格 3（「在该规格条目内」口径的正向边界）。
+- 前置：SPEC-01 条目只有引用块，有效豁免行（全角冒号、理由非空）写在 `#### 补充说明` 子小节内。
+- 操作：走任一上报路径核对规格映射。
+- 预期：子小节属于条目范围内，豁免有效、放行，并在结果里列出豁免的规格编号 SPEC-01。
+- 可执行登记：
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/spec-mapping-no-dedicated-case-req-20260916-008.test.mjs","method":"testExemptInSubsectionPasses"}
+```
 
 #### 正常流程
 
