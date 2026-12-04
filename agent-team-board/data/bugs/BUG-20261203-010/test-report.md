@@ -1,15 +1,15 @@
 # 测试报告 — BUG-20261203-010 全量测试失败：发布、条目详情、设置和任务共 19 条用例
 
-- 时间：2026-12-03T15:31:40.931Z
-- 执行者：BUG-20261203-010-r2
-- 测试框架：Node 内置 node --test + ESLint（litenvi）
+- 时间：2026-12-04T18:39:31.257Z
+- 执行者：zcode-dev-1205-8
+- 测试框架：node
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-010
-- 上报时工作区 HEAD：27c7f3a93c9fabdb6b0bf35300cc6d2c54500ad8
+- 上报时工作区 HEAD：b5e70a72677895593f23958855e87cf0c72eace8
 
-SC-42 转绿：确认并继续只改 worktree.state 而任务页渲染签名（f_refreshBatchData / f_refreshRefineData 记录行仅含 runId+result+attempt）不含工作区状态，抽屉不重绘、记录格停在「合回失败」永不刷新。修复：把 worktree.state 纳入两处记录行签名。引入来源 REQ-20261125-005（新增工作区格未同步签名，被批次状态重绘掩盖，REQ-20261201-012 移除批次后暴露）。lint 通过；SC-08 与 SC-40/41/42 共 4 条全部通过。
+复工复验（run-20261205-771）：复用第二轮停放现场，未改代码；7 条关联用例全绿（SC-08/15/16/17 发布组、SC-40/41/42/43 任务组）+ eslint build-publish.mjs 退出码 0。引入来源 REQ-20261125-005。
 
 ## 明细
 
@@ -21,37 +21,29 @@ SC-42 转绿：确认并继续只改 worktree.state 而任务页渲染签名（f
 
 ## 合回前验证
 
-- 2026-12-03T15:31:41.203Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-010 · 27c7f3a93c9fabdb6b0bf35300cc6d2c54500ad8 · `npm run lint` · 通过（退出码 0）
-- 2026-12-03T15:32:44.027Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-010 · 27c7f3a93c9fabdb6b0bf35300cc6d2c54500ad8 · `node --test --test-name-pattern ^(?:SC-08 main 全量测试失败后不推送)$ scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · 通过（退出码 0）
+- 2026-12-04T18:39:33.603Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-010 · b5e70a72677895593f23958855e87cf0c72eace8 · `npm run lint` · 通过（退出码 0）
+- 2026-12-04T18:40:46.457Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-010 · b5e70a72677895593f23958855e87cf0c72eace8 · `node --test --test-name-pattern ^(?:SC-15 全量测试失败原因逐个列出多个失败用例名|SC-16 失败用例超过 5 个时列前 5 个并以等 N 个收尾|SC-17 无可解析失败清单时回退 npm 错误摘要|SC-08 main 全量测试失败后不推送)$ scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-08 main 全量测试失败后不推送
+ok 2 - SC-15 全量测试失败原因逐个列出多个失败用例名
+ok 3 - SC-16 失败用例超过 5 个时列前 5 个并以等 N 个收尾
+ok 4 - SC-17 无可解析失败清单时回退 npm 错误摘要
 ````
 
-- 2026-12-03T15:32:45.559Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-010 · 27c7f3a93c9fabdb6b0bf35300cc6d2c54500ad8 · `node --test --test-name-pattern ^(?:SC-40 运行记录显示工作区路径与状态|SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回)$ scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs` · 通过（退出码 0）
+- 2026-12-04T18:40:49.181Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-010 · b5e70a72677895593f23958855e87cf0c72eace8 · `node --test --test-name-pattern ^(?:SC-43 合回失败挂起时运行记录如实显示合回失败|SC-40 运行记录显示工作区路径与状态|SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回)$ scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-40 运行记录显示工作区路径与状态
 ok 2 - SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回
+ok 3 - SC-43 合回失败挂起时运行记录如实显示合回失败
 ````
 
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-12-03T15:32:53.489Z · /Users/adichou/Documents/src/agent-team-board · 01d6ceedd1295c5a73302264d21e6226e16baacc · `node --test --test-name-pattern ^(?:SC-08 main 全量测试失败后不推送)$ scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SC-08 main 全量测试失败后不推送
-````
-
-- 2026-12-03T15:32:54.825Z · /Users/adichou/Documents/src/agent-team-board · 01d6ceedd1295c5a73302264d21e6226e16baacc · `node --test --test-name-pattern ^(?:SC-40 运行记录显示工作区路径与状态|SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回)$ scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs` · 通过（退出码 0）
-
-````text
-ok 1 - SC-40 运行记录显示工作区路径与状态
-ok 2 - SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-010/1796311901126-0d1353ba`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-010/1796409573521-ae0ceb08`。

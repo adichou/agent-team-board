@@ -2,12 +2,12 @@
 
 ## 用例统计
 
-本单按预期行为登记 2 组、3 条用例（都是上一轮分析登记、本轮领取时已有的既有用例；引用块原文与领取时记录逐字一致，按「领取时已有」口径沿用，不再要求红灯）：
+本单按预期行为登记 2 组、7 条用例。EXPECT-01：SC-08（分析轮登记的既有用例）、SC-15 / SC-16 / SC-17（2026-12-04 QA 补充，提交 b74bc9a1 带入）；EXPECT-02：SC-40 / SC-42（分析轮登记的既有用例）、SC-43（同批 QA 补充）。引用块原文与登记时一致，本单开发轮未新增、未修改任何用例。
 
 | 预期行为 | 用例编号 | 数量 | 文件 / 方法 |
 | --- | --- | --- | --- |
-| EXPECT-01 全量测试失败禁止推送且失败原因列出失败用例 | SC-08 | 1 | `scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · `testMainTestFailureStopsPublish` |
-| EXPECT-02 运行记录如实显示清理结果 | SC-40 / SC-42 | 2 | `scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs` · `testRunRecordsShowWorktreePathAndState` / `testMergeFailureConfirmAndContinueCompletesMerge` |
+| EXPECT-01 全量测试失败禁止推送且失败原因列出失败用例 | SC-08 / SC-15 / SC-16 / SC-17 | 4 | `scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · `testMainTestFailureStopsPublish` / `testMultipleFailureNamesListed` / `testFailureNamesTruncatedAfterFive` / `testFailureWithoutListFallsBackToNpmReason` |
+| EXPECT-02 运行记录如实显示清理结果 | SC-40 / SC-42 / SC-43 | 3 | `scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs` · `testRunRecordsShowWorktreePathAndState` / `testMergeFailureConfirmAndContinueCompletesMerge` / `testMergeSuspensionShowsFailureNotMerged` |
 
 没有新增测试文件，没有占位用例，不删除任何用例。
 
@@ -26,6 +26,8 @@
 **SC-42 本轮红灯根因（待实现行为，须由开发修复业务源码）：** 用例流程本身已能走通（确认卡出现→核验→保持挂起→确认并继续→卡片消失→dev 出现提交→工作区与工作区记录删除，均通过），红在最终展示断言：确认并继续后运行记录的「工作区」一格 20 秒内始终显示「合回失败」。经真实链路复核：`runtime/dispatch/runs/<runId>/run.json` 的工作区状态已正确落账为 `merged`（临时探针实测），`/api/batch/records` 也按账本实时返回——问题在页面刷新链路：`scripts/web/actions/tasks.mjs` `f_refreshBatchData` 的渲染签名里记录行只含 `runId + result + attempt`（不含 `worktree.state`），确认并继续只改 `worktree.state` 时签名不变、抽屉不重绘；批次世界里批次状态变化会附带触发重绘掩盖了该缺口，REQ-20261201-012 改实时 loop 后不再有批次状态变化，记录格就此停在回执时的「合回失败」。这把 README「附带发现①」（约 8 秒轮询滞后）细化为确定性缺陷：不是滞后，而是签名剪枝遗漏 `worktree.state` 导致清理结果永不刷新。修复点在业务源码（把工作区状态纳入记录行签名，或确认并继续成功后主动刷新记录），SC-42 保持红灯作为本单待实现行为的验收。
 
 其余 16 条失败（条目详情 5、设置 6、任务 5）**不在本单登记用例引用**：它们对应其他条目的既有规格，是否属于独立问题须由开发在本单复验（按 README「复现步骤」第 3 步），确认后另单追踪；登记时未定位统一根因，不凭现象猜断言。
+
+**2026-12-05 开发轮实测（run-20261205-770，复工复验）：** 工作区基于最新 dev（已含上一轮修复 01d6ceed 与 QA 补充用例 b74bc9a1）。修复前复跑本单 7 条关联用例：SC-17 红灯（实际提示 `main 全量测试失败 0 个用例：npm error …`，臆造数量）、其余 6 条绿；修复 `scripts/lib/build-publish.mjs` `f_mainTestStep` 回退分支（清单为空时失败原因写「main 全量测试失败：<npm 错误摘要>」，不写臆造数量）后 7 条全绿。本轮无新增用例、无用例文件改动。SC-42 红灯根因（见上）已由上一轮修复（`worktree.state` 纳入 `f_refreshBatchData` / `f_refreshRefineData` 记录行签名，提交 01d6ceed），本轮复跑 SC-42 绿灯；上文两处「红灯 / 待实现」记录为历史留痕。
 
 ## 具体用例
 
@@ -57,13 +59,14 @@
 {"path": "scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs", "method": "testFailureNamesTruncatedAfterFive"}
 ```
 
-##### SC-17 无可解析失败清单时回退 npm 错误摘要（本轮红灯，待实现修正）
+##### SC-17 无可解析失败清单时回退 npm 错误摘要（2026-12-05 开发轮已修复转绿）
 
 - 对应预期行为：EXPECT-01（失败原因必须给可追踪线索，不能只报数量）。
 - 前置数据：模拟 npm test 失败但 stderr 没有 `not ok` 行（`npm error Lifecycle script \`test\` failed.` / `npm error errno 1`），即清单为空、走回退分支。
 - 操作：发布并确认，等发布动作结束。
 - 预期：版本未发布、零推送；失败原因回退带上 npm 错误摘要（匹配 `/errno 1/`），且不得显示臆造的「0 个用例」数量——用例失败总数未知，报 0 属臆造（与本单 SC-TR-01「记未知不臆造」同一口径）。
-- 本轮实测红灯：实际提示为 `main 全量测试失败 0 个用例：npm error …`——回退分支确实带了摘要，但仍显示「0 个用例」；修复点在 `scripts/lib/build-publish.mjs` `f_mainTestStep`（清单为空时数量应记未知或省略，不写 0）。红灯保持原样作为待实现行为的验收，不改实现、不改断言。
+- 2026-12-04 QA 实测红灯：实际提示为 `main 全量测试失败 0 个用例：npm error …`——回退分支确实带了摘要，但仍显示「0 个用例」；修复点在 `scripts/lib/build-publish.mjs` `f_mainTestStep`（清单为空时数量应记未知或省略，不写 0）。
+- 2026-12-05 开发轮（run-20261205-770）已修复转绿：清单为空时失败原因改为 `main 全量测试失败：<npm 错误摘要>`，不再写臆造数量；修复前复跑红灯、修复后复跑绿灯，用例与断言未改。
 - 文件 / 方法：`scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · `testFailureWithoutListFallsBackToNpmReason`
 
 ```code-ref-js
