@@ -42,8 +42,24 @@ ok 3 - SC-43 合回失败挂起时运行记录如实显示合回失败
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-04T18:40:59.531Z · /Users/adichou/Documents/src/agent-team-board · 98ff38e1a965bc016154823fadb5acccf277160e · `node --test --test-name-pattern ^(?:SC-15 全量测试失败原因逐个列出多个失败用例名|SC-16 失败用例超过 5 个时列前 5 个并以等 N 个收尾|SC-17 无可解析失败清单时回退 npm 错误摘要|SC-08 main 全量测试失败后不推送)$ scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-08 main 全量测试失败后不推送
+ok 2 - SC-15 全量测试失败原因逐个列出多个失败用例名
+ok 3 - SC-16 失败用例超过 5 个时列前 5 个并以等 N 个收尾
+ok 4 - SC-17 无可解析失败清单时回退 npm 错误摘要
+````
+
+- 2026-12-04T18:41:02.086Z · /Users/adichou/Documents/src/agent-team-board · 98ff38e1a965bc016154823fadb5acccf277160e · `node --test --test-name-pattern ^(?:SC-43 合回失败挂起时运行记录如实显示合回失败|SC-40 运行记录显示工作区路径与状态|SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回)$ scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-40 运行记录显示工作区路径与状态
+ok 2 - SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回
+ok 3 - SC-43 合回失败挂起时运行记录如实显示合回失败
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-010/1796409573521-ae0ceb08`。
