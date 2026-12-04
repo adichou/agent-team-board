@@ -1,15 +1,15 @@
 # 测试报告 — BUG-20261203-006 合回整理提交时漏掉业务组：实现留在工作区没进 dev，合回前验证通过、合回后复验必败且无报错
 
-- 时间：2026-12-03T12:05:42.452Z
-- 执行者：zcode-dev-170-7
-- 测试框架：Node.js（node:test + 模拟 Git）
+- 时间：2026-12-04T12:42:59.053Z
+- 执行者：BUG-20261203-006-r3
+- 测试框架：node:test（Node 内置测试运行器）
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-006
-- 上报时工作区 HEAD：ce98ba83bd8ddb5822bd3eec5f8f4ef83276399d
+- 上报时工作区 HEAD：fe91a84c7cbe069af6b0e4965e39195a67149eae
 
-合回整理提交后加兜底闸：工作区仍有未提交改动时列出遗留路径、停止快进并保留工作区，避免本单实现被静默漏在 dev 之外；按分析意见把用例注入点改到业务组提交（feat:/fix: 主题 commit --only）真实命中缺陷。lint 与关联用例全绿。
+新增 EXPECT-02 用例（整理后遗留根发布文档与退回文件不拦截合回）由红转绿，EXPECT-01（整理后仍有未提交业务文件时停止合回）与回归约束 REQ-20261125-005 SC-08 保持绿，lint 通过；整文件其余失败均为 batch create 夹具既有失败（REQ-20261201-012 批次机制移除所致，dev 上同码同败，非本单引入）。引入来源：仍未定位到单一引入单，整理提交逻辑随 REQ-20261125-005（提交 882e8bd6）引入独立工作区合回机制即有，原始漏提触发条件留档待确认，归因不编造。
 
 ## 明细
 
@@ -21,26 +21,19 @@
 
 ## 合回前验证
 
-- 2026-12-03T12:06:46.413Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-006 · ce98ba83bd8ddb5822bd3eec5f8f4ef83276399d · `npm run lint` · 通过（退出码 0）
-- 2026-12-03T12:07:52.548Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-006 · ce98ba83bd8ddb5822bd3eec5f8f4ef83276399d · `node --test --test-name-pattern ^(?:BUG-20261203-006 整理后仍有未提交业务文件时停止合回)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 通过（退出码 0）
+- 2026-12-04T12:43:01.129Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-006 · fe91a84c7cbe069af6b0e4965e39195a67149eae · `npm run lint` · 通过（退出码 0）
+- 2026-12-04T12:44:41.052Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261203-006 · fe91a84c7cbe069af6b0e4965e39195a67149eae · `node --test --test-name-pattern ^(?:BUG-20261203-006 整理后仍有未提交业务文件时停止合回|BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合回)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - BUG-20261203-006 整理后仍有未提交业务文件时停止合回
+ok 2 - BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合回
 ````
 
 
 ## 合回后复验
 
-- 2026-12-03T18:27:36.832Z · /Users/adichou/Documents/src/agent-team-board · 5b5f0abb6d5106cfacfe763bd35288d852757f8e · `npm install` · 通过（退出码 0）
+依赖安装尚未运行。
 
-- 2026-12-03T15:13:32.295Z · /Users/adichou/Documents/src/agent-team-board · eb6c4ab10c698b49c4217f83d0be9691f49743cf · `npm run lint` · 通过（退出码 0）
-- 2026-12-03T15:16:11.663Z · /Users/adichou/Documents/src/agent-team-board · eb6c4ab10c698b49c4217f83d0be9691f49743cf · `node --test --test-name-pattern ^(?:BUG-20261203-006 整理后仍有未提交业务文件时停止合回)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 失败（退出码 1）
+关联用例尚未运行。
 
-````text
-not ok 1 - BUG-20261203-006 整理后仍有未提交业务文件时停止合回
-````
-
-
-已合回，复验未完成：复验期间 dev 已前进（本次选定 5b5f0abb6d5106cfacfe763bd35288d852757f8e，现为 6f769c59be7d607a7b44720cac9262b6e183f3f7），本次结果作废，请重新选定版本后再复验
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-006/1796299606331-c99420a8`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-006/1796388181014-0f10ea94`。
