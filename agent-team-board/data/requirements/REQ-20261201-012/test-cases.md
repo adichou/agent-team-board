@@ -468,6 +468,16 @@
 
 #### 异常流程
 
+##### SC-23 其余旧 batch 子命令都只给迁移提示
+
+前置：三条可领条目。操作：`atb batch pause`、`atb batch pause --off`、`atb batch delete`、`atb batch summary`、`atb batch records`、`atb batch retry`、`atb batch continue` 逐条执行。预期：每条命令退出码都非零、输出含「loop」；逐条执行后磁盘上不出现批次目录。
+
+- 对应规格：SPEC-06；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_23_其余旧_batch_子命令都只给迁移提示`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_23_其余旧_batch_子命令都只给迁移提示"}
+```
+
 ##### SC-05 旧 batch 子命令只给迁移提示不再创建批次
 
 前置：三条可领条目。操作：`atb batch create`、`atb batch next --json`。预期：两条命令退出码非零，输出含「loop」；磁盘上没有批次目录。
@@ -612,6 +622,18 @@
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_02_退回已计划的受阻条目可被_loop_next_再领"}
 ```
 
+#### 正常流程
+
+##### SC-21 磁盘上的旧批次账本不影响 loop next 领取且原样保留
+
+前置：三条可领条目，磁盘上留有升级前的进行中批次账本 `batch-legacy` 及一条带批次编号、指向 REQ-20261201-081 的受阻运行记录。操作：`atb loop next --by w1 --json`。预期：领到 REQ-20261201-081，回执与新运行记录都没有 batchId；旧批次账本与旧运行记录逐字保留（只读、不丢记录）。
+
+- 对应规格：SPEC-11-1、SPEC-11；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_21_旧批次账本不再影响_loop_next_领取`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_21_旧批次账本不再影响_loop_next_领取"}
+```
+
 ### SPEC-01-3 有在途运行时不重复派发同一条目：前置环境是某条目已有一个未回执的运行；操作是执行 `atb loop next`；预期结果是这条不被再次领取，其他可领条目照常领取；同一时间全项目只存在一个实施任务（实施锁照旧生效）。
 
 本项没有专用用例。在途不重复派发没有专用用例：SC-03 证明取空后不再产生第二条运行记录；实施锁与在途保护的既有绿灯用例见下表「受影响的既有用例」中 batch-receipt.test.mjs SC-BATCH-47～51，开发时按本规格改写后继续守护。
@@ -622,6 +644,18 @@
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_03_队列取空后返回_stop_finished_并释放实施锁"}
 ```
 
+#### 异常流程
+
+##### SC-22 在途运行不被重复派发且不产生新运行记录
+
+前置：A 被领取认领、运行在途未回执，B、C 可领。操作：再次 `atb loop next`；把 B、C 移出队列后第三次 `atb loop next`。预期：两次领取都不返回 A（在途条目不得被重复派发）；运行账本始终只有 A 这一条运行记录。
+
+- 对应规格：SPEC-01-3；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_22_在途运行不被重复派发且不产生新运行记录`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_22_在途运行不被重复派发且不产生新运行记录"}
+```
+
 ### SPEC-02-1 挂起待人工确认或在途的条目不重复领取：前置环境是某条目的分析正在等人工确认，或已有未回执的分析运行；操作是执行 `atb refine next`；预期结果是这条不被领取，后面的条目照常领取；只剩这类条目时返回 `stop: confirm`（或 `busy`），提示里逐项写出条目编号，不派空执行者。
 
 本项没有专用用例。挂起待人工确认 / 在途不重复领取没有专用用例：SC-08 证明无批次时可直接领取；既有绿灯用例 refine-hold-continue-req-20261129-001.test.mjs、refine-panel.test.mjs（SC-TASK-REFINE-01）已覆盖在途与挂起口径，本单不改变该口径。
@@ -630,6 +664,18 @@
 
 ```code-ref-js
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_08_没有分析批次时_refine_next_直接领到已接受条目且不带批次"}
+```
+
+#### 异常流程
+
+##### SC-24 分析挂起与在途的条目不重复领取
+
+前置：A、C 已接受（B 保持已计划，不进分析队列）。操作：`refine next` 领到 A → `refine hold` 挂起 A → `refine next` 领到 C → 再次 `refine next`。预期：第二次领到 C（挂起不阻塞后面的可领条目）；第三次不派发，提示「未派发：待人工确认分析：REQ-…-081」逐项列出挂起条目；运行账本里只有 A、C 两条运行记录。
+
+- 对应规格：SPEC-02-1；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_24_分析挂起与在途的条目不重复领取`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_24_分析挂起与在途的条目不重复领取"}
 ```
 
 ### SPEC-02-2 本轮已回执失败的分析条目不再领取：前置环境是某条目在本轮已交过失败回执（`refine fail`）；操作是再次执行 `atb refine next`；预期结果是这条不再被领取，其余条目照常；人工「再次接受」这条条目后它可以被再领（待人工确认，见修订说明）。
@@ -652,6 +698,18 @@
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_03_队列取空后返回_stop_finished_并释放实施锁"}
 ```
 
+#### 异常流程
+
+##### SC-25 队列已空时点开始不进入运行态
+
+前置：没有已计划条目（仅一条已提交，不在队列）。操作：打开任务面板 AI 开发分区，观察「开始」按钮，并直接发起一次启动请求（`POST /api/batch/create`）。预期：「开始」按钮不可点且提示没有可领条目；启动请求被拒绝（400，提示「当前没有可领条目」）；不产生运行记录，面板保持未运行（无运行状态行、无「终止本轮」按钮）。
+
+- 对应规格：SPEC-03-1；文件：`scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`；方法：`test_SC_25_队列已空时点开始不进入运行态`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_25_队列已空时点开始不进入运行态"}
+```
+
 ### SPEC-03-2 已有一轮在运行时重复启动被拒绝：前置环境是已有一轮 AI 开发 loop 在运行（有在途运行或还有可领条目）；操作是再点一次「开始」；预期结果是提示「已有进行中的任务：同一时间只有一轮执行」，不产生新的一轮。
 
 本项没有专用用例。重复启动拒绝没有专用用例：SC-01 证明领取不建批次，重复启动的拦截逻辑不随本单改变；既有绿灯用例 batch-agent.test.mjs「创建参数和重复启动…」覆盖，开发时按本规格改写。
@@ -660,6 +718,18 @@
 
 ```code-ref-js
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_01_没有批次时_loop_next_领到最早条目且不带批次"}
+```
+
+#### 异常流程
+
+##### SC-26 已有一轮在运行时重复启动被拒绝
+
+前置：本轮已开始（`runtime/dispatch/loop.json` 有 startedAt）、无在途运行、一条已计划条目待领。操作：打开任务面板 AI 开发分区，再点一次「开始」。预期：启动请求被拒绝（提示「已有进行中的任务：同一时间只有一轮执行」）；本轮起点标记不被重置；不产生运行记录，条目仍留在队列里等待被领。
+
+- 对应规格：SPEC-03-2；文件：`scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`；方法：`test_SC_26_已有一轮在运行时重复启动被拒绝`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_26_已有一轮在运行时重复启动被拒绝"}
 ```
 
 ### SPEC-03-4 终止本轮：前置环境是一轮正在运行；操作是点「终止本轮」并二次确认（或执行 `atb loop abort`）；预期结果是之后 `loop next` 返回 `stop: aborted`、提示「任务已终止：不再派发后续项」，在途执行不受影响，实施锁保留给在途运行；终止后可以再点「开始」开新一轮。
