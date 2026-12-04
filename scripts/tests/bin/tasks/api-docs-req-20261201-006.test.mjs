@@ -266,3 +266,135 @@ test('SC-API-04 空态非Node门禁与回执校验', async function test_SC_API_
   assert.equal(failed.phase, 'failed', 'fail 后运行应为 failed');
   assert.match(String(failed.reason || ''), /读取入口文件失败/, '中断原因应随 show 透出');
 });
+
+/**
+ * 场景：JS 入口按 exports → main 定位的三种形态与两类异常标注——exports 字符串直接使用、
+ * exports 缺失时回退 main、两者都缺时初稿标注无 JS 入口、入口文件不存在时标注解析失败且不中断。
+ * 输入：【文件】四个世界——exports 字符串 / 只有 main / 都没有 / exports 指向不存在的文件；
+ *      【命令行】各世界 atb apidocs start + show。
+ * 预期：字符串 exports 与 main 回退都按所指文件生成条目（函数名与入口相对路径出现）；
+ *      都没有时初稿含「package.json 未配置 exports / main」；入口文件不存在时 start 仍成功，
+ *      初稿含「入口文件解析失败」与文件名，流程不中断。
+ * 单号：REQ-20261201-006 SPEC-02。
+ */
+test('SC-API-11 export 入口解析形态与失败标注', async function test_SC_API_11_export入口解析形态与失败标注() {
+  // 输入：世界一——exports 为字符串形态
+  i_resetHookWorld();
+  f_seedVersion();
+  f_seedNodeProject({ pkg: { name: 'demo', version: '1.0.0', exports: './lib/str-entry.mjs' } });
+  fs.writeFileSync(path.join(f_ROOT, 'lib', 'str-entry.mjs'), '// 外部：字符串入口导出。\nexport function strOnly(x) { return x; }\n');
+  let term = f_terminal();
+  let started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);
+  assert.equal(started.code, 0, `exports 字符串世界 start 应成功：${started.err || started.out}`);
+  let draft = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out).drafts['API-export.md'];
+  // 预期 1：字符串 exports 直接作为入口使用，条目收录
+  assert.ok(draft.includes('str-entry.mjs') && draft.includes('strOnly'), `字符串 exports 应按所指文件生成条目（实际：${draft.slice(0, 400)}）`);
+
+  // 输入：世界二——没有 exports、只有 main
+  i_resetHookWorld();
+  f_seedVersion();
+  f_seedNodeProject({ pkg: { name: 'demo', version: '1.0.0', main: './lib/main-entry.mjs' } });
+  fs.writeFileSync(path.join(f_ROOT, 'lib', 'main-entry.mjs'), '// 外部：主入口导出。\nexport function mainOnly(y) { return y; }\n');
+  term = f_terminal();
+  started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);
+  assert.equal(started.code, 0, `main 回退世界 start 应成功：${started.err || started.out}`);
+  draft = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out).drafts['API-export.md'];
+  // 预期 2：exports 缺失时回退 main 指向的文件
+  assert.ok(draft.includes('main-entry.mjs') && draft.includes('mainOnly'), `main 回退应按 main 所指文件生成条目（实际：${draft.slice(0, 400)}）`);
+
+  // 输入：世界三——exports 与 main 都没有（export 子目录存在，检测通过）
+  i_resetHookWorld();
+  f_seedVersion();
+  f_seedNodeProject({ pkg: { name: 'demo', version: '1.0.0' } });
+  term = f_terminal();
+  started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);
+  assert.equal(started.code, 0, `无 JS 入口世界 start 应成功：${started.err || started.out}`);
+  draft = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out).drafts['API-export.md'];
+  // 预期 3：两者都缺视为无 JS 入口，初稿标注而非拒绝
+  assert.ok(draft.includes('package.json 未配置 exports / main'), `无 JS 入口时初稿应标注（实际：${draft.slice(0, 400)}）`);
+
+  // 输入：世界四——exports 指向不存在的文件
+  i_resetHookWorld();
+  f_seedVersion();
+  f_seedNodeProject({ pkg: { name: 'demo', version: '1.0.0', exports: { '.': './lib/missing.mjs' } } });
+  term = f_terminal();
+  started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);
+  // 预期 4：入口文件不存在不中断整体流程，初稿标注解析失败与文件名
+  assert.equal(started.code, 0, `入口文件不存在时 start 不应失败：${started.err || started.out}`);
+  draft = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out).drafts['API-export.md'];
+  assert.ok(draft.includes('入口文件解析失败') && draft.includes('missing.mjs'), `入口解析失败应标注原因与文件（实际：${draft.slice(0, 400)}）`);
+});
+
+/**
+ * 场景：bin 目录存在但 package.json 没配 bin 时初稿标注未配置；bin 为字符串形态时按包名作为命令名生成条目。
+ * 输入：【文件】两个世界——无 bin 配置 / bin 为字符串；【命令行】各世界 start + show。
+ * 预期：无 bin 配置时 start 成功、初稿含「package.json 未配置 bin」；字符串 bin 按包名（pkg.name）作命令名，
+ *      help 输出（用法原文）照常结构化收录。
+ * 单号：REQ-20261201-006 SPEC-03。
+ */
+test('SC-API-12 bin 未配置标注与字符串形态', async function test_SC_API_12_bin未配置标注与字符串形态() {
+  // 输入：世界一——scripts/tests/bin 存在但 package.json 没配 bin
+  i_resetHookWorld();
+  f_seedVersion();
+  f_seedNodeProject({ pkg: { name: 'demo', version: '1.0.0' }, exportDir: false });
+  let term = f_terminal();
+  let started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);
+  assert.equal(started.code, 0, `未配置 bin 世界 start 应成功：${started.err || started.out}`);
+  const view = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out);
+  const draft = view.drafts['API-bin.md'];
+  // 预期 1：初稿标注「package.json 未配置 bin」而非拒绝
+  assert.ok(draft && draft.length > 0, '未配置 bin 时仍应有 API-bin.md 初稿');
+  assert.ok(draft.includes('package.json 未配置 bin'), `未配置 bin 时初稿应标注（实际：${draft.slice(0, 400)}）`);
+
+  // 输入：世界二——bin 为字符串形态
+  i_resetHookWorld();
+  f_seedVersion();
+  f_seedNodeProject({ pkg: { name: 'clidemo', version: '1.0.0', bin: 'bin/demo' }, exportDir: false });
+  term = f_terminal();
+  started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);
+  assert.equal(started.code, 0, `bin 字符串世界 start 应成功：${started.err || started.out}`);
+  const binDraft = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out).drafts['API-bin.md'];
+  // 预期 2：字符串 bin 按包名作命令名，help 原文照常收录
+  assert.ok(binDraft.includes('clidemo'), `字符串 bin 应以包名为命令名（实际：${binDraft.slice(0, 400)}）`);
+  assert.ok(binDraft.includes('用法：demo <名字>'), '字符串 bin 的 help 用法原文应写进初稿');
+});
+
+/**
+ * 场景：中断后已回执的差异保留在原轮；新一轮 start 不带入上一轮的差异与决断（全新空轮）。
+ * 输入：【文件】完整世界；【命令行】start → issue 一条 → fail 中断 → show 旧轮 → start 新轮 → show 新轮 → done。
+ * 预期：fail 后旧轮 show 的 phase 为 failed、issues 仍含已回执那条；新一轮 show 的 phase 为 running、
+ *      issues 为空表（旧结论不带入）；新一轮可正常回执收尾。
+ * 单号：REQ-20261201-006 SPEC-05-1。
+ */
+test('SC-API-13 中断后差异保留与新一轮不带入旧结论', async function test_SC_API_13_中断后差异保留与新一轮不带入旧结论() {
+  i_resetHookWorld();
+  f_seedBothWorld();
+  const term = f_terminal();
+  // 输入：第一轮回执一条后中断
+  const started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);
+  assert.equal(started.code, 0, `start 应成功：${started.err || started.out}`);
+  const firstRunId = JSON.parse(started.out).runId;
+  const issued = await term.run(['apidocs', 'issue', firstRunId, '--file', 'API-export.md', '--type', '缺失', '--symbol', 'verifyMapping', '--new', '补：入参 readme、cases 说明', '--note', '入参未写明']);
+  assert.equal(issued.code, 0, `回执应成功：${issued.err || issued.out}`);
+  const failed = await term.run(['apidocs', 'fail', firstRunId, '--reason', '读取入口文件失败']);
+  assert.equal(failed.code, 0, `fail 应成功：${failed.err || failed.out}`);
+  // 预期 1：中断后旧轮的差异保留（不因中断丢失）
+  const oldView = JSON.parse((await term.run(['apidocs', 'show', firstRunId, '--json'])).out);
+  assert.equal(oldView.phase, 'failed', '旧轮应为 failed');
+  assert.equal(oldView.issues.length, 1, '中断后已回执的差异应保留');
+  assert.equal(oldView.issues[0].symbol, 'verifyMapping', '保留的差异应是已回执那条');
+  // 输入：开新一轮并读新轮 show
+  const again = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);
+  assert.equal(again.code, 0, `新一轮 start 应成功：${again.err || again.out}`);
+  const secondRunId = JSON.parse(again.out).runId;
+  assert.notEqual(secondRunId, firstRunId, '新一轮应有新的 runId');
+  const newView = JSON.parse((await term.run(['apidocs', 'show', secondRunId, '--json'])).out);
+  // 预期 2：新一轮是空轮——旧差异与决断不带入
+  assert.equal(newView.phase, 'running', '新一轮应为 running');
+  assert.equal(newView.issues.length, 0, `新一轮不应带入旧结论（实际：${JSON.stringify(newView.issues)}）`);
+  // 输入：新一轮正常回执并收尾
+  const ok = await term.run(['apidocs', 'issue', secondRunId, '--file', 'API-bin.md', '--type', '多余', '--symbol', 'demo-bad', '--new', '删掉该命令一节', '--note', '命令已下线']);
+  assert.equal(ok.code, 0, `新一轮回执应成功：${ok.err || ok.out}`);
+  const done = await term.run(['apidocs', 'done', secondRunId, '--summary', '发现 1 处差异']);
+  assert.equal(done.code, 0, `新一轮 done 应成功：${done.err || done.out}`);
+});

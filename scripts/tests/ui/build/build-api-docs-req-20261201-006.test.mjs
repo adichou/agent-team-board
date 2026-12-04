@@ -407,3 +407,66 @@ test('SC-API-10 定稿后随文档合并入库', async function test_SC_API_10_�
   // 预期 4：没有单独的「接口文档」提交
   assert.equal(f_git(['log', 'main', '--format=%s']).split('\n').filter((s) => s.includes('接口文档')).length, 0, '接口文档不应有单独提交');
 });
+
+/**
+ * 场景：中断后点「重试 AI 查漏补缺」开新一轮——提示词重新给出，上一轮的差异与已接受的决断不带入。
+ * 输入：【Agent】第一轮回执三条并收尾；【界面】全部采纳（决断入账）；
+ *      【Agent】新一轮 start 后 fail 中断；【界面】刷新重进、点重试按钮。
+ * 预期：中断态显示重试按钮；点重试后查漏补缺提示词展示框出现，块内回到进行中且「已回执 0 条差异」，
+ *      旧差异卡全部消失、计数从「待确认 0 处」重新开始（旧决断不带入）。
+ * 单号：REQ-20261201-006 SPEC-05-1。
+ */
+test('SC-API-14 中断后重试开新一轮且旧决断不带入', async function test_SC_API_14_中断后重试开新一轮且旧决断不带入(t) {
+  // 输入：完整世界；第一轮回执三条并收尾，人工全部采纳
+  const f = await f_openWithApi(t, 'both');
+  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+  await f_agentStartAndReport(agent);
+  await f_reenter(f, f_ID);
+  await f.page.locator('[data-api-accept-all]').click();
+  await expect.poll(() => f_pending(f.page), { message: "全部采纳后计数：() => f_pending(f.page)" }).toContain('待确认 0 处');
+  // 输入：Agent 开新一轮并中断
+  const again = await agent.json(['apidocs', 'start', '--id', f_ID]);
+  await agent.call(['apidocs', 'fail', again.runId, '--reason', '读取入口文件失败']);
+  await f_reenter(f, f_ID);
+  // 预期 1：中断态显示重试按钮
+  assert.equal(await f_block(f.page).locator('[data-api-retry]').count(), 1, '中断后应有「重试 AI 查漏补缺」按钮');
+  // 输入：点重试
+  await f_block(f.page).locator('[data-api-retry]').click();
+  // 预期 2：新一轮启动，查漏补缺提示词展示框出现
+  await expect(f_apiBox(f), "重试后提示词展示框出现：f_apiBox(f)").toBeAttached();
+  // 预期 3：新一轮覆盖旧结论——旧差异卡与已接受决断不带入
+  await expect(f_block(f.page), "新一轮应显示进行中且 0 条差异").toContainText('已回执 0 条差异');
+  assert.equal(await f_cards(f.page).count(), 0, '新一轮不应保留上一轮差异卡');
+  assert.match(await f_pending(f.page), /待确认 0 处/, '上一轮的决断不应带入新一轮计数');
+});
+
+/**
+ * 场景：全部差异都被拒绝（没有已接受差异）时不出现「生成改稿提示词」，直接出现「定稿并加入发布文档」，
+ * 定稿仍把初稿写入项目根并登记为发布文档。
+ * 输入：【Agent】回执三条并收尾；【界面】逐条点「拒绝」直到计数归零；看按钮形态；点定稿。
+ * 预期：全部拒绝后「生成改稿提示词」按钮不存在、「定稿并加入发布文档」按钮存在；定稿后项目根出现
+ *      API-export.md 与 API-bin.md，行状态为「已加入发布文档」。
+ * 单号：REQ-20261201-006 SPEC-07、SPEC-08。
+ */
+test('SC-API-15 全部拒绝时直接定稿', async function test_SC_API_15_全部拒绝时直接定稿(t) {
+  // 输入：完整世界；Agent 回执三条并收尾
+  const f = await f_openWithApi(t, 'both');
+  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+  await f_agentStartAndReport(agent);
+  await f_reenter(f, f_ID);
+  // 输入：逐条拒绝全部三条差异
+  for (let i = 0; i < f_ISSUES.length; i++) {
+    await f.page.locator(`[data-api-reject="API-export.md|${i}"]`).click();
+    await expect.poll(() => f_pending(f.page), { message: `拒绝第 ${i + 1} 条后计数：() => f_pending(f.page)` }).toContain(`待确认 ${f_ISSUES.length - i - 1} 处`);
+  }
+  // 预期 1：没有已接受差异——不出现改稿提示词按钮，直接出现定稿按钮
+  assert.equal(await f.page.locator('[data-api-draft-prompt]').count(), 0, '全部拒绝时不应有「生成改稿提示词」按钮');
+  assert.equal(await f.page.locator('[data-api-finalize]').count(), 1, '全部拒绝时应直接出现「定稿并加入发布文档」按钮');
+  // 输入：点定稿
+  await f.page.locator('[data-api-finalize]').click();
+  await expect(f.page.locator('#toast'), "定稿完成提示：#toast").toContainText('已加入发布文档');
+  // 预期 2：定稿把初稿写入项目根并更新行状态
+  assert.equal(f.environment.fs.exists(`${i_PROJECT_ROOT}/API-export.md`), true, '定稿应把 API-export.md 写入项目根');
+  assert.equal(f.environment.fs.exists(`${i_PROJECT_ROOT}/API-bin.md`), true, '定稿应把 API-bin.md 写入项目根');
+  assert.deepEqual(await f_rowStates(f.page), ['已加入发布文档', '已加入发布文档'], '定稿后每行状态应为「已加入发布文档」');
+});
