@@ -1879,6 +1879,49 @@ test('BUG-20261203-006 整理后仍有未提交业务文件时停止合回', asy
   assert.equal((await f_worktreeOf(agent, f_ID_A)).state, 'merge-failed', '应记录合回失败');
 });
 
+/**
+ * 场景：整理提交后工作区遗留的未提交改动仅为按归还规则带回看板目录的两类路径（BUG-20261203-006
+ * 人工决策 q1 的排除口径）：仓库根第一层发布文档与别的条目目录里的文件，它们本就不在分组提交计划里。
+ * 输入：经 CLI 上报；工作区里写实现、改根 README.md，并改另一个条目目录里的 design.md。
+ * 预期：合回不停下——上报成功、dev 快进且实现进提交、两类路径不进任何提交、差异带回看板目录
+ *       并保持未提交、工作区目录删除且记录清空。
+ * 单号：BUG-20261203-006（REQ-20261125-005 SC-08 为回归约束，本条目合回后复验按本单登记用例执行）。
+ */
+test('BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合回', async function testGateSparesReleaseDocsAndReturnedFiles(t) {
+  const { agent, git } = f_world(t, {
+    items: [f_item(f_ID_A), f_item(f_ID_B)],
+    files: { 'README.md': '# 根目录说明\n\n基线版本。\n' },
+  });
+  const changedDoc = '# 根目录说明\n\n工作区里改过的版本。\n';
+  const returnedRel = `${f_itemRel(f_ID_B)}/design.md`;
+  const changedReturned = '# 设计 — REQ-20261008-002\n\n在工作区里补了一笔别的条目的文档。\n';
+  // 输入：认领后在工作区写实现，同时改动根发布文档与退回文件两类路径
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
+  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  fs.writeFileSync(path.join(worktree.path, 'README.md'), changedDoc);
+  fs.writeFileSync(path.join(worktree.path, returnedRel), changedReturned);
+  const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+  // 预期：闸门不把按归还规则带回看板目录的两类路径当遗留，合回照常完成。
+  // 注意口径：合回失败不改变上报退出码（上报成功、合回失败走挂起确认），所以「没有停下」
+  // 以 dev 快进与工作区清理为判据，不以退出码为判据。
+  assert.equal(report.code, 0, `上报本身应成功：${report.out}${report.err}`);
+  assert.notEqual(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, 'dev 应快进（遗留仅为归还路径时不得停下合回）');
+  const commits = f_commitsOf(git, f_ID_A);
+  assert.ok(commits.some((commit) => commit.paths.includes('src/fix.js')), '实现应进 dev 的提交');
+  assert.equal(commits.some((commit) => commit.paths.includes('README.md')), false, '根目录发布文档不得进入任何提交');
+  assert.equal(commits.some((commit) => commit.paths.includes(returnedRel)), false, '别的条目的文档不得卷入本单提交');
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根文档差异应带回看板目录');
+  assert.equal(fs.readFileSync(path.join(f_ROOT, returnedRel), 'utf8'), changedReturned, '退回文件差异应带回看板目录');
+  const boardStatus = git.i_run(['status', '--porcelain']).stdout;
+  assert.match(boardStatus, /M README\.md/m, '看板目录的根文档应保持未提交');
+  assert.match(boardStatus, new RegExp(`M ${returnedRel.replace(/\//g, '\\/')}`, 'm'), '看板目录的退回文件应保持未提交');
+  assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '合回完成后不应再有工作区记录');
+});
+
 // 私有：阻断首次删除后，用真实模拟 Git 注销工作区，再放回残留快照。
 async function f_prepareUnregisteredResidue(t, unique) {
   const { agent, git } = f_world(t);
