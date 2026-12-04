@@ -444,3 +444,179 @@ test('SC-08 测试超过时限按失败处理并在 Bug 里注明超时', async 
   // 预期 3：隔离工作树已清理。
   assert.equal(f.environment.fs.exists(f_worktreePath(f_calls(f_isWorktreeAdd)[0])), false, '超时后隔离工作树目录应清理');
 });
+
+/**
+ * 场景：全量测试进行中，绕过禁用的弹窗按钮、按页面同一形态直接向服务端再次发起发布启动。
+ * 输入：【界面】确认发布；测试命令挂起；用页面的 start 请求路径与请求体原样重发一次。
+ * 预期：服务端拒绝（非 2xx，错误说明已有发布进行中）；放行后正常发布成功，全程只跑一次测试、只建一个隔离工作树。
+ * 单号：REQ-20261201-009
+ */
+test('SC-09 服务端拒绝同一版本测试进行中的再次发布启动', async function testServerRejectsSecondStartWhileTesting(t) {
+  // 输入：进入发布步，测试命令挂起，确认发布后等待测试命令发出。
+  const f = await f_openPublish(t);
+  const npm = f_scriptNpm(t, { status: 0, stdout: f_TAP_PASS });
+  npm.gate();
+  await f_toConfirm(f);
+  await f.page.locator('#bldRelGo').click();
+  await f_waitInFlight(f);
+  await f_waitTestCommand(f);
+  assert.equal(f_calls(f_isTest).length, 1, '确认发布后应发出全量测试命令');
+  // 输入：取页面首次 start 请求的路径与请求体，原样重发一次（服务端层面的重复启动；测试挂起期间首次请求尚未回包，只要求已发出）。
+  const first = f.environment.http.requests.find(r => r.method === 'POST' && r.path.endsWith('/start'));
+  assert.ok(first, '首次发布启动请求应已发出并有回包');
+  const project = new URL(f.page.url()).searchParams.get('project');
+  const replay = await f.page.evaluate(async ([path, body, proj]) => {
+    const res = await fetch(`${path}?project=${encodeURIComponent(proj)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    let data = {};
+    try { data = await res.json(); } catch { data = { error: '' }; } // 非 JSON 回包按空错误信息处理，仍以状态码判断拒绝
+    return { ok: res.ok, status: res.status, error: data.error || '' };
+  }, [first.path, first.body, project]);
+  // 预期 1：服务端拒绝并说明原因。
+  assert.equal(replay.ok, false, `测试进行中的再次发布启动应被服务端拒绝（实际 ${replay.status}）：${replay.error}`);
+  assert.match(replay.error, /发布/, `拒绝原因应说明已有发布进行中：${replay.error}`);
+  // 输入：放行测试命令。
+  npm.release();
+  await f_waitSettled(f);
+  // 预期 2：原发布流程不受重复启动影响——放行后置为已发布，全程只跑一次测试、只建一个隔离工作树。
+  await expect(f.page.locator('[data-rel-publish]'), '放行后应置为已发布').toHaveText('已发布');
+  assert.equal(f_calls(f_isTest).length, 1, '重复启动不得产生第二次全量测试');
+  assert.equal(f_calls(f_isWorktreeAdd).length, 1, '重复启动不得建第二个隔离工作树');
+});
+
+/**
+ * 场景：main 隔离目录里安装依赖失败（npm install 退出码非 0），全量测试尚未执行。
+ * 输入：【文件】main 带 test 脚本；npm install 返回退出码 1 与错误输出。
+ * 预期：发布停止、版本保持未发布；不执行全量测试命令、不误报测试用例失败、不提测试失败 Bug；隔离工作树照样清理。
+ * 单号：REQ-20261201-009
+ */
+test('SC-10 安装依赖失败时发布停止且不误报测试结果', async function testInstallFailureStopsPublish(t) {
+  // 输入：进入发布步，npm install 失败（安装与测试在命令边界分别打桩：install 退出码 1，test 不应被调用）。
+  const f = await f_openPublish(t);
+  const npm = mgr.command('npm');
+  t.after(() => npm.t_onRun(null));
+  npm.t_onRun(async call => {
+    const [action] = call.argv;
+    if (action === 'install' || action === 'ci') return { status: 1, stdout: '', stderr: 'npm error code ERESOLVE\nnpm error Unable to resolve dependency tree\n' };
+    if (action === 'test') return { status: 0, stdout: f_TAP_PASS, stderr: '' };
+    return undefined;
+  });
+  await f_toConfirm(f);
+  await f.page.locator('#bldRelGo').click();
+  await f_waitSettled(f);
+  // 预期 1：发布停止，版本保持未发布，页面显示失败原因（安装依赖失败）。
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).release?.confirmedAt, undefined, '安装依赖失败不得置为已发布');
+  await expect(f.page.locator('[data-rel-publish]'), '安装失败后不应显示已发布').not.toHaveText('已发布');
+  const text = await f.page.locator('#buildView').innerText();
+  assert.match(text, /安装依赖失败/, `页面应显示安装依赖失败原因：${text}`);
+  // 预期 2：不执行全量测试命令，隔离工作树建了并已清理。
+  assert.equal(f_calls(f_isTest).length, 0, '安装依赖失败后不得执行全量测试');
+  assert.equal(f_calls(f_isWorktreeAdd).length, 1, '安装依赖前应先建隔离工作树');
+  assert.equal(f.environment.fs.exists(f_worktreePath(f_calls(f_isWorktreeAdd)[0])), false, '安装失败后隔离工作树目录应清理');
+  // 预期 3：安装失败不是测试失败，不得自动提测试失败 Bug。
+  assert.deepEqual(f_bugs(f).map(b => b.id), [], '安装依赖失败不得自动提测试失败 Bug');
+});
+
+/**
+ * 场景：同一版本先因超时提了 Bug，处理后点「重试」重跑，这次全量测试通过。
+ * 输入：【文件】发布配置 mainTestTimeoutMs=80；第一次 npm test 挂起超时提 Bug；第二次放行返回全过 TAP。
+ * 预期：重跑走完整流程（不跳过确认），发布成功置为已发布；原超时 Bug 仍是 1 条且保持待接受，不被删除也不新建。
+ * 单号：REQ-20261201-009
+ */
+test('SC-11 超时提 Bug 后重跑通过则发布成功且原 Bug 保留', async function testRerunAfterTimeoutSucceedsKeepsBug(t) {
+  // 输入：时限 80ms，第一次测试命令挂起导致超时。
+  const f = await f_openPublish(t, { config: { mainTestTimeoutMs: 80 } });
+  const npm = f_scriptNpm(t, { status: 0, stdout: f_TAP_PASS });
+  npm.hang = true;
+  await f_toConfirm(f);
+  await f.page.locator('#bldRelGo').click();
+  await f_waitInFlight(f);
+  await f_waitTestCommand(f);
+  await f_waitSettled(f);
+  // 预期 1：第一次超时——未发布且已提 1 条超时 Bug。
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).release?.confirmedAt, undefined, '超时后版本应保持未发布');
+  assert.equal(f_bugs(f).length, 1, '超时应提 1 条 Bug');
+  // 输入：重跑（这次测试通过）。
+  npm.hang = false;
+  await f.page.locator('[data-rel-retry-publish]').click();
+  await expect(f.page.locator('#bldRelGo'), '重跑应重新走检查并停在二次确认').toHaveText('确认发布');
+  await f.page.locator('#bldRelGo').click();
+  await f_waitSettled(f);
+  // 预期 2：发布成功置为已发布。
+  await expect(f.page.locator('[data-rel-publish]'), '重跑通过后应置为已发布').toHaveText('已发布');
+  assert.ok(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).release?.confirmedAt, '重跑通过后版本应落盘已发布');
+  // 预期 3：原超时 Bug 保留为 1 条待接受，不删除、不新建。
+  const bugs = f_bugs(f);
+  assert.equal(bugs.length, 1, `重跑通过不得新建 Bug 也不得删除原 Bug（实际 ${bugs.length}）`);
+  assert.equal(bugs[0].state.status, 'submitted', '原超时 Bug 应保持待接受状态');
+  // 预期 4：隔离工作树已清理。
+  assert.equal(f.environment.fs.exists(f_worktreePath(f_calls(f_isWorktreeAdd)[0])), false, '重跑结束后隔离工作树目录应清理');
+});
+
+/**
+ * 场景：同一版本先因测试失败提了 Bug，重跑这次没有拿到用例结果就超时。
+ * 输入：【文件】发布配置 mainTestTimeoutMs=80；第一次 npm test 快速返回失败 TAP 提 Bug；重跑时 npm test 挂起超时。
+ * 预期：不新建 Bug，超时作为新的失败记录追加到原 Bug 正文（含「测试超时未完成」）；版本保持未发布；页面显示「测试超时未完成」与已提 Bug。
+ * 单号：REQ-20261201-009
+ */
+test('SC-12 失败提 Bug 后重跑超时追加到同一 Bug', async function testTimeoutAfterFailureAppendsToSameBug(t) {
+  // 输入：时限 80ms，第一次测试快速返回 1 条失败。
+  const f = await f_openPublish(t, { config: { mainTestTimeoutMs: 80 } });
+  const npm = f_scriptNpm(t, { status: 1, stdout: f_TAP_FAIL(f_FAIL_CASE, f_FAIL_FILE, f_FAIL_MESSAGE) });
+  await f_toConfirm(f);
+  await f.page.locator('#bldRelGo').click();
+  await f_waitSettled(f);
+  // 预期 1：第一次失败提 1 条 Bug，标题为用例数口径。
+  const firstBug = f_bugs(f);
+  assert.equal(firstBug.length, 1, '第一次失败应提 1 条 Bug');
+  assert.equal(firstBug[0].readme.split('\n')[0], `# ${firstBug[0].id} 发布前 main 全量测试失败（v1.2.3，1 个用例）`, '失败 Bug 标题应为用例数口径');
+  // 输入：重跑，这次测试命令挂起直到超时。
+  npm.hang = true;
+  await f.page.locator('[data-rel-retry-publish]').click();
+  await expect(f.page.locator('#bldRelGo'), '重跑应重新走检查并停在二次确认').toHaveText('确认发布');
+  await f.page.locator('#bldRelGo').click();
+  await f_waitSettled(f);
+  // 预期 2：仍是 1 条 Bug，超时作为追加记录落在原 Bug 正文并注明测试超时未完成。
+  const bugs = f_bugs(f);
+  assert.equal(bugs.length, 1, `超时不得新建 Bug（实际 ${bugs.length}）`);
+  assert.equal(bugs[0].id, firstBug[0].id, '追加应落在原 Bug 上');
+  assert.equal(bugs[0].readme.split('## 追加失败记录').length - 1, 1, '原 Bug 正文应追加 1 条失败记录');
+  assert.ok(bugs[0].readme.includes('测试超时未完成'), `追加记录应注明测试超时未完成：${bugs[0].readme}`);
+  // 预期 3：版本保持未发布；页面显示「测试超时未完成」与已提 Bug 编号。
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).release?.confirmedAt, undefined, '超时后版本应保持未发布');
+  const text = await f.page.locator('#buildView').innerText();
+  assert.match(text, /main 全量测试[\s\S]{0,40}测试超时未完成/, `应显示测试超时未完成：${text}`);
+  assert.match(text, /已提 BUG-/, `超时追加也应显示已提 Bug 编号：${text}`);
+  // 预期 4：隔离工作树已清理。
+  assert.equal(f.environment.fs.exists(f_worktreePath(f_calls(f_isWorktreeAdd)[0])), false, '超时追加后隔离工作树目录应清理');
+});
+
+/**
+ * 场景：全量测试失败后，结果面板的「main 全量测试」失败详情默认展开，可收起再展开。
+ * 输入：【界面】npm test 返回 1 条 not ok，确认发布走完失败流程；点「收起失败详情」再点「查看失败详情」。
+ * 预期：默认展开（能看到用例所在文件）；收起后文件分组明细不可见、按钮变为「查看失败详情」；再点一次明细恢复可见。
+ * 单号：REQ-20261201-009
+ */
+test('SC-13 失败详情默认展开且可收起再展开', async function testFailureDetailToggleCollapse(t) {
+  // 输入：进入发布步，npm test 返回 1 条失败。
+  const f = await f_openPublish(t);
+  f_scriptNpm(t, { status: 1, stdout: f_TAP_FAIL(f_FAIL_CASE, f_FAIL_FILE, f_FAIL_MESSAGE) });
+  await f_toConfirm(f);
+  await f.page.locator('#bldRelGo').click();
+  await f_waitSettled(f);
+  // 预期 1：默认展开——能看到失败用例所在文件，按钮为「收起失败详情」。
+  const toggle = f.page.locator('[data-rel-mt-toggle]');
+  await expect(toggle, '失败行应提供详情收起按钮').toHaveText('收起失败详情');
+  await expect(f.page.locator('#buildView'), '默认应展开失败详情').toContainText(f_FAIL_FILE);
+  // 输入：点「收起失败详情」。
+  await toggle.click();
+  // 预期 2：收起后明细不可见，按钮变为「查看失败详情」；失败行本身仍在。
+  await expect(toggle, '收起后按钮应变为查看失败详情').toHaveText('查看失败详情');
+  const collapsed = await f.page.locator('#buildView').innerText();
+  assert.ok(!collapsed.includes(f_FAIL_FILE), `收起后不应显示失败文件分组明细：${collapsed}`);
+  assert.match(collapsed, /main 全量测试[\s\S]{0,40}失败/, `收起后失败行本身应保留：${collapsed}`);
+  // 输入：再点「查看失败详情」。
+  await toggle.click();
+  // 预期 3：明细恢复可见。
+  await expect(toggle, '再展开后按钮应回到收起失败详情').toHaveText('收起失败详情');
+  await expect(f.page.locator('#buildView'), '再展开后明细应恢复可见').toContainText(f_FAIL_FILE);
+});
