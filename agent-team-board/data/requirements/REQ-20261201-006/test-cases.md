@@ -4,10 +4,12 @@
 
 ## 用例统计
 
-共 10 个真实行为用例（无占位），分布在两个文件：
+共 15 个真实行为用例（无占位），分布在两个文件：
 
-- 命令行黑盒 4 例：`scripts/tests/bin/tasks/api-docs-req-20261201-006.test.mjs`（SC-API-01 ~ SC-API-04，经人工终端执行完整 `atb apidocs` 命令）；
-- 浏览器功能 6 例：`scripts/tests/ui/build/build-api-docs-req-20261201-006.test.mjs`（SC-API-05 ~ SC-API-10，真实页面 + 真实前后端 + 真实 `atb apidocs` 与 Agent 工具写盘）。
+- 命令行黑盒 7 例：`scripts/tests/bin/tasks/api-docs-req-20261201-006.test.mjs`（SC-API-01 ~ SC-API-04、SC-API-11 ~ SC-API-13，经人工终端执行完整 `atb apidocs` 命令）；
+- 浏览器功能 8 例：`scripts/tests/ui/build/build-api-docs-req-20261201-006.test.mjs`（SC-API-05 ~ SC-API-10、SC-API-14 ~ SC-API-15，真实页面 + 真实前后端 + 真实 `atb apidocs` 与 Agent 工具写盘）。
+
+**QA 补漏轮（2026-12-04，run-20261204-221328-72df）**：对照「尚未覆盖的范围」与规格头脑风暴补 5 例（SC-API-11 ~ 15），全部绿——11：exports 字符串形态、main 回退、无 JS 入口标注、入口文件不存在解析失败标注；12：bin 目录存在但未配置 bin 的标注、bin 字符串形态按包名作命令名；13：中断后旧轮差异保留、新一轮空轮不带入旧结论（CLI）；14：页面点「重试 AI 查漏补缺」开新一轮、旧差异卡与决断不带入（补上 SC-API-07 留下的页面交互缺口）；15：全部拒绝（无已接受差异）时无「生成改稿提示词」、直接出现定稿按钮且定稿入库（补 SPEC-07「全部拒绝」分支）。新增用例未发现业务缺陷。
 
 **第 1 轮分析（2026-12-01）**：业务未实现时 10 例全部真实红灯（`ERR_ASSERTION`），两份用例文件 ESLint 0 错误 0 警告。
 
@@ -34,23 +36,23 @@
 
 **规格与半成品的一处口径差（待开发核对，非本轮改动）**：SPEC-01 写「检测只看这两个目录是否存在」、SPEC-02 写「两者都缺视为无 JS 入口」并在初稿里标注、SPEC-03 写「未配置 bin 时初稿标注」。半成品的 `i_detectApiDocs` 把「`package.json` 没配 exports / main / bin」也算作未检测到并拒绝启动。目录存在但没配入口 / bin 的场景目前没有用例（见下方未覆盖），开发请按规格原文决定是否调整。
 
-**尚未覆盖的范围**（见各用例的「未覆盖」）：入口 `exports` 多入口与字符串形态、入口文件解析失败标注、`package.json` 未配置 `bin` 标注、AI 中断后旧决断不带入的页面验证、点「重试 AI 查漏补缺」按钮的页面交互、决断后 AI 拒绝改稿的提示词缺省形态。
+**尚未覆盖的范围**（见各用例的「未覆盖」）：决断后 AI 拒绝改稿的提示词缺省形态；`exports` 对象多入口（规格只定义 `.` 入口，无多入口形态可验证）。原「入口字符串形态、main 回退、入口解析失败标注、未配置 bin 标注、中断后旧决断不带入、点重试按钮交互、全部拒绝直接定稿」已由 QA 补漏轮 SC-API-11 ~ 15 覆盖。
 
 | 规格 | 用例 | 所在文件 / 方法 |
 | --- | --- | --- |
 | SPEC-01 | SC-API-05、SC-API-01 | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_05_页面检测清单与空态`；api-docs-req-20261201-006.test.mjs / `test_SC_API_01_start生成两份初稿并返回查漏补缺提示词` |
 | SPEC-01-1 | SC-API-05、SC-API-04 | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_05_页面检测清单与空态`；api-docs-req-20261201-006.test.mjs / `test_SC_API_04空态非Node门禁与回执校验` |
-| SPEC-02 | SC-API-02、SC-API-01 | api-docs-req-20261201-006.test.mjs / `test_SC_API_02_export初稿收录范围与JSDoc标注`；api-docs-req-20261201-006.test.mjs / `test_SC_API_01_start生成两份初稿并返回查漏补缺提示词` |
-| SPEC-03 | SC-API-03 | api-docs-req-20261201-006.test.mjs / `test_SC_API_03_bin初稿与单个命令help失败` |
+| SPEC-02 | SC-API-02、SC-API-11、SC-API-01 | api-docs-req-20261201-006.test.mjs / `test_SC_API_02_export初稿收录范围与JSDoc标注`、`test_SC_API_11_export入口解析形态与失败标注`；api-docs-req-20261201-006.test.mjs / `test_SC_API_01_start生成两份初稿并返回查漏补缺提示词` |
+| SPEC-03 | SC-API-03、SC-API-12 | api-docs-req-20261201-006.test.mjs / `test_SC_API_03_bin初稿与单个命令help失败`、`test_SC_API_12_bin未配置标注与字符串形态` |
 | SPEC-03-1 | SC-API-03 | api-docs-req-20261201-006.test.mjs / `test_SC_API_03_bin初稿与单个命令help失败` |
 | SPEC-04 | SC-API-02、SC-API-06 | api-docs-req-20261201-006.test.mjs / `test_SC_API_02_export初稿收录范围与JSDoc标注`；build-api-docs-req-20261201-006.test.mjs / `test_SC_API_06_查漏补缺提示词与不进总结` |
 | SPEC-05 | SC-API-01、SC-API-06 | api-docs-req-20261201-006.test.mjs / `test_SC_API_01_start生成两份初稿并返回查漏补缺提示词`；build-api-docs-req-20261201-006.test.mjs / `test_SC_API_06_查漏补缺提示词与不进总结` |
-| SPEC-05-1 | SC-API-04、SC-API-07 | api-docs-req-20261201-006.test.mjs / `test_SC_API_04空态非Node门禁与回执校验`；build-api-docs-req-20261201-006.test.mjs / `test_SC_API_07_差异回执与清单展示` |
+| SPEC-05-1 | SC-API-04、SC-API-07、SC-API-13、SC-API-14 | api-docs-req-20261201-006.test.mjs / `test_SC_API_04空态非Node门禁与回执校验`、`test_SC_API_13_中断后差异保留与新一轮不带入旧结论`；build-api-docs-req-20261201-006.test.mjs / `test_SC_API_07_差异回执与清单展示`、`test_SC_API_14_中断后重试开新一轮且旧决断不带入` |
 | SPEC-06 | SC-API-07 | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_07_差异回执与清单展示` |
 | SPEC-06-1 | SC-API-04 | api-docs-req-20261201-006.test.mjs / `test_SC_API_04空态非Node门禁与回执校验` |
-| SPEC-07 | SC-API-08 | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_08_人工确认与决断持久化` |
+| SPEC-07 | SC-API-08、SC-API-15 | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_08_人工确认与决断持久化`、`test_SC_API_15_全部拒绝时直接定稿` |
 | SPEC-07-1 | SC-API-08 | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_08_人工确认与决断持久化` |
-| SPEC-08 | SC-API-09 | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_09_定稿加入发布文档与语言变体` |
+| SPEC-08 | SC-API-09、SC-API-15 | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_09_定稿加入发布文档与语言变体`、`test_SC_API_15_全部拒绝时直接定稿` |
 | SPEC-09 | SC-API-10 | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_10_定稿后随文档合并入库` |
 | SPEC-10 | SC-API-05、SC-API-04 | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_05_页面检测清单与空态`；api-docs-req-20261201-006.test.mjs / `test_SC_API_04空态非Node门禁与回执校验` |
 | SPEC-11 | SC-API-05（复用，不新增） | build-api-docs-req-20261201-006.test.mjs / `test_SC_API_05_页面检测清单与空态` |
@@ -134,6 +136,18 @@ node --test scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs sc
 
 ### SPEC-02 JS 接口初稿（API-export.md）。 
 
+#### SC-API-11 export 入口解析形态与失败标注（QA 补漏轮新增）
+
+- **前置数据 / 环境**：四个命令行世界——① `exports` 为字符串 `'./lib/str-entry.mjs'`（文件在盘）；② 无 `exports`、只有 `main: './lib/main-entry.mjs'`（文件在盘）；③ `exports` 与 `main` 都没有（export 子目录存在，检测通过）；④ `exports: { '.': './lib/missing.mjs' }` 且文件不存在。
+- **真实入口操作**：各世界 `atb apidocs start` + `atb apidocs show --json` 读 `API-export.md` 初稿。
+- **明确预期**：①②按所指文件生成条目（`strOnly` / `mainOnly` 与入口相对路径出现在初稿）；③初稿标注「package.json 未配置 exports / main」而非拒绝；④start 仍成功、初稿含「入口文件解析失败」与 `missing.mjs`，流程不中断。
+- **观测位置与断言**：node:assert 对 start 退出码、初稿全文 includes。
+- **实际文件 / 方法**：`scripts/tests/bin/tasks/api-docs-req-20261201-006.test.mjs` / `test_SC_API_11_export入口解析形态与失败标注`
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/api-docs-req-20261201-006.test.mjs","method":"test_SC_API_11_export入口解析形态与失败标注"}
+```
+
 **规格原文（与 README 逐字一致）**：
 
 - **SPEC-02 JS 接口初稿（API-export.md）。** 前置环境：检测出 `scripts/tests/export/`。操作：Agent 执行 `atb apidocs start --id <计划号>`，或人在页面点「AI 查漏补缺」（两者同口径，见 SPEC-05）。预期结果：系统按 `exports` → `main` 的顺序定位入口文件（`exports` 为对象时取 `.` 入口，为字符串时直接使用；两者都缺视为无 JS 入口），对每个入口文件用 `scripts/api-extract.mjs` 提取导出面（静态解析，不执行被扫描模块），在版本计划的运行目录生成 `API-export.md` 初稿：只收录无前缀（公开可用）与 `t_` 前缀（测试专用）两类导出，`pkg_`、`f_` 与未导出符号不收录；测试专用条目单独成组并标明「测试专用」；每个条目写明名称、入参（含默认值）、出参、报错说明——源码写了 JSDoc 块时取 `@param` / `@returns` / `@throws`，没写的条目在初稿里标「缺参数说明（源码未写 JSDoc）」，由 AI 查漏补缺时列出来；签名以源码原文为准。入口文件不存在或解析失败时，初稿里标注失败原因，不中断整体流程。
@@ -159,6 +173,18 @@ node --test scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs sc
 ```
 
 ### SPEC-03 命令行初稿（API-bin.md）。 
+
+#### SC-API-12 bin 未配置标注与字符串形态（QA 补漏轮新增）
+
+- **前置数据 / 环境**：两个命令行世界——① `scripts/tests/bin` 存在但 `package.json` 没配 `bin`（无 export 子目录）；② `bin` 为字符串 `'bin/demo'`、包名 `clidemo`。
+- **真实入口操作**：各世界 `atb apidocs start` + `atb apidocs show --json`。
+- **明确预期**：①start 成功、初稿含「package.json 未配置 bin」（目录存在即检测出，未配置只在正文标注，与 SPEC-01「只看目录存在」口径一致）；②字符串 bin 以包名 `clidemo` 作命令名，help 用法原文照常收录。
+- **观测位置与断言**：node:assert 对 start 退出码、初稿全文 includes。
+- **实际文件 / 方法**：`scripts/tests/bin/tasks/api-docs-req-20261201-006.test.mjs` / `test_SC_API_12_bin未配置标注与字符串形态`
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/api-docs-req-20261201-006.test.mjs","method":"test_SC_API_12_bin未配置标注与字符串形态"}
+```
 
 **规格原文（与 README 逐字一致）**：
 
@@ -235,6 +261,30 @@ node --test scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs sc
 
 ### SPEC-05-1 启动门禁、单例、中断与重试。 
 
+#### SC-API-13 中断后差异保留与新一轮不带入旧结论（QA 补漏轮新增，命令行侧）
+
+- **前置数据 / 环境**：完整 Node 项目世界（命令行，经人工终端）。
+- **真实入口操作**：start → 回执一条（缺失 `verifyMapping`）→ `fail --reason 读取入口文件失败` → show 旧轮 → start 新轮 → show 新轮 → 新轮回执 + done。
+- **明确预期**：旧轮 show 的 `phase` 为 `failed` 且 `issues` 仍含已回执那条（中断不丢差异）；新一轮 show 的 `phase` 为 `running`、`issues` 为空表（旧差异与决断不带入）；新一轮可正常回执收尾。
+- **观测位置与断言**：node:assert 对 show JSON 的 `phase` / `issues` / runId、命令退出码。
+- **实际文件 / 方法**：`scripts/tests/bin/tasks/api-docs-req-20261201-006.test.mjs` / `test_SC_API_13_中断后差异保留与新一轮不带入旧结论`
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/api-docs-req-20261201-006.test.mjs","method":"test_SC_API_13_中断后差异保留与新一轮不带入旧结论"}
+```
+
+#### SC-API-14 中断后重试开新一轮且旧决断不带入（QA 补漏轮新增，页面侧）
+
+- **前置数据 / 环境**：完整 Node 项目世界；第一轮 Agent 回执三条并收尾、人工点「全部采纳」决断入账。
+- **真实入口操作**：Agent 新一轮 start 后 `fail` 中断 → 刷新重进 → 点 `[data-api-retry]` 重试按钮。
+- **明确预期**：中断态有重试按钮；点重试后查漏补缺提示词展示框出现，块内回到「API 文档查漏补缺进行中 · 已回执 0 条差异」，旧差异卡全部消失、计数从「待确认 0 处」重新开始（补上 SC-API-07 留下的「点重试后新一轮覆盖旧结论、旧决断不带入」页面交互缺口）。
+- **观测位置与断言**：node:assert 对重试按钮 count、差异卡 count、块内文字、计数；提示词框出现用 Playwright expect 只作就绪信号。
+- **实际文件 / 方法**：`scripts/tests/ui/build/build-api-docs-req-20261201-006.test.mjs` / `test_SC_API_14_中断后重试开新一轮且旧决断不带入`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-api-docs-req-20261201-006.test.mjs","method":"test_SC_API_14_中断后重试开新一轮且旧决断不带入"}
+```
+
 **规格原文（与 README 逐字一致）**：
 
 - **SPEC-05-1 启动门禁、单例、中断与重试。** 预期结果：版本处于合并中时启动被拒；没有检测到接口文档时启动失败并提示「未检测到 scripts/tests/export 与 scripts/tests/bin，不生成接口文档」；已有一轮进行中时再次启动失败，提示「已有进行中的 API 文档查漏补缺」。Agent 执行 `atb apidocs fail --reason` 中断后：状态显示「API 文档查漏补缺中断：<原因>」，已回执的差异保留，页面出现「重试 AI 查漏补缺」按钮；新一轮启动覆盖旧结论，上一轮的接受 / 拒绝决断不带入。
@@ -299,6 +349,18 @@ node --test scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs sc
 ```
 
 ### SPEC-07 差异确认（人工）。 
+
+#### SC-API-15 全部拒绝时直接定稿（QA 补漏轮新增）
+
+- **前置数据 / 环境**：完整 Node 项目世界；Agent 回执三条并收尾。
+- **真实入口操作**：逐条点「拒绝」直到「待确认 0 处」；看按钮形态；点「定稿并加入发布文档」。
+- **明确预期**：全部拒绝（无已接受差异）时不出现「生成改稿提示词」按钮、直接出现「定稿并加入发布文档」按钮；定稿后项目根出现 `API-export.md` 与 `API-bin.md`，行状态为「已加入发布文档」。
+- **观测位置与断言**：node:assert 对按钮 count、lite-fs 项目根文件存在性、行状态序列；toast 用 Playwright expect 只作就绪信号。
+- **实际文件 / 方法**：`scripts/tests/ui/build/build-api-docs-req-20261201-006.test.mjs` / `test_SC_API_15_全部拒绝时直接定稿`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-api-docs-req-20261201-006.test.mjs","method":"test_SC_API_15_全部拒绝时直接定稿"}
+```
 
 **规格原文（与 README 逐字一致）**：
 
