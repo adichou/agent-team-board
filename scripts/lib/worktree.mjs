@@ -117,9 +117,27 @@ function f_saveWorktree(dataDir, rec) {
   return rec;
 }
 
-// 私有：目录是否还是一个有效的工作区（.git 指针文件存在）。
+// 私有：目录是否还是一个有效的工作区——.git 指针文件存在，且它指向的登记目录
+// （主仓 .git/worktrees/<名字>/）仍然存在。BUG-20261203-004：git worktree remove 中途
+// 失败会留下「登记已删、指针文件仍在」的残留目录，只看指针存在会把它误当成仍有效的
+// 工作区，重试清理从此走进核对分支，永远报「工作区或工作分支已变化」；登记已注销即
+// 视为无效，残留交由重试清理按「只含已入库或忽略内容」的口径处理。
 function f_isValidWorktreeDir(projectRoot, wt) {
-  return Boolean(wt && wt.path && fs.existsSync(path.join(wt.path, '.git')));
+  if (!wt || !wt.path) return false;
+  const pointer = path.join(wt.path, '.git');
+  let stat;
+  try { stat = fs.lstatSync(pointer); } catch { return false; }
+  if (stat.isDirectory()) return true; // 普通 .git 目录（非 git worktree 形态）沿用原有效口径
+  if (!stat.isFile()) return false;
+  let text;
+  try { text = fs.readFileSync(pointer, 'utf8'); } catch { return false; }
+  const match = /^gitdir:[ \t]*(.+?)[ \t]*$/.exec(text.trim());
+  if (!match) return false;
+  let gitdir = match[1];
+  if (/^".*"$/s.test(gitdir)) gitdir = gitdir.slice(1, -1);
+  const registrations = path.join(path.resolve(projectRoot), '.git', 'worktrees') + path.sep;
+  const resolved = path.resolve(path.resolve(wt.path), gitdir);
+  return resolved.startsWith(registrations) && fs.existsSync(resolved);
 }
 
 // 内部：包内协作（供 core / atb / server 读取）——条目详情 / 界面用的工作区视图。没有记录时为 null；
