@@ -1,15 +1,15 @@
 # 测试报告 — REQ-20261201-004 发布模块的版本号要针对 nodejs 技术栈的，要回写到 package.json 中。并且支持在版本发布中发布本地版本包（npm pack）
 
-- 时间：2026-12-01T15:48:55.982Z
-- 执行者：zcode-dev-loop-1201
-- 测试框架：node:test + playwright（lite 链黑盒：版本发布页真实操作 + npm 命令账本与落盘核对）
+- 时间：2026-12-04T18:07:19.647Z
+- 执行者：zcode-dev-1205-3
+- 测试框架：node
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-004
-- 上报时工作区 HEAD：8899b5845b0c868d8c4cf9fb42d340c4d2c1c554
+- 上报时工作区 HEAD：296bc4cbeca528f2415964e8a4fddab22294714a
 
-发布模块版本号回写与本地版本包：有 package.json 的项目发布检查阶段只读展示当前版本（npm 发布/本地版本包两类），确认后把发行号回写 package.json 与 package-lock.json 的 version（保留原格式），本地模式 npm pack 到发布运行目录并核对产物（不上传、结果显示产物路径），带仓库项目沿用上传恰好一次；回写/打包/核对失败按环节反馈且运行置失败、版本号保留。主体实现已随首轮上报合入 dev，本轮为人工退回重排后的复工收口：lint 零诊断（含改动文件与本单用例），本单 11 例全绿，相邻 publish-npm 5 例与 build-publish 10 例全绿（夹具行为不变确认）。
+复工复核轮：实现未改（REQ-20261201-010 口径已在先轮合入），复跑本单关联用例 scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs 18/18 绿（含按 010 口径修订的 SC-17 保持已发布断言），ESLint 该文件 0 错误 0 警告；随收口把分析轮 SC-17 修订与 SC-01~18 改号测试文件合回 dev
 
 ## 明细
 
@@ -21,43 +21,35 @@
 
 ## 合回前验证
 
-- 2026-12-01T15:48:56.309Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-004 · 8899b5845b0c868d8c4cf9fb42d340c4d2c1c554 · `npm run lint` · 通过（退出码 0）
-- 2026-12-01T15:50:33.829Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-004 · 8899b5845b0c868d8c4cf9fb42d340c4d2c1c554 · `node --test --test-name-pattern ^(?:SC-VP-01 本地项目检查显示版本且不改文件|SC-VP-11 已配置仓库回写后打包并上传|SC-VP-02 取消确认不改文件不打包|SC-VP-03 本地项目确认后回写并打包|SC-VP-04 没有 lock 文件时只改 package\.json|SC-VP-06 发行号不合法检查不通过|SC-VP-07 清单不可用检查不通过|SC-VP-08 回写失败发布失败|SC-VP-09 打包失败保留回写|SC-VP-10 产物校验失败|SC-VP-05 版本已一致时照常发布)$ scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs` · 通过（退出码 0）
+- 2026-12-04T18:07:21.955Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-004 · 296bc4cbeca528f2415964e8a4fddab22294714a · `npm run lint` · 通过（退出码 0）
+- 2026-12-04T18:08:32.070Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-004 · 296bc4cbeca528f2415964e8a4fddab22294714a · `node --test --test-name-pattern ^(?:SC-01 本地项目检查显示版本且不改文件|SC-11 已配置仓库回写后打包并上传|SC-16 scoped 包名产物文件名转换|SC-02 取消确认不改文件不打包|SC-03 本地项目确认后回写并打包|SC-04 没有 lock 文件时只改 package\.json|SC-17 带仓库上传失败保留回写与已发布|SC-12 预发布号合法而一节两段不合法|SC-06 发行号不合法检查不通过|SC-13 清单读不到时检查不通过|SC-14 清单缺包名时检查不通过|SC-07 清单不可用检查不通过|SC-18 遮罩关闭取消不改文件|SC-08 回写失败发布失败|SC-15 打包失败后重试成功|SC-09 打包失败保留回写|SC-10 产物校验失败|SC-05 版本已一致时照常发布)$ scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs` · 通过（退出码 0）
 
 ````text
-ok 1 - SC-VP-01 本地项目检查显示版本且不改文件
-ok 2 - SC-VP-02 取消确认不改文件不打包
-ok 3 - SC-VP-03 本地项目确认后回写并打包
-ok 4 - SC-VP-04 没有 lock 文件时只改 package.json
-ok 5 - SC-VP-05 版本已一致时照常发布
-ok 6 - SC-VP-06 发行号不合法检查不通过
-ok 7 - SC-VP-07 清单不可用检查不通过
-ok 8 - SC-VP-08 回写失败发布失败
-ok 9 - SC-VP-09 打包失败保留回写
-ok 10 - SC-VP-10 产物校验失败
-ok 11 - SC-VP-11 已配置仓库回写后打包并上传
+ok 1 - SC-01 本地项目检查显示版本且不改文件
+ok 2 - SC-02 取消确认不改文件不打包
+ok 3 - SC-03 本地项目确认后回写并打包
+ok 4 - SC-04 没有 lock 文件时只改 package.json
+ok 5 - SC-05 版本已一致时照常发布
+ok 6 - SC-06 发行号不合法检查不通过
+ok 7 - SC-07 清单不可用检查不通过
+ok 8 - SC-08 回写失败发布失败
+ok 9 - SC-09 打包失败保留回写
+ok 10 - SC-10 产物校验失败
+ok 11 - SC-11 已配置仓库回写后打包并上传
+ok 12 - SC-12 预发布号合法而一节两段不合法
+ok 13 - SC-13 清单读不到时检查不通过
+ok 14 - SC-14 清单缺包名时检查不通过
+ok 15 - SC-15 打包失败后重试成功
+ok 16 - SC-16 scoped 包名产物文件名转换
+ok 17 - SC-17 带仓库上传失败保留回写与已发布
+ok 18 - SC-18 遮罩关闭取消不改文件
 ````
 
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-12-01T15:50:41.203Z · /Users/adichou/Documents/src/agent-team-board · dbb3162dc4ee68b823a2d9e090fdd7c72ce07160 · `node --test --test-name-pattern ^(?:SC-VP-01 本地项目检查显示版本且不改文件|SC-VP-11 已配置仓库回写后打包并上传|SC-VP-02 取消确认不改文件不打包|SC-VP-03 本地项目确认后回写并打包|SC-VP-04 没有 lock 文件时只改 package\.json|SC-VP-06 发行号不合法检查不通过|SC-VP-07 清单不可用检查不通过|SC-VP-08 回写失败发布失败|SC-VP-09 打包失败保留回写|SC-VP-10 产物校验失败|SC-VP-05 版本已一致时照常发布)$ scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SC-VP-01 本地项目检查显示版本且不改文件
-ok 2 - SC-VP-02 取消确认不改文件不打包
-ok 3 - SC-VP-03 本地项目确认后回写并打包
-ok 4 - SC-VP-04 没有 lock 文件时只改 package.json
-ok 5 - SC-VP-05 版本已一致时照常发布
-ok 6 - SC-VP-06 发行号不合法检查不通过
-ok 7 - SC-VP-07 清单不可用检查不通过
-ok 8 - SC-VP-08 回写失败发布失败
-ok 9 - SC-VP-09 打包失败保留回写
-ok 10 - SC-VP-10 产物校验失败
-ok 11 - SC-VP-11 已配置仓库回写后打包并上传
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-004/1796140136140-ab586444`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-004/1796407641814-79479389`。

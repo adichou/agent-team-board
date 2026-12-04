@@ -39,6 +39,7 @@ dialog::backdrop{background:rgba(16,24,40,.45)}
 <option value="invalid">发行号不合法</option>
 <option value="writeFail">回写失败</option>
 <option value="packFail">打包失败</option>
+<option value="npmFail">上传失败（保留已发布）</option>
 </select></label>
 
 <h2>项目根版本文件</h2>
@@ -61,13 +62,14 @@ const scenarios = {
   invalid:   { release: 'next',  pkg: '1.2.2', lock: true,  registry: null },
   writeFail: { release: '1.2.3', pkg: '1.2.2', lock: true,  registry: null },
   packFail:  { release: '1.2.3', pkg: '1.2.2', lock: true,  registry: null },
+  npmFail:   { release: '1.2.3', pkg: '1.2.2', lock: true,  registry: 'https://registry.example.test/' },
 };
 const RUN_DIR = 'agent-team-board/runtime/builds/publish-runs/BPUB-…/';
-let world, published, error, phase, resultPath;
+let world, published, error, npmError, phase, resultPath;
 
 function reset() {
   world = { ...scenarios[el('scenario').value] };
-  published = false; error = null; phase = 'idle'; resultPath = null;
+  published = false; error = null; npmError = null; phase = 'idle'; resultPath = null;
   renderFiles(); renderPane();
 }
 function renderFiles() {
@@ -76,9 +78,14 @@ function renderFiles() {
 }
 function renderPane() {
   const busy = phase === 'checking' || phase === 'running';
-  const button = published ? '已发布' : busy ? '发布中…' : world.registry ? '发布到 npm' : '发布';
+  const released = published || npmError;
+  const button = released ? '已发布' : busy ? '发布中…' : world.registry ? '发布到 npm' : '发布';
   let body;
-  if (published) {
+  if (npmError) {
+    body = `<p class="err" role="alert">✕ npm 上传失败：${npmError}</p>` +
+      `<p class="small">版本计划已是「已发布」（main、dev 已推送，不回退）。点「重试」只重新上传 npm（先重新检查、再次确认）；已回写的版本号 ${world.release} 保留。</p>` +
+      `<p><button id="retryNpm">重试</button></p>`;
+  } else if (published) {
     body = `<p><span>✓ 发布成功</span>（v${world.release}）</p><p class="muted small">发布时间：2026-12-01 10:30（本地时间）</p>` +
       (resultPath ? `<p class="small">本地版本包：<code>${resultPath}</code></p>` : '') +
       `<p class="muted small">版本计划标签已更新为「已发布」，发布计划已锁定。</p>`;
@@ -89,18 +96,18 @@ function renderPane() {
   } else if (busy) {
     body = '';
   } else {
-    body = `<p class="muted small">尚未发布。点击「发布」：先检查，全部通过并二次确认后，回写版本号并生成本地安装包，再把版本计划置为「已发布」。</p>`;
+    body = `<p class="muted small">尚未发布。点击「发布」：先检查，全部通过并二次确认后，回写版本号并生成本地安装包，再完成发布（未配置仓库时置为已发布即结束；配置了仓库时先置为已发布、再上传 npm）。</p>`;
   }
-  el('pane').innerHTML = `<p><button class="primary" id="publish" ${published || busy ? 'disabled' : ''}>${button}</button></p>${body}`;
+  el('pane').innerHTML = `<p><button class="primary" id="publish" ${released || busy ? 'disabled' : ''}>${button}</button></p>${body}`;
   el('publish').onclick = start;
+  if (el('retryNpm')) el('retryNpm').onclick = () => { npmError = null; start(); };
 }
 
 const modal = el('modal');
 function show(title, body, foot) { modal.innerHTML = `<h3>${title}</h3>${body}${foot}`; el('bldPublishWrap').showModal(); }
 const foot = (cancelDisabled, main) => `<footer class="modal-foot"><button id="cancel" ${cancelDisabled ? 'disabled' : ''}>取消</button>${main}</footer>`;
 const checkItem = (ok, label, detail) => `<li class="${ok ? '' : 'fail'}">${ok ? '✓' : '✕'} <strong>${label}</strong>${detail ? `<span class="muted small"> ${detail}</span>` : ''}</li>`;
-const tarball = `release-demo-${world.release}.tgz`;
-const isLocal = !world.registry;
+const isLocal = () => !world.registry;
 
 function start() {
   phase = 'checking'; renderPane();
@@ -110,7 +117,8 @@ function start() {
 function finishCheck() {
   const s = el('scenario').value;
   const invalid = s === 'invalid';
-  const label = isLocal ? '本地版本包' : 'npm 发布';
+  const tarball = `release-demo-${world.release}.tgz`;
+  const label = isLocal() ? '本地版本包' : 'npm 发布';
   const detail = invalid ? `发行号 next 不是合法版本号（需形如 1.2.0）` : `release-demo ${world.pkg} → ${world.release}${world.registry ? ` → ${world.registry}` : ''}`;
   const checks = [checkItem(true, '发布文档'), checkItem(true, '挑选条目'), checkItem(true, 'main 本地依赖'), checkItem(!invalid, label, detail)];
   if (invalid) {
@@ -128,8 +136,9 @@ function finishCheck() {
     ? `<div class="bld-rel-plan"><strong>npm 发布</strong><ul><li><strong>包名</strong>release-demo</li><li><strong>版本</strong>v${world.release}</li><li><strong>仓库</strong>${world.registry}</li><li><strong>产物</strong>${tarball}</li></ul></div>`
     : `<div class="bld-rel-plan"><strong>本地版本包</strong><ul><li><strong>产物</strong>${tarball}（确认后生成）</li></ul></div>`;
   const steps = [`回写版本号到 package.json${world.lock ? ' 和 package-lock.json' : ''}`, `执行 npm pack 生成 ${tarball}`];
+  steps.push('将版本计划 状态更新为「已发布」（main、dev 推送成功后执行）');
   if (world.registry) steps.push(`将包 release-demo@${world.release}（${tarball}）发布到 npm 仓库 ${world.registry}`);
-  steps.push('将版本计划 状态更新为「已发布」');
+  else steps.push('生成本地版本包（未配置 npm 仓库，不上传）');
   show(`发布二次确认（BLD-…）`, `<ul class="bld-rel-checks">${checks.join('')}</ul>${writeBack}${product}
       <p>检查已全部通过。即将发布版本 v${world.release}。</p><div class="bld-rel-plan"><strong>发布计划</strong><ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol></div>`,
     foot(false, '<button class="primary" id="go">确认发布</button>'));
@@ -138,7 +147,7 @@ function finishCheck() {
 function confirmRelease() {
   phase = 'running'; renderPane();
   show(world.registry ? '发布到 npm（BLD-…）' : '生成本地版本包（BLD-…）',
-    `<p class="muted" role="status">${world.registry ? '正在回写版本号、打包并发布到 npm 仓库…' : '正在回写版本号并生成本地版本包…'}<br>release-demo → v${world.release}</p>`,
+    `<p class="muted" role="status">${world.registry ? '正在回写版本号、打包，推送成功后置为已发布，再发布到 npm 仓库…' : '正在回写版本号并生成本地版本包…'}<br>release-demo → v${world.release}</p>`,
     foot(true, '<button class="primary" disabled>发布中…</button>'));
   setTimeout(finishRelease, 600);
 }
@@ -158,8 +167,13 @@ function finishRelease() {
       '<footer class="modal-foot"><button id="back">返回</button></footer>');
     el('back').onclick = close; return;
   }
+  if (s === 'npmFail') {
+    // REQ-20261201-010 口径：先置为已发布再上传 npm，npm 失败不回退已发布，重试只重发 npm。
+    phase = 'idle'; published = true; npmError = 'npm error E403 禁止发布';
+    renderFiles(); close(); return;
+  }
   phase = 'idle'; published = true;
-  if (isLocal) resultPath = `${RUN_DIR}${tarball}`;
+  if (isLocal()) resultPath = `${RUN_DIR}release-demo-${world.release}.tgz`;
   close(); renderFiles();
 }
 function close() { el('bldPublishWrap').close(); renderPane(); }
