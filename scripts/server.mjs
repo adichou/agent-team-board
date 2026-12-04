@@ -23,7 +23,7 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
-import { i_candidateItems, i_checkLoop, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopReset, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
+import { i_candidateItems, i_checkLoop, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
@@ -2939,18 +2939,16 @@ async function f_handleApi(req, res, u, pathname) {
     const body = JSON.parse((await f_readBody(req)) || '{}');
     void body; // REQ-20261201-012：loop 无需创建——body.ids 等遗留参数忽略
     // SPEC-03 / SPEC-03-1：启动即开一轮，不建批次账本；队列已空时不进入运行态。
+    // SPEC-03-2：已有一轮在执行（在途运行，或本轮已开始未终止且还有可领条目）时拒绝重复启动。
     // SPEC-03-4：上一轮被终止（含在途未收尾或已收尾、队列里还有待领条目）时允许再开新一轮——
-    // 拦截只看实时队列是否为空（终止态由下方 i_loopReset 清除），不能因 aborted 的 stop 误拒
-    const check = i_checkLoop(dataDir);
-    if (!check.current && (check.counts?.remaining ?? 0) === 0) {
-      throw new i_AtbError('当前没有可领条目：请先在看板接受条目并「移入计划」（仅已计划且未被认领的条目进入实时队列）');
-    }
-    i_loopReset(dataDir);
+    // 终止态由 i_loopStart 内的重置步骤清除，不因 aborted 的 stop 误拒。
+    // 三种判定与重置顺序收敛在 batch.i_loopStart（先拦截，后重置标记）。
+    const started = i_loopStart(dataDir);
     return f_sendJson(res, 200, {
       ok: true,
       created: true,
       agent: 'subagent',
-      counts: { candidates: i_candidateItems(dataDir).length },
+      counts: { candidates: started.candidates },
       prompt: i_normalizePromptForDisplay(i_loopPrompt(dataDir, { projectRoot: root, modelSource: 'follow' })),
     });
   }
@@ -3078,7 +3076,7 @@ async function f_handleApi(req, res, u, pathname) {
     void body; // REQ-20261201-012：loop 无需创建——body.ids / body.mode 等遗留参数忽略
     // SPEC-02 / SPEC-03：领取即开一轮，不建批次账本；没有可完善候选时提示不进入运行态
     // BUG-20261204-002：候选非空、确定开出新一轮时清除上一轮终止标记——与开发侧
-    // /api/batch/create 的 i_loopReset 同位置同顺序（先拦截无候选，后重置标记）；
+    // /api/batch/create（i_loopStart）同位置同顺序（先拦截无候选，后重置标记）；
     // 无候选报错分支保留标记，清除点不放 refine next（后台残留调度不得自行解除人工终止）
     if (!i_refineCandidates(dataDir).length) {
       throw new i_AtbError('当前没有可完善候选：已接受条目均已完善（或尚无已接受条目）');

@@ -860,12 +860,32 @@ export function i_loopAbort(dataDir) {
   return { ok: true, aborted: true, notice: '任务已终止：停止派发后续项；在途子代理请在对应子代理会话人工停止' };
 }
 
-// 内部：包内协作——重置终止标记（开新一轮时调用）。
-export function i_loopReset(dataDir) {
+// 私有：重置终止标记（开新一轮时调用；原 i_loopReset，自 i_loopStart 收敛启动判定后仅本文件使用，降级文件私有）。
+function f_loopReset(dataDir) {
   const st = f_readLoopState(dataDir);
   if (!st.aborted && !st.startedAt) return { ok: true, changed: false };
   f_saveLoopState(dataDir, { version: 1, aborted: false, startedAt: f_nowIso() });
   return { ok: true, changed: true };
+}
+
+// 内部：包内协作——开新一轮（面板「开始 / 启动新一轮」共用入口，服务端 /api/batch/create 调用）。
+// SPEC-03-2：已有一轮在执行时拒绝重复启动——有在途运行，或本轮已开始（loop.json 写过 startedAt）
+// 且未终止、队列里还有可领条目，都算「一轮在执行」，与 loop next 的在途保护同一口径；
+// SPEC-03-4：上一轮已人工终止时放行再开（终止态由 f_loopReset 清除）；
+// SPEC-03-1：队列已空且无在途时不进入运行态。拒绝时不得改写 loop.json（起点标记保持原样）。
+export function i_loopStart(dataDir) {
+  f_ensureDispatch(dataDir);
+  const st = f_readLoopState(dataDir);
+  const check = i_checkLoop(dataDir);
+  const remaining = check.counts?.remaining ?? 0;
+  if (!st.aborted && (check.current || (st.startedAt && remaining > 0))) {
+    throw new i_AtbError('已有进行中的任务：同一时间只有一轮执行');
+  }
+  if (!check.current && remaining === 0) {
+    throw new i_AtbError('当前没有可领条目：请先在看板接受条目并「移入计划」（仅已计划且未被认领的条目进入实时队列）');
+  }
+  f_loopReset(dataDir);
+  return { candidates: i_candidateItems(dataDir).length };
 }
 
 // 私有：全部 loop 运行记录（排除批次存量与手工 /dev 归因记录），创建时间倒序。
