@@ -168,8 +168,9 @@ test('SC-01 复验进行期间 /api/health 立即返回且任务显示 lint 阶�
  * 进行中不出现可点的复验按钮；SC-05 阶段推进时提示条随之更新。
  * 输入：同 SC-01 的进行中状态；lint 放行后测试替身卡住。
  * 预期：提示条出现「重新复验中」与阶段 lint；刷新页面重新打开详情仍显示进行中；阶段文字变为测试；
- * 进行中提示条上没有「在当前 dev 上重新复验」「重试收口」可点按钮。
- * 单号：BUG-20261202-007。
+ * 进行中提示条上没有「在当前 dev 上重新复验」「重试收口」可点按钮；BUG-20261204-004 新增的「解除清理记录」
+ * 入口在进行中同样不出现（与另两个按钮同口径互斥）。
+ * 单号：BUG-20261202-007（「解除清理记录」互斥一断言归 BUG-20261204-004）。
  */
 test('SC-04 进行中提示条显示阶段并在刷新后保持、阶段推进随之更新', async function testNoticeShowsRunningStageAcrossReload(t) {
   const stub = f_stubCommands(t);
@@ -184,6 +185,7 @@ test('SC-04 进行中提示条显示阶段并在刷新后保持、阶段推进�
   // 预期 2：进行中不出现可点的复验按钮（二次入口禁用）
   assert.equal(await notice.getByRole('button', { name: '在当前 dev 上重新复验' }).count(), 0, '进行中不得出现可点的复验按钮');
   assert.equal(await notice.getByRole('button', { name: '重试收口' }).count(), 0, '进行中「重试收口」应同样互斥隐藏');
+  assert.equal(await notice.getByRole('button', { name: '解除清理记录' }).count(), 0, '进行中「解除清理记录」应同样互斥隐藏（BUG-20261204-004）');
   // 输入：刷新页面后重新打开详情
   await f.page.reload();
   await f.page.locator('#reqView').waitFor({ timeout: 10_000 });
