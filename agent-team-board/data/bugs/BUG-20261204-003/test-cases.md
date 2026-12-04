@@ -5,21 +5,66 @@
 
 ## 用例统计
 
-- 总数：9 条，全部已登记为可执行测试（文件 `scripts/tests/ui/tasks/refine-loop-recovery-bug-20261204-003.test.mjs`）。
+- 总数：14 条，全部已登记为可执行测试（文件 `scripts/tests/ui/tasks/refine-loop-recovery-bug-20261204-003.test.mjs`）。
 - 分组与数量：
   | 预期行为 | 用例 | 数量 |
   | --- | --- | --- |
-  | EXPECT-01 终止后能再开新一轮并恢复领取 | SC-01、SC-02、SC-03 | 3 |
+  | EXPECT-01 终止后能再开新一轮并恢复领取 | SC-01、SC-02、SC-03、SC-10、SC-11、SC-12、SC-13 | 7 |
   | EXPECT-02 无候选时「开始」的报错与标记处理 | SC-04、SC-05 | 2 |
   | EXPECT-03 清除后 refine check 回 idle/running | SC-06、SC-07 | 2 |
-  | EXPECT-04 终止不影响在途回执（回归） | SC-08、SC-09 | 2 |
+  | EXPECT-04 终止不影响在途回执（回归） | SC-08、SC-09、SC-14 | 3 |
 - 文件/方法：`scripts/tests/ui/tasks/refine-loop-recovery-bug-20261204-003.test.mjs`（各用例的回调方法见各条说明后的 code-ref-js 引用块）。
+- QA 头脑风暴补充（2026-12-04）：SC-10～SC-14 为 QA 轮新增——重复开始幂等与 abortedAt 移除、重复终止幂等、loop.json 损坏不误判终止、从未建轮空状态开始、终止后失败口径回执；原 9 条未改动。
 - 用例影响：全部为新增（对应本单新行为「终止标记清除路径」）；不修改、不淘汰其他条目用例。SC-08、SC-09 为回归口径，守住「终止与在途回执互不影响」的既有行为不被新清除逻辑破坏。
 - 执行状态：已执行（2026-12-04，`node --test scripts/tests/ui/tasks/refine-loop-recovery-bug-20261204-003.test.mjs`，9 条全部通过）；每条断言均真实执行，未以改用例、放宽断言换取通过。
+- QA 轮执行状态（2026-12-04）：新增 SC-10～SC-14 后全量 14 条通过（同命令）；SC-12 首跑红灯为 QA 前置写错（首次「开始」无终止历史时 reset 不落盘 loop.json），修正前置后通过，非实现缺陷。
 
 ## 具体用例
 
 ### EXPECT-01 终止后能再开新一轮并恢复领取
+
+##### SC-10 终止后重复点「开始」幂等且 abortedAt 被移除
+
+- 对应预期：EXPECT-01（重复操作幂等分支）。
+- 前置：同 SC-01（至少 1 条候选，开轮后终止）。
+- 操作：终止后连续两次 `POST /api/refine/create`（重复点「开始」），随后 `atb refine next --json`。
+- 预期：首次开始后 `aborted` 为 false、`abortedAt` 键被移除、`startedAt` 为字符串（缺省形态落盘，独立观测读文件）；重复开始仍 200、不复发终止态；新会话照常领取。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-recovery-bug-20261204-003.test.mjs","method":"testC10RepeatedCreateIdempotentRemovesAbortedAt"}
+```
+
+##### SC-11 连续两次终止（重复「终止本轮」）幂等且之后开始仍可恢复
+
+- 对应预期：EXPECT-01（重复终止分支）。
+- 操作：开轮后连续两次 `POST /api/refine/abort` → 基线确认 `refine next` 被拒 → `POST /api/refine/create` → 新会话 `refine next`。
+- 预期：两次终止均 200、`aborted` 保持 true；领取仍被拒；开始后标记清除、新会话正常领取，不因重复终止历史变化。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-recovery-bug-20261204-003.test.mjs","method":"testC11DoubleAbortStaysBlockedThenRecovers"}
+```
+
+##### SC-12 loop.json 内容损坏（非法 JSON）时不误判终止且恢复路径仍可用
+
+- 对应预期：EXPECT-01（外部文件损坏分支，经可控注入触达，不靠真实故障）。
+- 前置：开轮建轮；随后把 `runtime/refine/loop.json` 注入为非法 JSON（实现事实：首次「开始」无终止历史时 reset 走 changed:false 分支不落盘，注入对「已落盘被损坏」与「从未落盘但文件损坏」均适用）。
+- 操作：损坏状态下 `atb refine next --json` 与 `atb refine check --json` → `POST /api/refine/abort` → `POST /api/refine/create` → 新会话 `refine next`。
+- 预期：损坏状态读取走缺省形态——领取照常（不返回 stop: aborted）、check 不显示 aborted；终止后开始仍清除标记并恢复领取到下一条候选。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-recovery-bug-20261204-003.test.mjs","method":"testC12CorruptedLoopJsonNotTreatedAsAborted"}
+```
+
+##### SC-13 从未建轮（loop.json 不存在）时点「开始」不落入终止态且领取照常
+
+- 对应预期：EXPECT-01（空状态分支）。
+- 前置：只打开任务面板、从未点「开始」（`runtime/refine/loop.json` 不存在）。
+- 操作：`POST /api/refine/create` → `atb refine next --json` → 终止 → 再开始 → 再领取。
+- 预期：create 返回 200；loop.json 若存在则 `aborted` 不得为 true（缺文件不得被当终止）；领取正常；之后的终止 → 开始循环仍恢复。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-recovery-bug-20261204-003.test.mjs","method":"testC13CreateWithoutLoopFileStartsFresh"}
+```
 
 #### 正常流程
 
@@ -125,6 +170,17 @@ EXPECT-01 的异常分支（无候选时「开始」）归入 EXPECT-02 组，�
 不适用（本组验证的是状态口径恢复本身）。
 
 ### EXPECT-04 终止不影响在途回执（回归）
+
+##### SC-14 终止后在途运行走失败口径回执（atb refine fail）落账且之后开始仍恢复
+
+- 对应预期：EXPECT-04（失败口径分支）+ EXPECT-01（恢复闭环）。
+- 前置：开轮 → 领取首条形成在途 → 终止（SC-08 只覆盖成功回执 done，本条补失败口径 fail）。
+- 操作：`atb refine fail <RUN-ID> --reason …` → `atb refine check --json` → 基线确认领取仍被拒 → `POST /api/refine/create` → 新会话 `refine next`。
+- 预期：失败回执照常落账（运行记录 phase 为 failed、counts.failed 为 1），不被终止标记拒绝；`aborted` 保持 true、领取仍被拒；开始后标记清除、新会话领取到第二条候选。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-recovery-bug-20261204-003.test.mjs","method":"testC14FailedReceiptAfterAbortThenRecover"}
+```
 
 #### 正常流程
 
