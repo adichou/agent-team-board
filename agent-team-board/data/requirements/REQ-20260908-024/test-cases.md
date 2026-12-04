@@ -28,6 +28,54 @@
 
 ### 1 队列与领取（规格 #### 1）
 
+##### 1.20 本轮已交失败回执的条目不再重领
+
+- 前置：A 是唯一待测试条目，本轮已对 A 交过失败回执。
+- 操作：再次执行 `atb test next`。
+- 预期：本轮不再重领 A——取空即停并点名 A，跳过原因为「本轮已交失败回执（重新开始一轮后可再领）」；不为同一条目重复创建运行记录；失败回执后条目认领锁已释放。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs`；方法：`test_1_20_本轮已交失败回执的条目不再重领`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs", "method": "test_1_20_本轮已交失败回执的条目不再重领"}
+```
+
+##### 1.21 已做过 AI 测试的上报不再派发
+
+- 前置：A 已完成一轮 AI 测试（新用例全绿、done 回执且合回成功）。
+- 操作：再次执行 `atb test next`。
+- 预期：队列跳过 A，跳过原因为「本次上报已做过 AI 测试」；不新建运行记录；条目停在待测试等人工确认（状态 in-progress、上报标记不变）。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs`；方法：`test_1_21_已做过_AI_测试的上报不再派发`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs", "method": "test_1_21_已做过_AI_测试的上报不再派发"}
+```
+
+##### 1.22 释放回执释放条目并可再领
+
+- 前置：A 已被领取、运行在途未回执（QA 没开始就换单）。
+- 操作：`atb test release <RUN-ID> --reason`，随后 `atb test check` 与再次 `atb test next`。
+- 预期：运行记为 interrupted、释放原因落账、条目认领锁释放、工作区停放且现场保留（不删除）；核对计数「已释放」为 1；A 仍是待测试，能被下一次领取重新领到（新运行编号）。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs`；方法：`test_1_22_释放回执释放条目并可再领`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs", "method": "test_1_22_释放回执释放条目并可再领"}
+```
+
+##### 1.23 指定轮 release 回执后本轮自动结束
+
+- 前置：已用 `atb test next <B>` 开指定条目轮（本轮带指定标记、无结束时间）。
+- 操作：`atb test release <RUN-ID>` 交释放回执，再查看本轮状态。
+- 预期：指定条目收尾后本轮自动结束（写 finishedAt）并清除指定标记，面板可再点「开始」；释放的运行记录为 interrupted。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs`；方法：`test_1_23_指定轮_release_回执后本轮自动结束`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs", "method": "test_1_23_指定轮_release_回执后本轮自动结束"}
+```
+
 #### 正常流程
 
 ##### 1.1 待测试条目被领取
@@ -493,6 +541,66 @@
 ```
 
 ### 5 回执核验（规格 #### 5）
+
+##### 5.7 done 成功后重复回执被拒
+
+- 前置：一轮 done 已成功（新用例已合回）。
+- 操作：对同一 RUN-ID 再次执行 `atb test done --summary`。
+- 预期：重复回执被拒（退出码非 0，提示已完成、无需重复回执），运行记录不被改写。
+
+- 对应规格：#### 5；文件：`scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs`；方法：`test_5_7_done_成功后重复回执被拒`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs", "method": "test_5_7_done_成功后重复回执被拒"}
+```
+
+##### 5.8 done 缺 summary 被拒
+
+- 前置：已领取并补了一条用例。
+- 操作：`atb test done <RUN-ID>`（不带 `--summary`，空值边界）。
+- 预期：被拒（退出码非 0，提示 done 必须携带 summary），运行仍在途可补齐后重试，改动未进入来源分支。
+
+- 对应规格：#### 5；文件：`scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs`；方法：`test_5_8_done_缺_summary_被拒`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs", "method": "test_5_8_done_缺_summary_被拒"}
+```
+
+##### 5.9 fail 缺 reason 被拒
+
+- 前置：已领取（运行在途）。
+- 操作：`atb test fail <RUN-ID>`（不带 `--reason`，空值边界）。
+- 预期：被拒（退出码非 0，提示 fail 必须携带 reason），运行仍在途、认领锁保留、工作区未停放。
+
+- 对应规格：#### 5；文件：`scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs`；方法：`test_5_9_fail_缺_reason_被拒`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs", "method": "test_5_9_fail_缺_reason_被拒"}
+```
+
+##### 5.10 期间被重新上报的 done 被拒
+
+- 前置：已领取并补了用例；开发在 AI 测试期间对条目重新上报（上报标记变化）。
+- 操作：`atb test done --summary`。
+- 预期：done 被拒（提示条目被重新上报、领取基线已过期，指引改用 `atb test fail`），运行仍在途；条目 owner 不被回执改写。
+
+- 对应规格：#### 5；文件：`scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs`；方法：`test_5_10_期间被重新上报的_done_被拒`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs", "method": "test_5_10_期间被重新上报的_done_被拒"}
+```
+
+##### 5.11 非 litenvi 项目核验未启用如实注明
+
+- 前置：项目清单未声明 litenvi-node（核验门槛未启用的项目形态）；已领取并补了一条用例。
+- 操作：`atb test done --summary`。
+- 预期：done 照常收口成功；运行核验标记为 skipped，notes 如实说明核验未启用；不伪造逐条绿红（用例清单为空、绿红计数 0）；新用例仍随收口合回，无红灯时条目停在待测试。
+
+- 对应规格：#### 5；文件：`scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs`；方法：`test_5_11_非_litenvi_项目核验未启用如实注明`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-receipt-req-20260908-024.test.mjs", "method": "test_5_11_非_litenvi_项目核验未启用如实注明"}
+```
 
 #### 正常流程
 
