@@ -160,3 +160,141 @@ test('SC-AF-04 英文界面加载答案按钮文案同步', async function test_
   await expect(f.page.locator(f_LOAD), '按钮 id 不随语言变化').toHaveCount(1);
   await expect(enLoad, '英文加载答案按钮应可点击').toBeEnabled();
 });
+
+/**
+ * 场景：SPEC-05「格式不合法」分支——问题文件存在但解析不出任何问题答复，反馈说明格式要求，表单不动。
+ * 输入：【文件】播种不含任何「## 问题ID / 答复：」节的文本文件；【界面】Q1 预置未保存文字。
+ * 预期：反馈提到格式不合法；Q1 输入保持原状；确认记录不变；按钮可重试。
+ * 单号：REQ-20261203-004。
+ */
+test('SC-AF-05 问题文件格式不合法时反馈明确且表单不变', async function test_SC_AF_05_问题文件格式不合法时反馈明确且表单不变(t) {
+  const f = await f_openAnalysis(t, () => {}, { answerFile: '随手写的说明，没有问题小节，也没有答复行。\n' });
+  const load = f.page.locator(f_LOAD);
+  assert.equal(await load.count(), 1, '分析确认面板表单态应提供一个「加载答案」按钮');
+  await f.page.locator('[data-cq="Q1"]').fill('手工先填的草稿');
+  const before = f.environment.fs.readTextFile(f_CONFIRM_JSON);
+
+  // 输入：点击加载（文件存在但格式不合法）
+  await load.click();
+
+  // 预期 1：反馈说明格式不合法（区别于文件缺失的反馈）
+  await expect(f.page.locator(i_SEL.toast), '格式不合法反馈应明确提示').toContainText('格式不合法', { timeout: 5000 });
+
+  // 预期 2：表单内容与确认记录保持原状，按钮可重试
+  await expect(f.page.locator('[data-cq="Q1"]'), '加载失败不能改动输入内容').toHaveValue('手工先填的草稿');
+  assert.equal(f.environment.fs.readTextFile(f_CONFIRM_JSON), before, '加载失败不能改动确认记录');
+  await expect(load, '失败后按钮应可重试').toBeEnabled();
+});
+
+/**
+ * 场景：SPEC-03 分支——补充说明兜底、未保存文字被替换、文件中未知问题 ID 不回填。
+ * 输入：【文件】Q1 仅有「补充说明：」无答复；Q9（面板不存在的问题）有答复。
+ * 预期：Q1 输入框被文件补充说明替换（未保存草稿不保留）；Q9 不产生任何回填；成功反馈计数只算匹配题；确认记录不变。
+ * 单号：REQ-20261203-004。
+ */
+test('SC-AF-06 补充说明兜底回填且未知问题ID不回填', async function test_SC_AF_06_补充说明兜底回填且未知问题ID不回填(t) {
+  const noteOnlyFile = [
+    `# ${i_CONFIRM_ID} 待人工确认答复`,
+    '',
+    '## Q1',
+    '补充说明：方案 B 备选，等待人工取舍',
+    '',
+    '## Q9',
+    '答复：面板里不存在的问题的答复',
+    '',
+  ].join('\n');
+  const f = await f_openAnalysis(t, () => {}, { answerFile: noteOnlyFile });
+  const load = f.page.locator(f_LOAD);
+  await f.page.locator('[data-cq="Q1"]').fill('手工未保存的草稿');
+
+  // 输入：点击加载
+  await load.click();
+
+  // 预期 1：Q1 无答复时以补充说明兜底，替换未保存文字
+  await expect(f.page.locator('[data-cq="Q1"]'), 'Q1 应以补充说明兜底回填').toHaveValue('方案 B 备选，等待人工取舍');
+
+  // 预期 2：文件里的未知问题 ID（Q9）不回填面板
+  assert.equal(await f.page.locator('[data-cq="Q9"]').count(), 0, '未知问题 ID 不应产生新输入框');
+
+  // 预期 3：成功反馈计数只算与当前问题匹配的题（1 项，不含 Q9）
+  await expect(f.page.locator(i_SEL.toast), '成功反馈应说明加载项数').toContainText('已从问题文件加载 1 项答复', { timeout: 5000 });
+
+  // 预期 4：加载不写确认记录
+  const record = JSON.parse(f.environment.fs.readTextFile(f_CONFIRM_JSON)).items[i_CONFIRM_ID];
+  assert.equal(record.questions[0].answer, null, '加载不能把 Q1 答复写入确认记录');
+});
+
+/**
+ * 场景：SPEC-01 分支——追加指令包含书写格式说明（## 问题ID / 答复： / 补充说明：），且位于原固定格式末尾。
+ * 输入：【文件】带背景与已保存草稿的分析确认记录；【界面】点「复制问题与背景」。
+ * 预期：指令段含三行书写要素；指令出现在标题 / 背景 / 逐题答复之后，全文以格式说明行收尾。
+ * 单号：REQ-20261203-004。
+ */
+test('SC-AF-07 追加指令含书写格式说明且位于原格式末尾', async function test_SC_AF_07_追加指令含书写格式说明且位于原格式末尾(t) {
+  const f = await f_openAnalysis(t, (r) => {
+    r.background = '等待方案确认——需要人工拍板存储方案。';
+    r.questions[0].answer = '先按方案 A';
+  });
+  await f.page.locator(f_COPY).click();
+  await expect(f.page.locator(i_SEL.toast), '复制成功应提示已复制问题和背景').toContainText('已复制问题和背景');
+  const text = await i_clipboard(f);
+
+  // 预期 1：指令含书写格式三要素
+  assert.ok(text.includes('## 问题ID'), `指令应说明「## 问题ID」标题格式，实际全文：\n${text}`);
+  assert.ok(text.includes('答复：'), `指令应说明「答复：」行格式，实际全文：\n${text}`);
+  assert.ok(text.includes('补充说明：'), `指令应说明「补充说明：」行格式，实际全文：\n${text}`);
+
+  // 预期 2：指令位于原固定格式之后（末尾追加，不插在标题 / 背景 / 逐题内容之间）
+  const at = text.indexOf('直接写入问题文件');
+  assert.ok(at >= 0, '剪贴板应包含写入指令');
+  for (const earlier of ['待人工确认分析 ·', '背景：等待方案确认', '答复：先按方案 A']) {
+    const head = text.indexOf(earlier);
+    assert.ok(head >= 0 && head < at, `指令应在原内容「${earlier}」之后追加`);
+  }
+
+  // 预期 3：全文以格式说明行收尾（追加在末尾而非中部）
+  assert.ok(text.trimEnd().split('\n').pop().includes('书写格式'), '指令段（含书写格式行）应在全文末尾');
+});
+
+/**
+ * 场景：并发与竞态——加载响应迟到（面板已关闭重开）时不回填新面板，新面板重新点击可正常加载。
+ * 输入：【文件】合法问题文件；【网络】answers-file 响应经闸门挂起；【界面】点击加载后立即关闭面板再重开。
+ * 预期：放行迟到响应后新面板输入框不被旧回包回填、无残留忙态；再次点击加载能正常回填（面板代 token 隔离）。
+ * 单号：REQ-20261203-004。
+ */
+test('SC-AF-08 迟到加载响应不回填重开的面板', async function test_SC_AF_08_迟到加载响应不回填重开的面板(t) {
+  const f = await f_openAnalysis(t, () => {}, { answerFile: f_ANSWER_FILE_OK });
+  const gate = Promise.withResolvers();
+  const answersPath = `/api/confirms/${i_CONFIRM_ID}/answers-file`;
+  await f.environment.http.injectFault({
+    method: 'POST', path: answersPath, phase: 'response', wait: gate.promise, once: true,
+  });
+
+  // 输入：点击加载（响应被挂起）→ 立即关闭面板并重开
+  await f.page.locator(f_LOAD).click();
+  await f_closeAndSwitchLanguageLike(f.page);
+  await f.page.locator(`[data-confirm-card="${i_CONFIRM_ID}"]`).locator('[data-confirm-panel]').click();
+  await expect(f.page.locator('#confirmForm'), '重开后应显示确认面板').toBeVisible();
+
+  // 放行迟到响应
+  gate.resolve();
+  await expect.poll(() => f.requests('POST', answersPath).length, { message: '迟到响应应已到达服务端账本' }).toBe(1);
+
+  // 预期 1：旧回包不回填重开的面板（记录里答复仍为 null，输入框保持空）
+  await expect(f.page.locator('[data-cq="Q1"]'), '迟到回包不能回填重开面板').toHaveValue('', { timeout: 5000 });
+  await expect(f.page.locator('[data-cq="Q2"]'), '迟到回包不能回填重开面板').toHaveValue('');
+
+  // 预期 2：新面板加载按钮不被旧请求的忙态卡住，重新点击可正常加载
+  const load = f.page.locator(f_LOAD);
+  await expect(load, '重开面板后加载按钮应可点').toBeEnabled();
+  await load.click();
+  await expect(f.page.locator('[data-cq="Q1"]'), '重开面板再次加载应正常回填').toHaveValue('方案 A');
+  const record = JSON.parse(f.environment.fs.readTextFile(f_CONFIRM_JSON)).items[i_CONFIRM_ID];
+  assert.equal(record.questions[0].answer, null, '加载仍不写确认记录');
+});
+
+// SC-AF-08 专用：仅关闭面板（不切语言）——关闭面板的既有口径与 f_closeAndSwitchLanguage 前半段一致
+async function f_closeAndSwitchLanguageLike(page) {
+  await page.locator('#confirmPanelCancel').click();
+  await expect(page.locator('#confirmForm'), '关闭后面板应隐藏').toBeHidden();
+}
