@@ -32,8 +32,14 @@ ok 2 - BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-04T12:44:42.678Z · /Users/adichou/Documents/src/agent-team-board · 6cb80904e964822478ed2930090b2302c67a35a2 · `node --test --test-name-pattern ^(?:BUG-20261203-006 整理后仍有未提交业务文件时停止合回|BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合回)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - BUG-20261203-006 整理后仍有未提交业务文件时停止合回
+ok 2 - BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合回
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-006/1796388181014-0f10ea94`。
