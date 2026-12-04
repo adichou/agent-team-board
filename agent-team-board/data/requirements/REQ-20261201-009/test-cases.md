@@ -76,6 +76,17 @@ npx eslint scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs --max
 
 前置环境：main 上有 `test` 脚本；用户当前工作区在任意分支（通常是 dev），可能有未提交的改动。 操作：系统执行全量测试。 预期结果：用 `git worktree add` 把 main 的当前提交检出到一个项目目录之外的独立目录，在这个目录里先安装依赖（`npm install` 或 `npm ci`），再跑测试。全程不 checkout / switch 用户的工作区分支，不改动工作区里的任何文件。跑完以后（无论通过、失败还是作废）用 `git worktree remove` 把这个目录清掉，不残留。
 
+#### SC-10 安装依赖失败时发布停止且不误报测试结果
+
+- 对应规格：SPEC-02（安装依赖一步的失败分支，安装失败按环境错误处理、未进入测试）
+- 输入与预期：main 带 test 脚本，npm install 退出码 1（命令边界打桩）。发布停止、版本保持未发布，页面显示「安装依赖失败」原因；不执行全量测试命令；隔离工作树建了并已清理；不自动提测试失败 Bug（安装失败不是测试失败）。
+- 文件：`scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs`
+- 方法：`testInstallFailureStopsPublish`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs","method":"testInstallFailureStopsPublish"}
+```
+
 #### SC-01 确认发布后先在 main 隔离工作树跑全量测试，通过才发布
 
 - 对应规格：SPEC-02
@@ -108,6 +119,17 @@ npx eslint scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs --max
 
 前置环境：全量测试命令退出码不为 0。 操作：系统读取测试输出里的失败用例。 预期结果：「main 全量测试」一行显示「失败 N 个用例 · 已提 BUG-…」，发布到此停止，后面的动作都不执行，版本保持未发布。页面列出每个失败用例的用例名、所在测试文件、错误原因。同时自动提一条 Bug：状态为待接受；标题为「发布前 main 全量测试失败（v版本号，N 个用例）」；正文写明版本号和失败清单（用例名、文件、错误原因）。隔离目录照样清理。失败面板提供「重试」作为「重跑」入口：重新走发布流程（检查 → 二次确认 → 全量测试），不跳过确认。
 
+#### SC-13 失败详情默认展开且可收起再展开
+
+- 对应规格：SPEC-04（界面设计「查看失败详情」：按测试文件分组展开、再点收起）
+- 输入与预期：npm test 退出码 1 输出 1 条 not ok，走完失败流程。默认展开（能看到失败用例所在文件、按钮为「收起失败详情」）；点收起后明细不可见、按钮变「查看失败详情」、失败行本身保留；再点一次明细恢复可见。
+- 文件：`scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs`
+- 方法：`testFailureDetailToggleCollapse`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs","method":"testFailureDetailToggleCollapse"}
+```
+
 #### SC-02 main 全量测试失败时停止发布、列出失败用例并自动提 Bug
 
 - 对应规格：SPEC-04
@@ -138,6 +160,17 @@ npx eslint scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs --max
 
 前置环境：全量测试可能跑十几分钟。 操作：测试进行中，用户看页面；或切到别的步骤再回到「发布」步。 预期结果：页面显示「main 全量测试 正在测试 · 已用 XmYs」，已用时间随时间刷新。期间「发布」主按钮显示「发布中…」并禁用，弹窗里的「确认发布」「取消」也禁用，不能重复触发。离开再回来，仍能看到进行中的状态；测试结束后回到「发布」步能看到结果（通过或失败）。服务端同样拒绝同一版本在测试进行中的再次发布启动。
 
+#### SC-09 服务端拒绝同一版本测试进行中的再次发布启动
+
+- 对应规格：SPEC-05（末句：服务端同样拒绝同一版本在测试进行中的再次发布启动）
+- 输入与预期：测试命令挂起期间，取页面首次 start 请求的路径与请求体原样重发一次（绕过禁用的弹窗按钮）。服务端拒绝（非 2xx，错误说明已有发布进行中）；放行后原流程正常发布成功，全程只跑一次测试、只建一个隔离工作树。
+- 文件：`scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs`
+- 方法：`testServerRejectsSecondStartWhileTesting`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs","method":"testServerRejectsSecondStartWhileTesting"}
+```
+
 #### SC-04 测试进行中显示进度、禁止重复触发且离开再返回可见
 
 - 对应规格：SPEC-05
@@ -167,6 +200,28 @@ npx eslint scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs --max
 ### SPEC-07 超时与中断。
 
 前置环境：全量测试超过时限仍未结束。时限从发布配置（`~/.agent-team-board/build-publish.json`）的 `mainTestTimeoutMs` 字段读取，单位毫秒，没配置时默认 1800000（30 分钟）。 操作：系统终止测试命令。 预期结果：按失败处理，与 SPEC-04 相同——发布停止、版本保持未发布、自动提一条 Bug（同版本已有未完成的此类 Bug 则追加）。因为没拿到用例结果，标题写「发布前 main 全量测试失败（v版本号，测试超时）」，正文注明「测试超时未完成」，页面这一行显示「测试超时未完成 · 已提 BUG-…」。另一种中断——服务重启导致测试没跑完时（看板服务重新启动，发现某个发布运行停在测试中）：把该运行记为失败，原因写「服务重启，main 全量测试中断，请重新发布」，页面上这一项回到未测试状态，不显示通过或失败的用例数，不提 Bug。
+
+#### SC-11 超时提 Bug 后重跑通过则发布成功且原 Bug 保留
+
+- 对应规格：SPEC-07（超时提 Bug 后的重跑路径）与 SPEC-04-1（重跑走完整流程不跳过确认）
+- 输入与预期：发布配置 mainTestTimeoutMs=80，第一次 npm test 挂起超时提 1 条 Bug；点「重试」重新走检查 → 确认，这次测试通过。发布成功置为已发布；原超时 Bug 仍是 1 条且保持待接受，不被删除也不新建；隔离工作树已清理。
+- 文件：`scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs`
+- 方法：`testRerunAfterTimeoutSucceedsKeepsBug`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs","method":"testRerunAfterTimeoutSucceedsKeepsBug"}
+```
+
+#### SC-12 失败提 Bug 后重跑超时追加到同一 Bug
+
+- 对应规格：SPEC-07（「同版本已有未完成的此类 Bug 则追加」——失败 Bug 之后重跑超时的追加分支）
+- 输入与预期：发布配置 mainTestTimeoutMs=80，第一次 npm test 快速返回 1 条失败提 Bug（标题为用例数口径）；重跑时 npm test 挂起超时。不新建 Bug，超时作为新的「追加失败记录」落在原 Bug 正文并注明「测试超时未完成」；版本保持未发布；页面显示「测试超时未完成 · 已提 BUG-…」；隔离工作树已清理。
+- 文件：`scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs`
+- 方法：`testTimeoutAfterFailureAppendsToSameBug`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/main-full-test-req-20261201-009.test.mjs","method":"testTimeoutAfterFailureAppendsToSameBug"}
+```
 
 #### SC-08 测试超过时限按失败处理并在 Bug 里注明超时
 
