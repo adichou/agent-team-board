@@ -89,6 +89,44 @@
 
 ### EXPECT-04 浏览器详情耗时观测
 
+#### 补充路径分支（2026-12-04 QA 第 4 轮：重复操作 / 低阈值短阻塞 / 非接口请求边界）
+
+##### SC-05 重复打开详情累积记录且各次请求 ID 互不覆盖
+
+- 对应预期行为：EXPECT-04（重复操作分支：多次打开不丢记录、请求 ID 不串号）。
+- 前置数据：两条已提交条目；阈值 0 环境（perf-cmd-log 文件）。
+- 入口操作：同一页面依次点击两条列表条目，各打开一次详情。
+- 预期：`window.boardPerf` 累积至少两条记录，每条 `requestId` 非空且互不相同、`requestMs` 与 `renderMs` 均为非负数字——已有记录不被后续打开覆盖。
+- 实际文件/方法：`scripts/tests/ui/tasks/perf-cmd-log-bug-20261203-005.test.mjs` / `testRepeatedDetailOpensAccumulateRecordsWithDistinctRequestIds`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/perf-cmd-log-bug-20261203-005.test.mjs","method":"testRepeatedDetailOpensAccumulateRecordsWithDistinctRequestIds"}
+```
+
+##### SC-06 低于阈值的短阻塞不写阻塞记录（EXPECT-03 负向）
+
+- 对应预期行为：EXPECT-03（「超出阈值才写」的负向分支）。
+- 前置数据：一条已计划条目；默认阈值 200 毫秒环境（detail-perf 文件）；基线无阻塞记录。
+- 入口操作：测试进程用 `Atomics.wait` 同步阻塞事件循环约 100 毫秒（低于阈值；被拖延心跳的 delay 不可能超过阻塞本身，负向确定性成立、不依赖相位）。
+- 预期：观察窗口内（以主轮询 2 秒一次的第 3 次 `/api/board` 请求为时间流逝信号，覆盖至少两个心跳周期）perf.log 不出现任何 `kind:"block"` 记录。
+- 实际文件/方法：`scripts/tests/ui/tasks/detail-perf-logging-bug-20261203-005.test.mjs` / `testShortStallBelowThresholdDoesNotLogBlock`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/detail-perf-logging-bug-20261203-005.test.mjs","method":"testShortStallBelowThresholdDoesNotLogBlock"}
+```
+
+##### SC-07 非 /api/ 请求不生成请求 ID 也不写请求记录（EXPECT-01 边界）
+
+- 对应预期行为：EXPECT-01（口径边界：只有 `/api/` 请求生成请求 ID 并计时）。
+- 前置数据：一条已计划条目；阈值 0 环境（所有接口请求都会记录，非接口路径的记录藏不住）。
+- 入口操作：打开看板后，页面以绕过缓存方式再取一次首页文档 `GET /`（静态资源，非 `/api/` 路径）。
+- 预期：该响应无 `x-request-id` 头；perf.log 中 `kind:"request"` 记录的 `path` 全部以 `/api/` 开头。
+- 实际文件/方法：`scripts/tests/ui/tasks/perf-cmd-log-bug-20261203-005.test.mjs` / `testNonApiRequestGetsNoRequestIdAndNoPerfRecord`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/perf-cmd-log-bug-20261203-005.test.mjs","method":"testNonApiRequestGetsNoRequestIdAndNoPerfRecord"}
+```
+
 #### 正常流程（详情投递延迟注入）
 
 ##### SC-04 详情回包投递延迟时浏览器保留两段耗时并与服务端记录经请求 ID 关联
