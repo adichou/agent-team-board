@@ -404,3 +404,192 @@ test('C09 清除终止标记不改写任何在途运行', async function testC09
   const done = await f_agent.json(['refine', 'done', run.runId, '--summary', '清除标记后照常回执']);
   assert.equal(done.result, 'done', '该运行随后应照常交回执');
 });
+
+/**
+ * 场景：终止后重复点「开始」幂等——首次开始移除 abortedAt、重复开始不报错不复发终止。
+ * 输入：【文件】两条已接受未完善条目；【接口】开轮 → 终止 → 记录 loop.json →
+ * POST /api/refine/create（首次开始）→ 再次 POST /api/refine/create（重复点击）→ refine next。
+ * 预期：首次开始后 aborted 为 false、abortedAt 键被移除、startedAt 为字符串（缺省形态落盘）；
+ * 重复开始仍 200、aborted 保持 false、abortedAt 不复发；新会话照常领取候选。
+ * 单号：BUG-20261204-003（EXPECT-01 恢复口径的重复操作幂等分支，用例 SC-10）。
+ */
+test('C10 终止后重复点「开始」幂等且 abortedAt 被移除', async function testC10RepeatedCreateIdempotentRemovesAbortedAt(t) {
+  // 输入：两条已接受条目；开轮 → 终止（记下 abortedAt）。
+  const first = i_item(46, { status: 'accepted', description: '待补充' });
+  const second = i_item(48, { status: 'accepted', description: '待补充' });
+  const f = await f_startRound(t, [first, second]);
+  const aborted = await f_abortViaHttp(f);
+  assert.equal(aborted.status, 200, '前置：终止应成功');
+  const loopAborted = f_readLoop(f);
+  assert.equal(loopAborted.aborted, true, '前置：终止标记应为 true');
+  assert.equal(typeof loopAborted.abortedAt, 'string', '前置：终止应记录 abortedAt');
+
+  // 操作：首次「开始」清除标记，再重复点一次「开始」。
+  const created = await f_createViaHttp(f);
+  assert.equal(created.status, 200, '首次开始应返回 200');
+  const loopReset = f_readLoop(f);
+  assert.equal(loopReset.aborted, false, '首次开始后 aborted 应为 false');
+  assert.equal(loopReset.abortedAt, undefined, '首次开始应移除 abortedAt 键');
+  assert.equal(typeof loopReset.startedAt, 'string', '首次开始应写新一轮 startedAt');
+  const createdAgain = await f_createViaHttp(f);
+
+  // 预期：重复开始幂等——不报错、不复发终止态；领取照常。
+  assert.equal(createdAgain.status, 200, '重复点开始应仍返回 200');
+  const loopAgain = f_readLoop(f);
+  assert.equal(loopAgain.aborted, false, '重复开始后 aborted 应保持 false');
+  assert.equal(loopAgain.abortedAt, undefined, '重复开始不得复发 abortedAt');
+  const claimed = await f_agent.json(['refine', 'next', '--by', f_OWNER_NEW]);
+  assert.equal(claimed.stop, undefined, '重复开始后应照常领取');
+  assert.equal(claimed.itemId, first.id, '应领取到候选条目');
+});
+
+/**
+ * 场景：连续两次终止（重复「终止本轮」）幂等——重复终止不改恢复语义，之后开始仍能恢复领取。
+ * 输入：【文件】两条已接受未完善条目；【接口】开轮 → 连续两次 POST /api/refine/abort →
+ * 基线确认领取被拒 → POST /api/refine/create → 新会话 refine next。
+ * 预期：两次终止均 200，aborted 保持 true；领取仍被拒（拒绝不因重复终止而变化）；
+ * 开始后标记清除、新会话正常领取。
+ * 单号：BUG-20261204-003（EXPECT-01 恢复口径的重复终止分支，用例 SC-11）。
+ */
+test('C11 连续两次终止幂等且之后开始仍可恢复', async function testC11DoubleAbortStaysBlockedThenRecovers(t) {
+  // 输入：两条已接受条目；开轮 → 连续两次终止。
+  const first = i_item(50, { status: 'accepted', description: '待补充' });
+  const second = i_item(52, { status: 'accepted', description: '待补充' });
+  const f = await f_startRound(t, [first, second]);
+  const aborted1 = await f_abortViaHttp(f);
+  assert.equal(aborted1.status, 200, '第一次终止应成功');
+  const aborted2 = await f_abortViaHttp(f);
+  assert.equal(aborted2.status, 200, '第二次终止应成功（幂等）');
+  assert.equal(f_readLoop(f).aborted, true, '重复终止后标记应为 true');
+
+  // 基线：重复终止后领取仍被拒，再点「开始」。
+  f_assertNextBlockedByAbort(await f_agent.run(['refine', 'next', '--by', f_OWNER]));
+  const created = await f_createViaHttp(f);
+
+  // 预期：开始清除标记、新会话恢复领取，不因重复终止历史变化。
+  assert.equal(created.status, 200, '开始应返回 200');
+  assert.equal(f_readLoop(f).aborted, false, '开始后标记应清除');
+  const claimed = await f_agent.json(['refine', 'next', '--by', f_OWNER_NEW]);
+  assert.equal(claimed.stop, undefined, '不得再返回 stop: aborted');
+  assert.equal(claimed.itemId, first.id, '应领取到候选条目');
+});
+
+/**
+ * 场景：loop.json 内容损坏（非法 JSON）时不误判为已终止——读取缺省形态视为未终止，
+ * 派发与核对正常，再走「终止 → 开始」循环仍恢复。
+ * 输入：【文件】两条已接受未完善条目；【注入】开轮建轮后把 loop.json 写成非法 JSON
+ * （可控注入外部文件损坏，不经真实故障）；【接口/命令】refine next → refine check →
+ * POST /api/refine/abort → POST /api/refine/create → 新会话 refine next。
+ * 预期：损坏状态下 refine next 正常领取（不返回 stop: aborted）、check 不显示 aborted；
+ * 终止后开始仍清除标记并恢复领取。
+ * 单号：BUG-20261204-003（EXPECT-01 恢复口径的外部文件损坏分支，用例 SC-12）。
+ */
+test('C12 loop.json 损坏时不误判终止且恢复路径仍可用', async function testC12CorruptedLoopJsonNotTreatedAsAborted(t) {
+  // 输入：两条已接受条目；开轮建轮后注入 loop.json 损坏。
+  const first = i_item(54, { status: 'accepted', description: '待补充' });
+  const second = i_item(56, { status: 'accepted', description: '待补充' });
+  const f = await f_startRound(t, [first, second]);
+  const loopFile = `${i_BOARD_ROOT}/runtime/refine/loop.json`;
+  // 实现事实：首次「开始」无终止历史时 reset 走 changed:false 分支不落盘，loop.json 可能尚不存在；
+  // 损坏注入直接写文件（缺目录自动建），对「已落盘被损坏」与「从未落盘但文件损坏」两种状态均成立。
+  f.environment.fs.writeTextFile(loopFile, '{broken-json');
+
+  // 预期 1：损坏状态下不误判终止——领取照常、核对不显示 aborted。
+  const claimed1 = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
+  assert.equal(claimed1.stop, undefined, 'loop.json 损坏不得误判为已终止');
+  assert.equal(claimed1.itemId, first.id, '损坏状态下应照常领取候选');
+  const check = await f_agent.json(['refine', 'check']);
+  assert.notEqual(check.status, 'aborted', '损坏状态下核对不得显示 aborted');
+
+  // 预期 2：损坏状态下终止 → 开始的恢复路径仍完整可用。
+  const aborted = await f_abortViaHttp(f);
+  assert.equal(aborted.status, 200, '终止应成功');
+  assert.equal(f_readLoop(f).aborted, true, '终止标记应为 true');
+  const created = await f_createViaHttp(f);
+  assert.equal(created.status, 200, '开始应返回 200');
+  assert.equal(f_readLoop(f).aborted, false, '开始后标记应清除');
+  const claimed2 = await f_agent.json(['refine', 'next', '--by', f_OWNER_NEW]);
+  assert.equal(claimed2.stop, undefined, '恢复后应照常领取');
+  assert.equal(claimed2.itemId, second.id, '应领取到下一条候选');
+});
+
+/**
+ * 场景：从未建轮（loop.json 不存在）时点「开始」：不因缺文件报错、不落入终止态，领取照常。
+ * 输入：【文件】一条已接受未完善条目；【接口/命令】只打开任务面板（不点开始、无 loop.json）→
+ * POST /api/refine/create → 新会话 refine next → 终止 → 开始 → 再领取（回归恢复路径）。
+ * 预期：create 返回 200；loop.json 若存在则 aborted 不得为 true（缺文件不得被当终止）；
+ * 领取正常；之后的终止 → 开始循环仍恢复。
+ * 单号：BUG-20261204-003（EXPECT-01 恢复口径的空状态分支，用例 SC-13）。
+ */
+test('C13 从未建轮时点「开始」不落入终止态且领取照常', async function testC13CreateWithoutLoopFileStartsFresh(t) {
+  // 输入：一条已接受条目；只打开面板（无 loop.json）。
+  const first = i_item(58, { status: 'accepted', description: '待补充' });
+  const second = i_item(60, { status: 'accepted', description: '待补充' });
+  const f = await i_openRefine(t, i_boardData({ items: [first, second] }));
+  const loopFile = `${i_BOARD_ROOT}/runtime/refine/loop.json`;
+  assert.equal(f.environment.fs.exists(loopFile), false, '前置：未点开始时不应有 loop.json');
+
+  // 操作：直接点「开始」并领取。
+  const created = await f_createViaHttp(f);
+  assert.equal(created.status, 200, '未建轮时开始应返回 200');
+  if (f.environment.fs.exists(loopFile)) {
+    assert.notEqual(f_readLoop(f).aborted, true, '缺省形态不得被当作已终止');
+  }
+  const claimed1 = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
+  assert.equal(claimed1.stop, undefined, '未建轮开始后应照常领取');
+  assert.equal(claimed1.itemId, first.id, '应领取到候选条目');
+
+  // 回归：空状态开始的恢复路径之后，终止 → 开始仍完整可用。
+  const aborted = await f_abortViaHttp(f);
+  assert.equal(aborted.status, 200, '终止应成功');
+  const createdAgain = await f_createViaHttp(f);
+  assert.equal(createdAgain.status, 200, '再次开始应返回 200');
+  assert.equal(f_readLoop(f).aborted, false, '再次开始后标记应清除');
+  const claimed2 = await f_agent.json(['refine', 'next', '--by', f_OWNER_NEW]);
+  assert.equal(claimed2.stop, undefined, '空状态开始后的恢复路径应可用');
+  assert.equal(claimed2.itemId, second.id, '应领取到下一条候选');
+});
+
+/**
+ * 场景：终止后在途运行走失败口径回执（atb refine fail）：落账 failed、终止标记保持，
+ * 之后点「开始」仍恢复领取（EXPECT-04 失败分支与恢复闭环）。
+ * 输入：【文件】两条已接受未完善条目；【接口/命令】开轮 → 领取首条形成在途 → 终止 →
+ * atb refine fail 回执 → refine check 计数 → 基线确认领取仍被拒 → POST /api/refine/create →
+ * 新会话 refine next 领取第二条。
+ * 预期：失败回执照常落账（运行记录 phase failed、counts.failed 为 1）；aborted 保持 true、
+ * 领取仍被拒；开始后标记清除、新会话领取到第二条候选。
+ * 单号：BUG-20261204-003（EXPECT-04 失败口径分支 + EXPECT-01 恢复闭环，用例 SC-14）。
+ */
+test('C14 终止后在途运行失败回执落账且之后开始仍恢复', async function testC14FailedReceiptAfterAbortThenRecover(t) {
+  // 输入：两条已接受条目；开轮 → 领取首条形成在途 → 终止。
+  const first = i_item(62, { status: 'accepted', description: '待补充' });
+  const second = i_item(64, { status: 'accepted', description: '待补充' });
+  const f = await f_startRound(t, [first, second]);
+  const run = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
+  assert.equal(run.itemId, first.id, '前置：应领取首条形成在途');
+  const aborted = await f_abortViaHttp(f);
+  assert.equal(aborted.status, 200, '前置：终止应成功');
+  assert.equal(f_readLoop(f).aborted, true, '前置：终止标记应为 true');
+
+  // 操作：在途运行按失败口径交回执。
+  const failed = await f_agent.json(['refine', 'fail', run.runId, '--reason', '子代理执行失败']);
+
+  // 预期 1：失败回执照常落账，不受终止标记拒绝。
+  assert.equal(failed.result, 'failed', '终止期间失败回执应成功');
+  const record = JSON.parse(f.environment.fs.readTextFile(`${f_runsDir()}/${run.runId}/run.json`));
+  assert.equal(record.phase, 'failed', '运行记录应收尾为 failed');
+
+  // 预期 2：计数更新且终止标记保持——领取仍被拒。
+  const check = await f_agent.json(['refine', 'check']);
+  assert.equal(check.counts.failed, 1, '失败计数应更新为 1');
+  assert.equal(f_readLoop(f).aborted, true, '失败回执不得清除终止标记');
+  f_assertNextBlockedByAbort(await f_agent.run(['refine', 'next', '--by', f_OWNER_NEW]));
+
+  // 预期 3：点「开始」后恢复领取到第二条候选。
+  const created = await f_createViaHttp(f);
+  assert.equal(created.status, 200, '开始应返回 200');
+  assert.equal(f_readLoop(f).aborted, false, '开始后标记应清除');
+  const claimed = await f_agent.json(['refine', 'next', '--by', f_OWNER_NEW]);
+  assert.equal(claimed.stop, undefined, '失败分支之后开始应恢复领取');
+  assert.equal(claimed.itemId, second.id, '应领取到第二条候选');
+});
