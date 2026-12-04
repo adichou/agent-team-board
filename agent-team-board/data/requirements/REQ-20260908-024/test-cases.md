@@ -3,23 +3,26 @@
 > TDD 流程：开发阶段先在这里登记可执行用例（code-ref-js 引用）并跑红，再实现代码跑绿。
 > 本阶段（手工分析，2026-12-04）只写文档用例：先定行为预期，不写可执行测试、不加 code-ref-js 登记——开发阶段按规格逐条登记。
 > 开发阶段（2026-12-04）：46 条文档用例已逐条登记为可执行测试并全部通过（其中 5.3 一条用例对应「未执行」「被跳过」两个测试）；另补充 3 条开发阶段用例（1.8 定时测试运行中领取暂缓、1.9 调度核对、1.10 命令帮助）。
+> 复分析完善（2026-12-04，refine）：只补 README「界面设计 / 界面展示」文字说明与条目内 `ui-demo.html` 可交互演示（对应用例 8.1～8.8 的界面形态），不新增、不修改任何用例；下方登记与统计不变。
+> 如实发现（待人工判读）：README 规格 1「支持指定一条符合领取条件的待测试条目」与规格 8 第 4 条「为指定条目发起、调度提示词带该条目编号」在当前实现中未见落点——`atb test next` 只接受 `--by`（scripts/atb.mjs f_testCmd），`i_nextTestItemLoop` 无指定条目参数（scripts/lib/test-store.mjs），`/api/test/create` 忽略请求体（scripts/server.mjs），且 1.1～1.10 与 8.1～8.8 均无用例覆盖该点；本清单按铁律不改用例、不代答，交回执如实报告。
+> 缺口补齐（2026-12-04，第二轮开发）：按调度授权实现上述两个规格点（CLI 指定领取 / 指定提示词、看板按条目发起、指定轮收尾自动结束、不可领明确报错不改装）。验收基准采用同日条目 REQ-20261204-004 已确认的 10 条红灯用例（SC-01～SC-10，测试文件与方法名保持其登记原名），复制进本单工作区后先跑红、实现后跑绿，登记为下方 1.11～1.19 与 8.9；既有 50 个测试无一改动、全部保持通过。
 
 ## 用例统计
 
-总数 49 条，已全部登记为可执行测试（共 50 个测试，全部通过）。按规格节分组（README「#### 1～8」）：
+总数 59 条，已全部登记为可执行测试（共 60 个测试，全部通过）。按规格节分组（README「#### 1～8」）：
 
 | 规格 | 分组 | 用例编号 | 数量 | 说明 |
 | --- | --- | --- | --- | --- |
-| #### 1 队列与领取 | 领取与队列 | 1.1～1.10 | 10 | 待测试判定、最旧优先、单飞、实时入队、取空即停、终止、确认互斥、调度核对、命令帮助、定时测试让行（1.8～1.10 为开发阶段补充） |
+| #### 1 队列与领取 | 领取与队列 | 1.1～1.19 | 19 | 待测试判定、最旧优先、单飞、实时入队、取空即停、终止、确认互斥、调度核对、命令帮助、定时测试让行（1.8～1.10 为开发阶段补充）；指定条目领取 / 指定提示词 / 不可领明确报错 / 定时测试暂缓带编号 / 指定轮收尾自动结束（1.11～1.19 为第二轮开发补充，采自 REQ-20261204-004 已确认用例 SC-01～SC-08 与 SC-10） |
 | #### 2 工作位置 | 工作区 | 2.1～2.4 | 4 | 回执带路径、复用、非 Git 回退、失效跳过 |
 | #### 3 Agent 做什么 | QA 两步补用例 | 3.1～3.8 | 8 | 对照规格补缺 + 头脑风暴代表用例（边界 / 失败回滚 / 取消超时 / 并发竞态 / 外部环境）+ 覆盖率参考 + 如实报告 |
 | #### 4 铁律 | 只增用例约束 | 4.1～4.6 | 6 | 改 / 删已有用例、放宽断言、改业务实现、改 lint 配置被拒；写错只报告 |
 | #### 5 回执核验 | done 核验 | 5.1～5.6 | 6 | 引用解析、lint、真实执行、绿灯红灯如实记录、已有登记不重复核验 |
 | #### 6 收口与合回 | 合回 | 6.1～6.4 | 4 | 分组合回、成功才算完成、失败如实、定时测试让行 |
 | #### 7 状态流转 | 合回后流转 | 7.1～7.3 | 3 | 待人工确认口径（7.1 / 7.2 依赖人工拍板，暂按草案预期） |
-| #### 8 界面 | 面板 | 8.1～8.8 | 8 | 按钮、分区、四种操作提示、运行展示、加载失败、中英同步 |
+| #### 8 界面 | 面板 | 8.1～8.9 | 9 | 按钮、分区、四种操作提示、运行展示、加载失败、中英同步；按条目发起入口与指定提示词（8.9 为第二轮开发补充，采自 REQ-20261204-004 已确认用例 SC-09） |
 
-用例影响说明：本单为新功能，无既有用例需要修改或删除；上表全部为新增。可执行用例分五个文件：领取与工作位置（`scripts/tests/bin/test/test-next-req-20260908-024.test.mjs`，13 个测试）、Agent 做什么与命令帮助（`scripts/tests/bin/test/test-prompt-req-20260908-024.test.mjs`，9 个）、只增约束 / 回执核验 / 合回 / 状态流转（`scripts/tests/bin/test/test-done-req-20260908-024.test.mjs`，18 个）、定时测试延后合回（`scripts/tests/ui/tasks/test-loop-defer-req-20260908-024.test.mjs`，2 个）、界面（`scripts/tests/ui/tasks/test-loop-panel-req-20260908-024.test.mjs`，8 个）；逐个文件执行 `node --test <文件>`。
+用例影响说明：本单为新功能，无既有用例需要修改或删除；上表全部为新增（1.11～1.19 与 8.9 引入自 REQ-20261204-004 的已确认用例）。可执行用例分八个文件：领取与工作位置（`scripts/tests/bin/test/test-next-req-20260908-024.test.mjs`，13 个测试）、Agent 做什么与命令帮助（`scripts/tests/bin/test/test-prompt-req-20260908-024.test.mjs`，9 个）、只增约束 / 回执核验 / 合回 / 状态流转（`scripts/tests/bin/test/test-done-req-20260908-024.test.mjs`，18 个）、定时测试延后合回（`scripts/tests/ui/tasks/test-loop-defer-req-20260908-024.test.mjs`，2 个）、界面（`scripts/tests/ui/tasks/test-loop-panel-req-20260908-024.test.mjs`，8 个）、指定条目 CLI 领取 / 提示词 / 报错 / 暂缓（`scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs`，8 个）、看板按条目发起（`scripts/tests/ui/tasks/test-per-item-entry-req-20261204-004.test.mjs`，1 个）、指定轮收尾自动结束（`scripts/tests/ui/tasks/test-per-item-round-req-20261204-004.test.mjs`，1 个）；逐个文件执行 `node --test <文件>`。
 
 ## 具体用例
 
@@ -147,6 +150,116 @@
 
 ```code-ref-js
 {"path": "scripts/tests/bin/test/test-next-req-20260908-024.test.mjs", "method": "test_1_8_定时测试运行中领取暂缓"}
+```
+
+#### 指定条目（第二轮开发补充，采自 REQ-20261204-004 已确认用例 SC-01～SC-08 / SC-10）
+
+##### 1.11 指定领取只领到该条目
+
+- 前置：A、B 两条已上报条目（A 上报更早）；无在途 AI 测试运行。（对应 REQ-20261204-004 SC-01）
+- 操作：`atb test next <B> --by qa-1 --json`。
+- 预期：领到 B 而非最旧的 A；回执带运行编号、条目目录、工作区与 QA 指引；运行记录在途且指向 B；A 无认领锁、状态与上报标记不变；运行账本只有 B 的一条记录；工作区真实存在、合回目标分支 dev。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs`；方法：`test_spec01_sc01_指定领取只领到该条目`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs", "method": "test_spec01_sc01_指定领取只领到该条目"}
+```
+
+##### 1.12 指定提示词带条目编号与指定指令
+
+- 前置：A、B 两条已上报条目。（对应 REQ-20261204-004 SC-02）
+- 操作：`atb test prompt <B> --json`，随后 `atb test prompt --json`（不带编号）。
+- 预期：指定提示词含 B 的编号、`test next <B>` 领取命令与「只领取该条目 / 收尾后结束」说明；不带编号时仍是不绑定条目的通用提示词。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs`；方法：`test_spec02_sc02_指定提示词带条目编号与指定指令`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs", "method": "test_spec02_sc02_指定提示词带条目编号与指定指令"}
+```
+
+##### 1.13 不在待测试队列或不存在时明确报错
+
+- 前置：A 已上报；C 开发中未上报。（对应 REQ-20261204-004 SC-03）
+- 操作：`atb test next <C> --by qa-1 --json`；`atb test next REQ-20261204-999 --by qa-1 --json`；`atb test prompt <C> --json`；随后 `atb test next --by qa-2 --json`（自动模式）。
+- 预期：三种指定形式都失败退出（非 0），输出含条目编号与「不在待测试」原因；不建运行记录、A 无锁；自动模式照常领到最旧的 A。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs`；方法：`test_spec05_sc03_不在待测试队列或不存在时明确报错`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs", "method": "test_spec05_sc03_不在待测试队列或不存在时明确报错"}
+```
+
+##### 1.14 挂起待人工的条目明确报错
+
+- 前置：A 挂着「待人工确认提交」的提交记录；B 正常待测试。（对应 REQ-20261204-004 SC-04）
+- 操作：`atb test next <A> --by qa-1 --json`；随后 `atb test next --by qa-2 --json`。
+- 预期：指定 A 失败（非 0），输出含 A 编号与待人工原因；不建运行记录；自动模式照常领到 B。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs`；方法：`test_spec05_sc04_挂起待人工的条目明确报错`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs", "method": "test_spec05_sc04_挂起待人工的条目明确报错"}
+```
+
+##### 1.15 认领锁被持有的条目明确报错
+
+- 前置：A、B 已上报；B 的认领锁被 manual:human 新近持有（未过期）。（对应 REQ-20261204-004 SC-05）
+- 操作：`atb test next <B> --by qa-1 --json`。
+- 预期：失败（非 0），输出含 B 编号与锁被持有原因；不建运行记录；更早的 A 不被改领。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs`；方法：`test_spec05_sc05_认领锁被持有的条目明确报错`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs", "method": "test_spec05_sc05_认领锁被持有的条目明确报错"}
+```
+
+##### 1.16 在途运行中指定领取明确报错
+
+- 前置：自动领取 A（在途未收尾）。（对应 REQ-20261204-004 SC-06）
+- 操作：`atb test next <B> --by qa-2 --json`。
+- 预期：失败（非 0，不是自动模式 stop busy 的退出码 0），输出含 B 编号与在途原因；运行账本仍只有 A 的一条在途记录。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs`；方法：`test_spec05_sc06_在途运行中指定领取明确报错`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs", "method": "test_spec05_sc06_在途运行中指定领取明确报错"}
+```
+
+##### 1.17 本轮已终止后指定领取明确报错
+
+- 前置：自动领取 A 后执行 `atb test abort`。（对应 REQ-20261204-004 SC-07）
+- 操作：`atb test next <B> --by qa-1 --json`。
+- 预期：失败（非 0，不是自动模式 stop aborted 的退出码 0），输出含 B 编号与终止原因；不为 B 建运行记录；在途 A 的运行记录与认领锁逐字不变。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs`；方法：`test_spec05_sc07_本轮已终止后指定领取明确报错`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs", "method": "test_spec05_sc07_本轮已终止后指定领取明确报错"}
+```
+
+##### 1.18 定时测试运行中指定领取暂缓并写明编号
+
+- 前置：A、B 已上报；定时测试账本有一条运行中的运行。（对应 REQ-20261204-004 SC-08）
+- 操作：`atb test next <B> --by qa-1 --json`。
+- 预期：退出码非 0；提示含「定时测试运行中」与 B 的编号；无 B 认领锁、无运行记录、B 状态不变。
+
+- 对应规格：#### 1；文件：`scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs`；方法：`test_spec06_sc08_定时测试运行中指定领取暂缓并写明编号`。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs", "method": "test_spec06_sc08_定时测试运行中指定领取暂缓并写明编号"}
+```
+
+##### 1.19 指定条目收尾后本轮自动结束
+
+- 前置：A、B 两条待测试条目；已从看板点 B 行「按条目发起」开指定轮。（对应 REQ-20261204-004 SC-10）
+- 操作：真实 CLI `atb test next <B> --by qa-1 --json` 指定领取，再 `atb test fail <RUN-ID>` 交失败回执。
+- 预期：指定领取领到 B；回执后本轮自动结束（loop.json 落 finishedAt）；再点「开始」启动请求返回 200；A 仍 in-progress 且上报标记不变。
+
+- 对应规格：#### 1；文件：`scripts/tests/ui/tasks/test-per-item-round-req-20261204-004.test.mjs`；方法：`test_spec04_sc10_指定条目收尾后本轮自动结束`。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/test-per-item-round-req-20261204-004.test.mjs", "method": "test_spec04_sc10_指定条目收尾后本轮自动结束"}
 ```
 
 ### 2 工作位置（规格 #### 2）
@@ -657,4 +770,16 @@
 
 ```code-ref-js
 {"path": "scripts/tests/ui/tasks/test-loop-panel-req-20260908-024.test.mjs", "method": "test_8_8_AI_测试分区文案中英文同步"}
+```
+
+##### 8.9 队列行按条目发起并复制指定提示词
+
+- 前置：A、B 两条待测试条目；看板「AI 测试」分区处于启动区。（对应 REQ-20261204-004 SC-09；第二轮开发补充）
+- 操作：点击 B 行「按条目发起」按钮。
+- 预期：A、B 可领行各有一个「按条目发起」按钮；点击后发出按条目启动请求（200，请求带条目编号），返回提示词含 B 编号、`test next <B>` 领取命令与只领该条说明；本轮状态落盘（startedAt）。
+
+- 对应规格：#### 8；文件：`scripts/tests/ui/tasks/test-per-item-entry-req-20261204-004.test.mjs`；方法：`test_spec03_sc09_队列行按条目发起并复制指定提示词`。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/test-per-item-entry-req-20261204-004.test.mjs", "method": "test_spec03_sc09_队列行按条目发起并复制指定提示词"}
 ```
