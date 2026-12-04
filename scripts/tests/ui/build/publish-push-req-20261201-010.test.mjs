@@ -292,6 +292,54 @@ test('SC-10 npm 上传失败保留已发布且重试只发 npm', async function 
   assert.equal(await f_stepStatuses(f).then(x => x.npm), 'done', '重试后 npm 一步应成功');
 });
 
+/** 场景：项目配置了 test 脚本且 main 全量测试通过时，「main 全量测试」一步显示成功（不是已跳过），随后按顺序推送 main、dev 并置为已发布。单号 REQ-20261201-010。 */
+test('SC-12 main 全量测试通过后继续发布', async function testMainTestPassContinuesPublish(t) {
+  // 输入：项目配置了 test 脚本；npm test 一律通过
+  const f = await f_openPublish(t, { testScript: true });
+  t.after(() => mgr.command('npm').t_onRun(null));
+  t.after(() => mgr.command('node').t_onRun(null));
+  const testRuns = [];
+  mgr.command('npm').t_onRun(call => { if (call.argv.includes('test')) { testRuns.push([...call.argv]); return { status: 0, stdout: '# pass 12\n# fail 0', stderr: '' }; } return undefined; });
+  mgr.command('node').t_onRun(call => (call.argv.includes('--test') ? { status: 0, stdout: 'ok 1 - 示例用例', stderr: '' } : undefined));
+  await f_checkAndConfirm(f);
+  // 预期 1：main 全量测试实际执行过
+  assert.ok(testRuns.length >= 1, '配置了 test 脚本时应实际执行 main 全量测试');
+  // 预期 2：发布完成，main、dev 各推送一次
+  await expect(f.page.locator('[data-rel-publish]'), "SC-12 main 全量测试通过后继续发布：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
+  assert.deepEqual(f_pushedBranches(f), ['main', 'dev'], '测试通过后应依次推送 main 与 dev');
+  // 预期 3：main 全量测试一步显示成功而不是已跳过
+  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'done', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'skipped' }, '测试通过时 main 全量测试一步应显示成功');
+  // 预期 4：版本置为已发布
+  assert.ok(f_versionRecord(f).release?.confirmedAt, '测试通过后版本应置为已发布');
+});
+
+/** 场景：推送 dev 结果不明（超时）但远端 dev 已是本地提交——先查远端，确认后不重推 dev，继续置为已发布。单号 REQ-20261201-010。 */
+test('SC-13 推送 dev 结果不明先查远端且不重复推送', async function testUnknownDevPushResultCheckedAgainstRemote(t) {
+  // 输入：推送 dev 超时，但远端 dev 已经是本地提交
+  const f = await f_openPublish(t);
+  f.remote.unknown.add('dev');
+  f.remote.refs.dev = f.heads.dev;
+  await f_checkAndConfirm(f);
+  // 预期 1：发布完成，dev 只推了一次
+  await expect(f.page.locator('[data-rel-publish]'), "SC-13 推送 dev 结果不明先查远端且不重复推送：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
+  assert.deepEqual(f_pushedBranches(f), ['main', 'dev'], '远端 dev 已有本地提交时不得重推 dev');
+  // 预期 2：确实查询过远端
+  assert.ok(f.remote.queries.length >= 1, '结果不明时应先查询远端');
+  assert.equal(f.remote.refs.dev, f.heads.dev, '远端 dev 应保持本地提交');
+  assert.ok(f_versionRecord(f).release?.confirmedAt, '确认远端已有后应继续发布');
+});
+
+/** 场景：推送 dev 结果不明（超时）且远端没有该提交——重新推送 dev 一次成功后继续发布。单号 REQ-20261201-010。 */
+test('SC-14 推送 dev 结果不明且远端没有时重新推送', async function testUnknownDevPushResultNotOnRemoteIsRetried(t) {
+  // 输入：第一次推送 dev 超时，远端没有该提交
+  const f = await f_openPublish(t, { remote: { unknown: ['dev'] } });
+  await f_checkAndConfirm(f);
+  // 预期 1：重推 dev 后发布完成
+  await expect(f.page.locator('[data-rel-publish]'), "SC-14 推送 dev 结果不明且远端没有时重新推送：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
+  assert.deepEqual(f_pushedBranches(f), ['main', 'dev', 'dev'], '远端没有时应重推 dev 再置为已发布');
+  assert.equal(f.remote.refs.dev, f.heads.dev, '重推后远端 dev 应为本地提交');
+});
+
 /** 场景：npm 上传结果不明、仓库也查不到时显示「待核对」，版本保持已发布，不重复上传；再次查询确认仓库没有该版本后，重试只重发 npm，不推送。单号 REQ-20261201-010。 */
 test('SC-11 npm 结果不明先查仓库再重试只发 npm', async function testNpmUnknownResultQueriesRegistryThenRetryNpmOnly(t) {
   // 输入：上传超时；第一次查询失败，第二次查询确认仓库没有该版本；第二次上传成功
