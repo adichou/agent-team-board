@@ -241,6 +241,67 @@ test('SC-08 main 全量测试失败后不推送', async function testMainTestFai
   assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'failed', 'push-main': 'pending', 'push-dev': 'pending', released: 'pending', npm: 'skipped' }, '测试失败后其余步骤应未执行');
 });
 
+/** 场景：main 全量测试失败且有多个失败用例时，失败原因用「、」连接逐个列出全部失败用例名（BUG-20261203-010
+ * EXPECT-01：只报数量无法另单追踪）。单号 BUG-20261203-010。 */
+test('SC-15 全量测试失败原因逐个列出多个失败用例名', async function testMultipleFailureNamesListed(t) {
+  // 输入：项目配置了 test 脚本；npm / node 跑测试一律失败，TAP 输出含三条 not ok
+  const stderr = 'not ok 1 - 示例用例甲\nnot ok 2 - 示例用例乙\nnot ok 3 - 示例用例丙\n# fail 3\n';
+  const f = await f_openPublish(t, { testScript: true });
+  t.after(() => mgr.command('npm').t_onRun(null));
+  t.after(() => mgr.command('node').t_onRun(null));
+  mgr.command('npm').t_onRun(call => (call.argv.includes('test') ? { status: 1, stdout: '', stderr } : undefined));
+  mgr.command('node').t_onRun(call => (call.argv.includes('--test') ? { status: 1, stdout: '', stderr } : undefined));
+  await f_checkAndConfirm(f);
+  // 预期 1：版本未发布，没有任何推送
+  assert.equal(f_versionRecord(f).release, undefined, '测试失败时版本不得置为已发布');
+  assert.deepEqual(f_pushedBranches(f), [], '测试失败后不得推送');
+  // 预期 2：失败原因逐个列出三个用例名，用「、」连接
+  assert.match(await f_failureReason(f, "SC-15 全量测试失败原因逐个列出多个失败用例名：f.page.locator('[data-rel-ver] [role=\"alert\"]')"), /示例用例甲、示例用例乙、示例用例丙/, '多个失败用例名应逐个列出并用「、」连接');
+  // 预期 3：main-test 失败，其余步骤未执行
+  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'failed', 'push-main': 'pending', 'push-dev': 'pending', released: 'pending', npm: 'skipped' }, '测试失败后其余步骤应未执行');
+});
+
+/** 场景：main 全量测试失败且失败用例超过 5 个时，失败原因列出前 5 个用例名并以「等 N 个」收尾（不无限刷屏，
+ * 但仍可另单追踪）。单号 BUG-20261203-010。 */
+test('SC-16 失败用例超过 5 个时列前 5 个并以等 N 个收尾', async function testFailureNamesTruncatedAfterFive(t) {
+  // 输入：六条 not ok 失败
+  const names = ['用例一', '用例二', '用例三', '用例四', '用例五', '用例六'];
+  const stderr = `${names.map((name, index) => `not ok ${index + 1} - ${name}`).join('\n')}\n# fail 6\n`;
+  const f = await f_openPublish(t, { testScript: true });
+  t.after(() => mgr.command('npm').t_onRun(null));
+  t.after(() => mgr.command('node').t_onRun(null));
+  mgr.command('npm').t_onRun(call => (call.argv.includes('test') ? { status: 1, stdout: '', stderr } : undefined));
+  mgr.command('node').t_onRun(call => (call.argv.includes('--test') ? { status: 1, stdout: '', stderr } : undefined));
+  await f_checkAndConfirm(f);
+  // 预期 1：版本未发布，没有任何推送
+  assert.equal(f_versionRecord(f).release, undefined, '测试失败时版本不得置为已发布');
+  assert.deepEqual(f_pushedBranches(f), [], '测试失败后不得推送');
+  // 预期 2：失败原因列前 5 个用例名并以「等 6 个」收尾；第 6 个不再逐个列出
+  const reason = await f_failureReason(f, "SC-16 失败用例超过 5 个时列前 5 个并以等 N 个收尾：f.page.locator('[data-rel-ver] [role=\"alert\"]')");
+  assert.match(reason, /用例一、用例二、用例三、用例四、用例五 等 6 个/, '超过 5 个时应列前 5 个并以等 N 个收尾');
+  assert.doesNotMatch(reason, /用例六/, '超出收尾数量的用例名不逐个列出');
+});
+
+/** 场景：main 全量测试失败但输出没有可解析的失败用例清单（如 npm 启动即崩溃）时，失败原因回退为
+ * npm 错误摘要——仍不得只报数量而不给任何线索。单号 BUG-20261203-010。 */
+test('SC-17 无可解析失败清单时回退 npm 错误摘要', async function testFailureWithoutListFallsBackToNpmReason(t) {
+  // 输入：npm test 失败但 stderr 没有 not ok 行
+  const stderr = 'npm error Lifecycle script `test` failed.\nnpm error errno 1';
+  const f = await f_openPublish(t, { testScript: true });
+  t.after(() => mgr.command('npm').t_onRun(null));
+  t.after(() => mgr.command('node').t_onRun(null));
+  mgr.command('npm').t_onRun(call => (call.argv.includes('test') ? { status: 1, stdout: '', stderr } : undefined));
+  mgr.command('node').t_onRun(call => (call.argv.includes('--test') ? { status: 1, stdout: '', stderr } : undefined));
+  await f_checkAndConfirm(f);
+  // 预期 1：版本未发布，没有任何推送
+  assert.equal(f_versionRecord(f).release, undefined, '测试失败时版本不得置为已发布');
+  assert.deepEqual(f_pushedBranches(f), [], '测试失败后不得推送');
+  // 预期 2：失败原因不含「0 个用例」式空数量，回退带上 npm 错误摘要原文
+  const reason = await f_failureReason(f, "SC-17 无可解析失败清单时回退 npm 错误摘要：f.page.locator('[data-rel-ver] [role=\"alert\"]')");
+  assert.match(reason, /errno 1/, '无失败清单时失败原因应回退为 npm 错误摘要');
+  assert.doesNotMatch(reason, /0 个用例/, '无失败清单时不得显示臆造的 0 个用例数量');
+});
+
 // npm 命令账本：command 为 publish / view 的调用
 const f_npmCalls = (command) => liteChildProcess.t_calls().filter(call => call.command === 'npm' && call.args[0] === command);
 

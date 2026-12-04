@@ -163,3 +163,37 @@ test('SC-42 合回失败进入待人工确认，处理后「确认并继续」�
   // 这里等待页面自身的轮询刷新到账本终态再断言。
   await expect(mergedCell, '清理确实成功完成时运行记录应如实显示已合回并删除（经轮询刷新）').toContainText('已合回并删除', { timeout: 20_000 });
 });
+
+/**
+ * 场景：SC-43 合回失败挂起期间，运行记录如实显示「合回失败」，不得提前宣称「已合回并删除」（BUG-20261203-010
+ * EXPECT-02 不变量：清理结果未确认完成前不得显示已合回并删除）。
+ * 输入：【命令】loop 领取并认领，工作区写实现并上报；回执前把看板目录切到别的分支（合回失败挂起）；【界面】
+ * 打开任务页的「运行记录」页签，读这行记录的工作区一格。
+ * 预期：工作区一格如实显示「合回失败」，不出现「已合回并删除」；悬停提示保留完整工作区路径。
+ * 单号：BUG-20261203-010。
+ */
+test('SC-43 合回失败挂起时运行记录如实显示合回失败', async function testMergeSuspensionShowsFailureNotMerged(t) {
+  const a = i_item(1, { status: 'planned' });
+  const f = await i_openDevelop(t, i_boardData({ items: [a] }));
+  // 输入：批量领取并认领，工作区里写实现并上报
+  const next = await f_batchReserve(f_OWNER);
+  assert.equal(next.itemId, a.id, '批量领取应领到这条需求');
+  f_writeInWorktree(next.worktree.path, 'src/fix.js', 'export const fix = 1;\n');
+  await f_mockAgent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', next.runId]);
+  // 输入：回执前把看板目录切到别的分支，交回执（合回失败挂起，工作区与工作区记录此时都还在）
+  f.environment.git.i_run(['switch', '-c', 'feature-y']);
+  const receipt = await f_mockAgent.json(['run', 'receipt', next.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
+  assert.equal(receipt.autoCommit.status, 'failed', '看板目录不在 dev 时合回应失败');
+  assert.ok(receipt.suspended, '合回失败应挂起当前条目');
+  assert.equal(liteFs.existsSync(next.worktree.path), true, '合回失败挂起时工作区目录应仍在');
+  assert.equal(liteFs.existsSync(`${i_BOARD_ROOT}/runtime/workspaces/${a.id}.json`), true, '合回失败挂起时工作区记录应仍在');
+  // 输入：打开「运行记录」页签
+  const records = await i_openPane(f, 'records');
+  const cell = records.locator(`[data-wt-run="${next.runId}"]`);
+  await expect(cell, '运行记录应渲染本条运行的工作区一格').toBeVisible();
+  // 预期 1：清理未确认完成前如实显示「合回失败」，不得提前显示「已合回并删除」
+  await expect(cell, '合回失败挂起时工作区一格应如实显示合回失败').toContainText('合回失败');
+  await expect(cell, '清理未确认完成前不得显示已合回并删除').not.toContainText('已合回并删除');
+  // 预期 2：悬停提示保留完整工作区路径
+  await expect(cell, '工作区一格应保留工作区路径作为悬停提示').toHaveAttribute('title', next.worktree.path);
+});
