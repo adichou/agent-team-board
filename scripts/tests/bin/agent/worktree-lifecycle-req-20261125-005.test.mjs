@@ -1969,3 +1969,78 @@ test('注销工作区后有独有文件应标出路径并保留', async function
   assert.equal(fs.readFileSync(path.join(worktree.path, 'notes.txt'), 'utf8'), '尚未交付', '独有内容应原样保留');
   assert.match(retried.reason, /notes\.txt/, '提示须定位未交付文件');
 });
+
+/**
+ * Git 忽略项与失效的 .git 指针文件不属未入库内容：残留同时含已入库文件、Git 忽略项
+ * （node_modules/ 在基线 .gitignore 里）和已注销工作区遗留的 .git 指针文件时，重试应
+ * 把三类都当作可清内容，删除整个残留目录并结束清理。
+ * 单号：BUG-20261203-004（SPEC-01「或 Git 忽略项」分支；实际残留实例含 .DS_Store、失效
+ * .git 指针与 node_modules 软链接，此用例覆盖其中的忽略项与指针文件两类）。
+ */
+test('注销工作区后 Git 忽略项可随重试清除', async function testPrunesIgnoredResidue(t) {
+  const { agent, git, worktree } = await f_prepareUnregisteredResidue(t, false);
+  f_write(worktree.path, 'node_modules/cache.bin', '依赖缓存内容\n');
+  const before = f_commitsOf(git, f_ID_A);
+  const retried = await f_retryCleanup(agent, f_ID_A);
+  assert.equal(retried.worktreeState, 'merged', `Git 忽略项不应拦住清理：${retried.reason}`);
+  assert.equal(fs.existsSync(worktree.path), false, '含忽略项的残留目录应整体删除');
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '清理完成后工作区记录应清除');
+  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '清理不得新增提交');
+});
+
+/**
+ * 已失效的 .git 指针文件属 Git 自身机械文件（实际残留实例就有它），按 SPEC-01 应视为可清
+ * 内容随重试删除，不应让残留被当成仍然有效的工作区而退回「工作区或工作分支已变化」的老路。
+ * 单号：BUG-20261203-004。
+ */
+test('注销工作区后失效 git 指针文件不应挡住清理', async function testPrunesStaleGitPointerResidue(t) {
+  const { agent, git, worktree } = await f_prepareUnregisteredResidue(t, false);
+  fs.writeFileSync(path.join(worktree.path, '.git'), 'gitdir: ../.git/worktrees/REQ-20261008-001\n');
+  const before = f_commitsOf(git, f_ID_A);
+  const retried = await f_retryCleanup(agent, f_ID_A);
+  assert.equal(retried.worktreeState, 'merged', `失效 .git 指针不应拦住清理：${retried.reason}`);
+  assert.equal(fs.existsSync(worktree.path), false, '含失效指针的残留目录应整体删除');
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '清理完成后工作区记录应清除');
+  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '清理不得新增提交');
+});
+
+/**
+ * 已入库路径的内容被改动时不得静默删除：残留里已入库文件的内容既不合回快照指纹也不合
+ * 合回提交树内容时，视为未入库的独有内容，保留现场并指出路径；把内容恢复成已入库版本后
+ * 同一条目重试应能继续清理（操作可重试，原数据不被部分落盘）。
+ * 单号：BUG-20261203-004（SPEC-02 分支：内容漂移的已入库文件）。
+ */
+test('注销工作区后已入库文件被改动应保留且恢复后可重试', async function testPreservesModifiedCommittedResidueUntilRestored(t) {
+  const { agent, worktree } = await f_prepareUnregisteredResidue(t, false);
+  fs.writeFileSync(path.join(worktree.path, 'src/fix.js'), 'export const fix = 2;\n');
+  const first = await f_retryCleanup(agent, f_ID_A);
+  assert.equal(first.worktreeState, 'cleanup-pending', '已入库文件内容被改动时应保持待清理');
+  assert.match(first.reason, /src\/fix\.js/, '提示须指出被改动文件的路径');
+  assert.equal(fs.readFileSync(path.join(worktree.path, 'src/fix.js'), 'utf8'), 'export const fix = 2;\n', '改动内容应原样保留');
+  assert.equal(typeof (await f_worktreeOf(agent, f_ID_A))?.path, 'string', '现场应保留以便重试');
+  // 输入：人工把残留恢复成已入库内容后重试。
+  fs.writeFileSync(path.join(worktree.path, 'src/fix.js'), f_FIX_JS);
+  const second = await f_retryCleanup(agent, f_ID_A);
+  assert.equal(second.worktreeState, 'merged', `恢复已入库内容后重试应完成清理：${second.reason}`);
+  assert.equal(fs.existsSync(worktree.path), false, '重试成功后残留目录应删除');
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '重试成功后工作区记录应清除');
+});
+
+/**
+ * 嵌套子目录里的独有文件与软链接都算未入库内容：独有文件落在子目录时应带相对路径点名，
+ * 非常规文件（软链接）无法按内容比对，一律视为独有内容并保留（实际残留实例含 node_modules
+ * 软链接，此处软链接放在非忽略路径下以触达「软链接视为独有」分支）。
+ * 单号：BUG-20261203-004（SPEC-02 分支：嵌套独有文件与软链接）。
+ */
+test('注销工作区后嵌套独有文件与软链接应带路径点名并保留', async function testPreservesNestedUniqueAndSymlinkResidue(t) {
+  const { agent, worktree } = await f_prepareUnregisteredResidue(t, false);
+  f_write(worktree.path, 'notes/deep.txt', '子目录里的独有笔记\n');
+  fs.symlinkSync('./src/fix.js', path.join(worktree.path, 'link.ln'));
+  const retried = await f_retryCleanup(agent, f_ID_A);
+  assert.equal(retried.worktreeState, 'cleanup-pending', '含嵌套独有文件或软链接时应保持待清理');
+  assert.match(retried.reason, /notes\/deep\.txt/, '提示须带相对路径点名子目录里的独有文件');
+  assert.match(retried.reason, /link\.ln/, '提示须点名无法按内容比对的软链接');
+  assert.equal(fs.readFileSync(path.join(worktree.path, 'notes/deep.txt'), 'utf8'), '子目录里的独有笔记\n', '嵌套独有文件应原样保留');
+  assert.equal(fs.readlinkSync(path.join(worktree.path, 'link.ln')), './src/fix.js', '软链接应原样保留');
+  assert.equal(fs.existsSync(path.join(worktree.path, 'src/fix.js')), true, '其余已入库残留不应被部分删除');
+});
