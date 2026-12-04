@@ -183,6 +183,148 @@ test('SC-WN-05 无对应小节 missing 语义不变零写入', async function te
   assert.equal(asc.localizations().length, 0, '缺省不得创建本地化资源');
 });
 
+// 铺设「已上传构建 + ASC 凭据、但项目根无 CHANGELOG.md」的世界并进入内测页签（SC-WN-07 专用：
+// 既有 f_openBetaWithChangelog 总会写入 CHANGELOG，缺文件分支需要不落该文件的夹具）。
+async function f_openBetaMissingChangelog(t) {
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const f = await i_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
+    fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
+    fs.writeFileSync(`${os.homedir()}/.appstoreconnect/config.json`, JSON.stringify({ keyId: 'TESTKEY', issuerId: 'test-issuer', key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }));
+  } });
+  const asc = await i_createMockAppleConnectStore({ builds: [{ id: 'build-1', type: 'builds', releaseVersion: '1.2.3', attributes: { version: '1', processingState: 'VALID' } }] });
+  t.after(() => asc.close());
+  await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
+  await f.page.locator('[data-step="docs"]').click();
+  await f.page.locator('[data-step="beta"]').click();
+  return { f, asc };
+}
+
+/**
+ * 场景：CHANGELOG.md 文件整体缺失——转换不得引入「判定不了就发原文 / 发空文本」的旁路，
+ * 缺文件与缺小节同样如实落 missing、ASC 零写入（SC-WN-05 只覆盖「有文件无小节」分支）。
+ * 输入：【文件】项目根不写 CHANGELOG.md；【界面】重试推送触发自动同步。
+ * 预期：infoSync 落 missing（提示未找到 CHANGELOG.md）；ASC 零写入、本地化清单为空。
+ * 单号：REQ-20261001-002（SPEC-04 缺省）。
+ */
+test('SC-WN-07 CHANGELOG 文件缺失落 missing 零写入', async function test_SC_WN_07_CHANGELOG_文件缺失落_missing_零写入(t) {
+  // 输入：项目根无 CHANGELOG.md（POST 新建通路环境）
+  const { f, asc } = await f_openBetaMissingChangelog(t);
+  await f.page.locator('[data-beta-push]').click();
+  const read = () => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).beta;
+  // 预期 1：如实落 missing（不写空文本、不旁路发原文），错误提示指向缺失文件
+  await expect.poll(() => read().infoSync?.state, { message: "SC-WN-07 缺文件落账：() => read().infoSync?.state" }).toBe('missing');
+  assert.match(read().infoSync.error, /未找到项目根 CHANGELOG\.md/, '缺文件应提示未找到 CHANGELOG.md 而非缺小节');
+  // 预期 2：ASC 零写入（无 POST/PATCH、无本地化资源）
+  assert.equal(asc.calls().filter(call => call.method === 'POST' || call.method === 'PATCH').length, 0, '缺文件不得产生任何 ASC 写入');
+  assert.equal(asc.localizations().length, 0, '缺文件不得创建本地化资源');
+});
+
+/**
+ * 场景：规则表判定与转换的标记变体——围栏 `~~~`、无序列表 `+` / `*`、多位有序列表 `10.`、
+ * 无空格引用 `>`、强调变体 `~~x~~` / `*x*` / `__x__`、分割线 `***` / `___` 同样按规则表转换。
+ * 输入：【文件】CHANGELOG 1.2.3 小节含上述变体构造；【界面】重试推送触发自动同步。
+ * 预期：ASC whatsNew 为变体逐一转换后的纯文本；围栏行与分割线行删除、无空行堆积。
+ * 单号：REQ-20261001-002（SPEC-02 规则表变体）。
+ */
+test('SC-WN-08 规则表变体构造按同一规则转换', async function test_SC_WN_08_规则表变体构造按同一规则转换(t) {
+  // 输入：规则表各类标记的变体写法（SC-WN-01 只覆盖 ``` 围栏、- 列表、** 加粗、--- 分割线等主形态）
+  const changelog = [
+    '# 更新日志',
+    '',
+    '## 1.2.3',
+    '',
+    '~~删除线~~ 与 *斜体* 与 __粗体__',
+    '+ 加号列表项',
+    '* 星号列表项',
+    '>引用无空格',
+    '10. 第十条更新',
+    '~~~',
+    'fence 内容保留',
+    '~~~',
+    '***',
+    '___',
+    '',
+  ].join('\n');
+  const expected = [
+    '删除线 与 斜体 与 粗体',
+    '加号列表项',
+    '星号列表项',
+    '引用无空格',
+    '第十条更新',
+    'fence 内容保留',
+  ].join('\n');
+  const { f, asc } = await f_openBetaWithChangelog(t, { changelog });
+  await f.page.locator('[data-beta-push]').click();
+  const read = () => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).beta;
+  // 预期 1：同步成功落账
+  await expect.poll(() => read().infoSync?.state, { message: "SC-WN-08 同步成功落账：() => read().infoSync?.state" }).toBe('synced');
+  // 预期 2：变体构造逐一按规则表转换——删除线 / 单星斜体 / 双下划线加粗去标记，+ / * 列表去标记，
+  // 无空格引用去 > 前缀，多位有序列表去编号，~~~ 围栏行删除且块内保留，*** / ___ 分割线整行删除
+  assert.equal(asc.localizations()[0].attributes.whatsNew, expected, '变体构造应按同一规则表转换');
+});
+
+/**
+ * 场景：转换命中后段内蛇形标识符不误伤——整段进入转换时，`SC_CASE_01` 类词内下划线
+ * 不得被当作下划线强调删掉，真正的 `_x_` 强调仍被去除（SC-WN-02 只覆盖纯文本透传场景）。
+ * 输入：【文件】CHANGELOG 1.2.3 小节为含 SC_CASE_01 与 _重点_ 的无序列表行；【界面】重试推送。
+ * 预期：ASC whatsNew 中标识符下划线原样保留、_重点_ 强调标记被去除。
+ * 单号：REQ-20261001-002（SPEC-02 下划线词边界口径）。
+ */
+test('SC-WN-09 转换段内蛇形标识符下划线不误伤', async function test_SC_WN_09_转换段内蛇形标识符下划线不误伤(t) {
+  // 输入：命中无序列表构造触发整段转换；同一行内混合蛇形标识符与真实下划线强调
+  const changelog = '# 更新日志\n\n## 1.2.3\n\n- 修复 SC_CASE_01 场景并强调 _重点_ 提示\n';
+  const { f, asc } = await f_openBetaWithChangelog(t, { changelog });
+  await f.page.locator('[data-beta-push]').click();
+  const read = () => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).beta;
+  // 预期 1：同步成功落账
+  await expect.poll(() => read().infoSync?.state, { message: "SC-WN-09 同步成功落账：() => read().infoSync?.state" }).toBe('synced');
+  // 预期 2：词内下划线保留（SC_CASE_01 原样），词边界外侧的 _重点_ 按规则 7 去标记
+  assert.equal(asc.localizations()[0].attributes.whatsNew, '修复 SC_CASE_01 场景并强调 重点 提示', '蛇形标识符下划线应原样保留，真实 _x_ 强调应去除');
+});
+
+/**
+ * 场景：纯文本透传不受空行压缩影响——「连续空行压缩为一个」只作用于转换后文本，
+ * 未命中任何构造的纯文本小节中的连续空行须逐字节保留（SC-WN-02 的纯文本无空行）。
+ * 输入：【文件】纯文本小节正文含连续三个换行（两个空行）；【界面】重试推送触发自动同步。
+ * 预期：ASC whatsNew 与小节正文逐字节一致，空行数量不变、不被压缩。
+ * 单号：REQ-20261001-002（SPEC-02 补充口径 / SPEC-01 透传）。
+ */
+test('SC-WN-10 纯文本连续空行逐字节透传不被压缩', async function test_SC_WN_10_纯文本连续空行逐字节透传不被压缩(t) {
+  // 输入：无 Markdown 构造、正文含连续空行的纯文本小节
+  const changelog = '# 更新日志\n\n## 1.2.3\n\n段落一结束。\n\n\n段落二开始。\n';
+  const expected = '段落一结束。\n\n\n段落二开始。';
+  const { f, asc } = await f_openBetaWithChangelog(t, { changelog });
+  await f.page.locator('[data-beta-push]').click();
+  const read = () => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).beta;
+  // 预期 1：同步成功落账
+  await expect.poll(() => read().infoSync?.state, { message: "SC-WN-10 同步成功落账：() => read().infoSync?.state" }).toBe('synced');
+  // 预期 2：连续空行逐字节保留（空行压缩只作用于转换后文本，不影响纯文本透传）
+  assert.equal(asc.localizations()[0].attributes.whatsNew, expected, '纯文本的连续空行应逐字节透传、不被压缩');
+});
+
+/**
+ * 场景：截断下边界——转换后文本恰为 4000 字符时不截断、不追加省略号（SC-WN-04 只覆盖超限侧，
+ * 「恰好等于上限不截断」的边界未走到）。
+ * 输入：【文件】CHANGELOG 小节为 **稳定性**修复： + 3994 个 A（转换后恰 4000 字符）；【界面】重试推送。
+ * 预期：ASC whatsNew 长度恰 4000、以 A 结尾、不含省略号、无 ** 残留。
+ * 单号：REQ-20261001-002（SPEC-03 边界）。
+ */
+test('SC-WN-11 转换后恰 4000 字符不截断无省略号', async function test_SC_WN_11_转换后恰_4000_字符不截断无省略号(t) {
+  // 输入：转换后恰 4000 字符（稳定性修复： 6 字符 + 3994 个 A）
+  const changelog = `## 1.2.3\n\n**稳定性**修复：${'A'.repeat(3994)}\n`;
+  const { f, asc } = await f_openBetaWithChangelog(t, { changelog });
+  await f.page.locator('[data-beta-push]').click();
+  const read = () => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).beta;
+  // 预期 1：同步成功落账
+  await expect.poll(() => read().infoSync?.state, { message: "SC-WN-11 同步成功落账：() => read().infoSync?.state" }).toBe('synced');
+  // 预期 2：恰好等于上限时不截断——长度 4000、不以 … 结尾、内容为转换后文本
+  const whatsNew = asc.localizations()[0].attributes.whatsNew;
+  assert.equal(whatsNew.length, 4000, '恰 4000 字符应原样发送（长度不变）');
+  assert.ok(!whatsNew.endsWith('…'), '恰 4000 字符不应追加省略号');
+  assert.ok(whatsNew.startsWith('稳定性修复：'), '发送前应完成转换（无 ** 残留的开头）');
+  assert.ok(whatsNew.endsWith('A'), '末字符应原样保留（不因省略号挤占）');
+});
+
 /**
  * 场景：手动「重试同步」同样发送转换后文本——同步失败的 testing 态经界面重试入口重发，
  * 与自动同步同一条链路、同一转换口径。
