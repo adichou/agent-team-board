@@ -718,3 +718,106 @@ test('4.4 没有用例引用仍按原样报且不重复报', async function test
   assert.doesNotMatch(text, /规格 SPEC-03 没有专用用例/, '没有引用的条目不得叠加报「没有专用用例」');
   assert.doesNotMatch(text, /规格 SPEC-0[12] /, '不应把说明块齐全的规格列为问题');
 });
+
+/**
+ * 场景：1.6 说明块写成四级标题（#### SC-xx）不算用例说明块（对应规格 1 的「五级标题」口径）。
+ * 输入：【文件】SPEC-01 条目只有引用块，把说明块写成 `#### SC-09 …` 四级标题。
+ * 【命令】claim 后 atb report --dry-run。
+ * 预期：四级标题不构成 `##### SC-数字` 说明块，仍判「没有专用用例」并拦下。
+ * 单号：REQ-20260916-008。
+ */
+test('1.6 四级标题的 SC 块不算用例说明块仍拦下', async function testFourLevelScHeadingNotCounted(t) {
+  const { agent } = f_worldD(t, {
+    readme: f_readmeOf([f_SPECS[0]]),
+    cases: f_casesDoc([`### SPEC-01 ${f_SPECS[0][1]}\n\n${f_SPECS[0][1]}\n\n#### SC-09 保存后重新打开仍为新值\n\n保存草稿后重新打开应读到相同内容。\n\n${f_REF}\n`]),
+  });
+  await f_claimD(agent);
+  const dry = await agent.run(['report', f_ID_D, '--dry-run']);
+  const text = dry.out + dry.err;
+  assert.notEqual(dry.code, 0, '四级标题的 SC 块不构成五级说明块，必须拦下');
+  assert.match(text, /规格 SPEC-01 没有专用用例/, '应判「没有专用用例」并写明规格编号');
+  assert.match(text, /豁免专用用例：理由/, '应提示豁免的标准形态');
+});
+
+/**
+ * 场景：1.7 标题不以「SC-数字」开头（如「说明块 SC-09」）不算用例说明块（对应规格 1 的 SC 编号口径）。
+ * 输入：【文件】SPEC-01 条目只有引用块，写了一个 `##### 说明块 SC-09 …` 五级标题（SC 前有前缀文字）。
+ * 【命令】claim 后 atb report --dry-run。
+ * 预期：标题不以 SC-数字开头不算说明块，仍判「没有专用用例」并拦下。
+ * 单号：REQ-20260916-008。
+ */
+test('1.7 SC 前有前缀文字的标题不算用例说明块仍拦下', async function testNonNumericScHeadingNotCounted(t) {
+  const { agent } = f_worldD(t, {
+    readme: f_readmeOf([f_SPECS[0]]),
+    cases: f_casesDoc([`### SPEC-01 ${f_SPECS[0][1]}\n\n${f_SPECS[0][1]}\n\n##### 说明块 SC-09 保存后重新打开仍为新值\n\n保存草稿后重新打开应读到相同内容。\n\n${f_REF}\n`]),
+  });
+  await f_claimD(agent);
+  const dry = await agent.run(['report', f_ID_D, '--dry-run']);
+  const text = dry.out + dry.err;
+  assert.notEqual(dry.code, 0, '不以 SC-数字开头的五级标题不算说明块，必须拦下');
+  assert.match(text, /规格 SPEC-01 没有专用用例/, '应判「没有专用用例」并写明规格编号');
+});
+
+/**
+ * 场景：1.8 说明块写在下一个规格条目开始之后（超出本条目范围）不能替前一条目豁免（对应规格 1 的条目范围口径）。
+ * 输入：【文件】SPEC-01 条目只有引用块；给 SPEC-01 补的 `##### SC-01 …` 说明块误写在 `### SPEC-02` 标题之后
+ *（落在 SPEC-02 的条目范围内），SPEC-02 自己另有 SC-09 说明块与引用块。
+ * 【命令】claim 后 atb report --dry-run。
+ * 预期：SPEC-01 仍判「没有专用用例」并拦下；SPEC-02 不受牵连、不列为问题。
+ * 单号：REQ-20260916-008。
+ */
+test('1.8 说明块写在下一个条目范围里不算前一条目专用', async function testScBlockBeyondEntryRangeNotAttributed(t) {
+  const { agent } = f_worldD(t, {
+    readme: f_readmeOf([f_SPECS[0], f_SPECS[1]]),
+    cases: f_casesDoc([
+      `### SPEC-01 ${f_SPECS[0][1]}\n\n${f_SPECS[0][1]}\n\n${f_REF}\n`,
+      `### SPEC-02 ${f_SPECS[1][1]}\n\n${f_SPECS[1][1]}\n\n##### SC-01 误写在 SPEC-02 范围里的说明块\n\n保存草稿后重新打开应读到相同内容。\n\n##### SC-09 读取草稿的说明块\n\n读取草稿后内容一致。\n\n${f_REF}\n`,
+    ]),
+  });
+  await f_claimD(agent);
+  const dry = await agent.run(['report', f_ID_D, '--dry-run']);
+  const text = dry.out + dry.err;
+  assert.notEqual(dry.code, 0, '超出条目范围的说明块不能替前一条目豁免，必须拦下');
+  assert.match(text, /规格 SPEC-01 没有专用用例/, 'SPEC-01 应判「没有专用用例」');
+  assert.doesNotMatch(text, /规格 SPEC-02 没有专用用例/, '说明块落在 SPEC-02 范围内，SPEC-02 不应列为问题');
+});
+
+/**
+ * 场景：3.4 豁免行写在代码围栏内不算有效豁免（对应规格 3 的「条目正文里写一行」口径）。
+ * 输入：【文件】SPEC-01 条目只有引用块，豁免行写在普通 ``` 围栏内部而非条目正文。
+ * 【命令】claim 后 atb report --dry-run。
+ * 预期：围栏内容不算条目正文的豁免行，仍按未豁免拦下并提示标准形态。
+ * 单号：REQ-20260916-008。
+ */
+test('3.4 豁免行写在代码围栏内不算有效豁免仍拦下', async function testExemptLineInsideFenceNotCounted(t) {
+  const { agent } = f_worldD(t, {
+    readme: f_readmeOf([f_SPECS[0]]),
+    cases: f_casesDoc([`### SPEC-01 ${f_SPECS[0][1]}\n\n${f_SPECS[0][1]}\n\n\`\`\`\n豁免专用用例：围栏内的豁免行不是条目正文\n\`\`\`\n\n${f_REF}\n`]),
+  });
+  await f_claimD(agent);
+  const dry = await agent.run(['report', f_ID_D, '--dry-run']);
+  const text = dry.out + dry.err;
+  assert.notEqual(dry.code, 0, '围栏内的豁免行不构成有效豁免，必须拦下');
+  assert.match(text, /规格 SPEC-01 没有专用用例/, '应判「没有专用用例」并写明规格编号');
+  assert.match(text, /豁免专用用例：理由/, '应提示豁免的标准形态');
+});
+
+/**
+ * 场景：3.5 豁免行写在该条目的 #### 子小节里算「条目内」豁免（对应规格 3 的条目内口径的正向边界）。
+ * 输入：【文件】SPEC-01 条目只有引用块，有效豁免行写在 `#### 补充说明` 子小节内。
+ * 【命令】claim 后 atb report --dry-run。
+ * 预期：子小节属于条目范围内，豁免有效、放行并列出豁免编号。
+ * 单号：REQ-20260916-008。
+ */
+test('3.5 豁免行写在条目子小节内算条目内豁免放行', async function testExemptInSubsectionPasses(t) {
+  const { agent } = f_worldD(t, {
+    readme: f_readmeOf([f_SPECS[0]]),
+    cases: f_casesDoc([`### SPEC-01 ${f_SPECS[0][1]}\n\n${f_SPECS[0][1]}\n\n#### 补充说明\n\n${f_EXEMPT_OK}\n\n${f_REF}\n`]),
+  });
+  await f_claimD(agent);
+  const dry = await agent.run(['report', f_ID_D, '--dry-run']);
+  const text = dry.out + dry.err;
+  assert.equal(dry.code, 0, `子小节内的有效豁免行应放行：${text}`);
+  assert.match(text, /其中 SPEC-01 豁免专用用例/, '应列出豁免的规格编号');
+  assert.doesNotMatch(text, /没有专用用例/, '豁免后不得列为问题');
+});
