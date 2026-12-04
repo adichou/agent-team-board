@@ -56,6 +56,23 @@
 
 - 预期红灯：当前代码仍执行变异测试阶段，摘要追加「变异测试」行、账本带 mutation 字段。
 
+#### 补充流程（QA 头脑风暴）
+
+##### SC-MU-03 历史 mutation 账本字段不被改写
+
+- 对应规格：SPEC-01（头脑风暴：「历史运行已有的 mutation 记录不被改写、不追加新结论」的账本级校验；SC-MU-02 只验了界面）。
+- 前置数据：账本种子一条含完整 `mutation` 字段的历史运行；npm 替身返回通过 TAP。
+- 操作：触发新运行并等待终态 ok，再读账本核对历史运行字段。
+- 预期：历史运行 `mutation` 字段与种子内容深等（基线、逐用例结论、results 条数均不变），不被改写、不追加新结论。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronMutationLedgerUntouched"
+}
+```
+
 ### SPEC-02 历史变异记录只读保留
 
 规格全文（与 README 逐字一致）：**SPEC-02 历史变异记录只读保留**：前置环境：账本里存在带 `mutation` 字段的历史运行（本轮需求合入前生成）。操作：打开「全局」面板「定时测试结果」区，查看该历史运行的摘要卡与「查看输出」展开。预期结果：变异测试摘要行、明细（基线、断言成功用例、未真正执行用例、逐用例结论）与用例详情入口照常展示，内容与历史账本一致；只读——不新增、不重算、不据其提 Bug。新运行的卡片与展开不再出现任何变异测试内容。
@@ -120,6 +137,37 @@
 {
   "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
   "method": "testCronCoverageDropAlert"
+}
+```
+
+#### 补充流程（QA 头脑风暴）
+
+##### SC-CV-06 覆盖率高于基准时不算下降
+
+- 对应规格：SPEC-04（头脑风暴：上升分支，未低于基准即不告警）。
+- 前置数据：账本种子一条 ok 且 `coverage.branch = 70` 的历史运行；本次覆盖率 88.00%。
+- 操作：触发新运行。
+- 预期：账本 `alert = false`、`baseline = { runId: 'cr-seed-c', branch: 70 }`；摘要含「分支覆盖率 88.00%（基准 70.00%，未下降）」；界面无 `.cron-coverage-alert`。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronCoverageRiseNoAlert"
+}
+```
+
+##### SC-CV-07 覆盖率百分比保留两位小数落账
+
+- 对应规格：SPEC-03（头脑风暴：小数位舍入边界，报告给出三位小数 76.246）。
+- 前置数据：无历史运行；npm 替身返回覆盖率段分支列 76.246 的通过 TAP。
+- 预期：账本 `coverage.branch = 76.25`（保留两位）；摘要含「分支覆盖率 76.25%（暂无比较基准）」。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronCoverageRoundsTwoDecimals"
 }
 ```
 
@@ -206,6 +254,66 @@
 {
   "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
   "method": "testCronSlowCaseNone"
+}
+```
+
+#### 补充流程（QA 头脑风暴）
+
+##### SC-DU-03 恰好 2000ms 不算超时
+
+- 对应规格：SPEC-06（头脑风暴：严格大于 2000ms 的边界值，2000 恰好不告警）。
+- 前置数据：两条用例 duration_ms 2000 与 50。
+- 预期：`slowCases` 为空；摘要不含「用例耗时告警」；界面无 `.cron-slow-cases-alert`。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronSlowCaseExactBoundary"
+}
+```
+
+##### SC-DU-04 失败重跑通过后仍按首轮统计耗时
+
+- 对应规格：SPEC-06（头脑风暴：首轮有失败用例、失败用例经重跑通过后终态 ok；重跑轮次不重复计）。
+- 前置数据：npm 替身退出码 1，首轮 TAP 含一条 ok 慢用例（2600ms）与一条 not ok 用例（无耗时）；node 重跑替身返回该失败用例通过。
+- 预期：运行终态 ok 且摘要含「经重跑与预期红灯排除后无保留失败」；`slowCases` 仍按首轮输出统计为 `[{ name: 'SC-OK-16 首轮慢用例', durationMs: 2600 }]`；摘要含「用例耗时告警：1 条用例超过 2 秒」。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronSlowCaseWithRerunPass"
+}
+```
+
+##### SC-DU-05 失败用例自身超时也应计入耗时告警
+
+- 对应规格：SPEC-06（头脑风暴：not ok 用例同样「有任一用例严格大于 2000ms」；按规格每条用例都统计）。
+- 前置数据：npm 替身退出码 1，首轮 TAP 的 not ok 块带 duration_ms 3000；node 重跑替身返回该用例通过。
+- 预期：运行终态 ok 后 `slowCases` 含 `[{ name: 'SC-OK-19 失败且慢的用例', durationMs: 3000 }]`；摘要含「用例耗时告警：1 条用例超过 2 秒」。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronSlowCaseIncludesFailingCase"
+}
+```
+
+- 预期红灯（发现的问题）：实现 `f_parseCaseDurations` 只匹配 `ok` 行，not ok 用例的耗时被漏掉——红灯即如实记录。
+
+##### SC-DU-06 lint 失败测试未运行时不采集覆盖率与耗时
+
+- 对应规格：SPEC-05a / SPEC-06（头脑风暴：测试未运行时不统计、不告警）。
+- 前置数据：npm 替身退出码 1，stdout 仅 lint 报错文本（无 TAP 汇总、无用例行）。
+- 预期：运行按 lint 失败落账（failed）；账本无 `coverage` / `slowCases` 字段；摘要含「lint 失败，测试未运行」且不含「分支覆盖率」「用例耗时告警」。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
+  "method": "testCronNoStatsWhenLintFailed"
 }
 ```
 
