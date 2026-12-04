@@ -43,8 +43,25 @@ ok 1 - SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-04T19:59:00.634Z · /Users/adichou/Documents/src/agent-team-board · 20c2891f841451a8d6a0ca312ce98b17def53e1c · `node --test --test-name-pattern ^(?:SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并整组收口)$ scripts/tests/bin/tasks/cron-abort-group-kill-bug-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并整组收口
+````
+
+- 2026-12-04T19:59:01.280Z · /Users/adichou/Documents/src/agent-team-board · 20c2891f841451a8d6a0ca312ce98b17def53e1c · `node --test --test-name-pattern ^(?:SC-BUG6-03 服务关停后运行中的定时测试子进程应已结束)$ scripts/tests/bin/tasks/cron-shutdown-cleanup-bug-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG6-03 服务关停后运行中的定时测试子进程应已结束
+````
+
+- 2026-12-04T19:59:01.965Z · /Users/adichou/Documents/src/agent-team-board · 20c2891f841451a8d6a0ca312ce98b17def53e1c · `node --test --test-name-pattern ^(?:SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进程)$ scripts/tests/ui/tasks/cron-rerun-timeout-bug-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进程
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-006/1796414255056-b3fa5184`。
