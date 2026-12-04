@@ -45,8 +45,27 @@ ok 1 - SC-3.3 清理死链后看板首页与面板视图切换无未定义名字
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-04T01:12:25.182Z · /Users/adichou/Documents/src/agent-team-board · 26ebd0de9acbe22d21b37c4ed44825836f2398ea · `node --test --test-name-pattern ^(?:SC-1\.1 人为未定义名字让 lint 失败并指出文件与行号|SC-1\.2 全仓 lint 无错误无警告|SC-1\.3 npm test 经 pretest 先过 lint 门面|SC-2\.1 浏览器全局不误报且 scripts/web 零未定义名字|SC-2\.2 Node 全局不误报且 Node 侧源码零未定义名字|SC-3\.1 规则红态抓到 f_renderBanner 悬空引用|SC-3\.2 全源码扫描无指向已删除代码的引用|SC-4\.1 接线落在本仓库配置，工厂保持无 no-undef 接线|SC-4\.2 no-undef 无降级无忽略且受管面全在检查范围内)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1.1 人为未定义名字让 lint 失败并指出文件与行号
+ok 2 - SC-1.2 全仓 lint 无错误无警告
+ok 3 - SC-1.3 npm test 经 pretest 先过 lint 门面
+ok 4 - SC-2.1 浏览器全局不误报且 scripts/web 零未定义名字
+ok 5 - SC-2.2 Node 全局不误报且 Node 侧源码零未定义名字
+ok 6 - SC-3.1 规则红态抓到 f_renderBanner 悬空引用
+ok 7 - SC-3.2 全源码扫描无指向已删除代码的引用
+ok 8 - SC-4.1 接线落在本仓库配置，工厂保持无 no-undef 接线
+ok 9 - SC-4.2 no-undef 无降级无忽略且受管面全在检查范围内
+````
+
+- 2026-12-04T01:13:33.004Z · /Users/adichou/Documents/src/agent-team-board · 26ebd0de9acbe22d21b37c4ed44825836f2398ea · `node --test --test-name-pattern ^(?:SC-3\.3 清理死链后看板首页与面板视图切换无未定义名字报错)$ scripts/tests/ui/board/no-undef-cleanup-board-req-20261203-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-3.3 清理死链后看板首页与面板视图切换无未定义名字报错
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261203-002/1796346621874-9171d5f3`。
