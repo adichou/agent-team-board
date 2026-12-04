@@ -407,6 +407,171 @@ test('发布检查对无 package.json 项目放行', async function testPrecheck
   assert.equal(observed.startRequests, 0, '检查通过不得自动发布');
 });
 
+// 装配：发布检查夹具（main 清单为原始文本变体）——九份发布文档与给定 package.json 原文
+// 真实提交进 main，dev 指向同一提交；其余装配与 f_openPublishFixture 相同。
+async function f_openPublishFixtureWithRawManifest(t, { packageJsonText }) {
+  const files = Object.fromEntries(f_DOC_NAMES.map(name => [name, createHash('sha256').update(`# ${name}\n`).digest('hex')]));
+  const reviewed = Object.fromEntries(Object.entries(files).map(([name, hash]) => [name, { hash, at: '2026-11-16T00:00:00.000Z' }]));
+  const version = { ...i_VERSION, version: '1.2.3', name: '发布版', status: 'merged', items: [{ itemId: 'REQ-20261116-003', commits: ['01'.repeat(20)] }], review: { files: reviewed }, docs: { commitHash: '01'.repeat(20), files, scopeFp: 'test-scope', scopeStale: false } };
+  const f = await i_openBuild(t, { git: false, versions: [version], seed(fs) {
+    for (const name of f_DOC_NAMES) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, `# ${name}\n`);
+    fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, packageJsonText);
+  }, async setup(env) {
+    assert.equal(env.git.i_run(['init', '-b', 'main']).status, 0, '夹具应初始化实际 main 分支');
+    assert.equal(env.git.i_run(['add', '--', ...f_DOC_NAMES, 'package.json']).status, 0, '夹具文件应实际暂存');
+    assert.equal(env.git.i_run(['commit', '-m', 'feat: 发布条目 REQ-20261116-003']).status, 0, '夹具应实际提交');
+    const hash = env.git.i_log()[0].hash;
+    assert.equal(env.git.i_run(['branch', 'dev', hash]).status, 0, 'dev 应指向实际提交');
+    assert.equal(env.git.i_run(['switch', 'dev']).status, 0, '夹具应在 dev 分支');
+    const record = JSON.parse(env.fs.readTextFile(i_versionFile(i_VERSION.id)));
+    for (const item of record.items) item.commits = item.commits.map(value => value === '01'.repeat(20) ? hash : value);
+    if (record.docs.commitHash === '01'.repeat(20)) record.docs.commitHash = hash;
+    env.fs.writeTextFile(i_versionFile(i_VERSION.id), JSON.stringify(record));
+  } });
+  await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
+  await f.page.locator('[data-step="release"]').click();
+  await expect(f.page.locator('[data-rel-publish]'), '发布步骤应提供「发布」入口').toBeVisible();
+  return f;
+}
+
+/** 场景：一次提交同时给 dependencies 与 devDependencies 引入两个 file:/link: 本地依赖，用户在页面合并该版本。
+ * 输入：【文件】main 基线干净清单与 dev 条目提交（两个分组各带一个本地依赖）；【界面】确认合并。
+ * 预期：合并被拒，拒绝信息把多项检出全列（每个都含分组/包名/原始 spec），指引仍然完整；main 原样。
+ * 单号：REQ-20261116-003。 */
+test('多项本地依赖同时检出时合并拒绝信息全列', async function testMergeRejectListsAllLocalDepsWhenMultipleFound(t) {
+  const mainManifest = { name: '联调示例', version: '0.1.0', private: true, dependencies: { 'left-pad': '1.3.0' } };
+  const { f, baselineSha, baselineManifest } = await f_openMergeFixture(t, {
+    mainManifest,
+    mutateDev() {
+      const manifest = JSON.parse(liteFs.readFileSync(`${i_PROJECT_ROOT}/package.json`, 'utf8'));
+      manifest.dependencies[f_LOCAL_PACKAGE] = f_LOCAL_SPEC;
+      manifest.devDependencies = { 'litenvi-node': f_LINK_SPEC };
+      liteFs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+    },
+  });
+  // 输入：页面确认合并。
+  const observed = await f_runMerge(f);
+  // 预期 1：版本落 failed。
+  assert.equal(observed.saved.status, 'failed', '多项本地依赖的合并应被拒绝（版本 failed）');
+  // 预期 2：两个检出项都出现在拒绝信息里，各自带分组/包名/原始 spec（多项全列，不省略）。
+  assert.ok(observed.error.includes(`dependencies/${f_LOCAL_PACKAGE}`) && observed.error.includes(f_LOCAL_SPEC), `拒绝信息应列出第一项检出：${observed.error}`);
+  assert.ok(observed.error.includes(`devDependencies/litenvi-node`) && observed.error.includes(f_LINK_SPEC), `拒绝信息应列出第二项检出：${observed.error}`);
+  // 预期 3：多项检出时指引仍完整（替换、条目编号、重新添加三要点）。
+  assert.match(observed.error, /正式版本|精确版本/, '拒绝信息应给出替换为正式版本的指引');
+  assert.match(observed.error, /条目编号/, '拒绝信息应提示提交主题带条目编号');
+  assert.match(observed.error, /重新添加/, '拒绝信息应提示重新添加条目后再重试');
+  // 预期 4：独立事实——main 头与清单原样。
+  assert.equal(observed.mainSha, baselineSha, '被拒合并不得移动 main 分支头');
+  assert.deepEqual(observed.mainManifest, baselineManifest, '被拒合并不得改动 main 的 package.json');
+});
+
+/** 场景：合并被本地依赖拦截后，用户只做了第①步（dev 替换并提交），没有在版本计划重新关联条目
+ * 就点「重试挑选合并」。
+ * 输入：同 SC-01 夹具；【界面】确认合并被拒 → dev 追加替换提交（主题末尾带单号）→ 不重新关联直接重试。
+ * 预期：重试再次被拒（重试只重放版本计划当前关联的首段旧提交，这是预期行为不是误拦）；
+ * main 头与清单仍原样，版本计划关联集不变（未把替换提交悄悄带上），版本仍为 failed 可继续照指引恢复。
+ * 单号：REQ-20261116-003。 */
+test('未重新关联条目就重试合并会按守护再次被拒', async function testRetryWithoutReassociationIsRejectedAgainByDesign(t) {
+  const mainManifest = { name: '联调示例', version: '0.1.0', private: true, dependencies: { 'left-pad': '1.3.0' } };
+  const { f, itemId, commit, baselineSha, baselineManifest } = await f_openMergeFixture(t, {
+    mainManifest,
+    mutateDev() {
+      const manifest = JSON.parse(liteFs.readFileSync(`${i_PROJECT_ROOT}/package.json`, 'utf8'));
+      manifest.dependencies[f_LOCAL_PACKAGE] = f_LOCAL_SPEC;
+      liteFs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+    },
+  });
+  // 第一段：引入本地依赖的合并应被拒。
+  const first = await f_runMerge(f);
+  assert.equal(first.saved.status, 'failed', '第一段（本地依赖）应被拦截');
+  // 输入：dev 上替换为精确正式版本并提交（主题末尾带单号），但不做「移出 → 重新添加」。
+  const fixed = JSON.parse(liteFs.readFileSync(`${i_PROJECT_ROOT}/package.json`, 'utf8'));
+  fixed.dependencies[f_LOCAL_PACKAGE] = f_EXACT_VERSION;
+  liteFs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, `${JSON.stringify(fixed, null, 2)}\n`);
+  f_git(['add', '--', 'package.json']);
+  f_git(['commit', '-m', `fix: 本地依赖替换为正式版本 ${itemId}`]);
+  // 第二段：不重新关联直接重试。
+  const second = await f_runMerge(f);
+  // 预期 1：重试仍被拒（重放的是不含替换提交的旧提交集）。
+  assert.equal(second.saved.status, 'failed', '未重新关联就重试应按守护再次被拒（预期行为，非误拦）');
+  // 预期 2：独立事实——main 头与清单仍原样，替换提交未被重放进 main。
+  assert.equal(second.mainSha, baselineSha, '再次被拒后 main 头不得移动');
+  assert.deepEqual(second.mainManifest, baselineManifest, '再次被拒后 main 清单不得改动');
+  // 预期 3：版本计划关联集不变（不把替换提交悄悄带上），版本保持 failed 可继续照指引恢复。
+  const saved = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
+  assert.deepEqual(saved.items[0].commits, [commit], '重试不得静默改写版本计划的关联提交集');
+  assert.equal(saved.status, 'failed', '再次被拒后版本应保持 failed（可继续按指引恢复）');
+});
+
+/** 场景：main 已漏入本地依赖（历史污染）导致合并被拒，用户在 dev 提交替换清单的提交（主题末尾
+ * 带单号），在版本计划重新关联条目后重试，main 自愈为干净清单。
+ * 输入：【文件】main 基线清单带 file: 依赖；dev 首段提交只改功能文件，替换段提交改清单为精确版本；
+ * 【界面】确认合并被拒 → 移出条目 → 重新添加（自动关联两段提交）→ 重试挑选合并。
+ * 预期：第一段因既有污染被拒；重试成功，main 清单落精确版本、四分组无本地协议，main 头前进。
+ * 单号：REQ-20261116-003。 */
+test('替换既有污染并重新关联后重试合并使 main 自愈', async function testSelfHealExistingPollutionReplaceReassociateRetryMerges(t) {
+  const mainManifest = { name: '联调示例', version: '0.1.0', private: true, dependencies: { [f_LOCAL_PACKAGE]: f_LOCAL_SPEC } };
+  const { f, itemId, commit, baselineSha } = await f_openMergeFixture(t, {
+    mainManifest,
+    mutateDev() {
+      liteFs.writeFileSync(`${i_PROJECT_ROOT}/feature.txt`, '与清单无关的新功能\n');
+    },
+  });
+  // 第一段：main 既有污染导致无关合并被拒。
+  const first = await f_runMerge(f);
+  assert.equal(first.saved.status, 'failed', 'main 既有污染时应拒绝合并');
+  assert.equal(first.mainSha, baselineSha, '被拒后 main 头不得移动');
+  // 输入：dev 上替换既有污染为精确正式版本并提交（主题末尾带单号）。
+  const fixed = JSON.parse(liteFs.readFileSync(`${i_PROJECT_ROOT}/package.json`, 'utf8'));
+  fixed.dependencies[f_LOCAL_PACKAGE] = f_EXACT_VERSION;
+  liteFs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, `${JSON.stringify(fixed, null, 2)}\n`);
+  f_git(['add', '--', 'package.json']);
+  f_git(['commit', '-m', `fix: 既有本地依赖替换为正式版本 ${itemId}`]);
+  const fixedCommit = f_git(['rev-parse', 'HEAD']);
+  // 输入：页面重新关联——移出条目再重新添加。
+  await f.page.locator('[data-step="plan"]').click();
+  await f.page.locator(`[data-remove-item="${itemId}"]`).click();
+  await expect(f.page.locator(`[data-remove-item="${itemId}"]`), '移出后条目行应从版本计划消失').toHaveCount(0);
+  await f.page.locator('#bldAddItem').click();
+  await f.page.locator(`[data-pick="addPanel"][data-item="${itemId}"]`).check();
+  await expect(f.page.locator('.bld-assoc-head'), '重新加入应整组自动关联两段提交').toContainText('自动关联 2 个');
+  await f.page.locator('#bldAddSubmit').click();
+  await expect(f.page.locator('#bldAddSubmit'), '添加条目面板应关闭').toHaveCount(0);
+  // 第二段：重试合并。
+  const second = await f_runMerge(f);
+  // 预期 1：重试成功，条目记录合并时间。
+  assert.equal(second.saved.status, 'merged', '替换既有污染并重新关联后重试应合并成功');
+  assert.ok(second.saved.items[0].mergedAt, '成功合并的条目应记录合并时间');
+  // 预期 2：独立事实——main 清单自愈为精确版本、四分组无本地协议，main 头前进并落在版本快照。
+  assert.equal(second.mainManifest.dependencies[f_LOCAL_PACKAGE], f_EXACT_VERSION, 'main 清单应自愈为精确正式版本');
+  assert.deepEqual(f_scanLocalDeps(second.mainManifest), [], '自愈后 main 四个分组不得残留本地依赖');
+  assert.equal(second.saved.merge?.mainSha, second.mainSha, '版本快照应记录自愈后的 main 头');
+  assert.notEqual(second.mainSha, baselineSha, '自愈合并应前进 main 头');
+});
+
+/** 场景：main 引用上的 package.json 内容损坏（非法 JSON），用户执行发布检查。
+ * 输入：【文件】main 提交一份非法 JSON 的 package.json；【界面】点击发布执行检查。
+ * 预期：检查项「main 本地依赖」不通过（✕）且明细写明解析失败——损坏清单按安全侧不静默放行；
+ * 不读取发布计划、零发布；检查只读，main 上的损坏清单原样。
+ * 单号：REQ-20261116-003。 */
+test('main 清单损坏时发布检查不静默放行', async function testPrecheckFailsClosedWhenMainManifestIsBrokenJson(t) {
+  const f = await f_openPublishFixtureWithRawManifest(t, { packageJsonText: '{ "name": "broken", dependencies: { ' });
+  // 输入：点击发布（真实检查执行）。
+  const observed = await f_runPublishCheck(f);
+  // 预期 1：检查不通过，损坏清单不得静默按「无清单」或「干净清单」放行。
+  assert.match(observed.text, /检查未通过/, 'main 清单损坏时发布检查应不通过');
+  const row = observed.rows.find(candidate => candidate.includes('main 本地依赖'));
+  assert.ok(row, `检查结果应包含「main 本地依赖」项：${observed.rows.join(' | ')}`);
+  assert.ok(row.includes('✕'), `损坏清单的检查项应标记不通过：${row}`);
+  // 预期 2：明细如实写明解析失败（用户知道这项查到了什么）。
+  assert.match(row, /解析失败/, `检查项明细应写明清单解析失败：${row}`);
+  // 预期 3：不读取发布计划、不发布。
+  assert.equal(observed.gateRequests, 0, '预检未过不得读取计划或发布');
+  assert.equal(observed.startRequests, 0, '预检未过不得发布');
+  // 预期 4：独立事实——检查只读，main 上的损坏清单原样。
+  assert.match(f_git(['show', 'refs/heads/main:package.json']), /dependencies: \{/, '发布检查不得改动 main 清单');
+});
+
 /** 场景：main 清单已漏入本地依赖，用户照着发布检查弹窗的不通过明细自行恢复。
  * 输入：同 SC-09（main 基线 devDependencies 带 file: 依赖）；【界面】点击发布执行检查。
  * 预期：「main 本地依赖」✕ 行给出可直接照做的完整指引——替换为精确正式版本并提交（主题末尾带
