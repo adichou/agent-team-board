@@ -8,7 +8,7 @@
 
 ## 用例统计
 
-总数：6 条（C01～C06），全部已登记可执行测试文件与方法（scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs）。
+总数：9 条（C01～C09），全部已登记可执行测试文件与方法（scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs）。其中 C01～C06 来自开发阶段；C07～C09 为 QA 阶段对照规格与头脑风暴新增（见「QA 补充用例」组）。
 
 | 预期行为（README） | 用例编号 | 数量 |
 | --- | --- | --- |
@@ -16,10 +16,57 @@
 | EXPECT-02 清除终止标记后，派发与核对恢复正常 | C02、C03 | 2 |
 | EXPECT-03 没有可完善候选或未点「开始」时，保持终止语义 | C04、C05 | 2 |
 | EXPECT-04 在途运行回执不受影响（回归） | C06 | 1 |
+| QA 补充（循环重开、busy 优先级、残留 loop.json 恢复） | C07～C09 | 3 |
 
-用例影响：本轮全部为新增用例（Bug 新缺陷，此前没有本单相关用例）；无保留、修改或删除的既有用例。开发阶段 6 条已全部登记为可执行用例并通过（C01/C02/C03/C06 修复前红灯，C04/C05 写出即绿）。
+用例影响：开发阶段全部为新增用例（Bug 新缺陷，此前没有本单相关用例）；QA 阶段新增 C07～C09 三条（同样只增不改）；无保留、修改或删除的既有用例。开发阶段 6 条已全部登记为可执行用例并通过（C01/C02/C03/C06 修复前红灯，C04/C05 写出即绿）。
 
 ## 具体用例
+
+### QA 补充用例（头脑风暴，2026-12-04）
+
+QA 阶段对 C01～C06 做路径分支头脑风暴后新增三条：反复终止-再开循环（重复操作）、再开后在途达并行上限的 busy 分支（确认不再误报终止）、loop.json 被人工删改成残留终止标记后仍可恢复（README 提到的旧手工恢复路径）。
+
+##### C07 反复终止-再开循环每次都清除标记并恢复派发
+
+- 对应预期行为：EXPECT-01 / EXPECT-02 补充分支（重复操作路径）。
+- 前置条件：三条「已接受、未完善」条目；loop 已开轮并领取一条。
+- 操作步骤：面板终止 → 面板再开 → 再领取；随后连续两次接口终止（重复终止）→ 接口再开 → 再领取。
+- 预期结果：
+  - 每次再开返回 200，loop.json 的 aborted 回 false、abortedAt 移除且回到 { aborted, startedAt, version } 重置形态。
+  - 每次再开后 refine next 都能继续领取剩余已接受条目。
+  - 重复终止不报错，aborted 保持 true。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs","method":"testC07RepeatedAbortRestartCycles"}
+```
+
+##### C08 再开后在途达上限时领取报 busy 而非 aborted
+
+- 对应预期行为：EXPECT-02 补充分支（在途并行上限 3 与终止拦截的状态优先级）。
+- 前置条件：四条「已接受、未完善」条目；领满 3 条在途后终止，再点「开始」清除标记。
+- 操作步骤：再开后执行 refine next；refine check；任一在途回执后再领取第四条。
+- 预期结果：
+  - 再开后的领取返回 stop: busy（提示「在途已达 3」），不再返回 stop: aborted，不领取条目、不产生新运行记录。
+  - check 为 running、nextAction 为 needs_attention，不再提示人工终止。
+  - 首条在途回执后空出名额，可补领第四条。
+- 备注：busy 停止按 REQ-20260922-004 是预期调度态（exit 0 明确提示而非报错），用例按 JSON 输出核对 stop 字段。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs","method":"testC08BusyNotAbortedAfterRestart"}
+```
+
+##### C09 人工残留的部分 loop.json 再开仍能恢复
+
+- 对应预期行为：EXPECT-01 补充分支（README 提到的旧手工恢复路径：人工删改 runtime/refine/loop.json）。
+- 前置条件：两条「已接受、未完善」条目；loop 已终止；loop.json 被人工改写为只含 { version: 1, aborted: true } 的残留形态（无 abortedAt）。
+- 操作步骤：残留形态下点「开始」（POST /api/refine/create），随后 refine next、刷新面板。
+- 预期结果：
+  - 再开返回 200，loop.json 回到 { aborted: false, startedAt, version } 重置形态、不补写 abortedAt。
+  - refine next 能正常领取；面板不再显示「已终止」；未领取条目状态不被改动。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/refine-loop-reset-bug-20261204-002.test.mjs","method":"testC09PartialLoopFileRecoversOnRestart"}
+```
 
 ### EXPECT-01 终止后可以再点「开始」开新一轮，并清除终止标记
 
