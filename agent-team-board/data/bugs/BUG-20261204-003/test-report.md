@@ -39,8 +39,21 @@ ok 9 - C09 清除终止标记不改写任何在途运行
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-04T01:30:26.766Z · /Users/adichou/Documents/src/agent-team-board · b2c0abc1dc9e392b873c4fb93231dc3950545b00 · `node --test --test-name-pattern ^(?:C01 终止后点「开始」清除标记且 refine next 恢复领取|C02 命令行终止（atb refine abort）后同样可恢复|C03 连续两轮「终止 → 开始」均可恢复|C04 无候选时点「开始」报「当前没有可完善候选」且标记不被改写|C05 无候选报错后再来候选、点「开始」恢复正常领取|C06 清除后无在途：check 回 idle、nextAction 不再是终止 stop|C07 清除后重新领取产生在途：check 回 running|C08 终止后在途分析运行照常交回执并落账|C09 清除终止标记不改写任何在途运行)$ scripts/tests/ui/tasks/refine-loop-recovery-bug-20261204-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - C01 终止后点「开始」清除标记且 refine next 恢复领取
+ok 2 - C02 命令行终止（atb refine abort）后同样可恢复
+ok 3 - C03 连续两轮「终止 → 开始」均可恢复
+ok 4 - C04 无候选时点「开始」报「当前没有可完善候选」且标记不被改写
+ok 5 - C05 无候选报错后再来候选、点「开始」恢复正常领取
+ok 6 - C06 清除后无在途：check 回 idle、nextAction 不再是终止 stop
+ok 7 - C07 清除后重新领取产生在途：check 回 running
+ok 8 - C08 终止后在途分析运行照常交回执并落账
+ok 9 - C09 清除终止标记不改写任何在途运行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-003/1796347756923-65a5deea`。
