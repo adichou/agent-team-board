@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { ESLint } from 'eslint';
+import liteFs from 'litenvi-node/lite-fs.mjs';
 import config from '../../../eslint.config.mjs';
 import { createConfig as createFactoryConfig } from 'atb-eslint-plugin/config.mjs';
 
@@ -267,4 +268,196 @@ test('SC-4.2 no-undef 无降级无忽略且受管面全在检查范围内', asyn
     const effective = await eslint.calculateConfigForFile(file);
     assert.equal(f_ruleSeverity(effective.rules['no-undef']), 2, `${file} 仍应被 no-undef 检查（范围未缩水）`);
   }
+});
+
+// ---------- REQ-20261203-002 第二轮 QA 补充用例（只增不改） ----------
+// 头脑风暴补的路径分支：受管面覆盖（hooks/commands 通配、其余目录）、属性访问管辖边界、
+// 全局声明补采样（防声明缺口）、死链名字文本级残留、no-undef 豁免注释扫描。
+
+// 私有：递归收集非测试受管源码文件（scripts 根目录脚本、scripts/lib、scripts/web，
+// 排除 scripts/tests——测试文件里对死链名字的引用属用例证据，不算源码残留）。
+// 文件读取走 litenvi lite-fs 门面（默认透传原生，本组用例不装 mock）。
+function f_sourceFiles() {
+  const files = [];
+  const f_walk = dir => {
+    for (const entry of liteFs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) f_walk(full);
+      else if (/\.(mjs|js|cjs)$/.test(entry.name)) files.push(full);
+    }
+  };
+  f_walk(path.join(f_REPO, 'scripts'));
+  return files.filter(file => !file.startsWith(path.join(f_REPO, 'scripts/tests')));
+}
+
+// 私有：读取文本文件的门面薄封装（litenvi lite-fs 默认透传原生）。
+function f_readLines(file) {
+  return liteFs.readFileSync(file, 'utf8').split('\n');
+}
+
+/** 场景：SC-1.4 全受管面探针逐一报 no-undef——SC-1.1 只验了 scripts/lib 一个目录，
+ * 本例把同一探针挂到 scripts 根目录脚本、scripts/tests、scripts/web（浏览器分片）、
+ * hooks/、commands/（当前无 JS，验证目录通配对未来脚本的接线承诺）逐一检查。
+ * 输入：一行引用确定不存在名字的探针代码（不落盘，经 lintText 逐面检查）。
+ * 预期：六个受管面全部触发 no-undef 且为 error 级、行号正确——无任何面漏检。
+ * 单号：REQ-20261203-002 */
+test('SC-1.4 全受管面探针逐一报 no-undef（含 hooks/commands 通配）', async function test_SC_1_4_全受管面探针逐一报no_undef() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const surfaces = [
+    'scripts/lint-probe-root.mjs',
+    'scripts/lib/no-undef-probe-fixture.mjs',
+    'scripts/tests/lint-probe-tests.mjs',
+    'scripts/web/lint-probe.js',
+    'hooks/lint-probe.js',
+    'commands/lint-probe.js',
+  ];
+  const summary = [];
+  for (const rel of surfaces) {
+    const row = (await eslint.lintText('const lintProbeUndefinedName = f_lintProbeNoSuchName();\n', { filePath: path.join(f_REPO, rel) }))[0];
+    const hit = row.messages.find(message => message.ruleId === 'no-undef');
+    summary.push([rel, hit ? [hit.severity, hit.line, hit.message] : null]);
+    assert.ok(hit, `${rel} 的悬空名字探针应触发 no-undef（受管面覆盖）`);
+    assert.equal(hit.severity, 2, `${rel} 探针应为 error 级（npm run lint 由此失败）`);
+    assert.equal(hit.line, 1, `${rel} 探针诊断应落在出错行`);
+    assert.ok(hit.message.includes('f_lintProbeNoSuchName') && hit.message.includes('is not defined'), `${rel} 报错应含名字与「is not defined」字样`);
+  }
+  assert.equal(summary.length, surfaces.length, '每个受管面都应各得一条诊断（无面漏检）');
+  const nodeBlock = config.find(item => item.rules?.['no-undef'] && Array.isArray(item.files)
+    && item.files.some(glob => ['hooks/**', 'commands/**'].includes(String(glob))));
+  assert.equal(nodeBlock?.rules['no-undef'], 'error', 'Node 分片应对 hooks/commands 通配接线 no-undef error（SC-1.4 配置证据）');
+});
+
+/** 场景：SC-1.5 属性访问不在管辖内而裸名必报——no-undef 只管「裸名字未定义」，
+ * 属性链（如 window.ATBActions.files，键缺失属运行期问题）不得误报，同一片段里的
+ * 裸悬空名字不得因属性访问在场而逃逸。
+ * 输入：属性访问与裸悬空名混排的探针片段（挂 scripts/web 路径检查）。
+ * 预期：诊断恰好一条、落在裸名行，属性访问行零诊断。
+ * 单号：REQ-20261203-002 */
+test('SC-1.5 属性访问不报而裸名必报', async function test_SC_1_5_属性访问不报而裸名必报() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const probe = [
+    'window.ATBActions.files = 1;',
+    'const lintProbeBareName = f_lintProbeBareGhost();',
+    '',
+  ].join('\n');
+  const row = (await eslint.lintText(probe, { filePath: path.join(f_REPO, 'scripts/web/app.js') }))[0];
+  const hits = row.messages.filter(message => message.ruleId === 'no-undef');
+  assert.deepEqual(hits.map(message => [message.line, message.severity, message.message]),
+    [[2, 2, "'f_lintProbeBareGhost' is not defined."]], '属性访问行不得误报；裸悬空名行必须以 error 报出');
+  const block = config.find(item => item.rules?.['no-undef']);
+  assert.equal(block?.rules['no-undef'], 'error', '管辖边界核验以本仓库 no-undef 接线为依据（SC-1.5 配置证据）');
+});
+
+/** 场景：SC-2.3 Node 与浏览器全局补采样零误报——SC-2.1/SC-2.2 只抽了 README 列名的
+ * 代表全局，本例对既有真实用法中存在但未抽样的全局补采样：Node 侧 structuredClone、
+ * queueMicrotask、TextEncoder、URLSearchParams、Intl、WebAssembly、globalThis、crypto；
+ * 浏览器侧 alert、localStorage、history、requestAnimationFrame、ResizeObserver、
+ * MutationObserver、getComputedStyle、addEventListener、Headers、performance、navigator。
+ * 声明缺口会让这些真实用法被误报——探针零诊断即声明无缺口。
+ * 输入：两组补采样全局探针片段（经 lintText 分别挂 Node 与浏览器路径检查）。
+ * 预期：两组探针零 no-undef 诊断。
+ * 单号：REQ-20261203-002 */
+test('SC-2.3 Node 与浏览器全局补采样零误报', async function test_SC_2_3_Node与浏览器全局补采样零误报() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const nodeProbe = [
+    'const clone = structuredClone({ a: 1 });',
+    'queueMicrotask(() => {});',
+    'const bytes = new TextEncoder().encode("a");',
+    'const params = new URLSearchParams("a=1");',
+    'const fmt = new Intl.NumberFormat();',
+    'void WebAssembly; void globalThis; void crypto.randomUUID?.(); void clone; void bytes; void params; void fmt;',
+    '',
+  ].join('\n');
+  const nodeRow = (await eslint.lintText(nodeProbe, { filePath: path.join(f_REPO, 'scripts/lib/no-undef-probe-fixture.mjs') }))[0];
+  const nodeHits = nodeRow.messages.filter(message => message.ruleId === 'no-undef')
+    .map(message => `${message.line}:${message.message}`);
+  assert.deepEqual(nodeHits, [], `Node 补采样全局不得被误报：${JSON.stringify(nodeHits)}`);
+  const webProbe = [
+    'alert(1);',
+    "localStorage.getItem('a');",
+    'history.back();',
+    'requestAnimationFrame(() => {});',
+    'new ResizeObserver(() => {});',
+    'new MutationObserver(() => {});',
+    'getComputedStyle(document.body);',
+    "addEventListener('click', () => {});",
+    'new Headers();',
+    'void performance.now(); void navigator.userAgent;',
+    '',
+  ].join('\n');
+  const webRow = (await eslint.lintText(webProbe, { filePath: path.join(f_REPO, 'scripts/web/app.js') }))[0];
+  const webHits = webRow.messages.filter(message => message.ruleId === 'no-undef')
+    .map(message => `${message.line}:${message.message}`);
+  assert.deepEqual(webHits, [], `浏览器补采样全局不得被误报：${JSON.stringify(webHits)}`);
+  const browserBlock = config.find(item => item.rules?.['no-undef'] && Array.isArray(item.files)
+    && item.files.some(glob => String(glob).startsWith('scripts/web')));
+  for (const name of ['structuredClone', 'queueMicrotask', 'TextEncoder', 'URLSearchParams', 'Intl', 'WebAssembly', 'crypto']) {
+    const nodeBlock = config.find(item => item.rules?.['no-undef'] && Array.isArray(item.files)
+      && item.files.some(glob => String(glob).startsWith('scripts/lib')));
+    assert.ok(name in nodeBlock.languageOptions.globals, `Node 分片应声明补采样全局 ${name}`);
+  }
+  for (const name of ['alert', 'localStorage', 'history', 'requestAnimationFrame', 'ResizeObserver', 'MutationObserver', 'getComputedStyle', 'addEventListener', 'Headers', 'performance', 'navigator']) {
+    assert.ok(name in browserBlock.languageOptions.globals, `浏览器分片应声明补采样全局 ${name}`);
+  }
+});
+
+/** 场景：SC-3.4 死链名字在非测试源码零文本残留——SC-3.2 经引擎全量扫描，但引擎对
+ * 「解构后成 undefined 值」等形态不报（no-undef 管不到），本例按收口核验同口径做
+ * 文本级检索：f_renderBanner 与同链清理的 scrollLastLayer、showFile、
+ * fileInteractionActions、ATBActions.files 在非测试源码（scripts 根、scripts/lib、
+ * scripts/web）零残留。
+ * 输入：非测试受管源码全文逐行文本。
+ * 预期：五个死链名字零命中（测试文件里的用例证据引用不在检索面内）。
+ * 单号：REQ-20261203-002 */
+test('SC-3.4 死链名字在非测试源码零文本残留', function test_SC_3_4_死链名字在非测试源码零文本残留(t) {
+  // 文件读取经 litenvi lite-fs 门面：仓库根整域声明 exclude（透传原生），用例内装配并清理
+  liteFs.t_mock({ exclude: [f_REPO] });
+  t.after(() => liteFs.t_unmock());
+  const deadNames = ['f_renderBanner', 'scrollLastLayer', 'showFile', 'fileInteractionActions', 'ATBActions.files'];
+  const hits = [];
+  for (const file of f_sourceFiles()) {
+    f_readLines(file).forEach((line, index) => {
+      for (const name of deadNames) {
+        if (line.includes(name)) hits.push(`${path.relative(f_REPO, file)}:${index + 1} ${name}`);
+      }
+    });
+  }
+  assert.deepEqual(hits, [], `清理过的死链名字不得在源码残留：${JSON.stringify(hits)}`);
+  const block = config.find(item => item.rules?.['no-undef']);
+  assert.equal(block?.rules['no-undef'], 'error', '残留检索核验以本仓库 no-undef 接线为依据（SC-3.4 配置证据）');
+});
+
+/** 场景：SC-4.3 受管源码无 no-undef 豁免注释——SPEC-02/SPEC-04 硬约束「不得以
+ * eslint-disable 换取通过」，SC-4.2 只核配置数组，引擎不会报豁免注释本身，本例对
+ * 全部受管源码（含测试）做文本级扫描，任何针对 no-undef 的 eslint-disable 都算违例。
+ * 输入：全部受管 JS 源码的逐行文本。
+ * 预期：零条针对 no-undef 的豁免注释（其他规则的既有豁免不受影响）。
+ * 单号：REQ-20261203-002 */
+test('SC-4.3 受管源码无 no-undef 豁免注释', function test_SC_4_3_受管源码无no_undef豁免注释(t) {
+  // 文件读取经 litenvi lite-fs 门面：仓库根整域声明 exclude（透传原生），用例内装配并清理
+  liteFs.t_mock({ exclude: [f_REPO] });
+  t.after(() => liteFs.t_unmock());
+  const files = [...f_sourceFiles(), ...(() => {
+    const files = [];
+    const f_walk = dir => {
+      for (const entry of liteFs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) f_walk(full);
+        else if (/\.(mjs|js|cjs)$/.test(entry.name)) files.push(full);
+      }
+    };
+    f_walk(path.join(f_REPO, 'scripts/tests'));
+    return files;
+  })()];
+  const hits = [];
+  for (const file of files) {
+    f_readLines(file).forEach((line, index) => {
+      if (/eslint-disable[^*\n]*\bno-undef\b/.test(line)) {
+        hits.push(`${path.relative(f_REPO, file)}:${index + 1} ${line.trim()}`);
+      }
+    });
+  }
+  assert.deepEqual(hits, [], `不得出现针对 no-undef 的 eslint-disable 豁免：${JSON.stringify(hits)}`);
+  const block = config.find(item => item.rules?.['no-undef']);
+  assert.equal(block?.rules['no-undef'], 'error', '豁免扫描核验以 no-undef 保持 error 为依据（SC-4.3 配置证据）');
 });
