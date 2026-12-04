@@ -494,3 +494,208 @@ test('SC-SKILL-07 原文已变化时暂停应用', async function test_SC_SKILL_
   await expect(f.page.locator('#bldDocLangs'), "回到文档与翻译：#bldDocLangs").toBeAttached();
   assert.match(await f_cards(f.page).nth(0).innerText(), /过期/, '原文变化的建议应标为过期');
 });
+
+/**
+ * 场景：回执时省略 --orig 或 --new（缺失类也不可省略）、--new 只有空白、过时类给空原文——都被拒绝且不写入任何建议；
+ * 核对未收尾时决断接口也被拒绝。
+ * 输入：【Agent】启动核对后分别用缺 --orig、缺 --new、空 --new、过时空 --orig 四种非法参数回执；
+ * 【接口】在运行进行中直接 POST /api/build/docs-skills/decision。
+ * 预期：四种回执退出码非 0，原因分别点名 --orig / --new；页面上没有产生任何建议卡（已回执 0 条）；
+ * 进行中的决断接口返回 400 并说明未收尾。
+ * 单号：REQ-20261201-007 SPEC-03-1（缺 --orig / --new 补分支）、SPEC-04（未收尾不可决断）。
+ */
+test('SC-SKILL-08 缺失原文或替换文字的回执被拒', async function test_SC_SKILL_08_缺失原文或替换文字的回执被拒(t) {
+  // 输入：有技能且默认语言全审；Agent 启动核对（不回执、不收尾）
+  const f = await f_openSkillDocs(t);
+  await f_approve(f, f_DEFAULT_FILES);
+  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+  const { runId } = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
+  // 输入：过时类给空串 --orig
+  const emptyOrig = await agent.run(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '过时', '--at', '## 安装', '--orig', '', '--new', 'npm i demo']);
+  // 预期 1：过时类空原文被拒，原因点名 --orig
+  assert.notEqual(emptyOrig.code, 0, '过时类建议空 --orig 不应被回执');
+  assert.match(`${emptyOrig.out}${emptyOrig.err}`, /--orig/, '过时空原文的拒绝原因应指向 --orig');
+  // 输入：省略 --new
+  const noNew = await agent.run(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '过时', '--at', '## 安装', '--orig', f_ORIG]);
+  // 预期 2：缺 --new 被拒，原因点名 --new
+  assert.notEqual(noNew.code, 0, '省略 --new 不应被回执');
+  assert.match(`${noNew.out}${noNew.err}`, /--new/, '缺 --new 的拒绝原因应指向 --new');
+  // 输入：缺失类省略 --orig（缺失类 --orig 可为空串，但不可省略）
+  const noOrig = await agent.run(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '缺失', '--at', '## 上报', '--new', '补充说明']);
+  // 预期 3：缺失类省略 --orig 同样被拒
+  assert.notEqual(noOrig.code, 0, '缺失类省略 --orig 不应被回执');
+  assert.match(`${noOrig.out}${noOrig.err}`, /--orig/, '缺失类缺 --orig 的拒绝原因应指向 --orig');
+  // 输入：--new 只有空白字符
+  const blankNew = await agent.run(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '缺失', '--at', '## 上报', '--orig', '', '--new', '   ']);
+  // 预期 4：空白替换文字被拒，原因指向 --new
+  assert.notEqual(blankNew.code, 0, '空白的 --new 不应被回执');
+  assert.match(`${blankNew.out}${blankNew.err}`, /--new/, '空白 --new 的拒绝原因应指向 --new');
+  // 输入：刷新看清单
+  await f_reenter(f, i_VERSION.id, 'docs');
+  // 预期 5：非法回执都没有写入——仍显示进行中且已回执 0 条，没有任何建议卡
+  assert.match(await f_block(f.page).innerText(), /AI 技能核对进行中[\s\S]*已回执 0 条建议/, '非法回执不应产生建议（应显示已回执 0 条）');
+  assert.equal(await f_cards(f.page).count(), 0, '非法回执后不应出现建议卡');
+  // 输入：核对未收尾时直接调决断接口
+  const running = await f.page.evaluate(async (run) => fetch('/api/build/docs-skills/decision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'BLD-20261008-001', runId: run, file: 'skills/demo-skill/SKILL.md', idx: 0, decision: 'accepted' }) }).then(async (r) => ({ status: r.status, body: await r.json() })), runId);
+  // 预期 6：运行中决断返回 400 并说明未收尾
+  assert.equal(running.status, 400, `运行未收尾时决断应被拒绝（实际 ${running.status}：${JSON.stringify(running.body)}）`);
+  assert.match(String(running.body.error || ''), /未收尾/, '运行中决断的拒绝原因应说明未收尾');
+});
+
+/**
+ * 场景：核对中断后「文档合并」按中断门禁拦下；点「重试 AI 技能核对」开新一轮（旧建议与旧决断不带入），
+ * 新一轮收尾后合并不再被旧一轮的决断或中断拦住。
+ * 输入：【Agent】回执一条并 done；【界面】拒绝该建议；【Agent】再启动一轮并 fail；【界面】文档合并看按钮 →
+ * 文档与翻译点「重试 AI 文档核对」→ 看清单 → 文档合并看按钮；【Agent】新一轮直接 done。
+ * 预期：中断时合并按钮禁用且提示「AI 技能核对中断」；重试后出现提示词预览、块显示进行中、旧建议卡消失、
+ * 每行状态回到「未核对」；合并按钮提示变为「进行中」；新一轮收尾后按钮解锁（旧决断不带入）。
+ * 单号：REQ-20261201-007 SPEC-03-2（重试按钮与决断不带入补分支）、SPEC-07（中断门禁）。
+ */
+test('SC-SKILL-09 中断门禁与重试新一轮不带入旧决断', async function test_SC_SKILL_09_中断门禁与重试新一轮不带入旧决断(t) {
+  // 输入：可合并世界；文档提交；Agent 回执一条并收尾；人工拒绝
+  const f = await f_openMergeable(t);
+  await f_commitDocs(f);
+  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+  const { runId } = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
+  await agent.call(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '过时', '--at', '## 安装', '--orig', f_ORIG, '--new', 'npm i demo']);
+  await agent.call(['skillscheck', 'done', runId, '--summary', '发现 1 处问题']);
+  await f_reenter(f, i_VERSION.id, 'docs');
+  await f.page.locator(`[data-skc-reject="${f_MAIN}|0"]`).click();
+  await expect.poll(() => f_pending(f.page), { message: "旧一轮拒绝后待处理计数：() => f_pending(f.page)" }).toContain('待处理 0 项');
+  // 输入：第二轮被 Agent 中断
+  const again = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
+  await agent.call(['skillscheck', 'fail', again.runId, '--reason', '读取技能目录失败']);
+  await f_reenter(f, i_VERSION.id, 'docmerge');
+  const mergeBtn = f.page.locator('[data-docs-merge]');
+  // 预期 1：中断后合并按钮禁用，禁用原因说明中断
+  assert.equal(await mergeBtn.getAttribute('aria-disabled'), 'true', '上一轮核对中断时文档合并应禁用');
+  assert.match(await mergeBtn.getAttribute('title'), /AI 技能核对中断/, `禁用原因应为核对中断（实际：${await mergeBtn.getAttribute('title')}）`);
+  // 输入：回文档与翻译点「重试 AI 技能核对」
+  await f.page.locator('[data-step="docs"]').click();
+  await expect(f.page.locator('#bldDocLangs'), "回到文档与翻译：#bldDocLangs").toBeAttached();
+  await f.page.locator('[data-skc-retry]').click();
+  await expect(f_skillsBox(f), "重试后提示词展示框出现：f_skillsBox(f)").toBeAttached();
+  // 预期 2：新一轮进行中——旧建议卡消失，每行状态回到「未核对」，待处理计数清零
+  assert.match(await f_block(f.page).innerText(), /AI 技能核对进行中[\s\S]*已回执 0 条建议/, '重试后应显示新一轮进行中');
+  assert.equal(await f_cards(f.page).count(), 0, '新一轮不应带入上一轮的建议卡');
+  assert.deepEqual(await f_rowStates(f.page), ['未核对', '未核对', '未核对', '未核对'], '新一轮每行状态应回到「未核对」');
+  assert.match(await f_pending(f.page), /待处理 0 项/, '新一轮待处理计数应从零开始');
+  // 输入：取新一轮执行编号（来自页面提示词预览——Agent 实际可见的权威来源），Agent 随即收尾这轮空核对
+  const promptText = await f_skillsBox(f).inputValue();
+  const newRunId = (promptText.match(/skc-\d{8}-\d{6}-[0-9a-f]{4,}/) || [])[0];
+  assert.ok(newRunId, `重试提示词应带新一轮执行编号（实际：${promptText.split('\n').find((l) => l.includes('skc-')) || promptText.slice(0, 200)}）`);
+  // 输入：看合并按钮（新一轮仍在进行中）
+  await f.page.locator('[data-step="docmerge"]').click();
+  await expect(f.page.locator('[data-docs-merge]'), "重试后文档合并按钮就位：[data-docs-merge]").toBeAttached();
+  assert.match(await mergeBtn.getAttribute('title'), /AI 技能核对进行中/, `新一轮进行中禁用原因应变为进行中（实际：${await mergeBtn.getAttribute('title')}）`);
+  // 输入：Agent 收尾这轮空核对
+  await agent.call(['skillscheck', 'done', newRunId, '--summary', '未发现问题']);
+  await f_reenter(f, i_VERSION.id, 'docmerge');
+  // 预期 3：新一轮收尾后合并解锁——旧一轮的决断与中断都不带入
+  assert.notEqual(await mergeBtn.getAttribute('aria-disabled'), 'true', `新一轮收尾后文档合并应解锁（实际提示：${await mergeBtn.getAttribute('title')}）`);
+});
+
+/**
+ * 场景：原文片段在文件里出现不止一次时无法定位替换处——合并整批暂停，不写任何文件、不产生提交，建议标为过期。
+ * 输入：【文件】把 SKILL.md 改成原文出现两次；【Agent】回执一条该原文的过时建议并收尾；【界面】接受后点「文档合并入 main」。
+ * 预期：提示含「原文已变化」、目标文件与「重新核对」；SKILL.md 保持两处原文不被改写；dev / main 无技能文档提交；建议卡「过期」。
+ * 单号：REQ-20261201-007 SPEC-06-1（原文出现多次补分支）。
+ */
+test('SC-SKILL-10 原文片段出现多次时暂停应用', async function test_SC_SKILL_10_原文片段出现多次时暂停应用(t) {
+  // 输入：可合并世界；先人工把 SKILL.md 改成原文出现两次，再提交发布文档
+  const f = await f_openMergeable(t);
+  const edited = `# demo 技能\n\n## 安装\n\n${f_ORIG}\n\n## 校验\n\n${f_ORIG}\n`;
+  f.environment.fs.writeTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`, edited);
+  await f_commitDocs(f);
+  // 输入：Agent 回执一条以该原文为片段的建议并收尾
+  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+  const { runId } = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
+  await agent.call(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '过时', '--at', '## 安装', '--orig', f_ORIG, '--new', 'npm i demo']);
+  await agent.call(['skillscheck', 'done', runId, '--summary', '发现 1 处问题']);
+  await f_reenter(f, i_VERSION.id, 'docs');
+  await f.page.locator(`[data-skc-accept="${f_MAIN}|0"]`).click();
+  await expect.poll(() => f_pending(f.page), { message: "接受后待处理计数：() => f_pending(f.page)" }).toContain('待处理 0 项');
+  // 输入：执行文档合并
+  await f.page.locator('[data-step="docmerge"]').click();
+  await expect(f.page.locator('[data-docs-merge]'), "文档合并按钮就位：[data-docs-merge]").toBeAttached();
+  await f.page.locator('[data-docs-merge]').click();
+  await expect(f.page.locator('#toast'), "合并暂停提示：#toast").toContainText('原文已变化');
+  // 预期 1：提示点名目标文件并要求重新核对
+  assert.match(await f.page.locator('#toast').innerText(), new RegExp(f_MAIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '暂停提示应点名原文出现多次的文件');
+  assert.match(await f.page.locator('#toast').innerText(), /重新核对/, '暂停提示应要求重新核对');
+  // 预期 2：两处原文都保持原样，dev / main 都没有技能文档提交
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`), edited, '原文出现多次时不应改写文件');
+  assert.equal(f_git(['log', 'dev', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 0, '暂停时 dev 不应有技能文档提交');
+  assert.equal(f_git(['log', 'main', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 0, '暂停时 main 不应有技能文档提交');
+  // 预期 3：建议卡标为过期
+  await f.page.locator('[data-step="docs"]').click();
+  await expect(f.page.locator('#bldDocLangs'), "回到文档与翻译：#bldDocLangs").toBeAttached();
+  assert.match(await f_cards(f.page).nth(0).innerText(), /过期/, '原文出现多次的建议应标为过期');
+});
+
+/**
+ * 场景：缺失类建议在合并时落盘——--at 指定的行恰好出现一次时插入其后；--at 为空时追加到文末。
+ * 输入：【Agent】回执两条缺失建议（一条 --at「## 上报」、一条 --at 为空）并收尾；【界面】全部采纳后点「文档合并入 main」。
+ * 预期：合并成功；dev 工作区与 main 里的 SKILL.md 在「## 上报」行后插入第一条替换文字、文末追加第二条；
+ * 原有过时写法不受影响；dev / main 各有一笔「docs: 技能文档 <计划号>」提交且 main 头两笔顺序正确。
+ * 单号：REQ-20261201-007 SPEC-06（缺失类建议落盘补分支）。
+ */
+test('SC-SKILL-11 缺失类建议合并时按位置插入或追加', async function test_SC_SKILL_11_缺失类建议合并时按位置插入或追加(t) {
+  // 输入：可合并世界；文档提交；Agent 回执两条缺失建议（一条带位置、一条不带）并收尾
+  const f = await f_openMergeable(t);
+  await f_commitDocs(f);
+  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+  const { runId } = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
+  await agent.call(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '缺失', '--at', '## 上报', '--orig', '', '--new', '运行 atb report 回执进度。', '--note', '本版新增上报说明']);
+  await agent.call(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '缺失', '--at', '', '--orig', '', '--new', '文末补充：联系看板管理员。']);
+  await agent.call(['skillscheck', 'done', runId, '--summary', '发现 2 处缺失']);
+  await f_reenter(f, i_VERSION.id, 'docs');
+  // 输入：全部采纳后执行文档合并
+  await f.page.locator('[data-skc-accept-all]').click();
+  await expect.poll(() => f_pending(f.page), { message: "全部采纳后待处理计数：() => f_pending(f.page)" }).toContain('待处理 0 项');
+  await f.page.locator('[data-step="docmerge"]').click();
+  await expect(f.page.locator('[data-docs-merge]'), "文档合并按钮就位：[data-docs-merge]").toBeAttached();
+  await f.page.locator('[data-docs-merge]').click();
+  await expect(f.page.locator('#toast'), "合并完成提示：#toast").toContainText('文档已合并入 main');
+  // 预期 1：dev 工作区文件——「## 上报」行后插入第一条；原文「npm install demo」不受影响；第二条追加到文末
+  const expected = `# demo 技能\n\n## 安装\n\n${f_ORIG}\n\n## 上报\n运行 atb report 回执进度。\n文末补充：联系看板管理员。\n`;
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`), expected, '缺失类建议应按 --at 插入其后、--at 为空追加文末');
+  // 预期 2：main 里的文件与 dev 工作区一致
+  assert.equal(f_git(['show', `main:${f_MAIN}`]), expected.trim(), 'main 里的 SKILL.md 应带同样的插入与追加结果');
+  // 预期 3：dev 头为技能文档提交，main 头两笔为技能文档提交与发布文档提交
+  assert.equal(f_git(['log', 'dev', '-1', '--format=%s']), `docs: 技能文档 ${i_VERSION.id}`, 'dev 头应为技能文档提交');
+  assert.deepEqual(f_git(['log', 'main', '-2', '--format=%s']).split('\n'), [`docs: 技能文档 ${i_VERSION.id}`, `docs: 发布文档 ${i_VERSION.id}`], 'main 头两笔应为技能文档提交与发布文档提交');
+});
+
+/**
+ * 场景：有已接受建议但当前分支不是 dev——合并在写任何文件前被拦下，提示切回 dev 且不自动切分支。
+ * 输入：【Git】文档提交后把当前分支切到 feature-x；【界面】接受一条建议后点「文档合并入 main」。
+ * 预期：提示含「不在 dev」并点名当前分支；SKILL.md 保持原文；dev / main 都没有技能文档提交（无部分落盘，可切回 dev 重试）。
+ * 单号：REQ-20261201-007 SPEC-06-4。
+ */
+test('SC-SKILL-12 不在 dev 分支时合并被拦', async function test_SC_SKILL_12_不在dev分支时合并被拦(t) {
+  // 输入：可合并世界；文档提交；Agent 回执一条并收尾；人工接受
+  const f = await f_openMergeable(t);
+  await f_commitDocs(f);
+  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+  const { runId } = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
+  await agent.call(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '过时', '--at', '## 安装', '--orig', f_ORIG, '--new', 'npm i demo']);
+  await agent.call(['skillscheck', 'done', runId, '--summary', '发现 1 处问题']);
+  await f_reenter(f, i_VERSION.id, 'docs');
+  await f.page.locator(`[data-skc-accept="${f_MAIN}|0"]`).click();
+  await expect.poll(() => f_pending(f.page), { message: "接受后待处理计数：() => f_pending(f.page)" }).toContain('待处理 0 项');
+  // 输入：把当前分支切离 dev（发布文档已提交，文件内容不变）
+  f_git(['switch', '-c', 'feature-x']);
+  // 输入：执行文档合并
+  await f.page.locator('[data-step="docmerge"]').click();
+  await expect(f.page.locator('[data-docs-merge]'), "文档合并按钮就位：[data-docs-merge]").toBeAttached();
+  await f.page.locator('[data-docs-merge]').click();
+  await expect(f.page.locator('#toast'), "合并被拦提示：#toast").toContainText('不在 dev');
+  // 预期 1：提示点名当前分支且不自动切分支
+  assert.match(await f.page.locator('#toast').innerText(), /feature-x/, '拦截提示应点名当前分支');
+  assert.equal(f_git(['branch', '--show-current']), 'feature-x', '看板不应自动切分支');
+  // 预期 2：没有任何文件被改写、dev / main 都没有技能文档提交（可切回 dev 重试）
+  assert.ok(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`).includes(f_ORIG), '非 dev 分支时不应改写技能文档');
+  assert.equal(f_git(['log', 'dev', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 0, '被拦时 dev 不应有技能文档提交');
+  assert.equal(f_git(['log', 'main', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 0, '被拦时 main 不应有技能文档提交');
+});
