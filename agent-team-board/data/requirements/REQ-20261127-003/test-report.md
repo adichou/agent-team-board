@@ -36,8 +36,17 @@ ok 5 - SC-NPM-05 查询失败时维持待核对
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-28T08:26:34.096Z · /Users/adichou/Documents/src/agent-team-board · 2d44f2de72d1fb73fa701351b2ffef41b570b3c7 · `node --test --test-name-pattern ^(?:SC-NPM-01 二次确认才提交到仓库|SC-NPM-02 取消确认不提交|SC-NPM-03 仓库拒绝后保持未发布|SC-NPM-04 响应超时后查询已提交版本|SC-NPM-05 查询失败时维持待核对)$ scripts/tests/ui/build/publish-npm-req-20261127-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-NPM-01 二次确认才提交到仓库
+ok 2 - SC-NPM-02 取消确认不提交
+ok 3 - SC-NPM-03 仓库拒绝后保持未发布
+ok 4 - SC-NPM-04 响应超时后查询已提交版本
+ok 5 - SC-NPM-05 查询失败时维持待核对
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261127-003/1795854384538-264bf504`。
