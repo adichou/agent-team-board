@@ -343,3 +343,121 @@ test('SC-12 终止本轮不影响在途运行并保留实施锁', async function
   assert.equal(receipt.code, 0, `终止后在途应仍能交回执：${receipt.err || receipt.out}`);
   assert.equal(f_readJson(runFile).phase, 'blocked', '在途回执后应正常记为受阻');
 });
+
+/**
+ * 场景：SC-21 磁盘上留着升级前的进行中批次账本及其受阻运行记录时，loop next 只看条目状态照常领取。
+ * 输入：【文件】同 SC-01，另在 runtime/dispatch/batches/batch-legacy/ 放一份进行中批次账本，
+ *       并在 runtime/dispatch/runs/run-legacy/ 放一条带 batchId 的受阻运行记录（指向 A）。
+ *       【命令】atb loop next --by w1 --json。
+ * 预期：领到 A（旧账本与旧记录不作为任何调度依据）；回执与运行记录都没有 batchId；
+ *       旧批次账本与旧运行记录逐字保留（只读，不丢记录）。
+ * 单号：REQ-20261201-012（SPEC-11-1、SPEC-11）。
+ */
+test('SC-21 磁盘上的旧批次账本不再影响 loop next 领取', async function test_SC_21_旧批次账本不再影响_loop_next_领取(t) {
+  const { agent } = f_world(t);
+  // 输入：升级前的进行中批次账本 + 带 batchId 的受阻运行记录
+  const f_oldLedgerRel = 'agent-team-board/runtime/dispatch/batches/batch-legacy/batch.json';
+  f_write(f_ROOT, f_oldLedgerRel, JSON.stringify({
+    version: 1, batchId: 'batch-legacy', status: 'running', candidates: [f_ID_A, f_ID_B], createdAt: '2026-11-30T00:00:00.000Z',
+  }));
+  const f_oldRunFile = `${f_BOARD}/runtime/dispatch/runs/run-legacy/run.json`;
+  f_write(f_ROOT, `agent-team-board/runtime/dispatch/runs/run-legacy/run.json`, JSON.stringify({
+    version: 1, runId: 'run-legacy', batchId: 'batch-legacy', itemId: f_ID_A, owner: 'old-w', executor: 'subagent',
+    createdAt: '2026-11-30T00:01:00.000Z', phase: 'blocked', reason: '需要人工决定范围',
+  }));
+  const ledgerPath = `${f_BOARD}/runtime/dispatch/batches/batch-legacy/batch.json`;
+  const ledgerBefore = fs.readFileSync(ledgerPath, 'utf8');
+  const oldRunBefore = fs.readFileSync(f_oldRunFile, 'utf8');
+  const next = f_parseJson(await agent.run(['loop', 'next', '--by', 'w1', '--json']));
+  // 预期 1：领取只看条目状态——旧账本里已受阻的 A 照常被领到
+  assert.equal(next.itemId, f_ID_A, `旧批次账本不应影响领取：${JSON.stringify(next)}`);
+  assert.equal('batchId' in next, false, '回执不应带批次编号');
+  // 预期 2：新运行记录没有批次编号字段
+  assert.equal('batchId' in f_readJson(f_runFile(next.runId)), false, '新运行记录不应写批次编号');
+  // 预期 3：旧批次账本与旧运行记录原样保留（只读、不丢记录）
+  assert.equal(fs.readFileSync(ledgerPath, 'utf8'), ledgerBefore, '旧批次账本应原样保留只读');
+  assert.equal(fs.readFileSync(f_oldRunFile, 'utf8'), oldRunBefore, '旧运行记录应原样保留不丢失');
+});
+
+/**
+ * 场景：SC-22 某条目已有未回执的在途运行时，loop next 不得重复派发该条目、也不为它再产生运行记录。
+ * 输入：【文件】同 SC-01。【命令】loop next 领到 A → claim A → 再次 loop next；
+ *       再把 B、C 移出队列后第三次 loop next。
+ * 预期：第二、三次领取都不返回 A；运行账本始终只有 A 这一条记录（无论实现为串行等待还是并行补派，
+ *       在途条目本身都不得被重复派发）。
+ * 单号：REQ-20261201-012（SPEC-01-3）。
+ */
+test('SC-22 在途运行不被重复派发且不产生新运行记录', async function test_SC_22_在途运行不被重复派发且不产生新运行记录(t) {
+  const { agent } = f_world(t);
+  const first = f_parseJson(await agent.run(['loop', 'next', '--by', 'w1', '--json']));
+  assert.equal(first.itemId, f_ID_A, '应先领到最早的条目');
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const runsDir = `${f_BOARD}/runtime/dispatch/runs`;
+  // 输入：A 在途未回执时再次领取
+  const second = f_parseJson(await agent.run(['loop', 'next', '--by', 'w2', '--json']));
+  // 预期 1：在途条目不被重复派发
+  assert.notEqual(second.itemId, f_ID_A, `在途条目不应被重复派发：${JSON.stringify(second)}`);
+  // 输入：把 B、C 移出队列，只剩 A 在途
+  for (const id of [f_ID_B, f_ID_C]) {
+    fs.rmSync(path.join(f_ROOT, f_itemRel(id)), { recursive: true, force: true });
+    fs.rmSync(f_statusFile(id), { force: true });
+  }
+  const third = f_parseJson(await agent.run(['loop', 'next', '--by', 'w3', '--json']));
+  // 预期 2：只剩在途条目时同样不重复派发
+  assert.notEqual(third.itemId, f_ID_A, `只剩在途条目时也不应重复派发：${JSON.stringify(third)}`);
+  // 预期 3：运行账本里始终只有 A 这一条，没有为 A 产生的第二条记录
+  assert.deepEqual(fs.readdirSync(runsDir), [first.runId], '不应为在途条目再产生运行记录');
+});
+
+/**
+ * 场景：SC-23 其余旧 batch 子命令都只给迁移提示，不再触碰任何账本。
+ * 输入：【命令】atb batch pause / pause --off / delete / summary / records / retry / continue 逐条执行。
+ * 预期：每条命令退出码都非零、输出含「loop」；磁盘上不出现批次目录。
+ * 单号：REQ-20261201-012（SPEC-06）。
+ */
+test('SC-23 其余旧_batch_子命令都只给迁移提示', async function test_SC_23_其余旧_batch_子命令都只给迁移提示(t) {
+  const { agent } = f_world(t);
+  const subcommands = [
+    ['pause'], ['pause', '--off'], ['delete'], ['summary'], ['records'], ['retry'], ['continue'],
+  ];
+  for (const sub of subcommands) {
+    const result = await agent.run(['batch', ...sub]);
+    // 预期 1：非零退出并指向 loop
+    assert.notEqual(result.code, 0, `batch ${sub.join(' ')} 应以非零退出码给迁移提示：${result.out}`);
+    assert.match(`${result.out}${result.err}`, /loop/, `batch ${sub.join(' ')} 的迁移提示应指向 loop 命令`);
+  }
+  // 预期 2：逐条执行后磁盘上没有批次目录
+  for (const dir of f_BATCH_DIRS) assert.equal(fs.existsSync(dir), false, `${dir} 不应被创建`);
+});
+
+/**
+ * 场景：SC-24 分析侧挂起待人工确认与在途未回执的条目不被重复领取，后面的可领条目照常领取。
+ * 输入：【文件】A、C 已接受（B 保持已计划，不进分析队列）。【命令】refine next 领到 A → refine hold 挂起 A
+ *       → refine next 领到 C → 再次 refine next。
+ * 预期：第二次领取领到 C（挂起不阻塞后面的条目）；第三次返回 stop: confirm、不派发，
+ *       提示逐项列出挂起的 A；运行账本里只有 A、C 两条记录。
+ * 单号：REQ-20261201-012（SPEC-02-1）。
+ */
+test('SC-24 分析挂起与在途的条目不重复领取', async function test_SC_24_分析挂起与在途的条目不重复领取(t) {
+  const { agent } = f_world(t);
+  for (const id of [f_ID_A, f_ID_C]) {
+    fs.writeFileSync(f_statusFile(id), JSON.stringify({ ...f_readJson(f_statusFile(id)), status: 'accepted' }));
+  }
+  const refineRunsDir = `${f_BOARD}/runtime/refine/runs`;
+  // 输入：领到 A 并声明挂起（等人工确认）
+  const first = f_parseJson(await agent.run(['refine', 'next', '--by', 'r1', '--json']));
+  assert.equal(first.itemId, f_ID_A, '应领到最早的已接受条目');
+  const hold = await agent.run(['refine', 'hold', first.runId, '--reason', '需要人工确认范围', '--question', '问题一：范围是否含模块 X？']);
+  assert.equal(hold.code, 0, `声明挂起应成功：${hold.err || hold.out}`);
+  // 输入：挂起后继续领取
+  const second = f_parseJson(await agent.run(['refine', 'next', '--by', 'r2', '--json']));
+  // 预期 1：挂起的 A 不被重复领取，后面的 C 照常领到
+  assert.notEqual(second.itemId, f_ID_A, '挂起条目不应被重复领取');
+  assert.equal(second.itemId, f_ID_C, '挂起不应阻塞后面的可领条目');
+  // 输入：A 挂起、C 在途时再次领取（stop confirm 是预期调度态：CLI 以提示收尾而非派空执行者）
+  const third = await agent.run(['refine', 'next', '--by', 'r3', '--json']);
+  // 预期 2：不派发，提示逐项写出挂起条目编号
+  assert.match(`${third.out}${third.err}`, new RegExp(`未派发：待人工确认分析：${f_ID_A}`), `只剩挂起与在途时应停止并逐项列出条目：${third.out}${third.err}`);
+  // 预期 3：不为挂起 / 在途条目再产生运行记录
+  assert.deepEqual(fs.readdirSync(refineRunsDir).sort(), [first.runId, second.runId].sort(), '运行账本里应只有 A、C 两条记录');
+});

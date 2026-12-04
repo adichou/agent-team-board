@@ -165,3 +165,66 @@ test('SC-15 终止本轮且在途已收尾时可以再开一轮', async function
   assert.equal(JSON.parse(f.environment.fs.readTextFile(f_LOOP_FILE)).aborted, false, '开新一轮应清除终止标记');
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${i_item(2).id}.json`)).status, 'planned', 'B 应仍在队列里等待被领');
 });
+
+// 私有：开发运行记录目录（真实根口径；队列已空 / 重复启动都不应在这里产生记录）。
+const f_RUNS_DIR = `${i_BOARD_ROOT}/runtime/dispatch/runs`;
+// 私有：读运行目录里的记录数（目录不存在按 0 条算）。
+const f_runCount = (f) => (f.environment.fs.exists(f_RUNS_DIR) ? f.environment.fs.listDir(f_RUNS_DIR).length : 0);
+
+/**
+ * 场景：SC-25 队列已空时启动不进入运行态——开始按钮不可点、启动请求被服务端拒绝、不产生运行记录。
+ * 输入：【页面】没有已计划条目（仅一条已提交，不在队列）；打开任务页签的 AI 开发分区。
+ * 预期 1：「开始」按钮不可点，并提示没有可领条目；
+ * 预期 2：直接发起启动请求被拒（提示「当前没有可领条目」）；预期 3：不产生运行记录，面板保持未运行。
+ * 单号：REQ-20261201-012（SPEC-03-1）。
+ */
+test('SC-25 队列已空时点开始不进入运行态', async function test_SC_25_队列已空时点开始不进入运行态(t) {
+  // 输入：只有一条已提交条目（未接受、未移入计划，不在队列里）
+  const f = await f_openDevelopPanel(t, i_boardData({ items: [i_item(1, { status: 'submitted' })] }));
+  const drawer = f.page.locator('#batchDrawer');
+  const start = drawer.locator('#devStart');
+  // 预期 1：开始按钮不可点，提示没有可领条目
+  await expect(start, "SC-25 无可领条目时应仍渲染「开始」按钮").toBeVisible();
+  await expect(start, "SC-25 无可领条目时「开始」应不可点").toBeDisabled();
+  const hint = await start.getAttribute('title');
+  assert.match(hint ?? '', /没有可领条目|暂无已计划候选/, `无可领条目时应有提示：${hint}`);
+  // 预期 2：服务端兜底拒绝——队列已空时启动请求被拒并说明原因
+  const resp = await f.page.evaluate(`fetch('/api/batch/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.text().then((b) => ({ status: r.status, body: b })))`);
+  assert.equal(resp.status, 400, `队列已空时启动请求应被拒绝：${resp.status} ${resp.body}`);
+  assert.match(resp.body, /当前没有可领条目/, `拒绝提示应说明没有可领条目：${resp.body}`);
+  // 预期 3：不产生运行记录，面板保持未运行（预启动态没有运行状态行，也没有终止按钮）
+  assert.equal(f_runCount(f), 0, '队列已空时启动不应产生运行记录');
+  assert.equal(await drawer.locator('.chip.batch-st').count(), 0, '面板应保持未运行（无运行状态行）');
+  assert.equal(await drawer.getByRole('button', { name: '终止本轮', exact: true }).count(), 0, '未运行时不应有「终止本轮」按钮');
+});
+
+/**
+ * 场景：SC-26 已有一轮在运行（本轮已开始、队列里还有待领条目）时，再次启动被拒绝，不开出新的一轮。
+ * 输入：【页面】本轮已开始（loop.json 有 startedAt）、无在途运行、一条已计划条目待领；打开 AI 开发分区点「开始」。
+ * 预期 1：启动请求被拒绝，提示「已有进行中的任务：同一时间只有一轮执行」；
+ * 预期 2：本轮起点标记不被重置；预期 3：不产生运行记录，条目仍留在队列里等待被领。
+ * 单号：REQ-20261201-012（SPEC-03-2）。
+ */
+test('SC-26 已有一轮在运行时重复启动被拒绝', async function test_SC_26_已有一轮在运行时重复启动被拒绝(t) {
+  // 输入：本轮已开始（起点标记落盘）、无在途、队列里有 B 待领
+  const f = await f_openDevelopPanel(t, i_boardData({
+    items: [i_item(1, { status: 'planned' })],
+    seed: (fs) => fs.writeFileSync(f_LOOP_FILE, JSON.stringify({ version: 1, aborted: false, startedAt: '2026-12-04T08:00:00.000Z' })),
+  }));
+  const drawer = f.page.locator('#batchDrawer');
+  const loopBefore = f.environment.fs.readTextFile(f_LOOP_FILE);
+  const start = drawer.locator('#devStart');
+  await expect(start, "SC-26 一轮进行中应仍渲染「开始」入口").toBeVisible();
+  // 输入：再点一次「开始」
+  await start.click();
+  // 预期 1：启动请求被拒绝并说明同一时间只有一轮执行
+  await expect.poll(() => f.requests('POST', '/api/batch/create').at(-1)?.serverResponse?.status, { message: "SC-26 点开始应发出启动请求" }).toBeDefined();
+  const started = f.requests('POST', '/api/batch/create').at(-1).serverResponse;
+  assert.equal(started.status, 400, `重复启动应被拒绝：${started.status} ${JSON.stringify(started.json)}`);
+  assert.match(started.json?.error ?? '', /已有进行中的任务：同一时间只有一轮执行/, `拒绝提示应说明同一时间只有一轮：${JSON.stringify(started.json)}`);
+  // 预期 2：本轮起点标记不被重置
+  assert.equal(f.environment.fs.readTextFile(f_LOOP_FILE), loopBefore, '重复启动不应重置本轮起点标记');
+  // 预期 3：不产生运行记录，条目仍留在队列里
+  assert.equal(f_runCount(f), 0, '重复启动不应产生运行记录');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${i_item(1).id}.json`)).status, 'planned', '待领条目应仍在队列里');
+});
