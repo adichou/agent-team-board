@@ -384,3 +384,61 @@ test('SC-06 标题行复制提示随界面语言切换', async function testEngl
   assert.equal(await again.copy.getAttribute('title'), '复制', '切回中文后悬停提示应还原为「复制」');
   assert.equal(await again.copy.getAttribute('aria-label'), '复制', '切回中文后读屏名称应还原为「复制」');
 });
+
+/** 场景：BUG-20261203-008 只收窄测试文件详情，配置与文档详情的说明行不受影响。
+ * 输入：【文件】配置文件 review.config.mjs 与条目 README 各有一笔改动；【界面】依次打开「配置变更」「需求说明文档变更」详情并选中文件。
+ * 预期：这两类非用例明细详情右栏顶部的说明行（.case-tips-sec）仍然可见，带文件名与增删行数计数——隐藏行为不得波及非测试详情。
+ * 单号：BUG-20261203-008（EXPECT-01 反向边界）。 */
+test('SC-07 配置与文档详情的说明行保持显示', async function testConfigDocDetailKeepsHeaderRow(t) {
+  // 输入：输入事实——配置与需求说明文档分类各有文件；再逐类打开详情。
+  const f = await f_review(t);
+  const filesOf = kind => f.payload.timeline.flatMap(entry => entry[kind]).map(row => row.path);
+  assert.ok(filesOf('config').includes(f_CONFIG), '配置分类应有 review.config.mjs');
+  assert.ok(filesOf('docs').includes(f.readme), '需求说明文档分类应有条目 README');
+
+  // 预期 1：配置变更详情右栏顶部说明行可见，含文件名与增删行数计数。
+  const config = await f_openTips(f, '配置变更');
+  await f_pick(config.left, f_CONFIG);
+  const configHead = config.right.locator(':scope > .case-tips-sec');
+  assert.equal(await configHead.count(), 1, '配置详情右栏应保留一行顶部说明');
+  await expect(configHead, '配置详情说明行应可见').toBeVisible();
+  await expect(configHead, '配置详情说明行应带文件名').toContainText(f_CONFIG);
+  await expect(configHead, '配置详情说明行应带增删行数计数与提交标注').toContainText(/（\+\d+ −\d+） · [0-9a-f]{7,} /);
+  await f_close(f);
+
+  // 预期 2：需求说明文档详情同样保留说明行，含文件名与计数。
+  const docs = await f_openTips(f, '需求说明文档变更');
+  await f_pick(docs.left, 'README.md');
+  const docsHead = docs.right.locator(':scope > .case-tips-sec');
+  assert.equal(await docsHead.count(), 1, '文档详情右栏应保留一行顶部说明');
+  await expect(docsHead, '文档详情说明行应可见').toBeVisible();
+  await expect(docsHead, '文档详情说明行应带文件名').toContainText('README.md');
+  await expect(docsHead, '文档详情说明行应带增删行数计数').toContainText(/（\+\d+ −\d+）/);
+  await f_close(f);
+});
+
+/** 场景：BUG-20261203-008 隐藏说明行的行为在同一弹层切换文件时保持。
+ * 输入：【界面】测试用例变更详情里先选混合用例文件 mixed.test.mjs，再选只改装配件、无用例标题变更的 fixture-data.mjs，再切回。
+ * 预期：两个测试文件的代码差异区域顶部说明行都不可见（该文件无用例标题变更、只有装配件变更，同属测试文件详情）；差异内容随所选文件切换，切回后说明行仍隐藏。
+ * 单号：BUG-20261203-008（EXPECT-01，文件切换分支）。 */
+test('SC-08 切换测试文件后代码差异说明行保持隐藏', async function testHeaderHiddenAcrossFileSwitch(t) {
+  // 输入：先选混合测试文件，再切到同弹层里只改装配件的辅助文件，再切回。
+  const f = await f_review(t);
+  const tips = await f_openTips(f, '测试用例变更');
+  const hiddenHeader = async () => tips.right.getByRole('region', { name: f_CODE_TITLE }).locator('.case-tips-sec').isVisible();
+
+  await f_pick(tips.left, f_MIXED);
+  // 预期 1：混合用例文件的代码差异说明行整行不可见，差异内容直接显示。
+  assert.equal(await hiddenHeader(), false, '混合用例文件的代码差异说明行应整行隐藏');
+  await expect(tips.right.getByRole('region', { name: f_CODE_TITLE }), '右栏应直接显示混合文件的差异').toContainText('const early = 11;');
+
+  // 预期 2：切到只改装配件的辅助文件后，说明行同样不可见，差异内容随所选文件变化。
+  await f_pick(tips.left, f_HELPER);
+  await expect(tips.right.getByRole('region', { name: f_CODE_TITLE }), '右栏应显示辅助文件的差异').toContainText('fixtureValue = 20');
+  assert.equal(await hiddenHeader(), false, '只改装配件的测试文件说明行也应整行隐藏');
+
+  // 预期 3：切回混合用例文件后，说明行仍隐藏、差异内容切回。
+  await f_pick(tips.left, f_MIXED);
+  await expect(tips.right.getByRole('region', { name: f_CODE_TITLE }), '切回后右栏应显示混合文件的差异').toContainText('const early = 11;');
+  assert.equal(await hiddenHeader(), false, '切回后代码差异说明行应保持隐藏');
+});
