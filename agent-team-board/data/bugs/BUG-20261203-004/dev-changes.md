@@ -1,6 +1,6 @@
 ## 概览
 
-- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 关联提交：2 条（其中纯报告留痕 0 条不计入本报告）
 - 开发变更文件：2 个
 
 ## 配置变更
@@ -9,58 +9,9 @@
 
 ## 测试用例变更
 
-- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
-- 用例总数：2（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
-- b5647ce test: 工作区目录删了一半后，重试收口永远报「工作区或工作分支已变化」，只能人工删目录 BUG-20261203-004
-  - `scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs`（修改文件）：新增用例「注销工作区后只剩已入库残留可重试」「注销工作区后有独有文件应标出路径并保留」；未改 48 个；用例外代码有变更；行 +48 −0
-    - + 
-    - + // 私有：阻断首次删除后，用真实模拟 Git 注销工作区，再放回残留快照。
-    - + async function f_prepareUnregisteredResidue(t, unique) {
-    - +   const { agent, git } = f_world(t);
-    - +   const { worktree, rel } = await f_prepareCloseoutVerification(agent);
-    - +   f_observeCloseoutTests(t, rel, []);
-    - +   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
-    - +   const command = mgr.command('git');
-    - +   t.after(() => command.t_onRun(null));
-    - +   command.t_onRun(call => {
-    - +     if (!call.argv.includes('worktree') || !call.argv.includes('remove')) return undefined;
-    - +     return { status: 128, stdout: '', stderr: 'Directory not empty' };
-    - +   });
-    - +   await agent.run(['report', f_ID_A, '--summary', '自测通过', '--by', 'w1']);
-    - +   assert.match((await f_worktreeOf(agent, f_ID_A))?.reason ?? '', /Directory not empty/, '应已合回且首次删除失败');
-    - +   command.t_onRun(null);
-    - +   const removed = git.i_run(['worktree', 'remove', worktree.path]);
-    - +   assert.equal(removed.status, 0, '环境装配：Git 应注销工作区');
-    - +   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
-    - +   if (unique) f_write(worktree.path, 'notes.txt', '尚未交付');
-    - +   return { agent, git, worktree };
-    - + }
-    - + 
-    - + /**
-    - +  * 已入库的残留应能随重试清理。
-    - +  * 单号：BUG-20261203-004。
-    - +  */
-    - + test('注销工作区后只剩已入库残留可重试', async function testRetriesUnregisteredWorktreeResidue(t) {
-    - +   const { agent, git, worktree } = await f_prepareUnregisteredResidue(t, false);
-    - +   const before = f_commitsOf(git, f_ID_A);
-    - +   const retried = await f_retryCleanup(agent, f_ID_A);
-    - +   assert.equal(retried.worktreeState, 'merged', retried.reason);
-    - +   assert.equal(fs.existsSync(worktree.path), false, "残留目录应删除");
-    - +   assert.equal(await f_worktreeOf(agent, f_ID_A), null, "工作区记录应清除");
-    - +   assert.deepEqual(f_commitsOf(git, f_ID_A), before, '清理不得重复提交');
-    - + });
-    - + 
-    - + /**
-    - +  * 未交付的文件应保留，并在反馈中指出路径。
-    - +  * 单号：BUG-20261203-004。
-    - +  */
-    - + test('注销工作区后有独有文件应标出路径并保留', async function testPreservesUniqueUnregisteredWorktreeFile(t) {
-    - +   const { agent, worktree } = await f_prepareUnregisteredResidue(t, true);
-    - +   const retried = await f_retryCleanup(agent, f_ID_A);
-    - +   assert.equal(retried.worktreeState, 'cleanup-pending', '含独有文件时保持待清理');
-    - +   assert.equal(fs.readFileSync(path.join(worktree.path, 'notes.txt'), 'utf8'), '尚未交付', '独有内容应原样保留');
-    - +   assert.match(retried.reason, /notes\.txt/, '提示须定位未交付文件');
-    - + });
+- 统计口径：无法准确区分 AI 开发后变更——开发中途退回已计划后重新认领。撤单重排或待人工决策复工后，被退回轮次的改动已混入工作区，无法再区分它们与开发前已有内容。下列差异按 Git 提交逐笔展示，不等于开发新增
+- 用例总数：6（test-cases.md 登记引用解析到的现存用例；下列差异为 Git 提交逐笔口径，不等于开发新增）
+- 本轮无
 
 ## 公开接口变更
 
@@ -68,31 +19,29 @@
 
 ## 需求说明文档变更
 
-- 4124dd9 doc: 工作区目录删了一半后，重试收口永远报「工作区或工作分支已变化」，只能人工删目录 BUG-20261203-004
-  - `agent-team-board/data/bugs/BUG-20261203-004/README.md`（修改文件）：行 +10 −4
-    - + ## 问题现象
-    - + ## 预期行为
-    - + ### 规格
+- 5940bcf doc: 工作区目录删了一半后，重试收口永远报「工作区或工作分支已变化」，只能人工删目录 BUG-20261203-004
+  - `agent-team-board/data/bugs/BUG-20261203-004/design.md`（修改文件）：行 +13 −0
+    - + ### 开发核实结论（2026-12-05 复工轮补充）
     - + 
-    - + - SPEC-01 已合回且 Git 已注销工作区时，若残留仅含与提交一致的文件或 Git 忽略项，重试删除残留及临时引用和记录，结束清理。
-    - + - SPEC-02 已合回且 Git 已注销工作区时，若残留含未入库的独有文件，重试保留现场并指出文件路径。
+    - + 第一轮修复已把「登记已删、目录残留」接进重试清理：目录存在但 `f_isValidWorktreeDir` 判定无效时，按「只含已入库或忽略内容就整体删除，否则点名保留」处理残留。本轮 AI 测试补登记的用例（`testPrunesStaleGitPointerResidue`）暴露出剩下的缺口：
     - + 
-    - + ### 界面展示
+    - + - `f_isValidWorktreeDir` 的判定只看 `.git` 指针文件是否存在。而 `git worktree remove` 中途失败留下的残留目录里，恰恰还留着一个失效的 `.git` 指针文件（实际残留实例就有它），于是残留被误判成「仍有效的工作区」。
+    - + - 误判之后重试清理走进「核对条目工作分支 / 核对工作区提交」的老路：登记已注销，核对必然失败，报「工作区或工作分支已变化，已保留」或「核对条目工作分支失败：fatal: not a git repository」（先撞到哪步核对决定文案），清理仍然没有出路——与登记时现象一致。
+    - + - 修复口径：目录是否还是一个有效的工作区，除了指针文件存在，还要求指针指向的登记目录（主仓 `.git/worktrees/<名字>/`）仍然存在。登记已注销即视为无效，残留交由重试清理按既有残留口径处理；同步、异步两个孪生函数共用该判定，一处修复同时生效。普通 `.git` 目录（非 git worktree 形态）沿用原有效口径，不影响其他调用点（认领复用、删除核对、停放）。
     - + 
-    - + 沿用条目详情的「重试收口」按钮。重试期间显示处理中，完成后显示待测试，发现独有文件时保留清理待处理状态并显示路径。[交互演示](./ui-demo.html)
-    - − ## 现象
-    - − ## 期望行为
-    - − - 重试时若发现 Git 工作区登记已不存在，且目录里只剩已入库文件的残留和被 Git 忽略的文件（没有未入库的独有改动），系统自动清掉残留目录，继续完成收口（删临时分支与停放分支、删工作区记录），条目正常进入待测试。
-    - − - 目录里若有未入库的独有改动，仍保留目录并明确提示是哪些文件，由人工处理。
+    - + ## 实施记录
+    - + 
+    - + - 第一轮（2026-12-03，zcode-dev-170-3）：新增残留清理路径 `f_pruneUnregisteredResidue`，重试清理对「Git 已注销但目录残留」的场景按「只含已入库或忽略内容→整体删除；含独有文件→点名保留」处理；登记 2 个用例，已合回 dev。
+    - + - 第二轮（2026-12-05，zcode-dev-1205-5，本次）：AI 测试补登记 4 个用例后，暴露失效 `.git` 指针残留仍被误判为有效工作区（红灯用例 `testPrunesStaleGitPointerResidue`）。修复 `f_isValidWorktreeDir`：指针须指向本仓 `.git/worktrees/` 下仍然存在的登记目录才算有效。复跑本单 6 个登记用例全绿，`npm run lint` 通过；旧生命周期文件中另有 15 条调用已下线 `batch create` 的存量用例红灯，属 REQ-20261201-012（进行中）的收尾范围，与本单改动无关。
+    - + 
 
 ## 本次合回的文件
 
 - `scripts/lib/worktree.mjs`
-- `scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs`
-- `agent-team-board/data/bugs/BUG-20261203-004/README.md`
+- `agent-team-board/data/bugs/BUG-20261203-004/design.md`
 
 ## 界面数据
 
 ```dev-changes-json
-{"itemId":"BUG-20261203-004","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"4124dd9","subject":"doc: 工作区目录删了一半后，重试收口永远报「工作区或工作分支已变化」，只能人工删目录 BUG-20261203-004","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261203-004/README.md","status":"M","lines":{"added":["## 问题现象","## 预期行为","### 规格","","- SPEC-01 已合回且 Git 已注销工作区时，若残留仅含与提交一致的文件或 Git 忽略项，重试删除残留及临时引用和记录，结束清理。","- SPEC-02 已合回且 Git 已注销工作区时，若残留含未入库的独有文件，重试保留现场并指出文件路径。","","### 界面展示","","沿用条目详情的「重试收口」按钮。重试期间显示处理中，完成后显示待测试，发现独有文件时保留清理待处理状态并显示路径。[交互演示](./ui-demo.html)"],"removed":["## 现象","## 期望行为","- 重试时若发现 Git 工作区登记已不存在，且目录里只剩已入库文件的残留和被 Git 忽略的文件（没有未入库的独有改动），系统自动清掉残留目录，继续完成收口（删临时分支与停放分支、删工作区记录），条目正常进入待测试。","- 目录里若有未入库的独有改动，仍保留目录并明确提示是哪些文件，由人工处理。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":6,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"- 引入来源：未定位（排查线索见 design.md）"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"ctx","t":"条目已合回 dev，只剩本地清理（删工作区目录、临时分支和记录）。这一步里 Git 删工作区目录中途失败：Git 的工作区登记已经删掉，目录却还留着一半文件，报 \u0060Directory not empty\u0060。此后看板上点「重试收口」，每次都报「已合回，清理待处理：工作区或工作分支已变化，已保留」，点多少次都过不去，只能人工删除残留目录后再重试。"},{"k":"ctx","t":""}]},{"start":19,"rows":[{"k":"ctx","t":"3. 在看板点「重试收口」，或执行 \u0060atb worktree-cleanup <条目ID>\u0060。"},{"k":"ctx","t":"4. 每次都得到「已合回，清理待处理：工作区或工作分支已变化，已保留」，条目一直停在清理待处理。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"## 预期行为"},{"k":"ctx","t":""},{"k":"del","t":"- 重试时若发现 Git 工作区登记已不存在，且目录里只剩已入库文件的残留和被 Git 忽略的文件（没有未入库的独有改动），系统自动清掉残留目录，继续完成收口（删临时分支与停放分支、删工作区记录），条目正常进入待测试。"},{"k":"del","t":"- 目录里若有未入库的独有改动，仍保留目录并明确提示是哪些文件，由人工处理。"},{"k":"add","t":"### 规格"},{"k":"add","t":""},{"k":"add","t":"- SPEC-01 已合回且 Git 已注销工作区时，若残留仅含与提交一致的文件或 Git 忽略项，重试删除残留及临时引用和记录，结束清理。"},{"k":"add","t":"- SPEC-02 已合回且 Git 已注销工作区时，若残留含未入库的独有文件，重试保留现场并指出文件路径。"},{"k":"add","t":""},{"k":"add","t":"### 界面展示"},{"k":"add","t":""},{"k":"add","t":"沿用条目详情的「重试收口」按钮。重试期间显示处理中，完成后显示待测试，发现独有文件时保留清理待处理状态并显示路径。[交互演示](./ui-demo.html)"}]}]}}],"entryFields":[]},{"short":"b5647ce","subject":"test: 工作区目录删了一半后，重试收口永远报「工作区或工作分支已变化」，只能人工删目录 BUG-20261203-004","config":[],"tests":[{"path":"scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs","status":"M","added":["注销工作区后只剩已入库残留可重试","注销工作区后有独有文件应标出路径并保留"],"removed":[],"modified":[],"unchanged":["SC-01 认领即创建独立工作区","SC-02 退回后再次认领复用同名工作区","SC-03 非 git 项目不创建工作区","SC-04 残留无效目录或 Git 命令失败时认领失败，空目录可以直接用","SC-05 在工作区开发时看板目录不出现本单改动；看板目录的本单草稿随上报保存","SC-06 手工收口：合回为标准分组提交并删除工作区","SC-07 批量收口同口径，运行记录留痕","SC-08 根目录发布文档的差异带回看板目录，保持未提交","SC-09 dev 有新提交时，合回前自动同步","SC-10 合回后再次上报不重复提交","SC-11 同步 dev 有冲突时上报不生效，并指明冲突文件","SC-12 无法核验目标分支时合回失败，转人工","SC-13 看板目录有会冲突的未提交改动时合回失败，不覆盖","SC-14 Git 写入失败后合回失败，用原运行重试成功","SC-15 受阻回执后停放，改动提交到书签分支","SC-16 下一单从 dev 最新创建，不带停放条目的改动","SC-17 手工声明待人工决策后停放，复工再认领复用工作区并同步 dev","SC-18 书签提交失败时工作区和改动都保留","SC-19 批量开发交回分析：退回已接受并保留工作区","SC-20 手工开发交回分析","SC-21 重新分析在工作区里进行，看板目录的文档保持原样","SC-22 续开发复用工作区，合回后看板目录才出现分析修订","SC-23 交回分析被拒绝、重新分析中途退出时，现场不被破坏","SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区","SC-45 从当前分支创建并合回该分支","SC-46 交回分析不能用看板目录代替失效工作区","SC-47 首次测试分析与后续开发共用条目工作区","SC-49 重试合回会同步已前进的来源分支","本单收口 SC-03 条目工作区测试失败不合回","本单收口 SC-04 即使没有依赖变更也复验主工作区","本单收口 SC-05 仅锁文件变化也安装依赖","本单收口 SC-06 主工作区复验失败也生成检视","本单收口 SC-07 dev 前进则重新验证","本单收口 SC-08 复验重试不重复合回或检视","本单收口 SC-09 依赖安装失败后重试","本单收口 SC-10 单独重试失败的检视","本单收口 SC-11 报告保留三个阶段","SC-PLAN-01 移入计划只提交条目文档","SC-PLAN-02 文档提交失败保留已接受状态","SC-SAVE-01 上报同步前保存条目工作区文档","SC-POST-REPORT-01 合回复验后的报告写入目标提交","SC-POST-REPORT-02 复验失败时报告照样留痕且不残留","SC-POST-REPORT-03 测试报告留痕提交失败后重试只补交一次","SC-POST-REPORT-04 检视报告留痕提交失败后重试只提交一次检视","SC-POST-REPORT-05 测试报告提交失败后人工补提交，重试不重复提交","SC-POST-REPORT-06 检视报告提交失败后人工补提交，重试不重复提交检视","SC-POST-REPORT-07 报告提交后提交号未登记时中断，重试仍完成收口","SC-POST-REPORT-08 复验待重试时主工作区出现别人的提交，重试停下待人工处理"],"harness":true,"unknown":false,"lines":{"added":["","// 私有：阻断首次删除后，用真实模拟 Git 注销工作区，再放回残留快照。","async function f_prepareUnregisteredResidue(t, unique) {","  const { agent, git } = f_world(t);","  const { worktree, rel } = await f_prepareCloseoutVerification(agent);","  f_observeCloseoutTests(t, rel, []);","  f_write(worktree.path, 'src/fix.js', f_FIX_JS);","  const command = mgr.command('git');","  t.after(() => command.t_onRun(null));","  command.t_onRun(call => {","    if (!call.argv.includes('worktree') || !call.argv.includes('remove')) return undefined;","    return { status: 128, stdout: '', stderr: 'Directory not empty' };","  });","  await agent.run(['report', f_ID_A, '--summary', '自测通过', '--by', 'w1']);","  assert.match((await f_worktreeOf(agent, f_ID_A))?.reason ?? '', /Directory not empty/, '应已合回且首次删除失败');","  command.t_onRun(null);","  const removed = git.i_run(['worktree', 'remove', worktree.path]);","  assert.equal(removed.status, 0, '环境装配：Git 应注销工作区');","  f_write(worktree.path, 'src/fix.js', f_FIX_JS);","  if (unique) f_write(worktree.path, 'notes.txt', '尚未交付');","  return { agent, git, worktree };","}","","/**"," * 已入库的残留应能随重试清理。"," * 单号：BUG-20261203-004。"," */","test('注销工作区后只剩已入库残留可重试', async function testRetriesUnregisteredWorktreeResidue(t) {","  const { agent, git, worktree } = await f_prepareUnregisteredResidue(t, false);","  const before = f_commitsOf(git, f_ID_A);","  const retried = await f_retryCleanup(agent, f_ID_A);","  assert.equal(retried.worktreeState, 'merged', retried.reason);","  assert.equal(fs.existsSync(worktree.path), false, \"残留目录应删除\");","  assert.equal(await f_worktreeOf(agent, f_ID_A), null, \"工作区记录应清除\");","  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '清理不得重复提交');","});","","/**"," * 未交付的文件应保留，并在反馈中指出路径。"," * 单号：BUG-20261203-004。"," */","test('注销工作区后有独有文件应标出路径并保留', async function testPreservesUniqueUnregisteredWorktreeFile(t) {","  const { agent, worktree } = await f_prepareUnregisteredResidue(t, true);","  const retried = await f_retryCleanup(agent, f_ID_A);","  assert.equal(retried.worktreeState, 'cleanup-pending', '含独有文件时保持待清理');","  assert.equal(fs.readFileSync(path.join(worktree.path, 'notes.txt'), 'utf8'), '尚未交付', '独有内容应原样保留');","  assert.match(retried.reason, /notes\\.txt/, '提示须定位未交付文件');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1843,"rows":[{"k":"ctx","t":"  assert.deepEqual(f_commitsOf(git, f_ID_A), own, '不得为本次合回新增任何提交');"},{"k":"ctx","t":"  assert.equal(typeof (await f_worktreeOf(agent, f_ID_A))?.path, 'string', '现场应保留待人工处理');"},{"k":"ctx","t":"});"},{"k":"add","t":""},{"k":"add","t":"// 私有：阻断首次删除后，用真实模拟 Git 注销工作区，再放回残留快照。"},{"k":"add","t":"async function f_prepareUnregisteredResidue(t, unique) {"},{"k":"add","t":"  const { agent, git } = f_world(t);"},{"k":"add","t":"  const { worktree, rel } = await f_prepareCloseoutVerification(agent);"},{"k":"add","t":"  f_observeCloseoutTests(t, rel, []);"},{"k":"add","t":"  f_write(worktree.path, 'src/fix.js', f_FIX_JS);"},{"k":"add","t":"  const command = mgr.command('git');"},{"k":"add","t":"  t.after(() => command.t_onRun(null));"},{"k":"add","t":"  command.t_onRun(call => {"},{"k":"add","t":"    if (!call.argv.includes('worktree') || !call.argv.includes('remove')) return undefined;"},{"k":"add","t":"    return { status: 128, stdout: '', stderr: 'Directory not empty' };"},{"k":"add","t":"  });"},{"k":"add","t":"  await agent.run(['report', f_ID_A, '--summary', '自测通过', '--by', 'w1']);"},{"k":"add","t":"  assert.match((await f_worktreeOf(agent, f_ID_A))?.reason ?? '', /Directory not empty/, '应已合回且首次删除失败');"},{"k":"add","t":"  command.t_onRun(null);"},{"k":"add","t":"  const removed = git.i_run(['worktree', 'remove', worktree.path]);"},{"k":"add","t":"  assert.equal(removed.status, 0, '环境装配：Git 应注销工作区');"},{"k":"add","t":"  f_write(worktree.path, 'src/fix.js', f_FIX_JS);"},{"k":"add","t":"  if (unique) f_write(worktree.path, 'notes.txt', '尚未交付');"},{"k":"add","t":"  return { agent, git, worktree };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 已入库的残留应能随重试清理。"},{"k":"add","t":" * 单号：BUG-20261203-004。"},{"k":"add","t":" */"},{"k":"add","t":"test('注销工作区后只剩已入库残留可重试', async function testRetriesUnregisteredWorktreeResidue(t) {"},{"k":"add","t":"  const { agent, git, worktree } = await f_prepareUnregisteredResidue(t, false);"},{"k":"add","t":"  const before = f_commitsOf(git, f_ID_A);"},{"k":"add","t":"  const retried = await f_retryCleanup(agent, f_ID_A);"},{"k":"add","t":"  assert.equal(retried.worktreeState, 'merged', retried.reason);"},{"k":"add","t":"  assert.equal(fs.existsSync(worktree.path), false, \"残留目录应删除\");"},{"k":"add","t":"  assert.equal(await f_worktreeOf(agent, f_ID_A), null, \"工作区记录应清除\");"},{"k":"add","t":"  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '清理不得重复提交');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 未交付的文件应保留，并在反馈中指出路径。"},{"k":"add","t":" * 单号：BUG-20261203-004。"},{"k":"add","t":" */"},{"k":"add","t":"test('注销工作区后有独有文件应标出路径并保留', async function testPreservesUniqueUnregisteredWorktreeFile(t) {"},{"k":"add","t":"  const { agent, worktree } = await f_prepareUnregisteredResidue(t, true);"},{"k":"add","t":"  const retried = await f_retryCleanup(agent, f_ID_A);"},{"k":"add","t":"  assert.equal(retried.worktreeState, 'cleanup-pending', '含独有文件时保持待清理');"},{"k":"add","t":"  assert.equal(fs.readFileSync(path.join(worktree.path, 'notes.txt'), 'utf8'), '尚未交付', '独有内容应原样保留');"},{"k":"add","t":"  assert.match(retried.reason, /notes\\.txt/, '提示须定位未交付文件');"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"0642ce8","subject":"fix: 工作区目录删了一半后，重试收口永远报「工作区或工作分支已变化」，只能人工删目录 BUG-20261203-004","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261203-004/README.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":2,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+{"itemId":"BUG-20261203-004","commits":2,"excluded":0,"unreadable":[],"timeline":[{"short":"5940bcf","subject":"doc: 工作区目录删了一半后，重试收口永远报「工作区或工作分支已变化」，只能人工删目录 BUG-20261203-004","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261203-004/design.md","status":"M","lines":{"added":["### 开发核实结论（2026-12-05 复工轮补充）","","第一轮修复已把「登记已删、目录残留」接进重试清理：目录存在但 \u0060f_isValidWorktreeDir\u0060 判定无效时，按「只含已入库或忽略内容就整体删除，否则点名保留」处理残留。本轮 AI 测试补登记的用例（\u0060testPrunesStaleGitPointerResidue\u0060）暴露出剩下的缺口：","","- \u0060f_isValidWorktreeDir\u0060 的判定只看 \u0060.git\u0060 指针文件是否存在。而 \u0060git worktree remove\u0060 中途失败留下的残留目录里，恰恰还留着一个失效的 \u0060.git\u0060 指针文件（实际残留实例就有它），于是残留被误判成「仍有效的工作区」。","- 误判之后重试清理走进「核对条目工作分支 / 核对工作区提交」的老路：登记已注销，核对必然失败，报「工作区或工作分支已变化，已保留」或「核对条目工作分支失败：fatal: not a git repository」（先撞到哪步核对决定文案），清理仍然没有出路——与登记时现象一致。","- 修复口径：目录是否还是一个有效的工作区，除了指针文件存在，还要求指针指向的登记目录（主仓 \u0060.git/worktrees/<名字>/\u0060）仍然存在。登记已注销即视为无效，残留交由重试清理按既有残留口径处理；同步、异步两个孪生函数共用该判定，一处修复同时生效。普通 \u0060.git\u0060 目录（非 git worktree 形态）沿用原有效口径，不影响其他调用点（认领复用、删除核对、停放）。","","## 实施记录","","- 第一轮（2026-12-03，zcode-dev-170-3）：新增残留清理路径 \u0060f_pruneUnregisteredResidue\u0060，重试清理对「Git 已注销但目录残留」的场景按「只含已入库或忽略内容→整体删除；含独有文件→点名保留」处理；登记 2 个用例，已合回 dev。","- 第二轮（2026-12-05，zcode-dev-1205-5，本次）：AI 测试补登记 4 个用例后，暴露失效 \u0060.git\u0060 指针残留仍被误判为有效工作区（红灯用例 \u0060testPrunesStaleGitPointerResidue\u0060）。修复 \u0060f_isValidWorktreeDir\u0060：指针须指向本仓 \u0060.git/worktrees/\u0060 下仍然存在的登记目录才算有效。复跑本单 6 个登记用例全绿，\u0060npm run lint\u0060 通过；旧生命周期文件中另有 15 条调用已下线 \u0060batch create\u0060 的存量用例红灯，属 REQ-20261201-012（进行中）的收尾范围，与本单改动无关。",""],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":18,"rows":[{"k":"ctx","t":"- \u0060git worktree remove\u0060 为何中途失败（\u0060Directory not empty\u0060）尚未查明。两例残留文件都按目录遍历顺序少了一半，目录里都有 Finder 在操作当时写入的 \u0060.DS_Store\u0060，是否相关未验证。"},{"k":"ctx","t":"- 第二例：REQ-20261201-008（2026-12-03 处理），状态完全相同，看板报的是「核对条目工作分支失败：fatal: not a git repository: …/.git/worktrees/REQ-20261201-008」——同一种残留，因先撞到哪一步核对而报错文案不同。残留目录 434 个文件，与提交快照逐个比对一致。"},{"k":"ctx","t":""},{"k":"add","t":"### 开发核实结论（2026-12-05 复工轮补充）"},{"k":"add","t":""},{"k":"add","t":"第一轮修复已把「登记已删、目录残留」接进重试清理：目录存在但 \u0060f_isValidWorktreeDir\u0060 判定无效时，按「只含已入库或忽略内容就整体删除，否则点名保留」处理残留。本轮 AI 测试补登记的用例（\u0060testPrunesStaleGitPointerResidue\u0060）暴露出剩下的缺口："},{"k":"add","t":""},{"k":"add","t":"- \u0060f_isValidWorktreeDir\u0060 的判定只看 \u0060.git\u0060 指针文件是否存在。而 \u0060git worktree remove\u0060 中途失败留下的残留目录里，恰恰还留着一个失效的 \u0060.git\u0060 指针文件（实际残留实例就有它），于是残留被误判成「仍有效的工作区」。"},{"k":"add","t":"- 误判之后重试清理走进「核对条目工作分支 / 核对工作区提交」的老路：登记已注销，核对必然失败，报「工作区或工作分支已变化，已保留」或「核对条目工作分支失败：fatal: not a git repository」（先撞到哪步核对决定文案），清理仍然没有出路——与登记时现象一致。"},{"k":"add","t":"- 修复口径：目录是否还是一个有效的工作区，除了指针文件存在，还要求指针指向的登记目录（主仓 \u0060.git/worktrees/<名字>/\u0060）仍然存在。登记已注销即视为无效，残留交由重试清理按既有残留口径处理；同步、异步两个孪生函数共用该判定，一处修复同时生效。普通 \u0060.git\u0060 目录（非 git worktree 形态）沿用原有效口径，不影响其他调用点（认领复用、删除核对、停放）。"},{"k":"add","t":""},{"k":"add","t":"## 实施记录"},{"k":"add","t":""},{"k":"add","t":"- 第一轮（2026-12-03，zcode-dev-170-3）：新增残留清理路径 \u0060f_pruneUnregisteredResidue\u0060，重试清理对「Git 已注销但目录残留」的场景按「只含已入库或忽略内容→整体删除；含独有文件→点名保留」处理；登记 2 个用例，已合回 dev。"},{"k":"add","t":"- 第二轮（2026-12-05，zcode-dev-1205-5，本次）：AI 测试补登记 4 个用例后，暴露失效 \u0060.git\u0060 指针残留仍被误判为有效工作区（红灯用例 \u0060testPrunesStaleGitPointerResidue\u0060）。修复 \u0060f_isValidWorktreeDir\u0060：指针须指向本仓 \u0060.git/worktrees/\u0060 下仍然存在的登记目录才算有效。复跑本单 6 个登记用例全绿，\u0060npm run lint\u0060 通过；旧生命周期文件中另有 15 条调用已下线 \u0060batch create\u0060 的存量用例红灯，属 REQ-20261201-012（进行中）的收尾范围，与本单改动无关。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"ctx","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"}]}]}}],"entryFields":[]},{"short":"bb5c084","subject":"fix: 工作区目录删了一半后，重试收口永远报「工作区或工作分支已变化」，只能人工删目录 BUG-20261203-004","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261203-004/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"missing","reason":"开发中途退回已计划后重新认领","detail":"撤单重排或待人工决策复工后，被退回轮次的改动已混入工作区，无法再区分它们与开发前已有内容。"},"testCases":{"total":6,"invalidRefs":[],"added":null,"modified":null,"removed":null,"unknownFiles":0}}
 ```
