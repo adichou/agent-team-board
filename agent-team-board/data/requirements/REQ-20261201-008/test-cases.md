@@ -230,6 +230,42 @@ npx eslint scripts/tests/ui/build/build-guide-doc-req-20261201-008.test.mjs scri
 
 ### SPEC-06 保留名
 
+#### SC-GUIDE-07 带教程计划服务端兜底拒绝保留名 GUIDE（第二轮 QA 头脑风暴新增）
+
+- **前置数据 / 环境**：经真实表单新建的带教程计划（不需要根目录文档）。
+- **真实入口操作**：绕过页面直接调 `POST /api/build/docs/custom`（`op=add`），`name` 分别为 `GUIDE`、`GUIDE_en`。
+- **明确预期**：两次都返回 400、文案含「保留名」且点名 `GUIDE`；`customDocs` 前后一致（始终为空）；清单里仍只有一份标准 `GUIDE.md`、不出现 `GUIDE_en.md`。
+- **观测位置与断言**：node:assert 对接口 status 与 error 文案、`i_versionFile` 读取 `customDocs` deepEqual、清单行 count。
+- **实际文件 / 方法**：`scripts/tests/ui/build/build-guide-doc-req-20261201-008.test.mjs` / `test_SC_GUIDE_07_带教程计划服务端兜底拒绝保留名_GUIDE`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-guide-doc-req-20261201-008.test.mjs","method":"test_SC_GUIDE_07_带教程计划服务端兜底拒绝保留名_GUIDE"}
+```
+
+#### SC-GUIDE-08 自定义文档与教程共存且语言集往返后清单一致（第二轮 QA 头脑风暴新增）
+
+- **前置数据 / 环境**：经真实表单新建的带教程计划（默认语言集 cn,en）。
+- **真实入口操作**：「＋ 添加文档」输入 `MIGRATION`；语言集 cn,en → cn,en,ja → 缩回 cn,en。
+- **明确预期**：MIGRATION 以自定义身份入清单（带自定义标识 / 移除按钮）、`customDocs` 只登记 `MIGRATION` 不含 `GUIDE`；扩语言集后 `GUIDE_ja.md` 与 `MIGRATION_ja.md` 都展开；缩回后日文页签收起、`GUIDE_ja.md` 消失，而 `GUIDE.md` / `GUIDE_en.md` / `MIGRATION.md` 保持原位；往返后 `customDocs` 不变，表头总数 13（中文 7 + 英文 6）。
+- **观测位置与断言**：node:assert 对行文件名序列 deepEqual / includes、GUIDE 行与自定义行标签计数、`customDocs` deepEqual、表头正则。
+- **实际文件 / 方法**：`scripts/tests/ui/build/build-guide-doc-req-20261201-008.test.mjs` / `test_SC_GUIDE_08_自定义文档与教程共存且语言集往返后清单一致`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-guide-doc-req-20261201-008.test.mjs","method":"test_SC_GUIDE_08_自定义文档与教程共存且语言集往返后清单一致"}
+```
+
+#### SC-GUIDE-09 审核缺口与计数刷新后保持（第二轮 QA 头脑风暴新增）
+
+- **前置数据 / 环境**：带教程的新建计划，根目录六份默认文档在盘（含 GUIDE.md）。
+- **真实入口操作**：只审核五份默认文档（不审 GUIDE）→ 刷新页面重进该计划文档步骤 → 审核 `GUIDE.md`。
+- **明确预期**：刷新后表头显示「默认语言 5/6 已审核」、翻译 / 提交仍禁用且翻译缺口提示点名 `GUIDE.md`（审核进度随版本计划持久化）；审核 GUIDE 后表头「默认语言 6/6 已审核」、翻译解锁，其它文档无需重审。
+- **观测位置与断言**：node:assert 对表头正则（5/6、6/6）、翻译 / 提交按钮 aria-disabled、翻译按钮 title 正则。
+- **实际文件 / 方法**：`scripts/tests/ui/build/build-guide-doc-req-20261201-008.test.mjs` / `test_SC_GUIDE_09_审核缺口与计数刷新后保持`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-guide-doc-req-20261201-008.test.mjs","method":"test_SC_GUIDE_09_审核缺口与计数刷新后保持"}
+```
+
 **规格原文（与 README 逐字一致）**：
 
 - **SPEC-06 保留名。** 前置环境：任意版本计划，用户在「文档与翻译」点「＋ 添加文档」。操作与预期结果：
