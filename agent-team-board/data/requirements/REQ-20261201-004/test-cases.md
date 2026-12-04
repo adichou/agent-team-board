@@ -91,6 +91,17 @@
 
 ### SPEC-03 二次确认说明将要做的事：确认窗列出检查项，以及版本号回写计划——package.json 从当前版本改为发行号；存在 package-lock.json 时写明同步更新，没有时写明不涉及。同时显示将生成的产物文件名「<包名>-<发行号>.tgz」（scoped 包名去掉 @ 并把 / 换成 -）；带仓库的还显示目标仓库。确认前所有版本文件保持原样。
 
+##### SC-VP-16 scoped 包名产物文件名转换
+
+- 前置：@scope/release-demo，package.json 版本 1.2.2（无 lock）；发行号 1.2.3
+- 操作：检查通过后点「确认发布」
+- 预期：确认窗与运行目录的产物名都是 scope-release-demo-1.2.3.tgz；包内包名保持 @scope/release-demo、版本 1.2.3；一次 npm pack、无 npm publish；版本计划已发布
+- 实际：
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs","method":"testScopedArtifactName"}
+```
+
 #### 正常流程
 
 ##### SC-VP-02 取消确认不改文件不打包
@@ -143,6 +154,17 @@
 
 ### SPEC-05 确认后生成安装包：回写后在项目根执行 npm pack，产物保存到该次发布的运行目录（agent-team-board/runtime/builds/publish-runs/<运行编号>/），文件名为「<包名>-<发行号>.tgz」，包内 package.json 的 version 是发行号。
 
+##### SC-VP-16 scoped 包名产物文件名转换
+
+- 前置：@scope/release-demo，package.json 版本 1.2.2（无 lock）；发行号 1.2.3
+- 操作：检查通过后点「确认发布」
+- 预期：确认窗与运行目录的产物名都是 scope-release-demo-1.2.3.tgz；包内包名保持 @scope/release-demo、版本 1.2.3；一次 npm pack、无 npm publish；版本计划已发布
+- 实际：
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs","method":"testScopedArtifactName"}
+```
+
 #### 正常流程
 
 ##### SC-VP-03 本地项目确认后回写并打包
@@ -184,6 +206,17 @@
 
 ### SPEC-07 已配置 registry 的项目：回写并打包后，沿用现有上传流程——把这次生成的产物上传到配置的仓库恰好一次，仓库确认成功后版本计划才置为「已发布」；超时或中断后的查询、待核对口径沿用 REQ-20261127-003，本单不改。
 
+##### SC-VP-17 带仓库上传失败保留回写
+
+- 前置：release-demo，版本 1.2.2，publishConfig.registry 指向模拟仓库；发行号 1.2.3；确认时 npm publish 返回非零与 E403
+- 操作：点「确认发布」
+- 预期：发布失败并显示 npm 错误信息；打包恰好一次；版本计划保持未发布；已回写的 1.2.3 保留
+- 实际：红灯（实测版本计划在 npm 上传前已落账已发布，与 SPEC-07「仓库确认成功后才置为已发布」冲突，已按 issue 上报）
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs","method":"testRegistryUploadFailureKeepsWriteBack"}
+```
+
 #### 正常流程
 
 ##### SC-VP-11 已配置仓库回写后打包并上传
@@ -198,6 +231,17 @@
 ```
 
 ### SPEC-08 发行号不合法：发行号不是「主版本.次版本.修订号」形式（如 1.3 或 next，允许带预发布号如 1.2.0-beta.1）时，版本检查项不通过并指出该发行号，不进入二次确认，不改文件、不打包。修正版本计划的发行号后重新点击「发布」。
+
+##### SC-VP-12 预发布号合法而一节两段不合法
+
+- 前置：release-demo，package.json 版本 1.2.2；发行号分别为 1.2.0-beta.1 与 1.3（两组独立夹具）
+- 操作：各点一次「发布」
+- 预期：1.2.0-beta.1 通过检查进入二次确认并显示发行号；1.3 检查不通过并指出 1.3，不改文件、不打包
+- 实际：
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs","method":"testPrereleaseLegalShortIllegal"}
+```
 
 #### 异常流程
 
@@ -214,6 +258,28 @@
 
 ### SPEC-09 清单不可用：package.json 读不到、不是合法 JSON 或没有包名时，版本检查项不通过并说明原因，不进入二次确认，文件内容不变。
 
+##### SC-VP-13 清单读不到时检查不通过
+
+- 前置：release-demo 夹具就绪后，对 package.json 的读取注入 ENOENT；发行号 1.2.3
+- 操作：点「发布」
+- 预期：检查项不通过并指向 package.json，不进入二次确认，不打包
+- 实际：
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs","method":"testMissingManifestBlocksPublish"}
+```
+
+##### SC-VP-14 清单缺包名时检查不通过
+
+- 前置：项目根 package.json 内容为 {"version":"1.2.2"}（无 name）；发行号 1.2.3
+- 操作：点「发布」
+- 预期：检查项不通过并说明缺少包名，不进入二次确认，文件内容不变，不打包
+- 实际：
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs","method":"testManifestNoNameBlocksPublish"}
+```
+
 #### 异常流程
 
 ##### SC-VP-07 清单不可用检查不通过
@@ -228,6 +294,17 @@
 ```
 
 ### SPEC-10 取消确认：在二次确认窗点击「取消」或点遮罩关闭，不改版本文件、不执行 npm pack、不上传，版本计划保持未发布，命令账本里没有 npm pack。
+
+##### SC-VP-18 遮罩关闭取消不改文件
+
+- 前置：release-demo，版本文件 1.2.2；发行号 1.2.3
+- 操作：检查通过后在确认窗点遮罩空白处关闭
+- 预期：弹窗关闭，版本文件不变、无 npm pack、无 npm publish，版本计划保持未发布
+- 实际：
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs","method":"testMaskCloseCancels"}
+```
 
 #### 异常流程
 
@@ -258,6 +335,17 @@
 ```
 
 ### SPEC-12 打包失败：npm pack 以非零退出时发布失败，界面显示 npm 的错误信息；不上传、版本计划保持未发布；已回写的版本号保留（不回滚）；排除故障后重新点击「发布」可再次发布，重检时版本检查项显示当前版本等于发行号。
+
+##### SC-VP-15 打包失败后重试成功
+
+- 前置：release-demo，版本文件 1.2.2；发行号 1.2.3；第一次确认时 npm pack 返回非零退出与「打包脚本失败」，随后解除注入
+- 操作：确认发布失败后，从失败弹窗返回，重新点「发布」并确认
+- 预期：失败后版本号保留 1.2.3；重检通过且确认窗标明「已是 1.2.3，不改动」；重试打包成功并置为已发布
+- 实际：
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs","method":"testPackFailureThenRetry"}
+```
 
 #### 异常流程
 
