@@ -127,3 +127,59 @@ test('testBrowserDetailTimingRecordCorrelatesWithServerLogByRequestId', async fu
   const records = f_readPerfRecords(f).filter((r) => r.kind === 'request' && r.requestId === record.requestId);
   assert.ok(records.some((r) => r.path === detailPath), `对应日志记录的路径应为 ${detailPath}`);
 });
+
+/**
+ * 场景：连续两次打开不同条目详情，浏览器诊断入口逐次累积记录，每次打开各自生成请求 ID，
+ * 已有记录不被覆盖（重复操作不丢记录、请求 ID 不串号）。
+ * 输入：【页面】两条已提交条目；依次点击两条列表条目各打开一次详情。
+ * 预期：window.boardPerf 至少累积两条记录，requestId 互不相同且均非空，
+ *       每条记录的 requestMs、renderMs 均为非负数字。
+ * 单号：BUG-20261203-005（EXPECT-04）。
+ */
+test('testRepeatedDetailOpensAccumulateRecordsWithDistinctRequestIds', async function testRepeatedDetailOpensAccumulateRecordsWithDistinctRequestIds(t) {
+  // 输入：两条已提交条目，看板打开
+  const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'submitted' })];
+  const f = await i_openReqBoard(t, i_boardData({ items }));
+  await i_lane(f, 'submitted');
+  // 输入：第一次打开条目 1 详情
+  await i_row(f, items[0].id).click();
+  await expect(f.page.locator(i_SEL.drawerTitle), '第一次打开详情应渲染').toBeVisible();
+  await f_pollAssert(async () => await f.page.evaluate(() => (window.boardPerf || []).length) >= 1,
+    '第一次打开详情应产生一条浏览器耗时记录');
+  // 输入：接着打开条目 2 详情（不刷新页面，验证同一页面内累积）
+  await i_row(f, items[1].id).click();
+  await f_pollAssert(async () => await f.page.evaluate(() => (window.boardPerf || []).length) >= 2,
+    '再次打开详情应累积第二条浏览器耗时记录，不覆盖已有记录');
+  // 预期 1：每条记录字段齐备（requestId 非空、两段耗时为非负数字）
+  const records = await f.page.evaluate(() => (window.boardPerf || [])
+    .map((r) => ({ requestId: r.requestId, requestMs: r.requestMs, renderMs: r.renderMs })));
+  assert.ok(records.every((r) => typeof r.requestId === 'string' && r.requestId.length > 0), '每条浏览器记录都应携带非空请求 ID');
+  assert.ok(records.every((r) => typeof r.requestMs === 'number' && r.requestMs >= 0), `requestMs 应为非负数字（实际 ${JSON.stringify(records)}）`);
+  assert.ok(records.every((r) => typeof r.renderMs === 'number' && r.renderMs >= 0), `renderMs 应为非负数字（实际 ${JSON.stringify(records)}）`);
+  // 预期 2：请求 ID 互不相同——每次打开各自生成，不互相覆盖或串号
+  const ids = new Set(records.map((r) => r.requestId));
+  assert.equal(ids.size, records.length, `各次打开的请求 ID 应互不相同（实际 ${JSON.stringify(records.map((r) => r.requestId))}）`);
+});
+
+/**
+ * 场景：非 /api/ 的静态页面请求不进入请求计时口径——不返回 x-request-id 请求 ID，
+ * 也不写 kind=request 记录（阈值 0 下所有接口请求都会记录，任何非接口路径的记录都藏不住）。
+ * 输入：【环境】ATB_PERF_THRESHOLD_MS=0（模块加载期已写入）；【页面】打开看板后以绕过缓存方式
+ *       再取一次首页文档 GET /。
+ * 预期：该响应无 x-request-id 头；perf.log 中 kind=request 记录的 path 全部以 /api/ 开头。
+ * 单号：BUG-20261203-005（EXPECT-01 边界）。
+ */
+test('testNonApiRequestGetsNoRequestIdAndNoPerfRecord', async function testNonApiRequestGetsNoRequestIdAndNoPerfRecord(t) {
+  // 输入：看板打开（阈值 0 下首屏接口请求即产生记录）
+  const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1, { status: 'planned' })] }));
+  await expect.poll(() => f.requests('GET', '/api/board').length, { timeout: 10_000, message: '打开看板应发起 /api/board 请求' }).toBeGreaterThan(0);
+  await f_pollAssert(async () => (f_readPerfRecords(f) || []).some((r) => r.kind === 'request'),
+    '前置自检：阈值 0 下应已有接口请求记录');
+  // 输入：绕过缓存再取一次首页文档（静态资源，非 /api/ 路径）
+  const requestIdHeader = await f.page.evaluate(async () => (await fetch('/', { cache: 'no-store' })).headers.get('x-request-id'));
+  // 预期 1：非接口请求不返回请求 ID（只有 /api/ 请求生成并回写 x-request-id）
+  assert.equal(requestIdHeader, null, `非 /api/ 请求不应返回 x-request-id 头（实际 ${JSON.stringify(requestIdHeader)}）`);
+  // 预期 2：非 /api/ 路径不写请求记录
+  const nonApiRecords = f_readPerfRecords(f).filter((r) => r.kind === 'request' && !String(r.path).startsWith('/api/'));
+  assert.equal(nonApiRecords.length, 0, `非 /api/ 路径不应写 kind=request 记录（实际 ${JSON.stringify(nonApiRecords)}）`);
+});

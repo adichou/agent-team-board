@@ -70,3 +70,29 @@ test('testServiceBlockageLoggedWhenEventLoopStalls', async function testServiceB
   assert.ok(blocks.every((r) => typeof r.start === 'string' || typeof r.start === 'number'), '阻塞记录应含起止信息（start）');
   assert.ok(blocks.every((r) => typeof r.end === 'string' || typeof r.end === 'number'), '阻塞记录应含起止信息（end）');
 });
+
+/**
+ * 场景：低于阈值的短暂阻塞（约 100 毫秒）不应写 kind=block 记录——心跳被拖延的时长
+ * 不可能超过阻塞本身（约 100 毫秒 < 阈值 200 毫秒），负向分支确定性成立、不依赖相位。
+ * 输入：【时钟】测试进程用 Atomics.wait 同步阻塞事件循环约 100 毫秒（低于阈值）。
+ * 预期：观察窗口（覆盖至少两个 1 秒心跳周期）内 perf.log 不出现任何 kind=block 记录。
+ * 单号：BUG-20261203-005（EXPECT-03 负向）。
+ */
+test('testShortStallBelowThresholdDoesNotLogBlock', async function testShortStallBelowThresholdDoesNotLogBlock(t) {
+  // 输入：看板打开（planned 条目，首屏不触发重量级同步命令；先自检基线无阻塞记录）
+  const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1, { status: 'planned' })] }));
+  await expect.poll(() => f.requests('GET', '/api/board').length, { timeout: 10_000, message: '打开看板应发起 /api/board 请求' }).toBeGreaterThan(0);
+  const f_blockCount = () => (f_readPerfRecords(f) || []).filter((r) => r.kind === 'block').length;
+  assert.equal(f_blockCount(), 0, '基线：观察前不应已有阻塞记录');
+  // 输入：同步阻塞事件循环约 100 毫秒（低于阈值 200 毫秒）
+  const shared = new Int32Array(new SharedArrayBuffer(4));
+  const start = Date.now();
+  Atomics.wait(shared, 0, 0, 100);
+  const stalled = Date.now() - start;
+  assert.ok(stalled < f_THRESHOLD_MS, `装配自检：阻塞应低于阈值（预期 <${f_THRESHOLD_MS}，实际 ${stalled}）`);
+  // 预期（EXPECT-03 负向）：观察窗口用真实信号收口——主轮询 2 秒一次，等到第 3 次 /api/board
+  // 请求（首屏 + 两轮轮询，约 4 秒，覆盖至少两个 1 秒心跳周期）确认时间已流逝，期间不出现
+  // 阻塞记录；不靠固定睡眠猜时序。
+  await expect.poll(() => f.requests('GET', '/api/board').length, { timeout: 15_000, message: '应观察到多轮主轮询（时间流逝信号）' }).toBeGreaterThanOrEqual(3);
+  assert.equal(f_blockCount(), 0, `低于阈值的短阻塞不应写 kind=block 记录（实际 ${JSON.stringify((f_readPerfRecords(f) || []).filter((r) => r.kind === 'block'))}）`);
+});
