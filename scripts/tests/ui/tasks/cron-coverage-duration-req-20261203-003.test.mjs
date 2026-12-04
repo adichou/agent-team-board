@@ -375,3 +375,221 @@ test('SC-MU-02 历史变异记录只读保留且新运行无变异内容', async
   await expect(detail.locator('.cron-mutation-detail'), '变异明细应含历史基线').toContainText('abc1234def5678');
   await expect(detail.locator('.cron-mutation-detail'), '变异明细应含历史用例结论').toContainText('旧变异用例');
 });
+
+// ---------- 以下为 QA 补充用例（只增不改）：头脑风暴补路径分支 ----------
+
+// not ok 失败用例的 TAP 块（YAML 面带 location / message，可带 duration_ms）
+const f_failCase = (name, { location, message, durationMs = null }) => {
+  const lines = [`not ok 2 - ${name}`, '  ---', `  location: ${location}`, `  message: ${message}`];
+  if (durationMs != null) lines.push(`  duration_ms: ${durationMs}`);
+  lines.push('  ...');
+  return lines.join('\n');
+};
+
+// 失败首轮全量输出：ok / not ok 混合 + 汇总行（可带覆盖率段）；退出码 1 走失败重跑路径
+function f_mixedOutput({ cases, coverage = null, failCount = 1 }) {
+  const lines = ['TAP version 13', ...cases];
+  lines.push('1..2', '# tests 2', '# pass 1', `# fail ${failCount}`);
+  if (coverage) {
+    lines.push(
+      '# start of coverage report',
+      `# all files  | ${coverage} | ${coverage} | ${coverage} | `,
+      '# end of coverage report',
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+// 重跑轮 node 命令替身：返回受控 TAP（重跑通过 → 用例移出失败清单）
+function f_setupNodeRerun(options) {
+  mgr.t_defineUserCommand('node', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      options.calls?.push([...argv]);
+      proc.stdout.write(options.stdout);
+      proc.emit('exit', 0, null);
+      proc.emit('close', 0, null);
+    },
+  });
+}
+
+/**
+ * 场景：基准 70，本次覆盖率 88.00（高于基准）。
+ * 输入：【文件】一条历史 ok 运行（coverage.branch=70）；【命令】npm 替身退出码 0、覆盖率 88.00。
+ * 预期：高于基准不算下降：账本 alert=false、baseline 指向历史运行；摘要写
+ * 「分支覆盖率 88.00%（基准 70.00%，未下降）」；界面无覆盖率告警。
+ * 单号 REQ-20261203-003（SPEC-04 头脑风暴：上升分支）。
+ * 当前红灯原因：无基准比较逻辑（SC-CV-02/03 同源缺口）。 */
+test('SC-CV-06 覆盖率高于基准时不算下降', async function testCronCoverageRiseNoAlert(t) {
+  await f_mockClock(t);
+  const f = await i_openBoard(t, { seed: (fs) => {
+    f_seedRuns(fs, [f_historyRun('cr-seed-c', '2026-12-02T10:00:00.000Z', { coverage: f_cov(70) })]);
+    f_setupNpm({ exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-12 上升场景用例', 20)], coverage: '88.00' }) });
+  } });
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f).filter((r) => r.id !== 'cr-seed-c')[0]?.status, { timeout: 30_000, message: '运行应落入通过终态' }).toBe('ok');
+  const run = f_runs(f).filter((r) => r.id !== 'cr-seed-c')[0];
+  assert.equal(run.coverage?.branch, 88, `账本应记录本次覆盖率：${JSON.stringify(run.coverage)}`);
+  assert.deepEqual(run.coverage?.baseline, { runId: 'cr-seed-c', branch: 70 }, '基准应指向历史可比运行');
+  assert.equal(run.coverage?.alert, false, '高于基准不告警');
+  assert.match(run.summary, /分支覆盖率 88\.00%（基准 70\.00%，未下降）/m, `摘要应说明未下降：${run.summary}`);
+  const region = await f_openGlobalRegion(f);
+  await expect(region.locator('.cron-coverage-alert'), '上升时不显示覆盖率告警').toHaveCount(0);
+});
+
+/**
+ * 场景：覆盖率报告 all files 分支列给出三位小数 76.246，无历史运行。
+ * 输入：【命令】npm 替身退出码 0、覆盖率段分支列 76.246。
+ * 预期：账本 coverage.branch 落为保留两位的 76.25；摘要写「分支覆盖率 76.25%（暂无比较基准）」。
+ * 单号 REQ-20261203-003（SPEC-03 头脑风暴：小数位舍入边界）。
+ * 当前红灯原因：无覆盖率解析（SC-CV-01 同源缺口）。 */
+test('SC-CV-07 覆盖率百分比保留两位小数落账', async function testCronCoverageRoundsTwoDecimals(t) {
+  await f_mockClock(t);
+  const f = await i_openBoard(t, { setup() {
+    f_setupNpm({ exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-13 舍入场景用例', 10)], coverage: '76.246' }) });
+  } });
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 30_000, message: '运行应落入通过终态' }).toBe('ok');
+  const run = f_runs(f)[0];
+  assert.equal(run.coverage?.branch, 76.25, `分支覆盖率应保留两位小数：${JSON.stringify(run.coverage)}`);
+  assert.match(run.summary, /分支覆盖率 76\.25%（暂无比较基准）/m, `摘要应使用舍入后的值：${run.summary}`);
+});
+
+/**
+ * 场景：一条用例耗时恰好 2000ms（严格大于才告警的边界值），另一条 50ms。
+ * 输入：【命令】npm 替身退出码 0、含 duration_ms 的 TAP。
+ * 预期：2000ms 不算超时：slowCases 为空、摘要不含耗时告警、界面无耗时告警块。
+ * 单号 REQ-20261203-003（SPEC-06 头脑风暴：恰好 2 秒边界）。
+ * 当前红灯原因：无耗时统计口径（SC-DU-01 同源缺口）。 */
+test('SC-DU-03 恰好 2000ms 不算超时', async function testCronSlowCaseExactBoundary(t) {
+  await f_mockClock(t);
+  const f = await i_openBoard(t, { setup() {
+    f_setupNpm({ exitCode: 0, stdout: f_passOutput({
+      cases: [f_case('SC-OK-14 边界用例', 2000), f_case('SC-OK-15 很快用例', 50)],
+      coverage: null,
+    }) });
+  } });
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 30_000, message: '运行应落入通过终态' }).toBe('ok');
+  const run = f_runs(f)[0];
+  assert.deepEqual(run.slowCases, [], `恰好 2000ms 不应进耗时告警：${JSON.stringify(run.slowCases)}`);
+  assert.doesNotMatch(run.summary, /用例耗时告警/, `边界值不应触发耗时告警：${run.summary}`);
+  const region = await f_openGlobalRegion(f);
+  await expect(region.locator('.cron-slow-cases-alert'), '边界值不显示耗时告警').toHaveCount(0);
+});
+
+/**
+ * 场景：首轮全量有一条通过用例耗时 2600ms，另有一条失败用例（不带耗时）；失败用例经重跑
+ * 通过后整体终态 ok。
+ * 输入：【命令】npm 替身退出码 1、首轮 TAP 含 ok 慢用例与 not ok 用例；node 替身（重跑轮）
+ * 返回该失败用例通过的 TAP。
+ * 预期：重跑通过不抹掉首轮耗时统计：slowCases 仍含首轮慢用例（2600ms），摘要同时含
+ * 「经重跑与预期红灯排除后无保留失败」与「用例耗时告警：1 条用例超过 2 秒」——重跑轮次不重复计。
+ * 单号 REQ-20261203-003（SPEC-06 头脑风暴：失败重跑路径照常统计）。
+ * 当前红灯原因：无耗时统计口径（SC-DU-01 同源缺口）。 */
+test('SC-DU-04 失败重跑通过后仍按首轮统计耗时', async function testCronSlowCaseWithRerunPass(t) {
+  await f_mockClock(t);
+  const nodeCalls = [];
+  const f = await i_openBoard(t, { setup() {
+    f_setupNpm({ exitCode: 1, stdout: f_mixedOutput({
+      cases: [
+        f_case('SC-OK-16 首轮慢用例', 2600),
+        f_failCase('SC-OK-17 首轮失败用例', { location: './scripts/tests/ui/tasks/x.test.mjs:1:1', message: '断言失败' }),
+      ],
+    }) });
+    f_setupNodeRerun({ calls: nodeCalls, stdout: 'TAP version 13\nok 1 - SC-OK-17 首轮失败用例\n1..1\n# pass 1\n# fail 0\n' });
+  } });
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 30_000, message: '重跑通过后运行应落通过终态' }).toBe('ok');
+  const run = f_runs(f)[0];
+  assert.match(run.summary, /经重跑与预期红灯排除后无保留失败/, `失败用例应经重跑转通过：${run.summary}`);
+  assert.ok(nodeCalls.length > 0, '失败用例应经 node --test 重跑');
+  assert.deepEqual(run.slowCases, [{ name: 'SC-OK-16 首轮慢用例', durationMs: 2600 }],
+    `重跑通过后仍应按首轮输出统计耗时：${JSON.stringify(run.slowCases)}`);
+  assert.match(run.summary, /用例耗时告警：1 条用例超过 2 秒/, `摘要应保留首轮耗时告警：${run.summary}`);
+});
+
+/**
+ * 场景：首轮全量失败的用例自身耗时 3000ms（not ok 块带 duration_ms），重跑通过后终态 ok。
+ * 输入：【命令】npm 替身退出码 1、首轮 TAP 的 not ok 块带 duration_ms: 3000；node 替身返回通过。
+ * 预期（按规格「解析每条用例的执行毫秒数」「有任一用例严格大于 2000ms」）：slowCases 应含该
+ * 失败慢用例并告警——失败用例同样是「用例」，不因 not ok 形态被排除。
+ * 单号 REQ-20261203-003（SPEC-06 头脑风暴：not ok 用例的耗时是否计入）。
+ * 当前红灯原因（预期红灯＝发现的问题）：实现 f_parseCaseDurations 只匹配 ok 行，
+ * not ok 用例的耗时被漏掉，超时失败用例不触发告警。 */
+test('SC-DU-05 失败用例自身超时也应计入耗时告警', async function testCronSlowCaseIncludesFailingCase(t) {
+  await f_mockClock(t);
+  const f = await i_openBoard(t, { setup() {
+    f_setupNpm({ exitCode: 1, stdout: f_mixedOutput({
+      cases: [
+        f_case('SC-OK-18 通过用例', 30),
+        f_failCase('SC-OK-19 失败且慢的用例', { location: './scripts/tests/ui/tasks/y.test.mjs:1:1', message: '断言失败', durationMs: 3000 }),
+      ],
+    }) });
+    f_setupNodeRerun({ stdout: 'TAP version 13\nok 1 - SC-OK-19 失败且慢的用例\n1..1\n# pass 1\n# fail 0\n' });
+  } });
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 30_000, message: '重跑通过后运行应落通过终态' }).toBe('ok');
+  const run = f_runs(f)[0];
+  assert.deepEqual(run.slowCases, [{ name: 'SC-OK-19 失败且慢的用例', durationMs: 3000 }],
+    `not ok 用例超 2 秒也应进耗时告警（按规格每条用例都统计）：${JSON.stringify(run.slowCases)}`);
+  assert.match(run.summary, /用例耗时告警：1 条用例超过 2 秒/, `摘要应点名失败慢用例：${run.summary}`);
+});
+
+/**
+ * 场景：npm test 退出码 1 且输出只有 lint 报错（无 TAP 汇总、无用例行）——lint 失败，测试未运行。
+ * 输入：【命令】npm 替身退出码 1、stdout 为 lint 报错文本。
+ * 预期：运行按 lint 失败落账（failed）；不采集覆盖率与耗时：账本无 coverage / slowCases 字段，
+ * 摘要含「lint 失败，测试未运行」且不含覆盖率与耗时告警内容。
+ * 单号 REQ-20261203-003（SPEC-05a / SPEC-06 头脑风暴：测试未运行时不统计）。
+ * 当前红灯原因：未采集分支与耗时统计缺失（SC-CV-05 / SC-DU-01 同源缺口）。 */
+test('SC-DU-06 lint 失败测试未运行时不采集覆盖率与耗时', async function testCronNoStatsWhenLintFailed(t) {
+  await f_mockClock(t);
+  const f = await i_openBoard(t, { setup() {
+    f_setupNpm({ exitCode: 1, stdout: 'ESLint found 3 problems.\n/scripts/a.js: error: Unexpected token (no-extra-semi)\n' });
+  } });
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 30_000, message: 'lint 失败运行应落失败终态' }).toBe('failed');
+  const run = f_runs(f)[0];
+  assert.match(run.summary, /lint 失败，测试未运行/, `摘要应说明 lint 失败：${run.summary}`);
+  assert.equal(run.coverage ?? null, null, `lint 失败不应采集覆盖率：${JSON.stringify(run.coverage)}`);
+  assert.equal(run.slowCases ?? null, null, `lint 失败不应统计耗时：${JSON.stringify(run.slowCases)}`);
+  assert.doesNotMatch(run.summary, /分支覆盖率|用例耗时告警/, `摘要不应出现覆盖率与耗时内容：${run.summary}`);
+});
+
+/**
+ * 场景：账本种子一条含 mutation 字段的历史运行，随后触发一次新运行并等待终态 ok。
+ * 输入：【文件】一条历史运行（含完整 mutation 字段）；【命令】npm 替身退出码 0。
+ * 预期（SPEC-01「历史运行已有的 mutation 记录不被改写、不追加新结论」）：新运行落终态后，
+ * 账本里历史运行的 mutation 字段与种子内容逐字深等（results 条数不变、状态不变），不被改写。
+ * 单号 REQ-20261203-003（SPEC-01 头脑风暴：账本级不可变校验，SC-MU-02 只验了界面）。
+ * 当前红灯原因：当前代码仍执行变异测试阶段（SC-MU-01 同源缺口）。 */
+test('SC-MU-03 历史 mutation 账本字段不被改写', async function testCronMutationLedgerUntouched(t) {
+  await f_mockClock(t);
+  const f = await i_openBoard(t, { seed: (fs) => {
+    f_seedRuns(fs, [f_historyRun('cr-seed-mut2', '2026-12-02T10:00:00.000Z', { mutation: f_oldMutation })]);
+    f_setupNpm({ exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-20 新运行用例', 12)], coverage: null }) });
+  } });
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f).filter((r) => r.id !== 'cr-seed-mut2').at(-1)?.status,
+    { timeout: 30_000, message: '本单新运行应落入通过终态' }).toBe('ok');
+  const seedRun = f_runs(f).find((r) => r.id === 'cr-seed-mut2');
+  assert.ok(seedRun, '历史运行记录应仍在账本中');
+  assert.deepEqual(seedRun.mutation, f_oldMutation,
+    `历史运行 mutation 字段应与种子逐字一致、不被改写：${JSON.stringify(seedRun.mutation)}`);
+  assert.equal(seedRun.mutation.results.length, 1, '不追加新结论（逐用例记录条数不变）');
+});
