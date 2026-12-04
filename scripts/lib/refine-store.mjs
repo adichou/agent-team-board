@@ -430,9 +430,11 @@ function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, ag
     '   规格与用例映射：README 的「规格」节列出带唯一编号的规格清单——能改变结果的环境与操作组合逐项列出',
     '   （等价组合可合并并写明依据，子组合用子编号），每项写明前置环境、用户操作或系统触发、预期结果；',
     '   用例文档（test-cases.md，条目既有 testcase.md 时沿用）按同一编号与完整规格文字逐项列出用例，',
-    '   注明现有用例的可定位引用或新增用例，每项规格至少一个 code-ref-js 用例引用。无编号的旧 README',
-    '   在形成规格时补齐编号；回执时 ATB 从本次提交的版本核对映射，缺项、多项、重复编号、规格文字',
-    '   不一致或没有用例引用都会退回，以 README 规格清单为准修订后重新上报。',
+    '   注明现有用例的可定位引用或新增用例，每项规格至少一个 code-ref-js 用例引用，且该规格条目内',
+    '   要写「##### SC-数字」用例说明块（确无必要配专用用例的，在条目内写一行「豁免专用用例：理由」，',
+    '   全角冒号、理由非空）。无编号的旧 README 在形成规格时补齐编号；回执时 ATB 从本次提交的版本',
+    '   核对映射，缺项、多项、重复编号、规格文字不一致、没有用例引用或没有专用用例（只有引用块没有',
+    '   说明块）都会退回，以 README 规格清单为准修订后重新上报。',
     '3. 回执：atb refine done <RUN-ID> --summary "<补全要点>"（须真实改过文档）；',
     '   无法完善用 atb refine fail <RUN-ID> --reason "<短句>"；认领冲突用 atb refine release。',
     '   遇到必须人工确认的问题用 atb refine hold <RUN-ID> --reason "<短句>" --question "<问题>"：',
@@ -973,12 +975,15 @@ export function i_refineCommitResultText(commit) {
 }
 
 // 私有：规格映射核验不通过时的统一退回（REQ-20261201-001 SPEC-03/04）：逐条列出不一致的
-// 编号与原因，指明以提交版 README 为准修订用例文档后用原 RUN-ID 重报。抛错即退回——运行
-// 不记完成（同轮可原 RUN-ID 重报），本次提交按 SPEC-04 保留，由调用方保证抛错前已完成提交。
-function f_rejectSpecMapping(problems, place) {
+// 编号与原因，写明豁免的规格编号（如有，REQ-20260916-008），指明以提交版 README 为准修订用例
+// 文档后用原 RUN-ID 重报。抛错即退回——运行不记完成（同轮可原 RUN-ID 重报），本次提交按
+// SPEC-04 保留，由调用方保证抛错前已完成提交。
+function f_rejectSpecMapping(problems, place, exempted = []) {
+  const exemptNote = exempted.length ? `已豁免专用用例：${exempted.join('、')}。` : '';
   throw new i_AtbError(
-    `规格映射核验未通过（REQ-20261201-001 SPEC-03，${place}）：${problems.join('；')}。` +
-    '请以提交版 README 的规格清单为准修订用例文档——逐项列出同编号条目与完整规格文字，每项至少一个 code-ref-js 用例引用；' +
+    `规格映射核验未通过（REQ-20261201-001 SPEC-03，${place}）：${problems.join('；')}。${exemptNote}` +
+    '请以提交版 README 的规格清单为准修订用例文档——逐项列出同编号条目与完整规格文字，每项至少一个 code-ref-js 用例引用，'
+    + '并在该规格条目内写「##### SC-数字」用例说明块（确无必要的写一行「豁免专用用例：理由」豁免）；' +
     '修好后用原 RUN-ID 重新执行 refine done，ATB 从新提交复核',
   );
 }
@@ -1002,7 +1007,7 @@ async function f_commitWorktreeAnalysisRound({ run, wtRun, dir }) {
     const place = landed.status === 'committed'
       ? `条目分支提交 ${String(landed.commits.doc.hash).slice(0, 7)}`
       : '条目分支头提交';
-    f_rejectSpecMapping(verdict.problems, place);
+    f_rejectSpecMapping(verdict.problems, place, verdict.exempted);
   }
   return landed;
 }
@@ -1018,7 +1023,7 @@ function f_verifyBoardSpecMapping({ dataDir, run, dir, commit }) {
   const verdict = i_verifySpecMapping({ readme: docs.readme, cases: docs.cases });
   if (!verdict.ok) {
     const place = commit.commits.doc ? `提交 ${String(commit.commits.doc.hash).slice(0, 7)}` : '分支头提交';
-    f_rejectSpecMapping(verdict.problems, place);
+    f_rejectSpecMapping(verdict.problems, place, verdict.exempted);
   }
 }
 

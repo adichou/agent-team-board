@@ -1,8 +1,9 @@
-// REQ-20261201-003 开发上报的规格映射核对：atb report（含 --dry-run）与批量 run receipt 在
+// REQ-20261201-003 开发上报的规格映射核对：atb report（含 --dry-run）与批量/loop run receipt 在
 // 「用例登记检查」之后，核对 README 规格清单与用例文档是否逐项对应——每项带编号规格在用例
-// 文档要有同编号条目、同样的完整规格文字和至少一个用例引用。判定直接复用分析上报
-//（REQ-20261201-001）的 i_verifySpecMapping，不另写一套；本模块只负责「从哪里取两份文档」
-// 和「怎么把结果说给开发者」：
+// 文档要有同编号条目、同样的完整规格文字和至少一个用例引用，且条目内要有自己的用例说明块
+//（没有时判「没有专用用例」，写「豁免专用用例：理由」可放行，REQ-20260916-008）。判定直接复用
+// 分析上报（REQ-20261201-001）的 i_verifySpecMapping，不另写一套；本模块只负责「从哪里取两份
+// 文档」和「怎么把结果说给开发者」：
 //   · 带独立工作区的条目（正式上报 / 回执）：先把本轮条目目录的文档提交到条目分支，再从这
 //     笔提交读取两份文档核对（做法与分析上报一致；来源分支不动，合回时软重置重新分组）。
 //   · 带独立工作区的条目（--dry-run）：试运行不提交，没有提交版本可读，按工作区当前的两份
@@ -41,13 +42,16 @@ function f_isGitProject(projectRoot) {
 }
 
 // 私有：把判定结果整理成统一的返回形态与反馈文字。原因行逐条独占一行、行首直接是
-// 「规格 <编号> …」/「用例文档…」原因本身（不加项目符号），便于试运行与正式上报逐行对照。
+// 「规格 <编号> …」/「用例文档…」原因本身（不加项目符号），便于试运行与正式上报逐行对照；
+// 有豁免放行的规格编号时一并注明（REQ-20260916-008），让人分得清「有专用用例」和「豁免通过」。
 function f_verdict({ verdict, place }) {
   const lines = [];
   let kind;
+  const exempted = verdict.exempted || [];
+  const exemptNote = exempted.length ? `（其中 ${exempted.join('、')} 豁免专用用例）` : '';
   if (verdict.ok && verdict.itemCount) {
     kind = 'pass';
-    lines.push(`规格映射核对通过：README ${verdict.itemCount} 项规格均有对应用例`);
+    lines.push(`规格映射核对通过：README ${verdict.itemCount} 项规格均有对应用例${exemptNote}`);
   } else if (verdict.ok) {
     kind = 'skipped';
     lines.push('README 无编号规格，未做规格映射核对。');
@@ -55,6 +59,7 @@ function f_verdict({ verdict, place }) {
     kind = 'blocked';
     lines.push(`规格映射核验未通过（REQ-20261201-003，${place}），已拦下上报：`);
     for (const problem of verdict.problems) lines.push(`  ${problem}`);
+    if (exempted.length) lines.push(`  已豁免专用用例：${exempted.join('、')}。`);
     lines.push('请以 README 规格为准补齐用例文档后重新上报。');
   }
   return { kind, lines, itemCount: verdict.itemCount, place, problems: verdict.problems };

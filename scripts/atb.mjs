@@ -887,8 +887,9 @@ async function f_refineCmd(rest) {
       ? '。本次是续跑：上面已带出人工作答，按作答继续，已答的问题不要再问，只对确实没答过的问题重新挂起'
       : '';
     // REQ-20261201-001 SPEC-01：领取指引带上映射要求——README 列带编号规格清单、用例文档逐项映射，
-    // refine done 按提交版本核对（批次提示词里有完整口径）
-    const specMapping = '。规格与用例映射：README 的「规格」节列带唯一编号的规格清单，test-cases.md（既有 testcase.md 时沿用）按同一编号与完整规格文字逐项列出用例，每项至少一个 code-ref-js 用例引用——refine done 会按本次提交的版本核对，不一致退回';
+    // refine done 按提交版本核对（批次提示词里有完整口径）；REQ-20260916-008：每项规格条目还要有
+    // 自己的用例说明块，确无必要的写豁免行
+    const specMapping = '。规格与用例映射：README 的「规格」节列带唯一编号的规格清单，test-cases.md（既有 testcase.md 时沿用）按同一编号与完整规格文字逐项列出用例，每项至少一个 code-ref-js 用例引用，且该规格条目内写「##### SC-数字」用例说明块（确无必要的写一行「豁免专用用例：理由」豁免）——refine done 会按本次提交的版本核对，不一致退回';
     console.log(`  下一步：直接编辑条目 markdown 补全——${target}（未知事实写「待确认」）${specMapping} → refine done → 主会话 refine check${carry}`);
     return;
   }
