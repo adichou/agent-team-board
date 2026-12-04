@@ -42,8 +42,23 @@ ok 11 - 发布检查不通过明细给出完整替换指引
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-28T11:28:20.156Z · /Users/adichou/Documents/src/agent-team-board · 58911bc4a20294d3dc9ede363a008c499ff3e34b · `node --test --test-name-pattern ^(?:替换正式版本后重试合并成功|dependencies 引入 file: 依赖时合并被拒|devDependencies 引入 link: 依赖时合并被拒|optionalDependencies 引入 file: 依赖时合并被拒|peerDependencies 引入 link: 依赖时合并被拒|main 既有本地依赖时无关合并也被拒|合并拒绝信息给出重新关联后重试的完整指引|发布检查对干净 main 放行且不受 dev 联调影响|发布检查对无 package\.json 项目放行|发布检查发现 main 本地依赖并不放行|发布检查不通过明细给出完整替换指引)$ scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - dependencies 引入 file: 依赖时合并被拒
+ok 2 - devDependencies 引入 link: 依赖时合并被拒
+ok 3 - optionalDependencies 引入 file: 依赖时合并被拒
+ok 4 - peerDependencies 引入 link: 依赖时合并被拒
+ok 5 - main 既有本地依赖时无关合并也被拒
+ok 6 - 替换正式版本后重试合并成功
+ok 7 - 合并拒绝信息给出重新关联后重试的完整指引
+ok 8 - 发布检查发现 main 本地依赖并不放行
+ok 9 - 发布检查对干净 main 放行且不受 dev 联调影响
+ok 10 - 发布检查对无 package.json 项目放行
+ok 11 - 发布检查不通过明细给出完整替换指引
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261116-003/1795865287736-e0a70a19`。
