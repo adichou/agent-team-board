@@ -21,7 +21,7 @@ const { spawn, spawnSync } = liteChildProcess;
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
-import { i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
+import { i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 import { i_candidateItems, i_checkLoop, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopReset, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
@@ -3659,6 +3659,20 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(cleanupTaskMatch[1]);
     return f_sendJson(res, 200, { itemId: id, task: f_cleanupTaskView(i_cleanupTaskOf(dataDir, id)) });
+  }
+
+  // BUG-20261204-004：解除清理记录（人工专属；Agent 经 HTTP 直连由 state-guard 拦截）——看板
+  // 确认框确认后同步解除：请求体 { reason }（必填，≤200 字），成功返回 { ok:true, result }
+  //（与 CLI --release --json 同一结果对象）；被拒绝时非 2xx、error 为原因（原因为空 / 没有
+  // 待解除的清理记录 / 收口处理进行中）。
+  const releaseMatch = pathname.match(/^\/api\/item\/([^/]+)\/worktree-cleanup\/release$/);
+  if (releaseMatch && req.method === 'POST') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(releaseMatch[1]);
+    i_resolveItemDir(dataDir, id);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const result = i_releaseWorktreeCleanup({ dataDir, projectRoot: root, itemId: id, reason: body.reason, by: 'board' });
+    return f_sendJson(res, 200, { ok: true, result });
   }
 
   const itemMatch = pathname.match(/^\/api\/item\/([^/]+)$/);

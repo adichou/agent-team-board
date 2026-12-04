@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_returnItemToAnalysis, i_setStatus } from './lib/core.mjs';
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
-import { i_parkWorktree, i_readWorktree, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
+import { i_parkWorktree, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
 // REQ-20260908-024 AI 测试 loop（第三套实时 loop）：Agent 以 QA 身份给待测试条目只补用例
 import { i_abortTestLoop, i_checkTestLoop, i_finishTestRun, i_nextTestItemLoop, i_releaseTestRun, i_specifiedTestItemHold, i_testLoopPrompt } from './lib/test-store.mjs';
@@ -101,7 +101,9 @@ const USAGE = `atb —— 智能体团队看板 CLI
                                                --force 越过待人工决策未答项的确认完成拦截（显式二次确认后）
   atb report <ID> [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID]
                                                写 test-report.md，标记待人工确认完成（--run 关联批量执行）
-  atb worktree-cleanup <ID> [--at-current]  重试已合回条目的工作区清理；--at-current 在包含原合回提交的当前 dev 上重新复验
+  atb worktree-cleanup <ID> [--at-current]     重试已合回条目的工作区清理；--at-current 在包含原合回提交的当前 dev 上重新复验；
+                                               --release --reason "<原因>" 解除清理记录（人工专属）：不再复验，
+                                               工作区与分支保留、条目可重新认领后继续开发
   atb return-analysis <ID> --reason 短句 [--by 会话]
                                                交回分析（REQ-20261125-005）：怀疑已确认用例有误时，
                                                条目退回已接受、工作区停放，重新走 AI 分析
@@ -519,9 +521,26 @@ async function f_main() {
 
   if (cmd === 'worktree-cleanup') {
     const dataDir = i_requireDataDir(cwd);
-    const id = rest[0];
+    const { pos, opts } = f_parseOpts(rest, new Set(['reason', 'by']));
+    const id = pos[0];
     i_resolveItemDir(dataDir, id);
-    const atCurrent = rest.includes('--at-current');
+    const release = opts.release === true;
+    const atCurrent = opts['at-current'] === true;
+    // BUG-20261204-004：--release 解除清理记录（人工专属，Agent 侧由 state-guard 拦截）——
+    // 合回复验失败且修复必须重新开发时的人工出口：不再复验，工作区与分支保留，条目可重新认领。
+    if (release) {
+      const result = i_releaseWorktreeCleanup({
+        dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id,
+        reason: typeof opts.reason === 'string' ? opts.reason : undefined,
+        by: typeof opts.by === 'string' && opts.by.trim() ? opts.by.trim() : i_actor(),
+      });
+      if (jsonOut) console.log(JSON.stringify(result));
+      else {
+        console.log('✓ 已解除清理记录：工作区与分支已保留，条目可重新认领后继续开发');
+        console.log(`原因：${result.releasedCleanup.reason}（操作者 ${result.releasedCleanup.by}，原合回提交 ${result.releasedCleanup.mergedTip}）`);
+      }
+      return;
+    }
     const result = i_retryWorktreeCleanup({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, atCurrent });
     if (result.verifiedCloseout && !result.reason) i_resolveConfirmAfterMerge(dataDir, id, { commits: result.commits });
     if (jsonOut) console.log(JSON.stringify(result));
@@ -533,7 +552,16 @@ async function f_main() {
       if (!result.reason && atCurrent && result.verifiedTip) console.log('✓ 已在当前 dev 上复验通过，工作区和临时分支已清理');
       else console.log(result.reason || '✓ 工作区和临时分支已清理');
     }
-    if (result.reason) process.exitCode = 1;
+    if (result.reason) {
+      process.exitCode = 1;
+      // BUG-20261204-004：清理记录仍在时给人读的输出补一条解除指引（--json 的 reason 保持失败
+      // 原因本身不变，指引走 stderr；复验已通过等失败形态没有可解除的记录，不指引）。
+      if (result.worktreeState === 'cleanup-pending') {
+        const hint = `修复需要重新开发才能进入 dev 时，请人工执行 atb worktree-cleanup ${id} --release --reason "<原因>"（看板条目详情「解除清理记录」）`;
+        if (jsonOut) console.error(hint);
+        else console.log(hint);
+      }
+    }
     return;
   }
 

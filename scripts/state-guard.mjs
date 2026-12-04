@@ -1350,6 +1350,17 @@ if (mode === 'bash') {
           );
         }
       }
+      // (2e) BUG-20261204-004：atb worktree-cleanup <ID> --release（解除清理记录）人工专属——
+      //      解除意味着放弃本次收口的复验、把未通过复验的提交留在 dev 上，须由人工决定；
+      //      Agent 遇自举死锁时把情况交回人工（认领被拒提示里写着解除命令）。
+      //      不带 --release 的重试收口 / 重新复验照旧放行（不经此分支）。
+      const cleanupIdx = tokens.findIndex((t) => t === 'worktree-cleanup');
+      if (cleanupIdx !== -1 && tokens.slice(cleanupIdx + 1).includes('--release')) {
+        f_deny(
+          `Agent 不能解除清理记录（命令片段：${seg.trim()}）。` +
+          '解除意味着放弃本次收口的复验、保留已合回的提交，须由人工决定：请在 Status Board 条目详情点「解除清理记录」，或由用户在终端执行。'
+        );
+      }
     }
 
     // (3) curl 等直接调 Status Board 的人工 API
@@ -1386,6 +1397,16 @@ if (mode === 'bash') {
       f_deny(
         `Agent 不能通过 HTTP 代人工完成挂起确认（命令片段：${seg.trim()}）。` +
         '重新核验 / 保持挂起 / 作答 / 确认并继续 / 解除挂起仅限人工：请在 Status Board 任务页「待人工确认」操作。'
+      );
+    }
+
+    // (3d) BUG-20261204-004：解除清理记录接口（/api/item/<id>/worktree-cleanup/release）人工专属——
+    //      Agent 用 curl 直连同样不得解除；同前缀只读查询（/api/item/<id>、/api/item/<id>/worktree
+    //      等不带 release 段的路径）不经此分支，照旧放行。
+    if (/(7736|8888)|agent-team-board.*\/api\//i.test(norm) && /\/api\/item\/[^/\s"']*\/worktree-cleanup\/release\b/i.test(norm)) {
+      f_deny(
+        `Agent 不能通过 HTTP 调用 Status Board 的解除清理记录接口（命令片段：${seg.trim()}）。` +
+        '解除意味着放弃本次收口的复验、保留已合回的提交，须由人工决定：请在 Status Board 条目详情操作，或由用户在终端执行。'
       );
     }
 

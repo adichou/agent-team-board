@@ -866,6 +866,13 @@ function f_createItemInteractionActions(components) {
   async function fetchCleanupTask(id) {
     return i_fetchApi(`/api/item/${encodeURIComponent(id)}/worktree-cleanup/task`, {}, state.project);
   }
+  // BUG-20261204-004：解除清理记录（人工专属，看板确认框发起）——服务端同步解除并返回与 CLI
+  // --release --json 同族的结果对象；被拒绝时非 2xx 抛错，error 文案由确认框原样展示并保留
+  // 已填原因供重试。
+  async function releaseWorktreeCleanup(id, reason) {
+    return i_fetchApi(`/api/item/${encodeURIComponent(id)}/worktree-cleanup/release`,
+      { method: 'POST', body: { reason } }, state.project);
+  }
   // BUG-20261130-003：详情首屏不内联核对 dev 提交——工作区复验视图（含同步 Git 核对）经本动作
   // 在抽屉打开后异步补齐；Git 失败向上抛错，由调用方降级为复验信息区提示，不影响详情其余部分。
   async function fetchWorktreeView(id) {
@@ -976,7 +983,7 @@ function f_createItemInteractionActions(components) {
     showUiDemoFailed(res.body && typeof res.body.error === 'string' ? res.body.error : `${res.status} ${res.statusText}`);
   }
 
-  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, fetchWorktreeView, fetchCleanupTask, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
+  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, releaseWorktreeCleanup, fetchWorktreeView, fetchCleanupTask, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
 }
 
 // 完善徽标的三态与存量缺字段回退口径。

@@ -1245,6 +1245,25 @@ span.state { color: var(--sc); font-weight: 650; }
   word-break: break-all;
 }
 .confirm-worktree-path { color: var(--text); }
+
+/* BUG-20261204-004：解除清理记录确认框的必填原因输入框与失败提示（沿用多行输入框样式：
+1px 边框、8px 圆角、聚焦主色描边，不新增颜色或字号；失败行用既有 danger 色） */
+.confirm-box textarea.release-reason {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+.confirm-box textarea.release-reason:focus { outline: 2px solid var(--primary); outline-offset: 0; border-color: var(--primary); }
+.confirm-box .release-error { color: var(--danger, #d9480f); margin-top: 8px; }
 .confirm-blocked-path {
   margin-top: 8px;
   padding: 8px 10px;

@@ -82,6 +82,14 @@ const EN = {
   "在当前 dev 上重新复验": "Re-verify on current dev",
   "开始复验": "Start verification",
   "dev 未检出，无法确定要验证的提交": "dev is not checked out, so the commit to verify is unknown",
+  // BUG-20261204-004：解除清理记录（提示条按钮 / 确认框标题与按钮 / 原因输入框占位 / 两行影响说明 /
+  // 成功提示；卡片标注等处的动态拼接句见 EN_DYNAMIC）
+  "解除清理记录": "Release pending cleanup",
+  "确认解除": "Confirm release",
+  "解除原因（必填）": "Reason (required)",
+  "这次合回的提交保留在 dev 上，不再复验。": "The commits merged by this close-out stay on dev and will not be re-verified.",
+  "工作区和工作分支保留；解除后可以重新认领，继续开发。": "The workspace and its branches are kept; after release the item can be claimed again to continue development.",
+  "已解除清理记录，可重新认领后继续开发": "Pending cleanup released; the item can be claimed again to continue development",
   // BUG-20261130-003：复验信息异步核对的进行中提示与失败降级提示
   "正在核对 dev 提交…": "Checking the dev commit…",
   "Git 查询失败，复验信息暂不可用": "Git query failed; verification info is temporarily unavailable",
@@ -2122,6 +2130,8 @@ const EN_DYNAMIC = {
   // BUG-20261129-008：重新复验确认框里带提交号的两行
   '原合回提交：◇': 'Merged commit: $1',
   '本次验证的提交：◇': 'Commit to verify: $1',
+  // BUG-20261204-004：解除清理记录后卡片标注 / 提示条原因里的动态拼接句（解除原因原样透传）
+  '清理记录已解除：◇': 'Pending cleanup released: $1',
   '当前显示工作区里的在途内容，尚未合回 ◇': 'Showing in-progress content from the workspace; not merged into $1 yet',
   '查看该条目独立工作区里的在途内容，尚未合回 ◇': "View the in-progress content of this item's separate workspace; not merged into $1 yet",
   // REQ-20261107-001 测试用例引用块：服务端错误插值 / 运行退出结果插值

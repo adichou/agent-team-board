@@ -184,7 +184,10 @@ function f_wtNoticeHtml(it) {
       const reverify = w.verificationPending && w.mergedTip && !w.targetTipFailed && (w.targetTip ? w.targetTip !== w.mergedTip : true)
         ? `<button type="button" class="btn small primary" data-wt-reverify${w.targetTip ? '' : ` disabled title="${w.targetTipPending ? '正在核对 dev 提交…' : 'dev 未检出，无法确定要验证的提交'}"`}>在当前 dev 上重新复验</button>`
         : '';
-      return `<div class="notice warn wt-notice"><span>${title}</span> <button type="button" class="btn small" data-wt-cleanup>${retry}</button>${reverify}${tipNote}<div>${f_esc(it.worktree.reason || '')}</div></div>`;
+      // BUG-20261204-004：人工专属的解除清理记录入口（确认框必填原因）——放在既有恢复按钮右侧；
+      // 收口任务进行中时本函数已提前返回蓝色进行条，三个按钮天然互斥不出现。
+      const release = '<button type="button" class="btn small" data-wt-release>解除清理记录</button>';
+      return `<div class="notice warn wt-notice"><span>${title}</span> <button type="button" class="btn small" data-wt-cleanup>${retry}</button>${reverify}${release}${tipNote}<div>${f_esc(it.worktree.reason || '')}</div></div>`;
     };
     if (task?.status === 'interrupted') {
       // BUG-20261202-007：中断说明并入同一条提示条（单元素），打断结论与收口待处理一起显示
@@ -343,6 +346,14 @@ function f_bindWorktreeWidgets(drawer, it) {
       // 只在 running 时挂轮询会错过终态提示（toast）。
       f_pollCleanupTask(it.id);
     } finally { button.disabled = false; }
+  });
+  // BUG-20261204-004：解除清理记录（人工专属）——确认框说明影响并要求必填原因；成功后提示并
+  // 刷新详情（清理记录消失，收口待处理提示条随详情重渲染消失），取消或失败不改动现场。
+  drawer.querySelector('[data-wt-release]')?.addEventListener('click', async () => {
+    const released = await f_uiReleaseCleanupConfirm({ id: it.id, mergedTip: it.worktree?.mergedTip || '' });
+    if (!released) return;
+    f_toast('已解除清理记录，可重新认领后继续开发', false);
+    if (state.drawer.id === it.id) await f_applicationActions().items.refreshDrawer();
   });
   drawer.querySelector('[data-wt-switch]')?.addEventListener('click', () => {
     const toWorktree = f_wtDrawerState.source !== 'worktree';
@@ -555,6 +566,97 @@ function f_uiConfirm({ title, message = '', lines = [], confirmText = '确定', 
     window.addEventListener('keydown', onKey, true);
     confirmActive = close;
     ok.focus(); // 打开即聚焦确认按钮，Enter/Escape 可达
+  });
+}
+
+/* ---------- 解除清理记录确认框（BUG-20261204-004，人工专属操作的最后一步） ---------- */
+
+// 列出原合回提交（短号展示、悬停 title 看完整号）与两行影响说明，原因必填（空白时「确认解除」
+// 不可用）；请求失败时确认框与已填原因保留、框内显示失败原因，可直接再次确认或取消；成功关闭
+// 并返回 true（调用方负责成功提示与详情刷新）。取消 / Esc / 点击遮罩不发请求。
+function f_uiReleaseCleanupConfirm({ id, mergedTip } = {}) {
+  return new Promise((resolve) => {
+    if (confirmActive) confirmActive(false); // 同屏至多一个确认框
+    let busy = false; // 请求进行中：取消与确认置灰、Esc / 遮罩不关闭（等待服务返回）
+    const close = (released) => {
+      window.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      confirmActive = null;
+      resolve(released);
+    };
+    const onKey = (e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); close(false); } };
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-wrap confirm-wrap';
+    const box = document.createElement('div');
+    box.className = 'modal confirm-box';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    const head = document.createElement('div');
+    head.className = 'confirm-title';
+    head.textContent = '解除清理记录';
+    box.appendChild(head);
+    const mergedLine = document.createElement('div');
+    mergedLine.className = 'confirm-message';
+    mergedLine.textContent = `原合回提交：${String(mergedTip || '').slice(0, 7)}`;
+    mergedLine.title = String(mergedTip || '');
+    box.appendChild(mergedLine);
+    for (const line of ['这次合回的提交保留在 dev 上，不再复验。', '工作区和工作分支保留；解除后可以重新认领，继续开发。']) {
+      const body = document.createElement('div');
+      body.className = 'confirm-message';
+      body.textContent = line;
+      box.appendChild(body);
+    }
+    const reasonInput = document.createElement('textarea');
+    reasonInput.className = 'release-reason';
+    reasonInput.placeholder = '解除原因（必填）';
+    reasonInput.rows = 3;
+    reasonInput.addEventListener('input', () => { ok.disabled = !reasonInput.value.trim(); });
+    box.appendChild(reasonInput);
+    const errorLine = document.createElement('div');
+    errorLine.className = 'confirm-message release-error';
+    errorLine.style.display = 'none';
+    box.appendChild(errorLine);
+    const actions = document.createElement('div');
+    actions.className = 'modal-foot';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn';
+    cancel.textContent = '取消';
+    cancel.addEventListener('click', () => { if (!busy) close(false); });
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'btn danger';
+    ok.textContent = '确认解除';
+    ok.disabled = true; // 原因为空时不可用
+    ok.addEventListener('click', async () => {
+      const reason = reasonInput.value.trim();
+      if (!reason || busy) return;
+      busy = true;
+      cancel.disabled = true;
+      ok.disabled = true;
+      errorLine.style.display = 'none';
+      try {
+        await f_applicationActions().items.releaseWorktreeCleanup(id, reason);
+        busy = false;
+        close(true);
+      } catch (e) {
+        busy = false;
+        cancel.disabled = false;
+        ok.disabled = false;
+        errorLine.textContent = String(e && e.message ? e.message : e);
+        errorLine.style.display = '';
+      }
+    });
+    actions.appendChild(cancel);
+    actions.appendChild(ok);
+    box.appendChild(actions);
+    overlay.appendChild(box);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay && !busy) close(false); });
+    document.body.appendChild(overlay);
+    window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: overlay })); // 弹层打开即派发打开事件（语言翻译层据此就地翻译弹层文案）
+    window.addEventListener('keydown', onKey, true);
+    confirmActive = (value) => close(Boolean(value));
+    reasonInput.focus();
   });
 }
 

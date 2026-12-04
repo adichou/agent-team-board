@@ -127,18 +127,24 @@ function f_isValidWorktreeDir(projectRoot, wt) {
 export function i_worktreeView(dataDir, itemId, { reverify = true } = {}) {
   const rec = i_readWorktree(dataDir, itemId);
   if (!rec) return null;
+  // BUG-20261204-004：只要清理记录还在，一律按「已合回，收口待处理」呈现——旧版本停放已合回
+  // 工作区时会把状态字段写成 parked（BUG-20261203-006 的真实记录形态），而认领守卫以
+  // 「有没有清理记录」为准；视图若按状态字段显示已停放，恢复入口（重试收口 / 重新复验 /
+  // 解除清理记录）会从看板上消失，解除与收口都无从发起。
+  const hasCleanup = Boolean(rec.cleanup);
   // BUG-20261130-003：收口待复验的目标检出核对（branch/worktree list/rev-parse）是同步 Git，
   // 曾经内联在条目详情读取里，Git 慢时详情与无关请求一并被拖住。reverify:false 供详情首屏使用：
   // 跳过核对、以 targetTipPending 标记待异步补齐（mergedTip 只是记录字段读取，仍然随视图下发）；
   // 默认保持原有同步核对口径，供 CLI show、收口重试等需要即时提交信息的场景使用。
-  const pendingVerification = Boolean(rec.cleanup?.verification);
+  const pendingVerification = hasCleanup && Boolean(rec.cleanup?.verification);
   return {
     path: rec.path,
     branch: rec.branch || null,
     targetBranch: rec.targetBranch || LEGACY_TARGET,
     baseCommit: rec.baseCommit || null,
-    state: rec.state || 'active',
+    state: hasCleanup ? 'cleanup-pending' : (rec.state || 'active'),
     reason: rec.reason || null,
+    ...(rec.releasedCleanup ? { releasedCleanup: rec.releasedCleanup } : {}),
     ...(pendingVerification ? { verificationPending: true } : {}),
     ...(pendingVerification && !reverify
       ? { targetTipPending: true, mergedTip: rec.cleanup.mergedTip || null }
@@ -241,8 +247,12 @@ export function i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId }) {
   if (prev?.cleanup) {
     // BUG-20261129-008：复验未通过前不能重新认领；提示指向两条恢复入口——dev 没前进时重试收口，
     // dev 已前进（修复已入库）时在当前 dev 上重新复验。
+    // BUG-20261204-004：修复必须重新开发才能进入 dev 时，前两条路都要先复验通过，流程自举死锁；
+    // 提示同时指向人工专属的解除入口（带原因解除清理记录，看板条目详情同名按钮）。
     throw new i_AtbError(`已合回但尚未完成清理，请先执行 atb worktree-cleanup ${itemId} 重试收口；`
-      + `dev 已前进时用 atb worktree-cleanup ${itemId} --at-current 在当前 dev 上重新复验（看板条目详情同名按钮）`);
+      + `dev 已前进时用 atb worktree-cleanup ${itemId} --at-current 在当前 dev 上重新复验（看板条目详情同名按钮）；`
+      + `修复需要重新开发才能进入 dev 时，请人工执行 atb worktree-cleanup ${itemId} --release --reason "<原因>"`
+      + `（看板条目详情「解除清理记录」）`);
   }
   const branchTip = f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
   const branchExists = branchTip.status === 0;
@@ -428,6 +438,14 @@ export function i_parkWorktree({ dataDir, projectRoot, itemId, reason }) {
   const rec = i_readWorktree(dataDir, itemId);
   const root = path.resolve(projectRoot);
   if (!rec || !f_isValidWorktreeDir(root, rec)) return { ok: false, bookmark: null, error: '工作区不存在或已失效，无需停放' };
+  // BUG-20261204-004：已合回待清理的工作区由清理记录保护，停放对它是纯破坏——追加一笔停放提交
+  //（工作分支当前提交不再等于清理记录登记的提交，之后的清理核对必然失败）、把状态改写成已停放、
+  // 用受阻原因覆盖复验失败原因（看板恢复入口随之消失）。所有会停放的入口对它一律跳过：
+  // 不提交、不建书签、不改状态与原因，工作分支当前提交不动。
+  if (rec.cleanup) {
+    return { ok: false, skipped: true, bookmark: rec.bookmark || null,
+      error: '工作区已合回、清理待处理（清理记录保护中），跳过停放；请先重试收口、重新复验或由人工解除清理记录' };
+  }
   const bookmark = rec.bookmark || f_bookmarkBranchOf(itemId);
   let parked = false;
   let error = null;
@@ -1081,6 +1099,50 @@ export function i_retryWorktreeCleanup(options) {
 // 向任务账本上报当前阶段；其余步骤与结论口径与同步版完全一致，两体需同步维护。
 export async function i_retryWorktreeCleanupAsync(options) {
   return f_withCloseoutLock(options.dataDir, options.itemId, () => f_retryWorktreeCleanupAsync(options));
+}
+
+// 内部：包内协作——解除已合回条目的残留清理记录（BUG-20261204-004 的人工出口，CLI --release 与
+// 看板「解除清理记录」确认框共用；Agent 侧由 state-guard 拦截，这里不做身份判定）。适用场景：
+// 合回复验失败且修复必须重新开发才能进入 dev——「重试收口 / 在当前 dev 上重新复验」都要求复验
+// 先通过，认领又被清理记录挡住，流程自举死锁。解除只动工作区记录：删除清理记录、记录改为已停放、
+// 原因写「清理记录已解除：<原因>」；工作区目录、工作分支、书签分支、dev 与已合回提交都不动，
+// 不跑 lint 与关联用例，不改条目状态、认领人与「待人工确认提交」挂起。留痕两份：记录
+// releasedCleanup 字段（随下一次正常收口被清理）+ 运行数据账本 <ID>.releases.json（逐次追加，
+// 工作区清理后仍保留；运行数据不进 git）。必须写原因（≤200 字）；与重试收口共用收口互斥锁。
+export function i_releaseWorktreeCleanup({ dataDir, projectRoot, itemId, reason, by }) {
+  const root = path.resolve(projectRoot);
+  if (!i_ID_RE.test(itemId)) throw new i_AtbError(`无效条目编号：${itemId}`);
+  const text = String(reason ?? '').trim();
+  if (!text) {
+    throw new i_AtbError(`解除清理记录必须说明原因（--reason，≤${REASON_MAX_CHARS} 字）：`
+      + `atb worktree-cleanup ${itemId} --release --reason "<为什么不再复验、要重新开发>"`);
+  }
+  if ([...text].length > REASON_MAX_CHARS) throw new i_AtbError(`解除原因过长（≤${REASON_MAX_CHARS} 字），请精简后重试`);
+  const rec = i_readWorktree(dataDir, itemId);
+  if (!rec?.cleanup) throw new i_AtbError('该条目没有待重试的合回清理');
+  const lock = path.join(dataDir, 'runtime', 'workspaces', `${itemId}.closeout.lock`);
+  try { i_acquireLock(lock, CLOSEOUT_LOCK_TTL_MS, { pid: process.pid }); }
+  catch {
+    // 同一条目的收口处理正在进行（另一进程重试收口 / 重新复验，或看板收口任务）：等它结束再解除
+    throw new i_AtbError('该条目的收口处理正在进行中，请等待完成后再解除清理记录');
+  }
+  try {
+    const { target, mergedTip, commits } = rec.cleanup;
+    const trace = { at: f_nowIso(), by: String(by || '').trim() || null, reason: text, target, mergedTip, commits };
+    const ledgerPath = path.join(dataDir, 'runtime', 'workspaces', `${itemId}.releases.json`);
+    const ledger = f_readJsonFile(ledgerPath);
+    const releases = Array.isArray(ledger?.releases) ? ledger.releases : [];
+    releases.push(trace);
+    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+    i_writeJsonAtomic(ledgerPath, { version: 1, releases });
+    rec.releasedCleanup = trace;
+    delete rec.cleanup;
+    rec.state = 'parked';
+    rec.reason = f_clip(`清理记录已解除：${text}`, REASON_MAX_CHARS);
+    f_saveWorktree(dataDir, rec);
+    return { status: 'released', reason: null, conflictFiles: [], commits,
+      worktreeState: 'parked', removed: !fs.existsSync(rec.path), releasedCleanup: trace };
+  } finally { i_releaseLock(lock); }
 }
 
 // 私有：只重试已合回条目的本地清理（同步版）。

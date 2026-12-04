@@ -1423,7 +1423,17 @@ function f_attachWorktreeSummaries(dataDir, items) {
   for (const it of items) {
     const rec = byId.get(it.id);
     it.worktree = rec
-      ? { path: rec.path, state: rec.state || 'active', reason: rec.reason || null, bookmark: rec.bookmark || null, syncConflictAt: rec.syncConflict?.at || null, valid: i_worktreeView(dataDir, it.id).valid }
+      ? {
+        path: rec.path,
+        // BUG-20261204-004：清理记录仍在时一律按「已合回，清理待处理」呈现——旧版本停放已合回
+        // 工作区留下的「已停放 + 清理记录」记录（BUG-20261203-006 形态）不能把恢复入口藏起来，
+        // 与认领守卫（有没有清理记录）和详情视图 i_worktreeView 同一口径。
+        state: rec.cleanup ? 'cleanup-pending' : (rec.state || 'active'),
+        reason: rec.reason || null,
+        bookmark: rec.bookmark || null,
+        syncConflictAt: rec.syncConflict?.at || null,
+        valid: i_worktreeView(dataDir, it.id).valid,
+      }
       : null;
   }
   return items;
