@@ -4,33 +4,46 @@
 
 ## 引入来源（源单）
 
-本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+引入来源：**REQ-20261030-001（任务模块定时任务能力）**。三处缺口全部属于该需求引入的定时测试执行面，归因证据（2026-12-04 `git blame` / `git log -S` 只读核实）：
 
-- 引入来源：未定位（排查过程：登记时只读核实到三处代码缺口——`scripts/lib/cron-tasks.mjs` 的 `i_abortCronRun` 只结束直接子进程、同文件 `f_runNodeTest` 重跑无超时、`scripts/server.mjs` 的 `f_shutdownServer` 关停清单不含定时测试子进程；尚未用 `git log` / `git blame` 归因到引入这些写法的具体条目，修复阶段补充）
+1. **人工终止只杀直接子进程**（`i_abortCronRun`，`scripts/lib/cron-tasks.mjs` 约 L1342）：函数体随提交 882e8bd6（REQ-20261125-005 提交批次，同时带入开发中的 cron-tasks.mjs 初版 893 行）首次入库，终止口径（SPEC-08「杀子进程、账本记 aborted」）由 REQ-20261030-001 定义，随后 4d9a9bfa（REQ-20261030-001 主提交，2026-11-27）演进为现形态。「只对 `handle.child` 发 SIGKILL」从初版起就是现状态。
+2. **失败重跑无超时**（`f_runNodeTest`，同文件约 L736）：外层框架随 882e8bd6 入库，「按失败用例 pattern 重跑目标文件」的形态由 4d9a9bfa（REQ-20261030-001 SPEC-10）引入；从引入起就只等 `close` 事件，没有时限。
+3. **服务关停清单不含定时测试**（`f_shutdownServer`，`scripts/server.mjs` 约 L3955）：确认 / 核验测试的关停清理随 BUG-20260915-008（提交 55ccd1ab，2026-09-15）引入——当时定时任务尚不存在（REQ-20261030-001 两个多月后才登记）；REQ-20261030-001 增加定时测试子进程时没有同步接入服务关停登记，缺口归因于 REQ-20261030-001 未覆盖关停面，而不是 BUG-20260915-008。
+
+登记时的「未定位」就此解除；若修复阶段发现新证据与本节冲突，以新证据为准并回写本节。
 
 ## 根因分析
 
-待开发阶段补充。登记时的初步判断：
+三处缺口共享同一个底层原因：**定时测试的子进程没有按「进程组」管理，生命周期边界（终止、关停、超时）都只照顾了最上面一层**。
 
-- 定时测试的子进程没有按「进程组」管理，终止时只结束一层，`node --test` 再拉起的孙进程成为孤儿。
-- 服务关停的清理清单里只有核验 / 确认测试的子进程，定时测试的子进程不在其中。
-- 重跑只等进程退出事件，没有时限，挂住时没有超时路径。
+1. **进程树只杀一层**：全量阶段 spawn 的是 `npm test`（`f_executeRun`，约 L1075）、重跑阶段 spawn 的是 `node --test`（`f_runNodeTest`，约 L736），都没有设 `detached` 独立进程组。终止时 `i_abortCronRun` 只 `handle.child.kill('SIGKILL')`——杀掉 npm / node --test 本身，`node --test` 再拉起的测试文件执行进程不在信号范围内，成为孤儿（现场 8 个进程即此形态）。同仓库的确认 / 核验测试执行器（`scripts/lib/confirm-store.mjs` 的 `f_spawnTestRun`，约 L392）已经用「`detached` 独立进程组 + `process.kill(-pid)` 整组终止」解决了同一个问题，定时测试没有沿用。
+2. **关停清单漏登记**：服务关停（`f_shutdownServer`）遍历的是 `confirmTaskChildren` 集合，其成员由确认 / 核验执行面在 spawn 时经 `onSpawn` 回调登记（`scripts/server.mjs` 约 L2444）；定时测试模块持有自己的运行句柄（cron-tasks.mjs 的 `f_ACTIVE`，进程内 Map），既不登记进关停集合，也没有向服务暴露「结束当前运行子进程」的入口——关停时定时测试的子进程无人处理。
+3. **重跑只等事件不设时限**：`f_runNodeTest` 的返回 Promise 只在 `error` / `close` 时 settle，没有超时分支；测试文件挂住（如 `setInterval` 保活 + 永不 resolve）时 Promise 永不 settle，`f_rerunFailures` 与整轮 `f_executeRun` 随之挂起。账本停留 `running`，`f_tickProject`（约 L1256）见 `running` 即跳过、手动触发也被拒（约 L1332），整条定时测试通道停摆。
 
+关联缺口（本次只记录、不在本单范围内修复）：
+
+- **全量阶段 `npm test` 同样没有超时**：与重跑共用「只等退出」的写法，全量挂住时整轮同样停摆。本单按登记范围只处理重跑超时；全量超时是否补齐待人工决定。
+- **cron 账本遗留 `running` 无启动恢复**：服务重启后遗留的 `running` 记录不会被标记 interrupted（核验 / 确认任务有 `recoverConfirmTasks` 同类机制，定时任务没有），只能靠人工「终止」清账。README EXPECT-02 已把登记时「下次启动标记 interrupted」的说法更正为「现状阻塞、待确认扩展」。
 
 ## 方案
 
-待开发阶段细化。登记时的修复方向（三处）：
+三处修复，方向与登记时一致，落到实现上全部复用仓库既有模式，不引入新依赖：
 
-1. 启动定时测试子进程时设为独立进程组。
-2. 人工终止与服务关停时按进程组整组结束。
-3. 失败用例重跑加超时，超时按「未取得结果」处理并结束子进程。
+1. **定时测试子进程按独立进程组启动**：`f_executeRun` 的 `npm test` 与 `f_runNodeTest` 的重跑 `node --test` 在 spawn 时加 `detached: process.platform !== 'win32'`（与 `f_spawnTestRun` 同口径），让每轮运行的进程树自成一个进程组。生产代码继续经 `liteChildProcess` 门面 spawn（未 mock 时透传原生），不绕开门面。
+2. **终止与关停按进程组整组结束**：
+   - `i_abortCronRun` 与确认测试的 `killGroup` 同构：优先 `process.kill(-child.pid, 'SIGKILL')`（非 win32），失败（ESRCH 等竞态）回退 `child.kill('SIGKILL')`；Windows 直接 `child.kill('SIGKILL')`。
+   - 服务关停：cron-tasks 模块新增一个内部（`i_` 前缀、仅同包协作口径）查询 / 终止入口，或在 `f_executeRun` 启动时把子进程经回调登记进 server 的关停清单（沿用 `onSpawn` 模式）——两种接线取其一，以改动小、不引入跨模块状态为准；`f_shutdownServer` 在处理 `confirmTaskChildren` 的同一循环里覆盖定时测试子进程。
+   - 迟到回调抑制保持现状：`handle.aborted` 已让终止后的异步收尾不改写账本（约 L1088 / L1210 / L774 的现有分支），整组终止后孙进程的间接退出不会产生新的账本写入路径。
+3. **重跑加超时**：`f_runNodeTest` 增加时限 `f_RERUN_TIMEOUT_MS = 10 * 60_000`（10 分钟，与 `scripts/lib/case-coverage.mjs` 的 `DEFAULT_TIMEOUT_MS` 同值——两者都是「整个测试文件一次运行」的上限，语义对齐）。**计时起点是「该次重跑子进程实际启动时刻」**：时限定时器与 `spawn` 同步注册，即每次重跑从自己启动起算 10 分钟——这符合 README EXPECT-03「单个文件的重跑超过时限后被视为未取得结果」的口径（时限属于单次重跑本身），不从任务触发时刻起算（run-20261204-214026-5831 续跑分析核实该口径并据此修订了 SC-BUG6-06 的用例时钟基准，见 test-cases.md「用例修订」）。到时按 `f_spawnTestRun` 的既有写法整组终止并把该轮按 `null` 处理：`f_rerunFailures` 现有逻辑对 `null` 结果已经走「`missingResults` → 摘要记『第 N 轮重跑未取得结果：相关用例按仍失败处理』→ 用例保留首轮错误进入下一轮」的完整路径（约 L786-L792），不需要新的落账口径。定时器用裸 `setTimeout` 标识（本文件的 litenvi 环境边界约定：定时器一律裸标识，测试经 register 钩子注入 lite-timer 遮蔽），到时或提前结束时清理定时器，避免悬挂。
 
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
+**开源选型（REQ-20260909-015）**：不引入新库。进程组启动与整组终止是 Node `child_process` 内置能力（`detached` / `process.kill(-pid)`），仓库内 `f_spawnTestRun` 已有成熟用法；无可复用的成熟 npm 库能比内置能力更简单地解决，自研（沿用既有模式）成本最低。本单不创建 licenses.md（未使用新开源库）。
+
+**litenvi 能力缺口（GAP）记录**：内置进程门面不模拟进程组语义——`lite-child_process` 的信号投递按 pid 精确匹配（负号 pid 不支持，`kill` 命令对 pid ≤ 0 直接回 usage 错误），因此「孙进程被整组结束」无法在内存世界黑盒断言。本单用例改断言可观测的等价事实：spawn 调用账本里的 `detached` 选项（`t_calls` 公开测试接口）+ 直接子进程被 SIGKILL 结束；孙进程级的最终效果只能在真实 OS 验证，已在 README 验收条件标注「开发完成后按复现步骤真机核验一次」。若后续要让该行为也能内存世界验证，需向 litenvi-node 提「进程门面支持 detached 进程组与负号 pid 投递」的需求（本节即需求草案素材），由人工决定是否提出；等待期间本单用现有断言口径推进。
 
 ## 风险与边界
+
+1. **范围外不改**：全量阶段 `npm test` 无超时、cron 账本遗留 `running` 无启动恢复——两者是本 bug 暴露的相邻缺口，本单不动；若人工决定纳入，另立条目。
+2. **Windows**：无独立进程组可用，终止 / 关停在 win32 退化为 `child.kill('SIGKILL')`（与确认测试同口径），孙进程残留风险在 Windows 上不承诺消除。
+3. **超时与真实执行的竞态**：重跑恰在时限边界自然结束的场合，以「Promise 已 settle 则不触发超时终止」为准（与 `f_spawnTestRun` 的 done/settled 写法同构），避免对已退出进程重复投递信号；超时轮的输出不完整，由现有 `missingResults` 口径兜底，不伪造用例结果。
+4. **lint 与测试纪律**：修复不得以放宽断言、删改本单红灯用例或调整 lint 规则换取通过；`npm test` 全量必须绿（本单红灯用例在修复后转绿是交付的一部分）。
+5. **真机核验项（人工）**：EXPECT-01 / EXPECT-02 的「孙进程及以下全部结束」属真实 OS 行为，自动化用例只能覆盖到 spawn 选项与直接子进程层；合入前按 README 复现步骤场景一 / 场景二各核验一次，核验结果回填测试报告。
