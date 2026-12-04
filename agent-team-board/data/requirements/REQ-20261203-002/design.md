@@ -70,3 +70,47 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 - **跨仓库边界**：本条目不改 ../atb-eslint-plugin 与 node_modules 内的插件副本；「给工厂加开关」必须在人工明确同意后另立条目实施，本条目等待其交付后再切换接线。
 - **配置守护一致性**：scripts/tests/config/eslint.config.test.mjs 真实加载根配置并断言关键块（现有断言用 some/find，追加块不影响其通过）；接线追加块后应在该守护测试同步补一条对 no-undef 块的断言（开发阶段完成），防止配置日后被无声回退。
 - **范围约束**：不改任何业务行为（SPEC-03 死链清理除外）、不引入新检查工具、不调整其他 lint 规则；npm test 全量必须继续通过。
+
+## 实施记录（2026-12-04 开发阶段补齐）
+
+### 接线结论（SPEC-04 落地）
+
+按方案草案候选 A 实施：**全部接线落在本仓库 eslint.config.mjs 的 createConfig() 返回数组上**，工厂产出数组在前、追加块在后拼接（flat config 按序合并）。atb-eslint-plugin 仓库零改动（收口时以 `git -C ../atb-eslint-plugin status --porcelain` 为空、`node_modules/atb-eslint-plugin` 符号链接直指源仓库共同佐证）；工厂源码不含 no-undef 一词，由用例 SC-4.1 持续断言。
+
+### 实际追加的分片块（eslint.config.mjs）
+
+追加三个 `no-undef: 'error'` flat config 块，全局名单用既有 devDependencies 的 globals 17.14.0 预设，不新增依赖：
+
+1. **浏览器分片** `scripts/web/**/*.js|mjs|cjs` → `globals.browser + globals.es2025`（es2025 补齐 Promise、Map、Symbol 等语言内置对象，与工厂 `ecmaVersion: 'latest'` 对齐）。
+2. **Node 分片** `*.js|mjs|cjs`（仓库根，含 eslint.config.mjs）、`scripts/*.js|mjs|cjs`（scripts 根目录脚本）、`scripts/lib/**`、`scripts/tests/**`、`hooks/**`、`commands/**`（目录通配，今后出现 JS 脚本自动纳入）→ `globals.node + globals.es2025`。
+3. **UI 用例页面片段分片**（接线全量消化时按实际红态增补，SPEC-02「项目自定义全局按现状声明」授权）：`scripts/tests/ui/**` 与两个页面夹具 helper `scripts/tests/lib/lite-board.mjs`、`scripts/tests/lib/req-selectors.mjs` → Node 全局 + 浏览器全局 + es2025 + 看板页面自定义全局。原因：UI 用例在 `page.evaluate` / `waitForFunction` 回调里写**页面环境**代码（document、window、getComputedStyle、requestAnimationFrame、DOM Node 等 254 处既有真实用法），这些回调执行在浏览器里而非 Node 里，按 Node-only 声明会全部误报；页面自定义全局按 scripts/web 现状核实后如实声明——app.js 顶层 binding：`state`（app.js:158）、`f_applicationActions`（:5）、`f_renderDrawer`（:2491）、`f_activateDrawerTab`（:2624）、`f_showUiDemoLoading/Frame/Failed`（:5692/:5698/:6648）。
+
+未使用任何 eslint-disable、ignores、规则降级或范围收窄（SC-4.2 用例持续断言）；扫描范围与接线前完全一致（全部受管 JS 都有 no-undef error 生效，SC-4.1 用例对四类受管面逐点断言）。
+
+### 接线后、清理前的真实红态存证（SC-3.1）
+
+接线完成、死链未清理时运行 `npm run lint` 的真实输出（当年现场，直接留痕）：
+
+```
+/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261203-002/scripts/web/app.js
+  75:32  error  'f_renderBanner' is not defined  no-undef
+
+✖ 1 problem (1 error, 0 warnings)
+```
+
+首轮全量红态（仅浏览器/Node 两分片、UI 片段分片未增补时）共 255 errors：其中 254 处为上述 evaluate 页面片段与页面自定义全局的误报（95 document、40 state、38 window、37 getComputedStyle、15 f_applicationActions、10 requestAnimationFrame、6 f_renderDrawer、4 Node、2 location、3 f_showUiDemo*、1 f_activateDrawerTab、1 DataTransfer），逐一核实全部属于页面环境真实用法，按分片增补消化；真正悬空的只有 f_renderBanner 这 1 处——与 design 核实结论一致，未发现 f_renderBanner 之外的新悬空引用。
+
+### 死链清理（SPEC-03 落地）
+
+按 design 核实结论整链清理，四处置点与全库检索（f_renderBanner / scrollLastLayer / showFile / fileInteractionActions / ATBActions.files 均零残留，仅测试文件注释与 SC-3.1 复现串提及）：
+
+1. `scripts/web/app.js` 原 75 行：`renderBanner: (...args) => f_renderBanner(...args)` 端口项——删除。
+2. `scripts/web/actions/application.mjs` 端口解构：`renderBanner, scrollLastLayer, showFile`（已无来源的三个名字）——删除。
+3. `scripts/web/actions/application.mjs` `fileInteractionActions()`（window.ATBActions.files.createFilesActions 中转）——整个函数删除。
+4. `scripts/web/actions/application.mjs` 返回对象 `get files()`（该链唯一入口，全库无读取方）——删除。
+
+清理范围外、已核实但按授权不动刀的两处（留待后续单独立项）：`saveFileSnapshot()`（application.mjs，原仅供 fileInteractionActions 调用，现仅剩返回对象属性这一处引用且全库无消费方；不在 design 清理清单内，lint 未判其无用，保留）与 `initFileBoard`（application.mjs 端口解构后转发给 app action，但 app.js 未提供、app.mjs 亦未消费，属死值转发而非未定义名字，no-undef 管不到）。改动 diff 与本清单一致，未以「只删第 75 行引用」绕过其余死链（SC-3.2 用例断言）。
+
+### 用例可执行化与验证
+
+10 条用例全部登记可执行测试（见 test-cases.md 统计与 code-ref-js）：9 条配置面集中在 `scripts/tests/config/eslint.config.test.mjs`（config 分区约定守护名固定，文件名不含单号，单号在每例注释与用例名），lint 检查经 ESLint 官方入口（`new ESLint({ cwd })` 的 lintFiles / lintText / calculateConfigForFile，真实引擎、真实根配置、真实源码树，全量扫描全文件共享）；SC-3.3 看板回归在 `scripts/tests/ui/board/no-undef-cleanup-board-req-20261203-002.test.mjs`。接线前 9 条配置面用例实测全红（规则未接线）、SC-3.3 绿（死链不可达的回归基线）；接线与清理后 10 条全绿。SC-1.3 的 npm test 全量、SC-3.2 的死名文本检索、SC-4.1/SC-4.2 的插件仓库 git 零差异与 diff 无 eslint-disable 等套件外边缘在收口时核验（见 test-report.md）。

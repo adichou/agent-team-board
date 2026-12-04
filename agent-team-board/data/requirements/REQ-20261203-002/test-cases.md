@@ -1,12 +1,13 @@
 # 测试用例 — REQ-20261203-002 启用 ESLint 未定义名字检查（no-undef），防止删除模块后遗留悬空引用
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
-> 本阶段（分析，2026-12-04）只写黑盒文档用例：不写可执行测试、不登记 code-ref-js 引用；
-> 开发阶段接线后按下列用例登记可执行验证（code-ref-js 引用块 + 真实红灯），再逐步转绿。
+> 分析阶段（2026-12-04）只写黑盒文档用例；开发阶段（2026-12-04）已按下列用例登记可执行验证
+> （code-ref-js 引用块），接线前实测 9 条配置面用例全部红灯（规则未接线、探针不报错）、
+> SC-3.3 回归用例绿灯（死链当前不可达，属回归基线），接线与清理后转绿。
 
 ## 用例统计
 
-总数：10 条，全部为文档用例（黑盒步骤与预期，未执行、无通过/失败结果），按 README 的 4 条规格分组：
+总数：10 条，全部已登记可执行测试，按 README 的 4 条规格分组：
 
 | 规格 | 用例编号 | 数量 | 验证点 |
 | --- | --- | --- | --- |
@@ -15,7 +16,11 @@
 | SPEC-03 启用时查出的存量悬空引用逐个核实后修复 | SC-3.1 ~ SC-3.3 | 3 | 红态抓到 f_renderBanner；死链整体清理；看板行为回归 |
 | SPEC-04 接线位置先评估，改公共工厂先交人工 | SC-4.1 ~ SC-4.2 | 2 | 只改本仓库配置不动插件仓库；不豁免规则、忽略项与扫描范围 |
 
-用例影响：本单新增的是 lint 检查能力，不改变任何既有业务行为；未发现需要修改或删除的既有用例，本轮全部为新增文档用例。code-ref-js 引用与可执行化在开发阶段登记；登记前这些用例不得计作已执行或已通过。
+可执行化落点：SC-1.1 ~ SC-2.2 与 SC-3.1 ~ SC-4.2 共 9 条集中在 `scripts/tests/config/eslint.config.test.mjs`（config 分区约定守护名固定为 `eslint.config.test.mjs`，故文件名不含单号，单号写入每例注释与用例名）；SC-3.3 在 `scripts/tests/ui/board/no-undef-cleanup-board-req-20261203-002.test.mjs`。lint 执行走 ESLint 官方入口（`new ESLint({ cwd })` 的 lintFiles / lintText / calculateConfigForFile）：真实引擎、真实根配置、真实源码树，全量扫描结果全文件共享（等价 `eslint .`，进程内执行避免在测试里递归拉起 npm）。
+
+不可执行化的边缘及去向：SC-1.3 的「npm test 全量通过」与 pretest 门面接线在收口阶段套件内核验并记录进 test-report.md（测试内递归跑 npm test 会无限展开）；SC-3.1 的接线后清理前全仓红态输出存 design.md 实施记录（清理后现场无法自然复现，用例按其许可以「临时还原第 75 行引用」等价方式持续验证规则能抓到该名字）；SC-3.2 的三个死链名字文本级残留检索与 SC-4.1/SC-4.2 的插件仓库 git 零差异、改动 diff 无 eslint-disable，在收口阶段以 grep / git status / git diff 核验并记录。
+
+用例影响：本单新增的是 lint 检查能力，不改变任何既有业务行为；未发现需要修改或删除的既有用例，本轮全部为新增用例。
 
 ## 具体用例
 
@@ -29,17 +34,38 @@
 - 操作：在 scripts/lib 下任选一个现有源码文件，临时加入一行引用确定不存在的名字的代码（例如 `const lintProbeUndefinedName = f_lintProbeNoSuchName();`），运行 `npm run lint`。
 - 预期：lint 以非 0 退出码失败；输出中能看到该文件的路径、出错行号，以及「'f_lintProbeNoSuchName' is not defined」；`--max-warnings 0` 口径下该错误不被吞掉。验证后移除这行临时代码。
 
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_1_1_人为未定义名字让lint失败并指出文件与行号"
+}
+```
+
 #### SC-1.2 移除人为错误后 lint 恢复通过
 
 - 前置：SC-1.1 的临时改动已移除，工作区无人为引入的未定义名字。
 - 操作：运行 `npm run lint`。
 - 预期：lint 通过（退出码 0），输出中没有任何 no-undef 报错。
 
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_1_2_全仓lint无错误无警告"
+}
+```
+
 #### SC-1.3 lint 通过前提下 npm test 全量通过
 
 - 前置：SPEC-03 的存量清理已完成；人为错误不存在。
 - 操作：运行 `npm test`（pretest 会自动先跑 lint）。
 - 预期：lint 通过后全量用例通过——启用 no-undef 与清理死链不影响任何既有用例的行为。
+
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_1_3_npm_test经pretest先过lint门面"
+}
+```
 
 ### SPEC-02 运行环境内置全局如实声明、不误报
 
@@ -51,11 +77,25 @@
 - 操作：先在源码中抽样确认 window、document、location、fetch、setTimeout 等真实用法存在（如 app.js 的 `window.ATBActions` 与 DOM 查询），再运行 `npm run lint`，聚焦 scripts/web 相关输出。
 - 预期：scripts/web 下的文件没有任何把浏览器内置全局报成「is not defined」的输出；lint 整体通过。
 
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_2_1_浏览器全局不误报且scripts_web零未定义名字"
+}
+```
+
 #### SC-2.2 Node 全局不误报
 
 - 前置：同 SC-2.1。
 - 操作：先在源码中抽样确认 process、Buffer、console、setTimeout、fetch、URL、AbortController 等在 scripts 根目录脚本、scripts/lib、scripts/tests 中的既有真实用法，再运行 `npm run lint`，聚焦这些目录的输出。
 - 预期：没有任何把 Node 内置全局报成「is not defined」的输出；lint 整体通过。
+
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_2_2_Node全局不误报且Node侧源码零未定义名字"
+}
+```
 
 ### SPEC-03 启用时查出的存量悬空引用逐个核实后修复
 
@@ -67,17 +107,38 @@
 - 操作：运行 `npm run lint`，保存完整报错清单作为红态证据。
 - 预期：清单中包含 scripts/web/app.js 第 75 行（或行号就近漂移处）的「'f_renderBanner' is not defined」。若实现时先清理后开规则、红态无法再观察，用临时还原第 75 行引用的方式复现一次，或在开发记录中保留当时的红态输出——必须留有「规则确实能抓到该名字」的实测证据，不以推断代替。
 
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_3_1_规则红态抓到f_renderBanner悬空引用"
+}
+```
+
 #### SC-3.2 死链整体清理且全源码扫描无悬空引用
 
 - 前置：按 design.md 的核实结论完成清理（app.js 的 renderBanner 端口项、application.mjs 的端口解构与 fileInteractionActions、get files 等死链；如某处保留，须写明理由）。
 - 操作：① 全库源码检索 f_renderBanner（连同 scrollLastLayer、showFile 等死链名字的残留传递）；② 运行 `npm run lint`；③ 核对本次改动 diff 是否与 design.md 的清理清单一致。
 - 预期：源码中不再有 f_renderBanner 引用；lint 通过；diff 只含清单内的死链清理与配置接线，没有以「只删第 75 行引用」的方式绕过其余死链。
 
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_3_2_全源码扫描无指向已删除代码的引用"
+}
+```
+
 #### SC-3.3 清理后看板行为回归
 
 - 前置：SPEC-03 清理完成，npm test 全量通过。
 - 操作：按 UI 用例既有入口启动看板（uiTest.startup：`atb serve`），浏览器打开首页，执行常规操作（如打开一个项目面板、切换视图）。
 - 预期：页面正常加载、无控制台未定义名字报错、操作正常——清理动的是 application 装配层，不得影响现有功能。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/board/no-undef-cleanup-board-req-20261203-002.test.mjs",
+  "method": "test_SC_3_3_清理死链后看板行为回归"
+}
+```
 
 ### SPEC-04 接线位置先评估，改公共工厂先交人工
 
@@ -89,8 +150,22 @@
 - 操作：核对本次改动文件清单与 eslint.config.mjs 内容；核对 atb-eslint-plugin 在本次改动中无差异（包括本仓库 node_modules 安装副本与 ../atb-eslint-plugin 源仓库）。
 - 预期：接线通过本仓库 eslint.config.mjs 内追加配置块（或工厂既有开关）实现，评估结论与最终位置已写入 design.md；插件仓库零改动。若出现未经人工明确同意的插件改动，即不符合本规格。
 
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_4_1_接线落在本仓库配置_工厂保持无no_undef接线"
+}
+```
+
 #### SC-4.2 不以关闭规则、忽略项或缩小扫描范围换取通过
 
 - 前置：实现完成，lint 处于通过状态。
 - 操作：检查 eslint.config.mjs 与全部源码改动：① no-undef 是否保持 error 且无 'off'/'warn' 降级、无按文件关闭；② 是否新增了 ignores、eslint-disable（针对 no-undef）或收窄检查范围的 files/忽略配置；③ scripts 根目录脚本、scripts/lib、scripts/web、scripts/tests 是否仍在受管面内。
 - 预期：①②均不存在，③全部仍在检查范围内——lint 通过是「全量源码无未定义名字」的真实结果，不是豁免的结果。
+
+```code-ref-js
+{
+  "path": "scripts/tests/config/eslint.config.test.mjs",
+  "method": "test_SC_4_2_no_undef无降级无忽略且受管面全在检查范围内"
+}
+```
