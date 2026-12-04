@@ -123,3 +123,34 @@ test('清单登记与真实依赖字段保持一致', function testManifestRegis
     }
   }
 });
+
+/** 场景：登记键用途说明注明约定三要素——除来源单号外，还写明「npm 会忽略本键」「改依赖写法时同步维护」。
+ * 输入：【文件】仓库 package.json 顶层 "//" 登记键。
+ * 预期：登记键全文包含这两句约定说明（SPEC-01 第 1 部分除单号外的其余两个必备要素）。
+ * 单号：REQ-20261106-003 */
+test('清单登记键用途说明注明约定要素', function testManifestRegistrationStatesPurposeTerms() {
+  const note = f_readManifest()['//'];
+  assert.equal(typeof note, 'string', 'package.json 顶层应有 npm 会忽略的 "//" 登记键，值是字符串');
+  assert.match(note, /npm 会忽略本键/, '用途说明应写明 npm 会忽略本键');
+  assert.match(note, /改依赖写法时同步维护/, '用途说明应写明改依赖写法时同步维护本键');
+});
+
+/** 场景：登记条目组合恰为本仓登记表的四条（形态+分组+包名），且以「开发态/发布态」开头的行都能解析成条目。
+ * 输入：【文件】仓库 package.json 顶层 "//" 登记键。
+ * 预期：登记条目的（形态, 分组, 包名）组合恰好等于 SPEC-01 各仓登记表里 agent-team-board 的四条，无多余、错分组或错包条目（发布态版本数值不在此固定，由既有两例约束）；以「开发态」或「发布态」开头的说明行若写坏（缺分组、缺等号等），不能被静默忽略。
+ * 单号：REQ-20261106-003 */
+test('清单登记条目组合与本仓登记表一致且无写坏条目', function testManifestRegistryMatchesRepositoryTable() {
+  const note = f_readManifest()['//'];
+  const combos = f_registryOf(note).map(entry => `${entry.form} ${entry.group}.${entry.name}`).sort();
+  assert.deepEqual(combos, [
+    '发布态 dependencies.litenvi-node',
+    '发布态 devDependencies.atb-eslint-plugin',
+    '开发态 dependencies.litenvi-node',
+    '开发态 devDependencies.atb-eslint-plugin',
+  ], '登记条目应恰好是本仓登记表的四条（形态+分组+包名），无多余、错分组或错包条目');
+  for (const line of String(note).split('\n')) {
+    const trimmed = line.trim();
+    if (!/^(开发态|发布态)\s/.test(trimmed)) continue;
+    assert.match(trimmed, /^(开发态|发布态)\s+\w+\.\S+?=\S+$/, `以「开发态/发布态」开头的登记行应能解析成条目，写坏的行不能被静默忽略：${trimmed}`);
+  }
+});
