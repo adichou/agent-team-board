@@ -571,13 +571,14 @@ function f_parseBranchCoverage(text) {
   return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
 }
 
-// 私有：解析首轮全量输出里每条用例的执行耗时（ok 行 + 随后 YAML 面的 duration_ms）。
+// 私有：解析首轮全量输出里每条用例的执行耗时（ok / not ok 行 + 随后 YAML 面的 duration_ms）。
+// 失败用例同样是「用例」，带 duration_ms 时照常统计（REQ-20261203-003 SPEC-06，SC-DU-05）。
 // 返回 [{ name, durationMs }]；没有 duration_ms 的用例不进列表。
 function f_parseCaseDurations(text) {
   const lines = String(text || '').split('\n');
   const out = [];
   for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/^ok\s+\d+\s+-\s+(.+)$/);
+    const m = lines[i].match(/^(?:not )?ok\s+\d+\s+-\s+(.+)$/);
     if (!m) continue;
     const name = f_stripQuotes(m[1].trim());
     for (let j = i + 1; j < Math.min(lines.length, i + 20); j++) {
