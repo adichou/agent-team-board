@@ -43,6 +43,34 @@ async function f_openPublish(t) {
   return f;
 }
 
+// QA 补充（REQ-20261127-003）：与 f_openPublish 同一夹具，仅 package.json 内容可定制——
+// 供预检不通过（private:true）等清单形态的用例复用同一套发布前置（文档落盘、条目提交、测试远端）。
+async function f_openPublishWith(t, pkgExtra) {
+  let remote;
+  const pkg = { name: 'release-demo', version: '1.2.3', publishConfig: { registry: f_registry }, ...pkgExtra };
+  const f = await i_openBuild(t, { git: false, versions: [f_version], seed(fs) {
+    for (const name of f_names) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, `# ${name}\n`);
+    fs.writeFileSync(i_PROJECT_ROOT + '/package.json', JSON.stringify(pkg));
+  }, async setup(env) {
+    remote = i_createPublishRemote();
+    t.after(i_installPublishRemote(remote));
+    assert.equal(env.git.i_run(['init', '-b', 'main']).status, 0, '发布夹具应初始化实际 main 分支');
+    assert.equal(env.git.i_run(['add', '--', ...f_names, 'package.json']).status, 0, '发布文档应实际暂存');
+    assert.equal(env.git.i_run(['commit', '-m', 'feat: 发布条目 REQ-20261008-001']).status, 0, '发布文档应实际提交');
+    const hash = env.git.i_log()[0].hash;
+    assert.equal(env.git.i_run(['branch', 'dev', hash]).status, 0, 'dev 应指向实际发布提交');
+    assert.equal(env.git.i_run(['switch', 'dev']).status, 0, '发布夹具应在 dev 分支');
+    const record = JSON.parse(env.fs.readTextFile(i_versionFile(i_VERSION.id)));
+    for (const item of record.items) item.commits = item.commits.map(value => value === '01'.repeat(20) ? hash : value);
+    if (record.docs.commitHash === '01'.repeat(20)) record.docs.commitHash = hash;
+    env.fs.writeTextFile(i_versionFile(i_VERSION.id), JSON.stringify(record));
+  } });
+  await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
+  await f.page.locator('[data-step="release"]').click();
+  f.remote = remote;
+  return f;
+}
+
 // 等发布动作出现结果（就绪信号）：成功时主按钮变「已发布」，失败时结果区出现提示——结果区可能在
 // 发布页签，也可能（旧实现）在还开着的弹窗里；断言由用例自己写
 function f_waitOutcome(f, label) {
@@ -199,4 +227,122 @@ test('SC-NPM-05 查询失败时维持待核对且保留已发布', async functio
   assert.equal(f_calls('publish').length, 1, '查询失败不得重复提交');
   assert.equal(f_calls('view').length - before, 1, '确认后应实际尝试查询仓库');
   assert.ok(f_status(f).release?.confirmedAt, 'npm 结果不明时版本应保持已发布');
+});
+
+/**
+ * 场景：清单标记 private:true 时预检「npm 发布」项不通过，本次不进入发布。
+ * 输入：【文件】release-demo@1.2.3 带 publishConfig.registry 且 private:true；【界面】进入版本发布步点击发布。
+ * 预期：检查未通过弹窗列出 private 原因、不出现确认入口，不打包、不上传，版本保持未发布。
+ * 单号：REQ-20261127-003
+ */
+test('SC-NPM-06 预检不通过不上传不进入确认', async function testPrecheckBlockedNpm(t) {
+  // 输入：打开已合并版本（清单私有包）并点击发布检查。
+  const f = await f_openPublishWith(t, { private: true });
+  await f.page.locator('[data-rel-publish]').click();
+  // 预期 1：检查未通过弹窗列出原因，不出现确认按钮，不打包、不上传。
+  await expect(f.page.locator('#bldPublishWrap h3'), '检查未通过应停留在检查结果弹窗').toHaveText('检查未通过');
+  assert.match(await f.page.locator('#bldPublishWrap').innerText(), /private:true/, '检查未通过应展示 private 原因');
+  assert.equal(await f.page.locator('#bldRelGo').count(), 0, '检查未通过不得出现确认入口');
+  assert.equal(f_calls('pack').length, 0, '检查未通过不得打包');
+  assert.equal(f_calls('publish').length, 0, '检查未通过不得上传');
+  // 输入：返回发布页签。
+  await f.page.locator('#bldRelBack').click();
+  await f.page.locator('#bldPublishWrap').waitFor({ state: 'detached' });
+  // 预期 2：版本保持未发布，可修正后重新检查。
+  assert.equal(f_status(f).release?.confirmedAt, undefined, '检查未通过保持版本未发布');
+  await expect(f.page.locator('[data-rel-publish]'), '返回后应可重新发起检查').toBeEnabled();
+});
+
+/**
+ * 场景：上传结果不明后自动查询仓库确认版本不存在，随后重试只重新上传并成功。
+ * 输入：【文件】release-demo@1.2.3 及模拟仓库；【界面】通过预检并确认，上传注入超时且未实际接收。
+ * 预期：上传超时即自动查询一次，确认不存在（E404）后转明确失败且不重复提交；重试只重新上传一次并落盘已发布。
+ * 单号：REQ-20261127-003
+ */
+test('SC-NPM-07 查询确认不存在后重试上传成功', async function testRetryAfterMissingNpm(t) {
+  // 输入：进入确认后注入上传超时（仓库未实际接收）。
+  const f = await f_openPublishWith(t);
+  await f_check(f);
+  const before = f_calls('view').length;
+  const npm = mgr.command('npm');
+  t.after(() => npm.t_onRun(null));
+  npm.t_onRun(call => call.argv[0] === 'publish' ? { status: 1, stdout: '', stderr: 'ETIMEDOUT' } : undefined);
+  await f.page.locator('#bldRelGo').click();
+  // 预期 1：上传超时后自动向仓库查询一次，确认版本不存在即转明确失败并提示可重试（不停留待核对）。
+  await f_waitOutcome(f, 'SC-NPM-07：第一次上传结束');
+  await expect(f.page.locator('[data-rel-ver]'), '确认不存在后应转为明确失败并提示可重试').toContainText('尚未发布');
+  assert.equal(f_calls('publish').length, 1, '查询确认不存在不得重复提交');
+  assert.equal(f_calls('view').length - before, 1, '查询应执行一次');
+  // 输入：点「重试」重新检查、确认并上传（内置模拟仓库这次实际接收）。
+  await f.page.locator('[data-rel-retry-publish]').click();
+  await f.page.getByRole('button', { name: '确认发布', exact: true }).waitFor();
+  await f.page.locator('#bldRelGo').click();
+  await f_waitOutcome(f, 'SC-NPM-07：重试上传结束');
+  // 预期 2：重试恰好再上传一次并落盘已发布。
+  await expect(f.page.locator('[data-rel-publish]'), '重试成功后页面应标记已发布').toHaveText('已发布');
+  assert.equal(f_calls('publish').length, 2, '重试后恰好再上传一次');
+  assert.ok(f_status(f).release?.confirmedAt, '重试成功后版本应落盘已发布');
+});
+
+/**
+ * 场景：上传已实际接收但首次查询失败，再次查询查到版本即完成。
+ * 输入：【文件】release-demo@1.2.3 及模拟仓库；【界面】确认发布，注入首次版本查询失败。
+ * 预期：首次查询失败停留待核对；再次查询放行内置仓库、查到该版本后落盘已发布，全程只有一次上传。
+ * 单号：REQ-20261127-003
+ */
+test('SC-NPM-08 查询失败后再次查询查到版本即完成', async function testQueryTwiceNpm(t) {
+  // 输入：进入确认后注入——上传实际接收但返回超时，第一次查询失败。
+  const f = await f_openPublishWith(t);
+  await f_check(f);
+  const before = f_calls('view').length;
+  const npm = mgr.command('npm');
+  t.after(() => npm.t_onRun(null));
+  let views = 0;
+  npm.t_onRun(async (call, runBuiltin) => {
+    if (call.argv[0] === 'publish') { await runBuiltin(); return { status: 1, stdout: '', stderr: 'ETIMEDOUT' }; }
+    if (call.argv[0] === 'view') { views += 1; if (views === 1) return { status: 1, stdout: '', stderr: 'EAI_AGAIN 仓库暂不可用' }; }
+    return undefined;
+  });
+  await f.page.locator('#bldRelGo').click();
+  // 预期 1：首次查询失败停留待核对，保留查询入口。
+  await f_waitOutcome(f, 'SC-NPM-08：第一次查询结束');
+  assert.match(await f.page.locator('[data-rel-ver]').innerText(), /待核对/, '第一次查询失败应停留待核对');
+  // 输入：点「查询版本」再次查询——这次放行内置模拟仓库（版本已实际接收）。
+  await f.page.locator('[data-rel-query]').click();
+  await expect(f.page.locator('[data-rel-publish]'), '再次查询查到版本后页面应标记已发布').toHaveText('已发布');
+  // 预期 2：全程只有一次上传，查询共两次（一次失败、一次成功），版本落盘已发布。
+  assert.equal(f_calls('publish').length, 1, '再次查询不得重复提交');
+  assert.equal(f_calls('view').length - before, 2, '查询失败后应允许且只再查询一次');
+  assert.ok(f_status(f).release?.confirmedAt, '查询确认版本在仓库后应落盘已发布');
+});
+
+/**
+ * 场景：确认弹窗里重复点击「确认发布」只产生一次上传。
+ * 输入：【文件】release-demo@1.2.3 及模拟仓库；【界面】通过预检进入确认，在弹窗内连点两次确认。
+ * 预期：确认后立即进入发布中并禁用按钮，重复点击不产生第二次提交，最终恰好一次上传并落盘已发布。
+ * 单号：REQ-20261127-003
+ */
+test('SC-NPM-09 重复点击确认只提交一次', async function testDoubleClickNpm(t) {
+  // 输入：进入确认后让上传挂起（等待用例放行），同一弹窗内连点两次确认。
+  const f = await f_openPublishWith(t);
+  await f_check(f);
+  const npm = mgr.command('npm');
+  t.after(() => npm.t_onRun(null));
+  let releasePublish = null;
+  npm.t_onRun(async (call, runBuiltin) => {
+    if (call.argv[0] !== 'publish') return undefined;
+    await new Promise(resolve => { releasePublish = resolve; });
+    await runBuiltin();
+    return undefined;
+  });
+  await f.page.evaluate(() => { const go = document.querySelector('#bldRelGo'); go.click(); go.click(); });
+  // 预期 1：确认后立即进入发布中并禁用确认按钮。
+  await expect(f.page.locator('#bldRelGo'), '确认后应立即禁用确认按钮防止重复提交').toBeDisabled();
+  await expect.poll(() => f_calls('publish').length, { timeout: 5000, message: '挂起的上传应已发出一次' }).toBe(1);
+  releasePublish();
+  await f_waitOutcome(f, 'SC-NPM-09：发布动作结束');
+  // 预期 2：重复点击只产生一次上传，发布成功后版本落盘已发布。
+  await expect(f.page.locator('[data-rel-publish]'), '发布成功后页面应标记已发布').toHaveText('已发布');
+  assert.equal(f_calls('publish').length, 1, '重复点击确认只产生一次上传');
+  assert.ok(f_status(f).release?.confirmedAt, '发布成功后版本应落盘已发布');
 });
