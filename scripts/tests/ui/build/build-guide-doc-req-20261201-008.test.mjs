@@ -293,3 +293,101 @@ test('SC-GUIDE-06 GUIDE 保留名拒绝自定义文档', async function test_SC_
   assert.equal(f.requests('POST', '/api/build/docs/custom').length, 0, '已含 GUIDE 时前端应拒绝添加');
   assert.ok(!(record.customDocs ?? []).includes('GUIDE'), '新建计划的 GUIDE 不应以自定义文档身份登记');
 });
+
+/**
+ * 场景：带教程计划里绕过页面直接调接口把 GUIDE（含语言后缀形态）当自定义文档添加，服务端兜底拒绝。
+ * 输入：【接口】对带教程的新建计划 POST /api/build/docs/custom，name 分别为 GUIDE、GUIDE_en。
+ * 预期：两次都返回 400 且文案含「保留名」并点名 GUIDE；customDocs 前后一致（始终为空）；
+ * 清单里仍只有一份 GUIDE.md、不出现 GUIDE_en.md。
+ * 单号：REQ-20261201-008 SPEC-06-3（带教程计划的服务端兜底——SC-GUIDE-06 只覆盖了存量计划接口面）。
+ */
+test('SC-GUIDE-07 带教程计划服务端兜底拒绝保留名 GUIDE', async function test_SC_GUIDE_07_带教程计划服务端兜底拒绝保留名_GUIDE(t) {
+  // 输入：经「＋ 新建版本」创建带教程计划（无需根目录文档，只验证添加接口与清单）
+  const { f, id } = await f_createGuideVersion(t);
+  const before = JSON.parse(f.environment.fs.readTextFile(i_versionFile(id))).customDocs ?? [];
+  // 输入：绕过页面直接调接口，name 分别为 GUIDE 与 GUIDE_en
+  for (const name of ['GUIDE', 'GUIDE_en']) {
+    const api = await f.page.evaluate(async ({ pid, docName }) => {
+      const r = await fetch('/api/build/docs/custom', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'add', id: pid, name: docName }) });
+      return { status: r.status, body: await r.json() };
+    }, { pid: id, docName: name });
+    // 预期 1：服务端兜底返回 400，文案含「保留名」且点名 GUIDE
+    assert.equal(api.status, 400, `带教程计划接口添加 ${name} 应被拒绝（实际状态 ${api.status}：${JSON.stringify(api.body)}）`);
+    assert.match(String(api.body.error || ''), /保留名/, `接口错误文案应含保留名（实际：${JSON.stringify(api.body)}）`);
+    assert.match(String(api.body.error || ''), /GUIDE/, `接口错误文案应点名 GUIDE（实际：${JSON.stringify(api.body)}）`);
+  }
+  // 预期 2：被拒绝的保留名不能改写自定义文档清单
+  const after = JSON.parse(f.environment.fs.readTextFile(i_versionFile(id))).customDocs ?? [];
+  assert.deepEqual(after, before, '接口拒绝后 customDocs 应保持不变');
+  // 预期 3：清单里仍只有标准 GUIDE.md 一份，不出现自定义形态的 GUIDE_en.md
+  assert.equal(await f.page.locator('#bldDocPanel_cn .bld-doc-row').filter({ hasText: 'GUIDE.md' }).count(), 1, '清单里应仍只有一份标准 GUIDE.md');
+  assert.equal(await f.page.locator('#bldDocPanel_cn .bld-doc-row').filter({ hasText: 'GUIDE_en.md' }).count(), 0, '默认语言清单不应出现 GUIDE_en.md');
+});
+
+/**
+ * 场景：带教程计划里自定义文档与教程共存，GUIDE 随语言集扩缩往返后行集合与 customDocs 保持一致。
+ * 输入：【界面】添加自定义文档 MIGRATION；语言集 cn,en → cn,en,ja → 缩回 cn,en。
+ * 预期：MIGRATION 以自定义身份入清单并登记进 customDocs（GUIDE 不入）；扩出 GUIDE_ja.md；
+ * 缩回后 GUIDE_ja.md 消失而 GUIDE.md / GUIDE_en.md / MIGRATION.md 仍在，表头总数随之变化。
+ * 单号：REQ-20261201-008 SPEC-01（教程与自定义文档共存、语言集往返）。
+ */
+test('SC-GUIDE-08 自定义文档与教程共存且语言集往返后清单一致', async function test_SC_GUIDE_08_自定义文档与教程共存且语言集往返后清单一致(t) {
+  // 输入：带教程计划（默认 cn,en），添加自定义文档 MIGRATION
+  const { f, id } = await f_createGuideVersion(t);
+  await f.page.locator('[data-doc-add-open]').click();
+  await f.page.locator('#bldDocAdd').fill('MIGRATION');
+  await f.page.locator('[data-doc-add-confirm]').click();
+  // 预期 1：MIGRATION.md 入中文清单且带自定义标识，customDocs 只登记 MIGRATION、不含 GUIDE
+  await expect(f.page.locator('#bldDocPanel_cn .bld-doc-row').filter({ hasText: 'MIGRATION.md' }), '自定义文档应入清单').toBeVisible();
+  assert.ok(await f.page.locator('#bldDocPanel_cn .bld-doc-row').filter({ hasText: 'MIGRATION.md' }).locator('.bld-doc-custom-tag, [data-doc-rm]').count() >= 1, 'MIGRATION 行应带自定义标识或移除按钮');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_versionFile(id))).customDocs, ['MIGRATION'], 'customDocs 应只登记 MIGRATION');
+  // 预期 2：语言集扩为 cn,en,ja 后 GUIDE_ja.md 与 MIGRATION_ja.md 都展开（非激活面板 hidden，按行文本断言）
+  await f.page.locator('#bldDocLangs').fill('cn,en,ja');
+  await f.page.locator('#bldDocLangs').press('Enter');
+  await expect(f.page.locator('[data-doc-lang="ja"]'), '日文页签展开').toBeVisible();
+  assert.ok((await f_rowNames(f.page, 'ja')).includes('GUIDE_ja.md'), `日文组应展开 GUIDE_ja.md（实际：${JSON.stringify(await f_rowNames(f.page, 'ja'))}）`);
+  assert.ok((await f_rowNames(f.page, 'ja')).includes('MIGRATION_ja.md'), '日文组应展开 MIGRATION_ja.md');
+  // 输入：语言集缩回 cn,en
+  await f.page.locator('#bldDocLangs').fill('cn,en');
+  await f.page.locator('#bldDocLangs').press('Enter');
+  await expect(f.page.locator('[data-doc-lang="ja"]'), '日文页签随缩回收起').toHaveCount(0);
+  // 预期 3：缩回后 GUIDE_ja.md 随组收起，而 GUIDE.md / GUIDE_en.md / MIGRATION.md 均保持
+  assert.deepEqual(await f_rowNames(f.page, 'cn'), ['README.md', 'GUIDE.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md', 'MIGRATION.md'], '缩回语言集后中文清单应保持 README 后 GUIDE 再接标准类与自定义文档');
+  assert.ok((await f_rowNames(f.page, 'en')).includes('GUIDE_en.md'), '缩回后英文组应保留 GUIDE_en.md');
+  assert.ok((await f_rowNames(f.page, 'en')).includes('MIGRATION_en.md'), '缩回后英文组应保留 MIGRATION_en.md');
+  // 预期 4：往返后 customDocs 仍只含 MIGRATION，表头总数 13（中文 7 + 英文 6）
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_versionFile(id))).customDocs, ['MIGRATION'], '语言集往返不得改动 customDocs');
+  assert.match(await f.page.locator('.bld-docs-files-head').innerText(), /文件（13 ·/, '往返后表头文件总数应为 13');
+});
+
+/**
+ * 场景：审核进度随版本计划持久化——只审五份默认文档后刷新，GUIDE 缺口与 5/6 计数保持；
+ * 审核 GUIDE 后 6/6 且翻译解锁，无需重审其它文档。
+ * 输入：【界面】审核五份默认文档（不审 GUIDE）→ 刷新重进 → 审核 GUIDE.md。
+ * 预期：刷新后表头「默认语言 5/6 已审核」、翻译 / 提交仍禁用且 title 点名 GUIDE.md；
+ * 审核 GUIDE 后表头 6/6、翻译解锁。
+ * 单号：REQ-20261201-008 SPEC-03-1（审核计数与缺口持久化——SC-GUIDE-03 未覆盖刷新路径）。
+ */
+test('SC-GUIDE-09 审核缺口与计数刷新后保持', async function test_SC_GUIDE_09_审核缺口与计数刷新后保持(t) {
+  // 输入：带教程计划，六份默认文档在盘；只审核五份默认文档（不审 GUIDE）
+  const { f, id } = await f_createGuideVersion(t, { seed(fs) {
+    f_seedDocs(fs, ['README', 'CHANGELOG', 'FEATURES', 'AGENTS', 'LICENSE', 'GUIDE']);
+  } });
+  await f_approve(f, f_DEFAULT_FILES);
+  // 输入：刷新页面重进该计划文档步骤
+  await f.page.reload();
+  await f.page.locator(`[data-ver-id="${id}"]`).click();
+  await f.page.locator('[data-step="docs"]').click();
+  await expect(f.page.locator('#bldDocPanel_cn .bld-doc-row .bld-doc-fname').first(), '刷新后文档清单就位').toHaveText('README.md');
+  // 预期 1：刷新后审核进度保持——表头 5/6，翻译 / 提交仍禁用且缺口点名 GUIDE.md
+  assert.match(await f.page.locator('.bld-docs-files-head').innerText(), /默认语言 5\/6 已审核/, '刷新后表头应显示默认语言 5/6 已审核');
+  const translateBtn = f.page.locator('[data-pf-translate]');
+  await expect(translateBtn, '刷新后翻译按钮仍禁用').toHaveAttribute('aria-disabled', 'true');
+  assert.equal(await f.page.locator('[data-pf-commit]').getAttribute('aria-disabled'), 'true', '刷新后提交按钮仍禁用');
+  assert.match(await translateBtn.getAttribute('title'), /GUIDE\.md/, `刷新后缺口提示应仍点名 GUIDE.md（实际：${await translateBtn.getAttribute('title')}）`);
+  // 输入：审核 GUIDE.md
+  await f_approve(f, ['GUIDE.md']);
+  // 预期 2：审核 GUIDE 后表头 6/6、翻译解锁，其它文档无需重审
+  await expect(translateBtn, '审核 GUIDE 后翻译解锁').not.toHaveAttribute('aria-disabled', 'true');
+  assert.match(await f.page.locator('.bld-docs-files-head').innerText(), /默认语言 6\/6 已审核/, '审核 GUIDE 后表头应为默认语言 6/6 已审核');
+});
