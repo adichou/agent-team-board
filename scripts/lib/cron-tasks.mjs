@@ -41,6 +41,10 @@ const OUTPUT_MAX_CHARS = 120_000;
 const ERROR_MAX_CHARS = 400;
 // 失败用例重跑（SPEC-10）：只重跑上一轮失败的用例，最多两轮。
 const RERUN_MAX_ROUNDS = 2;
+// 重跑时限（BUG-20261204-006）：单个文件一次重跑的等待上限，取 10 分钟，与仓库「整个测试文件
+// 一次运行」的既有超时上限同值（scripts/lib/case-coverage.mjs 的 600_000ms，语义对齐）。
+// 超时按「未取得结果」收口（沿用 f_rerunFailures 既有口径），挂住的重跑不再把整轮永久停在 running。
+const RERUN_TIMEOUT_MS = 10 * 60_000;
 
 // 进程内运行句柄：dataDir → { runId, child, aborted }。仅用于人工终止时定位并杀死在跑的
 // 测试子进程与抑制迟到回调改写终态；运行事实以账本为准（跨进程读取不依赖本表）。
@@ -732,12 +736,37 @@ function f_escapeRegex(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// 私有：整组终止定时测试子进程（BUG-20261204-006）。子进程以独立进程组启动后，按负号 pid 向
+// 整组投递 SIGKILL——`node --test` 再拉起的下层测试执行进程一并结束，不留孤儿；与确认测试执行器
+//（scripts/lib/confirm-store.mjs f_spawnTestRun 的 killGroup）同构。整组投递失败（ESRCH 等竞态，
+// 进程可能已自行退出）回退直接终止；Windows 无独立进程组，直接终止。
+function f_killCronChild(child) {
+  try {
+    if (process.platform === 'win32') child.kill('SIGKILL');
+    else process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    try {
+      child.kill('SIGKILL');
+    } catch (e) {
+      console.warn('补充终止定时测试子进程失败（进程可能已自行退出，不阻断）', e && e.message ? e.message : e);
+    }
+  }
+}
+
 // 私有：执行一轮重跑（node --test --test-name-pattern <转义正则> <失败文件绝对路径>；
-// 参数以数组传递、不经 shell 拼接）。返回 { code, output }；执行失败返回 null。
+// 参数以数组传递、不经 shell 拼接）。返回 { code, output }；执行失败或超过 RERUN_TIMEOUT_MS
+// 未结束（整组终止后按「未取得结果」收口）返回 null。
+// BUG-20261204-006：以独立进程组启动（detached，终止 / 超时才能按组整投递）；超过时限不再
+// 永远等 close——挂住的重跑被整组终止，f_rerunFailures 对 null 走既有 missingResults 落账口径。
+// 定时器用裸 setTimeout / clearTimeout 标识（文件头环境边界约定），Promise 结算即撤销定时器，
+// 自然结束（含时限边界竞态）不触发超时终止。
 async function f_runNodeTest({ projectRoot, pattern, file, handle }) {
   let child;
   try {
-    child = liteChildProcess.spawn('node', ['--test', '--test-name-pattern', pattern, file], { cwd: projectRoot });
+    child = liteChildProcess.spawn('node', ['--test', '--test-name-pattern', pattern, file], {
+      cwd: projectRoot,
+      detached: process.platform !== 'win32',
+    });
   } catch {
     return null;
   }
@@ -747,9 +776,20 @@ async function f_runNodeTest({ projectRoot, pattern, file, handle }) {
   child.stderr?.on('data', (c) => { out += c; });
   return new Promise((resolve) => {
     let settled = false;
-    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+    let timer = null;
+    const done = (v) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(v);
+    };
     child.on('error', () => done(null));
     child.on('close', (code) => done({ code, output: String(out).slice(0, OUTPUT_MAX_CHARS) }));
+    timer = setTimeout(() => {
+      f_killCronChild(child); // 超时：挂住的重跑整组终止，结果按 null（未取得结果）处理
+      done(null);
+    }, RERUN_TIMEOUT_MS);
+    if (timer && typeof timer.unref === 'function') timer.unref();
   });
 }
 
@@ -1073,7 +1113,12 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   let output = '';
   let closeInfo = null;
   try {
-    const child = liteChildProcess.spawn('npm', ['test'], { cwd: projectRoot });
+    // BUG-20261204-006：独立进程组启动（detached）——人工终止 / 服务关停按负号 pid 整组投递，
+    // `npm test` 再拉起的 `node --test` 及其下层测试执行进程一并结束，不留孤儿。
+    const child = liteChildProcess.spawn('npm', ['test'], {
+      cwd: projectRoot,
+      detached: process.platform !== 'win32',
+    });
     handle.child = child;
     child.stdout?.on('data', (c) => { output += c; });
     child.stderr?.on('data', (c) => { output += c; });
@@ -1339,19 +1384,15 @@ function i_triggerCronRun({ projectRoot, dataDir, taskId }) {
   return { ok: true, runId, taskId, trigger };
 }
 
-// 内部：人工终止运行中的定时测试（SPEC-08）：杀子进程、账本记 aborted（不记通过）
+// 内部：人工终止运行中的定时测试（SPEC-08）：整组终止子进程（BUG-20261204-006：不再只杀直接
+// 一层）、账本记 aborted（不记通过）
 function i_abortCronRun(dataDir) {
   const ledger = f_readLedger(dataDir);
   const running = ledger.runs.find((r) => r && r.status === 'running');
   if (!running) return { ok: false, error: '当前没有运行中的定时测试' };
   const handle = f_ACTIVE.get(dataDir);
   if (handle && handle.runId === running.id) handle.aborted = true;
-  try {
-    if (handle && handle.child) handle.child.kill('SIGKILL');
-  } catch (e) {
-    // 子进程可能已自行退出（ESRCH 属预期终态）：记录后照常落账，不影响终止语义
-    console.warn('终止定时测试子进程失败（可能已退出）：', e && e.message ? e.message : e);
-  }
+  if (handle && handle.child) f_killCronChild(handle.child); // 子进程可能已自行退出（ESRCH 属预期终态），整组终止内部已兜底
   const finishedAt = new Date().toISOString();
   const startedMs = Date.parse(running.startedAt || finishedAt);
   running.status = 'aborted';
@@ -1361,6 +1402,16 @@ function i_abortCronRun(dataDir) {
   f_saveLedger(dataDir, ledger);
   if (f_ACTIVE.get(dataDir)?.runId === running.id) f_ACTIVE.delete(dataDir);
   return { ok: true, runId: running.id };
+}
+
+// 内部：服务关停时整组结束全部运行中的定时测试子进程（BUG-20261204-006 EXPECT-02）。
+// 定时测试子进程句柄登记在 f_ACTIVE（进程内 Map），不经 server 的关停清单——关停时经此入口
+// 统一整组终止，与确认 / 核验测试子进程（server.mjs confirmTaskChildren 清单）同一时刻生效，
+// 服务重启 / 停止 / Electron 壳退出不再遗留孤儿测试进程。
+function i_killActiveCronChildren() {
+  for (const handle of f_ACTIVE.values()) {
+    if (handle && handle.child) f_killCronChild(handle.child);
+  }
 }
 
 export {
@@ -1373,6 +1424,7 @@ export {
   i_cronRunBlock,
   i_ensureCronLoop,
   i_abortCronRun,
+  i_killActiveCronChildren,
   i_triggerCronRun,
   i_cronIdleCatchUp,
 };
