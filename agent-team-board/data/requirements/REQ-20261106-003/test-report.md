@@ -34,8 +34,15 @@ ok 3 - 清单登记与真实依赖字段保持一致
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-11-28T11:43:57.178Z · /Users/adichou/Documents/src/agent-team-board · 7d97b7d18bb5567b8ce73dca7e6b7fba476110ec · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-11-28T11:43:57.614Z · /Users/adichou/Documents/src/agent-team-board · 7d97b7d18bb5567b8ce73dca7e6b7fba476110ec · `node --test --test-name-pattern ^(?:清单登记键预置生态依赖的开发态与发布态写法|清单登记与真实依赖字段保持一致|清单登记键含切换到发布态的操作步骤)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 清单登记键预置生态依赖的开发态与发布态写法
+ok 2 - 清单登记键含切换到发布态的操作步骤
+ok 3 - 清单登记与真实依赖字段保持一致
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261106-003/1795866229865-5c5aee58`。
