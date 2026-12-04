@@ -68,6 +68,18 @@
 
 ### SPEC-01 发布动作顺序。
 
+#### SC-12 main 全量测试通过后继续发布（本轮 QA 新增）
+
+- 对应规格：本条（跨规格用例，主分组见统计表）；正常流程
+- 前置数据与操作：项目配置 test 脚本，npm test 通过 → 确认发布
+- 预期：main 全量测试实际执行且一步显示成功（main-test=done，不是 skipped）；随后推送 main、dev 各一次，版本置为已发布
+- 观测位置：npm 命令账本（test 参数的调用）、远端模拟器的推送账本（环境边界）、`runtime/builds/versions/<版本>/version.json` 的 `release`、发布页签 `[data-rel-ver]` 的步骤清单、发布主按钮
+- 实际文件 / 方法：`scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` → `testMainTestPassContinuesPublish`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs","method":"testMainTestPassContinuesPublish"}
+```
+
 **SPEC-01 发布动作顺序。** 前置环境：版本计划已合并、文档已合并入 main，进入「发布」步。操作：点「发布」，检查通过后二次确认。预期结果：按下面的顺序一个接一个执行，前一步成功才做下一步：① main 全量测试（REQ-20261201-009）→ ② 推送 main → ③ 推送 dev → ④ 版本计划置为已发布 → ⑤ 发布到 npm（已配置的项目）。不并行、不跳步。
 
 #### 正常流程
@@ -594,6 +606,30 @@
 ```
 
 ### SPEC-08 推送结果不明时先查远端。
+
+#### SC-13 推送 dev 结果不明先查远端且不重复推送（本轮 QA 新增）
+
+- 对应规格：本条；异常流程
+- 前置数据与操作：推送 dev 超时但远端 dev 已是本地提交 → 确认发布
+- 预期：至少查询一次远端；不重推 dev（推送记录 main、dev）；远端 dev 保持本地提交；发布完成
+- 观测位置：远端模拟器的推送 / 查询账本（环境边界）、`runtime/builds/versions/<版本>/version.json` 的 `release`、发布页签 `[data-rel-ver]` 的步骤清单与失败提示、HTTP 请求账本
+- 实际文件 / 方法：`scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` → `testUnknownDevPushResultCheckedAgainstRemote`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs","method":"testUnknownDevPushResultCheckedAgainstRemote"}
+```
+
+#### SC-14 推送 dev 结果不明且远端没有时重新推送（本轮 QA 新增）
+
+- 对应规格：本条；异常流程
+- 前置数据与操作：第一次推送 dev 超时且远端没有该提交 → 确认发布
+- 预期：重推 dev 一次成功（推送记录 main、dev、dev）后再置为已发布；重推后远端 dev 等于本地提交
+- 观测位置：远端模拟器的推送 / 查询账本（环境边界）、`runtime/builds/versions/<版本>/version.json` 的 `release`、发布页签 `[data-rel-ver]` 的步骤清单与失败提示、HTTP 请求账本
+- 实际文件 / 方法：`scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` → `testUnknownDevPushResultNotOnRemoteIsRetried`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs","method":"testUnknownDevPushResultNotOnRemoteIsRetried"}
+```
 
 **SPEC-08 推送结果不明时先查远端。** 前置环境：推送命令超时或被中断，不知道远端收没收到。操作：系统先查询远端该分支的指向。预期结果：远端已经是本地提交时，这一步按成功处理并继续，不重复推送；远端不是本地提交时重新推送一次；远端查不到时这一步失败，原因写明「结果待核对」，版本保持未发布，不继续后面的动作。
 
