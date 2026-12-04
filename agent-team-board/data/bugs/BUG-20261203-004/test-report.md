@@ -36,8 +36,18 @@ ok 6 - 注销工作区后嵌套独有文件与软链接应带路径点名并保�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-04T18:29:24.763Z · /Users/adichou/Documents/src/agent-team-board · bb5c0844e5f84fe78841e8f17526f6018acd1cfc · `node --test --test-name-pattern ^(?:注销工作区后只剩已入库残留可重试|注销工作区后 Git 忽略项可随重试清除|注销工作区后失效 git 指针文件不应挡住清理|注销工作区后已入库文件被改动应保留且恢复后可重试|注销工作区后嵌套独有文件与软链接应带路径点名并保留|注销工作区后有独有文件应标出路径并保留)$ scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 注销工作区后只剩已入库残留可重试
+ok 2 - 注销工作区后有独有文件应标出路径并保留
+ok 3 - 注销工作区后 Git 忽略项可随重试清除
+ok 4 - 注销工作区后失效 git 指针文件不应挡住清理
+ok 5 - 注销工作区后已入库文件被改动应保留且恢复后可重试
+ok 6 - 注销工作区后嵌套独有文件与软链接应带路径点名并保留
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-004/1796408889511-f7e0219a`。
