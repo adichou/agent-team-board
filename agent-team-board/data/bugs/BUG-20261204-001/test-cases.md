@@ -77,3 +77,112 @@
 - 前置：本条修复的改动已提交或在工作区可见。
 - 操作：检查本条产生的 `git diff`（源码与测试范围）：搜 `\.skip`、`test\.todo`、被整文件删除的用例文件、断言弱化（如把严格相等改浅比较、删除独立事实断言）、lint 配置与忽略项改动。
 - 预期：无 skip/todo 标记；无用例整文件删除（除非有规格淘汰依据并留说明）；无断言弱化；无 lint 规则、配置、忽略项及扫描范围改动。
+
+## 用例影响（修复阶段回填 — 全部完成，2026-12-05 上报）
+
+全部修复轮次（第一、二、三轮）的改写、淘汰与产品修复登记如下。结论先行：基线 269 失败 → 合并最新 dev 后全量实测 22 失败 → 本轮处置后本单范围内全部转绿，仅剩 11 例已逐条点名的外部归属失败（BUG-20261204-009 3 例、BUG-20261204-010 6 例、BUG-20261205-002 1 例、BUG-20261205-003 1 例；第四轮复工复核更正：讨论菜单 3 例原误写为 BUG-20261203-009——该单实为已完成的「代码检视报告摘要」缺陷，与本组用例无关；专属缺陷单是 BUG-20261204-009「文档右键的讨论菜单无法打开」，详见 test-report.md「复工复核」节）。三轮明细见 design.md「修复进展补录」；本单未新增可执行用例文件、无规格映射核对（README 无带编号规格）。
+
+### 产品源码修复（3 处，均在 scripts/lib/refine-store.mjs，均为 REQ-20261201-012 回归）
+
+1. `i_checkRefineLoop` 决策顺序修复：本轮失败项计入 busy（新增 `f_refineLoopFailedItems`）；存在在途运行时返回 needs_attention（等待回执补派）而不是 stop——恢复 012 之前「有在途不算处理完毕」的契约。
+2. `i_nextRefineItemLoop` 候选三级排序（确认续跑记录优先 → 进行中 → 其余按创建时间），修复 012 后「重新接受条目插队到队首」违反 REQ-20260907-003 / BUG-20260908-010 排队尾契约的回归。
+3. `continuationHandoff` 标记从批次账本移到运行账本（`run.continuationHandoff`），修复 012 后「interrupted 交接运行无法 `refine fail` 收尾」回归（见 confirm-close-on-plan SC-07）。
+
+### 夹具修复（1 处）
+
+- scripts/tests/lib/mock-agent.mjs：`MODULE_COPIES` 补齐 commit-store.mjs 的传递依赖 task-settings.mjs、core-base.mjs。引入来源：REQ-20261203-001 给 commit-store.mjs 新增了这两个 import，mock 钩子进程因解析不到模块而崩溃、宿主按放行处理，导致 17 个守卫用例的拦截断言落空。此修复恢复拦截，不改断言。
+
+### 已改写用例（全部为批次命令 → loop 世界对齐，依据 REQ-20261201-012；改法是把建轮/批次 CLI 调用换成 `refine next`/`loop check` 直接领取与观察，业务断言保持原意，无一例放宽）
+
+CLI/服务侧（15 个文件，约 159 例，已逐文件跑绿；worktree-lifecycle 仅剩 006 外部归属 1 例）：
+
+| 文件（scripts/tests/ 下） | 例数 |
+| --- | --- |
+| refine-verification-req-20261124-002.test.mjs | 31 |
+| worktree-lifecycle-req-20261125-005.test.mjs | 51 |
+| case-registration-req-20261125-004.test.mjs | 16 |
+| refine-autocommit-bug-20261125-001.test.mjs | 12 |
+| delete-worktree-req-20261126-005（bin 部分） | 8 |
+| dev-report-spec-mapping-req-20261201-003.test.mjs | 9 |
+| autoplan-doc-commit-bug-20261129-004.test.mjs | 6 |
+| refine-existing-refs-bug-20261128-008.test.mjs | 4 |
+| confirm-cancel-return-planned-bug-20261128-006.test.mjs | 3 |
+| baseline-stale-entries（bin） | 4 |
+| item-delete-tests（bin） | 5 |
+| receipt-dev-deleted（bin） | 3 |
+| report-confirmed-cases（bin） | 3 |
+| subagent-workdir（bin） | 3 |
+| refine-spec-baseline-req-20261201-001.test.mjs | 1 |
+
+UI 侧（6 个文件已跑绿，另 tasks.test.mjs 头部辅助已改、逐场景改写未落盘）：
+
+| 文件（scripts/tests/ui/ 下） | 例数 | 备注 |
+| --- | --- | --- |
+| setting/litenvi-test-scope-req-20261031-001.test.mjs | 6 | |
+| tasks/confirm-close-on-plan-bug-20261128-004.test.mjs | 13 | SC-07 依赖上面产品修复 3 |
+| tasks/refine-agent.test.mjs | 14 | |
+| setting/litenvi-req-20261031-001.test.mjs | 5 | |
+| tasks/refine-hold-continue-req-20261129-001.test.mjs | 6 | |
+| tasks/refine-check-hold-bug-20261104-001.test.mjs | 6 | |
+| setting/litenvi-bug-doc-req-20261031-001.test.mjs | 2 | |
+
+守护正则（1 例）：config/package.test.mjs 正则纳入 `--experimental-test-coverage`（跟随 REQ-20261203-003 已确认的脚本形态，守护意图不变）。
+
+### 第二轮改写（2026-12-05 凌晨，现场由第三轮收编；21 个文件，tasks.test.mjs 22 例全场景 + 账本语义 14 例 + 种子/装配类约 45 例中的大部分）
+
+| 文件（scripts/tests/ 下） | 说明 |
+| --- | --- |
+| ui/tasks/tasks.test.mjs | 22 例全场景改写：开轮改「开始」+ POST /api/batch/create、CLI 领取刷新、loop 账本观察；暂停/retry/continue 断言随 012 淘汰 |
+| ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs | 8 例账本语义改 `loop check/next` + loop.json 观察 |
+| ui/batch/batch-autocommit.test.mjs | 6 例同上；确认横幅改「后续条目继续派发」；覆盖 `i_resumeAfterConfirm` 旧账本缺失路径（见下方产品修复 4） |
+| ui/batch/batch-commit-retire.test.mjs、ui/batch/receipt-usage.test.mjs、ui/batch/retire-dep-blocked-req-20261124-004.test.mjs、ui/batch/worker-spec-refresh-bug-20261202-034.test.mjs | 命令与运行态口径改 loop 世界 |
+| ui/requirements/delete-worktree-req-20261126-005、item-delete-tests-bug-20261124-002、parked-flag-layout-bug-20261126-008、requirements-tasks、retire-batch-settings-req-20261124-004、worktree-drawer-req-20261125-005（各 2～9 行口径修订） | 领取入口 `batch next` → `loop next`、文案对齐 |
+| ui/tasks/confirm-project-isolation、confirm-runtime-traces、confirms、refine-hold-lock-bug-20261127-005、refine-next-continuation-bug-20261129-005、refine-panel、report-coverage-prompt-bug-20261129-006 | 运行记录去批次编号（无 batchId），续跑提示词改 /api/refine/current 实时生成；SC-CONFIRM-31/05 剪贴板断言保留并转绿 |
+| lib/batch.mjs（产品修复） | `i_resumeAfterConfirm`：批次账本缺失时按已收尾处理、仅解除旧版待核对占用（012 迁移回归缺口，见 design 补录第二轮第 4 点） |
+
+### 第三轮改写（本轮，合并最新 dev 后逐例处置；7 处测试债 + lint 收窄）
+
+| 位置 | 处置与依据 |
+| --- | --- |
+| lib/batch-util.mjs | i_BATCH_ID / i_RUN_ID 收窄为文件私有 f_BATCH_ID / f_RUN_ID（改写后无跨文件消费方，lint atb/no-unused-exports）；i_seedBatch 与 f_batchLedger 无消费方，按 012 淘汰删除 |
+| ui/site/disabled-controls.test.mjs SC-SITE-08 | 「已结束一轮」改由 loop 运行记录推导（开发侧 reported、分析侧 done，均无 batchId）；禁用态视觉与 title 断言逐字保留 |
+| ui/requirements/analysis-test-result-req-20261124-007.test.mjs SC-01～04 | f_prepareRound 去掉 `refine create`（012：直接领取即开新一轮） |
+| ui/batch/retire-dep-blocked-req-20261124-004.test.mjs SC-09 | 预期 3 改按 loop 最旧优先串行契约观察（第一条受阻回执离开队列后领取第二条）；「依赖不阻塞队列」业务点不变 |
+| ui/batch/worker-spec-refresh-bug-20261202-034.test.mjs SC-WS-01 | 存量历史记录补 batchId（批次时代真实形态）；刷新断言不变 |
+| ui/tasks/tasks.test.mjs SC-TASK-04 | 启动按钮文案断言「启动」→「开始」（012 面板口径） |
+| ui/requirements/dev-changes-tips-bug-20261202-005.test.mjs SC-BUG-005-06 | 预期 3 按 BUG-20261202-033 已确认规格修订：摘要区不再提供生成按钮（count 0 断言），重新生成统一走基本信息按钮；「留在基本信息、就地刷新」保留 |
+| ui/requirements/wt-ui-demo-embed-routes-bug-20261126-007.test.mjs SC-WTDEMO-05/06 | 夹具按 BUG-20261203-004 收紧契约补造主仓登记目录；404/200 业务断言逐字未动 |
+| ui/tasks/dispatch-timeout.test.mjs SC-DISPATCH-20 | 预期 3 按 REQ-20261124-004 已确认的「收尾即补派」契约修订：断言被强杀执行让出当前执行位；「不重派、不阻塞后续派发」保留 |
+
+### 产品缺陷另立条目（本条不改产品代码，用例保持红灯并点名归属）
+
+- SC-DISPATCH-17（dispatch.test.mjs，轮询签名保留草稿）→ **BUG-20261205-002**：f_refreshCronTasks 首轮观察必重建抽屉，未保存草稿被清空（定位与调用栈证据见该 Bug 描述与本条 design 补录）。
+- SC-CASES-TAB-06（req-detail-testcase.test.mjs，抽屉重建滚动恢复）→ **BUG-20261205-003**：摘要区异步装载后无滚动位置二次回填。
+
+### 外部归属失败（不改，逐条点名，每例注明归属与依赖原因）
+
+- **BUG-20261204-009**（planned，待实施；第四轮复工复核更正——第三轮误写为 BUG-20261203-009，该单是已完成的「代码检视报告摘要」缺陷，与这 3 例无关；BUG-20261204-009 的 README 逐字点名这 3 例失败，是本组缺陷的专属单）：SC-REQ-DETAIL-09、SC-REQ-DETAIL-15、SC-48——产品缺陷 docContextAvailable 被删（REQ-20261201-005 引入），右键讨论菜单不可用；第四轮在含最新 dev 的工作区复测仍红，用例断言正确，待 009 修复产品合入 dev 后转绿。
+- **BUG-20261204-010**（planned，本轮在修）：SC-SETTING-04、SC-SETTING-05、SC-SETTING-17、SC-SETTING-18、SC-SETTING-TARGET-01、SC-SETTINGS-LAYOUT-02——产品缺陷 release 域 action 被删后残留调用（REQ-20261201-005 引入），上架目标读取与保存不可用；待 010 修复产品后转绿。
+
+### 已淘汰用例（依据：REQ-20261201-012 已取消相应行为，新世界无等价场景）
+
+- litenvi-req-20261031-001 SC-05（批次暂停提示相关断言）。
+- refine-hold-continue-req-20261129-001 SC-03 / SC-07（批次暂停后续领取、批次 continue）。
+- refine-check-hold-bug-20261104-001 SC-05（纯人工暂停，loop 世界无暂停概念）。
+- refine-agent.test.mjs 暂停按钮用例。
+- tasks.test.mjs 暂停恢复、retry/continue 端点相关断言与 SC-TASK-24（端点已删，方案见第一轮待续清单，第二轮落盘）。
+- batch-util.mjs 的 i_seedBatch 种子函数（批次账本无新场景；展示历史批次记录由 i_listRuns 读旧账本覆盖）。
+
+### 原第一轮待续清单的结清对照
+
+- tasks.test.mjs（22 例）：第二轮全场景改写完成（SC-TASK-04 文案断言第三轮修正）。
+- 种子/装配类约 45 例：第二轮改写大部分；剩余 settings 4 + settings-layout 1 + settings-target-isolation 1 + requirements-detail 2 归属 010/009（产品缺陷，见外部归属）；analysis-test-result 4、dev-changes-tips 1、req-detail-testcase 1、disabled-controls 1 第三轮处置（见上表）；requirements-tasks 1、parked-flag-layout 2 等已在第二轮转绿。
+- 批次账本语义重写类 14 例：第二轮完成。
+- 基线未定位 16 例（C05）：5 转绿 + 2 另立 Bug（20261205-002/003）+ 9 归属 009/010，对照表见 design.md 补录第 7 点。
+- 外部归属：原 006 的 1 例在合并最新 dev 后转绿（006 未复工但触发条件随 BUG-20261203-004 修复消失；本条未改该用例、未恢复闸门代码，git diff 可核）；当前外部归属以 009/010/20261205-002/20261205-003 为准。
+
+### 分析轮复核登记（2026-12-05，run-20261205-034951-0e80，refine-5）
+
+人工批准后由分析轮复核本回填区并正式登记这些改写（复核不改任何断言）。抽查 6 个改写文件覆盖三轮——mock-agent 夹具 MODULE_COPIES、package 守护正则、tasks 22 例全场景（SC-TASK-04 文案「开始」）、refine-verification 领取改 `refine next` 直领、analysis-test-result 去 `refine create`、disabled-controls SC-SITE-08 改 loop 运行记录推导——回填区描述与实际改写一致，断言均针对当前已确认行为、无空洞断言、无一例放宽。C07 复扫干净（新增行无 skip/todo/only、无用例文件删除、无 lint/package 配置改动）。`npm run lint` 退出码 0；抽样复跑退出码 0（tasks+refine-verification 53/53、第三轮处置 6 文件 26/26）。全量复跑实测与 2 例本条无关的负载偶发说明见 test-report.md「分析轮复核登记」节。本轮无新登记用例：改写用例均为领取时既有登记（免红灯），不保留 code-ref-js 引用。
+
+一处更正：上文「原 006 的 1 例转绿」的归因写「触发条件随 BUG-20261203-004 修复消失」不准确，实际是 006 自己的修正版闸门提交 6cb80904 已进 dev（006 仍 in-progress）；「本条未改该用例、未恢复闸门代码（git diff 可核）」的结论经复核不变。

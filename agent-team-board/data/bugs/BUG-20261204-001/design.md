@@ -73,3 +73,76 @@ scripts/tests/config/package.test.mjs 24 行要求 test 脚本匹配 `/node --te
 - **依赖仓边界**：litenvi-node 是 file: 平级仓依赖，本条不得直接改其代码；需要依赖侧修订时走用户确认（见方案 3）。
 - **未定位失败可能藏产品缺陷**：如上架目标页 #rtSave 初始禁用若确认为产品回归，应另立条目修复产品，而不是把用例改成接受禁用态。
 - **验收口径**：本条完成后 `npm test` 应退出码 0（或仅剩点名的 006 外部失败）；覆盖率仍按仓库口径只作报告参考，不设门槛；不得以删减用例、放宽断言、跳过测试或修改 lint 让套件通过。
+
+## 修复进展补录（第一轮，2026-12-04，受阻交回）
+
+### 归因结论（覆盖根因分析六类中的四类）
+
+1. **批次命令残留（177 例）+ 旧建轮界面（57 例）**：引入来源 REQ-20261201-012「去掉批次概念」——批次 CLI（`batch create/next/check`、`refine create` 建轮语义）、批次账本（`runtime/dispatch/batches/`、`runtime/refine/batches/`）、retry/continue/pause 端点与暂停控件被移除，存量用例仍按批次世界装配与断言。这是失败主体，处置 = 用例改写为 loop 世界（直接领取 + loop.json 观察），已取消行为按 012 淘汰。
+2. **litenvi-node 接口（17 例）**：不是依赖仓接口变化。引入来源 REQ-20261203-001「测试复验按文件类型选择运行器」——它给 scripts/lib/commit-store.mjs 新增了 task-settings.mjs、core-base.mjs 两个 import，而 scripts/tests/lib/mock-agent.mjs 的 `MODULE_COPIES`（mock 钩子的模块快照清单）没有跟着补，钩子进程启动即崩、宿主按放行处理，守卫用例的拦截断言全部落空。处置 = 补 `MODULE_COPIES`（已做）；依赖仓 litenvi-node 无需任何改动，方案 3 的用户确认路径不触发。
+3. **守护正则（1 例）**：REQ-20261203-003 已确认 package.json scripts.test 带 `--experimental-test-coverage`，package.test.mjs 的正则未跟上（用例债，非产品问题），已按原守护意图修订。
+4. **006 外部归属（1 例）**：BUG-20261203-006 登记用例，保持原样。
+5. **基线未定位（16 例）**：第一轮尚未逐例三分，清单不变（见根因分析第 6 节），待续作处理。
+
+### 第一轮产品修复（均为 REQ-20261201-012 回归，scripts/lib/refine-store.mjs）
+
+1. `i_checkRefineLoop`：本轮失败项计入 busy（新增 `f_refineLoopFailedItems`，按条目取最新一轮判定 failed 且未重开）；存在在途运行时不再返回 stop，改返回 needs_attention（等待回执补派）——012 改动把这两种情形都误判成「处理完毕」。
+2. `i_nextRefineItemLoop`：候选三级排序（confirmed 续跑记录 → 进行中 → 其余按创建时间），修复重新接受条目插队违反 REQ-20260907-003 / BUG-20260908-010 排队尾契约。
+3. `continuationHandoff` 从批次账本移到运行账本（`run.continuationHandoff`，`i_resumeAfterAnalysisConfirm` 幂等判定同步收紧），修复 interrupted 交接运行无法 `refine fail` 收尾。
+
+### 第一轮用例改写结果
+
+- CLI/服务侧 15 个文件约 159 例全部跑绿（worktree-lifecycle 仅剩 006 外部 1 例）；UI settings 3 文件 13 例、UI tasks 3 文件 33 例跑绿；守护正则 1 例绿。明细与淘汰登记见 test-cases.md「用例影响」回填区。
+- 剩余存量约 85 例 / 29 文件 + tasks.test.mjs（22 例，方案已定未落盘），分类与续作入口见 test-cases.md 待续清单。
+
+### 第一轮收尾方式
+
+开发容量不足（剩余改写量约等于已完成量），未达验收口径（C01/C02），不做 report，按 worker 规范以 blocked 回执交回；工作区停放保留全部改动，续作从 tasks.test.mjs 逐场景改写开始。
+
+## 修复进展补录（第二轮 + 第三轮，2026-12-05，本轮上报）
+
+### 第二轮（2026-12-05 凌晨，运行被释放为残留预留，改动由第三轮收编）
+
+第二轮实施（run-20261204-763）在认领合并 dev 后完成了第一批续作改写，但运行被调度侧释放为「残留预留」，未及上报，21 个文件的改写以未提交形态留在停放工作区（含 scripts/lib/batch.mjs 一处产品修复）。第三轮认领时按 SPEC-07 收编为现场保存提交（25f05e0f）后继续。第二轮落盘内容：
+
+1. **tasks.test.mjs 22 例全部场景改写**（429 行）：开轮改「开始」按钮 + POST /api/batch/create、领取刷新走 CLI、运行态看 loop 账本；暂停/续跑相关断言随 012 淘汰；种子去掉 i_seedBatch、run.json 去掉 batchId。
+2. **批次账本语义类 14 例**（batch-commit-confirm-continue 8、batch-autocommit 6）：`batch check/next` 账本断言改 `loop check/next` + `runtime/dispatch/loop.json` 观察点；挂起确认卡改 loop 世界横幅（「后续条目继续派发」）。
+3. **种子/装配类约 19 文件**（batch/*、requirements/*、tasks/* 其余文件）：去批次种子、命令改 loop 口径、文案与选择器对齐新面板。
+4. **产品修复 scripts/lib/batch.mjs `i_resumeAfterConfirm`**（REQ-20261201-012 迁移回归缺口）：批次账本文件随 012 取消后，升级前存量确认记录确认时 `f_getBatch` 直接抛「找不到批次」，旧版挂起写下的待核对占用（impl.lock attentionKind=confirm）无人解除，`loop next` 一直报「项目已挂起」。修复为账本缺失时按已收尾处理、只解除该旧版占用（batch-autocommit 改写用例覆盖该路径）。
+
+### 第三轮（本轮）：dev 同步、剩余失败逐例三分、全部本单范围改写收绿
+
+1. **dev 同步**：现场收编后合并最新 dev（278ac969，并入 63 个提交——含 REQ-20261201-012 的 d1ab1621/i_loopStart、BUG-20261203-010 修复、BUG-20261203-004 工作区有效性收紧、REQ-20261203-003 覆盖率与耗时统计、REQ-20261124-004 收尾即补派与摘要区等），全部改写在新基线上复验。
+2. **合并后的全量实测**（/tmp 留档日志，1576 例）：22 失败——较第一轮基线 269 失败大幅收敛后，剩余失败逐例定位并三分如下。
+3. **测试债改写（本轮 7 处，全部跑绿）**：
+   - batch-util.mjs：i_BATCH_ID / i_RUN_ID 改写后无跨文件消费方，收窄为文件私有 f_BATCH_ID / f_RUN_ID；i_seedBatch（连同 f_batchLedger）无消费方，按 012 淘汰删除（lint 死导出清理，实现淘汰非断言放宽）。
+   - disabled-controls SC-SITE-08：旧「已结束批次」种子（i_seedBatch + refine/batches 账本）改 loop 运行记录推导「已结束一轮」（开发侧一条 reported、分析侧一条 done，均无 batchId）；禁用态视觉与 title 原因断言逐字保留。
+   - analysis-test-result SC-01～04（4 例）：f_prepareRound 去掉 `refine create`（012：直接 refine next 领取即开新一轮）。
+   - retire-dep-blocked SC-09：预期 3 改按 loop 世界最旧优先串行契约观察「第二条可领取」——第一条认领后受阻回执离开队列再领取第二条（依赖不阻塞队列的业务点不变）；不再假设「释放预留后轮到下一条」。
+   - worker-spec-refresh SC-WS-01：存量历史运行记录补 batchId（批次时代的真实形态；loop 视图不把带 batchId 的记录当作本轮状态），启动入口与刷新断言不变。
+   - tasks SC-TASK-04：启动按钮文案断言「启动」→「开始」（012 面板口径，与 dev 上 loop-panel 用例一致）。
+   - dev-changes-tips SC-BUG-005-06：预期 3 按 BUG-20261202-033 已确认规格修订——摘要区不再提供「代码检视」按钮（count 0 断言），重新生成统一从基本信息按钮触发；「留在基本信息、就地刷新」业务点保留。依据：88bc7f05 已合入，report-summary-copy-bug-20261202-033 用例同口径。
+   - wt-ui-demo-embed-routes SC-WTDEMO-05/06：夹具按 BUG-20261203-004 收紧后的工作区有效性契约补造主仓登记目录（.git 指针须指向主仓 .git/worktrees/<名字> 且登记存在）；404 不顶替、200 装载工作区版本的业务断言逐字未动。
+   - dispatch-timeout SC-DISPATCH-20：预期 3 按 REQ-20261124-004 已确认的「收尾即复算等待原因并立即补派」契约修订——不再要求「当前执行清空」的空窗观测点，改为断言被强杀的执行让出当前执行位、执行器不暂停；「失败条目不重派、后续条目正常派发」业务点保留。
+4. **产品缺陷另立条目（2 例，本条不改产品代码）**：
+   - SC-DISPATCH-17（派发面板打开后首轮轮询整抽屉重建、未保存草稿被清空）→ **BUG-20261205-002**。定位：f_refreshCronTasks 的 cronTasksSig 首次观察前未设值，首轮轮询必判变化并重建抽屉（调试捕获渲染调用栈实锤；轮询载荷逐字稳定）。
+   - SC-CASES-TAB-06（抽屉重建后滚动位置未恢复，923 被钳到 253）→ **BUG-20261205-003**。定位：摘要区报告异步装载完成后无二次回填滚动位置，渲染时同步回写在内容长高前执行被钳制。
+5. **外部归属（不改，逐条点名）**：BUG-20261203-009 3 例（SC-REQ-DETAIL-09、SC-REQ-DETAIL-15、SC-48，docContextAvailable 被删）、BUG-20261204-010 6 例（SC-SETTING-04/05/17/18、SC-SETTING-TARGET-01、SC-SETTINGS-LAYOUT-02，release 域调用残留）。BUG-20261203-006 的 1 例在合并后的 dev 上已转绿（工作区合回闸相关行为随 BUG-20261203-004 修复变化），不再列为外部失败。
+6. **006 归属变化说明**：第一轮基线里归属 006 的「整理后仍有未提交业务文件时停止合回」用例，在合并 dev（含 BUG-20261203-004 修复 bb5c0844 与 012 后续实现）后转绿，本条未改该用例、未恢复 a611646b 撤回的闸门代码（git diff 可核）。
+7. **原 16 例未定位失败的最终去向（C05 对照表，5+2+9=16）**：
+   - 转绿且有定位说明（5 例）：SC-CONFIRM-31、SC-CONFIRM-05（第二轮运行记录去批次编号改写后转绿）；SC-SITE-08、SC-BUG-005-06、SC-DISPATCH-20（本轮测试债改写，定位结论见上文第 3 点）。
+   - 另立产品 Bug（2 例）：SC-DISPATCH-17 → BUG-20261205-002；SC-CASES-TAB-06 → BUG-20261205-003（见上文第 4 点）。
+   - 归属其他在途条目（带单号，9 例）：BUG-20261204-009 3 例、BUG-20261204-010 6 例（见上文第 5 点）。
+   - 其余本轮改写转绿的失败（SC-TASK-04、SC-09、SC-WS-01、analysis-test-result SC-01～04 等）属「待续清单」的种子/装配类测试债，不在 16 例未定位之列，处置记录同样见上文第 3 点。
+
+## 修复进展补录（第四轮复工复核，2026-12-05，run-20261205-775）
+
+第三轮上报被用例保护检查拦下（152 例标记），人工已批准按已确认规格改写/淘汰过时用例；现场收编为停放提交（8f49b22e）后本轮重新认领，合并最新 dev 成功（a0423aa8，增量仅两条新立 Bug 登记文档），不重跑全量，按复工口径做代表性验证：抽查改写文件复跑全绿（tasks 22/22、refine-verification 31/31、第三轮处置 4 文件 14/14，退出码均 0）、`npm run lint` 退出码 0。统计对比沿用第三轮数字。
+
+**单号更正**：本补录第 5 点把讨论菜单 3 例（SC-REQ-DETAIL-09、SC-REQ-DETAIL-15、SC-48）的归属写成 BUG-20261203-009，属笔误（第 7 点 C05 对照表写的 BUG-20261204-009 才是对的）。BUG-20261203-009 实为「代码检视报告摘要『测试用例变更』行只显示文件数」（done，与 docContextAvailable 无关）；这 3 例的专属缺陷单是 **BUG-20261204-009**「文档右键的讨论菜单无法打开」（其 README 逐字点名这 3 例失败，planned 待实施；BUG-20261203-010 是含这 3 例的 19 例登记汇总单，条目详情组缺陷已拆专属单）。第四轮在含最新 dev 的工作区复测 3 例仍红（💬 讨论菜单项找不到），待 009 修复合入 dev 后转绿。最终归属以 test-report.md「复工复核」节为准。
+
+## 修复进展补录（第五轮分析复核登记，2026-12-05，run-20261205-034951-0e80）
+
+开发轮改写全部完成后，上报被用例保护检查拦下；机制根因已查明——hold 复工重认领走「非干净周期沿用旧基线」分支，停放改写永远会被拦。人工已批准本条按已确认规格改写/淘汰过时用例，交回分析轮复核并正式登记这些改写。分析轮（refine-5）只复核与登记，未改动任何改写用例的断言。复核结论：改写与登记一致、断言全部针对当前已确认行为、无空洞断言——抽查 6 个文件覆盖三轮改写（mock-agent 夹具、package 守护正则、tasks 全场景、refine-verification 领取改直领、analysis-test-result 去 refine create、disabled-controls SC-SITE-08），C03～C07 全部复核通过；`npm run lint` 退出码 0、抽样复跑退出码 0。全量复跑实测数字与逐例清单见 test-report.md「分析轮复核登记」节。
+
+**一处转绿归因更正**：上文第四轮之前的补录写「006 未复工但触发条件随 BUG-20261203-004 修复消失」，经分析轮核实不准确——dev 实际已含 BUG-20261203-006 自己的修正版合回闸门提交 6cb80904（2026-12-04 20:44，006 仍 in-progress），该登记用例转绿应归因于修正版闸门回到 dev。不变的结论是：本条未改该用例（testStopsMergeWithUncommittedBusinessFile 零改动）、未恢复 a611646b 撤回的代码（worktree.mjs 相对 dev 零改动，git diff 可核）。
