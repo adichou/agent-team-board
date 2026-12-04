@@ -1,0 +1,828 @@
+# BUG-20261204-005 定时测试失败：SC-01 留存时就不存在的文件条目不拦下上报 等 269 条用例
+
+- 状态：submitted（待人工接受）
+- 归属：独立 Bug（引入来源见 design.md）
+- 创建：2026-12-04T02:15:30.840Z
+
+## 现象
+
+- 来源：定时任务自动登记（REQ-20261030-001）
+看板定时任务「每天自动化测试」在 2026-12-04T01:30:00.000Z 触发的全量测试有未被排除的失败用例，由看板自动登记。
+
+- 失败用例：SC-01 留存时就不存在的文件条目不拦下上报
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/baseline-stale-entries-bug-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-04 留存时就不存在的文件后来出现时按新增用例对待
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/baseline-stale-entries-bug-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-08 同步清理不移除只在本单工作分支上的用例文件条目
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/baseline-stale-entries-bug-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-09 干净周期里留存时就不存在的条目不影响登记检查
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/baseline-stale-entries-bug-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：Codex command hook 按配置执行守卫并拦截状态直写
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/codex.test.mjs
+- 错误信息：apply_patch：找不到补丁上下文
+- 失败用例：SC-01 关联工作区干净且没有独有提交时，删除条目一并清理工作区
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-02 工作区有未提交改动时阻止删除，人工丢弃改动后可重试
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-03 工作区有未合入目标分支的独有提交时阻止删除
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-04 Git 拒绝清理工作区时阻止删除，故障排除后可重试
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-05 工作区目录无效时阻止删除，人工清走目录后可重试
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-07 Bug 条目删除时一并清理关联工作区
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：护栏 需求还有下属 Bug 时删除被拒且不动工作区
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：S1 Agent Write 直写条目状态文件被拦截且文件未变
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/hooks.test.mjs
+- 错误信息：File has not been read yet. Read it first before writing to it.
+- 失败用例：S2 Agent Edit 直写条目状态文件等价拦截
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/hooks.test.mjs
+- 错误信息：File has not been read yet. Read it first before writing to it.
+- 失败用例：S3 Agent 无锁 Write 插件源码被拦截且内容未变
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/hooks.test.mjs
+- 错误信息：File has not been read yet. Read it first before writing to it.
+- 失败用例：S6 Agent Bash 流程外裸 git commit 被拦截
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/hooks.test.mjs
+- 错误信息：|-
+- 失败用例：S7 Agent exec_command 流程外裸 git commit 等价拦截
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/hooks.test.mjs
+- 错误信息：|-
+- 失败用例：S8 Agent exec_command atb status accepted（人工专属）被拦截
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/hooks.test.mjs
+- 错误信息：|-
+- 失败用例：S10 Agent apply_patch 触碰状态文件被拦截（patch 目标解析）
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/hooks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-18 工作区有未合回的分析产出时阻止删除，只报工作区这一类且测试文件原样
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/item-delete-tests-bug-20261124-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-19 工作区干净时删除一并清理工作区并同步删除测试文件，结果同时说明两样
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/item-delete-tests-bug-20261124-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-20 工作区已清理后测试文件删除失败则恢复测试文件且工作区不恢复，重试按没有工作区的条目删除
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/item-delete-tests-bug-20261124-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-21 工作区清理被 Git 拒绝时整体未删除且测试文件原样，排除故障后重试成功
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/item-delete-tests-bug-20261124-002.test.mjs
+- 错误信息：|-
+- 失败用例：护栏 工作区核对通过而测试文件有未提交改动时只报测试文件且工作区原样
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/item-delete-tests-bug-20261124-002.test.mjs
+- 错误信息：|-
+- 失败用例：ZCode 宿主经 lite-ai-agent 调起守卫并拦截状态直写
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/lite-ai-agent-req-20261126-004.test.mjs
+- 错误信息：File has not been read yet. Read it first before writing to it.
+- 失败用例：Codex 宿主按 command 型配置拦截状态补丁
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/lite-ai-agent-req-20261126-004.test.mjs
+- 错误信息：|-
+- 失败用例：Codex 宿主的命令型工具按守卫结论拦截或放行
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/lite-ai-agent-req-20261126-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-05 人工专属状态命令对 Agent 终端被拦截、对人工终端放行
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/mock-agent-init-adapter-req-20261130-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-06 Agent Write 直写条目状态文件被拦截且文件未变
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/mock-agent-init-adapter-req-20261130-002.test.mjs
+- 错误信息：File has not been read yet. Read it first before writing to it.
+- 失败用例：SC-07 Agent Edit 直写条目状态文件等价拦截
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/mock-agent-init-adapter-req-20261130-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-10 ZCode 补丁放行时真实落盘，改写状态文件时被拦截
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/mock-agent-init-adapter-req-20261130-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-11 Codex 补丁改写状态文件被拦截，普通补丁放行落盘
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/mock-agent-init-adapter-req-20261130-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-13 守卫拒绝、工具失败、命令非零退出与钩子装配故障可区分
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/mock-agent-init-adapter-req-20261130-002.test.mjs
+- 错误信息：File has not been read yet. Read it first before writing to it.
+- 失败用例：SC-01 dev 删除的测试文件不算本单删除，回执正常通过
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/receipt-dev-deleted-baseline-bug-20261129-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-02 dev 删除与本单改动并存时只拦本单改动
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/receipt-dev-deleted-baseline-bug-20261129-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-03 本单自己删除受保护用例时回执仍被拦下
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/receipt-dev-deleted-baseline-bug-20261129-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-01 经分析修订并重新认领后保护修订版
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/report-confirmed-cases-req-20261125-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-03 批量上报发现用例改动
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/report-confirmed-cases-req-20261125-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-04 批量回执发现上报后才产生的改动，原运行能重试
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/report-confirmed-cases-req-20261125-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-06 开发派发提示词开头写明以条目工作区为工作目录
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/subagent-workdir-req-20261129-003.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-07 开发领取回执给出工作区绝对路径与进入工作目录的要求
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/subagent-workdir-req-20261129-003.test.mjs
+- 错误信息：|-
+- 失败用例：SC-08 分析派发提示词开头与领取回执写明工作目录规则
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/subagent-workdir-req-20261129-003.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-07 批量收口同口径，运行记录留痕
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-14 Git 写入失败后合回失败，用原运行重试成功
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-15 受阻回执后停放，改动提交到书签分支
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-16 下一单从 dev 最新创建，不带停放条目的改动
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-18 书签提交失败时工作区和改动都保留
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-19 批量开发交回分析：退回已接受并保留工作区
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-21 重新分析在工作区里进行，看板目录的文档保持原样
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-22 续开发复用工作区，合回后看板目录才出现分析修订
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-23 交回分析被拒绝、重新分析中途退出时，现场不被破坏
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-46 交回分析不能用看板目录代替失效工作区
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-47 首次测试分析与后续开发共用条目工作区
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-49 重试合回会同步已前进的来源分支
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：本单收口 SC-08 复验重试不重复合回或检视
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：本单收口 SC-09 依赖安装失败后重试
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：本单收口 SC-10 单独重试失败的检视
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：BUG-20261203-006 整理后仍有未提交业务文件时停止合回
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-01 领取分析先把登记稿提交到 dev 再创建工作区
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/autoplan-doc-commit-bug-20261129-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-02 登记稿已入库时领取不重复提交
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/autoplan-doc-commit-bug-20261129-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-03 自动转入计划前先把条目目录的新改动提交入库
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/autoplan-doc-commit-bug-20261129-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-04 自动转入计划提交失败保持已接受并可用原运行重试
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/autoplan-doc-commit-bug-20261129-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-05 登记稿未提交时完善后开发收口合回不再冲突
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/autoplan-doc-commit-bug-20261129-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-06 领取后人工在 dev 上改了与分析稿相同的段落时合回挂起交人工核对
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/autoplan-doc-commit-bug-20261129-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-06 批量开发的上报与回执都检查用例登记
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-07 再次分析时领取前已登记的用例不再要求红灯
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-08 再次分析只修订文档时没有新增用例也能完成
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-09 完善指引说明领取前已有登记不再要求红灯
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-10 开发指引要求新增用例登记到用例文档
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-16 上报之后新增未登记用例时回执被拦下
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-17 释放后重领仍执行上一轮尚未核验的登记
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-18 批次终止时尚未被领取的条目再次领取以领取时的文档为准
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-19 在途运行被终止后条目又出局时再次领取仍核验上一轮未核验的登记
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-02 退回已计划后本条挂起作废且队列照常派发与认领
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/confirm-cancel-return-planned-bug-20261128-006.test.mjs
+- 错误信息：|-
+- 失败用例：SC-03 作废只作用于被退回条目其他挂起不阻塞队列
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/confirm-cancel-return-planned-bug-20261128-006.test.mjs
+- 错误信息：|-
+- 失败用例：SC-06 批量开发的上报与回执都核对规格映射
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/dev-report-spec-mapping-req-20261201-003.test.mjs
+- 错误信息：|-
+- 失败用例：SC-09 开发指引说明上报会核对规格映射
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/dev-report-spec-mapping-req-20261201-003.test.mjs
+- 错误信息：|-
+- 失败用例：SC-01 分析新增用例和文档随系统提交入库
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-02 分析修订既有用例同样入库
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-03 归属不明的分析测试阻止静默完成
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-04 分析系统提交失败不得静默完成
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-05 提交失败后原运行可重���且不重复入库
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-06 取消分析提交后迟到回包不得复活完成
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-07 分组提交部分成功后原运行重试不重复入库
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-08 登记用例引用的夹具随测试组入库
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-09 并行完善回执各自入库且互不混入
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-10 系统提交超时不得记完成
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-11 仅有分析提交的条目重建后不得被判为已完成
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-12 分析产出入库后开发收口不重复提交
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-01 成功完成之后只留下旧格式失败记录时既有登记不再被要求红灯
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-existing-refs-bug-20261128-008.test.mjs
+- 错误信息：|-
+- 失败用例：SC-02 从未记过清单时旧格式记录不作为续接基准
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-existing-refs-bug-20261128-008.test.mjs
+- 错误信息：|-
+- 失败用例：SC-03 旧格式记录不盖过更早那轮带清单的未完成运行
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-existing-refs-bug-20261128-008.test.mjs
+- 错误信息：|-
+- 失败用例：SC-04 回退之后本轮新登记的绿用例仍被拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-existing-refs-bug-20261128-008.test.mjs
+- 错误信息：|-
+- 失败用例：SC-02 不一致退回后使用新提交复核
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-spec-baseline-req-20261201-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-01 无引用块拒绝并给写法示例
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-02 引用 JSON 无效逐条报错
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-03 引用文件缺失拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-04 引用方法不存在拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-05 引用越出项目拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-06 普通函数不能冒充测试
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-07 歧义方法引用拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-08 lint 错误拒绝并带诊断
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-09 lint 警告同样拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-10 绿灯用例拒绝并定位名称
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-11 被跳过测试在 lint 阶段拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-12 模块加载失败不算红灯
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-13 无红灯声明缺原因拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-14 无红灯声明与引用冲突拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-15 有效红灯实际执行后完成
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-16 无红灯声明保留人工计划决策
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-30 无红灯文本回执提示待人工核对
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-31 无红灯文本核对显示原因且只读
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-17 主调度提示词同步机器核验合同
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-18 红绿混合必须拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-19 待办测试在 lint 阶段拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-20 空悬异步被取消不算红灯
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-21 声明原因空白拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-22 工具启动失败不当通过
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-23 核验拒绝后原运行可重试
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-24 分发技能同步核验合同
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-25 运行超时与迟到回包不会完成
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-26 引用错误逐条汇总
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-27 lint 无法启动拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-28 语法错误不算红灯
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：SC-29 目标名称未执行拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/bin/tasks/refine-verification-req-20261124-002.test.mjs
+- 错误信息：Unexpected end of JSON input
+- 失败用例：发布清单保留 ATB 命令入口与测试前置检查
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/config/package.test.mjs
+- 错误信息：递归模式必须带引号交给 Node，不能被 shell 提前展开为少量浅层文件
+- 失败用例：待确认提交不阻塞 Agent 领取，确认完成后继续派发
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-autocommit.test.mjs
+- 错误信息：|-
+- 失败用例：待确认提交与在途执行并存时优先提示核对在途
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-autocommit.test.mjs
+- 错误信息：|-
+- 失败用例：待确认提交存在时人工终止优先于挂起
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-autocommit.test.mjs
+- 错误信息：|-
+- 失败用例：队列已结束但确认未闭环时不提示可启动新一轮
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-autocommit.test.mjs
+- 错误信息：|-
+- 失败用例：待确认提交与失败记录并存时优先提示人工核对
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-autocommit.test.mjs
+- 错误信息：|-
+- 失败用例：SC-BATCH-36 收尾挂起卡片与队列暂停通知
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-autocommit.test.mjs
+- 错误信息：|-
+- 失败用例：SC-D01 待确认提交不阻塞后续派发
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-D02 存量依赖记录不再阻止领取后续条目
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-D04 待确认提交期间可认领其他条目，本条目不能再次认领
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-D05 收尾提交不完整挂起后批次不暂停且可领取下一条
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-D06 只剩待确认提交时核对与领取同报待确认
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-D07 旧版挂起的暂停标志与占用随确认解除
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-D09 存量依赖条目按队列顺序照常可领
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-D10 两条待确认提交并存时逐项确认后队列可派发
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：页面启动后 Agent 可按回执提示修正缺失参数
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/receipt-usage.test.mjs
+- 错误信息：|-
+- 失败用例：SC-09 AI 开发面板不再提受依赖阻塞
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/retire-dep-blocked-req-20261124-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-10 批次命令输出不再提依赖受阻
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/retire-dep-blocked-req-20261124-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-WS-01 存量旧规范副本在创建批次时刷新为插件当前版本
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/worker-spec-refresh-bug-20261202-034.test.mjs
+- 错误信息：|-
+- 失败用例：SC-WS-02 首次初始化的副本来自插件当前规范
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/worker-spec-refresh-bug-20261202-034.test.mjs
+- 错误信息：|-
+- 失败用例：SC-WS-03 已启动批次的账本与历史快照不被刷新覆盖
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/batch/worker-spec-refresh-bug-20261202-034.test.mjs
+- 错误信息：|-
+- 失败用例：SC-01 最近一次成功上报覆盖旧摘要且重读不重跑
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/analysis-test-result-req-20261124-007.test.mjs
+- 错误信息：|-
+- 失败用例：SC-02 未完成核验保留上轮结果
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/analysis-test-result-req-20261124-007.test.mjs
+- 错误信息：|-
+- 失败用例：SC-03 无红灯声明显示未执行及原因
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/analysis-test-result-req-20261124-007.test.mjs
+- 错误信息：|-
+- 失败用例：SC-04 无历史执行证据时展示空态
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/analysis-test-result-req-20261124-007.test.mjs
+- 错误信息：|-
+- 失败用例：SC-10 待接受卡片删除后条目与关联工作区一并删除
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-11 工作区有未提交改动时删除被阻止，处理后可从原入口重试
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-12 英文界面显示对应的英文文案
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-13 删除进行中不重复提交
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-14 确认框只在带工作区时提示会一并清理并给出路径
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/delete-worktree-req-20261126-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-BUG-005-06 去掉代码检视页签且生成后留在基本信息就地刷新
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/dev-changes-tips-bug-20261202-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-22 看板删除带干净工作区的条目时一并清理工作区和测试文件并同时说明两样
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/item-delete-tests-bug-20261124-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-23 英文界面下清理工作区与同步删除测试文件的说明同步译出
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/item-delete-tests-bug-20261124-002.test.mjs
+- 错误信息：|-
+- 失败用例：SC-01 长原因停放标注不遮盖单号、不挤占按钮（1280px）
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/parked-flag-layout-bug-20261126-008.test.mjs
+- 错误信息：|-
+- 失败用例：SC-02 最窄档窗口下长原因停放标注同样不破坏布局（1024px）
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/parked-flag-layout-bug-20261126-008.test.mjs
+- 错误信息：|-
+- 失败用例：SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/req-detail-testcase.test.mjs
+- 错误信息：|-
+- 失败用例：SC-REQ-DETAIL-09 文档右键复制讨论引用
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/requirements-detail.test.mjs
+- 错误信息：|-
+- 失败用例：SC-REQ-DETAIL-15 Bug 文档右键菜单与页签失配放行
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/requirements-detail.test.mjs
+- 错误信息：|-
+- 失败用例：SC-REQ-TASK-07 快捷创建复制失败仍保留任务
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/requirements-tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-03 派发目录初始化不再新建策略文件
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/retire-batch-settings-req-20261124-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-04 旧策略文件在初始化时被删除
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/retire-batch-settings-req-20261124-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-37 卡片按工作区状态标注「已停放」「合回失败」，没有工作区的条目不标注
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/worktree-drawer-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-48 讨论提示词包含工作区和用例文档路径
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/requirements/worktree-drawer-req-20261125-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-BUGDOC-01 Bug三段正文保留信息与界面演示门槛
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-bug-doc-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-BUGDOC-02 分析指令区分需求规格与Bug预期行为
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-bug-doc-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-01 清单依赖推导引入状态
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-02 Node 分析与开发提示词贯通
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-03 Swift 清单声明与无清单项目
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-04 未引入时保持原提示词并指向项目配置
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-05 任务策略快照不受后续清单变化影响
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-06 混合技术栈分别引入对应依赖
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-SCOPE-01 引入后明确无需运行全量用例
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-SCOPE-02 分析说明规格影响并直接修改用例
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通过
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-SCOPE-05 分析三段式及规格到用例的顺序
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-LITENVI-SCOPE-06 三段式正文与界面演示检查兼容
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-SETTINGS-LAYOUT-02 面板内保存落盘且不离开面板
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/settings-target-project-isolation.test.mjs
+- 错误信息：|-
+- 失败用例：SC-SETTING-04 上架目标保存与项目隔离
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/settings.test.mjs
+- 错误信息：|-
+- 失败用例：SC-SETTING-05 上架目标读取失败恢复
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/settings.test.mjs
+- 错误信息：|-
+- 失败用例：SC-SETTING-17 配置加载资格与目标单飞
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/settings.test.mjs
+- 错误信息：|-
+- 失败用例：SC-SETTING-18 配置读取保存迟到成功与错误矩阵
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/setting/settings.test.mjs
+- 错误信息：|-
+- 失败用例：SC-SITE-08 终态启动新一轮按钮禁用态视觉
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/site/disabled-controls.test.mjs
+- 错误信息：|-
+- 失败用例：看板移入已计划后已确认续跑的分析记录随计划闭环
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：终端置为已计划后分析记录闭环且确认清单不再列出
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：开发中退回已计划后已确认续跑的分析记录随计划闭环
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：看板详情页移入计划后任务页不再显示该待人工确认卡片
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：移入已计划只闭环本条目的分析记录
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：重复移入已计划不重复闭环
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：记录随计划闭环后分析运行失败收尾不改写该记录
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：未作答的分析记录阻止终端置为已计划且不留附带变化
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：未作答的分析记录阻止看板移入计划并显示同样的提示
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：仅有作答草稿未确认继续时仍阻止置为已计划
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：未作答的分析记录阻止开发中退回已计划
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：未作答的分析记录阻止待人工决策复工且补答后可复工
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs
+- 错误信息：|-
+- 失败用例：SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-project-isolation.test.mjs
+- 错误信息：|-
+- 失败用例：分析挂起到续跑完成的留痕保存在 runtime
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-runtime-traces.test.mjs
+- 错误信息：|-
+- 失败用例：Agent 声明决策与页面复工生成多轮 runtime 留痕
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-runtime-traces.test.mjs
+- 错误信息：|-
+- 失败用例：其他条目历史留痕出库随 Agent 自动收口提交
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirm-runtime-traces.test.mjs
+- 错误信息：|-
+- 失败用例：SC-CONFIRM-05 分析确认与续跑提示词复用
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirms.test.mjs
+- 错误信息：|-
+- 失败用例：SC-CONFIRM-16 续跑卡归属与复制失败保留
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/confirms.test.mjs
+- 错误信息：|-
+- 失败用例：SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不重派不阻塞
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/dispatch-timeout.test.mjs
+- 错误信息：|-
+- 失败用例：SC-DISPATCH-17 轮询签名保留草稿与惰性加载
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/dispatch.test.mjs
+- 错误信息：|-
+- 失败用例：领取后未修改拒绝完成，Agent 补全后收口
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：页面暂停与恢复约束 Agent 领取和释放
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：在途期间页面接受的新需求进入后续候选
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：界面缺陷必须补演示才可完成
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：页面驳回再接受后 Agent 重新领取并再次完善
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：需求和 Bug 并行领取并分别完成和失败
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：界面需求缺演示时拒绝完成，补齐后通过
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：页面终止后 Agent 不能暂停或恢复完善任务
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：页面接受需求后才能启动分析并由 Agent 领取
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：指定候选目录损坏及状态变化后只领取有效需求
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：分析失败后继续领取其他候选并正常收尾
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：页面移出计划后需求再次进入分析候选
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：非界面缺陷及不涉及界面改动的声明不要求演示
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：缺陷标题和现象中的界面关键词触发展示要求
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：旧版分析提示词在页面展示时补齐 Bug 演示要求
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-agent.test.mjs
+- 错误信息：|-
+- 失败用例：挂起不阻止领取后续条目
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-check-hold-bug-20261104-001.test.mjs
+- 错误信息：|-
+- 失败用例：挂起后核对放行且不改批次账本
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-check-hold-bug-20261104-001.test.mjs
+- 错误信息：|-
+- 失败用例：挂起后取空时核对与领取同报待确认
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-check-hold-bug-20261104-001.test.mjs
+- 错误信息：|-
+- 失败用例：取空后遗留挂起不误报处理完毕
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-check-hold-bug-20261104-001.test.mjs
+- 错误信息：|-
+- 失败用例：确认闭环后核对恢复且续跑携带答案
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-check-hold-bug-20261104-001.test.mjs
+- 错误信息：|-
+- 失败用例：纯人工暂停单一文案恢复后可领
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-check-hold-bug-20261104-001.test.mjs
+- 错误信息：|-
+- 失败用例：人工终止优先于挂起提示
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-check-hold-bug-20261104-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-01 挂起当前条目后继续领取下一条
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-02 挂起条目让出并行槽位
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-03 人工暂停优先于挂起续领
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-04 确认后续跑原条目并带回答案
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-05 仅剩挂起项时如实提示待确认
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-06 完善任务页按「单条挂起、其余继续」展示
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-07 人工暂停期间确认挂起条目不解除人工暂停
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-08 完善任务页待确认横幅中英文同步
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs
+- 错误信息：|-
+- 失败用例：SC-REFINE-LOCK-01 确认后接续带认领锁的分析条目
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-hold-lock-bug-20261127-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-CONTINUATION-01 续跑领取的文本输出带出已确认的人工作答
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-next-continuation-bug-20261129-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-CONTINUATION-02 再次挂起时逐字相同的问题沿用已确认答案
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-next-continuation-bug-20261129-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-CONTINUATION-03 答案含引号换行井号时原样带出且 JSON 与文本一致
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-next-continuation-bug-20261129-005.test.mjs
+- 错误信息：|-
+- 失败用例：护栏：分析挂起不拦队列且声明输出列出确认入口
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-next-continuation-bug-20261129-005.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-REFINE-01 在途卡片与统计联动
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/refine-panel.test.mjs
+- 错误信息：|-
+- 失败用例：SC-06 手动批次的主调度提示词与执行规范不再出现 --coverage
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/report-coverage-prompt-bug-20261129-006.test.mjs
+- 错误信息：|-
+- 失败用例：SC-08 受阻续接提示词不再要求填写覆盖率
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/report-coverage-prompt-bug-20261129-006.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-02 创建分析任务与提示词复用
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-03 分析暂停恢复与终止确认
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-04 开发任务生命周期与提示词
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-05 分析任务启动失败重试
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-06 全局搜索筛选与读取失败恢复
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-07 开发终止取消与确认
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-11 会话入口点击取材复制与失败反馈
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-12 任务二级页签分组与独立记忆
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-14 已结束分析批次显示本轮已结束
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-15 执行次数与取消记录重试资格
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-16 终态受阻续接与在途拒绝
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-17 活跃开发重试与结束分析重建载荷
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-18 会话导航等待复制并处理取材失败
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-19 队列记录搜索保留总数与顺序
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：仅分析批次的队列和记录随搜索及清空刷新
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-20 已处理与随完成取消记录词表
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-21 调度提示词无暂扣指令残留
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-22 完善提示词自动转计划关闭态
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-23 完善提示词自动转计划开启态
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-24 存量旧模型行归一展示且账本不回写
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-25 开发主调度提示词静态前缀契约
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 失败用例：SC-TASK-26 分析主调度前缀与 autoPlan 分态展示归一
+- 所在测试文件：/Users/adichou/Documents/src/agent-team-board/scripts/tests/ui/tasks/tasks.test.mjs
+- 错误信息：|-
+- 当次运行：cr-mx8b3peu-c03n · 触发 2026-12-04T01:30:00.000Z · 退出码 1 · 耗时 758297ms
+- 结果摘要：npm test 失败（保留 269 条失败用例 · 排除 0 条预期红灯）；输出过长已截断（保存前 120000 字符），通过/失败总数未知；第 1 轮重跑未取得结果：相关用例按仍失败处理；第 2 轮重跑未取得结果：相关用例按仍失败处理；分支覆盖率 52.42%（暂无比较基准）；用例耗时告警：315 条用例超过 2 秒：SC-NPM-01 单包收录用户文件并排除开发文件 · 3150.489541ms、SC-NPM-02 包入口存在且各清单版本一致 · 2714.161792ms、SC-NPM-03 发行包依赖不引用本机路径 · 2915.407416ms、S1 强信号完整保留 · 5008.573333ms、S2 泛化触发词已移除 · 4964.424041ms、S3 仍说明用途（一句话定位 + 长度合理） · 5018.763792ms、S4 正文与命令入口未受影响 · 4447.662458ms、SC-SKILL-04-01 分析技能的边界表不再指导用异步命令执行 ESLint · 5001.29025ms、SC-SKILL-04-02 开发技能的 Node 节不再要求 ESLint 使用异步命令 · 5043.023459ms、SC-CLAUDE-01 发行包移除 Claude 专用写入守卫 · 5822.920417ms、SC-01 分发包内的 ATB 测试规范只有一份且位于主技能目录 · 2819.590292ms、SC-02 主技能 SKILL.md 有指向测试规范的可用入口 · 2731.770666ms、SC-03 通用 Node 分析指引链接到测试规范的新位置 · 3048.503458ms、SC-04 测试规范与主技能的站内相对链接在包内全部有效 · 4975.962791ms、SC-05 仓库旧路径不再保留测试规范正文 · 4805.39275ms、原实例退出后第二实例提示确认任务已中断 · 2829.119208ms、健康检查持续失败时 serve 应明确提示端口已有监听 · 2562.011291ms、SC-1.1 人为未定义名字让 lint 失败并指出文件与行号 · 2153.622792ms、SC-1.2 全仓 lint 无错误无警告 · 419404.593375ms、SC-D03 开发面板显示待确认提交数量而非队列暂停 · 3499.31325ms、SC-D08 开发面板待确认提交横幅中英文同步 · 3925.30175ms、SC-BATCH-COMMIT-01 任务模块无批量Commit面板与入口 · 2585.596875ms、SC-BATCH-COMMIT-03 已完成条目未提交徽标 · 3392.573917ms、SC-3.3 清理死链后看板首页与面板视图切换无未定义名字报错 · 2205.186875ms、SC-BUILD-ANSWER-01 提示词复制与解析预览 · 2508.744375ms、SC-API-05 页面检测清单与空态 · 3612.647583ms、SC-API-07 差异回执与清单展示 · 3646.146667ms、SC-API-08 人工确认与决断持久化 · 2583.600583ms、SC-API-09 定稿加入发布文档与语言变体 · 2006.862959ms、SC-API-10 定稿后随文档合并入库 · 3627.586333ms、SC-BUILD-BETA-03 内测处理中禁止修复能力 · 2251.684ms、内测查询兼容不同 ASC 凭据格式 · 3558.447917ms、SC-BUILD-BETA-05 凭据缺失前置报错且不裸调 altool · 3291.076291ms、SC-BUILD-BETA-07 缺省 method 版本矩阵与签名风格回退 · 16148.247875ms、SC-BUILD-BETA-09 缺团队与无工程前置报错不静默生成 · 2849.139708ms、SC-BUILD-BP-01 能力预检失败指引首屏 · 2723.819875ms、SC-WN-01 Markdown 小节转换为纯文本写入 ASC · 2290.206ms、SC-BUILD-BETA-01 内测页签布局与 What 移除 · 2485.4815ms、SC-BUILD-BRH-01 分支浏览注册 master 行 · 2088.179958ms、页面提交发布文档时只包含引用的本地图片 · 3191.808708ms、页面提交区分仅图片变化与全部无变化 · 4697.054583ms、SC-BUILD-DE-01 提示词预览默认折叠无旧文案 · 2283.767667ms、SC-BUILD-DE-03 校对入口与建议栏保留 · 2475.141833ms、SC-BUILD-DOC-PROMPT-01 总结提示词关联范围精简 · 2345.555333ms、总结提示词在大型计划下保持精简且空范围不编造条目 · 2323.713125ms、Agent 文档任务按任务类型携带关联范围 · 2233.244792ms、SC-BUILD-DOC-PROMPT-02 三提示词版本号同源与回退 · 4128.92225ms、Agent 领取三类文档任务时提示词使用发行版本号 · 3853.099833ms、SC-BUILD-DOC-PROMPT-03 翻译提示词不带单号 · 3626.982167ms、SC-BUILD-DOC-PROMPT-04 翻译链接文本保持基准 · 2775.861875ms、多语言自定义文档翻译提示词按文件派发 · 5845.7105ms、SC-BUILD-DOC-PROMPT-05 图片语种进翻译与校对 · 3183.975625ms、SC-BUILD-DOC-PROMPT-06 图片改写措辞消歧 · 2666.852667ms、SC-BUILD-DOC-PROMPT-07 多语言切换行进三提示词 · 2448.946125ms、SC-BUILD-DOC-PROMPT-08 单语言免切换行 · 2333.495792ms、不同语言顺序的总结和校对提示覆盖页面与 Agent · 30559.065375ms、SC-BUILD-DOC-PROMPT-10 总结提示词静态前缀契约 · 2003.833708ms、实际中英文发布文档在审查页展示正确图片和链接 · 5399.410125ms、SC-BUILD-DOC-04 文档二次编辑保存持久化 · 2187.071042ms、SC-BUILD-DOC-07 Markdown预览与PlantUML降级 · 2039.528708ms、SC-BUILD-DOC-08 语言集校验与持久化 · 2974.630333ms、SC-BUILD-DOC-11 五步操作条与审核门禁 · 3365.571667ms、SC-BUILD-DOC-12 自定义文档边界与展开冲突 · 2377.675292ms、SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵 · 7426.467834ms、SC-BUILD-DOC-15 缺失自定义文档与翻译进度 · 2047.173958ms、SC-BUILD-DOC-16 校对决断运行隔离与非终态 · 2891.281458ms、SC-BUILD-DOC-19 语言集单行操作条布局 · 2095.007458ms、SC-BUILD-EDIT-01 版本编辑回显与取消 · 3055.4685ms、SC-BUILD-EDIT-03 版本信息保存与刷新持久化 · 2554.0825ms、SC-BUILD-EDIT-10 概况布局精简与编辑让位 · 2022.621708ms、SC-GUIDE-01 新建版本计划默认包含 GUIDE 并随语言集展开 · 4395.73925ms、SC-GUIDE-02 总结提示词纳入教程写法与 README 互链 · 3043.014208ms、SC-GUIDE-03 审核门禁计入 GUIDE · 4452.260709ms、SC-GUIDE-04 翻译与校对提示词纳入 GUIDE · 7339.495125ms、SC-GUIDE-05 文档提交包含 GUIDE.md · 3512.03925ms、SC-GUIDE-06 GUIDE 保留名拒绝自定义文档 · 3469.376417ms、dependencies 引入 file: 依赖时合并被拒 · 3708.676792ms、替换正式版本后重试合并成功 · 2494.299459ms、SC-BUILD-LOG-01 分页失败保留与目标页重试 · 4779.210959ms、SC-BUILD-LOG-02 搜索模式与清除 · 2637.393458ms、SC-BUILD-LOG-03 切分支重置关键词与分页 · 2000.609708ms、页面合并版本后保存主分支提交快照 · 4975.556125ms、页面合并已在主分支的共享提交 · 2107.023042ms、合并页分析 Git 调用数不随未选祖先数量增加 · 2324.962917ms、SC-BUILD-PUBLISH-01 检查与明确确认分离 · 3496.782584ms、SC-BUILD-RESTORE-01 首次读取失败后重试仍恢复分支页签 · 4112.382625ms、SC-BUILD-RICH-01 相对图片与失败占位 · 3130.666416ms、SC-BUILD-API-01 分支日志 ref 注入与参数归一 · 2101.36ms、SC-SKILL-01 检测并列出技能及配套文档 · 4321.648541ms、SC-SKILL-02 技能核对提示词与启动门禁 · 7100.147ms、SC-SKILL-03 核对回执与清单展示 · 6475.844459ms、SC-SKILL-04 人工确认与决断持久化 · 5076.845458ms、SC-SKILL-05 文档合并前的技能核对门禁 · 9488.621791ms、SC-SKILL-06 文档合并时应用已接受的技能文档修改 · 4304.52975ms、SC-SKILL-07 原文已变化时暂停应用 · 3198.173ms、构建状态事件保存选中版本，刷新两次恢复 · 4813.051708ms、SC-BUILD-TIME-01 三时区跨年偏移与空值页面矩阵 · 5879.047542ms、SC-BUILD-VC-01 五步页签名称顺序与外层导航 · 3250.351625ms、SC-BUILD-FLOW-01 候选资格与全选全不选 · 4710.187916ms、SC-BUILD-FLOW-03 创建版本与刷新 · 2002.260542ms、SC-BUILD-FLOW-10 合并确认与失败后重试 · 2219.4525ms、SC-BUILD-FLOW-13 轮询随进出收敛 · 8937.197916ms、SC-BUILD-FLOW-14 删除资格与失效旧快照 · 2316.926917ms、SC-01 确认发布后先在 main 隔离工作树跑全量测试，通过才发布 · 4091.677125ms、SC-03 同版本重跑仍失败不重复提 Bug 只追加记录 · 2035.741958ms、SC-07 没有 package.json 的项目跳过全量测试并注明 · 2386.312916ms、SC-NPM-01 二次确认才提交到仓库 · 3974.930375ms、SC-01 发布按顺序推送 main 和 dev 后才置为已发布 · 4383.910416ms、SC-06 结果不明且远端没有时重新推送 · 2337.809834ms、SC-07 结果不明且远端查不到时失败待核对 · 2367.677958ms、SC-VP-01 本地项目检查显示版本且不改文件 · 3754.152084ms、SC-VP-02 取消确认不改文件不打包 · 2529.700375ms、SC-PK-01 命令目录不再列出已删除的pack · 4953.246667ms、SC-CMD-01 命令目录搜索与清除 · 5934.110083ms、SC-CMD-03 执行输出与最近记录刷新恢复 · 3673.412916ms、SC-CMD-07 最近去重与失败不入最近 · 2663.459791ms、SC-CMD-08 损坏最近记录容错 · 2479.983292ms、SC-CMD-11 存储不可用会话可用刷新不恢复 · 4157.997667ms、SC-CMD-12 默认空态参数归属与历史回看 · 4268.133208ms、SC-CMD-13 初始化必填与运行资格矩阵 · 2349.431292ms、W1a index.html 引入顺序 i18n.js 在 app.js 之前 · 2488.807708ms、SC-PROJECT-15 初始化落盘分支与首单 · 4202.271208ms、SC-PROJECT-16 Git工作流幂等与真实提交索引 · 2727.003083ms、SC-PROJECT-24 提交索引轮询联动与签名剪枝 · 2927.803208ms、SC-PROJECT-01 路径校验与初始化预检 · 2978.981084ms、SC-PROJECT-05 隐藏模块旧深链回落需求 · 2371.398458ms、SC-PROJECT-22 启动优先级与失效快照恢复矩阵 · 2680.771958ms、页面可创建携带大截图的需求 · 4221.729167ms、页面截图总量超限后可修改草稿重试 · 9694.499583ms、页面描述超限后可修改草稿重试 · 6165.198791ms、SC-01 待测试档需求卡片不再出现提交号（多条关联提交） · 5653.190416ms、SC-02 已完成档 Bug 卡片不再出现提交号（单条关联提交） · 3907.116834ms、SC-03 外部新增提交并经轮询刷新后卡片仍不出现提交号 · 7672.089291ms、SC-04 同屏有关联提交的卡片不留提交标记、无关联提交的卡片仍显示「未提交」 · 3656.223833ms、SC-05 提交状态查询失败与恢复后，有关联提交的卡片都不出现提交号 · 6623.694917ms、SC-01 覆盖率统计只计登记用例 · 3053.185667ms、SC-BUG-32-01 弹层只列本分类有变更文件的提交 · 5510.584958ms、SC-BUG-32-02 超过一笔提交时标明排序方向 · 4222.985708ms、SC-01 复制内容包含条目信息、未覆盖行说明与清单 · 3251.471584ms、SC-01 有未覆盖行时块头按钮成组靠右 · 3029.962208ms、SC-01 覆盖率报告不再带执行日期 · 3332.952958ms、SC-03 跨日重复生成内容不变且不再重新留痕 · 2341.1325ms、SC-REQ-TRACE-01 创建留痕提交范围与徽标 · 3684.438875ms、SC-01 打开详情无查询，展开关联提交 · 5225.533834ms、SC-REQ-COPY-02 详情复制失败后保留图标并重试 · 2679.673083ms、SC-DETAIL-LOAD-01 详情首屏在Git查询保持进行中时照常显示 · 2412.7145ms、SC-01 测试详情的复制是标题行图标并与关闭同行 · 4891.742583ms、SC-02 切换文件后标题行复制随当前文件变化 · 4890.038792ms、SC-03 配置与文档详情的复制同样在标题行 · 3426.208792ms、SC-04 空分类的标题行不显示复制 · 3093.011333ms、SC-05 标题行复制失败保留原剪贴板且可重试 · 3397.702041ms、SC-06 标题行复制提示随界面语言切换 · 3824.546584ms、SC-BUG-005-01 弹层最大宽度 1188 像素高度约 79vh 且不超出视口 · 5012.45125ms、SC-BUG-005-02 宽屏左栏约四成且文件行分两行显示 · 3901.951875ms、SC-BUG-005-03 窄屏计数组不拆开且弹层不超出视口 · 2997.83875ms、SC-BUG-005-04 弹层只列当前分类下有文件的提交 · 3540.88975ms、SC-BUG-005-05 其它代码与导出面未变的入口脚本不进弹层 · 3657.638125ms、SC-BUG-005-08 无报告时隐藏摘要区且只点按钮才生成 · 3528.886833ms、SC-REQ-TABSROW-01 页签行收进单号行 · 2149.550625ms、SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵 · 2829.363291ms、SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态 · 2459.470625ms、SC-08 看板删除的确认说明与结果提示列出同步删除的文件 · 2138.851458ms、SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息 · 5918.254708ms、SC-19 看板新建表单提交后需求与 Bug 均创建成功并显示在列表 · 3612.768667ms、SC-03 看板新建表单在计数器丢失后顺延单号且不覆盖 · 4494.727791ms、SC-01 需求说明只高亮待确认小节 · 2065.286916ms、SC-PER-COMMIT-01 保留临时测试及分析与混合提交 · 2660.188875ms、SC-01 基线可用时测试行显示文件数与登记用例总数 · 4249.97375ms、SC-03 无登记用例总数时测试行省略用例段 · 3622.14325ms、SC-01 摘要区不再重复提供代码检视按钮 · 3081.042959ms、SC-02 测试行描述与其他三行同模板 · 2863.083ms、SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染 · 2015.7065ms、SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块 · 3010.795208ms、SC-CASES-TAB-08 本单范围不限提交条数并按净新增代码行计算 · 2820.533083ms、SC-CASES-TAB-09 大文件净新增行精确计算 · 3040.372084ms、SC-REQ-ROW-01 行内按钮顺序与信息区无复制 · 2303.615583ms、SC-REQ-ROW-04 在需求和 Bug 详情顶部使用列表同款图标 · 2428.877333ms、SC-REQ-AIBLK-01 概况五态独立反馈 · 3419.478333ms、SC-REQ-AIBLK-03 blocker 侧栏五态与重试 · 6828.212792ms、SC-REQ-AIBLK-04 逐项作答、草稿与取消保留 · 2108.124458ms、SC-REQ-AIBLK-06 分阶段失败重试与忙态防重复 · 10634.955959ms、SC-REQ-AIBLK-07 确认成功态与计数口径 · 4152.575375ms、SC-DEMO-TAB-01/02 页签按演示文件显隐且紧邻说明 · 2282.921459ms、SC-DEMO-TAB-07 条目切换内容隔离与往返 · 2046.454ms、COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态 · 4047.594875ms、SC-REQ-DEMO-01 浏览只读与编辑拖拽 · 2224.68225ms、SC-REQ-DEMO-02 钳制与保存刷新恢复 · 2575.168209ms、SC-REQ-DEMO-03 模拟保存失败不谎报 · 3820.626ms、SC-REQ-DEMO-04 场景切换与未保存保持 · 3742.735125ms、SC-REQ-ASSOC-01 待测试报告元信息与无提交标记 · 2161.838084ms、SC-REQ-BATCH-01 全选全不选和选择不打开详情 · 2395.628042ms、SC-REQ-CREATE-01 新建面板打开取消与重开 · 2774.498083ms、SC-REQ-CREATE-05 切换类型创建独立 Bug · 2082.224625ms、SC-REQ-CREATE-15 创建迟到隔离新项目草稿 · 2364.127791ms、SC-REQ-DETAIL-01 详情打开高亮与关闭 · 2050.733833ms、SC-REQ-DETAIL-07 刷新恢复筛选搜索详情与文档 · 3232.252458ms、SC-REQ-DOC-04 演示链接完整形态矩阵 · 2480.288208ms、SC-REQ-EDIT-01 编辑初始值与取消 · 2940.001459ms、SC-REQ-HOLD-01 人工决策聚合卡与时间线 · 2599.345834ms、SC-REQ-HOLD-11 旧项目清单迟到隔离 · 3525.826958ms、SC-REQ-LIFE-01 创建需求完整持久化与留痕 · 4786.390209ms、SC-REQ-LIFE-02 创建并接受及计划刷新 · 2707.98275ms、SC-REQ-LIFE-03 驳回再接受与计划重入完整历史 · 3620.42125ms、SC-REQ-LIST-01 已初始化的空列表 · 2467.706209ms、SC-REQ-SEARCH-01 新搜索胜过迟到旧响应 · 2144.729875ms、SC-REQ-ROBUST-01 首次看板读取失败与重载恢复 · 2084.442667ms、SC-REQ-ROBUST-06 轮询吸收另一个浏览器页面的变更 · 2485.48675ms、SC-REQ-RICH-02 Mermaid真实渲染与缓存重开 · 3489.299584ms、SC-REQ-TAB-01 旧测试用例页签快照恢复 · 3210.014042ms、SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转 · 2700.546625ms、SC-REQ-FLOW-01 卡片接受与撤销 · 3207.022625ms、SC-01 详情页不再出现批量执行设置 · 3027.70475ms、SC-SEARCH-01 单号片段跨类型命中大小写不敏感 · 2487.089583ms、SC-01 现有报告在详情直接可读 · 2249.91775ms、用例外代码判定护栏保留文件归类和计数 · 5128.632042ms、SC-01 右栏直接显示代码差异 · 3372.45ms、SC-02 测试差异把同处旧行和新行放在一起 · 2921.946958ms、SC-03 配置差异沿用同一种文件内顺序 · 2763.660875ms、SC-04 复制结果保留区域标题提示和差异顺序 · 3035.431583ms、SC-05 新增删除和长差异在独立代码区展示 · 2931.790291ms、SC-01 分析阶段测试文件开发后修改归修改 · 4992.846625ms、SC-02 分析阶段文件开发未改不计开发净变化 · 2651.069583ms、SC-03 关联范围总用例包含开发未改用例 · 2701.536542ms、SC-05 开发增删用例计入净变化且删除不计总数 · 2947.993917ms、SC-06 开发改后还原不计净变化 · 2855.427209ms、SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可打开详情 · 4669.576458ms、SC-BUG-05-02 四行摘要与各自弹层同源且公开接口按文件计数 · 3584.676583ms、SC-BUG-05-03 左栏按提交时间线列出有文件的提交 · 2697.33075ms、SC-30 有工作区时才出现切换按钮，可以切换并切回 · 2183.917917ms、SC-01 复验进行期间 /api/health 立即返回且任务显示 lint 阶段 · 4020.292625ms、SC-04 进行中提示条显示阶段并在刷新后保持、阶段推进随之更新 · 5277.740625ms、SC-06 进行中重复请求返回已在进行中且不启动第二次复验 · 2580.457416ms、SC-08 失败结论与步骤记录文件口径与同步版一致 · 2749.197167ms、SC-09 全部通过时收口待处理关闭且结论与同步版一致 · 4811.747416ms、SC-11 复验进行中 dev 前进时结果作废 · 2704.055542ms、SC-12 复验进行中服务重启不记通过且条目仍可复验 · 3758.715125ms、SC-13 中断后再次复验可完整走完 · 4345.903375ms、SC-08 看板详情经「在当前 dev 上重新复验」选定当前提交并完成收口 · 5877.697625ms、SC-SETTING-19 操作 toast 轮询重翻幂等不叠字 · 5085.256208ms、SC-SETTING-20 toast 中英往返与 en 重翻幂等 · 2384.842375ms、SC-15 排序菜单展开时自动刷新不重建入口 · 2776.812166ms、SC-SITE-01 窄窗口顶栏降级 · 2478.240209ms、SC-SITE-11 模块导航结构与 CI 无残留 · 2344.515959ms、SC-SITE-POLL-03 离线降级与自动恢复 · 5210.560875ms、testBoardPollSkipsWhileListRequestInFlight · 22405.492875ms、testBoardPollResumesNormalRhythmAfterSlowPeriod · 18937.931542ms、SC-09 Codex 模式先认领并以条目工作区为工作目录启动执行者 · 2296.284625ms、SC-04 关联用例未通过时面板归类不再显示原因未知 · 2531.683ms、SC-CONFIRM-COPY-01 分析面板复制背景与问题全文 · 2878.911459ms、SC-CONFIRM-DIFF-01 Git差异完整页面矩阵 · 4397.04125ms、SC-LK-01 权限形态归类与如实失败 · 5230.930042ms、SC-LK-03 确认并继续自动清理残留锁后补交成功 · 2561.885042ms、SC-LK-04 活动git进程持锁时不清理不误删 · 2398.987416ms、SC-LK-05 进程探测不可用时保守按瞬时且不清理 · 2296.65075ms、SC-LK-06 清理后重试权限失败仍留痕 · 2442.480166ms、SC-LK-08 查看后出现活动git进程时不清理 · 2417.068ms、SC-LK-09 重新核验不清理残留锁 · 2408.894542ms、SC-CF-01 重新核验只运行本单涉及用例 · 3405.002583ms、SC-CF-03 无涉及用例时跳过测试复验 · 2304.303875ms、SC-CF-04 涉及用例失败仍拦截确认 · 2446.241042ms、SC-B4-01 一次确认闭环且补交真实入库 · 2899.076417ms、SC-01 运行中切换英文：卡片与侧拉面板的阶段名、状态行显示英文并可切回中文 · 3754.501166ms、SC-02 界面已是英文时发起核验：进度直接以英文显示，切回中文恢复中文 · 8468.407416ms、SC-03 核验 / 补交 / 恢复队列阶段的状态行在英文界面显示英文 · 4567.386458ms、SC-CONFIRM-14 关闭后迟到成功不发布 · 2399.5865ms、SC-CONFIRM-20 分析答复归一完整矩阵 · 2386.842041ms、SC-CONFIRM-21 关闭停止观察与默认终态返回 · 4643.728333ms、SC-B8-10 新版TAP字段归属排除预期红灯 · 2668.697917ms、SC-CRONFOOT-01 空列表时底部说明写清全量测试与覆盖率耗时统计 · 4180.02025ms、SC-CRONFOOT-02 切换英文后底部说明同步更新 · 2447.883625ms、SC-CRONFOOT-03 空状态提示写清覆盖率与耗时统计 · 2696.734333ms、SC-CRONFOOT-04 切换英文后空状态提示整段显示英文 · 2747.418875ms、SC-CRONFOOT2-01 有任务时底部说明分五行讲清提 Bug 条件 · 4037.164916ms、SC-CRONFOOT2-02 切换英文后底部说明分五行同步更新 · 2450.254917ms、SC-MD-01 手工认领在途时到点延后并留痕 · 5188.509834ms、SC-MD-05 定时测试运行中收口不合回结束后自动补做 · 3926.1ms、SC-MD-02 上报收尾后定时任务可启动 · 6424.687875ms、SC-MD-03 交回分析后定时任务可启动 · 6325.301375ms、SC-MD-04 会话中断认领锁过期后定时任务可启动 · 9529.099916ms、SC-CR-15 重跑期间终止后丢弃迟到结果 · 2383.981375ms、SC-MR-01 空闲时立即运行直接提交并落账 · 3241.024917ms、SC-MR-03 停用任务立即运行后保持停用 · 2839.440334ms、SC-MR-04 手动运行失败后复用重跑流程 · 2782.864625ms、SC-MR-05 手动运行可人工终止 · 3129.02475ms、SC-MR-06 已有定时测试运行时拒绝并提示原因 · 2879.768375ms、SC-MR-07 AI任务在途时拒绝并写在途来源 · 2361.146792ms、SC-CR-02 在途时按小时延后留痕解除后触发 · 16806.727375ms、SC-CR-07 运行中人工终止后等待任务可开始 · 2611.27125ms、SC-CR-11 账本超出保留上限时裁最旧并留痕 · 17313.899334ms、SC-CT-05 到点被延后时的任务行 · 9812.930375ms、SC-TP-01 定时测试运行期间AI面板的提示 · 4427.095458ms、SC-CT-01 定时任务页签创建任务并持久化重启恢复 · 4100.403708ms、SC-CT-03 启停切换即时生效删除需二次确认 · 2817.313708ms、testServiceBlockageLoggedWhenEventLoopStalls · 3310.963959ms、SC-DISPATCH-16 当前执行停止取消与开关持久化 · 3048.973042ms、SC-DISPATCH-21 选单最旧优先且存量依赖不再排除条目 · 2695.895666ms、SC-DISPATCH-01 存量快照恢复与配置默认值 · 2119.295667ms、SC-DISPATCH-02 配置保存与零次重试持久化 · 2195.758125ms、testSyncCommandLoggedWithCommandDurationAndRequestId · 4539.158334ms、testRequestLoggedWithMethodPathStatusAndRequestIdAtZeroThreshold · 3279.746916ms、C01 终止后点「开始」开出新一轮并清除终止标记 · 4501.446708ms、C02 清除标记后 refine next 能正常领取 · 3094.3615ms、C06 终止与再开都不影响在途运行交回执 · 3050.860792ms、SC-TASK-13 启动预览排除已认领与离开面板零确认读 · 5097.207042ms、SC-TR-01 声明目录下 Python 用例按 python3 复验并识别进度 · 2978.979541ms、SC-TR-02 未知类型文件跳过并说明且不判失败 · 2154.248083ms、SC-TASK-VERIFY-01 核验异步任务闭环 · 3195.698041ms、SC-TASK-VERIFY-02 运行中互斥与完成解除 · 3488.873833ms、SC-PROG-01 测试运行中卡片实时显示具体用例与计数 · 3537.636584ms、SC-PROG-02 测试失败后不重跑即可见失败用例与计数 · 2213.871625ms、SC-PROG-03 非用例输出不显示假用例且结论照常 · 4439.262875ms、SC-PROG-04 确认并继续入口同口径显示进度且闭环语义不变 · 2313.013ms、SC-40 运行记录显示工作区路径与状态 · 3404.969834ms、SC-41 「交回分析」的回执显示原因 · 2660.046041ms、SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回 · 4221.296542ms
+
+引入来源：未定位（定时全量测试发现，排查过程见当次运行记录）。
+
+## 复现步骤
+
+1.
+
+## 期望行为
