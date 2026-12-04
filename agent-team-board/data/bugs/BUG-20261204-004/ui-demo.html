@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261204-004 界面演示：解除清理记录</title>
+<style>
+  /* 颜色、圆角、阴影沿用看板 style.css 的主题变量与同名类的取值 */
+  :root { --bg:#f4f6f9; --panel:#fff; --text:#1b2434; --muted:#66748c; --border:#e2e7ef;
+    --shadow:0 1px 3px rgba(20,30,50,.08),0 4px 14px rgba(20,30,50,.06); --primary:#2563eb; --warn:#dc2626;
+    --inprogress:#d97706; --confirming:#7c3aed; --info-bg:#eff6ff; --info-text:#1d4ed8; --chip-req:#4f46e5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--text); background:var(--bg); }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:12px 16px; background:var(--panel); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:5; }
+  .toolbar .label { color:var(--muted); margin-right:4px; }
+  .toolbar .spacer { flex:1; }
+  .btn { appearance:none; border:1px solid var(--border); background:var(--panel); color:var(--text); border-radius:8px; padding:7px 14px; font-size:13px; font-weight:550; cursor:pointer; }
+  .btn:hover:not(:disabled) { filter:brightness(1.04); border-color:var(--muted); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
+  .btn.danger { background:var(--warn); border-color:var(--warn); color:#fff; }
+  .btn.small { padding:4px 10px; font-size:12px; font-weight:400; }
+  .btn.active { outline:2px solid var(--primary); outline-offset:1px; }
+  .wrap { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; padding:16px; }
+  @media (max-width:900px) { .wrap { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+  .chip { font-size:11px; padding:1px 7px; border-radius:999px; background:var(--chip-req); color:#fff; }
+  .chip.status { background:var(--confirming); }
+  .card .title { font-weight:600; }
+  .flag { margin-left:auto; font-size:11px; font-weight:600; color:var(--confirming); border:1px solid currentColor; border-radius:99px; padding:0 7px; flex:none; max-width:46%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .flag.confirm-flag { background:var(--warn); color:#fff; }
+  .flag.hold-flag { color:var(--inprogress); margin-left:0; }
+  .drawer { background:var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:var(--shadow); overflow:hidden; }
+  .drawer-head { display:flex; gap:8px; align-items:center; padding:12px 16px 4px; }
+  .drawer h2 { margin:6px 16px 10px; font-size:17px; }
+  .tabs { display:flex; gap:4px; padding:0 16px 10px; border-bottom:1px solid var(--border); color:var(--muted); }
+  .tabs span { padding:4px 10px; border-radius:6px; }
+  .tabs .on { background:rgba(220,38,38,.08); color:var(--text); }
+  .notice { border-radius:9px; padding:9px 12px; font-size:12.5px; margin:10px 0; }
+  .notice.warn { background:rgba(220,38,38,.08); color:var(--warn); }
+  .notice.info { background:var(--info-bg); color:var(--info-text); }
+  .wt-notice { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:6px 12px 0; }
+  .wt-notice .reason { flex-basis:100%; word-break:break-all; }
+  .wt-notice .btn { color:var(--text); }
+  .wt-task-stage { font-weight:600; }
+  .doc { padding:12px 16px 16px; color:var(--muted); }
+  .side { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px 14px; height:max-content; }
+  .side h3 { margin:0 0 8px; font-size:14px; }
+  .side dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 10px; font-size:13px; }
+  .side dt { color:var(--muted); }
+  .side dd { margin:0; word-break:break-all; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  .small { font-size:12px; }
+  .hint { color:var(--muted); font-size:12px; margin-top:10px; }
+  .modal-wrap { position:fixed; inset:0; background:rgba(10,16,26,.4); display:grid; place-items:center; z-index:30; }
+  .modal-wrap[hidden] { display:none; }
+  .modal { width:min(480px,92vw); background:var(--panel); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow); padding:16px 18px 18px; }
+  .confirm-title { font-size:15px; font-weight:600; margin-top:4px; }
+  .confirm-message { margin-top:10px; font-size:13px; color:var(--muted); line-height:1.7; }
+  .confirm-message .hash { color:var(--text); }
+  .reason-field { margin-top:12px; }
+  .reason-field label { display:block; font-size:13px; margin-bottom:5px; }
+  .reason-field textarea { display:block; width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; font-size:13px; resize:vertical; }
+  .reason-field textarea:focus { outline:2px solid var(--primary); outline-offset:0; border-color:var(--primary); }
+  .confirm-error { margin-top:10px; font-size:13px; color:var(--warn); }
+  .confirm-error[hidden] { display:none; }
+  .modal-foot { display:flex; justify-content:flex-end; gap:10px; margin-top:16px; }
+  .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:var(--text); color:var(--bg); border-radius:99px; padding:9px 20px; font-size:13px; z-index:40; box-shadow:var(--shadow); max-width:80vw; text-align:center; }
+  .toast.err { background:var(--warn); color:#fff; }
+  .toast[hidden] { display:none; }
+  .toast .line { display:block; }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <span class="label" data-t="state"></span>
+  <button type="button" class="btn" data-state="stuck"></button>
+  <button type="button" class="btn" data-state="legacy"></button>
+  <button type="button" class="btn" data-state="same"></button>
+  <button type="button" class="btn" data-state="running"></button>
+  <button type="button" class="btn" data-state="released"></button>
+  <span class="spacer"></span>
+  <span class="label" data-t="result"></span>
+  <button type="button" class="btn" data-result="pass"></button>
+  <button type="button" class="btn" data-result="fail"></button>
+  <span class="spacer"></span>
+  <button type="button" class="btn" id="lang"></button>
+</div>
+<div class="wrap">
+  <main>
+    <article class="card" aria-label="条目卡片">
+      <span class="chip">BUG</span><span class="mono small">BUG-20261203-006</span>
+      <span class="title" data-t="title"></span>
+      <span class="chip status" data-t="status"></span>
+      <span id="flag"></span>
+    </article>
+    <section class="drawer" aria-label="条目详情">
+      <div class="drawer-head"><span class="chip">BUG</span><span class="mono small">BUG-20261203-006</span><span class="chip status" data-t="status"></span></div>
+      <h2 data-t="title"></h2>
+      <div class="tabs"><span data-t="tabInfo"></span><span class="on" data-t="tabReport"></span></div>
+      <div id="notice"></div>
+      <div class="doc" id="doc"></div>
+    </section>
+  </main>
+  <aside class="side">
+    <h3 data-t="sideTitle"></h3>
+    <dl>
+      <dt data-t="merged"></dt><dd class="mono" id="merged"></dd>
+      <dt data-t="current"></dt><dd class="mono" id="current"></dd>
+      <dt data-t="record"></dt><dd id="record"></dd>
+      <dt data-t="itemState"></dt><dd id="itemState"></dd>
+    </dl>
+    <p class="hint" id="hint"></p>
+  </aside>
+</div>
+
+<div class="modal-wrap" id="overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <div class="confirm-title" id="dlgTitle" data-t="dlgTitle"></div>
+    <div class="confirm-message"><span data-t="dlgMerged"></span> <span class="hash mono" id="dlgHash" title=""></span></div>
+    <div class="confirm-message" data-t="dlgLine1"></div>
+    <div class="confirm-message" data-t="dlgLine2"></div>
+    <div class="reason-field">
+      <label for="reason" data-t="dlgReason"></label>
+      <textarea id="reason" rows="3"></textarea>
+    </div>
+    <div class="confirm-error" id="dlgError" hidden></div>
+    <div class="modal-foot"><button type="button" class="btn" id="cancel" data-t="cancel"></button><button type="button" class="btn danger" id="confirm" data-t="confirm"></button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  var ITEM = 'BUG-20261203-006';
+  var MERGED = '21691292022735b2806da268f2f3636fcd843f77';
+  var CURRENT = '6f769c59d1e4f7a2b3c4d5e6f708192a3b4c5d6e';
+  var RELEASE_CMD = 'atb worktree-cleanup ' + ITEM + ' --release --reason "<why>"';
+  var T = {
+    zh: {
+      state: '演示状态', result: '点「确认解除」后的结果',
+      stStuck: '修复不在 dev（dev 已前进）', stLegacy: '旧版已停放记录', stSame: 'dev 未前进', stRunning: '收口处理中', stReleased: '已解除',
+      resPass: '成功', resFail: '失败', lang: 'English',
+      title: '合回整理提交时漏掉业务组', status: '待测试', tabInfo: '说明', tabReport: '测试报告',
+      sideTitle: '当前状态说明', merged: '原合回提交', current: 'dev 当前提交', record: '工作区记录', itemState: '条目状态',
+      pending: '已合回，收口待处理', retry: '重试收口', reverify: '在当前 dev 上重新复验', release: '解除清理记录',
+      flagPending: '已合回，清理待处理', flagParked: '已停放 · 清理记录已解除：修复需要重新开发才能进入 dev…',
+      reasonFail: '已合回，复验失败：关联用例未通过（1 条）：BUG-20261203-006 整理后仍有未提交业务文件时停止合回',
+      retryOut: '已合回，复验待处理：主工作区已前进（当前 6f769c59…，本次合回的 21691292…）；请执行 atb worktree-cleanup ' + ITEM + ' --at-current，或在看板点「在当前 dev 上重新复验」',
+      hint: '修复需要重新开发才能进入 dev 时，请人工解除清理记录：' + RELEASE_CMD + '（看板条目详情「解除清理记录」）',
+      running: '收口处理中…', stage: 'lint',
+      doc: '（条目文档内容区。提示条在头部下方，解除后消失。）',
+      recPending: '已合回，清理待处理（清理记录仍在）', recLegacy: '文件里写的是「已停放」，清理记录仍在', recParked: '已停放（清理记录已解除，目录与分支保留）',
+      dlgTitle: '解除清理记录', dlgMerged: '原合回提交：', dlgLine1: '这次合回的提交保留在 dev 上，不再复验。',
+      dlgLine2: '工作区和工作分支保留；解除后可以重新认领，继续开发。', dlgReason: '解除原因（必填）', reasonPlaceholder: '例如：修复需要重新开发才能进入 dev',
+      cancel: '取消', confirm: '确认解除', dlgError: '解除清理记录失败：该条目的收口处理正在进行中，请等待完成后再解除清理记录',
+      releasedToast: '已解除清理记录，可重新认领后继续开发',
+      hints: {
+        stuck: '修复代码不在 dev 上：重试收口被拒（dev 已前进），在当前 dev 上重新复验也必然失败。提示条多出「解除清理记录」按钮，这是本 Bug 新增的入口；另两个按钮被拒时，提示里也会给出解除命令。',
+        legacy: '旧版本停放已合回的工作区后，记录文件里写的是「已停放」。只要清理记录还在，看板仍按「已合回，收口待处理」显示提示条和全部恢复入口，不显示「已停放」。',
+        same: 'dev 没有前进（当前提交就是合回提交）：不显示「在当前 dev 上重新复验」，用原来的「重试收口」即可；解除入口仍然可用。',
+        running: '看板上的收口复验任务进行中：提示条显示阶段，三个按钮都不显示（互斥），此时命令行解除也会被拒绝。',
+        released: '解除成功：提示条消失，卡片标注变为「已停放 · 清理记录已解除：…」；工作区目录和分支都保留，条目可以重新认领。已合回的提交仍留在 dev 上，不再复验。'
+      }
+    },
+    en: {
+      state: 'Demo state', result: 'Result after "Confirm release"',
+      stStuck: 'Fix not on dev (dev moved)', stLegacy: 'Legacy parked record', stSame: 'dev not moved', stRunning: 'Close-out running', stReleased: 'Released',
+      resPass: 'Success', resFail: 'Failure', lang: '中文',
+      title: 'Business group dropped when regrouping commits', status: 'Awaiting test', tabInfo: 'Description', tabReport: 'Test report',
+      sideTitle: 'About this state', merged: 'Merged commit', current: 'Current dev commit', record: 'Workspace record', itemState: 'Item status',
+      pending: 'Merged; verification pending', retry: 'Retry verification', reverify: 'Re-verify on current dev', release: 'Release pending cleanup',
+      flagPending: 'Merged; cleanup pending', flagParked: 'Parked · Pending cleanup released: the fix must be redeveloped…',
+      reasonFail: 'Merged; re-verification failed: registered case failed (1): BUG-20261203-006 stop merge-back when business files are left uncommitted',
+      retryOut: 'Merged; verification pending: the main workspace moved forward (now 6f769c59…, merged at 21691292…); run atb worktree-cleanup ' + ITEM + ' --at-current, or click "Re-verify on current dev"',
+      hint: 'If the fix must be redeveloped before it can reach dev, a human can release the pending cleanup: ' + RELEASE_CMD + ' ("Release pending cleanup" in the item details)',
+      running: 'Closing out…', stage: 'lint',
+      doc: '(Item document area. The notice sits under the header and disappears after release.)',
+      recPending: 'Merged; cleanup pending (cleanup record kept)', recLegacy: 'The record file says "parked", but the cleanup record is still there', recParked: 'Parked (pending cleanup released; folder and branches kept)',
+      dlgTitle: 'Release pending cleanup', dlgMerged: 'Merged commit:', dlgLine1: 'The commits merged by this close-out stay on dev and will not be re-verified.',
+      dlgLine2: 'The workspace and its branches are kept; after release the item can be claimed again to continue development.', dlgReason: 'Reason (required)', reasonPlaceholder: 'e.g. the fix must be redeveloped before it can reach dev',
+      cancel: 'Cancel', confirm: 'Confirm release', dlgError: 'Releasing the pending cleanup failed: a close-out is already running for this item; wait for it to finish',
+      releasedToast: 'Pending cleanup released; the item can be claimed again to continue development',
+      hints: {
+        stuck: 'The fix is not on dev: retry is refused (dev moved) and re-verification on current dev must fail. The notice shows the new "Release pending cleanup" button added by this bug; the other two buttons point to the release command when refused.',
+        legacy: 'After an older version parked an already-merged workspace, the record file says "parked". As long as the cleanup record exists, the board still shows "Merged; verification pending" with every recovery entry, not "Parked".',
+        same: 'dev did not move (the current commit is the merged commit): "Re-verify on current dev" is hidden and "Retry verification" is enough; the release entry stays available.',
+        running: 'A close-out verification task is running on the board: the notice shows the stage and none of the three buttons (mutual exclusion); the command-line release is refused too.',
+        released: 'Released: the notice disappears and the card flag reads "Parked · Pending cleanup released: …"; the workspace folder and branches are kept, the item can be claimed again. The merged commits stay on dev and are not re-verified.'
+      }
+    }
+  };
+  var lang = 'zh';
+  var state = 'stuck';
+  var result = 'pass';
+  var busy = false;
+  var toastTimer = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+
+  function toast(lines, ok) {
+    var el = $('toast');
+    el.innerHTML = lines.map(function (line) { return '<span class="line">' + esc(line) + '</span>'; }).join('');
+    el.className = 'toast' + (ok ? '' : ' err');
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, ok ? 8000 : 9000);
+  }
+  function showNotice() {
+    var t = T[lang];
+    var box = $('notice');
+    if (state === 'released') { box.innerHTML = ''; return; }
+    if (state === 'running') {
+      box.innerHTML = '<div class="notice info wt-notice"><span>⏳</span> <span>' + esc(t.running) + '</span><span class="wt-task-stage">' + esc(t.stage) + '</span></div>';
+      return;
+    }
+    var html = '<div class="notice warn wt-notice"><span>' + esc(t.pending) + '</span>'
+      + '<button type="button" class="btn small" id="retry">' + esc(t.retry) + '</button>';
+    if (state !== 'same') html += '<button type="button" class="btn small primary" id="reverify">' + esc(t.reverify) + '</button>';
+    html += '<button type="button" class="btn small" id="releaseBtn">' + esc(t.release) + '</button>'
+      + '<div class="reason">' + esc(t.reasonFail) + '</div></div>';
+    box.innerHTML = html;
+    $('retry').addEventListener('click', function () { toast([t.retryOut, t.hint], false); });
+    var rv = $('reverify');
+    if (rv) rv.addEventListener('click', function () { toast([t.reasonFail, t.hint], false); });
+    $('releaseBtn').addEventListener('click', openDialog);
+  }
+  function render() {
+    var t = T[lang];
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-t]').forEach(function (el) { var k = el.getAttribute('data-t'); if (t[k]) el.textContent = t[k]; });
+    document.querySelectorAll('[data-state]').forEach(function (b) {
+      b.textContent = t['st' + b.getAttribute('data-state').charAt(0).toUpperCase() + b.getAttribute('data-state').slice(1)];
+      b.classList.toggle('active', b.getAttribute('data-state') === state);
+    });
+    document.querySelectorAll('[data-result]').forEach(function (b) {
+      b.textContent = b.getAttribute('data-result') === 'pass' ? t.resPass : t.resFail;
+      b.classList.toggle('active', b.getAttribute('data-result') === result);
+    });
+    $('lang').textContent = t.lang;
+    $('merged').textContent = MERGED;
+    $('current').textContent = state === 'same' ? MERGED : CURRENT;
+    $('record').textContent = state === 'released' ? t.recParked : (state === 'legacy' ? t.recLegacy : t.recPending);
+    $('itemState').textContent = t.status;
+    $('hint').textContent = t.hints[state] || '';
+    $('doc').textContent = t.doc;
+    $('flag').className = 'flag ' + (state === 'released' ? 'hold-flag' : 'confirm-flag');
+    $('flag').textContent = state === 'released' ? t.flagParked : t.flagPending;
+    $('dlgHash').textContent = MERGED.slice(0, 7);
+    $('dlgHash').title = MERGED;
+    $('reason').placeholder = t.reasonPlaceholder;
+    showNotice();
+  }
+  function openDialog() {
+    var t = T[lang];
+    $('dlgError').hidden = true;
+    $('reason').value = '';
+    $('confirm').disabled = true;
+    $('cancel').disabled = false;
+    $('overlay').hidden = false;
+    $('reason').focus();
+  }
+  function closeDialog() { $('overlay').hidden = true; }
+
+  $('reason').addEventListener('input', function () { if (!busy) $('confirm').disabled = !$('reason').value.trim(); });
+  $('confirm').addEventListener('click', function () {
+    if ($('confirm').disabled) return;
+    var t = T[lang];
+    busy = true;
+    $('confirm').disabled = true;
+    $('cancel').disabled = true;
+    setTimeout(function () {
+      busy = false;
+      if (result === 'pass') {
+        closeDialog();
+        state = 'released';
+        toast([t.releasedToast], true);
+      } else {
+        $('dlgError').textContent = t.dlgError;
+        $('dlgError').hidden = false;
+        $('confirm').disabled = !$('reason').value.trim();
+        $('cancel').disabled = false;
+      }
+      render();
+    }, 700);
+  });
+  $('cancel').addEventListener('click', function () { if (!busy) closeDialog(); });
+  $('overlay').addEventListener('click', function (e) { if (e.target === $('overlay') && !busy) closeDialog(); });
+  document.addEventListener('keydown', function (e) {
+    if ($('overlay').hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); if (!busy) closeDialog(); }
+    /* Enter 在原因输入框里是换行，不触发确认 */
+  });
+  document.querySelectorAll('[data-state]').forEach(function (b) {
+    b.addEventListener('click', function () { if (busy) return; closeDialog(); state = b.getAttribute('data-state'); render(); });
+  });
+  document.querySelectorAll('[data-result]').forEach(function (b) {
+    b.addEventListener('click', function () { result = b.getAttribute('data-result'); render(); });
+  });
+  $('lang').addEventListener('click', function () { lang = lang === 'zh' ? 'en' : 'zh'; render(); });
+  render();
+})();
+</script>
+</body>
+</html>
