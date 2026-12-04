@@ -72,7 +72,6 @@ function f_applicationActions() {
     clearProjectPreviewView: (...args) => f_clearProjectPreviewView(...args),
     hideProjectManagementPanel: (...args) => f_hideProjectManagementPanel(...args),
     restoreProjectManagementFocus: (...args) => f_restoreProjectManagementFocus(...args),
-    renderBanner: (...args) => f_renderBanner(...args),
     collectHoldAnswers: (...args) => f_collectHoldAnswers(...args),
     holdPanelMsg: (...args) => f_holdPanelMsg(...args),
     setHoldSaveBusy: (...args) => f_setHoldSaveBusy(...args),

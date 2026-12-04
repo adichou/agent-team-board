@@ -16,7 +16,7 @@ function f_createApplicationActions(ports) {
     paintRunLog, paintProbeBusy, bindSearchOnce, syncSearchClearBtn, renderGlobalView,
     showGlobalPanel, hideGlobalPanel, copyDispatchText, copyPlain, uiCopyBox,
     showProjPanel, rememberNavigation, clearProjectPreviewView, hideProjectManagementPanel, restoreProjectManagementFocus,
-    renderBanner, scrollLastLayer, showFile, collectHoldAnswers, holdPanelMsg,
+    collectHoldAnswers, holdPanelMsg,
     setHoldSaveBusy, setHoldPanelView, renderHoldQuestions, renderHoldProgress, requestSessionOpen,
     setQuickEntryBusy, closeModal, setNewFormBusy, prepareEditRead, setEditView,
     fillEditForm, editReadError, renderDrawer, activateDrawerTab, showDocPlaceholder,
@@ -123,15 +123,6 @@ function f_createApplicationActions(ports) {
       newFormActions: (...args) => newFormActions(...args),
       hideProjectManagementPanel,
       restoreProjectManagementFocus
-    });
-  }
-  function fileInteractionActions() {
-    return window.ATBActions.files.createFilesActions({
-      state,
-      renderBanner,
-      scrollLastLayer,
-      showFile,
-      saveSnapshot: (...args) => saveFileSnapshot(...args)
     });
   }
   function settingsInteractionActions() {
@@ -432,7 +423,6 @@ function f_createApplicationActions(ports) {
   appActions();
   return {
     get app() { return appActions(); },
-    get files() { return fileInteractionActions(); },
     get settings() { return settingsInteractionActions(); },
     get holds() { return holdInteractionActions(); },
     get tasks() { return taskInteractionActions(); },
