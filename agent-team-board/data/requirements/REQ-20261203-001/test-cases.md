@@ -70,11 +70,62 @@ node node_modules/eslint/bin/eslint.js scripts/lib/commit-store.mjs scripts/lib/
 
 见 SPEC-02 组；SC-TR-01 主分组为 SPEC-01，同时是 SPEC-01「复验消费声明」半边的证据。
 
+##### SC-TR-07 声明的 Python 命令被复验消费
+
+对应规格：SPEC-01（声明消费）、SPEC-02（运行器选择）。QA 补充轮新增。验证项目声明的 `testing.pythonCommand` 被复验消费：声明 `py3custom` 时复验以该命令运行 `.py`，默认 `python3` 不再被调用。
+
+- 前置数据：同 SC-TR-01，任务设置改为 `testing: { testDirs: ['Tests/AppTests'], pythonCommand: 'py3custom' }`；`py3custom` / node / python3 用户命令替身（py3custom 记录 argv 后成功）。
+- 入口操作：确认面板点「重新核验」，轮询任务 done。
+- 预期：核验通过；`verify.test.cmd` 含 `py3custom`；py3custom 替身恰一次调用且参数含 `regression_case.py`；默认 python3 替身零调用。
+- 观测位置：确认账本 `verify` 节、命令替身调用账本。
+- 不应发生的变化：声明命令不由 node 承担；未声明时不受影响（SC-TR-01 覆盖默认 python3）。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/test-runner-selection-req-20261203-001.test.mjs",
+  "method": "test_SC_TR_07_声明的_Python_命令被复验消费"
+}
+```
+
 ### SPEC-02 按文件类型选择运行器并按组记录命令
 
 完整规格文字（与 README 规格清单逐字一致）：复验执行前把本单涉及文件按类型分组，各组用各自的运行器：`.mjs`/`.js`/`.cjs` 用 `node --test <文件…>`（不变）；`.py` 用 `python3 <文件>`；Swift Testing / XCTest 按 Xcode 工程或 SwiftPM 分别用 `xcodebuild test -only-testing:<Target>/<套件>/<用例>` 与 `swift test --filter <表达式>`（Swift 侧执行见「开发阶段补充验证维度」）。预期为：声明目录下的 `.py` 涉及用例复验时真实以 python3 运行并通过，`node --test` 不再运行 `.py`；每组记录实际执行的命令（结果对象的 `cmd`），核验账本 `verify.test.cmd` 能看出实际命令；退出码为 0 才算通过，非 0 时失败文案写明是哪一组、哪条命令；现有结果对象结构（`cmd` / `exitCode` / `ok` / `tail` / `skipped`）对调用方保持兼容，看板展示与 i18n 文案同步中英文。
 
 #### 正常流程
+
+##### SC-TR-06 Python 组失败时核验失败并写明组与命令
+
+对应规格：SPEC-02（失败分支）。QA 补充轮新增。验证 Python 组退出码非 0 时核验失败，失败结果写明是哪一组、哪条命令，tail 保留输出尾部，失败行计入用例失败数。
+
+- 前置数据：同 SC-TR-01；python3 替身退出码 1，stdout 吐 `test_alpha ... ok` + `test_beta ... FAILED`。
+- 入口操作：确认面板点「重新核验」，轮询任务 done。
+- 预期：核验失败（`result.ok=false`）；`verify.test.ok=false`、`exitCode=1`；`verify.test.cmd` 含 `python3` 与用例文件；`groups` 有 python3 组级明细（`ok=false`、`cmd` 含用例文件）；`tail` 含 `FAILED`；`cases.fail=1`。
+- 观测位置：确认账本 `verify` 节、python3 替身调用账本。
+- 不应发生的变化：退出码非 0 不判通过；输出尾部不被丢弃。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/test-runner-selection-req-20261203-001.test.mjs",
+  "method": "test_SC_TR_06_Python_组失败时核验失败并写明组与命令"
+}
+```
+
+##### SC-TR-10 JS 与 Python 两组各用运行器并按序记录
+
+对应规格：SPEC-02（分组运行器）。QA 补充轮新增。验证同单涉及 `scripts/tests` 下 `.mjs` 与声明目录 `.py` 时各用各组运行器依序执行（node 组在前），两组命令都记录进汇总 `cmd`（`&&` 连接）与 `groups`，Node 现状行为不变。
+
+- 前置数据：同 SC-TR-01，另提交 `scripts/tests/ui/sample_case.test.mjs`；node / python3 替身记录 argv 后成功。
+- 入口操作：确认面板点「重新核验」，轮询任务 done。
+- 预期：核验通过；`groups` 恰 2 组且 `groups[0].runner='node'`、`groups[1].runner='python3'`；`verify.test.cmd` 含 `&&`；node 替身恰一次收到 `.mjs`，python3 替身恰一次收到 `.py`。
+- 观测位置：确认账本 `verify` 节、node / python3 替身调用账本。
+- 不应发生的变化：node 不运行 `.py`；python3 不运行 `.mjs`。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/test-runner-selection-req-20261203-001.test.mjs",
+  "method": "test_SC_TR_10_JS_与_Python_两组各自运行器并按序记录"
+}
+```
 
 ##### SC-TR-01 声明目录下 Python 用例按 python3 复验并识别进度
 
@@ -124,6 +175,23 @@ node node_modules/eslint/bin/eslint.js scripts/lib/commit-store.mjs scripts/lib/
 
 #### 异常流程
 
+##### SC-TR-11 整文件运行失败据实判不通过
+
+对应规格：SPEC-04（整文件分支的据实判定半边）。QA 补充轮新增。验证显式「运行整个文件」时 Python 脚本失败（退出码 1）判不通过并回传退出码，不假通过。
+
+- 前置数据：同 SC-TR-04；python3 替身退出码 1、stdout 吐 `FAILED (failures=1)`。
+- 入口操作：`POST /api/testing/case-run`，body 带 `wholeFile: true`。
+- 预期：HTTP 200（运行完成）；`passed=false`、`exitCode=1`；`command` 以 `python3` 开头且不含 `--test-name-pattern`；python3 替身恰一次调用。
+- 观测位置：HTTP 响应体、python3 替身调用账本。
+- 不应发生的变化：失败不被伪装成通过；过滤参数不混入整文件运行。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/test-runner-selection-req-20261203-001.test.mjs",
+  "method": "test_SC_TR_11_整文件运行失败据实判不通过"
+}
+```
+
 ##### SC-TR-04 Python 脚本点单用例明确提示不支持且不执行命令
 
 对应规格：SPEC-04（不支持分支）。验证普通 Python 脚本无法精确选中用例时的拒绝口径与零副作用。
@@ -165,6 +233,40 @@ node node_modules/eslint/bin/eslint.js scripts/lib/commit-store.mjs scripts/lib/
 完整规格文字（与 README 规格清单逐字一致）：复验运行 Python unittest 时，看板确认过程的用例进度（`onTestCase` 旁路与结果 `cases` 汇总）按 `... ok` / `FAILED` 行识别用例：夹具 2 条用例全过时 `cases.total` 为 2、`cases.pass` 为 2、`cases.fail` 为 0；识别不了的格式不伪造用例条数，只给出整体结论。
 
 #### 正常流程
+
+##### SC-TR-08 Python FAILED 行计为失败用例
+
+对应规格：SPEC-05（失败行识别）、SPEC-02（据实判定）。QA 补充轮新增。验证 unittest 输出 `test_beta ... FAIL` 计为失败用例：`cases.total=2`、`cases.pass=1`、`cases.fail=1`，整体核验据实判失败。
+
+- 前置数据：同 SC-TR-01；python3 替身退出码 1，stdout 吐 `test_alpha ... ok` + `test_beta ... FAIL`。
+- 入口操作：确认面板点「重新核验」，轮询任务 done。
+- 预期：`verify.test.cases` 为 total=2 / pass=1 / fail=1；核验失败（`result.ok=false`）。
+- 观测位置：确认账本 `verify` 节。
+- 不应发生的变化：FAIL 行不计入通过；整体结论与用例汇总一致。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/test-runner-selection-req-20261203-001.test.mjs",
+  "method": "test_SC_TR_08_Python_FAILED_行计为失败用例"
+}
+```
+
+##### SC-TR-09 识别不了的输出不伪造用例条数
+
+对应规格：SPEC-05（不伪造口径）。QA 补充轮新增。验证 Python 输出为识别不了的格式（`ran 2 tests / OK` 摘要式）时不伪造用例条数：`cases.total=0`、`cases.fail=0`，只按退出码给整体结论。
+
+- 前置数据：同 SC-TR-01；python3 替身退出码 0，stdout 吐 `ran 2 tests` / 空行 / `OK`。
+- 入口操作：确认面板点「重新核验」，轮询任务 done。
+- 预期：核验通过（退出码 0）；`verify.test` 非 skipped；`cases.total=0`、`cases.fail=0`（不伪造）。
+- 观测位置：确认账本 `verify` 节。
+- 不应发生的变化：识别不了的格式不产生任何用例条数。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/test-runner-selection-req-20261203-001.test.mjs",
+  "method": "test_SC_TR_09_识别不了的输出不伪造用例条数"
+}
+```
 
 ##### SC-TR-01（同上，主分组 SPEC-01）
 
