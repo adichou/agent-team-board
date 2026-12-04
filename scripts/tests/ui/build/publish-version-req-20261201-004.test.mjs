@@ -105,7 +105,7 @@ function f_assertPublished(f, file) {
  * 预期：检查项显示当前版本与发行号且通过，检查阶段不改文件、不执行 npm pack，随后进入二次确认。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-01 本地项目检查显示版本且不改文件', async function testLocalCheckShowsVersions(t) {
+test('SC-01 本地项目检查显示版本且不改文件', async function testLocalCheckShowsVersions(t) {
   const f = await f_openPublish(t);
   const pkgBefore = f_text(f_pkgFile), lockBefore = f_text(f_lockFile);
   // 输入：点击「发布」开始检查。
@@ -127,7 +127,7 @@ test('SC-VP-01 本地项目检查显示版本且不改文件', async function te
  * 预期：确认窗说明回写计划与产物文件名；取消后不改文件、不打包、保持未发布。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-02 取消确认不改文件不打包', async function testCancelKeepsVersionFiles(t) {
+test('SC-02 取消确认不改文件不打包', async function testCancelKeepsVersionFiles(t) {
   const f = await f_openPublish(t);
   const pkgBefore = f_text(f_pkgFile), lockBefore = f_text(f_lockFile);
   // 输入：检查通过，查看确认窗。
@@ -154,7 +154,7 @@ test('SC-VP-02 取消确认不改文件不打包', async function testCancelKeep
  * 预期：版本文件改为 1.2.3 且其他内容不变，运行目录生成 release-demo-1.2.3.tgz，不上传，版本计划已发布，结果区显示产物路径，不产生 Git 提交。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-03 本地项目确认后回写并打包', async function testLocalConfirmWritesAndPacks(t) {
+test('SC-03 本地项目确认后回写并打包', async function testLocalConfirmWritesAndPacks(t) {
   const f = await f_openPublish(t);
   const commitsBefore = f.environment.git.i_log().length;
   await f_check(f);
@@ -196,7 +196,7 @@ test('SC-VP-03 本地项目确认后回写并打包', async function testLocalCo
  * 预期：只改 package.json，不新建 lock 文件，照常打包并置为已发布。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-04 没有 lock 文件时只改 package.json', async function testNoLockFile(t) {
+test('SC-04 没有 lock 文件时只改 package.json', async function testNoLockFile(t) {
   const f = await f_openPublish(t, { lock: false });
   await f_check(f);
   // 输入：确认发布。
@@ -216,7 +216,7 @@ test('SC-VP-04 没有 lock 文件时只改 package.json', async function testNoL
  * 预期：检查与确认阶段不打包；确认后版本文件内容不变，照常生成 1.2.3 的包并置为已发布。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-05 版本已一致时照常发布', async function testVersionAlreadyCurrent(t) {
+test('SC-05 版本已一致时照常发布', async function testVersionAlreadyCurrent(t) {
   const f = await f_openPublish(t, { pkgVersion: '1.2.3', lock: false });
   const pkgBefore = f_text(f_pkgFile);
   await f_check(f);
@@ -238,7 +238,7 @@ test('SC-VP-05 版本已一致时照常发布', async function testVersionAlread
  * 预期：版本检查项不通过并指出发行号，不进入二次确认，不改文件、不打包。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-06 发行号不合法检查不通过', async function testInvalidReleaseVersion(t) {
+test('SC-06 发行号不合法检查不通过', async function testInvalidReleaseVersion(t) {
   const f = await f_openPublish(t, { release: 'next' });
   const pkgBefore = f_text(f_pkgFile);
   // 输入：点击「发布」开始检查。
@@ -258,7 +258,7 @@ test('SC-VP-06 发行号不合法检查不通过', async function testInvalidRel
  * 预期：版本检查项不通过并说明 package.json 无法读取，不进入二次确认，文件内容不变。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-07 清单不可用检查不通过', async function testBrokenManifest(t) {
+test('SC-07 清单不可用检查不通过', async function testBrokenManifest(t) {
   const f = await f_openPublish(t, { pkgText: '{ 坏掉的清单' });
   // 输入：点击「发布」开始检查。
   await f_check(f);
@@ -276,7 +276,7 @@ test('SC-VP-07 清单不可用检查不通过', async function testBrokenManifes
  * 预期：发布失败并显示原因，不打包、不上传，版本文件保持原样，版本计划保持未发布。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-08 回写失败发布失败', async function testWriteBackFailure(t) {
+test('SC-08 回写失败发布失败', async function testWriteBackFailure(t) {
   const f = await f_openPublish(t);
   await f_check(f);
   const pkgBefore = f_text(f_pkgFile), lockBefore = f_text(f_lockFile);
@@ -302,7 +302,7 @@ test('SC-VP-08 回写失败发布失败', async function testWriteBackFailure(t)
  * 预期：发布失败并显示 npm 错误信息；版本文件保留已回写的 1.2.3；版本计划保持未发布；不上传。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-09 打包失败保留回写', async function testPackFailureKeepsWriteBack(t) {
+test('SC-09 打包失败保留回写', async function testPackFailureKeepsWriteBack(t) {
   const f = await f_openPublish(t);
   await f_check(f);
   const npm = mgr.command('npm');
@@ -327,7 +327,7 @@ test('SC-VP-09 打包失败保留回写', async function testPackFailureKeepsWri
  * 预期：发布失败并说明产物校验不通过；版本文件保留 1.2.3；不上传、保持未发布。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-10 产物校验失败', async function testPackOutputMismatch(t) {
+test('SC-10 产物校验失败', async function testPackOutputMismatch(t) {
   const f = await f_openPublish(t);
   await f_check(f);
   const npm = mgr.command('npm');
@@ -349,7 +349,7 @@ test('SC-VP-10 产物校验失败', async function testPackOutputMismatch(t) {
  * 预期：检查通过并展示 1.2.2 → 1.2.3 与仓库；确认后先回写、再打包、再上传该产物恰好一次，版本计划已发布。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-11 已配置仓库回写后打包并上传', async function testRegistryWriteBackThenPublish(t) {
+test('SC-11 已配置仓库回写后打包并上传', async function testRegistryWriteBackThenPublish(t) {
   const f = await f_openPublish(t, { registry: f_registry });
   const pkgBefore = f_text(f_pkgFile);
   // 输入：点击「发布」开始检查。
@@ -381,7 +381,7 @@ test('SC-VP-11 已配置仓库回写后打包并上传', async function testRegi
  * 预期：1.2.0-beta.1 通过检查进入二次确认；1.3 检查不通过并指出 1.3，不改文件、不打包。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-12 预发布号合法而一节两段不合法', async function testPrereleaseLegalShortIllegal(t) {
+test('SC-12 预发布号合法而一节两段不合法', async function testPrereleaseLegalShortIllegal(t) {
   // 场景一：预发布号发行号合法。
   const f = await f_openPublish(t, { release: '1.2.0-beta.1' });
   const pkgBefore = f_text(f_pkgFile);
@@ -406,7 +406,7 @@ test('SC-VP-12 预发布号合法而一节两段不合法', async function testP
  * 预期：版本检查项不通过并说明 package.json 读不到，不进入二次确认，不打包。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-13 清单读不到时检查不通过', async function testMissingManifestBlocksPublish(t) {
+test('SC-13 清单读不到时检查不通过', async function testMissingManifestBlocksPublish(t) {
   const f = await f_openPublish(t);
   // 输入：package.json 不可读后点击「发布」。
   const remove = liteFs.t_inject({ path: f_pkgFile, code: 'ENOENT' });
@@ -428,7 +428,7 @@ test('SC-VP-13 清单读不到时检查不通过', async function testMissingMan
  * 预期：版本检查项不通过并说明缺少包名，不进入二次确认，文件内容不变。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-14 清单缺包名时检查不通过', async function testManifestNoNameBlocksPublish(t) {
+test('SC-14 清单缺包名时检查不通过', async function testManifestNoNameBlocksPublish(t) {
   const pkgText = JSON.stringify({ version: '1.2.2' }, null, 2) + '\n';
   const f = await f_openPublish(t, { pkgText, lock: false });
   // 输入：点击「发布」开始检查。
@@ -448,7 +448,7 @@ test('SC-VP-14 清单缺包名时检查不通过', async function testManifestNo
  * 预期：失败后版本号保留 1.2.3；重检通过且确认窗标明「已是 1.2.3，不改动」；重试打包成功并置为已发布。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-15 打包失败后重试成功', async function testPackFailureThenRetry(t) {
+test('SC-15 打包失败后重试成功', async function testPackFailureThenRetry(t) {
   const f = await f_openPublish(t);
   await f_check(f);
   const npm = mgr.command('npm');
@@ -483,7 +483,7 @@ test('SC-VP-15 打包失败后重试成功', async function testPackFailureThenR
  * 预期：确认窗与运行目录的产物名都是 scope-release-demo-1.2.3.tgz，包内包名与版本正确，置为已发布。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-16 scoped 包名产物文件名转换', async function testScopedArtifactName(t) {
+test('SC-16 scoped 包名产物文件名转换', async function testScopedArtifactName(t) {
   const f = await f_openPublish(t, { lock: false, pkgText: f_manifest('1.2.2', null).replace('"name": "release-demo"', '"name": "@scope/release-demo"') });
   await f_check(f);
   // 预期 1：确认窗显示转换后的产物文件名。
@@ -505,12 +505,14 @@ test('SC-VP-16 scoped 包名产物文件名转换', async function testScopedArt
 });
 
 /**
- * 场景：已配置仓库的项目回写打包成功但上传被仓库拒绝（明确失败，非结果不明）。
+ * 场景：已配置仓库的项目回写打包成功、版本计划置为已发布后，上传被仓库拒绝（明确失败，非结果不明）。
  * 输入：【文件】release-demo，版本 1.2.2，publishConfig.registry 指向模拟仓库；发行号 1.2.3。确认时 npm publish 返回非零与 E403。
- * 预期：发布失败并显示 npm 错误信息；打包恰好一次、不上传成功；版本计划保持未发布；已回写的 1.2.3 保留。
- * 单号：REQ-20261201-004
+ * 预期：发布失败并显示 npm 错误信息；打包恰好一次、上传未成功；版本计划保持已发布（REQ-20261201-010
+ * 人工确认口径：先置为已发布再上传 npm，npm 失败不回退已发布），主按钮显示「已发布」并提供只重发
+ * npm 的重试入口；已回写的 1.2.3 保留。
+ * 单号：REQ-20261201-004、REQ-20261201-010
  */
-test('SC-VP-17 带仓库上传失败保留回写', async function testRegistryUploadFailureKeepsWriteBack(t) {
+test('SC-17 带仓库上传失败保留回写与已发布', async function testRegistryUploadFailureKeepsWriteBack(t) {
   const f = await f_openPublish(t, { registry: f_registry });
   await f_check(f);
   const npm = mgr.command('npm');
@@ -519,13 +521,17 @@ test('SC-VP-17 带仓库上传失败保留回写', async function testRegistryUp
   // 输入：确认发布。
   await f.page.locator('#bldRelGo').click();
   await f_waitOutcome(f);
+  await f.page.locator('#bldPublishWrap').waitFor({ state: 'detached' });
   // 预期 1：失败反馈显示 npm 错误信息；打包一次、没有成功上传。
   assert.match(await f.page.locator('#buildView').innerText(), /E403/, '上传失败应显示 npm 的错误信息');
   assert.equal(f_calls('pack').length, 1, '上传失败前应已打包一次');
   assert.equal(f_calls('publish').length, 1, '失败来自一次实际的 npm publish 调用');
   assert.equal(f_runs(f).some(r => r.status === 'succeeded'), false, '上传失败不得记为发布成功');
-  // 预期 2：版本计划保持未发布，已回写的版本号保留。
-  assert.equal(f_versionRecord(f).release?.confirmedAt, undefined, '上传失败后版本计划保持未发布');
+  // 预期 2：REQ-20261201-010 口径——npm 失败不回退已发布：主按钮保持「已发布」，单独提供只重发 npm 的重试入口。
+  await expect(f.page.locator('[data-rel-publish]'), 'npm 失败不回退已发布：主按钮应显示已发布').toHaveText('已发布');
+  assert.equal(await f.page.locator('[data-rel-retry-publish]').count(), 1, 'npm 未完成时应提供只重新上传 npm 的重试入口');
+  assert.ok(f_versionRecord(f).release?.confirmedAt, 'npm 上传失败后版本计划保持已发布（确认落账不回退）');
+  // 预期 3：已回写的版本号保留。
   assert.equal(JSON.parse(f_text(f_pkgFile)).version, '1.2.3', '上传失败时 package.json 应保留回写的发行号');
   assert.equal(JSON.parse(f_text(f_lockFile)).version, '1.2.3', '上传失败时 package-lock.json 应保留回写的发行号');
 });
@@ -536,7 +542,7 @@ test('SC-VP-17 带仓库上传失败保留回写', async function testRegistryUp
  * 预期：弹窗关闭，不改版本文件、不执行 npm pack，版本计划保持未发布。
  * 单号：REQ-20261201-004
  */
-test('SC-VP-18 遮罩关闭取消不改文件', async function testMaskCloseCancels(t) {
+test('SC-18 遮罩关闭取消不改文件', async function testMaskCloseCancels(t) {
   const f = await f_openPublish(t);
   const pkgBefore = f_text(f_pkgFile), lockBefore = f_text(f_lockFile);
   // 输入：检查通过后点遮罩空白处（避开中央弹窗）。
