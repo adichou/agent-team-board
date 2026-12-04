@@ -34,6 +34,26 @@ function f_execute(root, args, file) {
   });
 }
 
+// 私有：解析一个引用块（JSON 对象、项目内相对路径、解析到唯一具名测试）；不合法时抛错，错误信息
+// 带块序号。解析成功返回 { file（项目根相对路径）, filename（绝对路径）, method, caseName }。
+function f_resolveBlock(root, block, index) {
+  const where = `引用块 ${index + 1}：`;
+  let ref;
+  try {
+    ref = JSON.parse(block[1]);
+  } catch { throw new Error(`${where}引用 JSON 无法解析`); }
+  if (!ref || typeof ref !== 'object' || Array.isArray(ref)) throw new Error(`${where}引用 JSON 必须是对象`);
+  try {
+    if (typeof ref.path === 'string' && path.isAbsolute(ref.path)) throw new Error('测试文件必须使用项目内相对路径');
+    const resolved = i_resolveCaseRef({ root, path: ref.path, method: ref.method, lang: 'js' });
+    if (!resolved.ok) throw new Error(resolved.error);
+    if (!resolved.runnable || !resolved.caseName) throw new Error('方法不是具名测试用例，必须使用具名 test()/it() 回调');
+    const filename = path.resolve(root, ref.path);
+    if (!fs.realpathSync(filename).startsWith(fs.realpathSync(root) + path.sep)) throw new Error('测试文件真实路径越出项目根');
+    return { file: ref.path, filename, method: ref.method, caseName: resolved.caseName };
+  } catch (error) { throw new Error(`${where}${error.message}`); }
+}
+
 // 私有：每个引用必须解析到唯一具名测试，收集所有错误后一次反馈。existingRaw 为领取时已有的
 // 引用块原文（REQ-20261125-004 SPEC-05）：全部引用块照旧解析（解析不了的照旧拒绝），但只有
 // 本轮新登记的引用块进入 lint 与执行集合——领取时已有的用例不执行、不 lint。
@@ -41,18 +61,11 @@ function f_references(root, blocks, existingRaw = new Set()) {
   const files = new Map(), errors = [];
   blocks.forEach((block, index) => {
     try {
-      const ref = JSON.parse(block[1]);
-      if (!ref || typeof ref !== 'object' || Array.isArray(ref)) throw new Error('引用 JSON 必须是对象');
-      if (typeof ref.path === 'string' && path.isAbsolute(ref.path)) throw new Error('测试文件必须使用项目内相对路径');
-      const resolved = i_resolveCaseRef({ root, path: ref.path, method: ref.method, lang: 'js' });
-      if (!resolved.ok) throw new Error(resolved.error);
-      if (!resolved.runnable || !resolved.caseName) throw new Error('方法不是具名测试用例，必须使用具名 test()/it() 回调');
-      const filename = path.resolve(root, ref.path);
-      if (!fs.realpathSync(filename).startsWith(fs.realpathSync(root) + path.sep)) throw new Error('测试文件真实路径越出项目根');
+      const ref = f_resolveBlock(root, block, index);
       if (existingRaw.has(block[1])) return; // 领取时已有的登记：只解析不核验
-      if (!files.has(filename)) files.set(filename, new Set());
-      files.get(filename).add(resolved.caseName);
-    } catch (error) { errors.push(`引用块 ${index + 1}：${error.message}`); }
+      if (!files.has(ref.filename)) files.set(ref.filename, new Set());
+      files.get(ref.filename).add(ref.caseName);
+    } catch (error) { errors.push(error.message); }
   });
   if (errors.length) throw new Error(`测试引用核验未通过：\n${errors.join('\n')}`);
   return files;
@@ -80,10 +93,9 @@ async function f_lint(root, files) {
   if (result.code !== 0 || result.stderr.trim()) throw new Error(`无法核验：ESLint 退出码 ${result.code}；${result.stderr} ${result.stdout.slice(-2000)}`);
 }
 
-// 私有：按 TAP 顶层用例及其诊断判定真实断言红灯，文件失败、取消和指令标记不得充数。
-function f_checkRed(result, file, names) {
-  if (result.stderr.trim() || ![0, 1].includes(result.code)) throw new Error(`无法核验 ${file}：执行异常（退出码 ${result.code}）${result.stderr} ${result.stdout.slice(-2000)}`);
-  const lines = result.stdout.split('\n');
+// 私有：TAP 输出里的顶层用例行——状态、还原转义后的用例名、到下一行用例之前的诊断文本。
+function f_tapRows(stdout) {
+  const lines = stdout.split('\n');
   const rows = [];
   for (let index = 0; index < lines.length; index++) {
     const match = /^(ok|not ok) \d+ - (.*)$/.exec(lines[index]);
@@ -93,6 +105,13 @@ function f_checkRed(result, file, names) {
     while (end < lines.length && !/^(?:ok|not ok) \d+ - /.test(lines[end])) end++;
     rows.push({ status: match[1], name, diagnostic: lines.slice(index + 1, end).join('\n') });
   }
+  return rows;
+}
+
+// 私有：按 TAP 顶层用例及其诊断判定真实断言红灯，文件失败、取消和指令标记不得充数。
+function f_checkRed(result, file, names) {
+  if (result.stderr.trim() || ![0, 1].includes(result.code)) throw new Error(`无法核验 ${file}：执行异常（退出码 ${result.code}）${result.stderr} ${result.stdout.slice(-2000)}`);
+  const rows = f_tapRows(result.stdout);
   for (const name of names) {
     const matches = rows.filter(row => row.name === name || row.name.startsWith(`${name} # `));
     if (matches.length !== 1) throw new Error(`无法核验 ${file}：用例「${name}」未唯一执行或名称未匹配`);
@@ -144,4 +163,85 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
   // REQ-20261124-007：把本轮实际执行的用例数与预期红灯数随核验结论返回，由调用方随运行账本
   // 落盘（基本信息「AI 开发前的用例执行情况」的数据源）；门槛语义不变——登记的用例必须全部红灯。
   return { analysisTests: { executed: total, expectedRed: total } };
+}
+
+// ---------- AI 测试回执核验（REQ-20260908-024）：只核验本轮新登记的用例，绿红都算执行过 ----------
+
+// 私有：条目用例文档（test-cases.md，存量名 testcase.md）与其中全部 code-ref-js 引用块。
+function f_caseBlocks(itemDir) {
+  const casesFile = ['test-cases.md', 'testcase.md'].map(name => path.join(itemDir, name)).find(file => fs.existsSync(file));
+  const text = casesFile ? fs.readFileSync(casesFile, 'utf8') : '';
+  return { casesFile, text, blocks: [...text.matchAll(/```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g)] };
+}
+
+// 内部：包内协作——AI 测试回执（atb test done）解析本轮新登记的用例引用。口径与分析回执核验一致：
+// 领取时已有的引用块（原文与领取时记录逐字一致）只解析不核验；本轮新登记的引用块逐条解析到唯一
+// 具名用例，解析不了的一并报出。返回 { cases: [{ file, method, name }]（按登记顺序）, files（去重的
+// 绝对路径）, existing（解析通过的已有登记条数）}。
+export function i_resolveQaRefs({ root, itemDir, existingRefs = [] }) {
+  const { blocks } = f_caseBlocks(itemDir);
+  const existingRaw = new Set(Array.isArray(existingRefs) ? existingRefs.filter(item => typeof item === 'string') : []);
+  const cases = [], files = new Set(), errors = [];
+  let existing = 0;
+  blocks.forEach((block, index) => {
+    try {
+      const ref = f_resolveBlock(root, block, index);
+      if (existingRaw.has(block[1])) { existing++; return; } // 领取时已有的登记：只解析不核验
+      cases.push({ file: ref.file, method: ref.method, name: ref.caseName });
+      files.add(ref.filename);
+    } catch (error) { errors.push(error.message); }
+  });
+  if (errors.length) throw new Error(`测试引用核验未通过：\n${errors.join('\n')}`);
+  return { cases, files: [...files], existing };
+}
+
+// 私有：从红灯用例的诊断里取出失败信息（error 块的正文；取不到时退回整段诊断），截断到 600 字。
+function f_failureMessage(diagnostic) {
+  const block = /error: [|>][-]?\r?\n([\s\S]*?)(?=\n[ \t]*code:|\n[ \t]*\.\.\.|$)/.exec(diagnostic);
+  const text = (block ? block[1] : diagnostic).split('\n').map(line => line.trim()).filter(Boolean).join('\n');
+  return text ? text.slice(0, 600) : null;
+}
+
+// 私有：一次 node --test 的结果按用例名逐条判定——绿灯记 pass；红灯必须是有效断言红灯才记 fail；
+// 未执行、名称不匹配、被跳过 / 待办、取消、挂起、模块加载失败都抛错（不算执行过，done 被拒）。
+function f_qaOutcome(result, file, names) {
+  if (result.stderr.trim() || ![0, 1].includes(result.code)) throw new Error(`无法核验 ${file}：执行异常（退出码 ${result.code}）${result.stderr} ${result.stdout.slice(-2000)}`);
+  const rows = f_tapRows(result.stdout);
+  const outcome = new Map();
+  let red = 0;
+  for (const name of names) {
+    const matches = rows.filter(row => row.name === name || row.name.startsWith(`${name} # `));
+    if (matches.length !== 1) throw new Error(`无法核验 ${file}：用例「${name}」未唯一执行或名称未匹配（新用例必须真实执行过）`);
+    const row = matches[0];
+    if (/ # (?:SKIP|TODO)\b/.test(row.name)) throw new Error(`${file}：用例「${name}」被跳过或标记待办，不算执行过`);
+    if (row.status === 'ok') { outcome.set(name, { result: 'pass', detail: null }); continue; }
+    if (!/code: ['"]?ERR_ASSERTION\b/.test(row.diagnostic) || /failureType:.*(?:cancel|timeout)/i.test(row.diagnostic)) {
+      throw new Error(`无法核验 ${file}：用例「${name}」执行失败但不是有效断言红灯（可能取消、挂起或模块加载失败）`);
+    }
+    red++;
+    outcome.set(name, { result: 'fail', detail: f_failureMessage(row.diagnostic) });
+  }
+  if (result.code !== (red ? 1 : 0)) throw new Error(`无法核验 ${file}：执行结果与退出码不一致（红灯 ${red} 条，退出码 ${result.code}）`);
+  return outcome;
+}
+
+// 内部：包内协作——AI 测试回执对新登记用例的 lint 与真实执行。refs 为 i_resolveQaRefs 的结果：先对引用
+// 文件真实执行 ESLint（0 错误 0 警告），再按登记用 --test-name-pattern 真实执行并收集 TAP。
+// 与分析回执核验只差一处门槛：绿灯红灯都算执行过、如实记录，红灯不是核验失败（QA 找到的问题）。
+// 返回 { cases: [{ file, method, name, result: 'pass'|'fail', detail }] }，按登记顺序。
+export async function i_verifyQaTests({ root, refs }) {
+  await f_lint(root, new Map(refs.files.map(file => [file, new Set()])));
+  // 同一文件里的新用例合并成一次执行（与分析核验的分组方式一致）
+  const grouped = new Map();
+  for (const entry of refs.cases) {
+    if (!grouped.has(entry.file)) grouped.set(entry.file, new Set());
+    grouped.get(entry.file).add(entry.name);
+  }
+  const outcomeByFile = new Map();
+  for (const [file, names] of grouped) {
+    const pattern = `^(?:${[...names].map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`;
+    const result = await f_execute(root, ['--test', '--test-name-pattern', pattern, file], file);
+    outcomeByFile.set(file, f_qaOutcome(result, file, names));
+  }
+  return { cases: refs.cases.map(entry => ({ ...entry, ...outcomeByFile.get(entry.file).get(entry.name) })) };
 }

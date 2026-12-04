@@ -214,6 +214,7 @@ function f_buildViewSnapshot(components) {
     batchMode: state.batch.mode,
     batchPane: state.batch.pane,
     refinePane: state.refine.pane,
+    testPane: state.test.pane, // REQ-20260908-024：AI 测试面板二级页签记忆
     // REQ-20260910-003：全局总览筛选档（状态 / 类型）随快照恢复
     // BUG-20260910-004：面板内独立搜索词一并入快照（面板为临时层，刷新后不自动打开，重开恢复词与档位）
     globalStatus: state.global.statusFilter,
@@ -402,9 +403,10 @@ function f_createBoardInteractionActions(components) {
       syncSearchClearBtn(); // REQ-20260910-009：恢复关键词后清除按钮同步可见
     }
     // REQ-20260911-010：批量 Commit 面板已回退——batchMode 不再接受 'commit'（存量快照静默忽略）
-    if (['refine', 'develop', 'codex', 'summary', 'translate'].includes(snap.batchMode)) state.batch.mode = snap.batchMode; // codex 为存量深链保留；summary 为 REQ-20260921-008 AI 总结；translate 为 REQ-20260921-012 AI 翻译
+    if (['refine', 'develop', 'codex', 'summary', 'translate', 'test'].includes(snap.batchMode)) state.batch.mode = snap.batchMode; // codex 为存量深链保留；summary 为 REQ-20260921-008 AI 总结；translate 为 REQ-20260921-012 AI 翻译；test 为 REQ-20260908-024 AI 测试
     if (TASK_PANES.some((p) => p.key === snap.batchPane)) state.batch.pane = snap.batchPane;
     if (TASK_PANES.some((p) => p.key === snap.refinePane)) state.refine.pane = snap.refinePane;
+    if (TASK_PANES.some((p) => p.key === snap.testPane)) state.test.pane = snap.testPane;
     // REQ-20260910-003：全局总览筛选档恢复（非法值回落「全部」）
     if (window.ATBActions.tasks.GLOBAL_STATUS_FILTERS.some((f) => f.key === snap.globalStatus)) state.global.statusFilter = snap.globalStatus;
     if (window.ATBActions.tasks.GLOBAL_KIND_FILTERS.some((f) => f.key === snap.globalKind)) state.global.kindFilter = snap.globalKind;

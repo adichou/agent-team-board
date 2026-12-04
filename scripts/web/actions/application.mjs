@@ -168,6 +168,8 @@ function f_createApplicationActions(ports) {
       refreshRefine: (...args) => appActions().refreshRefine(...args),
       refreshSummary: (...args) => appActions().refreshSummary(...args),
       refreshTranslate: (...args) => appActions().refreshTranslate(...args),
+      refreshTest: (...args) => appActions().refreshTest(...args), // REQ-20260908-024：AI 测试面板数据刷新
+      gotoRuns: (...args) => appActions().gotoRuns(...args), // REQ-20260908-024：待测试档「AI 测试」入口跳转
       renderGlobalView
     });
   }

@@ -1102,6 +1102,51 @@ export function i_resumeItemToPlanned(dataDir, id, { by, note = '' } = {}) {
   return st;
 }
 
+// REQ-20260908-024 AI 测试红灯退回已计划的系统专用通路：in-progress（已上报待测试）→ planned。
+// AI 测试 loop 的新用例里有红灯（QA 找到问题）且已合回来源分支后，由系统调用——与
+// i_resumeItemToPlanned 同一种做法：不经通用 setStatus 的 Agent 入口，Agent 仍不能把条目置为已计划
+// （atb status <ID> planned 的守卫拦截不变）。前置：条目必须是「待测试」（in-progress 且带上报标记）；
+// 待人工决策中、带未作答分析确认记录时拒绝（与人工退回已计划同口径，不得借退回绕过决策闭环）。
+// 清理与人工退回同口径：owner 清空、完成标记与测试报告标记清除、认领锁删除、手工实施占用释放、
+// history 留痕（by 记调用方给定的 system）。
+export function i_returnReportedItemToPlanned(dataDir, id, { by = 'system', note = '' } = {}) {
+  const { dir } = i_resolveItemDir(dataDir, id);
+  const st = i_readStatus(dir);
+  if (st.status !== 'in-progress' || !st.agentCompletedAt) {
+    throw new i_AtbError(`${id} 不是待测试的条目（当前 ${st.status || '未知'}），不能按 AI 测试结果退回已计划`);
+  }
+  const hold = i_activeHoldOf(dataDir, id);
+  if (hold) {
+    const n = i_unansweredCount(hold);
+    throw new i_AtbError(
+      `${id} 待人工决策中（${n} 项未答，${hold.declaredBy || 'worker'} 声明）：` +
+      '请先在 Status Board「待人工确认」补齐决策并复工，不得借 AI 测试退回绕过决策闭环'
+    );
+  }
+  const confirmRec = i_confirmOf(dataDir, id);
+  if (confirmRec && confirmRec.kind === 'analyze' && confirmRec.state === 'waiting') {
+    throw new i_AtbError(
+      `${id} 有未作答的分析确认记录（待人工确认分析）：` +
+      '请先在 Status Board「待人工确认」作答并确认继续，或作废该记录，再退回已计划'
+    );
+  }
+  const cancelledConfirm = f_cancelCommitConfirmOnReturn(dataDir, id, by);
+  const from = st.status;
+  const now = new Date().toISOString();
+  st.status = 'planned';
+  st.owner = null;
+  st.agentCompletedAt = null;
+  st.lastReport = null;
+  st.updatedAt = now;
+  f_pushHistory(st, from, 'planned', by, note || 'AI 测试发现红灯用例，系统退回已计划');
+  i_writeStatus(dir, st);
+  i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
+  f_releaseImplLockForManual(dataDir, id);
+  i_closeAnalysisConfirmOnPlan(dataDir, id, { by });
+  i_resumeAfterConfirmCancel(dataDir, cancelledConfirm);
+  return st;
+}
+
 // REQ-20261125-005 交回分析专用通路：开发中 → 已接受。开发子代理怀疑已确认的用例本身
 // 写错时退回本单重新分析——系统自动：停放工作区（调用方在 worktree 层完成）、释放认领锁
 // 与实施占用、条目退回「已接受」、完善状态置「未完善」重新排进分析队列。与

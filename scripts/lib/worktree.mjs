@@ -1252,13 +1252,19 @@ function f_targetCheckout(root, target) {
 // { status:'failed', reason, errorFull } 返回，工作区原样保留并记为「合回失败」；
 // dev 与看板目录里的文件不变。重试只补做没完成的步骤（dev 没进过的提交不重复）。
 // 返回 { status:'committed'|'failed', commits, reason, errorFull, conflictFiles, worktreeState }。
+// testOnly + allowRedCaseNames（REQ-20260908-024 AI 测试收口，二者配套使用）：只增用例的 AI 测试把
+// QA 找到的红灯用例按测试先行口径合回来源分支。testOnly 为「只增用例收口」——合回前验证放行
+// allowRedCaseNames 清单内用例的红灯（lint 与其余用例照旧），并且不做合回后复验、代码检视与收口报告
+// 留痕（那些是开发收口的动作，红灯用例在合回后必然复验失败；AI 测试的逐条绿红结果随运行账本落盘）。
+// 缺省（testOnly=false、清单为空）时各步判定与原先逐字一致。
 export function i_mergeBack(options) {
   return f_withCloseoutLock(options.dataDir, options.itemId, () => f_mergeBack(options));
 }
 
 // 私有：按验证、快进、复验的顺序执行并记录收口。
-function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
+function f_mergeBack({ dataDir, projectRoot, itemId, run = null, testOnly = false, allowRedCaseNames = [] }) {
   const root = path.resolve(projectRoot);
+  const redNames = testOnly && Array.isArray(allowRedCaseNames) ? allowRedCaseNames : [];
   const rec = i_readWorktree(dataDir, itemId);
   const f_fail = (reason, errorFull = null, conflictFiles = []) => {
     if (rec) {
@@ -1331,11 +1337,11 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
           if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
           continue;
         }
-        const error = i_closeoutFailure(before);
+        const error = i_closeoutFailure(before, Infinity, { allowRedCaseNames: redNames });
         verification = { itemRel, logDir, before, development };
         if (error) {
           const reason = `合回前验证失败：${error}`;
-          i_writeCloseoutReport(itemDir, { ...verification, error: reason });
+          if (!testOnly) i_writeCloseoutReport(itemDir, { ...verification, error: reason });
           const prefix = '合回前验证失败：';
           const summary = prefix + i_closeoutFailure(before, REASON_MAX_CHARS - prefix.length);
           return f_fail(f_clip(summary, REASON_MAX_CHARS), reason);
@@ -1344,7 +1350,7 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       if (f_gitOk(root, ['rev-parse', ref], '核对验证期间目标分支').trim() === targetTip) break;
       if (attempt === 2) return f_fail(`目标分支 ${target} 持续前进，未使用旧验证结果合回；请重试`);
     }
-    if (verification) i_writeCloseoutReport(itemDir, verification);
+    if (verification && !testOnly) i_writeCloseoutReport(itemDir, verification);
     // REQ-20261201-003：分支最前面从 dev 起连续的系统条目文档提交（上报前规格映射核对所留）原样
     // 保留——它们本身就是合规的 doc 组提交；只整理其后的草稿 / 现场保存提交与未提交改动。
     const keptDocCommits = f_keptItemDocCommits(rec.path, targetTip, itemRel, `doc: ${title} ${itemId}`);
@@ -1432,7 +1438,7 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       ? [...keptDocCommits.map((c) => ({ hash: c.hash, subject: c.subject })), ...commits]
       : [];
     if (verification) verification.installRequired = f_dependenciesChanged(root, targetTip, mergedTip);
-    rec.cleanup = { target, mergedTip, workTip, commits: landedCommits, files, ...(verification ? { verification } : {}) };
+    rec.cleanup = { target, mergedTip, workTip, commits: landedCommits, files, ...(verification && !testOnly ? { verification } : {}) };
     rec.state = 'cleanup-pending';
     rec.reason = '已合回，清理待处理';
     f_saveWorktree(dataDir, rec);

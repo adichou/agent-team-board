@@ -239,15 +239,24 @@ function f_caseSummary(failures, limit) {
 }
 
 // 内部：短原因优先保留用例，完整原因另附标准错误输出。
-export function i_closeoutFailure(entries, limit = Infinity) {
+// allowRedCaseNames（REQ-20260908-024 AI 测试收口）：允许以红灯合回的用例名——这些用例的红灯是 QA 找到的
+// 问题、按测试先行口径随合回进入来源分支，不算合回前验证失败；其余用例红灯、lint 失败、命令异常照旧拦下。
+// 缺省空清单时判定与原先逐字一致。
+export function i_closeoutFailure(entries, limit = Infinity, { allowRedCaseNames = [] } = {}) {
+  const allowed = new Set(allowRedCaseNames);
+  const f_unescape = (name) => name.replace(/\\([\\#])/g, '$1');
   const failed = entries.filter(entry => entry.exitCode !== 0);
   if (!failed.length) return null;
-  const failures = failed.flatMap(f_tapFailures);
+  const failures = failed.flatMap(f_tapFailures).filter(({ name }) => !allowed.has(f_unescape(name)));
   if (failures.length) {
     const summary = f_caseSummary(failures, limit);
     const extra = failed.map(entry => entry.stderr.trim()).filter(Boolean).join('\n');
     return limit === Infinity && extra ? `${summary}\n附：${extra}` : summary;
   }
+  // 失败的测试命令里只有允许红灯的用例才算放行；lint 或非测试命令失败、或失败形态里找不到这些用例，照旧报失败
+  const tolerated = allowed.size > 0 && failed.every(entry => entry.command === 'node' && entry.args.includes('--test')
+    && f_tapFailures(entry).some(({ name }) => allowed.has(f_unescape(name))));
+  if (tolerated) return null;
   const [first] = failed;
   return [first.error, first.stderr.trim(), first.stdout.trim(), `退出码 ${first.exitCode ?? '无'}`].find(Boolean);
 }

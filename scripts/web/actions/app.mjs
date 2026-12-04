@@ -83,6 +83,14 @@ function f_createState() {
           data: null, // /api/refine/current + candidates 快照
           sig: '', // 渲染签名（轮询剪枝）
       },
+      // REQ-20260908-024 AI 测试 loop 面板：二级页签记忆、/api/test/current 快照、渲染签名与读取失败原因
+      //（error 非空且 data 为空 = 首次读取失败；data 非空时保留上一次结果并提示刷新失败）
+      test: {
+          pane: 'overview',
+          data: null,
+          sig: '',
+          error: null,
+      },
       summary: {
           data: null, // /api/build/docs-summary/current 快照 { run, docsFlow }
           sig: '', // 渲染签名（轮询剪枝）
@@ -366,6 +374,11 @@ function f_createAppActions(components) {
       if (state.batch.mode === 'cron') {
         return;
       }
+      // REQ-20260908-024 AI 测试面板走独立数据源（/api/test/current）
+      if (state.batch.mode === 'test') {
+        await refreshTest();
+        return;
+      }
       // 批量开发（develop；旧 'zcode' 入口已归一；REQ-20260911-010：'commit' 面板已回退）
       state.batch.mode = 'develop';
       // 委托 action：当前轮收敛（签名变化才重绘）；确认区随轮询刷新（独立于批次签名）
@@ -391,6 +404,12 @@ function f_createAppActions(components) {
     catch (e) {
       toast(e.message, true);
     }
+  }
+  async function refreshTest() {
+    // REQ-20260908-024：收敛与读取失败处理都委托 action（失败不抛、不弹错误刷屏：原因进面板状态）；
+    // 确认区随轮询刷新（独立签名）
+    await window.ATBActions.tasks.refreshTestData(taskComponents());
+    await refreshConfirms();
   }
   async function refreshSummary() {
     try {
@@ -1399,6 +1418,24 @@ function f_createAppActions(components) {
     const stats = { done: counts.reported ?? 0, abnormal, active: rec ? 1 : 0, remaining: terminal ? 0 : counts.remaining ?? 0, total: counts.total ?? 0, extra: extraParts.length ? ` · ${extraParts.join(' · ')}` : '' };
     return { b, counts, rec, nextCandidates, terminal, batchDone, abnormal, extraParts, nextDisabled, nextTitle, currentLabel, stats };
   }
+  // REQ-20260908-024 AI 测试启动区（未运行）的派生口径：待测试队列预览（最旧优先，最多列 3 个编号）。
+  function testStartModel(data = state.test.data) {
+    const queue = (data?.queue || []).slice();
+    return { queue, previewIds: queue.slice(0, 3).map((x) => x.id), overflow: queue.length > 3 ? `等 ${queue.length} 项` : '' };
+  }
+  // REQ-20260908-024 AI 测试运行面板的派生口径：本轮阶段（已终止 / 取空结束 / 合回待补做 / 等待调度领取）、
+  // 计数（可领 / 已处理 / 异常 / 处理中 / 新用例绿红）与当前条目的阶段说明文字（HTML 归 View）。
+  function testPanelModel(data = state.test.data) {
+    const b = data.batch;
+    const rec = data.current;
+    const parts = window.ATBActions.tasks.testCountsParts(data.counts);
+    const aborted = b.aborted === true || b.status === 'aborted';
+    const finished = b.status === 'finished';
+    const merging = b.status === 'merging';
+    const waitingDispatch = b.status === 'running' && !rec;
+    const currentLabel = rec ? '' : (aborted ? '任务已终止' : finished ? '本轮已结束' : merging ? '等待合回补做' : waitingDispatch ? '已开始一轮：等待调度会话领取' : '—');
+    return { b, rec, aborted, finished, merging, waitingDispatch, terminal: aborted || finished, currentLabel, ...parts };
+  }
   function globalTasksModel(projects, g, q) {
     const filtered = projects.map((p) => ({
       ...p,
@@ -1467,6 +1504,7 @@ function f_createAppActions(components) {
   function laneQuickModel(lane = state.reqFilter) {
     const refineCands = (state.board?.items || []).filter((it) => it.status === 'accepted' && it.refineState !== 'refined');
     const devCands = window.ATBActions.items.plannedQueue({ state });
+    const testCands = (state.board?.items || []).filter((it) => window.ATBActions.board.laneOf(it) === 'confirming');
     const conf = lane === 'accepted'
       ? {
         label: '▶ AI 分析',
@@ -1483,7 +1521,16 @@ function f_createAppActions(components) {
             ? '点击即创建 AI 开发任务并复制主调度提示词（不跳转任务页）：范围为已计划队列（最旧优先），与勾选无关'
             : '暂无已计划候选：请先在看板接受条目并「移入计划」',
         }
-        : null;
+        // REQ-20260908-024：待测试档的「AI 测试」入口——只跳转到任务页的 AI 测试分区（不就地开一轮）
+        : lane === 'confirming'
+          ? {
+            label: '▶ AI 测试',
+            ok: testCands.length > 0,
+            title: testCands.length > 0
+              ? '点击跳到任务页「AI 测试」分区：AI 测试给待测试条目只补用例，与勾选无关'
+              : '暂无待测试条目：条目开发上报后进入待测试队列',
+          }
+          : null;
     return conf;
   }
   function holdCardModel(h) {
@@ -1589,7 +1636,7 @@ function f_createAppActions(components) {
   function selectTaskPane(scope, pane) {
     if (!TASK_PANES.some((p) => p.key === pane))
       pane = 'overview';
-    const store = scope === 'refine' ? state.refine : state.batch;
+    const store = scope === 'refine' ? state.refine : (scope === 'test' ? state.test : state.batch);
     store.pane = pane;
     window.ATBActions.board.saveViewSnapshot({ state });
     return pane;
@@ -2154,6 +2201,7 @@ function f_createAppActions(components) {
     refreshRefine,
     refreshSummary,
     refreshTranslate,
+    refreshTest,
     refreshCodex,
     openRunDetail,
     switchRunLog,
@@ -2224,6 +2272,8 @@ function f_createAppActions(components) {
     codexCurrentModel,
     refinePanelModel,
     developPanelModel,
+    testStartModel,
+    testPanelModel,
     globalTasksModel,
     confirmScopeModel,
     pruneImplSelection,

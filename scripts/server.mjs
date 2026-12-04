@@ -34,6 +34,8 @@ import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, 
 import { i_assertBetaRebuildable, i_assertPlanVersion, i_betaView, i_completeBeta, i_createBetaAdapter, i_fixBetaCapabilities, i_planVersionOf, i_recoverBeta, i_runBetaPush, i_runStorefront, i_storefrontView, i_syncWhatsNewFromChangelog } from './lib/beta-flow.mjs';
 import { i_layoutState, i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
 import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_resetRefineLoop, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
+// REQ-20260908-024 AI 测试 loop（待测试条目只补用例）：开一轮的准入、终止、核对、提示词、队列与运行记录
+import { i_abortTestLoop, i_checkTestLoop, i_listTestLoopRuns, i_startTestRound, i_testLoopPrompt, i_testQueueView } from './lib/test-store.mjs';
 import { i_createSummaryRun, i_finishSummaryRun, i_getSummaryRun, i_latestSummaryRun, i_summaryBrief, i_summaryMarksForVer, i_summaryRunView, i_unfinishedSummaryRuns } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
 import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latestTranslateRun, i_translateBrief, i_translateMarksForVer, i_translateRunView, i_unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
@@ -3137,6 +3139,83 @@ async function f_handleApi(req, res, u, pathname) {
     const offset = Math.max(0, Number(u.searchParams.get('offset') || 0) || 0);
     const limit = Math.min(100, Math.max(1, Number(u.searchParams.get('limit') || 20) || 20));
     const r = i_listRefineLoopRuns(dataDir, { offset, limit });
+    return f_sendJson(res, 200, { ...r });
+  }
+
+  // ---------- AI 测试（REQ-20260908-024）：第三套实时 loop——Agent 以 QA 身份给待测试条目只补用例 ----------
+  // 待测试 = status 为 in-progress 且已上报（agentCompletedAt）；领取与回执走 atb test next / done / fail / release，
+  // 这里只有面板需要的五个接口（开一轮、终止本轮、调度提示词、当前轮、运行记录）。不进状态机、不占实施互斥。
+
+  if (req.method === 'POST' && pathname === '/api/test/create') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    void body; // loop 无需创建参数——遗留参数忽略
+    // 规格 8：队列已空 → 「当前没有待测试条目」；本轮仍在进行 → 「已有进行中的任务：同一时间只有一轮执行」。
+    // 两种情况都不改本轮状态（先拦截、后重置，与 /api/refine/create 同位置同顺序）
+    i_startTestRound(dataDir);
+    return f_sendJson(res, 200, {
+      ok: true,
+      created: true,
+      mode: 'subagent',
+      agent: 'subagent',
+      counts: { candidates: i_checkTestLoop(dataDir).counts.remaining },
+      prompt: i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot: root })),
+    });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/test/abort') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const r = i_abortTestLoop(dataDir);
+    return f_sendJson(res, 200, r);
+  }
+
+  if (req.method === 'GET' && pathname === '/api/test/prompt') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    // 提示词实时生成（领取即开一轮，无批次账本可读）
+    return f_sendJson(res, 200, { prompt: i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot: root })) });
+  }
+
+  if (req.method === 'GET' && pathname === '/api/test/current') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    // loop 视图：运行状态由运行账本、本轮状态与条目状态推导。尚未开始、或本轮已结束 / 已终止且没有任何
+    // 运行记录时回 batch: null（面板呈现启动区 = 未运行）
+    const check = i_checkTestLoop(dataDir);
+    const records = i_listTestLoopRuns(dataDir, { offset: 0, limit: 5 });
+    const { queue, skipped } = i_testQueueView(dataDir);
+    const counts = { ...check.counts, active: check.current ? 1 : 0 };
+    const idlePanel = !check.current && records.total === 0 && !['running', 'merging'].includes(check.status);
+    if (idlePanel) return f_sendJson(res, 200, { batch: null, stats: { candidates: counts.remaining, total: counts.total }, queue, skipped });
+    const aborted = check.status === 'aborted';
+    return f_sendJson(res, 200, {
+      batch: {
+        mode: 'subagent',
+        status: check.status,
+        pauseRequested: false, // 单飞 loop 没有暂停（终止后可再开始）
+        createdAt: check.startedAt || (records.records.length ? records.records[records.records.length - 1].at : null),
+        lastActivityAt: records.records.length ? records.records[0].at : null,
+        abortRequested: aborted,
+        aborted,
+        prompt: i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot: root })),
+        startedAt: check.startedAt,
+        finishedAt: check.finishedAt,
+      },
+      current: check.current,
+      counts,
+      records: records.records,
+      recordsTotal: records.total,
+      queue,
+      skipped,
+      nextAction: check.nextAction,
+      notice: check.notice ?? null,
+      stats: { candidates: counts.remaining, total: counts.total },
+    });
+  }
+
+  if (req.method === 'GET' && pathname === '/api/test/records') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const offset = Math.max(0, Number(u.searchParams.get('offset') || 0) || 0);
+    const limit = Math.min(100, Math.max(1, Number(u.searchParams.get('limit') || 20) || 20));
+    const r = i_listTestLoopRuns(dataDir, { offset, limit });
     return f_sendJson(res, 200, { ...r });
   }
 

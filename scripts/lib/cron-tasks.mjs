@@ -23,6 +23,8 @@ import { i_commitItemCreation } from './git-flow.mjs';
 import { i_readHolds } from './hold-states.mjs';
 import { i_readConfirms } from './confirm-states.mjs';
 import { i_retryDeferredMergeBack } from './manual-closeout.mjs';
+// REQ-20260908-024：AI 测试回执在定时测试运行中延后的合回，与手工开发的延后合回走同一个空闲补做入口
+import { i_retryDeferredTestMerge } from './test-store.mjs';
 
 // 账本保留上限（SPEC-03，2026-11-25 人工确认）：runs 最近 50 条、deferrals 最近 100 条，
 // 按项目计（每个项目各一个账本文件，文件内所有任务共用）；超限裁最旧、运行中的记录不裁。
@@ -461,6 +463,23 @@ function f_scanDeferredMergeBacks(dataDir) {
   return items;
 }
 
+// 私有：扫描合回被延后的 AI 测试运行（REQ-20260908-024：新用例已核验通过、merge.status=deferred）。
+function f_scanDeferredTestRuns(dataDir) {
+  const runsDir = path.join(dataDir, 'runtime', 'test', 'runs');
+  let names = [];
+  try {
+    names = fs.readdirSync(runsDir);
+  } catch {
+    return []; // 没有 AI 测试运行账本：没有延后合回
+  }
+  const runIds = [];
+  for (const name of names) {
+    const rec = f_readJson(path.join(runsDir, name, 'run.json'));
+    if (rec && rec.phase === 'done' && rec.merge && rec.merge.status === 'deferred') runIds.push(rec.runId);
+  }
+  return runIds;
+}
+
 // 私有：对全部待补做条目执行补做（不抛错：单条失败留痕后继续其余条目，下个空闲检查点重试）
 function f_catchUpMergeBacks({ projectRoot, dataDir }) {
   for (const entry of f_scanDeferredMergeBacks(dataDir)) {
@@ -471,6 +490,19 @@ function f_catchUpMergeBacks({ projectRoot, dataDir }) {
       i_retryDeferredMergeBack({ dataDir, projectRoot, itemId: entry.itemId });
     } catch (e) {
       console.warn(`延后合回补做失败（${entry.itemId}，下个空闲检查点重试）：`, e && e.message ? e.message : e);
+    } finally {
+      f_CATCHUP_INFLIGHT.delete(guardKey);
+    }
+  }
+  // REQ-20260908-024：AI 测试的延后合回同在此补做——核验已通过，只差合回与红灯退回已计划
+  for (const runId of f_scanDeferredTestRuns(dataDir)) {
+    const guardKey = `${dataDir}|test|${runId}`;
+    if (f_CATCHUP_INFLIGHT.has(guardKey)) continue;
+    f_CATCHUP_INFLIGHT.add(guardKey);
+    try {
+      i_retryDeferredTestMerge({ dataDir, projectRoot, runId });
+    } catch (e) {
+      console.warn(`AI 测试延后合回补做失败（${runId}，下个空闲检查点重试）：`, e && e.message ? e.message : e);
     } finally {
       f_CATCHUP_INFLIGHT.delete(guardKey);
     }

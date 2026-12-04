@@ -2114,6 +2114,14 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   border-top: 1px solid var(--border); padding-top: 10px; margin-top: 12px; font-size: 13px;
 }
 .task-stats b { font-weight: 600; margin-left: 4px; }
+/* REQ-20260908-024 AI 测试 loop：合回待补做的状态胶囊；本轮记录里逐条绿红的新增用例 */
+.chip.batch-st.s-merging { background: var(--info-bg); color: var(--info-text); }
+.qa-cases { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 160px; }
+.qa-case { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.qa-case .chip { flex: none; font-size: 11px; }
+.qa-case.qa-green .chip { background: var(--ok-bg); color: var(--ok-text); }
+.qa-case.qa-red .chip { background: rgba(220, 38, 38, 0.12); color: var(--warn); }
+.qa-case-name { font-size: 12px; overflow-wrap: anywhere; }
 .task-queue { margin-top: 14px; }
 .task-queue-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .task-queue-item {

@@ -34,12 +34,30 @@ export function i_litenviEnabledFromManifest(projectRoot) {
   return false;
 }
 
+// REQ-20260908-024 AI 测试（QA）阶段的 litenvi 专属要求：只补用例的执行者怎样装配环境、哪些事不能做。
+// 通用部分（两步做法、头脑风暴清单、如实报告）写在调度提示词与领取回执的 QA 指引里（test-store）。
+const f_QA_PHASE_LINES = [
+  'AI 测试（QA）只补用例、不改业务实现：按领取回执里的 QA 指引分两步做——对照条目 README 每项规格补齐缺失的用例；对已有用例做头脑风暴，补上漏掉的路径分支。',
+  '新增用例一律经 litenvi 门面装配环境：显式 t_mock / t_inject 并在用例内清理，生产接线保持默认透传原生；不得 Mock 自研业务函数、不得预置业务步骤的最终结果，不得替换被测业务逻辑。',
+  '外部环境异常分支（文件系统 / 网络 / 子进程 / 时钟 / Git / 宿主能力）通过可控注入触达，不靠真实网络、真实睡眠猜时序；用例回调必须具名，每条新用例在条目 test-cases.md 用 code-ref-js 引用块登记并同步用例统计与编号。',
+  '不得修改或删除已有用例、不得放宽断言、不得改 lint 规则和配置、不得自行补造 litenvi 缺失的通用能力（发现能力缺口在回执里如实报告）；发现已有用例写错、规格不可验证 / 前后矛盾 / 待人工确认，只在回执里如实报告（atb test done --issue）。',
+  'atb test done 会真实核验新登记用例：引用解析、lint 0 错误 0 警告、按登记真实执行；绿灯红灯都算执行过，红灯是找到的问题、不是核验失败——如实记录，不要为了让用例变绿去改实现或改用例。',
+];
+
 // 内部：主调度、领取结果与单项执行者共用的阶段要求；JS 规则指引独立于 litenvi 引入状态。
+// phase：refine = AI 分析，develop = AI 开发，test = AI 测试（REQ-20260908-024，只补用例）。
 export function i_litenviInstructions(projectRoot, phase) {
   if (!projectRoot || !i_litenviEnabledFromManifest(projectRoot)) return i_jsRuleInstructions(projectRoot);
   const stacks = f_detectStacks(projectRoot);
   const skill = phase === 'refine' ? 'litenvi-refine' : 'litenvi-dev';
   const skillPath = fileURLToPath(new URL(`../../skills/${skill}/SKILL.md`, import.meta.url));
+  // AI 测试只补用例、不引入依赖：直接给 QA 阶段的专属要求，不走下方「引入依赖」的分析 / 开发口径
+  if (phase === 'test') return [
+    'litenvi 项目测试策略（项目清单已引入 litenvi 依赖）：',
+    `测试写法与 litenvi 装配口径沿用 ${skill} skill：${skillPath}（其中关于修改业务实现、引入依赖的条款不适用于 AI 测试）；主调度须把该技能路径与本项目策略传给每个执行者，宿主未索引技能时直接读取上述文件。`,
+    ...f_QA_PHASE_LINES,
+    ...i_jsRuleInstructions(projectRoot),
+  ];
   const lines = [
     'litenvi 项目测试策略（项目清单已引入 litenvi 依赖）：',
     `执行前必须阅读并应用 ${skill} skill：${skillPath}`,
@@ -99,7 +117,7 @@ export function i_applyLitenviPrompt(prompt, projectRoot, phase, instructions = 
       .replaceAll('只编辑条目目录下的 markdown', '可编辑条目文档、测试文件、测试环境装配和依赖清单/锁文件')
       .replaceAll('只编辑条目目录下 markdown', '可编辑条目文档、测试文件、测试环境装配和依赖清单/锁文件')
       .replaceAll('直接编辑条目目录下的 markdown 补全', '补全文档并编写测试');
-  } else next = next.replaceAll('npm test 全量通过', 'lint 静态扫描和本单关联测试通过')
+  } else if (phase !== 'test') next = next.replaceAll('npm test 全量通过', 'lint 静态扫描和本单关联测试通过')
     .replaceAll('test-cases.md 补用例跑红 → 实现 → 跑绿 → 重构', '按 AI 分析确认的用例跑红 → 修改业务实现 → 跑绿 → 重构')
     .replaceAll('先补用例跑红 → 实现 → 跑绿 → 重构', '先运行 AI 分析确认的用例验证红灯 → 修改业务实现 → 跑绿 → 重构');
   return `${next}\n\n${lines.join('\n')}`;

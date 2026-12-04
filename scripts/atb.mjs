@@ -19,6 +19,8 @@ import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFro
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_readWorktree, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
+// REQ-20260908-024 AI 测试 loop（第三套实时 loop）：Agent 以 QA 身份给待测试条目只补用例
+import { i_abortTestLoop, i_checkTestLoop, i_finishTestRun, i_nextTestItemLoop, i_releaseTestRun, i_testLoopPrompt } from './lib/test-store.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_releaseRefineRun } from './lib/refine-store.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
@@ -142,6 +144,19 @@ const USAGE = `atb —— 智能体团队看板 CLI
 终端命令（REQ-20261126-001；经 package.json 的 bin 声明安装，装好后直接敲 atb …，无需 node 全路径）：
   用 npm pack 在发布包目录打出安装包，再 npm install -g <安装包路径> 安装 atb 命令；
   卸载用 npm uninstall -g agent-team-board。
+
+AI 测试（REQ-20260908-024；第三套实时 loop：Agent 以 QA 身份给「待测试」条目只补用例，不改业务实现——
+队列是已上报测试报告、等待人工确认完成的条目，按上报时间最旧优先；同一时间只跑一个运行，不占项目实施互斥；
+领取即开一轮，无需 create）：
+  atb test next [--by 会话]                QA 子 Agent 领取一条待测试条目（回执带工作区路径、条目目录与 QA 指引）
+  atb test check                           主调度最小核对（≤2KiB；nextAction=dispatch 可领取 / continue 等回执 / stop 结束）
+  atb test prompt [--json]                 输出主调度提示词（复制到 Agent 会话开一轮）
+  atb test abort                           终止本轮（停止派发后续项；在途需在对应子代理会话人工停止）
+  atb test done <RUN-ID> --summary <要点> [--issue <问题>]...
+                                           完成回执（只增用例核验：已有用例未被改动、lint 0 错误 0 警告、新用例真实执行；
+                                           绿灯红灯都如实记录，红灯不算核验失败；合回成功才算完成，有红灯时条目自动退回已计划）
+  atb test fail <RUN-ID> --reason <短句>   失败回执（无法补用例时登记原因；条目仍在待测试）
+  atb test release <RUN-ID> [--reason 短句]  释放未回执的领取（没开始就换单等）
 
 需求完善（REQ-20260907-003；REQ-20260908-020 起面向已接受单批量补 README 说明文档，涉及 UI 需含界面展示；design/test-cases 留待开发阶段；全程保持 accepted，不占实施互斥；REQ-20261201-012 起为实时 loop，无需 create）：
   atb refine next [--by 会话]                子 Agent 领取一项（并行 ≤3：不同子代理同时领取不同条目；在途满 3 提示等待回执；领取即开新一轮）
@@ -643,6 +658,13 @@ async function f_main() {
     return;
   }
 
+  // ---------- AI 测试 loop（REQ-20260908-024）：test next/check/prompt/abort + 回执 done/fail/release ----------
+
+  if (cmd === 'test') {
+    await f_testCmd(rest);
+    return;
+  }
+
   // ---------- 发布文档 AI 总结（REQ-20260921-008） ----------
 
   if (cmd === 'summary') {
@@ -991,6 +1013,157 @@ async function f_refineCmd(rest) {
   }
 
   f_die(`未知子命令：refine ${sub}\n\n${REFINE_USAGE}`);
+}
+
+// ---------- AI 测试 loop（REQ-20260908-024）：test 子命令 ----------
+
+const TEST_USAGE = `用法：
+  atb test next [--by 会话]                   QA 子 Agent 领取一条待测试条目（一次一条、按上报时间最旧优先；领取即开一轮，
+                                               无需 create；同一时间全项目只跑一个运行，在途未收尾时返回「等待回执」）
+  atb test done <RUN-ID> --summary <要点> [--issue <问题>]...
+                                               完成回执（只增用例：对照领取时基线核验已有用例未被改动、lint 0 错误 0 警告、
+                                               新用例真实执行；绿灯红灯都如实记录，红灯不算核验失败；核验通过后合回来源分支，
+                                               合回成功才算完成；有红灯时条目自动退回已计划）
+  atb test fail <RUN-ID> --reason <短句>      失败回执（无法补用例时登记原因；条目仍在待测试）
+  atb test release <RUN-ID> [--reason 短句]   释放未回执的领取（没开始就换单等）
+  atb test check                              主调度最小核对（≤2KiB；nextAction：continue=等回执 / dispatch=可领取 / stop=结束）
+  atb test prompt [--json]                    输出主调度提示词（复制到 Agent 会话开一轮）
+  atb test abort                              终止本轮（停止派发后续项；在途需在对应子代理会话人工停止）
+
+AI 测试口径（REQ-20260908-024）：队列是「待测试」条目（已上报测试报告、等待人工确认完成）；Agent 以 QA 身份只补用例、
+不改业务实现——对照 README 规格补缺、对已有用例做头脑风暴补漏掉的路径分支；不得修改或删除已有用例、不得放宽断言、
+不得改 lint 规则和配置；发现已有用例写错或规格不可验证只在回执里报告（--issue）。`;
+
+// 私有：done 回执的人话说明（JSON 之前输出）：逐条绿红、合回去向、流转结果。
+function f_testDoneLines(receipt) {
+  const lines = [];
+  const red = receipt.counts.red;
+  lines.push(`  新增用例 ${receipt.counts.executed} 条：绿 ${receipt.counts.green} · 红 ${red}${red ? '（红灯是找到的问题，不算核验失败）' : ''}`);
+  for (const entry of receipt.cases || []) {
+    lines.push(`  · ${entry.result === 'fail' ? '红' : '绿'} ${entry.name}${entry.result === 'fail' ? '——QA 找到的问题，随合回进入来源分支，条目将退回已计划由 AI 开发修实现' : ''}`);
+  }
+  if (receipt.casesOmitted) lines.push(`  · 另有 ${receipt.casesOmitted} 条未在此列出（完整清单在运行记录与任务页「AI 测试」记录里）`);
+  if (receipt.merge?.status === 'committed') lines.push(`  合回：已合回来源分支${receipt.merge.commits.length ? `（${receipt.merge.commits.join(' · ')}）` : ''}，工作区已删除`);
+  else if (receipt.merge?.status === 'deferred') lines.push(`  合回：${receipt.merge.reason}`);
+  else if (receipt.merge?.status === 'failed') lines.push(`  合回失败：${receipt.merge.reason}——现场保留，排除故障后再执行一次 atb test done <RUN-ID> 只补合回`);
+  else if (receipt.merge?.status === 'skipped') lines.push(`  合回：${receipt.merge.reason}`);
+  if (receipt.transition?.status === 'returned-to-planned') lines.push('  流转：新用例有红灯，条目已退回已计划（由 AI 开发 loop 领走按新用例修实现）');
+  else if (receipt.transition?.status === 'stayed-in-test') lines.push('  流转：新用例全绿，条目停在待测试，等人工确认完成');
+  else if (receipt.transition?.status === 'failed') lines.push(`  流转失败：${receipt.transition.error}——合回已完成，请人工处理条目状态`);
+  if (receipt.verification === 'skipped') lines.push('  注意：项目未引入 litenvi-node，新用例的引用解析、lint 与执行核验未启用，结果未经系统核验');
+  return lines;
+}
+
+// AI 测试 loop 命令（REQ-20260908-024）：领取即开一轮（不需要 create），领到队列取空为止。
+async function f_testCmd(rest) {
+  const [sub, ...subRest] = rest;
+  if (!sub || sub === '--help' || sub === 'help') { console.log(TEST_USAGE); return; }
+  const dataDir = i_requireDataDir(cwd);
+  const projectRoot = i_projectRootOfBoard(dataDir);
+
+  if (sub === 'next') {
+    const { opts } = f_parseOpts(subRest, new Set(['by']));
+    // REQ-20261030-001 定时测试运行期间的领取互斥（SPEC-07 反向，与 atb claim 同一道）：立即返回，
+    // 等待提示输出到 stdout，退出码非 0；不产生认领锁、不建运行记录、不改条目状态
+    const cronRun = i_cronRunBlock(dataDir);
+    if (cronRun) {
+      const notice = `定时测试运行中：${cronRun.taskName || '定时任务'}（${cronRun.startedAt} 开始），领取暂缓；请等本次定时测试结束（或人工终止）后重试，届时可直接重新执行本命令正常领取，无需人工干预。`;
+      console.log(jsonOut ? JSON.stringify({ stop: 'cron', notice }) : `⏳ ${notice}`);
+      process.exit(1);
+    }
+    const r = i_nextTestItemLoop(dataDir, { owner: opts.by || undefined });
+    if (r.stop) {
+      // 在途未收尾 / 取空 / 已终止都是预期调度态——stop 结果按退出码 0 返回，调度会话据此收尾
+      if (jsonOut) { console.log(JSON.stringify(r)); return; }
+      const explain = {
+        aborted: '任务已终止：不再派发后续项',
+        finished: '本轮队列已处理完毕，或暂无可领取的待测试条目',
+        busy: '当前 AI 测试运行未收尾：先等在途子代理交回执，不得创建第二个 AI 测试运行',
+      }[r.stop] || r.stop;
+      console.log(`= 未派发：${explain}`);
+      if (r.notice && r.stop !== 'aborted') console.log(`  ${r.notice}`);
+      console.log(`  计数：${JSON.stringify(r.counts)}`);
+      return;
+    }
+    if (jsonOut) { console.log(JSON.stringify(r)); return; }
+    console.log(`✓ 已领取待测试条目 ${r.itemId}（runId: ${r.runId}，owner: ${r.owner}）`);
+    console.log(`  条目目录：${r.itemDir}`);
+    console.log(`  上报时间：${r.reportedAt}`);
+    if (r.worktree) {
+      console.log(`  条目工作区：${r.worktree.path}（在这里对照规格补用例、运行验证；合回分支 ${r.targetBranch}）`);
+      console.log(f_workdirReceiptLines(r.worktree.path).join('\n'));
+      console.log('  上面的「条目目录」和文档清单取自工作区；看板目录里的同名文档可能只是登记模板，不要按它判断。');
+    } else {
+      console.log('  非 Git 项目没有工作区：用例直接写在上面的条目目录与项目测试目录里。');
+    }
+    console.log(`  文档：${(r.docs || []).join(' · ') || '无'}`);
+    console.log('  QA 指引（QA 身份：目的是找到问题，只补用例、不改业务实现）：');
+    for (const line of String(r.qaInstructions || '').split('\n')) console.log(`  ${line}`);
+    console.log('  下一步：按 QA 指引补用例 → atb test done → 主会话 atb test check');
+    return;
+  }
+
+  if (sub === 'done' || sub === 'fail') {
+    const { pos, opts } = f_parseOpts(subRest, new Set(['summary', 'reason']));
+    if (!pos[0]) f_die(`用法：atb test ${sub} <RUN-ID> --${sub === 'done' ? 'summary 要点 [--issue 问题]...' : 'reason 短句'}`);
+    const { receipt } = await i_finishTestRun(dataDir, pos[0], {
+      result: sub === 'done' ? 'done' : 'failed',
+      summary: opts.summary || '',
+      reason: opts.reason || '',
+      issues: sub === 'done' ? f_collectRepeated(subRest, 'issue', []) : [],
+      // REQ-20261201-011 MD-4 同口径：定时测试运行中不合回、延后待空闲补做（cronRun 为查询事实）
+      cronRun: i_cronRunBlock(dataDir),
+    });
+    if (!jsonOut) {
+      console.log(`✓ 已收尾 AI 测试运行 ${pos[0]}（${receipt.result}），回执如下（原样返回主会话）：`);
+      if (receipt.result === 'done') console.log(f_testDoneLines(receipt).join('\n'));
+      else console.log(`  原因：${receipt.reason}`);
+    }
+    console.log(JSON.stringify(receipt));
+    // 合回失败：回执照常输出（原因在其中），命令以非 0 退出码如实报告
+    if (receipt.merge?.status === 'failed' || receipt.transition?.status === 'failed') process.exit(1);
+    return;
+  }
+
+  if (sub === 'release') {
+    const { pos, opts } = f_parseOpts(subRest, new Set(['reason']));
+    if (!pos[0]) f_die('用法：atb test release <RUN-ID> [--reason 短句]');
+    const r = i_releaseTestRun(dataDir, pos[0], { reason: opts.reason || '预留释放' });
+    console.log(`✓ 已释放 AI 测试领取 ${r.runId}（${r.itemId} 仍是待测试，可被下一次领取领到）`);
+    if (jsonOut) console.log(JSON.stringify(r));
+    return;
+  }
+
+  if (sub === 'abort') {
+    const r = i_abortTestLoop(dataDir);
+    if (jsonOut) { console.log(JSON.stringify(r)); return; }
+    console.log('✓ 已终止本轮 AI 测试 loop：停止派发后续项。');
+    console.log(`  ${r.notice}`);
+    return;
+  }
+
+  if (sub === 'check') {
+    const r = i_checkTestLoop(dataDir);
+    if (jsonOut) { console.log(JSON.stringify(r)); return; }
+    const cur = r.current ? `${r.current.itemId}（${r.current.runId}，owner ${r.current.owner}）` : '—';
+    console.log(`AI 测试 loop [${r.status}]  nextAction: ${r.nextAction}`);
+    console.log(`  当前执行：${cur}`);
+    console.log(`  计数：待测试 ${r.counts.total} · 可领 ${r.counts.remaining} · 已核验 ${r.counts.done} · 失败 ${r.counts.failed} · 已释放 ${r.counts.released} · 红灯用例 ${r.counts.redCases} · 绿灯用例 ${r.counts.greenCases}`);
+    if (r.notice) console.log(`  ${r.notice}`);
+    return;
+  }
+
+  if (sub === 'prompt') {
+    const prompt = i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot }));
+    if (jsonOut) { console.log(JSON.stringify({ prompt })); return; }
+    console.log('  调度提示词（复制后在当前项目的 Agent 会话发送；领取即开一轮，无需创建）：');
+    console.log('  -----');
+    for (const line of prompt.split('\n')) console.log(`  ${line}`);
+    console.log('  -----');
+    return;
+  }
+
+  f_die(`未知子命令：test ${sub}\n\n${TEST_USAGE}`);
 }
 
 // ---------- 发布文档 AI 总结（REQ-20260921-008）：summary 子命令 ----------
