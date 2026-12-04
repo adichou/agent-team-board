@@ -174,6 +174,18 @@ node --test scripts/tests/ui/build/build-docs-prompt.test.mjs scripts/tests/ui/b
 
 - **SPEC-03-1 非法回执。** 前置环境：一轮核对进行中。操作：回执不在清单里的文件、类型不是 过时 / 缺失、缺 `--orig` 或 `--new`。预期结果：命令失败、不写入任何建议，原因分别点名「非技能文档文件」「--type」「--orig / --new」。
 
+#### SC-SKILL-08 缺失原文或替换文字的回执被拒（第 4 轮 QA 新增）
+
+- **前置数据 / 环境**：有技能世界，默认语言五份已审核；Agent 已启动核对（不回执、不收尾）。
+- **真实入口操作**：Agent 分别用四种非法参数回执：过时类 `--orig` 空串、省略 `--new`、缺失类省略 `--orig`、`--new` 只有空白；刷新看清单；运行未收尾时直接 POST `/api/build/docs-skills/decision`。
+- **明确预期**：四种回执退出码均非 0，原因分别点名 `--orig` / `--new`；页面上没有任何建议卡、显示「已回执 0 条建议」；未收尾的决断接口返回 400 且原因含「未收尾」。
+- **实际文件 / 方法**：`scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs` / `test_SC_SKILL_08_缺失原文或替换文字的回执被拒`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs","method":"test_SC_SKILL_08_缺失原文或替换文字的回执被拒"}
+```
+
+
 #### 异常流程为主（含进行中的正常展示）
 
 #### SC-SKILL-03 核对回执与清单展示
@@ -194,6 +206,18 @@ node --test scripts/tests/ui/build/build-docs-prompt.test.mjs scripts/tests/ui/b
 **规格原文（与 README 逐字一致）**：
 
 - **SPEC-03-2 中断与重试。** 前置环境：Agent 执行 `atb skillscheck fail --reason`。预期结果：状态显示「AI 技能核对中断：<原因>」，已回执的建议保留，块内出现「重试 AI 技能核对」按钮（重新复制提示词，新一轮覆盖旧结论）；新一轮启动后上一轮的接受 / 拒绝决断不带入。
+
+#### SC-SKILL-09 中断门禁与重试新一轮不带入旧决断（第 4 轮 QA 新增）
+
+- **前置数据 / 环境**：可合并世界（发布文档已提交）；Agent 第一轮回执一条并 done，人工拒绝该建议；第二轮回执被 Agent `fail --reason` 中断。
+- **真实入口操作**：看「文档合并」按钮；回「文档与翻译」点「重试 AI 技能核对」；看清单与合并按钮；Agent 收尾重试出的空新一轮后再看合并按钮。
+- **明确预期**：中断时合并按钮禁用且 title 含「AI 技能核对中断」；重试后出现提示词预览（含新一轮执行编号）、块显示进行中已回执 0 条、旧建议卡消失、每行状态回「未核对」、待处理 0 项；进行中合并按钮 title 含「AI 技能核对进行中」；新一轮收尾后合并按钮解锁（旧一轮决断与中断均不带入）。
+- **实际文件 / 方法**：`scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs` / `test_SC_SKILL_09_中断门禁与重试新一轮不带入旧决断`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs","method":"test_SC_SKILL_09_中断门禁与重试新一轮不带入旧决断"}
+```
+
 本项与 SC-SKILL-03 共用同一用例，不新增；正文见该用例首次出现处（SC-SKILL-03 核对回执与清单展示）。
 ```code-ref-js
 {"path":"scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs","method":"test_SC_SKILL_03_核对回执与清单展示"}
@@ -248,6 +272,18 @@ node --test scripts/tests/ui/build/build-docs-prompt.test.mjs scripts/tests/ui/b
 
 - **SPEC-06 文档合并时应用并入库。** 前置环境：发布文档已提交（⑤），当前分支是 dev，核对已收尾且至少一条建议为「已接受」。操作：在「文档合并」点「文档合并入 main」。预期结果：看板先逐条校验每条已接受建议的原文片段在当前磁盘文件里恰好出现一次，全部通过后才动手：把替换结果写入文件，在 dev 上单独提交一笔，主题 `docs: 技能文档 <计划号>`（风格与 `docs: 发布文档 <计划号>` 一致），然后把发布文档提交和这笔技能文档提交一起重放进本地 main；完成后 main 与 dev 都带有改好的技能文档，页面提示合并成功；被拒绝和未决断的建议不应用，不在已接受建议范围内的文件一个字节都不动；不需要另立条目、不需要认领，也不执行 push。
 
+#### SC-SKILL-11 缺失类建议合并时按位置插入或追加（第 4 轮 QA 新增）
+
+- **前置数据 / 环境**：可合并世界；Agent 回执两条缺失类建议（一条 `--at`「## 上报」恰好命中一行、一条 `--at` 为空）并收尾。
+- **真实入口操作**：点「全部采纳建议」；进「文档合并」点「文档合并入 main」。
+- **明确预期**：合并成功 toast；dev 工作区与 main 里的 SKILL.md 在「## 上报」行后插入第一条替换文字、文末追加第二条、原有过时写法不动；dev 头提交主题 `docs: 技能文档 BLD-20261008-001`；main 头两笔依次为技能文档提交与发布文档提交。
+- **实际文件 / 方法**：`scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs` / `test_SC_SKILL_11_缺失类建议合并时按位置插入或追加`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs","method":"test_SC_SKILL_11_缺失类建议合并时按位置插入或追加"}
+```
+
+
 #### 正常流程
 
 #### SC-SKILL-06 文档合并时应用已接受的技能文档修改
@@ -268,6 +304,18 @@ node --test scripts/tests/ui/build/build-docs-prompt.test.mjs scripts/tests/ui/b
 **规格原文（与 README 逐字一致）**：
 
 - **SPEC-06-1 原文已变化时暂停。** 前置环境：已接受的建议，其原文片段在当前文件里已找不到，或出现不止一次（例如核对后有人改过这个文件）。操作：点「文档合并入 main」。预期结果：合并在写任何文件之前停下：没有文件被改写、dev 和 main 都不产生技能文档提交；页面红色提示含「原文已变化」、点名的目标文件和「请重新核对」；对应建议卡状态变为「过期」。人工重新核对（新一轮）后再合并。
+
+#### SC-SKILL-10 原文片段出现多次时暂停应用（第 4 轮 QA 新增）
+
+- **前置数据 / 环境**：可合并世界；人工先把 SKILL.md 改成原文片段出现两次，再提交发布文档；Agent 回执一条以该原文为片段的过时建议并收尾，人工接受。
+- **真实入口操作**：进「文档合并」点「文档合并入 main」；回「文档与翻译」看建议卡。
+- **明确预期**：toast 含「原文已变化」、目标文件路径与「重新核对」；两处原文都保持原样（整文件未被改写）；dev / main 都没有「docs: 技能文档」提交；建议卡显示「过期」。
+- **实际文件 / 方法**：`scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs` / `test_SC_SKILL_10_原文片段出现多次时暂停应用`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs","method":"test_SC_SKILL_10_原文片段出现多次时暂停应用"}
+```
+
 
 #### 异常流程
 
@@ -309,6 +357,18 @@ node --test scripts/tests/ui/build/build-docs-prompt.test.mjs scripts/tests/ui/b
 **规格原文（与 README 逐字一致）**：
 
 - **SPEC-06-4 不在 dev 分支。** 前置环境：有已接受的建议，当前分支不是 dev。预期结果：合并在写文件前被拦下，提示先切到 dev（沿用「不自动切分支」口径），与 ⑤ 提交一致。
+
+#### SC-SKILL-12 不在 dev 分支时合并被拦（第 4 轮 QA 新增）
+
+- **前置数据 / 环境**：可合并世界；发布文档已在 dev 提交；Agent 回执一条并收尾、人工接受；随后用 `git switch -c feature-x` 把当前分支切离 dev（发布文档已入库，文件内容不变，可构造出此前认为构造不出的黑盒场景）。
+- **真实入口操作**：进「文档合并」点「文档合并入 main」。
+- **明确预期**：toast 含「不在 dev」并点名 `feature-x`；当前分支仍是 feature-x（看板不自动切分支）；SKILL.md 保持原文、dev / main 都没有「docs: 技能文档」提交（无部分落盘，可切回 dev 重试）。
+- **实际文件 / 方法**：`scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs` / `test_SC_SKILL_12_不在dev分支时合并被拦`
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs","method":"test_SC_SKILL_12_不在dev分支时合并被拦"}
+```
+
 本项没有专用用例（复用 SC-SKILL-06 的红灯引用）。原因：在 litenvi 内存 Git 里把当前分支切离 dev 后，⑤ 提交本身就会被既有的「必须在 dev」拦下，构造不出「文档已提交、合并时不在 dev」的黑盒场景；开发实现时按 SPEC-06-4 处理，这条留待开发阶段在真实仓库手工验证。
 ```code-ref-js
 {"path":"scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs","method":"test_SC_SKILL_06_文档合并时应用已接受的技能文档修改"}
