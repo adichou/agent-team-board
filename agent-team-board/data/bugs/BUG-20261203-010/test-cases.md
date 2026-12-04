@@ -31,6 +31,46 @@
 
 ### EXPECT-01 main 全量测试失败时发布停止，失败原因列出失败用例
 
+#### 失败原因列出失败用例名的分支覆盖（2026-12-04 QA 补充）
+
+##### SC-15 多个失败用例时失败原因逐个列出用例名
+
+- 对应预期行为：EXPECT-01（多个失败用「、」连接的界面设计口径）。
+- 前置数据：发布夹具项目带 test 脚本；模拟 npm / node 跑测试一律失败，stderr 含三条 `not ok`（示例用例甲/乙/丙）。
+- 操作：发布页签点「发布」并确认，等发布动作结束。
+- 预期：版本未发布、零推送；失败提示逐个列出三个用例名并以「、」连接（匹配 `/示例用例甲、示例用例乙、示例用例丙/`）；步骤状态 main-test=failed、其余 pending、npm=skipped。
+- 文件 / 方法：`scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · `testMultipleFailureNamesListed`
+
+```code-ref-js
+{"path": "scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs", "method": "testMultipleFailureNamesListed"}
+```
+
+##### SC-16 失败用例超过 5 个时列前 5 个并以「等 N 个」收尾
+
+- 对应预期行为：EXPECT-01（失败原因可另单追踪，同时防刷屏）。
+- 前置数据：模拟 npm / node 失败，stderr 含六条 `not ok`（用例一至用例六）。
+- 操作：发布并确认，等发布动作结束。
+- 预期：版本未发布、零推送；失败提示列前 5 个用例名并以「等 6 个」收尾（匹配 `/用例一、用例二、用例三、用例四、用例五 等 6 个/`），第 6 个用例名不逐个出现。
+- 文件 / 方法：`scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · `testFailureNamesTruncatedAfterFive`
+
+```code-ref-js
+{"path": "scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs", "method": "testFailureNamesTruncatedAfterFive"}
+```
+
+##### SC-17 无可解析失败清单时回退 npm 错误摘要（本轮红灯，待实现修正）
+
+- 对应预期行为：EXPECT-01（失败原因必须给可追踪线索，不能只报数量）。
+- 前置数据：模拟 npm test 失败但 stderr 没有 `not ok` 行（`npm error Lifecycle script \`test\` failed.` / `npm error errno 1`），即清单为空、走回退分支。
+- 操作：发布并确认，等发布动作结束。
+- 预期：版本未发布、零推送；失败原因回退带上 npm 错误摘要（匹配 `/errno 1/`），且不得显示臆造的「0 个用例」数量——用例失败总数未知，报 0 属臆造（与本单 SC-TR-01「记未知不臆造」同一口径）。
+- 本轮实测红灯：实际提示为 `main 全量测试失败 0 个用例：npm error …`——回退分支确实带了摘要，但仍显示「0 个用例」；修复点在 `scripts/lib/build-publish.mjs` `f_mainTestStep`（清单为空时数量应记未知或省略，不写 0）。红灯保持原样作为待实现行为的验收，不改实现、不改断言。
+- 文件 / 方法：`scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · `testFailureWithoutListFallsBackToNpmReason`
+
+```code-ref-js
+{"path": "scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs", "method": "testFailureWithoutListFallsBackToNpmReason"}
+```
+
+
 #### 正常流程中的缺陷行为（开发已修复）
 
 ##### SC-08 main 全量测试失败后不推送
@@ -46,6 +86,21 @@
 ```
 
 ### EXPECT-02 运行记录如实显示清理结果（2026-12-03 修订）
+
+#### 挂起期间如实展示（2026-12-04 QA 补充）
+
+##### SC-43 合回失败挂起时运行记录如实显示合回失败
+
+- 对应预期行为：EXPECT-02 不变量——清理结果未确认完成前不得宣称「已合回并删除」。
+- 前置数据：loop 领取并认领，工作区写实现并上报；回执前把看板目录切到别的分支（合回失败挂起，工作区目录与工作区记录此时都还在）。
+- 操作：打开任务页「运行记录」页签，读该条运行的工作区一格。
+- 预期：工作区一格如实显示「合回失败」，不出现「已合回并删除」；悬停 `title` 保留完整工作区路径。
+- 文件 / 方法：`scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs` · `testMergeSuspensionShowsFailureNotMerged`
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs", "method": "testMergeSuspensionShowsFailureNotMerged"}
+```
+
 
 #### 正常流程（合回成功，清理完整成功）
 
