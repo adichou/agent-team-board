@@ -49,8 +49,31 @@ ok 4 - SC-14 英文界面下解除入口、确认框与提示均为英文
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-04T12:37:55.933Z · /Users/adichou/Documents/src/agent-team-board · 9bf712e060fded1676ebb206a6b2a5f9c91e2057 · `node --test --test-name-pattern ^(?:SC-01 人工解除清理记录后工作区与分支保留且留痕可查|SC-02 解除原因为空时拒绝且现场不变|SC-03 收口处理进行中时拒绝解除，结束后可解除并输出结果对象|SC-04 解除后可以重新认领并复用原工作区|SC-05 解除后重新开发并上报，修复经正常收口进入 dev|SC-06 解除不绕过待人工确认提交|SC-07 Agent 执行解除命令被守卫拦截，人工可解除|SC-08 Agent 经 HTTP 调用解除接口被守卫拦截|SC-09 认领被拒与复验失败的提示都指向解除入口|SC-10 已合回待清理的工作区不再被停放)$ scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 人工解除清理记录后工作区与分支保留且留痕可查
+ok 2 - SC-02 解除原因为空时拒绝且现场不变
+ok 3 - SC-03 收口处理进行中时拒绝解除，结束后可解除并输出结果对象
+ok 4 - SC-04 解除后可以重新认领并复用原工作区
+ok 5 - SC-05 解除后重新开发并上报，修复经正常收口进入 dev
+ok 6 - SC-06 解除不绕过待人工确认提交
+ok 7 - SC-07 Agent 执行解除命令被守卫拦截，人工可解除
+ok 8 - SC-08 Agent 经 HTTP 调用解除接口被守卫拦截
+ok 9 - SC-09 认领被拒与复验失败的提示都指向解除入口
+ok 10 - SC-10 已合回待清理的工作区不再被停放
+````
+
+- 2026-12-04T12:37:56.776Z · /Users/adichou/Documents/src/agent-team-board · 9bf712e060fded1676ebb206a6b2a5f9c91e2057 · `node --test --test-name-pattern ^(?:SC-11 看板详情经「解除清理记录」解除并保留工作区|SC-12 看板解除失败时保留原因并可重试|SC-13 已停放但仍有清理记录的条目照常显示收口待处理与解除入口|SC-14 英文界面下解除入口、确认框与提示均为英文)$ scripts/tests/ui/requirements/worktree-cleanup-release-bug-20261204-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-11 看板详情经「解除清理记录」解除并保留工作区
+ok 2 - SC-12 看板解除失败时保留原因并可重试
+ok 3 - SC-13 已停放但仍有清理记录的条目照常显示收口待处理与解除入口
+ok 4 - SC-14 英文界面下解除入口、确认框与提示均为英文
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-004/1796387787220-51d7b8a1`。
