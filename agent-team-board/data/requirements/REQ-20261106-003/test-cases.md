@@ -4,7 +4,7 @@
 
 ## 用例统计
 
-共 **3** 个用例，全部是对真实清单文件断言的配置守护用例（config 分区）：读取仓库根 `package.json`，断言顶层 `"//"` 登记键的内容，以及登记与真实依赖字段的一致性。断言全部留在用例本体（node:assert），两个 helper 只做读取和解析。
+共 **5** 个用例，全部是对真实清单文件断言的配置守护用例（config 分区）：读取仓库根 `package.json`，断言顶层 `"//"` 登记键的内容，以及登记与真实依赖字段的一致性。断言全部留在用例本体（node:assert），两个 helper 只做读取和解析。
 
 ### 这一轮为什么登记红灯用例
 
@@ -15,9 +15,9 @@
 
 | 规格维度（README 编号） | 用例 | 数量 |
 | --- | --- | --- |
-| SPEC-01 顶层登记键预置两种依赖写法（含「登记与真实字段一致」） | SC-01、SC-03 | 2 |
+| SPEC-01 顶层登记键预置两种依赖写法（含「登记与真实字段一致」） | SC-01、SC-03、SC-04、SC-05 | 4 |
 | SPEC-02 切换到发布态的操作步骤 | SC-02 | 1 |
-| **合计** | | **3** |
+| **合计** | | **5** |
 
 SPEC-03（切换出错时的处置）不单列用例：其中「登记与真实字段不一致会报红」这一条由 SC-03 覆盖（SC-03 主分组仍是 SPEC-01，统计只计一次）；其余各条是人工操作分支，见「未覆盖范围」。
 
@@ -25,7 +25,7 @@ SPEC-03（切换出错时的处置）不单列用例：其中「登记与真实�
 
 | 测试文件 | 具名方法（用例） | 数量 |
 | --- | --- | --- |
-| [package.test.mjs](../../../../scripts/tests/config/package.test.mjs) | testManifestRegistersBothDependencyForms、testManifestRegistrationGuidesReleaseSwitch、testManifestRegistrationMatchesRealDependencies | 3 |
+| [package.test.mjs](../../../../scripts/tests/config/package.test.mjs) | testManifestRegistersBothDependencyForms、testManifestRegistrationGuidesReleaseSwitch、testManifestRegistrationMatchesRealDependencies、testManifestRegistrationStatesPurposeTerms、testManifestRegistryMatchesRepositoryTable | 5 |
 
 ### 测试入口（Node 测试入口分区）
 
@@ -44,6 +44,8 @@ SPEC-03（切换出错时的处置）不单列用例：其中「登记与真实�
 | SC-01 清单登记键预置生态依赖的开发态与发布态写法 | package.test.mjs#testManifestRegistersBothDependencyForms | SPEC-01 登记键内容与格式 | 新增预期：顶层 `"//"` 是字符串并注明单号；atb-eslint-plugin、litenvi-node 各恰有一条开发态登记（`file:../<包名>`）和一条发布态登记（精确正式版本） | 新增。登记键尚不存在 | `node --test --test-name-pattern="^清单登记键预置生态依赖的开发态与发布态写法$" scripts/tests/config/package.test.mjs` |
 | SC-02 清单登记键含切换到发布态的操作步骤 | package.test.mjs#testManifestRegistrationGuidesReleaseSwitch | SPEC-02 五步中的第 1、3、4、5 步 | 新增预期：登记含 `npm view`、`npm install <包名>@<精确版本> --save-exact`、`package-lock.json`、`本地链接`、`一起提交`、`条目编号` | 新增。用户明确要求步骤必含重装重置锁文件、核对锁内无本地链接 | `node --test --test-name-pattern="^清单登记键含切换到发布态的操作步骤$" scripts/tests/config/package.test.mjs` |
 | SC-03 清单登记与真实依赖字段保持一致 | package.test.mjs#testManifestRegistrationMatchesRealDependencies | SPEC-01 登记与真实字段一致；兼验 SPEC-03「登记过期会报红」 | 新增预期：真实字段里每个 `file:` / `link:` 依赖在开发态登记里分组、包名、写法逐字相同；真实字段已是 npm 版本的生态依赖与发布态登记版本相同 | 新增。登记不能随依赖变化过期 | `node --test --test-name-pattern="^清单登记与真实依赖字段保持一致$" scripts/tests/config/package.test.mjs` |
+| SC-04 清单登记键用途说明注明约定要素 | package.test.mjs#testManifestRegistrationStatesPurposeTerms | SPEC-01 第 1 部分用途说明三要素 | 新增预期：登记键全文含「npm 会忽略本键」「改依赖写法时同步维护」（单号要素由 SC-01 覆盖） | QA 补充。SC-01 只断言了单号，用途说明其余两个必备要素无用例 | `node --test --test-name-pattern="^清单登记键用途说明注明约定要素$" scripts/tests/config/package.test.mjs` |
+| SC-05 清单登记条目组合与本仓登记表一致且无写坏条目 | package.test.mjs#testManifestRegistryMatchesRepositoryTable | SPEC-01 各仓登记内容表 + 行格式 | 新增预期：登记条目的（形态, 分组, 包名）组合恰为本仓登记表四条，无多余、错分组、错包条目；以「开发态/发布态」开头的行必须能解析成条目，写坏行不得被静默忽略 | QA 补充。SC-01/SC-03 不校验分组归属，多余或写坏的登记行会被解析 helper 静默丢弃 | `node --test --test-name-pattern="^清单登记条目组合与本仓登记表一致且无写坏条目$" scripts/tests/config/package.test.mjs` |
 
 **既有用例核查**（无修订）：规格对仓库的唯一改动是给 `package.json` 顶层加一个 `"//"` 键。核查了会受清单内容影响的三类对象：
 
@@ -107,6 +109,28 @@ SPEC-03（切换出错时的处置）不单列用例：其中「登记与真实�
 {
   "path": "scripts/tests/config/package.test.mjs",
   "method": "testManifestRegistrationMatchesRealDependencies"
+}
+```
+
+##### SC-04 清单登记键用途说明注明约定要素
+
+读取仓库真实 `package.json` 顶层登记键。预期：登记键全文包含「npm 会忽略本键」与「改依赖写法时同步维护」两句约定说明——SPEC-01 第 1 部分用途说明的三要素里，「注明 REQ-20261106-003」已由 SC-01 断言，本例补齐其余两个必备要素。对应规格：SPEC-01；观测：登记键全文。
+
+```code-ref-js
+{
+  "path": "scripts/tests/config/package.test.mjs",
+  "method": "testManifestRegistrationStatesPurposeTerms"
+}
+```
+
+##### SC-05 清单登记条目组合与本仓登记表一致且无写坏条目
+
+读取仓库真实 `package.json` 顶层登记键。预期一：登记条目的（形态, 分组, 包名）组合恰好等于 SPEC-01「各仓登记内容」表里 agent-team-board 的四条（开发态/发布态 × devDependencies.atb-eslint-plugin / dependencies.litenvi-node），无多余、错分组或错包条目；发布态版本数值不在此固定（随 SPEC-02 第 1 步核对改写，由 SC-01 的精确版本格式与 SC-03 的真实字段一致性约束）。预期二：以「开发态」或「发布态」开头的行必须都能解析成 `形态 分组.包名=写法` 条目，写坏的登记行（缺分组、缺等号等）不能被静默忽略。对应规格：SPEC-01 各仓登记内容与条目行格式；观测：登记键按行解析结果与登记表互为对照。
+
+```code-ref-js
+{
+  "path": "scripts/tests/config/package.test.mjs",
+  "method": "testManifestRegistryMatchesRepositoryTable"
 }
 ```
 
