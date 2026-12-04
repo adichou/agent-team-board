@@ -48,8 +48,30 @@ ok 18 - SC-18 遮罩关闭取消不改文件
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-04T18:08:41.372Z · /Users/adichou/Documents/src/agent-team-board · fc4bd13f6292636e0c785c7b37ebf6845e78238a · `node --test --test-name-pattern ^(?:SC-01 本地项目检查显示版本且不改文件|SC-11 已配置仓库回写后打包并上传|SC-16 scoped 包名产物文件名转换|SC-02 取消确认不改文件不打包|SC-03 本地项目确认后回写并打包|SC-04 没有 lock 文件时只改 package\.json|SC-17 带仓库上传失败保留回写与已发布|SC-12 预发布号合法而一节两段不合法|SC-06 发行号不合法检查不通过|SC-13 清单读不到时检查不通过|SC-14 清单缺包名时检查不通过|SC-07 清单不可用检查不通过|SC-18 遮罩关闭取消不改文件|SC-08 回写失败发布失败|SC-15 打包失败后重试成功|SC-09 打包失败保留回写|SC-10 产物校验失败|SC-05 版本已一致时照常发布)$ scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 本地项目检查显示版本且不改文件
+ok 2 - SC-02 取消确认不改文件不打包
+ok 3 - SC-03 本地项目确认后回写并打包
+ok 4 - SC-04 没有 lock 文件时只改 package.json
+ok 5 - SC-05 版本已一致时照常发布
+ok 6 - SC-06 发行号不合法检查不通过
+ok 7 - SC-07 清单不可用检查不通过
+ok 8 - SC-08 回写失败发布失败
+ok 9 - SC-09 打包失败保留回写
+ok 10 - SC-10 产物校验失败
+ok 11 - SC-11 已配置仓库回写后打包并上传
+ok 12 - SC-12 预发布号合法而一节两段不合法
+ok 13 - SC-13 清单读不到时检查不通过
+ok 14 - SC-14 清单缺包名时检查不通过
+ok 15 - SC-15 打包失败后重试成功
+ok 16 - SC-16 scoped 包名产物文件名转换
+ok 17 - SC-17 带仓库上传失败保留回写与已发布
+ok 18 - SC-18 遮罩关闭取消不改文件
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-004/1796407641814-79479389`。
