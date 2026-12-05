@@ -42,7 +42,9 @@ test('SC-SETTINGS-LAYOUT-02 面板内保存落盘且不离开面板', async func
   await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
   const saved = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/tasks/settings.json`));
   assert.equal(saved.refine.autoPlanAfterDone, true, '自动计划应真实落盘');
-  await expect(f.page.locator('#settings-flow .cx-config'), '保存后不离开当前面板').toBeVisible();
+  // REQ-20261203-001 起任务流程面板含「测试运行器」分区（两个 .cx-config）——严格模式需 .first()，
+  // 断言意图不变：保存后面板内容仍在展示，未离开当前面板（BUG-20261204-005 迁移登记）
+  await expect(f.page.locator('#settings-flow .cx-config').first(), '保存后不离开当前面板').toBeVisible();
 
   await f.page.getByRole('navigation', { name: '设置分区', exact: true }).getByRole('button', { name: '上架目标', exact: true }).click();
   await f.page.locator('input[name="releaseTarget"][value="app-store"]').check();

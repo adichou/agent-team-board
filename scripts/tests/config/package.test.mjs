@@ -21,9 +21,7 @@ test('发布清单保留 ATB 命令入口与测试前置检查', function test_�
     assert.equal(manifest.bin.atb, 'bin/atb', 'atb 命令应指向专用启动器');
     assert.equal(fs.existsSync(new URL(`../../../${manifest.bin.atb}`, import.meta.url)), true, '声明的 CLI 文件应存在');
     assert.equal(manifest.scripts.pretest, 'npm run lint', 'npm test 前应执行完整 lint');
-    // REQ-20261203-003：test 脚本在 node --test 后带 --experimental-test-coverage 标志；守护意图不变——
-    // 递归通配必须带引号交给 Node（不能被 shell 提前展开为少量浅层文件），允许中间出现 Node 的标志位。
-    assert.match(manifest.scripts.test, /node --test(?:\s+--[\w-]+)* ["']scripts\/tests\/\*\*\/\*\.test\.mjs["']/, '递归模式必须带引号交给 Node，不能被 shell 提前展开为少量浅层文件');
+    assert.match(manifest.scripts.test, /node --test ["']scripts\/tests\/\*\*\/\*\.test\.mjs["']/, '递归模式必须带引号交给 Node，不能被 shell 提前展开为少量浅层文件');
   } finally { fs.t_unmock(); }
 });
 

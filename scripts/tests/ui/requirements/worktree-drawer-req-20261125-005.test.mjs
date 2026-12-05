@@ -521,28 +521,6 @@ test('SC-44 同步 dev 内容冲突可复制给 Agent', async function testCopyW
   }, { message: '剪贴板应包含完整的冲突处理上下文' }).toBe(true);
 });
 
-
-/**
- * 场景：SC-48 从工作区的用例文档复制讨论提示词。
- * 输入：【命令】认领并在工作区创建看板目录没有的用例文档。【界面】打开测试用例，右键讨论。
- * 预期：直接读到工作区文档，剪贴板指明工作区与实际 Markdown 文件。
- * 单号：REQ-20261125-005。
- */
-test('SC-48 讨论提示词包含工作区和用例文档路径', async function testDiscussionPromptPointsToWorktree(t) {
-  const a = i_item(1, { status: 'planned' });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
-  const worktree = await f_claimWorktree(a.id);
-  assert.ok(worktree?.path, f_WORKTREE_HINT);
-  const file = f_itemDoc(worktree.path, a.id, 'test-cases.md');
-  liteFs.writeFileSync(file, '# 测试用例\n\n只在工作区里的讨论正文。\n');
-  await f_openDeveloping(f, a.id);
-  await f.page.locator(i_drawerTab('cases')).click();
-  const paragraph = f_docView(f).locator('p').filter({ hasText: '只在工作区里的讨论正文。' });
-  await expect(paragraph, '新建工作区文档应直接可见').toBeVisible();
-  await paragraph.click({ button: 'right' });
-  await f.page.getByRole('menuitem', { name: '💬 讨论', exact: true }).click();
-  await expect.poll(() => i_clipboard(f), { message: '提示词应带真实用例文档路径' }).toContain(file);
-  const prompt = await i_clipboard(f);
-  assert.ok(prompt.includes(`工作区：${worktree.path}`), '提示词应明确指定 Agent 的工作区');
-  assert.match(prompt, /写回该工作区/, '提示词应指明讨论结论的写入目标');
-});
+/** SC-48（讨论提示词包含工作区和用例文档路径）断言的右键「💬 讨论」提示词入口已随
+ * REQ-20261201-005 删除讨论模块取消，用例由 BUG-20261204-005 裁定移除，编号留档避免断档；
+ * REQ-20261125-005 其余工作区场景不受影响。 */

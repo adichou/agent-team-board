@@ -1,12 +1,13 @@
 // 需求页详情抽屉（Status Board「需求」模块）浏览器功能用例：真实页面与生产前后端，环境边界
 // 使用 litenvi-node（lite 链）。覆盖面：抽屉打开/高亮/双路关闭、四类文档页签与缺失空态、文档
 // 读取失败重读、上下条按钮与键盘导航、复制单号、刷新恢复筛选/搜索/详情/文档快照、窄屏遮罩
-// 返回、右键复制讨论引用、相对演示链接、全局快捷键输入保护、详情请求失败反馈与重开。
+// 返回、相对演示链接、全局快捷键输入保护、详情请求失败反馈与重开（右键复制讨论引用随
+// REQ-20261201-005 删除讨论模块取消，SC-REQ-DETAIL-09/15 已移除——BUG-20261204-005）。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_clipboard, i_BOARD_ROOT, i_openReqBoard, i_readState } from '../../lib/lite-board.mjs';
+import { i_clipboard, i_BOARD_ROOT, i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_row, i_lane, i_openItem, i_search, i_SEL, i_drawerTab } from '../../lib/req-selectors.mjs';
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
@@ -206,37 +207,8 @@ test('SC-REQ-DETAIL-08 窄屏详情遮罩与返回', async function test_SC_REQ_
   await expect(i_row(f, a.id), "点遮罩关闭详情、回到需求列表：t_row(f, a.id)").toBeVisible();
 });
 
-/** 场景：文档正文选中后右键菜单「💬 讨论」复制含单号、路径与所选正文的引用。单号 REQ-20261021-001。
- * 单号 REQ-20261031-004；单号 BUG-20260915-012（来源 bug-copy-newline-boundary-20260915-012.test.mjs——复制边界逐字保留，末尾恰一个 LF）。 */
-test('SC-REQ-DETAIL-09 文档右键复制讨论引用', async function test_SC_REQ_DETAIL_09_文档右键复制讨论引用(t) {
-  // 输入：一个待接受条目 REQ-20261001-001
-  const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  // 输入：① 打开详情切 README 页签；② 选中正文段落（Range 选区）后右键
-  await i_openItem(f, a.id);
-  await f.page.locator(i_drawerTab('README.md')).click();
-  const paragraph = f.page.locator(i_SEL.docParagraph).filter({ hasText: a.description });
-  await paragraph.evaluate(el => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const selection = window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-  });
-  await paragraph.click({ button: 'right' });
-  // 输入：③ 点右键菜单「💬 讨论」
-  await f.page.getByRole('menuitem', { name: '💬 讨论', exact: true }).click();
-  // 预期 1：剪贴板引用含单号、README.md 路径与所选正文
-  await expect.poll(() => i_clipboard(f), { message: "剪贴板引用含单号、README.md 路径与所选正文：() => t_clipboard(f)" }).toContain(a.id);
-  const text = await i_clipboard(f);
-  assert.match(text, /README\.md/, '文档右键复制讨论引用');
-  assert.ok(text.includes(a.description), '文档右键复制讨论引用');
-  // 预期 2：复制边界逐字保留——末尾恰一个 LF（粘贴后光标已在新行，不叠空行）
-  assert.equal(text.charCodeAt(text.length - 1), 10, '末尾字符必须为 LF');
-  assert.ok(!text.endsWith('\n\n'), '末尾恰一个换行');
-  // 预期 3：菜单关闭，条目状态不变
-  await expect(f.page.getByRole('menu'), "菜单关闭，条目状态不变：f.page.getByRole('menu')").toHaveCount(0);
-  assert.equal(i_readState(f, a.id).status, 'submitted', '文档右键复制讨论引用');
-});
+/** SC-REQ-DETAIL-09（文档右键复制讨论引用）已随 REQ-20261201-005 删除讨论模块取消（同据该单
+ * 删除 SC-REQ-DOC-01/02/03），用例由 BUG-20261204-005 裁定移除，编号留档避免断档。 */
 
 /** 场景：文档相对演示链接改写为当前条目 demo 接口地址，新标签打开真实演示页且无 opener 反向依赖，演示页由条目目录只读端点供给。单号 REQ-20261021-001。 单号 BUG-20260908-021（来源 item-demo-link.test.mjs）。 */
 test('SC-REQ-DETAIL-10 文档相对演示链接打开真实页面', async function test_SC_REQ_DETAIL_10_文档相对演示链接打开真实页面(t) {
@@ -430,37 +402,8 @@ test('SC-REQ-DETAIL-14 认领者会话名展示', async function test_SC_REQ_DET
 });
 
 
-/**
- * 场景：Bug 详情文档右键菜单同样可用（与需求同口径）；活动页签与文档不一致时放行原生菜单。
- * 输入：【文件】独立 Bug（描述正文含独特词）。【界面】Bug 抽屉 README 页签选中正文右键出菜单；
- * 切到信息页签后右键不再出现自定义菜单。
- * 预期：Bug 文档右键出现「💬 讨论」菜单项；页签失配时自定义菜单为 0。
- * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#documentContextAndFormLabelsPreserveTypes 右键段）。
- */
-test('SC-REQ-DETAIL-15 Bug 文档右键菜单与页签失配放行', async function test_SC_REQ_DETAIL_15_Bug_文档右键菜单与页签失配放行(t) {
-  const bug = i_item(1, { id: 'BUG-20261001-001', type: 'bug', title: '右键菜单Bug', description: 'Bug 描述正文右键。' });
-  const f = await i_openReqBoard(t, i_boardData({ items: [bug] }));
-  await i_openItem(f, bug.id);
-  await f.page.locator(i_drawerTab('README.md')).click();
-  // 输入：选中正文段落（Range 选区）后右键
-  const paragraph = f.page.locator(i_SEL.docParagraph).filter({ hasText: bug.description });
-  await paragraph.evaluate(el => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const selection = window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-  });
-  await paragraph.click({ button: 'right' });
-  // 预期 1：Bug 文档右键出现自定义菜单（💬 讨论项）
-  await expect(f.page.getByRole('menuitem', { name: '💬 讨论', exact: true }), "Bug 文档右键出现自定义菜单（💬 讨论项）：f.page.getByRole('menuitem', { name: '💬 讨论', exact: true })").toHaveCount(1);
-  await f.page.keyboard.press('Escape');
-  // 输入：切到信息页签后在信息区右键
-  await f.page.locator('[data-tab="info"]').click();
-  await f.page.locator(i_SEL.drawerInfoPane).click({ button: 'right' });
-  // 预期 2：文档与活动页签不一致时放行原生菜单——自定义菜单项为 0
-  await expect(f.page.getByRole('menuitem', { name: '💬 讨论', exact: true }), "文档与活动页签不一致时放行原生菜单——自定义菜单项为 0：f.page.getByRole('menuitem', { name: '💬 讨论', exact: true })").toHaveCount(0);
-});
+/** SC-REQ-DETAIL-15（Bug 文档右键菜单与页签失配放行）断言的自定义右键菜单已随
+ * REQ-20261201-005 删除讨论模块取消，用例由 BUG-20261204-005 裁定移除，编号留档避免断档。 */
 
 /** 场景：accepted 未入计划 notice 双宿主通用化——主文案「在您使用的 Agent 会话运行」+
  * /dev 单号代码 + 「让 Agent 直接认领。」，中英两语言均不出现「ZCode 会话」排他指引；
