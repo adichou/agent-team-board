@@ -52,8 +52,34 @@ ok 2 - SC-09 输出无阶段标志时耗时记为未记录
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-05T13:18:43.933Z · /Users/adichou/Documents/src/agent-team-board · d0757f5887f3ba7ae4e874536a31dc62d15d161e · `node --test --test-name-pattern ^(?:SC-01 运行中显示当前阶段与已用时间并随执行推进|SC-02 失败重跑显示轮次与文件进度并落到阶段结论|SC-11 重跑后通过时失败重跑记重跑后通过|SC-12 输出截断无法判断时阶段如实记无法判断|SC-03 lint失败后后续阶段显示未执行|SC-04 人工终止时当前阶段记为已终止)$ scripts/tests/ui/tasks/cron-stage-run-req-20261204-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 运行中显示当前阶段与已用时间并随执行推进
+ok 2 - SC-02 失败重跑显示轮次与文件进度并落到阶段结论
+ok 3 - SC-03 lint失败后后续阶段显示未执行
+ok 4 - SC-04 人工终止时当前阶段记为已终止
+ok 5 - SC-11 重跑后通过时失败重跑记重跑后通过
+ok 6 - SC-12 输出截断无法判断时阶段如实记无法判断
+````
+
+- 2026-12-05T13:18:48.375Z · /Users/adichou/Documents/src/agent-team-board · d0757f5887f3ba7ae4e874536a31dc62d15d161e · `node --test --test-name-pattern ^(?:SC-07 已用时间刷新不重建结果区|SC-10 结束后的运行在历史展开里可回看各阶段耗时|SC-05 上线前的历史运行不显示阶段且不报错|SC-06 切换英文后阶段进度完整显示英文)$ scripts/tests/ui/tasks/cron-stage-view-req-20261204-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-05 上线前的历史运行不显示阶段且不报错
+ok 2 - SC-06 切换英文后阶段进度完整显示英文
+ok 3 - SC-07 已用时间刷新不重建结果区
+ok 4 - SC-10 结束后的运行在历史展开里可回看各阶段耗时
+````
+
+- 2026-12-05T13:18:51.430Z · /Users/adichou/Documents/src/agent-team-board · d0757f5887f3ba7ae4e874536a31dc62d15d161e · `node --test --test-name-pattern ^(?:SC-08 npm静默时以TAP起始行判定全量测试开始|SC-09 输出无阶段标志时耗时记为未记录)$ scripts/tests/ui/tasks/cron-stage-marker-req-20261204-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-08 npm静默时以TAP起始行判定全量测试开始
+ok 2 - SC-09 输出无阶段标志时耗时记为未记录
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-001/1796476647638-8e5e3cda`。
