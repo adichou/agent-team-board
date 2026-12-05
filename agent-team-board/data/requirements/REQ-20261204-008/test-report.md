@@ -43,8 +43,25 @@ ok 1 - SPEC-05 SC-07 领取跳过已测试条目且看板状态一致
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-05T23:58:51.177Z · /Users/adichou/Documents/src/agent-team-board · 059b1dc9f1e88f48f4baa6aff8b53b3327d445bc · `node --test --test-name-pattern ^(?:SPEC-01 SC-01 看板接口按运行账本下发 testState|SPEC-01 SC-03 详情接口下属 bugs 逐项装配 testState|SPEC-01 SC-02 合回未完成的条目仍是 testing|SPEC-02 SC-04 待测试档卡片按状态显示徽标|SPEC-03 SC-05 详情头部与下属 Bug 行徽标三态|SPEC-04 SC-06 详情提示条按状态切换文案|SPEC-04 SC-08 新增文案切换英文后有翻译)$ scripts/tests/ui/requirements/test-state-board-req-20261204-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-01 SC-01 看板接口按运行账本下发 testState
+ok 2 - SPEC-01 SC-02 合回未完成的条目仍是 testing
+ok 3 - SPEC-01 SC-03 详情接口下属 bugs 逐项装配 testState
+ok 4 - SPEC-02 SC-04 待测试档卡片按状态显示徽标
+ok 5 - SPEC-03 SC-05 详情头部与下属 Bug 行徽标三态
+ok 6 - SPEC-04 SC-06 详情提示条按状态切换文案
+ok 7 - SPEC-04 SC-08 新增文案切换英文后有翻译
+````
+
+- 2026-12-05T23:58:53.254Z · /Users/adichou/Documents/src/agent-team-board · 059b1dc9f1e88f48f4baa6aff8b53b3327d445bc · `node --test --test-name-pattern ^(?:SPEC-05 SC-07 领取跳过已测试条目且看板状态一致)$ scripts/tests/ui/tasks/test-state-filter-req-20261204-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-05 SC-07 领取跳过已测试条目且看板状态一致
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-008/1796515059250-39fe3093`。
