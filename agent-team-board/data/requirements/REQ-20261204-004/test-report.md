@@ -21,8 +21,8 @@
 
 ## 合回前验证
 
-- 2026-12-05T15:09:36.120Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-004 · 3a23bf719254122701c8b4db118968c4ae00efa0 · `npm run lint` · 通过（退出码 0）
-- 2026-12-05T15:10:51.681Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-004 · 3a23bf719254122701c8b4db118968c4ae00efa0 · `node --test --test-name-pattern ^(?:SPEC-01 SC-01 指定领取只领到该条目|SPEC-02 SC-02 指定提示词带条目编号与指定指令|SPEC-05 SC-03 不在待测试队列或不存在时明确报错|SPEC-05 SC-04 挂起待人工的条目明确报错|SPEC-05 SC-05 认领锁被持有的条目明确报错|SPEC-05 SC-06 在途运行中指定领取明确报错|SPEC-05 SC-07 本轮已终止后指定领取明确报错|SPEC-06 SC-08 定时测试运行中指定领取暂缓并写明编号)$ scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs` · 通过（退出码 0）
+- 2026-12-05T15:15:02.738Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-004 · 4e5fb3374241f69d478c22a68395a5ce94cd0065 · `npm run lint` · 通过（退出码 0）
+- 2026-12-05T15:16:08.747Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-004 · 4e5fb3374241f69d478c22a68395a5ce94cd0065 · `node --test --test-name-pattern ^(?:SPEC-01 SC-01 指定领取只领到该条目|SPEC-02 SC-02 指定提示词带条目编号与指定指令|SPEC-05 SC-03 不在待测试队列或不存在时明确报错|SPEC-05 SC-04 挂起待人工的条目明确报错|SPEC-05 SC-05 认领锁被持有的条目明确报错|SPEC-05 SC-06 在途运行中指定领取明确报错|SPEC-05 SC-07 本轮已终止后指定领取明确报错|SPEC-06 SC-08 定时测试运行中指定领取暂缓并写明编号)$ scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SPEC-01 SC-01 指定领取只领到该条目
@@ -35,13 +35,13 @@ ok 7 - SPEC-05 SC-07 本轮已终止后指定领取明确报错
 ok 8 - SPEC-06 SC-08 定时测试运行中指定领取暂缓并写明编号
 ````
 
-- 2026-12-05T15:10:52.389Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-004 · 3a23bf719254122701c8b4db118968c4ae00efa0 · `node --test --test-name-pattern ^(?:SPEC-03 SC-09 队列行按条目发起并复制指定提示词)$ scripts/tests/ui/tasks/test-per-item-entry-req-20261204-004.test.mjs` · 通过（退出码 0）
+- 2026-12-05T15:16:09.349Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-004 · 4e5fb3374241f69d478c22a68395a5ce94cd0065 · `node --test --test-name-pattern ^(?:SPEC-03 SC-09 队列行按条目发起并复制指定提示词)$ scripts/tests/ui/tasks/test-per-item-entry-req-20261204-004.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SPEC-03 SC-09 队列行按条目发起并复制指定提示词
 ````
 
-- 2026-12-05T15:10:53.813Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-004 · 3a23bf719254122701c8b4db118968c4ae00efa0 · `node --test --test-name-pattern ^(?:SPEC-04 SC-10 指定条目收尾后本轮自动结束)$ scripts/tests/ui/tasks/test-per-item-round-req-20261204-004.test.mjs` · 通过（退出码 0）
+- 2026-12-05T15:16:10.692Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-004 · 4e5fb3374241f69d478c22a68395a5ce94cd0065 · `node --test --test-name-pattern ^(?:SPEC-04 SC-10 指定条目收尾后本轮自动结束)$ scripts/tests/ui/tasks/test-per-item-round-req-20261204-004.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SPEC-04 SC-10 指定条目收尾后本轮自动结束
@@ -54,4 +54,4 @@ ok 1 - SPEC-04 SC-10 指定条目收尾后本轮自动结束
 
 关联用例尚未运行。
 
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-004/1796483376040-4c14cd53`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-004/1796483702658-58bb8678`。
