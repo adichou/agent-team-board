@@ -33,8 +33,15 @@ ok 3 - SC-03 英文界面下按钮文字仍单行且字号小于通用基线
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-05T15:04:31.349Z · /Users/adichou/Documents/src/agent-team-board · 66a8154b85c9d8024eb4f0a77d6fc3575da5c87a · `node --test --test-name-pattern ^(?:SC-01 桌面宽度下按钮文字单行且字号小于通用基线|SC-02 窄窗口下按钮文字仍单行且无横向溢出|SC-03 英文界面下按钮文字仍单行且字号小于通用基线)$ scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 桌面宽度下按钮文字单行且字号小于通用基线
+ok 2 - SC-02 窄窗口下按钮文字仍单行且无横向溢出
+ok 3 - SC-03 英文界面下按钮文字仍单行且字号小于通用基线
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-008/1796482993596-ec75854b`。
