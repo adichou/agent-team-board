@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261204-004 AI 测试支持指定条目 · 交互演示</title>
+<!--
+  本页是 REQ-20261204-004 的界面交互演示（单文件、内联 CSS/JS、无外网依赖、无构建步骤）。
+  演示任务页签「AI 测试」分区的按条目发起入口：可领条目点击后复制带条目编号的指定提示词；
+  不可领条目点击后提示编号与原因；队列空时保持现有空态。数据为静态样例，不代表最终视觉稿。
+-->
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --line: #e3e6ea; --text: #24292f; --muted: #6a737d;
+    --primary: #1f6feb; --primary-dark: #1a5cc4; --danger: #cf222e; --ok: #1a7f37;
+    --warn-bg: #fff8c5; --warn-line: #d4a72c; --chip: #eaeef2;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    padding: 16px; max-width: 860px; }
+  h4 { margin: 0 0 12px; font-size: 15px; }
+  .actions { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+    border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  button:hover { background: #f3f4f6; }
+  button.primary { background: var(--primary); border-color: var(--primary-dark); color: #fff; }
+  button.primary:hover { background: var(--primary-dark); }
+  button.rowbtn { padding: 1px 8px; font-size: 12px; color: var(--primary); border-color: var(--primary); }
+  button.rowbtn:hover { background: #eaf1fd; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 14px; }
+  .queue { border-top: 1px solid var(--line); }
+  .queue-head { display: flex; justify-content: space-between; color: var(--muted);
+    font-size: 12px; padding: 10px 2px 4px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li.row { display: flex; align-items: center; gap: 10px; padding: 8px 2px;
+    border-bottom: 1px dashed var(--line); }
+  .cid { color: var(--primary); font-weight: 600; min-width: 150px; }
+  .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip { background: var(--chip); border-radius: 10px; padding: 0 8px; font-size: 12px; }
+  .empty { color: var(--muted); font-size: 12px; padding: 12px 2px; }
+  .toast-wrap { position: fixed; right: 20px; bottom: 20px; display: flex;
+    flex-direction: column; gap: 8px; max-width: 420px; }
+  .toast { border-radius: 6px; padding: 10px 14px; color: #fff; font-size: 13px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.18); word-break: break-all; }
+  .toast.ok { background: var(--ok); }
+  .toast.err { background: var(--danger); }
+  pre.prompt { background: #0d1117; color: #d1d5da; border-radius: 6px; padding: 12px;
+    font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; }
+  .legend { margin-top: 16px; color: var(--muted); font-size: 12px; }
+  .legend b { color: var(--text); }
+</style>
+</head>
+<body>
+  <h1>AI 测试支持指定条目 · 交互演示</h1>
+  <p class="sub">REQ-20261204-004 · 演示任务页签「AI 测试」分区的按条目发起入口（样例数据，非最终视觉稿）</p>
+
+  <div class="panel">
+    <h4>AI 测试 loop</h4>
+    <div class="actions">
+      <button class="primary" id="startAll" title="复制通用调度提示词并开始一轮（现有整体开始行为，本单不改变）">开始</button>
+      <button id="copyGeneric" title="复制通用调度提示词（现有行为）">复制调度提示词</button>
+      <button id="clearQueue" title="切换空队列，查看空态文案">清空队列（看空态）</button>
+      <button id="resetQueue" title="恢复演示数据" disabled>恢复队列</button>
+    </div>
+    <p class="hint">待测试队列（按上报时间最旧优先）：运行中新上报的条目自动进入队列。AI 测试以 QA 身份只补用例。开始即开一轮；下方每条<strong>可领</strong>条目行有「按条目发起」按钮，点击只测这一条。</p>
+
+    <div class="queue">
+      <div class="queue-head"><span>待测试队列（可领 <span id="count">3</span> 项）</span><span>最近 3 条 / 共 3 条</span></div>
+      <ul id="rows"></ul>
+      <div class="empty" id="empty" style="display:none">暂无待测试条目：开发上报后的条目会自动进入队列。</div>
+    </div>
+
+    <div id="promptBlock" style="display:none">
+      <div class="queue-head"><span>按条目发起复制的调度提示词（粘贴到 Agent 会话发送）</span><span></span></div>
+      <pre class="prompt" id="promptOut"></pre>
+    </div>
+
+    <p class="legend"><b>演示的三种行：</b>① REQ-20261204-771 正常可领——点击「按条目发起」成功复制带编号提示词；
+      ② REQ-20261204-772 认领锁被其他会话持有——点击后提示编号与原因，不复制；
+      ③ REQ-20261204-773 挂起待人工——点击后提示编号与原因，不复制。三种行覆盖正常与异常反馈，异常时不改领其他条目。</p>
+  </div>
+
+  <div class="toast-wrap" id="toasts"></div>
+
+<script>
+  // 私有：演示队列数据。claimable=true 的行可按条目发起；其余行点击后展示对应的不可领原因。
+  // reason 文案与 CLI 报错口径一致：条目编号 + 具体原因。
+  var rows = [
+    { id: 'REQ-20261204-771', title: 'AI 测试 loop 面板记录逐条绿红展示', state: '待测试', claimable: true, reason: '' },
+    { id: 'REQ-20261204-772', title: 'AI 分析 loop 换单后释放旧认领', state: '待测试', claimable: false, reason: '条目认领锁被其他会话持有' },
+    { id: 'REQ-20261204-773', title: '看板任务页 AI 测试分区读取失败提示', state: '待测试', claimable: false, reason: '挂着待人工确认提交' },
+  ];
+  var emptied = false;
+
+  function byId(id) { return document.getElementById(id); }
+
+  function toast(text, ok) {
+    var box = document.createElement('div');
+    box.className = 'toast ' + (ok ? 'ok' : 'err');
+    box.textContent = text;
+    byId('toasts').appendChild(box);
+    setTimeout(function () { box.remove(); }, 4200);
+  }
+
+  // 私有：指定条目的调度提示词样例——带条目编号、只领该条的指令与带编号的领取命令（与规格一致）。
+  function perItemPrompt(itemId) {
+    return [
+      '你是当前项目的 AI 测试调度员，只负责派发与接收短回执。',
+      '本轮为指定条目轮：只领取并测试条目 ' + itemId + '，该条收尾（done / fail）后本轮结束，不要再领取其他条目。',
+      '领取入口：node <atb> test next ' + itemId + ' --by <会话标识> --dir <项目根>',
+      '指定条目领不了时明确报错（编号与原因），不自动改领其他条目。',
+    ].join('\n');
+  }
+
+  function genericPrompt() {
+    return '你是当前项目的 AI 测试调度员……按队列领取（上报时间最旧优先），实时取单、取空即停。（通用提示词样例，不携带条目编号）';
+  }
+
+  function render() {
+    var list = byId('rows');
+    list.innerHTML = '';
+    var shown = emptied ? [] : rows;
+    byId('count').textContent = String(shown.length);
+    byId('empty').style.display = shown.length ? 'none' : 'block';
+    byId('clearQueue').disabled = emptied;
+    byId('resetQueue').disabled = !emptied;
+    shown.forEach(function (row) {
+      var li = document.createElement('li');
+      li.className = 'row';
+      var cid = document.createElement('span');
+      cid.className = 'cid';
+      cid.textContent = row.id;
+      cid.title = '查看条目';
+      var title = document.createElement('span');
+      title.className = 'title';
+      title.textContent = row.title;
+      var chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = row.state;
+      li.appendChild(cid);
+      li.appendChild(title);
+      li.appendChild(chip);
+      if (row.claimable) {
+        var btn = document.createElement('button');
+        btn.className = 'rowbtn';
+        btn.textContent = '按条目发起';
+        btn.title = '只领取并测试 ' + row.id + '：复制带条目编号的调度提示词';
+        btn.addEventListener('click', function () {
+          byId('promptOut').textContent = perItemPrompt(row.id);
+          byId('promptBlock').style.display = 'block';
+          toast('✓ 已复制 ' + row.id + ' 的指定调度提示词，请在 Agent 会话粘贴发送（本轮只测试该条目）', true);
+        });
+        li.appendChild(btn);
+      } else {
+        var disabled = document.createElement('button');
+        disabled.className = 'rowbtn';
+        disabled.textContent = '按条目发起';
+        disabled.disabled = true;
+        disabled.title = row.id + '：' + row.reason + '——不可按时点击会提示编号与原因';
+        var clickable = document.createElement('span');
+        clickable.style.cursor = 'not-allowed';
+        clickable.appendChild(disabled);
+        clickable.addEventListener('click', function () {
+          toast('✗ 无法发起 ' + row.id + '：' + row.reason + '（不自动改领其他条目）', false);
+        });
+        li.appendChild(clickable);
+      }
+      list.appendChild(li);
+    });
+  }
+
+  byId('startAll').addEventListener('click', function () {
+    byId('promptOut').textContent = genericPrompt();
+    byId('promptBlock').style.display = 'block';
+    toast('✓ AI 测试任务已创建、提示词已复制（待测试候选 ' + rows.length + '）——通用提示词，按队列领取', true);
+  });
+  byId('copyGeneric').addEventListener('click', function () {
+    byId('promptOut').textContent = genericPrompt();
+    byId('promptBlock').style.display = 'block';
+    toast('✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送', true);
+  });
+  byId('clearQueue').addEventListener('click', function () { emptied = true; render(); });
+  byId('resetQueue').addEventListener('click', function () { emptied = false; render(); });
+
+  render();
+</script>
+</body>
+</html>
