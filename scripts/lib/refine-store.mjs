@@ -881,16 +881,16 @@ export function i_declareRefineHold(dataDir, runId, { reason = '', background = 
 }
 
 // 人工确认后的续跑（confirmAnalysisContinue 成功后由服务端调用）：当前运行落 interrupted
-// （注明人工已确认），条目重排队首并标记 retryItems，按当前文档重冻结基线
+// （注明人工已确认，并打 continuationHandoff 交接标记——REQ-20261201-012 起批次账本取消，
+// 交接形态改记在运行账本自身，供回执侧识别「interrupted 但非真终态」），按当前文档重冻结基线
 // ——下一次 refine next 优先领取该条目并携带人工答案（continuation）继续未完成步骤。
-// REQ-20261129-001：不再改写批次的人工暂停标志——等待期间人工点了「暂停后续领取」的，
-// 确认后批次仍保持暂停，直到人工恢复领取。
-// 幂等：重复调用不产生重复启动（run 已 interrupted 直接返回）。
+// REQ-20261129-001：批次取消后不再有人工暂停标志，确认即续跑。
+// 幂等：重复调用不产生重复启动（run 已 interrupted 且带交接标记直接返回）。
 export function i_resumeAfterAnalysisConfirm(dataDir, runId) {
   const run = f_getRefineRun(dataDir, runId);
   const batch = run.batchId ? f_getRefineBatch(dataDir, run.batchId) : null;
-  if (run.phase === 'interrupted' && batch && batch.retryItems && batch.retryItems[run.itemId] === runId) {
-    return { ok: true, idempotent: true, runId, itemId: run.itemId, batchId: batch.batchId };
+  if (run.phase === 'interrupted' && run.continuationHandoff === true) {
+    return { ok: true, idempotent: true, runId, itemId: run.itemId, ...(batch ? { batchId: batch.batchId } : {}) };
   }
   if (f_FINAL_REFINE_PHASES.has(run.phase)) {
     throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}）：不能按确认续跑，请核对当前执行`);
@@ -899,6 +899,9 @@ export function i_resumeAfterAnalysisConfirm(dataDir, runId) {
   run.phase = 'interrupted';
   run.reason = '人工确认分析：答案已回传，重排队首续跑';
   run.finishedAt = f_nowIso();
+  // BUG-20261204-001：批次账本取消后交接形态（interrupted 但非真终态）改记在运行账本自身——
+  // 回执侧据此允许原运行补记失败回执（BUG-20261128-004 口径），确认记录不被改写。
+  run.continuationHandoff = true;
   f_saveRefineRun(dataDir, run);
   i_setRefineItemState(dataDir, run.itemId, 'unrefined', { runId });
   const { dir } = i_resolveItemDir(dataDir, run.itemId);
@@ -1032,11 +1035,11 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
   // REQ-20261201-012：loop 运行不再挂批次账本——batch 为 null，基线改用领取时记录在运行上的快照
   const batch = run.batchId ? f_getRefineBatch(dataDir, run.batchId) : null;
   const phaseBeforeDone = run.phase; // BUG-20261129-004：自动转入计划的提交失败时运行退回这个阶段，便于原 RUN-ID 重试
-  // BUG-20261128-004：确认续跑交接形态的 interrupted（batch.retryItems 指向本运行）不是真正
-  // 收尾——续跑一直没被领取、条目已被人工直接排期时，原运行仍可补记失败回执（受理但不改写
-  // 已随进入已计划闭环的确认记录）；其余终态照旧拒绝重复回执。
-  const continuationHandoff = run.phase === 'interrupted'
-    && Boolean(batch && batch.retryItems) && batch.retryItems[run.itemId] === runId;
+  // BUG-20261128-004：确认续跑交接形态的 interrupted（运行自身带 continuationHandoff 标记；
+  // REQ-20261201-012 前该标记在批次账本 retryItems，现改记在运行账本）不是真正收尾——续跑一直
+  // 没被领取、条目已被人工直接排期时，原运行仍可补记失败回执（受理但不改写已随进入已计划闭环
+  // 的确认记录）；其余终态照旧拒绝重复回执。
+  const continuationHandoff = run.phase === 'interrupted' && run.continuationHandoff === true;
   if (f_FINAL_REFINE_PHASES.has(run.phase) && !continuationHandoff) {
     throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}），同一运行不得重复回执`);
   }
@@ -1362,7 +1365,10 @@ function f_refineLoopCounts(dataDir) {
     if (counts[r.phase] != null) counts[r.phase]++;
   }
   const candidates = i_refineCandidates(dataDir);
-  counts.remaining = candidates.length;
+  // BUG-20261204-001：本轮已回执失败且未被重新接受的条目已出局（不再领取），不计入待处理；
+  // total 仍按「候选（含失败出局）+ 终态」恒等，失败出局项只计一次（failed 终态）。
+  const failedItems = f_refineLoopFailedItems(dataDir, runs);
+  counts.remaining = candidates.filter((c) => !failedItems.has(c.id)).length;
   counts.total = candidates.length + counts.done + counts.failed + counts.interrupted;
   return counts;
 }
@@ -1376,22 +1382,32 @@ export function i_checkRefineLoop(dataDir) {
   const runs = f_refineLoopRuns(dataDir);
   const activeRuns = runs
     .filter((r) => !f_FINAL_REFINE_PHASES.has(r.phase) && r.phase !== 'interrupted' && !heldByItem.has(r.itemId));
+  // BUG-20261204-001：本轮已回执失败且未被重新接受的条目不算可领（与 i_nextRefineItemLoop 同口径，
+  // 修复 012 迁移后 check 在「失败出局但无其他候选」时误报 continue 的判定不一致）。
+  const failedItems = f_refineLoopFailedItems(dataDir, runs);
   let nextAction = 'continue';
   let notice = '';
   if (loop.aborted) {
     nextAction = 'stop';
     notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
-  } else if (activeRuns.length >= i_REFINE_PARALLEL_LIMIT) {
-    nextAction = 'needs_attention';
-    notice = `在途已达 ${i_REFINE_PARALLEL_LIMIT}（${activeRuns.map((r) => r.itemId).join('、')}）：等待任一子代理回执并核对后补派`;
   } else {
-    const busy = new Set([...activeRuns.map((r) => r.itemId), ...heldByItem]);
-    const counts = f_refineLoopCounts(dataDir);
-    if (!i_refineCandidates(dataDir).some((c) => !busy.has(c.id))) {
+    const busy = new Set([...activeRuns.map((r) => r.itemId), ...heldByItem, ...failedItems]);
+    const freeCandidate = i_refineCandidates(dataDir).some((c) => !busy.has(c.id));
+    if (activeRuns.length >= i_REFINE_PARALLEL_LIMIT) {
+      nextAction = 'needs_attention';
+      notice = `在途已达 ${i_REFINE_PARALLEL_LIMIT}（${activeRuns.map((r) => r.itemId).join('、')}）：等待任一子代理回执并核对后补派`;
+    } else if (freeCandidate) {
+      nextAction = 'continue';
+    } else if (heldConfirms.length) {
       nextAction = 'stop';
-      notice = heldConfirms.length
-        ? f_waitingAnalysisNotice(heldConfirms)
-        : '本轮队列已处理完毕：实时队列已取空，可启动新一轮';
+      notice = f_waitingAnalysisNotice(heldConfirms);
+    } else if (activeRuns.length > 0) {
+      // BUG-20261204-001：还有在途未回执时核对应等待回执（needs_attention），不得误报本轮已处理完毕
+      nextAction = 'needs_attention';
+      notice = `在途 ${activeRuns.length} 项（${activeRuns.map((r) => r.itemId).join('、')}）：等待子代理回执并核对后再补派`;
+    } else {
+      nextAction = 'stop';
+      notice = '本轮队列已处理完毕：实时队列已取空，可启动新一轮';
     }
   }
   return {
@@ -1402,6 +1418,21 @@ export function i_checkRefineLoop(dataDir) {
     nextAction,
     notice: notice || undefined,
   };
+}
+
+// 私有：本轮已回执失败且未被人工重新接受的条目集合（每个条目取最近一条 loop 运行判定，
+// 与 f_refineLoopCounts 的终态归并同一方向；i_checkRefineLoop / i_nextRefineItemLoop /
+// f_refineLoopCounts 共用同一口径）。
+function f_refineLoopFailedItems(dataDir, runs) {
+  const failed = new Set();
+  const lastRunByItem = new Map();
+  for (const r of runs) {
+    if (!lastRunByItem.has(r.itemId)) lastRunByItem.set(r.itemId, r);
+  }
+  for (const [itemId, r] of lastRunByItem) {
+    if (r.phase === 'failed' && !f_reacceptedForRerun(dataDir, itemId)) failed.add(itemId);
+  }
+  return failed;
 }
 
 // 分析 loop 领取：与批次版 i_nextRefineItem 同一套锁、工作区与基线口径，只是不再有批次账本——
@@ -1429,17 +1460,29 @@ export function i_nextRefineItemLoop(dataDir, { owner = null } = {}) {
       };
     }
     // 本轮已回执失败且未被人工重新接受的条目不再领取（README 待确认第 2 条口径）
-    const failedThisLoop = new Set();
+    const failedThisLoop = f_refineLoopFailedItems(dataDir, runs);
+    const busy = new Set([...activeRuns.map((r) => r.itemId), ...heldByItem]);
+    const testingInstructions = i_litenviInstructions(i_projectRootOfBoard(dataDir), 'refine').join('\n');
+    // BUG-20261204-001：领取顺序在「需求优先、最旧优先」之上分三档——①有人工确认续跑记录的条目
+    // 优先续跑（对齐批次世界 retryItems 重排队首，REQ-20261129-001）；②尚无终态运行的新候选居中；
+    // ③已有终态 loop 运行、经人工驳回/移出计划后重新接受的条目靠后（对齐 REQ-20260907-003 /
+    // BUG-20260908-010「重新接受不插队」的既有口径；批次账本取消后按最近一次 loop 运行判定）。
     const lastRunByItem = new Map();
     for (const r of [...runs].reverse()) {
       if (!lastRunByItem.has(r.itemId)) lastRunByItem.set(r.itemId, r);
     }
-    for (const [itemId, r] of lastRunByItem) {
-      if (r.phase === 'failed' && !f_reacceptedForRerun(dataDir, itemId)) failedThisLoop.add(itemId);
-    }
-    const busy = new Set([...activeRuns.map((r) => r.itemId), ...heldByItem]);
-    const testingInstructions = i_litenviInstructions(i_projectRootOfBoard(dataDir), 'refine').join('\n');
-    for (const cand of i_refineCandidates(dataDir)) {
+    const orderedCandidates = i_refineCandidates(dataDir)
+      .map((cand) => {
+        const prior = confirmRecordOf(dataDir, cand.id);
+        const latest = lastRunByItem.get(cand.id);
+        const priority = prior && prior.kind === 'analyze' && prior.state === 'confirmed'
+          ? 0
+          : (!latest || !f_FINAL_REFINE_PHASES.has(latest.phase) ? 1 : 2);
+        return { cand, priority };
+      })
+      .sort((a, b) => a.priority - b.priority)
+      .map((entry) => entry.cand);
+    for (const cand of orderedCandidates) {
       if (busy.has(cand.id) || failedThisLoop.has(cand.id)) continue;
       let st = null;
       let dir = null;

@@ -790,8 +790,22 @@ function f_pauseBatch(dataDir, batchId, paused) {
 // 所以这里不再解除人工暂停——等待期间人工点了「暂停后续领取」的，确认后批次仍保持暂停，
 // 直到人工恢复领取。唯一例外是升级前旧版挂起留下的占用（attentionKind='confirm'）：它和
 // 配套写入的旧版暂停标志一起随确认解除，存量挂起确认后照旧恢复派发。
+// BUG-20261204-001 缺口回补（REQ-20261201-012 迁移回归）：批次账本随批次机制取消后，升级前
+// 存量确认记录仍带 batchId，但账本文件不再存在——此前 f_getBatch 直接抛「找不到批次」，调用方
+// 按「已删除/终止，占用已释放」跳过，旧版挂起写下的待核对占用（impl.lock attentionKind=confirm）
+// 确认后无人解除，loop next 一直报「项目已挂起」。现账本缺失时按已收尾处理：只解除该旧版占用。
 export function i_resumeAfterConfirm(dataDir, batchId) {
-  const batch = f_getBatch(dataDir, batchId);
+  const legacyBatch = f_readJson(f_batchPath(dataDir, batchId));
+  if (!legacyBatch || !legacyBatch.batchId) {
+    f_releaseImplLockIf(dataDir, (l) => l.attentionKind === 'confirm');
+    return {
+      ok: true,
+      batchId,
+      alreadyTerminal: true,
+      notice: '批次账本已随批次机制取消（REQ-20261201-012）：按已收尾处理，仅解除旧版待核对占用',
+    };
+  }
+  const batch = legacyBatch;
   const term = f_batchTerminalReason(batch);
   if (term) {
     // 已终止/已结束的批次无需恢复：占用已在终止时全量释放，如实返回
@@ -807,7 +821,7 @@ export function i_resumeAfterConfirm(dataDir, batchId) {
     ok: true,
     batchId,
     released: Boolean(before && (before.attention || before.attentionKind)) && (!after || !after.attention),
-    status: f_getBatch(dataDir, batchId).status,
+    status: batch.status,
   };
 }
 
