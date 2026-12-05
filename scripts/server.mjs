@@ -68,7 +68,7 @@ import { i_handleDemoEmbedApiRoutes } from './lib/demo-embed-routes.mjs';
 import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
 // REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
-import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_killActiveCronChildren, i_readTaskConfig, i_triggerCronRun, i_updateCronTask } from './lib/cron-tasks.mjs';
+import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronRunDetailView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_killActiveCronChildren, i_readTaskConfig, i_triggerCronRun, i_updateCronTask } from './lib/cron-tasks.mjs';
 import { i_startCodexExec, i_classifyFailure } from './lib/codex-adapter.mjs';
 import { i_checkCodexEnvironment } from './lib/codex-preflight.mjs';
 import {
@@ -2573,6 +2573,14 @@ function f_startCleanupTask({ dataDir, root, itemId, atCurrent }) {
 async function f_handleCronApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'GET' && pathname === '/api/cron-tasks') {
     return f_sendJson(res, 200, { ...i_cronTasksView(dataDir), project: root });
+  }
+  // REQ-20261204-002 运行结果区：按需读取某一轮运行的完整明细（只读；任务列表数据里更早各轮
+  // 只带历史行要显示的字段，明细等用户点开再读）。运行不存在或已被裁剪时抛可读原因，
+  // 经统一错误处理返回 400 与 error 文案，前端据此显示「运行明细读取失败：<原因>」与「重试」
+  const cronRunMatch = req.method === 'GET' ? pathname.match(/^\/api\/cron-tasks\/([^/]+)\/runs\/([^/]+)$/) : null;
+  if (cronRunMatch) {
+    const run = i_cronRunDetailView(dataDir, decodeURIComponent(cronRunMatch[1]), decodeURIComponent(cronRunMatch[2]));
+    return f_sendJson(res, 200, { ok: true, run });
   }
   if (req.method === 'POST' && pathname === '/api/cron-tasks') {
     const body = JSON.parse((await f_readBody(req)) || '{}');

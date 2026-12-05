@@ -1838,6 +1838,9 @@ const EN = {
   '没有更早的运行记录': 'No earlier run records',
   '还没有定时任务': 'No scheduled tasks yet',
   '保留失败：': 'Kept failures: ',
+  // REQ-20261204-002 任务模块运行结果区：新增按钮词条（展开后「查看输出」变为「收起输出」；
+  // 带数字 / 名称的句子与读屏名称见 EN_DYNAMIC）
+  '收起输出': 'Hide output',
   '复制失败，请手动复制（已全选）': 'Copy failed — please copy manually (text pre-selected)',
   '确认终止本次定时测试？': 'Abort this scheduled test run?',
   // REQ-20261203-003 SPEC-07 页脚五改：去变异测试两步，改讲覆盖率与耗时统计，历史变异记录只读保留
@@ -2907,6 +2910,16 @@ const EN_DYNAMIC = {
   '删除后不再触发；已产生的运行记录保留在账本里。': 'It will never trigger again; existing run records stay in the ledger.',
   '终止后本次运行记为「已人工终止」（◇），等待中的新任务即可开始。': 'After aborting, this run is recorded as "manually aborted" ($1) and waiting tasks can start right away.',
   '复制 ◇ 这次运行的结果与输出': 'Copy result & output of the run at $1',
+  // REQ-20261204-002 任务模块运行结果区：带数字 / 名称 / 服务端原因的句子（◇ = 插值占位）。
+  // 「关联 Bug ◇ 条：」是编号链接行的计数短语，编号本身是账本数据不翻译；读屏名称、历史按钮
+  // 可访问名固定带数字，展开与否用 aria-expanded 表示
+  '运行结果：◇': 'Run results: $1',
+  '历史运行（◇ 轮）': 'Run history ($1)',
+  '输出加载中…': 'Loading output…',
+  '运行明细读取失败：◇': 'Failed to load run details: $1',
+  '保留失败用例 ◇ 条': 'Retained failures: $1 case(s)',
+  '关联 Bug ◇ 条：': '$1 related bug(s): ',
+  '触发 ◇': 'Triggered $1',
   // REQ-20261204-001 定时测试运行进度：开始行与阶段行的已用 / 耗时、失败重跑进度（◇ = 插值占位，
   // 时刻与数字；「不足 1 秒」「未记录」是静态词条、由占位翻译兜底）。词典按键长降序编译，
   // 长模板（分秒 / 时分 / 不足 1 秒）先于短模板（秒）匹配，避免「43 分 12 秒」被「◇ 秒」截半

@@ -4330,7 +4330,16 @@ let cronFormOpen = false;    // 新建 / 编辑表单显示态（保存成功或
 let cronFormEditId = null;   // 编辑中的任务 id（null = 新建）
 let cronFormError = '';      // 表单校验错误（服务端 400 可读原因，即时显示、不清空已填内容）
 const f_cronRunRequests = new Map(); // 按项目及任务保留提交状态与拒绝提示
-const cronExpanded = new Set(); // 已展开「查看输出」的历史运行 id
+const cronExpanded = new Set(); // 已展开「查看输出」的历史运行 id（全局面板）
+// REQ-20261204-002 运行结果区的页面状态：展开以运行 id 为键（最近一次与历史行同键空间），
+// 轮询重绘后原样恢复（SPEC-12）。最近一次的数据随列表自带（含输出），展开即登记为已读到，
+// 它以后进入历史不必再读；历史行明细按需读取（读取中 / 失败原因 / 已读到三态并存），
+// 同一轮只发一次请求，只有失败后的「重试」才会再发（SPEC-02 / SPEC-11）
+const cronResultExpanded = new Set();  // 已展开明细的运行 id（结果区最近一次 + 历史行）
+const cronResultHistoryOpen = new Set(); // 历史运行列表已展开的任务 id（默认收起）
+const cronResultCache = new Map();     // 已读到的完整明细（运行 id → 运行展示面）
+const cronResultLoading = new Map();   // 读取中的运行 id（单飞：在途不重复发请求）
+const cronResultError = new Map();     // 读取失败原因（运行 id → 服务端可读文案）
 
 // 界面显示口径「MM-DD HH:mm」（本地时区，README SPEC-03 时间字段口径）
 function f_cronPad(n) { return String(n).padStart(2, '0'); }
@@ -4581,22 +4590,20 @@ function f_renderCronPanel() {
   if (data.error) {
     return `<section class="cron-panel">${head}${form}<div class="notice warn">定时任务读取失败：${f_esc(data.error)}（随轮询自动重试）</div></section>`;
   }
-  const rows = tasks.map((t) => f_cronTaskRowHtml(t)).join('');
+  const rows = tasks.map((t) => f_cronTaskGroupHtml(t)).join('');
   const list = tasks.length
     ? `<div class="cron-task-list">${rows}</div>`
     : '<div class="empty"><div class="empty-card"><h3>还没有定时任务</h3><p>定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍 <code>npm test</code>（先 lint 再全部测试文件），同时统计分支覆盖率与用例执行耗时，覆盖率下降或有用例超过 2 秒就告警。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。</p></div></div>';
   const runningNote = data.running
     ? `<p class="muted small cron-running-note">运行中：${f_esc(data.running.taskName || '定时任务')}（${f_esc(f_cronTime(data.running.startedAt))} 开始）。</p>`
     : '';
-  // REQ-20261204-001：运行中的阶段进度放在任务列表下方、底部说明文字上方（与
-  // REQ-20261204-002 的「运行结果」区同一位置）；旧记录没有阶段信息时该区块不渲染
-  const runningStages = data.running ? f_cronStagesHtml(data.running, data.running.runId) : '';
+  // REQ-20261204-001 的运行阶段进度随 REQ-20261204-002 落地：阶段块移入对应任务「运行结果」区
+  // 的最近一次卡片内（两单 README 的分工口径），面板级不再单独渲染
   return `<section class="cron-panel">
     ${head}
     ${form}
     ${runningNote}
     ${list}
-    ${runningStages}
     <p class="muted small">任务类型固定为「跑自动化测试（npm test）」，不接受自定义命令。<br>全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。<br>全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过 2 秒也告警；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。<br>什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。<br>运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。</p>
   </section>`;
 }
@@ -4673,6 +4680,123 @@ function f_cronTaskRowHtml(t) {
         <button type="button" class="btn" data-cron-edit="${f_esc(t.id)}">编辑</button>
         <button type="button" class="btn" data-cron-del="${f_esc(t.id)}">删除</button>
       </div>
+    </div>`;
+}
+
+// ---------- REQ-20261204-002 运行结果区（任务卡片下方的兄弟节点，不放进卡片内部） ----------
+
+// 私有：运行摘要首句（第一个中文分号「；」之前；超过 60 个字符截到 60 个并加「…」——SPEC-01/02）。
+// 与服务端 f_cronSummaryHead 同一口径：最近一次卡在前端算（数据是完整的 lastRun），历史行由
+// 服务端算好随列表下发（summaryHead）
+function f_cronSummaryHeadText(summary) {
+  const head = String(summary || '').split('；')[0];
+  return head.length > 60 ? `${head.slice(0, 60)}…` : head;
+}
+
+// 私有：一组「任务卡片 + 运行结果区」分组。结果区是卡片的兄弟节点——既有用例按
+// `[data-task-id]` 定位任务行并断言行内文字，放进卡片会多匹配到结果区的文字
+function f_cronTaskGroupHtml(t) {
+  return `<div class="cron-task-group">${f_cronTaskRowHtml(t)}${f_cronTaskResultHtml(t)}</div>`;
+}
+
+// 私有：运行结果区。没有运行记录时只给一句空态说明（无任何操作按钮）；运行中在最近一次位置
+// 显示这轮运行（运行中徽标 + 触发时间 + 阶段进度，REQ-20261204-001），不显示用例计数和
+// 「查看输出」；已结束则常显最近一次摘要（紧凑：计数与首句，逐条明细点「查看输出」才展开）
+function f_cronTaskResultHtml(t) {
+  const label = `运行结果：${t.name}`;
+  const running = state.cronTasks?.running && state.cronTasks.running.taskId === t.id ? state.cronTasks.running : null;
+  if (!running && !t.lastRun) {
+    return `<section class="cron-task-result" data-cron-result="${f_esc(t.id)}" aria-label="${f_esc(label)}"><p class="muted small cron-result-empty">暂无运行记录</p></section>`;
+  }
+  const latest = running ? f_cronRunningCardHtml(running) : f_cronLatestCardHtml(t.lastRun);
+  // 最近一次的明细就地展开（数据随列表自带：展开即登记为已读到，进入历史后不再读取）
+  const latestDetail = !running && t.lastRun && cronResultExpanded.has(t.lastRun.id)
+    ? f_cronRunDetailHtml(cronResultCache.get(t.lastRun.id) || t.lastRun, true)
+    : '';
+  const actions = [];
+  if (!running && t.lastRun) {
+    const open = cronResultExpanded.has(t.lastRun.id);
+    actions.push(`<button type="button" class="btn" data-cron-result-toggle="${f_esc(t.lastRun.id)}" aria-expanded="${open ? 'true' : 'false'}">${open ? '收起输出' : '查看输出'}</button>`);
+  }
+  const history = t.history || [];
+  if (history.length) {
+    const open = cronResultHistoryOpen.has(t.id);
+    // 可访问名固定不变（带轮数），展开与否用 aria-expanded 表示（README 界面设计口径）
+    actions.push(`<button type="button" class="btn" data-cron-result-history="${f_esc(t.id)}" aria-expanded="${open ? 'true' : 'false'}">历史运行（${history.length} 轮）</button>`);
+  } else {
+    actions.push('<span class="muted small cron-history-empty">没有更早的运行记录</span>');
+  }
+  const historyHtml = cronResultHistoryOpen.has(t.id) && history.length
+    ? `<div class="cron-history">${history.map((row) => f_cronTaskHistoryRowHtml(row, t.id)).join('')}</div>`
+    : '';
+  return `<section class="cron-task-result" data-cron-result="${f_esc(t.id)}" aria-label="${f_esc(label)}">
+      ${latest}
+      ${latestDetail}
+      <div class="cron-result-actions">${actions.join('')}</div>
+      ${historyHtml}
+    </section>`;
+}
+
+// 私有：运行中的最近一次卡片（SPEC-09）：运行中徽标、手动触发徽标（手动运行时）和触发时间，
+// 不显示用例计数与「查看输出」；运行阶段与各阶段耗时由 REQ-20261204-001 的阶段块在同一卡片内
+// 显示（data-cron-stages 供 f_patchCronStageElapsed 就地更新已用时间）
+function f_cronRunningCardHtml(running) {
+  return `<div class="cron-summary-card cron-summary-running" data-cron-running="${f_esc(running.runId)}">
+      <div class="cron-summary-head">
+        ${f_cronBadge({ status: 'running' })}${f_cronManualBadge(running)}
+        <span class="muted small">触发 ${f_esc(f_cronTime(running.startedAt))}</span>
+      </div>
+      ${f_cronStagesHtml(running, running.runId)}
+    </div>`;
+}
+
+// 私有：最近一次摘要卡（常显、紧凑——SPEC-01）：结果徽标与手动触发徽标、「触发 … · 耗时 …」、
+// 用例计数、排除计数、变异摘要行（旧记录才有）、覆盖率说明、耗时告警首行、保留失败计数、
+// 关联 Bug 链接、lint 失败说明、运行摘要首句；没有对应数据的行不显示，逐条明细在「查看输出」里
+function f_cronLatestCardHtml(r) {
+  return `<div class="cron-summary-card" data-cron-latest="${f_esc(r.id)}">
+      <div class="cron-summary-head">
+        ${f_cronBadge(r)}${f_cronManualBadge(r)}
+        <span class="muted small">触发 ${f_esc(f_cronTime(r.triggerAt))} · 耗时 ${f_esc(f_cronDuration(r.durationMs))}</span>
+      </div>
+      ${f_cronStagesHtml(r, r.id)}
+      ${r.testRan && !r.countsUnknown ? `<div class="cron-counts">${r.displayPass} 通过 / ${r.displayFail} 失败</div>` : ''}
+      ${r.excludedCount ? `<div class="muted small cron-excluded-note">已排除 ${r.excludedCount} 条未开发条目的预期红灯</div>` : ''}
+      ${f_cronMutationSummaryHtml(r.mutation)}
+      ${f_cronCoverageHtml(r)}
+      ${f_cronSlowCasesHeadHtml(r)}
+      ${(r.keptFailures || []).length ? `<div class="muted small cron-kept-count">保留失败用例 ${r.keptFailures.length} 条</div>` : ''}
+      ${f_cronBugLinksHtml(r)}
+      ${!r.lintOk ? `<div class="notice warn cron-lint-note">lint 失败：${f_esc(r.lintError || '')}，测试未运行</div>` : ''}
+      ${r.summary ? `<div class="muted small cron-run-summary-text">${f_esc(f_cronSummaryHeadText(r.summary))}</div>` : ''}
+    </div>`;
+}
+
+// 私有：结果区的历史行（SPEC-02）——触发时间与耗时、结果徽标、手动触发徽标、运行摘要首句
+// （服务端已按首句口径算好 summaryHead）和该行自己的「查看输出」按钮；读取中 / 失败 / 已读到
+// 三态只影响展开区，行本身照常显示
+function f_cronTaskHistoryRowHtml(row, taskId) {
+  const open = cronResultExpanded.has(row.id);
+  const loading = cronResultLoading.has(row.id);
+  const error = loading ? null : cronResultError.get(row.id);
+  const cached = cronResultCache.get(row.id);
+  let body = '';
+  if (open) {
+    if (loading) body = '<div class="muted small cron-run-loading">输出加载中…</div>';
+    else if (error) body = `<div class="notice warn cron-run-load-error">运行明细读取失败：${f_esc(error)} <button type="button" class="btn" data-cron-result-retry="${f_esc(row.id)}">重试</button></div>`;
+    else if (cached) body = f_cronRunDetailHtml(cached, true);
+  }
+  return `
+    <div class="cron-run-row" data-run-id="${f_esc(row.id)}">
+      <div class="cron-run-row-main">
+        <span class="muted small cron-run-time">触发 ${f_esc(f_cronTime(row.triggerAt))} · 耗时 ${f_esc(f_cronDuration(row.durationMs))}</span>
+        ${f_cronBadge(row)}${f_cronManualBadge(row)}
+        <span class="cron-run-brief muted small">${f_esc(row.summaryHead)}</span>
+        <span class="cron-run-row-actions dep-toolbar">
+          <button type="button" class="btn" data-cron-row-toggle="${f_esc(row.id)}" aria-expanded="${open ? 'true' : 'false'}">${open ? '收起输出' : '查看输出'}</button>
+        </span>
+      </div>
+      ${body}
     </div>`;
 }
 
@@ -4841,7 +4965,31 @@ function f_cronSlowCasesHtml(run) {
   const cases = Array.isArray(run && run.slowCases) ? run.slowCases : [];
   if (!cases.length) return '';
   const lines = cases.map((c) => `<div class="cron-slow-case">${f_esc(`${c.name || ''} · ${c.durationMs}ms`)}</div>`).join('');
-  return `<div class="cron-slow-cases-alert"><div class="cron-slow-cases-head">用例耗时告警：${cases.length} 条用例超过 2 秒</div>${lines}</div>`;
+  return `<div class="cron-slow-cases-alert"><div class="cron-slow-cases-head">${f_esc(f_cronSlowCasesHeadText(cases))}</div>${lines}</div>`;
+}
+
+// 私有：耗时告警首行文字（全局面板与任务页结果区共用一份说法；带数字整句独占文本节点，
+// 外置翻译层按整节点匹配词条）
+function f_cronSlowCasesHeadText(cases) {
+  return `用例耗时告警：${cases.length} 条用例超过 2 秒`;
+}
+
+// 私有：耗时告警首行块（REQ-20261204-002 最近一次摘要专用）：摘要保持紧凑，只显示首行，
+// 逐条「用例名 · 耗时 ms」明细在「查看输出」展开的完整块里（SPEC-01）
+function f_cronSlowCasesHeadHtml(run) {
+  const cases = Array.isArray(run && run.slowCases) ? run.slowCases : [];
+  if (!cases.length) return '';
+  return `<div class="cron-slow-cases-alert"><div class="cron-slow-cases-head">${f_esc(f_cronSlowCasesHeadText(cases))}</div></div>`;
+}
+
+// 私有：任务页「关联 Bug」行（SPEC-04）——每个编号是可点击、可用键盘操作（tabindex=0，
+// 聚焦后回车 / 空格等同点击）的条目链接，文字就是编号本身，编号间用「、」分隔；计数短语
+// 独占一个文本节点（外置翻译层按整节点匹配词条），不与编号拼在同一节点里
+function f_cronBugLinksHtml(run) {
+  const ids = (run && Array.isArray(run.bugIds)) ? run.bugIds : [];
+  if (!ids.length) return '';
+  const links = ids.map((id) => `<span class="cid link cron-bug-link" data-goto-item="${f_esc(id)}" role="button" tabindex="0">${f_esc(id)}</span>`).join('、');
+  return `<div class="muted small cron-bug-note"><span class="cron-bug-note-label">关联 Bug ${ids.length} 条：</span>${links}</div>`;
 }
 
 // 复制结果与输出：剪贴板成功后按钮短暂显示「已复制」；浏览器拒绝时弹手动复制框（文本全选）
@@ -4939,17 +5087,27 @@ function f_cronHistoryRowHtml(run) {
           <button type="button" class="btn" data-cron-copy-run="${f_esc(run.id)}" aria-label="复制 ${f_esc(f_cronTime(run.triggerAt))} 这次运行的结果与输出">复制</button>
         </span>
       </div>
-      ${open ? `<div class="cron-run-detail">
+      ${open ? f_cronRunDetailHtml(run, false) : ''}
+    </div>`;
+}
+
+// 私有：同一轮运行的明细块（REQ-20261204-002）——全局面板历史行与任务页结果区（最近一次 +
+// 历史行）共用同一个函数，「两处说法一致」（SPEC-03）靠共用代码保证；内容：阶段块（旧记录没有
+// 时不渲染）、完整运行摘要、「保留失败：」用例名清单、排除计数、覆盖率说明、耗时告警逐条明细、
+// 历史变异记录明细（旧记录才有）和输出文本。withBugLinks 为真时加「关联 Bug」编号链接行
+// （任务页直达条目详情，SPEC-04）；全局面板保持既有展示（无该行），传 false。
+function f_cronRunDetailHtml(run, withBugLinks) {
+  return `<div class="cron-run-detail">
         ${f_cronStagesHtml(run, run.id)}
         ${run.summary ? `<div class="muted small">${f_esc(run.summary)}</div>` : ''}
-        ${(run.keptFailures || []).length ? `<div class="muted small cron-kept-failures">保留失败：${run.keptFailures.map((n) => f_esc(n)).join('、')}</div>` : ''}
+        ${(run.keptFailures || []).length ? `<div class="muted small cron-kept-failures">保留失败：${run.keptFailures.map((n) => `<span class="cron-kept-failure">${f_esc(n)}</span>`).join('、')}</div>` : ''}
         ${run.excludedCount ? `<div class="muted small">已排除 ${run.excludedCount} 条未开发条目的预期红灯</div>` : ''}
+        ${withBugLinks ? f_cronBugLinksHtml(run) : ''}
         ${f_cronCoverageHtml(run)}
         ${f_cronSlowCasesHtml(run)}
         ${f_cronMutationDetailHtml(run.mutation)}
         <pre class="cron-run-output">${f_esc(run.output || '')}</pre>
-      </div>` : ''}
-    </div>`;
+      </div>`;
 }
 
 // 主轮询刷新口（board.mjs poll → application.mjs → 本函数）：任务页 / 全局面板在途时拉取；
@@ -5048,6 +5206,91 @@ function f_bindCronPanel(drawer) {
   for (const i_el of drawer.querySelectorAll('[data-cron-abort]')) {
     i_el.addEventListener('click', () => f_cronAbortConfirm());
   }
+  // REQ-20261204-002 运行结果区：最近一次 / 历史行的「查看输出」、历史列表开关、读取失败重试
+  for (const i_el of drawer.querySelectorAll('[data-cron-result-toggle]')) {
+    i_el.addEventListener('click', () => f_cronToggleRunDetail(i_el.dataset.cronResultToggle));
+  }
+  for (const i_el of drawer.querySelectorAll('[data-cron-row-toggle]')) {
+    i_el.addEventListener('click', () => f_cronToggleHistoryDetail(i_el.dataset.cronRowToggle));
+  }
+  for (const i_el of drawer.querySelectorAll('[data-cron-result-history]')) {
+    i_el.addEventListener('click', () => {
+      const id = i_el.dataset.cronResultHistory;
+      if (cronResultHistoryOpen.has(id)) cronResultHistoryOpen.delete(id);
+      else cronResultHistoryOpen.add(id);
+      f_renderBatchDrawer();
+    });
+  }
+  for (const i_el of drawer.querySelectorAll('[data-cron-result-retry]')) {
+    i_el.addEventListener('click', () => f_cronRetryRunDetail(i_el.dataset.cronResultRetry));
+  }
+  // SPEC-04：结果区里的 Bug 编号链接支持键盘操作——聚焦后回车 / 空格等同点击（点击沿用
+  // f_bindBatchDrawer 里既有的 [data-goto-item] 绑定；其它位置的条目链接本单不动）
+  for (const i_el of drawer.querySelectorAll('.cron-bug-link')) {
+    i_el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      f_applicationActions().app.openDrawer(i_el.dataset.gotoItem);
+    });
+  }
+}
+
+// ---------- REQ-20261204-002 结果区交互：明细按需读取与展开状态 ----------
+
+// 私有：最近一次「查看输出 / 收起输出」——数据随列表自带（含输出），展开即登记为已读到，
+// 不发请求；这样它以后进入历史也不用再读（SPEC-12）
+function f_cronToggleRunDetail(runId) {
+  const task = (state.cronTasks?.tasks || []).find((x) => x.lastRun && x.lastRun.id === runId);
+  if (!task) return;
+  if (cronResultExpanded.has(runId)) cronResultExpanded.delete(runId);
+  else {
+    cronResultExpanded.add(runId);
+    cronResultCache.set(runId, task.lastRun);
+  }
+  f_renderBatchDrawer();
+}
+
+// 私有：历史行「查看输出 / 收起输出」——点开时才向服务端读取这一轮明细（SPEC-02）；
+// 同一轮只读一次（读取中不重复发、已读到直接显示），只有失败后的「重试」再发（SPEC-11）
+async function f_cronToggleHistoryDetail(runId) {
+  const task = (state.cronTasks?.tasks || []).find((x) => (x.history || []).some((h) => h.id === runId));
+  if (!task) return;
+  if (cronResultExpanded.has(runId)) {
+    cronResultExpanded.delete(runId);
+    f_renderBatchDrawer();
+    return;
+  }
+  cronResultExpanded.add(runId);
+  if (!cronResultCache.has(runId) && !cronResultLoading.has(runId)) await f_cronLoadRunDetail(task.id, runId);
+  else f_renderBatchDrawer();
+}
+
+// 私有：读取失败后的「重试」——清掉失败原因再读一次（SPEC-10）
+async function f_cronRetryRunDetail(runId) {
+  const tasks = state.cronTasks?.tasks || [];
+  const task = tasks.find((x) => (x.history || []).some((h) => h.id === runId))
+    || tasks.find((x) => x.lastRun && x.lastRun.id === runId);
+  if (!task || cronResultLoading.has(runId)) return;
+  cronResultError.delete(runId);
+  await f_cronLoadRunDetail(task.id, runId);
+}
+
+// 私有：按需读取某一轮明细。读取中先重绘（行内显示「输出加载中…」）；响应到达后只写缓存 /
+// 失败原因，仅当该行仍处于展开状态才重绘——已收起的行不会被迟到的响应重新展开（SPEC-11），
+// 读取失败在原行显示原因与「重试」（SPEC-10）。只发 GET，不写任务配置与运行账本（SPEC-12）
+async function f_cronLoadRunDetail(taskId, runId) {
+  cronResultLoading.set(runId, true);
+  cronResultError.delete(runId);
+  f_renderBatchDrawer();
+  try {
+    const d = await window.ATBActions.tasks.fetchCronRunDetail({ state }, taskId, runId);
+    cronResultCache.set(runId, d.run);
+  } catch (e) {
+    cronResultError.set(runId, e.message);
+  } finally {
+    cronResultLoading.delete(runId);
+  }
+  if (cronResultExpanded.has(runId)) f_renderBatchDrawer();
 }
 
 async function f_submitCronRun(id) {

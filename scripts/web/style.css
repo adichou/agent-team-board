@@ -4541,6 +4541,17 @@ dl.bld-beta-facts dd { margin: 0; }
 .cron-stage.ok .cron-stage-status { color: var(--ok-text); }
 .cron-stage.warn .cron-stage-icon,
 .cron-stage.warn .cron-stage-status { color: var(--warn); }
+/* REQ-20261204-002 运行结果区（任务模块页签）：「任务卡片 + 运行结果区」上下成组，
+   结果区是紧贴卡片下方的独立边框块；摘要紧凑，明细与历史行沿用全局面板的卡片 / 徽标风格，
+   操作行窄屏换行不挤压文字（README 界面设计口径） */
+.cron-task-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cron-task-result { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); min-width: 0; }
+.cron-result-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cron-result-empty { margin: 0; padding: 2px 0; }
+.cron-kept-count { overflow-wrap: anywhere; }
+.cron-run-loading { overflow-wrap: anywhere; }
+.cron-run-load-error { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cron-run-brief { overflow-wrap: anywhere; }
 /* 窄屏：历史行操作按钮不挤压前面的列（README 界面设计口径） */
 @media (max-width: 640px) {
   .cron-run-row-main { flex-direction: column; align-items: flex-start; }

@@ -303,6 +303,39 @@ function f_runView(run) {
   return view;
 }
 
+// 私有：运行摘要首句（REQ-20261204-002）——第一个中文分号「；」之前；超过 60 个字符截到
+// 60 个并加「…」（README SPEC-01 / SPEC-02 口径）。任务页最近一次卡的同名规则在前端
+// app.js 各有一份（渲染数据源不同：最近一次吃完整 lastRun，历史行由这里算好下发）。
+function f_cronSummaryHead(summary) {
+  const head = String(summary || '').split('；')[0];
+  return head.length > 60 ? `${head.slice(0, 60)}…` : head;
+}
+
+// 私有：历史行的轻量展示面（REQ-20261204-002）——只带行内要显示的字段（触发时间 / 触发方式 /
+// 结果 / 耗时 / 摘要首句），不带输出全文、完整摘要和逐条明细。账本最坏每轮约 30 万字节，
+// 不能跟着任务页 2 秒一次的轮询整包下发；明细等用户点开某一轮时经 i_cronRunDetailView 读取。
+function f_runHistoryView(run) {
+  if (!run) return null;
+  return {
+    id: run.id,
+    triggerAt: run.triggerAt ?? null,
+    trigger: run.trigger ?? '',
+    status: run.status,
+    durationMs: run.durationMs ?? null,
+    summaryHead: f_cronSummaryHead(run.summary),
+  };
+}
+
+// 内部：某一轮运行的完整明细视图（任务页历史行「查看输出」按需读取，REQ-20261204-002）。
+// 运行必须归属该任务（路径带任务 id，按 id 归属、不看名字——任务改名前的运行照样能读）；
+// 不存在（已被裁剪等）抛可读原因，由服务端统一错误处理映射为 400 与 error 文案。
+function i_cronRunDetailView(dataDir, taskId, runId) {
+  const ledger = f_readLedger(dataDir);
+  const run = (ledger.runs || []).find((r) => r && r.id === runId);
+  if (!run || run.taskId !== taskId) throw new i_AtbError(`运行记录不存在或已被裁剪：${runId}`);
+  return f_runView(run);
+}
+
 // 内部：任务列表视图（含项目级运行中指示与最近一次运行展示面）
 function i_cronTasksView(dataDir) {
   const cfg = i_readTaskConfig(dataDir);
@@ -324,11 +357,17 @@ function i_cronTasksView(dataDir) {
         ...(Number.isFinite(Date.parse(running.startedAt || '')) ? { elapsedMs: Math.max(0, Date.now() - Date.parse(running.startedAt)) } : {}),
       }
       : null,
-    tasks: cfg.tasks.map((t) => ({
-      ...f_taskView(t),
-      isRunning: !!(running && running.taskId === t.id),
-      lastRun: f_runView(newestFirst.find((r) => r && r.taskId === t.id) || null),
-    })),
+    tasks: cfg.tasks.map((t) => {
+      const taskRuns = newestFirst.filter((r) => r && r.taskId === t.id);
+      return {
+        ...f_taskView(t),
+        isRunning: !!(running && running.taskId === t.id),
+        lastRun: f_runView(taskRuns[0] || null),
+        // REQ-20261204-002：最近一次之前的各轮（新到旧）只带历史行要显示的字段，
+        // 最近一次仍随列表带完整展示面（现有行为不变）
+        history: taskRuns.slice(1, RUN_KEEP_LIMIT).map((r) => f_runHistoryView(r)),
+      };
+    }),
   };
 }
 
@@ -1680,6 +1719,7 @@ export {
   i_updateCronTask,
   i_deleteCronTask,
   i_cronTasksView,
+  i_cronRunDetailView,
   i_cronGlobalView,
   i_cronRunBlock,
   i_ensureCronLoop,
