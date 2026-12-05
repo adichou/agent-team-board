@@ -1,0 +1,737 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：9 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：10（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- ad74c1c test: 待测试需求支持直接退回已接受 REQ-20261204-005
+  - `scripts/tests/bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs`（新增文件）：新增用例「SC-01 待测试条目一步退回已接受并完成清理」「SC-02 退回后重新排进分析队列」「SC-03 无工作区条目退回不受影响」「SC-04 待人工决策中拒绝退回」「SC-05 未作答分析确认记录拒绝退回」「SC-06 提交挂起随退回作废且现场保留」「SC-07 开发中未上报条目拒绝直退」；行 +388 −0
+    - + // REQ-20261204-005 待测试条目支持人工直接退回已接受、交回分析（命令行黑盒：全部动作经 atb CLI
+    - + // 入口驱动——new / status；账本以 runtime 数据文件直读为可观测面，不经进程内 import 直驱生产
+    - + // 内部接口）。装配在 litenvi 内存世界：项目建在内存卷路径下（/mock/…），lite-fs 与
+    - + // lite-child_process 门面由 f_mkProject 逐例显式 t_mock，atb 经内存卷里装好的命令由虚拟子进程
+    - + // 异步执行（零真实 OS 进程、零真实磁盘写入）；播种与直改账本同经 lite-fs 门面读写内存卷。
+    - + // f_cleanup 在用例 finally 里卸载两处门面。用例的输入、预期与断言不随装配变化。
+    - + // 「待测试」现场按运行时状态文件形状直接播种（只写初始条件）：status=in-progress + 上报标记
+    - + // （agentCompletedAt / lastReport）+ 认领者；退回之后的状态变化全部由真实 `atb status` 命令产生。
+    - + // README 规格：SPEC-01（SC-01）、SPEC-02（SC-02）、SPEC-03（SC-03）、SPEC-05（SC-04）、
+    - + // SPEC-06（SC-05）、SPEC-07（SC-06）、SPEC-08（SC-07）。
+    - + import assert from 'node:assert/strict';
+    - + import fs from 'litenvi-node/lite-fs.mjs';
+    - + import path from 'node:path';
+    - + import { fileURLToPath } from 'node:url';
+    - + import { test } from 'node:test';
+    - + import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+    - + import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
+    - + import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+    - + 
+    - + const f_REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+    - + // litenvi-node 自身源码目录：门面与虚拟命令实现须留在真实盘（与既有内存世界用例同口径）
+    - + const f_LITENVI_ROOT = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-fs.mjs')));
+    - + // 虚拟 node/npm 命令集：显式安装（导入不登记，mgr 不自动加载命令集）；幂等
+    - + t_installNodeCommands();
+    - + // 内存卷里的项目根计数：逐卷新建的项目互不串账
+    - + let f_projectSeq = 0;
+    - + const f_T0 = '2026-12-04T10:00:00.000Z';
+    - + 
+    - + // ---------- 动作面：虚拟 CLI 子进程；观测面：runtime 数据文件直读 ----------
+    - + 
+    - + // 私有：经虚拟子进程执行一条 atb 命令并等到结束，返回 { status, stdout, stderr }。
+    - + // 内存世界的虚拟 node 命令只支持异步执行，所以经 spawn + waitForClose 而非 spawnSync。
+    - + async function f_atbRaw(p, args) {
+    - +   const child = liteChildProcess.spawn('atb', args, { cwd: p.root, env: i_installedAtbEnv(process.env) });
+    - +   let stdout = '', stderr = '';
+    - +   child.stdout.on('data', (chunk) => { stdout += chunk; });
+    - +   child.stderr.on('data', (chunk) => { stderr += chunk; });
+    - +   const { code, signal } = await liteChildProcess.waitForClose(child);
+    - +   return { status: code, signal, stdout, stderr };
+    - + }
+    - + async function f_atb(p, args) {
+    - +   const r = await f_atbRaw(p, args);
+    - +   assert.equal(r.status, 0, `atb ${args.join(' ')} 应成功：${r.stdout}${r.stderr}`);
+    - +   return r;
+    - + }
+    - + // 预期失败的 CLI 调用：返回完整结果供用例断言错误文案，不在此处断言
+    - + async function f_atbFail(p, args) {
+    - +   return f_atbRaw(p, args);
+    - + }
+    - + 
+    - + function f_readJson(file) {
+    - +   return JSON.parse(fs.readFileSync(file, 'utf8'));
+    - + }
+    - + // 私有：条目状态文件与读法（观测面：runtime/status/<ID>.json）
+    - + function f_statusFile(p, id) {
+    - +   return path.join(p.dataDir, 'runtime', 'status', `${id}.json`);
+    - + }
+    - + function f_statusOf(p, id) {
+    - +   return f_readJson(f_statusFile(p, id));
+    - + }
+    - + function f_claimLockFile(p, id) {
+    - +   return path.join(p.dataDir, 'runtime', '.locks', `${id}.lock`);
+    - + }
+    - + function f_implLock(p) {
+    - +   try { return f_readJson(path.join(p.dataDir, 'runtime', '.locks', 'impl.lock')); }
+    - +   catch { return null; }
+    - + }
+    - + function f_refineStates(p) {
+    - +   return f_readJson(path.join(p.dataDir, 'runtime', 'refine', 'states.json'));
+    - + }
+    - + function f_confirms(p) {
+    - +   return f_readJson(path.join(p.dataDir, 'runtime', 'confirms', 'confirms.json'));
+    - + }
+    - + 
+    - + // ---------- 测试脚手架：litenvi 内存世界里的虚拟项目（CLI 入口装配） ----------
+    - + 
+    - + // 私有：世界装配（文件卷 + 虚拟子进程）——先卸载上一例的世界，再显式 mock 两个门面；
+    - + // 仓库根与 litenvi 源码排除在卷外（门面、虚拟命令与 atb 源码须从真实盘读取）。
+    - + function f_mountWorld() {
+    - +   liteChildProcess.t_unmock();
+    - +   fs.t_unmock();
+    - +   fs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT] });
+    - +   liteChildProcess.t_mock();
+    - + }
+    - + 
+    - + // 私有：新建一个内存卷项目——项目根先在卷内建好（atb init 需要项目根存在），再经 CLI 入口初始化
+    - + async function f_mkProject() {
+    - +   f_mountWorld();
+    - +   const root = path.join('/mock', 'atb-req-20261204-005', `p${++f_projectSeq}`);
+    - +   fs.mkdirSync(root, { recursive: true });
+    - +   await f_atb({ root, dataDir: path.join(root, 'agent-team-board') }, ['init']);
+    - +   return { root, dataDir: path.join(root, 'agent-team-board') };
+    - + }
+    - + 
+    - + // 建条目并一路人工置为已计划（与看板「接受 → 移入计划」等价；创建即有完善索引记录）
+    - + async function f_mkPlannedItem(p, title) {
+    - +   const r = await f_atb(p, ['new', 'req', title, '--desc', 'x']);
+    - +   const id = /([A-Z]+-\d{8}-\d{3,})/.exec(r.stdout)?.[1];
+    - +   assert.ok(id, `条目创建应回显单号：${r.stdout}${r.stderr}`);
+    - +   await f_atb(p, ['status', id, 'accepted']);
+    - +   await f_atb(p, ['status', id, 'planned']);
+    - +   return id;
+    - + }
+    - + 
+    - + // 初始状态播种：把已计划条目直接写成「待测试」（开发中 + 上报标记 + 认领者 + 上次上报摘要），
+    - + // 并按 seedLock 决定是否补一枚认领锁——用于把退回前的现场固定住，只写初始条件。
+    - + function f_seedReported(p, id, { seedLock = true } = {}) {
+    - +   const file = f_statusFile(p, id);
+    - +   const st = f_readJson(file);
+    - +   st.status = 'in-progress';
+    - +   st.owner = 'worker-a';
+    - +   st.agentCompletedAt = f_T0;
+    - +   st.lastReport = { at: f_T0, coverage: null, framework: 'node:test', summary: '本单用例全绿', runId: null };
+    - +   fs.writeFileSync(file, JSON.stringify(st, null, 2) + '\n');
+    - +   if (!seedLock) return;
+    - +   fs.mkdirSync(path.join(p.dataDir, 'runtime', '.locks'), { recursive: true });
+    - +   fs.writeFileSync(f_claimLockFile(p, id), JSON.stringify({ owner: 'worker-a', at: f_T0 }));
+    - + }
+    - + 
+    - + // 初始状态播种：活跃的「待人工决策」记录（holding，含一个未答问题）
+    - + function f_seedHold(p, id) {
+    - +   const dir = path.join(p.dataDir, 'runtime', 'holds');
+    - +   fs.mkdirSync(dir, { recursive: true });
+    - +   const file = path.join(dir, 'holds.json');
+    - +   const ledger = fs.existsSync(file) ? f_readJson(file) : { version: 1, items: {}, archived: {} };
+    - +   ledger.items[id] = {
+    - +     state: 'holding', round: 1, itemId: id, title: '退回防呆', declaredAt: f_T0, declaredBy: 'worker-a',
+    - +     reason: '范围取舍需人工决策',
+    - +     questions: [{ id: 'q1', question: '是否包含移动端入口？', answer: null }],
+    - +     events: [{ at: f_T0, kind: 'declared', by: 'worker-a', note: '声明问题清单' }],
+    - +     resumedAt: null, updatedAt: f_T0,
+    - +   };
+    - +   fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\n');
+    - + }
+    - + 
+    - + // 初始状态播种：等待作答的分析确认记录（kind=analyze、state=waiting）
+    - + function f_seedAnalyzeConfirm(p, id) {
+    - +   const dir = path.join(p.dataDir, 'runtime', 'confirms');
+    - +   fs.mkdirSync(dir, { recursive: true });
+    - +   const file = path.join(dir, 'confirms.json');
+    - +   const ledger = fs.existsSync(file) ? f_readJson(file) : { version: 1, items: {}, archived: {} };
+    - +   ledger.items[id] = {
+    - +     state: 'waiting', round: 1, kind: 'analyze', itemId: id, title: '确认分析口径',
+    - +     declaredAt: f_T0, declaredBy: 'analysis-a', reason: '分析发现规格歧义，请人工确认口径',
+    - +     questions: [{ id: 'q1', question: '按方案 A 还是 B？', answer: null }],
+    - +     projectRoot: p.root, fingerprint: { version: 1, files: {} },
+    - +     events: [{ at: f_T0, kind: 'declared', by: 'analysis-a', note: '声明确认问题' }],
+    - +   };
+    - +   fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\n');
+    - + }
+    - + 
+    - + // 初始状态播种：等待人工确认的提交挂起记录（kind=develop、blockType=commit）+ 实施占用上的挂起标记，
+    - + // 形状与运行时账本一致（只写初始条件；「退回已接受」之后的账本变化全部由真实命令产生）。
+    - + function f_seedCommitConfirm(p, id) {
+    - +   const dir = path.join(p.dataDir, 'runtime', 'confirms');
+    - +   fs.mkdirSync(dir, { recursive: true });
+    - +   const file = path.join(dir, 'confirms.json');
+    - +   const ledger = fs.existsSync(file) ? f_readJson(file) : { version: 1, items: {}, archived: {} };
+    - +   ledger.items[id] = {
+    - +     state: 'waiting', round: 1, kind: 'develop', blockType: 'commit', itemId: id,
+    - +     title: '挂起条目', runId: `run-${id}`, batchId: 'batch-20261204-100000-0001', owner: 'worker-a',
+    - +     declaredAt: f_T0, declaredBy: 'auto-commit',
+    - +     reason: '自动提交失败：关联用例存在未实现的红灯', legacy: false, projectRoot: p.root,
+    - +     fingerprint: { version: 1, files: {} }, committedGroups: [], pendingManual: [], heldGroups: null,
+    - +     error: { summary: '关联用例存在未实现的红灯', full: 'not ok 1 - 尚未实现的用例' },
+    - +     supplement: null, verify: null, keepNote: null, resolvedAt: null,
+    - +     events: [{ at: f_T0, kind: 'declared', by: 'auto-commit', note: '自动提交失败' }],
+    - +   };
+    - +   fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\n');
+    - +   fs.mkdirSync(path.join(p.dataDir, 'runtime', '.locks'), { recursive: true });
+    - +   fs.writeFileSync(path.join(p.dataDir, 'runtime', '.locks', 'impl.lock'), JSON.stringify({
+    - +     kind: 'batch', batchId: 'batch-20261204-100000-0001', itemId: id, owner: 'worker-a', at: f_T0,
+    - +     attention: true, attentionKind: 'confirm', attentionReason: '自动提交失败：关联用例存在未实现的红灯', attentionAt: f_T0,
+    - +   }));
+    - + }
+    - + 
+    - + // 私有：用例收尾——卸载本例的虚拟子进程与内存卷（项目数据随卷丢弃，不触碰真实磁盘）
+    - + function f_cleanup(p) {
+    - +   liteChildProcess.t_unmock();
+    - +   fs.t_unmock();
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-01 待测试条目一步退回已接受并完成清理（README SPEC-01 正常流程）。
+    - +  * 输入：条目处于待测试（开发中 + 上报标记 + 认领者 + 认领锁）；人工执行 atb status <ID> accepted。
+    - +  * 预期：命令成功；状态回已接受；认领者、上报标记（agentCompletedAt）与上次上报摘要（lastReport）
+    - +  * 清空；认领锁删除；历史新增「开发中 → 已接受」记录且备注含「人工退回已接受」「交回分析」。
+    - +  * 单号 REQ-20261204-005（SPEC-01；本例同时覆盖 SPEC-03 的无工作区分支）。 */
+    - + test('SC-01 待测试条目一步退回已接受并完成清理', async function testReportedItemReturnsToAcceptedWithCleanup() {
+    - +   const p = await f_mkProject();
+    - +   try {
+    - +     const a = await f_mkPlannedItem(p, '待测试直退已接受');
+    - +     f_seedReported(p, a, { seedLock: true });
+    - +     // 基线：退回前是待测试现场（开发中 + 上报标记 + 认领者 + 认领锁）
+    - +     const before = f_statusOf(p, a);
+    - +     assert.equal(before.status, 'in-progress', '退回前应为开发中');
+    - +     assert.ok(before.agentCompletedAt, '退回前应带上报标记（待测试）');
+    - +     assert.ok(fs.existsSync(f_claimLockFile(p, a)), '退回前认领锁应存在');
+    - + 
+    - +     // 输入：人工直接退回已接受
+    - +     await f_atb(p, ['status', a, 'accepted']);
+    - + 
+    - +     // 预期 1：状态与字段清理（SPEC-01）
+    - +     const st = f_statusOf(p, a);
+    - +     assert.equal(st.status, 'accepted', `退回后应为已接受：${st.status}`);
+    - +     assert.equal(st.owner, null, '退回后认领者应清空');
+    - +     assert.equal(st.agentCompletedAt, null, '退回后上报标记应清除');
+    - +     assert.equal(st.lastReport, null, '退回后上次上报摘要应清除');
+    - + 
+    - +     // 预期 2：认领锁释放（SPEC-01 清理口径与退回已计划一致）
+    - +     assert.ok(!fs.existsSync(f_claimLockFile(p, a)), '退回后认领锁应删除');
+    - + 
+    - +     // 预期 3：历史留痕写明退回语义（不是绕道的中间状态）
+    - +     const edge = (st.history || []).find((h) => h.from === 'in-progress' && h.to === 'accepted');
+    - +     assert.ok(edge, `历史应含「开发中 → 已接受」记录：${JSON.stringify(st.history)}`);
+    - +     assert.match(String(edge.note || ''), /人工退回已接受/, `退回备注应写明人工退回：${edge && edge.note}`);
+    - +     assert.match(String(edge.note || ''), /交回分析/, `退回备注应写明交回分析：${edge && edge.note}`);
+    - +   } finally {
+    - +     f_cleanup(p);
+    - +   }
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-02 退回后重新排进分析队列（README SPEC-02 正常流程）。
+    - +  * 输入：待测试条目此前已有完善索引记录（创建与接受产生）；人工执行退回已接受。
+    - +  * 预期：完善索引（runtime/refine/states.json）里该条目状态为 unrefined，且按「进入已接受」钩子的
+    - +  * 再接受口径带 reaccepted: true——条目会被下一轮批量完善（refine next）重新领取。
+    - +  * 单号 REQ-20261204-005（SPEC-02）。 */
+    - + test('SC-02 退回后重新排进分析队列', async function testReturnReschedulesRefineWithReaccepted() {
+    - +   const p = await f_mkProject();
+    - +   try {
+    - +     const a = await f_mkPlannedItem(p, '退回重进分析队列');
+    - +     f_seedReported(p, a, { seedLock: false });
+    - + 
+    - +     await f_atb(p, ['status', a, 'accepted']);
+    - + 
+    - +     // 预期：完善状态未完善 + 再接受标记（独立观测：完善索引）
+    - +     const rec = f_refineStates(p).items[a];
+    - +     assert.ok(rec, `退回后应有完善索引记录：${JSON.stringify(f_refineStates(p))}`);
+    - +     assert.equal(rec.state, 'unrefined', `完善状态应为未完善：${rec.state}`);
+    - +     assert.equal(rec.reaccepted, true, `此前已有完善记录，应带再接受标记：${JSON.stringify(rec)}`);
+    - +     const st = f_statusOf(p, a);
+    - +     assert.equal(st.status, 'accepted', `条目应为已接受：${st.status}`);
+    - +   } finally {
+    - +     f_cleanup(p);
+    - +   }
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-03 无工作区条目退回不受影响、不产生停放残留（README SPEC-03 的无工作区分支）。
+    - +  * 输入：待测试条目没有任何工作区记录（运行数据 runtime/workspaces/ 无该条目）；人工执行退回已接受。
+    - +  * 预期：退回成功；不新建工作区记录、不产生停放书签登记（工作区通道整体跳过，行为与 atb
+    - +  * return-analysis 的无工作区分支一致）。
+    - +  * 单号 REQ-20261204-005（SPEC-03）。 */
+    - + test('SC-03 无工作区条目退回不受影响', async function testReturnWithoutWorktreeSkipsParking() {
+    - +   const p = await f_mkProject();
+    - +   try {
+    - +     const a = await f_mkPlannedItem(p, '无工作区直退');
+    - +     f_seedReported(p, a, { seedLock: false });
+    - +     // 基线：没有工作区记录（非 Git / 已清理场景的等价现场）
+    - +     const wsFile = path.join(p.dataDir, 'runtime', 'workspaces', `${a}.json`);
+    - +     assert.ok(!fs.existsSync(wsFile), '基线：该条目不应有工作区记录');
+    - + 
+    - +     await f_atb(p, ['status', a, 'accepted']);
+    - + 
+    - +     const st = f_statusOf(p, a);
+    - +     assert.equal(st.status, 'accepted', `无工作区也应退回成功：${st.status}`);
+    - +     assert.ok(!fs.existsSync(wsFile), '退回不应新建工作区记录（停放跳过，无残留）');
+    - +   } finally {
+    - +     f_cleanup(p);
+    - +   }
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-04 待人工决策中拒绝退回（README SPEC-05 异常流程）。
+    - +  * 输入：待测试条目带活跃 hold（含未答问题）；人工执行 atb status <ID> accepted。
+    - +  * 预期：命令失败，错误说明待人工决策中、指引先补齐决策或作废声明；条目保持待测试原状
+    - +  * （状态、上报标记、认领者都不变），不得借退回绕过决策闭环。
+    - +  * 单号 REQ-20261204-005（SPEC-05）。 */
+    - + test('SC-04 待人工决策中拒绝退回', async function testActiveHoldBlocksReturnToAccepted() {
+    - +   const p = await f_mkProject();
+    - +   try {
+    - +     const a = await f_mkPlannedItem(p, '决策中不可直退');
+    - +     f_seedReported(p, a, { seedLock: true });
+    - +     f_seedHold(p, a);
+    - + 
+    - +     const r = await f_atbFail(p, ['status', a, 'accepted']);
+    - + 
+    - +     assert.notEqual(r.status, 0, `带活跃 hold 的退回应失败：${r.stdout}${r.stderr}`);
+    - +     assert.match(`${r.stdout}${r.stderr}`, /待人工决策中/, `错误应写明待人工决策中：${r.stdout}${r.stderr}`);
+    - +     const st = f_statusOf(p, a);
+    - +     assert.equal(st.status, 'in-progress', `拒绝后条目应保持开发中：${st.status}`);
+    - +     assert.ok(st.agentCompletedAt, '拒绝后上报标记应原样保留');
+    - +     assert.equal(st.owner, 'worker-a', '拒绝后认领者应原样保留');
+    - +   } finally {
+    - +     f_cleanup(p);
+    - +   }
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-05 未作答的分析确认记录拒绝退回（README SPEC-06 异常流程）。
+    - +  * 输入：待测试条目带 waiting 的分析确认记录；人工执行 atb status <ID> accepted。
+    - +  * 预期：命令失败，错误说明有未作答的分析确认记录、指引先作答或作废；条目保持待测试原状。
+    - +  * 单号 REQ-20261204-005（SPEC-06）。 */
+    - + test('SC-05 未作答分析确认记录拒绝退回', async function testWaitingAnalysisConfirmBlocksReturn() {
+    - +   const p = await f_mkProject();
+    - +   try {
+    - +     const a = await f_mkPlannedItem(p, '确认未答不可直退');
+    - +     f_seedReported(p, a, { seedLock: true });
+    - +     f_seedAnalyzeConfirm(p, a);
+    - + 
+    - +     const r = await f_atbFail(p, ['status', a, 'accepted']);
+    - + 
+    - +     assert.notEqual(r.status, 0, `带未作答分析确认的退回应失败：${r.stdout}${r.stderr}`);
+    - +     assert.match(`${r.stdout}${r.stderr}`, /未作答的分析确认记录/, `错误应写明确认记录未作答：${r.stdout}${r.stderr}`);
+    - +     const st = f_statusOf(p, a);
+    - +     assert.equal(st.status, 'in-progress', `拒绝后条目应保持开发中：${st.status}`);
+    - +     assert.ok(st.agentCompletedAt, '拒绝后上报标记应原样保留');
+    - +   } finally {
+    - +     f_cleanup(p);
+    - +   }
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-06 提交挂起随退回作废且失败现场保留（README SPEC-07 异常流程）。
+    - +  * 输入：待测试条目名下有 waiting 的提交挂起记录与实施占用挂起标记；人工执行退回已接受。
+    - +  * 预期：退回成功；挂起记录转 cancelled 且留 cancelled 事件，原挂起原因与 Git 失败原文保留；
+    - +  * 实施占用上的挂起标记解除（与人工退回已计划同口径，BUG-20261128-006）。
+    - +  * 单号 REQ-20261204-005（SPEC-07）。 */
+    - + test('SC-06 提交挂起随退回作废且现场保留', async function testCommitConfirmCancelledOnReturn() {
+    - +   const p = await f_mkProject();
+    - +   try {
+    - +     const a = await f_mkPlannedItem(p, '挂起随直退作废');
+    - +     f_seedReported(p, a, { seedLock: false });
+    - +     f_seedCommitConfirm(p, a);
+    - +     // 基线：挂起现场就绪（记录 waiting、实施占用带挂起标记）
+    - +     assert.equal(f_confirms(p).items[a].state, 'waiting', '退回前提交挂起应为 waiting');
+    - +     assert.ok(f_implLock(p)?.attention === true, '退回前实施占用应带挂起标记');
+    - + 
+    - +     await f_atb(p, ['status', a, 'accepted']);
+    - + 
+    - +     // 预期 1：条目照常退回已接受
+    - +     const st = f_statusOf(p, a);
+    - +     assert.equal(st.status, 'accepted', `退回应成功：${st.status}`);
+    - + 
+    - +     // 预期 2：挂起记录作废且留痕（独立观测：确认账本），失败现场原样保留
+    - +     const rec = f_confirms(p).items[a];
+    - +     assert.equal(rec.state, 'cancelled', `提交挂起应随退回作废：${rec.state}`);
+    - +     assert.ok((rec.events || []).some((e) => e.kind === 'cancelled'), `作废事件应留痕：${JSON.stringify((rec.events || []).map((e) => e.kind))}`);
+    - +     assert.equal(rec.reason, '自动提交失败：关联用例存在未实现的红灯', '作废后挂起原因应保留');
+    - +     assert.equal(rec.error?.full, 'not ok 1 - 尚未实现的用例', '作废后 Git 失败原文应保留');
+    - + 
+    - +     // 预期 3：实施占用上的挂起标记解除
+    - +     const impl = f_implLock(p);
+    - +     assert.ok(!impl || !impl.attention, `退回后实施占用不应再带挂起标记：${JSON.stringify(impl)}`);
+    - +   } finally {
+    - +     f_cleanup(p);
+    - +   }
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-07 开发中未上报条目拒绝直退（README SPEC-08 异常流程）。
+    - +  * 输入：条目处于开发中但没有上报标记（仍在开发）；人工执行 atb status <ID> accepted。
+    - +  * 预期：命令失败，错误说明条目仍在开发中未上报并指引既有路径（退回已计划 / 认领会话交回分析）；
+    - +  * 条目保持开发中原状。
+    - +  * 单号 REQ-20261204-005（SPEC-08）。 */
+    - + test('SC-07 开发中未上报条目拒绝直退', async function testDevelopingItemCannotReturnDirectly() {
+    - +   const p = await f_mkProject();
+    - +   try {
+    - +     const a = await f_mkPlannedItem(p, '未上报不可直退');
+    - +     // 播种「开发中未上报」：只置状态与认领者，不写上报标记
+    - +     const file = f_statusFile(p, a);
+    - +     const st0 = f_readJson(file);
+    - +     st0.status = 'in-progress';
+    - +     st0.owner = 'worker-a';
+    - +     fs.writeFileSync(file, JSON.stringify(st0, null, 2) + '\n');
+    - + 
+    - +     const r = await f_atbFail(p, ['status', a, 'accepted']);
+    - + 
+    - +     assert.notEqual(r.status, 0, `未上报条目的直退应失败：${r.stdout}${r.stderr}`);
+    - +     assert.match(`${r.stdout}${r.stderr}`, /仍在开发中未上报/, `错误应写明仍在开发中未上报：${r.stdout}${r.stderr}`);
+    - +     const st = f_statusOf(p, a);
+    - +     assert.equal(st.status, 'in-progress', `拒绝后条目应保持开发中：${st.status}`);
+    - +     assert.equal(st.owner, 'worker-a', '拒绝后认领者应原样保留');
+    - +   } finally {
+    - +     f_cleanup(p);
+    - +   }
+    - + });
+  - `scripts/tests/ui/requirements/drawer-accepted-return-req-20261204-005.test.mjs`（新增文件）：新增用例「SC-08 待测试详情显示退回已接受按钮且点击流转成功」「SC-09 待人工决策中退回按钮禁用」「SC-10 未作答分析确认时点击提示错误」；行 +181 −0
+    - + // REQ-20261204-005 待测试条目详情页提供「退回已接受（交回分析）」入口（浏览器黑盒，lite 链：
+    - + // 真实页面 + 生产前后端；环境边界经 litenvi-node 内存卷 / 内存 git / socket 服务）。覆盖
+    - + // README SPEC-04：待测试条目操作区显示新按钮且点击流转成功并反馈；开发中未上报条目不显示
+    - + // 新按钮（护栏断言随 SC-08 登记）；待人工决策中按钮禁用（SPEC-05 界面侧）；未作答分析确认
+    - + // 时点击失败 toast（SPEC-06 界面侧）。命令行侧由
+    - + // bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs 承接。
+    - + // 条目现场按看板数据形状直接播种（只写初始条件）；页面定位沿用 README「界面设计」的 data-* 标记。
+    - + // 断言用 node:assert：页面事实先经 f_eventually 等到（最多 8 秒）再断言，行为未实现时给出的是
+    - + // 断言红灯（ERR_ASSERTION），而不是等待超时。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import { i_BOARD_ROOT, i_boardData, i_item, i_openReqBoard, i_readState } from '../../lib/lite-board.mjs';
+    - + import { i_lane, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
+    - + 
+    - + const f_T0 = '2026-12-04T10:00:00.000Z';
+    - + const f_HOLDS_FILE = `${i_BOARD_ROOT}/runtime/holds/holds.json`;
+    - + const f_CONFIRMS_FILE = `${i_BOARD_ROOT}/runtime/confirms/confirms.json`;
+    - + // 新按钮定位：详情页操作区 data-act="accepted"（退回已接受（交回分析））
+    - + const f_returnBtn = (f) => f.page.locator('#drawer [data-act="accepted"]');
+    - + const f_plannedBtn = (f) => f.page.locator('#drawer [data-act="planned"]');
+    - + 
+    - + // 私有：等待一条页面事实成立（最多 8 秒），返回是否成立。登记用例据此用 node:assert 断言，
+    - + // 行为尚未实现时得到的是断言红灯（ERR_ASSERTION）而不是等待超时。
+    - + async function f_eventually(check) {
+    - +   return expect.poll(check, { message: '等待页面事实成立（最多 8 秒，结果交回用例断言）', timeout: 8_000 }).toBe(true).then(() => true, () => false);
+    - + }
+    - + 
+    - + // 私有：播种「待人工决策」现场（holding + 一个未答问题），形状与运行时账本一致（只写初始条件）
+    - + function f_writeHold(fs, id) {
+    - +   fs.mkdirSync(`${i_BOARD_ROOT}/runtime/holds`, { recursive: true });
+    - +   fs.writeFileSync(f_HOLDS_FILE, JSON.stringify({
+    - +     version: 1,
+    - +     items: {
+    - +       [id]: {
+    - +         state: 'holding', round: 1, itemId: id, title: '退回防呆', declaredAt: f_T0, declaredBy: 'worker-a',
+    - +         reason: '范围取舍需人工决策',
+    - +         questions: [{ id: 'q1', question: '是否包含移动端入口？', answer: null }],
+    - +         events: [{ at: f_T0, kind: 'declared', by: 'worker-a', note: '声明问题清单' }],
+    - +         resumedAt: null, updatedAt: f_T0,
+    - +       },
+    - +     },
+    - +     archived: {},
+    - +   }, null, 2) + '\n');
+    - + }
+    - + 
+    - + // 私有：播种「未作答分析确认」现场（kind=analyze、state=waiting）
+    - + function f_writeAnalyzeConfirm(fs, id) {
+    - +   fs.mkdirSync(`${i_BOARD_ROOT}/runtime/confirms`, { recursive: true });
+    - +   fs.writeFileSync(f_CONFIRMS_FILE, JSON.stringify({
+    - +     version: 1,
+    - +     items: {
+    - +       [id]: {
+    - +         state: 'waiting', round: 1, kind: 'analyze', itemId: id, title: '确认分析口径',
+    - +         declaredAt: f_T0, declaredBy: 'analysis-a', reason: '分析发现规格歧义，请人工确认口径',
+    - +         questions: [{ id: 'q1', question: '按方案 A 还是 B？', answer: null }],
+    - +         fingerprint: { version: 1, files: {} },
+    - +         events: [{ at: f_T0, kind: 'declared', by: 'analysis-a', note: '声明确认问题' }],
+    - +       },
+    - +     },
+    - +     archived: {},
+    - +   }, null, 2) + '\n');
+    - + }
+    - + 
+    - + // 私有：装配一条「待测试」条目（开发中 + 上报标记）并打开确认档详情
+    - + async function f_openReportedDrawer(t, { seed = null } = {}) {
+    - +   const a = i_item(1, { title: '待测试直退', status: 'in-progress', agentCompletedAt: f_T0, owner: 'worker-a' });
+    - +   const f = await i_openReqBoard(t, i_boardData({
+    - +     items: [a],
+    - +     seed: (fs) => { if (seed) seed(fs, a.id); },
+    - +   }));
+    - +   await i_lane(f, 'confirming'); // 待测试条目落在确认档（laneOf：in-progress + 上报标记）
+    - +   await i_openItem(f, a.id);
+    - +   return { a, f };
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-08 待测试条目显示「退回已接受（交回分析）」按钮且点击流转成功（README SPEC-04 正常流程）；
+    - +  * 同例护栏：开发中未上报条目不显示该按钮（SPEC-08 界面侧）。
+    - +  * 输入：【界面】确认档打开待测试条目详情；点击「↩ 退回已接受（交回分析）」。
+    - +  * 预期：按钮存在且文案含「退回已接受」；点击后 toast 含「已退回已接受」；条目状态回已接受
+    - +  * （独立观测：runtime 状态文件）；开发中未上报条目的详情只有「确认完成 / 退回已计划」两按钮。
+    - +  * 单号 REQ-20261204-005（SPEC-04；护栏对应 SPEC-08）。 */
+    - + test('SC-08 待测试详情显示退回已接受按钮且点击流转成功', async function testReportedDrawerShowsReturnToAcceptedAndWorks(t) {
+    - +   const a = i_item(1, { title: '待测试直退', status: 'in-progress', agentCompletedAt: f_T0, owner: 'worker-a' });
+    - +   const b = i_item(2, { title: '开发中未上报', status: 'in-progress', agentCompletedAt: null, owner: 'worker-b' });
+    - +   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
+    - +   await i_lane(f, 'confirming');
+    - +   await i_openItem(f, a.id);
+    - + 
+    - +   // 预期 1：操作区有「退回已接受（交回分析）」按钮且文案写明退回已接受（行为未实现时这里是断言红灯）
+    - +   const btn = f_returnBtn(f);
+    - +   assert.equal(
+    - +     await f_eventually(async () => (await btn.count()) === 1),
+    - +     true,
+    - +     '待测试详情应有退回已接受入口（REQ-20261204-005 SPEC-04）',
+    - +   );
+    - +   assert.equal(
+    - +     await f_eventually(async () => String(await btn.textContent() ?? '').includes('退回已接受')),
+    - +     true,
+    - +     '按钮文案应写明退回已接受（REQ-20261204-005 SPEC-04）',
+    - +   );
+    - + 
+    - +   // 输入：点击退回已接受
+    - +   await btn.click();
+    - + 
+    - +   // 预期 2：成功反馈 + 状态回已接受（先等流转完成这两个可观察点，再做后面的事实核对）
+    - +   assert.equal(
+    - +     await f_eventually(async () => String(await f.page.locator(i_SEL.toast).textContent() ?? '').includes('已退回已接受')),
+    - +     true,
+    - +     '应提示已退回已接受（REQ-20261204-005 SPEC-04）',
+    - +   );
+    - +   assert.equal(
+    - +     await f_eventually(() => i_readState(f, a.id).status === 'accepted'),
+    - +     true,
+    - +     '条目状态应回已接受（REQ-20261204-005 SPEC-04）',
+    - +   );
+    - + 
+    - +   // 护栏（SPEC-08 界面侧）：开发中未上报条目不显示新按钮，维持两按钮
+    - +   await i_lane(f, 'developing');
+    - +   await i_openItem(f, b.id);
+    - +   assert.equal(await f_returnBtn(f).count(), 0, '未上报条目不应显示退回已接受按钮（REQ-20261204-005 SPEC-08）');
+    - +   assert.equal(await f.page.locator('#drawer [data-act="done"]').count(), 1, '未上报条目仍应有确认完成（REQ-20261204-005 SPEC-08 护栏）');
+    - +   assert.equal(await f_plannedBtn(f).count(), 1, '未上报条目仍应有退回已计划（REQ-20261204-005 SPEC-08 护栏）');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-09 待人工决策中退回按钮禁用并带提示（README SPEC-05 界面侧）。
+    - +  * 输入：【界面】待测试条目带活跃 hold（未答决策），打开详情。
+    - +  * 预期：「↩ 退回已接受（交回分析）」与「↩ 退回已计划」都禁用，tooltip 说明先到「待人工确认」
+    - +  * 补齐决策；条目保持待测试原状（状态与上报标记不变）。
+    - +  * 单号 REQ-20261204-005（SPEC-05）。 */
+    - + test('SC-09 待人工决策中退回按钮禁用', async function testHoldDisablesReturnButtons(t) {
+    - +   const { a, f } = await f_openReportedDrawer(t, { seed: f_writeHold });
+    - + 
+    - +   const btn = f_returnBtn(f);
+    - +   assert.equal(
+    - +     await f_eventually(async () => (await btn.count()) === 1),
+    - +     true,
+    - +     '待人工决策中新按钮应存在（REQ-20261204-005 SPEC-04）',
+    - +   );
+    - +   // 预期：两个「↩」按钮禁用且 tooltip 写明决策指引（新按钮与退回已计划同口径）；
+    - +   // 禁用即入口不可达，条目保持待测试原状（独立观测：状态文件基线核对）
+    - +   assert.equal(await f_eventually(() => btn.isDisabled()), true, '待人工决策中新按钮应禁用（REQ-20261204-005 SPEC-05）');
+    - +   assert.equal(
+    - +     await f_eventually(async () => String(await btn.getAttribute('title') ?? '').includes('待人工决策中')),
+    - +     true,
+    - +     '新按钮 tooltip 应指引补齐决策（REQ-20261204-005 SPEC-05）',
+    - +   );
+    - +   assert.equal(await f_eventually(() => f_plannedBtn(f).isDisabled()), true, '退回已计划应禁用（既有口径，REQ-20261204-005 护栏）');
+    - +   assert.equal(i_readState(f, a.id).status, 'in-progress', '待人工决策中条目应保持开发中（REQ-20261204-005 SPEC-05）');
+    - +   assert.ok(i_readState(f, a.id).agentCompletedAt, '待人工决策中上报标记应保留（REQ-20261204-005 SPEC-05）');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-10 未作答分析确认时点击提示服务端错误（README SPEC-06 界面侧）。
+    - +  * 输入：【界面】待测试条目带 waiting 的分析确认记录；点击「↩ 退回已接受（交回分析）」。
+    - +  * 预期：toast 原样提示「未作答的分析确认记录」错误并指引作答或作废；条目保持待测试原状。
+    - +  * 单号 REQ-20261204-005（SPEC-06）。 */
+    - + test('SC-10 未作答分析确认时点击提示错误', async function testAnalysisConfirmShowsErrorToast(t) {
+    - +   const { a, f } = await f_openReportedDrawer(t, { seed: f_writeAnalyzeConfirm });
+    - + 
+    - +   const btn = f_returnBtn(f);
+    - +   assert.equal(
+    - +     await f_eventually(async () => (await btn.count()) === 1),
+    - +     true,
+    - +     '分析确认未答时按钮仍应显示（REQ-20261204-005 SPEC-04）',
+    - +   );
+    - + 
+    - +   // 输入：点击退回已接受（服务端按 SPEC-06 拒绝）
+    - +   await btn.click();
+    - + 
+    - +   // 预期：错误 toast 原样透出、条目保持待测试（独立观测：状态文件）
+    - +   assert.equal(
+    - +     await f_eventually(async () => String(await f.page.locator(i_SEL.toast).textContent() ?? '').includes('未作答的分析确认记录')),
+    - +     true,
+    - +     'toast 应原样提示确认记录未作答（REQ-20261204-005 SPEC-06）',
+    - +   );
+    - +   assert.equal(i_readState(f, a.id).status, 'in-progress', '拒绝后条目应保持开发中（REQ-20261204-005 SPEC-06）');
+    - +   assert.ok(i_readState(f, a.id).agentCompletedAt, '拒绝后上报标记应原样保留（REQ-20261204-005 SPEC-06）');
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 9dc68da doc: 待测试需求支持直接退回已接受 REQ-20261204-005
+  - `agent-team-board/data/requirements/REQ-20261204-005/README.md`（修改文件）：行 +77 −4
+    - + - 本轮补充：run-20261204-182944-4558（2026-12-04）——正文按「背景 → 痛点 → 规格」补全：核实了状态机与「待测试」条目的现有出口（`scripts/lib/core.mjs`、`scripts/server.mjs`、`scripts/web/app.js`），把直接退回「已接受」的入口、清理动作、防呆与界面设计落成带编号的规格，并给出可交互演示 `ui-demo.html` 与红灯用例（见 `test-cases.md`）。标题是登记时的原始诉求；规格细节是分析按现行代码与既有同类机制推导的，标【推导】的条目开发可直接照做，人工有异议可改，需人工拍板的事项集中在文末「待确认」。
+    - + ## 背景
+    - + 看板的条目状态主干是：待接受（submitted）→ 已接受（accepted）→ 已计划（planned）→ 开发中（in-progress）→ 已完成（done）。AI 开发完成后上报（`atb report`），条目进入「待测试」——状态仍是「开发中」，但带上了「已上报」标记（agentCompletedAt，需求与 Bug 都一样，机制与类型无关），等人工确认完成，或交给 AI 测试补用例。
+    - + 「待测试」条目现在有三个出口：
+    - + 1. 人工「确认完成」→ 已完成；
+    - + 2. 人工「退回已计划」→ 已计划（REQ-20260927-003 撤单重排）；
+    - + 3. AI 测试发现红灯用例，系统按测试结果退回已计划（系统专用通路）。
+    - + 
+    - + 「已接受」是重新走 AI 分析（批量完善）的状态：任何条目进入「已接受」时，系统都会把它的完善状态置回「未完善」，等待下一轮分析（REQ-20260908-020）。开发中的条目想交回分析，有一条现成通道：认领的开发子代理执行 `atb return-analysis`（REQ-20261125-005），系统停放工作区、释放锁、退回已接受并重新排进分析队列。但这要求条目还处于开发认领中、由认领会话自己发起——「待测试」阶段上报已完成、认领锁已释放，这条通道不再适用。
+    - + 
+    - + 人工在终端执行 `atb status <编号> accepted` 或在网页详情页操作，都会被状态机拒绝：流转表白名单里「开发中」只允许去「已完成」和「已计划」（`scripts/lib/core.mjs` 的 f_TRANSITIONS），网页端白名单同样没有这一边（`scripts/server.mjs` 的 f_boardTransitionAllowed，返回 403「网页端不允许 in-progress → accepted」）。
+    - + 
+    - + ## 痛点
+    - + 
+    - + 人工复核「待测试」条目时（看提交、看测试报告），发现的问题可能不在实现，而在**分析本身**——规格理解错了、用例验证的方向错了。这时重新开发没有意义，需要的是重新分析。但「待测试」没有直达「已接受」的入口，只能绕两步：
+    - + 
+    - + 1. 先「退回已计划」，再「移出计划」退回已接受——两次人工操作才到达目标状态。
+    - + 2. 两步之间条目停在「已计划」，会重新参与开发调度（最旧优先自动认领）——稍不留神就被开发子代理领走，白做一轮开发才能再退回来。
+    - + 3. 两步留下的历史是「撤单重排 + 移出计划」，看不出「这张单要重新分析」，复盘时容易误读。
+    - + 
+    - + 希望改善的结果：人工在「待测试」条目上能一步退回「已接受」交回分析；退回动作把认领残留、上报标记、关联挂起一次清理干净；工作区现场保留给重新分析；历史留痕写明「退回已接受、交回分析」，而不是绕道的中间状态。
+    - + 
+    - + ## 规格
+    - + 
+    - + **先统一两个说法**
+    - + 
+    - + - **待测试**：状态为「开发中」且带上报标记（agentCompletedAt 非空）的条目。
+    - + - **交回分析**：条目退回「已接受」、完善状态置「未完善」、重新进入批量完善队列，等待 AI 重新分析。
+    - + 
+    - + **标注约定**：未标注的规格细节是分析按现行代码与既有机制（人工退回已计划 REQ-20260927-003、交回分析 REQ-20261125-005、提交挂起随退回作废 BUG-20261128-006）推导的；标【推导】的为补充细节，开发可直接照做，人工有异议可改。
+    - + 
+    - + ### 正常流程
+    - + 
+    - + - **SPEC-01 终端直接退回已接受**：待测试条目执行 `atb status <编号> accepted` 应成功：状态改为「已接受」；认领者清空；上报标记（agentCompletedAt）与上次上报摘要（lastReport）清除；认领锁与手工实施占用释放；历史新增「开发中 → 已接受」记录，默认备注「人工退回已接受，交回分析」。【推导】清理口径与「人工退回已计划」（REQ-20260927-003）一致，另加清除 lastReport，与系统按测试结果退回的通路同口径。
+    - + - **SPEC-02 重新排进分析队列**：退回后条目的完善状态置「未完善」；此前已有完善记录的按现行「进入已接受」钩子口径（REQ-20260908-020）带 reaccepted（再接受）标记——条目可被下一轮批量完善（atb refine next）重新领取，重新分析在停放的工作区里进行。
+    - + - **SPEC-03 工作区停放**：条目有工作区时，退回同时按「交回分析」原因停放工作区（改动提交到书签分支、记录状态「已停放」），与 `atb return-analysis` 的停放通道一致（REQ-20261125-005 SPEC-04）；条目没有工作区（非 Git 项目、或已合回清理）时跳过停放，退回不受影响。
+    - + - **SPEC-04 看板界面入口与反馈**：待测试条目的详情页操作区新增「↩ 退回已接受（交回分析）」按钮，与「✓ 确认完成」「↩ 退回已计划」并列；点击即流转（与「退回已计划」同形态，不弹二次确认），成功后提示「✓ <编号> 已退回已接受（交回分析）」并刷新详情（操作区换为已接受布局）；失败时把服务端错误原样提示。网页端状态接口放行「待测试 → 已接受」这一条边（其余开发中条目维持拒绝）。界面文案中英文同步（scripts/web/i18n.js，BUG-20260912-001 口径）。
+    - + 
+    - + ### 异常流程
+    - + 
+    - + - **SPEC-05 待人工决策中不得退回**：条目有活跃的「待人工决策」（hold 记录未答完）时，终端与网页都拒绝退回，提示先到「待人工确认」补齐决策并复工、或作废声明后再退回（与人工退回已计划同口径，防止借退回绕过决策闭环）；条目保持待测试原状，上报标记与认领残留不变。
+    - + - **SPEC-06 未作答的分析确认记录不得退回**：条目有等待作答的分析确认记录（待人工确认分析）时拒绝退回，提示先作答确认或作废该记录（与退回已计划、移入计划同口径，BUG-20261128-004）；条目保持待测试原状。
+    - + - **SPEC-07 提交挂起随退回作废**：条目名下等待人工确认的提交挂起记录，随退回一并作废（状态转 cancelled、保留原挂起原因与 Git 失败原文、事件留痕），项目实施占用上的挂起标记解除——口径同人工退回已计划（BUG-20261128-006），避免条目离开开发后还挂着无人处理的确认；作废失败时退回整体不生效，条目保持待测试。
+    - + - **SPEC-08 开发中未上报不提供直退**：没有上报标记的开发中条目执行 `atb status <编号> accepted` 或经网页端接口都拒绝，错误说明条目仍在开发中未上报、应走「退回已计划」或由认领会话交回分析（`atb return-analysis`）；网页详情页也不显示新按钮（维持现有两按钮）。
+    - + 
+    - + ### 界面设计
+    - + 
+    - + 布局与交互沿用详情抽屉既有操作区（按钮行位于抽屉头部下方），沿用看板现有按钮样式（primary / warn），不新增视觉模式：
+    - + 
+    - + - **待测试条目**（开发中且带上报标记）：按钮行三个——「✓ 确认完成」（主色）、「↩ 退回已计划」（警示色）、「↩ 退回已接受（交回分析）」（警示色，新增）。新按钮与「退回已计划」同样式，排在它右侧。
+    - + - **流转中防重复**：请求进行期间按钮禁用（沿用现有 pending 禁用机制），避免重复提交。
+    - + - **待人工决策中**：两个「↩」按钮禁用，tooltip 提示「待人工决策中，请在『待人工确认』补齐决策后复工」（新按钮与「退回已计划」同提示口径）。
+    - + - **成功反馈**：toast「✓ <编号> 已退回已接受（交回分析）」，首版不附撤销按钮【推导，口径同退回已计划：撤销需恢复上报标记与实施占用，语义复杂】；抽屉刷新后操作区变为已接受布局（「➤ 移入计划」「↩ 驳回接受」），状态徽标变「已接受」。
+    - + - **失败反馈**：toast 展示服务端错误原文（如待人工决策中、未作答分析确认），条目保持待测试，按钮恢复可用。
+    - + - **开发中未上报条目**：操作区维持现有两按钮，不出现新按钮。
+    - + - **中英文**：按钮文案、tooltip、成功与失败 toast 均在 scripts/web/i18n.js 登记英文翻译（静态精确 + 动态插值），与中文同步维护。
+    - + 
+    - + #### 界面展示
+    - + 
+    - + [交互演示 ./ui-demo.html](./ui-demo.html)（单文件、内联 CSS/JS、无外网依赖，浏览器直接打开）覆盖：待测试条目的三按钮布局与退回成功流转、开发中未上报（无新按钮）、待人工决策中的禁用态、未作答分析确认导致的失败 toast；支持中英文切换与深色模式。数据是演示用固定场景，不连接真实看板。
+    - + 
+    - + ### 验收条件
+    - + 
+    - + - [ ] SPEC-01 待测试条目 `atb status <编号> accepted` 成功，状态、认领、上报标记、锁的清理与历史留痕符合规格。
+    - + - [ ] SPEC-02 退回后完善状态为「未完善」并按现行钩子口径带再接受标记，可被批量完善重新领取。
+    - + - [ ] SPEC-03 有工作区时按「交回分析」停放；无工作区时退回不受影响、不产生停放残留。
+    - + - [ ] SPEC-04 详情页新按钮仅待测试条目显示，点击流转成功与失败反馈正确，中英文文案同步。
+    - + - [ ] SPEC-05 活跃待人工决策时终端与网页都拒绝退回，条目原状保留。
+    - + - [ ] SPEC-06 未作答分析确认记录时拒绝退回，条目原状保留。
+    - + - [ ] SPEC-07 提交挂起随退回作废且失败现场保留，实施占用标记解除。
+    - + - [ ] SPEC-08 开发中未上报条目终端与网页都拒绝并给出既有路径指引。
+    - + 
+    - + ## 待确认
+    - + 
+    - + 1. 按钮与提示文案（「↩ 退回已接受（交回分析）」、toast 措辞）是否合意；定稿后 i18n 同步。
+    - + 2. 成功 toast 首版不附撤销按钮【推导】；若需要撤销（恢复上报标记与占用后回到开发中），另开单处理。
+    - + 3. 本单把直退入口限定在「待测试」（带上报标记）条目；开发中未上报条目沿用既有路径。若希望开发中条目也支持人工直退已接受，属范围扩展，请人工确认后另登记或并入本单。
+    - − ## 描述
+    - − （待补充）
+    - − ## 验收标准
+    - − - [ ] （待补充）
+  - `agent-team-board/data/requirements/REQ-20261204-005/design.md`（修改文件）：行 +37 −4
+    - + > 由 Agent 在 /dev 开发前补充，人可随时批注。本版为分析阶段（run-20261204-182944-4558）按代码现状整理的实现映射，供开发接手；未定实现细节以 README 规格为准。
+    - + 「待测试」条目（开发中 + 上报标记）现在只能「确认完成」或「退回已计划」，人工发现分析本身有误时没有直达「已接受」的入口，只能绕「退回已计划 → 移出计划」两步，中间还可能被开发队列抢走重新开发。规格与用例映射见 README 与 test-cases.md（10 个红灯用例已登记）。
+    - + 
+    - + **核心：给状态机加一条「待测试 → 已接受」的人工专用边，清理口径复用既有两通路。**
+    - + 1. **状态机与流转（scripts/lib/core.mjs）**
+    - +    - `i_setStatus` 增加 `in-progress → accepted` 分支：先校验上报标记（`agentCompletedAt` 非空，否则抛「仍在开发中未上报…」指引，对应 SPEC-08）；再沿用退回已计划的防呆顺序——活跃 hold 未答拒绝（同 L820 口径）、waiting 分析确认记录拒绝（同 L856 口径）、随后 `f_cancelCommitConfirmOnReturn` 作废提交挂起（BUG-20261128-006 通道，作废失败整体不生效）。
+    - +    - 清理分支：`owner = null`、`agentCompletedAt = null`、`lastReport = null`、释放认领锁与手工实施占用，默认备注「人工退回已接受，交回分析」。「进入已接受」钩子（L949，REQ-20260908-020）已存在，会自动置完善状态 unrefined / reaccepted，无需新代码（SPEC-02）。
+    - +    - `f_TRANSITIONS` 白名单与错误提示文案同步补这一条人工回退边。
+    - + 2. **工作区停放（SPEC-03）**：CLI `status` 命令与看板服务端在流转成功后，对存在工作区记录的条目调用 `i_parkWorktree`（reason「交回分析：人工退回已接受」）——与 `atb return-analysis`（scripts/atb.mjs L410）同一停放通道；无工作区时跳过。建议封装成一个小函数供两侧共用，避免 CLI / server 两处漂移。
+    - + 3. **网页端（scripts/server.mjs + scripts/web/）**
+    - +    - `f_boardTransitionAllowed` 放行 `in-progress → accepted`（上报标记校验在 core，白名单只看 from/to）。
+    - +    - `app.js` `f_drawerActionsButtonHtml` 的 `in-progress` 分支：`testFlag`（已上报）时追加「↩ 退回已接受（交回分析）」按钮（`data-act="accepted" data-label="退回已接受（交回分析）"`，warn 样式，holding 时 disabled + tooltip）。
+    - +    - `items.mjs` `drawerAction`：`to === 'accepted'` 现在按来源状态分流——已计划走 removeFromPlan、待接受走 f_acceptItems、**开发中（本单新增）直接 `f_postTransition(id, to)`**（免确认，成功 toast `✓ <编号> 已退回已接受（交回分析）`，首版不附撤销，口径同退回已计划）。
+    - +    - i18n：`scripts/web/i18n.js` 同步登记按钮、data-label、tooltip 与 `✓ ◇ 已退回已接受（交回分析）` 动态 toast 的英文（BUG-20260912-001，跑 i18n 相关测试）。
+    - + 
+    - + ## 风险与边界
+    - + 
+    - + - **防呆顺序**：先「未上报」拒绝、再 hold / 分析确认拒绝，保证错误文案可区分（SC-04 / SC-05 / SC-07 断言了三类文案片段）。
+    - + - **不可半截作废**：提交挂起作废失败必须在状态落盘前抛错（复用 BUG-20261128-006 的既有顺序：先作废落账、再解除实施占用标记、最后写状态）。
+    - + - **不开放给开发中未上报条目**：新边带上报标记校验，网页按钮也只在待测试条目渲染（SC-08 护栏）——范围收紧按 README「待确认」第 3 项，未经人工确认不扩大。
+    - + - **撤销不首版提供**：撤销需恢复上报标记与实施占用，语义复杂；与退回已计划同口径（代码注释 REQ-20260927-003 已说明），如需另开单。
+    - + - **开源选型（REQ-20260909-015）**：本单为既有系统行为扩展，无新引入库，不创建 licenses.md。
+    - + 
+    - + ## 实施记录（开发，run-20261205-795）
+    - + 
+    - + 按设计落地，改动 7 个生产文件 + 2 个分析期已登记的测试文件（本单用例 bin 7 红→绿、UI 3 红→绿）：
+    - + 
+    - + 1. **状态机（scripts/lib/core.mjs）**：`f_TRANSITIONS` 给 in-progress 增加 accepted 人工边并在「非法流转」提示里列出；`i_setStatus` 按防呆顺序实现——先 SPEC-08 上报标记校验（未上报抛「仍在开发中未上报」并指引退回已计划 / return-analysis），再活跃 hold 拒绝（与退回已计划共用守卫，SPEC-05，文案「待人工决策中」，accepted 目标附带「复工即回已计划，再退回已接受」提示）、waiting 分析确认拒绝（SPEC-06，文案「未作答的分析确认记录」）、`f_cancelCommitConfirmOnReturn` 作废提交挂起（SPEC-07，条件从仅 planned 扩为 planned ∨ accepted，作废失败整体不生效）；清理分支清 owner / agentCompletedAt / lastReport、删认领锁、释放手工实施占用，默认备注「人工退回已接受，交回分析」；SPEC-02 由既有「进入已接受」钩子自动生效（unrefined + reaccepted），未加新代码。
+    - + 2. **工作区停放共用函数（scripts/lib/worktree.mjs）**：新增 `i_parkWorktreeForReturnToAccepted`——有工作区记录时按「交回分析：人工退回已接受」走既有 `i_parkWorktree` 通道，无记录返回 skipped 不新建记录；永不抛错，失败返回 ok:false 由调用方如实提示。
+    - + 3. **CLI（scripts/atb.mjs）**：`status` 命令在流转成功且来源为 in-progress 时调用共用停放函数并回显停放结果（成功「书签 …」/ 失败「⚠ 书签未建立 …」），无工作区静默跳过；停放失败不阻断已完成的退回。
+    - + 4. **服务端（scripts/server.mjs）**：`f_boardTransitionAllowed` 放行 `in-progress → accepted`（未上报拦截在 core）；status 端点流转成功后对开发中来源调用共用停放函数（失败落服务端日志，不阻断流转）。
+    - + 5. **界面按钮（scripts/web/app.js）**：`f_drawerActionsButtonHtml` 的 in-progress 分支在 testFlag（已上报）时追加「↩ 退回已接受（交回分析）」按钮（warn 样式、`data-act="accepted"`、`data-return-accepted` 标记、holding 时 disabled + 既有 tooltip）；未上报条目维持两按钮。
+    - + 6. **抽屉动作（scripts/web/actions/items.mjs）**：`drawerAction` 的 accepted 目标按来源三路分流——已计划走 removeFromPlan、开发中（新增）走 `f_postTransition` 免确认流转 + toast「✓ <编号> 已退回已接受（交回分析）」不附撤销、其余走 f_acceptItems；失败 toast 原样透出服务端错误。
+    - + 7. **i18n（scripts/web/i18n.js）**：登记按钮与 data-label 的静态词条（`↩ 退回已接受（交回分析）` / `退回已接受（交回分析）`）与成功 toast 动态词条（`✓ ◇ 已退回已接受（交回分析）`）；禁用 tooltip 沿用退回已计划既有词条。
+    - + 8. **开发期修复的界面回归（SC-09 红灯定位）**：`f_syncAcceptance` 的批量接受 pending 同步循环会按 `[data-act="accepted"]` 把抽屉按钮 disabled 强制覆写为 pending，清掉渲染时的 hold 禁用态——同步循环对新按钮（`data-return-accepted` 标记）改为「批量 pending ∨ 决策禁用」，批量 pending 防重复语义保留，决策禁用不再被覆写。
+    - + 9. **验证记录**：本单用例 `node --test scripts/tests/bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs`（7/7 绿）、`node --test scripts/tests/ui/requirements/drawer-accepted-return-req-20261204-005.test.mjs`（3/3 绿，先红后绿）；受影响既有用例同绿：requirements-transitions 17/17、i18n-wiring 4/4、bin confirm-cancel-return-planned 3/3、UI confirm-close-on-plan + confirm-cancel-entry 17/17、test-done 18/18；ESLint 对 9 个改动/新增文件 0 错误 0 警告。SC-03 只覆盖无工作区分支，有工作区停放与 return-analysis 共用既有通道（test-cases.md「未覆盖范围」如实保留）。
+    - + 
+    - − > 由 Agent 在 /dev 开发前补充，人可随时批注。
+    - − （技术选型、接口设计、影响面）
+    - − 
+    - − ## 风险与边界
+
+## 本次合回的文件
+
+- `scripts/atb.mjs`
+- `scripts/lib/core.mjs`
+- `scripts/lib/worktree.mjs`
+- `scripts/server.mjs`
+- `scripts/web/actions/items.mjs`
+- `scripts/web/app.js`
+- `scripts/web/i18n.js`
+- `scripts/tests/bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs`
+- `scripts/tests/ui/requirements/drawer-accepted-return-req-20261204-005.test.mjs`
+- `agent-team-board/data/requirements/REQ-20261204-005/README.md`
+- `agent-team-board/data/requirements/REQ-20261204-005/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"REQ-20261204-005","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"9dc68da","subject":"doc: 待测试需求支持直接退回已接受 REQ-20261204-005","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261204-005/README.md","status":"M","lines":{"added":["- 本轮补充：run-20261204-182944-4558（2026-12-04）——正文按「背景 → 痛点 → 规格」补全：核实了状态机与「待测试」条目的现有出口（\u0060scripts/lib/core.mjs\u0060、\u0060scripts/server.mjs\u0060、\u0060scripts/web/app.js\u0060），把直接退回「已接受」的入口、清理动作、防呆与界面设计落成带编号的规格，并给出可交互演示 \u0060ui-demo.html\u0060 与红灯用例（见 \u0060test-cases.md\u0060）。标题是登记时的原始诉求；规格细节是分析按现行代码与既有同类机制推导的，标【推导】的条目开发可直接照做，人工有异议可改，需人工拍板的事项集中在文末「待确认」。","## 背景","看板的条目状态主干是：待接受（submitted）→ 已接受（accepted）→ 已计划（planned）→ 开发中（in-progress）→ 已完成（done）。AI 开发完成后上报（\u0060atb report\u0060），条目进入「待测试」——状态仍是「开发中」，但带上了「已上报」标记（agentCompletedAt，需求与 Bug 都一样，机制与类型无关），等人工确认完成，或交给 AI 测试补用例。","「待测试」条目现在有三个出口：","1. 人工「确认完成」→ 已完成；","2. 人工「退回已计划」→ 已计划（REQ-20260927-003 撤单重排）；","3. AI 测试发现红灯用例，系统按测试结果退回已计划（系统专用通路）。","","「已接受」是重新走 AI 分析（批量完善）的状态：任何条目进入「已接受」时，系统都会把它的完善状态置回「未完善」，等待下一轮分析（REQ-20260908-020）。开发中的条目想交回分析，有一条现成通道：认领的开发子代理执行 \u0060atb return-analysis\u0060（REQ-20261125-005），系统停放工作区、释放锁、退回已接受并重新排进分析队列。但这要求条目还处于开发认领中、由认领会话自己发起——「待测试」阶段上报已完成、认领锁已释放，这条通道不再适用。","","人工在终端执行 \u0060atb status <编号> accepted\u0060 或在网页详情页操作，都会被状态机拒绝：流转表白名单里「开发中」只允许去「已完成」和「已计划」（\u0060scripts/lib/core.mjs\u0060 的 f_TRANSITIONS），网页端白名单同样没有这一边（\u0060scripts/server.mjs\u0060 的 f_boardTransitionAllowed，返回 403「网页端不允许 in-progress → accepted」）。","","## 痛点","","人工复核「待测试」条目时（看提交、看测试报告），发现的问题可能不在实现，而在**分析本身**——规格理解错了、用例验证的方向错了。这时重新开发没有意义，需要的是重新分析。但「待测试」没有直达「已接受」的入口，只能绕两步：","","1. 先「退回已计划」，再「移出计划」退回已接受——两次人工操作才到达目标状态。","2. 两步之间条目停在「已计划」，会重新参与开发调度（最旧优先自动认领）——稍不留神就被开发子代理领走，白做一轮开发才能再退回来。","3. 两步留下的历史是「撤单重排 + 移出计划」，看不出「这张单要重新分析」，复盘时容易误读。","","希望改善的结果：人工在「待测试」条目上能一步退回「已接受」交回分析；退回动作把认领残留、上报标记、关联挂起一次清理干净；工作区现场保留给重新分析；历史留痕写明「退回已接受、交回分析」，而不是绕道的中间状态。","","## 规格","","**先统一两个说法**","","- **待测试**：状态为「开发中」且带上报标记（agentCompletedAt 非空）的条目。","- **交回分析**：条目退回「已接受」、完善状态置「未完善」、重新进入批量完善队列，等待 AI 重新分析。","","**标注约定**：未标注的规格细节是分析按现行代码与既有机制（人工退回已计划 REQ-20260927-003、交回分析 REQ-20261125-005、提交挂起随退回作废 BUG-20261128-006）推导的；标【推导】的为补充细节，开发可直接照做，人工有异议可改。","","### 正常流程","","- **SPEC-01 终端直接退回已接受**：待测试条目执行 \u0060atb status <编号> accepted\u0060 应成功：状态改为「已接受」；认领者清空；上报标记（agentCompletedAt）与上次上报摘要（lastReport）清除；认领锁与手工实施占用释放；历史新增「开发中 → 已接受」记录，默认备注「人工退回已接受，交回分析」。【推导】清理口径与「人工退回已计划」（REQ-20260927-003）一致，另加清除 lastReport，与系统按测试结果退回的通路同口径。","- **SPEC-02 重新排进分析队列**：退回后条目的完善状态置「未完善」；此前已有完善记录的按现行「进入已接受」钩子口径（REQ-20260908-020）带 reaccepted（再接受）标记——条目可被下一轮批量完善（atb refine next）重新领取，重新分析在停放的工作区里进行。","- **SPEC-03 工作区停放**：条目有工作区时，退回同时按「交回分析」原因停放工作区（改动提交到书签分支、记录状态「已停放」），与 \u0060atb return-analysis\u0060 的停放通道一致（REQ-20261125-005 SPEC-04）；条目没有工作区（非 Git 项目、或已合回清理）时跳过停放，退回不受影响。","- **SPEC-04 看板界面入口与反馈**：待测试条目的详情页操作区新增「↩ 退回已接受（交回分析）」按钮，与「✓ 确认完成」「↩ 退回已计划」并列；点击即流转（与「退回已计划」同形态，不弹二次确认），成功后提示「✓ <编号> 已退回已接受（交回分析）」并刷新详情（操作区换为已接受布局）；失败时把服务端错误原样提示。网页端状态接口放行「待测试 → 已接受」这一条边（其余开发中条目维持拒绝）。界面文案中英文同步（scripts/web/i18n.js，BUG-20260912-001 口径）。","","### 异常流程","","- **SPEC-05 待人工决策中不得退回**：条目有活跃的「待人工决策」（hold 记录未答完）时，终端与网页都拒绝退回，提示先到「待人工确认」补齐决策并复工、或作废声明后再退回（与人工退回已计划同口径，防止借退回绕过决策闭环）；条目保持待测试原状，上报标记与认领残留不变。","- **SPEC-06 未作答的分析确认记录不得退回**：条目有等待作答的分析确认记录（待人工确认分析）时拒绝退回，提示先作答确认或作废该记录（与退回已计划、移入计划同口径，BUG-20261128-004）；条目保持待测试原状。","- **SPEC-07 提交挂起随退回作废**：条目名下等待人工确认的提交挂起记录，随退回一并作废（状态转 cancelled、保留原挂起原因与 Git 失败原文、事件留痕），项目实施占用上的挂起标记解除——口径同人工退回已计划（BUG-20261128-006），避免条目离开开发后还挂着无人处理的确认；作废失败时退回整体不生效，条目保持待测试。","- **SPEC-08 开发中未上报不提供直退**：没有上报标记的开发中条目执行 \u0060atb status <编号> accepted\u0060 或经网页端接口都拒绝，错误说明条目仍在开发中未上报、应走「退回已计划」或由认领会话交回分析（\u0060atb return-analysis\u0060）；网页详情页也不显示新按钮（维持现有两按钮）。","","### 界面设计","","布局与交互沿用详情抽屉既有操作区（按钮行位于抽屉头部下方），沿用看板现有按钮样式（primary / warn），不新增视觉模式：","","- **待测试条目**（开发中且带上报标记）：按钮行三个——「✓ 确认完成」（主色）、「↩ 退回已计划」（警示色）、「↩ 退回已接受（交回分析）」（警示色，新增）。新按钮与「退回已计划」同样式，排在它右侧。","- **流转中防重复**：请求进行期间按钮禁用（沿用现有 pending 禁用机制），避免重复提交。","- **待人工决策中**：两个「↩」按钮禁用，tooltip 提示「待人工决策中，请在『待人工确认』补齐决策后复工」（新按钮与「退回已计划」同提示口径）。","- **成功反馈**：toast「✓ <编号> 已退回已接受（交回分析）」，首版不附撤销按钮【推导，口径同退回已计划：撤销需恢复上报标记与实施占用，语义复杂】；抽屉刷新后操作区变为已接受布局（「➤ 移入计划」「↩ 驳回接受」），状态徽标变「已接受」。","- **失败反馈**：toast 展示服务端错误原文（如待人工决策中、未作答分析确认），条目保持待测试，按钮恢复可用。","- **开发中未上报条目**：操作区维持现有两按钮，不出现新按钮。","- **中英文**：按钮文案、tooltip、成功与失败 toast 均在 scripts/web/i18n.js 登记英文翻译（静态精确 + 动态插值），与中文同步维护。","","#### 界面展示","","[交互演示 ./ui-demo.html](./ui-demo.html)（单文件、内联 CSS/JS、无外网依赖，浏览器直接打开）覆盖：待测试条目的三按钮布局与退回成功流转、开发中未上报（无新按钮）、待人工决策中的禁用态、未作答分析确认导致的失败 toast；支持中英文切换与深色模式。数据是演示用固定场景，不连接真实看板。","","### 验收条件","","- [ ] SPEC-01 待测试条目 \u0060atb status <编号> accepted\u0060 成功，状态、认领、上报标记、锁的清理与历史留痕符合规格。","- [ ] SPEC-02 退回后完善状态为「未完善」并按现行钩子口径带再接受标记，可被批量完善重新领取。","- [ ] SPEC-03 有工作区时按「交回分析」停放；无工作区时退回不受影响、不产生停放残留。","- [ ] SPEC-04 详情页新按钮仅待测试条目显示，点击流转成功与失败反馈正确，中英文文案同步。","- [ ] SPEC-05 活跃待人工决策时终端与网页都拒绝退回，条目原状保留。","- [ ] SPEC-06 未作答分析确认记录时拒绝退回，条目原状保留。","- [ ] SPEC-07 提交挂起随退回作废且失败现场保留，实施占用标记解除。","- [ ] SPEC-08 开发中未上报条目终端与网页都拒绝并给出既有路径指引。","","## 待确认","","1. 按钮与提示文案（「↩ 退回已接受（交回分析）」、toast 措辞）是否合意；定稿后 i18n 同步。","2. 成功 toast 首版不附撤销按钮【推导】；若需要撤销（恢复上报标记与占用后回到开发中），另开单处理。","3. 本单把直退入口限定在「待测试」（带上报标记）条目；开发中未上报条目沿用既有路径。若希望开发中条目也支持人工直退已接受，属范围扩展，请人工确认后另登记或并入本单。"],"removed":["## 描述","（待补充）","## 验收标准","- [ ] （待补充）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":2,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 创建：2026-12-04T06:32:21.594Z"},{"k":"add","t":"- 本轮补充：run-20261204-182944-4558（2026-12-04）——正文按「背景 → 痛点 → 规格」补全：核实了状态机与「待测试」条目的现有出口（\u0060scripts/lib/core.mjs\u0060、\u0060scripts/server.mjs\u0060、\u0060scripts/web/app.js\u0060），把直接退回「已接受」的入口、清理动作、防呆与界面设计落成带编号的规格，并给出可交互演示 \u0060ui-demo.html\u0060 与红灯用例（见 \u0060test-cases.md\u0060）。标题是登记时的原始诉求；规格细节是分析按现行代码与既有同类机制推导的，标【推导】的条目开发可直接照做，人工有异议可改，需人工拍板的事项集中在文末「待确认」。"},{"k":"ctx","t":""},{"k":"del","t":"## 描述"},{"k":"add","t":"## 背景"},{"k":"ctx","t":""},{"k":"del","t":"（待补充）"},{"k":"add","t":"看板的条目状态主干是：待接受（submitted）→ 已接受（accepted）→ 已计划（planned）→ 开发中（in-progress）→ 已完成（done）。AI 开发完成后上报（\u0060atb report\u0060），条目进入「待测试」——状态仍是「开发中」，但带上了「已上报」标记（agentCompletedAt，需求与 Bug 都一样，机制与类型无关），等人工确认完成，或交给 AI 测试补用例。"},{"k":"ctx","t":""},{"k":"del","t":"## 验收标准"},{"k":"add","t":"「待测试」条目现在有三个出口："},{"k":"ctx","t":""},{"k":"del","t":"- [ ] （待补充）"},{"k":"add","t":"1. 人工「确认完成」→ 已完成；"},{"k":"add","t":"2. 人工「退回已计划」→ 已计划（REQ-20260927-003 撤单重排）；"},{"k":"add","t":"3. AI 测试发现红灯用例，系统按测试结果退回已计划（系统专用通路）。"},{"k":"add","t":""},{"k":"add","t":"「已接受」是重新走 AI 分析（批量完善）的状态：任何条目进入「已接受」时，系统都会把它的完善状态置回「未完善」，等待下一轮分析（REQ-20260908-020）。开发中的条目想交回分析，有一条现成通道：认领的开发子代理执行 \u0060atb return-analysis\u0060（REQ-20261125-005），系统停放工作区、释放锁、退回已接受并重新排进分析队列。但这要求条目还处于开发认领中、由认领会话自己发起——「待测试」阶段上报已完成、认领锁已释放，这条通道不再适用。"},{"k":"add","t":""},{"k":"add","t":"人工在终端执行 \u0060atb status <编号> accepted\u0060 或在网页详情页操作，都会被状态机拒绝：流转表白名单里「开发中」只允许去「已完成」和「已计划」（\u0060scripts/lib/core.mjs\u0060 的 f_TRANSITIONS），网页端白名单同样没有这一边（\u0060scripts/server.mjs\u0060 的 f_boardTransitionAllowed，返回 403「网页端不允许 in-progress → accepted」）。"},{"k":"add","t":""},{"k":"add","t":"## 痛点"},{"k":"add","t":""},{"k":"add","t":"人工复核「待测试」条目时（看提交、看测试报告），发现的问题可能不在实现，而在**分析本身**——规格理解错了、用例验证的方向错了。这时重新开发没有意义，需要的是重新分析。但「待测试」没有直达「已接受」的入口，只能绕两步："},{"k":"add","t":""},{"k":"add","t":"1. 先「退回已计划」，再「移出计划」退回已接受——两次人工操作才到达目标状态。"},{"k":"add","t":"2. 两步之间条目停在「已计划」，会重新参与开发调度（最旧优先自动认领）——稍不留神就被开发子代理领走，白做一轮开发才能再退回来。"},{"k":"add","t":"3. 两步留下的历史是「撤单重排 + 移出计划」，看不出「这张单要重新分析」，复盘时容易误读。"},{"k":"add","t":""},{"k":"add","t":"希望改善的结果：人工在「待测试」条目上能一步退回「已接受」交回分析；退回动作把认领残留、上报标记、关联挂起一次清理干净；工作区现场保留给重新分析；历史留痕写明「退回已接受、交回分析」，而不是绕道的中间状态。"},{"k":"add","t":""},{"k":"add","t":"## 规格"},{"k":"add","t":""},{"k":"add","t":"**先统一两个说法**"},{"k":"add","t":""},{"k":"add","t":"- **待测试**：状态为「开发中」且带上报标记（agentCompletedAt 非空）的条目。"},{"k":"add","t":"- **交回分析**：条目退回「已接受」、完善状态置「未完善」、重新进入批量完善队列，等待 AI 重新分析。"},{"k":"add","t":""},{"k":"add","t":"**标注约定**：未标注的规格细节是分析按现行代码与既有机制（人工退回已计划 REQ-20260927-003、交回分析 REQ-20261125-005、提交挂起随退回作废 BUG-20261128-006）推导的；标【推导】的为补充细节，开发可直接照做，人工有异议可改。"},{"k":"add","t":""},{"k":"add","t":"### 正常流程"},{"k":"add","t":""},{"k":"add","t":"- **SPEC-01 终端直接退回已接受**：待测试条目执行 \u0060atb status <编号> accepted\u0060 应成功：状态改为「已接受」；认领者清空；上报标记（agentCompletedAt）与上次上报摘要（lastReport）清除；认领锁与手工实施占用释放；历史新增「开发中 → 已接受」记录，默认备注「人工退回已接受，交回分析」。【推导】清理口径与「人工退回已计划」（REQ-20260927-003）一致，另加清除 lastReport，与系统按测试结果退回的通路同口径。"},{"k":"add","t":"- **SPEC-02 重新排进分析队列**：退回后条目的完善状态置「未完善」；此前已有完善记录的按现行「进入已接受」钩子口径（REQ-20260908-020）带 reaccepted（再接受）标记——条目可被下一轮批量完善（atb refine next）重新领取，重新分析在停放的工作区里进行。"},{"k":"add","t":"- **SPEC-03 工作区停放**：条目有工作区时，退回同时按「交回分析」原因停放工作区（改动提交到书签分支、记录状态「已停放」），与 \u0060atb return-analysis\u0060 的停放通道一致（REQ-20261125-005 SPEC-04）；条目没有工作区（非 Git 项目、或已合回清理）时跳过停放，退回不受影响。"},{"k":"add","t":"- **SPEC-04 看板界面入口与反馈**：待测试条目的详情页操作区新增「↩ 退回已接受（交回分析）」按钮，与「✓ 确认完成」「↩ 退回已计划」并列；点击即流转（与「退回已计划」同形态，不弹二次确认），成功后提示「✓ <编号> 已退回已接受（交回分析）」并刷新详情（操作区换为已接受布局）；失败时把服务端错误原样提示。网页端状态接口放行「待测试 → 已接受」这一条边（其余开发中条目维持拒绝）。界面文案中英文同步（scripts/web/i18n.js，BUG-20260912-001 口径）。"},{"k":"add","t":""},{"k":"add","t":"### 异常流程"},{"k":"add","t":""},{"k":"add","t":"- **SPEC-05 待人工决策中不得退回**：条目有活跃的「待人工决策」（hold 记录未答完）时，终端与网页都拒绝退回，提示先到「待人工确认」补齐决策并复工、或作废声明后再退回（与人工退回已计划同口径，防止借退回绕过决策闭环）；条目保持待测试原状，上报标记与认领残留不变。"},{"k":"add","t":"- **SPEC-06 未作答的分析确认记录不得退回**：条目有等待作答的分析确认记录（待人工确认分析）时拒绝退回，提示先作答确认或作废该记录（与退回已计划、移入计划同口径，BUG-20261128-004）；条目保持待测试原状。"},{"k":"add","t":"- **SPEC-07 提交挂起随退回作废**：条目名下等待人工确认的提交挂起记录，随退回一并作废（状态转 cancelled、保留原挂起原因与 Git 失败原文、事件留痕），项目实施占用上的挂起标记解除——口径同人工退回已计划（BUG-20261128-006），避免条目离开开发后还挂着无人处理的确认；作废失败时退回整体不生效，条目保持待测试。"},{"k":"add","t":"- **SPEC-08 开发中未上报不提供直退**：没有上报标记的开发中条目执行 \u0060atb status <编号> accepted\u0060 或经网页端接口都拒绝，错误说明条目仍在开发中未上报、应走「退回已计划」或由认领会话交回分析（\u0060atb return-analysis\u0060）；网页详情页也不显示新按钮（维持现有两按钮）。"},{"k":"add","t":""},{"k":"add","t":"### 界面设计"},{"k":"add","t":""},{"k":"add","t":"布局与交互沿用详情抽屉既有操作区（按钮行位于抽屉头部下方），沿用看板现有按钮样式（primary / warn），不新增视觉模式："},{"k":"add","t":""},{"k":"add","t":"- **待测试条目**（开发中且带上报标记）：按钮行三个——「✓ 确认完成」（主色）、「↩ 退回已计划」（警示色）、「↩ 退回已接受（交回分析）」（警示色，新增）。新按钮与「退回已计划」同样式，排在它右侧。"},{"k":"add","t":"- **流转中防重复**：请求进行期间按钮禁用（沿用现有 pending 禁用机制），避免重复提交。"},{"k":"add","t":"- **待人工决策中**：两个「↩」按钮禁用，tooltip 提示「待人工决策中，请在『待人工确认』补齐决策后复工」（新按钮与「退回已计划」同提示口径）。"},{"k":"add","t":"- **成功反馈**：toast「✓ <编号> 已退回已接受（交回分析）」，首版不附撤销按钮【推导，口径同退回已计划：撤销需恢复上报标记与实施占用，语义复杂】；抽屉刷新后操作区变为已接受布局（「➤ 移入计划」「↩ 驳回接受」），状态徽标变「已接受」。"},{"k":"add","t":"- **失败反馈**：toast 展示服务端错误原文（如待人工决策中、未作答分析确认），条目保持待测试，按钮恢复可用。"},{"k":"add","t":"- **开发中未上报条目**：操作区维持现有两按钮，不出现新按钮。"},{"k":"add","t":"- **中英文**：按钮文案、tooltip、成功与失败 toast 均在 scripts/web/i18n.js 登记英文翻译（静态精确 + 动态插值），与中文同步维护。"},{"k":"add","t":""},{"k":"add","t":"#### 界面展示"},{"k":"add","t":""},{"k":"add","t":"[交互演示 ./ui-demo.html](./ui-demo.html)（单文件、内联 CSS/JS、无外网依赖，浏览器直接打开）覆盖：待测试条目的三按钮布局与退回成功流转、开发中未上报（无新按钮）、待人工决策中的禁用态、未作答分析确认导致的失败 toast；支持中英文切换与深色模式。数据是演示用固定场景，不连接真实看板。"},{"k":"add","t":""},{"k":"add","t":"### 验收条件"},{"k":"add","t":""},{"k":"add","t":"- [ ] SPEC-01 待测试条目 \u0060atb status <编号> accepted\u0060 成功，状态、认领、上报标记、锁的清理与历史留痕符合规格。"},{"k":"add","t":"- [ ] SPEC-02 退回后完善状态为「未完善」并按现行钩子口径带再接受标记，可被批量完善重新领取。"},{"k":"add","t":"- [ ] SPEC-03 有工作区时按「交回分析」停放；无工作区时退回不受影响、不产生停放残留。"},{"k":"add","t":"- [ ] SPEC-04 详情页新按钮仅待测试条目显示，点击流转成功与失败反馈正确，中英文文案同步。"},{"k":"add","t":"- [ ] SPEC-05 活跃待人工决策时终端与网页都拒绝退回，条目原状保留。"},{"k":"add","t":"- [ ] SPEC-06 未作答分析确认记录时拒绝退回，条目原状保留。"},{"k":"add","t":"- [ ] SPEC-07 提交挂起随退回作废且失败现场保留，实施占用标记解除。"},{"k":"add","t":"- [ ] SPEC-08 开发中未上报条目终端与网页都拒绝并给出既有路径指引。"},{"k":"add","t":""},{"k":"add","t":"## 待确认"},{"k":"add","t":""},{"k":"add","t":"1. 按钮与提示文案（「↩ 退回已接受（交回分析）」、toast 措辞）是否合意；定稿后 i18n 同步。"},{"k":"add","t":"2. 成功 toast 首版不附撤销按钮【推导】；若需要撤销（恢复上报标记与占用后回到开发中），另开单处理。"},{"k":"add","t":"3. 本单把直退入口限定在「待测试」（带上报标记）条目；开发中未上报条目沿用既有路径。若希望开发中条目也支持人工直退已接受，属范围扩展，请人工确认后另登记或并入本单。"}]}]}},{"path":"agent-team-board/data/requirements/REQ-20261204-005/design.md","status":"M","lines":{"added":["> 由 Agent 在 /dev 开发前补充，人可随时批注。本版为分析阶段（run-20261204-182944-4558）按代码现状整理的实现映射，供开发接手；未定实现细节以 README 规格为准。","「待测试」条目（开发中 + 上报标记）现在只能「确认完成」或「退回已计划」，人工发现分析本身有误时没有直达「已接受」的入口，只能绕「退回已计划 → 移出计划」两步，中间还可能被开发队列抢走重新开发。规格与用例映射见 README 与 test-cases.md（10 个红灯用例已登记）。","","**核心：给状态机加一条「待测试 → 已接受」的人工专用边，清理口径复用既有两通路。**","1. **状态机与流转（scripts/lib/core.mjs）**","   - \u0060i_setStatus\u0060 增加 \u0060in-progress → accepted\u0060 分支：先校验上报标记（\u0060agentCompletedAt\u0060 非空，否则抛「仍在开发中未上报…」指引，对应 SPEC-08）；再沿用退回已计划的防呆顺序——活跃 hold 未答拒绝（同 L820 口径）、waiting 分析确认记录拒绝（同 L856 口径）、随后 \u0060f_cancelCommitConfirmOnReturn\u0060 作废提交挂起（BUG-20261128-006 通道，作废失败整体不生效）。","   - 清理分支：\u0060owner = null\u0060、\u0060agentCompletedAt = null\u0060、\u0060lastReport = null\u0060、释放认领锁与手工实施占用，默认备注「人工退回已接受，交回分析」。「进入已接受」钩子（L949，REQ-20260908-020）已存在，会自动置完善状态 unrefined / reaccepted，无需新代码（SPEC-02）。","   - \u0060f_TRANSITIONS\u0060 白名单与错误提示文案同步补这一条人工回退边。","2. **工作区停放（SPEC-03）**：CLI \u0060status\u0060 命令与看板服务端在流转成功后，对存在工作区记录的条目调用 \u0060i_parkWorktree\u0060（reason「交回分析：人工退回已接受」）——与 \u0060atb return-analysis\u0060（scripts/atb.mjs L410）同一停放通道；无工作区时跳过。建议封装成一个小函数供两侧共用，避免 CLI / server 两处漂移。","3. **网页端（scripts/server.mjs + scripts/web/）**","   - \u0060f_boardTransitionAllowed\u0060 放行 \u0060in-progress → accepted\u0060（上报标记校验在 core，白名单只看 from/to）。","   - \u0060app.js\u0060 \u0060f_drawerActionsButtonHtml\u0060 的 \u0060in-progress\u0060 分支：\u0060testFlag\u0060（已上报）时追加「↩ 退回已接受（交回分析）」按钮（\u0060data-act=\"accepted\" data-label=\"退回已接受（交回分析）\"\u0060，warn 样式，holding 时 disabled + tooltip）。","   - \u0060items.mjs\u0060 \u0060drawerAction\u0060：\u0060to === 'accepted'\u0060 现在按来源状态分流——已计划走 removeFromPlan、待接受走 f_acceptItems、**开发中（本单新增）直接 \u0060f_postTransition(id, to)\u0060**（免确认，成功 toast \u0060✓ <编号> 已退回已接受（交回分析）\u0060，首版不附撤销，口径同退回已计划）。","   - i18n：\u0060scripts/web/i18n.js\u0060 同步登记按钮、data-label、tooltip 与 \u0060✓ ◇ 已退回已接受（交回分析）\u0060 动态 toast 的英文（BUG-20260912-001，跑 i18n 相关测试）。","","## 风险与边界","","- **防呆顺序**：先「未上报」拒绝、再 hold / 分析确认拒绝，保证错误文案可区分（SC-04 / SC-05 / SC-07 断言了三类文案片段）。","- **不可半截作废**：提交挂起作废失败必须在状态落盘前抛错（复用 BUG-20261128-006 的既有顺序：先作废落账、再解除实施占用标记、最后写状态）。","- **不开放给开发中未上报条目**：新边带上报标记校验，网页按钮也只在待测试条目渲染（SC-08 护栏）——范围收紧按 README「待确认」第 3 项，未经人工确认不扩大。","- **撤销不首版提供**：撤销需恢复上报标记与实施占用，语义复杂；与退回已计划同口径（代码注释 REQ-20260927-003 已说明），如需另开单。","- **开源选型（REQ-20260909-015）**：本单为既有系统行为扩展，无新引入库，不创建 licenses.md。","","## 实施记录（开发，run-20261205-795）","","按设计落地，改动 7 个生产文件 + 2 个分析期已登记的测试文件（本单用例 bin 7 红→绿、UI 3 红→绿）：","","1. **状态机（scripts/lib/core.mjs）**：\u0060f_TRANSITIONS\u0060 给 in-progress 增加 accepted 人工边并在「非法流转」提示里列出；\u0060i_setStatus\u0060 按防呆顺序实现——先 SPEC-08 上报标记校验（未上报抛「仍在开发中未上报」并指引退回已计划 / return-analysis），再活跃 hold 拒绝（与退回已计划共用守卫，SPEC-05，文案「待人工决策中」，accepted 目标附带「复工即回已计划，再退回已接受」提示）、waiting 分析确认拒绝（SPEC-06，文案「未作答的分析确认记录」）、\u0060f_cancelCommitConfirmOnReturn\u0060 作废提交挂起（SPEC-07，条件从仅 planned 扩为 planned ∨ accepted，作废失败整体不生效）；清理分支清 owner / agentCompletedAt / lastReport、删认领锁、释放手工实施占用，默认备注「人工退回已接受，交回分析」；SPEC-02 由既有「进入已接受」钩子自动生效（unrefined + reaccepted），未加新代码。","2. **工作区停放共用函数（scripts/lib/worktree.mjs）**：新增 \u0060i_parkWorktreeForReturnToAccepted\u0060——有工作区记录时按「交回分析：人工退回已接受」走既有 \u0060i_parkWorktree\u0060 通道，无记录返回 skipped 不新建记录；永不抛错，失败返回 ok:false 由调用方如实提示。","3. **CLI（scripts/atb.mjs）**：\u0060status\u0060 命令在流转成功且来源为 in-progress 时调用共用停放函数并回显停放结果（成功「书签 …」/ 失败「⚠ 书签未建立 …」），无工作区静默跳过；停放失败不阻断已完成的退回。","4. **服务端（scripts/server.mjs）**：\u0060f_boardTransitionAllowed\u0060 放行 \u0060in-progress → accepted\u0060（未上报拦截在 core）；status 端点流转成功后对开发中来源调用共用停放函数（失败落服务端日志，不阻断流转）。","5. **界面按钮（scripts/web/app.js）**：\u0060f_drawerActionsButtonHtml\u0060 的 in-progress 分支在 testFlag（已上报）时追加「↩ 退回已接受（交回分析）」按钮（warn 样式、\u0060data-act=\"accepted\"\u0060、\u0060data-return-accepted\u0060 标记、holding 时 disabled + 既有 tooltip）；未上报条目维持两按钮。","6. **抽屉动作（scripts/web/actions/items.mjs）**：\u0060drawerAction\u0060 的 accepted 目标按来源三路分流——已计划走 removeFromPlan、开发中（新增）走 \u0060f_postTransition\u0060 免确认流转 + toast「✓ <编号> 已退回已接受（交回分析）」不附撤销、其余走 f_acceptItems；失败 toast 原样透出服务端错误。","7. **i18n（scripts/web/i18n.js）**：登记按钮与 data-label 的静态词条（\u0060↩ 退回已接受（交回分析）\u0060 / \u0060退回已接受（交回分析）\u0060）与成功 toast 动态词条（\u0060✓ ◇ 已退回已接受（交回分析）\u0060）；禁用 tooltip 沿用退回已计划既有词条。","8. **开发期修复的界面回归（SC-09 红灯定位）**：\u0060f_syncAcceptance\u0060 的批量接受 pending 同步循环会按 \u0060[data-act=\"accepted\"]\u0060 把抽屉按钮 disabled 强制覆写为 pending，清掉渲染时的 hold 禁用态——同步循环对新按钮（\u0060data-return-accepted\u0060 标记）改为「批量 pending ∨ 决策禁用」，批量 pending 防重复语义保留，决策禁用不再被覆写。","9. **验证记录**：本单用例 \u0060node --test scripts/tests/bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs\u0060（7/7 绿）、\u0060node --test scripts/tests/ui/requirements/drawer-accepted-return-req-20261204-005.test.mjs\u0060（3/3 绿，先红后绿）；受影响既有用例同绿：requirements-transitions 17/17、i18n-wiring 4/4、bin confirm-cancel-return-planned 3/3、UI confirm-close-on-plan + confirm-cancel-entry 17/17、test-done 18/18；ESLint 对 9 个改动/新增文件 0 错误 0 警告。SC-03 只覆盖无工作区分支，有工作区停放与 return-analysis 共用既有通道（test-cases.md「未覆盖范围」如实保留）。",""],"removed":["> 由 Agent 在 /dev 开发前补充，人可随时批注。","（技术选型、接口设计、影响面）","","## 风险与边界"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"ctx","t":"# 设计 — REQ-20261204-005 待测试需求支持直接退回已接受"},{"k":"ctx","t":""},{"k":"del","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"add","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。本版为分析阶段（run-20261204-182944-4558）按代码现状整理的实现映射，供开发接手；未定实现细节以 README 规格为准。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 背景"},{"k":"ctx","t":""},{"k":"add","t":"「待测试」条目（开发中 + 上报标记）现在只能「确认完成」或「退回已计划」，人工发现分析本身有误时没有直达「已接受」的入口，只能绕「退回已计划 → 移出计划」两步，中间还可能被开发队列抢走重新开发。规格与用例映射见 README 与 test-cases.md（10 个红灯用例已登记）。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"（技术选型、接口设计、影响面）"},{"k":"add","t":"**核心：给状态机加一条「待测试 → 已接受」的人工专用边，清理口径复用既有两通路。**"},{"k":"ctx","t":""},{"k":"add","t":"1. **状态机与流转（scripts/lib/core.mjs）**"},{"k":"add","t":"   - \u0060i_setStatus\u0060 增加 \u0060in-progress → accepted\u0060 分支：先校验上报标记（\u0060agentCompletedAt\u0060 非空，否则抛「仍在开发中未上报…」指引，对应 SPEC-08）；再沿用退回已计划的防呆顺序——活跃 hold 未答拒绝（同 L820 口径）、waiting 分析确认记录拒绝（同 L856 口径）、随后 \u0060f_cancelCommitConfirmOnReturn\u0060 作废提交挂起（BUG-20261128-006 通道，作废失败整体不生效）。"},{"k":"add","t":"   - 清理分支：\u0060owner = null\u0060、\u0060agentCompletedAt = null\u0060、\u0060lastReport = null\u0060、释放认领锁与手工实施占用，默认备注「人工退回已接受，交回分析」。「进入已接受」钩子（L949，REQ-20260908-020）已存在，会自动置完善状态 unrefined / reaccepted，无需新代码（SPEC-02）。"},{"k":"add","t":"   - \u0060f_TRANSITIONS\u0060 白名单与错误提示文案同步补这一条人工回退边。"},{"k":"add","t":"2. **工作区停放（SPEC-03）**：CLI \u0060status\u0060 命令与看板服务端在流转成功后，对存在工作区记录的条目调用 \u0060i_parkWorktree\u0060（reason「交回分析：人工退回已接受」）——与 \u0060atb return-analysis\u0060（scripts/atb.mjs L410）同一停放通道；无工作区时跳过。建议封装成一个小函数供两侧共用，避免 CLI / server 两处漂移。"},{"k":"add","t":"3. **网页端（scripts/server.mjs + scripts/web/）**"},{"k":"add","t":"   - \u0060f_boardTransitionAllowed\u0060 放行 \u0060in-progress → accepted\u0060（上报标记校验在 core，白名单只看 from/to）。"},{"k":"add","t":"   - \u0060app.js\u0060 \u0060f_drawerActionsButtonHtml\u0060 的 \u0060in-progress\u0060 分支：\u0060testFlag\u0060（已上报）时追加「↩ 退回已接受（交回分析）」按钮（\u0060data-act=\"accepted\" data-label=\"退回已接受（交回分析）\"\u0060，warn 样式，holding 时 disabled + tooltip）。"},{"k":"add","t":"   - \u0060items.mjs\u0060 \u0060drawerAction\u0060：\u0060to === 'accepted'\u0060 现在按来源状态分流——已计划走 removeFromPlan、待接受走 f_acceptItems、**开发中（本单新增）直接 \u0060f_postTransition(id, to)\u0060**（免确认，成功 toast \u0060✓ <编号> 已退回已接受（交回分析）\u0060，首版不附撤销，口径同退回已计划）。"},{"k":"add","t":"   - i18n：\u0060scripts/web/i18n.js\u0060 同步登记按钮、data-label、tooltip 与 \u0060✓ ◇ 已退回已接受（交回分析）\u0060 动态 toast 的英文（BUG-20260912-001，跑 i18n 相关测试）。"},{"k":"add","t":""},{"k":"add","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- **防呆顺序**：先「未上报」拒绝、再 hold / 分析确认拒绝，保证错误文案可区分（SC-04 / SC-05 / SC-07 断言了三类文案片段）。"},{"k":"add","t":"- **不可半截作废**：提交挂起作废失败必须在状态落盘前抛错（复用 BUG-20261128-006 的既有顺序：先作废落账、再解除实施占用标记、最后写状态）。"},{"k":"add","t":"- **不开放给开发中未上报条目**：新边带上报标记校验，网页按钮也只在待测试条目渲染（SC-08 护栏）——范围收紧按 README「待确认」第 3 项，未经人工确认不扩大。"},{"k":"add","t":"- **撤销不首版提供**：撤销需恢复上报标记与实施占用，语义复杂；与退回已计划同口径（代码注释 REQ-20260927-003 已说明），如需另开单。"},{"k":"add","t":"- **开源选型（REQ-20260909-015）**：本单为既有系统行为扩展，无新引入库，不创建 licenses.md。"},{"k":"add","t":""},{"k":"add","t":"## 实施记录（开发，run-20261205-795）"},{"k":"add","t":""},{"k":"add","t":"按设计落地，改动 7 个生产文件 + 2 个分析期已登记的测试文件（本单用例 bin 7 红→绿、UI 3 红→绿）："},{"k":"add","t":""},{"k":"add","t":"1. **状态机（scripts/lib/core.mjs）**：\u0060f_TRANSITIONS\u0060 给 in-progress 增加 accepted 人工边并在「非法流转」提示里列出；\u0060i_setStatus\u0060 按防呆顺序实现——先 SPEC-08 上报标记校验（未上报抛「仍在开发中未上报」并指引退回已计划 / return-analysis），再活跃 hold 拒绝（与退回已计划共用守卫，SPEC-05，文案「待人工决策中」，accepted 目标附带「复工即回已计划，再退回已接受」提示）、waiting 分析确认拒绝（SPEC-06，文案「未作答的分析确认记录」）、\u0060f_cancelCommitConfirmOnReturn\u0060 作废提交挂起（SPEC-07，条件从仅 planned 扩为 planned ∨ accepted，作废失败整体不生效）；清理分支清 owner / agentCompletedAt / lastReport、删认领锁、释放手工实施占用，默认备注「人工退回已接受，交回分析」；SPEC-02 由既有「进入已接受」钩子自动生效（unrefined + reaccepted），未加新代码。"},{"k":"add","t":"2. **工作区停放共用函数（scripts/lib/worktree.mjs）**：新增 \u0060i_parkWorktreeForReturnToAccepted\u0060——有工作区记录时按「交回分析：人工退回已接受」走既有 \u0060i_parkWorktree\u0060 通道，无记录返回 skipped 不新建记录；永不抛错，失败返回 ok:false 由调用方如实提示。"},{"k":"add","t":"3. **CLI（scripts/atb.mjs）**：\u0060status\u0060 命令在流转成功且来源为 in-progress 时调用共用停放函数并回显停放结果（成功「书签 …」/ 失败「⚠ 书签未建立 …」），无工作区静默跳过；停放失败不阻断已完成的退回。"},{"k":"add","t":"4. **服务端（scripts/server.mjs）**：\u0060f_boardTransitionAllowed\u0060 放行 \u0060in-progress → accepted\u0060（未上报拦截在 core）；status 端点流转成功后对开发中来源调用共用停放函数（失败落服务端日志，不阻断流转）。"},{"k":"add","t":"5. **界面按钮（scripts/web/app.js）**：\u0060f_drawerActionsButtonHtml\u0060 的 in-progress 分支在 testFlag（已上报）时追加「↩ 退回已接受（交回分析）」按钮（warn 样式、\u0060data-act=\"accepted\"\u0060、\u0060data-return-accepted\u0060 标记、holding 时 disabled + 既有 tooltip）；未上报条目维持两按钮。"},{"k":"add","t":"6. **抽屉动作（scripts/web/actions/items.mjs）**：\u0060drawerAction\u0060 的 accepted 目标按来源三路分流——已计划走 removeFromPlan、开发中（新增）走 \u0060f_postTransition\u0060 免确认流转 + toast「✓ <编号> 已退回已接受（交回分析）」不附撤销、其余走 f_acceptItems；失败 toast 原样透出服务端错误。"},{"k":"add","t":"7. **i18n（scripts/web/i18n.js）**：登记按钮与 data-label 的静态词条（\u0060↩ 退回已接受（交回分析）\u0060 / \u0060退回已接受（交回分析）\u0060）与成功 toast 动态词条（\u0060✓ ◇ 已退回已接受（交回分析）\u0060）；禁用 tooltip 沿用退回已计划既有词条。"},{"k":"add","t":"8. **开发期修复的界面回归（SC-09 红灯定位）**：\u0060f_syncAcceptance\u0060 的批量接受 pending 同步循环会按 \u0060[data-act=\"accepted\"]\u0060 把抽屉按钮 disabled 强制覆写为 pending，清掉渲染时的 hold 禁用态——同步循环对新按钮（\u0060data-return-accepted\u0060 标记）改为「批量 pending ∨ 决策禁用」，批量 pending 防重复语义保留，决策禁用不再被覆写。"},{"k":"add","t":"9. **验证记录**：本单用例 \u0060node --test scripts/tests/bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs\u0060（7/7 绿）、\u0060node --test scripts/tests/ui/requirements/drawer-accepted-return-req-20261204-005.test.mjs\u0060（3/3 绿，先红后绿）；受影响既有用例同绿：requirements-transitions 17/17、i18n-wiring 4/4、bin confirm-cancel-return-planned 3/3、UI confirm-close-on-plan + confirm-cancel-entry 17/17、test-done 18/18；ESLint 对 9 个改动/新增文件 0 错误 0 警告。SC-03 只覆盖无工作区分支，有工作区停放与 return-analysis 共用既有通道（test-cases.md「未覆盖范围」如实保留）。"},{"k":"add","t":""},{"k":"ctx","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"ctx","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"ctx","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："}]},{"start":15,"rows":[{"k":"ctx","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"ctx","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"ctx","t":"未使用开源库的条目不创建该文件。"},{"k":"del","t":""},{"k":"del","t":"## 风险与边界"}]}]}}],"entryFields":[]},{"short":"ad74c1c","subject":"test: 待测试需求支持直接退回已接受 REQ-20261204-005","config":[],"tests":[{"path":"scripts/tests/bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs","status":"A","added":["SC-01 待测试条目一步退回已接受并完成清理","SC-02 退回后重新排进分析队列","SC-03 无工作区条目退回不受影响","SC-04 待人工决策中拒绝退回","SC-05 未作答分析确认记录拒绝退回","SC-06 提交挂起随退回作废且现场保留","SC-07 开发中未上报条目拒绝直退"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// REQ-20261204-005 待测试条目支持人工直接退回已接受、交回分析（命令行黑盒：全部动作经 atb CLI","// 入口驱动——new / status；账本以 runtime 数据文件直读为可观测面，不经进程内 import 直驱生产","// 内部接口）。装配在 litenvi 内存世界：项目建在内存卷路径下（/mock/…），lite-fs 与","// lite-child_process 门面由 f_mkProject 逐例显式 t_mock，atb 经内存卷里装好的命令由虚拟子进程","// 异步执行（零真实 OS 进程、零真实磁盘写入）；播种与直改账本同经 lite-fs 门面读写内存卷。","// f_cleanup 在用例 finally 里卸载两处门面。用例的输入、预期与断言不随装配变化。","// 「待测试」现场按运行时状态文件形状直接播种（只写初始条件）：status=in-progress + 上报标记","// （agentCompletedAt / lastReport）+ 认领者；退回之后的状态变化全部由真实 \u0060atb status\u0060 命令产生。","// README 规格：SPEC-01（SC-01）、SPEC-02（SC-02）、SPEC-03（SC-03）、SPEC-05（SC-04）、","// SPEC-06（SC-05）、SPEC-07（SC-06）、SPEC-08（SC-07）。","import assert from 'node:assert/strict';","import fs from 'litenvi-node/lite-fs.mjs';","import path from 'node:path';","import { fileURLToPath } from 'node:url';","import { test } from 'node:test';","import liteChildProcess from 'litenvi-node/lite-child_process.mjs';","import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';","import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';","","const f_REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));","// litenvi-node 自身源码目录：门面与虚拟命令实现须留在真实盘（与既有内存世界用例同口径）","const f_LITENVI_ROOT = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-fs.mjs')));","// 虚拟 node/npm 命令集：显式安装（导入不登记，mgr 不自动加载命令集）；幂等","t_installNodeCommands();","// 内存卷里的项目根计数：逐卷新建的项目互不串账","let f_projectSeq = 0;","const f_T0 = '2026-12-04T10:00:00.000Z';","","// ---------- 动作面：虚拟 CLI 子进程；观测面：runtime 数据文件直读 ----------","","// 私有：经虚拟子进程执行一条 atb 命令并等到结束，返回 { status, stdout, stderr }。","// 内存世界的虚拟 node 命令只支持异步执行，所以经 spawn + waitForClose 而非 spawnSync。","async function f_atbRaw(p, args) {","  const child = liteChildProcess.spawn('atb', args, { cwd: p.root, env: i_installedAtbEnv(process.env) });","  let stdout = '', stderr = '';","  child.stdout.on('data', (chunk) => { stdout += chunk; });","  child.stderr.on('data', (chunk) => { stderr += chunk; });","  const { code, signal } = await liteChildProcess.waitForClose(child);","  return { status: code, signal, stdout, stderr };","}","async function f_atb(p, args) {","  const r = await f_atbRaw(p, args);","  assert.equal(r.status, 0, \u0060atb ${args.join(' ')} 应成功：${r.stdout}${r.stderr}\u0060);","  return r;","}","// 预期失败的 CLI 调用：返回完整结果供用例断言错误文案，不在此处断言","async function f_atbFail(p, args) {","  return f_atbRaw(p, args);","}","","function f_readJson(file) {","  return JSON.parse(fs.readFileSync(file, 'utf8'));","}","// 私有：条目状态文件与读法（观测面：runtime/status/<ID>.json）","function f_statusFile(p, id) {","  return path.join(p.dataDir, 'runtime', 'status', \u0060${id}.json\u0060);","}","function f_statusOf(p, id) {","  return f_readJson(f_statusFile(p, id));","}","function f_claimLockFile(p, id) {","  return path.join(p.dataDir, 'runtime', '.locks', \u0060${id}.lock\u0060);","}","function f_implLock(p) {","  try { return f_readJson(path.join(p.dataDir, 'runtime', '.locks', 'impl.lock')); }","  catch { return null; }","}","function f_refineStates(p) {","  return f_readJson(path.join(p.dataDir, 'runtime', 'refine', 'states.json'));","}","function f_confirms(p) {","  return f_readJson(path.join(p.dataDir, 'runtime', 'confirms', 'confirms.json'));","}","","// ---------- 测试脚手架：litenvi 内存世界里的虚拟项目（CLI 入口装配） ----------","","// 私有：世界装配（文件卷 + 虚拟子进程）——先卸载上一例的世界，再显式 mock 两个门面；","// 仓库根与 litenvi 源码排除在卷外（门面、虚拟命令与 atb 源码须从真实盘读取）。","function f_mountWorld() {","  liteChildProcess.t_unmock();","  fs.t_unmock();","  fs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT] });","  liteChildProcess.t_mock();","}","","// 私有：新建一个内存卷项目——项目根先在卷内建好（atb init 需要项目根存在），再经 CLI 入口初始化","async function f_mkProject() {","  f_mountWorld();","  const root = path.join('/mock', 'atb-req-20261204-005', \u0060p${++f_projectSeq}\u0060);","  fs.mkdirSync(root, { recursive: true });","  await f_atb({ root, dataDir: path.join(root, 'agent-team-board') }, ['init']);","  return { root, dataDir: path.join(root, 'agent-team-board') };","}","","// 建条目并一路人工置为已计划（与看板「接受 → 移入计划」等价；创建即有完善索引记录）","async function f_mkPlannedItem(p, title) {","  const r = await f_atb(p, ['new', 'req', title, '--desc', 'x']);","  const id = /([A-Z]+-\\d{8}-\\d{3,})/.exec(r.stdout)?.[1];","  assert.ok(id, \u0060条目创建应回显单号：${r.stdout}${r.stderr}\u0060);","  await f_atb(p, ['status', id, 'accepted']);","  await f_atb(p, ['status', id, 'planned']);","  return id;","}","","// 初始状态播种：把已计划条目直接写成「待测试」（开发中 + 上报标记 + 认领者 + 上次上报摘要），","// 并按 seedLock 决定是否补一枚认领锁——用于把退回前的现场固定住，只写初始条件。","function f_seedReported(p, id, { seedLock = true } = {}) {","  const file = f_statusFile(p, id);","  const st = f_readJson(file);","  st.status = 'in-progress';","  st.owner = 'worker-a';","  st.agentCompletedAt = f_T0;","  st.lastReport = { at: f_T0, coverage: null, framework: 'node:test', summary: '本单用例全绿', runId: null };","  fs.writeFileSync(file, JSON.stringify(st, null, 2) + '\\n');","  if (!seedLock) return;","  fs.mkdirSync(path.join(p.dataDir, 'runtime', '.locks'), { recursive: true });","  fs.writeFileSync(f_claimLockFile(p, id), JSON.stringify({ owner: 'worker-a', at: f_T0 }));","}","","// 初始状态播种：活跃的「待人工决策」记录（holding，含一个未答问题）","function f_seedHold(p, id) {","  const dir = path.join(p.dataDir, 'runtime', 'holds');","  fs.mkdirSync(dir, { recursive: true });","  const file = path.join(dir, 'holds.json');","  const ledger = fs.existsSync(file) ? f_readJson(file) : { version: 1, items: {}, archived: {} };","  ledger.items[id] = {","    state: 'holding', round: 1, itemId: id, title: '退回防呆', declaredAt: f_T0, declaredBy: 'worker-a',","    reason: '范围取舍需人工决策',","    questions: [{ id: 'q1', question: '是否包含移动端入口？', answer: null }],","    events: [{ at: f_T0, kind: 'declared', by: 'worker-a', note: '声明问题清单' }],","    resumedAt: null, updatedAt: f_T0,","  };","  fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\\n');","}","","// 初始状态播种：等待作答的分析确认记录（kind=analyze、state=waiting）","function f_seedAnalyzeConfirm(p, id) {","  const dir = path.join(p.dataDir, 'runtime', 'confirms');","  fs.mkdirSync(dir, { recursive: true });","  const file = path.join(dir, 'confirms.json');","  const ledger = fs.existsSync(file) ? f_readJson(file) : { version: 1, items: {}, archived: {} };","  ledger.items[id] = {","    state: 'waiting', round: 1, kind: 'analyze', itemId: id, title: '确认分析口径',","    declaredAt: f_T0, declaredBy: 'analysis-a', reason: '分析发现规格歧义，请人工确认口径',","    questions: [{ id: 'q1', question: '按方案 A 还是 B？', answer: null }],","    projectRoot: p.root, fingerprint: { version: 1, files: {} },","    events: [{ at: f_T0, kind: 'declared', by: 'analysis-a', note: '声明确认问题' }],","  };","  fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\\n');","}","","// 初始状态播种：等待人工确认的提交挂起记录（kind=develop、blockType=commit）+ 实施占用上的挂起标记，","// 形状与运行时账本一致（只写初始条件；「退回已接受」之后的账本变化全部由真实命令产生）。","function f_seedCommitConfirm(p, id) {","  const dir = path.join(p.dataDir, 'runtime', 'confirms');","  fs.mkdirSync(dir, { recursive: true });","  const file = path.join(dir, 'confirms.json');","  const ledger = fs.existsSync(file) ? f_readJson(file) : { version: 1, items: {}, archived: {} };","  ledger.items[id] = {","    state: 'waiting', round: 1, kind: 'develop', blockType: 'commit', itemId: id,","    title: '挂起条目', runId: \u0060run-${id}\u0060, batchId: 'batch-20261204-100000-0001', owner: 'worker-a',","    declaredAt: f_T0, declaredBy: 'auto-commit',","    reason: '自动提交失败：关联用例存在未实现的红灯', legacy: false, projectRoot: p.root,","    fingerprint: { version: 1, files: {} }, committedGroups: [], pendingManual: [], heldGroups: null,","    error: { summary: '关联用例存在未实现的红灯', full: 'not ok 1 - 尚未实现的用例' },","    supplement: null, verify: null, keepNote: null, resolvedAt: null,","    events: [{ at: f_T0, kind: 'declared', by: 'auto-commit', note: '自动提交失败' }],","  };","  fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\\n');","  fs.mkdirSync(path.join(p.dataDir, 'runtime', '.locks'), { recursive: true });","  fs.writeFileSync(path.join(p.dataDir, 'runtime', '.locks', 'impl.lock'), JSON.stringify({","    kind: 'batch', batchId: 'batch-20261204-100000-0001', itemId: id, owner: 'worker-a', at: f_T0,","    attention: true, attentionKind: 'confirm', attentionReason: '自动提交失败：关联用例存在未实现的红灯', attentionAt: f_T0,","  }));","}","","// 私有：用例收尾——卸载本例的虚拟子进程与内存卷（项目数据随卷丢弃，不触碰真实磁盘）","function f_cleanup(p) {","  liteChildProcess.t_unmock();","  fs.t_unmock();","}","","/**"," * 场景：SC-01 待测试条目一步退回已接受并完成清理（README SPEC-01 正常流程）。"," * 输入：条目处于待测试（开发中 + 上报标记 + 认领者 + 认领锁）；人工执行 atb status <ID> accepted。"," * 预期：命令成功；状态回已接受；认领者、上报标记（agentCompletedAt）与上次上报摘要（lastReport）"," * 清空；认领锁删除；历史新增「开发中 → 已接受」记录且备注含「人工退回已接受」「交回分析」。"," * 单号 REQ-20261204-005（SPEC-01；本例同时覆盖 SPEC-03 的无工作区分支）。 */","test('SC-01 待测试条目一步退回已接受并完成清理', async function testReportedItemReturnsToAcceptedWithCleanup() {","  const p = await f_mkProject();","  try {","    const a = await f_mkPlannedItem(p, '待测试直退已接受');","    f_seedReported(p, a, { seedLock: true });","    // 基线：退回前是待测试现场（开发中 + 上报标记 + 认领者 + 认领锁）","    const before = f_statusOf(p, a);","    assert.equal(before.status, 'in-progress', '退回前应为开发中');","    assert.ok(before.agentCompletedAt, '退回前应带上报标记（待测试）');","    assert.ok(fs.existsSync(f_claimLockFile(p, a)), '退回前认领锁应存在');","","    // 输入：人工直接退回已接受","    await f_atb(p, ['status', a, 'accepted']);","","    // 预期 1：状态与字段清理（SPEC-01）","    const st = f_statusOf(p, a);","    assert.equal(st.status, 'accepted', \u0060退回后应为已接受：${st.status}\u0060);","    assert.equal(st.owner, null, '退回后认领者应清空');","    assert.equal(st.agentCompletedAt, null, '退回后上报标记应清除');","    assert.equal(st.lastReport, null, '退回后上次上报摘要应清除');","","    // 预期 2：认领锁释放（SPEC-01 清理口径与退回已计划一致）","    assert.ok(!fs.existsSync(f_claimLockFile(p, a)), '退回后认领锁应删除');","","    // 预期 3：历史留痕写明退回语义（不是绕道的中间状态）","    const edge = (st.history || []).find((h) => h.from === 'in-progress' && h.to === 'accepted');","    assert.ok(edge, \u0060历史应含「开发中 → 已接受」记录：${JSON.stringify(st.history)}\u0060);","    assert.match(String(edge.note || ''), /人工退回已接受/, \u0060退回备注应写明人工退回：${edge && edge.note}\u0060);","    assert.match(String(edge.note || ''), /交回分析/, \u0060退回备注应写明交回分析：${edge && edge.note}\u0060);","  } finally {","    f_cleanup(p);","  }","});","","/**"," * 场景：SC-02 退回后重新排进分析队列（README SPEC-02 正常流程）。"," * 输入：待测试条目此前已有完善索引记录（创建与接受产生）；人工执行退回已接受。"," * 预期：完善索引（runtime/refine/states.json）里该条目状态为 unrefined，且按「进入已接受」钩子的"," * 再接受口径带 reaccepted: true——条目会被下一轮批量完善（refine next）重新领取。"," * 单号 REQ-20261204-005（SPEC-02）。 */","test('SC-02 退回后重新排进分析队列', async function testReturnReschedulesRefineWithReaccepted() {","  const p = await f_mkProject();","  try {","    const a = await f_mkPlannedItem(p, '退回重进分析队列');","    f_seedReported(p, a, { seedLock: false });","","    await f_atb(p, ['status', a, 'accepted']);","","    // 预期：完善状态未完善 + 再接受标记（独立观测：完善索引）","    const rec = f_refineStates(p).items[a];","    assert.ok(rec, \u0060退回后应有完善索引记录：${JSON.stringify(f_refineStates(p))}\u0060);","    assert.equal(rec.state, 'unrefined', \u0060完善状态应为未完善：${rec.state}\u0060);","    assert.equal(rec.reaccepted, true, \u0060此前已有完善记录，应带再接受标记：${JSON.stringify(rec)}\u0060);","    const st = f_statusOf(p, a);","    assert.equal(st.status, 'accepted', \u0060条目应为已接受：${st.status}\u0060);","  } finally {","    f_cleanup(p);","  }","});","","/**"," * 场景：SC-03 无工作区条目退回不受影响、不产生停放残留（README SPEC-03 的无工作区分支）。"," * 输入：待测试条目没有任何工作区记录（运行数据 runtime/workspaces/ 无该条目）；人工执行退回已接受。"," * 预期：退回成功；不新建工作区记录、不产生停放书签登记（工作区通道整体跳过，行为与 atb"," * return-analysis 的无工作区分支一致）。"," * 单号 REQ-20261204-005（SPEC-03）。 */","test('SC-03 无工作区条目退回不受影响', async function testReturnWithoutWorktreeSkipsParking() {","  const p = await f_mkProject();","  try {","    const a = await f_mkPlannedItem(p, '无工作区直退');","    f_seedReported(p, a, { seedLock: false });","    // 基线：没有工作区记录（非 Git / 已清理场景的等价现场）","    const wsFile = path.join(p.dataDir, 'runtime', 'workspaces', \u0060${a}.json\u0060);","    assert.ok(!fs.existsSync(wsFile), '基线：该条目不应有工作区记录');","","    await f_atb(p, ['status', a, 'accepted']);","","    const st = f_statusOf(p, a);","    assert.equal(st.status, 'accepted', \u0060无工作区也应退回成功：${st.status}\u0060);","    assert.ok(!fs.existsSync(wsFile), '退回不应新建工作区记录（停放跳过，无残留）');","  } finally {","    f_cleanup(p);","  }","});","","/**"," * 场景：SC-04 待人工决策中拒绝退回（README SPEC-05 异常流程）。"," * 输入：待测试条目带活跃 hold（含未答问题）；人工执行 atb status <ID> accepted。"," * 预期：命令失败，错误说明待人工决策中、指引先补齐决策或作废声明；条目保持待测试原状"," * （状态、上报标记、认领者都不变），不得借退回绕过决策闭环。"," * 单号 REQ-20261204-005（SPEC-05）。 */","test('SC-04 待人工决策中拒绝退回', async function testActiveHoldBlocksReturnToAccepted() {","  const p = await f_mkProject();","  try {","    const a = await f_mkPlannedItem(p, '决策中不可直退');","    f_seedReported(p, a, { seedLock: true });","    f_seedHold(p, a);","","    const r = await f_atbFail(p, ['status', a, 'accepted']);","","    assert.notEqual(r.status, 0, \u0060带活跃 hold 的退回应失败：${r.stdout}${r.stderr}\u0060);","    assert.match(\u0060${r.stdout}${r.stderr}\u0060, /待人工决策中/, \u0060错误应写明待人工决策中：${r.stdout}${r.stderr}\u0060);","    const st = f_statusOf(p, a);","    assert.equal(st.status, 'in-progress', \u0060拒绝后条目应保持开发中：${st.status}\u0060);","    assert.ok(st.agentCompletedAt, '拒绝后上报标记应原样保留');","    assert.equal(st.owner, 'worker-a', '拒绝后认领者应原样保留');","  } finally {","    f_cleanup(p);","  }","});","","/**"," * 场景：SC-05 未作答的分析确认记录拒绝退回（README SPEC-06 异常流程）。"," * 输入：待测试条目带 waiting 的分析确认记录；人工执行 atb status <ID> accepted。"," * 预期：命令失败，错误说明有未作答的分析确认记录、指引先作答或作废；条目保持待测试原状。"," * 单号 REQ-20261204-005（SPEC-06）。 */","test('SC-05 未作答分析确认记录拒绝退回', async function testWaitingAnalysisConfirmBlocksReturn() {","  const p = await f_mkProject();","  try {","    const a = await f_mkPlannedItem(p, '确认未答不可直退');","    f_seedReported(p, a, { seedLock: true });","    f_seedAnalyzeConfirm(p, a);","","    const r = await f_atbFail(p, ['status', a, 'accepted']);","","    assert.notEqual(r.status, 0, \u0060带未作答分析确认的退回应失败：${r.stdout}${r.stderr}\u0060);","    assert.match(\u0060${r.stdout}${r.stderr}\u0060, /未作答的分析确认记录/, \u0060错误应写明确认记录未作答：${r.stdout}${r.stderr}\u0060);","    const st = f_statusOf(p, a);","    assert.equal(st.status, 'in-progress', \u0060拒绝后条目应保持开发中：${st.status}\u0060);","    assert.ok(st.agentCompletedAt, '拒绝后上报标记应原样保留');","  } finally {","    f_cleanup(p);","  }","});","","/**"," * 场景：SC-06 提交挂起随退回作废且失败现场保留（README SPEC-07 异常流程）。"," * 输入：待测试条目名下有 waiting 的提交挂起记录与实施占用挂起标记；人工执行退回已接受。"," * 预期：退回成功；挂起记录转 cancelled 且留 cancelled 事件，原挂起原因与 Git 失败原文保留；"," * 实施占用上的挂起标记解除（与人工退回已计划同口径，BUG-20261128-006）。"," * 单号 REQ-20261204-005（SPEC-07）。 */","test('SC-06 提交挂起随退回作废且现场保留', async function testCommitConfirmCancelledOnReturn() {","  const p = await f_mkProject();","  try {","    const a = await f_mkPlannedItem(p, '挂起随直退作废');","    f_seedReported(p, a, { seedLock: false });","    f_seedCommitConfirm(p, a);","    // 基线：挂起现场就绪（记录 waiting、实施占用带挂起标记）","    assert.equal(f_confirms(p).items[a].state, 'waiting', '退回前提交挂起应为 waiting');","    assert.ok(f_implLock(p)?.attention === true, '退回前实施占用应带挂起标记');","","    await f_atb(p, ['status', a, 'accepted']);","","    // 预期 1：条目照常退回已接受","    const st = f_statusOf(p, a);","    assert.equal(st.status, 'accepted', \u0060退回应成功：${st.status}\u0060);","","    // 预期 2：挂起记录作废且留痕（独立观测：确认账本），失败现场原样保留","    const rec = f_confirms(p).items[a];","    assert.equal(rec.state, 'cancelled', \u0060提交挂起应随退回作废：${rec.state}\u0060);","    assert.ok((rec.events || []).some((e) => e.kind === 'cancelled'), \u0060作废事件应留痕：${JSON.stringify((rec.events || []).map((e) => e.kind))}\u0060);","    assert.equal(rec.reason, '自动提交失败：关联用例存在未实现的红灯', '作废后挂起原因应保留');","    assert.equal(rec.error?.full, 'not ok 1 - 尚未实现的用例', '作废后 Git 失败原文应保留');","","    // 预期 3：实施占用上的挂起标记解除","    const impl = f_implLock(p);","    assert.ok(!impl || !impl.attention, \u0060退回后实施占用不应再带挂起标记：${JSON.stringify(impl)}\u0060);","  } finally {","    f_cleanup(p);","  }","});","","/**"," * 场景：SC-07 开发中未上报条目拒绝直退（README SPEC-08 异常流程）。"," * 输入：条目处于开发中但没有上报标记（仍在开发）；人工执行 atb status <ID> accepted。"," * 预期：命令失败，错误说明条目仍在开发中未上报并指引既有路径（退回已计划 / 认领会话交回分析）；"," * 条目保持开发中原状。"," * 单号 REQ-20261204-005（SPEC-08）。 */","test('SC-07 开发中未上报条目拒绝直退', async function testDevelopingItemCannotReturnDirectly() {","  const p = await f_mkProject();","  try {","    const a = await f_mkPlannedItem(p, '未上报不可直退');","    // 播种「开发中未上报」：只置状态与认领者，不写上报标记","    const file = f_statusFile(p, a);","    const st0 = f_readJson(file);","    st0.status = 'in-progress';","    st0.owner = 'worker-a';","    fs.writeFileSync(file, JSON.stringify(st0, null, 2) + '\\n');","","    const r = await f_atbFail(p, ['status', a, 'accepted']);","","    assert.notEqual(r.status, 0, \u0060未上报条目的直退应失败：${r.stdout}${r.stderr}\u0060);","    assert.match(\u0060${r.stdout}${r.stderr}\u0060, /仍在开发中未上报/, \u0060错误应写明仍在开发中未上报：${r.stdout}${r.stderr}\u0060);","    const st = f_statusOf(p, a);","    assert.equal(st.status, 'in-progress', \u0060拒绝后条目应保持开发中：${st.status}\u0060);","    assert.equal(st.owner, 'worker-a', '拒绝后认领者应原样保留');","  } finally {","    f_cleanup(p);","  }","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// REQ-20261204-005 待测试条目支持人工直接退回已接受、交回分析（命令行黑盒：全部动作经 atb CLI"},{"k":"add","t":"// 入口驱动——new / status；账本以 runtime 数据文件直读为可观测面，不经进程内 import 直驱生产"},{"k":"add","t":"// 内部接口）。装配在 litenvi 内存世界：项目建在内存卷路径下（/mock/…），lite-fs 与"},{"k":"add","t":"// lite-child_process 门面由 f_mkProject 逐例显式 t_mock，atb 经内存卷里装好的命令由虚拟子进程"},{"k":"add","t":"// 异步执行（零真实 OS 进程、零真实磁盘写入）；播种与直改账本同经 lite-fs 门面读写内存卷。"},{"k":"add","t":"// f_cleanup 在用例 finally 里卸载两处门面。用例的输入、预期与断言不随装配变化。"},{"k":"add","t":"// 「待测试」现场按运行时状态文件形状直接播种（只写初始条件）：status=in-progress + 上报标记"},{"k":"add","t":"// （agentCompletedAt / lastReport）+ 认领者；退回之后的状态变化全部由真实 \u0060atb status\u0060 命令产生。"},{"k":"add","t":"// README 规格：SPEC-01（SC-01）、SPEC-02（SC-02）、SPEC-03（SC-03）、SPEC-05（SC-04）、"},{"k":"add","t":"// SPEC-06（SC-05）、SPEC-07（SC-06）、SPEC-08（SC-07）。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import fs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import path from 'node:path';"},{"k":"add","t":"import { fileURLToPath } from 'node:url';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import liteChildProcess from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';"},{"k":"add","t":"import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));"},{"k":"add","t":"// litenvi-node 自身源码目录：门面与虚拟命令实现须留在真实盘（与既有内存世界用例同口径）"},{"k":"add","t":"const f_LITENVI_ROOT = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-fs.mjs')));"},{"k":"add","t":"// 虚拟 node/npm 命令集：显式安装（导入不登记，mgr 不自动加载命令集）；幂等"},{"k":"add","t":"t_installNodeCommands();"},{"k":"add","t":"// 内存卷里的项目根计数：逐卷新建的项目互不串账"},{"k":"add","t":"let f_projectSeq = 0;"},{"k":"add","t":"const f_T0 = '2026-12-04T10:00:00.000Z';"},{"k":"add","t":""},{"k":"add","t":"// ---------- 动作面：虚拟 CLI 子进程；观测面：runtime 数据文件直读 ----------"},{"k":"add","t":""},{"k":"add","t":"// 私有：经虚拟子进程执行一条 atb 命令并等到结束，返回 { status, stdout, stderr }。"},{"k":"add","t":"// 内存世界的虚拟 node 命令只支持异步执行，所以经 spawn + waitForClose 而非 spawnSync。"},{"k":"add","t":"async function f_atbRaw(p, args) {"},{"k":"add","t":"  const child = liteChildProcess.spawn('atb', args, { cwd: p.root, env: i_installedAtbEnv(process.env) });"},{"k":"add","t":"  let stdout = '', stderr = '';"},{"k":"add","t":"  child.stdout.on('data', (chunk) => { stdout += chunk; });"},{"k":"add","t":"  child.stderr.on('data', (chunk) => { stderr += chunk; });"},{"k":"add","t":"  const { code, signal } = await liteChildProcess.waitForClose(child);"},{"k":"add","t":"  return { status: code, signal, stdout, stderr };"},{"k":"add","t":"}"},{"k":"add","t":"async function f_atb(p, args) {"},{"k":"add","t":"  const r = await f_atbRaw(p, args);"},{"k":"add","t":"  assert.equal(r.status, 0, \u0060atb ${args.join(' ')} 应成功：${r.stdout}${r.stderr}\u0060);"},{"k":"add","t":"  return r;"},{"k":"add","t":"}"},{"k":"add","t":"// 预期失败的 CLI 调用：返回完整结果供用例断言错误文案，不在此处断言"},{"k":"add","t":"async function f_atbFail(p, args) {"},{"k":"add","t":"  return f_atbRaw(p, args);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"function f_readJson(file) {"},{"k":"add","t":"  return JSON.parse(fs.readFileSync(file, 'utf8'));"},{"k":"add","t":"}"},{"k":"add","t":"// 私有：条目状态文件与读法（观测面：runtime/status/<ID>.json）"},{"k":"add","t":"function f_statusFile(p, id) {"},{"k":"add","t":"  return path.join(p.dataDir, 'runtime', 'status', \u0060${id}.json\u0060);"},{"k":"add","t":"}"},{"k":"add","t":"function f_statusOf(p, id) {"},{"k":"add","t":"  return f_readJson(f_statusFile(p, id));"},{"k":"add","t":"}"},{"k":"add","t":"function f_claimLockFile(p, id) {"},{"k":"add","t":"  return path.join(p.dataDir, 'runtime', '.locks', \u0060${id}.lock\u0060);"},{"k":"add","t":"}"},{"k":"add","t":"function f_implLock(p) {"},{"k":"add","t":"  try { return f_readJson(path.join(p.dataDir, 'runtime', '.locks', 'impl.lock')); }"},{"k":"add","t":"  catch { return null; }"},{"k":"add","t":"}"},{"k":"add","t":"function f_refineStates(p) {"},{"k":"add","t":"  return f_readJson(path.join(p.dataDir, 'runtime', 'refine', 'states.json'));"},{"k":"add","t":"}"},{"k":"add","t":"function f_confirms(p) {"},{"k":"add","t":"  return f_readJson(path.join(p.dataDir, 'runtime', 'confirms', 'confirms.json'));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// ---------- 测试脚手架：litenvi 内存世界里的虚拟项目（CLI 入口装配） ----------"},{"k":"add","t":""},{"k":"add","t":"// 私有：世界装配（文件卷 + 虚拟子进程）——先卸载上一例的世界，再显式 mock 两个门面；"},{"k":"add","t":"// 仓库根与 litenvi 源码排除在卷外（门面、虚拟命令与 atb 源码须从真实盘读取）。"},{"k":"add","t":"function f_mountWorld() {"},{"k":"add","t":"  liteChildProcess.t_unmock();"},{"k":"add","t":"  fs.t_unmock();"},{"k":"add","t":"  fs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT] });"},{"k":"add","t":"  liteChildProcess.t_mock();"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：新建一个内存卷项目——项目根先在卷内建好（atb init 需要项目根存在），再经 CLI 入口初始化"},{"k":"add","t":"async function f_mkProject() {"},{"k":"add","t":"  f_mountWorld();"},{"k":"add","t":"  const root = path.join('/mock', 'atb-req-20261204-005', \u0060p${++f_projectSeq}\u0060);"},{"k":"add","t":"  fs.mkdirSync(root, { recursive: true });"},{"k":"add","t":"  await f_atb({ root, dataDir: path.join(root, 'agent-team-board') }, ['init']);"},{"k":"add","t":"  return { root, dataDir: path.join(root, 'agent-team-board') };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 建条目并一路人工置为已计划（与看板「接受 → 移入计划」等价；创建即有完善索引记录）"},{"k":"add","t":"async function f_mkPlannedItem(p, title) {"},{"k":"add","t":"  const r = await f_atb(p, ['new', 'req', title, '--desc', 'x']);"},{"k":"add","t":"  const id = /([A-Z]+-\\d{8}-\\d{3,})/.exec(r.stdout)?.[1];"},{"k":"add","t":"  assert.ok(id, \u0060条目创建应回显单号：${r.stdout}${r.stderr}\u0060);"},{"k":"add","t":"  await f_atb(p, ['status', id, 'accepted']);"},{"k":"add","t":"  await f_atb(p, ['status', id, 'planned']);"},{"k":"add","t":"  return id;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 初始状态播种：把已计划条目直接写成「待测试」（开发中 + 上报标记 + 认领者 + 上次上报摘要），"},{"k":"add","t":"// 并按 seedLock 决定是否补一枚认领锁——用于把退回前的现场固定住，只写初始条件。"},{"k":"add","t":"function f_seedReported(p, id, { seedLock = true } = {}) {"},{"k":"add","t":"  const file = f_statusFile(p, id);"},{"k":"add","t":"  const st = f_readJson(file);"},{"k":"add","t":"  st.status = 'in-progress';"},{"k":"add","t":"  st.owner = 'worker-a';"},{"k":"add","t":"  st.agentCompletedAt = f_T0;"},{"k":"add","t":"  st.lastReport = { at: f_T0, coverage: null, framework: 'node:test', summary: '本单用例全绿', runId: null };"},{"k":"add","t":"  fs.writeFileSync(file, JSON.stringify(st, null, 2) + '\\n');"},{"k":"add","t":"  if (!seedLock) return;"},{"k":"add","t":"  fs.mkdirSync(path.join(p.dataDir, 'runtime', '.locks'), { recursive: true });"},{"k":"add","t":"  fs.writeFileSync(f_claimLockFile(p, id), JSON.stringify({ owner: 'worker-a', at: f_T0 }));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 初始状态播种：活跃的「待人工决策」记录（holding，含一个未答问题）"},{"k":"add","t":"function f_seedHold(p, id) {"},{"k":"add","t":"  const dir = path.join(p.dataDir, 'runtime', 'holds');"},{"k":"add","t":"  fs.mkdirSync(dir, { recursive: true });"},{"k":"add","t":"  const file = path.join(dir, 'holds.json');"},{"k":"add","t":"  const ledger = fs.existsSync(file) ? f_readJson(file) : { version: 1, items: {}, archived: {} };"},{"k":"add","t":"  ledger.items[id] = {"},{"k":"add","t":"    state: 'holding', round: 1, itemId: id, title: '退回防呆', declaredAt: f_T0, declaredBy: 'worker-a',"},{"k":"add","t":"    reason: '范围取舍需人工决策',"},{"k":"add","t":"    questions: [{ id: 'q1', question: '是否包含移动端入口？', answer: null }],"},{"k":"add","t":"    events: [{ at: f_T0, kind: 'declared', by: 'worker-a', note: '声明问题清单' }],"},{"k":"add","t":"    resumedAt: null, updatedAt: f_T0,"},{"k":"add","t":"  };"},{"k":"add","t":"  fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\\n');"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 初始状态播种：等待作答的分析确认记录（kind=analyze、state=waiting）"},{"k":"add","t":"function f_seedAnalyzeConfirm(p, id) {"},{"k":"add","t":"  const dir = path.join(p.dataDir, 'runtime', 'confirms');"},{"k":"add","t":"  fs.mkdirSync(dir, { recursive: true });"},{"k":"add","t":"  const file = path.join(dir, 'confirms.json');"},{"k":"add","t":"  const ledger = fs.existsSync(file) ? f_readJson(file) : { version: 1, items: {}, archived: {} };"},{"k":"add","t":"  ledger.items[id] = {"},{"k":"add","t":"    state: 'waiting', round: 1, kind: 'analyze', itemId: id, title: '确认分析口径',"},{"k":"add","t":"    declaredAt: f_T0, declaredBy: 'analysis-a', reason: '分析发现规格歧义，请人工确认口径',"},{"k":"add","t":"    questions: [{ id: 'q1', question: '按方案 A 还是 B？', answer: null }],"},{"k":"add","t":"    projectRoot: p.root, fingerprint: { version: 1, files: {} },"},{"k":"add","t":"    events: [{ at: f_T0, kind: 'declared', by: 'analysis-a', note: '声明确认问题' }],"},{"k":"add","t":"  };"},{"k":"add","t":"  fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\\n');"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 初始状态播种：等待人工确认的提交挂起记录（kind=develop、blockType=commit）+ 实施占用上的挂起标记，"},{"k":"add","t":"// 形状与运行时账本一致（只写初始条件；「退回已接受」之后的账本变化全部由真实命令产生）。"},{"k":"add","t":"function f_seedCommitConfirm(p, id) {"},{"k":"add","t":"  const dir = path.join(p.dataDir, 'runtime', 'confirms');"},{"k":"add","t":"  fs.mkdirSync(dir, { recursive: true });"},{"k":"add","t":"  const file = path.join(dir, 'confirms.json');"},{"k":"add","t":"  const ledger = fs.existsSync(file) ? f_readJson(file) : { version: 1, items: {}, archived: {} };"},{"k":"add","t":"  ledger.items[id] = {"},{"k":"add","t":"    state: 'waiting', round: 1, kind: 'develop', blockType: 'commit', itemId: id,"},{"k":"add","t":"    title: '挂起条目', runId: \u0060run-${id}\u0060, batchId: 'batch-20261204-100000-0001', owner: 'worker-a',"},{"k":"add","t":"    declaredAt: f_T0, declaredBy: 'auto-commit',"},{"k":"add","t":"    reason: '自动提交失败：关联用例存在未实现的红灯', legacy: false, projectRoot: p.root,"},{"k":"add","t":"    fingerprint: { version: 1, files: {} }, committedGroups: [], pendingManual: [], heldGroups: null,"},{"k":"add","t":"    error: { summary: '关联用例存在未实现的红灯', full: 'not ok 1 - 尚未实现的用例' },"},{"k":"add","t":"    supplement: null, verify: null, keepNote: null, resolvedAt: null,"},{"k":"add","t":"    events: [{ at: f_T0, kind: 'declared', by: 'auto-commit', note: '自动提交失败' }],"},{"k":"add","t":"  };"},{"k":"add","t":"  fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\\n');"},{"k":"add","t":"  fs.mkdirSync(path.join(p.dataDir, 'runtime', '.locks'), { recursive: true });"},{"k":"add","t":"  fs.writeFileSync(path.join(p.dataDir, 'runtime', '.locks', 'impl.lock'), JSON.stringify({"},{"k":"add","t":"    kind: 'batch', batchId: 'batch-20261204-100000-0001', itemId: id, owner: 'worker-a', at: f_T0,"},{"k":"add","t":"    attention: true, attentionKind: 'confirm', attentionReason: '自动提交失败：关联用例存在未实现的红灯', attentionAt: f_T0,"},{"k":"add","t":"  }));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：用例收尾——卸载本例的虚拟子进程与内存卷（项目数据随卷丢弃，不触碰真实磁盘）"},{"k":"add","t":"function f_cleanup(p) {"},{"k":"add","t":"  liteChildProcess.t_unmock();"},{"k":"add","t":"  fs.t_unmock();"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-01 待测试条目一步退回已接受并完成清理（README SPEC-01 正常流程）。"},{"k":"add","t":" * 输入：条目处于待测试（开发中 + 上报标记 + 认领者 + 认领锁）；人工执行 atb status <ID> accepted。"},{"k":"add","t":" * 预期：命令成功；状态回已接受；认领者、上报标记（agentCompletedAt）与上次上报摘要（lastReport）"},{"k":"add","t":" * 清空；认领锁删除；历史新增「开发中 → 已接受」记录且备注含「人工退回已接受」「交回分析」。"},{"k":"add","t":" * 单号 REQ-20261204-005（SPEC-01；本例同时覆盖 SPEC-03 的无工作区分支）。 */"},{"k":"add","t":"test('SC-01 待测试条目一步退回已接受并完成清理', async function testReportedItemReturnsToAcceptedWithCleanup() {"},{"k":"add","t":"  const p = await f_mkProject();"},{"k":"add","t":"  try {"},{"k":"add","t":"    const a = await f_mkPlannedItem(p, '待测试直退已接受');"},{"k":"add","t":"    f_seedReported(p, a, { seedLock: true });"},{"k":"add","t":"    // 基线：退回前是待测试现场（开发中 + 上报标记 + 认领者 + 认领锁）"},{"k":"add","t":"    const before = f_statusOf(p, a);"},{"k":"add","t":"    assert.equal(before.status, 'in-progress', '退回前应为开发中');"},{"k":"add","t":"    assert.ok(before.agentCompletedAt, '退回前应带上报标记（待测试）');"},{"k":"add","t":"    assert.ok(fs.existsSync(f_claimLockFile(p, a)), '退回前认领锁应存在');"},{"k":"add","t":""},{"k":"add","t":"    // 输入：人工直接退回已接受"},{"k":"add","t":"    await f_atb(p, ['status', a, 'accepted']);"},{"k":"add","t":""},{"k":"add","t":"    // 预期 1：状态与字段清理（SPEC-01）"},{"k":"add","t":"    const st = f_statusOf(p, a);"},{"k":"add","t":"    assert.equal(st.status, 'accepted', \u0060退回后应为已接受：${st.status}\u0060);"},{"k":"add","t":"    assert.equal(st.owner, null, '退回后认领者应清空');"},{"k":"add","t":"    assert.equal(st.agentCompletedAt, null, '退回后上报标记应清除');"},{"k":"add","t":"    assert.equal(st.lastReport, null, '退回后上次上报摘要应清除');"},{"k":"add","t":""},{"k":"add","t":"    // 预期 2：认领锁释放（SPEC-01 清理口径与退回已计划一致）"},{"k":"add","t":"    assert.ok(!fs.existsSync(f_claimLockFile(p, a)), '退回后认领锁应删除');"},{"k":"add","t":""},{"k":"add","t":"    // 预期 3：历史留痕写明退回语义（不是绕道的中间状态）"},{"k":"add","t":"    const edge = (st.history || []).find((h) => h.from === 'in-progress' && h.to === 'accepted');"},{"k":"add","t":"    assert.ok(edge, \u0060历史应含「开发中 → 已接受」记录：${JSON.stringify(st.history)}\u0060);"},{"k":"add","t":"    assert.match(String(edge.note || ''), /人工退回已接受/, \u0060退回备注应写明人工退回：${edge && edge.note}\u0060);"},{"k":"add","t":"    assert.match(String(edge.note || ''), /交回分析/, \u0060退回备注应写明交回分析：${edge && edge.note}\u0060);"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    f_cleanup(p);"},{"k":"add","t":"  }"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-02 退回后重新排进分析队列（README SPEC-02 正常流程）。"},{"k":"add","t":" * 输入：待测试条目此前已有完善索引记录（创建与接受产生）；人工执行退回已接受。"},{"k":"add","t":" * 预期：完善索引（runtime/refine/states.json）里该条目状态为 unrefined，且按「进入已接受」钩子的"},{"k":"add","t":" * 再接受口径带 reaccepted: true——条目会被下一轮批量完善（refine next）重新领取。"},{"k":"add","t":" * 单号 REQ-20261204-005（SPEC-02）。 */"},{"k":"add","t":"test('SC-02 退回后重新排进分析队列', async function testReturnReschedulesRefineWithReaccepted() {"},{"k":"add","t":"  const p = await f_mkProject();"},{"k":"add","t":"  try {"},{"k":"add","t":"    const a = await f_mkPlannedItem(p, '退回重进分析队列');"},{"k":"add","t":"    f_seedReported(p, a, { seedLock: false });"},{"k":"add","t":""},{"k":"add","t":"    await f_atb(p, ['status', a, 'accepted']);"},{"k":"add","t":""},{"k":"add","t":"    // 预期：完善状态未完善 + 再接受标记（独立观测：完善索引）"},{"k":"add","t":"    const rec = f_refineStates(p).items[a];"},{"k":"add","t":"    assert.ok(rec, \u0060退回后应有完善索引记录：${JSON.stringify(f_refineStates(p))}\u0060);"},{"k":"add","t":"    assert.equal(rec.state, 'unrefined', \u0060完善状态应为未完善：${rec.state}\u0060);"},{"k":"add","t":"    assert.equal(rec.reaccepted, true, \u0060此前已有完善记录，应带再接受标记：${JSON.stringify(rec)}\u0060);"},{"k":"add","t":"    const st = f_statusOf(p, a);"},{"k":"add","t":"    assert.equal(st.status, 'accepted', \u0060条目应为已接受：${st.status}\u0060);"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    f_cleanup(p);"},{"k":"add","t":"  }"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-03 无工作区条目退回不受影响、不产生停放残留（README SPEC-03 的无工作区分支）。"},{"k":"add","t":" * 输入：待测试条目没有任何工作区记录（运行数据 runtime/workspaces/ 无该条目）；人工执行退回已接受。"},{"k":"add","t":" * 预期：退回成功；不新建工作区记录、不产生停放书签登记（工作区通道整体跳过，行为与 atb"},{"k":"add","t":" * return-analysis 的无工作区分支一致）。"},{"k":"add","t":" * 单号 REQ-20261204-005（SPEC-03）。 */"},{"k":"add","t":"test('SC-03 无工作区条目退回不受影响', async function testReturnWithoutWorktreeSkipsParking() {"},{"k":"add","t":"  const p = await f_mkProject();"},{"k":"add","t":"  try {"},{"k":"add","t":"    const a = await f_mkPlannedItem(p, '无工作区直退');"},{"k":"add","t":"    f_seedReported(p, a, { seedLock: false });"},{"k":"add","t":"    // 基线：没有工作区记录（非 Git / 已清理场景的等价现场）"},{"k":"add","t":"    const wsFile = path.join(p.dataDir, 'runtime', 'workspaces', \u0060${a}.json\u0060);"},{"k":"add","t":"    assert.ok(!fs.existsSync(wsFile), '基线：该条目不应有工作区记录');"},{"k":"add","t":""},{"k":"add","t":"    await f_atb(p, ['status', a, 'accepted']);"},{"k":"add","t":""},{"k":"add","t":"    const st = f_statusOf(p, a);"},{"k":"add","t":"    assert.equal(st.status, 'accepted', \u0060无工作区也应退回成功：${st.status}\u0060);"},{"k":"add","t":"    assert.ok(!fs.existsSync(wsFile), '退回不应新建工作区记录（停放跳过，无残留）');"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    f_cleanup(p);"},{"k":"add","t":"  }"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-04 待人工决策中拒绝退回（README SPEC-05 异常流程）。"},{"k":"add","t":" * 输入：待测试条目带活跃 hold（含未答问题）；人工执行 atb status <ID> accepted。"},{"k":"add","t":" * 预期：命令失败，错误说明待人工决策中、指引先补齐决策或作废声明；条目保持待测试原状"},{"k":"add","t":" * （状态、上报标记、认领者都不变），不得借退回绕过决策闭环。"},{"k":"add","t":" * 单号 REQ-20261204-005（SPEC-05）。 */"},{"k":"add","t":"test('SC-04 待人工决策中拒绝退回', async function testActiveHoldBlocksReturnToAccepted() {"},{"k":"add","t":"  const p = await f_mkProject();"},{"k":"add","t":"  try {"},{"k":"add","t":"    const a = await f_mkPlannedItem(p, '决策中不可直退');"},{"k":"add","t":"    f_seedReported(p, a, { seedLock: true });"},{"k":"add","t":"    f_seedHold(p, a);"},{"k":"add","t":""},{"k":"add","t":"    const r = await f_atbFail(p, ['status', a, 'accepted']);"},{"k":"add","t":""},{"k":"add","t":"    assert.notEqual(r.status, 0, \u0060带活跃 hold 的退回应失败：${r.stdout}${r.stderr}\u0060);"},{"k":"add","t":"    assert.match(\u0060${r.stdout}${r.stderr}\u0060, /待人工决策中/, \u0060错误应写明待人工决策中：${r.stdout}${r.stderr}\u0060);"},{"k":"add","t":"    const st = f_statusOf(p, a);"},{"k":"add","t":"    assert.equal(st.status, 'in-progress', \u0060拒绝后条目应保持开发中：${st.status}\u0060);"},{"k":"add","t":"    assert.ok(st.agentCompletedAt, '拒绝后上报标记应原样保留');"},{"k":"add","t":"    assert.equal(st.owner, 'worker-a', '拒绝后认领者应原样保留');"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    f_cleanup(p);"},{"k":"add","t":"  }"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-05 未作答的分析确认记录拒绝退回（README SPEC-06 异常流程）。"},{"k":"add","t":" * 输入：待测试条目带 waiting 的分析确认记录；人工执行 atb status <ID> accepted。"},{"k":"add","t":" * 预期：命令失败，错误说明有未作答的分析确认记录、指引先作答或作废；条目保持待测试原状。"},{"k":"add","t":" * 单号 REQ-20261204-005（SPEC-06）。 */"},{"k":"add","t":"test('SC-05 未作答分析确认记录拒绝退回', async function testWaitingAnalysisConfirmBlocksReturn() {"},{"k":"add","t":"  const p = await f_mkProject();"},{"k":"add","t":"  try {"},{"k":"add","t":"    const a = await f_mkPlannedItem(p, '确认未答不可直退');"},{"k":"add","t":"    f_seedReported(p, a, { seedLock: true });"},{"k":"add","t":"    f_seedAnalyzeConfirm(p, a);"},{"k":"add","t":""},{"k":"add","t":"    const r = await f_atbFail(p, ['status', a, 'accepted']);"},{"k":"add","t":""},{"k":"add","t":"    assert.notEqual(r.status, 0, \u0060带未作答分析确认的退回应失败：${r.stdout}${r.stderr}\u0060);"},{"k":"add","t":"    assert.match(\u0060${r.stdout}${r.stderr}\u0060, /未作答的分析确认记录/, \u0060错误应写明确认记录未作答：${r.stdout}${r.stderr}\u0060);"},{"k":"add","t":"    const st = f_statusOf(p, a);"},{"k":"add","t":"    assert.equal(st.status, 'in-progress', \u0060拒绝后条目应保持开发中：${st.status}\u0060);"},{"k":"add","t":"    assert.ok(st.agentCompletedAt, '拒绝后上报标记应原样保留');"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    f_cleanup(p);"},{"k":"add","t":"  }"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-06 提交挂起随退回作废且失败现场保留（README SPEC-07 异常流程）。"},{"k":"add","t":" * 输入：待测试条目名下有 waiting 的提交挂起记录与实施占用挂起标记；人工执行退回已接受。"},{"k":"add","t":" * 预期：退回成功；挂起记录转 cancelled 且留 cancelled 事件，原挂起原因与 Git 失败原文保留；"},{"k":"add","t":" * 实施占用上的挂起标记解除（与人工退回已计划同口径，BUG-20261128-006）。"},{"k":"add","t":" * 单号 REQ-20261204-005（SPEC-07）。 */"},{"k":"add","t":"test('SC-06 提交挂起随退回作废且现场保留', async function testCommitConfirmCancelledOnReturn() {"},{"k":"add","t":"  const p = await f_mkProject();"},{"k":"add","t":"  try {"},{"k":"add","t":"    const a = await f_mkPlannedItem(p, '挂起随直退作废');"},{"k":"add","t":"    f_seedReported(p, a, { seedLock: false });"},{"k":"add","t":"    f_seedCommitConfirm(p, a);"},{"k":"add","t":"    // 基线：挂起现场就绪（记录 waiting、实施占用带挂起标记）"},{"k":"add","t":"    assert.equal(f_confirms(p).items[a].state, 'waiting', '退回前提交挂起应为 waiting');"},{"k":"add","t":"    assert.ok(f_implLock(p)?.attention === true, '退回前实施占用应带挂起标记');"},{"k":"add","t":""},{"k":"add","t":"    await f_atb(p, ['status', a, 'accepted']);"},{"k":"add","t":""},{"k":"add","t":"    // 预期 1：条目照常退回已接受"},{"k":"add","t":"    const st = f_statusOf(p, a);"},{"k":"add","t":"    assert.equal(st.status, 'accepted', \u0060退回应成功：${st.status}\u0060);"},{"k":"add","t":""},{"k":"add","t":"    // 预期 2：挂起记录作废且留痕（独立观测：确认账本），失败现场原样保留"},{"k":"add","t":"    const rec = f_confirms(p).items[a];"},{"k":"add","t":"    assert.equal(rec.state, 'cancelled', \u0060提交挂起应随退回作废：${rec.state}\u0060);"},{"k":"add","t":"    assert.ok((rec.events || []).some((e) => e.kind === 'cancelled'), \u0060作废事件应留痕：${JSON.stringify((rec.events || []).map((e) => e.kind))}\u0060);"},{"k":"add","t":"    assert.equal(rec.reason, '自动提交失败：关联用例存在未实现的红灯', '作废后挂起原因应保留');"},{"k":"add","t":"    assert.equal(rec.error?.full, 'not ok 1 - 尚未实现的用例', '作废后 Git 失败原文应保留');"},{"k":"add","t":""},{"k":"add","t":"    // 预期 3：实施占用上的挂起标记解除"},{"k":"add","t":"    const impl = f_implLock(p);"},{"k":"add","t":"    assert.ok(!impl || !impl.attention, \u0060退回后实施占用不应再带挂起标记：${JSON.stringify(impl)}\u0060);"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    f_cleanup(p);"},{"k":"add","t":"  }"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-07 开发中未上报条目拒绝直退（README SPEC-08 异常流程）。"},{"k":"add","t":" * 输入：条目处于开发中但没有上报标记（仍在开发）；人工执行 atb status <ID> accepted。"},{"k":"add","t":" * 预期：命令失败，错误说明条目仍在开发中未上报并指引既有路径（退回已计划 / 认领会话交回分析）；"},{"k":"add","t":" * 条目保持开发中原状。"},{"k":"add","t":" * 单号 REQ-20261204-005（SPEC-08）。 */"},{"k":"add","t":"test('SC-07 开发中未上报条目拒绝直退', async function testDevelopingItemCannotReturnDirectly() {"},{"k":"add","t":"  const p = await f_mkProject();"},{"k":"add","t":"  try {"},{"k":"add","t":"    const a = await f_mkPlannedItem(p, '未上报不可直退');"},{"k":"add","t":"    // 播种「开发中未上报」：只置状态与认领者，不写上报标记"},{"k":"add","t":"    const file = f_statusFile(p, a);"},{"k":"add","t":"    const st0 = f_readJson(file);"},{"k":"add","t":"    st0.status = 'in-progress';"},{"k":"add","t":"    st0.owner = 'worker-a';"},{"k":"add","t":"    fs.writeFileSync(file, JSON.stringify(st0, null, 2) + '\\n');"},{"k":"add","t":""},{"k":"add","t":"    const r = await f_atbFail(p, ['status', a, 'accepted']);"},{"k":"add","t":""},{"k":"add","t":"    assert.notEqual(r.status, 0, \u0060未上报条目的直退应失败：${r.stdout}${r.stderr}\u0060);"},{"k":"add","t":"    assert.match(\u0060${r.stdout}${r.stderr}\u0060, /仍在开发中未上报/, \u0060错误应写明仍在开发中未上报：${r.stdout}${r.stderr}\u0060);"},{"k":"add","t":"    const st = f_statusOf(p, a);"},{"k":"add","t":"    assert.equal(st.status, 'in-progress', \u0060拒绝后条目应保持开发中：${st.status}\u0060);"},{"k":"add","t":"    assert.equal(st.owner, 'worker-a', '拒绝后认领者应原样保留');"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    f_cleanup(p);"},{"k":"add","t":"  }"},{"k":"add","t":"});"}]}]}},{"path":"scripts/tests/ui/requirements/drawer-accepted-return-req-20261204-005.test.mjs","status":"A","added":["SC-08 待测试详情显示退回已接受按钮且点击流转成功","SC-09 待人工决策中退回按钮禁用","SC-10 未作答分析确认时点击提示错误"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// REQ-20261204-005 待测试条目详情页提供「退回已接受（交回分析）」入口（浏览器黑盒，lite 链：","// 真实页面 + 生产前后端；环境边界经 litenvi-node 内存卷 / 内存 git / socket 服务）。覆盖","// README SPEC-04：待测试条目操作区显示新按钮且点击流转成功并反馈；开发中未上报条目不显示","// 新按钮（护栏断言随 SC-08 登记）；待人工决策中按钮禁用（SPEC-05 界面侧）；未作答分析确认","// 时点击失败 toast（SPEC-06 界面侧）。命令行侧由","// bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs 承接。","// 条目现场按看板数据形状直接播种（只写初始条件）；页面定位沿用 README「界面设计」的 data-* 标记。","// 断言用 node:assert：页面事实先经 f_eventually 等到（最多 8 秒）再断言，行为未实现时给出的是","// 断言红灯（ERR_ASSERTION），而不是等待超时。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import { expect } from '@playwright/test';","import { i_BOARD_ROOT, i_boardData, i_item, i_openReqBoard, i_readState } from '../../lib/lite-board.mjs';","import { i_lane, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';","","const f_T0 = '2026-12-04T10:00:00.000Z';","const f_HOLDS_FILE = \u0060${i_BOARD_ROOT}/runtime/holds/holds.json\u0060;","const f_CONFIRMS_FILE = \u0060${i_BOARD_ROOT}/runtime/confirms/confirms.json\u0060;","// 新按钮定位：详情页操作区 data-act=\"accepted\"（退回已接受（交回分析））","const f_returnBtn = (f) => f.page.locator('#drawer [data-act=\"accepted\"]');","const f_plannedBtn = (f) => f.page.locator('#drawer [data-act=\"planned\"]');","","// 私有：等待一条页面事实成立（最多 8 秒），返回是否成立。登记用例据此用 node:assert 断言，","// 行为尚未实现时得到的是断言红灯（ERR_ASSERTION）而不是等待超时。","async function f_eventually(check) {","  return expect.poll(check, { message: '等待页面事实成立（最多 8 秒，结果交回用例断言）', timeout: 8_000 }).toBe(true).then(() => true, () => false);","}","","// 私有：播种「待人工决策」现场（holding + 一个未答问题），形状与运行时账本一致（只写初始条件）","function f_writeHold(fs, id) {","  fs.mkdirSync(\u0060${i_BOARD_ROOT}/runtime/holds\u0060, { recursive: true });","  fs.writeFileSync(f_HOLDS_FILE, JSON.stringify({","    version: 1,","    items: {","      [id]: {","        state: 'holding', round: 1, itemId: id, title: '退回防呆', declaredAt: f_T0, declaredBy: 'worker-a',","        reason: '范围取舍需人工决策',","        questions: [{ id: 'q1', question: '是否包含移动端入口？', answer: null }],","        events: [{ at: f_T0, kind: 'declared', by: 'worker-a', note: '声明问题清单' }],","        resumedAt: null, updatedAt: f_T0,","      },","    },","    archived: {},","  }, null, 2) + '\\n');","}","","// 私有：播种「未作答分析确认」现场（kind=analyze、state=waiting）","function f_writeAnalyzeConfirm(fs, id) {","  fs.mkdirSync(\u0060${i_BOARD_ROOT}/runtime/confirms\u0060, { recursive: true });","  fs.writeFileSync(f_CONFIRMS_FILE, JSON.stringify({","    version: 1,","    items: {","      [id]: {","        state: 'waiting', round: 1, kind: 'analyze', itemId: id, title: '确认分析口径',","        declaredAt: f_T0, declaredBy: 'analysis-a', reason: '分析发现规格歧义，请人工确认口径',","        questions: [{ id: 'q1', question: '按方案 A 还是 B？', answer: null }],","        fingerprint: { version: 1, files: {} },","        events: [{ at: f_T0, kind: 'declared', by: 'analysis-a', note: '声明确认问题' }],","      },","    },","    archived: {},","  }, null, 2) + '\\n');","}","","// 私有：装配一条「待测试」条目（开发中 + 上报标记）并打开确认档详情","async function f_openReportedDrawer(t, { seed = null } = {}) {","  const a = i_item(1, { title: '待测试直退', status: 'in-progress', agentCompletedAt: f_T0, owner: 'worker-a' });","  const f = await i_openReqBoard(t, i_boardData({","    items: [a],","    seed: (fs) => { if (seed) seed(fs, a.id); },","  }));","  await i_lane(f, 'confirming'); // 待测试条目落在确认档（laneOf：in-progress + 上报标记）","  await i_openItem(f, a.id);","  return { a, f };","}","","/**"," * 场景：SC-08 待测试条目显示「退回已接受（交回分析）」按钮且点击流转成功（README SPEC-04 正常流程）；"," * 同例护栏：开发中未上报条目不显示该按钮（SPEC-08 界面侧）。"," * 输入：【界面】确认档打开待测试条目详情；点击「↩ 退回已接受（交回分析）」。"," * 预期：按钮存在且文案含「退回已接受」；点击后 toast 含「已退回已接受」；条目状态回已接受"," * （独立观测：runtime 状态文件）；开发中未上报条目的详情只有「确认完成 / 退回已计划」两按钮。"," * 单号 REQ-20261204-005（SPEC-04；护栏对应 SPEC-08）。 */","test('SC-08 待测试详情显示退回已接受按钮且点击流转成功', async function testReportedDrawerShowsReturnToAcceptedAndWorks(t) {","  const a = i_item(1, { title: '待测试直退', status: 'in-progress', agentCompletedAt: f_T0, owner: 'worker-a' });","  const b = i_item(2, { title: '开发中未上报', status: 'in-progress', agentCompletedAt: null, owner: 'worker-b' });","  const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));","  await i_lane(f, 'confirming');","  await i_openItem(f, a.id);","","  // 预期 1：操作区有「退回已接受（交回分析）」按钮且文案写明退回已接受（行为未实现时这里是断言红灯）","  const btn = f_returnBtn(f);","  assert.equal(","    await f_eventually(async () => (await btn.count()) === 1),","    true,","    '待测试详情应有退回已接受入口（REQ-20261204-005 SPEC-04）',","  );","  assert.equal(","    await f_eventually(async () => String(await btn.textContent() ?? '').includes('退回已接受')),","    true,","    '按钮文案应写明退回已接受（REQ-20261204-005 SPEC-04）',","  );","","  // 输入：点击退回已接受","  await btn.click();","","  // 预期 2：成功反馈 + 状态回已接受（先等流转完成这两个可观察点，再做后面的事实核对）","  assert.equal(","    await f_eventually(async () => String(await f.page.locator(i_SEL.toast).textContent() ?? '').includes('已退回已接受')),","    true,","    '应提示已退回已接受（REQ-20261204-005 SPEC-04）',","  );","  assert.equal(","    await f_eventually(() => i_readState(f, a.id).status === 'accepted'),","    true,","    '条目状态应回已接受（REQ-20261204-005 SPEC-04）',","  );","","  // 护栏（SPEC-08 界面侧）：开发中未上报条目不显示新按钮，维持两按钮","  await i_lane(f, 'developing');","  await i_openItem(f, b.id);","  assert.equal(await f_returnBtn(f).count(), 0, '未上报条目不应显示退回已接受按钮（REQ-20261204-005 SPEC-08）');","  assert.equal(await f.page.locator('#drawer [data-act=\"done\"]').count(), 1, '未上报条目仍应有确认完成（REQ-20261204-005 SPEC-08 护栏）');","  assert.equal(await f_plannedBtn(f).count(), 1, '未上报条目仍应有退回已计划（REQ-20261204-005 SPEC-08 护栏）');","});","","/**"," * 场景：SC-09 待人工决策中退回按钮禁用并带提示（README SPEC-05 界面侧）。"," * 输入：【界面】待测试条目带活跃 hold（未答决策），打开详情。"," * 预期：「↩ 退回已接受（交回分析）」与「↩ 退回已计划」都禁用，tooltip 说明先到「待人工确认」"," * 补齐决策；条目保持待测试原状（状态与上报标记不变）。"," * 单号 REQ-20261204-005（SPEC-05）。 */","test('SC-09 待人工决策中退回按钮禁用', async function testHoldDisablesReturnButtons(t) {","  const { a, f } = await f_openReportedDrawer(t, { seed: f_writeHold });","","  const btn = f_returnBtn(f);","  assert.equal(","    await f_eventually(async () => (await btn.count()) === 1),","    true,","    '待人工决策中新按钮应存在（REQ-20261204-005 SPEC-04）',","  );","  // 预期：两个「↩」按钮禁用且 tooltip 写明决策指引（新按钮与退回已计划同口径）；","  // 禁用即入口不可达，条目保持待测试原状（独立观测：状态文件基线核对）","  assert.equal(await f_eventually(() => btn.isDisabled()), true, '待人工决策中新按钮应禁用（REQ-20261204-005 SPEC-05）');","  assert.equal(","    await f_eventually(async () => String(await btn.getAttribute('title') ?? '').includes('待人工决策中')),","    true,","    '新按钮 tooltip 应指引补齐决策（REQ-20261204-005 SPEC-05）',","  );","  assert.equal(await f_eventually(() => f_plannedBtn(f).isDisabled()), true, '退回已计划应禁用（既有口径，REQ-20261204-005 护栏）');","  assert.equal(i_readState(f, a.id).status, 'in-progress', '待人工决策中条目应保持开发中（REQ-20261204-005 SPEC-05）');","  assert.ok(i_readState(f, a.id).agentCompletedAt, '待人工决策中上报标记应保留（REQ-20261204-005 SPEC-05）');","});","","/**"," * 场景：SC-10 未作答分析确认时点击提示服务端错误（README SPEC-06 界面侧）。"," * 输入：【界面】待测试条目带 waiting 的分析确认记录；点击「↩ 退回已接受（交回分析）」。"," * 预期：toast 原样提示「未作答的分析确认记录」错误并指引作答或作废；条目保持待测试原状。"," * 单号 REQ-20261204-005（SPEC-06）。 */","test('SC-10 未作答分析确认时点击提示错误', async function testAnalysisConfirmShowsErrorToast(t) {","  const { a, f } = await f_openReportedDrawer(t, { seed: f_writeAnalyzeConfirm });","","  const btn = f_returnBtn(f);","  assert.equal(","    await f_eventually(async () => (await btn.count()) === 1),","    true,","    '分析确认未答时按钮仍应显示（REQ-20261204-005 SPEC-04）',","  );","","  // 输入：点击退回已接受（服务端按 SPEC-06 拒绝）","  await btn.click();","","  // 预期：错误 toast 原样透出、条目保持待测试（独立观测：状态文件）","  assert.equal(","    await f_eventually(async () => String(await f.page.locator(i_SEL.toast).textContent() ?? '').includes('未作答的分析确认记录')),","    true,","    'toast 应原样提示确认记录未作答（REQ-20261204-005 SPEC-06）',","  );","  assert.equal(i_readState(f, a.id).status, 'in-progress', '拒绝后条目应保持开发中（REQ-20261204-005 SPEC-06）');","  assert.ok(i_readState(f, a.id).agentCompletedAt, '拒绝后上报标记应原样保留（REQ-20261204-005 SPEC-06）');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// REQ-20261204-005 待测试条目详情页提供「退回已接受（交回分析）」入口（浏览器黑盒，lite 链："},{"k":"add","t":"// 真实页面 + 生产前后端；环境边界经 litenvi-node 内存卷 / 内存 git / socket 服务）。覆盖"},{"k":"add","t":"// README SPEC-04：待测试条目操作区显示新按钮且点击流转成功并反馈；开发中未上报条目不显示"},{"k":"add","t":"// 新按钮（护栏断言随 SC-08 登记）；待人工决策中按钮禁用（SPEC-05 界面侧）；未作答分析确认"},{"k":"add","t":"// 时点击失败 toast（SPEC-06 界面侧）。命令行侧由"},{"k":"add","t":"// bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs 承接。"},{"k":"add","t":"// 条目现场按看板数据形状直接播种（只写初始条件）；页面定位沿用 README「界面设计」的 data-* 标记。"},{"k":"add","t":"// 断言用 node:assert：页面事实先经 f_eventually 等到（最多 8 秒）再断言，行为未实现时给出的是"},{"k":"add","t":"// 断言红灯（ERR_ASSERTION），而不是等待超时。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import { i_BOARD_ROOT, i_boardData, i_item, i_openReqBoard, i_readState } from '../../lib/lite-board.mjs';"},{"k":"add","t":"import { i_lane, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_T0 = '2026-12-04T10:00:00.000Z';"},{"k":"add","t":"const f_HOLDS_FILE = \u0060${i_BOARD_ROOT}/runtime/holds/holds.json\u0060;"},{"k":"add","t":"const f_CONFIRMS_FILE = \u0060${i_BOARD_ROOT}/runtime/confirms/confirms.json\u0060;"},{"k":"add","t":"// 新按钮定位：详情页操作区 data-act=\"accepted\"（退回已接受（交回分析））"},{"k":"add","t":"const f_returnBtn = (f) => f.page.locator('#drawer [data-act=\"accepted\"]');"},{"k":"add","t":"const f_plannedBtn = (f) => f.page.locator('#drawer [data-act=\"planned\"]');"},{"k":"add","t":""},{"k":"add","t":"// 私有：等待一条页面事实成立（最多 8 秒），返回是否成立。登记用例据此用 node:assert 断言，"},{"k":"add","t":"// 行为尚未实现时得到的是断言红灯（ERR_ASSERTION）而不是等待超时。"},{"k":"add","t":"async function f_eventually(check) {"},{"k":"add","t":"  return expect.poll(check, { message: '等待页面事实成立（最多 8 秒，结果交回用例断言）', timeout: 8_000 }).toBe(true).then(() => true, () => false);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：播种「待人工决策」现场（holding + 一个未答问题），形状与运行时账本一致（只写初始条件）"},{"k":"add","t":"function f_writeHold(fs, id) {"},{"k":"add","t":"  fs.mkdirSync(\u0060${i_BOARD_ROOT}/runtime/holds\u0060, { recursive: true });"},{"k":"add","t":"  fs.writeFileSync(f_HOLDS_FILE, JSON.stringify({"},{"k":"add","t":"    version: 1,"},{"k":"add","t":"    items: {"},{"k":"add","t":"      [id]: {"},{"k":"add","t":"        state: 'holding', round: 1, itemId: id, title: '退回防呆', declaredAt: f_T0, declaredBy: 'worker-a',"},{"k":"add","t":"        reason: '范围取舍需人工决策',"},{"k":"add","t":"        questions: [{ id: 'q1', question: '是否包含移动端入口？', answer: null }],"},{"k":"add","t":"        events: [{ at: f_T0, kind: 'declared', by: 'worker-a', note: '声明问题清单' }],"},{"k":"add","t":"        resumedAt: null, updatedAt: f_T0,"},{"k":"add","t":"      },"},{"k":"add","t":"    },"},{"k":"add","t":"    archived: {},"},{"k":"add","t":"  }, null, 2) + '\\n');"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：播种「未作答分析确认」现场（kind=analyze、state=waiting）"},{"k":"add","t":"function f_writeAnalyzeConfirm(fs, id) {"},{"k":"add","t":"  fs.mkdirSync(\u0060${i_BOARD_ROOT}/runtime/confirms\u0060, { recursive: true });"},{"k":"add","t":"  fs.writeFileSync(f_CONFIRMS_FILE, JSON.stringify({"},{"k":"add","t":"    version: 1,"},{"k":"add","t":"    items: {"},{"k":"add","t":"      [id]: {"},{"k":"add","t":"        state: 'waiting', round: 1, kind: 'analyze', itemId: id, title: '确认分析口径',"},{"k":"add","t":"        declaredAt: f_T0, declaredBy: 'analysis-a', reason: '分析发现规格歧义，请人工确认口径',"},{"k":"add","t":"        questions: [{ id: 'q1', question: '按方案 A 还是 B？', answer: null }],"},{"k":"add","t":"        fingerprint: { version: 1, files: {} },"},{"k":"add","t":"        events: [{ at: f_T0, kind: 'declared', by: 'analysis-a', note: '声明确认问题' }],"},{"k":"add","t":"      },"},{"k":"add","t":"    },"},{"k":"add","t":"    archived: {},"},{"k":"add","t":"  }, null, 2) + '\\n');"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：装配一条「待测试」条目（开发中 + 上报标记）并打开确认档详情"},{"k":"add","t":"async function f_openReportedDrawer(t, { seed = null } = {}) {"},{"k":"add","t":"  const a = i_item(1, { title: '待测试直退', status: 'in-progress', agentCompletedAt: f_T0, owner: 'worker-a' });"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({"},{"k":"add","t":"    items: [a],"},{"k":"add","t":"    seed: (fs) => { if (seed) seed(fs, a.id); },"},{"k":"add","t":"  }));"},{"k":"add","t":"  await i_lane(f, 'confirming'); // 待测试条目落在确认档（laneOf：in-progress + 上报标记）"},{"k":"add","t":"  await i_openItem(f, a.id);"},{"k":"add","t":"  return { a, f };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-08 待测试条目显示「退回已接受（交回分析）」按钮且点击流转成功（README SPEC-04 正常流程）；"},{"k":"add","t":" * 同例护栏：开发中未上报条目不显示该按钮（SPEC-08 界面侧）。"},{"k":"add","t":" * 输入：【界面】确认档打开待测试条目详情；点击「↩ 退回已接受（交回分析）」。"},{"k":"add","t":" * 预期：按钮存在且文案含「退回已接受」；点击后 toast 含「已退回已接受」；条目状态回已接受"},{"k":"add","t":" * （独立观测：runtime 状态文件）；开发中未上报条目的详情只有「确认完成 / 退回已计划」两按钮。"},{"k":"add","t":" * 单号 REQ-20261204-005（SPEC-04；护栏对应 SPEC-08）。 */"},{"k":"add","t":"test('SC-08 待测试详情显示退回已接受按钮且点击流转成功', async function testReportedDrawerShowsReturnToAcceptedAndWorks(t) {"},{"k":"add","t":"  const a = i_item(1, { title: '待测试直退', status: 'in-progress', agentCompletedAt: f_T0, owner: 'worker-a' });"},{"k":"add","t":"  const b = i_item(2, { title: '开发中未上报', status: 'in-progress', agentCompletedAt: null, owner: 'worker-b' });"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));"},{"k":"add","t":"  await i_lane(f, 'confirming');"},{"k":"add","t":"  await i_openItem(f, a.id);"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：操作区有「退回已接受（交回分析）」按钮且文案写明退回已接受（行为未实现时这里是断言红灯）"},{"k":"add","t":"  const btn = f_returnBtn(f);"},{"k":"add","t":"  assert.equal("},{"k":"add","t":"    await f_eventually(async () => (await btn.count()) === 1),"},{"k":"add","t":"    true,"},{"k":"add","t":"    '待测试详情应有退回已接受入口（REQ-20261204-005 SPEC-04）',"},{"k":"add","t":"  );"},{"k":"add","t":"  assert.equal("},{"k":"add","t":"    await f_eventually(async () => String(await btn.textContent() ?? '').includes('退回已接受')),"},{"k":"add","t":"    true,"},{"k":"add","t":"    '按钮文案应写明退回已接受（REQ-20261204-005 SPEC-04）',"},{"k":"add","t":"  );"},{"k":"add","t":""},{"k":"add","t":"  // 输入：点击退回已接受"},{"k":"add","t":"  await btn.click();"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：成功反馈 + 状态回已接受（先等流转完成这两个可观察点，再做后面的事实核对）"},{"k":"add","t":"  assert.equal("},{"k":"add","t":"    await f_eventually(async () => String(await f.page.locator(i_SEL.toast).textContent() ?? '').includes('已退回已接受')),"},{"k":"add","t":"    true,"},{"k":"add","t":"    '应提示已退回已接受（REQ-20261204-005 SPEC-04）',"},{"k":"add","t":"  );"},{"k":"add","t":"  assert.equal("},{"k":"add","t":"    await f_eventually(() => i_readState(f, a.id).status === 'accepted'),"},{"k":"add","t":"    true,"},{"k":"add","t":"    '条目状态应回已接受（REQ-20261204-005 SPEC-04）',"},{"k":"add","t":"  );"},{"k":"add","t":""},{"k":"add","t":"  // 护栏（SPEC-08 界面侧）：开发中未上报条目不显示新按钮，维持两按钮"},{"k":"add","t":"  await i_lane(f, 'developing');"},{"k":"add","t":"  await i_openItem(f, b.id);"},{"k":"add","t":"  assert.equal(await f_returnBtn(f).count(), 0, '未上报条目不应显示退回已接受按钮（REQ-20261204-005 SPEC-08）');"},{"k":"add","t":"  assert.equal(await f.page.locator('#drawer [data-act=\"done\"]').count(), 1, '未上报条目仍应有确认完成（REQ-20261204-005 SPEC-08 护栏）');"},{"k":"add","t":"  assert.equal(await f_plannedBtn(f).count(), 1, '未上报条目仍应有退回已计划（REQ-20261204-005 SPEC-08 护栏）');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-09 待人工决策中退回按钮禁用并带提示（README SPEC-05 界面侧）。"},{"k":"add","t":" * 输入：【界面】待测试条目带活跃 hold（未答决策），打开详情。"},{"k":"add","t":" * 预期：「↩ 退回已接受（交回分析）」与「↩ 退回已计划」都禁用，tooltip 说明先到「待人工确认」"},{"k":"add","t":" * 补齐决策；条目保持待测试原状（状态与上报标记不变）。"},{"k":"add","t":" * 单号 REQ-20261204-005（SPEC-05）。 */"},{"k":"add","t":"test('SC-09 待人工决策中退回按钮禁用', async function testHoldDisablesReturnButtons(t) {"},{"k":"add","t":"  const { a, f } = await f_openReportedDrawer(t, { seed: f_writeHold });"},{"k":"add","t":""},{"k":"add","t":"  const btn = f_returnBtn(f);"},{"k":"add","t":"  assert.equal("},{"k":"add","t":"    await f_eventually(async () => (await btn.count()) === 1),"},{"k":"add","t":"    true,"},{"k":"add","t":"    '待人工决策中新按钮应存在（REQ-20261204-005 SPEC-04）',"},{"k":"add","t":"  );"},{"k":"add","t":"  // 预期：两个「↩」按钮禁用且 tooltip 写明决策指引（新按钮与退回已计划同口径）；"},{"k":"add","t":"  // 禁用即入口不可达，条目保持待测试原状（独立观测：状态文件基线核对）"},{"k":"add","t":"  assert.equal(await f_eventually(() => btn.isDisabled()), true, '待人工决策中新按钮应禁用（REQ-20261204-005 SPEC-05）');"},{"k":"add","t":"  assert.equal("},{"k":"add","t":"    await f_eventually(async () => String(await btn.getAttribute('title') ?? '').includes('待人工决策中')),"},{"k":"add","t":"    true,"},{"k":"add","t":"    '新按钮 tooltip 应指引补齐决策（REQ-20261204-005 SPEC-05）',"},{"k":"add","t":"  );"},{"k":"add","t":"  assert.equal(await f_eventually(() => f_plannedBtn(f).isDisabled()), true, '退回已计划应禁用（既有口径，REQ-20261204-005 护栏）');"},{"k":"add","t":"  assert.equal(i_readState(f, a.id).status, 'in-progress', '待人工决策中条目应保持开发中（REQ-20261204-005 SPEC-05）');"},{"k":"add","t":"  assert.ok(i_readState(f, a.id).agentCompletedAt, '待人工决策中上报标记应保留（REQ-20261204-005 SPEC-05）');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-10 未作答分析确认时点击提示服务端错误（README SPEC-06 界面侧）。"},{"k":"add","t":" * 输入：【界面】待测试条目带 waiting 的分析确认记录；点击「↩ 退回已接受（交回分析）」。"},{"k":"add","t":" * 预期：toast 原样提示「未作答的分析确认记录」错误并指引作答或作废；条目保持待测试原状。"},{"k":"add","t":" * 单号 REQ-20261204-005（SPEC-06）。 */"},{"k":"add","t":"test('SC-10 未作答分析确认时点击提示错误', async function testAnalysisConfirmShowsErrorToast(t) {"},{"k":"add","t":"  const { a, f } = await f_openReportedDrawer(t, { seed: f_writeAnalyzeConfirm });"},{"k":"add","t":""},{"k":"add","t":"  const btn = f_returnBtn(f);"},{"k":"add","t":"  assert.equal("},{"k":"add","t":"    await f_eventually(async () => (await btn.count()) === 1),"},{"k":"add","t":"    true,"},{"k":"add","t":"    '分析确认未答时按钮仍应显示（REQ-20261204-005 SPEC-04）',"},{"k":"add","t":"  );"},{"k":"add","t":""},{"k":"add","t":"  // 输入：点击退回已接受（服务端按 SPEC-06 拒绝）"},{"k":"add","t":"  await btn.click();"},{"k":"add","t":""},{"k":"add","t":"  // 预期：错误 toast 原样透出、条目保持待测试（独立观测：状态文件）"},{"k":"add","t":"  assert.equal("},{"k":"add","t":"    await f_eventually(async () => String(await f.page.locator(i_SEL.toast).textContent() ?? '').includes('未作答的分析确认记录')),"},{"k":"add","t":"    true,"},{"k":"add","t":"    'toast 应原样提示确认记录未作答（REQ-20261204-005 SPEC-06）',"},{"k":"add","t":"  );"},{"k":"add","t":"  assert.equal(i_readState(f, a.id).status, 'in-progress', '拒绝后条目应保持开发中（REQ-20261204-005 SPEC-06）');"},{"k":"add","t":"  assert.ok(i_readState(f, a.id).agentCompletedAt, '拒绝后上报标记应原样保留（REQ-20261204-005 SPEC-06）');"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"aaea8fc","subject":"feat: 待测试需求支持直接退回已接受 REQ-20261204-005","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261204-005/README.md","status":"M"},{"path":"agent-team-board/data/requirements/REQ-20261204-005/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":10,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
