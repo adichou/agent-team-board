@@ -36,8 +36,18 @@ ok 6 - SC-06 复制失败降级手动复制且恢复后可重试
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-05T23:41:33.084Z · /Users/adichou/Documents/src/agent-team-board · 534c86a5e6c65a80ebe55c4e50f0af2eda3da1a0 · `node --test --test-name-pattern ^(?:SC-01 文档页签右键弹出讨论菜单且零页面报错|SC-02 复制引用逐字等于删除前格式且反馈正确|SC-03 围栏内选区行号按围栏修正|SC-05 工作区文档引用指向工作区并带讨论要求|SC-04 页签失配与链接右键放行原生且零报错|SC-06 复制失败降级手动复制且恢复后可重试)$ scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 文档页签右键弹出讨论菜单且零页面报错
+ok 2 - SC-02 复制引用逐字等于删除前格式且反馈正确
+ok 3 - SC-03 围栏内选区行号按围栏修正
+ok 4 - SC-04 页签失配与链接右键放行原生且零报错
+ok 5 - SC-05 工作区文档引用指向工作区并带讨论要求
+ok 6 - SC-06 复制失败降级手动复制且恢复后可重试
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-009/1796514022161-95f0d9bc`。
