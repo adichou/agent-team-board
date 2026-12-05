@@ -31,8 +31,13 @@ ok 1 - 守卫夹具按拷贝清单装配后可加载并拦截状态直写
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-05T14:29:58.318Z · /Users/adichou/Documents/src/agent-team-board · 773f78ea29d07a8a6dbfd92c8737df8a9f9bc6d1 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-05T14:29:58.948Z · /Users/adichou/Documents/src/agent-team-board · 773f78ea29d07a8a6dbfd92c8737df8a9f9bc6d1 · `node --test --test-name-pattern ^(?:守卫夹具按拷贝清单装配后可加载并拦截状态直写)$ scripts/tests/bin/agent/guard-fixture-closure-bug-20261204-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 守卫夹具按拷贝清单装配后可加载并拦截状态直写
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-005/1796480926759-c3847bae`。
