@@ -33,8 +33,15 @@ ok 3 - SC-RT-03 上架目标保存失败保留草稿重试落盘
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-05T23:45:09.106Z · /Users/adichou/Documents/src/agent-team-board · 796aaca6031a1b9c49a08dd3835caab73691fb44 · `node --test --test-name-pattern ^(?:SC-RT-01 上架目标面板真实读取并回显当前项目配置|SC-RT-02 上架目标保存真实落盘并刷新回显|SC-RT-03 上架目标保存失败保留草稿重试落盘)$ scripts/tests/ui/setting/settings-release-target-bug-20261204-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-RT-01 上架目标面板真实读取并回显当前项目配置
+ok 2 - SC-RT-02 上架目标保存真实落盘并刷新回显
+ok 3 - SC-RT-03 上架目标保存失败保留草稿重试落盘
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-010/1796514238285-5d25020d`。
