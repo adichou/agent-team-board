@@ -1,0 +1,271 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：4 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：3（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 35ef07b test: 待人工确认分析弹窗的按钮布局需要优化，按钮文字可以适当小一点 BUG-20261204-008
+  - `scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs`（新增文件）：新增用例「SC-01 桌面宽度下按钮文字单行且字号小于通用基线」「SC-02 窄窗口下按钮文字仍单行且无横向溢出」「SC-03 英文界面下按钮文字仍单行且字号小于通用基线」；行 +121 −0
+    - + // BUG-20261204-008 「待人工确认分析」弹窗按钮区布局需要优化，按钮文字适当小一点。
+    - + // 现状（修复前）：分析确认面板尾区 .modal-foot 一行挤 6 个标准 .btn（13px 字号 + 7px/14px 内距），
+    - + // 面板内容区约 528px 放不下，flex 无 wrap 且按钮文字无 nowrap——按钮被压缩后文字在按钮内折成
+    - + // 多行（截图现象）。修复后预期：每个按钮文字单行不折行、按钮区不横向溢出；宽度不足时整颗按钮
+    - + // 换行排列；按钮字号小于站点通用 .btn 基线；中英文界面同样成立。
+    - + // 黑盒口径：lite 装配开真实页面，播种一条分析挂起（confirms-util 种子），只读测量布局与字号，
+    - + // 不检查源码、不 Mock 业务；六个按钮的行为语义由 confirms.test.mjs 与 confirm-answer-file 系列
+    - + // 既有用例守护，本单只登记布局与字号的新行为红灯。
+    - + // 断言约定：本单新行为的判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import { i_openConfirmation } from '../../lib/confirms-util.mjs';
+    - + import { i_CONFIRM_ID } from '../../lib/confirm-data.mjs';
+    - + 
+    - + const f_FOOT = '#confirmFormFoot .modal-foot';
+    - + // 英文界面下六个按钮的文案（i18n.js 既有键，id 不随语言变化）。
+    - + const f_TEXTS_EN = ['Copy questions and background', 'Load answers', 'Close', 'Keep suspended', 'Save draft', 'Confirm & continue'];
+    - + 
+    - + // 私有：读分析确认面板尾区按钮区的布局事实（真实页面测量）。
+    - + // lines 用 Range 行盒数量判断按钮文字是否在按钮内折行；baselinePx 取站点通用 .btn（顶栏语言按钮）
+    - + // 的当前字号作为「适当小一点」的比较基线。
+    - + async function f_footLayout(page) {
+    - +   return page.locator(f_FOOT).evaluate((foot) => {
+    - +     const btns = [...foot.querySelectorAll('button')];
+    - +     const range = document.createRange();
+    - +     const lineCount = (b) => {
+    - +       range.selectNodeContents(b);
+    - +       return range.getClientRects().length;
+    - +     };
+    - +     const panelBody = document.querySelector('#confirmPanel .side-panel-body');
+    - +     return {
+    - +       count: btns.length,
+    - +       texts: btns.map((b) => b.textContent.trim()),
+    - +       lines: btns.map(lineCount),
+    - +       fontSizes: btns.map((b) => parseFloat(getComputedStyle(b).fontSize)),
+    - +       baselinePx: parseFloat(getComputedStyle(document.querySelector('#btnLang')).fontSize),
+    - +       footOverflow: foot.scrollWidth - foot.clientWidth,
+    - +       panelOverflow: panelBody ? panelBody.scrollWidth - panelBody.clientWidth : 0,
+    - +       primaryRightmost: btns.length > 0 && btns[btns.length - 1].classList.contains('primary'),
+    - +       rows: new Set(btns.map((b) => Math.round(b.getBoundingClientRect().top))).size,
+    - +     };
+    - +   });
+    - + }
+    - + 
+    - + // 私有：断言「按钮区布局规整」的公共不变量（EXPECT-01 / EXPECT-02 / EXPECT-03 共用口径）。
+    - + // 六个按钮齐全、文案与顺序不变、主按钮仍居末位是修复不得回退的基线；文字单行、无横向溢出、
+    - + // 字号小于通用基线是本单新行为（修复前红灯）。
+    - + function f_assertFootTidy(layout, texts, label) {
+    - +   assert.equal(layout.count, 6, `${label}：按钮区应有 6 个按钮（实际 ${layout.count} 个）`);
+    - +   assert.deepEqual(layout.texts, texts, `${label}：按钮文案与顺序应保持既有不变`);
+    - +   assert.equal(layout.primaryRightmost, true, `${label}：主按钮「确认并继续」应仍是末位 primary`);
+    - +   assert.ok(layout.footOverflow <= 1, `${label}：按钮区不应横向溢出（超出 ${layout.footOverflow}px）`);
+    - +   assert.ok(layout.panelOverflow <= 1, `${label}：面板内容区不应出现横向滚动（超出 ${layout.panelOverflow}px）`);
+    - +   const wrapped = layout.lines
+    - +     .map((n, i) => ({ n, text: layout.texts[i] }))
+    - +     .filter((x) => x.n !== 1)
+    - +     .map((x) => `「${x.text}」${x.n} 行`)
+    - +     .join('、');
+    - +   assert.deepEqual(layout.lines, layout.lines.map(() => 1), `${label}：每个按钮文字都应单行显示，不出现按钮内折行（${wrapped}）`);
+    - +   const tooBig = layout.fontSizes
+    - +     .map((px, i) => ({ px, text: layout.texts[i] }))
+    - +     .filter((x) => x.px >= layout.baselinePx)
+    - +     .map((x) => `「${x.text}」${x.px}px`)
+    - +     .join('、');
+    - +   assert.ok(
+    - +     layout.fontSizes.every((px) => px < layout.baselinePx),
+    - +     `${label}：按钮字号应小于通用 .btn 基线 ${layout.baselinePx}px（按要求适当小一点），未达标：${tooBig}`,
+    - +   );
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-01 桌面宽度（1440px）下分析确认按钮区每颗按钮文字单行、字号小于通用基线（EXPECT-01）。
+    - +  * 输入：【界面】播种一条分析挂起，默认视口打开「待人工确认分析」面板，测量尾区按钮区布局与字号。
+    - +  * 预期：六个按钮文字全部单行、按钮区与面板无横向溢出；按钮字号小于站点通用 .btn 基线；
+    - +  * 按钮数量、文案顺序与主按钮位置不变。
+    - +  * 单号：BUG-20261204-008。
+    - +  */
+    - + test('SC-01 桌面宽度下按钮文字单行且字号小于通用基线', async function testAnalysisFootButtonsSingleLineAndSmallerAtDesktop(t) {
+    - +   const f = await i_openConfirmation(t, 'analyze');
+    - +   const foot = f.page.locator(f_FOOT);
+    - +   await expect(foot, '分析确认面板尾区按钮区应可见').toBeVisible();
+    - +   const layout = await f_footLayout(f.page);
+    - +   f_assertFootTidy(layout, ['复制问题与背景', '加载答案', '关闭', '保持挂起', '保存草稿', '确认并继续'], '1440px 桌面宽度');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-02 窄窗口（480px，面板 100vw）下同样成立（EXPECT-02）。
+    - +  * 输入：【界面】视口 480×900 打开分析确认面板，测量同一按钮区。
+    - +  * 预期：与 SC-01 相同的不变量成立；可用宽度不足时允许整颗按钮换行排列（行数不限），
+    - +  * 但每个按钮文字仍单行、无横向溢出、字号仍小于通用基线。
+    - +  * 单号：BUG-20261204-008。
+    - +  */
+    - + test('SC-02 窄窗口下按钮文字仍单行且无横向溢出', async function testAnalysisFootButtonsSingleLineAndSmallerAtNarrowViewport(t) {
+    - +   const f = await i_openConfirmation(t, 'analyze', { viewport: { width: 480, height: 900 } });
+    - +   const foot = f.page.locator(f_FOOT);
+    - +   await expect(foot, '窄窗口下分析确认面板尾区按钮区应可见').toBeVisible();
+    - +   const layout = await f_footLayout(f.page);
+    - +   f_assertFootTidy(layout, ['复制问题与背景', '加载答案', '关闭', '保持挂起', '保存草稿', '确认并继续'], '480px 窄窗口');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-03 英文界面下同样成立（EXPECT-03，中英文同步）。
+    - +  * 输入：【界面】打开面板后关闭，顶栏切英文，重新打开分析确认面板测量按钮区。
+    - +  * 预期：英文文案的六个按钮（更长文字）同样文字单行、无横向溢出、字号小于通用基线；
+    - +  * 文案与顺序对应既有 i18n 键、主按钮仍居末位。
+    - +  * 单号：BUG-20261204-008。
+    - +  */
+    - + test('SC-03 英文界面下按钮文字仍单行且字号小于通用基线', async function testAnalysisFootButtonsSingleLineAndSmallerInEnglish(t) {
+    - +   const f = await i_openConfirmation(t, 'analyze');
+    - +   // 关闭面板 → 切英文 → 重开（面板盖住顶栏，语言切换须先关闭；沿用既有语言切换口径）
+    - +   await f.page.locator('#confirmPanelCancel').click();
+    - +   await expect(f.page.locator('#confirmForm'), '关闭后面板表单应隐藏').toBeHidden();
+    - +   await f.page.locator('#btnLang').click();
+    - +   await expect(f.page.locator('html'), '切换后界面语言应为英文').toHaveAttribute('lang', 'en');
+    - +   await f.page.locator(`[data-confirm-card="${i_CONFIRM_ID}"]`).locator('[data-confirm-panel]').click();
+    - +   await expect(f.page.locator('#confirmForm'), '重新打开后应显示确认面板').toBeVisible();
+    - + 
+    - +   const layout = await f_footLayout(f.page);
+    - +   f_assertFootTidy(layout, f_TEXTS_EN, '英文界面 1440px');
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- b27c0bb doc: 待人工确认分析弹窗的按钮布局需要优化，按钮文字可以适当小一点 BUG-20261204-008
+  - `agent-team-board/data/bugs/BUG-20261204-008/README.md`（修改文件）：行 +64 −3
+    - + ## 问题现象
+    - + 用户报告：「待人工确认分析」弹窗（任务页置顶挂起卡片的侧拉面板，分析问题形态）底部的操作按钮挤在一行里，按钮文字被压缩后在按钮内部折成两行，视觉拥挤、层次不清，希望优化按钮布局，并把按钮文字适当调小一点。
+    - + 
+    - + 代码定位与实测（已复现事实，非仅用户描述）：按钮区由 `scripts/web/app.js` 渲染（分析表单尾区 `#confirmFormFoot` 内的 `.modal-foot`，六个按钮依次为「复制问题与背景 / 加载答案 / 关闭 / 保持挂起 / 保存草稿 / 确认并继续」），套用站点通用按钮样式 `.btn`（字号 13px、内距 7px 14px）与 `.modal-foot`（flex 右对齐、间距 10px、不换行），见 `scripts/web/style.css`。挂起确认面板宽 `min(560px, 92vw)`、内容区净宽约 528px，而六个通用尺寸按钮加间距合计约 556px，一行放不下——flex 把每颗按钮压缩到内容宽以下，中文文字逐字断行，按钮内文字全部折成两行。
+    - + 
+    - + 本单红灯用例实测（真实页面测量，`scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs`）：
+    - + 
+    - + - 桌面宽度（1440px 视口）：六个按钮文字**全部**折成 2 行（含最短的「关闭」）。
+    - + - 窄窗口（480px 视口，面板 100vw）：同样六个按钮全部折成 2 行，越窄越挤。
+    - + - 英文界面（1440px 视口）：文案更长，「Copy questions and background」折成 4 行、「Confirm & continue」折成 3 行、「Load answers / Keep suspended / Save draft」各 2 行。
+    - + - 字号：六个按钮当前均为 13px，与站点通用按钮基线相同，没有按用户要求「适当小一点」。
+    - + 
+    - + - **出现条件**：稳定复现——只要打开「待人工确认分析」面板即出现（分析挂起是批量分析的常规环节，六个按钮是 REQ-20260914-001 面板建立以来陆续增加、至 REQ-20261203-004 加入「加载答案」后达到六个）。
+    - + - **受影响对象**：挂起确认面板分析形态的尾区按钮区。六个按钮的点击行为、文案语义均正常（既有用例已守护），受损的只是布局可读性：按钮内两行文字高度参差、按钮区视觉重心混乱，「确认并继续」的主按钮辨识度被拉低。
+    - + - **范围说明**：同一 `.modal-foot` 样式也用于开发确认形态（提交补交面板，五个按钮）与错误态按钮行；本单按用户报告聚焦**分析形态**按钮区，开发形态是否同批调整由开发按实现顺手处理，不设验收约束（见 EXPECT 范围）。
+    - + 
+    - + 1. **准备环境与数据**：在看板项目启动看板服务并在浏览器打开看板页；准备一条处于「待人工确认分析」状态的条目（例如批量分析轮里分析代理提出待决策问题后自动挂起，任务页顶部出现「⚠ 待确认分析」挂起卡片）。无需额外配置。
+    - + 2. **从真实入口执行操作**：切到「任务」页，点击该条目的「待人工确认分析」挂起卡片打开侧拉面板；面板尾部即六个操作按钮的按钮区。保持默认窗口宽度（约 1440px）观察；再把窗口收窄到约 480px 观察；最后点顶栏「EN」切到英文界面重新打开面板观察。
+    - + 3. **记录出现问题的位置及结果**：中文界面下按钮区六个按钮的文字全部折成两行（截图所示），按钮高度被撑高、右对齐一行内高低不平；480px 窄窗口下同样两行、更拥挤；英文界面下长文案按钮折到三至四行。按钮功能本身可点、文案正确——问题仅在布局与字号。
+    - + ## 预期行为
+    - + 
+    - + ### EXPECT-01 桌面宽度下按钮区规整：文字单行、字号小于通用基线（正常流程）
+    - + 
+    - + 打开「待人工确认分析」面板（默认桌面宽度，如 1440px 视口），尾区按钮区应同时满足以下可观察条件：
+    - + 
+    - + - **六个按钮齐全且语义不变**：按钮数量、文案与顺序保持既有——「复制问题与背景 / 加载答案 / 关闭 / 保持挂起 / 保存草稿 / 确认并继续」；主按钮「确认并继续」仍是末位且保持 primary 强调（既有用例守护的行为不回退）。
+    - + - **按钮文字单行**：每个按钮内的文字不折行（一行显示完整文案），按钮高度一致，不出现按钮内两行文字的挤压形态。
+    - + - **无横向溢出**：按钮区不超出面板内容宽度，面板内容区不出现横向滚动条；内容不被裁切。
+    - + - **字号适当变小**：按钮文字字号小于站点通用 `.btn` 基线（当前 13px）——即按用户要求「适当小一点」，视觉上明显轻于面板正文与通用按钮。
+    - + - **点击行为不变**：各按钮功能、禁用态（必答未答时「确认并继续」禁用）与悬停说明均保持既有行为，不因样式调整变化。
+    - + 
+    - + 验收条件：以上各项经真实页面测量直接判定（按钮内文字行盒数为 1、按钮区与面板无横向溢出、按钮计算字号 < 通用基线字号），修复后本单三条红灯用例全部转绿。
+    - + 
+    - + ### EXPECT-02 窄窗口下同样成立，宽度不足时整颗按钮换行（边界流程）
+    - + 
+    - + 把窗口收窄（如 480px 视口，面板为 100vw、内容区约 460px）：
+    - + 
+    - + - EXPECT-01 的全部不变量同样成立：每个按钮文字仍单行、无横向溢出、字号仍小于通用基线。
+    - + - 一行放不下时允许**整颗按钮**换行到下一行排列（按钮区可成多行），行内对齐整齐；不允许按钮内文字折行、不允许按钮被裁切或溢出面板。
+    - + - 既有行为不变：按钮可点、禁用态与悬停说明保持。
+    - + 
+    - + 验收条件：窄窗口下同 EXPECT-01 的测量口径全部通过；「整颗换行」通过按钮顶部位置允许不同（多行）与文字行盒数恒为 1 共同判定。
+    - + 
+    - + ### EXPECT-03 英文界面下同样成立（相关行为，中英文同步）
+    - + 
+    - + 英文界面（顶栏「EN」切换）重新打开分析确认面板，六个按钮显示既有英文文案（「Copy questions and background / Load answers / Close / Keep suspended / Save draft / Confirm & continue」，id 不随语言变化）：
+    - + 
+    - + - EXPECT-01 的全部不变量在英文界面同样成立：英文文案更长，仍须每个按钮文字单行、无横向溢出、字号小于通用基线；一行放不下时整颗按钮换行（同 EXPECT-02 口径）。
+    - + - 本单只调整布局与字号、不改任何文案，中英文文案与既有 i18n 键保持一致，不需要新增翻译。
+    - + 
+    - + 验收条件：英文界面下同 EXPECT-01 的测量口径全部通过（用例按英文文案断言按钮齐全与顺序）。
+    - + 
+    - + ### 界面设计
+    - + 
+    - + 修复只约束分析确认面板尾区按钮区的布局与字号，复用站点既有样式语言，不改交互与文案：
+    - + 
+    - + - **布局**：按钮区沿用 `.modal-foot` 的右对齐 flex 形态；允许整颗按钮换行（`flex-wrap: wrap`），行间距沿用既有间距节奏；每个按钮文字不换行（`white-space: nowrap`），杜绝按钮内折行。面板宽度、内容区滚动、处理说明与按钮区的上下顺序均不变。
+    - + - **字号与内距**：按钮区按钮采用站点已有的小号按钮规范（`.btn.small`：字号 12px、内距 4px 10px）或等效更小字号——标准是计算字号严格小于通用 `.btn` 的 13px 基线；主按钮「确认并继续」保持 primary 实心强调、次级按钮保持描边样式，仅尺寸变化。
+    - + - **状态覆盖**：默认态（未作答，「确认并继续」禁用）、可确认态（必答已答）、已确认态（按钮文字「已确认续跑」）均适用同一布局规则；正常与窄窗口、中英文界面覆盖见 EXPECT-01～03。
+    - + - **范围外**：开发确认形态（提交补交面板）与错误态按钮行未设验收约束；若实现按同一 `.modal-foot` 作用域顺手统一，需保证那两个形态的按钮同样不出现文字折行、行为不回退（既有开发确认用例守护）。
+    - + 
+    - + #### 界面展示
+    - + 
+    - + 可交互演示见 [ui-demo.html](./ui-demo.html)（浏览器直接打开）：对照展示缺陷现状与修复后状态，可在桌面/窄窗宽度与中英文文案之间切换，观察按钮文字折行、整颗换行与字号差异；按钮可点击演示既有交互不变。
+    - − ## 现象
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261204-008/design.md`（修改文件）：行 +41 −3
+    - + - 引入来源：REQ-20261203-004（该单给分析确认面板新增「加载答案」按钮后，尾区一行达到六个通用尺寸按钮，合计约 556px，超出面板内容区净宽约 528px，一行放不下引发按钮内文字折行；此前五个按钮约 466px 尚可容纳，问题随该单上线显现。单号已经 `atb list`/数据目录核验真实存在。相关沿革：面板与按钮区自 REQ-20260914-001 建立，「复制问题与背景」按钮由 REQ-20261128-002 加入——两者是按钮数量递增的背景，非溢出触发点）
+    - + 三个因素叠加，缺一不炸：
+    - + 
+    - + 1. **按钮数量涨到六个**：分析确认尾区按钮是分批加上来的（关闭 / 保持挂起 / 保存草稿 / 确认并继续 → +复制问题与背景 → +加载答案），没有随按钮数量重新审视布局。
+    - + 2. **按钮用了通用尺寸**：`.btn` 按站点通用规格渲染（字号 13px、内距 7px 14px），六按钮加 10px 间距合计约 556px，超过面板内容区净宽（`min(560px, 92vw)` 减左右内距约 528px）。
+    - + 3. **容器不许换行、按钮文字没锁单行**：`.modal-foot` 是 `display: flex; justify-content: flex-end; gap: 10px`，没有 `flex-wrap`；`.btn` 也没有 `white-space: nowrap`。空间不足时 flex 把每颗按钮压缩到内容宽以下，中文按字断行、英文按词断行，文字在按钮内折成两行以上（实测中文六按钮全部 2 行，英文「Copy questions and background」4 行）。
+    - + 
+    - + 行为语义无任何问题（点击、禁用、悬停说明、i18n 文案均正常，既有用例已守护）——这是纯布局/字号缺陷。
+    - + 
+    - + 纯 CSS 布局修正，**无合适开源库**（站点内部样式约定问题，引入第三方 CSS 框架成本远高于自研三行规则），不创建 licenses.md。要点：
+    - + 
+    - + 1. **按钮区允许整颗换行**：给分析确认尾区按钮区（`#confirmFormFoot .modal-foot`，如按实现顺手统一到开发形态与错误态按钮行则同口径）加 `flex-wrap: wrap`——一行放不下时整颗按钮落到下一行，行距沿用既有节奏。
+    - + 2. **按钮文字锁单行**：该作用域内 `.btn` 加 `white-space: nowrap`，从根上杜绝按钮内折行（断言口径：文字行盒数恒为 1）。
+    - + 3. **字号适当变小**：按钮区按钮改用站点既有小号规范 `.btn.small`（字号 12px、内距 4px 10px）或等效尺寸——验收标准是计算字号严格小于通用 `.btn` 的 13px 基线；主按钮「确认并继续」保持 primary 实心强调不变。优先复用 `.btn.small`，不新造尺寸体系。
+    - + 4. **文案零改动**：不新增、不修改任何按钮文案，中英文 i18n 键不动，不触发 i18n 同步义务；六按钮的顺序、id、点击行为、禁用态全部保持既有。
+    - + 
+    - + 
+    - + - **共用样式波及面**：`.modal-foot` 同时用于开发确认形态（五个按钮）与面板错误态按钮行。若改动落在全局 `.modal-foot`，两个形态同批受益也同批受检——开发确认用例（confirms.test.mjs SC-CONFIRM-07/08/13 等）与错误态用例守护行为不回退；若只在分析形态作用域改，则范围更窄。实现自选，验收只约束分析形态（README EXPECT-01～03）。
+    - + - **禁用态视觉**：`.btn.small` 的 `font-weight: 400` 会让主按钮字重变细；若主按钮沿用 `.btn.small primary` 组合，注意 primary 的强调感仍需成立（可按需保留 600 字重）。禁用态半透明规则 `.btn:disabled` 不受影响。
+    - + - **窄窗口极端宽度**：320px 以下视口面板已是全屏单列，按钮换行行数会增多；EXPECT-02 以 480px 为验收宽度，更窄不单设门槛，但不得出现文字折行或裁切。
+    - + - **演示与用例**：条目 ui-demo.html 为静态对照演示（缺陷/修复、宽窄、中英切换），不代替真实页面测量；三条红灯用例经 lite 装配真实页面测量行盒数、溢出与计算字号，修复后应全部转绿。
+    - + 
+    - + ## 实施记录（2026-12-05，zcode-loop-w8）
+    - + 
+    - + 按分析方案落地，改动两个文件：
+    - + 
+    - + 1. **`scripts/web/app.js`（renderConfirmForm）**：分析形态尾区六按钮（复制问题与背景 / 加载答案 / 关闭 / 保持挂起 / 保存草稿 / 确认并继续）复用站点既有小号规范，`class="btn"` 改 `class="btn small"`、主按钮 `btn primary` 改 `btn small primary`；开发确认形态（关闭 / 解除挂起 / 保持挂起 / 重新核验 / 确认并继续）同壳 `#confirmFormFoot` 同批统一（README「范围外」，不设验收约束）。文案、顺序、id、点击行为、禁用态零改动。
+    - + 2. **`scripts/web/style.css`（REQ-20260914-001 确认区节）**：新增三条作用域限定在 `#confirmFormFoot .modal-foot` 的规则——按钮区 `flex-wrap: wrap`（宽度不足时整颗按钮换行，行距沿用既有 gap 10px 节奏）、按钮 `white-space: nowrap`（文字锁单行，杜绝按钮内折行）、主按钮 `font-weight: 600`（抵消 `.btn.small` 的 400 字重，按设计预案维持 primary 实心强调）。字号（12px）与内距（4px 10px）直接来自既有 `.btn.small`，未新造尺寸体系；错误态按钮行（#confirmPanelError）与其他弹窗 `.modal-foot` 不在改动范围。
+    - + 
+    - + 无新增用例（三条红灯用例为分析轮登记，转绿即可）；未引入开源库（纯内部样式修正，不创建 licenses.md）。
+    - + 
+    - + **验证结果**（均在认领工作区执行）：
+    - + 
+    - + - 红灯确认：`node --test scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs` 修复前 3 例全红（ERR_ASSERTION，按钮内文字 2～4 行，与分析记录一致）。
+    - + - 修复后同命令 3 例全绿（tests 3 / pass 3 / fail 0，退出码 0）。
+    - + - 关联既有用例同批转绿：`confirms.test.mjs` 31/31 通过（按钮行为语义不回退）、`confirm-answer-file-req-20261203-004.test.mjs` 8/8 通过（复制与加载答案按钮行为不回退）。
+    - + - lint：`npm run lint`（`eslint . --max-warnings 0`）退出码 0，0 错误 0 警告。
+    - + 
+    - + ## 新增明细
+    - + 
+    - + （无——实施中未发现不属本单的稳定失败。）
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+
+## 本次合回的文件
+
+- `scripts/web/app.js`
+- `scripts/web/style.css`
+- `scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261204-008/README.md`
+- `agent-team-board/data/bugs/BUG-20261204-008/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261204-008","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"b27c0bb","subject":"doc: 待人工确认分析弹窗的按钮布局需要优化，按钮文字可以适当小一点 BUG-20261204-008","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261204-008/README.md","status":"M","lines":{"added":["## 问题现象","用户报告：「待人工确认分析」弹窗（任务页置顶挂起卡片的侧拉面板，分析问题形态）底部的操作按钮挤在一行里，按钮文字被压缩后在按钮内部折成两行，视觉拥挤、层次不清，希望优化按钮布局，并把按钮文字适当调小一点。","","代码定位与实测（已复现事实，非仅用户描述）：按钮区由 \u0060scripts/web/app.js\u0060 渲染（分析表单尾区 \u0060#confirmFormFoot\u0060 内的 \u0060.modal-foot\u0060，六个按钮依次为「复制问题与背景 / 加载答案 / 关闭 / 保持挂起 / 保存草稿 / 确认并继续」），套用站点通用按钮样式 \u0060.btn\u0060（字号 13px、内距 7px 14px）与 \u0060.modal-foot\u0060（flex 右对齐、间距 10px、不换行），见 \u0060scripts/web/style.css\u0060。挂起确认面板宽 \u0060min(560px, 92vw)\u0060、内容区净宽约 528px，而六个通用尺寸按钮加间距合计约 556px，一行放不下——flex 把每颗按钮压缩到内容宽以下，中文文字逐字断行，按钮内文字全部折成两行。","","本单红灯用例实测（真实页面测量，\u0060scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs\u0060）：","","- 桌面宽度（1440px 视口）：六个按钮文字**全部**折成 2 行（含最短的「关闭」）。","- 窄窗口（480px 视口，面板 100vw）：同样六个按钮全部折成 2 行，越窄越挤。","- 英文界面（1440px 视口）：文案更长，「Copy questions and background」折成 4 行、「Confirm & continue」折成 3 行、「Load answers / Keep suspended / Save draft」各 2 行。","- 字号：六个按钮当前均为 13px，与站点通用按钮基线相同，没有按用户要求「适当小一点」。","","- **出现条件**：稳定复现——只要打开「待人工确认分析」面板即出现（分析挂起是批量分析的常规环节，六个按钮是 REQ-20260914-001 面板建立以来陆续增加、至 REQ-20261203-004 加入「加载答案」后达到六个）。","- **受影响对象**：挂起确认面板分析形态的尾区按钮区。六个按钮的点击行为、文案语义均正常（既有用例已守护），受损的只是布局可读性：按钮内两行文字高度参差、按钮区视觉重心混乱，「确认并继续」的主按钮辨识度被拉低。","- **范围说明**：同一 \u0060.modal-foot\u0060 样式也用于开发确认形态（提交补交面板，五个按钮）与错误态按钮行；本单按用户报告聚焦**分析形态**按钮区，开发形态是否同批调整由开发按实现顺手处理，不设验收约束（见 EXPECT 范围）。","","1. **准备环境与数据**：在看板项目启动看板服务并在浏览器打开看板页；准备一条处于「待人工确认分析」状态的条目（例如批量分析轮里分析代理提出待决策问题后自动挂起，任务页顶部出现「⚠ 待确认分析」挂起卡片）。无需额外配置。","2. **从真实入口执行操作**：切到「任务」页，点击该条目的「待人工确认分析」挂起卡片打开侧拉面板；面板尾部即六个操作按钮的按钮区。保持默认窗口宽度（约 1440px）观察；再把窗口收窄到约 480px 观察；最后点顶栏「EN」切到英文界面重新打开面板观察。","3. **记录出现问题的位置及结果**：中文界面下按钮区六个按钮的文字全部折成两行（截图所示），按钮高度被撑高、右对齐一行内高低不平；480px 窄窗口下同样两行、更拥挤；英文界面下长文案按钮折到三至四行。按钮功能本身可点、文案正确——问题仅在布局与字号。","## 预期行为","","### EXPECT-01 桌面宽度下按钮区规整：文字单行、字号小于通用基线（正常流程）","","打开「待人工确认分析」面板（默认桌面宽度，如 1440px 视口），尾区按钮区应同时满足以下可观察条件：","","- **六个按钮齐全且语义不变**：按钮数量、文案与顺序保持既有——「复制问题与背景 / 加载答案 / 关闭 / 保持挂起 / 保存草稿 / 确认并继续」；主按钮「确认并继续」仍是末位且保持 primary 强调（既有用例守护的行为不回退）。","- **按钮文字单行**：每个按钮内的文字不折行（一行显示完整文案），按钮高度一致，不出现按钮内两行文字的挤压形态。","- **无横向溢出**：按钮区不超出面板内容宽度，面板内容区不出现横向滚动条；内容不被裁切。","- **字号适当变小**：按钮文字字号小于站点通用 \u0060.btn\u0060 基线（当前 13px）——即按用户要求「适当小一点」，视觉上明显轻于面板正文与通用按钮。","- **点击行为不变**：各按钮功能、禁用态（必答未答时「确认并继续」禁用）与悬停说明均保持既有行为，不因样式调整变化。","","验收条件：以上各项经真实页面测量直接判定（按钮内文字行盒数为 1、按钮区与面板无横向溢出、按钮计算字号 < 通用基线字号），修复后本单三条红灯用例全部转绿。","","### EXPECT-02 窄窗口下同样成立，宽度不足时整颗按钮换行（边界流程）","","把窗口收窄（如 480px 视口，面板为 100vw、内容区约 460px）：","","- EXPECT-01 的全部不变量同样成立：每个按钮文字仍单行、无横向溢出、字号仍小于通用基线。","- 一行放不下时允许**整颗按钮**换行到下一行排列（按钮区可成多行），行内对齐整齐；不允许按钮内文字折行、不允许按钮被裁切或溢出面板。","- 既有行为不变：按钮可点、禁用态与悬停说明保持。","","验收条件：窄窗口下同 EXPECT-01 的测量口径全部通过；「整颗换行」通过按钮顶部位置允许不同（多行）与文字行盒数恒为 1 共同判定。","","### EXPECT-03 英文界面下同样成立（相关行为，中英文同步）","","英文界面（顶栏「EN」切换）重新打开分析确认面板，六个按钮显示既有英文文案（「Copy questions and background / Load answers / Close / Keep suspended / Save draft / Confirm & continue」，id 不随语言变化）：","","- EXPECT-01 的全部不变量在英文界面同样成立：英文文案更长，仍须每个按钮文字单行、无横向溢出、字号小于通用基线；一行放不下时整颗按钮换行（同 EXPECT-02 口径）。","- 本单只调整布局与字号、不改任何文案，中英文文案与既有 i18n 键保持一致，不需要新增翻译。","","验收条件：英文界面下同 EXPECT-01 的测量口径全部通过（用例按英文文案断言按钮齐全与顺序）。","","### 界面设计","","修复只约束分析确认面板尾区按钮区的布局与字号，复用站点既有样式语言，不改交互与文案：","","- **布局**：按钮区沿用 \u0060.modal-foot\u0060 的右对齐 flex 形态；允许整颗按钮换行（\u0060flex-wrap: wrap\u0060），行间距沿用既有间距节奏；每个按钮文字不换行（\u0060white-space: nowrap\u0060），杜绝按钮内折行。面板宽度、内容区滚动、处理说明与按钮区的上下顺序均不变。","- **字号与内距**：按钮区按钮采用站点已有的小号按钮规范（\u0060.btn.small\u0060：字号 12px、内距 4px 10px）或等效更小字号——标准是计算字号严格小于通用 \u0060.btn\u0060 的 13px 基线；主按钮「确认并继续」保持 primary 实心强调、次级按钮保持描边样式，仅尺寸变化。","- **状态覆盖**：默认态（未作答，「确认并继续」禁用）、可确认态（必答已答）、已确认态（按钮文字「已确认续跑」）均适用同一布局规则；正常与窄窗口、中英文界面覆盖见 EXPECT-01～03。","- **范围外**：开发确认形态（提交补交面板）与错误态按钮行未设验收约束；若实现按同一 \u0060.modal-foot\u0060 作用域顺手统一，需保证那两个形态的按钮同样不出现文字折行、行为不回退（既有开发确认用例守护）。","","#### 界面展示","","可交互演示见 [ui-demo.html](./ui-demo.html)（浏览器直接打开）：对照展示缺陷现状与修复后状态，可在桌面/窄窗宽度与中英文文案之间切换，观察按钮文字折行、整颗换行与字号差异；按钮可点击演示既有交互不变。"],"removed":["## 现象","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"ctx","t":"- 创建：2026-12-04T02:28:17.075Z"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"add","t":"用户报告：「待人工确认分析」弹窗（任务页置顶挂起卡片的侧拉面板，分析问题形态）底部的操作按钮挤在一行里，按钮文字被压缩后在按钮内部折成两行，视觉拥挤、层次不清，希望优化按钮布局，并把按钮文字适当调小一点。"},{"k":"add","t":""},{"k":"ctx","t":"![截图](attachments/paste-1796351258789.png)"},{"k":"ctx","t":""},{"k":"add","t":"代码定位与实测（已复现事实，非仅用户描述）：按钮区由 \u0060scripts/web/app.js\u0060 渲染（分析表单尾区 \u0060#confirmFormFoot\u0060 内的 \u0060.modal-foot\u0060，六个按钮依次为「复制问题与背景 / 加载答案 / 关闭 / 保持挂起 / 保存草稿 / 确认并继续」），套用站点通用按钮样式 \u0060.btn\u0060（字号 13px、内距 7px 14px）与 \u0060.modal-foot\u0060（flex 右对齐、间距 10px、不换行），见 \u0060scripts/web/style.css\u0060。挂起确认面板宽 \u0060min(560px, 92vw)\u0060、内容区净宽约 528px，而六个通用尺寸按钮加间距合计约 556px，一行放不下——flex 把每颗按钮压缩到内容宽以下，中文文字逐字断行，按钮内文字全部折成两行。"},{"k":"add","t":""},{"k":"add","t":"本单红灯用例实测（真实页面测量，\u0060scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs\u0060）："},{"k":"add","t":""},{"k":"add","t":"- 桌面宽度（1440px 视口）：六个按钮文字**全部**折成 2 行（含最短的「关闭」）。"},{"k":"add","t":"- 窄窗口（480px 视口，面板 100vw）：同样六个按钮全部折成 2 行，越窄越挤。"},{"k":"add","t":"- 英文界面（1440px 视口）：文案更长，「Copy questions and background」折成 4 行、「Confirm & continue」折成 3 行、「Load answers / Keep suspended / Save draft」各 2 行。"},{"k":"add","t":"- 字号：六个按钮当前均为 13px，与站点通用按钮基线相同，没有按用户要求「适当小一点」。"},{"k":"add","t":""},{"k":"add","t":"- **出现条件**：稳定复现——只要打开「待人工确认分析」面板即出现（分析挂起是批量分析的常规环节，六个按钮是 REQ-20260914-001 面板建立以来陆续增加、至 REQ-20261203-004 加入「加载答案」后达到六个）。"},{"k":"add","t":"- **受影响对象**：挂起确认面板分析形态的尾区按钮区。六个按钮的点击行为、文案语义均正常（既有用例已守护），受损的只是布局可读性：按钮内两行文字高度参差、按钮区视觉重心混乱，「确认并继续」的主按钮辨识度被拉低。"},{"k":"add","t":"- **范围说明**：同一 \u0060.modal-foot\u0060 样式也用于开发确认形态（提交补交面板，五个按钮）与错误态按钮行；本单按用户报告聚焦**分析形态**按钮区，开发形态是否同批调整由开发按实现顺手处理，不设验收约束（见 EXPECT 范围）。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"1. **准备环境与数据**：在看板项目启动看板服务并在浏览器打开看板页；准备一条处于「待人工确认分析」状态的条目（例如批量分析轮里分析代理提出待决策问题后自动挂起，任务页顶部出现「⚠ 待确认分析」挂起卡片）。无需额外配置。"},{"k":"add","t":"2. **从真实入口执行操作**：切到「任务」页，点击该条目的「待人工确认分析」挂起卡片打开侧拉面板；面板尾部即六个操作按钮的按钮区。保持默认窗口宽度（约 1440px）观察；再把窗口收窄到约 480px 观察；最后点顶栏「EN」切到英文界面重新打开面板观察。"},{"k":"add","t":"3. **记录出现问题的位置及结果**：中文界面下按钮区六个按钮的文字全部折成两行（截图所示），按钮高度被撑高、右对齐一行内高低不平；480px 窄窗口下同样两行、更拥挤；英文界面下长文案按钮折到三至四行。按钮功能本身可点、文案正确——问题仅在布局与字号。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"## 预期行为"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-01 桌面宽度下按钮区规整：文字单行、字号小于通用基线（正常流程）"},{"k":"add","t":""},{"k":"add","t":"打开「待人工确认分析」面板（默认桌面宽度，如 1440px 视口），尾区按钮区应同时满足以下可观察条件："},{"k":"add","t":""},{"k":"add","t":"- **六个按钮齐全且语义不变**：按钮数量、文案与顺序保持既有——「复制问题与背景 / 加载答案 / 关闭 / 保持挂起 / 保存草稿 / 确认并继续」；主按钮「确认并继续」仍是末位且保持 primary 强调（既有用例守护的行为不回退）。"},{"k":"add","t":"- **按钮文字单行**：每个按钮内的文字不折行（一行显示完整文案），按钮高度一致，不出现按钮内两行文字的挤压形态。"},{"k":"add","t":"- **无横向溢出**：按钮区不超出面板内容宽度，面板内容区不出现横向滚动条；内容不被裁切。"},{"k":"add","t":"- **字号适当变小**：按钮文字字号小于站点通用 \u0060.btn\u0060 基线（当前 13px）——即按用户要求「适当小一点」，视觉上明显轻于面板正文与通用按钮。"},{"k":"add","t":"- **点击行为不变**：各按钮功能、禁用态（必答未答时「确认并继续」禁用）与悬停说明均保持既有行为，不因样式调整变化。"},{"k":"add","t":""},{"k":"add","t":"验收条件：以上各项经真实页面测量直接判定（按钮内文字行盒数为 1、按钮区与面板无横向溢出、按钮计算字号 < 通用基线字号），修复后本单三条红灯用例全部转绿。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 窄窗口下同样成立，宽度不足时整颗按钮换行（边界流程）"},{"k":"add","t":""},{"k":"add","t":"把窗口收窄（如 480px 视口，面板为 100vw、内容区约 460px）："},{"k":"add","t":""},{"k":"add","t":"- EXPECT-01 的全部不变量同样成立：每个按钮文字仍单行、无横向溢出、字号仍小于通用基线。"},{"k":"add","t":"- 一行放不下时允许**整颗按钮**换行到下一行排列（按钮区可成多行），行内对齐整齐；不允许按钮内文字折行、不允许按钮被裁切或溢出面板。"},{"k":"add","t":"- 既有行为不变：按钮可点、禁用态与悬停说明保持。"},{"k":"add","t":""},{"k":"add","t":"验收条件：窄窗口下同 EXPECT-01 的测量口径全部通过；「整颗换行」通过按钮顶部位置允许不同（多行）与文字行盒数恒为 1 共同判定。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-03 英文界面下同样成立（相关行为，中英文同步）"},{"k":"add","t":""},{"k":"add","t":"英文界面（顶栏「EN」切换）重新打开分析确认面板，六个按钮显示既有英文文案（「Copy questions and background / Load answers / Close / Keep suspended / Save draft / Confirm & continue」，id 不随语言变化）："},{"k":"add","t":""},{"k":"add","t":"- EXPECT-01 的全部不变量在英文界面同样成立：英文文案更长，仍须每个按钮文字单行、无横向溢出、字号小于通用基线；一行放不下时整颗按钮换行（同 EXPECT-02 口径）。"},{"k":"add","t":"- 本单只调整布局与字号、不改任何文案，中英文文案与既有 i18n 键保持一致，不需要新增翻译。"},{"k":"add","t":""},{"k":"add","t":"验收条件：英文界面下同 EXPECT-01 的测量口径全部通过（用例按英文文案断言按钮齐全与顺序）。"},{"k":"add","t":""},{"k":"add","t":"### 界面设计"},{"k":"add","t":""},{"k":"add","t":"修复只约束分析确认面板尾区按钮区的布局与字号，复用站点既有样式语言，不改交互与文案："},{"k":"add","t":""},{"k":"add","t":"- **布局**：按钮区沿用 \u0060.modal-foot\u0060 的右对齐 flex 形态；允许整颗按钮换行（\u0060flex-wrap: wrap\u0060），行间距沿用既有间距节奏；每个按钮文字不换行（\u0060white-space: nowrap\u0060），杜绝按钮内折行。面板宽度、内容区滚动、处理说明与按钮区的上下顺序均不变。"},{"k":"add","t":"- **字号与内距**：按钮区按钮采用站点已有的小号按钮规范（\u0060.btn.small\u0060：字号 12px、内距 4px 10px）或等效更小字号——标准是计算字号严格小于通用 \u0060.btn\u0060 的 13px 基线；主按钮「确认并继续」保持 primary 实心强调、次级按钮保持描边样式，仅尺寸变化。"},{"k":"add","t":"- **状态覆盖**：默认态（未作答，「确认并继续」禁用）、可确认态（必答已答）、已确认态（按钮文字「已确认续跑」）均适用同一布局规则；正常与窄窗口、中英文界面覆盖见 EXPECT-01～03。"},{"k":"add","t":"- **范围外**：开发确认形态（提交补交面板）与错误态按钮行未设验收约束；若实现按同一 \u0060.modal-foot\u0060 作用域顺手统一，需保证那两个形态的按钮同样不出现文字折行、行为不回退（既有开发确认用例守护）。"},{"k":"add","t":""},{"k":"add","t":"#### 界面展示"},{"k":"add","t":""},{"k":"add","t":"可交互演示见 [ui-demo.html](./ui-demo.html)（浏览器直接打开）：对照展示缺陷现状与修复后状态，可在桌面/窄窗宽度与中英文文案之间切换，观察按钮文字折行、整颗换行与字号差异；按钮可点击演示既有交互不变。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261204-008/design.md","status":"M","lines":{"added":["- 引入来源：REQ-20261203-004（该单给分析确认面板新增「加载答案」按钮后，尾区一行达到六个通用尺寸按钮，合计约 556px，超出面板内容区净宽约 528px，一行放不下引发按钮内文字折行；此前五个按钮约 466px 尚可容纳，问题随该单上线显现。单号已经 \u0060atb list\u0060/数据目录核验真实存在。相关沿革：面板与按钮区自 REQ-20260914-001 建立，「复制问题与背景」按钮由 REQ-20261128-002 加入——两者是按钮数量递增的背景，非溢出触发点）","三个因素叠加，缺一不炸：","","1. **按钮数量涨到六个**：分析确认尾区按钮是分批加上来的（关闭 / 保持挂起 / 保存草稿 / 确认并继续 → +复制问题与背景 → +加载答案），没有随按钮数量重新审视布局。","2. **按钮用了通用尺寸**：\u0060.btn\u0060 按站点通用规格渲染（字号 13px、内距 7px 14px），六按钮加 10px 间距合计约 556px，超过面板内容区净宽（\u0060min(560px, 92vw)\u0060 减左右内距约 528px）。","3. **容器不许换行、按钮文字没锁单行**：\u0060.modal-foot\u0060 是 \u0060display: flex; justify-content: flex-end; gap: 10px\u0060，没有 \u0060flex-wrap\u0060；\u0060.btn\u0060 也没有 \u0060white-space: nowrap\u0060。空间不足时 flex 把每颗按钮压缩到内容宽以下，中文按字断行、英文按词断行，文字在按钮内折成两行以上（实测中文六按钮全部 2 行，英文「Copy questions and background」4 行）。","","行为语义无任何问题（点击、禁用、悬停说明、i18n 文案均正常，既有用例已守护）——这是纯布局/字号缺陷。","","纯 CSS 布局修正，**无合适开源库**（站点内部样式约定问题，引入第三方 CSS 框架成本远高于自研三行规则），不创建 licenses.md。要点：","","1. **按钮区允许整颗换行**：给分析确认尾区按钮区（\u0060#confirmFormFoot .modal-foot\u0060，如按实现顺手统一到开发形态与错误态按钮行则同口径）加 \u0060flex-wrap: wrap\u0060——一行放不下时整颗按钮落到下一行，行距沿用既有节奏。","2. **按钮文字锁单行**：该作用域内 \u0060.btn\u0060 加 \u0060white-space: nowrap\u0060，从根上杜绝按钮内折行（断言口径：文字行盒数恒为 1）。","3. **字号适当变小**：按钮区按钮改用站点既有小号规范 \u0060.btn.small\u0060（字号 12px、内距 4px 10px）或等效尺寸——验收标准是计算字号严格小于通用 \u0060.btn\u0060 的 13px 基线；主按钮「确认并继续」保持 primary 实心强调不变。优先复用 \u0060.btn.small\u0060，不新造尺寸体系。","4. **文案零改动**：不新增、不修改任何按钮文案，中英文 i18n 键不动，不触发 i18n 同步义务；六按钮的顺序、id、点击行为、禁用态全部保持既有。","","","- **共用样式波及面**：\u0060.modal-foot\u0060 同时用于开发确认形态（五个按钮）与面板错误态按钮行。若改动落在全局 \u0060.modal-foot\u0060，两个形态同批受益也同批受检——开发确认用例（confirms.test.mjs SC-CONFIRM-07/08/13 等）与错误态用例守护行为不回退；若只在分析形态作用域改，则范围更窄。实现自选，验收只约束分析形态（README EXPECT-01～03）。","- **禁用态视觉**：\u0060.btn.small\u0060 的 \u0060font-weight: 400\u0060 会让主按钮字重变细；若主按钮沿用 \u0060.btn.small primary\u0060 组合，注意 primary 的强调感仍需成立（可按需保留 600 字重）。禁用态半透明规则 \u0060.btn:disabled\u0060 不受影响。","- **窄窗口极端宽度**：320px 以下视口面板已是全屏单列，按钮换行行数会增多；EXPECT-02 以 480px 为验收宽度，更窄不单设门槛，但不得出现文字折行或裁切。","- **演示与用例**：条目 ui-demo.html 为静态对照演示（缺陷/修复、宽窄、中英切换），不代替真实页面测量；三条红灯用例经 lite 装配真实页面测量行盒数、溢出与计算字号，修复后应全部转绿。","","## 实施记录（2026-12-05，zcode-loop-w8）","","按分析方案落地，改动两个文件：","","1. **\u0060scripts/web/app.js\u0060（renderConfirmForm）**：分析形态尾区六按钮（复制问题与背景 / 加载答案 / 关闭 / 保持挂起 / 保存草稿 / 确认并继续）复用站点既有小号规范，\u0060class=\"btn\"\u0060 改 \u0060class=\"btn small\"\u0060、主按钮 \u0060btn primary\u0060 改 \u0060btn small primary\u0060；开发确认形态（关闭 / 解除挂起 / 保持挂起 / 重新核验 / 确认并继续）同壳 \u0060#confirmFormFoot\u0060 同批统一（README「范围外」，不设验收约束）。文案、顺序、id、点击行为、禁用态零改动。","2. **\u0060scripts/web/style.css\u0060（REQ-20260914-001 确认区节）**：新增三条作用域限定在 \u0060#confirmFormFoot .modal-foot\u0060 的规则——按钮区 \u0060flex-wrap: wrap\u0060（宽度不足时整颗按钮换行，行距沿用既有 gap 10px 节奏）、按钮 \u0060white-space: nowrap\u0060（文字锁单行，杜绝按钮内折行）、主按钮 \u0060font-weight: 600\u0060（抵消 \u0060.btn.small\u0060 的 400 字重，按设计预案维持 primary 实心强调）。字号（12px）与内距（4px 10px）直接来自既有 \u0060.btn.small\u0060，未新造尺寸体系；错误态按钮行（#confirmPanelError）与其他弹窗 \u0060.modal-foot\u0060 不在改动范围。","","无新增用例（三条红灯用例为分析轮登记，转绿即可）；未引入开源库（纯内部样式修正，不创建 licenses.md）。","","**验证结果**（均在认领工作区执行）：","","- 红灯确认：\u0060node --test scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs\u0060 修复前 3 例全红（ERR_ASSERTION，按钮内文字 2～4 行，与分析记录一致）。","- 修复后同命令 3 例全绿（tests 3 / pass 3 / fail 0，退出码 0）。","- 关联既有用例同批转绿：\u0060confirms.test.mjs\u0060 31/31 通过（按钮行为语义不回退）、\u0060confirm-answer-file-req-20261203-004.test.mjs\u0060 8/8 通过（复制与加载答案按钮行为不回退）。","- lint：\u0060npm run lint\u0060（\u0060eslint . --max-warnings 0\u0060）退出码 0，0 错误 0 警告。","","## 新增明细","","（无——实施中未发现不属本单的稳定失败。）"],"removed":["- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":6,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"add","t":"- 引入来源：REQ-20261203-004（该单给分析确认面板新增「加载答案」按钮后，尾区一行达到六个通用尺寸按钮，合计约 556px，超出面板内容区净宽约 528px，一行放不下引发按钮内文字折行；此前五个按钮约 466px 尚可容纳，问题随该单上线显现。单号已经 \u0060atb list\u0060/数据目录核验真实存在。相关沿革：面板与按钮区自 REQ-20260914-001 建立，「复制问题与背景」按钮由 REQ-20261128-002 加入——两者是按钮数量递增的背景，非溢出触发点）"},{"k":"ctx","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"三个因素叠加，缺一不炸："},{"k":"add","t":""},{"k":"add","t":"1. **按钮数量涨到六个**：分析确认尾区按钮是分批加上来的（关闭 / 保持挂起 / 保存草稿 / 确认并继续 → +复制问题与背景 → +加载答案），没有随按钮数量重新审视布局。"},{"k":"add","t":"2. **按钮用了通用尺寸**：\u0060.btn\u0060 按站点通用规格渲染（字号 13px、内距 7px 14px），六按钮加 10px 间距合计约 556px，超过面板内容区净宽（\u0060min(560px, 92vw)\u0060 减左右内距约 528px）。"},{"k":"add","t":"3. **容器不许换行、按钮文字没锁单行**：\u0060.modal-foot\u0060 是 \u0060display: flex; justify-content: flex-end; gap: 10px\u0060，没有 \u0060flex-wrap\u0060；\u0060.btn\u0060 也没有 \u0060white-space: nowrap\u0060。空间不足时 flex 把每颗按钮压缩到内容宽以下，中文按字断行、英文按词断行，文字在按钮内折成两行以上（实测中文六按钮全部 2 行，英文「Copy questions and background」4 行）。"},{"k":"add","t":""},{"k":"add","t":"行为语义无任何问题（点击、禁用、悬停说明、i18n 文案均正常，既有用例已守护）——这是纯布局/字号缺陷。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"ctx","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"}]},{"start":22,"rows":[{"k":"ctx","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"ctx","t":"未使用开源库的条目不创建该文件。"},{"k":"ctx","t":""},{"k":"add","t":"纯 CSS 布局修正，**无合适开源库**（站点内部样式约定问题，引入第三方 CSS 框架成本远高于自研三行规则），不创建 licenses.md。要点："},{"k":"add","t":""},{"k":"add","t":"1. **按钮区允许整颗换行**：给分析确认尾区按钮区（\u0060#confirmFormFoot .modal-foot\u0060，如按实现顺手统一到开发形态与错误态按钮行则同口径）加 \u0060flex-wrap: wrap\u0060——一行放不下时整颗按钮落到下一行，行距沿用既有节奏。"},{"k":"add","t":"2. **按钮文字锁单行**：该作用域内 \u0060.btn\u0060 加 \u0060white-space: nowrap\u0060，从根上杜绝按钮内折行（断言口径：文字行盒数恒为 1）。"},{"k":"add","t":"3. **字号适当变小**：按钮区按钮改用站点既有小号规范 \u0060.btn.small\u0060（字号 12px、内距 4px 10px）或等效尺寸——验收标准是计算字号严格小于通用 \u0060.btn\u0060 的 13px 基线；主按钮「确认并继续」保持 primary 实心强调不变。优先复用 \u0060.btn.small\u0060，不新造尺寸体系。"},{"k":"add","t":"4. **文案零改动**：不新增、不修改任何按钮文案，中英文 i18n 键不动，不触发 i18n 同步义务；六按钮的顺序、id、点击行为、禁用态全部保持既有。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- **共用样式波及面**：\u0060.modal-foot\u0060 同时用于开发确认形态（五个按钮）与面板错误态按钮行。若改动落在全局 \u0060.modal-foot\u0060，两个形态同批受益也同批受检——开发确认用例（confirms.test.mjs SC-CONFIRM-07/08/13 等）与错误态用例守护行为不回退；若只在分析形态作用域改，则范围更窄。实现自选，验收只约束分析形态（README EXPECT-01～03）。"},{"k":"add","t":"- **禁用态视觉**：\u0060.btn.small\u0060 的 \u0060font-weight: 400\u0060 会让主按钮字重变细；若主按钮沿用 \u0060.btn.small primary\u0060 组合，注意 primary 的强调感仍需成立（可按需保留 600 字重）。禁用态半透明规则 \u0060.btn:disabled\u0060 不受影响。"},{"k":"add","t":"- **窄窗口极端宽度**：320px 以下视口面板已是全屏单列，按钮换行行数会增多；EXPECT-02 以 480px 为验收宽度，更窄不单设门槛，但不得出现文字折行或裁切。"},{"k":"add","t":"- **演示与用例**：条目 ui-demo.html 为静态对照演示（缺陷/修复、宽窄、中英切换），不代替真实页面测量；三条红灯用例经 lite 装配真实页面测量行盒数、溢出与计算字号，修复后应全部转绿。"},{"k":"add","t":""},{"k":"add","t":"## 实施记录（2026-12-05，zcode-loop-w8）"},{"k":"add","t":""},{"k":"add","t":"按分析方案落地，改动两个文件："},{"k":"add","t":""},{"k":"add","t":"1. **\u0060scripts/web/app.js\u0060（renderConfirmForm）**：分析形态尾区六按钮（复制问题与背景 / 加载答案 / 关闭 / 保持挂起 / 保存草稿 / 确认并继续）复用站点既有小号规范，\u0060class=\"btn\"\u0060 改 \u0060class=\"btn small\"\u0060、主按钮 \u0060btn primary\u0060 改 \u0060btn small primary\u0060；开发确认形态（关闭 / 解除挂起 / 保持挂起 / 重新核验 / 确认并继续）同壳 \u0060#confirmFormFoot\u0060 同批统一（README「范围外」，不设验收约束）。文案、顺序、id、点击行为、禁用态零改动。"},{"k":"add","t":"2. **\u0060scripts/web/style.css\u0060（REQ-20260914-001 确认区节）**：新增三条作用域限定在 \u0060#confirmFormFoot .modal-foot\u0060 的规则——按钮区 \u0060flex-wrap: wrap\u0060（宽度不足时整颗按钮换行，行距沿用既有 gap 10px 节奏）、按钮 \u0060white-space: nowrap\u0060（文字锁单行，杜绝按钮内折行）、主按钮 \u0060font-weight: 600\u0060（抵消 \u0060.btn.small\u0060 的 400 字重，按设计预案维持 primary 实心强调）。字号（12px）与内距（4px 10px）直接来自既有 \u0060.btn.small\u0060，未新造尺寸体系；错误态按钮行（#confirmPanelError）与其他弹窗 \u0060.modal-foot\u0060 不在改动范围。"},{"k":"add","t":""},{"k":"add","t":"无新增用例（三条红灯用例为分析轮登记，转绿即可）；未引入开源库（纯内部样式修正，不创建 licenses.md）。"},{"k":"add","t":""},{"k":"add","t":"**验证结果**（均在认领工作区执行）："},{"k":"add","t":""},{"k":"add","t":"- 红灯确认：\u0060node --test scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs\u0060 修复前 3 例全红（ERR_ASSERTION，按钮内文字 2～4 行，与分析记录一致）。"},{"k":"add","t":"- 修复后同命令 3 例全绿（tests 3 / pass 3 / fail 0，退出码 0）。"},{"k":"add","t":"- 关联既有用例同批转绿：\u0060confirms.test.mjs\u0060 31/31 通过（按钮行为语义不回退）、\u0060confirm-answer-file-req-20261203-004.test.mjs\u0060 8/8 通过（复制与加载答案按钮行为不回退）。"},{"k":"add","t":"- lint：\u0060npm run lint\u0060（\u0060eslint . --max-warnings 0\u0060）退出码 0，0 错误 0 警告。"},{"k":"add","t":""},{"k":"add","t":"## 新增明细"},{"k":"add","t":""},{"k":"add","t":"（无——实施中未发现不属本单的稳定失败。）"}]}]}}],"entryFields":[]},{"short":"35ef07b","subject":"test: 待人工确认分析弹窗的按钮布局需要优化，按钮文字可以适当小一点 BUG-20261204-008","config":[],"tests":[{"path":"scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs","status":"A","added":["SC-01 桌面宽度下按钮文字单行且字号小于通用基线","SC-02 窄窗口下按钮文字仍单行且无横向溢出","SC-03 英文界面下按钮文字仍单行且字号小于通用基线"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// BUG-20261204-008 「待人工确认分析」弹窗按钮区布局需要优化，按钮文字适当小一点。","// 现状（修复前）：分析确认面板尾区 .modal-foot 一行挤 6 个标准 .btn（13px 字号 + 7px/14px 内距），","// 面板内容区约 528px 放不下，flex 无 wrap 且按钮文字无 nowrap——按钮被压缩后文字在按钮内折成","// 多行（截图现象）。修复后预期：每个按钮文字单行不折行、按钮区不横向溢出；宽度不足时整颗按钮","// 换行排列；按钮字号小于站点通用 .btn 基线；中英文界面同样成立。","// 黑盒口径：lite 装配开真实页面，播种一条分析挂起（confirms-util 种子），只读测量布局与字号，","// 不检查源码、不 Mock 业务；六个按钮的行为语义由 confirms.test.mjs 与 confirm-answer-file 系列","// 既有用例守护，本单只登记布局与字号的新行为红灯。","// 断言约定：本单新行为的判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import { expect } from '@playwright/test';","import { i_openConfirmation } from '../../lib/confirms-util.mjs';","import { i_CONFIRM_ID } from '../../lib/confirm-data.mjs';","","const f_FOOT = '#confirmFormFoot .modal-foot';","// 英文界面下六个按钮的文案（i18n.js 既有键，id 不随语言变化）。","const f_TEXTS_EN = ['Copy questions and background', 'Load answers', 'Close', 'Keep suspended', 'Save draft', 'Confirm & continue'];","","// 私有：读分析确认面板尾区按钮区的布局事实（真实页面测量）。","// lines 用 Range 行盒数量判断按钮文字是否在按钮内折行；baselinePx 取站点通用 .btn（顶栏语言按钮）","// 的当前字号作为「适当小一点」的比较基线。","async function f_footLayout(page) {","  return page.locator(f_FOOT).evaluate((foot) => {","    const btns = [...foot.querySelectorAll('button')];","    const range = document.createRange();","    const lineCount = (b) => {","      range.selectNodeContents(b);","      return range.getClientRects().length;","    };","    const panelBody = document.querySelector('#confirmPanel .side-panel-body');","    return {","      count: btns.length,","      texts: btns.map((b) => b.textContent.trim()),","      lines: btns.map(lineCount),","      fontSizes: btns.map((b) => parseFloat(getComputedStyle(b).fontSize)),","      baselinePx: parseFloat(getComputedStyle(document.querySelector('#btnLang')).fontSize),","      footOverflow: foot.scrollWidth - foot.clientWidth,","      panelOverflow: panelBody ? panelBody.scrollWidth - panelBody.clientWidth : 0,","      primaryRightmost: btns.length > 0 && btns[btns.length - 1].classList.contains('primary'),","      rows: new Set(btns.map((b) => Math.round(b.getBoundingClientRect().top))).size,","    };","  });","}","","// 私有：断言「按钮区布局规整」的公共不变量（EXPECT-01 / EXPECT-02 / EXPECT-03 共用口径）。","// 六个按钮齐全、文案与顺序不变、主按钮仍居末位是修复不得回退的基线；文字单行、无横向溢出、","// 字号小于通用基线是本单新行为（修复前红灯）。","function f_assertFootTidy(layout, texts, label) {","  assert.equal(layout.count, 6, \u0060${label}：按钮区应有 6 个按钮（实际 ${layout.count} 个）\u0060);","  assert.deepEqual(layout.texts, texts, \u0060${label}：按钮文案与顺序应保持既有不变\u0060);","  assert.equal(layout.primaryRightmost, true, \u0060${label}：主按钮「确认并继续」应仍是末位 primary\u0060);","  assert.ok(layout.footOverflow <= 1, \u0060${label}：按钮区不应横向溢出（超出 ${layout.footOverflow}px）\u0060);","  assert.ok(layout.panelOverflow <= 1, \u0060${label}：面板内容区不应出现横向滚动（超出 ${layout.panelOverflow}px）\u0060);","  const wrapped = layout.lines","    .map((n, i) => ({ n, text: layout.texts[i] }))","    .filter((x) => x.n !== 1)","    .map((x) => \u0060「${x.text}」${x.n} 行\u0060)","    .join('、');","  assert.deepEqual(layout.lines, layout.lines.map(() => 1), \u0060${label}：每个按钮文字都应单行显示，不出现按钮内折行（${wrapped}）\u0060);","  const tooBig = layout.fontSizes","    .map((px, i) => ({ px, text: layout.texts[i] }))","    .filter((x) => x.px >= layout.baselinePx)","    .map((x) => \u0060「${x.text}」${x.px}px\u0060)","    .join('、');","  assert.ok(","    layout.fontSizes.every((px) => px < layout.baselinePx),","    \u0060${label}：按钮字号应小于通用 .btn 基线 ${layout.baselinePx}px（按要求适当小一点），未达标：${tooBig}\u0060,","  );","}","","/**"," * 场景：SC-01 桌面宽度（1440px）下分析确认按钮区每颗按钮文字单行、字号小于通用基线（EXPECT-01）。"," * 输入：【界面】播种一条分析挂起，默认视口打开「待人工确认分析」面板，测量尾区按钮区布局与字号。"," * 预期：六个按钮文字全部单行、按钮区与面板无横向溢出；按钮字号小于站点通用 .btn 基线；"," * 按钮数量、文案顺序与主按钮位置不变。"," * 单号：BUG-20261204-008。"," */","test('SC-01 桌面宽度下按钮文字单行且字号小于通用基线', async function testAnalysisFootButtonsSingleLineAndSmallerAtDesktop(t) {","  const f = await i_openConfirmation(t, 'analyze');","  const foot = f.page.locator(f_FOOT);","  await expect(foot, '分析确认面板尾区按钮区应可见').toBeVisible();","  const layout = await f_footLayout(f.page);","  f_assertFootTidy(layout, ['复制问题与背景', '加载答案', '关闭', '保持挂起', '保存草稿', '确认并继续'], '1440px 桌面宽度');","});","","/**"," * 场景：SC-02 窄窗口（480px，面板 100vw）下同样成立（EXPECT-02）。"," * 输入：【界面】视口 480×900 打开分析确认面板，测量同一按钮区。"," * 预期：与 SC-01 相同的不变量成立；可用宽度不足时允许整颗按钮换行排列（行数不限），"," * 但每个按钮文字仍单行、无横向溢出、字号仍小于通用基线。"," * 单号：BUG-20261204-008。"," */","test('SC-02 窄窗口下按钮文字仍单行且无横向溢出', async function testAnalysisFootButtonsSingleLineAndSmallerAtNarrowViewport(t) {","  const f = await i_openConfirmation(t, 'analyze', { viewport: { width: 480, height: 900 } });","  const foot = f.page.locator(f_FOOT);","  await expect(foot, '窄窗口下分析确认面板尾区按钮区应可见').toBeVisible();","  const layout = await f_footLayout(f.page);","  f_assertFootTidy(layout, ['复制问题与背景', '加载答案', '关闭', '保持挂起', '保存草稿', '确认并继续'], '480px 窄窗口');","});","","/**"," * 场景：SC-03 英文界面下同样成立（EXPECT-03，中英文同步）。"," * 输入：【界面】打开面板后关闭，顶栏切英文，重新打开分析确认面板测量按钮区。"," * 预期：英文文案的六个按钮（更长文字）同样文字单行、无横向溢出、字号小于通用基线；"," * 文案与顺序对应既有 i18n 键、主按钮仍居末位。"," * 单号：BUG-20261204-008。"," */","test('SC-03 英文界面下按钮文字仍单行且字号小于通用基线', async function testAnalysisFootButtonsSingleLineAndSmallerInEnglish(t) {","  const f = await i_openConfirmation(t, 'analyze');","  // 关闭面板 → 切英文 → 重开（面板盖住顶栏，语言切换须先关闭；沿用既有语言切换口径）","  await f.page.locator('#confirmPanelCancel').click();","  await expect(f.page.locator('#confirmForm'), '关闭后面板表单应隐藏').toBeHidden();","  await f.page.locator('#btnLang').click();","  await expect(f.page.locator('html'), '切换后界面语言应为英文').toHaveAttribute('lang', 'en');","  await f.page.locator(\u0060[data-confirm-card=\"${i_CONFIRM_ID}\"]\u0060).locator('[data-confirm-panel]').click();","  await expect(f.page.locator('#confirmForm'), '重新打开后应显示确认面板').toBeVisible();","","  const layout = await f_footLayout(f.page);","  f_assertFootTidy(layout, f_TEXTS_EN, '英文界面 1440px');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// BUG-20261204-008 「待人工确认分析」弹窗按钮区布局需要优化，按钮文字适当小一点。"},{"k":"add","t":"// 现状（修复前）：分析确认面板尾区 .modal-foot 一行挤 6 个标准 .btn（13px 字号 + 7px/14px 内距），"},{"k":"add","t":"// 面板内容区约 528px 放不下，flex 无 wrap 且按钮文字无 nowrap——按钮被压缩后文字在按钮内折成"},{"k":"add","t":"// 多行（截图现象）。修复后预期：每个按钮文字单行不折行、按钮区不横向溢出；宽度不足时整颗按钮"},{"k":"add","t":"// 换行排列；按钮字号小于站点通用 .btn 基线；中英文界面同样成立。"},{"k":"add","t":"// 黑盒口径：lite 装配开真实页面，播种一条分析挂起（confirms-util 种子），只读测量布局与字号，"},{"k":"add","t":"// 不检查源码、不 Mock 业务；六个按钮的行为语义由 confirms.test.mjs 与 confirm-answer-file 系列"},{"k":"add","t":"// 既有用例守护，本单只登记布局与字号的新行为红灯。"},{"k":"add","t":"// 断言约定：本单新行为的判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import { i_openConfirmation } from '../../lib/confirms-util.mjs';"},{"k":"add","t":"import { i_CONFIRM_ID } from '../../lib/confirm-data.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_FOOT = '#confirmFormFoot .modal-foot';"},{"k":"add","t":"// 英文界面下六个按钮的文案（i18n.js 既有键，id 不随语言变化）。"},{"k":"add","t":"const f_TEXTS_EN = ['Copy questions and background', 'Load answers', 'Close', 'Keep suspended', 'Save draft', 'Confirm & continue'];"},{"k":"add","t":""},{"k":"add","t":"// 私有：读分析确认面板尾区按钮区的布局事实（真实页面测量）。"},{"k":"add","t":"// lines 用 Range 行盒数量判断按钮文字是否在按钮内折行；baselinePx 取站点通用 .btn（顶栏语言按钮）"},{"k":"add","t":"// 的当前字号作为「适当小一点」的比较基线。"},{"k":"add","t":"async function f_footLayout(page) {"},{"k":"add","t":"  return page.locator(f_FOOT).evaluate((foot) => {"},{"k":"add","t":"    const btns = [...foot.querySelectorAll('button')];"},{"k":"add","t":"    const range = document.createRange();"},{"k":"add","t":"    const lineCount = (b) => {"},{"k":"add","t":"      range.selectNodeContents(b);"},{"k":"add","t":"      return range.getClientRects().length;"},{"k":"add","t":"    };"},{"k":"add","t":"    const panelBody = document.querySelector('#confirmPanel .side-panel-body');"},{"k":"add","t":"    return {"},{"k":"add","t":"      count: btns.length,"},{"k":"add","t":"      texts: btns.map((b) => b.textContent.trim()),"},{"k":"add","t":"      lines: btns.map(lineCount),"},{"k":"add","t":"      fontSizes: btns.map((b) => parseFloat(getComputedStyle(b).fontSize)),"},{"k":"add","t":"      baselinePx: parseFloat(getComputedStyle(document.querySelector('#btnLang')).fontSize),"},{"k":"add","t":"      footOverflow: foot.scrollWidth - foot.clientWidth,"},{"k":"add","t":"      panelOverflow: panelBody ? panelBody.scrollWidth - panelBody.clientWidth : 0,"},{"k":"add","t":"      primaryRightmost: btns.length > 0 && btns[btns.length - 1].classList.contains('primary'),"},{"k":"add","t":"      rows: new Set(btns.map((b) => Math.round(b.getBoundingClientRect().top))).size,"},{"k":"add","t":"    };"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：断言「按钮区布局规整」的公共不变量（EXPECT-01 / EXPECT-02 / EXPECT-03 共用口径）。"},{"k":"add","t":"// 六个按钮齐全、文案与顺序不变、主按钮仍居末位是修复不得回退的基线；文字单行、无横向溢出、"},{"k":"add","t":"// 字号小于通用基线是本单新行为（修复前红灯）。"},{"k":"add","t":"function f_assertFootTidy(layout, texts, label) {"},{"k":"add","t":"  assert.equal(layout.count, 6, \u0060${label}：按钮区应有 6 个按钮（实际 ${layout.count} 个）\u0060);"},{"k":"add","t":"  assert.deepEqual(layout.texts, texts, \u0060${label}：按钮文案与顺序应保持既有不变\u0060);"},{"k":"add","t":"  assert.equal(layout.primaryRightmost, true, \u0060${label}：主按钮「确认并继续」应仍是末位 primary\u0060);"},{"k":"add","t":"  assert.ok(layout.footOverflow <= 1, \u0060${label}：按钮区不应横向溢出（超出 ${layout.footOverflow}px）\u0060);"},{"k":"add","t":"  assert.ok(layout.panelOverflow <= 1, \u0060${label}：面板内容区不应出现横向滚动（超出 ${layout.panelOverflow}px）\u0060);"},{"k":"add","t":"  const wrapped = layout.lines"},{"k":"add","t":"    .map((n, i) => ({ n, text: layout.texts[i] }))"},{"k":"add","t":"    .filter((x) => x.n !== 1)"},{"k":"add","t":"    .map((x) => \u0060「${x.text}」${x.n} 行\u0060)"},{"k":"add","t":"    .join('、');"},{"k":"add","t":"  assert.deepEqual(layout.lines, layout.lines.map(() => 1), \u0060${label}：每个按钮文字都应单行显示，不出现按钮内折行（${wrapped}）\u0060);"},{"k":"add","t":"  const tooBig = layout.fontSizes"},{"k":"add","t":"    .map((px, i) => ({ px, text: layout.texts[i] }))"},{"k":"add","t":"    .filter((x) => x.px >= layout.baselinePx)"},{"k":"add","t":"    .map((x) => \u0060「${x.text}」${x.px}px\u0060)"},{"k":"add","t":"    .join('、');"},{"k":"add","t":"  assert.ok("},{"k":"add","t":"    layout.fontSizes.every((px) => px < layout.baselinePx),"},{"k":"add","t":"    \u0060${label}：按钮字号应小于通用 .btn 基线 ${layout.baselinePx}px（按要求适当小一点），未达标：${tooBig}\u0060,"},{"k":"add","t":"  );"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-01 桌面宽度（1440px）下分析确认按钮区每颗按钮文字单行、字号小于通用基线（EXPECT-01）。"},{"k":"add","t":" * 输入：【界面】播种一条分析挂起，默认视口打开「待人工确认分析」面板，测量尾区按钮区布局与字号。"},{"k":"add","t":" * 预期：六个按钮文字全部单行、按钮区与面板无横向溢出；按钮字号小于站点通用 .btn 基线；"},{"k":"add","t":" * 按钮数量、文案顺序与主按钮位置不变。"},{"k":"add","t":" * 单号：BUG-20261204-008。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-01 桌面宽度下按钮文字单行且字号小于通用基线', async function testAnalysisFootButtonsSingleLineAndSmallerAtDesktop(t) {"},{"k":"add","t":"  const f = await i_openConfirmation(t, 'analyze');"},{"k":"add","t":"  const foot = f.page.locator(f_FOOT);"},{"k":"add","t":"  await expect(foot, '分析确认面板尾区按钮区应可见').toBeVisible();"},{"k":"add","t":"  const layout = await f_footLayout(f.page);"},{"k":"add","t":"  f_assertFootTidy(layout, ['复制问题与背景', '加载答案', '关闭', '保持挂起', '保存草稿', '确认并继续'], '1440px 桌面宽度');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-02 窄窗口（480px，面板 100vw）下同样成立（EXPECT-02）。"},{"k":"add","t":" * 输入：【界面】视口 480×900 打开分析确认面板，测量同一按钮区。"},{"k":"add","t":" * 预期：与 SC-01 相同的不变量成立；可用宽度不足时允许整颗按钮换行排列（行数不限），"},{"k":"add","t":" * 但每个按钮文字仍单行、无横向溢出、字号仍小于通用基线。"},{"k":"add","t":" * 单号：BUG-20261204-008。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-02 窄窗口下按钮文字仍单行且无横向溢出', async function testAnalysisFootButtonsSingleLineAndSmallerAtNarrowViewport(t) {"},{"k":"add","t":"  const f = await i_openConfirmation(t, 'analyze', { viewport: { width: 480, height: 900 } });"},{"k":"add","t":"  const foot = f.page.locator(f_FOOT);"},{"k":"add","t":"  await expect(foot, '窄窗口下分析确认面板尾区按钮区应可见').toBeVisible();"},{"k":"add","t":"  const layout = await f_footLayout(f.page);"},{"k":"add","t":"  f_assertFootTidy(layout, ['复制问题与背景', '加载答案', '关闭', '保持挂起', '保存草稿', '确认并继续'], '480px 窄窗口');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-03 英文界面下同样成立（EXPECT-03，中英文同步）。"},{"k":"add","t":" * 输入：【界面】打开面板后关闭，顶栏切英文，重新打开分析确认面板测量按钮区。"},{"k":"add","t":" * 预期：英文文案的六个按钮（更长文字）同样文字单行、无横向溢出、字号小于通用基线；"},{"k":"add","t":" * 文案与顺序对应既有 i18n 键、主按钮仍居末位。"},{"k":"add","t":" * 单号：BUG-20261204-008。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-03 英文界面下按钮文字仍单行且字号小于通用基线', async function testAnalysisFootButtonsSingleLineAndSmallerInEnglish(t) {"},{"k":"add","t":"  const f = await i_openConfirmation(t, 'analyze');"},{"k":"add","t":"  // 关闭面板 → 切英文 → 重开（面板盖住顶栏，语言切换须先关闭；沿用既有语言切换口径）"},{"k":"add","t":"  await f.page.locator('#confirmPanelCancel').click();"},{"k":"add","t":"  await expect(f.page.locator('#confirmForm'), '关闭后面板表单应隐藏').toBeHidden();"},{"k":"add","t":"  await f.page.locator('#btnLang').click();"},{"k":"add","t":"  await expect(f.page.locator('html'), '切换后界面语言应为英文').toHaveAttribute('lang', 'en');"},{"k":"add","t":"  await f.page.locator(\u0060[data-confirm-card=\"${i_CONFIRM_ID}\"]\u0060).locator('[data-confirm-panel]').click();"},{"k":"add","t":"  await expect(f.page.locator('#confirmForm'), '重新打开后应显示确认面板').toBeVisible();"},{"k":"add","t":""},{"k":"add","t":"  const layout = await f_footLayout(f.page);"},{"k":"add","t":"  f_assertFootTidy(layout, f_TEXTS_EN, '英文界面 1440px');"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"66a8154","subject":"fix: 待人工确认分析弹窗的按钮布局需要优化，按钮文字可以适当小一点 BUG-20261204-008","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261204-008/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261204-008/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":3,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
