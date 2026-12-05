@@ -35,8 +35,17 @@ ok 5 - SC-05 纵排控件同轴对齐且筛选栏无横向溢出
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-05T23:09:48.018Z · /Users/adichou/Documents/src/agent-team-board · 6c43e340961f80ad261999e88b7b36717fd68e72 · `node --test --test-name-pattern ^(?:SC-01 三组操作按钮迁入左下角筛选栏并按序纵排|SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方|SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变|SC-04 批量动作按钮出现在全选上方并按档正确|SC-05 纵排控件同轴对齐且筛选栏无横向溢出)$ scripts/tests/ui/requirements/rail-actions-req-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 三组操作按钮迁入左下角筛选栏并按序纵排
+ok 2 - SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方
+ok 3 - SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变
+ok 4 - SC-04 批量动作按钮出现在全选上方并按档正确
+ok 5 - SC-05 纵排控件同轴对齐且筛选栏无横向溢出
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-006/1796512117558-6bf32a1c`。
