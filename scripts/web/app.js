@@ -1698,7 +1698,14 @@ function f_syncAcceptance() {
     check.checked = a.selected.has(check.dataset.selectId);
     check.disabled = busy;
   }
-  for (const button of document.querySelectorAll('[data-accept-id], [data-act="accepted"]')) button.disabled = a.pending;
+  // REQ-20261204-005：详情抽屉「退回已接受（交回分析）」按钮同属 [data-act="accepted"]，
+  // 但它的禁用还受待人工决策约束（渲染时按 holding 写入 disabled 与 tooltip）——同步改为
+  // 「批量 pending ∨ 决策禁用」，不让批量接受 pending 覆写决策禁用态。
+  const drawerIt = state.drawer.item;
+  const returnAcceptedHoldDisabled = !!(drawerIt && drawerIt.hold && drawerIt.hold.state === 'holding');
+  for (const button of document.querySelectorAll('[data-accept-id], [data-act="accepted"]')) {
+    button.disabled = a.pending || (button.dataset.returnAccepted != null && returnAcceptedHoldDisabled);
+  }
 }
 
 const editSide = {};
@@ -2612,8 +2619,15 @@ function f_drawerActionsButtonHtml(it) {
       return `<button class="btn warn" data-act="accepted" data-label="移出计划（退回已接受）">↩ 移出计划</button>`;
     case 'in-progress': {
       const holding = im.holding;
+      // REQ-20261204-005：待测试条目（开发中且已上报）追加「退回已接受（交回分析）」，与
+      // 「退回已计划」同样式（warn）并列在其右侧；待人工决策中两个「↩」按钮同禁用 + tooltip。
+      // 开发中未上报条目不渲染新按钮（SPEC-08 护栏：维持确认完成 / 退回已计划两按钮）。
+      const returnToAccepted = im.testFlag
+        ? `
+        <button class="btn warn" data-act="accepted" data-label="退回已接受（交回分析）" data-return-accepted="1"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已接受（交回分析）</button>`
+        : '';
       return `<button class="btn primary" data-act="done">✓ 确认完成</button>
-        <button class="btn warn" data-act="planned" data-label="退回已计划"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已计划</button>`;
+        <button class="btn warn" data-act="planned" data-label="退回已计划"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已计划</button>${returnToAccepted}`;
     }
     case 'done':
       return `<button class="btn warn" data-act="in-progress" data-label="驳回完成（退回开发）">↩ 驳回完成</button>`;

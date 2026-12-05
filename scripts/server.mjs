@@ -21,7 +21,7 @@ const { spawn, spawnSync } = liteChildProcess;
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
-import { i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
+import { i_parkWorktreeForReturnToAccepted, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 import { i_candidateItems, i_checkLoop, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
@@ -636,7 +636,9 @@ async function f_handleFsApi(req, res, u, pathname, root) {
 
 // 网页（人工）允许执行的流转（REQ-20260903-001 回退：认领即实施，网页不做对齐确认；
 // REQ-20260908-010：accepted ↔ planned 置计划/移出计划均为人工排期操作；
-// REQ-20260927-003：in-progress → planned 人工退回已计划——活跃 hold 由 core.setStatus 拦截）
+// REQ-20260927-003：in-progress → planned 人工退回已计划——活跃 hold 由 core.setStatus 拦截；
+// REQ-20261204-005：in-progress → accepted 待测试直退已接受（交回分析）——未上报的开发中
+// 条目由 core.setStatus 拦截，白名单只看 from/to）
 function f_boardTransitionAllowed(from, to) {
   if (from === 'submitted' && to === 'accepted') return true;
   // BUG-20261128-004：重复「移入已计划」幂等放行——setStatus 对同状态直接返回 changed:false，
@@ -647,6 +649,7 @@ function f_boardTransitionAllowed(from, to) {
   if (from === 'accepted' && to === 'submitted') return true; // 人工驳回接受（REQ-20260907-011）
   if (from === 'in-progress' && to === 'done') return true;
   if (from === 'in-progress' && to === 'planned') return true; // 人工退回已计划（REQ-20260927-003）
+  if (from === 'in-progress' && to === 'accepted') return true; // 待测试直退已接受（REQ-20261204-005，仅已上报条目）
   if (from === 'done' && to === 'in-progress') return true; // 人工驳回完成
   return false;
 }
@@ -3641,6 +3644,16 @@ async function f_handleApi(req, res, u, pathname) {
         // REQ-20260911-007：确认完成遇待人工决策未答项拦截；force=true 仅为前端「二次确认」放行口径
         force: body.force === true,
       });
+      // REQ-20261204-005：待测试直退已接受（开发中 → 已接受，人工退回、交回分析）——流转成功后
+      // 对有工作区记录的条目随退回停放（与 CLI status / atb return-analysis 共用通道），无工作区
+      // 跳过；停放失败不阻断已完成的退回（工作区目录与改动原样保留，失败原因落服务端日志）。
+      if (current.status === 'in-progress' && body.to === 'accepted') {
+        try {
+          i_parkWorktreeForReturnToAccepted({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id });
+        } catch (error) {
+          console.error(`退回已接受停放工作区失败（不阻断流转）：${error.message}`);
+        }
+      }
       return f_sendJson(res, 200, st);
     }
 

@@ -568,6 +568,9 @@ const EN = {
   // REQ-20260927-003 退回已计划（详情页开发中条目回退按钮 + data-label + 禁用 tooltip）
   '↩ 退回已计划': '↩ Back to planned',
   '退回已计划': 'Back to planned',
+  // REQ-20261204-005 待测试直退已接受（详情页待测试条目新按钮 + data-label；禁用 tooltip 沿用上行既有词条）
+  '↩ 退回已接受（交回分析）': '↩ Back to accepted (return for analysis)',
+  '退回已接受（交回分析）': 'Back to accepted (return for analysis)',
   '待人工决策中，请在『待人工确认』补齐决策后复工': 'Awaiting human decisions: answer them under "Pending human decisions" and resume',
   '✕ 关闭': '✕ Close',
   '➤ 移入计划': '➤ Add to plan',
@@ -2638,6 +2641,8 @@ const EN_DYNAMIC = {
   '✓ ◇ 已移出计划': '✓ $1 removed from plan',
   // REQ-20260927-003 退回已计划成功 toast（in-progress → planned，drawerAction 免确认流转）
   '✓ ◇ 已退回已计划': '✓ $1 reverted to planned',
+  // REQ-20261204-005 待测试直退已接受成功 toast（in-progress → accepted，drawerAction 免确认流转）
+  '✓ ◇ 已退回已接受（交回分析）': '✓ $1 returned to accepted (sent back for analysis)',
   '✓ ◇ 已驳回完成（退回开发）': '✓ $1 rejected completion (back to development)',
   '✓ ◇ 已驳回接受（退回待接受）': '✓ $1 rejected acceptance (back to pending)',
   '✓ ◇ 标题与描述已更新': '✓ $1 title & description updated',

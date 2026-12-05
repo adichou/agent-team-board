@@ -83,13 +83,15 @@ export const i_STATES = ['submitted', 'accepted', 'planned', 'pending-alignment'
 // 状态机（REQ-20260903-001 回退单阶段）：单向主干；人工回退边：
 // done → in-progress（驳回完成）、accepted → submitted（驳回接受，REQ-20260907-011）、
 // planned → accepted（移出计划，REQ-20260908-010）、
-// in-progress → planned（退回已计划/撤单重排，REQ-20260927-003）。
+// in-progress → planned（退回已计划/撤单重排，REQ-20260927-003）、
+// in-progress → accepted（待测试直退已接受/交回分析，REQ-20261204-005——仅限已上报条目，
+// 未上报的开发中条目由 setStatus 内防呆拒绝）。
 const f_TRANSITIONS = {
   submitted: ['accepted'],
   accepted: ['planned', 'in-progress', 'submitted'], // planned = 人工置计划（REQ-20260908-010）；submitted = 人工驳回接受
   planned: ['in-progress', 'accepted'], // in-progress = claim 认领即实施；accepted = 人工移出计划
   'pending-alignment': ['in-progress'], // 存量兼容：旧待对齐条目人工放行
-  'in-progress': ['done', 'planned'], // done = 人工确认完成；planned = 人工退回已计划（REQ-20260927-003）
+  'in-progress': ['done', 'planned', 'accepted'], // done = 人工确认完成；planned = 人工退回已计划（REQ-20260927-003）；accepted = 待测试直退已接受（REQ-20261204-005，仅已上报条目）
   done: ['in-progress'],
 };
 // accepted / planned / done 仅限人工执行；Agent 侧由 hooks/state-guard.mjs 在 PreToolUse 确定性拦截。
@@ -784,7 +786,7 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
   if (!allowed.includes(to)) {
     throw new i_AtbError(
       `非法流转：${st.status} → ${to}。` +
-      `合法路径 submitted → accepted → planned → in-progress → done；人工可回退：done → in-progress、accepted → submitted、planned → accepted（移出计划）、in-progress → planned（退回已计划）。` +
+      `合法路径 submitted → accepted → planned → in-progress → done；人工可回退：done → in-progress、accepted → submitted、planned → accepted（移出计划）、in-progress → planned（退回已计划）、in-progress → accepted（待测试直退已接受，REQ-20261204-005）。` +
       `其中 accepted / planned / done 只能由人工在 Status Board 或终端执行。`
     );
   }
@@ -817,16 +819,28 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
       i_renderDecisionsDoc(dataDir, id, st.title);
     }
   }
+  // REQ-20261204-005 待测试直退已接受（SPEC-08）：只有已上报（待测试）的开发中条目才能人工
+  // 直退已接受——未上报条目仍在开发，应走「退回已计划」撤单重排，或由认领会话执行
+  // atb return-analysis 交回分析。防呆顺序：先「未上报」拒绝，再 hold / 分析确认拒绝，
+  // 保证错误文案可区分。
+  if (st.status === 'in-progress' && to === 'accepted' && !st.agentCompletedAt) {
+    throw new i_AtbError(
+      `${id} 仍在开发中未上报，不能直接退回已接受：` +
+      `请走「退回已计划」（atb status ${id} planned）撤单重排，或由认领会话执行 atb return-analysis ${id} --reason 交回分析`
+    );
+  }
   // REQ-20260927-003 退回已计划防呆：有活跃 hold（待人工决策未闭环）的开发中单不得借新边
   // 绕过决策闭环——请在「待人工确认」补齐决策并复工（复工即回已计划），或作废声明后退回；
   // 不提供 force 越过（复工语义即回已计划，退回无增益；默认口径）。
-  if (st.status === 'in-progress' && to === 'planned') {
+  // REQ-20261204-005：待测试直退已接受（SPEC-05）同口径拦截（复工后可再退回已接受）。
+  if (st.status === 'in-progress' && (to === 'planned' || to === 'accepted')) {
     const hold = i_activeHoldOf(dataDir, id);
     if (hold) {
       const n = i_unansweredCount(hold);
+      const resumeHint = to === 'accepted' ? '（复工即回已计划，再退回已接受）' : '（复工即回已计划）';
       throw new i_AtbError(
         `${id} 待人工决策中（${n} 项未答，${hold.declaredBy || 'worker'} 声明）：` +
-        '请先在 Status Board「待人工确认」补齐决策并复工（复工即回已计划），或作废声明后再退回；不得借退回绕过决策闭环'
+        `请先在 Status Board「待人工确认」补齐决策并复工${resumeHint}，或作废声明后再退回；不得借退回绕过决策闭环`
       );
     }
   }
@@ -850,11 +864,25 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
       i_closeAnalysisConfirmOnPlan(dataDir, id, { by: by || i_actor() });
     }
   }
+  // REQ-20261204-005 待测试直退已接受防呆（SPEC-06，CLI 与看板双侧同口径）：条目带「待人工
+  // 确认」（未作答）的分析记录时拒绝退回——先作答确认或作废该记录（与进入已计划同口径）；
+  // 拦截在状态落盘之前，被拒绝时条目状态、上报标记与确认记录零附带变化。
+  if (st.status === 'in-progress' && to === 'accepted') {
+    const confirmRec = i_confirmOf(dataDir, id);
+    if (confirmRec && confirmRec.kind === 'analyze' && confirmRec.state === 'waiting') {
+      throw new i_AtbError(
+        `${id} 有未作答的分析确认记录（待人工确认分析）：` +
+        '请先在 Status Board「待人工确认」作答并确认继续，或作废该记录，再退回已接受'
+      );
+    }
+  }
   // BUG-20261128-006 退回已计划时作废该条目的「待人工确认提交」挂起：记录转 cancelled（原因与
   // 失败原文保留）、项目实施占用上属于它的提交挂起标记一并解除。放在任何状态落盘之前——作废
   // 落账失败则抛错、退回整体不生效。名下没有等待中的提交挂起时什么都不做（护栏：既有行为不变）。
+  // REQ-20261204-005：待测试直退已接受（SPEC-07）同口径作废，避免条目离开开发后还挂着无人
+  // 处理的提交确认。
   let cancelledConfirm = null;
-  if (st.status === 'in-progress' && to === 'planned') {
+  if (st.status === 'in-progress' && (to === 'planned' || to === 'accepted')) {
     cancelledConfirm = f_cancelCommitConfirmOnReturn(dataDir, id, by || i_actor());
   }
   const from = st.status;
@@ -897,6 +925,19 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
     i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
     f_releaseImplLockForManual(dataDir, id);
     note = note || '人工退回已计划，撤单重排';
+  }
+  if (from === 'in-progress' && to === 'accepted') {
+    // 人工退回已接受、交回分析（REQ-20261204-005）：待测试条目一步退回重新分析——清理口径
+    // 与退回已计划一致（清空认领、删除认领锁、释放手工实施占用，幂等），另清除上报标记与
+    // 上次上报摘要（agentCompletedAt / lastReport，与系统按测试结果退回通路同口径）；
+    // 「进入已接受」钩子随后统一置完善状态未完善并带再接受标记（SPEC-02）。
+    // 工作区停放由调用方在流转成功后完成（CLI / 看板服务端共用通道，见 worktree 层）。
+    st.owner = null;
+    st.agentCompletedAt = null;
+    st.lastReport = null;
+    i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
+    f_releaseImplLockForManual(dataDir, id);
+    note = note || '人工退回已接受，交回分析';
   }
   if (from === 'done' && to === 'in-progress') {
     // 人工驳回：清空认领与完成标记，删除认领锁，允许 Agent 重新 claim；

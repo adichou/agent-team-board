@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_returnItemToAnalysis, i_setStatus } from './lib/core.mjs';
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
-import { i_parkWorktree, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
+import { i_parkWorktree, i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
 // REQ-20260908-024 AI 测试 loop（第三套实时 loop）：Agent 以 QA 身份给待测试条目只补用例
 import { i_abortTestLoop, i_checkTestLoop, i_finishTestRun, i_nextTestItemLoop, i_releaseTestRun, i_specifiedTestItemHold, i_testLoopPrompt } from './lib/test-store.mjs';
@@ -513,7 +513,21 @@ async function f_main() {
       // REQ-20260911-007：--force 越过待人工决策未答项的确认完成拦截（仅人工终端；Agent 被 state-guard 拦）
       force: opts.force === true,
     });
-    if (changed) f_printStatusLine(st);
+    if (changed) {
+      f_printStatusLine(st);
+      // REQ-20261204-005：待测试直退已接受（开发中 → 已接受，人工退回、交回分析）——流转成功后
+      // 对有工作区记录的条目随退回停放（与 atb return-analysis 同一停放通道），无工作区跳过；
+      // 停放失败不阻断已完成的退回（工作区目录与改动原样保留，如实提示）。
+      const lastEdge = (st.history || [])[(st.history || []).length - 1];
+      if (to === 'accepted' && lastEdge && lastEdge.from === 'in-progress') {
+        const park = i_parkWorktreeForReturnToAccepted({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id });
+        if (!park.skipped) {
+          console.log(park.ok
+            ? `  工作区已停放：书签 ${park.bookmark}，目录保留待重新分析`
+            : `  ⚠ 书签未建立：${park.error || '未知原因'}（工作区目录与改动原样保留，处理 Git 问题后下次停放或收口会再试）`);
+        }
+      }
+    }
     else console.log(`= ${id} 已处于 ${to}，无变化`);
     if (jsonOut) console.log(JSON.stringify(st, null, 2));
     return;

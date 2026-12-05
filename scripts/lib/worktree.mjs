@@ -513,6 +513,16 @@ export function i_parkWorktree({ dataDir, projectRoot, itemId, reason }) {
   return { ok: parked, bookmark: parked ? bookmark : (rec.bookmark || bookmark), error };
 }
 
+// 内部：包内协作——REQ-20261204-005 待测试条目人工直退已接受（交回分析）的工作区停放，
+// CLI status 命令与看板服务端共用（避免两处漂移）：条目有工作区记录时按「交回分析：人工
+// 退回已接受」原因停放（与 atb return-analysis 同一停放通道 i_parkWorktree）；没有工作区
+// 记录时整体跳过（返回 skipped，不新建工作区记录、无残留）。与 i_parkWorktree 同契约：
+// 永不抛错，停放失败返回 ok:false 与原因，由调用方如实提示、不阻断已完成的退回流转。
+export function i_parkWorktreeForReturnToAccepted({ dataDir, projectRoot, itemId }) {
+  if (!i_readWorktree(dataDir, itemId)) return { skipped: true };
+  return i_parkWorktree({ dataDir, projectRoot, itemId, reason: '交回分析：人工退回已接受' });
+}
+
 // ---------- 上报前现场收编（REQ-20261128-001 SPEC-02） ----------
 
 // 内部：包内协作——上报同步前把工作区里的未提交改动（含未跟踪、不含被忽略文件）按停放

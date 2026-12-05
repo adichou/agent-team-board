@@ -814,10 +814,19 @@ function f_createItemInteractionActions(components) {
     label = label || window.ATBActions.items.ACTION_LABEL[to] || to;
     try {
       if (to === 'accepted') {
-        // accepted 目标有两种来源：待接受「接受」走批量接受；已计划「移出计划」走批量移入（REQ-20260910-011）
-        // REQ-20260910-011：批量函数本身已免确认；single 让成功 toast 附「撤销」按钮
+        // accepted 目标有三种来源：待接受「接受」走批量接受；已计划「移出计划」走批量移入
+        //（REQ-20260910-011）；待测试（开发中已上报）「退回已接受（交回分析）」走直接流转
+        //（REQ-20261204-005）——免确认点击即流转（与「退回已计划」同形态），成功 toast 首版
+        // 不附撤销（撤销需恢复上报标记与实施占用，语义复杂，口径同退回已计划）；未上报的
+        // 开发中条目不会走到这里（按钮不渲染），服务端仍按状态机防呆兜底拒绝。
         const cur = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
         if (cur && cur.status === 'planned') return await removeFromPlan([id], { single: true });
+        if (cur && cur.status === 'in-progress') {
+          await f_postTransition(id, to);
+          toast(`✓ ${id} 已${label}`);
+          await refreshAfterTransition();
+          return;
+        }
         return await f_acceptItems([id], { single: true });
       }
       if (to === 'done') {
