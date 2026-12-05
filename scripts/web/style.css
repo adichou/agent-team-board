@@ -364,6 +364,72 @@ code {
   border-radius: 10px;
 }
 
+/* ---------- REQ-20261204-006：筛选栏内迁入的三组操作按钮 ----------
+   列表头工具栏的「批量动作组 → 全选 / 全不选 → AI 快捷入口」迁入 #filterBar、贴排序按钮
+   自上而下纵排（DOM 顺序即视觉顺序，见 index.html）；栏内容区宽恰为 44px（64px 栏宽
+   - 左右各 10px padding），迁入控件与排序按钮同宽同轴，不越界不横向溢出；
+   文字按钮沿用上方档位 chips 的竖排形态（writing-mode: vertical-rl）与 8px 间距节奏，
+   语义配色（primary / warn / 弱化计数）与悬浮说明全部不变 */
+
+/* 全选 / 全不选：与排序按钮同宽的小方格（保持 .btn.quiet 配色与 13px 内联 SVG 图标，
+   盒规格沿用原列表头 .btn.icon-act 的 13px 基准、居中口径） */
+.filter-bar .btn.icon-act {
+  flex: none;
+  width: 44px;
+  height: 32px;
+  padding: 3px 5px;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 批量动作组：栏内改为纵排（已选数量在上、动作按钮往下），整组随栏 stretch 与排序同轴 */
+.filter-bar .sel-group {
+  flex: none;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+/* 已选数量：竖排文字（汉字直立、数字跟随），弱化呈现不抢动作按钮焦点 */
+.filter-bar .sel-count {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  white-space: nowrap;
+  align-self: center;
+}
+/* 批量按钮：档位 chips 同款竖排形态（primary / warn 语义配色不变，字号对齐 chips 12.5px） */
+.filter-bar .sel-group .btn {
+  flex: none;
+  width: 44px;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 76px;
+  padding: 10px 5px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+/* AI 快捷入口：档位 chips 同款竖排形态，是排序按钮之前的最后一个可见控件（紧贴其正上方）；
+   原 id 规则的 margin-left:auto 随横向工具栏退役，栏内恒与排序同轴 */
+.filter-bar #laneQuickEntry {
+  flex: none;
+  width: 44px;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 76px;
+  padding: 10px 5px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
 /* ---------- 按钮 ---------- */
 .btn {
   appearance: none;
@@ -442,10 +508,9 @@ code {
   border-radius: 12px;
   padding: 10px 12px 12px;
 }
-/* REQ-20260910-008：列表头单行工具栏（REQ-20260909-002 合并、BUG-20260909-009 固定两行后取消第二行）——
-   左起：全选、全不选（REQ-20260910-026 起图标按钮，BUG-20260910-019 起内联 SVG）、批量动作组与档位快捷入口（同一行的一组，
-   空间足够时整组靠右）；普通「N 个条目」已移除（分类标签展示各档数量），#reqCount 仅承载已完成截断
-   与搜索命中提示；宽度不足按组整体换行兜底，不产生横向滚动、不裁切；三个不可选择档无选择控件、无空占位 */
+/* REQ-20260910-008：列表头工具栏——REQ-20261204-006 起「全选 / 全不选 + 批量动作组 + 档位快捷入口」
+   整组迁入左缘筛选栏 #filterBar（不留双入口），本行只剩 #reqCount 条件提示（已完成默认截断
+   与搜索命中提示，无提示时隐藏） */
 .req-caption {
   display: flex;
   align-items: center;
@@ -456,29 +521,6 @@ code {
   flex: none;
 }
 .req-caption #reqCount { flex: none; }
-/* REQ-20260910-026：全选 / 全不选图标按钮——去文字仅留图标，等宽小方格（沿用
-   BUG-20260910-007 行内 .btn.icon-act 图标口径），动作语义由 aria-label 与 title 悬浮提示承载。
-   BUG-20260910-019：图标由 U+2611 / U+2610 投票框字形改为自绘内联 SVG（带勾方框 / 空方框，等线宽
-   描边、stroke=currentColor 随 .btn.quiet 色与 hover 变色、深浅主题自适应），13×13 固定尺寸对齐行内
-   13px 字形图标（✓ / ✎ / ⧉）视觉重量，不随系统字体回退漂移——inline-flex 居中承载 SVG 于 26×24 盒内；
-   BUG-20260910-017 时期为字形近满 em 见方而单独降字号的 icon-check 修补规则随字形一并移除。
-   盒规格（26×24 定宽等高、13px 基准、居中）与行内 .req-row .row-acts .btn.icon-act 口径保持一致 */
-.req-caption .btn.icon-act { padding: 3px 5px; font-size: 13px; line-height: 1; min-width: 26px; min-height: 24px; text-align: center; display: inline-flex; align-items: center; justify-content: center; }
-/* REQ-20260910-026：批量动作组与档位快捷入口绑定为同一行的一组——#captionActions 整组靠右，
-   内部 nowrap 恒不拆散到两行；宽度不足时整组在 .req-caption 内换行兜底（组内由 .sel-group
-   自身 wrap 承接压缩），不产生横向滚动与裁切 */
-.caption-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 8px;
-  margin-left: auto;
-  flex: none;
-}
-/* REQ-20260910-008：档位快捷入口空间足够时靠右；REQ-20260910-026 起与批量动作组同入
-   #captionActions（整组靠右由容器 margin-left:auto 承载，内容宽容器内本规则无富余空间可分配，
-   保留作兜底），flex:none 保证不被压缩 */
-#laneQuickEntry { margin-left: auto; flex: none; }
 .sel-group {
   display: flex;
   align-items: center;
