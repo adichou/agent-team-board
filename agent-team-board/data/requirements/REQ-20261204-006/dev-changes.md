@@ -1,0 +1,366 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：4 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：5（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 8e959f7 test: 需求抽屉栏按钮布局优化 REQ-20261204-006
+  - `scripts/tests/ui/requirements/rail-actions-req-20261204-006.test.mjs`（新增文件）：新增用例「SC-01 三组操作按钮迁入左下角筛选栏并按序纵排」「SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方」「SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变」「SC-04 批量动作按钮出现在全选上方并按档正确」「SC-05 纵排控件同轴对齐且筛选栏无横向溢出」；行 +224 −0
+    - + // REQ-20261204-006 需求抽屉栏按钮布局优化：把列表头工具栏里的三组操作按钮迁入左下角筛选栏、
+    - + // 在排序按钮上方按固定次序纵排——自下而上为「排序 → AI 快捷入口（▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试，
+    - + // 按选中档显示正确按钮）→ 全选 / 全不选 → 选中后的批量动作按钮（接受所选 / 移入计划 / 驳回待接受 /
+    - + // 移出计划 + 已选数量）」；列表头不再保留这三组按钮（避免双入口）。
+    - + // 现状（调整前）：三组按钮全部渲染在列表头 #reqCaption 的横向工具栏里（#captionActions），
+    - + // 不在筛选栏 #filterBar 内，与排序按钮分处两角。
+    - + // 黑盒口径：lite 装配开真实页面，播种待接受 / 已接受 / 已计划 / 待测试四档条目，只读测量按钮的
+    - + // 归属容器、相对位置、文案与启停；不检查源码字符串、不 Mock 业务函数。按钮点击行为（批量流转、
+    - + // 快捷创建任务）由 requirements-batch.test.mjs、requirements-tasks.test.mjs 等既有用例守护，
+    - + // 本单只登记「迁位 + 纵排」的新行为红灯。
+    - + // 断言约定：本单新行为的判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import { i_boardData, i_item, i_openReqBoard } from '../../lib/lite-board.mjs';
+    - + import { i_lane, i_row, i_SEL } from '../../lib/req-selectors.mjs';
+    - + 
+    - + // 私有：读需求页三组操作按钮与排序按钮的布局事实（真实页面测量）。
+    - + // inRail / inCaption 用 closest 判断按钮归属容器（筛选栏 #filterBar / 列表头工具栏 #reqCaption）；
+    - + // visible 用客户端矩形判断（display:none 无矩形）；相邻断言的容差 1px 吸收取整误差。
+    - + async function f_railFacts(page) {
+    - +   return page.evaluate(() => {
+    - +     const ids = ['reqSortToggle', 'laneQuickEntry', 'selectOperable', 'selectNone', 'selGroup'];
+    - +     const bar = document.querySelector('#filterBar');
+    - +     const pick = (sel) => {
+    - +       const el = document.querySelector(sel);
+    - +       if (!el) return null;
+    - +       const rect = el.getBoundingClientRect();
+    - +       return {
+    - +         visible: el.getClientRects().length > 0,
+    - +         inRail: !!el.closest('#filterBar'),
+    - +         inCaption: !!el.closest('#reqCaption'),
+    - +         top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right,
+    - +         cx: rect.left + rect.width / 2,
+    - +         text: (el.textContent || '').trim(),
+    - +         disabled: el.disabled === true,
+    - +       };
+    - +     };
+    - +     const barRect = bar.getBoundingClientRect();
+    - +     return {
+    - +       bar: { left: barRect.left, right: barRect.right, overflowX: bar.scrollWidth - bar.clientWidth },
+    - +       parts: Object.fromEntries(ids.map((id) => [id, pick(`#${id}`)])),
+    - +       batchTexts: [...document.querySelectorAll('#selGroup button')]
+    - +         .filter((b) => b.getClientRects().length > 0)
+    - +         .map((b) => (b.textContent || '').trim()),
+    - +     };
+    - +   });
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-01 三组操作按钮（AI 快捷入口、全选 / 全不选、批量动作组）渲染在左下角筛选栏内、
+    - +  * 按用户要求纵排，列表头工具栏不再保留这三组按钮（SPEC-01）。
+    - +  * 输入：【界面】播种待接受 / 已接受 / 已计划各一条，默认「待接受」档打开需求页。
+    - +  * 预期：四个控件都在 #filterBar 内、不在 #reqCaption 内；可见控件自上而下按
+    - +  * 「全选 → 全不选 → 排序」排列（批量动作组与 AI 入口本档隐藏，位置归 SC-02 / SC-04 验证）。
+    - +  * 单号：REQ-20261204-006。
+    - +  */
+    - + test('SC-01 三组操作按钮迁入左下角筛选栏并按序纵排', async function testRailButtonsRenderInsideFilterBarInStackOrder(t) {
+    - +   const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' }), i_item(3, { status: 'planned' })];
+    - +   const f = await i_openReqBoard(t, i_boardData({ items }));
+    - +   await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();
+    - +   const facts = await f_railFacts(f.page);
+    - +   for (const id of ['laneQuickEntry', 'selectOperable', 'selectNone', 'selGroup']) {
+    - +     assert.equal(facts.parts[id].inRail, true, `#${id} 应渲染在左下角筛选栏 #filterBar 内（现状渲染在列表头工具栏）`);
+    - +     assert.equal(facts.parts[id].inCaption, false, `#${id} 不应再保留在列表头工具栏 #reqCaption 内（避免双入口）`);
+    - +   }
+    - +   assert.ok(facts.parts.selectOperable.visible, '待接受档为可勾选档，「全选」应可见');
+    - +   assert.ok(facts.parts.selectOperable.top < facts.parts.selectNone.top, '筛选栏内「全选」应排在「全不选」上方');
+    - +   assert.ok(facts.parts.selectNone.top < facts.parts.reqSortToggle.top, '选择按钮组应排在排序按钮上方（排序贴栏底）');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-02 AI 快捷入口按选中档显示正确按钮，且紧贴排序按钮正上方（SPEC-02）。
+    - +  * 输入：【界面】播种待接受 / 已接受 / 已计划 / 待测试各一条，依次切换档位观察快捷入口。
+    - +  * 预期：已接受档显示「▶ AI 分析」、已计划档显示「▶ AI 开发」、待测试档显示「▶ AI 测试」，
+    - +  * 待接受档无入口；三个档位下入口都在筛选栏内、底边紧贴排序按钮顶边（直接上方，间距 ≤14px）。
+    - +  * 单号：REQ-20261204-006。
+    - +  */
+    - + test('SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方', async function testLaneQuickEntryShowsCorrectLabelPerLaneAboveSortToggle(t) {
+    - +   const items = [
+    - +     i_item(1, { status: 'submitted' }),
+    - +     i_item(2, { status: 'accepted' }),
+    - +     i_item(3, { status: 'planned' }),
+    - +     i_item(4, { status: 'in-progress', agentCompletedAt: '2026-10-01T08:00:00.000Z' }),
+    - +   ];
+    - +   const f = await i_openReqBoard(t, i_boardData({ items }));
+    - +   await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();
+    - +   const factsOf = () => f_railFacts(f.page);
+    - +   // 待接受档：无 AI 快捷入口（既有规则保持）
+    - +   const initialFacts = await factsOf();
+    - +   assert.equal(initialFacts.parts.laneQuickEntry.visible, false, '待接受档不应显示 AI 快捷入口');
+    - +   const lanes = [
+    - +     ['accepted', '▶ AI 分析'],
+    - +     ['planned', '▶ AI 开发'],
+    - +     ['confirming', '▶ AI 测试'],
+    - +   ];
+    - +   for (const [lane, label] of lanes) {
+    - +     await i_lane(f, lane);
+    - +     await expect(f.page.locator(i_SEL.laneQuickEntry), `${lane} 档 AI 快捷入口应可见`).toBeVisible();
+    - +     const facts = await factsOf();
+    - +     assert.equal(facts.parts.laneQuickEntry.inRail, true, `${lane} 档：快捷入口应渲染在筛选栏 #filterBar 内`);
+    - +     assert.equal(facts.parts.laneQuickEntry.text, label, `${lane} 档：快捷入口文案应为「${label}」`);
+    - +     assert.equal(facts.parts.laneQuickEntry.disabled, false, `${lane} 档：有候选时快捷入口应可用`);
+    - +     assert.ok(
+    - +       facts.parts.laneQuickEntry.bottom <= facts.parts.reqSortToggle.top + 14,
+    - +       `${lane} 档：快捷入口应紧贴排序按钮正上方（底边与排序按钮顶边间距应 ≤14px，实际 ${(facts.parts.reqSortToggle.top - facts.parts.laneQuickEntry.bottom).toFixed(1)}px）`,
+    - +     );
+    - +   }
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-03 全选 / 全不选迁到 AI 快捷入口上方，既有显隐与启停规则不变（SPEC-03）。
+    - +  * 输入：【界面】播种待接受 / 已接受各一条；已接受档观察后切「已完成」档再观察。
+    - +  * 预期：已接受档两颗选择按钮在筛选栏内、可见，「全选」可用、「全不选」无勾选时禁用，
+    - +  * 且整体紧贴 AI 快捷入口上方；已完成档两颗按钮隐藏（非可勾选档）。
+    - +  * 单号：REQ-20261204-006。
+    - +  */
+    - + test('SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变', async function testSelectButtonsLiveInRailAboveQuickEntryWithLaneRules(t) {
+    - +   const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' })];
+    - +   const f = await i_openReqBoard(t, i_boardData({ items }));
+    - +   await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();
+    - +   await i_lane(f, 'accepted');
+    - +   await expect(f.page.locator(i_SEL.selectAllButton), '已接受档「全选」应可见').toBeVisible();
+    - +   const facts = await f_railFacts(f.page);
+    - +   for (const id of ['selectOperable', 'selectNone']) {
+    - +     assert.equal(facts.parts[id].inRail, true, `#${id} 应渲染在筛选栏 #filterBar 内（现状渲染在列表头工具栏）`);
+    - +     assert.equal(facts.parts[id].inCaption, false, `#${id} 不应再保留在列表头工具栏内`);
+    - +   }
+    - +   assert.equal(facts.parts.selectOperable.disabled, false, '已接受档有可勾选条目，「全选」应可用');
+    - +   assert.equal(facts.parts.selectNone.disabled, true, '尚无勾选时「全不选」应禁用（既有规则保持）');
+    - +   assert.ok(
+    - +     facts.parts.selectNone.bottom <= facts.parts.laneQuickEntry.top + 1,
+    - +     `全选 / 全不选应整体位于 AI 快捷入口上方（「全不选」底边 ${facts.parts.selectNone.bottom.toFixed(1)} 应 ≤ 入口顶边 ${facts.parts.laneQuickEntry.top.toFixed(1)}）`,
+    - +   );
+    - +   // 已完成档：非可勾选档，选择按钮整体隐藏（既有规则在新位置保持）
+    - +   await i_lane(f, 'done');
+    - +   const doneFacts = await f_railFacts(f.page);
+    - +   assert.equal(doneFacts.parts.selectOperable.visible, false, '已完成档「全选」应隐藏');
+    - +   assert.equal(doneFacts.parts.selectNone.visible, false, '已完成档「全不选」应隐藏');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-04 选中后的批量动作按钮出现在「全选」上方并按档正确（SPEC-04）。
+    - +  * 输入：【界面】播种待接受 / 已接受 / 已计划各一条，逐档勾选一条条目后观察批量动作组。
+    - +  * 预期：勾选后批量动作组在筛选栏内、整体紧贴「全选」上方；已接受档显示「已选 1 项 +
+    - +  * 移入计划 + 驳回待接受」，已计划档显示「移出计划」，待接受档显示「接受所选」；
+    - +  * 取消勾选后整组隐藏不占位。单号：REQ-20261204-006。
+    - +  */
+    - + test('SC-04 批量动作按钮出现在全选上方并按档正确', async function testBatchActionsAppearAboveSelectAllPerLane(t) {
+    - +   const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' }), i_item(3, { status: 'planned' })];
+    - +   const f = await i_openReqBoard(t, i_boardData({ items }));
+    - +   await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();
+    - +   // 已接受档：勾选后批量动作组出现且位于全选上方
+    - +   await i_lane(f, 'accepted');
+    - +   await i_row(f, items[1].id).getByRole('checkbox').check();
+    - +   await expect(f.page.locator(i_SEL.selectionBar), '勾选后批量动作组应出现').toBeVisible();
+    - +   let facts = await f_railFacts(f.page);
+    - +   assert.equal(facts.parts.selGroup.inRail, true, '批量动作组应渲染在筛选栏 #filterBar 内（现状渲染在列表头工具栏）');
+    - +   assert.equal(facts.parts.selGroup.inCaption, false, '批量动作组不应再保留在列表头工具栏内');
+    - +   assert.ok(
+    - +     facts.parts.selGroup.bottom <= facts.parts.selectOperable.top + 1,
+    - +     `批量动作组应整体位于「全选」上方（组底边 ${facts.parts.selGroup.bottom.toFixed(1)} 应 ≤ 全选顶边 ${facts.parts.selectOperable.top.toFixed(1)}）`,
+    - +   );
+    - +   assert.equal(facts.parts.selGroup.text.includes('已选 1 项'), true, '批量动作组应显示「已选 1 项」');
+    - +   assert.deepEqual(facts.batchTexts, ['移入计划', '驳回待接受'], '已接受档批量按钮应为「移入计划 / 驳回待接受」，不出其他档按钮');
+    - +   // 取消勾选：整组隐藏不占位（既有规则保持）
+    - +   await i_row(f, items[1].id).getByRole('checkbox').uncheck();
+    - +   await expect(f.page.locator(i_SEL.selectionBar), '取消勾选后批量动作组应隐藏').toBeHidden();
+    - +   // 已计划档：移出计划
+    - +   await i_lane(f, 'planned');
+    - +   await i_row(f, items[2].id).getByRole('checkbox').check();
+    - +   await expect(f.page.locator(i_SEL.selectionBar), '已计划档勾选后批量动作组应出现').toBeVisible();
+    - +   facts = await f_railFacts(f.page);
+    - +   assert.deepEqual(facts.batchTexts, ['移出计划'], '已计划档批量按钮应为「移出计划」');
+    - +   assert.ok(
+    - +     facts.parts.selGroup.bottom <= facts.parts.selectOperable.top + 1,
+    - +     '已计划档批量动作组同样应位于「全选」上方',
+    - +   );
+    - +   // 待接受档：接受所选
+    - +   await i_lane(f, 'submitted');
+    - +   await i_row(f, items[0].id).getByRole('checkbox').check();
+    - +   await expect(f.page.locator(i_SEL.selectionBar), '待接受档勾选后批量动作组应出现').toBeVisible();
+    - +   facts = await f_railFacts(f.page);
+    - +   assert.deepEqual(facts.batchTexts, ['接受所选'], '待接受档批量按钮应为「接受所选」');
+    - +   assert.ok(
+    - +     facts.parts.selGroup.bottom <= facts.parts.selectOperable.top + 1,
+    - +     '待接受档批量动作组同样应位于「全选」上方',
+    - +   );
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-05 纵排布局规整：栏内不横向溢出、各控件与排序按钮同中轴、排序按钮仍贴栏底（SPEC-05）。
+    - +  * 输入：【界面】播种待接受 / 已接受各一条，已接受档勾选一条使批量动作组、选择按钮、AI 入口
+    - +  * 同时可见。
+    - +  * 预期：筛选栏无横向溢出；五个可见控件（批量动作组、全选、全不选、AI 入口、排序）左右都不越出
+    - +  * 筛选栏边界、水平中心与排序按钮偏差 ≤3px（同一纵轴）；排序按钮仍是栏内最底部的操作控件。
+    - +  * 单号：REQ-20261204-006。
+    - +  */
+    - + test('SC-05 纵排控件同轴对齐且筛选栏无横向溢出', async function testRailControlsAlignWithSortToggleWithoutHorizontalOverflow(t) {
+    - +   const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' })];
+    - +   const f = await i_openReqBoard(t, i_boardData({ items }));
+    - +   await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();
+    - +   await i_lane(f, 'accepted');
+    - +   await i_row(f, items[1].id).getByRole('checkbox').check();
+    - +   await expect(f.page.locator(i_SEL.selectionBar), '勾选后批量动作组应出现').toBeVisible();
+    - +   const facts = await f_railFacts(f.page);
+    - +   assert.ok(facts.bar.overflowX <= 1, `筛选栏不应出现横向溢出（超出 ${facts.bar.overflowX}px）`);
+    - +   for (const id of ['selGroup', 'selectOperable', 'selectNone', 'laneQuickEntry', 'reqSortToggle']) {
+    - +     const part = facts.parts[id];
+    - +     assert.equal(part.visible, true, `#${id} 应可见（已接受档勾选态下五组控件同时在场）`);
+    - +     assert.ok(
+    - +       part.left >= facts.bar.left - 1 && part.right <= facts.bar.right + 1,
+    - +       `#${id} 不应越出筛选栏左右边界（左 ${part.left.toFixed(1)} ≥ ${facts.bar.left}，右 ${part.right.toFixed(1)} ≤ ${facts.bar.right}）`,
+    - +     );
+    - +     assert.ok(
+    - +       Math.abs(part.cx - facts.parts.reqSortToggle.cx) <= 3,
+    - +       `#${id} 应与排序按钮同中轴纵排（中心水平偏差 ${Math.abs(part.cx - facts.parts.reqSortToggle.cx).toFixed(1)}px 应 ≤3px）`,
+    - +     );
+    - +     assert.ok(
+    - +       facts.parts.reqSortToggle.bottom >= part.bottom - 1,
+    - +       `排序按钮应仍是栏内最底部的操作控件（#${id} 底边 ${part.bottom.toFixed(1)} 不应低于排序按钮底边 ${facts.parts.reqSortToggle.bottom.toFixed(1)}）`,
+    - +     );
+    - +   }
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- fb0fcb7 doc: 需求抽屉栏按钮布局优化 REQ-20261204-006
+  - `agent-team-board/data/requirements/REQ-20261204-006/README.md`（修改文件）：行 +72 −5
+    - + ## 背景
+    - + 看板「需求」页当前的界面结构（以下为页面与源码核实的现状事实，非用户转述）：
+    - + - **左缘竖排筛选栏**（`#filterBar`，宽 64px）：六个状态档位（待接受 / 已接受 / 已计划 / 开发中 / 待测试 / 已完成）自上而下竖排，栏底固定一颗排序图标按钮（`#reqSortToggle`，点击向上展开五项排序菜单）；栏内档位区高度不足时竖向滚动。
+    - + - **列表头横向工具栏**（`#reqCaption`，列表上方一行）：左侧是「全选 / 全不选」两颗图标按钮（`#selectOperable` / `#selectNone`）；右侧依次是「已选 N 项」计数与按档变化的批量操作按钮（待接受档「接受所选」、已接受档「移入计划 / 驳回待接受」、已计划档「移出计划」，勾选条目后才出现）和档位快捷入口「▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试」（同一颗按钮 `#laneQuickEntry`，随选中档切换文案与显隐）。
+    - + 
+    - + 用户的使用场景：日常在看板整理条目——切档浏览、勾选条目、批量接受 / 移入计划 / 移出计划，以及在对应档位一键发起 AI 分析 / AI 开发 / AI 测试。这些高频操作目前全部集中在列表头工具栏，与左下角的档位、排序按钮分处屏幕两个角落。
+    - + 
+    - + ## 痛点
+    - + 
+    - + 用户登记本单时明确提出当前按钮排布不符合期望，给出了目标位置（用户原话，登记描述）：
+    - + 
+    - + 1. 「AI 开发，AI 分析和 AI 测试放到左下角排序按钮上方，按照选中的抽屉栏显示正确的按钮。」
+    - + 2. 「全选和去全选按钮放到 AI 开发等按钮上方。」（「去全选」即界面现有的「全不选」）
+    - + 3. 「选中后的操作按钮（例如移出计划，接受等按钮）放到左下角全选按钮上方。」
+    - + 
+    - + 也就是说，用户希望三组高频操作按钮不再待在列表头工具栏，而是集中到左下角筛选栏内、贴着排序按钮自下而上纵排成固定次序：**排序 → AI 快捷入口 → 全选 / 全不选 → 选中后的批量操作**。现状与目标排布的差异意味着整理条目时视线和鼠标要在列表头与左下角之间往返；更细的动线动机用户未展开说明，本单直接以用户给出的目标排布为验收依据（见规格），不影响功能行为。
+    - + 
+    - + ## 规格
+    - + 
+    - + 以下编号规格在本单唯一，均可通过真实页面测量验证；每条在 test-cases.md 有对应用例。
+    - + 
+    - + ### 正常流程
+    - + 
+    - + - **SPEC-01 三组操作按钮迁入左下角筛选栏并按序纵排**：需求页的 AI 快捷入口、全选 / 全不选、选中后的批量动作组（含已选数量）全部渲染在左下角筛选栏（`#filterBar`）内、档位选择区与排序按钮之间的纵向空间里，自上而下依次为「批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序按钮」，列表头工具栏不再保留这三组按钮（不留双入口）。
+    - + - **SPEC-02 AI 快捷入口按选中档显示正确按钮**：选中「已接受」档显示「▶ AI 分析」、「已计划」档显示「▶ AI 开发」、「待测试」档显示「▶ AI 测试」，其余档（待接受 / 开发中 / 已完成）不显示入口；按钮紧贴排序按钮正上方，可用 / 禁用与悬浮说明沿用既有候选资格规则（无候选禁用并说明原因），点击行为不变（就地创建任务并复制提示词等既有交互不回退）。
+    - + - **SPEC-03 全选 / 全不选迁到 AI 快捷入口上方**：两颗选择按钮在筛选栏内上下排列、整体位于 AI 快捷入口正上方；仅待接受 / 已接受 / 已计划三个可勾选档显示（其余档隐藏），「全选」在当前档无可勾选条目时禁用、「全不选」在无勾选时禁用，点击行为（仅当前档、叠加搜索范围）与读屏名称不变。
+    - + - **SPEC-04 选中后的批量动作按钮出现在全选上方并按档正确**：勾选条目后，批量动作组（已选数量 + 操作按钮）出现在「全选」按钮正上方；待接受档显示「接受所选」、已接受档显示「移入计划」和「驳回待接受」、已计划档显示「移出计划」，不出现其他档的按钮；零勾选时整组隐藏不占位；按钮启停、忙碌文案（接受中… / 移入中… / 驳回中… / 移出中…）与批量结果反馈区行为不变。
+    - + - **SPEC-05 纵排布局规整、不横向溢出、刷新后保持**：筛选栏内迁入的控件与排序按钮同一中轴上下排列，任何控件不越出筛选栏边界、栏内不出现横向滚动；栏高不足时档位选择区滚动让位、排序按钮始终贴栏底；看板自动刷新只重写档位区，迁入按钮不随刷新重建，位置与显隐状态保持。
+    - + 
+    - + ### 异常流程
+    - + 
+    - + - **零勾选**：批量动作组整体隐藏，筛选栏不留空占位（SPEC-04；现状口径一致）。
+    - + - **非可勾选档**（开发中 / 待测试 / 已完成）：全选 / 全不选隐藏（SPEC-03）；**无快捷入口档**（待接受 / 开发中 / 已完成）：AI 快捷入口隐藏（SPEC-02）——隐藏指不渲染可见控件，不留禁用死按钮。
+    - + - **无候选**：对应档的 AI 快捷入口呈禁用态并保留既有悬浮说明（如「暂无可完善候选」「暂无已计划候选」「暂无待测试条目」），可读地说明为什么不可点（SPEC-02）。
+    - + - **批量操作忙碌中**：进行中的按钮禁用并显示忙碌文案，迁位不改变反馈与防重复点击行为（SPEC-04）。
+    - + - **看板轮询刷新**：档位区随自动刷新重写，迁入的三组按钮不在重写范围内，用户焦点与按钮状态不受轮询打扰（SPEC-05）。
+    - + 
+    - + ### 界面设计
+    - + 
+    - + 只调整按钮所在容器与排布方式，不改交互逻辑、不改文案、不新增接口：
+    - + 
+    - + - **DOM 结构**：三组按钮以静态子元素挂在 `#filterBar` 内、`#filterChips`（档位区）之后、`#reqSortToggle` 之前，DOM 顺序即纵排顺序（自上而下：批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序）；列表头 `#reqCaption` 只保留条件提示（`#reqCount`），`#captionActions` 容器随按钮迁出移除。
+    - + - **造型沿用站点既有部件**：栏内按钮与排序图标同宽（44px）、水平居中同轴；「全选 / 全不选」保持既有内联 SVG 图标（13px，勾选框 / 空框图形），读屏名称不变；AI 快捷入口与批量按钮文字采用档位 chips 同款竖排形态（`writing-mode: vertical-rl`），按钮语义配色不变（AI 入口 primary、「移入计划」primary、「接受所选」primary、「驳回待接受 / 移出计划」warn、计数为弱化文字）；间距沿用筛选栏 8px 节奏；栏宽 64px 不变，栏底 60px 内距继续为左下角悬浮搜索图标留位。
+    - + - **状态覆盖**：默认（零勾选）、勾选中、批量忙碌、无候选禁用、非可勾选 / 无入口档、栏高不足六种状态适用同一布局规则；各态的显隐、启停与悬浮说明全部沿用现状规则，迁位不引入新状态。
+    - + - **范围外**：列表头工具栏剩余的条件提示样式不调整；任务页、发布页、详情抽屉不受影响；中英文界面无新增文案（按钮文案既有键不变）。
+    - + 
+    - + ## 界面展示
+    - + 
+    - + 可交互演示见 [ui-demo.html](./ui-demo.html)（浏览器直接打开，单文件、内联 CSS/JS、无外网依赖）：对照展示「现状（三组按钮在列表头工具栏）」与「调整后（按钮纵排进左下角筛选栏）」两种布局；可切换档位观察 AI 快捷入口按选中档显示正确按钮，勾选条目观察批量动作组出现在「全选」上方、取消勾选整组收起；深浅色跟随系统并可手动切换。
+    - + 
+    - + 布局示意（调整后，左下角筛选栏自上而下）：
+    - + 
+    - + ```text
+    - + ┌ 左缘筛选栏 ┐
+    - + │ 待接受  2   │ ← 档位区（高度不足时滚动）
+    - + │ 已接受  1   │
+    - + │ 已计划  1   │
+    - + │ …          │
+    - + │ [移出计划]  │ ← 选中后的批量动作（勾选才出现，最上）
+    - + │ [全选]      │ ← 全选 / 全不选
+    - + │ [全不选]    │
+    - + │ [▶ AI 开发] │ ← AI 快捷入口（按档切换文案）
+    - + │ [⇅ 排序]    │ ← 排序按钮贴栏底
+    - + └────────────┘
+    - + ```
+    - + 
+    - + - [ ] 需求页三组操作按钮只出现在左下角筛选栏内，自上而下为「批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序」，列表头工具栏不再保留这三组按钮（SPEC-01）。
+    - + - [ ] 已接受 / 已计划 / 待测试档的 AI 快捷入口分别显示「▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试」，其余档隐藏，且入口紧贴排序按钮正上方（SPEC-02）。
+    - + - [ ] 全选 / 全不选上下排列、位于 AI 快捷入口上方，档位显隐与禁用规则同现状（SPEC-03）。
+    - + - [ ] 勾选条目后批量动作组出现在「全选」上方且按钮按档正确（接受所选 / 移入计划+驳回待接受 / 移出计划），零勾选整组隐藏（SPEC-04）。
+    - + - [ ] 迁入控件与排序按钮同中轴、无横向溢出、不越界，看板自动刷新后位置与显隐状态保持（SPEC-05）。
+    - + - [ ] 本单五条红灯用例（`scripts/tests/ui/requirements/rail-actions-req-20261204-006.test.mjs`）在实现后全部转绿。
+    - − ## 描述
+    - − 1、AI 开发，AI 分析和 AI 测试放到左下角排序按钮上方，按照选中的抽屉栏显示正确的 按钮。
+    - − 2、全选和去全选按钮放到AI 开发等按钮上方
+    - − 3、选中后的操作按钮（例如移出计划，接受等按钮）放到左下角全选按钮上方
+    - − - [ ] （待补充）
+  - `agent-team-board/data/requirements/REQ-20261204-006/design.md`（修改文件）：行 +17 −9
+    - + > 由 Agent 在 /dev 开发前补充，人可随时批注。本单是纯前端布局调整：按钮从列表头工具栏迁入左下角筛选栏纵排，交互逻辑、按钮 id 与文案全部不动。
+    - + 现状（REQ-20261204-006 分析阶段核实的代码事实）：
+    - + 
+    - + - 左缘筛选栏 `scripts/web/index.html` 的 `<nav id="filterBar">`：静态结构为 `#filterChips`（档位区，`app.js` 的 `f_renderFilterBar` 只重写这一层）+ `#reqSortToggle`（排序图标，栏底固定）；样式在 `scripts/web/style.css` 的 `.filter-bar` / `.filter-chips` / `.sort-toggle`（flex 纵排、栏宽 64px、`padding: 14px 10px 60px`，栏底 60px 为左下角悬浮搜索图标留位）。
+    - + - 列表头工具栏 `#reqCaption`：`#selectOperable` / `#selectNone`（全选 / 全不选图标按钮）+ `#captionActions`（`#selGroup` 内含 `#selCount` 与 `#acceptSelected` / `#planAdd` / `#planReject` / `#planRemove`，以及 `#laneQuickEntry`）。
+    - + - 显隐与启停逻辑全部在 `app.js` 的 `f_syncAcceptance`（按 `selectionModel` / `selectionControls` / `laneQuickModel` 三个 action 模型切换 hidden / disabled / 文案），不涉及布局位置。
+    - + 
+    - + 1. **DOM 迁移（`scripts/web/index.html`）**：把 `#selGroup`、`#selectOperable`、`#selectNone`、`#laneQuickEntry` 四个节点原样搬进 `#filterBar`，插在 `#filterChips` 之后、`#reqSortToggle` 之前，顺序即纵排顺序（批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序）；删除 `#captionActions` 空壳。按钮 id、data 属性、事件绑定（`app.js` 尾部 `f_$$(…).addEventListener` 一段）均不变——绑定按 id 查找，迁容器不失效。
+    - + 2. **样式（`scripts/web/style.css`）**：新增筛选栏内控件样式——栏内按钮统一 44px 宽、`align-self: center` 与排序图标同轴；「全选 / 全不选」保持内联 SVG 图标、尺寸对齐 `.sort-toggle` 造型；AI 快捷入口与批量按钮沿用档位 chips 的竖排文字形态（`writing-mode: vertical-rl`）与既有语义配色（primary / warn）；间距沿用 `.filter-bar` 的 8px gap。`#reqCaption` 保留 `#reqCount`，多余的工具栏样式可随手清理但不强制。
+    - + 3. **逻辑不动（`app.js`）**：`f_syncAcceptance` 继续按 id 切换显隐 / 启停 / 文案；`f_renderFilterBar` 只重写 `#filterChips`——迁入按钮是 `#filterBar` 静态子元素，自动刷新不重建（与排序图标同待遇），满足 SPEC-05「刷新后保持」。
+    - + **开源选型（REQ-20260909-015）**：本单为纯结构 / 样式调整，无合适开源库可复用（布局迁移不是引入 CSS 框架能解决的场景，引入成本高于自研），不引入新依赖，不创建 licenses.md。
+    - + 
+    - + - **竖排文字可读性**：64px 栏内批量按钮（「移入计划」等四字）与 AI 入口（「▶ AI 分析」）竖排后单列可读；若实现发现竖排体验不佳，可改小字号横排两行，但必须满足红灯用例的同轴与不越界断言（SC-05），布局形态以用例为准、竖排为建议形态。
+    - + - **栏高增长**：勾选态下按钮最多增加 4 颗 + 计数，档位区 `flex: 1 1 auto; min-height: 0; overflow-y: auto` 自动让位滚动；排序按钮 `flex: none` 恒贴栏底。
+    - + - **读屏与键盘顺序**：DOM 顺序即视觉纵排顺序，读屏焦点顺序与可见顺序一致；`#laneQuickEntry` 的 `aria-label` 随档切换的逻辑不变。
+    - + - **无新增文案 / 接口**：中英文同步零改动；不新增 API；既有批量 / 快捷入口用例（requirements-batch、requirements-tasks）应全量保持绿。
+    - + - **回归范围**：`npm test` 全量通过（litenvi 开启时按项目策略跑本单涉及的用例）；本单 5 条红灯用例转绿。
+    - − > 由 Agent 在 /dev 开发前补充，人可随时批注。
+    - − （技术选型、接口设计、影响面）
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
+
+## 本次合回的文件
+
+- `scripts/web/index.html`
+- `scripts/web/style.css`
+- `scripts/tests/ui/requirements/rail-actions-req-20261204-006.test.mjs`
+- `agent-team-board/data/requirements/REQ-20261204-006/README.md`
+- `agent-team-board/data/requirements/REQ-20261204-006/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"REQ-20261204-006","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"fb0fcb7","subject":"doc: 需求抽屉栏按钮布局优化 REQ-20261204-006","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261204-006/README.md","status":"M","lines":{"added":["## 背景","看板「需求」页当前的界面结构（以下为页面与源码核实的现状事实，非用户转述）：","- **左缘竖排筛选栏**（\u0060#filterBar\u0060，宽 64px）：六个状态档位（待接受 / 已接受 / 已计划 / 开发中 / 待测试 / 已完成）自上而下竖排，栏底固定一颗排序图标按钮（\u0060#reqSortToggle\u0060，点击向上展开五项排序菜单）；栏内档位区高度不足时竖向滚动。","- **列表头横向工具栏**（\u0060#reqCaption\u0060，列表上方一行）：左侧是「全选 / 全不选」两颗图标按钮（\u0060#selectOperable\u0060 / \u0060#selectNone\u0060）；右侧依次是「已选 N 项」计数与按档变化的批量操作按钮（待接受档「接受所选」、已接受档「移入计划 / 驳回待接受」、已计划档「移出计划」，勾选条目后才出现）和档位快捷入口「▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试」（同一颗按钮 \u0060#laneQuickEntry\u0060，随选中档切换文案与显隐）。","","用户的使用场景：日常在看板整理条目——切档浏览、勾选条目、批量接受 / 移入计划 / 移出计划，以及在对应档位一键发起 AI 分析 / AI 开发 / AI 测试。这些高频操作目前全部集中在列表头工具栏，与左下角的档位、排序按钮分处屏幕两个角落。","","## 痛点","","用户登记本单时明确提出当前按钮排布不符合期望，给出了目标位置（用户原话，登记描述）：","","1. 「AI 开发，AI 分析和 AI 测试放到左下角排序按钮上方，按照选中的抽屉栏显示正确的按钮。」","2. 「全选和去全选按钮放到 AI 开发等按钮上方。」（「去全选」即界面现有的「全不选」）","3. 「选中后的操作按钮（例如移出计划，接受等按钮）放到左下角全选按钮上方。」","","也就是说，用户希望三组高频操作按钮不再待在列表头工具栏，而是集中到左下角筛选栏内、贴着排序按钮自下而上纵排成固定次序：**排序 → AI 快捷入口 → 全选 / 全不选 → 选中后的批量操作**。现状与目标排布的差异意味着整理条目时视线和鼠标要在列表头与左下角之间往返；更细的动线动机用户未展开说明，本单直接以用户给出的目标排布为验收依据（见规格），不影响功能行为。","","## 规格","","以下编号规格在本单唯一，均可通过真实页面测量验证；每条在 test-cases.md 有对应用例。","","### 正常流程","","- **SPEC-01 三组操作按钮迁入左下角筛选栏并按序纵排**：需求页的 AI 快捷入口、全选 / 全不选、选中后的批量动作组（含已选数量）全部渲染在左下角筛选栏（\u0060#filterBar\u0060）内、档位选择区与排序按钮之间的纵向空间里，自上而下依次为「批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序按钮」，列表头工具栏不再保留这三组按钮（不留双入口）。","- **SPEC-02 AI 快捷入口按选中档显示正确按钮**：选中「已接受」档显示「▶ AI 分析」、「已计划」档显示「▶ AI 开发」、「待测试」档显示「▶ AI 测试」，其余档（待接受 / 开发中 / 已完成）不显示入口；按钮紧贴排序按钮正上方，可用 / 禁用与悬浮说明沿用既有候选资格规则（无候选禁用并说明原因），点击行为不变（就地创建任务并复制提示词等既有交互不回退）。","- **SPEC-03 全选 / 全不选迁到 AI 快捷入口上方**：两颗选择按钮在筛选栏内上下排列、整体位于 AI 快捷入口正上方；仅待接受 / 已接受 / 已计划三个可勾选档显示（其余档隐藏），「全选」在当前档无可勾选条目时禁用、「全不选」在无勾选时禁用，点击行为（仅当前档、叠加搜索范围）与读屏名称不变。","- **SPEC-04 选中后的批量动作按钮出现在全选上方并按档正确**：勾选条目后，批量动作组（已选数量 + 操作按钮）出现在「全选」按钮正上方；待接受档显示「接受所选」、已接受档显示「移入计划」和「驳回待接受」、已计划档显示「移出计划」，不出现其他档的按钮；零勾选时整组隐藏不占位；按钮启停、忙碌文案（接受中… / 移入中… / 驳回中… / 移出中…）与批量结果反馈区行为不变。","- **SPEC-05 纵排布局规整、不横向溢出、刷新后保持**：筛选栏内迁入的控件与排序按钮同一中轴上下排列，任何控件不越出筛选栏边界、栏内不出现横向滚动；栏高不足时档位选择区滚动让位、排序按钮始终贴栏底；看板自动刷新只重写档位区，迁入按钮不随刷新重建，位置与显隐状态保持。","","### 异常流程","","- **零勾选**：批量动作组整体隐藏，筛选栏不留空占位（SPEC-04；现状口径一致）。","- **非可勾选档**（开发中 / 待测试 / 已完成）：全选 / 全不选隐藏（SPEC-03）；**无快捷入口档**（待接受 / 开发中 / 已完成）：AI 快捷入口隐藏（SPEC-02）——隐藏指不渲染可见控件，不留禁用死按钮。","- **无候选**：对应档的 AI 快捷入口呈禁用态并保留既有悬浮说明（如「暂无可完善候选」「暂无已计划候选」「暂无待测试条目」），可读地说明为什么不可点（SPEC-02）。","- **批量操作忙碌中**：进行中的按钮禁用并显示忙碌文案，迁位不改变反馈与防重复点击行为（SPEC-04）。","- **看板轮询刷新**：档位区随自动刷新重写，迁入的三组按钮不在重写范围内，用户焦点与按钮状态不受轮询打扰（SPEC-05）。","","### 界面设计","","只调整按钮所在容器与排布方式，不改交互逻辑、不改文案、不新增接口：","","- **DOM 结构**：三组按钮以静态子元素挂在 \u0060#filterBar\u0060 内、\u0060#filterChips\u0060（档位区）之后、\u0060#reqSortToggle\u0060 之前，DOM 顺序即纵排顺序（自上而下：批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序）；列表头 \u0060#reqCaption\u0060 只保留条件提示（\u0060#reqCount\u0060），\u0060#captionActions\u0060 容器随按钮迁出移除。","- **造型沿用站点既有部件**：栏内按钮与排序图标同宽（44px）、水平居中同轴；「全选 / 全不选」保持既有内联 SVG 图标（13px，勾选框 / 空框图形），读屏名称不变；AI 快捷入口与批量按钮文字采用档位 chips 同款竖排形态（\u0060writing-mode: vertical-rl\u0060），按钮语义配色不变（AI 入口 primary、「移入计划」primary、「接受所选」primary、「驳回待接受 / 移出计划」warn、计数为弱化文字）；间距沿用筛选栏 8px 节奏；栏宽 64px 不变，栏底 60px 内距继续为左下角悬浮搜索图标留位。","- **状态覆盖**：默认（零勾选）、勾选中、批量忙碌、无候选禁用、非可勾选 / 无入口档、栏高不足六种状态适用同一布局规则；各态的显隐、启停与悬浮说明全部沿用现状规则，迁位不引入新状态。","- **范围外**：列表头工具栏剩余的条件提示样式不调整；任务页、发布页、详情抽屉不受影响；中英文界面无新增文案（按钮文案既有键不变）。","","## 界面展示","","可交互演示见 [ui-demo.html](./ui-demo.html)（浏览器直接打开，单文件、内联 CSS/JS、无外网依赖）：对照展示「现状（三组按钮在列表头工具栏）」与「调整后（按钮纵排进左下角筛选栏）」两种布局；可切换档位观察 AI 快捷入口按选中档显示正确按钮，勾选条目观察批量动作组出现在「全选」上方、取消勾选整组收起；深浅色跟随系统并可手动切换。","","布局示意（调整后，左下角筛选栏自上而下）：","","\u0060\u0060\u0060text","┌ 左缘筛选栏 ┐","│ 待接受  2   │ ← 档位区（高度不足时滚动）","│ 已接受  1   │","│ 已计划  1   │","│ …          │","│ [移出计划]  │ ← 选中后的批量动作（勾选才出现，最上）","│ [全选]      │ ← 全选 / 全不选","│ [全不选]    │","│ [▶ AI 开发] │ ← AI 快捷入口（按档切换文案）","│ [⇅ 排序]    │ ← 排序按钮贴栏底","└────────────┘","\u0060\u0060\u0060","","- [ ] 需求页三组操作按钮只出现在左下角筛选栏内，自上而下为「批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序」，列表头工具栏不再保留这三组按钮（SPEC-01）。","- [ ] 已接受 / 已计划 / 待测试档的 AI 快捷入口分别显示「▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试」，其余档隐藏，且入口紧贴排序按钮正上方（SPEC-02）。","- [ ] 全选 / 全不选上下排列、位于 AI 快捷入口上方，档位显隐与禁用规则同现状（SPEC-03）。","- [ ] 勾选条目后批量动作组出现在「全选」上方且按钮按档正确（接受所选 / 移入计划+驳回待接受 / 移出计划），零勾选整组隐藏（SPEC-04）。","- [ ] 迁入控件与排序按钮同中轴、无横向溢出、不越界，看板自动刷新后位置与显隐状态保持（SPEC-05）。","- [ ] 本单五条红灯用例（\u0060scripts/tests/ui/requirements/rail-actions-req-20261204-006.test.mjs\u0060）在实现后全部转绿。"],"removed":["## 描述","1、AI 开发，AI 分析和 AI 测试放到左下角排序按钮上方，按照选中的抽屉栏显示正确的 按钮。","2、全选和去全选按钮放到AI 开发等按钮上方","3、选中后的操作按钮（例如移出计划，接受等按钮）放到左下角全选按钮上方","- [ ] （待补充）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":3,"rows":[{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 创建：2026-12-04T11:47:41.135Z"},{"k":"ctx","t":""},{"k":"del","t":"## 描述"},{"k":"add","t":"## 背景"},{"k":"ctx","t":""},{"k":"del","t":"1、AI 开发，AI 分析和 AI 测试放到左下角排序按钮上方，按照选中的抽屉栏显示正确的 按钮。"},{"k":"del","t":"2、全选和去全选按钮放到AI 开发等按钮上方"},{"k":"del","t":"3、选中后的操作按钮（例如移出计划，接受等按钮）放到左下角全选按钮上方"},{"k":"add","t":"看板「需求」页当前的界面结构（以下为页面与源码核实的现状事实，非用户转述）："},{"k":"ctx","t":""},{"k":"add","t":"- **左缘竖排筛选栏**（\u0060#filterBar\u0060，宽 64px）：六个状态档位（待接受 / 已接受 / 已计划 / 开发中 / 待测试 / 已完成）自上而下竖排，栏底固定一颗排序图标按钮（\u0060#reqSortToggle\u0060，点击向上展开五项排序菜单）；栏内档位区高度不足时竖向滚动。"},{"k":"add","t":"- **列表头横向工具栏**（\u0060#reqCaption\u0060，列表上方一行）：左侧是「全选 / 全不选」两颗图标按钮（\u0060#selectOperable\u0060 / \u0060#selectNone\u0060）；右侧依次是「已选 N 项」计数与按档变化的批量操作按钮（待接受档「接受所选」、已接受档「移入计划 / 驳回待接受」、已计划档「移出计划」，勾选条目后才出现）和档位快捷入口「▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试」（同一颗按钮 \u0060#laneQuickEntry\u0060，随选中档切换文案与显隐）。"},{"k":"add","t":""},{"k":"add","t":"用户的使用场景：日常在看板整理条目——切档浏览、勾选条目、批量接受 / 移入计划 / 移出计划，以及在对应档位一键发起 AI 分析 / AI 开发 / AI 测试。这些高频操作目前全部集中在列表头工具栏，与左下角的档位、排序按钮分处屏幕两个角落。"},{"k":"add","t":""},{"k":"add","t":"## 痛点"},{"k":"add","t":""},{"k":"add","t":"用户登记本单时明确提出当前按钮排布不符合期望，给出了目标位置（用户原话，登记描述）："},{"k":"add","t":""},{"k":"add","t":"1. 「AI 开发，AI 分析和 AI 测试放到左下角排序按钮上方，按照选中的抽屉栏显示正确的按钮。」"},{"k":"add","t":"2. 「全选和去全选按钮放到 AI 开发等按钮上方。」（「去全选」即界面现有的「全不选」）"},{"k":"add","t":"3. 「选中后的操作按钮（例如移出计划，接受等按钮）放到左下角全选按钮上方。」"},{"k":"add","t":""},{"k":"add","t":"也就是说，用户希望三组高频操作按钮不再待在列表头工具栏，而是集中到左下角筛选栏内、贴着排序按钮自下而上纵排成固定次序：**排序 → AI 快捷入口 → 全选 / 全不选 → 选中后的批量操作**。现状与目标排布的差异意味着整理条目时视线和鼠标要在列表头与左下角之间往返；更细的动线动机用户未展开说明，本单直接以用户给出的目标排布为验收依据（见规格），不影响功能行为。"},{"k":"add","t":""},{"k":"add","t":"## 规格"},{"k":"add","t":""},{"k":"add","t":"以下编号规格在本单唯一，均可通过真实页面测量验证；每条在 test-cases.md 有对应用例。"},{"k":"add","t":""},{"k":"add","t":"### 正常流程"},{"k":"add","t":""},{"k":"add","t":"- **SPEC-01 三组操作按钮迁入左下角筛选栏并按序纵排**：需求页的 AI 快捷入口、全选 / 全不选、选中后的批量动作组（含已选数量）全部渲染在左下角筛选栏（\u0060#filterBar\u0060）内、档位选择区与排序按钮之间的纵向空间里，自上而下依次为「批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序按钮」，列表头工具栏不再保留这三组按钮（不留双入口）。"},{"k":"add","t":"- **SPEC-02 AI 快捷入口按选中档显示正确按钮**：选中「已接受」档显示「▶ AI 分析」、「已计划」档显示「▶ AI 开发」、「待测试」档显示「▶ AI 测试」，其余档（待接受 / 开发中 / 已完成）不显示入口；按钮紧贴排序按钮正上方，可用 / 禁用与悬浮说明沿用既有候选资格规则（无候选禁用并说明原因），点击行为不变（就地创建任务并复制提示词等既有交互不回退）。"},{"k":"add","t":"- **SPEC-03 全选 / 全不选迁到 AI 快捷入口上方**：两颗选择按钮在筛选栏内上下排列、整体位于 AI 快捷入口正上方；仅待接受 / 已接受 / 已计划三个可勾选档显示（其余档隐藏），「全选」在当前档无可勾选条目时禁用、「全不选」在无勾选时禁用，点击行为（仅当前档、叠加搜索范围）与读屏名称不变。"},{"k":"add","t":"- **SPEC-04 选中后的批量动作按钮出现在全选上方并按档正确**：勾选条目后，批量动作组（已选数量 + 操作按钮）出现在「全选」按钮正上方；待接受档显示「接受所选」、已接受档显示「移入计划」和「驳回待接受」、已计划档显示「移出计划」，不出现其他档的按钮；零勾选时整组隐藏不占位；按钮启停、忙碌文案（接受中… / 移入中… / 驳回中… / 移出中…）与批量结果反馈区行为不变。"},{"k":"add","t":"- **SPEC-05 纵排布局规整、不横向溢出、刷新后保持**：筛选栏内迁入的控件与排序按钮同一中轴上下排列，任何控件不越出筛选栏边界、栏内不出现横向滚动；栏高不足时档位选择区滚动让位、排序按钮始终贴栏底；看板自动刷新只重写档位区，迁入按钮不随刷新重建，位置与显隐状态保持。"},{"k":"add","t":""},{"k":"add","t":"### 异常流程"},{"k":"add","t":""},{"k":"add","t":"- **零勾选**：批量动作组整体隐藏，筛选栏不留空占位（SPEC-04；现状口径一致）。"},{"k":"add","t":"- **非可勾选档**（开发中 / 待测试 / 已完成）：全选 / 全不选隐藏（SPEC-03）；**无快捷入口档**（待接受 / 开发中 / 已完成）：AI 快捷入口隐藏（SPEC-02）——隐藏指不渲染可见控件，不留禁用死按钮。"},{"k":"add","t":"- **无候选**：对应档的 AI 快捷入口呈禁用态并保留既有悬浮说明（如「暂无可完善候选」「暂无已计划候选」「暂无待测试条目」），可读地说明为什么不可点（SPEC-02）。"},{"k":"add","t":"- **批量操作忙碌中**：进行中的按钮禁用并显示忙碌文案，迁位不改变反馈与防重复点击行为（SPEC-04）。"},{"k":"add","t":"- **看板轮询刷新**：档位区随自动刷新重写，迁入的三组按钮不在重写范围内，用户焦点与按钮状态不受轮询打扰（SPEC-05）。"},{"k":"add","t":""},{"k":"add","t":"### 界面设计"},{"k":"add","t":""},{"k":"add","t":"只调整按钮所在容器与排布方式，不改交互逻辑、不改文案、不新增接口："},{"k":"add","t":""},{"k":"add","t":"- **DOM 结构**：三组按钮以静态子元素挂在 \u0060#filterBar\u0060 内、\u0060#filterChips\u0060（档位区）之后、\u0060#reqSortToggle\u0060 之前，DOM 顺序即纵排顺序（自上而下：批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序）；列表头 \u0060#reqCaption\u0060 只保留条件提示（\u0060#reqCount\u0060），\u0060#captionActions\u0060 容器随按钮迁出移除。"},{"k":"add","t":"- **造型沿用站点既有部件**：栏内按钮与排序图标同宽（44px）、水平居中同轴；「全选 / 全不选」保持既有内联 SVG 图标（13px，勾选框 / 空框图形），读屏名称不变；AI 快捷入口与批量按钮文字采用档位 chips 同款竖排形态（\u0060writing-mode: vertical-rl\u0060），按钮语义配色不变（AI 入口 primary、「移入计划」primary、「接受所选」primary、「驳回待接受 / 移出计划」warn、计数为弱化文字）；间距沿用筛选栏 8px 节奏；栏宽 64px 不变，栏底 60px 内距继续为左下角悬浮搜索图标留位。"},{"k":"add","t":"- **状态覆盖**：默认（零勾选）、勾选中、批量忙碌、无候选禁用、非可勾选 / 无入口档、栏高不足六种状态适用同一布局规则；各态的显隐、启停与悬浮说明全部沿用现状规则，迁位不引入新状态。"},{"k":"add","t":"- **范围外**：列表头工具栏剩余的条件提示样式不调整；任务页、发布页、详情抽屉不受影响；中英文界面无新增文案（按钮文案既有键不变）。"},{"k":"add","t":""},{"k":"add","t":"## 界面展示"},{"k":"add","t":""},{"k":"add","t":"可交互演示见 [ui-demo.html](./ui-demo.html)（浏览器直接打开，单文件、内联 CSS/JS、无外网依赖）：对照展示「现状（三组按钮在列表头工具栏）」与「调整后（按钮纵排进左下角筛选栏）」两种布局；可切换档位观察 AI 快捷入口按选中档显示正确按钮，勾选条目观察批量动作组出现在「全选」上方、取消勾选整组收起；深浅色跟随系统并可手动切换。"},{"k":"add","t":""},{"k":"add","t":"布局示意（调整后，左下角筛选栏自上而下）："},{"k":"add","t":""},{"k":"add","t":"\u0060\u0060\u0060text"},{"k":"add","t":"┌ 左缘筛选栏 ┐"},{"k":"add","t":"│ 待接受  2   │ ← 档位区（高度不足时滚动）"},{"k":"add","t":"│ 已接受  1   │"},{"k":"add","t":"│ 已计划  1   │"},{"k":"add","t":"│ …          │"},{"k":"add","t":"│ [移出计划]  │ ← 选中后的批量动作（勾选才出现，最上）"},{"k":"add","t":"│ [全选]      │ ← 全选 / 全不选"},{"k":"add","t":"│ [全不选]    │"},{"k":"add","t":"│ [▶ AI 开发] │ ← AI 快捷入口（按档切换文案）"},{"k":"add","t":"│ [⇅ 排序]    │ ← 排序按钮贴栏底"},{"k":"add","t":"└────────────┘"},{"k":"add","t":"\u0060\u0060\u0060"},{"k":"add","t":""},{"k":"ctx","t":"## 验收标准"},{"k":"ctx","t":""},{"k":"del","t":"- [ ] （待补充）"},{"k":"add","t":"- [ ] 需求页三组操作按钮只出现在左下角筛选栏内，自上而下为「批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序」，列表头工具栏不再保留这三组按钮（SPEC-01）。"},{"k":"add","t":"- [ ] 已接受 / 已计划 / 待测试档的 AI 快捷入口分别显示「▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试」，其余档隐藏，且入口紧贴排序按钮正上方（SPEC-02）。"},{"k":"add","t":"- [ ] 全选 / 全不选上下排列、位于 AI 快捷入口上方，档位显隐与禁用规则同现状（SPEC-03）。"},{"k":"add","t":"- [ ] 勾选条目后批量动作组出现在「全选」上方且按钮按档正确（接受所选 / 移入计划+驳回待接受 / 移出计划），零勾选整组隐藏（SPEC-04）。"},{"k":"add","t":"- [ ] 迁入控件与排序按钮同中轴、无横向溢出、不越界，看板自动刷新后位置与显隐状态保持（SPEC-05）。"},{"k":"add","t":"- [ ] 本单五条红灯用例（\u0060scripts/tests/ui/requirements/rail-actions-req-20261204-006.test.mjs\u0060）在实现后全部转绿。"}]}]}},{"path":"agent-team-board/data/requirements/REQ-20261204-006/design.md","status":"M","lines":{"added":["> 由 Agent 在 /dev 开发前补充，人可随时批注。本单是纯前端布局调整：按钮从列表头工具栏迁入左下角筛选栏纵排，交互逻辑、按钮 id 与文案全部不动。","现状（REQ-20261204-006 分析阶段核实的代码事实）：","","- 左缘筛选栏 \u0060scripts/web/index.html\u0060 的 \u0060<nav id=\"filterBar\">\u0060：静态结构为 \u0060#filterChips\u0060（档位区，\u0060app.js\u0060 的 \u0060f_renderFilterBar\u0060 只重写这一层）+ \u0060#reqSortToggle\u0060（排序图标，栏底固定）；样式在 \u0060scripts/web/style.css\u0060 的 \u0060.filter-bar\u0060 / \u0060.filter-chips\u0060 / \u0060.sort-toggle\u0060（flex 纵排、栏宽 64px、\u0060padding: 14px 10px 60px\u0060，栏底 60px 为左下角悬浮搜索图标留位）。","- 列表头工具栏 \u0060#reqCaption\u0060：\u0060#selectOperable\u0060 / \u0060#selectNone\u0060（全选 / 全不选图标按钮）+ \u0060#captionActions\u0060（\u0060#selGroup\u0060 内含 \u0060#selCount\u0060 与 \u0060#acceptSelected\u0060 / \u0060#planAdd\u0060 / \u0060#planReject\u0060 / \u0060#planRemove\u0060，以及 \u0060#laneQuickEntry\u0060）。","- 显隐与启停逻辑全部在 \u0060app.js\u0060 的 \u0060f_syncAcceptance\u0060（按 \u0060selectionModel\u0060 / \u0060selectionControls\u0060 / \u0060laneQuickModel\u0060 三个 action 模型切换 hidden / disabled / 文案），不涉及布局位置。","","1. **DOM 迁移（\u0060scripts/web/index.html\u0060）**：把 \u0060#selGroup\u0060、\u0060#selectOperable\u0060、\u0060#selectNone\u0060、\u0060#laneQuickEntry\u0060 四个节点原样搬进 \u0060#filterBar\u0060，插在 \u0060#filterChips\u0060 之后、\u0060#reqSortToggle\u0060 之前，顺序即纵排顺序（批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序）；删除 \u0060#captionActions\u0060 空壳。按钮 id、data 属性、事件绑定（\u0060app.js\u0060 尾部 \u0060f_$$(…).addEventListener\u0060 一段）均不变——绑定按 id 查找，迁容器不失效。","2. **样式（\u0060scripts/web/style.css\u0060）**：新增筛选栏内控件样式——栏内按钮统一 44px 宽、\u0060align-self: center\u0060 与排序图标同轴；「全选 / 全不选」保持内联 SVG 图标、尺寸对齐 \u0060.sort-toggle\u0060 造型；AI 快捷入口与批量按钮沿用档位 chips 的竖排文字形态（\u0060writing-mode: vertical-rl\u0060）与既有语义配色（primary / warn）；间距沿用 \u0060.filter-bar\u0060 的 8px gap。\u0060#reqCaption\u0060 保留 \u0060#reqCount\u0060，多余的工具栏样式可随手清理但不强制。","3. **逻辑不动（\u0060app.js\u0060）**：\u0060f_syncAcceptance\u0060 继续按 id 切换显隐 / 启停 / 文案；\u0060f_renderFilterBar\u0060 只重写 \u0060#filterChips\u0060——迁入按钮是 \u0060#filterBar\u0060 静态子元素，自动刷新不重建（与排序图标同待遇），满足 SPEC-05「刷新后保持」。","**开源选型（REQ-20260909-015）**：本单为纯结构 / 样式调整，无合适开源库可复用（布局迁移不是引入 CSS 框架能解决的场景，引入成本高于自研），不引入新依赖，不创建 licenses.md。","","- **竖排文字可读性**：64px 栏内批量按钮（「移入计划」等四字）与 AI 入口（「▶ AI 分析」）竖排后单列可读；若实现发现竖排体验不佳，可改小字号横排两行，但必须满足红灯用例的同轴与不越界断言（SC-05），布局形态以用例为准、竖排为建议形态。","- **栏高增长**：勾选态下按钮最多增加 4 颗 + 计数，档位区 \u0060flex: 1 1 auto; min-height: 0; overflow-y: auto\u0060 自动让位滚动；排序按钮 \u0060flex: none\u0060 恒贴栏底。","- **读屏与键盘顺序**：DOM 顺序即视觉纵排顺序，读屏焦点顺序与可见顺序一致；\u0060#laneQuickEntry\u0060 的 \u0060aria-label\u0060 随档切换的逻辑不变。","- **无新增文案 / 接口**：中英文同步零改动；不新增 API；既有批量 / 快捷入口用例（requirements-batch、requirements-tasks）应全量保持绿。","- **回归范围**：\u0060npm test\u0060 全量通过（litenvi 开启时按项目策略跑本单涉及的用例）；本单 5 条红灯用例转绿。"],"removed":["> 由 Agent 在 /dev 开发前补充，人可随时批注。","（技术选型、接口设计、影响面）","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"ctx","t":"# 设计 — REQ-20261204-006 需求抽屉栏按钮布局优化"},{"k":"ctx","t":""},{"k":"del","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"add","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。本单是纯前端布局调整：按钮从列表头工具栏迁入左下角筛选栏纵排，交互逻辑、按钮 id 与文案全部不动。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 背景"},{"k":"ctx","t":""},{"k":"add","t":"现状（REQ-20261204-006 分析阶段核实的代码事实）："},{"k":"add","t":""},{"k":"add","t":"- 左缘筛选栏 \u0060scripts/web/index.html\u0060 的 \u0060<nav id=\"filterBar\">\u0060：静态结构为 \u0060#filterChips\u0060（档位区，\u0060app.js\u0060 的 \u0060f_renderFilterBar\u0060 只重写这一层）+ \u0060#reqSortToggle\u0060（排序图标，栏底固定）；样式在 \u0060scripts/web/style.css\u0060 的 \u0060.filter-bar\u0060 / \u0060.filter-chips\u0060 / \u0060.sort-toggle\u0060（flex 纵排、栏宽 64px、\u0060padding: 14px 10px 60px\u0060，栏底 60px 为左下角悬浮搜索图标留位）。"},{"k":"add","t":"- 列表头工具栏 \u0060#reqCaption\u0060：\u0060#selectOperable\u0060 / \u0060#selectNone\u0060（全选 / 全不选图标按钮）+ \u0060#captionActions\u0060（\u0060#selGroup\u0060 内含 \u0060#selCount\u0060 与 \u0060#acceptSelected\u0060 / \u0060#planAdd\u0060 / \u0060#planReject\u0060 / \u0060#planRemove\u0060，以及 \u0060#laneQuickEntry\u0060）。"},{"k":"add","t":"- 显隐与启停逻辑全部在 \u0060app.js\u0060 的 \u0060f_syncAcceptance\u0060（按 \u0060selectionModel\u0060 / \u0060selectionControls\u0060 / \u0060laneQuickModel\u0060 三个 action 模型切换 hidden / disabled / 文案），不涉及布局位置。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"（技术选型、接口设计、影响面）"},{"k":"add","t":"1. **DOM 迁移（\u0060scripts/web/index.html\u0060）**：把 \u0060#selGroup\u0060、\u0060#selectOperable\u0060、\u0060#selectNone\u0060、\u0060#laneQuickEntry\u0060 四个节点原样搬进 \u0060#filterBar\u0060，插在 \u0060#filterChips\u0060 之后、\u0060#reqSortToggle\u0060 之前，顺序即纵排顺序（批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序）；删除 \u0060#captionActions\u0060 空壳。按钮 id、data 属性、事件绑定（\u0060app.js\u0060 尾部 \u0060f_$$(…).addEventListener\u0060 一段）均不变——绑定按 id 查找，迁容器不失效。"},{"k":"add","t":"2. **样式（\u0060scripts/web/style.css\u0060）**：新增筛选栏内控件样式——栏内按钮统一 44px 宽、\u0060align-self: center\u0060 与排序图标同轴；「全选 / 全不选」保持内联 SVG 图标、尺寸对齐 \u0060.sort-toggle\u0060 造型；AI 快捷入口与批量按钮沿用档位 chips 的竖排文字形态（\u0060writing-mode: vertical-rl\u0060）与既有语义配色（primary / warn）；间距沿用 \u0060.filter-bar\u0060 的 8px gap。\u0060#reqCaption\u0060 保留 \u0060#reqCount\u0060，多余的工具栏样式可随手清理但不强制。"},{"k":"add","t":"3. **逻辑不动（\u0060app.js\u0060）**：\u0060f_syncAcceptance\u0060 继续按 id 切换显隐 / 启停 / 文案；\u0060f_renderFilterBar\u0060 只重写 \u0060#filterChips\u0060——迁入按钮是 \u0060#filterBar\u0060 静态子元素，自动刷新不重建（与排序图标同待遇），满足 SPEC-05「刷新后保持」。"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"**开源选型（REQ-20260909-015）**：本单为纯结构 / 样式调整，无合适开源库可复用（布局迁移不是引入 CSS 框架能解决的场景，引入成本高于自研），不引入新依赖，不创建 licenses.md。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- **竖排文字可读性**：64px 栏内批量按钮（「移入计划」等四字）与 AI 入口（「▶ AI 分析」）竖排后单列可读；若实现发现竖排体验不佳，可改小字号横排两行，但必须满足红灯用例的同轴与不越界断言（SC-05），布局形态以用例为准、竖排为建议形态。"},{"k":"add","t":"- **栏高增长**：勾选态下按钮最多增加 4 颗 + 计数，档位区 \u0060flex: 1 1 auto; min-height: 0; overflow-y: auto\u0060 自动让位滚动；排序按钮 \u0060flex: none\u0060 恒贴栏底。"},{"k":"add","t":"- **读屏与键盘顺序**：DOM 顺序即视觉纵排顺序，读屏焦点顺序与可见顺序一致；\u0060#laneQuickEntry\u0060 的 \u0060aria-label\u0060 随档切换的逻辑不变。"},{"k":"add","t":"- **无新增文案 / 接口**：中英文同步零改动；不新增 API；既有批量 / 快捷入口用例（requirements-batch、requirements-tasks）应全量保持绿。"},{"k":"add","t":"- **回归范围**：\u0060npm test\u0060 全量通过（litenvi 开启时按项目策略跑本单涉及的用例）；本单 5 条红灯用例转绿。"}]}]}}],"entryFields":[]},{"short":"8e959f7","subject":"test: 需求抽屉栏按钮布局优化 REQ-20261204-006","config":[],"tests":[{"path":"scripts/tests/ui/requirements/rail-actions-req-20261204-006.test.mjs","status":"A","added":["SC-01 三组操作按钮迁入左下角筛选栏并按序纵排","SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方","SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变","SC-04 批量动作按钮出现在全选上方并按档正确","SC-05 纵排控件同轴对齐且筛选栏无横向溢出"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// REQ-20261204-006 需求抽屉栏按钮布局优化：把列表头工具栏里的三组操作按钮迁入左下角筛选栏、","// 在排序按钮上方按固定次序纵排——自下而上为「排序 → AI 快捷入口（▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试，","// 按选中档显示正确按钮）→ 全选 / 全不选 → 选中后的批量动作按钮（接受所选 / 移入计划 / 驳回待接受 /","// 移出计划 + 已选数量）」；列表头不再保留这三组按钮（避免双入口）。","// 现状（调整前）：三组按钮全部渲染在列表头 #reqCaption 的横向工具栏里（#captionActions），","// 不在筛选栏 #filterBar 内，与排序按钮分处两角。","// 黑盒口径：lite 装配开真实页面，播种待接受 / 已接受 / 已计划 / 待测试四档条目，只读测量按钮的","// 归属容器、相对位置、文案与启停；不检查源码字符串、不 Mock 业务函数。按钮点击行为（批量流转、","// 快捷创建任务）由 requirements-batch.test.mjs、requirements-tasks.test.mjs 等既有用例守护，","// 本单只登记「迁位 + 纵排」的新行为红灯。","// 断言约定：本单新行为的判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import { expect } from '@playwright/test';","import { i_boardData, i_item, i_openReqBoard } from '../../lib/lite-board.mjs';","import { i_lane, i_row, i_SEL } from '../../lib/req-selectors.mjs';","","// 私有：读需求页三组操作按钮与排序按钮的布局事实（真实页面测量）。","// inRail / inCaption 用 closest 判断按钮归属容器（筛选栏 #filterBar / 列表头工具栏 #reqCaption）；","// visible 用客户端矩形判断（display:none 无矩形）；相邻断言的容差 1px 吸收取整误差。","async function f_railFacts(page) {","  return page.evaluate(() => {","    const ids = ['reqSortToggle', 'laneQuickEntry', 'selectOperable', 'selectNone', 'selGroup'];","    const bar = document.querySelector('#filterBar');","    const pick = (sel) => {","      const el = document.querySelector(sel);","      if (!el) return null;","      const rect = el.getBoundingClientRect();","      return {","        visible: el.getClientRects().length > 0,","        inRail: !!el.closest('#filterBar'),","        inCaption: !!el.closest('#reqCaption'),","        top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right,","        cx: rect.left + rect.width / 2,","        text: (el.textContent || '').trim(),","        disabled: el.disabled === true,","      };","    };","    const barRect = bar.getBoundingClientRect();","    return {","      bar: { left: barRect.left, right: barRect.right, overflowX: bar.scrollWidth - bar.clientWidth },","      parts: Object.fromEntries(ids.map((id) => [id, pick(\u0060#${id}\u0060)])),","      batchTexts: [...document.querySelectorAll('#selGroup button')]","        .filter((b) => b.getClientRects().length > 0)","        .map((b) => (b.textContent || '').trim()),","    };","  });","}","","/**"," * 场景：SC-01 三组操作按钮（AI 快捷入口、全选 / 全不选、批量动作组）渲染在左下角筛选栏内、"," * 按用户要求纵排，列表头工具栏不再保留这三组按钮（SPEC-01）。"," * 输入：【界面】播种待接受 / 已接受 / 已计划各一条，默认「待接受」档打开需求页。"," * 预期：四个控件都在 #filterBar 内、不在 #reqCaption 内；可见控件自上而下按"," * 「全选 → 全不选 → 排序」排列（批量动作组与 AI 入口本档隐藏，位置归 SC-02 / SC-04 验证）。"," * 单号：REQ-20261204-006。"," */","test('SC-01 三组操作按钮迁入左下角筛选栏并按序纵排', async function testRailButtonsRenderInsideFilterBarInStackOrder(t) {","  const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' }), i_item(3, { status: 'planned' })];","  const f = await i_openReqBoard(t, i_boardData({ items }));","  await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();","  const facts = await f_railFacts(f.page);","  for (const id of ['laneQuickEntry', 'selectOperable', 'selectNone', 'selGroup']) {","    assert.equal(facts.parts[id].inRail, true, \u0060#${id} 应渲染在左下角筛选栏 #filterBar 内（现状渲染在列表头工具栏）\u0060);","    assert.equal(facts.parts[id].inCaption, false, \u0060#${id} 不应再保留在列表头工具栏 #reqCaption 内（避免双入口）\u0060);","  }","  assert.ok(facts.parts.selectOperable.visible, '待接受档为可勾选档，「全选」应可见');","  assert.ok(facts.parts.selectOperable.top < facts.parts.selectNone.top, '筛选栏内「全选」应排在「全不选」上方');","  assert.ok(facts.parts.selectNone.top < facts.parts.reqSortToggle.top, '选择按钮组应排在排序按钮上方（排序贴栏底）');","});","","/**"," * 场景：SC-02 AI 快捷入口按选中档显示正确按钮，且紧贴排序按钮正上方（SPEC-02）。"," * 输入：【界面】播种待接受 / 已接受 / 已计划 / 待测试各一条，依次切换档位观察快捷入口。"," * 预期：已接受档显示「▶ AI 分析」、已计划档显示「▶ AI 开发」、待测试档显示「▶ AI 测试」，"," * 待接受档无入口；三个档位下入口都在筛选栏内、底边紧贴排序按钮顶边（直接上方，间距 ≤14px）。"," * 单号：REQ-20261204-006。"," */","test('SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方', async function testLaneQuickEntryShowsCorrectLabelPerLaneAboveSortToggle(t) {","  const items = [","    i_item(1, { status: 'submitted' }),","    i_item(2, { status: 'accepted' }),","    i_item(3, { status: 'planned' }),","    i_item(4, { status: 'in-progress', agentCompletedAt: '2026-10-01T08:00:00.000Z' }),","  ];","  const f = await i_openReqBoard(t, i_boardData({ items }));","  await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();","  const factsOf = () => f_railFacts(f.page);","  // 待接受档：无 AI 快捷入口（既有规则保持）","  const initialFacts = await factsOf();","  assert.equal(initialFacts.parts.laneQuickEntry.visible, false, '待接受档不应显示 AI 快捷入口');","  const lanes = [","    ['accepted', '▶ AI 分析'],","    ['planned', '▶ AI 开发'],","    ['confirming', '▶ AI 测试'],","  ];","  for (const [lane, label] of lanes) {","    await i_lane(f, lane);","    await expect(f.page.locator(i_SEL.laneQuickEntry), \u0060${lane} 档 AI 快捷入口应可见\u0060).toBeVisible();","    const facts = await factsOf();","    assert.equal(facts.parts.laneQuickEntry.inRail, true, \u0060${lane} 档：快捷入口应渲染在筛选栏 #filterBar 内\u0060);","    assert.equal(facts.parts.laneQuickEntry.text, label, \u0060${lane} 档：快捷入口文案应为「${label}」\u0060);","    assert.equal(facts.parts.laneQuickEntry.disabled, false, \u0060${lane} 档：有候选时快捷入口应可用\u0060);","    assert.ok(","      facts.parts.laneQuickEntry.bottom <= facts.parts.reqSortToggle.top + 14,","      \u0060${lane} 档：快捷入口应紧贴排序按钮正上方（底边与排序按钮顶边间距应 ≤14px，实际 ${(facts.parts.reqSortToggle.top - facts.parts.laneQuickEntry.bottom).toFixed(1)}px）\u0060,","    );","  }","});","","/**"," * 场景：SC-03 全选 / 全不选迁到 AI 快捷入口上方，既有显隐与启停规则不变（SPEC-03）。"," * 输入：【界面】播种待接受 / 已接受各一条；已接受档观察后切「已完成」档再观察。"," * 预期：已接受档两颗选择按钮在筛选栏内、可见，「全选」可用、「全不选」无勾选时禁用，"," * 且整体紧贴 AI 快捷入口上方；已完成档两颗按钮隐藏（非可勾选档）。"," * 单号：REQ-20261204-006。"," */","test('SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变', async function testSelectButtonsLiveInRailAboveQuickEntryWithLaneRules(t) {","  const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' })];","  const f = await i_openReqBoard(t, i_boardData({ items }));","  await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();","  await i_lane(f, 'accepted');","  await expect(f.page.locator(i_SEL.selectAllButton), '已接受档「全选」应可见').toBeVisible();","  const facts = await f_railFacts(f.page);","  for (const id of ['selectOperable', 'selectNone']) {","    assert.equal(facts.parts[id].inRail, true, \u0060#${id} 应渲染在筛选栏 #filterBar 内（现状渲染在列表头工具栏）\u0060);","    assert.equal(facts.parts[id].inCaption, false, \u0060#${id} 不应再保留在列表头工具栏内\u0060);","  }","  assert.equal(facts.parts.selectOperable.disabled, false, '已接受档有可勾选条目，「全选」应可用');","  assert.equal(facts.parts.selectNone.disabled, true, '尚无勾选时「全不选」应禁用（既有规则保持）');","  assert.ok(","    facts.parts.selectNone.bottom <= facts.parts.laneQuickEntry.top + 1,","    \u0060全选 / 全不选应整体位于 AI 快捷入口上方（「全不选」底边 ${facts.parts.selectNone.bottom.toFixed(1)} 应 ≤ 入口顶边 ${facts.parts.laneQuickEntry.top.toFixed(1)}）\u0060,","  );","  // 已完成档：非可勾选档，选择按钮整体隐藏（既有规则在新位置保持）","  await i_lane(f, 'done');","  const doneFacts = await f_railFacts(f.page);","  assert.equal(doneFacts.parts.selectOperable.visible, false, '已完成档「全选」应隐藏');","  assert.equal(doneFacts.parts.selectNone.visible, false, '已完成档「全不选」应隐藏');","});","","/**"," * 场景：SC-04 选中后的批量动作按钮出现在「全选」上方并按档正确（SPEC-04）。"," * 输入：【界面】播种待接受 / 已接受 / 已计划各一条，逐档勾选一条条目后观察批量动作组。"," * 预期：勾选后批量动作组在筛选栏内、整体紧贴「全选」上方；已接受档显示「已选 1 项 +"," * 移入计划 + 驳回待接受」，已计划档显示「移出计划」，待接受档显示「接受所选」；"," * 取消勾选后整组隐藏不占位。单号：REQ-20261204-006。"," */","test('SC-04 批量动作按钮出现在全选上方并按档正确', async function testBatchActionsAppearAboveSelectAllPerLane(t) {","  const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' }), i_item(3, { status: 'planned' })];","  const f = await i_openReqBoard(t, i_boardData({ items }));","  await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();","  // 已接受档：勾选后批量动作组出现且位于全选上方","  await i_lane(f, 'accepted');","  await i_row(f, items[1].id).getByRole('checkbox').check();","  await expect(f.page.locator(i_SEL.selectionBar), '勾选后批量动作组应出现').toBeVisible();","  let facts = await f_railFacts(f.page);","  assert.equal(facts.parts.selGroup.inRail, true, '批量动作组应渲染在筛选栏 #filterBar 内（现状渲染在列表头工具栏）');","  assert.equal(facts.parts.selGroup.inCaption, false, '批量动作组不应再保留在列表头工具栏内');","  assert.ok(","    facts.parts.selGroup.bottom <= facts.parts.selectOperable.top + 1,","    \u0060批量动作组应整体位于「全选」上方（组底边 ${facts.parts.selGroup.bottom.toFixed(1)} 应 ≤ 全选顶边 ${facts.parts.selectOperable.top.toFixed(1)}）\u0060,","  );","  assert.equal(facts.parts.selGroup.text.includes('已选 1 项'), true, '批量动作组应显示「已选 1 项」');","  assert.deepEqual(facts.batchTexts, ['移入计划', '驳回待接受'], '已接受档批量按钮应为「移入计划 / 驳回待接受」，不出其他档按钮');","  // 取消勾选：整组隐藏不占位（既有规则保持）","  await i_row(f, items[1].id).getByRole('checkbox').uncheck();","  await expect(f.page.locator(i_SEL.selectionBar), '取消勾选后批量动作组应隐藏').toBeHidden();","  // 已计划档：移出计划","  await i_lane(f, 'planned');","  await i_row(f, items[2].id).getByRole('checkbox').check();","  await expect(f.page.locator(i_SEL.selectionBar), '已计划档勾选后批量动作组应出现').toBeVisible();","  facts = await f_railFacts(f.page);","  assert.deepEqual(facts.batchTexts, ['移出计划'], '已计划档批量按钮应为「移出计划」');","  assert.ok(","    facts.parts.selGroup.bottom <= facts.parts.selectOperable.top + 1,","    '已计划档批量动作组同样应位于「全选」上方',","  );","  // 待接受档：接受所选","  await i_lane(f, 'submitted');","  await i_row(f, items[0].id).getByRole('checkbox').check();","  await expect(f.page.locator(i_SEL.selectionBar), '待接受档勾选后批量动作组应出现').toBeVisible();","  facts = await f_railFacts(f.page);","  assert.deepEqual(facts.batchTexts, ['接受所选'], '待接受档批量按钮应为「接受所选」');","  assert.ok(","    facts.parts.selGroup.bottom <= facts.parts.selectOperable.top + 1,","    '待接受档批量动作组同样应位于「全选」上方',","  );","});","","/**"," * 场景：SC-05 纵排布局规整：栏内不横向溢出、各控件与排序按钮同中轴、排序按钮仍贴栏底（SPEC-05）。"," * 输入：【界面】播种待接受 / 已接受各一条，已接受档勾选一条使批量动作组、选择按钮、AI 入口"," * 同时可见。"," * 预期：筛选栏无横向溢出；五个可见控件（批量动作组、全选、全不选、AI 入口、排序）左右都不越出"," * 筛选栏边界、水平中心与排序按钮偏差 ≤3px（同一纵轴）；排序按钮仍是栏内最底部的操作控件。"," * 单号：REQ-20261204-006。"," */","test('SC-05 纵排控件同轴对齐且筛选栏无横向溢出', async function testRailControlsAlignWithSortToggleWithoutHorizontalOverflow(t) {","  const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' })];","  const f = await i_openReqBoard(t, i_boardData({ items }));","  await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();","  await i_lane(f, 'accepted');","  await i_row(f, items[1].id).getByRole('checkbox').check();","  await expect(f.page.locator(i_SEL.selectionBar), '勾选后批量动作组应出现').toBeVisible();","  const facts = await f_railFacts(f.page);","  assert.ok(facts.bar.overflowX <= 1, \u0060筛选栏不应出现横向溢出（超出 ${facts.bar.overflowX}px）\u0060);","  for (const id of ['selGroup', 'selectOperable', 'selectNone', 'laneQuickEntry', 'reqSortToggle']) {","    const part = facts.parts[id];","    assert.equal(part.visible, true, \u0060#${id} 应可见（已接受档勾选态下五组控件同时在场）\u0060);","    assert.ok(","      part.left >= facts.bar.left - 1 && part.right <= facts.bar.right + 1,","      \u0060#${id} 不应越出筛选栏左右边界（左 ${part.left.toFixed(1)} ≥ ${facts.bar.left}，右 ${part.right.toFixed(1)} ≤ ${facts.bar.right}）\u0060,","    );","    assert.ok(","      Math.abs(part.cx - facts.parts.reqSortToggle.cx) <= 3,","      \u0060#${id} 应与排序按钮同中轴纵排（中心水平偏差 ${Math.abs(part.cx - facts.parts.reqSortToggle.cx).toFixed(1)}px 应 ≤3px）\u0060,","    );","    assert.ok(","      facts.parts.reqSortToggle.bottom >= part.bottom - 1,","      \u0060排序按钮应仍是栏内最底部的操作控件（#${id} 底边 ${part.bottom.toFixed(1)} 不应低于排序按钮底边 ${facts.parts.reqSortToggle.bottom.toFixed(1)}）\u0060,","    );","  }","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// REQ-20261204-006 需求抽屉栏按钮布局优化：把列表头工具栏里的三组操作按钮迁入左下角筛选栏、"},{"k":"add","t":"// 在排序按钮上方按固定次序纵排——自下而上为「排序 → AI 快捷入口（▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试，"},{"k":"add","t":"// 按选中档显示正确按钮）→ 全选 / 全不选 → 选中后的批量动作按钮（接受所选 / 移入计划 / 驳回待接受 /"},{"k":"add","t":"// 移出计划 + 已选数量）」；列表头不再保留这三组按钮（避免双入口）。"},{"k":"add","t":"// 现状（调整前）：三组按钮全部渲染在列表头 #reqCaption 的横向工具栏里（#captionActions），"},{"k":"add","t":"// 不在筛选栏 #filterBar 内，与排序按钮分处两角。"},{"k":"add","t":"// 黑盒口径：lite 装配开真实页面，播种待接受 / 已接受 / 已计划 / 待测试四档条目，只读测量按钮的"},{"k":"add","t":"// 归属容器、相对位置、文案与启停；不检查源码字符串、不 Mock 业务函数。按钮点击行为（批量流转、"},{"k":"add","t":"// 快捷创建任务）由 requirements-batch.test.mjs、requirements-tasks.test.mjs 等既有用例守护，"},{"k":"add","t":"// 本单只登记「迁位 + 纵排」的新行为红灯。"},{"k":"add","t":"// 断言约定：本单新行为的判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import { i_boardData, i_item, i_openReqBoard } from '../../lib/lite-board.mjs';"},{"k":"add","t":"import { i_lane, i_row, i_SEL } from '../../lib/req-selectors.mjs';"},{"k":"add","t":""},{"k":"add","t":"// 私有：读需求页三组操作按钮与排序按钮的布局事实（真实页面测量）。"},{"k":"add","t":"// inRail / inCaption 用 closest 判断按钮归属容器（筛选栏 #filterBar / 列表头工具栏 #reqCaption）；"},{"k":"add","t":"// visible 用客户端矩形判断（display:none 无矩形）；相邻断言的容差 1px 吸收取整误差。"},{"k":"add","t":"async function f_railFacts(page) {"},{"k":"add","t":"  return page.evaluate(() => {"},{"k":"add","t":"    const ids = ['reqSortToggle', 'laneQuickEntry', 'selectOperable', 'selectNone', 'selGroup'];"},{"k":"add","t":"    const bar = document.querySelector('#filterBar');"},{"k":"add","t":"    const pick = (sel) => {"},{"k":"add","t":"      const el = document.querySelector(sel);"},{"k":"add","t":"      if (!el) return null;"},{"k":"add","t":"      const rect = el.getBoundingClientRect();"},{"k":"add","t":"      return {"},{"k":"add","t":"        visible: el.getClientRects().length > 0,"},{"k":"add","t":"        inRail: !!el.closest('#filterBar'),"},{"k":"add","t":"        inCaption: !!el.closest('#reqCaption'),"},{"k":"add","t":"        top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right,"},{"k":"add","t":"        cx: rect.left + rect.width / 2,"},{"k":"add","t":"        text: (el.textContent || '').trim(),"},{"k":"add","t":"        disabled: el.disabled === true,"},{"k":"add","t":"      };"},{"k":"add","t":"    };"},{"k":"add","t":"    const barRect = bar.getBoundingClientRect();"},{"k":"add","t":"    return {"},{"k":"add","t":"      bar: { left: barRect.left, right: barRect.right, overflowX: bar.scrollWidth - bar.clientWidth },"},{"k":"add","t":"      parts: Object.fromEntries(ids.map((id) => [id, pick(\u0060#${id}\u0060)])),"},{"k":"add","t":"      batchTexts: [...document.querySelectorAll('#selGroup button')]"},{"k":"add","t":"        .filter((b) => b.getClientRects().length > 0)"},{"k":"add","t":"        .map((b) => (b.textContent || '').trim()),"},{"k":"add","t":"    };"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-01 三组操作按钮（AI 快捷入口、全选 / 全不选、批量动作组）渲染在左下角筛选栏内、"},{"k":"add","t":" * 按用户要求纵排，列表头工具栏不再保留这三组按钮（SPEC-01）。"},{"k":"add","t":" * 输入：【界面】播种待接受 / 已接受 / 已计划各一条，默认「待接受」档打开需求页。"},{"k":"add","t":" * 预期：四个控件都在 #filterBar 内、不在 #reqCaption 内；可见控件自上而下按"},{"k":"add","t":" * 「全选 → 全不选 → 排序」排列（批量动作组与 AI 入口本档隐藏，位置归 SC-02 / SC-04 验证）。"},{"k":"add","t":" * 单号：REQ-20261204-006。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-01 三组操作按钮迁入左下角筛选栏并按序纵排', async function testRailButtonsRenderInsideFilterBarInStackOrder(t) {"},{"k":"add","t":"  const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' }), i_item(3, { status: 'planned' })];"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({ items }));"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();"},{"k":"add","t":"  const facts = await f_railFacts(f.page);"},{"k":"add","t":"  for (const id of ['laneQuickEntry', 'selectOperable', 'selectNone', 'selGroup']) {"},{"k":"add","t":"    assert.equal(facts.parts[id].inRail, true, \u0060#${id} 应渲染在左下角筛选栏 #filterBar 内（现状渲染在列表头工具栏）\u0060);"},{"k":"add","t":"    assert.equal(facts.parts[id].inCaption, false, \u0060#${id} 不应再保留在列表头工具栏 #reqCaption 内（避免双入口）\u0060);"},{"k":"add","t":"  }"},{"k":"add","t":"  assert.ok(facts.parts.selectOperable.visible, '待接受档为可勾选档，「全选」应可见');"},{"k":"add","t":"  assert.ok(facts.parts.selectOperable.top < facts.parts.selectNone.top, '筛选栏内「全选」应排在「全不选」上方');"},{"k":"add","t":"  assert.ok(facts.parts.selectNone.top < facts.parts.reqSortToggle.top, '选择按钮组应排在排序按钮上方（排序贴栏底）');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-02 AI 快捷入口按选中档显示正确按钮，且紧贴排序按钮正上方（SPEC-02）。"},{"k":"add","t":" * 输入：【界面】播种待接受 / 已接受 / 已计划 / 待测试各一条，依次切换档位观察快捷入口。"},{"k":"add","t":" * 预期：已接受档显示「▶ AI 分析」、已计划档显示「▶ AI 开发」、待测试档显示「▶ AI 测试」，"},{"k":"add","t":" * 待接受档无入口；三个档位下入口都在筛选栏内、底边紧贴排序按钮顶边（直接上方，间距 ≤14px）。"},{"k":"add","t":" * 单号：REQ-20261204-006。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方', async function testLaneQuickEntryShowsCorrectLabelPerLaneAboveSortToggle(t) {"},{"k":"add","t":"  const items = ["},{"k":"add","t":"    i_item(1, { status: 'submitted' }),"},{"k":"add","t":"    i_item(2, { status: 'accepted' }),"},{"k":"add","t":"    i_item(3, { status: 'planned' }),"},{"k":"add","t":"    i_item(4, { status: 'in-progress', agentCompletedAt: '2026-10-01T08:00:00.000Z' }),"},{"k":"add","t":"  ];"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({ items }));"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();"},{"k":"add","t":"  const factsOf = () => f_railFacts(f.page);"},{"k":"add","t":"  // 待接受档：无 AI 快捷入口（既有规则保持）"},{"k":"add","t":"  const initialFacts = await factsOf();"},{"k":"add","t":"  assert.equal(initialFacts.parts.laneQuickEntry.visible, false, '待接受档不应显示 AI 快捷入口');"},{"k":"add","t":"  const lanes = ["},{"k":"add","t":"    ['accepted', '▶ AI 分析'],"},{"k":"add","t":"    ['planned', '▶ AI 开发'],"},{"k":"add","t":"    ['confirming', '▶ AI 测试'],"},{"k":"add","t":"  ];"},{"k":"add","t":"  for (const [lane, label] of lanes) {"},{"k":"add","t":"    await i_lane(f, lane);"},{"k":"add","t":"    await expect(f.page.locator(i_SEL.laneQuickEntry), \u0060${lane} 档 AI 快捷入口应可见\u0060).toBeVisible();"},{"k":"add","t":"    const facts = await factsOf();"},{"k":"add","t":"    assert.equal(facts.parts.laneQuickEntry.inRail, true, \u0060${lane} 档：快捷入口应渲染在筛选栏 #filterBar 内\u0060);"},{"k":"add","t":"    assert.equal(facts.parts.laneQuickEntry.text, label, \u0060${lane} 档：快捷入口文案应为「${label}」\u0060);"},{"k":"add","t":"    assert.equal(facts.parts.laneQuickEntry.disabled, false, \u0060${lane} 档：有候选时快捷入口应可用\u0060);"},{"k":"add","t":"    assert.ok("},{"k":"add","t":"      facts.parts.laneQuickEntry.bottom <= facts.parts.reqSortToggle.top + 14,"},{"k":"add","t":"      \u0060${lane} 档：快捷入口应紧贴排序按钮正上方（底边与排序按钮顶边间距应 ≤14px，实际 ${(facts.parts.reqSortToggle.top - facts.parts.laneQuickEntry.bottom).toFixed(1)}px）\u0060,"},{"k":"add","t":"    );"},{"k":"add","t":"  }"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-03 全选 / 全不选迁到 AI 快捷入口上方，既有显隐与启停规则不变（SPEC-03）。"},{"k":"add","t":" * 输入：【界面】播种待接受 / 已接受各一条；已接受档观察后切「已完成」档再观察。"},{"k":"add","t":" * 预期：已接受档两颗选择按钮在筛选栏内、可见，「全选」可用、「全不选」无勾选时禁用，"},{"k":"add","t":" * 且整体紧贴 AI 快捷入口上方；已完成档两颗按钮隐藏（非可勾选档）。"},{"k":"add","t":" * 单号：REQ-20261204-006。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变', async function testSelectButtonsLiveInRailAboveQuickEntryWithLaneRules(t) {"},{"k":"add","t":"  const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' })];"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({ items }));"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();"},{"k":"add","t":"  await i_lane(f, 'accepted');"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.selectAllButton), '已接受档「全选」应可见').toBeVisible();"},{"k":"add","t":"  const facts = await f_railFacts(f.page);"},{"k":"add","t":"  for (const id of ['selectOperable', 'selectNone']) {"},{"k":"add","t":"    assert.equal(facts.parts[id].inRail, true, \u0060#${id} 应渲染在筛选栏 #filterBar 内（现状渲染在列表头工具栏）\u0060);"},{"k":"add","t":"    assert.equal(facts.parts[id].inCaption, false, \u0060#${id} 不应再保留在列表头工具栏内\u0060);"},{"k":"add","t":"  }"},{"k":"add","t":"  assert.equal(facts.parts.selectOperable.disabled, false, '已接受档有可勾选条目，「全选」应可用');"},{"k":"add","t":"  assert.equal(facts.parts.selectNone.disabled, true, '尚无勾选时「全不选」应禁用（既有规则保持）');"},{"k":"add","t":"  assert.ok("},{"k":"add","t":"    facts.parts.selectNone.bottom <= facts.parts.laneQuickEntry.top + 1,"},{"k":"add","t":"    \u0060全选 / 全不选应整体位于 AI 快捷入口上方（「全不选」底边 ${facts.parts.selectNone.bottom.toFixed(1)} 应 ≤ 入口顶边 ${facts.parts.laneQuickEntry.top.toFixed(1)}）\u0060,"},{"k":"add","t":"  );"},{"k":"add","t":"  // 已完成档：非可勾选档，选择按钮整体隐藏（既有规则在新位置保持）"},{"k":"add","t":"  await i_lane(f, 'done');"},{"k":"add","t":"  const doneFacts = await f_railFacts(f.page);"},{"k":"add","t":"  assert.equal(doneFacts.parts.selectOperable.visible, false, '已完成档「全选」应隐藏');"},{"k":"add","t":"  assert.equal(doneFacts.parts.selectNone.visible, false, '已完成档「全不选」应隐藏');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-04 选中后的批量动作按钮出现在「全选」上方并按档正确（SPEC-04）。"},{"k":"add","t":" * 输入：【界面】播种待接受 / 已接受 / 已计划各一条，逐档勾选一条条目后观察批量动作组。"},{"k":"add","t":" * 预期：勾选后批量动作组在筛选栏内、整体紧贴「全选」上方；已接受档显示「已选 1 项 +"},{"k":"add","t":" * 移入计划 + 驳回待接受」，已计划档显示「移出计划」，待接受档显示「接受所选」；"},{"k":"add","t":" * 取消勾选后整组隐藏不占位。单号：REQ-20261204-006。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-04 批量动作按钮出现在全选上方并按档正确', async function testBatchActionsAppearAboveSelectAllPerLane(t) {"},{"k":"add","t":"  const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' }), i_item(3, { status: 'planned' })];"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({ items }));"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();"},{"k":"add","t":"  // 已接受档：勾选后批量动作组出现且位于全选上方"},{"k":"add","t":"  await i_lane(f, 'accepted');"},{"k":"add","t":"  await i_row(f, items[1].id).getByRole('checkbox').check();"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.selectionBar), '勾选后批量动作组应出现').toBeVisible();"},{"k":"add","t":"  let facts = await f_railFacts(f.page);"},{"k":"add","t":"  assert.equal(facts.parts.selGroup.inRail, true, '批量动作组应渲染在筛选栏 #filterBar 内（现状渲染在列表头工具栏）');"},{"k":"add","t":"  assert.equal(facts.parts.selGroup.inCaption, false, '批量动作组不应再保留在列表头工具栏内');"},{"k":"add","t":"  assert.ok("},{"k":"add","t":"    facts.parts.selGroup.bottom <= facts.parts.selectOperable.top + 1,"},{"k":"add","t":"    \u0060批量动作组应整体位于「全选」上方（组底边 ${facts.parts.selGroup.bottom.toFixed(1)} 应 ≤ 全选顶边 ${facts.parts.selectOperable.top.toFixed(1)}）\u0060,"},{"k":"add","t":"  );"},{"k":"add","t":"  assert.equal(facts.parts.selGroup.text.includes('已选 1 项'), true, '批量动作组应显示「已选 1 项」');"},{"k":"add","t":"  assert.deepEqual(facts.batchTexts, ['移入计划', '驳回待接受'], '已接受档批量按钮应为「移入计划 / 驳回待接受」，不出其他档按钮');"},{"k":"add","t":"  // 取消勾选：整组隐藏不占位（既有规则保持）"},{"k":"add","t":"  await i_row(f, items[1].id).getByRole('checkbox').uncheck();"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.selectionBar), '取消勾选后批量动作组应隐藏').toBeHidden();"},{"k":"add","t":"  // 已计划档：移出计划"},{"k":"add","t":"  await i_lane(f, 'planned');"},{"k":"add","t":"  await i_row(f, items[2].id).getByRole('checkbox').check();"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.selectionBar), '已计划档勾选后批量动作组应出现').toBeVisible();"},{"k":"add","t":"  facts = await f_railFacts(f.page);"},{"k":"add","t":"  assert.deepEqual(facts.batchTexts, ['移出计划'], '已计划档批量按钮应为「移出计划」');"},{"k":"add","t":"  assert.ok("},{"k":"add","t":"    facts.parts.selGroup.bottom <= facts.parts.selectOperable.top + 1,"},{"k":"add","t":"    '已计划档批量动作组同样应位于「全选」上方',"},{"k":"add","t":"  );"},{"k":"add","t":"  // 待接受档：接受所选"},{"k":"add","t":"  await i_lane(f, 'submitted');"},{"k":"add","t":"  await i_row(f, items[0].id).getByRole('checkbox').check();"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.selectionBar), '待接受档勾选后批量动作组应出现').toBeVisible();"},{"k":"add","t":"  facts = await f_railFacts(f.page);"},{"k":"add","t":"  assert.deepEqual(facts.batchTexts, ['接受所选'], '待接受档批量按钮应为「接受所选」');"},{"k":"add","t":"  assert.ok("},{"k":"add","t":"    facts.parts.selGroup.bottom <= facts.parts.selectOperable.top + 1,"},{"k":"add","t":"    '待接受档批量动作组同样应位于「全选」上方',"},{"k":"add","t":"  );"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-05 纵排布局规整：栏内不横向溢出、各控件与排序按钮同中轴、排序按钮仍贴栏底（SPEC-05）。"},{"k":"add","t":" * 输入：【界面】播种待接受 / 已接受各一条，已接受档勾选一条使批量动作组、选择按钮、AI 入口"},{"k":"add","t":" * 同时可见。"},{"k":"add","t":" * 预期：筛选栏无横向溢出；五个可见控件（批量动作组、全选、全不选、AI 入口、排序）左右都不越出"},{"k":"add","t":" * 筛选栏边界、水平中心与排序按钮偏差 ≤3px（同一纵轴）；排序按钮仍是栏内最底部的操作控件。"},{"k":"add","t":" * 单号：REQ-20261204-006。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-05 纵排控件同轴对齐且筛选栏无横向溢出', async function testRailControlsAlignWithSortToggleWithoutHorizontalOverflow(t) {"},{"k":"add","t":"  const items = [i_item(1, { status: 'submitted' }), i_item(2, { status: 'accepted' })];"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({ items }));"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();"},{"k":"add","t":"  await i_lane(f, 'accepted');"},{"k":"add","t":"  await i_row(f, items[1].id).getByRole('checkbox').check();"},{"k":"add","t":"  await expect(f.page.locator(i_SEL.selectionBar), '勾选后批量动作组应出现').toBeVisible();"},{"k":"add","t":"  const facts = await f_railFacts(f.page);"},{"k":"add","t":"  assert.ok(facts.bar.overflowX <= 1, \u0060筛选栏不应出现横向溢出（超出 ${facts.bar.overflowX}px）\u0060);"},{"k":"add","t":"  for (const id of ['selGroup', 'selectOperable', 'selectNone', 'laneQuickEntry', 'reqSortToggle']) {"},{"k":"add","t":"    const part = facts.parts[id];"},{"k":"add","t":"    assert.equal(part.visible, true, \u0060#${id} 应可见（已接受档勾选态下五组控件同时在场）\u0060);"},{"k":"add","t":"    assert.ok("},{"k":"add","t":"      part.left >= facts.bar.left - 1 && part.right <= facts.bar.right + 1,"},{"k":"add","t":"      \u0060#${id} 不应越出筛选栏左右边界（左 ${part.left.toFixed(1)} ≥ ${facts.bar.left}，右 ${part.right.toFixed(1)} ≤ ${facts.bar.right}）\u0060,"},{"k":"add","t":"    );"},{"k":"add","t":"    assert.ok("},{"k":"add","t":"      Math.abs(part.cx - facts.parts.reqSortToggle.cx) <= 3,"},{"k":"add","t":"      \u0060#${id} 应与排序按钮同中轴纵排（中心水平偏差 ${Math.abs(part.cx - facts.parts.reqSortToggle.cx).toFixed(1)}px 应 ≤3px）\u0060,"},{"k":"add","t":"    );"},{"k":"add","t":"    assert.ok("},{"k":"add","t":"      facts.parts.reqSortToggle.bottom >= part.bottom - 1,"},{"k":"add","t":"      \u0060排序按钮应仍是栏内最底部的操作控件（#${id} 底边 ${part.bottom.toFixed(1)} 不应低于排序按钮底边 ${facts.parts.reqSortToggle.bottom.toFixed(1)}）\u0060,"},{"k":"add","t":"    );"},{"k":"add","t":"  }"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"6c43e34","subject":"feat: 需求抽屉栏按钮布局优化 REQ-20261204-006","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261204-006/README.md","status":"M"},{"path":"agent-team-board/data/requirements/REQ-20261204-006/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":5,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
