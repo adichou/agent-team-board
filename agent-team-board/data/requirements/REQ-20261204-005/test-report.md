@@ -45,8 +45,27 @@ ok 3 - SC-10 未作答分析确认时点击提示错误
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-05T15:42:12.823Z · /Users/adichou/Documents/src/agent-team-board · aaea8fcdade33174576de7a25f63dd44834b854b · `node --test --test-name-pattern ^(?:SC-01 待测试条目一步退回已接受并完成清理|SC-02 退回后重新排进分析队列|SC-03 无工作区条目退回不受影响|SC-04 待人工决策中拒绝退回|SC-05 未作答分析确认记录拒绝退回|SC-06 提交挂起随退回作废且现场保留|SC-07 开发中未上报条目拒绝直退)$ scripts/tests/bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 待测试条目一步退回已接受并完成清理
+ok 2 - SC-02 退回后重新排进分析队列
+ok 3 - SC-03 无工作区条目退回不受影响
+ok 4 - SC-04 待人工决策中拒绝退回
+ok 5 - SC-05 未作答分析确认记录拒绝退回
+ok 6 - SC-06 提交挂起随退回作废且现场保留
+ok 7 - SC-07 开发中未上报条目拒绝直退
+````
+
+- 2026-12-05T15:42:13.168Z · /Users/adichou/Documents/src/agent-team-board · aaea8fcdade33174576de7a25f63dd44834b854b · `node --test --test-name-pattern ^(?:SC-08 待测试详情显示退回已接受按钮且点击流转成功|SC-09 待人工决策中退回按钮禁用|SC-10 未作答分析确认时点击提示错误)$ scripts/tests/ui/requirements/drawer-accepted-return-req-20261204-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-08 待测试详情显示退回已接受按钮且点击流转成功
+ok 2 - SC-09 待人工决策中退回按钮禁用
+ok 3 - SC-10 未作答分析确认时点击提示错误
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-005/1796485256971-92847731`。
