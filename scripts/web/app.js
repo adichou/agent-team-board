@@ -2308,12 +2308,13 @@ function f_renderConfirmForm(d) {
       <p class="confirm-scope-summary" id="confirmScopeSummary"></p>
       ${d.task ? f_confirmTaskHtml(d.task) : ''}
       ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，现场与队列暂停保留 · 重新核验＝只检查不改现场，重核提交状态并跑测试，刷新「最近核验」结论 · 确认并继续＝授权补交剩余路径＋复验测试＋恢复队列</p>'}
+      <!-- BUG-20261204-008 开发确认形态同批统一小号规范（同壳 #confirmFormFoot 同口径，README 范围外不设验收） -->
       <footer class="modal-foot">
-        <button type="button" class="btn" id="confirmPanelCancel">关闭</button>
-        ${cm.waiting ? `<button type="button" class="btn" id="confirmCancelBtn"${controls.actionDisabled ? ' disabled' : ''} title="解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）" aria-label="解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）">解除挂起</button>` : ''}
-        <button type="button" class="btn" id="confirmKeepBtn"${controls.actionDisabled ? ' disabled' : ''} title="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来" aria-label="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来">保持挂起</button>
-        <button type="button" class="btn" id="confirmVerifyBtn"${controls.actionDisabled ? ' disabled' : ''} title="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论" aria-label="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论">${busy ? '正在核验提交与测试…' : '重新核验'}</button>
-        <button type="button" class="btn primary" id="confirmContinueBtn"${controls.continueDisabled ? ' disabled' : ''} title="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}" aria-label="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}">${resolved ? '已确认恢复' : '确认并继续'}</button>
+        <button type="button" class="btn small" id="confirmPanelCancel">关闭</button>
+        ${cm.waiting ? `<button type="button" class="btn small" id="confirmCancelBtn"${controls.actionDisabled ? ' disabled' : ''} title="解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）" aria-label="解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）">解除挂起</button>` : ''}
+        <button type="button" class="btn small" id="confirmKeepBtn"${controls.actionDisabled ? ' disabled' : ''} title="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来" aria-label="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来">保持挂起</button>
+        <button type="button" class="btn small" id="confirmVerifyBtn"${controls.actionDisabled ? ' disabled' : ''} title="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论" aria-label="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论">${busy ? '正在核验提交与测试…' : '重新核验'}</button>
+        <button type="button" class="btn small primary" id="confirmContinueBtn"${controls.continueDisabled ? ' disabled' : ''} title="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}" aria-label="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}">${resolved ? '已确认恢复' : '确认并继续'}</button>
       </footer>`;
     f_updateConfirmScopeSummary(d);
     f_bindConfirmFormActions(d);
@@ -2344,13 +2345,15 @@ function f_renderConfirmForm(d) {
     f_$('#confirmFormFoot').innerHTML = `
       <div id="confirmResumeCard"></div>
       ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，队列保持暂停 · 保存草稿＝暂存作答，不确认不续跑 · 确认并继续＝答案回传当前条目继续分析，未决问题清零才处理下一条</p>'}
+      <!-- BUG-20261204-008 尾区六按钮复用 .btn.small 小号规范（12px / 4px 10px）：一行放不下时
+           由样式层的整颗换行与文字锁单行接住，文案与行为零改动 -->
       <footer class="modal-foot">
-        <button type="button" class="btn" id="confirmCopyQuestionsBtn" title="复制标题、背景、问题和当前答复，贴到 Agent 中分析">复制问题与背景</button>
-        <button type="button" class="btn" id="confirmLoadAnswersBtn" title="加载答案：读取问题文件 confirm-answers.md，把各题答复回填到输入框（只改显示不落盘，保存草稿或确认并继续后才生效）">加载答案</button>
-        <button type="button" class="btn" id="confirmPanelCancel">关闭</button>
-        <button type="button" class="btn" id="confirmKeepBtn"${controls.actionDisabled ? ' disabled' : ''} title="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来" aria-label="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来">保持挂起</button>
-        <button type="button" class="btn" id="confirmDraftBtn"${controls.actionDisabled ? ' disabled' : ''} title="保存草稿：暂存当前作答，不确认不续跑，稍后可继续作答" aria-label="保存草稿：暂存当前作答，不确认不续跑，稍后可继续作答">保存草稿</button>
-        <button type="button" class="btn primary" id="confirmContinueBtn"${controls.actionDisabled ? ' disabled' : ''} title="确认并继续：答案回传当前条目继续分析；必答项全部作答才能确认" aria-label="确认并继续：答案回传当前条目继续分析；必答项全部作答才能确认">${resolved ? '已确认续跑' : '确认并继续'}</button>
+        <button type="button" class="btn small" id="confirmCopyQuestionsBtn" title="复制标题、背景、问题和当前答复，贴到 Agent 中分析">复制问题与背景</button>
+        <button type="button" class="btn small" id="confirmLoadAnswersBtn" title="加载答案：读取问题文件 confirm-answers.md，把各题答复回填到输入框（只改显示不落盘，保存草稿或确认并继续后才生效）">加载答案</button>
+        <button type="button" class="btn small" id="confirmPanelCancel">关闭</button>
+        <button type="button" class="btn small" id="confirmKeepBtn"${controls.actionDisabled ? ' disabled' : ''} title="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来" aria-label="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来">保持挂起</button>
+        <button type="button" class="btn small" id="confirmDraftBtn"${controls.actionDisabled ? ' disabled' : ''} title="保存草稿：暂存当前作答，不确认不续跑，稍后可继续作答" aria-label="保存草稿：暂存当前作答，不确认不续跑，稍后可继续作答">保存草稿</button>
+        <button type="button" class="btn small primary" id="confirmContinueBtn"${controls.actionDisabled ? ' disabled' : ''} title="确认并继续：答案回传当前条目继续分析；必答项全部作答才能确认" aria-label="确认并继续：答案回传当前条目继续分析；必答项全部作答才能确认">${resolved ? '已确认续跑' : '确认并继续'}</button>
       </footer>`;
     f_bindConfirmFormActions(d);
     f_renderConfirmResumeCard(d);

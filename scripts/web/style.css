@@ -3684,6 +3684,15 @@ dl.bld-beta-facts dd { margin: 0; }
 .confirm-option small { flex: 1; }
 .confirm-rec { font-style: normal; color: var(--primary); margin-left: 4px; font-size: 11px; }
 .confirm-q { margin-bottom: 8px; }
+/* BUG-20261204-008 确认面板尾区按钮区（分析形态六按钮、开发形态五按钮，均在 #confirmFormFoot）：
+   六按钮约 556px 超出面板内容区净宽约 528px，通用尺寸一行放不下——flex 把按钮压到内容宽以下，
+   文字在按钮内逐字折成多行。按钮自 app.js 起复用站点既有小号规范 .btn.small（12px / 4px 10px），
+   此处补布局口径：按钮区允许整颗按钮换行（flex-wrap，行距沿用 gap 节奏）、按钮文字锁单行
+   （nowrap，杜绝按钮内折行）；主按钮保留 600 字重，抵消 .btn.small 的 400 字重、维持 primary 实心强调。
+   错误态按钮行（#confirmPanelError）与其他弹窗 .modal-foot 不在改动范围 */
+#confirmFormFoot .modal-foot { flex-wrap: wrap; }
+#confirmFormFoot .modal-foot .btn { white-space: nowrap; }
+#confirmFormFoot .modal-foot .btn.primary { font-weight: 600; }
 
 /* ---------- BUG-20260915-003 挂起确认面板：归属分组文件表 / Git 错误块 / 确认范围摘要 ---------- */
 .confirm-group-head {
