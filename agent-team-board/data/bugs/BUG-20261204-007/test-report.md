@@ -33,8 +33,15 @@ ok 3 - SC-03 新口径落账不回写历史记录
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-05T13:56:33.034Z · /Users/adichou/Documents/src/agent-team-board · d8523593fef4697d1259b595af1fc19c37d11c8e · `node --test --test-name-pattern ^(?:SC-01 重跑轮耗时覆盖整轮|SC-02 重跑转通过轮耗时覆盖整轮|SC-03 新口径落账不回写历史记录)$ scripts/tests/ui/tasks/cron-duration-whole-round-bug-20261204-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 重跑轮耗时覆盖整轮
+ok 2 - SC-02 重跑转通过轮耗时覆盖整轮
+ok 3 - SC-03 新口径落账不回写历史记录
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-007/1796478922709-3b5a6c94`。
