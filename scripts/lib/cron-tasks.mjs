@@ -264,7 +264,7 @@ function f_runView(run) {
   const rawPass = Number(run.test && run.test.pass) || 0;
   const rawFail = Number(run.test && run.test.fail) || 0;
   const excludedCount = Number(run.excludedCount) || 0;
-  return {
+  const view = {
     id: run.id,
     taskId: run.taskId,
     taskName: run.taskName || '',
@@ -293,6 +293,14 @@ function f_runView(run) {
     slowCases: Array.isArray(run.slowCases) ? run.slowCases : [],
     mutation: f_mutationView(run.mutation),
   };
+  // REQ-20261204-001：阶段进度展示面与运行中的累计已用毫秒（已用毫秒随每次轮询变化，客户端
+  // 把它排除在载荷签名外，只更新时间文字不重建结果区——SPEC-02）
+  view.stages = f_stagesView(run);
+  if (run.status === 'running') {
+    const startMs = Date.parse(run.startedAt || '');
+    if (Number.isFinite(startMs)) view.elapsedMs = Math.max(0, Date.now() - startMs);
+  }
+  return view;
 }
 
 // 内部：任务列表视图（含项目级运行中指示与最近一次运行展示面）
@@ -304,7 +312,17 @@ function i_cronTasksView(dataDir) {
   return {
     ok: true,
     running: running
-      ? { runId: running.id, taskId: running.taskId, taskName: running.taskName || '', trigger: running.trigger ?? '', startedAt: running.startedAt ?? null }
+      ? {
+        runId: running.id,
+        taskId: running.taskId,
+        taskName: running.taskName || '',
+        trigger: running.trigger ?? '',
+        startedAt: running.startedAt ?? null,
+        // REQ-20261204-001：任务模块运行中的阶段进度与同一份已用毫秒口径（与 f_runView 一致）
+        status: 'running',
+        stages: f_stagesView(running),
+        ...(Number.isFinite(Date.parse(running.startedAt || '')) ? { elapsedMs: Math.max(0, Date.now() - Date.parse(running.startedAt)) } : {}),
+      }
       : null,
     tasks: cfg.tasks.map((t) => ({
       ...f_taskView(t),
@@ -793,11 +811,21 @@ async function f_runNodeTest({ projectRoot, pattern, file, handle }) {
   });
 }
 
-// 私有：对保留失败执行最多两轮重跑；就地修改 failures（转通过者移除）并返回重跑记录
+// 私有：对保留失败执行最多两轮重跑；就地修改 failures（转通过者移除）并返回重跑记录。
+// REQ-20261204-001：重跑开始与每次轮次 / 文件变化即时落账到 stages.rerun（SPEC-04，进度由
+// handle 携带的阶段视图写入——重跑结束时的结论由调用方收尾）
 async function f_rerunFailures({ projectRoot, failures, handle }) {
   const passedOnRerun = [];
   const notes = [];
   let rounds = 0;
+  const stages = handle.stages || null;
+  const writeRerunProgress = (round, fileIndex, fileCount) => {
+    if (!stages || !handle.dataDir) return;
+    const nowIso = new Date().toISOString();
+    const startedAt = (stages.rerun && stages.rerun.startedAt) || nowIso;
+    stages.rerun = { status: 'running', startedAt, finishedAt: null, durationMs: null, round, fileIndex, fileCount };
+    f_writeStages(handle.dataDir, handle.runId, stages);
+  };
   for (const f of failures) f.firstMessage = f.message; // 首轮现场（SPEC-03 passedOnRerun.firstMessage）
   while (rounds < RERUN_MAX_ROUNDS && failures.length) {
     rounds += 1;
@@ -809,7 +837,10 @@ async function f_rerunFailures({ projectRoot, failures, handle }) {
     const stillFailed = [];
     const passed = [];
     let missingResults = false;
+    let fileIndex = 0;
     for (const [file, group] of byFile) {
+      fileIndex += 1;
+      writeRerunProgress(rounds, fileIndex, byFile.size);
       const pattern = group.map((f) => `^${f_escapeRegex(f.name)}$`).join('|');
       const res = await f_runNodeTest({ projectRoot, pattern, file, handle });
       if (handle.aborted) return null;
@@ -1076,6 +1107,57 @@ function f_finishRun(dataDir, runId, patch) {
   f_saveLedger(dataDir, ledger);
 }
 
+// ---------- 阶段进度（REQ-20261204-001：lint → 全量测试 → 失败重跑 → 汇总四阶段） ----------
+
+// 私有：构造初始阶段视图（运行开始）：静态检查进行中，其余三段等待中。每段都有 startedAt、
+// finishedAt（ISO 时间，尚未发生为 null）与 durationMs（毫秒，未记录为 null）——README 数据口径
+function f_initialStages(startedAt) {
+  return {
+    lint: { status: 'running', startedAt, finishedAt: null, durationMs: null },
+    test: { status: 'pending', startedAt: null, finishedAt: null, durationMs: null },
+    rerun: { status: 'pending', startedAt: null, finishedAt: null, durationMs: null },
+    summary: { status: 'pending', startedAt: null, finishedAt: null, durationMs: null },
+  };
+}
+
+// 私有：阶段变化即时落账（SPEC-04）：重读后只改本次运行记录的 stages 再原子写，不等运行结束；
+// 不经 f_finishRun——它会删在途句柄并裁剪账本，运行中途调用会让「终止」找不到子进程、迟到回调
+// 失去「已终止就返回」的标记（设计口径），裁剪仍只在运行结束时做
+function f_writeStages(dataDir, runId, stages) {
+  const ledger = f_readLedger(dataDir);
+  const cur = ledger.runs.find((r) => r && r.id === runId);
+  if (!cur) return;
+  cur.stages = stages;
+  f_saveLedger(dataDir, ledger);
+}
+
+// 私有：npm 为 test 脚本打印的标题行（形如「> 包名@版本 test」）：只认脚本名恰为 test 的那一行，
+// pretest 标题行与命令回显行（如「> node --test …」）不会误中（SPEC-10）
+function f_isNpmTestBanner(line) {
+  return /^>\s*\S+@\S+\s+test\s*$/.test(String(line || ''));
+}
+
+// 私有：阶段进度展示面（REQ-20261204-001）：运行中的阶段附带按服务端时钟算出的已用毫秒
+// elapsedMs（随每次轮询变化）；旧记录没有 stages 字段时返回 null，界面不显示阶段列表、
+// 也不回写旧记录（SPEC-08）
+function f_stagesView(run) {
+  const stages = run && run.stages;
+  if (!stages || typeof stages !== 'object') return null;
+  const nowMs = Date.now();
+  const view = {};
+  for (const key of ['lint', 'test', 'rerun', 'summary']) {
+    const st = stages[key];
+    if (!st || typeof st !== 'object') continue;
+    const next = { ...st };
+    if (next.startedAt && !next.finishedAt) {
+      const startMs = Date.parse(next.startedAt);
+      if (Number.isFinite(startMs)) next.elapsedMs = Math.max(0, nowMs - startMs);
+    }
+    view[key] = next;
+  }
+  return Object.keys(view).length ? view : null;
+}
+
 // 私有：单次运行的完整链路：running 落账 → npm test → lint/test 判定 → 归属排除 →
 // 重跑 → 自动提 Bug → 终态落账。人工终止后迟到回调不再改写终态（SPEC-08）。
 function f_startRun({ projectRoot, dataDir, task, triggerAt, trigger }) {
@@ -1099,6 +1181,7 @@ function f_startRun({ projectRoot, dataDir, task, triggerAt, trigger }) {
     excludedCount: 0,
     bugIds: [],
     rerun: { rounds: 0, passedOnRerun: [], output: '' },
+    stages: f_initialStages(startedAt), // REQ-20261204-001：运行开始即记静态检查进行中（SPEC-04）
   };
   ledger0.runs.push(run);
   f_trimLedger(ledger0);
@@ -1110,8 +1193,40 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   const startedMs = Date.now();
   const handle = { runId: run.id, child: null, aborted: false };
   f_ACTIVE.set(dataDir, handle);
+  // 阶段进度（REQ-20261204-001）：随执行推进即时落账。时间读本模块约定的裸 Date（UI 用例经
+  // lite-timer 遮蔽绑定注入虚拟时钟），界面「已用」与这里的落账用同一只时钟
+  const stages = run.stages || f_initialStages(run.startedAt);
+  handle.stages = stages;
+  handle.dataDir = dataDir;
   let output = '';
   let closeInfo = null;
+  // 全量测试起点判定（SPEC-10）：npm test 标题行或 TAP 起始行，先出现者为准。输出分块到达，
+  // 一行标志可能被切在两个数据块之间——按行缓冲逐行判定，不能假设一行完整地在一个块里
+  let lineBuf = '';
+  let testStageStarted = false;
+  const markTestStageStarted = () => {
+    if (testStageStarted) return;
+    testStageStarted = true;
+    const nowIso = new Date().toISOString();
+    const lintStartMs = Date.parse(stages.lint.startedAt || nowIso);
+    stages.lint = {
+      ...stages.lint,
+      status: 'passed',
+      finishedAt: nowIso,
+      durationMs: Number.isFinite(lintStartMs) ? Math.max(0, Date.parse(nowIso) - lintStartMs) : null,
+    };
+    stages.test = { status: 'running', startedAt: nowIso, finishedAt: null, durationMs: null };
+    f_writeStages(dataDir, run.id, stages);
+  };
+  const onOutputChunk = (c) => {
+    output += c;
+    lineBuf += String(c);
+    for (let nl = lineBuf.indexOf('\n'); nl !== -1; nl = lineBuf.indexOf('\n')) {
+      const line = lineBuf.slice(0, nl).replace(/\r$/, '');
+      lineBuf = lineBuf.slice(nl + 1);
+      if (!testStageStarted && (f_isNpmTestBanner(line) || line.trim() === 'TAP version 13')) markTestStageStarted();
+    }
+  };
   try {
     // BUG-20261204-006：独立进程组启动（detached）——人工终止 / 服务关停按负号 pid 整组投递，
     // `npm test` 再拉起的 `node --test` 及其下层测试执行进程一并结束，不留孤儿。
@@ -1120,8 +1235,8 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       detached: process.platform !== 'win32',
     });
     handle.child = child;
-    child.stdout?.on('data', (c) => { output += c; });
-    child.stderr?.on('data', (c) => { output += c; });
+    child.stdout?.on('data', onOutputChunk);
+    child.stderr?.on('data', onOutputChunk);
     closeInfo = await new Promise((resolve) => {
       let settled = false;
       const done = (v) => { if (!settled) { settled = true; resolve(v); } };
@@ -1149,11 +1264,18 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // 启动失败（环境级）：按失败落账，不伪造通过
   if (spawnError) {
     const msg = String(spawnError && spawnError.message ? spawnError.message : spawnError).slice(0, ERROR_MAX_CHARS);
+    const nowIso = new Date().toISOString();
+    // 阶段结论：按未进入全量测试处理（SPEC-05）——静态检查失败，后两段未执行，汇总失败
+    stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt: nowIso, durationMs };
+    stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
     f_finishRun(dataDir, run.id, {
-      status: 'failed', finishedAt: new Date().toISOString(), exitCode: code, durationMs,
+      status: 'failed', finishedAt: nowIso, exitCode: code, durationMs,
       lint: { ok: false, error: `npm test 启动失败：${msg}` },
       test: { ran: false, pass: null, fail: null, output: outputText },
       summary: `npm test 启动失败，测试未运行：${msg}`,
+      stages,
       bugError: null,
     });
     return;
@@ -1168,6 +1290,23 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // 既然跑了，lint 必然已通过），汇总行丢了只是数字未知
   const hasCaseLines = /^\s*(?:not )?ok\s+\d+\s+-/m.test(outputText);
   const finishedAt = new Date().toISOString();
+  // 阶段结论（REQ-20261204-001 SPEC-05/10）：跟随本次运行既有的 lint / 测试判定，不另行推断。
+  // 分界未识别（输出全部结束都没有起点标志）时：静态检查只有开始时间、全量测试只有结束时间，
+  // 两段耗时都记未记录
+  const concludeLintStage = (status) => (testStageStarted
+    ? { ...stages.lint } // 起点标志出现时已记通过与耗时（markTestStageStarted 即时落账）
+    : { status, startedAt: stages.lint.startedAt, finishedAt: null, durationMs: null });
+  const concludeTestStage = (status) => {
+    if (!testStageStarted) return { status, startedAt: null, finishedAt, durationMs: null };
+    const endMs = Date.parse(finishedAt);
+    const startMs = Date.parse(stages.test.startedAt || finishedAt);
+    return {
+      ...stages.test,
+      status,
+      finishedAt,
+      durationMs: Number.isFinite(endMs) && Number.isFinite(startMs) ? Math.max(0, endMs - startMs) : null,
+    };
+  };
 
   // 输出被截断、保存范围内连用例行都没有（如 pretest 阶段的 lint 报错极多把后面挤出保存范围）：
   // lint 与测试各自的情况都无法判断——不得猜成「lint 失败、测试未运行」，如实说明并提 Bug（BUG-20261201-003）
@@ -1179,11 +1318,18 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     run.test = { ran: false, pass: null, fail: null, output: outputText };
     run.summary = `npm test 退出码 ${code}；${detail}，无法判断 lint 与测试是否执行`;
     const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], truncated: detail });
+    // 阶段结论（REQ-20261204-001 SPEC-05）：跟随既有判定如实记「无法判断」，不冒充失败；
+    // 两段耗时都记未记录（界面不显示时间）
+    stages.lint = { status: 'unknown', startedAt: stages.lint.startedAt, finishedAt: null, durationMs: null };
+    stages.test = { status: 'unknown', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: finishedAt, finishedAt, durationMs: 0 };
     f_finishRun(dataDir, run.id, {
       status: 'failed', finishedAt, exitCode: code, durationMs,
       lint: run.lint, test: run.test, summary: run.summary,
       failures: [], excludedCount: 0,
       bugIds: bug.bugIds, bugError: bug.error,
+      stages,
     });
     return;
   }
@@ -1198,11 +1344,18 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     run.test = { ran: false, pass: null, fail: null, output: outputText };
     run.summary = `lint 失败，测试未运行：${lintError}`;
     const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError });
+    // 阶段结论（REQ-20261204-001 SPEC-06）：静态检查失败（保留开始时间与耗时），全量测试与
+    // 失败重跑未执行（没有开始时间与耗时），汇总失败
+    stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt, durationMs };
+    stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: finishedAt, finishedAt, durationMs: 0 };
     f_finishRun(dataDir, run.id, {
       status: 'failed', finishedAt, exitCode: code, durationMs,
       lint: run.lint, test: run.test, summary: run.summary,
       failures: [], excludedCount: 0,
       bugIds: bug.bugIds, bugError: bug.error,
+      stages,
     });
     return;
   }
@@ -1241,19 +1394,49 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       rerun: { rounds: 0, passedOnRerun: [], output: '' },
       coverage,
       slowCases,
+      // 阶段结论（REQ-20261204-001 SPEC-05/10）：运行成功——静态检查与全量测试都记通过
+      //（分界未识别时耗时未记录）；失败重跑无需重跑；汇总通过
+      stages: {
+        lint: concludeLintStage('passed'),
+        test: concludeTestStage('passed'),
+        rerun: { status: 'not-needed', startedAt: null, finishedAt: null, durationMs: null },
+        summary: { status: 'passed', startedAt: finishedAt, finishedAt, durationMs: 0 },
+      },
     });
     return;
   }
 
   // 测试有失败：归属判定 → 预期红灯排除（SPEC-06）→ 保留失败重跑（SPEC-10）→ 自动提 Bug（SPEC-09）。
   // REQ-20261203-003 SPEC-01：失败重跑后不再接变异测试，运行成败只由全量阶段决定。
+  // 阶段结论（REQ-20261204-001）：全量测试有失败；重跑的轮次与文件进度由 f_rerunFailures
+  // 经 handle 即时落账
+  stages.lint = concludeLintStage('passed');
+  stages.test = concludeTestStage('had-failures');
   const items = f_listItemStates(dataDir);
   const methodIndex = f_buildTestMethodIndex(dataDir, items);
   const failures = i_parseTapFailures(countSource);
   for (const f of failures) f_attributeFailure(f, items, methodIndex);
   const kept = failures.filter((f) => !f.excluded);
-  const rerun = kept.length ? await f_rerunFailures({ projectRoot, failures: kept, handle }) : { rounds: 0, passedOnRerun: [], output: '' };
+  const rerunExecuted = kept.length > 0; // f_rerunFailures 会就地清空 kept（转通过的移除），先记是否执行过
+  const rerun = rerunExecuted ? await f_rerunFailures({ projectRoot, failures: kept, handle }) : { rounds: 0, passedOnRerun: [], output: '' };
   if (handle.aborted) return;
+  if (rerunExecuted) {
+    // 失败重跑阶段收尾（kept 已被重跑就地更新）：重跑后全部转通过记重跑后通过，仍有保留失败记仍有失败
+    const rerunEndIso = new Date().toISOString();
+    const rerunStartMs = Date.parse(stages.rerun.startedAt || rerunEndIso);
+    stages.rerun = {
+      ...stages.rerun,
+      status: kept.length === 0 ? 'passed-after-rerun' : 'failures-remain',
+      finishedAt: rerunEndIso,
+      durationMs: Number.isFinite(rerunStartMs) ? Math.max(0, Date.parse(rerunEndIso) - rerunStartMs) : null,
+    };
+  } else {
+    stages.rerun = { status: 'not-needed', startedAt: null, finishedAt: null, durationMs: null };
+  }
+  // 汇总阶段（REQ-20261204-001 SPEC-04）：从重跑结束（或全量结束）到写终态之间进入汇总并落账
+  const summaryStartIso = new Date().toISOString();
+  stages.summary = { status: 'running', startedAt: summaryStartIso, finishedAt: null, durationMs: null };
+  f_writeStages(dataDir, run.id, stages);
   run.rerun = { rounds: rerun.rounds, passedOnRerun: rerun.passedOnRerun, output: rerun.output };
   const excludedCount = failures.filter((f) => f.excluded).length;
   run.failures = [...failures.filter((f) => f.excluded), ...kept]; // 被排除的与最终仍失败的都在明细可查
@@ -1266,9 +1449,17 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   if (rerun.output) run.summary += `；${rerun.output}`;
   if (extras) run.summary = `${run.summary}；${extras}`; // 耗时统计照常判定（SPEC-06），不因有失败用例而跳过
   const bug = ok ? { bugIds: [], error: null } : f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: kept, lintError: '' });
+  // 汇总阶段收尾：结论与本次运行结果一致（SPEC-05）
+  const summaryEndIso = new Date().toISOString();
+  stages.summary = {
+    status: ok ? 'passed' : 'failed',
+    startedAt: summaryStartIso,
+    finishedAt: summaryEndIso,
+    durationMs: Math.max(0, Date.parse(summaryEndIso) - Date.parse(summaryStartIso)),
+  };
   f_finishRun(dataDir, run.id, {
     status: ok ? 'ok' : 'failed',
-    finishedAt: new Date().toISOString(),
+    finishedAt: summaryEndIso,
     exitCode: code,
     durationMs,
     lint: run.lint,
@@ -1281,6 +1472,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     rerun: run.rerun,
     coverage,
     slowCases,
+    stages,
   });
 }
 
@@ -1399,6 +1591,29 @@ function i_abortCronRun(dataDir) {
   running.finishedAt = finishedAt;
   running.durationMs = Number.isFinite(startedMs) ? Math.max(0, Date.parse(finishedAt) - startedMs) : (running.durationMs ?? null);
   running.summary = `已人工终止：${running.summary || '定时测试被人工终止，未等待其自然结束'}`;
+  // 阶段进度（REQ-20261204-001 SPEC-07）：正在进行的阶段记已终止（已用时间停止在终止时刻、
+  // 转为固定耗时），其后尚未开始的阶段记未执行；已出结论的阶段保持不变。旧记录没有 stages
+  // 字段时不改写（SPEC-08）；迟到的回调因 handle.aborted 直接返回，不改写这些记录
+  if (running.stages && typeof running.stages === 'object') {
+    const stages = running.stages;
+    let abortedSeen = false;
+    for (const key of ['lint', 'test', 'rerun', 'summary']) {
+      const st = stages[key];
+      if (!st || typeof st !== 'object') continue;
+      if (st.status === 'running') {
+        abortedSeen = true;
+        const stageStartMs = Date.parse(st.startedAt || finishedAt);
+        stages[key] = {
+          ...st,
+          status: 'aborted',
+          finishedAt,
+          durationMs: Number.isFinite(stageStartMs) ? Math.max(0, Date.parse(finishedAt) - stageStartMs) : null,
+        };
+      } else if (abortedSeen && st.status === 'pending') {
+        stages[key] = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+      }
+    }
+  }
   f_saveLedger(dataDir, ledger);
   if (f_ACTIVE.get(dataDir)?.runId === running.id) f_ACTIVE.delete(dataDir);
   return { ok: true, runId: running.id };

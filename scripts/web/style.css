@@ -4530,6 +4530,24 @@ dl.bld-beta-facts dd { margin: 0; }
 .cron-run-row-actions { margin-left: auto; gap: 6px; }
 .cron-run-detail { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .cron-run-output { margin: 0; padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
+/* REQ-20261204-001 定时测试运行进度：阶段块（摘要卡 / 历史展开 / 任务模块三处共用）。
+   沿用既有卡片与主题变量，字号 12–13px；进行中橙色加粗、通过绿、失败红、其余灰 */
+.cron-stages { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); min-width: 0; }
+.cron-stages-start { font-size: 12px; color: var(--text); }
+.cron-stage { display: flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
+.cron-stage-icon { flex: none; width: 14px; text-align: center; color: var(--muted); }
+.cron-stage-name { flex: none; }
+.cron-stage-status { flex: none; color: var(--muted); }
+.cron-stage-progress { flex: none; color: var(--muted); }
+.cron-stage-time { margin-left: auto; display: inline-flex; align-items: baseline; gap: 4px; color: var(--muted); white-space: nowrap; }
+.cron-stage.inprogress { color: var(--text); font-weight: 600; }
+.cron-stage.inprogress .cron-stage-icon,
+.cron-stage.inprogress .cron-stage-status,
+.cron-stage.inprogress .cron-stage-time { color: var(--inprogress); }
+.cron-stage.ok .cron-stage-icon,
+.cron-stage.ok .cron-stage-status { color: var(--ok-text); }
+.cron-stage.warn .cron-stage-icon,
+.cron-stage.warn .cron-stage-status { color: var(--warn); }
 /* 窄屏：历史行操作按钮不挤压前面的列（README 界面设计口径） */
 @media (max-width: 640px) {
   .cron-run-row-main { flex-direction: column; align-items: flex-start; }

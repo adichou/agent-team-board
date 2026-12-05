@@ -1817,6 +1817,21 @@ const EN = {
   '失败': 'Failed',
   '已人工终止': 'Manually aborted',
   '暂无运行记录': 'No run records yet',
+  // REQ-20261204-001 定时测试运行进度：阶段名与阶段结论（「进行中」「通过」「失败」「已终止」
+  // 「未记录」已有词条，直接复用；开始行与已用 / 耗时 / 轮次进度的拼接句见 EN_DYNAMIC）
+  '静态检查（lint）': 'Lint',
+  '全量测试': 'Full test run',
+  '失败重跑': 'Failure rerun',
+  '汇总结果': 'Summary',
+  '等待中': 'Pending',
+  '有失败': 'Had failures',
+  '无需重跑': 'Not needed',
+  '重跑后通过': 'Passed after rerun',
+  '仍有失败': 'Failures remain',
+  '未执行': 'Not run',
+  '无法判断': 'Unknown',
+  '不足 1 秒': 'Under 1s',
+  '定时测试进度': 'Scheduled test progress',
   '定时测试结果': 'Scheduled test results',
   '定时测试结果加载中…': 'Loading scheduled test results…',
   '没有项目配置定时任务（到各项目任务模块「定时任务」页签创建）。': 'No project has scheduled tasks configured (create one in a project\'s Tasks tab, Scheduled tests).',
@@ -2892,6 +2907,21 @@ const EN_DYNAMIC = {
   '删除后不再触发；已产生的运行记录保留在账本里。': 'It will never trigger again; existing run records stay in the ledger.',
   '终止后本次运行记为「已人工终止」（◇），等待中的新任务即可开始。': 'After aborting, this run is recorded as "manually aborted" ($1) and waiting tasks can start right away.',
   '复制 ◇ 这次运行的结果与输出': 'Copy result & output of the run at $1',
+  // REQ-20261204-001 定时测试运行进度：开始行与阶段行的已用 / 耗时、失败重跑进度（◇ = 插值占位，
+  // 时刻与数字；「不足 1 秒」「未记录」是静态词条、由占位翻译兜底）。词典按键长降序编译，
+  // 长模板（分秒 / 时分 / 不足 1 秒）先于短模板（秒）匹配，避免「43 分 12 秒」被「◇ 秒」截半
+  '开始 ◇ · 已用 ◇ 小时 ◇ 分': 'Started $1 · Elapsed $2h $3m',
+  '开始 ◇ · 已用 ◇ 分 ◇ 秒': 'Started $1 · Elapsed $2m $3s',
+  '开始 ◇ · 已用 ◇ 秒': 'Started $1 · Elapsed $2s',
+  '开始 ◇ · 已用 不足 1 秒': 'Started $1 · Elapsed under 1s',
+  '已用 ◇ 小时 ◇ 分': 'Elapsed $1h $2m',
+  '已用 ◇ 分 ◇ 秒': 'Elapsed $1m $2s',
+  '已用 ◇ 秒': 'Elapsed $1s',
+  '已用 不足 1 秒': 'Elapsed under 1s',
+  '◇ 小时 ◇ 分': '$1h $2m',
+  '◇ 分 ◇ 秒': '$1m $2s',
+  '◇ 秒': '$1s',
+  '第 ◇ 轮 · 第 ◇ / ◇ 个文件': 'Round $1 · file $2 of $3',
   // REQ-20261203-003 分支覆盖率与用例耗时统计：带数字的拼接句（◇ = 插值占位，$1..$n 取值）
   '分支覆盖率 ◇%（暂无比较基准）': 'Branch coverage $1% (no comparable baseline yet)',
   '分支覆盖率 ◇%（基准 ◇%，未下降）': 'Branch coverage $1% (baseline $2%, not dropped)',

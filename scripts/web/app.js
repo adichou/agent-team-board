@@ -4423,6 +4423,170 @@ function f_cronDuration(ms) {
   if (s < 60) return `${s}s`;
   return `${Math.floor(s / 60)}m${s % 60}s`;
 }
+
+// ---------- REQ-20261204-001 定时测试运行进度（阶段块） ----------
+// 四个阶段固定顺序（账本 stages 字段），阶段名 / 状态结论 / 图标 / 配色按 README 数据口径；
+// 本文件只产出中文文案，英文由外置翻译层按词典整词替换。
+
+const f_CRON_STAGES = [
+  { key: 'lint', name: '静态检查（lint）' },
+  { key: 'test', name: '全量测试' },
+  { key: 'rerun', name: '失败重跑' },
+  { key: 'summary', name: '汇总结果' },
+];
+const f_CRON_STAGE_STATUS_TEXT = {
+  running: '进行中',
+  passed: '通过',
+  failed: '失败',
+  unknown: '无法判断',
+  aborted: '已终止',
+  'had-failures': '有失败',
+  'not-run': '未执行',
+  'not-needed': '无需重跑',
+  'passed-after-rerun': '重跑后通过',
+  'failures-remain': '仍有失败',
+  pending: '等待中',
+};
+const f_CRON_STAGE_ICON = {
+  running: '●',
+  passed: '✓',
+  'not-needed': '✓',
+  'passed-after-rerun': '✓',
+  failed: '✕',
+  'had-failures': '✕',
+  'failures-remain': '✕',
+  unknown: '?',
+  aborted: '■',
+  'not-run': '○',
+  pending: '○',
+};
+// 行配色：进行中高亮、通过绿、失败红、等待 / 未执行 / 无法判断灰、已终止灰块（沿用主题变量）
+const f_CRON_STAGE_TONE = {
+  running: 'inprogress',
+  passed: 'ok',
+  'not-needed': 'ok',
+  'passed-after-rerun': 'ok',
+  failed: 'warn',
+  'had-failures': 'warn',
+  'failures-remain': 'warn',
+  pending: 'muted',
+  'not-run': 'muted',
+  unknown: 'muted',
+  aborted: 'muted',
+};
+// 显示「开始时刻 · 耗时」的阶段结论；等待中 / 未执行 / 无需重跑 / 无法判断不显示时间
+//（无法判断连「未记录」也不显示——README 数据口径）
+const f_CRON_STAGE_TIME_STATUSES = new Set(['passed', 'failed', 'had-failures', 'passed-after-rerun', 'failures-remain', 'aborted']);
+
+// 阶段时刻（页面所在时区，显示到秒——README 数据口径）
+function f_cronClockText(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return `${f_cronPad(d.getHours())}:${f_cronPad(d.getMinutes())}:${f_cronPad(d.getSeconds())}`;
+}
+
+// 阶段时长文字（中文长写法：不足 1 秒 / N 秒 / M 分 SS 秒 / H 小时 MM 分；未记录按数据口径）。
+// 与既有总耗时 f_cronDuration 的紧凑写法并存——后者用于最近一次说明 / 复制文本 / 历史行，本单不改
+function f_cronStageDurationText(ms) {
+  if (ms == null) return '未记录'; // 耗时未记录（Number(null) 是 0，不能让它冒充不足 1 秒）
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n < 0) return '未记录';
+  if (n < 1000) return '不足 1 秒';
+  const totalSec = Math.floor(n / 1000);
+  if (totalSec < 60) return `${totalSec} 秒`;
+  const totalMin = Math.floor(totalSec / 60);
+  if (totalMin < 60) return `${totalMin} 分 ${f_cronPad(totalSec % 60)} 秒`;
+  return `${Math.floor(totalMin / 60)} 小时 ${f_cronPad(totalMin % 60)} 分`;
+}
+
+// 阶段进度块（全局摘要卡、历史展开、任务模块任务列表下方三处共用同一份，保证内容一致）。
+// 运行中在上方显示「开始 <时刻> · 已用 <累计>」一行；旧记录没有 stages 时不渲染（SPEC-08）。
+// data-cron-stages 值为运行 id、data-cron-stages-start / data-cron-stage-dur 缓存上次写入的
+// 中文时间文字，供 f_patchCronStageElapsed 就地更新（刷新只更新时间文字，不重建结果区——SPEC-02）
+function f_cronStagesHtml(run, runId) {
+  const stages = run && run.stages;
+  if (!stages || typeof stages !== 'object') return '';
+  const isRunning = run.status === 'running';
+  const headText = `开始 ${f_cronClockText(run.startedAt)} · 已用 ${f_cronStageDurationText(run.elapsedMs)}`;
+  const head = isRunning
+    ? `<div class="cron-stages-start" data-cron-stages-start="${f_esc(headText)}">${f_esc(headText)}</div>`
+    : '';
+  const rows = f_CRON_STAGES.map(({ key, name }) => {
+    const st = stages[key];
+    if (!st || typeof st !== 'object') return '';
+    const status = String(st.status || 'pending');
+    const showTime = status === 'running' || f_CRON_STAGE_TIME_STATUSES.has(status);
+    const clock = f_cronClockText(st.startedAt);
+    const durText = status === 'running' ? `已用 ${f_cronStageDurationText(st.elapsedMs)}` : f_cronStageDurationText(st.durationMs);
+    const progress = key === 'rerun' && status === 'running' && st.fileCount
+      ? `<span class="cron-stage-progress">第 ${Number(st.round) || 1} 轮 · 第 ${Number(st.fileIndex) || 1} / ${Number(st.fileCount)} 个文件</span>`
+      : '';
+    const timeHtml = showTime
+      ? `<span class="cron-stage-time">${clock ? `<span class="cron-stage-clock">${f_esc(clock)}</span><span class="cron-stage-sep"> · </span>` : ''}<span class="cron-stage-dur"${status === 'running' ? ` data-cron-stage-dur="${f_esc(durText)}"` : ''}>${f_esc(durText)}</span></span>`
+      : '';
+    return `
+      <div class="cron-stage ${f_CRON_STAGE_TONE[status] || 'muted'}" data-stage="${key}">
+        <span class="cron-stage-icon">${f_CRON_STAGE_ICON[status] || '○'}</span>
+        <span class="cron-stage-name">${f_esc(name)}</span>
+        <span class="cron-stage-status">${f_esc(f_CRON_STAGE_STATUS_TEXT[status] || status)}</span>
+        ${progress}
+        ${timeHtml}
+      </div>`;
+  }).join('');
+  return `<div class="cron-stages" data-cron-stages="${f_esc(runId || (run && run.id) || '')}" aria-label="定时测试进度">${head}${rows}</div>`;
+}
+
+// 运行中的阶段进度：就地把已用时间文字更新为最新轮询值（已用毫秒随每次轮询变化；阶段与结论
+// 未变时不重建结果区——已展开的历史运行保持展开、键盘焦点不丢失，SPEC-02）。data-* 里缓存的
+// 上次中文文字与本次一致时跳过，不制造多余 DOM 改写
+function f_patchCronStageElapsed() {
+  for (const block of document.querySelectorAll('[data-cron-stages]')) {
+    const run = f_cronFindRunViewById(block.getAttribute('data-cron-stages'));
+    if (!run || run.status !== 'running' || !run.stages) continue;
+    const head = block.querySelector('[data-cron-stages-start]');
+    if (head) {
+      const text = `开始 ${f_cronClockText(run.startedAt)} · 已用 ${f_cronStageDurationText(run.elapsedMs)}`;
+      if (head.getAttribute('data-cron-stages-start') !== text) {
+        head.setAttribute('data-cron-stages-start', text);
+        head.textContent = text;
+      }
+    }
+    for (const { key } of f_CRON_STAGES) {
+      const st = run.stages[key];
+      if (!st || st.status !== 'running') continue;
+      const dur = block.querySelector('[data-cron-stage-dur]');
+      if (!dur) continue;
+      const text = `已用 ${f_cronStageDurationText(st.elapsedMs)}`;
+      if (dur.getAttribute('data-cron-stage-dur') !== text) {
+        dur.setAttribute('data-cron-stage-dur', text);
+        dur.textContent = text;
+      }
+    }
+  }
+}
+
+// 按 id 在两份轮询数据（任务页 / 全局聚合）里找运行展示面（阶段块就地更新用）
+function f_cronFindRunViewById(runId) {
+  if (!runId) return null;
+  const running = state.cronTasks && state.cronTasks.running;
+  if (running && running.runId === runId) return running;
+  for (const t of (state.cronTasks && state.cronTasks.tasks) || []) {
+    if (t.lastRun && t.lastRun.id === runId) return t.lastRun;
+  }
+  for (const p of (state.cronGlobal && state.cronGlobal.projects) || []) {
+    if (p.latest && p.latest.id === runId) return p.latest;
+    for (const h of p.history || []) {
+      if (h && h.id === runId) return h;
+    }
+  }
+  return null;
+}
+
+// 载荷签名剔除已用毫秒（elapsedMs 随每次轮询变化；计入签名会让运行期间每 2 秒整区重绘，
+// 打断历史展开与键盘焦点）。签名无变化时数据照常更新，只由 f_patchCronStageElapsed 更新时间文字
+function f_cronStableSig(d) {
+  return JSON.stringify(d, (key, value) => (key === 'elapsedMs' ? undefined : value));
+}
 function f_cronResultLabel(run) {
   const map = { ok: '通过', failed: '失败', aborted: '已人工终止', running: '运行中' };
   return map[run?.status] || run?.status || '—';
@@ -4471,11 +4635,15 @@ function f_renderCronPanel() {
   const runningNote = data.running
     ? `<p class="muted small cron-running-note">运行中：${f_esc(data.running.taskName || '定时任务')}（${f_esc(f_cronTime(data.running.startedAt))} 开始）。</p>`
     : '';
+  // REQ-20261204-001：运行中的阶段进度放在任务列表下方、底部说明文字上方（与
+  // REQ-20261204-002 的「运行结果」区同一位置）；旧记录没有阶段信息时该区块不渲染
+  const runningStages = data.running ? f_cronStagesHtml(data.running, data.running.runId) : '';
   return `<section class="cron-panel">
     ${head}
     ${form}
     ${runningNote}
     ${list}
+    ${runningStages}
     <p class="muted small">任务类型固定为「跑自动化测试（npm test）」，不接受自定义命令。<br>全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。<br>全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过 2 秒也告警；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。<br>什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。<br>运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。</p>
   </section>`;
 }
@@ -4778,6 +4946,7 @@ function f_cronProjectHtml(p) {
         <span class="cron-task-name">${f_esc(r.taskName || '')}</span>
         <span class="muted small">触发 ${f_esc(f_cronTime(r.triggerAt))} · 耗时 ${f_esc(f_cronDuration(r.durationMs))}</span>
       </div>
+      ${f_cronStagesHtml(r, r.id)}
       ${r.testRan && !r.countsUnknown ? `<div class="cron-counts">${r.displayPass} 通过 / ${r.displayFail} 失败</div>` : ''}
       ${r.excludedCount ? `<div class="muted small cron-excluded-note">已排除 ${r.excludedCount} 条未开发条目的预期红灯</div>` : ''}
       ${f_cronMutationSummaryHtml(r.mutation)}
@@ -4818,6 +4987,7 @@ function f_cronHistoryRowHtml(run) {
         </span>
       </div>
       ${open ? `<div class="cron-run-detail">
+        ${f_cronStagesHtml(run, run.id)}
         ${run.summary ? `<div class="muted small">${f_esc(run.summary)}</div>` : ''}
         ${(run.keptFailures || []).length ? `<div class="muted small cron-kept-failures">保留失败：${run.keptFailures.map((n) => f_esc(n)).join('、')}</div>` : ''}
         ${run.excludedCount ? `<div class="muted small">已排除 ${run.excludedCount} 条未开发条目的预期红灯</div>` : ''}
@@ -4844,23 +5014,30 @@ async function f_refreshCronTasks() {
   for (const res of results) {
     if (res.kind === 'tasks') {
       const d = res.error ? { error: res.error.message } : res.d;
-      const sig = JSON.stringify(d);
+      // 载荷签名剔除已用毫秒（REQ-20261204-001）：运行中只有已用毫秒变化时不重绘面板，
+      // 由 f_patchCronStageElapsed 就地更新时间文字（保持历史展开与键盘焦点，SPEC-02）
+      const sig = f_cronStableSig(d);
       if (sig !== cronTasksSig) {
         cronTasksSig = sig;
         state.cronTasks = d;
         tasksChanged = true;
+      } else {
+        state.cronTasks = d; // 数据（含最新已用毫秒）照常更新，视图不重绘
       }
     } else {
       const d = res.error ? { error: res.error.message } : res.d;
-      const sig = JSON.stringify(d);
+      const sig = f_cronStableSig(d);
       if (sig !== cronGlobalSig) {
         cronGlobalSig = sig;
         state.cronGlobal = d;
         if (state.global.open) f_renderCronRegion();
+      } else {
+        state.cronGlobal = d;
       }
     }
   }
   if (tasksChanged && state.view === 'runs') f_renderBatchDrawer(); // 面板（含 AI 页签运行提示）随数据变化重绘
+  if (state.view === 'runs' || state.global.open) f_patchCronStageElapsed(); // 已用毫秒变化只更新时间文字（SPEC-02）
 }
 
 function f_bindCronPanel(drawer) {
