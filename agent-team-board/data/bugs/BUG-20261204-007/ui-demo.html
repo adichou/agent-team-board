@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261204-007 演示 · 定时测试耗时只算全量，不含失败重跑时间</title>
+<style>
+  :root {
+    --bg: #f3f5f9; --panel: #ffffff; --border: #d7dce5; --text: #1f2733;
+    --muted: #6b7688; --accent: #2f6fed; --accent-soft: rgba(47, 111, 237, .12);
+    --ok: #1f9d61; --warn: #b8860b; --danger: #d64545;
+    --code-bg: rgba(127, 140, 170, .12);
+  }
+  [data-theme="dark"] {
+    --bg: #10151d; --panel: #1a212c; --border: #303a49; --text: #e6ebf2;
+    --muted: #93a0b4; --accent: #6d9bff; --accent-soft: rgba(109, 155, 255, .18);
+    --ok: #4ecb8d; --warn: #e0b13e; --danger: #ff7a7a;
+    --code-bg: rgba(127, 140, 170, .18);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  header.demo-top {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+    padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  header.demo-top h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header.demo-top .sub { color: var(--muted); font-size: 12px; width: 100%; margin-top: -6px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button {
+    border: 0; background: transparent; color: var(--text); padding: 5px 12px;
+    font-size: 12px; cursor: pointer; border-right: 1px solid var(--border);
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .grow { flex: 1; }
+  button.ghost {
+    border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+    border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+  }
+  button.ghost:hover { color: var(--text); border-color: var(--accent); }
+
+  main.demo-body { flex: 1; display: flex; gap: 14px; padding: 14px 18px 18px; align-items: stretch; min-height: 0; }
+  .stage-wrap { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .stage-label { font-size: 12px; color: var(--muted); }
+  .viewport {
+    position: relative; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden; flex: 1; min-height: 430px;
+    display: flex; flex-direction: column;
+  }
+  .vp-topbar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    font-size: 12px; color: var(--muted); flex: none;
+  }
+  .vp-topbar .grow { flex: 1; }
+  .cron-project { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow-y: auto; min-height: 0; }
+  .cron-project-head { display: flex; align-items: center; gap: 8px; }
+  .cron-proj-name { font-weight: 600; font-size: 13px; }
+  .cron-project-head button {
+    margin-left: auto; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 7px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+  }
+  .cron-summary-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .cron-summary-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cron-badge { font-size: 11px; padding: 1px 8px; border-radius: 99px; flex: none; }
+  .cron-badge.fail { background: rgba(214, 69, 69, .12); color: var(--danger); }
+  .cron-badge.ok { background: rgba(31, 157, 97, .12); color: var(--ok); }
+  .cron-badge.running { background: var(--accent-soft); color: var(--accent); }
+  .cron-badge.muted { background: var(--code-bg); color: var(--muted); }
+  .cron-task-name { font-size: 13px; font-weight: 600; }
+  .cron-mutline { font-size: 12px; color: var(--muted); }
+  .cron-counts { font-size: 13px; font-weight: 600; }
+  .cron-note { font-size: 12px; color: var(--muted); }
+  .cron-run-summary { font-size: 12px; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 6px; }
+  .cron-history { display: flex; flex-direction: column; gap: 6px; }
+  .cron-history-label { font-size: 12px; color: var(--muted); }
+  .cron-run-row {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 9px; font-size: 12px;
+  }
+  .cron-run-time { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--muted); flex: none; }
+  .cron-run-row .grow { flex: 1; }
+  mark { background: var(--accent-soft); color: var(--accent); padding: 0 3px; border-radius: 4px; font-weight: 600; }
+  mark.bad { background: rgba(214, 69, 69, .14); color: var(--danger); }
+
+  aside.side-panel { flex: none; width: 320px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .ledger-panel, .log-panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .ledger-panel h3, .log-panel h3 {
+    margin: 0; padding: 9px 12px; font-size: 13px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px; font-weight: 600;
+  }
+  .ledger-panel h3 .hint, .log-panel h3 .hint { font-weight: 400; font-size: 11px; color: var(--muted); }
+  .ledger-grid { padding: 10px 12px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 12px; }
+  .ledger-grid label { color: var(--muted); }
+  .ledger-grid code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; word-break: break-all; }
+  .ledger-verdict { padding: 0 12px 10px; font-size: 12px; }
+  .copy-panel { padding: 8px 12px 12px; }
+  .copy-panel pre {
+    margin: 0; padding: 8px 10px; background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 8px; font-size: 11.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-all;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  .log-list { flex: 1; overflow-y: auto; padding: 8px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 5px; }
+  .log-item { display: flex; gap: 8px; align-items: baseline; }
+  .log-item time { color: var(--muted); font-size: 11px; flex: none; font-family: ui-monospace, Menlo, monospace; }
+  .log-item.sys { color: var(--muted); }
+  .log-item.good { color: var(--ok); }
+  .log-item.bad { color: var(--danger); }
+  footer.demo-foot { padding: 0 18px 12px; font-size: 12px; color: var(--muted); }
+  @media (max-width: 900px) { main.demo-body { flex-direction: column; } aside.side-panel { width: auto; } }
+</style>
+</head>
+<body>
+<header class="demo-top">
+  <h1>BUG-20261204-007 · 定时测试耗时只算全量测试，不含失败用例重跑时间</h1>
+  <div class="grow"></div>
+  <div class="seg" id="modeSeg" title="切换耗时口径：修复前只算全量段；修复后算整轮（含重跑与提 Bug）">
+    <button data-mode="broken" class="on">修复前（缺陷）</button>
+    <button data-mode="fixed">修复后（期望）</button>
+  </div>
+  <div class="seg" id="stateSeg" title="切换运行状态：运行中的记录耗时显示「—」，不显示半程值">
+    <button data-state="finished" class="on">已结束（失败 · 有重跑）</button>
+    <button data-state="running">运行中</button>
+  </div>
+  <button class="ghost" id="themeBtn">🌗 深色</button>
+  <div class="sub">数据取 2026-12-04 实测那轮：09:30:05 开始、10:15:30 结束，整轮 45 分 25 秒；269 条失败用例重跑两轮，自动登记 1 条 Bug。切换上方口径，观察卡片、历史行与复制文本里「耗时」的变化，右侧账本对照显示哪个口径与账本对得上。</div>
+</header>
+
+<main class="demo-body">
+  <div class="stage-wrap">
+    <div class="stage-label">「全局」面板 ·「定时测试结果」（复刻 scripts/web/app.js 展示结构）</div>
+    <div class="viewport">
+      <div class="vp-topbar"><span style="font-weight:600;color:var(--text)">ATB</span><span>顶栏「全局」</span><div class="grow"></div><span>状态筛选：全部</span></div>
+      <div class="cron-project">
+        <div class="cron-project-head">
+          <span class="cron-proj-name">agent-team-board（示例项目）</span>
+          <button type="button">复制结果与输出</button>
+        </div>
+        <div id="summaryHost"></div>
+        <div class="cron-history">
+          <div class="cron-history-label">更早的运行记录</div>
+          <div id="historyHost"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="side-panel">
+    <section class="ledger-panel">
+      <h3>账本对照 <span class="hint">runtime/cron/runs.json 同轮记录</span></h3>
+      <div class="ledger-grid">
+        <label>startedAt</label><code>2026-12-04T09:30:05Z</code>
+        <label>finishedAt</label><code>2026-12-04T10:15:30Z</code>
+        <label>结束 − 开始</label><code id="ledgerWhole">45m25s（2725000ms）</code>
+        <label>durationMs 字段</label><code id="ledgerField">758000ms（只含全量段）</code>
+      </div>
+      <div class="ledger-verdict" id="ledgerVerdict"></div>
+    </section>
+    <section class="ledger-panel">
+      <h3>复制文本预览 <span class="hint">「复制结果与输出」第一段</span></h3>
+      <div class="copy-panel"><pre id="copyPreview"></pre></div>
+    </section>
+    <section class="log-panel">
+      <h3>操作日志</h3>
+      <div class="log-list" id="logList"></div>
+    </section>
+  </aside>
+</main>
+
+<footer class="demo-foot">
+  说明：本演示为单文件静态复刻。缺陷成因——scripts/lib/cron-tasks.mjs 在全量进程退出后立刻计算 durationMs，之后才做失败重跑与自动提 Bug，终态落账、界面卡片、历史行、复制文本与自动 Bug 正文用的都是这个提前算好的值；修复后「耗时」取整轮（与账本 finishedAt − startedAt 一致，误差 1 秒内），运行中仍显示「—」，已落账的历史记录不回写。
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  // 实测那轮的固定数据（2026-12-04 现场）
+  const FULL_MS = 758_000;      // 修复前口径：只算全量 npm test 段 = 12m38s
+  const WHOLE_MS = 2_725_000;   // 整轮：45m25s（含 269 条失败用例两轮重跑 + 自动提 Bug）
+  const state = { mode: 'broken', runState: 'finished' };
+
+  const $ = (s) => document.querySelector(s);
+  const f_duration = (ms) => {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n < 0) return '—';
+    if (n < 1000) return n + 'ms';
+    const s = Math.round(n / 1000);
+    if (s < 60) return s + 's';
+    return Math.floor(s / 60) + 'm' + (s % 60) + 's';
+  };
+  const f_show = (ms) => state.runState === 'running' ? '—' : f_duration(state.mode === 'broken' ? FULL_MS : WHOLE_MS);
+
+  const logList = $('#logList');
+  function log(text, cls) {
+    const t = new Date().toTimeString().slice(0, 8);
+    const div = document.createElement('div');
+    div.className = 'log-item' + (cls ? ' ' + cls : '');
+    div.innerHTML = '<time>' + t + '</time><span>' + text + '</span>';
+    logList.prepend(div);
+  }
+
+  function render() {
+    const finished = state.runState === 'finished';
+    const badge = finished
+      ? '<span class="cron-badge fail">失败</span><span class="cron-badge muted">手动触发</span>'
+      : '<span class="cron-badge running">运行中</span><span class="cron-badge muted">手动触发</span>';
+    const counts = finished ? '<div class="cron-counts">312 通过 / 269 失败</div>' : '';
+    const rerun = finished ? '<div class="cron-note">重跑：2 轮（269 条失败用例）</div>' : '<div class="cron-note">全量测试运行中…</div>';
+    const bugs = finished ? '<div class="cron-note cron-bug-note">关联 Bug 1 条：BUG-20261204-021</div>' : '';
+    const summary = finished
+      ? '<div class="cron-run-summary">npm test 失败（保留 269 条失败用例 · 排除 0 条预期红灯）；失败用例重跑两轮仍失败</div>'
+      : '<div class="cron-run-summary">npm test 运行中，结束后将做失败归属与重跑</div>';
+    $('#summaryHost').innerHTML =
+      '<div class="cron-summary-card"><div class="cron-summary-head">' + badge +
+      '<span class="cron-task-name">每天自动化测试</span>' +
+      '<span class="cron-mutline">触发 12-04 09:30 · 耗时 <mark class="' + (state.mode === 'broken' && finished ? 'bad' : '') + '">' + f_show(null) + '</mark></span></div>' +
+      counts + rerun + bugs + summary + '</div>';
+    // 历史行：昨天的全量直接通过（无重跑——两种口径相同，对应 EXPECT-02 行为不变）
+    const okDur = f_duration(492_000);
+    $('#historyHost').innerHTML =
+      '<div class="cron-run-row"><span class="cron-run-time">12-03 09:30</span>' +
+      '<span class="cron-badge ok">通过</span>' +
+      '<span class="cron-mutline">耗时 ' + okDur + '（无重跑，两种口径一致）</span><div class="grow"></div></div>' +
+      '<div class="cron-run-row"><span class="cron-run-time">12-02 09:30</span>' +
+      '<span class="cron-badge fail">失败</span>' +
+      '<span class="cron-mutline">耗时 ' + f_duration(1_980_000) + '（历史记录按落账原值显示，不回写）</span><div class="grow"></div></div>';
+    $('#ledgerField').textContent = finished
+      ? (state.mode === 'broken' ? '758000ms（只含全量段）' : '2725000ms（整轮）')
+      : 'null（未落终态，不写半程值）';
+    $('#ledgerVerdict').innerHTML = finished
+      ? (state.mode === 'broken'
+        ? '<span style="color:var(--danger)">✕ 显示 12m38s ≠ 账本整轮 45m25s，差额 33 分钟是重跑段</span>'
+        : '<span style="color:var(--ok)">✓ 显示 45m25s ＝ 账本 finishedAt − startedAt，误差 1 秒内</span>')
+      : '<span style="color:var(--muted)">运行中不显示耗时（「—」），不误导用户以为已结束</span>';
+    $('#copyPreview').textContent = [
+      '项目：agent-team-board（示例项目）',
+      '任务：每天自动化测试',
+      '触发时间：12-04 09:30（手动触发）',
+      '结果：' + (finished ? '失败' : '运行中'),
+      '耗时：' + f_show(null),
+      finished ? '用例计数：312 通过 / 269 失败' : '',
+      finished ? '重跑：2 轮' : '',
+      finished ? '关联 Bug：BUG-20261204-021' : '',
+    ].filter(Boolean).join('\n');
+  }
+
+  $('#modeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.mode = b.dataset.mode;
+    document.querySelectorAll('#modeSeg button').forEach((x) => x.classList.toggle('on', x === b));
+    render();
+    log(state.mode === 'broken'
+      ? '切换到【修复前】：<mark class="bad">耗时只算全量 12m38s</mark>，与账本整轮对不上'
+      : '切换到【修复后】：<mark>耗时为整轮 45m25s</mark>，与账本 finishedAt − startedAt 一致',
+      state.mode === 'broken' ? 'bad' : 'good');
+  });
+  $('#stateSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.runState = b.dataset.state;
+    document.querySelectorAll('#stateSeg button').forEach((x) => x.classList.toggle('on', x === b));
+    render();
+    log(state.runState === 'running' ? '切换到【运行中】：耗时显示「—」，不显示半程值' : '切换到【已结束】：按当前口径显示耗时', 'sys');
+  });
+  $('#themeBtn').addEventListener('click', () => {
+    const root = document.documentElement;
+    const dark = root.getAttribute('data-theme') === 'dark';
+    root.setAttribute('data-theme', dark ? 'light' : 'dark');
+    $('#themeBtn').textContent = dark ? '🌗 深色' : '🌕 浅色';
+  });
+
+  render();
+  log('演示就绪：默认修复前口径，摘要卡显示 12m38s（实测偏小值）', 'sys');
+})();
+</script>
+</body>
+</html>
