@@ -180,7 +180,7 @@ test('SC-01 留存时就不存在的文件条目不拦下上报', async function
   const worktree = await f_path(agent);
   assert.equal(fs.readFileSync(`${worktree}/${f_RETURNS}`, 'utf8'), f_RETURNS_TEXT, '认领时退货文件应在工作区（输入前置）');
   await agent.call(['return-analysis', f_ID, '--reason', '退货口径需重新核对', '--by', 'worker']);
-  await agent.call(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const refine = await agent.json(['refine', 'next', '--by', 'analyst']);
   fs.appendFileSync(`${refine.itemDir}/test-cases.md`, '\n重新核对后库存口径不变，仅补充说明。\n');
   await agent.call(['refine', 'done', refine.runId, '--summary', '补充核对说明']);
@@ -297,7 +297,7 @@ function f_objectPath(hash) {
 // 私有：走一轮只补充文档说明的分析——returned 为真时先交回分析，再完善领取、追加一行说明、完成回执。
 async function f_refineDocsOnly(agent, { returned = true } = {}) {
   if (returned) await agent.call(['return-analysis', f_ID, '--reason', '口径需重新核对', '--by', 'worker']);
-  await agent.call(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const refine = await agent.json(['refine', 'next', '--by', 'analyst']);
   fs.appendFileSync(`${refine.itemDir}/test-cases.md`, '\n重新核对后口径不变，仅补充说明。\n');
   await agent.call(['refine', 'done', refine.runId, '--summary', '补充核对说明']);

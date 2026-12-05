@@ -16,6 +16,21 @@ const f_seedNodeProject = (enabled) => (fs) => {
   }));
 };
 
+// 私有：经任务页同一公开入口开出开发一轮，返回含调度提示词的回包（REQ-20261201-012 后 CLI 无 batch create）。
+async function f_createDev(f) {
+  const created = await f.environment.http.request('POST', '/api/batch/create', {});
+  assert.equal(created.status, 200, `任务页开出开发一轮应成功：${JSON.stringify(created.json)}`);
+  return created.json;
+}
+// 私有：经任务页同一公开入口开出分析一轮，返回含调度提示词的回包。
+async function f_createRefine(f) {
+  const created = await f.environment.http.request('POST', '/api/refine/create', {});
+  assert.equal(created.status, 200, `任务页开出分析一轮应成功：${JSON.stringify(created.json)}`);
+  return created.json;
+}
+// 私有：打包技能说明的路径（REQ-20261201-012 后目标合同由提示词与技能承载，不再看执行规范快照）。
+const f_devSkillPath = () => fileURLToPath(new URL('../../../../skills/litenvi-dev/SKILL.md', import.meta.url));
+
 /**
  * 场景：清单引入 litenvi-node 后，开发主调度和领取规范明确对应的测试范围。
  * 输入：【文件】Node 项目与一条 planned 需求；【文件】分别未引入、引入 litenvi-node；【Agent】创建和领取开发任务。
@@ -27,17 +42,17 @@ test('SC-LITENVI-SCOPE-01 引入后明确无需运行全量用例', async functi
   for (const enabled of [false, true]) {
     const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed: f_seedNodeProject(enabled) }));
     const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-    const batch = await agent.json(['batch', 'create']);
-    const run = await agent.json(['batch', 'next', '--by', 'litenvi-test-scope']);
-    const spec = f.environment.fs.readTextFile(run.workerSpec);
+    const batch = await f_createDev(f);
+    await agent.json(['loop', 'next', '--by', 'litenvi-test-scope']);
+    const skill = f.environment.fs.readTextFile(f_devSkillPath());
 
-    // 预期 1：两处真正交付给执行者的文本遵循同一范围。
+    // 预期 1：交付给执行者的文本遵循同一范围（项目级策略在主调度提示词；技能说明始终写明
+    // litenvi 场景的范围约定，故只在引入分支核对其内容一致）。
     if (enabled) {
       assert.match(batch.prompt, /只运行 lint 静态扫描和本需求或 Bug 所涉及的测试用例，无需运行全量用例/, '引入后的主调度应明确无需全量，仅运行 lint 和本单测试');
-      assert.match(spec, /只运行 lint 静态扫描和本需求或 Bug 所涉及的测试用例，无需运行全量用例/, '引入后的开发执行规范应明确无需全量，仅运行 lint 和本单测试');
+      assert.match(skill, /lint 静态扫描.*本需求或 Bug 所涉及的测试用例.*无需运行全量用例/, '引入后的开发技能说明应明确无需全量，仅运行 lint 和本单测试');
     } else {
       assert.doesNotMatch(batch.prompt, /无需运行全量用例/, '未引入时主调度不能获得全量测试豁免');
-      assert.doesNotMatch(spec, /无需运行全量用例/, '未引入时开发执行规范不能获得全量测试豁免');
     }
   }
 });
@@ -52,7 +67,7 @@ test('SC-LITENVI-SCOPE-02 分析说明规格影响并直接修改用例', async 
   // 输入：清单引入 litenvi 后创建分析任务。
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })], seed: f_seedNodeProject(true) }));
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-  const batch = await agent.json(['refine', 'create']);
+  const batch = await f_createRefine(f);
   const run = await agent.json(['refine', 'next', '--by', 'analysis-case-impact']);
 
   // 预期 1：两个执行入口均明确记录受影响用例及变更依据。
@@ -74,9 +89,9 @@ test('SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通�
   // 输入：清单引入 litenvi 后创建开发任务。
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed: f_seedNodeProject(true) }));
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-  const batch = await agent.json(['batch', 'create']);
-  const run = await agent.json(['batch', 'next', '--by', 'development-integrity']);
-  const spec = f.environment.fs.readTextFile(run.workerSpec);
+  const batch = await f_createDev(f);
+  await agent.json(['loop', 'next', '--by', 'development-integrity']);
+  const spec = f.environment.fs.readTextFile(f_devSkillPath());
 
   // 预期 1：为通过而篡改用例或 lint 规则的路径被明确禁止。
   assert.match(batch.prompt, /绝对不允许通过删减或修改用例.*让用例通过/, '开发主调度应明确禁止删改用例换取通过');
@@ -84,10 +99,11 @@ test('SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通�
   assert.match(batch.prompt, /绝对不允许通过修改.*lint 规则.*让 lint 通过/, '开发主调度应明确禁止调整 lint 规则换取通过');
   assert.match(spec, /绝对不允许通过修改.*lint 规则.*让 lint 通过/, '开发执行规范应明确禁止调整 lint 规则换取通过');
 
-  // 预期 2：用例问题归分析修订，开发不再被指示自行补齐或删改已确认用例。
-  assert.match(spec, /用例缺失.*先返回 AI 分析阶段.*用例修订.*继续开发/, '用例缺失或规格不一致应先返回分析修订后再开发');
-  assert.doesNotMatch(spec, /缺失或不完整的用例先补齐并跑红/, '开发执行规范不能残留自行补齐用例的旧要求');
-  assert.doesNotMatch(spec, /test-cases\.md 补用例跑红|先补用例跑红/, '引入后的开发规范不能继续指示开发执行者修改用例');
+  // 预期 2：用例问题归分析修订，开发不再被指示自行补齐或删改已确认用例（项目级策略在主调度提示词；
+  // 技能与提示词均不得残留自行改用例、改规则的旧要求）。
+  assert.match(batch.prompt, /用例缺失.*先(?:返回|交回) AI 分析阶段.*用例修订.*继续开发/, '用例缺失或规格不一致应先返回分析修订后再开发');
+  assert.doesNotMatch(batch.prompt + spec, /缺失或不完整的用例先补齐并跑红/, '交付给开发的文本不能残留自行补齐用例的旧要求');
+  assert.doesNotMatch(batch.prompt + spec, /test-cases\.md 补用例跑红|先补用例跑红/, '引入后的开发指引不能继续指示开发执行者修改用例');
 });
 
 /**
@@ -101,25 +117,25 @@ test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async functi
   for (const enabled of [false, true]) {
     const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' }), i_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed: f_seedNodeProject(enabled) }));
     const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-    const analysis = await agent.json(['refine', 'create']);
+    const analysis = await f_createRefine(f);
     const analysisRun = await agent.json(['refine', 'next', '--by', 'skill-analysis']);
-    const development = await agent.json(['batch', 'create']);
-    const developmentRun = await agent.json(['batch', 'next', '--by', 'skill-development']);
-    const spec = f.environment.fs.readTextFile(developmentRun.workerSpec);
+    const development = await f_createDev(f);
+    const developmentRun = await agent.json(['loop', 'next', '--by', 'skill-development']);
+    const spec = f.environment.fs.readTextFile(f_devSkillPath());
     const refinePath = fileURLToPath(new URL('../../../../skills/litenvi-refine/SKILL.md', import.meta.url));
     const devPath = fileURLToPath(new URL('../../../../skills/litenvi-dev/SKILL.md', import.meta.url));
 
-    // 预期 1：技能路由属于实际阶段，主调度与执行者拿到相同且可读取的插件资源。
+    // 预期 1：技能路由属于实际阶段，主调度给执行者的路径可读取（loop 世界 worker 会话拿到的
+    // 就是主调度粘贴的提示词；分析领取指令同样携带同一技能路径）。
     if (enabled) {
       assert.ok(analysis.prompt.includes(`litenvi-refine skill：${refinePath}`), '分析主调度应给出当前插件的 refine 技能路径');
       assert.ok(analysisRun.testingInstructions.includes(`litenvi-refine skill：${refinePath}`), '分析领取指令应携带相同 refine 技能路径');
       assert.ok(development.prompt.includes(`litenvi-dev skill：${devPath}`), '开发主调度应给出当前插件的 dev 技能路径');
-      assert.ok(spec.includes(`litenvi-dev skill：${devPath}`), '开发执行规范应携带相同 dev 技能路径');
       assert.doesNotThrow(() => f.environment.fs.readTextFile(refinePath), undefined, '分析提示词引用的技能文件必须可读取');
       assert.doesNotThrow(() => f.environment.fs.readTextFile(devPath), undefined, '开发提示词引用的技能文件必须可读取');
     } else {
       assert.doesNotMatch(analysis.prompt, /litenvi-refine skill：/, '未引入时分析不能新增 litenvi 技能要求');
-      assert.doesNotMatch(development.prompt + spec, /litenvi-dev skill：/, '未引入时开发及执行规范不能新增 litenvi 技能要求');
+      assert.doesNotMatch(development.prompt, /litenvi-dev skill：/, '未引入时开发不能新增 litenvi 技能要求');
     }
   }
 });
@@ -134,7 +150,7 @@ test('SC-LITENVI-SCOPE-05 分析三段式及规格到用例的顺序', async fun
   // 输入：清单引入 litenvi 后读取实际交付的分析指令。
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })], seed: f_seedNodeProject(true) }));
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-  const batch = await agent.json(['refine', 'create']);
+  const batch = await f_createRefine(f);
   const run = await agent.json(['refine', 'next', '--by', 'structured-analysis']);
 
   // 预期 1：主调度与领取要求明确相同的文档和引导顺序。
@@ -167,12 +183,16 @@ test('SC-LITENVI-SCOPE-06 三段式正文与界面演示检查兼容', async fun
     i_item(7, { status: 'accepted', docs: { 'README.md': complete.split('## 规格')[0] + '## 规格\n### 正常流程\n（待补充）\n### 异常流程\n（待补充）\n' } }),
   ], seed: f_seedNodeProject(true) }));
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-  await agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。观察后让条目让位给后续候选用
+  // refine hold（声明挂起只挂起本条目、队列继续；release/fail 在带工作区的 loop 世界里条目都
+  // 会被立即重新领取，无法按顺序逐条观察）。
   const observations = new Map();
   for (let i = 0; i < ids.length; i++) {
     const run = await agent.json(['refine', 'next', '--by', `structured-doc-${i}`]);
     observations.set(run.itemId, run);
-    if (run.itemId !== ids[3]) await agent.call(['refine', 'release', run.runId, '--reason', '仅核对结构化缺失原因']);
+    if (run.itemId !== ids[3]) {
+      await agent.call(['refine', 'hold', run.runId, '--reason', '仅核对结构化缺失原因', '--question', '该条目稍后是否继续完善？']);
+    }
   }
 
   // 预期 1：需求与 Bug 的新结构完整性检查可用，缺背景仍是实际缺失原因。

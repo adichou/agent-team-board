@@ -78,7 +78,7 @@ async function f_closeDrawerIfOpen(f) {
 // 释放分析运行（工作区停放，没有留下分析产出，所以没有未合回 dev 的提交）；最后人工把条目退回待接受。
 // 工作区路径与分支名取自产品接口（atb show --json 的 worktree 字段），不写死目录约定。
 async function f_parkWorktree(id) {
-  await f_agent.call(['refine', 'create', '--json']);
+  // REQ-20261201-012：refine create 随批次机制取消——领取即开新一轮，refine next 直接领取
   const run = await f_agent.json(['refine', 'next', '--by', 'r1', '--json']);
   await f_agent.call(['refine', 'release', run.runId, '--reason', '样本：分析中止，保留现场']);
   const view = (await f_agent.json(['show', id])).worktree;

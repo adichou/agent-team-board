@@ -39,7 +39,7 @@ function f_holdOf(f, itemId) {
 // 现场 A：已接受条目 + 一条「已确认续跑」的分析记录
 async function f_confirmedAnalysisBoard(t, items) {
   const f = await i_openBoard(t, i_boardData({ items }));
-  await f_agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const run = await f_agent.json(['refine', 'next', '--by', 'plan-close-repro']);
   await f_agent.call(['refine', 'hold', run.runId, '--reason', '需求歧义', '--question', f_QUESTION]);
   await f_answerAndContinue(f, run.itemId, '采用方案 A');
@@ -48,7 +48,7 @@ async function f_confirmedAnalysisBoard(t, items) {
 // 现场 B：已接受条目 + 一条「待人工确认」（未作答）的分析记录
 async function f_waitingAnalysisBoard(t, items, by = 'waiting-repro') {
   const f = await i_openBoard(t, i_boardData({ items }));
-  await f_agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const run = await f_agent.json(['refine', 'next', '--by', by]);
   await f_agent.call(['refine', 'hold', run.runId, '--reason', '需求歧义', '--question', f_QUESTION]);
   return { f, run };
@@ -57,7 +57,7 @@ async function f_waitingAnalysisBoard(t, items, by = 'waiting-repro') {
 async function f_inProgressWithAnalysis(t, { answer }) {
   const target = i_item(1, { status: 'accepted', description: '待补充' });
   const f = await i_openBoard(t, i_boardData({ items: [target] }));
-  await f_agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const run = await f_agent.json(['refine', 'next', '--by', 'back-plan-repro']);
   await i_createHumanTerminal({ projectRoot: i_PROJECT_ROOT }).call(['status', target.id, 'planned']);
   await f_agent.call(['refine', 'hold', run.runId, '--reason', '需求歧义', '--question', f_QUESTION]);
@@ -218,7 +218,7 @@ test('移入已计划只闭环本条目的分析记录', async function test_移
   const first = i_item(1, { status: 'accepted', description: '待补充' });
   const second = i_item(2, { status: 'accepted', description: '待补充' });
   const f = await i_openBoard(t, i_boardData({ items: [first, second] }));
-  await f_agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const runA = await f_agent.json(['refine', 'next', '--by', 'isolate-a']);
   const runB = await f_agent.json(['refine', 'next', '--by', 'isolate-b']);
   assert.equal(runA.itemId, first.id, '第一个会话应领取 A');

@@ -1,13 +1,18 @@
 // 任务批量面板（AI 开发/分析/总结/翻译）浏览器功能用例：真实页面与生产前后端，环境边界
 // 使用 litenvi-node（lite 链）。覆盖面：空态防误启动、分析/开发任务创建与提示词复制复用、
-// 暂停恢复与显式终止确认、启动失败重试、全局面板搜索过滤与读取失败自动恢复。用例注释格式：
+// 显式终止确认、启动失败重试、全局面板搜索过滤与读取失败自动恢复。用例注释格式：
 // 用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
+// REQ-20261201-012：批次机制移除后，启动 = POST /api/{refine,batch}/create 开出实时 loop
+//（无批次账本、无暂停控件）；运行态（二级页签、提示词页签、终止按钮）由领取后在途运行点亮。
 import { i_commitFixtureChange } from '../../lib/atb-git-proxy.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_openBoard, i_clipboard, i_BOARD_ROOT, i_boardData, i_item } from '../../lib/lite-board.mjs';
+import { i_openBoard, i_clipboard, i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item } from '../../lib/lite-board.mjs';
 import { i_search } from '../../lib/req-selectors.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+
+const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 
 async function f_openTasks(t, mode, options = {}) {
   const f = await i_openBoard(t, options);
@@ -15,6 +20,24 @@ async function f_openTasks(t, mode, options = {}) {
   await f.page.locator(`[data-bmode="${mode}"]`).click();
   await expect(f.page.locator('#batchDrawer'), "检查当前操作结果：f.page.locator('#batchDrawer')").toBeVisible();
   return f;
+}
+
+// 私有：点面板「开始」开出实时 loop（等待创建请求成功；启动区在领取前保持原样）。
+async function f_clickStart(f, api) {
+  const created = f.page.waitForResponse((r) => r.url().includes(api) && r.request().method() === 'POST');
+  await f.page.locator(api === '/api/refine/create' ? '#refineCreate' : '#devStart').click();
+  assert.equal((await created).status(), 200, `装配：${api} 开出 loop 应成功`);
+}
+
+// 私有：Agent 经 CLI 领取首个候选（loop 世界领取即开新一轮），刷新后重进任务面板并等运行态
+//（二级页签）出现——f_openTasks 不写 viewstate，刷新后面板需重新打开。
+async function f_claimAndWaitRuntime(f, mode) {
+  if (mode === 'refine') await f_agent.json(['refine', 'next', '--by', 'tasks-worker']);
+  else await f_agent.json(['loop', 'next', '--by', 'tasks-worker']);
+  await f.page.reload();
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  await f.page.locator(`[data-bmode="${mode}"]`).click();
+  await expect(f.page.locator('#batchDrawer .task-subtabs .task-pane-tab').first(), "检查当前操作结果：领取后运行态二级页签应出现").toBeVisible({ timeout: 15_000 });
 }
 
 /** 场景：无候选/无任务时各模式空态提示，不能启动开发、不隐式创建任务。单号 REQ-20261025-001（来源 batch-flow.mjs#docsConverge、tasks-completion.mjs）。 单号 REQ-20260906-018（来源 impl-entry-ui.test.mjs）。 */
@@ -34,24 +57,28 @@ test('SC-TASK-01 空任务与文档任务空态', async function test_SC_TASK_01
     assert.equal(f.requests('POST', path).length, 0, '浏览空任务不能隐式创建任务');
 });
 
-/** 场景：分析任务从页面创建并复制主调度提示词；重新复制不重复建轮、候选状态不动。提示词为
- * 单一通用口径（无执行端分叉）、含实时取单指令与模型跟随主调度会话行。单号 REQ-20261025-001（来源 batch-flow.mjs#refineBatchLifecycle、task-entry-completion.mjs）。 单号 REQ-20260907-003（来源 refine-ui.test.mjs）。 单号 REQ-20260909-011（来源 agent-generic-20260909-011.test.mjs）。 单号 REQ-20260909-005（来源 model-follow-session-20260909-005.test.mjs）。 单号 REQ-20260906-002（来源 batch-ui.test.mjs）。 单号 REQ-20260913-003（来源 realtime-round-20260913-003.test.mjs）。 单号 REQ-20260908-020（来源 tasks-refine.test.mjs）。 单号 BUG-20260914-001（来源 bug-refine-done-notice-dup-20260914-001.test.mjs）。 单号 BUG-20260916-003（来源 bug-20260916-003.test.mjs）。 */
+/** 场景：分析任务从页面创建并复制主调度提示词；重新复制不重复创建、候选状态不动。提示词为
+ * 单一通用口径（无执行端分叉）、含实时取单指令与模型跟随主调度会话行。REQ-20261201-012：
+ * 启动 = 开出实时 loop，提示词经创建响应复制；运行态提示词页签由领取后点亮。
+ * 单号 REQ-20261025-001。 单号 REQ-20260907-003。 单号 REQ-20260909-011。 单号 REQ-20260909-005。 单号 REQ-20260913-003。 单号 REQ-20260908-020。 */
 test('SC-TASK-02 创建分析任务与提示词复用', async function test_SC_TASK_02_创建分析任务与提示词复用(t) {
   // 输入：两个已接受需求，分析模式点击启动
   const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'accepted' })];
   const f = await f_openTasks(t, 'refine', i_boardData({ items }));
   await expect(f.page.locator('#refineCreate'), "SC-TASK-02 创建分析任务与提示词复用：f.page.locator('#refineCreate')").toBeEnabled();
-  await f.page.locator('#refineCreate').click();
-  // 预期 1：任务创建成功，提示词面板可见且指向真实项目根
-  await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]'), "任务创建成功，提示词面板可见且指向真实项目根：f.page.locator('[data-task-pane=\"prompt\"][data-task-scope=\"refine\"]')").toBeVisible();
-  await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
-  await expect(f.page.locator('#refinePrompt'), "任务创建成功，提示词面板可见且指向真实项目根：f.page.locator('#refinePrompt')").toContainText('/mock/project');
+  await f_clickStart(f, '/api/refine/create');
+  // 预期 1：提示词经创建响应复制——剪贴板取得通用调度提示词，指向真实项目根
+  await expect.poll(() => i_clipboard(f), { message: "提示词应随创建复制：() => t_clipboard(f)" }).toContain('/mock/project');
   // 预期 1b：提示词为单一通用口径——含实时取单指令与模型跟随主调度会话行，不点名具体执行端
-  await expect(f.page.locator('#refinePrompt'), "提示词为单一通用口径——含实时取单指令与模型跟随主调度会话行，不点名具体执行端：f.page.locator('#refinePrompt')").toContainText('实时取单');
-  await expect(f.page.locator('#refinePrompt'), "提示词为单一通用口径——含实时取单指令与模型跟随主调度会话行，不点名具体执行端：f.page.locator('#refinePrompt')").toContainText('跟随主调度会话');
-  const promptText = await f.page.locator('#refinePrompt').innerText();
+  await expect.poll(() => i_clipboard(f), { message: "提示词应含实时取单：() => t_clipboard(f)" }).toContain('实时取单');
+  await expect.poll(() => i_clipboard(f), { message: "提示词应含跟随行：() => t_clipboard(f)" }).toContain('跟随主调度会话');
+  const promptText = await i_clipboard(f);
   assert.equal(promptText.includes('codex-refine') || promptText.includes('zcode-refine'), false, '领取前缀应为单一通用口径');
-  // 输入：点击重新复制
+  // 输入：Agent 领取进入运行态后点击重新复制
+  await f_claimAndWaitRuntime(f, 'refine');
+  await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]'), "运行态提示词页签应可见：f.page.locator('[data-task-pane=\"prompt\"][data-task-scope=\"refine\"]')").toBeVisible();
+  await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
+  await expect(f.page.locator('#refinePrompt'), "运行态提示词应指向真实项目根：f.page.locator('#refinePrompt')").toContainText('/mock/project');
   await f.page.locator('#refineRecopy').click();
   // 预期 2：剪贴板再次取得提示词（含跟随行）；不重复创建、条目保持 accepted
   await expect.poll(() => i_clipboard(f), { message: "剪贴板再次取得提示词（含跟随行）；不重复创建、条目保持 accepted：() => t_clipboard(f)" }).toContain('跟随主调度会话');
@@ -61,33 +88,33 @@ test('SC-TASK-02 创建分析任务与提示词复用', async function test_SC_T
   await expect(f.page.locator('#batchDrawer'), "运行面板保留运行记录区（创建后任务面板非空、含当前运行信息）：f.page.locator('#batchDrawer')").not.toBeEmpty();
 });
 
-/** 场景：分析任务暂停/恢复各写一次，终止必须显式确认（取消零请求），确认终止保留记录。单号 REQ-20261025-001（来源 batch-flow.mjs#refineBatchLifecycle、tasks-completion.mjs#abortRequiresExplicitConfirmation）。 单号 REQ-20260907-003（来源 refine-ui.test.mjs）。 单号 REQ-20260924-002（来源 req-20260924-002.test.mjs）。 */
-test('SC-TASK-03 分析暂停恢复与终止确认', async function test_SC_TASK_03_分析暂停恢复与终止确认(t) {
-  // 输入：一个已接受需求，创建分析任务后暂停再恢复
+/** 场景：分析任务终止必须显式确认——取消零请求，确认恰一次并落终止标记；「暂停后续领取」控件
+ * 已随 REQ-20261201-012 取消（loop 世界无整队暂停，逐条挂起走 refine hold，见 refine-hold-continue）。
+ * 单号 REQ-20261025-001（tasks-completion.mjs#abortRequiresExplicitConfirmation）。 单号 REQ-20260924-002（暂停断言随 REQ-20261201-012 淘汰，见 BUG-20261204-001 test-cases.md）。 */
+test('SC-TASK-03 分析终止显式确认与终止标记', async function test_SC_TASK_03_分析终止显式确认与终止标记(t) {
+  // 输入：一个已接受需求，开出分析 loop 并由 Agent 领取进入运行态
   const f = await f_openTasks(t, 'refine', i_boardData({ items: [i_item(1, { status: 'accepted' })] }));
-  await f.page.locator('#refineCreate').click();
-  await expect(f.page.locator('#refinePause'), "SC-TASK-03 分析暂停恢复与终止确认：f.page.locator('#refinePause')").toBeVisible();
-  await f.page.locator('#refinePause').click();
-  await expect(f.page.locator('#refinePause'), "SC-TASK-03 分析暂停恢复与终止确认：f.page.locator('#refinePause')").toContainText('恢复');
-  await f.page.locator('#refinePause').click();
-  await expect(f.page.locator('#refinePause'), "SC-TASK-03 分析暂停恢复与终止确认：f.page.locator('#refinePause')").toContainText('暂停');
-  // 预期 1：暂停与恢复各写一次
-  assert.equal(f.requests('POST', '/api/refine/pause').length, 2, '暂停恢复各写一次');
+  await f_clickStart(f, '/api/refine/create');
+  await f_claimAndWaitRuntime(f, 'refine');
+  await expect(f.page.locator('#refineAbort'), "SC-TASK-03 分析终止显式确认与终止标记：f.page.locator('#refineAbort')").toBeVisible();
   // 输入：点终止但在确认框取消
   await f.page.locator('#refineAbort').click();
   await f.page.locator('.confirm-wrap').getByRole('button', { name: '取消', exact: true }).click();
-  // 预期 2：取消零终止请求
+  // 预期 1：取消零终止请求
   assert.equal(f.requests('POST', '/api/refine/abort').length, 0, '取消确认不能终止');
   // 输入：再次终止并确认
   await f.page.locator('#refineAbort').click();
   await f.page.locator('.confirm-wrap').getByRole('button', { name: '终止任务', exact: true }).click();
-  // 预期 3：任务记录保留终止态，仅一次终止请求
+  // 预期 2：任务记录保留终止态，仅一次终止请求，终止标记落盘
   await expect(f.page.locator('#batchDrawer'), "任务记录保留终止态，仅一次终止请求：f.page.locator('#batchDrawer')").toContainText('已终止');
   assert.equal(f.requests('POST', '/api/refine/abort').length, 1, '确认后只终止一次');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/refine/loop.json`)).aborted, true, '终止应写本轮终止标记');
 });
 
-/** 场景：开发任务真实建轮、暂停恢复、提示词复制复用；创建不改条目状态；启动按钮文案统一
- * 「启动」，模块搜索不过滤运行面板记录（提示词与计数保持）。单号 REQ-20261025-001（来源 batch-flow.mjs#devBatchLifecycle、batch-refine.mjs#batchLifecycle）。 单号 REQ-20260906-018（来源 impl-entry-ui.test.mjs）。 单号 BUG-20260909-006（来源 impl-scope.test.mjs）。 单号 REQ-20260908-026（来源 tasks-panel-26.test.mjs、tasks-retry.test.mjs）。 单号 BUG-20260910-009（来源 batch-search-filter-20260910-009.test.mjs）。 单号 REQ-20260908-026（来源 tasks-panel-26.test.mjs）。 */
+/** 场景：开发任务启动开实时 loop、提示词复制复用；创建不改条目状态；启动按钮文案统一
+ * 「开始」（REQ-20261201-012 面板口径），模块搜索不过滤运行面板记录（提示词与计数保持）。
+ * 暂停恢复控件已随 REQ-20261201-012 取消（淘汰，见 BUG-20261204-001 test-cases.md）。
+ * 单号 REQ-20261025-001（batch-flow.mjs#devBatchLifecycle）。 单号 REQ-20260906-018（impl-entry-ui.test.mjs）。 单号 REQ-20260908-026（tasks-panel-26.test.mjs）。 单号 BUG-20260910-009（batch-search-filter-20260910-009.test.mjs）。 */
 test('SC-TASK-04 开发任务生命周期与提示词', async function test_SC_TASK_04_开发任务生命周期与提示词(t) {
   // 输入：一个已计划需求；Git 初始提交并建立 dev 分支
   const a = i_item(1, { status: 'planned' });
@@ -96,16 +123,12 @@ test('SC-TASK-04 开发任务生命周期与提示词', async function test_SC_T
     i_commitFixtureChange(environment, ['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
     await environment.git.i_run(['branch', 'dev']);
   } }));
-  // 输入：启动开发后暂停再恢复（启动按钮文案统一为「启动」）
+  // 输入：启动开发 loop（REQ-20261201-012：启动按钮文案统一为「开始」；无暂停控件）
   await expect(f.page.locator('#devStart'), "SC-TASK-04 开发任务生命周期与提示词：f.page.locator('#devStart')").toBeEnabled();
-  await expect(f.page.locator('#devStart'), "SC-TASK-04 开发任务生命周期与提示词：f.page.locator('#devStart')").toHaveText('启动');
-  await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchPause'), "SC-TASK-04 开发任务生命周期与提示词：f.page.locator('#batchPause')").toBeVisible();
-  await f.page.locator('#batchPause').click();
-  await expect(f.page.locator('#batchPause'), "SC-TASK-04 开发任务生命周期与提示词：f.page.locator('#batchPause')").toContainText('恢复');
-  await f.page.locator('#batchPause').click();
-  await expect(f.page.locator('#batchPause'), "SC-TASK-04 开发任务生命周期与提示词：f.page.locator('#batchPause')").toContainText('暂停');
-  // 输入：查看并重新复制主调度提示词（含实时取单与跟随行）
+  await expect(f.page.locator('#devStart'), "SC-TASK-04 开发任务生命周期与提示词：f.page.locator('#devStart')").toHaveText('开始');
+  await f_clickStart(f, '/api/batch/create');
+  // 输入：Agent 领取进入运行态，查看并重新复制主调度提示词（含实时取单）
+  await f_claimAndWaitRuntime(f, 'develop');
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="develop"]').click();
   await expect(f.page.locator('#batchPrompt'), "SC-TASK-04 开发任务生命周期与提示词：f.page.locator('#batchPrompt')").toContainText('/mock/project');
   await expect(f.page.locator('#batchPrompt'), "SC-TASK-04 开发任务生命周期与提示词：f.page.locator('#batchPrompt')").toContainText('实时取单');
@@ -117,13 +140,12 @@ test('SC-TASK-04 开发任务生命周期与提示词', async function test_SC_T
   // 预期 1：运行面板不受模块搜索过滤——当前提示词分区保持（记录区/概况不重建）
   await expect(f.page.locator('#batchPrompt'), "运行面板不受模块搜索过滤——当前提示词分区保持（记录区/概况不重建）：f.page.locator('#batchPrompt')").toBeVisible();
   await expect(f.page.locator('#batchDrawer'), "运行面板不受模块搜索过滤——当前提示词分区保持（记录区/概况不重建）：f.page.locator('#batchDrawer')").toContainText('实时取单');
-  // 预期 2：重复制不建新轮、暂停恢复各一次、条目保持 planned
+  // 预期 2：重复制不建新轮、条目保持 planned（CLI 领取不经 HTTP，创建请求恰一次）
   assert.equal(f.requests('POST', '/api/batch/create').length, 1, '重复制不能建新轮');
-  assert.equal(f.requests('POST', '/api/batch/pause').length, 2, '暂停恢复各一次');
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${a.id}.json`)).status, 'planned', '创建任务不自动认领条目');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${a.id}.json`)).status, 'planned', '启动不自动认领条目，认领由 Agent CLI 完成');
 });
 
-/** 场景：分析任务启动失败明确报错并恢复按钮，重试从真实后端建轮。单号 REQ-20261025-001（来源 tasks-completion.mjs、batch-refine.mjs#refineLifecycle）。 单号 REQ-20260907-003（来源 refine-ui.test.mjs）。 */
+/** 场景：分析任务启动失败明确报错并恢复按钮，重试从真实后端开出 loop。单号 REQ-20261025-001（tasks-completion.mjs）。 单号 REQ-20260907-003（refine-ui.test.mjs）。 */
 test('SC-TASK-05 分析任务启动失败重试', async function test_SC_TASK_05_分析任务启动失败重试(t) {
   // 输入：一个已接受需求；分析 create 一次 503「启动失败」
   const f = await f_openTasks(t, 'refine', i_boardData({ items: [i_item(1, { status: 'accepted' })] }));
@@ -135,19 +157,21 @@ test('SC-TASK-05 分析任务启动失败重试', async function test_SC_TASK_05
   await expect(f.page.locator('#toast'), "错误可见、按钮恢复：f.page.locator('#toast')").toContainText('启动失败');
   await expect(f.page.locator('#refineCreate'), "错误可见、按钮恢复：f.page.locator('#refineCreate')").toBeEnabled();
   // 输入：重试启动
+  const created = f.page.waitForResponse((r) => r.url().includes('/api/refine/create') && r.request().method() === 'POST');
   await f.page.locator('#refineCreate').click();
-  // 预期 2：真实建轮进入运行态，失败与重试各一次请求
-  await expect(f.page.locator('#refinePause'), "真实建轮进入运行态，失败与重试各一次请求：f.page.locator('#refinePause')").toBeVisible();
+  // 预期 2：重试真实开出 loop（启动区保持到领取前），失败与重试各一次请求
+  assert.equal((await created).status(), 200, '重试应成功开出 loop');
+  await expect.poll(() => i_clipboard(f), { message: "重试成功后应复制提示词：() => t_clipboard(f)" }).toContain('/mock/project');
   assert.equal(f.requests('POST', '/api/refine/create').length, 2, '失败与重试各创建一次请求');
 });
 
 /** 场景：全局面板搜索只过滤已读数据（不发搜索 API）且状态汇总保留；读取失败保留旧数据并自动
  * 恢复；面板头部副标题与搜索框同排紧凑，跨项目聚合对未知类型兜底可见。单号 REQ-20261025-001（来源 tasks-completion.mjs#globalFailureKeepsPreviousDataAndRetryClearsError）。 单号 REQ-20260906-015（来源 global-search-ui.test.mjs）。 单号 REQ-20260910-003（来源 global-board-20260910-003.test.mjs）。 单号 BUG-20260911-007（来源 global-kind-fallback-20260911-007.test.mjs）。 单号 BUG-20260910-015（来源 global-panel-head-compact-20260910-015.test.mjs）。 */
 test('SC-TASK-06 全局搜索筛选与读取失败恢复', async function test_SC_TASK_06_全局搜索筛选与读取失败恢复(t) {
-  // 输入：一个已接受需求，创建分析任务后打开全局面板
+  // 输入：一个已接受需求，创建分析任务并由 Agent 领取进入运行态后打开全局面板
   const f = await f_openTasks(t, 'refine', i_boardData({ items: [i_item(1, { status: 'accepted' })] }));
-  await f.page.locator('#refineCreate').click();
-  await expect(f.page.locator('#refinePause'), "SC-TASK-06 全局搜索筛选与读取失败恢复：f.page.locator('#refinePause')").toBeVisible();
+  await f_clickStart(f, '/api/refine/create');
+  await f_claimAndWaitRuntime(f, 'refine');
   await f.page.locator('#btnGlobal').click();
   // 预期 1：任务行可见；头部副标题与搜索框同排（紧凑头部）
   await expect(f.page.locator('.global-task'), "任务行可见；头部副标题与搜索框同排（紧凑头部）：f.page.locator('.global-task')").toHaveCount(1);
@@ -185,9 +209,10 @@ test('SC-TASK-07 开发终止取消与确认', async function test_SC_TASK_07_�
     i_commitFixtureChange(env, ['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
     await env.git.i_run(['branch', 'dev']);
   } }));
-  // 输入：启动开发后点终止并在确认框取消
+  // 输入：启动开发 loop 并由 Agent 领取进入运行态后点终止，在确认框取消
   await expect(f.page.locator('#devStart'), "SC-TASK-07 开发终止取消与确认：f.page.locator('#devStart')").toBeEnabled();
-  await f.page.locator('#devStart').click();
+  await f_clickStart(f, '/api/batch/create');
+  await f_claimAndWaitRuntime(f, 'develop');
   await expect(f.page.locator('#batchAbort'), "SC-TASK-07 开发终止取消与确认：f.page.locator('#batchAbort')").toBeVisible();
   await f.page.locator('#batchAbort').click();
   await f.page.locator('.confirm-wrap').getByRole('button', { name: '取消', exact: true }).click();
@@ -196,9 +221,10 @@ test('SC-TASK-07 开发终止取消与确认', async function test_SC_TASK_07_�
   // 输入：再次终止并确认
   await f.page.locator('#batchAbort').click();
   await f.page.locator('.confirm-wrap').getByRole('button', { name: '终止任务', exact: true }).click();
-  // 预期 2：任务保留终止态，恰一次终止请求
+  // 预期 2：任务保留终止态，恰一次终止请求，终止标记落盘
   await expect(f.page.locator('#batchDrawer'), "任务保留终止态，恰一次终止请求：f.page.locator('#batchDrawer')").toContainText('已终止');
   assert.equal(f.requests('POST', '/api/batch/abort').length, 1, '确认终止一次');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/loop.json`)).aborted, true, '终止应写本轮终止标记');
 });
 
 /** 场景：头部「去新建 XX 会话」入口状态机——探测期间显示正在检测；lite 卷内无宿主 app 时
@@ -283,23 +309,24 @@ test('SC-TASK-11 会话入口点击取材复制与失败反馈', async function 
   await expect(f.page.locator('#toast'), "无任务提示词不复制——toast 提示先创建任务且仍请求打开；零取材请求：f.page.locator('#toast')").toContainText('请先创建任务');
   await expect(f.page.locator('#toast'), "无任务提示词不复制——toast 提示先创建任务且仍请求打开；零取材请求：f.page.locator('#toast')").toContainText('已请求打开');
   assert.equal(f.requests('GET', '/api/batch/prompt').length, 0, '空面板不得请求提示词接口');
-  // 输入：创建分析任务后点击「去新建 Zcode 会话」
-  await f.page.locator('#refineCreate').click();
-  await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]'), "无任务提示词不复制——toast 提示先创建任务且仍请求打开；零取材请求：f.page.locator('[data-task-pane=\"prompt\"][data-task-scope=\"refine\"]')").toBeVisible();
+  // 输入：创建分析任务并由 Agent 领取进入运行态，点击「去新建 Zcode 会话」
+  await f_clickStart(f, '/api/refine/create');
+  await f_claimAndWaitRuntime(f, 'refine');
+  await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]'), "运行态提示词页签应可见：f.page.locator('[data-task-pane=\"prompt\"][data-task-scope=\"refine\"]')").toBeVisible();
   await f.page.locator('[data-new-session="zcode"]').click();
   // 预期 2：剪贴板先取得分析面板提示词原文（实时取单指令 + 项目根），toast 明确已复制并请求打开
   await expect.poll(() => i_clipboard(f), { message: "剪贴板先取得分析面板提示词原文（实时取单指令 + 项目根），toast 明确已复制并请求打开：() => t_clipboard(f)" }).toContain('实时取单');
   await expect.poll(() => i_clipboard(f), { message: "剪贴板先取得分析面板提示词原文（实时取单指令 + 项目根），toast 明确已复制并请求打开：() => t_clipboard(f)" }).toContain('/mock/project');
   await expect(f.page.locator('#toast'), "剪贴板先取得分析面板提示词原文（实时取单指令 + 项目根），toast 明确已复制并请求打开：f.page.locator('#toast')").toContainText('已复制提示词并请求打开 Zcode');
-  // 预期 3：分析取材不走提示词接口，点击不重复建轮
+  // 预期 3：分析取材不走提示词接口，点击不重复创建
   assert.equal(f.requests('GET', '/api/batch/prompt').length, 0, '分析面板不得请求 /api/batch/prompt');
   assert.equal(f.requests('POST', '/api/refine/create').length, 1, '点击会话入口不得重复创建任务');
-  // 输入：Git dev 分支后切 AI 开发并启动开发任务，点击「去新建 Codex 会话」
+  // 输入：Git dev 分支后切 AI 开发并启动开发任务（Agent 领取进入运行态），点击「去新建 Codex 会话」
   i_commitFixtureChange(f.environment, ['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
   await f.environment.git.i_run(['branch', 'dev']);
   await f.page.locator('[data-bmode="develop"]').click();
-  await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchPause'), "分析取材不走提示词接口，点击不重复建轮：f.page.locator('#batchPause')").toBeVisible();
+  await f_clickStart(f, '/api/batch/create');
+  await f_claimAndWaitRuntime(f, 'develop');
   const promptReads = f.requests('GET', '/api/batch/prompt').length;
   await f.page.locator('[data-new-session="codex"]').click();
   // 预期 4：开发取材经 /api/batch/prompt 恰一次，剪贴板取得开发提示词（项目根口径），toast 指向 Codex
@@ -314,8 +341,8 @@ test('SC-TASK-11 会话入口点击取材复制与失败反馈', async function 
   await expect(f.page.locator('#toast'), "取材失败不静默——toast 含失败原因、「已请求打开」与「重新复制」指引，不谎称已复制：f.page.locator('#toast')").toContainText('已请求打开');
   await expect(f.page.locator('#toast'), "取材失败不静默——toast 含失败原因、「已请求打开」与「重新复制」指引，不谎称已复制：f.page.locator('#toast')").toContainText('重新复制');
   await expect(f.page.locator('#toast'), "取材失败不静默——toast 含失败原因、「已请求打开」与「重新复制」指引，不谎称已复制：f.page.locator('#toast')").not.toContainText('已复制提示词');
-  // 预期 6：失败后页面仍可操作（深链尝试不掳走页面），开发面板暂停按钮仍在
-  await expect(f.page.locator('#batchPause'), "失败后页面仍可操作（深链尝试不掳走页面），开发面板暂停按钮仍在：f.page.locator('#batchPause')").toBeVisible();
+  // 预期 6：失败后页面仍可操作（深链尝试不掳走页面），开发面板提示词页签仍在
+  await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="develop"]'), "失败后页面仍可操作（深链尝试不掳走页面），开发面板提示词页签仍在：f.page.locator('[data-task-pane=\"prompt\"][data-task-scope=\"develop\"]')").toBeVisible();
 });
 
 /** 场景：任务二级页签——运行态四分区页签（概况/队列/提示词/记录）默认概况显示，点击切换
@@ -323,10 +350,10 @@ test('SC-TASK-11 会话入口点击取材复制与失败反馈', async function 
  * 二级页签；提示词分区只承载提示词与复制入口（无会话入口残留）。
  * 单号 REQ-20260909-008（来源 tasks-tabs-20260909-008.test.mjs）。 单号 REQ-20260910-002（来源 workspace-entry-20260910-002.test.mjs）。 单号 BUG-20260910-005（来源 session-entry-20260910-005.test.mjs）。 */
 test('SC-TASK-12 任务二级页签分组与独立记忆', async function test_SC_TASK_12_任务二级页签分组与独立记忆(t) {
-  // 输入：已接受需求创建分析任务（完善面板运行态）+ 已计划需求（开发面板运行态）
+  // 输入：已接受需求创建分析任务并由 Agent 领取（完善面板运行态）+ 已计划需求（开发面板运行态）
   const f = await f_openTasks(t, 'refine', i_boardData({ items: [i_item(1, { status: 'accepted' }), i_item(2, { status: 'planned' })] }));
-  await f.page.locator('#refineCreate').click();
-  await expect(f.page.locator('#refinePause'), "SC-TASK-12 任务二级页签分组与独立记忆：f.page.locator('#refinePause')").toBeVisible();
+  await f_clickStart(f, '/api/refine/create');
+  await f_claimAndWaitRuntime(f, 'refine');
   // 预期 1：四枚二级页签齐全且顺序固定，默认仅「概况」选中，其余分区隐藏
   const subtabs = f.page.locator('.task-subtabs .task-pane-tab');
   await expect(subtabs, "四枚二级页签齐全且顺序固定，默认仅「概况」选中，其余分区隐藏：subtabs").toHaveText(['概况', '队列', '提示词', '记录']);
@@ -345,12 +372,12 @@ test('SC-TASK-12 任务二级页签分组与独立记忆', async function test_S
   await expect(paneOf('refine', 'records'), "切页签零请求（纯前端），记录分区显示、概况隐藏：paneOf('refine', 'records')").toBeVisible();
   await expect(paneOf('refine', 'overview'), "切页签零请求（纯前端），记录分区显示、概况隐藏：paneOf('refine', 'overview')").toBeHidden();
   assert.equal(refineReads(), reads, '二级页签切换不得发起请求');
-  // 输入：Git dev 分支 + 已计划需求，切 AI 开发启动任务
+  // 输入：Git dev 分支 + 已计划需求，切 AI 开发启动任务并由 Agent 领取进入运行态
   i_commitFixtureChange(f.environment, ['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
   await f.environment.git.i_run(['branch', 'dev']);
   await f.page.locator('[data-bmode="develop"]').click();
-  await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchPause'), "切页签零请求（纯前端），记录分区显示、概况隐藏：f.page.locator('#batchPause')").toBeVisible();
+  await f_clickStart(f, '/api/batch/create');
+  await f_claimAndWaitRuntime(f, 'develop');
   // 预期 3：开发面板按自己的记忆默认概况（不继承完善面板的「记录」）
   await expect(paneOf('develop', 'overview'), "开发面板按自己的记忆默认概况（不继承完善面板的「记录」）：paneOf('develop', 'overview')").toBeVisible();
   await expect(paneOf('develop', 'records'), "开发面板按自己的记忆默认概况（不继承完善面板的「记录」）：paneOf('develop', 'records')").toBeHidden();
@@ -416,18 +443,18 @@ test('SC-TASK-13 启动预览排除已认领与离开面板零确认读', async 
 });
 
 /**
- * 场景：终态分析批次不再显示等待——已结束批次面板显示「本轮已结束」且下一条不可取；
- * 终止态文案（任务已终止）已由 SC-TASK-03 确认终止路径覆盖。
- * 输入：【文件】已结束（finished）的分析批次账本与空候选。【界面】打开 AI 分析面板。
+ * 场景：终态分析轮不再显示等待——全部处理完（只有完成记录、无在途）的面板显示「本轮已结束」，
+ * 不显示等待/完善中；终止态文案（任务已终止）已由 SC-TASK-03 确认终止路径覆盖。
+ * 输入：【文件】一条已完成的 loop 运行记录（REQ-20261201-012：无批次账本，运行态由运行账本推导）。
+ * 【界面】打开 AI 分析面板。
  * 预期：面板显示本轮已结束；无等待中的当前条目提示。
- * 单号 REQ-20261031-004（来源 app-rules-completion.mjs#terminalRefineNeverShowsWaiting 终态段）。
+ * 单号 REQ-20261031-004（terminalRefineNeverShowsWaiting 终态段）。
  */
-test('SC-TASK-14 已结束分析批次显示本轮已结束', async function test_SC_TASK_14_已结束分析批次显示本轮已结束(t) {
-  // 输入：【文件】已结束（finished）的分析批次账本与空候选。【界面】打开 AI 分析面板。
+test('SC-TASK-14 已结束分析轮显示本轮已结束', async function test_SC_TASK_14_已结束分析轮显示本轮已结束(t) {
+  // 输入：【文件】一条已完成的 loop 运行记录。【界面】打开 AI 分析面板。
   const f = await f_openTasks(t, 'refine', i_boardData({ seed(fs) {
-    fs.mkdirSync(`${i_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900`, { recursive: true });
-    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900/batch.json`, JSON.stringify({ version: 1, batchId: 'RFB-20261101-900', kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: '/mock/project', status: 'finished', currentRunId: null, activeRunIds: [], candidates: [], createdAt: '2026-11-01T03:00:00.000Z', lastActivityAt: '2026-11-01T03:30:00.000Z', prompt: '提示词' }));
-    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/states.json`, JSON.stringify({ version: 1, items: {} }));
+    fs.mkdirSync(`${i_BOARD_ROOT}/runtime/refine/runs/run-refine-done-1`, { recursive: true });
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/runs/run-refine-done-1/run.json`, JSON.stringify({ version: 1, runId: 'run-refine-done-1', itemId: 'REQ-20261001-001', itemTitle: '需求 1', owner: 'w1', mode: 'subagent', phase: 'done', createdAt: '2026-11-01T03:00:00.000Z', startedAt: '2026-11-01T03:00:05.000Z', finishedAt: '2026-11-01T03:30:00.000Z', reason: null, summary: '完善完成' }));
   } }));
   // 预期 1：面板显示本轮已结束（不显示等待中条目）
   await expect(f.page.locator('#batchDrawer'), "面板显示本轮已结束（不显示等待中条目）：f.page.locator('#batchDrawer')").toContainText('本轮已结束', { timeout: 10_000 });
@@ -435,25 +462,27 @@ test('SC-TASK-14 已结束分析批次显示本轮已结束', async function tes
 });
 
 /**
- * 场景：开发任务记录显示未知取消类型的兜底标签、首次和第二次执行次数，并正确限制重试。
- * 输入：【文件】已结束开发批次，取消条目首次blocked且cancelled.kind=custom；另一条目有两次failed/blocked执行，运行账本均不写attempt字段。
+ * 场景：开发任务记录显示未知取消类型的兜底标签与首次/第二次执行次数；记录为只读展示
+ *（REQ-20261201-012：记录区不再提供「重新执行」，重试入口随批次机制取消）。
+ * 输入：【文件】loop 运行账本——取消条目首次blocked且cancelled.kind=custom；另一条目有两次failed/blocked执行（均不写attempt字段）。
  * 【界面】进入任务的AI开发记录页，切换概况后回记录，再关闭重开复读。
- * 预期：取消行显示“已取消”和“第1次”且无重新执行；未取消行显示“第2次”且可重新执行；复读不改运行账本、不发送写请求。
- * 单号：REQ-20261031-004；来源app-boundary-completion.mjs#timelineAndAttemptRulesPreserveInputs执行记录段。
+ * 预期：取消行显示“已取消”和“第1次”；未取消行显示“第2次”；全程无重新执行入口；复读不改运行账本、不发送写请求。
+ * 单号：REQ-20261031-004；来源app-boundary-completion.mjs#timelineAndAttemptRulesPreserveInputs执行记录段（重试资格断言随 REQ-20261201-012 淘汰）。
  */
-test('SC-TASK-15 执行次数与取消记录重试资格', async function test_SC_TASK_15_执行次数与取消记录重试资格(t) {
-  // 输入：【文件】已结束开发批次，取消条目首次blocked且cancelled.kind=custom；另一条目有两次failed/blocked执行，运行账本均不写attempt字段。  【界面】进入任务的AI开发记录页，切换概况后回记录，…
+test('SC-TASK-15 执行次数与取消记录只读展示', async function test_SC_TASK_15_执行次数与取消记录只读展示(t) {
+  // 输入：【文件】loop 运行账本两条目三次运行。【界面】进入任务的AI开发记录页，切换概况后回记录，再关闭重开复读。
   const cancelled = i_item(1, { status: 'in-progress', owner: '原代理', title: '取消记录样本' });
   const retryable = i_item(2, { status: 'in-progress', owner: '原代理', title: '重试记录样本' });
-  const batchId = 'batch-20261102-015';
   const runs = [
     { runId: 'run-cancelled', itemId: cancelled.id, phase: 'blocked', createdAt: '2026-11-02T04:02:00Z', cancelled: { kind: 'custom', at: '2026-11-02T04:03:00Z' } },
     { runId: 'run-retry-second', itemId: retryable.id, phase: 'blocked', createdAt: '2026-11-02T04:01:00Z' },
     { runId: 'run-retry-first', itemId: retryable.id, phase: 'failed', createdAt: '2026-11-02T04:00:00Z' },
   ];
   const f = await f_openTasks(t, 'develop', i_boardData({ items: [cancelled, retryable], seed(fs) {
-    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/batches/${batchId}/batch.json`, JSON.stringify({ version: 1, batchId, projectRoot: '/mock/project', mode: 'zcode', status: 'finished', candidates: [cancelled.id, retryable.id], retryItems: {}, currentRunId: null, createdAt: '2026-11-02T04:00:00Z', lastActivityAt: '2026-11-02T04:03:00Z', prompt: '开发任务提示词' }));
-    for (const run of runs) fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/${run.runId}/run.json`, JSON.stringify({ version: 1, batchId, owner: '原代理', ...run }));
+    for (const run of runs) {
+      fs.mkdirSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/${run.runId}`, { recursive: true });
+      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/${run.runId}/run.json`, JSON.stringify({ version: 1, owner: '原代理', executor: 'subagent', ...run }));
+    }
   } }));
   const before = runs.map(run => f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/runs/${run.runId}/run.json`));
   assert.equal(f.requests('POST', /./).length, 0, '打开现有任务不能隐式创建或重试');
@@ -461,15 +490,15 @@ test('SC-TASK-15 执行次数与取消记录重试资格', async function test_S
   for (let read = 0; read < 2; read++) {
     await f.page.locator('[data-task-pane="records"][data-task-scope="develop"]').click();
     const table = f.page.locator('#batchDrawer .attempt-table tbody');
-    await expect(table.locator('tr'), "SC-TASK-15 执行次数与取消记录重试资格：table.locator('tr')").toHaveCount(2);
+    await expect(table.locator('tr'), "SC-TASK-15 执行次数与取消记录只读展示：table.locator('tr')").toHaveCount(2);
     const cancelledRow = table.locator('tr').filter({ hasText: cancelled.id });
     const retryableRow = table.locator('tr').filter({ hasText: retryable.id });
-    await expect(cancelledRow.locator('td').nth(1).getByText('已取消', { exact: true }), "SC-TASK-15 执行次数与取消记录重试资格：cancelledRow.locator('td').nth(1).getByText('已取消', { exact: true })").toBeVisible();
-    await expect(cancelledRow.locator('td').nth(2), "SC-TASK-15 执行次数与取消记录重试资格：cancelledRow.locator('td').nth(2)").toHaveText('第 1 次');
-    await expect(cancelledRow.locator('td').nth(3), "SC-TASK-15 执行次数与取消记录重试资格：cancelledRow.locator('td').nth(3)").toHaveText('—');
-    await expect(cancelledRow.locator('[data-retry-run]'), "SC-TASK-15 执行次数与取消记录重试资格：cancelledRow.locator('[data-retry-run]')").toHaveCount(0);
-    await expect(retryableRow.locator('td').nth(2), "SC-TASK-15 执行次数与取消记录重试资格：retryableRow.locator('td').nth(2)").toHaveText('第 2 次');
-    await expect(retryableRow.locator('[data-retry-run="run-retry-second"]'), "SC-TASK-15 执行次数与取消记录重试资格：retryableRow.locator('[data-retry-run=\"run-retry-second\"]')").toBeEnabled();
+    await expect(cancelledRow.locator('td').nth(2).getByText('受阻', { exact: true }), "SC-TASK-15 执行次数与取消记录只读展示：cancelledRow 执行状态应保留受阻 chip").toBeVisible();
+    await expect(cancelledRow.locator('td').nth(2).getByText('已取消', { exact: true }), "SC-TASK-15 执行次数与取消记录只读展示：cancelledRow 取消标注应可见").toBeVisible();
+    await expect(cancelledRow.locator('td').nth(3), "SC-TASK-15 执行次数与取消记录只读展示：cancelledRow.locator('td').nth(3)").toHaveText('第 1 次');
+    await expect(retryableRow.locator('td').nth(3), "SC-TASK-15 执行次数与取消记录只读展示：retryableRow.locator('td').nth(3)").toHaveText('第 2 次');
+    // REQ-20261201-012：记录区只读——整表不提供「重新执行」入口（操作列恒为 —）
+    await expect(table.locator('[data-retry-run]'), "SC-TASK-15 执行次数与取消记录只读展示：table.locator('[data-retry-run]')").toHaveCount(0);
     assert.deepEqual(runs.map(run => f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/runs/${run.runId}/run.json`)), before, '显示次数及取消状态不得回写运行账本');
     await f.page.locator('[data-task-pane="overview"][data-task-scope="develop"]').click();
     if (read === 0) {
@@ -482,70 +511,18 @@ test('SC-TASK-15 执行次数与取消记录重试资格', async function test_S
 });
 
 /**
- * 场景：结束开发批次从记录续接原身份；已有在途执行时只提示，不复制或重建。
- * 输入：【文件】结束批次、原代理持有的in-progress条目、blocked运行；第二轮另含running执行；【界面】记录分区点击重新执行。
- * 预期：正常续接只传原runId、复制同一原身份提示词；在途拒绝不覆盖剪贴板，两者都不重建批次。
- * 单号：REQ-20261031-004；来源tasks-completion.mjs#terminalBlockedUsesContinuationAndDoesNotRecreate、blockedFallbackNoneDoesNotWriteOrCopyAgain。
+ * 场景：（已随 REQ-20261201-012 淘汰，留此说明避免编号断档）原「终态受阻续接与在途拒绝」与
+ * 原「活跃开发重试与结束分析重建载荷」：记录区「重新执行」（[data-retry-run]）与续接
+ *（/api/batch/continue）/ 重试（/api/batch/retry）端点随批次机制整体取消——loop 世界条目恢复
+ * 可领状态后由下一次领取自然重做，记录区改为只读展示（SC-TASK-15 承接次数与取消标注断言）。
+ * 单号：REQ-20261031-004（淘汰记录见 BUG-20261204-001 test-cases.md）。
  */
-test('SC-TASK-16 终态受阻续接与在途拒绝', async function test_SC_TASK_16_终态受阻续接与在途拒绝(t) {
-  // 输入：【文件】结束批次、原代理持有的in-progress条目、blocked运行；第二轮另含running执行；【界面】记录分区点击重新执行。
-  for (const inflight of [false, true]) {
-    const a = i_item(1, { status: 'in-progress', owner: '原代理' }), batchId = 'batch-20261008-001', runId = 'R1';
-    const f = await f_openTasks(t, 'develop', i_boardData({ items: [a], seed(fs) {
-      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/batches/${batchId}/batch.json`, JSON.stringify({ version: 1, batchId, projectRoot: '/mock/project', status: 'finished', mode: 'zcode', candidates: [a.id], retryItems: {}, currentRunId: null, createdAt: '2026-10-08T04:00:00Z' }));
-      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/${runId}/run.json`, JSON.stringify({ version: 1, runId, itemId: a.id, batchId, owner: '原代理', phase: 'blocked', result: 'blocked', createdAt: '2026-10-08T04:00:00Z' }));
-      if (inflight) fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/active/run.json`, JSON.stringify({ version: 1, runId: 'active', itemId: a.id, batchId, owner: '原代理', phase: 'running', createdAt: '2026-10-08T04:01:00Z' }));
-    } }));
-    await f.page.evaluate(() => navigator.clipboard.writeText('剪贴板基线'));
-    await f.page.locator('[data-task-pane="records"][data-task-scope="develop"]').click();
-    await f.page.locator(`[data-retry-run="${runId}"]`).click();
-    await expect.poll(() => f.requests('POST', '/api/batch/continue').length, { message: "SC-TASK-16 终态受阻续接与在途拒绝：() => f.requests('POST', '/api/batch/continue').length" }).toBe(1);
-    const call = f.requests('POST', '/api/batch/continue')[0];
-    assert.deepEqual(JSON.parse(call.body), { runId }, '续接必须绑定原运行');
-    if (inflight) {
-      await expect(f.page.locator('#toast'), "SC-TASK-16 终态受阻续接与在途拒绝：f.page.locator('#toast')").toContainText(call.serverResponse.json.message);
-      assert.equal(await i_clipboard(f), '剪贴板基线', '在途拒绝不能覆盖剪贴板');
-      assert.equal(call.serverResponse.json.fallback, 'none', '在途执行应明确禁止回退重建');
-    } else {
-      await expect.poll(() => i_clipboard(f), { message: "SC-TASK-16 终态受阻续接与在途拒绝：() => t_clipboard(f)" }).toBe(call.serverResponse.json.prompt);
-      assert.match(call.serverResponse.json.prompt, /原认领身份.*原代理/, '续接应沿用原身份');
-      await expect(f.page.locator('#batchDrawer'), "SC-TASK-16 终态受阻续接与在途拒绝：f.page.locator('#batchDrawer')").toContainText(call.serverResponse.json.prompt);
-    }
-    assert.equal(f.requests('POST', '/api/batch/create').length, 0, '续接和在途拒绝都不能重建批次');
-    assert.equal(f.requests('POST', '/api/batch/retry').length, 0, '结束批次不走本轮重试');
-  }
-});
 
 /**
- * 场景：未结束开发批次按runId重试，已结束分析批次按条目重建。
- * 输入：【文件】prepared开发批次的failed运行及已接受分析条目；另一轮为aborted分析批次失败记录；【界面】逐轮记录中重新执行。
- * 预期：开发只传runId，分析只传ids；新分析提示词与服务器同文，原运行记录保留。
- * 单号：REQ-20261031-004；来源tasks-completion.mjs#activeRetryAndTerminalRefineHaveDifferentPayloads。
+ * 场景：（已随 REQ-20261201-012 淘汰，留此说明避免编号断档）原「活跃开发重试与结束分析重建载荷」
+ * 同上——按 runId 重试与按条目重建的公共载荷断言随端点取消一并退役。
+ * 单号：REQ-20261031-004（淘汰记录见 BUG-20261204-001 test-cases.md）。
  */
-test('SC-TASK-17 活跃开发重试与结束分析重建载荷', async function test_SC_TASK_17_活跃开发重试与结束分析重建载荷(t) {
-  // 输入：【文件】prepared开发批次的failed运行及已接受分析条目；另一轮为aborted分析批次失败记录；【界面】逐轮记录中重新执行。
-  for (const mode of ['develop', 'refine']) {
-    const a = i_item(1, { status: mode === 'develop' ? 'planned' : 'accepted' });
-    const base = mode === 'develop' ? 'dispatch' : 'refine', batchId = mode === 'develop' ? 'batch-20261008-001' : 'RFB-20261008-001', second = i_item(2, { status: 'planned' });
-    const f = await f_openTasks(t, mode, i_boardData({ items: mode === 'develop' ? [a, second] : [a], seed(fs) {
-      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/${base}/batches/${batchId}/batch.json`, JSON.stringify({ version: 1, batchId, projectRoot: '/mock/project', status: mode === 'develop' ? 'prepared' : 'aborted', aborted: mode === 'refine', mode: mode === 'develop' ? 'zcode' : 'subagent', candidates: mode === 'develop' ? [a.id, second.id] : [{ id: a.id, title: a.title }], retryItems: {}, currentRunId: null, createdAt: '2026-10-08T04:00:00Z' }));
-      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/${base}/runs/R1/run.json`, JSON.stringify({ version: 1, runId: 'R1', itemId: a.id, batchId, phase: 'failed', result: 'failed', createdAt: '2026-10-08T04:00:00Z' }));
-    } }));
-    const file = `${i_BOARD_ROOT}/runtime/${base}/runs/R1/run.json`, original = f.environment.fs.readTextFile(file);
-    await f.page.locator(`[data-task-pane="records"][data-task-scope="${mode}"]`).click();
-    await f.page.locator('[data-retry-run="R1"]').click();
-    const endpoint = mode === 'develop' ? '/api/batch/retry' : '/api/refine/create';
-    await expect.poll(() => f.requests('POST', endpoint).filter(r => !!r.serverResponse).length, { message: "SC-TASK-17 活跃开发重试与结束分析重建载荷：() => f.requests('POST', endpoint).filter(r => !!r.serverResponse).length" }).toBe(1);
-    const call = f.requests('POST', endpoint)[0];
-    assert.deepEqual(JSON.parse(call.body), mode === 'develop' ? { runId: 'R1' } : { ids: [a.id] }, '不同生命周期重试应采用对应公共载荷');
-    assert.equal(call.serverResponse.status, 200, `真实服务器应接受${mode}重试或重建：${JSON.stringify(call.serverResponse.json)}`);
-    if (mode === 'refine') {
-      await expect.poll(() => i_clipboard(f), { message: "SC-TASK-17 活跃开发重试与结束分析重建载荷：() => t_clipboard(f)" }).toBe(call.serverResponse.json.prompt);
-      assert.match(await i_clipboard(f), /refine|完善/, '分析重建应复制分析提示词');
-      assert.equal(f.environment.fs.readTextFile(file), original, '重建不得删除或改写旧运行记录');
-    }
-  }
-});
 
 /**
  * 场景：开发会话入口必须先完成复制，再请求外部导航；取材失败仍打开并说明失败。
@@ -558,7 +535,8 @@ test('SC-TASK-18 会话导航等待复制并处理取材失败', async function 
   const f = await f_openTasks(t, 'develop', i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) { fs.writeFileSync('/Applications/ChatGPT.app/board', '1'); }, async setup(env) {
     i_commitFixtureChange(env, ['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']); await env.git.i_run(['branch', 'dev']);
   } }));
-  await f.page.locator('#devStart').click(); await expect(f.page.locator('#batchPause'), "SC-TASK-18 会话导航等待复制并处理取材失败：f.page.locator('#batchPause')").toBeVisible();
+  await f_clickStart(f, '/api/batch/create');
+  await f_claimAndWaitRuntime(f, 'develop');
   const protocol = await f.context.newCDPSession(f.page), navigations = [];
   await protocol.send('Page.enable'); protocol.on('Page.frameRequestedNavigation', event => { if (event.url.startsWith('codex:')) navigations.push(event.url); });
   await f.page.evaluate(() => {
@@ -587,17 +565,23 @@ test('SC-TASK-18 会话导航等待复制并处理取材失败', async function 
 
 /**
  * 场景：队列搜索保留处理范围，记录搜索保留远端总数及原排序。
- * 输入：【文件】开发批次四条待处理，三条标题needle；七条运行记录首屏五条，最新一条含needle；【界面】搜索带空白和大小写的词，查看队列和记录。
- * 预期：队列显示最近两条逆序及过滤1条，记录仅匹配1条但总数仍7；面板搜索不请求搜索API，不写任务。
+ * 输入：【文件】四条已计划待处理（三条标题needle）+ 七条 loop 运行记录（最新一条含needle）+
+ * 一条在途运行点亮运行态面板（REQ-20261201-012：无批次账本，队列/记录由实时队列与运行账本推导）；
+ * 【界面】搜索带空白和大小写的词，查看队列和记录。
+ * 预期：队列显示最近两条逆序及过滤1条，记录仅匹配1条但总数仍8（7 条已收尾 + 1 条在途）；
+ * 面板搜索不请求搜索API，不写任务。
  * 单号：REQ-20261031-004；来源app-rules-completion.mjs#queueAndRecordSearchRetainTotals。
  */
 test('SC-TASK-19 队列记录搜索保留总数与顺序', async function test_SC_TASK_19_队列记录搜索保留总数与顺序(t) {
-  // 输入：【文件】开发批次四条待处理，三条标题needle；七条运行记录首屏五条，最新一条含needle；【界面】搜索带空白和大小写的词，查看队列和记录。
+  // 输入：【文件】四条已计划待处理（三条标题needle）；七条已收尾运行记录 + 一条在途运行；【界面】搜索带空白和大小写的词，查看队列和记录。
   const pending = Array.from({ length: 4 }, (_, n) => i_item(n + 1, { status: 'planned', title: n ? `needle ${n + 1}` : 'other' }));
-  const batchId = 'batch-20261008-001';
   const f = await f_openTasks(t, 'develop', i_boardData({ items: [...pending, i_item(107, { id: 'REQ-20261008-107', status: 'done', title: 'needle record' })], seed(fs) {
-    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/batches/${batchId}/batch.json`, JSON.stringify({ version: 1, batchId, mode: 'zcode', status: 'paused', pauseRequested: true, candidates: pending.map(a => a.id), currentRunId: null, activeRunIds: [], createdAt: '2026-10-08T04:00:00Z', prompt: '提示词' }));
-    for (let n = 1; n <= 7; n++) fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/run-record-${n}/run.json`, JSON.stringify({ version: 1, runId: `run-record-${n}`, batchId, itemId: `REQ-20261008-${100 + n}`, title: n === 7 ? 'needle record' : `other record${n}`, phase: 'reported', createdAt: `2026-10-08T04:0${n}:00Z` }));
+    fs.mkdirSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/run-live-search`, { recursive: true });
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/run-live-search/run.json`, JSON.stringify({ version: 1, runId: 'run-live-search', itemId: pending[0].id, owner: 'w0', executor: 'subagent', phase: 'running', createdAt: '2026-10-08T03:55:00Z' }));
+    for (let n = 1; n <= 7; n++) {
+      fs.mkdirSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/run-record-${n}`, { recursive: true });
+      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/run-record-${n}/run.json`, JSON.stringify({ version: 1, runId: `run-record-${n}`, itemId: `REQ-20261008-${100 + n}`, owner: 'w0', executor: 'subagent', phase: 'reported', finishedAt: `2026-10-08T04:0${n}:00Z`, createdAt: `2026-10-08T04:0${n}:00Z` }));
+    }
   } }));
   await i_search(f, '  NeEdLe  '); await f.page.locator('#searchInput').press('Enter');
   await f.page.locator('[data-task-pane="queue"][data-task-scope="develop"]').click();
@@ -605,7 +589,7 @@ test('SC-TASK-19 队列记录搜索保留总数与顺序', async function test_S
   await expect(f.page.locator('.task-queue'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.task-queue')").toContainText('最近 2 条 / 共 3 条');
   await expect(f.page.locator('.task-queue-item .cid'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.task-queue-item .cid')").toHaveText([pending[3].id, pending[2].id]);
   await f.page.locator('[data-task-pane="records"][data-task-scope="develop"]').click();
-  await expect(f.page.locator('.task-records'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.task-records')").toContainText('最近 1 条 / 共 7 条');
+  await expect(f.page.locator('.task-records'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.task-records')").toContainText('最近 1 条 / 共 8 条');
   await expect(f.page.locator('.attempt-table tbody tr'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.attempt-table tbody tr')").toHaveCount(1);
   await expect(f.page.locator('.attempt-table'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.attempt-table')").toContainText('needle record');
   assert.equal(f.requests('GET', '/api/search').length, 0, '任务搜索应仅过滤已读数据');
@@ -613,25 +597,21 @@ test('SC-TASK-19 队列记录搜索保留总数与顺序', async function test_S
 });
 
 /**
- * 场景：仅有分析批次时，搜索与清空立即刷新队列和记录。
- * 输入：【文件】分析批次包含两个已接受候选与两条执行记录；【界面】搜索单号并清空。
+ * 场景：仅有分析轮时，搜索与清空立即刷新队列和记录。
+ * 输入：【文件】两个已接受候选 + 两条 loop 运行记录（一条已收尾、一条在途点亮运行态，
+ * REQ-20261201-012：无批次账本）；【界面】搜索单号并清空。
  * 预期：队列和记录只显示匹配项，清空恢复全部，不发搜索请求或写请求。
  * 单号：BUG-20261102-009。
  */
 test('仅分析批次的队列和记录随搜索及清空刷新', async function test_仅分析批次的队列和记录随搜索及清空刷新(t) {
-  // 输入：【文件】分析批次包含两个已接受候选与两条执行记录；【界面】搜索单号并清空。
+  // 输入：【文件】两个已接受候选与两条执行记录（一条已收尾、一条在途）；【界面】搜索单号并清空。
   const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'accepted' })];
-  const batchId = 'RFB-20261008-001';
   const f = await f_openTasks(t, 'refine', i_boardData({ items, seed(fs) {
-    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/batches/${batchId}/batch.json`, JSON.stringify({
-      version: 1, batchId, kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: '/mock/project',
-      status: 'paused', pauseRequested: true, currentRunId: null, activeRunIds: [],
-      candidates: items.map(x => ({ id: x.id, type: x.type, title: x.title })), createdAt: '2026-10-08T04:00:00Z', prompt: '提示词',
-    }));
-    for (let n = 0; n < items.length; n++) fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/runs/run-search-${n}/run.json`, JSON.stringify({
-      version: 1, runId: `run-search-${n}`, batchId, itemId: items[n].id, itemTitle: items[n].title,
-      phase: 'failed', result: 'failed', createdAt: `2026-10-08T04:0${n}:00Z`,
-    }));
+    const runOf = (n, phase) => ({ version: 1, runId: `run-search-${n}`, itemId: items[n].id, itemTitle: items[n].title, owner: 'w1', mode: 'subagent', phase, createdAt: `2026-10-08T04:0${n}:00Z` });
+    fs.mkdirSync(`${i_BOARD_ROOT}/runtime/refine/runs/run-search-0`, { recursive: true });
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/runs/run-search-0/run.json`, JSON.stringify(runOf(0, 'failed')));
+    fs.mkdirSync(`${i_BOARD_ROOT}/runtime/refine/runs/run-search-1`, { recursive: true });
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/runs/run-search-1/run.json`, JSON.stringify(runOf(1, 'running')));
   } }));
   const queue = f.page.locator('[data-task-pane="queue"][data-task-scope="refine"]');
   const records = f.page.locator('[data-task-pane="records"][data-task-scope="refine"]');
@@ -660,18 +640,24 @@ test('仅分析批次的队列和记录随搜索及清空刷新', async function
 });
 
 /**
- * 场景：运行记录文案区分分析已处理和随条目完成取消，两者均不提供重试。
- * 输入：【文件】结束分析批次done记录，结束开发批次blocked且cancelled.kind=item-done；【界面】逐轮打开记录分区。
- * 预期：分别显示已处理、已取消（随条目完成关闭），无重新执行按钮；重开只读。
+ * 场景：运行记录文案区分分析已处理和随条目完成取消，两者均不提供重试（loop 世界记录区只读）。
+ * 输入：【文件】loop 运行账本——分析 done 记录、开发 blocked 且 cancelled.kind=item-done（均无批次编号）；
+ * 【界面】逐轮打开记录分区。
+ * 预期：分别显示已处理、已取消（随条目完成关闭），无重新执行入口；展示只读零写请求。
  * 单号：REQ-20261031-004；来源dispatch-flow.mjs#domainVocabsAndRules。
  */
 test('SC-TASK-20 已处理与随完成取消记录词表', async function test_SC_TASK_20_已处理与随完成取消记录词表(t) {
-  // 输入：【文件】结束分析批次done记录，结束开发批次blocked且cancelled.kind=item-done；【界面】逐轮打开记录分区。
+  // 输入：【文件】分析 done 记录、开发 blocked 且 cancelled.kind=item-done；【界面】逐轮打开记录分区。
   for (const mode of ['refine', 'develop']) {
-    const a = i_item(1, { status: 'done' }), base = mode === 'refine' ? 'refine' : 'dispatch', batchId = mode === 'refine' ? 'RFB-20261008-001' : 'batch-20261008-001';
-    const f = await f_openTasks(t, mode, i_boardData({ items: [a], seed(fs) {
-      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/${base}/batches/${batchId}/batch.json`, JSON.stringify({ version: 1, batchId, status: 'finished', mode: mode === 'refine' ? 'subagent' : 'zcode', candidates: mode === 'refine' ? [{ id: a.id, type: a.type, title: a.title }] : [a.id], currentRunId: null, createdAt: '2026-10-08T04:00:00Z' }));
-      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/${base}/runs/run-label/run.json`, JSON.stringify({ version: 1, runId: 'run-label', batchId, itemId: a.id, phase: mode === 'refine' ? 'done' : 'blocked', createdAt: '2026-10-08T04:01:00Z', ...(mode === 'develop' ? { cancelled: { kind: 'item-done', at: '2026-10-08T04:02:00Z' } } : {}) }));
+    const a = i_item(1, { status: 'done' });
+    const b = i_item(2, { status: 'done' });
+    const f = await f_openTasks(t, mode, i_boardData({ items: [a, b], seed(fs) {
+      const base = mode === 'refine' ? `${i_BOARD_ROOT}/runtime/refine/runs` : `${i_BOARD_ROOT}/runtime/dispatch/runs`;
+      fs.mkdirSync(`${base}/run-label`, { recursive: true });
+      fs.writeFileSync(`${base}/run-label/run.json`, JSON.stringify({ version: 1, runId: 'run-label', itemId: a.id, owner: 'w1', executor: 'subagent', phase: mode === 'refine' ? 'done' : 'blocked', createdAt: '2026-10-08T04:01:00Z', finishedAt: '2026-10-08T04:02:00Z', ...(mode === 'develop' ? { cancelled: { kind: 'item-done', at: '2026-10-08T04:02:00Z' } } : { summary: '完善完成' }) }));
+      // 已取消的受阻记录不计入本轮状态（loop 世界推导口径）：再种一条正常完成记录点亮运行态面板
+      fs.mkdirSync(`${base}/run-label-done`, { recursive: true });
+      fs.writeFileSync(`${base}/run-label-done/run.json`, JSON.stringify({ version: 1, runId: 'run-label-done', itemId: b.id, owner: 'w2', executor: 'subagent', phase: mode === 'refine' ? 'done' : 'reported', createdAt: '2026-10-08T04:00:00Z', finishedAt: '2026-10-08T04:01:00Z', ...(mode === 'refine' ? { summary: '完善完成' } : {}) }));
     } }));
     await f.page.locator(`[data-task-pane="records"][data-task-scope="${mode}"]`).click();
     await expect(f.page.locator('.attempt-table'), "SC-TASK-20 已处理与随完成取消记录词表：f.page.locator('.attempt-table')").toContainText(mode === 'refine' ? '已处理' : '已取消（随条目完成关闭）');
@@ -692,8 +678,8 @@ test('SC-TASK-21 调度提示词无暂扣指令残留', async function test_SC_T
     await environment.git.i_run(['branch', 'dev']);
   } }));
   await expect(f.page.locator('#devStart'), "SC-TASK-21 调度提示词无暂扣指令残留：f.page.locator('#devStart')").toBeEnabled();
-  await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchPause'), "SC-TASK-21 调度提示词无暂扣指令残留：f.page.locator('#batchPause')").toBeVisible();
+  await f_clickStart(f, '/api/batch/create');
+  await f_claimAndWaitRuntime(f, 'develop');
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="develop"]').click();
   await expect(f.page.locator('#batchPrompt'), "SC-TASK-21 调度提示词无暂扣指令残留：f.page.locator('#batchPrompt')").toContainText('实时取单');
   const promptText = await f.page.locator('#batchPrompt').innerText();
@@ -718,7 +704,8 @@ test('SC-TASK-22 完善提示词自动转计划关闭态', async function test_S
     fs.mkdirSync(`${i_BOARD_ROOT}/runtime/tasks`, { recursive: true });
     fs.writeFileSync(`${i_BOARD_ROOT}/runtime/tasks/settings.json`, JSON.stringify({ version: 1, refine: { autoPlanAfterDone: false } }));
   } }));
-  await f.page.locator('#refineCreate').click();
+  await f_clickStart(f, '/api/refine/create');
+  await f_claimAndWaitRuntime(f, 'refine');
   await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]'), "SC-TASK-22 完善提示词自动转计划关闭态：f.page.locator('[data-task-pane=\"prompt\"][data-task-scope=\"refine\"]')").toBeVisible();
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
   // 预期 1：提示词可见且指向真实项目根；关闭态无自动转计划字样
@@ -736,7 +723,8 @@ test('SC-TASK-23 完善提示词自动转计划开启态', async function test_S
     fs.mkdirSync(`${i_BOARD_ROOT}/runtime/tasks`, { recursive: true });
     fs.writeFileSync(`${i_BOARD_ROOT}/runtime/tasks/settings.json`, JSON.stringify({ version: 1, refine: { autoPlanAfterDone: true } }));
   } }));
-  await f.page.locator('#refineCreate').click();
+  await f_clickStart(f, '/api/refine/create');
+  await f_claimAndWaitRuntime(f, 'refine');
   await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]'), "SC-TASK-23 完善提示词自动转计划开启态：f.page.locator('[data-task-pane=\"prompt\"][data-task-scope=\"refine\"]')").toBeVisible();
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
   // 预期 1：开启态提示词含完善完成后系统自动流转计划的说明
@@ -744,41 +732,11 @@ test('SC-TASK-23 完善提示词自动转计划开启态', async function test_S
   assert.ok(/自动转入计划|自动移入计划/.test(text), `开启态提示词应含自动流转计划说明（实得末 200 字：${text.slice(-200)}）`);
 });
 
-/** 场景：存量旧模型行账本的归一展示与不回写——冻结进账本的「子代理模型配置…（来自设置
- * 「批量任务」…）」旧口径提示词，面板展示与复制源归一为「跟随主调度会话」口径，盘上账本
- * 文件保持历史原样（不回写）。
- * 输入：【文件】已结束分析批次账本（prompt 冻结为旧口径形态，对齐 REQ-20260908-020 时代）；
- * 【界面】打开 AI 分析面板提示词页签。
- * 预期：面板提示词含跟随行、不含旧表述；盘上账本仍保留旧口径原文。
- * 单号 REQ-20261031-004；单号 BUG-20260909-017（来源 bug-model-line-20260909-017.test.mjs#C1、C3）。 */
-test('SC-TASK-24 存量旧模型行归一展示且账本不回写', async function test_SC_TASK_24_存量旧模型行归一展示且账本不回写(t) {
-  // 输入：已结束分析批次（prompt 冻结旧口径）
-  const legacyPrompt = [
-    '你是当前项目的批量完善调度员，只负责派发与接收短回执。',
-    '项目：/mock/project',
-    '完善批次：RFB-20261101-900',
-    '子代理模型配置：（默认） · 智能档位 high（来自设置「批量任务」，启动子代理时按此传递）。',
-    '',
-    '在当前项目的 Agent 会话中执行本提示词：每轮新启动一个子代理，按执行流程完善本批',
-    '一个已接受条目的文档。子代理会话命名统一为：<条目编号>（与主调度会话区分）。',
-  ].join('\n');
-  const f = await f_openTasks(t, 'refine', i_boardData({ seed(fs) {
-    fs.mkdirSync(`${i_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900`, { recursive: true });
-    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900/batch.json`, JSON.stringify({ version: 1, batchId: 'RFB-20261101-900', kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: '/mock/project', status: 'finished', currentRunId: null, activeRunIds: [], candidates: [], createdAt: '2026-11-01T03:00:00.000Z', lastActivityAt: '2026-11-01T03:30:00.000Z', prompt: legacyPrompt }));
-    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/states.json`, JSON.stringify({ version: 1, items: {} }));
-  } }));
-  // 输入：打开分析面板提示词页签
-  await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
-  const promptText = await f.page.locator('#refinePrompt').innerText();
-  // 预期 1：面板展示归一为跟随口径，不透出旧行
-  assert.ok(promptText.includes('跟随主调度会话'), '面板提示词应归一为跟随主调度会话口径');
-  assert.ok(!promptText.includes('子代理模型配置'), '面板提示词不得透出「子代理模型配置」旧行');
-  assert.ok(!promptText.includes('设置「批量任务」'), '面板提示词不得透出设置「批量任务」指向');
-  // 预期 2：历史原样——盘上账本文件仍保留旧口径原文（处置口径：不回写）
-  const raw = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900/batch.json`));
-  assert.ok(raw.prompt.includes('子代理模型配置'), '账本文件应保留旧口径原文（历史不回写）');
-  assert.ok(!raw.prompt.includes('跟随主调度会话'), '账本文件不应被改写为新口径');
-});
+/** 场景：（已随 REQ-20261201-012 淘汰，留此说明避免编号断档）原「存量旧模型行账本的归一展示与
+ * 不回写」：归一展示对象是冻结进批次账本（batch.json prompt 字段）的旧口径提示词。批次账本取消
+ * 后提示词实时生成（生成即「跟随主调度会话」新口径），不存在可被旧口径冻结的账本，该场景在新
+ * 世界无等价物；现行口径由 SC-TASK-21 / SC-TASK-26 承接（提示词不含旧表述、展示随开关归一）。
+ * 单号 REQ-20261031-004；单号 BUG-20260909-017（淘汰记录见 BUG-20261204-001 test-cases.md）。 */
 
 /** 场景：开发主调度提示词静态前缀契约——「运行参数（」标记之前为稳定静态前缀：两轮不同
  * 批次的前缀逐字一致；项目根/执行规范路径/批次号只出现在运行参数区；模型跟随行位于尾区；
@@ -787,7 +745,8 @@ test('SC-TASK-24 存量旧模型行归一展示且账本不回写', async functi
  * 单号 REQ-20260921-006（来源 req-20260921-006.test.mjs）。 */
 test('SC-TASK-25 开发主调度提示词静态前缀契约', async function test_SC_TASK_25_开发主调度提示词静态前缀契约(t) {
   const a = i_item(1, { status: 'planned' });
-  const f = await f_openTasks(t, 'develop', i_boardData({ git: false, items: [a], async setup(environment) {
+  const b = i_item(2, { status: 'planned' });
+  const f = await f_openTasks(t, 'develop', i_boardData({ git: false, items: [a, b], async setup(environment) {
     await environment.git.i_run(['init', '-b', 'main']);
     i_commitFixtureChange(environment, ['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
     await environment.git.i_run(['branch', 'dev']);
@@ -797,15 +756,15 @@ test('SC-TASK-25 开发主调度提示词静态前缀契约', async function tes
     assert.ok(i > 0, '提示词应含「运行参数（」运行参数区标记');
     return text.slice(0, i);
   };
-  // 输入：第一轮启动开发任务，读取主调度提示词
+  // 输入：第一轮启动开发任务（Agent 领取进入运行态），读取主调度提示词
   await expect(f.page.locator('#devStart'), "SC-TASK-25 开发主调度提示词静态前缀契约：f.page.locator('#devStart')").toBeEnabled();
-  await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchPause'), "SC-TASK-25 开发主调度提示词静态前缀契约：f.page.locator('#batchPause')").toBeVisible();
+  await f_clickStart(f, '/api/batch/create');
+  await f_claimAndWaitRuntime(f, 'develop');
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="develop"]').click();
   const first = await f.page.locator('#batchPrompt').innerText();
   const firstPrefix = prefixOf(first);
-  // 预期 1：动态值只出现在运行参数区——静态前缀不含项目根/规范路径/批次号，尾区逐一绑定
-  for (const dyn of ['/mock/project', 'worker-spec', 'batch-']) assert.ok(!firstPrefix.includes(dyn), `静态前缀不得含动态值「${dyn}」`);
+  // 预期 1：动态值只出现在运行参数区——静态前缀不含项目根/规范路径/条目编号，尾区逐一绑定
+  for (const dyn of ['/mock/project', 'worker-spec', 'REQ-20261001-']) assert.ok(!firstPrefix.includes(dyn), `静态前缀不得含动态值「${dyn}」`);
   const firstTail = first.slice(firstPrefix.length);
   for (const dyn of ['/mock/project', 'worker-spec']) assert.ok(firstTail.includes(dyn), `运行参数区应绑定「${dyn}」`);
   // 预期 2：模型跟随行只出现在尾区（不破坏前缀缓存）
@@ -813,25 +772,27 @@ test('SC-TASK-25 开发主调度提示词静态前缀契约', async function tes
   assert.ok(firstTail.includes('跟随主调度会话'), '跟随指令行应在运行参数区');
   // 预期 3：关键角色句与命令锚点保留
   assert.ok(first.includes('你是当前项目的 AI 开发调度员，只负责派发与接收短回执。'), '首行角色句');
-  assert.ok(first.includes('batch check --dir'), '核对入口命令');
+  assert.ok(first.includes('loop check --dir'), '核对入口命令');
   assert.ok(first.includes('实时取单') && first.includes('最旧优先'), '实时取单指令');
   // 输入：终止本轮（显式确认），启动新一轮并再次读取提示词
   await f.page.locator('[data-task-pane="overview"][data-task-scope="develop"]').click();
   await f.page.locator('#batchAbort').click();
   await f.page.locator('.confirm-wrap').getByRole('button', { name: '终止任务', exact: true }).click();
   await expect(f.page.locator('#batchDrawer'), "关键角色句与命令锚点保留：f.page.locator('#batchDrawer')").toContainText('已终止');
+  const restarted = f.page.waitForResponse((r) => r.url().includes('/api/batch/create') && r.request().method() === 'POST');
   await f.page.locator('#batchNext').click();
-  await expect(f.page.locator('#batchPause'), "关键角色句与命令锚点保留：f.page.locator('#batchPause')").toBeVisible();
+  assert.equal((await restarted).status(), 200, '启动新一轮应成功');
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="develop"]').click();
   const second = await f.page.locator('#batchPrompt').innerText();
-  // 预期 4：同项目两轮提示词逐字一致（动态值不随轮次/批次变化，前缀与尾区均稳定）
+  // 预期 4：同项目两轮提示词逐字一致（动态值不随轮次变化，前缀与尾区均稳定）
   assert.equal(second, first, '同项目两轮提示词应逐字一致（动态值只随项目变化）');
 });
 
 /** 场景：分析主调度提示词静态前缀契约与 autoPlan 分态——OFF/ON 共享同一静态前缀（分态与
  * 开关切换不破坏前缀缓存）；OFF 硬性约束行整行保留且全文无自动转计划说明；ON 段整段替换且
- * 不含 OFF 行；展示层实时归一：开关经设置页切换后同批次提示词即时按当前开关分态展示而账本
- * 不回写。（req-20260921-006 T3a/T3b/T7；跨项目逐字一致性口径同 SC-TASK-25）
+ * 不含 OFF 行；展示层实时归一：开关经设置页切换后同一轮提示词即时按当前开关分态展示
+ *（REQ-20261201-012：提示词实时生成不落账本，「不回写」由「无批次账本」承接）。
+ * （req-20260921-006 T3a/T3b/T7；跨项目逐字一致性口径同 SC-TASK-25）
  * 单号 REQ-20260921-006（来源 req-20260921-006.test.mjs）。 */
 test('SC-TASK-26 分析主调度前缀与 autoPlan 分态展示归一', async function test_SC_TASK_26_分析主调度前缀与_autoPlan_分态展示归一(t) {
   const items = [i_item(1, { status: 'accepted' })];
@@ -841,8 +802,9 @@ test('SC-TASK-26 分析主调度前缀与 autoPlan 分态展示归一', async fu
     assert.ok(i > 0, '提示词应含「运行参数（」运行参数区标记');
     return text.slice(0, i);
   };
-  // 输入：开关默认关闭，创建分析任务读取提示词
-  await f.page.locator('#refineCreate').click();
+  // 输入：开关默认关闭，创建分析任务并由 Agent 领取进入运行态读取提示词
+  await f_clickStart(f, '/api/refine/create');
+  await f_claimAndWaitRuntime(f, 'refine');
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
   const off = await f.page.locator('#refinePrompt').innerText();
   const offPrefix = prefixOf(off);
@@ -857,7 +819,7 @@ test('SC-TASK-26 分析主调度前缀与 autoPlan 分态展示归一', async fu
   await f.page.locator('#tsAutoPlan').check();
   await f.page.locator('#tsSave').click();
   await expect(f.page.locator('#toast'), "OFF 态——硬性约束行整行保留、无自动转计划说明；项目根只在尾区：f.page.locator('#toast')").toContainText('已保存');
-  // 输入：回到任务分析面板读取同一批次的提示词展示
+  // 输入：回到任务分析面板读取同一轮的提示词展示
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
   await f.page.locator('[data-bmode="refine"]').click();
   await expect(f.page.locator('#batchDrawer'), "OFF 态——硬性约束行整行保留、无自动转计划说明；项目根只在尾区：f.page.locator('#batchDrawer')").toBeVisible();
@@ -869,9 +831,6 @@ test('SC-TASK-26 分析主调度前缀与 autoPlan 分态展示归一', async fu
   assert.ok(live.includes('自动转入计划'), 'ON 展示应含自动转计划说明');
   assert.ok(live.includes('本轮已开启「完善完成后自动转入计划」'), 'ON 约束段整段保留');
   assert.ok(!live.includes('硬性约束：条目全程保持 accepted（已接受）；不要修改业务源码；不要修改条目 status.json；'), 'ON 展示不含 OFF 约束行');
-  // 预期 3：账本不回写——盘上批次冻结 prompt 仍为 OFF 原文
-  const [batchId] = f.environment.fs.listDir(`${i_BOARD_ROOT}/runtime/refine/batches`);
-  const raw = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/refine/batches/${batchId}/batch.json`));
-  assert.ok(raw.prompt.includes('硬性约束：条目全程保持 accepted（已接受）；不要修改业务源码；不要修改条目 status.json；'), '账本应保留 OFF 冻结原文');
-  assert.ok(!raw.prompt.includes('自动转入计划'), '账本不应被归一改写');
+  // 预期 3：提示词不落账本——loop 世界没有可被回写的批次账本（REQ-20261201-012）
+  assert.equal(f.environment.fs.exists(`${i_BOARD_ROOT}/runtime/refine/batches`), false, 'loop 世界不应有批次提示词账本（展示归一无回写对象）');
 });

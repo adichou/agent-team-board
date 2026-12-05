@@ -1,5 +1,7 @@
 // REQ-20261129-003 子代理模式的工作目录落实（SPEC-01）：开发与分析的派发提示词开头写明「以条目工作区为工作目录」的规则，
-// 领取回执（atb batch next / atb refine next）给出工作区绝对路径并要求先进入该目录、文件操作用绝对路径、命令显式指定工作目录。
+// 领取回执（atb loop next / atb refine next——REQ-20261201-012 后批次命令退役）给出工作区绝对路径并要求先进入该目录、
+// 文件操作用绝对路径、命令显式指定工作目录。分析调度提示词只经任务页 HTTP 面交付，其工作目录规则由
+// scripts/tests/ui/tasks/tasks.test.mjs 的提示词用例覆盖；本文件覆盖开发侧提示词与两侧领取回执。
 // atb 经 lite 虚拟 node 子进程执行真实入口，Git 走内存 Git（支持 worktree），项目数据只落 lite 内存卷；
 // 工作区路径一律取自产品接口（atb show --json 的 worktree 字段），不写死目录约定。
 import assert from 'node:assert/strict';
@@ -71,15 +73,15 @@ function f_openingOf(prompt) {
 
 /**
  * 场景：SC-06 开发派发提示词的开头写明以条目工作区为工作目录。
- * 输入：【命令】atb batch create --json（一条已计划条目）。
+ * 输入：【命令】atb loop prompt --json（一条已计划条目）。
  * 预期：提示词开头段出现工作区规则：先进入工作区（cd）、文件操作用工作区下的绝对路径、Git 与测试命令显式指定工作目录。
  * 单号：REQ-20261129-003。
  */
-test('SC-06 开发派发提示词开头写明以条目工作区为工作目录', async function testBatchDispatchPromptStartsWithWorkdirRule(t) {
+test('SC-06 开发派发提示词开头写明以条目工作区为工作目录', async function testLoopDispatchPromptStartsWithWorkdirRule(t) {
   const { agent } = f_world(t);
-  // 输入：生成开发派发提示词
-  const created = JSON.parse((await agent.run(['batch', 'create', '--json'])).out);
-  assert.equal(typeof created.prompt, 'string', 'atb batch create --json 应返回提示词');
+  // 输入：读取开发调度提示词（REQ-20261201-012 后入口为 atb loop prompt）
+  const created = JSON.parse((await agent.run(['loop', 'prompt', '--json'])).out);
+  assert.equal(typeof created.prompt, 'string', 'atb loop prompt --json 应返回提示词');
   const opening = f_openingOf(created.prompt);
   // 预期：开头段含工作目录规则的三要素
   assert.ok(opening.includes('工作区'), `提示词开头应说明以条目工作区为工作目录：\n${opening}`);
@@ -90,15 +92,14 @@ test('SC-06 开发派发提示词开头写明以条目工作区为工作目录',
 
 /**
  * 场景：SC-07 开发领取回执给出工作区绝对路径与进入工作目录的操作要求。
- * 输入：【命令】atb batch create；atb batch next（文本回执）；同一 owner 认领后 atb show --json 取工作区路径。
+ * 输入：【命令】atb loop next（文本回执）；同一 owner 认领后 atb show --json 取工作区路径。
  * 预期：领取回执含一行「cd <工作区绝对路径>」，并说明文件操作用该工作区下的绝对路径、命令显式指定工作目录。
  * 单号：REQ-20261129-003。
  */
 test('SC-07 开发领取回执给出工作区绝对路径与进入工作目录的要求', async function testBatchNextReceiptGivesWorkdirInstruction(t) {
   const { agent } = f_world(t);
-  // 输入：建批次后以文本回执领取
-  await agent.call(['batch', 'create']);
-  const next = await agent.run(['batch', 'next', '--by', 'w1']);
+  // 输入：以文本回执领取（REQ-20261201-012 后领取即开一轮，不再有 batch create）
+  const next = await agent.run(['loop', 'next', '--by', 'w1']);
   assert.equal(next.code, 0, `领取应成功：${next.err || next.out}`);
   // 输入：同一 owner 认领，取产品给出的工作区路径
   await agent.call(['claim', f_ID_DEV, '--by', 'w1']);
@@ -120,24 +121,21 @@ function f_enableLitenvi() {
 }
 
 /**
- * 场景：SC-08 分析派发提示词开头与领取回执同样写明工作目录规则。
- * 输入：【命令】atb refine create --json（一条已接受条目，项目为 Git 且已引入 litenvi——分析领取只在
- *       这种项目里创建工作区）；atb refine next。
- * 预期：提示词开头段含工作目录规则三要素；领取回执含「cd <工作区绝对路径>」与绝对路径、显式指定工作目录的要求。
+ * 场景：SC-08 分析领取回执写明工作目录规则（分析调度提示词只经任务页 HTTP 面交付，其开头段的工作目录
+ *       规则由 scripts/tests/ui/tasks/tasks.test.mjs 的分析提示词用例覆盖）。
+ * 输入：【命令】atb refine next（一条已接受条目，项目为 Git 且已引入 litenvi——分析领取只在
+ *       这种项目里创建工作区）。
+ * 预期：领取回执含「cd <工作区绝对路径>」与绝对路径、显式指定工作目录的要求。
  * 单号：REQ-20261129-003。
  */
-test('SC-08 分析派发提示词开头与领取回执写明工作目录规则', async function testRefinePromptAndReceiptStateWorkdirRule(t) {
+test('SC-08 分析领取回执写明工作目录规则', async function testRefineReceiptStatesWorkdirRule(t) {
   const { agent } = f_world(t);
-  // 输入：项目已引入 litenvi（分析领取创建工作区的前提），再生成分析派发提示词并领取
+  // 输入：项目已引入 litenvi（分析领取创建工作区的前提），领取分析运行（REQ-20261201-012 后领取即开一轮）
   f_enableLitenvi();
-  const created = JSON.parse((await agent.run(['refine', 'create', '--ids', f_ID_REFINE, '--json'])).out);
   const next = await agent.run(['refine', 'next', '--by', 'refine-1']);
   assert.equal(next.code, 0, `领取应成功：${next.err || next.out}`);
   const worktree = (await agent.json(['show', f_ID_REFINE])).worktree;
-  // 预期 1：提示词开头段含三要素
-  const opening = f_openingOf(created.prompt);
-  assert.ok(/cd /.test(opening) && opening.includes('绝对路径') && opening.includes('显式'), `分析提示词开头应写明工作目录规则：\n${opening}`);
-  // 预期 2：领取回执含进入工作区的命令与操作要求
+  // 预期 1：领取回执含进入工作区的命令与操作要求
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
   assert.ok(next.out.includes(`cd ${worktree.path}`), `分析领取回执应给出 cd <工作区绝对路径>：\n${next.out}`);
   assert.ok(next.out.includes('绝对路径') && next.out.includes('显式'), `分析领取回执应说明绝对路径与显式指定工作目录：\n${next.out}`);

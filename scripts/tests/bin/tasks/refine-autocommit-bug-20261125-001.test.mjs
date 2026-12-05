@@ -110,8 +110,7 @@ async function f_setup(t, { existing = false, dirty = false, virtualTimeout = fa
   git.i_run(['commit', '-m', 'chore: 测试基线']);
   if (dirty) fs.appendFileSync(`${f_ROOT}/${f_FILE}`, '// 领取前其他条目改动\n');
   const agent = i_createMockAgent({ projectRoot: f_ROOT });
-  const create = await agent.run(['refine', 'create', '--json']);
-  const batch = JSON.parse(create.out);
+  // REQ-20261201-012：loop 世界领取即开新一轮，不再有 refine create。
   const next = await f_reserveLegacyRefine(agent, 'refine-test');
   const run = JSON.parse(next.out);
   if (existing) fs.appendFileSync(`${f_ROOT}/${f_FILE}`, '// 本轮分析补充\n');
@@ -119,7 +118,7 @@ async function f_setup(t, { existing = false, dirty = false, virtualTimeout = fa
   fs.writeFileSync(`${f_ROOT}/unrelated.txt`, '另一条目未跟踪内容');
   fs.writeFileSync(`${f_DOC}/README.md`, '# CLI 回执核验\n\n## 背景\n分析执行者提交回执。\n## 痛点\n缺机器检查。\n## 规格\n通过后才完成。\n');
   fs.writeFileSync(`${f_DOC}/test-cases.md`, '# 用例\n\n' + refs + '\n');
-  return { agent, run, batch, git };
+  return { agent, run, git };
 }
 function f_state() { return JSON.parse(fs.readFileSync(`${f_BOARD}/runtime/status/${f_ID}.json`, 'utf8')); }
 function f_ledger(runId) { return JSON.parse(fs.readFileSync(`${f_BOARD}/runtime/refine/runs/${runId}/run.json`, 'utf8')); }

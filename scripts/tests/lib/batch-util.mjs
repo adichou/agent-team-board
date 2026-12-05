@@ -6,42 +6,19 @@ import { i_openBoard, i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item } from '
 export { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item };
 
 const f_T0 = '2026-11-01T04:00:00Z';
-export const i_BATCH_ID = 'batch-20261101-040000-00c1';
-export const i_RUN_ID = 'run-20261101-040000-00a1';
+// 私有：遗留种子账本固定编号（批次机制取消后仅供 i_seedBatch/i_seedRun 种子自用）
+const f_BATCH_ID = 'batch-20261101-040000-00c1';
+const f_RUN_ID = 'run-20261101-040000-00a1';
 
-// batch.json 种子（缺省为「执行中」一轮；字段与 createBatch 落账同形，多余键不落）
-function f_batchLedger(patch = {}) {
-  const batch = {
-    batchId: i_BATCH_ID,
-    mode: 'zcode',
-    agent: 'subagent',
-    projectRoot: i_PROJECT_ROOT,
-    createdAt: f_T0,
-    lastActivityAt: f_T0,
-    candidates: [],
-    prompt: '主调度提示词正文（占位，页面提示词页签展示用）',
-    status: 'running',
-    pauseRequested: false,
-    abortRequested: false,
-    currentRunId: null,
-    ...patch,
-  };
-  return { batch, patch };
-}
-
-export function i_seedBatch(fs, patch = {}) {
-  const { batch } = f_batchLedger(patch);
-  const dir = `${i_BOARD_ROOT}/runtime/dispatch/batches/${batch.batchId}`;
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(`${dir}/batch.json`, JSON.stringify(batch));
-  return batch;
-}
+// REQ-20261201-012：批次账本种子 i_seedBatch（与其账本拼装 f_batchLedger）随批次机制取消退役——
+// loop 世界运行态由 runtime/dispatch/runs/<runId>/run.json（无 batchId）推导；i_listRuns 只在展示
+// 历史批次记录时读旧账本，没有用例需要再种新批次账本。淘汰记录见 BUG-20261204-001 test-cases.md。
 
 // run.json 种子：phase 终态 reported/blocked/failed 原样透出到记录页；存量缺字段（P09）传 null 删键
 export function i_seedRun(fs, patch = {}) {
   const run = {
-    runId: i_RUN_ID,
-    batchId: i_BATCH_ID,
+    runId: f_RUN_ID,
+    batchId: f_BATCH_ID,
     itemId: patch.itemId || 'REQ-20261001-001',
     owner: 'seed-owner',
     executor: 'zcode',

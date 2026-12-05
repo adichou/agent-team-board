@@ -82,10 +82,18 @@ test('SC-CONFIRM-04 未答必答不能继续', async function test_SC_CONFIRM_04
   assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/continue`).length, 0, '前端应在未答时阻止确认');
 });
 
-/** 场景：分析确认先保存答案再继续，确认后复制续跑提示词；重新复制复用已读提示词且不再确认。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#analysisSavesAnswersThenConfirmsAndCopiesResumeOnce、confirms-completion.mjs#resumePromptCopiesSameFetchedTextAndRecopyDoesNotRequest）。 单号 BUG-20260920-003（来源 bug-20260920-003.test.mjs）。 */
+/** 场景：分析确认先保存答案再继续，确认后复制续跑提示词；重新复制复用已读提示词且不再确认。
+ * REQ-20261201-012：续跑提示词由 /api/refine/current 按 loop 运行实时生成（运行记录去批次编号）。
+ * 单号 REQ-20261025-001（analysisSavesAnswersThenConfirmsAndCopiesResumeOnce、resumePromptCopiesSameFetchedTextAndRecopyDoesNotRequest）。 单号 BUG-20260920-003（bug-20260920-003.test.mjs）。 */
 test('SC-CONFIRM-05 分析确认与续跑提示词复用', async function test_SC_CONFIRM_05_分析确认与续跑提示词复用(t) {
-  // 输入：分析批次暂停于 Q1，填答案后确认并继续
-  const f = await i_openConfirmation(t);
+  // 输入：分析任务停在 Q1（运行记录已去批次编号），填答案后确认并继续
+  const f = await i_openConfirmation(t, 'analyze', { seed(fs) {
+    i_seedAnalysisConfirm(fs);
+    const runPath = `${i_BOARD_ROOT}/runtime/refine/runs/run-20261008-120000-0202/run.json`;
+    const run = JSON.parse(fs.readTextFile(runPath));
+    delete run.batchId;
+    fs.writeFileSync(runPath, JSON.stringify(run));
+  } });
   await f.page.locator('[data-cq="Q1"]').fill('采用方案A');
   await f.page.locator('#confirmContinueBtn').click();
   // 预期 1：确认记录 confirmed、剪贴板取得续跑提示词（真实批次）
@@ -492,8 +500,15 @@ test('SC-CONFIRM-16 续跑卡归属与复制失败保留', async function test_S
   await expect(dev.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }), "SC-CONFIRM-16 续跑卡归属与复制失败保留：dev.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ })").toHaveCount(0, { message: '开发确认面板不得出现分析续跑卡' });
   await dev.page.locator('#confirmPanelCancel').click();
 
-  // 输入：分析确认答齐并确认成功，出现续跑卡
-  const f = await i_openConfirmation(t);
+  // 输入：分析确认答齐并确认成功，出现续跑卡（REQ-20261201-012：运行记录去批次编号，
+  // 续跑提示词由 /api/refine/current 按 loop 运行实时生成）
+  const f = await i_openConfirmation(t, 'analyze', { seed(fs) {
+    i_seedAnalysisConfirm(fs);
+    const runPath = `${i_BOARD_ROOT}/runtime/refine/runs/run-20261008-120000-0202/run.json`;
+    const run = JSON.parse(fs.readTextFile(runPath));
+    delete run.batchId;
+    fs.writeFileSync(runPath, JSON.stringify(run));
+  } });
   await f.page.locator('[data-cq="Q1"]').fill('采用方案A');
   await f.page.locator('#confirmContinueBtn').click();
   await expect.poll(() => i_confirmRecord(f).state, { message: "SC-CONFIRM-16 续跑卡归属与复制失败保留：() => t_confirmRecord(f).state" }).toBe('confirmed');

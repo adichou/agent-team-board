@@ -160,15 +160,6 @@ function f_world(t, { status = 'planned', history = f_PLANNED_HISTORY, litenvi =
 // 私有：读回条目状态文件的原文（用于比对上报前后是否被改写）。
 function f_statusText() { return fs.readFileSync(f_STATUS, 'utf8'); }
 
-// 私有：该条目在完善运行账本里的全部记录，按创建时间升序——用于核对前置（在途被终止、出局）与落盘事实。
-function f_itemRuns() {
-  const dir = `${f_BOARD}/runtime/refine/runs`;
-  return fs.readdirSync(dir)
-    .map(name => JSON.parse(fs.readFileSync(`${dir}/${name}/run.json`, 'utf8')))
-    .filter(run => run.itemId === f_ID)
-    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.runId).localeCompare(String(b.runId)));
-}
-
 /**
  * 场景：SC-01 开发新增用例未登记时上报被拦下，补登记后重新上报成功，从 Agent CLI 上报。
  * 输入：【Git】已分析入库的条目（测试文件已入库、用例文档已有登记）；【命令】atb claim 后在测试文件追加一个用例但不登记，再 atb report，补登记后再 atb report。
@@ -326,9 +317,8 @@ test('SC-05 缺少开发开始基线时不拦截并注明未校验', async funct
 test('SC-06 批量开发的上报与回执都检查用例登记', async function testBatchReportAndReceiptCheckRegistration(t) {
   // 输入：SPEC-03，批量开发领取并认领条目，开发新增用例后不登记就上报。
   const { agent } = f_world(t);
-  const created = await agent.run(['batch', 'create', '--json']);
-  assert.equal(created.code, 0, `创建开发批次应成功：${created.err}`);
-  const next = await agent.run(['batch', 'next', '--by', 'dev-batch', '--json']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 batch create。
+  const next = await agent.run(['loop', 'next', '--by', 'dev-batch', '--json']);
   assert.equal(next.code, 0, `批量领取应成功：${next.err}`);
   const run = JSON.parse(next.out);
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-batch']);
@@ -375,8 +365,7 @@ test('SC-06 批量开发的上报与回执都检查用例登记', async function
 test('SC-07 再次分析时领取前已登记的用例不再要求红灯', async function testRerefineExemptsExistingRegistration(t) {
   // 输入：SPEC-05，条目回到已接受状态；领取前用例文档里已经有「已实现用例」的登记。
   const { agent } = f_world(t, { status: 'accepted', tests: { [f_FILE]: [f_IMPLEMENTED_CASE] }, refs: f_ref(f_IMPLEMENTED_CASE.name) });
-  const created = await agent.run(['refine', 'create', '--json']);
-  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const next = await agent.run(['refine', 'next', '--by', 'refine-test', '--json']);
   assert.equal(next.code, 0, `领取完善任务应成功：${next.err}`);
   const run = JSON.parse(next.out);
@@ -410,8 +399,7 @@ test('SC-07 再次分析时领取前已登记的用例不再要求红灯', async
 test('SC-08 再次分析只修订文档时没有新增用例也能完成', async function testRerefineWithoutNewRedCaseCompletes(t) {
   // 输入：SPEC-05，本轮只补充说明文档，测试文件与登记都不动。
   const { agent } = f_world(t, { status: 'accepted', tests: { [f_FILE]: [f_IMPLEMENTED_CASE] }, refs: f_ref(f_IMPLEMENTED_CASE.name) });
-  const created = await agent.run(['refine', 'create', '--json']);
-  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const next = await agent.run(['refine', 'next', '--by', 'refine-test', '--json']);
   assert.equal(next.code, 0, `领取完善任务应成功：${next.err}`);
   const run = JSON.parse(next.out);
@@ -439,16 +427,15 @@ test('SC-08 再次分析只修订文档时没有新增用例也能完成', async
 test('SC-09 完善指引说明领取前已有登记不再要求红灯', async function testRefineGuidanceDescribesExistingRegistrationRule(t) {
   // 输入：SPEC-05，读取真实 create / next 的输出与对应交付技能。
   const { agent } = f_world(t, { status: 'accepted' });
-  const created = await agent.run(['refine', 'create', '--json']);
-  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
+  // REQ-20261201-012：loop 世界不再有 refine create；核验合同随领取输出带出（调度提示词
+  // 的分态展示属任务页交付面，由 tasks 面板用例覆盖），本例核对领取指引与打包技能两处交付文字。
   const next = await agent.run(['refine', 'next', '--by', 'refine-guidance', '--json']);
   assert.equal(next.code, 0, `领取完善任务应成功：${next.err}`);
-  const prompt = JSON.parse(created.out).prompt;
   const instructions = JSON.parse(next.out).testingInstructions;
   const skill = fs.readFileSync(path.join(f_REPOSITORY, 'skills/litenvi-refine/SKILL.md'), 'utf8');
 
-  // 预期 1：三处实际交付给执行者的文字都说明领取前已有登记不再要求红灯。
-  for (const [name, text] of [['主调度提示词', prompt], ['领取指令', instructions], ['打包技能', skill]]) {
+  // 预期 1：实际交付给执行者的文字都说明领取前已有登记不再要求红灯。
+  for (const [name, text] of [['领取指引', instructions], ['打包技能', skill]]) {
     assert.match(text, /领取时[\s\S]{0,40}已有[\s\S]{0,60}引用块[\s\S]{0,60}不(再)?要求红灯/, `${name}应说明领取时已有的引用块不再要求红灯`);
     // 预期 2：只登记红灯用例、护栏用例不登记的要求仍然保留。
     assert.match(text, /护栏[\s\S]{0,20}不[\s\S]{0,10}登记|不[\s\S]{0,10}登记[\s\S]{0,10}护栏/, `${name}应保留护栏用例不登记的要求`);
@@ -457,23 +444,22 @@ test('SC-09 完善指引说明领取前已有登记不再要求红灯', async fu
 });
 
 /**
- * 场景：SC-10 开发指引要求新增用例登记到用例文档，经真实 CLI 创建、领取开发任务。
- * 输入：【文件】已计划条目；【命令】atb batch create、batch next，读取执行规范文件。
- * 预期：主调度提示词与开发执行规范都要求开发新增用例登记 code-ref-js 引用块，并说明上报时会检查。
- * 单号：REQ-20261125-004。
+ * 场景：SC-10 开发指引要求新增用例登记到用例文档，经真实 CLI 读取开发调度提示词与打包技能。
+ * 输入：【文件】已计划条目；【命令】atb loop prompt，读取打包的 litenvi-dev 技能。
+ * 预期：开发调度提示词与打包技能都要求开发新增用例登记 code-ref-js 引用块，并说明上报时会检查。
+ * 单号：REQ-20261125-004（执行规范不再随批快照登记合同，指引改由提示词与技能承载，见 REQ-20261201-012）。
  */
 test('SC-10 开发指引要求新增用例登记到用例文档', async function testDevGuidanceRequiresRegisteringNewCases(t) {
-  // 输入：SPEC-01，读取真实 batch create 的提示词与 batch next 返回的执行规范文件。
+  // 输入：SPEC-01，读取真实 loop prompt 的提示词与随插件分发的开发技能。
   const { agent } = f_world(t);
-  const created = await agent.run(['batch', 'create', '--json']);
-  assert.equal(created.code, 0, `创建开发批次应成功：${created.err}`);
-  const next = await agent.run(['batch', 'next', '--by', 'dev-guidance', '--json']);
-  assert.equal(next.code, 0, `批量领取应成功：${next.err}`);
-  const prompt = JSON.parse(created.out).prompt;
-  const spec = fs.readFileSync(JSON.parse(next.out).workerSpec, 'utf8');
+  // REQ-20261201-012：调度提示词入口改为 atb loop prompt（登记合同在提示词的 litenvi 指引里）。
+  const promptResult = await agent.run(['loop', 'prompt', '--json']);
+  assert.equal(promptResult.code, 0, `读取开发调度提示词应成功：${promptResult.err}`);
+  const prompt = JSON.parse(promptResult.out).prompt;
+  const skill = fs.readFileSync(path.join(f_REPOSITORY, 'skills/litenvi-dev/SKILL.md'), 'utf8');
 
   // 预期：两处真正交付给开发执行者的文字都写明登记要求和上报检查。
-  for (const [name, text] of [['主调度提示词', prompt], ['开发执行规范', spec]]) {
+  for (const [name, text] of [['开发调度提示词', prompt], ['打包技能', skill]]) {
     assert.match(text, /新增[\s\S]{0,12}用例[\s\S]{0,60}test-cases\.md/, `${name}应要求开发新增用例登记到 test-cases.md`);
     assert.match(text, /code-ref-js/, `${name}应要求用 code-ref-js 引用块登记`);
     assert.match(text, /上报[\s\S]{0,40}(检查|拦下|未登记)/, `${name}应说明上报时会检查用例登记`);
@@ -600,9 +586,8 @@ test('SC-15 未引入 litenvi-node 的项目试运行提示不检查', async fun
 test('SC-16 上报之后新增未登记用例时回执被拦下', async function testReceiptBlocksCasesAddedAfterReport(t) {
   // 输入：用真实批量上报建立基线，此时没有新增用例。
   const { agent, git } = f_world(t);
-  const created = await agent.run(['batch', 'create', '--json']);
-  assert.equal(created.code, 0, `创建开发批次应成功：${created.err}`);
-  const next = await agent.run(['batch', 'next', '--by', 'dev-batch', '--json']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 batch create。
+  const next = await agent.run(['loop', 'next', '--by', 'dev-batch', '--json']);
   assert.equal(next.code, 0, `批量领取应成功：${next.err}`);
   const { runId } = JSON.parse(next.out);
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-batch']);
@@ -648,8 +633,7 @@ test('SC-16 上报之后新增未登记用例时回执被拦下', async function
 test('SC-17 释放后重领仍执行上一轮尚未核验的登记', async function testReleasedRefineStillVerifiesUnreviewedCases(t) {
   // 输入：首次领取时只有既有绿灯，领取后追加新的红灯及其登记。
   const { agent } = f_world(t, { status: 'accepted', tests: { [f_FILE]: [f_IMPLEMENTED_CASE] }, refs: f_ref(f_IMPLEMENTED_CASE.name) });
-  const created = await agent.run(['refine', 'create', '--json']);
-  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const next = await agent.run(['refine', 'next', '--by', 'refine-first', '--json']);
   assert.equal(next.code, 0, `首次领取完善任务应成功：${next.err}`);
   const first = JSON.parse(next.out);
@@ -682,97 +666,10 @@ test('SC-17 释放后重领仍执行上一轮尚未核验的登记', async funct
 });
 
 /**
- * 场景：SC-18 批次终止时尚未被领取的条目再次领取以领取时的文档为准，经 Agent CLI 创建、终止、再次创建并领取完善任务后交回执。
- * 输入：【Git】已接受条目，用例文档已有一个绿灯用例的登记；【命令】refine create 后不领取直接 refine abort（条目作为剩余项出局），再 refine create、refine next，新增一个红灯用例并登记，再 refine done。
- * 预期：回执成功并自动转入计划；只执行本轮新增的红灯用例，不执行领取前已登记的用例。
- * 单号：REQ-20261125-004。
+ * 场景：SC-18 / SC-19（已随 REQ-20261201-012 淘汰，留此说明避免编号断档）。
+ * 淘汰依据：批次终止的「出局 / skipped 记录」「批次账本与 --batch 终止」机制已随
+ * REQ-20261201-012 去掉批次概念整体取消，loop 世界终止只停派发（runtime/refine/loop.json
+ * 终止标记），不再产生按条目的出局记录；「领取前已登记不要求红灯」由 SC-07 覆盖，
+ * 「被终止/释放那一轮未核验的登记在再领取时仍核验」由 SC-17 覆盖（release 即 interrupted 终态）。
+ * 单号：REQ-20261125-004（淘汰记录见 BUG-20261204-001 test-cases.md）。
  */
-test('SC-18 批次终止时尚未被领取的条目再次领取以领取时的文档为准', async function testSkippedPriorRunKeepsExistingRegistration(t) {
-  // 输入：SPEC-05 的续接规则，条目在上一批完善任务里还没被任何执行者领取，批次就终止了（出局记录）。
-  const { agent } = f_world(t, { status: 'accepted', tests: { [f_FILE]: [f_IMPLEMENTED_CASE] }, refs: f_ref(f_IMPLEMENTED_CASE.name) });
-  const created = await agent.run(['refine', 'create', '--json']);
-  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
-  const aborted = await agent.run(['refine', 'abort', '--batch', JSON.parse(created.out).batchId, '--json']);
-  assert.equal(aborted.code, 0, `终止完善任务应成功：${aborted.err}`);
-  assert.equal(JSON.parse(aborted.out).counts.skipped, 1, '前置：条目应作为剩余项出局，没有被任何执行者领取');
-
-  // 输入：新的完善任务里第一次真正领取该条目，追加一个红灯用例并登记。
-  const recreated = await agent.run(['refine', 'create', '--json']);
-  assert.equal(recreated.code, 0, `出局后应能重新创建完善任务：${recreated.err}`);
-  const next = await agent.run(['refine', 'next', '--by', 'refine-test', '--json']);
-  assert.equal(next.code, 0, `再次领取完善任务应成功：${next.err}`);
-  const run = JSON.parse(next.out);
-  assert.equal(typeof run.worktree?.path, 'string', '出局后再次领取应返回可读写的条目工作区');
-  f_appendCase(run.worktree.path, f_FILE, f_REREFINE_CASE);
-  fs.appendFileSync(`${run.itemDir}/test-cases.md`, `\n#### SC 再次分析补充\n\n再次分析新增用例的说明。\n\n${f_ref(f_REREFINE_CASE.name)}\n`);
-  const done = await agent.run(['refine', 'done', run.runId, '--summary', '再次分析补充新行为', '--json']);
-
-  // 预期 1：出局记录不算一次领取——领取前已登记的绿灯用例不卡回执，本轮新增的红灯用例仍被核验。
-  assert.equal(done.code, 0, `出局记录不应把领取前已登记的用例算成本轮新增：${done.err}`);
-  const executions = child.t_calls().filter(call => call.command === 'node' && call.args.includes('--test'));
-  assert.equal(executions.length, 1, '本轮新增的红灯用例应真实执行一次');
-  assert.ok(executions[0].args.some(arg => arg.includes(f_REREFINE_CASE.title)), '执行范围应包含本轮新增的红灯用例');
-  assert.ok(executions[0].args.every(arg => !arg.includes(f_IMPLEMENTED_CASE.title)), '执行范围不应包含领取前已登记的用例');
-
-  // 预期 2：回执完成并自动转入计划（独立落盘事实）。
-  assert.equal(JSON.parse(fs.readFileSync(`${f_BOARD}/runtime/refine/runs/${run.runId}/run.json`, 'utf8')).phase, 'done', '核验通过后运行才记完成');
-  assert.equal(JSON.parse(f_statusText()).status, 'planned', '开启自动计划时有效回执应转入 planned');
-});
-
-/**
- * 场景：SC-19 在途运行被终止后条目又出局，再次领取仍核验上一轮未核验的登记，经 Agent CLI 创建、领取、终止批次、再创建并终止、再创建并领取完善任务后交回执。
- * 输入：【Git】已接受条目，用例文档已有一个绿灯用例的登记；【命令】首次领取后登记一个新红灯，不交回执直接 refine abort（在途运行被人工终止）；新批次不领取直接 refine abort（条目作为剩余项出局）；再 refine create、refine next，补写说明后 refine done。
- * 预期：回执成功并自动转入计划；上一轮写入、尚未核验的红灯用例仍被真实执行一次，领取前已登记的绿灯用例不被执行。
- * 单号：REQ-20261125-004。
- */
-test('SC-19 在途运行被终止后条目又出局时再次领取仍核验上一轮未核验的登记', async function testAbortedRunBeforeSkipStillVerifiesUnreviewedCases(t) {
-  // 输入：首次领取时只有既有绿灯；领取后追加新的红灯用例并登记，但不交回执。
-  const { agent } = f_world(t, { status: 'accepted', tests: { [f_FILE]: [f_IMPLEMENTED_CASE] }, refs: f_ref(f_IMPLEMENTED_CASE.name) });
-  const created = await agent.run(['refine', 'create', '--json']);
-  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
-  const firstNext = await agent.run(['refine', 'next', '--by', 'refine-first', '--json']);
-  assert.equal(firstNext.code, 0, `首次领取完善任务应成功：${firstNext.err}`);
-  const first = JSON.parse(firstNext.out);
-  assert.equal(typeof first.worktree?.path, 'string', '首次领取应返回条目工作区');
-  f_appendCase(first.worktree.path, f_FILE, f_REREFINE_CASE);
-  fs.appendFileSync(`${first.itemDir}/test-cases.md`, `\n${f_ref(f_REREFINE_CASE.name)}\n`);
-
-  // 输入：批次终止——在途运行被人工终止（运行落 interrupted），这一轮写的登记还没有经过核验。
-  const aborted = await agent.run(['refine', 'abort', '--batch', JSON.parse(created.out).batchId, '--json']);
-  assert.equal(aborted.code, 0, `终止完善任务应成功：${aborted.err}`);
-  const terminated = f_itemRuns().find(run => run.phase === 'interrupted');
-  assert.equal(terminated?.runId, first.runId, '前置：在途运行应随批次终止被标为中断');
-  assert.match(terminated.reason, /人工终止/, '前置：中断原因应是人工终止任务');
-  assert.equal(JSON.parse(f_statusText()).status, 'accepted', '终止后条目仍为已接受');
-
-  // 输入：新的批次里条目还没被任何执行者领取就又终止了（出局记录）。
-  const recreated = await agent.run(['refine', 'create', '--json']);
-  assert.equal(recreated.code, 0, `终止后应能重新创建完善任务：${recreated.err}`);
-  const reAborted = await agent.run(['refine', 'abort', '--batch', JSON.parse(recreated.out).batchId, '--json']);
-  assert.equal(reAborted.code, 0, `终止新批次应成功：${reAborted.err}`);
-  const skipped = f_itemRuns().find(run => run.phase === 'skipped');
-  assert.equal(skipped?.batchId, JSON.parse(recreated.out).batchId, '前置：条目应在新的批次里作为剩余项出局，没有被任何执行者领取');
-  assert.ok(String(skipped.createdAt) > String(terminated.createdAt), '前置：出局记录应晚于被终止的那一轮（账本能分出先后）');
-
-  // 输入：再次领取同一项——上一轮写入的红灯用例和登记都还在工作区，本轮只补写说明。
-  const third = await agent.run(['refine', 'create', '--json']);
-  assert.equal(third.code, 0, `出局后应能再次创建完善任务：${third.err}`);
-  const next = await agent.run(['refine', 'next', '--by', 'refine-resumed', '--json']);
-  assert.equal(next.code, 0, `再次领取完善任务应成功：${next.err}`);
-  const run = JSON.parse(next.out);
-  assert.equal(run.itemDir, first.itemDir, '再次领取应复用被终止那一轮的条目工作区');
-  assert.match(fs.readFileSync(`${run.itemDir}/test-cases.md`, 'utf8'), /testRerefineNewCase/, '被终止那一轮写入的登记应留在工作区');
-  fs.appendFileSync(`${run.itemDir}/README.md`, '\n续接后补齐验收条件。\n');
-  const done = await agent.run(['refine', 'done', run.runId, '--summary', '续接并补齐分析', '--json']);
-
-  // 预期 1：出局记录不盖过真正被领取过的那一轮——领取前已登记的绿灯不卡回执，上一轮未核验的红灯仍被真实执行。
-  assert.equal(done.code, 0, `出局记录不应盖过被终止那一轮领取时的登记：${done.err}`);
-  const executions = child.t_calls().filter(call => call.command === 'node' && call.args.includes('--test'));
-  assert.equal(executions.length, 1, '被终止那一轮写入、尚未核验的红灯用例应真实执行一次');
-  assert.ok(executions[0].args.some(arg => arg.includes(f_REREFINE_CASE.title)), '执行范围必须含被终止那一轮新增但尚未核验的用例');
-  assert.ok(executions[0].args.every(arg => !arg.includes(f_IMPLEMENTED_CASE.title)), '执行范围应排除首次领取时就有的绿灯用例');
-
-  // 预期 2：回执完成并自动转入计划（独立落盘事实）。
-  assert.equal(JSON.parse(fs.readFileSync(`${f_BOARD}/runtime/refine/runs/${run.runId}/run.json`, 'utf8')).phase, 'done', '核验通过后续接运行才记为 done');
-  assert.equal(JSON.parse(f_statusText()).status, 'planned', '开启自动转计划时续接成功同样转入 planned');
-});

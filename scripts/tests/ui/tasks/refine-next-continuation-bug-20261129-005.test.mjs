@@ -12,7 +12,7 @@ const f_CONFIRM_FILE = `${i_BOARD_ROOT}/runtime/confirms/confirms.json`;
 
 /**
  * 装配：任务页 + 已接受的待完善条目 + 启用 litenvi 的内存 Git 仓库（dev 分支有基线提交）。
- * 只做装配和打开批次，不含断言。
+ * 只做装配和开出分析 loop（REQ-20261201-012：领取即开一轮，无批次账本与暂停控件），不含断言。
  */
 async function f_prepare(t, items) {
   const f = await i_openRefine(t, i_boardData({
@@ -28,8 +28,9 @@ async function f_prepare(t, items) {
       }
     },
   }));
+  const created = f.page.waitForResponse((r) => r.url().includes('/api/refine/create') && r.request().method() === 'POST');
   await f.page.locator('#refineCreate').click();
-  await f.page.locator('#refinePause').waitFor({ state: 'visible' });
+  assert.equal((await created).status(), 200, '装配：开出分析 loop 应成功');
   return f;
 }
 

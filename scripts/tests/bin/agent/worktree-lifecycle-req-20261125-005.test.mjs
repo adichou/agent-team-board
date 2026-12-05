@@ -383,23 +383,22 @@ test('SC-06 手工收口：合回为标准分组提交并删除工作区', async
 
 /**
  * 场景：SC-07 批量收口同口径，运行记录留痕。
- * 输入：【命令】atb batch create、batch next、claim；在工作区写实现；report --run；run receipt；batch check。
- * 预期：batch next 的返回带工作区路径；回执的自动提交为 committed 且共两组提交（doc、feat），均为单亲；工作区删除，运行账本记为已合回；批次没有被挂起。
+ * 输入：【命令】atb loop next、claim；在工作区写实现；report --run；run receipt；loop check。
+ * 预期：loop next 的返回带工作区路径；回执的自动提交为 committed 且共两组提交（doc、feat），均为单亲；工作区删除，运行账本记为已合回；批次没有被挂起。
  * 单号：REQ-20261125-005。
  */
 test('SC-07 批量收口同口径，运行记录留痕', async function testBatchCloseoutMergesAndRecordsWorktree(t) {
   const { agent, git } = f_world(t);
-  await agent.call(['batch', 'create', '--json']);
-  const next = await agent.json(['batch', 'next', '--by', 'b1', '--json']);
+  const next = await agent.json(['loop', 'next', '--by', 'b1', '--json']);
   // 预期 1：批量领取的返回带工作区路径
-  assert.equal(typeof next.worktree?.path, 'string', 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
+  assert.equal(typeof next.worktree?.path, 'string', 'atb loop next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
   await agent.call(['claim', next.itemId, '--by', 'b1']);
   const { branch } = await f_worktreeOf(agent, next.itemId);
   // 输入：在工作区写实现，上报并交回执
   f_write(next.worktree.path, 'src/feat.js', 'export const feat = 1;\n');
   await agent.call(['report', next.itemId, '--summary', '完成', '--by', 'b1', '--run', next.runId]);
   const receipt = await agent.json(['run', 'receipt', next.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
-  const check = await agent.json(['batch', 'check']);
+  const check = await agent.json(['loop', 'check']);
   // 预期 2：自动提交成功，共两组提交，主题带单号且都是单亲
   const { title } = f_state(next.itemId);
   const commits = f_commitsOf(git, next.itemId);
@@ -619,10 +618,9 @@ test('SC-13 看板目录有会冲突的未提交改动时合回失败，不覆�
  */
 test('SC-14 Git 写入失败后合回失败，用原运行重试成功', async function testMergeRetryAfterGitFailure(t) {
   const { agent, git } = f_world(t);
-  await agent.call(['batch', 'create', '--json']);
-  const next = await agent.json(['batch', 'next', '--by', 'b1', '--json']);
+  const next = await agent.json(['loop', 'next', '--by', 'b1', '--json']);
   // 预期 0：批量领取的返回带工作区路径
-  assert.equal(typeof next.worktree?.path, 'string', 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
+  assert.equal(typeof next.worktree?.path, 'string', 'atb loop next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
   await agent.call(['claim', next.itemId, '--by', 'b1']);
   // 输入：写实现并上报；在回执前注入 Git merge 失败
   f_write(next.worktree.path, 'src/fix.js', f_FIX_JS);
@@ -651,23 +649,22 @@ test('SC-14 Git 写入失败后合回失败，用原运行重试成功', async f
 
 /**
  * 场景：SC-15 受阻回执后停放，改动提交到书签分支。
- * 输入：【命令】批量领取并认领；在工作区写两个不提交的文件；run receipt --result blocked；atb show、batch check。
+ * 输入：【命令】批量领取并认领；在工作区写两个不提交的文件；run receipt --result blocked；atb show、loop check。
  * 预期：工作区保留并记为已停放与原因；工作区里没有未提交改动；书签分支存在且包含改动；dev 上没有这些改动；批次没有被挂起。
  * 单号：REQ-20261125-005。
  */
 test('SC-15 受阻回执后停放，改动提交到书签分支', async function testBlockedReceiptParksWorktreeWithBookmark(t) {
   const { agent, git } = f_world(t);
   const wip = 'export const wip = 1;\n';
-  await agent.call(['batch', 'create', '--json']);
-  const next = await agent.json(['batch', 'next', '--by', 'b1', '--json']);
-  assert.equal(typeof next.worktree?.path, 'string', 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
+  const next = await agent.json(['loop', 'next', '--by', 'b1', '--json']);
+  assert.equal(typeof next.worktree?.path, 'string', 'atb loop next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
   await agent.call(['claim', next.itemId, '--by', 'b1']);
   // 输入：工作区里的改动都不提交，交受阻回执
   f_write(next.worktree.path, 'src/wip.js', wip);
   f_write(next.worktree.path, 'src/new.txt', '新文件\n');
   const receipt = await agent.json(['run', 'receipt', next.runId, '--result', 'blocked', '--reason', '等待接口口径', '--safe-to-continue']);
   const shown = await f_worktreeOf(agent, next.itemId);
-  const check = await agent.json(['batch', 'check']);
+  const check = await agent.json(['loop', 'check']);
   // 预期 1：回执为受阻，工作区保留并记为已停放
   assert.equal(receipt.result, 'blocked', '回执结果应是受阻');
   assert.equal(fs.existsSync(next.worktree.path), true, '停放的工作区应保留');
@@ -687,23 +684,22 @@ test('SC-15 受阻回执后停放，改动提交到书签分支', async function
 
 /**
  * 场景：SC-16 下一单从 dev 最新创建，不带停放条目的改动。
- * 输入：【文件】两个已计划条目甲、乙；【命令】把甲停放（同 SC-15）；batch next 领到乙并认领；在乙的工作区写实现并完成收口。
+ * 输入：【文件】两个已计划条目甲、乙；【命令】把甲停放（同 SC-15）；loop next 领到乙并认领；在乙的工作区写实现并完成收口。
  * 预期：乙的工作区里没有甲的未合回改动；乙合回后 dev 上有乙的实现、没有甲的改动；甲的工作区仍在并保持停放。
  * 单号：REQ-20261125-005。
  */
 test('SC-16 下一单从 dev 最新创建，不带停放条目的改动', async function testNextRunStartsFromDevWithoutParkedChanges(t) {
   const { agent, git } = f_world(t, { items: [f_item(f_ID_A), f_item(f_ID_B)] });
   // 输入：把甲停放
-  await agent.call(['batch', 'create', '--json']);
-  const runA = await agent.json(['batch', 'next', '--by', 'b1', '--json']);
+  const runA = await agent.json(['loop', 'next', '--by', 'b1', '--json']);
   assert.equal(runA.itemId, f_ID_A, '应先领取甲');
-  assert.equal(typeof runA.worktree?.path, 'string', 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
+  assert.equal(typeof runA.worktree?.path, 'string', 'atb loop next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
   await agent.call(['claim', f_ID_A, '--by', 'b1']);
   f_write(runA.worktree.path, 'src/wip.js', 'export const wip = 1;\n');
   f_write(runA.worktree.path, 'src/new.txt', '新文件\n');
   await agent.json(['run', 'receipt', runA.runId, '--result', 'blocked', '--reason', '等待口径确认', '--safe-to-continue']);
   // 输入：领取下一单乙并完成收口
-  const runB = await agent.json(['batch', 'next', '--by', 'b2', '--json']);
+  const runB = await agent.json(['loop', 'next', '--by', 'b2', '--json']);
   assert.equal(runB.itemId, f_ID_B, '甲停放后应能领到乙');
   await agent.call(['claim', f_ID_B, '--by', 'b2']);
   const worktreeB = await f_worktreeOf(agent, f_ID_B);
@@ -772,9 +768,8 @@ test('SC-17 手工声明待人工决策后停放，复工再认领复用工作�
 test('SC-18 书签提交失败时工作区和改动都保留', async function testBookmarkFailureKeepsWorktree(t) {
   const { agent, git } = f_world(t);
   const wip = 'export const wip = 1;\n';
-  await agent.call(['batch', 'create', '--json']);
-  const next = await agent.json(['batch', 'next', '--by', 'b1', '--json']);
-  assert.equal(typeof next.worktree?.path, 'string', 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
+  const next = await agent.json(['loop', 'next', '--by', 'b1', '--json']);
+  assert.equal(typeof next.worktree?.path, 'string', 'atb loop next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
   await agent.call(['claim', next.itemId, '--by', 'b1']);
   // 输入：工作区写文件；在回执前注入 Git commit 失败
   f_write(next.worktree.path, 'src/wip.js', wip);
@@ -797,16 +792,15 @@ test('SC-18 书签提交失败时工作区和改动都保留', async function te
 
 /**
  * 场景：SC-19 批量开发交回分析：退回已接受并保留工作区。
- * 输入：【命令】批量领取并认领，工作区写实现并改条目说明；run receipt --result returned；atb show、batch next、refine create、refine next。
+ * 输入：【命令】批量领取并认领，工作区写实现并改条目说明；run receipt --result returned；atb show、loop next、refine next。
  * 预期：回执结果为交回分析且原因原样；条目回到已接受、没有认领人，历史最后一条带原因；工作区不变并记为已停放（原因以「交回分析：」开头）；运行账本记下结果与原因；批次能领到后面的条目；完善任务能领到它，条目目录在工作区里。
  * 单号：REQ-20261125-005。
  */
 test('SC-19 批量开发交回分析：退回已接受并保留工作区', async function testBatchReturnAnalysisGoesBackToAccepted(t) {
   const { agent, git } = f_world(t, { items: [f_item(f_ID_A), f_item(f_ID_C)] });
   const reason = 'SC-01 断言与规格不符，疑似用例有误';
-  await agent.call(['batch', 'create', '--json']);
-  const next = await agent.json(['batch', 'next', '--by', 'b1', '--json']);
-  assert.equal(typeof next.worktree?.path, 'string', 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
+  const next = await agent.json(['loop', 'next', '--by', 'b1', '--json']);
+  assert.equal(typeof next.worktree?.path, 'string', 'atb loop next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
   await agent.call(['claim', next.itemId, '--by', 'b1']);
   // 输入：工作区里留改动，交回分析
   f_write(next.worktree.path, 'src/wip.js', 'export const wip = 1;\n');
@@ -836,10 +830,9 @@ test('SC-19 批量开发交回分析：退回已接受并保留工作区', async
   assert.equal(run.phase, 'returned', '运行账本的结果应是交回分析');
   assert.equal(run.reason, reason, '运行账本应记下回执原因');
   // 预期 5：实施占用已释放，批次能领到后面的条目
-  const nextC = await agent.json(['batch', 'next', '--by', 'b2', '--json']);
+  const nextC = await agent.json(['loop', 'next', '--by', 'b2', '--json']);
   assert.equal(nextC.itemId, f_ID_C, '交回分析后批次应能继续领下一单');
   // 预期 6：完善任务能领到它，条目目录在工作区里
-  await agent.call(['refine', 'create', '--json']);
   const refine = await agent.json(['refine', 'next', '--by', 'r1', '--json']);
   assert.equal(refine.itemId, f_ID_A, '交回分析的条目应重新排进完善队列');
   assert.ok(path.resolve(refine.itemDir).startsWith(`${path.resolve(next.worktree.path)}${path.sep}`), '重新分析的条目目录应在工作区里');
@@ -876,7 +869,7 @@ test('SC-20 手工开发交回分析', async function testManualReturnAnalysis(t
 
 /**
  * 场景：SC-21 重新分析在工作区里进行，看板目录的文档保持原样。
- * 输入：【命令】手工交回分析后 refine create、refine next；在返回的条目目录里改说明与用例文档；refine done；atb show。
+ * 输入：【命令】手工交回分析后 refine next；在返回的条目目录里改说明与用例文档；refine done；atb show。
  * 预期：条目目录在工作区里；领取时系统为该条目发放认领锁，条目仍是已接受且不显示认领人；refine done 成功，看板目录的用例文档与之前逐字相同，工作区里是新内容；dev 没有新提交；条目转入计划；工作区不变；认领锁已释放。
  * 单号：REQ-20261125-005。
  */
@@ -891,7 +884,6 @@ test('SC-21 重新分析在工作区里进行，看板目录的文档保持原�
   await agent.call(['return-analysis', f_ID_A, '--reason', 'SC-02 断言与规格不符', '--by', 'w1']);
   const casesBefore = fs.readFileSync(path.join(f_ROOT, casesRel), 'utf8');
   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
-  await agent.call(['refine', 'create', '--json']);
   const refine = await agent.json(['refine', 'next', '--by', 'r1', '--json']);
   // 预期 1：条目目录在工作区里；系统为重新分析发放该条目的认领锁，条目仍是已接受、不显示认领人
   assert.equal(refine.itemId, f_ID_A, '完善任务应领到交回分析的条目');
@@ -932,7 +924,6 @@ test('SC-22 续开发复用工作区，合回后看板目录才出现分析修�
   const worktree = await f_worktreeOf(agent, f_ID_A);
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
   await agent.call(['return-analysis', f_ID_A, '--reason', 'SC-02 断言与规格不符', '--by', 'w1']);
-  await agent.call(['refine', 'create', '--json']);
   const refine = await agent.json(['refine', 'next', '--by', 'r1', '--json']);
   f_write(worktree.path, revised, '// 重新分析补写的用例\n');
   fs.appendFileSync(path.join(worktree.path, casesRel), '\n重新分析结论：用例写错，已修订。\n');
@@ -987,7 +978,6 @@ test('SC-23 交回分析被拒绝、重新分析中途退出时，现场不被�
   assert.equal(fs.existsSync(f_lockFile(f_ID_A)), true, '被拒绝的交回分析不得释放认领锁');
   // 输入 (c)：正式交回分析，被 refine next 领取后释放运行
   await agent.call(['return-analysis', f_ID_A, '--reason', 'SC-03 断言与规格不符', '--by', 'w1']);
-  await agent.call(['refine', 'create', '--json']);
   const refine = await agent.json(['refine', 'next', '--by', 'r1', '--json']);
   assert.equal(refine.itemId, f_ID_A, '完善任务应领到交回分析的条目');
   const parked = await f_worktreeOf(agent, f_ID_A);
@@ -1076,7 +1066,6 @@ test('SC-46 交回分析不能用看板目录代替失效工作区', async funct
   const { agent } = f_world(t, { autoPlan: true });
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   await agent.call(['return-analysis', f_ID_A, '--reason', '断言需要检查', '--by', 'w1']);
-  await agent.call(['refine', 'create', '--json']);
   const refine = await agent.json(['refine', 'next', '--by', 'r1', '--json']);
   assert.ok(refine.worktree?.path, '重新分析应领取原工作区');
   fs.rmSync(path.join(refine.worktree.path, '.git'), { recursive: true, force: true });
@@ -1099,7 +1088,6 @@ test('SC-47 首次测试分析与后续开发共用条目工作区', async funct
     files: { 'package.json': JSON.stringify({ name: 'fixture', devDependencies: { 'litenvi-node': '0.1.0' } }) },
   });
   const start = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
-  await agent.call(['refine', 'create', '--json']);
   const refine = await agent.json(['refine', 'next', '--by', 'r1', '--json']);
   assert.ok(refine.worktree?.path, '首次分析应该已有独立工作区');
   assert.ok(refine.itemDir.startsWith(refine.worktree.path + path.sep), '分析文档目录应在条目工作区');
@@ -1128,8 +1116,7 @@ test('SC-49 重试合回会同步已前进的来源分支', async function testR
   const { agent, git } = f_world(t);
   const devTip = git.i_run(['rev-parse', 'dev']).stdout.trim();
   git.i_run(['switch', '-c', 'feature-retry']);
-  await agent.call(['batch', 'create']);
-  const run = await agent.json(['batch', 'next', '--by', 'b1', '--json']);
+  const run = await agent.json(['loop', 'next', '--by', 'b1', '--json']);
   await agent.call(['claim', run.itemId, '--by', 'b1']);
   f_write(run.worktree.path, 'src/fix.js', f_FIX_JS);
   await agent.call(['report', run.itemId, '--summary', '完成', '--by', 'b1', '--run', run.runId]);
@@ -1300,8 +1287,7 @@ test('本单收口 SC-07 dev 前进则重新验证', async function testCloseout
  */
 test('本单收口 SC-08 复验重试不重复合回或检视', async function testCloseoutRetriesWithoutAnotherMerge(t) {
   const { agent, git } = f_world(t);
-  await agent.call(['batch', 'create', '--json']);
-  const next = await agent.json(['batch', 'next', '--by', 'w1', '--json']);
+  const next = await agent.json(['loop', 'next', '--by', 'w1', '--json']);
   await agent.call(['claim', next.itemId, '--by', 'w1']);
   const { worktree, rel } = await f_prepareCloseoutVerification(agent, { claim: false });
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
@@ -1337,8 +1323,7 @@ test('本单收口 SC-08 复验重试不重复合回或检视', async function t
 
 // 私有：在批量开发中认领并上报，等待真实回执入口收口。
 async function f_reportBatchCloseout(agent, prepare) {
-  await agent.call(['batch', 'create', '--json']);
-  const next = await agent.json(['batch', 'next', '--by', 'w1', '--json']);
+  const next = await agent.json(['loop', 'next', '--by', 'w1', '--json']);
   await agent.call(['claim', next.itemId, '--by', 'w1']);
   const setup = await f_prepareCloseoutVerification(agent, { claim: false });
   f_write(setup.worktree.path, 'src/fix.js', f_FIX_JS);

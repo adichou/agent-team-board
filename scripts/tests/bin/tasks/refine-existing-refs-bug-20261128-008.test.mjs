@@ -144,8 +144,7 @@ function f_world(t, { tests, refs }) {
 
 // 私有：走完一轮会成功完成的分析——领取后登记一个红灯用例并交回执；返回该轮运行编号与工作区条目目录。
 async function f_completedRound(agent, owner, spec) {
-  const created = await agent.run(['refine', 'create', '--json']);
-  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const next = await agent.run(['refine', 'next', '--by', owner, '--json']);
   assert.equal(next.code, 0, `领取完善任务应成功：${next.err}`);
   const run = JSON.parse(next.out);
@@ -197,8 +196,7 @@ function f_seedLegacyRun(phase, batchTag) {
 
 // 私有：再次领取并登记本轮补充的红灯用例；返回新运行编号与工作区条目目录。
 async function f_reclaimWithFollowup(agent, owner) {
-  const created = await agent.run(['refine', 'create', '--json']);
-  assert.equal(created.code, 0, `再次创建完善任务应成功：${created.err}`);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const next = await agent.run(['refine', 'next', '--by', owner, '--json']);
   assert.equal(next.code, 0, `再次领取应成功：${next.err}${next.out}`);
   const run = JSON.parse(next.out);
@@ -289,23 +287,20 @@ test('SC-02 从未记过清单时旧格式记录不作为续接基准', async fu
 test('SC-03 旧格式记录不盖过更早那轮带清单的未完成运行', async function testLegacyRunDoesNotOverrideRecordedBaseline(t) {
   // 输入：EXPECT-02，带清单的中断轮次写入了新登记，之后才出现旧格式失败记录。
   const agent = f_world(t, { tests: [f_IMPLEMENTED_CASE], refs: f_ref(f_IMPLEMENTED_CASE.name) });
-  const created = await agent.run(['refine', 'create', '--json']);
-  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
+  // REQ-20261201-012：loop 世界领取即开一轮；在途轮次经 refine release 落 interrupted 终态后条目即可再领。
   const next = await agent.run(['refine', 'next', '--by', 'refine-first', '--json']);
   assert.equal(next.code, 0, `领取完善任务应成功：${next.err}`);
   const first = JSON.parse(next.out);
   fs.writeFileSync(`${f_ROOT}/.first-round`, '');
   fs.appendFileSync(`${first.worktree.path}/${f_FILE}`, f_sampleCase(f_UNVERIFIED_CASE));
   fs.appendFileSync(`${first.itemDir}/test-cases.md`, `\n#### SC ${f_UNVERIFIED_CASE.title}\n\n${f_UNVERIFIED_CASE.scene}。\n\n${f_ref(f_UNVERIFIED_CASE.name)}\n`);
-  const aborted = await agent.run(['refine', 'abort', '--batch', JSON.parse(created.out).batchId, '--json']);
-  assert.equal(aborted.code, 0, `终止完善任务应成功：${aborted.err}`);
+  const released = await agent.run(['refine', 'release', first.runId, '--reason', '中断换人']);
+  assert.equal(released.code, 0, `中断在途完善运行应成功：${released.err}`);
   const interrupted = f_itemRuns().find(item => item.runId === first.runId);
-  assert.equal(interrupted.phase, 'interrupted', '前置：在途运行应随批次终止被标为中断');
+  assert.equal(interrupted.phase, 'interrupted', '前置：释放后的在途运行应标为中断');
   assert.deepEqual(interrupted.existingCaseRefs, [f_refBody(f_IMPLEMENTED_CASE.name)], '前置：中断的运行记有领取时的清单');
   f_seedLegacyRun('failed', '2');
   child.t_reset();
-  const recreated = await agent.run(['refine', 'create', '--json']);
-  assert.equal(recreated.code, 0, `失败记录之后应能重新创建完善任务：${recreated.err}`);
   const nextAgain = await agent.run(['refine', 'next', '--by', 'refine-second', '--json']);
   assert.equal(nextAgain.code, 0, `再次领取应成功：${nextAgain.err}`);
   const run = JSON.parse(nextAgain.out);

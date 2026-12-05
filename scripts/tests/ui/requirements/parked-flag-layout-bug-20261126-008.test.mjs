@@ -17,12 +17,11 @@ const f_OWNER = 'wt-dev';
 // 达到行内摘要截断上限（18 字）的真实受阻原因：与登录联调相关的待人工决策场景。
 const f_LONG_REASON = '等待人工决策：需要账号在真机上执行登录联调，请提供测试账号后复工';
 
-// 私有：批量开发流程把条目领到工作区（返回 batch next 结果，含 runId 与工作区路径）。
+// 私有：开发 loop 流程把条目领到工作区（返回 loop next 结果，含 runId 与工作区路径）。
 async function f_claimToWorktree(id) {
-  await f_mockAgent.call(['batch', 'create', '--json']);
-  const run = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
-  assert.equal(run.itemId, id, '批量领取应领到目标条目');
-  assert.equal(typeof run.worktree?.path, 'string', 'REQ-20261125-005：batch next 应返回工作区路径');
+  const run = await f_mockAgent.json(['loop', 'next', '--by', f_OWNER]);
+  assert.equal(run.itemId, id, '开发 loop 领取应领到目标条目');
+  assert.equal(typeof run.worktree?.path, 'string', 'REQ-20261125-005：loop next 应返回工作区路径');
   await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
   return run;
 }

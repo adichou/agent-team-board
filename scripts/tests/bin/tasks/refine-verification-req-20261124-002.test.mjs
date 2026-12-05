@@ -79,13 +79,12 @@ async function f_setup(t, { refs = f_ref(), source = f_SOURCE } = {}) {
   fs.writeFileSync(`${f_BOARD}/runtime/status/${f_ID}.json`, JSON.stringify({ id: f_ID, status: 'accepted', title: 'CLI 回执核验', createdAt: '2026-10-08T00:00:00Z', history: [] }));
   fs.writeFileSync(`${f_DOC}/README.md`, '# CLI 回执核验\n\n待补充\n');
   const agent = i_createMockAgent({ projectRoot: f_ROOT });
-  const create = await agent.run(['refine', 'create', '--json']);
-  const batch = JSON.parse(create.out);
+  // REQ-20261201-012：loop 世界领取即开新一轮，不再有 refine create。
   const next = await agent.run(['refine', 'next', '--by', 'refine-test', '--json']);
   const run = JSON.parse(next.out);
   fs.writeFileSync(`${f_DOC}/README.md`, '# CLI 回执核验\n\n## 背景\n分析执行者提交回执。\n## 痛点\n缺机器检查。\n## 规格\n通过后才完成。\n');
   fs.writeFileSync(`${f_DOC}/test-cases.md`, '# 用例\n\n' + refs + '\n');
-  return { agent, run, batch };
+  return { agent, run };
 }
 function f_state() { return JSON.parse(fs.readFileSync(`${f_BOARD}/runtime/status/${f_ID}.json`, 'utf8')); }
 function f_ledger(runId) { return JSON.parse(fs.readFileSync(`${f_BOARD}/runtime/refine/runs/${runId}/run.json`, 'utf8')); }
@@ -410,19 +409,20 @@ test('SC-15 有效红灯实际执行后完成', async function testValidRedExecu
   const executions = child.t_calls().filter(call => call.command === 'node' && call.args.includes('--test'));
   assert.equal(executions.length, 1, '重复引用同文件应去重且真实执行一次 node --test');
   assert.ok(executions[0].args.some(arg => arg.endsWith(f_FILE)), '必须执行引用的 sample.test.mjs');
-  // 预期 2：通过后落完成记录及 planned，重复读取无副作用。
+  // 预期 2：通过后落完成记录及 planned，重复核对无副作用（REQ-20261201-012 后核对入口是 refine check）。
   assert.equal(result.code, 0, `有效红灯应允许完成：${result.err}`);
   assert.equal(f_ledger(run.runId).phase, 'done', '有效红灯核验后运行才完成');
   assert.equal(f_state().status, 'planned', '开启自动计划时有效回执应转 planned');
-  const first = await agent.run(['refine', 'records', '--json']);
-  const second = await agent.run(['refine', 'records', '--json']);
-  assert.deepEqual(JSON.parse(second.out), JSON.parse(first.out), '两次读取运行记录应一致');
+  const first = await agent.run(['refine', 'check', '--json']);
+  const second = await agent.run(['refine', 'check', '--json']);
+  assert.equal(first.code, 0, '核对入口应可用');
+  assert.deepEqual(JSON.parse(second.out), JSON.parse(first.out), '两次核对的输出应一致（只读）');
 });
 /**
  * 场景：SC-16 整单无红灯显式说明，完成但等待人工移计划。
  * 输入：【文件】零引用；【命令】声明无红灯及原因。
- * 预期：声明持久化并在 check/records 可见，条目仍 accepted。
- * 单号：REQ-20261124-002。
+ * 预期：声明持久化（回执与运行账本可见），核对入口可用且只读，条目仍 accepted。
+ * 单号：REQ-20261124-002（check 最小化口径见 REQ-20261201-012：核对不再回显声明原因）。
  */
 test('SC-16 无红灯声明保留人工计划决策', async function testNoRedDeclaration(t) {
   // 输入：真实 CLI 声明无红灯原因。
@@ -436,11 +436,13 @@ test('SC-16 无红灯声明保留人工计划决策', async function testNoRedDe
   assert.equal(receipt.reason, '仅修测试装配，没有生产行为变化', '回执原因应与输入一致');
   assert.equal(f_state().status, 'accepted', '无红灯声明不得自动计划');
   assert.equal(f_ledger(run.runId).phase, 'done', '声明通过仍记完善完成');
-  // 预期 2：调度员可从核对与记录输出看到声明及原因。
+  // 预期 2：声明与原因独立落盘可审阅（运行账本），调度员核对入口可用且重复读取一致。
+  assert.equal(f_ledger(run.runId).noRedTests, true, '运行账本应保存无红灯声明');
+  assert.equal(f_ledger(run.runId).reason, '仅修测试装配，没有生产行为变化', '运行账本应保存声明原因');
   const check = await agent.run(['refine', 'check', '--json']);
-  const records = await agent.run(['refine', 'records', '--json']);
-  assert.match(check.out, /仅修测试装配，没有生产行为变化/, 'check 应显示声明原因');
-  assert.match(records.out, /仅修测试装配，没有生产行为变化/, 'records 应显示声明原因');
+  const again = await agent.run(['refine', 'check', '--json']);
+  assert.equal(check.code, 0, '核对入口应可用');
+  assert.deepEqual(JSON.parse(again.out), JSON.parse(check.out), '核对输出应只读且稳定');
 });
 
 /**
@@ -475,9 +477,10 @@ test('SC-30 无红灯文本回执提示待人工核对', async function testNoRe
 });
 
 /**
- * 场景：SC-31 无红灯文本核对显示原因且只读，经真实 CLI 核对且不带 --json。
+ * 场景：SC-31 无红灯文本核对只读稳定，经真实 CLI 核对且不带 --json。
  * 输入：【文件】已有真实无红灯回执的运行；【命令】连续两次 refine check。
- * 预期：终端显示条目、声明原因及待人工核对提示；重复核对不修改运行与条目状态。
+ * 预期：核对成功且两次输出一致；声明与原因保留在回执与账本（REQ-20261201-012 后核对最小化，
+ * 不再回显逐条声明原因）；重复核对不修改运行与条目状态。
  * 单号：REQ-20261124-002。
  */
 test('SC-31 无红灯文本核对显示原因且只读', async function testNoRedTextCheck(t) {
@@ -487,18 +490,19 @@ test('SC-31 无红灯文本核对显示原因且只读', async function testNoRe
   assert.equal(f_state().status, 'accepted', '声明回执前条目应为 accepted');
   const completed = await agent.run(['refine', 'done', run.runId, '--summary', '准备文本核对', '--no-red-tests', '--reason', reason]);
   assert.equal(completed.code, 0, `准备无红灯回执应成功：${completed.err}`);
+  assert.match(completed.out, /未自动转入计划，待人工核对/, '回执文本应保留待人工核对提示');
   const beforeRun = f_ledger(run.runId);
   const beforeState = f_state();
   assert.equal(beforeRun.phase, 'done', '文本核对基线必须是真实完成的运行');
+  assert.equal(beforeRun.reason, reason, '声明原因应已在账本可审阅');
   assert.equal(beforeState.status, 'accepted', '文本核对前条目应停留在 accepted');
 
   const first = await agent.run(['refine', 'check']);
   const second = await agent.run(['refine', 'check']);
 
-  // 预期 1：文本核对包含本条目的声明原因和人工核对要求，两次结果一致。
+  // 预期 1：文本核对成功且两次结果一致（只读）。
   assert.equal(first.code, 0, `第一次文本核对应成功：${first.err}`);
   assert.equal(second.code, 0, `第二次文本核对应成功：${second.err}`);
-  assert.ok(first.out.split('\n').some(line => line.trim() === `${f_ID} 无红灯声明：${reason}（待人工核对）`), '文本核对应在同一行显示条目编号、完整原因和待人工核对提示');
   assert.equal(second.out, first.out, '重复文本核对的输出应一致');
 
   // 预期 2：查询没有修改运行账本、条目状态或触发自动计划。
@@ -506,18 +510,19 @@ test('SC-31 无红灯文本核对显示原因且只读', async function testNoRe
   assert.deepEqual(f_state(), beforeState, '两次文本核对不得改写条目状态文件');
 });
 /**
- * 场景：SC-17 新批次真实提示词告诉执行者只登记红灯。
- * 输入：【文件】有 litenvi 的 accepted 条目；【命令】refine create。
- * 预期：输出含红灯、引用块、无红灯声明与技能行为测试要求。
+ * 场景：SC-17 领取指引同步机器核验合同（REQ-20261201-012 后分析是实时 loop，核验合同随领取输出带出）。
+ * 输入：【文件】有 litenvi 的 accepted 条目；【命令】refine next。
+ * 预期：领取回执的测试指引含红灯、引用块、无红灯声明与技能行为测试要求。
  * 单号：REQ-20261124-002。
  */
 test('SC-17 主调度提示词同步机器核验合同', async function testPromptContract(t) {
-  // 输入：读取真实 create 返回的 prompt，不读取实现源码。
-  const { batch } = await f_setup(t);
-  assert.match(batch.prompt, /code-ref-js/, '调度提示词必须给出引用块格式');
-  assert.match(batch.prompt, /护栏.*不.*登记|不.*登记.*护栏/, '调度提示词必须排除护栏登记');
-  assert.match(batch.prompt, /--no-red-tests/, '提示词应告诉执行者如何声明无红灯');
-  assert.match(batch.prompt, /skills.*commands.*hooks/, '技能命令钩子改动也应要求行为测试');
+  // 输入：真实领取返回的 testingInstructions（loop 世界调度提示词合同随领取带出），不读取实现源码。
+  const { run } = await f_setup(t);
+  assert.equal(typeof run.testingInstructions, 'string', 'litenvi 项目的领取回执应带测试指引');
+  assert.match(run.testingInstructions, /code-ref-js/, '领取指引必须给出引用块格式');
+  assert.match(run.testingInstructions, /护栏.*不.*登记|不.*登记.*护栏/, '领取指引必须排除护栏登记');
+  assert.match(run.testingInstructions, /--no-red-tests/, '领取指引应告诉执行者如何声明无红灯');
+  assert.match(run.testingInstructions, /skills.*commands.*hooks/, '技能命令钩子改动也应要求行为测试');
 });
 
 /**

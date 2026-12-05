@@ -1,15 +1,16 @@
-// REQ-20261129-001：AI 开发收尾时「待人工确认提交」只暂停该条目的收口，批量开发继续派发后续条目
-//（黑盒）。断言口径：调度员与用户可见的业务事实——batch check 的 nextAction/notice、batch next 的
+// REQ-20261129-001：AI 开发收尾时「待人工确认提交」只暂停该条目的收口，开发 loop 继续派发后续条目
+//（黑盒）。断言口径：调度员与用户可见的业务事实——loop check 的 nextAction/notice、loop next 的
 // 领取结果、确认账本状态、AI 开发面板横幅文字。
-// 驱动边界：真实 atb CLI（batch check/next，经 bin 声明入口）；人工确认经任务页「确认并继续」按钮
-//（真实页面点击，命中生产接口）。世界为 lite 内存卷：收尾挂起账本复用 tasks 模块 confirm-data
-// 的真实落账形态（i_seedDevelopConfirm），批次账本经 i_seedBatch 落盘。
+// 驱动边界：真实 atb CLI（REQ-20261201-012：batch check/next 已随批次机制取消，改 loop check/next，
+// 经 bin 声明入口）；人工确认经任务页「确认并继续」按钮（真实页面点击，命中生产接口）。
+// 世界为 lite 内存卷：收尾挂起账本复用 tasks 模块 confirm-data 的真实落账形态（i_seedDevelopConfirm），
+// 运行态由无 batchId 的 loop 运行账本推导（不再有批次账本）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { i_PROJECT_ROOT, i_BOARD_ROOT, i_openDevelop, i_seedBatch, i_boardData, i_item, i_BATCH_ID, i_RUN_ID } from '../../lib/batch-util.mjs';
+import { i_PROJECT_ROOT, i_BOARD_ROOT, i_openDevelop, i_boardData, i_item } from '../../lib/batch-util.mjs';
 import { i_CONFIRM_ID, i_confirmRecord } from '../../lib/confirms-util.mjs';
 import { i_seedDevelopConfirm } from '../../lib/confirm-data.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
@@ -18,9 +19,22 @@ const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 const f_OWNER = 'confirm-continue-dev';
 const f_DIRTY = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
 
-// 私有：读批次账本（独立观测，不经业务返回值）；缺省读种子批次。
-function f_readBatch(f, batchId = i_BATCH_ID) {
-  return JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/batches/${batchId}/batch.json`));
+// 私有：把收尾挂起种子的运行记录对齐当前生产 run.json 形态（phase 字段；loop 视图按 phase 判终态，
+// 旧种子的 status 字段会被当成在途运行）。
+function f_alignConfirmRunShape(fs) {
+  const runFile = `${i_BOARD_ROOT}/runtime/dispatch/runs/run-mockconfirm1/run.json`;
+  const run = JSON.parse(fs.readTextFile(runFile));
+  run.phase = 'reported';
+  fs.writeFileSync(runFile, JSON.stringify(run));
+}
+
+// 私有：本轮终止标记是否为人工终止（独立观测；loop 世界的终止态事实源）。
+function f_loopAborted(f) {
+  try {
+    return JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/loop.json`)).aborted === true;
+  } catch {
+    return false;
+  }
 }
 
 // 私有：项目实施锁是否存在（独立观测）。
@@ -46,20 +60,20 @@ function f_writeInWorktree(worktreePath, rel, text) {
 test('SC-D01 待确认提交不阻塞后续派发', async function testCommitConfirmDoesNotBlockQueue(t) {
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
+    f_alignConfirmRunShape(fs);
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
-    i_seedBatch(fs, { pauseRequested: false });
   }, gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'] }));
   assert.equal(i_confirmRecord(f).state, 'waiting', '基线：A 应处于待人工确认提交');
   const held = f.page.locator(`[data-confirm-card="${i_CONFIRM_ID}"]`);
   await expect(held, "待确认提交卡片可见：held").toBeVisible();
 
   // 预期 1：核对放行，提示里不再说整个队列挂起
-  const check = await f_agent.json(['batch', 'check', '--batch', i_BATCH_ID]);
+  const check = await f_agent.json(['loop', 'check']);
   assert.equal(check.nextAction, 'continue', '有待确认提交但仍有可派发条目时核对应放行');
   assert.doesNotMatch(check.notice || '', /队列挂起|已暂停/, '核对提示不应再把整个队列描述为挂起或暂停');
 
   // 预期 2：B 照常被领走
-  const assigned = await f_agent.json(['batch', 'next', '--batch', i_BATCH_ID, '--by', 'dev-worker']);
+  const assigned = await f_agent.json(['loop', 'next', '--by', 'dev-worker']);
   assert.equal(assigned.itemId, 'REQ-20261001-001', 'A 等待确认提交期间应能领取 B');
 
   // 预期 3：A 仍在等待确认，未被领走或闭环
@@ -83,17 +97,18 @@ test('SC-D01 待确认提交不阻塞后续派发', async function testCommitCon
  * 领取=预留、认领是独立的 claim 步骤，与 SC-D04 的真实 worker 流程一致）。
  */
 test('SC-D02 存量依赖记录不再阻止领取后续条目', async function testDependentItemKeepsWaiting(t) {
-  // 输入：待确认提交的 A、已计划的 B、旧策略文件登记 B 依赖 A、运行中批次
+  // 输入：待确认提交的 A、已计划的 B、旧策略文件登记 B 依赖 A（REQ-20261201-012：无批次账本，
+  // 领取走 loop next——派发目录初始化时旧策略文件照常被清理）
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
+    f_alignConfirmRunShape(fs);
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
     fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/policies.json`, JSON.stringify({ items: { 'REQ-20261001-001': { dependsOn: [i_CONFIRM_ID] } } }));
-    i_seedBatch(fs, { pauseRequested: false });
   }, gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'] }));
   assert.equal(i_confirmRecord(f).state, 'waiting', '基线：A 应处于待人工确认提交');
 
   // 预期 1：B 照常被领走（被预留的正是登记过存量依赖的 B，输出不含依赖受阻）
-  const next = await f_agent.run(['batch', 'next', '--batch', i_BATCH_ID, '--by', 'dep-worker']);
+  const next = await f_agent.run(['loop', 'next', '--by', 'dep-worker']);
   assert.equal(next.code, 0, `存量依赖记录不应再阻止领取 B，实际输出：${next.err || next.out}`);
   assert.match(next.out, /已预留 REQ-20261001-001/, '被领取的应是登记过存量依赖的 B，不得被跳过');
   assert.doesNotMatch(`${next.out}\n${next.err}`, /依赖受阻/, '领取输出不应再提依赖受阻');
@@ -117,8 +132,8 @@ test('SC-D02 存量依赖记录不再阻止领取后续条目', async function t
 test('SC-D03 开发面板显示待确认提交数量而非队列暂停', async function testDevelopPanelShowsPendingCommitCount(t) {
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
+    f_alignConfirmRunShape(fs);
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
-    i_seedBatch(fs, { pauseRequested: false });
   }, gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'] }));
   const held = f.page.locator(`[data-confirm-card="${i_CONFIRM_ID}"]`);
   await expect(held, "待确认提交卡片可见：held").toBeVisible();
@@ -140,13 +155,13 @@ test('SC-D03 开发面板显示待确认提交数量而非队列暂停', async f
 test('SC-D04 待确认提交期间可认领其他条目，本条目不能再次认领', async function testOtherItemClaimableDuringCommitConfirm(t) {
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
+    f_alignConfirmRunShape(fs);
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
-    i_seedBatch(fs, { pauseRequested: false });
   }, gitChanges: f_DIRTY }));
   assert.equal(i_confirmRecord(f).state, 'waiting', '基线：A 应处于待人工确认提交');
 
-  // 输入：另一条已计划需求 B 按批量流程领取并认领
-  const assigned = await f_agent.json(['batch', 'next', '--batch', i_BATCH_ID, '--by', f_OWNER]);
+  // 输入：另一条已计划需求 B 按开发 loop 流程领取并认领
+  const assigned = await f_agent.json(['loop', 'next', '--by', f_OWNER]);
   assert.equal(assigned.itemId, 'REQ-20261001-001', '基线：应领到 B');
   await f_agent.call(['claim', 'REQ-20261001-001', '--by', f_OWNER]);
 
@@ -172,15 +187,14 @@ test('SC-D04 待确认提交期间可认领其他条目，本条目不能再次�
  * 预期：回执带 suspended；批次 pauseRequested=false、status=running；实施锁不存在；check 为 continue；next 领到乙。
  * 单号：REQ-20261129-001（SPEC-D1，SC-D05；开发阶段新增）。
  */
-test('SC-D05 收尾提交不完整挂起后批次不暂停且可领取下一条', async function testRealSuspendKeepsQueueDispatchable(t) {
+test('SC-D05 收尾提交不完整挂起后队列不终止且可领取下一条', async function testRealSuspendKeepsQueueDispatchable(t) {
   const a = i_item(1, { status: 'planned' });
   const b = i_item(2, { status: 'planned' });
   const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));
-  // 输入：甲走批量流程——领取、认领、工作区写实现、上报
-  await f_agent.call(['batch', 'create']);
-  const nextA = await f_agent.json(['batch', 'next', '--by', f_OWNER]);
-  assert.equal(nextA.itemId, a.id, '批量领取应先领到甲');
-  assert.equal(typeof nextA.worktree?.path, 'string', '批量领取应带工作区路径');
+  // 输入：甲走开发 loop 流程——领取、认领、工作区写实现、上报
+  const nextA = await f_agent.json(['loop', 'next', '--by', f_OWNER]);
+  assert.equal(nextA.itemId, a.id, 'loop 领取应先领到甲');
+  assert.equal(typeof nextA.worktree?.path, 'string', 'loop 领取应带工作区路径');
   await f_agent.call(['claim', a.id, '--by', f_OWNER]);
   f_writeInWorktree(nextA.worktree.path, 'src/fix.js', 'export const fix = 1;\n');
   await f_agent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', nextA.runId]);
@@ -189,17 +203,15 @@ test('SC-D05 收尾提交不完整挂起后批次不暂停且可领取下一条'
   const receipt = await f_agent.json(['run', 'receipt', nextA.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
   assert.ok(receipt.suspended, `合回失败应挂起甲的收口：${JSON.stringify(receipt)}`);
 
-  // 预期 1：批次不打暂停标志，项目实施锁已释放
-  const ledger = f_readBatch(f, nextA.batchId);
-  assert.equal(ledger.pauseRequested, false, '待确认提交只挂起甲的收口，不应给批次打暂停标志');
-  assert.equal(ledger.status, 'running', '批次应保持运行中');
+  // 预期 1：本轮不被终止，项目实施锁已释放（REQ-20261201-012：无批次账本，终止态事实源是 loop.json）
+  assert.equal(f_loopAborted(f), false, '待确认提交只挂起甲的收口，不应写本轮终止标记');
   assert.equal(f_implLockExists(f), false, '挂起后不应占着项目实施锁挡住后续领取');
 
   // 预期 2：核对放行、提示不说整队挂起；下一条乙可领取；甲的确认记录仍 waiting
-  const check = await f_agent.json(['batch', 'check', '--batch', nextA.batchId]);
+  const check = await f_agent.json(['loop', 'check']);
   assert.equal(check.nextAction, 'continue', '还有可派发条目时核对应放行');
   assert.doesNotMatch(check.notice || '', /队列挂起|已暂停/, '核对提示不应把整个队列描述为挂起或暂停');
-  const nextB = await f_agent.json(['batch', 'next', '--batch', nextA.batchId, '--by', `${f_OWNER}-b`]);
+  const nextB = await f_agent.json(['loop', 'next', '--by', `${f_OWNER}-b`]);
   assert.equal(nextB.itemId, b.id, '甲等待确认提交期间应能领取乙');
   const confirmA = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/confirms.json`)).items[a.id];
   assert.equal(confirmA?.state, 'waiting', '领取乙不得闭环甲的确认记录');
@@ -215,25 +227,24 @@ test('SC-D05 收尾提交不完整挂起后批次不暂停且可领取下一条'
 test('SC-D06 只剩待确认提交时核对与领取同报待确认', async function testOnlyCommitConfirmRemains(t) {
   const f = await i_openDevelop(t, i_boardData({ seed(fs) {
     i_seedDevelopConfirm(fs);
+    f_alignConfirmRunShape(fs);
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
-    i_seedBatch(fs, { pauseRequested: false });
   }, gitChanges: f_DIRTY }));
   const reason = i_confirmRecord(f).reason;
 
   // 预期 1：核对停止并如实说明还剩几项待确认
-  const check = await f_agent.json(['batch', 'check', '--batch', i_BATCH_ID]);
+  const check = await f_agent.json(['loop', 'check']);
   const expected = `待人工确认提交：共 1 项（${i_CONFIRM_ID}）；${reason}；请到 Status Board 任务页「待人工确认」核对差异并确认后继续`;
   assert.equal(check.nextAction, 'stop', '没有可派发条目时核对应停止派发');
   assert.equal(check.notice, expected, '核对提示应指名待确认数量、条目、原因与确认入口');
 
-  // 预期 2：领取与核对同报，批次不就地结束、不打暂停标志
-  const next = await f_agent.run(['batch', 'next', '--batch', i_BATCH_ID, '--by', f_OWNER]);
-  assert.notEqual(next.code, 0, '没有可派发条目时领取应停止');
-  assert.ok(next.err.includes(check.notice), '领取提示应与核对 notice 逐字一致');
-  assert.doesNotMatch(next.err, /队列挂起|处理完毕/, '停止提示不应说整队挂起或处理完毕');
-  const ledger = f_readBatch(f);
-  assert.equal(ledger.status, 'running', '仍有待确认提交时批次不应被就地结束');
-  assert.equal(ledger.pauseRequested, false, '批次不应被打暂停标志');
+  // 预期 2：领取与核对同报（REQ-20261201-012：loop next 的 stop 按退出码 0 返回，以未派发说明为准），
+  // 不写终止标记、无批次账本可被就地结束
+  const next = await f_agent.run(['loop', 'next', '--by', f_OWNER]);
+  assert.match(next.out, /未派发/, '没有可派发条目时领取应输出未派发');
+  assert.ok(next.out.includes(check.notice), '领取提示应与核对 notice 逐字一致');
+  assert.doesNotMatch(next.out, /队列挂起|处理完毕/, '停止提示不应说整队挂起或处理完毕');
+  assert.equal(f_loopAborted(f), false, '核对与未派发领取不应写本轮终止标记');
 });
 
 /**
@@ -244,18 +255,19 @@ test('SC-D06 只剩待确认提交时核对与领取同报待确认', async func
  * 预期：确认记录 resolved；批次 pauseRequested=false、status=running；实施锁不存在；check 为 continue。
  * 单号：REQ-20261129-001（SPEC-D1 存量兼容，SC-D07；开发阶段新增）。
  */
-test('SC-D07 旧版挂起的暂停标志与占用随确认解除', async function testLegacyConfirmHoldResumesAfterConfirm(t) {
+test('SC-D07 旧版挂起的待核对占用随确认解除', async function testLegacyConfirmHoldResumesAfterConfirm(t) {
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
-    // 确认记录归属本批：确认闭环后服务端才会对这一个批次做恢复
+    f_alignConfirmRunShape(fs);
+    fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
+    // 升级前旧版现场：确认记录归属旧批次编号（账本文件已随 REQ-20261201-012 取消、不再存在），
+    // 项目实施锁带着「待人工确认提交」的待核对占用
     const file = `${i_BOARD_ROOT}/runtime/confirms/confirms.json`;
     const confirms = JSON.parse(fs.readTextFile(file));
-    confirms.items[i_CONFIRM_ID].batchId = i_BATCH_ID;
+    confirms.items[i_CONFIRM_ID].batchId = 'batch-20261101-040000-00c1';
     fs.writeFileSync(file, JSON.stringify(confirms));
-    fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
-    i_seedBatch(fs, { pauseRequested: true, status: 'paused' });
     fs.writeFileSync(`${i_BOARD_ROOT}/runtime/.locks/impl.lock`, JSON.stringify({
-      kind: 'batch', batchId: i_BATCH_ID, owner: 'codex', runId: i_RUN_ID, itemId: i_CONFIRM_ID,
+      kind: 'loop', owner: 'codex', runId: 'run-mockconfirm1', itemId: i_CONFIRM_ID,
       attention: true, attentionKind: 'confirm', attentionReason: '自动提交不完整', at: '2026-11-01T04:00:00Z',
     }));
   }, gitChanges: f_DIRTY }));
@@ -267,12 +279,9 @@ test('SC-D07 旧版挂起的暂停标志与占用随确认解除', async functio
   await f.page.locator('#confirmContinueBtn').click();
   await expect.poll(() => i_confirmRecord(f).state, { timeout: 20_000, message: '人确认后确认记录应闭环' }).toBe('resolved');
 
-  // 预期：旧版暂停标志与待核对占用随确认解除，队列恢复可派发
-  const ledger = f_readBatch(f);
-  assert.equal(ledger.pauseRequested, false, '旧版挂起写入的暂停标志应随确认解除');
-  assert.equal(ledger.status, 'running', '确认后批次应恢复运行');
+  // 预期：旧版待核对占用随确认解除，队列恢复可派发
   assert.equal(f_implLockExists(f), false, '旧版的待核对占用应随确认释放');
-  const check = await f_agent.json(['batch', 'check', '--batch', i_BATCH_ID]);
+  const check = await f_agent.json(['loop', 'check']);
   assert.equal(check.nextAction, 'continue', '确认后还有可派发条目时核对应放行');
 });
 
@@ -285,8 +294,8 @@ test('SC-D07 旧版挂起的暂停标志与占用随确认解除', async functio
 test('SC-D08 开发面板待确认提交横幅中英文同步', async function testDevelopPanelBannerEnglish(t) {
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
+    f_alignConfirmRunShape(fs);
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
-    i_seedBatch(fs, { pauseRequested: false });
   }, gitChanges: f_DIRTY }));
   const banner = f.page.locator('#batchDrawer .confirm-queue-banner');
   const zhHead = '开发队列：1 项待确认提交，后续条目继续派发';
@@ -316,27 +325,25 @@ test('SC-D08 开发面板待确认提交横幅中英文同步', async function t
  * 单号：REQ-20261129-001（SC-D09 原口径「独立条目可领而依赖条目继续等待」随 REQ-20261124-004 SPEC-04-1 改写）。
  */
 test('SC-D09 存量依赖条目按队列顺序照常可领', async function testIndependentItemDispatchedWhileDependentWaits(t) {
-  // 输入：待确认提交的 A、已计划的 B（旧策略登记依赖 A）和 C、运行中批次
+  // 输入：待确认提交的 A、已计划的 B（旧策略登记依赖 A）和 C（REQ-20261201-012：无批次账本）
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' }), i_item(2, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
+    f_alignConfirmRunShape(fs);
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
     fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/policies.json`, JSON.stringify({ items: { 'REQ-20261001-001': { dependsOn: [i_CONFIRM_ID] } } }));
-    i_seedBatch(fs, { pauseRequested: false });
   }, gitChanges: f_DIRTY }));
   assert.equal(i_confirmRecord(f).state, 'waiting', '基线：A 应处于待人工确认提交');
 
   // 预期 1：按队列顺序领到排在前的 B，旧依赖登记不再让它被跳过
-  const assigned = await f_agent.json(['batch', 'next', '--batch', i_BATCH_ID, '--by', f_OWNER]);
+  const assigned = await f_agent.json(['loop', 'next', '--by', f_OWNER]);
   assert.equal(assigned.itemId, 'REQ-20261001-001', '队列顺序里排在前的 B 应照常被领走');
 
-  // 预期 2：C 保持已计划未被认领；A 仍在等待确认提交；批次继续运行
+  // 预期 2：C 保持已计划未被认领；A 仍在等待确认提交；本轮未终止
   const statusC = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-002.json`));
   assert.equal(statusC.status, 'planned', 'C 应保持已计划，未被本次领取带走');
   assert.equal(statusC.owner, null, 'C 的认领人应保持为空');
   assert.equal(i_confirmRecord(f).state, 'waiting', 'A 仍在等待确认提交');
-  const ledger = f_readBatch(f);
-  assert.equal(ledger.status, 'running', '批次不应被就地结束');
-  assert.equal(ledger.pauseRequested, false, '批次不应被打暂停标志');
+  assert.equal(f_loopAborted(f), false, '领取不应写本轮终止标记（挂起只针对条目收口）');
 });
 
 /**
@@ -351,6 +358,7 @@ test('SC-D10 两条待确认提交并存时逐项确认后队列可派发', asyn
   const secondId = 'REQ-20261008-002';
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
+    f_alignConfirmRunShape(fs);
     // 第二条待确认提交：沿用同一种真实落账形态，只换条目编号与标题
     const confirmsFile = `${i_BOARD_ROOT}/runtime/confirms/confirms.json`;
     const confirms = JSON.parse(fs.readTextFile(confirmsFile));
@@ -367,20 +375,18 @@ test('SC-D10 两条待确认提交并存时逐项确认后队列可派发', asyn
     fs.mkdirSync(itemDir, { recursive: true });
     fs.writeFileSync(`${itemDir}/README.md`, `# ${secondId} 第二条待确认补交需求\n`);
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
-    i_seedBatch(fs, { pauseRequested: false });
   }, gitChanges: f_DIRTY }));
   const f_stateOf = (itemId) => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/confirms.json`)).items[itemId].state;
   assert.equal(f_stateOf(i_CONFIRM_ID), 'waiting', '基线：A 应处于待人工确认提交');
   assert.equal(f_stateOf(secondId), 'waiting', '基线：B 应处于待人工确认提交');
   const banner = f.page.locator('#batchDrawer .confirm-queue-banner');
 
-  // 预期 1：确认区如实显示两项待确认，批次保持可恢复
+  // 预期 1：确认区如实显示两项待确认，本轮未终止（REQ-20261201-012：无批次账本）
   await expect(banner, '两条待确认提交的横幅可见').toBeVisible();
   await expect(banner, '横幅应显示两项待确认提交').toContainText('2 项待确认提交，后续条目继续派发');
   // BUG-20261129-007：基线——横幅此时列出 A、B 两个可点击编号
   await expect(banner.locator('[data-goto-item]'), '基线：横幅应列出 A、B 两个编号').toHaveCount(2);
-  assert.equal(f_readBatch(f).status, 'running', '还有待确认提交时批次不应被就地结束');
-  assert.equal(f_readBatch(f).pauseRequested, false, '批次不应被打暂停标志');
+  assert.equal(f_loopAborted(f), false, '还有待确认提交时本轮不应被终止');
 
   // 输入：先确认 A
   await f.page.locator(`[data-confirm-panel="${i_CONFIRM_ID}"]`).click();
@@ -394,7 +400,7 @@ test('SC-D10 两条待确认提交并存时逐项确认后队列可派发', asyn
   await expect(banner.locator(`[data-goto-item="${secondId}"]`), '确认 A 后横幅应只列出仍待确认的 B，且编号可点击跳转').toHaveCount(1);
   await expect(banner.locator('[data-goto-item]'), '确认 A 后横幅列出的编号总数应为 1').toHaveCount(1);
   assert.equal(f_stateOf(secondId), 'waiting', '确认 A 不得闭环 B 的确认记录');
-  assert.equal(f_readBatch(f).status, 'running', '仍有待确认提交时批次不应被就地结束');
+  assert.equal(f_loopAborted(f), false, '仍有待确认提交时本轮不应被终止');
 
   // 输入：再确认 B
   await f.page.locator(`[data-confirm-panel="${secondId}"]`).click();
@@ -402,8 +408,8 @@ test('SC-D10 两条待确认提交并存时逐项确认后队列可派发', asyn
   await expect.poll(() => f_stateOf(secondId), { timeout: 20_000, message: '人确认后 B 的确认记录应闭环' }).toBe('resolved');
 
   // 预期 3：两项都处理完，独立的 C 可领取
-  const check = await f_agent.json(['batch', 'check', '--batch', i_BATCH_ID]);
+  const check = await f_agent.json(['loop', 'check']);
   assert.equal(check.nextAction, 'continue', '待确认提交都处理完后核对应放行');
-  const assigned = await f_agent.json(['batch', 'next', '--batch', i_BATCH_ID, '--by', f_OWNER]);
+  const assigned = await f_agent.json(['loop', 'next', '--by', f_OWNER]);
   assert.equal(assigned.itemId, 'REQ-20261001-001', '待确认提交都处理完后应能领取 C');
 });

@@ -128,7 +128,7 @@ function f_traceCommits(git) {
 // 上，还没有合回 dev）；然后释放分析运行（工作区停放），最后人工把条目退回待接受。工作区路径与分支名
 // 取自产品接口（atb show --json 的 worktree 字段），不写死目录约定。
 async function f_parkWorktree(agent, id, { withOutput = false } = {}) {
-  await agent.call(['refine', 'create', '--json']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const run = await agent.json(['refine', 'next', '--by', 'r1', '--json']);
   if (withOutput) {
     fs.mkdirSync(path.dirname(path.join(run.worktree.path, f_WT_TEST)), { recursive: true });

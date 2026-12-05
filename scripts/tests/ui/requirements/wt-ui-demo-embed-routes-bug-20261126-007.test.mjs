@@ -55,7 +55,13 @@ function f_seedWorktree({ gitPathInvalid = false, wtDemo = true, dir = true } = 
     createdAt: '2026-11-26T09:00:00.000Z', updatedAt: '2026-11-26T09:00:00.000Z',
   }));
   liteFs.mkdirSync(f_WT_ROOT, { recursive: true });
-  if (!gitPathInvalid) liteFs.writeFileSync(path.join(f_WT_ROOT, '.git'), `gitdir: /mock/project/.git/worktrees/${f_ITEM}\n`);
+  if (!gitPathInvalid) {
+    liteFs.writeFileSync(path.join(f_WT_ROOT, '.git'), `gitdir: /mock/project/.git/worktrees/${f_ITEM}\n`);
+    // BUG-20261203-004 收紧工作区有效性契约：指针文件必须指向主仓 .git/worktrees/<名字> 的
+    // 登记目录且该目录存在（防「登记已删、指针仍在」的残留目录误判有效）。真实 worktree
+    // 形态两者齐备，夹具补登记目录即对齐真实形态；gitPathInvalid 分支保持指针缺失的失效口径。
+    liteFs.mkdirSync(`/mock/project/.git/worktrees/${f_ITEM}`, { recursive: true });
+  }
   if (dir) {
     liteFs.mkdirSync(f_WT_ITEM_DIR, { recursive: true });
     liteFs.writeFileSync(path.join(f_WT_ITEM_DIR, 'README.md'), `# ${f_ITEM} 条目\n`);

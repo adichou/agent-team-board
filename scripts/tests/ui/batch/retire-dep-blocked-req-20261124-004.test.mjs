@@ -9,6 +9,7 @@ import { i_PROJECT_ROOT, i_BOARD_ROOT, i_openDevelop, i_boardData, i_item } from
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_POLICY_PATH = `${i_BOARD_ROOT}/runtime/dispatch/policies.json`;
+const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 
 // 私有：两条已计划条目 + 旧策略文件（第一条依赖一条未完成的前置条目）。
 function f_legacyDependencyBoard(first, second) {
@@ -19,9 +20,10 @@ function f_legacyDependencyBoard(first, second) {
 }
 
 /**
- * 场景：存量项目里给已计划条目配过依赖，「AI 开发」面板启动批次时不再区分依赖受阻。
+ * 场景：存量项目里给已计划条目配过依赖，「AI 开发」面板开出实时 loop 时不再区分依赖受阻
+ *（REQ-20261201-012：启动 = 开出 loop，无批次账本；两条已计划条目都保持可领）。
  * 输入：【文件】两条已计划条目，旧策略文件让第一条依赖一条未完成的前置条目；【界面】打开「AI 开发」面板并点「启动」。
- * 预期：面板统计只报已计划候选数，不含「受依赖阻塞」；启动提示不带受阻数；两条条目都进入批次候选。
+ * 预期：面板统计只报已计划候选数，不含「受依赖阻塞」；启动提示不带受阻数；两条条目都能被逐个领取。
  * 单号：REQ-20261124-004（SPEC-04-2）。
  */
 test('SC-09 AI 开发面板不再提受依赖阻塞', async function testDevelopPanelDropsDependencyBlocked(t) {
@@ -36,52 +38,48 @@ test('SC-09 AI 开发面板不再提受依赖阻塞', async function testDevelop
   const statsText = await stats.innerText();
   assert.doesNotMatch(statsText, /受依赖阻塞/, `面板统计不应再提受依赖阻塞，实际文字：${statsText}`);
 
-  // 输入：点「启动」创建批次
+  // 输入：点「启动」开出 loop（REQ-20261201-012：无批次状态 chip，启动请求成功即装配完成）
+  const created = f.page.waitForResponse((r) => r.url().includes('/api/batch/create') && r.request().method() === 'POST');
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer .chip.batch-st'), '启动后面板应显示批次状态').toBeVisible();
+  assert.equal((await created).status(), 200, '启动应开出 loop');
   await expect(f.page.locator('#toast'), '启动后应出现结果提示').toBeVisible();
 
   // 预期 2：启动提示不再带受阻数
   const toastText = await f.page.locator('#toast').innerText();
   assert.doesNotMatch(toastText, /受阻/, `启动提示不应再带受阻数，实际提示：${toastText}`);
 
-  // 预期 3：两条已计划条目都进入批次候选（依赖不再把条目排除出候选）
-  const ledgerDir = `${i_BOARD_ROOT}/runtime/dispatch/batches`;
-  const ledgers = f.environment.fs.listDir(ledgerDir).map(name => JSON.parse(f.environment.fs.readTextFile(`${ledgerDir}/${name}/batch.json`)));
-  assert.equal(ledgers.length, 1, '启动后应恰有一份批次账本');
-  assert.deepEqual([...ledgers[0].candidates].sort(), [first.id, second.id].sort(), '两条已计划条目都应进入批次候选');
+  // 预期 3：两条已计划条目都能被领取（依赖不再把条目排除出实时队列）。loop 世界按最旧优先
+  // 串行领取（在途未收尾时不派新项），第一条走完认领-受阻回执离开队列后，第二条即可被领取。
+  const runA = await f_agent.json(['loop', 'next', '--by', 'dep-worker-a']);
+  assert.equal(runA.itemId, first.id, '第一条已计划条目应可领取');
+  await f_agent.call(['claim', first.id, '--by', 'dep-worker-a']);
+  await f_agent.call(['run', 'receipt', runA.runId, '--result', 'blocked', '--reason', '装配受阻收尾', '--json']);
+  const runB = await f_agent.json(['loop', 'next', '--by', 'dep-worker-b']);
+  assert.equal(runB.itemId, second.id, '第一条收尾后第二条已计划条目应同样可领取');
 });
 
 /**
- * 场景：atb batch create / check / summary 的输出与结果里不再有依赖受阻信息。
- * 输入：【文件】两条已计划条目，旧策略文件让第一条依赖一条未完成的前置条目；【命令】建批次后查看 check 与 summary。
- * 预期：创建成功且文本输出不含「受依赖阻塞」、结果不带动阻计数；check 与 summary 的结果不含「依赖受阻」和受阻待处理计数。
+ * 场景：loop 命令的输出与结果里不再有依赖受阻信息（REQ-20261201-012：batch create/check/summary
+ * 随批次机制取消——CLI 入口为 loop next / loop check）。
+ * 输入：【文件】两条已计划条目，旧策略文件让第一条依赖一条未完成的前置条目；【命令】loop check 与 loop next。
+ * 预期：输出不含「受依赖阻塞」；check 的提示与计数不含「依赖受阻」和受阻待处理计数；领取成功。
  * 单号：REQ-20261124-004（SPEC-04-2）。
  */
 test('SC-10 批次命令输出不再提依赖受阻', async function testBatchCommandsDropDependencyBlocked(t) {
-  // 输入：两条已计划条目 + 旧策略文件，打开看板后经真实 CLI 建批次
+  // 输入：两条已计划条目 + 旧策略文件，打开看板后经真实 CLI 核对
   const first = i_item(1, { status: 'planned' });
   const second = i_item(2, { status: 'planned' });
   const f = await i_openDevelop(t, f_legacyDependencyBoard(first, second));
-  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-  // 只创建一次：已有待启动批次时再次 create 会按「同一时间只有一轮执行」拒绝（REQ-20260913-003 既有行为，与本单无关）
-  const created = await agent.run(['batch', 'create', '--json']);
+  // 预期 1：核对输出不含「受依赖阻塞」，待处理计数含两条已计划条目
+  const checked = await f_agent.json(['loop', 'check']);
+  assert.equal(/依赖受阻|受依赖阻塞/.test(JSON.stringify(checked)), false, `check 结果不应再含依赖受阻，实际：${JSON.stringify(checked)}`);
+  assert.equal(checked.counts.remaining, 2, '两条已计划条目都应计入待处理');
 
-  // 预期 1：创建成功，命令输出不含「受依赖阻塞」
-  assert.equal(created.code, 0, `batch create 应成功，实际输出：${created.out} ${created.err}`);
-  assert.doesNotMatch(created.out, /受依赖阻塞/, `创建输出不应再提受依赖阻塞，实际输出：${created.out}`);
-  const createdJson = JSON.parse(created.out);
-  assert.equal('blocked' in createdJson.counts, false, `创建结果不应再带受阻计数，实际：${JSON.stringify(createdJson.counts)}`);
-  assert.equal(createdJson.counts.candidates, 2, '两条已计划条目都应计入候选');
+  // 输入：领取一条
+  const next = await f_agent.run(['loop', 'next', '--by', 'dep-worker']);
 
-  // 输入：查看 check 与 summary
-  const batchId = createdJson.batchId;
-  const checked = await agent.json(['batch', 'check', '--batch', batchId]);
-  const summary = await agent.json(['batch', 'summary', '--batch', batchId]);
-
-  // 预期 2：check 与 summary 结果不含「依赖受阻」和受阻待处理 / 受阻计数
-  assert.equal(/依赖受阻/.test(JSON.stringify(checked)), false, `check 结果不应再含依赖受阻，实际：${JSON.stringify(checked)}`);
-  assert.equal('blockedPending' in checked.counts, false, `check 计数不应再有受阻待处理，实际：${JSON.stringify(checked.counts)}`);
-  assert.equal(/依赖受阻/.test(JSON.stringify(summary)), false, `summary 结果不应再含依赖受阻，实际：${JSON.stringify(summary)}`);
-  assert.equal('blockedCount' in summary, false, `summary 结果不应再有受阻计数，实际键：${Object.keys(summary).join('、')}`);
+  // 预期 2：领取成功且输出不含依赖受阻、不带受阻计数
+  assert.equal(next.code, 0, `loop next 应成功，实际输出：${next.out} ${next.err}`);
+  assert.doesNotMatch(`${next.out}\n${next.err}`, /依赖受阻|受依赖阻塞/, `领取输出不应再提依赖受阻，实际输出：${next.out}`);
+  assert.match(next.out, new RegExp(first.id), '应领取第一条已计划条目');
 });

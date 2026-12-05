@@ -149,9 +149,9 @@ function f_world(t, { draft = true } = {}) {
   return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git };
 }
 
-// 私有：创建完善批次并领取本条目，返回领取结果（含工作区路径与条目目录）。
+// 私有：领取本条目的分析运行（REQ-20261201-012 loop 世界领取即开一轮，不再有 refine create；
+// 世界内只有本条目可领），返回领取结果（含工作区路径与条目目录）。
 async function f_claimAnalysis(agent, owner = 'r1') {
-  await agent.call(['refine', 'create', '--ids', f_ID, '--json']);
   return agent.json(['refine', 'next', '--by', owner, '--json']);
 }
 

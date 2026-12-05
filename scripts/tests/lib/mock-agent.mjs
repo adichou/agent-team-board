@@ -50,11 +50,15 @@ function f_ensureHookFixture() {
   liteChildProcess.t_mock(); // 工具调用边界的守卫经虚拟 node 子进程执行（零真实 OS 进程）
   const tmpRoot = liteFs.mkdtempSync(path.join(liteFs.realpathSync(os.tmpdir()), 'atb-mock-agent-hooks-'));
   const pluginRoot = path.join(tmpRoot, 'plugin');
-  // 守卫 import 闭包：state-guard → lib/commit-store（lite 门面）+ lib/publish-flow（node:crypto），
-  // 裸 specifier 经临时根挂仓库 node_modules 符号链解析。
+  // 守卫 import 闭包：state-guard → lib/commit-store（lite 门面 + task-settings/core-base）
+  // + lib/publish-flow（node:crypto），裸 specifier 经临时根挂仓库 node_modules 符号链解析。
+  // 副本清单须跟守卫的传递 import 链同步维护：副本缺失时钩子进程启动即失败，宿主按「钩子
+  // 运行失败」放行，拦截类用例会整体失真（BUG-20261204-001 修复记录）。
   const MODULE_COPIES = [
     'scripts/state-guard.mjs',
     'scripts/lib/commit-store.mjs',
+    'scripts/lib/task-settings.mjs',
+    'scripts/lib/core-base.mjs',
     'scripts/lib/publish-flow.mjs',
   ];
   for (const rel of MODULE_COPIES) {

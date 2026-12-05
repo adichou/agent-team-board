@@ -1,10 +1,27 @@
-// 项目清单推导 litenvi 引入状态（REQ-20261031-001 去配置化）：Agent 经真实 CLI 创建、领取分析和开发任务并读取提示词。
+// 项目清单推导 litenvi 引入状态（REQ-20261031-001 去配置化）：调度提示词经任务页同一 HTTP 创建入口读取
+//（REQ-20261201-012 后 CLI 不再有 refine/batch create），领取与回执仍经真实 CLI（refine next / loop next）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { i_openBoard, i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+// 仓库根（读取随插件分发的技能说明）。
+const f_REPO_ROOT = fileURLToPath(new URL('../../../..', import.meta.url));
+
+// 私有：经任务页同一公开入口开出分析一轮，返回含调度提示词的回包。
+async function f_createRefine(f) {
+  const created = await f.environment.http.request('POST', '/api/refine/create', {});
+  assert.equal(created.status, 200, `任务页开出分析一轮应成功：${JSON.stringify(created.json)}`);
+  return created.json;
+}
+// 私有：经任务页同一公开入口开出开发一轮，返回含调度提示词的回包。
+async function f_createDev(f) {
+  const created = await f.environment.http.request('POST', '/api/batch/create', {});
+  assert.equal(created.status, 200, `任务页开出开发一轮应成功：${JSON.stringify(created.json)}`);
+  return created.json;
+}
 
 // 私有：Node 清单形态——dependencies / devDependencies 是否声明 litenvi-node。
 const f_nodeManifest = (deps, devDeps) => JSON.stringify({
@@ -34,8 +51,7 @@ test('SC-LITENVI-01 清单依赖推导引入状态', async function testLitenviM
     const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })], seed(fs) {
       fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, manifest);
     } }));
-    const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-    const analysis = await agent.json(['refine', 'create']);
+    const analysis = await f_createRefine(f);
     // 预期 1：声明即开启——策略注入且指明 Node 库；未声明即关闭——提示词不出现 litenvi。
     if (expected) {
       assert.match(analysis.prompt, /litenvi 项目测试策略（项目清单已引入 litenvi 依赖）/, `${label} 应视为已引入并注入策略`);
@@ -58,10 +74,10 @@ test('SC-LITENVI-02 Node 分析与开发提示词贯通', async function testNod
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' }), i_item(2, { id: bugId, type: 'bug', status: 'planned' })], seed(fs) {
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ 'litenvi-node': '^1.0.0' }));
   } }));
-  const analysis = await f_agent.json(['refine', 'create']);
+  const analysis = await f_createRefine(f);
   const analysisRun = await f_agent.json(['refine', 'next', '--by', 'litenvi-analysis']);
-  const development = await f_agent.json(['batch', 'create']);
-  const developmentRun = await f_agent.json(['batch', 'next', '--by', 'litenvi-development']);
+  const development = await f_createDev(f);
+  const developmentRun = await f_agent.json(['loop', 'next', '--by', 'litenvi-development']);
 
   // 预期 1：主调度与领取后的分析要求一致，不再限制为只改 markdown。
   assert.match(analysis.prompt, /litenvi-node/, 'Node 分析应明确引入 litenvi-node');
@@ -69,11 +85,12 @@ test('SC-LITENVI-02 Node 分析与开发提示词贯通', async function testNod
   assert.doesNotMatch(analysis.prompt, /需求只补 README|design\/test-cases 留待开发阶段|只编辑条目目录下 markdown/, '引入后不应残留仅补文档的限制');
   assert.match(analysisRun.testingInstructions, /litenvi-node/, '分析子代理领取结果应携带测试要求');
 
-  // 预期 2：开发主调度与实际 worker 规范都有 lint 和本单测试目标。
+  // 预期 2：开发主调度与交付给开发执行者的技能说明都有 lint 和本单测试目标
+  //（REQ-20261201-012 后目标合同由提示词的 litenvi 指引与 litenvi-dev 技能承载，执行规范快照不再重复）。
   assert.match(development.prompt, /lint 静态扫描.*本需求或 Bug.*测试用例.*通过/, '开发主调度应明确 lint 与本单测试通过目标');
-  const spec = f.environment.fs.readTextFile(developmentRun.workerSpec);
-  assert.match(spec, /lint 静态扫描.*本需求或 Bug.*测试用例.*通过/, '开发子代理实际读取的执行规范应包含目标');
-  assert.match(spec, /litenvi-node/, '开发执行规范应使用对应的 Node 环境库');
+  const skill = f.environment.fs.readTextFile(`${f_REPO_ROOT}skills/litenvi-dev/SKILL.md`);
+  assert.match(skill, /lint 静态扫描.*本需求或 Bug.*测试用例.*通过/, '交付给开发执行者的技能说明应包含目标');
+  assert.match(skill, /litenvi-node/, '开发技能说明应使用对应的 Node 环境库');
   assert.equal(analysisRun.type, 'requirement', '分析应领取需求');
   assert.equal(developmentRun.itemId, bugId, '开发应领取本单独立 Bug');
 });
@@ -94,8 +111,7 @@ test('SC-LITENVI-03 Swift 清单声明与无清单项目', async function testLi
         fs.writeFileSync(`${i_PROJECT_ROOT}/Package.swift`, f_swiftManifest);
       }
     } }));
-    const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-    const analysis = await agent.json(['refine', 'create']);
+    const analysis = await f_createRefine(f);
     // 预期 1：Swift 清单声明决定实际依赖，不写死开发机路径。
     if (marker) {
       assert.match(analysis.prompt, /litenvi-swift/, `${marker} 应选择 litenvi-swift`);
@@ -120,9 +136,8 @@ test('SC-LITENVI-04 未引入时保持原提示词并指向项目配置', async 
     const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' }), i_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
       if (withManifest) fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ express: '^4.0.0' }));
     } }));
-    const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-    const analysis = await agent.json(['refine', 'create']);
-    const development = await agent.json(['batch', 'create']);
+    const analysis = await f_createRefine(f);
+    const development = await f_createDev(f);
     // 预期 1：未引入时不注入 litenvi 要求，保留原分析文档范围。
     assert.doesNotMatch(analysis.prompt + development.prompt, /litenvi/, '未引入时两类提示词都不出现 litenvi');
     assert.match(analysis.prompt, /需求只补 README/, '未引入时保留原分析文档完善要求');
@@ -137,26 +152,11 @@ test('SC-LITENVI-04 未引入时保持原提示词并指向项目配置', async 
 });
 
 /**
- * 场景：两类任务创建后清单移除 litenvi 依赖，原任务仍领取原策略。
- * 输入：【文件】Node 项目清单先声明后移除 litenvi-node、accepted 需求和 planned Bug；【Agent】创建两类任务后领取。
- * 预期：已创建任务的分析指令和开发规范保持引入策略，清单变化只影响后续新任务。
- * 单号：REQ-20261031-001。
+ * 场景：SC-LITENVI-05（已随 REQ-20261201-012 淘汰，留此说明避免编号断档）。
+ * 淘汰依据：「创建任务时冻结策略快照」属批次机制——loop 世界没有创建态任务，策略（litenvi 指令、
+ * worker 规范）一律在领取时按项目当期清单计算；「领取即得当期策略」由 SC-LITENVI-01～04、06 覆盖。
+ * 单号：REQ-20261031-001（淘汰记录见 BUG-20261204-001 test-cases.md）。
  */
-test('SC-LITENVI-05 任务策略快照不受后续清单变化影响', async function testLitenviTaskPolicySnapshot(t) {
-  // 输入：任务创建后再从清单移除 litenvi 依赖。
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' }), i_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
-    fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ 'litenvi-node': '^1.0.0' }));
-  } }));
-  await f_agent.json(['refine', 'create']);
-  await f_agent.json(['batch', 'create']);
-  f.environment.fs.writeTextFile(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ express: '^4.0.0' }));
-  const analysis = await f_agent.json(['refine', 'next', '--by', 'snapshot-analysis']);
-  const development = await f_agent.json(['batch', 'next', '--by', 'snapshot-development']);
-  // 预期 1：任务冻结策略与创建时保持一致。
-  assert.match(analysis.testingInstructions, /可执行.*Blackbox/, '已创建分析任务不能丢失 Blackbox 用例要求');
-  assert.match(f.environment.fs.readTextFile(development.workerSpec), /lint 静态扫描.*本需求或 Bug/, '已创建开发任务应保持本单测试目标');
-  assert.doesNotMatch(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/package.json`), /litenvi/, '清单实际已移除依赖，任务仍沿用原快照');
-});
 
 /**
  * 场景：包含 Node 与 Swift 的混合项目启动分析。
@@ -170,7 +170,7 @@ test('SC-LITENVI-06 混合技术栈分别引入对应依赖', async function tes
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ 'litenvi-node': '^1.0.0' }));
     fs.writeFileSync(`${i_PROJECT_ROOT}/Package.swift`, f_swiftManifest);
   } }));
-  const analysis = await f_agent.json(['refine', 'create']);
+  const analysis = await f_createRefine(f);
   // 预期 1：保留两个技术栈的依赖要求。
   assert.match(analysis.prompt, /Node.js：引入 litenvi-node/, 'Node 部分应使用 litenvi-node');
   assert.match(analysis.prompt, /Swift：通过 SwiftPM.*引入 litenvi-swift/, 'Swift 部分应使用 litenvi-swift');

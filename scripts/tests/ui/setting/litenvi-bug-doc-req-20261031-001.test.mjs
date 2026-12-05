@@ -26,12 +26,13 @@ test('SC-LITENVI-BUGDOC-01 Bug三段正文保留信息与界面演示门槛', as
     id: ids[i], type: 'bug', status: 'accepted', docs: { 'README.md': text },
   })) }));
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-  await agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。观察后让条目让位给后续候选
+  // 用 refine hold（声明挂起只挂起本条目、队列继续；release 后同条目会被立即重新领取）。
   const runs = new Map();
   for (let i = 0; i < ids.length; i++) {
     const run = await agent.json(['refine', 'next', '--by', `bug-document-${i}`]);
     runs.set(run.itemId, run);
-    if (run.itemId !== ids[4]) await agent.call(['refine', 'release', run.runId, '--reason', '已记录文档检查结果']);
+    if (run.itemId !== ids[4]) await agent.call(['refine', 'hold', run.runId, '--reason', '已记录文档检查结果', '--question', '该条目稍后是否继续完善？']);
   }
 
   // 预期 1：完整说明不误报旧格式缺失，三段不足分别提示。
@@ -77,7 +78,10 @@ test('SC-LITENVI-BUGDOC-02 分析指令区分需求规格与Bug预期行为', as
       }));
     } }));
     const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
-    const batch = await agent.json(['refine', 'create']);
+    // REQ-20261201-012：调度提示词经任务页同一公开入口读取（CLI 不再有 refine create）。
+    const created = await f.environment.http.request('POST', '/api/refine/create', {});
+    assert.equal(created.status, 200, `任务页开出分析一轮应成功：${JSON.stringify(created.json)}`);
+    const batch = created.json;
     const run = await agent.json(['refine', 'next', '--by', 'bug-document-instructions']);
 
     // 预期 1：说明格式在两种模式下都区分 Bug，不强制独立验收章节。

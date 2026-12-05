@@ -121,8 +121,8 @@ async function f_path(agent) {
 
 // 私有：从命令行创建并领取批次，然后正常认领（没有退回重排）。
 async function f_claimBatch(agent) {
-  await agent.call(['batch', 'create', '--json']);
-  const run = await agent.json(['batch', 'next', '--by', 'worker']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 batch create。
+  const run = await agent.json(['loop', 'next', '--by', 'worker']);
   await agent.call(['claim', run.itemId, '--by', 'worker']);
   return run;
 }

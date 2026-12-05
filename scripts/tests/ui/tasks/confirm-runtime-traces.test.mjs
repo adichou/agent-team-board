@@ -49,8 +49,10 @@ test('分析挂起到续跑完成的留痕保存在 runtime', async function tes
   const id = 'REQ-20261001-026';
   const f = await i_openRefine(t, i_boardData({ items: [i_item(26, { status: 'accepted', description: '待补充' })],
     seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
+  // REQ-20261201-012：点「开始」开出实时分析 loop（等创建请求成功；无暂停控件）
+  const created = f.page.waitForResponse((r) => r.url().includes('/api/refine/create') && r.request().method() === 'POST');
   await f.page.locator('#refineCreate').click();
-  await expect(f.page.locator('#refinePause'), "分析挂起到续跑完成的留痕保存在 runtime：f.page.locator('#refinePause')").toBeVisible();
+  assert.equal((await created).status(), 200, '开出分析 loop 应成功');
   const first = JSON.parse(await f_mockAgent.call(['refine', 'next', '--by', f_OWNER, '--json']));
   assert.equal(first.itemId, id, '应领取待完善需求');
   const declared = await f_mockAgent.call(['refine', 'hold', first.runId, '--reason', '方案待确认', '--question', '选 A 还是 B？', '--by', f_OWNER]);
@@ -87,9 +89,11 @@ test('Agent 声明决策与页面复工生成多轮 runtime 留痕', async funct
   const id = 'REQ-20261001-022';
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(22, { status: 'planned' })],
     seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
+  // REQ-20261201-012：点「启动」开出实时开发 loop（等创建请求成功；无批次账本，运行态由领取后点亮）
+  const created = f.page.waitForResponse((r) => r.url().includes('/api/batch/create') && r.request().method() === 'POST');
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer'), "Agent 声明决策与页面复工生成多轮 runtime 留痕：f.page.locator('#batchDrawer')").toContainText('待启动');
-  const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
+  assert.equal((await created).status(), 200, '开出开发 loop 应成功');
+  const run = JSON.parse(await f_mockAgent.call(['loop', 'next', '--by', f_OWNER, '--json']));
   await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
   const declared = await f_mockAgent.call(['hold', 'declare', id, '--question', '首批平台范围？', '--question', '覆盖率口径？', '--by', f_OWNER, '--run', run.runId]);
   assert.match(declared, /agent-team-board\/runtime\/holds\/decisions/, 'Agent 提示应指向 runtime');
@@ -164,9 +168,11 @@ test('其他条目历史留痕出库随 Agent 自动收口提交', async functio
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(24, { status: 'planned' }), i_item(25, { status: 'submitted', docs: { 'confirmations.md': '历史确认内容\n' } })],
     seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
   assert.match(f_git(['ls-files']), /confirmations\.md/, '初始历史留痕应已被跟踪');
+  // REQ-20261201-012：点「启动」开出实时开发 loop（等创建请求成功）
+  const created = f.page.waitForResponse((r) => r.url().includes('/api/batch/create') && r.request().method() === 'POST');
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer'), "其他条目历史留痕出库随 Agent 自动收口提交：f.page.locator('#batchDrawer')").toContainText('待启动');
-  const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
+  assert.equal((await created).status(), 200, '开出开发 loop 应成功');
+  const run = JSON.parse(await f_mockAgent.call(['loop', 'next', '--by', f_OWNER, '--json']));
   assert.equal(run.itemId, id, '应领取迁移实施需求');
   await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
   // REQ-20261125-005：本单的改动只发生在该条目的独立工作区里（路径取自 atb show --json），收口时合回 dev

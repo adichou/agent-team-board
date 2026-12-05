@@ -26,9 +26,11 @@ test('页面启动后 Agent 可按回执提示修正缺失参数', async functio
   assert.doesNotMatch(text, /run receipt[^\n]*reported\|blocked\|failed \[选项\]/, '子命令帮助不能把必填参数混为可选');
   assert.match(text, /atb run receipt <RUN-ID> --result reported --report-ref/, '子命令帮助应列出报告引用');
   assert.match(text, /--result blocked\|failed --reason/, '子命令帮助应列出异常原因');
+  // REQ-20261201-012：点「启动」开出实时开发 loop（等创建请求成功；领取经 CLI，不经 HTTP）
+  const created = f.page.waitForResponse((r) => r.url().includes('/api/batch/create') && r.request().method() === 'POST');
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer'), "页面启动后 Agent 可按回执提示修正缺失参数：f.page.locator('#batchDrawer')").toContainText('待启动');
-  const run = await f_agent.json(['batch', 'next', '--by', 'mock-agent']);
+  assert.equal((await created).status(), 200, '启动应开出开发 loop');
+  const run = await f_agent.json(['loop', 'next', '--by', 'mock-agent']);
   assert.equal(run.itemId, target.id, '应领取页面启动的任务');
   const bad = await f_agent.run(['run', 'receipt', run.runId, '--result', 'reported']);
   assert.notEqual(bad.code, 0, '缺少报告引用应拒绝回执');
@@ -45,5 +47,7 @@ test('页面启动后 Agent 可按回执提示修正缺失参数', async functio
   assert.equal(receipt.result, 'reported', '补齐报告引用后回执应成功');
   assert.equal(receipt.itemId, target.id, '成功回执应关联原任务');
   await f.page.reload();
+  await expect(f.page.locator('#batchDrawer .task-subtabs .task-pane-tab').first(), "页面启动后 Agent 可按回执提示修正缺失参数：领取后运行态二级页签应出现").toBeVisible({ timeout: 15_000 });
+  await f.page.locator('[data-task-pane="records"][data-task-scope="develop"]').click();
   await expect(f.page.locator('#batchDrawer'), "页面启动后 Agent 可按回执提示修正缺失参数：f.page.locator('#batchDrawer')").toContainText(target.id);
 });

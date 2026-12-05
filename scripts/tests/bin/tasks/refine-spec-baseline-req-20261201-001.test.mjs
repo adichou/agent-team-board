@@ -113,17 +113,18 @@ function f_world(t) {
 // 私有：领取样本条目后写入本轮规格，用例文档由场景分别写入。
 async function f_prepare(t) {
   const agent = f_world(t);
-  const created = await agent.run(['refine', 'create', '--json']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const next = await agent.run(['refine', 'next', '--by', 'analysis', '--json']);
   const run = JSON.parse(next.out);
   const readme = f_README + '\n## 规格\n\n- **SPEC-01 保存草稿。** 提交后重新打开可读到草稿。\n';
   fs.writeFileSync(`${run.itemDir}/README.md`, readme);
-  return { agent, created, next, run, readme };
+  return { agent, next, run, readme };
 }
 
-// 私有：写入样本用例文档，编号可由场景设置为不一致。
+// 私有：写入样本用例文档，编号可由场景设置为不一致。每项规格条目带自己的「##### SC-数字」
+// 用例说明块（REQ-20260916-008：只有引用块没有说明块按「没有专用用例」退回）。
 function f_writeCases(run, id) {
-  const content = `# 用例\n\n## 用例统计\n\n1 例。\n\n## 具体用例\n\n### ${id} 保存草稿。\n\n提交后重新打开可读到草稿。\n\n${f_ref(f_CASE.name)}\n`;
+  const content = `# 用例\n\n## 用例统计\n\n1 例。\n\n## 具体用例\n\n### ${id} 保存草稿。\n\n提交后重新打开可读到草稿。\n\n##### SC-01 保存草稿\n\n- 对应预期：${id}。\n- 操作：登记进入映射核验的样本测试。\n- 预期：帮助命令的退出码等于用例期望（红灯输入）。\n\n${f_ref(f_CASE.name)}\n`;
   fs.writeFileSync(`${run.itemDir}/test-cases.md`, content);
   return content;
 }
@@ -140,8 +141,7 @@ function f_submit(agent, run) {
  * 单号：REQ-20261201-001。
  */
 test('SC-02 不一致退回后使用新提交复核', async function testRejectedMapping(t) {
-  const { agent, created, next, run, readme } = await f_prepare(t);
-  assert.equal(created.code, 0, '应创建完善任务');
+  const { agent, next, run, readme } = await f_prepare(t);
   assert.equal(next.code, 0, '应领取独立工作区');
   const git = i_gitFace(f_ROOT);
   const worktree = i_gitFace(run.worktree.path);

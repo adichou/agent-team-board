@@ -32,8 +32,10 @@ test('SC-REFINE-LOCK-01 确认后接续带认领锁的分析条目', async funct
       }
     },
   }));
+  // REQ-20261201-012：点「开始」开出实时分析 loop（等创建请求成功；无暂停控件，运行态由领取后点亮）
+  const created = f.page.waitForResponse((r) => r.url().includes('/api/refine/create') && r.request().method() === 'POST');
   await f.page.locator('#refineCreate').click();
-  await f.page.locator('#refinePause').waitFor({ state: 'visible' });
+  assert.equal((await created).status(), 200, '装配：开出分析 loop 应成功');
   const run = await f_agent.json(['refine', 'next', '--by', 'first-worker']);
   const lock = `${i_BOARD_ROOT}/runtime/.locks/${first.id}.lock`;
   const confirmFile = `${i_BOARD_ROOT}/runtime/confirms/confirms.json`;

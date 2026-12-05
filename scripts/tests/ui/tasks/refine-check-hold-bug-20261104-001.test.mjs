@@ -1,7 +1,7 @@
 // BUG-20261104-001：完善队列 refine check 与 refine next 对「待人工确认分析」挂起的判定口径
 // 一致性（黑盒）。REQ-20261129-001 起挂起只针对单条、队列继续；本文件按新规格修订（见各用例注释）。断言口径：用户与调度员可见的业务事实——check 的 nextAction/notice 与 next
 // 的停止提示必须同源同文案（确认账本 waiting 记录为唯一事实源），check 不得改写批次账本。
-// 驱动边界：真实 atb CLI（refine create/next/hold/pause/check/abort，经 bin 声明入口）；人工
+// 驱动边界：真实 atb CLI（refine next/hold/check/abort——REQ-20261201-012 后领取即开一轮，create/pause 退役）；人工
 // 确认闭环与条目驳回经看板共享服务生产 HTTP 接口（/api/confirms/<id>/answer|continue、
 // /api/item/<id>/status——任务页同名操作的后端端点）。独立观测：确认账本、批次账本、运行账本
 // 直接读文件核对，不用业务返回值互相印证。世界为 lite 内存卷（i_openBoard 装配，不触真实数据）。
@@ -18,21 +18,25 @@ const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 function f_confirmOf(f, itemId) {
   return JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/confirms.json`)).items[itemId];
 }
-function f_batchOf(f, batchId) {
-  return JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/refine/batches/${batchId}/batch.json`));
+// REQ-20261201-012：批次账本取消，loop 世界的终止标记是 runtime/refine/loop.json（无暂停概念）。
+function f_loopOf(f) {
+  try {
+    return JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/refine/loop.json`));
+  } catch {
+    return null; // 尚未落盘 = 没有人工终止
+  }
 }
 function f_runOf(f, runId) {
   return JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/refine/runs/${runId}/run.json`));
 }
-// 批次判定相关字段的快照（check 前后对比；lastActivityAt 等维护字段不计）
-function f_batchVerdict(batch) {
+// 核对只读性的快照（check 前后对比）：loop 终止标记与确认记录判定字段。
+function f_loopVerdict(f, itemId) {
+  const loop = f_loopOf(f);
+  const confirm = f_confirmOf(f, itemId);
   return {
-    status: batch.status,
-    pauseRequested: Boolean(batch.pauseRequested),
-    abortRequested: Boolean(batch.abortRequested),
-    aborted: Boolean(batch.aborted),
-    currentRunId: batch.currentRunId ?? null,
-    candidates: (batch.candidates || []).map((c) => c.id),
+    loopRaw: loop === null ? null : JSON.stringify(loop),
+    confirmState: confirm ? confirm.state : null,
+    confirmRound: confirm ? confirm.round : null,
   };
 }
 
@@ -48,12 +52,12 @@ test('挂起不阻止领取后续条目', async function test_挂起不阻止领
   const first = i_item(1, { status: 'accepted', description: '待补充' });
   const second = i_item(2, { status: 'accepted', description: '待补充' });
   const f = await i_openBoard(t, i_boardData({ items: [first, second] }));
-  await f_agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const run = await f_agent.json(['refine', 'next', '--by', 'clear-flag-repro']);
   assert.equal(run.itemId, first.id, '初始应领取第一条需求');
   await f_agent.call(['refine', 'hold', run.runId, '--reason', '需求歧义', '--question', '采用哪种方案？']);
   assert.equal(f_confirmOf(f, first.id).state, 'waiting', '挂起后确认记录应等待人工');
-  assert.equal(f_batchOf(f, run.batchId).pauseRequested, false, '挂起单条不应给批次打暂停标志');
+  assert.equal((f_loopOf(f) || { aborted: false }).aborted, false, '挂起单条不得终止本轮');
   const check = await f_agent.json(['refine', 'check']);
   assert.equal(check.nextAction, 'continue', '还有后续条目时核对应放行');
   const next = await f_agent.json(['refine', 'next', '--by', 'clear-flag-repro-b']);
@@ -76,7 +80,7 @@ test('挂起后核对放行且不改批次账本', async function test_挂起后
   const first = i_item(1, { status: 'accepted', description: '待补充' });
   const second = i_item(2, { status: 'accepted', description: '待补充' });
   const f = await i_openBoard(t, i_boardData({ items: [first, second] }));
-  const created = await f_agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const run = await f_agent.json(['refine', 'next', '--by', 'hold-repro']);
   assert.equal(run.itemId, first.id, '应先领取条目 A');
 
@@ -85,18 +89,16 @@ test('挂起后核对放行且不改批次账本', async function test_挂起后
   const declared = f_confirmOf(f, first.id);
   assert.equal(declared.kind, 'analyze', '声明后应落分析确认记录');
   assert.equal(declared.state, 'waiting', '声明后确认记录应为等待人工');
-  const batchOnHold = f_batchOf(f, run.batchId);
-  assert.equal(batchOnHold.pauseRequested, false, '声明挂起不应给批次打暂停标志');
-  assert.equal(batchOnHold.status, 'running', '声明挂起后批次应保持运行中');
+  assert.equal((f_loopOf(f) || { aborted: false }).aborted, false, '声明挂起不得终止本轮');
 
   // 预期 1：check 放行补派，提示不含整队挂起字样
-  const before = f_batchVerdict(f_batchOf(f, run.batchId));
-  const check = await f_agent.json(['refine', 'check', '--batch', created.batchId]);
+  const before = f_loopVerdict(f, first.id);
+  const check = await f_agent.json(['refine', 'check']);
   assert.equal(check.nextAction, 'continue', '挂起单条时核对应允许继续补派');
   assert.doesNotMatch(check.notice || '', /队列挂起|已暂停/, '核对提示不应再把整个队列描述为挂起或暂停');
 
-  // 核对前后账本一致。下面领取 B 会登记新的运行。
-  assert.deepEqual(f_batchVerdict(f_batchOf(f, run.batchId)), before, '核对前后批次判定字段应保持不变');
+  // 核对前后账本一致（只读）。下面领取 B 会登记新的运行。
+  assert.deepEqual(f_loopVerdict(f, first.id), before, '核对不得改写 loop 终止标记与确认记录');
 
   const next = await f_agent.json(['refine', 'next', '--by', 'hold-repro-b']);
   assert.equal(next.itemId, second.id, 'A 挂起后应继续领取 B');
@@ -114,7 +116,7 @@ test('挂起后取空时核对与领取同报待确认', async function test_挂
   // 输入：三条已接受未完善需求（三路领取占满并行上限）
   const items = [i_item(1, { status: 'accepted', description: '待补充' }), i_item(2, { status: 'accepted', description: '待补充' }), i_item(3, { status: 'accepted', description: '待补充' })];
   const f = await i_openBoard(t, i_boardData({ items }));
-  const created = await f_agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const runs = [];
   for (let i = 0; i < 3; i++) {
     runs.push(await f_agent.json(['refine', 'next', '--by', `slot-${i}`]));
@@ -125,7 +127,7 @@ test('挂起后取空时核对与领取同报待确认', async function test_挂
   await f_agent.call(['refine', 'hold', runs[2].runId, '--reason', '信息不足', '--question', '补充哪个字段？']);
 
   // 预期 1：check 停止派发并指名待确认条目
-  const check = await f_agent.json(['refine', 'check', '--batch', created.batchId]);
+  const check = await f_agent.json(['refine', 'check']);
   assert.equal(check.nextAction, 'stop', '没有可领条目时核对应停止');
   assert.match(check.notice, new RegExp(`^待人工确认分析：共 1 项（${items[2].id}）；信息不足；`), '核对提示应指名待确认条目数量、编号与原因');
 
@@ -149,7 +151,7 @@ test('取空后遗留挂起不误报处理完毕', async function test_取空后
   // 输入：单条已接受未完善需求（领取挂起后以 fail 登记，候选即取空）
   const target = i_item(1, { status: 'accepted', description: '待补充' });
   const f = await i_openBoard(t, i_boardData({ items: [target] }));
-  const created = await f_agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const run = await f_agent.json(['refine', 'next', '--by', 'drain-repro']);
   assert.equal(run.itemId, target.id, '应领取目标条目');
   await f_agent.call(['refine', 'hold', run.runId, '--reason', '需求歧义', '--question', '采用哪种方案？']);
@@ -157,17 +159,17 @@ test('取空后遗留挂起不误报处理完毕', async function test_取空后
   await f_agent.call(['refine', 'fail', run.runId, '--reason', '信息不足放弃']);
   assert.equal(f_runOf(f, run.runId).phase, 'failed', 'fail 回执应落失败终态');
   assert.equal(f_confirmOf(f, target.id).state, 'waiting', 'fail 登记不得闭环人工确认');
-  assert.equal(f_batchOf(f, created.batchId).status, 'running', '仍有待确认条目时收尾不得置已结束');
+  assert.equal((f_loopOf(f) || { aborted: false }).aborted, false, '仍有待确认条目时收尾不得终止本轮');
 
   // 预期 1：取空 + 待确认未闭环时 check 指名待确认条目，不给「处理完毕」误导
-  const before = f_batchVerdict(f_batchOf(f, created.batchId));
-  const check = await f_agent.json(['refine', 'check', '--batch', created.batchId]);
+  const before = f_loopVerdict(f, target.id);
+  const check = await f_agent.json(['refine', 'check']);
   assert.equal(check.nextAction, 'stop', '遗留待确认条目时核对不得放行');
   assert.match(check.notice, new RegExp(`^待人工确认分析：共 1 项（${target.id}）；需求歧义；`), '核对提示应指名待确认条目数量、编号与原因');
   assert.doesNotMatch(check.notice || '', /处理完毕/, '待确认未闭环不得提示本轮已处理完毕');
 
-  // 预期 2：核对不就地收尾批次（不置 finished、不改标志）
-  assert.deepEqual(f_batchVerdict(f_batchOf(f, created.batchId)), before, '核对前后批次判定字段应保持不变');
+  // 预期 2：核对只读（不改终止标记与确认记录）
+  assert.deepEqual(f_loopVerdict(f, target.id), before, '核对不得改写 loop 终止标记与确认记录');
 
   // 预期 3：next 与 check 同报
   const next = await f_agent.run(['refine', 'next', '--by', 'drain-repro-b']);
@@ -188,7 +190,7 @@ test('确认闭环后核对恢复且续跑携带答案', async function test_确
   const first = i_item(1, { status: 'accepted', description: '待补充' });
   const second = i_item(2, { status: 'accepted', description: '待补充' });
   const f = await i_openBoard(t, i_boardData({ items: [first, second] }));
-  const created = await f_agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const run = await f_agent.json(['refine', 'next', '--by', 'resume-repro']);
   await f_agent.call(['refine', 'hold', run.runId, '--reason', '需求歧义', '--question', '采用哪种方案？']);
   assert.equal(f_confirmOf(f, first.id).state, 'waiting', '声明后确认记录应为等待人工');
@@ -205,16 +207,15 @@ test('确认闭环后核对恢复且续跑携带答案', async function test_确
   const continued = await f.environment.http.request('POST', `/api/confirms/${first.id}/continue`, { version });
   assert.equal(continued.status, 200, `确认并继续应成功（回包：${JSON.stringify(continued.json)}）`);
 
-  // 预期 1：闭环事实落账——记录 confirmed、运行 interrupted、批次解除暂停且队首重排
+  // 预期 1：闭环事实落账——记录 confirmed、运行落交接形态 interrupted（loop 世界无批次候选/重试账本）
   assert.equal(f_confirmOf(f, first.id).state, 'confirmed', '确认后记录应离开 waiting');
-  assert.equal(f_runOf(f, run.runId).phase, 'interrupted', '声明运行应落 interrupted 留痕');
-  const batch = f_batchOf(f, created.batchId);
-  assert.equal(batch.pauseRequested, false, '确认闭环应解除队列暂停');
-  assert.equal((batch.candidates || [])[0].id, first.id, '确认续跑条目应重排队首');
-  assert.equal(batch.retryItems[first.id], run.runId, '确认续跑应标记重试领取');
+  const handoff = f_runOf(f, run.runId);
+  assert.equal(handoff.phase, 'interrupted', '声明运行应落 interrupted 留痕');
+  assert.match(String(handoff.reason), /人工确认分析/, '交接原因应注明人工已确认');
+  assert.equal((f_loopOf(f) || { aborted: false }).aborted, false, '确认续跑不得终止本轮');
 
   // 预期 2：check 复位——不再残留挂起提示
-  const check = await f_agent.json(['refine', 'check', '--batch', created.batchId]);
+  const check = await f_agent.json(['refine', 'check']);
   assert.equal(check.nextAction, 'continue', '闭环后核对应恢复可补派');
   assert.doesNotMatch(check.notice || '', /待人工确认分析/, '闭环后核对不得残留挂起提示');
 
@@ -225,40 +226,11 @@ test('确认闭环后核对恢复且续跑携带答案', async function test_确
 });
 
 /**
- * 场景：纯人工暂停（无挂起记录）——单一暂停文案，恢复后继续派发。
- * 输入：【文件】两条已接受未完善需求；【Agent】领取 A 后暂停批次，check 与 next；恢复后再 check、next。
- * 预期：暂停期 check 返回 stop 且 notice 为单一人工暂停文案（不含「待人工确认」），next 非零并
- * 提示暂停；恢复后 check 回 continue，next 领取 B——纯暂停语义零回归。
- * 单号：BUG-20261104-001（EXPECT-04，SC-05；现状即正确，回归保护）。
+ * 场景：（已随 REQ-20261201-012 淘汰，留此说明避免编号断档）原「纯人工暂停单一文案恢复后可领」：
+ * 分析侧「人工暂停后续领取」（refine pause / /api/refine/pause）随批次机制整体取消，loop 世界只有
+ * 终止本轮与逐条挂起，纯暂停态不存在。挂起时核对与领取的同报口径由上方用例覆盖。
+ * 单号：BUG-20261104-001（淘汰记录见 BUG-20261204-001 test-cases.md）。
  */
-test('纯人工暂停单一文案恢复后可领', async function test_纯人工暂停单一文案恢复后可领(t) {
-  // 输入：两条已接受未完善需求
-  const first = i_item(1, { status: 'accepted', description: '待补充' });
-  const second = i_item(2, { status: 'accepted', description: '待补充' });
-  const f = await i_openBoard(t, i_boardData({ items: [first, second] }));
-  await f_agent.json(['refine', 'create']);
-  const run = await f_agent.json(['refine', 'next', '--by', 'pause-repro']);
-  assert.equal(run.itemId, first.id, '应先领取条目 A');
-
-  // 输入：人工暂停（无挂起记录的纯暂停）
-  await f_agent.call(['refine', 'pause']);
-
-  // 预期 1：暂停期 check 为单一人工暂停文案，next 被拒并提示暂停
-  const check = await f_agent.json(['refine', 'check']);
-  assert.equal(check.nextAction, 'stop', '纯人工暂停时核对应停止派发');
-  assert.equal(check.notice, '已暂停后续领取（在途执行不受影响）', '纯暂停应保留单一人工暂停文案');
-  const paused = await f_agent.run(['refine', 'next', '--by', 'pause-repro-b']);
-  assert.notEqual(paused.code, 0, '人工暂停期间领取应被拒绝');
-  assert.match(paused.err, /已暂停后续领取/, '领取提示应说明队列已暂停');
-
-  // 预期 2：恢复后 check 回 continue，next 领取另一条候选
-  await f_agent.call(['refine', 'pause', '--off']);
-  const resumed = await f_agent.json(['refine', 'check']);
-  assert.equal(resumed.nextAction, 'continue', '恢复后核对应允许补派');
-  const next = await f_agent.json(['refine', 'next', '--by', 'pause-repro-b']);
-  assert.equal(next.itemId, second.id, '恢复后应领取另一条候选');
-});
-
 /**
  * 场景：挂起未闭环时人工终止批次——终止提示优先，不被挂起文案覆盖。
  * 输入：【文件】一条已接受未完善需求；【Agent】领取并 hold 后终止批次，再按批次号 check。
@@ -270,15 +242,15 @@ test('人工终止优先于挂起提示', async function test_人工终止优先
   // 输入：单条已接受未完善需求，领取挂起后人工终止
   const target = i_item(1, { status: 'accepted', description: '待补充' });
   const f = await i_openBoard(t, i_boardData({ items: [target] }));
-  const created = await f_agent.json(['refine', 'create']);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 refine create。
   const run = await f_agent.json(['refine', 'next', '--by', 'abort-repro']);
   await f_agent.call(['refine', 'hold', run.runId, '--reason', '需求歧义', '--question', '采用哪种方案？']);
   await f_agent.call(['refine', 'abort']);
 
-  // 预期：终止优先于挂起——终止文案不被挂起文案覆盖，批次保持终止态
-  const check = await f_agent.json(['refine', 'check', '--batch', created.batchId]);
-  assert.equal(check.nextAction, 'stop', '终止批次核对应停止派发');
+  // 预期：终止优先于挂起——终止文案不被挂起文案覆盖，本轮保持终止态
+  const check = await f_agent.json(['refine', 'check']);
+  assert.equal(check.nextAction, 'stop', '终止本轮核对应停止派发');
   assert.match(check.notice, /任务已人工终止/, '核对提示应为人工终止文案');
   assert.doesNotMatch(check.notice || '', /待人工确认分析/, '终止优先时不得改报挂起文案');
-  assert.equal(f_batchOf(f, created.batchId).aborted, true, '批次应保持人工终止终态');
+  assert.equal(f_loopOf(f).aborted, true, 'loop 终止标记应保持人工终止');
 });

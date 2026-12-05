@@ -329,10 +329,11 @@ test('SC-BUG-005-05 其它代码与导出面未变的入口脚本不进弹层', 
   assert.deepEqual(await f_listedCommits(testsTips.left), [tests], '测试弹层左栏应只列出有测试文件的提交');
 });
 
-/** 场景：待测试条目从基本信息点「代码检视」，再从摘要区点一次重新生成。
- * 输入：【界面】待确认泳道打开条目，点基本信息「代码检视」等生成结束；再点摘要区的「代码检视」。
- * 预期：详情页没有「代码检视」页签；两次生成完成后都留在基本信息，摘要区就地显示最新报告（生成时间、关键代码变更、测试用例覆盖率）。
- * 单号：BUG-20261202-005。 */
+/** 场景：待测试条目从基本信息点「代码检视」生成一次，再点一次重新生成。
+ * 输入：【界面】待确认泳道打开条目，点基本信息「代码检视」等生成结束；再点一次基本信息「代码检视」。
+ * 预期：详情页没有「代码检视」页签；摘要区不再重复提供「代码检视」按钮（BUG-20261202-033：
+ * 生成统一由基本信息按钮触发）；两次生成完成后都留在基本信息，摘要区就地显示最新报告（生成时间、关键代码变更、测试用例覆盖率）。
+ * 单号：BUG-20261202-005；预期 3 修订依据：BUG-20261202-033（摘要区去重复生成按钮已确认合入）。 */
 test('SC-BUG-005-06 去掉代码检视页签且生成后留在基本信息就地刷新', async function testNoReviewTabAndStayOnInfo(t) {
   // 输入：打开条目，读页签序列。
   const f = await f_claim(t);
@@ -359,11 +360,13 @@ test('SC-BUG-005-06 去掉代码检视页签且生成后留在基本信息就地
     '摘要区应包含关键代码变更与测试用例覆盖率两块',
   );
 
-  // 预期 3：从摘要区点「代码检视」重新生成，完成后仍留在基本信息并就地刷新。
-  const summaryButton = f.page.locator(`${f_SUMMARY} [data-summary-gen]`);
-  await summaryButton.click();
-  await expect(summaryButton, '重新生成结束后摘要区按钮应恢复可用').toBeEnabled({ timeout: 30_000 });
-  assert.match(await f.page.locator(i_drawerTab('info')).getAttribute('class'), /active/, '从摘要区重新生成后应留在基本信息');
+  // 预期 3（按 BUG-20261202-033 确认口径修订）：摘要区不再提供「代码检视」按钮——重新生成
+  // 统一从基本信息按钮触发；再次生成后仍留在基本信息，摘要区就地刷新最新报告。
+  assert.equal(await f.page.locator(`${f_SUMMARY} [data-summary-gen]`).count(), 0, '摘要区不得再重复提供「代码检视」按钮');
+  assert.equal(await f.page.locator('#drawer [data-summary-gen]').count(), 0, '整个详情里不得再有摘要区生成按钮');
+  await f.page.locator('#drawer [data-report-gen]').click();
+  await expect(f.page.locator('#drawer [data-report-gen]'), '重新生成结束后基本信息按钮应恢复可用').toBeEnabled({ timeout: 30_000 });
+  assert.match(await f.page.locator(i_drawerTab('info')).getAttribute('class'), /active/, '重新生成后应留在基本信息');
   await expect(f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).first(), '重新生成后摘要区应显示最新报告').toBeVisible({ timeout: 15_000 });
 });
 

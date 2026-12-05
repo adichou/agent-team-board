@@ -134,7 +134,7 @@ function f_world(t, { id = f_ID, status = 'accepted', childBug = false } = {}) {
 //（release 释放运行；done 交无红灯回执），再由人工驳回回待接受。parkFault 为真时释放运行的
 // 停放提交被 Git 拒绝，工作区里的改动保持未提交形态。返回 atb show --json 给出的工作区信息。
 async function f_rejectedWithWorktree(agent, id, { edit = null, finish = 'release', parkFault = false } = {}) {
-  await agent.call(['refine', 'create', '--json']);
+  // REQ-20261201-012：loop 世界领取即开新一轮，不再有 refine create。
   const run = await agent.json(['refine', 'next', '--by', 'r1', '--json']);
   const worktreePath = run.worktree?.path;
   if (edit) edit(worktreePath);

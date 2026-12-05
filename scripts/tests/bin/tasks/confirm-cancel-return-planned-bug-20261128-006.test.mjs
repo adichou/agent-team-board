@@ -1,6 +1,6 @@
 // BUG-20261128-006 「待人工确认提交」挂起在条目退回已计划后应当作废、不再卡住后续派发
-//（命令行黑盒：全部动作经 atb CLI 入口驱动——new / status / claim / batch create / batch check /
-// batch next / confirm list；账本以 runtime 数据文件直读为可观测面，不经进程内 import 直驱生产
+//（命令行黑盒：全部动作经 atb CLI 入口驱动——new / status / claim / loop check /
+// loop next / confirm list；REQ-20261201-012 后批次命令退役，loop 领取即开一轮；账本以 runtime 数据文件直读为可观测面，不经进程内 import 直驱生产
 // 内部接口）。装配在 litenvi 内存世界（REQ-20261130-004 迁入）：项目建在内存卷路径下（/mock/…），
 // lite-fs 与 lite-child_process 门面由 f_mkProject 逐例显式 t_mock，atb 经内存卷里 npm install -g
 // 装好的命令由虚拟子进程异步执行（零真实 OS 进程、零真实磁盘写入）；播种与直改账本同经 lite-fs
@@ -48,10 +48,6 @@ async function f_atb(p, args) {
 async function f_atbJson(p, args) {
   const r = await f_atb(p, [...args, '--json']);
   return JSON.parse(r.stdout.trim());
-}
-// 预期失败的 CLI 调用：返回完整结果供用例断言错误文案，不在此处断言
-async function f_atbFail(p, args) {
-  return f_atbRaw(p, args);
 }
 
 function f_readJson(file) {
@@ -198,14 +194,14 @@ test('SC-01 退回已计划作废提交挂起并保留失败现场', async funct
 
 /**
  * 场景：EXPECT-02 挂起条目被退回已计划后记录作废，队列照常派发与认领，退回的条目重新排队。
- * 输入：排队条目 B（最旧）与挂起条目 A（较新）；新建批次；人工把 A 退回已计划后执行 batch check、batch next、claim。
+ * 输入：排队条目 B（最旧）与挂起条目 A（较新）；新建批次；人工把 A 退回已计划后执行 loop check、loop next、claim。
  * 预期：退回前 check 为 continue（一条提交挂起只暂停它自己，不暂停队列）；退回后 A 的挂起记录作废，
- * batch next 按最旧优先领到 B，B 的运行未收尾时不会派出第二条；另一会话 claim B 成功进入开发中；
- * B 的执行交回执收尾后，再次 batch next 领到刚退回、重新排队的 A，且 A 可以被重新认领。
+ * loop next 按最旧优先领到 B，B 的运行未收尾时不会派出第二条；另一会话 claim B 成功进入开发中；
+ * B 的执行交回执收尾后，再次 loop next 领到刚退回、重新排队的 A，且 A 可以被重新认领。
  *（2026-11-29 修订：开发交回分析指出原输入把 A 设为最旧却断言先派 B，与 EXPECT-02「按最旧优先重新参与排队」
  * 冲突；现改为 B 最旧、A 较新，并追加「A 重新入队可被领出」的断言。
  * 2026-11-29 第二次修订：批次同一时间只有一个执行，B 的运行没交回执前不会再派下一条（EXPECT-02 异常流程
- * 的既有护栏）；因此 claim B 之后先交 blocked 回执收尾，再领 A。修订前第二次 batch next 被「当前执行未收尾」拒绝，
+ * 的既有护栏）；因此 claim B 之后先交 blocked 回执收尾，再领 A。修订前第二次 batch next 被「当前执行未收尾」拒绝（loop 世界同语义：在途未收尾时不派新项），
  * 后半段断言没有执行到。
  * 2026-11-29 第三次修订：REQ-20261129-001 定稿「待人工确认提交」只暂停该条目、不暂停批次（人工确认以该单为准）。
  * 原基线「退回前批次停在 A 的队列挂起」描述的是被取消的项目级挂起，改为断言退回前队列为 continue，
@@ -217,9 +213,8 @@ test('SC-02 退回已计划后本条挂起作废且队列照常派发与认领',
   try {
     const b = await f_mkPlannedItem(p, '排队条目', { backMs: 2000 });
     const a = await f_mkSuspendedItem(p, '挂起后撤单', { backMs: 1000 });
-    await f_atbJson(p, ['batch', 'create']);
     // 基线：退回前队列不因 A 的提交挂起而暂停（REQ-20261129-001：一条挂起只暂停它自己）
-    const before = await f_atbJson(p, ['batch', 'check']);
+    const before = await f_atbJson(p, ['loop', 'check']);
     assert.ok(!f_queueStoppedByConfirm(before), `A 挂起期间批次不应报队列挂起：${JSON.stringify(before)}`);
     assert.equal(before.nextAction, 'continue', `A 挂起期间队列应照常可派发：${JSON.stringify(before)}`);
 
@@ -228,33 +223,35 @@ test('SC-02 退回已计划后本条挂起作废且队列照常派发与认领',
 
     // 预期 1：A 的挂起记录随退回作废，核对不报队列挂起
     assert.equal(f_confirmOf(p, a).state, 'cancelled', `退回后 A 的确认记录应作废：${JSON.stringify(f_confirmOf(p, a))}`);
-    const after = await f_atbJson(p, ['batch', 'check']);
+    const after = await f_atbJson(p, ['loop', 'check']);
     assert.ok(!f_queueStoppedByConfirm(after), `退回后批次不应报队列挂起：${JSON.stringify(after)}`);
     assert.equal(after.nextAction, 'continue', `退回后队列里有已计划的 A、B，应可派发：${JSON.stringify(after)}`);
     // 预期 2：按最旧优先先领出排队条目 B
-    const next = await f_atbJson(p, ['batch', 'next', '--by', 'worker-b']);
+    const next = await f_atbJson(p, ['loop', 'next', '--by', 'worker-b']);
     assert.equal(next.itemId, b, `应按最旧优先派发排队条目 ${b}：${JSON.stringify(next)}`);
     await f_atb(p, ['claim', b, '--by', 'worker-b']);
     assert.equal(f_readJson(path.join(p.dataDir, 'runtime', 'status', `${b}.json`)).status, 'in-progress', '认领后 B 应进入开发中');
-    // 护栏（EXPECT-02 异常流程，不单独登记）：B 的执行未收尾时，批次不再派下一条
-    const tooEarly = await f_atbFail(p, ['batch', 'next', '--by', 'worker-c']);
-    assert.notEqual(tooEarly.status, 0, 'B 的执行未收尾时不应派出第二条');
-    assert.match(`${tooEarly.stdout}${tooEarly.stderr}`, /当前执行未收尾/, `拒绝原因应是执行未收尾：${tooEarly.stdout}${tooEarly.stderr}`);
+    // 护栏（EXPECT-02 异常流程，不单独登记）：B 的执行未收尾时不再派下一条
+    //（REQ-20261201-012：busy 是预期调度态，loop next 退出码 0 并给 stop:busy 与提示）
+    const tooEarly = await f_atbJson(p, ['loop', 'next', '--by', 'worker-c']);
+    assert.equal(tooEarly.stop, 'busy', `B 的执行未收尾时不应派出第二条：${JSON.stringify(tooEarly)}`);
+    assert.equal(tooEarly.itemId, undefined, '未收尾时不得领出新条目');
+    assert.match(String(tooEarly.notice), /当前执行未收尾/, `提示应是执行未收尾：${JSON.stringify(tooEarly)}`);
     assert.equal(f_readJson(path.join(p.dataDir, 'runtime', 'status', `${a}.json`)).status, 'planned', '被拒绝的派发不应改动 A');
     // 收尾 B 的执行：交 blocked 回执（safeToContinue，沿用既有口径），批次恢复可派发
     await f_atb(p, ['run', 'receipt', next.runId, '--result', 'blocked', '--reason', 'B 的执行收尾（用例装配步骤）']);
-    const settled = await f_atbJson(p, ['batch', 'check']);
+    const settled = await f_atbJson(p, ['loop', 'check']);
     assert.equal(settled.nextAction, 'continue', `B 收尾后批次应恢复为可派发：${JSON.stringify(settled)}`);
     assert.ok(!f_queueStoppedByConfirm(settled), `B 收尾后核对不应回到队列挂起：${JSON.stringify(settled)}`);
     // 预期 3：刚退回的 A 已重新排队（仍为已计划），下一次按最旧优先被领出
     const aState = f_readJson(path.join(p.dataDir, 'runtime', 'status', `${a}.json`));
     assert.equal(aState.status, 'planned', `领出 B 后 A 应仍在队列中：${aState.status}`);
-    const again = await f_atbJson(p, ['batch', 'next', '--by', 'worker-c']);
+    const again = await f_atbJson(p, ['loop', 'next', '--by', 'worker-c']);
     assert.equal(again.itemId, a, `重新排队的 A 应在下一次被领出：${JSON.stringify(again)}`);
     await f_atb(p, ['claim', a, '--by', 'worker-c']);
     assert.equal(f_readJson(path.join(p.dataDir, 'runtime', 'status', `${a}.json`)).status, 'in-progress', '重新认领 A 应成功进入开发中');
     // 预期 4：A、B 均领出后再核对，队列取空提示不再是挂起提示
-    const tail = await f_atbJson(p, ['batch', 'check']);
+    const tail = await f_atbJson(p, ['loop', 'check']);
     assert.ok(!f_queueStoppedByConfirm(tail), `领出 B 后核对不应回到队列挂起：${JSON.stringify(tail)}`);
   } finally {
     f_cleanup(p);
@@ -283,14 +280,13 @@ test('SC-03 作废只作用于被退回条目其他挂起不阻塞队列', async
     f_markInProgress(p, c, 'worker-c');
     f_seedCommitConfirm(p, a, { legacyOccupancy: false });
     f_seedCommitConfirm(p, c, { batchId: 'batch-20261128-130000-0002', legacyOccupancy: false });
-    await f_atbJson(p, ['batch', 'create']);
     // 基线：退回前队列不因 A、C 的提交挂起而暂停
-    const before = await f_atbJson(p, ['batch', 'check']);
+    const before = await f_atbJson(p, ['loop', 'check']);
     assert.ok(!f_queueStoppedByConfirm(before), `A、C 挂起期间批次不应报队列挂起：${JSON.stringify(before)}`);
     await f_atb(p, ['status', a, 'planned', '--by', f_HUMAN]);
 
     // 预期 1：核对为 continue——C 的挂起只暂停 C 自己
-    const check = await f_atbJson(p, ['batch', 'check']);
+    const check = await f_atbJson(p, ['loop', 'check']);
     assert.ok(!f_queueStoppedByConfirm(check), `C 仍在等待确认，队列也不应挂起：${JSON.stringify(check)}`);
     assert.equal(check.nextAction, 'continue', `队列里有已计划的 A、D，应可派发：${JSON.stringify(check)}`);
     // 预期 2：A 的记录作废；C 的确认记录保持 waiting（隔离：作废只作用于被退回的条目）

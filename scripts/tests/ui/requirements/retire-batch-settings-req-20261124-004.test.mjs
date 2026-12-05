@@ -158,8 +158,9 @@ test('SC-02 条目策略接口按未知接口返回', async function testItemPol
 
 /**
  * 场景：全新项目初始化派发目录时不再新建 policies.json。
- * 输入：【文件】一条已计划条目，派发目录尚不存在；【命令】atb batch create。
- * 预期：批次创建成功，计数器文件与执行规范照常生成，policies.json 不存在，输出不含「受依赖阻塞」。
+ * 输入：【文件】一条已计划条目，派发目录尚不存在；【命令】atb loop check（REQ-20261201-012：
+ * batch create 随批次机制取消，派发目录初始化入口为 loop check）。
+ * 预期：核对成功，计数器文件与执行规范照常生成，policies.json 不存在，输出不含「受依赖阻塞」。
  * 单号：REQ-20261124-004（SPEC-03-1）。
  */
 test('SC-03 派发目录初始化不再新建策略文件', async function testDispatchInitNoLongerCreatesPolicies(t) {
@@ -169,23 +170,24 @@ test('SC-03 派发目录初始化不再新建策略文件', async function testD
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   assert.equal(f.environment.fs.exists(f_DISPATCH_DIR), false, '基线：操作前派发目录不存在');
 
-  // 输入：经真实 CLI 创建批次
-  const created = await agent.run(['batch', 'create']);
+  // 输入：经真实 CLI 核对（触发派发目录初始化）
+  const checked = await agent.run(['loop', 'check']);
 
-  // 预期 1：批次创建成功
-  assert.equal(created.code, 0, `创建批次应成功，实际输出：${created.out} ${created.err}`);
+  // 预期 1：核对成功
+  assert.equal(checked.code, 0, `loop check 应成功，实际输出：${checked.out} ${checked.err}`);
   // 预期 2：派发目录里仍有计数器文件与执行规范，但没有策略文件
   assert.equal(f.environment.fs.exists(`${f_DISPATCH_DIR}/settings.json`), true, '计数器文件应照常生成');
   assert.equal(f.environment.fs.exists(`${f_DISPATCH_DIR}/worker-spec.md`), true, '执行规范应照常生成');
   assert.equal(f.environment.fs.exists(f_POLICIES_PATH), false, '初始化派发目录不应再新建 policies.json');
   // 预期 3：输出不再提「受依赖阻塞」
-  assert.doesNotMatch(created.out, /受依赖阻塞/, `创建输出不应再提受依赖阻塞，实际输出：${created.out}`);
+  assert.doesNotMatch(checked.out, /受依赖阻塞/, `核对输出不应再提受依赖阻塞，实际输出：${checked.out}`);
 });
 
 /**
  * 场景：存量项目里旧的 policies.json 在派发目录初始化时被清理。
- * 输入：【文件】一条已计划条目，策略文件里给它配了未完成的前置条目；【命令】atb batch create。
- * 预期：批次创建成功，候选数仍为 1（不被依赖排除），旧策略文件被删除，输出不含「受依赖阻塞」。
+ * 输入：【文件】一条已计划条目，策略文件里给它配了未完成的前置条目；【命令】atb loop check
+ *（REQ-20261201-012：batch create 随批次机制取消，派发目录初始化入口为 loop check）。
+ * 预期：条目仍计入待处理（不被依赖排除），旧策略文件被删除，核对结果不含「受依赖阻塞」。
  * 单号：REQ-20261124-004（SPEC-03-2）。
  */
 test('SC-04 旧策略文件在初始化时被删除', async function testLegacyPoliciesFileRemovedOnInit(t) {
@@ -198,15 +200,15 @@ test('SC-04 旧策略文件在初始化时被删除', async function testLegacyP
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   assert.equal(f.environment.fs.exists(f_POLICIES_PATH), true, '基线：操作前旧策略文件存在');
 
-  // 输入：经真实 CLI 创建批次（触发派发目录初始化）
-  const created = await agent.json(['batch', 'create']);
+  // 输入：经真实 CLI 核对（触发派发目录初始化）
+  const checked = await agent.json(['loop', 'check']);
 
-  // 预期 1：条目进入候选，不再被依赖排除
-  assert.equal(created.counts.candidates, 1, `已计划条目应进入候选，实际：${JSON.stringify(created.counts)}`);
+  // 预期 1：条目计入待处理，不再被依赖排除
+  assert.equal(checked.counts.remaining, 1, `已计划条目应计入待处理，实际：${JSON.stringify(checked.counts)}`);
   // 预期 2：旧策略文件被删除
   assert.equal(f.environment.fs.exists(f_POLICIES_PATH), false, '初始化后旧 policies.json 应被删除');
-  // 预期 3：结果里不再有受阻计数
-  assert.equal('blocked' in created.counts, false, `创建结果不应再带受阻计数，实际：${JSON.stringify(created.counts)}`);
+  // 预期 3：结果里不再有「依赖受阻」表述
+  assert.equal(/依赖受阻|受依赖阻塞/.test(JSON.stringify(checked)), false, `核对结果不应再含依赖受阻，实际：${JSON.stringify(checked)}`);
 });
 
 /**

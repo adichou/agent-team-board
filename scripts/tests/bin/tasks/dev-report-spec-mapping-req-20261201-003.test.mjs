@@ -358,10 +358,9 @@ test('SC-06 批量开发的上报与回执都核对规格映射', async function
   // 输入：SPEC-01，批量开发领取并以批次属主身份认领条目，用例文档只映射了 SPEC-01 就上报。
   // 批量领取后实施互斥锁归批次属主 dev-batch，认领要用同一个属主，否则被互斥拦下（REQ-20260906-002）。
   const { agent, git } = f_world(t);
-  const created = await agent.run(['batch', 'create', '--json']);
-  assert.equal(created.code, 0, `创建开发批次应成功：${created.err}`);
-  const next = await agent.run(['batch', 'next', '--by', 'dev-batch', '--json']);
-  assert.equal(next.code, 0, `批量领取应成功：${next.err}`);
+  // REQ-20261201-012：loop 世界领取即开一轮，不再有 batch create。
+  const next = await agent.run(['loop', 'next', '--by', 'dev-batch', '--json']);
+  assert.equal(next.code, 0, `loop 领取应成功：${next.err}`);
   const run = JSON.parse(next.out);
   assert.equal(run.itemId, f_ID, '批量领取应拿到样例条目');
   const worktreePath = await f_claim(agent, 'dev-batch');
@@ -472,16 +471,14 @@ test('SC-08 试运行列出映射问题且不产生任何副作用', async funct
 test('SC-09 开发指引说明上报会核对规格映射', async function testDevGuidanceDescribesReportMappingCheck(t) {
   // 输入：SPEC-07，读取真实 batch create 的提示词、batch next 返回的执行规范文件与 litenvi-dev 技能。
   const { agent } = f_world(t);
-  const created = await agent.run(['batch', 'create', '--json']);
-  assert.equal(created.code, 0, `创建开发批次应成功：${created.err}`);
-  const next = await agent.run(['batch', 'next', '--by', 'dev-guidance', '--json']);
-  assert.equal(next.code, 0, `批量领取应成功：${next.err}`);
-  const prompt = JSON.parse(created.out).prompt;
-  const spec = fs.readFileSync(JSON.parse(next.out).workerSpec, 'utf8');
+  // REQ-20261201-012：调度提示词入口为 atb loop prompt（映射合同在提示词的 litenvi 指引里）。
+  const promptResult = await agent.run(['loop', 'prompt', '--json']);
+  assert.equal(promptResult.code, 0, `读取开发调度提示词应成功：${promptResult.err}`);
+  const prompt = JSON.parse(promptResult.out).prompt;
   const skill = fs.readFileSync(path.join(f_REPOSITORY, 'skills/litenvi-dev/SKILL.md'), 'utf8');
 
-  // 预期：三处真正交付给开发执行者的文字都说明上报核对规格映射及补齐重报的办法。
-  for (const [name, text] of [['主调度提示词', prompt], ['开发执行规范', spec], ['litenvi-dev 技能', skill]]) {
+  // 预期：真正交付给开发执行者的文字都说明上报核对规格映射及补齐重报的办法。
+  for (const [name, text] of [['开发调度提示词', prompt], ['litenvi-dev 技能', skill]]) {
     assert.match(text, /上报[\s\S]{0,80}规格映射/, `${name}应说明开发上报会核对规格映射`);
     assert.match(text, /补齐[\s\S]{0,60}重新上报/, `${name}应说明补齐后重新上报`);
     assert.match(text, /(新增|修改)[\s\S]{0,30}README[\s\S]{0,20}规格|README[\s\S]{0,20}规格[\s\S]{0,40}(新增|修改)/, `${name}应说明开发阶段新增或修改 README 规格同样要有用例对应`);

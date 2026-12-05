@@ -1,16 +1,19 @@
 // 批量开发提示词不再要求 Agent 自报覆盖率（BUG-20261129-006）浏览器功能用例：真实页面与生产前后端，
-// 环境边界使用 litenvi-node（lite 链）。三处提示经真实入口生成后直接读生成结果：手动批次的执行规范快照、
-// 自动派发给执行者的提示词文件、受阻记录的续接提示词。
+// 环境边界使用 litenvi-node（lite 链）。两处提示经真实入口生成后直接读生成结果：手动轮的主调度提示词
+// 与执行规范快照、自动派发给执行者的提示词文件（受阻续接提示词场景随 REQ-20261201-012 端点取消而淘汰）。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_BOARD_ROOT, i_REGISTRY_FILE, i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_PROJECT_ROOT, i_REGISTRY_FILE, i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import {
   i_installDispatchHook, i_newDispatchRoot, i_runsRootOf,
   i_seedLedgerItem, i_seedDispatchSettings, i_defineWorker, i_releaseHangs,
 } from '../../lib/dispatch-world.mjs';
 
 i_installDispatchHook();
+
+const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 
 // 调度节奏加速：沿用 dispatch-scheduling.test.mjs 的环境旋钮（只压缩等待，行为语义不变）
 const f_originalTick = process.env.ATB_TICK_MS;
@@ -58,8 +61,9 @@ const f_statusApi = async (f, root) => (await f.environment.http.request('GET', 
 // 私有：提示词里仍应保留的上报命令骨架（不带覆盖率）。
 const f_reportCommandOf = (prompt, itemId) => prompt.split('\n').filter(line => line.includes(`report ${itemId}`)).join('\n');
 
-/** 场景：从任务页启动手动开发批次，系统生成主调度提示词并把执行规范快照进项目数据目录。
- * 输入：【文件】一条已计划需求；【界面】AI 开发模式点「启动任务」。
+/** 场景：从任务页启动手动开发轮（REQ-20261201-012：领取即开新一轮），系统生成主调度提示词并
+ * 把执行规范快照进项目数据目录。
+ * 输入：【文件】一条已计划需求；【界面】AI 开发模式点「启动」，Agent 领取进入运行态。
  * 预期：主调度提示词与执行规范快照里都搜不到 --coverage；执行规范的上报步骤仍保留 --summary 与 --run。
  * 单号：BUG-20261129-006。 */
 test('SC-06 手动批次的主调度提示词与执行规范不再出现 --coverage', async function testManualBatchPromptAndSpecOmitCoverageFlag(t) {
@@ -69,10 +73,15 @@ test('SC-06 手动批次的主调度提示词与执行规范不再出现 --cover
     await environment.git.i_run(['commit', '--allow-empty', '-m', 'chore: 初始提交']);
     await environment.git.i_run(['branch', 'dev']);
   } }));
-  // 输入：启动开发任务
+  // 输入：启动开发轮并由 Agent 领取进入运行态（REQ-20261201-012：无暂停控件，运行态由领取后点亮）
   await expect(f.page.locator('#devStart'), '启动按钮应可用').toBeEnabled();
+  const created = f.page.waitForResponse((r) => r.url().includes('/api/batch/create') && r.request().method() === 'POST');
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchPause'), '启动后应可暂停').toBeVisible();
+  assert.equal((await created).status(), 200, '启动应开出 loop');
+  const run = await f_agent.json(['loop', 'next', '--by', 'coverage-worker']);
+  assert.equal(run.itemId, a.id, '装配：应领到已计划条目');
+  await f.page.reload();
+  await expect(f.page.locator('#batchDrawer .task-subtabs .task-pane-tab').first(), '领取后运行态二级页签应出现').toBeVisible({ timeout: 15_000 });
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="develop"]').click();
   // 预期 1：主调度提示词仍引用执行规范，但不出现 --coverage
   const prompt = await f.page.locator('#batchPrompt').innerText();
@@ -121,27 +130,9 @@ test('SC-07 自动派发的执行者提示词不再要求填写覆盖率', async
   }
 });
 
-/** 场景：某次执行以受阻结束后，人工在任务记录里点「重新执行」，系统生成沿用原身份的续接提示词。
- * 输入：【文件】结束的批次、原代理持有的 in-progress 条目、一条 blocked 运行记录；【接口】POST /api/batch/continue。
- * 预期：续接成功；提示词的上报步骤不含 --coverage，仍带 --summary；提示词沿用原认领身份。
- * 单号：BUG-20261129-006。 */
-test('SC-08 受阻续接提示词不再要求填写覆盖率', async function testContinuePromptOmitsCoverageFlag(t) {
-  const a = i_item(1, { status: 'in-progress', owner: '原代理' });
-  const batchId = 'batch-20261129-006', runId = 'run-continue-006';
-  const f = await i_openBoard(t, i_boardData({ git: false, items: [a], seed(fs) {
-    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/batches/${batchId}/batch.json`, JSON.stringify({ version: 1, batchId, projectRoot: '/mock/project', status: 'finished', mode: 'zcode', candidates: [a.id], retryItems: {}, currentRunId: null, createdAt: '2026-11-29T04:00:00Z' }));
-    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/${runId}/run.json`, JSON.stringify({ version: 1, runId, itemId: a.id, batchId, owner: '原代理', phase: 'blocked', result: 'blocked', createdAt: '2026-11-29T04:00:00Z' }));
-  } }));
-  // 输入：请求续接该受阻运行
-  const response = await f.environment.http.request('POST', '/api/batch/continue', { runId });
-  // 预期 1：续接成功并沿用原身份
-  assert.equal(response.status, 200, `续接应成功：${JSON.stringify(response.json)}`);
-  assert.equal(response.json.ok, true, `续接应返回 ok：${JSON.stringify(response.json)}`);
-  const prompt = String(response.json.prompt);
-  assert.match(prompt, /原认领身份.*原代理/, '续接应沿用原身份');
-  // 预期 2：上报步骤保留 --summary，不含 --coverage
-  const command = f_reportCommandOf(prompt, a.id);
-  assert.ok(command, `续接提示词应含上报步骤：${prompt}`);
-  assert.match(command, /--summary/, '上报步骤应保留 --summary');
-  assert.ok(!prompt.includes('--coverage'), `续接提示词不应再出现 --coverage：${command}`);
-});
+/** 场景：（已随 REQ-20261201-012 淘汰，留此说明避免编号断档）原「受阻续接提示词不再要求填写
+ * 覆盖率」：续接入口是批次时代的 POST /api/batch/continue（沿用原认领身份生成续接提示词），
+ * 该端点与「记录区重新执行」随批次机制整体取消。loop 世界受阻条目经人工复工回到实时队列后
+ * 重新领取——重新领取用的调度提示词同样不含 --coverage、上报步骤保留 --summary / --run，
+ * 由 SC-06（主调度提示词 + 执行规范）与 SC-07（派发执行者提示词）承接。
+ * 单号：BUG-20261129-006（淘汰记录见 BUG-20261204-001 test-cases.md）。 */

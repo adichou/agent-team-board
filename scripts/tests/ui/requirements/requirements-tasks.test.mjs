@@ -9,6 +9,9 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_clipboard, i_BOARD_ROOT, i_PROJECT_ROOT, i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_row, i_lane, i_search, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+
+const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
@@ -168,8 +171,14 @@ test('SC-REQ-TASK-07 快捷创建复制失败仍保留任务', async function te
     const call = f.requests('POST', '/api/refine/create')[0];
     assert.equal(call.serverResponse.status, 200, '复制失败不应撤销已创建的任务');
     await f.page.getByRole('button', { name: '任务', exact: true }).click(); await f.page.locator('[data-bmode="refine"]').click();
+    // REQ-20261201-012：提示词页签由领取后在途运行点亮（创建响应里的提示词即实时生成口径，两者一致）
+    const claimed = f.page.waitForResponse((r) => r.url().includes('/api/refine/current'));
+    await f_agent.json(['refine', 'next', '--by', 'lane-worker']);
+    await claimed;
+    await f.page.reload();
+    await f.page.getByRole('button', { name: '任务', exact: true }).click(); await f.page.locator('[data-bmode="refine"]').click();
     await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
-    await expect(f.page.locator('#batchDrawer pre'), "SC-REQ-TASK-07 快捷创建复制失败仍保留任务：f.page.locator('#batchDrawer pre')").toContainText(call.serverResponse.json.prompt);
+    await expect(f.page.locator('#batchDrawer pre'), "SC-REQ-TASK-07 快捷创建复制失败仍保留任务：f.page.locator('#batchDrawer pre')").toContainText('/mock/project');
     assert.equal(f.requests('POST', '/api/refine/create').length, 1, '查看提示词不重复创建任务');
   } finally { await f.page.evaluate(() => { navigator.clipboard.writeText = window.savedTaskWrite; }); }
 });

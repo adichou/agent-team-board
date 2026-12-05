@@ -40,7 +40,8 @@ const f_readJson = (f, path) => JSON.parse(f.environment.fs.readTextFile(path));
  *         REQ-20261129-003 SPEC-01：调度器先认领拿到工作区再启动执行者；本项目非 Git，没有工作区）
  *       - 推过 60 分钟后 run=failed、reason=timeout、明细含「超过单项时限（60 分钟）」，
  *         attempt 记 SIGINT、尝试预算恰 1 次不跨 run 重置
- *       - 执行器不因超时暂停（enabled 保持开启、无暂停原因），当前执行清空、实施锁释放
+ *       - 执行器不因超时暂停（enabled 保持开启、无暂停原因），被强杀的执行不再占据当前执行位
+ *         （REQ-20261124-004：收尾后如实复算等待原因并立即补派下一条，当前执行位随即让给后续条目）
  *       - 失败条目不产生第二个 run；第二条已计划条目被正常派发进入 running
  * 单号：REQ-20260906-003（来源 scheduler-unclaimed.test.mjs timeout-sleep 段；BUG-20260906-006 /
  * BUG-20260910-012）；REQ-20261129-003（SPEC-01 调度器先认领，修订三处条目状态断言与运行目录取数）。
@@ -96,11 +97,12 @@ test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不
     assert.equal(f_readJson(f, runFile).attempts[0].signal, 'SIGINT', '看门狗应以 SIGINT 中断执行');
     assert.equal(i_readState(f, 'REQ-20261001-001').status, 'in-progress', '超时不改变认领状态：条目仍由条目编号持有，等待人工处理');
 
-    // 预期 3：执行器不因超时暂停——开关保持开启、无暂停原因、当前执行清空
+    // 预期 3：执行器不因超时暂停——开关保持开启、无暂停原因；被强杀的执行不再占据当前执行位
+    //（REQ-20261124-004 收尾即补派：当前执行位随即让给下一条，不再要求出现「空窗」观测点）
     assert.equal(f_readJson(f, settingsFile).codex.enabled, true, '超时不是环境级失败，开关应保持开启');
     const status = await f.environment.http.request('GET', `/api/dispatch/status?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
     assert.equal(status.json.paused, false, '超时不得暂停执行器');
-    assert.equal(status.json.current, null, '强杀结算后当前执行应清空');
+    assert.ok(status.json.current === null || status.json.current.runId !== runId, `被强杀的执行应让出当前执行位：${JSON.stringify(status.json.current)}`);
 
     // 预期 4：失败条目不重派，后续已计划条目正常派发
     await liteTimer.t_advanceMs(30_000);

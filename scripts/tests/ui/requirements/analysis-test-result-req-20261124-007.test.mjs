@@ -100,8 +100,8 @@ async function f_openFixture(t, { litenvi = true } = {}) {
 }
 
 // 私有：以 Agent 真实领取并填写文档，样本文件的引用可以逐轮变化。
+// REQ-20261201-012：批次创建入口取消——AI 分析是实时 loop，直接 refine next 领取即开新一轮。
 async function f_prepareRound(item, count) {
-  await f_AGENT.json(['refine', 'create']);
   const round = await f_AGENT.json(['refine', 'next', '--by', 'test-worker']);
   const directory = i_itemDirectory(item, f_ROOT);
   fs.appendFileSync(`${directory}/README.md`, `\n完善记录 ${round.runId}\n`);

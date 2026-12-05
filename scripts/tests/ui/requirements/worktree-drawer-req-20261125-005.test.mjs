@@ -1,6 +1,6 @@
 // REQ-20261125-005 详情抽屉的「切换到工作区 / 切回看板目录」、卡片标注与基本信息里的工作区路径
 // （SPEC-09、SPEC-10）。看板服务经 i_openBoard 启动真实 atb serve 并导航首页；认领、批量回执经模拟
-// Agent 走真实 CLI，页面只读不造状态；工作区路径取自 atb show --json（或 batch next 的返回）。
+// Agent 走真实 CLI，页面只读不造状态；工作区路径取自 atb show --json（或 loop next 的返回）。
 // 页面定位沿用 README「界面设计」末尾列出的 data-* 标记。需要观察自动刷新的用例挂起页面周期定时，
 // 用 i_tickIntervals() 手动推进，避免真实轮询抢先改变现场。
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ import { i_SEL, i_lane, i_openItem, i_drawerTab } from '../../lib/req-selectors.
 const f_mockAgent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 const f_OWNER = 'wt-dev';
 const f_WORKTREE_HINT = '认领后 atb show --json 应给出工作区路径（REQ-20261125-005 SPEC-01）';
-const f_NEXT_HINT = 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）';
+const f_NEXT_HINT = 'atb loop next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）';
 
 // 私有：条目目录里某份文档在给定根目录（看板目录或工作区）下的路径。
 const f_itemDoc = (root, id, name) => path.join(root, 'agent-team-board', 'data', 'requirements', id, name);
@@ -409,9 +409,8 @@ test('SC-37 卡片按工作区状态标注「已停放」「合回失败」，�
   const d = i_item(4, { status: 'planned' });
   const f = await i_openReqBoard(t, i_boardData({ items: [b, c, d] }));
   // 输入：乙走批量开发，受阻停放
-  await f_mockAgent.call(['batch', 'create', '--json']);
-  const runB = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
-  assert.equal(runB.itemId, b.id, '批量领取应先领到最早创建的乙');
+  const runB = await f_mockAgent.json(['loop', 'next', '--by', f_OWNER]);
+  assert.equal(runB.itemId, b.id, 'loop 领取应先领到最早创建的乙');
   assert.equal(typeof runB.worktree?.path, 'string', f_NEXT_HINT);
   await f_mockAgent.call(['claim', b.id, '--by', f_OWNER]);
   liteFs.mkdirSync(path.join(runB.worktree.path, 'src'), { recursive: true });

@@ -43,7 +43,7 @@ async function f_openSubmittedWithWorktree(t, { settle = null, extraItems = [] }
       filesystem.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'fixture', devDependencies: { 'litenvi-node': '0.1.0' } }));
     },
   }));
-  await f_agent.call(['refine', 'create', '--json']);
+  // REQ-20261201-012：refine create 随批次机制取消——领取即开新一轮，refine next 直接领取
   const run = await f_agent.json(['refine', 'next', '--by', 'r1', '--json']);
   await f_agent.call(['refine', 'release', run.runId, '--reason', '换人重做']);
   await f_agent.call(['status', a.id, 'submitted']);
