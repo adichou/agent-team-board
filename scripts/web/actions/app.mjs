@@ -1820,7 +1820,9 @@ function f_createAppActions(components) {
   function boardRenderSignature(items) {
     const commitParts = [state.commitStatus.error || '', items.filter((it) => it.status === 'done')
         .map((it) => [it.id, (state.commitStatus.map[it.id]?.commits || []).join(',')])];
-    const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : ''])]);
+    // REQ-20261204-008：AI 测试状态徽标（testing / tested）随轮询更新——testState 进列表签名，
+    // 领取 / 合回后卡片徽标在下一拍重绘（徽标是纯展示派生，不改动其他签名口径）。
+    const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : '', it.testState || ''])]);
     return sig;
   }
   function i_apiUrl(pathname, project = state.project) {

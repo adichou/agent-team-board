@@ -4641,6 +4641,9 @@ dl.bld-beta-facts dd { margin: 0; }
 /* REQ-20261125-005 独立工作区：卡片标注、提示条、工作区路径与文档错误态（沿用既有 flag / notice 变量） */
 .wt-flag { cursor: pointer; }
 .flag.info-flag { background: var(--info-bg, rgba(59, 130, 246, 0.14)); color: var(--info-fg, #1d4ed8); border: 1px solid var(--info-border, rgba(59, 130, 246, 0.35)); }
+/* REQ-20261204-008 AI 测试「已测试」完成绿胶囊：复用既有 ok 变量（写法参照 .mkt-review-flag.ok），
+   边框随 currentColor 取完成绿，深浅色随系统。 */
+.flag.ok-flag { background: var(--ok-bg); color: var(--ok-text); }
 .wt-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 12px 0; }
 .wt-notice .wt-path { user-select: text; }
 .wt-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; user-select: text; }

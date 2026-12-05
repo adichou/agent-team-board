@@ -1379,3 +1379,35 @@ export function i_listTestLoopRuns(dataDir, { offset = 0, limit = 20 } = {}) {
   }));
   return { total: runs.length, records };
 }
+
+// ---------- 看板展示状态（REQ-20261204-008） ----------
+
+// 私有：单条目的 AI 测试展示状态（null = 无标记）：最新运行在途（reserved）、或已核验
+// 但合回未完成（done 且 merge.status 不是 committed / skipped）→ 'testing'；最新运行已完成合回
+//（done 且 merge.status 为 committed / skipped）→ 'tested'。两种状态都要求运行领取时的上报时间
+//（reportedAt）与条目当前上报时间（agentCompletedAt）一致——人工重新上报后旧运行不再构成标记。
+// 条目不在待测试家族（状态非开发中或无上报标记）、无运行记录、最新运行失败（failed）或已释放
+//（interrupted）时返回 null：条目按「待测试」呈现、队列可再领取。判定口径与 f_holdReason 读同一份
+// 运行账本事实（在途 / 已做过 AI 测试 / 合回待处理的跳过原因），二者不分叉。
+function f_testStateOf(st, latestRun) {
+  if (!st || st.status !== 'in-progress' || !st.agentCompletedAt) return null;
+  if (!latestRun || latestRun.reportedAt !== st.agentCompletedAt) return null;
+  if (latestRun.phase === 'reserved') return 'testing';
+  if (latestRun.phase === 'done') {
+    return latestRun.merge?.status === 'committed' || latestRun.merge?.status === 'skipped' ? 'tested' : 'testing';
+  }
+  return null;
+}
+
+// 内部：包内协作——按 AI 测试运行账本给一批条目装配 testState（/api/board 列表与 /api/item 详情
+// 及其下属 bugs 共用同一出口）：每个条目按自己的最新一条运行记录独立判断（f_testStateOf），无标记
+// 的条目不带 testState 字段。运行目录缺失或 run.json 损坏按「无运行记录」降级（f_latestRunByItem
+// 既有读取口径），不阻断看板加载。
+export function i_attachTestStates(dataDir, items) {
+  const latest = f_latestRunByItem(dataDir);
+  for (const it of Array.isArray(items) ? items : []) {
+    const ts = f_testStateOf(it, latest.get(it.id) || null);
+    if (ts) it.testState = ts;
+  }
+  return items;
+}

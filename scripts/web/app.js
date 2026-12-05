@@ -143,9 +143,20 @@ function f_endConfirmContinue(prev, disabled) { const btn = f_$('#confirmContinu
 
 const f_$ = (s, i_el = document) => i_el.querySelector(s);
 
+// REQ-20261204-008：AI 测试状态徽标（卡片 / 详情头部 / 下属 Bug 行共用）——testing「测试中」信息蓝、
+// tested「已测试」完成绿，悬停说明三态文案；无 testState 返回空串（「待测试」由档位名表达，不占位）。
+function f_testStateBadgeHtml(it) {
+  if (it?.testState === 'testing') return '<span class="flag info-flag" title="AI 测试进行中：AI 测试子代理正在对照规格补用例">测试中</span>';
+  if (it?.testState === 'tested') return '<span class="flag ok-flag" title="AI 测试已完成：等待人工测试并确认完成">已测试</span>';
+  return '';
+}
+
+// 详情头部与下属 Bug 行的待测试标记三态（渲染出口不变）：testing / tested 换徽标文案与配色，
+// 无 testState 维持「待测试」（紫，沿用既有词条）。
 function f_testFlagHtml(it) {
   const im = f_applicationActions().app.itemPresentation(it);
-  return im.testFlag ? '<span class="flag">待测试</span>' : '';
+  if (!im.testFlag) return '';
+  return f_testStateBadgeHtml(it) || '<span class="flag">待测试</span>';
 }
 
 /* ---------- 刷新状态快照（REQ-20260910-001：Cmd+R 刷新回到刷新前界面） ---------- */
@@ -1260,6 +1271,7 @@ function f_reqRowEl(it) {
       ${it.hold ? `<span class="flag hold-flag" title="待人工决策：${it.hold.unanswered} 项未答；到列表下方「待人工确认」区补决策并复工">⚠ 等人工决策</span>` : ''}
       ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
       ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
+      ${f_testStateBadgeHtml(it)} <!-- REQ-20261204-008：AI 测试状态徽标（测试中 / 已测试；无标记不占位，待测试由档位名表达） -->
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
       ${im.submitted && window.ATBActions.items.deleteBusyOf(it.id) ? `<span class="flag info-flag" data-delete-busy="${f_esc(it.id)}" title="删除请求进行中">删除中</span>` : ''}
       <!-- BUG-20260910-007：四操作仅图标（⧉/✓/✎/🗑），动作与单号由 aria-label/title 提示，顺序与显隐规则不变 -->
@@ -2705,7 +2717,11 @@ function f_renderDrawer() {
           ? `<div class="analysis-test-row"><label>AI 开发前的用例执行情况</label><span class="analysis-test-value${it.analysisTestResult ? '' : ' muted'}">${f_analysisTestResultHtml(it.analysisTestResult)}</span></div>` : ''}
       </section>
       ${it.agentCompletedAt && !im.done // REQ-20260907-005：已完成界面去掉上报待确认提示
-        ? `<div class="notice ok">⚑ Agent 已上报完成，请人工测试。</div>`
+        ? (it.testState === 'testing' // REQ-20261204-008：提示条三态（进行中信息蓝 / 已完成完成绿 / 无标记维持上报文案）
+          ? '<div class="notice info">⚑ AI 测试进行中：AI 测试子代理正在对照规格补用例。</div>'
+          : (it.testState === 'tested'
+            ? '<div class="notice ok">⚑ AI 测试已完成，请人工测试并确认完成。</div>'
+            : '<div class="notice ok">⚑ Agent 已上报完成，请人工测试。</div>'))
         : ''}
       ${f_drawerActionsNoticeHtml(it)}
       <div class="drawer-actions">

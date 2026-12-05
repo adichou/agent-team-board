@@ -1870,6 +1870,14 @@ const EN = {
   '断言失败（没问题）': 'failed (verified)',
   '不稳定（先通过后失败）': 'unstable (passed then failed)',
   '未真正执行（复跑轮次缺结果）': 'not actually run (missing from a rerun)',
+  // REQ-20261204-008 AI 测试上报状态：待测试档卡片徽标 / 详情头部与下属 Bug 行标记（「待测试」
+  // 沿用上方既有词条）与详情提示条三态；徽标悬停说明（title 属性）与提示条按中文原文静态精确翻译
+  '测试中': 'Testing',
+  '已测试': 'Tested',
+  '⚑ AI 测试进行中：AI 测试子代理正在对照规格补用例。': '⚑ AI testing in progress: the AI testing subagent is adding test cases against the spec.',
+  '⚑ AI 测试已完成，请人工测试并确认完成。': '⚑ AI testing finished: please test manually and confirm completion.',
+  'AI 测试进行中：AI 测试子代理正在对照规格补用例': 'AI testing in progress: the AI testing subagent is adding test cases against the spec',
+  'AI 测试已完成：等待人工测试并确认完成': 'AI testing finished: waiting for manual testing and completion confirmation',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数

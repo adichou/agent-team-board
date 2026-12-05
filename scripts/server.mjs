@@ -36,7 +36,7 @@ import { i_layoutState, i_migrateLayout as migrateLayout__migrateLayout } from '
 import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_resetRefineLoop, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
 // REQ-20260908-024 AI 测试 loop（待测试条目只补用例）：开一轮的准入、终止、核对、提示词、队列与运行记录
 // REQ-20261204-007：在途运行展示视图（面板「当前运行」列表，最多 10 个并行）
-import { i_abortTestLoop, i_activeTestRunViews, i_checkTestLoop, i_listTestLoopRuns, i_startTestRound, i_testLoopPrompt, i_testQueueView } from './lib/test-store.mjs';
+import { i_abortTestLoop, i_activeTestRunViews, i_attachTestStates, i_checkTestLoop, i_listTestLoopRuns, i_startTestRound, i_testLoopPrompt, i_testQueueView } from './lib/test-store.mjs';
 import { i_createSummaryRun, i_finishSummaryRun, i_getSummaryRun, i_latestSummaryRun, i_summaryBrief, i_summaryMarksForVer, i_summaryRunView, i_unfinishedSummaryRuns } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
 import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latestTranslateRun, i_translateBrief, i_translateMarksForVer, i_translateRunView, i_unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
@@ -3305,6 +3305,9 @@ async function f_handleApi(req, res, u, pathname) {
           };
         }
       }
+      // REQ-20261204-008：待测试条目按 AI 测试运行账本附加展示状态（testing / tested），与队列过滤
+      // 读同一份运行事实（test-store 既有跳过原因口径）；账本缺失或记录损坏按无标记降级，不阻断看板。
+      i_attachTestStates(dataDir, data.items);
     }
     // 列表排序下沉服务端：?sort=<core.BOARD_SORTS 枚举>；缺省或非法值保持原有顺序（向后兼容）
     const sort = u.searchParams.get('sort') || '';
@@ -3769,6 +3772,9 @@ async function f_handleApi(req, res, u, pathname) {
       const rs = i_refineStateOf(dataDir, id);
       detail.refineState = rs || 'unrefined';
     }
+    // REQ-20261204-008：详情主体与下属 Bug 按同一份 AI 测试运行账本逐项附加展示状态
+    //（testing / tested；无标记不带字段，前端按「待测试」呈现），一次读账本避免逐条重复扫描。
+    i_attachTestStates(dataDir, [detail, ...(Array.isArray(detail.bugs) ? detail.bugs : [])]);
     // REQ-20261124-007：基本信息「AI 开发前的用例执行情况」——最近一次成功分析上报的用例核验
     // 结果（只读运行账本；查看不重跑测试、不改写账本；失败 / 取消轮次保持上一次成功记录，
     // 无证据返回 null 由前端按空态显示）
