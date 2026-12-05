@@ -19,7 +19,7 @@
 ## 标准错误输出
 
 ````text
-(node:46758) ExperimentalWarning: glob is an experimental feature and might change at any time
+(node:47427) ExperimentalWarning: glob is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 
 ````
