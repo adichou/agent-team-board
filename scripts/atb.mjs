@@ -1127,7 +1127,7 @@ async function f_testCmd(rest) {
       const explain = {
         aborted: '任务已终止：不再派发后续项',
         finished: '本轮队列已处理完毕，或暂无可领取的待测试条目',
-        busy: '当前 AI 测试运行未收尾：先等在途子代理交回执，不得创建第二个 AI 测试运行',
+        busy: '在途 AI 测试运行已达并行上限：等任一在途子代理交回执（atb test done / fail / release）释放名额后再领取',
       }[r.stop] || r.stop;
       console.log(`= 未派发：${explain}`);
       if (r.notice && r.stop !== 'aborted') console.log(`  ${r.notice}`);
@@ -1194,9 +1194,12 @@ async function f_testCmd(rest) {
   if (sub === 'check') {
     const r = i_checkTestLoop(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    const cur = r.current ? `${r.current.itemId}（${r.current.runId}，owner ${r.current.owner}）` : '—';
+    // REQ-20261204-007：current 为全部在途运行清单（每条含运行编号、条目编号、会话标识）
+    const cur = Array.isArray(r.current) && r.current.length
+      ? r.current.map((entry) => `${entry.itemId}（${entry.runId}，owner ${entry.owner}）`).join('、')
+      : '—';
     console.log(`AI 测试 loop [${r.status}]  nextAction: ${r.nextAction}`);
-    console.log(`  当前执行：${cur}`);
+    console.log(`  在途执行（${Array.isArray(r.current) ? r.current.length : 0}）：${cur}`);
     console.log(`  计数：待测试 ${r.counts.total} · 可领 ${r.counts.remaining} · 已核验 ${r.counts.done} · 失败 ${r.counts.failed} · 已释放 ${r.counts.released} · 红灯用例 ${r.counts.redCases} · 绿灯用例 ${r.counts.greenCases}`);
     if (r.notice) console.log(`  ${r.notice}`);
     return;

@@ -4,7 +4,8 @@
 //
 // 队列：「待测试」条目 = status 为 in-progress 且带 agentCompletedAt（atb report 上报时写入），按上报
 // 时间最旧优先；挂着「待人工确认提交」的条目不进队列（人工确认会合回并删除工作区，与在途现场冲突）。
-// 领取互斥两层：条目级认领锁（锁主记 test:<会话>，回执时释放）+ 全项目同一时间只跑一个运行。
+// 领取互斥两层：条目级认领锁（锁主记 test:<会话>，回执时释放）+ 全项目并发的在途运行上限 10
+//（REQ-20261204-007，取代 REQ-20260908-024 的「同一时间只跑一个运行」单飞口径）。
 // 不占项目实施互斥（可与 AI 开发 loop 在别的条目上并行）。
 //
 // 只增用例怎么核验：领取时冻结两份基线——测试文件内容与用例文档原文（内容对象存 runtime/test/baseline/）。
@@ -58,6 +59,9 @@ const f_REASON_MAX_CHARS = 200;   // fail reason / done summary 上限（与其�
 const f_ISSUE_MAX_CHARS = 400;    // 单条 --issue 问题上限
 const f_RECEIPT_MAX_BYTES = 2048; // 回执协议载荷上限
 const f_CHECK_MAX_BYTES = 2048;   // 核对响应上限
+// REQ-20261204-007：AI 测试并发放宽为「最多 10 个在途运行」（取代 REQ-20260908-024 规格 1 的单飞口径）。
+// 前端展示同一上限（scripts/web/actions/app.mjs 的 TEST_PARALLEL_LIMIT），改动时两边同步。
+const f_TEST_PARALLEL_LIMIT = 10;
 const f_NEXT_LOCK_STALE_MS = 30_000;
 const f_ITEM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 const f_FINAL_PHASES = new Set(['done', 'failed', 'interrupted']);
@@ -120,7 +124,7 @@ function f_buildPrompt(projectRoot, specifiedItemId = null) {
       ? [`本轮是 ${specifiedItemId} 的指定条目轮：领取命令必须带该条目编号（见运行参数），该条回执后本轮结束，不得改领其他条目。`]
       : ['实时取单：每完成一项，立即核对并从当前待测试队列（按上报时间最旧优先）领取下一项；运行中新上报的条目立即可领取，无需任何并入操作；实时队列取空即本轮结束。']),
     '每个子代理只做一项；子代理会话命名统一为：<条目编号>（与主调度会话区分）。',
-    '同一时间只运行一个；不要让子代理再派发子代理。',
+    `最多 ${f_TEST_PARALLEL_LIMIT} 个子代理并行领取（每个子代理一条、各自独立交回执，在途已满时等任一子代理交回执释放名额再派发）；不要让子代理再派发子代理。`,
     '只传项目根与领取命令，不复制本会话的历史记录。',
     '',
     '完整需求、代码、测试日志、报告均由子代理按需读取或落盘。',
@@ -216,9 +220,23 @@ function f_latestRunByItem(dataDir) {
   return latest;
 }
 
-// 私有：在途运行（已领取、未回执）。
+// 私有：在途运行（已领取、未回执）——最新的一条（面板「开始」的轮级互斥沿用单条事实）。
 function f_activeRun(dataDir) {
   return f_runs(dataDir).find((run) => run.phase === 'reserved') || null;
+}
+
+// 私有：全部在途运行（已领取、未回执），按创建时间最旧优先（与待测试队列同一排序方向）。
+// REQ-20261204-007：同一时间最多 f_TEST_PARALLEL_LIMIT 个在途，交回执后名额即释放。
+function f_activeRuns(dataDir) {
+  return f_runs(dataDir)
+    .filter((run) => run.phase === 'reserved')
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.runId).localeCompare(String(b.runId)));
+}
+
+// 私有：核对载荷里的一条在途运行摘要——只带运行编号、条目编号与会话标识三个字段，
+// 10 个在途并列时核对输出仍稳定在 2 KiB 内（标题等展示字段由面板接口另行带出）。
+function f_runSummary(run) {
+  return { runId: run.runId, itemId: run.itemId, owner: run.owner };
 }
 
 function f_itemLockPath(dataDir, itemId) {
@@ -695,14 +713,19 @@ export function i_testQueueView(dataDir) {
   return f_testQueue(dataDir);
 }
 
-// 私有：指定条目此刻为什么不可领（null = 在可领队列里）。CLI 指定领取（atb test next <条目ID>）、指定提示词
+// 私有：指定条目此刻为什么不可领（null = 此刻可领）。CLI 指定领取（atb test next <条目ID>）、指定提示词
 //（atb test prompt <条目ID>）与看板「按条目发起」共用同一准入：不在可领队列时区分「挂起 / 锁被持有 / 登记
 // 失效等暂不可领原因」「不在待测试队列（未上报或已流转）」「条目不存在或编号非法」三类，原因都带进报错。
+// REQ-20261204-007：「AI 测试在途」不再拦指定准入——在途条目能否真正领到由条目认领锁把守（锁被其他
+// 会话持有时按锁原因报错），其余暂不可领原因口径不变。
 function f_specifiedHold(dataDir, itemId) {
-  const { queue, skipped } = f_testQueue(dataDir);
-  if (queue.some((entry) => entry.id === itemId)) return null;
-  const skip = skipped.find((entry) => entry.id === itemId);
-  if (skip) return skip.reason;
+  const cand = f_testCandidates(dataDir).find((entry) => entry.id === itemId);
+  if (cand) {
+    const loop = f_readLoopState(dataDir);
+    const why = f_holdReason(dataDir, itemId, f_latestRunByItem(dataDir).get(itemId) || null, loop.startedAt || '');
+    if (why && why !== 'AI 测试在途') return why;
+    return null;
+  }
   let st = null;
   try {
     st = i_readStatus(i_resolveItemDir(dataDir, itemId).dir);
@@ -851,13 +874,14 @@ function f_claimTestItem(dataDir, { owner, itemId, specified = false }) {
 // 私有：指定条目领取（atb test next <条目ID>，REQ-20260908-024 规格 1「支持指定一条符合领取条件的待测试
 // 条目」）：本轮只处理该条目、处理结束后停止（f_finishSpecifiedRound）。指定条目领不了时抛错（编号 + 具体
 // 原因，命令以非 0 退出），不创建运行记录、不自动改领其他条目；未指定时的队列规则不受影响。
+// REQ-20261204-007：在途未满员时指定领取放行（不再因「已有在途运行」被拒）；满员时写明在途数与上限。
 function f_nextSpecifiedTestItem(dataDir, { owner, itemId, loop }) {
   if (loop.aborted) {
     throw new i_AtbError(`指定领取被拒：本轮已被人工终止，不能领取 ${itemId}（终止后不再派发后续项；可点「开始」开新一轮后再指定）`);
   }
-  const active = f_activeRun(dataDir);
-  if (active) {
-    throw new i_AtbError(`指定领取被拒：已有在途 AI 测试运行未收尾（${active.runId}，${active.itemId}，owner ${active.owner}），同一时间全项目只跑一个 AI 测试运行，不能领取 ${itemId}`);
+  const actives = f_activeRuns(dataDir);
+  if (actives.length >= f_TEST_PARALLEL_LIMIT) {
+    throw new i_AtbError(`指定领取被拒：在途 AI 测试运行已满 ${f_TEST_PARALLEL_LIMIT} 个（当前 ${actives.length} 个在途），等任一在途运行交回执（atb test done / fail / release）释放名额后再领取 ${itemId}`);
   }
   const hold = f_specifiedHold(dataDir, itemId);
   if (hold) {
@@ -874,8 +898,10 @@ function f_nextSpecifiedTestItem(dataDir, { owner, itemId, loop }) {
 }
 
 // 内部：包内协作——AI 测试领取（atb test next）：候选实时读取待测试队列（最旧优先），一次领一条。
-// 返回领取回执 { runId, itemId, type, title, itemDir, docs, worktree?, targetBranch?, reportedAt, owner,
-// qaInstructions }；无可领时返回 { stop: 'busy'|'aborted'|'finished', counts, notice, skipped? }。
+// 在途未达上限时继续派发（REQ-20261204-007：并行上限 10，取代单飞）；满员返回 stop busy（提示写明
+// 在途数与上限并给出等待指引）。返回领取回执 { runId, itemId, type, title, itemDir, docs, worktree?,
+// targetBranch?, reportedAt, owner, qaInstructions }；无可领时返回
+// { stop: 'busy'|'aborted'|'finished', counts, notice, current?, skipped? }。
 // 带 itemId（REQ-20260908-024 规格 1）：只领取该指定条目，领不了按明确报错抛出（不自动改领）。
 export function i_nextTestItemLoop(dataDir, { owner = null, itemId = null } = {}) {
   owner = owner || i_actor();
@@ -886,13 +912,13 @@ export function i_nextTestItemLoop(dataDir, { owner = null, itemId = null } = {}
     const loop = f_readLoopState(dataDir);
     if (itemId) return f_nextSpecifiedTestItem(dataDir, { owner, itemId, loop });
     if (loop.aborted) return { stop: 'aborted', counts: f_testCounts(dataDir).counts, notice: '任务已终止：不再派发后续项' };
-    const active = f_activeRun(dataDir);
-    if (active) {
+    const actives = f_activeRuns(dataDir);
+    if (actives.length >= f_TEST_PARALLEL_LIMIT) {
       return {
         stop: 'busy',
         counts: f_testCounts(dataDir).counts,
-        current: { runId: active.runId, itemId: active.itemId, owner: active.owner },
-        notice: `当前执行未收尾：${active.runId}（${active.itemId}，owner ${active.owner}）。先等在途子代理交回执（atb test check 核对），不得创建第二个 AI 测试运行`,
+        current: actives.map(f_runSummary),
+        notice: `在途 AI 测试运行已满 ${f_TEST_PARALLEL_LIMIT} 个（当前 ${actives.length} 个在途）：等任一在途子代理交回执（atb test done / fail / release）释放名额后再领取`,
       };
     }
     const latest = f_latestRunByItem(dataDir);
@@ -927,28 +953,35 @@ export function i_nextTestItemLoop(dataDir, { owner = null, itemId = null } = {}
 
 // ---------- 核对与提示词 ----------
 
-// 内部：包内协作——AI 测试 loop 最小核对（主调度入口）：nextAction + 当前运行 + 计数，≤2KiB。
-// nextAction：continue = 有在途运行或合回待补做，等回执 / 等自动补做；dispatch = 没有在途、队列可领，
-// 执行 atb test next；stop = 本轮已终止或没有可领条目。
+// 内部：包内协作——AI 测试 loop 最小核对（主调度入口）：nextAction + 在途运行清单 + 计数，≤2KiB。
+// nextAction（REQ-20261204-007）：dispatch = 在途未满员且队列可领，执行 atb test next 继续派发；
+// continue = 满员（等任一在途回执释放名额）、有在途但队列无可领（等回执）、或合回待补做；
+// stop = 本轮已终止或没有可领条目。
+// current 为全部在途运行的摘要清单（每条含运行编号、条目编号、会话标识；没有在途时为 null）。
 export function i_checkTestLoop(dataDir) {
   f_ensureTest(dataDir);
   const loop = f_readLoopState(dataDir);
-  const active = f_activeRun(dataDir);
+  const actives = f_activeRuns(dataDir);
   const deferred = f_deferredRun(dataDir);
   const { counts, skipped } = f_testCounts(dataDir);
   let nextAction = 'stop';
   let notice;
   if (loop.aborted) {
     notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
-  } else if (active) {
+  } else if (actives.length >= f_TEST_PARALLEL_LIMIT) {
     nextAction = 'continue';
-    notice = `在途运行未收尾（${active.runId} ${active.itemId} owner ${active.owner}）：等待子代理交回执（atb test done / fail / release）后再核对`;
+    notice = `在途运行已满 ${f_TEST_PARALLEL_LIMIT} 个：等待任一在途子代理交回执（atb test done / fail / release）释放名额后再核对`;
   } else if (deferred) {
     nextAction = 'continue';
     notice = `${deferred.itemId} 新用例已核验通过，合回等待定时测试结束后自动补做`;
   } else if (counts.remaining > 0) {
     nextAction = 'dispatch';
-    notice = `有 ${counts.remaining} 个可领取的待测试条目：执行 atb test next 领取`;
+    notice = actives.length
+      ? `在途 ${actives.length} 个、未达上限 ${f_TEST_PARALLEL_LIMIT}：继续派发——执行 atb test next 领取下一条`
+      : `有 ${counts.remaining} 个可领取的待测试条目：执行 atb test next 领取`;
+  } else if (actives.length) {
+    nextAction = 'continue';
+    notice = `在途运行未收尾（共 ${actives.length} 个）：等待子代理交回执（atb test done / fail / release）后再核对`;
   } else {
     notice = counts.total
       ? `当前没有可领取的待测试条目：${skipped.slice(0, 5).map((entry) => `${entry.id}（${entry.reason}）`).join('、')}`
@@ -959,15 +992,13 @@ export function i_checkTestLoop(dataDir) {
   // idle = 从未开始过（没有任何运行记录）
   const hasHistory = f_runs(dataDir).length > 0;
   const status = loop.aborted ? 'aborted'
-    : (active ? 'running' : (deferred ? 'merging' : (f_roundOpen(loop) ? 'running' : (loop.startedAt || hasHistory ? 'finished' : 'idle'))));
+    : (actives.length ? 'running' : (deferred ? 'merging' : (f_roundOpen(loop) ? 'running' : (loop.startedAt || hasHistory ? 'finished' : 'idle'))));
   const payload = {
     version: 1,
     status,
     startedAt: loop.startedAt || null,
     finishedAt: loop.finishedAt || null,
-    current: active
-      ? { runId: active.runId, itemId: active.itemId, title: f_titleOf(dataDir, active.itemId, active.itemTitle), owner: active.owner, phase: active.phase, at: active.createdAt }
-      : null,
+    current: actives.length ? actives.map(f_runSummary) : null,
     counts,
     nextAction,
     notice,
@@ -984,6 +1015,21 @@ export function i_testLoopPrompt(dataDir, { projectRoot = null, itemId = null } 
   const root = projectRoot || i_projectRootOfBoard(dataDir);
   const specified = itemId || f_readLoopState(dataDir).specifiedItemId || null;
   return f_buildPrompt(root, specified);
+}
+
+// 内部：包内协作——全部在途运行的展示视图（看板 /api/test/current 用）：每条带运行编号、条目编号、
+// 标题（状态不可读时回退运行记录快照）、会话标识、阶段与开始时间，最旧优先。与 i_checkTestLoop 的
+// 摘要清单不同：这里面向面板展示，字段可以全，不受核对 2 KiB 上限约束。
+export function i_activeTestRunViews(dataDir) {
+  f_ensureTest(dataDir);
+  return f_activeRuns(dataDir).map((run) => ({
+    runId: run.runId,
+    itemId: run.itemId,
+    title: f_titleOf(dataDir, run.itemId, run.itemTitle),
+    owner: run.owner,
+    phase: run.phase,
+    at: run.createdAt,
+  }));
 }
 
 // ---------- 回执 ----------

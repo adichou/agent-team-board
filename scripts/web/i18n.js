@@ -788,6 +788,9 @@ const EN = {
   '归属': 'Parent',
   '当前': 'Current',
   '当前执行': 'Current run',
+  // REQ-20261204-007 AI 测试面板「当前运行」区块：标题标签与没有在途运行时的空态说明
+  '当前运行': 'Current runs',
+  '没有在途运行：等待调度会话领取': 'No in-flight runs: waiting for the dispatcher session to claim',
   '当前条目': 'Current item',
   '当前目录路径': 'Current directory path',
   '当前筛选与搜索下没有匹配的任务。': 'No tasks match the current filter and search.',
@@ -2145,6 +2148,12 @@ const EN_DYNAMIC = {
   '✓ AI 测试任务已创建、提示词已复制，请在当前项目的 Agent 会话粘贴发送（待测试候选 ◇；状态：待启动）': '✓ AI testing task created and prompt copied; paste it into an Agent session of the current project ($1 candidates awaiting test; status: prepared)',
   '✓ 已终止 AI 测试任务：◇': '✓ AI testing task aborted: $1',
   '当前没有待测试条目：暂不可领取——◇': 'No items awaiting test: not claimable yet — $1',
+  // REQ-20261204-007 AI 测试并行（上限 10）：核对提示随面板概况展示的动态拼接句（在途数 / 上限为插值；
+  // 「有 ◇ 个可领取…」为既有服务端句，此前缺英文词条，随本单一并补齐）
+  '在途运行未收尾（共 ◇ 个）：等待子代理交回执（atb test done / fail / release）后再核对': "In-flight run(s) have not closed out ($1 total): wait for the subagents' receipts (atb test done / fail / release), then check again",
+  '在途运行已满 ◇ 个：等待任一在途子代理交回执（atb test done / fail / release）释放名额后再核对': 'In-flight runs have reached the limit of $1: wait for any in-flight subagent to submit its receipt (atb test done / fail / release) and free a slot, then check again',
+  '在途 ◇ 个、未达上限 ◇：继续派发——执行 atb test next 领取下一条': '$1 run(s) in flight, below the limit of $2: keep dispatching — run atb test next to claim the next item',
+  '有 ◇ 个可领取的待测试条目：执行 atb test next 领取': '$1 claimable item(s) awaiting test: run atb test next to claim',
   // REQ-20260908-024 规格 8 第 4 条：按条目发起（成功 toast / 服务端带编号与原因的拒绝提示）
   '✓ 已按条目发起 AI 测试、提示词已复制，请在当前项目的 Agent 会话粘贴发送（本轮只领取并测试 ◇；该条收尾后本轮自动结束）': '✓ AI testing started for this item and prompt copied; paste it into an Agent session of the current project (this round claims and tests $1 only; the round ends automatically once the item is finished)',
   '条目 ◇ 现在不能发起 AI 测试（◇）': 'AI testing cannot be started for item $1 right now ($2)',

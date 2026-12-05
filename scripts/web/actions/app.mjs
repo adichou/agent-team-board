@@ -1,5 +1,7 @@
 const f_SEARCH_DEBOUNCE_MS = 250;
 const f_REFINE_PARALLEL_LIMIT = 3;
+// REQ-20261204-007：AI 测试在途运行并行上限（与服务端 scripts/lib/test-store.mjs 的 i_TEST_PARALLEL_LIMIT 同值，改动时两边同步）
+const f_TEST_PARALLEL_LIMIT = 10;
 const CONFIRM_TASK_STAGES = {
   continue: [['verify', '核验'], ['supplement', '补交'], ['test', '测试'], ['restore', '恢复队列']],
   verify: [['verify', '核验'], ['test', '测试']],
@@ -1424,17 +1426,17 @@ function f_createAppActions(components) {
     return { queue, previewIds: queue.slice(0, 3).map((x) => x.id), overflow: queue.length > 3 ? `等 ${queue.length} 项` : '' };
   }
   // REQ-20260908-024 AI 测试运行面板的派生口径：本轮阶段（已终止 / 取空结束 / 合回待补做 / 等待调度领取）、
-  // 计数（可领 / 已处理 / 异常 / 处理中 / 新用例绿红）与当前条目的阶段说明文字（HTML 归 View）。
+  // 计数（可领 / 已处理 / 异常 / 处理中 / 新用例绿红）与在途运行列表。
+  // REQ-20261204-007：runs 为全部在途运行（最多 10 个并行），处理中计数 = runs.length（不再恒 0/1）。
   function testPanelModel(data = state.test.data) {
     const b = data.batch;
-    const rec = data.current;
-    const parts = window.ATBActions.tasks.testCountsParts(data.counts);
+    const runs = Array.isArray(data.current) ? data.current : [];
+    const parts = window.ATBActions.tasks.testCountsParts({ ...(data.counts || {}), active: runs.length });
     const aborted = b.aborted === true || b.status === 'aborted';
     const finished = b.status === 'finished';
     const merging = b.status === 'merging';
-    const waitingDispatch = b.status === 'running' && !rec;
-    const currentLabel = rec ? '' : (aborted ? '任务已终止' : finished ? '本轮已结束' : merging ? '等待合回补做' : waitingDispatch ? '已开始一轮：等待调度会话领取' : '—');
-    return { b, rec, aborted, finished, merging, waitingDispatch, terminal: aborted || finished, currentLabel, ...parts };
+    const waitingDispatch = b.status === 'running' && !runs.length;
+    return { b, runs, aborted, finished, merging, waitingDispatch, terminal: aborted || finished, ...parts };
   }
   function globalTasksModel(projects, g, q) {
     const filtered = projects.map((p) => ({
@@ -2406,4 +2408,4 @@ function f_createAppActions(components) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_appActions = { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REFINE_PARALLEL_LIMIT: f_REFINE_PARALLEL_LIMIT, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions };
+export const i_appActions = { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REFINE_PARALLEL_LIMIT: f_REFINE_PARALLEL_LIMIT, TEST_PARALLEL_LIMIT: f_TEST_PARALLEL_LIMIT, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions };

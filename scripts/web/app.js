@@ -4313,9 +4313,23 @@ function f_renderTestPanel() {
       ${f_testQueueHtml(data.queue || [], data.skipped || [], ql)}`;
   }
   const m = f_applicationActions().app.testPanelModel(data);
-  const currentText = m.rec
-    ? `<span class="cid link" data-goto-item="${f_esc(m.rec.itemId)}" role="button">${f_esc(m.rec.itemId)}</span> ${f_esc(f_shortOwner(m.rec.title))}`
-    : m.currentLabel;
+  // REQ-20261204-007：概况「当前条目」信息格改为「当前运行」区块——标题行写在途数 / 上限，每个在途
+  // 运行一行（条目编号链接、标题、子代理会话、开始时间、已用时长）；卡片样式沿用 AI 分析并行卡片。
+  const i_TEST_PARALLEL_LIMIT = window.ATBActions.app.TEST_PARALLEL_LIMIT;
+  const runCardsHtml = m.runs.map((r) => `
+      <div class="refine-run-card">
+        <span class="cid link" data-goto-item="${f_esc(r.itemId)}" role="button" title="点击跳转条目详情">${f_esc(r.itemId)}</span>
+        <span class="refine-run-title">${f_esc(f_shortOwner(r.title || ''))}</span>
+        <span class="kv">子代理会话 ${f_esc(r.owner)}</span>
+        <span class="kv">开始时间 ${f_fmtTime(r.at)}</span>
+        <span class="kv">已用时 ${f_fmtElapsed(r.at)}</span>
+      </div>`).join('');
+  const currentRunsHtml = `
+      <div class="refine-active-head">当前运行 <b>${m.runs.length}</b>/${i_TEST_PARALLEL_LIMIT}</div>
+      ${m.runs.length ? runCardsHtml : '<p class="muted small" style="margin:4px 0 0">没有在途运行：等待调度会话领取</p>'}
+      <section class="meta-grid">
+        <div><label>最后活动</label><span>${m.b.lastActivityAt ? f_fmtTime(m.b.lastActivityAt) : '—'}</span></div>
+      </section>`;
   return `${refreshError}${f_taskPaneShell('test', state.test, {
     overview: `
       <h4 class="dev-loop">AI 测试 loop</h4>
@@ -4331,13 +4345,7 @@ function f_renderTestPanel() {
         <button type="button" class="btn" id="testCopyPrompt" title="复制调度提示词，粘贴到任意 Agent 会话即可开始领取">复制调度提示词</button>
         ${!m.aborted ? '<button type="button" class="btn danger" id="testAbort" title="停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止">终止本轮</button>' : ''}
       </div>
-      <section class="meta-grid">
-        <div><label>当前条目</label><span>${currentText}</span></div>
-        <div><label>子代理会话</label><span>${m.rec ? f_esc(m.rec.owner) : '—'}</span></div>
-        <div><label>开始时间</label><span>${m.rec ? f_fmtTime(m.rec.at) : '—'}</span></div>
-        <div><label>已用时长</label><span>${m.rec ? `已用时 ${f_fmtElapsed(m.rec.at)}` : '—'}</span></div>
-        <div><label>最后活动</label><span>${m.b.lastActivityAt ? f_fmtTime(m.b.lastActivityAt) : '—'}</span></div>
-      </section>
+      ${currentRunsHtml}
       ${f_testStatsLine(m)}
       <p class="muted small">AI 测试只补用例、不改业务实现：新用例有红灯时，合回后条目自动退回「已计划」交 AI 开发修正；全绿则停在「待测试」等人工确认完成。</p>`,
     queue: f_testQueueHtml(data.queue || [], data.skipped || [], ql),

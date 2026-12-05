@@ -35,7 +35,8 @@ import { i_assertBetaRebuildable, i_assertPlanVersion, i_betaView, i_completeBet
 import { i_layoutState, i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
 import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_resetRefineLoop, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
 // REQ-20260908-024 AI 测试 loop（待测试条目只补用例）：开一轮的准入、终止、核对、提示词、队列与运行记录
-import { i_abortTestLoop, i_checkTestLoop, i_listTestLoopRuns, i_startTestRound, i_testLoopPrompt, i_testQueueView } from './lib/test-store.mjs';
+// REQ-20261204-007：在途运行展示视图（面板「当前运行」列表，最多 10 个并行）
+import { i_abortTestLoop, i_activeTestRunViews, i_checkTestLoop, i_listTestLoopRuns, i_startTestRound, i_testLoopPrompt, i_testQueueView } from './lib/test-store.mjs';
 import { i_createSummaryRun, i_finishSummaryRun, i_getSummaryRun, i_latestSummaryRun, i_summaryBrief, i_summaryMarksForVer, i_summaryRunView, i_unfinishedSummaryRuns } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
 import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latestTranslateRun, i_translateBrief, i_translateMarksForVer, i_translateRunView, i_unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
@@ -3192,15 +3193,18 @@ async function f_handleApi(req, res, u, pathname) {
     const check = i_checkTestLoop(dataDir);
     const records = i_listTestLoopRuns(dataDir, { offset: 0, limit: 5 });
     const { queue, skipped } = i_testQueueView(dataDir);
-    const counts = { ...check.counts, active: check.current ? 1 : 0 };
-    const idlePanel = !check.current && records.total === 0 && !['running', 'merging'].includes(check.status);
+    // REQ-20261204-007：在途运行以列表带出（标题 / 开始时间齐全，供「当前运行」区块逐行展示）；
+    // counts.active 是实际在途运行数（上限 10），不再恒为 0/1
+    const actives = i_activeTestRunViews(dataDir);
+    const counts = { ...check.counts, active: actives.length };
+    const idlePanel = !actives.length && records.total === 0 && !['running', 'merging'].includes(check.status);
     if (idlePanel) return f_sendJson(res, 200, { batch: null, stats: { candidates: counts.remaining, total: counts.total }, queue, skipped });
     const aborted = check.status === 'aborted';
     return f_sendJson(res, 200, {
       batch: {
         mode: 'subagent',
         status: check.status,
-        pauseRequested: false, // 单飞 loop 没有暂停（终止后可再开始）
+        pauseRequested: false, // loop 没有暂停（终止后可再开始）
         createdAt: check.startedAt || (records.records.length ? records.records[records.records.length - 1].at : null),
         lastActivityAt: records.records.length ? records.records[0].at : null,
         abortRequested: aborted,
@@ -3209,7 +3213,7 @@ async function f_handleApi(req, res, u, pathname) {
         startedAt: check.startedAt,
         finishedAt: check.finishedAt,
       },
-      current: check.current,
+      current: actives,
       counts,
       records: records.records,
       recordsTotal: records.total,
