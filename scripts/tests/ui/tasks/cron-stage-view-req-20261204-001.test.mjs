@@ -1,0 +1,348 @@
+// REQ-20261204-001 定时测试运行进度（展示口径）：浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。
+// 环境边界经 litenvi-node：npm 用户命令替身以闸门挂起（命令边界，不替换调度、执行、落账逻辑）；
+// 时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定
+//（与 cron-run-trigger 同型装配）。页面周期定时挂起，经 i_tickIntervals 手动推进轮询。
+// 覆盖面：上线前的历史运行不显示阶段且不报错（SPEC-08）、切换英文后阶段进度完整显示英文（SPEC-09）、
+// 已用时间随刷新递增且不重建结果区（SPEC-02）、已结束运行在历史展开里可回看阶段耗时（SPEC-02）。
+// 运行链路与阶段起点判定见 cron-stage-run / cron-stage-marker 文件。
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { test } from 'node:test';
+import { expect } from '@playwright/test';
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import liteTimer from 'litenvi-node/lite-timer.mjs';
+import { i_BOARD_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
+
+// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
+const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
+const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
+register('data:text/javascript,' + encodeURIComponent(`
+export async function load(url, context, next) {
+  const result = await next(url, context);
+  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
+  return result;
+}`), { parentURL: import.meta.url });
+
+const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
+const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
+const f_TASK_NAME = '每天自动化测试';
+const f_T0 = '2026-12-04T09:30:05.000Z'; // 本轮运行开始的虚拟时刻
+const f_TAP_OK = ['TAP version 13', 'ok 1 - a', '# tests 1', '# pass 1', '# fail 0', ''].join('\n');
+// npm 为 test 脚本打印的标题行（进入全量测试阶段的判定标志之一）
+const f_TEST_BANNER = '\n> demo-project@1.0.0 test\n> node --test\n\n';
+
+const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
+const f_exists = (f, p) => f.environment.fs.exists(p);
+const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);
+
+// 读定位钩子的文字（空白归一）；钩子不存在返回 null，由用例断言——读取处不等待、不判定
+async function f_text(locator) {
+  if (await locator.count() !== 1) return null;
+  return (await locator.textContent()).replace(/\s+/g, ' ').trim();
+}
+// 阶段块与阶段行的定位钩子（README 界面设计列出的 data-* 标记）：全局弹窗与任务模块各一份
+const f_globalStages = (f) => f.page.locator('#cronResultsRegion [data-cron-stages]');
+const f_runsStages = (f) => f.page.locator('#runsView [data-cron-stages]');
+const f_row = (block, stage) => block.locator(`[data-stage="${stage}"]`);
+// 读一份阶段块及其四行文字（lint / test / rerun / summary 与整块 whole）；任一钩子不存在时对应值为 null
+async function f_stageTexts(block) {
+  const [whole, lint, test, rerun, summary] = await Promise.all([f_text(block), ...['lint', 'test', 'rerun', 'summary'].map((stage) => f_text(f_row(block, stage)))]);
+  return { whole, lint, test, rerun, summary };
+}
+// 读某个时刻在页面上的「时:分:秒」显示（页面本地时区的纯格式化，不涉及被测业务）
+const f_clockText = (f, iso) => f.page.evaluate((value) => {
+  const d = new Date(value);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}, iso);
+
+// npm 用户命令替身：记录 argv；gate 非空时挂起（不退出），由用例分段写入 stdout 并释放
+function f_setupNpm(options) {
+  mgr.t_defineUserCommand('npm', {
+    i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      options.calls.push([...argv]);
+      if (options.stdout) proc.stdout.write(options.stdout);
+      if (options.gate) { options.gate.push(proc); return; }
+      proc.emit('exit', options.exitCode ?? 0, null);
+      proc.emit('close', options.exitCode ?? 0, null);
+    },
+  });
+}
+// 释放挂起的 npm 进程：补写剩余输出并按退出码结束
+function f_finishNpm(proc, text, code = 0) {
+  if (text) proc.stdout.write(text);
+  proc.emit('exit', code, null);
+  proc.emit('close', code, null);
+}
+
+async function f_mockClock(t) {
+  liteTimer.t_mock({ now: Date.parse(f_T0) });
+  t.after(() => { liteTimer.t_unmock(); });
+}
+
+// 种子：一条启用的定时任务（cron 取极少命中的时刻，用例内的时钟推进不会触发到期运行）
+function f_seedTask(fs) {
+  fs.writeFileSync(f_TASKS_FILE, JSON.stringify({
+    version: 1,
+    tasks: [{ id: 'ct-stage-1', name: f_TASK_NAME, cron: '0 3 1 1 *', enabled: true, createdAt: f_T0, updatedAt: f_T0, activatedAt: f_T0, lastHandledAt: null }],
+  }));
+}
+// 上线前产生的运行记录样例（既有账本口径：没有 stages 字段）
+const f_oldRun = (id, triggerAt, status) => ({
+  id, taskId: 'ct-stage-1', taskName: f_TASK_NAME, triggerAt, startedAt: triggerAt,
+  finishedAt: new Date(Date.parse(triggerAt) + 60_000).toISOString(), status,
+  exitCode: status === 'ok' ? 0 : 1, durationMs: 60_000,
+  lint: { ok: true, error: '' },
+  test: { ran: true, pass: 40, fail: status === 'ok' ? 0 : 1, output: 'TAP version 13\n# tests 40\n# pass 40\n# fail 0\n' },
+  summary: status === 'ok' ? 'npm test 通过（通过 40 · 失败 0）' : 'npm test 失败（保留 1 条失败用例）',
+  failures: [], excludedCount: 0, bugIds: [], rerun: { rounds: 0, passedOnRerun: [], output: '' },
+});
+// 种子：定时任务 + 两条上线前的历史运行（最近一次通过，更早一次失败）
+function f_seedHistory(fs) {
+  f_seedTask(fs);
+  fs.writeFileSync(f_RUNS_FILE, JSON.stringify({
+    version: 1,
+    runs: [f_oldRun('cr-old-2', '2026-12-02T02:30:00.000Z', 'failed'), f_oldRun('cr-old-1', '2026-12-03T02:30:00.000Z', 'ok')],
+    deferrals: [], skipped: [], trimmed: { runs: 0, deferrals: 0, lastTrimmedAt: null },
+  }));
+}
+
+// 推进一轮页面轮询并等刷新结束（页签数据与已用时间都随轮询更新）
+const f_refresh = (f) => f.environment.timers.i_tickIntervals();
+
+// 任务模块 →「定时任务」页签：页签数据只随主轮询拉取，挂起页面定时后须手动推进一轮，
+// 再等任务行（既有元素）出现
+async function f_openCronTab(f) {
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  await f.page.locator('#runsView [data-bmode="cron"]').click();
+  await f_refresh(f);
+  await f.page.locator('#runsView [data-task-id]').filter({ hasText: f_TASK_NAME }).waitFor({ state: 'visible', timeout: 10_000 });
+}
+
+// 任务行点「立即运行」，等运行中指示（行内「终止」按钮）出现后返回任务行
+async function f_startRun(f) {
+  const row = f.page.locator('#runsView [data-task-id]').filter({ hasText: f_TASK_NAME });
+  await row.getByRole('button', { name: `立即运行：${f_TASK_NAME}`, exact: true }).click();
+  await row.getByRole('button', { name: '终止', exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+  return row;
+}
+
+// 打开全局面板，等最近一次摘要卡渲染完成（摘要卡先于阶段列表存在的既有元素）
+async function f_openGlobal(f) {
+  await f.page.locator('#btnGlobal').click();
+  await f.page.locator('#cronResultsRegion .cron-summary-card').first().waitFor({ state: 'visible', timeout: 10_000 });
+}
+// 关闭全局面板（面板会遮挡顶栏按钮，切换语言等顶栏操作须先关闭）
+async function f_closeGlobal(f) {
+  await f.page.locator('#globalPanelClose').click();
+  await f.page.locator('#globalPanel.hidden').waitFor({ state: 'attached', timeout: 10_000 });
+}
+
+/**
+ * 场景：账本里只有两条上线前的历史运行（没有阶段信息）；触发一次新运行后，在全局弹窗同时查看
+ * 新运行的阶段进度与旧记录的展示。
+ * 输入：【文件】一条启用的定时任务、两条上线前的运行记录；【命令】npm 替身挂起不输出；
+ * 【界面】任务模块「定时任务」页签 → 任务行「立即运行」→ 顶栏「全局」→ 旧记录「查看输出」。
+ * 预期：新运行的摘要卡显示阶段列表；两条旧记录仍在历史列表，展开后照常显示摘要与输出、没有阶段
+ * 列表，不出现读取失败，账本里的旧记录不被改写；任务模块只对新运行显示一个阶段列表；旧记录作为
+ * 最近一次时的行内说明照常。
+ * 单号：REQ-20261204-001（SPEC-08）。
+ * 当前红灯原因：新运行没有阶段列表可显示（账本无 stages 字段、界面未实现），摘要卡阶段列表断言失败；
+ * 旧记录断言须等本单实现后才有回归意义，与其同例执行。 */
+test('SC-05 上线前的历史运行不显示阶段且不报错', async function testLegacyRunWithoutStagesRendersAsBefore(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const gate = [];
+  t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
+  const f = await i_openBoard(t, { timerMock: true, seed: f_seedHistory, setup() { f_setupNpm({ calls, gate }); } });
+  // 基线：账本里只有两条上线前的运行记录，都没有 stages 字段
+  const oldRunsBefore = f_runs(f).map((run) => JSON.stringify(run));
+  assert.equal(oldRunsBefore.length, 2, '操作前账本应只有两条上线前的运行记录');
+  assert.equal(f_runs(f).some((run) => run.stages !== undefined), false, '上线前的运行记录不应有 stages 字段');
+  await f_openCronTab(f);
+  // 基线：旧记录作为最近一次时的行内说明照常显示；此时任务模块没有阶段列表
+  const lastRunNote = await f_text(f.page.locator('#runsView .cron-lastrun'));
+  assert.notEqual(lastRunNote, null, '上线前的运行记录作为最近一次时，任务行应有最近一次说明');
+  assert.ok(lastRunNote.includes('最近一次') && lastRunNote.includes('通过'), `上线前的最近一次说明应照常显示：${lastRunNote}`);
+  assert.equal(await f_text(f_runsStages(f)), null, '没有新运行时任务模块不应出现阶段列表');
+  // 输入：触发一次新运行（挂起在静态检查阶段），打开全局面板
+  await f_startRun(f);
+  await f_openGlobal(f);
+  // 预期 1：新运行的最近一次摘要卡显示阶段列表
+  assert.notEqual(await f_text(f_globalStages(f)), null, '新运行的摘要卡应显示阶段列表');
+  // 预期 2：两条旧记录照常留在历史列表，不显示阶段列表
+  assert.equal(await f.page.locator('#cronResultsRegion .cron-run-row').count(), 2, '两条旧记录都应在历史列表');
+  assert.equal(await f.page.locator('#cronResultsRegion .cron-run-row [data-cron-stages]').count(), 0, '上线前的历史运行不应显示阶段列表');
+  // 输入：展开旧记录「查看输出」
+  await f.page.locator('#cronResultsRegion [data-cron-expand="cr-old-1"]').click();
+  const detail = f.page.locator('#cronResultsRegion .cron-run-row[data-run-id="cr-old-1"] .cron-run-detail');
+  await detail.waitFor({ state: 'visible', timeout: 10_000 });
+  // 预期 3：旧记录展开后照常显示摘要与输出，仍没有阶段列表；整个项目分组没有读取失败
+  const detailText = await f_text(detail);
+  assert.notEqual(detailText, null, '旧记录的「查看输出」展开区应存在');
+  assert.ok(detailText.includes('npm test 通过（通过 40 · 失败 0）') && detailText.includes('# pass 40'), `旧记录展开应照常显示摘要与输出：${detailText}`);
+  assert.equal(await f.page.locator('#cronResultsRegion .cron-run-row[data-run-id="cr-old-1"] [data-cron-stages]').count(), 0, '旧记录展开后不应出现阶段列表');
+  const projectText = await f_text(f.page.locator('#cronResultsRegion .cron-project'));
+  assert.notEqual(projectText, null, '全局弹窗应有该项目的结果分组');
+  assert.ok(!projectText.includes('读取失败'), `旧记录不应引起读取失败：${projectText}`);
+  // 预期 4：任务模块只对新运行显示一个阶段列表
+  assert.equal(await f.page.locator('#runsView [data-cron-stages]').count(), 1, '任务模块只应对进行中的新运行显示阶段列表');
+  // 预期 5：查看与新运行都不改写上线前的运行记录
+  assert.deepEqual(f_runs(f).filter((run) => run.id.startsWith('cr-old-')).map((run) => JSON.stringify(run)), oldRunsBefore, '上线前的运行记录不应被改写');
+});
+
+/**
+ * 场景：定时测试运行中把界面切到英文，查看任务模块与全局弹窗的阶段进度，再切回中文。
+ * 输入：【文件】一条启用的定时任务；【命令】npm 替身挂起不输出；【界面】任务行「立即运行」→
+ * 顶栏语言按钮切英文 → 顶栏「全局」→ 关闭面板 → 语言按钮切回中文；【时钟】推进 43 分 12 秒。
+ * 预期：英文下阶段名、状态、开始时间与已用文字都是英文（Lint / In progress / Elapsed 43m 12s 等），
+ * 阶段列表里没有汉字；切回中文后恢复「静态检查（lint）」与「已用 43 分 12 秒」。
+ * 单号：REQ-20261204-001（SPEC-09）。
+ * 当前红灯原因：界面没有阶段列表，英文阶段列表断言失败。 */
+test('SC-06 切换英文后阶段进度完整显示英文', async function testStageProgressInEnglish(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const gate = [];
+  t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
+  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  await f_openCronTab(f);
+  await f_startRun(f);
+  await liteTimer.t_advanceMs(2_592_000);
+  // 输入：切到英文并刷新
+  await f.page.locator('#btnLang').click();
+  await f_refresh(f);
+  // 预期 1：任务模块的阶段列表完整显示英文，没有汉字
+  const startText = await f_clockText(f, f_T0);
+  let runsBlock = (await f_stageTexts(f_runsStages(f))).whole;
+  assert.notEqual(runsBlock, null, '英文下任务模块应显示阶段列表');
+  assert.ok(runsBlock.includes('Lint') && runsBlock.includes('In progress') && runsBlock.includes('Elapsed 43m 12s'), `英文下静态检查行应为 Lint · In progress · Elapsed 43m 12s：${runsBlock}`);
+  assert.ok(runsBlock.includes('Full test run') && runsBlock.includes('Failure rerun') && runsBlock.includes('Summary') && runsBlock.includes('Pending'), `英文下其余三个阶段名与等待中应为英文：${runsBlock}`);
+  assert.ok(runsBlock.includes(`Started ${startText}`), `英文下开始时间行应为 Started：${runsBlock}`);
+  assert.equal(/[\u4e00-\u9fff]/.test(runsBlock), false, `英文下阶段列表不应残留汉字：${runsBlock}`);
+  // 输入：打开全局面板
+  await f_openGlobal(f);
+  // 预期 2：全局弹窗同样是英文
+  const globalBlock = await f_text(f_globalStages(f));
+  assert.notEqual(globalBlock, null, '英文下全局弹窗应显示阶段列表');
+  assert.ok(globalBlock.includes('In progress') && globalBlock.includes('Elapsed 43m 12s') && globalBlock.includes('Pending'), `英文下全局弹窗阶段进度应为英文：${globalBlock}`);
+  assert.equal(/[\u4e00-\u9fff]/.test(globalBlock), false, `英文下全局弹窗阶段列表不应残留汉字：${globalBlock}`);
+  // 输入：关闭面板，切回中文并刷新
+  await f_closeGlobal(f);
+  await f.page.locator('#btnLang').click();
+  await f_refresh(f);
+  // 预期 3：恢复中文
+  runsBlock = (await f_stageTexts(f_runsStages(f))).whole;
+  assert.notEqual(runsBlock, null, '切回中文后任务模块仍应显示阶段列表');
+  assert.ok(runsBlock.includes('静态检查（lint）') && runsBlock.includes('进行中') && runsBlock.includes('已用 43 分 12 秒'), `切回中文后应恢复中文阶段进度：${runsBlock}`);
+});
+
+/**
+ * 场景：定时测试运行中，在全局弹窗展开一条历史运行的「查看输出」并把键盘焦点放在「复制结果与输出」
+ * 按钮上，之后界面刷新已用时间。
+ * 输入：【文件】一条启用的定时任务、两条上线前的运行记录；【命令】npm 替身挂起不输出；
+ * 【界面】任务行「立即运行」→ 顶栏「全局」→ 历史运行「查看输出」→ 聚焦「复制结果与输出」；
+ * 【时钟】推进 7 秒后推进一轮轮询。
+ * 预期：已用时间由「不足 1 秒」变为「7 秒」；历史运行保持展开，焦点仍在「复制结果与输出」按钮上。
+ * 单号：REQ-20261204-001（SPEC-02）。
+ * 当前红灯原因：界面没有阶段列表，任务模块阶段列表断言失败。 */
+test('SC-07 已用时间刷新不重建结果区', async function testElapsedRefreshKeepsExpandedStateAndFocus(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const gate = [];
+  t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
+  const f = await i_openBoard(t, { timerMock: true, seed: f_seedHistory, setup() { f_setupNpm({ calls, gate }); } });
+  await f_openCronTab(f);
+  await f_startRun(f);
+  assert.notEqual(await f_text(f_runsStages(f)), null, '运行中任务模块应显示阶段列表');
+  // 输入：打开全局面板，展开历史运行，聚焦「复制结果与输出」
+  await f_openGlobal(f);
+  await f.page.locator('#cronResultsRegion [data-cron-expand="cr-old-1"]').click();
+  const detail = f.page.locator('#cronResultsRegion .cron-run-row[data-run-id="cr-old-1"] .cron-run-detail');
+  await detail.waitFor({ state: 'visible', timeout: 10_000 });
+  const copyButton = f.page.locator('#cronResultsRegion [data-cron-copy-latest]');
+  await copyButton.focus();
+  const before = await f_stageTexts(f_globalStages(f));
+  assert.ok(before.lint, `聚焦后全局弹窗应显示阶段列表：${JSON.stringify(before)}`);
+  assert.ok(before.lint.includes('已用 不足 1 秒'), `刷新前已用时间应不足 1 秒：${before.lint}`);
+  // 输入：推进 7 秒并刷新
+  await liteTimer.t_advanceMs(7_000);
+  await f_refresh(f);
+  // 预期 1：已用时间更新为 7 秒
+  const after = await f_stageTexts(f_globalStages(f));
+  assert.ok(after.lint, `刷新后全局弹窗仍应显示阶段列表：${JSON.stringify(after)}`);
+  assert.ok(after.lint.includes('已用 7 秒'), `刷新后已用时间应更新为 7 秒：${after.lint}`);
+  // 预期 2：刷新不重建结果区——历史运行保持展开，键盘焦点不丢
+  assert.equal(await detail.count(), 1, '已用时间刷新后历史运行应保持展开');
+  assert.equal(await f.page.evaluate(() => document.activeElement?.hasAttribute('data-cron-copy-latest') ?? false), true, '已用时间刷新不应让「复制结果与输出」按钮丢失焦点');
+});
+
+/**
+ * 场景：一次定时测试成功结束（静态检查 38 秒、全量测试 3 分 06 秒），之后又有新的一次运行；
+ * 在全局弹窗展开这条已结束运行的「查看输出」回看各阶段耗时。
+ * 输入：【文件】一条启用的定时任务；【命令】第一次 npm 替身挂起、先写入 test 脚本标题行再释放为
+ * 通过的 TAP，第二次 npm 替身直接通过；【界面】任务行「立即运行」两次 → 顶栏「全局」→
+ * 历史运行「查看输出」；【时钟】第一次运行中推进 38 秒与 3 分 06 秒，两次运行之间推进 1 分钟。
+ * 预期：第一次运行的账本记静态检查通过 38 秒、全量测试通过 3 分 06 秒；它进入历史列表后，
+ * 「查看输出」展开里显示同样的阶段列表；最近一次摘要卡（第二次运行）也有自己的阶段列表。
+ * 单号：REQ-20261204-001（SPEC-02）。
+ * 当前红灯原因：账本没有 stages 字段，运行开始的静态检查状态断言失败。 */
+test('SC-10 结束后的运行在历史展开里可回看各阶段耗时', async function testFinishedRunKeepsStageDurationsInHistory(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const gate = [];
+  t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
+  let seq = 0;
+  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() {
+    mgr.t_defineUserCommand('npm', {
+      i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+      i_run(argv, ctx, proc) {
+        seq += 1;
+        calls.push([...argv]);
+        if (seq === 1) { gate.push(proc); return; } // 第一次运行挂起，由用例分段放行
+        proc.stdout.write(f_TAP_OK);
+        proc.emit('exit', 0, null);
+        proc.emit('close', 0, null);
+      },
+    });
+  } });
+  // 基线：无运行记录
+  assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
+  // 输入：第一次运行——推进 38 秒后输出 test 脚本标题行，再推进 3 分 06 秒后以通过的 TAP 结束
+  await f_openCronTab(f);
+  await f_startRun(f);
+  await liteTimer.t_advanceMs(38_000);
+  assert.equal(f_runs(f)[0]?.stages?.lint?.status, 'running', `标题行出现前应处于静态检查进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
+  gate[0].stdout.write(f_TEST_BANNER);
+  await expect.poll(() => f_runs(f)[0]?.stages?.test?.status, { message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
+  await liteTimer.t_advanceMs(186_000);
+  f_finishNpm(gate.shift(), f_TAP_OK);
+  await expect.poll(() => f_runs(f)[0]?.status, { message: '等待第一次运行结束（装配等待）' }).toBe('ok');
+  // 预期 1：第一次运行的账本保留各阶段耗时
+  assert.equal(f_runs(f)[0].stages?.lint?.durationMs, 38_000, '静态检查耗时应保留为 38 秒');
+  assert.equal(f_runs(f)[0].stages?.test?.durationMs, 186_000, '全量测试耗时应保留为 3 分 06 秒');
+  // 输入：推进 1 分钟后第二次运行（直接通过），第一次进入历史列表
+  await liteTimer.t_advanceMs(60_000);
+  await f_refresh(f);
+  await f.page.locator('#runsView [data-task-id]').getByRole('button', { name: `立即运行：${f_TASK_NAME}`, exact: true }).click();
+  await expect.poll(() => f_runs(f)[1]?.status, { message: '等待第二次运行结束（装配等待）' }).toBe('ok');
+  await f_refresh(f);
+  assert.deepEqual(calls, [['test'], ['test']], '两次运行各执行一条 npm test');
+  // 输入：打开全局面板，展开第一次运行的「查看输出」
+  await f_openGlobal(f);
+  const firstId = f_runs(f)[0].id;
+  await f.page.locator(`#cronResultsRegion [data-cron-expand="${firstId}"]`).click();
+  const detail = f.page.locator(`#cronResultsRegion .cron-run-row[data-run-id="${firstId}"] .cron-run-detail`);
+  await detail.waitFor({ state: 'visible', timeout: 10_000 });
+  // 预期 2：历史展开里显示第一次运行的阶段列表与耗时
+  const historyStages = detail.locator('[data-cron-stages]');
+  assert.notEqual(await f_text(historyStages), null, '历史运行「查看输出」展开里应显示阶段列表');
+  const view = await f_stageTexts(historyStages);
+  assert.ok(view.whole && view.lint && view.test && view.rerun && view.summary, `历史展开里应显示完整四行的阶段列表：${JSON.stringify(view)}`);
+  assert.ok(view.lint.includes('静态检查（lint）') && view.lint.includes('通过') && view.lint.includes('38 秒'), `历史展开的静态检查行应显示通过与 38 秒：${view.lint}`);
+  assert.ok(view.test.includes('全量测试') && view.test.includes('通过') && view.test.includes('3 分 06 秒'), `历史展开的全量测试行应显示通过与 3 分 06 秒：${view.test}`);
+  assert.ok(view.rerun.includes('无需重跑'), `历史展开的失败重跑行应显示无需重跑：${view.rerun}`);
+  assert.ok(view.summary.includes('通过'), `历史展开的汇总结果行应显示通过：${view.summary}`);
+  // 预期 3：最近一次摘要卡（第二次运行）有自己的一份阶段列表
+  assert.equal(await f.page.locator('#cronResultsRegion .cron-summary-card [data-cron-stages]').count(), 1, '最近一次摘要卡应显示它自己的阶段列表');
+});

@@ -368,7 +368,8 @@ test('SC-CR-12 失败用例全是预期红灯时算通过', async function test_
   assert.equal(f_bugDirs(f).length, 0, '预期红灯不提 Bug');
   await f.page.locator('#btnGlobal').click();
   const region = f.page.locator('[aria-label="定时测试结果"]');
-  await expect(region.getByText('通过', { exact: true }), '结果徽标为通过').toBeVisible();
+  // REQ-20261204-001：摘要卡新增阶段列表后，「通过」也会出现在阶段行上——结果徽标按徽标定位，不再整区按文字查找
+  await expect(region.locator('.cron-summary-card .cron-summary-head .cron-badge').first(), '结果徽标为通过').toHaveText('通过');
   await expect(region.getByText(/已排除 1 条/), '通过时也展示排除汇总').toBeVisible();
 });
 
