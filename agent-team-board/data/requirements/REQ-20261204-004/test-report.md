@@ -50,8 +50,32 @@ ok 1 - SPEC-04 SC-10 指定条目收尾后本轮自动结束
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-05T15:16:12.214Z · /Users/adichou/Documents/src/agent-team-board · bf849cc4ab19458dcc8e1309e7c25a6e1e19c83f · `node --test --test-name-pattern ^(?:SPEC-01 SC-01 指定领取只领到该条目|SPEC-02 SC-02 指定提示词带条目编号与指定指令|SPEC-05 SC-03 不在待测试队列或不存在时明确报错|SPEC-05 SC-04 挂起待人工的条目明确报错|SPEC-05 SC-05 认领锁被持有的条目明确报错|SPEC-05 SC-06 在途运行中指定领取明确报错|SPEC-05 SC-07 本轮已终止后指定领取明确报错|SPEC-06 SC-08 定时测试运行中指定领取暂缓并写明编号)$ scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-01 SC-01 指定领取只领到该条目
+ok 2 - SPEC-02 SC-02 指定提示词带条目编号与指定指令
+ok 3 - SPEC-05 SC-03 不在待测试队列或不存在时明确报错
+ok 4 - SPEC-05 SC-04 挂起待人工的条目明确报错
+ok 5 - SPEC-05 SC-05 认领锁被持有的条目明确报错
+ok 6 - SPEC-05 SC-06 在途运行中指定领取明确报错
+ok 7 - SPEC-05 SC-07 本轮已终止后指定领取明确报错
+ok 8 - SPEC-06 SC-08 定时测试运行中指定领取暂缓并写明编号
+````
+
+- 2026-12-05T15:16:12.739Z · /Users/adichou/Documents/src/agent-team-board · bf849cc4ab19458dcc8e1309e7c25a6e1e19c83f · `node --test --test-name-pattern ^(?:SPEC-03 SC-09 队列行按条目发起并复制指定提示词)$ scripts/tests/ui/tasks/test-per-item-entry-req-20261204-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-03 SC-09 队列行按条目发起并复制指定提示词
+````
+
+- 2026-12-05T15:16:13.818Z · /Users/adichou/Documents/src/agent-team-board · bf849cc4ab19458dcc8e1309e7c25a6e1e19c83f · `node --test --test-name-pattern ^(?:SPEC-04 SC-10 指定条目收尾后本轮自动结束)$ scripts/tests/ui/tasks/test-per-item-round-req-20261204-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-04 SC-10 指定条目收尾后本轮自动结束
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-004/1796483702658-58bb8678`。
