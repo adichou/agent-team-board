@@ -3030,7 +3030,14 @@ const DYNAMIC_COMPILED = Object.entries(EN_DYNAMIC)
 //（◇ 依次替换为 $1、$2…；英文模板不重排捕获组次序，往返拼接结果一致）。
 const ZH_EXACT = {};
 for (const [k, v] of Object.entries(EN)) ZH_EXACT[v] = k;
+// BUG-20261204-005：反向模板必须有足够的字面量锚点——去掉 $N 占位符和空白后剩余字面量不足
+// 3 个字符的词条不参与反向往返。否则锚定正则几乎匹配任意文本：'◇ 秒' 的英文模板 '$1s' 编译出
+// ^(.+?)s$，中文模式下任何以 s 结尾的界面文本（如文件路径 src/x.test.mjs）被改写成「… 秒」；
+// 「◇ 天 / ◇ 小时 / ◇ 小时 ◇ 分 / ◇ 分 ◇ 秒」同属「占位符 + 单字符字面量」退化类。正向
+// （zh→en）词典不受影响；时长文案由渲染层按当前语言重新生成，往返缺这一环无实际感知面。
 const ZH_PATTERNS = Object.entries(EN_DYNAMIC)
+  .filter(([, enTpl]) =>
+    enTpl.split(/\$(\d+)/).filter((_, i) => i % 2 === 0).join('').replace(/\s+/g, '').length >= 3)
   .sort((a, b) => b[1].length - a[1].length)
   .map(([zhKey, enTpl]) => {
   const parts = enTpl.split(/\$(\d+)/);

@@ -191,7 +191,6 @@ function f_createAppActions(components) {
     renderBoard,
     refreshDrawer,
     renderDrawer,
-    closeDocCtxMenu,
     renderDrawerEmpty,
     loadEditContent,
     descHeadingOf: i_descHeadingOf,
@@ -669,7 +668,6 @@ function f_createAppActions(components) {
     window.ATBActions.board.saveViewSnapshot({ state });
   }
   function closeDrawer() {
-    closeDocCtxMenu();
     state.drawer = { id: null, item: null, doc: null, navIds: null, tab: 'info', docCache: {}, commitOpen: false };
     hideDrawer();
     state.listSig = '';

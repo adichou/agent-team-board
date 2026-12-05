@@ -15,6 +15,12 @@ const f_fetchDispatchSettings = (components) => f_call(components, '/api/dispatc
 const f_saveDispatchSettings = (components, payload) => f_post(components, '/api/dispatch/settings', payload);
 const f_fetchCliCommands = (components) => f_call(components, '/api/cli/commands');
 const f_fetchLayoutState = (components, payload) => f_post(components, '/api/layout/state', payload);
+// 上架目标配置读写（REQ-20260929-004 起，服务端 /api/build-publish/config）：REQ-20261201-005
+// 整文件删除 release 域时把设置页分区共用的两个薄壳一并带走，设置页读取/保存悬空
+//（BUG-20261204-005 恢复）——由设置域自持，与 homepageRepo 共用同一接口与 i_fetchApi 通道。
+const f_fetchPublishConfig = (project) => i_fetchApi('/api/build-publish/config', {}, project);
+const f_savePublishConfig = (project, payload) =>
+  i_fetchApi('/api/build-publish/config', { method: 'POST', body: payload ?? {} }, project);
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs） ----------
 
@@ -139,7 +145,7 @@ function f_createSettingsInteractionActions(components) {
     rt.busy = false; // BUG-20261102-006：重读即解除展示忙态——旧项目在途保存不继承到新项目（对齐 homepageRepo 口径）
     rt.error = null;
     try {
-      const r = await window.ATBActions.release.fetchPublishConfig({ state });
+      const r = await f_fetchPublishConfig(state.project);
       if (seq !== rt.seq) return;
       rt.value = r.projectReleaseTarget;
       rt.ascConfigured = !!r.ascConfigured;
@@ -278,7 +284,7 @@ function f_createSettingsInteractionActions(components) {
     const mine = () => state.project === project && rt.seq === seq;
     rt.busy = true; rt.error = null; paintSettingsView();
     try {
-      const r = await window.ATBActions.release.savePublishConfig({ state: { project } }, { releaseTarget: rt.value });
+      const r = await f_savePublishConfig(project, { releaseTarget: rt.value });
       if (!mine()) return;
       rt.value = r.projectReleaseTarget; rt.ascConfigured = !!r.ascConfigured;
       rt.message = '已保存。版本计划页签与发布检查按新目标即时生效。';

@@ -29,7 +29,6 @@ function f_applicationActions() {
     syncProjectUrl: (...args) => f_syncProjectUrl(...args),
     renderSettingsView: (...args) => f_renderSettingsView(...args),
     renderBoard: (...args) => f_renderBoard(...args),
-    closeDocCtxMenu: (...args) => f_closeDocCtxMenu(...args),
     renderDrawerEmpty: (...args) => f_renderDrawerEmpty(...args),
     setEditBusy: (...args) => f_setEditBusy(...args),
     restoreEditFocus: (...args) => f_restoreEditFocus(...args),
@@ -1161,8 +1160,6 @@ function f_renderDocHits() {
 // 行号与内容恒 1:1 对齐；行号槽 sticky 跟随，横向滚动时保持可见。
 // wrap=true（REQ-20260906-021）时容器挂 wrap class → CSS 软换行并隐藏行号槽
 
-// 讨论引用格式：相对路径:行号（如 scripts/web/app.js:123）
-
 // 通用剪贴板复制：navigator.clipboard 优先，非安全上下文/权限拒绝时 execCommand 降级
 async function f_copyPlain(text) {
   try {
@@ -2115,6 +2112,7 @@ function f_renderConfirmArea() {
     delete area.dataset.rendered;
     area.classList.add('hidden');
     area.replaceChildren();
+    f_syncConfirmQueueBanner(); // 确认清单清空：概况区队列横幅随之移除（BUG-20261204-005）
     return;
   }
   const sig = f_applicationActions().app.confirmationRenderSignature(items);
@@ -2124,6 +2122,7 @@ function f_renderConfirmArea() {
   area.classList.remove('hidden');
   area.innerHTML = `<header class="hold-area-head">⚠ 待人工确认（${items.length}）——阻塞队列，确认后才继续</header>
     ${items.map((c) => f_confirmCardHtml(c)).join('')}`;
+  f_syncConfirmQueueBanner(); // 概况区队列横幅随确认清单就地刷新，不整板重建（BUG-20261204-005）
   for (const btn of area.querySelectorAll('[data-confirm-panel]')) {
     btn.addEventListener('click', () => f_openConfirmPanel(btn.dataset.confirmPanel, btn));
   }
@@ -2155,6 +2154,37 @@ function f_confirmQueueBannerHtml(kind, data) {
   const reasonPart = !isDev ? ''
     : first.error ? f_confirmReasonLayeredHtml(first) : `（${f_esc(first.reason || '')}）`;
   return `<div class="notice warn confirm-queue-banner">${head} · ${ids}${isDev ? ` · ${reasonPart}` : ''}</div>`;
+}
+
+// 队列横幅就地同步（BUG-20261204-005）：确认清单变化随轮询由 renderConfirmArea 驱动，而
+// AI 分析 / AI 开发概况区的队列横幅原本只能靠面板整板重建更新——整板重建会抹掉面板内未保存
+// 输入与焦点（SC-DISPATCH-17 同类问题）。这里按现行面板数据就地替换横幅节点并补绑条目跳转，
+// 与置顶卡片区共用同一确认清单数据源（confirms.mjs components 契约）。面板尚无在途轮次时
+// （启动区形态）没有横幅槽位，交由面板自身渲染语义，不在此插入。
+function f_syncConfirmQueueBanner() {
+  const mode = state.batch.mode;
+  if (mode !== 'refine' && mode !== 'develop') return;
+  const kind = mode === 'refine' ? 'analyze' : 'develop';
+  const data = mode === 'refine' ? state.refine.data : state.batchData;
+  if (!data?.batch) return;
+  const overview = f_$('#batchDrawer')?.querySelector(`.task-pane[data-pane="overview"][data-pane-scope="${mode}"]`);
+  if (!overview) return;
+  const prev = overview.querySelector('.confirm-queue-banner');
+  const html = f_confirmQueueBannerHtml(kind, data);
+  if (prev) {
+    if (!html || prev.outerHTML !== html) {
+      prev.insertAdjacentHTML('afterend', html);
+      prev.remove();
+    } else {
+      return;
+    }
+  } else {
+    if (!html) return;
+    overview.querySelector('.batch-status-line')?.insertAdjacentHTML('afterend', html);
+  }
+  for (const i_el of overview.querySelectorAll('.confirm-queue-banner [data-goto-item]')) {
+    i_el.addEventListener('click', () => f_applicationActions().app.openDrawer(i_el.dataset.gotoItem));
+  }
 }
 
 async function f_verifyConfirmItem(id, btn) {
@@ -2593,7 +2623,6 @@ function f_renderDrawer() {
   const it = state.drawer.item;
   if (!it) return;
   const im = f_applicationActions().app.itemPresentation(it);
-  f_closeDocCtxMenu(); // REQ-20260909-014：抽屉重渲染即收起右键菜单（菜单引用的 DOM 已重建）
   const drawer = f_$('#drawer');
   // REQ-20261107-001 重建保位：提交状态轮询等会整抽屉重建——同条目重建时记录用户当前
   // 滚动位置并在重建后恢复，不把视图拽回顶部（页面跳动）；按条目判定（页签切换不经
@@ -2601,6 +2630,10 @@ function f_renderDrawer() {
   const prevBody = drawer.querySelector('.drawer-body');
   const restoreScroll = prevBody && f_renderDrawer.prevItemId === state.drawer.id ? prevBody.scrollTop : 0;
   f_renderDrawer.prevItemId = state.drawer.id;
+  // REQ-20261124-004 起检视报告摘要区随基本信息异步装载：重建瞬间的同步恢复会被「摘要区
+  // 尚未装载」的短内容钳住（BUG-20261204-005 登记的滚动回弹回归），把待恢复值留给摘要区
+  // 装载完成后补一次（f_renderReportSummary 消费）。
+  f_renderDrawer.pendingScroll = restoreScroll;
   // 新打开条目时优先看可用工作区；自动重绘保留用户选择。
   if (f_wtDrawerState.id !== state.drawer.id) {
     const available = it.worktree?.valid && it.worktree.state !== 'cleanup-pending';
@@ -2724,7 +2757,6 @@ function f_renderDrawer() {
 
 function f_activateDrawerTab(tab) {
   const drawer = f_$('#drawer');
-  f_closeDocCtxMenu(); // REQ-20260909-014：切换页签收起右键菜单（不执行）
   // REQ-20261107-001：头部工具栏宿主随页签切换清空——仅测试用例页签渲染后由 case-ref 增强层
   // 在解析落定时回填，切走即消失，不残留旧工具栏
   drawer.querySelector('[data-cr-toolbar-host]')?.replaceChildren();
@@ -2884,114 +2916,9 @@ function f_decorateDocPending(view, md) {
   }
 }
 
-// 选文节点 → 所在已标注块元素（选区端点常是文本节点，需上溯其元素）
-function f_docBlockElFromNode(node, view) {
-  const i_el = node && node.nodeType === 3 ? node.parentElement : node;
-  if (!i_el || !i_el.closest || !view.contains(i_el)) return null;
-  return i_el.closest('[data-doc-start]');
-}
-
-// 选区 → 源行映射：两端都落在已标注块内才可用；单块段落/代码内精确到行，跨块/富文本取覆盖范围
-function f_resolveDocSelection(sel, view) {
-  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
-  const range = sel.getRangeAt(0);
-  const sEl = f_docBlockElFromNode(range.startContainer, view);
-  const eEl = f_docBlockElFromNode(range.endContainer, view);
-  if (!sEl || !eEl) return null; // 选区越出文档区或落在未标注内容：交回落点模式
-  const text = sel.toString();
-  if (!text.trim()) return null;
-  const kind = sEl.dataset.docKind;
-  if (sEl === eEl && (kind === 'para' || kind === 'fence')) {
-    const before = range.cloneRange();
-    before.selectNodeContents(sEl);
-    before.setEnd(range.startContainer, range.startOffset);
-    return { ...window.ATBActions.items.docSelLines(Number(sEl.dataset.docStart), Number(sEl.dataset.docEnd), kind, before.toString(), text), text };
-  }
-  return { // 跨块或列表/表格等富文本：可确定的行范围（整块覆盖）
-    start: Math.min(Number(sEl.dataset.docStart), Number(eEl.dataset.docStart)),
-    end: Math.max(Number(sEl.dataset.docEnd), Number(eEl.dataset.docEnd)),
-    text,
-  };
-}
-
-let docCtxMenuEl = null;      // 菜单浮层单例
-let docCtxMenuInfo = null;    // 打开时的引用快照（点击时使用，防点击清除文档选区丢内容）
-let docCtxMenuCleanup = null; // 打开期间注册的临时监听清理函数
-
-function f_closeDocCtxMenu() {
-  if (docCtxMenuCleanup) { docCtxMenuCleanup(); docCtxMenuCleanup = null; }
-  docCtxMenuEl?.remove();
-  docCtxMenuEl = null;
-  docCtxMenuInfo = null;
-}
-
-function f_openDocCtxMenu(x, y, info) {
-  // 单例：再次右键先关旧菜单，位置跟随更新
-  f_closeDocCtxMenu();
-  docCtxMenuInfo = info;
-  const menu = document.createElement('div');
-  menu.className = 'doc-ctx-menu';
-  menu.setAttribute('role', 'menu');
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'doc-ctx-item';
-  btn.setAttribute('role', 'menuitem');
-  btn.textContent = '💬 讨论';
-  btn.addEventListener('click', f_onDocCtxDiscuss);
-  menu.appendChild(btn);
-  document.body.appendChild(menu);
-  const r = menu.getBoundingClientRect();
-  menu.style.left = `${x + r.width > window.innerWidth ? Math.max(8, x - r.width) : x}px`; // 视口右缘内收
-  menu.style.top = `${y + r.height > window.innerHeight ? Math.max(8, y - r.height) : y}px`; // 视口下缘内收
-  docCtxMenuEl = menu;
-  // 收起通道：点外部 / Esc / 任意滚动（含文档区滚动）/ 视口变化——关闭且不执行；不阻止滚动与选择
-  const onDown = (e) => { if (!docCtxMenuEl?.contains(e.target)) f_closeDocCtxMenu(); };
-  const onKey = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); f_closeDocCtxMenu(); }
-  };
-  const onScroll = () => f_closeDocCtxMenu();
-  document.addEventListener('pointerdown', onDown, true);
-  window.addEventListener('keydown', onKey, true);
-  window.addEventListener('scroll', onScroll, true);
-  window.addEventListener('resize', onScroll);
-  docCtxMenuCleanup = () => {
-    document.removeEventListener('pointerdown', onDown, true);
-    window.removeEventListener('keydown', onKey, true);
-    window.removeEventListener('scroll', onScroll, true);
-    window.removeEventListener('resize', onScroll);
-  };
-}
-
-async function f_onDocCtxDiscuss() { const info = docCtxMenuInfo; f_closeDocCtxMenu(); return f_applicationActions().app.copyDocumentReference(info); }
-
-function f_onDocCtxMenu(e) {
-  const view = f_$('#docView');
-  if (!view || !e.target || typeof e.target.closest !== 'function' || !view.contains(e.target)) return;
-  if (!f_applicationActions().app.docContextAvailable()) return;
-  if (e.target.closest('a, img')) return; // 链接/图片：放行原生菜单（复制链接/存图保留）
-  const name = state.drawer.doc;
-
-  const selInfo = f_resolveDocSelection(window.getSelection(), view);
-  const pointEl = e.target.closest('[data-doc-start]');
-  let ref = null;
-  if (selInfo) ref = selInfo; // 有选中：所选文字 + 对应源行（范围）
-  else if (pointEl) ref = { start: Number(pointEl.dataset.docStart), end: Number(pointEl.dataset.docEnd), text: null }; // 无选中：落点块行范围
-  if (!ref) return; // 落点未标注（占位/配对失准区）：放行原生
-  const item = state.drawer.item;
-  const items = window.ATBActions.items;
-  const filename = items.backingDocOf(name);
-  const worktree = item.worktree?.valid && item.worktree.state !== 'cleanup-pending' ? item.worktree.path : null;
-  const workspace = worktree ? { root: worktree, document: items.docRefPath(worktree, item.id, filename, item.parent) } : null;
-  const fromWorktree = f_wtDrawerState.source === 'worktree';
-  const path = fromWorktree && workspace ? workspace.document : items.docRefPath(state.project, item.id, filename, item.parent);
-
-  e.preventDefault();
-  f_openDocCtxMenu(e.clientX, e.clientY, {
-    name,
-    rangeLabel: ref.start === ref.end ? `第 ${ref.start} 行` : `第 ${ref.start}–${ref.end} 行`,
-    text: f_applicationActions().buildDocRef({ id: item.id, name: filename, path, start: ref.start, end: ref.end, text: ref.text, workspace }),
-  });
-}
+// REQ-20261201-005 删除讨论模块：文档右键「💬 讨论」引用菜单整链已随该单取消，菜单残骸
+//（选区→引用映射、菜单单例、右键处理器与全局 contextmenu 监听）由 BUG-20261204-005 清理；
+// 文档右键恢复浏览器原生菜单，块标注机制（parseDocBlocks / docBlockMatches / doc-pending）保留。
 
 // 页内自绘手动复制引导（自绘原因同 uiConfirm：IAB 内同步 window.prompt 会冻结页面）
 function f_uiCopyBox(title, text, ariaLabel) {
@@ -4612,6 +4539,29 @@ function f_cronRunBannerHtml() {
     </div>`;
 }
 
+// 定时运行横幅就地同步（BUG-20261204-005 SC-DISPATCH-17）：横幅只在 AI 分析 / AI 开发子面板
+// 出现，定时数据变化时仅替换横幅节点并重绑终止按钮，不整板重建面板——整板重建会把子面板内
+// 未保存的输入草稿与焦点一并抹掉，违背轮询「签名无变化不重建面板、不覆盖尚未保存输入」的口径。
+// 其余子面板（定时任务页签之外）无 cron 数据消费，本函数为无操作。
+function f_syncCronBanner() {
+  const body = f_$('#batchDrawer')?.querySelector('.drawer-body');
+  if (!body) return;
+  const prev = body.querySelector('.cron-run-banner');
+  const html = f_cronRunBannerHtml();
+  if (!html) {
+    prev?.remove();
+    return;
+  }
+  if (prev && prev.outerHTML === html) return;
+  if (prev) {
+    prev.insertAdjacentHTML('afterend', html);
+    prev.remove();
+  } else {
+    body.firstElementChild?.insertAdjacentHTML('afterend', html);
+  }
+  body.querySelector('#cronAbortTest')?.addEventListener('click', () => f_cronAbortConfirm());
+}
+
 // 定时任务页签面板：项目行 + 新建入口 + 表单 + 任务列表（每行：名称 / cron / 启停 / 徽标 / 操作）
 function f_renderCronPanel() {
   const data = state.cronTasks;
@@ -5036,8 +4986,14 @@ async function f_refreshCronTasks() {
       }
     }
   }
-  if (tasksChanged && state.view === 'runs') f_renderBatchDrawer(); // 面板（含 AI 页签运行提示）随数据变化重绘
-  if (state.view === 'runs' || state.global.open) f_patchCronStageElapsed(); // 已用毫秒变化只更新时间文字（SPEC-02）
+  if (tasksChanged && state.view === 'runs') {
+    // BUG-20261204-005 SC-DISPATCH-17：定时任务页签展示任务列表，数据变化整板重绘；
+    // 其余子面板只有顶部横幅消费运行状态，就地同步横幅即可——整板重建会抹掉面板内
+    // 未保存输入（如派发页时限草稿）与焦点，违背轮询收敛「不重建面板」口径。
+    if (state.batch.mode === 'cron') f_renderBatchDrawer();
+    else f_syncCronBanner();
+  }
+  if (state.view === 'runs' || state.global.open) f_patchCronStageElapsed(); // 已用毫秒变化只更新时间文字（SPEC-02，REQ-20261204-001）
 }
 
 function f_bindCronPanel(drawer) {
@@ -5423,7 +5379,14 @@ async function f_renderReportSummary(it) {
   if (!hasChanges && !hasCoverage) return; // 没有任何报告：整块不显示，不闪现标题与「尚未生成」
   host.hidden = false;
   host.innerHTML = `${f_reportSummaryHeadHtml()}<div data-summary-body></div>`;
-  f_renderReportBlocks(host.querySelector('[data-summary-body]'), f_SUMMARY_MARKS, 0, () => {
+  // 重建保位补齐（BUG-20261204-005）：抽屉重建时的同步滚动恢复被「摘要区尚未装载」的短内容
+  // 钳住；这里取出重建留下的待恢复值，只在当前滚动位置确被钳低时随报告装载补恢复一次，
+  // 不把用户重建后已滚到的新位置拽回。
+  const pendingRestore = f_renderDrawer.pendingScroll || 0;
+  f_renderDrawer.pendingScroll = 0;
+  const bodyNow = f_$('#drawer .drawer-body');
+  const summaryRestore = pendingRestore && bodyNow && bodyNow.scrollTop < pendingRestore ? pendingRestore : 0;
+  f_renderReportBlocks(host.querySelector('[data-summary-body]'), f_SUMMARY_MARKS, summaryRestore, () => {
     // 缺开发代码变更报告（EXPECT-16）：只把关键代码变更块换成本文档说明，摘要区与覆盖率块保留
     const changesBody = host.querySelector(`[${f_SUMMARY_MARKS.changesHost}]`);
     if (changesBody) changesBody.innerHTML = '<p class="muted" data-dev-changes-empty="1">尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。</p>';
@@ -5520,7 +5483,6 @@ f_$('#confirmPanelClose')?.addEventListener('click', () => f_applicationActions(
 f_$('#confirmPanelErrorClose')?.addEventListener('click', () => f_applicationActions().app.closeConfirmPanel());
 f_$('#confirmPanelErrorRetry')?.addEventListener('click', () => f_applicationActions().app.loadConfirmDetail());
 f_bindConfirmMsgClearOnInput(); // BUG-20261031-002：面板内输入即清空上次动作反馈（静态壳容器一次性绑定）
-document.addEventListener('contextmenu', f_onDocCtxMenu);
 document.addEventListener('keydown', f_onGlobalKeydown); // REQ-20260910-007：全局单键快捷键唯一注册点（具名处理器定义于绑定区之前）
 // 帮助面板入口接线（顶栏按钮 / 关闭按钮 / 遮罩点击，均走 open/closeShortcutHelp 同一守卫）
 f_$('#btnShortcuts')?.addEventListener('click', f_openShortcutHelp);

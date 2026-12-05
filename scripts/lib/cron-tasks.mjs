@@ -772,12 +772,13 @@ function f_killCronChild(child) {
 }
 
 // 私有：执行一轮重跑（node --test --test-name-pattern <转义正则> <失败文件绝对路径>；
-// 参数以数组传递、不经 shell 拼接）。返回 { code, output }；执行失败或超过 RERUN_TIMEOUT_MS
-// 未结束（整组终止后按「未取得结果」收口）返回 null。
+// 参数以数组传递、不经 shell 拼接）。返回 { code, output, error }：启动失败 / 进程级错误时
+// error 非空且 code 为 null，其余 error 为空（BUG-20261204-005：定时现场重跑两轮全空但
+// 手工同命令可取得结果，现场差异未知——错误信息留痕进注记，供下次定时运行定位）；
+// 超过 RERUN_TIMEOUT_MS 未结束返回 null，f_rerunFailures 对 null 走既有 missingResults 落账口径。
 // BUG-20261204-006：以独立进程组启动（detached，终止 / 超时才能按组整投递）；超过时限不再
-// 永远等 close——挂住的重跑被整组终止，f_rerunFailures 对 null 走既有 missingResults 落账口径。
-// 定时器用裸 setTimeout / clearTimeout 标识（文件头环境边界约定），Promise 结算即撤销定时器，
-// 自然结束（含时限边界竞态）不触发超时终止。
+// 永远等 close——挂住的重跑被整组终止。定时器用裸 setTimeout / clearTimeout 标识（文件头
+// 环境边界约定），Promise 结算即撤销定时器，自然结束（含时限边界竞态）不触发超时终止。
 async function f_runNodeTest({ projectRoot, pattern, file, handle }) {
   let child;
   try {
@@ -785,8 +786,8 @@ async function f_runNodeTest({ projectRoot, pattern, file, handle }) {
       cwd: projectRoot,
       detached: process.platform !== 'win32',
     });
-  } catch {
-    return null;
+  } catch (error) {
+    return { code: null, output: '', error: f_spawnErrorText(error) };
   }
   handle.child = child;
   let out = '';
@@ -801,7 +802,7 @@ async function f_runNodeTest({ projectRoot, pattern, file, handle }) {
       if (timer) clearTimeout(timer);
       resolve(v);
     };
-    child.on('error', () => done(null));
+    child.on('error', (err) => done({ code: null, output: String(out), error: f_spawnErrorText(err) }));
     child.on('close', (code) => done({ code, output: String(out).slice(0, OUTPUT_MAX_CHARS) }));
     timer = setTimeout(() => {
       f_killCronChild(child); // 超时：挂住的重跑整组终止，结果按 null（未取得结果）处理
@@ -809,6 +810,26 @@ async function f_runNodeTest({ projectRoot, pattern, file, handle }) {
     }, RERUN_TIMEOUT_MS);
     if (timer && typeof timer.unref === 'function') timer.unref();
   });
+}
+
+// 私有：重跑子进程的错误文本（Error 取 message，其余原样字符串化）
+function f_spawnErrorText(error) {
+  return String(error instanceof Error ? error.message : error || '');
+}
+
+// 私有：把一轮重跑各组 spawn 的现场收敛成一行诊断（组数 / 启动失败 / 退出码非 0 / 空输出 /
+// 首组输出首段），拼进「未取得结果」注记——两轮注记共享 ERROR_MAX_CHARS 上限，须保持紧凑
+//（BUG-20261204-005 附带发现：三次定时运行两轮重跑全部未取得结果，现场差异无从定位）。
+function f_rerunDiagnose(spawns) {
+  const spawnFailed = spawns.filter((s) => s.error).length;
+  const nonZero = spawns.filter((s) => !s.error && s.code !== 0).length;
+  const emptyOut = spawns.filter((s) => !s.error && !s.outputLength).length;
+  let text = `重跑 ${spawns.length} 组，启动失败 ${spawnFailed}，退出码非 0 ${nonZero}，空输出 ${emptyOut}`;
+  const first = spawns.find((s) => !s.error && s.outputLength > 0);
+  if (first) {
+    text += `；首组输出「${first.outputHead.replace(/\s+/g, ' ').trim().slice(0, 90) || '（空白）'}」`;
+  }
+  return text;
 }
 
 // 私有：对保留失败执行最多两轮重跑；就地修改 failures（转通过者移除）并返回重跑记录。
@@ -838,12 +859,20 @@ async function f_rerunFailures({ projectRoot, failures, handle }) {
     const passed = [];
     let missingResults = false;
     let fileIndex = 0;
+    const roundSpawns = []; // 本轮各组重跑现场（BUG-20261204-005：未取得结果时收敛进注记）
     for (const [file, group] of byFile) {
       fileIndex += 1;
       writeRerunProgress(rounds, fileIndex, byFile.size);
       const pattern = group.map((f) => `^${f_escapeRegex(f.name)}$`).join('|');
       const res = await f_runNodeTest({ projectRoot, pattern, file, handle });
       if (handle.aborted) return null;
+      roundSpawns.push({
+        file,
+        code: res ? res.code : null,
+        error: res ? (res.error || '') : '子进程执行失败',
+        outputLength: res ? res.output.length : 0,
+        outputHead: res ? res.output : '',
+      });
       const reportedFailures = i_parseTapFailures(res?.output);
       const reportedPasses = new Set(Array.from(
         (res?.output || '').matchAll(/^ok\s+\d+\s+-\s+(.+)$/gm),
@@ -861,7 +890,7 @@ async function f_rerunFailures({ projectRoot, failures, handle }) {
         stillFailed.push(f);
       }
     }
-    if (missingResults) notes.push(`第 ${rounds} 轮重跑未取得结果：相关用例按仍失败处理`);
+    if (missingResults) notes.push(`第 ${rounds} 轮重跑未取得结果：相关用例按仍失败处理（诊断：${f_rerunDiagnose(roundSpawns)}）`);
     for (const f of passed) {
       passedOnRerun.push({ name: f.name, file: f.file, firstMessage: f.firstMessage || f.message, round: rounds });
     }

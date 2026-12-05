@@ -2221,22 +2221,6 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   .rd-block { grid-template-columns: 40px minmax(0, 1fr); gap: 6px; }
 }
 
-.doc-ctx-item {
-  display: block;
-  width: 100%;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-.doc-ctx-item:hover { background: var(--viewrail-accent-soft); }
-.doc-ctx-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-
 /* ---------- REQ-20260910-003 全局任务总览；BUG-20260910-004 起为顶栏入口 + 右侧面板
    （跨项目只读聚合；颜色全部走既有 CSS 变量，深浅色随 prefers-color-scheme 自动适配） ---------- */
 /* 右侧固定面板：覆盖主工作区（含需求抽屉 z-index 20），低于弹窗（30）；

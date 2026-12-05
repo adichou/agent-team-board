@@ -35,7 +35,7 @@
   "scripts": {
     "lint": "eslint . --max-warnings 0",
     "pretest": "npm run lint",
-    "test": "node --test --experimental-test-coverage \"scripts/tests/**/*.test.mjs\"",
+    "test": "node --test \"scripts/tests/**/*.test.mjs\"",
     "test:coverage": "node --test --experimental-test-coverage \"scripts/tests/**/*.test.mjs\""
   },
   "devDependencies": {

@@ -6,7 +6,7 @@ function f_createApplicationActions(ports) {
     TASK_PANES, syncAcceptance, syncPlan, syncImpl, toast,
     renderHolds, renderBatchDrawer, refreshCronTasks, renderProjScanBar, renderProjPanelList, projNotice,
     shortProject, renderProjectSel, updateSearchPlaceholder, syncProjectUrl, initFileBoard,
-    renderSettingsView, renderBoard, closeDocCtxMenu, renderDrawerEmpty, setEditBusy,
+    renderSettingsView, renderBoard, renderDrawerEmpty, setEditBusy,
     restoreEditFocus, renderConfirmForm, setConfirmPanelView, showProjTarget, focusProjPath,
     showConfirmReadError, showDrawerLoading,
     hideDrawer, showEditPanel, hideEditPanel, showHoldPanel, hideHoldPanel,
@@ -65,7 +65,6 @@ function f_createApplicationActions(ports) {
       renderBoard,
       refreshDrawer: (...args) => itemInteractionActions().refreshDrawer(...args),
       renderDrawer: (...args) => renderDrawerKeepDoc(...args), // REQ-20261130-005：详情提交状态展开/收起开关即时重绘（与提交状态刷新同口径，重建后重载当前文档）
-      closeDocCtxMenu,
       renderDrawerEmpty,
       loadEditContent: (...args) => itemInteractionActions().loadEditContent(...args),
       descHeadingOf: (...args) => window.ATBActions.items.descHeadingOf(...args),
