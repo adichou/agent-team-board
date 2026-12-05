@@ -1,19 +1,27 @@
 # 设计 — REQ-20261204-006 需求抽屉栏按钮布局优化
 
-> 由 Agent 在 /dev 开发前补充，人可随时批注。
+> 由 Agent 在 /dev 开发前补充，人可随时批注。本单是纯前端布局调整：按钮从列表头工具栏迁入左下角筛选栏纵排，交互逻辑、按钮 id 与文案全部不动。
 
 ## 背景
 
+现状（REQ-20261204-006 分析阶段核实的代码事实）：
+
+- 左缘筛选栏 `scripts/web/index.html` 的 `<nav id="filterBar">`：静态结构为 `#filterChips`（档位区，`app.js` 的 `f_renderFilterBar` 只重写这一层）+ `#reqSortToggle`（排序图标，栏底固定）；样式在 `scripts/web/style.css` 的 `.filter-bar` / `.filter-chips` / `.sort-toggle`（flex 纵排、栏宽 64px、`padding: 14px 10px 60px`，栏底 60px 为左下角悬浮搜索图标留位）。
+- 列表头工具栏 `#reqCaption`：`#selectOperable` / `#selectNone`（全选 / 全不选图标按钮）+ `#captionActions`（`#selGroup` 内含 `#selCount` 与 `#acceptSelected` / `#planAdd` / `#planReject` / `#planRemove`，以及 `#laneQuickEntry`）。
+- 显隐与启停逻辑全部在 `app.js` 的 `f_syncAcceptance`（按 `selectionModel` / `selectionControls` / `laneQuickModel` 三个 action 模型切换 hidden / disabled / 文案），不涉及布局位置。
+
 ## 方案
 
-（技术选型、接口设计、影响面）
+1. **DOM 迁移（`scripts/web/index.html`）**：把 `#selGroup`、`#selectOperable`、`#selectNone`、`#laneQuickEntry` 四个节点原样搬进 `#filterBar`，插在 `#filterChips` 之后、`#reqSortToggle` 之前，顺序即纵排顺序（批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序）；删除 `#captionActions` 空壳。按钮 id、data 属性、事件绑定（`app.js` 尾部 `f_$$(…).addEventListener` 一段）均不变——绑定按 id 查找，迁容器不失效。
+2. **样式（`scripts/web/style.css`）**：新增筛选栏内控件样式——栏内按钮统一 44px 宽、`align-self: center` 与排序图标同轴；「全选 / 全不选」保持内联 SVG 图标、尺寸对齐 `.sort-toggle` 造型；AI 快捷入口与批量按钮沿用档位 chips 的竖排文字形态（`writing-mode: vertical-rl`）与既有语义配色（primary / warn）；间距沿用 `.filter-bar` 的 8px gap。`#reqCaption` 保留 `#reqCount`，多余的工具栏样式可随手清理但不强制。
+3. **逻辑不动（`app.js`）**：`f_syncAcceptance` 继续按 id 切换显隐 / 启停 / 文案；`f_renderFilterBar` 只重写 `#filterChips`——迁入按钮是 `#filterBar` 静态子元素，自动刷新不重建（与排序图标同待遇），满足 SPEC-05「刷新后保持」。
 
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
+**开源选型（REQ-20260909-015）**：本单为纯结构 / 样式调整，无合适开源库可复用（布局迁移不是引入 CSS 框架能解决的场景，引入成本高于自研），不引入新依赖，不创建 licenses.md。
 
 ## 风险与边界
+
+- **竖排文字可读性**：64px 栏内批量按钮（「移入计划」等四字）与 AI 入口（「▶ AI 分析」）竖排后单列可读；若实现发现竖排体验不佳，可改小字号横排两行，但必须满足红灯用例的同轴与不越界断言（SC-05），布局形态以用例为准、竖排为建议形态。
+- **栏高增长**：勾选态下按钮最多增加 4 颗 + 计数，档位区 `flex: 1 1 auto; min-height: 0; overflow-y: auto` 自动让位滚动；排序按钮 `flex: none` 恒贴栏底。
+- **读屏与键盘顺序**：DOM 顺序即视觉纵排顺序，读屏焦点顺序与可见顺序一致；`#laneQuickEntry` 的 `aria-label` 随档切换的逻辑不变。
+- **无新增文案 / 接口**：中英文同步零改动；不新增 API；既有批量 / 快捷入口用例（requirements-batch、requirements-tasks）应全量保持绿。
+- **回归范围**：`npm test` 全量通过（litenvi 开启时按项目策略跑本单涉及的用例）；本单 5 条红灯用例转绿。
