@@ -6,7 +6,7 @@ function f_createApplicationActions(ports) {
     TASK_PANES, syncAcceptance, syncPlan, syncImpl, toast,
     renderHolds, renderBatchDrawer, refreshCronTasks, renderProjScanBar, renderProjPanelList, projNotice,
     shortProject, renderProjectSel, updateSearchPlaceholder, syncProjectUrl, initFileBoard,
-    renderSettingsView, renderBoard, renderDrawerEmpty, setEditBusy,
+    renderSettingsView, renderBoard, closeDocCtxMenu, renderDrawerEmpty, setEditBusy,
     restoreEditFocus, renderConfirmForm, setConfirmPanelView, showProjTarget, focusProjPath,
     showConfirmReadError, showDrawerLoading,
     hideDrawer, showEditPanel, hideEditPanel, showHoldPanel, hideHoldPanel,
@@ -65,6 +65,7 @@ function f_createApplicationActions(ports) {
       renderBoard,
       refreshDrawer: (...args) => itemInteractionActions().refreshDrawer(...args),
       renderDrawer: (...args) => renderDrawerKeepDoc(...args), // REQ-20261130-005：详情提交状态展开/收起开关即时重绘（与提交状态刷新同口径，重建后重载当前文档）
+      closeDocCtxMenu,
       renderDrawerEmpty,
       loadEditContent: (...args) => itemInteractionActions().loadEditContent(...args),
       descHeadingOf: (...args) => window.ATBActions.items.descHeadingOf(...args),
@@ -400,6 +401,9 @@ function f_createApplicationActions(ports) {
     // 批量委托 action：资格过滤（完善中单被服务端拦截计失败）/ 失败保留勾选全在 action
     return window.ATBActions.items.rejectToSubmittedItems(batchComponents(), ids);
   }
+  function i_buildDocRef({ id, name, path, start, end, text, workspace }) {
+    return window.ATBActions.items.buildDocRef({ id, name, path, start, end, text, workspace });
+  }
   function i_shotValidate(name, size) {
     return window.ATBActions.items.shotValidate(name, size, appActions().shotDraft().shots.length);
   }
@@ -449,6 +453,7 @@ function f_createApplicationActions(ports) {
     planCandidates: i_planCandidates,
     moveToPlan,
     rejectToSubmitted,
+    buildDocRef: i_buildDocRef,
     shotValidate: i_shotValidate,
     shotServeSupportsAttachments,
     discussionServeSupportsAttachments,

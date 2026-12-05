@@ -2263,6 +2263,35 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   .rd-block { grid-template-columns: 40px minmax(0, 1fr); gap: 6px; }
 }
 
+/* BUG-20261204-009 恢复：文档右键「💬 讨论」引用菜单（REQ-20260914-004）。容器样式随
+   REQ-20261201-005（3d417870）误删、菜单项样式随 BUG-20261204-005（773f78ea）清理，
+   本单一并按删除前实现恢复；颜色与主题走既有 CSS 变量，深浅色自动适配。 */
+.doc-ctx-menu {
+  position: fixed;
+  z-index: 300; /* 与 oncall-lightbox 同层（互不同时出现），盖过抽屉 */
+  min-width: 120px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.doc-ctx-item {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.doc-ctx-item:hover { background: var(--viewrail-accent-soft); }
+.doc-ctx-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
 /* ---------- REQ-20260910-003 全局任务总览；BUG-20260910-004 起为顶栏入口 + 右侧面板
    （跨项目只读聚合；颜色全部走既有 CSS 变量，深浅色随 prefers-color-scheme 自动适配） ---------- */
 /* 右侧固定面板：覆盖主工作区（含需求抽屉 z-index 20），低于弹窗（30）；

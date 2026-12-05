@@ -191,6 +191,7 @@ function f_createAppActions(components) {
     renderBoard,
     refreshDrawer,
     renderDrawer,
+    closeDocCtxMenu, // BUG-20261204-009 恢复：文档右键菜单随抽屉重绘/关闭收起（REQ-20260909-014 口径）
     renderDrawerEmpty,
     loadEditContent,
     descHeadingOf: i_descHeadingOf,
@@ -668,6 +669,7 @@ function f_createAppActions(components) {
     window.ATBActions.board.saveViewSnapshot({ state });
   }
   function closeDrawer() {
+    closeDocCtxMenu(); // BUG-20261204-009 恢复：抽屉关闭收起右键菜单
     state.drawer = { id: null, item: null, doc: null, navIds: null, tab: 'info', docCache: {}, commitOpen: false };
     hideDrawer();
     state.listSig = '';
@@ -1685,6 +1687,19 @@ function f_createAppActions(components) {
     const dataUrl = String(shot.dataUrl || ''), comma = dataUrl.indexOf(',');
     return { shot: { name: String(shot.name), size: Number(shot.size) || 0, dataUrl, base64: comma >= 0 ? dataUrl.slice(comma + 1) : '' } };
   }
+  // BUG-20261204-009 恢复（原 REQ-20260914-004 / BUG-20260914-019 实现）：文档右键引用复制与反馈，
+  // REQ-20261201-005（3d417870）删讨论模块时误删，app.js 右键处理器仍调用。
+  async function copyDocumentReference(info) {
+    if (!info)
+      return;
+    const ok = await copyPlain(info.text);
+    if (ok)
+      toast(`已复制 引用：${info.name} ${info.rangeLabel}`);
+    else {
+      toast('自动复制失败，请在弹出的文本框中手动复制', true);
+      uiCopyBox('手动复制讨论引用', info.text);
+    }
+  }
   function itemPresentation(it = {}) {
     return { submitted: it.status === 'submitted', accepted: it.status === 'accepted', planned: it.status === 'planned', developing: it.status === 'in-progress', done: it.status === 'done', isRequirement: it.type === 'requirement', testFlag: !!it.agentCompletedAt && it.status !== 'done', refining: it.refineState === 'refining', holding: !!(it.hold && it.hold.state === 'holding'), confirmWaiting: !!it.confirm && it.confirm.state === 'waiting', confirmDevelop: it.confirm?.kind === 'develop', commitVisible: it.status === 'done' || (it.status === 'in-progress' && !!it.agentCompletedAt), actionLayout: ({ submitted: 'submitted', accepted: 'accepted', planned: 'planned', 'in-progress': 'in-progress', done: 'done' })[it.status] || null };
   }
@@ -1986,6 +2001,11 @@ function f_createAppActions(components) {
   function newFormPresentation(type) {
     const normalized = type === 'bug' || type === 'ask' ? type : 'req', isDiscussion = normalized === 'ask';
     return { type: normalized, isDiscussion, label: isDiscussion ? '背景（可选）' : '描述', placeholder: isDiscussion ? '填写讨论背景，不需要关联需求；留空也可创建' : '验收标准、现象与复现步骤等（可留空，后续补充）' };
+  }
+  // BUG-20261204-009 恢复：判定当前抽屉处于需求/Bug 的文档页签（右键放行判定，只读 state.drawer）。
+  function docContextAvailable() {
+    const d = state.drawer;
+    return (d.item?.type === 'requirement' || d.item?.type === 'bug') && !!d.doc && d.tab === d.doc;
   }
   function batchResultPresentation(modules) {
     return { hidden: !modules.some(m => m.message), error: modules.some(m => m.failures.length > 0) };
@@ -2296,6 +2316,7 @@ function f_createAppActions(components) {
     recopyContinuation,
     licenseAssessment,
     prepareShot,
+    copyDocumentReference,
     itemPresentation,
     confirmPresentation,
     confirmationFilesModel,
@@ -2339,6 +2360,7 @@ function f_createAppActions(components) {
     discussionPresentation,
     globalRenderModel,
     newFormPresentation,
+    docContextAvailable,
     batchResultPresentation,
     resetModulesForProject,
     openBuildRelease,
