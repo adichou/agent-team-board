@@ -88,9 +88,11 @@ ${JSON.stringify({ path: file, method: methodName })}
 
 // 内部：一条「待测试」条目的装配描述。number 决定单号与上报时间的先后（数字越小上报越早）；
 // existing 为 true 时条目已有一条登记在册的用例；其余字段覆盖状态文件里的同名值。
+// 上报时间的分钟段按两位数字补零（REQ-20261204-007 的并行用例要装配 10 条以上条目）：不补零时
+// number≥10 会拼出「01:010」，按字典序反而排在「01:02」之前，破坏本条声明的先后契约。
 export function i_qaItem(number, overrides = {}) {
   const id = `REQ-20261204-${String(770 + number).padStart(3, '0')}`;
-  const reportedAt = `2026-12-04T01:0${number}:00.000Z`;
+  const reportedAt = `2026-12-04T01:${String(number).padStart(2, '0')}:00.000Z`;
   return { id, number, title: `待测试条目 ${number}`, reportedAt, status: 'in-progress', existing: true, ...overrides };
 }
 

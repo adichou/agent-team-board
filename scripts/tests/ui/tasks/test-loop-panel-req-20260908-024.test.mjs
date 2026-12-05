@@ -144,7 +144,7 @@ test('8.2 AI 测试 loop 分区布局沿用 AI 开发分区', async function tes
   // 预期 4：二级页签与 AI 开发分区同款
   const panes = await drawer.locator('.task-pane-tab[data-task-scope="test"]').evaluateAll((nodes) => nodes.map((node) => node.textContent.trim()));
   assert.deepEqual(panes, ['概况', '队列', '提示词', '记录'], `二级页签应与 AI 开发分区同为概况 / 队列 / 提示词 / 记录：${JSON.stringify(panes)}`);
-  await expect(drawer.locator('.task-pane[data-pane="overview"][data-pane-scope="test"] .meta-grid'), '8.2 概况应有与 AI 开发同款的信息格').toContainText('当前条目');
+  await expect(drawer.locator('.task-pane[data-pane="overview"][data-pane-scope="test"]'), '8.2 概况应有运行信息区（当前条目信息格或当前运行列表，REQ-20261204-007）').toContainText(/当前条目|当前运行/);
 });
 
 /**
@@ -271,9 +271,9 @@ test('8.6 运行中展示当前条目已用时长计数与逐条绿红的记录'
   // 输入：经真实 CLI 领取 B
   const receipt = await f_claim(b.id);
   const overview = drawer.locator('.task-pane[data-pane="overview"][data-pane-scope="test"]');
-  // 预期 1：当前条目与已用时长
-  await expect(overview.locator('.meta-grid'), '8.6 应显示当前条目 B').toContainText(b.id);
-  await expect(overview.locator('.meta-grid'), '8.6 应显示已用时长').toContainText(/已用时长[\s\S]*已用时 \d+:\d{2}/);
+  // 预期 1：在途运行与已用时长可见（概况形态随 REQ-20261204-007 为「当前运行」列表，此处按信息可见断言）
+  await expect(overview, '8.6 应显示在途条目 B').toContainText(b.id);
+  await expect(overview, '8.6 应显示已用时长').toContainText(/已用时 \d+:\d{2}/);
   // 预期 2：可领与已处理计数、逐条绿红汇总
   const stats = overview.locator('.task-stats');
   await expect(stats, '8.6 可领计数应为 1（C）').toContainText('可领 1');
@@ -351,7 +351,7 @@ test('8.7 加载中与读取失败各有文字说明', async function test_8_7_�
  * 场景：界面语言切换为英文后，AI 测试分区的全部新增文案都有英文（中文原文为键，静态精确或动态插值同步，无漏翻）。
  * 输入：【页面】一条已处理条目（逐条绿红记录）与一条待测试条目（标题用英文数据）；切到英文；依次查看待测试档入口、分区
  * （未运行 → 运行中 → 终止确认框）、重复开始与读取失败的提示；再用一次全新打开查看加载中与队列已空的提示。
- * 预期 1：入口、页签、标题、按钮、启动区说明为英文；预期 2：运行状态、信息格、计数、记录（逐条绿红、合回、流转、表头）为英文；
+ * 预期 1：入口、页签、标题、按钮、启动区说明为英文；预期 2：运行状态、概况信息（当前条目信息格或当前运行区块）、计数、记录（逐条绿红、合回、流转、表头）为英文；
  * 预期 3：终止确认框标题与说明为英文；预期 4：重复开始、读取失败、加载中、队列已空的提示为英文且不含中文；
  * 预期 5：新增中文文案在词典里都有英文词条（静态精确或动态插值），切回中文还原。
  * 单号：REQ-20260908-024（test-cases.md 8.8）。
@@ -402,10 +402,11 @@ test('8.8 AI 测试分区文案中英文同步', async function test_8_8_AI_测�
   await expect(drawer.locator('.chip.batch-st'), '8.8 英文运行状态').toHaveText('Running');
   const statusLine = await drawer.locator('.batch-status-line').innerText();
   assert.doesNotMatch(statusLine, f_zh, `英文状态行不应残留中文：${statusLine}`);
-  const meta = await overview.locator('.meta-grid').innerText();
-  assert.match(meta, /Current item/, `英文信息格应有当前条目标签：${meta}`);
-  assert.match(meta, /Elapsed \d+:\d{2}/, `英文信息格应有已用时长：${meta}`);
-  assert.doesNotMatch(meta, f_zh, `英文信息格不应残留中文：${meta}`);
+  // 概况形态随 REQ-20261204-007 把「当前条目」信息格合并为「当前运行」区块（同 8.2/8.6 口径按概况容器断言）
+  const meta = await overview.innerText();
+  assert.match(meta, /Current item|Current runs/, `英文概况应有当前条目标签或当前运行区块：${meta}`);
+  assert.match(meta, /Elapsed \d+:\d{2}/, `英文概况应有已用时长：${meta}`);
+  assert.doesNotMatch(meta, f_zh, `英文概况不应残留中文：${meta}`);
   const statsText = await overview.locator('.task-stats').innerText();
   for (const part of ['Claimable', 'Processed', 'Abnormal', 'Processing', 'New cases', 'Green 1', 'Red 1']) {
     assert.ok(statsText.includes(part), `英文计数应含「${part}」：${statsText}`);

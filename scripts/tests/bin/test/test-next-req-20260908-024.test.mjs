@@ -85,24 +85,30 @@ test('1.2 队列最旧优先', async function test_1_2_队列最旧优先(t) {
 });
 
 /**
- * 场景：1.3 已有在途 AI 测试运行时再领取，不派发第二条。
- * 输入：【命令】test next 领到 A → 再次 test next。
- * 预期 1：第二次返回 stop busy 与提示；预期 2：运行账本里只有一条记录，B 没有被领取。
- * 单号：REQ-20260908-024。
+ * 场景：1.3 并发上限——在途 AI 测试运行达到上限（10 个）时再领取返回 stop busy；上限内不阻塞派发。
+ * 输入：【命令】test next 连续领取 10 条 → 第 11 次 test next。
+ * 预期 1：前 10 次领取成功且领到不同条目（上限内不 busy）；预期 2：第 11 次返回 stop busy、提示写明上限，
+ * 运行账本恰 10 条在途记录。
+ * 单号：REQ-20260908-024（原口径「同一时间只跑一个运行」已被 REQ-20261204-007 SPEC-01/02 取代为上限 10；
+ * 方法名沿用原登记，保持原条目用例引用可解析）。
  */
-test('1.3 同时只跑一个运行', async function test_1_3_同时只跑一个运行(t) {
-  const w = f_world(t, { items: [i_qaItem(1), i_qaItem(2)] });
-  // 输入：在途运行未收尾时再领取
-  const first = await w.agent.json(['test', 'next', '--by', 'qa-1']);
-  const again = await w.agent.run(['test', 'next', '--by', 'qa-2', '--json']);
-  // 预期 1：返回 busy 与提示
-  assert.equal(again.code, 0, `在途未收尾是预期调度态，应按退出码 0 返回：${again.err || again.out}`);
+test('1.3 并发上限内不阻塞派发，领满 10 个后返回 busy', async function test_1_3_同时只跑一个运行(t) {
+  const w = f_world(t, { items: Array.from({ length: 11 }, (_, index) => i_qaItem(index + 1)) });
+  // 输入：领满 10 个（上限内不 busy）
+  for (let i = 0; i < 10; i++) {
+    const receipt = await w.agent.json(['test', 'next', '--by', `qa-${i + 1}`]);
+    assert.equal(receipt.itemId, i_qaItem(i + 1).id, `第 ${i + 1} 次领取应领到 ${i_qaItem(i + 1).id}（上限内应继续派发）：${JSON.stringify(receipt).slice(0, 300)}`);
+  }
+  // 输入：已达上限（10 个在途）后再领取
+  const again = await w.agent.run(['test', 'next', '--by', 'qa-11', '--json']);
+  // 预期 2：返回 busy 与上限提示
+  assert.equal(again.code, 0, `满员是预期调度态，应按退出码 0 返回：${again.err || again.out}`);
   const second = JSON.parse(again.out);
-  assert.equal(second.stop, 'busy', `在途未收尾时应返回 stop busy：${again.out}`);
-  assert.match(second.notice ?? '', /未收尾/, '提示应说明在途运行未收尾');
-  assert.equal(second.itemId, undefined, '在途未收尾时不应再派条目');
-  // 预期 2：不创建第二条运行记录
-  assert.deepEqual(w.runIds(), [first.runId], '同一时间全项目只跑一个 AI 测试运行');
+  assert.equal(second.stop, 'busy', `达到并发上限时应返回 stop busy：${again.out}`);
+  assert.match(second.notice ?? '', /10/, `提示应写明上限 10（REQ-20261204-007）：${second.notice}`);
+  assert.equal(second.itemId, undefined, '满员时不应再派条目');
+  // 运行账本恰 10 条在途记录
+  assert.equal(w.runIds().length, 10, '满员后运行账本应恰有 10 条在途记录');
 });
 
 /**
@@ -238,9 +244,11 @@ test('1.8 定时测试运行中领取暂缓', async function test_1_8_定时测�
 /**
  * 场景：1.9 调度核对入口给出下一步动作与计数。
  * 输入：【文件】A、B 待测试。【命令】atb test check → atb test next 领到 A → atb test check。
- * 预期 1：没有在途且队列可领时 nextAction=dispatch、status=idle、计数如实；预期 2：在途未收尾时 nextAction=continue、
- * current 指向在途运行、可领计数减一；预期 3：核对输出不超过 2 KiB、不带批次编号。
- * 单号：REQ-20260908-024。
+ * 预期 1：没有在途且队列可领时 nextAction=dispatch、status=idle、计数如实；预期 2：在途未满员且队列可领时
+ * nextAction=dispatch（继续派发），current 为在途运行清单（含 A 的运行编号与条目）、可领计数减一；
+ * 预期 3：核对输出不超过 2 KiB、不带批次编号。
+ * 单号：REQ-20260908-024（预期 2 按 REQ-20261204-007 SPEC-04 修订：未满员时 continue 改 dispatch、
+ * current 改在途清单）。
  */
 test('1.9 调度核对给出下一步动作', async function test_1_9_调度核对给出下一步动作(t) {
   const w = f_world(t, { items: [i_qaItem(1), i_qaItem(2)] });
@@ -256,11 +264,12 @@ test('1.9 调度核对给出下一步动作', async function test_1_9_调度核�
   // 输入：领到 A 后再核对
   const next = await w.agent.json(['test', 'next', '--by', 'qa-1']);
   const running = await w.agent.json(['test', 'check']);
-  // 预期 2：在途未收尾
-  assert.equal(running.nextAction, 'continue', `在途未收尾时 nextAction 应为 continue：${JSON.stringify(running)}`);
-  assert.equal(running.status, 'running', '在途未收尾时 status 应为 running');
-  assert.equal(running.current.runId, next.runId, 'current 应指向在途运行');
-  assert.equal(running.current.itemId, f_A, 'current 应指向在途条目');
+  // 预期 2：在途未满员（1 个 < 10）且队列仍有 B——继续派发；current 列出在途运行清单
+  assert.equal(running.nextAction, 'dispatch', `在途未满员且队列可领时 nextAction 应为 dispatch：${JSON.stringify(running)}`);
+  assert.equal(running.status, 'running', '有在途运行时 status 应为 running');
+  assert.equal(Array.isArray(running.current), true, `current 应为在途运行清单（数组）：${JSON.stringify(running.current)}`);
+  assert.deepEqual(running.current.map((entry) => entry.runId), [next.runId], 'current 应含在途运行的编号');
+  assert.deepEqual(running.current.map((entry) => entry.itemId), [f_A], 'current 应含在途条目 A');
   assert.equal(running.counts.remaining, 1, '在途条目不再计入可领');
   // 预期 3：输出不超过 2 KiB
   const raw = await w.agent.run(['test', 'check', '--json']);

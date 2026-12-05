@@ -185,26 +185,27 @@ test('SPEC-05 SC-05 认领锁被持有的条目明确报错', async function tes
 });
 
 /**
- * 场景：SPEC-05 已有在途 AI 测试运行时指定领取被明确拒绝。
+ * 场景：SPEC-05 已有在途 AI 测试运行时指定领取——未满员（在途数 < 10）时放行，指定领取与自动领取并存。
  * 输入：【命令】自动领取 A（在途）→ atb test next B --by qa-2 --json。
- * 预期 1：指定 B 失败——退出码非 0（不是自动模式 stop busy 的退出码 0），输出含 B 的编号与在途原因；
- * 预期 2：运行账本仍只有 A 的一条在途记录，B 没有运行记录。
- * 单号：REQ-20261204-004。
+ * 预期 1：指定 B 成功（退出码 0），回执指向 B、运行编号独立；预期 2：运行账本 A、B 两条在途记录并存，
+ * A 不受影响。
+ * 单号：REQ-20261204-004（原口径「在途即拒」已被 REQ-20261204-007 SPEC-03 取代为未满员放行、满员拒绝；
+ * 方法名沿用原登记，保持原条目用例引用可解析）。
  */
-test('SPEC-05 SC-06 在途运行中指定领取明确报错', async function test_spec05_sc06_在途运行中指定领取明确报错(t) {
+test('SPEC-05 SC-06 在途未满员时指定领取放行', async function test_spec05_sc06_在途运行中指定领取明确报错(t) {
   const w = f_world(t, { items: [i_qaItem(1), i_qaItem(2)] });
   // 输入：自动领取 A（在途未收尾）
   const first = await w.agent.json(['test', 'next', '--by', 'qa-1']);
   assert.equal(first.itemId, f_A, '前置：自动模式领到 A');
   // 输入：A 在途时指定领取 B
   const result = await w.agent.run(['test', 'next', f_B, '--by', 'qa-2', '--json']);
-  // 预期 1：明确报错（编号 + 在途原因），不是退出码 0 的调度态
-  assert.notEqual(result.code, 0, `在途运行未收尾时指定领取应失败退出：${result.out}`);
-  const output = `${result.out}\n${result.err}`;
-  assert.ok(output.includes(f_B), `报错应写明条目编号 ${f_B}：${output.slice(0, 400)}`);
-  assert.match(output, /在途|未收尾|进行中|一次.*一轮/, '报错应写明不可领原因（已有在途运行）');
-  // 预期 2：仍只有 A 的在途记录
-  assert.deepEqual(w.runIds(), [first.runId], '不应为 B 创建第二条运行记录');
+  // 预期 1：未满员时放行（当前实现在途即拒、非 0 退出——按 REQ-20261204-007 SPEC-03 跑红）
+  assert.equal(result.code, 0, `在途未满员时指定领取应成功：${result.out} ${result.err}`);
+  const receipt = JSON.parse(result.out);
+  assert.equal(receipt.itemId, f_B, `指定领取应领到 ${f_B}：${result.out.slice(0, 400)}`);
+  assert.notEqual(receipt.runId, first.runId, '指定领取应产生独立运行编号');
+  // 预期 2：A、B 两条在途记录并存，A 不受影响
+  assert.equal(w.runIds().length, 2, 'A、B 应各有一条在途运行记录');
   assert.equal(w.run(first.runId).phase, 'reserved', 'A 的在途运行不受影响');
 });
 
