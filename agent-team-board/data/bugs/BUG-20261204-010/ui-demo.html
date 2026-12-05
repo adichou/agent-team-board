@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261204-010 上架目标分区 缺陷现象与修复后对照演示</title>
+<style>
+  /* 沿看板设置页观感：浅色底、卡片分区、主色按钮、弱化灰文案 */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2328; font-size: 14px; }
+  header { background: #fff; border-bottom: 1px solid #e1e4e8; padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .id { color: #57606a; font-size: 12px; }
+  .mode-switch { display: inline-flex; border: 1px solid #d0d7de; border-radius: 6px; overflow: hidden; }
+  .mode-switch button { border: 0; background: #fff; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .mode-switch button.on { background: #2563eb; color: #fff; }
+  .mode-switch button.broken.on { background: #b42318; }
+  .layout { display: flex; gap: 16px; padding: 16px 20px; align-items: flex-start; flex-wrap: wrap; }
+  nav.settings-nav { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+  .settings-nav-item { text-align: left; border: 0; background: transparent; padding: 8px 12px; border-radius: 6px; cursor: pointer; color: #57606a; }
+  .settings-nav-item[aria-current="true"] { background: #e7edf7; color: #1f2328; font-weight: 600; }
+  .settings-panel { flex: 1 1 380px; min-width: 320px; max-width: 640px; }
+  .cx-config { background: #fff; border: 1px solid #e1e4e8; border-radius: 8px; padding: 16px; }
+  .cx-config h4 { margin: 0 0 12px; font-size: 15px; }
+  .muted { color: #57606a; } .small { font-size: 12px; }
+  .rt-opts { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+  .rt-opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #e1e4e8; border-radius: 6px; padding: 10px 12px; cursor: pointer; }
+  .rt-opt.disabled { opacity: .55; cursor: not-allowed; }
+  .rt-opt-body { display: flex; flex-direction: column; gap: 2px; }
+  .dep-toolbar { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .btn { border: 1px solid #d0d7de; background: #fff; border-radius: 6px; padding: 6px 14px; cursor: pointer; }
+  .btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .notice.err { background: #fff1f0; border: 1px solid #ffa39e; color: #b42318; border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+  .hint { background: #fff8e6; border: 1px solid #e8c268; color: #7a5b00; border-radius: 6px; padding: 8px 12px; margin: 0 0 10px; }
+  .role-status { min-height: 18px; }
+  details.settings-fold { margin: 8px 0; }
+  .side { flex: 0 0 300px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: #fff; border: 1px solid #e1e4e8; border-radius: 8px; padding: 12px 14px; }
+  .card h5 { margin: 0 0 8px; font-size: 13px; }
+  .card label { display: block; margin: 6px 0; }
+  .ledger { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; max-height: 180px; overflow: auto; background: #f6f8fa; border-radius: 6px; padding: 8px; }
+  .ledger div { padding: 1px 0; border-bottom: 1px dashed #e1e4e8; }
+  .config-view { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: #f6f8fa; border-radius: 6px; padding: 8px; white-space: pre-wrap; }
+  .bad { color: #b42318; } .good { color: #1a7f37; }
+  footer { padding: 8px 20px 20px; color: #57606a; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>设置 → 上架目标：缺陷现象 vs 修复后（BUG-20261204-010）</h1>
+  <div class="mode-switch" role="tablist" aria-label="演示模式">
+    <button type="button" id="modeBroken" class="broken">修复前（缺陷现象）</button>
+    <button type="button" id="modeFixed">修复后（预期行为）</button>
+  </div>
+  <span class="id">单文件演示 · 无外网依赖 · 纯前端模拟</span>
+</header>
+
+<div class="layout">
+  <nav class="settings-nav" aria-label="设置分区">
+    <button type="button" class="settings-nav-item">任务流程</button>
+    <button type="button" class="settings-nav-item" aria-current="true">上架目标</button>
+    <button type="button" class="settings-nav-item">官网配置</button>
+    <button type="button" class="settings-nav-item">Git 工作流</button>
+    <button type="button" class="settings-nav-item">数据布局</button>
+  </nav>
+
+  <section class="settings-panel">
+    <div class="cx-config release-target">
+      <h4>上架目标</h4>
+      <div id="ascHint" class="hint" hidden>⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。</div>
+      <p id="loading" role="status" class="muted" hidden>正在读取上架目标…</p>
+      <div id="readError" class="notice err" hidden></div>
+      <div class="rt-opts" id="rtOpts">
+        <label class="rt-opt" id="optStore"><input type="radio" name="releaseTarget" value="app-store">
+          <span class="rt-opt-body"><strong>App Store</strong><span class="muted small">启用内测与上架检查流程</span></span></label>
+        <label class="rt-opt" id="optNone"><input type="radio" name="releaseTarget" value="none">
+          <span class="rt-opt-body"><strong>不涉及</strong><span class="muted small">保持五步版本计划（默认）</span></span></label>
+      </div>
+      <details class="settings-fold">
+        <summary class="muted small">各目标的具体影响</summary>
+        <p class="muted small">App Store：版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）。</p>
+        <p class="muted small">不涉及：版本计划保持五步，发布页无上架区域，发布检查与现状一致。</p>
+      </details>
+      <div class="dep-toolbar">
+        <button type="button" class="btn primary" id="rtSave">保存</button>
+        <button type="button" class="btn" id="rtRetry" hidden>重新读取</button>
+        <span class="muted small role-status" id="rtStatus" role="status"></span>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <h5>演示控制</h5>
+      <label><input type="checkbox" id="faultRead"> 模拟读取失败（503「目标不可读」）</label>
+      <label><input type="checkbox" id="faultSave"> 模拟保存失败（400「目录不可用」）</label>
+      <button type="button" class="btn" id="reopen">重新打开设置页（重放读取）</button>
+      <p class="muted small">「重新打开设置页」对应真实操作：离开设置页再进入，重新触发面板读取。</p>
+    </div>
+    <div class="card">
+      <h5>模拟配置文件（~/.agent-team-board/build-publish.json）</h5>
+      <div class="config-view" id="configView"></div>
+    </div>
+    <div class="card">
+      <h5>请求账本（/api/build-publish/config）</h5>
+      <div class="ledger" id="ledger"></div>
+      <p class="muted small" id="ledgerNote"></p>
+    </div>
+  </aside>
+</div>
+
+<footer>
+  修复前的关键差别：面板调用已被删除的 window.ATBActions.release 域 → 脚本错误、请求发不出去、保存恒禁用；
+  修复后：读取/保存真实请求打到 /api/build-publish/config，回显与落盘一致，失败有业务原因文案并可重试恢复。
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  // 演示世界：配置文件（独立落盘事实）+ 请求账本（独立观测），均从零开始
+  var config = { homepageRepoRoot: '/mock/homepage', revision: 3, productIds: { demo: 'demo-product' }, releaseTargets: { demo: 'none', other: 'app-store' } };
+  var ledger = [];
+  var state = { mode: 'broken', value: 'none', loaded: false, busy: false, error: null, message: '' };
+  var el = function (id) { return document.getElementById(id); };
+
+  function renderLedger() {
+    el('ledger').innerHTML = ledger.map(function (r) {
+      return '<div>' + r.method + ' /api/build-publish/config?project=/mock/demo → ' +
+        (r.pending ? '<span class="muted">pending…</span>' : (r.status >= 400 ? '<span class="bad">' + r.status + '</span>' : '<span class="good">200</span>')) + '</div>';
+    }).join('') || '<div class="muted">（空——没有任何请求发出）</div>';
+    el('ledgerNote').textContent = state.mode === 'broken'
+      ? '修复前：上架目标分区对接口零请求（请求被不存在的 release 域卡死），官网配置分区的请求不在本账本。'
+      : '修复后：打开面板一次 GET，保存一次 POST；失败重试按实际次数累计。';
+  }
+  function renderConfig() {
+    el('configView').textContent = JSON.stringify(config, null, 2);
+  }
+
+  function paint() {
+    var loading = !state.loaded && !state.error;
+    var disabled = !state.loaded || state.busy;
+    el('loading').hidden = !loading;
+    el('ascHint').hidden = !(state.loaded && !state.error && !config.ascConfigured);
+    var errBox = el('readError');
+    if (state.error) { errBox.hidden = false; errBox.textContent = state.error; } else { errBox.hidden = true; }
+    el('rtRetry').hidden = !state.error;
+    ['optStore', 'optNone'].forEach(function (id) { el(id).classList.toggle('disabled', disabled); });
+    document.querySelectorAll('input[name="releaseTarget"]').forEach(function (r) {
+      r.checked = r.value === state.value; r.disabled = disabled;
+    });
+    var save = el('rtSave');
+    save.disabled = disabled;
+    save.textContent = state.busy ? '保存中…' : '保存';
+    el('rtStatus').textContent = state.error ? '' : (state.message || '');
+    renderLedger(); renderConfig();
+  }
+
+  function request(method, status, pending) {
+    ledger.push({ method: method, status: status, pending: !!pending });
+  }
+
+  // 模拟读取：修复前抛脚本错误（对齐真实 TypeError 文案）；修复后走接口模拟
+  function loadReleaseTarget() {
+    state.error = null; state.busy = false; state.message = '';
+    if (state.mode === 'broken') {
+      paint(); // 先显示「正在读取上架目标…」
+      setTimeout(function () {
+        state.error = '上架目标读取失败：Cannot read properties of undefined (reading \'fetchPublishConfig\')';
+        paint();
+      }, 500);
+      return;
+    }
+    paint();
+    var failed = el('faultRead').checked;
+    request('GET', failed ? 503 : 200, true);
+    setTimeout(function () {
+      ledger[ledger.length - 1].pending = false;
+      ledger[ledger.length - 1].status = failed ? 503 : 200;
+      if (failed) state.error = '上架目标读取失败：目标不可读';
+      else { state.value = config.releaseTargets.demo; state.loaded = true; config.ascConfigured = false; }
+      paint();
+    }, 500);
+  }
+
+  function saveReleaseTarget() {
+    if (state.busy) return;
+    var checked = document.querySelector('input[name="releaseTarget"]:checked');
+    if (checked) state.value = checked.value;
+    state.error = null;
+    state.busy = true; state.message = ''; paint();
+    var failed = state.mode === 'fixed' && el('faultSave').checked;
+    request('POST', failed ? 400 : 200, true);
+    setTimeout(function () {
+      state.busy = false;
+      ledger[ledger.length - 1].pending = false;
+      ledger[ledger.length - 1].status = failed ? 400 : 200;
+      if (failed) state.error = '保存失败：目录不可用'; // 草稿保留（state.value 不回退）
+      else {
+        config.releaseTargets.demo = state.value; config.revision += 1; // 独立落盘事实
+        state.loaded = true;
+        state.message = '已保存。版本计划页签与发布检查按新目标即时生效。';
+      }
+      paint();
+    }, 600);
+  }
+
+  function setMode(mode) {
+    state = { mode: mode, value: config.releaseTargets.demo, loaded: false, busy: false, error: null, message: '' };
+    ledger.length = 0;
+    el('modeBroken').classList.toggle('on', mode === 'broken');
+    el('modeFixed').classList.toggle('on', mode === 'fixed');
+    loadReleaseTarget();
+  }
+
+  el('modeBroken').addEventListener('click', function () { setMode('broken'); });
+  el('modeFixed').addEventListener('click', function () { setMode('fixed'); });
+  el('reopen').addEventListener('click', function () { setMode(state.mode); });
+  el('rtRetry').addEventListener('click', loadReleaseTarget);
+  el('rtSave').addEventListener('click', saveReleaseTarget);
+  document.querySelectorAll('input[name="releaseTarget"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      if (state.busy) return;
+      state.value = r.value; state.message = '有未保存的更改'; paint();
+    });
+  });
+
+  setMode('broken'); // 默认展示缺陷现象
+})();
+</script>
+</body>
+</html>
