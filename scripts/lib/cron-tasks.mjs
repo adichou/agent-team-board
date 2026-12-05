@@ -1248,7 +1248,9 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   }
   if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
   handle.child = null;
-  const durationMs = Date.now() - startedMs;
+  // BUG-20261204-007：这里只是全量段结束时刻的耗时；后面还有失败重跑与自动提 Bug 的路径
+  // 会在终态落账前按 startedAt 重算整轮（见各分支内的重算点），无重跑路径口径不变
+  let durationMs = Date.now() - startedMs;
   const rawOutput = String(output);
   // BUG-20261201-003：完整输出超过保存上限才算截断——截断后结尾的 TAP 汇总行必然丢失，
   // 「没有汇总」不再等于「lint 失败」，改按保存范围内有没有用例行来判断（见下方分支）。
@@ -1317,6 +1319,9 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     run.lint = { ok: null, error: `${detail}，无法判断 lint 与测试是否执行` }; // ok = null：未知，不是失败
     run.test = { ran: false, pass: null, fail: null, output: outputText };
     run.summary = `npm test 退出码 ${code}；${detail}，无法判断 lint 与测试是否执行`;
+    // BUG-20261204-007：本路径也会同步提 Bug——耗时改在提 Bug 前重算整轮，正文行与终态账本取同一值
+    durationMs = Date.now() - startedMs;
+    run.durationMs = durationMs;
     const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], truncated: detail });
     // 阶段结论（REQ-20261204-001 SPEC-05）：跟随既有判定如实记「无法判断」，不冒充失败；
     // 两段耗时都记未记录（界面不显示时间）
@@ -1343,6 +1348,9 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     run.lint = { ok: false, error: lintError };
     run.test = { ran: false, pass: null, fail: null, output: outputText };
     run.summary = `lint 失败，测试未运行：${lintError}`;
+    // BUG-20261204-007：本路径也会同步提 Bug——耗时改在提 Bug 前重算整轮，正文行与终态账本取同一值
+    durationMs = Date.now() - startedMs;
+    run.durationMs = durationMs;
     const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError });
     // 阶段结论（REQ-20261204-001 SPEC-06）：静态检查失败（保留开始时间与耗时），全量测试与
     // 失败重跑未执行（没有开始时间与耗时），汇总失败
@@ -1448,9 +1456,17 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   if (truncated) run.summary += `；${truncNote}`; // 汇总行被截掉：保留数来自保存范围内的失败明细，总数如实说未知
   if (rerun.output) run.summary += `；${rerun.output}`;
   if (extras) run.summary = `${run.summary}；${extras}`; // 耗时统计照常判定（SPEC-06），不因有失败用例而跳过
+  // BUG-20261204-007：终态「耗时」＝整轮（全量 + 失败用例重跑 + 自动提 Bug）——重跑结束后重算并
+  // 更新 run.durationMs（自动 Bug 正文「当次运行」行读取），账本、界面、复制文本因此与整轮一致；
+  // 无重跑轮次此值与全量段相等（EXPECT-02 口径不变），运行中记录不提前写值（EXPECT-03 不受影响）
+  durationMs = Date.now() - startedMs;
+  run.durationMs = durationMs;
   const bug = ok ? { bugIds: [], error: null } : f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: kept, lintError: '' });
   // 汇总阶段收尾：结论与本次运行结果一致（SPEC-05）
   const summaryEndIso = new Date().toISOString();
+  // BUG-20261204-007：终态取值与 finishedAt 同一刻，账本内 durationMs ≡ finishedAt − startedAt
+  durationMs = Date.now() - startedMs;
+  run.durationMs = durationMs;
   stages.summary = {
     status: ok ? 'passed' : 'failed',
     startedAt: summaryStartIso,
