@@ -480,6 +480,8 @@ test('SC-CR-14 重跑命令退出却未返回用例结果', async function testR
  * 输入：首轮失败，重跑结果由环境闸门暂扣；从定时任务页签点击「终止」并二次确认。
  * 预期：保留已人工终止状态和界面反馈，迟到失败不能触发第二轮或登记 Bug。
  * 单号：REQ-20261030-001（SPEC-08 / SPEC-10）。
+ * 修订（REQ-20261204-002）：任务卡片下方新增的运行结果区也会显示本次运行的「已人工终止」徽标，页面级精确文本不再唯一；
+ * 本例断言的对象本来就是任务行，定位收窄到任务行（#runsView [data-task-id]），断言强度不变。
  */
 test('SC-CR-15 重跑期间终止后丢弃迟到结果', async function testAbortDuringRerun(t) {
   await f_mockClock(t);
@@ -509,5 +511,6 @@ test('SC-CR-15 重跑期间终止后丢弃迟到结果', async function testAbor
   assert.equal(reruns.length, 1, '丢弃迟到失败后不能再派发第二轮重跑');
   assert.deepEqual(f_runs(f).map(run => run.status), ['aborted'], '迟到结果不能覆写终止记录或产生新运行');
   assert.deepEqual(f_bugDirs(f), [], '被人工终止的测试不能按迟到的失败结果提 Bug');
-  await expect(f.page.getByText('已人工终止', { exact: true }), '任务行应继续显示本次运行已人工终止').toBeVisible();
+  // REQ-20261204-002：页面级精确文本会同时命中任务行与运行结果区，这里只核对任务行
+  await expect(f.page.locator('#runsView [data-task-id]').getByText('已人工终止', { exact: true }), '任务行应继续显示本次运行已人工终止').toBeVisible();
 });
