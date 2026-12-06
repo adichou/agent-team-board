@@ -1,0 +1,257 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：2（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 199b83d test: 条目详情抽屉重建后滚动位置未恢复到原位（摘要区异步装载后内容变高，页面跳动） BUG-20261205-003
+  - `scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs`（新增文件）：新增用例「SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置」「SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置」；行 +113 −0
+    - + // BUG-20261205-003 条目详情抽屉整抽屉重建后的滚动位置恢复：基本信息摘要区（代码检视报告摘要）
+    - + // 由异步装载——重建时摘要区还是隐藏空壳，抽屉渲染末尾的同步回写被当时的短内容钳低，摘要装载
+    - + // 完成内容长高后没有再次回填，页面跳动、原阅读位置丢失（实测 923 被钳到 253）。
+    - + // 本文件用真实页面与生产前后端验证：同条目整抽屉重建后，摘要区装载落定时滚动位置应恢复重建前
+    - + // 值。看板服务经 i_openReqBoard 启动真实 atb serve 并导航首页；页面周期轮询挂起（timerMock），
+    - + // 用 i_tickIntervals() 手动推进以确定重建时机，摘要文档读取经响应闸门控制装载时机。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import { i_openReqBoard, i_boardData, i_item, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
+    - + import { i_openItem } from '../../lib/req-selectors.mjs';
+    - + 
+    - + // 私有：预置检视报告文档——摘要区探测到任一份即显示并装载；开发代码变更用真实围栏载荷
+    - + //（渲染为配置变更清单行），覆盖率报告带长表格围栏，保证小视口下摘要装载后的抽屉正文必然
+    - + // 溢出可滚动（滚动位置恢复才有可分辨的钳位差）。
+    - + const f_DEV_CHANGES_PAYLOAD = JSON.stringify({
+    - +   config: [{ path: 'scripts/lib/example.mjs', status: 'M', added: ['export function demo() {', '  return 1;', '}'], removed: [], addedOmitted: 0, removedOmitted: 0 }],
+    - +   tests: [],
+    - +   api: [],
+    - +   deps: { added: [], changed: [], removed: [] },
+    - + }, null, 2);
+    - + const f_DEV_CHANGES_REPORT = `# 开发代码变更\n\n\`\`\`dev-changes-json\n${f_DEV_CHANGES_PAYLOAD}\n\`\`\`\n`;
+    - + const f_COVERAGE_REPORT = [
+    - +   '## 用例统计',
+    - +   '',
+    - +   '- 用例总数：2',
+    - +   '- 通过：2',
+    - +   '- 本单新增行覆盖：54/56（96.43%）',
+    - +   '',
+    - +   '## 测试用例覆盖率',
+    - +   '',
+    - +   '```text',
+    - +   '# file                     | uncovered lines',
+    - +   '# -------------------------|----------------',
+    - +   ...Array.from({ length: 48 }, (_, i) => `# scripts/lib/module-${i + 1}.mjs | ${i + 10}`),
+    - +   '```',
+    - +   '',
+    - + ].join('\n');
+    - + 
+    - + // 私有：等摘要区装载落定——变更块出现真实配置变更行、覆盖率块出现真实表格内容（可观察完成点），
+    - + // 两块内容都就位后再断言。只等待不断言：装载完成是渲染进度条件，不是被测业务规格，断言全部
+    - + // 留在各用例体内。
+    - + async function f_waitSummarySettled(f) {
+    - +   await expect(f.page.locator('#reportSummary [data-summary-changes]'), '摘要区关键代码变更块应完成装载').toContainText('配置变更');
+    - +   await expect(f.page.locator('#reportSummary [data-summary-block="runs"] .coverage-report'), '摘要区覆盖率块应完成装载').toContainText('module-48.mjs');
+    - + }
+    - + 
+    - + // 私有：改条目更新时间（看板与详情签名随之变化）并推进一轮轮询，驱动提交状态轮询同款的
+    - + // 整抽屉重建（看板签名变化 → refreshDrawer → renderDrawer）；等待旧正文脱离文档确认重建发生。
+    - + async function f_rebuildByPoll(f, it) {
+    - +   f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${it.id}.json`, JSON.stringify({ ...it, updatedAt: '2026-10-01T09:00:00.000Z' }));
+    - +   const staleBody = await f.page.locator('#drawer .drawer-body').elementHandle();
+    - +   await f.environment.timers.i_tickIntervals();
+    - +   await f.page.waitForFunction(handle => !handle.isConnected, staleBody, { timeout: 10_000 });
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：复现回归——提交状态轮询发现变化触发整抽屉重建，摘要区异步装载完成后滚动位置应恢复
+    - +  * 重建前位置（不页面跳动、原阅读位置不丢）。
+    - +  * 输入：【界面】小视口打开已生成检视报告条目的详情，摘要区装载完成后滚到底部；【数据】条目
+    - +  * 更新时间变化后推进一轮轮询（整抽屉重建）。
+    - +  * 预期：重建后摘要区重新装载落定，抽屉正文滚动位置等于重建前记录的位置；摘要区内容完整不丢。
+    - +  * 单号：BUG-20261205-003。
+    - +  */
+    - + test('SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置', async function testPollRebuildRestoresScrollAfterSummarySettles(t) {
+    - +   // 输入：已生成检视报告的条目（目录里已有两份报告文档，摘要区随详情打开装载）
+    - +   const it = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });
+    - +   const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));
+    - +   await i_openItem(f, it.id);
+    - +   await f_waitSummarySettled(f);
+    - +   // 小视口滚到底部：记录重建前阅读位置（内容含摘要区，必然溢出）
+    - +   await f.page.setViewportSize({ width: 900, height: 400 });
+    - +   const scrolled = await f.page.locator('#drawer .drawer-body').evaluate(el => { el.scrollTop = 999999; return el.scrollTop; });
+    - +   assert.ok(scrolled > 0, '小视口下含摘要区的内容应溢出可滚动');
+    - +   // 操作：条目更新 → 轮询重建（提交状态轮询同款整抽屉重建路径）
+    - +   await f_rebuildByPoll(f, it);
+    - +   // 预期 1：重建后摘要区重新装载，报告内容完整不丢失
+    - +   await f_waitSummarySettled(f);
+    - +   // 预期 2：摘要区装载完成后滚动位置恢复重建前位置——同步回写在摘要装载前发生时会被短内容
+    - +   // 钳低（实测 923 → 253），装载落定后必须回填到原位
+    - +   const restored = await f.page.locator('#drawer .drawer-body').evaluate(el => el.scrollTop);
+    - +   assert.equal(restored, scrolled, `抽屉重建且摘要区装载完成后应恢复重建前滚动位置（不页面跳动）：期望 ${scrolled}，实际 ${restored}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：竞态——摘要区探测响应被挂起，装载晚于重建与同步回写完成；放行后摘要装载落定时仍应
+    - +  * 恢复滚动位置（装载完成点与重建完成点之间的时间窗不导致位置丢失）。
+    - +  * 输入：【界面】同上滚到底部后重建；【网络】重建后两份报告文档的读取在响应阶段等待放行。
+    - +  * 预期：放行前摘要区保持隐藏（重建完成时内容仍短）；放行装载落定后滚动位置恢复重建前值。
+    - +  * 单号：BUG-20261205-003。
+    - +  */
+    - + test('SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置', async function testGatedSummaryLoadRestoresScrollAfterRebuild(t) {
+    - +   const it = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });
+    - +   const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));
+    - +   await i_openItem(f, it.id);
+    - +   await f_waitSummarySettled(f);
+    - +   await f.page.setViewportSize({ width: 900, height: 400 });
+    - +   const scrolled = await f.page.locator('#drawer .drawer-body').evaluate(el => { el.scrollTop = 999999; return el.scrollTop; });
+    - +   assert.ok(scrolled > 0, '小视口下含摘要区的内容应溢出可滚动');
+    - +   // 输入：挂起重建后的摘要探测与装载读取（响应阶段闸门），把装载完成点推到重建完成点之后
+    - +   const gate = Promise.withResolvers();
+    - +   for (const name of ['dev-changes.md', 'coverage-report.md']) {
+    - +     f.environment.http.injectFault({ method: 'GET', path: `/api/item/${encodeURIComponent(it.id)}/doc/${name}`, phase: 'response', wait: gate.promise });
+    - +   }
+    - +   await f_rebuildByPoll(f, it);
+    - +   // 放行前：摘要区保持隐藏（探测未返回），此时同步回写的位置正处在被钳低的问题窗口
+    - +   await expect(f.page.locator('#reportSummary'), '放行前摘要区应保持隐藏（探测响应未返回）').toBeHidden();
+    - +   gate.resolve();
+    - +   await f_waitSummarySettled(f);
+    - +   // 预期：装载落定后滚动位置恢复重建前位置，不被装载前的短内容钳位值定格
+    - +   const restored = await f.page.locator('#drawer .drawer-body').evaluate(el => el.scrollTop);
+    - +   assert.equal(restored, scrolled, `摘要装载晚于重建完成时仍应恢复重建前滚动位置：期望 ${scrolled}，实际 ${restored}`);
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 6a10620 doc: 条目详情抽屉重建后滚动位置未恢复到原位（摘要区异步装载后内容变高，页面跳动） BUG-20261205-003
+  - `agent-team-board/data/bugs/BUG-20261205-003/README.md`（修改文件）：行 +64 −4
+    - + ## 问题现象
+    - + 条目详情抽屉（右侧详情面板）会因为提交状态轮询等原因**整抽屉重建**——页面把详情区整个重画一遍。重建时页面会记住用户当前的滚动位置，并在重画后写回去，本意是让阅读位置不动（REQ-20261107-001「重建保位」）。
+    - + 但基本信息页签底部的「代码检视报告摘要」区（下称**摘要区**）是**异步装载**的：重建刚完成时它还是一个隐藏的空壳，正文高度还没长出来；等它探测到检视报告并装载完成，内容才突然变高。时间顺序上是：
+    - + 
+    - + 1. 重画完成 → 立刻把滚动位置写回去（此时内容短，写回的值被浏览器**钳制**到当时的最大可滚动位置，例如想到 923 只能停在 253）；
+    - + 2. 稍后摘要区装载完成、内容变高；
+    - + 3. 没有任何代码再把位置补回到 923——用户看到页面跳动，原来的阅读位置丢失。
+    - + 
+    - + **条件与频率**：只要重建时摘要区会重新装载（条目有检视报告），就必现；视口越矮、报告越长，丢得越明显。
+    - + 
+    - + **受影响对象与后果**：正开着详情阅读检视报告的用户。实测：重建前滚动位置 923，重建并装载完成后停在 253——报告看了一半，重建一次就被拽回半屏以上，需要手动重新滚动定位。
+    - + 
+    - + **证据**：用户报告 + BUG-20261204-001 开发轮用例 SC-CASES-TAB-06 实测（923 → 253）。本单分析轮用真实页面复现同机制：重建前 1491，重建且摘要区装载完成后停在 153（见复现步骤与 test-cases.md 红灯记录）。
+    - + 
+    - + 1. 准备环境与数据
+    - +    - 看板中有一个**已生成检视报告**的条目：条目目录里存在 `dev-changes.md` 与 `coverage-report.md`（开发轮点过基本信息里的「代码检视」按钮即会生成）。打开该条目详情时，基本信息页签底部能看到「代码检视报告摘要」区。
+    - +    - 浏览器视口调矮（如宽 900 × 高 400，或把窗口压到内容明显超过一屏），保证抽屉正文可滚动。
+    - + 2. 从真实入口执行操作
+    - +    - 打开该条目详情，停在「基本信息」页签，等摘要区装载完成（能看到「关键代码变更」「测试用例覆盖率」两块内容）。
+    - +    - 把抽屉正文滚动到底部，记下位置（如 923）。
+    - +    - 保持详情打开，触发一次**同条目的整抽屉重建**。最常见路径：提交状态轮询（每 2 秒一轮）发现该条目有新提交——例如开发刚收口提交了代码；任何其他整抽屉重建路径（条目数据在轮询中变化、切换工作区视图等）同样触发。
+    - + 3. 记录出现问题的位置及结果
+    - +    - 重建完成后抽屉正文停在约 253（被钳制的短内容位置），而不是 923；等摘要区重新装载完成、内容变高后，位置仍是 253，不会回到原阅读位置。
+    - +    - 本单分析轮的可复现实测（自动化用例，见 test-cases.md）：重建前 1491 → 重建装载完成后 153。
+    - + ## 预期行为
+    - + 
+    - + 修复口径与覆盖率页签既有做法一致（抽屉重建时记录位置，**异步内容装载完成后再次回填**）。
+    - + 
+    - + ### EXPECT-01 正常流程：重建后摘要区装载完成，滚动位置恢复原位
+    - + 
+    - + - 前置条件：条目有检视报告（摘要区会显示），抽屉正文可滚动；用户停在「基本信息」页签。
+    - + - 操作：滚动到任意位置（如底部 923）→ 同条目整抽屉重建（提交状态轮询等路径）→ 等摘要区重新装载完成。
+    - + - 预期结果：
+    - +   1. 摘要区装载落定后，抽屉正文滚动位置恢复为重建前记录的位置（923 停在 923），不跳回顶部、不停在被钳制的中间位置。
+    - +   2. 摘要区两块内容（关键代码变更、测试用例覆盖率）完整显示，不因重建丢失（既有行为，继续成立）。
+    - + - 验收判定：自动化场景下断言「装载完成后的 scrollTop === 重建前 scrollTop」；人工验证为阅读位置肉眼不动。
+    - + 
+    - + ### EXPECT-02 异常与竞态：装载晚于重建完成，仍恢复原位
+    - + 
+    - + - 前置条件：同 EXPECT-01；摘要区的探测或装载请求变慢（网络慢、响应被挂起）。
+    - + - 操作：滚动到底部 → 触发整抽屉重建 → 重建完成后摘要区尚未装载（内容仍短）→ 稍后摘要装载完成。
+    - + - 预期结果：
+    - +   1. 重建完成到摘要装载完成之间，页面可以处于被钳制的中间位置（这是同步回写的现状，允许存在）；
+    - +   2. 摘要装载落定时，滚动位置回填为重建前记录的位置，不被装载前的钳位值定格。
+    - + - 不可改变的行为：恢复的目标位置只取「重建前用户所在位置」；摘要区是否显示仍由报告探测决定（没有报告时空壳保持隐藏，不闪现，BUG-20261202-005 EXPECT-15/16 口径不变）；换条目打开或首次打开仍从顶部开始（新上下文归零口径不变）。
+    - + - 待确认建议（不在本轮验收范围）：若用户在「重建完成 → 摘要装载完成」的窗口内已主动重新滚动，装载落定时的回填是否让位于用户的最新滚动，开发实现时可一并考虑；本单验收只约束「用户未再操作」的主路径。
+    - + 
+    - + ### EXPECT-03 不变行为（由既有用例守护，不新登记红灯用例）
+    - + 
+    - + - 没有检视报告时摘要区整块不显示、读取落定前后不闪现（BUG-20261202-005 EXPECT-15/16，既有用例 SC-CASES-TAB-06 等守护）。
+    - + - 重建后摘要区内容完整不丢失（SC-CASES-TAB-06 预期 3「重建后报告预览不丢失」守护）。
+    - + - 首次打开条目、切换条目时滚动从顶部开始（REQ-20261107-001「换条目归零」口径）。
+    - + 
+    - + ### 界面设计（涉及界面时）
+    - + 
+    - + 本单**不新增、不修改任何控件、文案或样式**，只修正重建后的滚动恢复时机：
+    - + 
+    - + - 布局、层级、配色全部沿用现状：摘要区仍在基本信息页签底部，「代码检视」按钮仍在操作行。
+    - + - 变化仅发生在行为层：同条目重建且摘要区装载完成后，正文滚动位置回到重建前位置（EXPECT-01/02）。
+    - + - 各状态表现：正常态不变；装载中的空壳与隐藏口径不变；装载失败（探测不到报告）时摘要区保持隐藏，滚动位置维持同步回写值（内容未变高，无跳动）。
+    - + 
+    - + #### 界面展示
+    - + 
+    - + 打开 [ui-demo.html](./ui-demo.html)——单文件，浏览器直接打开即可交互。演示页左侧是操作说明，右侧模拟详情抽屉：先滚到底部，再点「模拟轮询重建」，可分别体验「现状（位置被钳低、页面跳动）」与「修复后（装载完成回填、位置不动）」两种行为，位置数值实时显示；可勾选「模拟摘要装载变慢」观察 EXPECT-02 的竞态窗口。单号、标题与报告内容均为演示数据。
+    - − ## 现象
+    - − 条目详情抽屉因提交状态轮询发现新提交而整抽屉重建时，滚动位置恢复逻辑（app.js 渲染时同步回写 scrollTop）在摘要区报告异步装载完成前执行——此时正文高度尚未长出来，回写位置被钳制到较低处（实测 923 被钳到 253），用户看到页面跳动、原阅读位置丢失。定位（BUG-20261204-001 开发轮，用例 SC-CASES-TAB-06 实测）：渲染函数注释已声明「异步页签由装载函数补齐」，但代码检视报告摘要区（REQ-20261124-004/BUG-20261202-005 改为基本信息内摘要区、异步装载 Markdown 预览）装载完成后没有再次回填滚动位置。复现：小视口打开已生成检视报告的条目详情 → 滚动到底部 → 触发抽屉重建（提交状态轮询）→ 滚动位置停在 253 而不是 923。
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261205-003/design.md`（修改文件）：行 +26 −12
+    - + - 引入来源：REQ-20261124-004（检视报告摘要区移入基本信息页签）+ BUG-20261202-005（取消「代码检视」页签、摘要区改为异步装载空壳）。
+    - + - 核验：两个单号均真实存在（`atb list` 可查）。
+    - + - 说明：重建保位机制本身是 REQ-20261107-001 引入的，当时异步内容只有覆盖率页签，装载函数已接入位置回填（`f_renderCoveragePane(restoreScroll)`）；REQ-20261124-004 / BUG-20261202-005 把摘要区改到基本信息并改为「空壳 + 异步装载」后，这条装载链没有把重建前位置传进去，保位对摘要区场景失效。位置丢失的表现由 BUG-20261204-001 开发轮用例 SC-CASES-TAB-06 实测暴露（923 → 253），另单登记为本 Bug。
+    - + 全部位置在 `scripts/web/app.js`（行号为 2026-12-05 分析时工作区快照）：
+    - + 
+    - + 1. **同步回写发生在内容长高之前**。`f_renderDrawer`（2601–2603）在重建前记录 `prevBody.scrollTop`（如同条目重建则取旧正文位置，否则 0）；重画抽屉后在 2721–2722 同步回写 `body.scrollTop = restoreScroll`。此刻摘要区 `#reportSummary` 还是 `hidden` 空壳（`f_reportSummaryHtml` 输出 `<section … hidden></section>`），正文高度没长出来，浏览器把回写值钳制到当时的最大可滚动位置——实测 923 被钳到 253（本单复现 1491 → 153）。2722 行注释「异步页签由装载函数补齐」已声明异步内容的恢复职责在装载函数。
+    - + 2. **摘要区装载链没有把位置传下去**。装载链 `f_bindReportSummary`（5434）→ `f_renderReportSummary`（5407–5432）调用 `f_renderReportBlocks(host, f_SUMMARY_MARKS, 0, …)`（5426）——`restoreScroll` 硬编码为 `0`。对比覆盖率页签：`f_renderDrawer` 2720 行 `f_renderCoveragePane(restoreScroll)` 把真实位置传进同一条渲染管线。
+    - + 3. **三个装载完成回填点全部因 0 失效**（它们都是「传了位置才回填」的口径）：
+    - +    - `f_renderCoverageMarkdown` 末尾（6193–6194）：`if (scroller && restoreScroll) scroller.scrollTop = restoreScroll;`
+    - +    - `f_loadDevChangesPane` 末尾（变更块装载完成后）：同口径回填；
+    - +    - case-ref.js `f_renderCoverageReport`（354–378）：`restoreScroll == null` 时「保持当前位置不动」，摘要区传 0 后经 `Number(0) || null` 归 null，等于放弃恢复。
+    - + 
+    - + 结论：保位机制对「重建后高度会变化的异步内容」只做了一次过早的同步回写，缺少「装载完成后再回填一次」的半环；覆盖率页签有这半环，摘要区没有。
+    - + 
+    - + 修复方向（供开发参考，黑盒验收以 README 预期行为为准）：
+    - + - 把 `f_renderDrawer` 记录的 `restoreScroll` 传入摘要区装载链：`f_bindReportSummary(it, restoreScroll)` → `f_renderReportSummary(it, restoreScroll)` → `f_renderReportBlocks(…, restoreScroll, …)`。三个既有回填点随即生效，与覆盖率页签同口径，不需要新增恢复机制。
+    - + - 摘要区就地重读路径（`f_generateItemReport` 生成完成后 `f_renderReportSummary(it)`，5466）不传重建位置，保持「保持当前位置不动」的口径——那是用户主动操作后的就地刷新，不是重建保位场景。
+    - + - 用户在装载窗口内主动滚动的情况见 README EXPECT-02「待确认建议」：实现可采用「仅当装载落定时位置仍等于同步回写值（用户未再滚动）才回填」或直接无条件回填，两法都满足本单验收主路径；开发选定后在 dev-changes.md 记录实际口径。
+    - + 
+    - + **开源选型（REQ-20260909-015）**：不引入开源库。理由：本单是页面既有渲染管线内的参数传递修正，无可复用的成熟库，引入成本高于自研；无 licenses.md（未使用开源库）。
+    - + 
+    - + 
+    - + - 回填时机在摘要区装载完成的异步回调里，若用户在这段窗口内已滚动，无条件回填会覆盖用户的最新位置（README 已列为待确认建议，不阻塞验收主路径）。
+    - + - 摘要区「就地重读」（生成报告后）不传重建位置，若误传会把用户主动刷新后的位置拽回旧值——方案里已明确区分两条调用路径。
+    - + - 既有守护用例 SC-CASES-TAB-06 的预期 3.5（重建后恢复滚动位置）当前因本 Bug 红灯，修复后应转绿；其断言口径与本单 EXPECT-01 一致，不需要修订。
+    - + - 窄屏（≤1020px）抽屉为覆盖层布局，滚动容器仍是 `.drawer-body`，恢复逻辑与宽屏一致，无额外分支。
+    - − 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+    - − 
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
+
+## 本次合回的文件
+
+- `scripts/web/app.js`
+- `scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261205-003/README.md`
+- `agent-team-board/data/bugs/BUG-20261205-003/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261205-003","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"6a10620","subject":"doc: 条目详情抽屉重建后滚动位置未恢复到原位（摘要区异步装载后内容变高，页面跳动） BUG-20261205-003","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261205-003/README.md","status":"M","lines":{"added":["## 问题现象","条目详情抽屉（右侧详情面板）会因为提交状态轮询等原因**整抽屉重建**——页面把详情区整个重画一遍。重建时页面会记住用户当前的滚动位置，并在重画后写回去，本意是让阅读位置不动（REQ-20261107-001「重建保位」）。","但基本信息页签底部的「代码检视报告摘要」区（下称**摘要区**）是**异步装载**的：重建刚完成时它还是一个隐藏的空壳，正文高度还没长出来；等它探测到检视报告并装载完成，内容才突然变高。时间顺序上是：","","1. 重画完成 → 立刻把滚动位置写回去（此时内容短，写回的值被浏览器**钳制**到当时的最大可滚动位置，例如想到 923 只能停在 253）；","2. 稍后摘要区装载完成、内容变高；","3. 没有任何代码再把位置补回到 923——用户看到页面跳动，原来的阅读位置丢失。","","**条件与频率**：只要重建时摘要区会重新装载（条目有检视报告），就必现；视口越矮、报告越长，丢得越明显。","","**受影响对象与后果**：正开着详情阅读检视报告的用户。实测：重建前滚动位置 923，重建并装载完成后停在 253——报告看了一半，重建一次就被拽回半屏以上，需要手动重新滚动定位。","","**证据**：用户报告 + BUG-20261204-001 开发轮用例 SC-CASES-TAB-06 实测（923 → 253）。本单分析轮用真实页面复现同机制：重建前 1491，重建且摘要区装载完成后停在 153（见复现步骤与 test-cases.md 红灯记录）。","","1. 准备环境与数据","   - 看板中有一个**已生成检视报告**的条目：条目目录里存在 \u0060dev-changes.md\u0060 与 \u0060coverage-report.md\u0060（开发轮点过基本信息里的「代码检视」按钮即会生成）。打开该条目详情时，基本信息页签底部能看到「代码检视报告摘要」区。","   - 浏览器视口调矮（如宽 900 × 高 400，或把窗口压到内容明显超过一屏），保证抽屉正文可滚动。","2. 从真实入口执行操作","   - 打开该条目详情，停在「基本信息」页签，等摘要区装载完成（能看到「关键代码变更」「测试用例覆盖率」两块内容）。","   - 把抽屉正文滚动到底部，记下位置（如 923）。","   - 保持详情打开，触发一次**同条目的整抽屉重建**。最常见路径：提交状态轮询（每 2 秒一轮）发现该条目有新提交——例如开发刚收口提交了代码；任何其他整抽屉重建路径（条目数据在轮询中变化、切换工作区视图等）同样触发。","3. 记录出现问题的位置及结果","   - 重建完成后抽屉正文停在约 253（被钳制的短内容位置），而不是 923；等摘要区重新装载完成、内容变高后，位置仍是 253，不会回到原阅读位置。","   - 本单分析轮的可复现实测（自动化用例，见 test-cases.md）：重建前 1491 → 重建装载完成后 153。","## 预期行为","","修复口径与覆盖率页签既有做法一致（抽屉重建时记录位置，**异步内容装载完成后再次回填**）。","","### EXPECT-01 正常流程：重建后摘要区装载完成，滚动位置恢复原位","","- 前置条件：条目有检视报告（摘要区会显示），抽屉正文可滚动；用户停在「基本信息」页签。","- 操作：滚动到任意位置（如底部 923）→ 同条目整抽屉重建（提交状态轮询等路径）→ 等摘要区重新装载完成。","- 预期结果：","  1. 摘要区装载落定后，抽屉正文滚动位置恢复为重建前记录的位置（923 停在 923），不跳回顶部、不停在被钳制的中间位置。","  2. 摘要区两块内容（关键代码变更、测试用例覆盖率）完整显示，不因重建丢失（既有行为，继续成立）。","- 验收判定：自动化场景下断言「装载完成后的 scrollTop === 重建前 scrollTop」；人工验证为阅读位置肉眼不动。","","### EXPECT-02 异常与竞态：装载晚于重建完成，仍恢复原位","","- 前置条件：同 EXPECT-01；摘要区的探测或装载请求变慢（网络慢、响应被挂起）。","- 操作：滚动到底部 → 触发整抽屉重建 → 重建完成后摘要区尚未装载（内容仍短）→ 稍后摘要装载完成。","- 预期结果：","  1. 重建完成到摘要装载完成之间，页面可以处于被钳制的中间位置（这是同步回写的现状，允许存在）；","  2. 摘要装载落定时，滚动位置回填为重建前记录的位置，不被装载前的钳位值定格。","- 不可改变的行为：恢复的目标位置只取「重建前用户所在位置」；摘要区是否显示仍由报告探测决定（没有报告时空壳保持隐藏，不闪现，BUG-20261202-005 EXPECT-15/16 口径不变）；换条目打开或首次打开仍从顶部开始（新上下文归零口径不变）。","- 待确认建议（不在本轮验收范围）：若用户在「重建完成 → 摘要装载完成」的窗口内已主动重新滚动，装载落定时的回填是否让位于用户的最新滚动，开发实现时可一并考虑；本单验收只约束「用户未再操作」的主路径。","","### EXPECT-03 不变行为（由既有用例守护，不新登记红灯用例）","","- 没有检视报告时摘要区整块不显示、读取落定前后不闪现（BUG-20261202-005 EXPECT-15/16，既有用例 SC-CASES-TAB-06 等守护）。","- 重建后摘要区内容完整不丢失（SC-CASES-TAB-06 预期 3「重建后报告预览不丢失」守护）。","- 首次打开条目、切换条目时滚动从顶部开始（REQ-20261107-001「换条目归零」口径）。","","### 界面设计（涉及界面时）","","本单**不新增、不修改任何控件、文案或样式**，只修正重建后的滚动恢复时机：","","- 布局、层级、配色全部沿用现状：摘要区仍在基本信息页签底部，「代码检视」按钮仍在操作行。","- 变化仅发生在行为层：同条目重建且摘要区装载完成后，正文滚动位置回到重建前位置（EXPECT-01/02）。","- 各状态表现：正常态不变；装载中的空壳与隐藏口径不变；装载失败（探测不到报告）时摘要区保持隐藏，滚动位置维持同步回写值（内容未变高，无跳动）。","","#### 界面展示","","打开 [ui-demo.html](./ui-demo.html)——单文件，浏览器直接打开即可交互。演示页左侧是操作说明，右侧模拟详情抽屉：先滚到底部，再点「模拟轮询重建」，可分别体验「现状（位置被钳低、页面跳动）」与「修复后（装载完成回填、位置不动）」两种行为，位置数值实时显示；可勾选「模拟摘要装载变慢」观察 EXPECT-02 的竞态窗口。单号、标题与报告内容均为演示数据。"],"removed":["## 现象","条目详情抽屉因提交状态轮询发现新提交而整抽屉重建时，滚动位置恢复逻辑（app.js 渲染时同步回写 scrollTop）在摘要区报告异步装载完成前执行——此时正文高度尚未长出来，回写位置被钳制到较低处（实测 923 被钳到 253），用户看到页面跳动、原阅读位置丢失。定位（BUG-20261204-001 开发轮，用例 SC-CASES-TAB-06 实测）：渲染函数注释已声明「异步页签由装载函数补齐」，但代码检视报告摘要区（REQ-20261124-004/BUG-20261202-005 改为基本信息内摘要区、异步装载 Markdown 预览）装载完成后没有再次回填滚动位置。复现：小视口打开已生成检视报告的条目详情 → 滚动到底部 → 触发抽屉重建（提交状态轮询）→ 滚动位置停在 253 而不是 923。","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"ctx","t":"- 创建：2026-12-04T19:20:32.150Z"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"del","t":"条目详情抽屉因提交状态轮询发现新提交而整抽屉重建时，滚动位置恢复逻辑（app.js 渲染时同步回写 scrollTop）在摘要区报告异步装载完成前执行——此时正文高度尚未长出来，回写位置被钳制到较低处（实测 923 被钳到 253），用户看到页面跳动、原阅读位置丢失。定位（BUG-20261204-001 开发轮，用例 SC-CASES-TAB-06 实测）：渲染函数注释已声明「异步页签由装载函数补齐」，但代码检视报告摘要区（REQ-20261124-004/BUG-20261202-005 改为基本信息内摘要区、异步装载 Markdown 预览）装载完成后没有再次回填滚动位置。复现：小视口打开已生成检视报告的条目详情 → 滚动到底部 → 触发抽屉重建（提交状态轮询）→ 滚动位置停在 253 而不是 923。"},{"k":"add","t":"条目详情抽屉（右侧详情面板）会因为提交状态轮询等原因**整抽屉重建**——页面把详情区整个重画一遍。重建时页面会记住用户当前的滚动位置，并在重画后写回去，本意是让阅读位置不动（REQ-20261107-001「重建保位」）。"},{"k":"ctx","t":""},{"k":"add","t":"但基本信息页签底部的「代码检视报告摘要」区（下称**摘要区**）是**异步装载**的：重建刚完成时它还是一个隐藏的空壳，正文高度还没长出来；等它探测到检视报告并装载完成，内容才突然变高。时间顺序上是："},{"k":"add","t":""},{"k":"add","t":"1. 重画完成 → 立刻把滚动位置写回去（此时内容短，写回的值被浏览器**钳制**到当时的最大可滚动位置，例如想到 923 只能停在 253）；"},{"k":"add","t":"2. 稍后摘要区装载完成、内容变高；"},{"k":"add","t":"3. 没有任何代码再把位置补回到 923——用户看到页面跳动，原来的阅读位置丢失。"},{"k":"add","t":""},{"k":"add","t":"**条件与频率**：只要重建时摘要区会重新装载（条目有检视报告），就必现；视口越矮、报告越长，丢得越明显。"},{"k":"add","t":""},{"k":"add","t":"**受影响对象与后果**：正开着详情阅读检视报告的用户。实测：重建前滚动位置 923，重建并装载完成后停在 253——报告看了一半，重建一次就被拽回半屏以上，需要手动重新滚动定位。"},{"k":"add","t":""},{"k":"add","t":"**证据**：用户报告 + BUG-20261204-001 开发轮用例 SC-CASES-TAB-06 实测（923 → 253）。本单分析轮用真实页面复现同机制：重建前 1491，重建且摘要区装载完成后停在 153（见复现步骤与 test-cases.md 红灯记录）。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"1. 准备环境与数据"},{"k":"add","t":"   - 看板中有一个**已生成检视报告**的条目：条目目录里存在 \u0060dev-changes.md\u0060 与 \u0060coverage-report.md\u0060（开发轮点过基本信息里的「代码检视」按钮即会生成）。打开该条目详情时，基本信息页签底部能看到「代码检视报告摘要」区。"},{"k":"add","t":"   - 浏览器视口调矮（如宽 900 × 高 400，或把窗口压到内容明显超过一屏），保证抽屉正文可滚动。"},{"k":"add","t":"2. 从真实入口执行操作"},{"k":"add","t":"   - 打开该条目详情，停在「基本信息」页签，等摘要区装载完成（能看到「关键代码变更」「测试用例覆盖率」两块内容）。"},{"k":"add","t":"   - 把抽屉正文滚动到底部，记下位置（如 923）。"},{"k":"add","t":"   - 保持详情打开，触发一次**同条目的整抽屉重建**。最常见路径：提交状态轮询（每 2 秒一轮）发现该条目有新提交——例如开发刚收口提交了代码；任何其他整抽屉重建路径（条目数据在轮询中变化、切换工作区视图等）同样触发。"},{"k":"add","t":"3. 记录出现问题的位置及结果"},{"k":"add","t":"   - 重建完成后抽屉正文停在约 253（被钳制的短内容位置），而不是 923；等摘要区重新装载完成、内容变高后，位置仍是 253，不会回到原阅读位置。"},{"k":"add","t":"   - 本单分析轮的可复现实测（自动化用例，见 test-cases.md）：重建前 1491 → 重建装载完成后 153。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"## 预期行为"},{"k":"add","t":""},{"k":"add","t":"修复口径与覆盖率页签既有做法一致（抽屉重建时记录位置，**异步内容装载完成后再次回填**）。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-01 正常流程：重建后摘要区装载完成，滚动位置恢复原位"},{"k":"add","t":""},{"k":"add","t":"- 前置条件：条目有检视报告（摘要区会显示），抽屉正文可滚动；用户停在「基本信息」页签。"},{"k":"add","t":"- 操作：滚动到任意位置（如底部 923）→ 同条目整抽屉重建（提交状态轮询等路径）→ 等摘要区重新装载完成。"},{"k":"add","t":"- 预期结果："},{"k":"add","t":"  1. 摘要区装载落定后，抽屉正文滚动位置恢复为重建前记录的位置（923 停在 923），不跳回顶部、不停在被钳制的中间位置。"},{"k":"add","t":"  2. 摘要区两块内容（关键代码变更、测试用例覆盖率）完整显示，不因重建丢失（既有行为，继续成立）。"},{"k":"add","t":"- 验收判定：自动化场景下断言「装载完成后的 scrollTop === 重建前 scrollTop」；人工验证为阅读位置肉眼不动。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 异常与竞态：装载晚于重建完成，仍恢复原位"},{"k":"add","t":""},{"k":"add","t":"- 前置条件：同 EXPECT-01；摘要区的探测或装载请求变慢（网络慢、响应被挂起）。"},{"k":"add","t":"- 操作：滚动到底部 → 触发整抽屉重建 → 重建完成后摘要区尚未装载（内容仍短）→ 稍后摘要装载完成。"},{"k":"add","t":"- 预期结果："},{"k":"add","t":"  1. 重建完成到摘要装载完成之间，页面可以处于被钳制的中间位置（这是同步回写的现状，允许存在）；"},{"k":"add","t":"  2. 摘要装载落定时，滚动位置回填为重建前记录的位置，不被装载前的钳位值定格。"},{"k":"add","t":"- 不可改变的行为：恢复的目标位置只取「重建前用户所在位置」；摘要区是否显示仍由报告探测决定（没有报告时空壳保持隐藏，不闪现，BUG-20261202-005 EXPECT-15/16 口径不变）；换条目打开或首次打开仍从顶部开始（新上下文归零口径不变）。"},{"k":"add","t":"- 待确认建议（不在本轮验收范围）：若用户在「重建完成 → 摘要装载完成」的窗口内已主动重新滚动，装载落定时的回填是否让位于用户的最新滚动，开发实现时可一并考虑；本单验收只约束「用户未再操作」的主路径。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-03 不变行为（由既有用例守护，不新登记红灯用例）"},{"k":"add","t":""},{"k":"add","t":"- 没有检视报告时摘要区整块不显示、读取落定前后不闪现（BUG-20261202-005 EXPECT-15/16，既有用例 SC-CASES-TAB-06 等守护）。"},{"k":"add","t":"- 重建后摘要区内容完整不丢失（SC-CASES-TAB-06 预期 3「重建后报告预览不丢失」守护）。"},{"k":"add","t":"- 首次打开条目、切换条目时滚动从顶部开始（REQ-20261107-001「换条目归零」口径）。"},{"k":"add","t":""},{"k":"add","t":"### 界面设计（涉及界面时）"},{"k":"add","t":""},{"k":"add","t":"本单**不新增、不修改任何控件、文案或样式**，只修正重建后的滚动恢复时机："},{"k":"add","t":""},{"k":"add","t":"- 布局、层级、配色全部沿用现状：摘要区仍在基本信息页签底部，「代码检视」按钮仍在操作行。"},{"k":"add","t":"- 变化仅发生在行为层：同条目重建且摘要区装载完成后，正文滚动位置回到重建前位置（EXPECT-01/02）。"},{"k":"add","t":"- 各状态表现：正常态不变；装载中的空壳与隐藏口径不变；装载失败（探测不到报告）时摘要区保持隐藏，滚动位置维持同步回写值（内容未变高，无跳动）。"},{"k":"add","t":""},{"k":"add","t":"#### 界面展示"},{"k":"add","t":""},{"k":"add","t":"打开 [ui-demo.html](./ui-demo.html)——单文件，浏览器直接打开即可交互。演示页左侧是操作说明，右侧模拟详情抽屉：先滚到底部，再点「模拟轮询重建」，可分别体验「现状（位置被钳低、页面跳动）」与「修复后（装载完成回填、位置不动）」两种行为，位置数值实时显示；可勾选「模拟摘要装载变慢」观察 EXPECT-02 的竞态窗口。单号、标题与报告内容均为演示数据。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261205-003/design.md","status":"M","lines":{"added":["- 引入来源：REQ-20261124-004（检视报告摘要区移入基本信息页签）+ BUG-20261202-005（取消「代码检视」页签、摘要区改为异步装载空壳）。","- 核验：两个单号均真实存在（\u0060atb list\u0060 可查）。","- 说明：重建保位机制本身是 REQ-20261107-001 引入的，当时异步内容只有覆盖率页签，装载函数已接入位置回填（\u0060f_renderCoveragePane(restoreScroll)\u0060）；REQ-20261124-004 / BUG-20261202-005 把摘要区改到基本信息并改为「空壳 + 异步装载」后，这条装载链没有把重建前位置传进去，保位对摘要区场景失效。位置丢失的表现由 BUG-20261204-001 开发轮用例 SC-CASES-TAB-06 实测暴露（923 → 253），另单登记为本 Bug。","全部位置在 \u0060scripts/web/app.js\u0060（行号为 2026-12-05 分析时工作区快照）：","","1. **同步回写发生在内容长高之前**。\u0060f_renderDrawer\u0060（2601–2603）在重建前记录 \u0060prevBody.scrollTop\u0060（如同条目重建则取旧正文位置，否则 0）；重画抽屉后在 2721–2722 同步回写 \u0060body.scrollTop = restoreScroll\u0060。此刻摘要区 \u0060#reportSummary\u0060 还是 \u0060hidden\u0060 空壳（\u0060f_reportSummaryHtml\u0060 输出 \u0060<section … hidden></section>\u0060），正文高度没长出来，浏览器把回写值钳制到当时的最大可滚动位置——实测 923 被钳到 253（本单复现 1491 → 153）。2722 行注释「异步页签由装载函数补齐」已声明异步内容的恢复职责在装载函数。","2. **摘要区装载链没有把位置传下去**。装载链 \u0060f_bindReportSummary\u0060（5434）→ \u0060f_renderReportSummary\u0060（5407–5432）调用 \u0060f_renderReportBlocks(host, f_SUMMARY_MARKS, 0, …)\u0060（5426）——\u0060restoreScroll\u0060 硬编码为 \u00600\u0060。对比覆盖率页签：\u0060f_renderDrawer\u0060 2720 行 \u0060f_renderCoveragePane(restoreScroll)\u0060 把真实位置传进同一条渲染管线。","3. **三个装载完成回填点全部因 0 失效**（它们都是「传了位置才回填」的口径）：","   - \u0060f_renderCoverageMarkdown\u0060 末尾（6193–6194）：\u0060if (scroller && restoreScroll) scroller.scrollTop = restoreScroll;\u0060","   - \u0060f_loadDevChangesPane\u0060 末尾（变更块装载完成后）：同口径回填；","   - case-ref.js \u0060f_renderCoverageReport\u0060（354–378）：\u0060restoreScroll == null\u0060 时「保持当前位置不动」，摘要区传 0 后经 \u0060Number(0) || null\u0060 归 null，等于放弃恢复。","","结论：保位机制对「重建后高度会变化的异步内容」只做了一次过早的同步回写，缺少「装载完成后再回填一次」的半环；覆盖率页签有这半环，摘要区没有。","","修复方向（供开发参考，黑盒验收以 README 预期行为为准）：","- 把 \u0060f_renderDrawer\u0060 记录的 \u0060restoreScroll\u0060 传入摘要区装载链：\u0060f_bindReportSummary(it, restoreScroll)\u0060 → \u0060f_renderReportSummary(it, restoreScroll)\u0060 → \u0060f_renderReportBlocks(…, restoreScroll, …)\u0060。三个既有回填点随即生效，与覆盖率页签同口径，不需要新增恢复机制。","- 摘要区就地重读路径（\u0060f_generateItemReport\u0060 生成完成后 \u0060f_renderReportSummary(it)\u0060，5466）不传重建位置，保持「保持当前位置不动」的口径——那是用户主动操作后的就地刷新，不是重建保位场景。","- 用户在装载窗口内主动滚动的情况见 README EXPECT-02「待确认建议」：实现可采用「仅当装载落定时位置仍等于同步回写值（用户未再滚动）才回填」或直接无条件回填，两法都满足本单验收主路径；开发选定后在 dev-changes.md 记录实际口径。","","**开源选型（REQ-20260909-015）**：不引入开源库。理由：本单是页面既有渲染管线内的参数传递修正，无可复用的成熟库，引入成本高于自研；无 licenses.md（未使用开源库）。","","","- 回填时机在摘要区装载完成的异步回调里，若用户在这段窗口内已滚动，无条件回填会覆盖用户的最新位置（README 已列为待确认建议，不阻塞验收主路径）。","- 摘要区「就地重读」（生成报告后）不传重建位置，若误传会把用户主动刷新后的位置拽回旧值——方案里已明确区分两条调用路径。","- 既有守护用例 SC-CASES-TAB-06 的预期 3.5（重建后恢复滚动位置）当前因本 Bug 红灯，修复后应转绿；其断言口径与本单 EXPECT-01 一致，不需要修订。","- 窄屏（≤1020px）抽屉为覆盖层布局，滚动容器仍是 \u0060.drawer-body\u0060，恢复逻辑与宽屏一致，无额外分支。"],"removed":["本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）","","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 引入来源（源单）"},{"k":"ctx","t":""},{"k":"del","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":"- 引入来源：REQ-20261124-004（检视报告摘要区移入基本信息页签）+ BUG-20261202-005（取消「代码检视」页签、摘要区改为异步装载空壳）。"},{"k":"add","t":"- 核验：两个单号均真实存在（\u0060atb list\u0060 可查）。"},{"k":"add","t":"- 说明：重建保位机制本身是 REQ-20261107-001 引入的，当时异步内容只有覆盖率页签，装载函数已接入位置回填（\u0060f_renderCoveragePane(restoreScroll)\u0060）；REQ-20261124-004 / BUG-20261202-005 把摘要区改到基本信息并改为「空壳 + 异步装载」后，这条装载链没有把重建前位置传进去，保位对摘要区场景失效。位置丢失的表现由 BUG-20261204-001 开发轮用例 SC-CASES-TAB-06 实测暴露（923 → 253），另单登记为本 Bug。"},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"del","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"全部位置在 \u0060scripts/web/app.js\u0060（行号为 2026-12-05 分析时工作区快照）："},{"k":"add","t":""},{"k":"add","t":"1. **同步回写发生在内容长高之前**。\u0060f_renderDrawer\u0060（2601–2603）在重建前记录 \u0060prevBody.scrollTop\u0060（如同条目重建则取旧正文位置，否则 0）；重画抽屉后在 2721–2722 同步回写 \u0060body.scrollTop = restoreScroll\u0060。此刻摘要区 \u0060#reportSummary\u0060 还是 \u0060hidden\u0060 空壳（\u0060f_reportSummaryHtml\u0060 输出 \u0060<section … hidden></section>\u0060），正文高度没长出来，浏览器把回写值钳制到当时的最大可滚动位置——实测 923 被钳到 253（本单复现 1491 → 153）。2722 行注释「异步页签由装载函数补齐」已声明异步内容的恢复职责在装载函数。"},{"k":"add","t":"2. **摘要区装载链没有把位置传下去**。装载链 \u0060f_bindReportSummary\u0060（5434）→ \u0060f_renderReportSummary\u0060（5407–5432）调用 \u0060f_renderReportBlocks(host, f_SUMMARY_MARKS, 0, …)\u0060（5426）——\u0060restoreScroll\u0060 硬编码为 \u00600\u0060。对比覆盖率页签：\u0060f_renderDrawer\u0060 2720 行 \u0060f_renderCoveragePane(restoreScroll)\u0060 把真实位置传进同一条渲染管线。"},{"k":"add","t":"3. **三个装载完成回填点全部因 0 失效**（它们都是「传了位置才回填」的口径）："},{"k":"add","t":"   - \u0060f_renderCoverageMarkdown\u0060 末尾（6193–6194）：\u0060if (scroller && restoreScroll) scroller.scrollTop = restoreScroll;\u0060"},{"k":"add","t":"   - \u0060f_loadDevChangesPane\u0060 末尾（变更块装载完成后）：同口径回填；"},{"k":"add","t":"   - case-ref.js \u0060f_renderCoverageReport\u0060（354–378）：\u0060restoreScroll == null\u0060 时「保持当前位置不动」，摘要区传 0 后经 \u0060Number(0) || null\u0060 归 null，等于放弃恢复。"},{"k":"add","t":""},{"k":"add","t":"结论：保位机制对「重建后高度会变化的异步内容」只做了一次过早的同步回写，缺少「装载完成后再回填一次」的半环；覆盖率页签有这半环，摘要区没有。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"修复方向（供开发参考，黑盒验收以 README 预期行为为准）："},{"k":"ctx","t":""},{"k":"add","t":"- 把 \u0060f_renderDrawer\u0060 记录的 \u0060restoreScroll\u0060 传入摘要区装载链：\u0060f_bindReportSummary(it, restoreScroll)\u0060 → \u0060f_renderReportSummary(it, restoreScroll)\u0060 → \u0060f_renderReportBlocks(…, restoreScroll, …)\u0060。三个既有回填点随即生效，与覆盖率页签同口径，不需要新增恢复机制。"},{"k":"add","t":"- 摘要区就地重读路径（\u0060f_generateItemReport\u0060 生成完成后 \u0060f_renderReportSummary(it)\u0060，5466）不传重建位置，保持「保持当前位置不动」的口径——那是用户主动操作后的就地刷新，不是重建保位场景。"},{"k":"add","t":"- 用户在装载窗口内主动滚动的情况见 README EXPECT-02「待确认建议」：实现可采用「仅当装载落定时位置仍等于同步回写值（用户未再滚动）才回填」或直接无条件回填，两法都满足本单验收主路径；开发选定后在 dev-changes.md 记录实际口径。"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：不引入开源库。理由：本单是页面既有渲染管线内的参数传递修正，无可复用的成熟库，引入成本高于自研；无 licenses.md（未使用开源库）。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- 回填时机在摘要区装载完成的异步回调里，若用户在这段窗口内已滚动，无条件回填会覆盖用户的最新位置（README 已列为待确认建议，不阻塞验收主路径）。"},{"k":"add","t":"- 摘要区「就地重读」（生成报告后）不传重建位置，若误传会把用户主动刷新后的位置拽回旧值——方案里已明确区分两条调用路径。"},{"k":"add","t":"- 既有守护用例 SC-CASES-TAB-06 的预期 3.5（重建后恢复滚动位置）当前因本 Bug 红灯，修复后应转绿；其断言口径与本单 EXPECT-01 一致，不需要修订。"},{"k":"add","t":"- 窄屏（≤1020px）抽屉为覆盖层布局，滚动容器仍是 \u0060.drawer-body\u0060，恢复逻辑与宽屏一致，无额外分支。"}]}]}}],"entryFields":[]},{"short":"199b83d","subject":"test: 条目详情抽屉重建后滚动位置未恢复到原位（摘要区异步装载后内容变高，页面跳动） BUG-20261205-003","config":[],"tests":[{"path":"scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs","status":"A","added":["SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置","SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// BUG-20261205-003 条目详情抽屉整抽屉重建后的滚动位置恢复：基本信息摘要区（代码检视报告摘要）","// 由异步装载——重建时摘要区还是隐藏空壳，抽屉渲染末尾的同步回写被当时的短内容钳低，摘要装载","// 完成内容长高后没有再次回填，页面跳动、原阅读位置丢失（实测 923 被钳到 253）。","// 本文件用真实页面与生产前后端验证：同条目整抽屉重建后，摘要区装载落定时滚动位置应恢复重建前","// 值。看板服务经 i_openReqBoard 启动真实 atb serve 并导航首页；页面周期轮询挂起（timerMock），","// 用 i_tickIntervals() 手动推进以确定重建时机，摘要文档读取经响应闸门控制装载时机。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import { expect } from '@playwright/test';","import { i_openReqBoard, i_boardData, i_item, i_BOARD_ROOT } from '../../lib/lite-board.mjs';","import { i_openItem } from '../../lib/req-selectors.mjs';","","// 私有：预置检视报告文档——摘要区探测到任一份即显示并装载；开发代码变更用真实围栏载荷","//（渲染为配置变更清单行），覆盖率报告带长表格围栏，保证小视口下摘要装载后的抽屉正文必然","// 溢出可滚动（滚动位置恢复才有可分辨的钳位差）。","const f_DEV_CHANGES_PAYLOAD = JSON.stringify({","  config: [{ path: 'scripts/lib/example.mjs', status: 'M', added: ['export function demo() {', '  return 1;', '}'], removed: [], addedOmitted: 0, removedOmitted: 0 }],","  tests: [],","  api: [],","  deps: { added: [], changed: [], removed: [] },","}, null, 2);","const f_DEV_CHANGES_REPORT = \u0060# 开发代码变更\\n\\n\\\u0060\\\u0060\\\u0060dev-changes-json\\n${f_DEV_CHANGES_PAYLOAD}\\n\\\u0060\\\u0060\\\u0060\\n\u0060;","const f_COVERAGE_REPORT = [","  '## 用例统计',","  '',","  '- 用例总数：2',","  '- 通过：2',","  '- 本单新增行覆盖：54/56（96.43%）',","  '',","  '## 测试用例覆盖率',","  '',","  '\u0060\u0060\u0060text',","  '# file                     | uncovered lines',","  '# -------------------------|----------------',","  ...Array.from({ length: 48 }, (_, i) => \u0060# scripts/lib/module-${i + 1}.mjs | ${i + 10}\u0060),","  '\u0060\u0060\u0060',","  '',","].join('\\n');","","// 私有：等摘要区装载落定——变更块出现真实配置变更行、覆盖率块出现真实表格内容（可观察完成点），","// 两块内容都就位后再断言。只等待不断言：装载完成是渲染进度条件，不是被测业务规格，断言全部","// 留在各用例体内。","async function f_waitSummarySettled(f) {","  await expect(f.page.locator('#reportSummary [data-summary-changes]'), '摘要区关键代码变更块应完成装载').toContainText('配置变更');","  await expect(f.page.locator('#reportSummary [data-summary-block=\"runs\"] .coverage-report'), '摘要区覆盖率块应完成装载').toContainText('module-48.mjs');","}","","// 私有：改条目更新时间（看板与详情签名随之变化）并推进一轮轮询，驱动提交状态轮询同款的","// 整抽屉重建（看板签名变化 → refreshDrawer → renderDrawer）；等待旧正文脱离文档确认重建发生。","async function f_rebuildByPoll(f, it) {","  f.environment.fs.writeTextFile(\u0060${i_BOARD_ROOT}/runtime/status/${it.id}.json\u0060, JSON.stringify({ ...it, updatedAt: '2026-10-01T09:00:00.000Z' }));","  const staleBody = await f.page.locator('#drawer .drawer-body').elementHandle();","  await f.environment.timers.i_tickIntervals();","  await f.page.waitForFunction(handle => !handle.isConnected, staleBody, { timeout: 10_000 });","}","","/**"," * 场景：复现回归——提交状态轮询发现变化触发整抽屉重建，摘要区异步装载完成后滚动位置应恢复"," * 重建前位置（不页面跳动、原阅读位置不丢）。"," * 输入：【界面】小视口打开已生成检视报告条目的详情，摘要区装载完成后滚到底部；【数据】条目"," * 更新时间变化后推进一轮轮询（整抽屉重建）。"," * 预期：重建后摘要区重新装载落定，抽屉正文滚动位置等于重建前记录的位置；摘要区内容完整不丢。"," * 单号：BUG-20261205-003。"," */","test('SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置', async function testPollRebuildRestoresScrollAfterSummarySettles(t) {","  // 输入：已生成检视报告的条目（目录里已有两份报告文档，摘要区随详情打开装载）","  const it = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });","  const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));","  await i_openItem(f, it.id);","  await f_waitSummarySettled(f);","  // 小视口滚到底部：记录重建前阅读位置（内容含摘要区，必然溢出）","  await f.page.setViewportSize({ width: 900, height: 400 });","  const scrolled = await f.page.locator('#drawer .drawer-body').evaluate(el => { el.scrollTop = 999999; return el.scrollTop; });","  assert.ok(scrolled > 0, '小视口下含摘要区的内容应溢出可滚动');","  // 操作：条目更新 → 轮询重建（提交状态轮询同款整抽屉重建路径）","  await f_rebuildByPoll(f, it);","  // 预期 1：重建后摘要区重新装载，报告内容完整不丢失","  await f_waitSummarySettled(f);","  // 预期 2：摘要区装载完成后滚动位置恢复重建前位置——同步回写在摘要装载前发生时会被短内容","  // 钳低（实测 923 → 253），装载落定后必须回填到原位","  const restored = await f.page.locator('#drawer .drawer-body').evaluate(el => el.scrollTop);","  assert.equal(restored, scrolled, \u0060抽屉重建且摘要区装载完成后应恢复重建前滚动位置（不页面跳动）：期望 ${scrolled}，实际 ${restored}\u0060);","});","","/**"," * 场景：竞态——摘要区探测响应被挂起，装载晚于重建与同步回写完成；放行后摘要装载落定时仍应"," * 恢复滚动位置（装载完成点与重建完成点之间的时间窗不导致位置丢失）。"," * 输入：【界面】同上滚到底部后重建；【网络】重建后两份报告文档的读取在响应阶段等待放行。"," * 预期：放行前摘要区保持隐藏（重建完成时内容仍短）；放行装载落定后滚动位置恢复重建前值。"," * 单号：BUG-20261205-003。"," */","test('SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置', async function testGatedSummaryLoadRestoresScrollAfterRebuild(t) {","  const it = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });","  const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));","  await i_openItem(f, it.id);","  await f_waitSummarySettled(f);","  await f.page.setViewportSize({ width: 900, height: 400 });","  const scrolled = await f.page.locator('#drawer .drawer-body').evaluate(el => { el.scrollTop = 999999; return el.scrollTop; });","  assert.ok(scrolled > 0, '小视口下含摘要区的内容应溢出可滚动');","  // 输入：挂起重建后的摘要探测与装载读取（响应阶段闸门），把装载完成点推到重建完成点之后","  const gate = Promise.withResolvers();","  for (const name of ['dev-changes.md', 'coverage-report.md']) {","    f.environment.http.injectFault({ method: 'GET', path: \u0060/api/item/${encodeURIComponent(it.id)}/doc/${name}\u0060, phase: 'response', wait: gate.promise });","  }","  await f_rebuildByPoll(f, it);","  // 放行前：摘要区保持隐藏（探测未返回），此时同步回写的位置正处在被钳低的问题窗口","  await expect(f.page.locator('#reportSummary'), '放行前摘要区应保持隐藏（探测响应未返回）').toBeHidden();","  gate.resolve();","  await f_waitSummarySettled(f);","  // 预期：装载落定后滚动位置恢复重建前位置，不被装载前的短内容钳位值定格","  const restored = await f.page.locator('#drawer .drawer-body').evaluate(el => el.scrollTop);","  assert.equal(restored, scrolled, \u0060摘要装载晚于重建完成时仍应恢复重建前滚动位置：期望 ${scrolled}，实际 ${restored}\u0060);","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// BUG-20261205-003 条目详情抽屉整抽屉重建后的滚动位置恢复：基本信息摘要区（代码检视报告摘要）"},{"k":"add","t":"// 由异步装载——重建时摘要区还是隐藏空壳，抽屉渲染末尾的同步回写被当时的短内容钳低，摘要装载"},{"k":"add","t":"// 完成内容长高后没有再次回填，页面跳动、原阅读位置丢失（实测 923 被钳到 253）。"},{"k":"add","t":"// 本文件用真实页面与生产前后端验证：同条目整抽屉重建后，摘要区装载落定时滚动位置应恢复重建前"},{"k":"add","t":"// 值。看板服务经 i_openReqBoard 启动真实 atb serve 并导航首页；页面周期轮询挂起（timerMock），"},{"k":"add","t":"// 用 i_tickIntervals() 手动推进以确定重建时机，摘要文档读取经响应闸门控制装载时机。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import { i_openReqBoard, i_boardData, i_item, i_BOARD_ROOT } from '../../lib/lite-board.mjs';"},{"k":"add","t":"import { i_openItem } from '../../lib/req-selectors.mjs';"},{"k":"add","t":""},{"k":"add","t":"// 私有：预置检视报告文档——摘要区探测到任一份即显示并装载；开发代码变更用真实围栏载荷"},{"k":"add","t":"//（渲染为配置变更清单行），覆盖率报告带长表格围栏，保证小视口下摘要装载后的抽屉正文必然"},{"k":"add","t":"// 溢出可滚动（滚动位置恢复才有可分辨的钳位差）。"},{"k":"add","t":"const f_DEV_CHANGES_PAYLOAD = JSON.stringify({"},{"k":"add","t":"  config: [{ path: 'scripts/lib/example.mjs', status: 'M', added: ['export function demo() {', '  return 1;', '}'], removed: [], addedOmitted: 0, removedOmitted: 0 }],"},{"k":"add","t":"  tests: [],"},{"k":"add","t":"  api: [],"},{"k":"add","t":"  deps: { added: [], changed: [], removed: [] },"},{"k":"add","t":"}, null, 2);"},{"k":"add","t":"const f_DEV_CHANGES_REPORT = \u0060# 开发代码变更\\n\\n\\\u0060\\\u0060\\\u0060dev-changes-json\\n${f_DEV_CHANGES_PAYLOAD}\\n\\\u0060\\\u0060\\\u0060\\n\u0060;"},{"k":"add","t":"const f_COVERAGE_REPORT = ["},{"k":"add","t":"  '## 用例统计',"},{"k":"add","t":"  '',"},{"k":"add","t":"  '- 用例总数：2',"},{"k":"add","t":"  '- 通过：2',"},{"k":"add","t":"  '- 本单新增行覆盖：54/56（96.43%）',"},{"k":"add","t":"  '',"},{"k":"add","t":"  '## 测试用例覆盖率',"},{"k":"add","t":"  '',"},{"k":"add","t":"  '\u0060\u0060\u0060text',"},{"k":"add","t":"  '# file                     | uncovered lines',"},{"k":"add","t":"  '# -------------------------|----------------',"},{"k":"add","t":"  ...Array.from({ length: 48 }, (_, i) => \u0060# scripts/lib/module-${i + 1}.mjs | ${i + 10}\u0060),"},{"k":"add","t":"  '\u0060\u0060\u0060',"},{"k":"add","t":"  '',"},{"k":"add","t":"].join('\\n');"},{"k":"add","t":""},{"k":"add","t":"// 私有：等摘要区装载落定——变更块出现真实配置变更行、覆盖率块出现真实表格内容（可观察完成点），"},{"k":"add","t":"// 两块内容都就位后再断言。只等待不断言：装载完成是渲染进度条件，不是被测业务规格，断言全部"},{"k":"add","t":"// 留在各用例体内。"},{"k":"add","t":"async function f_waitSummarySettled(f) {"},{"k":"add","t":"  await expect(f.page.locator('#reportSummary [data-summary-changes]'), '摘要区关键代码变更块应完成装载').toContainText('配置变更');"},{"k":"add","t":"  await expect(f.page.locator('#reportSummary [data-summary-block=\"runs\"] .coverage-report'), '摘要区覆盖率块应完成装载').toContainText('module-48.mjs');"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：改条目更新时间（看板与详情签名随之变化）并推进一轮轮询，驱动提交状态轮询同款的"},{"k":"add","t":"// 整抽屉重建（看板签名变化 → refreshDrawer → renderDrawer）；等待旧正文脱离文档确认重建发生。"},{"k":"add","t":"async function f_rebuildByPoll(f, it) {"},{"k":"add","t":"  f.environment.fs.writeTextFile(\u0060${i_BOARD_ROOT}/runtime/status/${it.id}.json\u0060, JSON.stringify({ ...it, updatedAt: '2026-10-01T09:00:00.000Z' }));"},{"k":"add","t":"  const staleBody = await f.page.locator('#drawer .drawer-body').elementHandle();"},{"k":"add","t":"  await f.environment.timers.i_tickIntervals();"},{"k":"add","t":"  await f.page.waitForFunction(handle => !handle.isConnected, staleBody, { timeout: 10_000 });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：复现回归——提交状态轮询发现变化触发整抽屉重建，摘要区异步装载完成后滚动位置应恢复"},{"k":"add","t":" * 重建前位置（不页面跳动、原阅读位置不丢）。"},{"k":"add","t":" * 输入：【界面】小视口打开已生成检视报告条目的详情，摘要区装载完成后滚到底部；【数据】条目"},{"k":"add","t":" * 更新时间变化后推进一轮轮询（整抽屉重建）。"},{"k":"add","t":" * 预期：重建后摘要区重新装载落定，抽屉正文滚动位置等于重建前记录的位置；摘要区内容完整不丢。"},{"k":"add","t":" * 单号：BUG-20261205-003。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置', async function testPollRebuildRestoresScrollAfterSummarySettles(t) {"},{"k":"add","t":"  // 输入：已生成检视报告的条目（目录里已有两份报告文档，摘要区随详情打开装载）"},{"k":"add","t":"  const it = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));"},{"k":"add","t":"  await i_openItem(f, it.id);"},{"k":"add","t":"  await f_waitSummarySettled(f);"},{"k":"add","t":"  // 小视口滚到底部：记录重建前阅读位置（内容含摘要区，必然溢出）"},{"k":"add","t":"  await f.page.setViewportSize({ width: 900, height: 400 });"},{"k":"add","t":"  const scrolled = await f.page.locator('#drawer .drawer-body').evaluate(el => { el.scrollTop = 999999; return el.scrollTop; });"},{"k":"add","t":"  assert.ok(scrolled > 0, '小视口下含摘要区的内容应溢出可滚动');"},{"k":"add","t":"  // 操作：条目更新 → 轮询重建（提交状态轮询同款整抽屉重建路径）"},{"k":"add","t":"  await f_rebuildByPoll(f, it);"},{"k":"add","t":"  // 预期 1：重建后摘要区重新装载，报告内容完整不丢失"},{"k":"add","t":"  await f_waitSummarySettled(f);"},{"k":"add","t":"  // 预期 2：摘要区装载完成后滚动位置恢复重建前位置——同步回写在摘要装载前发生时会被短内容"},{"k":"add","t":"  // 钳低（实测 923 → 253），装载落定后必须回填到原位"},{"k":"add","t":"  const restored = await f.page.locator('#drawer .drawer-body').evaluate(el => el.scrollTop);"},{"k":"add","t":"  assert.equal(restored, scrolled, \u0060抽屉重建且摘要区装载完成后应恢复重建前滚动位置（不页面跳动）：期望 ${scrolled}，实际 ${restored}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：竞态——摘要区探测响应被挂起，装载晚于重建与同步回写完成；放行后摘要装载落定时仍应"},{"k":"add","t":" * 恢复滚动位置（装载完成点与重建完成点之间的时间窗不导致位置丢失）。"},{"k":"add","t":" * 输入：【界面】同上滚到底部后重建；【网络】重建后两份报告文档的读取在响应阶段等待放行。"},{"k":"add","t":" * 预期：放行前摘要区保持隐藏（重建完成时内容仍短）；放行装载落定后滚动位置恢复重建前值。"},{"k":"add","t":" * 单号：BUG-20261205-003。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置', async function testGatedSummaryLoadRestoresScrollAfterRebuild(t) {"},{"k":"add","t":"  const it = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));"},{"k":"add","t":"  await i_openItem(f, it.id);"},{"k":"add","t":"  await f_waitSummarySettled(f);"},{"k":"add","t":"  await f.page.setViewportSize({ width: 900, height: 400 });"},{"k":"add","t":"  const scrolled = await f.page.locator('#drawer .drawer-body').evaluate(el => { el.scrollTop = 999999; return el.scrollTop; });"},{"k":"add","t":"  assert.ok(scrolled > 0, '小视口下含摘要区的内容应溢出可滚动');"},{"k":"add","t":"  // 输入：挂起重建后的摘要探测与装载读取（响应阶段闸门），把装载完成点推到重建完成点之后"},{"k":"add","t":"  const gate = Promise.withResolvers();"},{"k":"add","t":"  for (const name of ['dev-changes.md', 'coverage-report.md']) {"},{"k":"add","t":"    f.environment.http.injectFault({ method: 'GET', path: \u0060/api/item/${encodeURIComponent(it.id)}/doc/${name}\u0060, phase: 'response', wait: gate.promise });"},{"k":"add","t":"  }"},{"k":"add","t":"  await f_rebuildByPoll(f, it);"},{"k":"add","t":"  // 放行前：摘要区保持隐藏（探测未返回），此时同步回写的位置正处在被钳低的问题窗口"},{"k":"add","t":"  await expect(f.page.locator('#reportSummary'), '放行前摘要区应保持隐藏（探测响应未返回）').toBeHidden();"},{"k":"add","t":"  gate.resolve();"},{"k":"add","t":"  await f_waitSummarySettled(f);"},{"k":"add","t":"  // 预期：装载落定后滚动位置恢复重建前位置，不被装载前的短内容钳位值定格"},{"k":"add","t":"  const restored = await f.page.locator('#drawer .drawer-body').evaluate(el => el.scrollTop);"},{"k":"add","t":"  assert.equal(restored, scrolled, \u0060摘要装载晚于重建完成时仍应恢复重建前滚动位置：期望 ${scrolled}，实际 ${restored}\u0060);"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"fd5d287","subject":"fix: 条目详情抽屉重建后滚动位置未恢复到原位（摘要区异步装载后内容变高，页面跳动） BUG-20261205-003","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261205-003/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261205-003/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":2,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
