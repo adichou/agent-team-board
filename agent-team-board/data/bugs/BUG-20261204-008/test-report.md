@@ -1,15 +1,15 @@
 # 测试报告 — BUG-20261204-008 待人工确认分析弹窗的按钮布局需要优化，按钮文字可以适当小一点
 
-- 时间：2026-12-05T15:03:11.630Z
-- 执行者：zcode-loop-w8
+- 时间：2026-12-06T09:11:39.345Z
+- 执行者：zcode-loop-1206m
 - 测试框架：node:test + lite-browser（真实页面测量）
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-008
-- 上报时工作区 HEAD：468e2bd86ab2d6f23ba973b76bf57b8c328fe77a
+- 上报时工作区 HEAD：4f603f7804cb60310f54d6b040b72022a0883693
 
-修复分析确认面板尾区按钮区挤压：按钮复用 .btn.small（12px/4px10px）+ 尾区 flex-wrap 整颗换行 + nowrap 文字锁单行 + 主按钮保留 600 字重，文案行为零改动；开发确认形态同批统一。本单 3 用例修复前全红修复后全绿；关联 confirms 31/31、answer-file 8/8 通过；eslint 0 错 0 警。引入来源：REQ-20261203-004。
+复工轮：认领时 dev 同步进停放工作区，本单 design.md/test-cases.md 两处文档冲突已按「保留两轮记录、以调和版为准」解决（合并 dev 干净收场）；复用分析轮调和后的 SC-06/SC-08 测试修订，实现核对与调和口径完全一致、零源码改动。合并后基线实跑：SC-01～09 9/9（含调和后 SC-06/SC-08）、confirms 31/31、answer-file 8/8 全绿；eslint 0 错 0 警。引入来源：REQ-20261203-004。
 
 ## 明细
 
@@ -21,27 +21,31 @@
 
 ## 合回前验证
 
-- 2026-12-05T15:03:13.669Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-008 · 468e2bd86ab2d6f23ba973b76bf57b8c328fe77a · `npm run lint` · 通过（退出码 0）
-- 2026-12-05T15:04:28.887Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-008 · 468e2bd86ab2d6f23ba973b76bf57b8c328fe77a · `node --test --test-name-pattern ^(?:SC-01 桌面宽度下按钮文字单行且字号小于通用基线|SC-02 窄窗口下按钮文字仍单行且无横向溢出|SC-03 英文界面下按钮文字仍单行且字号小于通用基线)$ scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs` · 通过（退出码 0）
+- 2026-12-06T09:11:43.044Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-008 · 4f603f7804cb60310f54d6b040b72022a0883693 · `npm run lint` · 通过（退出码 0）
+- 2026-12-06T09:13:01.529Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-008 · 4f603f7804cb60310f54d6b040b72022a0883693 · `node --test --test-name-pattern ^(?:SC-01 桌面宽度下按钮文字单行且字号小于通用基线|SC-02 窄窗口下按钮文字仍单行且无横向溢出|SC-03 英文界面下按钮文字仍单行且字号小于通用基线)$ scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 桌面宽度下按钮文字单行且字号小于通用基线
 ok 2 - SC-02 窄窗口下按钮文字仍单行且无横向溢出
 ok 3 - SC-03 英文界面下按钮文字仍单行且字号小于通用基线
+````
+
+- 2026-12-06T09:13:03.626Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-008 · 4f603f7804cb60310f54d6b040b72022a0883693 · `node --test --test-name-pattern ^(?:SC-06 默认态下六按钮可点等高、未答点击被拦截、主按钮保持实心强调|SC-07 必答已答的可确认态下按钮区布局不变|SC-08 确认成功后按钮保持可用且按钮区布局不变|SC-04 英文界面窄窗口下按钮文字单行且整颗换行排布整齐|SC-05 极窄视口（320px）英文界面下按钮文字仍单行且无裁切|SC-09 语言来回切换与反复开关面板后按钮区布局不回退不叠加)$ scripts/tests/ui/tasks/confirm-foot-layout-branch-bug-20261204-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 英文界面窄窗口下按钮文字单行且整颗换行排布整齐
+ok 2 - SC-05 极窄视口（320px）英文界面下按钮文字仍单行且无裁切
+ok 3 - SC-06 默认态下六按钮可点等高、未答点击被拦截、主按钮保持实心强调
+ok 4 - SC-07 必答已答的可确认态下按钮区布局不变
+ok 5 - SC-08 确认成功后按钮保持可用且按钮区布局不变
+ok 6 - SC-09 语言来回切换与反复开关面板后按钮区布局不回退不叠加
 ````
 
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-12-05T15:04:31.349Z · /Users/adichou/Documents/src/agent-team-board · 66a8154b85c9d8024eb4f0a77d6fc3575da5c87a · `node --test --test-name-pattern ^(?:SC-01 桌面宽度下按钮文字单行且字号小于通用基线|SC-02 窄窗口下按钮文字仍单行且无横向溢出|SC-03 英文界面下按钮文字仍单行且字号小于通用基线)$ scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SC-01 桌面宽度下按钮文字单行且字号小于通用基线
-ok 2 - SC-02 窄窗口下按钮文字仍单行且无横向溢出
-ok 3 - SC-03 英文界面下按钮文字仍单行且字号小于通用基线
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-008/1796482993596-ec75854b`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-008/1796548302950-1871cdf0`。

@@ -91,3 +91,43 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 ### 移交分析
 
 按 REQ-20261125-005 交回分析（receipt returned）：SC-06 / SC-08 两条补充用例按 README 字面书写，与既有已确认行为用例互斥。分析需二选一 reconcil：要么修订这两条用例与 README 的两处措辞（EXPECT-01 括注、界面设计「状态覆盖」对已确认态的描述），对齐既有确认行为（必答未答可点 + 点击拦截；确认成功后按钮保持可用）；要么经人工决策确认交互本身应改为「禁用 / 已确认态禁用」，再修订 SC-CONFIRM-04、SC-CONFIRM-34 的相应断言后由开发实施。开发无权修改任何已确认用例，故原样交回。
+
+## 用例互斥调和记录（2026-12-06，交回分析轮 refine-bug008，run-20261206-161608-b36d）
+
+### 交回原因（开发侧已查明，直接采信）
+
+开发第一轮布局修复后，AI 测试（QA）补充的 6 例中 SC-06 / SC-08 与既有已确认用例**逻辑互斥**（A/B 实测坐实是用例层互斥，不是实现缺陷——改一边另一边即红）：
+
+- SC-06（新增）要求「必答未答时主按钮禁用」↔ 既有已确认用例 SC-CONFIRM-04 / SC-CONFIRM-20 要求「真实点击主按钮后断言拦截提示」——按钮禁用后无法真实点击，两条不可能同时通过。
+- SC-08（新增）要求「确认成功后按钮禁用、文字变『已确认续跑』」↔ 既有已确认用例 SC-CONFIRM-34 明确断言「确认成功后按钮保持可用（`toBeEnabled`）」——同样互斥。
+
+### 调和方向与依据（两个方向并用，分别对应两处互斥）
+
+本单规格意图是**只优化按钮区布局与字号，不改变既有确认 / 拦截行为**（用户报告只提布局与字号；README 问题现象明确「六个按钮的点击行为、文案语义均正常（既有用例已守护）」；EXPECT-01 明确「点击行为不变」）。既有已确认用例代表已确认行为，因此修订只发生在本单 QA 轮新增的用例上，按既有行为统一口径：
+
+1. **方向①（SC-06）**：必答未答时主按钮**不禁用**、保持可点，点击后由前端拦截提示、确认操作不生效——保住 SC-CONFIRM-04 / SC-CONFIRM-20 的真实点击断言。渲染层事实核对：分析形态主按钮的禁用条件是 `actionDisabled = busy || resolved`（`scripts/web/actions/app.mjs` confirmationControls），必答未答从不触发禁用；拦截由 `confirmContinueAction` 的必答校验就地提示实现。顺带实测核实：悬停说明「六按钮 title 均非空」也是误写——「关闭」按钮既有实现就没有 title，断言修正为五个动作按钮。
+2. **方向②（SC-08）**：确认成功后的面板内即时状态按 SC-CONFIRM-34 现状为准——主按钮**保持可用**、文字维持「确认并继续」（确认流程收尾 `endConfirmContinue` 恢复点击前文字与可用态）。原文「已确认续跑」文字与动作按钮禁用只出现在**重新打开**已确认记录时的重开渲染（resolved 分支），属既有行为、本单不改也不断言。
+
+不需要人工拍板：两个「禁用」表述都不是用户要求，是上一轮分析文字对既有行为的误写；调和后用例与既有已确认用例同口径，无覆盖删减、无既有断言放宽（SC-06 的拦截断言比原文更具体：提示可见 + 记录保持待确认 + 零确认请求）。
+
+### 修订内容
+
+- `scripts/tests/ui/tasks/confirm-foot-layout-branch-bug-20261204-008.test.mjs`：修订 SC-06 / SC-08 断言体与用例标题（code-ref-js 引用块沿用领取时登记、方法名不变，属领取时已有登记；本轮无新登记红灯用例——布局修复已在停放工作区、行为按既有保持，无剩余待实现行为）。
+- `test-cases.md`：统计与用例影响表、SC-06 / SC-08 小节按调和后口径重写，实跑结果如实更新。
+- `README.md`：EXPECT-01「点击行为不变」、EXPECT-02「既有行为不变」、界面设计「状态覆盖」三处规格文字按既有行为修正。
+- `ui-demo.html`：默认态「确认并继续」禁用示意改为「可点 + 点击拦截提示」，与真实页面一致。
+
+### 调和后验证（停放工作区实跑，HEAD d77802af 已含第一轮修复提交 66a8154）
+
+- `confirm-foot-layout-bug-20261204-008.test.mjs`：SC-01～03 全绿（3/3）。
+- `confirm-foot-layout-branch-bug-20261204-008.test.mjs`：SC-04～09 全绿（6/6，含修订后的 SC-06 / SC-08）。
+- `confirms.test.mjs`：31/31 绿（既有确认行为无回退）；`confirm-answer-file-req-20261203-004.test.mjs`：8/8 绿。
+- 修订文件 ESLint 0 错误 0 警告。零源码改动（本轮只动条目文档与本单测试文件）。
+
+## 实施记录（2026-12-06，zcode-loop-1206m，复工轮）
+
+背景：分析轮调和完成后条目转已计划，本轮复工复用停放工作区实施剩余缺口。
+
+- **现场核对与同步冲突解决**：复工认领时系统把 dev 同步进停放工作区，与本单条目文档产生两处内容冲突（design.md、test-cases.md——dev 侧带第二轮开发的实施记录，工作区分支带分析轮调和后的文档）。已解决：design.md 按时间顺序保留两轮记录（「实施记录（2026-12-06，第二轮开发）」在前、「用例互斥调和记录」在后）；test-cases.md 以调和版为准（dev 侧旧红灯记录已被调和版取代，历史证据由 design.md 两轮记录承载）。分析轮修订后的测试文件（`confirm-foot-layout-branch-bug-20261204-008.test.mjs` 的 SC-06 / SC-08 新口径断言）原样留在停放工作区，核对无误、原样复用。同步合并（`Merge branch 'dev' into atb/BUG-20261204-008`）已干净收场，dev 侧非冲突改动（app.js 的 BUG-20261204-009 上下文菜单修复、test-store、items 等）原样并入。
+- **实现核对（零源码改动）**：第一轮布局修复已在新基线里（`scripts/web/style.css` `#confirmFormFoot` 三条规则——flex-wrap / nowrap / 主按钮 600 字重、`scripts/web/app.js` 六按钮 `btn small`）；必答未答主按钮不禁用（`scripts/web/actions/app.mjs` confirmationControls 的 `actionDisabled = busy || resolved`）、点击由必答校验就地拦截提示、确认成功后 `f_endConfirmContinue` 恢复「确认并继续」文字与可用态——实现与调和后用例口径完全一致，本轮无需再改源码。
+- **验证结果**（合并 dev 后基线实跑，均在认领工作区执行）：`confirm-foot-layout-bug-20261204-008.test.mjs` 3/3、`confirm-foot-layout-branch-bug-20261204-008.test.mjs` 6/6（含调和后的 SC-06 / SC-08）、`confirms.test.mjs` 31/31、`confirm-answer-file-req-20261203-004.test.mjs` 8/8，全绿；`npm run lint`（`eslint . --max-warnings 0`）0 错误 0 警告。无新增用例（无新登记）、未引入开源库。

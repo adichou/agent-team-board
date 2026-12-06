@@ -105,7 +105,7 @@
     </label>
     <button type="button" id="themeBtn">深浅色</button>
   </div>
-  <p class="hint">对照说明文字与按钮行为沿用看板现有文案；「确认并继续」在必答未答时禁用，这里以禁用态示意。</p>
+  <p class="hint">对照说明文字与按钮行为沿用看板现有文案；必答未答时「确认并继续」不禁用，点击后由前端拦截提示（与真实页面一致，这里以拦截反馈示意）。</p>
 
   <div class="stage-wrap">
     <div class="stage desktop" id="stage">
@@ -122,7 +122,7 @@
   <h2>怎么读这张演示</h2>
   <p class="legend">
     <b>缺陷现状</b>：桌面宽度下六个按钮合计约 556px &gt; 528px，容器不许换行、按钮文字没锁单行，于是每颗按钮被压缩、文字折成两行（英文长文案折三到四行）；窄窗宽度更挤。<br>
-    <b>修复后</b>：按钮文字改小号规格（12px，小于通用 13px 基线）并锁定单行；一行放不下时整颗按钮换到下一行，右对齐与间距节奏不变。六个按钮的顺序、语义、点击与禁用行为都不变。<br>
+    <b>修复后</b>：按钮文字改小号规格（12px，小于通用 13px 基线）并锁定单行；一行放不下时整颗按钮换到下一行，右对齐与间距节奏不变。六个按钮的顺序、语义与点击行为都不变——必答未答时点击「确认并继续」给出拦截提示、确认不生效，不通过禁用按钮拦截。<br>
     验收测量口径（对应红灯用例）：按钮内文字行盒数 = 1、按钮区与内容区无横向溢出、按钮计算字号 &lt; 通用基线 13px。
   </p>
 
@@ -139,8 +139,8 @@
     en: 'Keep suspended = defer with a note, queue stays paused · Save draft = store answers without confirming · Confirm & continue = send answers back to resume analysis',
   };
   var f_TOASTS = {
-    zh: { copy: '已复制问题和背景（演示）', load: '已加载 confirm-answers.md 的答复（演示）', close: '已关闭面板（演示）', keep: '已保持挂起（演示）', draft: '已保存草稿（演示）', go: '确认并继续（演示）' },
-    en: { copy: 'Copied questions and background (demo)', load: 'Loaded answers from confirm-answers.md (demo)', close: 'Panel closed (demo)', keep: 'Kept suspended (demo)', draft: 'Draft saved (demo)', go: 'Confirmed and continuing (demo)' },
+    zh: { copy: '已复制问题和背景（演示）', load: '已加载 confirm-answers.md 的答复（演示）', close: '已关闭面板（演示）', keep: '已保持挂起（演示）', draft: '已保存草稿（演示）', go: '必答项未完成（缺 Q1）：完成作答后才能确认并继续（演示拦截，确认不生效）' },
+    en: { copy: 'Copied questions and background (demo)', load: 'Loaded answers from confirm-answers.md (demo)', close: 'Panel closed (demo)', keep: 'Kept suspended (demo)', draft: 'Draft saved (demo)', go: 'Required question unanswered (Q1): complete your answer before confirming (demo intercept, not confirmed)' },
   };
   var f_KEYS = ['copy', 'load', 'close', 'keep', 'draft', 'go'];
 
@@ -167,7 +167,7 @@
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn' + (i === 5 ? ' primary' : '');
-      if (i === 5) b.disabled = true; // 必答未答：确认并继续禁用（既有行为示意）
+      // 必答未答：主按钮不禁用，点击后前端拦截提示（与真实页面既有行为一致）
       b.textContent = text;
       b.addEventListener('click', function () { f_showToast(f_TOASTS[lang][f_KEYS[i]]); });
       f_foot.appendChild(b);
