@@ -46,8 +46,19 @@ ok 7 - SC-07 默认模式看板不显示 beta 徽标
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T17:15:57.660Z · /Users/adichou/Documents/src/agent-team-board · c593c764ebb5c2766fc69759e888dba7f3e1bc72 · `node --test --test-name-pattern ^(?:SC-01 源码启动进入 beta 模式|SC-02 命令启动进入默认模式|SC-03 beta 模式缺省端口 7777|SC-04 beta 模式项目仅限 agent-team-board|SC-05 默认模式拒绝导入 agent-team-board 项目|SC-06 beta 看板显示 beta 徽标|SC-07 默认模式看板不显示 beta 徽标)$ scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 源码启动进入 beta 模式
+ok 2 - SC-02 命令启动进入默认模式
+ok 3 - SC-03 beta 模式缺省端口 7777
+ok 4 - SC-04 beta 模式项目仅限 agent-team-board
+ok 5 - SC-05 默认模式拒绝导入 agent-team-board 项目
+ok 6 - SC-06 beta 看板显示 beta 徽标
+ok 7 - SC-07 默认模式看板不显示 beta 徽标
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261206-002/1796577257273-0edab792`。
