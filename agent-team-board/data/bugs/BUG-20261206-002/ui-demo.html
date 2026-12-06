@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261206-002 界面演示：一轮未结束时，提示后直接拷贝提示词</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1f2329; --muted: #646a73; --line: #dee0e3;
+    --primary: #3370ff; --primary-text: #ffffff; --danger: #d83931; --ok: #23934c; --warn-bg: #fef1f1; --warn-text: #b42318;
+    --toast-bg: #ffffff; --code-bg: #f2f3f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1d21; --card: #24282e; --text: #e6e8eb; --muted: #9aa1ab; --line: #3a3f47;
+      --primary: #4c84ff; --primary-text: #0b1020; --danger: #ff6b61; --ok: #4cc276; --warn-bg: #3a2222; --warn-text: #ff9a92;
+      --toast-bg: #2b3037; --code-bg: #1f2329;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header h1 { margin: 0 0 4px; font-size: 17px; }
+  header p { margin: 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: 1fr 340px; gap: 16px; padding: 16px 20px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .btn { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  .btn:hover { border-color: var(--primary); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.primary { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
+  .btn.danger { color: var(--danger); border-color: var(--danger); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .tabs button { font: inherit; padding: 7px 14px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; }
+  .tabs button.active { color: var(--text); border-bottom-color: var(--primary); font-weight: 600; }
+  label.chk { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .notice { padding: 8px 10px; border-radius: 6px; background: var(--code-bg); color: var(--muted); margin: 8px 0; }
+  .status { display: flex; gap: 8px; align-items: center; margin: 8px 0 12px; }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); }
+  .chip.on { color: var(--ok); border-color: var(--ok); }
+  .queue { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
+  .queue li { display: flex; gap: 10px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  .queue li:last-child { border-bottom: none; }
+  .queue .id { font-family: ui-monospace, Menlo, monospace; color: var(--primary); }
+  .queue .small { color: var(--muted); font-size: 12px; }
+  .queue .btn { margin-left: auto; padding: 2px 10px; font-size: 13px; }
+  #toastWrap { position: fixed; left: 0; right: 0; bottom: 28px; display: flex; justify-content: center; pointer-events: none; }
+  #toast { max-width: 760px; padding: 10px 16px; border-radius: 8px; background: var(--toast-bg); color: var(--text); box-shadow: 0 4px 18px rgba(0,0,0,.18); border: 1px solid var(--line); opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; }
+  #toast.show { opacity: 1; transform: none; }
+  #toast.err { border-color: var(--danger); background: var(--warn-bg); color: var(--warn-text); }
+  pre { margin: 0; padding: 10px; background: var(--code-bg); border-radius: 6px; white-space: pre-wrap; word-break: break-all; font: 12px/1.5 ui-monospace, Menlo, monospace; max-height: 240px; overflow: auto; }
+  code { font-family: ui-monospace, Menlo, monospace; }
+  .muted { color: var(--muted); }
+  .legend td, .legend th { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  .legend { border-collapse: collapse; width: 100%; }
+  .real { font-size: 12px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261206-002 界面演示：一轮未结束时，提示后直接拷贝提示词</h1>
+  <p>模拟看板任务页。把「场景」切到「一轮未结束」，再点「开始」或「按条目发起」，看底部提示条和右侧的剪贴板内容。本页只是演示，不会真的创建任务。</p>
+</header>
+
+<main>
+  <div>
+    <section class="card">
+      <h2>演示设置</h2>
+      <div class="row">
+        <strong>版本：</strong>
+        <label class="chk"><input type="radio" name="ver" value="before" checked> 修复前</label>
+        <label class="chk"><input type="radio" name="ver" value="after"> 修复后</label>
+      </div>
+      <div class="row">
+        <strong>场景：</strong>
+        <label class="chk"><input type="radio" name="scene" value="busy" checked> 一轮未结束</label>
+        <label class="chk"><input type="radio" name="scene" value="idle"> 没有一轮在进行</label>
+        <label class="chk" id="emptyWrap"><input type="radio" name="scene" value="empty"> 队列已空（仅 AI 测试）</label>
+      </div>
+      <div class="row">
+        <strong>拷贝这一步的结果：</strong>
+        <label class="chk"><input type="radio" name="outcome" value="ok" checked> 复制成功</label>
+        <label class="chk"><input type="radio" name="outcome" value="copyFail"> 复制失败（剪贴板被拒）</label>
+        <label class="chk"><input type="radio" name="outcome" value="fetchFail"> 取提示词失败（接口 503）</label>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <div class="tabs">
+        <button type="button" data-mode="develop" class="active">AI 开发</button>
+        <button type="button" data-mode="test">AI 测试</button>
+      </div>
+
+      <h2 id="panelTitle">AI 开发 loop</h2>
+      <div class="status">
+        <span class="chip" id="stateChip">未运行</span>
+        <span class="muted" id="stateText">没有一轮在进行</span>
+      </div>
+
+      <div id="startArea">
+        <div class="row">
+          <button type="button" class="btn primary" id="startBtn">开始</button>
+          <button type="button" class="btn" id="copyBtn">复制调度提示词</button>
+          <button type="button" class="btn danger" id="abortBtn" hidden>终止本轮</button>
+        </div>
+        <p class="muted" id="startHint" style="margin:4px 0 0"></p>
+      </div>
+
+      <div id="queueWrap" hidden>
+        <h3>队列</h3>
+        <ul class="queue" id="queue"></ul>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <h2>五种状态对照</h2>
+      <table class="legend">
+        <tr><th>状态</th><th>提示条</th><th>剪贴板</th></tr>
+        <tr><td>没有一轮在进行，点「开始」</td><td>✓ 任务已创建、提示词已复制……</td><td>本轮提示词（不变）</td></tr>
+        <tr><td>一轮未结束，拷贝成功</td><td>原因 +「已复制本轮提示词」</td><td>本轮提示词（<strong>本单新增</strong>）</td></tr>
+        <tr><td>一轮未结束，复制失败</td><td>原因 +「复制失败」+ 手动复制指引</td><td>原内容不变</td></tr>
+        <tr><td>一轮未结束，取提示词失败</td><td>原因 +「提示词获取失败」+ 手动复制指引</td><td>原内容不变</td></tr>
+        <tr><td>队列已空被拒绝</td><td>只提示原因（不变）</td><td>原内容不变</td></tr>
+      </table>
+    </section>
+  </div>
+
+  <aside>
+    <section class="card">
+      <h2>剪贴板内容</h2>
+      <div class="row">
+        <button type="button" class="btn" id="putOther">先往剪贴板放一句别的话</button>
+      </div>
+      <pre id="clip">（空）</pre>
+      <div class="real" id="realNote"></div>
+      <p class="muted">和复现步骤第 3 步一样：先放一句别的话，才能分辨「有没有被改写」。</p>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>本轮状态文件（演示值）</h2>
+      <pre id="loopFile">（尚未开始）</pre>
+      <p class="muted">无论哪种被拒绝的情况，这个文件都不应该变，也不应该多出运行记录。</p>
+    </section>
+  </aside>
+</main>
+
+<div id="toastWrap"><div id="toast" role="status"></div></div>
+
+<script>
+(function () {
+  'use strict';
+  var PROMPT_DEV = '你是本项目的 AI 开发调度会话。反复执行：node scripts/atb.mjs dev next --by dev-1 …（演示用开发调度提示词）';
+  var PROMPT_TEST = '你是本项目的 AI 测试调度会话。反复执行：node scripts/atb.mjs test next --by qa-1 …（演示用测试调度提示词）';
+  var BUSY_DEV = '已有进行中的任务：同一时间只有一轮执行';
+  var BUSY_TEST = '已有进行中的任务：同一时间只有一轮执行（本轮已开始、等待调度会话领取；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）';
+  var EMPTY_TEST = '当前没有待测试条目：条目开发上报（atb report）后进入待测试队列';
+  var OTHER = '点开始之前剪贴板里的原内容';
+
+  var state = { ver: 'before', scene: 'busy', outcome: 'ok', mode: 'develop', clipboard: '', started: false, toastTimer: null };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function toast(text, isError) {
+    var el = $('toast');
+    el.textContent = text;
+    el.className = 'show' + (isError ? ' err' : '');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(function () { el.className = ''; }, 9000);
+  }
+
+  // 写剪贴板：先更新页面内的演示剪贴板，再尽力写系统剪贴板（file:// 打开时浏览器可能不允许）。
+  function writeClipboard(text) {
+    if (state.outcome === 'copyFail') return false; // 环境边界：浏览器拒绝写入
+    state.clipboard = text;
+    $('clip').textContent = text;
+    $('realNote').textContent = '（上面是演示用的页面内剪贴板）';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        $('realNote').textContent = '已同步写入系统剪贴板，可以到别处粘贴试试。';
+      }, function () {
+        $('realNote').textContent = '系统剪贴板不可写（直接打开本地文件时常见），只更新了页面内的演示剪贴板。';
+      });
+    }
+    return true;
+  }
+
+  function busy() { return state.scene === 'busy'; }
+  function promptText() { return state.mode === 'test' ? PROMPT_TEST : PROMPT_DEV; }
+  function busyText() { return state.mode === 'test' ? BUSY_TEST : BUSY_DEV; }
+
+  // 取本轮提示词：环境边界可注入 503。
+  function fetchPrompt() {
+    if (state.outcome === 'fetchFail') return { ok: false, error: '服务暂不可用（503）' };
+    return { ok: true, prompt: promptText() };
+  }
+
+  function render() {
+    var isTest = state.mode === 'test';
+    $('panelTitle').textContent = isTest ? 'AI 测试 loop' : 'AI 开发 loop';
+    $('emptyWrap').style.display = isTest ? '' : 'none';
+    if (!isTest && state.scene === 'empty') { state.scene = 'busy'; document.querySelector('input[name=scene][value=busy]').checked = true; }
+    if (state.scene === 'empty') { state.started = false; }
+    else if (state.scene !== 'idle') { state.started = true; }
+
+    $('stateChip').textContent = state.started ? '等待领取' : '未运行';
+    $('stateChip').className = 'chip' + (state.started ? ' on' : '');
+    $('stateText').textContent = state.started ? '本轮已开始，等待调度会话领取' : '没有一轮在进行';
+    $('abortBtn').hidden = !state.started;
+    $('startHint').textContent = isTest
+      ? '开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空。'
+      : '开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空。';
+
+    var queue = $('queue');
+    queue.innerHTML = '';
+    var hasQueue = isTest && state.scene !== 'empty';
+    $('queueWrap').hidden = !hasQueue;
+    if (hasQueue) {
+      ['REQ-20261206-881', 'REQ-20261206-882'].forEach(function (id) {
+        var li = document.createElement('li');
+        var a = document.createElement('span'); a.className = 'id'; a.textContent = id;
+        var b = document.createElement('span'); b.textContent = '待测试条目';
+        var c = document.createElement('span'); c.className = 'small'; c.textContent = '待测试';
+        var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn'; btn.textContent = '按条目发起';
+        btn.addEventListener('click', function () { start(true); });
+        li.append(a, b, c, btn);
+        queue.appendChild(li);
+      });
+    }
+    $('loopFile').textContent = state.started
+      ? JSON.stringify({ version: 1, aborted: false, startedAt: '2026-12-06T08:00:00.000Z' }, null, 2)
+      : '（尚未开始）';
+    $('clip').textContent = state.clipboard || '（空）';
+  }
+
+  // 点「开始」/「按条目发起」：模拟服务端准入，再按修复前后给出不同反馈。
+  function start(perItem) {
+    var action = perItem ? '「按条目发起」' : '「开始」';
+    if (state.scene === 'empty') {
+      // 其他原因被拒绝：修复前后都只提示原因，不动剪贴板。
+      toast(EMPTY_TEST, true);
+      return;
+    }
+    if (!busy()) {
+      // 没有一轮在进行：正常开新一轮（现状，不变）。
+      state.started = true;
+      writeClipboard(promptText());
+      toast('✓ AI ' + (state.mode === 'test' ? '测试' : '开发') + '任务已创建、提示词已复制，请在当前项目的 Agent 会话粘贴发送（待' + (state.mode === 'test' ? '测试' : '计划') + '候选 2；状态：待启动）');
+      render();
+      return;
+    }
+    // 一轮未结束：服务端拒绝（400）。
+    if (state.ver === 'before') {
+      toast(busyText(), true); // 修复前：只提示，不拷贝
+      return;
+    }
+    var copied = false;
+    var suffix;
+    if (state.outcome === 'fetchFail') {
+      suffix = '；提示词获取失败（服务暂不可用（503））：请点「复制调度提示词」手动复制（不会开新一轮）';
+    } else {
+      copied = writeClipboard(promptText());
+      suffix = copied
+        ? '，已复制本轮提示词：请在当前项目的 Agent 会话粘贴发送，继续本轮'
+        : '；复制失败，请点「复制调度提示词」手动复制（不会开新一轮）';
+    }
+    toast(busyText() + suffix, true);
+  }
+
+  document.querySelector('input[name=ver][value=before]').addEventListener('change', function () { state.ver = 'before'; });
+  document.querySelector('input[name=ver][value=after]').addEventListener('change', function () { state.ver = 'after'; });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=scene]'), function (el) {
+    el.addEventListener('change', function () { if (el.checked) { state.scene = el.value; render(); } });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=outcome]'), function (el) {
+    el.addEventListener('change', function () { if (el.checked) state.outcome = el.value; });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (el) {
+    el.addEventListener('click', function () {
+      state.mode = el.dataset.mode;
+      document.querySelector('.tabs button.active').classList.remove('active');
+      el.classList.add('active');
+      render();
+    });
+  });
+  $('startBtn').addEventListener('click', function () { start(false); });
+  $('abortBtn').addEventListener('click', function () { state.started = false; toast('✓ 已终止本轮：之后可以再点「开始」开新一轮'); render(); });
+  $('copyBtn').addEventListener('click', function () {
+    var res = fetchPrompt();
+    if (res.ok && writeClipboard(res.prompt)) toast('✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送');
+    else toast('复制失败或取不到提示词：请稍后重试', true);
+  });
+  $('putOther').addEventListener('click', function () { state.clipboard = OTHER; $('clip').textContent = OTHER; $('realNote').textContent = ''; });
+
+  document.querySelector('input[name=ver][value=after]').checked = false;
+  render();
+})();
+</script>
+</body>
+</html>
