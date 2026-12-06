@@ -17,7 +17,7 @@
   - SPEC-07 页面说明文字：2 条（SC-17 中文定稿、SC-18 英文同步；另 SC-CRONFOOT-01～04 同步修订但不重复登记）。
 - 涉及文件与方法：`scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`（16 条）、`scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs`（QA 轮 7 条：SC-19～SC-25）、`scripts/tests/ui/tasks/cron-footer-bug-20261201-004.test.mjs`（2 条登记）；页脚文案同步修订另涉及 `scripts/tests/ui/tasks/cron-footer-bug-20261130-001.test.mjs`。
 - 运行命令：`node --test scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`；QA 轮：`node --test scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs`；lint：对两个文件分别 `npx eslint <文件>`。
-- QA 轮状态（2026-12-06 AI 测试）：新增 7 条，6 绿 1 红——SC-23（嵌套在套件里的用例超 2 秒未被统计）红灯，是找到的问题，实现未改。
+- QA 轮状态（2026-12-06 AI 测试）：新增 7 条，6 绿 1 红——SC-23（嵌套在套件里的用例超 2 秒未被统计）红灯，是找到的问题；同日第 3 轮开发修复（`f_parseCaseDurations` 支持缩进嵌套用例行）后复跑 7 条全绿。
 - 开发轮状态：18 条登记用例全部通过（2026-12-05 开发轮实测：主文件 16 条与页脚文件 2 条 `node --test` 均退出码 0）。红灯历史：首轮开发前 9 条登记用例全部红灯（无 coverage/slowCases 字段、摘要无覆盖率与耗时告警、新运行仍带变异测试记录）；头脑风暴新增 7 条中 SC-15（原 SC-DU-05）在首轮实现后仍红灯——暴露 `f_parseCaseDurations` 只匹配 ok 行、not ok 用例耗时被漏的缺口，本轮修复后转绿，其余各轮红灯均为有效业务红灯，无占位用例。
 - 测试环境装配说明：账本历史运行经 `runtime/cron/runs.json` 种子文件预置；npm 用户命令经 lite-cmd-mgr 替身返回受控 TAP（含 `duration_ms` 与覆盖率报告段）；不 Mock 任何自研业务函数。
 
@@ -407,7 +407,7 @@
   "method": "testCronNestedCaseDurationCounted"
 }
 ```
-- 红灯（QA 轮找到的问题，2026-12-06 实测）：slowCases 只有套件自身一条，嵌套用例被漏——实现 scripts/lib/cron-tasks.mjs 的 f_parseCaseDurations 用 ^(?:not )?ok 匹配行首，带缩进的嵌套用例行匹配不到。是否把嵌套用例计入告警需人工确认；确认前实现未改。
+- 红灯（QA 轮找到的问题，2026-12-06 实测）：slowCases 只有套件自身一条，嵌套用例被漏——实现 scripts/lib/cron-tasks.mjs 的 f_parseCaseDurations 用 ^(?:not )?ok 匹配行首，带缩进的嵌套用例行匹配不到。归因：本条目第 1 轮实现引入（见 design.md「引入来源（源单）」）。2026-12-06 第 3 轮开发已修复（解析支持缩进用例行，YAML 面按缩进精确对位），本用例转绿。
 
 #### 补充流程（QA 头脑风暴）
 
