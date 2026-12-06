@@ -60,8 +60,42 @@ ok 1 - SPEC-05 SC-07 领取跳过已测试条目且看板状态一致
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T08:59:28.988Z · /Users/adichou/Documents/src/agent-team-board · c2a460a3e7feb9e18d3f7fb94453e312a247ab76 · `node --test --test-name-pattern ^(?:SPEC-01 SC-01 看板接口按运行账本下发 testState|SPEC-01 SC-03 详情接口下属 bugs 逐项装配 testState|SPEC-01 SC-02 合回未完成的条目仍是 testing|SPEC-02 SC-04 待测试档卡片按状态显示徽标|SPEC-03 SC-05 详情头部与下属 Bug 行徽标三态|SPEC-04 SC-06 详情提示条按状态切换文案|SPEC-04 SC-08 新增文案切换英文后有翻译)$ scripts/tests/ui/requirements/test-state-board-req-20261204-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-01 SC-01 看板接口按运行账本下发 testState
+ok 2 - SPEC-01 SC-02 合回未完成的条目仍是 testing
+ok 3 - SPEC-01 SC-03 详情接口下属 bugs 逐项装配 testState
+ok 4 - SPEC-02 SC-04 待测试档卡片按状态显示徽标
+ok 5 - SPEC-03 SC-05 详情头部与下属 Bug 行徽标三态
+ok 6 - SPEC-04 SC-06 详情提示条按状态切换文案
+ok 7 - SPEC-04 SC-08 新增文案切换英文后有翻译
+````
+
+- 2026-12-06T08:59:31.128Z · /Users/adichou/Documents/src/agent-team-board · c2a460a3e7feb9e18d3f7fb94453e312a247ab76 · `node --test --test-name-pattern ^(?:SPEC-01 SC-09 多条运行记录时只看最新一条|SPEC-01 SC-10 重新上报后旧运行不再构成标记|SPEC-01 SC-11 不在待测试家族的条目不带标记|SPEC-01 SC-12 失败释放与各合回形态的判定|SPEC-01 SC-13 运行记录损坏时按无记录降级|SPEC-01 SC-14 独立 Bug 条目同口径装配 testState|SPEC-02 SC-15 徽标随轮询更新且配色沿用既有胶囊|SPEC-02 SC-17 英文界面的悬停说明与抽屉三态文案|SPEC-03 SC-16 抽屉打开期间状态变化自动更新|SPEC-05 SC-18 指定领取与按条目发起拒绝已测试条目|SPEC-05 SC-19 重新上报后回到可领队列且徽标清除|SPEC-05 SC-20 测试期间重新上报后可再领)$ scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-01 SC-09 多条运行记录时只看最新一条
+ok 2 - SPEC-01 SC-10 重新上报后旧运行不再构成标记
+ok 3 - SPEC-01 SC-11 不在待测试家族的条目不带标记
+ok 4 - SPEC-01 SC-12 失败释放与各合回形态的判定
+ok 5 - SPEC-01 SC-13 运行记录损坏时按无记录降级
+ok 6 - SPEC-01 SC-14 独立 Bug 条目同口径装配 testState
+ok 7 - SPEC-02 SC-15 徽标随轮询更新且配色沿用既有胶囊
+ok 8 - SPEC-03 SC-16 抽屉打开期间状态变化自动更新
+ok 9 - SPEC-02 SC-17 英文界面的悬停说明与抽屉三态文案
+ok 10 - SPEC-05 SC-18 指定领取与按条目发起拒绝已测试条目
+ok 11 - SPEC-05 SC-19 重新上报后回到可领队列且徽标清除
+ok 12 - SPEC-05 SC-20 测试期间重新上报后可再领
+````
+
+- 2026-12-06T08:59:42.524Z · /Users/adichou/Documents/src/agent-team-board · c2a460a3e7feb9e18d3f7fb94453e312a247ab76 · `node --test --test-name-pattern ^(?:SPEC-05 SC-07 领取跳过已测试条目且看板状态一致)$ scripts/tests/ui/tasks/test-state-filter-req-20261204-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-05 SC-07 领取跳过已测试条目且看板状态一致
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-008/1796547473205-d41b3fb8`。
