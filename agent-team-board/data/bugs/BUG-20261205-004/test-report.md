@@ -31,8 +31,13 @@ ok 1 - SC-SITE-I18N-01 顶栏切换往返
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T00:34:17.229Z · /Users/adichou/Documents/src/agent-team-board · b68f53e018fe47bd5577fad8e3e0605cf5d96c61 · `node --test --test-name-pattern ^(?:SC-SITE-I18N-01 顶栏切换往返)$ scripts/tests/ui/site/site-i18n.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SITE-I18N-01 顶栏切换往返
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261205-004/1796517187766-a4dce3ec`。
