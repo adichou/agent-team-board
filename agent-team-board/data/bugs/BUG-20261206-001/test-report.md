@@ -36,8 +36,18 @@ ok 6 - SC-06 英文界面入口读屏名称与菜单文案同步翻译
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T03:12:39.948Z · /Users/adichou/Documents/src/agent-team-board · 372419b8f2ad3684f92ddfcbebfd0831181bc61f · `node --test --test-name-pattern ^(?:SC-01 AI 快捷入口按档图标化且读屏名称按档正确|SC-02 批量操作菜单触发按钮与菜单项按档一一对应|SC-03 批量菜单开合与键盘交互对齐排序菜单口径|SC-04 经菜单执行全选与流转后状态独立落盘|SC-05 筛选栏操作区收敛为三个图标按钮且无平铺文字按钮|SC-06 英文界面入口读屏名称与菜单文案同步翻译)$ scripts/tests/ui/requirements/batch-menu-icons-bug-20261206-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 AI 快捷入口按档图标化且读屏名称按档正确
+ok 2 - SC-02 批量操作菜单触发按钮与菜单项按档一一对应
+ok 3 - SC-03 批量菜单开合与键盘交互对齐排序菜单口径
+ok 4 - SC-04 经菜单执行全选与流转后状态独立落盘
+ok 5 - SC-05 筛选栏操作区收敛为三个图标按钮且无平铺文字按钮
+ok 6 - SC-06 英文界面入口读屏名称与菜单文案同步翻译
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261206-001/1796526678740-9cc3c184`。
