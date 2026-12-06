@@ -360,11 +360,14 @@ function f_bindWorktreeWidgets(drawer, it) {
   });
   // BUG-20261204-004：解除清理记录（人工专属）——确认框说明影响并要求必填原因；成功后提示并
   // 刷新详情（清理记录消失，收口待处理提示条随详情重渲染消失），取消或失败不改动现场。
+  // 第二轮（SC-27）：成功后走 refreshAfterTransition——主轮询拉取看板数据并按签名重绘卡片列表，
+  // 卡片标注随之从「已合回，清理待处理」变为「已停放 · 清理记录已解除：…」；只刷详情不刷列表
+  // 会留下过期的「已合回」标注。
   drawer.querySelector('[data-wt-release]')?.addEventListener('click', async () => {
     const released = await f_uiReleaseCleanupConfirm({ id: it.id, mergedTip: it.worktree?.mergedTip || '' });
     if (!released) return;
     f_toast('已解除清理记录，可重新认领后继续开发', false);
-    if (state.drawer.id === it.id) await f_applicationActions().items.refreshDrawer();
+    await f_applicationActions().app.refreshAfterTransition();
   });
   drawer.querySelector('[data-wt-switch]')?.addEventListener('click', () => {
     const toWorktree = f_wtDrawerState.source !== 'worktree';
@@ -595,7 +598,12 @@ function f_uiReleaseCleanupConfirm({ id, mergedTip } = {}) {
       confirmActive = null;
       resolve(released);
     };
-    const onKey = (e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); close(false); } };
+    // Esc 在 window 捕获阶段消费：stopPropagation 拦住事件继续传到 document 的全局关闭链
+    //（f_onGlobalKeydown），否则按 Esc 会把确认框和详情抽屉一起关掉，违反「一次只关一层」
+    //（BUG-20261204-004 第二轮，SC-28）。
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !busy) { e.preventDefault(); e.stopPropagation(); close(false); }
+    };
     const overlay = document.createElement('div');
     overlay.className = 'modal-wrap confirm-wrap';
     const box = document.createElement('div');
@@ -1368,7 +1376,10 @@ function f_wtFlagHtml(it) {
   const hoverPath = `工作区路径：${String(w.path || '')}`;
   if (w.state === 'parked') {
     const reason = String(w.reason || '');
-    return `<span class="flag hold-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(`已停放：${reason || '（无原因）'}；${hoverPath}`)}" data-wt-open="${idAttr}">已停放${reason ? ` · ${f_esc(f_shortOwner(reason))}` : ''}</span>`;
+    // 原因全文进入 DOM 文本：视觉截断交给 .wt-flag 的 CSS 收缩省略（BUG-20261126-008），
+    // 完整原因与工作区路径仍在悬停提示里。此前 JS 侧再截 17 字会把「清理记录已解除：<原因>」
+    // 截到看不到解除原因（BUG-20261204-004 第二轮，SC-27）。
+    return `<span class="flag hold-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(`已停放：${reason || '（无原因）'}；${hoverPath}`)}" data-wt-open="${idAttr}">已停放${reason ? ` · ${f_esc(reason)}` : ''}</span>`;
   }
   if (w.state === 'cleanup-pending') {
     return `<span class="flag confirm-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(w.reason || '')}">已合回，清理待处理</span>`;

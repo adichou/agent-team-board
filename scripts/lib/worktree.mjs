@@ -1168,7 +1168,12 @@ export function i_releaseWorktreeCleanup({ dataDir, projectRoot, itemId, reason,
     throw new i_AtbError(`解除清理记录必须说明原因（--reason，≤${REASON_MAX_CHARS} 字）：`
       + `atb worktree-cleanup ${itemId} --release --reason "<为什么不再复验、要重新开发>"`);
   }
-  if ([...text].length > REASON_MAX_CHARS) throw new i_AtbError(`解除原因过长（≤${REASON_MAX_CHARS} 字），请精简后重试`);
+  // 原因缺失、只有空白或超过 200 字都用同一条提示（README EXPECT-01 异常流程：给出完整解除命令）。
+  // BUG-20261204-004 第二轮：超长分支此前另用「解除原因过长」短文案，与规格不一致，这里对齐。
+  if ([...text].length > REASON_MAX_CHARS) {
+    throw new i_AtbError(`解除清理记录必须说明原因（--reason，≤${REASON_MAX_CHARS} 字）：`
+      + `atb worktree-cleanup ${itemId} --release --reason "<为什么不再复验、要重新开发>"`);
+  }
   const rec = i_readWorktree(dataDir, itemId);
   if (!rec?.cleanup) throw new i_AtbError('该条目没有待重试的合回清理');
   const lock = path.join(dataDir, 'runtime', 'workspaces', `${itemId}.closeout.lock`);

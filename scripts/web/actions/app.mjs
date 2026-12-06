@@ -1835,7 +1835,10 @@ function f_createAppActions(components) {
         .map((it) => [it.id, (state.commitStatus.map[it.id]?.commits || []).join(',')])];
     // REQ-20261204-008：AI 测试状态徽标（testing / tested）随轮询更新——testState 进列表签名，
     // 领取 / 合回后卡片徽标在下一拍重绘（徽标是纯展示派生，不改动其他签名口径）。
-    const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : '', it.testState || ''])]);
+    // BUG-20261204-004：工作区标注（独立工作区 / 已停放 / 已合回清理待处理）同理进签名——解除清理记录
+    // 只写工作区记录、不动条目数据（updatedAt 不变），签名缺工作区字段时卡片会一直显示旧的「已合回」
+    // 标注；标注同为纯展示派生，state + reason 摘要进签名即可在下一拍重绘。
+    const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : '', it.testState || '', it.worktree ? `${it.worktree.state || ''}:${it.worktree.reason || ''}` : ''])]);
     return sig;
   }
   function i_apiUrl(pathname, project = state.project) {
