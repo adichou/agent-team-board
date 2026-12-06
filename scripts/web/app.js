@@ -5780,6 +5780,11 @@ function f_reportSummaryHeadHtml() {
 async function f_renderReportSummary(it) {
   const host = f_$('#reportSummary');
   if (!host || state.drawer.id !== it.id) return;
+  // 重建待恢复值在装载入口即取走（BUG-20261205-003）：探测发现没有报告而早退时也不残留，
+  // 避免残留值泄漏给用户随后「代码检视」生成报告的就地重读——那是用户主动操作后的刷新，
+  // 必须保持当前位置不动（design.md 明确口径），不是重建保位场景。
+  const pendingRestore = f_renderDrawer.pendingScroll || 0;
+  f_renderDrawer.pendingScroll = 0;
   host.hidden = true;
   host.innerHTML = '';
   const q = `?project=${encodeURIComponent(state.project)}`;
@@ -5796,11 +5801,9 @@ async function f_renderReportSummary(it) {
   if (!hasChanges && !hasCoverage) return; // 没有任何报告：整块不显示，不闪现标题与「尚未生成」
   host.hidden = false;
   host.innerHTML = `${f_reportSummaryHeadHtml()}<div data-summary-body></div>`;
-  // 重建保位补齐（BUG-20261204-005）：抽屉重建时的同步滚动恢复被「摘要区尚未装载」的短内容
-  // 钳住；这里取出重建留下的待恢复值，只在当前滚动位置确被钳低时随报告装载补恢复一次，
+  // 重建保位补齐（BUG-20261205-003）：抽屉重建时的同步滚动恢复被「摘要区尚未装载」的短内容
+  // 钳住；装载落定后只在当前滚动位置确被钳低时补恢复一次（待恢复值已在函数入口取走），
   // 不把用户重建后已滚到的新位置拽回。
-  const pendingRestore = f_renderDrawer.pendingScroll || 0;
-  f_renderDrawer.pendingScroll = 0;
   const bodyNow = f_$('#drawer .drawer-body');
   const summaryRestore = pendingRestore && bodyNow && bodyNow.scrollTop < pendingRestore ? pendingRestore : 0;
   f_renderReportBlocks(host.querySelector('[data-summary-body]'), f_SUMMARY_MARKS, summaryRestore, () => {
