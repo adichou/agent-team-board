@@ -586,7 +586,9 @@ function i_cronIdleCatchUp({ projectRoot, dataDir }) {
 // 内部：包内协作（定时全量测试与发布前 main 全量测试共用）——解析 TAP 输出中的失败用例
 //（名称 / 所在文件 / 错误信息；取 not ok 块的 YAML 面）。REQ-20261201-009：除断言现场里的
 // message: / at: 之外，兼容 node --test 失败块的 location:（'./文件:行:列'）与 error: 字段——
-// 先出现的字段优先，定时任务既有输出形态的解析结果不变。
+// 先出现的字段优先，定时任务既有输出形态的解析结果不变。BUG-20261205-005：错误信息写成
+// YAML 块标量（`error: |-` / `message: |-` 等形式，断言正文在后续缩进行）时收集缩进内容行
+// 作为信息正文，不再把 `|-` 指示符当成整条信息；单行形态与 location: 解析结果不变。
 export function i_parseTapFailures(text) {
   const lines = String(text || '').split('\n');
   const out = [];
@@ -601,6 +603,13 @@ export function i_parseTapFailures(text) {
       if (/^(ok|not ok|#)\b/.test(line)) break; // 下一条断言 / 汇总段：本条结束
       if (line.trim() === '...') break;
       if (line.trim() === '---') continue;
+      const bm = line.match(/^(\s+)(?:message|error):\s*\|[+-]?\s*$/); // 块标量指示行（如 `error: |-`）
+      if (bm && !message) {
+        const block = f_collectBlockScalar(lines, j + 1, bm[1].length);
+        message = block.text;
+        j = block.end - 1; // 块结束行交回既有逐行扫描
+        continue;
+      }
       const mm = line.match(/^\s+message:\s*(.*)$/);
       if (mm && !message) message = f_stripQuotes(mm[1].trim());
       const em = line.match(/^\s+error:\s*(.*)$/);
@@ -613,6 +622,27 @@ export function i_parseTapFailures(text) {
     out.push({ name, file, message, itemId: null, itemStatus: null, excluded: false, excludeReason: '', rerunRounds: 0 });
   }
   return out;
+}
+
+// 私有：从 YAML 块标量指示行的下一行起收集缩进内容行（BUG-20261205-005）。块缩进按指示行
+// 前导空白计；内容行的块缩进取首个非空内容行，信息正文按行拼接；块内空行保留（信息里的
+// 空行属于断言现场），尾部空行按块标量收尾口径不进信息。遇到缩进不超过指示行的行（下一个
+// YAML 字段或面结束标记）即块结束，返回 { text, end }——end 指向该结束行的下标。
+function f_collectBlockScalar(lines, start, keyIndent) {
+  const body = [];
+  let contentIndent = -1;
+  let end = start;
+  for (let k = start; k < lines.length; k++) {
+    const line = lines[k];
+    if (!line.trim()) { body.push(''); end = k + 1; continue; }
+    const indent = line.length - line.trimStart().length;
+    if (indent <= keyIndent) break;
+    if (contentIndent < 0) contentIndent = indent;
+    body.push(contentIndent ? line.slice(contentIndent) : line);
+    end = k + 1;
+  }
+  while (body.length && !body[body.length - 1].trim()) body.pop();
+  return { text: body.join('\n'), end };
 }
 
 function f_stripQuotes(s) {
