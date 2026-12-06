@@ -1,0 +1,362 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：3（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 7c6f4a7 test: AI 测试分区点「复制调度提示词」后剪贴板里是文字 undefined，却提示已复制 BUG-20261206-003
+  - `scripts/tests/ui/tasks/copy-test-prompt-bug-20261206-003.test.mjs`（新增文件）：新增用例「SC-01 测试分区点复制调度提示词后剪贴板是完整提示词」「SC-02 测试分区点重新复制后剪贴板是完整提示词」「SC-03 测试分区取不到提示词时如实提示失败不说已复制」；行 +198 −0
+    - + // BUG-20261206-003 回归：任务页「AI 测试」分区点「复制调度提示词」（或提示词页签「重新复制」）后，
+    - + // 剪贴板里应是 GET /api/test/prompt 返回的完整调度提示词；现状却是文字 undefined、还提示已复制——
+    - + // 因为复制路径用了返回原始响应信封、不抛错的取数函数却按拆包写法取 prompt。真实页面黑盒：
+    - + // 生产前后端经 lite 链运行；只在浏览器剪贴板与 HTTP 两个环境边界做控制和观测，不读产品源码、
+    - + // 不替换业务函数。修复后取提示词应走与 AI 开发一致的会抛错通道（接口失败如实提示、不动剪贴板）。
+    - + // 断言约定：本单新行为的判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import { i_BOARD_ROOT, i_boardData, i_clipboard, i_item, i_openBoard } from '../../lib/lite-board.mjs';
+    - + import { i_SEL } from '../../lib/req-selectors.mjs';
+    - + 
+    - + const f_TEST_DIR = `${i_BOARD_ROOT}/runtime/test`;
+    - + const f_TEST_LOOP_FILE = `${f_TEST_DIR}/loop.json`;
+    - + const f_TEST_CREATE = '/api/test/create';
+    - + const f_TEST_PROMPT = '/api/test/prompt';
+    - + const f_OLD_CLIPBOARD = '点复制之前剪贴板里的原内容';
+    - + const f_UNDEFINED = 'undefined';
+    - + 
+    - + // 私有：一条「待测试」条目（开发已上报：in-progress 且有上报时间）。number 越小上报越早。
+    - + function f_reported(number) {
+    - +   const reportedAt = `2026-12-06T01:0${number}:00.000Z`;
+    - +   return i_item(number, {
+    - +     id: `REQ-20261206-${String(880 + number).padStart(3, '0')}`, title: `待测试条目 ${number}`, status: 'in-progress',
+    - +     agentCompletedAt: reportedAt,
+    - +     lastReport: { at: reportedAt, coverage: null, framework: 'node:test', summary: '开发自测通过', runId: null },
+    - +   });
+    - + }
+    - + 
+    - + // 私有：某目录的运行记录文件清单（目录尚不存在时为空数组），用于「不产生运行记录」的独立观测。
+    - + function f_runFiles(fs, dir) {
+    - +   const runs = `${dir}/runs`;
+    - +   if (!fs.exists(runs)) return [];
+    - +   return fs.listDir(runs).sort();
+    - + }
+    - + 
+    - + // 私有：打开任务页签的「AI 测试」分区并等面板就绪（空闲启动区或运行中任一形态），返回页面夹具。
+    - + async function f_openTestPanel(t, provided) {
+    - +   const f = await i_openBoard(t, provided);
+    - +   await f.page.getByRole('button', { name: '任务', exact: true }).click();
+    - +   await f.page.locator('#batchDrawer [data-bmode="test"]').click();
+    - +   await expect(f.page.locator('#batchDrawer'), '任务页签的面板应可见').toBeVisible();
+    - +   await f.page.waitForSelector('#batchDrawer .dev-start, #batchDrawer .batch-status-line, #batchDrawer .notice.warn', { timeout: 10_000 });
+    - +   return f;
+    - + }
+    - + 
+    - + // 私有：预置剪贴板原内容并确认基线成立（之后用它区分「拷贝了」和「没动」）。
+    - + async function f_seedClipboard(f) {
+    - +   await f.page.evaluate(async (text) => { await navigator.clipboard.writeText(text); }, f_OLD_CLIPBOARD);
+    - +   assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '操作前剪贴板应是预置的原内容');
+    - + }
+    - + 
+    - + // 私有：等读取函数返回真值；等到时返回 true，到时仍未出现返回 false。读取出错或一直未出现都按「还没发生」
+    - + // 继续等到时限。这里只负责等，真正的判定交给调用方的 node:assert，保证红灯来自断言失败。
+    - + async function f_waitFor(read, timeout = 3000) {
+    - +   try {
+    - +     await expect.poll(async () => Boolean(await read()), { timeout, message: '等待的后续动作到时仍未出现' }).toBe(true);
+    - +     return true;
+    - +   } catch {
+    - +     return false; // 到时仍未出现：由调用方的断言给出结论和诊断
+    - +   }
+    - + }
+    - + 
+    - + // 私有：读提示条当前文字；提示条隐藏或尚未出现时为空串（不抛错，供等待函数反复读取）。
+    - + async function f_toastText(f) {
+    - +   const toast = f.page.locator(i_SEL.toast);
+    - +   if (!(await toast.isVisible())) return '';
+    - +   return (await toast.textContent()) ?? '';
+    - + }
+    - + 
+    - + // 私有：等提示条出现过一次（成功或失败反馈都会弹，出现即复制管线已走完），返回最后一次读到的
+    - + // 非空文字；到时仍没出现返回空串，由调用方的断言下结论。
+    - + async function f_anyToast(f) {
+    - +   let last = '';
+    - +   await f_waitFor(async () => { last = (await f_toastText(f)) || last; return last.length > 0; });
+    - +   return last;
+    - + }
+    - + 
+    - + // 私有：复制成功的共享判定——点按钮后取回一次提示词接口（200），剪贴板改为接口返回的提示词逐字
+    - + // 相同（不是 undefined），只取一次，提示条为成功文案且不说复制失败。
+    - + async function f_copiedDispatchPrompt(f, promptBefore, toastPattern) {
+    - +   assert.ok(
+    - +     await f_waitFor(() => f.requests('GET', f_TEST_PROMPT).length === promptBefore + 1),
+    - +     `点击后应取回一次调度提示词（当前新增 ${f.requests('GET', f_TEST_PROMPT).length - promptBefore} 次）`,
+    - +   );
+    - +   const response = f.requests('GET', f_TEST_PROMPT).at(-1).serverResponse;
+    - +   assert.equal(response.status, 200, `取调度提示词应成功：${response.status} ${JSON.stringify(response.json)}`);
+    - +   const expected = response.json?.prompt ?? '';
+    - +   assert.ok(expected.length > 0, '调度提示词不应为空');
+    - +   assert.ok(
+    - +     await f_waitFor(async () => (await i_clipboard(f)) !== f_OLD_CLIPBOARD),
+    - +     '点击后剪贴板应被改写（读到的是预置的原内容）',
+    - +   );
+    - +   assert.notEqual(await i_clipboard(f), f_UNDEFINED, '剪贴板不能是文字 undefined');
+    - +   assert.equal(await i_clipboard(f), expected, '剪贴板内容应与接口返回的调度提示词逐字相同');
+    - +   assert.equal(f.requests('GET', f_TEST_PROMPT).length, promptBefore + 1, '只取回一次调度提示词');
+    - +   const toast = await f_anyToast(f);
+    - +   assert.match(toast, toastPattern, `提示条应说明已复制：${toast}`);
+    - +   assert.ok(!toast.includes('复制失败'), `成功复制时不应说复制失败：${toast}`);
+    - + }
+    - + 
+    - + // 私有：打开「AI 测试」分区（非 Git 项目；两条待测试条目），点一次「开始」真实开出一轮，
+    - + // 再把剪贴板换成预置原内容——供运行中面板的「复制调度提示词 / 重新复制」用例做前置。
+    - + async function f_openRunningTestRound(t) {
+    - +   const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));
+    - +   const before = f.requests('POST', f_TEST_CREATE).length;
+    - +   await f.page.locator('#testStart').click();
+    - +   await expect.poll(() => f.requests('POST', f_TEST_CREATE).length, { message: '点「开始」应发出启动请求' }).toBe(before + 1);
+    - +   const response = f.requests('POST', f_TEST_CREATE).at(-1).serverResponse;
+    - +   assert.equal(response.status, 200, `第一次点「开始」应开出一轮：${response.status} ${JSON.stringify(response.json)}`);
+    - +   // 等「开始」自带的提示词写入落定（提示条在写入成功后才弹），再预置原内容，避免互相覆盖
+    - +   assert.ok(
+    - +     await f_waitFor(async () => ((await f_toastText(f)) || '').includes('已复制')),
+    - +     '第一次开始成功时应提示已复制提示词',
+    - +   );
+    - +   await f_seedClipboard(f);
+    - +   return f;
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-01 还没开轮时，在任务页「AI 测试」分区启动区点「复制调度提示词」。
+    - +  * 输入：【页面】两条待测试条目（非 Git 项目）；预置剪贴板原内容后点「复制调度提示词」。
+    - +  * 预期 1：页面取回一次 GET /api/test/prompt（200），剪贴板内容与接口返回的 prompt 逐字相同，
+    - +  * 不是文字 undefined、不再是原内容；预期 2：提示条为成功文案「已复制调度提示词」；
+    - +  * 预期 3：不开新一轮——不发出启动请求、不写本轮状态、不产生运行记录。
+    - +  * 单号：BUG-20261206-003（EXPECT-01）。
+    - +  */
+    - + test('SC-01 测试分区点复制调度提示词后剪贴板是完整提示词', async function testSC01TestCopyPromptPutsPromptIntoClipboard(t) {
+    - +   const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));
+    - +   const fs = f.environment.fs;
+    - +   const promptBefore = f.requests('GET', f_TEST_PROMPT).length;
+    - +   await f_seedClipboard(f);
+    - +   // 输入：点启动区的「复制调度提示词」
+    - +   await f.page.locator('#testCopyPrompt').click();
+    - +   // 预期 1+2：剪贴板 = 接口返回的调度提示词，提示条说明已复制
+    - +   await f_copiedDispatchPrompt(f, promptBefore, /已复制调度提示词/);
+    - +   // 预期 3：不开新一轮
+    - +   assert.equal(f.requests('POST', f_TEST_CREATE).length, 0, '复制按钮不应发出启动请求');
+    - +   assert.equal(fs.exists(f_TEST_LOOP_FILE), false, '复制按钮不应写本轮状态文件');
+    - +   assert.deepEqual(f_runFiles(fs, f_TEST_DIR), [], '复制按钮不应产生运行记录');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-02 一轮已开出（运行中），在「AI 测试」分区提示词页签点「重新复制」。
+    - +  * 输入：【页面】同 SC-01 但已点「开始」开出一轮；预置剪贴板原内容，切到「提示词」页签点「重新复制」。
+    - +  * 预期 1：取回一次 GET /api/test/prompt（200），剪贴板与返回逐字相同、不是 undefined；
+    - +  * 预期 2：提示条为成功文案「已复制提示词」；预期 3：不开第二轮——启动请求仍只有开轮那一次、
+    - +  * 不产生新的运行记录。
+    - +  * 单号：BUG-20261206-003（EXPECT-01）。
+    - +  */
+    - + test('SC-02 测试分区点重新复制后剪贴板是完整提示词', async function testSC02TestRecopyPutsPromptIntoClipboard(t) {
+    - +   const f = await f_openRunningTestRound(t);
+    - +   const fs = f.environment.fs;
+    - +   const runsBefore = f_runFiles(fs, f_TEST_DIR);
+    - +   await f.page.locator('#batchDrawer .task-pane-tab[data-task-scope="test"][data-task-pane="prompt"]').click();
+    - +   const recopy = f.page.locator('#testRecopy');
+    - +   await expect(recopy, '提示词页签应有「重新复制」按钮').toBeVisible();
+    - +   const promptBefore = f.requests('GET', f_TEST_PROMPT).length;
+    - +   // 输入：点「重新复制」
+    - +   await recopy.click();
+    - +   // 预期 1+2：剪贴板 = 接口返回的调度提示词，提示条说明已复制
+    - +   await f_copiedDispatchPrompt(f, promptBefore, /已复制提示词/);
+    - +   // 预期 3：不开第二轮
+    - +   assert.equal(f.requests('POST', f_TEST_CREATE).length, 1, '重新复制不应再发启动请求（仍只有开轮那一次）');
+    - +   assert.deepEqual(f_runFiles(fs, f_TEST_DIR), runsBefore, '重新复制不应产生运行记录');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-03 取不到调度提示词（提示词接口 503）时，在启动区点「复制调度提示词」。
+    - +  * 输入：【页面】同 SC-01；给 GET /api/test/prompt 注入 503（服务暂不可用（用例注入）），
+    - +  * 预置剪贴板原内容后点「复制调度提示词」。
+    - +  * 预期 1：剪贴板保留预置原内容——取不到提示词就不写剪贴板，更不能写成 undefined；
+    - +  * 预期 2：提示条说明失败原因（服务端 error 文案），不含「已复制」字样；
+    - +  * 预期 3：不开新一轮——不发出启动请求。
+    - +  * 单号：BUG-20261206-003（EXPECT-02）。
+    - +  */
+    - + test('SC-03 测试分区取不到提示词时如实提示失败不说已复制', async function testSC03TestPromptFetchFailureReportsFailure(t) {
+    - +   const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));
+    - +   await f_seedClipboard(f);
+    - +   const removeFault = f.environment.http.injectFault({ method: 'GET', path: f_TEST_PROMPT, status: 503, body: { error: '服务暂不可用（用例注入）' } });
+    - +   try {
+    - +     // 输入：接口不可用时点「复制调度提示词」。传输层注入的请求不进服务端账本，失败是否如实反馈
+    - +     // 用提示条文字与剪贴板独立判定（503 的服务端 error 文案会随失败分支出现在提示条里）。
+    - +     await f.page.locator('#testCopyPrompt').click();
+    - +     // 等提示条出现（成功或失败都会弹；出现即复制管线已走完），再核对剪贴板与提示文字
+    - +     const toast = await f_anyToast(f);
+    - +     assert.ok(toast.length > 0, '点击后应出现一条反馈提示');
+    - +     // 预期 1：剪贴板保留原内容（当前缺陷会把文字 undefined 写进去）
+    - +     assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '取不到提示词时剪贴板原内容应保留');
+    - +     // 预期 2：提示条说明失败原因，不能说已复制
+    - +     assert.ok(toast.includes('服务暂不可用（用例注入）'), `提示条应说明取提示词失败的原因：${toast}`);
+    - +     assert.ok(!toast.includes('已复制'), `取不到提示词时不能说已复制：${toast}`);
+    - +     // 预期 3：不开新一轮
+    - +     assert.equal(f.requests('POST', f_TEST_CREATE).length, 0, '取不到提示词也不应发出启动请求');
+    - +   } finally {
+    - +     removeFault();
+    - +   }
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- b7ce13f doc: AI 测试分区点「复制调度提示词」后剪贴板里是文字 undefined，却提示已复制 BUG-20261206-003
+  - `agent-team-board/data/bugs/BUG-20261206-003/README.md`（修改文件）：行 +79 −16
+    - + - 归属：独立 Bug
+    - + - 引入来源：REQ-20260908-024（AI 测试 loop）——复制按钮与取数写法随该需求的实现提交 f9ac1f56（feat: 支持AI 测试 loop流程）一次性引入；编号经 `atb list` 核验存在、提交经 `git log -S copyTestPrompt` 定位（详见 design.md「引入来源（源单）」）
+    - + 任务页「AI 测试」分区里点「复制调度提示词」（或提示词页签的「重新复制」），页面底部提示「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」，看起来成功了；但把剪贴板粘贴出来，内容不是调度提示词，而是四个字母的文字 `undefined`。粘贴进 Agent 会话没法用，Agent 无法按它去领取条目。
+    - + **每次点都这样，不是偶发**：只要点这两个按钮，剪贴板一定被写成 `undefined`，同时提示一定说「已复制」。错误提示掩盖了失败——用户以为拿到了提示词，实际拿到的是没用的文字，要回头重新复制，白跑一趟 Agent 会话。
+    - + 对照：同页「AI 开发」分区的「复制调度提示词」没有这个问题，剪贴板里是完整、正确的提示词。两个分区本应行为一致。
+    - + 
+    - + 受影响的按钮（都走同一个复制函数 `copyTestPrompt`，现象相同）：
+    - + 
+    - + | 位置 | 按钮 |
+    - + | --- | --- |
+    - + | AI 测试分区启动区（还没开轮时） | 「复制调度提示词」 |
+    - + | AI 测试分区运行中概况页签 | 「复制调度提示词」 |
+    - + | AI 测试分区运行中提示词页签 | 「重新复制」 |
+    - + 
+    - + **根因（分析阶段核对源码确认，属于已定位的代码事实）**：`scripts/web/actions/tasks.mjs` 里 `copyTestPrompt` 用 `window.ATBActions.tasks.fetchTestPrompt({ state })` 取提示词。这个数据函数走的是「原始响应」通道（`i_fetchApiResponse`），返回的是 `{ status, statusText, ok, body, text, headers }` 整个信封、不抛错；代码却按「已拆包」的写法取 `res.prompt`，取到的是 `undefined`。随后 `copyDispatchText(undefined)` 调浏览器 `navigator.clipboard.writeText(undefined)`，浏览器把参数转成字符串 `"undefined"` 写进剪贴板，写入成功返回 `true`，于是弹出成功提示。AI 开发分区同款按钮用的 `fetchDevelopPrompt` 走的是会抛错、直接返回载荷的 `i_fetchApi`，所以能拿到真正的 `prompt`。同一个文件里，BUG-20261206-002 修复时已经为「启动被拒后拷贝」补了一个正确通道的取数函数（`f_rejectedTestPrompt = () => i_fetchApi('/api/test/prompt', …)`），可直接参照。
+    - + 
+    - + **关联发现（同根因，登记时未报告，是否一并修复待确认）**：任务面板停在「AI 测试」分区时，点「去新建 Zcode / Codex 会话」入口，前端同样用 `fetchTestPrompt` 取提示词、同样取不到（`res?.prompt || null` 恒为空），于是永远走「当前面板暂无任务提示词，请先创建任务」分支——即使本轮已经开出、提示词就在面板上。这条入口不会把剪贴板写坏，但提示与事实不符、也没有复制。已有的会话入口用例只覆盖 AI 分析、AI 开发两种模式，AI 测试模式没有覆盖。
+    - + 
+    - + 发现方式：修复 BUG-20261206-002 时，本单新增的「被拒后拷贝提示词」最初照着这个写法实现，在 lite 测试环境里真实点击页面按钮复现剪贴板被写成 `undefined`（2026-12-06）。本单自己的实现已改走 `i_fetchApi`，不受影响；这里登记的是原有按钮的问题。
+    - + 
+    - + **环境**：agent-team-board 仓库；`atb serve` 启动看板后浏览器打开；项目不需要是 Git 仓库。以下步骤在 lite 测试环境中按同样的页面入口复现过。
+    - + 1. 准备两条已上报、处于「待测试」的需求（开发 `atb report` 后的状态；非 Git 仓库也可以）。
+    - + 2. 打开任务页「AI 测试」分区（还没开轮的启动区即可）。先往剪贴板里随便复制一句话（比如「点复制之前剪贴板里的原内容」），用来分辨剪贴板有没有被改写。
+    - + 3. 点启动区的「复制调度提示词」。
+    - + 4. 出问题的位置：提示条显示「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」，把剪贴板粘贴出来却是文字 `undefined`，不是提示词。第 2 步预置的那句话被覆盖了。
+    - + 
+    - + 同样能复现的变体：
+    - + 
+    - + - 先点「开始」开出一轮，等面板进入运行中，在概况页签点「复制调度提示词」，或切到「提示词」页签点「重新复制」——结果相同，剪贴板都是 `undefined`。
+    - + - 对照组：切到「AI 开发」分区点同名的「复制调度提示词」，剪贴板里是完整提示词，说明只有 AI 测试分区的这条复制路径坏了。
+    - + 
+    - + 下面每一条都带编号（EXPECT-xx），后面的用例文档按同样的编号对应。按钮位置、成功文案等**现有行为全部保留**，只把「取提示词」的通道改对、失败反馈改实。
+    - + ### EXPECT-01 点「复制调度提示词」（或「重新复制」）后，剪贴板是完整的调度提示词
+    - + 正常流程：
+    - + - **前置**：看板已初始化。开不开轮都可以（复现步骤里用两条「待测试」条目、启动区的按钮）。
+    - + - **操作**：任务页「AI 测试」分区点「复制调度提示词」；运行中时也可点提示词页签的「重新复制」。
+    - + - **预期**：
+    - +   1. 页面向 `GET /api/test/prompt` 取一次提示词，剪贴板内容与接口返回的 `prompt` **逐字相同**——与 AI 开发分区「复制调度提示词」的行为一致（那边走 `GET /api/batch/prompt`）。剪贴板内容永远不是 `undefined`，也不再是点按钮前的原内容。
+    - +   2. 提示条为成功文案，现有文字不变：「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」（「重新复制」按钮为「已复制提示词；请在当前项目的 Agent 会话粘贴发送」）。
+    - +   3. 不开新一轮：不发出 `POST /api/test/create` 请求，不写本轮状态文件 `runtime/test/loop.json`，不产生运行记录（按钮语义就是「只复制、不开轮」）。
+    - + - **验收**：SC-01（复制调度提示词）、SC-02（重新复制）。
+    - + ### EXPECT-02 取不到提示词时如实提示失败，不说「已复制」
+    - + 异常流程：
+    - + - **场景**：提示词接口出错（非 2xx，例如 503）。
+    - + - **预期**：
+    - +   1. 取提示词走与 AI 开发一致的「会抛错」通道：接口失败时错误向上抛，提示条显示失败原因（服务端的 error 文案，例如「服务暂不可用（用例注入）」），**不能出现「已复制调度提示词」或任何「已复制」字样**。
+    - +   2. 剪贴板保留点按钮前的原内容：取不到提示词就不写剪贴板，更不能把 `undefined` 写进去。
+    - +   3. 不开新一轮：不发出 `POST /api/test/create` 请求。
+    - + - **验收**：SC-03。
+    - + 
+    - + 剪贴板本身写不进去（浏览器权限被拒）时的现有分支保留不变：提示「复制失败：请手动选中提示词文本复制」，剪贴板原内容不被覆盖。这是与本次修复无关的既有行为，由护栏保护，不另登记用例。
+    - + 
+    - + ### 界面设计
+    - + 
+    - + 本单不改布局、不加控件，只改「复制调度提示词 / 重新复制」两个按钮背后取提示词的通道和失败时的反馈。涉及的界面元素维持现状：
+    - + 
+    - + - 启动区：`开始` + `复制调度提示词` 两个按钮。
+    - + - 运行中概况页签：`开始` + `复制调度提示词` + `终止本轮`。
+    - + - 运行中提示词页签：`主调度提示词（……）：` 说明文字 + `重新复制` 按钮 + 提示词原文展示块（`#testPrompt`）。
+    - + 
+    - + 状态反馈（提示条 + 剪贴板）：
+    - + 
+    - + | 状态 | 提示条 | 剪贴板 |
+    - + | --- | --- | --- |
+    - + | 取到提示词（正常） | 「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」（现状文字不变） | 完整调度提示词（与接口返回逐字相同） |
+    - + | 取不到提示词（接口非 2xx） | 服务端错误原因文案，不说「已复制」 | 原内容不变 |
+    - + | 写剪贴板失败（权限被拒） | 「复制失败：请手动选中提示词文本复制」（现状不变） | 原内容不变 |
+    - + 
+    - + - **中英文**：本单不新增文案、不改现有文案（成功与复制失败文案都已存在；取不到提示词时直接展示接口错误文案，现口径就是展示 `e.message`）。若开发在修复中确需改动任何界面文字，必须按 BUG-20260912-001 在 `scripts/web/i18n.js` 同步登记英文词条并保持中英文同步测试通过。
+    - + 
+    - + #### 界面展示
+    - + 
+    - + 可交互演示见 [ui-demo.html](./ui-demo.html)：用浏览器直接打开，左侧是「AI 测试」分区两个复制按钮的简化面板，右侧实时显示「剪贴板内容」。可以切换「修复前 / 修复后」对照——修复前点按钮，剪贴板变成 `undefined` 但提示说已复制；修复后剪贴板是完整提示词。还可以注入「接口 503」「剪贴板权限被拒」两种故障，观察失败时的提示与剪贴板表现。
+    - + 
+    - + ### 交给开发的提示（不属于验收规格）
+    - + 
+    - + - 落点：`scripts/web/actions/tasks.mjs` 的 `copyTestPrompt`（约 836 行）。修法是让「复制」这条路径改走会抛错、直接返回载荷的 `i_fetchApi('/api/test/prompt', …)`——同文件 613 行 `f_rejectedTestPrompt`（BUG-20261206-002 加的）已经是现成参照。
+    - + - 注意 `fetchTestPrompt`（原始响应薄壳）还有另一个消费方：`copyPromptAndOpenSession` 的 AI 测试分支（约 899 行），同样按 `res?.prompt` 取值、永远取不到（见「问题现象」的关联发现）。若人工确认纳入本单，两处一起改；若不纳入，注意不要让改法破坏这处的现有行为，关联问题另行登记。
+    - + - 复制失败（剪贴板权限被拒）的现有分支 `else toast('复制失败：请手动选中提示词文本复制', true)` 保留。
+    - − - 归属：独立 Bug（引入来源见 design.md）
+    - − ## 现象
+    - − 
+    - − 任务页「AI 测试」分区里点「复制调度提示词」（或「重新复制」），页面底部提示「✓ 已复制调度提示词」，但剪贴板里的内容不是调度提示词，而是四个字母加一个单词的文字 `undefined`。粘贴到 Agent 会话里没法用。
+    - − 同页「AI 开发」分区的「复制调度提示词」没有这个问题，剪贴板里是正确的提示词。
+    - − 1. 准备两条已上报、处于「待测试」的需求（非 Git 仓库也可以）。
+    - − 2. 打开任务页「AI 测试」分区。先往剪贴板里随便复制一句话，用来分辨剪贴板有没有被改写。
+    - − 3. 点面板上的「复制调度提示词」。
+    - − 4. 出问题的位置：提示条显示「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」，剪贴板却是 `undefined`。
+    - − 剪贴板内容应与接口 `GET /api/test/prompt` 返回的 `prompt` 逐字相同，和 AI 开发分区的「复制调度提示词」一致；取不到提示词时应提示失败，不能说「已复制」。
+    - − ## 线索（排查时发现，供分析参考，不代表已定位根因）
+    - − `scripts/web/actions/tasks.mjs` 里的 `copyTestPrompt` 用 `window.ATBActions.tasks.fetchTestPrompt({ state })` 取提示词，这个函数返回的是不抛错的原始响应 `{ status, body, … }`，所以 `res.prompt` 取不到值。AI 开发用的 `fetchDevelopPrompt` 走的是会抛错的 `i_fetchApi`，能直接拿到 `prompt`。
+    - − 发现方式：在修复 BUG-20261206-002 时，本单新增的「被拒后拷贝提示词」最初照着这个写法实现，实测剪贴板被写成 `undefined`（2026-12-06，lite 测试环境里真实点击页面按钮复现）。本单自己的实现已经改走 `i_fetchApi`，不受影响；这里登记的是原有按钮的问题。
+    - − ## 复现步骤
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261206-003/design.md`（修改文件）：行 +28 −3
+    - + - 引入来源：REQ-20260908-024（AI 测试 loop）。分析阶段经 `git log -S copyTestPrompt` 定位：按钮与取数写法随该需求的实现提交 f9ac1f56（feat: 支持AI 测试 loop流程）一次性引入；`fetchTestPrompt` 用原始响应薄壳、消费方却按拆包后的载荷取 `res.prompt`，从一开始就取不到值。
+    - + `copyTestPrompt`（scripts/web/actions/tasks.mjs）取提示词用的是 `fetchTestPrompt`，它走 `i_fetchApiResponse`——返回**原始响应信封** `{ status, statusText, ok, body, text, headers }`、不抛错。代码按「已拆包」写法取 `res.prompt`，得到 `undefined`；`copyDispatchText(undefined)` 调浏览器 `navigator.clipboard.writeText(undefined)`，参数被转成字符串 `"undefined"` 写入剪贴板，写入成功返回 `true`，于是弹出「已复制」成功提示。失败被成功提示掩盖。
+    - + 
+    - + 对照组：AI 开发分区的 `copyBatchPrompt` 用 `fetchDevelopPrompt` 走 `i_fetchApi`（非 2xx 抛错、直接返回载荷），`res.prompt` 是真值，所以行为正确。同文件里 BUG-20261206-002 已为「启动被拒后拷贝」加了正确通道的 `f_rejectedTestPrompt = () => i_fetchApi('/api/test/prompt', …)`，可作为修复参照。
+    - + 
+    - + 同根因的关联点：`copyPromptAndOpenSession` 的 AI 测试分支同样消费 `fetchTestPrompt` 原始信封（`res?.prompt || null` 恒空），导致 AI 测试模式下「去新建会话」入口永远提示「当前面板暂无任务提示词」。是否随本单一并修复待人工确认。
+    - + 
+    - + 本单不引入任何开源库（理由：修复只是把复制路径的取数从「原始响应薄壳」换成仓库里已有的
+    - + 「会抛错、直接返回载荷」通道，无新能力需求，引入外部库的成本远高于复用既有代码），不创建 licenses.md。
+    - + 
+    - + 具体改动（scripts/web/actions/tasks.mjs，业务改动只有一处）：
+    - + 
+    - + - `copyTestPrompt`（「复制调度提示词 / 重新复制」按钮的共用实现）取提示词由 `fetchTestPrompt`（返回
+    - +   `{ status, body, … }` 原始响应信封、不抛错，按拆包写法取 `res.prompt` 恒为 undefined）改为
+    - +   `f_rejectedTestPrompt()`——BUG-20261206-002 已有的 `i_fetchApi('/api/test/prompt', …)` 封装，
+    - +   同一接口、非 2xx 抛服务端 error 文案、直接返回载荷；与 AI 开发分区 `copyBatchPrompt` 的通道对齐。
+    - + - 成功路径行为不变：写剪贴板、提示「✓ 已复制…」原文案；接口失败由既有 `catch (e) { toast(e.message, true) }`
+    - +   承接——如实展示服务端错误原因、不写剪贴板、不说「已复制」。
+    - + - 「去新建会话」入口的 AI 测试分支（`copyPromptAndOpenSession`，同根因的关联发现）**本单不改**：
+    - +   README 注明是否一并修复待人工确认；`fetchTestPrompt` 薄壳本身保留（该入口仍在用），不删不改。
+    - + 
+    - + 
+    - + - 改动只影响 AI 测试分区两个复制按钮的取数通道；按钮位置、成功 / 复制失败文案、「只复制不开轮」
+    - +   语义全部保留，无布局与文案改动（无 i18n 词条变化）。
+    - + - 与「开始」被拒后的拷贝（BUG-20261206-002）共用 `f_rejectedTestPrompt`，该路径行为不变；
+    - +   其回归用例（busy-round-copy-prompt-bug-20261206-002，8 条）与本单用例同批实跑通过。
+    - + - 剪贴板权限被拒的「复制失败：请手动选中提示词文本复制」分支保留（沿 `copyDispatchText` 既有
+    - +   catch），按分析口径属护栏范围，不另登记用例。
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+
+## 本次合回的文件
+
+- `scripts/web/actions/tasks.mjs`
+- `scripts/tests/ui/tasks/copy-test-prompt-bug-20261206-003.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261206-003/README.md`
+- `agent-team-board/data/bugs/BUG-20261206-003/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261206-003","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"b7ce13f","subject":"doc: AI 测试分区点「复制调度提示词」后剪贴板里是文字 undefined，却提示已复制 BUG-20261206-003","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261206-003/README.md","status":"M","lines":{"added":["- 归属：独立 Bug","- 引入来源：REQ-20260908-024（AI 测试 loop）——复制按钮与取数写法随该需求的实现提交 f9ac1f56（feat: 支持AI 测试 loop流程）一次性引入；编号经 \u0060atb list\u0060 核验存在、提交经 \u0060git log -S copyTestPrompt\u0060 定位（详见 design.md「引入来源（源单）」）","任务页「AI 测试」分区里点「复制调度提示词」（或提示词页签的「重新复制」），页面底部提示「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」，看起来成功了；但把剪贴板粘贴出来，内容不是调度提示词，而是四个字母的文字 \u0060undefined\u0060。粘贴进 Agent 会话没法用，Agent 无法按它去领取条目。","**每次点都这样，不是偶发**：只要点这两个按钮，剪贴板一定被写成 \u0060undefined\u0060，同时提示一定说「已复制」。错误提示掩盖了失败——用户以为拿到了提示词，实际拿到的是没用的文字，要回头重新复制，白跑一趟 Agent 会话。","对照：同页「AI 开发」分区的「复制调度提示词」没有这个问题，剪贴板里是完整、正确的提示词。两个分区本应行为一致。","","受影响的按钮（都走同一个复制函数 \u0060copyTestPrompt\u0060，现象相同）：","","| 位置 | 按钮 |","| --- | --- |","| AI 测试分区启动区（还没开轮时） | 「复制调度提示词」 |","| AI 测试分区运行中概况页签 | 「复制调度提示词」 |","| AI 测试分区运行中提示词页签 | 「重新复制」 |","","**根因（分析阶段核对源码确认，属于已定位的代码事实）**：\u0060scripts/web/actions/tasks.mjs\u0060 里 \u0060copyTestPrompt\u0060 用 \u0060window.ATBActions.tasks.fetchTestPrompt({ state })\u0060 取提示词。这个数据函数走的是「原始响应」通道（\u0060i_fetchApiResponse\u0060），返回的是 \u0060{ status, statusText, ok, body, text, headers }\u0060 整个信封、不抛错；代码却按「已拆包」的写法取 \u0060res.prompt\u0060，取到的是 \u0060undefined\u0060。随后 \u0060copyDispatchText(undefined)\u0060 调浏览器 \u0060navigator.clipboard.writeText(undefined)\u0060，浏览器把参数转成字符串 \u0060\"undefined\"\u0060 写进剪贴板，写入成功返回 \u0060true\u0060，于是弹出成功提示。AI 开发分区同款按钮用的 \u0060fetchDevelopPrompt\u0060 走的是会抛错、直接返回载荷的 \u0060i_fetchApi\u0060，所以能拿到真正的 \u0060prompt\u0060。同一个文件里，BUG-20261206-002 修复时已经为「启动被拒后拷贝」补了一个正确通道的取数函数（\u0060f_rejectedTestPrompt = () => i_fetchApi('/api/test/prompt', …)\u0060），可直接参照。","","**关联发现（同根因，登记时未报告，是否一并修复待确认）**：任务面板停在「AI 测试」分区时，点「去新建 Zcode / Codex 会话」入口，前端同样用 \u0060fetchTestPrompt\u0060 取提示词、同样取不到（\u0060res?.prompt || null\u0060 恒为空），于是永远走「当前面板暂无任务提示词，请先创建任务」分支——即使本轮已经开出、提示词就在面板上。这条入口不会把剪贴板写坏，但提示与事实不符、也没有复制。已有的会话入口用例只覆盖 AI 分析、AI 开发两种模式，AI 测试模式没有覆盖。","","发现方式：修复 BUG-20261206-002 时，本单新增的「被拒后拷贝提示词」最初照着这个写法实现，在 lite 测试环境里真实点击页面按钮复现剪贴板被写成 \u0060undefined\u0060（2026-12-06）。本单自己的实现已改走 \u0060i_fetchApi\u0060，不受影响；这里登记的是原有按钮的问题。","","**环境**：agent-team-board 仓库；\u0060atb serve\u0060 启动看板后浏览器打开；项目不需要是 Git 仓库。以下步骤在 lite 测试环境中按同样的页面入口复现过。","1. 准备两条已上报、处于「待测试」的需求（开发 \u0060atb report\u0060 后的状态；非 Git 仓库也可以）。","2. 打开任务页「AI 测试」分区（还没开轮的启动区即可）。先往剪贴板里随便复制一句话（比如「点复制之前剪贴板里的原内容」），用来分辨剪贴板有没有被改写。","3. 点启动区的「复制调度提示词」。","4. 出问题的位置：提示条显示「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」，把剪贴板粘贴出来却是文字 \u0060undefined\u0060，不是提示词。第 2 步预置的那句话被覆盖了。","","同样能复现的变体：","","- 先点「开始」开出一轮，等面板进入运行中，在概况页签点「复制调度提示词」，或切到「提示词」页签点「重新复制」——结果相同，剪贴板都是 \u0060undefined\u0060。","- 对照组：切到「AI 开发」分区点同名的「复制调度提示词」，剪贴板里是完整提示词，说明只有 AI 测试分区的这条复制路径坏了。","","下面每一条都带编号（EXPECT-xx），后面的用例文档按同样的编号对应。按钮位置、成功文案等**现有行为全部保留**，只把「取提示词」的通道改对、失败反馈改实。","### EXPECT-01 点「复制调度提示词」（或「重新复制」）后，剪贴板是完整的调度提示词","正常流程：","- **前置**：看板已初始化。开不开轮都可以（复现步骤里用两条「待测试」条目、启动区的按钮）。","- **操作**：任务页「AI 测试」分区点「复制调度提示词」；运行中时也可点提示词页签的「重新复制」。","- **预期**：","  1. 页面向 \u0060GET /api/test/prompt\u0060 取一次提示词，剪贴板内容与接口返回的 \u0060prompt\u0060 **逐字相同**——与 AI 开发分区「复制调度提示词」的行为一致（那边走 \u0060GET /api/batch/prompt\u0060）。剪贴板内容永远不是 \u0060undefined\u0060，也不再是点按钮前的原内容。","  2. 提示条为成功文案，现有文字不变：「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」（「重新复制」按钮为「已复制提示词；请在当前项目的 Agent 会话粘贴发送」）。","  3. 不开新一轮：不发出 \u0060POST /api/test/create\u0060 请求，不写本轮状态文件 \u0060runtime/test/loop.json\u0060，不产生运行记录（按钮语义就是「只复制、不开轮」）。","- **验收**：SC-01（复制调度提示词）、SC-02（重新复制）。","### EXPECT-02 取不到提示词时如实提示失败，不说「已复制」","异常流程：","- **场景**：提示词接口出错（非 2xx，例如 503）。","- **预期**：","  1. 取提示词走与 AI 开发一致的「会抛错」通道：接口失败时错误向上抛，提示条显示失败原因（服务端的 error 文案，例如「服务暂不可用（用例注入）」），**不能出现「已复制调度提示词」或任何「已复制」字样**。","  2. 剪贴板保留点按钮前的原内容：取不到提示词就不写剪贴板，更不能把 \u0060undefined\u0060 写进去。","  3. 不开新一轮：不发出 \u0060POST /api/test/create\u0060 请求。","- **验收**：SC-03。","","剪贴板本身写不进去（浏览器权限被拒）时的现有分支保留不变：提示「复制失败：请手动选中提示词文本复制」，剪贴板原内容不被覆盖。这是与本次修复无关的既有行为，由护栏保护，不另登记用例。","","### 界面设计","","本单不改布局、不加控件，只改「复制调度提示词 / 重新复制」两个按钮背后取提示词的通道和失败时的反馈。涉及的界面元素维持现状：","","- 启动区：\u0060开始\u0060 + \u0060复制调度提示词\u0060 两个按钮。","- 运行中概况页签：\u0060开始\u0060 + \u0060复制调度提示词\u0060 + \u0060终止本轮\u0060。","- 运行中提示词页签：\u0060主调度提示词（……）：\u0060 说明文字 + \u0060重新复制\u0060 按钮 + 提示词原文展示块（\u0060#testPrompt\u0060）。","","状态反馈（提示条 + 剪贴板）：","","| 状态 | 提示条 | 剪贴板 |","| --- | --- | --- |","| 取到提示词（正常） | 「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」（现状文字不变） | 完整调度提示词（与接口返回逐字相同） |","| 取不到提示词（接口非 2xx） | 服务端错误原因文案，不说「已复制」 | 原内容不变 |","| 写剪贴板失败（权限被拒） | 「复制失败：请手动选中提示词文本复制」（现状不变） | 原内容不变 |","","- **中英文**：本单不新增文案、不改现有文案（成功与复制失败文案都已存在；取不到提示词时直接展示接口错误文案，现口径就是展示 \u0060e.message\u0060）。若开发在修复中确需改动任何界面文字，必须按 BUG-20260912-001 在 \u0060scripts/web/i18n.js\u0060 同步登记英文词条并保持中英文同步测试通过。","","#### 界面展示","","可交互演示见 [ui-demo.html](./ui-demo.html)：用浏览器直接打开，左侧是「AI 测试」分区两个复制按钮的简化面板，右侧实时显示「剪贴板内容」。可以切换「修复前 / 修复后」对照——修复前点按钮，剪贴板变成 \u0060undefined\u0060 但提示说已复制；修复后剪贴板是完整提示词。还可以注入「接口 503」「剪贴板权限被拒」两种故障，观察失败时的提示与剪贴板表现。","","### 交给开发的提示（不属于验收规格）","","- 落点：\u0060scripts/web/actions/tasks.mjs\u0060 的 \u0060copyTestPrompt\u0060（约 836 行）。修法是让「复制」这条路径改走会抛错、直接返回载荷的 \u0060i_fetchApi('/api/test/prompt', …)\u0060——同文件 613 行 \u0060f_rejectedTestPrompt\u0060（BUG-20261206-002 加的）已经是现成参照。","- 注意 \u0060fetchTestPrompt\u0060（原始响应薄壳）还有另一个消费方：\u0060copyPromptAndOpenSession\u0060 的 AI 测试分支（约 899 行），同样按 \u0060res?.prompt\u0060 取值、永远取不到（见「问题现象」的关联发现）。若人工确认纳入本单，两处一起改；若不纳入，注意不要让改法破坏这处的现有行为，关联问题另行登记。","- 复制失败（剪贴板权限被拒）的现有分支 \u0060else toast('复制失败：请手动选中提示词文本复制', true)\u0060 保留。"],"removed":["- 归属：独立 Bug（引入来源见 design.md）","## 现象","","任务页「AI 测试」分区里点「复制调度提示词」（或「重新复制」），页面底部提示「✓ 已复制调度提示词」，但剪贴板里的内容不是调度提示词，而是四个字母加一个单词的文字 \u0060undefined\u0060。粘贴到 Agent 会话里没法用。","同页「AI 开发」分区的「复制调度提示词」没有这个问题，剪贴板里是正确的提示词。","1. 准备两条已上报、处于「待测试」的需求（非 Git 仓库也可以）。","2. 打开任务页「AI 测试」分区。先往剪贴板里随便复制一句话，用来分辨剪贴板有没有被改写。","3. 点面板上的「复制调度提示词」。","4. 出问题的位置：提示条显示「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」，剪贴板却是 \u0060undefined\u0060。","剪贴板内容应与接口 \u0060GET /api/test/prompt\u0060 返回的 \u0060prompt\u0060 逐字相同，和 AI 开发分区的「复制调度提示词」一致；取不到提示词时应提示失败，不能说「已复制」。","## 线索（排查时发现，供分析参考，不代表已定位根因）","\u0060scripts/web/actions/tasks.mjs\u0060 里的 \u0060copyTestPrompt\u0060 用 \u0060window.ATBActions.tasks.fetchTestPrompt({ state })\u0060 取提示词，这个函数返回的是不抛错的原始响应 \u0060{ status, body, … }\u0060，所以 \u0060res.prompt\u0060 取不到值。AI 开发用的 \u0060fetchDevelopPrompt\u0060 走的是会抛错的 \u0060i_fetchApi\u0060，能直接拿到 \u0060prompt\u0060。","发现方式：在修复 BUG-20261206-002 时，本单新增的「被拒后拷贝提示词」最初照着这个写法实现，实测剪贴板被写成 \u0060undefined\u0060（2026-12-06，lite 测试环境里真实点击页面按钮复现）。本单自己的实现已经改走 \u0060i_fetchApi\u0060，不受影响；这里登记的是原有按钮的问题。","## 复现步骤","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"ctx","t":"# BUG-20261206-003 AI 测试分区点「复制调度提示词」后剪贴板里是文字 undefined，却提示已复制"},{"k":"ctx","t":""},{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"del","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"add","t":"- 归属：独立 Bug"},{"k":"add","t":"- 引入来源：REQ-20260908-024（AI 测试 loop）——复制按钮与取数写法随该需求的实现提交 f9ac1f56（feat: 支持AI 测试 loop流程）一次性引入；编号经 \u0060atb list\u0060 核验存在、提交经 \u0060git log -S copyTestPrompt\u0060 定位（详见 design.md「引入来源（源单）」）"},{"k":"ctx","t":"- 创建：2026-12-06T03:30:44.732Z"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"del","t":""},{"k":"ctx","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"del","t":"任务页「AI 测试」分区里点「复制调度提示词」（或「重新复制」），页面底部提示「✓ 已复制调度提示词」，但剪贴板里的内容不是调度提示词，而是四个字母加一个单词的文字 \u0060undefined\u0060。粘贴到 Agent 会话里没法用。"},{"k":"add","t":"任务页「AI 测试」分区里点「复制调度提示词」（或提示词页签的「重新复制」），页面底部提示「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」，看起来成功了；但把剪贴板粘贴出来，内容不是调度提示词，而是四个字母的文字 \u0060undefined\u0060。粘贴进 Agent 会话没法用，Agent 无法按它去领取条目。"},{"k":"ctx","t":""},{"k":"del","t":"同页「AI 开发」分区的「复制调度提示词」没有这个问题，剪贴板里是正确的提示词。"},{"k":"add","t":"**每次点都这样，不是偶发**：只要点这两个按钮，剪贴板一定被写成 \u0060undefined\u0060，同时提示一定说「已复制」。错误提示掩盖了失败——用户以为拿到了提示词，实际拿到的是没用的文字，要回头重新复制，白跑一趟 Agent 会话。"},{"k":"ctx","t":""},{"k":"add","t":"对照：同页「AI 开发」分区的「复制调度提示词」没有这个问题，剪贴板里是完整、正确的提示词。两个分区本应行为一致。"},{"k":"add","t":""},{"k":"add","t":"受影响的按钮（都走同一个复制函数 \u0060copyTestPrompt\u0060，现象相同）："},{"k":"add","t":""},{"k":"add","t":"| 位置 | 按钮 |"},{"k":"add","t":"| --- | --- |"},{"k":"add","t":"| AI 测试分区启动区（还没开轮时） | 「复制调度提示词」 |"},{"k":"add","t":"| AI 测试分区运行中概况页签 | 「复制调度提示词」 |"},{"k":"add","t":"| AI 测试分区运行中提示词页签 | 「重新复制」 |"},{"k":"add","t":""},{"k":"add","t":"**根因（分析阶段核对源码确认，属于已定位的代码事实）**：\u0060scripts/web/actions/tasks.mjs\u0060 里 \u0060copyTestPrompt\u0060 用 \u0060window.ATBActions.tasks.fetchTestPrompt({ state })\u0060 取提示词。这个数据函数走的是「原始响应」通道（\u0060i_fetchApiResponse\u0060），返回的是 \u0060{ status, statusText, ok, body, text, headers }\u0060 整个信封、不抛错；代码却按「已拆包」的写法取 \u0060res.prompt\u0060，取到的是 \u0060undefined\u0060。随后 \u0060copyDispatchText(undefined)\u0060 调浏览器 \u0060navigator.clipboard.writeText(undefined)\u0060，浏览器把参数转成字符串 \u0060\"undefined\"\u0060 写进剪贴板，写入成功返回 \u0060true\u0060，于是弹出成功提示。AI 开发分区同款按钮用的 \u0060fetchDevelopPrompt\u0060 走的是会抛错、直接返回载荷的 \u0060i_fetchApi\u0060，所以能拿到真正的 \u0060prompt\u0060。同一个文件里，BUG-20261206-002 修复时已经为「启动被拒后拷贝」补了一个正确通道的取数函数（\u0060f_rejectedTestPrompt = () => i_fetchApi('/api/test/prompt', …)\u0060），可直接参照。"},{"k":"add","t":""},{"k":"add","t":"**关联发现（同根因，登记时未报告，是否一并修复待确认）**：任务面板停在「AI 测试」分区时，点「去新建 Zcode / Codex 会话」入口，前端同样用 \u0060fetchTestPrompt\u0060 取提示词、同样取不到（\u0060res?.prompt || null\u0060 恒为空），于是永远走「当前面板暂无任务提示词，请先创建任务」分支——即使本轮已经开出、提示词就在面板上。这条入口不会把剪贴板写坏，但提示与事实不符、也没有复制。已有的会话入口用例只覆盖 AI 分析、AI 开发两种模式，AI 测试模式没有覆盖。"},{"k":"add","t":""},{"k":"add","t":"发现方式：修复 BUG-20261206-002 时，本单新增的「被拒后拷贝提示词」最初照着这个写法实现，在 lite 测试环境里真实点击页面按钮复现剪贴板被写成 \u0060undefined\u0060（2026-12-06）。本单自己的实现已改走 \u0060i_fetchApi\u0060，不受影响；这里登记的是原有按钮的问题。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1. 准备两条已上报、处于「待测试」的需求（非 Git 仓库也可以）。"},{"k":"del","t":"2. 打开任务页「AI 测试」分区。先往剪贴板里随便复制一句话，用来分辨剪贴板有没有被改写。"},{"k":"del","t":"3. 点面板上的「复制调度提示词」。"},{"k":"del","t":"4. 出问题的位置：提示条显示「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」，剪贴板却是 \u0060undefined\u0060。"},{"k":"add","t":"**环境**：agent-team-board 仓库；\u0060atb serve\u0060 启动看板后浏览器打开；项目不需要是 Git 仓库。以下步骤在 lite 测试环境中按同样的页面入口复现过。"},{"k":"ctx","t":""},{"k":"add","t":"1. 准备两条已上报、处于「待测试」的需求（开发 \u0060atb report\u0060 后的状态；非 Git 仓库也可以）。"},{"k":"add","t":"2. 打开任务页「AI 测试」分区（还没开轮的启动区即可）。先往剪贴板里随便复制一句话（比如「点复制之前剪贴板里的原内容」），用来分辨剪贴板有没有被改写。"},{"k":"add","t":"3. 点启动区的「复制调度提示词」。"},{"k":"add","t":"4. 出问题的位置：提示条显示「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」，把剪贴板粘贴出来却是文字 \u0060undefined\u0060，不是提示词。第 2 步预置的那句话被覆盖了。"},{"k":"add","t":""},{"k":"add","t":"同样能复现的变体："},{"k":"add","t":""},{"k":"add","t":"- 先点「开始」开出一轮，等面板进入运行中，在概况页签点「复制调度提示词」，或切到「提示词」页签点「重新复制」——结果相同，剪贴板都是 \u0060undefined\u0060。"},{"k":"add","t":"- 对照组：切到「AI 开发」分区点同名的「复制调度提示词」，剪贴板里是完整提示词，说明只有 AI 测试分区的这条复制路径坏了。"},{"k":"add","t":""},{"k":"ctx","t":"## 预期行为"},{"k":"ctx","t":""},{"k":"del","t":"剪贴板内容应与接口 \u0060GET /api/test/prompt\u0060 返回的 \u0060prompt\u0060 逐字相同，和 AI 开发分区的「复制调度提示词」一致；取不到提示词时应提示失败，不能说「已复制」。"},{"k":"add","t":"下面每一条都带编号（EXPECT-xx），后面的用例文档按同样的编号对应。按钮位置、成功文案等**现有行为全部保留**，只把「取提示词」的通道改对、失败反馈改实。"},{"k":"ctx","t":""},{"k":"del","t":"## 线索（排查时发现，供分析参考，不代表已定位根因）"},{"k":"add","t":"### EXPECT-01 点「复制调度提示词」（或「重新复制」）后，剪贴板是完整的调度提示词"},{"k":"ctx","t":""},{"k":"del","t":"\u0060scripts/web/actions/tasks.mjs\u0060 里的 \u0060copyTestPrompt\u0060 用 \u0060window.ATBActions.tasks.fetchTestPrompt({ state })\u0060 取提示词，这个函数返回的是不抛错的原始响应 \u0060{ status, body, … }\u0060，所以 \u0060res.prompt\u0060 取不到值。AI 开发用的 \u0060fetchDevelopPrompt\u0060 走的是会抛错的 \u0060i_fetchApi\u0060，能直接拿到 \u0060prompt\u0060。"},{"k":"add","t":"正常流程："},{"k":"ctx","t":""},{"k":"del","t":"发现方式：在修复 BUG-20261206-002 时，本单新增的「被拒后拷贝提示词」最初照着这个写法实现，实测剪贴板被写成 \u0060undefined\u0060（2026-12-06，lite 测试环境里真实点击页面按钮复现）。本单自己的实现已经改走 \u0060i_fetchApi\u0060，不受影响；这里登记的是原有按钮的问题。"},{"k":"add","t":"- **前置**：看板已初始化。开不开轮都可以（复现步骤里用两条「待测试」条目、启动区的按钮）。"},{"k":"add","t":"- **操作**：任务页「AI 测试」分区点「复制调度提示词」；运行中时也可点提示词页签的「重新复制」。"},{"k":"add","t":"- **预期**："},{"k":"add","t":"  1. 页面向 \u0060GET /api/test/prompt\u0060 取一次提示词，剪贴板内容与接口返回的 \u0060prompt\u0060 **逐字相同**——与 AI 开发分区「复制调度提示词」的行为一致（那边走 \u0060GET /api/batch/prompt\u0060）。剪贴板内容永远不是 \u0060undefined\u0060，也不再是点按钮前的原内容。"},{"k":"add","t":"  2. 提示条为成功文案，现有文字不变：「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」（「重新复制」按钮为「已复制提示词；请在当前项目的 Agent 会话粘贴发送」）。"},{"k":"add","t":"  3. 不开新一轮：不发出 \u0060POST /api/test/create\u0060 请求，不写本轮状态文件 \u0060runtime/test/loop.json\u0060，不产生运行记录（按钮语义就是「只复制、不开轮」）。"},{"k":"add","t":"- **验收**：SC-01（复制调度提示词）、SC-02（重新复制）。"},{"k":"ctx","t":""},{"k":"del","t":"## 复现步骤"},{"k":"add","t":"### EXPECT-02 取不到提示词时如实提示失败，不说「已复制」"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"异常流程："},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"- **场景**：提示词接口出错（非 2xx，例如 503）。"},{"k":"add","t":"- **预期**："},{"k":"add","t":"  1. 取提示词走与 AI 开发一致的「会抛错」通道：接口失败时错误向上抛，提示条显示失败原因（服务端的 error 文案，例如「服务暂不可用（用例注入）」），**不能出现「已复制调度提示词」或任何「已复制」字样**。"},{"k":"add","t":"  2. 剪贴板保留点按钮前的原内容：取不到提示词就不写剪贴板，更不能把 \u0060undefined\u0060 写进去。"},{"k":"add","t":"  3. 不开新一轮：不发出 \u0060POST /api/test/create\u0060 请求。"},{"k":"add","t":"- **验收**：SC-03。"},{"k":"add","t":""},{"k":"add","t":"剪贴板本身写不进去（浏览器权限被拒）时的现有分支保留不变：提示「复制失败：请手动选中提示词文本复制」，剪贴板原内容不被覆盖。这是与本次修复无关的既有行为，由护栏保护，不另登记用例。"},{"k":"add","t":""},{"k":"add","t":"### 界面设计"},{"k":"add","t":""},{"k":"add","t":"本单不改布局、不加控件，只改「复制调度提示词 / 重新复制」两个按钮背后取提示词的通道和失败时的反馈。涉及的界面元素维持现状："},{"k":"add","t":""},{"k":"add","t":"- 启动区：\u0060开始\u0060 + \u0060复制调度提示词\u0060 两个按钮。"},{"k":"add","t":"- 运行中概况页签：\u0060开始\u0060 + \u0060复制调度提示词\u0060 + \u0060终止本轮\u0060。"},{"k":"add","t":"- 运行中提示词页签：\u0060主调度提示词（……）：\u0060 说明文字 + \u0060重新复制\u0060 按钮 + 提示词原文展示块（\u0060#testPrompt\u0060）。"},{"k":"add","t":""},{"k":"add","t":"状态反馈（提示条 + 剪贴板）："},{"k":"add","t":""},{"k":"add","t":"| 状态 | 提示条 | 剪贴板 |"},{"k":"add","t":"| --- | --- | --- |"},{"k":"add","t":"| 取到提示词（正常） | 「✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送」（现状文字不变） | 完整调度提示词（与接口返回逐字相同） |"},{"k":"add","t":"| 取不到提示词（接口非 2xx） | 服务端错误原因文案，不说「已复制」 | 原内容不变 |"},{"k":"add","t":"| 写剪贴板失败（权限被拒） | 「复制失败：请手动选中提示词文本复制」（现状不变） | 原内容不变 |"},{"k":"add","t":""},{"k":"add","t":"- **中英文**：本单不新增文案、不改现有文案（成功与复制失败文案都已存在；取不到提示词时直接展示接口错误文案，现口径就是展示 \u0060e.message\u0060）。若开发在修复中确需改动任何界面文字，必须按 BUG-20260912-001 在 \u0060scripts/web/i18n.js\u0060 同步登记英文词条并保持中英文同步测试通过。"},{"k":"add","t":""},{"k":"add","t":"#### 界面展示"},{"k":"add","t":""},{"k":"add","t":"可交互演示见 [ui-demo.html](./ui-demo.html)：用浏览器直接打开，左侧是「AI 测试」分区两个复制按钮的简化面板，右侧实时显示「剪贴板内容」。可以切换「修复前 / 修复后」对照——修复前点按钮，剪贴板变成 \u0060undefined\u0060 但提示说已复制；修复后剪贴板是完整提示词。还可以注入「接口 503」「剪贴板权限被拒」两种故障，观察失败时的提示与剪贴板表现。"},{"k":"add","t":""},{"k":"add","t":"### 交给开发的提示（不属于验收规格）"},{"k":"add","t":""},{"k":"add","t":"- 落点：\u0060scripts/web/actions/tasks.mjs\u0060 的 \u0060copyTestPrompt\u0060（约 836 行）。修法是让「复制」这条路径改走会抛错、直接返回载荷的 \u0060i_fetchApi('/api/test/prompt', …)\u0060——同文件 613 行 \u0060f_rejectedTestPrompt\u0060（BUG-20261206-002 加的）已经是现成参照。"},{"k":"add","t":"- 注意 \u0060fetchTestPrompt\u0060（原始响应薄壳）还有另一个消费方：\u0060copyPromptAndOpenSession\u0060 的 AI 测试分支（约 899 行），同样按 \u0060res?.prompt\u0060 取值、永远取不到（见「问题现象」的关联发现）。若人工确认纳入本单，两处一起改；若不纳入，注意不要让改法破坏这处的现有行为，关联问题另行登记。"},{"k":"add","t":"- 复制失败（剪贴板权限被拒）的现有分支 \u0060else toast('复制失败：请手动选中提示词文本复制', true)\u0060 保留。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261206-003/design.md","status":"M","lines":{"added":["- 引入来源：REQ-20260908-024（AI 测试 loop）。分析阶段经 \u0060git log -S copyTestPrompt\u0060 定位：按钮与取数写法随该需求的实现提交 f9ac1f56（feat: 支持AI 测试 loop流程）一次性引入；\u0060fetchTestPrompt\u0060 用原始响应薄壳、消费方却按拆包后的载荷取 \u0060res.prompt\u0060，从一开始就取不到值。","\u0060copyTestPrompt\u0060（scripts/web/actions/tasks.mjs）取提示词用的是 \u0060fetchTestPrompt\u0060，它走 \u0060i_fetchApiResponse\u0060——返回**原始响应信封** \u0060{ status, statusText, ok, body, text, headers }\u0060、不抛错。代码按「已拆包」写法取 \u0060res.prompt\u0060，得到 \u0060undefined\u0060；\u0060copyDispatchText(undefined)\u0060 调浏览器 \u0060navigator.clipboard.writeText(undefined)\u0060，参数被转成字符串 \u0060\"undefined\"\u0060 写入剪贴板，写入成功返回 \u0060true\u0060，于是弹出「已复制」成功提示。失败被成功提示掩盖。","","对照组：AI 开发分区的 \u0060copyBatchPrompt\u0060 用 \u0060fetchDevelopPrompt\u0060 走 \u0060i_fetchApi\u0060（非 2xx 抛错、直接返回载荷），\u0060res.prompt\u0060 是真值，所以行为正确。同文件里 BUG-20261206-002 已为「启动被拒后拷贝」加了正确通道的 \u0060f_rejectedTestPrompt = () => i_fetchApi('/api/test/prompt', …)\u0060，可作为修复参照。","","同根因的关联点：\u0060copyPromptAndOpenSession\u0060 的 AI 测试分支同样消费 \u0060fetchTestPrompt\u0060 原始信封（\u0060res?.prompt || null\u0060 恒空），导致 AI 测试模式下「去新建会话」入口永远提示「当前面板暂无任务提示词」。是否随本单一并修复待人工确认。","","本单不引入任何开源库（理由：修复只是把复制路径的取数从「原始响应薄壳」换成仓库里已有的","「会抛错、直接返回载荷」通道，无新能力需求，引入外部库的成本远高于复用既有代码），不创建 licenses.md。","","具体改动（scripts/web/actions/tasks.mjs，业务改动只有一处）：","","- \u0060copyTestPrompt\u0060（「复制调度提示词 / 重新复制」按钮的共用实现）取提示词由 \u0060fetchTestPrompt\u0060（返回","  \u0060{ status, body, … }\u0060 原始响应信封、不抛错，按拆包写法取 \u0060res.prompt\u0060 恒为 undefined）改为","  \u0060f_rejectedTestPrompt()\u0060——BUG-20261206-002 已有的 \u0060i_fetchApi('/api/test/prompt', …)\u0060 封装，","  同一接口、非 2xx 抛服务端 error 文案、直接返回载荷；与 AI 开发分区 \u0060copyBatchPrompt\u0060 的通道对齐。","- 成功路径行为不变：写剪贴板、提示「✓ 已复制…」原文案；接口失败由既有 \u0060catch (e) { toast(e.message, true) }\u0060","  承接——如实展示服务端错误原因、不写剪贴板、不说「已复制」。","- 「去新建会话」入口的 AI 测试分支（\u0060copyPromptAndOpenSession\u0060，同根因的关联发现）**本单不改**：","  README 注明是否一并修复待人工确认；\u0060fetchTestPrompt\u0060 薄壳本身保留（该入口仍在用），不删不改。","","","- 改动只影响 AI 测试分区两个复制按钮的取数通道；按钮位置、成功 / 复制失败文案、「只复制不开轮」","  语义全部保留，无布局与文案改动（无 i18n 词条变化）。","- 与「开始」被拒后的拷贝（BUG-20261206-002）共用 \u0060f_rejectedTestPrompt\u0060，该路径行为不变；","  其回归用例（busy-round-copy-prompt-bug-20261206-002，8 条）与本单用例同批实跑通过。","- 剪贴板权限被拒的「复制失败：请手动选中提示词文本复制」分支保留（沿 \u0060copyDispatchText\u0060 既有","  catch），按分析口径属护栏范围，不另登记用例。"],"removed":["- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":6,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"add","t":"- 引入来源：REQ-20260908-024（AI 测试 loop）。分析阶段经 \u0060git log -S copyTestPrompt\u0060 定位：按钮与取数写法随该需求的实现提交 f9ac1f56（feat: 支持AI 测试 loop流程）一次性引入；\u0060fetchTestPrompt\u0060 用原始响应薄壳、消费方却按拆包后的载荷取 \u0060res.prompt\u0060，从一开始就取不到值。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"\u0060copyTestPrompt\u0060（scripts/web/actions/tasks.mjs）取提示词用的是 \u0060fetchTestPrompt\u0060，它走 \u0060i_fetchApiResponse\u0060——返回**原始响应信封** \u0060{ status, statusText, ok, body, text, headers }\u0060、不抛错。代码按「已拆包」写法取 \u0060res.prompt\u0060，得到 \u0060undefined\u0060；\u0060copyDispatchText(undefined)\u0060 调浏览器 \u0060navigator.clipboard.writeText(undefined)\u0060，参数被转成字符串 \u0060\"undefined\"\u0060 写入剪贴板，写入成功返回 \u0060true\u0060，于是弹出「已复制」成功提示。失败被成功提示掩盖。"},{"k":"add","t":""},{"k":"add","t":"对照组：AI 开发分区的 \u0060copyBatchPrompt\u0060 用 \u0060fetchDevelopPrompt\u0060 走 \u0060i_fetchApi\u0060（非 2xx 抛错、直接返回载荷），\u0060res.prompt\u0060 是真值，所以行为正确。同文件里 BUG-20261206-002 已为「启动被拒后拷贝」加了正确通道的 \u0060f_rejectedTestPrompt = () => i_fetchApi('/api/test/prompt', …)\u0060，可作为修复参照。"},{"k":"add","t":""},{"k":"add","t":"同根因的关联点：\u0060copyPromptAndOpenSession\u0060 的 AI 测试分支同样消费 \u0060fetchTestPrompt\u0060 原始信封（\u0060res?.prompt || null\u0060 恒空），导致 AI 测试模式下「去新建会话」入口永远提示「当前面板暂无任务提示词」。是否随本单一并修复待人工确认。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"ctx","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"}]},{"start":22,"rows":[{"k":"ctx","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"ctx","t":"未使用开源库的条目不创建该文件。"},{"k":"ctx","t":""},{"k":"add","t":"本单不引入任何开源库（理由：修复只是把复制路径的取数从「原始响应薄壳」换成仓库里已有的"},{"k":"add","t":"「会抛错、直接返回载荷」通道，无新能力需求，引入外部库的成本远高于复用既有代码），不创建 licenses.md。"},{"k":"add","t":""},{"k":"add","t":"具体改动（scripts/web/actions/tasks.mjs，业务改动只有一处）："},{"k":"add","t":""},{"k":"add","t":"- \u0060copyTestPrompt\u0060（「复制调度提示词 / 重新复制」按钮的共用实现）取提示词由 \u0060fetchTestPrompt\u0060（返回"},{"k":"add","t":"  \u0060{ status, body, … }\u0060 原始响应信封、不抛错，按拆包写法取 \u0060res.prompt\u0060 恒为 undefined）改为"},{"k":"add","t":"  \u0060f_rejectedTestPrompt()\u0060——BUG-20261206-002 已有的 \u0060i_fetchApi('/api/test/prompt', …)\u0060 封装，"},{"k":"add","t":"  同一接口、非 2xx 抛服务端 error 文案、直接返回载荷；与 AI 开发分区 \u0060copyBatchPrompt\u0060 的通道对齐。"},{"k":"add","t":"- 成功路径行为不变：写剪贴板、提示「✓ 已复制…」原文案；接口失败由既有 \u0060catch (e) { toast(e.message, true) }\u0060"},{"k":"add","t":"  承接——如实展示服务端错误原因、不写剪贴板、不说「已复制」。"},{"k":"add","t":"- 「去新建会话」入口的 AI 测试分支（\u0060copyPromptAndOpenSession\u0060，同根因的关联发现）**本单不改**："},{"k":"add","t":"  README 注明是否一并修复待人工确认；\u0060fetchTestPrompt\u0060 薄壳本身保留（该入口仍在用），不删不改。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- 改动只影响 AI 测试分区两个复制按钮的取数通道；按钮位置、成功 / 复制失败文案、「只复制不开轮」"},{"k":"add","t":"  语义全部保留，无布局与文案改动（无 i18n 词条变化）。"},{"k":"add","t":"- 与「开始」被拒后的拷贝（BUG-20261206-002）共用 \u0060f_rejectedTestPrompt\u0060，该路径行为不变；"},{"k":"add","t":"  其回归用例（busy-round-copy-prompt-bug-20261206-002，8 条）与本单用例同批实跑通过。"},{"k":"add","t":"- 剪贴板权限被拒的「复制失败：请手动选中提示词文本复制」分支保留（沿 \u0060copyDispatchText\u0060 既有"},{"k":"add","t":"  catch），按分析口径属护栏范围，不另登记用例。"}]}]}}],"entryFields":[]},{"short":"7c6f4a7","subject":"test: AI 测试分区点「复制调度提示词」后剪贴板里是文字 undefined，却提示已复制 BUG-20261206-003","config":[],"tests":[{"path":"scripts/tests/ui/tasks/copy-test-prompt-bug-20261206-003.test.mjs","status":"A","added":["SC-01 测试分区点复制调度提示词后剪贴板是完整提示词","SC-02 测试分区点重新复制后剪贴板是完整提示词","SC-03 测试分区取不到提示词时如实提示失败不说已复制"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// BUG-20261206-003 回归：任务页「AI 测试」分区点「复制调度提示词」（或提示词页签「重新复制」）后，","// 剪贴板里应是 GET /api/test/prompt 返回的完整调度提示词；现状却是文字 undefined、还提示已复制——","// 因为复制路径用了返回原始响应信封、不抛错的取数函数却按拆包写法取 prompt。真实页面黑盒：","// 生产前后端经 lite 链运行；只在浏览器剪贴板与 HTTP 两个环境边界做控制和观测，不读产品源码、","// 不替换业务函数。修复后取提示词应走与 AI 开发一致的会抛错通道（接口失败如实提示、不动剪贴板）。","// 断言约定：本单新行为的判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import { expect } from '@playwright/test';","import { i_BOARD_ROOT, i_boardData, i_clipboard, i_item, i_openBoard } from '../../lib/lite-board.mjs';","import { i_SEL } from '../../lib/req-selectors.mjs';","","const f_TEST_DIR = \u0060${i_BOARD_ROOT}/runtime/test\u0060;","const f_TEST_LOOP_FILE = \u0060${f_TEST_DIR}/loop.json\u0060;","const f_TEST_CREATE = '/api/test/create';","const f_TEST_PROMPT = '/api/test/prompt';","const f_OLD_CLIPBOARD = '点复制之前剪贴板里的原内容';","const f_UNDEFINED = 'undefined';","","// 私有：一条「待测试」条目（开发已上报：in-progress 且有上报时间）。number 越小上报越早。","function f_reported(number) {","  const reportedAt = \u00602026-12-06T01:0${number}:00.000Z\u0060;","  return i_item(number, {","    id: \u0060REQ-20261206-${String(880 + number).padStart(3, '0')}\u0060, title: \u0060待测试条目 ${number}\u0060, status: 'in-progress',","    agentCompletedAt: reportedAt,","    lastReport: { at: reportedAt, coverage: null, framework: 'node:test', summary: '开发自测通过', runId: null },","  });","}","","// 私有：某目录的运行记录文件清单（目录尚不存在时为空数组），用于「不产生运行记录」的独立观测。","function f_runFiles(fs, dir) {","  const runs = \u0060${dir}/runs\u0060;","  if (!fs.exists(runs)) return [];","  return fs.listDir(runs).sort();","}","","// 私有：打开任务页签的「AI 测试」分区并等面板就绪（空闲启动区或运行中任一形态），返回页面夹具。","async function f_openTestPanel(t, provided) {","  const f = await i_openBoard(t, provided);","  await f.page.getByRole('button', { name: '任务', exact: true }).click();","  await f.page.locator('#batchDrawer [data-bmode=\"test\"]').click();","  await expect(f.page.locator('#batchDrawer'), '任务页签的面板应可见').toBeVisible();","  await f.page.waitForSelector('#batchDrawer .dev-start, #batchDrawer .batch-status-line, #batchDrawer .notice.warn', { timeout: 10_000 });","  return f;","}","","// 私有：预置剪贴板原内容并确认基线成立（之后用它区分「拷贝了」和「没动」）。","async function f_seedClipboard(f) {","  await f.page.evaluate(async (text) => { await navigator.clipboard.writeText(text); }, f_OLD_CLIPBOARD);","  assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '操作前剪贴板应是预置的原内容');","}","","// 私有：等读取函数返回真值；等到时返回 true，到时仍未出现返回 false。读取出错或一直未出现都按「还没发生」","// 继续等到时限。这里只负责等，真正的判定交给调用方的 node:assert，保证红灯来自断言失败。","async function f_waitFor(read, timeout = 3000) {","  try {","    await expect.poll(async () => Boolean(await read()), { timeout, message: '等待的后续动作到时仍未出现' }).toBe(true);","    return true;","  } catch {","    return false; // 到时仍未出现：由调用方的断言给出结论和诊断","  }","}","","// 私有：读提示条当前文字；提示条隐藏或尚未出现时为空串（不抛错，供等待函数反复读取）。","async function f_toastText(f) {","  const toast = f.page.locator(i_SEL.toast);","  if (!(await toast.isVisible())) return '';","  return (await toast.textContent()) ?? '';","}","","// 私有：等提示条出现过一次（成功或失败反馈都会弹，出现即复制管线已走完），返回最后一次读到的","// 非空文字；到时仍没出现返回空串，由调用方的断言下结论。","async function f_anyToast(f) {","  let last = '';","  await f_waitFor(async () => { last = (await f_toastText(f)) || last; return last.length > 0; });","  return last;","}","","// 私有：复制成功的共享判定——点按钮后取回一次提示词接口（200），剪贴板改为接口返回的提示词逐字","// 相同（不是 undefined），只取一次，提示条为成功文案且不说复制失败。","async function f_copiedDispatchPrompt(f, promptBefore, toastPattern) {","  assert.ok(","    await f_waitFor(() => f.requests('GET', f_TEST_PROMPT).length === promptBefore + 1),","    \u0060点击后应取回一次调度提示词（当前新增 ${f.requests('GET', f_TEST_PROMPT).length - promptBefore} 次）\u0060,","  );","  const response = f.requests('GET', f_TEST_PROMPT).at(-1).serverResponse;","  assert.equal(response.status, 200, \u0060取调度提示词应成功：${response.status} ${JSON.stringify(response.json)}\u0060);","  const expected = response.json?.prompt ?? '';","  assert.ok(expected.length > 0, '调度提示词不应为空');","  assert.ok(","    await f_waitFor(async () => (await i_clipboard(f)) !== f_OLD_CLIPBOARD),","    '点击后剪贴板应被改写（读到的是预置的原内容）',","  );","  assert.notEqual(await i_clipboard(f), f_UNDEFINED, '剪贴板不能是文字 undefined');","  assert.equal(await i_clipboard(f), expected, '剪贴板内容应与接口返回的调度提示词逐字相同');","  assert.equal(f.requests('GET', f_TEST_PROMPT).length, promptBefore + 1, '只取回一次调度提示词');","  const toast = await f_anyToast(f);","  assert.match(toast, toastPattern, \u0060提示条应说明已复制：${toast}\u0060);","  assert.ok(!toast.includes('复制失败'), \u0060成功复制时不应说复制失败：${toast}\u0060);","}","","// 私有：打开「AI 测试」分区（非 Git 项目；两条待测试条目），点一次「开始」真实开出一轮，","// 再把剪贴板换成预置原内容——供运行中面板的「复制调度提示词 / 重新复制」用例做前置。","async function f_openRunningTestRound(t) {","  const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));","  const before = f.requests('POST', f_TEST_CREATE).length;","  await f.page.locator('#testStart').click();","  await expect.poll(() => f.requests('POST', f_TEST_CREATE).length, { message: '点「开始」应发出启动请求' }).toBe(before + 1);","  const response = f.requests('POST', f_TEST_CREATE).at(-1).serverResponse;","  assert.equal(response.status, 200, \u0060第一次点「开始」应开出一轮：${response.status} ${JSON.stringify(response.json)}\u0060);","  // 等「开始」自带的提示词写入落定（提示条在写入成功后才弹），再预置原内容，避免互相覆盖","  assert.ok(","    await f_waitFor(async () => ((await f_toastText(f)) || '').includes('已复制')),","    '第一次开始成功时应提示已复制提示词',","  );","  await f_seedClipboard(f);","  return f;","}","","/**"," * 场景：SC-01 还没开轮时，在任务页「AI 测试」分区启动区点「复制调度提示词」。"," * 输入：【页面】两条待测试条目（非 Git 项目）；预置剪贴板原内容后点「复制调度提示词」。"," * 预期 1：页面取回一次 GET /api/test/prompt（200），剪贴板内容与接口返回的 prompt 逐字相同，"," * 不是文字 undefined、不再是原内容；预期 2：提示条为成功文案「已复制调度提示词」；"," * 预期 3：不开新一轮——不发出启动请求、不写本轮状态、不产生运行记录。"," * 单号：BUG-20261206-003（EXPECT-01）。"," */","test('SC-01 测试分区点复制调度提示词后剪贴板是完整提示词', async function testSC01TestCopyPromptPutsPromptIntoClipboard(t) {","  const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));","  const fs = f.environment.fs;","  const promptBefore = f.requests('GET', f_TEST_PROMPT).length;","  await f_seedClipboard(f);","  // 输入：点启动区的「复制调度提示词」","  await f.page.locator('#testCopyPrompt').click();","  // 预期 1+2：剪贴板 = 接口返回的调度提示词，提示条说明已复制","  await f_copiedDispatchPrompt(f, promptBefore, /已复制调度提示词/);","  // 预期 3：不开新一轮","  assert.equal(f.requests('POST', f_TEST_CREATE).length, 0, '复制按钮不应发出启动请求');","  assert.equal(fs.exists(f_TEST_LOOP_FILE), false, '复制按钮不应写本轮状态文件');","  assert.deepEqual(f_runFiles(fs, f_TEST_DIR), [], '复制按钮不应产生运行记录');","});","","/**"," * 场景：SC-02 一轮已开出（运行中），在「AI 测试」分区提示词页签点「重新复制」。"," * 输入：【页面】同 SC-01 但已点「开始」开出一轮；预置剪贴板原内容，切到「提示词」页签点「重新复制」。"," * 预期 1：取回一次 GET /api/test/prompt（200），剪贴板与返回逐字相同、不是 undefined；"," * 预期 2：提示条为成功文案「已复制提示词」；预期 3：不开第二轮——启动请求仍只有开轮那一次、"," * 不产生新的运行记录。"," * 单号：BUG-20261206-003（EXPECT-01）。"," */","test('SC-02 测试分区点重新复制后剪贴板是完整提示词', async function testSC02TestRecopyPutsPromptIntoClipboard(t) {","  const f = await f_openRunningTestRound(t);","  const fs = f.environment.fs;","  const runsBefore = f_runFiles(fs, f_TEST_DIR);","  await f.page.locator('#batchDrawer .task-pane-tab[data-task-scope=\"test\"][data-task-pane=\"prompt\"]').click();","  const recopy = f.page.locator('#testRecopy');","  await expect(recopy, '提示词页签应有「重新复制」按钮').toBeVisible();","  const promptBefore = f.requests('GET', f_TEST_PROMPT).length;","  // 输入：点「重新复制」","  await recopy.click();","  // 预期 1+2：剪贴板 = 接口返回的调度提示词，提示条说明已复制","  await f_copiedDispatchPrompt(f, promptBefore, /已复制提示词/);","  // 预期 3：不开第二轮","  assert.equal(f.requests('POST', f_TEST_CREATE).length, 1, '重新复制不应再发启动请求（仍只有开轮那一次）');","  assert.deepEqual(f_runFiles(fs, f_TEST_DIR), runsBefore, '重新复制不应产生运行记录');","});","","/**"," * 场景：SC-03 取不到调度提示词（提示词接口 503）时，在启动区点「复制调度提示词」。"," * 输入：【页面】同 SC-01；给 GET /api/test/prompt 注入 503（服务暂不可用（用例注入）），"," * 预置剪贴板原内容后点「复制调度提示词」。"," * 预期 1：剪贴板保留预置原内容——取不到提示词就不写剪贴板，更不能写成 undefined；"," * 预期 2：提示条说明失败原因（服务端 error 文案），不含「已复制」字样；"," * 预期 3：不开新一轮——不发出启动请求。"," * 单号：BUG-20261206-003（EXPECT-02）。"," */","test('SC-03 测试分区取不到提示词时如实提示失败不说已复制', async function testSC03TestPromptFetchFailureReportsFailure(t) {","  const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));","  await f_seedClipboard(f);","  const removeFault = f.environment.http.injectFault({ method: 'GET', path: f_TEST_PROMPT, status: 503, body: { error: '服务暂不可用（用例注入）' } });","  try {","    // 输入：接口不可用时点「复制调度提示词」。传输层注入的请求不进服务端账本，失败是否如实反馈","    // 用提示条文字与剪贴板独立判定（503 的服务端 error 文案会随失败分支出现在提示条里）。","    await f.page.locator('#testCopyPrompt').click();","    // 等提示条出现（成功或失败都会弹；出现即复制管线已走完），再核对剪贴板与提示文字","    const toast = await f_anyToast(f);","    assert.ok(toast.length > 0, '点击后应出现一条反馈提示');","    // 预期 1：剪贴板保留原内容（当前缺陷会把文字 undefined 写进去）","    assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '取不到提示词时剪贴板原内容应保留');","    // 预期 2：提示条说明失败原因，不能说已复制","    assert.ok(toast.includes('服务暂不可用（用例注入）'), \u0060提示条应说明取提示词失败的原因：${toast}\u0060);","    assert.ok(!toast.includes('已复制'), \u0060取不到提示词时不能说已复制：${toast}\u0060);","    // 预期 3：不开新一轮","    assert.equal(f.requests('POST', f_TEST_CREATE).length, 0, '取不到提示词也不应发出启动请求');","  } finally {","    removeFault();","  }","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// BUG-20261206-003 回归：任务页「AI 测试」分区点「复制调度提示词」（或提示词页签「重新复制」）后，"},{"k":"add","t":"// 剪贴板里应是 GET /api/test/prompt 返回的完整调度提示词；现状却是文字 undefined、还提示已复制——"},{"k":"add","t":"// 因为复制路径用了返回原始响应信封、不抛错的取数函数却按拆包写法取 prompt。真实页面黑盒："},{"k":"add","t":"// 生产前后端经 lite 链运行；只在浏览器剪贴板与 HTTP 两个环境边界做控制和观测，不读产品源码、"},{"k":"add","t":"// 不替换业务函数。修复后取提示词应走与 AI 开发一致的会抛错通道（接口失败如实提示、不动剪贴板）。"},{"k":"add","t":"// 断言约定：本单新行为的判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import { i_BOARD_ROOT, i_boardData, i_clipboard, i_item, i_openBoard } from '../../lib/lite-board.mjs';"},{"k":"add","t":"import { i_SEL } from '../../lib/req-selectors.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_TEST_DIR = \u0060${i_BOARD_ROOT}/runtime/test\u0060;"},{"k":"add","t":"const f_TEST_LOOP_FILE = \u0060${f_TEST_DIR}/loop.json\u0060;"},{"k":"add","t":"const f_TEST_CREATE = '/api/test/create';"},{"k":"add","t":"const f_TEST_PROMPT = '/api/test/prompt';"},{"k":"add","t":"const f_OLD_CLIPBOARD = '点复制之前剪贴板里的原内容';"},{"k":"add","t":"const f_UNDEFINED = 'undefined';"},{"k":"add","t":""},{"k":"add","t":"// 私有：一条「待测试」条目（开发已上报：in-progress 且有上报时间）。number 越小上报越早。"},{"k":"add","t":"function f_reported(number) {"},{"k":"add","t":"  const reportedAt = \u00602026-12-06T01:0${number}:00.000Z\u0060;"},{"k":"add","t":"  return i_item(number, {"},{"k":"add","t":"    id: \u0060REQ-20261206-${String(880 + number).padStart(3, '0')}\u0060, title: \u0060待测试条目 ${number}\u0060, status: 'in-progress',"},{"k":"add","t":"    agentCompletedAt: reportedAt,"},{"k":"add","t":"    lastReport: { at: reportedAt, coverage: null, framework: 'node:test', summary: '开发自测通过', runId: null },"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：某目录的运行记录文件清单（目录尚不存在时为空数组），用于「不产生运行记录」的独立观测。"},{"k":"add","t":"function f_runFiles(fs, dir) {"},{"k":"add","t":"  const runs = \u0060${dir}/runs\u0060;"},{"k":"add","t":"  if (!fs.exists(runs)) return [];"},{"k":"add","t":"  return fs.listDir(runs).sort();"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：打开任务页签的「AI 测试」分区并等面板就绪（空闲启动区或运行中任一形态），返回页面夹具。"},{"k":"add","t":"async function f_openTestPanel(t, provided) {"},{"k":"add","t":"  const f = await i_openBoard(t, provided);"},{"k":"add","t":"  await f.page.getByRole('button', { name: '任务', exact: true }).click();"},{"k":"add","t":"  await f.page.locator('#batchDrawer [data-bmode=\"test\"]').click();"},{"k":"add","t":"  await expect(f.page.locator('#batchDrawer'), '任务页签的面板应可见').toBeVisible();"},{"k":"add","t":"  await f.page.waitForSelector('#batchDrawer .dev-start, #batchDrawer .batch-status-line, #batchDrawer .notice.warn', { timeout: 10_000 });"},{"k":"add","t":"  return f;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：预置剪贴板原内容并确认基线成立（之后用它区分「拷贝了」和「没动」）。"},{"k":"add","t":"async function f_seedClipboard(f) {"},{"k":"add","t":"  await f.page.evaluate(async (text) => { await navigator.clipboard.writeText(text); }, f_OLD_CLIPBOARD);"},{"k":"add","t":"  assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '操作前剪贴板应是预置的原内容');"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：等读取函数返回真值；等到时返回 true，到时仍未出现返回 false。读取出错或一直未出现都按「还没发生」"},{"k":"add","t":"// 继续等到时限。这里只负责等，真正的判定交给调用方的 node:assert，保证红灯来自断言失败。"},{"k":"add","t":"async function f_waitFor(read, timeout = 3000) {"},{"k":"add","t":"  try {"},{"k":"add","t":"    await expect.poll(async () => Boolean(await read()), { timeout, message: '等待的后续动作到时仍未出现' }).toBe(true);"},{"k":"add","t":"    return true;"},{"k":"add","t":"  } catch {"},{"k":"add","t":"    return false; // 到时仍未出现：由调用方的断言给出结论和诊断"},{"k":"add","t":"  }"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：读提示条当前文字；提示条隐藏或尚未出现时为空串（不抛错，供等待函数反复读取）。"},{"k":"add","t":"async function f_toastText(f) {"},{"k":"add","t":"  const toast = f.page.locator(i_SEL.toast);"},{"k":"add","t":"  if (!(await toast.isVisible())) return '';"},{"k":"add","t":"  return (await toast.textContent()) ?? '';"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：等提示条出现过一次（成功或失败反馈都会弹，出现即复制管线已走完），返回最后一次读到的"},{"k":"add","t":"// 非空文字；到时仍没出现返回空串，由调用方的断言下结论。"},{"k":"add","t":"async function f_anyToast(f) {"},{"k":"add","t":"  let last = '';"},{"k":"add","t":"  await f_waitFor(async () => { last = (await f_toastText(f)) || last; return last.length > 0; });"},{"k":"add","t":"  return last;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：复制成功的共享判定——点按钮后取回一次提示词接口（200），剪贴板改为接口返回的提示词逐字"},{"k":"add","t":"// 相同（不是 undefined），只取一次，提示条为成功文案且不说复制失败。"},{"k":"add","t":"async function f_copiedDispatchPrompt(f, promptBefore, toastPattern) {"},{"k":"add","t":"  assert.ok("},{"k":"add","t":"    await f_waitFor(() => f.requests('GET', f_TEST_PROMPT).length === promptBefore + 1),"},{"k":"add","t":"    \u0060点击后应取回一次调度提示词（当前新增 ${f.requests('GET', f_TEST_PROMPT).length - promptBefore} 次）\u0060,"},{"k":"add","t":"  );"},{"k":"add","t":"  const response = f.requests('GET', f_TEST_PROMPT).at(-1).serverResponse;"},{"k":"add","t":"  assert.equal(response.status, 200, \u0060取调度提示词应成功：${response.status} ${JSON.stringify(response.json)}\u0060);"},{"k":"add","t":"  const expected = response.json?.prompt ?? '';"},{"k":"add","t":"  assert.ok(expected.length > 0, '调度提示词不应为空');"},{"k":"add","t":"  assert.ok("},{"k":"add","t":"    await f_waitFor(async () => (await i_clipboard(f)) !== f_OLD_CLIPBOARD),"},{"k":"add","t":"    '点击后剪贴板应被改写（读到的是预置的原内容）',"},{"k":"add","t":"  );"},{"k":"add","t":"  assert.notEqual(await i_clipboard(f), f_UNDEFINED, '剪贴板不能是文字 undefined');"},{"k":"add","t":"  assert.equal(await i_clipboard(f), expected, '剪贴板内容应与接口返回的调度提示词逐字相同');"},{"k":"add","t":"  assert.equal(f.requests('GET', f_TEST_PROMPT).length, promptBefore + 1, '只取回一次调度提示词');"},{"k":"add","t":"  const toast = await f_anyToast(f);"},{"k":"add","t":"  assert.match(toast, toastPattern, \u0060提示条应说明已复制：${toast}\u0060);"},{"k":"add","t":"  assert.ok(!toast.includes('复制失败'), \u0060成功复制时不应说复制失败：${toast}\u0060);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：打开「AI 测试」分区（非 Git 项目；两条待测试条目），点一次「开始」真实开出一轮，"},{"k":"add","t":"// 再把剪贴板换成预置原内容——供运行中面板的「复制调度提示词 / 重新复制」用例做前置。"},{"k":"add","t":"async function f_openRunningTestRound(t) {"},{"k":"add","t":"  const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));"},{"k":"add","t":"  const before = f.requests('POST', f_TEST_CREATE).length;"},{"k":"add","t":"  await f.page.locator('#testStart').click();"},{"k":"add","t":"  await expect.poll(() => f.requests('POST', f_TEST_CREATE).length, { message: '点「开始」应发出启动请求' }).toBe(before + 1);"},{"k":"add","t":"  const response = f.requests('POST', f_TEST_CREATE).at(-1).serverResponse;"},{"k":"add","t":"  assert.equal(response.status, 200, \u0060第一次点「开始」应开出一轮：${response.status} ${JSON.stringify(response.json)}\u0060);"},{"k":"add","t":"  // 等「开始」自带的提示词写入落定（提示条在写入成功后才弹），再预置原内容，避免互相覆盖"},{"k":"add","t":"  assert.ok("},{"k":"add","t":"    await f_waitFor(async () => ((await f_toastText(f)) || '').includes('已复制')),"},{"k":"add","t":"    '第一次开始成功时应提示已复制提示词',"},{"k":"add","t":"  );"},{"k":"add","t":"  await f_seedClipboard(f);"},{"k":"add","t":"  return f;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-01 还没开轮时，在任务页「AI 测试」分区启动区点「复制调度提示词」。"},{"k":"add","t":" * 输入：【页面】两条待测试条目（非 Git 项目）；预置剪贴板原内容后点「复制调度提示词」。"},{"k":"add","t":" * 预期 1：页面取回一次 GET /api/test/prompt（200），剪贴板内容与接口返回的 prompt 逐字相同，"},{"k":"add","t":" * 不是文字 undefined、不再是原内容；预期 2：提示条为成功文案「已复制调度提示词」；"},{"k":"add","t":" * 预期 3：不开新一轮——不发出启动请求、不写本轮状态、不产生运行记录。"},{"k":"add","t":" * 单号：BUG-20261206-003（EXPECT-01）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-01 测试分区点复制调度提示词后剪贴板是完整提示词', async function testSC01TestCopyPromptPutsPromptIntoClipboard(t) {"},{"k":"add","t":"  const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));"},{"k":"add","t":"  const fs = f.environment.fs;"},{"k":"add","t":"  const promptBefore = f.requests('GET', f_TEST_PROMPT).length;"},{"k":"add","t":"  await f_seedClipboard(f);"},{"k":"add","t":"  // 输入：点启动区的「复制调度提示词」"},{"k":"add","t":"  await f.page.locator('#testCopyPrompt').click();"},{"k":"add","t":"  // 预期 1+2：剪贴板 = 接口返回的调度提示词，提示条说明已复制"},{"k":"add","t":"  await f_copiedDispatchPrompt(f, promptBefore, /已复制调度提示词/);"},{"k":"add","t":"  // 预期 3：不开新一轮"},{"k":"add","t":"  assert.equal(f.requests('POST', f_TEST_CREATE).length, 0, '复制按钮不应发出启动请求');"},{"k":"add","t":"  assert.equal(fs.exists(f_TEST_LOOP_FILE), false, '复制按钮不应写本轮状态文件');"},{"k":"add","t":"  assert.deepEqual(f_runFiles(fs, f_TEST_DIR), [], '复制按钮不应产生运行记录');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-02 一轮已开出（运行中），在「AI 测试」分区提示词页签点「重新复制」。"},{"k":"add","t":" * 输入：【页面】同 SC-01 但已点「开始」开出一轮；预置剪贴板原内容，切到「提示词」页签点「重新复制」。"},{"k":"add","t":" * 预期 1：取回一次 GET /api/test/prompt（200），剪贴板与返回逐字相同、不是 undefined；"},{"k":"add","t":" * 预期 2：提示条为成功文案「已复制提示词」；预期 3：不开第二轮——启动请求仍只有开轮那一次、"},{"k":"add","t":" * 不产生新的运行记录。"},{"k":"add","t":" * 单号：BUG-20261206-003（EXPECT-01）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-02 测试分区点重新复制后剪贴板是完整提示词', async function testSC02TestRecopyPutsPromptIntoClipboard(t) {"},{"k":"add","t":"  const f = await f_openRunningTestRound(t);"},{"k":"add","t":"  const fs = f.environment.fs;"},{"k":"add","t":"  const runsBefore = f_runFiles(fs, f_TEST_DIR);"},{"k":"add","t":"  await f.page.locator('#batchDrawer .task-pane-tab[data-task-scope=\"test\"][data-task-pane=\"prompt\"]').click();"},{"k":"add","t":"  const recopy = f.page.locator('#testRecopy');"},{"k":"add","t":"  await expect(recopy, '提示词页签应有「重新复制」按钮').toBeVisible();"},{"k":"add","t":"  const promptBefore = f.requests('GET', f_TEST_PROMPT).length;"},{"k":"add","t":"  // 输入：点「重新复制」"},{"k":"add","t":"  await recopy.click();"},{"k":"add","t":"  // 预期 1+2：剪贴板 = 接口返回的调度提示词，提示条说明已复制"},{"k":"add","t":"  await f_copiedDispatchPrompt(f, promptBefore, /已复制提示词/);"},{"k":"add","t":"  // 预期 3：不开第二轮"},{"k":"add","t":"  assert.equal(f.requests('POST', f_TEST_CREATE).length, 1, '重新复制不应再发启动请求（仍只有开轮那一次）');"},{"k":"add","t":"  assert.deepEqual(f_runFiles(fs, f_TEST_DIR), runsBefore, '重新复制不应产生运行记录');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-03 取不到调度提示词（提示词接口 503）时，在启动区点「复制调度提示词」。"},{"k":"add","t":" * 输入：【页面】同 SC-01；给 GET /api/test/prompt 注入 503（服务暂不可用（用例注入）），"},{"k":"add","t":" * 预置剪贴板原内容后点「复制调度提示词」。"},{"k":"add","t":" * 预期 1：剪贴板保留预置原内容——取不到提示词就不写剪贴板，更不能写成 undefined；"},{"k":"add","t":" * 预期 2：提示条说明失败原因（服务端 error 文案），不含「已复制」字样；"},{"k":"add","t":" * 预期 3：不开新一轮——不发出启动请求。"},{"k":"add","t":" * 单号：BUG-20261206-003（EXPECT-02）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-03 测试分区取不到提示词时如实提示失败不说已复制', async function testSC03TestPromptFetchFailureReportsFailure(t) {"},{"k":"add","t":"  const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));"},{"k":"add","t":"  await f_seedClipboard(f);"},{"k":"add","t":"  const removeFault = f.environment.http.injectFault({ method: 'GET', path: f_TEST_PROMPT, status: 503, body: { error: '服务暂不可用（用例注入）' } });"},{"k":"add","t":"  try {"},{"k":"add","t":"    // 输入：接口不可用时点「复制调度提示词」。传输层注入的请求不进服务端账本，失败是否如实反馈"},{"k":"add","t":"    // 用提示条文字与剪贴板独立判定（503 的服务端 error 文案会随失败分支出现在提示条里）。"},{"k":"add","t":"    await f.page.locator('#testCopyPrompt').click();"},{"k":"add","t":"    // 等提示条出现（成功或失败都会弹；出现即复制管线已走完），再核对剪贴板与提示文字"},{"k":"add","t":"    const toast = await f_anyToast(f);"},{"k":"add","t":"    assert.ok(toast.length > 0, '点击后应出现一条反馈提示');"},{"k":"add","t":"    // 预期 1：剪贴板保留原内容（当前缺陷会把文字 undefined 写进去）"},{"k":"add","t":"    assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '取不到提示词时剪贴板原内容应保留');"},{"k":"add","t":"    // 预期 2：提示条说明失败原因，不能说已复制"},{"k":"add","t":"    assert.ok(toast.includes('服务暂不可用（用例注入）'), \u0060提示条应说明取提示词失败的原因：${toast}\u0060);"},{"k":"add","t":"    assert.ok(!toast.includes('已复制'), \u0060取不到提示词时不能说已复制：${toast}\u0060);"},{"k":"add","t":"    // 预期 3：不开新一轮"},{"k":"add","t":"    assert.equal(f.requests('POST', f_TEST_CREATE).length, 0, '取不到提示词也不应发出启动请求');"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    removeFault();"},{"k":"add","t":"  }"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"1217c97","subject":"fix: AI 测试分区点「复制调度提示词」后剪贴板里是文字 undefined，却提示已复制 BUG-20261206-003","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261206-003/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261206-003/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":3,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
