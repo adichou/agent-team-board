@@ -629,6 +629,8 @@ function f_createTaskInteractionActions(components) {
   // 队列已空等其他原因不走拷贝，保持只提示原因的现状。
   // 私有：启动被拒后取本轮调度提示词——与「复制调度提示词」按钮同一接口（不新建任务）。
   // 都走会抛错的 i_fetchApi：非 2xx 抛出，交由「提示词获取失败」分支承接。
+  // BUG-20261206-003 起「复制调度提示词 / 重新复制」按钮也经 f_rejectedTestPrompt 取提示词
+  // （AI 测试分区复制路径不再走原始响应薄壳 fetchTestPrompt，见 copyTestPrompt 注释）。
   const f_rejectedDevelopPrompt = () => f_fetchDevelopPrompt(components);
   const f_rejectedTestPrompt = () => i_fetchApi('/api/test/prompt', {}, state.project);
 
@@ -856,9 +858,14 @@ function f_createTaskInteractionActions(components) {
   }
 
   // REQ-20260908-024：只复制 AI 测试调度提示词（不开一轮；本轮进行中要在新会话继续时用它）。
+  // BUG-20261206-003：取提示词改走会抛错、直接返回载荷的 f_rejectedTestPrompt（同一接口
+  // /api/test/prompt，与「开始」被拒后的拷贝同通道，对齐 AI 开发分区 copyBatchPrompt）——
+  // 原来走原始响应薄壳 fetchTestPrompt（返回 { status, body, … } 信封、不抛错）却按拆包
+  // 写法取 res.prompt，恒为 undefined：剪贴板被写成文字「undefined」还提示已复制。改后
+  // 接口失败由 catch 如实提示原因，不写剪贴板、不说已复制。
   async function copyTestPrompt(okMsg) {
     try {
-      const res = await window.ATBActions.tasks.fetchTestPrompt({ state });
+      const res = await f_rejectedTestPrompt();
       const copied = await copyDispatchText(res.prompt);
       if (copied) toast(`✓ ${okMsg}`);
       else toast('复制失败：请手动选中提示词文本复制', true);
