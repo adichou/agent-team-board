@@ -663,22 +663,39 @@ function f_parseBranchCoverage(text) {
 }
 
 // 私有：解析首轮全量输出里每条用例的执行耗时（ok / not ok 行 + 随后 YAML 面的 duration_ms）。
-// 失败用例同样是「用例」，带 duration_ms 时照常统计（REQ-20261203-003 SPEC-06，SC-DU-05）。
+// 失败用例同样是「用例」，带 duration_ms 时照常统计（REQ-20261203-003 SPEC-06，SC-DU-05）；
+// 嵌套在套件里的用例行带缩进（node --test 对子测试逐级缩进输出），同样是「每条用例」，
+// 照常统计（REQ-20261203-003 SPEC-06，SC-23）。
 // 返回 [{ name, durationMs }]；没有 duration_ms 的用例不进列表。
 function f_parseCaseDurations(text) {
   const lines = String(text || '').split('\n');
   const out = [];
+  const f_caseLine = /^([ ]*)(?:not )?ok\s+\d+\s+-\s+(.+)$/;
   for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/^(?:not )?ok\s+\d+\s+-\s+(.+)$/);
+    const m = lines[i].match(f_caseLine);
     if (!m) continue;
-    const name = f_stripQuotes(m[1].trim());
-    for (let j = i + 1; j < Math.min(lines.length, i + 20); j++) {
-      if (/^(ok|not ok|#)\b/.test(lines[j]) || lines[j].trim() === '...') break;
-      const dm = lines[j].match(/^\s+duration_ms:\s*([0-9]+(?:\.[0-9]+)?)\s*$/);
-      if (dm) {
-        out.push({ name, durationMs: Number(dm[1]) });
-        break;
+    const pad = m[1];
+    const name = f_stripQuotes(m[2].trim());
+    // 用例的 YAML 面与用例行同缩进（块内各行再多两格空格）；据此精确对位，跨过更深缩进的
+    // 子用例块后仍能对上自己的 duration_ms，遇到同层或更浅的下一用例行即停。
+    const yamlBegin = new RegExp(`^${pad}  ---\\s*$`);
+    const yamlDone = new RegExp(`^${pad}  \\.\\.\\.\\s*$`);
+    const durAt = new RegExp(`^${pad}  duration_ms:\\s*([0-9]+(?:\\.[0-9]+)?)\\s*$`);
+    let inYaml = false;
+    for (let j = i + 1; j < lines.length; j++) {
+      const line = lines[j];
+      if (yamlBegin.test(line)) { inYaml = true; continue; }
+      if (yamlDone.test(line)) break;
+      if (inYaml) {
+        const dm = line.match(durAt);
+        if (dm) {
+          out.push({ name, durationMs: Number(dm[1]) });
+          break;
+        }
+        continue;
       }
+      const next = line.match(f_caseLine);
+      if (next && next[1].length <= pad.length) break;
     }
   }
   return out;
