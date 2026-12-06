@@ -32,13 +32,24 @@
 1. **定时测试子进程按独立进程组启动**：`f_executeRun` 的 `npm test` 与 `f_runNodeTest` 的重跑 `node --test` 在 spawn 时加 `detached: process.platform !== 'win32'`（与 `f_spawnTestRun` 同口径），让每轮运行的进程树自成一个进程组。生产代码继续经 `liteChildProcess` 门面 spawn（未 mock 时透传原生），不绕开门面。
 2. **终止与关停按进程组整组结束**：
    - `i_abortCronRun` 与确认测试的 `killGroup` 同构：优先 `process.kill(-child.pid, 'SIGKILL')`（非 win32），失败（ESRCH 等竞态）回退 `child.kill('SIGKILL')`；Windows 直接 `child.kill('SIGKILL')`。
-   - 服务关停：cron-tasks 模块新增一个内部（`i_` 前缀、仅同包协作口径）查询 / 终止入口，或在 `f_executeRun` 启动时把子进程经回调登记进 server 的关停清单（沿用 `onSpawn` 模式）——两种接线取其一，以改动小、不引入跨模块状态为准；`f_shutdownServer` 在处理 `confirmTaskChildren` 的同一循环里覆盖定时测试子进程。
+   - 服务关停：cron-tasks 模块新增一个内部（`i_` 前缀、仅同包协作口径）查询 / 终止入口，或在 `f_executeRun` 启动时把子进程经回调登记进 server 的关停清单（沿用 `onSpawn` 模式）——两种接线取其一，以改动小、不引入跨模块状态为准；`f_shutdownServer` 在处理 `confirmTaskChildren` 的同一循环里覆盖定时测试子进程。**实施采用前者**：cron-tasks 导出 `i_killActiveCronChildren`，`f_shutdownServer` 在关停序列里调用（server.mjs 关停注释标注 BUG-20261204-006）。
    - 迟到回调抑制保持现状：`handle.aborted` 已让终止后的异步收尾不改写账本（约 L1088 / L1210 / L774 的现有分支），整组终止后孙进程的间接退出不会产生新的账本写入路径。
 3. **重跑加超时**：`f_runNodeTest` 增加时限 `f_RERUN_TIMEOUT_MS = 10 * 60_000`（10 分钟，与 `scripts/lib/case-coverage.mjs` 的 `DEFAULT_TIMEOUT_MS` 同值——两者都是「整个测试文件一次运行」的上限，语义对齐）。**计时起点是「该次重跑子进程实际启动时刻」**：时限定时器与 `spawn` 同步注册，即每次重跑从自己启动起算 10 分钟——这符合 README EXPECT-03「单个文件的重跑超过时限后被视为未取得结果」的口径（时限属于单次重跑本身），不从任务触发时刻起算（run-20261204-214026-5831 续跑分析核实该口径并据此修订了 SC-BUG6-06 的用例时钟基准，见 test-cases.md「用例修订」）。到时按 `f_spawnTestRun` 的既有写法整组终止并把该轮按 `null` 处理：`f_rerunFailures` 现有逻辑对 `null` 结果已经走「`missingResults` → 摘要记『第 N 轮重跑未取得结果：相关用例按仍失败处理』→ 用例保留首轮错误进入下一轮」的完整路径（约 L786-L792），不需要新的落账口径。定时器用裸 `setTimeout` 标识（本文件的 litenvi 环境边界约定：定时器一律裸标识，测试经 register 钩子注入 lite-timer 遮蔽），到时或提前结束时清理定时器，避免悬挂。
 
 **开源选型（REQ-20260909-015）**：不引入新库。进程组启动与整组终止是 Node `child_process` 内置能力（`detached` / `process.kill(-pid)`），仓库内 `f_spawnTestRun` 已有成熟用法；无可复用的成熟 npm 库能比内置能力更简单地解决，自研（沿用既有模式）成本最低。本单不创建 licenses.md（未使用新开源库）。
 
 **litenvi 能力缺口（GAP）记录**：内置进程门面不模拟进程组语义——`lite-child_process` 的信号投递按 pid 精确匹配（负号 pid 不支持，`kill` 命令对 pid ≤ 0 直接回 usage 错误），因此「孙进程被整组结束」无法在内存世界黑盒断言。本单用例改断言可观测的等价事实：spawn 调用账本里的 `detached` 选项（`t_calls` 公开测试接口）+ 直接子进程被 SIGKILL 结束；孙进程级的最终效果只能在真实 OS 验证，已在 README 验收条件标注「开发完成后按复现步骤真机核验一次」。若后续要让该行为也能内存世界验证，需向 litenvi-node 提「进程门面支持 detached 进程组与负号 pid 投递」的需求（本节即需求草案素材），由人工决定是否提出；等待期间本单用现有断言口径推进。
+
+## 实施记录（续跑 run-20261206-822）
+
+主体修复（独立进程组、终止 / 关停整组结束、重跑超时）已随前轮收口合入 dev（提交 20c2891f，test 8025f064）。本轮续跑补上 AI 测试补充用例暴露的一处残留缺口（SC-BUG6-QA06 红灯）：
+
+- **问题**：`i_killActiveCronChildren`（关停入口）只整组杀子进程，没有像 `i_abortCronRun` 那样给句柄置 `aborted`。重跑阶段关停时，挂住的重跑进程被杀、`close` 迟到回调返回部分结果，`f_rerunFailures` 把它当「未取得结果」接着起第二轮重跑——新起的进程落在服务正在退出的窗口里，之后无人结束，正是本单要消除的遗留形态。
+- **修复**：`i_killActiveCronChildren` 遍历时先置 `handle.aborted = true` 再整组终止（与人工终止同构）。被杀子进程的 `close` 迟到回调在 `f_rerunFailures`（`if (handle.aborted) return null`）与 `f_executeRun`（两处 aborted 早退）短路——不再起新一轮重跑、不改写账本、不自动提 Bug；关停后账本遗留 `running` 的处理沿 README EXPECT-02 既定边界（人工终止清账）。单线程模型下信号处理器只在 await 挂起点插入，`handle.child` 在 spawn 后同步赋值，不存在「置了 aborted 又起新 spawn」的窗口。
+- **验证**：SC-BUG6-QA06 修复前在「关停后不得再启动新的重跑」断言红（2 !== 1），修复后转绿；本单 5 个测试文件 10 条用例全绿；相邻回归（cron-run-trigger / cron-run-failure / cron-run-now / cron-coverage-duration、verify-async、service-lifecycle、cron-stage-marker / cron-stage-run / cron-duration-whole-round / cron-duration-qa-branches）实跑通过；全仓 `npm run lint` 0 错 0 警。
+- **既有失败（非本单引入，不在本单修）**：`cron-duration-qa-branches-bug-20261204-007.test.mjs` SC-QA-03 与 `cron-stage-run-req-20261204-001.test.mjs` SC-02 在 dev 基线（主仓无本单改动）同样失败——前者属队列中 BUG-20261204-007 的用例（该单 planned 待开发），后者属 REQ-20261204-001（in-progress 待人工验收，SC-02 复跑可过、属时序抖动）。两者都有在途归属条目，不另登记新 Bug。
+
+
 
 ## 风险与边界
 

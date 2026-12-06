@@ -112,7 +112,7 @@ node --test scripts/tests/ui/tasks/cron-rerun-paths-bug-20261204-006.test.mjs
 node --test scripts/tests/bin/tasks/cron-shutdown-paths-bug-20261204-006.test.mjs
 ```
 
-2026-12-06 在条目工作区实跑：7 条里 6 绿 1 红；`npx eslint <两个文件> --max-warnings 0` 0 错误 0 警告。红灯是 SC-BUG6-QA06，断言失败原因是找到了问题，不是用例写错。
+2026-12-06 在条目工作区实跑：7 条里 6 绿 1 红；`npx eslint <两个文件> --max-warnings 0` 0 错误 0 警告。红灯是 SC-BUG6-QA06，断言失败原因是找到了问题，不是用例写错。开发续跑（run-20261206-822）按该红灯修复实现后，7 条全部实跑转绿（run-20261206-822 验证记录，见 QA06 说明末尾）。
 
 ### EXPECT-01 人工终止时整组结束（补充）
 
@@ -147,6 +147,8 @@ node --test scripts/tests/bin/tasks/cron-shutdown-paths-bug-20261204-006.test.mj
 原有 SC-BUG6-03 只在「全量测试运行中」关停。本例让首轮失败、进入重跑且重跑挂住，再向服务发 SIGTERM：挂住的重跑进程应被结束，服务退出、端口释放，并且关停后不得再启动新的重跑。
 
 **实跑红灯（找到的问题）**：关停后挂住的第一轮重跑确实被结束了，但紧接着又启动了第二轮重跑（断言「关停后不得再启动新的重跑」失败，实际启动 2 次、预期 1 次）。原因在实现里：服务关停只是把重跑进程结束掉，没有像人工终止那样给这一轮打上「已终止」标记，重跑进程退出后被当成「本轮未取得结果」，按既有口径接着起下一轮。放在真实系统上，这个新起的过程会落在服务正在退出的窗口里，之后没有人再结束它——正是本单要消除的「遗留测试进程」形态（服务退出时它已是独立进程组）。需要开发确认并修复，本例不改。
+
+**开发修复确认（run-20261206-822）**：根因与上面判断一致——关停入口 `i_killActiveCronChildren` 只杀子进程、没置终止标记。修复为关停时先给句柄置 `aborted` 再整组终止（与人工终止同构），被杀子进程的迟到回调按标记短路：不再起第二轮、不改写账本、不自动提 Bug。修复后本例实跑转绿（含两连跑稳定），实现与归因细节见 design.md「实施记录（续跑 run-20261206-822）」。
 
 ```code-ref-js
 {"path":"scripts/tests/bin/tasks/cron-shutdown-paths-bug-20261204-006.test.mjs","method":"testShutdownDuringRerunEndsRerunProcess"}
