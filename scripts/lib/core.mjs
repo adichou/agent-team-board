@@ -1188,6 +1188,16 @@ export function i_returnReportedItemToPlanned(dataDir, id, { by = 'system', note
   return st;
 }
 
+// 私有：任务面板强制收尾时把条目送回已计划（REQ-20261206-001，经注册交给 batch 调用）。
+// 已上报的条目走 i_returnReportedItemToPlanned（同时清除上报标记），其余走 i_resumeItemToPlanned；
+// 两条都是现成的系统专用通路：清空认领者、删除认领锁、history 留痕，不改 Agent 可用的流转表。
+function f_forceCloseoutItemToPlanned(dataDir, id, { by, note = '' } = {}) {
+  const st = i_readStatus(i_resolveItemDir(dataDir, id).dir);
+  return st.agentCompletedAt
+    ? i_returnReportedItemToPlanned(dataDir, id, { by, note })
+    : i_resumeItemToPlanned(dataDir, id, { by, note });
+}
+
 // REQ-20261125-005 交回分析专用通路：开发中 → 已接受。开发子代理怀疑已确认的用例本身
 // 写错时退回本单重新分析——系统自动：停放工作区（调用方在 worktree 层完成）、释放认领锁
 // 与实施占用、条目退回「已接受」、完善状态置「未完善」重新排进分析队列。与
@@ -1498,7 +1508,9 @@ export function i_sortBoardItems(items, sortKey) {
 
 // REQ-20261125-005：向 batch 注册交回分析的状态流转（returned 回执在 finishRun 内调用）。
 // batch 不能静态反向导入 core（会构成依赖循环），经此注册注入；core 被全部入口装载，恒生效。
-import { i_registerItemDocTemplateJudge, i_registerReturnedItemTransition } from './batch.mjs';
+import { i_registerForceCloseoutTransition, i_registerItemDocTemplateJudge, i_registerReturnedItemTransition } from './batch.mjs';
 i_registerReturnedItemTransition(i_returnItemToAnalysis);
+// REQ-20261206-001：强制收尾的条目回已计划流转同款注册。
+i_registerForceCloseoutTransition(f_forceCloseoutItemToPlanned);
 // BUG-20261201-007：登记模板的文字在本模块生成，同款注册给 batch 做受阻回执核对。
 i_registerItemDocTemplateJudge(f_isItemDocTemplate);

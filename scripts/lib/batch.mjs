@@ -47,6 +47,13 @@ export function i_registerReturnedItemTransition(fn) {
 
 // BUG-20261201-007：条目文档是否仍是登记模板的判定（登记模板的文字在 core 里生成）——同上经注册注入。
 let f_itemDocTemplateJudgeFn = null;
+// REQ-20261206-001：强制收尾把条目送回已计划（已上报与未上报走 core 的两条系统专用通路，选择在 core 里做）。
+// 与上面同款经注册注入，避免依赖循环；core 装载时注册（见 core.mjs 底部），运行期恒可用。
+let f_forceCloseoutToPlannedFn = null;
+export function i_registerForceCloseoutTransition(fn) {
+  f_forceCloseoutToPlannedFn = fn;
+}
+
 export function i_registerItemDocTemplateJudge(fn) {
   f_itemDocTemplateJudgeFn = fn;
 }
@@ -400,6 +407,46 @@ export function i_releaseReservation(dataDir, runId, { reason = '' } = {}) {
   f_releaseImplLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return { ok: true, runId, itemId: run.itemId };
 }
+// 内部：包内协作——人工在任务面板强制收尾一条在途运行（REQ-20261206-001）。
+// 只在确认对应子代理会话已经结束后使用。未认领的运行等同 i_releaseReservation；已认领的运行先让
+// 条目回已计划（清空认领者、删除认领锁、已上报的清除上报标记），再按失败回执收尾（停放工作区，
+// 已写入的改动保留、不合回）。两种情况都删除这条运行自己的实施锁——只认 runId 相同、或没有
+// runId 且 owner 相同的锁；同一个主会话派发的多次运行 owner 相同，不能按 owner 一概删除。
+// 运行记录写 manualCloseout（操作人、时间、原因、来源 task-panel）。返回收尾后的运行记录。
+export async function i_forceCloseoutRun(dataDir, runId, { reason = '', by = null } = {}) {
+  const run = f_getRun(dataDir, runId);
+  if (f_FINAL_RUN_PHASES.has(run.phase) || run.phase === 'interrupted') {
+    throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}），无需重复收尾`);
+  }
+  const text = String(reason ?? '').trim();
+  if (!text) throw new i_AtbError('强制收尾必须填写原因');
+  if ([...text].length > f_REASON_MAX_CHARS) {
+    throw new i_AtbError(`原因超过 ${f_REASON_MAX_CHARS} 字：请缩短后重试`);
+  }
+  const actor = by || i_actor();
+  const claimed = f_runClaimedItem(dataDir, run);
+  if (claimed) {
+    // 条目先回已计划：这一步被拒（待人工决策未答、分析确认未作答）时尚未写任何数据，直接报错；
+    // 而后面的收尾万一失败，重新强制收尾会按「未认领」路径释放预留，不会卡死。
+    if (!f_forceCloseoutToPlannedFn) throw new i_AtbError('强制收尾的状态流转未装配（core 未装载）');
+    f_forceCloseoutToPlannedFn(dataDir, run.itemId, { by: actor, note: `任务面板人工强制收尾（运行 ${runId}）：${text}` });
+    await i_finishRun(dataDir, runId, { result: 'failed', reason: text, safeToContinue: false });
+  } else {
+    i_releaseReservation(dataDir, runId, { reason: text });
+  }
+  f_releaseImplLockIf(dataDir, (l) => l.runId === runId || (l.runId == null && l.owner === run.owner));
+  const closed = f_getRun(dataDir, runId);
+  closed.manualCloseout = { by: actor, at: f_nowIso(), reason: text, source: 'task-panel' };
+  f_saveRun(dataDir, closed);
+  return { ok: true, run: closed };
+}
+
+// 私有：这条运行是否已认领条目（判定与 i_releaseReservation 一致：条目不是 accepted 且 owner 等于运行的 owner）。
+function f_runClaimedItem(dataDir, run) {
+  const st = i_readStatus(i_resolveItemDir(dataDir, run.itemId).dir);
+  return st.status !== 'accepted' && st.owner === run.owner;
+}
+
 export function i_cancelBlockedRunsWithItemDone(dataDir, itemId, { by = null, note = '随条目完成关闭' } = {}) {
   const dir = f_runsDir(dataDir);
   if (!fs.existsSync(dir)) return { cancelled: [] };
@@ -1037,7 +1084,10 @@ export function i_checkLoop(dataDir) {
   let notice = '';
   if (current) {
     nextAction = 'needs_attention';
-    notice = `当前执行未收尾（${current.runId} ${current.itemId} owner ${current.owner}），执行状态待核对`;
+    // REQ-20261206-001：提示保留原文，后面带上这条运行的两条命令行收尾写法（另可在任务面板「强制收尾」）
+    notice = `当前执行未收尾（${current.runId} ${current.itemId} owner ${current.owner}），执行状态待核对`
+      + `；可在任务面板「强制收尾」，或命令行收尾：未认领时 atb run release ${current.runId}；`
+      + `已认领时 atb run receipt ${current.runId} --result failed --reason "原因"`;
   } else if (loop.aborted) {
     nextAction = 'stop';
     notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
@@ -1098,6 +1148,8 @@ export function i_listLoopRuns(dataDir, { offset = 0, limit = 20 } = {}) {
       : null,
     reason: r.reason || null,
     reportRef: r.reportRef || null,
+    // REQ-20261206-001：人工强制收尾的留痕（操作人 / 时间 / 原因 / 来源），面板记录行据此标注
+    ...(r.manualCloseout ? { manualCloseout: r.manualCloseout } : {}),
     ...(r.worktree ? { worktree: {
       ...r.worktree,
       state: r.worktree.state === 'cleanup-pending' && !i_readWorktree(dataDir, r.itemId)

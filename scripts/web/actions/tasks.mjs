@@ -153,6 +153,13 @@ async function f_abortBatchFlow(components) {
   return i_fetchApi('/api/batch/abort', { method: 'POST', body: {} }, state.project);
 }
 
+// REQ-20261206-001 强制收尾在途运行（人工，二次确认 + 必填原因归 View）：POST 收尾接口，
+// 成功返回 { ok, runId, itemId, phase, worktree? }；失败抛错由确认框就地显示、保留已填原因可重试。
+async function f_forceCloseoutFlow(components, runId, reason) {
+  const { state } = components;
+  return i_fetchApi('/api/batch/run/force-closeout', { method: 'POST', body: { runId, reason } }, state.project);
+}
+
 // 批量完善当前轮收敛：并行拉当前轮与候选清单，拼装 data（current + candidates）收敛进
 // state.refine；签名（批次 / 计数 / 下一动作 / 统计 / 记录数 / 活跃轮 / 候选行 / 记录行）
 // 变化才驱动渲染回调。
@@ -932,7 +939,7 @@ function f_createTaskInteractionActions(components) {
     try { if (state.reqFilter === 'accepted') await createRefineBatchAndCopy({ fromLane: true }); else await createBatchAndCopy({ fromLane: true }); }
     finally { state.laneQuick.pending = false; setQuickEntryBusy(false); syncAcceptance(); }
   }
-  return { copyPromptAndOpenSession, laneQuickCreate, retryRunFromRecord, createRefineBatchAndCopy, createBatchAndCopy, copyBatchPrompt, toggleRefinePause, toggleBatchPause, abortRefineTask, abortDevTask, abortSummaryTask, abortTranslateTask, createTestAndCopy, createTestForItemAndCopy, copyTestPrompt, abortTestTask, refreshGlobal };
+  return { copyPromptAndOpenSession, laneQuickCreate, retryRunFromRecord, createRefineBatchAndCopy, createBatchAndCopy, copyBatchPrompt, toggleRefinePause, toggleBatchPause, abortRefineTask, abortDevTask, forceCloseoutFlow: f_forceCloseoutFlow, abortSummaryTask, abortTranslateTask, createTestAndCopy, createTestForItemAndCopy, copyTestPrompt, abortTestTask, refreshGlobal };
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。

@@ -23,7 +23,7 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_parkWorktreeForReturnToAccepted, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
-import { i_candidateItems, i_checkLoop, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
+import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
@@ -2966,6 +2966,23 @@ async function f_handleApi(req, res, u, pathname) {
   }
 
   // REQ-20260908-020 沿革 → REQ-20261201-012：终止本轮 AI 开发 loop（人工，二次确认后调用）
+  // REQ-20261206-001：任务面板人工强制收尾在途运行（二次确认 + 必填原因后调用）。收尾逻辑在
+  // batch.i_forceCloseoutRun；这里只解析参数，参数不合法时抛 400、不改任何数据。
+  if (req.method === 'POST' && pathname === '/api/batch/run/force-closeout') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const runId = String(body.runId ?? '').trim();
+    if (!runId) throw new i_AtbError('缺少 runId：请指明要强制收尾的运行');
+    const r = await i_forceCloseoutRun(dataDir, runId, { reason: body.reason });
+    return f_sendJson(res, 200, {
+      ok: true,
+      runId,
+      itemId: r.run.itemId,
+      phase: r.run.phase,
+      ...(r.run.worktree ? { worktree: r.run.worktree } : {}),
+    });
+  }
+
   if (req.method === 'POST' && pathname === '/api/batch/abort') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const r = i_loopAbort(dataDir);

@@ -14,6 +14,17 @@ const EN = {
   "AI 分析 loop": "AI analysis loop",
   "复制调度提示词": "Copy dispatch prompt",
   "终止本轮": "End this round",
+  // REQ-20261206-001 在途运行人工强制收尾：面板入口按钮、确认框（标题 / 后果说明 / 原因标签 / 按钮）、
+  // 入口悬停说明（带条目 / 运行 / 占用者、字数、成功提示的拼接句见 EN_DYNAMIC）
+  "强制收尾": "Force close out",
+  "强制收尾这条执行？": "Force close out this run?",
+  "收尾后会释放实施锁，条目回到已计划队列，可以被重新领取。": "After close-out the implementation lock is released and the item returns to the planned queue, ready to be claimed again.",
+  "仅在确认执行子代理的会话已经结束（会话被关掉、不再响应）时使用；子代理还在运行时收尾，两个执行会撞在一起。": "Use this only after confirming the subagent session has ended (closed or no longer responding); closing out while it still runs makes two runs collide.",
+  "该条目的工作区会停放，已写入的改动保留。": "The item's worktree will be parked; changes already written are kept.",
+  "原因（必填）": "Reason (required)",
+  "确认强制收尾": "Force close out",
+  "收尾中…": "Closing out…",
+  "子代理会话已意外中断、不再交回执时使用：释放实施锁，条目回到已计划，可重新领取": "Use when the subagent session has unexpectedly ended and will never submit a receipt: releases the implementation lock and returns the item to planned so it can be claimed again",
   "开始": "Start",
   "复制调度提示词并开始一轮（子代理模型跟随主调度会话）": "Copy the dispatch prompt and start a round (subagent model follows the dispatcher session)",
   "停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止": "Stop dispatching further items; this round's records are kept; stop in-flight subagents in their own sessions",
@@ -2168,6 +2179,11 @@ const EN_DYNAMIC = {
   '✓ 已按条目发起 AI 测试、提示词已复制，请在当前项目的 Agent 会话粘贴发送（本轮只领取并测试 ◇；该条收尾后本轮自动结束）': '✓ AI testing started for this item and prompt copied; paste it into an Agent session of the current project (this round claims and tests $1 only; the round ends automatically once the item is finished)',
   '条目 ◇ 现在不能发起 AI 测试（◇）': 'AI testing cannot be started for item $1 right now ($2)',
   // BUG-20261129-008：重新复验确认框里带提交号的两行
+  // REQ-20261206-001 强制收尾：确认框的身份行、字数、成功提示，与运行记录的人工收尾标注
+  '条目：◇ · 运行：◇ · 占用者：◇': 'Item: $1 · Run: $2 · Owner: $3',
+  '已填 ◇/◇ 字': '$1/$2 characters',
+  '已收尾 ◇，实施锁已释放': 'Closed out $1; the implementation lock has been released',
+  '人工强制收尾 · ◇ · ◇': 'Manually closed out · $1 · $2',
   '原合回提交：◇': 'Merged commit: $1',
   '本次验证的提交：◇': 'Commit to verify: $1',
   // BUG-20261204-004：解除清理记录后卡片标注 / 提示条原因里的动态拼接句（解除原因原样透传）

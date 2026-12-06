@@ -671,6 +671,135 @@ function f_uiReleaseCleanupConfirm({ id, mergedTip } = {}) {
   });
 }
 
+/* ---------- 强制收尾在途运行（REQ-20261206-001，人工专属操作） ---------- */
+
+// 私有：面板「强制收尾」的入口流程——打开带必填原因的确认框，成功后提示并刷新面板。
+async function f_forceCloseoutFromPanel() {
+  const current = state.batchData?.current;
+  if (!current) return;
+  const r = await f_uiForceCloseoutConfirm({ current });
+  if (!r) return;
+  f_toast(`已收尾 ${r.runId}，实施锁已释放`);
+  state.batchSig = '';
+  await f_applicationActions().app.refreshBatch();
+}
+
+// 强制收尾确认框：写明条目编号、运行编号、占用者与收尾后果，原因必填（最多 200 字，空白时
+// 「确认强制收尾」不可用）；请求失败时确认框与已填原因保留、框内显示失败原因，可直接重试；
+// 请求进行中按钮显示「收尾中…」并禁用，防重复提交。取消 / Esc / 点击遮罩不发请求。
+// 返回收尾结果；取消返回 false。
+function f_uiForceCloseoutConfirm({ current }) {
+  return new Promise((resolve) => {
+    if (confirmActive) confirmActive(false); // 同屏至多一个确认框
+    const f_MAX = 200; // 原因字数上限（与服务端一致）
+    let busy = false; // 请求进行中：取消与确认置灰、Esc / 遮罩不关闭（等待服务返回）
+    const close = (result) => {
+      window.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      confirmActive = null;
+      resolve(result);
+    };
+    const onKey = (e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); close(false); } };
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-wrap confirm-wrap';
+    const box = document.createElement('div');
+    box.className = 'modal confirm-box';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-labelledby', 'forceCloseoutTitle');
+    const head = document.createElement('div');
+    head.className = 'confirm-title';
+    head.id = 'forceCloseoutTitle';
+    head.textContent = '强制收尾这条执行？';
+    box.appendChild(head);
+    const lines = [
+      `条目：${current.itemId} · 运行：${current.runId} · 占用者：${current.owner || '—'}`,
+      '收尾后会释放实施锁，条目回到已计划队列，可以被重新领取。',
+      '仅在确认执行子代理的会话已经结束（会话被关掉、不再响应）时使用；子代理还在运行时收尾，两个执行会撞在一起。',
+    ];
+    // 已认领的运行多一句工作区说明；服务端的「已认领」口径是条目不是已接受且占用者与运行一致
+    if (current.phase !== 'reserved') lines.push('该条目的工作区会停放，已写入的改动保留。');
+    for (const line of lines) {
+      const body = document.createElement('div');
+      body.className = 'confirm-message';
+      body.textContent = line;
+      box.appendChild(body);
+    }
+    // 说明行用与其他行同款的文本节点（页面按整个文本节点处理文案）；输入框靠 id 与读屏名称关联
+    const label = document.createElement('div');
+    label.className = 'confirm-message';
+    label.textContent = '原因（必填）';
+    box.appendChild(label);
+    const reasonInput = document.createElement('textarea');
+    reasonInput.className = 'release-reason';
+    reasonInput.id = 'forceCloseoutReason';
+    reasonInput.setAttribute('aria-label', '原因（必填）');
+    reasonInput.placeholder = '原因（必填）';
+    reasonInput.maxLength = f_MAX; // 超过 200 字不允许输入，服务端同样拒绝
+    reasonInput.rows = 3;
+    box.appendChild(reasonInput);
+    const counter = document.createElement('div');
+    counter.className = 'muted small';
+    counter.id = 'forceCloseoutCount';
+    box.appendChild(counter);
+    const errorLine = document.createElement('div');
+    errorLine.className = 'confirm-message release-error';
+    errorLine.setAttribute('role', 'alert');
+    errorLine.style.display = 'none';
+    box.appendChild(errorLine);
+    const actions = document.createElement('div');
+    actions.className = 'modal-foot';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn';
+    cancel.textContent = '取消';
+    cancel.addEventListener('click', () => { if (!busy) close(false); });
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'btn danger';
+    ok.textContent = '确认强制收尾';
+    ok.disabled = true; // 原因为空时不可用
+    const sync = () => {
+      const n = [...reasonInput.value.trim()].length;
+      counter.textContent = `已填 ${n}/${f_MAX} 字`;
+      ok.disabled = busy || n === 0 || n > f_MAX;
+    };
+    reasonInput.addEventListener('input', sync);
+    ok.addEventListener('click', async () => {
+      const reason = reasonInput.value.trim();
+      if (!reason || [...reason].length > f_MAX || busy) return;
+      busy = true;
+      sync();
+      cancel.disabled = true;
+      ok.textContent = '收尾中…';
+      errorLine.style.display = 'none';
+      try {
+        const r = await f_applicationActions().tasks.forceCloseoutFlow({ state }, current.runId, reason);
+        busy = false;
+        close(r);
+      } catch (e) {
+        busy = false;
+        cancel.disabled = false;
+        ok.textContent = '确认强制收尾';
+        sync();
+        errorLine.textContent = String(e && e.message ? e.message : e);
+        errorLine.style.display = '';
+      }
+    });
+    actions.appendChild(cancel);
+    actions.appendChild(ok);
+    box.appendChild(actions);
+    overlay.appendChild(box);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay && !busy) close(false); });
+    document.body.appendChild(overlay);
+    window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: overlay })); // 弹层打开即派发打开事件（语言翻译层据此就地翻译弹层文案）
+    window.addEventListener('keydown', onKey, true);
+    confirmActive = close;
+    sync();
+    reasonInput.focus();
+  });
+}
+
 /* ---------- 删除被工作区核对阻止的对话框（REQ-20261126-005） ---------- */
 
 // 私有：按服务端 blocked.reason 映射四种阻止原因的说明文案（Git 原文经 detail 单独一行展示）。
@@ -3414,6 +3543,17 @@ function f_wtRunCellHtml(r) {
   return `<span data-wt-run="${f_esc(r.runId)}" title="${f_esc(String(w.path || ''))}"><span class="chip rs-${f_esc(w.state || '')}">${f_esc(label)}</span></span>`;
 }
 
+// REQ-20261206-001：运行记录里标注「人工强制收尾 · 操作人 · 时间」（原因已在上面的原因行展示）。
+// 操作人与时间是数据，不翻译；时间经既有的本地时间标注层处理。
+function f_manualCloseoutLabel(mc) {
+  return `人工强制收尾 · ${mc.by || '—'} · ${f_fmtTime(mc.at)}`;
+}
+
+// 私有：人工强制收尾标注的悬停全文（来源 + 操作人 + 时间）。
+function f_manualCloseoutTitle(mc) {
+  return `来源：${mc.source === 'task-panel' ? '任务面板' : String(mc.source || '—')} · 操作人：${mc.by || '—'} · 时间：${mc.at || '—'}`;
+}
+
 function f_runAttemptsHtml(records, total, kind, q = '') {
   const { ql, all, shown, hidden, n, recent } = f_applicationActions().app.runAttemptsModel(records, total, q);
   const retryable = (r) => f_applicationActions().app.attemptPresentation(r).retryable;
@@ -3431,6 +3571,7 @@ function f_runAttemptsHtml(records, total, kind, q = '') {
         ${cancelledNote(r) ? `<div class="muted small" title="${f_esc(cancelledNote(r))}">${f_esc(cancelledNote(r))}</div>` : ''}
         ${r.summary ? `<div class="muted small" title="${f_esc(r.summary)}">${f_esc(f_shortOwner(String(r.summary)))}</div>` : ''}
         ${r.reason ? `<div class="muted small" title="${f_esc(r.reason)}">${f_esc(f_shortOwner(String(r.reason)))}</div>` : ''}
+        ${r.manualCloseout ? `<div class="muted small" title="${f_esc(f_manualCloseoutTitle(r.manualCloseout))}">${f_esc(f_manualCloseoutLabel(r.manualCloseout))}</div>` : ''}
         ${r.autoPlan && window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan) ? `<div class="muted small" title="${f_esc(window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan))}">${f_esc(f_shortOwner(window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan)))}</div>` : ''}
       </td>
       <td>第 ${f_applicationActions().app.attemptPresentation(r).attempt} 次</td>
@@ -4135,6 +4276,7 @@ function f_renderZcodeBatchPanel() {
       </section>
       ${f_taskStatsLine(f_applicationActions().app.developPanelModel().stats)}
       <div class="drawer-actions batch-actions">
+        ${data.current ? `<button type="button" class="btn" id="batchForceCloseout" title="子代理会话已意外中断、不再交回执时使用：释放实施锁，条目回到已计划，可重新领取">强制收尾</button>` : ''}
         ${!batchDone && !b.aborted ? '<button type="button" class="btn danger" id="batchAbort" title="停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止">终止本轮</button>' : ''}
       </div>
       <p class="muted small">「暂停后续领取」只阻止领取下一项（当前项继续）；立即停止正在运行的工具请到 Zcode 原生任务界面操作。</p>`,
@@ -5747,6 +5889,9 @@ function f_bindBatchDrawer() {
   if (rfPause) rfPause.addEventListener('click', (...args) => f_applicationActions().tasks.toggleRefinePause(...args));
   const rfAbort = drawer.querySelector('#refineAbort');
   if (rfAbort) rfAbort.addEventListener('click', (...args) => f_applicationActions().tasks.abortRefineTask(...args));
+  // REQ-20261206-001：在途运行的「强制收尾」——确认框归 View，收尾请求委托 action
+  const devCloseout = drawer.querySelector('#batchForceCloseout');
+  if (devCloseout) devCloseout.addEventListener('click', () => f_forceCloseoutFromPanel());
   const devAbort = drawer.querySelector('#batchAbort');
   if (devAbort) devAbort.addEventListener('click', (...args) => f_applicationActions().tasks.abortDevTask(...args));
   const sumAbort = drawer.querySelector('#summaryAbort');
