@@ -1,7 +1,7 @@
 ## 概览
 
-- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
-- 开发变更文件：3 个
+- 关联提交：2 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：2 个
 
 ## 配置变更
 
@@ -9,117 +9,9 @@
 
 ## 测试用例变更
 
-- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
-- 用例总数：2（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
-- 7acdbea test: 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空 BUG-20261205-002
-  - `scripts/tests/ui/tasks/dispatch-draft-poll-rebuild-bug-20261205-002.test.mjs`（新增文件）：新增用例「SC-01 打开派发面板后首轮轮询不清未保存草稿」「SC-02 定时任务拉取失败与恢复均不清草稿」；行 +107 −0
-    - + // BUG-20261205-002 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空：
-    - + // 浏览器黑盒用例（lite 链：真实页面 + 生产前后端，环境边界经 litenvi-node 门面控制）。
-    - + // 入口：会话快照（view=runs + batchMode=codex）+ 刷新恢复——存量深链派发面板的现行真实入口
-    - + //（REQ-20260910-001 刷新恢复机制；页签行无派发入口，面板经快照 batchMode='codex' 恢复打开）。
-    - + // 时钟边界：页面周期定时经 litenvi-node lite-browser-timer 接管，i_tickIntervals 手动推进主轮询，
-    - + // 不靠真实睡眠；故障边界经环境 http 门面注入，不 Mock 自研业务步骤。
-    - + // 覆盖面：README EXPECT-01——打开派发面板后的轮询（首轮、拉取失败与恢复）不清未保存草稿、不整抽屉重建。
-    - + import assert from 'node:assert/strict';
-    - + import { test } from 'node:test';
-    - + import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-    - + 
-    - + const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
-    - + const f_T0 = '2026-11-20T08:00:00.000Z';
-    - + // 会话快照键（scripts/web/actions/board.mjs f_viewSnapshotStorageKey：按项目根隔离）
-    - + const f_SNAPSHOT_KEY = `atb.viewstate:${i_PROJECT_ROOT}`;
-    - + 
-    - + // 种子：一条启用的定时任务（cron 取极少命中的时刻，用例内推进不会触发到期运行）。
-    - + // 任务空闲时 /api/cron-tasks 载荷在轮询间逐字稳定（无运行中 elapsedMs），
-    - + // 即 README「定时任务载荷逐字未变」的复现前提。
-    - + function f_seedOneTask(fs) {
-    - +   fs.writeFileSync(f_TASKS_FILE, JSON.stringify({
-    - +     version: 1,
-    - +     tasks: [{ id: 'ct-draft-1', name: '夜间全量测试', cron: '0 3 1 1 *', enabled: true, createdAt: f_T0, updatedAt: f_T0, lastHandledAt: null }],
-    - +   }));
-    - + }
-    - + 
-    - + // 打开派发（Codex）面板：写入会话快照后刷新页面——boot 经 applyViewSnapshot 恢复 view=runs +
-    - + // batchMode=codex，与「上次会话停在派发面板时按 Cmd+R 刷新」的真实恢复入口一致。
-    - + // 刷新会重置页面模块态（含计时替身），落定后立即重新接管定时器：主轮询只在手动推进时发生。
-    - + // 等待 #cxTimeout 可见 = 派发状态已拉回并渲染（打开时装载，发生在用户输入之前）。
-    - + async function f_openCodexPanel(f) {
-    - +   await f.page.evaluate((key) => sessionStorage.setItem(key, JSON.stringify({ v: 1, view: 'runs', batchMode: 'codex' })), f_SNAPSHOT_KEY);
-    - +   await f.page.reload();
-    - +   await f.environment.timers.i_setTimerMock(true);
-    - +   const input = f.page.locator('#cxTimeout');
-    - +   await input.waitFor({ state: 'visible', timeout: 10_000 });
-    - +   return input;
-    - + }
-    - + 
-    - + // 输入草稿并给输入节点打代号（重建即丢代号）——黑盒观测「整抽屉重建」的同口径手段：
-    - + // 与 README 界面展示（ui-demo.html 的 data-probe 观测）一致
-    - + async function f_typeDraft(input, value, probe) {
-    - +   await input.fill(value);
-    - +   await input.evaluate((el, mark) => { el.dataset.probe = mark; }, probe);
-    - + }
-    - + 
-    - + // 推进一拍轮询后直读输入框当前值（i_tickIntervals 已等本轮异步刷新结束，读值即时、无重试）
-    - + const f_valueOf = (input) => input.inputValue();
-    - + 
-    - + /**
-    - +  * 场景：派发面板打开后首轮主轮询拉回的定时任务载荷与界面已呈现内容一致（种子任务空闲、逐字稳定），
-    - +  * 用户在「单项时限」输入 33 且未点保存。
-    - +  * 输入：【文件】一条启用的空闲定时任务；【界面】会话快照恢复打开派发面板 → 填 33；【时钟】手动推进两拍轮询。
-    - +  * 预期：两拍轮询后输入框仍为 33，输入节点未被整抽屉重建（data-probe 代号保持）；第二拍（稳定态）继续保留。
-    - +  * 单号 BUG-20261205-002（EXPECT-01 正常流程）。
-    - +  * 当前红灯原因：首轮定时任务签名无基线（scripts/web/app.js cronTasksSig 初始空串），首个载荷必判
-    - +  * 「有变化」驱动 f_renderBatchDrawer 整抽屉重建，#cxTimeout 按已保存配置回填，期望 33 实际回到 60。 */
-    - + test('SC-01 打开派发面板后首轮轮询不清未保存草稿', async function test_SC_01_first_poll_keeps_dispatch_draft(t) {
-    - +   const f = await i_openBoard(t, { seed: f_seedOneTask });
-    - +   const input = await f_openCodexPanel(f);
-    - +   // 基线：面板按已保存配置回显（服务端默认单项时限 60，scripts/lib/dispatch-store.mjs）
-    - +   assert.equal(await f_valueOf(input), '60', '打开面板后应按已保存配置回显单项时限 60');
-    - +   // 真实入口操作：填 33，不点「保存配置」
-    - +   await f_typeDraft(input, '33', 'sc1');
-    - +   // 前置基线：此刻首轮定时任务轮询尚未发生（启动前导 poll 在需求页跑完，不拉该接口）
-    - +   assert.equal(f.requests('GET', '/api/cron-tasks').length, 0,
-    - +     '输入时首轮定时任务轮询不应已发生（若非 0 说明环境过慢、时序前提被破坏，先排查装配再判定）');
-    - +   // 推进首轮主轮询：定时任务载荷与已呈现内容逐字一致
-    - +   await f.environment.timers.i_tickIntervals();
-    - +   // 预期 1：草稿保留
-    - +   assert.equal(await f_valueOf(input), '33', '首轮轮询后未保存草稿应保留（当前缺陷：首轮签名无基线判变化，整抽屉重建回填已保存值 60）');
-    - +   // 预期 2：抽屉未整抽屉重建（输入节点保持原节点）
-    - +   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc1'), true,
-    - +     '首轮轮询不应整抽屉重建（#cxTimeout 应保持原输入节点）');
-    - +   // 推进第二拍（稳定态）：载荷仍未变，草稿继续保留
-    - +   await f.environment.timers.i_tickIntervals();
-    - +   assert.equal(await f_valueOf(input), '33', '后续轮询（载荷未变）草稿应继续保留');
-    - + });
-    - + 
-    - + /**
-    - +  * 场景：派发面板打开后定时任务接口拉取失败（服务 5xx），故障解除后下一轮恢复。
-    - +  * 输入：【文件】一条启用的空闲定时任务；【界面】会话快照恢复打开派发面板 → 填 33；
-    - +  * 【服务端】GET /api/cron-tasks 注入一次 503；【时钟】手动推进两拍轮询。
-    - +  * 预期：失败的一拍不清草稿、不重建；故障解除后的一拍（首次成功拉取）同样不清草稿、不补重建。
-    - +  * 单号 BUG-20261205-002（EXPECT-01 异常流程 / EXPECT-02）。
-    - +  * 当前红灯原因：失败载荷 {error:…} 的签名同样与初始空串必不等，首轮失败也判「有变化」整抽屉重建；
-    - +  * 恢复拍首次成功拉取亦复用同一首轮误判，再次重建。 */
-    - + test('SC-02 定时任务拉取失败与恢复均不清草稿', async function test_SC_02_failed_cron_poll_keeps_draft(t) {
-    - +   const f = await i_openBoard(t, { seed: f_seedOneTask });
-    - +   const input = await f_openCodexPanel(f);
-    - +   assert.equal(await f_valueOf(input), '60', '打开面板后应按已保存配置回显单项时限 60');
-    - +   await f_typeDraft(input, '33', 'sc2');
-    - +   assert.equal(f.requests('GET', '/api/cron-tasks').length, 0,
-    - +     '输入时首轮定时任务轮询不应已发生（若非 0 说明环境过慢、时序前提被破坏，先排查装配再判定）');
-    - +   // 注入一次传输层失败（请求经环境门面收到 503，业务代码路径与真实 5xx 一致）
-    - +   f.environment.http.injectFault({ method: 'GET', path: '/api/cron-tasks', status: 503, body: { error: '定时任务读取失败' }, once: true });
-    - +   // 失败的一拍
-    - +   await f.environment.timers.i_tickIntervals();
-    - +   assert.equal(await f_valueOf(input), '33', '拉取失败的一拍不清未保存草稿（当前缺陷：失败载荷签名与首轮空串必不等，整抽屉重建回填 60）');
-    - +   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc2'), true,
-    - +     '拉取失败不应整抽屉重建（#cxTimeout 应保持原输入节点）');
-    - +   // 恢复的一拍：故障已按 once 消费，本轮首次成功拉取
-    - +   await f.environment.timers.i_tickIntervals();
-    - +   assert.equal(await f_valueOf(input), '33', '故障恢复后草稿应保留');
-    - +   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc2'), true,
-    - +     '恢复后首次成功拉取不应补一次整抽屉重建（#cxTimeout 应保持原输入节点）');
-    - + });
+- 统计口径：无法准确区分 AI 开发后变更——开发中途退回已计划后重新认领。撤单重排或待人工决策复工后，被退回轮次的改动已混入工作区，无法再区分它们与开发前已有内容。下列差异按 Git 提交逐笔展示，不等于开发新增
+- 用例总数：10（test-cases.md 登记引用解析到的现存用例；下列差异为 Git 提交逐笔口径，不等于开发新增）
+- 本轮无
 
 ## 公开接口变更
 
@@ -127,114 +19,18 @@
 
 ## 需求说明文档变更
 
-- 6fd482a doc: 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空 BUG-20261205-002
-  - `agent-team-board/data/bugs/BUG-20261205-002/README.md`（修改文件）：行 +57 −4
-    - + - 引入来源：REQ-20261030-001（定时任务轮询签名剪枝与「数据变化即整抽屉重绘」链路随该需求引入；归因过程见 design.md）
-    - + ## 问题现象
-    - + 任务页的派发（Codex）面板打开后约一个轮询周期（约 2 秒）内，首轮主轮询会把整个抽屉重建一次：用户正在输入、还没点「保存配置」的草稿被重置回已保存值。实测复现：打开面板后在「单项时限（分钟）」输入 33，约 2 秒后输入框自己跳回 60，正在输入的内容和焦点一起丢失。
-    - + 已复现事实（BUG-20261204-001 开发轮实测，调用栈捕获）：
+- 58cc912 doc: 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空 BUG-20261205-002
+  - `agent-team-board/data/bugs/BUG-20261205-002/design.md`（修改文件）：行 +2 −0
+    - + **实施记录（2026-12-06 开发轮）**：按推荐路线落地——任务列表分支不再驱动整抽屉重建，数据到达与变化一视同仁只重绘消费区域（cron 页签 `f_renderCronPanelRegion` 就地重绘 `.cron-panel` 并重绑面板内交互，其他页签 `f_syncCronBanner` 就地同步运行中横幅）。QA 退回的 SC-10（定时任务页签新建表单草稿被拉取失败的一拍清空）同轮修复：分区里的新建 / 编辑表单同样不消费轮询数据，`f_renderCronPanelRegion` 替换分区前先取表单 live 输入值（任务名称、cron 表达式）与焦点位置，替换重绑后回填到重绘后的控件上——重绘只反映任务列表与失败提示的变化，不再清掉正在填写的表单草稿。
     - + 
-    - + - 重建由首轮主轮询触发：`f_refreshCronTasks` 拉回定时任务载荷后判「数据有变化」，调 `f_renderBatchDrawer` 重建整个抽屉。
-    - + - 但定时任务载荷在轮询前后逐字未变——调试对比确认 status / runs / pending / cron-tasks 四路轮询数据全部稳定，派发面板自身数据也没有任何变化。
-    - + - 重建只为让定时任务分区拿到首次数据，却把不消费这份数据的派发面板一并重建，用户草稿被清掉。
-    - + 
-    - + 已核实的代码事实（2026-12-05 只读核实，未改代码）：
-    - + 
-    - + - `scripts/web/app.js` 约 L4397：任务列表签名 `cronTasksSig` 初始为空字符串，首次观察前没有「已呈现内容」的基线。
-    - + - 约 L5019-5023：首轮轮询拿到的载荷签名（JSON 字符串，恒非空）必然不等于初始空串，必判「变化」并置 `tasksChanged = true`——即使载荷与页面已呈现内容完全一致。
-    - + - 约 L5039：`tasksChanged` 为真且在任务页时调 `f_renderBatchDrawer()`；该函数（约 L3565）用 `drawer.innerHTML = …` 整抽屉重建，所有页签的输入控件全部按已保存值重新渲染。
-    - + - 派发面板的「单项时限」（约 L3715 `#cxTimeout`）、「CLI 路径」「网络重试次数」都没有草稿暂存（只有模型选择有 `modelDraft`），重建后直接回填已保存配置（服务端默认 `timeoutMin` 为 60，`scripts/lib/dispatch-store.mjs` 约 L61）。
-    - + - 同样的「首轮必判变化」在全局面板分支（`cronGlobalSig`）也存在，但那个分支只重绘定时测试结果区（`f_renderCronRegion`），不整抽屉重建，没有草稿丢失问题——对照说明问题出在「任务列表分支把首轮到达当变化、并驱动整抽屉重绘」。
-    - + - 异常路径同样触发：定时任务拉取失败时载荷是 `{error: …}`，签名同样与初始空串不等，首轮失败也会重建抽屉。
-    - + 
-    - + 影响面：凡是面板打开后第一个轮询周期内未保存的输入都会丢（派发面板的时限/路径/重试次数、模型与强度草稿等）；其他页签面板里未保存的输入同样受同一机制影响。触发条件是「打开面板后 2 秒内正在输入」，频率取决于用户操作节奏，但每次满足条件必现。
-    - + 
-    - + 1. 准备环境与数据：打开看板，进入某项目的任务页并打开派发（Codex）面板。该面板是存量深链面板（页签行没有入口）：上次会话停在派发面板时，刷新页面经界面快照恢复直接回到该面板（REQ-20260910-001 的刷新恢复机制，`batchMode: 'codex'`）；自动化用例经同一入口（会话快照 + 刷新）打开。面板「运行配置」区显示已保存值：单项时限 60、网络重试 2。
-    - + 2. 从真实入口执行操作：面板数据呈现后 2 秒内（一个轮询周期内），在「单项时限（分钟）」输入框把 60 改成 33，不点「保存配置」。
-    - + 3. 记录出现问题的位置及结果：约 2 秒后主轮询拉取一轮定时任务数据（载荷与界面已呈现内容逐字一致），「单项时限」输入框自动跳回 60，输入的 33 丢失，输入焦点一并丢失；面板内容被整体重建一次。此后若继续每 2 秒输入一次，每次首轮后的轮询不再误判（签名已设值），但「打开面板后的第一拍」每次打开都会重演。
-    - + ## 预期行为
-    - + 
-    - + ### EXPECT-01 打开面板后的轮询不清未保存草稿
-    - + 
-    - + 派发面板自身数据（派发状态、执行记录、待处理记录）和定时任务载荷都没有真实变化时，主轮询不得整抽屉重建，「单项时限」等未保存输入保持用户输入值。首轮轮询「签名尚未设值」不得被当作数据变化；定时任务数据首次到达只允许影响消费它的界面区域（定时任务页签、运行中提示），不得波及派发面板。
-    - + 
-    - + 验收：打开派发面板 → 在「单项时限」输入 33（不保存）→ 等待至少两个轮询周期（定时任务载荷逐字稳定），输入框仍显示 33，抽屉未重建（输入焦点不丢）。打开面板后不做任何输入时，各输入框显示已保存值（60），不出现闪烁或重建。
-    - + 
-    - + ### EXPECT-02 异常与恢复路径同样不清草稿
-    - + 
-    - + 定时任务拉取失败（网络中断、服务 5xx 等）时，同样不得整抽屉重建、不得清草稿；故障解除后的下一轮轮询拿到数据时也不得补一次重建。
-    - + 
-    - + 验收：注入定时任务接口失败 → 输入 33 → 推进一轮轮询 → 输入框仍为 33；解除故障 → 再推进一轮 → 仍为 33；派发面板不出现错误刷屏或重建闪动（定时任务分区自身的失败提示属其分区内行为，不在派发面板呈现）。
-    - + 
-    - + ### EXPECT-03 定时任务真实变化仍随轮询更新（不可改变的行为）
-    - + 
-    - + 修复不得把「首轮不重绘」简单化成「跳过首轮」：定时任务数据出现真实变化时，对应区域仍要随轮询刷新——定时任务页签的首次数据到达与任务列表（REQ-20261030-001）、「AI 分析 / AI 开发」页签顶部的「定时测试运行中」提示（SPEC-07）、全局面板定时测试结果区、运行中已用时间的就地更新（REQ-20261204-001 SPEC-02）。既有定时任务用例（cron-tasks-ui / cron-stage-view 等）须保持通过。
-    - + 
-    - + ### EXPECT-04 已保存配置的回显与保存动作不变（不可改变的行为）
-    - + 
-    - + 打开、重建或刷新页面后，「运行配置」区各输入框显示的是已保存配置值（如单项时限 60）；「保存配置」的校验、提交与持久化行为不变（既有 dispatch 用例覆盖）。
-    - + 
-    - + ### 界面设计
-    - + 
-    - + 不新增控件、不调整布局、不改文案：修复是行为口径修复——「数据未变化（含首轮到达的不相关数据、拉取失败）不重建抽屉」。修复后「运行配置」区的交互状态：
-    - + 
-    - + - 打开面板：各输入框按已保存配置回显（现状不变）。
-    - + - 轮询期间（每 2 秒）：面板稳定不动，正在输入的草稿保持原值、焦点不丢；输入过程无闪烁。
-    - + - 保存配置：沿用现有保存与反馈行为。
-    - + - 定时任务页签 / 运行中提示 / 全局结果区：随真实数据变化照常更新（EXPECT-03）。
-    - + 
-    - + #### 界面展示
-    - + 
-    - + 可交互演示（单文件、内联样式与脚本、无外网依赖）：[./ui-demo.html](./ui-demo.html)。演示同一操作序列（打开派发面板 → 2 秒内在「单项时限」输入 33 → 后台每 2 秒轮询一次定时任务，载荷逐字未变）在「修复前：首轮轮询整抽屉重建，33 跳回 60」与「修复后：轮询不打扰输入，33 保留」两种行为下的差异；带轮询计数器与自动播放，可暂停后手动逐步推进，并标注每拍发生了什么（首轮误判 / 正常签名剪枝 / 保存后回显）。
-    - − ## 现象
-    - − 任务页派发（Codex）面板打开后约一个轮询周期内，首轮主轮询即把整个抽屉重建一次，#cxTimeout 等未保存草稿被重置为已保存值。定位（BUG-20261204-001 开发轮实测，调用栈捕获）：f_refreshCronTasks 的任务列表签名 cronTasksSig 首次观察前为未设值，首轮轮询必判「变化」并 f_renderBatchDrawer 重建抽屉——即便定时任务载荷逐字未变（调试对比确认 status/runs/pending/cron-tasks 轮询间全部稳定）。派发面板自身数据未变，重建只为让 cron 分区拿到首次数据，却把用户正在输入的草稿清掉。复现：打开派发面板 → 2 秒内在「单项时限」输入 33 → 轮询后值回到 60。
-    - − 1.
-    - − ## 期望行为
-  - `agent-team-board/data/bugs/BUG-20261205-002/design.md`（修改文件）：行 +24 −10
-    - + - 引入来源：REQ-20261030-001（2026-12-05 经条目目录核验真实存在：`agent-team-board/data/requirements/REQ-20261030-001/`）。定时任务随主轮询拉取、`cronTasksSig` 签名剪枝、「数据变化即 `f_renderBatchDrawer` 整抽屉重绘」这条链路随该需求引入（`scripts/web/app.js` 的 `f_refreshCronTasks` / `f_renderBatchDrawer` 注释均标注该单号）。仓库现行 Git 历史经 worktree 截断（`git log -S` 只能追到 worktree 基线提交），无法逐提交验证初始空串写法的引入瞬间；按「缺陷机制随该需求的轮询链路进入、首轮未设签名即判变化的写法在现行代码中可复核」归因。发现渠道：BUG-20261204-001 开发轮实测时捕获到调用栈（发现渠道不是引入来源）。
-    - + 三个事实叠加，缺一不触发：
-    - + 
-    - + 1. **首轮观察没有基线**：`scripts/web/app.js` 约 L4397 `let cronTasksSig = ''`。签名剪枝的正确前提是「上一次呈现的内容对应这个签名」，但页面加载后第一次轮询时，界面上根本没有呈现过任何定时任务数据——拿「空串」当基线，拿到的第一个载荷（JSON 字符串，恒非空，失败时是 `{"error":…}` 也非空）必然「不同」。
-    - + 2. **首拍任务由不相关数据触发整抽屉重绘**：约 L5039 `if (tasksChanged && state.view === 'runs') f_renderBatchDrawer()`。定时任务数据只被定时任务页签、「AI 分析 / AI 开发」页签的运行中提示消费；派发（Codex）页签不消费它，但 `f_renderBatchDrawer` 是整抽屉 `innerHTML` 重建（约 L3565），六个页签全部重画。
-    - + 3. **派发面板的输入没有草稿暂存**：`#cxTimeout` / `#cxCliPath` / `#cxRetries` 等直接以已保存配置作为 `value` 渲染（约 L3715），重建即回已保存值（服务端默认 60）；仅模型选择走 `modelDraft`。
-    - + 
-    - + 时序上必然命中：进入任务页的路径（`gotoRuns` / 快照恢复）都不拉定时任务数据，只有主轮询的 `refreshCronTasks` 拉（`scripts/web/actions/board.mjs` 约 L383）；启动轮询前导 poll 在视图仍是需求页时跑完（不触发），首轮定时任务拉取必然落在面板打开后的第一个 2 秒轮询拍上——正是用户开始输入的时刻。
-    - + 
-    - + 对照面：全局面板分支（`cronGlobalSig`）同样是「首轮必判变化」，但它只重绘定时测试结果区（`f_renderCronRegion`），不整抽屉重建——同样的首轮问题没有造成草稿丢失，佐证修复方向是「重绘范围收敛到消费数据的区域」而不是「把签名初值改成某个非空哨兵」了事。
-    - + 
-    - + **开源选型（REQ-20260909-015）**：本单为界面更新粒度的行为修复，复用项目既有渲染模式（局部区域 patch，先例：REQ-20261204-001 的 `f_patchCronStageElapsed` 就地更新时间文字；确认区独立渲染 `f_renderConfirmArea`），无需引入外部库；无合适开源库可承担「框架级细粒度更新」的引入成本（引入一个视图库重写抽屉渲染远超本单范围）。未使用开源库，不创建 licenses.md。
-    - + 推荐方案（供开发参考，不锁实现）：**定时任务数据的到达与变化只重绘消费它的区域**——
-    - + 
-    - + - `f_refreshCronTasks` 的任务列表分支不再直接驱动 `f_renderBatchDrawer()`：数据变化时只更新定时任务页签面板、运行中提示条（refine/develop 页签内）等消费区域；派发 / 测试 / 总结 / 翻译页签内容不受影响。
-    - + - 首轮到达与后续变化在消费区域内一视同仁：区域不存在（如当前页签不消费）就不重绘，存在就渲染。这样 EXPECT-02 的「定时任务页签首次载入仍要出数据」自然保持。
-    - + - 若开发选择别的等价路线（如重建前暂存并回填全部未保存输入、或为 `cronTasksSig` 建立「已呈现内容」基线），只须满足 README EXPECT-01～04 与既有用例不回归；基线法需注意项目切换 / 页签切换时基线失效的边界。
-    - + 
-    - + 
-    - + - **不得误伤真实变化**：定时任务新建 / 启停 / 删除、运行开始结束、运行中提示出现消失等真实变化必须照常反映（EXPECT-03）；既有 cron-tasks-ui、cron-stage-view、cron-stage-run 等用例是护栏。
-    - + - **派发链路自身的首轮行为别动**：`f_refreshDispatchData` 的 `!c.status` 首轮判变（打开面板时拉首份数据渲染面板）发生在用户输入之前，属正常装载，不在本单范围；改它会把面板卡在「加载中」。
-    - + - **全局面板分支**（`cronGlobalSig` → `f_renderCronRegion`）现状无草稿问题，保持现状；如顺带统一口径，不得改变结果区的更新时机。
-    - + - **异常路径**：定时任务拉取失败不得触发整抽屉重建（README EXPECT-02）；失败提示仍在定时任务分区与全局面板内呈现，失败自动重试口径不变。
-    - + - **litenvi 用例口径**：本单用例为浏览器黑盒（lite 链），经会话快照 + 刷新这一真实入口打开派发面板；轮询用页面计时门面手动推进，不靠真实睡眠。
-    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-    - − - 引入来源：未定位（排查过程：…）
-    - − - （登记时暂空：尚未排查）
-    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-    - − 未使用开源库的条目不创建该文件。
 
 ## 本次合回的文件
 
 - `scripts/web/app.js`
-- `scripts/tests/ui/tasks/dispatch-draft-poll-rebuild-bug-20261205-002.test.mjs`
-- `agent-team-board/data/bugs/BUG-20261205-002/README.md`
 - `agent-team-board/data/bugs/BUG-20261205-002/design.md`
 
 ## 界面数据
 
 ```dev-changes-json
-{"itemId":"BUG-20261205-002","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"6fd482a","subject":"doc: 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空 BUG-20261205-002","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261205-002/README.md","status":"M","lines":{"added":["- 引入来源：REQ-20261030-001（定时任务轮询签名剪枝与「数据变化即整抽屉重绘」链路随该需求引入；归因过程见 design.md）","## 问题现象","任务页的派发（Codex）面板打开后约一个轮询周期（约 2 秒）内，首轮主轮询会把整个抽屉重建一次：用户正在输入、还没点「保存配置」的草稿被重置回已保存值。实测复现：打开面板后在「单项时限（分钟）」输入 33，约 2 秒后输入框自己跳回 60，正在输入的内容和焦点一起丢失。","已复现事实（BUG-20261204-001 开发轮实测，调用栈捕获）：","","- 重建由首轮主轮询触发：\u0060f_refreshCronTasks\u0060 拉回定时任务载荷后判「数据有变化」，调 \u0060f_renderBatchDrawer\u0060 重建整个抽屉。","- 但定时任务载荷在轮询前后逐字未变——调试对比确认 status / runs / pending / cron-tasks 四路轮询数据全部稳定，派发面板自身数据也没有任何变化。","- 重建只为让定时任务分区拿到首次数据，却把不消费这份数据的派发面板一并重建，用户草稿被清掉。","","已核实的代码事实（2026-12-05 只读核实，未改代码）：","","- \u0060scripts/web/app.js\u0060 约 L4397：任务列表签名 \u0060cronTasksSig\u0060 初始为空字符串，首次观察前没有「已呈现内容」的基线。","- 约 L5019-5023：首轮轮询拿到的载荷签名（JSON 字符串，恒非空）必然不等于初始空串，必判「变化」并置 \u0060tasksChanged = true\u0060——即使载荷与页面已呈现内容完全一致。","- 约 L5039：\u0060tasksChanged\u0060 为真且在任务页时调 \u0060f_renderBatchDrawer()\u0060；该函数（约 L3565）用 \u0060drawer.innerHTML = …\u0060 整抽屉重建，所有页签的输入控件全部按已保存值重新渲染。","- 派发面板的「单项时限」（约 L3715 \u0060#cxTimeout\u0060）、「CLI 路径」「网络重试次数」都没有草稿暂存（只有模型选择有 \u0060modelDraft\u0060），重建后直接回填已保存配置（服务端默认 \u0060timeoutMin\u0060 为 60，\u0060scripts/lib/dispatch-store.mjs\u0060 约 L61）。","- 同样的「首轮必判变化」在全局面板分支（\u0060cronGlobalSig\u0060）也存在，但那个分支只重绘定时测试结果区（\u0060f_renderCronRegion\u0060），不整抽屉重建，没有草稿丢失问题——对照说明问题出在「任务列表分支把首轮到达当变化、并驱动整抽屉重绘」。","- 异常路径同样触发：定时任务拉取失败时载荷是 \u0060{error: …}\u0060，签名同样与初始空串不等，首轮失败也会重建抽屉。","","影响面：凡是面板打开后第一个轮询周期内未保存的输入都会丢（派发面板的时限/路径/重试次数、模型与强度草稿等）；其他页签面板里未保存的输入同样受同一机制影响。触发条件是「打开面板后 2 秒内正在输入」，频率取决于用户操作节奏，但每次满足条件必现。","","1. 准备环境与数据：打开看板，进入某项目的任务页并打开派发（Codex）面板。该面板是存量深链面板（页签行没有入口）：上次会话停在派发面板时，刷新页面经界面快照恢复直接回到该面板（REQ-20260910-001 的刷新恢复机制，\u0060batchMode: 'codex'\u0060）；自动化用例经同一入口（会话快照 + 刷新）打开。面板「运行配置」区显示已保存值：单项时限 60、网络重试 2。","2. 从真实入口执行操作：面板数据呈现后 2 秒内（一个轮询周期内），在「单项时限（分钟）」输入框把 60 改成 33，不点「保存配置」。","3. 记录出现问题的位置及结果：约 2 秒后主轮询拉取一轮定时任务数据（载荷与界面已呈现内容逐字一致），「单项时限」输入框自动跳回 60，输入的 33 丢失，输入焦点一并丢失；面板内容被整体重建一次。此后若继续每 2 秒输入一次，每次首轮后的轮询不再误判（签名已设值），但「打开面板后的第一拍」每次打开都会重演。","## 预期行为","","### EXPECT-01 打开面板后的轮询不清未保存草稿","","派发面板自身数据（派发状态、执行记录、待处理记录）和定时任务载荷都没有真实变化时，主轮询不得整抽屉重建，「单项时限」等未保存输入保持用户输入值。首轮轮询「签名尚未设值」不得被当作数据变化；定时任务数据首次到达只允许影响消费它的界面区域（定时任务页签、运行中提示），不得波及派发面板。","","验收：打开派发面板 → 在「单项时限」输入 33（不保存）→ 等待至少两个轮询周期（定时任务载荷逐字稳定），输入框仍显示 33，抽屉未重建（输入焦点不丢）。打开面板后不做任何输入时，各输入框显示已保存值（60），不出现闪烁或重建。","","### EXPECT-02 异常与恢复路径同样不清草稿","","定时任务拉取失败（网络中断、服务 5xx 等）时，同样不得整抽屉重建、不得清草稿；故障解除后的下一轮轮询拿到数据时也不得补一次重建。","","验收：注入定时任务接口失败 → 输入 33 → 推进一轮轮询 → 输入框仍为 33；解除故障 → 再推进一轮 → 仍为 33；派发面板不出现错误刷屏或重建闪动（定时任务分区自身的失败提示属其分区内行为，不在派发面板呈现）。","","### EXPECT-03 定时任务真实变化仍随轮询更新（不可改变的行为）","","修复不得把「首轮不重绘」简单化成「跳过首轮」：定时任务数据出现真实变化时，对应区域仍要随轮询刷新——定时任务页签的首次数据到达与任务列表（REQ-20261030-001）、「AI 分析 / AI 开发」页签顶部的「定时测试运行中」提示（SPEC-07）、全局面板定时测试结果区、运行中已用时间的就地更新（REQ-20261204-001 SPEC-02）。既有定时任务用例（cron-tasks-ui / cron-stage-view 等）须保持通过。","","### EXPECT-04 已保存配置的回显与保存动作不变（不可改变的行为）","","打开、重建或刷新页面后，「运行配置」区各输入框显示的是已保存配置值（如单项时限 60）；「保存配置」的校验、提交与持久化行为不变（既有 dispatch 用例覆盖）。","","### 界面设计","","不新增控件、不调整布局、不改文案：修复是行为口径修复——「数据未变化（含首轮到达的不相关数据、拉取失败）不重建抽屉」。修复后「运行配置」区的交互状态：","","- 打开面板：各输入框按已保存配置回显（现状不变）。","- 轮询期间（每 2 秒）：面板稳定不动，正在输入的草稿保持原值、焦点不丢；输入过程无闪烁。","- 保存配置：沿用现有保存与反馈行为。","- 定时任务页签 / 运行中提示 / 全局结果区：随真实数据变化照常更新（EXPECT-03）。","","#### 界面展示","","可交互演示（单文件、内联样式与脚本、无外网依赖）：[./ui-demo.html](./ui-demo.html)。演示同一操作序列（打开派发面板 → 2 秒内在「单项时限」输入 33 → 后台每 2 秒轮询一次定时任务，载荷逐字未变）在「修复前：首轮轮询整抽屉重建，33 跳回 60」与「修复后：轮询不打扰输入，33 保留」两种行为下的差异；带轮询计数器与自动播放，可暂停后手动逐步推进，并标注每拍发生了什么（首轮误判 / 正常签名剪枝 / 保存后回显）。"],"removed":["## 现象","任务页派发（Codex）面板打开后约一个轮询周期内，首轮主轮询即把整个抽屉重建一次，#cxTimeout 等未保存草稿被重置为已保存值。定位（BUG-20261204-001 开发轮实测，调用栈捕获）：f_refreshCronTasks 的任务列表签名 cronTasksSig 首次观察前为未设值，首轮轮询必判「变化」并 f_renderBatchDrawer 重建抽屉——即便定时任务载荷逐字未变（调试对比确认 status/runs/pending/cron-tasks 轮询间全部稳定）。派发面板自身数据未变，重建只为让 cron 分区拿到首次数据，却把用户正在输入的草稿清掉。复现：打开派发面板 → 2 秒内在「单项时限」输入 33 → 轮询后值回到 60。","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":3,"rows":[{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"ctx","t":"- 创建：2026-12-04T19:20:27.047Z"},{"k":"add","t":"- 引入来源：REQ-20261030-001（定时任务轮询签名剪枝与「数据变化即整抽屉重绘」链路随该需求引入；归因过程见 design.md）"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"del","t":"任务页派发（Codex）面板打开后约一个轮询周期内，首轮主轮询即把整个抽屉重建一次，#cxTimeout 等未保存草稿被重置为已保存值。定位（BUG-20261204-001 开发轮实测，调用栈捕获）：f_refreshCronTasks 的任务列表签名 cronTasksSig 首次观察前为未设值，首轮轮询必判「变化」并 f_renderBatchDrawer 重建抽屉——即便定时任务载荷逐字未变（调试对比确认 status/runs/pending/cron-tasks 轮询间全部稳定）。派发面板自身数据未变，重建只为让 cron 分区拿到首次数据，却把用户正在输入的草稿清掉。复现：打开派发面板 → 2 秒内在「单项时限」输入 33 → 轮询后值回到 60。"},{"k":"add","t":"任务页的派发（Codex）面板打开后约一个轮询周期（约 2 秒）内，首轮主轮询会把整个抽屉重建一次：用户正在输入、还没点「保存配置」的草稿被重置回已保存值。实测复现：打开面板后在「单项时限（分钟）」输入 33，约 2 秒后输入框自己跳回 60，正在输入的内容和焦点一起丢失。"},{"k":"ctx","t":""},{"k":"add","t":"已复现事实（BUG-20261204-001 开发轮实测，调用栈捕获）："},{"k":"add","t":""},{"k":"add","t":"- 重建由首轮主轮询触发：\u0060f_refreshCronTasks\u0060 拉回定时任务载荷后判「数据有变化」，调 \u0060f_renderBatchDrawer\u0060 重建整个抽屉。"},{"k":"add","t":"- 但定时任务载荷在轮询前后逐字未变——调试对比确认 status / runs / pending / cron-tasks 四路轮询数据全部稳定，派发面板自身数据也没有任何变化。"},{"k":"add","t":"- 重建只为让定时任务分区拿到首次数据，却把不消费这份数据的派发面板一并重建，用户草稿被清掉。"},{"k":"add","t":""},{"k":"add","t":"已核实的代码事实（2026-12-05 只读核实，未改代码）："},{"k":"add","t":""},{"k":"add","t":"- \u0060scripts/web/app.js\u0060 约 L4397：任务列表签名 \u0060cronTasksSig\u0060 初始为空字符串，首次观察前没有「已呈现内容」的基线。"},{"k":"add","t":"- 约 L5019-5023：首轮轮询拿到的载荷签名（JSON 字符串，恒非空）必然不等于初始空串，必判「变化」并置 \u0060tasksChanged = true\u0060——即使载荷与页面已呈现内容完全一致。"},{"k":"add","t":"- 约 L5039：\u0060tasksChanged\u0060 为真且在任务页时调 \u0060f_renderBatchDrawer()\u0060；该函数（约 L3565）用 \u0060drawer.innerHTML = …\u0060 整抽屉重建，所有页签的输入控件全部按已保存值重新渲染。"},{"k":"add","t":"- 派发面板的「单项时限」（约 L3715 \u0060#cxTimeout\u0060）、「CLI 路径」「网络重试次数」都没有草稿暂存（只有模型选择有 \u0060modelDraft\u0060），重建后直接回填已保存配置（服务端默认 \u0060timeoutMin\u0060 为 60，\u0060scripts/lib/dispatch-store.mjs\u0060 约 L61）。"},{"k":"add","t":"- 同样的「首轮必判变化」在全局面板分支（\u0060cronGlobalSig\u0060）也存在，但那个分支只重绘定时测试结果区（\u0060f_renderCronRegion\u0060），不整抽屉重建，没有草稿丢失问题——对照说明问题出在「任务列表分支把首轮到达当变化、并驱动整抽屉重绘」。"},{"k":"add","t":"- 异常路径同样触发：定时任务拉取失败时载荷是 \u0060{error: …}\u0060，签名同样与初始空串不等，首轮失败也会重建抽屉。"},{"k":"add","t":""},{"k":"add","t":"影响面：凡是面板打开后第一个轮询周期内未保存的输入都会丢（派发面板的时限/路径/重试次数、模型与强度草稿等）；其他页签面板里未保存的输入同样受同一机制影响。触发条件是「打开面板后 2 秒内正在输入」，频率取决于用户操作节奏，但每次满足条件必现。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"1. 准备环境与数据：打开看板，进入某项目的任务页并打开派发（Codex）面板。该面板是存量深链面板（页签行没有入口）：上次会话停在派发面板时，刷新页面经界面快照恢复直接回到该面板（REQ-20260910-001 的刷新恢复机制，\u0060batchMode: 'codex'\u0060）；自动化用例经同一入口（会话快照 + 刷新）打开。面板「运行配置」区显示已保存值：单项时限 60、网络重试 2。"},{"k":"add","t":"2. 从真实入口执行操作：面板数据呈现后 2 秒内（一个轮询周期内），在「单项时限（分钟）」输入框把 60 改成 33，不点「保存配置」。"},{"k":"add","t":"3. 记录出现问题的位置及结果：约 2 秒后主轮询拉取一轮定时任务数据（载荷与界面已呈现内容逐字一致），「单项时限」输入框自动跳回 60，输入的 33 丢失，输入焦点一并丢失；面板内容被整体重建一次。此后若继续每 2 秒输入一次，每次首轮后的轮询不再误判（签名已设值），但「打开面板后的第一拍」每次打开都会重演。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"## 预期行为"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-01 打开面板后的轮询不清未保存草稿"},{"k":"add","t":""},{"k":"add","t":"派发面板自身数据（派发状态、执行记录、待处理记录）和定时任务载荷都没有真实变化时，主轮询不得整抽屉重建，「单项时限」等未保存输入保持用户输入值。首轮轮询「签名尚未设值」不得被当作数据变化；定时任务数据首次到达只允许影响消费它的界面区域（定时任务页签、运行中提示），不得波及派发面板。"},{"k":"add","t":""},{"k":"add","t":"验收：打开派发面板 → 在「单项时限」输入 33（不保存）→ 等待至少两个轮询周期（定时任务载荷逐字稳定），输入框仍显示 33，抽屉未重建（输入焦点不丢）。打开面板后不做任何输入时，各输入框显示已保存值（60），不出现闪烁或重建。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 异常与恢复路径同样不清草稿"},{"k":"add","t":""},{"k":"add","t":"定时任务拉取失败（网络中断、服务 5xx 等）时，同样不得整抽屉重建、不得清草稿；故障解除后的下一轮轮询拿到数据时也不得补一次重建。"},{"k":"add","t":""},{"k":"add","t":"验收：注入定时任务接口失败 → 输入 33 → 推进一轮轮询 → 输入框仍为 33；解除故障 → 再推进一轮 → 仍为 33；派发面板不出现错误刷屏或重建闪动（定时任务分区自身的失败提示属其分区内行为，不在派发面板呈现）。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-03 定时任务真实变化仍随轮询更新（不可改变的行为）"},{"k":"add","t":""},{"k":"add","t":"修复不得把「首轮不重绘」简单化成「跳过首轮」：定时任务数据出现真实变化时，对应区域仍要随轮询刷新——定时任务页签的首次数据到达与任务列表（REQ-20261030-001）、「AI 分析 / AI 开发」页签顶部的「定时测试运行中」提示（SPEC-07）、全局面板定时测试结果区、运行中已用时间的就地更新（REQ-20261204-001 SPEC-02）。既有定时任务用例（cron-tasks-ui / cron-stage-view 等）须保持通过。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-04 已保存配置的回显与保存动作不变（不可改变的行为）"},{"k":"add","t":""},{"k":"add","t":"打开、重建或刷新页面后，「运行配置」区各输入框显示的是已保存配置值（如单项时限 60）；「保存配置」的校验、提交与持久化行为不变（既有 dispatch 用例覆盖）。"},{"k":"add","t":""},{"k":"add","t":"### 界面设计"},{"k":"add","t":""},{"k":"add","t":"不新增控件、不调整布局、不改文案：修复是行为口径修复——「数据未变化（含首轮到达的不相关数据、拉取失败）不重建抽屉」。修复后「运行配置」区的交互状态："},{"k":"add","t":""},{"k":"add","t":"- 打开面板：各输入框按已保存配置回显（现状不变）。"},{"k":"add","t":"- 轮询期间（每 2 秒）：面板稳定不动，正在输入的草稿保持原值、焦点不丢；输入过程无闪烁。"},{"k":"add","t":"- 保存配置：沿用现有保存与反馈行为。"},{"k":"add","t":"- 定时任务页签 / 运行中提示 / 全局结果区：随真实数据变化照常更新（EXPECT-03）。"},{"k":"add","t":""},{"k":"add","t":"#### 界面展示"},{"k":"add","t":""},{"k":"add","t":"可交互演示（单文件、内联样式与脚本、无外网依赖）：[./ui-demo.html](./ui-demo.html)。演示同一操作序列（打开派发面板 → 2 秒内在「单项时限」输入 33 → 后台每 2 秒轮询一次定时任务，载荷逐字未变）在「修复前：首轮轮询整抽屉重建，33 跳回 60」与「修复后：轮询不打扰输入，33 保留」两种行为下的差异；带轮询计数器与自动播放，可暂停后手动逐步推进，并标注每拍发生了什么（首轮误判 / 正常签名剪枝 / 保存后回显）。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261205-002/design.md","status":"M","lines":{"added":["- 引入来源：REQ-20261030-001（2026-12-05 经条目目录核验真实存在：\u0060agent-team-board/data/requirements/REQ-20261030-001/\u0060）。定时任务随主轮询拉取、\u0060cronTasksSig\u0060 签名剪枝、「数据变化即 \u0060f_renderBatchDrawer\u0060 整抽屉重绘」这条链路随该需求引入（\u0060scripts/web/app.js\u0060 的 \u0060f_refreshCronTasks\u0060 / \u0060f_renderBatchDrawer\u0060 注释均标注该单号）。仓库现行 Git 历史经 worktree 截断（\u0060git log -S\u0060 只能追到 worktree 基线提交），无法逐提交验证初始空串写法的引入瞬间；按「缺陷机制随该需求的轮询链路进入、首轮未设签名即判变化的写法在现行代码中可复核」归因。发现渠道：BUG-20261204-001 开发轮实测时捕获到调用栈（发现渠道不是引入来源）。","三个事实叠加，缺一不触发：","","1. **首轮观察没有基线**：\u0060scripts/web/app.js\u0060 约 L4397 \u0060let cronTasksSig = ''\u0060。签名剪枝的正确前提是「上一次呈现的内容对应这个签名」，但页面加载后第一次轮询时，界面上根本没有呈现过任何定时任务数据——拿「空串」当基线，拿到的第一个载荷（JSON 字符串，恒非空，失败时是 \u0060{\"error\":…}\u0060 也非空）必然「不同」。","2. **首拍任务由不相关数据触发整抽屉重绘**：约 L5039 \u0060if (tasksChanged && state.view === 'runs') f_renderBatchDrawer()\u0060。定时任务数据只被定时任务页签、「AI 分析 / AI 开发」页签的运行中提示消费；派发（Codex）页签不消费它，但 \u0060f_renderBatchDrawer\u0060 是整抽屉 \u0060innerHTML\u0060 重建（约 L3565），六个页签全部重画。","3. **派发面板的输入没有草稿暂存**：\u0060#cxTimeout\u0060 / \u0060#cxCliPath\u0060 / \u0060#cxRetries\u0060 等直接以已保存配置作为 \u0060value\u0060 渲染（约 L3715），重建即回已保存值（服务端默认 60）；仅模型选择走 \u0060modelDraft\u0060。","","时序上必然命中：进入任务页的路径（\u0060gotoRuns\u0060 / 快照恢复）都不拉定时任务数据，只有主轮询的 \u0060refreshCronTasks\u0060 拉（\u0060scripts/web/actions/board.mjs\u0060 约 L383）；启动轮询前导 poll 在视图仍是需求页时跑完（不触发），首轮定时任务拉取必然落在面板打开后的第一个 2 秒轮询拍上——正是用户开始输入的时刻。","","对照面：全局面板分支（\u0060cronGlobalSig\u0060）同样是「首轮必判变化」，但它只重绘定时测试结果区（\u0060f_renderCronRegion\u0060），不整抽屉重建——同样的首轮问题没有造成草稿丢失，佐证修复方向是「重绘范围收敛到消费数据的区域」而不是「把签名初值改成某个非空哨兵」了事。","","**开源选型（REQ-20260909-015）**：本单为界面更新粒度的行为修复，复用项目既有渲染模式（局部区域 patch，先例：REQ-20261204-001 的 \u0060f_patchCronStageElapsed\u0060 就地更新时间文字；确认区独立渲染 \u0060f_renderConfirmArea\u0060），无需引入外部库；无合适开源库可承担「框架级细粒度更新」的引入成本（引入一个视图库重写抽屉渲染远超本单范围）。未使用开源库，不创建 licenses.md。","推荐方案（供开发参考，不锁实现）：**定时任务数据的到达与变化只重绘消费它的区域**——","","- \u0060f_refreshCronTasks\u0060 的任务列表分支不再直接驱动 \u0060f_renderBatchDrawer()\u0060：数据变化时只更新定时任务页签面板、运行中提示条（refine/develop 页签内）等消费区域；派发 / 测试 / 总结 / 翻译页签内容不受影响。","- 首轮到达与后续变化在消费区域内一视同仁：区域不存在（如当前页签不消费）就不重绘，存在就渲染。这样 EXPECT-02 的「定时任务页签首次载入仍要出数据」自然保持。","- 若开发选择别的等价路线（如重建前暂存并回填全部未保存输入、或为 \u0060cronTasksSig\u0060 建立「已呈现内容」基线），只须满足 README EXPECT-01～04 与既有用例不回归；基线法需注意项目切换 / 页签切换时基线失效的边界。","","","- **不得误伤真实变化**：定时任务新建 / 启停 / 删除、运行开始结束、运行中提示出现消失等真实变化必须照常反映（EXPECT-03）；既有 cron-tasks-ui、cron-stage-view、cron-stage-run 等用例是护栏。","- **派发链路自身的首轮行为别动**：\u0060f_refreshDispatchData\u0060 的 \u0060!c.status\u0060 首轮判变（打开面板时拉首份数据渲染面板）发生在用户输入之前，属正常装载，不在本单范围；改它会把面板卡在「加载中」。","- **全局面板分支**（\u0060cronGlobalSig\u0060 → \u0060f_renderCronRegion\u0060）现状无草稿问题，保持现状；如顺带统一口径，不得改变结果区的更新时机。","- **异常路径**：定时任务拉取失败不得触发整抽屉重建（README EXPECT-02）；失败提示仍在定时任务分区与全局面板内呈现，失败自动重试口径不变。","- **litenvi 用例口径**：本单用例为浏览器黑盒（lite 链），经会话快照 + 刷新这一真实入口打开派发面板；轮询用页面计时门面手动推进，不靠真实睡眠。"],"removed":["- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":6,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"add","t":"- 引入来源：REQ-20261030-001（2026-12-05 经条目目录核验真实存在：\u0060agent-team-board/data/requirements/REQ-20261030-001/\u0060）。定时任务随主轮询拉取、\u0060cronTasksSig\u0060 签名剪枝、「数据变化即 \u0060f_renderBatchDrawer\u0060 整抽屉重绘」这条链路随该需求引入（\u0060scripts/web/app.js\u0060 的 \u0060f_refreshCronTasks\u0060 / \u0060f_renderBatchDrawer\u0060 注释均标注该单号）。仓库现行 Git 历史经 worktree 截断（\u0060git log -S\u0060 只能追到 worktree 基线提交），无法逐提交验证初始空串写法的引入瞬间；按「缺陷机制随该需求的轮询链路进入、首轮未设签名即判变化的写法在现行代码中可复核」归因。发现渠道：BUG-20261204-001 开发轮实测时捕获到调用栈（发现渠道不是引入来源）。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"三个事实叠加，缺一不触发："},{"k":"add","t":""},{"k":"add","t":"1. **首轮观察没有基线**：\u0060scripts/web/app.js\u0060 约 L4397 \u0060let cronTasksSig = ''\u0060。签名剪枝的正确前提是「上一次呈现的内容对应这个签名」，但页面加载后第一次轮询时，界面上根本没有呈现过任何定时任务数据——拿「空串」当基线，拿到的第一个载荷（JSON 字符串，恒非空，失败时是 \u0060{\"error\":…}\u0060 也非空）必然「不同」。"},{"k":"add","t":"2. **首拍任务由不相关数据触发整抽屉重绘**：约 L5039 \u0060if (tasksChanged && state.view === 'runs') f_renderBatchDrawer()\u0060。定时任务数据只被定时任务页签、「AI 分析 / AI 开发」页签的运行中提示消费；派发（Codex）页签不消费它，但 \u0060f_renderBatchDrawer\u0060 是整抽屉 \u0060innerHTML\u0060 重建（约 L3565），六个页签全部重画。"},{"k":"add","t":"3. **派发面板的输入没有草稿暂存**：\u0060#cxTimeout\u0060 / \u0060#cxCliPath\u0060 / \u0060#cxRetries\u0060 等直接以已保存配置作为 \u0060value\u0060 渲染（约 L3715），重建即回已保存值（服务端默认 60）；仅模型选择走 \u0060modelDraft\u0060。"},{"k":"add","t":""},{"k":"add","t":"时序上必然命中：进入任务页的路径（\u0060gotoRuns\u0060 / 快照恢复）都不拉定时任务数据，只有主轮询的 \u0060refreshCronTasks\u0060 拉（\u0060scripts/web/actions/board.mjs\u0060 约 L383）；启动轮询前导 poll 在视图仍是需求页时跑完（不触发），首轮定时任务拉取必然落在面板打开后的第一个 2 秒轮询拍上——正是用户开始输入的时刻。"},{"k":"add","t":""},{"k":"add","t":"对照面：全局面板分支（\u0060cronGlobalSig\u0060）同样是「首轮必判变化」，但它只重绘定时测试结果区（\u0060f_renderCronRegion\u0060），不整抽屉重建——同样的首轮问题没有造成草稿丢失，佐证修复方向是「重绘范围收敛到消费数据的区域」而不是「把签名初值改成某个非空哨兵」了事。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"**开源选型（REQ-20260909-015）**：本单为界面更新粒度的行为修复，复用项目既有渲染模式（局部区域 patch，先例：REQ-20261204-001 的 \u0060f_patchCronStageElapsed\u0060 就地更新时间文字；确认区独立渲染 \u0060f_renderConfirmArea\u0060），无需引入外部库；无合适开源库可承担「框架级细粒度更新」的引入成本（引入一个视图库重写抽屉渲染远超本单范围）。未使用开源库，不创建 licenses.md。"},{"k":"ctx","t":""},{"k":"add","t":"推荐方案（供开发参考，不锁实现）：**定时任务数据的到达与变化只重绘消费它的区域**——"},{"k":"add","t":""},{"k":"add","t":"- \u0060f_refreshCronTasks\u0060 的任务列表分支不再直接驱动 \u0060f_renderBatchDrawer()\u0060：数据变化时只更新定时任务页签面板、运行中提示条（refine/develop 页签内）等消费区域；派发 / 测试 / 总结 / 翻译页签内容不受影响。"},{"k":"add","t":"- 首轮到达与后续变化在消费区域内一视同仁：区域不存在（如当前页签不消费）就不重绘，存在就渲染。这样 EXPECT-02 的「定时任务页签首次载入仍要出数据」自然保持。"},{"k":"add","t":"- 若开发选择别的等价路线（如重建前暂存并回填全部未保存输入、或为 \u0060cronTasksSig\u0060 建立「已呈现内容」基线），只须满足 README EXPECT-01～04 与既有用例不回归；基线法需注意项目切换 / 页签切换时基线失效的边界。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- **不得误伤真实变化**：定时任务新建 / 启停 / 删除、运行开始结束、运行中提示出现消失等真实变化必须照常反映（EXPECT-03）；既有 cron-tasks-ui、cron-stage-view、cron-stage-run 等用例是护栏。"},{"k":"add","t":"- **派发链路自身的首轮行为别动**：\u0060f_refreshDispatchData\u0060 的 \u0060!c.status\u0060 首轮判变（打开面板时拉首份数据渲染面板）发生在用户输入之前，属正常装载，不在本单范围；改它会把面板卡在「加载中」。"},{"k":"add","t":"- **全局面板分支**（\u0060cronGlobalSig\u0060 → \u0060f_renderCronRegion\u0060）现状无草稿问题，保持现状；如顺带统一口径，不得改变结果区的更新时机。"},{"k":"add","t":"- **异常路径**：定时任务拉取失败不得触发整抽屉重建（README EXPECT-02）；失败提示仍在定时任务分区与全局面板内呈现，失败自动重试口径不变。"},{"k":"add","t":"- **litenvi 用例口径**：本单用例为浏览器黑盒（lite 链），经会话快照 + 刷新这一真实入口打开派发面板；轮询用页面计时门面手动推进，不靠真实睡眠。"}]}]}}],"entryFields":[]},{"short":"7acdbea","subject":"test: 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空 BUG-20261205-002","config":[],"tests":[{"path":"scripts/tests/ui/tasks/dispatch-draft-poll-rebuild-bug-20261205-002.test.mjs","status":"A","added":["SC-01 打开派发面板后首轮轮询不清未保存草稿","SC-02 定时任务拉取失败与恢复均不清草稿"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// BUG-20261205-002 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空：","// 浏览器黑盒用例（lite 链：真实页面 + 生产前后端，环境边界经 litenvi-node 门面控制）。","// 入口：会话快照（view=runs + batchMode=codex）+ 刷新恢复——存量深链派发面板的现行真实入口","//（REQ-20260910-001 刷新恢复机制；页签行无派发入口，面板经快照 batchMode='codex' 恢复打开）。","// 时钟边界：页面周期定时经 litenvi-node lite-browser-timer 接管，i_tickIntervals 手动推进主轮询，","// 不靠真实睡眠；故障边界经环境 http 门面注入，不 Mock 自研业务步骤。","// 覆盖面：README EXPECT-01——打开派发面板后的轮询（首轮、拉取失败与恢复）不清未保存草稿、不整抽屉重建。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';","","const f_TASKS_FILE = \u0060${i_BOARD_ROOT}/runtime/cron/tasks.json\u0060;","const f_T0 = '2026-11-20T08:00:00.000Z';","// 会话快照键（scripts/web/actions/board.mjs f_viewSnapshotStorageKey：按项目根隔离）","const f_SNAPSHOT_KEY = \u0060atb.viewstate:${i_PROJECT_ROOT}\u0060;","","// 种子：一条启用的定时任务（cron 取极少命中的时刻，用例内推进不会触发到期运行）。","// 任务空闲时 /api/cron-tasks 载荷在轮询间逐字稳定（无运行中 elapsedMs），","// 即 README「定时任务载荷逐字未变」的复现前提。","function f_seedOneTask(fs) {","  fs.writeFileSync(f_TASKS_FILE, JSON.stringify({","    version: 1,","    tasks: [{ id: 'ct-draft-1', name: '夜间全量测试', cron: '0 3 1 1 *', enabled: true, createdAt: f_T0, updatedAt: f_T0, lastHandledAt: null }],","  }));","}","","// 打开派发（Codex）面板：写入会话快照后刷新页面——boot 经 applyViewSnapshot 恢复 view=runs +","// batchMode=codex，与「上次会话停在派发面板时按 Cmd+R 刷新」的真实恢复入口一致。","// 刷新会重置页面模块态（含计时替身），落定后立即重新接管定时器：主轮询只在手动推进时发生。","// 等待 #cxTimeout 可见 = 派发状态已拉回并渲染（打开时装载，发生在用户输入之前）。","async function f_openCodexPanel(f) {","  await f.page.evaluate((key) => sessionStorage.setItem(key, JSON.stringify({ v: 1, view: 'runs', batchMode: 'codex' })), f_SNAPSHOT_KEY);","  await f.page.reload();","  await f.environment.timers.i_setTimerMock(true);","  const input = f.page.locator('#cxTimeout');","  await input.waitFor({ state: 'visible', timeout: 10_000 });","  return input;","}","","// 输入草稿并给输入节点打代号（重建即丢代号）——黑盒观测「整抽屉重建」的同口径手段：","// 与 README 界面展示（ui-demo.html 的 data-probe 观测）一致","async function f_typeDraft(input, value, probe) {","  await input.fill(value);","  await input.evaluate((el, mark) => { el.dataset.probe = mark; }, probe);","}","","// 推进一拍轮询后直读输入框当前值（i_tickIntervals 已等本轮异步刷新结束，读值即时、无重试）","const f_valueOf = (input) => input.inputValue();","","/**"," * 场景：派发面板打开后首轮主轮询拉回的定时任务载荷与界面已呈现内容一致（种子任务空闲、逐字稳定），"," * 用户在「单项时限」输入 33 且未点保存。"," * 输入：【文件】一条启用的空闲定时任务；【界面】会话快照恢复打开派发面板 → 填 33；【时钟】手动推进两拍轮询。"," * 预期：两拍轮询后输入框仍为 33，输入节点未被整抽屉重建（data-probe 代号保持）；第二拍（稳定态）继续保留。"," * 单号 BUG-20261205-002（EXPECT-01 正常流程）。"," * 当前红灯原因：首轮定时任务签名无基线（scripts/web/app.js cronTasksSig 初始空串），首个载荷必判"," * 「有变化」驱动 f_renderBatchDrawer 整抽屉重建，#cxTimeout 按已保存配置回填，期望 33 实际回到 60。 */","test('SC-01 打开派发面板后首轮轮询不清未保存草稿', async function test_SC_01_first_poll_keeps_dispatch_draft(t) {","  const f = await i_openBoard(t, { seed: f_seedOneTask });","  const input = await f_openCodexPanel(f);","  // 基线：面板按已保存配置回显（服务端默认单项时限 60，scripts/lib/dispatch-store.mjs）","  assert.equal(await f_valueOf(input), '60', '打开面板后应按已保存配置回显单项时限 60');","  // 真实入口操作：填 33，不点「保存配置」","  await f_typeDraft(input, '33', 'sc1');","  // 前置基线：此刻首轮定时任务轮询尚未发生（启动前导 poll 在需求页跑完，不拉该接口）","  assert.equal(f.requests('GET', '/api/cron-tasks').length, 0,","    '输入时首轮定时任务轮询不应已发生（若非 0 说明环境过慢、时序前提被破坏，先排查装配再判定）');","  // 推进首轮主轮询：定时任务载荷与已呈现内容逐字一致","  await f.environment.timers.i_tickIntervals();","  // 预期 1：草稿保留","  assert.equal(await f_valueOf(input), '33', '首轮轮询后未保存草稿应保留（当前缺陷：首轮签名无基线判变化，整抽屉重建回填已保存值 60）');","  // 预期 2：抽屉未整抽屉重建（输入节点保持原节点）","  assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc1'), true,","    '首轮轮询不应整抽屉重建（#cxTimeout 应保持原输入节点）');","  // 推进第二拍（稳定态）：载荷仍未变，草稿继续保留","  await f.environment.timers.i_tickIntervals();","  assert.equal(await f_valueOf(input), '33', '后续轮询（载荷未变）草稿应继续保留');","});","","/**"," * 场景：派发面板打开后定时任务接口拉取失败（服务 5xx），故障解除后下一轮恢复。"," * 输入：【文件】一条启用的空闲定时任务；【界面】会话快照恢复打开派发面板 → 填 33；"," * 【服务端】GET /api/cron-tasks 注入一次 503；【时钟】手动推进两拍轮询。"," * 预期：失败的一拍不清草稿、不重建；故障解除后的一拍（首次成功拉取）同样不清草稿、不补重建。"," * 单号 BUG-20261205-002（EXPECT-01 异常流程 / EXPECT-02）。"," * 当前红灯原因：失败载荷 {error:…} 的签名同样与初始空串必不等，首轮失败也判「有变化」整抽屉重建；"," * 恢复拍首次成功拉取亦复用同一首轮误判，再次重建。 */","test('SC-02 定时任务拉取失败与恢复均不清草稿', async function test_SC_02_failed_cron_poll_keeps_draft(t) {","  const f = await i_openBoard(t, { seed: f_seedOneTask });","  const input = await f_openCodexPanel(f);","  assert.equal(await f_valueOf(input), '60', '打开面板后应按已保存配置回显单项时限 60');","  await f_typeDraft(input, '33', 'sc2');","  assert.equal(f.requests('GET', '/api/cron-tasks').length, 0,","    '输入时首轮定时任务轮询不应已发生（若非 0 说明环境过慢、时序前提被破坏，先排查装配再判定）');","  // 注入一次传输层失败（请求经环境门面收到 503，业务代码路径与真实 5xx 一致）","  f.environment.http.injectFault({ method: 'GET', path: '/api/cron-tasks', status: 503, body: { error: '定时任务读取失败' }, once: true });","  // 失败的一拍","  await f.environment.timers.i_tickIntervals();","  assert.equal(await f_valueOf(input), '33', '拉取失败的一拍不清未保存草稿（当前缺陷：失败载荷签名与首轮空串必不等，整抽屉重建回填 60）');","  assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc2'), true,","    '拉取失败不应整抽屉重建（#cxTimeout 应保持原输入节点）');","  // 恢复的一拍：故障已按 once 消费，本轮首次成功拉取","  await f.environment.timers.i_tickIntervals();","  assert.equal(await f_valueOf(input), '33', '故障恢复后草稿应保留');","  assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc2'), true,","    '恢复后首次成功拉取不应补一次整抽屉重建（#cxTimeout 应保持原输入节点）');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// BUG-20261205-002 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空："},{"k":"add","t":"// 浏览器黑盒用例（lite 链：真实页面 + 生产前后端，环境边界经 litenvi-node 门面控制）。"},{"k":"add","t":"// 入口：会话快照（view=runs + batchMode=codex）+ 刷新恢复——存量深链派发面板的现行真实入口"},{"k":"add","t":"//（REQ-20260910-001 刷新恢复机制；页签行无派发入口，面板经快照 batchMode='codex' 恢复打开）。"},{"k":"add","t":"// 时钟边界：页面周期定时经 litenvi-node lite-browser-timer 接管，i_tickIntervals 手动推进主轮询，"},{"k":"add","t":"// 不靠真实睡眠；故障边界经环境 http 门面注入，不 Mock 自研业务步骤。"},{"k":"add","t":"// 覆盖面：README EXPECT-01——打开派发面板后的轮询（首轮、拉取失败与恢复）不清未保存草稿、不整抽屉重建。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_TASKS_FILE = \u0060${i_BOARD_ROOT}/runtime/cron/tasks.json\u0060;"},{"k":"add","t":"const f_T0 = '2026-11-20T08:00:00.000Z';"},{"k":"add","t":"// 会话快照键（scripts/web/actions/board.mjs f_viewSnapshotStorageKey：按项目根隔离）"},{"k":"add","t":"const f_SNAPSHOT_KEY = \u0060atb.viewstate:${i_PROJECT_ROOT}\u0060;"},{"k":"add","t":""},{"k":"add","t":"// 种子：一条启用的定时任务（cron 取极少命中的时刻，用例内推进不会触发到期运行）。"},{"k":"add","t":"// 任务空闲时 /api/cron-tasks 载荷在轮询间逐字稳定（无运行中 elapsedMs），"},{"k":"add","t":"// 即 README「定时任务载荷逐字未变」的复现前提。"},{"k":"add","t":"function f_seedOneTask(fs) {"},{"k":"add","t":"  fs.writeFileSync(f_TASKS_FILE, JSON.stringify({"},{"k":"add","t":"    version: 1,"},{"k":"add","t":"    tasks: [{ id: 'ct-draft-1', name: '夜间全量测试', cron: '0 3 1 1 *', enabled: true, createdAt: f_T0, updatedAt: f_T0, lastHandledAt: null }],"},{"k":"add","t":"  }));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 打开派发（Codex）面板：写入会话快照后刷新页面——boot 经 applyViewSnapshot 恢复 view=runs +"},{"k":"add","t":"// batchMode=codex，与「上次会话停在派发面板时按 Cmd+R 刷新」的真实恢复入口一致。"},{"k":"add","t":"// 刷新会重置页面模块态（含计时替身），落定后立即重新接管定时器：主轮询只在手动推进时发生。"},{"k":"add","t":"// 等待 #cxTimeout 可见 = 派发状态已拉回并渲染（打开时装载，发生在用户输入之前）。"},{"k":"add","t":"async function f_openCodexPanel(f) {"},{"k":"add","t":"  await f.page.evaluate((key) => sessionStorage.setItem(key, JSON.stringify({ v: 1, view: 'runs', batchMode: 'codex' })), f_SNAPSHOT_KEY);"},{"k":"add","t":"  await f.page.reload();"},{"k":"add","t":"  await f.environment.timers.i_setTimerMock(true);"},{"k":"add","t":"  const input = f.page.locator('#cxTimeout');"},{"k":"add","t":"  await input.waitFor({ state: 'visible', timeout: 10_000 });"},{"k":"add","t":"  return input;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 输入草稿并给输入节点打代号（重建即丢代号）——黑盒观测「整抽屉重建」的同口径手段："},{"k":"add","t":"// 与 README 界面展示（ui-demo.html 的 data-probe 观测）一致"},{"k":"add","t":"async function f_typeDraft(input, value, probe) {"},{"k":"add","t":"  await input.fill(value);"},{"k":"add","t":"  await input.evaluate((el, mark) => { el.dataset.probe = mark; }, probe);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 推进一拍轮询后直读输入框当前值（i_tickIntervals 已等本轮异步刷新结束，读值即时、无重试）"},{"k":"add","t":"const f_valueOf = (input) => input.inputValue();"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：派发面板打开后首轮主轮询拉回的定时任务载荷与界面已呈现内容一致（种子任务空闲、逐字稳定），"},{"k":"add","t":" * 用户在「单项时限」输入 33 且未点保存。"},{"k":"add","t":" * 输入：【文件】一条启用的空闲定时任务；【界面】会话快照恢复打开派发面板 → 填 33；【时钟】手动推进两拍轮询。"},{"k":"add","t":" * 预期：两拍轮询后输入框仍为 33，输入节点未被整抽屉重建（data-probe 代号保持）；第二拍（稳定态）继续保留。"},{"k":"add","t":" * 单号 BUG-20261205-002（EXPECT-01 正常流程）。"},{"k":"add","t":" * 当前红灯原因：首轮定时任务签名无基线（scripts/web/app.js cronTasksSig 初始空串），首个载荷必判"},{"k":"add","t":" * 「有变化」驱动 f_renderBatchDrawer 整抽屉重建，#cxTimeout 按已保存配置回填，期望 33 实际回到 60。 */"},{"k":"add","t":"test('SC-01 打开派发面板后首轮轮询不清未保存草稿', async function test_SC_01_first_poll_keeps_dispatch_draft(t) {"},{"k":"add","t":"  const f = await i_openBoard(t, { seed: f_seedOneTask });"},{"k":"add","t":"  const input = await f_openCodexPanel(f);"},{"k":"add","t":"  // 基线：面板按已保存配置回显（服务端默认单项时限 60，scripts/lib/dispatch-store.mjs）"},{"k":"add","t":"  assert.equal(await f_valueOf(input), '60', '打开面板后应按已保存配置回显单项时限 60');"},{"k":"add","t":"  // 真实入口操作：填 33，不点「保存配置」"},{"k":"add","t":"  await f_typeDraft(input, '33', 'sc1');"},{"k":"add","t":"  // 前置基线：此刻首轮定时任务轮询尚未发生（启动前导 poll 在需求页跑完，不拉该接口）"},{"k":"add","t":"  assert.equal(f.requests('GET', '/api/cron-tasks').length, 0,"},{"k":"add","t":"    '输入时首轮定时任务轮询不应已发生（若非 0 说明环境过慢、时序前提被破坏，先排查装配再判定）');"},{"k":"add","t":"  // 推进首轮主轮询：定时任务载荷与已呈现内容逐字一致"},{"k":"add","t":"  await f.environment.timers.i_tickIntervals();"},{"k":"add","t":"  // 预期 1：草稿保留"},{"k":"add","t":"  assert.equal(await f_valueOf(input), '33', '首轮轮询后未保存草稿应保留（当前缺陷：首轮签名无基线判变化，整抽屉重建回填已保存值 60）');"},{"k":"add","t":"  // 预期 2：抽屉未整抽屉重建（输入节点保持原节点）"},{"k":"add","t":"  assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc1'), true,"},{"k":"add","t":"    '首轮轮询不应整抽屉重建（#cxTimeout 应保持原输入节点）');"},{"k":"add","t":"  // 推进第二拍（稳定态）：载荷仍未变，草稿继续保留"},{"k":"add","t":"  await f.environment.timers.i_tickIntervals();"},{"k":"add","t":"  assert.equal(await f_valueOf(input), '33', '后续轮询（载荷未变）草稿应继续保留');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：派发面板打开后定时任务接口拉取失败（服务 5xx），故障解除后下一轮恢复。"},{"k":"add","t":" * 输入：【文件】一条启用的空闲定时任务；【界面】会话快照恢复打开派发面板 → 填 33；"},{"k":"add","t":" * 【服务端】GET /api/cron-tasks 注入一次 503；【时钟】手动推进两拍轮询。"},{"k":"add","t":" * 预期：失败的一拍不清草稿、不重建；故障解除后的一拍（首次成功拉取）同样不清草稿、不补重建。"},{"k":"add","t":" * 单号 BUG-20261205-002（EXPECT-01 异常流程 / EXPECT-02）。"},{"k":"add","t":" * 当前红灯原因：失败载荷 {error:…} 的签名同样与初始空串必不等，首轮失败也判「有变化」整抽屉重建；"},{"k":"add","t":" * 恢复拍首次成功拉取亦复用同一首轮误判，再次重建。 */"},{"k":"add","t":"test('SC-02 定时任务拉取失败与恢复均不清草稿', async function test_SC_02_failed_cron_poll_keeps_draft(t) {"},{"k":"add","t":"  const f = await i_openBoard(t, { seed: f_seedOneTask });"},{"k":"add","t":"  const input = await f_openCodexPanel(f);"},{"k":"add","t":"  assert.equal(await f_valueOf(input), '60', '打开面板后应按已保存配置回显单项时限 60');"},{"k":"add","t":"  await f_typeDraft(input, '33', 'sc2');"},{"k":"add","t":"  assert.equal(f.requests('GET', '/api/cron-tasks').length, 0,"},{"k":"add","t":"    '输入时首轮定时任务轮询不应已发生（若非 0 说明环境过慢、时序前提被破坏，先排查装配再判定）');"},{"k":"add","t":"  // 注入一次传输层失败（请求经环境门面收到 503，业务代码路径与真实 5xx 一致）"},{"k":"add","t":"  f.environment.http.injectFault({ method: 'GET', path: '/api/cron-tasks', status: 503, body: { error: '定时任务读取失败' }, once: true });"},{"k":"add","t":"  // 失败的一拍"},{"k":"add","t":"  await f.environment.timers.i_tickIntervals();"},{"k":"add","t":"  assert.equal(await f_valueOf(input), '33', '拉取失败的一拍不清未保存草稿（当前缺陷：失败载荷签名与首轮空串必不等，整抽屉重建回填 60）');"},{"k":"add","t":"  assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc2'), true,"},{"k":"add","t":"    '拉取失败不应整抽屉重建（#cxTimeout 应保持原输入节点）');"},{"k":"add","t":"  // 恢复的一拍：故障已按 once 消费，本轮首次成功拉取"},{"k":"add","t":"  await f.environment.timers.i_tickIntervals();"},{"k":"add","t":"  assert.equal(await f_valueOf(input), '33', '故障恢复后草稿应保留');"},{"k":"add","t":"  assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc2'), true,"},{"k":"add","t":"    '恢复后首次成功拉取不应补一次整抽屉重建（#cxTimeout 应保持原输入节点）');"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"64d8e23","subject":"fix: 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空 BUG-20261205-002","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261205-002/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261205-002/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":2,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+{"itemId":"BUG-20261205-002","commits":2,"excluded":0,"unreadable":[],"timeline":[{"short":"58cc912","subject":"doc: 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空 BUG-20261205-002","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261205-002/design.md","status":"M","lines":{"added":["**实施记录（2026-12-06 开发轮）**：按推荐路线落地——任务列表分支不再驱动整抽屉重建，数据到达与变化一视同仁只重绘消费区域（cron 页签 \u0060f_renderCronPanelRegion\u0060 就地重绘 \u0060.cron-panel\u0060 并重绑面板内交互，其他页签 \u0060f_syncCronBanner\u0060 就地同步运行中横幅）。QA 退回的 SC-10（定时任务页签新建表单草稿被拉取失败的一拍清空）同轮修复：分区里的新建 / 编辑表单同样不消费轮询数据，\u0060f_renderCronPanelRegion\u0060 替换分区前先取表单 live 输入值（任务名称、cron 表达式）与焦点位置，替换重绑后回填到重绘后的控件上——重绘只反映任务列表与失败提示的变化，不再清掉正在填写的表单草稿。",""],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":30,"rows":[{"k":"ctx","t":"- 首轮到达与后续变化在消费区域内一视同仁：区域不存在（如当前页签不消费）就不重绘，存在就渲染。这样 EXPECT-02 的「定时任务页签首次载入仍要出数据」自然保持。"},{"k":"ctx","t":"- 若开发选择别的等价路线（如重建前暂存并回填全部未保存输入、或为 \u0060cronTasksSig\u0060 建立「已呈现内容」基线），只须满足 README EXPECT-01～04 与既有用例不回归；基线法需注意项目切换 / 页签切换时基线失效的边界。"},{"k":"ctx","t":""},{"k":"add","t":"**实施记录（2026-12-06 开发轮）**：按推荐路线落地——任务列表分支不再驱动整抽屉重建，数据到达与变化一视同仁只重绘消费区域（cron 页签 \u0060f_renderCronPanelRegion\u0060 就地重绘 \u0060.cron-panel\u0060 并重绑面板内交互，其他页签 \u0060f_syncCronBanner\u0060 就地同步运行中横幅）。QA 退回的 SC-10（定时任务页签新建表单草稿被拉取失败的一拍清空）同轮修复：分区里的新建 / 编辑表单同样不消费轮询数据，\u0060f_renderCronPanelRegion\u0060 替换分区前先取表单 live 输入值（任务名称、cron 表达式）与焦点位置，替换重绑后回填到重绘后的控件上——重绘只反映任务列表与失败提示的变化，不再清掉正在填写的表单草稿。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"ctx","t":""},{"k":"ctx","t":"- **不得误伤真实变化**：定时任务新建 / 启停 / 删除、运行开始结束、运行中提示出现消失等真实变化必须照常反映（EXPECT-03）；既有 cron-tasks-ui、cron-stage-view、cron-stage-run 等用例是护栏。"}]}]}}],"entryFields":[]},{"short":"ed0a641","subject":"fix: 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空 BUG-20261205-002","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261205-002/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"missing","reason":"开发中途退回已计划后重新认领","detail":"撤单重排或待人工决策复工后，被退回轮次的改动已混入工作区，无法再区分它们与开发前已有内容。"},"testCases":{"total":10,"invalidRefs":[],"added":null,"modified":null,"removed":null,"unknownFiles":0}}
 ```
