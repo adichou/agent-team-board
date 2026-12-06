@@ -4478,7 +4478,7 @@ function f_renderTranslatePanel() {
 // 数据源：/api/cron-tasks（当前项目任务 + 运行中指示）与 /api/cron/global（跨项目结果聚合），
 // 经主轮询 f_refreshCronTasks 刷新（签名剪枝，无变化不重绘）；服务端受控执行，页面只做展示与操作。
 
-let cronTasksSig = '';       // 任务列表载荷签名（无变化不重绘面板）
+let cronTasksSig = '';       // 任务列表载荷签名（无变化不重绘定时任务分区，BUG-20261205-002）
 let cronGlobalSig = '';      // 全局聚合载荷签名（无变化不重绘结果区）
 let cronFormOpen = false;    // 新建 / 编辑表单显示态（保存成功或取消后关闭）
 let cronFormEditId = null;   // 编辑中的任务 id（null = 新建）
@@ -5302,10 +5302,11 @@ async function f_refreshCronTasks() {
     }
   }
   if (tasksChanged && state.view === 'runs') {
-    // BUG-20261204-005 SC-DISPATCH-17：定时任务页签展示任务列表，数据变化整板重绘；
-    // 其余子面板只有顶部横幅消费运行状态，就地同步横幅即可——整板重建会抹掉面板内
-    // 未保存输入（如派发页时限草稿）与焦点，违背轮询收敛「不重建面板」口径。
-    if (state.batch.mode === 'cron') f_renderBatchDrawer();
+    // BUG-20261204-005 SC-DISPATCH-17 + BUG-20261205-002：定时任务数据的到达与变化只重绘消费
+    // 它的区域——cron 页签只重绘定时任务面板分区（首轮到达同样只落在该分区，不在 cron 页签
+    // 时分区不存在就不重绘）；其余子面板只有顶部横幅消费运行状态，就地同步横幅即可——整板
+    // 重建会抹掉面板内未保存输入（如派发页时限草稿）与焦点，违背轮询收敛「不重建面板」口径。
+    if (state.batch.mode === 'cron') f_renderCronPanelRegion();
     else f_syncCronBanner();
   }
   if (state.view === 'runs' || state.global.open) f_patchCronStageElapsed(); // 已用毫秒变化只更新时间文字（SPEC-02，REQ-20261204-001）
@@ -5386,6 +5387,22 @@ function f_bindCronPanel(drawer) {
       e.preventDefault();
       f_applicationActions().app.openDrawer(i_el.dataset.gotoItem);
     });
+  }
+}
+
+// 私有：定时任务面板分区就地重绘（BUG-20261205-002）。定时任务数据的到达与变化只替换
+// .cron-panel 分区并重绑面板内交互，不整抽屉重建——整抽屉重建会把派发 / 测试 / 总结 / 翻译
+// 页签内未保存的输入草稿与焦点一并抹掉（首轮到达也不例外的口径见 f_refreshCronTasks）；
+// 分区不存在（当前页签不消费，如抽屉未渲染或已切走）就不重绘，数据留在 state 待下次渲染取用。
+// 分区内 [data-goto-item]（Bug 编号链接）的点击绑定来自 f_bindBatchDrawer，替换节点后在此补绑。
+function f_renderCronPanelRegion() {
+  const drawer = f_$('#batchDrawer');
+  const panel = drawer?.querySelector('.drawer-body .cron-panel');
+  if (!panel) return;
+  panel.outerHTML = f_renderCronPanel();
+  f_bindCronPanel(drawer);
+  for (const i_el of drawer.querySelectorAll('.cron-panel [data-goto-item]')) {
+    i_el.addEventListener('click', () => f_applicationActions().app.openDrawer(i_el.dataset.gotoItem));
   }
 }
 
