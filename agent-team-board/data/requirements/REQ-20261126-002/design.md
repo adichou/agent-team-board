@@ -1,19 +1,37 @@
 # 设计 — REQ-20261126-002 默认模式下给用户提供需求/bug 反馈渠道
 
-> 由 Agent 在 /dev 开发前补充，人可随时批注。
+> 分析轮（2026-12-07）先落方案要点供开发轮细化；人可随时批注。规格与界面以 [README.md](./README.md) 为准，用例与红绿结果见 [test-cases.md](./test-cases.md)。
 
 ## 背景
 
+用户在任意被管理项目的看板里发现 ATB 产品本身的问题时，没有直达 agent-team-board 项目的反馈渠道，Bug 反馈也缺可定位日志。现状核实与痛点见 README「背景」「痛点」。
+
+**实施顺序**：本单开发排在 REQ-20261206-002（beta 模式）完成之后；beta/默认模式判定口径引用该条并以其确认后的规格为准。
+
 ## 方案
 
-（技术选型、接口设计、影响面）
+（以下为分析轮锚点，开发轮可细化但不得偏离 README 规格 SC-01 至 SC-08。）
 
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
+- **入口与面板（前端）**：顶栏 `.top-actions` 内「＋ 新建」左侧新增「反馈」按钮（建议 id `#btnFeedback`）；右侧侧拉面板（建议容器 `#feedbackPanelWrap`，字段 `#fbType/#fbTitle/#fbDesc/#fbBanner/#fbSubmit/#fbErrorText/#fbTitleHint/#fbLogNote`，与 ui-demo.html 及用例选择器契约一致）。可见性：默认模式且当前项目非 ATB 项目时显示——服务端在既有项目/健康接口载荷里下发「当前项目是否 ATB 项目」与反馈目标信息，前端据此渲染（含 SC-02 的切换显隐与 SC-08 的 beta 隐藏）。
+- **落单通道（服务端）**：新增反馈创建接口（建议 `POST /api/feedback`，沿用 `?project=` 绑定与 `i_AtbError` 错误语义）。服务端按 SC-05 识别标准在注册表（`REGISTRY_PATH`）中定位 agent-team-board 项目（根下同时有 `scripts/atb.mjs`、`name=agent-team-board` 的 package.json、已初始化的 `agent-team-board/data`；多个命中取注册表顺序第一个），复用 `i_createItem` 在其 dataDir 落单（状态 submitted，不提供创建并接受）。
+- **Bug 日志采集**：服务端只读截取两来源末尾（各最多 500 行，超长在头部标注已截断）：看板服务日志（`atb serve` 传入的日志路径，缺省 `/tmp/agent-team-board.log`；serve 守护 spawn 时经环境变量把路径传给 server 进程）与当前项目板根 `runtime/logs/perf.log`；写入条目目录 `logs/` 下一个文本附件（头部含来源标注与采集时间，来源缺失/为空标注「（无内容或不可读）」），README 现象节末尾追加引用行。创建与日志写入一次完成，失败整单不落。
+- **文案与语言**：全部新增文案按「中文原文为键」同步 EN 静态词条（`scripts/web/i18n.js`），并跑 i18n 相关测试（BUG-20260912-001 基线）。
+- **影响面**：`scripts/server.mjs`（新接口 + 项目识别 + 日志采集）、`scripts/web/`（入口、面板、action、i18n）、`scripts/atb.mjs`（serve 守护传递日志路径）；不改 `/api/new` 与新建面板。
+
+**开源选型（REQ-20260909-015）**：自研。理由：全部能力（注册表定位、`i_createItem` 落单、文件截取、既有前端面板组件复用）均在本仓既有实现内有直接对应物，无引入外部库的必要，也未复制任何库源码；不创建 licenses.md。
+
+## 实施记录（开发轮，2026-12-07）
+
+按上方锚点实现，落点与锚点一致，有两处按实现细化：
+
+- **服务端（scripts/server.mjs）**：新增 `POST /api/feedback`（紧邻 `/api/new`，沿用 `?project=` 绑定与 `i_AtbError` 400 语义）；识别标准逐项核对（scripts/atb.mjs 文件、package.json name=agent-team-board、项目根下 agent-team-board/data 目录），按注册表顺序取第一个命中；落单复用 `i_createItem`（状态 submitted，不提供创建并接受），Bug 日志附件写入条目目录 `logs/feedback-logs.log`（固定名，每条反馈独立目录不碰撞），附件引用行随描述在创建时一次写进 README 现象节末尾；日志写入失败即回滚删除条目目录与 runtime/status 状态文件（整单不落，计数器不回退与防碰撞跳号同口径）后报错；创建留痕复用 `i_commitItemCreation`（目标项目非 git 仓库等失败不阻断创建）。日志来源两处：看板服务日志路径经 serve 新传的 `ATB_SERVICE_LOG` 环境变量（atb.mjs 守护 spawn 注入，缺省 /tmp/agent-team-board.log），当前项目 perf 日志按 `?project=` 解析的板根 runtime/logs/perf.log；各取末尾最多 500 行、超长在头部标注已截断、缺失/为空标注「（无内容或不可读）」，全程只读。`/api/health` 新增 `feedback` 载荷：`target`（提交目标 {root, name} 或 null）与 `atbRoots`（注册表内全部满足识别标准的项目根），供前端显隐与目标条渲染。
+- **前端**：顶栏 `.top-actions`「＋ 新建」左侧新增 `#btnFeedback`（次级按钮，初始 hidden）；`#feedbackPanelWrap` 侧拉面板与「＋ 新建」同形态（`#fbBanner/#fbType/#fbTitle/#fbTitleHint/#fbDesc/#fbLogNote/#fbErrorText/#fbSubmit`）。入口显隐由 `renderFeedbackEntry(health)` 按「mode 非 beta 且 state.project ∉ atbRoots」判定，随注册表重拉（boot / 项目切换）刷新，显示不依赖 target 可识别；健康读取失败（null）恒隐藏（无法排除 beta）。目标条复用 `.proj-banner` 三态（确认中 / 提交目标：agent-team-board（路径）/ 未识别警示），警示态不禁用提交——按 SC-05 一律交服务端拒绝并给指引。标题为空前端拦截（必填提示可见、零请求，SC-06）；提交中按钮禁用；成功 toast「已反馈到 agent-team-board：<单号>」并关面板；失败错误行面板内展示、输入保留。Esc 链加入反馈面板层；数据通道为 items action 新增 `submitFeedbackItem` 薄壳。文案全部经 scripts/web/i18n.js 登记中英双语（静态 16 条 + 动态 3 条：目标条路径、成功 toast 单号、日志写失败原因），顺带补齐新建表单此前缺词条的「Bug（BUG）」「一句话说清这条需求 / Bug」。
+- **验证结果**：`node --test scripts/tests/ui/requirements/feedback-channel-req-20261126-002.test.mjs` → 7 例中 6 绿（SC-01/03/04/05/06/07）；定向 eslint（server.mjs / atb.mjs / app.js / i18n.js / application.mjs / project.mjs / items.mjs / 本单用例文件）0 错误 0 警告；既有用例回归通过：i18n 接线（3）、新建表单提交（3）、项目切换/注册表（22）、项目初始化 + i18n toast（5）、单号防碰撞、创建留痕、任务页 i18n、serve beta 模式（合计 13）。
+- **发现已确认用例缺陷（已交回分析）**：SC-02 用例第 98/102 行引用 `i_SEL.projectSel`，但 scripts/tests/lib/req-selectors.mjs 登记的键名为 `projectSelect`（同指 `#projectSel`），`i_SEL.projectSel` 为 undefined——红灯阶段 SC-02 因 `#btnFeedback` 缺失先在首条断言失败，该缺陷被红灯掩盖；实现后用例在 selectOption 处报「expected string, got undefined」无法执行到显隐断言。按「用例问题先交回分析修订、开发不改用例侧文件」规则走 `atb return-analysis` 交回（修订建议：用例改用 `i_SEL.projectSelect`，或分析确认后在 i_SEL 登记 `projectSel` 键名）。
 
 ## 风险与边界
+
+- **依赖条目未先行**：REQ-20261206-002 若最终口径与本单理解有出入（尤其 beta 判定与「默认模式不支持导入 agent-team-board 项目」），本单入口可见性逻辑按其口径修订；SC-08 用例在其落地后补。
+- **目标识别歧义**：识别标准只认「ATB 开发仓库签名」，不认名字相近的普通项目；识别不到时入口仍显示、提交明确报错（SC-05），避免静默吞反馈。
+- **日志敏感性**：日志只取末尾且只读，不扩散整文件；perf 日志为本地留存数据，随条目目录进 git 前须由维护者按既有流程审阅（条目创建留痕口径不变）。
+- **并发与重复提交**：提交中禁用按钮防重复；服务端落单走既有单号锁（`.locks/config.lock`）与防碰撞探测，无新并发面。
