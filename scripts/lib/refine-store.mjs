@@ -1190,10 +1190,21 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
   // REQ-20260908-020：done 核验通过置「已完善」；fail 回置「未完善」（可被下一轮重新领取）。
   // REQ-20261125-005：交回分析的工作区条目 fail 时按「可重新领取」标记（不带 runId，
   // reacceptedForRerun 识别）——人工或下一轮 refine next 可立即重新分析。
-  if (result !== 'done' && run.worktree && run.worktree.path) {
-    i_setRefineItemState(dataDir, run.itemId, 'unrefined', { reaccepted: true });
+  // BUG-20261204-001：交接运行（确认续跑后 interrupted + continuationHandoff）的迟到失败回执——
+  // 续跑已被新运行接手（分析索引已指向别的运行且处于完善中）时不得改写条目分析状态：
+  // 旧会话补账只落运行账本自身，避免把接手中的 refining 覆写成 unrefined、把索引 runId 换回旧运行。
+  if (result !== 'done') {
+    const stateNow = continuationHandoff ? (i_readRefineStates(dataDir)[run.itemId] || null) : null;
+    const takenOver = Boolean(stateNow && stateNow.state === 'refining' && stateNow.runId && stateNow.runId !== runId);
+    if (!takenOver) {
+      if (run.worktree && run.worktree.path) {
+        i_setRefineItemState(dataDir, run.itemId, 'unrefined', { reaccepted: true });
+      } else {
+        i_setRefineItemState(dataDir, run.itemId, 'unrefined', { runId });
+      }
+    }
   } else {
-    i_setRefineItemState(dataDir, run.itemId, result === 'done' ? 'refined' : 'unrefined', { runId });
+    i_setRefineItemState(dataDir, run.itemId, 'refined', { runId });
   }
 
   // REQ-20260914-001：分析确认续跑后完成收尾——confirmed 记录随完成闭环（closed-done）。
@@ -1368,10 +1379,12 @@ function f_refineLoopCounts(dataDir) {
   }
   const candidates = i_refineCandidates(dataDir);
   // BUG-20261204-001：本轮已回执失败且未被重新接受的条目已出局（不再领取），不计入待处理；
-  // total 仍按「候选（含失败出局）+ 终态」恒等，失败出局项只计一次（failed 终态）。
+  // total 按「remaining + 四类终态」恒等（与批次版 f_refineBatchState 同一口径）——失败出局条目
+  // 的 status 仍是 accepted、仍在候选队列里，若按候选全量加终态，会在 failed 终态之外再计一次，
+  // total 随失败个数膨胀；改从 remaining 侧起算，失败出局项只计一次（failed 终态）。
   const failedItems = f_refineLoopFailedItems(dataDir, runs);
   counts.remaining = candidates.filter((c) => !failedItems.has(c.id)).length;
-  counts.total = candidates.length + counts.done + counts.failed + counts.interrupted;
+  counts.total = counts.remaining + counts.done + counts.failed + counts.interrupted;
   return counts;
 }
 
