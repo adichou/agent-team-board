@@ -4,7 +4,7 @@
 
 ## 用例统计
 
-本单一共登记 26 条新行为用例（SC-01～SC-26），全部是真实黑盒用例。SC-01～SC-10 在首轮分析时登记、当时为红灯；SC-11～SC-15 是开发核查后补写的「终止本轮」专用用例（见「待补用例」），登记时为红灯并暴露出实现与规格不符，r3 开发修正实现后转绿；SC-16～SC-20 是第三轮分析补写的回归用例，守住「与批次无关的登记条目、初始化看板入口照常可用」（见下方「第三轮分析：登记与初始化入口回归」），登记时为红灯（开发提交 `26c602fe` 的一处真实回归），r4 开发补回被误删的导入后转绿；SC-21～SC-26 是按规格映射要求补登记的六条专用用例（2026-12-04 落库），登记时五绿一红——SC-26 实测出「重复启动未被拒绝」（SPEC-03-2 未实现），r5 开发补上拦截后转绿。红绿情况（见「运行命令与当前结果」）：SC-01～SC-26 当前全绿。规格共 27 项（含父项与子项），其中 23 项有专用用例，4 项没有专用用例、复用已登记的用例引用或由既有绿灯用例间接覆盖（见各规格条目下的说明与「待补用例」）。
+本单一共登记 40 条新行为用例（SC-01～SC-40），全部是真实黑盒用例。SC-01～SC-10 在首轮分析时登记、当时为红灯；SC-11～SC-15 是开发核查后补写的「终止本轮」专用用例（见「待补用例」），登记时为红灯并暴露出实现与规格不符，r3 开发修正实现后转绿；SC-16～SC-20 是第三轮分析补写的回归用例，守住「与批次无关的登记条目、初始化看板入口照常可用」（见下方「第三轮分析：登记与初始化入口回归」），登记时为红灯（开发提交 `26c602fe` 的一处真实回归），r4 开发补回被误删的导入后转绿；SC-21～SC-26 是按规格映射要求补登记的六条专用用例（2026-12-04 落库），登记时五绿一红——SC-26 实测出「重复启动未被拒绝」（SPEC-03-2 未实现），r5 开发补上拦截后转绿。红绿情况（见「运行命令与当前结果」）：SC-01～SC-26 当前全绿。SC-27～SC-40 是 AI 测试（QA，run-20261206-121720-95d7，2026-12-06）对照规格与头脑风暴补写的 14 条路径分支用例，登记时实测 10 绿 4 红（SC-35、SC-37、SC-38、SC-39 红，现象见各用例说明与「AI 测试补写实录」）；红绿灯情况以该节记录为准。规格共 27 项（含父项与子项），其中 23 项有专用用例，4 项没有专用用例、复用已登记的用例引用或由既有绿灯用例间接覆盖（见各规格条目下的说明与「待补用例」）。
 
 | 维度 | 用例 | 数量 | 文件 |
 | --- | --- | --- | --- |
@@ -20,6 +20,8 @@
 | 其余旧 batch 子命令迁移提示（SPEC-06） | SC-23 | 1 | scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs |
 | 队列空 / 重复启动被拒——面板（SPEC-03-1、03-2） | SC-25、SC-26 | 2 | scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs |
 | 定时任务避让（SPEC-09）、合回互斥（SPEC-10）、存量数据（SPEC-11）、分析失败条目（SPEC-02-2） | 无专用用例 | 0 | 见各条目说明 |
+| AI 测试补写——命令行（已认领跳过 / 损坏条目 / 失败再领 / 在途核对 / 重复终止 / 脏工作区 / 长队列 / 旧账本零变化 / 分析记录 / 新接受即领） | SC-27、SC-28、SC-29、SC-30、SC-31、SC-32、SC-33、SC-34、SC-35、SC-36 | 10 | scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs |
+| AI 测试补写——面板（读取中 / 读取失败 / 复制调度提示词 / 分析分区） | SC-37、SC-38、SC-39、SC-40 | 4 | scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs |
 
 **用例影响（人工已确认下线条目依赖）**：SC-04 保留 B 已计划、A 未验收与存量 dependsOn 装配。scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs 的原 test_SC_04_只剩依赖未验收条目时返回_stop_blocked 改为 test_SC_04_存量依赖不阻止领取，预期领取 B 并写入对应运行记录。随 SPEC-01 验证。执行 node --test --test-name-pattern=SC-04 scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs。
 
@@ -68,6 +70,7 @@
 - （第二轮分析，run-20261203-231318-c636）补写的 SC-11、SC-12（命令行）与 SC-13、SC-14、SC-15（面板）实测为有效红灯，暴露的出入见下表；r3 开发按用例修正实现后全部转绿，用例本身未改动。
 - （第三轮分析，run-20261203-235513-b5b8）新登记的 SC-16、SC-17、SC-18（`node --test scripts/tests/bin/commands/new-init-entry-req-20261201-012.test.mjs`，退出码 1，3/3 红）与 SC-19、SC-20（`node --test scripts/tests/ui/requirements/new-form-entry-req-20261201-012.test.mjs`，退出码 1，2/2 红）实测为有效断言红灯，原因与原始输出见「第三轮分析：登记与初始化入口回归」；两个新文件 lint 0 错误 0 警告。
 - （AI 测试，run-20261204-231123-7942，2026-12-04）实测 SC-21～SC-26 六条：5 绿 1 红，SC-26 红（启动请求实际 200 ≠ 期望 400，服务器照常开出新一轮）——据此系统把条目退回已计划，r5 开发按此修复。
+- （AI 测试，run-20261206-121720-95d7，2026-12-06）补写 SC-27～SC-40 共 14 条并登记。实测：`node --test scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs` 25 例 24 绿 1 红（SC-35 红）；`node --test scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs` 10 例 7 绿 3 红（SC-37、SC-38、SC-39 红）。四个红灯都是断言红灯（现象写在各用例说明里），未改业务实现、未改已有用例；两个文件 ESLint（`--max-warnings 0`）0 错误 0 警告。
 - （r5 开发，run-20261205-765，2026-12-05）修复 `/api/batch/create` 的启动判定（详见 design.md 第 5 轮实施记录）后：上面四条本单用例文件全绿（26/26），`npm run lint` 0 错误 0 警告。改动只涉及业务实现（`scripts/lib/batch.mjs`、`scripts/server.mjs`），用例与 lint 配置零改动；改动前后对照 `scripts/tests/ui/tasks/tasks.test.mjs`（25 例，改动前后同为 3 绿 22 红——全部为既有迁移未完成的失败）与 `scripts/tests/ui/requirements/requirements-tasks.test.mjs`（7 例，改动前后同为 6 绿 1 红），无一条由绿变红。
 
 ### 第二轮分析：终止本轮实测结果（run-20261203-231318-c636）
@@ -230,6 +233,36 @@
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_04_存量依赖不阻止领取"}
 ```
 
+##### SC-27 已认领的已计划条目不被领取且不阻断后面的条目
+
+前置：A 已计划但 owner 为 w0（已被认领，如手工 /dev），B、C 已计划未认领。操作：`atb loop next --by w1 --json`。预期：领到 B，跳过已认领的 A；运行记录指向 B；A 的归属不被改写，也没有为 A 产生运行记录。
+
+- 对应规格：SPEC-01；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_27_已认领的已计划条目不被领取且不阻断后面的条目`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_27_已认领的已计划条目不被领取且不阻断后面的条目"}
+```
+
+##### SC-28 状态文件损坏的条目被跳过且不阻断领取
+
+前置：A 的状态文件不是合法 JSON，B、C 正常已计划。操作：`atb loop next --by w1 --json`，再 `atb loop check --json`。预期：两条命令退出码 0，领到 B（坏条目被跳过）；不为 A 写运行记录；核对输出不含 batchId。
+
+- 对应规格：SPEC-01；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_28_状态文件损坏的条目被跳过且不阻断领取`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_28_状态文件损坏的条目被跳过且不阻断领取"}
+```
+
+##### SC-32 主仓工作区脏不影响领取且快照写入运行记录
+
+前置：基线提交之后主仓留有一个未跟踪文件和一处已跟踪文件改动。操作：`atb loop next --by w1 --json`。预期：照常领到 A；运行记录含工作区快照、没有 batchId；未提交改动原样保留，不被领取流程提交或清除。
+
+- 对应规格：SPEC-01；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_32_主仓工作区脏不影响领取且快照写入运行记录`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_32_主仓工作区脏不影响领取且快照写入运行记录"}
+```
+
 ### SPEC-01-1 人工退回已计划后无需额外操作即可再领：前置环境是某条目在本轮里已交过受阻或失败回执，人工随后把它退回「已计划」；操作是执行 `atb loop next`；预期结果是这条条目被领到（新的运行编号），不需要点「重新执行」，上一条运行记录仍可在记录里看到。
 
 #### 正常流程
@@ -254,6 +287,16 @@
 
 ```code-ref-js
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_09_运行中新移入计划的条目被下一次_loop_next_领到"}
+```
+
+##### SC-29 退回已计划的失败条目可被 loop next 再领
+
+前置：A 被领取、认领并交了失败回执（`run receipt --result failed`）。操作：人工 `atb status A planned`，再 `atb loop next --by w2 --json`。预期：再次领到 A、运行编号是新的；上一条失败记录仍是 failed、未被改写或删除。这是 SC-02 的失败回执变体。
+
+- 对应规格：SPEC-01-1；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_29_退回已计划的失败条目可被_loop_next_再领`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_29_退回已计划的失败条目可被_loop_next_再领"}
 ```
 
 ### SPEC-02 AI 分析 loop 的队列是「已接受且未完善」的条目：前置环境是没有分析批次、有已接受的条目；操作是子代理执行 `atb refine next`；预期结果是直接领到一条（不需要先建批次），回执带运行编号、条目编号、条目目录、文档清单和工作区（有则带），回执里没有批次编号，磁盘上不产生批次账本；运行中新接受的条目立即可领。
@@ -320,6 +363,16 @@
 
 ```code-ref-js
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_09_运行中新移入计划的条目被下一次_loop_next_领到"}
+```
+
+##### SC-36 运行中新接受的条目被下一次 refine next 领到
+
+前置：A、C 已接受，B 保持已计划（不进分析队列）。操作：`refine next` 领到 A → 在 A 的 README 末尾补一段分析内容 → `refine done` 回执 → 期间新出现一条已接受条目 D → `refine next` → `refine next`。预期：第一次领到 A；回执后领到 C；再一次领到新接受的 D（新运行编号）；全程不创建 runtime/refine/batches。
+
+- 对应规格：SPEC-03-3、SPEC-02；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_36_运行中新接受的条目被下一次_refine_next_领到`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_36_运行中新接受的条目被下一次_refine_next_领到"}
 ```
 
 ### SPEC-04 取空即停：前置环境是一轮正在运行且队列里没有可领条目；系统触发是调度会话执行 `atb loop check` 或子代理执行 `atb loop next`；预期结果是返回 `stop`，调度会话据此收尾；只剩待人工决策、待人工确认的条目时，返回里如实逐项列出这些条目和原因并停止，不派空执行者。
@@ -415,6 +468,18 @@
 
 ```code-ref-js
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_08_没有分析批次时_refine_next_直接领到已接受条目且不带批次"}
+```
+
+##### SC-35 分析运行记录不带批次编号且不新建分析批次目录
+
+前置：A 已接受，没有分析批次。操作：`atb refine next --by refine-1 --json`。预期：回执带 runId、不含 batchId；磁盘上 `runtime/refine/runs/<runId>/run.json` 没有批次编号字段；`runtime/refine/batches` 不存在。
+
+**AI 测试实测红灯（2026-12-06）**：分析运行记录里仍然写了 `batchId` 字段（值为 null），与本规格「运行记录没有批次编号字段」不符；开发侧运行记录（SC-01）没有这个字段，两侧口径不一致。只报告，未改实现。
+
+- 对应规格：SPEC-05-1、SPEC-02；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_35_分析运行记录不带批次编号且不新建分析批次目录`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_35_分析运行记录不带批次编号且不新建分析批次目录"}
 ```
 
 ### SPEC-05-2 登记条目与初始化看板照常可用：前置环境是任意项目，与有没有一轮在运行无关；操作是在终端执行 `atb init`（全新项目）或 `atb new req|bug "<标题>" --desc "<描述>"`，或者在看板页面点「初始化」、在「新建」表单登记需求或 Bug；预期结果是这些入口的行为与去掉批次前完全一致——全新项目 `atb init` 成功，写好当日计数器（两类计数为 0）、运行目录说明、Git 忽略规则并停在 dev 分支，看板里没有条目，再次执行提示「已初始化」且不动已有数据；`atb new req|bug` 退出码为 0，输出含当日编号（`REQ-YYYYMMDD-NNN` 或 `BUG-YYYYMMDD-NNN`），条目目录生成 README 等登记文档，描述写进 README，状态为待接受（submitted），对应类别的当日计数加 1，并新增一笔只含该条目目录的创建提交，另一类条目目录保持不变；页面「新建」表单提交后服务器返回创建成功（201）、面板关闭、新条目出现在列表里，刷新后仍是同一条；页面「初始化」只发出一次初始化请求且成功（200）。
@@ -523,6 +588,16 @@
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_05_旧_batch_子命令只给迁移提示不再创建批次"}
 ```
 
+##### SC-34 旧 batch 子命令不改动磁盘上的旧批次账本与旧运行记录
+
+前置：磁盘上留着升级前的进行中批次账本 batch-legacy 和一条带批次编号的旧运行记录。操作：`atb batch create / next / pause / pause --off / delete / summary / records / retry / continue` 逐条执行。预期：每条命令退出码非零、输出含「loop」；旧批次账本与旧运行记录逐字不变；不新建其他批次目录或运行记录。
+
+- 对应规格：SPEC-06、SPEC-06-1、SPEC-11；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_34_旧_batch_子命令不改动磁盘上的旧批次账本与旧运行记录`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_34_旧_batch_子命令不改动磁盘上的旧批次账本与旧运行记录"}
+```
+
 ### SPEC-07 调度提示词模板同步简化：前置环境是任意项目；操作是点「复制调度提示词」（或执行 `atb loop prompt`）；预期结果是提示词只保留「核对入口」和「启动下一项」两个动作及其必要纪律，不含任何批次编号，子代理会话仍按条目编号命名；分析侧提示词里的领取与回执命令保持 `refine next / done / fail / hold / release` 与 `refine check`。
 
 #### 正常流程
@@ -575,6 +650,16 @@
 
 ```code-ref-js
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_07_loop_check_返回_nextAction_continue_且不带批次编号"}
+```
+
+##### SC-33 队列有两百条可领条目时核对输出仍不超过两千字节
+
+前置：200 条已计划、未认领条目，标题较长。操作：`atb loop check --json`。预期：退出码 0；nextAction 为 continue；remaining 如实为 200；无 batchId；标准输出不超过 2048 字节（边界：队列变长不应把条目清单塞进核对输出）。
+
+- 对应规格：SPEC-08；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_33_队列有两百条可领条目时核对输出仍不超过两千字节`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_33_队列有两百条可领条目时核对输出仍不超过两千字节"}
 ```
 
 ### SPEC-08-1 `loop check` 返回最小核对信息：前置环境是有一条可领条目、没有在途运行；操作是 `atb loop check --json`；预期结果是返回对象含 `nextAction: "continue"`，不含 `batchId` 字段，标准输出不超过 2048 字节。
@@ -669,6 +754,16 @@
 
 ```code-ref-js
 {"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_22_在途运行不被重复派发且不产生新运行记录"}
+```
+
+##### SC-30 在途未收尾时核对返回待关注且领取返回等待回执
+
+前置：A 已被领取认领、运行在途，B、C 待领。操作：`atb loop check --json`，再 `atb loop next --by w2 --json`。预期：核对输出 nextAction 为 needs_attention、current 指向 A 的在途运行、无 batchId、不超过 2048 字节；领取返回带 stop（等待回执）、不带 itemId / runId、提示里写出在途运行编号；运行账本只有 A 这一条。
+
+- 对应规格：SPEC-01-3、SPEC-04、SPEC-08；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_30_在途未收尾时核对返回待关注且领取返回等待回执`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_30_在途未收尾时核对返回待关注且领取返回等待回执"}
 ```
 
 ### SPEC-02-1 挂起待人工确认或在途的条目不重复领取：前置环境是某条目的分析正在等人工确认，或已有未回执的分析运行；操作是执行 `atb refine next`；预期结果是这条不被领取，后面的条目照常领取；只剩这类条目时返回 `stop: confirm`（或 `busy`），提示里逐项写出条目编号，不派空执行者。
@@ -805,6 +900,17 @@
 {"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_15_终止本轮且在途已收尾时可以再开一轮"}
 ```
 
+##### SC-31 重复终止幂等且在途收尾后仍保持终止不派发
+
+前置：`loop next` 领到 A 并 `claim`，B、C 待领。操作：`atb loop abort --json` 连续两次 → 对 A 交 `run receipt --result blocked` → `atb loop next --by w2 --json`。预期：两次终止回执都 aborted 为 true；在途收尾后 `loop next` 仍返回 stop aborted、不派发 B、不产生新运行记录；B 仍是已计划、留在队列里（终止态只能由人工「开始」新一轮解除）。
+
+- 对应规格：SPEC-03-4；文件：`scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs`；方法：`test_SC_31_重复终止幂等且在途收尾后仍保持终止不派发`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/loop/loop-next-req-20261201-012.test.mjs","method":"test_SC_31_重复终止幂等且在途收尾后仍保持终止不派发"}
+```
+
+
 ### SPEC-06-2 面板不再出现批次入口：前置环境是打开任务面板；操作是查看 AI 开发与 AI 分析两个分区；预期结果是面板里没有「创建批次」「重新执行」文案，标题为「AI 开发 loop」「AI 分析 loop」，有「开始」「终止本轮」「复制调度提示词」。
 
 #### 异常流程
@@ -817,6 +923,56 @@
 
 ```code-ref-js
 {"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_10_任务面板以_loop_为中心且不再出现批次入口"}
+```
+
+##### SC-40 分析分区以 loop 为中心且不再出现批次入口
+
+前置：一条已接受条目（可完善）。操作：打开任务页签的 AI 分析分区，读面板文本。预期：含「AI 分析 loop」；不含「创建批次」、没有「重新执行」按钮；有「开始」按钮（SC-10 只验证了 AI 开发分区，本条补齐本规格点名的「两个分区」）。
+
+- 对应规格：SPEC-06-2、SPEC-03；文件：`scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`；方法：`test_SC_40_分析分区以_loop_为中心且不再出现批次入口`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_40_分析分区以_loop_为中心且不再出现批次入口"}
+```
+
+### 界面展示（README「界面展示」节，无编号规格）：加载中、读取失败、复制调度提示词
+
+这一节对应 README「界面展示 · 控件与状态反馈」里的三条承诺，此前没有专用用例（「建议补」表里的「面板加载中 / 读取失败」两行）。
+
+##### SC-37 面板读取期间显示读取中且按钮可见不可点
+
+前置：一条已计划条目；读取 loop 状态的请求（GET /api/batch/current）被扣住不放行；打开任务页签的 AI 开发分区。预期：面板文字含「读取中」，不含「运行中」、没有「终止本轮」按钮；「开始」「复制调度提示词」按钮可见且「开始」不可点；放行后面板就绪、「开始」可点，期间没有发出启动请求。
+
+**AI 测试实测红灯（2026-12-06）**：读取期间面板只显示「加载中…」而不是「读取中」，并且「开始」按钮处于可点状态（实测 isDisabled 为 false）——状态还没读到就能开一轮，与 README「按钮保持可见但不可点」不符。
+
+- 对应规格：README「界面展示」节（控件与状态反馈，无编号规格）；文件：`scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`；方法：`test_SC_37_面板读取期间显示读取中且按钮可见不可点`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_37_面板读取期间显示读取中且按钮可见不可点"}
+```
+
+##### SC-38 面板读取失败时显示原因与重试且不误显示运行中
+
+前置：一条已计划条目；读取 loop 状态返回 503，原因「loop 状态暂不可读（用例注入）」；打开 AI 开发分区。预期：面板文字含「读取失败」与服务端给出的原因，并提供「重试」入口；不含「运行中」、没有「终止本轮」按钮；读取失败时不发启动请求；解除故障后点「重试」，面板就绪、「开始」可点，全程不产生运行记录。
+
+**AI 测试实测红灯（2026-12-06）**：读取失败后面板一直停在「加载中…」，没有「读取失败：原因」也没有「重试」链接（15 秒内未出现）——与 README「读取失败」承诺不符。
+
+- 对应规格：README「界面展示」节（控件与状态反馈，无编号规格）；文件：`scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`；方法：`test_SC_38_面板读取失败时显示原因与重试且不误显示运行中`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_38_面板读取失败时显示原因与重试且不误显示运行中"}
+```
+
+##### SC-39 复制调度提示词后剪贴板无批次号且按钮短暂显示已复制
+
+前置：一条已计划条目；打开 AI 开发分区，点「复制调度提示词」。预期：剪贴板文本含核对入口「loop check」、不含「batch-」「--batch」；点后按钮文字短暂变为「已复制」；只复制提示词，不发出启动请求、不产生运行记录。
+
+**AI 测试实测红灯（2026-12-06）**：剪贴板内容三项断言都通过；但按钮文字始终是「复制调度提示词」，没有短暂显示「已复制」（当前实现只弹 toast），与 README「复制后按钮短暂显示「已复制」」不符。另记一个观察：面板复制出的提示词里只有 `loop check` 命令，没有字面的 `loop next`（「启动下一项」由执行规范说明），SPEC-07 / 07-1 未要求字面出现，故未作断言。
+
+- 对应规格：README「界面展示」节、SPEC-07；文件：`scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs`；方法：`test_SC_39_复制调度提示词后剪贴板无批次号且按钮短暂显示已复制`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs","method":"test_SC_39_复制调度提示词后剪贴板无批次号且按钮短暂显示已复制"}
 ```
 
 ## 未覆盖范围
