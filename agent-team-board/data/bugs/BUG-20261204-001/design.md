@@ -146,3 +146,13 @@ scripts/tests/config/package.test.mjs 24 行要求 test 脚本匹配 `/node --te
 开发轮改写全部完成后，上报被用例保护检查拦下；机制根因已查明——hold 复工重认领走「非干净周期沿用旧基线」分支，停放改写永远会被拦。人工已批准本条按已确认规格改写/淘汰过时用例，交回分析轮复核并正式登记这些改写。分析轮（refine-5）只复核与登记，未改动任何改写用例的断言。复核结论：改写与登记一致、断言全部针对当前已确认行为、无空洞断言——抽查 6 个文件覆盖三轮改写（mock-agent 夹具、package 守护正则、tasks 全场景、refine-verification 领取改直领、analysis-test-result 去 refine create、disabled-controls SC-SITE-08），C03～C07 全部复核通过；`npm run lint` 退出码 0、抽样复跑退出码 0。全量复跑实测数字与逐例清单见 test-report.md「分析轮复核登记」节。
 
 **一处转绿归因更正**：上文第四轮之前的补录写「006 未复工但触发条件随 BUG-20261203-004 修复消失」，经分析轮核实不准确——dev 实际已含 BUG-20261203-006 自己的修正版合回闸门提交 6cb80904（2026-12-04 20:44，006 仍 in-progress），该登记用例转绿应归因于修正版闸门回到 dev。不变的结论是：本条未改该用例（testStopsMergeWithUncommittedBusinessFile 零改动）、未恢复 a611646b 撤回的代码（worktree.mjs 相对 dev 零改动，git diff 可核）。
+
+## 修复进展补录（QA 红灯修复轮，2026-12-06，run-20261206-820）
+
+AI 测试轮（2026-12-06）为上文三处产品修复补登记 9 条可执行黑盒用例（QA-01～QA-09，专属文件 scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs，随提交 2716d3e7 入 dev），实测 3 条红灯；本轮认领（工作区基线 cbd0aefd，与 dev 顶端一致）后复跑复现与登记一致，逐条定位并修复。三处红灯都是产品缺口，用例与 lint 配置零改动：
+
+1. **QA-01 / QA-02：失败出局的条目把 total 计数撑大**。`f_refineLoopCounts` 的公式是「候选全量 + 终态」，但失败出局的条目 status 仍是 accepted、还在候选队列里，于是同一个条目在候选里计一次、又在 failed 终态里计一次：2 条目失败 1 条时 total 显示 3（应 2），两条都失败时显示 4（应 2）。引入来源：REQ-20261201-012——26c602fe 创建 f_refineLoopCounts 时公式就是「候选全量 + 终态」（git log -L 核验）；本条前几轮只把失败出局条目从 remaining 里排除，没修 total。修复：total 改按「remaining + 四类终态」恒等（与批次版 f_refineBatchState 注释声明的恒等式同口径），失败出局项只计一次（failed 终态）。
+2. **QA-09：旧交接运行的迟到失败回执破坏接手的新运行**。确认续跑后原运行落 interrupted + continuationHandoff，条目可被 `refine next` 优先再领（本条产品修复 2 的三级排序），新运行领取后分析索引指向新运行（refining + 新 runId）。此时旧会话补记失败回执，`i_finishRefineRun` 的 failed 分支会无条件把分析索引覆写成 unrefined + 旧 runId——接手中的续跑被错误拉回「未完善」。引入来源：REQ-20261201-012——交接形态改记运行账本（interrupted 但允许补回执）且领取不再受批次账本约束后，这条迟到覆写路径才在 loop 世界成立；正常运行的失败回执没有该竞态（在途条目不可被再领）。修复：failed 分支写分析索引前先读当前记录，仅当本轮是交接运行、且索引已指向别的运行（refining + 不同 runId）时跳过写入——迟到回执只落运行账本自身；带工作区（reaccepted）与普通（runId）两条写状态分支同受保护，QA-07 的「续跑未被接手时补记失败」行为不变。
+3. 其余 6 条（QA-03～QA-08）修复前即绿，本轮复跑仍绿。
+
+验证（工作区 /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-001）：QA 专属文件 9/9 全绿；关联回归 133 例全绿——第一批 85/85（refine-loop-fix 9、refine-verification 31、refine-next-continuation、confirm-close-on-plan、refine-loop-recovery、refine-agent），第二批 48/48（refine-hold-continue、refine-check-hold、refine-hold-lock、confirm-runtime-traces、refine-loop-reset、tasks 22 例）；`npm run lint` 退出码 0。改动仅 scripts/lib/refine-store.mjs 两处（f_refineLoopCounts 的 total 公式、i_finishRefineRun 的 failed 分支状态写入加交接接手保护）。

@@ -6,6 +6,8 @@
 
 ## 开发自测
 
+- 2026-12-06（QA 红灯修复轮，run-20261206-820，工作区基线 cbd0aefd = dev 顶端）：修复 AI 测试轮 QA 用例暴露的 3 处红灯（QA-01/02 total 计数膨胀、QA-09 迟到失败回执覆写分析状态），改动仅 scripts/lib/refine-store.mjs 两处，用例与 lint 配置零改动。验证：QA 专属文件 scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs 9/9（退出码 0）；关联回归两批共 133 例全绿、退出码 0（第一批 85：refine-loop-fix 9 + refine-verification 31 + refine-next-continuation + confirm-close-on-plan + refine-loop-recovery + refine-agent；第二批 48：refine-hold-continue、refine-check-hold、refine-hold-lock、confirm-runtime-traces、refine-loop-reset、tasks 22）；`npm run lint` 退出码 0。过程日志：/tmp/qa-red-1796540948.log（修复前红灯现场）、/tmp/qa-related-1.log、/tmp/qa-related-2.log、/tmp/qa-lint.log。归因：三处红灯均为 REQ-20261201-012 回归（26c602fe 的 loop 计数公式「候选全量 + 终态」、交接形态迁移后的迟到覆写路径），详见 design.md「修复进展补录（QA 红灯修复轮）」。
+
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-001
 - 上报时工作区 HEAD：7792072afd2a0013ac26550ad046828d52b0641d
 
