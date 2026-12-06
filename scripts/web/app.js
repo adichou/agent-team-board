@@ -4772,6 +4772,9 @@ function f_cronUtcHm(iso) {
   return `${f_cronPad(d.getUTCHours())}:${f_cronPad(d.getUTCMinutes())}`;
 }
 function f_cronDuration(ms) {
+  // BUG-20261204-007（EXPECT-03）：运行中未落终态的 durationMs 是 null，Number(null) 得 0 会冒充
+  // 「0ms」这种偏小固定值——先判空显示「—」；已结束轮次真实的数值 0 仍按 0ms 展示
+  if (ms == null) return '—';
   const n = Number(ms);
   if (!Number.isFinite(n) || n < 0) return '—';
   if (n < 1000) return `${n}ms`;
