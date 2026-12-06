@@ -78,6 +78,8 @@ import {
 } from './lib/codex-model-config.mjs';
 // BUG-20261203-005 诊断日志：慢请求 / 同步命令 / 服务阻塞统一记 perf.log（并终端输出）。
 import { i_beginPerfRequest, i_endPerfRequest, i_installSyncCommandLogging, i_runInRequest, i_startPerfBlockWatch } from './lib/perf-log.mjs';
+// REQ-20261206-002 beta/默认双模式：serve 把判定结论经环境传入，未拿到有效结论时按同口径兜底自判
+import { i_isValidMode, i_launchModeOf, i_MODE_ENV } from './lib/launch-mode.mjs';
 
 const HOST = process.env.ATB_HOST || '127.0.0.1';
 const cwd = liteProcess.cwd();
@@ -87,9 +89,24 @@ const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const ATB_CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'atb.mjs'); // 看板服务下发给 Agent 的提示词中的统一回执 CLI（绝对路径）
 const REGISTRY_PATH = process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
-// REQ-20260908-004：回退 CI Board 的端口持久化，端口恢复 ATB_PORT 环境变量 > 8888。
-const DEFAULT_PORT = 8888;
-const PORT = Number(process.env.ATB_PORT) || DEFAULT_PORT;
+// ---------- REQ-20261206-002 beta/默认双模式 ----------
+// 模式结论：serve 命令进程判定后经 ATB_MODE 传入（launch-mode.mjs 同一口径）；守护进程直接
+// 采信有效值，未拿到（如直接 node scripts/server.mjs 启动）时按同口径以自身入口路径自判，
+// 判定失败按默认模式兜底——模式异常不拒绝启动。页面经 /api/health 的 mode 字段读取结论。
+const SERVER_MODE = (() => {
+  const passed = process.env[i_MODE_ENV];
+  if (i_isValidMode(passed)) return passed;
+  try {
+    return i_launchModeOf(fileURLToPath(import.meta.url), process.env);
+  } catch {
+    return 'default';
+  }
+})();
+
+// REQ-20260908-004：回退 CI Board 的端口持久化，端口恢复 ATB_PORT 环境变量 > 模式缺省值
+//（REQ-20261206-002：beta 7777 / default 8888——serve 经 ATB_PORT 显式传入守护进程，此处
+// 模式缺省值只兜底「未带 ATB_PORT 直接启动 server.mjs」的少见路径，与 serve 口径一致）。
+const PORT = Number(process.env.ATB_PORT) || (SERVER_MODE === 'beta' ? 7777 : 8888);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -303,6 +320,34 @@ function f_defaultProjectRoot() {
   return seeded;
 }
 
+// ---------- REQ-20261206-002 模式项目闸门 ----------
+// agent-team-board 项目 = 项目根 package.json 的 name 字段为 agent-team-board（源码检出即满足）；
+// package.json 缺失 / 不可读 / 解析失败一律按普通项目处理。判定失败极端情况按默认模式兜底，
+// 不拒启动（模式本身在启动时已兜底为 default，此处仅按结论分流）。
+
+// 私有：目录是否为 agent-team-board 项目（只读 package.json 的 name 字段判定）。
+function f_isAtbProjectRoot(root) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    return pkg && pkg.name === 'agent-team-board';
+  } catch {
+    return false;
+  }
+}
+
+// 私有：导入类入口（/api/register、/api/init、?project= 深链）按模式分流——
+// beta 模式仅支持 agent-team-board 项目；默认模式不收 agent-team-board 项目（普通项目不受影响）。
+// 抛 i_AtbError → 统一 400 错误回包，调用方保证被拒请求不写注册表、不创建目录数据。
+function f_assertProjectAllowedByMode(abs, raw) {
+  const isAtb = f_isAtbProjectRoot(abs);
+  if (SERVER_MODE === 'beta' && !isAtb) {
+    throw new i_AtbError(`beta 模式仅支持 agent-team-board 项目：${raw || abs} 不是 agent-team-board 项目（项目根 package.json 的 name 字段须为 agent-team-board）`);
+  }
+  if (SERVER_MODE !== 'beta' && isAtb) {
+    throw new i_AtbError(`默认模式不支持导入 agent-team-board 项目：${raw || abs} 是 agent-team-board 本体，请在源码工作区以 node scripts/atb.mjs serve 启动 beta 看板开发本仓库`);
+  }
+}
+
 // ---------- REQ-20260910-003 全局任务看板：跨项目只读聚合 ----------
 
 // 批次账本目录下解析失败的 batch.json 扫描（listBatches 会静默跳过坏账本；全局视图须显式
@@ -413,6 +458,9 @@ function f_resolveProject(u) {
   if (!st || !st.isDirectory()) {
     throw new i_AtbError(`项目目录不存在：${raw}`);
   }
+  // REQ-20261206-002：深链显式指向的项目同样过模式闸门（beta 看板 ?project= 指向非
+  // agent-team-board 项目一律 400）；被拒请求不发生隐式登记（不把被限项目写回注册表）。
+  f_assertProjectAllowedByMode(root, raw);
   if (!f_removedProjects(f_loadRegistry()).includes(root)) f_registerProject(root);
   return { root, explicit: true };
 }
@@ -2633,6 +2681,9 @@ async function f_handleApi(req, res, u, pathname) {
       // 出现「未知接口」报错。atb serve 据此识别版本过旧并自动重启。
       pid: SERVER_PID,
       startedAt: SERVER_STARTED_AT,
+      // REQ-20261206-002：运行模式（beta=源码启动 / default=命令安装启动）——页面徽标与
+      // 下游工具读取同一结论；判定口径见 lib/launch-mode.mjs 与条目 README「模式判定口径」。
+      mode: SERVER_MODE,
       projects: f_loadRegistry().projects,
       defaultProject: f_defaultProjectRoot(),
     });
@@ -2802,6 +2853,9 @@ async function f_handleApi(req, res, u, pathname) {
   if (req.method === 'POST' && pathname === '/api/register') {
     const body = JSON.parse((await f_readBody(req)) || '{}');
     const abs = f_resolveProjectPath(body.path);
+    // REQ-20261206-002：模式项目闸门（beta 仅收 agent-team-board 项目 / 默认模式拒绝导入
+    // agent-team-board 项目），先于看板数据检查——被限项目不进入后续任何登记路径
+    f_assertProjectAllowedByMode(abs, body.path);
     // 导入语义（REQ-20260910-005）：要求目录已有看板数据；未初始化明确提示改用初始化
     if (body.requireInitialized && !i_dataDirFrom(abs)) {
       throw new i_AtbError(`该目录没有看板数据（${i_DATA_REL_DIR}）：如需新建请用「初始化项目」；若数据在上级目录，请导入对应项目根`);
@@ -2815,6 +2869,9 @@ async function f_handleApi(req, res, u, pathname) {
     const body = JSON.parse((await f_readBody(req)) || '{}');
     const raw = typeof body.path === 'string' && body.path ? body.path : u.searchParams.get('project');
     const abs = f_resolveProjectPath(raw);
+    // REQ-20261206-002：模式项目闸门先于建数据——beta 看板对普通项目的初始化一律 400，
+    // 不创建目录数据、不写注册表
+    f_assertProjectAllowedByMode(abs, raw);
     const dir = i_initData(abs); // 已有数据（含向上解析到仓库根/上级）→ AtbError，不覆盖
     // 部分完成兜底：数据已落盘但登记失败时，明确告知已完成的步骤并指引用导入恢复（禁止重复覆盖数据）
     try {

@@ -2151,6 +2151,9 @@ const EN_CLI = {
   '生成中…': 'Generating…',
   '尚未生成覆盖率报告': 'No coverage report yet',
   '点击基本信息「代码检视」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告': 'Click Code review in Basic info to run the test files referenced by the test-cases tab and generate the coverage report',
+  // REQ-20261206-002 beta 徽标悬停提示（title 属性；徽标文本 beta 为产品标识不翻译，
+  // 仅提示文案双语）。app.js 以中文原文写入 title，运行时翻译层按本词条精确替换。
+  'beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目': 'Beta mode: ATB development board launched from source; only the agent-team-board project is supported',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的

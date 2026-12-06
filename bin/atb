@@ -28,7 +28,11 @@ root=$(CDPATH= cd "$(dirname "$script")/.." && pwd -P) || {
 }
 
 if command -v node >/dev/null 2>&1; then
-  exec node "$root/scripts/atb.mjs" "$@"
+  # REQ-20261206-002：经包装器发起时向 atb.mjs 注入启动标记（模式判定口径②——经 bin/atb
+  # 启动按命令启动/默认模式处理，含源码检出目录里经自带 bin/atb 启动的情形）。标记在脚本
+  # 参数首位由 atb.mjs 剔除，不参与命令分发；不用环境变量传递——POSIX 下需 export 才能
+  # 进入子进程环境，而包装器需保持极简脚本形态。
+  exec node "$root/scripts/atb.mjs" --via-wrapper "$@"
 fi
 
 echo "✗ atb：未找到 node，请先安装 Node.js（https://nodejs.org/）" >&2

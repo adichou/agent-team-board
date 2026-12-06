@@ -170,6 +170,26 @@ code {
 }
 .poll.off { color: var(--muted); } /* 离线：灰色（空圈 + 「服务离线」文字区分） */
 
+/* REQ-20261206-002 beta 徽标：源码启动看板品牌区标题旁的 pill 形态标识（纯展示不可点，
+   仅健康接口 mode=beta 时由 app.js 渲染；default / 读取失败不渲染，页面与历史形态一致）。
+   配色复用既有主题变量（琥珀态 --inprogress / --pending-bg，深浅色主题各自成对）；
+   flex:none 小尺寸不挤压标题，窄屏随品牌区布局缩排不遮挡标题。悬停提示为 title 属性，
+   中英文案登记在 scripts/web/i18n.js（中文原文为键）。 */
+.beta-badge {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--inprogress);
+  background: var(--pending-bg);
+  border: 1px solid var(--inprogress);
+  user-select: none;
+  cursor: default;
+}
+
 /* ---------- 模块页签（REQ-20260907-004 原独立第二行；REQ-20260910-012 上移并入顶栏：
    位于品牌区与操作区之间，flex:none 不挤压右侧按钮，窄窗口页签横滑不裁切） ---------- */
 .module-nav {

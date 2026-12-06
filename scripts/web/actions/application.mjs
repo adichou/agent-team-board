@@ -26,6 +26,7 @@ function f_createApplicationActions(ports) {
     readConfirmNote, setConfirmButtonsDisabled, setConfirmCancelBusy, restoreSearchInput, restoreGlobalSearchInput, clearSearchInput,
     markConnection, readSearchQuery, refreshReqDiscussions, renderSearchHits, setSearchLoading,
     renderNewProjBanner, renderConfirmArea, paintSettingsView, hideBoard,
+    renderBetaBadge, // REQ-20261206-002：beta 徽标随健康结论增删（View 渲染，action 透传 health）
   } = ports;
   let newFormActionsInstance, itemInteractionActionsInstance, confirmInteractionActionsInstance, boardInteractionActionsInstance;
   function appActions() {
@@ -285,6 +286,7 @@ function f_createApplicationActions(ports) {
       state,
       projPanel,
       renderNewProjBanner,
+      renderBetaBadge,
       renderProjectSel,
       renderBoard,
       setView: (...args) => appActions().setView(...args),

@@ -5,6 +5,8 @@
 //       hooks/state-guard.mjs 拦截；本 CLI 面向用户终端与 Status Board。
 
 import { i_recordLegacyRecovery } from './lib/legacy-recovery.mjs';
+// REQ-20261206-002 beta/默认双模式：serve 进程内判定启动模式，缺省端口与守护进程模式结论共用同一口径
+import { i_isValidMode, i_launchModeOf, i_modeDefaultPort, i_MODE_ENV, i_stripWrapperLaunchFlag } from './lib/launch-mode.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn, spawnSync } = liteChildProcess;
 // 进程环境面门面：cwd/argv/exit 默认透传真实 process（生产行为不变）；lite 世界 liteProcess.mock
@@ -53,7 +55,9 @@ import { i_addSkillsCheckIssue, i_finishSkillsCheckRun, i_getSkillsCheckRun, i_l
 import { i_addApiDocsIssue, i_buildApiDraftPrompt, i_finalizeApiDocs, i_finishApiDocsRun, i_getApiDocsRun, i_latestApiDocsRun, i_apiDocsShow, i_apiDocsView, i_startApiDocs } from './lib/api-docs-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_hasGuideOf } from './lib/publish-flow.mjs';
 
-const args = liteProcess.argv.slice(2);
+// REQ-20261206-002：bin/atb 包装器注入的启动标记（--via-wrapper）不属业务参数，装配命令行
+// 参数前剔除（原始 argv 含标记，供 i_launchModeOf 口径②识别包装器发起）。
+const args = i_stripWrapperLaunchFlag(liteProcess.argv.slice(2));
 
 let cwd = liteProcess.cwd();
 {
@@ -2292,7 +2296,11 @@ async function f_serveCmd(rest) {
     console.log('用法：atb serve [--port N] [--open] [--log FILE]\n后台启动看板服务（已运行则复用；版本过旧时自动重启）；--open 同时用系统浏览器打开当前项目看板。');
     return;
   }
-  const port = Number(opts.port || process.env.ATB_PORT || 8888);
+  // REQ-20261206-002：模式在 serve 进程内判定（源码启动=beta、命令启动=default，口径见
+  // lib/launch-mode.mjs；argv 传原始参数供口径②识别 bin/atb 包装器标记）；缺省端口按模式
+  // 区分（beta 7777 / default 8888），显式 --port 与 ATB_PORT 仍优先于缺省值（既有优先级不变）。
+  const mode = i_launchModeOf(fileURLToPath(import.meta.url), process.env, liteProcess.argv.slice(2));
+  const port = Number(opts.port || process.env.ATB_PORT || i_modeDefaultPort(mode));
   const dataDir = i_dataDirFrom(cwd);
   const projectRoot = dataDir ? i_projectRootOfBoard(dataDir) : path.resolve(cwd);
   const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
@@ -2347,7 +2355,9 @@ async function f_serveCmd(rest) {
     // 换入内存实现——不再起真实进程，spawn 参数入账供断言（与 serve 探活的 lite-http 同机制）。
     const child = liteChildProcess.spawn(process.execPath, [serverPath], {
       cwd: projectRoot,
-      env: { ...process.env, ATB_PORT: String(port) },
+      // REQ-20261206-002：模式结论经环境传给守护进程（health 的 mode 字段与页面徽标据此呈现），
+      // 守护进程不必重复判定；ATB_MODE 值恒为合法集合内的 'beta' | 'default'。
+      env: { ...process.env, ATB_PORT: String(port), [i_MODE_ENV]: i_isValidMode(mode) ? mode : 'default' },
       detached: true,
       stdio: ['ignore', fs.openSync(logFile, 'a'), fs.openSync(logFile, 'a')],
     });

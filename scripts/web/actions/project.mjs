@@ -96,7 +96,9 @@ function f_applyProjectList(components, list) {
 }
 
 // 注册表重拉（带状态机）：loading 占位 → 就绪（ok/empty）或失败（error，选择器即重试入口）。
-// components 契约：renderProjectSel()（选择器重绘）、renderNewProjBanner(opts)（目标条同步）。
+// components 契约：renderProjectSel()（选择器重绘）、renderNewProjBanner(opts)（目标条同步）、
+// renderBetaBadge(health)（REQ-20261206-002 beta 徽标同步：health.mode=beta 渲染，default /
+// 读取失败移除——归 View 渲染，action 只透传健康载荷）。
 // 返回 /api/health 载荷（boot 提取 defaultProject 用）；失败返回 null（error 态已就地收敛）。
 async function f_refreshProjectRegistry(components) {
   const { state } = components;
@@ -110,6 +112,7 @@ async function f_refreshProjectRegistry(components) {
   } catch {
     state.projectsState = 'error';
   }
+  components.renderBetaBadge?.(health); // 读取失败传 null：等同默认形态，徽标不渲染
   components.renderProjectSel?.();
   components.renderNewProjBanner?.();
   return health;

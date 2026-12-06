@@ -114,6 +114,7 @@ function f_applicationActions() {
     renderSearchHits: (...args) => f_renderSearchHits(...args),
     setSearchLoading: (...args) => f_setSearchLoading(...args),
     renderNewProjBanner: (...args) => f_renderNewProjBanner(...args),
+    renderBetaBadge: (...args) => f_renderBetaBadge(...args), // REQ-20261206-002：beta 徽标随健康结论增删
     renderConfirmArea: (...args) => f_renderConfirmArea(...args),
     paintSettingsView: () => f_paintSettingsView(f_$('#settingsView')),
     hideBoard: () => f_$('#board').classList.add('hidden')
@@ -135,6 +136,28 @@ function f_focusEditTitle() { f_$('#eTitle').focus(); }
 function f_readSearchQuery() { return f_$('#searchInput')?.value || ''; }
 function f_setSearchLoading(loading) { f_$('#searchInput')?.closest('.search-dock')?.classList.toggle('loading', loading); }
 function f_markConnection(online) { const i_el = f_$('#pollState'); if (!i_el) return; i_el.textContent = online ? '●' : '○'; i_el.title = online ? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'; i_el.classList.toggle('off', !online); }
+
+// REQ-20261206-002 beta 徽标：仅健康接口 mode=beta 时在顶栏品牌区（.brand）标题旁渲染 pill
+// 形态标识，default 或健康读取失败（health=null）时移除——默认形态与无徽标的历史页面完全一致。
+// 纯展示不可点；徽标文本 beta 为产品标识不随语言变化，悬停提示以中文原文写入 title 属性，
+// 翻译与语言切换由外置翻译层接管（本文件不引用翻译机制）。幂等：重复调用不重复创建。
+function f_renderBetaBadge(health) {
+  const brand = document.querySelector('.brand');
+  if (!brand) return;
+  let badge = document.getElementById('betaBadge');
+  if (health && health.mode === 'beta') {
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.id = 'betaBadge';
+      badge.className = 'beta-badge';
+      badge.textContent = 'beta';
+      badge.title = 'beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目';
+      brand.appendChild(badge);
+    }
+    return;
+  }
+  if (badge) badge.remove();
+}
 function f_readConfirmNote() { return f_$('#confirmForm #confirmNote')?.value || ''; }
 function f_beginConfirmContinue(isDev) { const btn = f_$('#confirmContinueBtn'); const prev = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = isDev ? '正在核验提交与测试…' : '确认中…'; } return prev; }
 function f_endConfirmContinue(prev, disabled) { const btn = f_$('#confirmContinueBtn'); if (btn) { btn.disabled = disabled; btn.textContent = prev || '确认并继续'; } }
