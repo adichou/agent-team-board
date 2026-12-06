@@ -2,7 +2,7 @@
 
 ## 用例统计
 
-总数：13 条用例＝原 3 条（登记轮为红灯用例，修订场景前提后在工作区实测全部通过；覆盖 EXPECT-01 两条与 EXPECT-04 一条）＋ AI 测试轮补充 10 条（SC-QA-01～10，只增不改，实测 9 绿 1 红，见文末「AI 测试轮补充用例」）。原 3 条EXPECT-02、EXPECT-03 原先豁免专用用例，补充轮已为这两项各补一条护栏用例。原 3 条在 `scripts/tests/ui/tasks/cron-duration-whole-round-bug-20261204-007.test.mjs`；补充 10 条在本单专属文件 `scripts/tests/ui/tasks/cron-duration-qa-branches-bug-20261204-007.test.mjs`。
+总数：13 条用例＝原 3 条（登记轮为红灯用例，修订场景前提后在工作区实测全部通过；覆盖 EXPECT-01 两条与 EXPECT-04 一条）＋ AI 测试轮补充 10 条（SC-QA-01～10，只增不改，登记轮实测 9 绿 1 红；那 1 条红灯 SC-QA-03 已由开发轮修复显示口径后转绿，2026-12-06 复测 10 条全绿，见文末「AI 测试轮补充用例」）。原 3 条EXPECT-02、EXPECT-03 原先豁免专用用例，补充轮已为这两项各补一条护栏用例。原 3 条在 `scripts/tests/ui/tasks/cron-duration-whole-round-bug-20261204-007.test.mjs`；补充 10 条在本单专属文件 `scripts/tests/ui/tasks/cron-duration-qa-branches-bug-20261204-007.test.mjs`。
 
 | 预期行为 | 用例编号 | 数量 | 实际文件 / 方法 |
 | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ EXPECT-01 的异常分支（重跑无结果、重跑期间终止等）由既有�
 | --- | --- | --- | --- |
 | SC-QA-01 | 全量直接通过的一轮耗时等于全量阶段 | 绿 | EXPECT-02：无重跑时整轮＝全量段，摘要卡 10m0s |
 | SC-QA-02 | 任务行历史行与复制文本显示整轮耗时 | 绿 | README 界面设计的显示点 2、3（原用例只看了摘要卡） |
-| SC-QA-03 | 重跑挂起期间不显示偏小的固定耗时 | **红** | EXPECT-03：运行中摘要卡「耗时」应显示「—」，实测显示「0ms」 |
+| SC-QA-03 | 重跑挂起期间不显示偏小的固定耗时 | **红 → 绿**（开发轮已修复） | EXPECT-03：运行中摘要卡「耗时」应显示「—」，登记轮实测显示「0ms」 |
 | SC-QA-04 | 重跑超时收口的一轮耗时覆盖整轮 | 绿 | 每轮重跑触发 10 分钟超时（BUG-20261204-006）后的整轮 |
 | SC-QA-05 | lint 失败自动提 Bug 的一轮耗时与账本一致 | 绿 | lint 失败提 Bug 分支，Bug 正文耗时与账本一致 |
 | SC-QA-06 | 输出截断自动提 Bug 的一轮耗时与账本一致 | 绿 | 输出截断提 Bug 分支 |
@@ -170,7 +170,7 @@ node --test scripts/tests/ui/tasks/cron-duration-qa-branches-bug-20261204-007.te
 - 入口操作：创建任务 → 手动运行 → 全量 10 分钟后放行失败 TAP → 重跑挂起推进 5 分钟 → 读账本与全局接口 → 打开全局面板看摘要卡。
 - 明确预期：账本 `durationMs` 为空；全局接口最近一次展示面 `durationMs` 为 null；运行中的摘要卡「耗时」显示「—」，不出现只含全量段的 10m0。
 - 独立观测：账本记录、`GET /api/cron/global` 响应、页面摘要卡文本。
-- 红灯现象（2026-12-06 实测）：账本与接口的 `durationMs` 都为空，但页面摘要卡显示「触发 12-04 17:30 · 耗时 0ms」而不是「—」。原因是 `scripts/web/app.js` 的 `f_cronDuration` 用 `Number(ms)` 转换，`Number(null)` 得 0，走了「不足 1 秒显示 ms」分支。这与 README EXPECT-03「界面显示「—」」及本文档原先「`f_cronDuration(null)` 显示「—」」的现状描述不符；账本未提前写值的部分是满足的。
+- 红灯现象（2026-12-06 登记轮实测，开发轮已修复转绿）：账本与接口的 `durationMs` 都为空，但页面摘要卡显示「触发 12-04 17:30 · 耗时 0ms」而不是「—」。原因是 `scripts/web/app.js` 的 `f_cronDuration` 用 `Number(ms)` 转换，`Number(null)` 得 0，走了「不足 1 秒显示 ms」分支。修复为该函数开头先判空（`ms == null` 显示「—」），真实的数值 0 仍显示「0ms」；修复后本用例通过（2026-12-06 复测，qa-branches 文件 10 条全绿）。
 - 实际文件 / 方法：同上文件 · `test_SC_QA_03_running_shows_no_misleading_duration`。
 
 ```code-ref-js
