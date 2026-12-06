@@ -1,15 +1,15 @@
 # 测试报告 — BUG-20261205-002 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空
 
-- 时间：2026-12-06T00:10:43.454Z
-- 执行者：sess_subagent_agent_00874740-e904-4072-a1ea-6225e98f40a9
+- 时间：2026-12-06T11:13:33.708Z
+- 执行者：sess_46f53ced-3c13-4d51-9843-6a64f58d1c55
 - 测试框架：node:test + litenvi-node lite 浏览器黑盒（Playwright）
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261205-002
-- 上报时工作区 HEAD：00294482b974a04f211a17fecfb488fd0310f2f5
+- 上报时工作区 HEAD：d201336a68203e3aaede26fdac91406f12051a95
 
-修复分两半：分析期登记的红灯已被 dev 上并行合入的 BUG-20261204-005 横幅就地同步修复覆盖（本单 SC-01/SC-02 在合流后基线直接绿，实测确认），派发面板首轮轮询清草稿的症状已消。按 design 推荐路线补齐剩余缺口：任务列表分支在 cron 页签不再因定时任务数据到达/变化整抽屉重建（首轮到达同样只落在消费区域），新增 f_renderCronPanelRegion 只就地重绘 .cron-panel 分区并重绑面板内交互（含 [data-goto-item] Bug 链接补绑），非 cron 页签维持横幅就地同步口径不变。验证：本单 2 用例通过；护栏 cron-tasks-ui / cron-stage-view / cron-stage-run / cron-stage-marker / cron-run-trigger 及 dispatch 全家族、cron 结果区家族共 80 例通过；npm run lint 通过。已知无关干扰：cron-stage-run SC-02 在多文件并发批跑时偶发失败，经改动前基线同批次对照复现同一失败（预存时序问题），未触碰任何用例。
+QA 退回的红灯 SC-10 已修复：定时任务页签新建表单草稿不再被拉取失败的一拍清空——f_renderCronPanelRegion 替换分区前先取表单 live 输入值（名称、cron 表达式）与焦点位置，替换重绑后回填到重绘后的控件上；重绘只反映任务列表与失败提示变化，分区内表单不消费轮询数据。修复前实测 9 绿 1 红（SC-10 红，'' !== '草稿任务'），修复后本单 SC-01～SC-10 共 10 用例全绿；护栏 cron-tasks-ui / cron-stage-view / cron-stage-run / cron-stage-marker / cron-run-trigger / cron-failure-message 与 dispatch 家族 65 例通过；npm run lint 退出码 0；未新增用例、未改既有用例。引入来源：REQ-20261030-001（沿用 README 头部与 design.md 既有归因，已核验条目存在）
 
 ## 明细
 
@@ -21,25 +21,27 @@
 
 ## 合回前验证
 
-- 2026-12-06T00:10:51.493Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261205-002 · 00294482b974a04f211a17fecfb488fd0310f2f5 · `npm run lint` · 通过（退出码 0）
-- 2026-12-06T00:11:57.898Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261205-002 · 00294482b974a04f211a17fecfb488fd0310f2f5 · `node --test --test-name-pattern ^(?:SC-01 打开派发面板后首轮轮询不清未保存草稿|SC-02 定时任务拉取失败与恢复均不清草稿)$ scripts/tests/ui/tasks/dispatch-draft-poll-rebuild-bug-20261205-002.test.mjs` · 通过（退出码 0）
+- 2026-12-06T11:13:38.832Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261205-002 · d201336a68203e3aaede26fdac91406f12051a95 · `npm run lint` · 通过（退出码 0）
+- 2026-12-06T11:15:10.741Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261205-002 · d201336a68203e3aaede26fdac91406f12051a95 · `node --test --test-name-pattern ^(?:SC-01 打开派发面板后首轮轮询不清未保存草稿|SC-02 定时任务拉取失败与恢复均不清草稿|SC-03 首轮轮询不丢输入焦点|SC-04 首轮轮询保留运行配置区全部未保存草稿|SC-05 无定时任务时首轮轮询不清草稿|SC-07 首轮定时任务请求挂起时不清草稿|SC-08 定时任务真实变化时派发面板草稿仍保留|SC-06 定时任务连续两拍失败后恢复均不清草稿且派发面板无错误提示|SC-10 定时任务页签新建表单草稿不因拉取失败被清空|SC-09 定时任务页签首轮到达只重绘分区且启停开关仍可用)$ scripts/tests/ui/tasks/dispatch-draft-poll-rebuild-bug-20261205-002.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 打开派发面板后首轮轮询不清未保存草稿
 ok 2 - SC-02 定时任务拉取失败与恢复均不清草稿
+ok 3 - SC-03 首轮轮询不丢输入焦点
+ok 4 - SC-04 首轮轮询保留运行配置区全部未保存草稿
+ok 5 - SC-05 无定时任务时首轮轮询不清草稿
+ok 6 - SC-06 定时任务连续两拍失败后恢复均不清草稿且派发面板无错误提示
+ok 7 - SC-07 首轮定时任务请求挂起时不清草稿
+ok 8 - SC-08 定时任务真实变化时派发面板草稿仍保留
+ok 9 - SC-09 定时任务页签首轮到达只重绘分区且启停开关仍可用
+ok 10 - SC-10 定时任务页签新建表单草稿不因拉取失败被清空
 ````
 
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-12-06T00:11:59.380Z · /Users/adichou/Documents/src/agent-team-board · 64d8e23edb979dd2559e21d0c7aff6be3ba3af56 · `node --test --test-name-pattern ^(?:SC-01 打开派发面板后首轮轮询不清未保存草稿|SC-02 定时任务拉取失败与恢复均不清草稿)$ scripts/tests/ui/tasks/dispatch-draft-poll-rebuild-bug-20261205-002.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SC-01 打开派发面板后首轮轮询不清未保存草稿
-ok 2 - SC-02 定时任务拉取失败与恢复均不清草稿
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261205-002/1796515851435-36f1fa2b`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261205-002/1796555618755-5f862182`。
