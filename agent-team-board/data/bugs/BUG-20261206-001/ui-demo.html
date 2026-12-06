@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261206-001 界面演示 — AI 入口图标化 + 批量操作二级菜单</title>
+<style>
+  :root {
+    --bg: #f6f7fa; --panel: #ffffff; --text: #24292f; --muted: #6b7280;
+    --border: #d7dbe3; --accent: #3b7dd8; --accent-soft: rgba(59, 125, 216, 0.12);
+    --warn: #b26a00; --danger: #c4372f; --ok: #1a7f4b; --shadow: 0 6px 24px rgba(20, 30, 50, 0.18);
+  }
+  html.dark {
+    --bg: #16181d; --panel: #1f2229; --text: #e8eaee; --muted: #9aa2af;
+    --border: #3a3f4a; --accent: #6ea8f0; --accent-soft: rgba(110, 168, 240, 0.16);
+    --warn: #e0a24a; --danger: #e5776f; --ok: #58c48c; --shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; padding: 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 14px; }
+  .toolbar-top { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar-top button { font: inherit; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .compare { grid-template-columns: 1fr; } }
+  .pane { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .pane h2 { font-size: 15px; margin: 0 0 2px; }
+  .pane .sub { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+  .tag-old { color: var(--danger); border: 1px solid var(--danger); border-radius: 99px; font-size: 11px; padding: 0 8px; margin-left: 6px; vertical-align: 2px; }
+  .tag-new { color: var(--ok); border: 1px solid var(--ok); border-radius: 99px; font-size: 11px; padding: 0 8px; margin-left: 6px; vertical-align: 2px; }
+
+  /* 模拟筛选栏（竖排） */
+  .rail-wrap { display: flex; gap: 14px; }
+  .filter-bar { width: 52px; flex: none; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+  .chip { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 8px; padding: 5px 2px; font-size: 12px; cursor: pointer; text-align: center; }
+  .chip.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .rail-btn { appearance: none; width: 100%; height: 40px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; padding: 0; position: relative; }
+  .rail-btn:hover { color: var(--text); border-color: var(--muted); }
+  .rail-btn[aria-expanded="true"], .rail-btn.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .rail-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .rail-btn.text-btn { font-size: 12px; padding: 0 2px; height: auto; min-height: 40px; }
+  .badge { position: absolute; right: -5px; bottom: -5px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 11px; line-height: 16px; text-align: center; padding: 0 4px; }
+  .badge.hidden { display: none; }
+
+  /* 模拟列表 */
+  .list { flex: 1; min-width: 0; display: grid; gap: 6px; }
+  .row { display: flex; gap: 8px; align-items: center; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+  .row .st { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .row.planned-move { animation: flash 0.8s ease; }
+  @keyframes flash { 0% { background: var(--accent-soft); } 100% { background: transparent; } }
+
+  /* 浮层菜单（调整后） */
+  .menu { position: fixed; z-index: 30; display: grid; gap: 2px; min-width: 150px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
+  .menu[hidden] { display: none; }
+  .menu .count-line { color: var(--muted); font-size: 12px; padding: 4px 10px 6px; border-bottom: 1px solid var(--border); margin-bottom: 2px; }
+  .menu .mi { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 6px; cursor: pointer; text-align: left; }
+  .menu .mi:hover:not(:disabled) { background: rgba(127, 140, 170, 0.14); }
+  .menu .mi:disabled { color: var(--muted); opacity: 0.55; cursor: not-allowed; }
+  .menu .mi:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .menu .sep { height: 1px; background: var(--border); margin: 3px 4px; }
+
+  /* 现状平铺按钮 */
+  .flat-group { display: grid; gap: 6px; margin-top: 8px; }
+  .flat-count { color: var(--muted); font-size: 12px; }
+  .btn { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 8px; padding: 5px 10px; font-size: 13px; cursor: pointer; text-align: left; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn.primary { color: var(--accent); border-color: var(--accent); }
+  .btn.warn { color: var(--warn); border-color: var(--warn); }
+  .hidden { display: none !important; }
+
+  .note { color: var(--muted); font-size: 12px; margin-top: 12px; }
+  #toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: 10px; padding: 8px 16px; font-size: 13px; z-index: 50; }
+  code { background: var(--accent-soft); border-radius: 4px; padding: 0 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>BUG-20261206-001 界面演示：AI 入口图标化 + 批量操作二级菜单</h1>
+  <p class="lead">左右两栏对照需求页左下角筛选栏：左边是现状（文字按钮平铺），右边是调整后（AI 入口改图标、全选 / 全不选与批量动作收敛进「批量操作」二级菜单，交互形态对齐排序菜单）。两栏都可真实操作。</p>
+  <div class="toolbar-top">
+    <button type="button" id="themeToggle" class="btn">深浅色：跟随系统（点击切换）</button>
+    <span class="note" style="margin:0">演示数据不落盘，刷新即复原。</span>
+  </div>
+
+  <div class="compare">
+    <!-- 现状 -->
+    <section class="pane" aria-label="现状布局">
+      <h2>现状<span class="tag-old">调整前</span></h2>
+      <p class="sub">AI 入口是「▶ + 文字」长按钮；勾选后计数、批量动作、全选 / 全不选平铺成一列。</p>
+      <div class="rail-wrap">
+        <div class="filter-bar" id="oldBar" aria-label="现状筛选栏模拟"></div>
+        <div class="list" id="oldList" aria-label="现状条目列表模拟"></div>
+      </div>
+      <p class="note">问题：最多 7 个控件纵排，文字按钮视觉噪音大；与底部排序按钮的二级菜单形态割裂。</p>
+    </section>
+
+    <!-- 调整后 -->
+    <section class="pane" aria-label="调整后布局">
+      <h2>调整后<span class="tag-new">本单目标</span></h2>
+      <p class="sub">筛选栏只留 3 个图标按钮；勾选数走触发按钮角标，批量动作收进浮层菜单。</p>
+      <div class="rail-wrap">
+        <div class="filter-bar" id="newBar" aria-label="调整后筛选栏模拟"></div>
+        <div class="list" id="newList" aria-label="调整后条目列表模拟"></div>
+      </div>
+      <div class="menu" id="batchMenu" role="menu" aria-label="批量操作菜单" hidden></div>
+      <p class="note">交互：点「批量操作」开合菜单；Esc 收起且焦点回按钮；点菜单外面收起；点菜单项执行并收起；「移入计划」会短暂显示忙碌文案（移入中…）模拟在途态。试试把条目移入计划后切到「已计划」档。</p>
+    </section>
+  </div>
+
+  <p class="note">范围说明：本演示只覆盖需求页筛选栏（README 预期行为 EXPECT-01～06）；详情抽屉操作按钮、任务页 AI 页签、行内图标不在本单。图示按钮的实际实现落在 <code>scripts/web/index.html / app.js / style.css</code>。</p>
+  <div id="toast" class="hidden"></div>
+
+<script>
+(function () {
+  'use strict';
+  /* ---------- 主题 ---------- */
+  var themeKey = 'bug-20261206-001-theme';
+  function applyTheme(mode) {
+    document.documentElement.classList.toggle('dark', mode === 'dark');
+    document.getElementById('themeToggle').textContent = mode === 'dark' ? '深色（点击切换）' : '浅色（点击切换）';
+  }
+  function currentSystemTheme() { return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+  var theme = localStorage.getItem(themeKey) || 'system';
+  function renderTheme() { applyTheme(theme === 'system' ? currentSystemTheme() : theme); }
+  document.getElementById('themeToggle').addEventListener('click', function () {
+    var now = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+    theme = now; localStorage.setItem(themeKey, now); renderTheme();
+  });
+  renderTheme();
+
+  /* ---------- 模拟数据 ---------- */
+  var LANES = [
+    { key: 'submitted', label: '待接受', selectable: true, ai: { label: 'AI 分析', old: '▶ AI 分析', none: '暂无可完善候选：已接受条目均已完善（或尚无已接受条目）' } },
+    { key: 'accepted', label: '已接受', selectable: true, ai: { label: 'AI 分析', old: '▶ AI 分析', none: '暂无可完善候选：已接受条目均已完善（或尚无已接受条目）' } },
+    { key: 'planned', label: '已计划', selectable: true, ai: { label: 'AI 开发', old: '▶ AI 开发', none: '暂无已计划候选：请先在看板接受条目并「移入计划」' } },
+    { key: 'developing', label: '开发中', selectable: false, ai: null },
+    { key: 'done', label: '已完成', selectable: false, ai: null },
+  ];
+  var ST_LABEL = { submitted: '待接受', accepted: '已接受', planned: '已计划', developing: '开发中', done: '已完成' };
+  var items = [
+    { id: 'REQ-20261201-001', title: '示例需求 A', status: 'submitted' },
+    { id: 'REQ-20261201-002', title: '示例需求 B', status: 'submitted' },
+    { id: 'REQ-20261128-003', title: '示例需求 C', status: 'accepted' },
+    { id: 'REQ-20261128-004', title: '示例需求 D', status: 'planned' },
+    { id: 'REQ-20261120-005', title: '示例需求 E', status: 'developing' },
+    { id: 'REQ-20261115-006', title: '示例需求 F', status: 'done' },
+  ];
+  var lane = 'submitted';
+  var checked = {}; // id -> boolean（两栏共享演示选择）
+
+  /* ---------- 工具 ---------- */
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var ICON = {
+    selectAll: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg>',
+    selectNone: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg>',
+    sort: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3v10M5 13l-2.5-2.5M5 13l2.5-2.5M11 13V3M11 3 8.5 5.5M11 3l2.5 2.5"/></svg>',
+    play: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M6.6 5.6v4.8L10.8 8z" fill="currentColor" stroke="none"/></svg>',
+    batch: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><path d="M4.5 6h7M4.5 9h4.5"/></svg>',
+  };
+  var toastEl = document.getElementById('toast'), toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.classList.remove('hidden');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.add('hidden'); }, 2200);
+  }
+  function laneConf(key) { return LANES.filter(function (l) { return l.key === key; })[0]; }
+  function laneItems(key) { return items.filter(function (it) { return it.status === key; }); }
+  function checkedCountOf(key) { return laneItems(key).filter(function (it) { return checked[it.id]; }).length; }
+
+  /* ---------- 列表渲染（两栏同构） ---------- */
+  function renderList(container) {
+    var rows = laneItems(lane);
+    container.innerHTML = rows.length ? rows.map(function (it) {
+      return '<label class="row" data-id="' + esc(it.id) + '"><input type="checkbox" data-check="' + esc(it.id) + '"' + (checked[it.id] ? ' checked' : '') + '> <span>' + esc(it.id) + ' ' + esc(it.title) + '</span><span class="st">' + esc(ST_LABEL[it.status]) + '</span></label>';
+    }).join('') : '<div class="row" style="color:var(--muted)">本档暂无条目</div>';
+    container.querySelectorAll('[data-check]').forEach(function (box) {
+      box.addEventListener('change', function () {
+        checked[box.dataset.check] = box.checked;
+        syncOld(); syncNew();
+        container.querySelectorAll('[data-check="' + esc(box.dataset.check) + '"]').forEach(function (other) { other.checked = box.checked; });
+      });
+    });
+  }
+
+  /* ---------- 现状栏 ---------- */
+  var oldBar = document.getElementById('oldBar');
+  function syncOld() {
+    var conf = laneConf(lane), sel = checkedCountOf(lane);
+    var chips = LANES.map(function (l) {
+      return '<button type="button" class="chip' + (l.key === lane ? ' active' : '') + '" data-oldlane="' + l.key + '">' + l.label + '</button>';
+    }).join('');
+    var count = '<span class="flat-count' + (sel ? '' : ' hidden') + '">已选 ' + sel + ' 项</span>';
+    var flow = '';
+    if (lane === 'submitted') flow = '<button type="button" class="btn primary"' + (sel ? '' : ' disabled') + '>接受所选</button>';
+    if (lane === 'accepted') flow = '<button type="button" class="btn primary"' + (sel ? '' : ' disabled') + '>移入计划</button>' +
+      '<button type="button" class="btn warn"' + (sel ? '' : ' disabled') + '>驳回待接受</button>';
+    if (lane === 'planned') flow = '<button type="button" class="btn warn"' + (sel ? '' : ' disabled') + '>移出计划</button>';
+    var selectBtns = conf.selectable
+      ? '<button type="button" class="rail-btn" title="全选：仅勾选当前筛选档内可见的可操作条目（待接受 / 已接受 / 已计划；叠搜索范围）" aria-label="全选">' + ICON.selectAll + '</button>' +
+        '<button type="button" class="rail-btn" title="全不选：仅取消当前筛选档的勾选" aria-label="全不选"' + (sel ? '' : ' disabled') + '>' + ICON.selectNone + '</button>'
+      : '';
+    var ai = conf.ai
+      ? '<button type="button" class="rail-btn text-btn" title="点击即创建任务并复制主调度提示词（演示）" aria-label="' + esc(conf.ai.old) + '"' + (laneItems(lane).length ? '' : ' disabled') + '>' + esc(conf.ai.old) + '</button>'
+      : '';
+    oldBar.innerHTML = chips + '<div class="flat-group">' + count + flow + '</div>' + selectBtns + ai +
+      '<button type="button" class="rail-btn" title="排序：最新更新" aria-label="排序：最新更新">' + ICON.sort + '</button>';
+    oldBar.querySelectorAll('[data-oldlane]').forEach(function (b) {
+      b.addEventListener('click', function () { lane = b.dataset.oldlane; renderAll(); });
+    });
+  }
+
+  /* ---------- 调整后栏 ---------- */
+  var newBar = document.getElementById('newBar');
+  var menu = document.getElementById('batchMenu');
+  var busy = { kind: null };
+  function syncNew() {
+    var conf = laneConf(lane), sel = checkedCountOf(lane);
+    var chips = LANES.map(function (l) {
+      return '<button type="button" class="chip' + (l.key === lane ? ' active' : '') + '" data-newlane="' + l.key + '">' + l.label + '</button>';
+    }).join('');
+    var trigger = conf.selectable
+      ? '<button type="button" class="rail-btn" id="batchMenuToggle" aria-label="批量操作" title="批量操作" aria-expanded="' + (menu.hidden ? 'false' : 'true') + '" aria-controls="batchMenu">' + ICON.batch +
+        '<span class="badge' + (sel ? '' : ' hidden') + '" id="batchCountBadge">' + sel + '</span></button>'
+      : '';
+    var ai = conf.ai
+      ? '<button type="button" class="rail-btn" id="aiEntry" aria-label="' + esc(conf.ai.label) + '" title="点击即创建任务并复制主调度提示词（演示）"' + (laneItems(lane).length ? '' : ' disabled title="' + esc(conf.ai.none) + '"') + '>' + ICON.play + '</button>'
+      : '';
+    newBar.innerHTML = chips + trigger + ai +
+      '<button type="button" class="rail-btn" title="排序：最新更新" aria-label="排序：最新更新">' + ICON.sort + '</button>';
+    newBar.querySelectorAll('[data-newlane]').forEach(function (b) {
+      b.addEventListener('click', function () { closeMenu(false); lane = b.dataset.newlane; renderAll(); });
+    });
+    var toggle = document.getElementById('batchMenuToggle');
+    if (toggle) {
+      toggle.addEventListener('click', function () { if (menu.hidden) openMenu(); else closeMenu(true); });
+      toggle.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !menu.hidden) { e.stopPropagation(); closeMenu(true); } });
+    }
+    var aiBtn = document.getElementById('aiEntry');
+    if (aiBtn) aiBtn.addEventListener('click', function () { toast('已创建 ' + conf.ai.label + ' 任务并复制提示词（演示）'); });
+    renderMenuItems();
+  }
+  function flowLabelOf(key) {
+    if (busy.kind) return busy.label;
+    return { acceptSelected: '接受所选', planAdd: '移入计划', planReject: '驳回待接受', planRemove: '移出计划' }[key] || key;
+  }
+  function renderMenuItems() {
+    var conf = laneConf(lane), sel = checkedCountOf(lane);
+    if (!conf.selectable) return;
+    var flow = [];
+    if (lane === 'submitted') flow.push(['acceptSelected', '接受所选']);
+    if (lane === 'accepted') flow.push(['planAdd', '移入计划'], ['planReject', '驳回待接受']);
+    if (lane === 'planned') flow.push(['planRemove', '移出计划']);
+    menu.innerHTML = '<div class="count-line" id="batchSelCount">已选 ' + sel + ' 项</div>' +
+      '<button type="button" class="mi" role="menuitem" data-mi="selectAll" title="全选：仅勾选当前筛选档内可见的可操作条目（演示）"' + (laneItems(lane).length ? '' : ' disabled') + '><span style="width:14px;color:var(--accent)">' + (sel && sel === laneItems(lane).length ? '✓' : '') + '</span>全选</button>' +
+      '<button type="button" class="mi" role="menuitem" data-mi="selectNone" title="全不选：仅取消当前筛选档的勾选"' + (sel ? '' : ' disabled') + '><span style="width:14px"></span>全不选</button>' +
+      '<div class="sep" role="separator"></div>' +
+      flow.map(function (p) {
+        var dis = !sel || !!busy.kind;
+        return '<button type="button" class="mi" role="menuitem" data-mi="' + p[0] + '" title="' + p[1] + '（演示入口，行为与原按钮一致）"' + (dis ? ' disabled' : '') + '><span style="width:14px"></span>' + esc(busy.kind ? flowLabelOf(p[0]) : p[1]) + '</button>';
+      }).join('');
+    menu.querySelectorAll('[data-mi]').forEach(function (b) {
+      b.addEventListener('click', function () { runMenuAction(b.dataset.mi); });
+    });
+  }
+  function openMenu() {
+    var toggle = document.getElementById('batchMenuToggle');
+    if (!toggle || !laneConf(lane).selectable) return;
+    renderMenuItems();
+    menu.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    positionMenu();
+    var first = menu.querySelector('.mi:not(:disabled)');
+    if (first) first.focus({ preventScroll: true });
+  }
+  function closeMenu(refocus) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    var toggle = document.getElementById('batchMenuToggle');
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', 'false');
+      if (refocus) toggle.focus();
+    }
+  }
+  function positionMenu() {
+    var toggle = document.getElementById('batchMenuToggle');
+    if (!toggle) return;
+    var rect = toggle.getBoundingClientRect();
+    menu.style.left = Math.max(8, rect.right + 8) + 'px';
+    menu.style.top = 'auto';
+    menu.style.bottom = Math.max(8, window.innerHeight - rect.bottom) + 'px';
+  }
+  function runMenuAction(key) {
+    var conf = laneConf(lane), sel = laneItems(lane);
+    if (key === 'selectAll') {
+      sel.forEach(function (it) { checked[it.id] = true; });
+      closeMenu(true); renderAll(); return;
+    }
+    if (key === 'selectNone') {
+      sel.forEach(function (it) { checked[it.id] = false; });
+      closeMenu(true); renderAll(); return;
+    }
+    var target = { acceptSelected: 'accepted', planAdd: 'planned', planReject: 'submitted', planRemove: 'accepted' }[key];
+    busy = { kind: key, label: { acceptSelected: '接受中…', planAdd: '移入中…', planReject: '驳回中…', planRemove: '移出中…' }[key] };
+    renderMenuItems(); syncOld();
+    setTimeout(function () {
+      sel.forEach(function (it) { it.status = target; checked[it.id] = false; });
+      busy = null;
+      closeMenu(false);
+      renderAll();
+      toast('批量完成（演示）：' + sel.length + ' 条 → ' + ST_LABEL[target]);
+    }, 700);
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (menu.hidden) return;
+    if (menu.contains(e.target) || (e.target.closest && e.target.closest('#batchMenuToggle'))) return;
+    closeMenu(false);
+  });
+  menu.addEventListener('focusout', function (e) {
+    if (e.relatedTarget && !menu.contains(e.relatedTarget) && e.relatedTarget.id !== 'batchMenuToggle') closeMenu(false);
+  });
+  menu.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.stopPropagation(); closeMenu(true); }
+  });
+  window.addEventListener('resize', function () { if (!menu.hidden) positionMenu(); });
+
+  /* ---------- 总渲染 ---------- */
+  function renderAll() {
+    renderList(document.getElementById('oldList'));
+    renderList(document.getElementById('newList'));
+    syncOld(); syncNew();
+  }
+  renderAll();
+})();
+</script>
+</body>
+</html>
