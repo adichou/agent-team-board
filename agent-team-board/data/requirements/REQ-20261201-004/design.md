@@ -37,3 +37,12 @@
 
 - 开发实测发现 SC-17（开发证据中编号 SC-VP-17）红灯与本单 SPEC-07 原口径（「仓库确认成功后版本计划才置为已发布」）冲突：REQ-20261201-010 已人工确认相反顺序（先置为已发布再上传 npm，npm 失败不回退已发布），实现与相邻用例 SC-NPM-03 均按该口径。本次按 010 口径修订 README SPEC-07、界面设计、ui-demo.html（发布计划顺序 + 新增「上传失败（保留已发布）」情景）、设计「确认后执行」顺序，并把 SC-17 的断言改为「保持已发布」，同时按用例登记规范把用例编号 SC-VP-01～18 统一改为 SC-01～18（详见 test-cases.md「2026-12-05 交回分析轮修订」）。实现本身未改动，修订后本单 18 例全部通过。
 - 另修复 ui-demo.html 的加载缺陷：内联脚本顶层在 `world` 赋值前就求值 `tarball` 常量，脚本加载即崩溃，整页动态内容（按钮、弹窗、情景切换）从未渲染。已把该常量收进使用它的函数内，并经浏览器实测七个情景入口与「上传失败」「本地模式成功」流程可正常交互。
+
+## 实施记录（2026-12-06 开发轮，run-20261206-816，owner zcode-loop-1206）
+
+QA 补充轮（run-20261206-120558-caab）报告两处问题，本轮按登记用例口径修复：
+
+1. **SC-24 红灯（v 前缀）**：服务端 SemVer 正则本就是严格口径（`v1.2.3`、`1.2.3-beta.01` 不匹配，`1.2.3+build.1` 匹配），红灯根因在前端——`scripts/web/actions/build.mjs` 的 `openPublishConfirm` 自 REQ-20261007-001 起就把发行号 `replace(/^v/, '')` 后才送检查。本轮改为按原文送检查（SC-24 预期「检查不通过并指出该发行号」，由服务端 `f_checkVersionItem` 的报错指出版本计划里的原写法）。对不带 v 的合法发行号是零行为变化；server 侧无归一化逻辑，不涉及。
+2. **QA 回执缺陷：截断 lock 死循环**：`scripts/lib/build-publish.mjs` 的 `f_jsonValueSpans` 扫字符串遇文本结尾不停止，lock 被截断 / 缺右引号 / 末尾多逗号时确认发布回写死循环、服务进程 CPU 占满。本轮让 `str()` 在文本中途结束时抛错，经 `f_replaceVersionIn` 包装为「不是合法 JSON（字符串没有闭合）」，回写按 SPEC-11 落成运行失败（「回写版本号失败：…」），不打包、文件原样。新增 **SC-32**（`testTruncatedLockFailsFast`，两种形态各一组夹具）回归覆盖，已登记 test-cases.md。
+3. **文档同步**：README SPEC-08 与 test-cases.md SPEC-08 标题补「带 v 前缀的 v1.2.3」示例（QA 轮指出规格未说明 v 前缀算不算，现按登记用例的严格口径写明）；test-cases.md「未覆盖范围」按现状收敛（QA 文档观察）；SC-23 注释改为指向 SC-32。
+4. **验证**：`node --test scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs` 32/32 绿；lint（改动三文件）0 错误 0 警告。相邻用例 `publish-npm-req-20261127-003`（5）、`build-publish`（10）、`publish-push-req-20261201-010`（21）全绿；`publish-failure-names-bug-20261203-010` 的 SC-22 红，经 HEAD 临时 worktree 复测同样失败——BUG-20261203-010 既有问题，与本轮改动无关，未登记到本单。
