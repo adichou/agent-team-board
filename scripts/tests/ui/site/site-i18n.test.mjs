@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
-import { i_row, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_openBatchMenu, i_row, i_SEL } from '../../lib/req-selectors.mjs';
 
 /** 场景：顶栏语言切换往返——EN 态静态界面被译（页签「需求」→Requirements、「＋ 新建」→
  * + New、筛选档「待接受」→Pending），html lang 属性与按钮态同步；切回 zh 全部还原。
@@ -53,15 +53,17 @@ test('SC-SITE-I18N-02 动态渲染跟译与插值回填', async function test_SC
   const f = await i_openBoard(t, i_boardData({ items: [a, b] }));
   await f.page.locator('#btnLang').click();
   await expect(f.page.locator('.module-nav .view-tab').first(), "SC-SITE-I18N-02 动态渲染跟译与插值回填：f.page.locator('.module-nav .view-tab').first()").toHaveText('Requirements');
-  // 输入：EN 态下勾选第一行（动态渲染批量工具条）
+  // 输入：EN 态下勾选第一行（动态渲染批量菜单，BUG-20261206-001：计数移入菜单状态行观察）
   await i_row(f, a.id).getByRole('checkbox').check();
-  // 预期 1：计数按动态词典插值回填为英文「1 selected」
-  await expect(f.page.locator(i_SEL.selectionCount), "计数按动态词典插值回填为英文「1 selected」：f.page.locator(t_SEL.selectionCount)").toHaveText('1 selected');
+  // 预期 1：计数按动态词典插值回填为英文「1 selected」（批量操作菜单状态行）
+  await i_openBatchMenu(f);
+  await expect(f.page.locator(i_SEL.batchSelCount), "计数按动态词典插值回填为英文「1 selected」：f.page.locator(t_SEL.batchSelCount)").toHaveText('1 selected');
   // 预期 2：用户内容（条目标题）不译，保持原文
   await expect(i_row(f, a.id), "用户内容（条目标题）不译，保持原文：t_row(f, a.id)").toContainText(a.title);
-  // 输入：全选再全不选（计数动态变化）
+  // 输入：菜单点「全选」再展开看计数（点选执行后菜单收起，计数动态变化）
   await f.page.locator(i_SEL.selectAllButton).click();
-  await expect(f.page.locator(i_SEL.selectionCount), "用户内容（条目标题）不译，保持原文：f.page.locator(t_SEL.selectionCount)").toHaveText('2 selected');
+  await i_openBatchMenu(f);
+  await expect(f.page.locator(i_SEL.batchSelCount), "用户内容（条目标题）不译，保持原文：f.page.locator(t_SEL.batchSelCount)").toHaveText('2 selected');
   // 预期 3：轮询重渲染后英文界面保持（观察者持续跟译，不回退中文）
   await expect.poll(async () => (await f.page.locator('.module-nav .view-tab').first().textContent()), { timeout: 8_000, message: '轮询重渲染后应保持英文' }).toBe('Requirements');
 });

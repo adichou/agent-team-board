@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { i_openBoard, i_PROJECT_ROOT, i_BOARD_ROOT, i_REGISTRY_FILE, i_boardData, i_item } from '../../lib/lite-board.mjs';
-import { i_openItem, i_search, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_openBatchMenu, i_openItem, i_search, i_SEL } from '../../lib/req-selectors.mjs';
 
 async function f_openProjects(t, options = {}) {
   const f = await i_openBoard(t, options);
@@ -460,6 +460,7 @@ test('SC-PROJECT-20 切项目清理选择并重发搜索', async function test_S
   } }));
   await i_search(f, '共享词'); await f.page.locator(i_SEL.searchInput).press('Enter');
   await expect(f.page.locator(i_SEL.reqRows), "SC-PROJECT-20 切项目清理选择并重发搜索：f.page.locator(t_SEL.reqRows)").toHaveCount(1);
+  await i_openBatchMenu(f); // BUG-20261206-001：全选入口改经批量操作二级菜单
   await f.page.locator(i_SEL.selectAllButton).click(); await i_openItem(f, a.id);
   await f.page.locator('#projectSel').selectOption(other);
   await expect(f.page.locator(i_SEL.cardTitle), "SC-PROJECT-20 切项目清理选择并重发搜索：f.page.locator(t_SEL.cardTitle)").toHaveText(['共享词 第二项目']);

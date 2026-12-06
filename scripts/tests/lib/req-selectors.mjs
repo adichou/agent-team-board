@@ -34,9 +34,12 @@ export const i_SEL = {
   initCard: '#initCard',
   initButton: '#btnInit',
   noProjectCard: '#noProjectCard',
-  // 批量选择条
-  selectionBar: '#selGroup',
-  selectionCount: '#selCount',
+  // 批量操作二级菜单（BUG-20261206-001：原平铺 #selGroup 收敛为「批量操作」触发按钮 + 浮层菜单，
+  // 菜单项保留原按钮 id——selectAllButton 等既有选择器指到菜单内菜单项，点前先 i_openBatchMenu）
+  batchMenuToggle: '#batchMenuToggle',
+  batchMenu: '#batchMenu',
+  batchSelCount: '#batchSelCount',
+  batchCountBadge: '#batchCountBadge',
   selectAllButton: '#selectOperable',
   selectNoneButton: '#selectNone',
   acceptSelectedButton: '#acceptSelected',
@@ -171,6 +174,16 @@ export async function i_openSearch(fixture) {
   const toggle = fixture.page.locator(i_SEL.searchToggle);
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
   await expect(fixture.page.locator(i_SEL.searchInput), '检查当前操作结果：搜索输入框应可见').toBeVisible();
+}
+
+/** 展开批量操作二级菜单（BUG-20261206-001）：菜单收起时先点筛选栏的「批量操作」图标展开；
+ * 已展开则不重复点击。点击菜单项（全选 / 全不选 / 流转项）前必须先调用本入口。
+ * 触发按钮缺失（本单行为未实现）时用短超时快速失败，不让红灯拖满默认超时。 */
+export async function i_openBatchMenu(fixture) {
+  const toggle = fixture.page.locator(i_SEL.batchMenuToggle);
+  const expanded = await toggle.getAttribute('aria-expanded', { timeout: 1_000 });
+  if (expanded !== 'true') await toggle.click({ timeout: 5_000 });
+  await expect(fixture.page.locator(i_SEL.batchMenu), '检查当前操作结果：批量操作菜单应可见').toBeVisible({ timeout: 5_000 });
 }
 
 /** 在搜索框里输入关键词（REQ-20261124-001）：工具条收起时先展开，再输入；回车与断言留在用例里。 */

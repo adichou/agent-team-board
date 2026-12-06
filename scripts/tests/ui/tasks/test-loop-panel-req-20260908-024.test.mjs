@@ -85,19 +85,22 @@ async function f_clickStart(f, drawer, status) {
 
 /**
  * 场景：待测试档的条目列表处有「AI 测试」入口，点击后跳到任务页签的「AI 测试」分区（只跳转、不建任务）。
- * 输入：【页面】一条待测试条目；切到「待测试」档，点列表头部的「▶ AI 测试」。
- * 预期 1：入口可见且文案为「▶ AI 测试」；预期 2：点击后进入任务页签，「AI 测试」页签为当前分区，面板标题「AI 测试 loop」；
+ * 输入：【页面】一条待测试条目；切到「待测试」档，点筛选栏的「AI 测试」入口。
+ * 预期 1：入口可见且为图标按钮（读屏名称 aria-label 为「AI 测试」，BUG-20261206-001 起不再显示文字）；
+ * 预期 2：点击后进入任务页签，「AI 测试」页签为当前分区，面板标题「AI 测试 loop」；
  * 预期 3：跳转不发出启动请求、不写本轮状态。
  * 单号：REQ-20260908-024（test-cases.md 8.1）。
+ * 单号：BUG-20261206-001（入口图标化，文案断言改读 aria-label）。
  */
 test('8.1 待测试档的 AI 测试入口跳到任务页签 AI 测试分区', async function test_8_1_待测试档的_AI_测试入口跳到任务页签_AI_测试分区(t) {
   // 输入：一条待测试条目，切到待测试档
   const f = await i_openBoard(t, i_boardData({ items: [f_reported(1)], git: false }));
   await f.page.locator(i_SEL.laneChipOf('confirming')).click();
   const entry = f.page.locator(i_SEL.laneQuickEntry);
-  // 预期 1：入口可见、文案正确
+  // 预期 1：入口可见、为图标按钮（读屏名称正确、无可见文字）
   await expect(entry, '8.1 待测试档应有「AI 测试」入口').toBeVisible();
-  await expect(entry, '8.1 入口文案应为「▶ AI 测试」').toHaveText('▶ AI 测试');
+  await expect(entry, '8.1 入口读屏名称应为「AI 测试」').toHaveAttribute('aria-label', 'AI 测试');
+  assert.equal(await entry.evaluate(el => (el.textContent || '').trim()), '', '入口应图标化（无可见文字）');
   assert.equal(await entry.isDisabled(), false, '有待测试条目时入口应可点');
   // 输入：点击入口
   await entry.click();
@@ -375,7 +378,7 @@ test('8.8 AI 测试分区文案中英文同步', async function test_8_8_AI_测�
   // 预期 1：入口、页签、标题、按钮、启动区说明
   await page.locator(i_SEL.laneChipOf('confirming')).click();
   const entry = page.locator(i_SEL.laneQuickEntry);
-  await expect(entry, '8.8 英文入口文案').toHaveText('▶ AI testing');
+  await expect(entry, '8.8 英文入口读屏名称（图标化后语义由 aria-label 承载，BUG-20261206-001）').toHaveAttribute('aria-label', 'AI testing');
   assert.equal(await entry.getAttribute('title'), 'Jump to the AI testing section of the Tasks page: AI testing adds test cases only for items awaiting test, independent of checkboxes', '英文入口悬停提示应已翻译');
   await entry.click();
   const drawer = page.locator('#batchDrawer');

@@ -11,7 +11,7 @@ import {
   i_installDispatchHook, i_newDispatchRoot, i_dataDirOf, i_runsRootOf,
   i_seedLedgerItem, i_seedDispatchSettings, i_seedPolicies, i_defineWorker, i_releaseHangs,
 } from '../../lib/dispatch-world.mjs';
-import { i_lane } from '../../lib/req-selectors.mjs';
+import { i_lane, i_openBatchMenu } from '../../lib/req-selectors.mjs';
 
 i_installDispatchHook();
 
@@ -179,6 +179,7 @@ test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async fu
     await f.page.getByRole('button', { name: '需求', exact: true }).click();
     await i_lane(f, 'accepted');
     await f.page.locator('#reqList .req-row input[type="checkbox"]').first().check();
+    await i_openBatchMenu(f); // BUG-20261206-001：移入计划入口改经批量操作二级菜单
     await f.page.locator('#planAdd').click();
     // 预期 2：置计划后实时领取并上报成功
     await expect.poll(() => f_runsOf(f, root).length, { timeout: 15_000 , message: "置计划后实时领取并上报成功：() => f_runsOf(f, root).length"}).toBe(1);

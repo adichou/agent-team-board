@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { i_checkedSort, i_hitsItself, i_lane, i_openItem, i_pickSort, i_row, i_search, i_searchDocHit, i_drawerTab, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_checkedSort, i_hitsItself, i_lane, i_openBatchMenu, i_openItem, i_pickSort, i_row, i_search, i_searchDocHit, i_drawerTab, i_SEL } from '../../lib/req-selectors.mjs';
 
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openReqBoard, i_readState, i_readItems } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item, i_itemDirectory, i_seedHomepageData, i_CONFIG_FILE, i_INITIAL_CONFIG, i_UPDATED_ROOT } from '../../lib/lite-board.mjs';
@@ -272,17 +272,25 @@ test('SC-REQ-VISUAL-01 行徽章去重与图标操作', async function test_SC_R
   await expect(f.page.locator('#drawer .chip'), "详情抽屉头部同样无类型徽章：f.page.locator('#drawer .chip')").toHaveCount(0);
 });
 
-/** 场景：全选/全不选为内联 SVG 图标按钮，列表头工具栏单行排列、勾选零跳变。单号 REQ-20260910-026（来源 caption-toolbar-icons-20260910-026.test.mjs）。 单号 BUG-20260910-019（来源 bug-select-icon-svg-20260910-019.test.mjs）。 单号 REQ-20260910-008（来源 caption-toolbar-20260910-008.test.mjs）。 单号 BUG-20260909-009（来源 caption-two-row-20260909-009.test.mjs）。 */
+/** 场景：全选/全不选为内联 SVG 图标菜单项（批量操作二级菜单内，保留 aria-label 与悬浮说明），
+ * 点选执行后菜单收起、触发按钮角标显示勾选数，筛选栏无平铺按钮组、勾选零跳变。
+ * 单号 REQ-20260910-026（来源 caption-toolbar-icons-20260910-026.test.mjs）。 单号 BUG-20260910-019（来源 bug-select-icon-svg-20260910-019.test.mjs）。 单号 REQ-20260910-008（来源 caption-toolbar-20260910-008.test.mjs）。 单号 BUG-20260909-009（来源 caption-two-row-20260909-009.test.mjs）。
+ * 单号 BUG-20261206-001（修订：平铺图标按钮收敛进批量操作二级菜单）。 */
 test('SC-REQ-VISUAL-02 全选图标与工具栏单行布局', async function test_SC_REQ_VISUAL_02_全选图标与工具栏单行布局(t) {
   // 输入：三个待接受条目
   const items = [i_item(1), i_item(2), i_item(3)], f = await i_openReqBoard(t, i_boardData({ items }));
+  // BUG-20261206-001 修订：全选 / 全不选不再是筛选栏平铺图标按钮，改为「批量操作」二级菜单的
+  // 菜单项（保留原 id 与 aria-label）——图标口径断言移到展开后的菜单内；
+  // 修订前断言的 #captionActions / #reqCaption 工具栏已随 REQ-20261204-006 迁移移除（此前为遗留红灯）。
   const selectAll = f.page.locator(i_SEL.selectAllButton), selectNone = f.page.locator(i_SEL.selectNoneButton);
-  // 预期 1：两按钮内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载
-  await expect(selectAll.locator('svg'), "两按钮内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载：selectAll.locator('svg')").toHaveCount(1);
-  await expect(selectNone.locator('svg'), "两按钮内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载：selectNone.locator('svg')").toHaveCount(1);
-  await expect(selectAll, "两按钮内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载：selectAll").toHaveAttribute('aria-label', '全选');
-  await expect(selectNone, "两按钮内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载：selectNone").toHaveAttribute('aria-label', '全不选');
-  await expect(selectNone, "两按钮内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载：selectNone").toBeDisabled();
+  // 输入：展开批量操作菜单
+  await i_openBatchMenu(f);
+  // 预期 1：两个菜单项内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载
+  await expect(selectAll.locator('svg'), "两菜单项内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载：selectAll.locator('svg')").toHaveCount(1);
+  await expect(selectNone.locator('svg'), "两菜单项内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载：selectNone.locator('svg')").toHaveCount(1);
+  await expect(selectAll, "两菜单项内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载：selectAll").toHaveAttribute('aria-label', '全选');
+  await expect(selectNone, "两菜单项内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载：selectNone").toHaveAttribute('aria-label', '全不选');
+  await expect(selectNone, "两菜单项内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载：selectNone").toBeDisabled();
   const allText = await selectAll.textContent();
   assert.equal(allText.includes('☑') || allText.includes('☐'), false, '不得再使用投票框字形');
   // 预期 2：SVG 口径——viewBox 16、fill=none、stroke=currentColor，勾形 polyline 仅全选独有
@@ -290,47 +298,42 @@ test('SC-REQ-VISUAL-02 全选图标与工具栏单行布局', async function tes
     viewBox: el.getAttribute('viewBox'), fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke'),
     hidden: el.getAttribute('aria-hidden'), polyline: el.querySelectorAll('polyline').length,
   }));
-  assert.deepEqual(allSvg, { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', hidden: 'true', polyline: 1 }, '全选图标与工具栏单行布局');
-  assert.equal(await selectNone.locator('svg').evaluate(el => el.querySelectorAll('polyline').length), 0, '全选图标与工具栏单行布局');
-  // 预期 3：两图标按钮定宽等高（icon-act 口径一致）
-  const allBox = await selectAll.boundingBox(), noneBox = await selectNone.boundingBox();
-  assert.ok(Math.abs(allBox.width - noneBox.width) < 1 && Math.abs(allBox.height - noneBox.height) < 1, '全选/全不选应等宽等高');
-  // 预期 4：批量动作组恒不拆散（#captionActions 单行绑定）
-  assert.equal(await f.page.locator('#captionActions').evaluate(el => getComputedStyle(el).flexWrap), 'nowrap', '批量动作组恒不拆散（#captionActions 单行绑定）');
-  // 输入：勾选首项，动作组出现
-  await i_row(f, items[0].id).getByRole('checkbox').check();
-  // 预期 5：勾选不产生固定第二行——工具栏保持单行高度（计数在原行内追加，不折行）
-  const heightAfter = await f.page.locator('#reqCaption').evaluate(el => el.getBoundingClientRect().height);
-  assert.ok(heightAfter < 48, `勾选后工具栏应保持单行高度，实得 ${heightAfter}px`);
+  assert.deepEqual(allSvg, { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', hidden: 'true', polyline: 1 }, '全选图标口径在菜单项内保持');
+  assert.equal(await selectNone.locator('svg').evaluate(el => el.querySelectorAll('polyline').length), 0, '全不选图标不得带勾形 polyline');
+  // 预期 3：菜单项保留原悬浮说明（title 沿用原文案，图标化后语义双通道承载）
+  await expect(selectAll, "菜单项保留原悬浮说明：selectAll").toHaveAttribute('title', '全选：仅勾选当前筛选档内可见的可操作条目（待接受 / 已接受 / 已计划；叠搜索范围）');
+  // 预期 4：勾选后菜单收起（点选即执行）不产生固定第二行——筛选栏仍是纵排图标，无平铺按钮组
+  await f.page.locator(i_SEL.selectAllButton).click();
+  await expect(f.page.locator(i_SEL.batchMenu), "点选后菜单应收起：f.page.locator(t_SEL.batchMenu)").toBeHidden();
+  await expect(f.page.locator(i_SEL.batchCountBadge), "全选后触发按钮角标显示勾选数：f.page.locator(t_SEL.batchCountBadge)").toHaveText('3');
 });
 
 /** 场景：图标盒尺寸边界——全选/全不选按钮 26×24 定宽等高盒、内联 SVG 渲染 13×13（不随字体
  * 漂移）；行内操作图标保持 13px 字形与 26px 盒宽（工具栏图标调整不外溢到卡片操作区）；
- * 工具栏布局口径（整组换行兜底 / 选择组不抢靠右）不回退。
- * 单号 REQ-20261031-004；单号 BUG-20260910-017（来源 bug-caption-select-icon-size-20260910-017.test.mjs#T1 盒口径段、T3）。 */
+ * 工具栏布局口径随批量操作收敛为二级菜单调整（BUG-20261206-001）：筛选栏操作区图标按钮与排序按钮
+ * 同款图标盒；全选 / 全不选为菜单内菜单项（图标口径见 SC-REQ-VISUAL-02）。
+ * 单号 REQ-20261031-004（修订）；单号 BUG-20260910-017（行内图标口径）；单号 BUG-20261206-001（修订）。 */
 test('SC-REQ-VISUAL-06 图标盒尺寸边界与布局口径', async function test_SC_REQ_VISUAL_06_图标盒尺寸边界与布局口径(t) {
   // 输入：三个待接受条目（行内操作图标出现在待接受行）
   const items = [i_item(1), i_item(2), i_item(3)], f = await i_openReqBoard(t, i_boardData({ items }));
-  const selectAll = f.page.locator(i_SEL.selectAllButton), selectNone = f.page.locator(i_SEL.selectNoneButton);
-  // 预期 1：两按钮渲染为 26×24 定宽等高盒（基础盒口径，允许亚像素舍入）
-  for (const [name, btn] of [['全选', selectAll], ['全不选', selectNone]]) {
-    const box = await btn.boundingBox();
-    assert.ok(Math.abs(box.width - 26) <= 1 && Math.abs(box.height - 24) <= 1, `${name}按钮应约 26×24 盒：${box.width}×${box.height}`);
-    const svgBox = await btn.locator('svg').boundingBox();
-    assert.ok(svgBox.width <= 13.5 && svgBox.height <= 13.5 && svgBox.width > 0, `${name}图标渲染应 ≤13px 见方：${svgBox.width}×${svgBox.height}`);
-  }
+  // 预期 1：「批量操作」触发按钮渲染为与排序按钮同款的约 44×40 图标盒、内联 SVG 图标（允许亚像素舍入）
+  const toggle = f.page.locator(i_SEL.batchMenuToggle);
+  const toggleBox = await toggle.boundingBox();
+  assert.ok(Math.abs(toggleBox.width - 44) <= 2 && Math.abs(toggleBox.height - 40) <= 2, `批量操作触发按钮应约 44×40 图标盒：${toggleBox.width}×${toggleBox.height}`);
+  assert.equal(await toggle.locator('svg').count(), 1, '批量操作触发按钮应为内联 SVG 图标按钮（无文字）');
   // 预期 2：行内操作图标字形仍 13px、盒宽约 26px（不外溢）
   const actIcon = i_row(f, items[0].id).locator('.row-acts .btn.icon-act').first();
   assert.equal(await actIcon.evaluate(el => getComputedStyle(el).fontSize), '13px', '行内操作图标字号 13px 不变');
   const actBox = await actIcon.boundingBox();
   assert.ok(Math.abs(actBox.width - 26) <= 1, `行内操作图标盒宽应约 26px：${actBox.width}`);
-  // 预期 3：工具栏布局口径——整组容器 wrap 兜底、选择组组内 wrap 且不抢靠右
-  const captionWrap = await f.page.locator('#reqCaption').evaluate(el => getComputedStyle(el).flexWrap);
-  assert.equal(captionWrap, 'wrap', '#reqCaption 保留 wrap（整组换行兜底）');
-  const group = f.page.locator('.sel-group').first();
-  const gs = await group.evaluate(el => ({ wrap: getComputedStyle(el).flexWrap, ml: getComputedStyle(el).marginLeft }));
-  assert.equal(gs.wrap, 'wrap', '.sel-group 组内 wrap 兜底保留');
-  assert.notEqual(gs.ml, 'auto', '.sel-group 不自带靠右（靠右仅属 .caption-actions）');
+  // 预期 3：全选 / 全不选归属批量菜单——菜单展开后在菜单内可见，不再有筛选栏平铺按钮组
+  await i_openBatchMenu(f);
+  const menu = f.page.locator(i_SEL.batchMenu);
+  for (const [name, sel] of [['全选', i_SEL.selectAllButton], ['全不选', i_SEL.selectNoneButton]]) {
+    await expect(f.page.locator(sel), `${name}应为批量菜单内的菜单项`).toBeVisible();
+    await expect(f.page.locator(sel), `${name}应为批量菜单内的菜单项`).toHaveCount(1);
+  }
+  assert.equal(await f.page.locator('#selGroup').count(), 0, '平铺批量动作组 #selGroup 不应再存在');
 });
 
 /** 场景：排序入口与搜索入口分处筛选栏底部和窗口左下角，两者不重叠；窄视口（502px）下都完整可见、可点。
