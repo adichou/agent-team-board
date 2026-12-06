@@ -111,3 +111,17 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 未使用开源库的条目不创建该文件。
 
 本单结论：自研，理由是「无合适库的原因」——要补的是本项目收口状态机里缺失的一条人工出口，属于业务流程逻辑，没有对应的通用开源组件；测试沿用项目已引入的 `litenvi-node` 0.1.0，没有新增依赖。
+
+## 第二轮开发实施记录（2026-12-06）
+
+第一轮实现已合回 dev；AI 测试补充的 27 条用例里 SC-16、SC-27、SC-28 红灯，本轮逐条修复，未新增用例、未改任何用例：
+
+| 红灯 | 根因 | 修复 |
+| --- | --- | --- |
+| SC-16 超长原因提示不符 | `i_releaseWorktreeCleanup` 对超过 200 字的原因另用「解除原因过长，请精简后重试」短文案，与 README EXPECT-01「缺失、空白、超长都用同一条提示并给完整解除命令」不一致 | `scripts/lib/worktree.mjs`：超长分支改抛与缺失 / 空白同一条提示（含完整解除命令），三态合一 |
+| SC-27 解除后卡片标注不更新 | 两层原因：① 解除成功回调只刷详情抽屉，没有触发看板拉取；② 更深一层是列表渲染签名 `boardRenderSignature` 只含条目基本字段（id / 标题 / 状态 / updatedAt 等），不含 `it.worktree`——解除清理记录只写工作区记录、不动条目数据，签名不变导致 `f_renderBoard` 跳过列表重建，连每 2 秒的轮询也刷不出来 | `scripts/web/app.js`：解除成功改走 `refreshAfterTransition()`（拉取看板 + 刷新详情）；`scripts/web/actions/app.mjs`：工作区标注摘要（state + reason）按 REQ-20261204-008 把 testState 进签名的同一口径补进列表签名。另把停放标注的 JS 侧 17 字截断去掉，原因全文进 DOM 文本（视觉截断由 `.wt-flag` 的 CSS 收缩省略承担，完整原因仍在悬停提示）——JS 截断会把「清理记录已解除：<原因>」截到看不到原因，断言卡片文本带原因无法成立 |
+| SC-28 Esc 连详情一起关 | 解除确认框在 window 捕获阶段处理 Esc 时只 `preventDefault`，事件继续传到 document 的全局关闭链（`f_onGlobalKeydown`），详情抽屉被一起关掉 | `scripts/web/app.js`：`f_uiReleaseCleanupConfirm` 的 onKey 补 `stopPropagation()`，与截图预览 `f_onShotPreviewKey` 的既有「一次只关一层」实现同款。`f_uiForceCloseoutConfirm`（REQ-20261206-001）有相同隐患但属彼单范围，本单不动 |
+
+**与 REQ-20261206-001 的关系核对**：该单做的是「在途开发运行的人工强制收尾并释放实施锁」（批量任务面板维度，收尾对象是运行与实施锁）；本单做的是「已合回工作区残留清理记录的人工解除」（工作区记录维度，解除对象是清理记录）。入口、互斥与留痕互不重叠，本轮未改动该单行为。
+
+**验证**：`node --test scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs` 20 条全绿；`node --test scripts/tests/ui/requirements/worktree-cleanup-release-bug-20261204-004.test.mjs` 8 条全绿；受停放标注与列表签名改动影响的回归（parked-flag-layout-bug-20261126-008 3 条、worktree-drawer-req-20261125-005 12 条、worktree-reverify-async-bug-20261202-007 8 条、worktree-reverify-bug-20261129-008 与 worktree-lifecycle-req-20261125-005 共 71 条）全部通过；`npm run lint` 通过（--max-warnings 0）。

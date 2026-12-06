@@ -205,7 +205,7 @@ AI 测试对照 README 规格核对了 14 条既有用例，并逐条想了「�
 - 命令行 10 条：`scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs`（SC-15～SC-24）
 - 看板 4 条：`scripts/tests/ui/requirements/worktree-cleanup-release-bug-20261204-004.test.mjs`（SC-25～SC-28）
 
-执行结果（2026-12-06 实测）：10 绿 3 红。红灯是 SC-16、SC-27、SC-28，各自找到的问题写在对应用例的「结果」里。
+执行结果（2026-12-06 实测）：10 绿 3 红。红灯是 SC-16、SC-27、SC-28，各自找到的问题写在对应用例的「结果」里。三个红灯已由同日第二轮开发修复（见 design.md「第二轮开发实施记录」），复跑 27 条全绿。
 
 ### EXPECT-01 补充：原因长度、重复操作、操作者缺省、账本失败回滚、编号有误、旧版记录
 
