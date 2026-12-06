@@ -48,8 +48,30 @@ ok 10 - SC-QA-10 多文件分组重跑的一轮耗时覆盖整轮
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T08:02:55.088Z · /Users/adichou/Documents/src/agent-team-board · 37e4e4c54d3ef79ac3472a9baf7eaa534f273a8b · `node --test --test-name-pattern ^(?:SC-01 重跑轮耗时覆盖整轮|SC-02 重跑转通过轮耗时覆盖整轮|SC-03 新口径落账不回写历史记录)$ scripts/tests/ui/tasks/cron-duration-whole-round-bug-20261204-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 重跑轮耗时覆盖整轮
+ok 2 - SC-02 重跑转通过轮耗时覆盖整轮
+ok 3 - SC-03 新口径落账不回写历史记录
+````
+
+- 2026-12-06T08:02:57.195Z · /Users/adichou/Documents/src/agent-team-board · 37e4e4c54d3ef79ac3472a9baf7eaa534f273a8b · `node --test --test-name-pattern ^(?:SC-QA-01 全量直接通过的一轮耗时等于全量阶段|SC-QA-02 任务行历史行与复制文本显示整轮耗时|SC-QA-03 重跑挂起期间不显示偏小的固定耗时|SC-QA-04 重跑超时收口的一轮耗时覆盖整轮|SC-QA-05 lint失败自动提Bug的一轮耗时与账本一致|SC-QA-06 输出截断自动提Bug的一轮耗时与账本一致|SC-QA-07 npm启动失败的一轮耗时与账本一致|SC-QA-08 重跑期间人工终止后迟到结果不改写耗时|SC-QA-09 跨天的一轮耗时覆盖整轮|SC-QA-10 多文件分组重跑的一轮耗时覆盖整轮)$ scripts/tests/ui/tasks/cron-duration-qa-branches-bug-20261204-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-QA-01 全量直接通过的一轮耗时等于全量阶段
+ok 2 - SC-QA-02 任务行历史行与复制文本显示整轮耗时
+ok 3 - SC-QA-03 重跑挂起期间不显示偏小的固定耗时
+ok 4 - SC-QA-04 重跑超时收口的一轮耗时覆盖整轮
+ok 5 - SC-QA-05 lint失败自动提Bug的一轮耗时与账本一致
+ok 6 - SC-QA-06 输出截断自动提Bug的一轮耗时与账本一致
+ok 7 - SC-QA-07 npm启动失败的一轮耗时与账本一致
+ok 8 - SC-QA-08 重跑期间人工终止后迟到结果不改写耗时
+ok 9 - SC-QA-09 跨天的一轮耗时覆盖整轮
+ok 10 - SC-QA-10 多文件分组重跑的一轮耗时覆盖整轮
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-007/1796544081495-0a23aef6`。
