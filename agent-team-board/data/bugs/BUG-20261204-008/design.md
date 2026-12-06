@@ -61,3 +61,33 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 ## 新增明细
 
 （无——实施中未发现不属本单的稳定失败。）
+
+## 实施记录（2026-12-06，zcode-loop-1206i，第二轮开发）
+
+本轮背景：AI 测试补充用例 SC-06、SC-08 红灯，条目退回开发。逐项排查后确认：两条红灯**不是布局缺陷，而是新增用例与本单第一轮之前就已合入的既有已确认用例互相矛盾**，改实现只能满足其中一边，无法同时全绿。
+
+### 冲突一：SC-08（已确认态主按钮「已确认续跑」且禁用）对 SC-CONFIRM-34（确认成功后按钮保持可用）
+
+- SC-CONFIRM-34（`scripts/tests/ui/tasks/confirms.test.mjs`，REQ-20261102-001 起）在确认成功后明确断言 `#confirmContinueBtn` **toBeEnabled**（「成功结论不被迟到的超时计时器改写，按钮保持可用」）。现行实现确认成功后在收尾里把主按钮恢复成点击前的「确认并继续」并重新启用，正是该用例确认过的行为。
+- 同工作区 A/B 实测（只换 `scripts/web/actions/confirms.mjs` 一处）：
+  - 基线（保留复位行为）：SC-CONFIRM-34 通过；
+  - 试验修复（确认成功后不再复位按钮，保留重绘的已确认禁用态）：SC-08 转绿，但 SC-CONFIRM-34 立即红灯；且该用例中止后未执行 `page.clock.resume()`，共享浏览器上下文（`scripts/tests/lib/lite-board.mjs` 注释「沿用共享上下文」）的假时钟停摆，把 SC-CONFIRM-13、SC-CONFIRM-14 连锁拖红——属连带污染，非独立失败。
+  - 试验修复已整体回退，回退后 `confirms.test.mjs` 31/31 全绿，证实 13/14 红灯只在 34 先红时出现。
+- 结论：确认成功后主按钮禁不禁用，新旧用例各执一词，实现无法两边同时满足。
+
+### 冲突二：SC-06（必答未答时主按钮禁用）对 SC-CONFIRM-04 / SC-CONFIRM-20（真实点击断言拦截提示）
+
+- SC-CONFIRM-04 必答未答时**真实点击**主按钮，断言出现「必答/未答」拦截提示且零请求——Playwright 不能点击禁用按钮，一旦实现成禁用态该用例必然超时红灯；SC-CONFIRM-20、SC-07 同口径（可点 + 点击拦截、可确认态六按钮全部可点）。实现自 REQ-20261025-001 起一直是「可点 + 点击拦截」，SC-06 按 README EXPECT-01 括注「必答未答时『确认并继续』禁用」书写，与既有行为用例互斥。
+
+### 本轮处理与验证
+
+- 试验修复已回退，工作区恢复为第一轮合入后的 dev 基线（`git status` 干净，无残留改动）。本轮零源码改动。
+- 验证结果（均在认领工作区 `/Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-008` 执行）：
+  - `node --test scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs`：SC-01～03 全绿（第一轮布局修复无回退）。
+  - `node --test scripts/tests/ui/tasks/confirm-foot-layout-branch-bug-20261204-008.test.mjs`：4 绿（SC-04/05/07/09）、2 红（SC-06/08，红灯原因为上述用例冲突，非可实现缺陷）。
+  - `node --test scripts/tests/ui/tasks/confirms.test.mjs`：31/31 绿；`node --test scripts/tests/ui/tasks/confirm-answer-file-req-20261203-004.test.mjs`：8/8 绿。
+  - `npm run lint`（`eslint . --max-warnings 0`）退出码 0，0 错误 0 警告。
+
+### 移交分析
+
+按 REQ-20261125-005 交回分析（receipt returned）：SC-06 / SC-08 两条补充用例按 README 字面书写，与既有已确认行为用例互斥。分析需二选一 reconcil：要么修订这两条用例与 README 的两处措辞（EXPECT-01 括注、界面设计「状态覆盖」对已确认态的描述），对齐既有确认行为（必答未答可点 + 点击拦截；确认成功后按钮保持可用）；要么经人工决策确认交互本身应改为「禁用 / 已确认态禁用」，再修订 SC-CONFIRM-04、SC-CONFIRM-34 的相应断言后由开发实施。开发无权修改任何已确认用例，故原样交回。
