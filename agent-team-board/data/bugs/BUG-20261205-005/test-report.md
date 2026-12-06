@@ -40,8 +40,22 @@ ok 4 - SC-BUG-20261205-005-05 块内首行多缩进时后续行不丢失
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T11:47:44.536Z · /Users/adichou/Documents/src/agent-team-board · 1ffd10785e8b1aaae7426745ee8a04e890302680 · `node --test --test-name-pattern ^(?:SC-BUG-20261205-005-01 失败记录保留原始断言信息)$ scripts/tests/ui/tasks/cron-failure-message-bug-20261205-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261205-005-01 失败记录保留原始断言信息
+````
+
+- 2026-12-06T11:47:45.564Z · /Users/adichou/Documents/src/agent-team-board · 1ffd10785e8b1aaae7426745ee8a04e890302680 · `node --test --test-name-pattern ^(?:SC-BUG-20261205-005-02 块标量变体与 message 键都保留正文|SC-BUG-20261205-005-03 长块标量正文不因扫描窗口被截断|SC-BUG-20261205-005-04 空块体不留下标记也不编造内容|SC-BUG-20261205-005-05 块内首行多缩进时后续行不丢失)$ scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261205-005-02 块标量变体与 message 键都保留正文
+ok 2 - SC-BUG-20261205-005-03 长块标量正文不因扫描窗口被截断
+ok 3 - SC-BUG-20261205-005-04 空块体不留下标记也不编造内容
+ok 4 - SC-BUG-20261205-005-05 块内首行多缩进时后续行不丢失
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261205-005/1796557580931-55cfa44a`。
