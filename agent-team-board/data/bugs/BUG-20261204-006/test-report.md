@@ -60,8 +60,42 @@ ok 3 - SC-BUG6-QA07 没有运行中的定时测试时关停服务不影响已落
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T07:56:35.491Z · /Users/adichou/Documents/src/agent-team-board · 1a9c5f9a00026541f790f7f64b6b16111b8da3d2 · `node --test --test-name-pattern ^(?:SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并整组收口)$ scripts/tests/bin/tasks/cron-abort-group-kill-bug-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并整组收口
+````
+
+- 2026-12-06T07:56:36.033Z · /Users/adichou/Documents/src/agent-team-board · 1a9c5f9a00026541f790f7f64b6b16111b8da3d2 · `node --test --test-name-pattern ^(?:SC-BUG6-03 服务关停后运行中的定时测试子进程应已结束)$ scripts/tests/bin/tasks/cron-shutdown-cleanup-bug-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG6-03 服务关停后运行中的定时测试子进程应已结束
+````
+
+- 2026-12-06T07:56:36.683Z · /Users/adichou/Documents/src/agent-team-board · 1a9c5f9a00026541f790f7f64b6b16111b8da3d2 · `node --test --test-name-pattern ^(?:SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进程)$ scripts/tests/ui/tasks/cron-rerun-timeout-bug-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进程
+````
+
+- 2026-12-06T07:56:37.995Z · /Users/adichou/Documents/src/agent-team-board · 1a9c5f9a00026541f790f7f64b6b16111b8da3d2 · `node --test --test-name-pattern ^(?:SC-BUG6-QA03 重跑阶段人工终止后迟到的超时不改写账本|SC-BUG6-QA04 全量已输出通过汇总但未退出时终止不按通过落账|SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改写账本|SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过)$ scripts/tests/ui/tasks/cron-rerun-paths-bug-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改写账本
+ok 2 - SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过
+ok 3 - SC-BUG6-QA03 重跑阶段人工终止后迟到的超时不改写账本
+ok 4 - SC-BUG6-QA04 全量已输出通过汇总但未退出时终止不按通过落账
+````
+
+- 2026-12-06T07:56:39.974Z · /Users/adichou/Documents/src/agent-team-board · 1a9c5f9a00026541f790f7f64b6b16111b8da3d2 · `node --test --test-name-pattern ^(?:SC-BUG6-QA05 SIGINT 关停服务时运行中的定时测试子进程以 SIGKILL 结束|SC-BUG6-QA06 重跑阶段关停服务时挂住的重跑进程被结束|SC-BUG6-QA07 没有运行中的定时测试时关停服务不影响已落账记录)$ scripts/tests/bin/tasks/cron-shutdown-paths-bug-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG6-QA05 SIGINT 关停服务时运行中的定时测试子进程以 SIGKILL 结束
+ok 2 - SC-BUG6-QA06 重跑阶段关停服务时挂住的重跑进程被结束
+ok 3 - SC-BUG6-QA07 没有运行中的定时测试时关停服务不影响已落账记录
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-006/1796543672052-6293a4f7`。
