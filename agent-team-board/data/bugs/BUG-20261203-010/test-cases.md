@@ -2,14 +2,14 @@
 
 ## 用例统计
 
-本单按预期行为登记 2 组、7 条用例。EXPECT-01：SC-08（分析轮登记的既有用例）、SC-15 / SC-16 / SC-17（2026-12-04 QA 补充，提交 b74bc9a1 带入）；EXPECT-02：SC-40 / SC-42（分析轮登记的既有用例）、SC-43（同批 QA 补充）。引用块原文与登记时一致，本单开发轮未新增、未修改任何用例。
+本单按预期行为登记 2 组、16 条用例。EXPECT-01：SC-08（分析轮登记的既有用例）、SC-15 / SC-16 / SC-17（2026-12-04 QA 补充，提交 b74bc9a1 带入）、SC-18 至 SC-23（2026-12-06 QA 补充）；EXPECT-02：SC-40 / SC-42（分析轮登记的既有用例）、SC-43（2026-12-04 QA 补充）、SC-44（2026-12-06 QA 补充）。2026-12-06 之前的引用块原文与登记时一致；该轮 QA 只新增用例，未修改任何既有用例。
 
 | 预期行为 | 用例编号 | 数量 | 文件 / 方法 |
 | --- | --- | --- | --- |
-| EXPECT-01 全量测试失败禁止推送且失败原因列出失败用例 | SC-08 / SC-15 / SC-16 / SC-17 | 4 | `scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · `testMainTestFailureStopsPublish` / `testMultipleFailureNamesListed` / `testFailureNamesTruncatedAfterFive` / `testFailureWithoutListFallsBackToNpmReason` |
-| EXPECT-02 运行记录如实显示清理结果 | SC-40 / SC-42 / SC-43 | 3 | `scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs` · `testRunRecordsShowWorktreePathAndState` / `testMergeFailureConfirmAndContinueCompletesMerge` / `testMergeSuspensionShowsFailureNotMerged` |
+| EXPECT-01 全量测试失败禁止推送且失败原因列出失败用例 | SC-08 / SC-15 / SC-16 / SC-17 / SC-18 / SC-19 / SC-20 / SC-21 / SC-22 / SC-23 | 10 | `scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · `testMainTestFailureStopsPublish` / `testMultipleFailureNamesListed` / `testFailureNamesTruncatedAfterFive` / `testFailureWithoutListFallsBackToNpmReason`；`scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs` · `testExactlyFiveFailureNamesAllListed` / `testFailureNameWithMarkupIsShownAsText` / `testOverlongFailureNamesAreTruncated` / `testFailureNamesFromStdoutAreListed` / `testBlankFailureNamesFallBackToNpmReason` / `testRetryAfterFailureSucceeds` |
+| EXPECT-02 运行记录如实显示清理结果 | SC-40 / SC-42 / SC-43 / SC-44 | 4 | `scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs` · `testRunRecordsShowWorktreePathAndState` / `testMergeFailureConfirmAndContinueCompletesMerge` / `testMergeSuspensionShowsFailureNotMerged`；`scripts/tests/ui/tasks/worktree-records-refresh-bug-20261203-010.test.mjs` · `testOpenRecordsPaneRefreshesWorktreeState` |
 
-没有新增测试文件，没有占位用例，不删除任何用例。
+没有占位用例，不删除任何用例。2026-12-06 QA 补充用例放进本单专属的两个新文件（`publish-failure-names-bug-20261203-010.test.mjs`、`worktree-records-refresh-bug-20261203-010.test.mjs`），避免与其他条目在共享测试文件末尾追加造成合回冲突。
 
 **用例影响与修订说明（2026-12-03，run-20261203-723 开发交回后复核）：**
 
@@ -74,6 +74,86 @@
 ```
 
 
+#### 边界值、异常输入与重试分支（2026-12-06 QA 补充）
+
+##### SC-18 失败用例恰好 5 个时逐个列全不加收尾
+
+- 对应预期行为：EXPECT-01（「超过 5 个才以等 N 个收尾」的边界值）。
+- 前置数据：发布夹具带 test 脚本；模拟 npm test 失败，stderr 含五条 `not ok`（甲一至甲五）。
+- 操作：发布并确认，等发布动作结束。
+- 预期：版本未发布、零推送、步骤状态 main-test=failed；失败原因列全 5 个用例名，不出现「等 N 个」收尾。
+- 2026-12-06 QA 实测：绿灯。
+- 文件 / 方法：`scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs` · `testExactlyFiveFailureNamesAllListed`
+
+```code-ref-js
+{"path": "scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs", "method": "testExactlyFiveFailureNamesAllListed"}
+```
+
+##### SC-19 失败用例名含标记文本时按纯文本显示
+
+- 对应预期行为：EXPECT-01（失败原因列出用例名原文）。
+- 前置数据：模拟 npm test 失败，用例名是 `<img src=x onerror=1>标记用例`。
+- 操作：发布并确认，等发布动作结束。
+- 预期：版本未发布、零推送；失败提示原样显示用例名文本，提示区域内不生成 img 元素。
+- 2026-12-06 QA 实测：绿灯。
+- 文件 / 方法：`scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs` · `testFailureNameWithMarkupIsShownAsText`
+
+```code-ref-js
+{"path": "scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs", "method": "testFailureNameWithMarkupIsShownAsText"}
+```
+
+##### SC-20 失败用例名超长时截断并省略
+
+- 对应预期行为：EXPECT-01；截断上限 300 字取自 design.md 方案第 1 点（防刷屏）。
+- 前置数据：两条用例名各 150 字（合计 301 字），模拟 npm test 失败。
+- 操作：发布并确认，等发布动作结束。
+- 预期：版本未发布、零推送；失败原因保留「失败 2 个用例」，用例名列表以省略号收尾且总长不超过 300 字加省略号。
+- 2026-12-06 QA 实测：绿灯。
+- 文件 / 方法：`scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs` · `testOverlongFailureNamesAreTruncated`
+
+```code-ref-js
+{"path": "scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs", "method": "testOverlongFailureNamesAreTruncated"}
+```
+
+##### SC-21 失败用例名在标准输出时也能列出
+
+- 对应预期行为：EXPECT-01。
+- 前置数据：`not ok` 行只出现在 npm test 的标准输出，stderr 只有 npm 生命周期报错。
+- 操作：发布并确认，等发布动作结束。
+- 预期：版本未发布、零推送；失败原因列出标准输出里的用例名。
+- 2026-12-06 QA 实测：绿灯。
+- 文件 / 方法：`scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs` · `testFailureNamesFromStdoutAreListed`
+
+```code-ref-js
+{"path": "scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs", "method": "testFailureNamesFromStdoutAreListed"}
+```
+
+##### SC-22 失败清单有用例但名字为空时回退错误摘要
+
+- 对应预期行为：EXPECT-01（失败原因必须给可追踪线索，不能只报数量；与 SC-17 同一口径）。
+- 前置数据：模拟 npm test 失败，stderr 为 `not ok 1 - `（有用例、名字为空）加 npm 错误摘要。
+- 操作：发布并确认，等发布动作结束。
+- 预期：版本未发布、零推送；没有任何可列的用例名时失败原因回退 npm 错误摘要（含 `errno 1`），不得以空的用例列表收尾。
+- 2026-12-06 QA 实测红灯：实际提示为 `main 全量测试失败 1 个用例：`——列表为空却只报数量，没有任何可追踪线索。修复点在 `scripts/lib/build-publish.mjs` `f_mainTestStep`：判断是否列出用例名应看「有没有非空用例名」，而不是「失败清单长度是否大于 0」。
+- 文件 / 方法：`scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs` · `testBlankFailureNamesFallBackToNpmReason`
+
+```code-ref-js
+{"path": "scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs", "method": "testBlankFailureNamesFallBackToNpmReason"}
+```
+
+##### SC-23 测试失败后重试通过则发布完成
+
+- 对应预期行为：EXPECT-01（界面设计：其余步骤状态、重试入口不变）。
+- 前置数据：发布夹具带 test 脚本；首次 npm test 失败（`not ok 1 - 待修用例`），之后改为通过。
+- 操作：发布并确认 → 失败后点「重试」并再次确认，等发布动作结束。
+- 预期：重试重新执行 main 全量测试；通过后按顺序推送 main、dev，版本置为已发布；旧失败提示消失；步骤状态全部 done、npm=skipped。
+- 2026-12-06 QA 实测：绿灯。
+- 文件 / 方法：`scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs` · `testRetryAfterFailureSucceeds`
+
+```code-ref-js
+{"path": "scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs", "method": "testRetryAfterFailureSucceeds"}
+```
+
 #### 正常流程中的缺陷行为（开发已修复）
 
 ##### SC-08 main 全量测试失败后不推送
@@ -104,6 +184,21 @@
 {"path": "scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs", "method": "testMergeSuspensionShowsFailureNotMerged"}
 ```
 
+
+#### 页签已打开后的状态刷新（2026-12-06 QA 补充）
+
+##### SC-44 运行记录页签已打开时合回失败状态随账本刷新
+
+- 对应预期行为：EXPECT-02（工作区一格按实际清理结果如实切换；本单根因是记录行渲染签名不含工作区状态）。
+- 前置数据：loop 领取并认领，工作区写实现并上报；合回前先打开「运行记录」页签（此时还没有工作区一格）；再把看板目录切到别的分支后交回执（合回失败挂起）。
+- 操作：保持页签打开不重开，等页面自身轮询。
+- 预期：工作区一格出现并显示「合回失败」，不出现「已合回并删除」；悬停 `title` 是完整工作区路径；工作区记录仍在。
+- 2026-12-06 QA 实测：绿灯。
+- 文件 / 方法：`scripts/tests/ui/tasks/worktree-records-refresh-bug-20261203-010.test.mjs` · `testOpenRecordsPaneRefreshesWorktreeState`
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/worktree-records-refresh-bug-20261203-010.test.mjs", "method": "testOpenRecordsPaneRefreshesWorktreeState"}
+```
 
 #### 正常流程（合回成功，清理完整成功）
 
