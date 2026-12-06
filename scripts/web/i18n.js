@@ -2154,6 +2154,25 @@ const EN_CLI = {
   // REQ-20261206-002 beta 徽标悬停提示（title 属性；徽标文本 beta 为产品标识不翻译，
   // 仅提示文案双语）。app.js 以中文原文写入 title，运行时翻译层按本词条精确替换。
   'beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目': 'Beta mode: ATB development board launched from source; only the agent-team-board project is supported',
+  // REQ-20261126-002 默认模式反馈渠道：顶栏入口（含悬停说明）、右侧反馈面板（标题 / 副标题 /
+  // 关闭按钮 / 目标项目条三态 / 字段 / Bug 日志说明行 / 底栏注 / 提交与必填提示），以及服务端
+  // 反馈拒绝文案（错误行走面板内 role=alert 展示）。带路径 / 单号 / 原因的拼接句见 EN_DYNAMIC。
+  '反馈': 'Feedback',
+  '向 agent-team-board 项目反馈需求 / Bug': 'Report a requirement / bug to the agent-team-board project',
+  '反馈到 agent-team-board': 'Feedback to agent-team-board',
+  '条目将创建到 agent-team-board 项目，不影响当前项目看板': 'Items are created in the agent-team-board project; the current project board is unaffected',
+  '关闭反馈面板': 'Close the feedback panel',
+  '确认反馈目标中…': 'Confirming the feedback target…',
+  '未找到 agent-team-board 项目：提交会被拒绝，请先在「管理项目」导入或初始化': 'No agent-team-board project found: submissions will be rejected; import or initialize the agent-team-board project under "Manage projects" first',
+  '提交到：agent-team-board': 'Submit to: agent-team-board',
+  '提交反馈': 'Submit feedback',
+  '希望的效果、场景（可留空）': 'Desired outcome and scenario (optional)',
+  '现象与复现步骤（提交时自动附带看板日志）': 'Symptoms and reproduction steps (board logs are attached automatically on submit)',
+  '提交时自动附带看板服务日志与当前项目 perf 日志（末尾内容），无需手动粘贴': 'The board service log and the current project\'s perf log (tail content) are attached automatically on submit; no need to paste them manually',
+  '未找到 agent-team-board 项目：请在「管理项目」导入或初始化 agent-team-board 项目后再提交反馈': 'No agent-team-board project found: import or initialize the agent-team-board project under "Manage projects" before submitting feedback',
+  // 反馈面板与新建表单共用但此前缺词条的两条（类型选项、标题占位）——本单补齐，新建表单同步受益
+  'Bug（BUG）': 'Bug (BUG)',
+  '一句话说清这条需求 / Bug': 'Summarize the requirement / bug in one sentence',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -3026,6 +3045,11 @@ const EN_DYNAMIC = {
   // REQ-20261124-001 筛选栏底部排序图标：读屏名称与悬浮提示（◇ = 五个排序选项名称之一，
   // 选项名已有精确词条；反向往返由下一次看板渲染重设中文键兜底）
   '排序：◇': 'Sort: $1',
+  // REQ-20261126-002 反馈渠道的动态拼接句：目标项目条（◇ = 目标项目根路径）、成功 toast
+  //（◇ = 新单号）、日志写入失败的整单拒绝文案（◇ = 底层失败原因，面板错误行展示）
+  '提交目标：agent-team-board（◇）': 'Submit target: agent-team-board ($1)',
+  '已反馈到 agent-team-board：◇': 'Feedback sent to agent-team-board: $1',
+  '反馈提交失败：日志附件写入未完成（◇），本次反馈未创建条目，请重试': 'Feedback failed: the log attachment was not written ($1); no item was created, please retry',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------

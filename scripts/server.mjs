@@ -23,6 +23,8 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_parkWorktreeForReturnToAccepted, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
+// REQ-20261126-002 反馈渠道：整单不落回滚时按条目目录反查状态文件（基础层公开接口，与 core 同源）
+import { i_statusFileOfItemDir } from './lib/core-base.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
@@ -88,6 +90,9 @@ const SERVER_PID = process.pid; // 实例身份在启动时固定，与 startedA
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const ATB_CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'atb.mjs'); // 看板服务下发给 Agent 的提示词中的统一回执 CLI（绝对路径）
 const REGISTRY_PATH = process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
+// REQ-20261126-002 反馈渠道：看板服务日志路径——serve 守护 spawn 经 ATB_SERVICE_LOG 传入
+// （--log 指定值或缺省 /tmp/agent-team-board.log），直接启动 server.mjs 的少见路径用同一缺省值。
+const SERVICE_LOG_PATH = process.env.ATB_SERVICE_LOG || '/tmp/agent-team-board.log';
 
 // ---------- REQ-20261206-002 beta/默认双模式 ----------
 // 模式结论：serve 命令进程判定后经 ATB_MODE 传入（launch-mode.mjs 同一口径）；守护进程直接
@@ -346,6 +351,115 @@ function f_assertProjectAllowedByMode(abs, raw) {
   if (SERVER_MODE !== 'beta' && isAtb) {
     throw new i_AtbError(`默认模式不支持导入 agent-team-board 项目：${raw || abs} 是 agent-team-board 本体，请在源码工作区以 node scripts/atb.mjs serve 启动 beta 看板开发本仓库`);
   }
+}
+
+// ---------- REQ-20261126-002 默认模式反馈渠道（识别 / 采集 / 跨项目落单） ----------
+
+// 反馈目标识别标准（条目 README SC-05）：项目根下同时存在 scripts/atb.mjs、name 字段为
+// agent-team-board 的 package.json、已初始化的 agent-team-board/data 三项。只认「ATB 开发仓库
+// 签名」，名字相近的普通项目不算；读取失败一律按不满足处理。
+const FEEDBACK_LOG_TAIL_LINES = 500; // 单来源日志末尾行数上限
+const FEEDBACK_LOG_NAME = 'feedback-logs.log'; // 条目目录 logs/ 下的日志附件固定名（每条反馈独立目录，不碰撞）
+const FEEDBACK_LOG_UNREADABLE = '（无内容或不可读）'; // 来源缺失/为空时小节的占位标注
+
+// 私有：逐项核对反馈目标识别标准（只读 stat / 读 package.json，不改任何文件）。
+function f_isFeedbackTargetRoot(root) {
+  try {
+    if (!fs.statSync(path.join(root, 'scripts', 'atb.mjs')).isFile()) return false;
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    if (!pkg || pkg.name !== 'agent-team-board') return false;
+    return fs.statSync(path.join(root, 'agent-team-board', 'data')).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+// 私有：按注册表顺序返回全部满足识别标准的项目根；第一个即反馈提交目标（多命中取注册表顺序）。
+function f_feedbackTargetRoots() {
+  return f_loadRegistry().projects.filter((root) => f_isFeedbackTargetRoot(root));
+}
+
+// 私有：读文本文件末尾最多 maxLines 行（只读，不改原文件）。缺失 / 为空 / 不可读返回 null；
+// 超长截断时 truncated=true，调用方在该来源的头部标注已截断。
+function f_readTailLines(file, maxLines = FEEDBACK_LOG_TAIL_LINES) {
+  let text = null;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+  if (!text) return null;
+  const lines = text.split('\n');
+  if (lines.length && lines[lines.length - 1] === '') lines.pop(); // 末尾换行产生的空尾段不算一行内容
+  if (!lines.length) return null;
+  if (lines.length <= maxLines) return { text: lines.join('\n'), truncated: false };
+  return { text: lines.slice(-maxLines).join('\n'), truncated: true };
+}
+
+// 私有：采集 Bug 反馈的日志附件文本——头部标注采集时间，逐来源标注路径并抄录末尾内容；
+// 单来源缺失/为空时该来源小节照常存在并标注「（无内容或不可读）」。只读两处来源：
+// 看板服务日志（SERVICE_LOG_PATH）与当前项目板根 runtime/logs/perf.log。
+function f_collectFeedbackLogs(currentRoot) {
+  const sources = [
+    { cap: '看板服务日志', file: SERVICE_LOG_PATH },
+    {
+      cap: '当前项目 perf 日志',
+      file: path.join(i_dataDirFrom(currentRoot) || path.join(currentRoot, 'agent-team-board'), 'runtime', 'logs', 'perf.log'),
+    },
+  ];
+  const parts = ['agent-team-board 反馈日志附件', `采集时间：${new Date().toISOString()}`, ''];
+  for (const s of sources) {
+    const tail = f_readTailLines(s.file);
+    const mark = tail
+      ? `（末尾最多 ${FEEDBACK_LOG_TAIL_LINES} 行${tail.truncated ? `，已截断：仅保留末尾 ${FEEDBACK_LOG_TAIL_LINES} 行` : ''}）`
+      : '';
+    parts.push(`日志来源：${s.cap} ${s.file}${mark}`);
+    parts.push(tail ? tail.text : FEEDBACK_LOG_UNREADABLE);
+    parts.push('');
+  }
+  return parts.join('\n');
+}
+
+// 私有：反馈跨项目落单——在识别出的 agent-team-board 项目数据目录创建条目（状态 submitted，
+// 不提供创建并接受），Bug 类型同时把日志附件写入条目目录 logs/ 并在 README 现象节末尾带附件
+// 引用行（引用行随描述在创建时一次写入）。创建与日志写入一次完成：日志写失败即回滚删除本次
+// 条目目录与状态文件（整单不落，无半成品条目），再抛错给页面。走既有单号计数器与创建留痕通道。
+function f_submitFeedback({ root, body }) {
+  const type = body.type === 'bug' ? 'bug' : body.type === 'req' || body.type === 'requirement' ? 'requirement' : null;
+  if (!type) throw new i_AtbError('type 必须是 requirement 或 bug');
+  const title = String(body.title || '').trim();
+  if (!title) throw new i_AtbError('标题不能为空');
+  if ([...title].length > 120) throw new i_AtbError('标题过长（不超过 120 字）');
+  const description = String(body.description || '').trim();
+  const targets = f_feedbackTargetRoots();
+  if (!targets.length) {
+    throw new i_AtbError('未找到 agent-team-board 项目：请在「管理项目」导入或初始化 agent-team-board 项目后再提交反馈');
+  }
+  const targetRoot = targets[0];
+  const targetDataDir = i_dataDirFrom(targetRoot);
+  if (!targetDataDir) throw new i_AtbError(`agent-team-board 项目看板数据不可读：${targetRoot}`);
+  const isBug = type === 'bug';
+  // 日志附件先采集后落单（纯只读）；附件引用行随描述写进 README 现象节末尾
+  const logText = isBug ? f_collectFeedbackLogs(root) : null;
+  const descBody = isBug
+    ? `${description ? `${description}\n\n` : ''}日志附件：logs/${FEEDBACK_LOG_NAME}（看板服务日志与当前项目 perf 日志末尾内容，采集时间见附件头部）`
+    : description;
+  const st = i_createItem(targetDataDir, { type, title, description: descBody, parent: null, by: 'board' });
+  const { dir } = i_resolveItemDir(targetDataDir, st.id);
+  if (isBug) {
+    try {
+      fs.mkdirSync(path.join(dir, 'logs'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'logs', FEEDBACK_LOG_NAME), logText);
+    } catch (e) {
+      // 整单不落：删除条目目录与 runtime/status 状态文件后再报错（计数器不回退，与防碰撞跳号同口径）
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (cleanupError) { console.error(`反馈条目回滚删除目录失败（不影响整单不落结论）：${cleanupError.message}`); }
+      try { fs.rmSync(i_statusFileOfItemDir(dir), { force: true }); } catch (cleanupError) { console.error(`反馈条目回滚删除状态文件失败（不影响整单不落结论）：${cleanupError.message}`); }
+      throw new i_AtbError(`反馈提交失败：日志附件写入未完成（${e.message}），本次反馈未创建条目，请重试`);
+    }
+  }
+  // REQ-20260927-001：创建即留痕——与 /api/new 同通道在目标项目 git 提交新条目目录；失败不阻断创建
+  const gc = i_commitItemCreation({ projectRoot: targetRoot, itemId: st.id, itemDir: dir });
+  return { st, gitCommit: gc };
 }
 
 // ---------- REQ-20260910-003 全局任务看板：跨项目只读聚合 ----------
@@ -2684,6 +2798,13 @@ async function f_handleApi(req, res, u, pathname) {
       // REQ-20261206-002：运行模式（beta=源码启动 / default=命令安装启动）——页面徽标与
       // 下游工具读取同一结论；判定口径见 lib/launch-mode.mjs 与条目 README「模式判定口径」。
       mode: SERVER_MODE,
+      // REQ-20261126-002 反馈渠道：目标识别结果随健康载荷下发——target 为提交目标（注册表顺序
+      // 第一个满足识别标准的项目，null=没有可识别目标）；atbRoots 供前端判断「当前项目是否
+      // ATB 项目」以显隐反馈入口（SC-02 / SC-08），入口显示不依赖 target 是否可识别（SC-05）。
+      feedback: (() => {
+        const roots = f_feedbackTargetRoots();
+        return { target: roots.length ? { root: roots[0], name: 'agent-team-board' } : null, atbRoots: roots };
+      })(),
       projects: f_loadRegistry().projects,
       defaultProject: f_defaultProjectRoot(),
     });
@@ -3653,6 +3774,24 @@ async function f_handleApi(req, res, u, pathname) {
       gitCommit: gc.status === 'committed'
         ? { status: gc.status, shortHash: gc.shortHash, subject: gc.commit.subject }
         : { status: gc.status, reason: gc.reason },
+    });
+  }
+
+  // REQ-20261126-002 默认模式反馈渠道：跨项目落单到 agent-team-board 项目（?project= 绑定的仍是
+  // 当前项目，用于 Bug 日志采集的「当前项目」口径；目标项目由服务端按识别标准在注册表内定位，
+  // 不经 ?project= 深链——默认模式的导入闸门不适用于这条服务端内部通道）。目标不可识别、校验
+  // 不通过或日志写入失败一律 i_AtbError 400 整单拒绝，不在任何项目目录留下半成品。
+  if (req.method === 'POST' && pathname === '/api/feedback') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const r = f_submitFeedback({ root, body });
+    return f_sendJson(res, 201, {
+      id: r.st.id,
+      type: r.st.type,
+      status: r.st.status,
+      gitCommit: r.gitCommit.status === 'committed'
+        ? { status: r.gitCommit.status, shortHash: r.gitCommit.shortHash, subject: r.gitCommit.commit.subject }
+        : { status: r.gitCommit.status, reason: r.gitCommit.reason },
     });
   }
 

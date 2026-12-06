@@ -113,6 +113,7 @@ async function f_refreshProjectRegistry(components) {
     state.projectsState = 'error';
   }
   components.renderBetaBadge?.(health); // 读取失败传 null：等同默认形态，徽标不渲染
+  components.renderFeedbackEntry?.(health); // REQ-20261126-002：反馈入口显隐与目标条随健康载荷同步（null 恒隐藏，不排除 beta）
   components.renderProjectSel?.();
   components.renderNewProjBanner?.();
   return health;

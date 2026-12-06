@@ -59,6 +59,10 @@
       <button id="btnLang" class="btn" type="button" title="Switch to English · 当前：中文">EN</button>
       <!-- REQ-20260910-007：快捷键帮助入口（与按 ? 同一行为；快捷键只触发现有界面入口，不做状态变更） -->
       <button id="btnShortcuts" class="btn" type="button" title="快捷键说明（按 ? 打开）">快捷键 ?</button>
+      <!-- REQ-20261126-002 默认模式反馈渠道：顶栏次级入口（「＋ 新建」左侧）。默认模式且当前项目
+           非 agent-team-board 项目时显示（boot / 项目切换按健康载荷显隐，见 app.js renderFeedbackEntry）；
+           显示不依赖反馈目标当前是否可识别（SC-05），beta 模式与 ATB 项目自身看板恒隐藏（SC-02 / SC-08） -->
+      <button id="btnFeedback" class="btn hidden" type="button" title="向 agent-team-board 项目反馈需求 / Bug" aria-haspopup="dialog" aria-expanded="false" aria-controls="feedbackPanelWrap">反馈</button>
       <!-- REQ-20260910-014：新建入口改开右侧侧拉面板，入口带面板开合联动（对齐全局按钮写法） -->
       <button id="btnNew" class="btn primary" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="modalWrap">＋ 新建</button>
     </div>
@@ -313,6 +317,50 @@
                讨论无接受概念，随 syncNewFormFields 隐藏 -->
           <button type="button" class="btn accent" id="fSubmitAccept">创建并接受</button>
           <button type="submit" class="btn primary" id="fSubmit">创建</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- REQ-20261126-002 默认模式反馈渠道：右侧侧拉面板（与「＋ 新建」面板同形态同风格——头部常驻、
+       内容区独立滚动、无遮罩）。提交目标恒为 agent-team-board 项目（服务端跨项目落单），目标项目条
+       三态（正常 / 确认中 / 未识别警示）由 app.js renderFeedbackBanner 渲染；Bug 类型显示「自动附带
+       日志」说明行（自动附带不可关闭），需求反馈不采集日志。入口按钮 #btnFeedback 与面板开合联动 -->
+  <div id="feedbackPanelWrap" class="side-panel hidden" role="dialog" aria-label="反馈到 agent-team-board">
+    <header class="side-panel-head">
+      <div class="side-panel-title">
+        <h3>反馈到 agent-team-board</h3>
+        <p class="side-panel-scope">条目将创建到 agent-team-board 项目，不影响当前项目看板</p>
+      </div>
+      <button type="button" class="icon-btn" id="fbClose" aria-label="关闭反馈面板" title="关闭（Esc）">✕</button>
+    </header>
+    <!-- 目标项目条（头部下方常驻，仿新建面板目标条）：正常「提交目标：agent-team-board（<路径>）」/
+         确认中「确认反馈目标中…」/ 未识别警示（提交会被拒绝并给恢复指引） -->
+    <div id="fbBanner" class="proj-banner" role="status"></div>
+    <div class="side-panel-body">
+      <form id="fbForm">
+        <label class="field">类型
+          <select id="fbType">
+            <option value="requirement">需求（REQ）</option>
+            <option value="bug">Bug（BUG）</option>
+          </select>
+        </label>
+        <label class="field">标题
+          <input id="fbTitle" maxlength="120" placeholder="一句话说清这条需求 / Bug">
+          <!-- REQ-20261126-002 SC-06：标题为空提交由前端拦截（不发请求），必填提示就地展示 -->
+          <span id="fbTitleHint" class="fb-title-hint hidden" role="alert">标题不能为空</span>
+        </label>
+        <label class="field">描述
+          <textarea id="fbDesc" rows="4" placeholder="希望的效果、场景（可留空）"></textarea>
+        </label>
+        <!-- 日志说明行：仅 Bug 类型显示；无开关控件——日志自动附带、不可关闭 -->
+        <p id="fbLogNote" class="muted small fb-log-note hidden">提交时自动附带看板服务日志与当前项目 perf 日志（末尾内容），无需手动粘贴</p>
+        <!-- 失败错误行（role=alert）：面板内展示服务端错误文案，输入保留可重试 -->
+        <p id="fbErrorText" class="edit-error-text hidden" role="alert"></p>
+        <footer class="modal-foot">
+          <span class="muted small proj-foot-note" id="fbSubmitNote">提交到：agent-team-board</span>
+          <button type="button" class="btn" id="fbCancel">取消</button>
+          <button type="submit" class="btn primary" id="fbSubmit">提交反馈</button>
         </footer>
       </form>
     </div>

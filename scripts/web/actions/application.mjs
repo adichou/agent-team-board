@@ -27,6 +27,7 @@ function f_createApplicationActions(ports) {
     markConnection, readSearchQuery, refreshReqDiscussions, renderSearchHits, setSearchLoading,
     renderNewProjBanner, renderConfirmArea, paintSettingsView, hideBoard,
     renderBetaBadge, // REQ-20261206-002：beta 徽标随健康结论增删（View 渲染，action 透传 health）
+    renderFeedbackEntry, // REQ-20261126-002：反馈入口随健康载荷显隐（View 渲染，action 透传 health）
   } = ports;
   let newFormActionsInstance, itemInteractionActionsInstance, confirmInteractionActionsInstance, boardInteractionActionsInstance;
   function appActions() {
@@ -287,6 +288,7 @@ function f_createApplicationActions(ports) {
       projPanel,
       renderNewProjBanner,
       renderBetaBadge,
+      renderFeedbackEntry, // REQ-20261126-002：注册表重拉 / 项目切换同步反馈入口显隐与目标条
       renderProjectSel,
       renderBoard,
       setView: (...args) => appActions().setView(...args),

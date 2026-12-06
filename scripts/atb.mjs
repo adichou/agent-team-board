@@ -2357,7 +2357,8 @@ async function f_serveCmd(rest) {
       cwd: projectRoot,
       // REQ-20261206-002：模式结论经环境传给守护进程（health 的 mode 字段与页面徽标据此呈现），
       // 守护进程不必重复判定；ATB_MODE 值恒为合法集合内的 'beta' | 'default'。
-      env: { ...process.env, ATB_PORT: String(port), [i_MODE_ENV]: i_isValidMode(mode) ? mode : 'default' },
+      // REQ-20261126-002：服务日志路径随环境传入（反馈渠道的 Bug 日志采集按此路径读末尾内容）。
+      env: { ...process.env, ATB_PORT: String(port), ATB_SERVICE_LOG: logFile, [i_MODE_ENV]: i_isValidMode(mode) ? mode : 'default' },
       detached: true,
       stdio: ['ignore', fs.openSync(logFile, 'a'), fs.openSync(logFile, 'a')],
     });

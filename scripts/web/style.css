@@ -1193,6 +1193,9 @@ span.state { color: var(--sc); font-weight: 650; }
 .shot-x:disabled { opacity: 0.5; cursor: default; }
 .shot-empty { margin: 6px 0 0; }
 .shot-error { margin: 6px 0 0; font-size: 12px; color: var(--warn); }
+/* REQ-20261126-002 反馈面板：标题必填提示与 Bug 日志说明行（与截图错误行同字号同警示色主题变量） */
+.fb-title-hint { margin: 6px 0 0; font-size: 12px; color: var(--warn); }
+.fb-log-note { margin: 0 0 10px; }
 /* REQ-20260910-017 查看大图入口：缩略图下独立按钮（type=button 不提交表单，键盘 Enter/Space 可达） */
 .shot-view {
   appearance: none;

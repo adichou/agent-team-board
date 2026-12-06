@@ -115,6 +115,7 @@ function f_applicationActions() {
     setSearchLoading: (...args) => f_setSearchLoading(...args),
     renderNewProjBanner: (...args) => f_renderNewProjBanner(...args),
     renderBetaBadge: (...args) => f_renderBetaBadge(...args), // REQ-20261206-002：beta 徽标随健康结论增删
+    renderFeedbackEntry: (...args) => f_renderFeedbackEntry(...args), // REQ-20261126-002：反馈入口随健康载荷显隐
     renderConfirmArea: (...args) => f_renderConfirmArea(...args),
     paintSettingsView: () => f_paintSettingsView(f_$('#settingsView')),
     hideBoard: () => f_$('#board').classList.add('hidden')
@@ -157,6 +158,61 @@ function f_renderBetaBadge(health) {
     return;
   }
   if (badge) badge.remove();
+}
+
+/* ---------- REQ-20261126-002 默认模式反馈渠道：入口显隐、目标项目条三态、面板开合与提交 ---------- */
+
+// 健康载荷留存的反馈目标信息（renderFeedbackEntry 随每次注册表重拉刷新；反馈面板目标条按它
+// 渲染，打开面板不单独请求）。health=null（读取失败）时置 null——无法排除 beta 模式，入口恒隐藏。
+let f_feedbackHealth = null;
+
+// 反馈入口显隐：默认模式（health.mode 非 beta）且当前项目不是满足识别标准的 agent-team-board
+// 项目（health.feedback.atbRoots 不含 state.project）时显示；beta 模式、ATB 项目自身看板与健康
+// 读取失败一律隐藏（SC-02 / SC-08）。显示不依赖反馈目标是否可识别（target=null 照常显示，
+// 提交时由服务端校验并给恢复指引，SC-05）。面板开着时同步重绘目标条（切项目不关面板也跟随）。
+function f_renderFeedbackEntry(health) {
+  f_feedbackHealth = health && health.feedback ? health.feedback : null;
+  const btn = document.getElementById('btnFeedback');
+  if (!btn) return;
+  const atbRoots = f_feedbackHealth ? (Array.isArray(f_feedbackHealth.atbRoots) ? f_feedbackHealth.atbRoots : []) : [];
+  const visible = !!f_feedbackHealth && health.mode !== 'beta' && !atbRoots.includes(state.project);
+  btn.classList.toggle('hidden', !visible);
+  if (!visible) btn.setAttribute('aria-expanded', 'false');
+  if (!f_$('#feedbackPanelWrap').classList.contains('hidden')) f_renderFeedbackBanner();
+}
+
+// 反馈面板目标项目条三态（复用新建面板 .proj-banner 形态：正常蓝底信息条 / loading / error 警示）：
+// 确认中（健康未就绪）→「确认反馈目标中…」；目标可识别 →「提交目标：agent-team-board（<路径>）」；
+// 未识别 → 警示「未找到 agent-team-board 项目：提交会被拒绝，请先在「管理项目」导入或初始化」。
+// 提交按钮不因目标条状态禁用——提交一律发往服务端校验（SC-05 明确拒绝而非前端吞掉）。
+function f_renderFeedbackBanner() {
+  const banner = f_$('#fbBanner');
+  if (!banner) return;
+  banner.classList.remove('loading', 'error');
+  if (state.projectsState === 'loading' || !f_feedbackHealth) {
+    banner.classList.add('loading');
+    banner.innerHTML =
+      '<span class="proj-banner-ico proj-banner-spin" aria-hidden="true"></span>' +
+      '<div class="proj-banner-main">' +
+      '<div class="proj-banner-cap">确认反馈目标中…</div>' +
+      '</div>';
+    return;
+  }
+  const target = f_feedbackHealth.target;
+  if (!target || !target.root) {
+    banner.classList.add('error');
+    banner.innerHTML =
+      '<span class="proj-banner-ico" aria-hidden="true">⚠</span>' +
+      '<div class="proj-banner-main">' +
+      '<div class="proj-banner-cap">未找到 agent-team-board 项目：提交会被拒绝，请先在「管理项目」导入或初始化</div>' +
+      '</div>';
+    return;
+  }
+  banner.innerHTML =
+    '<span class="proj-banner-ico" aria-hidden="true">▣</span>' +
+    '<div class="proj-banner-main" title="' + f_esc(target.root) + '">' +
+    `<div class="proj-banner-cap">提交目标：agent-team-board（${f_esc(target.root)}）</div>` +
+    '</div>';
 }
 function f_readConfirmNote() { return f_$('#confirmForm #confirmNote')?.value || ''; }
 function f_beginConfirmContinue(isDev) { const btn = f_$('#confirmContinueBtn'); const prev = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = isDev ? '正在核验提交与测试…' : '确认中…'; } return prev; }
@@ -1791,6 +1847,10 @@ function f_onGlobalKeydown(e) {
     }
     if (!f_$('#projModalWrap').classList.contains('hidden')) {
       f_applicationActions().app.closeProjectPanel();
+      return;
+    }
+    if (!f_$('#feedbackPanelWrap').classList.contains('hidden')) { // REQ-20261126-002：反馈面板层，Esc 与「＋ 新建」面板同效
+      f_closeFeedbackPanel();
       return;
     }
     if (!f_$('#modalWrap').classList.contains('hidden')) {
@@ -3530,6 +3590,83 @@ function f_setNewFormBusy(busy) {
   const acceptBtn = f_$('#fSubmitAccept');
   if (acceptBtn) { acceptBtn.disabled = busy; acceptBtn.textContent = busy ? '创建中…' : '创建并接受'; }
   if (!busy) f_renderNewProjBanner();
+}
+
+// REQ-20261126-002 反馈面板打开：表单复位（类型需求、标题/描述清空、必填提示与错误行收起）、
+// 目标项目条重绘、入口 aria-expanded 联动、焦点进标题框；派发 atb:overlay-open 让外置翻译层
+// 就地翻译弹层文案（与确认框同口径）。每次打开全量复位——上次会话的输入与错误不残留。
+function f_openFeedbackPanel() {
+  f_$('#fbType').value = 'requirement';
+  f_$('#fbTitle').value = '';
+  f_$('#fbDesc').value = '';
+  f_$('#fbTitleHint').classList.add('hidden');
+  const err = f_$('#fbErrorText');
+  err.classList.add('hidden');
+  err.textContent = '';
+  f_syncFeedbackFields();
+  const submit = f_$('#fbSubmit');
+  submit.disabled = false;
+  submit.textContent = '提交反馈';
+  f_renderFeedbackBanner();
+  f_$('#feedbackPanelWrap').classList.remove('hidden');
+  f_$('#btnFeedback')?.setAttribute('aria-expanded', 'true');
+  window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: f_$('#feedbackPanelWrap') }));
+  f_$('#fbTitle').focus();
+}
+
+// 反馈面板关闭：Esc / ✕ / 取消同一出口；焦点返回入口按钮（沿新建面板先例）。
+function f_closeFeedbackPanel({ focus = true } = {}) {
+  f_$('#feedbackPanelWrap').classList.add('hidden');
+  f_$('#btnFeedback')?.setAttribute('aria-expanded', 'false');
+  if (focus) f_$('#btnFeedback')?.focus?.();
+}
+
+// 类型字段联动：描述占位随类型切换（需求=效果与场景 / Bug=现象与复现步骤）；
+// Bug 类型显示「自动附带日志」说明行（无开关控件，自动附带不可关闭），需求类型隐藏。
+function f_syncFeedbackFields() {
+  const isBug = f_$('#fbType').value === 'bug';
+  f_$('#fbDesc').placeholder = isBug ? '现象与复现步骤（提交时自动附带看板日志）' : '希望的效果、场景（可留空）';
+  f_$('#fbLogNote').classList.toggle('hidden', !isBug);
+}
+
+// 提交反馈：标题为空前端拦截——必填提示可见、不发任何请求（SC-06）；提交中按钮禁用并显示
+//「提交中…」防重复提交；成功 toast 含新单号并关面板（表单随下次打开复位，当前项目列表不出现
+// 该条目——落单在 agent-team-board 项目）；失败错误行（role=alert）面板内展示服务端文案，
+// 已填标题与描述保留可重试（SC-05）。提交目标恒为 agent-team-board 项目，由服务端识别落单。
+let f_feedbackBusy = false;
+async function f_submitFeedback(e) {
+  e.preventDefault();
+  if (f_feedbackBusy) return;
+  const title = String(f_$('#fbTitle').value || '').trim();
+  if (!title) {
+    f_$('#fbTitleHint').classList.remove('hidden');
+    return;
+  }
+  f_$('#fbTitleHint').classList.add('hidden');
+  const err = f_$('#fbErrorText');
+  err.classList.add('hidden');
+  err.textContent = '';
+  const payload = {
+    type: f_$('#fbType').value === 'bug' ? 'bug' : 'requirement',
+    title,
+    description: String(f_$('#fbDesc').value || '').trim(),
+  };
+  f_feedbackBusy = true;
+  const submit = f_$('#fbSubmit');
+  submit.disabled = true;
+  submit.textContent = '提交中…';
+  try {
+    const r = await window.ATBActions.items.submitFeedbackItem({ state: { project: state.project } }, payload);
+    f_closeFeedbackPanel({ focus: false });
+    f_toast(`已反馈到 agent-team-board：${r.id}`);
+  } catch (error) {
+    err.textContent = error.message;
+    err.classList.remove('hidden');
+  } finally {
+    f_feedbackBusy = false;
+    submit.disabled = false;
+    submit.textContent = '提交反馈';
+  }
 }
 
 /* ---------- REQ-20260908-026：任务面板共用渲染（计数行 / 最近两条 / 耗时 / 重新执行） ---------- */
@@ -6197,6 +6334,12 @@ async function f_generateItemReport(it) {
 f_$('#cxPendingBadge').addEventListener('click', () => f_applicationActions().app.setView('settings'));
 f_$('#btnNew').addEventListener('click', () => f_openModal());
 f_$('#modalClose').addEventListener('click', f_closeModal);
+// REQ-20261126-002 反馈渠道：入口 / 关闭 / 取消 / 提交 / 类型联动（面板与「＋ 新建」同形态交互）
+f_$('#btnFeedback').addEventListener('click', f_openFeedbackPanel);
+f_$('#fbClose').addEventListener('click', () => f_closeFeedbackPanel());
+f_$('#fbCancel').addEventListener('click', () => f_closeFeedbackPanel());
+f_$('#fbForm').addEventListener('submit', f_submitFeedback);
+f_$('#fbType').addEventListener('change', f_syncFeedbackFields);
 f_$('#modalCancel').addEventListener('click', f_closeModal);
 f_$('#newForm').addEventListener('submit', f_submitNew);
 f_$('#fSubmitAccept').addEventListener('click', () => f_submitNew({ preventDefault() {} }, { accept: true }));
