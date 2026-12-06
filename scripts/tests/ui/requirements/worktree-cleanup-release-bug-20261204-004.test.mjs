@@ -285,3 +285,239 @@ test('SC-14 英文界面下解除入口、确认框与提示均为英文', async
   assert.doesNotMatch(toastText, /[\u4e00-\u9fff]/, `英文界面提示不应残留中文：${toastText}`);
   assert.equal(f_recordOf(a.id)?.cleanup, undefined, '英文界面解除后清理记录应消失');
 });
+
+// ---------- QA 补充用例（2026-12-06）：对照规格补缺口 + 头脑风暴补路径分支 ----------
+
+// 私有：文件存在时删除（用例清理兜底；收口互斥锁可能已在用例内移除）。
+function f_removeFileIfPresent(file) {
+  if (liteFs.existsSync(file)) liteFs.unlinkSync(file);
+}
+
+// 私有：解除确认框里的原因输入框、「取消」与「确认解除」按钮（沿用 SC-11 的确认框定位）。
+function f_releaseControls(f) {
+  const box = f_confirmBox(f);
+  return { box, textarea: box.locator('textarea'), cancel: box.locator('.modal-foot button', { hasText: '取消' }), ok: box.locator('.modal-foot button', { hasText: '确认解除' }) };
+}
+
+// 私有：解除留痕账本文件（运行数据，看板目录 runtime 下）。
+function f_ledgerOf(id) {
+  const file = `${i_BOARD_ROOT}/runtime/workspaces/${id}.releases.json`;
+  return liteFs.existsSync(file) ? JSON.parse(liteFs.readFileSync(file, 'utf8')) : null;
+}
+
+/**
+ * 场景：SC-25 解除请求在途时「取消」与「确认解除」都置灰，Esc 与点击遮罩都不关闭确认框；服务返回后只发过一次请求。
+ * 输入：【命令】同 SC-11 现场；【网络】把解除请求挂起（到达服务端前等待放行）；【界面】填写原因、点「确认解除」，
+ *       按 Esc、点「取消」、点遮罩；放行请求。
+ * 预期：在途时两个按钮都不可用，确认框保留，清理记录仍在；放行后提示「已解除清理记录」、确认框关闭；
+ *       全程只有一次解除请求；工作区目录保留。
+ * 单号：BUG-20261204-004（EXPECT-05）。
+ */
+test('SC-25 解除请求在途时按钮置灰且确认框不关闭', async function testBoardReleaseInFlightDisablesButtons(t) {
+  const a = i_item(1, { status: 'planned' });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
+  const calls = [];
+  const scene = await f_reachPending(t, f, a, calls);
+  // 操作前基线：条目已合回、复验失败待处理
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：上报复验失败后工作区应是已合回待处理');
+  const mergedTip = f_recordOf(a.id)?.cleanup?.mergedTip;
+  const releasePath = f_RELEASE_PATH(a.id);
+  const gate = Promise.withResolvers();
+  const removeGate = f.environment.http.injectFault({ method: 'POST', path: releasePath, wait: gate.promise, once: true });
+  try {
+    // 输入：打开确认框、填写原因、确认（请求被挂起）
+    const notice = await f_openPendingDetail(f, a);
+    await notice.getByRole('button', { name: '解除清理记录' }).click();
+    const { box, textarea, cancel, ok } = f_releaseControls(f);
+    await box.waitFor({ state: 'visible' });
+    await textarea.fill(f_REASON);
+    await ok.click();
+    await expect.poll(() => f.requests('POST', releasePath).length, { message: '解除请求应已发出一次' }).toBe(1);
+
+    // 预期 1：在途时两个按钮都置灰，确认框与清理记录都保留
+    await expect(ok, '请求进行中「确认解除」应置灰').toBeDisabled();
+    await expect(cancel, '请求进行中「取消」应置灰').toBeDisabled();
+    await f.page.keyboard.press('Escape');
+    await cancel.evaluate((button) => button.click());
+    await f.page.locator('.confirm-wrap').click({ position: { x: 2, y: 2 } });
+    await expect(box, '请求进行中 Esc、取消、遮罩都不应关闭确认框').toHaveCount(1);
+    assert.equal(f_recordOf(a.id)?.cleanup?.mergedTip, mergedTip, '请求返回前清理记录应仍在');
+
+    // 输入：放行请求
+    gate.resolve();
+    await expect(f.page.locator(i_SEL.toast), '放行后应提示已解除清理记录').toContainText('已解除清理记录');
+
+    // 预期 2：确认框关闭，只发过一次请求，清理记录消失
+    await expect(box, '放行并成功后确认框应关闭').toHaveCount(0);
+    assert.equal(f.requests('POST', releasePath).length, 1, '在途期间的操作不得重复发起解除');
+    assert.equal(f_recordOf(a.id)?.cleanup, undefined, '放行成功后清理记录应消失');
+  } finally {
+    gate.resolve();
+    removeGate();
+  }
+});
+
+/**
+ * 场景：SC-26 解除接口对缺失或空白原因、以及收口处理进行中给出真实的拒绝，确认框保留原因并可重试。
+ * 输入：【命令】同 SC-11 现场；【接口】直接请求解除接口且原因缺失、原因为纯空白；【文件】放置该条目的收口互斥锁
+ *       （收口处理进行中）后经确认框解除；移走锁文件后再次确认。
+ * 预期：原因缺失与空白都是非 2xx，error 说明必须写原因；收口处理进行中时确认框保留、显示「收口处理正在进行」、
+ *       已填原因不丢、清理记录不变、没有留痕账本；锁移走后重试成功，账本恰有一条。
+ * 单号：BUG-20261204-004（EXPECT-05、EXPECT-01）。
+ */
+test('SC-26 解除接口与服务端拒绝原因如实呈现且可重试', async function testBoardReleaseShowsServerRejection(t) {
+  const a = i_item(1, { status: 'planned' });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
+  const calls = [];
+  const scene = await f_reachPending(t, f, a, calls);
+  // 操作前基线：条目已合回、复验失败待处理
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：上报复验失败后工作区应是已合回待处理');
+  const mergedTip = f_recordOf(a.id)?.cleanup?.mergedTip;
+  const releasePath = f_RELEASE_PATH(a.id);
+  const post = (body) => f.page.evaluate(async ({ url, payload }) => {
+    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+    return { status: response.status, text: await response.text() };
+  }, { url: releasePath, payload: body });
+
+  // 输入：原因缺失、原因为纯空白
+  const missing = await post({});
+  const blank = await post({ reason: '   ' });
+  // 预期 1：都是非 2xx，error 说明必须写原因，清理记录不变
+  assert.ok(missing.status < 200 || missing.status >= 300, `原因缺失时应以非 2xx 拒绝：${missing.status} ${missing.text}`);
+  assert.match(String(JSON.parse(missing.text).error), /必须说明原因/, `原因缺失的 error 应说明必须写原因：${missing.text}`);
+  assert.ok(blank.status < 200 || blank.status >= 300, `原因为空白时应以非 2xx 拒绝：${blank.status} ${blank.text}`);
+  assert.equal(f_recordOf(a.id)?.cleanup?.mergedTip, mergedTip, '被拒后清理记录应仍在');
+
+  // 输入：收口处理进行中（互斥锁被持有）时经确认框解除
+  const lockFile = `${i_BOARD_ROOT}/runtime/workspaces/${a.id}.closeout.lock`;
+  liteFs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid }));
+  t.after(() => f_removeFileIfPresent(lockFile));
+  const notice = await f_openPendingDetail(f, a);
+  await notice.getByRole('button', { name: '解除清理记录' }).click();
+  const { box, textarea, cancel, ok } = f_releaseControls(f);
+  await box.waitFor({ state: 'visible' });
+  await f_confirmRelease(f, f_REASON);
+
+  // 预期 2：服务端拒绝如实显示在确认框里，原因不丢，可重试，现场不变
+  await expect(box, '收口处理进行中时确认框应保留并显示服务端原因').toContainText('收口处理');
+  assert.equal(await textarea.inputValue(), f_REASON, '服务端拒绝时已填写的原因不应丢失');
+  await expect(ok, '服务端拒绝后「确认解除」应恢复可用').toBeEnabled();
+  await expect(cancel, '服务端拒绝后「取消」应恢复可用').toBeEnabled();
+  assert.equal(f_recordOf(a.id)?.cleanup?.mergedTip, mergedTip, '服务端拒绝时清理记录应原样保留');
+  assert.equal(f_recordOf(a.id)?.releasedCleanup, undefined, '服务端拒绝时不得写解除留痕');
+  assert.equal(f_ledgerOf(a.id), null, '服务端拒绝时不得写留痕账本');
+
+  // 输入：收口处理结束（锁释放）后重试
+  liteFs.unlinkSync(lockFile);
+  await ok.click();
+  await expect(f.page.locator(i_SEL.toast), '锁释放后重试应成功').toContainText('已解除清理记录');
+
+  // 预期 3：重试成功
+  await expect(box, '重试成功后确认框应关闭').toHaveCount(0);
+  assert.equal(f_recordOf(a.id)?.cleanup, undefined, '重试成功后清理记录应消失');
+  assert.equal(f_recordOf(a.id)?.releasedCleanup?.reason, f_REASON, '重试成功后应记下解除原因');
+  assert.equal(f_ledgerOf(a.id)?.releases?.length, 1, '重试成功后账本应恰有一条留痕');
+});
+
+/**
+ * 场景：SC-27 确认框的原因输入框与提交号展示、遮罩关闭不发请求、纯空白原因不能确认；解除成功后卡片标注变化。
+ * 输入：【命令】同 SC-11 现场；【界面】打开确认框读占位文字与提交号；填纯空白；填原因后点遮罩；
+ *       再打开后确认；读卡片标注。
+ * 预期：占位文字是「解除原因（必填）」；原合回提交显示 7 位短号、悬停标题是完整号；纯空白时「确认解除」不可用；
+ *       遮罩关闭确认框且不发请求、清理记录不变；成功后卡片标注以「已停放 · 清理记录已解除：」开头并带原因，
+ *       不再显示「已合回」；留痕操作者是看板。
+ * 单号：BUG-20261204-004（EXPECT-05）。
+ */
+test('SC-27 确认框细节、遮罩关闭与成功后卡片标注', async function testBoardReleaseDialogDetailsAndCardLabel(t) {
+  const a = i_item(1, { status: 'planned' });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
+  const calls = [];
+  const scene = await f_reachPending(t, f, a, calls);
+  // 操作前基线：条目已合回、复验失败待处理
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：上报复验失败后工作区应是已合回待处理');
+  const mergedTip = String(f_recordOf(a.id)?.cleanup?.mergedTip);
+  const releasePath = f_RELEASE_PATH(a.id);
+  const notice = await f_openPendingDetail(f, a);
+  const button = notice.getByRole('button', { name: '解除清理记录' });
+
+  // 输入：打开确认框，读占位文字与提交号
+  await button.click();
+  let controls = f_releaseControls(f);
+  await controls.box.waitFor({ state: 'visible' });
+  // 预期 1：占位文字与提交号展示
+  assert.equal(await controls.textarea.getAttribute('placeholder'), '解除原因（必填）', '原因输入框的占位文字应说明原因必填');
+  const mergedLine = controls.box.locator('.confirm-message').first();
+  assert.equal(await mergedLine.innerText(), `原合回提交：${mergedTip.slice(0, 7)}`, '确认框应显示原合回提交的 7 位短号');
+  assert.equal(await mergedLine.getAttribute('title'), mergedTip, '悬停应能看到原合回提交的完整号');
+
+  // 输入：纯空白原因
+  await controls.textarea.fill('   ');
+  // 预期 2：纯空白时「确认解除」不可用
+  assert.equal(await controls.ok.isDisabled(), true, '原因只有空白时「确认解除」应不可用');
+
+  // 输入：填写原因后点遮罩
+  await controls.textarea.fill(f_REASON);
+  assert.equal(await controls.ok.isEnabled(), true, '填写原因后「确认解除」应可用');
+  await f.page.locator('.confirm-wrap').click({ position: { x: 2, y: 2 } });
+  await expect(controls.box, '点遮罩应关闭确认框').toHaveCount(0);
+  // 预期 3：遮罩不发请求，清理记录不变
+  assert.equal(f.requests('POST', releasePath).length, 0, '点遮罩不应发起解除');
+  assert.equal(f_recordOf(a.id)?.cleanup?.mergedTip, mergedTip, '点遮罩后清理记录应原样保留');
+
+  // 输入：再打开后确认
+  await button.click();
+  controls = f_releaseControls(f);
+  await controls.box.waitFor({ state: 'visible' });
+  await f_confirmRelease(f, f_REASON);
+  await expect(f.page.locator(i_SEL.toast), '应提示已解除清理记录').toContainText('已解除清理记录');
+
+  // 预期 5：卡片标注变为「已停放 · 清理记录已解除：…」，留痕操作者是看板
+  // 详情刷新后卡片列表可能稍后才更新：给 3 秒窗口，仍未变化才算问题
+  const labelUpdated = await expect.poll(async () => (await f.page.locator(i_rowOf(a.id)).innerText()).includes('已停放'),
+    { message: '解除成功后卡片标注应更新为已停放', timeout: 3_000 }).toBe(true).then(() => true, () => false);
+  assert.equal(labelUpdated, true, '解除成功后 3 秒内卡片标注应更新为已停放');
+  const cardText = await f.page.locator(i_rowOf(a.id)).innerText();
+  assert.match(cardText, /已停放 · 清理记录已解除：/, `解除成功后卡片标注应说明清理记录已解除：${cardText}`);
+  assert.ok(cardText.includes(f_REASON), `卡片标注应带出解除原因：${cardText}`);
+  assert.doesNotMatch(cardText, /已合回/, `解除成功后卡片不应再显示已合回：${cardText}`);
+  assert.equal(f_recordOf(a.id)?.releasedCleanup?.by, 'board', '看板发起的解除，留痕的操作者应是看板');
+  assert.equal(f.requests('POST', releasePath).length, 1, '点遮罩不得发请求，确认应只发一次');
+});
+
+/**
+ * 场景：SC-28 在解除确认框里按 Esc 只关闭确认框：不发请求、清理记录不变，详情抽屉保持打开（一次只关一层）。
+ * 输入：【命令】同 SC-11 现场；【界面】打开确认框、填写原因后按 Esc。
+ * 预期：确认框关闭；没有解除请求；清理记录原样保留；条目详情（「已合回，收口待处理」提示条）仍然打开，
+ *       可以再次点开「解除清理记录」。
+ * 单号：BUG-20261204-004（EXPECT-05）。
+ */
+test('SC-28 确认框按 Esc 关闭后详情保持打开', async function testBoardReleaseEscapeKeepsDrawerOpen(t) {
+  const a = i_item(1, { status: 'planned' });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
+  const calls = [];
+  const scene = await f_reachPending(t, f, a, calls);
+  // 操作前基线：条目已合回、复验失败待处理
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：上报复验失败后工作区应是已合回待处理');
+  const mergedTip = String(f_recordOf(a.id)?.cleanup?.mergedTip);
+  const releasePath = f_RELEASE_PATH(a.id);
+  const detail = await f_openPendingDetail(f, a);
+
+  // 输入：打开确认框、填写原因后按 Esc
+  await detail.getByRole('button', { name: '解除清理记录' }).click();
+  const { box, textarea } = f_releaseControls(f);
+  await box.waitFor({ state: 'visible' });
+  await textarea.fill(f_REASON);
+  await f.page.keyboard.press('Escape');
+  await expect(box, '按 Esc 应关闭确认框').toHaveCount(0);
+
+  // 预期 1：不发请求，清理记录不变
+  assert.equal(f.requests('POST', releasePath).length, 0, '按 Esc 不应发起解除');
+  assert.equal(f_recordOf(a.id)?.cleanup?.mergedTip, mergedTip, '按 Esc 后清理记录应原样保留');
+
+  // 预期 2：详情抽屉保持打开，可以再次打开确认框（一次只关一层）
+  const detailStillOpen = await expect(detail, '按 Esc 关闭确认框后，条目详情的提示条应保持打开')
+    .toBeVisible({ timeout: 3_000 }).then(() => true, () => false);
+  assert.equal(detailStillOpen, true, '按 Esc 关闭确认框后，条目详情应保持打开（一次只关一层）');
+  await detail.getByRole('button', { name: '解除清理记录' }).click();
+  await expect(f_confirmBox(f), '应能再次打开解除确认框').toBeVisible();
+});

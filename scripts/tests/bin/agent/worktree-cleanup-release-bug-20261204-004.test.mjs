@@ -640,3 +640,382 @@ test('SC-10 已合回待清理的工作区不再被停放', async function testP
   // 预期 2：产品接口仍按「已合回待处理」呈现
   assert.equal((await f_worktreeOf(agent, f_ID))?.state, 'cleanup-pending', 'atb show --json 应仍显示已合回待处理');
 });
+
+// ---------- QA 补充用例（2026-12-06）：对照规格补缺口 + 头脑风暴补路径分支 ----------
+
+// 私有：目录存在且确实是目录时删除（用例清理兜底；成功解除后同一位置会变成账本文件，不能误删）。
+function f_removeDirIfPresent(dir) {
+  if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) fs.rmdirSync(dir);
+}
+
+// 私有：解除后的第二轮——另一会话认领、写入修复并上报，主工作区关联用例仍失败，条目再次停在
+// 「已合回待处理」。用于验证「解除 → 重新开发 → 上报」可以循环，以及同一条目多次解除的留痕。
+async function f_failAgainAfterRelease(t, agent, git, calls, worktree) {
+  const claimed = await agent.run(['claim', f_ID, '--by', 'w2']);
+  assert.equal(claimed.code, 0, `前置：解除后应能重新认领：${claimed.out}${claimed.err}`);
+  f_write(worktree, 'src/fix.js', 'export const fix = 2;\n');
+  f_controlCase(t, calls, { failInMain: () => true });
+  const second = await agent.run(['report', f_ID, '--summary', '第二轮自测通过', '--by', 'w2']);
+  const record = f_recordOrNull();
+  return { second, mergedTip: record?.cleanup?.mergedTip, state: record?.state };
+}
+
+/**
+ * 场景：SC-15 解除原因恰好 200 字（含非 BMP 字符）并带首尾空白时可以解除。
+ * 输入：【命令】走到自举死锁现场；人工终端执行 --release --reason "<两个空格>🙂×200<两个空格>" --by human-ops --json。
+ * 预期：退出码 0；留痕里的原因去掉首尾空白后恰为 200 个字符；清理记录消失；账本追加一条；工作区目录保留。
+ * 单号：BUG-20261204-004（EXPECT-01）。
+ */
+test('SC-15 解除原因恰好 200 字并可带首尾空白', async function testReleaseAcceptsReasonOfExactLimit(t) {
+  const { agent, git } = f_world(t);
+  const calls = [];
+  const scene = await f_reachDeadlock(t, agent, git, calls);
+  const { worktree } = scene;
+  // 操作前基线：条目已合回、复验失败待处理
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
+
+  // 输入：首尾空白 + 恰好 200 个表情（非 BMP 字符，每个占两个 UTF-16 单元）
+  const exact = '🙂'.repeat(200);
+  const released = await i_createHumanTerminal({ projectRoot: f_ROOT })
+    .run(['worktree-cleanup', f_ID, '--release', '--reason', `  ${exact}  `, '--by', 'human-ops', '--json']);
+
+  // 预期：解除成功，留痕原因去掉首尾空白
+  assert.equal(released.code, 0, `恰好 200 字的原因应能解除清理记录：${released.out}${released.err}`);
+  assert.equal(f_parseJsonOrNull(released.out)?.releasedCleanup?.reason, exact, `结果对象里的原因应是去掉首尾空白后的 200 个字符：${released.out}`);
+  assert.equal(f_recordOrNull()?.releasedCleanup?.reason, exact, '工作区记录里的原因应是去掉首尾空白后的 200 个字符');
+  assert.equal(f_recordOrNull()?.cleanup, undefined, '解除后清理记录应消失');
+  assert.equal(f_recordOrNull()?.state, 'parked', '解除后工作区记录应变为已停放');
+  assert.equal(f_readJson(f_releasesFile(f_ID))?.releases?.length, 1, '运行数据里应追加一条解除留痕');
+  assert.equal(fs.existsSync(worktree.path), true, '解除应保留工作区目录');
+});
+
+/**
+ * 场景：SC-16 解除原因超过 200 字时被拒且现场不变。
+ * 输入：【命令】走到自举死锁现场；人工终端执行 --release --reason <201 个汉字> --by human-ops。
+ * 预期：非 0 退出，按规格提示「必须说明原因（≤200 字）」并给出完整解除命令；清理记录、留痕、提交、工作区目录都不变；
+ *       不运行关联用例。
+ * 单号：BUG-20261204-004（EXPECT-01）。
+ */
+test('SC-16 解除原因超过 200 字时拒绝且现场不变', async function testReleaseRejectsTooLongReason(t) {
+  const { agent, git } = f_world(t);
+  const calls = [];
+  const scene = await f_reachDeadlock(t, agent, git, calls);
+  const { worktree, devTip } = scene;
+  // 操作前基线：条目已合回、复验失败待处理
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
+  const before = f_recordOrNull();
+  const commitsBefore = f_commitsOf(git, f_ID);
+  const runsBefore = calls.length;
+
+  // 输入：201 个汉字
+  const rejected = await i_createHumanTerminal({ projectRoot: f_ROOT })
+    .run(['worktree-cleanup', f_ID, '--release', '--reason', `${'修'.repeat(200)}多`, '--by', 'human-ops']);
+  const rejectedText = rejected.out + rejected.err;
+
+  // 预期：拒绝，提示与规格一致，现场不变
+  assert.notEqual(rejected.code, 0, `超过 200 字的原因不得解除清理记录：${rejectedText}`);
+  assert.match(rejectedText, /必须说明原因/, `原因过长时应按规格提示「必须说明原因（≤200 字）」：${rejectedText}`);
+  assert.ok(rejectedText.includes(f_RELEASE_COMMAND), `原因过长时应给出完整的解除命令：${rejectedText}`);
+  assert.deepEqual(f_recordOrNull(), before, '原因过长被拒时工作区记录不得改写');
+  assert.equal(fs.existsSync(f_releasesFile(f_ID)), false, '原因过长被拒时不得写解除留痕账本');
+  assert.deepEqual(f_commitsOf(git, f_ID), commitsBefore, '原因过长被拒时不得新增或改写本单提交');
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devTip, '原因过长被拒时不得改动 dev');
+  assert.equal(fs.existsSync(worktree.path), true, '原因过长被拒时工作区目录不变');
+  assert.equal(calls.length, runsBefore, '原因过长被拒时不得运行关联用例');
+});
+
+/**
+ * 场景：SC-17 没有清理记录与重复解除都被拒绝，不重复留痕、现场不变。
+ * 输入：【命令】条目尚未认领（没有工作区记录）时人工执行解除；走到自举死锁现场后人工解除两次。
+ * 预期：没有清理记录与重复解除都非 0 退出并提示「该条目没有待重试的合回清理」；不写留痕；重复解除时工作区记录、
+ *       留痕账本（仍 1 条）、工作区目录、工作分支、本单提交与 dev 都不变；不运行关联用例。
+ * 单号：BUG-20261204-004（EXPECT-01）。
+ */
+test('SC-17 没有清理记录与重复解除都被拒绝', async function testReleaseIsRejectedWhenNothingToRelease(t) {
+  const { agent, git } = f_world(t);
+  const human = i_createHumanTerminal({ projectRoot: f_ROOT });
+
+  // 输入：条目还没认领过（没有工作区记录）时解除
+  const none = await human.run(f_RELEASE_ARGS);
+  // 预期 1：拒绝，沿用现有提示，不写留痕
+  assert.notEqual(none.code, 0, `没有清理记录时不得解除：${none.out}${none.err}`);
+  assert.ok((none.out + none.err).includes('该条目没有待重试的合回清理'), `应沿用「没有待重试的合回清理」提示：${none.out}${none.err}`);
+  assert.equal(fs.existsSync(f_releasesFile(f_ID)), false, '没有清理记录时不得写解除留痕账本');
+  assert.equal(f_state(f_ID).status, 'planned', '被拒时条目状态不变');
+
+  const calls = [];
+  const scene = await f_reachDeadlock(t, agent, git, calls);
+  const { worktree, devTip } = scene;
+  // 操作前基线：条目已合回、复验失败待处理
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
+  const first = await f_releaseByHuman();
+  assert.equal(first.code, 0, `前置：人工应能解除清理记录：${first.out}${first.err}`);
+  const afterFirst = f_recordOrNull();
+  const commitsAfterFirst = f_commitsOf(git, f_ID);
+  const runsBefore = calls.length;
+
+  // 输入：同一条目再解除一次
+  const again = await f_releaseByHuman();
+  // 预期 2：重复解除被拒，留痕不重复，现场不变
+  assert.notEqual(again.code, 0, `清理记录已解除后不得重复解除：${again.out}${again.err}`);
+  assert.ok((again.out + again.err).includes('该条目没有待重试的合回清理'), `重复解除应沿用「没有待重试的合回清理」提示：${again.out}${again.err}`);
+  assert.deepEqual(f_recordOrNull(), afterFirst, '重复解除被拒时工作区记录不得改写');
+  assert.equal(f_readJson(f_releasesFile(f_ID))?.releases?.length, 1, '重复解除不得追加留痕');
+  assert.deepEqual(f_commitsOf(git, f_ID), commitsAfterFirst, '重复解除不得新增或改写本单提交');
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devTip, '重复解除不得改动 dev');
+  assert.equal(fs.existsSync(worktree.path), true, '重复解除不得删除工作区目录');
+  assert.equal(f_git(f_ROOT, ['rev-parse', '--verify', '--quiet', `refs/heads/${f_WORK_BRANCH}`]).status, 0, '重复解除不得删除工作分支');
+  assert.equal(calls.length, runsBefore, '重复解除不得运行关联用例');
+});
+
+/**
+ * 场景：SC-18 不带 --by、或 --by 只有空白时，留痕的操作者取当前会话名（与 atb status 等命令同口径）。
+ * 输入：【环境】当前会话标识为 qa-session-018；【命令】走到自举死锁现场；人工终端执行带纯空白 --by 的解除；
+ *       第二轮上报复验再次失败后，人工终端执行不带 --by 的解除。
+ * 预期：两次都解除成功；工作区记录、留痕账本、--json 结果里的操作者都是当前会话名；不带 --by 时人读回显同样带出该操作者。
+ * 单号：BUG-20261204-004（EXPECT-01）。
+ */
+test('SC-18 不带操作者或操作者只有空白时留痕记当前会话名', async function testReleaseOperatorDefaultsToSession(t) {
+  const previous = process.env.ZCODE_SESSION_ID;
+  process.env.ZCODE_SESSION_ID = 'qa-session-018';
+  t.after(() => {
+    if (previous === undefined) delete process.env.ZCODE_SESSION_ID;
+    else process.env.ZCODE_SESSION_ID = previous;
+  });
+  const { agent, git } = f_world(t);
+  const calls = [];
+  const scene = await f_reachDeadlock(t, agent, git, calls);
+  const { worktree } = scene;
+  // 操作前基线：条目已合回、复验失败待处理
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
+
+  // 输入：--by 只有空白
+  const blank = await i_createHumanTerminal({ projectRoot: f_ROOT })
+    .run(['worktree-cleanup', f_ID, '--release', '--reason', f_RELEASE_REASON, '--by', '   ', '--json']);
+  // 预期 1：解除成功，操作者是当前会话名而不是空白
+  assert.equal(blank.code, 0, `操作者只有空白时应能解除清理记录：${blank.out}${blank.err}`);
+  assert.equal(f_parseJsonOrNull(blank.out)?.releasedCleanup?.by, 'qa-session-018', `结果对象的操作者应是当前会话名：${blank.out}`);
+  assert.equal(f_recordOrNull()?.releasedCleanup?.by, 'qa-session-018', '工作区记录的操作者应是当前会话名');
+  assert.equal(f_readJson(f_releasesFile(f_ID))?.releases?.[0]?.by, 'qa-session-018', '留痕账本的操作者应是当前会话名');
+
+  // 输入：第二轮上报复验再次失败后，不带 --by 解除
+  const round = await f_failAgainAfterRelease(t, agent, git, calls, worktree.path);
+  assert.equal(round.state, 'cleanup-pending', `前置：第二轮复验失败后应再次停在已合回待处理：${round.second.out}${round.second.err}`);
+  const released = await i_createHumanTerminal({ projectRoot: f_ROOT })
+    .run(['worktree-cleanup', f_ID, '--release', '--reason', f_RELEASE_REASON]);
+  // 预期 2：操作者仍是当前会话名，人读回显同样带出
+  assert.equal(released.code, 0, `不带操作者时应能解除清理记录：${released.out}${released.err}`);
+  assert.equal(f_recordOrNull()?.releasedCleanup?.by, 'qa-session-018', '工作区记录的操作者应是当前会话名');
+  assert.ok(released.out.includes('操作者 qa-session-018'), `成功提示应带出操作者：${released.out}`);
+  assert.deepEqual(f_readJson(f_releasesFile(f_ID))?.releases?.map((entry) => entry.by), ['qa-session-018', 'qa-session-018'], '账本应逐次追加两条留痕');
+});
+
+/**
+ * 场景：SC-19 解除后重新开发上报、复验再次失败时，可以再次解除，留痕逐次追加并各自记下当时的合回提交。
+ * 输入：【命令】走到自举死锁现场；人工解除；w2 认领、写入修复、上报（主工作区复验仍失败）；人工再解除。
+ * 预期：第二轮上报后工作区再次停在已合回待处理，合回提交与第一次不同；再次解除成功；账本共两条，顺序为先旧后新，
+ *       第二条记下第二轮的合回提交；记录里的 releasedCleanup 是最新一次；工作区目录保留。
+ * 单号：BUG-20261204-004（EXPECT-01、EXPECT-02）。
+ */
+test('SC-19 复验再次失败后可再次解除且留痕逐次追加', async function testReleaseAppendsTraceAcrossRounds(t) {
+  const { agent, git } = f_world(t);
+  const calls = [];
+  const scene = await f_reachDeadlock(t, agent, git, calls);
+  const { worktree, mergedTip } = scene;
+  // 操作前基线：条目已合回、复验失败待处理
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
+
+  // 输入：人工解除，第二轮开发上报复验再次失败，再解除
+  const first = await f_releaseByHuman();
+  assert.equal(first.code, 0, `前置：人工应能解除清理记录：${first.out}${first.err}`);
+  const round = await f_failAgainAfterRelease(t, agent, git, calls, worktree.path);
+  const second = await i_createHumanTerminal({ projectRoot: f_ROOT })
+    .run(['worktree-cleanup', f_ID, '--release', '--reason', '第二轮修复仍需重新开发', '--by', 'human-ops']);
+
+  // 预期 1：第二轮再次停在已合回待处理，合回提交是新的一笔
+  assert.equal(round.state, 'cleanup-pending', `第二轮复验失败后应再次停在已合回待处理：${round.second.out}${round.second.err}`);
+  assert.notEqual(round.mergedTip, mergedTip, '第二轮的合回提交应与第一次不同');
+
+  // 预期 2：再次解除成功，账本逐次追加
+  assert.equal(second.code, 0, `复验再次失败后应能再次解除：${second.out}${second.err}`);
+  const ledger = f_readJson(f_releasesFile(f_ID))?.releases;
+  assert.equal(ledger?.length, 2, '账本应有两条解除留痕');
+  assert.deepEqual(ledger?.map((entry) => entry.mergedTip), [mergedTip, round.mergedTip], '两条留痕应按先后记下各自被解除的合回提交');
+  assert.equal(f_recordOrNull()?.releasedCleanup?.reason, '第二轮修复仍需重新开发', '记录里应保留最新一次的解除留痕');
+  assert.equal(f_recordOrNull()?.cleanup, undefined, '再次解除后清理记录应消失');
+  assert.equal(fs.existsSync(worktree.path), true, '再次解除应保留工作区目录');
+});
+
+/**
+ * 场景：SC-20 解除留痕账本写不进去时整次解除失败并回滚：清理记录原样保留，不留下半截结果。
+ * 输入：【文件】解除留痕账本的位置被一个同名目录占着（写入必失败）；【命令】人工执行解除；移走该目录后再执行。
+ * 预期：第一次非 0 退出，工作区记录与清理记录逐字不变、不写 releasedCleanup；移走目录后解除成功，账本恰有一条；
+ *       期间不新增提交、不运行关联用例。
+ * 单号：BUG-20261204-004（EXPECT-01）。
+ */
+test('SC-20 解除留痕账本写入失败时解除失败且现场可重试', async function testReleaseFailsCleanlyWhenLedgerCannotBeWritten(t) {
+  const { agent, git } = f_world(t);
+  const calls = [];
+  const scene = await f_reachDeadlock(t, agent, git, calls);
+  const { worktree, devTip } = scene;
+  // 操作前基线：条目已合回、复验失败待处理
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
+  const before = f_recordOrNull();
+  const rawBefore = fs.readFileSync(f_worktreeFile(f_ID), 'utf8');
+  const commitsBefore = f_commitsOf(git, f_ID);
+  const runsBefore = calls.length;
+
+  // 输入：账本位置被同名目录占用
+  const ledgerDir = f_releasesFile(f_ID);
+  fs.mkdirSync(ledgerDir);
+  t.after(() => f_removeDirIfPresent(ledgerDir));
+  const failed = await f_releaseByHuman();
+  const failedText = failed.out + failed.err;
+
+  // 预期 1：解除失败并如实报错，记录逐字不变（回滚）
+  assert.notEqual(failed.code, 0, `留痕账本写不进去时不得报告解除成功：${failedText}`);
+  assert.equal(fs.readFileSync(f_worktreeFile(f_ID), 'utf8'), rawBefore, '解除失败时工作区记录不得留下半截改动');
+  assert.equal(f_recordOrNull()?.state, 'cleanup-pending', '解除失败后条目仍应是已合回待处理');
+  assert.equal(f_recordOrNull()?.releasedCleanup, undefined, '解除失败时不得写 releasedCleanup');
+  assert.deepEqual(f_commitsOf(git, f_ID), commitsBefore, '解除失败时不得新增或改写本单提交');
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devTip, '解除失败时不得改动 dev');
+  assert.equal(calls.length, runsBefore, '解除失败时不得运行关联用例');
+
+  // 输入：障碍移走后重试
+  fs.rmdirSync(ledgerDir);
+  const released = await f_releaseByHuman();
+  // 预期 2：重试成功，账本恰有一条
+  assert.equal(released.code, 0, `障碍移走后应能解除清理记录：${released.out}${released.err}`);
+  assert.equal(f_recordOrNull()?.cleanup, undefined, '重试成功后清理记录应消失');
+  assert.equal(f_readJson(f_releasesFile(f_ID))?.releases?.length, 1, '重试成功后账本应恰有一条留痕');
+  assert.equal(fs.existsSync(worktree.path), true, '解除应保留工作区目录');
+});
+
+/**
+ * 场景：SC-21 解除命令的编号不合法、条目不存在或没给编号时被拒，不写任何留痕。
+ * 输入：【命令】人工终端分别执行 atb worktree-cleanup <不存在的编号> --release --reason …、
+ *       atb worktree-cleanup <格式不合法的编号> --release --reason …、atb worktree-cleanup --release --reason …。
+ * 预期：三次都非 0 退出；运行数据里不出现任何解除留痕账本；条目状态不变。
+ * 单号：BUG-20261204-004（EXPECT-01）。
+ */
+test('SC-21 解除命令编号缺失、不存在或不合法时被拒', async function testReleaseRejectsMissingOrUnknownItem(t) {
+  f_world(t);
+  const human = i_createHumanTerminal({ projectRoot: f_ROOT });
+  const runsDir = `${f_BOARD}/runtime/workspaces`;
+  // 三种编号：存在但不属于任何条目、格式不合法、没有给
+  const ids = ['BUG-20990101-999', 'not-an-id', ''];
+  for (const id of ids) {
+    const rejected = await human.run(['worktree-cleanup', ...(id ? [id] : []), '--release', '--reason', f_RELEASE_REASON]);
+    assert.notEqual(rejected.code, 0, `编号「${id || '（缺省）'}」不应被解除：${rejected.out}${rejected.err}`);
+  }
+  const ledgers = fs.existsSync(runsDir) ? fs.readdirSync(runsDir).filter((name) => name.endsWith('.releases.json')) : [];
+  assert.deepEqual(ledgers, [], '编号有误时不得写任何解除留痕账本');
+  assert.equal(f_state(f_ID).status, 'planned', '编号有误时条目状态不变');
+});
+
+/**
+ * 场景：SC-22 旧版本留下的「已停放但仍有清理记录」经命令行解除：解除前按收口待处理呈现，解除后可重新认领。
+ * 输入：【命令】走到自举死锁现场；【文件】把工作区记录的状态字段手工改写为「已停放」；人工终端执行解除；
+ *       另一会话 atb claim。
+ * 预期：解除前 atb show --json 仍显示 cleanup-pending；解除成功，清理记录消失、状态已停放、带解除留痕与账本；
+ *       工作区目录、工作分支、dev 不变；认领成功并复用原工作区。
+ * 单号：BUG-20261204-004（EXPECT-01、EXPECT-05）。
+ */
+test('SC-22 旧版已停放记录可经命令行解除并重新认领', async function testLegacyParkedRecordReleasesFromCli(t) {
+  const { agent, git } = f_world(t);
+  const calls = [];
+  const scene = await f_reachDeadlock(t, agent, git, calls);
+  const { worktree, mergedTip, devTip } = scene;
+  // 输入：模拟旧版本停放已合回工作区时写出的记录形态
+  const worktreeTipBefore = f_git(worktree.path, ['rev-parse', 'HEAD']).stdout.trim();
+  const legacy = { ...f_recordOrNull(), state: 'parked', reason: '旧版本停放时写下的原因' };
+  fs.writeFileSync(f_worktreeFile(f_ID), JSON.stringify(legacy, null, 2));
+  // 预期 1：解除前仍按收口待处理呈现
+  assert.equal((await f_worktreeOf(agent, f_ID))?.state, 'cleanup-pending', '记录仍有清理记录时，atb show --json 应按已合回待处理呈现');
+
+  // 输入：人工终端解除，另一会话认领
+  const released = await f_releaseByHuman();
+  // 认领会改写工作区记录（状态与原因回到在途），解除后的记录与视图要在认领前读取
+  const viewAfterRelease = await f_worktreeOf(agent, f_ID);
+  const recordAfterRelease = f_recordOrNull();
+  const branchTipAfterRelease = f_git(f_ROOT, ['rev-parse', `refs/heads/${f_WORK_BRANCH}`]).stdout.trim();
+  const devAfterRelease = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  const claim = await agent.run(['claim', f_ID, '--by', 'w2']);
+
+  // 预期 2：解除成功，现场保留
+  assert.equal(released.code, 0, `旧版记录应能经命令行解除：${released.out}${released.err}`);
+  assert.equal(viewAfterRelease?.state, 'parked', '解除后 atb show --json 应显示已停放');
+  assert.equal(viewAfterRelease?.verificationPending, undefined, '解除后不应再标记收口待复验');
+  assert.equal(viewAfterRelease?.releasedCleanup?.mergedTip, mergedTip, '解除留痕应记下被解除的合回提交');
+  assert.equal(recordAfterRelease?.state, 'parked', '解除后工作区记录应变为已停放');
+  assert.equal(recordAfterRelease?.cleanup, undefined, '解除后清理记录应消失');
+  assert.match(String(recordAfterRelease?.reason), /^清理记录已解除：/, '解除后记录的原因应说明清理记录已解除');
+  assert.equal(f_readJson(f_releasesFile(f_ID))?.releases?.length, 1, '账本应有一条留痕');
+  assert.equal(fs.existsSync(worktree.path), true, '解除应保留工作区目录');
+  assert.equal(branchTipAfterRelease, worktreeTipBefore, '解除不得改动工作分支指向');
+  assert.equal(devAfterRelease, devTip, '解除不得改动 dev');
+
+  // 预期 3：认领成功并复用原工作区
+  assert.equal(claim.code, 0, `解除后应能重新认领：${claim.out}${claim.err}`);
+  assert.equal((await f_worktreeOf(agent, f_ID))?.path, worktree.path, '认领应复用原工作区');
+});
+
+/**
+ * 场景：SC-23 持有人交回分析（会停放工作区的入口）时，已合回待清理的工作区不被停放。
+ * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的根目录草稿）；持有人 atb return-analysis。
+ * 预期：交回分析本身成功（条目回到已接受）；工作区记录仍是已合回待处理、原因仍是复验失败；工作分支当前提交不变；
+ *       草稿仍是未提交形态；没有建立书签分支。
+ * 单号：BUG-20261204-004（EXPECT-06）。
+ */
+test('SC-23 交回分析不停放已合回待清理的工作区', async function testReturnToAnalysisLeavesMergedWorktreeUntouched(t) {
+  const { agent, git } = f_world(t);
+  const calls = [];
+  const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false, rootDraft: true });
+  const before = f_recordOrNull();
+  const worktreePath = before?.path;
+  const workTip = before?.cleanup?.workTip;
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
+
+  // 输入：持有人交回分析（该入口会停放工作区）
+  const returned = await agent.run(['return-analysis', f_ID, '--reason', '怀疑登记用例的断言写错', '--by', 'w1']);
+
+  // 预期：交回分析成功；工作区未被停放
+  assert.equal(returned.code, 0, `前置：交回分析本身应成功：${returned.out}${returned.err}`);
+  assert.equal(f_state(f_ID).status, 'accepted', '交回分析后条目应回到已接受');
+  const after = f_recordOrNull();
+  assert.equal(after?.state, 'cleanup-pending', '已合回待清理的工作区不应被改成已停放');
+  assert.equal(after?.reason, before?.reason, '原因应保持为复验失败原因');
+  assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '交回分析不得在工作分支上追加提交');
+  assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /DRAFT-NOTES\.md/, '根目录草稿应仍是未提交形态');
+  assert.equal(after?.bookmark, before?.bookmark, '已合回待清理的工作区不应建立书签分支');
+});
+
+/**
+ * 场景：SC-24 人工把带清理记录的条目退回已接受（另一条会停放工作区的入口）时，已合回待清理的工作区不被停放。
+ * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的根目录草稿）；人工终端 atb status <ID> accepted。
+ * 预期：条目回到已接受；工作区记录仍是已合回待处理、原因仍是复验失败；工作分支当前提交不变；草稿仍是未提交形态；
+ *       没有建立书签分支；atb show --json 仍显示已合回待处理。
+ * 单号：BUG-20261204-004（EXPECT-06）。
+ */
+test('SC-24 人工退回已接受不停放已合回待清理的工作区', async function testReturnToAcceptedLeavesMergedWorktreeUntouched(t) {
+  const { agent, git } = f_world(t);
+  const calls = [];
+  const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false, rootDraft: true });
+  const before = f_recordOrNull();
+  const worktreePath = before?.path;
+  const workTip = before?.cleanup?.workTip;
+  assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
+
+  // 输入：人工退回已接受（该入口会停放工作区）
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'accepted']);
+
+  // 预期：条目回到已接受；工作区未被停放
+  assert.equal(f_state(f_ID).status, 'accepted', '人工退回后条目应回到已接受');
+  const after = f_recordOrNull();
+  assert.equal(after?.state, 'cleanup-pending', '已合回待清理的工作区不应被改成已停放');
+  assert.equal(after?.reason, before?.reason, '原因应保持为复验失败原因');
+  assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '退回已接受不得在工作分支上追加提交');
+  assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /DRAFT-NOTES\.md/, '根目录草稿应仍是未提交形态');
+  assert.equal(after?.bookmark, before?.bookmark, '已合回待清理的工作区不应建立书签分支');
+  assert.equal((await f_worktreeOf(agent, f_ID))?.state, 'cleanup-pending', 'atb show --json 应仍显示已合回待处理');
+});
