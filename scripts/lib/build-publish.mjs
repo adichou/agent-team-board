@@ -89,7 +89,10 @@ function f_checkVersionItem(root,run){
 function f_jsonValueSpans(text){
  const spans=[];let i=0;
  const ws=()=>{while(i<text.length&&/\s/.test(text[i]))i++;};
- const str=()=>{const s=i;i++;for(;;){const c=text[i];if(c==='\\'){i+=2;continue;}i++;if(c==='"')break;}return JSON.parse(text.slice(s,i));};
+ // 文本在字符串中途结束（截断 / 缺右引号 / 末尾多逗号后直接结束）时必须抛错：此前扫描会越过
+ // 末尾永不停止，确认发布触发回写后服务进程 CPU 占满、无法响应信号（QA run-20261206-120558-caab，
+ // 违反 SPEC-11「回写失败要发布失败并显示原因」）。错误经 f_replaceVersionIn 包装为「不是合法 JSON」。
+ const str=()=>{const s=i;i++;for(;;){if(i>=text.length)throw new Error('字符串没有闭合');const c=text[i];if(c==='\\'){i+=2;continue;}i++;if(c==='"')break;}return JSON.parse(text.slice(s,i));};
  const value=(p)=>{
   ws();const c=text[i];
   if(c==='{'){i++;ws();if(text[i]!=='}'){for(;;){ws();const k=str();ws();i++;value([...p,k]);ws();if(text[i]===','){i++;continue;}break;}}i++;return;}

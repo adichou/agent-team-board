@@ -945,7 +945,9 @@ function f_createBuildActions(components) {
     const rel = relOf(v);
     if ((rel?.runs || []).some((r) => ['running', 'prechecking'].includes(r.status))) return; // 已在发布执行中
     // REQ-20260929-002：发布不再要求配置官网仓库（「未配置官网仓库」守卫与提示删除）。
-    const version = v.version ? String(v.version).replace(/^v/, '') : '';
+    // REQ-20261201-004（SC-24 / SPEC-08）：发行号按原文送检查，不再剥 v 前缀——v1.2.3 这类
+    // 非「主.次.修订」形式由服务端 SemVer 校验判不通过并指出原写法，提示改版本计划后重发。
+    const version = v.version ? String(v.version) : '';
     // busy 由 doPublishCheck 自管（请求进行中防重复）；此处只定 phase：有版本号直接检查
     state.releaseFlow = { verId: v.id, version, phase: version ? 'checking' : 'version', checks: null, runId: null, fingerprint: null, planSteps: null, planActions: null, error: null, busy: false, npmResume };
     render();
