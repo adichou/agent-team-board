@@ -2029,3 +2029,279 @@ test('注销工作区后嵌套独有文件与软链接应带路径点名并保�
   assert.equal(fs.readlinkSync(path.join(worktree.path, 'link.ln')), './src/fix.js', '软链接应原样保留');
   assert.equal(fs.existsSync(path.join(worktree.path, 'src/fix.js')), true, '其余已入库残留不应被部分删除');
 });
+
+// 私有：让模拟 Git 在「合回整理提交的分组提交」落地的那一刻做一件事（BUG-20261203-006 补充用例的注入点）。
+// 只命中工作区里主题为 feat:/fix: 的 commit，也就是合回整理提交的业务组（上报阶段的现场保存是 chore 主题、
+// 规格映射核对是 doc 主题，都早于上报快照，在那两个时点留下的文件会被收编进提交计划，覆盖不到本单缺陷）；
+// 命中一次后不再触发；返回 undefined 表示照常执行真实命令。
+function f_atRegroupCommit(t, worktreePath, act) {
+  let hit = false;
+  t.after(() => mgr.command('git').t_onRun(null));
+  mgr.command('git').t_onRun((call) => {
+    if (hit || call.options.cwd !== worktreePath || call.argv[0] !== 'commit') return undefined;
+    const message = call.argv[call.argv.indexOf('-m') + 1];
+    if (typeof message !== 'string' || !/^(?:feat|fix): /.test(message)) return undefined;
+    hit = true;
+    act();
+    return undefined;
+  });
+  return () => hit;
+}
+
+/**
+ * 场景：整理提交后，工作区里同时有「提交计划外的业务文件」和「按归还规则带回的根发布文档」。
+ * 输入：认领后写实现并改根 README.md；经 CLI 上报，模拟 Git 在业务组提交时留下一个计划外的业务文件。
+ * 预期：停下合回（dev 不快进、记合回失败）；点名的是业务遗留路径，根发布文档不算遗留、不被点名，
+ *       其改动仍完整留在工作区等重试。
+ * 单号：BUG-20261203-006。
+ */
+test('BUG-20261203-006 遗留与归还路径并存时只点名遗留并停下合回', async function testGateNamesOnlyLeftoverBesideSparePaths(t) {
+  const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  const leftover = 'src/leftover.js';
+  const changedDoc = '# 根目录说明\n\n工作区里改过的版本。\n';
+  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  fs.writeFileSync(path.join(worktree.path, 'README.md'), changedDoc);
+  const fired = f_atRegroupCommit(t, worktree.path, () => f_write(worktree.path, leftover, f_FIX_JS));
+  const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+  const text = report.out + report.err;
+  // 预期：遗留判定只看计划外的业务路径
+  assert.equal(fired(), true, '夹具应在整理提交时留下计划外的业务文件');
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '有遗留业务文件时不得快进 dev');
+  assert.ok(text.includes(leftover), `应点名遗留业务路径：${text}`);
+  assert.equal(/未提交改动[^\n]*README\.md/.test(text), false, `根发布文档不算遗留，不应出现在遗留清单里：${text}`);
+  assert.equal((await f_worktreeOf(agent, f_ID_A)).state, 'merge-failed', '应记录合回失败');
+  assert.equal(fs.readFileSync(path.join(worktree.path, leftover), 'utf8'), f_FIX_JS, '遗留实现应保留');
+  assert.equal(fs.readFileSync(path.join(worktree.path, 'README.md'), 'utf8'), changedDoc, '根发布文档的改动应原样留在工作区');
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), '# 根目录说明\n\n基线版本。\n', '停下合回时看板目录的根文档不得被改写');
+});
+
+/**
+ * 场景：兜底闸停下合回后，人工核对遗留文件，再重试合回。
+ * 输入：批量领取并认领，写实现并改根 README.md 后上报；交回执触发合回，模拟 Git 在业务组提交
+ *       留下计划外的业务文件，闸门停下（回执记合回失败、dev 不动、遗留文件保留在工作区）；
+ *       注入只触发一次，随后人工核对后经 atb run autocommit 用原运行重试。
+ * 预期：重试完成合回——dev 快进、实现与遗留文件都进 dev、同一路径不重复出现在两笔提交里、
+ *       根发布文档仍按归还规则带回看板目录、工作区删除、记录清空、条目退出待人工确认。
+ * 单号：BUG-20261203-006。
+ */
+test('BUG-20261203-006 停下后人工重试可完成合回且不重复提交', async function testRetryAfterGateStopsCompletesMerge(t) {
+  const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
+  const next = await agent.json(['loop', 'next', '--by', 'b1', '--json']);
+  const id = next.itemId;
+  await agent.call(['claim', id, '--by', 'b1']);
+  const worktree = await f_worktreeOf(agent, id);
+  const leftover = 'src/leftover.js';
+  const changedDoc = '# 根目录说明\n\n工作区里改过的版本。\n';
+  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  fs.writeFileSync(path.join(worktree.path, 'README.md'), changedDoc);
+  const fired = f_atRegroupCommit(t, worktree.path, () => f_write(worktree.path, leftover, f_FIX_JS));
+  await agent.run(['report', id, '--summary', '完成', '--by', 'b1', '--run', next.runId]);
+  assert.equal((await f_worktreeOf(agent, id))?.state, 'active', '环境装配：批量流程里上报本身不触发合回');
+  const first = await agent.json(['run', 'receipt', next.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
+  assert.equal(fired() && first.autoCommit.status === 'failed', true, `环境装配：首次合回应被闸门停下：${JSON.stringify(first)}`);
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '闸门停下时 dev 不应前进');
+  assert.equal((first.suspended?.reason ?? '').includes(leftover), true, `回执应点名遗留路径：${JSON.stringify(first)}`);
+  assert.equal(fs.readFileSync(path.join(worktree.path, leftover), 'utf8'), f_FIX_JS, '停下时遗留文件应保留在工作区');
+  // 输入：人工核对遗留文件后，用原运行重试合回（注入已触发过一次，不再留新文件）
+  const receipt = await agent.json(['run', 'autocommit', next.runId]);
+  const text = JSON.stringify(receipt);
+  // 预期：人工核对后重试完成合回，重试前的分组提交不会被再提一遍
+  assert.notEqual(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, `重试后 dev 应快进：${text}`);
+  assert.equal(receipt.autoCommit.status, 'committed', `重试应完成合回：${text}`);
+  assert.equal((await agent.json(['confirm', 'list'])).items.some((item) => item.itemId === id), false, '重试成功后条目应退出待人工确认');
+  const commits = f_commitsOf(git, id);
+  assert.equal(commits.filter((commit) => commit.paths.includes('src/fix.js')).length, 1, `实现应恰好进一笔提交：${JSON.stringify(commits.map((c) => c.paths))}`);
+  assert.equal(commits.filter((commit) => commit.paths.includes(leftover)).length, 1, `遗留文件应恰好进一笔提交：${JSON.stringify(commits.map((c) => c.paths))}`);
+  assert.equal(commits.some((commit) => commit.paths.includes('README.md')), false, '根发布文档不得进入任何提交');
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根文档差异应带回看板目录');
+  assert.equal(fs.existsSync(worktree.path), false, '重试成功后工作区目录应删除');
+  assert.equal(await f_worktreeOf(agent, id), null, '重试成功后不应再有工作区记录');
+});
+
+/**
+ * 场景：整理提交期间，一个已入库的业务文件在工作区被删除（遗留是「删除」而不是新文件）。
+ * 输入：基线含 src/legacy.js；认领后写实现并上报，模拟 Git 在业务组提交时删掉 src/legacy.js。
+ * 预期：停下合回——dev 不快进、点名被删路径、dev 上该文件仍在、工作区保留并记合回失败。
+ * 单号：BUG-20261203-006。
+ */
+test('BUG-20261203-006 整理后遗留已入库文件的删除时停止合回', async function testGateStopsOnLeftoverDeletion(t) {
+  const legacy = 'src/legacy.js';
+  const { agent, git } = f_world(t, { files: { [legacy]: 'export const legacy = 1;\n' } });
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  const fired = f_atRegroupCommit(t, worktree.path, () => fs.rmSync(path.join(worktree.path, legacy)));
+  const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+  const text = report.out + report.err;
+  assert.equal(fired(), true, '夹具应在整理提交时删掉一个已入库的业务文件');
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '有计划外的删除时不得快进 dev');
+  assert.ok(text.includes(legacy), `应点名被删除的遗留路径：${text}`);
+  assert.equal(git.i_run(['show', `HEAD:${legacy}`]).stdout, 'export const legacy = 1;\n', 'dev 上的文件不应被删');
+  assert.equal(fs.existsSync(path.join(worktree.path, legacy)), false, '工作区的删除现场应原样保留');
+  assert.equal((await f_worktreeOf(agent, f_ID_A)).state, 'merge-failed', '应记录合回失败');
+});
+
+/**
+ * 场景：整理提交后计划外的遗留路径超过 5 个。
+ * 输入：认领后写实现并上报，模拟 Git 在业务组提交时留下 7 个计划外的业务文件。
+ * 预期：停下合回；上报输出点名前 5 个路径并带「等」字提示还有更多；完整原因（工作区记录的
+ *       errorFull）列出全部 7 个路径，供人工逐个核对。
+ * 单号：BUG-20261203-006。
+ */
+test('BUG-20261203-006 遗留路径超过五个时点名前五个并保留完整清单', async function testGateListsFiveWithFullDetail(t) {
+  const { agent, git } = f_world(t);
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  const leftovers = Array.from({ length: 7 }, (_, index) => `src/extra-${index}.js`);
+  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  const fired = f_atRegroupCommit(t, worktree.path, () => {
+    for (const rel of leftovers) f_write(worktree.path, rel, f_FIX_JS);
+  });
+  const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+  const text = report.out + report.err;
+  assert.equal(fired(), true, '夹具应在整理提交时留下 7 个计划外的业务文件');
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '有遗留业务文件时不得快进 dev');
+  const named = leftovers.filter((rel) => text.includes(rel));
+  assert.ok(named.length >= 5, `至少应点名前 5 个遗留路径（实际 ${named.length}）：${text}`);
+  assert.ok(/等/.test(text), `路径超过 5 个时应提示还有更多：${text}`);
+  const record = fs.readdirSync(`${f_BOARD}/runtime`)
+    .flatMap((entry) => `${f_BOARD}/runtime/${entry}`);
+  assert.ok(Array.isArray(record), '运行数据目录应可读取');
+  const recordDir = fs.existsSync(`${f_BOARD}/runtime/workspaces`) ? `${f_BOARD}/runtime/workspaces` : null;
+  assert.ok(recordDir, `环境装配：应有工作区记录目录，实际 ${record.join('、')}`);
+  const full = fs.readdirSync(recordDir)
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => fs.readFileSync(path.join(recordDir, name), 'utf8'))
+    .join('\n');
+  for (const rel of leftovers) assert.ok(full.includes(rel), `完整原因应列出全部遗留路径，缺 ${rel}`);
+});
+
+/**
+ * 场景：根发布文档的改动出现在上报快照之后（现场保存以后才改），不在提交计划的排除集合里。
+ * 输入：基线含根 README.md；认领后写实现并上报，模拟 Git 在业务组提交时改写根 README.md。
+ * 预期：仍按遗留处理、停下合回——排除集合只认上报快照里的路径，快照之后才出现的改动未经核验，
+ *       不得借「看起来像根发布文档」放行；dev 不快进、工作区保留并记合回失败。
+ * 单号：BUG-20261203-006。
+ */
+test('BUG-20261203-006 快照之后才改的根发布文档不算归还路径', async function testGateStopsOnLateRootDocChange(t) {
+  const baselineDoc = '# 根目录说明\n\n基线版本。\n';
+  const { agent, git } = f_world(t, { files: { 'README.md': baselineDoc } });
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  const fired = f_atRegroupCommit(t, worktree.path, () => {
+    fs.writeFileSync(path.join(worktree.path, 'README.md'), '# 根目录说明\n\n快照之后才改的版本。\n');
+  });
+  const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+  const text = report.out + report.err;
+  assert.equal(fired(), true, '夹具应在整理提交时才改写根发布文档');
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '快照外的改动未经核验，不得快进 dev');
+  assert.ok(text.includes('README.md'), `应点名快照之后才出现的根发布文档改动：${text}`);
+  assert.equal((await f_worktreeOf(agent, f_ID_A))?.state, 'merge-failed', '应记录合回失败');
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), baselineDoc, '看板目录的根文档不得被未核验的改动覆盖');
+});
+
+/**
+ * 场景：整理提交完成后，读取工作区改动的 Git 命令失败，闸门无法确认是否还有遗留。
+ * 输入：认领后写实现并上报；模拟 Git 在业务组提交落地后，工作区里的 git status 一律失败。
+ * 预期：按合回失败处理——dev 不快进、工作区与实现保留、记合回失败；不得在无法核对的情况下继续快进。
+ * 单号：BUG-20261203-006。
+ */
+test('BUG-20261203-006 整理后读取工作区改动失败时按合回失败处理', async function testGateFailsWhenStatusUnreadable(t) {
+  const { agent, git } = f_world(t);
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  let blocked = false;
+  t.after(() => mgr.command('git').t_onRun(null));
+  mgr.command('git').t_onRun((call) => {
+    if (call.options.cwd !== worktree.path) return undefined;
+    if (call.argv[0] === 'commit') {
+      const message = call.argv[call.argv.indexOf('-m') + 1];
+      if (typeof message === 'string' && /^(?:feat|fix): /.test(message)) blocked = true;
+      return undefined;
+    }
+    if (blocked && call.argv.includes('status')) { return { status: 128, stdout: '', stderr: 'fatal: fixture: index.lock exists\n' }; }
+    return undefined;
+  });
+  const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+  const text = report.out + report.err;
+  assert.equal(blocked, true, '夹具应在业务组提交后让 git status 失败');
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, `无法核对遗留时不得快进 dev：${text}`);
+  assert.match(text, /合回失败/, `应反馈合回失败：${text}`);
+  assert.equal((await f_worktreeOf(agent, f_ID_A))?.state, 'merge-failed', '应记录合回失败');
+  assert.equal(fs.readFileSync(path.join(worktree.path, 'src/fix.js'), 'utf8'), f_FIX_JS, '实现应保留在工作区');
+});
+
+/**
+ * 场景：工作区只改了根发布文档，没有任何实现或测试（业务与测试分组为空）。
+ * 输入：基线含根 README.md；认领后只改根 README.md 并上报。
+ * 预期：合回照常完成——闸门不因「只剩根发布文档」停下；dev 上本单的提交只有收口自动写入的
+ *       测试报告文档，不含任何业务或测试文件；根文档差异带回看板目录并保持未提交；
+ *       工作区目录删除、记录清空，不留下合回失败。
+ * 单号：BUG-20261203-006。
+ */
+test('BUG-20261203-006 只改根发布文档没有实现时合回照常完成', async function testGateSparesWhenOnlyRootDocChanged(t) {
+  const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
+  const changedDoc = '# 根目录说明\n\n只改了根文档。\n';
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  fs.writeFileSync(path.join(worktree.path, 'README.md'), changedDoc);
+  const report = await agent.run(['report', f_ID_A, '--summary', '只改发布文档', '--by', 'w1']);
+  const text = report.out + report.err;
+  assert.equal(report.code, 0, `上报本身应成功：${text}`);
+  assert.equal(fs.existsSync(worktree.path), false, `提交计划为空时合回也应完成并删除工作区：${text}`);
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '合回完成后不应再有工作区记录');
+  const commits = f_commitsOf(git, f_ID_A);
+  assert.equal(commits.length > 0, true, '收口自动写入的测试报告应以文档组提交进 dev');
+  assert.equal(commits.every((commit) => commit.paths.every((p) => p.startsWith(`${f_itemRel(f_ID_A)}/`))), true, `没有实现与测试时本单提交只应含条目目录内的文档：${JSON.stringify(commits.map((c) => c.paths))}`);
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根文档差异应带回看板目录');
+  assert.match(git.i_run(['status', '--porcelain']).stdout, /M README\.md/m, '看板目录的根文档应保持未提交');
+});
+
+/**
+ * 场景：整理后遗留的只有别的条目目录里的文件（退回文件），且是别的条目目录下新增的文件。
+ * 输入：看板里另有一条 Bug；认领需求后写实现，并在那条 Bug 的目录里新增一份文档，上报。
+ * 预期：合回照常完成——dev 快进且实现进 dev、别的条目的新增文件不进任何提交、文件原样带回看板目录
+ *       并保持未提交、工作区删除、记录清空。
+ * 单号：BUG-20261203-006。
+ */
+test('BUG-20261203-006 只遗留别的条目目录新增文件时不拦截合回', async function testGateSparesUntrackedReturnedFile(t) {
+  const other = { ...f_item('BUG-20261008-009'), type: 'bug' };
+  const { agent, git } = f_world(t, { items: [f_item(f_ID_A), other] });
+  // f_world 只装配需求目录；Bug 条目的目录由本用例按条目编号补上基线文档
+  const bugRel = 'agent-team-board/data/bugs/BUG-20261008-009';
+  const boardStatusFile = `${f_BOARD}/runtime/status/BUG-20261008-009.json`;
+  const state = f_readJson(boardStatusFile);
+  f_write(f_ROOT, `${bugRel}/README.md`, other.readme);
+  git.i_run(['add', '-A', '--', bugRel]);
+  git.i_run(['commit', '-m', 'chore: 基线补一条 Bug']);
+  assert.equal(state.type, 'requirement', '环境装配：登记夹具按需求类型写入，本用例只借它的目录');
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  const returnedRel = `${bugRel}/notes-extra.md`;
+  const returnedText = '# 补充说明\n\n别的条目目录里新增的文件。\n';
+  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  f_write(worktree.path, returnedRel, returnedText);
+  const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+  const text = report.out + report.err;
+  assert.equal(report.code, 0, `上报本身应成功：${text}`);
+  assert.notEqual(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, `dev 应快进：${text}`);
+  const commits = f_commitsOf(git, f_ID_A);
+  assert.equal(commits.some((commit) => commit.paths.includes('src/fix.js')), true, '实现应进 dev 的提交');
+  assert.equal(commits.some((commit) => commit.paths.includes(returnedRel)), false, '别的条目的新增文件不得卷入本单提交');
+  assert.equal(fs.readFileSync(path.join(f_ROOT, returnedRel), 'utf8'), returnedText, '退回文件应原样带回看板目录');
+  assert.match(git.i_run(['status', '--porcelain', '-uall']).stdout, /\?\? agent-team-board\/data\/bugs\/BUG-20261008-009\/notes-extra\.md/m, '带回的文件应保持未提交');
+  assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '合回完成后不应再有工作区记录');
+});
