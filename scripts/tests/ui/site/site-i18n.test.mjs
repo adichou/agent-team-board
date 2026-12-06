@@ -21,6 +21,7 @@ test('SC-SITE-I18N-01 顶栏切换往返', async function test_SC_SITE_I18N_01_�
     '中文态按钮 title 应指向英文');
   assert.equal(await f.page.evaluate(() => document.documentElement.getAttribute('lang')), 'zh-CN',
     '初始 html lang 应为 zh-CN');
+  await expect(f.page.locator('#filterBar .filter-chip').first(), '切换前需求筛选档应显示待接受及条目计数').toHaveText('待接受 1');
   // 输入：点击 #btnLang 切英文
   await f.page.locator('#btnLang').click();
   // 预期 2：静态界面被译——页签、新建按钮、筛选档；html lang=en、按钮变「中」
@@ -37,7 +38,9 @@ test('SC-SITE-I18N-01 顶栏切换往返', async function test_SC_SITE_I18N_01_�
   // 预期 3：全部还原——页签、按钮、档位、lang 属性
   await expect(f.page.locator('.module-nav .view-tab').first(), "全部还原——页签、按钮、档位、lang 属性：f.page.locator('.module-nav .view-tab').first()").toHaveText('需求');
   await expect(f.page.locator(i_SEL.newButton), "全部还原——页签、按钮、档位、lang 属性：f.page.locator(t_SEL.newButton)").toHaveText('＋ 新建');
-  await expect(f.page.locator('#filterBar .filter-chip').first(), "全部还原——页签、按钮、档位、lang 属性：f.page.locator('#filterBar .filter-chip').first()").toHaveText('待接受 1');
+  // 筛选档竖排布局使 innerText 恒含盒间换行（REQ-20261010-012），断言用 toHaveText 空白归一化形态；
+  // 预期文本仍是「待接受 1」，切回中文显示「等待中 1」仍失败。
+  await expect(f.page.locator('#filterBar .filter-chip').first(), '切回中文后筛选档应恢复原文并保留条目计数').toHaveText('待接受 1');
   assert.equal(await f.page.evaluate(() => document.documentElement.getAttribute('lang')), 'zh-CN',
     '切回应还原 zh-CN');
 });
