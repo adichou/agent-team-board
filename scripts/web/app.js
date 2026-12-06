@@ -3139,7 +3139,12 @@ function f_resolveDocSelection(sel, view) {
     const before = range.cloneRange();
     before.selectNodeContents(sEl);
     before.setEnd(range.startContainer, range.startOffset);
-    return { ...window.ATBActions.items.docSelLines(Number(sEl.dataset.docStart), Number(sEl.dataset.docEnd), kind, before.toString(), text), text };
+    const rest = range.cloneRange();
+    rest.selectNodeContents(sEl);
+    rest.setStart(range.endContainer, range.endOffset);
+    // BUG-20261204-009：跨源行的段落渲染后合并为单行，行数换算探不到末行；
+    // 选区取到块末即覆盖源文件的块末行，显式告诉换算方（SC-08 口径）
+    return { ...window.ATBActions.items.docSelLines(Number(sEl.dataset.docStart), Number(sEl.dataset.docEnd), kind, before.toString(), text, rest.toString().length === 0), text };
   }
   return { // 跨块或列表/表格等富文本：可确定的行范围（整块覆盖）
     start: Math.min(Number(sEl.dataset.docStart), Number(eEl.dataset.docStart)),
@@ -3179,8 +3184,10 @@ function f_openDocCtxMenu(x, y, info) {
   menu.appendChild(btn);
   document.body.appendChild(menu);
   const r = menu.getBoundingClientRect();
-  menu.style.left = `${x + r.width > window.innerWidth ? Math.max(8, x - r.width) : x}px`; // 视口右缘内收
-  menu.style.top = `${y + r.height > window.innerHeight ? Math.max(8, y - r.height) : y}px`; // 视口下缘内收
+  // 视口贴边内收（BUG-20261204-009 SC-10 口径）：右/下越界时收到距边至少 8px；左/上下限同为 8px。
+  // 尺寸向上取整再计算，防浮点擦边导致实距略小于 8px
+  menu.style.left = `${x + r.width > window.innerWidth - 8 ? Math.max(8, window.innerWidth - Math.ceil(r.width) - 8) : Math.max(8, x)}px`;
+  menu.style.top = `${y + r.height > window.innerHeight - 8 ? Math.max(8, window.innerHeight - Math.ceil(r.height) - 8) : Math.max(8, y)}px`;
   docCtxMenuEl = menu;
   // 收起通道：点外部 / Esc / 任意滚动（含文档区滚动）/ 视口变化——关闭且不执行；不阻止滚动与选择
   const onDown = (e) => { if (!docCtxMenuEl?.contains(e.target)) f_closeDocCtxMenu(); };
@@ -3225,7 +3232,7 @@ function f_onDocCtxMenu(e) {
 
   e.preventDefault();
   f_openDocCtxMenu(e.clientX, e.clientY, {
-    name,
+    name: filename, // BUG-20261204-009（SC-13）：成功提示写页签背后的实际文件名，不是页签内部键
     rangeLabel: ref.start === ref.end ? `第 ${ref.start} 行` : `第 ${ref.start}–${ref.end} 行`,
     text: f_applicationActions().buildDocRef({ id: item.id, name: filename, path, start: ref.start, end: ref.end, text: ref.text, workspace }),
   });

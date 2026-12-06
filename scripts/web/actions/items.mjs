@@ -456,11 +456,15 @@ function f_docBlockMatches(elText, blockText) {
 
 // 选区 → 源行范围换算（段内/围栏内精确到行，其余取整块）。
 // BUG-20261204-009 恢复：REQ-20261201-005（3d417870）删讨论模块时误删，文档右键引用仍依赖。
-function f_docSelLines(blockStart, blockEnd, kind, beforeText, selText) {
+// BUG-20261204-009 补口径（SC-08）：跨源行段落在渲染里合并成单行，行数换算探不到末行；
+// 选区一直取到块末时，行范围应覆盖到源文件的块末行（endAtBlockEnd 由调用方按选区终点判定）。
+function f_docSelLines(blockStart, blockEnd, kind, beforeText, selText, endAtBlockEnd = false) {
   if (kind !== 'para' && kind !== 'fence') return { start: blockStart, end: blockEnd };
   const off = kind === 'fence' ? 1 : 0; // 围栏渲染文本不含首行 ``` 围栏
   const start = blockStart + off + beforeText.split('\n').length - 1;
-  const end = Math.min(blockEnd - off, start + selText.split('\n').length - 1);
+  const end = endAtBlockEnd
+    ? Math.max(start, blockEnd - off)
+    : Math.min(blockEnd - off, start + selText.split('\n').length - 1);
   return { start, end };
 }
 
