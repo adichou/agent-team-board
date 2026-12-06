@@ -1,15 +1,15 @@
 # 测试报告 — BUG-20261205-003 条目详情抽屉重建后滚动位置未恢复到原位（摘要区异步装载后内容变高，页面跳动）
 
-- 时间：2026-12-06T00:16:23.022Z
-- 执行者：sess_subagent_agent_8ff11f07-4c22-4757-887c-50e29619d7a7
+- 时间：2026-12-06T11:26:21.864Z
+- 执行者：sess_46f53ced-3c13-4d51-9843-6a64f58d1c55
 - 测试框架：node:test + litenvi-node lite 浏览器黑盒（Playwright）
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261205-003
-- 上报时工作区 HEAD：ac0884011e699c85e3f4b22e090144762591bf73
+- 上报时工作区 HEAD：c27f5b43696deb2d7c3e2cd9e4b55938ef5ffdc4
 
-根因为摘要区异步装载完成后缺第二次滚动回填；修复主体已随 dev 并行合入（BUG-20261204-005 提交 773f78ea 的 pendingScroll 机制），本单临时禁用回填实测复现分析期红灯签名（1491→153）确认归属。补齐 design 明确口径缺口：f_renderReportSummary 入口即取走重建待恢复值，无报告早退时不残留，避免泄漏给「代码检视」就地重读；竞态窗口采用「用户未再下滚才回填」。验证：本单 SC-01/02 与 SC-CASES-TAB-06、摘要区/页签恢复护栏 21 例全过，全仓 eslint --max-warnings 0 通过；未新增或修改任何用例与 lint 配置。
+返工修复 SC-05 红灯：摘要装载窗口内同条目重建不再用被钳低的 scrollTop 覆盖在途待恢复值（f_renderDrawer.flightScroll 登记/解除），恢复目标保持重建前用户位置。本单 7 例修复前 6 绿 1 红（SC-05 期望 1491 实际 153）、修复后全绿；受影响既有用例 req-detail-testcase 10 例全绿（含 SC-CASES-TAB-06）。lint app.js --max-warnings 0 通过。未改任何用例与 lint 配置。引入来源：REQ-20261124-004 + BUG-20261202-005。
 
 ## 明细
 
@@ -21,25 +21,24 @@
 
 ## 合回前验证
 
-- 2026-12-06T00:16:45.131Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261205-003 · ac0884011e699c85e3f4b22e090144762591bf73 · `npm run lint` · 通过（退出码 0）
-- 2026-12-06T00:17:51.642Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261205-003 · ac0884011e699c85e3f4b22e090144762591bf73 · `node --test --test-name-pattern ^(?:SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置|SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置)$ scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs` · 通过（退出码 0）
+- 2026-12-06T11:26:26.173Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261205-003 · c27f5b43696deb2d7c3e2cd9e4b55938ef5ffdc4 · `npm run lint` · 通过（退出码 0）
+- 2026-12-06T11:28:18.982Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261205-003 · c27f5b43696deb2d7c3e2cd9e4b55938ef5ffdc4 · `node --test --test-name-pattern ^(?:SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置|SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置|SC-REBUILD-SCROLL-03 只有覆盖率报告时重建后恢复滚动位置|SC-REBUILD-SCROLL-04 只有开发代码变更报告时重建后恢复滚动位置|SC-REBUILD-SCROLL-05 摘要装载窗口内连续两次重建仍恢复原滚动位置|SC-REBUILD-SCROLL-06 摘要装载窗口内切换条目不受待恢复位置影响|SC-REBUILD-SCROLL-07 重建后报告读取失败时摘要区隐藏且位置无异常)$ scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置
 ok 2 - SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置
+ok 3 - SC-REBUILD-SCROLL-03 只有覆盖率报告时重建后恢复滚动位置
+ok 4 - SC-REBUILD-SCROLL-04 只有开发代码变更报告时重建后恢复滚动位置
+ok 5 - SC-REBUILD-SCROLL-05 摘要装载窗口内连续两次重建仍恢复原滚动位置
+ok 6 - SC-REBUILD-SCROLL-06 摘要装载窗口内切换条目不受待恢复位置影响
+ok 7 - SC-REBUILD-SCROLL-07 重建后报告读取失败时摘要区隐藏且位置无异常
 ````
 
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-12-06T00:17:53.181Z · /Users/adichou/Documents/src/agent-team-board · fd5d2870892235cbbfa90862729518c42ba18dcf · `node --test --test-name-pattern ^(?:SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置|SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置)$ scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置
-ok 2 - SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261205-003/1796516205072-12afdc41`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261205-003/1796556386097-dc38d44b`。
