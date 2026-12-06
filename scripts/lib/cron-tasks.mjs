@@ -1754,9 +1754,15 @@ function i_abortCronRun(dataDir) {
 // 定时测试子进程句柄登记在 f_ACTIVE（进程内 Map），不经 server 的关停清单——关停时经此入口
 // 统一整组终止，与确认 / 核验测试子进程（server.mjs confirmTaskChildren 清单）同一时刻生效，
 // 服务重启 / 停止 / Electron 壳退出不再遗留孤儿测试进程。
+// 关停同时给句柄置 aborted（与人工终止同构）：被杀子进程的 close 迟到回调按 aborted 短路——
+// 重跑循环不再把「进程被杀」当未取得结果去起下一轮（SC-BUG6-QA06：关停窗口内新起的进程
+// 之后无人结束，正是本单要消除的遗留形态）；执行收尾也不改写账本、不自动提 Bug，关停后
+// 账本遗留 running 的处理沿 README EXPECT-02 既定边界（人工终止清账）。
 function i_killActiveCronChildren() {
   for (const handle of f_ACTIVE.values()) {
-    if (handle && handle.child) f_killCronChild(handle.child);
+    if (!handle) continue;
+    handle.aborted = true;
+    if (handle.child) f_killCronChild(handle.child);
   }
 }
 
