@@ -275,8 +275,10 @@ code {
   gap: 8px;
 }
 /* REQ-20261124-001：筛选栏底部的排序入口——图标按钮展开五项排序菜单（#reqSortMenu，
-   浮层定位见 .sort-menu）；与档位按钮同宽同中轴、带边框方角造型，不是档位按钮（无 .filter-chip） */
-.sort-toggle {
+   浮层定位见 .sort-menu）；与档位按钮同宽同中轴、带边框方角造型，不是档位按钮（无 .filter-chip）。
+   BUG-20261206-001：.rail-toggle 为同款图标盒（44×40），批量操作触发按钮 #batchMenuToggle 与
+   AI 快捷入口 #laneQuickEntry 复用同一造型，三图标纵排同宽同中轴 */
+.sort-toggle, .rail-toggle {
   appearance: none;
   flex: none;
   width: 44px;
@@ -291,9 +293,11 @@ code {
   padding: 0;
   transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
 }
-.sort-toggle:hover { color: var(--text); border-color: var(--muted); }
-.sort-toggle[aria-expanded="true"] { color: var(--viewrail-accent); border-color: var(--viewrail-accent); background: var(--viewrail-accent-soft); }
-.sort-toggle:focus-visible { outline: 2px solid var(--viewrail-accent); outline-offset: 1px; }
+.sort-toggle:hover, .rail-toggle:hover { color: var(--text); border-color: var(--muted); }
+.sort-toggle[aria-expanded="true"], .rail-toggle[aria-expanded="true"] { color: var(--viewrail-accent); border-color: var(--viewrail-accent); background: var(--viewrail-accent-soft); }
+.sort-toggle:focus-visible, .rail-toggle:focus-visible { outline: 2px solid var(--viewrail-accent); outline-offset: 1px; }
+/* BUG-20261206-001：AI 快捷入口图标化后沿用通用禁用反馈（无候选 / 创建中禁用），排序按钮无禁用态 */
+.rail-toggle:disabled { opacity: 0.5; cursor: not-allowed; }
 /* 排序菜单：浮在筛选栏裁切范围之外（fixed 定位，JS 展开时按 #reqSortToggle 视口坐标贴其上方） */
 .sort-menu {
   position: fixed;
@@ -364,71 +368,72 @@ code {
   border-radius: 10px;
 }
 
-/* ---------- REQ-20261204-006：筛选栏内迁入的三组操作按钮 ----------
-   列表头工具栏的「批量动作组 → 全选 / 全不选 → AI 快捷入口」迁入 #filterBar、贴排序按钮
-   自上而下纵排（DOM 顺序即视觉顺序，见 index.html）；栏内容区宽恰为 44px（64px 栏宽
-   - 左右各 10px padding），迁入控件与排序按钮同宽同轴，不越界不横向溢出；
-   文字按钮沿用上方档位 chips 的竖排形态（writing-mode: vertical-rl）与 8px 间距节奏，
-   语义配色（primary / warn / 弱化计数）与悬浮说明全部不变 */
+/* ---------- BUG-20261206-001：筛选栏操作区收敛为三个图标按钮 ----------
+   「批量操作」触发按钮（#batchMenuToggle）→ AI 快捷入口（#laneQuickEntry，播放图标）→ 排序
+   （#reqSortToggle）纵排，三者同用 44×40 图标盒（见上方 .rail-toggle），与排序按钮同宽同中轴；
+   原平铺的批量动作组 / 全选 / 全不选 / 文字 AI 入口退场，全选 / 全不选与流转按钮收进浮层菜单
+   #batchMenu（样式复用 .sort-menu，专属增量见下方 .batch-menu） */
 
-/* 全选 / 全不选：与排序按钮同宽的小方格（保持 .btn.quiet 配色与 13px 内联 SVG 图标，
-   盒规格沿用原列表头 .btn.icon-act 的 13px 基准、居中口径） */
-.filter-bar .btn.icon-act {
+/* 触发按钮的排布壳：占栏内容区一格（44px 宽），数字角标绝对定位到按钮右下角——
+   角标是按钮的兄弟节点，按钮本体保持纯图标（textContent 为空，读屏名称由 aria-label 承载） */
+.batch-toggle-wrap {
+  position: relative;
   flex: none;
   width: 44px;
-  height: 32px;
-  padding: 3px 5px;
+}
+.batch-count-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--viewrail-accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* 批量菜单专属增量（容器样式复用 .sort-menu）：顶部勾选数状态行、原生按钮菜单项、
+   选择组与流转组之间的分隔线 */
+.batch-menu { min-width: 150px; }
+.batch-menu .batch-sel-count {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 10px 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+  white-space: nowrap;
+}
+.batch-menu .batch-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
   font-size: 13px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
 }
-/* 批量动作组：栏内改为纵排（已选数量在上、动作按钮往下），整组随栏 stretch 与排序同轴 */
-.filter-bar .sel-group {
-  flex: none;
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: center;
-}
-/* 已选数量：竖排文字（汉字直立、数字跟随），弱化呈现不抢动作按钮焦点 */
-.filter-bar .sel-count {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  white-space: nowrap;
-  align-self: center;
-}
-/* 批量按钮：档位 chips 同款竖排形态（primary / warn 语义配色不变，字号对齐 chips 12.5px） */
-.filter-bar .sel-group .btn {
-  flex: none;
-  width: 44px;
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 76px;
-  padding: 10px 5px;
-  border-radius: 10px;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-/* AI 快捷入口：档位 chips 同款竖排形态，是排序按钮之前的最后一个可见控件（紧贴其正上方）；
-   原 id 规则的 margin-left:auto 随横向工具栏退役，栏内恒与排序同轴 */
-.filter-bar #laneQuickEntry {
-  flex: none;
-  width: 44px;
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 76px;
-  padding: 10px 5px;
-  border-radius: 10px;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
+/* 全选 / 全不选菜单项保留原 13px 自绘 SVG（REQ-20260910-026 / BUG-20260910-019 图标口径不变） */
+.batch-menu .batch-item svg { width: 13px; height: 13px; flex: none; }
+/* 无图标的流转项补同宽占位，菜单项文字左缘对齐 */
+.batch-menu .batch-item:not(:has(svg))::before { content: ""; width: 13px; flex: none; }
+.batch-menu .batch-item:hover:not(:disabled) { background: rgba(127, 140, 170, 0.12); }
+.batch-menu .batch-item:disabled { opacity: 0.5; cursor: not-allowed; }
+.batch-menu .batch-item:focus-visible { outline: 2px solid var(--viewrail-accent); outline-offset: -2px; }
+.batch-menu .batch-sep { height: 1px; background: var(--border); margin: 3px 4px; }
 
 /* ---------- 按钮 ---------- */
 .btn {
@@ -449,8 +454,9 @@ code {
 .btn.warn { background: transparent; border-color: var(--warn); color: var(--warn); }
 /* BUG-20260911-009：通用 .btn 禁用态视觉——半透明 + not-allowed 光标，命中任务面板
    #devStart/#batchNext/#refineNext 等「禁用 + title 说明」按钮（.btn.primary
-   等变体为复合类，元素恒带 .btn，无需逐变体另写）；既有上下文规则（.sel-group .btn:disabled、
-   .card-accept-btn:disabled、.shot-x:disabled、.refine-badge:disabled）均在后声明，专属口径不回退 */
+   等变体为复合类，元素恒带 .btn，无需逐变体另写）；既有上下文规则（.card-accept-btn:disabled、
+   .shot-x:disabled、.refine-badge:disabled、BUG-20261206-001 起 .batch-menu .batch-item:disabled）
+   均在后声明，专属口径不回退 */
 /* BUG-20260920-006：aria-disabled 同口径——HTML disabled 不派发 click（点击无反馈），
    「合并入 main」入口改 aria-disabled 呈禁用视觉且仍可点击捕获反馈原因（现无其他 .btn 使用者，无回归面） */
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
@@ -521,15 +527,8 @@ code {
   flex: none;
 }
 .req-caption #reqCount { flex: none; }
-.sel-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.sel-count { font-weight: 600; font-size: 12.5px; color: var(--viewrail-accent); }
-.sel-group .btn { padding: 4px 10px; font-size: 12px; }
-.sel-group .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+/* BUG-20261206-001：原平铺批量动作组的 .sel-group / .sel-count 规则随 #selGroup 退场移除
+   （批量操作改由 #batchMenuToggle + #batchMenu 二级菜单承载，样式见 .batch-menu） */
 /* REQ-20260908-002：列表排序（原 .sort-select 下拉随 REQ-20261124-001 退役，入口见 .sort-toggle） */
 .btn.quiet {
   border-color: transparent;

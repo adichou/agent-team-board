@@ -1509,7 +1509,9 @@ function f_createAppActions(components) {
     const testCands = (state.board?.items || []).filter((it) => window.ATBActions.board.laneOf(it) === 'confirming');
     const conf = lane === 'accepted'
       ? {
-        label: '▶ AI 分析',
+        // BUG-20261206-001：入口改图标按钮，label 不再带「▶」前缀也不渲染为可见文字，
+        // 只作为 aria-label 读屏名称消费（可见内容由 index.html 的内联播放图标承载）
+        label: 'AI 分析',
         ok: refineCands.length > 0,
         title: refineCands.length > 0
           ? '点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关'
@@ -1517,7 +1519,7 @@ function f_createAppActions(components) {
       }
       : lane === 'planned'
         ? {
-          label: '▶ AI 开发',
+          label: 'AI 开发',
           ok: devCands.length > 0,
           title: devCands.length > 0
             ? '点击即创建 AI 开发任务并复制主调度提示词（不跳转任务页）：范围为已计划队列（最旧优先），与勾选无关'
@@ -1526,7 +1528,7 @@ function f_createAppActions(components) {
         // REQ-20260908-024：待测试档的「AI 测试」入口——只跳转到任务页的 AI 测试分区（不就地开一轮）
         : lane === 'confirming'
           ? {
-            label: '▶ AI 测试',
+            label: 'AI 测试',
             ok: testCands.length > 0,
             title: testCands.length > 0
               ? '点击跳到任务页「AI 测试」分区：AI 测试给待测试条目只补用例，与勾选无关'

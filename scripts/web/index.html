@@ -87,37 +87,27 @@
       padding-bottom 为悬浮的左下角搜索图标留位（见 style.css .filter-bar） -->
     <nav id="filterBar" class="filter-bar hidden" aria-label="按状态筛选需求">
       <div id="filterChips" class="filter-chips"></div>
-      <!-- REQ-20261204-006：三组高频操作按钮从列表头工具栏迁入筛选栏、贴排序按钮纵排——
-        DOM 顺序即视觉纵排顺序（自上而下：批量动作组 → 全选 → 全不选 → AI 快捷入口 → 排序）；
-        按钮 id、data 属性与事件绑定不变（app.js 按 id 查找，迁容器不失效），
-        显隐 / 启停 / 文案仍由 f_syncAcceptance 切换；按钮是 #filterBar 静态子元素，
-        看板自动刷新只重写 #filterChips，迁入按钮不随刷新重建（与排序图标同待遇） -->
-      <div id="selGroup" class="sel-group hidden" role="group" aria-label="批量操作">
-        <span id="selCount" class="sel-count">已选 0 项</span>
-        <button type="button" id="acceptSelected" class="btn primary hidden" disabled>接受所选</button>
-        <!-- REQ-20260908-018：批量移入计划（已接受 → 已计划，人工排期），逐条流转、单项失败不回滚 -->
-        <button type="button" id="planAdd" class="btn primary hidden" disabled title="移入计划（排入开发计划）：勾选的已接受条目逐条置为已计划，开发启动后最旧优先处理">移入计划</button>
-        <!-- REQ-20260908-027：批量驳回待接受（已接受 → 待接受），完善中的单被服务端拦截计入失败清单 -->
-        <button type="button" id="planReject" class="btn warn hidden" disabled title="驳回待接受（退回待接受）：勾选的已接受条目逐条退回待接受；完善中的单待本轮 AI 分析结束后再驳回">驳回待接受</button>
-        <!-- BUG-20260909-006：已计划列表的批量开发入口移除（批量开发入口唯一收敛任务模块，口径=已计划队列）；
-             已计划档勾选仅为「移出计划」服务 -->
-        <button type="button" id="planRemove" class="btn warn hidden" disabled title="移出计划（退回已接受）：仅已计划且未进入开发中的条目可移出">移出计划</button>
-      </div>
-      <!-- 全选 / 全不选（REQ-20260908-027 仅当前档叠搜索；BUG-20260909-008 非选择档整体隐藏）：
-           REQ-20261204-006 迁入筛选栏、置于 AI 快捷入口上方；REQ-20260910-026：图标化去文字，
-           语义由 title 悬浮提示与 aria-label 承载；
-           BUG-20260910-019：图标由 U+2611 / U+2610 投票框字形改为自绘内联 SVG（标准复选框语汇：带勾方框 / 空方框，
-           等线宽描边、stroke=currentColor 随主题与 hover 变色，13×13 对齐行内 13px 字形图标视觉重量，
-           不随系统字体回退漂移；BUG-20260910-017 为字形单独降字号的 icon-check 修补随之移除）；
-           SVG aria-hidden，读屏仍由按钮 aria-label 念出「全选 / 全不选」 -->
-      <button type="button" id="selectOperable" class="btn small quiet icon-act" aria-label="全选" title="全选：仅勾选当前筛选档内可见的可操作条目（待接受 / 已接受 / 已计划；叠搜索范围）"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg></button>
-      <button type="button" id="selectNone" class="btn small quiet icon-act" disabled aria-label="全不选" title="全不选：仅取消当前筛选档的勾选"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg></button>
-      <!-- REQ-20260909-007：档位快捷入口——已接受档「▶ AI 分析」/ 已计划档「▶ AI 开发」（初始隐藏，
-           syncAcceptance 按当前档切换显隐与文案；无候选/创建进行中禁用）；REQ-20261204-006 迁入筛选栏、
+      <!-- BUG-20261206-001：批量操作收敛为「批量操作」二级菜单（对齐排序按钮 REQ-20261124-001 的
+        图标触发 + 浮层菜单形态），原 #selGroup 平铺按钮组退场。触发按钮 #batchMenuToggle 为清单语义
+        图标（44×40 图标盒与排序按钮同款），点击开合浮层菜单 #batchMenu（DOM 在 body 层，与
+        #reqSortMenu 同待遇，不随看板刷新重建）；aria-expanded / aria-controls 随开合切换，
+        右下角数字角标 #batchCountBadge 显示当前档勾选数（0 不显示，纯数字不翻译）。
+        角标是按钮的兄弟节点（排布壳 .batch-toggle-wrap 负责定位）：按钮本体保持纯图标、textContent
+        为空，读屏名称由 aria-label 承载。显隐由 f_syncAcceptance 按「当前档可勾选」切换 -->
+      <span class="batch-toggle-wrap">
+        <button type="button" id="batchMenuToggle" class="rail-toggle hidden" aria-expanded="false" aria-controls="batchMenu" aria-label="批量操作" title="批量操作">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><path d="M4.5 6h7M4.5 9h4.5"/></svg>
+        </button>
+        <span id="batchCountBadge" class="batch-count-badge hidden" aria-hidden="true"></span>
+      </span>
+      <!-- REQ-20260909-007：档位快捷入口——已接受档 AI 分析 / 已计划档 AI 开发（初始隐藏，
+           syncAcceptance 按当前档切换显隐与读屏名称；无候选/创建进行中禁用）；REQ-20261204-006 迁入筛选栏、
            紧贴排序按钮正上方；
            REQ-20260917-001：点击就地创建任务并复制主调度提示词，不再跳转任务页；
-           REQ-20260908-024：待测试档显示「▶ AI 测试」，点击只跳转到任务页「AI 测试」分区 -->
-      <button type="button" id="laneQuickEntry" class="btn small primary hidden" aria-label="AI 分析" title="点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关">▶ AI 分析</button>
+           REQ-20260908-024：待测试档为 AI 测试入口，点击只跳转到任务页「AI 测试」分区；
+           BUG-20261206-001：由「▶ + 文字」长按钮改图标按钮（播放语义内联 SVG，图标盒与排序按钮同款），
+           语义由 aria-label（AI 分析 / AI 开发 / AI 测试）与 title（既有长说明）承载 -->
+      <button type="button" id="laneQuickEntry" class="rail-toggle hidden" aria-label="AI 分析" title="点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4"/><path d="M6.6 5.6v4.8L10.8 8z" fill="currentColor" stroke="none"/></svg></button>
       <button type="button" id="reqSortToggle" class="sort-toggle" aria-expanded="false" aria-controls="reqSortMenu" aria-label="排序：最新更新" title="排序：最新更新">
         <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3v10M5 13l-2.5-2.5M5 13l2.5-2.5M11 13V3M11 3 8.5 5.5M11 3l2.5 2.5"/></svg>
       </button>
@@ -184,6 +174,25 @@
     <label><input type="radio" name="reqSort" data-sort="created-desc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>最新创建</span></label>
     <label><input type="radio" name="reqSort" data-sort="created-asc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>最早创建</span></label>
     <label><input type="radio" name="reqSort" data-sort="id-asc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>单号</span></label>
+  </div>
+
+  <!-- BUG-20261206-001：需求页批量操作二级菜单（原筛选栏平铺的 #selGroup 按钮组收敛于此）。
+    常驻 DOM、隐藏定位（position:fixed，展开时贴 #batchMenuToggle 上方），不随看板刷新重建；
+    样式复用排序菜单 .sort-menu，菜单项为原生 button 且保留原按钮 id 与 title：
+    顶部 #batchSelCount 状态行（与原 #selCount 同文案、同翻译），其后全选 / 全不选（选择组，
+    REQ-20260910-026 图标口径不变：自绘内联 SVG 复选框语汇、读屏名称由 aria-label 承载）、
+    分隔线、流转组（接受所选 / 移入计划 / 驳回待接受 / 移出计划，按档显隐、忙碌文案由
+    f_syncAcceptance 切换，语义见原按钮处注释：REQ-20260908-018 / REQ-20260908-027 /
+    BUG-20260909-006） -->
+  <div id="batchMenu" class="sort-menu batch-menu" role="menu" aria-label="批量操作" hidden>
+    <div id="batchSelCount" class="batch-sel-count">已选 0 项</div>
+    <button type="button" id="selectOperable" class="batch-item" role="menuitem" aria-label="全选" title="全选：仅勾选当前筛选档内可见的可操作条目（待接受 / 已接受 / 已计划；叠搜索范围）"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg><span>全选</span></button>
+    <button type="button" id="selectNone" class="batch-item" role="menuitem" disabled aria-label="全不选" title="全不选：仅取消当前筛选档的勾选"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg><span>全不选</span></button>
+    <div class="batch-sep" role="separator"></div>
+    <button type="button" id="acceptSelected" class="batch-item hidden" role="menuitem" disabled>接受所选</button>
+    <button type="button" id="planAdd" class="batch-item hidden" role="menuitem" disabled title="移入计划（排入开发计划）：勾选的已接受条目逐条置为已计划，开发启动后最旧优先处理">移入计划</button>
+    <button type="button" id="planReject" class="batch-item hidden" role="menuitem" disabled title="驳回待接受（退回待接受）：勾选的已接受条目逐条退回待接受；完善中的单待本轮 AI 分析结束后再驳回">驳回待接受</button>
+    <button type="button" id="planRemove" class="batch-item hidden" role="menuitem" disabled title="移出计划（退回已接受）：仅已计划且未进入开发中的条目可移出">移出计划</button>
   </div>
 
 

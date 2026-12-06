@@ -1602,6 +1602,12 @@ function f_onGlobalKeydown(e) {
       f_closeReqSortMenu(true);
       return;
     }
+    // BUG-20261206-001：批量操作菜单与排序菜单同一 Esc 口径——只收起菜单（焦点回触发按钮），
+    // 不关抽屉 / 面板；菜单内按键由菜单自身 keydown 先行拦截，此处为焦点在触发按钮等位置的兜底
+    if (f_batchMenuOpen()) {
+      f_closeBatchMenu(true);
+      return;
+    }
     // REQ-20260910-017：截图预览处于最上层（覆盖新建面板）→ 只关预览一次只关一层；
     // 正常路径由 onShotPreviewKey 窗口捕获先拦截，此处为同一语义的链上兜底
     if (f_shotPreviewOpen()) {
@@ -1649,10 +1655,13 @@ function f_copyDispatchText(text) {
 function f_syncAcceptance() {
   const { a, lane, plan, cur, curCount, busy } = f_applicationActions().app.selectionModel();
   const controls = f_applicationActions().app.selectionControls();
-  const group = f_$('#selGroup');
-  if (group) {
-    group.classList.toggle('hidden', curCount === 0);
-    const count = f_$('#selCount');
+  // BUG-20261206-001：批量操作入口从平铺按钮组（#selGroup，已退场）收敛为「批量操作」触发按钮 +
+  // 浮层二级菜单 #batchMenu——菜单项保留原按钮 id，显隐 / 启停 / 忙碌文案逻辑不变，只换容器；
+  // 与旧 #selGroup「零选择整组隐藏」不同，菜单项恒在场（无勾选时流转项禁用），触发按钮随
+  // 「当前档可勾选」显隐，勾选数由菜单状态行与触发按钮角标表达。
+  const menu = f_$('#batchMenu');
+  if (menu) {
+    const count = f_$('#batchSelCount');
     if (count) count.textContent = `已选 ${curCount} 项`;
     const laneOfBtn = { '#acceptSelected': 'submitted', '#planAdd': 'accepted', '#planReject': 'accepted', '#planRemove': 'planned' };
     for (const [sel, laneKey] of Object.entries(laneOfBtn)) {
@@ -1678,23 +1687,36 @@ function f_syncAcceptance() {
       planRemove.disabled = controls.removeDisabled;
       planRemove.textContent = state.impl.pending ? '移出中…' : '移出计划';
     }
-    // 结果区按档呈现：只显示当前档对应模块的批量反馈（切档不打扰，切回仍可见）
-    const resultMods = controls.resultMods;
-    const result = f_$('#acceptResult');
-    const html = resultMods.map((m) => `${f_esc(m.message)}${m.failures.length ? `<ul>${m.failures.map((f) => `<li>${f_esc(f.id)}：${f_esc(f.error)}</li>`).join('')}</ul>` : ''}`).join('');
-    if (result.innerHTML !== html) result.innerHTML = html;
-    const feedback = f_applicationActions().app.batchResultPresentation(resultMods);
-    result.classList.toggle('hidden', feedback.hidden);
-    result.classList.toggle('err', feedback.error);
   }
+  const toggle = f_$('#batchMenuToggle');
+  if (toggle) {
+    toggle.classList.toggle('hidden', !controls.selectable);
+    // 非可勾选档触发按钮整组退场，展开中的菜单一并收起（与隐藏同源，不留悬空浮层）
+    if (!controls.selectable) f_closeBatchMenu(false);
+    const badge = f_$('#batchCountBadge');
+    if (badge) {
+      badge.textContent = String(curCount);
+      badge.classList.toggle('hidden', curCount === 0);
+    }
+  }
+  // 结果区按档呈现：只显示当前档对应模块的批量反馈（切档不打扰，切回仍可见）；
+  // 入口改菜单后反馈区不再依赖旧 #selGroup 容器，独立照常更新（BUG-20261206-001）
+  const resultMods = controls.resultMods;
+  const result = f_$('#acceptResult');
+  const html = resultMods.map((m) => `${f_esc(m.message)}${m.failures.length ? `<ul>${m.failures.map((f) => `<li>${f_esc(f.id)}：${f_esc(f.error)}</li>`).join('')}</ul>` : ''}`).join('');
+  if (result.innerHTML !== html) result.innerHTML = html;
+  const feedback = f_applicationActions().app.batchResultPresentation(resultMods);
+  result.classList.toggle('hidden', feedback.hidden);
+  result.classList.toggle('err', feedback.error);
   const quick = f_$('#laneQuickEntry');
   if (quick) {
     const conf = f_applicationActions().app.laneQuickModel(lane);
     quick.classList.toggle('hidden', !conf);
     if (conf) {
-      if (quick.textContent !== conf.label) quick.textContent = conf.label;
+      // BUG-20261206-001：入口改图标按钮，label 只作为读屏名称（aria-label）同步，
+      // 不再写入按钮内容（可见内容由静态内联 SVG 承载）
+      if (quick.getAttribute('aria-label') !== conf.label) quick.setAttribute('aria-label', conf.label);
       if (quick.title !== conf.title) quick.title = conf.title;
-      quick.setAttribute('aria-label', conf.label);
       quick.disabled = state.laneQuick.pending || !conf.ok;
     }
   }
@@ -5891,12 +5913,29 @@ f_$('#shotPreview')?.addEventListener('click', (e) => {
   if (e.target && e.target.closest && e.target.closest('button, img')) return; // 图片与按钮本身不关闭
   f_shotPreviewClose(); // 点在遮罩空白处：仅关闭预览
 });
-f_$('#acceptSelected').addEventListener('click', () => f_applicationActions().acceptItems([...state.acceptance.selected]));
-f_$('#planAdd').addEventListener('click', () => f_applicationActions().moveToPlan([...state.plan.selected])); // REQ-20260908-018：批量移入计划
-f_$('#planReject').addEventListener('click', () => f_applicationActions().rejectToSubmitted([...state.plan.selected])); // REQ-20260908-027：批量驳回待接受
-f_$('#planRemove').addEventListener('click', () => f_applicationActions().removeFromPlan([...state.impl.selected])); // REQ-20260908-010：批量移出计划
-f_$('#selectOperable').addEventListener('click', (...args) => f_applicationActions().app.selectOperable(...args));
-f_$('#selectNone').addEventListener('click', (...args) => f_applicationActions().app.deselectOperable(...args)); // REQ-20260908-027：全不选（仅当前档）
+// BUG-20261206-001：批量动作入口收进 #batchMenu 二级菜单后，菜单项点击的收起节奏——
+// 流转项（接受所选 / 移入计划 / 驳回待接受 / 移出计划）执行期间菜单保持展开（忙碌禁用可见），
+// 全部条目处理完（pending 清零）再收起；选择类（全选 / 全不选）点选即收起（对齐排序菜单：
+// 收起后焦点交还触发按钮）。动作链路本身不变。
+async function f_runBatchFlowFromMenu(run) {
+  try {
+    await run();
+  } finally {
+    f_closeBatchMenu(false);
+  }
+}
+f_$('#acceptSelected').addEventListener('click', () => f_runBatchFlowFromMenu(() => f_applicationActions().acceptItems([...state.acceptance.selected])));
+f_$('#planAdd').addEventListener('click', () => f_runBatchFlowFromMenu(() => f_applicationActions().moveToPlan([...state.plan.selected]))); // REQ-20260908-018：批量移入计划
+f_$('#planReject').addEventListener('click', () => f_runBatchFlowFromMenu(() => f_applicationActions().rejectToSubmitted([...state.plan.selected]))); // REQ-20260908-027：批量驳回待接受
+f_$('#planRemove').addEventListener('click', () => f_runBatchFlowFromMenu(() => f_applicationActions().removeFromPlan([...state.impl.selected]))); // REQ-20260908-010：批量移出计划
+f_$('#selectOperable').addEventListener('click', () => {
+  f_applicationActions().app.selectOperable();
+  f_closeBatchMenu(true); // 选择类点完即收，焦点回触发按钮
+});
+f_$('#selectNone').addEventListener('click', () => {
+  f_applicationActions().app.deselectOperable(); // REQ-20260908-027：全不选（仅当前档）
+  f_closeBatchMenu(true);
+});
 f_$('#laneQuickEntry')?.addEventListener('click', f_laneQuickCreate);
 f_$('#mask').addEventListener('click', (...args) => f_applicationActions().app.closeDrawer(...args));
 f_$('#confirmPanelClose')?.addEventListener('click', () => f_applicationActions().app.closeConfirmPanel());
@@ -6034,6 +6073,89 @@ function f_reqSortMenuOpen() {
 // 菜单定位：左缘对齐排序图标，底边贴图标上方 8px（向上展开，完整落在视口内）
 function f_positionReqSortMenu() {
   const toggle = f_$('#reqSortToggle'), menu = f_$('#reqSortMenu');
+  if (!toggle || !menu || menu.hidden) return;
+  const rect = toggle.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, rect.left)}px`;
+  menu.style.top = 'auto';
+  menu.style.bottom = `${Math.max(8, window.innerHeight - rect.top + 8)}px`;
+}
+
+/* ---------- BUG-20261206-001：筛选栏「批量操作」二级菜单（#batchMenuToggle / #batchMenu）。
+   交互口径与排序菜单（REQ-20261124-001）一致：点击触发开合、Esc 收起且焦点回触发按钮、
+   焦点移出收起、点击外部收起、窗口尺寸变化重贴触发按钮上方。菜单项（全选 / 全不选 / 流转项）
+   保留原按钮 id，动作绑定见上方批量动作段；展开时焦点进第一个可用菜单项 ---------- */
+f_$('#batchMenuToggle')?.addEventListener('click', () => {
+  const menu = f_$('#batchMenu');
+  if (!menu) return;
+  if (menu.hidden) f_openBatchMenu();
+  else f_closeBatchMenu(true);
+});
+
+const batchMenuEl = f_$('#batchMenu');
+if (batchMenuEl) {
+  // 菜单内按 Esc：只收起菜单（拦截冒泡，不进全局 Esc 链，不关抽屉 / 面板）
+  batchMenuEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      f_closeBatchMenu(true);
+      return;
+    }
+    // Tab / Shift+Tab 从菜单首 / 末个可用项再往外走即离开菜单：先收起再让浏览器照常移焦点
+    //（菜单是页面靠后的浮层，往外 Tab 焦点可能离开文档、relatedTarget 为空，focusout 兜不住）
+    if (e.key === 'Tab') {
+      const items = [...batchMenuEl.querySelectorAll('.batch-item:not(.hidden):not(:disabled)')];
+      const atEdge = e.shiftKey ? document.activeElement === items[0] : document.activeElement === items[items.length - 1];
+      if (atEdge) f_closeBatchMenu(false);
+    }
+  });
+  // 键盘把焦点移出菜单时收起（与排序菜单同口径：relatedTarget 为空的鼠标按下不算「点外面」，
+  // 点击菜单外面由下方 pointerdown 判定）
+  batchMenuEl.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && !batchMenuEl.contains(e.relatedTarget)
+      && e.relatedTarget !== f_$('#batchMenuToggle')) f_closeBatchMenu(false);
+  });
+}
+
+// 点击菜单与触发按钮以外的位置：只收起菜单，不触发其他动作
+document.addEventListener('pointerdown', (e) => {
+  const menu = f_$('#batchMenu');
+  if (!menu || menu.hidden) return;
+  if (menu.contains(e.target) || e.target?.closest?.('#batchMenuToggle')) return;
+  f_closeBatchMenu(false);
+});
+// 窗口尺寸变化时菜单重贴触发按钮上方（fixed 浮层坐标按视口计算，须随视口刷新）
+window.addEventListener('resize', () => {
+  const menu = f_$('#batchMenu');
+  if (menu && !menu.hidden) f_positionBatchMenu();
+});
+
+// 展开批量菜单：贴触发按钮上方、标记展开态，焦点进第一个可用菜单项
+function f_openBatchMenu() {
+  const toggle = f_$('#batchMenuToggle'), menu = f_$('#batchMenu');
+  if (!toggle || !menu || !menu.hidden || toggle.classList.contains('hidden')) return;
+  menu.hidden = false;
+  toggle.setAttribute('aria-expanded', 'true');
+  f_positionBatchMenu();
+  menu.querySelector('.batch-item:not(.hidden):not(:disabled)')?.focus({ preventScroll: true });
+}
+
+// 收起批量菜单；refocus 为 true 时焦点回触发按钮（Esc / 选择类点选后），点击外面与流转完成不抢焦点
+function f_closeBatchMenu(refocus) {
+  const toggle = f_$('#batchMenuToggle'), menu = f_$('#batchMenu');
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  toggle?.setAttribute('aria-expanded', 'false');
+  if (refocus) toggle?.focus();
+}
+
+function f_batchMenuOpen() {
+  const menu = f_$('#batchMenu');
+  return !!menu && !menu.hidden;
+}
+
+// 菜单定位：左缘对齐触发按钮，底边贴按钮上方 8px（与排序菜单同口径，向上展开落在视口内）
+function f_positionBatchMenu() {
+  const toggle = f_$('#batchMenuToggle'), menu = f_$('#batchMenu');
   if (!toggle || !menu || menu.hidden) return;
   const rect = toggle.getBoundingClientRect();
   menu.style.left = `${Math.max(8, rect.left)}px`;
