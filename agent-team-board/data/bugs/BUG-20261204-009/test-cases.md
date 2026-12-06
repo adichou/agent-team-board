@@ -2,7 +2,9 @@
 
 ## 用例统计
 
-共 6 个可执行用例，全部登记为本单红灯用例（SC-01～SC-06），没有护栏绿例、没有占位用例。用例文件只有一个：`scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs`（新增）。
+共 16 个可执行用例：首轮 6 个（SC-01～SC-06，红灯用例，文件 `scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs`）+ QA 补充 10 个（SC-07～SC-16，文件 `scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs`），没有占位用例。
+
+**QA 补充（2026-12-06，第三次补用例，只增不改）**：对照 README 规格与头脑风暴新增 10 例——不选文字按落点块取行范围（SC-07）、段内部分选区与列表选区（SC-08）、全部收起通道与重复右键（SC-09）、视口贴边内收（SC-10）、图片放行（SC-11）、Bug 详情与两种 Bug 路径（SC-12）、用例页签文件名（SC-13）、降级复制成功（SC-14）、切页签收起（SC-15）、工作区与看板目录不串源（SC-16）。QA 实测 7 绿 3 红：红灯是 SC-08、SC-10、SC-13（各自红灯内容见用例说明与回执问题），均与删除前实现行为一致，属规格与既有实现之间的差异，待人工确认。下方「未覆盖范围」里原先列的贴边内收、Bug 路径矩阵、Bug 详情右键、窗口 resize 收起四项已由 SC-10、SC-12、SC-09 承接。
 
 **当前红绿（首次分析，2026-12-05，修复未实现）**：6 例全红，失败全部是 `ERR_ASSERTION` 断言红灯（没有超时、挂起或装配错误）。红因全部是本缺陷本身——右键处理函数在 `scripts/web/app.js:2970` 调用已被 REQ-20261201-005（提交 3d417870）删除的 `docContextAvailable`，同步抛 TypeError，自定义菜单不出现：SC-01/02/03/05/06 红在「菜单项计数 0 ≠ 1」（右键后菜单从未出现；菜单宽限等待由 `f_menuCountWithGrace` 承担，判定一律由 assert 完成），SC-04 红在零报错断言（实际捕获 `f_applicationActions(...).app.docContextAvailable is not a function`）。所有红灯都发生在页面装配、抽屉打开、页签切换、选区构造全部成功之后，是行为红灯，不是装配问题。
 
@@ -68,6 +70,36 @@
 {"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs","method":"testDocTabContextMenuOpensWithoutPageError"}
 ```
 
+##### SC-09 点外部、滚动、视口变化都收起菜单且重复右键不叠加
+
+对应 EXPECT-01「收起通道」。前置数据：60 段正文的长文档（抽屉正文区可滚动），剪贴板预置旧内容。入口：依次「一处右键 → 另一处右键 → 点抽屉标题 → 右键后在文档上滚滚轮 → 右键后把视口改成 1100×800」。
+
+预期与观测：每次收起后 `role=menu` 计数 0；重复右键时 `role=menu` 始终只有 1 个且外框位置随新落点变化；全部操作后剪贴板仍是「复制前的旧内容」（收起不复制）；`pageerror` 观测数组为空。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs","method":"testCloseChannelsAndReopenFollows"}
+```
+
+##### SC-10 菜单贴近视口右下缘时内收且距边至少 8px
+
+对应 EXPECT-01「完整落在视口内（贴近右缘/下缘时自动内收）」与界面设计「距边至少 8px」。前置数据：视口 900×700，默认种子 README。入口：在描述段落上按视口右缘、下缘各留 2px 的坐标触发右键。
+
+预期与观测：菜单出现，外框与视口右、下、左、上四边的距离都不小于 8px。QA 实测红灯：右缘、下缘距离只有 2px（内收只是把菜单右下角对到鼠标点，没有再留 8px），见回执问题。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs","method":"testViewportEdgeInsetKeepsEightPixelMargin"}
+```
+
+##### SC-15 菜单打开时切换页签会收起且不复制
+
+对应 EXPECT-01「菜单打开后的状态不残留」。前置数据：默认种子 README，剪贴板预置旧内容。入口：说明页签右键出菜单 → 点「基本信息」页签 → 回说明页签再右键 → Esc。
+
+预期与观测：切页签后 `role=menu` 计数 0、剪贴板仍是旧内容；回来再右键菜单计数 1，Esc 后 0；全程 `pageerror` 为空。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs","method":"testTabSwitchClosesMenuWithoutCopy"}
+```
+
 ### EXPECT-02 点击「💬 讨论」复制文档引用，格式与删除前逐字一致
 
 对应 README「预期行为 · EXPECT-02」原文（含格式块与代码围栏选择、反馈两条）：
@@ -114,6 +146,46 @@
 {"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs","method":"testFenceSelectionLineNumbers"}
 ```
 
+##### SC-07 不选文字右键按落点块取行范围且不带原文
+
+对应 EXPECT-02「未选中时按落点块的行范围」与「原文仅在选中文字时出现」。前置数据：多块文档（第 3 行二级标题、第 5–6 行两行段落、第 8–9 行列表）。入口：清掉选区，分别在三处右键并点「💬 讨论」。
+
+预期与观测：引用第二行依次为「<条目号> / README.md 第 3 行」「…第 5–6 行」「…第 8–9 行」；全文没有「原文：」行；提示「已复制 引用：README.md <行范围>」；逐字等于删除前格式。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs","method":"testNoSelectionUsesBlockRangeWithoutQuote"}
+```
+
+##### SC-08 段内部分选区与列表选区的行范围
+
+对应 EXPECT-02「有选中文字时按所选行范围」。前置数据：同 SC-07 的多块文档。入口①：在第 5–6 行的两行段落里，从第 5 行中间选到段落末尾；入口②：全选第 8–9 行的列表块。
+
+预期与观测：①行范围为「第 5–6 行」（选区跨两行），原文为所选文字；②行范围为整块「第 8–9 行」，原文含「项目一」「项目二」，原文与讨论要求段之间空一行。QA 实测红灯：入口①引用写成「第 5 行」——段落里的换行在渲染后不是换行符，行数按 1 行算，见回执问题。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs","method":"testPartialParagraphAndListSelection"}
+```
+
+##### SC-12 Bug 详情右键出菜单且独立与归属两种路径正确
+
+对应 EXPECT-02「文档路径按条目形态取真实磁盘位置」与 EXPECT-04「Bug 详情与需求详情同口径」。前置数据：一个独立 Bug、一个归属需求的 Bug。入口：分别在 Bug 详情的说明页签选中描述右键点「💬 讨论」。
+
+预期与观测：独立 Bug 的「文档：」为 `agent-team-board/data/bugs/<ID>/README.md`；归属 Bug 为 `agent-team-board/data/requirements/<父需求ID>/bugs/<ID>/README.md`；行号为描述所在行；逐字等于删除前格式；提示「已复制 引用：README.md 第 5 行」；全程 `pageerror` 为空。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs","method":"testBugDrawerReferencePathMatrix"}
+```
+
+##### SC-13 用例页签引用写 test-cases.md 且行号不偏移
+
+对应 EXPECT-02「文件名是页签背后的实际 Markdown 文件，不是页签显示名」。前置数据：看板目录里带 test-cases.md（第 3 行「用例正文甲」）的需求。入口：切「测试用例」页签，选中「用例正文甲」右键点「💬 讨论」。
+
+预期与观测：剪贴板引用第二行为「<条目号> / test-cases.md 第 3 行」、路径以 test-cases.md 结尾、原文为所选正文；成功提示为「已复制 引用：test-cases.md 第 3 行」。QA 实测红灯：剪贴板引用正确，但提示条写成「已复制 引用：cases 第 3 行」（页签内部键，既不是文件名也不是页签显示名），见回执问题。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs","method":"testCasesTabUsesRealFileNameAndLine"}
+```
+
 ### EXPECT-03 工作区来源的文档引用指向工作区并带讨论要求
 
 对应 README「预期行为 · EXPECT-03」原文：
@@ -132,6 +204,16 @@
 
 ```code-ref-js
 {"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs","method":"testWorktreeReferencePointsToWorktree"}
+```
+
+##### SC-16 工作区与看板目录两边内容不同时引用不串源
+
+对应 EXPECT-03「看板目录与工作区两边内容不同时，引用的路径和原文取当前显示的那一边」。前置数据：planned 条目经真实 CLI 认领出工作区，工作区说明正文与看板目录不同。入口：默认的工作区说明上复制 → 点「切回看板目录」后在看板说明上复制 → 再切回工作区复制。
+
+预期与观测：工作区侧「文档：」「工作区文档：」是工作区路径、原文是工作区正文；看板侧「文档：」是看板目录路径、原文是看板正文，仍带「工作区：」「工作区文档：」两行与工作区专用讨论要求（删除前实现口径：条目有工作区即带）；再切回工作区后引用与第一次逐字相同。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs","method":"testWorktreeAndBoardSourcesNotMixed"}
 ```
 
 ### EXPECT-04 页签失配与特殊目标放行原生菜单，全程零报错
@@ -157,6 +239,16 @@
 {"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs","method":"testMismatchAndLinkPassthroughWithoutError"}
 ```
 
+##### SC-11 图片右键放行原生且不阻止默认行为
+
+对应 EXPECT-04「在文档页签里右键链接或图片——原生能力保留」。前置数据：README 第 17 行是真实 PNG 图片（看板目录 attachments 下落盘）。入口：先在图片上右键，再在正文段落上右键。
+
+预期与观测：图片右键后「💬 讨论」计数 0，且页面没有阻止 contextmenu 默认行为（原生菜单可弹出）；正文右键后菜单计数 1 且默认行为被阻止（原生与自定义互斥）；Esc 收起；全程 `pageerror` 为空。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs","method":"testImageRightClickPassesThrough"}
+```
+
 ### EXPECT-05 自动复制失败时降级为手动复制弹窗，可恢复后重试
 
 对应 README「预期行为 · EXPECT-05」原文：
@@ -175,6 +267,16 @@
 
 ```code-ref-js
 {"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs","method":"testCopyFailureFallsBackToManualCopy"}
+```
+
+##### SC-14 首选复制被拒但降级复制成功时按成功处理
+
+对应 EXPECT-05「两条复制通道都失败才降级手动复制」的另一半。前置数据：默认种子 README，剪贴板预置旧内容。环境注入：只让 `navigator.clipboard.writeText` 抛 `NotAllowedError`，`execCommand('copy')` 保持浏览器原生；finally 撤销。操作：选中描述右键点「💬 讨论」。
+
+预期与观测：提示「已复制 引用：README.md 第 5 行」；不弹「手动复制讨论引用」框；剪贴板换成引用全文；撤销后 `writeText` 回到原型方法。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs","method":"testFallbackCopySuccessIsReportedAsCopied"}
 ```
 
 ## 未覆盖范围
