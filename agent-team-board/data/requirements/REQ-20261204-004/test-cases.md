@@ -4,6 +4,8 @@
 
 ## 用例统计
 
+**AI 测试（QA）轮补充（2026-12-06）：新增 12 条，SC-11～SC-22，累计 22 条。** 命令行 9 条在 scripts/tests/bin/test/test-next-specified-branches-req-20261204-004.test.mjs（SC-11～SC-19），看板异常反馈 3 条在 scripts/tests/ui/tasks/test-per-item-reject-req-20261204-004.test.mjs（SC-20～SC-22）。分布：SPEC-01 补 SC-11、SC-18；SPEC-03 补 SC-20～SC-22；SPEC-04 补 SC-14、SC-15；SPEC-05 补 SC-12、SC-13、SC-16、SC-17（SC-14、SC-15 关联）；SPEC-06 补 SC-19；SPEC-02 无新增。下句与下表是分析轮登记时的口径（10 条预期红灯），保持原文：
+
 **总数：10 条，全部为本轮新增，全部是预期红灯用例**（指定条目能力尚未实现：现状 `atb test next <条目ID>` 的位置参数被忽略、等价于自动领取，队列行也没有按条目入口，因此每条用例按规格预期执行都应失败）。红灯是开发输入，不是测试事故；开发完成后同一批用例应转绿。
 
 各规格维度与用例分布：
@@ -63,6 +65,30 @@ CLI 指定领取：`atb test next <条目ID>` 只领取并测试该条目——�
 ```code-ref-js
 {"path":"scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs","method":"test_spec01_sc01_指定领取只领到该条目"}
 ```
+##### SC-11 指定领取最旧条目并在释放后可重试
+
+- 对应规格：SPEC-01。
+- 前置：A、B 两条已上报条目。
+- 输入：`atb test next <A> --by qa-1 --json` → `atb test check --json` → `atb test release <RUN-ID>` → 再核对 → `atb test next <A> --by qa-2 --json`。
+- 预期：指定最旧的 A 领到 A、B 不被牵连；在途期间计数仍是待测试 2、可领 1；释放后 A、B 都回到可领；再次指定领取 A 成功并产生新的运行编号，旧运行记为已释放。
+- 独立观测：命令 JSON 回执与核对输出 + 运行账本 + 锁文件。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/bin/test/test-next-specified-branches-req-20261204-004.test.mjs","method":"test_spec01_sc11_指定领取最旧条目并在释放后可重试"}
+```
+##### SC-18 非 Git 项目指定领取 Bug 条目
+
+- 对应规格：SPEC-01（边界值：非 Git 项目、Bug 类型条目）。
+- 前置：非 Git 项目；A 已上报；另有一条已上报的 Bug 条目。
+- 输入：`atb test next <BUG> --by qa-1 --json`。
+- 预期：领到指定的 Bug 条目；回执类型为 bug、不带工作区、条目目录落在项目根；运行记录类型为 bug；A 不被牵连，Bug 条目取得认领锁。
+- 独立观测：命令 JSON 回执 + 运行账本 + 锁文件。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/bin/test/test-next-specified-branches-req-20261204-004.test.mjs","method":"test_spec01_sc18_非Git项目指定领取Bug条目"}
+```
 
 ### SPEC-02 CLI 指定提示词
 
@@ -105,6 +131,42 @@ CLI 指定提示词：`atb test prompt <条目ID>` 生成指定条目的调度�
 ```code-ref-js
 {"path":"scripts/tests/ui/tasks/test-per-item-entry-req-20261204-004.test.mjs","method":"test_spec03_sc09_队列行按条目发起并复制指定提示词"}
 ```
+##### SC-20 条目已不可领时按条目发起提示编号与原因且不开轮
+
+- 对应规格：SPEC-03（界面设计「异常反馈」）。
+- 前置：A、B 两条待测试条目；启动区队列已显示 B 行按钮，面板未刷新。
+- 输入：另一会话经真实 CLI 指定领取 B 并交失败回执；点击 B 行「按条目发起」。
+- 预期：按条目启动请求被服务端拒绝（非 200），错误写明 B 的编号与不可领原因；toast 原样展示；剪贴板里没有带 B 编号的提示词；面板仍是启动区、本轮状态文件未被改写。
+- 独立观测：页面可见控件与 toast + POST /api/test/create 请求账本 + 剪贴板 + runtime/test/loop.json。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/test-per-item-reject-req-20261204-004.test.mjs","method":"test_spec03_sc20_条目已不可领时按条目发起提示编号与原因且不开轮"}
+```
+##### SC-21 本轮进行中点按条目发起提示同一时间只有一轮执行
+
+- 对应规格：SPEC-03（界面设计「异常反馈」：本轮进行中）。
+- 前置：A、B 两条待测试条目；已点「开始」开一轮（尚未领取）。
+- 输入：切到运行中面板「队列」页签，点 A 行「按条目发起」。
+- 预期：运行中面板的「队列」页签里可领行同样有「按条目发起」入口；启动请求被拒绝（非 200），toast 提示「已有进行中的任务：同一时间只有一轮执行」；本轮起点不变、未被改成指定轮。
+- 独立观测：页面可见控件与 toast + POST /api/test/create 请求账本 + runtime/test/loop.json。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/test-per-item-reject-req-20261204-004.test.mjs","method":"test_spec03_sc21_本轮进行中点按条目发起提示同一时间只有一轮执行"}
+```
+##### SC-22 暂不可领取的条目不显示按条目发起入口
+
+- 对应规格：SPEC-03（界面设计「空态与加载」：被跳过条目不显示按钮）。
+- 前置：B 的认领锁被别的会话持有（AI 测试在途）；A 可领。
+- 输入：刷新面板，查看 AI 测试分区「队列」页签。
+- 预期：可领的 A 行有且仅有一个「按条目发起」按钮，队列里没有 B 的行；显示「另有 1 项暂不可领取」，悬停说明写明 B 的编号与原因；整段队列按钮总数为 1。
+- 独立观测：页面可见控件（按钮计数与悬停说明）。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/test-per-item-reject-req-20261204-004.test.mjs","method":"test_spec03_sc22_暂不可领取的条目不显示按条目发起入口"}
+```
 
 ### SPEC-04 指定轮处理完即结束
 
@@ -123,6 +185,30 @@ CLI 指定提示词：`atb test prompt <条目ID>` 生成指定条目的调度�
 
 ```code-ref-js
 {"path":"scripts/tests/ui/tasks/test-per-item-round-req-20261204-004.test.mjs","method":"test_spec04_sc10_指定条目收尾后本轮自动结束"}
+```
+##### SC-14 失败回执后指定轮结束且同条目本轮不可再指定
+
+- 对应规格：SPEC-04、SPEC-05。
+- 前置：无在途 AI 测试运行。
+- 输入：`atb test next <B> --by qa-1 --json` → `atb test fail <RUN-ID>` → 再次 `atb test next <B> --by qa-2 --json` → `atb test prompt <B> --json` → `atb test next --by qa-3 --json`。
+- 预期：失败回执后本轮指定标记清除、不再处于进行中、无在途运行；再次指定领取 B 失败（非 0），输出含 B 与「本轮已交失败回执」原因，不建新运行记录；指定提示词同一口径报错；自动模式照常领到 A。
+- 独立观测：命令输出 + runtime/test/loop.json + 运行账本 + 核对输出。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/bin/test/test-next-specified-branches-req-20261204-004.test.mjs","method":"test_spec04_sc14_失败回执后指定轮结束且同条目本轮不可再指定"}
+```
+##### SC-15 完成回执后指定轮结束且本次上报不可再指定
+
+- 对应规格：SPEC-04、SPEC-05。
+- 前置：无在途 AI 测试运行。
+- 输入：`atb test next <B> --by qa-1 --json` → 在工作区补一条新用例 → `atb test done <RUN-ID>` → 再次 `atb test next <B> --by qa-2 --json` → `atb test next --by qa-3 --json`。
+- 预期：完成回执成功，运行记为完成、合回来源分支；指定标记清除、本轮结束；再指定领取 B 失败（非 0），输出含 B 与「本次上报已做过 AI 测试」原因，不建新运行记录；A 仍是待测试、自动模式可领。
+- 独立观测：命令 JSON 回执 + 运行账本（phase / merge）+ runtime/test/loop.json。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/bin/test/test-next-specified-branches-req-20261204-004.test.mjs","method":"test_spec04_sc15_完成回执后指定轮结束且本次上报不可再指定"}
 ```
 
 ### SPEC-05 指定条目不可领时明确报错
@@ -195,6 +281,54 @@ CLI 指定提示词：`atb test prompt <条目ID>` 生成指定条目的调度�
 ```code-ref-js
 {"path":"scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs","method":"test_spec05_sc07_本轮已终止后指定领取明确报错"}
 ```
+##### SC-12 在途条目重复指定领取不重复创建
+
+- 对应规格：SPEC-05（重复操作）。
+- 前置：A、B 已上报；B 已被 qa-1 指定领取、在途未收尾。
+- 输入：`atb test next <B> --by qa-2 --json`。
+- 预期：失败退出（非 0），输出含 B 的编号与不可领原因；运行账本仍只有一条记录且在途运行记录逐字不变；更早的 A 不被改领。
+- 独立观测：命令输出 + 运行账本（内容比对）+ 锁文件。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/bin/test/test-next-specified-branches-req-20261204-004.test.mjs","method":"test_spec05_sc12_在途条目重复指定领取不重复创建"}
+```
+##### SC-13 并发指定领取同一条目只成功一次
+
+- 对应规格：SPEC-05（并发与竞态）。
+- 前置：A、B 已上报。
+- 输入：两个会话并发执行 `atb test next <B> --by qa-1` 与 `--by qa-2`。
+- 预期：恰好一个成功、另一个失败退出且写明 B 的编号；运行账本只有 B 的一条在途记录，认领锁持有者是成功的一方；A 不被改领。
+- 独立观测：两个命令的退出码与输出 + 运行账本 + 锁文件内容。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/bin/test/test-next-specified-branches-req-20261204-004.test.mjs","method":"test_spec05_sc13_并发指定领取同一条目只成功一次"}
+```
+##### SC-16 非法条目编号指定领取明确报错
+
+- 对应规格：SPEC-05（边界值：编号格式非法）。
+- 前置：A 已上报。
+- 输入：`atb test next ../../etc --by qa-1 --json`、`atb test next req-20261204-77x --by qa-1 --json`、`atb test prompt BUG-20261332-01X --json`。
+- 预期：三种形式都失败退出（非 0），输出写明传入的编号与「非法 / 不存在」原因；不建运行记录、A 无锁（不自动改领）。
+- 独立观测：命令输出 + 运行账本 + 锁文件。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/bin/test/test-next-specified-branches-req-20261204-004.test.mjs","method":"test_spec05_sc16_非法条目编号指定领取明确报错"}
+```
+##### SC-17 工作区登记失效的条目指定领取明确报错
+
+- 对应规格：SPEC-05（分析轮「未覆盖范围」列明的原因之一）。
+- 前置：A、B 已上报；runtime/workspaces 里留着 B 指向不存在目录的登记。
+- 输入：`atb test next <B> --by qa-1 --json`；随后 `atb test next --by qa-2 --json`。
+- 预期：指定 B 失败退出（非 0），输出含 B 与工作区失效原因；不建运行记录、不留认领锁；自动模式按现有规则跳过 B、领到 A。
+- 独立观测：命令输出 + 运行账本 + 锁文件。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/bin/test/test-next-specified-branches-req-20261204-004.test.mjs","method":"test_spec05_sc17_工作区登记失效的条目指定领取明确报错"}
+```
 
 ### SPEC-06 定时测试运行中指定领取同样暂缓
 
@@ -214,3 +348,16 @@ CLI 指定提示词：`atb test prompt <条目ID>` 生成指定条目的调度�
 ```code-ref-js
 {"path":"scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs","method":"test_spec06_sc08_定时测试运行中指定领取暂缓并写明编号"}
 ```
+##### SC-19 定时测试运行中指定领取的结构化与纯文本提示都写明编号
+
+- 对应规格：SPEC-06。
+- 前置：A、B 已上报；定时测试账本里有一条运行中的运行。
+- 输入：`atb test next <B> --by qa-1 --json`；`atb test next <B> --by qa-1`（纯文本）。
+- 预期：`--json` 输出可解析为带 notice 的对象，提示写明「定时测试运行中」与 B 的编号，不返回领取回执字段；纯文本同样写明两者；两次暂缓都不建运行记录、不取认领锁。
+- 独立观测：命令输出 + 运行账本 + 锁文件。
+- 来源：AI 测试（QA）轮头脑风暴补充（2026-12-06）。
+
+```code-ref-js
+{"path":"scripts/tests/bin/test/test-next-specified-branches-req-20261204-004.test.mjs","method":"test_spec06_sc19_定时测试运行中指定领取的结构化与纯文本提示都写明编号"}
+```
+
