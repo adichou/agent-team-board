@@ -5,19 +5,20 @@
 
 ## 用例统计
 
-- 总数：登记 18 条（本单新行为 16 条 + 受影响修订 2 条），全部为浏览器黑盒用例（lite 链：真实页面 + 生产前后端，环境边界经 litenvi-node 命令/时钟替身控制）。
+- 总数：登记 25 条（开发轮 18 条：本单新行为 16 条 + 受影响修订 2 条；AI 测试（QA）轮补充 7 条），全部为浏览器黑盒用例（lite 链：真实页面 + 生产前后端，环境边界经 litenvi-node 命令/时钟替身控制）。
 - 编号说明：用例说明块标题按全仓统一形态「SC-数字」编号（上报规格映射核验要求，REQ-20260916-008）；各块标题括注原登记用例名，用例文件内的 test 名与原登记名一致、未改动。
 - 规格维度分布：
   - SPEC-01 新运行不再执行变异测试：2 条（SC-01、SC-02 账本级不可变校验；原 SC-MU-01 / SC-MU-03）。
   - SPEC-02 历史变异记录只读保留：1 条（SC-03，关联 SPEC-01；原 SC-MU-02）。
-  - SPEC-03 覆盖率采集与展示：2 条（SC-04 首跑兼验 SPEC-05b 暂无基准、SC-07 两位小数舍入）。
-  - SPEC-04 基准比较与下降告警：4 条（SC-05 下降告警、SC-08 持平不告警、SC-09 基准选取跳过不可比运行、SC-06 高于基准不告警）。
+  - SPEC-03 覆盖率采集与展示：4 条（SC-04 首跑兼验 SPEC-05b 暂无基准、SC-07 两位小数舍入；QA 补充 SC-19 取分支列、SC-20 0% 与 100% 边界）。
+  - SPEC-04 基准比较与下降告警：6 条（SC-05 下降告警、SC-08 持平不告警、SC-09 基准选取跳过不可比运行、SC-06 高于基准不告警；QA 补充 SC-21 基准按两位小数比较、SC-22 真实失败运行照常记录但不作基准）。
   - SPEC-05 未采集到覆盖率：1 条（SC-10；SPEC-05a lint 失败分支另由 SC-16 兼验）。
-  - SPEC-06 用例耗时告警：6 条（SC-11 超 2 秒告警、SC-12 不超时不告警、SC-13 恰好 2000ms 边界、SC-14 失败重跑仍按首轮统计、SC-15 not ok 用例耗时也计入、SC-16 lint 失败不采集）。
+  - SPEC-06 用例耗时告警：8 条（SC-11 超 2 秒告警、SC-12 不超时不告警、SC-13 恰好 2000ms 边界、SC-14 失败重跑仍按首轮统计、SC-15 not ok 用例耗时也计入、SC-16 lint 失败不采集；QA 补充 SC-23 嵌套用例耗时、SC-24 刚超 2 秒与多条告警逐条展示）。
   - SPEC-07 页面说明文字：2 条（SC-17 中文定稿、SC-18 英文同步；另 SC-CRONFOOT-01～04 同步修订但不重复登记）。
-- 涉及文件与方法：`scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`（16 条）、`scripts/tests/ui/tasks/cron-footer-bug-20261201-004.test.mjs`（2 条登记）；页脚文案同步修订另涉及 `scripts/tests/ui/tasks/cron-footer-bug-20261130-001.test.mjs`。
-- 运行命令：`node --test scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`；lint：`npx eslint scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`。
-- 用例当前状态：18 条登记用例全部通过（2026-12-05 开发轮实测：主文件 16 条与页脚文件 2 条 `node --test` 均退出码 0）。红灯历史：首轮开发前 9 条登记用例全部红灯（无 coverage/slowCases 字段、摘要无覆盖率与耗时告警、新运行仍带变异测试记录）；头脑风暴新增 7 条中 SC-15（原 SC-DU-05）在首轮实现后仍红灯——暴露 `f_parseCaseDurations` 只匹配 ok 行、not ok 用例耗时被漏的缺口，本轮修复后转绿，其余各轮红灯均为有效业务红灯，无占位用例。
+- 涉及文件与方法：`scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`（16 条）、`scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs`（QA 轮 7 条：SC-19～SC-25）、`scripts/tests/ui/tasks/cron-footer-bug-20261201-004.test.mjs`（2 条登记）；页脚文案同步修订另涉及 `scripts/tests/ui/tasks/cron-footer-bug-20261130-001.test.mjs`。
+- 运行命令：`node --test scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs`；QA 轮：`node --test scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs`；lint：对两个文件分别 `npx eslint <文件>`。
+- QA 轮状态（2026-12-06 AI 测试）：新增 7 条，6 绿 1 红——SC-23（嵌套在套件里的用例超 2 秒未被统计）红灯，是找到的问题，实现未改。
+- 开发轮状态：18 条登记用例全部通过（2026-12-05 开发轮实测：主文件 16 条与页脚文件 2 条 `node --test` 均退出码 0）。红灯历史：首轮开发前 9 条登记用例全部红灯（无 coverage/slowCases 字段、摘要无覆盖率与耗时告警、新运行仍带变异测试记录）；头脑风暴新增 7 条中 SC-15（原 SC-DU-05）在首轮实现后仍红灯——暴露 `f_parseCaseDurations` 只匹配 ok 行、not ok 用例耗时被漏的缺口，本轮修复后转绿，其余各轮红灯均为有效业务红灯，无占位用例。
 - 测试环境装配说明：账本历史运行经 `runtime/cron/runs.json` 种子文件预置；npm 用户命令经 lite-cmd-mgr 替身返回受控 TAP（含 `duration_ms` 与覆盖率报告段）；不 Mock 任何自研业务函数。
 
 ## 用例影响（既有用例修订与淘汰）
@@ -120,6 +121,25 @@
 
 - 预期红灯：当前代码不解析覆盖率，账本无 coverage 字段、摘要无覆盖率内容。
 
+
+#### 补充流程（QA 头脑风暴）
+
+##### SC-19 覆盖率取 all files 行的分支列而不是行覆盖列（QA 轮新增，原用例名 testCronCoveragePicksBranchColumn）
+
+- 对应规格：SPEC-03（头脑风暴：覆盖率报告列的取值）。
+- 前置数据：无历史运行；npm 替身返回通过 TAP，覆盖率报告 all files 行三列各不相同（行 90.12 / 分支 85.34 / 函数 80.00）。
+- 操作：定时到点触发全量测试。
+- 预期：账本 coverage.branch = 85.34（取分支列，不是行覆盖列或函数覆盖列）；摘要含「分支覆盖率 85.34%（暂无比较基准）」。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs",
+  "method": "testCronCoveragePicksBranchColumn"
+}
+```
+- 说明：既有用例的覆盖率报告三列写同一个值，无法区分取的是哪一列；本条补上取列校验。
+
 ### SPEC-04 覆盖率基准比较与下降告警
 
 规格全文（与 README 逐字一致）：**SPEC-04 覆盖率基准比较与下降告警**：前置环境：本次运行采集到分支覆盖率，且同一项目账本里存在早于本次的成功（status 为 ok）且采集到覆盖率的运行。操作：本次运行结束后比较。预期结果：基准取「最近一次成功且采集到覆盖率」的运行（失败运行、未采集到覆盖率的运行都跳过，按运行时间倒序向前找）；本次分支覆盖率严格低于基准（保留两位比较）时判为下降：摘要写「较基准 ◇% 下降 ◇%，告警」，界面卡片以告警样式（`.cron-coverage-alert`）显示本次值、基准值与下降幅度；未低于基准时摘要写「基准 ◇%，未下降」，不显示告警。相等不算下降。
@@ -199,6 +219,58 @@
 {
   "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
   "method": "testCronCoverageBaselineSelection"
+}
+```
+
+
+#### 补充流程（QA 头脑风暴）
+
+##### SC-20 分支覆盖率 0% 与 100% 边界照常记录并可作基准（QA 轮新增，原用例名 testCronCoverageZeroAndHundredEdges）
+
+- 对应规格：SPEC-03 / SPEC-04 / SPEC-05（头脑风暴：最小值与最大值边界）。
+- 前置数据：无历史运行；npm 替身第一次返回覆盖率 0.00、第二次 100.00 的通过 TAP。
+- 操作：连续两次到点触发。
+- 预期：第一次 coverage.branch = 0（0% 是有效数值，不能当成未采集），摘要含「分支覆盖率 0.00%（暂无比较基准）」；第二次以第一次为基准，账本为 { branch: 100, baseline: { runId: 第一次, branch: 0 }, alert: false }，摘要含「分支覆盖率 100.00%（基准 0.00%，未下降）」。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs",
+  "method": "testCronCoverageZeroAndHundredEdges"
+}
+```
+
+#### 补充流程（QA 头脑风暴）
+
+##### SC-21 基准带多余小数位时按两位小数比较不算下降（QA 轮新增，原用例名 testCronCoverageBaselineRoundedCompare）
+
+- 对应规格：SPEC-04（头脑风暴：保留两位比较）。
+- 前置数据：账本种子一条 ok 运行，coverage.branch = 80.004；npm 替身返回覆盖率 80.00 的通过 TAP。
+- 操作：触发新运行。
+- 预期：基准按两位小数即 80.00，与本次持平：alert = false；摘要含「分支覆盖率 80.00%（基准 80.00%，未下降）」；界面无 .cron-coverage-alert。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs",
+  "method": "testCronCoverageBaselineRoundedCompare"
+}
+```
+
+#### 补充流程（QA 头脑风暴）
+
+##### SC-22 失败运行照常记录展示覆盖率与耗时但不作基准（QA 轮新增，原用例名 testCronFailedRunRecordsStatsButNotBaseline）
+
+- 对应规格：SPEC-04 / SPEC-06 / 界面设计「失败态下覆盖率与耗时照常按本次采集结果展示」。
+- 前置数据：无历史运行；npm 替身依次返回三种输出：①通过、覆盖率 80.00；②退出码 1、一条 ok 慢用例（2600ms）与一条 not ok 用例、覆盖率 60.00；③通过、覆盖率 79.00。node 重跑替身恒返回该用例仍失败。
+- 操作：连续三次到点触发；第二次落失败终态后打开「全局」面板「定时测试结果」区。
+- 预期：第二次运行 status = failed，账本 coverage = { branch: 60, baseline: { runId: 第一次, branch: 80 }, alert: true }、slowCases = [{ name: 'QA-OK-07 失败轮里的慢用例', durationMs: 2600 }]；摘要含「分支覆盖率 60.00%（较基准 80.00% 下降 20.00%，告警）」与「用例耗时告警：1 条用例超过 2 秒」；界面摘要卡显示 .cron-coverage-alert（60.00% / 80.00%）与 .cron-slow-cases-alert。第三次运行基准取第一次（80.00）而不是失败的第二次，摘要含「较基准 80.00% 下降 1.00%，告警」。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs",
+  "method": "testCronFailedRunRecordsStatsButNotBaseline"
 }
 ```
 
@@ -315,6 +387,59 @@
 {
   "path": "scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs",
   "method": "testCronNoStatsWhenLintFailed"
+}
+```
+
+
+#### 补充流程（QA 头脑风暴）
+
+##### SC-23 嵌套在套件里的用例超 2 秒同样告警（QA 轮新增，原用例名 testCronNestedCaseDurationCounted）
+
+- 对应规格：SPEC-06（头脑风暴：缩进的嵌套用例行是否被统计）。
+- 前置数据：npm 替身返回通过 TAP：node --test 对嵌套子测试的 TAP 输出带缩进（「    ok 1 - QA-OK-10 套件内慢用例」，duration_ms 3000），套件自身 3020.5ms，另有嵌套快用例与顶层用例。
+- 操作：定时到点触发全量测试。
+- 预期：按规格「解析每条用例的执行毫秒数」「有任一用例严格大于 2000ms 时判为超时告警」：slowCases 应含 { name: 'QA-OK-10 套件内慢用例', durationMs: 3000 }，摘要点名该用例。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs",
+  "method": "testCronNestedCaseDurationCounted"
+}
+```
+- 红灯（QA 轮找到的问题，2026-12-06 实测）：slowCases 只有套件自身一条，嵌套用例被漏——实现 scripts/lib/cron-tasks.mjs 的 f_parseCaseDurations 用 ^(?:not )?ok 匹配行首，带缩进的嵌套用例行匹配不到。是否把嵌套用例计入告警需人工确认；确认前实现未改。
+
+#### 补充流程（QA 头脑风暴）
+
+##### SC-24 刚超过 2 秒与多条超时用例逐条告警（QA 轮新增，原用例名 testCronSlowCaseJustOverAndMultiple）
+
+- 对应规格：SPEC-06 / 界面设计（头脑风暴：刚超过边界与多条告警的计数与逐条展示）。
+- 前置数据：无历史运行；npm 替身返回通过 TAP（无覆盖率），用例耗时 2000.5ms、40ms、5000ms。
+- 操作：连续两次到点触发（第二次只为把第一次推进历史列表）；打开「定时测试结果」区，展开第一次运行的「查看输出」。
+- 预期：第一次运行 slowCases 按输出顺序为 [{ name: 'QA-OK-12 刚超边界用例', durationMs: 2000.5 }, { name: 'QA-OK-14 很慢用例', durationMs: 5000 }]；摘要含「用例耗时告警：2 条用例超过 2 秒」并逐条点名（「QA-OK-12 刚超边界用例 · 2000.5ms」「QA-OK-14 很慢用例 · 5000ms」）；摘要卡耗时告警首行为「用例耗时告警：2 条用例超过 2 秒」；历史展开的 .cron-slow-cases-alert 里 .cron-slow-case 恰两行，逐行文字与上述一致。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs",
+  "method": "testCronSlowCaseJustOverAndMultiple"
+}
+```
+
+#### 补充流程（QA 头脑风暴）
+
+##### SC-25 历史运行展开里展示覆盖率行与耗时告警块（QA 轮新增，原用例名 testCronHistoryDetailShowsStats）
+
+- 对应规格：界面设计（头脑风暴：历史展开里的覆盖率行与耗时告警块）。
+- 前置数据：账本种子三条历史运行（新 → 旧）：普通运行、带覆盖率告警（75.50，较基准 80.00 下降）与耗时告警（旧慢用例 2450.5ms）的运行、覆盖率 80 的运行；一条启用的定时任务（不触发）。
+- 操作：打开「全局」面板「定时测试结果」区，展开告警那条历史运行的「查看输出」。
+- 预期：明细里有 .cron-coverage-alert（75.50%、80.00%、下降 4.50%）与 .cron-slow-cases-alert：首行「用例耗时告警：1 条用例超过 2 秒」，.cron-slow-case 一行「旧慢用例 · 2450.5ms」，内容取自该运行自身账本字段。
+- 实际文件/方法：
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs",
+  "method": "testCronHistoryDetailShowsStats"
 }
 ```
 
