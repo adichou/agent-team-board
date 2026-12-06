@@ -31,8 +31,13 @@ ok 1 - SC-BUG-20261205-005-01 失败记录保留原始断言信息
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T01:09:03.966Z · /Users/adichou/Documents/src/agent-team-board · 14142811d6106789c65a50f42b3a861f681bb80b · `node --test --test-name-pattern ^(?:SC-BUG-20261205-005-01 失败记录保留原始断言信息)$ scripts/tests/ui/tasks/cron-failure-message-bug-20261205-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261205-005-01 失败记录保留原始断言信息
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261205-005/1796519275097-a3ebc446`。
