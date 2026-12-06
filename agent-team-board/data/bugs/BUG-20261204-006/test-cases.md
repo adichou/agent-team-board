@@ -2,6 +2,8 @@
 
 ## 用例统计
 
+AI 测试补充（QA，run-20261206-123547-fb39）：在原有 3 个用例之外新增 7 个路径分支用例（编号 SC-BUG6-QA01～QA07，说明与引用块见文末「AI 测试补充」），实跑 6 绿 1 红——红灯是 SC-BUG6-QA06（重跑阶段关停服务后，又新启动了一轮重跑），问题见该用例说明。原有用例与统计文字未改动。
+
 新增 3 个红灯用例，按预期行为分组：EXPECT-01 × 1（SC-BUG6-01）、EXPECT-02 × 1（SC-BUG6-03）、EXPECT-03 × 1（SC-BUG6-06，同时内嵌 EXPECT-04 关心的落账口径回归断言）；EXPECT-04 为回归保持性质，不设专用红灯用例（本节下方说明）。三个用例都是本轮（run-20261204-191003-9fe8）新登记——领取时条目尚无用例文档；上一轮停放现场留下的两个测试文件（SC-BUG6-03 / SC-BUG6-06 所在文件）此前未登记过引用块，本轮一并登记并实跑确认红灯。
 
 文件分区与入口（atb/no-undeclared-entry-in-test 口径）：
@@ -93,3 +95,85 @@ lint 命令：`npx eslint <上述三个文件> --max-warnings 0`（本轮实跑 
 2. 重跑在时限内完成（无论转通过还是仍失败）：按现有口径落账，「未取得结果」说明不出现。
 
 豁免专用用例：EXPECT-04 是「行为不变」的回归保持预期，当前代码本来就满足，不存在能红的新断言（红灯门槛只登记未实现的新行为）；其回归覆盖由三部分承担——SC-BUG6-06 内嵌的落账口径断言（首轮计数、退出码、自动提 Bug 不因超时机制改变）、SC-BUG6-01 内嵌的终止口径回归断言（aborted 摘要、计数不改写、终止后可再触发），以及「用例影响」一节核查过的既有定时测试用例（cron-run-trigger / cron-run-failure / cron-run-now / cron-coverage-duration）随开发阶段全量 `npm test` 回归。
+
+## AI 测试补充
+
+这一节是 AI 测试对照 README 四项预期逐条想「正常路径之外还有什么分支没走到」后补的用例，全部只新增、不改原有用例。两个新测试文件各管一片：
+
+- `scripts/tests/ui/tasks/cron-rerun-paths-bug-20261204-006.test.mjs`：真实页面 + 生产前后端，走公开接口手动触发定时测试，覆盖重跑超时、重跑转通过和人工终止的相邻分支。
+- `scripts/tests/bin/tasks/cron-shutdown-paths-bug-20261204-006.test.mjs`：真实 `atb serve` 命令启动看板后向服务发关停信号，覆盖服务关停的相邻分支。
+
+装配方式与原有用例相同：npm 用命令替身交付受控输出；重跑的 `node --test` 不打桩，由内置虚拟测试运行器真实执行；时钟经 lite-timer 注入推进，没有真实睡眠。「重跑目标文件」放真实临时目录，用例先看一个标记文件在不在——在就通过，不在就挂住，这样同一个文件既能演「转通过」也能演「挂住」。
+
+运行命令：
+
+```bash
+node --test scripts/tests/ui/tasks/cron-rerun-paths-bug-20261204-006.test.mjs
+node --test scripts/tests/bin/tasks/cron-shutdown-paths-bug-20261204-006.test.mjs
+```
+
+2026-12-06 在条目工作区实跑：7 条里 6 绿 1 红；`npx eslint <两个文件> --max-warnings 0` 0 错误 0 警告。红灯是 SC-BUG6-QA06，断言失败原因是找到了问题，不是用例写错。
+
+### EXPECT-01 人工终止时整组结束（补充）
+
+##### SC-BUG6-QA03 重跑阶段人工终止后迟到的超时不改写账本
+
+原有 SC-BUG6-01 只在「全量测试运行中」终止，没走到重跑阶段。本例让首轮失败、重跑挂住，再点终止：挂住的重跑进程应被结束，账本记 `aborted`、摘要含「已人工终止」、重跑阶段记已终止，且不把任何用例结果计为通过或失败。之后把时钟推过该次重跑的时限——迟到的超时不得改写账本、不得再起第二轮、不得自动提 Bug。同时覆盖：没有运行中的定时测试时调终止应返回 409 并说明原因、不产生运行记录；终止清账后重复终止应返回 409。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/cron-rerun-paths-bug-20261204-006.test.mjs","method":"testAbortDuringRerunIgnoresLateTimeout"}
+```
+
+##### SC-BUG6-QA04 全量已输出通过汇总但未退出时终止不按通过落账
+
+终止与自然结束撞在一起的情况：npm test 已经把「全部通过」的 TAP 汇总写出来、进程还没退出，此刻点终止。预期仍按人工终止落账（`aborted`、摘要含「已人工终止」），不把用例计为通过、不进入重跑、不自动提 Bug。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/cron-rerun-paths-bug-20261204-006.test.mjs","method":"testAbortAfterPassOutputStaysAborted"}
+```
+
+### EXPECT-02 服务关停时整组结束（补充）
+
+##### SC-BUG6-QA05 SIGINT 关停服务时运行中的定时测试子进程以 SIGKILL 结束
+
+原有 SC-BUG6-03 只发了 SIGTERM。README 预期写的是 SIGINT / SIGTERM 两条都算，本例改发 SIGINT（终端里按 Ctrl-C 停止看板走的就是这条路）：服务应退出、端口可重新绑定，运行中的定时测试子进程应以 SIGKILL 结束。
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/cron-shutdown-paths-bug-20261204-006.test.mjs","method":"testSigintShutdownKillsCronChild"}
+```
+
+##### SC-BUG6-QA06 重跑阶段关停服务时挂住的重跑进程被结束
+
+原有 SC-BUG6-03 只在「全量测试运行中」关停。本例让首轮失败、进入重跑且重跑挂住，再向服务发 SIGTERM：挂住的重跑进程应被结束，服务退出、端口释放，并且关停后不得再启动新的重跑。
+
+**实跑红灯（找到的问题）**：关停后挂住的第一轮重跑确实被结束了，但紧接着又启动了第二轮重跑（断言「关停后不得再启动新的重跑」失败，实际启动 2 次、预期 1 次）。原因在实现里：服务关停只是把重跑进程结束掉，没有像人工终止那样给这一轮打上「已终止」标记，重跑进程退出后被当成「本轮未取得结果」，按既有口径接着起下一轮。放在真实系统上，这个新起的过程会落在服务正在退出的窗口里，之后没有人再结束它——正是本单要消除的「遗留测试进程」形态（服务退出时它已是独立进程组）。需要开发确认并修复，本例不改。
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/cron-shutdown-paths-bug-20261204-006.test.mjs","method":"testShutdownDuringRerunEndsRerunProcess"}
+```
+
+##### SC-BUG6-QA07 没有运行中的定时测试时关停服务不影响已落账记录
+
+关停清单为空的分支：一轮定时测试已正常落账（全量通过、无重跑），之后再停止服务。预期关停不因「没有子进程可结束」出错，服务正常退出、端口释放，已落账的运行记录一字不变。
+
+```code-ref-js
+{"path":"scripts/tests/bin/tasks/cron-shutdown-paths-bug-20261204-006.test.mjs","method":"testShutdownWithoutActiveCronRun"}
+```
+
+### EXPECT-03 / EXPECT-04 重跑时限与正常路径（补充）
+
+##### SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改写账本
+
+对应 EXPECT-04 验收条件 2：重跑在时限内完成。首轮失败后重跑转通过，整轮应记 `ok`、保留失败为空、不出现「重跑未取得结果」、不自动提 Bug，该用例记为第 1 轮重跑转通过。之后把时钟推到「重跑起点 + 时限 + 1 分钟」：已经自然结束的重跑不会再被终止，重跑只发生一次，账本记录一字不变。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/cron-rerun-paths-bug-20261204-006.test.mjs","method":"testRerunWithinLimitNotKilledLater"}
+```
+
+##### SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过
+
+原有 SC-BUG6-06 两轮都超时。本例是混合路径：第一轮重跑挂住、到时限被结束（未取得结果）；第二轮重跑启动前环境恢复（标记文件写入），在时限内转通过。预期：整轮记 `ok`、无保留失败、不自动提 Bug；摘要写明第一轮未取得结果、不写第二轮未取得结果、不写成已人工终止；重跑阶段结论为重跑后通过；之后越过时限不再有第三轮、账本不变。
+
+```code-ref-js
+{"path":"scripts/tests/ui/tasks/cron-rerun-paths-bug-20261204-006.test.mjs","method":"testSecondRerunPassesAfterFirstTimeout"}
+```
