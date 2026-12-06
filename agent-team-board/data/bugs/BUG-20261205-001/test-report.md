@@ -33,8 +33,15 @@ ok 3 - SC-03 重建认领后基线校正不包庇本单改动的已确认用例
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T00:02:21.342Z · /Users/adichou/Documents/src/agent-team-board · c4f2fc42076ef166bfc098c2e2b3e960728dec9e · `node --test --test-name-pattern ^(?:SC-01 重建认领后 dev 带入的他单用例改动不算本单改动|SC-02 重建认领后 dev 已删除的用例文件条目移出基线清单|SC-03 重建认领后基线校正不包庇本单改动的已确认用例)$ scripts/tests/bin/agent/baseline-rebuild-bug-20261205-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 重建认领后 dev 带入的他单用例改动不算本单改动
+ok 2 - SC-02 重建认领后 dev 已删除的用例文件条目移出基线清单
+ok 3 - SC-03 重建认领后基线校正不包庇本单改动的已确认用例
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261205-001/1796515274535-c0fd2924`。
