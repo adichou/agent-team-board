@@ -4,12 +4,14 @@
 
 - **文档状态**：2026-12-05，AI 分析轮（run-20261205-220115-1a9c）按 README 预期行为登记。登记的是本单新行为的红灯用例：修复前全红，修复后应全部转绿。
 - **总用例数**：登记 2 例，全部是真实行为用例（真实页面 + 生产前后端），没有占位、没有跳过。
+- **AI 测试轮补充（2026-12-06，QA-dispatch-31）**：新增 5 例（SC-03～SC-07），累计登记 7 例。新增 5 例实跑 4 绿 1 红：SC-05 红灯是找到的问题（摘要装载窗口内连续两次重建，阅读位置仍丢失，期望 1491 实际 153），其余绿灯。既有 2 例未改动、实跑全绿。
 - **分组**（按预期行为；跨组的用例只计一次）：
   - EXPECT-01 重建后摘要区装载完成恢复滚动位置 → SC-01，1 例。
   - EXPECT-02 装载晚于重建完成仍恢复滚动位置 → SC-02，1 例。
+  - QA 补充分支：单份报告场景 → SC-03、SC-04；装载窗口内重复重建 → SC-05；装载窗口内切换条目 → SC-06；报告读取失败 → SC-07。
   - EXPECT-03 不变行为（无报告不闪现、换条目归零、摘要内容完整）→ 不变行为，不新登记红灯用例，由既有用例守护（见下方「用例影响」与该组说明）。
 - **测试文件与方法**：
-  - `scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs`：`testPollRebuildRestoresScrollAfterSummarySettles`（SC-01）、`testGatedSummaryLoadRestoresScrollAfterRebuild`（SC-02）。
+  - `scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs`：`testPollRebuildRestoresScrollAfterSummarySettles`（SC-01）、`testGatedSummaryLoadRestoresScrollAfterRebuild`（SC-02）。QA 补充：`testRebuildRestoresScrollWithCoverageOnly`（SC-03）、`testRebuildRestoresScrollWithChangesOnly`（SC-04）、`testDoubleRebuildInLoadWindowRestoresScroll`（SC-05）、`testSwitchItemInLoadWindowKeepsZeroTop`（SC-06）、`testRebuildWithProbeFailureKeepsSummaryHidden`（SC-07）。
 - **测试入口归类**（项目启用了 `atb/no-undeclared-entry-in-test`）：
   - 文件分区：`ui/`。
   - 清单入口：`atb serve`（`package.json` 的 `bin.atb` → `scripts/atb.mjs`；`eslint.config.mjs` 登记 `uiTest: { startup: 'atb serve' }`）。首页 `http://127.0.0.1:{port}/?project=<项目根>`，端口由装配时预检到的空闲端口决定，不写死。
@@ -37,7 +39,7 @@
   - SC-02：`摘要装载晚于重建完成时仍应恢复重建前滚动位置：期望 1491，实际 153`。放行前摘要区保持隐藏、放行后装载落定的进度断言均通过，时序窗口按预期拉开，失败同样落在位置断言上。
 - **lint**：本单测试文件 0 错误 0 警告。
 - **未覆盖范围**：
-  - 摘要探测失败（如 503）时摘要区保持隐藏、位置不受影响：内容没有变高就没有钳位与跳动，现状已满足，属 EXPECT-03 不变行为护栏，不登记红灯用例。
+  - QA 轮未立例：「重建完成 → 摘要装载完成」窗口内用户主动上滚后装载落定是否覆盖用户新位置（README EXPECT-02 待确认建议，不在验收范围）；无报告条目重建后点「代码检视」时待恢复值不泄漏到就地重读（需真实生成报告的重型链路，SC-CASES-TAB-06 场景）。  - 摘要探测失败（如 503）时摘要区保持隐藏、位置不受影响：内容没有变高就没有钳位与跳动，现状已满足，属 EXPECT-03 不变行为护栏，不登记红灯用例。
   - 「重建完成 → 摘要装载完成」窗口内用户主动滚动后装载落定的行为：README EXPECT-02 列为待确认建议，不在本轮验收范围，未立例。
   - 提交状态轮询真实触发的重建（SC-CASES-TAB-06 场景）：与本单用例共用同一 `renderDrawer` 重建入口（见上文「重建入口说明」），本单不再复制一条经真实 Git 提交驱动的重型链路；修复后 SC-CASES-TAB-06 转绿即覆盖该路径。
   - 英文界面：本单没有新增或修改文案，未立例。
@@ -76,6 +78,69 @@
 
 ```code-ref-js
 {"path": "scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs", "method": "testGatedSummaryLoadRestoresScrollAfterRebuild"}
+```
+
+#### 分支补充（AI测试轮）
+
+##### SC-03 只有覆盖率报告时重建后恢复滚动位置
+
+- **对应预期行为**：EXPECT-01（摘要区显示的单份报告分支：只有覆盖率报告，关键代码变更块显示空态说明）。
+- **前置数据**：条目目录只有 `coverage-report.md`（长表格）。
+- **真实入口操作**：打开详情 → 等摘要区装载 → 小视口滚到底部 → 改条目更新时间并推进一轮轮询（整抽屉重建）→ 等摘要区重新装载。
+- **预期**：摘要区显示覆盖率内容与空态说明；滚动位置等于重建前记录的位置。
+- **实际文件 / 方法**：
+
+```code-ref-js
+{"path": "scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs", "method": "testRebuildRestoresScrollWithCoverageOnly"}
+```
+
+##### SC-04 只有开发代码变更报告时重建后恢复滚动位置
+
+- **对应预期行为**：EXPECT-01（单份报告分支：只有开发代码变更报告，覆盖率块显示空态指引）。
+- **前置数据**：条目目录只有 `dev-changes.md`（配置变更条目足够多，保证小视口下可滚动）。
+- **真实入口操作**：同 SC-03。
+- **预期**：关键代码变更块重新装载；滚动位置等于重建前记录的位置。
+- **实际文件 / 方法**：
+
+```code-ref-js
+{"path": "scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs", "method": "testRebuildRestoresScrollWithChangesOnly"}
+```
+
+##### SC-05 摘要装载窗口内连续两次重建仍恢复原滚动位置
+
+- **对应预期行为**：EXPECT-02「恢复的目标位置只取重建前用户所在位置」；重复操作分支。
+- **前置数据**：同 SC-01；重建前给两份报告文档的读取挂响应闸门。
+- **真实入口操作**：滚到底部 → 条目连续两次更新、各推进一轮轮询（放行前发生两次整抽屉重建）→ 放行 → 等摘要区装载落定。
+- **预期**：用户全程没有滚动，装载落定后滚动位置等于第一次重建前记录的位置。
+- **实际结果（2026-12-06 实跑）**：红灯，`期望 1491，实际 153`。第二次重建把「重建前位置」记成了第一次重建后被短内容钳低的值，原阅读位置丢失。
+- **实际文件 / 方法**：
+
+```code-ref-js
+{"path": "scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs", "method": "testDoubleRebuildInLoadWindowRestoresScroll"}
+```
+
+##### SC-06 摘要装载窗口内切换条目不受待恢复位置影响
+
+- **对应预期行为**：EXPECT-02「不可改变的行为」——换条目打开仍从顶部开始；状态流转与隔离分支。
+- **前置数据**：条目 A 有两份报告，条目 B 没有报告；A 重建前给报告读取挂响应闸门。
+- **真实入口操作**：A 滚到底部 → 重建（摘要装载被挂起）→ 宽视口下点列表行打开 B → 放行 → 再打开 A。
+- **预期**：B 的摘要区保持隐藏、滚动位置为 0；重新打开 A 后摘要区装载完成，滚动位置仍为 0。
+- **实际文件 / 方法**：
+
+```code-ref-js
+{"path": "scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs", "method": "testSwitchItemInLoadWindowKeepsZeroTop"}
+```
+
+##### SC-07 重建后报告读取失败时摘要区隐藏且位置无异常
+
+- **对应预期行为**：EXPECT-03 不变行为——装载失败（探测不到报告）时摘要区保持隐藏，滚动位置维持同步回写值；外部环境异常分支（服务端 503）。
+- **前置数据**：同 SC-01；重建前给两份报告文档的读取注入 503 错误回包（用例内清理）。
+- **真实入口操作**：滚到底部 → 推进一轮轮询（整抽屉重建）→ 等两次失败读取都返回。
+- **预期**：摘要区保持隐藏；滚动位置在 0 到重建前位置之间（内容变短只可能被钳低，不出现负值或越界）。
+- **实际文件 / 方法**：
+
+```code-ref-js
+{"path": "scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs", "method": "testRebuildWithProbeFailureKeepsSummaryHidden"}
 ```
 
 ### EXPECT-03 不变行为
