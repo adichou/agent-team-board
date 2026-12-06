@@ -600,7 +600,15 @@ function f_holdReason(dataDir, itemId, latest, startedAt) {
   const record = i_readWorktree(dataDir, itemId);
   if (record && !i_worktreeView(dataDir, itemId, { reverify: false })?.valid) return '工作区登记存在但目录已失效';
   if (!latest) return null;
-  if (latest.phase === 'reserved') return 'AI 测试在途';
+  if (latest.phase === 'reserved') {
+    // REQ-20261204-008：在途运行拦队列的前提是它测的仍是当前这次上报——人工在测试期间重新上报
+    //（上报时间变化）后，旧在途运行与当前上报不再匹配，条目回到「待测试」可再领（与看板 testState
+    // 的判定口径一致，见 f_testStateOf）；旧运行要真领到还由条目认领锁把守，旧的子代理仍可用
+    // atb test fail 收尾（done 回执会因上报时间变化被拦，见 f_finishDone）。
+    const st = i_readStatus(i_resolveItemDir(dataDir, itemId).dir);
+    if (st.agentCompletedAt && st.agentCompletedAt === latest.reportedAt) return 'AI 测试在途';
+    return null;
+  }
   if (latest.phase === 'failed' && String(latest.createdAt) >= startedAt) return '本轮已交失败回执（重新开始一轮后可再领）';
   if (latest.phase === 'done') {
     const st = i_readStatus(i_resolveItemDir(dataDir, itemId).dir);
