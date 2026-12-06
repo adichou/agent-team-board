@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261206-003 界面演示：复制调度提示词写入 undefined 却提示已复制</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1f2329; --muted: #646a73; --line: #dee0e3;
+    --primary: #3370ff; --primary-text: #ffffff; --danger: #d83931; --ok: #23934c;
+    --warn-bg: #fef1f1; --warn-text: #b42318; --ok-bg: #f0fff4; --toast-bg: #ffffff; --code-bg: #f2f3f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1d21; --card: #24282e; --text: #e6e8eb; --muted: #9aa1ab; --line: #3a3f47;
+      --primary: #4c84ff; --primary-text: #0b1020; --danger: #ff6b61; --ok: #4cc276;
+      --warn-bg: #3a2222; --warn-text: #ff9a92; --ok-bg: #1d2b22; --toast-bg: #2b3037; --code-bg: #1f2329;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header h1 { margin: 0 0 4px; font-size: 17px; }
+  header p { margin: 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0,1fr) 360px; gap: 16px; padding: 16px 20px; align-items: start; }
+  @media (max-width: 920px) { main { grid-template-columns: 1fr; } }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .btn { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  .btn:hover { border-color: var(--primary); }
+  .btn.primary { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 12px 0 10px; }
+  .tabs button { font: inherit; padding: 7px 14px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; }
+  .tabs button.active { color: var(--text); border-bottom-color: var(--primary); font-weight: 600; }
+  .status { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+  .chip.run { color: var(--ok); border-color: var(--ok); }
+  label.chk { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 12px; padding: 8px 10px; }
+  legend { font-size: 12px; color: var(--muted); padding: 0 6px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { font: inherit; padding: 5px 12px; border: none; background: var(--card); color: var(--muted); cursor: pointer; }
+  .seg button.on { background: var(--primary); color: var(--primary-text); }
+  pre { margin: 0; padding: 10px; background: var(--code-bg); border-radius: 6px; white-space: pre-wrap; word-break: break-all; font: 12px/1.5 ui-monospace, Menlo, monospace; max-height: 220px; overflow: auto; }
+  pre.bad { border: 1px solid var(--danger); background: var(--warn-bg); color: var(--warn-text); }
+  pre.good { border: 1px solid var(--ok); background: var(--ok-bg); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  #toastWrap { position: fixed; left: 0; right: 0; bottom: 28px; display: flex; justify-content: center; pointer-events: none; }
+  #toast { max-width: 760px; padding: 10px 16px; border-radius: 8px; background: var(--toast-bg); color: var(--text); box-shadow: 0 4px 18px rgba(0,0,0,.18); border: 1px solid var(--line); opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; }
+  #toast.show { opacity: 1; transform: none; }
+  #toast.err { border-color: var(--danger); background: var(--warn-bg); color: var(--warn-text); }
+  table.states { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.states th, table.states td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  table.states th { color: var(--muted); font-weight: 600; background: var(--code-bg); }
+  code { font-family: ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261206-003：AI 测试分区「复制调度提示词」把 <code>undefined</code> 写进剪贴板，却提示已复制</h1>
+  <p>这是简化演示，用于对照缺陷现象与修复后的预期。真实入口在任务页「AI 测试」分区；演示里的按钮与提示条行为和看板一致，剪贴板显示区代替真实系统剪贴板。</p>
+</header>
+<main>
+  <section class="card">
+    <h2>AI 测试分区（简化面板）</h2>
+    <div class="status">
+      <span class="chip" id="roundChip">未开轮（启动区）</span>
+      <button type="button" class="btn" id="btnRound">模拟「开始」开一轮</button>
+      <span class="muted small">「开始」不在本单范围内：它走的另一条取数通道，复制出来的本来就是正确提示词。</span>
+    </div>
+
+    <div id="startArea" class="row">
+      <button type="button" class="btn primary" id="btnStartCopy">复制调度提示词</button>
+      <button type="button" class="btn" id="btnDevCopy">AI 开发对照复制</button>
+      <span class="muted small">启动区按钮（对应 <code>#testCopyPrompt</code>）；「AI 开发对照复制」演示同页开发分区那条一直正确的路径。</span>
+    </div>
+
+    <div id="runArea" style="display:none">
+      <div class="row">
+        <button type="button" class="btn" id="btnRunCopy">复制调度提示词</button>
+        <span class="muted small">运行中概况页签按钮（对应 <code>#testCopyPrompt</code>）</span>
+      </div>
+      <div class="tabs">
+        <button type="button" class="active">概况</button>
+        <button type="button">队列</button>
+        <button type="button" id="tabPrompt">提示词</button>
+        <button type="button">记录</button>
+      </div>
+      <div id="promptPane" style="display:none">
+        <div class="row">
+          <span class="muted small">主调度提示词（在本项目的 Agent 会话粘贴发送，提示词通用）：</span>
+          <button type="button" class="btn" id="btnRecopy">重新复制</button>
+          <span class="muted small">对应 <code>#testRecopy</code></span>
+        </div>
+        <pre id="promptView"></pre>
+      </div>
+    </div>
+
+    <fieldset>
+      <legend>演示开关</legend>
+      <div class="row">
+        <span class="muted small">代码版本：</span>
+        <span class="seg" id="segFix">
+          <button type="button" data-v="before" class="on">修复前（现状）</button>
+          <button type="button" data-v="after">修复后（预期）</button>
+        </span>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="chk503"> 注入接口故障：提示词接口返回 503（服务暂不可用）</label>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="chkClip"> 注入剪贴板故障：浏览器拒绝写入（权限被拒）</label>
+      </div>
+    </fieldset>
+
+    <h3>两种状态对照</h3>
+    <table class="states">
+      <tr><th>状态</th><th>提示条</th><th>剪贴板</th></tr>
+      <tr><td>修复前 · 正常接口</td><td>「✓ 已复制调度提示词…」（错误地说成功）</td><td>文字 <code>undefined</code>（缺陷）</td></tr>
+      <tr><td>修复后 · 正常接口</td><td>「✓ 已复制调度提示词…」</td><td>完整调度提示词，与接口返回逐字相同</td></tr>
+      <tr><td>修复后 · 接口 503</td><td>「服务暂不可用…」失败原因，不说已复制</td><td>保持原内容不变</td></tr>
+      <tr><td>修复后 · 剪贴板被拒</td><td>「复制失败：请手动选中提示词文本复制」（现状不变）</td><td>保持原内容不变</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>剪贴板内容</h2>
+    <pre id="clipView">（还没复制过。先在这里预置一句原内容，用来分辨剪贴板有没有被改写）</pre>
+    <p class="muted small">判定：<span id="clipVerdict" class="muted">等待操作</span></p>
+    <h3>接口返回的调度提示词（演示数据）</h3>
+    <pre id="serverView"></pre>
+    <p class="muted small">演示里它代表 <code>GET /api/test/prompt</code> 返回的 <code>prompt</code> 字段。预期：点复制后剪贴板应与它逐字相同。</p>
+    <div class="row">
+      <button type="button" class="btn" id="btnResetClip">恢复预置原内容</button>
+    </div>
+  </section>
+</main>
+<div id="toastWrap"><div id="toast"></div></div>
+<script>
+(function () {
+  var PROMPT = [
+    '你是 agent-team-board 的 AI 测试主调度。当前项目：/mock/project（非 Git 仓库）。',
+    '请在本会话持续领取「待测试」条目并派发 QA 子代理：对照规格补缺、头脑风暴补路径分支，红灯就是找到的问题。',
+    '队列（按上报时间最旧优先）：BUG-20261205-004、REQ-20261205-011。',
+    '子代理只补用例、不改业务实现；全部领到队列取空后收口。'
+  ].join('\n');
+  var OLD = '点复制之前剪贴板里的原内容';
+  var fixed = false;          // false=修复前（现状），true=修复后（预期）
+  var running = false;
+  var clipboard = OLD;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var clipView = $('clipView'), verdict = $('clipVerdict'), promptView = $('promptView'), serverView = $('serverView');
+  var toastEl = $('toast'), toastTimer = null;
+
+  promptView.textContent = PROMPT;
+  serverView.textContent = PROMPT;
+
+  function toast(msg, isErr) {
+    toastEl.textContent = msg;
+    toastEl.className = isErr ? 'err' : '';
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 4200);
+  }
+
+  function renderClip() {
+    clipView.textContent = clipboard;
+    if (clipboard === OLD) {
+      clipView.className = '';
+      verdict.textContent = '仍是预置的原内容（未被改写）';
+      verdict.className = 'muted';
+    } else if (clipboard === 'undefined') {
+      clipView.className = 'bad';
+      verdict.textContent = '缺陷：剪贴板被写成文字 undefined';
+      verdict.className = '';
+    } else if (clipboard === PROMPT) {
+      clipView.className = 'good';
+      verdict.textContent = '正确：与接口返回的 prompt 逐字相同';
+      verdict.className = '';
+    } else {
+      clipView.className = '';
+      verdict.textContent = '内容与接口返回不一致';
+      verdict.className = '';
+    }
+  }
+
+  // 演示「接口」：正常返回提示词；勾选 503 时按看板错误口径抛出（服务端 error 文案）。
+  function fetchPrompt() {
+    if ($('chk503').checked) {
+      return Promise.reject(new Error('服务暂不可用（用例注入）'));
+    }
+    return Promise.resolve(PROMPT);
+  }
+
+  // 演示「写剪贴板」：勾选权限被拒时写入失败（与浏览器 navigator.clipboard.writeText 被拒一致）。
+  function writeClip(text) {
+    if ($('chkClip').checked) {
+      return Promise.reject(new Error('NotAllowedError'));
+    }
+    clipboard = String(text); // 浏览器对 undefined 参数正是这样转成 "undefined"
+    renderClip();
+    return Promise.resolve(true);
+  }
+
+  // 复制按钮的两种实现。
+  function copyTestPrompt(okMsg) {
+    if (fixed) {
+      // 修复后：走会抛错的通道，失败时如实提示，不动剪贴板。
+      fetchPrompt().then(function (prompt) {
+        return writeClip(prompt).then(function () {
+          toast('✓ ' + okMsg, false);
+        }, function () {
+          toast('复制失败：请手动选中提示词文本复制', true);
+        });
+      }, function (e) {
+        toast(e.message, true);
+      });
+    } else {
+      // 修复前（现状缺陷）：走原始响应信封却按拆包写法取 prompt，取到 undefined；
+      // 写入"undefined"成功后照样弹成功提示。接口 503 也不抛错，同样落到这里。
+      fetchPrompt().then(function () {
+        return { prompt: undefined }; // 模拟 res.prompt 取不到
+      }).then(function (res) {
+        writeClip(res.prompt).then(function () {
+          toast('✓ ' + okMsg, false);
+        }, function () {
+          toast('复制失败：请手动选中提示词文本复制', true);
+        });
+      });
+    }
+  }
+
+  // AI 开发对照：那条路径一直是正确实现。
+  function copyDevelopPrompt(okMsg) {
+    fetchPrompt().then(function (prompt) {
+      return writeClip(prompt).then(function () { toast('✓ ' + okMsg, false); },
+        function () { toast('复制失败：请手动选中提示词文本复制', true); });
+    }, function (e) { toast(e.message, true); });
+  }
+
+  $('btnStartCopy').addEventListener('click', function () { copyTestPrompt('已复制调度提示词；请在当前项目的 Agent 会话粘贴发送'); });
+  $('btnRunCopy').addEventListener('click', function () { copyTestPrompt('已复制调度提示词；请在当前项目的 Agent 会话粘贴发送'); });
+  $('btnRecopy').addEventListener('click', function () { copyTestPrompt('已复制提示词；请在当前项目的 Agent 会话粘贴发送'); });
+  $('btnDevCopy').addEventListener('click', function () { copyDevelopPrompt('已复制调度提示词（AI 开发对照）'); });
+  $('btnRound').addEventListener('click', function () {
+    running = true;
+    $('roundChip').textContent = '运行中（子代理派发）';
+    $('roundChip').classList.add('run');
+    $('btnRound').disabled = true;
+    $('startArea').style.display = 'none';
+    $('runArea').style.display = '';
+    copyDevelopPrompt('AI 测试任务已创建、提示词已复制，请在当前项目的 Agent 会话粘贴发送（对照：开始按钮走的是正确通道）');
+  });
+  $('tabPrompt').addEventListener('click', function () {
+    var pane = $('promptPane');
+    pane.style.display = pane.style.display === 'none' ? '' : 'none';
+  });
+  $('btnResetClip').addEventListener('click', function () { clipboard = OLD; renderClip(); toast('剪贴板已恢复为预置的原内容', false); });
+
+  Array.prototype.forEach.call($('segFix').querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () {
+      fixed = b.getAttribute('data-v') === 'after';
+      Array.prototype.forEach.call($('segFix').querySelectorAll('button'), function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      toast(fixed ? '已切到修复后：取提示词走会抛错的通道' : '已切到修复前：现状缺陷，res.prompt 取到 undefined', false);
+    });
+  });
+
+  renderClip();
+})();
+</script>
+</body>
+</html>
