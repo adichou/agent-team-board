@@ -59,8 +59,41 @@ ok 1 - SC-44 运行记录页签已打开时合回失败状态随账本刷新
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T07:00:22.334Z · /Users/adichou/Documents/src/agent-team-board · 55d3ce80c73a47ec8ab07b3007844650acf11d98 · `node --test --test-name-pattern ^(?:SC-15 全量测试失败原因逐个列出多个失败用例名|SC-16 失败用例超过 5 个时列前 5 个并以等 N 个收尾|SC-17 无可解析失败清单时回退 npm 错误摘要|SC-08 main 全量测试失败后不推送)$ scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-08 main 全量测试失败后不推送
+ok 2 - SC-15 全量测试失败原因逐个列出多个失败用例名
+ok 3 - SC-16 失败用例超过 5 个时列前 5 个并以等 N 个收尾
+ok 4 - SC-17 无可解析失败清单时回退 npm 错误摘要
+````
+
+- 2026-12-06T07:00:24.827Z · /Users/adichou/Documents/src/agent-team-board · 55d3ce80c73a47ec8ab07b3007844650acf11d98 · `node --test --test-name-pattern ^(?:SC-18 失败用例恰好 5 个时逐个列全不加收尾|SC-19 失败用例名含标记文本时按纯文本显示|SC-20 失败用例名超长时截断并省略|SC-21 失败用例名在标准输出时也能列出|SC-22 失败清单有用例但名字为空时回退错误摘要|SC-23 测试失败后重试通过则发布完成)$ scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-18 失败用例恰好 5 个时逐个列全不加收尾
+ok 2 - SC-19 失败用例名含标记文本时按纯文本显示
+ok 3 - SC-20 失败用例名超长时截断并省略
+ok 4 - SC-21 失败用例名在标准输出时也能列出
+ok 5 - SC-22 失败清单有用例但名字为空时回退错误摘要
+ok 6 - SC-23 测试失败后重试通过则发布完成
+````
+
+- 2026-12-06T07:00:28.399Z · /Users/adichou/Documents/src/agent-team-board · 55d3ce80c73a47ec8ab07b3007844650acf11d98 · `node --test --test-name-pattern ^(?:SC-43 合回失败挂起时运行记录如实显示合回失败|SC-40 运行记录显示工作区路径与状态|SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回)$ scripts/tests/ui/tasks/worktree-records-req-20261125-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-40 运行记录显示工作区路径与状态
+ok 2 - SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回
+ok 3 - SC-43 合回失败挂起时运行记录如实显示合回失败
+````
+
+- 2026-12-06T07:00:38.521Z · /Users/adichou/Documents/src/agent-team-board · 55d3ce80c73a47ec8ab07b3007844650acf11d98 · `node --test --test-name-pattern ^(?:SC-44 运行记录页签已打开时合回失败状态随账本刷新)$ scripts/tests/ui/tasks/worktree-records-refresh-bug-20261203-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-44 运行记录页签已打开时合回失败状态随账本刷新
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261203-010/1796540324638-71e0ab49`。
