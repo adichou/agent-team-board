@@ -32,8 +32,14 @@ ok 2 - SC-02 定时任务拉取失败与恢复均不清草稿
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T00:11:59.380Z · /Users/adichou/Documents/src/agent-team-board · 64d8e23edb979dd2559e21d0c7aff6be3ba3af56 · `node --test --test-name-pattern ^(?:SC-01 打开派发面板后首轮轮询不清未保存草稿|SC-02 定时任务拉取失败与恢复均不清草稿)$ scripts/tests/ui/tasks/dispatch-draft-poll-rebuild-bug-20261205-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 打开派发面板后首轮轮询不清未保存草稿
+ok 2 - SC-02 定时任务拉取失败与恢复均不清草稿
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261205-002/1796515851435-36f1fa2b`。
