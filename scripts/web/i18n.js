@@ -3107,15 +3107,19 @@ function f_fill(tpl, groups) {
   });
 }
 
+// en 方向翻译（zh→en），不随当前语言切换：静态词典命中优先，其次动态模板。
+// f_t 的 en 分支与 zh 还原时的原文对应校验（zhOriginals）共用这一份口径。
+function f_tEn(s) {
+  if (Object.prototype.hasOwnProperty.call(EN, s)) return EN[s];
+  for (const { re, tpl } of DYNAMIC_COMPILED) {
+    if (re.test(s)) return s.replace(re, (...args) => f_fill(tpl, args.slice(1, args.length - 2)));
+  }
+  return s;
+}
+
 function f_t(s) {
   if (typeof s !== 'string') return s;
-  if (lang === 'en') {
-    if (Object.prototype.hasOwnProperty.call(EN, s)) return EN[s];
-    for (const { re, tpl } of DYNAMIC_COMPILED) {
-      if (re.test(s)) return s.replace(re, (...args) => f_fill(tpl, args.slice(1, args.length - 2)));
-    }
-    return s;
-  }
+  if (lang === 'en') return f_tEn(s);
   // zh：已是中文的文本不命中英文模式、原样返回；已译成英文的文本译回中文（往返）
   if (Object.prototype.hasOwnProperty.call(ZH_EXACT, s)) return ZH_EXACT[s];
   for (const { re, tpl } of ZH_PATTERNS) {
@@ -3123,6 +3127,13 @@ function f_t(s) {
   }
   return s;
 }
+
+// BUG-20261205-004：zh→en 改写文本节点时记录的原文。EN 词典存在同值多键（如「待接受」
+// 与「等待中」都译为 Pending，共 11 组），反向词典 ZH_EXACT 单值映射分不清语境——切回
+// 中文按词典反查会把筛选档「待接受」还原成批量任务语境的「等待中」。原文记在 WeakMap
+//（键为文本节点，不污染 DOM，节点随重渲染废弃自动回收），还原时优先取回原文，
+// 词典反查只作无记录或记录过期时的兜底。
+const zhOriginals = new WeakMap();
 
 // 翻译一棵子树：文本节点全文命中才替换（保留前后空白）；四个属性同口径；
 // 跳过 SCRIPT/STYLE/CODE/PRE 与 data-i18n-skip 子树。只用 childNodes 递归，
@@ -3150,14 +3161,31 @@ function f_translateTree(root, skip) {
     if (!raw.trim()) return;
     const m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
     if (!m) return;
+    if (lang !== 'en') {
+      // zh 还原优先走翻译时记录的原文：记录仍能译出当前文本（对应关系未变）才采信，
+      // 记录过期（节点文本被动态改写）则落回词典反查（BUG-20261205-004）。
+      const zh = zhOriginals.get(root);
+      if (typeof zh === 'string' && zh !== m[2] && f_tEn(zh) === m[2]) {
+        root.nodeValue = m[1] + zh + m[3];
+        zhOriginals.delete(root);
+        return;
+      }
+    }
     let out = f_t(m[2]);
     if (out === m[2] && m[3]) {
       // BUG-20260912-001：词典值尾随空白（如 'Current branch: '）会被此处剥离的
       // 外侧空白吞掉，反向（en→zh）查不中；把空白贴回键里重试一次（往返不留英文残段）。
       const out2 = f_t(m[2] + m[3]);
-      if (out2 !== m[2] + m[3]) { root.nodeValue = m[1] + out2; return; }
+      if (out2 !== m[2] + m[3]) {
+        if (lang === 'en') zhOriginals.set(root, m[2] + m[3]);
+        root.nodeValue = m[1] + out2;
+        return;
+      }
     }
-    if (out !== m[2]) root.nodeValue = m[1] + out + m[3];
+    if (out !== m[2]) {
+      if (lang === 'en') zhOriginals.set(root, m[2]); // en 改写成功才记录原文，未命中的数据文本不留记录
+      root.nodeValue = m[1] + out + m[3];
+    }
   }
 }
 
