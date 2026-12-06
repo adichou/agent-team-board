@@ -37,8 +37,19 @@ ok 7 - SC-07 反馈界面文案中英同步
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T17:42:52.941Z · /Users/adichou/Documents/src/agent-team-board · 8e7677f185edb68e9826e608e9f6b9737ca745f5 · `node --test --test-name-pattern ^(?:SC-01 默认模式非 ATB 项目看板显示反馈入口并可打开面板|SC-02 ATB 项目自身看板不显示反馈入口且随切换显隐|SC-03 需求反馈创建到 agent-team-board 项目|SC-04 Bug 反馈自动附带可定位日志|SC-05 反馈目标不可识别时明确拒绝且不落单|SC-06 反馈表单标题必填校验|SC-07 反馈界面文案中英同步)$ scripts/tests/ui/requirements/feedback-channel-req-20261126-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 默认模式非 ATB 项目看板显示反馈入口并可打开面板
+ok 2 - SC-02 ATB 项目自身看板不显示反馈入口且随切换显隐
+ok 3 - SC-03 需求反馈创建到 agent-team-board 项目
+ok 4 - SC-04 Bug 反馈自动附带可定位日志
+ok 5 - SC-05 反馈目标不可识别时明确拒绝且不落单
+ok 6 - SC-06 反馈表单标题必填校验
+ok 7 - SC-07 反馈界面文案中英同步
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261126-002/1796578883938-3a055010`。
