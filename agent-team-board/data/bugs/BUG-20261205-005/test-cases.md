@@ -1,10 +1,15 @@
 ## 用例统计
 
-本轮登记 1 个红灯回归用例，归入 EXPECT-02；EXPECT-01 不新增用例。真实行为用例 1 条；无占位用例；未覆盖范围：块标量 `|`（带换行保留）与 `|+` 变体未单独造输入，验收样本按现行 node --test 真实输出的 `|-` 形态锁定。
+分析轮登记 1 个回归用例（SC-01），归入 EXPECT-02；EXPECT-01 不新增用例。AI 测试轮（QA-dispatch-33）对照 EXPECT-02 并对 SC-01 做路径分支头脑风暴后，在本条目专属文件 scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs 新增 4 条用例（SC-02～SC-05），只增不改。当前合计真实行为用例 5 条：绿灯 4 条、红灯 1 条（SC-05，块内首行比后续行多缩进时后续行被切掉行首字符或整行丢失）。未覆盖范围：折叠式块标量 `>` / `>-`（现行 node --test 不输出这种写法，README 只点名 `|-`、`message: |-`，是否纳入规格待人工确认，已交回执问题，不写成用例）；发布前 main 全量测试共用同一解析，但提 Bug 入口不同，本单未补其块标量用例。
 
 | 用例编号与名称 | 实际文件/方法 | 对应预期行为 | 受影响输入、预期或副作用 | 修订动作及原因 | 本轮执行命令 |
 | --- | --- | --- | --- | --- | --- |
 | SC-BUG-20261205-005-01 失败记录保留原始断言信息 | scripts/tests/ui/tasks/cron-failure-message-bug-20261205-005.test.mjs · test_SC_BUG_20261205_005_01_失败记录保留原始断言信息 | EXPECT-02 | 新版 node --test `error: |-` 多行块标量：失败明细 message 与自动 Bug 正文「错误信息」必须含断言正文，当前实现只捕到 `|-` 占位符 | 新增——本单独立缺陷（登记记录丢断言信息），BUG-20261205-004 用例只覆盖界面文案，不覆盖登记记录；复检轮修订——第 147 行 `assert.notMatch` 改为 `assert.doesNotMatch`（Node assert 无 notMatch，API 名笔误致用例自崩，断言语义不变） | `node --test scripts/tests/ui/tasks/cron-failure-message-bug-20261205-005.test.mjs` |
+
+| SC-BUG-20261205-005-02 块标量变体与 message 键都保留正文 | scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs · test_SC_BUG_20261205_005_02_块标量变体与message键都保留正文 | EXPECT-02 第 1、2 条 | `message: |`、`error: |+`、`error: |-` 三种写法各一条失败，块后分别是 `...`、尾随空行后接 `code:`、直接接汇总行；三条 message 都保留正文（中间空行保留、尾随空行不进正文），Bug 正文三条错误信息各带正文 | AI 测试新增——设计点名的 `|`、`|+` 变体与 `message:` 键此前无任何用例 | `node --test scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs` |
+| SC-BUG-20261205-005-03 长块标量正文不因扫描窗口被截断 | scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs · test_SC_BUG_20261205_005_03_长块标量正文不因扫描窗口被截断 | EXPECT-02 第 1、2 条 | `error: |-` 块正文 60 行；message 保留全部 60 行到 `diff line 60`，Bug 正文错误信息带最后一行 | AI 测试新增——边界值：解析对失败块只逐行查看固定 40 行，需确认块收集不受该窗口影响 | `node --test scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs` |
+| SC-BUG-20261205-005-04 空块体不留下标记也不编造内容 | scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs · test_SC_BUG_20261205_005_04_空块体不留下标记也不编造内容 | EXPECT-02 第 3 条护栏 | `error: |-` 后没有任何缩进内容行；message 为空串而非 `|-`，Bug 照常登记用例名且不出现 `|-` | AI 测试新增——空值分支：块体为空时不编造内容 | `node --test scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs` |
+| SC-BUG-20261205-005-05 块内首行多缩进时后续行不丢失 | scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs · test_SC_BUG_20261205_005_05_块内首行多缩进时后续行不丢失 | EXPECT-02 第 1、2 条 | 块内首行缩进 6 格、次行缩进 4 格；message 两行都完整保留（首行额外缩进原样保留，次行不被切掉行首字符），Bug 正文同 | AI 测试新增——外部文本任意性分支；当前红灯：次行被按首行缩进切片，变成 `EVEN 次行`（行首字符被切掉） | `node --test scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs` |
 
 - EXPECT-01（界面缺陷）：与 BUG-20261205-004 已登记的 SC-SITE-I18N-01（scripts/tests/ui/site/site-i18n.test.mjs · test_SC_SITE_I18N_01_顶栏切换往返）同范围。人工已确认本单作为 004 的补充证据处理，为避免重复登记同范围用例，本单不再登记；验收走 004 的用例。
 - 护栏（不登记）：单行 `error: '…'` 形态与 `location:` 字段解析由既有用例守护（scripts/tests/ui/tasks/cron-failure-attribution-bug-20261201-008.test.mjs 的 SC-B8-10），本轮要求其保持通过；失败块无错误信息字段时不编造内容的行为同由该文件装配形态覆盖。
@@ -25,4 +30,36 @@
 
 ```code-ref-js
 {"path": "scripts/tests/ui/tasks/cron-failure-message-bug-20261205-005.test.mjs", "method": "test_SC_BUG_20261205_005_01_失败记录保留原始断言信息"}
+```
+
+##### SC-BUG-20261205-005-02 块标量变体与 message 键都保留正文
+
+对应预期行为：EXPECT-02 第 1、2 条。前置数据与装配：无种子条目；npm 替身退出码 1，TAP 含三条失败（分属三个测试文件），分别写成 `message: |`（块后直接是 `...`）、`error: |+`（正文中间有空行、块末尾有空行后接 `code:`）、`error: |-`（块后直接是汇总行）；重跑替身两轮返回同一形态。操作：创建定时任务，时钟推进到期触发。明确预期：三条失败都登记且 message 分别为「A 第一行 / A 第二行」「B 第一行 / 空行 / B 第三行」「C 第一行 / C 第二行」；三个文件各重跑两轮（共 6 次）；自动提 1 条 Bug，正文三条「错误信息」各带正文，不出现只剩块标记的错误信息。本轮执行：绿。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs", "method": "test_SC_BUG_20261205_005_02_块标量变体与message键都保留正文"}
+```
+
+##### SC-BUG-20261205-005-03 长块标量正文不因扫描窗口被截断
+
+对应预期行为：EXPECT-02 第 1、2 条。输入：`error: |-` 块正文 60 行（`diff line 01`～`diff line 60`），其余同 SC-01 装配。明确预期：message 恰好 60 行、含最后一行 `diff line 60`，Bug 正文错误信息带最后一行——解析对失败块只逐行查看 40 行，长断言的差异结论常在块尾，不得被窗口截断。本轮执行：绿。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs", "method": "test_SC_BUG_20261205_005_03_长块标量正文不因扫描窗口被截断"}
+```
+
+##### SC-BUG-20261205-005-04 空块体不留下标记也不编造内容
+
+对应预期行为：EXPECT-02 第 3 条护栏。输入：`error: |-` 的下一行直接是 `code:` 字段（块体为空）。明确预期：message 为空字符串而不是标记 `|-`（不编造内容）；自动 Bug 照常登记该用例名，正文不出现 `|-`。本轮执行：绿。附观察：此时 Bug 正文「错误信息：」后为空，而发布前 main 全量测试同位置写「（未提供）」，两种入口文案不一致，已在回执问题里如实报告。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs", "method": "test_SC_BUG_20261205_005_04_空块体不留下标记也不编造内容"}
+```
+
+##### SC-BUG-20261205-005-05 块内首行多缩进时后续行不丢失
+
+对应预期行为：EXPECT-02 第 1、2 条。输入：块内首行缩进 6 格（`      UNEVEN 首行`）、次行缩进 4 格（`    UNEVEN 次行`）——错误文本首行自带前导空格时 node --test 就按这种形态原样输出。明确预期：message 两行都完整（首行额外缩进原样保留；次行不得因缩进少于首行而被切掉行首字符或整行丢失），Bug 正文错误信息同。本轮执行：红灯——实际 message 为 `UNEVEN 首行\nEVEN 次行`，次行行首的 `U` 被切掉：块收集按首个非空行的缩进切片，后续缩进更少的行会被多切；缩进再少 2 格时整行变空并被当尾随空行丢弃。需人工确认是否在本单修复范围内。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/cron-failure-message-variants-bug-20261205-005.test.mjs", "method": "test_SC_BUG_20261205_005_05_块内首行多缩进时后续行不丢失"}
 ```
