@@ -23,6 +23,14 @@
   - SC-03：拦截反馈把 dev 带入改动的「核对退货」连同本单改动的「核对库存」一并列为被修改用例（与 run-20261205-765 实测事故一致）；恢复本单改动后重报仍因退货用例被拦。
 - 未覆盖范围：干净周期重新留存、「复用」分支校正现状、无对照版本放行与对照基准损坏拦截等护栏口径不登记用例（README「不可改变的既有行为」，既有用例已覆盖或属本单不变行为）；重建时工作分支残留提交被硬重置的 SPEC-12 既有口径不在本单范围。
 
+- QA 补路径分支（2026-12-06，AI 测试第二轮，只增不改）：新增 5 条，编号 SC-04 至 SC-08，全部在 `scripts/tests/bin/agent/baseline-rebuild-paths-bug-20261205-001.test.mjs`，修复后实现下真实执行 5 绿 0 红；lint 0 错误 0 警告。补后总数 8 条（EXPECT-01 共 5 条：SC-01、SC-02、SC-04、SC-07、SC-08；EXPECT-02 共 3 条：SC-03、SC-05、SC-06；其中 SC-05 同时对应两项预期，按一条计）。执行命令：`node --test scripts/tests/bin/agent/baseline-rebuild-paths-bug-20261205-001.test.mjs`。
+  - `testRebuildClaimWithResidualBranchCorrectsBaseline`（SC-04）
+  - `testRebuildClaimMixedDevChangesAndOwnChange`（SC-05）
+  - `testRebuildClaimOwnChangeOnDevChangedFileIsCaught`（SC-06）
+  - `testRebuildClaimAcrossRepeatedCyclesKeepsCorrecting`（SC-07）
+  - `testRebuildClaimThenReclaimKeepsCorrectedBaseline`（SC-08）
+  - 未覆盖分支（如实说明）：重建分支同步后读取工作区 HEAD 失败时不交出校正信息、沿用旧清单（`i_ensureWorktreeForClaim` 新建/重建路径里 `head.status !== 0` 一支）——需要让单条 `git rev-parse HEAD` 失败而其余 Git 命令正常，litenvi Git 装配没有按参数定向注入的通用能力，未写成用例。
+
 ## 具体用例
 
 ### EXPECT-01 重建认领后，dev 带入的他单用例改动不算本单改动（正常流程）
@@ -71,3 +79,71 @@
 ```code-ref-js
 {"path":"scripts/tests/bin/agent/baseline-rebuild-bug-20261205-001.test.mjs","method":"testRebuildRefreshDoesNotShieldOwnCaseChange"}
 ```
+
+#### QA 补路径分支（2026-12-06，AI 测试第二轮）
+
+##### SC-04 工作分支残留提交时重建认领，基线仍按 dev 校正
+
+- 对应预期行为：EXPECT-01（重建认领的「工作分支仍在、目录缺失」子路径：残留分支先硬重置到 dev 再校正）。
+- 前置数据：第一轮认领 → 上报收口 → 退回已计划；别的条目在 dev 修改库存文件；模拟「清理时工作分支没删掉」——工作分支 `atb/<ID>` 指向 dev 并多一笔改退货文件的提交，工作区目录不存在。
+- 真实入口操作：`atb claim`（目录缺失走重建，分支已存在走硬重置）→ `atb report`，本单未改动任何用例。
+- 明确预期：认领后工作分支指向 dev 最新提交，工作区两份文件都是 dev 版本（残留提交的改动被丢弃）；基线清单库存条目为 dev 版本哈希，退货条目保持原对照；上报退出码 0、不出现「用例保护检查未通过」、不点名两个用例；条目标记待测试；dev 两份文件各保持应有版本。
+- 独立观测：`git rev-parse` 工作分支与 dev；落盘基线清单条目对象哈希；上报命令退出码与完整输出；状态文件 `agentCompletedAt`；`git show dev:<文件>` 原文。
+- 实际文件/方法：
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/baseline-rebuild-paths-bug-20261205-001.test.mjs","method":"testRebuildClaimWithResidualBranchCorrectsBaseline"}
+```
+
+##### SC-05 dev 改动、dev 删除与本单改动并存时校正各归其位
+
+- 对应预期行为：EXPECT-02（异常流程；同时覆盖 EXPECT-01 的「改成 / 移出」两种校正与本单改动并存）。
+- 前置数据：第一轮收口并清理；别的条目在 dev 修改库存文件、同时删除未登记的第三仓文件；重建认领后，本单在工作区改退货已确认用例（不提交、不恢复）。
+- 真实入口操作：`atb report`（第一次，被拦）→ 恢复退货文件为认领时版本 → `atb report`（第二次，成功）。
+- 明确预期：认领后库存条目为 dev 版本哈希、第三仓条目已移出、退货条目保持原对照；第一次上报退出码非 0，反馈只点名退货文件与「核对退货」，不出现库存、第三仓文件或其用例名；被拦时状态文件字节不变、退货文件的本单改动不被改写；恢复后上报退出码 0 并标记待测试；dev 保持库存新版本与第三仓删除状态。
+- 独立观测：落盘基线清单条目；两次上报退出码与完整输出；状态文件前后快照；工作区退货文件原文；`git show dev:<文件>`。
+- 实际文件/方法：
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/baseline-rebuild-paths-bug-20261205-001.test.mjs","method":"testRebuildClaimMixedDevChangesAndOwnChange"}
+```
+
+##### SC-06 本单改动 dev 已改过的同一文件仍被拦，恢复到 dev 版本可上报
+
+- 对应预期行为：EXPECT-02（校正只豁免目标分支带入的部分，同一文件上本单自己的改动不被洗白）。
+- 前置数据：第一轮收口并清理；别的条目在 dev 修改库存文件；重建认领后，本单在同一库存文件上再改成另一版本（不提交、不恢复）。
+- 真实入口操作：`atb report`（第一次，被拦）→ 把库存文件恢复为 dev 版本 → `atb report`（第二次，成功）。
+- 明确预期：第一次上报退出码非 0，反馈点名库存文件与「核对库存」；被拦时 dev 仍为别的条目合入的版本；恢复为 dev 版本（校正后的认领时版本，而不是第一轮旧版本）后上报退出码 0、不出现「用例保护检查未通过」；条目标记待测试；dev 仍为别的条目的版本。
+- 独立观测：落盘基线清单库存条目对象哈希；两次上报退出码与完整输出；状态文件 `agentCompletedAt`；`git show dev:<库存文件>` 原文。
+- 实际文件/方法：
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/baseline-rebuild-paths-bug-20261205-001.test.mjs","method":"testRebuildClaimOwnChangeOnDevChangedFileIsCaught"}
+```
+
+##### SC-07 连续多轮重建认领每轮都按当时 dev 校正
+
+- 对应预期行为：EXPECT-01（重复操作：同一缺陷路径连续走两轮，每轮都按当时的 dev 校正）。
+- 前置数据：第一轮收口并清理；别的条目在 dev 修改库存文件 → 重建认领 → 上报收口 → 再退回已计划；别的条目再把库存文件改成第三版，并新增一份测试文件。
+- 真实入口操作：第二次 `atb claim`（再次重建工作区）→ `atb report`。
+- 明确预期：第一轮重建后库存条目为 dev 第二版哈希、上报成功；第二轮重建后清单仍是重排周期、依据的分析运行不变，库存条目换成 dev 第三版哈希，dev 新增的测试文件不补拍进沿用的清单；第二次上报退出码 0、不点名库存用例；条目标记待测试；dev 保持第三版与新增文件。
+- 独立观测：两轮落盘基线清单的 `state`、`refineRunId` 与条目对象哈希；两次上报退出码与完整输出；状态文件 `agentCompletedAt`；`git show dev:<文件>` 原文。
+- 实际文件/方法：
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/baseline-rebuild-paths-bug-20261205-001.test.mjs","method":"testRebuildClaimAcrossRepeatedCyclesKeepsCorrecting"}
+```
+
+##### SC-08 重建认领后重复认领不改写已校正的清单
+
+- 对应预期行为：EXPECT-01（重复操作：重建认领后同周期再认领一次，清单仍是校正后的版本）。
+- 前置数据：第一轮收口并清理；别的条目在 dev 修改库存文件；重建认领（清单已校正为 dev 版本）。
+- 真实入口操作：再执行一次 `atb claim`（同周期重复认领）→ `atb report`。
+- 明确预期：重复认领退出码 0、沿用同一工作区；清单文件字节与重复认领前完全一致（不被改写回第一轮旧版本）；上报退出码 0、不出现「用例保护检查未通过」、不点名「核对库存」；条目标记待测试；dev 保持别的条目的版本。
+- 独立观测：清单文件前后字节比对；重复认领与上报的退出码与完整输出；`atb show` 的工作区路径；状态文件 `agentCompletedAt`；`git show dev:<库存文件>` 原文。
+- 实际文件/方法：
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/baseline-rebuild-paths-bug-20261205-001.test.mjs","method":"testRebuildClaimThenReclaimKeepsCorrectedBaseline"}
+```
+
