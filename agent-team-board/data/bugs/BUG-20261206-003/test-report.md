@@ -33,8 +33,15 @@ ok 3 - SC-03 测试分区取不到提示词时如实提示失败不说已复制
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T11:43:19.951Z · /Users/adichou/Documents/src/agent-team-board · 1217c9770a8887bba04be6c14bf50f48bd8cfada · `node --test --test-name-pattern ^(?:SC-01 测试分区点复制调度提示词后剪贴板是完整提示词|SC-02 测试分区点重新复制后剪贴板是完整提示词|SC-03 测试分区取不到提示词时如实提示失败不说已复制)$ scripts/tests/ui/tasks/copy-test-prompt-bug-20261206-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 测试分区点复制调度提示词后剪贴板是完整提示词
+ok 2 - SC-02 测试分区点重新复制后剪贴板是完整提示词
+ok 3 - SC-03 测试分区取不到提示词时如实提示失败不说已复制
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261206-003/1796557313429-91d97a8c`。
