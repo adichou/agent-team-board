@@ -37,6 +37,10 @@ const f_pauseRefine = (components, payload) => f_post(components, '/api/refine/p
 const f_abortRefine = (components) => f_post(components, '/api/refine/abort');
 const f_retryRefine = (components, payload) => f_post(components, '/api/refine/retry', payload);
 
+// BUG-20261206-002：启动被拒的服务端原因前缀——「同一轮还没结束」（在途运行未收尾，或本轮已开始、
+// 等待调度会话领取）。只有这种拒绝才在提示后拷贝本轮提示词。
+const f_BUSY_ROUND_PREFIX = '已有进行中的任务：同一时间只有一轮执行';
+
 // ---------- AI 测试 loop（REQ-20260908-024）：数据薄壳 ----------
 
 const f_fetchTestCurrent = (components) => f_call(components, '/api/test/current');
@@ -594,6 +598,35 @@ function f_createTaskInteractionActions(components) {
     }
   }
 
+  // BUG-20261206-002：启动被拒的原因是不是「同一轮还没结束」。按服务端原因的开头识别——
+  // 队列已空等其他原因不走拷贝，保持只提示原因的现状。
+  // 私有：启动被拒后取本轮调度提示词——与「复制调度提示词」按钮同一接口（不新建任务）。
+  // 都走会抛错的 i_fetchApi：非 2xx 抛出，交由「提示词获取失败」分支承接。
+  const f_rejectedDevelopPrompt = () => f_fetchDevelopPrompt(components);
+  const f_rejectedTestPrompt = () => i_fetchApi('/api/test/prompt', {}, state.project);
+
+  function f_isBusyRoundRejection(e) {
+    return typeof e?.message === 'string' && e.message.startsWith(f_BUSY_ROUND_PREFIX);
+  }
+
+  // 私有：启动被拒且原因是「同一轮还没结束」时的反馈——保留被拒绝原因，并顺手把本轮的调度提示词
+  // 拷贝到剪贴板（与「复制调度提示词」按钮同一接口），省得用户再去点一次。
+  // 拷不出来时如实说明是「复制失败」还是「提示词获取失败」，并指引手动复制的位置；不说成已复制。
+  // fetchPrompt：取本轮提示词；where：手动复制指引里的位置说明。返回给提示条的文字。
+  async function f_busyRoundFeedback(e, fetchPrompt, where) {
+    if (!f_isBusyRoundRejection(e)) return e.message; // 其他原因被拒：只提示原因，不取提示词、不动剪贴板
+    let outcome;
+    try {
+      const res = await fetchPrompt();
+      outcome = await copyDispatchText(res.prompt)
+        ? '，已复制本轮提示词：请在当前项目的 Agent 会话粘贴发送，继续本轮'
+        : `；复制失败，请${where}「复制调度提示词」手动复制`;
+    } catch {
+      outcome = `；提示词获取失败，请${where}「复制调度提示词」手动复制`;
+    }
+    return `${e.message}${outcome}`;
+  }
+
   async function createBatchAndCopy(opts = {}) {
     // REQ-20260908-019：上限设置已移除，创建请求只带范围
     // REQ-20260909-011：去 Agent 化——不再提交执行 Agent（提示词单一通用版，可在任意一种
@@ -627,7 +660,9 @@ function f_createTaskInteractionActions(components) {
       }
       if (!fromLane) { state.batchSig = ''; await refreshBatch(); }
     } catch (e) {
-      toast(e.message, true);
+      // BUG-20261206-002：同一轮还没结束被拒时，提示后直接拷贝本轮提示词（失败指引指向任务页 AI 开发面板）
+      const where = fromLane ? '到「任务」页 AI 开发面板点' : '点';
+      toast(await f_busyRoundFeedback(e, f_rejectedDevelopPrompt, where), true);
     }
   }
 
@@ -751,7 +786,8 @@ function f_createTaskInteractionActions(components) {
   }
 
   // REQ-20260908-024：AI 测试开一轮 = 开一轮 + 复制调度提示词（复制归 View）。队列已空 / 本轮仍在进行时
-  // 服务端 400 明确提示，面板保持原状（不开新一轮、不复制）。
+  // 服务端 400 明确提示，面板保持原状（不开新一轮）。队列已空只提示原因；本轮仍在进行时
+  // 提示后直接拷贝本轮提示词（BUG-20261206-002）。
   async function createTestAndCopy() {
     try {
       const res = await window.ATBActions.tasks.createTestFlow({ state });
@@ -764,13 +800,14 @@ function f_createTaskInteractionActions(components) {
       state.test.sig = '';
       await refreshTest();
     } catch (e) {
-      toast(e.message, true);
+      // BUG-20261206-002：同一轮还没结束被拒时，提示后直接拷贝本轮提示词
+      toast(await f_busyRoundFeedback(e, f_rejectedTestPrompt, '点'), true);
     }
   }
 
   // REQ-20260908-024 规格 8 第 4 条：按条目发起 AI 测试 = 为指定条目开指定轮 + 复制带该条目编号的调度
   // 提示词（复制归 View）。同一时间仍只有一轮执行、该条目此刻不可领时，服务端 400 带编号与原因明确提示，
-  // 面板保持原状（不开轮、不复制）。
+  // 面板保持原状（不开轮）。其中「同一轮还没结束」被拒时提示后直接拷贝本轮提示词（BUG-20261206-002）。
   async function createTestForItemAndCopy(itemId) {
     try {
       const res = await window.ATBActions.tasks.createTestFlow({ state }, itemId);
@@ -783,7 +820,8 @@ function f_createTaskInteractionActions(components) {
       state.test.sig = '';
       await refreshTest();
     } catch (e) {
-      toast(e.message, true);
+      // BUG-20261206-002：同一轮还没结束被拒时，拷贝的是本轮通用提示词（指定条目的轮没有开出来）
+      toast(await f_busyRoundFeedback(e, f_rejectedTestPrompt, '点'), true);
     }
   }
 

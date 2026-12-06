@@ -56,6 +56,8 @@ const EN = {
   "确认后停止派发后续项：不再领取下一项，本轮全部处理记录保留；在途测试不受影响（子代理仍可交回执，新用例照常核验、合回）。在途子代理需在对应 Agent 会话人工停止。之后可以再点「开始」开新一轮。": "After confirming, no further items are dispatched: the next item is no longer claimed and all records of this round are kept; the in-flight test is unaffected (the subagent can still submit its receipt, and its new cases are verified and merged as usual). Stop in-flight subagents manually in their own Agent sessions. You can click \"Start\" again afterwards to begin a new round.",
   "当前没有待测试条目：条目开发上报（atb report）后进入待测试队列": "No items awaiting test: items enter the queue once their development is reported (atb report)",
   "当前没有待测试条目：有条目的新用例已核验通过、合回等待定时测试结束后自动补做": "No items awaiting test: some items have verified new cases whose merge is waiting for the scheduled test run to end",
+  // BUG-20261206-002：AI 开发被拒的裸原因（不带括号说明）；追加的拷贝结果句见 EN_DYNAMIC
+  "已有进行中的任务：同一时间只有一轮执行": "Already running: only one round runs at a time",
   "已有进行中的任务：同一时间只有一轮执行（在途运行未收尾：等待子代理交回执；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）": "Already running: only one round runs at a time (the in-flight run has not closed out: wait for the subagent's receipt; to continue this round in a new session click \"Copy dispatch prompt\"; to start over, click \"End this round\" first)",
   "已有进行中的任务：同一时间只有一轮执行（本轮已开始、等待调度会话领取；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）": "Already running: only one round runs at a time (the round has started and is waiting for the dispatcher session to claim; to continue it in a new session click \"Copy dispatch prompt\"; to start over, click \"End this round\" first)",
   // REQ-20260908-024 规格 8 第 4 条：按条目发起（队列行入口按钮 / 悬停说明 / 复制失败提示）
@@ -2784,6 +2786,13 @@ const EN_DYNAMIC = {
   '未完成 ◇': '$1 unfinished',
   '未新建完善任务：已有未结束的完善任务（幂等返回）◇': 'No new refine task: an unfinished one already exists (idempotent return)$1',
   '未新建任务：当前任务尚未结束◇': 'No new task: the current task has not finished$1',
+  // BUG-20261206-002：一轮未结束被拒后追加的拷贝结果（◇ = 服务端被拒绝原因）。成功说已复制；
+  // 失败如实区分「复制失败」/「提示词获取失败」并指引手动复制的位置。
+  '◇，已复制本轮提示词：请在当前项目的 Agent 会话粘贴发送，继续本轮': '$1, and this round\'s prompt has been copied: paste it into an Agent session of this project to continue this round',
+  '◇；复制失败，请到「任务」页 AI 开发面板点「复制调度提示词」手动复制': '$1; copy failed, please go to the AI development panel on the Tasks page and click "Copy dispatch prompt" to copy manually',
+  '◇；提示词获取失败，请到「任务」页 AI 开发面板点「复制调度提示词」手动复制': '$1; failed to get the prompt, please go to the AI development panel on the Tasks page and click "Copy dispatch prompt" to copy manually',
+  '◇；复制失败，请点「复制调度提示词」手动复制': '$1; copy failed, please click "Copy dispatch prompt" to copy manually',
+  '◇；提示词获取失败，请点「复制调度提示词」手动复制': '$1; failed to get the prompt, please click "Copy dispatch prompt" to copy manually',
   '未自动转入计划（条目当前为 ◇）': 'Not auto-planned (item is currently $1)',
       '最近 ◇ 条 / 共 ◇ 条': 'Latest $1 / $2 in total',
   '本轮处理记录◇': 'Records of this round$1',
