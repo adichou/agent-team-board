@@ -612,13 +612,14 @@ function f_existingCaseRefsForClaim(dataDir, docDir, itemId) {
   return f_caseRefBlockTexts(docDir);
 }
 
-function f_newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase = 'reserved', prompt = null, executor = null, snapshot = null }) {
+// REQ-20261201-012（SPEC-05-1）：批次概念取消后 loop 运行不再传 batchId——运行记录里不写批次编号
+// 字段（传了才写，仅为兼容历史调用面）；升级前旧记录里已有的 batchId 原样保留、继续可读（SPEC-11）。
+function f_newRefineRun(dataDir, { batchId = null, item, owner, mode = 'zcode', phase = 'reserved', prompt = null, executor = null, snapshot = null }) {
   f_ensureRefine(dataDir);
   const runId = f_newRunId(dataDir);
   const run = {
     version: 1,
     runId,
-    batchId,
     itemId: item.id,
     owner: owner || i_actor(),
     mode,
@@ -633,6 +634,7 @@ function f_newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase =
   };
   // REQ-20260908-014：领取时快照条目标题，供回执/记录在主调度会话直接显示单号+标题
   if (item.title != null) run.itemTitle = item.title;
+  if (batchId) run.batchId = batchId;
   // BUG-20261125-001：领取时的工作区基线（非 git 项目为 null）——done 回执据此区分本单分析产出
   // （领取时干净、领取后新增）与领取前已有的其他改动
   if (snapshot) run.treeSnapshot = snapshot;

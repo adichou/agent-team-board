@@ -14,6 +14,10 @@ const EN = {
   "AI 分析 loop": "AI analysis loop",
   "复制调度提示词": "Copy dispatch prompt",
   "终止本轮": "End this round",
+  // REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：AI 开发 / AI 分析分区首帧与读取失败态的
+  // 悬停说明（「读取中…」「读取失败：◇」「重试」「已复制」沿用既有词条；带原因的拼接句见 EN_DYNAMIC）
+  "面板状态读取中，等读取完成后再开始": "Panel status is loading; wait for it to finish before starting",
+  "面板状态读取失败，点「重试」恢复后再开始": "Panel status failed to load; click \"Retry\" to recover before starting",
   // REQ-20261206-001 在途运行人工强制收尾：面板入口按钮、确认框（标题 / 后果说明 / 原因标签 / 按钮）、
   // 入口悬停说明（带条目 / 运行 / 占用者、字数、成功提示的拼接句见 EN_DYNAMIC）
   "强制收尾": "Force close out",
@@ -2288,6 +2292,9 @@ const EN_DYNAMIC = {
   '第 ◇ 行': 'Line $1',
   '二次编辑 · 默认语言（◇）': 'Second edit · default language ($1)',
   '读取失败：◇': 'Read failed: $1',
+  // REQ-20261201-012（README 界面展示 · 读取失败）：AI 开发 / AI 分析分区已有结果后刷新失败的拼接句
+  //（◇ = 服务端失败原因；比上一条更长的整句优先命中，键长降序排序保证）
+  '读取失败：◇（显示的是上一次读取的结果）': 'Failed to load: $1 (showing the last successfully loaded result)',
   'AI 翻译未解锁：尚有 ◇ 条校对建议未处理（逐条接受或拒绝后解锁，见右侧校对建议栏）': 'AI translation locked: $1 proofread suggestion(s) unresolved (accept or reject each to unlock; see the suggestions panel on the right)',
   '✓ 已接受并保存 ◇ 的建议：文件回到待审核，翻译基准已更新': '✓ Suggestion accepted & saved for $1: the file returns to awaiting review and the translation baseline is refreshed',
   // BUG-20260925-002 新一轮校对后旧决断失效提示（◇ = 上一轮已决断条数）

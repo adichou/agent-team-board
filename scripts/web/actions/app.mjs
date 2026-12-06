@@ -17,7 +17,10 @@ function f_createState() {
       board: null,
       boardJson: '',
       drawer: { id: null, item: null, doc: null, navIds: null, tab: 'info', docCache: {} },
-      batch: { open: false, mode: 'refine', pane: 'overview' },
+      // REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：error = AI 开发面板当前轮读取失败原因。
+      // error 非空且 batchData 为空 = 首次读取失败，面板显示「读取失败：原因」+「重试」；
+      // batchData 非空时保留上一次结果并提示刷新失败；下一次读取成功清除。
+      batch: { open: false, mode: 'refine', pane: 'overview', error: null },
       // pane：批量开发运行面板二级页签记忆（REQ-20260909-008，概况/队列/提示词/记录）；
       // REQ-20260909-011：devAgent / refine.mode Agent 选择草稿已随启动区去 Agent 化移除
       batchData: null, // /api/batch/current 最近一次响应
@@ -84,6 +87,8 @@ function f_createState() {
           pane: 'overview', // 运行面板二级页签记忆（REQ-20260909-008；与 state.batch.pane 相互独立）
           data: null, // /api/refine/current + candidates 快照
           sig: '', // 渲染签名（轮询剪枝）
+          // REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：读取失败原因（口径与 state.test.error 一致）
+          error: null,
       },
       // REQ-20260908-024 AI 测试 loop 面板：二级页签记忆、/api/test/current 快照、渲染签名与读取失败原因
       //（error 非空且 data 为空 = 首次读取失败；data 非空时保留上一次结果并提示刷新失败）
@@ -762,6 +767,12 @@ function f_createAppActions(components) {
       // refreshBatch / refreshCronTasks 异步刷新——只靠 fetch 后重绘会让页签在首帧缺席
       renderBatchDrawer();
       refreshBatch();
+      // REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：进入任务模块即预取 AI 开发当前轮
+      // 数据（不等待）——默认落地的是 AI 分析分区，预取让 AI 开发分区切过去时首帧就能呈现
+      // 「读取中… / 读取失败：原因 / 正常面板」，不用再从占位态等一轮请求；数据照常走签名剪枝。
+      // develop / codex 模式不预取：上面 refreshBatch 已按模式拉过当前轮数据，避免重复请求。
+      if (state.batch.mode !== 'develop' && state.batch.mode !== 'codex')
+        void window.ATBActions.tasks.refreshBatchData(taskComponents());
     }
     if (v === 'settings')
       renderSettingsView();

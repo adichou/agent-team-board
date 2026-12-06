@@ -3778,11 +3778,84 @@ async function f_startDevelopment() {
   await f_applicationActions().tasks.createBatchAndCopy();
 }
 
+// REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：AI 开发 loop 面板首帧态——当前轮数据还没
+// 读到（或读取失败）时不冒充任何运行状态：读取期间状态行显示「读取中…」，失败显示「读取失败：原因」
+// 并提供「重试」；「开始」「复制调度提示词」保持可见但不可点，防止在状态不明时误开一轮。下一次读取
+// 成功自动进入正常面板并清除失败原因（不清空上一次已读到的结果）。「开始」的禁用提示沿用启动区同款
+// 口径（队列空 = 暂无已计划候选），数据就绪前后语义一致，不因首帧切换文案。
+function f_developLoopPlaceholderHtml() {
+  const error = state.batch.error;
+  const statusLine = error
+    ? `<div class="notice warn" id="devReadError">读取失败：${f_esc(error)}</div>`
+    : '<div class="batch-status-line"><span class="muted small">读取中…</span></div>';
+  const startTitle = error
+    ? '面板状态读取失败，点「重试」恢复后再开始'
+    : (f_applicationActions().app.devStartModel().enabled ? '面板状态读取中，等读取完成后再开始' : '暂无已计划候选：请先在看板接受条目并「移入计划」');
+  return `
+    <section class="dev-start">
+      <h4 class="dev-loop">AI 开发 loop</h4>
+      ${statusLine}
+      <div class="cx-head-line">
+        <button type="button" class="btn primary" id="devStart" disabled title="${f_esc(startTitle)}">开始</button>
+        <button type="button" class="btn" id="devCopyPrompt" title="复制调度提示词，粘贴到任意 Agent 会话即可开始领取">复制调度提示词</button>
+      </div>
+      ${error ? '<div class="drawer-actions batch-actions"><button type="button" class="btn" id="devRetry">重试</button></div>' : ''}
+    </section>`;
+}
+
+// REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：AI 分析 loop 面板首帧态，口径与 AI 开发
+// 分区一致（读取中… / 读取失败：原因 + 重试；开始保持可见但不可点）。分析分区的轮询并行拉当前轮与
+// 候选两个请求，任一失败都按读取失败处理。
+function f_refineLoopPlaceholderHtml() {
+  const error = state.refine.error;
+  const statusLine = error
+    ? `<div class="notice warn" id="refineReadError">读取失败：${f_esc(error)}</div>`
+    : '<div class="batch-status-line"><span class="muted small">读取中…</span></div>';
+  const startTitle = error ? '面板状态读取失败，点「重试」恢复后再开始' : '面板状态读取中，等读取完成后再开始';
+  return `
+    <section class="dev-start">
+      <h4 class="dev-loop">AI 分析 loop</h4>
+      ${statusLine}
+      <div class="cx-head-line">
+        <button type="button" class="btn primary" id="refineCreate" disabled title="${f_esc(startTitle)}">开始</button>
+      </div>
+      ${error ? '<div class="drawer-actions batch-actions"><button type="button" class="btn" id="refineRetry">重试</button></div>' : ''}
+    </section>`;
+}
+
+// REQ-20261201-012（README 界面展示 · 复制调度提示词）：复制成功后按钮短暂显示「已复制」再回弹，
+// 给点击即时反馈；闪烁期间重复点击不重复闪烁。失败不闪烁（失败提示由 toast 说明）。
+function f_flashCopiedButton(button) {
+  if (!button || button.dataset.atbCopiedFlash) return;
+  const original = button.textContent;
+  button.dataset.atbCopiedFlash = '1';
+  button.textContent = '已复制';
+  setTimeout(() => {
+    button.textContent = original;
+    delete button.dataset.atbCopiedFlash;
+  }, 1500);
+}
+
 function f_bindDevStart(drawer) {
   const start = drawer.querySelector('#devStart');
   if (start) start.addEventListener('click', () => f_startDevelopment());
   const copyPrompt = drawer.querySelector('#devCopyPrompt');
-  if (copyPrompt) copyPrompt.addEventListener('click', () => f_applicationActions().tasks.copyBatchPrompt('已复制调度提示词；请在当前项目的 Agent 会话粘贴发送'));
+  if (copyPrompt) copyPrompt.addEventListener('click', async () => {
+    // REQ-20261201-012：复制成功后按钮短暂显示「已复制」（README 界面展示）
+    const copied = await f_applicationActions().tasks.copyBatchPrompt('已复制调度提示词；请在当前项目的 Agent 会话粘贴发送');
+    if (copied) f_flashCopiedButton(copyPrompt);
+  });
+  const devRetry = drawer.querySelector('#devRetry');
+  if (devRetry) devRetry.addEventListener('click', () => { state.batch.error = null; f_applicationActions().app.refreshBatch(); });
+}
+
+// AI 开发分区主体（REQ-20261201-012）：当前轮数据还没读到时显示「读取中… / 读取失败」首帧态
+// （f_developLoopPlaceholderHtml），不再渲染启动区 + 「加载中…」占位两截；读到数据后回到
+// 启动区 / 运行面板。codex 存量深链面板保留原渲染分支（devStartBar 前缀 + codex 面板），行为不变。
+function f_renderDevelopBody(q) {
+  const mode = state.batch.mode;
+  if (mode === 'develop' && !state.batchData) return f_developLoopPlaceholderHtml();
+  return `${!state.batchData?.batch ? f_renderDevStartBar() : ''}${mode === 'codex' ? f_renderCodexPanel(q) : f_renderZcodeBatchPanel()}`;
 }
 
 function f_renderBatchDrawer() {
@@ -3816,7 +3889,7 @@ function f_renderBatchDrawer() {
       <div class="drawer-body">
         <div id="confirmArea" class="confirm-area hidden" role="region" aria-label="待人工确认" aria-live="polite"></div>
         ${f_cronRunBannerHtml()}
-        ${mode === 'cron' ? f_renderCronPanel() : mode === 'refine' ? f_renderRefinePanel() : mode === 'test' ? f_renderTestPanel() : mode === 'summary' ? f_renderSummaryPanel() : mode === 'translate' ? f_renderTranslatePanel() : `${!state.batchData?.batch ? f_renderDevStartBar() : ''}${mode === 'codex' ? f_renderCodexPanel(q) : f_renderZcodeBatchPanel()}`}
+        ${mode === 'cron' ? f_renderCronPanel() : mode === 'refine' ? f_renderRefinePanel() : mode === 'test' ? f_renderTestPanel() : mode === 'summary' ? f_renderSummaryPanel() : mode === 'translate' ? f_renderTranslatePanel() : f_renderDevelopBody(q)}
       </div>`;
   f_renderConfirmArea(); // REQ-20260914-001：任务页置顶「待人工确认」挂起卡片
   f_bindBatchDrawer();
@@ -4232,12 +4305,19 @@ function f_newSessionLinksHtml() {
 
 function f_renderZcodeBatchPanel() {
   const data = state.batchData;
-  if (!data) return '<p class="muted">加载中…</p>';
+  // REQ-20261201-012：首帧占位已上移到 f_renderDevelopBody（「读取中… / 读取失败」），
+  // 此分支仅作防御兜底，正常路径不可达。
+  if (!data) return '<p class="muted">读取中…</p>';
   const ql = f_applicationActions().app.normalizedTaskQuery();
+  // REQ-20261201-012（README 界面展示 · 读取失败）：已有结果后刷新失败不清空上一次读取的内容，
+  // 顶部提示失败原因；下一次读取成功自动消失。
+  const refreshError = state.batch.error
+    ? `<div class="notice warn">读取失败：${f_esc(state.batch.error)}（显示的是上一次读取的结果）</div>`
+    : '';
   if (!data.batch) {
     // 无任务：启动区（renderDevStartBar 已含「启动」按钮）+ 待处理队列（最近 2 条）
     const { stats, queue } = f_applicationActions().app.developmentStartModel(data);
-    return `
+    return `${refreshError}
       <section class="batch-create">
         <div class="batch-stats">已计划候选 <b>${stats.candidates}</b>（最旧优先，实时读取；运行中新置计划的条目自动进入队列）</div>
         ${stats.candidates ? '' : '<div class="notice">暂无已计划候选：请先在看板接受条目，并在详情页「移入计划」（仅已计划且未被认领的条目进入实时队列）。</div>'}
@@ -4254,6 +4334,7 @@ function f_renderZcodeBatchPanel() {
   // 入口随批次排队能力一并移除；队列分区仅保留实时待处理队列。
   return f_taskPaneShell('develop', state.batch, {
     overview: `
+      ${refreshError}
       <h4 class="dev-loop">AI 开发 loop</h4>
       <div class="batch-status-line">
         <span class="chip batch-st ${b.aborted ? 's-aborted' : `s-${f_esc(b.status)}`}">${b.aborted ? '已终止' : window.ATBActions.tasks.batchStatusLabel(b.status)}</span>
@@ -4302,10 +4383,16 @@ function f_renderRefinePanel() {
   // AI 分析并行上限由 action 提供，与服务端规则保持一致。
   const i_REFINE_PARALLEL_LIMIT = window.ATBActions.app.REFINE_PARALLEL_LIMIT;
   const data = state.refine.data;
-  if (!data) return '<p class="muted">加载中…</p>';
+  // REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：首帧显示「读取中…」、失败显示
+  // 「读取失败：原因」+「重试」（f_refineLoopPlaceholderHtml），不再停在「加载中…」。
+  if (!data) return f_refineLoopPlaceholderHtml();
   const { candidates: cands, canStart, query: ql } = f_applicationActions().app.refineStartModel(data);
+  // REQ-20261201-012：已有结果后刷新失败不清空上一次读取的内容，顶部提示失败原因；下一次读取成功自动消失。
+  const refreshError = state.refine.error
+    ? `<div class="notice warn">读取失败：${f_esc(state.refine.error)}（显示的是上一次读取的结果）</div>`
+    : '';
   if (!data.batch) {
-    return `
+    return `${refreshError}
       <section class="batch-create refine-create">
         <h4 class="dev-loop">AI 分析 loop</h4>
         <p class="muted small" style="margin:0 0 6px">AI 分析：对已接受条目批量补全文档——需求补 README（描述 + 验收标准；涉及 UI 需含界面展示），Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须提供可交互 ui-demo.html 演示）。派子代理只补文档：条目保持已接受、不写业务源码、未知事实标「待确认」。</p>
@@ -4329,6 +4416,7 @@ function f_renderRefinePanel() {
       </div>`).join('');
   return f_taskPaneShell('refine', state.refine, {
     overview: `
+      ${refreshError}
       <h4 class="dev-loop">AI 分析 loop</h4>
       <div class="batch-status-line">
         <span class="chip batch-st ${b.aborted ? 's-aborted' : `s-${f_esc(b.status)}`}">${b.aborted ? '已终止' : window.ATBActions.tasks.batchStatusLabel(b.status)}</span>
@@ -5913,6 +6001,9 @@ function f_bindBatchDrawer() {
   if (testAbort) testAbort.addEventListener('click', (...args) => f_applicationActions().tasks.abortTestTask(...args));
   const testRetry = drawer.querySelector('#testRetry');
   if (testRetry) testRetry.addEventListener('click', () => { state.test.error = null; f_applicationActions().app.refreshTest(); });
+  // REQ-20261201-012（README 界面展示 · 读取失败）：AI 分析分区读取失败后的「重试」——清除失败原因并重读
+  const refineRetry = drawer.querySelector('#refineRetry');
+  if (refineRetry) refineRetry.addEventListener('click', () => { state.refine.error = null; f_applicationActions().app.refreshRefine(); });
   const rfRecopy = drawer.querySelector('#refineRecopy');
   if (rfRecopy) rfRecopy.addEventListener('click', async () => {
     return f_applicationActions().app.recopyRefinePrompt();

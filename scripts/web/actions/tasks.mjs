@@ -110,10 +110,20 @@ function f_abortDocsTranslateRun(components, runId) {
 // components 契约：state（batchData / batchSig；refine：{ data, sig }）+ renderBatchDrawer() 渲染回调。
 
 // 批量开发当前轮收敛：GET → 载荷收敛进 state.batchData；签名（批次 / 当前项 / 计数 / 统计 /
-// 待处理 / 记录数 / 记录行）变化才驱动渲染回调。失败抛错由调用方（轮询编排）容错。
+// 待处理 / 记录数 / 记录行）变化才驱动渲染回调。读取失败不抛给轮询：失败原因记入 state.batch.error、
+// 保留上一次结果，面板据此显示「读取失败」而不是空白或误导性的运行中（REQ-20261201-012，README
+// 界面展示 · 读取失败；与 f_refreshTestData 同一模式）；下一次读取成功清除错误。
 async function f_refreshBatchData(components) {
   const { state } = components;
-  const data = await i_fetchApi('/api/batch/current', {}, state.project);
+  let data;
+  try {
+    data = await i_fetchApi('/api/batch/current', {}, state.project);
+  } catch (e) {
+    state.batch.error = e.message;
+    components.renderBatchDrawer?.();
+    return { changed: true, data: state.batchData, error: state.batch.error };
+  }
+  state.batch.error = null;
   state.batchData = data;
   const sig = JSON.stringify({
     b: data.batch, c: data.current, n: data.counts, s: data.stats,
@@ -162,13 +172,23 @@ async function f_forceCloseoutFlow(components, runId, reason) {
 
 // 批量完善当前轮收敛：并行拉当前轮与候选清单，拼装 data（current + candidates）收敛进
 // state.refine；签名（批次 / 计数 / 下一动作 / 统计 / 记录数 / 活跃轮 / 候选行 / 记录行）
-// 变化才驱动渲染回调。
+// 变化才驱动渲染回调。读取失败不抛给轮询：失败原因记入 state.refine.error、保留上一次结果
+// （REQ-20261201-012，README 界面展示 · 读取失败；与 f_refreshTestData 同一模式）；
+// 下一次读取成功清除错误。
 async function f_refreshRefineData(components) {
   const { state } = components;
-  const [cur, cands] = await Promise.all([
-    i_fetchApi('/api/refine/current', {}, state.project),
-    i_fetchApi('/api/refine/candidates', {}, state.project),
-  ]);
+  let cur, cands;
+  try {
+    [cur, cands] = await Promise.all([
+      i_fetchApi('/api/refine/current', {}, state.project),
+      i_fetchApi('/api/refine/candidates', {}, state.project),
+    ]);
+  } catch (e) {
+    state.refine.error = e.message;
+    components.renderBatchDrawer?.();
+    return { changed: true, data: state.refine.data, error: state.refine.error };
+  }
+  state.refine.error = null;
   const data = { ...cur, candidates: cands.candidates || [] };
   state.refine.data = data;
   const sig = JSON.stringify({
@@ -679,8 +699,11 @@ function f_createTaskInteractionActions(components) {
       const copied = await copyDispatchText(res.prompt);
       if (copied) toast(`✓ ${okMsg}`);
       else toast('复制失败：请手动选中提示词文本复制', true);
+      // REQ-20261201-012（README 界面展示）：回传复制结果，View 层据此给按钮「已复制」短暂反馈
+      return copied;
     } catch (e) {
       toast(e.message, true);
+      return false;
     }
   }
 
