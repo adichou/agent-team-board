@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261206-001 界面演示 — 在途运行强制收尾</title>
+<style>
+  :root {
+    --bg: #f6f7fa; --panel: #ffffff; --text: #24292f; --muted: #6b7280;
+    --border: #d7dbe3; --accent: #3b7dd8; --danger: #c4372f; --ok: #1a7f4b;
+    --danger-soft: rgba(196, 55, 47, 0.1); --ok-soft: rgba(26, 127, 75, 0.12);
+    --overlay: rgba(20, 30, 50, 0.45); --shadow: 0 6px 24px rgba(20, 30, 50, 0.18);
+  }
+  html.dark {
+    --bg: #16181d; --panel: #1f2229; --text: #e8eaee; --muted: #9aa2af;
+    --border: #3a3f4a; --accent: #6ea8f0; --danger: #e5776f; --ok: #58c48c;
+    --danger-soft: rgba(229, 119, 111, 0.16); --ok-soft: rgba(88, 196, 140, 0.16);
+    --overlay: rgba(0, 0, 0, 0.6); --shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; padding: 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 14px; max-width: 900px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar button { font: inherit; }
+  .toolbar .spacer { flex: 1; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.danger { color: var(--danger); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.danger.solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .layout { display: grid; grid-template-columns: 520px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+  .drawer { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+  .drawer-head { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+  .drawer-head h2 { font-size: 15px; margin: 0; }
+  .drawer-body { padding: 14px 16px; }
+  .status-line { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .chip { border-radius: 99px; padding: 1px 10px; font-size: 12px; border: 1px solid var(--border); color: var(--muted); }
+  .chip.run { color: var(--accent); border-color: var(--accent); }
+  .chip.done { color: var(--ok); border-color: var(--ok); }
+  .meta { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; margin: 0 0 12px; }
+  .meta label { color: var(--muted); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--border); }
+  .notice { border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
+  .notice.ok { background: var(--ok-soft); color: var(--ok); }
+  .notice.warn { background: var(--danger-soft); color: var(--danger); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: var(--ok); color: #fff; border-radius: 8px; padding: 8px 16px; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+  .toast.show { opacity: 1; }
+  .overlay { position: fixed; inset: 0; background: var(--overlay); display: none; align-items: center; justify-content: center; padding: 20px; }
+  .overlay.show { display: flex; }
+  .modal { background: var(--panel); border-radius: 12px; width: 520px; max-width: 100%; padding: 18px; box-shadow: var(--shadow); }
+  .modal h3 { margin: 0 0 10px; font-size: 16px; }
+  .modal p { margin: 6px 0; }
+  .modal .warn-text { color: var(--danger); }
+  .field { margin-top: 12px; }
+  .field label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .field .hint { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .field textarea { width: 100%; min-height: 72px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; resize: vertical; }
+  .field .error { color: var(--danger); font-size: 12px; margin-top: 4px; display: none; }
+  .field .error.show { display: block; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .side { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .side h2 { font-size: 15px; margin: 0 0 8px; }
+  .side pre { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 12px; margin: 8px 0; white-space: pre-wrap; word-break: break-all; }
+  .side table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .side td { padding: 3px 6px 3px 0; vertical-align: top; }
+  .side td:first-child { color: var(--muted); white-space: nowrap; }
+  .state-ok { color: var(--ok); }
+  .state-bad { color: var(--danger); }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); }
+  ul { padding-left: 20px; margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>REQ-20261206-001 界面演示 — 在途开发运行的「强制收尾」</h1>
+<p class="lead">子代理会话意外中断后，它占着的实施锁没人释放，调度一直报「执行状态待核对」。这个演示展示任务面板上新增的「强制收尾」入口：二次确认、填写原因、收尾后的结果，以及失败时怎么重试。左侧是任务面板，右侧实时显示磁盘上的状态（实施锁、条目状态、运行记录）。</p>
+
+<div class="toolbar">
+  <strong>场景：</strong>
+  <button type="button" class="btn on" data-scene="reserved">未认领的运行</button>
+  <button type="button" class="btn" data-scene="claimed">已认领的运行</button>
+  <button type="button" class="btn" data-scene="fail">请求失败</button>
+  <button type="button" class="btn" data-scene="idle">无在途运行</button>
+  <span class="spacer"></span>
+  <button type="button" class="btn" id="btnLang">中/EN</button>
+  <button type="button" class="btn" id="btnDark">深/浅色</button>
+  <button type="button" class="btn" id="btnReset">重置</button>
+</div>
+
+<div class="layout">
+  <section class="drawer" aria-label="任务面板">
+    <div class="drawer-head"><h2 id="panelTitle">任务 · AI 开发 loop</h2></div>
+    <div class="drawer-body" id="panelBody"></div>
+  </section>
+
+  <aside class="side">
+    <h2>磁盘上的状态（随操作实时变化）</h2>
+    <table>
+      <tr><td>实施锁</td><td id="stLock"></td></tr>
+      <tr><td>运行记录</td><td id="stRun"></td></tr>
+      <tr><td>条目状态</td><td id="stItem"></td></tr>
+      <tr><td>工作区</td><td id="stWt"></td></tr>
+    </table>
+    <pre id="stCheck"></pre>
+    <details>
+      <summary>这个演示覆盖了什么</summary>
+      <ul>
+        <li>正常：二次确认写明条目、运行、占用者与后果；填写原因后确认；面板提示已收尾。</li>
+        <li>未认领的运行：等同「释放预留」，运行记为已中断。</li>
+        <li>已认领的运行：按失败回执收尾，工作区停放、改动保留。</li>
+        <li>失败：确认框保留并显示原因，可直接重试。</li>
+        <li>空：没有在途运行时不显示「强制收尾」按钮。</li>
+      </ul>
+    </details>
+  </aside>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<div class="overlay" id="overlay" role="presentation">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <h3 id="dlgTitle"></h3>
+    <div id="dlgBody"></div>
+    <div class="field">
+      <label for="forceCloseoutReason" id="dlgLabel"></label>
+      <textarea id="forceCloseoutReason" maxlength="200"></textarea>
+      <div class="hint"><span class="error" id="dlgError"></span><span id="dlgCount">0 / 200</span></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" id="dlgCancel"></button>
+      <button type="button" class="btn danger solid" id="dlgConfirm" disabled></button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var T = {
+    zh: {
+      panelTitle: '任务 · AI 开发 loop',
+      statusRun: '执行中', statusIdle: '未运行', statusDone: '已收尾',
+      currentItem: '当前条目', session: '子代理会话', started: '开始时间', phase: '阶段',
+      elapsed: '耗时',
+      force: '强制收尾', abort: '终止本轮', start: '开始',
+      idleText: '当前没有执行中的开发运行。有在途运行时，这里会出现「强制收尾」。',
+      idleSub: '已认领 · 12 分钟前', reservedSub: '已预留 · 1 分钟前',
+      dlgTitle: '强制收尾这条执行？', item: '条目：', run: '运行：', reasonLabel: '原因（必填）',
+      owner: '占用者：',
+      effect1: '确认后会释放实施锁，条目回到已计划队列，可被重新领取。',
+      effect1r: '确认后会释放实施锁，这条运行的预留被释放，条目仍在已计划队列。',
+      effectWt: '该条目的工作区会停放，已写入的改动保留，不会丢失。',
+      effect2: '仅在执行子代理的会话已确认结束时使用；它若仍在运行，会和重新领取的执行冲突。',
+      cancel: '取消', confirm: '确认强制收尾', working: '收尾中…',
+      errEmpty: '请填写原因', errFail: '强制收尾失败：服务暂时不可用（演示注入）。运行记录与实施锁未改变，可直接重试。',
+      toastOk: '已收尾 %s，实施锁已释放', toastCancel: '',
+      lock: 'impl.lock', lockHeld: '被 %s 持有', lockFree: '已删除',
+      runPhase: 'phase = %s', runFinal: '（终态）', trace: 'manualCloseout：by %s · at %s · source task-panel',
+      item: '%s：%s，owner %s', itemReserved: 'REQ-20261206-001：已计划，owner 空',
+      wtNone: '无', wtActive: '在用（含未提交改动 src/wip.js）', wtParked: '已停放（改动保留在书签分支）',
+      checkAttention: 'atb loop check → nextAction = needs_attention\nnotice：当前执行未收尾（run-20261206-811 …），执行状态待核对；未认领时 atb run release run-20261206-811；已认领时 atb run receipt run-20261206-811 --result failed --reason "原因"',
+      checkContinue: 'atb loop check → nextAction = continue\n（队列里还有条目，可立即取单）',
+      checkStop: 'atb loop check → nextAction = stop\n（队列已空）'
+    },
+    en: {
+      panelTitle: 'Tasks · AI dev loop',
+      statusRun: 'Running', statusIdle: 'Idle', statusDone: 'Closed out',
+      currentItem: 'Current item', session: 'Sub-agent session', started: 'Started', phase: 'Phase',
+      elapsed: 'Elapsed',
+      force: 'Force close out', abort: 'Abort round', start: 'Start',
+      idleText: 'No development run in flight. When there is one, "Force close out" appears here.',
+      idleSub: 'claimed · 12 min ago', reservedSub: 'reserved · 1 min ago',
+      dlgTitle: 'Force close out this run?', item: 'Item: ', run: 'Run: ', reasonLabel: 'Reason (required)',
+      owner: 'Held by: ',
+      effect1: 'The implementation lock is released and the item goes back to the planned queue, ready to be claimed again.',
+      effect1r: 'The implementation lock is released, the reservation is freed, and the item stays in the planned queue.',
+      effectWt: 'The worktree is parked; changes already written are kept.',
+      effect2: 'Use only when the sub-agent session is known to have ended. If it is still running, it will conflict with the next claim.',
+      cancel: 'Cancel', confirm: 'Force close out', working: 'Closing out…',
+      errEmpty: 'A reason is required', errFail: 'Force close out failed: service unavailable (injected). The run and the lock are unchanged; you can retry.',
+      toastOk: 'Closed out %s. Implementation lock released.', toastCancel: '',
+      lock: 'impl.lock', lockHeld: 'held by %s', lockFree: 'removed',
+      runPhase: 'phase = %s', runFinal: ' (final)', trace: 'manualCloseout: by %s · at %s · source task-panel',
+      item: '%s: %s, owner %s', itemReserved: 'REQ-20261206-001: planned, no owner',
+      wtNone: 'none', wtActive: 'active (uncommitted change src/wip.js)', wtParked: 'parked (changes kept on bookmark branch)',
+      checkAttention: 'atb loop check → nextAction = needs_attention\nnotice: current run not closed out (run-20261206-811 …); run atb run release run-20261206-811 if not claimed, or atb run receipt run-20261206-811 --result failed --reason "reason" if claimed',
+      checkContinue: 'atb loop check → nextAction = continue\n(items still queued; the next claim can start at once)',
+      checkStop: 'atb loop check → nextAction = stop\n(queue empty)'
+    }
+  };
+  var lang = 'zh';
+  var RUN = 'run-20261206-811';
+  var ITEM = 'BUG-20261206-001';
+  var OWNER = 'sess_subagent_agent_528d7c25';
+  var state = null;
+  var scene = 'reserved';
+  var failNext = false;
+  function t(k) { return T[lang][k]; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function $(id) { return document.getElementById(id); }
+
+  function reset() {
+    state = {
+      reserved: scene === 'reserved' || scene === 'fail',
+      claimed: scene === 'claimed',
+      idle: scene === 'idle',
+      closed: false, working: false, lock: scene !== 'idle', worktree: scene === 'claimed' ? 'active' : 'none',
+      trace: null, error: ''
+    };
+    failNext = scene === 'fail';
+    $('overlay').classList.remove('show');
+    $('dlgError').classList.remove('show');
+    $('forceCloseoutReason').value = '';
+    render();
+  }
+
+  function phase() {
+    if (state.idle) return null;
+    if (!state.closed) return state.claimed ? 'running' : 'reserved';
+    return state.claimed ? 'failed' : 'interrupted';
+  }
+
+  function renderPanel() {
+    var hasRun = !state.idle && !state.closed;
+    var html = '';
+    if (!hasRun) {
+      html += '<div class="status-line"><span class="chip">' + esc(t('statusIdle')) + '</span></div>';
+      html += '<p class="muted">' + esc(t('idleText')) + '</p>';
+      html += '<div class="actions"><button type="button" class="btn primary" id="panelStart">' + esc(t('start')) + '</button></div>';
+    } else {
+      html += '<div class="status-line"><span class="chip run">' + esc(t('statusRun')) + '</span>';
+      html += '<span class="muted small">' + esc(ITEM) + ' · ' + esc(RUN) + ' · ' + esc(state.claimed ? t('idleSub') : t('reservedSub')) + '</span></div>';
+      html += '<div class="meta">';
+      html += '<label>' + esc(t('currentItem')) + '</label><span>' + esc(ITEM) + '</span>';
+      html += '<label>' + esc(t('session')) + '</label><span>' + esc(OWNER) + '…</span>';
+      html += '<label>' + esc(t('phase')) + '</label><span>' + esc(state.claimed ? 'running' : 'reserved') + '</span>';
+      html += '</div>';
+      html += '<div class="actions">';
+      html += '<button type="button" class="btn" id="panelForce" title="' + esc(t('dlgTitle')) + '">' + esc(t('force')) + '</button>';
+      html += '<button type="button" class="btn danger" id="panelAbort">' + esc(t('abort')) + '</button>';
+      html += '</div>';
+    }
+    $('panelBody').innerHTML = html;
+    $('panelTitle').textContent = t('panelTitle');
+    var force = $('panelForce');
+    if (force) force.addEventListener('click', openDialog);
+    var abort = $('panelAbort');
+    if (abort) abort.addEventListener('click', function () { toast(lang === 'zh' ? '「终止本轮」只停止派发后续项，在途运行与实施锁不受影响（演示不执行）' : '"Abort round" only stops dispatching; the in-flight run and its lock are untouched (not executed in this demo)'); });
+  }
+
+  function renderState() {
+    var p = phase();
+    $('stLock').innerHTML = state.lock
+      ? '<span class="state-bad">' + esc(t('lock')) + ' ' + esc(t('lockHeld').replace('%s', RUN)) + '</span>'
+      : '<span class="state-ok">' + esc(t('lock')) + ' ' + esc(t('lockFree')) + '</span>';
+    $('stRun').innerHTML = p == null ? '—'
+      : esc(t('runPhase').replace('%s', p)) + (state.closed ? esc(t('runFinal')) : '') +
+        (state.trace ? '<br>' + esc(t('trace').replace('%s', state.trace.by).replace('%s', state.trace.at)) : '');
+    var itemStatus, itemOwner;
+    if (state.claimed) { itemStatus = state.closed ? (lang === 'zh' ? '已计划' : 'planned') : (lang === 'zh' ? '开发中' : 'in-progress'); itemOwner = state.closed ? (lang === 'zh' ? '空' : 'none') : OWNER; }
+    else { itemStatus = lang === 'zh' ? '已计划' : 'planned'; itemOwner = lang === 'zh' ? '空' : 'none'; }
+    $('stItem').textContent = state.idle ? '—' : t('item').replace('%s', ITEM).replace('%s', itemStatus).replace('%s', itemOwner);
+    $('stWt').textContent = state.idle ? '—' : (state.worktree === 'none' ? t('wtNone') : (state.worktree === 'active' ? t('wtActive') : t('wtParked')));
+    $('stCheck').textContent = state.idle || state.closed ? (scene === 'idle' ? t('checkStop') : t('checkContinue')) : t('checkAttention');
+  }
+
+  function render() { renderPanel(); renderState(); }
+
+  function openDialog() {
+    state.error = '';
+    $('dlgError').classList.remove('show');
+    $('dlgTitle').textContent = t('dlgTitle');
+    $('dlgBody').innerHTML =
+      '<p><strong>' + esc(t('item')) + '</strong>' + esc(ITEM) + '</p>' +
+      '<p><strong>' + esc(t('run')) + '</strong>' + esc(RUN) + '</p>' +
+      '<p><strong>' + esc(t('owner')) + '</strong>' + esc(OWNER) + '…</p>' +
+      '<p>' + esc(state.claimed ? t('effect1') : t('effect1r')) + '</p>' +
+      (state.claimed ? '<p>' + esc(t('effectWt')) + '</p>' : '') +
+      '<p class="warn-text">' + esc(t('effect2')) + '</p>';
+    $('dlgLabel').textContent = t('reasonLabel');
+    $('dlgCancel').textContent = t('cancel');
+    $('dlgConfirm').textContent = t('confirm');
+    $('dlgConfirm').disabled = true;
+    $('dlgCount').textContent = '0 / 200';
+    $('overlay').classList.add('show');
+    $('forceCloseoutReason').focus();
+  }
+
+  function closeDialog() { $('overlay').classList.remove('show'); }
+
+  function submit() {
+    var reason = $('forceCloseoutReason').value.trim();
+    if (!reason) { $('dlgError').textContent = t('errEmpty'); $('dlgError').classList.add('show'); return; }
+    state.working = true;
+    $('dlgConfirm').textContent = t('working');
+    $('dlgConfirm').disabled = true;
+    setTimeout(function () {
+      state.working = false;
+      if (failNext) {
+        failNext = false;
+        $('dlgError').textContent = t('errFail');
+        $('dlgError').classList.add('show');
+        $('dlgConfirm').textContent = t('confirm');
+        $('dlgConfirm').disabled = false;
+        renderState();
+        return;
+      }
+      state.closed = true;
+      state.lock = false;
+      if (state.claimed) state.worktree = 'parked';
+      state.trace = { by: lang === 'zh' ? '人工（任务面板）' : 'human (task panel)', at: new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z', reason: reason };
+      closeDialog();
+      render();
+      toast(t('toastOk').replace('%s', RUN));
+    }, 500);
+  }
+
+  var toastTimer = null;
+  function toast(text) {
+    var el = $('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 3500);
+  }
+
+  $('forceCloseoutReason').addEventListener('input', function () {
+    var v = $('forceCloseoutReason').value;
+    $('dlgCount').textContent = v.length + ' / 200';
+    $('dlgConfirm').disabled = state.working || v.trim().length === 0;
+    if (v.trim().length) $('dlgError').classList.remove('show');
+  });
+  $('dlgCancel').addEventListener('click', closeDialog);
+  $('dlgConfirm').addEventListener('click', submit);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('overlay').classList.contains('show')) closeDialog(); });
+
+  document.querySelectorAll('[data-scene]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      scene = b.getAttribute('data-scene');
+      document.querySelectorAll('[data-scene]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      reset();
+    });
+  });
+  $('btnLang').addEventListener('click', function () {
+    lang = lang === 'zh' ? 'en' : 'zh';
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    if ($('overlay').classList.contains('show')) { var v = $('forceCloseoutReason').value; openDialog(); $('forceCloseoutReason').value = v; $('forceCloseoutReason').dispatchEvent(new Event('input')); }
+    render();
+  });
+  $('btnDark').addEventListener('click', function () { document.documentElement.classList.toggle('dark'); });
+  $('btnReset').addEventListener('click', reset);
+  reset();
+})();
+</script>
+</body>
+</html>
