@@ -4,16 +4,16 @@
 
 ## 用例统计
 
-**总数：14 条，全部为本轮新增的真实行为用例**（分析阶段登记即红灯，无占位、无跳过；护栏与回归补充不登记、不计数）。按预期行为分组：
+**总数：27 条** = 分析阶段登记的 14 条（登记即红灯，无占位、无跳过；护栏与回归补充不登记、不计数）+ AI 测试 2026-12-06 补充的 13 条（SC-15～SC-28，补规格缺口与路径分支，见文末「AI 测试补充用例」）。按预期行为分组（括号内为补充用例数）：
 
 | 预期行为 | 用例 | 数量 |
 | --- | --- | --- |
-| EXPECT-01 命令行解除入口 | SC-01、SC-02、SC-03 | 3 |
+| EXPECT-01 命令行解除入口 | SC-01、SC-02、SC-03（+SC-15～SC-22） | 11 |
 | EXPECT-02 解除后重新认领与正常收口 | SC-04、SC-05、SC-06 | 3 |
 | EXPECT-03 解除是人工专属（守卫拦截） | SC-07、SC-08 | 2 |
 | EXPECT-04 被挡住的提示都指向解除入口 | SC-09 | 1 |
-| EXPECT-05 看板「解除清理记录」入口与确认框 | SC-11、SC-12、SC-13 | 3 |
-| EXPECT-06 已合回待清理的工作区不再被停放 | SC-10 | 1 |
+| EXPECT-05 看板「解除清理记录」入口与确认框 | SC-11、SC-12、SC-13（+SC-25～SC-28） | 7 |
+| EXPECT-06 已合回待清理的工作区不再被停放 | SC-10（+SC-23、SC-24） | 3 |
 | EXPECT-07 界面文案中英文同步 | SC-14 | 1 |
 | EXPECT-08 不变的部分（既有保护不回退） | 无专用用例（由 SC-09、SC-06 顺带断言） | 0 |
 
@@ -36,7 +36,7 @@ node --test scripts/tests/ui/requirements/worktree-cleanup-release-bug-20261204-
 - **修改**：`scripts/tests/ui/requirements/worktree-reverify-async-bug-20261202-007.test.mjs` 的 SC-04（`testNoticeShowsRunningStageAcrossReload`）。修订依据：EXPECT-05 正常流程第 1 条要求「解除清理记录」与「重试收口」「在当前 dev 上重新复验」互斥——收口任务进行中时不显示。修订动作：在该用例「进行中不出现可点按钮」断言组追加一条（进行中「解除清理记录」按钮数量为 0），场景注释同步标注归属。该断言在未实现版本下天然成立（按钮尚不存在），属回归护栏，不登记为本单红灯；已实跑确认修改后用例仍绿。
 - **核查后不修改**（本单规格不影响其结论）：`scripts/tests/bin/agent/worktree-reverify-bug-20261129-008.test.mjs`——认领被拒断言用 `match(/已合回但尚未完成清理/)`，重试被拒断言 `reason.includes('… --at-current')`；本单只在人读输出追加解除指引、不改 `--json` 的 `reason`，追加文字不破坏这些断言。`scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` 与 `scripts/tests/ui/requirements/worktree-reverify-bug-20261129-008.test.mjs`——对提示条按钮只做「指定按钮存在」断言（count === 1），不断言按钮总数，新增第三个按钮不破坏；对收口流程的断言不受解除入口影响。
 
-**未覆盖范围**：EXPECT-05 状态表中「请求进行中时取消与确认按钮置灰」未单独立例——该反馈依赖真实网络在途窗口，现有夹具经一次性故障注入覆盖了失败保留与重试主路径（SC-12），置灰属同一确认框的次级状态，待开发实现后随 SC-12 场景回归；EXPECT-01 中「不带 `--by` 时操作者取当前会话名」未单独立例（SC-01/03 已固定 `--by` 断言留痕，缺省取值属同一次实现的赋值细节）。
+**未覆盖范围**（分析阶段口径，两处已由 2026-12-06 的 AI 测试补充用例补上）：EXPECT-05 状态表中「请求进行中时取消与确认按钮置灰」原未单独立例，现由 SC-25 覆盖（请求挂起后放行）；EXPECT-01 中「不带 `--by` 时操作者取当前会话名」原未单独立例，现由 SC-18 覆盖。仍未立论的点：EXPECT-06 里「开发执行者交受阻回执」「分析收尾」两条停放入口（批量运行通道，装配成本高，与 SC-10／SC-23／SC-24 走的是同一个停放函数）；解除留痕账本文件内容损坏时的处理（规格未写明，见 AI 测试回执）。
 
 ## 具体用例
 
@@ -196,4 +196,137 @@ Agent 不能替人工放弃复验：命令行走守卫拦截（命令不执行�
 
 ```code-ref-js
 {"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testBlockedEntriesPointToRelease"}
+```
+
+## AI 测试补充用例（2026-12-06）
+
+AI 测试对照 README 规格核对了 14 条既有用例，并逐条想了「正常路径之外还有什么分支没走到」，补了下面 13 条。每条都从真实入口走（atb 命令行或看板页面），文件与方法和上面两个测试文件相同：
+
+- 命令行 10 条：`scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs`（SC-15～SC-24）
+- 看板 4 条：`scripts/tests/ui/requirements/worktree-cleanup-release-bug-20261204-004.test.mjs`（SC-25～SC-28）
+
+执行结果（2026-12-06 实测）：10 绿 3 红。红灯是 SC-16、SC-27、SC-28，各自找到的问题写在对应用例的「结果」里。
+
+### EXPECT-01 补充：原因长度、重复操作、操作者缺省、账本失败回滚、编号有误、旧版记录
+
+##### SC-15 解除原因恰好 200 字并可带首尾空白
+
+前置：自举死锁现场。操作：人工执行 `--release --reason "<两个空格>🙂×200<两个空格>" --by human-ops --json`（表情是非 BMP 字符，每个占两个 UTF-16 单元）。预期：退出码 0；结果对象与工作区记录里的原因去掉首尾空白后恰为 200 个字符；清理记录消失、状态已停放；账本恰有一条；工作区目录保留。文件：bin 测试 `testReleaseAcceptsReasonOfExactLimit`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testReleaseAcceptsReasonOfExactLimit"}
+```
+
+##### SC-16 解除原因超过 200 字时拒绝且现场不变
+
+前置：同 SC-15 现场。操作：人工执行 `--release --reason "<201 个汉字>"`。预期：非 0 退出；按 README EXPECT-01 异常流程第一条，提示是「解除清理记录必须说明原因（--reason，≤200 字）…」并带完整解除命令；工作区记录逐字不变、不写留痕账本、不新增提交、dev 与工作区目录不变、不运行关联用例。文件：bin 测试 `testReleaseRejectsTooLongReason`。
+
+结果：红灯。其他断言未被执行到，失败点是提示文字——实际输出「✗ 解除原因过长（≤200 字），请精简后重试」，没有「必须说明原因」也没有完整命令。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testReleaseRejectsTooLongReason"}
+```
+
+##### SC-17 没有清理记录与重复解除都被拒绝
+
+前置：条目尚未认领过（没有工作区记录）。操作：人工执行解除；随后走到自举死锁现场，解除两次。预期：没有清理记录与重复解除都非 0 退出，提示「该条目没有待重试的合回清理」；不写留痕；重复解除时工作区记录逐字不变、账本仍 1 条、本单提交与 dev 不变、工作区目录与工作分支保留、不运行关联用例。文件：bin 测试 `testReleaseIsRejectedWhenNothingToRelease`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testReleaseIsRejectedWhenNothingToRelease"}
+```
+
+##### SC-18 不带操作者或操作者只有空白时留痕记当前会话名
+
+前置：环境里当前会话标识为 `qa-session-018`；自举死锁现场。操作：人工执行带纯空白 `--by` 的解除；第二轮上报复验再次失败后，执行不带 `--by` 的解除。预期：两次都成功；结果对象、工作区记录、留痕账本里的操作者都是 `qa-session-018`；不带 `--by` 时人读回显带出「操作者 qa-session-018」；账本按先后追加两条。文件：bin 测试 `testReleaseOperatorDefaultsToSession`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testReleaseOperatorDefaultsToSession"}
+```
+
+##### SC-19 复验再次失败后可再次解除且留痕逐次追加
+
+前置：自举死锁现场。操作：人工解除；w2 认领、写入修复、上报（主工作区复验仍失败）；人工以新原因再解除。预期：第二轮上报后再次停在已合回待处理，合回提交与第一次不同；再次解除成功；账本共两条，按先后记下各自被解除的合回提交；记录里保留最新一次的解除留痕；工作区目录保留。文件：bin 测试 `testReleaseAppendsTraceAcrossRounds`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testReleaseAppendsTraceAcrossRounds"}
+```
+
+##### SC-20 解除留痕账本写入失败时解除失败且现场可重试
+
+前置：同 SC-15 现场；【文件】在留痕账本的位置放一个同名目录，让账本必然写不进去。操作：人工解除；移走该目录后再解除。预期：第一次非 0 退出，工作区记录逐字不变（没有半截改动）、不写 `releasedCleanup`、不新增提交、dev 不变、不运行关联用例；移走后重试成功，账本恰有一条。文件：bin 测试 `testReleaseFailsCleanlyWhenLedgerCannotBeWritten`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testReleaseFailsCleanlyWhenLedgerCannotBeWritten"}
+```
+
+##### SC-21 解除命令编号缺失、不存在或不合法时被拒
+
+操作：人工分别执行 `atb worktree-cleanup BUG-20990101-999 --release --reason …`、编号为 `not-an-id`、以及不给编号三种形态。预期：三次都非 0 退出；运行数据里不出现任何解除留痕账本；条目状态不变。文件：bin 测试 `testReleaseRejectsMissingOrUnknownItem`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testReleaseRejectsMissingOrUnknownItem"}
+```
+
+##### SC-22 旧版已停放记录可经命令行解除并重新认领
+
+前置：自举死锁现场；【文件】把工作区记录的状态字段手工改写为「已停放」（旧版本写出的形态，清理记录保留）。操作：人工终端解除；另一会话 `atb claim`。预期：解除前 `atb show --json` 仍显示 cleanup-pending；解除成功，视图与记录变为已停放、不再带收口待复验标记、留痕记下被解除的合回提交、原因以「清理记录已解除：」开头、账本一条；工作区目录、工作分支指向、dev 不变；认领成功并复用原工作区。文件：bin 测试 `testLegacyParkedRecordReleasesFromCli`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testLegacyParkedRecordReleasesFromCli"}
+```
+
+### EXPECT-05 补充：请求在途、服务端真实拒绝、确认框细节与卡片标注
+
+##### SC-25 解除请求在途时按钮置灰且确认框不关闭
+
+前置：同 SC-11 现场；【网络】把解除请求挂起（到达服务端前等待放行）。操作：填写原因、点「确认解除」；在途时按 Esc、点「取消」、点遮罩；放行请求。预期：在途时「取消」「确认解除」都置灰，确认框保留，清理记录仍在；放行后提示「已解除清理记录」、确认框关闭；全程只有一次解除请求；清理记录消失。文件：UI 测试 `testBoardReleaseInFlightDisablesButtons`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testBoardReleaseInFlightDisablesButtons"}
+```
+
+##### SC-26 解除接口与服务端拒绝原因如实呈现且可重试
+
+前置：同 SC-11 现场。操作：直接请求解除接口，请求体分别为原因缺失、原因为纯空白；【文件】放置该条目的收口互斥锁（收口处理进行中）后经确认框解除；移走锁后再次确认。预期：原因缺失与空白都是非 2xx，`error` 说明必须写原因；收口处理进行中时确认框保留并显示「收口处理」、已填原因不丢、两个按钮恢复可用、清理记录不变、没有留痕账本；锁移走后重试成功，账本恰有一条。文件：UI 测试 `testBoardReleaseShowsServerRejection`。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testBoardReleaseShowsServerRejection"}
+```
+
+##### SC-27 确认框细节、遮罩关闭与成功后卡片标注
+
+前置：同 SC-11 现场。操作：打开确认框读占位文字与提交号；填纯空白原因；填原因后点遮罩；再打开后确认；读卡片标注（给 3 秒更新窗口）。预期：占位文字是「解除原因（必填）」；原合回提交显示 7 位短号、悬停标题是完整号；纯空白时「确认解除」不可用；点遮罩关闭确认框且不发请求、清理记录不变；成功后卡片标注变为「已停放 · 清理记录已解除：<原因>」、不再显示「已合回」；留痕操作者是看板；全程只发一次请求。文件：UI 测试 `testBoardReleaseDialogDetailsAndCardLabel`。
+
+结果：红灯。前面的占位文字、提交号、纯空白、遮罩关闭都通过；失败点是卡片标注——解除成功、提示已弹出后等了 3 秒，卡片仍显示「已合回，清理待处理」。原因看代码：解除成功的处理只刷新了详情抽屉，没有刷新卡片列表。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testBoardReleaseDialogDetailsAndCardLabel"}
+```
+
+##### SC-28 确认框按 Esc 关闭后详情保持打开
+
+前置：同 SC-11 现场。操作：打开确认框、填写原因后按 Esc。预期：确认框关闭；没有解除请求；清理记录原样保留；条目详情（「已合回，收口待处理」提示条）仍然打开，可以再次点开「解除清理记录」（README 写的是「按 Esc 关闭确认框」，看板全局规则是 Esc 一次只关一层）。文件：UI 测试 `testBoardReleaseEscapeKeepsDrawerOpen`。
+
+结果：红灯。确认框关闭、没有发请求、清理记录保留都成立；失败点是详情抽屉也被一起关掉了。原因看代码：确认框在 window 捕获阶段处理 Esc 时只调了 `preventDefault`、没有拦住事件继续传到 document，全局 Esc 处理接着把详情抽屉也关了。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testBoardReleaseEscapeKeepsDrawerOpen"}
+```
+
+### EXPECT-06 补充：另外两条会停放工作区的入口
+
+##### SC-23 交回分析不停放已合回待清理的工作区
+
+前置：上报复验失败现场（条目仍待测试），工作区里留一个不随收口提交的根目录草稿。操作：持有人 `atb return-analysis <ID> --reason … --by w1`。预期：交回分析成功、条目回到已接受；工作区记录仍是已合回待处理、原因仍是复验失败；工作分支当前提交不变；草稿仍是未提交形态；没有建立书签分支。文件：bin 测试 `testReturnToAnalysisLeavesMergedWorktreeUntouched`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testReturnToAnalysisLeavesMergedWorktreeUntouched"}
+```
+
+##### SC-24 人工退回已接受不停放已合回待清理的工作区
+
+前置：同 SC-23 现场。操作：人工终端 `atb status <ID> accepted`。预期：条目回到已接受；工作区记录仍是已合回待处理、原因仍是复验失败；工作分支当前提交不变；草稿仍是未提交形态；没有建立书签分支；`atb show --json` 仍显示已合回待处理。文件：bin 测试 `testReturnToAcceptedLeavesMergedWorktreeUntouched`。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs","method":"testReturnToAcceptedLeavesMergedWorktreeUntouched"}
 ```
