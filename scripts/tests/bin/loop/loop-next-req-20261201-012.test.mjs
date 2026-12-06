@@ -22,6 +22,7 @@ const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID_A = 'REQ-20261201-081';
 const f_ID_B = 'REQ-20261201-082';
 const f_ID_C = 'REQ-20261201-083';
+const f_ID_D = 'REQ-20261201-084';
 after(() => { fs.t_unmock(); fs.rmSync(f_ROOT, { recursive: true, force: true }); });
 
 // 私有：条目在仓库里的相对目录（看板数据区）。
@@ -460,4 +461,260 @@ test('SC-24 分析挂起与在途的条目不重复领取', async function test_
   assert.match(`${third.out}${third.err}`, new RegExp(`未派发：待人工确认分析：${f_ID_A}`), `只剩挂起与在途时应停止并逐项列出条目：${third.out}${third.err}`);
   // 预期 3：不为挂起 / 在途条目再产生运行记录
   assert.deepEqual(fs.readdirSync(refineRunsDir).sort(), [first.runId, second.runId].sort(), '运行账本里应只有 A、C 两条记录');
+});
+
+/**
+ * 场景：SC-27 已计划但已被认领（状态文件带归属）的条目不进入实时队列，不阻断后面的条目。
+ * 输入：【文件】A 已计划且 owner 为 w0（已被认领，如手工 /dev）；B、C 已计划未认领。【命令】atb loop next --json。
+ * 预期：领到 B（跳过已认领的 A）；运行记录指向 B；A 的状态与归属不被改写。
+ * 单号：REQ-20261201-012（SPEC-01）。
+ */
+test('SC-27 已认领的已计划条目不被领取且不阻断后面的条目', async function test_SC_27_已认领的已计划条目不被领取且不阻断后面的条目(t) {
+  const { agent } = f_world(t);
+  // 输入：A 已被认领
+  fs.writeFileSync(f_statusFile(f_ID_A), JSON.stringify({ ...f_readJson(f_statusFile(f_ID_A)), owner: 'w0' }));
+  const next = f_parseJson(await agent.run(['loop', 'next', '--by', 'w1', '--json']));
+  // 预期 1：跳过已认领的 A，领到下一条
+  assert.equal(next.itemId, f_ID_B, `已认领的条目不应被领取：${JSON.stringify(next)}`);
+  assert.equal(f_readJson(f_runFile(next.runId)).itemId, f_ID_B, '运行记录应指向 B');
+  // 预期 2：A 的归属不被改写，也没有为 A 产生运行记录
+  const statusA = f_readJson(f_statusFile(f_ID_A));
+  assert.equal(statusA.owner, 'w0', '已认领条目的归属不应被改写');
+  assert.equal(fs.readdirSync(`${f_BOARD}/runtime/dispatch/runs`).length, 1, '只应为 B 产生一条运行记录');
+});
+
+/**
+ * 场景：SC-28 队列里混进一条状态文件损坏的条目时，领取跳过它继续，不整轮中断。
+ * 输入：【文件】A 的状态文件不是合法 JSON；B、C 正常已计划。【命令】atb loop next --by w1 --json，再 atb loop check --json。
+ * 预期：退出码 0 且领到 B（坏条目被跳过）；不为 A 写运行记录；loop check 退出码 0、无 batchId。
+ * 单号：REQ-20261201-012（SPEC-01）。
+ */
+test('SC-28 状态文件损坏的条目被跳过且不阻断领取', async function test_SC_28_状态文件损坏的条目被跳过且不阻断领取(t) {
+  const { agent } = f_world(t);
+  // 输入：A 的状态文件损坏
+  fs.writeFileSync(f_statusFile(f_ID_A), '{ not json');
+  const next = f_parseJson(await agent.run(['loop', 'next', '--by', 'w1', '--json']));
+  // 预期 1：坏条目被跳过，领到正常的下一条
+  assert.equal(next.itemId, f_ID_B, `损坏条目应被跳过并领到下一条：${JSON.stringify(next)}`);
+  // 预期 2：没有为 A 写运行记录
+  const runs = fs.readdirSync(`${f_BOARD}/runtime/dispatch/runs`).map((n) => f_readJson(f_runFile(n)).itemId);
+  assert.equal(runs.includes(f_ID_A), false, '不应为损坏的条目写运行记录');
+  // 预期 3：核对入口不受坏条目影响
+  const check = f_parseJson(await agent.run(['loop', 'check', '--json']));
+  assert.equal('batchId' in check, false, '核对输出不应包含批次编号');
+});
+
+/**
+ * 场景：SC-29 交过失败回执（failed）的条目被人工退回已计划后，同样无需「重新执行」即可再领。
+ * 输入：【命令】loop next 领到 A → claim → run receipt --result failed → 人工 atb status A planned → loop next。
+ * 预期：再次领到 A，运行编号是新的；上一条失败记录仍是 failed、未被改写或删除。
+ * 单号：REQ-20261201-012（SPEC-01-1）。
+ */
+test('SC-29 退回已计划的失败条目可被 loop next 再领', async function test_SC_29_退回已计划的失败条目可被_loop_next_再领(t) {
+  const { agent, human } = f_world(t);
+  const first = f_parseJson(await agent.run(['loop', 'next', '--by', 'w1', '--json']));
+  assert.equal(first.itemId, f_ID_A, '第一次应领到最早的条目');
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const receipt = await agent.run(['run', 'receipt', first.runId, '--result', 'failed', '--reason', '实现方案不可行', '--safe-to-continue']);
+  assert.equal(receipt.code, 0, `失败回执应成功：${receipt.err || receipt.out}`);
+  assert.equal(f_readJson(f_runFile(first.runId)).phase, 'failed', '第一条运行应记为失败');
+  // 输入：人工退回已计划
+  const moved = await human.run(['status', f_ID_A, 'planned']);
+  assert.equal(moved.code, 0, `人工退回已计划应成功：${moved.err || moved.out}`);
+  const second = f_parseJson(await agent.run(['loop', 'next', '--by', 'w2', '--json']));
+  // 预期：同一条目被再领、运行编号是新的；上一条失败记录保留
+  assert.equal(second.itemId, f_ID_A, `人工退回已计划后应能再领到该条目：${JSON.stringify(second)}`);
+  assert.notEqual(second.runId, first.runId, '再领应产生新的运行编号');
+  assert.equal(f_readJson(f_runFile(first.runId)).phase, 'failed', '上一条失败记录不应被删除或改写');
+});
+
+/**
+ * 场景：SC-30 有在途运行且队列里还有可领条目时，核对与领取入口如实报告「等待回执」，不派第二个实施任务。
+ * 输入：【命令】loop next 领到 A → claim A → atb loop check --json → atb loop next --json。
+ * 预期：loop check 为 nextAction needs_attention、current 指向 A 的运行、无 batchId、不超过 2 KiB；
+ *       loop next 返回 stop busy、不带 itemId / runId、提示写出在途运行编号；运行账本只有 A 这一条。
+ * 单号：REQ-20261201-012（SPEC-04、SPEC-08、SPEC-01-3）。
+ */
+test('SC-30 在途未收尾时核对返回待关注且领取返回等待回执', async function test_SC_30_在途未收尾时核对返回待关注且领取返回等待回执(t) {
+  const { agent } = f_world(t);
+  const first = f_parseJson(await agent.run(['loop', 'next', '--by', 'w1', '--json']));
+  assert.equal(first.itemId, f_ID_A, '应领到最早的条目');
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  // 预期 1：核对入口如实报告在途
+  const raw = await agent.run(['loop', 'check', '--json']);
+  const check = f_parseJson(raw);
+  assert.equal(check.nextAction, 'needs_attention', `有在途运行时 nextAction 应为 needs_attention：${raw.out}`);
+  assert.equal(check.current?.itemId, f_ID_A, '核对输出的当前条目应是在途的 A');
+  assert.equal(check.current?.runId, first.runId, '核对输出的当前运行编号应是在途运行');
+  assert.equal('batchId' in check, false, '核对输出不应包含批次编号');
+  assert.ok(Buffer.byteLength(raw.out, 'utf8') <= 2048, `核对输出应不超过 2048 字节：${Buffer.byteLength(raw.out, 'utf8')}`);
+  // 预期 2：领取不派第二个实施任务
+  const next = f_parseJson(await agent.run(['loop', 'next', '--by', 'w2', '--json']));
+  assert.equal(next.itemId, undefined, `在途未收尾时不应派发新条目：${JSON.stringify(next)}`);
+  assert.equal(next.runId, undefined, '在途未收尾时不应产生运行编号');
+  assert.equal(typeof next.stop, 'string', `在途未收尾时应以 stop 收尾而不是派空执行者：${JSON.stringify(next)}`);
+  assert.match(`${next.notice ?? ''}${next.stop}`, new RegExp(first.runId), `提示应写出在途运行编号供人工核对：${JSON.stringify(next)}`);
+  assert.deepEqual(fs.readdirSync(`${f_BOARD}/runtime/dispatch/runs`), [first.runId], '运行账本里应只有 A 这一条');
+});
+
+/**
+ * 场景：SC-31 重复终止幂等；终止后在途收尾后也不会自行恢复派发。
+ * 输入：【命令】loop next 领到 A → claim A → loop abort → 再 loop abort → 对 A 交 blocked 回执 → loop next。
+ * 预期：两次终止回执都 aborted 为 true；在途收尾后 loop next 仍返回 stop aborted、不派发 B、不产生新运行记录；
+ *       B 仍是已计划、留在队列里。
+ * 单号：REQ-20261201-012（SPEC-03-4）。
+ */
+test('SC-31 重复终止幂等且在途收尾后仍保持终止不派发', async function test_SC_31_重复终止幂等且在途收尾后仍保持终止不派发(t) {
+  const { agent } = f_world(t);
+  const first = f_parseJson(await agent.run(['loop', 'next', '--by', 'w1', '--json']));
+  assert.equal(first.itemId, f_ID_A, '应领到最早的条目');
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  // 输入：连续终止两次
+  const abort1 = f_parseJson(await agent.run(['loop', 'abort', '--json']));
+  const abort2 = f_parseJson(await agent.run(['loop', 'abort', '--json']));
+  // 预期 1：重复终止幂等
+  assert.equal(abort1.aborted, true, `第一次终止应成功：${JSON.stringify(abort1)}`);
+  assert.equal(abort2.aborted, true, `重复终止应同样返回已终止：${JSON.stringify(abort2)}`);
+  // 输入：在途收尾
+  const receipt = await agent.run(['run', 'receipt', first.runId, '--result', 'blocked', '--reason', '需要人工决定范围', '--safe-to-continue']);
+  assert.equal(receipt.code, 0, `终止后在途应仍能交回执：${receipt.err || receipt.out}`);
+  const next = f_parseJson(await agent.run(['loop', 'next', '--by', 'w2', '--json']));
+  // 预期 2：终止态不会因为在途收尾而自动恢复派发
+  assert.equal(next.stop, 'aborted', `终止后在途收尾也不应恢复派发：${JSON.stringify(next)}`);
+  assert.equal(next.itemId, undefined, '终止后不应派发 B');
+  assert.deepEqual(fs.readdirSync(`${f_BOARD}/runtime/dispatch/runs`), [first.runId], '不应产生新的运行记录');
+  assert.equal(f_readJson(f_statusFile(f_ID_B)).status, 'planned', 'B 应仍是已计划、留在实时队列里');
+});
+
+/**
+ * 场景：SC-32 主仓工作区有未提交改动（脏工作区）不影响领取，预留时的工作区快照照常写入运行记录。
+ * 输入：【文件】基线提交之后再新增一个未跟踪文件、改动一个已跟踪文件。【命令】atb loop next --by w1 --json。
+ * 预期：领到 A、退出码 0；运行记录含工作区快照字段且没有 batchId；脏改动原样保留、不被提交或清除。
+ * 单号：REQ-20261201-012（SPEC-01、SPEC-05）。
+ */
+test('SC-32 主仓工作区脏不影响领取且快照写入运行记录', async function test_SC_32_主仓工作区脏不影响领取且快照写入运行记录(t) {
+  const { agent, git } = f_world(t);
+  // 输入：基线之后留下未提交改动
+  f_write(f_ROOT, 'notes-dirty.txt', '未跟踪的改动\n');
+  f_write(f_ROOT, '.gitignore', 'agent-team-board/runtime/\nnode_modules/\n# 本地改动\n');
+  const next = f_parseJson(await agent.run(['loop', 'next', '--by', 'w1', '--json']));
+  // 预期 1：照常领取
+  assert.equal(next.itemId, f_ID_A, `脏工作区不应影响领取：${JSON.stringify(next)}`);
+  // 预期 2：运行记录带工作区快照、无批次编号
+  const run = f_readJson(f_runFile(next.runId));
+  assert.equal('batchId' in run, false, '运行记录不应写批次编号');
+  assert.equal(run.treeSnapshot !== undefined && run.treeSnapshot !== null, true, '预留时应写入工作区快照');
+  // 预期 3：脏改动原样保留
+  assert.equal(fs.readFileSync(`${f_ROOT}/notes-dirty.txt`, 'utf8'), '未跟踪的改动\n', '未跟踪文件不应被清除');
+  const dirty = git.i_run(['status', '--porcelain']).stdout.trim().split('\n').filter(Boolean);
+  assert.equal(dirty.length >= 2, true, `未提交改动不应被领取流程提交掉：${JSON.stringify(dirty)}`);
+});
+
+/**
+ * 场景：SC-33 实时队列很长时核对输出仍是最小信息，不超过 2 KiB、不带批次编号。
+ * 输入：【文件】200 条已计划、未认领条目。【命令】atb loop check --json。
+ * 预期：退出码 0；nextAction 为 continue；remaining 为 200；无 batchId；标准输出不超过 2048 字节。
+ * 单号：REQ-20261201-012（SPEC-08、SPEC-08-1 边界）。
+ */
+test('SC-33 队列有两百条可领条目时核对输出仍不超过两千字节', async function test_SC_33_队列有两百条可领条目时核对输出仍不超过两千字节(t) {
+  const { agent } = f_world(t);
+  // 输入：把队列扩到 200 条（最长标题，制造计数行以外的压力）
+  for (let n = 1; n <= 197; n++) {
+    const id = `REQ-20261202-${String(n).padStart(3, '0')}`;
+    f_seedItem(id, `第 ${n} 条 ${'很长的标题'.repeat(8)}`, 'planned', `2026-12-02T00:01:${String(n % 60).padStart(2, '0')}.000Z`);
+  }
+  const raw = await agent.run(['loop', 'check', '--json']);
+  const check = f_parseJson(raw);
+  // 预期：最小核对信息
+  assert.equal(check.nextAction, 'continue', `有可领条目且无在途时 nextAction 应为 continue：${raw.out}`);
+  assert.equal(check.counts?.remaining, 200, `可领计数应如实为 200：${raw.out}`);
+  assert.equal('batchId' in check, false, '核对输出不应包含批次编号');
+  assert.ok(Buffer.byteLength(raw.out, 'utf8') <= 2048, `核对输出应不超过 2048 字节：${Buffer.byteLength(raw.out, 'utf8')}`);
+});
+
+/**
+ * 场景：SC-34 磁盘上留着升级前的旧批次账本与旧运行记录时，旧 batch 子命令只给迁移提示，不改动任何账本。
+ * 输入：【文件】runtime/dispatch/batches/batch-legacy/batch.json 与一条带 batchId 的旧运行记录。
+ *       【命令】atb batch create / next / pause / pause --off / delete / summary / records / retry / continue 逐条执行。
+ * 预期：每条命令退出码非零、输出含「loop」；旧批次账本与旧运行记录逐字不变；不新建其他批次目录或运行记录。
+ * 单号：REQ-20261201-012（SPEC-06、SPEC-06-1、SPEC-11）。
+ */
+test('SC-34 旧_batch_子命令不改动磁盘上的旧批次账本与旧运行记录', async function test_SC_34_旧_batch_子命令不改动磁盘上的旧批次账本与旧运行记录(t) {
+  const { agent } = f_world(t);
+  // 输入：升级前留下的批次账本与运行记录
+  const ledgerPath = `${f_BOARD}/runtime/dispatch/batches/batch-legacy/batch.json`;
+  const oldRunPath = `${f_BOARD}/runtime/dispatch/runs/run-legacy/run.json`;
+  f_write(f_ROOT, 'agent-team-board/runtime/dispatch/batches/batch-legacy/batch.json', JSON.stringify({
+    version: 1, batchId: 'batch-legacy', status: 'running', candidates: [f_ID_A, f_ID_B], createdAt: '2026-11-30T00:00:00.000Z',
+  }));
+  f_write(f_ROOT, 'agent-team-board/runtime/dispatch/runs/run-legacy/run.json', JSON.stringify({
+    version: 1, runId: 'run-legacy', batchId: 'batch-legacy', itemId: f_ID_A, owner: 'old-w', executor: 'subagent',
+    createdAt: '2026-11-30T00:01:00.000Z', phase: 'blocked', reason: '需要人工决定范围',
+  }));
+  const ledgerBefore = fs.readFileSync(ledgerPath, 'utf8');
+  const oldRunBefore = fs.readFileSync(oldRunPath, 'utf8');
+  for (const sub of [['create'], ['next'], ['pause'], ['pause', '--off'], ['delete'], ['summary'], ['records'], ['retry'], ['continue']]) {
+    const result = await agent.run(['batch', ...sub]);
+    // 预期 1：非零退出并指向 loop
+    assert.notEqual(result.code, 0, `batch ${sub.join(' ')} 应以非零退出码给迁移提示：${result.out}`);
+    assert.match(`${result.out}${result.err}`, /loop/, `batch ${sub.join(' ')} 的迁移提示应指向 loop 命令`);
+  }
+  // 预期 2：账本零变化
+  assert.equal(fs.readFileSync(ledgerPath, 'utf8'), ledgerBefore, '旧批次账本应逐字不变');
+  assert.equal(fs.readFileSync(oldRunPath, 'utf8'), oldRunBefore, '旧运行记录应逐字不变');
+  assert.deepEqual(fs.readdirSync(`${f_BOARD}/runtime/dispatch/batches`), ['batch-legacy'], '不应新建批次目录');
+  assert.deepEqual(fs.readdirSync(`${f_BOARD}/runtime/dispatch/runs`), ['run-legacy'], '不应新建运行记录');
+});
+
+/**
+ * 场景：SC-35 分析侧领取写下的运行记录同样不带批次编号，也不新建分析批次目录。
+ * 输入：【文件】A 已接受；没有分析批次。【命令】atb refine next --by refine-1 --json。
+ * 预期：回执带 runId、不含 batchId；runtime/refine/runs/<runId>/run.json 不含 batchId；runtime/refine/batches 不存在。
+ * 单号：REQ-20261201-012（SPEC-05-1、SPEC-02）。
+ */
+test('SC-35 分析运行记录不带批次编号且不新建分析批次目录', async function test_SC_35_分析运行记录不带批次编号且不新建分析批次目录(t) {
+  const { agent } = f_world(t);
+  fs.writeFileSync(f_statusFile(f_ID_A), JSON.stringify({ ...f_readJson(f_statusFile(f_ID_A)), status: 'accepted' }));
+  const next = f_parseJson(await agent.run(['refine', 'next', '--by', 'refine-1', '--json']));
+  // 预期 1：回执带运行编号、不含批次编号
+  assert.equal(next.itemId, f_ID_A, '应领到已接受的条目');
+  assert.equal(typeof next.runId, 'string', '回执应带运行编号');
+  assert.equal('batchId' in next, false, '回执不应带批次编号');
+  // 预期 2：磁盘上的运行记录没有批次编号字段，也不新建分析批次目录
+  const run = f_readJson(`${f_BOARD}/runtime/refine/runs/${next.runId}/run.json`);
+  assert.equal(run.itemId, f_ID_A, '分析运行记录应指向领到的条目');
+  assert.equal('batchId' in run, false, `分析运行记录不应写批次编号（实际 batchId = ${JSON.stringify(run.batchId)}）`);
+  assert.equal(fs.existsSync(`${f_BOARD}/runtime/refine/batches`), false, '不应创建分析批次目录');
+});
+
+/**
+ * 场景：SC-36 分析一轮运行期间新接受的条目，下一次 refine next 立即领到，不需要任何并入操作。
+ * 输入：【文件】A、C 已接受；B 起初是已计划（不在分析队列）。
+ *       【命令】refine next 领到 A → 在 A 的 README 末尾补一段分析内容 → refine done 回执 → 期间新出现一条已接受条目 D
+ *       → refine next → refine next。
+ * 预期：第一次领到 A；回执成功后下一次领到 C；再一次领到新接受的 D（新运行编号）；全程不创建分析批次目录。
+ * 单号：REQ-20261201-012（SPEC-03-3、SPEC-02）。
+ */
+test('SC-36 运行中新接受的条目被下一次_refine_next_领到', async function test_SC_36_运行中新接受的条目被下一次_refine_next_领到(t) {
+  const { agent, human } = f_world(t);
+  fs.rmSync(path.join(f_ROOT, f_itemRel(f_ID_B)), { recursive: true, force: true });
+  fs.rmSync(f_statusFile(f_ID_B), { force: true });
+  for (const id of [f_ID_A, f_ID_C]) {
+    fs.writeFileSync(f_statusFile(id), JSON.stringify({ ...f_readJson(f_statusFile(id)), status: 'accepted' }));
+  }
+  const first = f_parseJson(await agent.run(['refine', 'next', '--by', 'r1', '--json']));
+  assert.equal(first.itemId, f_ID_A, '第一次应领到最早的已接受条目');
+  // 输入：补全分析文档（回执要求文档相对冻结基线有实际变更）
+  f_write(f_ROOT, `${f_itemRel(f_ID_A)}/README.md`, `# ${f_ID_A} 最早的一条\n\n## 描述\n\n分析补全的需求描述。\n`);
+  const done = await agent.run(['refine', 'done', first.runId, '--summary', '补全本单分析']);
+  assert.equal(done.code, 0, `分析回执应成功：${done.err || done.out}`);
+  // 输入：一轮还在运行期间，新登记并接受一条条目 D（B 保持已计划，不进分析队列）
+  f_seedItem(f_ID_D, '运行中新接受的一条', 'accepted', '2026-12-01T00:05:00.000Z');
+  const second = f_parseJson(await agent.run(['refine', 'next', '--by', 'r2', '--json']));
+  assert.equal(second.itemId, f_ID_C, `回执后应领到 C：${JSON.stringify(second)}`);
+  const third = f_parseJson(await agent.run(['refine', 'next', '--by', 'r3', '--json']));
+  // 预期：新接受的 D 被领到，不需要并入操作
+  assert.equal(third.itemId, f_ID_D, `运行中新接受的条目应能被立即领到：${JSON.stringify(third)}`);
+  assert.notEqual(third.runId, first.runId, '应产生新的运行编号');
+  assert.equal(fs.existsSync(`${f_BOARD}/runtime/refine/batches`), false, '不应创建分析批次目录');
 });

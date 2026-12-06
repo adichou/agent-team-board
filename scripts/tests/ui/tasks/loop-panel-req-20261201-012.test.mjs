@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_openBoard, i_boardData, i_item, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { i_openBoard, i_boardData, i_item, i_BOARD_ROOT, i_clipboard } from '../../lib/lite-board.mjs';
 
 // 私有：打开任务页签的 AI 开发分区并等面板就绪（启动区或状态行其一出现）。
 async function f_openDevelopPanel(t, options = {}) {
@@ -227,4 +227,159 @@ test('SC-26 已有一轮在运行时重复启动被拒绝', async function test_
   // 预期 3：不产生运行记录，条目仍留在队列里
   assert.equal(f_runCount(f), 0, '重复启动不应产生运行记录');
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${i_item(1).id}.json`)).status, 'planned', '待领条目应仍在队列里');
+});
+
+/**
+ * 场景：SC-37 面板读取 loop 状态期间（请求还没返回）显示「读取中」，不显示误导性的运行状态，按钮可见但不可点。
+ * 输入：【页面】一条已计划条目；读取 loop 状态的请求被扣住不放行；打开任务页签的 AI 开发分区。
+ * 预期 1：面板文字含「读取中」，不含「运行中」、没有「终止本轮」按钮；
+ * 预期 2：「开始」「复制调度提示词」按钮仍可见，且「开始」不可点；
+ * 预期 3：放行后面板就绪，「开始」变为可点（队列里有一条可领条目），期间没有发出任何启动请求。
+ * 单号：REQ-20261201-012（README「界面展示 · 加载中」）。
+ */
+test('SC-37 面板读取期间显示读取中且按钮可见不可点', async function test_SC_37_面板读取期间显示读取中且按钮可见不可点(t) {
+  // 输入：扣住 loop 状态读取
+  const gate = Promise.withResolvers();
+  const f = await i_openBoard(t, i_boardData({
+    items: [i_item(1, { status: 'planned' })],
+    faults: [{ method: 'GET', path: '/api/batch/current', phase: 'response', wait: gate.promise }],
+  }));
+  try {
+    await f.page.getByRole('button', { name: '任务', exact: true }).click();
+    await f.page.locator('#batchDrawer [data-bmode="develop"]').click();
+    const drawer = f.page.locator('#batchDrawer');
+    await expect(drawer.locator('#devStart'), "SC-37 读取期间启动区应已渲染").toBeVisible();
+    const loadingText = await drawer.innerText();
+    // 预期 1：读取中，不冒充运行中
+    assert.match(loadingText, /读取中/, `读取期间应显示「读取中」：${loadingText.slice(0, 300)}`);
+    assert.doesNotMatch(loadingText, /运行中/, '读取期间不应显示误导性的「运行中」');
+    assert.equal(await drawer.getByRole('button', { name: '终止本轮', exact: true }).count(), 0, '读取期间不应出现终止按钮');
+    // 预期 2：按钮可见但不可点
+    await expect(drawer.getByRole('button', { name: /复制调度提示词/ }), "SC-37 读取期间复制按钮应可见").toBeVisible();
+    await expect(drawer.locator('#devStart'), "SC-37 读取期间「开始」应不可点").toBeDisabled();
+    // 输入：放行
+    gate.resolve();
+    // 预期 3：就绪后开始可点，期间没有启动请求
+    await expect(drawer.locator('#devStart'), "SC-37 放行后「开始」应可点").toBeEnabled({ timeout: 15_000 });
+    assert.equal(f.requests('POST', '/api/batch/create').length, 0, '读取与放行都不应发出启动请求');
+    assert.equal(f_runCount(f), 0, '读取与放行都不应产生运行记录');
+  } finally {
+    gate.resolve();
+  }
+});
+
+/**
+ * 场景：SC-38 loop 状态读取失败时，面板显示「读取失败：原因」并提供「重试」，不显示误导性的运行状态；重试后恢复。
+ * 输入：【页面】一条已计划条目；读取 loop 状态返回 503（原因「loop 状态暂不可读（用例注入）」）；打开 AI 开发分区。
+ * 预期 1：面板文字含「读取失败」与注入的原因，含「重试」入口；不含「运行中」、没有「终止本轮」按钮；
+ * 预期 2：点「开始」不会盲目开一轮（读取失败时不发启动请求）；
+ * 预期 3：解除故障后点「重试」，面板就绪、「开始」可点，没有产生运行记录。
+ * 单号：REQ-20261201-012（README「界面展示 · 读取失败」）。
+ */
+test('SC-38 面板读取失败时显示原因与重试且不误显示运行中', async function test_SC_38_面板读取失败时显示原因与重试且不误显示运行中(t) {
+  // 输入：注入读取失败
+  let removeFault = () => {};
+  const f = await i_openBoard(t, i_boardData({
+    items: [i_item(1, { status: 'planned' })],
+    setup: (env) => { removeFault = env.http.injectFault({ method: 'GET', path: '/api/batch/current', status: 503, body: { error: 'loop 状态暂不可读（用例注入）' } }); },
+  }));
+  try {
+    await f.page.getByRole('button', { name: '任务', exact: true }).click();
+    await f.page.locator('#batchDrawer [data-bmode="develop"]').click();
+    const drawer = f.page.locator('#batchDrawer');
+    // 预期 1：如实显示读取失败与原因、提供重试
+    // 等启动区渲染出来再读面板文本（读取失败的回包远快于这一步）
+    await expect(drawer.locator('#devStart'), "SC-38 启动区应已渲染").toBeVisible();
+    const failedText = await drawer.innerText();
+    assert.match(failedText, /读取失败/, `读取失败应显示原因，而不是停在加载中：${failedText.slice(-120)}`);
+    assert.match(failedText, /loop 状态暂不可读（用例注入）/, `应显示服务端给出的失败原因：${failedText.slice(-120)}`);
+    assert.doesNotMatch(failedText, /运行中/, '读取失败不应冒充运行中');
+    assert.equal(await drawer.getByRole('button', { name: '终止本轮', exact: true }).count(), 0, '读取失败不应出现终止按钮');
+    const retryCount = await drawer.getByRole('button', { name: /重试/, exact: true }).count();
+    assert.equal(retryCount > 0, true, `读取失败应提供「重试」入口：${failedText.slice(-120)}`);
+    const retry = drawer.getByRole('button', { name: /重试/, exact: true }).first();
+    // 预期 2：读取失败时不盲目开一轮
+    const start = drawer.locator('#devStart');
+    if (await start.count()) {
+      assert.equal(await start.isDisabled(), true, '读取失败、状态不明时「开始」不应可点');
+    }
+    assert.equal(f.requests('POST', '/api/batch/create').length, 0, '读取失败时不应发出启动请求');
+    // 输入：解除故障并重试
+    removeFault();
+    removeFault = () => {};
+    await retry.first().click();
+    // 预期 3：重试后面板就绪
+    await expect.poll(() => drawer.innerText(), { message: "SC-38 重试成功后不应再显示读取失败", timeout: 15_000 }).not.toMatch(/读取失败/);
+    await expect(drawer.locator('#devStart'), "SC-38 重试成功后「开始」应可点").toBeEnabled({ timeout: 15_000 });
+    assert.equal(f_runCount(f), 0, '读取失败与重试都不应产生运行记录');
+  } finally {
+    removeFault();
+  }
+});
+
+/**
+ * 场景：SC-39 点「复制调度提示词」后，剪贴板里的提示词不含批次号、含核对入口，按钮短暂显示「已复制」。
+ * 输入：【页面】一条已计划条目；打开 AI 开发分区，点「复制调度提示词」。
+ * 预期 1：剪贴板文本含核对入口「loop check」，不含「batch-」「--batch」；
+ * 预期 2：点后按钮文字变为「已复制」；预期 3：只复制提示词，不发出启动请求、不产生运行记录。
+ * 单号：REQ-20261201-012（README「界面展示 · 布局 / 复制调度提示词」，SPEC-07）。
+ */
+test('SC-39 复制调度提示词后剪贴板无批次号且按钮短暂显示已复制', async function test_SC_39_复制调度提示词后剪贴板无批次号且按钮短暂显示已复制(t) {
+  // 输入：点复制
+  const f = await f_openDevelopPanel(t, i_boardData({ items: [i_item(1, { status: 'planned' })] }));
+  const drawer = f.page.locator('#batchDrawer');
+  // 按钮回弹是异步且短暂的：点击前先在页面里挂一个文字变化观察器，记下按钮出现过的所有文字（不靠睡眠等）
+  await drawer.locator('#devCopyPrompt').evaluate((el) => {
+    window.__atbSc39Seen = new Set([el.textContent]);
+    window.__atbSc39Observer = new MutationObserver(() => window.__atbSc39Seen.add(el.textContent));
+    window.__atbSc39Observer.observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  await drawer.locator('#devCopyPrompt').click();
+  // 预期 1：剪贴板内容
+  // 剪贴板写入是异步的：等它落到非空文本再读（等不到就是复制失败，由下面的断言报出）
+  await expect.poll(() => i_clipboard(f), { message: "SC-39 复制后剪贴板应出现提示词文本", timeout: 8000 }).not.toBe('');
+  const copied = await i_clipboard(f);
+  assert.equal(typeof copied, 'string', `应复制出提示词文本：${JSON.stringify(copied)}`);
+  assert.match(copied, /loop check/, '提示词应含核对入口 loop check');
+  assert.doesNotMatch(copied, /batch-|--batch/, '提示词不应包含批次号或 --batch 参数');
+  // 预期 2：按钮短暂显示已复制——读观察器记下的全部按钮文字，断开观察器
+  const seenButtonTexts = await drawer.locator('#devCopyPrompt').evaluate((el) => {
+    window.__atbSc39Observer.disconnect();
+    window.__atbSc39Seen.add(el.textContent);
+    const seen = [...window.__atbSc39Seen];
+    delete window.__atbSc39Seen;
+    delete window.__atbSc39Observer;
+    return seen;
+  });
+  assert.equal(
+    seenButtonTexts.some((text) => /已复制/.test(text || '')), true,
+    `复制后按钮应短暂显示「已复制」（观察到按钮文字依次为：${JSON.stringify(seenButtonTexts)}）`,
+  );
+  // 预期 3：只复制，不启动
+  assert.equal(f.requests('POST', '/api/batch/create').length, 0, '复制提示词不应发出启动请求');
+  assert.equal(f_runCount(f), 0, '复制提示词不应产生运行记录');
+});
+
+/**
+ * 场景：SC-40 AI 分析分区同样以 loop 为中心——标题「AI 分析 loop」，没有批次入口，有「开始」。
+ * 输入：【页面】一条已接受条目（可完善）；打开任务页签的 AI 分析分区。
+ * 预期 1：面板文字含「AI 分析 loop」；预期 2：不含「创建批次」、没有「重新执行」按钮；
+ * 预期 3：有「开始」按钮，点「开始」不需要先创建批次。
+ * 单号：REQ-20261201-012（SPEC-06-2、SPEC-03）。
+ */
+test('SC-40 分析分区以_loop_为中心且不再出现批次入口', async function test_SC_40_分析分区以_loop_为中心且不再出现批次入口(t) {
+  // 输入：一条已接受条目
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })] }));
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  await f.page.locator('#batchDrawer [data-bmode="refine"]').click();
+  const drawer = f.page.locator('#batchDrawer');
+  await expect(drawer.locator('.dev-loop'), "SC-40 分析分区应渲染 loop 标题").toBeVisible();
+  const text = await drawer.innerText();
+  // 预期 1：标题以 loop 命名
+  assert.match(text, /AI 分析 loop/, `分析分区应有「AI 分析 loop」标题：${text.slice(0, 200)}`);
+  // 预期 2：没有批次入口
+  assert.doesNotMatch(text, /创建批次/, '分析分区不应再有「创建批次」');
+  assert.equal(await drawer.getByRole('button', { name: /重新执行/ }).count(), 0, '分析分区不应再有「重新执行」按钮');
+  // 预期 3：有开始按钮
+  await expect(drawer.getByRole('button', { name: /^开始/ }), "SC-40 分析分区应有「开始」按钮").toBeVisible();
 });
