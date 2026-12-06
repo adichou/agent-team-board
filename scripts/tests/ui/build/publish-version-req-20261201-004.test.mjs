@@ -685,8 +685,8 @@ test('SC-22 回写失败排除故障后可再次发布', async function testWrit
  * 场景：SPEC-11 回写时 package-lock.json 不是合法 JSON（键没加引号）。
  * 输入：package.json 版本 1.2.2，package-lock.json 内容为「{version: "1.2.2"}」；发行号 1.2.3。检查通过后点击「确认发布」。
  * 预期：检查阶段不读 lock 内容、照常通过；确认后发布失败并说明原因，两个文件原样，不打包、保持未发布。
- * 说明：锁文件「内容被截断 / 缺右引号」的形态会让回写的文本定位陷入死循环（服务进程卡死），用例无法在
- * 有限时间内收尾，故不写成自动化用例，已在 QA 回执里作为问题单独报告。
+ * 说明：锁文件「内容被截断 / 缺右引号」的形态曾让回写的文本定位陷入死循环（服务进程卡死），QA 轮无法
+ * 写成自动化用例、单独报告（run-20261206-120558-caab）；开发轮修复后由 SC-32 以同一形态回归覆盖。
  * 单号：REQ-20261201-004
  */
 test('SC-23 锁文件不是合法 JSON 时回写失败不落盘', async function testBrokenLockFailsWriteBack(t) {
@@ -705,6 +705,45 @@ test('SC-23 锁文件不是合法 JSON 时回写失败不落盘', async function
   assert.equal(f_text(f_lockFile), lockText, 'lock 不可解析时 lock 文件不得被改动');
   assert.equal(f_calls('pack').length, 0, 'lock 不可解析时不得执行 npm pack');
   assert.equal(f_versionRecord(f).release?.confirmedAt, undefined, 'lock 不可解析时版本计划保持未发布');
+});
+
+/**
+ * 场景：SPEC-11 lock 文件内容被截断（字符串缺少右引号）或末尾多一个逗号时，回写必须快速失败、进程不卡死。
+ * 输入：package.json 版本 1.2.2；lock 内容分别为「{ "name": "release-demo", "version": "1.2.2"」（缺右引号）
+ * 与「{ "name": "release-demo", "version": "1.2.2", }」（末尾多逗号）；发行号 1.2.3。检查通过后点「确认发布」。
+ * 预期：检查阶段只读清单、照常通过；确认后发布失败并说明原因，文件原样，不打包、保持未发布；
+ * 用例在有限时间内收尾（等待面都是 Playwright 有限超时；此前该形态会让回写扫描死循环、服务进程
+ * CPU 占满，QA run-20261206-120558-caab）。
+ * 单号：REQ-20261201-004
+ */
+test('SC-32 锁文件被截断或末尾多逗号时回写快速失败不卡死', async function testTruncatedLockFailsFast(t) {
+  // 场景一：字符串缺少右引号（内容被截断）。
+  const a = await f_openPublish(t);
+  const truncated = '{ "name": "release-demo", "version": "1.2.2';
+  liteFs.writeFileSync(f_lockFile, truncated);
+  await f_check(a);
+  const pkgBefore = f_text(f_pkgFile);
+  assert.equal(await a.page.locator('#bldRelGo').count(), 1, '检查阶段只读清单，截断的 lock 不影响检查');
+  // 输入：确认发布。
+  await a.page.locator('#bldRelGo').click();
+  await f_waitOutcome(a);
+  // 预期：失败反馈可见，文件原样，不打包、未发布。
+  assert.match(await a.page.locator('#buildView').innerText(), /失败/, '截断的 lock 应回写失败并显示原因');
+  assert.equal(f_text(f_pkgFile), pkgBefore, '截断的 lock 回写失败时 package.json 不得被改动');
+  assert.equal(f_text(f_lockFile), truncated, '截断的 lock 回写失败时 lock 文件不得被改动');
+  assert.equal(f_calls('pack').length, 0, '截断的 lock 不得执行 npm pack');
+  assert.equal(f_versionRecord(a).release?.confirmedAt, undefined, '截断的 lock 回写失败后版本计划保持未发布');
+  // 场景二：末尾多一个逗号。
+  const b = await f_openPublish(t);
+  const trailing = '{ "name": "release-demo", "version": "1.2.2", }';
+  liteFs.writeFileSync(f_lockFile, trailing);
+  await f_check(b);
+  await b.page.locator('#bldRelGo').click();
+  await f_waitOutcome(b);
+  assert.match(await b.page.locator('#buildView').innerText(), /失败/, '末尾多逗号的 lock 应回写失败并显示原因');
+  assert.equal(f_text(f_lockFile), trailing, '末尾多逗号的 lock 回写失败时 lock 文件不得被改动');
+  assert.equal(f_calls('pack').length, 0, '末尾多逗号的 lock 不得执行 npm pack');
+  assert.equal(f_versionRecord(b).release?.confirmedAt, undefined, '末尾多逗号的 lock 回写失败后版本计划保持未发布');
 });
 
 /**
