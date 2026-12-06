@@ -44,8 +44,26 @@ ok 6 - SC-09 语言来回切换与反复开关面板后按钮区布局不回退�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T09:13:07.083Z · /Users/adichou/Documents/src/agent-team-board · 0f7d1d4ce6b60c650ae9dde97e8fe9007256ff6d · `node --test --test-name-pattern ^(?:SC-01 桌面宽度下按钮文字单行且字号小于通用基线|SC-02 窄窗口下按钮文字仍单行且无横向溢出|SC-03 英文界面下按钮文字仍单行且字号小于通用基线)$ scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 桌面宽度下按钮文字单行且字号小于通用基线
+ok 2 - SC-02 窄窗口下按钮文字仍单行且无横向溢出
+ok 3 - SC-03 英文界面下按钮文字仍单行且字号小于通用基线
+````
+
+- 2026-12-06T09:13:08.943Z · /Users/adichou/Documents/src/agent-team-board · 0f7d1d4ce6b60c650ae9dde97e8fe9007256ff6d · `node --test --test-name-pattern ^(?:SC-06 默认态下六按钮可点等高、未答点击被拦截、主按钮保持实心强调|SC-07 必答已答的可确认态下按钮区布局不变|SC-08 确认成功后按钮保持可用且按钮区布局不变|SC-04 英文界面窄窗口下按钮文字单行且整颗换行排布整齐|SC-05 极窄视口（320px）英文界面下按钮文字仍单行且无裁切|SC-09 语言来回切换与反复开关面板后按钮区布局不回退不叠加)$ scripts/tests/ui/tasks/confirm-foot-layout-branch-bug-20261204-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 英文界面窄窗口下按钮文字单行且整颗换行排布整齐
+ok 2 - SC-05 极窄视口（320px）英文界面下按钮文字仍单行且无裁切
+ok 3 - SC-06 默认态下六按钮可点等高、未答点击被拦截、主按钮保持实心强调
+ok 4 - SC-07 必答已答的可确认态下按钮区布局不变
+ok 5 - SC-08 确认成功后按钮保持可用且按钮区布局不变
+ok 6 - SC-09 语言来回切换与反复开关面板后按钮区布局不回退不叠加
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-008/1796548302950-1871cdf0`。
