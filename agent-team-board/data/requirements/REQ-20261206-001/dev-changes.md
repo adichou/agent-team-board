@@ -1,0 +1,543 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：8 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：7（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- f47ac50 test: 看板任务面板：在途开发运行支持人工强制收尾并释放实施锁 REQ-20261206-001
+  - `scripts/tests/ui/tasks/force-closeout-req-20261206-001.test.mjs`（新增文件）：新增用例「SC-01 强制收尾需二次确认且取消或空原因不产生改动」「SC-02 未认领的运行强制收尾后释放预留并恢复取单」「SC-03 已认领的运行强制收尾后停放工作区并保留改动」「SC-04 已上报未交回执的运行强制收尾后回已计划并留痕」「SC-05 强制收尾失败时保留确认框且可重试」「SC-06 核对提示带出强制收尾命令写法」「SC-07 英文界面下强制收尾入口与确认框显示英文」；行 +330 −0
+    - + // REQ-20261206-001 在途开发运行支持人工强制收尾并释放实施锁——浏览器功能用例。
+    - + // 页面经 i_openDevelop 打开任务页的 AI 开发分区；在途运行由模拟 Agent 经真实 CLI（atb loop next / claim）
+    - + // 领取产生，不手写终态；强制收尾是人工在任务面板上的真实点击。断言只看页面实测、真实命令行输出
+    - + // 与磁盘上的账本 / 状态 / 锁文件，不读产品源码、不替换业务函数。
+    - + // 用例注释格式：用例上方「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import liteFs from 'litenvi-node/lite-fs.mjs';
+    - + import path from 'node:path';
+    - + import { i_openDevelop, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/batch-util.mjs';
+    - + import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+    - + 
+    - + const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+    - + const f_OWNER = 'w1';
+    - + const f_REASON = '子代理会话已中断';
+    - + const f_CLOSEOUT_PATH = '/api/batch/run/force-closeout';
+    - + const f_IMPL_LOCK = `${i_BOARD_ROOT}/runtime/.locks/impl.lock`;
+    - + const f_RUNS_DIR = `${i_BOARD_ROOT}/runtime/dispatch/runs`;
+    - + const f_worktreeRecord = (id) => `${i_BOARD_ROOT}/runtime/workspaces/${id}.json`;
+    - + const f_runFile = (runId) => `${f_RUNS_DIR}/${runId}/run.json`;
+    - + const f_readJson = (file) => JSON.parse(liteFs.readFileSync(file, 'utf8'));
+    - + const f_exists = (file) => liteFs.existsSync(file);
+    - + 
+    - + // 私有：读看板目录当前分支的提交（强制收尾不得把工作区改动合回）。
+    - + const f_devHead = (f) => f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();
+    - + 
+    - + // 私有：经 loop 入口领取队首条目（只预留、不认领），返回 loop next 的返回值。
+    - + async function f_reserve() {
+    - +   return f_agent.json(['loop', 'next', '--by', f_OWNER, '--json']);
+    - + }
+    - + 
+    - + // 私有：领取并认领队首条目，返回 loop next 的返回值。
+    - + async function f_reserveAndClaim() {
+    - +   const next = await f_reserve();
+    - +   await f_agent.call(['claim', next.itemId, '--by', f_OWNER]);
+    - +   return next;
+    - + }
+    - + 
+    - + // 私有：任务面板上的「强制收尾」按钮（只在有在途运行时渲染）。
+    - + const f_closeoutButton = (f) => f.page.locator('#batchDrawer').getByRole('button', { name: '强制收尾', exact: true });
+    - + 
+    - + // 私有：等面板轮询读到这条在途运行（以面板自己的读取结果为完成点，再由用例断言入口）。
+    - + async function f_waitPanelSeesRun(f, runId) {
+    - +   await expect.poll(() => f.requests('GET', '/api/batch/current').at(-1)?.serverResponse?.json?.current?.runId, { message: '面板应轮询读到在途运行', timeout: 15_000 }).toBe(runId);
+    - + }
+    - + 
+    - + // 私有：打开 AI 开发分区并预留队首条目，等面板出现强制收尾入口。
+    - + async function f_openWithReservedRun(t, items) {
+    - +   const f = await i_openDevelop(t, i_boardData({ items }));
+    - +   const next = await f_reserve();
+    - +   await f_waitPanelSeesRun(f, next.runId);
+    - +   assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');
+    - +   return { f, next };
+    - + }
+    - + 
+    - + // 私有：点「强制收尾」弹出二次确认并填写原因，返回确认框定位器。
+    - + async function f_openDialogWithReason(f, reason) {
+    - +   await f_closeoutButton(f).click();
+    - +   const dialog = f.page.locator('.confirm-wrap');
+    - +   await expect(dialog, '点「强制收尾」后应弹出二次确认').toBeVisible();
+    - +   await f.page.locator('#forceCloseoutReason').fill(reason);
+    - +   return dialog;
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-01 有在途运行时面板提供「强制收尾」；二次确认写明条目、运行、占用者与后果；取消或原因为空不产生任何改动。
+    - +  * 输入：【命令】两条已计划条目，模拟 Agent 经 loop next 预留甲（未认领）；【界面】打开任务页 AI 开发分区，
+    - +  *       点「强制收尾」→ 读确认框 → 点「取消」→ 再点开 → 原因留空读确认按钮 → 填写原因后读确认按钮。
+    - +  * 预期 1：按钮可见；预期 2：确认框含条目编号、运行编号、占用者与收尾后果说明；预期 3：取消后确认框关闭、
+    - +  *       没有强制收尾请求、运行记录逐字不变、实施锁仍在；预期 4：原因为空时确认按钮不可点，填写后可点。
+    - +  * 单号：REQ-20261206-001（SPEC-01）。
+    - +  */
+    - + test('SC-01 强制收尾需二次确认且取消或空原因不产生改动', async function testForceCloseoutNeedsConfirmAndCancelKeepsRun(t) {
+    - +   const a = i_item(1, { status: 'planned' });
+    - +   const b = i_item(2, { status: 'planned' });
+    - +   const { f, next } = await f_openWithReservedRun(t, [a, b]);
+    - +   // 预期 1：入口可见（面板已读到在途运行）
+    - +   await expect(f_closeoutButton(f), 'SC-01 有在途运行时应渲染「强制收尾」按钮').toBeVisible();
+    - +   // 输入：点开二次确认
+    - +   await f_closeoutButton(f).click();
+    - +   const dialog = f.page.locator('.confirm-wrap');
+    - +   await expect(dialog, 'SC-01 点「强制收尾」后应弹出二次确认').toBeVisible();
+    - +   // 预期 2：确认框写明条目、运行、占用者与后果
+    - +   const dialogText = await dialog.innerText();
+    - +   assert.match(dialogText, new RegExp(a.id), `确认框应写明条目编号：${dialogText}`);
+    - +   assert.match(dialogText, new RegExp(next.runId), `确认框应写明运行编号：${dialogText}`);
+    - +   assert.match(dialogText, /w1/, `确认框应写明当前占用者：${dialogText}`);
+    - +   assert.match(dialogText, /释放实施锁/, `确认框应说明会释放实施锁：${dialogText}`);
+    - +   assert.match(dialogText, /回到已计划/, `确认框应说明条目回到已计划队列：${dialogText}`);
+    - +   // 输入：取消
+    - +   const runBefore = liteFs.readFileSync(f_runFile(next.runId), 'utf8');
+    - +   await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    - +   await expect(dialog, 'SC-01 取消后确认框应关闭').toBeHidden();
+    - +   // 预期 3：取消没有副作用
+    - +   assert.equal(f.requests('POST', f_CLOSEOUT_PATH).length, 0, '取消二次确认不应发出强制收尾请求');
+    - +   assert.equal(liteFs.readFileSync(f_runFile(next.runId), 'utf8'), runBefore, '取消后运行记录应逐字不变');
+    - +   assert.equal(f_exists(f_IMPL_LOCK), true, '取消后实施锁应仍在');
+    - +   // 输入：再点开，原因留空
+    - +   await f_closeoutButton(f).click();
+    - +   const reopened = f.page.locator('.confirm-wrap');
+    - +   await expect(reopened, 'SC-01 再次点击应重新弹出确认框').toBeVisible();
+    - +   const confirm = reopened.getByRole('button', { name: '确认强制收尾', exact: true });
+    - +   await expect(confirm, 'SC-01 确认框应有「确认强制收尾」按钮').toBeVisible();
+    - +   // 预期 4：原因为空时确认按钮不可点，填写后可点
+    - +   await expect(confirm, 'SC-01 原因为空时确认按钮应不可点').toBeDisabled();
+    - +   await f.page.locator('#forceCloseoutReason').fill(f_REASON);
+    - +   await expect(confirm, 'SC-01 填写原因后确认按钮应可点').toBeEnabled();
+    - +   assert.equal(f.requests('POST', f_CLOSEOUT_PATH).length, 0, '只填写原因不点确认时不应发出请求');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-02 未认领的运行强制收尾后等同释放预留——实施锁删除、运行记为已中断、条目仍在队列，核对与取单恢复。
+    - +  * 输入：【命令】两条已计划条目，loop next 预留甲（未认领）；loop check 与 loop next 取操作前基线；
+    - +  *       【界面】点「强制收尾」、填写原因、确认。
+    - +  * 预期 1：操作前核对为 needs_attention、取单返回 busy、实施锁在；预期 2：只发一次请求且成功；
+    - +  *       预期 3：运行记录 phase=interrupted、原因与填写一致，带人工收尾留痕；预期 4：实施锁已删除，
+    - +  *       甲仍是已计划且未被认领；预期 5：loop check 为 continue，loop next 立即再领到甲；预期 6：面板提示已收尾、入口退场。
+    - +  * 单号：REQ-20261206-001（SPEC-02）。
+    - +  */
+    - + test('SC-02 未认领的运行强制收尾后释放预留并恢复取单', async function testForceCloseoutReleasesReservationAndLock(t) {
+    - +   const a = i_item(1, { status: 'planned' });
+    - +   const b = i_item(2, { status: 'planned' });
+    - +   const { f, next } = await f_openWithReservedRun(t, [a, b]);
+    - +   // 预期 1：操作前基线
+    - +   const checkBefore = await f_agent.json(['loop', 'check']);
+    - +   assert.equal(checkBefore.nextAction, 'needs_attention', '在途未收尾时核对应为 needs_attention');
+    - +   const nextBefore = JSON.parse((await f_agent.run(['loop', 'next', '--by', 'w2', '--json'])).out);
+    - +   assert.equal(nextBefore.stop, 'busy', '在途未收尾时取单应返回 busy');
+    - +   assert.equal(f_exists(f_IMPL_LOCK), true, '在途运行应持有实施锁');
+    - +   // 输入：面板强制收尾
+    - +   const dialog = await f_openDialogWithReason(f, f_REASON);
+    - +   await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();
+    - +   await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-02 确认后应发出强制收尾请求', timeout: 15_000 }).toBe(200);
+    - +   // 预期 2：只发一次请求且成功
+    - +   assert.equal(f.requests('POST', f_CLOSEOUT_PATH).length, 1, '确认一次只发一次强制收尾请求');
+    - +   // 预期 3：运行记录
+    - +   const run = f_readJson(f_runFile(next.runId));
+    - +   assert.equal(run.phase, 'interrupted', `未认领的运行应按释放预留记为 interrupted：${run.phase}`);
+    - +   assert.equal(run.reason, f_REASON, '运行记录的原因应是填写的原因');
+    - +   // 预期 4：实施锁与条目
+    - +   assert.equal(f_exists(f_IMPL_LOCK), false, '强制收尾后实施锁应已删除');
+    - +   const stateA = f_readJson(`${i_BOARD_ROOT}/runtime/status/${a.id}.json`);
+    - +   assert.equal(stateA.status, 'planned', '甲应仍是已计划');
+    - +   assert.equal(stateA.owner, null, '甲不应带认领者');
+    - +   assert.equal(f_exists(`${i_BOARD_ROOT}/runtime/.locks/${a.id}.lock`), false, '甲不应残留认领锁');
+    - +   // 预期 5：核对与取单恢复
+    - +   const checkAfter = await f_agent.json(['loop', 'check']);
+    - +   assert.equal(checkAfter.nextAction, 'continue', `收尾后核对应为 continue：${JSON.stringify(checkAfter)}`);
+    - +   assert.equal(checkAfter.current, null, '收尾后核对不应再报在途执行');
+    - +   const nextAfter = await f_agent.json(['loop', 'next', '--by', 'w2', '--json']);
+    - +   assert.equal(nextAfter.itemId, a.id, '新一轮应立即领到最早排队（创建时间最早）的条目');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-03 已认领的运行强制收尾后工作区停放、改动保留、不合回，条目回到已计划，实施锁释放。
+    - +  * 输入：【命令】两条已计划条目，loop next + claim 认领甲，在甲的工作区写 src/wip.js；
+    - +  *       【界面】点「强制收尾」、填写原因、确认。
+    - +  * 预期 1：操作前条目 in-progress、实施锁在、工作区记录为在用；预期 2：请求成功、运行结果为 failed；
+    - +  *       预期 3：工作区记录为已停放、工作区里的改动文件原样保留、dev 分支提交不变；
+    - +  *       预期 4：条目回到已计划且无认领者、认领锁删除、实施锁删除；预期 5：loop check 为 continue。
+    - +  * 单号：REQ-20261206-001（SPEC-02）。
+    - +  */
+    - + test('SC-03 已认领的运行强制收尾后停放工作区并保留改动', async function testForceCloseoutParksWorktreeAndKeepsChanges(t) {
+    - +   const a = i_item(1, { status: 'planned' });
+    - +   const b = i_item(2, { status: 'planned' });
+    - +   const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));
+    - +   // 输入：领取并认领，工作区写改动
+    - +   const next = await f_reserveAndClaim();
+    - +   assert.equal(typeof next.worktree?.path, 'string', 'loop next 的返回应带工作区路径');
+    - +   const wip = path.join(next.worktree.path, 'src/wip.js');
+    - +   liteFs.mkdirSync(path.dirname(wip), { recursive: true });
+    - +   liteFs.writeFileSync(wip, 'export const wip = 1;\n');
+    - +   const devBefore = f_devHead(f);
+    - +   await f_waitPanelSeesRun(f, next.runId);
+    - +   assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');
+    - +   // 预期 1：操作前基线
+    - +   assert.equal(f_readJson(`${i_BOARD_ROOT}/runtime/status/${a.id}.json`).status, 'in-progress', '认领后条目应为 in-progress');
+    - +   assert.equal(f_exists(f_IMPL_LOCK), true, '认领后实施锁应在');
+    - +   assert.equal(f_exists(f_worktreeRecord(a.id)), true, '认领后应有工作区记录');
+    - +   // 输入：面板强制收尾
+    - +   const dialog = await f_openDialogWithReason(f, f_REASON);
+    - +   await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();
+    - +   await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-03 确认后应发出强制收尾请求', timeout: 15_000 }).toBe(200);
+    - +   // 预期 2：运行结果为失败
+    - +   const run = f_readJson(f_runFile(next.runId));
+    - +   assert.equal(run.phase, 'failed', `已认领的运行应按失败回执收尾：${run.phase}`);
+    - +   assert.equal(run.reason, f_REASON, '运行记录的原因应是填写的原因');
+    - +   // 预期 3：工作区停放、改动保留、不合回
+    - +   const record = f_readJson(f_worktreeRecord(a.id));
+    - +   assert.equal(record.state, 'parked', `工作区记录应为已停放：${record.state}`);
+    - +   assert.equal(liteFs.readFileSync(wip, 'utf8'), 'export const wip = 1;\n', '工作区里已写入的改动应原样保留');
+    - +   assert.equal(f_devHead(f), devBefore, '强制收尾不得把工作区改动合回 dev');
+    - +   // 预期 4：条目与锁
+    - +   const stateA = f_readJson(`${i_BOARD_ROOT}/runtime/status/${a.id}.json`);
+    - +   assert.equal(stateA.status, 'planned', '条目应回到已计划');
+    - +   assert.equal(stateA.owner, null, '条目不应带认领者');
+    - +   assert.equal(f_exists(`${i_BOARD_ROOT}/runtime/.locks/${a.id}.lock`), false, '认领锁应删除');
+    - +   assert.equal(f_exists(f_IMPL_LOCK), false, '实施锁应删除');
+    - +   // 预期 5：核对恢复
+    - +   const checkAfter = await f_agent.json(['loop', 'check']);
+    - +   assert.equal(checkAfter.nextAction, 'continue', `收尾后核对应为 continue：${JSON.stringify(checkAfter)}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-04 已上报但没交回执的运行强制收尾后条目回到已计划并清除上报标记，运行记录留下人工收尾留痕。
+    - +  * 输入：【命令】两条已计划条目，loop next + claim 认领甲并上报（不交回执）；
+    - +  *       【界面】点「强制收尾」、填写原因、确认。
+    - +  * 预期 1：操作前条目带上报标记；预期 2：收尾后条目已计划、无认领者、上报与完成标记清除；
+    - +  *       预期 3：运行记录写明人工收尾的操作人、时间、原因和来源；预期 4：未参与的乙状态逐字不变。
+    - +  * 单号：REQ-20261206-001（SPEC-02、SPEC-03）。
+    - +  */
+    - + test('SC-04 已上报未交回执的运行强制收尾后回已计划并留痕', async function testForceCloseoutClearsReportAndRecordsManualTrace(t) {
+    - +   const a = i_item(1, { status: 'planned' });
+    - +   const b = i_item(2, { status: 'planned' });
+    - +   const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));
+    - +   // 输入：领取、认领并上报（子代理在上报后、交回执前中断）
+    - +   const next = await f_reserveAndClaim();
+    - +   await f_agent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', next.runId]);
+    - +   const stateBBefore = liteFs.readFileSync(`${i_BOARD_ROOT}/runtime/status/${b.id}.json`, 'utf8');
+    - +   await f_waitPanelSeesRun(f, next.runId);
+    - +   assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');
+    - +   // 预期 1：操作前条目带上报标记
+    - +   assert.equal(f_readJson(`${i_BOARD_ROOT}/runtime/status/${a.id}.json`).agentCompletedAt != null, true, '上报后条目应带上报标记');
+    - +   // 输入：面板强制收尾
+    - +   const dialog = await f_openDialogWithReason(f, f_REASON);
+    - +   await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();
+    - +   await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-04 确认后应发出强制收尾请求', timeout: 15_000 }).toBe(200);
+    - +   // 预期 2：条目回到已计划并清除上报标记
+    - +   const stateA = f_readJson(`${i_BOARD_ROOT}/runtime/status/${a.id}.json`);
+    - +   assert.equal(stateA.status, 'planned', '条目应回到已计划');
+    - +   assert.equal(stateA.owner, null, '条目不应带认领者');
+    - +   assert.equal(stateA.agentCompletedAt, null, '上报完成标记应清除');
+    - +   assert.equal(stateA.lastReport, null, '上报记录应清除');
+    - +   // 预期 3：人工收尾留痕
+    - +   const run = f_readJson(f_runFile(next.runId));
+    - +   assert.equal(run.phase, 'failed', `运行应按失败回执收尾：${run.phase}`);
+    - +   const trace = run.manualCloseout;
+    - +   assert.equal(trace?.reason, f_REASON, `运行记录应写明人工收尾原因：${JSON.stringify(trace)}`);
+    - +   assert.equal(typeof trace?.by === 'string' && trace.by.length > 0, true, '运行记录应写明操作人');
+    - +   assert.equal(trace?.source, 'task-panel', '运行记录应写明收尾来自任务面板');
+    - +   assert.equal(Number.isNaN(Date.parse(trace?.at)), false, '运行记录应写明可解析的收尾时间');
+    - +   // 预期 4：未参与的乙不变
+    - +   assert.equal(liteFs.readFileSync(`${i_BOARD_ROOT}/runtime/status/${b.id}.json`, 'utf8'), stateBBefore, '乙的状态文件应逐字不变');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-05 强制收尾请求失败时保留确认框并显示原因，现场不变，可重试。
+    - +  * 输入：【命令】两条已计划条目，loop next 预留甲；为强制收尾请求注入一次 500 失败回包；
+    - +  *       【界面】点「强制收尾」、填写原因、确认；故障是一次性的，再点确认重试。
+    - +  * 预期 1：失败后确认框仍在并显示失败原因；预期 2：运行记录逐字不变、实施锁仍在；
+    - +  *       预期 3：重试请求成功，运行记为 interrupted、实施锁删除。
+    - +  * 单号：REQ-20261206-001（SPEC-01、SPEC-02）。
+    - +  */
+    - + test('SC-05 强制收尾失败时保留确认框且可重试', async function testForceCloseoutFailureKeepsDialogAndAllowsRetry(t) {
+    - +   const a = i_item(1, { status: 'planned' });
+    - +   const b = i_item(2, { status: 'planned' });
+    - +   const { f, next } = await f_openWithReservedRun(t, [a, b]);
+    - +   // 输入：注入一次失败回包（传输层替换响应，请求不到达服务端）
+    - +   f.environment.http.injectFault({ method: 'POST', path: f_CLOSEOUT_PATH, status: 500, body: { error: '强制收尾失败（注入）' }, once: true });
+    - +   const runBefore = liteFs.readFileSync(f_runFile(next.runId), 'utf8');
+    - +   const dialog = await f_openDialogWithReason(f, f_REASON);
+    - +   await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();
+    - +   // 预期 1：失败反馈可见，确认框保留
+    - +   await expect(dialog, 'SC-05 失败后确认框应保留').toBeVisible();
+    - +   await expect(dialog, 'SC-05 失败原因应在确认框内显示').toContainText('强制收尾失败（注入）', { timeout: 15_000 });
+    - +   // 预期 2：现场不变
+    - +   assert.equal(liteFs.readFileSync(f_runFile(next.runId), 'utf8'), runBefore, '失败后运行记录应逐字不变');
+    - +   assert.equal(f_exists(f_IMPL_LOCK), true, '失败后实施锁应仍在');
+    - +   // 输入：故障已是一次性的，重试
+    - +   await expect(dialog.getByRole('button', { name: '确认强制收尾', exact: true }), 'SC-05 失败后确认按钮应恢复可点').toBeEnabled();
+    - +   await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();
+    - +   await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-05 重试请求应成功', timeout: 15_000 }).toBe(200);
+    - +   // 预期 3：重试成功
+    - +   await expect.poll(() => f_readJson(f_runFile(next.runId)).phase, { message: 'SC-05 重试后运行应收尾' }).toBe('interrupted');
+    - +   assert.equal(f_exists(f_IMPL_LOCK), false, '重试成功后实施锁应删除');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-06 调度核对的「执行状态待核对」提示带出两条收尾命令的写法。
+    - +  * 输入：【命令】两条已计划条目，loop next 预留甲；atb loop check --json。
+    - +  * 预期：nextAction=needs_attention；notice 含「执行状态待核对」、含 `atb run release <运行编号>` 与
+    - +  *       `atb run receipt <运行编号> --result failed` 两种写法。
+    - +  * 单号：REQ-20261206-001（SPEC-04）。
+    - +  */
+    - + test('SC-06 核对提示带出强制收尾命令写法', async function testLoopCheckNoticeCarriesCloseoutCommands(t) {
+    - +   const a = i_item(1, { status: 'planned' });
+    - +   const b = i_item(2, { status: 'planned' });
+    - +   const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));
+    - +   // 输入：预留甲后核对
+    - +   const next = await f_reserve();
+    - +   const check = await f_agent.json(['loop', 'check']);
+    - +   // 预期：待核对并给出两条命令写法
+    - +   assert.equal(check.nextAction, 'needs_attention', '在途未收尾时核对应为 needs_attention');
+    - +   const notice = String(check.notice ?? '');
+    - +   assert.match(notice, /执行状态待核对/, `提示应说明执行状态待核对：${notice}`);
+    - +   assert.match(notice, new RegExp(`atb run release ${next.runId}`), `提示应带释放预留的命令写法：${notice}`);
+    - +   assert.match(notice, new RegExp(`atb run receipt ${next.runId} --result failed`), `提示应带失败回执的命令写法：${notice}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-07 英文界面下强制收尾入口与确认框同步显示英文。
+    - +  * 输入：【命令】两条已计划条目，loop next 预留甲；【界面】点「中/EN」切英文，点强制收尾。
+    - +  * 预期 1：界面语言为英文，入口按钮为「Force close out」；预期 2：确认框标题为英文并含条目与运行编号，
+    - +  *       有「Cancel」与「Force close out」按钮、原因输入框标签含 Reason。
+    - +  * 单号：REQ-20261206-001（SPEC-01）。
+    - +  */
+    - + test('SC-07 英文界面下强制收尾入口与确认框显示英文', async function testEnglishLocaleTranslatesForceCloseout(t) {
+    - +   const a = i_item(1, { status: 'planned' });
+    - +   const b = i_item(2, { status: 'planned' });
+    - +   const { f, next } = await f_openWithReservedRun(t, [a, b]);
+    - +   // 输入：切换英文
+    - +   await f.page.locator('#btnLang').click();
+    - +   await expect(f.page.locator('html'), 'SC-07 切换后界面语言应为英文').toHaveAttribute('lang', 'en');
+    - +   // 预期 1：入口按钮为英文
+    - +   const button = f.page.locator('#batchDrawer').getByRole('button', { name: 'Force close out', exact: true });
+    - +   await expect(button, 'SC-07 英文界面入口按钮应为 Force close out').toBeVisible({ timeout: 15_000 });
+    - +   // 输入：点开确认框
+    - +   await button.click();
+    - +   const dialog = f.page.locator('.confirm-wrap');
+    - +   await expect(dialog, 'SC-07 英文界面应弹出确认框').toBeVisible();
+    - +   // 预期 2：确认框为英文并带条目与运行编号
+    - +   const dialogText = await dialog.innerText();
+    - +   assert.match(dialogText, /Force close out this run\?/, `英文确认框标题应为 Force close out this run?：${dialogText}`);
+    - +   assert.match(dialogText, new RegExp(a.id), `英文确认框应写明条目编号：${dialogText}`);
+    - +   assert.match(dialogText, new RegExp(next.runId), `英文确认框应写明运行编号：${dialogText}`);
+    - +   assert.match(dialogText, /Reason/, `英文确认框的原因标签应含 Reason：${dialogText}`);
+    - +   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true }), 'SC-07 英文确认框应有 Cancel 按钮').toBeVisible();
+    - +   await expect(dialog.getByRole('button', { name: 'Force close out', exact: true }), 'SC-07 英文确认框应有 Force close out 按钮').toBeVisible();
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 82547bf doc: 看板任务面板：在途开发运行支持人工强制收尾并释放实施锁 REQ-20261206-001
+  - `agent-team-board/data/requirements/REQ-20261206-001/README.md`（修改文件）：行 +64 −42
+    - + 一次批量开发叫「一轮」。调度器（主会话）每做完一项就做一次「核对」（命令是 `atb loop check`），根据结果决定继续取下一项、停止，还是需要人工处理。正在执行、还没交回执的那条运行叫「在途运行」。
+    - + 
+    - + - 实施锁一直被占着，调度核对持续返回「执行状态待核对」（结果里写作 `needs_attention`），新一轮调度取不到单。
+    - + 每条规格的用例对应关系见 [test-cases.md](./test-cases.md)，技术方案见 [design.md](./design.md)。
+    - + - **SPEC-01 在途运行上提供人工强制收尾入口**：任务面板「AI 开发」分区里，有在途开发运行（已预留或已认领、尚未交回执）时，在「终止本轮」旁显示「强制收尾」按钮；点击弹出二次确认，写明条目编号、运行编号、当前占用者和收尾后果；原因必填且不超过 200 字；点「取消」或原因为空时不发请求、不改任何数据；请求失败时保留确认框并显示具体原因，可直接重试；中英文界面同步。
+    - + - **SPEC-02 收尾效果与命令行一致**：确认后复用现有的收尾逻辑，不另造一套：运行还没认领条目时等同 `atb run release`——运行记为已中断（interrupted）、预留释放、条目仍是已计划；运行已认领条目时按失败回执收尾——运行结果为 failed，工作区停放（已写入的改动保留、不合回 dev），条目回到已计划队列（清空认领者、删除认领锁；已上报的条目同时清除上报标记）；两种情况都删除实施锁，`atb loop check` 不再返回 needs_attention（队列还有条目时返回 continue），`atb loop next` 能立即取单。
+    - + - **SPEC-03 收尾留痕**：强制收尾在运行记录（`runtime/dispatch/runs/<运行编号>/run.json`）里写明是人工操作：操作人、操作时间、填写的原因，以及来源是任务面板（`source` 为 `task-panel`）。
+    - + - **SPEC-04 核对提示给出处理入口**：调度核对遇到「执行状态待核对」时，提示保留原有文字，并带上这条运行编号对应的两条收尾命令写法：`atb run release <运行编号>`（还没认领时用）和 `atb run receipt <运行编号> --result failed --reason "原因"`（已认领时用）。
+    - + 补充说明两点，避免实现时走偏：
+    - + - 第 2 条规格里的「条目回到已计划」和「一定释放实施锁」，与直接在命令行敲失败回执略有不同——命令行的失败回执默认把条目留在开发中、并把实施锁标成「待核对」（防止半成品继续扩散）。强制收尾是人在确认子代理已经结束之后的明确动作，所以按上面规格的结果执行，不再保留那层保护。这两点是创建人给出的验收条件，属于已确认范围。
+    - + - 第 2 条规格没有要求命令行新增「强制收尾」命令；看板面板是这个功能唯一的入口。命令行仍按第 4 条规格给出的两条命令手工收尾。
+    - + ### 正常流程
+    - + 1. 人在任务面板看到本轮有一条执行中的运行，并已确认对应子代理的会话结束（会话被关掉、不再响应）。
+    - + 2. 点「强制收尾」，确认框列出条目编号、运行编号、占用者，并说明后果：实施锁释放、条目回到已计划可被重新领取、工作区会停放且改动不丢。
+    - + 3. 填写原因（例如「子代理会话已中断」），点「确认强制收尾」。
+    - + 4. 页面提示「已收尾 <运行编号>，实施锁已释放」，面板刷新后不再有这条在途运行，「强制收尾」按钮消失。
+    - + 5. 调度器再次核对得到 continue（队列里还有条目）或 stop（队列已空），可以马上开新一轮；重新领取的条目如果带有停放的工作区，沿用现有「恢复工作区」的流程继续做。
+    - + ### 异常流程
+    - + - **点「取消」**：确认框关闭，不发请求，运行记录、实施锁、条目状态全部不变。
+    - + - **原因为空或超过 200 字**：原因为空时确认按钮不可点；超过 200 字时不允许提交并给出提示。
+    - + - **请求失败**（服务异常、网络中断）：确认框保留、原因不清空，显示失败原因；运行记录与实施锁不变；故障消失后在同一个确认框里重试即可。
+    - + - **确认前这条运行已经被收尾**（例如子代理其实还活着并交了回执）：服务端拒绝并说明「运行已收尾」，页面提示后刷新面板，不重复收尾、不改写已有的回执。
+    - + - **实施锁不属于这条运行**（被别的认领占用）：只收尾这条运行自己的记录，不删除别人的实施锁。
+    - + ### 界面设计
+    - + 沿用任务面板现有的抽屉、状态行和自绘确认框（`uiConfirm` 同款样式：标题、说明、底部按钮；危险动作用红色确认按钮），不引入新组件风格。新增文案集中在 `scripts/web/i18n.js`，中英文同步。
+    - + **布局**
+    - + - 「AI 开发」分区的概览页里，状态行下方的操作区现在是「终止本轮」一个按钮；有在途运行时在它左边增加「强制收尾」按钮。没有在途运行时不显示这个按钮。
+    - + - 确认框从上到下：标题「强制收尾这条执行？」→ 条目编号、运行编号与占用者 → 后果说明（释放实施锁、条目回已计划、工作区停放改动保留、仅在子代理会话已结束时使用）→ 原因输入框（标签「原因（必填）」，多行文本，最多 200 字，旁边显示已填字数）→ 底部「取消」和红色「确认强制收尾」。
+    - + - 已认领条目的运行，后果说明多一句「该条目的工作区会停放，已写入的改动保留」；未认领的运行不显示这句。
+    - + **交互行为**
+    - + 
+    - + | 操作 | 结果 |
+    - + | --- | --- |
+    - + | 点「强制收尾」 | 弹出确认框，焦点进入原因输入框 |
+    - + | 原因为空 | 「确认强制收尾」不可点 |
+    - + | 点「取消」或按 Esc | 关闭确认框，不发请求 |
+    - + | 点「确认强制收尾」 | 按钮进入「收尾中…」并禁用，防止重复提交；同一确认框只发一次请求 |
+    - + | 收尾成功 | 关闭确认框，页面顶部提示「已收尾 <运行编号>，实施锁已释放」，面板刷新 |
+    - + | 收尾失败 | 确认框保留，在原因输入框下方显示失败原因，确认按钮恢复可点 |
+    - + 
+    - + **状态反馈**
+    - + 
+    - + | 状态 | 面板表现 |
+    - + | --- | --- |
+    - + | 加载中 | 点确认后按钮显示「收尾中…」，其他操作暂不可用 |
+    - + | 成功 | 绿色提示「已收尾 …，实施锁已释放」；状态行不再是执行中，「强制收尾」与「终止本轮」按钮退场，回到「开始」区 |
+    - + | 失败 | 确认框内红色错误文字，运行状态不变 |
+    - + | 空（没有在途运行） | 不显示「强制收尾」按钮，与现状一致 |
+    - + 
+    - + #### 界面展示
+    - + 
+    - + 文字示意（创建时的结构，保留作对照）：
+    - + 
+    - + ```text
+    - + │                          [ 强制收尾 ]  [ 终止本轮 ]               │
+    - + 可交互演示见 [ui-demo.html](./ui-demo.html)：单文件、浏览器直接打开，可切换「未认领的运行」「已认领的运行」「请求失败」「无在途运行」四种场景，体验取消、空原因、失败重试和成功后的面板变化。
+    - + ### 验收条件
+    - + - [ ] 任务面板上执行中的开发运行有「强制收尾」入口，需二次确认并填写原因（SC-01、SC-07）。
+    - + - [ ] 未认领的运行强制收尾后预留被释放，条目仍在已计划队列（SC-02）。
+    - + - [ ] 已认领的运行强制收尾后工作区被停放、改动保留，条目回到已计划队列（SC-03、SC-04）。
+    - + - [ ] 强制收尾后实施锁释放，`atb loop check` 不再返回 needs_attention（队列还有条目时返回 continue），`atb loop next` 可立即取单（SC-02、SC-03）。
+    - + - [ ] 请求失败时确认框保留、现场不变、可重试（SC-05）。
+    - + - [ ] 运行记录里能查到这次人工收尾的操作人、时间、原因（SC-02、SC-04）。
+    - + - [ ] 调度核对的「执行状态待核对」提示带有收尾命令写法（SC-06）。
+    - − - 实施锁一直被占着，调度核对持续返回「执行状态待核对」，新一轮调度取不到单。
+    - − ### SPEC-01 在途运行上提供人工收尾入口
+    - − 任务面板里处于执行中的开发运行（已领取、未交回执）带一个「强制收尾」操作。点击后弹出二次确认，写明条目编号、运行编号、当前占用者和收尾后果，确认后才执行。
+    - − ### SPEC-02 收尾效果与命令行一致
+    - − 强制收尾复用现有的收尾逻辑，不另造一套：
+    - − - 运行还没认领条目时，等同 `atb run release`：释放预留，条目留在已计划队列。
+    - − - 运行已认领条目时，等同 `atb run receipt --result failed`：停放该条目的工作区（保留现场，不丢改动），条目退回已计划队列。
+    - − - 两种情况都释放实施锁，之后调度核对不再报「执行状态待核对」，新一轮可以立即取单。
+    - − ### SPEC-03 收尾留痕
+    - − 强制收尾在运行记录里写明是人工操作、操作时间和填写的原因，便于事后查这条运行为什么被收尾。
+    - − ### SPEC-04 核对提示给出处理入口
+    - − 调度核对遇到「执行状态待核对」时，提示里带上收尾命令的写法，让人不用翻文档就知道下一步。
+    - − ## 界面展示
+    - − 创建阶段先用结构示意，完善阶段再补可交互演示。
+    - − 任务面板里执行中的运行一行：
+    - − ```
+    - − │                                   [ 强制收尾 ]  [ 终止本轮 ]     │
+    - − 点击「强制收尾」后的二次确认：
+    - − ```
+    - − ┌─ 强制收尾这条执行？──────────────────────────────────────────────┐
+    - − │ 条目：BUG-20261206-001                                          │
+    - − │ 运行：run-20261206-811（占用者 sess_subagent_agent_528d7c25…）    │
+    - − │                                                                  │
+    - − │ 确认后会释放实施锁，条目回到已计划队列，可被重新领取。            │
+    - − │ 该条目的工作区会停放，已写入的改动保留，不会丢失。                │
+    - − │ 仅在执行子代理的会话已确认结束时使用；它若仍在运行，会和重新      │
+    - − │ 领取的执行冲突。                                                │
+    - − │                                                                  │
+    - − │ 原因（必填）：[ 子代理会话已中断                              ]  │
+    - − │                              [ 取消 ]        [ 确认强制收尾 ]    │
+    - − └──────────────────────────────────────────────────────────────────┘
+    - − ```
+    - − 收尾成功后面板刷新为「当前无执行」，并提示「已收尾 run-20261206-811，实施锁已释放」；失败时保留弹窗并显示具体原因。
+    - − 
+    - − ## 验收标准
+    - − 
+    - − - [ ] 任务面板上执行中的开发运行有「强制收尾」入口，需二次确认并填写原因。
+    - − - [ ] 未认领的运行强制收尾后预留被释放，条目仍在已计划队列。
+    - − - [ ] 已认领的运行强制收尾后工作区被停放、改动保留，条目回到已计划队列。
+    - − - [ ] 强制收尾后实施锁释放，`atb loop check` 不再返回 needs_attention（队列还有条目时返回 continue）。
+    - − - [ ] 运行记录里能查到这次人工收尾的操作人、时间和原因。
+    - − - [ ] 调度核对的「执行状态待核对」提示带有收尾命令写法。
+  - `agent-team-board/data/requirements/REQ-20261206-001/design.md`（修改文件）：行 +55 −9
+    - + > 由 Agent 在 /dev 开发前补充，人可随时批注。本文是 AI 分析阶段给出的方案建议，开发时可按实际情况调整实现细节；规格以 [README.md](./README.md) 为准，用例以 [test-cases.md](./test-cases.md) 为准。
+    - + 子代理会话意外中断后，它的运行永远不会交回执：实施锁（`runtime/.locks/impl.lock`）一直被占着，`atb loop check` 持续返回 `needs_attention`，新一轮取不到单。面板上只有「终止本轮」，它只停止派发后续项、不动在途运行，所以没有任何界面入口能收尾这条运行。
+    - + 
+    - + 现有的两条命令行收尾路径已经能处理，本需求不新造收尾逻辑，只是把它接到面板上，并补上「条目回已计划 + 释放实施锁」这两个结果：
+    - + 
+    - + | 运行所处阶段 | 现有命令 | 现有代码入口 | 做了什么 |
+    - + | --- | --- | --- | --- |
+    - + | 已预留、未认领 | `atb run release <RUN-ID>` | `scripts/lib/batch.mjs` 的 `i_releaseReservation` | 运行记为 `interrupted`，删除本运行的实施锁 |
+    - + | 已认领 | `atb run receipt <RUN-ID> --result failed --reason "…"` | `scripts/lib/batch.mjs` 的 `i_finishRun`（`result: 'failed'`） | 运行记为 `failed`，停放工作区（改动提交到书签分支、目录保留） |
+    - + 
+    - + ### 1. 服务端：一个强制收尾接口
+    - + 新增 `POST /api/batch/run/force-closeout`（请求体 `{ runId, reason }`），在 `scripts/server.mjs` 的批量开发路由区注册，与 `/api/batch/abort` 相邻。处理步骤：
+    - + 1. 校验：`runId` 对应的运行存在且未收尾（`phase` 不是终态）；`reason` 去空白后非空且不超过 200 字。不满足时返回 400 并说明原因，不改任何数据。
+    - + 2. 按运行是否已认领分流（判定方式与 `i_releaseReservation` 一致：条目状态不是 `accepted` 且 `owner` 等于运行的 `owner` 即已认领）：
+    - +    - 未认领：调用 `i_releaseReservation(dataDir, runId, { reason })`。
+    - +    - 已认领：调用 `await i_finishRun(dataDir, runId, { result: 'failed', reason, safeToContinue: false })`，然后补做两件事——条目回已计划、删除实施锁。
+    - + 3. 「条目回已计划」复用 `scripts/lib/core.mjs` 里现成的系统专用通路（`i_resumeItemToPlanned` / `i_returnReportedItemToPlanned` 同类做法：清空 `owner`、删除认领锁、写 history 留痕），由服务端以人工操作者身份（`i_actor()`）调用，不经过 Agent 可用的 `atb status` 流转表，Agent 的状态铁律不变。已上报的条目同时清除 `agentCompletedAt` 与 `lastReport`。
+    - + 4. 删除实施锁：只删除 `runId` 等于本运行、或没有 `runId` 且 `owner` 等于本运行占用者的锁；别人的锁不动。注意现有 `f_releaseImplLockIf` 的条件是 `runId 相同 或 owner 相同`——同一个主会话派发的多次运行 `owner` 相同，直接套用可能误删别的运行的锁，强制收尾这里要收紧判定。
+    - + 5. 留痕：在 `run.json` 写 `manualCloseout: { by, at, reason, source: 'task-panel' }`。
+    - + 6. 返回 `{ ok: true, runId, itemId, phase, worktree? }`，页面据此提示。
+    - + 
+    - + 建议把第 2～5 步收拢成 `scripts/lib/batch.mjs` 里的一个函数（例如 `i_forceCloseoutRun`），路由只做参数解析，方便以后别的入口复用。
+    - + 
+    - + ### 2. 调度核对提示追加命令写法
+    - + 
+    - + `scripts/lib/batch.mjs` 的 `i_checkLoop`：`needs_attention` 分支的 `notice` 在原文后面追加两句，示例：
+    - + 
+    - + ```text
+    - + 当前执行未收尾（run-20261206-811 BUG-20261206-001 owner sess_subagent_agent_528d7c25），执行状态待核对；可在任务面板「强制收尾」，或命令行收尾：未认领时 atb run release run-20261206-811；已认领时 atb run receipt run-20261206-811 --result failed --reason "原因"
+    - + ```
+    - + 
+    - + 前缀「当前执行未收尾（…），执行状态待核对」保持不变——既有用例按这段文字断言。核对响应有 2048 字节上限，追加后仍远低于上限。
+    - + 
+    - + ### 3. 前端：入口按钮与确认框
+    - + 
+    - + - **入口**：`scripts/web/app.js` 里 AI 开发分区概览的操作区（现有 `#batchAbort`「终止本轮」所在位置），有在途运行（`data.current` 非空）时多渲染一个按钮 `#batchForceCloseout`「强制收尾」。
+    - + - **确认框**：现有 `f_uiConfirm` 只支持「确定 / 取消」，没有输入框。给它加一个可选的输入配置（例如 `{ input: { id, label, required, maxLength } }`），返回值从布尔值变为「取消返回 false，确认返回输入的文本」；不传 `input` 的既有调用行为不变。确认框内：原因输入框 `#forceCloseoutReason`，原因为空时确认按钮 `disabled`，失败时在输入框下方显示错误并保留输入。
+    - + - **动作**：`scripts/web/actions/tasks.mjs` 新增 `forceCloseoutFlow` 与对应的 action 函数，成功后清 `state.batchSig` 并 `refreshBatch()`，页面提示「已收尾 <运行编号>，实施锁已释放」。
+    - + - **文案**：全部走 `scripts/web/i18n.js`，中英文同步。英文取值（用例 SC-07 按此断言）：按钮「Force close out」，确认框标题「Force close out this run?」，原因标签含「Reason」，按钮「Cancel」「Force close out」。
+    - + - **运行记录页**：`i_listLoopRuns` 返回的结果里带上 `manualCloseout`，运行记录列表在原因旁标注「人工强制收尾 · 操作人 · 时间」，让人能一眼看出这条是人工收的。
+    - + 
+    - + ### 4. 不做的事
+    - + 
+    - + - 不新增命令行「强制收尾」命令；命令行仍用现有两条命令。
+    - + - 不改「终止本轮」的行为和文案。
+    - + - 不改命令行失败回执的既有行为（条目留在开发中、实施锁标记待核对）。
+    - + 
+    - + **开源选型（REQ-20260909-015）**：本单不引入新的开源库——需要的能力（释放预留、失败回执、停放工作区、条目回已计划、自绘确认框）项目内都已有，直接复用，所以不创建 licenses.md。
+    - + 
+    - + 
+    - + - **人还在运行时被强制收尾**：这是本功能最大的风险——子代理若其实还活着，收尾后条目被重新领取，两个执行会撞在一起。缓解：确认框明确写「仅在执行子代理的会话已确认结束时使用」并要求填写原因；这是使用纪律，技术上无法自动判断会话是否结束。
+    - + - **迟到回执**：收尾后原子代理若又来交回执，`i_finishRun` 对已收尾运行会按「已有回执」拒绝不同结果，与现有口径一致，不会改写收尾结果。开发时请用一条说明或补充护栏确认这一点（本单未登记为红灯用例）。
+    - + - **已上报未交回执的条目**：改动已经写进工作区但没合回。强制收尾后条目回已计划、上报标记清除，下次领取沿用「恢复停放工作区」流程继续做，不丢改动；测试报告文件留在工作区里随下次收口处理。
+    - + - **实施锁判定**：见方案第 1 节第 4 点，`owner` 相同不等于同一条运行，不能沿用宽松判定。
+    - + - **未覆盖的异常分支**：原因超过 200 字、确认前运行已被收尾、实施锁属于别的认领——三条都写进了 README 异常流程，但没有登记可执行用例，开发实现时请按规格处理并自测。
+    - − > 由 Agent 在 /dev 开发前补充，人可随时批注。
+    - − （技术选型、接口设计、影响面）
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
+
+## 本次合回的文件
+
+- `scripts/lib/batch.mjs`
+- `scripts/lib/core.mjs`
+- `scripts/server.mjs`
+- `scripts/web/actions/tasks.mjs`
+- `scripts/web/app.js`
+- `scripts/web/i18n.js`
+- `scripts/tests/ui/tasks/force-closeout-req-20261206-001.test.mjs`
+- `agent-team-board/data/requirements/REQ-20261206-001/README.md`
+- `agent-team-board/data/requirements/REQ-20261206-001/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"REQ-20261206-001","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"82547bf","subject":"doc: 看板任务面板：在途开发运行支持人工强制收尾并释放实施锁 REQ-20261206-001","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261206-001/README.md","status":"M","lines":{"added":["一次批量开发叫「一轮」。调度器（主会话）每做完一项就做一次「核对」（命令是 \u0060atb loop check\u0060），根据结果决定继续取下一项、停止，还是需要人工处理。正在执行、还没交回执的那条运行叫「在途运行」。","","- 实施锁一直被占着，调度核对持续返回「执行状态待核对」（结果里写作 \u0060needs_attention\u0060），新一轮调度取不到单。","每条规格的用例对应关系见 [test-cases.md](./test-cases.md)，技术方案见 [design.md](./design.md)。","- **SPEC-01 在途运行上提供人工强制收尾入口**：任务面板「AI 开发」分区里，有在途开发运行（已预留或已认领、尚未交回执）时，在「终止本轮」旁显示「强制收尾」按钮；点击弹出二次确认，写明条目编号、运行编号、当前占用者和收尾后果；原因必填且不超过 200 字；点「取消」或原因为空时不发请求、不改任何数据；请求失败时保留确认框并显示具体原因，可直接重试；中英文界面同步。","- **SPEC-02 收尾效果与命令行一致**：确认后复用现有的收尾逻辑，不另造一套：运行还没认领条目时等同 \u0060atb run release\u0060——运行记为已中断（interrupted）、预留释放、条目仍是已计划；运行已认领条目时按失败回执收尾——运行结果为 failed，工作区停放（已写入的改动保留、不合回 dev），条目回到已计划队列（清空认领者、删除认领锁；已上报的条目同时清除上报标记）；两种情况都删除实施锁，\u0060atb loop check\u0060 不再返回 needs_attention（队列还有条目时返回 continue），\u0060atb loop next\u0060 能立即取单。","- **SPEC-03 收尾留痕**：强制收尾在运行记录（\u0060runtime/dispatch/runs/<运行编号>/run.json\u0060）里写明是人工操作：操作人、操作时间、填写的原因，以及来源是任务面板（\u0060source\u0060 为 \u0060task-panel\u0060）。","- **SPEC-04 核对提示给出处理入口**：调度核对遇到「执行状态待核对」时，提示保留原有文字，并带上这条运行编号对应的两条收尾命令写法：\u0060atb run release <运行编号>\u0060（还没认领时用）和 \u0060atb run receipt <运行编号> --result failed --reason \"原因\"\u0060（已认领时用）。","补充说明两点，避免实现时走偏：","- 第 2 条规格里的「条目回到已计划」和「一定释放实施锁」，与直接在命令行敲失败回执略有不同——命令行的失败回执默认把条目留在开发中、并把实施锁标成「待核对」（防止半成品继续扩散）。强制收尾是人在确认子代理已经结束之后的明确动作，所以按上面规格的结果执行，不再保留那层保护。这两点是创建人给出的验收条件，属于已确认范围。","- 第 2 条规格没有要求命令行新增「强制收尾」命令；看板面板是这个功能唯一的入口。命令行仍按第 4 条规格给出的两条命令手工收尾。","### 正常流程","1. 人在任务面板看到本轮有一条执行中的运行，并已确认对应子代理的会话结束（会话被关掉、不再响应）。","2. 点「强制收尾」，确认框列出条目编号、运行编号、占用者，并说明后果：实施锁释放、条目回到已计划可被重新领取、工作区会停放且改动不丢。","3. 填写原因（例如「子代理会话已中断」），点「确认强制收尾」。","4. 页面提示「已收尾 <运行编号>，实施锁已释放」，面板刷新后不再有这条在途运行，「强制收尾」按钮消失。","5. 调度器再次核对得到 continue（队列里还有条目）或 stop（队列已空），可以马上开新一轮；重新领取的条目如果带有停放的工作区，沿用现有「恢复工作区」的流程继续做。","### 异常流程","- **点「取消」**：确认框关闭，不发请求，运行记录、实施锁、条目状态全部不变。","- **原因为空或超过 200 字**：原因为空时确认按钮不可点；超过 200 字时不允许提交并给出提示。","- **请求失败**（服务异常、网络中断）：确认框保留、原因不清空，显示失败原因；运行记录与实施锁不变；故障消失后在同一个确认框里重试即可。","- **确认前这条运行已经被收尾**（例如子代理其实还活着并交了回执）：服务端拒绝并说明「运行已收尾」，页面提示后刷新面板，不重复收尾、不改写已有的回执。","- **实施锁不属于这条运行**（被别的认领占用）：只收尾这条运行自己的记录，不删除别人的实施锁。","### 界面设计","沿用任务面板现有的抽屉、状态行和自绘确认框（\u0060uiConfirm\u0060 同款样式：标题、说明、底部按钮；危险动作用红色确认按钮），不引入新组件风格。新增文案集中在 \u0060scripts/web/i18n.js\u0060，中英文同步。","**布局**","- 「AI 开发」分区的概览页里，状态行下方的操作区现在是「终止本轮」一个按钮；有在途运行时在它左边增加「强制收尾」按钮。没有在途运行时不显示这个按钮。","- 确认框从上到下：标题「强制收尾这条执行？」→ 条目编号、运行编号与占用者 → 后果说明（释放实施锁、条目回已计划、工作区停放改动保留、仅在子代理会话已结束时使用）→ 原因输入框（标签「原因（必填）」，多行文本，最多 200 字，旁边显示已填字数）→ 底部「取消」和红色「确认强制收尾」。","- 已认领条目的运行，后果说明多一句「该条目的工作区会停放，已写入的改动保留」；未认领的运行不显示这句。","**交互行为**","","| 操作 | 结果 |","| --- | --- |","| 点「强制收尾」 | 弹出确认框，焦点进入原因输入框 |","| 原因为空 | 「确认强制收尾」不可点 |","| 点「取消」或按 Esc | 关闭确认框，不发请求 |","| 点「确认强制收尾」 | 按钮进入「收尾中…」并禁用，防止重复提交；同一确认框只发一次请求 |","| 收尾成功 | 关闭确认框，页面顶部提示「已收尾 <运行编号>，实施锁已释放」，面板刷新 |","| 收尾失败 | 确认框保留，在原因输入框下方显示失败原因，确认按钮恢复可点 |","","**状态反馈**","","| 状态 | 面板表现 |","| --- | --- |","| 加载中 | 点确认后按钮显示「收尾中…」，其他操作暂不可用 |","| 成功 | 绿色提示「已收尾 …，实施锁已释放」；状态行不再是执行中，「强制收尾」与「终止本轮」按钮退场，回到「开始」区 |","| 失败 | 确认框内红色错误文字，运行状态不变 |","| 空（没有在途运行） | 不显示「强制收尾」按钮，与现状一致 |","","#### 界面展示","","文字示意（创建时的结构，保留作对照）：","","\u0060\u0060\u0060text","│                          [ 强制收尾 ]  [ 终止本轮 ]               │","可交互演示见 [ui-demo.html](./ui-demo.html)：单文件、浏览器直接打开，可切换「未认领的运行」「已认领的运行」「请求失败」「无在途运行」四种场景，体验取消、空原因、失败重试和成功后的面板变化。","### 验收条件","- [ ] 任务面板上执行中的开发运行有「强制收尾」入口，需二次确认并填写原因（SC-01、SC-07）。","- [ ] 未认领的运行强制收尾后预留被释放，条目仍在已计划队列（SC-02）。","- [ ] 已认领的运行强制收尾后工作区被停放、改动保留，条目回到已计划队列（SC-03、SC-04）。","- [ ] 强制收尾后实施锁释放，\u0060atb loop check\u0060 不再返回 needs_attention（队列还有条目时返回 continue），\u0060atb loop next\u0060 可立即取单（SC-02、SC-03）。","- [ ] 请求失败时确认框保留、现场不变、可重试（SC-05）。","- [ ] 运行记录里能查到这次人工收尾的操作人、时间、原因（SC-02、SC-04）。","- [ ] 调度核对的「执行状态待核对」提示带有收尾命令写法（SC-06）。"],"removed":["- 实施锁一直被占着，调度核对持续返回「执行状态待核对」，新一轮调度取不到单。","### SPEC-01 在途运行上提供人工收尾入口","任务面板里处于执行中的开发运行（已领取、未交回执）带一个「强制收尾」操作。点击后弹出二次确认，写明条目编号、运行编号、当前占用者和收尾后果，确认后才执行。","### SPEC-02 收尾效果与命令行一致","强制收尾复用现有的收尾逻辑，不另造一套：","- 运行还没认领条目时，等同 \u0060atb run release\u0060：释放预留，条目留在已计划队列。","- 运行已认领条目时，等同 \u0060atb run receipt --result failed\u0060：停放该条目的工作区（保留现场，不丢改动），条目退回已计划队列。","- 两种情况都释放实施锁，之后调度核对不再报「执行状态待核对」，新一轮可以立即取单。","### SPEC-03 收尾留痕","强制收尾在运行记录里写明是人工操作、操作时间和填写的原因，便于事后查这条运行为什么被收尾。","### SPEC-04 核对提示给出处理入口","调度核对遇到「执行状态待核对」时，提示里带上收尾命令的写法，让人不用翻文档就知道下一步。","## 界面展示","创建阶段先用结构示意，完善阶段再补可交互演示。","任务面板里执行中的运行一行：","\u0060\u0060\u0060","│                                   [ 强制收尾 ]  [ 终止本轮 ]     │","点击「强制收尾」后的二次确认：","\u0060\u0060\u0060","┌─ 强制收尾这条执行？──────────────────────────────────────────────┐","│ 条目：BUG-20261206-001                                          │","│ 运行：run-20261206-811（占用者 sess_subagent_agent_528d7c25…）    │","│                                                                  │","│ 确认后会释放实施锁，条目回到已计划队列，可被重新领取。            │","│ 该条目的工作区会停放，已写入的改动保留，不会丢失。                │","│ 仅在执行子代理的会话已确认结束时使用；它若仍在运行，会和重新      │","│ 领取的执行冲突。                                                │","│                                                                  │","│ 原因（必填）：[ 子代理会话已中断                              ]  │","│                              [ 取消 ]        [ 确认强制收尾 ]    │","└──────────────────────────────────────────────────────────────────┘","\u0060\u0060\u0060","收尾成功后面板刷新为「当前无执行」，并提示「已收尾 run-20261206-811，实施锁已释放」；失败时保留弹窗并显示具体原因。","","## 验收标准","","- [ ] 任务面板上执行中的开发运行有「强制收尾」入口，需二次确认并填写原因。","- [ ] 未认领的运行强制收尾后预留被释放，条目仍在已计划队列。","- [ ] 已认领的运行强制收尾后工作区被停放、改动保留，条目回到已计划队列。","- [ ] 强制收尾后实施锁释放，\u0060atb loop check\u0060 不再返回 needs_attention（队列还有条目时返回 continue）。","- [ ] 运行记录里能查到这次人工收尾的操作人、时间和原因。","- [ ] 调度核对的「执行状态待核对」提示带有收尾命令写法。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":7,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"批量开发时，每个条目由一个子代理（独立工作的 AI 会话）认领并实施。为了不让两个子代理同时改同一份代码，项目同一时间只允许一个实施任务，这个「只许一个」的保证叫实施锁，随子代理认领时产生，随它交回执时释放。"},{"k":"ctx","t":""},{"k":"add","t":"一次批量开发叫「一轮」。调度器（主会话）每做完一项就做一次「核对」（命令是 \u0060atb loop check\u0060），根据结果决定继续取下一项、停止，还是需要人工处理。正在执行、还没交回执的那条运行叫「在途运行」。"},{"k":"add","t":""},{"k":"ctx","t":"看板任务面板上的「终止本轮」做的是另一件事：只让调度器不再领取下一个条目，正在执行的那一项不受影响，实施锁也保留给它。这是有意的设计——子代理可能还活着并在独立工作区里改代码，贸然释放锁会让两个执行撞在一起，半成品改动也没人收尾。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 痛点"},{"k":"ctx","t":""},{"k":"ctx","t":"子代理的会话如果意外中断（会话被关掉、程序退出等），它永远不会再来交回执。这时："},{"k":"ctx","t":""},{"k":"del","t":"- 实施锁一直被占着，调度核对持续返回「执行状态待核对」，新一轮调度取不到单。"},{"k":"add","t":"- 实施锁一直被占着，调度核对持续返回「执行状态待核对」（结果里写作 \u0060needs_attention\u0060），新一轮调度取不到单。"},{"k":"ctx","t":"- 看板上只能点「终止本轮」，点了也释放不了锁，没有任何入口能收尾这条在途运行。"},{"k":"ctx","t":"- 核对提示只说「待核对」，不告诉人该用什么命令收尾。实际只能到命令行手工执行 \u0060atb run release\u0060 或 \u0060atb run receipt --result failed\u0060。"},{"k":"ctx","t":""}]},{"start":21,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 规格"},{"k":"ctx","t":""},{"k":"del","t":"### SPEC-01 在途运行上提供人工收尾入口"},{"k":"add","t":"每条规格的用例对应关系见 [test-cases.md](./test-cases.md)，技术方案见 [design.md](./design.md)。"},{"k":"ctx","t":""},{"k":"del","t":"任务面板里处于执行中的开发运行（已领取、未交回执）带一个「强制收尾」操作。点击后弹出二次确认，写明条目编号、运行编号、当前占用者和收尾后果，确认后才执行。"},{"k":"add","t":"- **SPEC-01 在途运行上提供人工强制收尾入口**：任务面板「AI 开发」分区里，有在途开发运行（已预留或已认领、尚未交回执）时，在「终止本轮」旁显示「强制收尾」按钮；点击弹出二次确认，写明条目编号、运行编号、当前占用者和收尾后果；原因必填且不超过 200 字；点「取消」或原因为空时不发请求、不改任何数据；请求失败时保留确认框并显示具体原因，可直接重试；中英文界面同步。"},{"k":"add","t":"- **SPEC-02 收尾效果与命令行一致**：确认后复用现有的收尾逻辑，不另造一套：运行还没认领条目时等同 \u0060atb run release\u0060——运行记为已中断（interrupted）、预留释放、条目仍是已计划；运行已认领条目时按失败回执收尾——运行结果为 failed，工作区停放（已写入的改动保留、不合回 dev），条目回到已计划队列（清空认领者、删除认领锁；已上报的条目同时清除上报标记）；两种情况都删除实施锁，\u0060atb loop check\u0060 不再返回 needs_attention（队列还有条目时返回 continue），\u0060atb loop next\u0060 能立即取单。"},{"k":"add","t":"- **SPEC-03 收尾留痕**：强制收尾在运行记录（\u0060runtime/dispatch/runs/<运行编号>/run.json\u0060）里写明是人工操作：操作人、操作时间、填写的原因，以及来源是任务面板（\u0060source\u0060 为 \u0060task-panel\u0060）。"},{"k":"add","t":"- **SPEC-04 核对提示给出处理入口**：调度核对遇到「执行状态待核对」时，提示保留原有文字，并带上这条运行编号对应的两条收尾命令写法：\u0060atb run release <运行编号>\u0060（还没认领时用）和 \u0060atb run receipt <运行编号> --result failed --reason \"原因\"\u0060（已认领时用）。"},{"k":"ctx","t":""},{"k":"del","t":"### SPEC-02 收尾效果与命令行一致"},{"k":"add","t":"补充说明两点，避免实现时走偏："},{"k":"ctx","t":""},{"k":"del","t":"强制收尾复用现有的收尾逻辑，不另造一套："},{"k":"add","t":"- 第 2 条规格里的「条目回到已计划」和「一定释放实施锁」，与直接在命令行敲失败回执略有不同——命令行的失败回执默认把条目留在开发中、并把实施锁标成「待核对」（防止半成品继续扩散）。强制收尾是人在确认子代理已经结束之后的明确动作，所以按上面规格的结果执行，不再保留那层保护。这两点是创建人给出的验收条件，属于已确认范围。"},{"k":"add","t":"- 第 2 条规格没有要求命令行新增「强制收尾」命令；看板面板是这个功能唯一的入口。命令行仍按第 4 条规格给出的两条命令手工收尾。"},{"k":"ctx","t":""},{"k":"del","t":"- 运行还没认领条目时，等同 \u0060atb run release\u0060：释放预留，条目留在已计划队列。"},{"k":"del","t":"- 运行已认领条目时，等同 \u0060atb run receipt --result failed\u0060：停放该条目的工作区（保留现场，不丢改动），条目退回已计划队列。"},{"k":"del","t":"- 两种情况都释放实施锁，之后调度核对不再报「执行状态待核对」，新一轮可以立即取单。"},{"k":"add","t":"### 正常流程"},{"k":"ctx","t":""},{"k":"del","t":"### SPEC-03 收尾留痕"},{"k":"add","t":"1. 人在任务面板看到本轮有一条执行中的运行，并已确认对应子代理的会话结束（会话被关掉、不再响应）。"},{"k":"add","t":"2. 点「强制收尾」，确认框列出条目编号、运行编号、占用者，并说明后果：实施锁释放、条目回到已计划可被重新领取、工作区会停放且改动不丢。"},{"k":"add","t":"3. 填写原因（例如「子代理会话已中断」），点「确认强制收尾」。"},{"k":"add","t":"4. 页面提示「已收尾 <运行编号>，实施锁已释放」，面板刷新后不再有这条在途运行，「强制收尾」按钮消失。"},{"k":"add","t":"5. 调度器再次核对得到 continue（队列里还有条目）或 stop（队列已空），可以马上开新一轮；重新领取的条目如果带有停放的工作区，沿用现有「恢复工作区」的流程继续做。"},{"k":"ctx","t":""},{"k":"del","t":"强制收尾在运行记录里写明是人工操作、操作时间和填写的原因，便于事后查这条运行为什么被收尾。"},{"k":"add","t":"### 异常流程"},{"k":"ctx","t":""},{"k":"del","t":"### SPEC-04 核对提示给出处理入口"},{"k":"add","t":"- **点「取消」**：确认框关闭，不发请求，运行记录、实施锁、条目状态全部不变。"},{"k":"add","t":"- **原因为空或超过 200 字**：原因为空时确认按钮不可点；超过 200 字时不允许提交并给出提示。"},{"k":"add","t":"- **请求失败**（服务异常、网络中断）：确认框保留、原因不清空，显示失败原因；运行记录与实施锁不变；故障消失后在同一个确认框里重试即可。"},{"k":"add","t":"- **确认前这条运行已经被收尾**（例如子代理其实还活着并交了回执）：服务端拒绝并说明「运行已收尾」，页面提示后刷新面板，不重复收尾、不改写已有的回执。"},{"k":"add","t":"- **实施锁不属于这条运行**（被别的认领占用）：只收尾这条运行自己的记录，不删除别人的实施锁。"},{"k":"ctx","t":""},{"k":"del","t":"调度核对遇到「执行状态待核对」时，提示里带上收尾命令的写法，让人不用翻文档就知道下一步。"},{"k":"add","t":"### 界面设计"},{"k":"ctx","t":""},{"k":"del","t":"## 界面展示"},{"k":"add","t":"沿用任务面板现有的抽屉、状态行和自绘确认框（\u0060uiConfirm\u0060 同款样式：标题、说明、底部按钮；危险动作用红色确认按钮），不引入新组件风格。新增文案集中在 \u0060scripts/web/i18n.js\u0060，中英文同步。"},{"k":"ctx","t":""},{"k":"del","t":"创建阶段先用结构示意，完善阶段再补可交互演示。"},{"k":"add","t":"**布局**"},{"k":"ctx","t":""},{"k":"del","t":"任务面板里执行中的运行一行："},{"k":"add","t":"- 「AI 开发」分区的概览页里，状态行下方的操作区现在是「终止本轮」一个按钮；有在途运行时在它左边增加「强制收尾」按钮。没有在途运行时不显示这个按钮。"},{"k":"add","t":"- 确认框从上到下：标题「强制收尾这条执行？」→ 条目编号、运行编号与占用者 → 后果说明（释放实施锁、条目回已计划、工作区停放改动保留、仅在子代理会话已结束时使用）→ 原因输入框（标签「原因（必填）」，多行文本，最多 200 字，旁边显示已填字数）→ 底部「取消」和红色「确认强制收尾」。"},{"k":"add","t":"- 已认领条目的运行，后果说明多一句「该条目的工作区会停放，已写入的改动保留」；未认领的运行不显示这句。"},{"k":"ctx","t":""},{"k":"del","t":"\u0060\u0060\u0060"},{"k":"add","t":"**交互行为**"},{"k":"add","t":""},{"k":"add","t":"| 操作 | 结果 |"},{"k":"add","t":"| --- | --- |"},{"k":"add","t":"| 点「强制收尾」 | 弹出确认框，焦点进入原因输入框 |"},{"k":"add","t":"| 原因为空 | 「确认强制收尾」不可点 |"},{"k":"add","t":"| 点「取消」或按 Esc | 关闭确认框，不发请求 |"},{"k":"add","t":"| 点「确认强制收尾」 | 按钮进入「收尾中…」并禁用，防止重复提交；同一确认框只发一次请求 |"},{"k":"add","t":"| 收尾成功 | 关闭确认框，页面顶部提示「已收尾 <运行编号>，实施锁已释放」，面板刷新 |"},{"k":"add","t":"| 收尾失败 | 确认框保留，在原因输入框下方显示失败原因，确认按钮恢复可点 |"},{"k":"add","t":""},{"k":"add","t":"**状态反馈**"},{"k":"add","t":""},{"k":"add","t":"| 状态 | 面板表现 |"},{"k":"add","t":"| --- | --- |"},{"k":"add","t":"| 加载中 | 点确认后按钮显示「收尾中…」，其他操作暂不可用 |"},{"k":"add","t":"| 成功 | 绿色提示「已收尾 …，实施锁已释放」；状态行不再是执行中，「强制收尾」与「终止本轮」按钮退场，回到「开始」区 |"},{"k":"add","t":"| 失败 | 确认框内红色错误文字，运行状态不变 |"},{"k":"add","t":"| 空（没有在途运行） | 不显示「强制收尾」按钮，与现状一致 |"},{"k":"add","t":""},{"k":"add","t":"#### 界面展示"},{"k":"add","t":""},{"k":"add","t":"文字示意（创建时的结构，保留作对照）："},{"k":"add","t":""},{"k":"add","t":"\u0060\u0060\u0060text"},{"k":"ctx","t":"┌─ 批量开发 · 进行中 ─────────────────────────────────────────────┐"},{"k":"ctx","t":"│ 执行中  BUG-20261206-001  run-20261206-811  已认领 · 12 分钟前   │"},{"k":"del","t":"│                                   [ 强制收尾 ]  [ 终止本轮 ]     │"},{"k":"add","t":"│                          [ 强制收尾 ]  [ 终止本轮 ]               │"},{"k":"ctx","t":"└──────────────────────────────────────────────────────────────────┘"},{"k":"ctx","t":"\u0060\u0060\u0060"},{"k":"ctx","t":""},{"k":"del","t":"点击「强制收尾」后的二次确认："},{"k":"add","t":"可交互演示见 [ui-demo.html](./ui-demo.html)：单文件、浏览器直接打开，可切换「未认领的运行」「已认领的运行」「请求失败」「无在途运行」四种场景，体验取消、空原因、失败重试和成功后的面板变化。"},{"k":"ctx","t":""},{"k":"del","t":"\u0060\u0060\u0060"},{"k":"del","t":"┌─ 强制收尾这条执行？──────────────────────────────────────────────┐"},{"k":"del","t":"│ 条目：BUG-20261206-001                                          │"},{"k":"del","t":"│ 运行：run-20261206-811（占用者 sess_subagent_agent_528d7c25…）    │"},{"k":"del","t":"│                                                                  │"},{"k":"del","t":"│ 确认后会释放实施锁，条目回到已计划队列，可被重新领取。            │"},{"k":"del","t":"│ 该条目的工作区会停放，已写入的改动保留，不会丢失。                │"},{"k":"del","t":"│ 仅在执行子代理的会话已确认结束时使用；它若仍在运行，会和重新      │"},{"k":"del","t":"│ 领取的执行冲突。                                                │"},{"k":"del","t":"│                                                                  │"},{"k":"del","t":"│ 原因（必填）：[ 子代理会话已中断                              ]  │"},{"k":"del","t":"│                              [ 取消 ]        [ 确认强制收尾 ]    │"},{"k":"del","t":"└──────────────────────────────────────────────────────────────────┘"},{"k":"del","t":"\u0060\u0060\u0060"},{"k":"add","t":"### 验收条件"},{"k":"ctx","t":""},{"k":"del","t":"收尾成功后面板刷新为「当前无执行」，并提示「已收尾 run-20261206-811，实施锁已释放」；失败时保留弹窗并显示具体原因。"},{"k":"del","t":""},{"k":"del","t":"## 验收标准"},{"k":"del","t":""},{"k":"del","t":"- [ ] 任务面板上执行中的开发运行有「强制收尾」入口，需二次确认并填写原因。"},{"k":"del","t":"- [ ] 未认领的运行强制收尾后预留被释放，条目仍在已计划队列。"},{"k":"del","t":"- [ ] 已认领的运行强制收尾后工作区被停放、改动保留，条目回到已计划队列。"},{"k":"del","t":"- [ ] 强制收尾后实施锁释放，\u0060atb loop check\u0060 不再返回 needs_attention（队列还有条目时返回 continue）。"},{"k":"del","t":"- [ ] 运行记录里能查到这次人工收尾的操作人、时间和原因。"},{"k":"del","t":"- [ ] 调度核对的「执行状态待核对」提示带有收尾命令写法。"},{"k":"add","t":"- [ ] 任务面板上执行中的开发运行有「强制收尾」入口，需二次确认并填写原因（SC-01、SC-07）。"},{"k":"add","t":"- [ ] 未认领的运行强制收尾后预留被释放，条目仍在已计划队列（SC-02）。"},{"k":"add","t":"- [ ] 已认领的运行强制收尾后工作区被停放、改动保留，条目回到已计划队列（SC-03、SC-04）。"},{"k":"add","t":"- [ ] 强制收尾后实施锁释放，\u0060atb loop check\u0060 不再返回 needs_attention（队列还有条目时返回 continue），\u0060atb loop next\u0060 可立即取单（SC-02、SC-03）。"},{"k":"add","t":"- [ ] 请求失败时确认框保留、现场不变、可重试（SC-05）。"},{"k":"add","t":"- [ ] 运行记录里能查到这次人工收尾的操作人、时间、原因（SC-02、SC-04）。"},{"k":"add","t":"- [ ] 调度核对的「执行状态待核对」提示带有收尾命令写法（SC-06）。"}]}]}},{"path":"agent-team-board/data/requirements/REQ-20261206-001/design.md","status":"M","lines":{"added":["> 由 Agent 在 /dev 开发前补充，人可随时批注。本文是 AI 分析阶段给出的方案建议，开发时可按实际情况调整实现细节；规格以 [README.md](./README.md) 为准，用例以 [test-cases.md](./test-cases.md) 为准。","子代理会话意外中断后，它的运行永远不会交回执：实施锁（\u0060runtime/.locks/impl.lock\u0060）一直被占着，\u0060atb loop check\u0060 持续返回 \u0060needs_attention\u0060，新一轮取不到单。面板上只有「终止本轮」，它只停止派发后续项、不动在途运行，所以没有任何界面入口能收尾这条运行。","","现有的两条命令行收尾路径已经能处理，本需求不新造收尾逻辑，只是把它接到面板上，并补上「条目回已计划 + 释放实施锁」这两个结果：","","| 运行所处阶段 | 现有命令 | 现有代码入口 | 做了什么 |","| --- | --- | --- | --- |","| 已预留、未认领 | \u0060atb run release <RUN-ID>\u0060 | \u0060scripts/lib/batch.mjs\u0060 的 \u0060i_releaseReservation\u0060 | 运行记为 \u0060interrupted\u0060，删除本运行的实施锁 |","| 已认领 | \u0060atb run receipt <RUN-ID> --result failed --reason \"…\"\u0060 | \u0060scripts/lib/batch.mjs\u0060 的 \u0060i_finishRun\u0060（\u0060result: 'failed'\u0060） | 运行记为 \u0060failed\u0060，停放工作区（改动提交到书签分支、目录保留） |","","### 1. 服务端：一个强制收尾接口","新增 \u0060POST /api/batch/run/force-closeout\u0060（请求体 \u0060{ runId, reason }\u0060），在 \u0060scripts/server.mjs\u0060 的批量开发路由区注册，与 \u0060/api/batch/abort\u0060 相邻。处理步骤：","1. 校验：\u0060runId\u0060 对应的运行存在且未收尾（\u0060phase\u0060 不是终态）；\u0060reason\u0060 去空白后非空且不超过 200 字。不满足时返回 400 并说明原因，不改任何数据。","2. 按运行是否已认领分流（判定方式与 \u0060i_releaseReservation\u0060 一致：条目状态不是 \u0060accepted\u0060 且 \u0060owner\u0060 等于运行的 \u0060owner\u0060 即已认领）：","   - 未认领：调用 \u0060i_releaseReservation(dataDir, runId, { reason })\u0060。","   - 已认领：调用 \u0060await i_finishRun(dataDir, runId, { result: 'failed', reason, safeToContinue: false })\u0060，然后补做两件事——条目回已计划、删除实施锁。","3. 「条目回已计划」复用 \u0060scripts/lib/core.mjs\u0060 里现成的系统专用通路（\u0060i_resumeItemToPlanned\u0060 / \u0060i_returnReportedItemToPlanned\u0060 同类做法：清空 \u0060owner\u0060、删除认领锁、写 history 留痕），由服务端以人工操作者身份（\u0060i_actor()\u0060）调用，不经过 Agent 可用的 \u0060atb status\u0060 流转表，Agent 的状态铁律不变。已上报的条目同时清除 \u0060agentCompletedAt\u0060 与 \u0060lastReport\u0060。","4. 删除实施锁：只删除 \u0060runId\u0060 等于本运行、或没有 \u0060runId\u0060 且 \u0060owner\u0060 等于本运行占用者的锁；别人的锁不动。注意现有 \u0060f_releaseImplLockIf\u0060 的条件是 \u0060runId 相同 或 owner 相同\u0060——同一个主会话派发的多次运行 \u0060owner\u0060 相同，直接套用可能误删别的运行的锁，强制收尾这里要收紧判定。","5. 留痕：在 \u0060run.json\u0060 写 \u0060manualCloseout: { by, at, reason, source: 'task-panel' }\u0060。","6. 返回 \u0060{ ok: true, runId, itemId, phase, worktree? }\u0060，页面据此提示。","","建议把第 2～5 步收拢成 \u0060scripts/lib/batch.mjs\u0060 里的一个函数（例如 \u0060i_forceCloseoutRun\u0060），路由只做参数解析，方便以后别的入口复用。","","### 2. 调度核对提示追加命令写法","","\u0060scripts/lib/batch.mjs\u0060 的 \u0060i_checkLoop\u0060：\u0060needs_attention\u0060 分支的 \u0060notice\u0060 在原文后面追加两句，示例：","","\u0060\u0060\u0060text","当前执行未收尾（run-20261206-811 BUG-20261206-001 owner sess_subagent_agent_528d7c25），执行状态待核对；可在任务面板「强制收尾」，或命令行收尾：未认领时 atb run release run-20261206-811；已认领时 atb run receipt run-20261206-811 --result failed --reason \"原因\"","\u0060\u0060\u0060","","前缀「当前执行未收尾（…），执行状态待核对」保持不变——既有用例按这段文字断言。核对响应有 2048 字节上限，追加后仍远低于上限。","","### 3. 前端：入口按钮与确认框","","- **入口**：\u0060scripts/web/app.js\u0060 里 AI 开发分区概览的操作区（现有 \u0060#batchAbort\u0060「终止本轮」所在位置），有在途运行（\u0060data.current\u0060 非空）时多渲染一个按钮 \u0060#batchForceCloseout\u0060「强制收尾」。","- **确认框**：现有 \u0060f_uiConfirm\u0060 只支持「确定 / 取消」，没有输入框。给它加一个可选的输入配置（例如 \u0060{ input: { id, label, required, maxLength } }\u0060），返回值从布尔值变为「取消返回 false，确认返回输入的文本」；不传 \u0060input\u0060 的既有调用行为不变。确认框内：原因输入框 \u0060#forceCloseoutReason\u0060，原因为空时确认按钮 \u0060disabled\u0060，失败时在输入框下方显示错误并保留输入。","- **动作**：\u0060scripts/web/actions/tasks.mjs\u0060 新增 \u0060forceCloseoutFlow\u0060 与对应的 action 函数，成功后清 \u0060state.batchSig\u0060 并 \u0060refreshBatch()\u0060，页面提示「已收尾 <运行编号>，实施锁已释放」。","- **文案**：全部走 \u0060scripts/web/i18n.js\u0060，中英文同步。英文取值（用例 SC-07 按此断言）：按钮「Force close out」，确认框标题「Force close out this run?」，原因标签含「Reason」，按钮「Cancel」「Force close out」。","- **运行记录页**：\u0060i_listLoopRuns\u0060 返回的结果里带上 \u0060manualCloseout\u0060，运行记录列表在原因旁标注「人工强制收尾 · 操作人 · 时间」，让人能一眼看出这条是人工收的。","","### 4. 不做的事","","- 不新增命令行「强制收尾」命令；命令行仍用现有两条命令。","- 不改「终止本轮」的行为和文案。","- 不改命令行失败回执的既有行为（条目留在开发中、实施锁标记待核对）。","","**开源选型（REQ-20260909-015）**：本单不引入新的开源库——需要的能力（释放预留、失败回执、停放工作区、条目回已计划、自绘确认框）项目内都已有，直接复用，所以不创建 licenses.md。","","","- **人还在运行时被强制收尾**：这是本功能最大的风险——子代理若其实还活着，收尾后条目被重新领取，两个执行会撞在一起。缓解：确认框明确写「仅在执行子代理的会话已确认结束时使用」并要求填写原因；这是使用纪律，技术上无法自动判断会话是否结束。","- **迟到回执**：收尾后原子代理若又来交回执，\u0060i_finishRun\u0060 对已收尾运行会按「已有回执」拒绝不同结果，与现有口径一致，不会改写收尾结果。开发时请用一条说明或补充护栏确认这一点（本单未登记为红灯用例）。","- **已上报未交回执的条目**：改动已经写进工作区但没合回。强制收尾后条目回已计划、上报标记清除，下次领取沿用「恢复停放工作区」流程继续做，不丢改动；测试报告文件留在工作区里随下次收口处理。","- **实施锁判定**：见方案第 1 节第 4 点，\u0060owner\u0060 相同不等于同一条运行，不能沿用宽松判定。","- **未覆盖的异常分支**：原因超过 200 字、确认前运行已被收尾、实施锁属于别的认领——三条都写进了 README 异常流程，但没有登记可执行用例，开发实现时请按规格处理并自测。"],"removed":["> 由 Agent 在 /dev 开发前补充，人可随时批注。","（技术选型、接口设计、影响面）","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"ctx","t":"# 设计 — REQ-20261206-001 看板任务面板：在途开发运行支持人工强制收尾并释放实施锁"},{"k":"ctx","t":""},{"k":"del","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"add","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。本文是 AI 分析阶段给出的方案建议，开发时可按实际情况调整实现细节；规格以 [README.md](./README.md) 为准，用例以 [test-cases.md](./test-cases.md) 为准。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 背景"},{"k":"ctx","t":""},{"k":"add","t":"子代理会话意外中断后，它的运行永远不会交回执：实施锁（\u0060runtime/.locks/impl.lock\u0060）一直被占着，\u0060atb loop check\u0060 持续返回 \u0060needs_attention\u0060，新一轮取不到单。面板上只有「终止本轮」，它只停止派发后续项、不动在途运行，所以没有任何界面入口能收尾这条运行。"},{"k":"add","t":""},{"k":"add","t":"现有的两条命令行收尾路径已经能处理，本需求不新造收尾逻辑，只是把它接到面板上，并补上「条目回已计划 + 释放实施锁」这两个结果："},{"k":"add","t":""},{"k":"add","t":"| 运行所处阶段 | 现有命令 | 现有代码入口 | 做了什么 |"},{"k":"add","t":"| --- | --- | --- | --- |"},{"k":"add","t":"| 已预留、未认领 | \u0060atb run release <RUN-ID>\u0060 | \u0060scripts/lib/batch.mjs\u0060 的 \u0060i_releaseReservation\u0060 | 运行记为 \u0060interrupted\u0060，删除本运行的实施锁 |"},{"k":"add","t":"| 已认领 | \u0060atb run receipt <RUN-ID> --result failed --reason \"…\"\u0060 | \u0060scripts/lib/batch.mjs\u0060 的 \u0060i_finishRun\u0060（\u0060result: 'failed'\u0060） | 运行记为 \u0060failed\u0060，停放工作区（改动提交到书签分支、目录保留） |"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"（技术选型、接口设计、影响面）"},{"k":"add","t":"### 1. 服务端：一个强制收尾接口"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"新增 \u0060POST /api/batch/run/force-closeout\u0060（请求体 \u0060{ runId, reason }\u0060），在 \u0060scripts/server.mjs\u0060 的批量开发路由区注册，与 \u0060/api/batch/abort\u0060 相邻。处理步骤："},{"k":"ctx","t":""},{"k":"add","t":"1. 校验：\u0060runId\u0060 对应的运行存在且未收尾（\u0060phase\u0060 不是终态）；\u0060reason\u0060 去空白后非空且不超过 200 字。不满足时返回 400 并说明原因，不改任何数据。"},{"k":"add","t":"2. 按运行是否已认领分流（判定方式与 \u0060i_releaseReservation\u0060 一致：条目状态不是 \u0060accepted\u0060 且 \u0060owner\u0060 等于运行的 \u0060owner\u0060 即已认领）："},{"k":"add","t":"   - 未认领：调用 \u0060i_releaseReservation(dataDir, runId, { reason })\u0060。"},{"k":"add","t":"   - 已认领：调用 \u0060await i_finishRun(dataDir, runId, { result: 'failed', reason, safeToContinue: false })\u0060，然后补做两件事——条目回已计划、删除实施锁。"},{"k":"add","t":"3. 「条目回已计划」复用 \u0060scripts/lib/core.mjs\u0060 里现成的系统专用通路（\u0060i_resumeItemToPlanned\u0060 / \u0060i_returnReportedItemToPlanned\u0060 同类做法：清空 \u0060owner\u0060、删除认领锁、写 history 留痕），由服务端以人工操作者身份（\u0060i_actor()\u0060）调用，不经过 Agent 可用的 \u0060atb status\u0060 流转表，Agent 的状态铁律不变。已上报的条目同时清除 \u0060agentCompletedAt\u0060 与 \u0060lastReport\u0060。"},{"k":"add","t":"4. 删除实施锁：只删除 \u0060runId\u0060 等于本运行、或没有 \u0060runId\u0060 且 \u0060owner\u0060 等于本运行占用者的锁；别人的锁不动。注意现有 \u0060f_releaseImplLockIf\u0060 的条件是 \u0060runId 相同 或 owner 相同\u0060——同一个主会话派发的多次运行 \u0060owner\u0060 相同，直接套用可能误删别的运行的锁，强制收尾这里要收紧判定。"},{"k":"add","t":"5. 留痕：在 \u0060run.json\u0060 写 \u0060manualCloseout: { by, at, reason, source: 'task-panel' }\u0060。"},{"k":"add","t":"6. 返回 \u0060{ ok: true, runId, itemId, phase, worktree? }\u0060，页面据此提示。"},{"k":"add","t":""},{"k":"add","t":"建议把第 2～5 步收拢成 \u0060scripts/lib/batch.mjs\u0060 里的一个函数（例如 \u0060i_forceCloseoutRun\u0060），路由只做参数解析，方便以后别的入口复用。"},{"k":"add","t":""},{"k":"add","t":"### 2. 调度核对提示追加命令写法"},{"k":"add","t":""},{"k":"add","t":"\u0060scripts/lib/batch.mjs\u0060 的 \u0060i_checkLoop\u0060：\u0060needs_attention\u0060 分支的 \u0060notice\u0060 在原文后面追加两句，示例："},{"k":"add","t":""},{"k":"add","t":"\u0060\u0060\u0060text"},{"k":"add","t":"当前执行未收尾（run-20261206-811 BUG-20261206-001 owner sess_subagent_agent_528d7c25），执行状态待核对；可在任务面板「强制收尾」，或命令行收尾：未认领时 atb run release run-20261206-811；已认领时 atb run receipt run-20261206-811 --result failed --reason \"原因\""},{"k":"add","t":"\u0060\u0060\u0060"},{"k":"add","t":""},{"k":"add","t":"前缀「当前执行未收尾（…），执行状态待核对」保持不变——既有用例按这段文字断言。核对响应有 2048 字节上限，追加后仍远低于上限。"},{"k":"add","t":""},{"k":"add","t":"### 3. 前端：入口按钮与确认框"},{"k":"add","t":""},{"k":"add","t":"- **入口**：\u0060scripts/web/app.js\u0060 里 AI 开发分区概览的操作区（现有 \u0060#batchAbort\u0060「终止本轮」所在位置），有在途运行（\u0060data.current\u0060 非空）时多渲染一个按钮 \u0060#batchForceCloseout\u0060「强制收尾」。"},{"k":"add","t":"- **确认框**：现有 \u0060f_uiConfirm\u0060 只支持「确定 / 取消」，没有输入框。给它加一个可选的输入配置（例如 \u0060{ input: { id, label, required, maxLength } }\u0060），返回值从布尔值变为「取消返回 false，确认返回输入的文本」；不传 \u0060input\u0060 的既有调用行为不变。确认框内：原因输入框 \u0060#forceCloseoutReason\u0060，原因为空时确认按钮 \u0060disabled\u0060，失败时在输入框下方显示错误并保留输入。"},{"k":"add","t":"- **动作**：\u0060scripts/web/actions/tasks.mjs\u0060 新增 \u0060forceCloseoutFlow\u0060 与对应的 action 函数，成功后清 \u0060state.batchSig\u0060 并 \u0060refreshBatch()\u0060，页面提示「已收尾 <运行编号>，实施锁已释放」。"},{"k":"add","t":"- **文案**：全部走 \u0060scripts/web/i18n.js\u0060，中英文同步。英文取值（用例 SC-07 按此断言）：按钮「Force close out」，确认框标题「Force close out this run?」，原因标签含「Reason」，按钮「Cancel」「Force close out」。"},{"k":"add","t":"- **运行记录页**：\u0060i_listLoopRuns\u0060 返回的结果里带上 \u0060manualCloseout\u0060，运行记录列表在原因旁标注「人工强制收尾 · 操作人 · 时间」，让人能一眼看出这条是人工收的。"},{"k":"add","t":""},{"k":"add","t":"### 4. 不做的事"},{"k":"add","t":""},{"k":"add","t":"- 不新增命令行「强制收尾」命令；命令行仍用现有两条命令。"},{"k":"add","t":"- 不改「终止本轮」的行为和文案。"},{"k":"add","t":"- 不改命令行失败回执的既有行为（条目留在开发中、实施锁标记待核对）。"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：本单不引入新的开源库——需要的能力（释放预留、失败回执、停放工作区、条目回已计划、自绘确认框）项目内都已有，直接复用，所以不创建 licenses.md。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- **人还在运行时被强制收尾**：这是本功能最大的风险——子代理若其实还活着，收尾后条目被重新领取，两个执行会撞在一起。缓解：确认框明确写「仅在执行子代理的会话已确认结束时使用」并要求填写原因；这是使用纪律，技术上无法自动判断会话是否结束。"},{"k":"add","t":"- **迟到回执**：收尾后原子代理若又来交回执，\u0060i_finishRun\u0060 对已收尾运行会按「已有回执」拒绝不同结果，与现有口径一致，不会改写收尾结果。开发时请用一条说明或补充护栏确认这一点（本单未登记为红灯用例）。"},{"k":"add","t":"- **已上报未交回执的条目**：改动已经写进工作区但没合回。强制收尾后条目回已计划、上报标记清除，下次领取沿用「恢复停放工作区」流程继续做，不丢改动；测试报告文件留在工作区里随下次收口处理。"},{"k":"add","t":"- **实施锁判定**：见方案第 1 节第 4 点，\u0060owner\u0060 相同不等于同一条运行，不能沿用宽松判定。"},{"k":"add","t":"- **未覆盖的异常分支**：原因超过 200 字、确认前运行已被收尾、实施锁属于别的认领——三条都写进了 README 异常流程，但没有登记可执行用例，开发实现时请按规格处理并自测。"}]}]}}],"entryFields":[]},{"short":"f47ac50","subject":"test: 看板任务面板：在途开发运行支持人工强制收尾并释放实施锁 REQ-20261206-001","config":[],"tests":[{"path":"scripts/tests/ui/tasks/force-closeout-req-20261206-001.test.mjs","status":"A","added":["SC-01 强制收尾需二次确认且取消或空原因不产生改动","SC-02 未认领的运行强制收尾后释放预留并恢复取单","SC-03 已认领的运行强制收尾后停放工作区并保留改动","SC-04 已上报未交回执的运行强制收尾后回已计划并留痕","SC-05 强制收尾失败时保留确认框且可重试","SC-06 核对提示带出强制收尾命令写法","SC-07 英文界面下强制收尾入口与确认框显示英文"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// REQ-20261206-001 在途开发运行支持人工强制收尾并释放实施锁——浏览器功能用例。","// 页面经 i_openDevelop 打开任务页的 AI 开发分区；在途运行由模拟 Agent 经真实 CLI（atb loop next / claim）","// 领取产生，不手写终态；强制收尾是人工在任务面板上的真实点击。断言只看页面实测、真实命令行输出","// 与磁盘上的账本 / 状态 / 锁文件，不读产品源码、不替换业务函数。","// 用例注释格式：用例上方「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import { expect } from '@playwright/test';","import liteFs from 'litenvi-node/lite-fs.mjs';","import path from 'node:path';","import { i_openDevelop, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/batch-util.mjs';","import { i_createMockAgent } from '../../lib/mock-agent.mjs';","","const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });","const f_OWNER = 'w1';","const f_REASON = '子代理会话已中断';","const f_CLOSEOUT_PATH = '/api/batch/run/force-closeout';","const f_IMPL_LOCK = \u0060${i_BOARD_ROOT}/runtime/.locks/impl.lock\u0060;","const f_RUNS_DIR = \u0060${i_BOARD_ROOT}/runtime/dispatch/runs\u0060;","const f_worktreeRecord = (id) => \u0060${i_BOARD_ROOT}/runtime/workspaces/${id}.json\u0060;","const f_runFile = (runId) => \u0060${f_RUNS_DIR}/${runId}/run.json\u0060;","const f_readJson = (file) => JSON.parse(liteFs.readFileSync(file, 'utf8'));","const f_exists = (file) => liteFs.existsSync(file);","","// 私有：读看板目录当前分支的提交（强制收尾不得把工作区改动合回）。","const f_devHead = (f) => f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();","","// 私有：经 loop 入口领取队首条目（只预留、不认领），返回 loop next 的返回值。","async function f_reserve() {","  return f_agent.json(['loop', 'next', '--by', f_OWNER, '--json']);","}","","// 私有：领取并认领队首条目，返回 loop next 的返回值。","async function f_reserveAndClaim() {","  const next = await f_reserve();","  await f_agent.call(['claim', next.itemId, '--by', f_OWNER]);","  return next;","}","","// 私有：任务面板上的「强制收尾」按钮（只在有在途运行时渲染）。","const f_closeoutButton = (f) => f.page.locator('#batchDrawer').getByRole('button', { name: '强制收尾', exact: true });","","// 私有：等面板轮询读到这条在途运行（以面板自己的读取结果为完成点，再由用例断言入口）。","async function f_waitPanelSeesRun(f, runId) {","  await expect.poll(() => f.requests('GET', '/api/batch/current').at(-1)?.serverResponse?.json?.current?.runId, { message: '面板应轮询读到在途运行', timeout: 15_000 }).toBe(runId);","}","","// 私有：打开 AI 开发分区并预留队首条目，等面板出现强制收尾入口。","async function f_openWithReservedRun(t, items) {","  const f = await i_openDevelop(t, i_boardData({ items }));","  const next = await f_reserve();","  await f_waitPanelSeesRun(f, next.runId);","  assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');","  return { f, next };","}","","// 私有：点「强制收尾」弹出二次确认并填写原因，返回确认框定位器。","async function f_openDialogWithReason(f, reason) {","  await f_closeoutButton(f).click();","  const dialog = f.page.locator('.confirm-wrap');","  await expect(dialog, '点「强制收尾」后应弹出二次确认').toBeVisible();","  await f.page.locator('#forceCloseoutReason').fill(reason);","  return dialog;","}","","/**"," * 场景：SC-01 有在途运行时面板提供「强制收尾」；二次确认写明条目、运行、占用者与后果；取消或原因为空不产生任何改动。"," * 输入：【命令】两条已计划条目，模拟 Agent 经 loop next 预留甲（未认领）；【界面】打开任务页 AI 开发分区，"," *       点「强制收尾」→ 读确认框 → 点「取消」→ 再点开 → 原因留空读确认按钮 → 填写原因后读确认按钮。"," * 预期 1：按钮可见；预期 2：确认框含条目编号、运行编号、占用者与收尾后果说明；预期 3：取消后确认框关闭、"," *       没有强制收尾请求、运行记录逐字不变、实施锁仍在；预期 4：原因为空时确认按钮不可点，填写后可点。"," * 单号：REQ-20261206-001（SPEC-01）。"," */","test('SC-01 强制收尾需二次确认且取消或空原因不产生改动', async function testForceCloseoutNeedsConfirmAndCancelKeepsRun(t) {","  const a = i_item(1, { status: 'planned' });","  const b = i_item(2, { status: 'planned' });","  const { f, next } = await f_openWithReservedRun(t, [a, b]);","  // 预期 1：入口可见（面板已读到在途运行）","  await expect(f_closeoutButton(f), 'SC-01 有在途运行时应渲染「强制收尾」按钮').toBeVisible();","  // 输入：点开二次确认","  await f_closeoutButton(f).click();","  const dialog = f.page.locator('.confirm-wrap');","  await expect(dialog, 'SC-01 点「强制收尾」后应弹出二次确认').toBeVisible();","  // 预期 2：确认框写明条目、运行、占用者与后果","  const dialogText = await dialog.innerText();","  assert.match(dialogText, new RegExp(a.id), \u0060确认框应写明条目编号：${dialogText}\u0060);","  assert.match(dialogText, new RegExp(next.runId), \u0060确认框应写明运行编号：${dialogText}\u0060);","  assert.match(dialogText, /w1/, \u0060确认框应写明当前占用者：${dialogText}\u0060);","  assert.match(dialogText, /释放实施锁/, \u0060确认框应说明会释放实施锁：${dialogText}\u0060);","  assert.match(dialogText, /回到已计划/, \u0060确认框应说明条目回到已计划队列：${dialogText}\u0060);","  // 输入：取消","  const runBefore = liteFs.readFileSync(f_runFile(next.runId), 'utf8');","  await dialog.getByRole('button', { name: '取消', exact: true }).click();","  await expect(dialog, 'SC-01 取消后确认框应关闭').toBeHidden();","  // 预期 3：取消没有副作用","  assert.equal(f.requests('POST', f_CLOSEOUT_PATH).length, 0, '取消二次确认不应发出强制收尾请求');","  assert.equal(liteFs.readFileSync(f_runFile(next.runId), 'utf8'), runBefore, '取消后运行记录应逐字不变');","  assert.equal(f_exists(f_IMPL_LOCK), true, '取消后实施锁应仍在');","  // 输入：再点开，原因留空","  await f_closeoutButton(f).click();","  const reopened = f.page.locator('.confirm-wrap');","  await expect(reopened, 'SC-01 再次点击应重新弹出确认框').toBeVisible();","  const confirm = reopened.getByRole('button', { name: '确认强制收尾', exact: true });","  await expect(confirm, 'SC-01 确认框应有「确认强制收尾」按钮').toBeVisible();","  // 预期 4：原因为空时确认按钮不可点，填写后可点","  await expect(confirm, 'SC-01 原因为空时确认按钮应不可点').toBeDisabled();","  await f.page.locator('#forceCloseoutReason').fill(f_REASON);","  await expect(confirm, 'SC-01 填写原因后确认按钮应可点').toBeEnabled();","  assert.equal(f.requests('POST', f_CLOSEOUT_PATH).length, 0, '只填写原因不点确认时不应发出请求');","});","","/**"," * 场景：SC-02 未认领的运行强制收尾后等同释放预留——实施锁删除、运行记为已中断、条目仍在队列，核对与取单恢复。"," * 输入：【命令】两条已计划条目，loop next 预留甲（未认领）；loop check 与 loop next 取操作前基线；"," *       【界面】点「强制收尾」、填写原因、确认。"," * 预期 1：操作前核对为 needs_attention、取单返回 busy、实施锁在；预期 2：只发一次请求且成功；"," *       预期 3：运行记录 phase=interrupted、原因与填写一致，带人工收尾留痕；预期 4：实施锁已删除，"," *       甲仍是已计划且未被认领；预期 5：loop check 为 continue，loop next 立即再领到甲；预期 6：面板提示已收尾、入口退场。"," * 单号：REQ-20261206-001（SPEC-02）。"," */","test('SC-02 未认领的运行强制收尾后释放预留并恢复取单', async function testForceCloseoutReleasesReservationAndLock(t) {","  const a = i_item(1, { status: 'planned' });","  const b = i_item(2, { status: 'planned' });","  const { f, next } = await f_openWithReservedRun(t, [a, b]);","  // 预期 1：操作前基线","  const checkBefore = await f_agent.json(['loop', 'check']);","  assert.equal(checkBefore.nextAction, 'needs_attention', '在途未收尾时核对应为 needs_attention');","  const nextBefore = JSON.parse((await f_agent.run(['loop', 'next', '--by', 'w2', '--json'])).out);","  assert.equal(nextBefore.stop, 'busy', '在途未收尾时取单应返回 busy');","  assert.equal(f_exists(f_IMPL_LOCK), true, '在途运行应持有实施锁');","  // 输入：面板强制收尾","  const dialog = await f_openDialogWithReason(f, f_REASON);","  await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();","  await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-02 确认后应发出强制收尾请求', timeout: 15_000 }).toBe(200);","  // 预期 2：只发一次请求且成功","  assert.equal(f.requests('POST', f_CLOSEOUT_PATH).length, 1, '确认一次只发一次强制收尾请求');","  // 预期 3：运行记录","  const run = f_readJson(f_runFile(next.runId));","  assert.equal(run.phase, 'interrupted', \u0060未认领的运行应按释放预留记为 interrupted：${run.phase}\u0060);","  assert.equal(run.reason, f_REASON, '运行记录的原因应是填写的原因');","  // 预期 4：实施锁与条目","  assert.equal(f_exists(f_IMPL_LOCK), false, '强制收尾后实施锁应已删除');","  const stateA = f_readJson(\u0060${i_BOARD_ROOT}/runtime/status/${a.id}.json\u0060);","  assert.equal(stateA.status, 'planned', '甲应仍是已计划');","  assert.equal(stateA.owner, null, '甲不应带认领者');","  assert.equal(f_exists(\u0060${i_BOARD_ROOT}/runtime/.locks/${a.id}.lock\u0060), false, '甲不应残留认领锁');","  // 预期 5：核对与取单恢复","  const checkAfter = await f_agent.json(['loop', 'check']);","  assert.equal(checkAfter.nextAction, 'continue', \u0060收尾后核对应为 continue：${JSON.stringify(checkAfter)}\u0060);","  assert.equal(checkAfter.current, null, '收尾后核对不应再报在途执行');","  const nextAfter = await f_agent.json(['loop', 'next', '--by', 'w2', '--json']);","  assert.equal(nextAfter.itemId, a.id, '新一轮应立即领到最早排队（创建时间最早）的条目');","});","","/**"," * 场景：SC-03 已认领的运行强制收尾后工作区停放、改动保留、不合回，条目回到已计划，实施锁释放。"," * 输入：【命令】两条已计划条目，loop next + claim 认领甲，在甲的工作区写 src/wip.js；"," *       【界面】点「强制收尾」、填写原因、确认。"," * 预期 1：操作前条目 in-progress、实施锁在、工作区记录为在用；预期 2：请求成功、运行结果为 failed；"," *       预期 3：工作区记录为已停放、工作区里的改动文件原样保留、dev 分支提交不变；"," *       预期 4：条目回到已计划且无认领者、认领锁删除、实施锁删除；预期 5：loop check 为 continue。"," * 单号：REQ-20261206-001（SPEC-02）。"," */","test('SC-03 已认领的运行强制收尾后停放工作区并保留改动', async function testForceCloseoutParksWorktreeAndKeepsChanges(t) {","  const a = i_item(1, { status: 'planned' });","  const b = i_item(2, { status: 'planned' });","  const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));","  // 输入：领取并认领，工作区写改动","  const next = await f_reserveAndClaim();","  assert.equal(typeof next.worktree?.path, 'string', 'loop next 的返回应带工作区路径');","  const wip = path.join(next.worktree.path, 'src/wip.js');","  liteFs.mkdirSync(path.dirname(wip), { recursive: true });","  liteFs.writeFileSync(wip, 'export const wip = 1;\\n');","  const devBefore = f_devHead(f);","  await f_waitPanelSeesRun(f, next.runId);","  assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');","  // 预期 1：操作前基线","  assert.equal(f_readJson(\u0060${i_BOARD_ROOT}/runtime/status/${a.id}.json\u0060).status, 'in-progress', '认领后条目应为 in-progress');","  assert.equal(f_exists(f_IMPL_LOCK), true, '认领后实施锁应在');","  assert.equal(f_exists(f_worktreeRecord(a.id)), true, '认领后应有工作区记录');","  // 输入：面板强制收尾","  const dialog = await f_openDialogWithReason(f, f_REASON);","  await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();","  await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-03 确认后应发出强制收尾请求', timeout: 15_000 }).toBe(200);","  // 预期 2：运行结果为失败","  const run = f_readJson(f_runFile(next.runId));","  assert.equal(run.phase, 'failed', \u0060已认领的运行应按失败回执收尾：${run.phase}\u0060);","  assert.equal(run.reason, f_REASON, '运行记录的原因应是填写的原因');","  // 预期 3：工作区停放、改动保留、不合回","  const record = f_readJson(f_worktreeRecord(a.id));","  assert.equal(record.state, 'parked', \u0060工作区记录应为已停放：${record.state}\u0060);","  assert.equal(liteFs.readFileSync(wip, 'utf8'), 'export const wip = 1;\\n', '工作区里已写入的改动应原样保留');","  assert.equal(f_devHead(f), devBefore, '强制收尾不得把工作区改动合回 dev');","  // 预期 4：条目与锁","  const stateA = f_readJson(\u0060${i_BOARD_ROOT}/runtime/status/${a.id}.json\u0060);","  assert.equal(stateA.status, 'planned', '条目应回到已计划');","  assert.equal(stateA.owner, null, '条目不应带认领者');","  assert.equal(f_exists(\u0060${i_BOARD_ROOT}/runtime/.locks/${a.id}.lock\u0060), false, '认领锁应删除');","  assert.equal(f_exists(f_IMPL_LOCK), false, '实施锁应删除');","  // 预期 5：核对恢复","  const checkAfter = await f_agent.json(['loop', 'check']);","  assert.equal(checkAfter.nextAction, 'continue', \u0060收尾后核对应为 continue：${JSON.stringify(checkAfter)}\u0060);","});","","/**"," * 场景：SC-04 已上报但没交回执的运行强制收尾后条目回到已计划并清除上报标记，运行记录留下人工收尾留痕。"," * 输入：【命令】两条已计划条目，loop next + claim 认领甲并上报（不交回执）；"," *       【界面】点「强制收尾」、填写原因、确认。"," * 预期 1：操作前条目带上报标记；预期 2：收尾后条目已计划、无认领者、上报与完成标记清除；"," *       预期 3：运行记录写明人工收尾的操作人、时间、原因和来源；预期 4：未参与的乙状态逐字不变。"," * 单号：REQ-20261206-001（SPEC-02、SPEC-03）。"," */","test('SC-04 已上报未交回执的运行强制收尾后回已计划并留痕', async function testForceCloseoutClearsReportAndRecordsManualTrace(t) {","  const a = i_item(1, { status: 'planned' });","  const b = i_item(2, { status: 'planned' });","  const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));","  // 输入：领取、认领并上报（子代理在上报后、交回执前中断）","  const next = await f_reserveAndClaim();","  await f_agent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', next.runId]);","  const stateBBefore = liteFs.readFileSync(\u0060${i_BOARD_ROOT}/runtime/status/${b.id}.json\u0060, 'utf8');","  await f_waitPanelSeesRun(f, next.runId);","  assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');","  // 预期 1：操作前条目带上报标记","  assert.equal(f_readJson(\u0060${i_BOARD_ROOT}/runtime/status/${a.id}.json\u0060).agentCompletedAt != null, true, '上报后条目应带上报标记');","  // 输入：面板强制收尾","  const dialog = await f_openDialogWithReason(f, f_REASON);","  await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();","  await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-04 确认后应发出强制收尾请求', timeout: 15_000 }).toBe(200);","  // 预期 2：条目回到已计划并清除上报标记","  const stateA = f_readJson(\u0060${i_BOARD_ROOT}/runtime/status/${a.id}.json\u0060);","  assert.equal(stateA.status, 'planned', '条目应回到已计划');","  assert.equal(stateA.owner, null, '条目不应带认领者');","  assert.equal(stateA.agentCompletedAt, null, '上报完成标记应清除');","  assert.equal(stateA.lastReport, null, '上报记录应清除');","  // 预期 3：人工收尾留痕","  const run = f_readJson(f_runFile(next.runId));","  assert.equal(run.phase, 'failed', \u0060运行应按失败回执收尾：${run.phase}\u0060);","  const trace = run.manualCloseout;","  assert.equal(trace?.reason, f_REASON, \u0060运行记录应写明人工收尾原因：${JSON.stringify(trace)}\u0060);","  assert.equal(typeof trace?.by === 'string' && trace.by.length > 0, true, '运行记录应写明操作人');","  assert.equal(trace?.source, 'task-panel', '运行记录应写明收尾来自任务面板');","  assert.equal(Number.isNaN(Date.parse(trace?.at)), false, '运行记录应写明可解析的收尾时间');","  // 预期 4：未参与的乙不变","  assert.equal(liteFs.readFileSync(\u0060${i_BOARD_ROOT}/runtime/status/${b.id}.json\u0060, 'utf8'), stateBBefore, '乙的状态文件应逐字不变');","});","","/**"," * 场景：SC-05 强制收尾请求失败时保留确认框并显示原因，现场不变，可重试。"," * 输入：【命令】两条已计划条目，loop next 预留甲；为强制收尾请求注入一次 500 失败回包；"," *       【界面】点「强制收尾」、填写原因、确认；故障是一次性的，再点确认重试。"," * 预期 1：失败后确认框仍在并显示失败原因；预期 2：运行记录逐字不变、实施锁仍在；"," *       预期 3：重试请求成功，运行记为 interrupted、实施锁删除。"," * 单号：REQ-20261206-001（SPEC-01、SPEC-02）。"," */","test('SC-05 强制收尾失败时保留确认框且可重试', async function testForceCloseoutFailureKeepsDialogAndAllowsRetry(t) {","  const a = i_item(1, { status: 'planned' });","  const b = i_item(2, { status: 'planned' });","  const { f, next } = await f_openWithReservedRun(t, [a, b]);","  // 输入：注入一次失败回包（传输层替换响应，请求不到达服务端）","  f.environment.http.injectFault({ method: 'POST', path: f_CLOSEOUT_PATH, status: 500, body: { error: '强制收尾失败（注入）' }, once: true });","  const runBefore = liteFs.readFileSync(f_runFile(next.runId), 'utf8');","  const dialog = await f_openDialogWithReason(f, f_REASON);","  await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();","  // 预期 1：失败反馈可见，确认框保留","  await expect(dialog, 'SC-05 失败后确认框应保留').toBeVisible();","  await expect(dialog, 'SC-05 失败原因应在确认框内显示').toContainText('强制收尾失败（注入）', { timeout: 15_000 });","  // 预期 2：现场不变","  assert.equal(liteFs.readFileSync(f_runFile(next.runId), 'utf8'), runBefore, '失败后运行记录应逐字不变');","  assert.equal(f_exists(f_IMPL_LOCK), true, '失败后实施锁应仍在');","  // 输入：故障已是一次性的，重试","  await expect(dialog.getByRole('button', { name: '确认强制收尾', exact: true }), 'SC-05 失败后确认按钮应恢复可点').toBeEnabled();","  await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();","  await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-05 重试请求应成功', timeout: 15_000 }).toBe(200);","  // 预期 3：重试成功","  await expect.poll(() => f_readJson(f_runFile(next.runId)).phase, { message: 'SC-05 重试后运行应收尾' }).toBe('interrupted');","  assert.equal(f_exists(f_IMPL_LOCK), false, '重试成功后实施锁应删除');","});","","/**"," * 场景：SC-06 调度核对的「执行状态待核对」提示带出两条收尾命令的写法。"," * 输入：【命令】两条已计划条目，loop next 预留甲；atb loop check --json。"," * 预期：nextAction=needs_attention；notice 含「执行状态待核对」、含 \u0060atb run release <运行编号>\u0060 与"," *       \u0060atb run receipt <运行编号> --result failed\u0060 两种写法。"," * 单号：REQ-20261206-001（SPEC-04）。"," */","test('SC-06 核对提示带出强制收尾命令写法', async function testLoopCheckNoticeCarriesCloseoutCommands(t) {","  const a = i_item(1, { status: 'planned' });","  const b = i_item(2, { status: 'planned' });","  const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));","  // 输入：预留甲后核对","  const next = await f_reserve();","  const check = await f_agent.json(['loop', 'check']);","  // 预期：待核对并给出两条命令写法","  assert.equal(check.nextAction, 'needs_attention', '在途未收尾时核对应为 needs_attention');","  const notice = String(check.notice ?? '');","  assert.match(notice, /执行状态待核对/, \u0060提示应说明执行状态待核对：${notice}\u0060);","  assert.match(notice, new RegExp(\u0060atb run release ${next.runId}\u0060), \u0060提示应带释放预留的命令写法：${notice}\u0060);","  assert.match(notice, new RegExp(\u0060atb run receipt ${next.runId} --result failed\u0060), \u0060提示应带失败回执的命令写法：${notice}\u0060);","});","","/**"," * 场景：SC-07 英文界面下强制收尾入口与确认框同步显示英文。"," * 输入：【命令】两条已计划条目，loop next 预留甲；【界面】点「中/EN」切英文，点强制收尾。"," * 预期 1：界面语言为英文，入口按钮为「Force close out」；预期 2：确认框标题为英文并含条目与运行编号，"," *       有「Cancel」与「Force close out」按钮、原因输入框标签含 Reason。"," * 单号：REQ-20261206-001（SPEC-01）。"," */","test('SC-07 英文界面下强制收尾入口与确认框显示英文', async function testEnglishLocaleTranslatesForceCloseout(t) {","  const a = i_item(1, { status: 'planned' });","  const b = i_item(2, { status: 'planned' });","  const { f, next } = await f_openWithReservedRun(t, [a, b]);","  // 输入：切换英文","  await f.page.locator('#btnLang').click();","  await expect(f.page.locator('html'), 'SC-07 切换后界面语言应为英文').toHaveAttribute('lang', 'en');","  // 预期 1：入口按钮为英文","  const button = f.page.locator('#batchDrawer').getByRole('button', { name: 'Force close out', exact: true });","  await expect(button, 'SC-07 英文界面入口按钮应为 Force close out').toBeVisible({ timeout: 15_000 });","  // 输入：点开确认框","  await button.click();","  const dialog = f.page.locator('.confirm-wrap');","  await expect(dialog, 'SC-07 英文界面应弹出确认框').toBeVisible();","  // 预期 2：确认框为英文并带条目与运行编号","  const dialogText = await dialog.innerText();","  assert.match(dialogText, /Force close out this run\\?/, \u0060英文确认框标题应为 Force close out this run?：${dialogText}\u0060);","  assert.match(dialogText, new RegExp(a.id), \u0060英文确认框应写明条目编号：${dialogText}\u0060);","  assert.match(dialogText, new RegExp(next.runId), \u0060英文确认框应写明运行编号：${dialogText}\u0060);","  assert.match(dialogText, /Reason/, \u0060英文确认框的原因标签应含 Reason：${dialogText}\u0060);","  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true }), 'SC-07 英文确认框应有 Cancel 按钮').toBeVisible();","  await expect(dialog.getByRole('button', { name: 'Force close out', exact: true }), 'SC-07 英文确认框应有 Force close out 按钮').toBeVisible();","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// REQ-20261206-001 在途开发运行支持人工强制收尾并释放实施锁——浏览器功能用例。"},{"k":"add","t":"// 页面经 i_openDevelop 打开任务页的 AI 开发分区；在途运行由模拟 Agent 经真实 CLI（atb loop next / claim）"},{"k":"add","t":"// 领取产生，不手写终态；强制收尾是人工在任务面板上的真实点击。断言只看页面实测、真实命令行输出"},{"k":"add","t":"// 与磁盘上的账本 / 状态 / 锁文件，不读产品源码、不替换业务函数。"},{"k":"add","t":"// 用例注释格式：用例上方「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import liteFs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import path from 'node:path';"},{"k":"add","t":"import { i_openDevelop, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/batch-util.mjs';"},{"k":"add","t":"import { i_createMockAgent } from '../../lib/mock-agent.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });"},{"k":"add","t":"const f_OWNER = 'w1';"},{"k":"add","t":"const f_REASON = '子代理会话已中断';"},{"k":"add","t":"const f_CLOSEOUT_PATH = '/api/batch/run/force-closeout';"},{"k":"add","t":"const f_IMPL_LOCK = \u0060${i_BOARD_ROOT}/runtime/.locks/impl.lock\u0060;"},{"k":"add","t":"const f_RUNS_DIR = \u0060${i_BOARD_ROOT}/runtime/dispatch/runs\u0060;"},{"k":"add","t":"const f_worktreeRecord = (id) => \u0060${i_BOARD_ROOT}/runtime/workspaces/${id}.json\u0060;"},{"k":"add","t":"const f_runFile = (runId) => \u0060${f_RUNS_DIR}/${runId}/run.json\u0060;"},{"k":"add","t":"const f_readJson = (file) => JSON.parse(liteFs.readFileSync(file, 'utf8'));"},{"k":"add","t":"const f_exists = (file) => liteFs.existsSync(file);"},{"k":"add","t":""},{"k":"add","t":"// 私有：读看板目录当前分支的提交（强制收尾不得把工作区改动合回）。"},{"k":"add","t":"const f_devHead = (f) => f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();"},{"k":"add","t":""},{"k":"add","t":"// 私有：经 loop 入口领取队首条目（只预留、不认领），返回 loop next 的返回值。"},{"k":"add","t":"async function f_reserve() {"},{"k":"add","t":"  return f_agent.json(['loop', 'next', '--by', f_OWNER, '--json']);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：领取并认领队首条目，返回 loop next 的返回值。"},{"k":"add","t":"async function f_reserveAndClaim() {"},{"k":"add","t":"  const next = await f_reserve();"},{"k":"add","t":"  await f_agent.call(['claim', next.itemId, '--by', f_OWNER]);"},{"k":"add","t":"  return next;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：任务面板上的「强制收尾」按钮（只在有在途运行时渲染）。"},{"k":"add","t":"const f_closeoutButton = (f) => f.page.locator('#batchDrawer').getByRole('button', { name: '强制收尾', exact: true });"},{"k":"add","t":""},{"k":"add","t":"// 私有：等面板轮询读到这条在途运行（以面板自己的读取结果为完成点，再由用例断言入口）。"},{"k":"add","t":"async function f_waitPanelSeesRun(f, runId) {"},{"k":"add","t":"  await expect.poll(() => f.requests('GET', '/api/batch/current').at(-1)?.serverResponse?.json?.current?.runId, { message: '面板应轮询读到在途运行', timeout: 15_000 }).toBe(runId);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：打开 AI 开发分区并预留队首条目，等面板出现强制收尾入口。"},{"k":"add","t":"async function f_openWithReservedRun(t, items) {"},{"k":"add","t":"  const f = await i_openDevelop(t, i_boardData({ items }));"},{"k":"add","t":"  const next = await f_reserve();"},{"k":"add","t":"  await f_waitPanelSeesRun(f, next.runId);"},{"k":"add","t":"  assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');"},{"k":"add","t":"  return { f, next };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：点「强制收尾」弹出二次确认并填写原因，返回确认框定位器。"},{"k":"add","t":"async function f_openDialogWithReason(f, reason) {"},{"k":"add","t":"  await f_closeoutButton(f).click();"},{"k":"add","t":"  const dialog = f.page.locator('.confirm-wrap');"},{"k":"add","t":"  await expect(dialog, '点「强制收尾」后应弹出二次确认').toBeVisible();"},{"k":"add","t":"  await f.page.locator('#forceCloseoutReason').fill(reason);"},{"k":"add","t":"  return dialog;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-01 有在途运行时面板提供「强制收尾」；二次确认写明条目、运行、占用者与后果；取消或原因为空不产生任何改动。"},{"k":"add","t":" * 输入：【命令】两条已计划条目，模拟 Agent 经 loop next 预留甲（未认领）；【界面】打开任务页 AI 开发分区，"},{"k":"add","t":" *       点「强制收尾」→ 读确认框 → 点「取消」→ 再点开 → 原因留空读确认按钮 → 填写原因后读确认按钮。"},{"k":"add","t":" * 预期 1：按钮可见；预期 2：确认框含条目编号、运行编号、占用者与收尾后果说明；预期 3：取消后确认框关闭、"},{"k":"add","t":" *       没有强制收尾请求、运行记录逐字不变、实施锁仍在；预期 4：原因为空时确认按钮不可点，填写后可点。"},{"k":"add","t":" * 单号：REQ-20261206-001（SPEC-01）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-01 强制收尾需二次确认且取消或空原因不产生改动', async function testForceCloseoutNeedsConfirmAndCancelKeepsRun(t) {"},{"k":"add","t":"  const a = i_item(1, { status: 'planned' });"},{"k":"add","t":"  const b = i_item(2, { status: 'planned' });"},{"k":"add","t":"  const { f, next } = await f_openWithReservedRun(t, [a, b]);"},{"k":"add","t":"  // 预期 1：入口可见（面板已读到在途运行）"},{"k":"add","t":"  await expect(f_closeoutButton(f), 'SC-01 有在途运行时应渲染「强制收尾」按钮').toBeVisible();"},{"k":"add","t":"  // 输入：点开二次确认"},{"k":"add","t":"  await f_closeoutButton(f).click();"},{"k":"add","t":"  const dialog = f.page.locator('.confirm-wrap');"},{"k":"add","t":"  await expect(dialog, 'SC-01 点「强制收尾」后应弹出二次确认').toBeVisible();"},{"k":"add","t":"  // 预期 2：确认框写明条目、运行、占用者与后果"},{"k":"add","t":"  const dialogText = await dialog.innerText();"},{"k":"add","t":"  assert.match(dialogText, new RegExp(a.id), \u0060确认框应写明条目编号：${dialogText}\u0060);"},{"k":"add","t":"  assert.match(dialogText, new RegExp(next.runId), \u0060确认框应写明运行编号：${dialogText}\u0060);"},{"k":"add","t":"  assert.match(dialogText, /w1/, \u0060确认框应写明当前占用者：${dialogText}\u0060);"},{"k":"add","t":"  assert.match(dialogText, /释放实施锁/, \u0060确认框应说明会释放实施锁：${dialogText}\u0060);"},{"k":"add","t":"  assert.match(dialogText, /回到已计划/, \u0060确认框应说明条目回到已计划队列：${dialogText}\u0060);"},{"k":"add","t":"  // 输入：取消"},{"k":"add","t":"  const runBefore = liteFs.readFileSync(f_runFile(next.runId), 'utf8');"},{"k":"add","t":"  await dialog.getByRole('button', { name: '取消', exact: true }).click();"},{"k":"add","t":"  await expect(dialog, 'SC-01 取消后确认框应关闭').toBeHidden();"},{"k":"add","t":"  // 预期 3：取消没有副作用"},{"k":"add","t":"  assert.equal(f.requests('POST', f_CLOSEOUT_PATH).length, 0, '取消二次确认不应发出强制收尾请求');"},{"k":"add","t":"  assert.equal(liteFs.readFileSync(f_runFile(next.runId), 'utf8'), runBefore, '取消后运行记录应逐字不变');"},{"k":"add","t":"  assert.equal(f_exists(f_IMPL_LOCK), true, '取消后实施锁应仍在');"},{"k":"add","t":"  // 输入：再点开，原因留空"},{"k":"add","t":"  await f_closeoutButton(f).click();"},{"k":"add","t":"  const reopened = f.page.locator('.confirm-wrap');"},{"k":"add","t":"  await expect(reopened, 'SC-01 再次点击应重新弹出确认框').toBeVisible();"},{"k":"add","t":"  const confirm = reopened.getByRole('button', { name: '确认强制收尾', exact: true });"},{"k":"add","t":"  await expect(confirm, 'SC-01 确认框应有「确认强制收尾」按钮').toBeVisible();"},{"k":"add","t":"  // 预期 4：原因为空时确认按钮不可点，填写后可点"},{"k":"add","t":"  await expect(confirm, 'SC-01 原因为空时确认按钮应不可点').toBeDisabled();"},{"k":"add","t":"  await f.page.locator('#forceCloseoutReason').fill(f_REASON);"},{"k":"add","t":"  await expect(confirm, 'SC-01 填写原因后确认按钮应可点').toBeEnabled();"},{"k":"add","t":"  assert.equal(f.requests('POST', f_CLOSEOUT_PATH).length, 0, '只填写原因不点确认时不应发出请求');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-02 未认领的运行强制收尾后等同释放预留——实施锁删除、运行记为已中断、条目仍在队列，核对与取单恢复。"},{"k":"add","t":" * 输入：【命令】两条已计划条目，loop next 预留甲（未认领）；loop check 与 loop next 取操作前基线；"},{"k":"add","t":" *       【界面】点「强制收尾」、填写原因、确认。"},{"k":"add","t":" * 预期 1：操作前核对为 needs_attention、取单返回 busy、实施锁在；预期 2：只发一次请求且成功；"},{"k":"add","t":" *       预期 3：运行记录 phase=interrupted、原因与填写一致，带人工收尾留痕；预期 4：实施锁已删除，"},{"k":"add","t":" *       甲仍是已计划且未被认领；预期 5：loop check 为 continue，loop next 立即再领到甲；预期 6：面板提示已收尾、入口退场。"},{"k":"add","t":" * 单号：REQ-20261206-001（SPEC-02）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-02 未认领的运行强制收尾后释放预留并恢复取单', async function testForceCloseoutReleasesReservationAndLock(t) {"},{"k":"add","t":"  const a = i_item(1, { status: 'planned' });"},{"k":"add","t":"  const b = i_item(2, { status: 'planned' });"},{"k":"add","t":"  const { f, next } = await f_openWithReservedRun(t, [a, b]);"},{"k":"add","t":"  // 预期 1：操作前基线"},{"k":"add","t":"  const checkBefore = await f_agent.json(['loop', 'check']);"},{"k":"add","t":"  assert.equal(checkBefore.nextAction, 'needs_attention', '在途未收尾时核对应为 needs_attention');"},{"k":"add","t":"  const nextBefore = JSON.parse((await f_agent.run(['loop', 'next', '--by', 'w2', '--json'])).out);"},{"k":"add","t":"  assert.equal(nextBefore.stop, 'busy', '在途未收尾时取单应返回 busy');"},{"k":"add","t":"  assert.equal(f_exists(f_IMPL_LOCK), true, '在途运行应持有实施锁');"},{"k":"add","t":"  // 输入：面板强制收尾"},{"k":"add","t":"  const dialog = await f_openDialogWithReason(f, f_REASON);"},{"k":"add","t":"  await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();"},{"k":"add","t":"  await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-02 确认后应发出强制收尾请求', timeout: 15_000 }).toBe(200);"},{"k":"add","t":"  // 预期 2：只发一次请求且成功"},{"k":"add","t":"  assert.equal(f.requests('POST', f_CLOSEOUT_PATH).length, 1, '确认一次只发一次强制收尾请求');"},{"k":"add","t":"  // 预期 3：运行记录"},{"k":"add","t":"  const run = f_readJson(f_runFile(next.runId));"},{"k":"add","t":"  assert.equal(run.phase, 'interrupted', \u0060未认领的运行应按释放预留记为 interrupted：${run.phase}\u0060);"},{"k":"add","t":"  assert.equal(run.reason, f_REASON, '运行记录的原因应是填写的原因');"},{"k":"add","t":"  // 预期 4：实施锁与条目"},{"k":"add","t":"  assert.equal(f_exists(f_IMPL_LOCK), false, '强制收尾后实施锁应已删除');"},{"k":"add","t":"  const stateA = f_readJson(\u0060${i_BOARD_ROOT}/runtime/status/${a.id}.json\u0060);"},{"k":"add","t":"  assert.equal(stateA.status, 'planned', '甲应仍是已计划');"},{"k":"add","t":"  assert.equal(stateA.owner, null, '甲不应带认领者');"},{"k":"add","t":"  assert.equal(f_exists(\u0060${i_BOARD_ROOT}/runtime/.locks/${a.id}.lock\u0060), false, '甲不应残留认领锁');"},{"k":"add","t":"  // 预期 5：核对与取单恢复"},{"k":"add","t":"  const checkAfter = await f_agent.json(['loop', 'check']);"},{"k":"add","t":"  assert.equal(checkAfter.nextAction, 'continue', \u0060收尾后核对应为 continue：${JSON.stringify(checkAfter)}\u0060);"},{"k":"add","t":"  assert.equal(checkAfter.current, null, '收尾后核对不应再报在途执行');"},{"k":"add","t":"  const nextAfter = await f_agent.json(['loop', 'next', '--by', 'w2', '--json']);"},{"k":"add","t":"  assert.equal(nextAfter.itemId, a.id, '新一轮应立即领到最早排队（创建时间最早）的条目');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-03 已认领的运行强制收尾后工作区停放、改动保留、不合回，条目回到已计划，实施锁释放。"},{"k":"add","t":" * 输入：【命令】两条已计划条目，loop next + claim 认领甲，在甲的工作区写 src/wip.js；"},{"k":"add","t":" *       【界面】点「强制收尾」、填写原因、确认。"},{"k":"add","t":" * 预期 1：操作前条目 in-progress、实施锁在、工作区记录为在用；预期 2：请求成功、运行结果为 failed；"},{"k":"add","t":" *       预期 3：工作区记录为已停放、工作区里的改动文件原样保留、dev 分支提交不变；"},{"k":"add","t":" *       预期 4：条目回到已计划且无认领者、认领锁删除、实施锁删除；预期 5：loop check 为 continue。"},{"k":"add","t":" * 单号：REQ-20261206-001（SPEC-02）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-03 已认领的运行强制收尾后停放工作区并保留改动', async function testForceCloseoutParksWorktreeAndKeepsChanges(t) {"},{"k":"add","t":"  const a = i_item(1, { status: 'planned' });"},{"k":"add","t":"  const b = i_item(2, { status: 'planned' });"},{"k":"add","t":"  const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));"},{"k":"add","t":"  // 输入：领取并认领，工作区写改动"},{"k":"add","t":"  const next = await f_reserveAndClaim();"},{"k":"add","t":"  assert.equal(typeof next.worktree?.path, 'string', 'loop next 的返回应带工作区路径');"},{"k":"add","t":"  const wip = path.join(next.worktree.path, 'src/wip.js');"},{"k":"add","t":"  liteFs.mkdirSync(path.dirname(wip), { recursive: true });"},{"k":"add","t":"  liteFs.writeFileSync(wip, 'export const wip = 1;\\n');"},{"k":"add","t":"  const devBefore = f_devHead(f);"},{"k":"add","t":"  await f_waitPanelSeesRun(f, next.runId);"},{"k":"add","t":"  assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');"},{"k":"add","t":"  // 预期 1：操作前基线"},{"k":"add","t":"  assert.equal(f_readJson(\u0060${i_BOARD_ROOT}/runtime/status/${a.id}.json\u0060).status, 'in-progress', '认领后条目应为 in-progress');"},{"k":"add","t":"  assert.equal(f_exists(f_IMPL_LOCK), true, '认领后实施锁应在');"},{"k":"add","t":"  assert.equal(f_exists(f_worktreeRecord(a.id)), true, '认领后应有工作区记录');"},{"k":"add","t":"  // 输入：面板强制收尾"},{"k":"add","t":"  const dialog = await f_openDialogWithReason(f, f_REASON);"},{"k":"add","t":"  await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();"},{"k":"add","t":"  await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-03 确认后应发出强制收尾请求', timeout: 15_000 }).toBe(200);"},{"k":"add","t":"  // 预期 2：运行结果为失败"},{"k":"add","t":"  const run = f_readJson(f_runFile(next.runId));"},{"k":"add","t":"  assert.equal(run.phase, 'failed', \u0060已认领的运行应按失败回执收尾：${run.phase}\u0060);"},{"k":"add","t":"  assert.equal(run.reason, f_REASON, '运行记录的原因应是填写的原因');"},{"k":"add","t":"  // 预期 3：工作区停放、改动保留、不合回"},{"k":"add","t":"  const record = f_readJson(f_worktreeRecord(a.id));"},{"k":"add","t":"  assert.equal(record.state, 'parked', \u0060工作区记录应为已停放：${record.state}\u0060);"},{"k":"add","t":"  assert.equal(liteFs.readFileSync(wip, 'utf8'), 'export const wip = 1;\\n', '工作区里已写入的改动应原样保留');"},{"k":"add","t":"  assert.equal(f_devHead(f), devBefore, '强制收尾不得把工作区改动合回 dev');"},{"k":"add","t":"  // 预期 4：条目与锁"},{"k":"add","t":"  const stateA = f_readJson(\u0060${i_BOARD_ROOT}/runtime/status/${a.id}.json\u0060);"},{"k":"add","t":"  assert.equal(stateA.status, 'planned', '条目应回到已计划');"},{"k":"add","t":"  assert.equal(stateA.owner, null, '条目不应带认领者');"},{"k":"add","t":"  assert.equal(f_exists(\u0060${i_BOARD_ROOT}/runtime/.locks/${a.id}.lock\u0060), false, '认领锁应删除');"},{"k":"add","t":"  assert.equal(f_exists(f_IMPL_LOCK), false, '实施锁应删除');"},{"k":"add","t":"  // 预期 5：核对恢复"},{"k":"add","t":"  const checkAfter = await f_agent.json(['loop', 'check']);"},{"k":"add","t":"  assert.equal(checkAfter.nextAction, 'continue', \u0060收尾后核对应为 continue：${JSON.stringify(checkAfter)}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-04 已上报但没交回执的运行强制收尾后条目回到已计划并清除上报标记，运行记录留下人工收尾留痕。"},{"k":"add","t":" * 输入：【命令】两条已计划条目，loop next + claim 认领甲并上报（不交回执）；"},{"k":"add","t":" *       【界面】点「强制收尾」、填写原因、确认。"},{"k":"add","t":" * 预期 1：操作前条目带上报标记；预期 2：收尾后条目已计划、无认领者、上报与完成标记清除；"},{"k":"add","t":" *       预期 3：运行记录写明人工收尾的操作人、时间、原因和来源；预期 4：未参与的乙状态逐字不变。"},{"k":"add","t":" * 单号：REQ-20261206-001（SPEC-02、SPEC-03）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-04 已上报未交回执的运行强制收尾后回已计划并留痕', async function testForceCloseoutClearsReportAndRecordsManualTrace(t) {"},{"k":"add","t":"  const a = i_item(1, { status: 'planned' });"},{"k":"add","t":"  const b = i_item(2, { status: 'planned' });"},{"k":"add","t":"  const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));"},{"k":"add","t":"  // 输入：领取、认领并上报（子代理在上报后、交回执前中断）"},{"k":"add","t":"  const next = await f_reserveAndClaim();"},{"k":"add","t":"  await f_agent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', next.runId]);"},{"k":"add","t":"  const stateBBefore = liteFs.readFileSync(\u0060${i_BOARD_ROOT}/runtime/status/${b.id}.json\u0060, 'utf8');"},{"k":"add","t":"  await f_waitPanelSeesRun(f, next.runId);"},{"k":"add","t":"  assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');"},{"k":"add","t":"  // 预期 1：操作前条目带上报标记"},{"k":"add","t":"  assert.equal(f_readJson(\u0060${i_BOARD_ROOT}/runtime/status/${a.id}.json\u0060).agentCompletedAt != null, true, '上报后条目应带上报标记');"},{"k":"add","t":"  // 输入：面板强制收尾"},{"k":"add","t":"  const dialog = await f_openDialogWithReason(f, f_REASON);"},{"k":"add","t":"  await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();"},{"k":"add","t":"  await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-04 确认后应发出强制收尾请求', timeout: 15_000 }).toBe(200);"},{"k":"add","t":"  // 预期 2：条目回到已计划并清除上报标记"},{"k":"add","t":"  const stateA = f_readJson(\u0060${i_BOARD_ROOT}/runtime/status/${a.id}.json\u0060);"},{"k":"add","t":"  assert.equal(stateA.status, 'planned', '条目应回到已计划');"},{"k":"add","t":"  assert.equal(stateA.owner, null, '条目不应带认领者');"},{"k":"add","t":"  assert.equal(stateA.agentCompletedAt, null, '上报完成标记应清除');"},{"k":"add","t":"  assert.equal(stateA.lastReport, null, '上报记录应清除');"},{"k":"add","t":"  // 预期 3：人工收尾留痕"},{"k":"add","t":"  const run = f_readJson(f_runFile(next.runId));"},{"k":"add","t":"  assert.equal(run.phase, 'failed', \u0060运行应按失败回执收尾：${run.phase}\u0060);"},{"k":"add","t":"  const trace = run.manualCloseout;"},{"k":"add","t":"  assert.equal(trace?.reason, f_REASON, \u0060运行记录应写明人工收尾原因：${JSON.stringify(trace)}\u0060);"},{"k":"add","t":"  assert.equal(typeof trace?.by === 'string' && trace.by.length > 0, true, '运行记录应写明操作人');"},{"k":"add","t":"  assert.equal(trace?.source, 'task-panel', '运行记录应写明收尾来自任务面板');"},{"k":"add","t":"  assert.equal(Number.isNaN(Date.parse(trace?.at)), false, '运行记录应写明可解析的收尾时间');"},{"k":"add","t":"  // 预期 4：未参与的乙不变"},{"k":"add","t":"  assert.equal(liteFs.readFileSync(\u0060${i_BOARD_ROOT}/runtime/status/${b.id}.json\u0060, 'utf8'), stateBBefore, '乙的状态文件应逐字不变');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-05 强制收尾请求失败时保留确认框并显示原因，现场不变，可重试。"},{"k":"add","t":" * 输入：【命令】两条已计划条目，loop next 预留甲；为强制收尾请求注入一次 500 失败回包；"},{"k":"add","t":" *       【界面】点「强制收尾」、填写原因、确认；故障是一次性的，再点确认重试。"},{"k":"add","t":" * 预期 1：失败后确认框仍在并显示失败原因；预期 2：运行记录逐字不变、实施锁仍在；"},{"k":"add","t":" *       预期 3：重试请求成功，运行记为 interrupted、实施锁删除。"},{"k":"add","t":" * 单号：REQ-20261206-001（SPEC-01、SPEC-02）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-05 强制收尾失败时保留确认框且可重试', async function testForceCloseoutFailureKeepsDialogAndAllowsRetry(t) {"},{"k":"add","t":"  const a = i_item(1, { status: 'planned' });"},{"k":"add","t":"  const b = i_item(2, { status: 'planned' });"},{"k":"add","t":"  const { f, next } = await f_openWithReservedRun(t, [a, b]);"},{"k":"add","t":"  // 输入：注入一次失败回包（传输层替换响应，请求不到达服务端）"},{"k":"add","t":"  f.environment.http.injectFault({ method: 'POST', path: f_CLOSEOUT_PATH, status: 500, body: { error: '强制收尾失败（注入）' }, once: true });"},{"k":"add","t":"  const runBefore = liteFs.readFileSync(f_runFile(next.runId), 'utf8');"},{"k":"add","t":"  const dialog = await f_openDialogWithReason(f, f_REASON);"},{"k":"add","t":"  await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();"},{"k":"add","t":"  // 预期 1：失败反馈可见，确认框保留"},{"k":"add","t":"  await expect(dialog, 'SC-05 失败后确认框应保留').toBeVisible();"},{"k":"add","t":"  await expect(dialog, 'SC-05 失败原因应在确认框内显示').toContainText('强制收尾失败（注入）', { timeout: 15_000 });"},{"k":"add","t":"  // 预期 2：现场不变"},{"k":"add","t":"  assert.equal(liteFs.readFileSync(f_runFile(next.runId), 'utf8'), runBefore, '失败后运行记录应逐字不变');"},{"k":"add","t":"  assert.equal(f_exists(f_IMPL_LOCK), true, '失败后实施锁应仍在');"},{"k":"add","t":"  // 输入：故障已是一次性的，重试"},{"k":"add","t":"  await expect(dialog.getByRole('button', { name: '确认强制收尾', exact: true }), 'SC-05 失败后确认按钮应恢复可点').toBeEnabled();"},{"k":"add","t":"  await dialog.getByRole('button', { name: '确认强制收尾', exact: true }).click();"},{"k":"add","t":"  await expect.poll(() => f.requests('POST', f_CLOSEOUT_PATH).at(-1)?.serverResponse?.status, { message: 'SC-05 重试请求应成功', timeout: 15_000 }).toBe(200);"},{"k":"add","t":"  // 预期 3：重试成功"},{"k":"add","t":"  await expect.poll(() => f_readJson(f_runFile(next.runId)).phase, { message: 'SC-05 重试后运行应收尾' }).toBe('interrupted');"},{"k":"add","t":"  assert.equal(f_exists(f_IMPL_LOCK), false, '重试成功后实施锁应删除');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-06 调度核对的「执行状态待核对」提示带出两条收尾命令的写法。"},{"k":"add","t":" * 输入：【命令】两条已计划条目，loop next 预留甲；atb loop check --json。"},{"k":"add","t":" * 预期：nextAction=needs_attention；notice 含「执行状态待核对」、含 \u0060atb run release <运行编号>\u0060 与"},{"k":"add","t":" *       \u0060atb run receipt <运行编号> --result failed\u0060 两种写法。"},{"k":"add","t":" * 单号：REQ-20261206-001（SPEC-04）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-06 核对提示带出强制收尾命令写法', async function testLoopCheckNoticeCarriesCloseoutCommands(t) {"},{"k":"add","t":"  const a = i_item(1, { status: 'planned' });"},{"k":"add","t":"  const b = i_item(2, { status: 'planned' });"},{"k":"add","t":"  const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));"},{"k":"add","t":"  // 输入：预留甲后核对"},{"k":"add","t":"  const next = await f_reserve();"},{"k":"add","t":"  const check = await f_agent.json(['loop', 'check']);"},{"k":"add","t":"  // 预期：待核对并给出两条命令写法"},{"k":"add","t":"  assert.equal(check.nextAction, 'needs_attention', '在途未收尾时核对应为 needs_attention');"},{"k":"add","t":"  const notice = String(check.notice ?? '');"},{"k":"add","t":"  assert.match(notice, /执行状态待核对/, \u0060提示应说明执行状态待核对：${notice}\u0060);"},{"k":"add","t":"  assert.match(notice, new RegExp(\u0060atb run release ${next.runId}\u0060), \u0060提示应带释放预留的命令写法：${notice}\u0060);"},{"k":"add","t":"  assert.match(notice, new RegExp(\u0060atb run receipt ${next.runId} --result failed\u0060), \u0060提示应带失败回执的命令写法：${notice}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-07 英文界面下强制收尾入口与确认框同步显示英文。"},{"k":"add","t":" * 输入：【命令】两条已计划条目，loop next 预留甲；【界面】点「中/EN」切英文，点强制收尾。"},{"k":"add","t":" * 预期 1：界面语言为英文，入口按钮为「Force close out」；预期 2：确认框标题为英文并含条目与运行编号，"},{"k":"add","t":" *       有「Cancel」与「Force close out」按钮、原因输入框标签含 Reason。"},{"k":"add","t":" * 单号：REQ-20261206-001（SPEC-01）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-07 英文界面下强制收尾入口与确认框显示英文', async function testEnglishLocaleTranslatesForceCloseout(t) {"},{"k":"add","t":"  const a = i_item(1, { status: 'planned' });"},{"k":"add","t":"  const b = i_item(2, { status: 'planned' });"},{"k":"add","t":"  const { f, next } = await f_openWithReservedRun(t, [a, b]);"},{"k":"add","t":"  // 输入：切换英文"},{"k":"add","t":"  await f.page.locator('#btnLang').click();"},{"k":"add","t":"  await expect(f.page.locator('html'), 'SC-07 切换后界面语言应为英文').toHaveAttribute('lang', 'en');"},{"k":"add","t":"  // 预期 1：入口按钮为英文"},{"k":"add","t":"  const button = f.page.locator('#batchDrawer').getByRole('button', { name: 'Force close out', exact: true });"},{"k":"add","t":"  await expect(button, 'SC-07 英文界面入口按钮应为 Force close out').toBeVisible({ timeout: 15_000 });"},{"k":"add","t":"  // 输入：点开确认框"},{"k":"add","t":"  await button.click();"},{"k":"add","t":"  const dialog = f.page.locator('.confirm-wrap');"},{"k":"add","t":"  await expect(dialog, 'SC-07 英文界面应弹出确认框').toBeVisible();"},{"k":"add","t":"  // 预期 2：确认框为英文并带条目与运行编号"},{"k":"add","t":"  const dialogText = await dialog.innerText();"},{"k":"add","t":"  assert.match(dialogText, /Force close out this run\\?/, \u0060英文确认框标题应为 Force close out this run?：${dialogText}\u0060);"},{"k":"add","t":"  assert.match(dialogText, new RegExp(a.id), \u0060英文确认框应写明条目编号：${dialogText}\u0060);"},{"k":"add","t":"  assert.match(dialogText, new RegExp(next.runId), \u0060英文确认框应写明运行编号：${dialogText}\u0060);"},{"k":"add","t":"  assert.match(dialogText, /Reason/, \u0060英文确认框的原因标签应含 Reason：${dialogText}\u0060);"},{"k":"add","t":"  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true }), 'SC-07 英文确认框应有 Cancel 按钮').toBeVisible();"},{"k":"add","t":"  await expect(dialog.getByRole('button', { name: 'Force close out', exact: true }), 'SC-07 英文确认框应有 Force close out 按钮').toBeVisible();"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"498c73c","subject":"feat: 看板任务面板：在途开发运行支持人工强制收尾并释放实施锁 REQ-20261206-001","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261206-001/README.md","status":"M"},{"path":"agent-team-board/data/requirements/REQ-20261206-001/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":7,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
