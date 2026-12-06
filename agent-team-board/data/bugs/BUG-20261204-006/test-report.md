@@ -1,15 +1,15 @@
 # 测试报告 — BUG-20261204-006 定时测试终止或服务重启后遗留测试子进程，重跑无超时
 
-- 时间：2026-12-04T19:57:30.518Z
-- 执行者：zcode-dev-1205-15
-- 测试框架：node
+- 时间：2026-12-06T07:54:29.142Z
+- 执行者：zcode-loop-1206g
+- 测试框架：node:test + litenvi-node（进程黑盒 / 浏览器黑盒）
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006
-- 上报时工作区 HEAD：5110319ca905b1ba5c814775bd825041c6a8d778
+- 上报时工作区 HEAD：cb054edf4ad941ca8c9aa3dd7b83c35ddbdef505
 
-复工复跑确认：本单3条用例SC-BUG6-01/03/06全绿，相邻既有回归50例全绿，定点eslint与npm run lint均0错0警。修复内容：定时测试子进程detached独立进程组启动、终止与关停按负号pid整组结束（新增i_killActiveCronChildren接入f_shutdownServer）、失败重跑10分钟超时按未取得结果收口不再永久running。引入来源：REQ-20261030-001（design.md已归因核实）。孙进程级整组结束属真实OS行为，真机核验留人工。
+三处缺口修复收口：定时测试子进程独立进程组启动（detached），人工终止与服务关停按负号 pid 整组结束（沿用确认测试 killGroup 模式，server 关停经新增 i_killActiveCronChildren 覆盖定时测试）；失败重跑加 10 分钟时限（与 case-coverage 600_000ms 同值），超时按既有 missingResults 口径记「重跑未取得结果」，两轮后正常落账不再永久 running。本轮续跑补 AI 补充用例暴露的残留缺口（SC-BUG6-QA06 红灯）：关停入口补置 handle.aborted，重跑阶段关停后不再起第二轮重跑、不改写账本。引入来源 REQ-20261030-001（归因证据见 design.md「引入来源（源单）」）。验证：本单 5 个测试文件 10 条用例全绿（QA06 修复前红 2!==1、修复后转绿）；相邻回归 cron-run-trigger/failure/now、coverage-duration、verify-async、service-lifecycle、stage-marker 共 71 条通过；全仓 npm run lint 0 错 0 警。既有失败 dev 基线同样红、有在途归属不在本单修：cron-duration-qa-branches SC-QA-03（属队列中 BUG-20261204-007）、cron-stage-run SC-02（属 REQ-20261204-001 待验收，复跑可过）。EXPECT-01/02 孙进程级整组结束属真实 OS 行为，待人工按 README 复现步骤真机核验。
 
 ## 明细
 
@@ -21,47 +21,47 @@
 
 ## 合回前验证
 
-- 2026-12-04T19:57:35.157Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006 · 5110319ca905b1ba5c814775bd825041c6a8d778 · `npm run lint` · 通过（退出码 0）
-- 2026-12-04T19:58:57.285Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006 · 5110319ca905b1ba5c814775bd825041c6a8d778 · `node --test --test-name-pattern ^(?:SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并整组收口)$ scripts/tests/bin/tasks/cron-abort-group-kill-bug-20261204-006.test.mjs` · 通过（退出码 0）
+- 2026-12-06T07:54:32.753Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006 · a12f0989340143a804eb87f04c018fafb9a3b6f8 · `npm run lint` · 通过（退出码 0）
+- 2026-12-06T07:56:28.522Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006 · a12f0989340143a804eb87f04c018fafb9a3b6f8 · `node --test --test-name-pattern ^(?:SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并整组收口)$ scripts/tests/bin/tasks/cron-abort-group-kill-bug-20261204-006.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并整组收口
 ````
 
-- 2026-12-04T19:58:57.899Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006 · 5110319ca905b1ba5c814775bd825041c6a8d778 · `node --test --test-name-pattern ^(?:SC-BUG6-03 服务关停后运行中的定时测试子进程应已结束)$ scripts/tests/bin/tasks/cron-shutdown-cleanup-bug-20261204-006.test.mjs` · 通过（退出码 0）
+- 2026-12-06T07:56:29.220Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006 · a12f0989340143a804eb87f04c018fafb9a3b6f8 · `node --test --test-name-pattern ^(?:SC-BUG6-03 服务关停后运行中的定时测试子进程应已结束)$ scripts/tests/bin/tasks/cron-shutdown-cleanup-bug-20261204-006.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-BUG6-03 服务关停后运行中的定时测试子进程应已结束
 ````
 
-- 2026-12-04T19:58:58.609Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006 · 5110319ca905b1ba5c814775bd825041c6a8d778 · `node --test --test-name-pattern ^(?:SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进程)$ scripts/tests/ui/tasks/cron-rerun-timeout-bug-20261204-006.test.mjs` · 通过（退出码 0）
+- 2026-12-06T07:56:29.908Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006 · a12f0989340143a804eb87f04c018fafb9a3b6f8 · `node --test --test-name-pattern ^(?:SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进程)$ scripts/tests/ui/tasks/cron-rerun-timeout-bug-20261204-006.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进程
+````
+
+- 2026-12-06T07:56:31.505Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006 · a12f0989340143a804eb87f04c018fafb9a3b6f8 · `node --test --test-name-pattern ^(?:SC-BUG6-QA03 重跑阶段人工终止后迟到的超时不改写账本|SC-BUG6-QA04 全量已输出通过汇总但未退出时终止不按通过落账|SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改写账本|SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过)$ scripts/tests/ui/tasks/cron-rerun-paths-bug-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改写账本
+ok 2 - SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过
+ok 3 - SC-BUG6-QA03 重跑阶段人工终止后迟到的超时不改写账本
+ok 4 - SC-BUG6-QA04 全量已输出通过汇总但未退出时终止不按通过落账
+````
+
+- 2026-12-06T07:56:33.427Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-006 · a12f0989340143a804eb87f04c018fafb9a3b6f8 · `node --test --test-name-pattern ^(?:SC-BUG6-QA05 SIGINT 关停服务时运行中的定时测试子进程以 SIGKILL 结束|SC-BUG6-QA06 重跑阶段关停服务时挂住的重跑进程被结束|SC-BUG6-QA07 没有运行中的定时测试时关停服务不影响已落账记录)$ scripts/tests/bin/tasks/cron-shutdown-paths-bug-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG6-QA05 SIGINT 关停服务时运行中的定时测试子进程以 SIGKILL 结束
+ok 2 - SC-BUG6-QA06 重跑阶段关停服务时挂住的重跑进程被结束
+ok 3 - SC-BUG6-QA07 没有运行中的定时测试时关停服务不影响已落账记录
 ````
 
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-12-04T19:59:00.634Z · /Users/adichou/Documents/src/agent-team-board · 20c2891f841451a8d6a0ca312ce98b17def53e1c · `node --test --test-name-pattern ^(?:SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并整组收口)$ scripts/tests/bin/tasks/cron-abort-group-kill-bug-20261204-006.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并整组收口
-````
-
-- 2026-12-04T19:59:01.280Z · /Users/adichou/Documents/src/agent-team-board · 20c2891f841451a8d6a0ca312ce98b17def53e1c · `node --test --test-name-pattern ^(?:SC-BUG6-03 服务关停后运行中的定时测试子进程应已结束)$ scripts/tests/bin/tasks/cron-shutdown-cleanup-bug-20261204-006.test.mjs` · 通过（退出码 0）
-
-````text
-ok 1 - SC-BUG6-03 服务关停后运行中的定时测试子进程应已结束
-````
-
-- 2026-12-04T19:59:01.965Z · /Users/adichou/Documents/src/agent-team-board · 20c2891f841451a8d6a0ca312ce98b17def53e1c · `node --test --test-name-pattern ^(?:SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进程)$ scripts/tests/ui/tasks/cron-rerun-timeout-bug-20261204-006.test.mjs` · 通过（退出码 0）
-
-````text
-ok 1 - SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进程
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-006/1796414255056-b3fa5184`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-006/1796543672052-6293a4f7`。
