@@ -6,6 +6,8 @@
 
 **总数：8 条，全部为本轮新登记的红灯用例（已真实执行，8 红 0 绿 0 跳过）。** 本条目此前没有任何用例（登记模板），没有受影响的既有用例，无需修订清单。
 
+**AI 测试轮补充（QA，2026-12-06）：新增 12 条路径分支用例，登记后在本条目工作区真实执行，11 绿 1 红（红灯为 SC-20，见 SPEC-05）。当前合计 20 条：既有 8 条全绿，新增 11 绿 1 红。** 新用例集中放在本单专属文件 test-state-branches-req-20261204-008.test.mjs，不改既有用例。
+
 | 规格 | 用例 | 文件 · 方法 |
 | ---- | ---- | ---- |
 | SPEC-01 状态标记下发 | SC-01、SC-02、SC-03 | scripts/tests/ui/requirements/test-state-board-req-20261204-008.test.mjs（3 个具名 test） |
@@ -13,6 +15,10 @@
 | SPEC-03 详情徽标三态 | SC-05 | 同上 |
 | SPEC-04 详情提示条三态 | SC-06、SC-08 | 同上 |
 | SPEC-05 已测试条目过滤 | SC-07 | scripts/tests/ui/tasks/test-state-filter-req-20261204-008.test.mjs |
+| SPEC-01 状态标记下发（分支） | SC-09、SC-10、SC-11、SC-12、SC-13、SC-14 | scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs（AI 测试轮新增，下同） |
+| SPEC-02 看板卡片徽标（分支） | SC-15、SC-17 | 同上 |
+| SPEC-03 详情徽标三态（分支） | SC-16 | 同上 |
+| SPEC-05 已测试条目过滤（分支） | SC-18、SC-19、SC-20 | 同上（SC-20 红灯） |
 
 - 测试入口（ui 分区）：两份用例都经 lite-board 装配真实启动命令（`atb serve`，bin 声明 scripts/atb.mjs）并导航到业务首页 `http://127.0.0.1:<动态端口>/`；helper 链：scripts/tests/lib/lite-board.mjs（litenvi 四门面内存卷 + CLI 装配）→ req-selectors.mjs（档位与抽屉操作）；SC-07 另经 litenvi-node/lite-child_process.mjs 以虚拟子进程执行真实 atb CLI（与调度会话同边界）。端口来自装配预检，不硬编码。
 - 运行命令（本条目用例，限定范围）：`node --test scripts/tests/ui/requirements/test-state-board-req-20261204-008.test.mjs scripts/tests/ui/tasks/test-state-filter-req-20261204-008.test.mjs`。当前结果：8 条全部红灯（失败点均为本单未实现行为：testState 字段不下发、徽标恒为「待测试」、提示条恒为上报文案、词典无新词条）。
@@ -64,6 +70,72 @@
 {"path":"scripts/tests/ui/requirements/test-state-board-req-20261204-008.test.mjs","method":"test_spec01_sc02_合回未完成的条目仍是_testing"}
 ```
 
+##### SC-09 同一条目有多条运行记录时只看最新一条
+
+- 对应规格：SPEC-01（最新一条运行记录的判定；旧记录的结论不残留）。
+- 前置与输入：M：旧的已合回运行 + 新的在途运行；N：旧的在途运行 + 新的已释放运行；P：旧的已合回运行 + 新的失败运行；各条最新运行的上报时间与条目当前上报时间一致
+- 操作：GET /api/board
+- 预期：M 的 testState 为 testing；N、P 不带 testState
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec01_sc09_多条运行记录时只看最新一条"}
+```
+
+##### SC-10 人工重新上报后旧运行不再构成标记
+
+- 对应规格：SPEC-01 / 异常流程 4（上报时间变化）。
+- 前置与输入：R：已合回运行的上报时间早于条目当前上报时间；S：在途运行的上报时间与当前不一致；T0：已合回但运行没记上报时间
+- 操作：GET /api/board
+- 预期：R、S、T0 都不带 testState（回到待测试）
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec01_sc10_重新上报后旧运行不再构成标记"}
+```
+
+##### SC-11 不在待测试家族的条目不带标记
+
+- 对应规格：SPEC-01（状态不是开发中或没有上报标记）。
+- 前置与输入：G：已退回已计划但仍留有上报标记与已合回运行；H：开发中但未上报，却有在途运行；I：已完成，留有已合回运行
+- 操作：GET /api/board
+- 预期：G、H、I 都不带 testState
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec01_sc11_不在待测试家族的条目不带标记"}
+```
+
+##### SC-12 失败、释放与各合回形态的判定
+
+- 对应规格：SPEC-01 / 异常流程 2、3。
+- 前置与输入：五条待测试条目，最新运行分别是 failed、interrupted、done+skipped、done+deferred、done 且没有合回结果
+- 操作：GET /api/board
+- 预期：failed / interrupted 不带 testState；skipped 为 tested；deferred 与没有合回结果为 testing
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec01_sc12_失败释放与各合回形态的判定"}
+```
+
+##### SC-13 运行记录损坏时按无记录降级
+
+- 对应规格：SPEC-01 / 异常流程 5。
+- 前置与输入：X 的 run.json 不是合法 JSON；Y 有正常的已合回运行；Z 无运行
+- 操作：GET /api/board、GET /api/item/<X>
+- 预期：两个接口都返回 200；X、Z 不带 testState，Y 为 tested（其他条目的标记不受影响）
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec01_sc13_运行记录损坏时按无记录降级"}
+```
+
+##### SC-14 独立 Bug 条目同口径装配 testState
+
+- 对应规格：SPEC-01（条目不限于需求）。
+- 前置与输入：独立登记的 Bug K 有在途运行、Bug L 有已合回运行，两条都是开发中且已上报
+- 操作：GET /api/board、GET /api/item/<L>
+- 预期：K 为 testing、L 为 tested（列表与详情一致）
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec01_sc14_独立_Bug_条目同口径装配_testState"}
+```
+
 ### SPEC-02 看板卡片徽标（前端）：前置为看板列表已加载且条目在「待测试」档；前端按 /api/board 的 testState 渲染条目卡片——testState 为 testing 时显示「测试中」徽标（信息蓝胶囊，悬停说明 AI 测试进行中），为 tested 时显示「已测试」徽标（完成绿胶囊，悬停说明等待人工测试并确认完成），都没有时不显示徽标（「待测试」由档位名表达）；徽标随 2 秒轮询自动更新，不改变条目状态机的任何状态。
 
 规格推导：徽标是纯展示派生，不改状态机；轮询更新经 SC-07 的「领取后不刷新页面出现徽标」验证。
@@ -81,6 +153,28 @@
 {"path":"scripts/tests/ui/requirements/test-state-board-req-20261204-008.test.mjs","method":"test_spec02_sc04_待测试档卡片按状态显示徽标"}
 ```
 
+##### SC-15 徽标随轮询更新且配色沿用既有胶囊
+
+- 对应规格：SPEC-02（轮询自动更新与配色）。
+- 前置与输入：Q 有在途运行，停在待测试档；不刷新页面，把 Q 的运行记录依次改为已合回、已释放
+- 操作：观察 Q 卡片徽标；打开 Q 详情对照提示条配色后关闭
+- 预期：先显示「测试中」（info-flag），前景 / 背景色与进行中提示条一致；改为已合回后变「已测试」，配色与已完成提示条一致；改为已释放后徽标消失
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec02_sc15_徽标随轮询更新且配色沿用既有胶囊"}
+```
+
+##### SC-17 英文界面的悬停说明与抽屉三态文案
+
+- 对应规格：SPEC-02 / SPEC-03 / SPEC-04（界面设计的中英文对照表）。
+- 前置与输入：B（在途）、C（已合回）两条待测试条目；点顶栏语言按钮切到英文
+- 操作：看两张卡片的悬停说明；依次打开 B、C 的详情抽屉
+- 预期：悬停说明为「AI testing in progress: …」「AI testing finished: waiting for manual testing and completion confirmation」；B 抽屉头部 Testing、提示条为英文进行中文案；C 抽屉头部 Tested
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec02_sc17_英文界面的悬停说明与抽屉三态文案"}
+```
+
 ### SPEC-03 详情徽标三态（前端）：前置为打开条目详情抽屉；抽屉头部的「待测试」标记按 testState 显示「待测试」「测试中」「已测试」三种文案（紫 / 信息蓝 / 完成绿），下属 Bug 行的同款标记按每个 Bug 自己的 testState 显示同样三种文案，无 testState 时显示「待测试」。
 
 规格推导：头部与 Bug 行的标记复用同一渲染出口（现 f_testFlagHtml 位置）；Bug 行逐 Bug 独立判断，不随父需求状态联动。
@@ -96,6 +190,17 @@
 
 ```code-ref-js
 {"path":"scripts/tests/ui/requirements/test-state-board-req-20261204-008.test.mjs","method":"test_spec03_sc05_详情头部与下属_Bug_行徽标三态"}
+```
+
+##### SC-16 抽屉打开期间状态变化自动更新
+
+- 对应规格：SPEC-03 / SPEC-04（详情随轮询更新，不用关掉重开）。
+- 前置与输入：打开在途条目 Q 的详情抽屉；不刷新、不重开，把运行记录改为已合回
+- 操作：观察同一个抽屉的头部标记与提示条
+- 预期：先是「测试中」与进行中文案；合回后变为「已测试」与「⚑ AI 测试已完成，请人工测试并确认完成。」（notice ok）
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec03_sc16_抽屉打开期间状态变化自动更新"}
 ```
 
 ### SPEC-04 详情提示条三态（前端）：前置为打开已上报且未完成的条目详情抽屉；提示条按 testState 区分——testing 显示「⚑ AI 测试进行中：AI 测试子代理正在对照规格补用例。」（信息蓝 notice），tested 显示「⚑ AI 测试已完成，请人工测试并确认完成。」（完成绿 notice），无 testState 维持现状「⚑ Agent 已上报完成，请人工测试。」。
@@ -141,6 +246,39 @@
 
 ```code-ref-js
 {"path":"scripts/tests/ui/tasks/test-state-filter-req-20261204-008.test.mjs","method":"test_spec05_sc07_领取跳过已测试条目且看板状态一致"}
+```
+
+##### SC-18 指定领取与按条目发起拒绝已测试条目
+
+- 对应规格：SPEC-05（指定领取带编号与原因拒绝；队列分区标注原因）。
+- 前置与输入：T 已合回完成、D 合回失败（合回待处理）、U 无运行
+- 操作：CLI atb test next <T>、atb test next <D>；GET /api/test/current；POST /api/test/create（itemId=T）
+- 预期：两次指定领取退出码非 0，输出带条目编号与对应原因；暂不可领清单里 T 标「本次上报已做过 AI 测试」、D 标合回待处理，可领队列只有 U；按条目发起对 T 被拒且错误信息带编号与原因
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec05_sc18_指定领取与按条目发起拒绝已测试条目"}
+```
+
+##### SC-19 重新上报后回到可领队列且徽标清除
+
+- 对应规格：SPEC-05（人工重新上报后回到可领队列）。
+- 前置与输入：T 有已合回运行，但运行的上报时间早于条目当前上报时间；U 无运行且上报更晚
+- 操作：看待测试档卡片 → CLI atb test check --json → CLI atb test next 自动领取
+- 预期：T 卡片无徽标；计数为待测试 2、可领 2；自动领取领到更早上报的 T；领取后 T 卡片经轮询显示「测试中」
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec05_sc19_重新上报后回到可领队列且徽标清除"}
+```
+
+##### SC-20 测试期间重新上报后可再领
+
+- 对应规格：SPEC-05 / 异常流程 4（AI 测试期间人工重新上报 → 回到待测试、可再领）。
+- 前置与输入：V 有在途运行，但运行的上报时间早于条目当前上报时间
+- 操作：GET /api/board → CLI atb test check --json → CLI atb test next 自动领取
+- 预期：V 不带 testState；check 把 V 算作可领（可领数 1）；自动领取领到 V
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/test-state-branches-req-20261204-008.test.mjs","method":"test_spec05_sc20_测试期间重新上报后可再领"}
 ```
 
 #### 异常流程
