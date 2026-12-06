@@ -260,7 +260,7 @@ test('SC-BUG-20261205-005-05 块内首行多缩进时后续行不丢失', async 
   assert.ok(uneven, `失败明细应登记 SC-UNEVEN-01：${JSON.stringify(run.failures || []).slice(0, 300)}`);
   const message = String(uneven.message);
   assert.equal(message.split('\n').length, 2, `两行正文都应保留（实际：${JSON.stringify(message)}）`);
-  assert.match(message, /^ *UNEVEN 首行$/, '错误信息应带首行（额外缩进原样保留）');
+  assert.match(message, /^ *UNEVEN 首行$/m, '错误信息应带首行（额外缩进原样保留）');
   assert.match(message, /\n *UNEVEN 次行$/, '错误信息应带次行，不得因缩进少于首行被吞掉');
   assert.match(readme, /错误信息：[^\n]*UNEVEN 首行\n *UNEVEN 次行/, 'Bug 正文错误信息应带首行与次行');
 });
