@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>需求页语言往返演示</title>
+<style>
+body{font:16px system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:52rem;color:#172238;background:#f3f6fb}
+fieldset,main{background:#fff;border:1px solid #ccd6e5;border-radius:.75rem;padding:1rem;margin-bottom:1rem}
+header{display:flex;align-items:center;gap:1rem;border-bottom:1px solid #ccd6e5;padding-bottom:.75rem}
+button,select{font:inherit;padding:.35rem .65rem;border:1px solid #aabbd5;border-radius:.4rem;background:#fff;color:#17395e}
+#language{margin-left:auto} #chip{background:#e8f0ff} label{display:inline-block;margin-right:1rem}
+</style>
+<h1>需求筛选档语言往返演示</h1>
+<fieldset>
+<legend>演示设置</legend>
+<label>对照 <select id="scenario"><option value="expected">期望行为</option><option value="bug">现有缺陷</option></select></label>
+<label>列表状态 <select id="state"><option value="ready">有数据</option><option value="empty">空列表</option><option value="loading">加载中</option><option value="error">加载失败</option></select></label>
+</fieldset>
+<main>
+<header><strong id="tab"></strong><button id="chip" type="button" aria-pressed="false"></button><button id="language" type="button"></button></header>
+<p id="result" aria-live="polite"></p>
+<button id="retry" type="button" hidden></button>
+</main>
+<script>
+const scenario = document.querySelector('#scenario');
+const state = document.querySelector('#state');
+const tab = document.querySelector('#tab');
+const chip = document.querySelector('#chip');
+const language = document.querySelector('#language');
+const result = document.querySelector('#result');
+const retry = document.querySelector('#retry');
+let english = false;
+let returned = false;
+let filtered = false;
+function render() {
+  tab.textContent = english ? 'Requirements' : '需求';
+  language.textContent = english ? '中' : 'EN';
+  const label = english ? 'Pending' : scenario.value === 'bug' && returned ? '等待中' : '待接受';
+  chip.textContent = label + (state.value === 'ready' ? ' 1' : state.value === 'empty' ? ' 0' : '');
+  chip.disabled = ['loading', 'error'].includes(state.value);
+  chip.setAttribute('aria-pressed', String(filtered));
+  const messages = {
+    ready: english ? '1 pending requirement' : '1 条待接受需求',
+    empty: english ? 'No requirements' : '暂无需求',
+    loading: english ? 'Loading requirements…' : '正在加载需求…',
+    error: english ? 'Could not load requirements' : '需求加载失败',
+  };
+  result.textContent = messages[state.value];
+  retry.hidden = state.value !== 'error';
+  retry.textContent = english ? 'Retry' : '重试';
+}
+scenario.addEventListener('change', () => { english = false; returned = false; render(); });
+state.addEventListener('change', render);
+language.addEventListener('click', () => { returned ||= english; english = !english; render(); });
+chip.addEventListener('click', () => { filtered = !filtered; render(); });
+retry.addEventListener('click', () => { state.value = 'loading'; render(); });
+render();
+</script>
+</html>
