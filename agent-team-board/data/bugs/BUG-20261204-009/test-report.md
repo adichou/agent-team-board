@@ -51,8 +51,33 @@ ok 10 - SC-16 工作区与看板目录两边内容不同时引用不串源
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T08:23:41.075Z · /Users/adichou/Documents/src/agent-team-board · dab2e32d9b20a16169f31e91210561a7bca37ce6 · `node --test --test-name-pattern ^(?:SC-01 文档页签右键弹出讨论菜单且零页面报错|SC-02 复制引用逐字等于删除前格式且反馈正确|SC-03 围栏内选区行号按围栏修正|SC-05 工作区文档引用指向工作区并带讨论要求|SC-04 页签失配与链接右键放行原生且零报错|SC-06 复制失败降级手动复制且恢复后可重试)$ scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 文档页签右键弹出讨论菜单且零页面报错
+ok 2 - SC-02 复制引用逐字等于删除前格式且反馈正确
+ok 3 - SC-03 围栏内选区行号按围栏修正
+ok 4 - SC-04 页签失配与链接右键放行原生且零报错
+ok 5 - SC-05 工作区文档引用指向工作区并带讨论要求
+ok 6 - SC-06 复制失败降级手动复制且恢复后可重试
+````
+
+- 2026-12-06T08:23:43.981Z · /Users/adichou/Documents/src/agent-team-board · dab2e32d9b20a16169f31e91210561a7bca37ce6 · `node --test --test-name-pattern ^(?:SC-09 点外部滚动视口变化收起菜单且重复右键不叠加|SC-10 菜单贴近视口右下缘时内收且距边至少 8px|SC-15 菜单打开时切换页签会收起且不复制|SC-07 不选文字右键按落点块取行范围且不带原文|SC-08 段内部分选区与列表选区的行范围|SC-12 Bug 详情右键出菜单且独立与归属两种路径正确|SC-13 用例页签引用写 test-cases\.md 且行号不偏移|SC-16 工作区与看板目录两边内容不同时引用不串源|SC-11 图片右键放行原生且不阻止默认行为|SC-14 首选复制被拒但降级复制成功时按成功处理)$ scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-07 不选文字右键按落点块取行范围且不带原文
+ok 2 - SC-08 段内部分选区与列表选区的行范围
+ok 3 - SC-09 点外部滚动视口变化收起菜单且重复右键不叠加
+ok 4 - SC-10 菜单贴近视口右下缘时内收且距边至少 8px
+ok 5 - SC-11 图片右键放行原生且不阻止默认行为
+ok 6 - SC-12 Bug 详情右键出菜单且独立与归属两种路径正确
+ok 7 - SC-13 用例页签引用写 test-cases.md 且行号不偏移
+ok 8 - SC-14 首选复制被拒但降级复制成功时按成功处理
+ok 9 - SC-15 菜单打开时切换页签会收起且不复制
+ok 10 - SC-16 工作区与看板目录两边内容不同时引用不串源
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-009/1796545329272-5e64bff2`。
