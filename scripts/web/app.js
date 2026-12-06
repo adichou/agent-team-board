@@ -5668,15 +5668,30 @@ function f_bindCronPanel(drawer) {
 // 页签内未保存的输入草稿与焦点一并抹掉（首轮到达也不例外的口径见 f_refreshCronTasks）；
 // 分区不存在（当前页签不消费，如抽屉未渲染或已切走）就不重绘，数据留在 state 待下次渲染取用。
 // 分区内 [data-goto-item]（Bug 编号链接）的点击绑定来自 f_bindBatchDrawer，替换节点后在此补绑。
+// 分区里的新建 / 编辑表单同样不消费轮询数据（BUG-20261205-002 SC-10）：重绘只反映任务列表与
+// 失败提示的变化，表单里正在填写的未保存输入（任务名称、cron 表达式）与焦点原样保留——
+// 替换前先取 live 输入值与焦点位置，替换重绑后回填，避免「失败的一拍清掉正在填的表单」。
 function f_renderCronPanelRegion() {
   const drawer = f_$('#batchDrawer');
   const panel = drawer?.querySelector('.drawer-body .cron-panel');
   if (!panel) return;
+  const liveForm = panel.querySelector('.cron-form');
+  const focusId = liveForm?.contains(document.activeElement) ? (document.activeElement.id || null) : null;
+  const draft = liveForm
+    ? { name: liveForm.querySelector('#cronFormName')?.value, cron: liveForm.querySelector('#cronFormCron')?.value }
+    : null;
   panel.outerHTML = f_renderCronPanel();
   f_bindCronPanel(drawer);
   for (const i_el of drawer.querySelectorAll('.cron-panel [data-goto-item]')) {
     i_el.addEventListener('click', () => f_applicationActions().app.openDrawer(i_el.dataset.gotoItem));
   }
+  if (!draft) return;
+  const nameInput = drawer.querySelector('.cron-panel #cronFormName');
+  const cronInput = drawer.querySelector('.cron-panel #cronFormCron');
+  if (nameInput) nameInput.value = draft.name;
+  if (cronInput) cronInput.value = draft.cron;
+  // 焦点回填按 id 落到重绘后的新控件上（旧节点已被分区替换摘除，对游离节点 focus 无效）
+  if (focusId) drawer.querySelector(`.cron-panel #${focusId}`)?.focus();
 }
 
 // ---------- REQ-20261204-002 结果区交互：明细按需读取与展开状态 ----------
