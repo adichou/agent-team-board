@@ -251,7 +251,7 @@ export function i_syncWorktreeToDev(projectRoot, wt) {
 }
 
 // 内部：包内协作——认领时确保工作区存在（创建或复用）并同步目标分支。
-// 返回 { path, branch, state:'active', bookmark, syncConflicts }。
+// 返回 { path, branch, state:'active', bookmark, syncConflicts, baselineSync }。
 // 失败抛 i_AtbError（调用方回滚认领锁与实施占用）：目录残留无效、git 命令失败等
 // （SPEC-01 异常）。非 git 项目返回 null（不创建工作区，沿用现状）。
 export function i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId }) {
@@ -343,14 +343,21 @@ export function i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId }) {
     createdAt: prev && prev.createdAt ? prev.createdAt : f_nowIso(),
   };
   let syncConflicts = [];
+  let baselineSync = null;
   try {
     i_syncWorktreeToDev(root, rec);
+    // BUG-20261205-001：重建同步成功后同样交给基线校正——工作区是刚从目标分支最新提交
+    // 检出（工作分支缺失时建在 targetTip，残留时已硬重置到 targetTip），同步成功不会产生
+    // 新提交，HEAD 必为 targetTip；读当前 HEAD 交出（f_refreshSyncedFiles 只比对 targetTip
+    // 与工作区当前提交）。同步失败（冲突）时不交出，与复用分支口径一致。
+    const head = f_gitRaw(wtPath, ['rev-parse', 'HEAD']);
+    if (head.status === 0) baselineSync = { priorHead: String(head.stdout).trim(), targetTip };
   } catch (e) {
     syncConflicts = f_conflictFilesOf(String(e.message || e));
     rec.syncConflicts = syncConflicts;
   }
   f_saveWorktree(dataDir, rec);
-  return { path: wtPath, branch, state: 'active', bookmark: rec.bookmark, syncConflicts };
+  return { path: wtPath, branch, state: 'active', bookmark: rec.bookmark, syncConflicts, baselineSync };
 }
 
 // 私有：删除工作区记录（合回成功后调用；目录与分支清理由 i_mergeBack 负责）。
