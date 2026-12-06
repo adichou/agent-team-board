@@ -37,8 +37,19 @@ ok 7 - SC-REBUILD-SCROLL-07 重建后报告读取失败时摘要区隐藏且位�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-06T11:28:22.110Z · /Users/adichou/Documents/src/agent-team-board · 4209a9eeb147223b470f16aab2325d8b82013ea3 · `node --test --test-name-pattern ^(?:SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置|SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置|SC-REBUILD-SCROLL-03 只有覆盖率报告时重建后恢复滚动位置|SC-REBUILD-SCROLL-04 只有开发代码变更报告时重建后恢复滚动位置|SC-REBUILD-SCROLL-05 摘要装载窗口内连续两次重建仍恢复原滚动位置|SC-REBUILD-SCROLL-06 摘要装载窗口内切换条目不受待恢复位置影响|SC-REBUILD-SCROLL-07 重建后报告读取失败时摘要区隐藏且位置无异常)$ scripts/tests/ui/requirements/drawer-summary-scroll-bug-20261205-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置
+ok 2 - SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置
+ok 3 - SC-REBUILD-SCROLL-03 只有覆盖率报告时重建后恢复滚动位置
+ok 4 - SC-REBUILD-SCROLL-04 只有开发代码变更报告时重建后恢复滚动位置
+ok 5 - SC-REBUILD-SCROLL-05 摘要装载窗口内连续两次重建仍恢复原滚动位置
+ok 6 - SC-REBUILD-SCROLL-06 摘要装载窗口内切换条目不受待恢复位置影响
+ok 7 - SC-REBUILD-SCROLL-07 重建后报告读取失败时摘要区隐藏且位置无异常
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261205-003/1796556386097-dc38d44b`。
