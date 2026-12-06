@@ -135,6 +135,7 @@
 - 操作：发布并确认，等发布动作结束。
 - 预期：版本未发布、零推送；没有任何可列的用例名时失败原因回退 npm 错误摘要（含 `errno 1`），不得以空的用例列表收尾。
 - 2026-12-06 QA 实测红灯：实际提示为 `main 全量测试失败 1 个用例：`——列表为空却只报数量，没有任何可追踪线索。修复点在 `scripts/lib/build-publish.mjs` `f_mainTestStep`：判断是否列出用例名应看「有没有非空用例名」，而不是「失败清单长度是否大于 0」。
+- 2026-12-06 开发轮（run-20261206-818）已修复转绿：`f_mainTestStep` 改为先取 `f_failureNames` 结果，非空才走「失败 N 个用例：名单」分支、否则回退 npm 错误摘要；修复前复跑红灯（复现 QA 实测提示）、修复后本文件 6 条全绿，用例与断言未改。
 - 文件 / 方法：`scripts/tests/ui/build/publish-failure-names-bug-20261203-010.test.mjs` · `testBlankFailureNamesFallBackToNpmReason`
 
 ```code-ref-js
