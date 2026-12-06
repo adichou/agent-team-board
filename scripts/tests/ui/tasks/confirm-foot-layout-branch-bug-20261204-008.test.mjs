@@ -1,7 +1,13 @@
 // BUG-20261204-008 「待人工确认分析」弹窗按钮区布局：AI 测试（QA）补充的路径分支用例。
 // 与 confirm-foot-layout-bug-20261204-008.test.mjs（SC-01～03：桌面 / 窄窗 / 英文三种基础形态）配套，
-// 本文件只新增用例，补的是基础三条没走到的分支：英文 + 窄窗交叉、极窄视口边界、默认态的按钮高度 /
-// 禁用态 / 悬停说明 / 主按钮强调、可确认态、已确认态、语言来回切换与反复开关面板的重复操作。
+// 本文件补的是基础三条没走到的分支：英文 + 窄窗交叉、极窄视口边界、默认态的按钮高度 / 未答点击
+// 拦截 / 悬停说明 / 主按钮强调、可确认态、确认成功后的按钮保持可用、语言来回切换与反复开关面板。
+// SC-06 / SC-08 原把「必答未答时主按钮禁用」「确认成功后按钮禁用」写进断言，与既有已确认用例
+// SC-CONFIRM-04 / SC-CONFIRM-20（必答未答可点、点击后前端拦截）和 SC-CONFIRM-34（确认成功后
+// 按钮保持可用）互斥——2026-12-06 调和修订为按既有行为断言（本单只调布局与字号，不改确认 /
+// 拦截行为），修订依据见条目 test-cases.md「用例影响」与 design.md「用例互斥调和记录」。
+// SC-06 / SC-08 的测试回调标识符沿用原登记名（code-ref-js 引用块按方法名解析，保持领取时
+// 登记可解析）；用例标题与断言已按调和口径更新。
 // 黑盒口径不变：lite 装配开真实页面，播种一条分析挂起，只读测量布局与字号，不检查源码、不 Mock 业务。
 // 断言约定：判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。
 import assert from 'node:assert/strict';
@@ -162,22 +168,36 @@ test('SC-05 极窄视口（320px）英文界面下按钮文字仍单行且无裁
 });
 
 /**
- * 场景：SC-06 默认态（未作答）的按钮区细节：按钮等高、禁用态与悬停说明保留、主按钮保持实心强调。
- * 输入：【界面】默认桌面宽度打开分析确认面板（Q1 必答未答），测量按钮区。
- * 预期：六个按钮高度一致（差不超过 1px）；「确认并继续」呈禁用态（其余五个可点）；六个按钮都有
- * 非空悬停说明（title）；主按钮仍是实心强调——背景色不同于次级描边按钮、字重不低于 600 且大于次级按钮；
+ * 场景：SC-06 默认态（未作答）的按钮区细节：按钮等高可点、未答点击主按钮被拦截提示、
+ * 悬停说明保留、主按钮保持实心强调。
+ * 输入：【界面】默认桌面宽度打开分析确认面板（Q1 必答未答），未答直接点击「确认并继续」，
+ * 断言拦截提示与操作不生效后再测量按钮区（前端拦截不改变按钮区）。
+ * 预期：未答点击后面板出现必答拦截提示、确认记录保持待确认、不发出确认请求（与既有
+ * SC-CONFIRM-04 / SC-CONFIRM-20 同口径——主按钮不禁用）；六个按钮高度一致（差不超过 1px）
+ * 且都可点；五个动作按钮都有非空悬停说明（title，「关闭」按钮既有实现即无悬停说明）；
+ * 主按钮仍是实心强调——背景色不同于次级描边按钮、字重不低于 600 且大于次级按钮；
  * 基础不变量（单行、无溢出、字号小于基线）同时成立。
  * 单号：BUG-20261204-008。
  */
-test('SC-06 默认态下六按钮等高、禁用态与悬停说明保留、主按钮保持实心强调', async function testAnalysisFootButtonsHeightDisabledAndPrimaryEmphasis(t) {
+test('SC-06 默认态下六按钮可点等高、未答点击被拦截、主按钮保持实心强调', async function testAnalysisFootButtonsHeightDisabledAndPrimaryEmphasis(t) {
   const f = await i_openConfirmation(t, 'analyze');
+  // 调和口径（既有已确认行为）：必答未答时主按钮不禁用，点击后前端拦截提示、确认操作不生效。
+  await f.page.locator('#confirmContinueBtn').click();
+  await expect(f.page.locator('#confirmPanelMsg'), '未答必答点击确认后面板应出现拦截提示').toContainText(/必答|未答/);
+  assert.equal(i_confirmRecord(f).state, 'waiting', '未答必答点击确认后记录应保持待确认（操作不生效）');
+  assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/continue`).length, 0, '未答必答点击确认不得发出确认请求');
   const layout = await f_footLayout(f.page);
   f_assertInvariants(layout, f_TEXTS_ZH, '默认态 1440px 桌面宽度');
   const [minH, maxH] = [Math.min(...layout.heights), Math.max(...layout.heights)];
   assert.ok(maxH - minH <= 1, `默认态：六个按钮高度应一致（最矮 ${minH.toFixed(1)}px、最高 ${maxH.toFixed(1)}px）`);
-  assert.deepEqual(layout.disabled, [false, false, false, false, false, true], '默认态：必答未答时只有「确认并继续」应禁用，其余五个按钮可点');
-  const noTitle = layout.texts.filter((_, i) => layout.titles[i] === '');
-  assert.deepEqual(noTitle, [], '默认态：六个按钮都应有非空悬停说明（title）');
+  assert.deepEqual(layout.disabled, [false, false, false, false, false, false], '默认态：必答未答时六个按钮都应可点（主按钮不禁用，点击时拦截提示）');
+  // 悬停说明保持既有：五个动作按钮都有非空 title；「关闭」按钮既有实现就没有悬停说明
+  //（本单不改文案与交互，不在断言范围）。
+  const noTitle = layout.texts
+    .map((text, i) => ({ text, title: layout.titles[i] }))
+    .filter((x) => x.text !== '关闭' && x.title === '')
+    .map((x) => x.text);
+  assert.deepEqual(noTitle, [], '默认态：五个动作按钮都应有非空悬停说明（title）——「关闭」按钮既有实现即无悬停说明，不在断言范围');
   assert.notEqual(layout.primaryBg, layout.secondaryBg, '默认态：主按钮应保持实心强调（背景色应不同于次级描边按钮）');
   assert.ok(layout.primaryWeight >= 600, `默认态：主按钮字重应不低于 600（实际 ${layout.primaryWeight}）`);
   assert.ok(layout.primaryWeight > layout.secondaryWeight, `默认态：主按钮字重应大于次级按钮（主 ${layout.primaryWeight} / 次 ${layout.secondaryWeight}）`);
@@ -204,14 +224,16 @@ test('SC-07 必答已答的可确认态下按钮区布局不变', async function
 });
 
 /**
- * 场景：SC-08 已确认态（按钮文字「已确认续跑」）下同一布局规则不变。
+ * 场景：SC-08 确认成功后的面板内即时状态：主按钮保持可用、按钮区布局不变。
  * 输入：【界面】分析运行不带批次编号（续跑提示词可生成的真实口径），填 Q1 答复后点「确认并继续」，
- * 等确认记录变为已确认续跑，面板重绘后测量按钮区。
- * 预期：主按钮文字变为「已确认续跑」且仍居末位 primary、不可再点（记录已确认）；六个按钮文字单行、无横向溢出、字号小于
- * 通用基线、高度一致、按钮 id 不变（续跑卡出现不影响尾区按钮区）。
+ * 等确认记录变为已确认续跑、面板重绘出已确认结论后断言按钮状态并测量按钮区。
+ * 预期：确认成功后主按钮保持可用、文字维持「确认并继续」（SC-CONFIRM-34 现状——「已确认续跑」
+ * 文字与动作按钮禁用只出现在重新打开已确认记录时的重开渲染，不在确认成功的面板内即时状态）；
+ * 六个按钮文字单行、无横向溢出、字号小于通用基线、高度一致、按钮 id 与文案不变（续跑卡出现
+ * 不影响尾区按钮区）。
  * 单号：BUG-20261204-008。
  */
-test('SC-08 已确认态（已确认续跑）下按钮区布局不变', async function testAnalysisFootButtonsStayTidyWhenConfirmed(t) {
+test('SC-08 确认成功后按钮保持可用且按钮区布局不变', async function testAnalysisFootButtonsStayTidyWhenConfirmed(t) {
   const f = await i_openConfirmation(t, 'analyze', { seed(fs) {
     i_seedAnalysisConfirm(fs);
     const runPath = `${f_RUN_DIR}/run.json`;
@@ -222,13 +244,15 @@ test('SC-08 已确认态（已确认续跑）下按钮区布局不变', async fu
   await f.page.locator('[data-cq="Q1"]').fill('采用方案 A');
   await f.page.locator('#confirmContinueBtn').click();
   await expect.poll(() => i_confirmRecord(f).state, { message: '点击确认并继续后确认记录应变为已确认续跑' }).toBe('confirmed');
-  // 面板重绘落定（内容区计数行先出现「已确认」），再用普通断言判按钮文字——红灯必须是断言红灯
+  // 面板重绘落定（内容区计数行先出现「已确认」），再断言按钮状态——红灯必须是断言红灯
   await expect(f.page.locator('#confirmForm .confirm-counts'), '确认后面板内容区应重绘为已确认').toContainText('已确认');
-  assert.equal((await f.page.locator('#confirmContinueBtn').textContent()).trim(), '已确认续跑', '已确认态：确认成功并重绘后主按钮文字应为「已确认续跑」');
+  // 调和口径（SC-CONFIRM-34 现状）：确认成功后主按钮保持可用，不因确认成功而禁用。
+  await expect(f.page.locator('#confirmContinueBtn'), '确认成功后主按钮应保持可用').toBeEnabled();
+  assert.equal((await f.page.locator('#confirmContinueBtn').textContent()).trim(), '确认并继续', '已确认态：确认成功后面板内主按钮文字应维持「确认并继续」');
   const layout = await f_footLayout(f.page);
   f_assertLayout(layout, '已确认态 1440px 桌面宽度');
-  assert.deepEqual(layout.texts, ['复制问题与背景', '加载答案', '关闭', '保持挂起', '保存草稿', '已确认续跑'], '已确认态：主按钮文字应为「已确认续跑」，其余文案与顺序不变');
-  assert.equal(layout.disabled[5], true, '已确认态：已确认的记录不应还能再点「确认并继续」');
+  assert.deepEqual(layout.disabled, [false, false, false, false, false, false], '已确认态：确认成功后六个按钮都应可点（主按钮保持可用）');
+  assert.deepEqual(layout.texts, f_TEXTS_ZH, '已确认态：确认成功后面板内主按钮文字维持「确认并继续」，其余文案与顺序不变');
   const [minH, maxH] = [Math.min(...layout.heights), Math.max(...layout.heights)];
   assert.ok(maxH - minH <= 1, `已确认态：六个按钮高度应一致（最矮 ${minH.toFixed(1)}px、最高 ${maxH.toFixed(1)}px）`);
 });
