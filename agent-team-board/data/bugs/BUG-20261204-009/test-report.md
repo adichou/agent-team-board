@@ -1,15 +1,15 @@
 # 测试报告 — BUG-20261204-009 文档右键的讨论菜单无法打开（右键报错，讨论引用复制不可用）
 
-- 时间：2026-12-05T23:40:11.910Z
-- 执行者：sess_subagent_agent_6ba918e3-b03b-4a91-9e15-66b6a7f6a0de
+- 时间：2026-12-06T08:22:06.241Z
+- 执行者：zcode-loop-1206j
 - 测试框架：Node.js (node:test + Playwright UI)
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-009
-- 上报时工作区 HEAD：59b96d053a86a03b5f5d73b075c87a3884c62b2c
+- 上报时工作区 HEAD：7fa432ed0175be999889230d328f81e636fe5f39
 
-按删除前实现恢复文档右键「💬 讨论」引用链路五段（docContextAvailable、docSelLines、docRefPath、buildDocRef 转发、copyDocumentReference）与 .doc-ctx-menu/.doc-ctx-item 样式，并恢复抽屉重绘/切页签/关抽屉收起菜单与 contextmenu 唯一注册点；另修 cases 页签剥首标题导致的块行号偏移（f_strippedLeadLineCount 补回前缀行数），更正 requirements-document-rules.test.mjs 头部说明。复核分析轮修订后的用例（SC-03 期望行号改为真实第 8–9 行）无需再动实现。验证：npx eslint 六个涉及文件 --max-warnings 0 通过；node --test doc-ctx-menu-bug-20261204-009.test.mjs 6 例 6 绿（约 3 秒）。
+按 README 规格补齐 QA 红灯三处行为：SC-08 段内选区取到块末时行范围覆盖源文件块末行（app.js f_resolveDocSelection 判定 + items.mjs f_docSelLines 加 endAtBlockEnd 参）、SC-10 菜单贴视口右/下缘内收到距边至少 8px（f_openDocCtxMenu 定位）、SC-13 成功提示写页签背后实际文件名（f_onDocCtxMenu 改传 filename）。关联用例 SC-01～SC-16 共 16 例全绿（两文件 node --test），npm run lint 通过。引入来源：REQ-20261201-005（提交 3d417870 误删文档右键链路五段与样式；第一轮已按删除前实现恢复，本轮按规格补齐三处实现与规格差异）。
 
 ## 明细
 
@@ -21,8 +21,8 @@
 
 ## 合回前验证
 
-- 2026-12-05T23:40:22.252Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-009 · 59b96d053a86a03b5f5d73b075c87a3884c62b2c · `npm run lint` · 通过（退出码 0）
-- 2026-12-05T23:41:30.000Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-009 · 59b96d053a86a03b5f5d73b075c87a3884c62b2c · `node --test --test-name-pattern ^(?:SC-01 文档页签右键弹出讨论菜单且零页面报错|SC-02 复制引用逐字等于删除前格式且反馈正确|SC-03 围栏内选区行号按围栏修正|SC-05 工作区文档引用指向工作区并带讨论要求|SC-04 页签失配与链接右键放行原生且零报错|SC-06 复制失败降级手动复制且恢复后可重试)$ scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs` · 通过（退出码 0）
+- 2026-12-06T08:22:09.422Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-009 · 409db6d2d29ade511c8ee4cceb33c7a165b38f7c · `npm run lint` · 通过（退出码 0）
+- 2026-12-06T08:23:32.033Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-009 · 409db6d2d29ade511c8ee4cceb33c7a165b38f7c · `node --test --test-name-pattern ^(?:SC-01 文档页签右键弹出讨论菜单且零页面报错|SC-02 复制引用逐字等于删除前格式且反馈正确|SC-03 围栏内选区行号按围栏修正|SC-05 工作区文档引用指向工作区并带讨论要求|SC-04 页签失配与链接右键放行原生且零报错|SC-06 复制失败降级手动复制且恢复后可重试)$ scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 文档页签右键弹出讨论菜单且零页面报错
@@ -31,23 +31,28 @@ ok 3 - SC-03 围栏内选区行号按围栏修正
 ok 4 - SC-04 页签失配与链接右键放行原生且零报错
 ok 5 - SC-05 工作区文档引用指向工作区并带讨论要求
 ok 6 - SC-06 复制失败降级手动复制且恢复后可重试
+````
+
+- 2026-12-06T08:23:35.263Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261204-009 · 409db6d2d29ade511c8ee4cceb33c7a165b38f7c · `node --test --test-name-pattern ^(?:SC-09 点外部滚动视口变化收起菜单且重复右键不叠加|SC-10 菜单贴近视口右下缘时内收且距边至少 8px|SC-15 菜单打开时切换页签会收起且不复制|SC-07 不选文字右键按落点块取行范围且不带原文|SC-08 段内部分选区与列表选区的行范围|SC-12 Bug 详情右键出菜单且独立与归属两种路径正确|SC-13 用例页签引用写 test-cases\.md 且行号不偏移|SC-16 工作区与看板目录两边内容不同时引用不串源|SC-11 图片右键放行原生且不阻止默认行为|SC-14 首选复制被拒但降级复制成功时按成功处理)$ scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-07 不选文字右键按落点块取行范围且不带原文
+ok 2 - SC-08 段内部分选区与列表选区的行范围
+ok 3 - SC-09 点外部滚动视口变化收起菜单且重复右键不叠加
+ok 4 - SC-10 菜单贴近视口右下缘时内收且距边至少 8px
+ok 5 - SC-11 图片右键放行原生且不阻止默认行为
+ok 6 - SC-12 Bug 详情右键出菜单且独立与归属两种路径正确
+ok 7 - SC-13 用例页签引用写 test-cases.md 且行号不偏移
+ok 8 - SC-14 首选复制被拒但降级复制成功时按成功处理
+ok 9 - SC-15 菜单打开时切换页签会收起且不复制
+ok 10 - SC-16 工作区与看板目录两边内容不同时引用不串源
 ````
 
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-12-05T23:41:33.084Z · /Users/adichou/Documents/src/agent-team-board · 534c86a5e6c65a80ebe55c4e50f0af2eda3da1a0 · `node --test --test-name-pattern ^(?:SC-01 文档页签右键弹出讨论菜单且零页面报错|SC-02 复制引用逐字等于删除前格式且反馈正确|SC-03 围栏内选区行号按围栏修正|SC-05 工作区文档引用指向工作区并带讨论要求|SC-04 页签失配与链接右键放行原生且零报错|SC-06 复制失败降级手动复制且恢复后可重试)$ scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SC-01 文档页签右键弹出讨论菜单且零页面报错
-ok 2 - SC-02 复制引用逐字等于删除前格式且反馈正确
-ok 3 - SC-03 围栏内选区行号按围栏修正
-ok 4 - SC-04 页签失配与链接右键放行原生且零报错
-ok 5 - SC-05 工作区文档引用指向工作区并带讨论要求
-ok 6 - SC-06 复制失败降级手动复制且恢复后可重试
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-009/1796514022161-95f0d9bc`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261204-009/1796545329272-5e64bff2`。
