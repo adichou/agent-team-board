@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>界面演示 · 抽屉重建后滚动位置恢复（BUG-20261205-003）</title>
+  <style>
+    /* 配色、圆角、字号沿用看板页面 style.css 的同名列，随系统深浅色切换。 */
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+      --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+      --primary: #2563eb; --accent-soft: rgba(37, 99, 235, 0.1);
+      --warn: #dc2626; --ok: #16a34a; --guide: #fff8e6; --bad: #b91c1c; --good: #15803d;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+        --primary: #3b82f6; --accent-soft: rgba(59, 130, 246, 0.16);
+        --warn: #f87171; --ok: #4ade80; --guide: #1c2230; --bad: #f87171; --good: #4ade80;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/1.55 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 980px; margin: 0 auto; padding: 20px 16px 40px; }
+    h1 { margin: 0 0 6px; font-size: 21px; }
+    h2 { margin: 0; font-size: 15px; }
+    h4 { margin: 0 0 6px; font-size: 13px; }
+    p { margin: 8px 0; }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); margin-top: 14px; }
+    .panel > .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+
+    /* 操作区与说明 */
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px 4px; }
+    .btn { appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; }
+    .btn:hover { filter: brightness(1.04); border-color: var(--muted); }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .seg button { appearance: none; border: 0; background: transparent; color: var(--muted); padding: 5px 12px; font: inherit; font-size: 12.5px; cursor: pointer; }
+    .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--primary); font-weight: 600; }
+    .check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+    .explain { margin: 10px 16px 4px; padding: 9px 12px; border-radius: 9px; background: var(--guide); font-size: 13px; }
+    .explain b { font-weight: 650; }
+    .verdict-bad { color: var(--bad); font-weight: 650; }
+    .verdict-good { color: var(--good); font-weight: 650; }
+
+    /* 位置读数 */
+    .reads { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 8px 16px 12px; font-size: 12.5px; }
+    .reads .num { font-weight: 700; }
+    .reads .bad { color: var(--bad); }
+    .reads .good { color: var(--good); }
+
+    /* 模拟详情抽屉：布局与看板一致（头部页签 + 可滚动正文），宽度收窄保证内容溢出 */
+    .drawer { border-top: 1px solid var(--border); }
+    .drawer-head { padding: 10px 16px 8px; border-bottom: 1px solid var(--border); }
+    .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+    .tab { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 8px; padding: 4px 12px; font: inherit; font-size: 12.5px; cursor: default; }
+    .tab.active { color: var(--primary); border-color: var(--primary); background: var(--accent-soft); font-weight: 600; }
+    .drawer-title { font-size: 14px; font-weight: 650; }
+    .drawer-body { height: 320px; overflow-y: auto; padding: 12px 16px 20px; }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; margin-bottom: 10px; }
+    .meta-grid label { display: block; font-size: 11.5px; color: var(--muted); }
+    .state { display: inline-block; border-radius: 6px; padding: 1px 8px; font-size: 12px; background: var(--accent-soft); color: var(--primary); }
+    .notice { border: 1px solid var(--border); border-left: 3px solid var(--primary); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; margin: 0 0 10px; }
+    .drawer-actions { display: flex; gap: 8px; margin-bottom: 12px; }
+    .drawer-actions .btn { cursor: default; }
+    .summary { border-top: 1px solid var(--border); padding-top: 8px; }
+    .block { margin-bottom: 10px; }
+    .block h4 { border-bottom: 1px dashed var(--border); padding-bottom: 4px; }
+    .report-list { font-size: 12.5px; }
+    .report-row { padding: 3px 0; }
+    .cov-pre { margin: 6px 0 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+    .loading-hint { font-size: 12px; color: var(--muted); padding: 4px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>抽屉重建后滚动位置恢复（BUG-20261205-003）</h1>
+  <p class="muted">演示条目详情抽屉整抽屉重建时「摘要区异步装载导致内容变高」的滚动位置问题。单号、标题与报告内容都是演示数据；交互只模拟滚动与重建时机，不依赖网络。</p>
+
+  <div class="panel">
+    <div class="head">
+      <h2>操作</h2>
+      <span class="muted">先滚动，再重建；对比两种模式</span>
+    </div>
+    <div class="controls">
+      <span class="seg" role="group" aria-label="行为模式">
+        <button type="button" id="modeBad" aria-pressed="true">现状（重建后位置被钳低）</button>
+        <button type="button" id="modeGood" aria-pressed="false">修复后（装载完成回填）</button>
+      </span>
+      <button type="button" class="btn" id="btnBottom">滚动到底部</button>
+      <button type="button" class="btn primary" id="btnRebuild">模拟轮询重建</button>
+      <label class="check"><input type="checkbox" id="slowLoad"> 模拟摘要装载变慢（约 1.2 秒，观察竞态窗口）</label>
+    </div>
+    <div class="explain" id="narration">第 1 步：滚动右侧抽屉正文（或点「滚动到底部」），记下阅读位置。第 2 步：点「模拟轮询重建」——抽屉整体重画、摘要区稍后异步装载完成。</div>
+    <div class="reads">
+      <span>重建前记录位置：<b class="num" id="readRecorded">—</b></span>
+      <span>同步回写实际停位：<b class="num" id="readSync">—</b></span>
+      <span>摘要装载完成后位置：<b class="num" id="readLoaded">—</b></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="head"><h2>条目详情（模拟）</h2><span class="muted">REQ-20261001-001 · 演示数据</span></div>
+    <div class="drawer">
+      <div class="drawer-head">
+        <div class="tabs" role="tablist" aria-label="详情分页">
+          <button type="button" class="tab active">基本信息</button>
+          <button type="button" class="tab">说明</button>
+          <button type="button" class="tab">测试用例</button>
+        </div>
+        <div class="drawer-title">需求 1：示例条目标题（演示数据）</div>
+      </div>
+      <div class="drawer-body" id="drawerBody" tabindex="0" aria-label="抽屉正文，可滚动"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var body = $('drawerBody');
+var mode = 'bad'; // 'bad' = 现状（装载后不回填）；'good' = 修复后（装载完成回填）
+var timers = [];
+
+// 摘要区内容（装载完成后的完整形态）：关键代码变更清单 + 覆盖率长表格（保证内容明显超过一屏）。
+var summaryRows = [];
+for (var i = 1; i <= 40; i++) summaryRows.push('# scripts/lib/module-' + i + '.mjs      | ' + (i + 9));
+var summaryHtml =
+  '<section class="summary" aria-label="代码检视报告摘要">' +
+    '<h4>代码检视报告摘要</h4>' +
+    '<div class="block"><h4>关键代码变更</h4><div class="report-list">' +
+      '<div class="report-row">配置变更 <span class="muted">· 新增 0 · 修改 1 · 删除 0</span></div>' +
+      '<div class="report-row">测试用例变更 <span class="muted">· 文件新增 0 · 修改 0 · 删除 0</span></div>' +
+      '<div class="report-row">公开接口变更 <span class="muted">· 新增 0 · 修改 0 · 删除 0</span></div>' +
+    '</div></div>' +
+    '<div class="block"><h4>测试用例覆盖率</h4>' +
+      '<pre class="cov-pre"># file                     | uncovered lines\n# -------------------------|----------------\n' + summaryRows.join('\n') + '</pre>' +
+    '</div>' +
+  '</section>';
+
+// 正文两种形态：重建刚完成时摘要区还是隐藏空壳（短内容）；装载完成后内容长出来。
+function bodyHtml(withSummary) {
+  return '<div class="meta-grid">' +
+      '<div><label>状态</label><span class="state">待接受</span></div>' +
+      '<div><label>类型</label><span>需求</span></div>' +
+      '<div><label>认领者</label><span>—</span></div>' +
+      '<div><label>创建</label><span>2026-10-01 08:00</span></div>' +
+      '<div><label>更新</label><span>2026-10-01 09:00</span></div>' +
+    '</div>' +
+    '<div class="notice">未入计划。可点「移入计划」排入开发计划（演示数据，按钮不可用）。</div>' +
+    '<div class="drawer-actions"><button type="button" class="btn">➤ 移入计划</button><span class="muted">1 / 12</span></div>' +
+    (withSummary ? summaryHtml : '');
+}
+
+function render(withSummary) { body.innerHTML = bodyHtml(withSummary); }
+function say(html) { $('narration').innerHTML = html; }
+function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+function setMode(next) {
+  mode = next;
+  $('modeBad').setAttribute('aria-pressed', String(mode === 'bad'));
+  $('modeGood').setAttribute('aria-pressed', String(mode === 'good'));
+  reset();
+}
+
+// 复位到「装载完成」的初始态（与真实页面打开详情一致）。
+function reset() {
+  clearTimers();
+  render(true);
+  $('readRecorded').textContent = '—';
+  $('readSync').textContent = '—';
+  $('readLoaded').textContent = '—';
+  $('btnRebuild').disabled = false;
+  say('第 1 步：滚动右侧抽屉正文（或点「滚动到底部」），记下阅读位置。第 2 步：点「模拟轮询重建」——抽屉整体重画、摘要区稍后异步装载完成。');
+}
+
+$('modeBad').addEventListener('click', function () { setMode('bad'); });
+$('modeGood').addEventListener('click', function () { setMode('good'); });
+$('btnBottom').addEventListener('click', function () { body.scrollTop = body.scrollHeight; });
+
+$('btnRebuild').addEventListener('click', function () {
+  clearTimers();
+  $('btnRebuild').disabled = true;
+  // 1. 重建前记录用户所在位置（真实代码：f_renderDrawer 记录 prevBody.scrollTop）。
+  var recorded = body.scrollTop;
+  $('readRecorded').textContent = String(recorded);
+  // 2. 整抽屉重画：摘要区回到隐藏空壳（短内容），随后同步回写记录位置——被浏览器钳制到当时的最大可滚位置。
+  render(false);
+  body.scrollTop = recorded;
+  var synced = body.scrollTop;
+  $('readSync').textContent = String(synced) + (synced < recorded ? '（被钳制）' : '');
+  say('重建完成：抽屉已重画，同步回写想回到 <b>' + recorded + '</b>，但摘要区还是隐藏空壳、内容还不够高，实际只能停在 <b>' + synced + '</b>。摘要区探测装载中…');
+  // 3. 摘要区异步装载完成：内容长高。现状到此为止（位置定格在钳制值）；修复后回填记录位置。
+  var delay = $('slowLoad').checked ? 1200 : 500;
+  timers.push(setTimeout(function () {
+    render(true);
+    var loaded;
+    if (mode === 'good') {
+      body.scrollTop = recorded; // 修复后：装载完成回填（与覆盖率页签同口径）
+      loaded = body.scrollTop;
+      $('readLoaded').textContent = String(loaded);
+      say('摘要区装载完成，内容变高。装载落定后回填记录位置：<b>' + synced + ' → ' + loaded + '</b>。<span class="verdict-good">阅读位置保持，页面不跳动（预期行为 EXPECT-01 / EXPECT-02）。</span>');
+    } else {
+      loaded = body.scrollTop;
+      $('readLoaded').textContent = String(loaded);
+      say('摘要区装载完成，内容变高——但没有任何代码把位置补回去。<span class="verdict-bad">位置定格在钳制值 ' + loaded + '，丢失了原阅读位置 ' + recorded + '，页面跳动（本 Bug 现象）。</span>');
+    }
+    $('btnRebuild').disabled = false;
+  }, delay));
+});
+
+reset();
+</script>
+</body>
+</html>
