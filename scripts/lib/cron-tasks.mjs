@@ -625,21 +625,28 @@ export function i_parseTapFailures(text) {
 }
 
 // 私有：从 YAML 块标量指示行的下一行起收集缩进内容行（BUG-20261205-005）。块缩进按指示行
-// 前导空白计；内容行的块缩进取首个非空内容行，信息正文按行拼接；块内空行保留（信息里的
-// 空行属于断言现场），尾部空行按块标量收尾口径不进信息。遇到缩进不超过指示行的行（下一个
-// YAML 字段或面结束标记）即块结束，返回 { text, end }——end 指向该结束行的下标。
+// 前导空白计；内容行的块缩进取全部非空内容行中的最小缩进——node --test 按固定基础缩进原样
+// 输出错误文本，正文首行自带前导空格时首行会比后续行多缩进，按首个非空行切片会把后续行
+// 行首字符一起切掉（首行多缩时次行变 EVEN、缩进更少时整行丢失），取最小缩进则各行的额外
+// 缩进原样保留、任何一行的字符都不丢。信息正文按行拼接；块内空行保留（信息里的空行属于
+// 断言现场），尾部空行按块标量收尾口径不进信息。遇到缩进不超过指示行的行（下一个 YAML
+// 字段或面结束标记）即块结束，返回 { text, end }——end 指向该结束行的下标。
 function f_collectBlockScalar(lines, start, keyIndent) {
-  const body = [];
-  let contentIndent = -1;
   let end = start;
+  let contentIndent = -1;
   for (let k = start; k < lines.length; k++) {
     const line = lines[k];
-    if (!line.trim()) { body.push(''); end = k + 1; continue; }
+    if (!line.trim()) { end = k + 1; continue; }
     const indent = line.length - line.trimStart().length;
     if (indent <= keyIndent) break;
-    if (contentIndent < 0) contentIndent = indent;
-    body.push(contentIndent ? line.slice(contentIndent) : line);
+    if (contentIndent < 0 || indent < contentIndent) contentIndent = indent;
     end = k + 1;
+  }
+  const body = [];
+  for (let t = start; t < end; t++) {
+    const line = lines[t];
+    if (!line.trim()) { body.push(''); continue; }
+    body.push(contentIndent > 0 ? line.slice(contentIndent) : line);
   }
   while (body.length && !body[body.length - 1].trim()) body.pop();
   return { text: body.join('\n'), end };
