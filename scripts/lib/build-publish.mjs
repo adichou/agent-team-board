@@ -266,9 +266,11 @@ async function f_mainTestStep(dataDir,root,run){
  }
  const voided=result.status==='voided',timeout=result.status==='timeout';
  const bug=voided?{bugIds:[],error:null}:i_ensureMainTestBug({dataDir,projectRoot:root,version:run.version,runId:run.id,failures:result.failures||[],timeout});
- // BUG-20261203-010 EXPECT-01：有失败清单时附失败用例名（只报数量无法另单追踪）；清单为空说明
- // 用例失败总数未知（SC-17），回退 npm 错误摘要且不写臆造的「0 个用例」数量
- const message=voided?'main 在测试期间有新提交，本次发布作废，请重新点击「发布」':timeout?'main 全量测试超时未完成':result.failures?.length?`main 全量测试失败 ${result.failures.length} 个用例：${f_failureNames(result.failures)}`:`main 全量测试失败：${f_npmReason(result.outputTail)}`;
+ // BUG-20261203-010 EXPECT-01：有可列的非空用例名时附名单（只报数量无法另单追踪）；清单为空或
+ // 名字全为空（SC-17 / SC-22）说明可列用例数为 0、失败总数未知，回退 npm 错误摘要且不写臆造
+ // 的「N 个用例」数量
+ const names=f_failureNames(result.failures);
+ const message=voided?'main 在测试期间有新提交，本次发布作废，请重新点击「发布」':timeout?'main 全量测试超时未完成':names?`main 全量测试失败 ${result.failures.length} 个用例：${names}`:`main 全量测试失败：${f_npmReason(result.outputTail)}`;
  f_stepFailed(dataDir,run.id,'main-test',message);
  const failed=i_updateRun(dataDir,run.id,r=>{r.status='failed';r.error={message,kind:voided?'main-test-void':'main-test'};r.mainTest={phase:'done',...result,bugIds:bug.bugIds,bugError:bug.error};});
  f_rollbackConfirm(dataDir,failed);
