@@ -2823,12 +2823,19 @@ function f_renderDrawer() {
   // 滚动位置并在重建后恢复，不把视图拽回顶部（页面跳动）；按条目判定（页签切换不经
   // renderDrawer，实时滚动即当前页签的正确位置）；换条目归零（新上下文）
   const prevBody = drawer.querySelector('.drawer-body');
-  const restoreScroll = prevBody && f_renderDrawer.prevItemId === state.drawer.id ? prevBody.scrollTop : 0;
+  const sameItemRebuild = Boolean(prevBody) && f_renderDrawer.prevItemId === state.drawer.id;
+  const restoreScroll = sameItemRebuild ? prevBody.scrollTop : 0;
   f_renderDrawer.prevItemId = state.drawer.id;
   // REQ-20261124-004 起检视报告摘要区随基本信息异步装载：重建瞬间的同步恢复会被「摘要区
   // 尚未装载」的短内容钳住（BUG-20261204-005 登记的滚动回弹回归），把待恢复值留给摘要区
   // 装载完成后补一次（f_renderReportSummary 消费）。
-  f_renderDrawer.pendingScroll = restoreScroll;
+  // BUG-20261205-003 SC-05：装载窗口内又发生同条目重建时，正文 scrollTop 已被短内容钳低，
+  // 是重建自己的中间态而不是用户新位置——保留在途待恢复值（EXPECT-02：恢复目标只取重建前
+  // 用户所在位置）；换条目或新开条目仍归零。
+  const flight = f_renderDrawer.flightScroll;
+  f_renderDrawer.pendingScroll = sameItemRebuild && flight && flight.id === state.drawer.id && flight.value > restoreScroll
+    ? flight.value
+    : restoreScroll;
   // 新打开条目时优先看可用工作区；自动重绘保留用户选择。
   if (f_wtDrawerState.id !== state.drawer.id) {
     const available = it.worktree?.valid && it.worktree.state !== 'cleanup-pending';
@@ -6079,6 +6086,12 @@ async function f_renderReportSummary(it) {
   // 必须保持当前位置不动（design.md 明确口径），不是重建保位场景。
   const pendingRestore = f_renderDrawer.pendingScroll || 0;
   f_renderDrawer.pendingScroll = 0;
+  // 在途待恢复值挂到条目上（BUG-20261205-003 SC-05）：装载被挂起期间再发生同条目重建时，
+  // f_renderDrawer 据此保留原目标、不被短内容钳低的 scrollTop 覆盖；重建路径之外的就地重读
+  //（「代码检视」生成完成，pendingRestore 为 0）顺带清掉在途值，用户主动刷新不被旧值拽动。
+  // 落定 / 早退 / 被新渲染接替时按对象身份清除，被接替的旧调用不会误清新调用的值。
+  const flight = pendingRestore ? { id: it.id, value: pendingRestore } : null;
+  f_renderDrawer.flightScroll = flight;
   host.hidden = true;
   host.innerHTML = '';
   const q = `?project=${encodeURIComponent(state.project)}`;
@@ -6091,8 +6104,14 @@ async function f_renderReportSummary(it) {
     } catch { return false; }
   };
   const [hasChanges, hasCoverage] = await Promise.all([probe('dev-changes.md'), probe('coverage-report.md')]);
-  if (!host.isConnected || state.drawer.id !== it.id) return;
-  if (!hasChanges && !hasCoverage) return; // 没有任何报告：整块不显示，不闪现标题与「尚未生成」
+  // 私有：解除在途待恢复值——探测落定后的各处出口都不再有「装载完成回填」，在途值不清会让
+  // 后续同条目重建误用旧目标；只清仍归属本调用的值（身份相同），被接替的旧调用不动新调用的值。
+  const f_releaseFlight = () => { if (flight && f_renderDrawer.flightScroll === flight) f_renderDrawer.flightScroll = null; };
+  if (!host.isConnected || state.drawer.id !== it.id) {
+    f_releaseFlight();
+    return;
+  }
+  if (!hasChanges && !hasCoverage) { f_releaseFlight(); return; } // 没有任何报告：整块不显示，不闪现标题与「尚未生成」
   host.hidden = false;
   host.innerHTML = `${f_reportSummaryHeadHtml()}<div data-summary-body></div>`;
   // 重建保位补齐（BUG-20261205-003）：抽屉重建时的同步滚动恢复被「摘要区尚未装载」的短内容
@@ -6106,6 +6125,7 @@ async function f_renderReportSummary(it) {
     if (changesBody) changesBody.innerHTML = '<p class="muted" data-dev-changes-empty="1">尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。</p>';
     else host.hidden = true;
   });
+  f_releaseFlight(); // 待恢复值已交给渲染管线回填，解除在途登记
 }
 
 function f_bindReportSummary(it) {
