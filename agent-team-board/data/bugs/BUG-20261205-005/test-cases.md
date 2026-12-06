@@ -1,0 +1,28 @@
+## 用例统计
+
+本轮登记 1 个红灯回归用例，归入 EXPECT-02；EXPECT-01 不新增用例。真实行为用例 1 条；无占位用例；未覆盖范围：块标量 `|`（带换行保留）与 `|+` 变体未单独造输入，验收样本按现行 node --test 真实输出的 `|-` 形态锁定。
+
+| 用例编号与名称 | 实际文件/方法 | 对应预期行为 | 受影响输入、预期或副作用 | 修订动作及原因 | 本轮执行命令 |
+| --- | --- | --- | --- | --- | --- |
+| SC-BUG-20261205-005-01 失败记录保留原始断言信息 | scripts/tests/ui/tasks/cron-failure-message-bug-20261205-005.test.mjs · test_SC_BUG_20261205_005_01_失败记录保留原始断言信息 | EXPECT-02 | 新版 node --test `error: |-` 多行块标量：失败明细 message 与自动 Bug 正文「错误信息」必须含断言正文，当前实现只捕到 `|-` 占位符 | 新增——本单独立缺陷（登记记录丢断言信息），BUG-20261205-004 用例只覆盖界面文案，不覆盖登记记录；复检轮修订——第 147 行 `assert.notMatch` 改为 `assert.doesNotMatch`（Node assert 无 notMatch，API 名笔误致用例自崩，断言语义不变） | `node --test scripts/tests/ui/tasks/cron-failure-message-bug-20261205-005.test.mjs` |
+
+- EXPECT-01（界面缺陷）：与 BUG-20261205-004 已登记的 SC-SITE-I18N-01（scripts/tests/ui/site/site-i18n.test.mjs · test_SC_SITE_I18N_01_顶栏切换往返）同范围。人工已确认本单作为 004 的补充证据处理，为避免重复登记同范围用例，本单不再登记；验收走 004 的用例。
+- 护栏（不登记）：单行 `error: '…'` 形态与 `location:` 字段解析由既有用例守护（scripts/tests/ui/tasks/cron-failure-attribution-bug-20261201-008.test.mjs 的 SC-B8-10），本轮要求其保持通过；失败块无错误信息字段时不编造内容的行为同由该文件装配形态覆盖。
+
+入口与装配（ui 分区）：经 litenvi-node `i_openBoard` 启动看板服务（bin 声明 `atb` → bin/atb，启动命令 `atb serve`），浏览器进入 `http://127.0.0.1:{port}/?project=…` 首页；helper 链为 scripts/tests/lib/lite-board.mjs（i_openBoard → f_ensureServer/f_liteBrowser）。命令边界：npm 用户命令替身（lite-cmd-mgr）返回受控 TAP 与退出码，不替换解析、归属、提 Bug 逻辑；重跑经 node 命令替身截获 `--test` 调用；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定，ATB_CRON_TICK_MS=100 加速到期检查。观测面：runtime/cron/runs.json 账本与 data/bugs/ 自动 Bug README 经 lite 文件卷独立读取。
+
+## 具体用例
+
+### EXPECT-02 定时测试失败记录保留原始断言信息
+
+#### 正常流程
+
+##### SC-BUG-20261205-005-01 失败记录保留原始断言信息
+
+对应预期行为：EXPECT-02 第 1、2 条。前置数据：无种子条目；npm 替身退出码 1，返回现行 node --test 真实形态的失败 TAP（`not ok … SC-SITE-I18N-01 顶栏切换往返`，失败块错误信息为 `error: |-` 加缩进断言行，差异行 `'等待中 1' !== '待接受 1'`）；重跑替身两轮返回同一形态 TAP。真实入口操作：页面启动后经接口创建定时任务，模拟时钟推进到期，触发全量测试与两轮重跑。明确预期：运行按失败落账；失败明细含该用例，message 包含「Expected values to be strictly equal:」与 `'等待中 1' !== '待接受 1'`；自动登记 1 条 Bug，README「错误信息」行同样含断言正文且不出现 `|-` 占位。当前实现在 message 断言处红灯（实际只捕到 `|-`），与本单真实登记（cr-mxaieyw7-dc9i）现象一致。
+
+修订记录（开发交回分析，run-20261206-808）：业务修复（scripts/lib/cron-tasks.mjs 新增 f_collectBlockScalar 收集块标量）已实证有效——用例 139～146 行断言全过，自动 Bug README 含断言正文且无 `|-` 占位；唯一剩余红灯是用例自身笔误：第 147 行调用的 `assert.notMatch` 不是 Node assert API（Node v22 实测 `require('node:assert/strict').notMatch` 为 undefined，负向正则断言只有 `match` / `doesNotMatch`，项目既有写法为 `doesNotMatch`），抛 TypeError 用例自崩。修订：该行 API 名改为 `assert.doesNotMatch`，正则与消息参数不变，断言语义（README 不得出现「错误信息：|-」占位）完全不变；分析阶段红灯停在 139 行，未执行到 147 行，故此前未暴露。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/cron-failure-message-bug-20261205-005.test.mjs", "method": "test_SC_BUG_20261205_005_01_失败记录保留原始断言信息"}
+```
