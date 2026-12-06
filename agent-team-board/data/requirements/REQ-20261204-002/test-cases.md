@@ -11,6 +11,8 @@
 
 **开发修复回执（2026-12-05，zcode-loop-w10）**：按分析裁定修复了唯一的实现缺口——`f_cronRunDetailHtml`（`scripts/web/app.js`）的「保留失败：」行改为对齐最近一次摘要卡的写法，每个用例名包 `<span class="cron-kept-failure">`、引导词独占文本节点（用例未改）。修复后三个本单文件 14 条全部通过（SC-01～SC-14 全绿）；`npx eslint --max-warnings 0` 三个测试文件 + `scripts/web/app.js` 0 错误 0 警告。受影响的既有用例一并回归通过：cron-truncated-output-bug-20261201-003 3/3（`.cron-kept-failures` 只断言文本内容，span 包裹无影响）、cron-run-failure 10/10、cron-tasks-ui 9/9、cron-footer 两个文件 6/6、cron-run-now 10/10、cron-run-trigger 10/10、REQ-20261204-001 stage-view/stage-marker 6/6；i18n-wiring 4/4 通过。两条与本次修复无关的既有失败维持「新增明细」原判：cron-stage-run SC-02（001 自己用例的时序问题，单文件复跑 3 次两过一败，失败信息与登记时逐字一致）、site-i18n SC-SITE-I18N-01（稳定复现 3/3，dev 基线问题）。
 
+**AI 测试补路径分支（2026-12-06，QA-dispatch-21）**：在原 14 条之外新增 9 条黑盒用例（SC-QA-01～SC-QA-09，文末「AI 测试补充用例」一节），实测 9 条全部通过；原有用例未改动。
+
 | 规格编号 | 规格要点 | 对应用例 | 流程 | 当前结果（2026-12-05 实现后实测） |
 | --- | --- | --- | --- | --- |
 | SPEC-01 | 最近一次运行结果：常显摘要 +「查看输出」就地展开 | SC-02 | 正常 | 绿灯 |
@@ -397,3 +399,153 @@ npx eslint --max-warnings 0 scripts/tests/ui/tasks/cron-tasks-result-req-2026120
 
 - 结果：实现前红灯（登记时已实测）；2026-12-05 按统计部分「用例修订记录」修订定位、任务名预期与种子字段后仍红一处——实现缺口（明细块「保留失败：」未独占文本节点，英文残留中文），见统计部分「SC-14 仍红明细」；同日开发按裁定修复该实现缺口后本用例通过（见统计部分「开发修复回执」，2026-12-05 实测）。
 
+## AI 测试补充用例（2026-12-06，只增不改）
+
+AI 测试对照 12 条规格逐项核对后，对已有 14 条用例做头脑风暴，补上下面 9 条没被走到的路径和分支。测试文件：`scripts/tests/ui/tasks/cron-tasks-result-qa-req-20261204-002.test.mjs`（本单专属文件，9 条）；装配口径与原三个文件相同。实测结果：9 条通过、0 条失败；`npx eslint --max-warnings 0` 该文件 0 错误 0 警告。
+
+| 用例 | 对应规格 | 补的路径或分支 | 结果 |
+| --- | --- | --- | --- |
+| SC-QA-01 | SPEC-01 | 最近一次 lint 失败（测试没跑）；更早记录总数未知（通过 / 失败为 null）；没有摘要的记录 | 绿 |
+| SC-QA-02 | SPEC-08 | 英文下 lint 失败说明、排除计数、覆盖率下降告警、耗时告警首行与逐条明细不残留中文 | 绿 |
+| SC-QA-03 | SPEC-10 | 运行记录被裁剪——服务端真实拒绝（不注入假故障），原行显示服务端原因并可重试 | 绿 |
+| SC-QA-04 | SPEC-10 | 点「重试」再次失败——仍留在原行、可继续重试，第二次重试成功 | 绿 |
+| SC-QA-05 | SPEC-11 | 两行明细同时读取、先后到达互不干扰，各只发一次请求 | 绿 |
+| SC-QA-06 | SPEC-09 | 运行期间读取上一轮明细；结束后保持展开、不重复读取 | 绿 |
+| SC-QA-07 | SPEC-09 | 第一次运行（之前没有运行记录）：运行中没有历史按钮，结束后直接查看输出、不发读取请求 | 绿 |
+| SC-QA-08 | SPEC-05、SPEC-12 | 在任务页真实改名（「编辑」保存）：运行记录仍归属、读屏名称用新名、展开状态与已读明细保持 | 绿 |
+| SC-QA-09 | SPEC-05、SPEC-12 | 删除已展开历史与明细的任务：结果区随任务消失、不报错，其它任务照常，账本记录保留 | 绿 |
+
+##### SC-QA-01 lint失败与计数未知及空摘要的运行记录不显示占位和错误计数
+
+- 对应规格：SPEC-01。
+- 前置数据：一条启用的定时任务；三轮运行——最近一次 lint 失败（测试没跑），其后是总数未知的 cr-unknown 和没有摘要的 cr-nosum。
+- 操作：进入页签 → 展开历史 → 点 cr-unknown 的「查看输出」。
+- 预期：最近一次显示「lint 失败：<原因>，测试未运行」，不显示用例计数；cr-nosum 行不显示「undefined」「null」占位；cr-unknown 的明细显示输出、不显示用例计数。
+- 结果：通过（2026-12-06 实测）。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-tasks-result-qa-req-20261204-002.test.mjs",
+  "method": "testLintFailedUnknownCountsAndEmptySummary"
+}
+```
+
+##### SC-QA-02 英文下lint失败排除计数覆盖率与耗时告警都不残留中文
+
+- 对应规格：SPEC-08。
+- 前置数据：两条 ASCII 任务名的定时任务——第一条两轮运行（最近一次带排除 1 条、覆盖率下降、1 条耗时告警、1 条保留失败），第二条只有一轮 lint 失败。
+- 操作：切英文 → 展开最近一次输出 → 展开历史并点开更早一轮。
+- 预期：最近一次摘要含「3 passed / 1 failed」、排除计数、覆盖率下降告警、耗时告警首行的英文写法；明细含「SC-SLOW-01 slow case · 2345ms」；lint 失败的最近一次显示「lint failed: …; tests were not run」且没有用例计数；结果区可见文字与读屏名称没有汉字。
+- 结果：通过（2026-12-06 实测）。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-tasks-result-qa-req-20261204-002.test.mjs",
+  "method": "testEnglishCopyForLintExcludedCoverageAndSlowCases"
+}
+```
+
+##### SC-QA-03 运行记录被裁剪时明细读取失败由服务端给出原因并可重试
+
+- 对应规格：SPEC-10。
+- 前置数据：一条启用的定时任务；三轮运行（最近一次 cr-new，其后 cr-mid、cr-old）。
+- 操作：展开历史后从账本里裁剪掉 cr-old（文件系统边界）→ 点 cr-old 的「查看输出」→ 点 cr-mid 的「查看输出」。
+- 预期：cr-old 行留在原位，显示「运行明细读取失败：运行记录不存在或已被裁剪：cr-old」和「重试」，不显示空白输出块，只发一次请求；最近一次摘要与 cr-mid 的明细照常。
+- 结果：通过（2026-12-06 实测）。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-tasks-result-qa-req-20261204-002.test.mjs",
+  "method": "testTrimmedRunIsRejectedByServerWithReason"
+}
+```
+
+##### SC-QA-04 重试再次失败仍留在原行并可继续重试
+
+- 对应规格：SPEC-10。
+- 前置数据：一条启用的定时任务；三轮运行；读取 cr-old 明细的请求前两次返回 503。
+- 操作：点 cr-old「查看输出」→「重试」（仍失败）→「重试」（成功）。
+- 预期：第一次重试失败后该行仍显示失败原因与「重试」，不停留在读取中、不显示空白输出块；第二次重试后显示输出、不再有「重试」；读取请求共三次。
+- 结果：通过（2026-12-06 实测）。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-tasks-result-qa-req-20261204-002.test.mjs",
+  "method": "testRetryFailsAgainThenSucceeds"
+}
+```
+
+##### SC-QA-05 两行明细同时读取时先后到达互不干扰
+
+- 对应规格：SPEC-11。
+- 前置数据：一条启用的定时任务；三轮运行；cr-old 与 cr-mid 的读取请求各被一个闸门挂起。
+- 操作：依次点开两行的「查看输出」→ 先放行 cr-mid → 再放行 cr-old。
+- 预期：两行都显示「输出加载中…」且没有空白输出块；cr-mid 先到时只展开自己那一行，cr-old 仍在读取中；cr-old 到达后显示自己的明细；两行各只发一次请求。
+- 结果：通过（2026-12-06 实测）。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-tasks-result-qa-req-20261204-002.test.mjs",
+  "method": "testTwoRowsLoadingConcurrentlyResolveIndependently"
+}
+```
+
+##### SC-QA-06 运行期间上一轮明细可读取且结束后保持展开不重复读取
+
+- 对应规格：SPEC-09。
+- 前置数据：一条启用的定时任务；上一轮已通过；npm 替身挂起后以通过的 TAP 结束；时钟固定、轮询手动推进。
+- 操作：「立即运行」→ 展开历史 → 点 cr-old「查看输出」→ 释放闸门 → 推进一轮轮询。
+- 预期：运行期间能读到 cr-old 的明细（请求一次），最近一次位置只有运行中的这一轮、没有用例计数；运行结束后 cr-old 的明细保持展开，读取请求仍是一次。
+- 结果：通过（2026-12-06 实测）。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-tasks-result-qa-req-20261204-002.test.mjs",
+  "method": "testPreviousRunDetailReadableWhileRunningAndKeptAfter"
+}
+```
+
+##### SC-QA-07 首次运行期间没有历史结束后可直接查看输出
+
+- 对应规格：SPEC-09。
+- 前置数据：一条启用的定时任务、没有运行账本；npm 替身挂起后以通过的 TAP 结束。
+- 操作：「立即运行」→ 释放闸门 → 推进一轮轮询 → 点「查看输出」。
+- 预期：运行期间显示「运行中」与手动触发，不再显示空态说明，没有历史按钮，提示「没有更早的运行记录」；结束后最近一次显示「通过」与用例计数；点「查看输出」展开明细且不发读取请求（明细随任务列表自带）。
+- 结果：通过（2026-12-06 实测）。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-tasks-result-qa-req-20261204-002.test.mjs",
+  "method": "testFirstEverRunHasNoHistoryAndOutputIsViewableAfter"
+}
+```
+
+##### SC-QA-08 任务改名后运行记录仍归属且展开状态保持
+
+- 对应规格：SPEC-05（改名前的运行仍归属）、SPEC-12（重绘后展开状态保持）。
+- 前置数据：一条启用的定时任务；三轮运行。
+- 操作：展开历史并点开 cr-old 明细 → 任务行「编辑」→ 改名保存。
+- 预期：任务卡片显示新名字、不显示旧名字；读屏名称为「运行结果：<新名字>」；历史仍是这条任务的 cr-mid、cr-old，最近一次摘要不变；历史保持展开、cr-old 的明细保持显示且不重复读取。
+- 结果：通过（2026-12-06 实测）。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-tasks-result-qa-req-20261204-002.test.mjs",
+  "method": "testRenamedTaskKeepsRunsAndExpandedState"
+}
+```
+
+##### SC-QA-09 删除任务后其结果区消失且不影响其它任务
+
+- 对应规格：SPEC-05（已删除任务的运行不在任务页显示）、SPEC-12。
+- 前置数据：两条任务——甲两轮运行、乙一轮运行。
+- 操作：展开甲的历史并点开明细 → 甲任务行「删除」→ 确认。
+- 预期：甲的任务卡片与结果区一起消失，页面不报错，只剩乙的结果区；乙的结果区只显示乙的运行；账本里甲的运行记录保留。
+- 结果：通过（2026-12-06 实测）。
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/tasks/cron-tasks-result-qa-req-20261204-002.test.mjs",
+  "method": "testDeletedTaskRemovesItsRegionWithoutAffectingOthers"
+}
+```
