@@ -3,8 +3,9 @@
 ## 用例统计
 
 - **条目形态说明**：本条是「验证全量套件整体状态」的验收型条目。登记时只有标题，README 无带编号规格，**不做规格映射核对**；用例按 README 的预期行为（EXPECT-01～03）分组，均为黑盒验收用例，形态是「在仓库根目录跑全量 `npm test` 并核验结果与过程合规」，不新增可执行测试文件、不登记 code-ref-js（开发阶段按需登记）。
-- 总用例数：7（C01～C07）。
+- 总用例数：16（C01～C07 手工验收用例；QA-01～QA-09 可执行补充用例，见文末「QA 补充用例」节）。
 - 分组与数量：EXPECT-01 全量通过 → C01、C02；EXPECT-02 归属边界 → C03、C04、C05；EXPECT-03 过程合规 → C06、C07。
+- QA 补充（2026-12-06，AI 测试轮）：本条实际改了产品代码 3 处（均在 scripts/lib/refine-store.mjs 的分析 loop），原有 C01～C07 都是「跑全量 + 查记录」的验收用例，没有直接打到这 3 处修复的分支。新增 9 条可执行黑盒用例补这部分，编号 QA-01～QA-09，代码在专属文件 scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs。
 - 涉及对象：仓库根 `npm test`（含 pretest 的全仓 lint）、修复后的测试文件与本文档处置记录；不指向单一方法。
 - 用例影响：本轮分析未新增、未修改、未淘汰任何可执行用例（只做手工分析与文档，不动 scripts/ 下文件）。修复阶段改写/淘汰用例时，须回填本文档「用例影响」并列明文件与方法。
 - 基线数据（2026-12-04，dev HEAD 5180a6e9 实测）：1363 例，通过 1094、失败 269、退出码 1。失败六类分布见 README「问题现象」。
@@ -77,6 +78,136 @@
 - 前置：本条修复的改动已提交或在工作区可见。
 - 操作：检查本条产生的 `git diff`（源码与测试范围）：搜 `\.skip`、`test\.todo`、被整文件删除的用例文件、断言弱化（如把严格相等改浅比较、删除独立事实断言）、lint 配置与忽略项改动。
 - 预期：无 skip/todo 标记；无用例整文件删除（除非有规格淘汰依据并留说明）；无断言弱化；无 lint 规则、配置、忽略项及扫描范围改动。
+
+## QA 补充用例（2026-12-06，AI 测试轮）
+
+本节用例针对本条实际落地的 3 处产品修复（分析 loop 的失败出局口径、领取三级排序、确认续跑交接形态），全部经真实 atb CLI 与看板 HTTP 接口驱动，账本直接读文件核对；世界为 lite 内存卷（`i_openBoard` 装配）。编号 QA-01～QA-09。
+
+### 正常流程
+
+##### QA-01 有失败出局条目且仍有可领条目时核对报可补派
+
+- 对应预期：EXPECT-02 边界第 3 条（本条产品修复 1：核对与领取对失败出局条目同口径）。
+- 前置：两条已接受条目；第一条已被领取分析。
+- 操作：`refine fail` 交失败回执 → `refine check --json`。
+- 预期：nextAction 为 continue（不得误报本轮处理完毕）；failed 计 1、remaining 为 1、total 为 2（失败出局项只计一次）。
+- 独立观测：运行账本 run.json、核对输出。
+- 本轮结果：红灯：total 实际为 3——失败出局条目被重复计数（候选 1 次 + 失败终态 1 次）。
+
+```code-ref-js
+{"path": "scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs", "method": "test_QA_01_失败出局后仍有可领条目时核对报可补派"}
+```
+
+##### QA-02 失败出局条目不再被领取且取空后核对报处理完毕
+
+- 对应预期：EXPECT-02 边界第 3 条（产品修复 1）。
+- 前置：两条已接受条目，第一条已领取。
+- 操作：第一条 `refine fail` → `refine next` → 第二条也 `refine fail` → `refine check` → 再 `refine next`。
+- 预期：第二次领到另一条；两次失败后核对 nextAction 为 stop、提示含「本轮队列已处理完毕」、remaining 0、failed 2、total 2；再领取以未派发收尾；失败条目只有一条运行记录。
+- 独立观测：运行账本目录、核对输出、退出码。
+- 本轮结果：红灯：total 实际为 4（应为 2），同一重复计数问题。
+
+```code-ref-js
+{"path": "scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs", "method": "test_QA_02_失败出局条目不再被领取且取空后报处理完毕"}
+```
+
+### 异常流程
+
+##### QA-03 人工重新接受后失败条目解除出局
+
+- 对应预期：EXPECT-02 边界第 3 条（产品修复 1：重新接受后恢复可领）。
+- 前置：唯一一条已接受条目已领取并交失败回执。
+- 操作：人工 `atb status <ID> planned` 再 `atb status <ID> accepted` → `refine check --json`。
+- 预期：重新接受前核对为 stop；重新接受后 nextAction 为 continue、remaining 1、failed 0。
+- 独立观测：核对输出。
+- 本轮结果：绿灯。
+
+```code-ref-js
+{"path": "scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs", "method": "test_QA_03_重新接受后失败条目解除出局"}
+```
+
+### 正常流程
+
+##### QA-04 重新接受的条目排在尚无终态运行的新条目之后
+
+- 对应预期：EXPECT-02 边界第 3 条（产品修复 2：领取三级排序，重新接受不插队）。
+- 前置：三条已接受、创建时间不同的条目，最早的 A 已领取并交失败回执。
+- 操作：人工把 A 移入计划再置回已接受 → 连续三次 `refine next`。
+- 预期：依次领到 B、C、A；A 的上一条失败记录保持 failed，并产生一条新运行记录。
+- 独立观测：领取回执、运行账本。
+- 本轮结果：绿灯。
+
+```code-ref-js
+{"path": "scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs", "method": "test_QA_04_重新接受的条目不插队"}
+```
+
+### 异常流程
+
+##### QA-05 被释放的条目不按失败出局处理且可再次领取
+
+- 对应预期：EXPECT-02 边界第 3 条（产品修复 1：出局只认「最近一次运行为 failed」）。
+- 前置：唯一一条已接受条目已领取。
+- 操作：`refine release` → `refine check --json` → `refine next`。
+- 预期：核对 continue、failed 0；再领领到同一条目且运行编号是新的。
+- 独立观测：运行账本、核对输出。
+- 本轮结果：绿灯。
+
+```code-ref-js
+{"path": "scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs", "method": "test_QA_05_被释放的条目不按失败出局处理"}
+```
+
+##### QA-06 有在途运行且无可领条目时核对报等待回执
+
+- 对应预期：EXPECT-02 边界第 3 条（产品修复 1：有在途不算处理完毕）。
+- 前置：唯一一条已接受条目已领取、未回执。
+- 操作：`refine check --json` → `refine next`。
+- 预期：核对 nextAction 为 needs_attention、status 为 running、在途清单为该运行、提示含「等待子代理回执」；再领取以未派发收尾，不多产生运行记录。
+- 独立观测：核对输出、运行账本目录、退出码。
+- 本轮结果：绿灯。
+
+```code-ref-js
+{"path": "scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs", "method": "test_QA_06_在途且无可领条目时核对报等待回执"}
+```
+
+##### QA-07 交接运行可补记一次失败回执且确认记录不被改写
+
+- 对应预期：EXPECT-02 边界第 3 条（产品修复 3：交接形态记在运行账本）。
+- 前置：条目已领取、声明挂起并提问，人工作答并确认继续（续跑尚未被领取）。
+- 操作：对原运行 `refine fail` 两次。
+- 预期：原运行带 continuationHandoff 标记；第一次退出码 0、运行记为 failed，确认记录与人工答案不变；第二次退出码非 0，记录仍不变。
+- 独立观测：运行账本、确认账本 confirms.json、退出码。
+- 本轮结果：绿灯。
+
+```code-ref-js
+{"path": "scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs", "method": "test_QA_07_交接运行可补记一次失败回执"}
+```
+
+##### QA-08 交接运行已收尾不能再被释放
+
+- 对应预期：EXPECT-02 边界第 3 条（产品修复 3 的非法路径：状态流转）。
+- 前置：同 QA-07（人工作答并确认继续后）。
+- 操作：`refine release <原运行>`。
+- 预期：退出码非 0、提示含「已收尾」；原运行记录与确认记录逐字不变。
+- 独立观测：运行账本、确认账本、退出码。
+- 本轮结果：绿灯。
+
+```code-ref-js
+{"path": "scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs", "method": "test_QA_08_交接运行已收尾不能再被释放"}
+```
+
+##### QA-09 续跑已被新运行接手后补记旧运行失败不破坏新运行
+
+- 对应预期：EXPECT-02 边界第 3 条（产品修复 3 的竞态分支：旧会话迟到回执）。
+- 前置：人工作答并确认继续后，续跑已被新的运行领取（回执带人工答案）。
+- 操作：对旧的交接运行 `refine fail`。
+- 预期：新运行记录不变；分析索引仍为新运行的状态（refining）与运行编号。
+- 独立观测：运行账本、分析索引 refine/states.json。
+- 本轮结果：红灯：旧运行迟到的失败回执把条目分析状态从 refining 改写成 unrefined。本世界未开启 litenvi、条目无工作区，认领锁分支未覆盖。
+
+```code-ref-js
+{"path": "scripts/tests/bin/loop/refine-loop-fix-bug-20261204-001.test.mjs", "method": "test_QA_09_补记旧交接运行失败不破坏接手的新运行"}
+```
+
 
 ## 用例影响（修复阶段回填 — 全部完成，2026-12-05 上报）
 
