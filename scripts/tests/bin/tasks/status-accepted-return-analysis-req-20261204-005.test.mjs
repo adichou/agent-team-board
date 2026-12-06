@@ -386,3 +386,215 @@ test('SC-07 开发中未上报条目拒绝直退', async function testDeveloping
     f_cleanup(p);
   }
 });
+
+// ---------- AI 测试补路径（2026-12-06）：重复操作、幂等、隔离、作废失败回滚、非法状态 ----------
+
+// 私有：按已计划建一条 Bug 条目（类型与需求不同，退回口径应一致）
+async function f_mkPlannedBug(p, title) {
+  const r = await f_atb(p, ['new', 'bug', title, '--desc', 'x']);
+  const id = /([A-Z]+-\d{8}-\d{3,})/.exec(r.stdout)?.[1];
+  assert.ok(id, `Bug 创建应回显单号：${r.stdout}${r.stderr}`);
+  await f_atb(p, ['status', id, 'accepted']);
+  await f_atb(p, ['status', id, 'planned']);
+  return id;
+}
+
+// 私有：直接写确认账本里某条目的记录（初始条件播种）
+function f_seedConfirmRecord(p, id, rec) {
+  const dir = path.join(p.dataDir, 'runtime', 'confirms');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'confirms.json');
+  const ledger = fs.existsSync(file) ? f_readJson(file) : { version: 1, items: {}, archived: {} };
+  ledger.items[id] = rec;
+  fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\n');
+}
+
+/**
+ * 场景：SC-11 重复退回幂等（README SPEC-01 / SPEC-02 的重复操作分支）。
+ * 输入：待测试条目退回已接受成功后，再执行一次 atb status <ID> accepted。
+ * 预期：第二次命令成功并提示无变化；历史里「开发中 → 已接受」只有一条；完善索引记录不再被改写。
+ * 单号 REQ-20261204-005（SPEC-01、SPEC-02）。 */
+test('SC-11 重复退回已接受幂等', async function testRepeatReturnIsIdempotent(t) {
+  const p = await f_mkProject();
+  try {
+    const a = await f_mkPlannedItem(p, '重复退回幂等');
+    f_seedReported(p, a, { seedLock: false });
+    await f_atb(p, ['status', a, 'accepted']);
+    const refineAfterFirst = f_refineStates(p).items[a];
+    const edgesOf = (st) => (st.history || []).filter((h) => h.from === 'in-progress' && h.to === 'accepted');
+
+    const again = await f_atbRaw(p, ['status', a, 'accepted']);
+
+    assert.equal(again.status, 0, `重复退回应成功：${again.stdout}${again.stderr}`);
+    assert.match(again.stdout, /无变化/, `重复退回应提示无变化：${again.stdout}`);
+    const st = f_statusOf(p, a);
+    assert.equal(st.status, 'accepted', '重复退回后条目应仍为已接受');
+    assert.equal(edgesOf(st).length, 1, `历史不应重复记录退回：${JSON.stringify(st.history)}`);
+    assert.deepEqual(f_refineStates(p).items[a], refineAfterFirst, '重复退回不应改写完善索引记录');
+  } finally {
+    f_cleanup(p);
+  }
+});
+
+/**
+ * 场景：SC-12 已作废的待人工决策声明不阻断退回（README SPEC-05 的反向分支）。
+ * 输入：待测试条目的 hold 记录已被人工作废（state=cancelled）；人工执行退回已接受。
+ * 预期：退回成功；条目已接受、上报标记清除。
+ * 单号 REQ-20261204-005（SPEC-05）。 */
+test('SC-12 已作废的待人工决策声明不阻断退回', async function testCancelledHoldDoesNotBlockReturn(t) {
+  const p = await f_mkProject();
+  try {
+    const a = await f_mkPlannedItem(p, '作废声明后可直退');
+    f_seedReported(p, a, { seedLock: false });
+    f_seedHold(p, a);
+    const file = path.join(p.dataDir, 'runtime', 'holds', 'holds.json');
+    const ledger = f_readJson(file);
+    ledger.items[a].state = 'cancelled';
+    ledger.items[a].events.push({ at: f_T0, kind: 'cancelled', by: 'human', note: '人工作废声明' });
+    fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + '\n');
+
+    const r = await f_atbRaw(p, ['status', a, 'accepted']);
+
+    assert.equal(r.status, 0, `声明已作废时退回应成功：${r.stdout}${r.stderr}`);
+    const st = f_statusOf(p, a);
+    assert.equal(st.status, 'accepted', `声明已作废时条目应退回已接受：${st.status}`);
+    assert.equal(st.agentCompletedAt, null, '退回后上报标记应清除');
+  } finally {
+    f_cleanup(p);
+  }
+});
+
+/**
+ * 场景：SC-13 手工实施占用随退回释放（README SPEC-01「认领锁与手工实施占用释放」）。
+ * 输入：待测试条目名下有一枚手工实施占用（impl.lock，kind=manual）；人工执行退回已接受。
+ * 预期：退回成功；impl.lock 被删除。
+ * 单号 REQ-20261204-005（SPEC-01）。 */
+test('SC-13 手工实施占用随退回释放', async function testManualImplLockReleasedOnReturn(t) {
+  const p = await f_mkProject();
+  try {
+    const a = await f_mkPlannedItem(p, '手工占用随退回释放');
+    f_seedReported(p, a, { seedLock: false });
+    fs.mkdirSync(path.join(p.dataDir, 'runtime', '.locks'), { recursive: true });
+    fs.writeFileSync(path.join(p.dataDir, 'runtime', '.locks', 'impl.lock'), JSON.stringify({
+      kind: 'manual', itemId: a, owner: 'worker-a', at: f_T0,
+    }));
+    assert.equal(f_implLock(p)?.kind, 'manual', '基线：应存在手工实施占用');
+
+    await f_atb(p, ['status', a, 'accepted']);
+
+    assert.equal(f_statusOf(p, a).status, 'accepted', '退回应成功');
+    assert.equal(f_implLock(p), null, `退回后手工实施占用应释放：${JSON.stringify(f_implLock(p))}`);
+  } finally {
+    f_cleanup(p);
+  }
+});
+
+/**
+ * 场景：SC-14 退回不误删其他条目的占用（隔离分支）。
+ * 输入：条目甲待测试；手工实施占用与认领锁都属于条目乙；人工退回甲。
+ * 预期：甲退回成功；乙的手工实施占用与认领锁原样保留。
+ * 单号 REQ-20261204-005（SPEC-01 清理范围的隔离护栏）。 */
+test('SC-14 退回不误删其他条目的占用', async function testReturnKeepsOtherItemsLocks(t) {
+  const p = await f_mkProject();
+  try {
+    const a = await f_mkPlannedItem(p, '被退回的条目');
+    const b = await f_mkPlannedItem(p, '无关条目');
+    f_seedReported(p, a, { seedLock: true });
+    fs.mkdirSync(path.join(p.dataDir, 'runtime', '.locks'), { recursive: true });
+    fs.writeFileSync(path.join(p.dataDir, 'runtime', '.locks', 'impl.lock'), JSON.stringify({
+      kind: 'manual', itemId: b, owner: 'worker-b', at: f_T0,
+    }));
+    fs.writeFileSync(f_claimLockFile(p, b), JSON.stringify({ owner: 'worker-b', at: f_T0 }));
+    assert.ok(fs.existsSync(f_claimLockFile(p, a)), '基线：甲的认领锁应存在');
+
+    await f_atb(p, ['status', a, 'accepted']);
+
+    assert.equal(f_statusOf(p, a).status, 'accepted', '甲应退回成功');
+    assert.ok(!fs.existsSync(f_claimLockFile(p, a)), '甲的认领锁应删除');
+    assert.ok(fs.existsSync(f_claimLockFile(p, b)), '乙的认领锁不应被甲的退回删除');
+    assert.equal(f_implLock(p)?.itemId, b, `乙的手工实施占用不应被甲的退回释放：${JSON.stringify(f_implLock(p))}`);
+    assert.equal(f_statusOf(p, b).status, 'planned', '乙的条目状态不应受影响');
+  } finally {
+    f_cleanup(p);
+  }
+});
+
+/**
+ * 场景：SC-15 Bug 条目的退回口径与需求一致。
+ * 输入：一条 Bug 被播种成待测试；人工执行退回已接受。
+ * 预期：退回成功；状态、认领者、上报标记的清理与历史留痕同需求条目。
+ * 单号 REQ-20261204-005（SPEC-01；README 背景写明机制与类型无关）。 */
+test('SC-15 Bug 待测试条目同样可退回已接受', async function testBugItemReturnsToAccepted(t) {
+  const p = await f_mkProject();
+  try {
+    const a = await f_mkPlannedBug(p, 'Bug 待测试直退');
+    f_seedReported(p, a, { seedLock: true });
+    assert.equal(f_statusOf(p, a).type, 'bug', '基线：应为 Bug 条目');
+
+    await f_atb(p, ['status', a, 'accepted']);
+
+    const st = f_statusOf(p, a);
+    assert.equal(st.status, 'accepted', `Bug 条目应退回已接受：${st.status}`);
+    assert.equal(st.owner, null, '退回后认领者应清空');
+    assert.equal(st.agentCompletedAt, null, '退回后上报标记应清除');
+    assert.ok(!fs.existsSync(f_claimLockFile(p, a)), '退回后认领锁应删除');
+    const edge = (st.history || []).find((h) => h.from === 'in-progress' && h.to === 'accepted');
+    assert.match(String(edge?.note || ''), /人工退回已接受/, `历史应留痕人工退回：${JSON.stringify(st.history)}`);
+    assert.equal(f_refineStates(p).items[a]?.state, 'unrefined', 'Bug 条目退回后完善状态应为未完善');
+  } finally {
+    f_cleanup(p);
+  }
+});
+
+/**
+ * 场景：SC-16 分析确认已答并确认续跑时不按「未作答」拦截（README SPEC-06 的反向分支）。
+ * 输入：待测试条目带 confirmed（已作答、确认继续）的分析确认记录；人工执行退回已接受。
+ * 预期：退回成功（规格只对 waiting 记录要求拒绝）；条目已接受。
+ * 单号 REQ-20261204-005（SPEC-06）。 */
+test('SC-16 分析确认已作答时不阻断退回', async function testConfirmedAnalysisConfirmDoesNotBlockReturn(t) {
+  const p = await f_mkProject();
+  try {
+    const a = await f_mkPlannedItem(p, '确认已答可直退');
+    f_seedReported(p, a, { seedLock: false });
+    f_seedConfirmRecord(p, a, {
+      state: 'confirmed', round: 1, kind: 'analyze', itemId: a, title: '确认分析口径',
+      declaredAt: f_T0, declaredBy: 'analysis-a', reason: '分析发现规格歧义，请人工确认口径',
+      questions: [{ id: 'q1', question: '按方案 A 还是 B？', answer: '方案 A' }],
+      projectRoot: p.root, fingerprint: { version: 1, files: {} },
+      events: [{ at: f_T0, kind: 'declared', by: 'analysis-a', note: '声明确认问题' }, { at: f_T0, kind: 'confirmed', by: 'human', note: '已作答并确认继续' }],
+    });
+
+    const r = await f_atbRaw(p, ['status', a, 'accepted']);
+
+    assert.equal(r.status, 0, `分析确认已答时退回应成功：${r.stdout}${r.stderr}`);
+    assert.equal(f_statusOf(p, a).status, 'accepted', '分析确认已答时条目应退回已接受');
+  } finally {
+    f_cleanup(p);
+  }
+});
+
+/**
+/**
+ * 场景：SC-17 已完成条目不能退回已接受（非法状态流转）。
+ * 输入：条目已人工确认完成（done）；人工执行 atb status <ID> accepted。
+ * 预期：命令失败并说明非法流转；条目保持已完成、历史不变。
+ * 单号 REQ-20261204-005（SPEC-01 入口限定为待测试条目的护栏）。 */
+test('SC-17 已完成条目不能退回已接受', async function testDoneItemCannotReturnToAccepted(t) {
+  const p = await f_mkProject();
+  try {
+    const a = await f_mkPlannedItem(p, '已完成不可直退');
+    await f_atb(p, ['status', a, 'in-progress']);
+    await f_atb(p, ['status', a, 'done']);
+    const historyBefore = JSON.stringify(f_statusOf(p, a).history);
+
+    const r = await f_atbFail(p, ['status', a, 'accepted']);
+
+    assert.notEqual(r.status, 0, `已完成条目的退回应失败：${r.stdout}${r.stderr}`);
+    assert.match(`${r.stdout}${r.stderr}`, /非法流转/, `错误应说明非法流转：${r.stdout}${r.stderr}`);
+    const st = f_statusOf(p, a);
+    assert.equal(st.status, 'done', `拒绝后条目应保持已完成：${st.status}`);
+    assert.equal(JSON.stringify(st.history), historyBefore, '拒绝后历史不应变化');
+  } finally {
+    f_cleanup(p);
+  }
+});
