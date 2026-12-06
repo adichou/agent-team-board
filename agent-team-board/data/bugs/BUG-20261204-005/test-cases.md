@@ -4,12 +4,13 @@
 
 ## 用例统计
 
-- **总用例数**：本轮登记新增 1 例（真实行为用例，登记时红灯——开发轮已补齐夹具清单使其转绿，见下）；既有受影响用例 269 条（全部为「修订后转绿」对象，不在本轮登记、不写引用块）。
-- **分组与编号**：EXPECT-01 → 0 条新增（既有约 242 条受影响，豁免专用用例）；EXPECT-02 → 1 条新增 SC-01/SC-02（同文件同方法两条断言链）+ 既有 17 条受影响；EXPECT-03 → 0 条新增（既有 1 条护栏受影响，豁免专用用例）；EXPECT-04 → 0 条新增（诊断注记留痕口径，现场根因无法在仓库内稳定复现，豁免专用用例，根因记未覆盖待下次定时运行实证）。
+- **总用例数**：本单登记用例共 7 例——分析轮登记新增 1 例（真实行为用例，登记时红灯——开发轮已补齐夹具清单使其转绿，见下）+ 2026-12-06 AI 测试（QA）补 6 例（SC-04 ~ SC-09，登记时 6 绿 0 红，见 EXPECT-02 下方「AI 测试补充」）；既有受影响用例 269 条（全部为「修订后转绿」对象，不在本轮登记、不写引用块）。
+- **分组与编号**：EXPECT-01 → 0 条新增（既有约 242 条受影响，豁免专用用例）；EXPECT-02 → 7 例：分析轮 1 条新增 SC-01/SC-02（同文件同方法两条断言链）+ AI 测试补充 6 条 SC-04 ~ SC-09+ 既有 17 条受影响；EXPECT-03 → 0 条新增（既有 1 条护栏受影响，豁免专用用例）；EXPECT-04 → 0 条新增（诊断注记留痕口径，现场根因无法在仓库内稳定复现，豁免专用用例，根因记未覆盖待下次定时运行实证）。
 - **涉及测试文件与方法**：
   - 新增：`scripts/tests/bin/agent/guard-fixture-closure-bug-20261204-005.test.mjs` → `testGuardFixtureCopiesLoadAndBlockStatusWrite`。
+  - AI 测试补充（2026-12-06）：`scripts/tests/bin/agent/guard-fixture-closure-branches-bug-20261204-005.test.mjs` → `testGuardFixtureCopiesExistAndMatchSource`、`testGuardFixtureCopiesResolveEveryRelativeImport`、`testHookConfigsDispatchGuardScriptPresentInCopies`、`testGuardBlocksCreatingStatusFileWithoutSeed`、`testGuardStillBlocksAfterUnmockAndRepeatedWrites`、`testStatusWriteGuardedByFixtureCopyNotRepoSource`。
   - 既有受影响（按文件聚合，全量明细见 README「现象」）：分布见下方影响表。
-- **真实行为 / 占位 / 未覆盖**：新增 1 例为真实行为用例（真实装配夹具世界、真实执行守卫）；本单无占位用例；EXPECT-04 根因记未覆盖（原因见该节）。
+- **真实行为 / 占位 / 未覆盖**：AI 测试补充的 6 例全部为真实行为用例（真实夹具世界、真实钩子调起守卫副本，无 Mock 业务函数、无预置结果）。分析轮新增 1 例为真实行为用例（真实装配夹具世界、真实执行守卫）；本单无占位用例；EXPECT-04 根因记未覆盖（原因见该节）。
 - **2026-12-05 交回分析轮修订**：本轮无新登记用例（上方引用块为领取时已有登记，原文未动）。开发轮实跑发现 9 条登记用例成因与原归类不符并交回裁定：讨论引用 3 条（SC-REQ-DETAIL-09、SC-REQ-DETAIL-15、SC-48）断言 REQ-20261201-005 已确认删除的能力 → **删除**；上架目标 6 条（SC-SETTING-04/05/17/18、SC-SETTING-TARGET-01、SC-SETTINGS-LAYOUT-02）实为 REQ-20261201-005 删除 `actions/release.mjs` 时带走的设置页桥接函数所致（能力本身在用）→ **保留断言、恢复桥接后转绿**。证据链与残码清单见 design.md「残码与范围裁定」；预期行为新增 EXPECT-05 承接。269 条之外的 SC-BATCH-COMMIT-01（AI 测试页签晚于定时运行合入 dev 所致，dev 基线稳定复现）经裁定纳入本单，登记为受影响用例修订。
 - **2026-12-05 接续轮（开发完成后的第二次交回分析）**：实现已全部完成并验证（bin 137/137 + 82/82 绿、UI 分区 1113 例 1111 绿、lint 0 错 0 警，明细见 test-report.md），本轮不改用例、不新增登记，只做文档对齐：上轮裁定的 3 删 6 留已核实在测试文件落实（删除处留注释）；家族一计数按重归因修正为约 242 条；家族三 package.test.mjs 与兄弟单 BUG-20261204-001 放宽断言的衔接补记（见影响表家族三行与 README EXPECT-03）。上一轮上报被「已确认用例保护检查」拦下的 4 处全部为合法变动，根因是用例基线末次留存早于这些变动合入 dev（明细见工作区 case-protection-block.txt），本轮分析完成后系统按工作区修订版重新留存基线，下一轮开发重新认领即可直接上报。
 
@@ -132,6 +133,76 @@
 - 前置数据与操作：同 SC-01 静态对账链；将来任一守卫模块新增相对导入而清单未同步时，闭包对账立即失败并点名缺失模块。
 - 明确预期：红灯先于任何行为用例失败出现，开发按点名补清单即可恢复；本条为 SC-01 断言的持续语义，不单独执行。
 - 实际文件/方法：同 SC-01。
+
+#### AI 测试补充（2026-12-06，QA：对照 EXPECT-02 补路径分支）
+
+以下 6 例写在本单专属测试文件 `scripts/tests/bin/agent/guard-fixture-closure-branches-bug-20261204-005.test.mjs`（单独成文件，避免与其他条目向同一文件末尾追加造成合回冲突）。环境装配沿用 `i_resetHookWorld`（经 litenvi-node 门面 t_mock 装配内存文件卷与虚拟子进程，夹具文件级 after 统一交还），业务入口是 mock Agent 的 Write 工具 → 宿主 PreToolUse 钩子 → 守卫副本，不 Mock 自研业务函数、不预置拦截结果。登记时实跑 6 例全绿，未发现红灯。
+
+```code-ref-js
+{"path": "scripts/tests/bin/agent/guard-fixture-closure-branches-bug-20261204-005.test.mjs", "method": "testGuardFixtureCopiesExistAndMatchSource"}
+```
+
+```code-ref-js
+{"path": "scripts/tests/bin/agent/guard-fixture-closure-branches-bug-20261204-005.test.mjs", "method": "testGuardFixtureCopiesResolveEveryRelativeImport"}
+```
+
+```code-ref-js
+{"path": "scripts/tests/bin/agent/guard-fixture-closure-branches-bug-20261204-005.test.mjs", "method": "testHookConfigsDispatchGuardScriptPresentInCopies"}
+```
+
+```code-ref-js
+{"path": "scripts/tests/bin/agent/guard-fixture-closure-branches-bug-20261204-005.test.mjs", "method": "testGuardBlocksCreatingStatusFileWithoutSeed"}
+```
+
+```code-ref-js
+{"path": "scripts/tests/bin/agent/guard-fixture-closure-branches-bug-20261204-005.test.mjs", "method": "testGuardStillBlocksAfterUnmockAndRepeatedWrites"}
+```
+
+```code-ref-js
+{"path": "scripts/tests/bin/agent/guard-fixture-closure-branches-bug-20261204-005.test.mjs", "method": "testStatusWriteGuardedByFixtureCopyNotRepoSource"}
+```
+
+##### SC-04 拷贝清单条目在仓库存在、无重复，且副本与源码一致
+
+- 对应预期：EXPECT-02 正常流程第 1 句（夹具按拷贝清单把守卫及依赖带入临时插件根）。
+- 补的分支：清单条目失效（指向已删除的文件或目录）、清单重复、副本内容与仓库源码不一致（过期副本）。
+- 输入：MODULE_COPIES 清单、仓库源码、夹具插件根副本；收尾经 mock Agent Write 状态文件真实调起守卫。
+- 明确预期：清单无重复；每个条目在仓库是普通文件；副本与源码逐字节一致；守卫副本经钩子调起后拦截直写、状态文件不变。
+
+##### SC-05 副本内相对导入（含动态 import()）都能在插件根解析到文件
+
+- 对应预期：EXPECT-02 异常流程（守卫依赖再扩大时清单必须同步）。
+- 补的分支：SC-01 的闭包对账只认静态 `import` / `export … from`，守卫将来用动态 `import('./x.mjs')` 引入项目内模块时不会被点名；本例从插件根副本自身位置出发解析每条相对说明符，补上这一形态。
+- 输入：每个副本模块源码里的相对说明符；收尾真实调起守卫。
+- 明确预期：闭包内至少有一条相对导入（本例有覆盖对象）；所有相对说明符的落点在插件根内真实存在，缺失时点名「哪个副本 → 哪条导入」；守卫拦截直写、文件不变。
+
+##### SC-06 两份宿主钩子配置调起的守卫脚本都在拷贝清单内
+
+- 对应预期：EXPECT-02「按 hooks/hooks.json 声明的形态（node state-guard.mjs file）拦截」。
+- 补的分支：配置调起的脚本不在清单（夹具世界里钩子必然启动失败并按放行处理）；配置写死绝对路径；只登记一种守卫模式。
+- 输入：hooks/hooks.json（ZCode）与 hooks/codex.json（Codex）的 PreToolUse 条目；收尾真实调起守卫。
+- 明确预期：每份配置都有指向 `<插件根>/scripts/state-guard.mjs` 的钩子且经插件根变量定位；该脚本在清单内；file 与 bash 两种模式都有登记；守卫拦截直写、文件不变。
+
+##### SC-07 状态文件未播种时新建状态文件被拦截且不落盘
+
+- 对应预期：EXPECT-02 正常流程第 2 句（状态直写按既有语义拦截）。
+- 补的分支：SC-02 只验证「改已有文件」，本例验证「新建」——目标是尚不存在的状态文件时同样拦截，且不留下半截文件。
+- 输入：重建后状态目录为空的夹具世界；mock Agent Write 一个新的 `runtime/status/REQ-20261105-009.json`。
+- 明确预期：blocked=true、原因含「已拦截」；目标文件未被创建；状态目录仍为空。
+
+##### SC-08 调用方卸载文件卷后重建夹具世界，守卫仍拦截重复直写
+
+- 对应预期：EXPECT-02 正常流程第 2 句；放行与拦截语义不因世界重建丢失。
+- 补的分支：清理与可恢复（调用方 `liteFs.t_unmock()` 后再 `i_resetHookWorld()`）、重复操作（同一 Agent 连续两次直写）。
+- 输入：重建 → 卸载 → 再重建并播种；同一 Agent 连续两次 Write 状态文件。
+- 明确预期：两次都 blocked=true，第一次原因含「已拦截」，两次之后文件内容都保持播种值；子进程调用账本里恰有 2 次 file 模式守卫调用。
+
+##### SC-09 夹具世界里执行拦截的是守卫副本而非仓库源码
+
+- 对应预期：EXPECT-02 标题「夹具在副本内可完整加载」——防线必须真的是副本在工作。
+- 补的分支：夹具的宿主插件根在副本缺失时会退回仓库根运行守卫（源码照样拦截），仅凭「被拦截」无法区分验的是副本还是仓库源码；本例用调用账本直接核对。
+- 输入：重建并播种后 mock Agent Write 状态文件；`liteChildProcess.t_calls()` 调用账本。
+- 明确预期：拦截且文件不变；账本里守卫脚本路径全部位于夹具临时插件根内；没有任何一次调起仓库目录下的 `scripts/state-guard.mjs`。
 
 ### EXPECT-03 测试命令与质量基线一致（1 条转绿）
 
