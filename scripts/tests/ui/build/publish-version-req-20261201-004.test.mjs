@@ -556,3 +556,357 @@ test('SC-18 遮罩关闭取消不改文件', async function testMaskCloseCancels
   assert.equal(f_calls('publish').length, 0, '遮罩关闭后不得上传');
   assert.equal(f_versionRecord(f).release?.confirmedAt, undefined, '遮罩关闭后版本计划保持未发布');
 });
+
+// ---------------------------------------------------------------------------
+// QA 补充用例（2026-12-06，run-20261206-120558-caab）：对照规格补边界、对已有用例补路径分支。
+// 夹具一律经真实页面驱动，故障只注入在环境边界（lite-fs 文件错误、npm 命令回包）。
+// ---------------------------------------------------------------------------
+
+/**
+ * 场景：SPEC-04 格式保留边界——package.json 四空格缩进、CRLF 换行、无末尾换行，其他字段里出现与版本号
+ * 相同的字样；package-lock.json 顶层版本落后、依赖条目里有多处 version、没有 packages[""]。
+ * 输入：确认前替换两个版本文件。【界面】检查通过后点击「确认发布」。
+ * 预期：package.json 只有 version 字面量变化（逐字节比较）；lock 只有顶层 version 变化，依赖条目与缩进
+ * 原样，不新增 packages[""]；照常打包并置为已发布。
+ * 单号：REQ-20261201-004
+ */
+test('SC-19 回写只替换 version 字面量并保留其余字节', async function testWriteBackPreservesOtherBytes(t) {
+  const f = await f_openPublish(t);
+  const pkgBefore = [
+    '{\r\n    "name": "release-demo",\r\n    "description": "上一版 1.2.2 的说明",\r\n    "scripts": {\r\n        "test": "node --test"\r\n    },\r\n    "version": "1.2.2"\r\n}',
+  ][0];
+  const lockBefore = [
+    '{\r\n  "name": "release-demo",\r\n  "version": "1.2.1",\r\n  "lockfileVersion": 2,\r\n  "requires": true,\r\n  "packages": {\r\n    "node_modules/left-pad": {\r\n      "version": "1.3.0"\r\n    }\r\n  },\r\n  "dependencies": {\r\n    "left-pad": {\r\n      "version": "1.3.0"\r\n    }\r\n  }\r\n}',
+  ][0];
+  liteFs.writeFileSync(f_pkgFile, pkgBefore);
+  liteFs.writeFileSync(f_lockFile, lockBefore);
+  await f_check(f);
+  // 输入：确认发布。
+  await f.page.locator('#bldRelGo').click();
+  await f.page.locator('#bldPublishWrap').waitFor({ state: 'detached' });
+  await expect(f.page.locator('[data-rel-publish]'), '格式特殊的项目同样标记已发布').toHaveText('已发布');
+  // 预期 1：package.json 只有 version 字面量变化，缩进、CRLF、字段顺序、无末尾换行都原样。
+  assert.equal(f_text(f_pkgFile), pkgBefore.replace('"version": "1.2.2"', '"version": "1.2.3"'), 'package.json 除 version 外应逐字节不变');
+  // 预期 2：lock 只有顶层 version 变化，依赖条目的 version 与格式不变，不新增 packages[""]。
+  assert.equal(f_text(f_lockFile), lockBefore.replace('"version": "1.2.1"', '"version": "1.2.3"'), 'package-lock.json 除顶层 version 外应逐字节不变');
+  assert.equal(JSON.parse(f_text(f_lockFile)).packages[''], undefined, 'lock 没有 packages[""] 时不得新增');
+  // 预期 3：照常打包一次并置为已发布。
+  assert.equal(f_calls('pack').length, 1, '确认后应恰好执行一次 npm pack');
+  f_assertPublished(f, '格式保留');
+});
+
+/**
+ * 场景：SPEC-04 / SPEC-14 package.json 已是发行号但 package-lock.json 仍落后。
+ * 输入：package.json 版本 1.2.3，package-lock.json 版本 1.2.2；发行号 1.2.3。【界面】检查通过后点击「确认发布」。
+ * 预期：确认窗标明已是 1.2.3 不改动；package.json 内容不变，lock 顶层与 packages[""] 同步为 1.2.3；照常发布。
+ * 单号：REQ-20261201-004
+ */
+test('SC-20 清单已一致而锁文件落后时只同步锁文件', async function testLockBehindIsSynced(t) {
+  const f = await f_openPublish(t, { pkgVersion: '1.2.3', lock: false });
+  liteFs.writeFileSync(f_lockFile, f_lock('1.2.2'));
+  const pkgBefore = f_text(f_pkgFile);
+  await f_check(f);
+  assert.match(await f_dialog(f), /已是 1\.2\.3/, 'package.json 已是发行号时确认窗应标明不改动');
+  // 输入：确认发布。
+  await f.page.locator('#bldRelGo').click();
+  await f.page.locator('#bldPublishWrap').waitFor({ state: 'detached' });
+  await expect(f.page.locator('[data-rel-publish]'), '只同步锁文件后同样标记已发布').toHaveText('已发布');
+  // 预期：package.json 逐字节不变；lock 两处同步。
+  assert.equal(f_text(f_pkgFile), pkgBefore, 'package.json 已一致时不得改动内容');
+  const lock = JSON.parse(f_text(f_lockFile));
+  assert.equal(lock.version, '1.2.3', 'lock 落后时顶层版本应同步为发行号');
+  assert.equal(lock.packages[''].version, '1.2.3', 'lock 落后时 packages[""] 版本应同步为发行号');
+  assert.equal(f_calls('pack').length, 1, '确认后应恰好执行一次 npm pack');
+  f_assertPublished(f, '锁文件落后');
+});
+
+/**
+ * 场景：SPEC-11 回写过程中 package.json 写成功、package-lock.json 写失败（磁盘写满类错误）。
+ * 输入：版本文件 1.2.2；发行号 1.2.3。检查通过后只对 package-lock.json 的写入注入 ENOSPC，再点击「确认发布」。
+ * 预期：发布失败并显示原因；package.json 恢复原文（不部分落盘），lock 原样；不打包、不上传、保持未发布。
+ * 单号：REQ-20261201-004
+ */
+test('SC-21 锁文件写失败时 package.json 不部分落盘', async function testLockWriteFailureKeepsBothFiles(t) {
+  const f = await f_openPublish(t);
+  await f_check(f);
+  const pkgBefore = f_text(f_pkgFile), lockBefore = f_text(f_lockFile);
+  // 输入：lock 文件写入失败后确认发布。
+  const remove = liteFs.t_inject({ op: 'writeFileSync', path: f_lockFile, code: 'ENOSPC' });
+  t.after(remove);
+  await f.page.locator('#bldRelGo').click();
+  await f_waitOutcome(f);
+  remove();
+  // 预期 1：失败原因可见，不打包、不上传。
+  assert.match(await f.page.locator('#buildView').innerText(), /package-lock\.json/, 'lock 写失败应显示失败原因');
+  assert.equal(f_calls('pack').length, 0, 'lock 写失败后不得执行 npm pack');
+  assert.equal(f_calls('publish').length, 0, 'lock 写失败后不得上传');
+  // 预期 2：两个文件都不部分落盘，保持未发布。
+  assert.equal(f_text(f_pkgFile), pkgBefore, 'lock 写失败时 package.json 应恢复原文，不得只改一半');
+  assert.equal(f_text(f_lockFile), lockBefore, 'lock 写失败时 package-lock.json 应保持原样');
+  assert.equal(f_versionRecord(f).release?.confirmedAt, undefined, 'lock 写失败后版本计划保持未发布');
+});
+
+/**
+ * 场景：SPEC-11 回写失败后排除故障重新发布。
+ * 输入：版本文件 1.2.2；发行号 1.2.3。第一次确认时 package.json 读写被拒（EACCES），解除后重新点「发布」并确认。
+ * 预期：第一次失败且文件原样；解除后重检通过、确认窗仍显示 1.2.2 → 1.2.3，回写并打包成功、置为已发布。
+ * 单号：REQ-20261201-004
+ */
+test('SC-22 回写失败排除故障后可再次发布', async function testWriteBackFailureThenRetry(t) {
+  const f = await f_openPublish(t);
+  await f_check(f);
+  const pkgBefore = f_text(f_pkgFile);
+  const remove = liteFs.t_inject({ path: f_pkgFile, code: 'EACCES' });
+  t.after(remove);
+  // 输入：第一次确认发布，回写失败。
+  await f.page.locator('#bldRelGo').click();
+  await f_waitOutcome(f);
+  remove();
+  assert.equal(f_text(f_pkgFile), pkgBefore, '回写失败时 package.json 应保持原样');
+  assert.equal(f_calls('pack').length, 0, '回写失败后不得执行 npm pack');
+  // 输入：解除故障，返回后重新点「发布」并确认。
+  await f.page.locator('#bldRelBack').click();
+  await f.page.locator('#bldPublishWrap').waitFor({ state: 'detached' });
+  await f_check(f);
+  // 预期 1：重检通过，回写计划仍是 1.2.2 → 1.2.3。
+  assert.equal(await f.page.locator('#bldRelGo').count(), 1, '排除故障后重检应通过');
+  assert.match(await f_dialog(f), /1\.2\.2[\s\S]*1\.2\.3/, '重检确认窗应仍显示从 1.2.2 回写到 1.2.3');
+  await f.page.locator('#bldRelGo').click();
+  await f.page.locator('#bldPublishWrap').waitFor({ state: 'detached' });
+  // 预期 2：重试回写并打包成功，版本计划已发布。
+  await expect(f.page.locator('[data-rel-publish]'), '回写重试成功后按钮标记已发布').toHaveText('已发布');
+  assert.equal(JSON.parse(f_text(f_pkgFile)).version, '1.2.3', '重试后 package.json 应改为发行号');
+  assert.equal(f_calls('pack').length, 1, '重试应恰好打包一次');
+  f_assertPublished(f, '回写失败重试');
+  assert.ok(f_versionRecord(f).release?.confirmedAt, '重试成功后版本计划应落盘已发布');
+});
+
+/**
+ * 场景：SPEC-11 回写时 package-lock.json 不是合法 JSON（键没加引号）。
+ * 输入：package.json 版本 1.2.2，package-lock.json 内容为「{version: "1.2.2"}」；发行号 1.2.3。检查通过后点击「确认发布」。
+ * 预期：检查阶段不读 lock 内容、照常通过；确认后发布失败并说明原因，两个文件原样，不打包、保持未发布。
+ * 说明：锁文件「内容被截断 / 缺右引号」的形态会让回写的文本定位陷入死循环（服务进程卡死），用例无法在
+ * 有限时间内收尾，故不写成自动化用例，已在 QA 回执里作为问题单独报告。
+ * 单号：REQ-20261201-004
+ */
+test('SC-23 锁文件不是合法 JSON 时回写失败不落盘', async function testBrokenLockFailsWriteBack(t) {
+  const f = await f_openPublish(t);
+  const lockText = '{version: "1.2.2"}';
+  liteFs.writeFileSync(f_lockFile, lockText);
+  await f_check(f);
+  const pkgBefore = f_text(f_pkgFile);
+  assert.equal(await f.page.locator('#bldRelGo').count(), 1, '检查阶段只读清单，lock 内容不影响检查');
+  // 输入：确认发布。
+  await f.page.locator('#bldRelGo').click();
+  await f_waitOutcome(f);
+  // 预期：失败原因可见，两个文件原样，不打包、未发布。
+  assert.match(await f.page.locator('#buildView').innerText(), /失败/, 'lock 不可解析时应给出失败反馈');
+  assert.equal(f_text(f_pkgFile), pkgBefore, 'lock 不可解析时 package.json 不得被改动');
+  assert.equal(f_text(f_lockFile), lockText, 'lock 不可解析时 lock 文件不得被改动');
+  assert.equal(f_calls('pack').length, 0, 'lock 不可解析时不得执行 npm pack');
+  assert.equal(f_versionRecord(f).release?.confirmedAt, undefined, 'lock 不可解析时版本计划保持未发布');
+});
+
+/**
+ * 场景：SPEC-08 发行号的更多边界——带构建号、带 v 前缀、预发布段带前导零。
+ * 输入：release-demo，package.json 版本 1.2.2；发行号分别为 1.2.3+build.1、v1.2.3、1.2.3-beta.01（三组独立夹具）。
+ * 预期：1.2.3+build.1 通过检查进入二次确认；v1.2.3 与 1.2.3-beta.01 检查不通过并指出该发行号，不改文件、不打包。
+ * 单号：REQ-20261201-004
+ */
+test('SC-24 构建号合法而 v 前缀与预发布前导零不合法', async function testSemVerBoundaryForms(t) {
+  // 场景一：带构建号的发行号合法。
+  const a = await f_openPublish(t, { release: '1.2.3+build.1' });
+  const pkgBefore = f_text(f_pkgFile);
+  await f_check(a);
+  assert.equal(await a.page.locator('#bldRelGo').count(), 1, '带构建号的 1.2.3+build.1 应通过检查');
+  assert.match(await f_dialog(a), /1\.2\.3\+build\.1/, '确认窗应显示带构建号的发行号');
+  // 场景二：带 v 前缀不合法。
+  const b = await f_openPublish(t, { release: 'v1.2.3' });
+  await f_check(b);
+  assert.equal(await b.page.locator('#bldRelBack').count(), 1, 'v1.2.3 不应进入二次确认');
+  assert.match(await f_dialog(b), /本地版本包[\s\S]{0,200}v1\.2\.3/, '检查不通过应指出发行号 v1.2.3');
+  assert.equal(await b.page.locator('#bldRelGo').count(), 0, '不通过时不得提供确认发布按钮');
+  // 场景三：预发布段带前导零不合法。
+  const c = await f_openPublish(t, { release: '1.2.3-beta.01' });
+  await f_check(c);
+  assert.equal(await c.page.locator('#bldRelBack').count(), 1, '1.2.3-beta.01 不应进入二次确认');
+  assert.match(await f_dialog(c), /本地版本包[\s\S]{0,200}1\.2\.3-beta\.01/, '检查不通过应指出发行号 1.2.3-beta.01');
+  assert.equal(await c.page.locator('#bldRelGo').count(), 0, '不通过时不得提供确认发布按钮');
+  assert.equal(f_text(f_pkgFile), pkgBefore, '三次检查都不得修改 package.json');
+  assert.equal(f_calls('pack').length, 0, '检查阶段不得执行 npm pack');
+});
+
+/**
+ * 场景：SPEC-09 清单是合法 JSON 但不是对象、或缺少 version。
+ * 输入：package.json 内容分别为 [] 与 {"name":"release-demo"}；发行号 1.2.3（两组独立夹具）。点击「发布」。
+ * 预期：版本检查项不通过并指向 package.json，不进入二次确认，文件内容不变，不打包。
+ * 单号：REQ-20261201-004
+ */
+test('SC-25 清单不是对象或缺版本号时检查不通过', async function testManifestNotObjectOrNoVersion(t) {
+  // 场景一：JSON 数组。
+  const first = '[]\n';
+  const a = await f_openPublish(t, { pkgText: first, lock: false });
+  await f_check(a);
+  assert.equal(await a.page.locator('#bldRelBack').count(), 1, '清单不是对象时不应进入二次确认');
+  assert.match(await f_dialog(a), /本地版本包[\s\S]{0,200}package\.json/, '清单不是对象时应指向 package.json');
+  assert.equal(await a.page.locator('#bldRelGo').count(), 0, '不通过时不得提供确认发布按钮');
+  assert.equal(f_text(f_pkgFile), first, '检查不得改写数组形态的 package.json');
+  // 场景二：没有 version。
+  const second = JSON.stringify({ name: 'release-demo' }, null, 2) + '\n';
+  const b = await f_openPublish(t, { pkgText: second, lock: false });
+  await f_check(b);
+  assert.equal(await b.page.locator('#bldRelBack').count(), 1, '清单缺版本号时不应进入二次确认');
+  assert.match(await f_dialog(b), /本地版本包[\s\S]{0,200}(版本|version)/, '清单缺版本号时应说明缺少版本号');
+  assert.equal(await b.page.locator('#bldRelGo').count(), 0, '不通过时不得提供确认发布按钮');
+  assert.equal(f_text(f_pkgFile), second, '检查不得改写缺版本号的 package.json');
+  assert.equal(f_calls('pack').length, 0, '检查不通过时不得执行 npm pack');
+});
+
+/**
+ * 场景：SPEC-13 npm pack 正常退出但输出不是 JSON。
+ * 输入：release-demo，版本文件 1.2.2；发行号 1.2.3。确认时 npm pack 以 0 退出、stdout 为「npm notice 打包完成」。
+ * 预期：发布失败并说明产物校验不通过；不上传、保持未发布；已回写的版本号保留。
+ * 单号：REQ-20261201-004
+ */
+test('SC-26 pack 输出不是 JSON 时产物校验失败', async function testPackOutputNotJson(t) {
+  const f = await f_openPublish(t);
+  await f_check(f);
+  const npm = mgr.command('npm');
+  t.after(() => npm.t_onRun(null));
+  npm.t_onRun(call => call.argv[0] === 'pack' ? { status: 0, stdout: 'npm notice 打包完成', stderr: '' } : undefined);
+  // 输入：确认发布。
+  await f.page.locator('#bldRelGo').click();
+  await f_waitOutcome(f);
+  // 预期：产物校验失败，不记成功、不上传、保持未发布，版本号保留。
+  assert.match(await f.page.locator('#buildView').innerText(), /失败/, 'pack 输出不可解析时应给出失败反馈');
+  assert.equal(f_calls('publish').length, 0, '产物校验失败后不得上传');
+  assert.equal(f_versionRecord(f).release?.confirmedAt, undefined, '产物校验失败时版本计划保持未发布');
+  assert.equal(JSON.parse(f_text(f_pkgFile)).version, '1.2.3', '产物校验失败时 package.json 应保留回写的发行号');
+  assert.equal(f_runs(f).some(r => r.status === 'succeeded'), false, '产物校验失败不得记为发布成功');
+});
+
+/**
+ * 场景：SPEC-13 npm pack 返回的包名 / 版本 / 文件名正确，但运行目录里找不到产物文件。
+ * 输入：release-demo，版本文件 1.2.2；发行号 1.2.3。确认时 npm pack 真实打包后，运行目录里的产物文件被移走。
+ * 预期：发布失败并说明运行目录里找不到产物；不上传、保持未发布；已回写的版本号保留。
+ * 单号：REQ-20261201-004
+ */
+test('SC-27 运行目录里找不到产物时校验失败', async function testPackArtifactMissing(t) {
+  const f = await f_openPublish(t);
+  await f_check(f);
+  const npm = mgr.command('npm');
+  t.after(() => npm.t_onRun(null));
+  let tarball = null;
+  npm.t_onRun(async (call, runBuiltin) => {
+    if (call.argv[0] !== 'pack') return undefined;
+    const result = await runBuiltin();
+    // 环境注入：产物文件在 npm 退出后被移走（例如被清理程序删除），回包保持成功。
+    tarball = liteFs.readdirSync(f_runsRoot).flatMap(id => liteFs.readdirSync(`${f_runsRoot}/${id}`).map(name => `${f_runsRoot}/${id}/${name}`)).find(file => file.endsWith('.tgz'));
+    liteFs.unlinkSync(tarball);
+    return result;
+  });
+  // 输入：确认发布。
+  await f.page.locator('#bldRelGo').click();
+  await f_waitOutcome(f);
+  // 预期：说明产物缺失，不记成功、不上传、保持未发布，版本号保留。
+  assert.match(await f.page.locator('#buildView').innerText(), /找不到/, '产物缺失时应说明运行目录里找不到产物');
+  assert.equal(liteFs.existsSync(tarball), false, '产物文件应确实不在运行目录');
+  assert.equal(f_calls('publish').length, 0, '产物缺失时不得上传');
+  assert.equal(f_versionRecord(f).release?.confirmedAt, undefined, '产物缺失时版本计划保持未发布');
+  assert.equal(JSON.parse(f_text(f_pkgFile)).version, '1.2.3', '产物缺失时 package.json 应保留回写的发行号');
+  assert.equal(f_runs(f).some(r => r.status === 'succeeded'), false, '产物缺失不得记为发布成功');
+});
+
+/**
+ * 场景：SPEC-12 / SPEC-07 已配置仓库的项目打包失败。
+ * 输入：release-demo，版本 1.2.2，publishConfig.registry 指向模拟仓库；发行号 1.2.3。确认时 npm pack 非零退出。
+ * 预期：发布失败并显示 npm 错误信息；不上传，也不先置为已发布；已回写的版本号保留。
+ * 单号：REQ-20261201-004
+ */
+test('SC-28 带仓库项目打包失败时不上传也不置为已发布', async function testRegistryPackFailureSkipsUpload(t) {
+  const f = await f_openPublish(t, { registry: f_registry });
+  await f_check(f);
+  const npm = mgr.command('npm');
+  t.after(() => npm.t_onRun(null));
+  npm.t_onRun(call => call.argv[0] === 'pack' ? { status: 1, stdout: '', stderr: 'npm error 打包脚本失败' } : undefined);
+  // 输入：确认发布。
+  await f.page.locator('#bldRelGo').click();
+  await f_waitOutcome(f);
+  // 预期：只打包一次、不上传、保持未发布，版本号保留。
+  assert.match(await f.page.locator('#buildView').innerText(), /打包脚本失败/, '打包失败应显示 npm 的错误信息');
+  assert.equal(f_calls('pack').length, 1, '失败来自一次实际的 npm pack 调用');
+  assert.equal(f_calls('publish').length, 0, '打包失败后不得上传');
+  assert.equal(f_versionRecord(f).release?.confirmedAt, undefined, '打包失败发生在置为已发布之前，版本计划保持未发布');
+  assert.equal(JSON.parse(f_text(f_pkgFile)).version, '1.2.3', '打包失败时 package.json 应保留回写的发行号');
+});
+
+/**
+ * 场景：SPEC-10 已配置仓库的项目在二次确认窗取消。
+ * 输入：release-demo，版本文件 1.2.2，publishConfig.registry 指向模拟仓库；发行号 1.2.3。检查通过后点击「取消」。
+ * 预期：确认窗显示目标仓库与产物名；取消后文件不变、不打包、不上传、保持未发布。
+ * 单号：REQ-20261201-004
+ */
+test('SC-29 带仓库项目取消确认不回写不上传', async function testRegistryCancelKeepsEverything(t) {
+  const f = await f_openPublish(t, { registry: f_registry });
+  const pkgBefore = f_text(f_pkgFile), lockBefore = f_text(f_lockFile);
+  await f_check(f);
+  const dialog = await f_dialog(f);
+  assert.ok(dialog.includes(f_registry), '确认窗应显示目标仓库');
+  assert.match(dialog, /release-demo-1\.2\.3\.tgz/, '确认窗应显示将生成的产物文件名');
+  // 输入：取消。
+  await f.page.locator('#bldRelCancel').click();
+  await f.page.locator('#bldPublishWrap').waitFor({ state: 'detached' });
+  // 预期：一切保持原样。
+  assert.equal(f_text(f_pkgFile), pkgBefore, '取消后 package.json 不得被修改');
+  assert.equal(f_text(f_lockFile), lockBefore, '取消后 package-lock.json 不得被修改');
+  assert.equal(f_calls('pack').length, 0, '取消后不得执行 npm pack');
+  assert.equal(f_calls('publish').length, 0, '取消后不得上传');
+  assert.equal(f_versionRecord(f).release?.confirmedAt, undefined, '取消后版本计划保持未发布');
+});
+
+/**
+ * 场景：SPEC-03 / SPEC-06 没有 lock 文件的本地项目查看确认窗并发布。
+ * 输入：release-demo，只有 package.json（1.2.2）；发行号 1.2.3。【界面】查看确认窗后点击「确认发布」。
+ * 预期：确认窗写明 lock 不涉及、产物确认后生成；发布计划顺序为 回写版本号 → npm pack → 置为已发布 → 生成本地版本包（不上传）；
+ * 发布后主按钮「已发布」且不可再点，只打包一次。
+ * 单号：REQ-20261201-004
+ */
+test('SC-30 无锁文件确认窗写明不涉及且发布计划顺序正确', async function testNoLockPlanOrderAndDisabledAfterPublish(t) {
+  const f = await f_openPublish(t, { lock: false });
+  await f_check(f);
+  const dialog = await f_dialog(f);
+  // 预期 1：确认窗说明 lock 不涉及、产物确认后生成，以及发布计划的先后顺序。
+  assert.match(dialog, /package-lock\.json[^\n]{0,20}不涉及/, '没有 lock 文件时确认窗应写明不涉及');
+  assert.match(dialog, /release-demo-1\.2\.3\.tgz[^\n]{0,10}确认后生成/, '本地模式确认窗应标明产物在确认后生成');
+  const order = ['回写版本号到', '执行 npm pack 生成 release-demo-1.2.3.tgz', '已发布', '生成本地版本包'].map(key => dialog.indexOf(key));
+  assert.ok(order.every(at => at >= 0), `确认窗应列出完整发布计划（实际：${dialog}）`);
+  assert.deepEqual([...order].sort((a, b) => a - b), order, '发布计划应按 回写 → 打包 → 置为已发布 → 生成本地版本包 排列');
+  // 输入：确认发布。
+  await f.page.locator('#bldRelGo').click();
+  await f.page.locator('#bldPublishWrap').waitFor({ state: 'detached' });
+  // 预期 2：已发布后不能再次发布。
+  const button = f.page.locator('[data-rel-publish]');
+  await expect(button, '发布后按钮标记已发布').toHaveText('已发布');
+  assert.equal(await button.isDisabled(), true, '已发布后发布按钮应禁用，不能再次发布');
+  assert.equal(liteFs.existsSync(f_lockFile), false, '全程不得新建 lock 文件');
+  assert.equal(f_calls('pack').length, 1, '确认后应恰好执行一次 npm pack');
+});
+
+/**
+ * 场景：SPEC-05 在确认窗快速连点两次「确认发布」。
+ * 输入：release-demo，版本文件 1.2.2；发行号 1.2.3。检查通过后双击「确认发布」。
+ * 预期：只回写一次、只打包一次、只有一条成功的发布运行；按钮只显示一次「已发布」。
+ * 单号：REQ-20261201-004
+ */
+test('SC-31 连点两次确认只打包一次', async function testDoubleConfirmPacksOnce(t) {
+  const f = await f_openPublish(t);
+  await f_check(f);
+  // 输入：双击确认发布。
+  await f.page.locator('#bldRelGo').dblclick();
+  await f.page.locator('#bldPublishWrap').waitFor({ state: 'detached' });
+  await expect(f.page.locator('[data-rel-publish]'), '连点后按钮标记已发布').toHaveText('已发布');
+  // 预期：只打包一次、只有一条成功的发布运行。
+  assert.equal(f_calls('pack').length, 1, '连点两次确认不得重复打包');
+  assert.equal(f_runs(f).filter(r => r.status === 'succeeded').length, 1, '连点两次确认不得产生两条成功运行');
+  f_assertPublished(f, '连点确认');
+});
