@@ -38,8 +38,20 @@ ok 1 - SC-APR-03 注册表登记apidocs组且看板隐藏
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T16:33:44.503Z · /Users/adichou/Documents/src/agent-team-board · 40e06b98b238b775e2feb495e9b0fa7b8603f31a · `node --test --test-name-pattern ^(?:SC-APR-01 总帮助列出apidocs命令组|SC-APR-02 apidocs用法列出全部子命令)$ scripts/tests/bin/tasks/api-docs-help-bug-20261207-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-APR-01 总帮助列出apidocs命令组
+ok 2 - SC-APR-02 apidocs用法列出全部子命令
+````
+
+- 2026-12-07T16:33:44.762Z · /Users/adichou/Documents/src/agent-team-board · 40e06b98b238b775e2feb495e9b0fa7b8603f31a · `node --test --test-name-pattern ^(?:SC-APR-03 注册表登记apidocs组且看板隐藏)$ scripts/tests/ui/commands/apidocs-registry-bug-20261207-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-APR-03 注册表登记apidocs组且看板隐藏
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261207-007/1796660872125-e4754775`。
