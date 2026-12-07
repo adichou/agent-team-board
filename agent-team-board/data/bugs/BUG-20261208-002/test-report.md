@@ -32,8 +32,14 @@ ok 2 - SC-02 英文发布说明同步删除不构建句且其余保留
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T18:39:41.254Z · /Users/adichou/Documents/src/agent-team-board · 93be80c025332ac6f27fbe70a1514a09a5bb92e1 · `node --test --test-name-pattern ^(?:SC-01 中文发布说明删除不构建字样且其余保留|SC-02 英文发布说明同步删除不构建句且其余保留)$ scripts/tests/ui/build/release-desc-bug-20261208-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 中文发布说明删除不构建字样且其余保留
+ok 2 - SC-02 英文发布说明同步删除不构建句且其余保留
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261208-002/1796668697575-31b95139`。
