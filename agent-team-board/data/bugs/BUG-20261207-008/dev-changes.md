@@ -1,0 +1,324 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：6 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：3（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- dee2a8b test: 审查发布文档弹窗：「通过审核」等待期间按钮无处理中状态，失败原因不留在按钮旁，看起来像点不动 BUG-20261207-008
+  - `scripts/tests/ui/build/build-review-approve-busy-bug-20261207-008.test.mjs`（新增文件）：新增用例「testReviewApproveBusyStateWhileRequestInFlight」「testOtherColumnNotBlockedWhileOneReviewInFlight」「testReviewFailureReasonStaysBesideButtonAndRetry」；行 +192 −0
+    - + // 审查发布文档「通过审核」处理中状态与失败留痕（BUG-20261207-008）浏览器黑盒用例：真实页面与
+    - + // 生产前后端，环境边界使用 litenvi-node（lite 链）。审核请求的慢与失败经 environment.http.injectFault
+    - + // 控制（响应闸门 / 一次失败注入），观察口径是请求账本与页面可见控件。用例注释格式：用例上方一段
+    - + // 「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。等待断言统一经 f_assertWait：
+    - + // Playwright expect 负责自动等待页面到达可观察完成点，失败转 assert.fail 上抛 ERR_ASSERTION，
+    - + // 保证红灯是真实断言失败而非等待/装配错误。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import { i_openDocuments } from '../../lib/lite-build-util.mjs';
+    - + import { i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+    - + 
+    - + const f_REVIEW_PATH = '/api/build/docs/review';
+    - + const f_ERROR_TEXT = '审核失败注入：README.md 不存在或不可读（用例注入）';
+    - + 
+    - + /** 以 node:assert 承接 Playwright 等待断言的失败——红灯必须以 ERR_ASSERTION 报出。本身不是用例。 */
+    - + async function f_assertWait(step, assertion) {
+    - +   try {
+    - +     await step();
+    - +   } catch (e) {
+    - +     assert.fail(`${assertion}（等待后未满足：${String(e && e.message ? e.message.split('\n')[0] : e)}）`);
+    - +   }
+    - + }
+    - + 
+    - + /** 注入响应闸门：审核请求真实执行但响应挂起，返回放行函数；等第一条被挂起的请求进入账本（装配自检）。本身不是用例。 */
+    - + async function f_holdReviewResponses(t, f) {
+    - +   const gate = Promise.withResolvers();
+    - +   const remove = f.environment.http.injectFault({ method: 'POST', path: f_REVIEW_PATH, phase: 'response', wait: gate.promise });
+    - +   const release = () => { gate.resolve(); remove(); };
+    - +   t.after(release);
+    - +   return { release, waitFirstHeld: () => f_assertWait(
+    - +     () => expect.poll(() => f.requests('POST', f_REVIEW_PATH).length, { timeout: 10_000, message: '注入闸门后点击应有一条审核请求被挂起' }).toBeGreaterThan(0),
+    - +     '注入闸门后点击应有一条审核请求被挂起',
+    - +   ) };
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：点击「通过审核」后按钮立即进入处理中态——「审核中…」并禁用，等待期间同栏不能触发第二个审核请求，请求结束后按钮转已审核。
+    - +  * 输入：【界面】打开审查弹窗 README 页签并点击 README.md 栏「通过审核」；【服务端】审核请求的响应被闸门挂起（不自动放行），之后放行。
+    - +  * 预期：处理中按钮文本为「审核中…」且 disabled（EXPECT-01）；脚本派发点击也不发出第二个请求，账本恰 1 条（EXPECT-02 同栏部分）；放行后按钮转「已审核」。
+    - +  * 单号：BUG-20261207-008（EXPECT-01、EXPECT-02 同栏不重复触发）。
+    - +  */
+    - + test('testReviewApproveBusyStateWhileRequestInFlight', async function testReviewApproveBusyStateWhileRequestInFlight(t) {
+    - +   // 输入：已合并版本 + 五份默认语言文档；打开审查弹窗
+    - +   const f = await i_openDocuments(t);
+    - +   await f.page.locator('[data-pf-review]').click();
+    - +   const approve = f.page.locator('[data-review-approve="README.md"]');
+    - +   // 预期 1（操作前基线）：按钮显示「通过审核」且可点
+    - +   await expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：操作前基线按钮可见').toBeVisible();
+    - +   await expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：操作前基线文本为通过审核').toHaveText('通过审核');
+    - +   await expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：操作前基线按钮可点').toBeEnabled();
+    - +   // 输入：把审核请求的响应挂起，点击「通过审核」
+    - +   const { release, waitFirstHeld } = await f_holdReviewResponses(t, f);
+    - +   await approve.click();
+    - +   await waitFirstHeld();
+    - +   // 预期 2（EXPECT-01）：点击后按钮立即显示「审核中…」并禁用，等待期间保持
+    - +   await f_assertWait(
+    - +     () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中文案').toContainText('审核中…'),
+    - +     'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中文案「审核中…」应出现在按钮上',
+    - +   );
+    - +   await f_assertWait(
+    - +     () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中禁用').toBeDisabled(),
+    - +     'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中按钮应禁用',
+    - +   );
+    - +   // 预期 3（EXPECT-02 同栏部分）：等待期间再点（含脚本派发）也不发第二个审核请求，账本恰 1 条
+    - +   await approve.dispatchEvent('click');
+    - +   assert.equal(f.requests('POST', f_REVIEW_PATH).length, 1, `testReviewApproveBusyStateWhileRequestInFlight：EXPECT-02 等待期间不得发出第二个审核请求（实际 ${f.requests('POST', f_REVIEW_PATH).length} 条）`);
+    - +   // 输入：放行挂起的响应
+    - +   release();
+    - +   // 预期 4（EXPECT-01）：请求结束后按钮转「已审核」态
+    - +   await f_assertWait(
+    - +     () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 请求结束转已审核').toContainText('已审核'),
+    - +     'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 请求结束后按钮应转「已审核」',
+    - +   );
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：某栏审核在途时其余栏不受影响——README.md 挂起期间 README_en.md 照常可点、照常发出自己的审核请求并进入处理中态，放行后两栏都已审核。
+    - +  * 输入：【界面】中英双语语言集版本，打开审查弹窗 README 页签，先后点击 README.md 与 README_en.md 栏「通过审核」；【服务端】审核请求的响应被同一闸门挂起后放行。
+    - +  * 预期：README.md 在途时 README_en.md 按钮 enabled 且文本不变（EXPECT-02）；点 README_en.md 后账本 2 条、其按钮也「审核中…」；放行后两栏都「已审核」。
+    - +  * 单号：BUG-20261207-008（EXPECT-02 其余栏不受在途影响）。
+    - +  */
+    - + test('testOtherColumnNotBlockedWhileOneReviewInFlight', async function testOtherColumnNotBlockedWhileOneReviewInFlight(t) {
+    - +   // 输入：中英双语语言集版本 + 七份发布文档（默认五份 + README_en.md）；打开审查弹窗
+    - +   const f = await i_openDocuments(t, { version: { langs: ['cn', 'en'] }, seed(fs) {
+    - +     fs.writeFileSync(`${i_PROJECT_ROOT}/README_en.md`, '# README\n\n原始正文\n');
+    - +   } });
+    - +   await f.page.locator('[data-pf-review]').click();
+    - +   const approveCn = f.page.locator('[data-review-approve="README.md"]');
+    - +   const approveEn = f.page.locator('[data-review-approve="README_en.md"]');
+    - +   // 预期 1（操作前基线）：两栏按钮都显示「通过审核」且可点
+    - +   await expect(approveCn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：中文栏基线可点').toBeEnabled();
+    - +   await expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：英文栏基线可点').toBeEnabled();
+    - +   // 输入：把审核请求的响应挂起，点 README.md 栏「通过审核」
+    - +   const { release, waitFirstHeld } = await f_holdReviewResponses(t, f);
+    - +   await approveCn.click();
+    - +   await waitFirstHeld();
+    - +   // 预期 2（EXPECT-01）：README.md 栏进入处理中态
+    - +   await f_assertWait(
+    - +     () => expect(approveCn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-01 中文栏处理中文案').toContainText('审核中…'),
+    - +     'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-01 中文栏处理中文案「审核中…」应出现在按钮上',
+    - +   );
+    - +   // 预期 3（EXPECT-02）：README.md 在途时 README_en.md 栏不受影响——仍可点、文本不变
+    - +   await f_assertWait(
+    - +     () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏仍可点').toBeEnabled(),
+    - +     'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏不受他栏在途影响应仍可点',
+    - +   );
+    - +   await f_assertWait(
+    - +     () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏文本不变').toHaveText('通过审核'),
+    - +     'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏文本应保持「通过审核」',
+    - +   );
+    - +   // 输入：点 README_en.md 栏「通过审核」
+    - +   await approveEn.click();
+    - +   // 预期 4（EXPECT-02）：英文栏照常发出自己的审核请求（账本 2 条）并进入处理中态
+    - +   await f_assertWait(
+    - +     () => expect.poll(() => f.requests('POST', f_REVIEW_PATH).length, { timeout: 10_000, message: 'EXPECT-02 其他栏审核请求应进入账本' }).toBe(2),
+    - +     `testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 其他栏应发出自己的审核请求（账本应 2 条，实际 ${f.requests('POST', f_REVIEW_PATH).length} 条）`,
+    - +   );
+    - +   await f_assertWait(
+    - +     () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏处理中文案').toContainText('审核中…'),
+    - +     'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏处理中文案「审核中…」应出现在按钮上',
+    - +   );
+    - +   // 输入：放行两条挂起的响应
+    - +   release();
+    - +   // 预期 5（EXPECT-01 放行部分）：放行后两栏都转「已审核」
+    - +   await f_assertWait(
+    - +     () => expect(approveCn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后中文栏已审核').toContainText('已审核'),
+    - +     'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后中文栏应转「已审核」',
+    - +   );
+    - +   await f_assertWait(
+    - +     () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后英文栏已审核').toContainText('已审核'),
+    - +     'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后英文栏应转「已审核」',
+    - +   );
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：审核失败时失败原因留在按钮旁且不随右上角提示消失，按钮恢复可点；清除故障后重试成功，失败说明清除、按钮转已审核。
+    - +  * 输入：【界面】打开审查弹窗并点击 README.md 栏「通过审核」；【服务端】注入一次审核请求失败（500 + 服务端错误文案），重试不再注入。
+    - +  * 预期：按钮旁出现失败说明（data-review-error 挂点）且含服务端错误原文；toast 自动隐藏后说明仍在；按钮恢复「通过审核」可点；重试成功后说明清除、按钮转「已审核」，账本恰 2 条。
+    - +  * 单号：BUG-20261207-008（EXPECT-03）。
+    - +  */
+    - + test('testReviewFailureReasonStaysBesideButtonAndRetry', async function testReviewFailureReasonStaysBesideButtonAndRetry(t) {
+    - +   // 输入：已合并版本 + 五份默认语言文档；打开审查弹窗
+    - +   const f = await i_openDocuments(t);
+    - +   await f.page.locator('[data-pf-review]').click();
+    - +   const approve = f.page.locator('[data-review-approve="README.md"]');
+    - +   await expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：操作前基线按钮可点').toBeEnabled();
+    - +   // 输入：注入一次审核请求失败，点击「通过审核」
+    - +   const removeFault = f.environment.http.injectFault({ method: 'POST', path: f_REVIEW_PATH, status: 500, body: { error: f_ERROR_TEXT }, once: true });
+    - +   t.after(() => removeFault());
+    - +   await approve.click();
+    - +   // 预期 1（EXPECT-03）：按钮旁出现失败原因说明，内容为服务端错误原文
+    - +   const errNote = f.page.locator('[data-review-error="README.md"]');
+    - +   await f_assertWait(
+    - +     () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明出现').toBeVisible(),
+    - +     'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明应出现在按钮旁（data-review-error 挂点）',
+    - +   );
+    - +   await f_assertWait(
+    - +     () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明原文').toContainText(f_ERROR_TEXT),
+    - +     'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明应含服务端错误原文',
+    - +   );
+    - +   // 预期 2（EXPECT-03）：失败说明不随右上角提示消失——toast 自动隐藏后说明仍在
+    - +   await f_assertWait(
+    - +     () => expect.poll(async () => (await f.page.locator('#toast').getAttribute('class')) || '', { timeout: 8_000, message: 'testReviewFailureReasonStaysBesideButtonAndRetry：失败 toast 应自动消失' }).toContain('hidden'),
+    - +     'testReviewFailureReasonStaysBesideButtonAndRetry：失败 toast 应自动消失',
+    - +   );
+    - +   await f_assertWait(
+    - +     () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 toast 消失后说明仍在').toBeVisible(),
+    - +     'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 toast 消失后失败说明应仍可见',
+    - +   );
+    - +   // 预期 3（EXPECT-03）：失败后按钮恢复可点，文本回「通过审核」
+    - +   await f_assertWait(
+    - +     () => expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮恢复可点').toBeEnabled(),
+    - +     'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮应恢复可点',
+    - +   );
+    - +   await f_assertWait(
+    - +     () => expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮文本恢复').toContainText('通过审核'),
+    - +     'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮文本应恢复「通过审核」',
+    - +   );
+    - +   // 输入：不再注入失败（once 已消耗），直接重试
+    - +   await approve.click();
+    - +   // 预期 4（EXPECT-03）：重试成功后失败说明清除、按钮转「已审核」，失败与重试各发出一次请求
+    - +   await f_assertWait(
+    - +     () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试后说明清除').toHaveCount(0),
+    - +     'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试后失败说明应清除',
+    - +   );
+    - +   await f_assertWait(
+    - +     () => expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试成功转已审核').toContainText('已审核'),
+    - +     'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试成功后按钮应转「已审核」',
+    - +   );
+    - +   assert.equal(f.requests('POST', f_REVIEW_PATH).length, 2, `testReviewFailureReasonStaysBesideButtonAndRetry：失败与重试应各发出一次审核请求（实际 ${f.requests('POST', f_REVIEW_PATH).length} 条）`);
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 2c18b66 doc: 审查发布文档弹窗：「通过审核」等待期间按钮无处理中状态，失败原因不留在按钮旁，看起来像点不动 BUG-20261207-008
+  - `agent-team-board/data/bugs/BUG-20261207-008/README.md`（修改文件）：行 +37 −16
+    - + - 引入来源：REQ-20260921-008（审查弹窗与逐文件「通过审核」首版实现即弹窗级忙碌标记、按钮无处理中态、失败只进 toast；编号经 `atb list` 核验在册）
+    - + - 请求成功或失败都只靠一条一闪而过的右上角提示告知（约 3.2 秒后自动消失）；失败原因不会留在按钮旁。
+    - + 代码层面的佐证（2026-12-08 分析核实，与现象吻合）：
+    - + 
+    - + - 审查弹窗渲染「通过审核」按钮时只看该文件的审核状态（「已审核」时置灰），完全不看请求是否在途——`scripts/web/build.js` `renderReviewModal` 的按钮拼接与 `scripts/web/actions/build.mjs` `approveReviewFile`。
+    - + - 审核在途的忙碌标记（`review.busy`）只在点击入口做静默拦截：在途时再点直接返回，不给任何反馈；且该标记是整个弹窗共用一份，某栏等待时其他语言栏点击同样被静默忽略。
+    - + - 失败信息只进右上角提示（toast），没有写入任何留在页面上的状态，弹窗重渲染后即不可见。
+    - + 
+    - + 前置环境：看板服务已启动（`atb serve`）；一个已创建发布计划、进入「文档与翻译」步骤的版本；至少一份待审核的发布文档（如 README.md「已总结待审核」）。浏览器界面语言为中文（zh-CN）。
+    - + 1. 打开发布页，选中该版本，进入「文档与翻译」，点「审查」按钮打开「审查发布文档」弹窗。
+    - + 2. 让看板服务短暂变忙，使审核请求耗时肉眼可感：例如同浏览器另开一个标签页触发耗时接口，或直接在浏览器开发者工具「网络」面板把 `docs/review` 请求限速。
+    - + 3. 在弹窗内点任一待审核栏（如 README.md 栏）的「通过审核」按钮。
+    - + 4. 观察：按钮外观不变、仍显示「通过审核」且可点击；再次点击没有任何提示，也不发出第二个请求；数秒后请求返回，仅右上角闪过一条提示。
+    - + 5. 失败变体：让请求失败（如把待审核文件在磁盘上移除后点击「通过审核」），观察右上角提示约 3 秒后消失，此后弹窗内没有任何残留的失败说明，用户无从知道刚才为什么没通过审核。
+    - + 6. 其他栏变体：在步骤 3 的请求尚未返回期间，点另一栏（如 README_en.md 栏）的「通过审核」——同样没有任何反应，该栏请求也没有发出。
+    - + 
+    - + ### EXPECT-01 审核等待期间按钮有明确处理中状态
+    - + - 点击「通过审核」后，该栏按钮立即显示「审核中…」并禁用，直到请求结束；处理中状态不受右上角提示消失影响，始终显示在按钮上。
+    - + - 请求成功结束后，该栏按钮转「✔ 已审核」态（沿用现有已审核样式与置灰口径）。
+    - + - 请求失败结束后，该栏按钮退出「审核中…」恢复可点（失败留痕见 EXPECT-03）。
+    - + ### EXPECT-02 等待期间不重复触发审核，其余栏不受在途影响
+    - + - 等待期间该栏不能再点：处理中按钮处于禁用态，即使脚本方式触发点击事件也被前端忙碌拦截，不会发出第二个审核请求。
+    - + - 某栏审核在途时，其余栏不受影响：各栏按钮照常可点、照常发出自己的审核请求（审核互斥按文件粒度，不做整个弹窗锁定）。依据：审查弹窗本就按栏逐文件通过审核，某栏等待不应阻塞其他栏；现状「整个弹窗共用一份忙碌标记」正是「反复点击都没有反应」体验的一部分。
+    - + ### EXPECT-03 审核失败原因留在按钮旁，失败后可直接重试
+    - + - 请求失败时，该栏按钮旁显示失败原因（如「文件不存在或不可读」），来自服务端错误信息原文；该说明持续留在页面上，不随右上角提示消失。
+    - + - 失败后该栏按钮恢复可点（文本回「通过审核」），用户可以直接重试。
+    - + - 重试成功后，该栏失败说明清除，按钮转「✔ 已审核」。
+    - + ### 界面设计
+    - + 
+    - + 布局沿用现有审查弹窗：顶部页签（文档类型 + 审核计数）、多语言栏并排（每栏头部为文件名 + 审核状态标签 + 操作区、栏体为只读预览）、底部审核进度与关闭按钮。本单只增加两个状态反馈，均落在每栏头部的操作区（`.bld-review-col-acts`）内，不改动弹窗结构与现有样式基调：
+    - + 
+    - + 1. 处理中态（落实 EXPECT-01 / EXPECT-02）：在途审核的那一栏按钮文本由「通过审核」变为「审核中…」（英文界面 'Approving…'，词条入 `scripts/web/i18n.js`），并置为 `disabled`（沿用现有按钮禁用样式）；该栏审核状态标签不变。其余栏按钮维持「通过审核」可点态。空态（「（空文档）」）与加载态（「正在读取文档内容…」）沿用现状，不在本单范围。
+    - + 2. 失败态（落实 EXPECT-03）：请求失败后，该栏按钮旁（按钮同排右侧或紧随其下）显示失败说明行：红色小字、内容为服务端返回的错误原文，元素挂 `data-review-error="<文件名>"` 供测试与样式定位；与右上角提示互为补充——提示负责即时告知，说明行负责留痕。说明行在该栏重试发起新请求或审核成功后清除。
+    - + 
+    - + ### 界面展示
+    - + 
+    - + 可交互演示见 [./ui-demo.html](./ui-demo.html)：单文件、无外网依赖，浏览器直接打开。演示对照两块界面——左侧为缺陷现状（按钮点击无反馈、失败无留痕），右侧为修复后效果（「审核中…」处理中态、按钮旁失败留痕、其他栏不受影响）；顶部提供「模拟请求变慢」「模拟请求失败」开关与每栏独立的模拟操作，可交互体验 EXPECT-01～EXPECT-03 的正常与异常状态。
+    - − ## 现象
+    - − 
+    - − - 请求成功或失败都只靠一条一闪而过的右上角提示告知；失败原因不会留在按钮旁。
+    - − 1. 打开发布页，进入「文档与翻译」，点「审查」打开「审查发布文档」弹窗。
+    - − 2. 让看板服务短暂变忙（例如同浏览器另开一个标签页触发耗时接口），或直接在「网络」面板把 `docs/review` 请求限速。
+    - − 3. 点任一栏的「通过审核」。
+    - − 4. 观察：按钮外观不变、仍可点击；再次点击没有提示；数秒后才出现一条右上角通知，失败时通知消失后页面没有任何残留说明。
+    - − ### EXPECT-01 审核等待期间按钮有明确状态
+    - − - 点击「通过审核」后，该栏按钮立即显示「审核中…」并禁用，直到请求结束。
+    - − - 等待期间该栏不能再点，也不会触发第二个审核请求。
+    - − ### EXPECT-02 审核失败原因留在按钮旁
+    - − - 请求失败时，该栏按钮旁显示失败原因（例如「文件不存在或不可读」），不随通知消失。
+    - − - 失败后按钮恢复可点，用户可以直接重试。
+    - − ## 复现步骤
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261207-008/design.md`（修改文件）：行 +35 −3
+    - + - 引入来源：REQ-20260921-008（经 `atb list` 核验在册，提交 01db0bf6）。该需求首版实现审查弹窗与
+    - +   逐文件「通过审核」动作，三点缺陷随首版引入：按钮渲染只看审核状态不看在途、忙碌标记整个弹窗
+    - +   共用一份且在途再点静默返回、失败只进右上角提示不落页面；BUG-20260925-006 仅移除编辑入口并改
+    - +   置灰提示文案，未改变这三点。
+    - + 2026-12-08 分析核实（与用户报告现象吻合，均指 `scripts/web/` 前端）：
+    - + 
+    - + 1. 「通过审核」按钮由 `build.js` `renderReviewModal` 拼接，渲染条件只有该文件的审核状态（`stateOf(file) === 'reviewed'` 时置灰显示「✔ 已审核」），完全不看审核请求是否在途——`actions/build.mjs` `approveReviewFile` 设置的 `review.busy` 在界面上没有任何呈现。
+    - + 2. `review.busy` 是整个审查弹窗共用一份的忙碌标记：`approveReviewFile` 入口检测到 busy 直接 `return`，不给任何反馈。因此等待期间同栏重复点击、其他语言栏首次点击都被静默忽略，用户感觉「点不动」。
+    - + 3. 请求失败时错误只经 `toast`（右上角提示，约 3.2 秒后自动消失）呈现，没有写入任何留在页面上的状态；弹窗后续任何重渲染都不会再显示失败原因。
+    - + 
+    - + 本单未引入开源库（理由：无合适库——改动只是给既有 `pf.review` 状态对象加两个按文件字段并在既有模板上
+    - + 做条件渲染，属几行内的小步修改，没有可复用的独立开源能力，引入依赖反而加大成本）。
+    - + 
+    - + ### 实现（2026-12-08 开发补充）
+    - + 
+    - + - `scripts/web/actions/build.mjs` `approveReviewFile`：忙碌标记从「整个弹窗共用一份」改为按文件记账
+    - +   （`pf.review.busyFiles`，该栏在途再点静默拦截、不发第二个请求，其余栏照常发自己的请求）；`busy`
+    - +   保留并恒等于「有任一栏在途」，遮罩关闭守卫沿用不变。失败原因按文件留痕（`pf.review.errors[file]`
+    - +   存服务端错误原文），重试发起新请求时先清除该文件旧留痕。点击先 `render()` 再发请求，按钮立即转
+    - +   「审核中…」禁用态；请求结束（成功或失败）清在途标记并重渲染。
+    - + - `scripts/web/build.js` `renderReviewModal`：按钮三态渲染——已审核（置灰「✔ 已审核」，口径沿用现状）/
+    - +   该栏在途（禁用「审核中…」，不加已审核 title）/ 其余（「通过审核」可点）。失败说明渲染在按钮同容器
+    - +   `.bld-review-col-acts` 内，挂 `data-review-error="<文件名>"` 与 `role="alert"`，文本为服务端错误
+    - +   原文（数据不进 i18n 词典翻译）。
+    - + - `scripts/web/i18n.js`：新增静态词条 `'审核中…': 'Approving…'`（中文原文为键）。
+    - + - `scripts/web/style.css`：新增 `.bld-review-error`（红色小字 12px，用全局错误色 `var(--warn)`，
+    - +   超长换行）。
+    - + 
+    - + 
+    - + - 审核成功路径与审核记录口径不变：仍走 `POST /api/build/docs/review` 固化内容 hash，请求体与
+    - +   docsFlow 更新处理沿用现状，本单只加前端状态反馈与失败留痕。
+    - + - 失败说明只描述最近一次请求：同栏重试发起新请求即清除，成功后无残留；toast 文案与自动消失时长
+    - +   沿用现状未改，两者互为补充（提示即时告知，说明行负责留痕）。
+    - + - 既有用例不受影响：`scripts/tests/ui/build/build-docs.test.mjs` 只断言请求结束后的最终态，本单
+    - +   未改最终态口径（开发中实跑 21/21 通过）；本单 3 例新行为用例见 test-cases.md。
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+
+## 本次合回的文件
+
+- `scripts/web/actions/build.mjs`
+- `scripts/web/build.js`
+- `scripts/web/i18n.js`
+- `scripts/web/style.css`
+- `scripts/tests/ui/build/build-review-approve-busy-bug-20261207-008.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261207-008/README.md`
+- `agent-team-board/data/bugs/BUG-20261207-008/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261207-008","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"2c18b66","subject":"doc: 审查发布文档弹窗：「通过审核」等待期间按钮无处理中状态，失败原因不留在按钮旁，看起来像点不动 BUG-20261207-008","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261207-008/README.md","status":"M","lines":{"added":["- 引入来源：REQ-20260921-008（审查弹窗与逐文件「通过审核」首版实现即弹窗级忙碌标记、按钮无处理中态、失败只进 toast；编号经 \u0060atb list\u0060 核验在册）","- 请求成功或失败都只靠一条一闪而过的右上角提示告知（约 3.2 秒后自动消失）；失败原因不会留在按钮旁。","代码层面的佐证（2026-12-08 分析核实，与现象吻合）：","","- 审查弹窗渲染「通过审核」按钮时只看该文件的审核状态（「已审核」时置灰），完全不看请求是否在途——\u0060scripts/web/build.js\u0060 \u0060renderReviewModal\u0060 的按钮拼接与 \u0060scripts/web/actions/build.mjs\u0060 \u0060approveReviewFile\u0060。","- 审核在途的忙碌标记（\u0060review.busy\u0060）只在点击入口做静默拦截：在途时再点直接返回，不给任何反馈；且该标记是整个弹窗共用一份，某栏等待时其他语言栏点击同样被静默忽略。","- 失败信息只进右上角提示（toast），没有写入任何留在页面上的状态，弹窗重渲染后即不可见。","","前置环境：看板服务已启动（\u0060atb serve\u0060）；一个已创建发布计划、进入「文档与翻译」步骤的版本；至少一份待审核的发布文档（如 README.md「已总结待审核」）。浏览器界面语言为中文（zh-CN）。","1. 打开发布页，选中该版本，进入「文档与翻译」，点「审查」按钮打开「审查发布文档」弹窗。","2. 让看板服务短暂变忙，使审核请求耗时肉眼可感：例如同浏览器另开一个标签页触发耗时接口，或直接在浏览器开发者工具「网络」面板把 \u0060docs/review\u0060 请求限速。","3. 在弹窗内点任一待审核栏（如 README.md 栏）的「通过审核」按钮。","4. 观察：按钮外观不变、仍显示「通过审核」且可点击；再次点击没有任何提示，也不发出第二个请求；数秒后请求返回，仅右上角闪过一条提示。","5. 失败变体：让请求失败（如把待审核文件在磁盘上移除后点击「通过审核」），观察右上角提示约 3 秒后消失，此后弹窗内没有任何残留的失败说明，用户无从知道刚才为什么没通过审核。","6. 其他栏变体：在步骤 3 的请求尚未返回期间，点另一栏（如 README_en.md 栏）的「通过审核」——同样没有任何反应，该栏请求也没有发出。","","### EXPECT-01 审核等待期间按钮有明确处理中状态","- 点击「通过审核」后，该栏按钮立即显示「审核中…」并禁用，直到请求结束；处理中状态不受右上角提示消失影响，始终显示在按钮上。","- 请求成功结束后，该栏按钮转「✔ 已审核」态（沿用现有已审核样式与置灰口径）。","- 请求失败结束后，该栏按钮退出「审核中…」恢复可点（失败留痕见 EXPECT-03）。","### EXPECT-02 等待期间不重复触发审核，其余栏不受在途影响","- 等待期间该栏不能再点：处理中按钮处于禁用态，即使脚本方式触发点击事件也被前端忙碌拦截，不会发出第二个审核请求。","- 某栏审核在途时，其余栏不受影响：各栏按钮照常可点、照常发出自己的审核请求（审核互斥按文件粒度，不做整个弹窗锁定）。依据：审查弹窗本就按栏逐文件通过审核，某栏等待不应阻塞其他栏；现状「整个弹窗共用一份忙碌标记」正是「反复点击都没有反应」体验的一部分。","### EXPECT-03 审核失败原因留在按钮旁，失败后可直接重试","- 请求失败时，该栏按钮旁显示失败原因（如「文件不存在或不可读」），来自服务端错误信息原文；该说明持续留在页面上，不随右上角提示消失。","- 失败后该栏按钮恢复可点（文本回「通过审核」），用户可以直接重试。","- 重试成功后，该栏失败说明清除，按钮转「✔ 已审核」。","### 界面设计","","布局沿用现有审查弹窗：顶部页签（文档类型 + 审核计数）、多语言栏并排（每栏头部为文件名 + 审核状态标签 + 操作区、栏体为只读预览）、底部审核进度与关闭按钮。本单只增加两个状态反馈，均落在每栏头部的操作区（\u0060.bld-review-col-acts\u0060）内，不改动弹窗结构与现有样式基调：","","1. 处理中态（落实 EXPECT-01 / EXPECT-02）：在途审核的那一栏按钮文本由「通过审核」变为「审核中…」（英文界面 'Approving…'，词条入 \u0060scripts/web/i18n.js\u0060），并置为 \u0060disabled\u0060（沿用现有按钮禁用样式）；该栏审核状态标签不变。其余栏按钮维持「通过审核」可点态。空态（「（空文档）」）与加载态（「正在读取文档内容…」）沿用现状，不在本单范围。","2. 失败态（落实 EXPECT-03）：请求失败后，该栏按钮旁（按钮同排右侧或紧随其下）显示失败说明行：红色小字、内容为服务端返回的错误原文，元素挂 \u0060data-review-error=\"<文件名>\"\u0060 供测试与样式定位；与右上角提示互为补充——提示负责即时告知，说明行负责留痕。说明行在该栏重试发起新请求或审核成功后清除。","","### 界面展示","","可交互演示见 [./ui-demo.html](./ui-demo.html)：单文件、无外网依赖，浏览器直接打开。演示对照两块界面——左侧为缺陷现状（按钮点击无反馈、失败无留痕），右侧为修复后效果（「审核中…」处理中态、按钮旁失败留痕、其他栏不受影响）；顶部提供「模拟请求变慢」「模拟请求失败」开关与每栏独立的模拟操作，可交互体验 EXPECT-01～EXPECT-03 的正常与异常状态。"],"removed":["## 现象","","- 请求成功或失败都只靠一条一闪而过的右上角提示告知；失败原因不会留在按钮旁。","1. 打开发布页，进入「文档与翻译」，点「审查」打开「审查发布文档」弹窗。","2. 让看板服务短暂变忙（例如同浏览器另开一个标签页触发耗时接口），或直接在「网络」面板把 \u0060docs/review\u0060 请求限速。","3. 点任一栏的「通过审核」。","4. 观察：按钮外观不变、仍可点击；再次点击没有提示；数秒后才出现一条右上角通知，失败时通知消失后页面没有任何残留说明。","### EXPECT-01 审核等待期间按钮有明确状态","- 点击「通过审核」后，该栏按钮立即显示「审核中…」并禁用，直到请求结束。","- 等待期间该栏不能再点，也不会触发第二个审核请求。","### EXPECT-02 审核失败原因留在按钮旁","- 请求失败时，该栏按钮旁显示失败原因（例如「文件不存在或不可读」），不随通知消失。","- 失败后按钮恢复可点，用户可以直接重试。","## 复现步骤","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":2,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"add","t":"- 引入来源：REQ-20260921-008（审查弹窗与逐文件「通过审核」首版实现即弹窗级忙碌标记、按钮无处理中态、失败只进 toast；编号经 \u0060atb list\u0060 核验在册）"},{"k":"ctx","t":"- 创建：2026-12-07T15:55:27.473Z"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"del","t":""},{"k":"ctx","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"ctx","t":"用户在发布页「审查发布文档」弹窗里点某一栏的「通过审核」，按钮没有任何变化，看起来像点不动。实际请求已经发出，只是在等服务器回应。"}]},{"start":14,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"- 点击后前端发出的审核请求（\u0060POST /api/build/docs/review\u0060）接口本身可用：服务器空闲时 0.06～0.45 秒返回。"},{"k":"ctx","t":"- 等待期间按钮不禁用，也没有「处理中」样式；等待中再点会被前端直接忽略，没有任何提示。"},{"k":"del","t":"- 请求成功或失败都只靠一条一闪而过的右上角提示告知；失败原因不会留在按钮旁。"},{"k":"add","t":"- 请求成功或失败都只靠一条一闪而过的右上角提示告知（约 3.2 秒后自动消失）；失败原因不会留在按钮旁。"},{"k":"ctx","t":"- 当天看板服务存在两处已登记的卡顿（BUG-20261207-004、BUG-20261207-005），服务器被卡住几十秒时，这个缺陷尤其明显：用户反复点击都没有反应。当时 \u0060README_en.md\u0060 最终没有被置为已审核（仍是「已翻译」），用户不知道原因。"},{"k":"ctx","t":"- 「通过审核」是否因失败而被拒绝，当次没有留下可见记录，具体失败原因未确认，属待确认线索。"},{"k":"ctx","t":""},{"k":"add","t":"代码层面的佐证（2026-12-08 分析核实，与现象吻合）："},{"k":"add","t":""},{"k":"add","t":"- 审查弹窗渲染「通过审核」按钮时只看该文件的审核状态（「已审核」时置灰），完全不看请求是否在途——\u0060scripts/web/build.js\u0060 \u0060renderReviewModal\u0060 的按钮拼接与 \u0060scripts/web/actions/build.mjs\u0060 \u0060approveReviewFile\u0060。"},{"k":"add","t":"- 审核在途的忙碌标记（\u0060review.busy\u0060）只在点击入口做静默拦截：在途时再点直接返回，不给任何反馈；且该标记是整个弹窗共用一份，某栏等待时其他语言栏点击同样被静默忽略。"},{"k":"add","t":"- 失败信息只进右上角提示（toast），没有写入任何留在页面上的状态，弹窗重渲染后即不可见。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1. 打开发布页，进入「文档与翻译」，点「审查」打开「审查发布文档」弹窗。"},{"k":"del","t":"2. 让看板服务短暂变忙（例如同浏览器另开一个标签页触发耗时接口），或直接在「网络」面板把 \u0060docs/review\u0060 请求限速。"},{"k":"del","t":"3. 点任一栏的「通过审核」。"},{"k":"del","t":"4. 观察：按钮外观不变、仍可点击；再次点击没有提示；数秒后才出现一条右上角通知，失败时通知消失后页面没有任何残留说明。"},{"k":"add","t":"前置环境：看板服务已启动（\u0060atb serve\u0060）；一个已创建发布计划、进入「文档与翻译」步骤的版本；至少一份待审核的发布文档（如 README.md「已总结待审核」）。浏览器界面语言为中文（zh-CN）。"},{"k":"ctx","t":""},{"k":"add","t":"1. 打开发布页，选中该版本，进入「文档与翻译」，点「审查」按钮打开「审查发布文档」弹窗。"},{"k":"add","t":"2. 让看板服务短暂变忙，使审核请求耗时肉眼可感：例如同浏览器另开一个标签页触发耗时接口，或直接在浏览器开发者工具「网络」面板把 \u0060docs/review\u0060 请求限速。"},{"k":"add","t":"3. 在弹窗内点任一待审核栏（如 README.md 栏）的「通过审核」按钮。"},{"k":"add","t":"4. 观察：按钮外观不变、仍显示「通过审核」且可点击；再次点击没有任何提示，也不发出第二个请求；数秒后请求返回，仅右上角闪过一条提示。"},{"k":"add","t":"5. 失败变体：让请求失败（如把待审核文件在磁盘上移除后点击「通过审核」），观察右上角提示约 3 秒后消失，此后弹窗内没有任何残留的失败说明，用户无从知道刚才为什么没通过审核。"},{"k":"add","t":"6. 其他栏变体：在步骤 3 的请求尚未返回期间，点另一栏（如 README_en.md 栏）的「通过审核」——同样没有任何反应，该栏请求也没有发出。"},{"k":"add","t":""},{"k":"ctx","t":"## 预期行为"},{"k":"ctx","t":""},{"k":"del","t":"### EXPECT-01 审核等待期间按钮有明确状态"},{"k":"add","t":"### EXPECT-01 审核等待期间按钮有明确处理中状态"},{"k":"ctx","t":""},{"k":"del","t":"- 点击「通过审核」后，该栏按钮立即显示「审核中…」并禁用，直到请求结束。"},{"k":"del","t":"- 等待期间该栏不能再点，也不会触发第二个审核请求。"},{"k":"add","t":"- 点击「通过审核」后，该栏按钮立即显示「审核中…」并禁用，直到请求结束；处理中状态不受右上角提示消失影响，始终显示在按钮上。"},{"k":"add","t":"- 请求成功结束后，该栏按钮转「✔ 已审核」态（沿用现有已审核样式与置灰口径）。"},{"k":"add","t":"- 请求失败结束后，该栏按钮退出「审核中…」恢复可点（失败留痕见 EXPECT-03）。"},{"k":"ctx","t":""},{"k":"del","t":"### EXPECT-02 审核失败原因留在按钮旁"},{"k":"add","t":"### EXPECT-02 等待期间不重复触发审核，其余栏不受在途影响"},{"k":"ctx","t":""},{"k":"del","t":"- 请求失败时，该栏按钮旁显示失败原因（例如「文件不存在或不可读」），不随通知消失。"},{"k":"del","t":"- 失败后按钮恢复可点，用户可以直接重试。"},{"k":"add","t":"- 等待期间该栏不能再点：处理中按钮处于禁用态，即使脚本方式触发点击事件也被前端忙碌拦截，不会发出第二个审核请求。"},{"k":"add","t":"- 某栏审核在途时，其余栏不受影响：各栏按钮照常可点、照常发出自己的审核请求（审核互斥按文件粒度，不做整个弹窗锁定）。依据：审查弹窗本就按栏逐文件通过审核，某栏等待不应阻塞其他栏；现状「整个弹窗共用一份忙碌标记」正是「反复点击都没有反应」体验的一部分。"},{"k":"ctx","t":""},{"k":"del","t":"## 复现步骤"},{"k":"add","t":"### EXPECT-03 审核失败原因留在按钮旁，失败后可直接重试"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"- 请求失败时，该栏按钮旁显示失败原因（如「文件不存在或不可读」），来自服务端错误信息原文；该说明持续留在页面上，不随右上角提示消失。"},{"k":"add","t":"- 失败后该栏按钮恢复可点（文本回「通过审核」），用户可以直接重试。"},{"k":"add","t":"- 重试成功后，该栏失败说明清除，按钮转「✔ 已审核」。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"### 界面设计"},{"k":"add","t":""},{"k":"add","t":"布局沿用现有审查弹窗：顶部页签（文档类型 + 审核计数）、多语言栏并排（每栏头部为文件名 + 审核状态标签 + 操作区、栏体为只读预览）、底部审核进度与关闭按钮。本单只增加两个状态反馈，均落在每栏头部的操作区（\u0060.bld-review-col-acts\u0060）内，不改动弹窗结构与现有样式基调："},{"k":"add","t":""},{"k":"add","t":"1. 处理中态（落实 EXPECT-01 / EXPECT-02）：在途审核的那一栏按钮文本由「通过审核」变为「审核中…」（英文界面 'Approving…'，词条入 \u0060scripts/web/i18n.js\u0060），并置为 \u0060disabled\u0060（沿用现有按钮禁用样式）；该栏审核状态标签不变。其余栏按钮维持「通过审核」可点态。空态（「（空文档）」）与加载态（「正在读取文档内容…」）沿用现状，不在本单范围。"},{"k":"add","t":"2. 失败态（落实 EXPECT-03）：请求失败后，该栏按钮旁（按钮同排右侧或紧随其下）显示失败说明行：红色小字、内容为服务端返回的错误原文，元素挂 \u0060data-review-error=\"<文件名>\"\u0060 供测试与样式定位；与右上角提示互为补充——提示负责即时告知，说明行负责留痕。说明行在该栏重试发起新请求或审核成功后清除。"},{"k":"add","t":""},{"k":"add","t":"### 界面展示"},{"k":"add","t":""},{"k":"add","t":"可交互演示见 [./ui-demo.html](./ui-demo.html)：单文件、无外网依赖，浏览器直接打开。演示对照两块界面——左侧为缺陷现状（按钮点击无反馈、失败无留痕），右侧为修复后效果（「审核中…」处理中态、按钮旁失败留痕、其他栏不受影响）；顶部提供「模拟请求变慢」「模拟请求失败」开关与每栏独立的模拟操作，可交互体验 EXPECT-01～EXPECT-03 的正常与异常状态。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261207-008/design.md","status":"M","lines":{"added":["- 引入来源：REQ-20260921-008（经 \u0060atb list\u0060 核验在册，提交 01db0bf6）。该需求首版实现审查弹窗与","  逐文件「通过审核」动作，三点缺陷随首版引入：按钮渲染只看审核状态不看在途、忙碌标记整个弹窗","  共用一份且在途再点静默返回、失败只进右上角提示不落页面；BUG-20260925-006 仅移除编辑入口并改","  置灰提示文案，未改变这三点。","2026-12-08 分析核实（与用户报告现象吻合，均指 \u0060scripts/web/\u0060 前端）：","","1. 「通过审核」按钮由 \u0060build.js\u0060 \u0060renderReviewModal\u0060 拼接，渲染条件只有该文件的审核状态（\u0060stateOf(file) === 'reviewed'\u0060 时置灰显示「✔ 已审核」），完全不看审核请求是否在途——\u0060actions/build.mjs\u0060 \u0060approveReviewFile\u0060 设置的 \u0060review.busy\u0060 在界面上没有任何呈现。","2. \u0060review.busy\u0060 是整个审查弹窗共用一份的忙碌标记：\u0060approveReviewFile\u0060 入口检测到 busy 直接 \u0060return\u0060，不给任何反馈。因此等待期间同栏重复点击、其他语言栏首次点击都被静默忽略，用户感觉「点不动」。","3. 请求失败时错误只经 \u0060toast\u0060（右上角提示，约 3.2 秒后自动消失）呈现，没有写入任何留在页面上的状态；弹窗后续任何重渲染都不会再显示失败原因。","","本单未引入开源库（理由：无合适库——改动只是给既有 \u0060pf.review\u0060 状态对象加两个按文件字段并在既有模板上","做条件渲染，属几行内的小步修改，没有可复用的独立开源能力，引入依赖反而加大成本）。","","### 实现（2026-12-08 开发补充）","","- \u0060scripts/web/actions/build.mjs\u0060 \u0060approveReviewFile\u0060：忙碌标记从「整个弹窗共用一份」改为按文件记账","  （\u0060pf.review.busyFiles\u0060，该栏在途再点静默拦截、不发第二个请求，其余栏照常发自己的请求）；\u0060busy\u0060","  保留并恒等于「有任一栏在途」，遮罩关闭守卫沿用不变。失败原因按文件留痕（\u0060pf.review.errors[file]\u0060","  存服务端错误原文），重试发起新请求时先清除该文件旧留痕。点击先 \u0060render()\u0060 再发请求，按钮立即转","  「审核中…」禁用态；请求结束（成功或失败）清在途标记并重渲染。","- \u0060scripts/web/build.js\u0060 \u0060renderReviewModal\u0060：按钮三态渲染——已审核（置灰「✔ 已审核」，口径沿用现状）/","  该栏在途（禁用「审核中…」，不加已审核 title）/ 其余（「通过审核」可点）。失败说明渲染在按钮同容器","  \u0060.bld-review-col-acts\u0060 内，挂 \u0060data-review-error=\"<文件名>\"\u0060 与 \u0060role=\"alert\"\u0060，文本为服务端错误","  原文（数据不进 i18n 词典翻译）。","- \u0060scripts/web/i18n.js\u0060：新增静态词条 \u0060'审核中…': 'Approving…'\u0060（中文原文为键）。","- \u0060scripts/web/style.css\u0060：新增 \u0060.bld-review-error\u0060（红色小字 12px，用全局错误色 \u0060var(--warn)\u0060，","  超长换行）。","","","- 审核成功路径与审核记录口径不变：仍走 \u0060POST /api/build/docs/review\u0060 固化内容 hash，请求体与","  docsFlow 更新处理沿用现状，本单只加前端状态反馈与失败留痕。","- 失败说明只描述最近一次请求：同栏重试发起新请求即清除，成功后无残留；toast 文案与自动消失时长","  沿用现状未改，两者互为补充（提示即时告知，说明行负责留痕）。","- 既有用例不受影响：\u0060scripts/tests/ui/build/build-docs.test.mjs\u0060 只断言请求结束后的最终态，本单","  未改最终态口径（开发中实跑 21/21 通过）；本单 3 例新行为用例见 test-cases.md。"],"removed":["- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":6,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"add","t":"- 引入来源：REQ-20260921-008（经 \u0060atb list\u0060 核验在册，提交 01db0bf6）。该需求首版实现审查弹窗与"},{"k":"add","t":"  逐文件「通过审核」动作，三点缺陷随首版引入：按钮渲染只看审核状态不看在途、忙碌标记整个弹窗"},{"k":"add","t":"  共用一份且在途再点静默返回、失败只进右上角提示不落页面；BUG-20260925-006 仅移除编辑入口并改"},{"k":"add","t":"  置灰提示文案，未改变这三点。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"2026-12-08 分析核实（与用户报告现象吻合，均指 \u0060scripts/web/\u0060 前端）："},{"k":"add","t":""},{"k":"add","t":"1. 「通过审核」按钮由 \u0060build.js\u0060 \u0060renderReviewModal\u0060 拼接，渲染条件只有该文件的审核状态（\u0060stateOf(file) === 'reviewed'\u0060 时置灰显示「✔ 已审核」），完全不看审核请求是否在途——\u0060actions/build.mjs\u0060 \u0060approveReviewFile\u0060 设置的 \u0060review.busy\u0060 在界面上没有任何呈现。"},{"k":"add","t":"2. \u0060review.busy\u0060 是整个审查弹窗共用一份的忙碌标记：\u0060approveReviewFile\u0060 入口检测到 busy 直接 \u0060return\u0060，不给任何反馈。因此等待期间同栏重复点击、其他语言栏首次点击都被静默忽略，用户感觉「点不动」。"},{"k":"add","t":"3. 请求失败时错误只经 \u0060toast\u0060（右上角提示，约 3.2 秒后自动消失）呈现，没有写入任何留在页面上的状态；弹窗后续任何重渲染都不会再显示失败原因。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"ctx","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"}]},{"start":22,"rows":[{"k":"ctx","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"ctx","t":"未使用开源库的条目不创建该文件。"},{"k":"ctx","t":""},{"k":"add","t":"本单未引入开源库（理由：无合适库——改动只是给既有 \u0060pf.review\u0060 状态对象加两个按文件字段并在既有模板上"},{"k":"add","t":"做条件渲染，属几行内的小步修改，没有可复用的独立开源能力，引入依赖反而加大成本）。"},{"k":"add","t":""},{"k":"add","t":"### 实现（2026-12-08 开发补充）"},{"k":"add","t":""},{"k":"add","t":"- \u0060scripts/web/actions/build.mjs\u0060 \u0060approveReviewFile\u0060：忙碌标记从「整个弹窗共用一份」改为按文件记账"},{"k":"add","t":"  （\u0060pf.review.busyFiles\u0060，该栏在途再点静默拦截、不发第二个请求，其余栏照常发自己的请求）；\u0060busy\u0060"},{"k":"add","t":"  保留并恒等于「有任一栏在途」，遮罩关闭守卫沿用不变。失败原因按文件留痕（\u0060pf.review.errors[file]\u0060"},{"k":"add","t":"  存服务端错误原文），重试发起新请求时先清除该文件旧留痕。点击先 \u0060render()\u0060 再发请求，按钮立即转"},{"k":"add","t":"  「审核中…」禁用态；请求结束（成功或失败）清在途标记并重渲染。"},{"k":"add","t":"- \u0060scripts/web/build.js\u0060 \u0060renderReviewModal\u0060：按钮三态渲染——已审核（置灰「✔ 已审核」，口径沿用现状）/"},{"k":"add","t":"  该栏在途（禁用「审核中…」，不加已审核 title）/ 其余（「通过审核」可点）。失败说明渲染在按钮同容器"},{"k":"add","t":"  \u0060.bld-review-col-acts\u0060 内，挂 \u0060data-review-error=\"<文件名>\"\u0060 与 \u0060role=\"alert\"\u0060，文本为服务端错误"},{"k":"add","t":"  原文（数据不进 i18n 词典翻译）。"},{"k":"add","t":"- \u0060scripts/web/i18n.js\u0060：新增静态词条 \u0060'审核中…': 'Approving…'\u0060（中文原文为键）。"},{"k":"add","t":"- \u0060scripts/web/style.css\u0060：新增 \u0060.bld-review-error\u0060（红色小字 12px，用全局错误色 \u0060var(--warn)\u0060，"},{"k":"add","t":"  超长换行）。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- 审核成功路径与审核记录口径不变：仍走 \u0060POST /api/build/docs/review\u0060 固化内容 hash，请求体与"},{"k":"add","t":"  docsFlow 更新处理沿用现状，本单只加前端状态反馈与失败留痕。"},{"k":"add","t":"- 失败说明只描述最近一次请求：同栏重试发起新请求即清除，成功后无残留；toast 文案与自动消失时长"},{"k":"add","t":"  沿用现状未改，两者互为补充（提示即时告知，说明行负责留痕）。"},{"k":"add","t":"- 既有用例不受影响：\u0060scripts/tests/ui/build/build-docs.test.mjs\u0060 只断言请求结束后的最终态，本单"},{"k":"add","t":"  未改最终态口径（开发中实跑 21/21 通过）；本单 3 例新行为用例见 test-cases.md。"}]}]}}],"entryFields":[]},{"short":"dee2a8b","subject":"test: 审查发布文档弹窗：「通过审核」等待期间按钮无处理中状态，失败原因不留在按钮旁，看起来像点不动 BUG-20261207-008","config":[],"tests":[{"path":"scripts/tests/ui/build/build-review-approve-busy-bug-20261207-008.test.mjs","status":"A","added":["testReviewApproveBusyStateWhileRequestInFlight","testOtherColumnNotBlockedWhileOneReviewInFlight","testReviewFailureReasonStaysBesideButtonAndRetry"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// 审查发布文档「通过审核」处理中状态与失败留痕（BUG-20261207-008）浏览器黑盒用例：真实页面与","// 生产前后端，环境边界使用 litenvi-node（lite 链）。审核请求的慢与失败经 environment.http.injectFault","// 控制（响应闸门 / 一次失败注入），观察口径是请求账本与页面可见控件。用例注释格式：用例上方一段","// 「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。等待断言统一经 f_assertWait：","// Playwright expect 负责自动等待页面到达可观察完成点，失败转 assert.fail 上抛 ERR_ASSERTION，","// 保证红灯是真实断言失败而非等待/装配错误。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import { expect } from '@playwright/test';","import { i_openDocuments } from '../../lib/lite-build-util.mjs';","import { i_PROJECT_ROOT } from '../../lib/lite-board.mjs';","","const f_REVIEW_PATH = '/api/build/docs/review';","const f_ERROR_TEXT = '审核失败注入：README.md 不存在或不可读（用例注入）';","","/** 以 node:assert 承接 Playwright 等待断言的失败——红灯必须以 ERR_ASSERTION 报出。本身不是用例。 */","async function f_assertWait(step, assertion) {","  try {","    await step();","  } catch (e) {","    assert.fail(\u0060${assertion}（等待后未满足：${String(e && e.message ? e.message.split('\\n')[0] : e)}）\u0060);","  }","}","","/** 注入响应闸门：审核请求真实执行但响应挂起，返回放行函数；等第一条被挂起的请求进入账本（装配自检）。本身不是用例。 */","async function f_holdReviewResponses(t, f) {","  const gate = Promise.withResolvers();","  const remove = f.environment.http.injectFault({ method: 'POST', path: f_REVIEW_PATH, phase: 'response', wait: gate.promise });","  const release = () => { gate.resolve(); remove(); };","  t.after(release);","  return { release, waitFirstHeld: () => f_assertWait(","    () => expect.poll(() => f.requests('POST', f_REVIEW_PATH).length, { timeout: 10_000, message: '注入闸门后点击应有一条审核请求被挂起' }).toBeGreaterThan(0),","    '注入闸门后点击应有一条审核请求被挂起',","  ) };","}","","/**"," * 场景：点击「通过审核」后按钮立即进入处理中态——「审核中…」并禁用，等待期间同栏不能触发第二个审核请求，请求结束后按钮转已审核。"," * 输入：【界面】打开审查弹窗 README 页签并点击 README.md 栏「通过审核」；【服务端】审核请求的响应被闸门挂起（不自动放行），之后放行。"," * 预期：处理中按钮文本为「审核中…」且 disabled（EXPECT-01）；脚本派发点击也不发出第二个请求，账本恰 1 条（EXPECT-02 同栏部分）；放行后按钮转「已审核」。"," * 单号：BUG-20261207-008（EXPECT-01、EXPECT-02 同栏不重复触发）。"," */","test('testReviewApproveBusyStateWhileRequestInFlight', async function testReviewApproveBusyStateWhileRequestInFlight(t) {","  // 输入：已合并版本 + 五份默认语言文档；打开审查弹窗","  const f = await i_openDocuments(t);","  await f.page.locator('[data-pf-review]').click();","  const approve = f.page.locator('[data-review-approve=\"README.md\"]');","  // 预期 1（操作前基线）：按钮显示「通过审核」且可点","  await expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：操作前基线按钮可见').toBeVisible();","  await expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：操作前基线文本为通过审核').toHaveText('通过审核');","  await expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：操作前基线按钮可点').toBeEnabled();","  // 输入：把审核请求的响应挂起，点击「通过审核」","  const { release, waitFirstHeld } = await f_holdReviewResponses(t, f);","  await approve.click();","  await waitFirstHeld();","  // 预期 2（EXPECT-01）：点击后按钮立即显示「审核中…」并禁用，等待期间保持","  await f_assertWait(","    () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中文案').toContainText('审核中…'),","    'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中文案「审核中…」应出现在按钮上',","  );","  await f_assertWait(","    () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中禁用').toBeDisabled(),","    'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中按钮应禁用',","  );","  // 预期 3（EXPECT-02 同栏部分）：等待期间再点（含脚本派发）也不发第二个审核请求，账本恰 1 条","  await approve.dispatchEvent('click');","  assert.equal(f.requests('POST', f_REVIEW_PATH).length, 1, \u0060testReviewApproveBusyStateWhileRequestInFlight：EXPECT-02 等待期间不得发出第二个审核请求（实际 ${f.requests('POST', f_REVIEW_PATH).length} 条）\u0060);","  // 输入：放行挂起的响应","  release();","  // 预期 4（EXPECT-01）：请求结束后按钮转「已审核」态","  await f_assertWait(","    () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 请求结束转已审核').toContainText('已审核'),","    'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 请求结束后按钮应转「已审核」',","  );","});","","/**"," * 场景：某栏审核在途时其余栏不受影响——README.md 挂起期间 README_en.md 照常可点、照常发出自己的审核请求并进入处理中态，放行后两栏都已审核。"," * 输入：【界面】中英双语语言集版本，打开审查弹窗 README 页签，先后点击 README.md 与 README_en.md 栏「通过审核」；【服务端】审核请求的响应被同一闸门挂起后放行。"," * 预期：README.md 在途时 README_en.md 按钮 enabled 且文本不变（EXPECT-02）；点 README_en.md 后账本 2 条、其按钮也「审核中…」；放行后两栏都「已审核」。"," * 单号：BUG-20261207-008（EXPECT-02 其余栏不受在途影响）。"," */","test('testOtherColumnNotBlockedWhileOneReviewInFlight', async function testOtherColumnNotBlockedWhileOneReviewInFlight(t) {","  // 输入：中英双语语言集版本 + 七份发布文档（默认五份 + README_en.md）；打开审查弹窗","  const f = await i_openDocuments(t, { version: { langs: ['cn', 'en'] }, seed(fs) {","    fs.writeFileSync(\u0060${i_PROJECT_ROOT}/README_en.md\u0060, '# README\\n\\n原始正文\\n');","  } });","  await f.page.locator('[data-pf-review]').click();","  const approveCn = f.page.locator('[data-review-approve=\"README.md\"]');","  const approveEn = f.page.locator('[data-review-approve=\"README_en.md\"]');","  // 预期 1（操作前基线）：两栏按钮都显示「通过审核」且可点","  await expect(approveCn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：中文栏基线可点').toBeEnabled();","  await expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：英文栏基线可点').toBeEnabled();","  // 输入：把审核请求的响应挂起，点 README.md 栏「通过审核」","  const { release, waitFirstHeld } = await f_holdReviewResponses(t, f);","  await approveCn.click();","  await waitFirstHeld();","  // 预期 2（EXPECT-01）：README.md 栏进入处理中态","  await f_assertWait(","    () => expect(approveCn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-01 中文栏处理中文案').toContainText('审核中…'),","    'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-01 中文栏处理中文案「审核中…」应出现在按钮上',","  );","  // 预期 3（EXPECT-02）：README.md 在途时 README_en.md 栏不受影响——仍可点、文本不变","  await f_assertWait(","    () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏仍可点').toBeEnabled(),","    'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏不受他栏在途影响应仍可点',","  );","  await f_assertWait(","    () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏文本不变').toHaveText('通过审核'),","    'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏文本应保持「通过审核」',","  );","  // 输入：点 README_en.md 栏「通过审核」","  await approveEn.click();","  // 预期 4（EXPECT-02）：英文栏照常发出自己的审核请求（账本 2 条）并进入处理中态","  await f_assertWait(","    () => expect.poll(() => f.requests('POST', f_REVIEW_PATH).length, { timeout: 10_000, message: 'EXPECT-02 其他栏审核请求应进入账本' }).toBe(2),","    \u0060testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 其他栏应发出自己的审核请求（账本应 2 条，实际 ${f.requests('POST', f_REVIEW_PATH).length} 条）\u0060,","  );","  await f_assertWait(","    () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏处理中文案').toContainText('审核中…'),","    'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏处理中文案「审核中…」应出现在按钮上',","  );","  // 输入：放行两条挂起的响应","  release();","  // 预期 5（EXPECT-01 放行部分）：放行后两栏都转「已审核」","  await f_assertWait(","    () => expect(approveCn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后中文栏已审核').toContainText('已审核'),","    'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后中文栏应转「已审核」',","  );","  await f_assertWait(","    () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后英文栏已审核').toContainText('已审核'),","    'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后英文栏应转「已审核」',","  );","});","","/**"," * 场景：审核失败时失败原因留在按钮旁且不随右上角提示消失，按钮恢复可点；清除故障后重试成功，失败说明清除、按钮转已审核。"," * 输入：【界面】打开审查弹窗并点击 README.md 栏「通过审核」；【服务端】注入一次审核请求失败（500 + 服务端错误文案），重试不再注入。"," * 预期：按钮旁出现失败说明（data-review-error 挂点）且含服务端错误原文；toast 自动隐藏后说明仍在；按钮恢复「通过审核」可点；重试成功后说明清除、按钮转「已审核」，账本恰 2 条。"," * 单号：BUG-20261207-008（EXPECT-03）。"," */","test('testReviewFailureReasonStaysBesideButtonAndRetry', async function testReviewFailureReasonStaysBesideButtonAndRetry(t) {","  // 输入：已合并版本 + 五份默认语言文档；打开审查弹窗","  const f = await i_openDocuments(t);","  await f.page.locator('[data-pf-review]').click();","  const approve = f.page.locator('[data-review-approve=\"README.md\"]');","  await expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：操作前基线按钮可点').toBeEnabled();","  // 输入：注入一次审核请求失败，点击「通过审核」","  const removeFault = f.environment.http.injectFault({ method: 'POST', path: f_REVIEW_PATH, status: 500, body: { error: f_ERROR_TEXT }, once: true });","  t.after(() => removeFault());","  await approve.click();","  // 预期 1（EXPECT-03）：按钮旁出现失败原因说明，内容为服务端错误原文","  const errNote = f.page.locator('[data-review-error=\"README.md\"]');","  await f_assertWait(","    () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明出现').toBeVisible(),","    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明应出现在按钮旁（data-review-error 挂点）',","  );","  await f_assertWait(","    () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明原文').toContainText(f_ERROR_TEXT),","    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明应含服务端错误原文',","  );","  // 预期 2（EXPECT-03）：失败说明不随右上角提示消失——toast 自动隐藏后说明仍在","  await f_assertWait(","    () => expect.poll(async () => (await f.page.locator('#toast').getAttribute('class')) || '', { timeout: 8_000, message: 'testReviewFailureReasonStaysBesideButtonAndRetry：失败 toast 应自动消失' }).toContain('hidden'),","    'testReviewFailureReasonStaysBesideButtonAndRetry：失败 toast 应自动消失',","  );","  await f_assertWait(","    () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 toast 消失后说明仍在').toBeVisible(),","    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 toast 消失后失败说明应仍可见',","  );","  // 预期 3（EXPECT-03）：失败后按钮恢复可点，文本回「通过审核」","  await f_assertWait(","    () => expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮恢复可点').toBeEnabled(),","    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮应恢复可点',","  );","  await f_assertWait(","    () => expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮文本恢复').toContainText('通过审核'),","    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮文本应恢复「通过审核」',","  );","  // 输入：不再注入失败（once 已消耗），直接重试","  await approve.click();","  // 预期 4（EXPECT-03）：重试成功后失败说明清除、按钮转「已审核」，失败与重试各发出一次请求","  await f_assertWait(","    () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试后说明清除').toHaveCount(0),","    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试后失败说明应清除',","  );","  await f_assertWait(","    () => expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试成功转已审核').toContainText('已审核'),","    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试成功后按钮应转「已审核」',","  );","  assert.equal(f.requests('POST', f_REVIEW_PATH).length, 2, \u0060testReviewFailureReasonStaysBesideButtonAndRetry：失败与重试应各发出一次审核请求（实际 ${f.requests('POST', f_REVIEW_PATH).length} 条）\u0060);","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// 审查发布文档「通过审核」处理中状态与失败留痕（BUG-20261207-008）浏览器黑盒用例：真实页面与"},{"k":"add","t":"// 生产前后端，环境边界使用 litenvi-node（lite 链）。审核请求的慢与失败经 environment.http.injectFault"},{"k":"add","t":"// 控制（响应闸门 / 一次失败注入），观察口径是请求账本与页面可见控件。用例注释格式：用例上方一段"},{"k":"add","t":"// 「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。等待断言统一经 f_assertWait："},{"k":"add","t":"// Playwright expect 负责自动等待页面到达可观察完成点，失败转 assert.fail 上抛 ERR_ASSERTION，"},{"k":"add","t":"// 保证红灯是真实断言失败而非等待/装配错误。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import { i_openDocuments } from '../../lib/lite-build-util.mjs';"},{"k":"add","t":"import { i_PROJECT_ROOT } from '../../lib/lite-board.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_REVIEW_PATH = '/api/build/docs/review';"},{"k":"add","t":"const f_ERROR_TEXT = '审核失败注入：README.md 不存在或不可读（用例注入）';"},{"k":"add","t":""},{"k":"add","t":"/** 以 node:assert 承接 Playwright 等待断言的失败——红灯必须以 ERR_ASSERTION 报出。本身不是用例。 */"},{"k":"add","t":"async function f_assertWait(step, assertion) {"},{"k":"add","t":"  try {"},{"k":"add","t":"    await step();"},{"k":"add","t":"  } catch (e) {"},{"k":"add","t":"    assert.fail(\u0060${assertion}（等待后未满足：${String(e && e.message ? e.message.split('\\n')[0] : e)}）\u0060);"},{"k":"add","t":"  }"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/** 注入响应闸门：审核请求真实执行但响应挂起，返回放行函数；等第一条被挂起的请求进入账本（装配自检）。本身不是用例。 */"},{"k":"add","t":"async function f_holdReviewResponses(t, f) {"},{"k":"add","t":"  const gate = Promise.withResolvers();"},{"k":"add","t":"  const remove = f.environment.http.injectFault({ method: 'POST', path: f_REVIEW_PATH, phase: 'response', wait: gate.promise });"},{"k":"add","t":"  const release = () => { gate.resolve(); remove(); };"},{"k":"add","t":"  t.after(release);"},{"k":"add","t":"  return { release, waitFirstHeld: () => f_assertWait("},{"k":"add","t":"    () => expect.poll(() => f.requests('POST', f_REVIEW_PATH).length, { timeout: 10_000, message: '注入闸门后点击应有一条审核请求被挂起' }).toBeGreaterThan(0),"},{"k":"add","t":"    '注入闸门后点击应有一条审核请求被挂起',"},{"k":"add","t":"  ) };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：点击「通过审核」后按钮立即进入处理中态——「审核中…」并禁用，等待期间同栏不能触发第二个审核请求，请求结束后按钮转已审核。"},{"k":"add","t":" * 输入：【界面】打开审查弹窗 README 页签并点击 README.md 栏「通过审核」；【服务端】审核请求的响应被闸门挂起（不自动放行），之后放行。"},{"k":"add","t":" * 预期：处理中按钮文本为「审核中…」且 disabled（EXPECT-01）；脚本派发点击也不发出第二个请求，账本恰 1 条（EXPECT-02 同栏部分）；放行后按钮转「已审核」。"},{"k":"add","t":" * 单号：BUG-20261207-008（EXPECT-01、EXPECT-02 同栏不重复触发）。"},{"k":"add","t":" */"},{"k":"add","t":"test('testReviewApproveBusyStateWhileRequestInFlight', async function testReviewApproveBusyStateWhileRequestInFlight(t) {"},{"k":"add","t":"  // 输入：已合并版本 + 五份默认语言文档；打开审查弹窗"},{"k":"add","t":"  const f = await i_openDocuments(t);"},{"k":"add","t":"  await f.page.locator('[data-pf-review]').click();"},{"k":"add","t":"  const approve = f.page.locator('[data-review-approve=\"README.md\"]');"},{"k":"add","t":"  // 预期 1（操作前基线）：按钮显示「通过审核」且可点"},{"k":"add","t":"  await expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：操作前基线按钮可见').toBeVisible();"},{"k":"add","t":"  await expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：操作前基线文本为通过审核').toHaveText('通过审核');"},{"k":"add","t":"  await expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：操作前基线按钮可点').toBeEnabled();"},{"k":"add","t":"  // 输入：把审核请求的响应挂起，点击「通过审核」"},{"k":"add","t":"  const { release, waitFirstHeld } = await f_holdReviewResponses(t, f);"},{"k":"add","t":"  await approve.click();"},{"k":"add","t":"  await waitFirstHeld();"},{"k":"add","t":"  // 预期 2（EXPECT-01）：点击后按钮立即显示「审核中…」并禁用，等待期间保持"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中文案').toContainText('审核中…'),"},{"k":"add","t":"    'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中文案「审核中…」应出现在按钮上',"},{"k":"add","t":"  );"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中禁用').toBeDisabled(),"},{"k":"add","t":"    'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中按钮应禁用',"},{"k":"add","t":"  );"},{"k":"add","t":"  // 预期 3（EXPECT-02 同栏部分）：等待期间再点（含脚本派发）也不发第二个审核请求，账本恰 1 条"},{"k":"add","t":"  await approve.dispatchEvent('click');"},{"k":"add","t":"  assert.equal(f.requests('POST', f_REVIEW_PATH).length, 1, \u0060testReviewApproveBusyStateWhileRequestInFlight：EXPECT-02 等待期间不得发出第二个审核请求（实际 ${f.requests('POST', f_REVIEW_PATH).length} 条）\u0060);"},{"k":"add","t":"  // 输入：放行挂起的响应"},{"k":"add","t":"  release();"},{"k":"add","t":"  // 预期 4（EXPECT-01）：请求结束后按钮转「已审核」态"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 请求结束转已审核').toContainText('已审核'),"},{"k":"add","t":"    'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 请求结束后按钮应转「已审核」',"},{"k":"add","t":"  );"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：某栏审核在途时其余栏不受影响——README.md 挂起期间 README_en.md 照常可点、照常发出自己的审核请求并进入处理中态，放行后两栏都已审核。"},{"k":"add","t":" * 输入：【界面】中英双语语言集版本，打开审查弹窗 README 页签，先后点击 README.md 与 README_en.md 栏「通过审核」；【服务端】审核请求的响应被同一闸门挂起后放行。"},{"k":"add","t":" * 预期：README.md 在途时 README_en.md 按钮 enabled 且文本不变（EXPECT-02）；点 README_en.md 后账本 2 条、其按钮也「审核中…」；放行后两栏都「已审核」。"},{"k":"add","t":" * 单号：BUG-20261207-008（EXPECT-02 其余栏不受在途影响）。"},{"k":"add","t":" */"},{"k":"add","t":"test('testOtherColumnNotBlockedWhileOneReviewInFlight', async function testOtherColumnNotBlockedWhileOneReviewInFlight(t) {"},{"k":"add","t":"  // 输入：中英双语语言集版本 + 七份发布文档（默认五份 + README_en.md）；打开审查弹窗"},{"k":"add","t":"  const f = await i_openDocuments(t, { version: { langs: ['cn', 'en'] }, seed(fs) {"},{"k":"add","t":"    fs.writeFileSync(\u0060${i_PROJECT_ROOT}/README_en.md\u0060, '# README\\n\\n原始正文\\n');"},{"k":"add","t":"  } });"},{"k":"add","t":"  await f.page.locator('[data-pf-review]').click();"},{"k":"add","t":"  const approveCn = f.page.locator('[data-review-approve=\"README.md\"]');"},{"k":"add","t":"  const approveEn = f.page.locator('[data-review-approve=\"README_en.md\"]');"},{"k":"add","t":"  // 预期 1（操作前基线）：两栏按钮都显示「通过审核」且可点"},{"k":"add","t":"  await expect(approveCn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：中文栏基线可点').toBeEnabled();"},{"k":"add","t":"  await expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：英文栏基线可点').toBeEnabled();"},{"k":"add","t":"  // 输入：把审核请求的响应挂起，点 README.md 栏「通过审核」"},{"k":"add","t":"  const { release, waitFirstHeld } = await f_holdReviewResponses(t, f);"},{"k":"add","t":"  await approveCn.click();"},{"k":"add","t":"  await waitFirstHeld();"},{"k":"add","t":"  // 预期 2（EXPECT-01）：README.md 栏进入处理中态"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approveCn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-01 中文栏处理中文案').toContainText('审核中…'),"},{"k":"add","t":"    'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-01 中文栏处理中文案「审核中…」应出现在按钮上',"},{"k":"add","t":"  );"},{"k":"add","t":"  // 预期 3（EXPECT-02）：README.md 在途时 README_en.md 栏不受影响——仍可点、文本不变"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏仍可点').toBeEnabled(),"},{"k":"add","t":"    'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏不受他栏在途影响应仍可点',"},{"k":"add","t":"  );"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏文本不变').toHaveText('通过审核'),"},{"k":"add","t":"    'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏文本应保持「通过审核」',"},{"k":"add","t":"  );"},{"k":"add","t":"  // 输入：点 README_en.md 栏「通过审核」"},{"k":"add","t":"  await approveEn.click();"},{"k":"add","t":"  // 预期 4（EXPECT-02）：英文栏照常发出自己的审核请求（账本 2 条）并进入处理中态"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect.poll(() => f.requests('POST', f_REVIEW_PATH).length, { timeout: 10_000, message: 'EXPECT-02 其他栏审核请求应进入账本' }).toBe(2),"},{"k":"add","t":"    \u0060testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 其他栏应发出自己的审核请求（账本应 2 条，实际 ${f.requests('POST', f_REVIEW_PATH).length} 条）\u0060,"},{"k":"add","t":"  );"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏处理中文案').toContainText('审核中…'),"},{"k":"add","t":"    'testOtherColumnNotBlockedWhileOneReviewInFlight：EXPECT-02 英文栏处理中文案「审核中…」应出现在按钮上',"},{"k":"add","t":"  );"},{"k":"add","t":"  // 输入：放行两条挂起的响应"},{"k":"add","t":"  release();"},{"k":"add","t":"  // 预期 5（EXPECT-01 放行部分）：放行后两栏都转「已审核」"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approveCn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后中文栏已审核').toContainText('已审核'),"},{"k":"add","t":"    'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后中文栏应转「已审核」',"},{"k":"add","t":"  );"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approveEn, 'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后英文栏已审核').toContainText('已审核'),"},{"k":"add","t":"    'testOtherColumnNotBlockedWhileOneReviewInFlight：放行后英文栏应转「已审核」',"},{"k":"add","t":"  );"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：审核失败时失败原因留在按钮旁且不随右上角提示消失，按钮恢复可点；清除故障后重试成功，失败说明清除、按钮转已审核。"},{"k":"add","t":" * 输入：【界面】打开审查弹窗并点击 README.md 栏「通过审核」；【服务端】注入一次审核请求失败（500 + 服务端错误文案），重试不再注入。"},{"k":"add","t":" * 预期：按钮旁出现失败说明（data-review-error 挂点）且含服务端错误原文；toast 自动隐藏后说明仍在；按钮恢复「通过审核」可点；重试成功后说明清除、按钮转「已审核」，账本恰 2 条。"},{"k":"add","t":" * 单号：BUG-20261207-008（EXPECT-03）。"},{"k":"add","t":" */"},{"k":"add","t":"test('testReviewFailureReasonStaysBesideButtonAndRetry', async function testReviewFailureReasonStaysBesideButtonAndRetry(t) {"},{"k":"add","t":"  // 输入：已合并版本 + 五份默认语言文档；打开审查弹窗"},{"k":"add","t":"  const f = await i_openDocuments(t);"},{"k":"add","t":"  await f.page.locator('[data-pf-review]').click();"},{"k":"add","t":"  const approve = f.page.locator('[data-review-approve=\"README.md\"]');"},{"k":"add","t":"  await expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：操作前基线按钮可点').toBeEnabled();"},{"k":"add","t":"  // 输入：注入一次审核请求失败，点击「通过审核」"},{"k":"add","t":"  const removeFault = f.environment.http.injectFault({ method: 'POST', path: f_REVIEW_PATH, status: 500, body: { error: f_ERROR_TEXT }, once: true });"},{"k":"add","t":"  t.after(() => removeFault());"},{"k":"add","t":"  await approve.click();"},{"k":"add","t":"  // 预期 1（EXPECT-03）：按钮旁出现失败原因说明，内容为服务端错误原文"},{"k":"add","t":"  const errNote = f.page.locator('[data-review-error=\"README.md\"]');"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明出现').toBeVisible(),"},{"k":"add","t":"    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明应出现在按钮旁（data-review-error 挂点）',"},{"k":"add","t":"  );"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明原文').toContainText(f_ERROR_TEXT),"},{"k":"add","t":"    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明应含服务端错误原文',"},{"k":"add","t":"  );"},{"k":"add","t":"  // 预期 2（EXPECT-03）：失败说明不随右上角提示消失——toast 自动隐藏后说明仍在"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect.poll(async () => (await f.page.locator('#toast').getAttribute('class')) || '', { timeout: 8_000, message: 'testReviewFailureReasonStaysBesideButtonAndRetry：失败 toast 应自动消失' }).toContain('hidden'),"},{"k":"add","t":"    'testReviewFailureReasonStaysBesideButtonAndRetry：失败 toast 应自动消失',"},{"k":"add","t":"  );"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 toast 消失后说明仍在').toBeVisible(),"},{"k":"add","t":"    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 toast 消失后失败说明应仍可见',"},{"k":"add","t":"  );"},{"k":"add","t":"  // 预期 3（EXPECT-03）：失败后按钮恢复可点，文本回「通过审核」"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮恢复可点').toBeEnabled(),"},{"k":"add","t":"    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮应恢复可点',"},{"k":"add","t":"  );"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮文本恢复').toContainText('通过审核'),"},{"k":"add","t":"    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败后按钮文本应恢复「通过审核」',"},{"k":"add","t":"  );"},{"k":"add","t":"  // 输入：不再注入失败（once 已消耗），直接重试"},{"k":"add","t":"  await approve.click();"},{"k":"add","t":"  // 预期 4（EXPECT-03）：重试成功后失败说明清除、按钮转「已审核」，失败与重试各发出一次请求"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试后说明清除').toHaveCount(0),"},{"k":"add","t":"    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试后失败说明应清除',"},{"k":"add","t":"  );"},{"k":"add","t":"  await f_assertWait("},{"k":"add","t":"    () => expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试成功转已审核').toContainText('已审核'),"},{"k":"add","t":"    'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 重试成功后按钮应转「已审核」',"},{"k":"add","t":"  );"},{"k":"add","t":"  assert.equal(f.requests('POST', f_REVIEW_PATH).length, 2, \u0060testReviewFailureReasonStaysBesideButtonAndRetry：失败与重试应各发出一次审核请求（实际 ${f.requests('POST', f_REVIEW_PATH).length} 条）\u0060);"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"f44ecde","subject":"fix: 审查发布文档弹窗：「通过审核」等待期间按钮无处理中状态，失败原因不留在按钮旁，看起来像点不动 BUG-20261207-008","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261207-008/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261207-008/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":3,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
