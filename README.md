@@ -12,11 +12,19 @@ Agent Team Board（ATB，智能体团队看板）把需求、Bug、AI 分析与�
 
 项目开源，欢迎提问、报告缺陷（Issues）、提交代码（Pull Request）和新功能建议。
 
-使用 Agent 开发本产品，先读 [AGENTS.md](./AGENTS.md)；使用本产品管理其他项目，先读 [任务管理 skill](./skills/agent-team-board/SKILL.md)。
+第一次使用请看[上手教程](./GUIDE.md)。使用 Agent 开发本产品，先读 [AGENTS.md](./AGENTS.md)；使用本产品管理其他项目，先读 [任务管理 skill](./skills/agent-team-board/SKILL.md)。
 
 ## 版本说明
 
-当前版本号 1.0.1，是发布模块的修复与简化补丁：发布动作收敛为「检查 → 二次确认 → 将版本计划标记为已发布」，不再执行远端推送与官网构建；适配 master 主干项目；已完成但暂无关联提交的条目也可纳入版本计划；并修复版本状态标签、界面时间时区显示等 4 个缺陷。详见[更新日志](./CHANGELOG.md)。
+当前版本号 2.0.0，重点让「AI 分析 → AI 开发 → 收口合回」这条链更可靠：
+
+- **独立工作区**：每个开发中的条目在自己的代码工作区里改动，上报后自动验证并合回 dev，合不回时保留现场不丢改动。
+- **用例受保护**：AI 不能靠改用例换取测试通过；规格与用例的对应、lint、红灯结果都由系统核对。
+- **定时任务**：到点自动跑测试并做变异测试，无效用例自动提 Bug。
+- **条目详情增强**：测试用例可直接运行，代码检视按提交逐笔展示变更。
+- **Apple 内测与上架**：上架目标选为 App Store 后，支持推送 TestFlight 内测与上架检查。
+
+详见[更新日志](./CHANGELOG.md)。
 
 ## 开始使用
 
@@ -24,15 +32,9 @@ Agent Team Board（ATB，智能体团队看板）把需求、Bug、AI 分析与�
 
 #### 安装 Agent 插件
 
-本项目同时是一个可装入 Agent 宿主的插件，提供 `/req`、`/bug`、`/dev`、`/board` 等登记与开发命令、任务管理 skill，以及拦截越权写入的 PreToolUse 钩子守卫。按宿主的插件机制加载本仓库即可：Zcode 与 Codex 的插件清单分别为 `.zcode-plugin/plugin.json` 与 `.codex-plugin/plugin.json`（slash 命令为 Zcode 专属，Codex 经 skills 与钩子使用）。
+本项目同时是一个可装入 Agent 宿主的插件，提供 `/req`、`/bug`、`/dev`、`/board` 等登记与开发命令、任务管理 skill，以及拦截越权写入的 PreToolUse 钩子守卫。ZCode、Codex 与 Claude Code 的插件清单分别为 `.zcode-plugin/plugin.json`、`.codex-plugin/plugin.json` 与 `.claude-plugin/plugin.json`（slash 命令为 ZCode 与 Claude Code 提供，Codex 经 skills 与钩子使用）。
 
-建议再安装终端短命令 `atb`，在仓库根目录执行：
-
-```bash
-node scripts/atb.mjs cli install
-```
-
-安装会在可写的 PATH 目录（按 `/usr/local/bin` → `~/.local/bin` → `~/bin` 顺序自动选择）创建指向 `bin/atb` 的符号链接；`atb cli status` 查看安装状态，`atb cli uninstall` 卸载。之后在任意目录都能使用 `atb`，在被管理的项目根目录执行 `atb init` 即完成接入，随后就可以在 Agent 会话中用上述命令登记需求、开发与查看看板。
+CLI、看板与上述三个宿主的插件文件经同一个 npm 包交付：在发布包目录执行 `npm pack` 打出安装包（`.tgz`），再执行 `npm install -g <安装包路径>` 安装；卸载用 `npm uninstall -g agent-team-board`。安装后按各宿主的插件指引，从 npm 的包安装位置启用对应版本的插件，并完成宿主要求的钩子信任操作。之后在任意目录都能使用 `atb`，在被管理的项目根目录执行 `atb init` 即完成接入，随后就可以在 Agent 会话中用上述命令登记需求、开发与查看看板。
 
 #### 产品界面
 
@@ -41,7 +43,7 @@ node scripts/atb.mjs cli install
 目前版本主要通过浏览器使用。在根目录下执行以下命令即可打开 `http://127.0.0.1:8888`。
 
 ```bash
-bin/atb serve --open
+atb serve --open
 ```
 
 一个服务可管理多个本地项目；在看板中添加或切换项目，并为尚未接入的项目点击「初始化」。
@@ -55,19 +57,19 @@ flowchart TB
     end
 
     subgraph P2["② 需求接受"]
-        B["人：接受，进入已接收队列"] --> C["AI 分析：提示词贴入 Agent 会话<br/>Agent 并行分析，补齐说明与验收标准<br/>界面条目附可交互演示"]
+        B["人：接受，进入已接收队列"] --> C["AI 分析：提示词贴入 Agent 会话<br/>Agent 并行分析，补齐规格、说明与测试用例<br/>界面条目附可交互演示"]
     end
 
     subgraph P3["③ 需求计划"]
-        E["人：查看说明文档确认"] --> F["排入计划队列"]
-        F --> G["启动 AI 开发：提示词贴入 Agent 会话<br/>主会话分派子代理串行处理"]
+        E["人：查看说明文档确认"] --> F["排入计划队列（条目文档自动提交）"]
+        F --> G["启动 AI 开发：提示词贴入 Agent 会话<br/>主会话分派子代理处理"]
     end
 
     subgraph P4["④ 需求开发"]
-        H["Agent：认领 → 测试 → 实现 → 上报"] --> I["系统：本单改动自动提交到 dev"]
-        I --> J["待测试"]
+        H["Agent：认领 → 在独立工作区里<br/>测试 → 实现 → 上报"] --> I["系统：自动验证并合回 dev"]
+        I --> J["待测试 · 详情可看自测报告"]
         J --> K["人：测试后确认完成"]
-        H -.->|"需决策 / 归属不清"| HOLD["看板待人工确认事项"]
+        H -.->|"需决策 / 合回失败"| HOLD["看板待人工确认事项"]
         HOLD -.->|"补充决定 · 复工"| H
     end
 
@@ -85,7 +87,7 @@ flowchart TB
 
 ## 文档
 
-[更新日志](./CHANGELOG.md) · [功能说明](./FEATURES.md) · [设计文档](./DESIGN.md) · [AGENTS.md](./AGENTS.md)
+[上手教程](./GUIDE.md) · [更新日志](./CHANGELOG.md) · [功能说明](./FEATURES.md) · [设计文档](./DESIGN.md) · [AGENTS.md](./AGENTS.md)
 
 ## 开源协议
 
