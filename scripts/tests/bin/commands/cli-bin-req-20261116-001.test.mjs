@@ -1,5 +1,6 @@
 // REQ-20261116-001 终端命令收敛到 package.json bin 声明：自研安装器（cli install/uninstall/status）
-// 退役后的 CLI 可观察行为——用法输出不再宣传自研安装器并给出 npm install -g 指引。
+// 退役后的 CLI 可观察行为——用法输出不再宣传自研安装器（自 REQ-20261207-005 起 help 只保留
+// 命令行，npm 安装指引不再由 help 承担，改由 README / GUIDE 说明）。
 // 经声明的 bin 入口 scripts/atb.mjs 驱动（mock-agent 虚拟子进程
 // 完整执行 CLI），环境边界为 litenvi-node 内存卷（仓库根透传只读，/mock 假根承接观测）。
 import assert from 'node:assert/strict';
@@ -25,12 +26,13 @@ function f_setupWorld(t) {
 }
 
 /**
- * 场景：用户查看 atb 用法，确认终端命令安装方式。
+ * 场景：用户查看 atb 用法，确认不再宣传自研安装器（help 只保留命令行）。
  * 输入：【文件】真实仓库 CLI；Agent 执行 atb help。
- * 预期：用法正常输出；不再出现自研安装器三条命令；出现 npm install -g 安装指引。
+ * 预期：用法正常输出；不再出现自研安装器三条命令；npm 安装指引不再由 help 承担
+ *       （自 REQ-20261207-005 起终端命令整段删除，安装指引改由 README / GUIDE 说明）。
  * 单号 REQ-20261116-001。
  */
-test('SC-CLIBIN-02 用法不再宣传自研安装器并给出 npm install -g 指引', async function test_SC_CLIBIN_02_用法不再宣传自研安装器并给出npm_install_g指引(t) {
+test('SC-CLIBIN-02 用法不再宣传自研安装器', async function test_SC_CLIBIN_02_用法不再宣传自研安装器(t) {
   // 输入：内存世界装配后，Agent 从终端执行 atb help
   const agent = f_setupWorld(t);
   const result = await agent.run(['help']);
@@ -42,9 +44,6 @@ test('SC-CLIBIN-02 用法不再宣传自研安装器并给出 npm install -g 指
   for (const token of ['cli install', 'cli uninstall', 'cli status']) {
     assert.equal(result.out.includes(token), false, `用法不应再宣传自研安装器命令：${token}`);
   }
-
-  // 预期 2：用法给出 npm bin 声明配套的安装指引
-  assert.equal(/npm install -g/.test(result.out), true, '用法应包含 npm install -g 安装指引');
 });
 
 // ---------- SPEC-01 标准目录安装：npm install -g <本地源码目录> 的完整验收链 ----------
