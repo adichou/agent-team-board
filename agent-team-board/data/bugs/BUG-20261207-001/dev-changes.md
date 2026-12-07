@@ -1,0 +1,429 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：2 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：4（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- d9bc56d test: 同步 dev 带入的测试改动被「已确认用例保护」当成本单改了用例，上报永远过不去 BUG-20261207-001
+  - `scripts/tests/bin/agent/report-dev-modified-cases-bug-20261207-001.test.mjs`（新增文件）：新增用例「SC-01 工作区同步 dev 后上报不被 dev 带入的用例改动拦下」「SC-02 上报同步 dev 后回执不被 dev 带入的用例改动拦下」「SC-03 dev 改动与本单改动并存时只拦本单改动」「SC-04 本单自己删除受保护用例时上报仍被拦下」「SC-05 目标分支内容读不到时照旧拦下且提示写明原因」；行 +313 −0
+    - + // BUG-20261207-001：条目开发期间 dev 上别的条目修改了已有测试文件，这笔改动经同步进入本单
+    - + // 工作区后，「已确认用例保护」把「认领基线对工作区」的差异全部算成本单修改，上报/回执被拦，
+    - + // 且提示的两条出路都不适用（恢复基线等于把 dev 的修复退回去）。本单用例覆盖：只来自同步的
+    - + // 改动不拦（手动合并与上报自动同步两条路径）、同步与本单改动并存时只拦本单改动、目标分支
+    - + // 内容读不到时照旧拦下并写明原因，以及本单自己删除既有用例仍拦的护栏。
+    - + // 命令经真实 atb 入口，工作区、测试源文件和 Git 走 lite 环境；「别的条目在 dev 修改用例」
+    - + // 用真实 Git 命令在内存仓库的 dev 上提交，「工作区同步 dev」用真实 git merge 在条目工作区里
+    - + // 完成，「目标分支被改名」用真实 git branch -m 完成。合回验证沿用项目既有装配
+    - + //（t_defineUserCommand 遮蔽 node 同步面，见 baseline-presync-bug-20261201-006）。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { fileURLToPath } from 'node:url';
+    - + import fs from 'litenvi-node/lite-fs.mjs';
+    - + import child from 'litenvi-node/lite-child_process.mjs';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
+    - + import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
+    - + import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+    - + import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
+    - + import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+    - + 
+    - + const f_ROOT = '/mock/report-dev-modified';
+    - + const f_BOARD = `${f_ROOT}/agent-team-board`;
+    - + const f_ID = 'BUG-20261207-001';
+    - + const f_ITEM = `agent-team-board/data/bugs/${f_ID}`;
+    - + const f_TEST = 'scripts/tests/bin/agent/stock.test.mjs';
+    - + const f_RETURNS = 'scripts/tests/bin/agent/returns.test.mjs';
+    - + const f_STATUS = `${f_BOARD}/runtime/status/${f_ID}.json`;
+    - + const f_SOURCE = 'src/stock.mjs';
+    - + const f_IMPORTS = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\n";
+    - + const f_STOCK = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 3); });\nconst stock = 3;\n";
+    - + const f_RETURNS_TEXT = f_IMPORTS + "test('核对退货', function testReturns() { assert.equal(2 + 1, 3); });\n";
+    - + // dev 上别的条目合入后的退货版本；本单在开发轮次里自己改的库存版本
+    - + const f_RETURNS_DEV = f_IMPORTS + "test('核对退货', function testReturns() { assert.equal(2 + 2, 4); });\n";
+    - + const f_STOCK_OWN = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 5); });\nconst stock = 5;\n";
+    - + const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
+    - + const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+    - + 
+    - + // 私有：登记样本用例，确保其他登记检查不会干扰本次断言。
+    - + function f_ref(file, method) {
+    - +   return '```code-ref-js\n' + JSON.stringify({ path: file, method }) + '\n```\n';
+    - + }
+    - + 
+    - + // 私有：用户级 node 命令替身——上报成功后的合回验证以 spawnSync('node', ['--test', …]) 同步运行
+    - + // 已登记用例，按项目既有装配遮蔽 node 同步面：--test 形态按 --test-name-pattern 提取目标文件内
+    - + // 的具名用例并回 TAP ok 行（不执行断言），其余同步面保持系统 node 原行为；异步面整体转发系统 node。
+    - + function f_installSyncNodeStub() {
+    - +   mgr.t_defineUserCommand('node', {
+    - +     i_run(argv, ctx, proc) {
+    - +       const nested = child.spawn('/mock-cmd/usr/local/bin/node', argv, {
+    - +         cwd: ctx.cwd(),
+    - +         env: { ...(ctx.options?.env ?? ctx.env) },
+    - +       });
+    - +       if (proc.stdin && nested.stdin) proc.stdin.pipe(nested.stdin);
+    - +       nested.stdout?.on('data', (chunk) => { proc.stdout.write(chunk); });
+    - +       nested.stderr?.on('data', (chunk) => { proc.stderr.write(chunk); });
+    - +       nested.once('error', (error) => { proc.stderr.write(`${error.message}\n`); });
+    - +       proc.once('exit', () => { nested.kill(); });
+    - +       ctx.onDispose?.(() => { nested.kill('SIGKILL'); });
+    - +       ctx.onSignal?.((signal) => { nested.kill(signal); return true; });
+    - +       nested.once('close', (code, signal) => {
+    - +         if (proc.stdin && nested.stdin) proc.stdin.unpipe(nested.stdin);
+    - +         proc.emit('exit', code ?? (signal ? null : 1), signal);
+    - +         proc.emit('close', code ?? (signal ? null : 1), signal);
+    - +       });
+    - +     },
+    - +     i_runSync(argv) {
+    - +       if (argv.includes('--test')) {
+    - +         let pattern = null;
+    - +         const files = [];
+    - +         for (let i = 0; i < argv.length; i++) {
+    - +           if (argv[i] === '--test-name-pattern') pattern = argv[++i] ?? null;
+    - +           else if (argv[i].startsWith('--test-name-pattern=')) pattern = argv[i].slice('--test-name-pattern='.length);
+    - +           else if (argv[i] !== '--' && !argv[i].startsWith('-')) files.push(argv[i]);
+    - +         }
+    - +         if (!files.length) return { status: 1, stdout: '', stderr: 'lite node 替身：--test 需要显式指定测试文件\n' };
+    - +         const titles = [];
+    - +         for (const file of files) {
+    - +           let source;
+    - +           try { source = fs.readFileSync(file, 'utf8'); } catch {
+    - +             return { status: 1, stdout: '', stderr: `Cannot find module '${file}'\n` };
+    - +           }
+    - +           for (const m of source.matchAll(/\b(?:test|it)(?:\.(?:skip|todo|only|concurrent))?\(\s*(['"])(.*?)\1/g)) titles.push(m[2]);
+    - +         }
+    - +         let regex = null;
+    - +         if (pattern) {
+    - +           try { regex = new RegExp(pattern); } catch {
+    - +             return { status: 1, stdout: '', stderr: `lite node 替身：--test-name-pattern 无效：${pattern}\n` };
+    - +           }
+    - +         }
+    - +         const rows = titles
+    - +           .filter((title) => !regex || regex.test(title))
+    - +           .map((title, index) => `ok ${index + 1} - ${title}`);
+    - +         return { status: 0, stdout: rows.length ? `TAP version 13\n${rows.join('\n')}\n` : '', stderr: '' };
+    - +       }
+    - +       if (argv.includes('-v') || argv.includes('--version')) return { status: 0, stdout: `${process.version}\n`, stderr: '' };
+    - +       return { status: 1, stdout: '', stderr: 'lite-cmd-node：node 入口的同步执行未实现（import 是异步的），请改用 spawn\n' };
+    - +     },
+    - +   });
+    - + }
+    - + 
+    - + // 私有：创建 Git 看板和两份认领时已有的样本测试。退货用例只作为对照输入（不登记）。
+    - + function f_world(t, refs) {
+    - +   fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
+    - +   child.t_mock();
+    - +   t_installOs();
+    - +   t_installGit();
+    - +   f_installSyncNodeStub();
+    - +   t.after(() => { child.t_unmock(); fs.t_unmock(); });
+    - +   i_seedLedgerItem(f_ROOT, { id: f_ID, type: 'bug', title: '同步 dev 带入的用例改动被算成本单修改' });
+    - +   fs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify({ name: 'test-report-dev-modified', type: 'module', bin: { atb: 'scripts/atb.mjs' } }));
+    - +   fs.writeFileSync(`${f_ROOT}/${f_ITEM}/README.md`, `# ${f_ID} 同步 dev 带入的用例改动被算成本单修改\n\n## 问题现象\n\n认领后 dev 上别的条目改了测试文件，同步进工作区后上报被已确认用例保护误拦。\n\n## 复现步骤\n\n认领、dev 改用例、工作区同步 dev、上报或交回执。\n\n## 预期行为\n\n只来自同步的改动不算本单修改，本单真实改动仍被拦，目标分支读不到时拦下并写明原因。\n`);
+    - +   fs.writeFileSync(`${f_ROOT}/${f_ITEM}/test-cases.md`, refs.join(''));
+    - +   fs.mkdirSync(`${f_ROOT}/scripts/tests/bin/agent`, { recursive: true });
+    - +   fs.writeFileSync(`${f_ROOT}/${f_TEST}`, f_STOCK);
+    - +   fs.writeFileSync(`${f_ROOT}/${f_RETURNS}`, f_RETURNS_TEXT);
+    - +   const baseline = i_seedGitRepository(f_ROOT);
+    - +   return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git: i_gitFace(f_ROOT, baseline) };
+    - + }
+    - + 
+    - + // 私有：模拟「别的条目收口合入 dev」——在项目根（检出 dev）写入新版本并用真实 Git 命令提交。
+    - + function f_changeOnDev(git, file, text) {
+    - +   fs.writeFileSync(`${f_ROOT}/${file}`, text);
+    - +   const added = git.i_run(['add', '--', file]);
+    - +   assert.equal(added.status, 0, `夹具暂存失败：${added.stderr}`);
+    - +   const committed = git.i_run(['commit', '-m', 'test: 别的条目调整退货用例 REQ-20261204-001']);
+    - +   assert.equal(committed.status, 0, `夹具提交失败：${committed.stderr}`);
+    - + }
+    - + 
+    - + // 私有：在条目工作区里把 dev 并进来（工作区同步目标分支）。
+    - + function f_mergeDevIntoWorktree(git, worktree) {
+    - +   const merged = git.i_run(['-C', worktree, 'merge', 'dev']);
+    - +   assert.equal(merged.status, 0, `夹具同步工作区失败：${merged.stderr || merged.stdout}`);
+    - + }
+    - + 
+    - + // 私有：读取公开详情返回的工作区路径。
+    - + async function f_path(agent) {
+    - +   return (await agent.json(['show', f_ID])).worktree?.path;
+    - + }
+    - + 
+    - + // 私有：给开发提交手工报告。
+    - + function f_report(agent) {
+    - +   return agent.run(['report', f_ID, '--summary', '核对同步带入的用例改动后上报', '--by', 'worker']);
+    - + }
+    - + 
+    - + // 私有：从命令行创建并领取批次，然后正常认领（没有退回重排）。
+    - + async function f_claimBatch(agent) {
+    - +   const run = await agent.json(['loop', 'next', '--by', 'worker']);
+    - +   await agent.call(['claim', run.itemId, '--by', 'worker']);
+    - +   return run;
+    - + }
+    - + 
+    - + // 私有：dev 当前版本里的文件原文；dev 上已没有该文件时返回 null。
+    - + function f_devText(git, file) {
+    - +   const shown = git.i_run(['show', `dev:${file}`]);
+    - +   return shown.status === 0 ? shown.stdout : null;
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-01 工作区同步 dev 后（手动合并路径），上报不被 dev 带入的用例改动拦下。
+    - +  * 输入：【命令】认领；【Git】别的条目在 dev 修改退货用例；【Git】工作区合并 dev；【命令】上报。
+    - +  * 预期：上报退出码 0、状态记待测试；反馈不点名退货用例；dev 保持别的条目的版本。
+    - +  * 单号：BUG-20261207-001。
+    - +  */
+    - + test('SC-01 工作区同步 dev 后上报不被 dev 带入的用例改动拦下', async function testReportPassesWhenOnlyDevSyncedChange(t) {
+    - +   const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);
+    - +   await agent.call(['claim', f_ID, '--by', 'worker']);
+    - +   const worktree = await f_path(agent);
+    - +   f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);
+    - +   f_mergeDevIntoWorktree(git, worktree);
+    - +   assert.equal(fs.readFileSync(`${worktree}/${f_RETURNS}`, 'utf8'), f_RETURNS_DEV, '夹具前置：同步后工作区的退货文件应是 dev 版本');
+    - + 
+    - +   // 预期 1：只来自同步的改动不算本单修改，上报成功。
+    - +   const reported = await f_report(agent);
+    - +   const feedback = reported.out + reported.err;
+    - +   assert.equal(reported.code, 0, `同步 dev 带入的用例改动不应拦下上报：${feedback}`);
+    - +   assert.doesNotMatch(feedback, /用例保护检查未通过/, `上报反馈不应出现保护拦截：${feedback}`);
+    - +   assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, `dev 带入的退货用例不得列为本单修改：${feedback}`);
+    - + 
+    - +   // 预期 2：上报成功后条目记待测试。
+    - +   assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后条目应标记待测试');
+    - + 
+    - +   // 预期 3：dev 保持别的条目的版本，本单没有改动的库存文件保持原样。
+    - +   assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, 'dev 的退货文件应保持别的条目合入的版本');
+    - +   assert.equal(f_devText(git, f_TEST), f_STOCK, 'dev 的库存文件应保持认领时的原样');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-02 上报自动同步 dev 后（批量路径），回执不被 dev 带入的用例改动拦下。
+    - +  * 输入：【命令】批量领取并认领；【Git】别的条目在 dev 修改退货用例；【文件】本单只新增业务实现；【命令】上报 --run、交回执。
+    - +  * 预期：上报与回执都退出码 0，运行记 reported；dev 合入业务实现，退货文件保持 dev 版本。
+    - +  * 单号：BUG-20261207-001。
+    - +  */
+    - + test('SC-02 上报同步 dev 后回执不被 dev 带入的用例改动拦下', async function testReceiptPassesWhenReportSyncedDevChange(t) {
+    - +   const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);
+    - +   const run = await f_claimBatch(agent);
+    - +   const worktree = await f_path(agent);
+    - +   f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);
+    - +   fs.mkdirSync(`${worktree}/src`);
+    - +   fs.writeFileSync(`${worktree}/${f_SOURCE}`, 'export const stock = 3;\n');
+    - + 
+    - +   // 输入前置：上报时检查先于同步执行，应通过；上报把 dev 同步进工作区。
+    - +   const reported = await agent.run(['report', f_ID, '--summary', '核对后上报', '--by', 'worker', '--run', run.runId]);
+    - +   assert.equal(reported.code, 0, `未改测试文件的上报应成功：${reported.out}${reported.err}`);
+    - +   assert.equal(fs.readFileSync(`${worktree}/${f_RETURNS}`, 'utf8'), f_RETURNS_DEV, '上报同步 dev 后工作区的退货文件应是 dev 版本（输入前置）');
+    - + 
+    - +   // 预期 1：回执成功，不把同步带入的退货用例列为本单修改。
+    - +   const receipt = await agent.run(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
+    - +   const feedback = receipt.out + receipt.err;
+    - +   assert.equal(receipt.code, 0, `同步 dev 带入的用例改动不应拦下回执：${feedback}`);
+    - +   assert.doesNotMatch(feedback, /用例保护检查未通过|已确认用例检查未通过/, `回执反馈不应出现保护拦截：${feedback}`);
+    - +   assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, `dev 带入的退货用例不得列为本单修改：${feedback}`);
+    - + 
+    - +   // 预期 2：运行记 reported，回执账本落盘。
+    - +   const runDir = `${f_BOARD}/runtime/dispatch/runs/${run.runId}`;
+    - +   assert.equal(JSON.parse(fs.readFileSync(`${runDir}/run.json`, 'utf8')).phase, 'reported', '回执通过后运行应记 reported');
+    - +   assert.equal(JSON.parse(fs.readFileSync(`${runDir}/receipt.json`, 'utf8')).result, 'reported', '应写入 reported 回执');
+    - + 
+    - +   // 预期 3：本单改动随收口合入 dev，退货文件保持别的条目的版本，库存文件保持原样。
+    - +   assert.equal(f_devText(git, f_SOURCE), 'export const stock = 3;\n', 'dev 应合入本单的业务实现');
+    - +   assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, 'dev 的退货文件应保持别的条目合入的版本');
+    - +   assert.equal(f_devText(git, f_TEST), f_STOCK, 'dev 的库存文件应保持认领时的原样');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-03 dev 改动与本单自己的改动并存时，只拦本单改动，恢复后可上报。
+    - +  * 输入：【命令】认领；【Git】别的条目在 dev 修改退货用例、工作区合并 dev；【文件】本单改库存用例；【命令】上报、恢复库存原文后再上报。
+    - +  * 预期：上报被拦且只点名库存用例、不点名退货用例；恢复后上报成功。
+    - +  * 单号：BUG-20261207-001。
+    - +  */
+    - + test('SC-03 dev 改动与本单改动并存时只拦本单改动', async function testBlocksOnlyOwnChangeBeyondDevSync(t) {
+    - +   const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);
+    - +   await agent.call(['claim', f_ID, '--by', 'worker']);
+    - +   const worktree = await f_path(agent);
+    - +   f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);
+    - +   f_mergeDevIntoWorktree(git, worktree);
+    - +   fs.writeFileSync(`${worktree}/${f_TEST}`, f_STOCK_OWN);
+    - +   const statusBefore = fs.readFileSync(f_STATUS, 'utf8');
+    - + 
+    - +   // 预期 1：本单自己改的库存用例仍被拦下，反馈不点名 dev 带入的退货用例。
+    - +   const blocked = await f_report(agent);
+    - +   const feedback = blocked.out + blocked.err;
+    - +   assert.notEqual(blocked.code, 0, '本单自己改动的库存用例仍应拦下上报（保护语义不回归）');
+    - +   assert.ok(feedback.includes(f_TEST) && feedback.includes('核对库存'), `拦截反馈应点名本单改动的库存文件与用例：${feedback}`);
+    - +   assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, `dev 带入改动的退货用例不得列为本单修改（当前误列，预期红灯）：${feedback}`);
+    - +   assert.match(feedback, /恢复[\s\S]*上报|交回[\s\S]*分析/, '拦截反馈应保留两条处理路径');
+    - +   assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');
+    - +   assert.equal(f_devText(git, f_TEST), f_STOCK, '被拦下时 dev 的库存文件应保持原版本');
+    - +   assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, '被拦下时 dev 的退货文件应保持别的条目合入的版本');
+    - + 
+    - +   // 预期 2：恢复库存用例后可正常上报（dev 带入的退货改动按 EXPECT-01 放行；修复前仍被拦，红灯点）。
+    - +   fs.writeFileSync(`${worktree}/${f_TEST}`, f_STOCK);
+    - +   const retry = await f_report(agent);
+    - +   assert.equal(retry.code, 0, `恢复认领时版本后应能正常上报：${retry.out}${retry.err}`);
+    - +   assert.doesNotMatch(retry.out + retry.err, /用例保护检查未通过/, `恢复后上报不应再被拦：${retry.out}${retry.err}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-04（护栏）本单自己删除受保护的测试文件时，上报沿用既有拦截。
+    - +  * 输入：【命令】认领；【文件】在工作区删除退货文件（dev 上仍有）；【命令】上报、恢复文件后再上报。
+    - +  * 预期：上报被拦并点名退货用例；恢复后上报成功。修复前后都应通过。
+    - +  * 单号：BUG-20261207-001。
+    - +  */
+    - + test('SC-04 本单自己删除受保护用例时上报仍被拦下', async function testStillBlocksOwnDeletionWhileDevHasCase(t) {
+    - +   const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);
+    - +   await agent.call(['claim', f_ID, '--by', 'worker']);
+    - +   const worktree = await f_path(agent);
+    - +   fs.rmSync(`${worktree}/${f_RETURNS}`);
+    - +   const statusBefore = fs.readFileSync(f_STATUS, 'utf8');
+    - + 
+    - +   // 预期 1：本单自己的删除仍被拦下。
+    - +   const blocked = await f_report(agent);
+    - +   const feedback = blocked.out + blocked.err;
+    - +   assert.notEqual(blocked.code, 0, '本单自己删除已确认用例所在的文件时上报应被拦下');
+    - +   assert.ok(feedback.includes(f_RETURNS) && feedback.includes('核对退货'), `拦截反馈应点名退货文件与退货用例：${feedback}`);
+    - +   assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');
+    - +   assert.equal(f_devText(git, f_RETURNS), f_RETURNS_TEXT, '被拦下时 dev 上的退货文件保持原样');
+    - + 
+    - +   // 预期 2：恢复文件后可正常上报，dev 保留退货文件。
+    - +   fs.writeFileSync(`${worktree}/${f_RETURNS}`, f_RETURNS_TEXT);
+    - +   const retry = await f_report(agent);
+    - +   assert.equal(retry.code, 0, `恢复退货文件后应能正常上报：${retry.out}${retry.err}`);
+    - +   assert.equal(f_devText(git, f_RETURNS), f_RETURNS_TEXT, '恢复后 dev 上的退货文件应保持原样');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-05 目标分支引用失效（被删除）时，上报照旧拦下且提示写明无法对照目标分支的原因。
+    - +  * 输入：【命令】认领；【Git】删除 dev 分支引用（登记里的目标分支名悬空）；【文件】本单改库存用例；【命令】上报。
+    - +  * 预期：上报退出码非 0、反馈仍列出差异用例，并写明目标分支内容读不到（修复前不写明，红灯点）。
+    - +  * 单号：BUG-20261207-001。
+    - +  */
+    - + test('SC-05 目标分支内容读不到时照旧拦下且提示写明原因', async function testBlocksWithReasonWhenTargetVersionUnreadable(t) {
+    - +   const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);
+    - +   await agent.call(['claim', f_ID, '--by', 'worker']);
+    - +   const worktree = await f_path(agent);
+    - +   // 夹具：目标分支引用被删除（如分支被删除或改名归档）——工作区记录里登记的 dev 随之读不到任何内容。
+    - +   const devTip = git.i_run(['rev-parse', 'refs/heads/dev']).stdout.trim();
+    - +   const removed = git.i_run(['update-ref', '-d', 'refs/heads/dev', devTip]);
+    - +   assert.equal(removed.status, 0, `夹具删除目标分支引用失败：${removed.stderr}`);
+    - +   assert.notEqual(git.i_run(['rev-parse', '--verify', 'refs/heads/dev']).status, 0, '夹具前置：refs/heads/dev 应已读不到');
+    - +   fs.writeFileSync(`${worktree}/${f_TEST}`, f_STOCK_OWN);
+    - +   const statusBefore = fs.readFileSync(f_STATUS, 'utf8');
+    - + 
+    - +   // 预期 1：不猜测、不放行——按现状拦下，反馈仍列出差异用例。
+    - +   const blocked = await f_report(agent);
+    - +   const feedback = blocked.out + blocked.err;
+    - +   assert.notEqual(blocked.code, 0, '目标分支内容读不到时应按现状拦下上报，不得放行');
+    - +   assert.ok(feedback.includes(f_TEST) && feedback.includes('核对库存'), `拦截反馈应列出差异用例：${feedback}`);
+    - +   assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');
+    - + 
+    - +   // 预期 2：提示写明原因——无法读取目标分支内容（当前反馈不提目标分支，预期红灯）。
+    - +   assert.match(feedback, /目标分支/, `拦截反馈应写明无法对照目标分支的原因（当前未写明，预期红灯）：${feedback}`);
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- aa862a7 doc: 同步 dev 带入的测试改动被「已确认用例保护」当成本单改了用例，上报永远过不去 BUG-20261207-001
+  - `agent-team-board/data/bugs/BUG-20261207-001/README.md`（修改文件）：行 +67 −13
+    - + 本单只涉及命令行检查（`atb report` / `atb run receipt`）的判定和提示文字，不涉及界面改动，因此没有界面设计。
+    - + ## 问题现象
+    - + 「已确认用例保护」这项检查的本意是：AI 开发时不能偷偷改掉或删掉认领时就有的测试用例。它把「认领那一刻留存的测试文件」（对照基准）和「工作区现在的测试文件」逐个用例对比，有出入就拦下上报。
+    - + 
+    - + 原因（读代码得到，登记时已核对检查实现）：检查（`scripts/lib/case-protection.mjs` 的 `i_checkConfirmedCases`）只做「对照基准对工作区」两方对比，唯一豁免是「文件随目标分支被删除」（BUG-20261129-002）；「文件被目标分支改了内容」没有对应豁免，同步带入的用例改动被逐条算成本单修改。
+    - + 
+    - + 环境：任意 Git 项目（检出 dev 分支），安装了带「已确认用例保护」的 atb（REQ-20261125-001 起），条目认领时留有测试文件对照基准。
+    - + 1. 准备环境与数据：认领一个条目，系统留存测试文件基线（此时工作区与 dev 一致）。
+    - + 2. 让 dev 上另一个条目修改某个已有测试文件里的用例（改标题或正文）并合回 dev。
+    - + 3. 让这笔改动进入本条目工作区：在条目工作区里执行 `git merge dev`；或走批量流程——先 `atb report <ID> --run`（此时检查先于同步执行，能通过），上报把 dev 同步进工作区。
+    - + 4. 从真实入口执行检查：工作区已同步的执行 `atb report <ID>`；批量流程的执行 `atb run receipt <RUN> --result reported`。
+    - + 结果：上报或回执被拦，提示「发现 N 个已确认测试用例被修改或删除」，被列出的正是第 2 步别人改的那些用例；本单没有改过任何既有用例。
+    - + 
+    - + 可执行复现：`node --test scripts/tests/bin/agent/report-dev-modified-cases-bug-20261207-001.test.mjs`（SC-01、SC-02、SC-03、SC-05 在修复前失败，失败信息与上面的提示一致）。
+    - + 
+    - + 下面每项预期都写了判定条件，用例按这些预期分组。
+    - + ### EXPECT-01 同步 dev 带入的测试文件改动不算本单修改，上报与回执正常通过
+    - + 条件：条目没有退回重排、没有重新认领；认领后别的条目在目标分支（dev）上修改了某个已有测试文件的用例并已提交；这笔改动经同步进入本单工作区（工作区里该文件的当前内容与 dev 最新版本完全一致，本单没有对它做过自己的改动）。
+    - + 
+    - + 预期：
+    - + 
+    - + 1. 工作区该文件与 dev 最新版本逐字一致时，这个文件不参与「本单修改」判定，不产生任何「已修改的用例」条目。
+    - + 2. `atb report`（含 `--run`）退出码 0；批量流程的 `run receipt --result reported` 退出码 0，运行记 reported，进入既有自动提交流程。
+    - + 3. 上报与回执反馈不得把 dev 带入的用例列为本单修改，不得出现「用例保护检查未通过」拦截。
+    - + 4. 收口后 dev 上该文件保持别的条目合入的版本（不得被退回认领时的旧版本）；本单自己的业务改动正常合入。
+    - + 5. 存量已被拦住的条目（如 BUG-20261203-004）按同一条判定路径放行，不需要人工改基线。
+    - + 
+    - + 验收条件：按复现步骤操作后，上报退出码 0；回执退出码 0、运行记录状态为 reported；`git show dev:<该文件>` 与工作区内容一致且保持 dev 版本；反馈不点名该文件的用例。
+    - + 
+    - + ### EXPECT-02 dev 改动与本单自己的改动并存时，照旧拦下且只算本单的改动
+    - + 
+    - + 条件：在 EXPECT-01 的基础上，本单在同步带来的改动之上又修改了同一批测试文件里的其他已确认用例（工作区内容既不同于基线、也不同于 dev 最新版本）。
+    - + 
+    - + 预期：
+    - + 
+    - + 1. 上报（或回执）照旧被拦下（退出码非 0），条目状态不变、不产生收口提交，REQ-20261125-001 的保护语义不回归。
+    - + 2. 拦截反馈逐条列出用例时，只列工作区相对 dev 最新版本多出来的那部分差异（本单自己的改动）；dev 带入的用例改动不得列为本单修改。
+    - + 3. 反馈保留既有两条处理路径（恢复重报 / 交回分析）。
+    - + 4. 把本单自己的改动恢复后重新上报应能通过（此时工作区与 dev 一致的部分按 EXPECT-01 放行）。
+    - + 
+    - + 验收条件：拦截反馈含本单改动的文件与用例名、不含 dev 带入改动的用例名；恢复后上报退出码 0。
+    - + 
+    - + ### EXPECT-03 本单删掉既有用例、dev 上该用例仍在时照旧拦下（不得改变的行为）
+    - + 
+    - + 条件：本单在自己的工作区里删除了某个既有用例（改用例名按删除处理；含整文件删除），而目标分支上该用例（或该文件）仍然存在。
+    - + 
+    - + 预期：上报与回执照旧被拦下，反馈点名被删的用例，条目状态不变、不产生收口提交；恢复后可重新上报。这条与 REQ-20261125-001 的既有口径一致，修复不得放宽；现有「随目标分支被删除」的豁免（BUG-20261129-002）保持不变。
+    - + 
+    - + 验收条件：删除后上报退出码非 0 且反馈含该用例名；恢复后上报退出码 0。
+    - + 
+    - + ### EXPECT-04 目标分支内容读不到时照旧拦下，并在提示里写明原因
+    - + 
+    - + 条件：工作区里某个测试文件与基线不一致、需要拿目标分支最新版本来区分差异来源，但目标分支内容读不到（例如登记的目标分支已被改名或删除，`git show refs/heads/<目标分支>:<文件>` 失败）。
+    - + 
+    - + 预期：
+    - + 
+    - + 1. 不猜测、不放行：按现状拦下上报（退出码非 0），条目状态不变。
+    - + 2. 拦截提示里写明原因——无法读取目标分支内容、区分不了差异是否来自同步，而不是只给出通用的「用例被修改或删除」清单。
+    - + 
+    - + 验收条件：上报退出码非 0；反馈同时含差异用例清单和「目标分支」无法对照的说明。
+    - + 
+    - + 本 Bug 不涉及界面改动，只影响 `atb report` / `atb run receipt` 命令行输出的拦截清单，因此没有界面设计与 ui-demo.html 演示。
+    - + 
+    - + ## 关联
+    - + 
+    - + - 引入来源、根因分析与修复方案：见 [design.md](./design.md)。
+    - + - 用例与预期的对应关系：见 [test-cases.md](./test-cases.md)。
+    - − ## 现象
+    - − 「已确认用例保护」这项检查的本意是：AI 开发时不能偷偷改掉或删掉认领时就有的测试用例。它把「认领那一刻留存的测试文件」和「工作区现在的测试文件」逐个用例对比，有出入就拦下上报。
+    - − 1. 认领一个条目，此时系统留存测试文件基线。
+    - − 2. 在本条目开发期间，让 dev 上另一个条目修改某个已有测试文件里的用例（改标题或正文）并合回 dev。
+    - − 3. 在本条目的工作区里执行 `git merge dev`（或让系统在上报时自动同步 dev）。
+    - − 4. 执行 `atb report <条目ID>`。
+    - − 结果：上报被拦，提示「发现 N 个已确认测试用例被修改或删除」，被列出的正是第 2 步别人改的那些用例。
+    - − ### 规格
+    - − - SPEC-01 工作区里某个测试文件与基线不一致时，如果它的当前内容与目标分支（dev）最新版本完全一致，差异全部来自同步目标分支，不算本单改动，不拦下上报。
+    - − - SPEC-02 文件当前内容既不同于基线、也不同于目标分支最新版本时，说明本单确实在同步之外又动了它，照旧拦下并逐条列出用例。
+    - − - SPEC-03 本单删掉了某个既有用例，且目标分支上该用例仍然存在，照旧拦下（现有「随目标分支被删除」的豁免保持不变）。
+    - − - SPEC-04 判定所需的对照版本读不到（例如拿不到目标分支内容）时，不猜测：按现状拦下，并在提示里写明原因，而不是放行。
+    - − 本 Bug 不涉及界面改动，只影响 `atb report` 命令行输出的拦截清单。
+
+## 本次合回的文件
+
+- `scripts/lib/case-protection.mjs`
+- `scripts/tests/bin/agent/report-dev-modified-cases-bug-20261207-001.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261207-001/README.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261207-001","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"aa862a7","subject":"doc: 同步 dev 带入的测试改动被「已确认用例保护」当成本单改了用例，上报永远过不去 BUG-20261207-001","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261207-001/README.md","status":"M","lines":{"added":["本单只涉及命令行检查（\u0060atb report\u0060 / \u0060atb run receipt\u0060）的判定和提示文字，不涉及界面改动，因此没有界面设计。","## 问题现象","「已确认用例保护」这项检查的本意是：AI 开发时不能偷偷改掉或删掉认领时就有的测试用例。它把「认领那一刻留存的测试文件」（对照基准）和「工作区现在的测试文件」逐个用例对比，有出入就拦下上报。","","原因（读代码得到，登记时已核对检查实现）：检查（\u0060scripts/lib/case-protection.mjs\u0060 的 \u0060i_checkConfirmedCases\u0060）只做「对照基准对工作区」两方对比，唯一豁免是「文件随目标分支被删除」（BUG-20261129-002）；「文件被目标分支改了内容」没有对应豁免，同步带入的用例改动被逐条算成本单修改。","","环境：任意 Git 项目（检出 dev 分支），安装了带「已确认用例保护」的 atb（REQ-20261125-001 起），条目认领时留有测试文件对照基准。","1. 准备环境与数据：认领一个条目，系统留存测试文件基线（此时工作区与 dev 一致）。","2. 让 dev 上另一个条目修改某个已有测试文件里的用例（改标题或正文）并合回 dev。","3. 让这笔改动进入本条目工作区：在条目工作区里执行 \u0060git merge dev\u0060；或走批量流程——先 \u0060atb report <ID> --run\u0060（此时检查先于同步执行，能通过），上报把 dev 同步进工作区。","4. 从真实入口执行检查：工作区已同步的执行 \u0060atb report <ID>\u0060；批量流程的执行 \u0060atb run receipt <RUN> --result reported\u0060。","结果：上报或回执被拦，提示「发现 N 个已确认测试用例被修改或删除」，被列出的正是第 2 步别人改的那些用例；本单没有改过任何既有用例。","","可执行复现：\u0060node --test scripts/tests/bin/agent/report-dev-modified-cases-bug-20261207-001.test.mjs\u0060（SC-01、SC-02、SC-03、SC-05 在修复前失败，失败信息与上面的提示一致）。","","下面每项预期都写了判定条件，用例按这些预期分组。","### EXPECT-01 同步 dev 带入的测试文件改动不算本单修改，上报与回执正常通过","条件：条目没有退回重排、没有重新认领；认领后别的条目在目标分支（dev）上修改了某个已有测试文件的用例并已提交；这笔改动经同步进入本单工作区（工作区里该文件的当前内容与 dev 最新版本完全一致，本单没有对它做过自己的改动）。","","预期：","","1. 工作区该文件与 dev 最新版本逐字一致时，这个文件不参与「本单修改」判定，不产生任何「已修改的用例」条目。","2. \u0060atb report\u0060（含 \u0060--run\u0060）退出码 0；批量流程的 \u0060run receipt --result reported\u0060 退出码 0，运行记 reported，进入既有自动提交流程。","3. 上报与回执反馈不得把 dev 带入的用例列为本单修改，不得出现「用例保护检查未通过」拦截。","4. 收口后 dev 上该文件保持别的条目合入的版本（不得被退回认领时的旧版本）；本单自己的业务改动正常合入。","5. 存量已被拦住的条目（如 BUG-20261203-004）按同一条判定路径放行，不需要人工改基线。","","验收条件：按复现步骤操作后，上报退出码 0；回执退出码 0、运行记录状态为 reported；\u0060git show dev:<该文件>\u0060 与工作区内容一致且保持 dev 版本；反馈不点名该文件的用例。","","### EXPECT-02 dev 改动与本单自己的改动并存时，照旧拦下且只算本单的改动","","条件：在 EXPECT-01 的基础上，本单在同步带来的改动之上又修改了同一批测试文件里的其他已确认用例（工作区内容既不同于基线、也不同于 dev 最新版本）。","","预期：","","1. 上报（或回执）照旧被拦下（退出码非 0），条目状态不变、不产生收口提交，REQ-20261125-001 的保护语义不回归。","2. 拦截反馈逐条列出用例时，只列工作区相对 dev 最新版本多出来的那部分差异（本单自己的改动）；dev 带入的用例改动不得列为本单修改。","3. 反馈保留既有两条处理路径（恢复重报 / 交回分析）。","4. 把本单自己的改动恢复后重新上报应能通过（此时工作区与 dev 一致的部分按 EXPECT-01 放行）。","","验收条件：拦截反馈含本单改动的文件与用例名、不含 dev 带入改动的用例名；恢复后上报退出码 0。","","### EXPECT-03 本单删掉既有用例、dev 上该用例仍在时照旧拦下（不得改变的行为）","","条件：本单在自己的工作区里删除了某个既有用例（改用例名按删除处理；含整文件删除），而目标分支上该用例（或该文件）仍然存在。","","预期：上报与回执照旧被拦下，反馈点名被删的用例，条目状态不变、不产生收口提交；恢复后可重新上报。这条与 REQ-20261125-001 的既有口径一致，修复不得放宽；现有「随目标分支被删除」的豁免（BUG-20261129-002）保持不变。","","验收条件：删除后上报退出码非 0 且反馈含该用例名；恢复后上报退出码 0。","","### EXPECT-04 目标分支内容读不到时照旧拦下，并在提示里写明原因","","条件：工作区里某个测试文件与基线不一致、需要拿目标分支最新版本来区分差异来源，但目标分支内容读不到（例如登记的目标分支已被改名或删除，\u0060git show refs/heads/<目标分支>:<文件>\u0060 失败）。","","预期：","","1. 不猜测、不放行：按现状拦下上报（退出码非 0），条目状态不变。","2. 拦截提示里写明原因——无法读取目标分支内容、区分不了差异是否来自同步，而不是只给出通用的「用例被修改或删除」清单。","","验收条件：上报退出码非 0；反馈同时含差异用例清单和「目标分支」无法对照的说明。","","本 Bug 不涉及界面改动，只影响 \u0060atb report\u0060 / \u0060atb run receipt\u0060 命令行输出的拦截清单，因此没有界面设计与 ui-demo.html 演示。","","## 关联","","- 引入来源、根因分析与修复方案：见 [design.md](./design.md)。","- 用例与预期的对应关系：见 [test-cases.md](./test-cases.md)。"],"removed":["## 现象","「已确认用例保护」这项检查的本意是：AI 开发时不能偷偷改掉或删掉认领时就有的测试用例。它把「认领那一刻留存的测试文件」和「工作区现在的测试文件」逐个用例对比，有出入就拦下上报。","1. 认领一个条目，此时系统留存测试文件基线。","2. 在本条目开发期间，让 dev 上另一个条目修改某个已有测试文件里的用例（改标题或正文）并合回 dev。","3. 在本条目的工作区里执行 \u0060git merge dev\u0060（或让系统在上报时自动同步 dev）。","4. 执行 \u0060atb report <条目ID>\u0060。","结果：上报被拦，提示「发现 N 个已确认测试用例被修改或删除」，被列出的正是第 2 步别人改的那些用例。","### 规格","- SPEC-01 工作区里某个测试文件与基线不一致时，如果它的当前内容与目标分支（dev）最新版本完全一致，差异全部来自同步目标分支，不算本单改动，不拦下上报。","- SPEC-02 文件当前内容既不同于基线、也不同于目标分支最新版本时，说明本单确实在同步之外又动了它，照旧拦下并逐条列出用例。","- SPEC-03 本单删掉了某个既有用例，且目标分支上该用例仍然存在，照旧拦下（现有「随目标分支被删除」的豁免保持不变）。","- SPEC-04 判定所需的对照版本读不到（例如拿不到目标分支内容）时，不猜测：按现状拦下，并在提示里写明原因，而不是放行。","本 Bug 不涉及界面改动，只影响 \u0060atb report\u0060 命令行输出的拦截清单。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":5,"rows":[{"k":"ctx","t":"- 创建：2026-12-06T23:25:45.087Z"},{"k":"ctx","t":"- 引入来源：REQ-20261125-001（引入「上报时拦截已确认测试用例的修改和删除」这项检查）"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"本单只涉及命令行检查（\u0060atb report\u0060 / \u0060atb run receipt\u0060）的判定和提示文字，不涉及界面改动，因此没有界面设计。"},{"k":"ctx","t":""},{"k":"del","t":"「已确认用例保护」这项检查的本意是：AI 开发时不能偷偷改掉或删掉认领时就有的测试用例。它把「认领那一刻留存的测试文件」和「工作区现在的测试文件」逐个用例对比，有出入就拦下上报。"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"add","t":"「已确认用例保护」这项检查的本意是：AI 开发时不能偷偷改掉或删掉认领时就有的测试用例。它把「认领那一刻留存的测试文件」（对照基准）和「工作区现在的测试文件」逐个用例对比，有出入就拦下上报。"},{"k":"add","t":""},{"k":"ctx","t":"问题出在：条目开发期间，dev 上别的条目也会改测试文件。工作区同步 dev 之后，这些改动自然出现在工作区里，于是被对比成「不一样」。检查分不清这是别人经 dev 带进来的，还是本单动手改的，一律算到本单头上。"},{"k":"ctx","t":""},{"k":"ctx","t":"实际实例 BUG-20261203-004（2026-12-07）："}]},{"start":24,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"而且这个状态不会自己好转：只要 dev 在本单认领之后改过测试文件，这个条目就永远上报不了。"},{"k":"ctx","t":""},{"k":"add","t":"原因（读代码得到，登记时已核对检查实现）：检查（\u0060scripts/lib/case-protection.mjs\u0060 的 \u0060i_checkConfirmedCases\u0060）只做「对照基准对工作区」两方对比，唯一豁免是「文件随目标分支被删除」（BUG-20261129-002）；「文件被目标分支改了内容」没有对应豁免，同步带入的用例改动被逐条算成本单修改。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1. 认领一个条目，此时系统留存测试文件基线。"},{"k":"del","t":"2. 在本条目开发期间，让 dev 上另一个条目修改某个已有测试文件里的用例（改标题或正文）并合回 dev。"},{"k":"del","t":"3. 在本条目的工作区里执行 \u0060git merge dev\u0060（或让系统在上报时自动同步 dev）。"},{"k":"del","t":"4. 执行 \u0060atb report <条目ID>\u0060。"},{"k":"add","t":"环境：任意 Git 项目（检出 dev 分支），安装了带「已确认用例保护」的 atb（REQ-20261125-001 起），条目认领时留有测试文件对照基准。"},{"k":"ctx","t":""},{"k":"del","t":"结果：上报被拦，提示「发现 N 个已确认测试用例被修改或删除」，被列出的正是第 2 步别人改的那些用例。"},{"k":"add","t":"1. 准备环境与数据：认领一个条目，系统留存测试文件基线（此时工作区与 dev 一致）。"},{"k":"add","t":"2. 让 dev 上另一个条目修改某个已有测试文件里的用例（改标题或正文）并合回 dev。"},{"k":"add","t":"3. 让这笔改动进入本条目工作区：在条目工作区里执行 \u0060git merge dev\u0060；或走批量流程——先 \u0060atb report <ID> --run\u0060（此时检查先于同步执行，能通过），上报把 dev 同步进工作区。"},{"k":"add","t":"4. 从真实入口执行检查：工作区已同步的执行 \u0060atb report <ID>\u0060；批量流程的执行 \u0060atb run receipt <RUN> --result reported\u0060。"},{"k":"ctx","t":""},{"k":"add","t":"结果：上报或回执被拦，提示「发现 N 个已确认测试用例被修改或删除」，被列出的正是第 2 步别人改的那些用例；本单没有改过任何既有用例。"},{"k":"add","t":""},{"k":"ctx","t":"补充：\u0060atb report --dry-run\u0060（只读试运行）不输出这项检查的结果，所以只有到正式上报那一步才会发现被拦。"},{"k":"ctx","t":""},{"k":"add","t":"可执行复现：\u0060node --test scripts/tests/bin/agent/report-dev-modified-cases-bug-20261207-001.test.mjs\u0060（SC-01、SC-02、SC-03、SC-05 在修复前失败，失败信息与上面的提示一致）。"},{"k":"add","t":""},{"k":"ctx","t":"## 预期行为"},{"k":"ctx","t":""},{"k":"del","t":"### 规格"},{"k":"add","t":"下面每项预期都写了判定条件，用例按这些预期分组。"},{"k":"ctx","t":""},{"k":"del","t":"- SPEC-01 工作区里某个测试文件与基线不一致时，如果它的当前内容与目标分支（dev）最新版本完全一致，差异全部来自同步目标分支，不算本单改动，不拦下上报。"},{"k":"del","t":"- SPEC-02 文件当前内容既不同于基线、也不同于目标分支最新版本时，说明本单确实在同步之外又动了它，照旧拦下并逐条列出用例。"},{"k":"del","t":"- SPEC-03 本单删掉了某个既有用例，且目标分支上该用例仍然存在，照旧拦下（现有「随目标分支被删除」的豁免保持不变）。"},{"k":"del","t":"- SPEC-04 判定所需的对照版本读不到（例如拿不到目标分支内容）时，不猜测：按现状拦下，并在提示里写明原因，而不是放行。"},{"k":"add","t":"### EXPECT-01 同步 dev 带入的测试文件改动不算本单修改，上报与回执正常通过"},{"k":"ctx","t":""},{"k":"add","t":"条件：条目没有退回重排、没有重新认领；认领后别的条目在目标分支（dev）上修改了某个已有测试文件的用例并已提交；这笔改动经同步进入本单工作区（工作区里该文件的当前内容与 dev 最新版本完全一致，本单没有对它做过自己的改动）。"},{"k":"add","t":""},{"k":"add","t":"预期："},{"k":"add","t":""},{"k":"add","t":"1. 工作区该文件与 dev 最新版本逐字一致时，这个文件不参与「本单修改」判定，不产生任何「已修改的用例」条目。"},{"k":"add","t":"2. \u0060atb report\u0060（含 \u0060--run\u0060）退出码 0；批量流程的 \u0060run receipt --result reported\u0060 退出码 0，运行记 reported，进入既有自动提交流程。"},{"k":"add","t":"3. 上报与回执反馈不得把 dev 带入的用例列为本单修改，不得出现「用例保护检查未通过」拦截。"},{"k":"add","t":"4. 收口后 dev 上该文件保持别的条目合入的版本（不得被退回认领时的旧版本）；本单自己的业务改动正常合入。"},{"k":"add","t":"5. 存量已被拦住的条目（如 BUG-20261203-004）按同一条判定路径放行，不需要人工改基线。"},{"k":"add","t":""},{"k":"add","t":"验收条件：按复现步骤操作后，上报退出码 0；回执退出码 0、运行记录状态为 reported；\u0060git show dev:<该文件>\u0060 与工作区内容一致且保持 dev 版本；反馈不点名该文件的用例。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 dev 改动与本单自己的改动并存时，照旧拦下且只算本单的改动"},{"k":"add","t":""},{"k":"add","t":"条件：在 EXPECT-01 的基础上，本单在同步带来的改动之上又修改了同一批测试文件里的其他已确认用例（工作区内容既不同于基线、也不同于 dev 最新版本）。"},{"k":"add","t":""},{"k":"add","t":"预期："},{"k":"add","t":""},{"k":"add","t":"1. 上报（或回执）照旧被拦下（退出码非 0），条目状态不变、不产生收口提交，REQ-20261125-001 的保护语义不回归。"},{"k":"add","t":"2. 拦截反馈逐条列出用例时，只列工作区相对 dev 最新版本多出来的那部分差异（本单自己的改动）；dev 带入的用例改动不得列为本单修改。"},{"k":"add","t":"3. 反馈保留既有两条处理路径（恢复重报 / 交回分析）。"},{"k":"add","t":"4. 把本单自己的改动恢复后重新上报应能通过（此时工作区与 dev 一致的部分按 EXPECT-01 放行）。"},{"k":"add","t":""},{"k":"add","t":"验收条件：拦截反馈含本单改动的文件与用例名、不含 dev 带入改动的用例名；恢复后上报退出码 0。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-03 本单删掉既有用例、dev 上该用例仍在时照旧拦下（不得改变的行为）"},{"k":"add","t":""},{"k":"add","t":"条件：本单在自己的工作区里删除了某个既有用例（改用例名按删除处理；含整文件删除），而目标分支上该用例（或该文件）仍然存在。"},{"k":"add","t":""},{"k":"add","t":"预期：上报与回执照旧被拦下，反馈点名被删的用例，条目状态不变、不产生收口提交；恢复后可重新上报。这条与 REQ-20261125-001 的既有口径一致，修复不得放宽；现有「随目标分支被删除」的豁免（BUG-20261129-002）保持不变。"},{"k":"add","t":""},{"k":"add","t":"验收条件：删除后上报退出码非 0 且反馈含该用例名；恢复后上报退出码 0。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-04 目标分支内容读不到时照旧拦下，并在提示里写明原因"},{"k":"add","t":""},{"k":"add","t":"条件：工作区里某个测试文件与基线不一致、需要拿目标分支最新版本来区分差异来源，但目标分支内容读不到（例如登记的目标分支已被改名或删除，\u0060git show refs/heads/<目标分支>:<文件>\u0060 失败）。"},{"k":"add","t":""},{"k":"add","t":"预期："},{"k":"add","t":""},{"k":"add","t":"1. 不猜测、不放行：按现状拦下上报（退出码非 0），条目状态不变。"},{"k":"add","t":"2. 拦截提示里写明原因——无法读取目标分支内容、区分不了差异是否来自同步，而不是只给出通用的「用例被修改或删除」清单。"},{"k":"add","t":""},{"k":"add","t":"验收条件：上报退出码非 0；反馈同时含差异用例清单和「目标分支」无法对照的说明。"},{"k":"add","t":""},{"k":"ctx","t":"### 界面展示"},{"k":"ctx","t":""},{"k":"del","t":"本 Bug 不涉及界面改动，只影响 \u0060atb report\u0060 命令行输出的拦截清单。"},{"k":"add","t":"本 Bug 不涉及界面改动，只影响 \u0060atb report\u0060 / \u0060atb run receipt\u0060 命令行输出的拦截清单，因此没有界面设计与 ui-demo.html 演示。"},{"k":"add","t":""},{"k":"add","t":"## 关联"},{"k":"add","t":""},{"k":"add","t":"- 引入来源、根因分析与修复方案：见 [design.md](./design.md)。"},{"k":"add","t":"- 用例与预期的对应关系：见 [test-cases.md](./test-cases.md)。"}]}]}}],"entryFields":[]},{"short":"d9bc56d","subject":"test: 同步 dev 带入的测试改动被「已确认用例保护」当成本单改了用例，上报永远过不去 BUG-20261207-001","config":[],"tests":[{"path":"scripts/tests/bin/agent/report-dev-modified-cases-bug-20261207-001.test.mjs","status":"A","added":["SC-01 工作区同步 dev 后上报不被 dev 带入的用例改动拦下","SC-02 上报同步 dev 后回执不被 dev 带入的用例改动拦下","SC-03 dev 改动与本单改动并存时只拦本单改动","SC-04 本单自己删除受保护用例时上报仍被拦下","SC-05 目标分支内容读不到时照旧拦下且提示写明原因"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// BUG-20261207-001：条目开发期间 dev 上别的条目修改了已有测试文件，这笔改动经同步进入本单","// 工作区后，「已确认用例保护」把「认领基线对工作区」的差异全部算成本单修改，上报/回执被拦，","// 且提示的两条出路都不适用（恢复基线等于把 dev 的修复退回去）。本单用例覆盖：只来自同步的","// 改动不拦（手动合并与上报自动同步两条路径）、同步与本单改动并存时只拦本单改动、目标分支","// 内容读不到时照旧拦下并写明原因，以及本单自己删除既有用例仍拦的护栏。","// 命令经真实 atb 入口，工作区、测试源文件和 Git 走 lite 环境；「别的条目在 dev 修改用例」","// 用真实 Git 命令在内存仓库的 dev 上提交，「工作区同步 dev」用真实 git merge 在条目工作区里","// 完成，「目标分支被改名」用真实 git branch -m 完成。合回验证沿用项目既有装配","//（t_defineUserCommand 遮蔽 node 同步面，见 baseline-presync-bug-20261201-006）。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import { fileURLToPath } from 'node:url';","import fs from 'litenvi-node/lite-fs.mjs';","import child from 'litenvi-node/lite-child_process.mjs';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';","import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';","import { i_createMockAgent } from '../../lib/mock-agent.mjs';","import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';","import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';","","const f_ROOT = '/mock/report-dev-modified';","const f_BOARD = \u0060${f_ROOT}/agent-team-board\u0060;","const f_ID = 'BUG-20261207-001';","const f_ITEM = \u0060agent-team-board/data/bugs/${f_ID}\u0060;","const f_TEST = 'scripts/tests/bin/agent/stock.test.mjs';","const f_RETURNS = 'scripts/tests/bin/agent/returns.test.mjs';","const f_STATUS = \u0060${f_BOARD}/runtime/status/${f_ID}.json\u0060;","const f_SOURCE = 'src/stock.mjs';","const f_IMPORTS = \"import { test } from 'node:test';\\nimport assert from 'node:assert/strict';\\n\";","const f_STOCK = f_IMPORTS + \"test('核对库存', function testStock() { assert.equal(stock, 3); });\\nconst stock = 3;\\n\";","const f_RETURNS_TEXT = f_IMPORTS + \"test('核对退货', function testReturns() { assert.equal(2 + 1, 3); });\\n\";","// dev 上别的条目合入后的退货版本；本单在开发轮次里自己改的库存版本","const f_RETURNS_DEV = f_IMPORTS + \"test('核对退货', function testReturns() { assert.equal(2 + 2, 4); });\\n\";","const f_STOCK_OWN = f_IMPORTS + \"test('核对库存', function testStock() { assert.equal(stock, 5); });\\nconst stock = 5;\\n\";","const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));","const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));","","// 私有：登记样本用例，确保其他登记检查不会干扰本次断言。","function f_ref(file, method) {","  return '\u0060\u0060\u0060code-ref-js\\n' + JSON.stringify({ path: file, method }) + '\\n\u0060\u0060\u0060\\n';","}","","// 私有：用户级 node 命令替身——上报成功后的合回验证以 spawnSync('node', ['--test', …]) 同步运行","// 已登记用例，按项目既有装配遮蔽 node 同步面：--test 形态按 --test-name-pattern 提取目标文件内","// 的具名用例并回 TAP ok 行（不执行断言），其余同步面保持系统 node 原行为；异步面整体转发系统 node。","function f_installSyncNodeStub() {","  mgr.t_defineUserCommand('node', {","    i_run(argv, ctx, proc) {","      const nested = child.spawn('/mock-cmd/usr/local/bin/node', argv, {","        cwd: ctx.cwd(),","        env: { ...(ctx.options?.env ?? ctx.env) },","      });","      if (proc.stdin && nested.stdin) proc.stdin.pipe(nested.stdin);","      nested.stdout?.on('data', (chunk) => { proc.stdout.write(chunk); });","      nested.stderr?.on('data', (chunk) => { proc.stderr.write(chunk); });","      nested.once('error', (error) => { proc.stderr.write(\u0060${error.message}\\n\u0060); });","      proc.once('exit', () => { nested.kill(); });","      ctx.onDispose?.(() => { nested.kill('SIGKILL'); });","      ctx.onSignal?.((signal) => { nested.kill(signal); return true; });","      nested.once('close', (code, signal) => {","        if (proc.stdin && nested.stdin) proc.stdin.unpipe(nested.stdin);","        proc.emit('exit', code ?? (signal ? null : 1), signal);","        proc.emit('close', code ?? (signal ? null : 1), signal);","      });","    },","    i_runSync(argv) {","      if (argv.includes('--test')) {","        let pattern = null;","        const files = [];","        for (let i = 0; i < argv.length; i++) {","          if (argv[i] === '--test-name-pattern') pattern = argv[++i] ?? null;","          else if (argv[i].startsWith('--test-name-pattern=')) pattern = argv[i].slice('--test-name-pattern='.length);","          else if (argv[i] !== '--' && !argv[i].startsWith('-')) files.push(argv[i]);","        }","        if (!files.length) return { status: 1, stdout: '', stderr: 'lite node 替身：--test 需要显式指定测试文件\\n' };","        const titles = [];","        for (const file of files) {","          let source;","          try { source = fs.readFileSync(file, 'utf8'); } catch {","            return { status: 1, stdout: '', stderr: \u0060Cannot find module '${file}'\\n\u0060 };","          }","          for (const m of source.matchAll(/\\b(?:test|it)(?:\\.(?:skip|todo|only|concurrent))?\\(\\s*(['\"])(.*?)\\1/g)) titles.push(m[2]);","        }","        let regex = null;","        if (pattern) {","          try { regex = new RegExp(pattern); } catch {","            return { status: 1, stdout: '', stderr: \u0060lite node 替身：--test-name-pattern 无效：${pattern}\\n\u0060 };","          }","        }","        const rows = titles","          .filter((title) => !regex || regex.test(title))","          .map((title, index) => \u0060ok ${index + 1} - ${title}\u0060);","        return { status: 0, stdout: rows.length ? \u0060TAP version 13\\n${rows.join('\\n')}\\n\u0060 : '', stderr: '' };","      }","      if (argv.includes('-v') || argv.includes('--version')) return { status: 0, stdout: \u0060${process.version}\\n\u0060, stderr: '' };","      return { status: 1, stdout: '', stderr: 'lite-cmd-node：node 入口的同步执行未实现（import 是异步的），请改用 spawn\\n' };","    },","  });","}","","// 私有：创建 Git 看板和两份认领时已有的样本测试。退货用例只作为对照输入（不登记）。","function f_world(t, refs) {","  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });","  child.t_mock();","  t_installOs();","  t_installGit();","  f_installSyncNodeStub();","  t.after(() => { child.t_unmock(); fs.t_unmock(); });","  i_seedLedgerItem(f_ROOT, { id: f_ID, type: 'bug', title: '同步 dev 带入的用例改动被算成本单修改' });","  fs.writeFileSync(\u0060${f_ROOT}/package.json\u0060, JSON.stringify({ name: 'test-report-dev-modified', type: 'module', bin: { atb: 'scripts/atb.mjs' } }));","  fs.writeFileSync(\u0060${f_ROOT}/${f_ITEM}/README.md\u0060, \u0060# ${f_ID} 同步 dev 带入的用例改动被算成本单修改\\n\\n## 问题现象\\n\\n认领后 dev 上别的条目改了测试文件，同步进工作区后上报被已确认用例保护误拦。\\n\\n## 复现步骤\\n\\n认领、dev 改用例、工作区同步 dev、上报或交回执。\\n\\n## 预期行为\\n\\n只来自同步的改动不算本单修改，本单真实改动仍被拦，目标分支读不到时拦下并写明原因。\\n\u0060);","  fs.writeFileSync(\u0060${f_ROOT}/${f_ITEM}/test-cases.md\u0060, refs.join(''));","  fs.mkdirSync(\u0060${f_ROOT}/scripts/tests/bin/agent\u0060, { recursive: true });","  fs.writeFileSync(\u0060${f_ROOT}/${f_TEST}\u0060, f_STOCK);","  fs.writeFileSync(\u0060${f_ROOT}/${f_RETURNS}\u0060, f_RETURNS_TEXT);","  const baseline = i_seedGitRepository(f_ROOT);","  return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git: i_gitFace(f_ROOT, baseline) };","}","","// 私有：模拟「别的条目收口合入 dev」——在项目根（检出 dev）写入新版本并用真实 Git 命令提交。","function f_changeOnDev(git, file, text) {","  fs.writeFileSync(\u0060${f_ROOT}/${file}\u0060, text);","  const added = git.i_run(['add', '--', file]);","  assert.equal(added.status, 0, \u0060夹具暂存失败：${added.stderr}\u0060);","  const committed = git.i_run(['commit', '-m', 'test: 别的条目调整退货用例 REQ-20261204-001']);","  assert.equal(committed.status, 0, \u0060夹具提交失败：${committed.stderr}\u0060);","}","","// 私有：在条目工作区里把 dev 并进来（工作区同步目标分支）。","function f_mergeDevIntoWorktree(git, worktree) {","  const merged = git.i_run(['-C', worktree, 'merge', 'dev']);","  assert.equal(merged.status, 0, \u0060夹具同步工作区失败：${merged.stderr || merged.stdout}\u0060);","}","","// 私有：读取公开详情返回的工作区路径。","async function f_path(agent) {","  return (await agent.json(['show', f_ID])).worktree?.path;","}","","// 私有：给开发提交手工报告。","function f_report(agent) {","  return agent.run(['report', f_ID, '--summary', '核对同步带入的用例改动后上报', '--by', 'worker']);","}","","// 私有：从命令行创建并领取批次，然后正常认领（没有退回重排）。","async function f_claimBatch(agent) {","  const run = await agent.json(['loop', 'next', '--by', 'worker']);","  await agent.call(['claim', run.itemId, '--by', 'worker']);","  return run;","}","","// 私有：dev 当前版本里的文件原文；dev 上已没有该文件时返回 null。","function f_devText(git, file) {","  const shown = git.i_run(['show', \u0060dev:${file}\u0060]);","  return shown.status === 0 ? shown.stdout : null;","}","","/**"," * 场景：SC-01 工作区同步 dev 后（手动合并路径），上报不被 dev 带入的用例改动拦下。"," * 输入：【命令】认领；【Git】别的条目在 dev 修改退货用例；【Git】工作区合并 dev；【命令】上报。"," * 预期：上报退出码 0、状态记待测试；反馈不点名退货用例；dev 保持别的条目的版本。"," * 单号：BUG-20261207-001。"," */","test('SC-01 工作区同步 dev 后上报不被 dev 带入的用例改动拦下', async function testReportPassesWhenOnlyDevSyncedChange(t) {","  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);","  await agent.call(['claim', f_ID, '--by', 'worker']);","  const worktree = await f_path(agent);","  f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);","  f_mergeDevIntoWorktree(git, worktree);","  assert.equal(fs.readFileSync(\u0060${worktree}/${f_RETURNS}\u0060, 'utf8'), f_RETURNS_DEV, '夹具前置：同步后工作区的退货文件应是 dev 版本');","","  // 预期 1：只来自同步的改动不算本单修改，上报成功。","  const reported = await f_report(agent);","  const feedback = reported.out + reported.err;","  assert.equal(reported.code, 0, \u0060同步 dev 带入的用例改动不应拦下上报：${feedback}\u0060);","  assert.doesNotMatch(feedback, /用例保护检查未通过/, \u0060上报反馈不应出现保护拦截：${feedback}\u0060);","  assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, \u0060dev 带入的退货用例不得列为本单修改：${feedback}\u0060);","","  // 预期 2：上报成功后条目记待测试。","  assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后条目应标记待测试');","","  // 预期 3：dev 保持别的条目的版本，本单没有改动的库存文件保持原样。","  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, 'dev 的退货文件应保持别的条目合入的版本');","  assert.equal(f_devText(git, f_TEST), f_STOCK, 'dev 的库存文件应保持认领时的原样');","});","","/**"," * 场景：SC-02 上报自动同步 dev 后（批量路径），回执不被 dev 带入的用例改动拦下。"," * 输入：【命令】批量领取并认领；【Git】别的条目在 dev 修改退货用例；【文件】本单只新增业务实现；【命令】上报 --run、交回执。"," * 预期：上报与回执都退出码 0，运行记 reported；dev 合入业务实现，退货文件保持 dev 版本。"," * 单号：BUG-20261207-001。"," */","test('SC-02 上报同步 dev 后回执不被 dev 带入的用例改动拦下', async function testReceiptPassesWhenReportSyncedDevChange(t) {","  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);","  const run = await f_claimBatch(agent);","  const worktree = await f_path(agent);","  f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);","  fs.mkdirSync(\u0060${worktree}/src\u0060);","  fs.writeFileSync(\u0060${worktree}/${f_SOURCE}\u0060, 'export const stock = 3;\\n');","","  // 输入前置：上报时检查先于同步执行，应通过；上报把 dev 同步进工作区。","  const reported = await agent.run(['report', f_ID, '--summary', '核对后上报', '--by', 'worker', '--run', run.runId]);","  assert.equal(reported.code, 0, \u0060未改测试文件的上报应成功：${reported.out}${reported.err}\u0060);","  assert.equal(fs.readFileSync(\u0060${worktree}/${f_RETURNS}\u0060, 'utf8'), f_RETURNS_DEV, '上报同步 dev 后工作区的退货文件应是 dev 版本（输入前置）');","","  // 预期 1：回执成功，不把同步带入的退货用例列为本单修改。","  const receipt = await agent.run(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md']);","  const feedback = receipt.out + receipt.err;","  assert.equal(receipt.code, 0, \u0060同步 dev 带入的用例改动不应拦下回执：${feedback}\u0060);","  assert.doesNotMatch(feedback, /用例保护检查未通过|已确认用例检查未通过/, \u0060回执反馈不应出现保护拦截：${feedback}\u0060);","  assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, \u0060dev 带入的退货用例不得列为本单修改：${feedback}\u0060);","","  // 预期 2：运行记 reported，回执账本落盘。","  const runDir = \u0060${f_BOARD}/runtime/dispatch/runs/${run.runId}\u0060;","  assert.equal(JSON.parse(fs.readFileSync(\u0060${runDir}/run.json\u0060, 'utf8')).phase, 'reported', '回执通过后运行应记 reported');","  assert.equal(JSON.parse(fs.readFileSync(\u0060${runDir}/receipt.json\u0060, 'utf8')).result, 'reported', '应写入 reported 回执');","","  // 预期 3：本单改动随收口合入 dev，退货文件保持别的条目的版本，库存文件保持原样。","  assert.equal(f_devText(git, f_SOURCE), 'export const stock = 3;\\n', 'dev 应合入本单的业务实现');","  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, 'dev 的退货文件应保持别的条目合入的版本');","  assert.equal(f_devText(git, f_TEST), f_STOCK, 'dev 的库存文件应保持认领时的原样');","});","","/**"," * 场景：SC-03 dev 改动与本单自己的改动并存时，只拦本单改动，恢复后可上报。"," * 输入：【命令】认领；【Git】别的条目在 dev 修改退货用例、工作区合并 dev；【文件】本单改库存用例；【命令】上报、恢复库存原文后再上报。"," * 预期：上报被拦且只点名库存用例、不点名退货用例；恢复后上报成功。"," * 单号：BUG-20261207-001。"," */","test('SC-03 dev 改动与本单改动并存时只拦本单改动', async function testBlocksOnlyOwnChangeBeyondDevSync(t) {","  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);","  await agent.call(['claim', f_ID, '--by', 'worker']);","  const worktree = await f_path(agent);","  f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);","  f_mergeDevIntoWorktree(git, worktree);","  fs.writeFileSync(\u0060${worktree}/${f_TEST}\u0060, f_STOCK_OWN);","  const statusBefore = fs.readFileSync(f_STATUS, 'utf8');","","  // 预期 1：本单自己改的库存用例仍被拦下，反馈不点名 dev 带入的退货用例。","  const blocked = await f_report(agent);","  const feedback = blocked.out + blocked.err;","  assert.notEqual(blocked.code, 0, '本单自己改动的库存用例仍应拦下上报（保护语义不回归）');","  assert.ok(feedback.includes(f_TEST) && feedback.includes('核对库存'), \u0060拦截反馈应点名本单改动的库存文件与用例：${feedback}\u0060);","  assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, \u0060dev 带入改动的退货用例不得列为本单修改（当前误列，预期红灯）：${feedback}\u0060);","  assert.match(feedback, /恢复[\\s\\S]*上报|交回[\\s\\S]*分析/, '拦截反馈应保留两条处理路径');","  assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');","  assert.equal(f_devText(git, f_TEST), f_STOCK, '被拦下时 dev 的库存文件应保持原版本');","  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, '被拦下时 dev 的退货文件应保持别的条目合入的版本');","","  // 预期 2：恢复库存用例后可正常上报（dev 带入的退货改动按 EXPECT-01 放行；修复前仍被拦，红灯点）。","  fs.writeFileSync(\u0060${worktree}/${f_TEST}\u0060, f_STOCK);","  const retry = await f_report(agent);","  assert.equal(retry.code, 0, \u0060恢复认领时版本后应能正常上报：${retry.out}${retry.err}\u0060);","  assert.doesNotMatch(retry.out + retry.err, /用例保护检查未通过/, \u0060恢复后上报不应再被拦：${retry.out}${retry.err}\u0060);","});","","/**"," * 场景：SC-04（护栏）本单自己删除受保护的测试文件时，上报沿用既有拦截。"," * 输入：【命令】认领；【文件】在工作区删除退货文件（dev 上仍有）；【命令】上报、恢复文件后再上报。"," * 预期：上报被拦并点名退货用例；恢复后上报成功。修复前后都应通过。"," * 单号：BUG-20261207-001。"," */","test('SC-04 本单自己删除受保护用例时上报仍被拦下', async function testStillBlocksOwnDeletionWhileDevHasCase(t) {","  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);","  await agent.call(['claim', f_ID, '--by', 'worker']);","  const worktree = await f_path(agent);","  fs.rmSync(\u0060${worktree}/${f_RETURNS}\u0060);","  const statusBefore = fs.readFileSync(f_STATUS, 'utf8');","","  // 预期 1：本单自己的删除仍被拦下。","  const blocked = await f_report(agent);","  const feedback = blocked.out + blocked.err;","  assert.notEqual(blocked.code, 0, '本单自己删除已确认用例所在的文件时上报应被拦下');","  assert.ok(feedback.includes(f_RETURNS) && feedback.includes('核对退货'), \u0060拦截反馈应点名退货文件与退货用例：${feedback}\u0060);","  assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');","  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_TEXT, '被拦下时 dev 上的退货文件保持原样');","","  // 预期 2：恢复文件后可正常上报，dev 保留退货文件。","  fs.writeFileSync(\u0060${worktree}/${f_RETURNS}\u0060, f_RETURNS_TEXT);","  const retry = await f_report(agent);","  assert.equal(retry.code, 0, \u0060恢复退货文件后应能正常上报：${retry.out}${retry.err}\u0060);","  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_TEXT, '恢复后 dev 上的退货文件应保持原样');","});","","/**"," * 场景：SC-05 目标分支引用失效（被删除）时，上报照旧拦下且提示写明无法对照目标分支的原因。"," * 输入：【命令】认领；【Git】删除 dev 分支引用（登记里的目标分支名悬空）；【文件】本单改库存用例；【命令】上报。"," * 预期：上报退出码非 0、反馈仍列出差异用例，并写明目标分支内容读不到（修复前不写明，红灯点）。"," * 单号：BUG-20261207-001。"," */","test('SC-05 目标分支内容读不到时照旧拦下且提示写明原因', async function testBlocksWithReasonWhenTargetVersionUnreadable(t) {","  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);","  await agent.call(['claim', f_ID, '--by', 'worker']);","  const worktree = await f_path(agent);","  // 夹具：目标分支引用被删除（如分支被删除或改名归档）——工作区记录里登记的 dev 随之读不到任何内容。","  const devTip = git.i_run(['rev-parse', 'refs/heads/dev']).stdout.trim();","  const removed = git.i_run(['update-ref', '-d', 'refs/heads/dev', devTip]);","  assert.equal(removed.status, 0, \u0060夹具删除目标分支引用失败：${removed.stderr}\u0060);","  assert.notEqual(git.i_run(['rev-parse', '--verify', 'refs/heads/dev']).status, 0, '夹具前置：refs/heads/dev 应已读不到');","  fs.writeFileSync(\u0060${worktree}/${f_TEST}\u0060, f_STOCK_OWN);","  const statusBefore = fs.readFileSync(f_STATUS, 'utf8');","","  // 预期 1：不猜测、不放行——按现状拦下，反馈仍列出差异用例。","  const blocked = await f_report(agent);","  const feedback = blocked.out + blocked.err;","  assert.notEqual(blocked.code, 0, '目标分支内容读不到时应按现状拦下上报，不得放行');","  assert.ok(feedback.includes(f_TEST) && feedback.includes('核对库存'), \u0060拦截反馈应列出差异用例：${feedback}\u0060);","  assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');","","  // 预期 2：提示写明原因——无法读取目标分支内容（当前反馈不提目标分支，预期红灯）。","  assert.match(feedback, /目标分支/, \u0060拦截反馈应写明无法对照目标分支的原因（当前未写明，预期红灯）：${feedback}\u0060);","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// BUG-20261207-001：条目开发期间 dev 上别的条目修改了已有测试文件，这笔改动经同步进入本单"},{"k":"add","t":"// 工作区后，「已确认用例保护」把「认领基线对工作区」的差异全部算成本单修改，上报/回执被拦，"},{"k":"add","t":"// 且提示的两条出路都不适用（恢复基线等于把 dev 的修复退回去）。本单用例覆盖：只来自同步的"},{"k":"add","t":"// 改动不拦（手动合并与上报自动同步两条路径）、同步与本单改动并存时只拦本单改动、目标分支"},{"k":"add","t":"// 内容读不到时照旧拦下并写明原因，以及本单自己删除既有用例仍拦的护栏。"},{"k":"add","t":"// 命令经真实 atb 入口，工作区、测试源文件和 Git 走 lite 环境；「别的条目在 dev 修改用例」"},{"k":"add","t":"// 用真实 Git 命令在内存仓库的 dev 上提交，「工作区同步 dev」用真实 git merge 在条目工作区里"},{"k":"add","t":"// 完成，「目标分支被改名」用真实 git branch -m 完成。合回验证沿用项目既有装配"},{"k":"add","t":"//（t_defineUserCommand 遮蔽 node 同步面，见 baseline-presync-bug-20261201-006）。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { fileURLToPath } from 'node:url';"},{"k":"add","t":"import fs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import child from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';"},{"k":"add","t":"import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';"},{"k":"add","t":"import { i_createMockAgent } from '../../lib/mock-agent.mjs';"},{"k":"add","t":"import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';"},{"k":"add","t":"import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_ROOT = '/mock/report-dev-modified';"},{"k":"add","t":"const f_BOARD = \u0060${f_ROOT}/agent-team-board\u0060;"},{"k":"add","t":"const f_ID = 'BUG-20261207-001';"},{"k":"add","t":"const f_ITEM = \u0060agent-team-board/data/bugs/${f_ID}\u0060;"},{"k":"add","t":"const f_TEST = 'scripts/tests/bin/agent/stock.test.mjs';"},{"k":"add","t":"const f_RETURNS = 'scripts/tests/bin/agent/returns.test.mjs';"},{"k":"add","t":"const f_STATUS = \u0060${f_BOARD}/runtime/status/${f_ID}.json\u0060;"},{"k":"add","t":"const f_SOURCE = 'src/stock.mjs';"},{"k":"add","t":"const f_IMPORTS = \"import { test } from 'node:test';\\nimport assert from 'node:assert/strict';\\n\";"},{"k":"add","t":"const f_STOCK = f_IMPORTS + \"test('核对库存', function testStock() { assert.equal(stock, 3); });\\nconst stock = 3;\\n\";"},{"k":"add","t":"const f_RETURNS_TEXT = f_IMPORTS + \"test('核对退货', function testReturns() { assert.equal(2 + 1, 3); });\\n\";"},{"k":"add","t":"// dev 上别的条目合入后的退货版本；本单在开发轮次里自己改的库存版本"},{"k":"add","t":"const f_RETURNS_DEV = f_IMPORTS + \"test('核对退货', function testReturns() { assert.equal(2 + 2, 4); });\\n\";"},{"k":"add","t":"const f_STOCK_OWN = f_IMPORTS + \"test('核对库存', function testStock() { assert.equal(stock, 5); });\\nconst stock = 5;\\n\";"},{"k":"add","t":"const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));"},{"k":"add","t":"const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));"},{"k":"add","t":""},{"k":"add","t":"// 私有：登记样本用例，确保其他登记检查不会干扰本次断言。"},{"k":"add","t":"function f_ref(file, method) {"},{"k":"add","t":"  return '\u0060\u0060\u0060code-ref-js\\n' + JSON.stringify({ path: file, method }) + '\\n\u0060\u0060\u0060\\n';"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：用户级 node 命令替身——上报成功后的合回验证以 spawnSync('node', ['--test', …]) 同步运行"},{"k":"add","t":"// 已登记用例，按项目既有装配遮蔽 node 同步面：--test 形态按 --test-name-pattern 提取目标文件内"},{"k":"add","t":"// 的具名用例并回 TAP ok 行（不执行断言），其余同步面保持系统 node 原行为；异步面整体转发系统 node。"},{"k":"add","t":"function f_installSyncNodeStub() {"},{"k":"add","t":"  mgr.t_defineUserCommand('node', {"},{"k":"add","t":"    i_run(argv, ctx, proc) {"},{"k":"add","t":"      const nested = child.spawn('/mock-cmd/usr/local/bin/node', argv, {"},{"k":"add","t":"        cwd: ctx.cwd(),"},{"k":"add","t":"        env: { ...(ctx.options?.env ?? ctx.env) },"},{"k":"add","t":"      });"},{"k":"add","t":"      if (proc.stdin && nested.stdin) proc.stdin.pipe(nested.stdin);"},{"k":"add","t":"      nested.stdout?.on('data', (chunk) => { proc.stdout.write(chunk); });"},{"k":"add","t":"      nested.stderr?.on('data', (chunk) => { proc.stderr.write(chunk); });"},{"k":"add","t":"      nested.once('error', (error) => { proc.stderr.write(\u0060${error.message}\\n\u0060); });"},{"k":"add","t":"      proc.once('exit', () => { nested.kill(); });"},{"k":"add","t":"      ctx.onDispose?.(() => { nested.kill('SIGKILL'); });"},{"k":"add","t":"      ctx.onSignal?.((signal) => { nested.kill(signal); return true; });"},{"k":"add","t":"      nested.once('close', (code, signal) => {"},{"k":"add","t":"        if (proc.stdin && nested.stdin) proc.stdin.unpipe(nested.stdin);"},{"k":"add","t":"        proc.emit('exit', code ?? (signal ? null : 1), signal);"},{"k":"add","t":"        proc.emit('close', code ?? (signal ? null : 1), signal);"},{"k":"add","t":"      });"},{"k":"add","t":"    },"},{"k":"add","t":"    i_runSync(argv) {"},{"k":"add","t":"      if (argv.includes('--test')) {"},{"k":"add","t":"        let pattern = null;"},{"k":"add","t":"        const files = [];"},{"k":"add","t":"        for (let i = 0; i < argv.length; i++) {"},{"k":"add","t":"          if (argv[i] === '--test-name-pattern') pattern = argv[++i] ?? null;"},{"k":"add","t":"          else if (argv[i].startsWith('--test-name-pattern=')) pattern = argv[i].slice('--test-name-pattern='.length);"},{"k":"add","t":"          else if (argv[i] !== '--' && !argv[i].startsWith('-')) files.push(argv[i]);"},{"k":"add","t":"        }"},{"k":"add","t":"        if (!files.length) return { status: 1, stdout: '', stderr: 'lite node 替身：--test 需要显式指定测试文件\\n' };"},{"k":"add","t":"        const titles = [];"},{"k":"add","t":"        for (const file of files) {"},{"k":"add","t":"          let source;"},{"k":"add","t":"          try { source = fs.readFileSync(file, 'utf8'); } catch {"},{"k":"add","t":"            return { status: 1, stdout: '', stderr: \u0060Cannot find module '${file}'\\n\u0060 };"},{"k":"add","t":"          }"},{"k":"add","t":"          for (const m of source.matchAll(/\\b(?:test|it)(?:\\.(?:skip|todo|only|concurrent))?\\(\\s*(['\"])(.*?)\\1/g)) titles.push(m[2]);"},{"k":"add","t":"        }"},{"k":"add","t":"        let regex = null;"},{"k":"add","t":"        if (pattern) {"},{"k":"add","t":"          try { regex = new RegExp(pattern); } catch {"},{"k":"add","t":"            return { status: 1, stdout: '', stderr: \u0060lite node 替身：--test-name-pattern 无效：${pattern}\\n\u0060 };"},{"k":"add","t":"          }"},{"k":"add","t":"        }"},{"k":"add","t":"        const rows = titles"},{"k":"add","t":"          .filter((title) => !regex || regex.test(title))"},{"k":"add","t":"          .map((title, index) => \u0060ok ${index + 1} - ${title}\u0060);"},{"k":"add","t":"        return { status: 0, stdout: rows.length ? \u0060TAP version 13\\n${rows.join('\\n')}\\n\u0060 : '', stderr: '' };"},{"k":"add","t":"      }"},{"k":"add","t":"      if (argv.includes('-v') || argv.includes('--version')) return { status: 0, stdout: \u0060${process.version}\\n\u0060, stderr: '' };"},{"k":"add","t":"      return { status: 1, stdout: '', stderr: 'lite-cmd-node：node 入口的同步执行未实现（import 是异步的），请改用 spawn\\n' };"},{"k":"add","t":"    },"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：创建 Git 看板和两份认领时已有的样本测试。退货用例只作为对照输入（不登记）。"},{"k":"add","t":"function f_world(t, refs) {"},{"k":"add","t":"  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });"},{"k":"add","t":"  child.t_mock();"},{"k":"add","t":"  t_installOs();"},{"k":"add","t":"  t_installGit();"},{"k":"add","t":"  f_installSyncNodeStub();"},{"k":"add","t":"  t.after(() => { child.t_unmock(); fs.t_unmock(); });"},{"k":"add","t":"  i_seedLedgerItem(f_ROOT, { id: f_ID, type: 'bug', title: '同步 dev 带入的用例改动被算成本单修改' });"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/package.json\u0060, JSON.stringify({ name: 'test-report-dev-modified', type: 'module', bin: { atb: 'scripts/atb.mjs' } }));"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${f_ITEM}/README.md\u0060, \u0060# ${f_ID} 同步 dev 带入的用例改动被算成本单修改\\n\\n## 问题现象\\n\\n认领后 dev 上别的条目改了测试文件，同步进工作区后上报被已确认用例保护误拦。\\n\\n## 复现步骤\\n\\n认领、dev 改用例、工作区同步 dev、上报或交回执。\\n\\n## 预期行为\\n\\n只来自同步的改动不算本单修改，本单真实改动仍被拦，目标分支读不到时拦下并写明原因。\\n\u0060);"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${f_ITEM}/test-cases.md\u0060, refs.join(''));"},{"k":"add","t":"  fs.mkdirSync(\u0060${f_ROOT}/scripts/tests/bin/agent\u0060, { recursive: true });"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${f_TEST}\u0060, f_STOCK);"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${f_RETURNS}\u0060, f_RETURNS_TEXT);"},{"k":"add","t":"  const baseline = i_seedGitRepository(f_ROOT);"},{"k":"add","t":"  return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git: i_gitFace(f_ROOT, baseline) };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：模拟「别的条目收口合入 dev」——在项目根（检出 dev）写入新版本并用真实 Git 命令提交。"},{"k":"add","t":"function f_changeOnDev(git, file, text) {"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${file}\u0060, text);"},{"k":"add","t":"  const added = git.i_run(['add', '--', file]);"},{"k":"add","t":"  assert.equal(added.status, 0, \u0060夹具暂存失败：${added.stderr}\u0060);"},{"k":"add","t":"  const committed = git.i_run(['commit', '-m', 'test: 别的条目调整退货用例 REQ-20261204-001']);"},{"k":"add","t":"  assert.equal(committed.status, 0, \u0060夹具提交失败：${committed.stderr}\u0060);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：在条目工作区里把 dev 并进来（工作区同步目标分支）。"},{"k":"add","t":"function f_mergeDevIntoWorktree(git, worktree) {"},{"k":"add","t":"  const merged = git.i_run(['-C', worktree, 'merge', 'dev']);"},{"k":"add","t":"  assert.equal(merged.status, 0, \u0060夹具同步工作区失败：${merged.stderr || merged.stdout}\u0060);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：读取公开详情返回的工作区路径。"},{"k":"add","t":"async function f_path(agent) {"},{"k":"add","t":"  return (await agent.json(['show', f_ID])).worktree?.path;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：给开发提交手工报告。"},{"k":"add","t":"function f_report(agent) {"},{"k":"add","t":"  return agent.run(['report', f_ID, '--summary', '核对同步带入的用例改动后上报', '--by', 'worker']);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：从命令行创建并领取批次，然后正常认领（没有退回重排）。"},{"k":"add","t":"async function f_claimBatch(agent) {"},{"k":"add","t":"  const run = await agent.json(['loop', 'next', '--by', 'worker']);"},{"k":"add","t":"  await agent.call(['claim', run.itemId, '--by', 'worker']);"},{"k":"add","t":"  return run;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：dev 当前版本里的文件原文；dev 上已没有该文件时返回 null。"},{"k":"add","t":"function f_devText(git, file) {"},{"k":"add","t":"  const shown = git.i_run(['show', \u0060dev:${file}\u0060]);"},{"k":"add","t":"  return shown.status === 0 ? shown.stdout : null;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-01 工作区同步 dev 后（手动合并路径），上报不被 dev 带入的用例改动拦下。"},{"k":"add","t":" * 输入：【命令】认领；【Git】别的条目在 dev 修改退货用例；【Git】工作区合并 dev；【命令】上报。"},{"k":"add","t":" * 预期：上报退出码 0、状态记待测试；反馈不点名退货用例；dev 保持别的条目的版本。"},{"k":"add","t":" * 单号：BUG-20261207-001。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-01 工作区同步 dev 后上报不被 dev 带入的用例改动拦下', async function testReportPassesWhenOnlyDevSyncedChange(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'worker']);"},{"k":"add","t":"  const worktree = await f_path(agent);"},{"k":"add","t":"  f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);"},{"k":"add","t":"  f_mergeDevIntoWorktree(git, worktree);"},{"k":"add","t":"  assert.equal(fs.readFileSync(\u0060${worktree}/${f_RETURNS}\u0060, 'utf8'), f_RETURNS_DEV, '夹具前置：同步后工作区的退货文件应是 dev 版本');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：只来自同步的改动不算本单修改，上报成功。"},{"k":"add","t":"  const reported = await f_report(agent);"},{"k":"add","t":"  const feedback = reported.out + reported.err;"},{"k":"add","t":"  assert.equal(reported.code, 0, \u0060同步 dev 带入的用例改动不应拦下上报：${feedback}\u0060);"},{"k":"add","t":"  assert.doesNotMatch(feedback, /用例保护检查未通过/, \u0060上报反馈不应出现保护拦截：${feedback}\u0060);"},{"k":"add","t":"  assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, \u0060dev 带入的退货用例不得列为本单修改：${feedback}\u0060);"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：上报成功后条目记待测试。"},{"k":"add","t":"  assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后条目应标记待测试');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 3：dev 保持别的条目的版本，本单没有改动的库存文件保持原样。"},{"k":"add","t":"  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, 'dev 的退货文件应保持别的条目合入的版本');"},{"k":"add","t":"  assert.equal(f_devText(git, f_TEST), f_STOCK, 'dev 的库存文件应保持认领时的原样');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-02 上报自动同步 dev 后（批量路径），回执不被 dev 带入的用例改动拦下。"},{"k":"add","t":" * 输入：【命令】批量领取并认领；【Git】别的条目在 dev 修改退货用例；【文件】本单只新增业务实现；【命令】上报 --run、交回执。"},{"k":"add","t":" * 预期：上报与回执都退出码 0，运行记 reported；dev 合入业务实现，退货文件保持 dev 版本。"},{"k":"add","t":" * 单号：BUG-20261207-001。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-02 上报同步 dev 后回执不被 dev 带入的用例改动拦下', async function testReceiptPassesWhenReportSyncedDevChange(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);"},{"k":"add","t":"  const run = await f_claimBatch(agent);"},{"k":"add","t":"  const worktree = await f_path(agent);"},{"k":"add","t":"  f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);"},{"k":"add","t":"  fs.mkdirSync(\u0060${worktree}/src\u0060);"},{"k":"add","t":"  fs.writeFileSync(\u0060${worktree}/${f_SOURCE}\u0060, 'export const stock = 3;\\n');"},{"k":"add","t":""},{"k":"add","t":"  // 输入前置：上报时检查先于同步执行，应通过；上报把 dev 同步进工作区。"},{"k":"add","t":"  const reported = await agent.run(['report', f_ID, '--summary', '核对后上报', '--by', 'worker', '--run', run.runId]);"},{"k":"add","t":"  assert.equal(reported.code, 0, \u0060未改测试文件的上报应成功：${reported.out}${reported.err}\u0060);"},{"k":"add","t":"  assert.equal(fs.readFileSync(\u0060${worktree}/${f_RETURNS}\u0060, 'utf8'), f_RETURNS_DEV, '上报同步 dev 后工作区的退货文件应是 dev 版本（输入前置）');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：回执成功，不把同步带入的退货用例列为本单修改。"},{"k":"add","t":"  const receipt = await agent.run(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md']);"},{"k":"add","t":"  const feedback = receipt.out + receipt.err;"},{"k":"add","t":"  assert.equal(receipt.code, 0, \u0060同步 dev 带入的用例改动不应拦下回执：${feedback}\u0060);"},{"k":"add","t":"  assert.doesNotMatch(feedback, /用例保护检查未通过|已确认用例检查未通过/, \u0060回执反馈不应出现保护拦截：${feedback}\u0060);"},{"k":"add","t":"  assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, \u0060dev 带入的退货用例不得列为本单修改：${feedback}\u0060);"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：运行记 reported，回执账本落盘。"},{"k":"add","t":"  const runDir = \u0060${f_BOARD}/runtime/dispatch/runs/${run.runId}\u0060;"},{"k":"add","t":"  assert.equal(JSON.parse(fs.readFileSync(\u0060${runDir}/run.json\u0060, 'utf8')).phase, 'reported', '回执通过后运行应记 reported');"},{"k":"add","t":"  assert.equal(JSON.parse(fs.readFileSync(\u0060${runDir}/receipt.json\u0060, 'utf8')).result, 'reported', '应写入 reported 回执');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 3：本单改动随收口合入 dev，退货文件保持别的条目的版本，库存文件保持原样。"},{"k":"add","t":"  assert.equal(f_devText(git, f_SOURCE), 'export const stock = 3;\\n', 'dev 应合入本单的业务实现');"},{"k":"add","t":"  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, 'dev 的退货文件应保持别的条目合入的版本');"},{"k":"add","t":"  assert.equal(f_devText(git, f_TEST), f_STOCK, 'dev 的库存文件应保持认领时的原样');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-03 dev 改动与本单自己的改动并存时，只拦本单改动，恢复后可上报。"},{"k":"add","t":" * 输入：【命令】认领；【Git】别的条目在 dev 修改退货用例、工作区合并 dev；【文件】本单改库存用例；【命令】上报、恢复库存原文后再上报。"},{"k":"add","t":" * 预期：上报被拦且只点名库存用例、不点名退货用例；恢复后上报成功。"},{"k":"add","t":" * 单号：BUG-20261207-001。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-03 dev 改动与本单改动并存时只拦本单改动', async function testBlocksOnlyOwnChangeBeyondDevSync(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'worker']);"},{"k":"add","t":"  const worktree = await f_path(agent);"},{"k":"add","t":"  f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);"},{"k":"add","t":"  f_mergeDevIntoWorktree(git, worktree);"},{"k":"add","t":"  fs.writeFileSync(\u0060${worktree}/${f_TEST}\u0060, f_STOCK_OWN);"},{"k":"add","t":"  const statusBefore = fs.readFileSync(f_STATUS, 'utf8');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：本单自己改的库存用例仍被拦下，反馈不点名 dev 带入的退货用例。"},{"k":"add","t":"  const blocked = await f_report(agent);"},{"k":"add","t":"  const feedback = blocked.out + blocked.err;"},{"k":"add","t":"  assert.notEqual(blocked.code, 0, '本单自己改动的库存用例仍应拦下上报（保护语义不回归）');"},{"k":"add","t":"  assert.ok(feedback.includes(f_TEST) && feedback.includes('核对库存'), \u0060拦截反馈应点名本单改动的库存文件与用例：${feedback}\u0060);"},{"k":"add","t":"  assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, \u0060dev 带入改动的退货用例不得列为本单修改（当前误列，预期红灯）：${feedback}\u0060);"},{"k":"add","t":"  assert.match(feedback, /恢复[\\s\\S]*上报|交回[\\s\\S]*分析/, '拦截反馈应保留两条处理路径');"},{"k":"add","t":"  assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');"},{"k":"add","t":"  assert.equal(f_devText(git, f_TEST), f_STOCK, '被拦下时 dev 的库存文件应保持原版本');"},{"k":"add","t":"  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, '被拦下时 dev 的退货文件应保持别的条目合入的版本');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：恢复库存用例后可正常上报（dev 带入的退货改动按 EXPECT-01 放行；修复前仍被拦，红灯点）。"},{"k":"add","t":"  fs.writeFileSync(\u0060${worktree}/${f_TEST}\u0060, f_STOCK);"},{"k":"add","t":"  const retry = await f_report(agent);"},{"k":"add","t":"  assert.equal(retry.code, 0, \u0060恢复认领时版本后应能正常上报：${retry.out}${retry.err}\u0060);"},{"k":"add","t":"  assert.doesNotMatch(retry.out + retry.err, /用例保护检查未通过/, \u0060恢复后上报不应再被拦：${retry.out}${retry.err}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-04（护栏）本单自己删除受保护的测试文件时，上报沿用既有拦截。"},{"k":"add","t":" * 输入：【命令】认领；【文件】在工作区删除退货文件（dev 上仍有）；【命令】上报、恢复文件后再上报。"},{"k":"add","t":" * 预期：上报被拦并点名退货用例；恢复后上报成功。修复前后都应通过。"},{"k":"add","t":" * 单号：BUG-20261207-001。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-04 本单自己删除受保护用例时上报仍被拦下', async function testStillBlocksOwnDeletionWhileDevHasCase(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'worker']);"},{"k":"add","t":"  const worktree = await f_path(agent);"},{"k":"add","t":"  fs.rmSync(\u0060${worktree}/${f_RETURNS}\u0060);"},{"k":"add","t":"  const statusBefore = fs.readFileSync(f_STATUS, 'utf8');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：本单自己的删除仍被拦下。"},{"k":"add","t":"  const blocked = await f_report(agent);"},{"k":"add","t":"  const feedback = blocked.out + blocked.err;"},{"k":"add","t":"  assert.notEqual(blocked.code, 0, '本单自己删除已确认用例所在的文件时上报应被拦下');"},{"k":"add","t":"  assert.ok(feedback.includes(f_RETURNS) && feedback.includes('核对退货'), \u0060拦截反馈应点名退货文件与退货用例：${feedback}\u0060);"},{"k":"add","t":"  assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');"},{"k":"add","t":"  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_TEXT, '被拦下时 dev 上的退货文件保持原样');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：恢复文件后可正常上报，dev 保留退货文件。"},{"k":"add","t":"  fs.writeFileSync(\u0060${worktree}/${f_RETURNS}\u0060, f_RETURNS_TEXT);"},{"k":"add","t":"  const retry = await f_report(agent);"},{"k":"add","t":"  assert.equal(retry.code, 0, \u0060恢复退货文件后应能正常上报：${retry.out}${retry.err}\u0060);"},{"k":"add","t":"  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_TEXT, '恢复后 dev 上的退货文件应保持原样');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-05 目标分支引用失效（被删除）时，上报照旧拦下且提示写明无法对照目标分支的原因。"},{"k":"add","t":" * 输入：【命令】认领；【Git】删除 dev 分支引用（登记里的目标分支名悬空）；【文件】本单改库存用例；【命令】上报。"},{"k":"add","t":" * 预期：上报退出码非 0、反馈仍列出差异用例，并写明目标分支内容读不到（修复前不写明，红灯点）。"},{"k":"add","t":" * 单号：BUG-20261207-001。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-05 目标分支内容读不到时照旧拦下且提示写明原因', async function testBlocksWithReasonWhenTargetVersionUnreadable(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'worker']);"},{"k":"add","t":"  const worktree = await f_path(agent);"},{"k":"add","t":"  // 夹具：目标分支引用被删除（如分支被删除或改名归档）——工作区记录里登记的 dev 随之读不到任何内容。"},{"k":"add","t":"  const devTip = git.i_run(['rev-parse', 'refs/heads/dev']).stdout.trim();"},{"k":"add","t":"  const removed = git.i_run(['update-ref', '-d', 'refs/heads/dev', devTip]);"},{"k":"add","t":"  assert.equal(removed.status, 0, \u0060夹具删除目标分支引用失败：${removed.stderr}\u0060);"},{"k":"add","t":"  assert.notEqual(git.i_run(['rev-parse', '--verify', 'refs/heads/dev']).status, 0, '夹具前置：refs/heads/dev 应已读不到');"},{"k":"add","t":"  fs.writeFileSync(\u0060${worktree}/${f_TEST}\u0060, f_STOCK_OWN);"},{"k":"add","t":"  const statusBefore = fs.readFileSync(f_STATUS, 'utf8');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：不猜测、不放行——按现状拦下，反馈仍列出差异用例。"},{"k":"add","t":"  const blocked = await f_report(agent);"},{"k":"add","t":"  const feedback = blocked.out + blocked.err;"},{"k":"add","t":"  assert.notEqual(blocked.code, 0, '目标分支内容读不到时应按现状拦下上报，不得放行');"},{"k":"add","t":"  assert.ok(feedback.includes(f_TEST) && feedback.includes('核对库存'), \u0060拦截反馈应列出差异用例：${feedback}\u0060);"},{"k":"add","t":"  assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：提示写明原因——无法读取目标分支内容（当前反馈不提目标分支，预期红灯）。"},{"k":"add","t":"  assert.match(feedback, /目标分支/, \u0060拦截反馈应写明无法对照目标分支的原因（当前未写明，预期红灯）：${feedback}\u0060);"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"9ff2fa2","subject":"fix: 同步 dev 带入的测试改动被「已确认用例保护」当成本单改了用例，上报永远过不去 BUG-20261207-001","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261207-001/README.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":4,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```
