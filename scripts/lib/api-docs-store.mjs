@@ -192,25 +192,26 @@ function f_renderExportDraft(root, pkg, detect) {
   return lines.join('\n');
 }
 
-// 私有：对单个 bin 命令执行 --help 并结构化（SPEC-03 / SPEC-03-1）：按解释器异步启动（node -e
-// 语义）真实执行脚本内容取 help——npm 约定的「直接执行命令文件」在 litenvi 虚拟命令集下拿不到
-// 结果（虚拟 node 只能加载透传域脚本，spawnSync 对 node 脚本无异步执行面）；`-e <源码> -- --help`
-// 在真实与虚拟环境语义一致（-- 之后的 --help 进入脚本 argv），都是真实执行脚本，不预置输出。
+// 私有：读首行声明行（shebang），返回解释器名（basename）：`#!/bin/sh` → 'sh'、
+// `#!/usr/bin/env node` → 'node'、无声明行 → null。
+function f_shebangName(source) {
+  const first = String(source).split(/\r?\n/, 1)[0] || '';
+  const m = first.match(/^#!\s*(\S+)(?:\s+(.*))?$/);
+  if (!m) return null;
+  let name = m[1];
+  if (name.endsWith('/env')) name = String(m[2] || '').trim().split(/\s+/)[0] || '';
+  return path.basename(name) || null;
+}
+
+// 私有：按 argv 异步启动取 help 输出（真实执行、不预置输出）。
 // 不传 spawn 的 options.timeout：虚拟世界把该超时钟注册进当前虚拟 runtime 的 pending，而内层
 // 退出事件在已切换的清理上下文里触发，外层清不掉该句柄会导致 CLI 进程无法 idle 结束；help 输出
 // 来自项目自身的 bin --help，正常即时返回。
 // 退出码非 0 或无输出 → 该命令一节标注「未获取到 help（原因）」，其余命令照常。
-async function f_binHelp(root, relTarget) {
-  const abs = path.join(root, relTarget);
-  let source;
-  try {
-    source = fs.readFileSync(abs, 'utf8');
-  } catch (error) {
-    return { ok: false, reason: `读取命令文件失败：${String(error && error.message || error)}`, stdout: '', stderr: '' };
-  }
+async function f_runHelp(argv, cwd) {
   let out = '', errText = '';
   try {
-    const proc = child.spawn('node', ['-e', source, '--', '--help'], { cwd: String(root) });
+    const proc = child.spawn(argv[0], argv.slice(1), { cwd: String(cwd) });
     proc.stdout?.on('data', (chunk) => { out += chunk; });
     proc.stderr?.on('data', (chunk) => { errText += chunk; });
     const close = await new Promise((resolve) => {
@@ -231,6 +232,31 @@ async function f_binHelp(root, relTarget) {
   } catch (error) {
     return { ok: false, reason: String(error && error.message || error), stdout: '', stderr: '' };
   }
+}
+
+// 私有：对单个 bin 命令执行 --help 并结构化（SPEC-03 / SPEC-03-1）。
+// BUG-20261207-006：按文件首行声明行选择解释器——shell 声明行（如 #!/bin/sh，本仓 bin/atb 即
+// 此形态）的命令文件是脚本不是 JS，把内容交给 `node -e` 当 JS 求值必然语法报错（[eval]:2 退出码 1）；
+// 改为把命令文件当程序以声明行解释器启动（`sh <命令文件> --help`）。litenvi 虚拟 sh 的「启动脚本
+// 子集」（路径赋值 / case / while 链接穿透 / exec 透传 / echo / exit，bin/atb 全文正是该子集）
+// 在虚拟世界可真实执行；解释器不可用或执行失败照旧落「未获取到 help（原因）」分支（SPEC-03-1）。
+// JS 文件（node 声明行或无声明行）沿用 `node -e <源码> -- --help`——npm 约定的「直接执行命令文件」
+// 在 litenvi 虚拟命令集下拿不到结果（虚拟 node 只能加载透传域脚本，spawnSync 对 node 脚本无异步
+// 执行面）；`-e <源码> -- --help` 在真实与虚拟环境语义一致（-- 之后的 --help 进入脚本 argv），
+// 都是真实执行脚本，不预置输出。
+async function f_binHelp(root, relTarget) {
+  const abs = path.join(root, relTarget);
+  let source;
+  try {
+    source = fs.readFileSync(abs, 'utf8');
+  } catch (error) {
+    return { ok: false, reason: `读取命令文件失败：${String(error && error.message || error)}`, stdout: '', stderr: '' };
+  }
+  const bang = f_shebangName(source);
+  const argv = bang && bang !== 'node'
+    ? [bang, abs, '--help']
+    : ['node', '-e', source, '--', '--help'];
+  return f_runHelp(argv, root);
 }
 
 // 私有：渲染命令行初稿（SPEC-03）：读 package.json bin 配置，每个命令一节；没有 bin 配置时标注。
