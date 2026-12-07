@@ -42,8 +42,24 @@ ok 3 - SC-RET-09 未作答分析确认发布前main测试Bug不退回且原因�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T13:54:53.213Z · /Users/adichou/Documents/src/agent-team-board · c3bb9a12eb97809383b304a303febf7265c2f2b4 · `node --test --test-name-pattern ^(?:SC-RET-01 已计划的自动Bug追加失败记录后自动退回已接受|SC-RET-02 开发中已上报的自动Bug追加后退回已接受并完成清理|SC-RET-05 开发中未上报不退回且原因写进运行记录|SC-RET-06 受阻原因在查看输出与复制文本可见)$ scripts/tests/ui/tasks/cron-auto-bug-return-req-20261207-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-RET-01 已计划的自动Bug追加失败记录后自动退回已接受
+ok 2 - SC-RET-02 开发中已上报的自动Bug追加后退回已接受并完成清理
+ok 3 - SC-RET-05 开发中未上报不退回且原因写进运行记录
+ok 4 - SC-RET-06 受阻原因在查看输出与复制文本可见
+````
+
+- 2026-12-07T13:54:57.828Z · /Users/adichou/Documents/src/agent-team-board · c3bb9a12eb97809383b304a303febf7265c2f2b4 · `node --test --test-name-pattern ^(?:SC-RET-08 待人工决策中发布前main测试Bug不退回且原因落账|SC-RET-09 未作答分析确认发布前main测试Bug不退回且原因落账|SC-RET-07 发布前main全量测试追加后自动退回已接受且发布结论不变)$ scripts/tests/ui/build/main-test-bug-return-req-20261207-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-RET-07 发布前main全量测试追加后自动退回已接受且发布结论不变
+ok 2 - SC-RET-08 待人工决策中发布前main测试Bug不退回且原因落账
+ok 3 - SC-RET-09 未作答分析确认发布前main测试Bug不退回且原因落账
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261207-001/1796651558061-d22a6908`。
