@@ -1,14 +1,23 @@
-// REQ-20261126-002 默认模式反馈渠道浏览器黑盒红灯用例：真实页面与生产前后端（经 atb serve 启动、
+// REQ-20261126-002 默认模式反馈渠道浏览器黑盒用例：真实页面与生产前后端（经 atb serve 启动、
 // 浏览器进入首页后操作），环境边界使用 litenvi-node（lite 链）。断言看页面回显与内存卷里两个项目的
-// 条目目录 / 状态文件 / 日志文件，不读产品源码、不替换业务函数。本单行为尚未实现——全部用例预期红灯，
-// 红灯点统一为「反馈」入口与反馈面板缺失（短超时快速失败，不拖默认超时）。
+// 条目目录 / 状态文件 / 日志文件，不读产品源码、不替换业务函数。SC-01～SC-07 已由第 2 轮开发实现
+// （本工作区内为绿灯）；SC-09 / SC-10 尚未实现——登记用例预期红灯，红灯点统一为「复制反馈信息」
+// 按钮缺失（立即取值断言快速失败，不拖默认超时）。
 // 用例注释格式：用例上方「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 // 修订记录：2026-12-07 交回分析第 1 次（REQ-20261126-002）订正 SC-02 两处选择器键名引用
 // projectSel → projectSelect（登记表既有键名，见 scripts/tests/lib/req-selectors.mjs），断言语义未变。
+// 2026-12-07 第 2 轮分析新增 SC-09 / SC-10 四例登记用例（用户 2026-12-07 补充「复制反馈信息自行发送」
+// 能力）：目标未识别时面板提供复制按钮、文本含表单与版本与采集时间（Bug 另附两来源日志）、复制零落单
+// 零请求、空标题拦截、复制失败保留输入、英文文案同步。第 2 轮开发已实现 SC-01～SC-07（工作区内已转绿，
+// 领取时既有引用块按口径不再要求红灯）；SC-09 / SC-10 未实现，红灯点统一为「复制反馈信息」按钮缺失。
+// 剪贴板经装配层已授予的 clipboard-read / clipboard-write 权限真实读写（lite-board.mjs open
+// permissions），失败注入沿用 detail-copy-icon 的 writeText / execCommand 覆盖口径。
+// 文件内另含 1 例未登记的缺位护栏（SC-09 目标可识别时不显示复制按钮）：断言「按钮不存在」在按钮本体
+// 落地前恒真、无法形成有效红灯，按「护栏用例不登记」口径留在文件内，待开发实现后随验证转正式回归。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_BOARD_ROOT, i_PROJECT_ROOT, i_REGISTRY_FILE, i_boardData, i_itemDirectory, i_openReqBoard } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_PROJECT_ROOT, i_REGISTRY_FILE, i_boardData, i_clipboard, i_itemDirectory, i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_SEL } from '../../lib/req-selectors.mjs';
 
 // 反馈渠道 UI 契约选择器（本单新行为）：开发实现按这些元素 id 提供界面（README「界面设计」节的载体）。
@@ -23,7 +32,44 @@ const f_FEEDBACK = {
   error: '#fbErrorText',
   titleHint: '#fbTitleHint',
   submit: '#fbSubmit',
+  copy: '#fbCopy',
 };
+
+// 剪贴板操作前基线内容：用于判断「已被重新写入」与「保持原内容」两种完成信号。
+const f_CLIPBOARD_BASELINE = '复制前的内容';
+
+// 私有：把浏览器剪贴板写成基线内容（装配层已授予 clipboard-read / clipboard-write 权限）。
+async function f_seedClipboard(page) {
+  await page.evaluate(async (baseline) => { await navigator.clipboard.writeText(baseline); }, f_CLIPBOARD_BASELINE);
+  assert.equal(await i_clipboard({ page }), f_CLIPBOARD_BASELINE, '操作前剪贴板应为写入的基线内容');
+}
+
+// 私有：只令浏览器剪贴板写入与备用 copy 命令失败（沿用 detail-copy-icon 用例的注入口径），返回恢复函数。
+async function f_breakClipboard(page) {
+  const restore = await page.evaluateHandle(() => {
+    const ownWriteText = Object.getOwnPropertyDescriptor(navigator.clipboard, 'writeText');
+    const ownExecCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
+    const execCommand = document.execCommand.bind(document);
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true,
+      value: async () => { throw new DOMException('剪贴板权限被拒绝', 'NotAllowedError'); },
+    });
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (command, ...args) => command === 'copy' ? false : execCommand(command, ...args),
+    });
+    return () => {
+      if (ownWriteText) Object.defineProperty(navigator.clipboard, 'writeText', ownWriteText);
+      else delete navigator.clipboard.writeText;
+      if (ownExecCommand) Object.defineProperty(document, 'execCommand', ownExecCommand);
+      else delete document.execCommand;
+    };
+  });
+  return async () => {
+    await restore.evaluate((reset) => reset());
+    await restore.dispose();
+  };
+}
 
 // agent-team-board 项目（反馈目标）在测试世界里的项目根：满足 README SC-05 识别标准——
 // 根下同时有 scripts/atb.mjs、name 为 agent-team-board 的 package.json、已初始化的 agent-team-board/data。
@@ -279,4 +325,232 @@ test('SC-07 反馈界面文案中英同步', async function test_SC_07_反馈界
   await expect(f.page.locator(`${f_FEEDBACK.panel} h3`), '预期 2：英文面板标题应显示 Feedback to agent-team-board').toHaveText('Feedback to agent-team-board', { timeout: 2000 });
   // 预期 3：提交按钮显示英文
   await expect(f.page.locator(f_FEEDBACK.submit), '预期 3：英文提交按钮应显示 Submit feedback').toHaveText('Submit feedback', { timeout: 2000 });
+});
+
+/**
+ * 场景：SC-09 反馈目标未识别时面板提供「复制反馈信息」按钮，需求类型复制文本含类型、标题、描述、
+ * 版本号与采集时间，不附日志，复制零落单零请求，面板与已填内容保持不变。
+ * 输入：【文件】注册表只登记 /mock/project（无 ATB 项目）；【界面】点「反馈」→ 填标题与描述 →
+ *       点「复制反馈信息」；剪贴板先写基线内容。
+ * 预期：1 反馈入口可见并打开面板；2 目标项目条为未识别警示；3 未识别状态显示复制按钮（红灯点）；
+ *       4 剪贴板被重新写入；5 文本含反馈头与类型「需求」；6 含标题与描述原文；7 含版本号标注与版本号；
+ *       8 含采集时间标注与当前年份；9 不含日志小节；10 成功提示完整文案；11 面板不关闭且标题、描述保留；
+ *       12 零 POST 请求；13 当前项目 requirements、bugs 均无新条目。
+ * 单号：REQ-20261126-002（SC-09）。
+ */
+test('SC-09 目标未识别时复制反馈信息（需求类型，零落单）', async function test_SC_09_目标未识别时复制反馈信息_需求类型零落单(t) {
+  const f = await i_openReqBoard(t, i_boardData({ seed(fs) {
+    f_seedRegistry(fs, [i_PROJECT_ROOT]);
+  } }));
+  await f_seedClipboard(f.page);
+  // 预期 1：目标不可识别时入口照常显示并打开面板（入口已实现，立即取值断言）
+  assert.equal(await f.page.locator(f_FEEDBACK.button).count(), 1, '预期 1：目标不可识别时非 ATB 项目看板仍应有「反馈」按钮');
+  await f.page.locator(f_FEEDBACK.button).click();
+  await expect(f.page.locator(f_FEEDBACK.panel), '预期 1：反馈面板应打开').toBeVisible({ timeout: 2000 });
+  // 预期 2：目标项目条处于「未识别」警示状态
+  await expect(f.page.locator(f_FEEDBACK.banner), '预期 2：目标项目条应显示未找到 agent-team-board 项目的警示').toContainText('未找到 agent-team-board 项目', { timeout: 2000 });
+  // 输入：类型「需求」，填标题与描述
+  await f.page.locator(f_FEEDBACK.title).fill('希望看板支持夜间模式');
+  await f.page.locator(f_FEEDBACK.desc).fill('深色环境下看板太刺眼。');
+  // 预期 3（红灯点）：未识别状态面板应显示「复制反馈信息」按钮
+  assert.equal(await f.page.locator(f_FEEDBACK.copy).count(), 1, '预期 3：目标未识别时反馈面板应提供「复制反馈信息」按钮（SC-09 未实现，预期红灯）');
+  const postsBefore = f.requests('POST').length;
+  // 输入：点「复制反馈信息」
+  await f.page.locator(f_FEEDBACK.copy).click();
+  // 预期 4：剪贴板被重新写入（完成信号）
+  await expect.poll(() => i_clipboard(f), { message: '点复制后剪贴板应被重新写入' }).not.toBe(f_CLIPBOARD_BASELINE);
+  const text = await i_clipboard(f);
+  // 预期 5：文本以反馈头开始并含类型「需求」
+  assert.ok(text.includes('【agent-team-board 反馈】'), `预期 5：复制文本应含反馈头「【agent-team-board 反馈】」，实际：${text}`);
+  assert.ok(text.includes('需求'), `预期 5：复制文本应含类型「需求」，实际：${text}`);
+  // 预期 6：文本含标题与描述原文
+  assert.ok(text.includes('希望看板支持夜间模式'), `预期 6：复制文本应含标题原文，实际：${text}`);
+  assert.ok(text.includes('深色环境下看板太刺眼。'), `预期 6：复制文本应含描述原文，实际：${text}`);
+  // 预期 7：文本含版本号标注与版本号（x.y.z 形态；具体版本随安装变化，按格式核）
+  assert.ok(text.includes('版本') && /\d+\.\d+\.\d+/.test(text), `预期 7：复制文本应含 agent-team-board 版本号标注与版本号，实际：${text}`);
+  // 预期 8：文本含采集时间标注与当前年份
+  assert.ok(text.includes('采集时间') && text.includes(String(new Date().getFullYear())), `预期 8：复制文本应含采集时间标注与采集当天年份，实际：${text}`);
+  // 预期 9：需求类型不附日志小节
+  assert.ok(!text.includes('日志'), `预期 9：需求类型复制文本不应含日志小节，实际：${text}`);
+  // 预期 10：成功提示为完整文案
+  await expect(f.page.locator(i_SEL.toast), '预期 10：复制成功应提示「已复制，请粘贴发给 agent-team-board 开发者」').toContainText('已复制，请粘贴发给 agent-team-board 开发者', { timeout: 2000 });
+  // 预期 11：面板不关闭，标题与描述保留可再次复制
+  await expect(f.page.locator(f_FEEDBACK.panel), '预期 11：复制后面板应保持打开').toBeVisible({ timeout: 2000 });
+  assert.equal(await f.page.locator(f_FEEDBACK.title).inputValue(), '希望看板支持夜间模式', '预期 11：复制后标题应保留');
+  assert.equal(await f.page.locator(f_FEEDBACK.desc).inputValue(), '深色环境下看板太刺眼。', '预期 11：复制后描述应保留');
+  // 预期 12：复制不发出创建请求
+  assert.equal(f.requests('POST').length, postsBefore, '预期 12：复制反馈信息不应发出任何 POST 请求');
+  // 预期 13：任何项目目录都不产生条目
+  assert.deepEqual(f.environment.fs.listDir(`${i_BOARD_ROOT}/data/requirements`), [], '预期 13：复制后当前项目 requirements 目录不应产生条目');
+  assert.deepEqual(f.environment.fs.listDir(`${i_BOARD_ROOT}/data/bugs`), [], '预期 13：复制后当前项目 bugs 目录不应产生条目');
+});
+
+/**
+ * 场景：SC-09 目标未识别时复制 Bug 类型反馈信息，文本附带与 SC-04 同口径的两来源日志末尾内容，
+ * 采集只读，复制零落单零请求。
+ * 输入：【文件】注册表只登记 /mock/project；预置服务日志与当前项目 perf 日志已知内容；【界面】
+ *       点「反馈」→ 类型切「Bug」→ 填标题 → 点「复制反馈信息」。
+ * 预期：1 反馈入口可见并打开面板；2 目标项目条为未识别警示；3 未识别状态显示复制按钮（红灯点）；
+ *       4 剪贴板被重新写入；5 文本含类型「Bug」与日志小节；6 标注服务日志路径；7 抄录预置服务日志行；
+ *       8 抄录预置 perf 日志内容；9 两份原日志内容不变；10 零 POST 请求；11 当前项目零落单。
+ * 单号：REQ-20261126-002（SC-09）。
+ */
+test('SC-09 目标未识别时复制反馈信息（Bug 类型附带日志）', async function test_SC_09_目标未识别时复制反馈信息_Bug_类型附带日志(t) {
+  const serviceLog = '2026-12-07T11:00:00 服务日志预置行：GET /api/board 200\n2026-12-07T11:00:05 服务日志预置行：创建条目校验失败 AtbError\n';
+  const perfLog = '{"at":"2026-12-07T11:00:00Z","kind":"request","path":"/api/board"}\n';
+  const f = await i_openReqBoard(t, i_boardData({ seed(fs) {
+    f_seedRegistry(fs, [i_PROJECT_ROOT]);
+    fs.writeFileSync('/tmp/agent-team-board.log', serviceLog);
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/logs/perf.log`, perfLog);
+  } }));
+  await f_seedClipboard(f.page);
+  // 预期 1：目标不可识别时入口照常显示并打开面板（入口已实现，立即取值断言）
+  assert.equal(await f.page.locator(f_FEEDBACK.button).count(), 1, '预期 1：目标不可识别时非 ATB 项目看板仍应有「反馈」按钮');
+  await f.page.locator(f_FEEDBACK.button).click();
+  await expect(f.page.locator(f_FEEDBACK.panel), '预期 1：反馈面板应打开').toBeVisible({ timeout: 2000 });
+  // 预期 2：目标项目条处于「未识别」警示状态
+  await expect(f.page.locator(f_FEEDBACK.banner), '预期 2：目标项目条应显示未找到 agent-team-board 项目的警示').toContainText('未找到 agent-team-board 项目', { timeout: 2000 });
+  // 输入：类型切「Bug」，填标题
+  await f.page.locator(f_FEEDBACK.type).selectOption('bug');
+  await f.page.locator(f_FEEDBACK.title).fill('看板在项目切换时偶发白屏');
+  // 预期 3：未识别状态面板应显示「复制反馈信息」按钮
+  assert.equal(await f.page.locator(f_FEEDBACK.copy).count(), 1, '预期 3：目标未识别时反馈面板应提供「复制反馈信息」按钮（SC-09 未实现，预期红灯）');
+  const postsBefore = f.requests('POST').length;
+  // 输入：点「复制反馈信息」
+  await f.page.locator(f_FEEDBACK.copy).click();
+  // 预期 4：剪贴板被重新写入（完成信号）
+  await expect.poll(() => i_clipboard(f), { message: '点复制后剪贴板应被重新写入' }).not.toBe(f_CLIPBOARD_BASELINE);
+  const text = await i_clipboard(f);
+  // 预期 5：文本含类型「Bug」与日志小节
+  assert.ok(text.includes('Bug'), `预期 5：复制文本应含类型「Bug」，实际：${text}`);
+  assert.ok(text.includes('日志'), `预期 5：Bug 类型复制文本应含日志小节，实际：${text}`);
+  // 预期 6/7/8：日志小节标注服务日志路径并抄录两来源预置内容（与 SC-04 附件同口径）
+  assert.ok(text.includes('/tmp/agent-team-board.log'), `预期 6：复制文本应标注看板服务日志路径，实际：${text}`);
+  assert.ok(text.includes('服务日志预置行：GET /api/board 200'), `预期 7：复制文本应抄录预置服务日志内容，实际：${text}`);
+  assert.ok(text.includes('"path":"/api/board"'), `预期 8：复制文本应抄录当前项目 perf 日志内容，实际：${text}`);
+  // 预期 9：采集只读——两份原日志内容与复制前逐字一致
+  assert.equal(f.environment.fs.readTextFile('/tmp/agent-team-board.log'), serviceLog, '预期 9：复制采集不应改动服务日志原文');
+  assert.equal(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/logs/perf.log`), perfLog, '预期 9：复制采集不应改动 perf 日志原文');
+  // 预期 10：复制不发出创建请求
+  assert.equal(f.requests('POST').length, postsBefore, '预期 10：复制反馈信息不应发出任何 POST 请求');
+  // 预期 11：任何项目目录都不产生条目
+  assert.deepEqual(f.environment.fs.listDir(`${i_BOARD_ROOT}/data/requirements`), [], '预期 11：复制后当前项目 requirements 目录不应产生条目');
+  assert.deepEqual(f.environment.fs.listDir(`${i_BOARD_ROOT}/data/bugs`), [], '预期 11：复制后当前项目 bugs 目录不应产生条目');
+});
+
+/**
+ * 场景：SC-09 复制反馈信息的防呆——标题为空时拦截并提示必填；剪贴板写入失败时提示「复制失败」，
+ * 面板与已填内容保持不变、剪贴板保持原内容，可重试。
+ * 输入：【文件】注册表只登记 /mock/project；【界面】操作一：标题留空点「复制反馈信息」；
+ *       操作二：填好标题描述并注入剪贴板写入失败后点击。
+ * 预期：1 反馈入口可见并打开面板；2 未识别警示；3 未识别状态显示复制按钮（红灯点）；
+ *       4 空标题复制不发请求且必填提示可见；5 空标题复制不改剪贴板；6 注入失败后复制提示「复制失败」；
+ *       7 面板保持打开且标题、描述保留；8 失败后剪贴板保持原内容。
+ * 单号：REQ-20261126-002（SC-09）。
+ */
+test('SC-09 空标题拦截复制与复制失败保留输入', async function test_SC_09_空标题拦截复制与复制失败保留输入(t) {
+  const f = await i_openReqBoard(t, i_boardData({ seed(fs) {
+    f_seedRegistry(fs, [i_PROJECT_ROOT]);
+  } }));
+  await f_seedClipboard(f.page);
+  // 预期 1：目标不可识别时入口照常显示并打开面板（入口已实现，立即取值断言）
+  assert.equal(await f.page.locator(f_FEEDBACK.button).count(), 1, '预期 1：目标不可识别时非 ATB 项目看板仍应有「反馈」按钮');
+  await f.page.locator(f_FEEDBACK.button).click();
+  await expect(f.page.locator(f_FEEDBACK.panel), '预期 1：反馈面板应打开').toBeVisible({ timeout: 2000 });
+  // 预期 2：目标项目条处于「未识别」警示状态
+  await expect(f.page.locator(f_FEEDBACK.banner), '预期 2：目标项目条应显示未找到 agent-team-board 项目的警示').toContainText('未找到 agent-team-board 项目', { timeout: 2000 });
+  // 预期 3（红灯点）：未识别状态面板应显示「复制反馈信息」按钮
+  assert.equal(await f.page.locator(f_FEEDBACK.copy).count(), 1, '预期 3：目标未识别时反馈面板应提供「复制反馈信息」按钮（SC-09 未实现，预期红灯）');
+  const postsBefore = f.requests('POST').length;
+  // 操作一：标题留空直接点「复制反馈信息」
+  await f.page.locator(f_FEEDBACK.copy).click();
+  // 预期 4：不发任何请求，标题输入框旁必填提示可见
+  assert.equal(f.requests('POST').length, postsBefore, '预期 4：空标题复制不应发出任何 POST 请求');
+  await expect(f.page.locator(f_FEEDBACK.titleHint), '预期 4：空标题复制应显示必填提示').toBeVisible({ timeout: 2000 });
+  // 预期 5：空标题复制不改剪贴板
+  assert.equal(await i_clipboard(f), f_CLIPBOARD_BASELINE, '预期 5：空标题复制不应改写剪贴板');
+  // 操作二：填好标题与描述，注入剪贴板写入失败后点击
+  await f.page.locator(f_FEEDBACK.title).fill('看板在项目切换时偶发白屏');
+  await f.page.locator(f_FEEDBACK.desc).fill('切到另一个项目后偶发整页白屏，刷新恢复。');
+  const restore = await f_breakClipboard(f.page);
+  try {
+    await f.page.locator(f_FEEDBACK.copy).click();
+    // 预期 6：复制失败提示可见
+    await expect(f.page.locator(i_SEL.toast), '预期 6：剪贴板写入失败应提示「复制失败」（SC-09 未实现，预期红灯）').toContainText('复制失败', { timeout: 2000 });
+  } finally {
+    await restore();
+  }
+  // 预期 7：失败后面板保持打开，标题与描述保留可重试
+  await expect(f.page.locator(f_FEEDBACK.panel), '预期 7：复制失败后面板应保持打开').toBeVisible({ timeout: 2000 });
+  assert.equal(await f.page.locator(f_FEEDBACK.title).inputValue(), '看板在项目切换时偶发白屏', '预期 7：复制失败后标题应保留');
+  assert.equal(await f.page.locator(f_FEEDBACK.desc).inputValue(), '切到另一个项目后偶发整页白屏，刷新恢复。', '预期 7：复制失败后描述应保留');
+  // 预期 8：失败不改剪贴板，复制全程不发创建请求
+  assert.equal(await i_clipboard(f), f_CLIPBOARD_BASELINE, '预期 8：复制失败后剪贴板应保持原内容');
+  assert.equal(f.requests('POST').length, postsBefore, '预期 8：复制全程不应发出任何 POST 请求');
+});
+
+/**
+ * 场景：SC-09 反馈目标可识别（注册表里存在满足识别标准的 ATB 项目）时，面板不显示「复制反馈信息」
+ * 按钮——此时直接提交即可。未登记护栏：断言「按钮不存在」在按钮本体落地前恒真、无法形成有效红灯，
+ * 不登记进条目用例（护栏用例不登记口径）；开发实现复制按钮后本例即为防「按钮常显」的正式回归。
+ * 输入：【文件】注册表登记 /mock/project 与 /mock/atb-repo（满足识别标准）；【界面】点「反馈」打开面板。
+ * 预期：1 反馈按钮可见并打开面板；2 目标项目条为可识别正常态；3 面板内没有复制按钮；
+ *       4 提交按钮仍在（直接提交通道保持）。
+ * 单号：REQ-20261126-002（SC-09，未登记护栏）。
+ */
+test('SC-09 目标可识别时反馈面板不显示复制按钮', async function test_SC_09_目标可识别时反馈面板不显示复制按钮(t) {
+  const f = await i_openReqBoard(t, i_boardData({ seed(fs) {
+    f_seedAtbRepo(fs);
+    f_seedRegistry(fs, [i_PROJECT_ROOT, f_ATB_ROOT]);
+  } }));
+  // 预期 1：反馈按钮存在并打开面板（入口已实现，立即取值断言）
+  assert.equal(await f.page.locator(f_FEEDBACK.button).count(), 1, '预期 1：非 ATB 项目看板应有「反馈」按钮');
+  await f.page.locator(f_FEEDBACK.button).click();
+  await expect(f.page.locator(f_FEEDBACK.panel), '预期 1：反馈面板应打开').toBeVisible({ timeout: 2000 });
+  // 预期 2：目标项目条为可识别正常态
+  await expect(f.page.locator(f_FEEDBACK.banner), '预期 2：目标项目条应显示提交目标 agent-team-board').toContainText('提交目标：agent-team-board', { timeout: 2000 });
+  // 预期 3：目标可识别时不显示「复制反馈信息」按钮
+  assert.equal(await f.page.locator(f_FEEDBACK.copy).count(), 0, '预期 3：目标可识别时反馈面板不应显示「复制反馈信息」按钮');
+  // 预期 4：直接提交通道保持——提交按钮可见
+  await expect(f.page.locator(f_FEEDBACK.submit), '预期 4：目标可识别时提交按钮应可见').toBeVisible({ timeout: 2000 });
+});
+
+/**
+ * 场景：SC-10 看板切换英文后，「复制反馈信息」按钮与复制成功提示同步显示英文文案。
+ * 输入：【文件】注册表只登记 /mock/project（未识别状态，按钮可见）；【界面】点语言切换按钮切英文 →
+ *       打开面板 → 填标题 → 点复制按钮；剪贴板先写基线内容。
+ * 预期：1 英文界面反馈按钮可见；2 目标项目条为未识别警示（英文）；3 复制按钮显示 Copy feedback info
+ *       （红灯点）；4 剪贴板被重新写入；5 成功提示显示 Copied. Paste it and send it to the
+ *       agent-team-board developers.；6 零 POST 请求、当前项目零落单。
+ * 单号：REQ-20261126-002（SC-10）。
+ */
+test('SC-10 英文界面复制按钮与成功提示文案', async function test_SC_10_英文界面复制按钮与成功提示文案(t) {
+  const f = await i_openReqBoard(t, i_boardData({ seed(fs) {
+    f_seedRegistry(fs, [i_PROJECT_ROOT]);
+  } }));
+  await f_seedClipboard(f.page);
+  // 输入：点顶栏语言切换按钮（中文 ⇄ English，初始中文 → 切英文）
+  await f.page.locator('#btnLang').click();
+  // 预期 1：英文界面反馈按钮存在（入口已实现，立即取值断言）
+  assert.equal(await f.page.locator(f_FEEDBACK.button).count(), 1, '预期 1：英文界面应有「反馈」按钮');
+  await f.page.locator(f_FEEDBACK.button).click();
+  await expect(f.page.locator(f_FEEDBACK.panel), '预期 1：反馈面板应打开').toBeVisible({ timeout: 2000 });
+  // 预期 2：目标项目条处于「未识别」警示状态（英文界面下警示同步为英文文案，按钮显示前提）
+  await expect(f.page.locator(f_FEEDBACK.banner), '预期 2：目标项目条应显示未识别警示（英文）').toContainText('No agent-team-board project found', { timeout: 2000 });
+  // 输入：填标题
+  await f.page.locator(f_FEEDBACK.title).fill('Night mode request');
+  // 预期 3（红灯点）：英文界面复制按钮显示 Copy feedback info
+  assert.equal(await f.page.locator(f_FEEDBACK.copy).count(), 1, '预期 3：目标未识别时面板应显示复制按钮（SC-10 未实现，预期红灯）');
+  assert.equal((await f.page.locator(f_FEEDBACK.copy).textContent())?.trim(), 'Copy feedback info', '预期 3：英文复制按钮应显示 Copy feedback info（SC-10 未实现，预期红灯）');
+  const postsBefore = f.requests('POST').length;
+  // 输入：点复制按钮
+  await f.page.locator(f_FEEDBACK.copy).click();
+  // 预期 4：剪贴板被重新写入（复制完成的可观测信号）
+  await expect.poll(() => i_clipboard(f), { message: '英文界面点复制后剪贴板应被重新写入' }).not.toBe(f_CLIPBOARD_BASELINE);
+  // 预期 5：成功提示为英文完整文案
+  await expect(f.page.locator(i_SEL.toast), '预期 5：复制成功提示应显示 Copied. Paste it and send it to the agent-team-board developers.').toContainText('Copied. Paste it and send it to the agent-team-board developers.', { timeout: 2000 });
+  // 预期 6：复制零请求、当前项目零落单（切换语言不改任何项目数据）
+  assert.equal(f.requests('POST').length, postsBefore, '预期 6：复制反馈信息不应发出任何 POST 请求');
+  assert.deepEqual(f.environment.fs.listDir(`${i_BOARD_ROOT}/data/requirements`), [], '预期 6：复制后当前项目 requirements 目录不应产生条目');
+  assert.deepEqual(f.environment.fs.listDir(`${i_BOARD_ROOT}/data/bugs`), [], '预期 6：复制后当前项目 bugs 目录不应产生条目');
 });
