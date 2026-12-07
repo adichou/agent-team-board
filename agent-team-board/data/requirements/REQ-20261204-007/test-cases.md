@@ -4,10 +4,16 @@
 > 分析阶段（2026-12-04，refine）：本单把 AI 测试 loop 从「同一时间只跑一个运行」放宽为「最多 10 个并行」。下方 6 条用例为本轮新登记的本单行为用例，已按规格预期真实执行跑红（当前实现是单飞，未达上限即返回 busy），作为开发输入；同时按规格修订了既有用例（其中 3 条为被取代口径，见影响说明）。
 > 复分析（2026-12-06，开发 run-20261206-797 交回）：补修订面板用例 8.8 并更正其基线记录，累计修订 6 条既有用例（见影响说明与复分析修订说明）。
 > 再次复分析（2026-12-06，开发第 2 轮交回）：SC-06 用例自身矛盾（对比快照时机错位），修订其快照时机与断言逻辑，方法名与引用原文不变，见下方「复分析修订说明（开发第 2 轮交回）」。
+> 三次复分析（2026-12-07，人工退回交回）：人工在「待人工确认完成」时把本单退回重新分析，未留原因；本单唯一待决事项是 AI 测试补测（run-20261206-131507-c09b）留下的竞态观察（并发领取时后到者以「锁被占用」非 0 退出，SPEC-01 未定义）。本轮在 README 补 SPEC-07「并发领取互斥（派发锁）」把该既有行为文档化为验收口径（不改变行为、不新增登记用例，详见下方 SPEC-07 节），并补 3 条守护用例实测佐证。既有 20 条登记（SC-01～SC-20）的引用块原文逐字未动。
+> 四次复分析（2026-12-07，开发 run-20261207-843 交回）：SC-19 夹具的运行时间戳与后合入的已确认需求 REQ-20261204-008 的在途拦队列口径冲突，属夹具问题而非实现问题；本轮把夹具对齐为真实账本形态（运行 reportedAt = 条目上报时间），同文件共用夹具的 SC-17/SC-18 数据同批对齐，三条用例断言与预期一字未动，登记引用块原文逐字未动，详见下方「四次复分析修订说明」。
 
 ## 用例统计
 
 总数 6 条，全部为本轮新登记的可执行测试，当前全部红灯（ERR_ASSERTION，断言的是实现后的并行行为；当前单飞实现不满足）。按规格维度分组：
+
+> AI 测试补测（2026-12-06）：另补 14 条路径分支用例（SC-07～SC-20，见文末「AI 测试（QA）补的路径分支用例」），累计 20 条；补测 14 条实测全绿。下表仍只列分析阶段登记的 6 条。
+>
+> 复分析守护用例（2026-12-07）：SPEC-07 另有 3 条守护用例（GC-01～GC-03），写在本单专属文件 `scripts/tests/bin/test/test-next-lock-req-20261204-007.test.mjs`，实测全绿。守护用例验证的是已实现行为（派发锁互斥在并行化之前即存在、本单未改其口径），按「分析只登记本单新行为红灯、护栏用例不登记」的口径**不登记 code-ref-js 引用**，不计入上表登记数；它们同时是 SPEC-07 的实测依据（见下方 SPEC-07 节）。
 
 | 规格 | 用例编号 | 数量 | 文件 / 方法 |
 | --- | --- | --- | --- |
@@ -35,6 +41,8 @@
 
 未修订的同族用例核查范围：`test-next-req-20260908-024.test.mjs` 其余 11 条（领取、队列、工作位置）、`test-next-specified-req-20261204-004.test.mjs` 其余 7 条（SC-01～SC-05、SC-07、SC-08——不在队列 / 挂起 / 锁被持有 / 本轮已终止 / 定时测试运行中的指定报错口径 SPEC-03 明确保留）、面板用例 8.1 / 8.3～8.5 / 8.7（开始互斥属轮级语义、终止与加载失败与本单无关）——逐条读过断言，均不受并行化影响，保持原样。
 
+三次复分析（2026-12-07）的既有用例影响核查：本单登记的 SC-01～SC-20（含受影响修订过的 6 条既有用例）逐条复读，均只断言串行调用形态下的领取、上限、核对、回执与面板行为，没有一条断言两个领取并发撞锁的形态，也不受派发锁互斥口径（SPEC-07 只文档化既有行为）影响——无需修订，引用块原文逐字未动；新增守护用例见 SPEC-07 节（不登记）。
+
 > 更正（2026-12-06 复分析）：上文首次分析曾记录「面板用例 8.1 / 8.3～8.8 均不受影响、8.8 基线即为红灯（与本单无关、未触碰）」。经实测核对，该记录不实：本工作区基线中 8.8 当前为**绿**（2026-12-06 实测 pass），且其运行态断言（概况信息格含 /Current item/、/Elapsed/）会被 SPEC-05 的信息格合并打红——首次分析修订了 8.2/8.6 却漏了 8.8。开发（run-20261206-797）交回分析后，本轮已按 8.2/8.6 同口径补修订 8.8 并转入上方影响说明表。
 
 ### 复分析修订说明（2026-12-06，开发 run-20261206-797 交回）
@@ -50,6 +58,25 @@
 - **开发实证**：开发运行 run-20261206-799（sc06-verify.mjs / sc06-verify-output.txt）——B 交回执前后 A 的记录逐字节相同（互不改写语义实现正确）；登记用例的对比（A 回执前 vs B 回执后）必然不等，与诊断一致。
 - **修订内容**：测试方法名与 code-ref-js 引用原文不变（沿用「已有登记原样保留」路径，不新增红灯登记）；A 记录的对比快照移到 A 自身 fail 回执之后——此后 A 记录若再变化只能来自 B 的回执，对比才真实表达「B 的回执不改写 A 的记录」；同时在 A 回执前补取 B 记录快照、A 回执后对比，覆盖反向的「A 的回执不改写 B 的记录」。两条方向性断言与 README SPEC-06「互不阻塞」及用例说明「终止与回执过程不改动另一条在途的记录内容」逐句对齐。
 - **修订后运行结果（实现已落地，绿为预期终态）**：`node --test scripts/tests/bin/test/test-concurrency-req-20261204-007.test.mjs` 单跑 SC-06 与整文件（SC-01～SC-04、SC-06）全绿；连同本单面板用例与受影响既有文件共 35 条全绿（`node --test scripts/tests/bin/test/test-concurrency-req-20261204-007.test.mjs scripts/tests/ui/tasks/test-parallel-runs-req-20261204-007.test.mjs scripts/tests/bin/test/test-next-req-20260908-024.test.mjs scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs scripts/tests/ui/tasks/test-loop-panel-req-20260908-024.test.mjs`）；改动文件 eslint 0 错 0 警。
+
+### 四次复分析修订说明（2026-12-07，开发 run-20261207-843 交回：SC-19 夹具时间戳错位）
+
+- **问题（夹具与后合入口径冲突，非实现问题）**：SC-19 的面板夹具把 10 条在途运行记录的 `reportedAt` 写成领取时刻（01:20:NN），与条目上报时间 `agentCompletedAt`（01:NN:00）错位。QA 补测跑绿时实现按「reserved 一律在途」拦队列，时间戳不影响结果；2026-12-06 后合入的已确认需求 REQ-20261204-008（commit c2a460a3）把在途拦队列口径改为「运行测的仍是当前这次上报才拦」（`agentCompletedAt === latest.reportedAt`），错位夹具在新口径下恰好构成 008 定义的「人工重新上报后旧运行不匹配」形态——10 条条目回到可领队列，「可领 0」断言转红。而真实领取落盘写 `reportedAt: st.agentCompletedAt`（`scripts/lib/test-store.mjs` 领取构造运行记录处），真实账本两者恒等，夹具已不符合其自述「与命令行领取产生的账本形态一致」。SC-19 的预期本身与本单 SPEC-05、008 语义均不矛盾，不改断言。
+- **修订内容（只动夹具，断言、预期与方法名一字未动）**：`scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs` 的私有夹具 `f_reservedRecord` 把 `reportedAt` 与领取时间 `at`（createdAt）拆为两个入参，`f_run` 传 `reportedAt: item.agentCompletedAt`——与真实领取落盘形态一致（createdAt=领取当时时间、reportedAt=条目上报时间）；同文件共用该夹具的 SC-17/SC-18 数据同批对齐为真实形态。SC-05 所在的另一面板文件同形夹具不受 008 口径影响（修订前后均绿），本轮不动。
+- **用例影响表**：
+
+| 用例编号与名称 | 实际文件/方法 | 对应规格变化 | 受影响输入、预期或副作用 | 修订动作及原因 | 本轮执行命令 |
+| --- | --- | --- | --- | --- | --- |
+| SC-19 满员10个在途时列表与计数如实 | `scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs` / `test_spec05_sc19_满员10个在途时列表与计数如实` | 规格与预期不变；后合入 REQ-20261204-008（c2a460a3，2026-12-06 进 dev）把在途拦队列口径改为「测的仍是当前上报才拦」 | 输入：夹具 10 条运行记录 `reportedAt` 从领取时刻（01:20:NN）对齐为各条目 `agentCompletedAt`（01:NN:00，真实领取形态）；预期不变（满员「处理中 10」「可领 0」） | 修改（仅夹具时间戳对齐；旧夹具在 008 口径下构成「人工重新上报」形态，run-20261207-843 复验两次稳定红） | `node --test --test-name-pattern "SC-19" scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs` |
+
+  SC-17/SC-18 共用 `f_run` 夹具，数据同批对齐为真实形态，断言、预期与登记引用块原文未动，修订前后均绿，不另列表。
+
+- **修订后实测（2026-12-07，红绿结果记录）**：
+  - 单跑 SC-19 绿：`node --test --test-name-pattern "SC-19" scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs` → 1 pass 0 fail。
+  - 本单登记全套件 23 条全绿（SC-01～SC-20、GC-01～GC-03）：`node --test scripts/tests/bin/test/test-concurrency-req-20261204-007.test.mjs scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs scripts/tests/bin/test/test-next-lock-req-20261204-007.test.mjs scripts/tests/ui/tasks/test-parallel-runs-req-20261204-007.test.mjs scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs` → 23 pass 0 fail。
+  - 受影响既有用例 29 条全绿：`node --test scripts/tests/bin/test/test-next-req-20260908-024.test.mjs scripts/tests/bin/test/test-next-specified-req-20261204-004.test.mjs scripts/tests/ui/tasks/test-loop-panel-req-20260908-024.test.mjs` → 29 pass 0 fail。
+  - 定向 eslint（工作区 eslint.config.mjs）：修订文件 0 错 0 警，退出码 0。
+- **本轮登记口径**：夹具修订轮，无新增登记用例、无新设红灯对象；既有 20 条登记（SC-01～SC-20）与 SPEC-07 节的 code-ref-js 引用块原文逐字未动，沿用「领取时已有引用块不再要求红灯」口径。
 
 ## 具体用例
 
@@ -191,4 +218,194 @@
 
 ```code-ref-js
 {"path": "scripts/tests/bin/test/test-concurrency-req-20261204-007.test.mjs", "method": "test_spec06_sc06_多运行独立回执且终止只停派发"}
+```
+
+### SPEC-07 并发领取互斥（派发锁）
+
+并发领取互斥（派发锁）：多个调度会话同时执行 `atb test next` 时，领取由派发锁（`runtime/.locks/test-next.lock`）串行化——同一时刻只有一个领取在执行。后到会话拿不到锁时命令以非 0 退出并报「锁被占用」，提示写明锁名与持有者会话；失败的领取不产生运行记录、不取条目认领锁、不改写本轮状态与在途清单，也不残留派发锁。锁仅在单次领取期间持有，领取结束（成功或失败）即释放；持锁进程异常退出留下的残留锁超过 30 秒过期自清理，之后领取自动接管。占用期间后到方按既有核对循环恢复：`atb test check` 的 nextAction=dispatch → 稍后重试领取，无需人工干预（正常流程的领取与满员、终止等调度态由 SPEC-01～SPEC-06 约束；本条只约定真并发撞锁这一边界形态）。
+
+#### 正常流程
+
+##### GC-01～GC-03 派发锁守护用例实测佐证（护栏，不登记）
+
+- 对应规格：SPEC-07（2026-12-07 三次复分析新增，回应 AI 测试补测 run-20261206-131507-c09b 的竞态观察与人工退回）。
+
+豁免专用用例：本条规格把「已实现且本单未改变口径」的派发锁互斥行为文档化为验收标准，不是新行为——派发锁与 30 秒过期自清理在并行化之前即已存在（refine loop 的 refine-next.lock 为同款模式），没有可登记的红灯；litenvi 口径「分析阶段只登记本单新行为的红灯用例、护栏用例不登记」，故豁免专用登记用例。条目内引用沿用 SC-01 的登记（映射核验要求每条规格带引用，新增引用必须红灯，已实现行为无法满足）。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-req-20261204-007.test.mjs", "method": "test_spec01_sc01_在途未满时自动领取继续派发"}
+```
+
+- 实测佐证（守护文件，三条全绿）：`scripts/tests/bin/test/test-next-lock-req-20261204-007.test.mjs`，命令 `node --test scripts/tests/bin/test/test-next-lock-req-20261204-007.test.mjs`（工作区根执行，2026-12-07 实测 3 条 pass）。守护用例与规格逐句对应：
+  - GC-01 锁被占用时领取快速失败且无副作用：另一会话持有 `test-next.lock` 时，后到的 `atb test next --json` 非 0 退出、stderr 报「锁被占用」并写明锁名与持有者会话；不产生运行记录、不取条目认领锁、本轮状态文件原文不变；占用解除后同一会话重试即正常领取。
+  - GC-02 过期残留锁自清理且领取接管：锁 mtime 设为 31 秒前（超过 30 秒过期阈值）时领取自动清理残留锁并成功接管，结束后派发锁不残留。
+  - GC-03 领取结束后派发锁释放且连续领取互不受阻：两次领取各自成功领到不同条目，每次结束后 `test-next.lock` 都不存在。
+- 未覆盖范围：两个进程在同一瞬间抢锁的真实交错在 lite 虚拟子进程内无法构造（QA 补测已记录同样限制）；守护用例以「锁已被另一方持有」确定性构造竞态的输方形态，先到方的领取成功路径由 SC-01（未满员自动领取）覆盖。若后续要把输方形态改成排队等待或返回 stop busy（README「待确认扩展」所列），属新行为，须另立条目走需求流程。
+
+### AI 测试（QA）补的路径分支用例（2026-12-06，run-20261206-131507-c09b）
+
+AI 测试对照上面 6 条用例逐条想「正常路径之外还漏了什么」，补 14 条用例（SC-07～SC-20），写进本单专属的两个新测试文件，已有用例未改动。命令行用例（SC-07～SC-16）在 `scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs`，面板用例（SC-17～SC-20）在 `scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs`；本节新增用例 14 条，实测全部绿灯。
+
+#### SPEC-02 并发上限 10（补）
+
+##### SC-07 满员后交回执即释放名额并可回填
+
+- 对应规格：SPEC-02。
+- 前置：11 条待测试条目（上报时间递增），已领满 10 个在途。
+- 操作：第 11 次领取（busy）→ 核对 → 在途第 5 条交 `atb test release` → 核对 → 再领取 → 再领取。
+- 预期：满员时核对 nextAction 为 continue；释放后核对为 dispatch、在途 9、可领 2（被释放的条目按既有口径回到队列，加上第 11 条）；下一次领取成功并产生新的运行编号（回到队列的那条上报最早，先被领到）；名额回填后再次 busy，在途仍恰 10 条，被释放的运行记为 interrupted。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs", "method": "test_spec02_sc07_满员后交回执即释放名额并可回填"}
+```
+
+##### SC-08 满员时重复领取只返回busy且无副作用
+
+- 对应规格：SPEC-02。
+- 前置：11 条待测试条目，已领满 10 个在途；记下 10 条运行记录、认领锁和本轮状态文件的原文。
+- 操作：连续两次 `atb test next`（不同会话）；随后释放一条在途，再领取一次。
+- 预期：两次都是退出码 0 的 stop busy，提示一致并写明「已满 10 个」「当前 10 个在途」和等待指引，current 按领取先后列出全部在途；10 条运行记录、认领锁、本轮状态文件原文全部不变；第 11 条条目无锁、无工作区登记、无运行记录；之后的命令照常执行（派发锁不残留）。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs", "method": "test_spec02_sc08_满员时重复领取只返回busy且无副作用"}
+```
+
+#### SPEC-03 指定条目领取放行（补）
+
+##### SC-09 满员时指定领取被拒并写明在途数与上限
+
+- 对应规格：SPEC-03。
+- 前置：11 条待测试条目，已领满 10 个在途。
+- 操作：`atb test next <第 11 条>` → 在途第 3 条交 `atb test fail` → 再执行同一指定领取命令。
+- 预期：满员时指定领取非 0 退出，报错写明「指定领取被拒」「已满 10 个」「当前 10 个在途」、等待指引并带条目编号；被拒不建运行记录、不取锁、不改写在途记录与锁；失败回执释放名额后同一命令成功，运行记录带指定轮标记。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs", "method": "test_spec03_sc09_满员时指定领取被拒并写明在途数与上限"}
+```
+
+##### SC-10 指定领取已在途条目被认领锁拦下
+
+- 对应规格：SPEC-03。
+- 前置：A、B 两条待测试条目；qa-1 自动领取 A 在途。
+- 操作：qa-2 执行 `atb test next A --json`。
+- 预期：非 0 退出，报错说明「指定领取失败」「认领锁被其他会话持有」、带条目编号、不改领其他条目；不产生新运行记录，B 不被连带领取；A 的运行记录原文与认领锁原文不变，锁主仍是 test:qa-1。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs", "method": "test_spec03_sc10_指定领取已在途条目被认领锁拦下"}
+```
+
+#### SPEC-04 调度核对适配（补）
+
+##### SC-11 满员与终止后的核对形态及10条在途输出上限
+
+- 对应规格：SPEC-04。
+- 前置：10 条待测试条目，已领满 10 个在途。
+- 操作：`atb test check --json` → `atb test check`（普通输出）→ `atb test abort` → `atb test check --json`。
+- 预期：满员核对 nextAction 为 continue、status 为 running、current 恰 10 条（每条只带 runId / itemId / owner）、--json 输出不超过 2048 字节、提示写明上限；普通输出给出「nextAction: continue」「在途执行（10）」并逐条列出；终止后 nextAction 为 stop、status 为 aborted，在途清单不丢失。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs", "method": "test_spec04_sc11_满员与终止后的核对形态及10条在途输出上限"}
+```
+
+##### SC-12 有在途但无可领条目时核对为continue且清单随回执缩短
+
+- 对应规格：SPEC-04。
+- 前置：A、B 两条待测试条目，均已领取在途（队列已空）。
+- 操作：核对 → A 交 `atb test fail` → 核对 → B 交 `atb test fail` → 核对。
+- 预期：两条在途、无可领时 nextAction 为 continue，current 为 A、B；A 失败后 current 只剩 B、仍为 continue（失败回执的条目本轮不再可领）；B 也收尾后 current 为 null、nextAction 为 stop，计数里失败 2。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs", "method": "test_spec04_sc12_有在途但无可领条目时核对为continue且清单随回执缩短"}
+```
+
+#### SPEC-06 回执、终止与提示词语义保持（补）
+
+##### SC-13 调度提示词写明并行口径
+
+- 对应规格：SPEC-06。
+- 前置：A、B 两条待测试条目。
+- 操作：`atb test prompt --json` → qa-1 领取 A → `atb test prompt B --json`。
+- 预期：通用提示词写明「最多 10 个子代理并行领取」「每个子代理一条」和满员时等回执释放名额，不再出现「同一时间只运行一个」「不得创建第二个 AI 测试运行」；保留「不要让子代理再派发子代理」、核对入口与 nextAction 的动作说明；A 在途时 B 的指定提示词可生成，含 B 编号与并行口径。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs", "method": "test_spec06_sc13_调度提示词写明并行口径"}
+```
+
+##### SC-14 已收尾运行重复回执被拒且记录不变
+
+- 对应规格：SPEC-06。
+- 前置：A、B 两条在途。
+- 操作：A 交 fail → A 再交 fail、再交 release → B 交 release → B 再交 release。
+- 预期：已收尾运行的重复回执非 0 退出，说明「已收尾（failed）」「不得重复回执 / 无需释放」；重复回执不改写该运行记录原文，也不改写另一条在途运行的记录原文，不创建运行记录；B 照常收尾，重复释放被拒且记录不变。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs", "method": "test_spec06_sc14_已收尾运行重复回执被拒且记录不变"}
+```
+
+##### SC-15 两个在途运行同时交done回执互不阻塞且不串账
+
+- 对应规格：SPEC-06。
+- 前置：A、B 分别领取在途，在各自工作区各补一条用例。
+- 操作：同时执行 A、B 的 `atb test done --summary … --json`。
+- 预期：两条回执都退出码 0，各自记为 done 且合回成功；每条运行记录只含自己那条新用例，主仓 dev 上有两条新用例文件和各自的 doc / test 提交；两个条目的认领锁都释放、工作区登记都清除。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs", "method": "test_spec06_sc15_两个在途运行同时交done回执互不阻塞且不串账"}
+```
+
+##### SC-16 指定轮回执收尾不影响另一条在途运行
+
+- 对应规格：SPEC-06。
+- 前置：qa-1 自动领取 A，qa-2 指定领取 B。
+- 操作：B 交 `atb test release` → 核对 → A 交 `atb test fail`。
+- 预期：B 的回执收尾指定轮（本轮记下结束时间、指定标记清除）；A 的运行记录与认领锁原文不变，核对清单仍列出 A；A 照常交回执成功并记为 failed、锁释放，B 保持 interrupted。
+
+```code-ref-js
+{"path": "scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs", "method": "test_spec06_sc16_指定轮回执收尾不影响另一条在途运行"}
+```
+
+#### SPEC-05 面板并行展示（补）
+
+##### SC-17 英文界面多在途列表文案同步
+
+- 对应规格：SPEC-05。
+- 前置：A、B 两条待测试条目；运行账本预置 A、B 两条在途运行记录（owner qa-1 / qa-2），本轮已开始；界面切到英文。
+- 操作：读取概况的「当前运行」区块与计数行。
+- 预期：标题含「Current runs」并写明 2 / 10；两张在途卡片各带「Subagent session qa-N」「Started at …」「Elapsed m:ss」；在途列表与计数行不残留中文，计数行「Processing 2」。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs", "method": "test_spec05_sc17_英文界面多在途列表文案同步"}
+```
+
+##### SC-18 当前运行列表的条目编号可跳转到条目详情
+
+- 对应规格：SPEC-05。
+- 前置：A、B 两条在途。
+- 操作：点击 B 那张卡片的条目编号。
+- 预期：两张卡片的条目编号都带跳转属性与按钮语义，文字就是编号；点击 B 的编号打开条目详情抽屉，抽屉顶部编号是 B、标题是 B 的标题；不新开浏览器页签。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs", "method": "test_spec05_sc18_当前运行列表的条目编号可跳转到条目详情"}
+```
+
+##### SC-19 满员10个在途时列表与计数如实
+
+- 对应规格：SPEC-05。
+- 前置：10 条待测试条目；运行账本预置 10 条在途运行记录（owner qa-1…qa-10；真实领取落盘形态——各运行 `reportedAt` 与该条目上报时间一致，2026-12-07 夹具修订对齐，见「四次复分析修订说明」）。
+- 操作：读取概况。
+- 预期：10 张在途卡片全部列出，10 个条目编号与会话全部可见；标题为「当前运行 10/10」；计数行「处理中 10」「可领 0」。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs", "method": "test_spec05_sc19_满员10个在途时列表与计数如实"}
+```
+
+##### SC-20 本轮已开始暂无在途时的空态说明中英文同步
+
+- 对应规格：SPEC-05。
+- 前置：两条待测试条目；本轮已开始，运行账本为空。
+- 操作：读取概况 → 切到英文再读取。
+- 预期：中文显示「当前运行 0/10」与「没有在途运行：等待调度会话领取」，没有在途卡片，计数行「处理中 0」；英文显示「No in-flight runs」的对应说明，不残留中文。
+
+```code-ref-js
+{"path": "scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs", "method": "test_spec05_sc20_本轮已开始暂无在途时的空态说明中英文同步"}
 ```

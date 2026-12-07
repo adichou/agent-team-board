@@ -1,15 +1,15 @@
 # 测试报告 — REQ-20261204-007 AI 测试支持 10 个需求并发
 
-- 时间：2026-12-05T23:47:49.464Z
-- 执行者：sess_subagent_agent_448ce312-2db4-415e-8dde-e2cd9dc09988
-- 测试框架：node:test + Playwright(litenvi lite)
+- 时间：2026-12-07T13:49:14.958Z
+- 执行者：zcode-adv-1207
+- 测试框架：node --test（lite 虚拟子进程 + UI 测试装配）+ eslint
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-007
-- 上报时工作区 HEAD：2130a626d227d185d1025863b91c705fe0aa2b41
+- 上报时工作区 HEAD：a40fcc9b26798f152df4680ff525393089a535a8
 
-AI 测试 loop 并行上限 10：未满员自动/指定领取放行、满员 stop busy 写明上限；check current 改全部在途清单且输出不超 2KiB；面板概况改当前运行列表并同步中英文（含服务端提示串漏翻补齐）；回执终止互不阻塞、终止只停派发、提示词并行口径。复工第 3 轮落地 SC-06 快照时机修订并验证：关联 35 条用例全绿、eslint 0 诊断。
+AI 测试并发放宽为 10 完成并复验通过。实现已于 2026-12-05 轮落在 dev（scripts/lib/test-store.mjs f_TEST_PARALLEL_LIMIT=10、面板当前运行列表与 i18n 词条），本轮（第四次复分析后的重做轮）：复验夹具对齐后全套关联用例——本单 23 条（SC-01～SC-20、GC-01～GC-03）全绿，受影响既有用例 29 条全绿（REQ-20260908-024 / REQ-20261204-004 / 面板 8.x），修订文件 eslint 0 错 0 警。design.md 补记实现方案与 SC-17/18/19 夹具对齐说明（reportedAt=agentCompletedAt 真实账本形态）。注：上一开发会话（run-20261207-845）被人工撤单重排，本会话接续完成收尾。
 
 ## 明细
 
@@ -21,8 +21,8 @@ AI 测试 loop 并行上限 10：未满员自动/指定领取放行、满员 sto
 
 ## 合回前验证
 
-- 2026-12-05T23:47:58.024Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-007 · 2130a626d227d185d1025863b91c705fe0aa2b41 · `npm run lint` · 通过（退出码 0）
-- 2026-12-05T23:49:05.079Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-007 · 2130a626d227d185d1025863b91c705fe0aa2b41 · `node --test --test-name-pattern ^(?:SPEC-01 SC-01 在途未满时自动领取继续派发|SPEC-02 SC-02 领满上限后第11次领取返回busy并写明上限|SPEC-03 SC-03 在途未满员时指定条目领取放行|SPEC-04 SC-04 核对未满员可继续派发并列出全部在途|SPEC-06 SC-06 多运行独立回执且终止只停派发)$ scripts/tests/bin/test/test-concurrency-req-20261204-007.test.mjs` · 通过（退出码 0）
+- 2026-12-07T13:49:26.375Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-007 · a40fcc9b26798f152df4680ff525393089a535a8 · `npm run lint` · 通过（退出码 0）
+- 2026-12-07T13:51:00.208Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-007 · a40fcc9b26798f152df4680ff525393089a535a8 · `node --test --test-name-pattern ^(?:SPEC-01 SC-01 在途未满时自动领取继续派发|SPEC-02 SC-02 领满上限后第11次领取返回busy并写明上限|SPEC-03 SC-03 在途未满员时指定条目领取放行|SPEC-04 SC-04 核对未满员可继续派发并列出全部在途|SPEC-06 SC-06 多运行独立回执且终止只停派发)$ scripts/tests/bin/test/test-concurrency-req-20261204-007.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SPEC-01 SC-01 在途未满时自动领取继续派发
@@ -32,32 +32,41 @@ ok 4 - SPEC-04 SC-04 核对未满员可继续派发并列出全部在途
 ok 5 - SPEC-06 SC-06 多运行独立回执且终止只停派发
 ````
 
-- 2026-12-05T23:49:05.730Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-007 · 2130a626d227d185d1025863b91c705fe0aa2b41 · `node --test --test-name-pattern ^(?:SPEC-05 SC-05 面板概况列出全部在途运行)$ scripts/tests/ui/tasks/test-parallel-runs-req-20261204-007.test.mjs` · 通过（退出码 0）
+- 2026-12-07T13:51:01.161Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-007 · a40fcc9b26798f152df4680ff525393089a535a8 · `node --test --test-name-pattern ^(?:SPEC-05 SC-05 面板概况列出全部在途运行)$ scripts/tests/ui/tasks/test-parallel-runs-req-20261204-007.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SPEC-05 SC-05 面板概况列出全部在途运行
+````
+
+- 2026-12-07T13:51:02.736Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-007 · a40fcc9b26798f152df4680ff525393089a535a8 · `node --test --test-name-pattern ^(?:SPEC-02 SC-07 满员后交回执即释放名额并可回填|SPEC-02 SC-08 满员时重复领取只返回busy且无副作用|SPEC-03 SC-09 满员时指定领取被拒并写明在途数与上限|SPEC-03 SC-10 指定领取已在途条目被认领锁拦下|SPEC-04 SC-11 满员与终止后的核对形态及10条在途输出上限|SPEC-04 SC-12 有在途但无可领条目时核对为continue且清单随回执缩短|SPEC-06 SC-13 调度提示词写明并行口径|SPEC-06 SC-14 已收尾运行重复回执被拒且记录不变|SPEC-06 SC-15 两个在途运行同时交done回执互不阻塞且不串账|SPEC-06 SC-16 指定轮回执收尾不影响另一条在途运行)$ scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-02 SC-07 满员后交回执即释放名额并可回填
+ok 2 - SPEC-02 SC-08 满员时重复领取只返回busy且无副作用
+ok 3 - SPEC-03 SC-09 满员时指定领取被拒并写明在途数与上限
+ok 4 - SPEC-03 SC-10 指定领取已在途条目被认领锁拦下
+ok 5 - SPEC-04 SC-11 满员与终止后的核对形态及10条在途输出上限
+ok 6 - SPEC-04 SC-12 有在途但无可领条目时核对为continue且清单随回执缩短
+ok 7 - SPEC-06 SC-13 调度提示词写明并行口径
+ok 8 - SPEC-06 SC-14 已收尾运行重复回执被拒且记录不变
+ok 9 - SPEC-06 SC-15 两个在途运行同时交done回执互不阻塞且不串账
+ok 10 - SPEC-06 SC-16 指定轮回执收尾不影响另一条在途运行
+````
+
+- 2026-12-07T13:51:04.556Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-007 · a40fcc9b26798f152df4680ff525393089a535a8 · `node --test --test-name-pattern ^(?:SPEC-05 SC-17 英文界面多在途列表文案同步|SPEC-05 SC-18 当前运行列表的条目编号可跳转到条目详情|SPEC-05 SC-19 满员10个在途时列表与计数如实|SPEC-05 SC-20 本轮已开始暂无在途时的空态说明中英文同步)$ scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-05 SC-17 英文界面多在途列表文案同步
+ok 2 - SPEC-05 SC-18 当前运行列表的条目编号可跳转到条目详情
+ok 3 - SPEC-05 SC-19 满员10个在途时列表与计数如实
+ok 4 - SPEC-05 SC-20 本轮已开始暂无在途时的空态说明中英文同步
 ````
 
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-12-05T23:49:07.266Z · /Users/adichou/Documents/src/agent-team-board · 68cfabf28eded86fefa440b9f3e742f8c4723a11 · `node --test --test-name-pattern ^(?:SPEC-01 SC-01 在途未满时自动领取继续派发|SPEC-02 SC-02 领满上限后第11次领取返回busy并写明上限|SPEC-03 SC-03 在途未满员时指定条目领取放行|SPEC-04 SC-04 核对未满员可继续派发并列出全部在途|SPEC-06 SC-06 多运行独立回执且终止只停派发)$ scripts/tests/bin/test/test-concurrency-req-20261204-007.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SPEC-01 SC-01 在途未满时自动领取继续派发
-ok 2 - SPEC-02 SC-02 领满上限后第11次领取返回busy并写明上限
-ok 3 - SPEC-03 SC-03 在途未满员时指定条目领取放行
-ok 4 - SPEC-04 SC-04 核对未满员可继续派发并列出全部在途
-ok 5 - SPEC-06 SC-06 多运行独立回执且终止只停派发
-````
-
-- 2026-12-05T23:49:07.919Z · /Users/adichou/Documents/src/agent-team-board · 68cfabf28eded86fefa440b9f3e742f8c4723a11 · `node --test --test-name-pattern ^(?:SPEC-05 SC-05 面板概况列出全部在途运行)$ scripts/tests/ui/tasks/test-parallel-runs-req-20261204-007.test.mjs` · 通过（退出码 0）
-
-````text
-ok 1 - SPEC-05 SC-05 面板概况列出全部在途运行
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-007/1796514477932-69e3130d`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-007/1796651366237-1994d6a3`。
