@@ -484,7 +484,9 @@ const EN = {
   '✓ 发布成功，版本计划已更新为「已发布」': '✓ Released — the version plan is now "Published"',
   'npm 发布结果待核对：请在发布页签点「查询版本」': 'npm release result pending verification — click "Query version" in the release tab',
   '正在执行发布动作…': 'Running release actions…',
-  '点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），前一步成功才做下一步；不构建产品源码、不构建官网仓库，发布时间取置为已发布那一步的时点。': 'Click "Release": checks run first — any failure is reported clearly and publishing stops. After all checks pass and you confirm, the actions run in order: full test suite on main, push main and dev to origin, mark the version plan "Published", then publish to npm (skipped when npm is not configured). Each step starts only after the previous one succeeds; product sources are not built and the website is not built. The release time is taken when the plan is marked "Published".',
+  // BUG-20261208-002：说明句删除「不构建产品源码、不构建官网仓库」，键随新文案同步；页面侧把
+  // 「尚未发布。」拆为独立节点后，长句文本节点与本键精确匹配，英文界面才真正翻译（此前永不命中）。
+  '点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），前一步成功才做下一步；发布时间取置为已发布那一步的时点。': 'Click "Release": checks run first — any failure is reported clearly and publishing stops. After all checks pass and you confirm, the actions run in order: full test suite on main, push main and dev to origin, mark the version plan "Published", then publish to npm (skipped when npm is not configured). Each step starts only after the previous one succeeds. The release time is taken when the plan is marked "Published".',
   '✕ 检查未通过，未进入发布': '✕ Checks failed — publishing not started',
   '✓ 检查已全部通过，请二次确认': '✓ All checks passed — confirm to publish',
   '✓ 发布已开始，执行结束后在本页显示结果': '✓ Release started — the result will appear here when it finishes',
