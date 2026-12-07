@@ -3151,12 +3151,17 @@ function f_createBuildActions(components) {
     if(pending>0){can=false;reason=`AI 翻译未解锁：尚有 ${pending} 条校对建议未处理（逐条接受或拒绝后解锁，见右侧校对建议栏）`;}
     else if(can)reason='复制 AI 翻译提示词到剪贴板：以已审核的默认语言文档为唯一基准，交给 AI Agent 逐文件翻译剩余语言文档（默认语言全部审核后解锁）';
     else if(!gap.length&&!(flow.restFiles||[]).length)reason='语言集只有一个语言：无翻译目标，可跳过翻译（直接进行提交）';
-    else reason=`AI 翻译未解锁：默认语言尚缺 ${gap.length} 个文件审核（${gap.map(m=>`${m.file}（${DOCS_FLOW_LABEL[m.state]||m.state}）`).join('、')}）`;
+    // BUG-20261208-001：缺口清单改多行拼接（首行前缀 + 逐文件一行 + 收尾括号行）——title 属性
+    // 整值匹配，单行清单里的「文件名（状态）」插值槽无法整词命中，英文界面状态词残留中文；
+    // 换行后每行独立整词命中（i18n.js 属性按行翻译），词条「◇（状态）」见 EN_DYNAMIC
+    else reason=`AI 翻译未解锁：默认语言尚缺 ${gap.length} 个文件审核（\n${gap.map((m,i)=>`${m.file}（${DOCS_FLOW_LABEL[m.state]||m.state}）${i<gap.length-1?'、':''}`).join('\n')}\n）`;
     return {ready:true,running:false,can,reason,label};
   }
   function commitControls(pf) {
     if(!pf?.plan)return {ready:false};const flow=normalizeFlowEval(pf.plan),committed=pf.plan.docs?.overall==='committed'&&pf.plan.docs?.commitHash,missing=flow.missing||[],ok=flow.canCommit===true;
-    return {ready:true,committed,busy:pf.busy,ok,reason:ok?'把语言集内文档与 LICENSE.md 提交到本地 dev 分支（pathspec 限定，不夹带业务源码）':`还需 ${missing.length} 个文件通过审查：${missing.map(m=>`${m.file}（${DOCS_FLOW_LABEL[m.state]||m.state}）`).join('、')}`};
+    // BUG-20261208-001：缺口清单改多行拼接（同 translationControls——首行前缀 + 逐文件一行，
+    // 每行独立整词命中，收尾无括号与原句一致）
+    return {ready:true,committed,busy:pf.busy,ok,reason:ok?'把语言集内文档与 LICENSE.md 提交到本地 dev 分支（pathspec 限定，不夹带业务源码）':`还需 ${missing.length} 个文件通过审查：\n${missing.map((m,i)=>`${m.file}（${DOCS_FLOW_LABEL[m.state]||m.state}）${i<missing.length-1?'、':''}`).join('\n')}`};
   }
   // REQ-20261127-003：npm 发布项目（package.json 配置 publishConfig.registry）主按钮显示
   //「发布到 npm」；结果待核对（超时后查询未确认）时禁用发布并就近说明——确认前不重复提交。

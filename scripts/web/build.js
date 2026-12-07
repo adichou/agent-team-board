@@ -2305,12 +2305,21 @@ ${langsField}
     const defTotal = flowEval.defaultFiles.length;
     const restTotal = flowEval.restFiles.length;
     const committed = docs.overall === 'committed' && docs.commitHash;
-    const missingList = flowEval.missing.map((m) => `${m.file}（${DOCS_FLOW_LABEL[m.state] || m.state}）`).join('、');
+    // BUG-20261208-001：缺口清单逐项独立 <span>——原为整串拼进一句动态模板的插值槽，
+    // 槽内再拼接无法整词命中，英文界面「文件名（状态）」状态词残留中文。拆项后每项一个
+    // 文本节点（文件名在模板槽位保持原文、状态词落在模板字面量里随整词命中翻译，
+    // 词条「◇（状态）」见 i18n.js）；「、」/「。」分隔与句尾标点随项尾落位，
+    // scopeStale 后缀独立节点（含句尾句号）。zh 模式拼接结果与拆分前逐字一致。
+    const missingHtml = flowEval.missing.map((m, i) => {
+      const last = i === flowEval.missing.length - 1;
+      const tail = last ? (flowEval.scopeStale ? '' : '。') : '、';
+      return `<span class="bld-docs-gate-item">${i_esc(m.file)}（${i_esc(DOCS_FLOW_LABEL[m.state] || m.state)}）${tail}</span>`;
+    }).join('');
     const gateBar = committed
       ? `<div class="bld-docs-gate ok" role="note">已提交到本地 dev 分支（hash ${i_esc(short(docs.commitHash))}，仅语言集内文档 pathspec）：满足「合并入 main」前置。</div>`
       : flowEval.canCommit
         ? `<div class="bld-docs-gate ok" role="note">提交门禁：${total}/${total} 已审核 —— 可提交到本地 dev 分支。</div>`
-        : `<div class="bld-docs-gate" role="note">提交门禁：默认语言 ${flowEval.defaultReviewedCount}/${defTotal} · 剩余语言 ${flowEval.restReviewedCount}/${restTotal} 已审核 —— 提交禁用，尚缺：${missingList}${flowEval.scopeStale ? '；发布范围已变化，审核已失效需重新审查' : ''}。</div>`;
+        : `<div class="bld-docs-gate" role="note"><span>提交门禁：默认语言 ${flowEval.defaultReviewedCount}/${defTotal} · 剩余语言 ${flowEval.restReviewedCount}/${restTotal} 已审核 —— 提交禁用，尚缺：</span>${missingHtml}${flowEval.scopeStale ? '<span>；发布范围已变化，审核已失效需重新审查。</span>' : ''}</div>`;
     // 基准变更提示（mtime 对比命中：默认语言文档更新，受影响翻译文档已回退未翻译）
     const baselineNote = (flowEval.baselineShift || []).length
       ? `<p class="rel-form-err" role="alert">默认语言文档已更新：${flowEval.baselineShift.length} 个翻译文档需重新 AI 翻译（基准变更，相关审核已回退）：<code data-i18n-skip>${i_esc(flowEval.baselineShift.join('、'))}</code></p>`

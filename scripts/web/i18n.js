@@ -231,6 +231,50 @@ const EN = {
   '版本计划页签': 'Version plan tabs',
   '更多': 'More',
   '点击上方版本页签查看详情': 'Click a version tab above to see details',
+  // BUG-20261208-001 发布模块 i18n 缺口批量补词条（英文模式残留中文）：带「＋」前缀按钮、
+  // 列表空态、阶段值、侧拉面板（标签 / 占位 / 空态 / 关闭 aria）、删除与合并确认弹窗、
+  // 五步门禁 reason（含 App Store 六步形态的内测两条同族）、API 检测行前缀变体；
+  // 带变量的整句（页签悬停提示 / 详情头 / 徽标 / 门禁缺口清单 / 按钮缺口悬停说明 /
+  // 服务端拼句）见下方 EN_DYNAMIC 的 BUG-20261208-001 区块
+  '＋ 新建版本': '+ New version',
+  '＋ 添加条目': '+ Add items',
+  '暂无版本计划：点右上「＋ 新建版本」从需求单 / Bug 单创建': 'No version plans yet: click "+ New version" at the top right to create one from a requirement or bug item',
+  '失败（可重试）': 'Failed (retryable)',
+  '关闭面板': 'Close panel',
+  '版本名称（留空自动命名「版本 YYYYMMDD-HHMM」）': 'Version name (leave empty to auto-name "Version YYYYMMDD-HHMM")',
+  'v1.0 / 2026-09 冲刺': 'v1.0 / 2026-09 sprint',
+  '暂无可纳入版本的条目': 'No items available to include in a version',
+  '正在读取条目…': 'Loading items…',
+  '已完成的条目均已纳入版本计划：可从「计划中 / 失败」版本移出条目，或删除版本后重新纳入': 'All completed items are already in version plans: move items out of a "Planning / Failed" version, or delete a version plan and include them again',
+  '正在加载文档状态…': 'Loading document status…',
+  '删除版本确认': 'Delete version confirmation',
+  '版本「': 'Version "',
+  '」当前状态：': '" — current status: ',
+  '发布成功：': 'Released: ',
+  '把语言集内文档与 LICENSE.md 提交到本地 dev 分支（pathspec 限定，不夹带业务源码）': 'Commit the docs in the language set and LICENSE.md to the local dev branch (pathspec-limited; no business source code included)',
+  '合并入 main 确认': 'Merge into main confirmation',
+  '将把以下提交逐条合并入 ': 'The following commits will be merged into ',
+  '（--no-ff，在临时工作树执行，不影响当前分支与未提交改动）：': ' (--no-ff, executed in a temporary worktree; the current branch and uncommitted changes are not affected): ',
+  '确认即授权本合并计划；合并中不可重复触发或增删条目。': 'Confirming authorizes this merge plan; repeated triggers and item changes are disabled while merging.',
+  '确认合并': 'Confirm merge',
+  '把所选提交按 hash 去重、按拓扑顺序 cherry-pick 进 main；冲突会展示具体提交、文件和原因，已合入提交不重复执行。': 'Selected commits are deduplicated by hash and cherry-picked into main in topological order; conflicts show the commit, files and cause, and already-merged commits are not replayed.',
+  '已合入的文档提交重试不重复执行；失败保留已完成结果，可重试。': 'Doc commits already merged are not replayed on retry; a failure keeps the completed results and can be retried.',
+  '文档尚未编写提交（文档合并前置：所需文档已审核并最新提交）': 'Docs not written or committed yet (docs-merge prerequisite: required docs reviewed and committed up to date)',
+  '文档尚未编写提交': 'Docs not written or committed yet',
+  '挑选合并完成后，依据本版实际合入内容编写文档': 'Write the docs from what this version actually merged once the cherry-pick merge is done',
+  '挑选合并完成后才能发布': 'Release is available after the cherry-pick merge',
+  '发布文档合并入 main 完成后才能发布（先完成「文档合并」）': 'Release is available after the release docs are merged into main (finish "Docs merge" first)',
+  '发布文档合并入 main 完成后才能内测（先完成「文档合并」）': 'TestFlight is available after the release docs are merged into main (finish "Docs merge" first)',
+  '先完成「内测」步（内测完成后才能发布）': 'Finish the "TestFlight" step first (release is available after TestFlight completes)',
+  '暂无关联条目：请先在「选择条目与提交」步骤关联': 'No linked items yet: link items in the "Select items & commits" step first',
+  '合并执行中': 'Merge in progress',
+  // API 检测行：节点文本 trim 后以「·」开头（外层空格由翻译层按前后空白保留），键不带前导空格
+  '· 非 Node 项目，不做接口文档检测': '· Not a Node project: API doc detection skipped',
+  '· 检测到接口文档': '· API docs detected',
+  '· 未检测到接口文档': '· No API docs detected',
+  // 多行 title 的收尾括号行（「AI 翻译未解锁…」缺口清单末行）；单字符反向字面量不足锚点，
+  // 不参与反向模板（zh 还原走翻译记录的原文，见 f_translateTree）
+  '）': ')',
   '新建版本': 'New version',
   '创建版本计划': 'Create version plan',
   '添加条目': 'Add items',
@@ -260,8 +304,8 @@ const EN = {
   // 汇总行 / 被依赖说明为插值句，见 EN_DYNAMIC）
   '无单号提交': 'No-ticket commit',
   '仅根第一层发布文档 · 不随挑选合并进入 main，随『文档合并』步处理': 'Root first-level release docs only · not merged into main via cherry-pick; handled by the "Docs merge" step',
-  '把审核通过的发布文档提交 cherry-pick 重放进 main：文档单独提交、直接关联版本计划 ': 'Cherry-pick the approved release-docs commit back into main: docs are committed separately, linked directly to version plan ',
-  '，合入结果落账到本版本计划（重放证据可追溯）。': ', and the merge result is recorded on this version plan (replay evidence is traceable).',
+  '无单号提交': 'No-ticket commit',
+  '仅根第一层发布文档 · 不随挑选合并进入 main，随『文档合并』步处理': 'Root first-level release docs only · not merged into main via cherry-pick; handled by the "Docs merge" step',
   '文档提交 ': 'Docs commit ',
   '（已提交且基于当前范围）': ' (committed and based on the current scope)',
   '（有未提交修改或发布范围已变化，请回「文档与翻译」重新提交后再合并）': ' (uncommitted changes or the release scope changed — go back to "Docs & translation", commit again, then merge)',
@@ -1618,7 +1662,8 @@ const EN = {
   '要点：': 'Key points: ',
   '版本：': 'Version: ',
   '暂无进行中的 AI 总结任务（空态）——到发布模块「文档编写」页点击「AI 总结」启动。': 'No AI summary task in progress (empty state) — start one from the "Docs writing" step in the release module.',
-  '；发布范围已变化，审核已失效需重新审查': '; the release scope has changed, approvals are voided and need review again',
+  // BUG-20261208-001：门禁行缺口清单拆项后「发布范围已变化」后缀成独立节点（含句尾句号）
+  '；发布范围已变化，审核已失效需重新审查。': '; the release scope has changed, approvals are voided and need review again.',
   // BUG-20260926-004 审查对话框范围变化失效横幅：scopeStale 期间逐文件「通过审核」可恢复
   //（审核时点晚于范围变化时点即生效），横幅提示重新逐文件核对后再提交（静态文案）
   '发布范围已变化：请重新逐文件核对并「通过审核」后再提交': 'The release scope has changed: re-check each file and approve it again before committing',
@@ -2293,7 +2338,9 @@ const EN_DYNAMIC = {
   'AI 翻译中断：◇——文件状态不悬挂在「正在翻译」，可到发布模块「文档编写」页再次点击「AI 翻译」续跑（已翻译完成的文件保留待审核状态）。': 'AI translation interrupted: $1 — file states are not stuck on "translating"; click "AI translation" again in the "Docs writing" step of the release module to resume (translated files keep their awaiting-review status).',
   'AI 翻译已完成：◇/◇ 个文件已翻译（未翻译的文件可在审查中直接处理），全部进入「已翻译待审核」，等待人工审查。': 'AI translation finished: $1/$2 files translated (untranslated ones can be handled directly in review), all now "translated, awaiting review".',
   '提交门禁：◇/◇ 已审核 —— 可提交到本地 dev 分支。': 'Commit gate: $1/$2 reviewed — ready to commit to the local dev branch.',
-  '提交门禁：默认语言 ◇/◇ · 剩余语言 ◇/◇ 已审核 —— 提交禁用，尚缺：◇。': 'Commit gate: default language $1/$2 · remaining languages $3/$4 reviewed — commit disabled, still missing: $5.',
+  // BUG-20261208-001：缺口清单改为「尚缺：」前缀节点 + 逐项独立节点（清单在插值槽内再拼接
+  // 无法整词命中，状态词残留中文；见 build.js 门禁行拆项），原整行模板随句式拆分被本前缀键替换
+  '提交门禁：默认语言 ◇/◇ · 剩余语言 ◇/◇ 已审核 —— 提交禁用，尚缺：': 'Commit gate: default language $1/$2 · remaining languages $3/$4 reviewed — commit disabled, still missing: ',
   '默认语言文档已更新：◇ 个翻译文档需重新 AI 翻译（基准变更，相关审核已回退）': 'Default-language docs updated: $1 translated doc(s) need re-translation via AI (baseline changed; related approvals reverted)',
   '尚不可提交：默认语言文档已更新（基准变更），◇ 个翻译文档需重新 AI 翻译并审核': 'Cannot commit yet: default-language docs updated (baseline changed); $1 translated doc(s) need re-translation and review',
   '文件（◇ · 默认语言 ◇/◇ 已审核 · 剩余语言 ◇/◇ 已审核）': 'Files ($1 · default language $2/$3 approved · remaining languages $4/$5 approved)',
@@ -2458,6 +2505,61 @@ const EN_DYNAMIC = {
   '共享提交 ◇ 处按提交 hash 去重，挑选合并只执行一次（各关联条目展示一致的合入结果）': '$1 shared commit(s) are deduplicated by commit hash and cherry-picked exactly once (all linked items show the same merge result)',
   '⚠ 暂不可合并：◇': '⚠ Cannot merge yet: $1',
   '⚠ 合并失败：◇（可重试，只补未合并条目）': '⚠ Merge failed: $1 (retryable; only unmerged items are retried)',
+  // ---------- BUG-20261208-001 发布模块插值句（页签悬停提示 / 详情头 / 已发布徽标 /
+  // 门禁缺口清单逐项 / AI 翻译与提交按钮缺口悬停说明 / 服务端拼句）。两个要点：
+  // ① 含「·」的阶段值（代码已并入 · 文档与翻译未合并）在通用模板里会被懒惰分组提前截断，
+  //    另登记阶段字面量模板（键更长，编译排序优先命中）精确承接该阶段；
+  // ② 缺口清单逐项独立成节点 / 属性行（配合 build.js 门禁行拆项与 actions 按钮多行 reason），
+  //    每项文本为「文件名（状态）[分隔符]」，模板「◇（状态）…」的槽位只有纯数据文件名，
+  //    状态词落在模板字面量里随整词命中翻译。 ----------
+  '◇ · 版本号 ◇ · 阶段 代码已并入 · 文档与翻译未合并 · ◇ 个关联单 · 更新 ◇ · 发布于 ◇': '$1 · Version $2 · Stage Code merged · docs & translation not merged · $3 linked item(s) · Updated $4 · Released at $5',
+  '◇ · 版本号 ◇ · 阶段 代码已并入 · 文档与翻译未合并 · ◇ 个关联单 · 更新 ◇': '$1 · Version $2 · Stage Code merged · docs & translation not merged · $3 linked item(s) · Updated $4',
+  '◇ · 版本号 ◇ · 阶段 ◇ · ◇ 个关联单 · 更新 ◇ · 发布于 ◇': '$1 · Version $2 · Stage $3 · $4 linked item(s) · Updated $5 · Released at $6',
+  '◇ · 版本号 ◇ · 阶段 ◇ · ◇ 个关联单 · 更新 ◇': '$1 · Version $2 · Stage $3 · $4 linked item(s) · Updated $5',
+  '◇ · 版本号 ◇ · 更新 ◇ · 发布于 ◇ · 阶段 代码已并入 · 文档与翻译未合并 · ◇ 个关联单': '$1 · Version $2 · Updated $3 · Released at $4 · Stage Code merged · docs & translation not merged · $5 linked item(s)',
+  '◇ · 版本号 ◇ · 更新 ◇ · 发布于 ◇ · 阶段 ◇ · ◇ 个关联单': '$1 · Version $2 · Updated $3 · Released at $4 · Stage $5 · $6 linked item(s)',
+  '◇ · 版本号 ◇ · 更新 ◇ · 阶段 代码已并入 · 文档与翻译未合并 · ◇ 个关联单': '$1 · Version $2 · Updated $3 · Stage Code merged · docs & translation not merged · $4 linked item(s)',
+  '◇ · 版本号 ◇ · 更新 ◇ · 阶段 ◇ · ◇ 个关联单': '$1 · Version $2 · Updated $3 · Stage $4 · $5 linked item(s)',
+  '发布成功：◇（v◇）': 'Released: $1 (v$2)',
+  '发布成功：（v◇）': 'Released: (v$1)',
+  'AI 完善 ◇': 'AI refine $1',
+  '，共 ◇ 个关联单。': ', $1 linked item(s).',
+  '合并入 main 确认（◇）': 'Merge into main confirmation ($1)',
+  '当前分支 dev · 目标主分支 ◇（合并经临时工作树隔离执行，完成后工作目录仍在 dev）': 'Current branch dev · target main branch $1 (the merge runs isolated in a temporary worktree; the working directory stays on dev when done)',
+  '◇（未总结）、': '$1 (not summarized), ',
+  '◇（未总结）': '$1 (not summarized)',
+  '◇（正在总结）、': '$1 (summarizing), ',
+  '◇（正在总结）': '$1 (summarizing)',
+  '◇（已总结待审核）、': '$1 (summarized, awaiting review), ',
+  '◇（已总结待审核）': '$1 (summarized, awaiting review)',
+  '◇（未翻译）、': '$1 (not translated), ',
+  '◇（未翻译）': '$1 (not translated)',
+  '◇（正在翻译）、': '$1 (translating), ',
+  '◇（正在翻译）': '$1 (translating)',
+  '◇（已翻译待审核）、': '$1 (translated, awaiting review), ',
+  '◇（已翻译待审核）': '$1 (translated, awaiting review)',
+  '◇（已审核）、': '$1 (reviewed), ',
+  '◇（已审核）': '$1 (reviewed)',
+  '◇（未编写）、': '$1 (not written), ',
+  '◇（未编写）。': '$1 (not written).',
+  '◇（未编写）': '$1 (not written)',
+  '◇（待审核）、': '$1 (awaiting review), ',
+  '◇（待审核）': '$1 (awaiting review)',
+  'AI 翻译未解锁：默认语言尚缺 ◇ 个文件审核（': 'AI translation locked: default language still missing $1 file review(s) (',
+  '还需 ◇ 个文件通过审查：': 'Still needs $1 file(s) to pass review: ',
+  '已编写 ◇/◇ 个文档，尚未提交到 Git（提交后才能合并）': '$1/$2 documents written but not yet committed to Git (commit before merging)',
+  '发布范围已变化（◇），文档需重新核对 / 编写后重新提交': 'Release scope changed ($1): review / rewrite the docs and commit them again',
+  '◇ 有未提交修改（内部编辑或外部 IDE 修改后未提交）': '$1 has uncommitted changes (edited in the panel or an external IDE without committing)',
+  '◇ 缺失（提交后被删除，需重新编写）': '$1 is missing (deleted after commit; write it again)',
+  '尚未编写发布文档（◇ × 语言集 ◇ + LICENSE.md 共 ◇ 个文件）': 'No release docs written yet ($1 × language set $2 + LICENSE.md, $3 files in total)',
+  '尚未编写发布文档（◇ × 语言集 ◇ + ◇ 个自定义文档 + LICENSE.md 共 ◇ 个文件）': 'No release docs written yet ($1 × language set $2 + $3 custom document(s) + LICENSE.md, $4 files in total)',
+  '合并完成：主分支头 ': 'Merge done: main head ',
+  '；重放证据 ◇ 条。': '; $1 replay record(s).',
+  '（合并时间 ◇）；重放证据 ◇ 条。': '(merged at $1); $2 replay record(s).',
+  '⚠ 暂不可合并文档：◇': '⚠ Docs merge blocked for now: $1',
+  // 重放说明整句是一个文本节点（计划号插在句中，无元素边界），旧拆段键永不命中——
+  // 改整句动态模板，槽位只有计划号（数据保持原文）
+  '把审核通过的发布文档提交 cherry-pick 重放进 main：文档单独提交、直接关联版本计划 ◇，合入结果落账到本版本计划（重放证据可追溯）。': 'Cherry-pick the approved release-docs commit back into main: docs are committed separately, linked directly to version plan $1, and the merge result is recorded on this version plan (replay evidence is traceable).',
   // REQ-20260926-002 文档合并步（重放证据 / 幂等反馈，动态拼接）
   '（合并时间 ◇）': '(merged at $1)',
   '✓ 文档已合并入 main（◇）': '✓ Docs merged into main ($1)',
@@ -3223,6 +3325,13 @@ function f_t(s) {
   return s;
 }
 
+// BUG-20261208-001：属性值按行翻译。title 等属性是整值匹配，渲染层无法在属性里拆节点——
+// 允许渲染层用换行组织「每行独立整词命中」的缺口清单（逐文件一行，见 actions/build.mjs
+// 按钮多行 reason）；单行属性行为不变（不含换行时按行拆分是无操作），zh 还原同口径逐行走。
+function f_tMultiLine(s) {
+  return s.includes('\n') ? s.split('\n').map((line) => f_t(line)).join('\n') : f_t(s);
+}
+
 // BUG-20261205-004：zh→en 改写文本节点时记录的原文。EN 词典存在同值多键（如「待接受」
 // 与「等待中」都译为 Pending，共 11 组），反向词典 ZH_EXACT 单值映射分不清语境——切回
 // 中文按词典反查会把筛选档「待接受」还原成批量任务语境的「等待中」。原文记在 WeakMap
@@ -3243,7 +3352,7 @@ function f_translateTree(root, skip) {
       for (const attr of TRANSLATABLE_ATTRS) {
         const v = i_el.getAttribute && i_el.getAttribute(attr);
         if (typeof v === 'string' && v.trim()) {
-          const out = f_t(v.trim());
+          const out = f_tMultiLine(v.trim());
           if (out !== v.trim()) i_el.setAttribute(attr, out);
         }
       }
