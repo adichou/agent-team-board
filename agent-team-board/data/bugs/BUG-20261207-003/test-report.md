@@ -35,8 +35,17 @@ ok 5 - SC-05 已终止与未得出结论的结论行呈现
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T15:05:31.537Z · /Users/adichou/Documents/src/agent-team-board · 16587e8ee4764c3797ad31fc1efe6565d62c6815 · `node --test --test-name-pattern ^(?:SC-01 失败运行的第四行呈现整轮结论而不是步骤失败|SC-02 通过与失败的已结束运行在摘要卡与历史展开里呈现整轮结论|SC-03 重跑后通过时结论行与重跑结果读起来一致|SC-04 英文界面结论行显示英文且切回中文恢复|SC-05 已终止与未得出结论的结论行呈现)$ scripts/tests/ui/tasks/cron-stage-verdict-bug-20261207-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 失败运行的第四行呈现整轮结论而不是步骤失败
+ok 2 - SC-02 通过与失败的已结束运行在摘要卡与历史展开里呈现整轮结论
+ok 3 - SC-03 重跑后通过时结论行与重跑结果读起来一致
+ok 4 - SC-04 英文界面结论行显示英文且切回中文恢复
+ok 5 - SC-05 已终止与未得出结论的结论行呈现
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261207-003/1796655821734-ff891f9f`。
