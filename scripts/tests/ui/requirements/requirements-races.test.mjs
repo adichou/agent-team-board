@@ -5,17 +5,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_search, i_SEL, i_row } from '../../lib/req-selectors.mjs';
+import { i_search, i_SEL, i_row, i_panelText } from '../../lib/req-selectors.mjs';
 import { i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
-/** 场景：旧搜索迟到不覆盖新搜索。单号 REQ-20261025-001（来源 form-search-migration.mjs#newerSearchWinsAgainstLateResponse）。 */
+/** 场景：旧搜索迟到不覆盖新搜索——面板始终展示当前关键词的命中，列表不随搜索收窄。
+ * 单号 REQ-20261025-001（来源 form-search-migration.mjs#newerSearchWinsAgainstLateResponse）。
+ * REQ-20261207-002（命中移入结果面板，列表保持全量）。 */
 test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async function test_SC_REQ_SEARCH_01_新搜索胜过迟到旧响应(t) {
   // 输入：旧词甲与新词乙两条需求；旧词搜索的响应被闸门延迟
   const a = i_item(1, { title: '旧词甲' }), b = i_item(2, { title: '新词乙' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] })), gate = Promise.withResolvers();
   await expect(f.page.locator(i_SEL.reqRows), "SC-REQ-SEARCH-01 新搜索胜过迟到旧响应：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', phase: 'response', wait: gate.promise, once: true });
+  const f_panelIds = () => f.page.locator('#searchPanel .hit-row.item').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
   try {
     // 输入：先搜旧词「旧词甲」，响应挂起期间再搜新词「新词乙」
     await i_search(f, '旧词甲');
@@ -23,39 +26,46 @@ test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async function test_SC_R
     await expect.poll(() => f.requests('GET', '/api/search').length, { message: "SC-REQ-SEARCH-01 新搜索胜过迟到旧响应：() => f.requests('GET', '/api/search').length" }).toBe(1);
     await i_search(f, '新词乙');
     await f.page.locator(i_SEL.searchInput).press('Enter');
-    // 预期 1：新搜索结果显示乙
-    await expect(i_row(f, b.id), "新搜索结果显示乙：t_row(f, b.id)").toBeVisible();
-    await expect(i_row(f, a.id), "新搜索结果显示乙：t_row(f, a.id)").toHaveCount(0);
+    // 预期 1：面板展示新词乙的命中，不含旧词甲；列表保持全量两行（面板缺失时先由 assert 判定红灯）
+    const panelText01 = await i_panelText(f);
+    assert.ok(panelText01.includes('「新词乙」'), `改词后结果面板应保持打开并回显新词（实得：${panelText01.slice(0, 120)}）`);
+    await expect.poll(f_panelIds, { message: "面板只展示新词乙的命中：() => f_panelIds()" }).toEqual([b.id]);
+    await expect(f.page.locator(i_SEL.reqRows), "列表不随搜索收窄（保持全量两行）：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
     // 输入：释放迟到的旧响应
     gate.resolve();
     await expect.poll(() => f.requests('GET', '/api/search').filter(r => r.response).length, { message: "新搜索结果显示乙：() => f.requests('GET', '/api/search').filter(r => r.response).length" }).toBe(2);
-    // 预期 2：旧响应到达仍只显示乙
-    await expect(i_row(f, a.id), "旧响应到达仍只显示乙：t_row(f, a.id)").toHaveCount(0);
-    await expect(i_row(f, b.id), "旧响应到达仍只显示乙：t_row(f, b.id)").toBeVisible();
+    // 预期 2：旧响应到达后面板仍只展示乙
+    await expect.poll(f_panelIds, { message: "旧响应到达面板仍只展示乙：() => f_panelIds()" }).toEqual([b.id]);
     // 预期 3：竞态搜索始终只读（零保存请求）
     assert.equal(f.requests('POST', '/api/new').length, 0, '竞态搜索始终只读');
   } finally { gate.resolve(); }
 });
 
-/** 场景：清空搜索使在途响应失效。单号 REQ-20261025-001（来源 form-search-migration.mjs#clearSearchInvalidatesPendingResult）。 */
+/** 场景：清空搜索使在途响应失效——面板关闭且迟到旧响应不得让其重开或展示旧结果。
+ * 单号 REQ-20261025-001（来源 form-search-migration.mjs#clearSearchInvalidatesPendingResult）。
+ * REQ-20261207-002（清空即关面板；列表保持全量不再有恢复语义）。 */
 test('SC-REQ-SEARCH-02 清空搜索使在途响应失效', async function test_SC_REQ_SEARCH_02_清空搜索使在途响应失效(t) {
   // 输入：两条需求；搜索「需求 1」的响应被闸门延迟
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1), i_item(2)] })), gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', phase: 'response', wait: gate.promise, once: true });
   try {
-    // 输入：搜索「需求 1」（响应挂起中）后点「清空搜索」
+    // 输入：搜索「需求 1」（响应挂起中；结果面板打开）后点「清空搜索」
     await i_search(f, '需求 1');
     await f.page.locator(i_SEL.searchInput).press('Enter');
     await expect.poll(() => f.requests('GET', '/api/search').length, { message: "SC-REQ-SEARCH-02 清空搜索使在途响应失效：() => f.requests('GET', '/api/search').length" }).toBe(1);
+    const panelText02 = await i_panelText(f);
+    assert.ok(panelText02.includes('「需求 1」'), `搜索后结果面板应先打开（实得：${panelText02.slice(0, 120)}）`);
     await f.page.locator(i_SEL.searchClear).click();
-    // 预期 1：清空立即恢复完整列表
-    await expect(f.page.locator(i_SEL.reqRows), "清空立即恢复完整列表：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
+    // 预期 1：清空立即关面板，列表保持全量两行
+    await expect(f.page.locator(i_SEL.searchPanel), "清空后结果面板应关闭：f.page.locator(t_SEL.searchPanel)").toBeHidden();
+    await expect(f.page.locator(i_SEL.reqRows), "列表保持全量两行：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
     // 输入：释放迟到的旧搜索响应
     gate.resolve();
-    await expect.poll(() => f.requests('GET', '/api/search').filter(r => r.response).length, { message: "清空立即恢复完整列表：() => f.requests('GET', '/api/search').filter(r => r.response).length" }).toBe(1);
-    // 预期 2：旧搜索完成后仍保留两条完整列表
-    await expect(f.page.locator(i_SEL.searchInput), "旧搜索完成后仍保留两条完整列表：f.page.locator(t_SEL.searchInput)").toHaveValue('');
-    await expect(f.page.locator(i_SEL.reqRows), "旧搜索完成后仍保留两条完整列表：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
+    await expect.poll(() => f.requests('GET', '/api/search').filter(r => r.response).length, { message: "清空立即关面板：() => f.requests('GET', '/api/search').filter(r => r.response).length" }).toBe(1);
+    // 预期 2：旧响应到达后面板保持关闭、不得展示旧结果；输入框与列表维持清空后状态
+    await expect(f.page.locator(i_SEL.searchPanel), "迟到旧响应不得让面板重开：f.page.locator(t_SEL.searchPanel)").toBeHidden();
+    await expect(f.page.locator(i_SEL.searchInput), "旧响应到达后输入框保持清空：f.page.locator(t_SEL.searchInput)").toHaveValue('');
+    await expect(f.page.locator(i_SEL.reqRows), "旧响应到达后列表保持全量两行：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
   } finally { gate.resolve(); }
 });
 

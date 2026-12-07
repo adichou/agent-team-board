@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_clipboard, i_BOARD_ROOT, i_PROJECT_ROOT, i_openReqBoard } from '../../lib/lite-board.mjs';
-import { i_row, i_lane, i_search, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_row, i_lane, i_search, i_SEL, i_panelText } from '../../lib/req-selectors.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
@@ -45,20 +45,26 @@ test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async function
   assert.equal(f.requests('POST', '/api/commit/create').length, 0, 'AI 快捷入口资格和完善徽标跳转');
 });
 
-/** 场景：AI 分析创建与提示词复制不受搜索勾选收窄——快捷入口就地创建任务并复制提示词（不走 gotoRuns 导航链路）。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 单号 BUG-20260915-009（来源 lane-quick-entry-precise-20260915-009.test.mjs）。 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#refineStartUsesAllCandidatesDespiteSearch）。 */
+/** 场景：AI 分析创建与提示词复制不受搜索影响——快捷入口就地创建任务并复制提示词（不走 gotoRuns 导航链路）。
+ * 单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。
+ * 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 单号 BUG-20260915-009（来源 lane-quick-entry-precise-20260915-009.test.mjs）。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#refineStartUsesAllCandidatesDespiteSearch）。
+ * REQ-20261207-002（列表不再随搜索收窄：搜索时列表保持全量两行）。 */
 test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄', async function test_SC_REQ_TASK_02_AI_分析创建与提示词复制不受搜索勾选收窄(t) {
   // 输入：两个已接受条目 REQ-20261001-001「分析候选甲」、REQ-20261001-002「其他候选乙」，切「已接受」档
   const a = i_item(1, { status: 'accepted', title: '分析候选甲' }), b = i_item(2, { status: 'accepted', title: '其他候选乙' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
   await i_lane(f, 'accepted');
-  // 输入：搜索「␣␣分析候选甲␣␣」（带首尾空白）回车（列表只剩 1 行），勾选候选甲复选框
+  // 输入：搜索「␣␣分析候选甲␣␣」（带首尾空白）回车（命中进面板，列表不收窄），勾选候选甲复选框
   await i_search(f, '  分析候选甲  ');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 1：搜索词归一进请求（q 去首尾空白），列表只剩 1 行
+  // 预期 1：搜索词归一进请求（q 去首尾空白），命中进面板且列表保持全量两行（不随搜索收窄）
   const searches = f.requests('GET', '/api/search');
   assert.equal(searches.length, 1, 'AI 分析创建与提示词复制不受搜索勾选收窄');
   assert.equal(new URLSearchParams(searches[0].query).get('q'), '分析候选甲', 'AI 分析创建与提示词复制不受搜索勾选收窄');
-  await expect(f.page.locator(i_SEL.reqRows), "搜索词归一进请求（q 去首尾空白），列表只剩 1 行：f.page.locator(t_SEL.reqRows)").toHaveCount(1);
+  const panelText02 = await i_panelText(f);
+  assert.ok(panelText02.includes('「分析候选甲」'), `搜索命中应进结果面板（实得：${panelText02.slice(0, 120)}）`);
+  await expect(f.page.locator(i_SEL.reqRows), "列表不随搜索收窄（保持全量两行）：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
   await i_row(f, a.id).getByRole('checkbox').check();
   // 输入：点快捷入口创建分析任务
   await f.page.locator(i_SEL.laneQuickEntry).click();

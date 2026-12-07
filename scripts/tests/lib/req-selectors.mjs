@@ -10,8 +10,11 @@ export const i_SEL = {
   toastAction: '#toast .toast-act',
   // 搜索与排序
   searchInput: '#searchInput',
-  searchFeedback: '#searchFeedback',
-  searchRetry: '#searchFeedback .hits-retry',
+  searchFeedback: '#searchFeedback', // REQ-20261207-002 起反馈条移除：仅用于「元素不存在」断言
+  searchPanel: '#searchPanel', // REQ-20261207-002：右侧搜索结果面板（反馈条与就地过滤的替代呈现）
+  searchPanelBody: '#searchPanelBody',
+  searchPanelClose: '#searchPanelClose',
+  searchRetry: '#searchPanel .hits-retry',
   searchClear: '#searchClear',
   searchDock: '#searchDock',
   searchToggle: '#searchToggle',
@@ -54,7 +57,7 @@ export const i_SEL = {
   batchDrawer: '#batchDrawer',
   // 详情抽屉
   drawer: '#drawer',
-  drawerTitle: '#drawer h2',
+  drawerTitle: '#drawer .drawer-title-row h2', // REQ-20261207-002：收窄到头部标题行容器——条目含描述/验收标准时正文还有其他 h2，#drawer h2 会命中多个元素使严格断言冲突
   drawerHeadTitle: '#drawer .drawer-head h2',
   drawerItemId: '#drawer .cid',
   drawerInfoPane: '#drawer [data-pane="info"]',
@@ -150,8 +153,8 @@ export const i_holdQuestion = qid => `[data-hq="${qid}"]`;
 /** 待决问题补充说明输入框选择器。 */
 export const i_holdQuestionNote = qid => `[data-hq-note="${qid}"]`;
 
-/** 搜索反馈区的文档命中条目选择器（README.md 命中）。 */
-export const i_searchDocHit = id => `#searchFeedback [data-hit-id="${id}"][data-hit-doc="README.md"]`;
+/** 搜索结果面板的文档命中行选择器（README.md 命中；REQ-20261207-002 起命中从反馈条移入面板）。 */
+export const i_searchDocHit = id => `#searchPanel [data-hit-id="${id}"][data-hit-doc="README.md"]`;
 
 /** 列表行按单号定位（跨页面场景，row() 绑定 fixture.page 时使用）。 */
 export const i_rowOf = id => `#reqList [data-id="${id}"]`;
@@ -191,6 +194,19 @@ export async function i_search(fixture, text) {
   const toggle = fixture.page.locator(i_SEL.searchToggle);
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
   await fixture.page.locator(i_SEL.searchInput).fill(text);
+}
+
+/** 读取搜索结果面板文本（REQ-20261207-002）：面板缺失（未实现 / 已关闭）时等待至超时并返回空串，
+ * 由用例自己的 assert 判定，不抛 playwright 错误——分析阶段红灯需要 ERR_ASSERTION（refine done 口径）。 */
+export function i_panelText(fixture) {
+  return fixture.page.locator(i_SEL.searchPanel).innerText({ timeout: 5_000 }).catch(() => '');
+}
+
+/** 等待搜索结果面板出现指定命中行（REQ-20261207-002）：行未出现时等待至超时静默返回，
+ * 是否命中交给用例的 assert 判定（红灯友好，不抛 playwright 错误）。 */
+export async function i_waitPanelRow(fixture, selector, timeout = 5_000) {
+  await fixture.page.locator(selector).first().waitFor({ state: 'visible', timeout }).catch(() => null);
+  return fixture.page.locator(selector).count();
 }
 
 /** 选择一种排序（REQ-20261124-001）：菜单收起时先点筛选栏底部的排序图标展开，再点击该排序对应的文字选项。 */

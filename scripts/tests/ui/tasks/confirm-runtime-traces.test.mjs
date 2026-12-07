@@ -6,7 +6,7 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_openDevelop, i_openRefine, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/batch-util.mjs';
 import { i_openReqBoard, i_readState } from '../../lib/lite-board.mjs';
-import { i_SEL, i_row, i_openItem, i_search, i_drawerTab, i_holdQuestion, i_searchDocHit } from '../../lib/req-selectors.mjs';
+import { i_SEL, i_row, i_openItem, i_search, i_drawerTab, i_holdQuestion, i_searchDocHit, i_panelText } from '../../lib/req-selectors.mjs';
 
 const f_mockAgent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 const f_OWNER = 'mock-agent';
@@ -146,8 +146,11 @@ test('历史留痕不进入页面文档页签和搜索', async function test_历
   for (const word of ['隐蔽确认词水杉', '隐蔽决策词火山']) {
     await i_search(f, word);
     await f.page.locator(i_SEL.searchInput).press('Enter');
-    await expect(f.page.locator(i_SEL.searchFeedback), "历史留痕不进入页面文档页签和搜索：f.page.locator(t_SEL.searchFeedback)").toContainText(/没有|无.*命中|未找到/);
-    await expect(i_row(f, id), "历史留痕不进入页面文档页签和搜索：t_row(f, id)").toHaveCount(0);
+    // REQ-20261207-002：空命中在结果面板呈现空态；列表不随搜索收窄（条目行保持可见；面板缺失时先由 assert 判定红灯）
+    const panelTextTrace = await i_panelText(f);
+    assert.ok(/没有|无.*命中|未找到/.test(panelTextTrace), `留痕词搜索应在面板呈现空态（实得：${panelTextTrace.slice(0, 120)}）`);
+    await expect(f.page.locator('#searchPanel .hit-row'), "历史留痕词在面板内零命中行").toHaveCount(0);
+    await expect(i_row(f, id), "历史留痕不进入页面文档页签和搜索：t_row(f, id)").toBeVisible();
   }
   await i_search(f, '普通可搜索词青鸟');
   await f.page.locator(i_SEL.searchInput).press('Enter');

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_BOARD_ROOT, i_boardData, i_item, i_itemDirectory, i_openBoard, i_readState } from '../../lib/lite-board.mjs';
-import { i_checkedSort, i_hitsItself, i_openItem, i_openSearch, i_pickSort, i_row, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_checkedSort, i_hitsItself, i_openItem, i_openSearch, i_pickSort, i_row, i_SEL, i_panelText } from '../../lib/req-selectors.mjs';
 
 // 模块页签的 data-view → 该模块内容区的编号
 const f_VIEW_CONTAINER = { status: 'reqView', build: 'buildView', runs: 'runsView', commands: 'commandsView', settings: 'settingsView' };
@@ -155,7 +155,8 @@ test('SC-04 快捷键斜杠展开搜索且Esc收起', async function testSlashSh
 });
 
 /** 场景：SPEC-02 需求、发布、任务共用同一个搜索入口：切换模块时位置不变、保持展开、关键词保留，
- * 范围标签与占位提示随模块变化。单号 REQ-20261124-001。 */
+ * 范围标签与占位提示随模块变化。单号 REQ-20261124-001。
+ * REQ-20261207-002（命中移入结果面板，列表不随搜索收窄）。 */
 test('SC-05 三个模块共用同一搜索入口且关键词保留', async function testSearchDockSharedByModules(t) {
   // 输入：两个标题不同的待接受条目；在需求模块搜索只命中第一条的关键词
   const a = i_item(1, { title: '甲模块条目' }), b = i_item(2, { title: '乙模块条目' });
@@ -165,7 +166,11 @@ test('SC-05 三个模块共用同一搜索入口且关键词保留', async funct
   await i_openSearch(f);
   await input.fill('甲模块');
   await input.press('Enter');
-  await expect(f.page.locator(i_SEL.reqRows), 'SC-05 三个模块共用同一搜索入口且关键词保留：搜索应只命中甲').toHaveCount(1);
+  // 预期：搜索应命中甲——结果面板打开且回显关键词，甲的命中行在面板；列表保持全量两行（SC-02）
+  const panelText05 = await i_panelText(f);
+  assert.ok(panelText05.includes('「甲模块」'), `SC-05 搜索应打开结果面板并回显关键词（实得：${panelText05.slice(0, 120)}）`);
+  await expect(f.page.locator(`#searchPanel .hit-row.item[data-hit-id="${a.id}"]`), 'SC-05 三个模块共用同一搜索入口且关键词保留：命中甲应出现在面板').toHaveCount(1);
+  await expect(f.page.locator(i_SEL.reqRows), 'SC-05 三个模块共用同一搜索入口且关键词保留：列表应保持全量两行（REQ-20261207-002）').toHaveCount(2);
   const origin = await toggle.boundingBox();
   // 输入：带着关键词依次切到发布、任务模块
   for (const [view, scope, placeholder] of [['build', '发布', '搜版本 / 单号 / 分支…'], ['runs', '任务', '搜任务、编号或执行器…']]) {
@@ -180,15 +185,17 @@ test('SC-05 三个模块共用同一搜索入口且关键词保留', async funct
     assert.equal(await f.page.locator('#searchScope').textContent(), scope, `${view} 模块的范围标签应是「${scope}」`);
     assert.equal(await input.getAttribute('placeholder'), placeholder, `${view} 模块的占位提示应随模块变化`);
   }
-  // 预期 3：切回需求模块，关键词仍在，结果照旧只命中甲
+  // 预期 3：切回需求模块，关键词仍在，结果照旧只命中甲——面板保持打开并展示甲的命中，列表保持全量两行（SC-02）
   await f_switchModule(f, 'status');
   assert.equal(await input.inputValue(), '甲模块', '切回需求模块后关键词应保留');
-  await expect(f.page.locator(i_SEL.reqRows), 'SC-05 三个模块共用同一搜索入口且关键词保留：切回后仍只命中甲').toHaveCount(1);
+  await expect(f.page.locator(i_SEL.searchPanel), 'SC-05 三个模块共用同一搜索入口且关键词保留：切回后结果面板应保持打开').toBeVisible();
+  await expect(f.page.locator(`#searchPanel .hit-row.item[data-hit-id="${a.id}"]`), 'SC-05 三个模块共用同一搜索入口且关键词保留：切回后命中仍为甲').toHaveCount(1);
+  await expect(f.page.locator(i_SEL.reqRows), 'SC-05 三个模块共用同一搜索入口且关键词保留：切回后列表应保持全量两行（REQ-20261207-002）').toHaveCount(2);
 });
 
 /** 场景：SPEC-02 收起规则——输入框为空时点击工具条以外收起；有内容时点击外面不收起；
- * Esc 先清空搜索（列表恢复、保持展开），再按一次才收起并把焦点交还图标；全程只读。
- * 单号 REQ-20261124-001。 */
+ * Esc 先清空搜索（结果面板关闭、保持展开），再按一次才收起并把焦点交还图标；全程只读。
+ * 单号 REQ-20261124-001。 REQ-20261207-002（命中移入结果面板，列表不随搜索收窄）。 */
 test('SC-06 空输入点击外部或Esc收起而有内容时不收起', async function testSearchDockCollapseRules(t) {
   // 输入：两个待接受条目
   const a = i_item(1), b = i_item(2);
@@ -205,7 +212,9 @@ test('SC-06 空输入点击外部或Esc收起而有内容时不收起', async fu
   await i_openSearch(f);
   await input.fill('需求 1');
   await input.press('Enter');
-  await expect(f.page.locator(i_SEL.reqRows), 'SC-06 空输入点击外部或Esc收起而有内容时不收起：搜索应只命中甲').toHaveCount(1);
+  const panelText06 = await i_panelText(f);
+  assert.ok(panelText06.includes('「需求 1」'), `SC-06 搜索应打开结果面板（实得：${panelText06.slice(0, 120)}）`);
+  await expect(f.page.locator(i_SEL.reqRows), 'SC-06 空输入点击外部或Esc收起而有内容时不收起：列表应保持全量两行').toHaveCount(2);
   await f.page.locator('h1').click();
   // 预期 2：有内容时点击外面不收起
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true', '输入框有内容时点击工具条以外不应收起');
@@ -213,10 +222,10 @@ test('SC-06 空输入点击外部或Esc收起而有内容时不收起', async fu
   // 输入：回到输入框按 Esc
   await input.click();
   await f.page.keyboard.press('Escape');
-  // 预期 3：先清空——列表恢复、反馈条隐藏、焦点留在输入框、工具条保持展开
+  // 预期 3：先清空——面板关闭、列表保持两行、焦点留在输入框、工具条保持展开
   assert.equal(await input.inputValue(), '', '有内容时按 Esc 应先清空关键词');
-  await expect(f.page.locator(i_SEL.reqRows), 'SC-06 空输入点击外部或Esc收起而有内容时不收起：清空后列表应恢复两行').toHaveCount(2);
-  assert.equal(await f.page.locator(i_SEL.searchFeedback).isVisible(), false, '清空后搜索反馈条应隐藏');
+  await expect(f.page.locator(i_SEL.reqRows), 'SC-06 空输入点击外部或Esc收起而有内容时不收起：清空后列表应保持两行').toHaveCount(2);
+  assert.equal(await f.page.locator(i_SEL.searchPanel).isVisible(), false, '清空后搜索结果面板应关闭');
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true', '清空后工具条应保持展开');
   await expect(input, 'SC-06 空输入点击外部或Esc收起而有内容时不收起：清空后焦点应留在输入框').toBeFocused();
   // 输入：再按一次 Esc
@@ -229,8 +238,8 @@ test('SC-06 空输入点击外部或Esc收起而有内容时不收起', async fu
   assert.equal(i_readState(f, a.id).status, 'submitted', '展开与收起搜索不应改变条目状态');
 });
 
-/** 场景：SPEC-02 刷新页面后，上一次有关键词则搜索工具条直接展开并恢复关键词；清除后刷新则保持收起。
- * 单号 REQ-20261124-001。 */
+/** 场景：SPEC-02 刷新页面后，上一次有关键词则搜索工具条直接展开、恢复关键词并重开结果面板；清除后刷新则保持收起。
+ * 单号 REQ-20261124-001。 REQ-20261207-002（恢复的关键词让结果面板重新打开，列表不随搜索收窄）。 */
 test('SC-07 刷新后有关键词直接展开而无关键词保持收起', async function testSearchDockRestoresWithKeyword(t) {
   // 输入：两个待接受条目；搜索只命中甲的关键词
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1), i_item(2)] }));
@@ -239,25 +248,29 @@ test('SC-07 刷新后有关键词直接展开而无关键词保持收起', async
   await i_openSearch(f);
   await input.fill('需求 1');
   await input.press('Enter');
-  await expect(f.page.locator(i_SEL.reqRows), 'SC-07 刷新后有关键词直接展开而无关键词保持收起：搜索应只命中一行').toHaveCount(1);
+  const panelText07 = await i_panelText(f);
+  assert.ok(panelText07.includes('「需求 1」'), `SC-07 搜索应打开结果面板（实得：${panelText07.slice(0, 120)}）`);
   // 输入：整页刷新
   await f.page.reload();
-  await expect(f.page.locator(i_SEL.reqRows), 'SC-07 刷新后有关键词直接展开而无关键词保持收起：刷新后搜索结果应恢复').toHaveCount(1);
-  // 预期 1：工具条直接展开，关键词恢复
+  // 预期 1：结果面板随恢复词重新打开（面板出现即代表 boot 恢复与重搜已完成，等待语义由该断言承担），
+  // 随后工具条直接展开、关键词恢复（REQ-20261207-002：列表保持全量两行，不再以「列表收窄到 1 行」作等待信号）
+  await expect(f.page.locator(i_SEL.searchPanel), '刷新后结果面板应随恢复词重开').toBeVisible();
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true', '刷新后有关键词应直接展开搜索框');
   assert.equal(await input.inputValue(), '需求 1', '刷新后关键词应恢复');
+  await expect(f.page.locator(i_SEL.reqRows), '刷新后列表应保持全量两行').toHaveCount(2);
   // 输入：点清除按钮，再整页刷新
   await f.page.locator(i_SEL.searchClear).click();
-  await expect(f.page.locator(i_SEL.reqRows), 'SC-07 刷新后有关键词直接展开而无关键词保持收起：清除后列表应恢复两行').toHaveCount(2);
+  await expect(f.page.locator(i_SEL.searchPanel), '清除后结果面板应关闭').toBeHidden();
+  await expect(f.page.locator(i_SEL.reqRows), '清除后列表应保持两行').toHaveCount(2);
   await f.page.reload();
-  await expect(f.page.locator(i_SEL.reqRows), 'SC-07 刷新后有关键词直接展开而无关键词保持收起：再次刷新后列表应为两行').toHaveCount(2);
+  await expect(f.page.locator(i_SEL.reqRows), '再次刷新后列表应为两行').toHaveCount(2);
   // 预期 2：没有关键词，保持收起
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false', '清除后刷新应保持收起');
   assert.equal(await input.isVisible(), false, '清除后刷新输入框不应显示');
 });
 
-/** 场景：SPEC-02 搜索请求失败——反馈条显示失败原因和重试，工具条保持展开、关键词保留；点重试后恢复。
- * 单号 REQ-20261124-001。 */
+/** 场景：SPEC-02 搜索请求失败——结果面板内显示失败原因和重试，工具条保持展开、关键词保留；点重试后恢复。
+ * 单号 REQ-20261124-001。 REQ-20261207-002（失败与重试移入结果面板）。 */
 test('SC-08 搜索失败保留关键词并保持展开且重试后恢复', async function testSearchFailureKeepsDockExpanded(t) {
   // 输入：一条待接受条目；注入一次性故障（搜索接口返回 503），再经新入口搜索
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
@@ -267,16 +280,17 @@ test('SC-08 搜索失败保留关键词并保持展开且重试后恢复', async
   await i_openSearch(f);
   await input.fill('需求');
   await input.press('Enter');
-  // 预期 1：反馈条显示失败原因和重试；工具条保持展开，关键词保留
-  await expect(f.page.locator(i_SEL.searchFeedback), 'SC-08 搜索失败保留关键词并保持展开且重试后恢复：反馈条应显示失败原因').toContainText('搜索服务暂不可用');
+  // 预期 1：面板内显示失败原因和重试；工具条保持展开，关键词保留（面板缺失时先由 assert 判定红灯）
+  const panelText08 = await i_panelText(f);
+  assert.ok(panelText08.includes('搜索服务暂不可用'), `SC-08 面板应显示失败原因（实得：${panelText08.slice(0, 120)}）`);
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true', '搜索失败时工具条应保持展开');
   assert.equal(await input.inputValue(), '需求', '搜索失败时关键词应保留');
   assert.equal(await f.page.locator(i_SEL.searchRetry).isVisible(), true, '搜索失败时应显示重试按钮');
-  // 输入：点反馈条里的重试
+  // 输入：点面板里的重试
   await f.page.locator(i_SEL.searchRetry).click();
-  // 预期 2：重试后不再显示失败，条目恢复显示，工具条仍展开
-  await expect(f.page.locator(i_SEL.searchFeedback), 'SC-08 搜索失败保留关键词并保持展开且重试后恢复：重试后不应再显示失败').not.toContainText('搜索服务暂不可用');
-  await expect(f.page.locator(i_SEL.reqRows), 'SC-08 搜索失败保留关键词并保持展开且重试后恢复：重试后条目应恢复显示').toHaveCount(1);
+  // 预期 2：重试后不再显示失败，命中进面板，工具条仍展开
+  await expect(f.page.locator(i_SEL.searchPanel), 'SC-08 搜索失败保留关键词并保持展开且重试后恢复：重试后不应再显示失败').not.toContainText('搜索服务暂不可用');
+  await expect(f.page.locator('#searchPanel .hit-row.item'), '重试后命中应出现在面板').toHaveCount(1);
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true', '重试后工具条应保持展开');
   // 预期 3：只多发了一次搜索请求，全程没有写请求
   assert.equal(f.requests('GET', '/api/search').length, 2, '失败后重试应恰好多发一次搜索请求');

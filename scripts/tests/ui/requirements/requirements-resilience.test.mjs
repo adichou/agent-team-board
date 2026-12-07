@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_PROJECT_ROOT, i_BOARD_ROOT, i_SCRATCH_ROOT, i_REGISTRY_FILE, i_openReqBoard, i_readItems } from '../../lib/lite-board.mjs';
 import path from 'node:path';
-import { i_row, i_openItem, i_search, i_SEL, i_drawerTab, i_rowOf, i_rowAcceptOf } from '../../lib/req-selectors.mjs';
+import { i_row, i_openItem, i_search, i_SEL, i_drawerTab, i_rowOf, i_rowAcceptOf, i_panelText } from '../../lib/req-selectors.mjs';
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
@@ -72,12 +72,14 @@ test('SC-REQ-ROBUST-03 文档迟到响应不覆盖新页签', async function tes
   await expect(f.page.locator(i_drawerTab('design.md')), "design 正文与选中页签保持：f.page.locator(t_drawerTab('design.md'))").toHaveAttribute('aria-selected', 'true');
 });
 
-/** 场景：搜索旧响应不覆盖新关键词。单号 REQ-20261021-001。 */
+/** 场景：搜索旧响应不覆盖新关键词——结果面板始终展示当前关键词命中，列表不随搜索收窄。
+ * 单号 REQ-20261021-001。 REQ-20261207-002（命中移入结果面板，列表保持全量）。 */
 test('SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词', async function test_SC_REQ_ROBUST_04_搜索旧响应不覆盖新关键词(t) {
   // 输入：两个待接受条目「旧词需求」「新词需求」；「旧词」的搜索 GET 被闸门挂起
   const a = i_item(1, { title: '旧词需求' }), b = i_item(2, { title: '新词需求' }), f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', query: { q: '旧词' }, wait: gate.promise, once: true });
+  const f_panelIds = () => f.page.locator('#searchPanel .hit-row.item').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
   try {
     // 输入：搜「旧词」（请求挂起中），不等结果直接改搜「新词」
     await i_search(f, '旧词');
@@ -85,16 +87,18 @@ test('SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词', async function tes
     await expect.poll(() => f.requests('GET', '/api/search').length, { message: "SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词：() => f.requests('GET', '/api/search').length" }).toBe(1);
     await i_search(f, '新词');
     await f.page.locator(i_SEL.searchInput).press('Enter');
-    // 预期 1：新词结果与输入框保持，旧条目不出现
-    await expect(i_row(f, b.id), "新词结果与输入框保持，旧条目不出现：t_row(f, b.id)").toBeVisible();
-    await expect(i_row(f, a.id), "新词结果与输入框保持，旧条目不出现：t_row(f, a.id)").toBeHidden();
+    // 预期 1：面板只展示新词命中；输入框保持，列表保持全量两行（面板缺失时先由 assert 判定红灯）
+    const panelText04 = await i_panelText(f);
+    assert.ok(panelText04.includes('「新词」'), `改词后结果面板应保持打开并回显新词（实得：${panelText04.slice(0, 120)}）`);
+    await expect.poll(f_panelIds, { message: "面板只展示新词命中：() => f_panelIds()" }).toEqual([b.id]);
+    await expect(f.page.locator(i_SEL.searchInput), "输入框保持新词：f.page.locator(t_SEL.searchInput)").toHaveValue('新词');
+    await expect(f.page.locator(i_SEL.reqRows), "列表不随搜索收窄（保持全量两行）：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
     // 输入：释放旧请求
   } finally { gate.resolve(); }
-  // 预期 2：旧响应到达后被丢弃——两次请求均有响应，旧条目仍不出现
-  await expect.poll(() => f.requests('GET', '/api/search').filter(r => r.response).length, { message: "旧响应到达后被丢弃——两次请求均有响应，旧条目仍不出现：() => f.requests('GET', '/api/search').filter(r => r.response).length" }).toBe(2);
-  await expect(f.page.locator(i_SEL.searchInput), "旧响应到达后被丢弃——两次请求均有响应，旧条目仍不出现：f.page.locator(t_SEL.searchInput)").toHaveValue('新词');
-  await expect(i_row(f, b.id), "旧响应到达后被丢弃——两次请求均有响应，旧条目仍不出现：t_row(f, b.id)").toBeVisible();
-  await expect(i_row(f, a.id), "旧响应到达后被丢弃——两次请求均有响应，旧条目仍不出现：t_row(f, a.id)").toBeHidden();
+  // 预期 2：旧响应到达后被丢弃——两次请求均有响应，面板仍只展示新词命中
+  await expect.poll(() => f.requests('GET', '/api/search').filter(r => r.response).length, { message: "旧响应到达后被丢弃——两次请求均有响应：() => f.requests('GET', '/api/search').filter(r => r.response).length" }).toBe(2);
+  await expect.poll(f_panelIds, { message: "旧响应到达面板仍只展示新词命中：() => f_panelIds()" }).toEqual([b.id]);
+  await expect(f.page.locator(i_SEL.reqRows), "列表保持全量两行：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
 });
 
 /** 场景：新建条目不抢占当前详情。单号 REQ-20261021-001。 单号 REQ-20260908-017（来源 new-item-nav.test.mjs）。 */

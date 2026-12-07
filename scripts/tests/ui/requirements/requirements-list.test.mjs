@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { i_checkedSort, i_hitsItself, i_lane, i_openBatchMenu, i_openItem, i_pickSort, i_row, i_search, i_searchDocHit, i_drawerTab, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_checkedSort, i_hitsItself, i_lane, i_openBatchMenu, i_openItem, i_pickSort, i_row, i_search, i_searchDocHit, i_drawerTab, i_SEL, i_panelText, i_waitPanelRow } from '../../lib/req-selectors.mjs';
 
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openReqBoard, i_readState, i_readItems } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item, i_itemDirectory, i_seedHomepageData, i_CONFIG_FILE, i_INITIAL_CONFIG, i_UPDATED_ROOT } from '../../lib/lite-board.mjs';
@@ -153,7 +153,10 @@ test('SC-REQ-LIST-04 排序与浏览器刷新记忆', async function test_SC_REQ
   assert.equal(await i_checkedSort(f), 'id-asc', '刷新后排序选择保持 id-asc');
 });
 
-/** 场景：标题、单号搜索及清除，反馈条呈现关键词、范围与清除入口。单号 REQ-20261021-001。 单号 REQ-20260910-009（来源 search-module-20260910-009.test.mjs）。 单号 REQ-20261031-004（来源 application-composition.mjs#searchUsesRealDomainAndCurrentInput）。 */
+/** 场景：标题、单号搜索命中进右侧结果面板（关键词与范围回显），列表不再就地收窄；清除恢复全量并关面板。
+ * 单号 REQ-20261021-001。 单号 REQ-20260910-009（来源 search-module-20260910-009.test.mjs）。
+ * 单号 REQ-20261031-004（来源 application-composition.mjs#searchUsesRealDomainAndCurrentInput）。
+ * REQ-20261207-002（命中改在 #searchPanel 面板展示，列表不再随搜索收窄）。 */
 test('SC-REQ-LIST-05 搜索标题和编号并清除', async function test_SC_REQ_LIST_05_搜索标题和编号并清除(t) {
   // 输入：两个待接受条目「支持星际检索」「本地文件管理」
   const a = i_item(1, { title: '支持星际检索' }), b = i_item(2, { title: '本地文件管理' });
@@ -161,35 +164,40 @@ test('SC-REQ-LIST-05 搜索标题和编号并清除', async function test_SC_REQ
   // 输入：先按带首尾空白的标题词「␣␣星际␣␣」搜索回车（真实搜索域与当前原始输入）
   await i_search(f, '  星际  ');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 1：恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目，命中甲
-  await expect(i_row(f, a.id), "恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目，命中甲：t_row(f, a.id)").toBeVisible();
-  await expect(f.page.locator(i_SEL.reqRows), "恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目，命中甲：f.page.locator(t_SEL.reqRows)").toHaveCount(1);
+  // 预期 1：恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目；命中进面板，列表保持全量两行
+  //（面板缺失时先由 assert 判定红灯，REQ-20261207-002；列表收窄断言在其后）
+  const panelText05 = await i_panelText(f);
+  assert.ok(panelText05.includes('「星际」'), `搜索后结果面板应打开并回显关键词（实得：${panelText05.slice(0, 120)}）`);
+  await expect(i_row(f, a.id), "恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目：t_row(f, a.id)").toBeVisible();
+  await expect(f.page.locator(i_SEL.reqRows), "列表不随搜索收窄（保持全量两行）：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
   const searches = f.requests('GET', '/api/search');
   assert.equal(searches.length, 1, '搜索标题和编号并清除');
   const params = new URLSearchParams(searches[0].query);
   assert.equal(params.get('q'), '星际', '搜索标题和编号并清除');
   assert.equal(params.get('project'), i_PROJECT_ROOT, '搜索标题和编号并清除');
-  await expect(f.page.locator(i_SEL.searchFeedback), "恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目，命中甲：f.page.locator(t_SEL.searchFeedback)").toContainText('「星际」');
   // 输入：分别按标题词「星际」与完整单号搜索回车
   for (const query of ['星际', a.id]) {
     await i_search(f, query);
     await f.page.locator(i_SEL.searchInput).press('Enter');
-    // 预期 2：每次只命中目标条目，搜索反馈可见且回显关键词与模块范围
-    await expect(i_row(f, a.id), "每次只命中目标条目，搜索反馈可见且回显关键词与模块范围：t_row(f, a.id)").toBeVisible();
-    await expect(i_row(f, b.id), "每次只命中目标条目，搜索反馈可见且回显关键词与模块范围：t_row(f, b.id)").toBeHidden();
-    await expect(f.page.locator(i_SEL.searchFeedback), "每次只命中目标条目，搜索反馈可见且回显关键词与模块范围：f.page.locator(t_SEL.searchFeedback)").toBeVisible();
-    await expect(f.page.locator(i_SEL.searchFeedback), "每次只命中目标条目，搜索反馈可见且回显关键词与模块范围：f.page.locator(t_SEL.searchFeedback)").toContainText(`「${query}」`);
-    await expect(f.page.locator(i_SEL.searchFeedback), "每次只命中目标条目，搜索反馈可见且回显关键词与模块范围：f.page.locator(t_SEL.searchFeedback)").toContainText('需求');
+    // 预期 2：每次面板可见且回显关键词与模块范围；命中的甲在面板，未命中的乙不在
+    const hitIds = () => f.page.locator('#searchPanel .hit-row.item').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
+    await expect(f.page.locator(i_SEL.searchPanel), "搜索结果面板可见：f.page.locator(t_SEL.searchPanel)").toBeVisible();
+    await expect(f.page.locator(i_SEL.searchPanel), "面板回显关键词与模块范围：f.page.locator(t_SEL.searchPanel)").toContainText(`「${query}」`);
+    await expect(f.page.locator(i_SEL.searchPanel), "面板回显关键词与模块范围：f.page.locator(t_SEL.searchPanel)").toContainText('需求');
+    await expect.poll(hitIds, { message: "命中只含目标条目甲：() => hitIds()" }).toEqual([a.id]);
+    await expect(f.page.locator(i_SEL.reqRows), "列表不随搜索收窄（保持全量两行）：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
   }
   // 输入：点「清空搜索」
   await f.page.locator(i_SEL.searchClear).click();
-  // 预期 3：清除后恢复 2 行、输入框清空、条目状态不变
-  await expect(f.page.locator(i_SEL.reqRows), "清除后恢复 2 行、输入框清空、条目状态不变：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
-  await expect(f.page.locator(i_SEL.searchInput), "清除后恢复 2 行、输入框清空、条目状态不变：f.page.locator(t_SEL.searchInput)").toHaveValue('');
+  // 预期 3：清除后关面板、输入框清空、列表保持全量、条目状态不变
+  await expect(f.page.locator(i_SEL.searchPanel), "清除后结果面板应关闭：f.page.locator(t_SEL.searchPanel)").toBeHidden();
+  await expect(f.page.locator(i_SEL.searchInput), "清除后输入框清空：f.page.locator(t_SEL.searchInput)").toHaveValue('');
+  await expect(f.page.locator(i_SEL.reqRows), "清除后列表保持全量 2 行：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
   assert.equal(i_readState(f, a.id).status, 'submitted', '搜索标题和编号并清除');
 });
 
-/** 场景：文档正文搜索与点击命中。单号 REQ-20261021-001。 */
+/** 场景：文档正文搜索命中进面板，点击命中打开对应说明。单号 REQ-20261021-001。
+ * REQ-20261207-002（文档命中行移入结果面板）。 */
 test('SC-REQ-LIST-06 文档命中可打开对应说明', async function test_SC_REQ_LIST_06_文档命中可打开对应说明(t) {
   // 输入：一个条目 REQ-20261001-001，标题不含关键词，描述正文含独特词「量子桥接」（描述会写入 README.md 正文）
   const a = i_item(1, { description: '说明包含量子桥接关键字。' });
@@ -197,33 +205,37 @@ test('SC-REQ-LIST-06 文档命中可打开对应说明', async function test_SC_
   // 输入：搜索「量子桥接」回车
   await i_search(f, '量子桥接');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 1：搜索返回文档级命中（反馈区文档命中条目 data-hit-doc=README.md 可见）
+  // 预期 1：搜索返回文档级命中（面板文档命中行 data-hit-doc=README.md 可见）
+  const docRowCount = await i_waitPanelRow(f, i_searchDocHit(a.id));
+  assert.ok(docRowCount > 0, `搜索应返回文档级命中（面板文档命中行 data-hit-doc=README.md，实得 ${docRowCount} 行）`);
   const hit = f.page.locator(i_searchDocHit(a.id)).first();
-  await expect(hit, "搜索返回文档级命中（反馈区文档命中条目 data-hit-doc=README.md 可见）：hit").toBeVisible();
-  // 输入：在文档命中条目上点击
+  // 输入：在文档命中行上点击
   await hit.click();
-  // 预期 2：详情打开该条目并显示含关键词的说明正文
+  // 预期 2：详情打开该条目并显示含关键词的说明正文，面板保持打开
   await expect(f.page.locator(i_SEL.docView), "详情打开该条目并显示含关键词的说明正文：f.page.locator(t_SEL.docView)").toContainText('量子桥接');
+  await expect(f.page.locator(i_SEL.searchPanel), "点击命中后面板保持打开：f.page.locator(t_SEL.searchPanel)").toBeVisible();
 });
 
-/** 场景：无结果搜索与失败重试。单号 REQ-20261021-001。 */
+/** 场景：无结果搜索与失败重试（空态与错误都在结果面板内呈现）。单号 REQ-20261021-001。
+ * REQ-20261207-002（空态/失败/重试从反馈条移入面板）。 */
 test('SC-REQ-LIST-07 搜索空态与失败重试', async function test_SC_REQ_LIST_07_搜索空态与失败重试(t) {
   // 输入：一个待接受条目 REQ-20261001-001，搜索不存在的独特关键词（空态）
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1)] }));
   await i_search(f, '不存在的独特关键词');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 1：空结果有明确反馈
-  await expect(f.page.locator(i_SEL.searchFeedback), "空结果有明确反馈：f.page.locator(t_SEL.searchFeedback)").toContainText(/没有|无.*命中|未找到/);
+  // 预期 1：空结果在面板内有明确反馈（面板缺失时先由 assert 判定红灯）
+  const panelText07 = await i_panelText(f);
+  assert.ok(/没有|无.*命中|未找到/.test(panelText07), `空结果应在面板内有明确反馈（实得：${panelText07.slice(0, 120)}）`);
   // 输入：注入一次性故障（搜索 GET 返回 503）后搜索「需求」
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', status: 503, body: { error: '搜索服务暂不可用' }, once: true });
   await i_search(f, '需求');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 2：失败不伪装成空结果，错误文案可见
-  await expect(f.page.locator(i_SEL.searchFeedback), "失败不伪装成空结果，错误文案可见：f.page.locator(t_SEL.searchFeedback)").toContainText('搜索服务暂不可用');
-  // 输入：点反馈区重试按钮
+  // 预期 2：失败不伪装成空结果，错误文案在面板内可见
+  await expect(f.page.locator(i_SEL.searchPanel), "失败不伪装成空结果，错误文案在面板内可见：f.page.locator(t_SEL.searchPanel)").toContainText('搜索服务暂不可用');
+  // 输入：点面板内重试按钮
   await f.page.locator(i_SEL.searchRetry).click();
   // 预期 3：重试恢复且关键词保留
-  await expect(f.page.locator(i_SEL.searchFeedback), "重试恢复且关键词保留：f.page.locator(t_SEL.searchFeedback)").not.toContainText('搜索服务暂不可用');
+  await expect(f.page.locator(i_SEL.searchPanel), "重试恢复且关键词保留：f.page.locator(t_SEL.searchPanel)").not.toContainText('搜索服务暂不可用');
   await expect(f.page.locator(i_SEL.searchInput), "重试恢复且关键词保留：f.page.locator(t_SEL.searchInput)").toHaveValue('需求');
 });
 
@@ -241,8 +253,10 @@ test('SC-REQ-LIST-08 已完成上限和历史定位', async function test_SC_REQ
   // 输入：搜索最早一条的独特标题
   await i_search(f, '归档需求001');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 2：搜索可命中被截断的历史条目并显示
-  await expect(i_row(f, items[0].id), "搜索可命中被截断的历史条目并显示：t_row(f, items[0].id)").toBeVisible();
+  // 预期 2：搜索可命中列表上限之外的历史条目（REQ-20261207-002：命中在结果面板展示，列表不收窄仍为 100 行）
+  const hitRow08 = await i_waitPanelRow(f, '#searchPanel .hit-row.item[data-hit-id="' + items[0].id + '"]');
+  assert.ok(hitRow08 > 0, `面板应命中列表上限之外的历史条目（实得 ${hitRow08} 行）`);
+  await expect(f.page.locator(i_SEL.reqRows), "列表保持 100 行上限不随搜索变化").toHaveCount(100);
 });
 
 /** 场景：列表行不渲染与档位/单号重复的状态与类型徽章，操作按钮图标化并与单号同排。单号 BUG-20260907-010（来源 card-flag-dedup.test.mjs）。 单号 BUG-20260908-024（来源 planned-chip-dedup.test.mjs）。 单号 BUG-20260908-004（来源 type-chip-removed.test.mjs）。 单号 BUG-20260910-007（来源 bug-row-acts-icon-20260910-007.test.mjs）。 */
@@ -454,9 +468,11 @@ test('SC-REQ-LIST-13 搜索重查失败保留既有结果', async function test_
     const before = f.requests('GET', '/api/search').length;
     await f.page.locator(i_SEL.searchInput).press('Enter'); await expect.poll(() => f.requests('GET', '/api/search').length, { message: "SC-REQ-LIST-13 搜索重查失败保留既有结果：() => f.requests('GET', '/api/search').length" }).toBe(before + 1);
     await expect(f.page.locator(i_SEL.reqRows), "SC-REQ-LIST-13 搜索重查失败保留既有结果：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
-    gate.resolve(); await expect(f.page.locator(i_SEL.searchFeedback), "SC-REQ-LIST-13 搜索重查失败保留既有结果：f.page.locator(t_SEL.searchFeedback)").toContainText('搜索重查离线');
+    gate.resolve();
+    const panelText13 = await i_panelText(f);
+    assert.ok(panelText13.includes('搜索重查离线'), `搜索重查失败应在面板内呈现错误（实得：${panelText13.slice(0, 120)}）`);
     await expect(f.page.locator(i_SEL.reqRows), "SC-REQ-LIST-13 搜索重查失败保留既有结果：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
-    await f.page.locator(i_SEL.searchRetry).click(); await expect(f.page.locator(i_SEL.searchFeedback), "SC-REQ-LIST-13 搜索重查失败保留既有结果：f.page.locator(t_SEL.searchFeedback)").not.toContainText('搜索重查离线');
+    await f.page.locator(i_SEL.searchRetry).click(); await expect(f.page.locator(i_SEL.searchPanel), "SC-REQ-LIST-13 搜索重查失败保留既有结果（错误在面板内呈现，REQ-20261207-002）：f.page.locator(t_SEL.searchPanel)").not.toContainText('搜索重查离线');
     await expect(f.page.locator(i_SEL.searchInput), "SC-REQ-LIST-13 搜索重查失败保留既有结果：f.page.locator(t_SEL.searchInput)").toHaveValue('共享搜索'); await expect(f.page.locator(i_SEL.reqRows), "SC-REQ-LIST-13 搜索重查失败保留既有结果：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
     assert.equal(f.requests('POST', /./).length, 0, '搜索失败与重试不能修改条目');
   } finally { gate.resolve(); }

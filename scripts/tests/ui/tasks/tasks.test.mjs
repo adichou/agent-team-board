@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_openBoard, i_clipboard, i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item } from '../../lib/lite-board.mjs';
-import { i_search } from '../../lib/req-selectors.mjs';
+import { i_search, i_SEL, i_panelText } from '../../lib/req-selectors.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
@@ -564,16 +564,18 @@ test('SC-TASK-18 会话导航等待复制并处理取材失败', async function 
 });
 
 /**
- * 场景：队列搜索保留处理范围，记录搜索保留远端总数及原排序。
+ * 场景：任务搜索命中进右侧结果面板（队列/记录分组带命中数，大小写与空白归一口径不变），
+ * 队列与记录面板保持全量不再就地过滤；任务搜索不请求搜索 API、不写任务。
  * 输入：【文件】四条已计划待处理（三条标题needle）+ 七条 loop 运行记录（最新一条含needle）+
  * 一条在途运行点亮运行态面板（REQ-20261201-012：无批次账本，队列/记录由实时队列与运行账本推导）；
- * 【界面】搜索带空白和大小写的词，查看队列和记录。
- * 预期：队列显示最近两条逆序及过滤1条，记录仅匹配1条但总数仍8（7 条已收尾 + 1 条在途）；
- * 面板搜索不请求搜索API，不写任务。
+ * 【界面】搜索带空白和大小写的词，查看结果面板与队列、记录。
+ * 预期：面板「队列 3」「记录 1」；队列显示最近两条逆序且共 4 条、记录共 8 条（7 条已收尾 + 1 条在途），
+ * 均无「被搜索过滤」字样。
  * 单号：REQ-20261031-004；来源app-rules-completion.mjs#queueAndRecordSearchRetainTotals。
+ * 单号：REQ-20261207-002（命中移入结果面板，队列/记录不再随搜索过滤）。
  */
-test('SC-TASK-19 队列记录搜索保留总数与顺序', async function test_SC_TASK_19_队列记录搜索保留总数与顺序(t) {
-  // 输入：【文件】四条已计划待处理（三条标题needle）；七条已收尾运行记录 + 一条在途运行；【界面】搜索带空白和大小写的词，查看队列和记录。
+test('SC-TASK-19 任务命中进面板且队列记录不过滤', async function test_SC_TASK_19_任务命中进面板且队列记录不过滤(t) {
+  // 输入：【文件】四条已计划待处理（三条标题needle）；七条已收尾运行记录 + 一条在途运行；【界面】搜索带空白和大小写的词，查看结果面板与队列、记录。
   const pending = Array.from({ length: 4 }, (_, n) => i_item(n + 1, { status: 'planned', title: n ? `needle ${n + 1}` : 'other' }));
   const f = await f_openTasks(t, 'develop', i_boardData({ items: [...pending, i_item(107, { id: 'REQ-20261008-107', status: 'done', title: 'needle record' })], seed(fs) {
     fs.mkdirSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/run-live-search`, { recursive: true });
@@ -584,27 +586,40 @@ test('SC-TASK-19 队列记录搜索保留总数与顺序', async function test_S
     }
   } }));
   await i_search(f, '  NeEdLe  '); await f.page.locator('#searchInput').press('Enter');
+  // 预期 1：结果面板打开，「队列 3」「记录 1」分组与命中数正确（大小写不敏感、词已归一；面板缺失时先由 assert 判定红灯）
+  const panelText19 = await i_panelText(f);
+  assert.ok(panelText19.includes('队列 3') && panelText19.includes('记录 1'), `任务搜索后结果面板应打开且队列/记录计数正确（实得：${panelText19.slice(0, 120)}）`);
+  await expect(f.page.locator(i_SEL.searchPanelBody), "队列子组应显示命中数 3：f.page.locator(t_SEL.searchPanelBody)").toContainText('队列 3');
+  await expect(f.page.locator(i_SEL.searchPanelBody), "记录子组应显示命中数 1：f.page.locator(t_SEL.searchPanelBody)").toContainText('记录 1');
+  const f_taskIds = () => f.page.locator('#searchPanel .hit-row.task').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
+  await expect.poll(f_taskIds, { message: "任务组共 4 行（队列 3 + 记录 1）：() => f_taskIds()" }).toHaveLength(4);
+  await expect(f.page.locator('#searchPanel .hit-row.task[data-hit-id="REQ-20261008-107"]'), "记录组应含 needle record 对应条目").toHaveCount(1);
+  // 预期 2：队列面板保持全量 4 条（最近两条逆序展示），不出现「被搜索过滤」
   await f.page.locator('[data-task-pane="queue"][data-task-scope="develop"]').click();
-  await expect(f.page.locator('.task-queue'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.task-queue')").toContainText('1 条被搜索过滤');
-  await expect(f.page.locator('.task-queue'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.task-queue')").toContainText('最近 2 条 / 共 3 条');
-  await expect(f.page.locator('.task-queue-item .cid'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.task-queue-item .cid')").toHaveText([pending[3].id, pending[2].id]);
+  await expect(f.page.locator('.task-queue'), "队列保持全量口径（共 4 条）：f.page.locator('.task-queue')").toContainText('最近 2 条 / 共 4 条');
+  await expect(f.page.locator('.task-queue'), "队列不得出现搜索过滤字样：f.page.locator('.task-queue')").not.toContainText('被搜索过滤');
+  await expect(f.page.locator('.task-queue-item .cid'), "队列最近两条仍按最旧优先逆序展示：f.page.locator('.task-queue-item .cid')").toHaveText([pending[3].id, pending[2].id]);
+  // 预期 3：记录面板保持全量 8 条口径（最近 2 条展示，含 needle record），不出现「被搜索过滤」
   await f.page.locator('[data-task-pane="records"][data-task-scope="develop"]').click();
-  await expect(f.page.locator('.task-records'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.task-records')").toContainText('最近 1 条 / 共 8 条');
-  await expect(f.page.locator('.attempt-table tbody tr'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.attempt-table tbody tr')").toHaveCount(1);
-  await expect(f.page.locator('.attempt-table'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.attempt-table')").toContainText('needle record');
-  assert.equal(f.requests('GET', '/api/search').length, 0, '任务搜索应仅过滤已读数据');
+  await expect(f.page.locator('.task-records'), "记录保持全量口径（共 8 条）：f.page.locator('.task-records')").toContainText('最近 2 条 / 共 8 条');
+  await expect(f.page.locator('.task-records'), "记录不得出现搜索过滤字样：f.page.locator('.task-records')").not.toContainText('被搜索过滤');
+  await expect(f.page.locator('.attempt-table'), "最近两条记录含 needle record：f.page.locator('.attempt-table')").toContainText('needle record');
+  // 预期 4：任务搜索不发搜索 API、不写任务
+  assert.equal(f.requests('GET', '/api/search').length, 0, '任务搜索不发搜索 API');
   assert.equal(f.requests('POST', /./).length, 0, '搜索不能改变任务处理范围');
 });
 
 /**
- * 场景：仅有分析轮时，搜索与清空立即刷新队列和记录。
+ * 场景：仅有分析轮时，任务搜索命中进结果面板（队列/记录分组），队列和记录面板保持全量，
+ * 清空关面板；不发搜索请求或写请求。
  * 输入：【文件】两个已接受候选 + 两条 loop 运行记录（一条已收尾、一条在途点亮运行态，
- * REQ-20261201-012：无批次账本）；【界面】搜索单号并清空。
- * 预期：队列和记录只显示匹配项，清空恢复全部，不发搜索请求或写请求。
+ * REQ-20261201-012：无批次账本）；【界面】搜索单号、搜无命中词并清空。
+ * 预期：面板「队列 1」「记录 1」恰两行且都指向同一候选、空态提示正确；队列和记录自始至终显示全部条目。
  * 单号：BUG-20261102-009。
+ * 单号：REQ-20261207-002（命中移入结果面板，队列/记录不再随搜索过滤）。
  */
-test('仅分析批次的队列和记录随搜索及清空刷新', async function test_仅分析批次的队列和记录随搜索及清空刷新(t) {
-  // 输入：【文件】两个已接受候选与两条执行记录（一条已收尾、一条在途）；【界面】搜索单号并清空。
+test('仅分析批次的任务命中进面板且队列记录不过滤', async function test_仅分析批次的任务命中进面板且队列记录不过滤(t) {
+  // 输入：【文件】两个已接受候选与两条执行记录（一条已收尾、一条在途）；【界面】搜索单号、搜无命中词并清空。
   const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'accepted' })];
   const f = await f_openTasks(t, 'refine', i_boardData({ items, seed(fs) {
     const runOf = (n, phase) => ({ version: 1, runId: `run-search-${n}`, itemId: items[n].id, itemTitle: items[n].title, owner: 'w1', mode: 'subagent', phase, createdAt: `2026-10-08T04:0${n}:00Z` });
@@ -616,26 +631,40 @@ test('仅分析批次的队列和记录随搜索及清空刷新', async function
   const queue = f.page.locator('[data-task-pane="queue"][data-task-scope="refine"]');
   const records = f.page.locator('[data-task-pane="records"][data-task-scope="refine"]');
   await queue.click();
-  await expect(f.page.locator('.task-queue'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-queue')").toContainText(items[0].id);
-  await expect(f.page.locator('.task-queue'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-queue')").toContainText(items[1].id);
+  await expect(f.page.locator('.task-queue'), "装配：队列初始应含两个候选：f.page.locator('.task-queue')").toContainText(items[0].id);
+  await expect(f.page.locator('.task-queue'), "装配：队列初始应含两个候选：f.page.locator('.task-queue')").toContainText(items[1].id);
+  // 输入：搜 items[0].id 回车
   await i_search(f, items[0].id);
   await f.page.locator('#searchInput').press('Enter');
-  await expect(f.page.locator('.task-queue'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-queue')").toContainText(items[0].id);
-  await expect(f.page.locator('.task-queue'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-queue')").not.toContainText(items[1].id);
+  // 预期 1：面板打开，「队列 1」「记录 1」恰两行且都指向 items[0]（队列与记录命中同条目，data-hit-id 相同）；
+  // 队列面板仍显示两个候选（不过滤；面板缺失时先由 assert 判定红灯）
+  const panelTextOnly = await i_panelText(f);
+  assert.ok(panelTextOnly.includes(`「${items[0].id}」`), `任务搜索后结果面板应打开并回显关键词（实得：${panelTextOnly.slice(0, 120)}）`);
+  await expect(f.page.locator(i_SEL.searchPanelBody), "队列子组应显示命中数 1：f.page.locator(t_SEL.searchPanelBody)").toContainText('队列 1');
+  await expect(f.page.locator(i_SEL.searchPanelBody), "记录子组应显示命中数 1：f.page.locator(t_SEL.searchPanelBody)").toContainText('记录 1');
+  const f_taskIds = () => f.page.locator('#searchPanel .hit-row.task').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
+  await expect.poll(f_taskIds, { message: "任务命中应恰两行（队列 1 + 记录 1）：() => f_taskIds()" }).toHaveLength(2);
+  const taskIdsOnly = await f_taskIds();
+  assert.ok(taskIdsOnly.every(id => id === items[0].id), `队列与记录两行命中都应指向 items[0]（实得：${taskIdsOnly.join('、')}）`);
+  await expect(f.page.locator('.task-queue'), "队列面板不过滤（仍含两个候选）：f.page.locator('.task-queue')").toContainText(items[1].id);
   await records.click();
-  await expect(f.page.locator('.attempt-table'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.attempt-table')").toContainText(items[0].id);
-  await expect(f.page.locator('.attempt-table'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.attempt-table')").not.toContainText(items[1].id);
+  await expect(f.page.locator('.attempt-table'), "记录面板不过滤（仍含两条记录）：f.page.locator('.attempt-table')").toContainText(items[1].id);
+  // 输入：搜无命中词
   await i_search(f, '没有匹配的条目');
   await f.page.locator('#searchInput').press('Enter');
-  await expect(f.page.locator('.task-records'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-records')").not.toContainText(items[0].id);
+  // 预期 2：面板空态提示；队列/记录面板保持全量不受影响
+  await expect(f.page.locator(i_SEL.searchPanelBody), "无命中时面板应显示空态：f.page.locator(t_SEL.searchPanelBody)").toContainText(/没有|无.*命中|未找到/);
+  await expect(f.page.locator('.task-records'), "无命中时记录面板保持全量：f.page.locator('.task-records')").toContainText(items[0].id);
   await queue.click();
-  await expect(f.page.locator('.task-queue'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-queue')").not.toContainText(items[0].id);
-  await records.click();
+  await expect(f.page.locator('.task-queue'), "无命中时队列面板保持全量：f.page.locator('.task-queue')").toContainText(items[0].id);
+  // 输入：点「清空搜索」
   await f.page.locator('#searchClear').click();
-  await expect(f.page.locator('.attempt-table'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.attempt-table')").toContainText(items[1].id);
+  // 预期 3：清空后关面板，队列/记录面板保持全量
+  await expect(f.page.locator(i_SEL.searchPanel), "清空后结果面板应关闭：f.page.locator(t_SEL.searchPanel)").toBeHidden();
   await queue.click();
-  await expect(f.page.locator('.task-queue'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-queue')").toContainText(items[1].id);
-  assert.equal(f.requests('GET', '/api/search').length, 0, '任务搜索应在页面过滤');
+  await expect(f.page.locator('.task-queue'), "清空后队列面板保持全量：f.page.locator('.task-queue')").toContainText(items[1].id);
+  // 预期 4：任务搜索不发搜索 API、不写批次
+  assert.equal(f.requests('GET', '/api/search').length, 0, '任务搜索不发搜索 API');
   assert.equal(f.requests('POST', /./).length, 0, '搜索不得修改批次');
 });
 

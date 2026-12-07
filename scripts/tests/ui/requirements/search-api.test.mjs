@@ -1,7 +1,8 @@
-// 全局搜索 /api/search（REQ-20260906-015）浏览器功能用例：真实页面与生产前后端，环境边界
-// 使用 litenvi-node（lite 链）。覆盖面：单号片段跨类型命中（大小写不敏感）、标题关键词跨类型、
-// 文档双命中结构（id/name/line/text）、README 首行 H1 不算内容命中、缺失/空白 q 三桶空、
-// 文件名大小写不敏感与忽略目录、每类 50 条截断与页面截断提示、未初始化项目仅文件桶。
+// 全局搜索 /api/search（REQ-20260906-015；呈现层 REQ-20261207-002 起移入右侧搜索结果面板）浏览器
+// 功能用例：真实页面与生产前后端，环境边界使用 litenvi-node（lite 链）。覆盖面：单号片段跨类型命中
+//（大小写不敏感）、标题关键词跨类型、文档双命中结构（id/name/line/text）、README 首行 H1 不算内容
+// 命中、缺失/空白 q 三桶空、文件名大小写不敏感与忽略目录、每类 50 条截断与面板截断提示、未初始化
+// 项目仅文件桶。REQ-20261207-002：命中行断言从 #searchFeedback 反馈条改到 #searchPanel 结果面板。
 // 文件桶页面展示未接线（files 视图隐藏，REQ-20261031-004 已确认范围）：文件桶后端行为经
 // 直调请求面核验（真实 handler + 内存卷），不宣称页面覆盖。
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ import { expect } from '@playwright/test';
 
 import { i_PROJECT_ROOT, i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
-import { i_search, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_search, i_SEL, i_panelText, i_waitPanelRow } from '../../lib/req-selectors.mjs';
 
 const f_RAW_PROJECT = '/mock/search-raw';
 const f_ZEBRA = 'ZEBRA-CROSSING';
@@ -20,7 +21,7 @@ function f_searchSeed(items) {
   return i_boardData({ items });
 }
 
-const f_hitIds = (f) => f.page.locator('#searchFeedback .hit-row.item').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
+const f_hitIds = (f) => f.page.locator('#searchPanel .hit-row.item').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
 
 const f_searchReq = (f, q, proj = i_PROJECT_ROOT) =>
   f.environment.http.request('GET', `/api/search?q=${encodeURIComponent(q)}&project=${encodeURIComponent(proj)}`);
@@ -39,7 +40,9 @@ test('SC-SEARCH-01 单号片段跨类型命中大小写不敏感', async functio
   for (const q of ['req-', 'REQ-']) {
     await i_search(f, q);
     await f.page.locator(i_SEL.searchInput).press('Enter');
-    // 预期 1：REQ 片段命中需求，两个 Bug 单号不出现
+    // 预期 1：REQ 片段命中需求，两个 Bug 单号不出现（面板缺失时先由 assert 判定红灯，REQ-20261207-002）
+    const itemRows = await i_waitPanelRow(f, '#searchPanel .hit-row.item');
+    assert.ok(itemRows > 0, `面板应出现条目命中行（实得 ${itemRows} 行）`);
     await expect.poll(() => f_hitIds(f), { message: "REQ 片段命中需求，两个 Bug 单号不出现：() => f_hitIds(f)" }).toEqual(['REQ-20261001-001']);
   }
   // 输入：bug- 片段搜索
@@ -47,8 +50,8 @@ test('SC-SEARCH-01 单号片段跨类型命中大小写不敏感', async functio
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 2：bug- 命中归属 Bug 与独立 Bug（大小写不敏感）
   await expect.poll(() => f_hitIds(f), { message: "bug- 命中归属 Bug 与独立 Bug（大小写不敏感）：() => f_hitIds(f)" }).toEqual(['BUG-20261001-002', 'BUG-20261001-003']);
-  // 预期 3：条目命中行含 type/title/status（页面行 title 属性带单号与标题）
-  const titles = await f.page.locator('#searchFeedback .hit-row.item').evaluateAll(nodes => nodes.map(n => n.getAttribute('title')));
+  // 预期 3：条目命中行含 type/title/status（面板行 title 属性带单号与标题）
+  const titles = await f.page.locator('#searchPanel .hit-row.item').evaluateAll(nodes => nodes.map(n => n.getAttribute('title')));
   for (const t of titles) assert.ok(/BUG-20261001-\d{3}/.test(t), `命中行应带单号与标题：${t}`);
 });
 
@@ -64,6 +67,8 @@ test('SC-SEARCH-02 标题关键词跨类型精确命中', async function test_SC
   ]));
   await i_search(f, '验证码');
   await f.page.locator(i_SEL.searchInput).press('Enter');
+  const itemRows02 = await i_waitPanelRow(f, '#searchPanel .hit-row.item');
+  assert.ok(itemRows02 > 0, `面板应出现条目命中行（实得 ${itemRows02} 行）`);
   await expect.poll(() => f_hitIds(f), { message: "SC-SEARCH-02 标题关键词跨类型精确命中：() => f_hitIds(f)" }).toEqual(['REQ-20261001-001', 'BUG-20261001-002']);
 });
 
@@ -82,15 +87,17 @@ test('SC-SEARCH-03 文档双命中结构与行号正文', async function test_SC
   ]));
   await i_search(f, f_ZEBRA);
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 1：两份文档命中该条目，文档名恰为 README.md 与 design.md
-  await expect.poll(() => f.page.locator('#searchFeedback .hit-row.doc').count(), { timeout: 5_000 , message: "两份文档命中该条目，文档名恰为 README.md 与 design.md：() => f.page.locator('#searchFeedback .hit-row.doc').count()"}).toBe(2);
-  const docs = await f.page.locator('#searchFeedback .hit-row.doc').evaluateAll(nodes => nodes.map(n => ({ id: n.dataset.hitId, doc: n.dataset.hitDoc, title: n.getAttribute('title') })));
+  // 预期 1：两份文档命中该条目，文档名恰为 README.md 与 design.md（面板缺失时先由 assert 判定红灯）
+  const docRows03 = await i_waitPanelRow(f, '#searchPanel .hit-row.doc');
+  assert.ok(docRows03 > 0, `面板应出现文档命中行（实得 ${docRows03} 行）`);
+  await expect.poll(() => f.page.locator('#searchPanel .hit-row.doc').count(), { timeout: 5_000 , message: "两份文档命中该条目，文档名恰为 README.md 与 design.md：() => f.page.locator('#searchPanel .hit-row.doc').count()"}).toBe(2);
+  const docs = await f.page.locator('#searchPanel .hit-row.doc').evaluateAll(nodes => nodes.map(n => ({ id: n.dataset.hitId, doc: n.dataset.hitDoc, title: n.getAttribute('title') })));
   assert.deepEqual(docs.map(d => `${d.id}/${d.doc}`).sort(), ['REQ-20261001-001/README.md', 'REQ-20261001-001/design.md'], `应双文档命中：${JSON.stringify(docs)}`);
   // 预期 2：行号与关键词正文可见（title 形如「单号 / 文档名:行号」且行号为 1 起整数）
   for (const d of docs) {
     const line = Number(d.title.split(':').pop());
     assert.ok(Number.isInteger(line) && line >= 1, `命中行号应为 1 起整数：${d.title}`);
-    await expect(f.page.locator('#searchFeedback .hit-row.doc').filter({ hasText: d.doc.split('/')[1] || d.doc }), "行号与关键词正文可见（title 形如「单号 / 文档名:行号」且行号为 1 起整数）：f.page.locator('#searchFeedback .hit-row.doc').filter({ hasText: d.doc.split('/')[1] || d.doc })").toContainText(f_ZEBRA);
+    await expect(f.page.locator('#searchPanel .hit-row.doc').filter({ hasText: d.doc.split('/')[1] || d.doc }), "行号与关键词正文可见（title 形如「单号 / 文档名:行号」且行号为 1 起整数）：f.page.locator('#searchPanel .hit-row.doc').filter({ hasText: d.doc.split('/')[1] || d.doc })").toContainText(f_ZEBRA);
   }
   // 直调独立事实源：响应 docs 结构逐条含 id/name/line/text
   const j = await f_searchReq(f, f_ZEBRA);
@@ -114,10 +121,12 @@ test('SC-SEARCH-04 H1 不算内容命中', async function test_SC_SEARCH_04_H1_�
   ]));
   await i_search(f, 'BUG-20261001-001');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 1：条目桶命中该 Bug
+  // 预期 1：条目桶命中该 Bug（面板缺失时先由 assert 判定红灯）
+  const itemRows04 = await i_waitPanelRow(f, '#searchPanel .hit-row.item');
+  assert.ok(itemRows04 > 0, `面板应出现条目命中行（实得 ${itemRows04} 行）`);
   await expect.poll(() => f_hitIds(f), { message: "条目桶命中该 Bug：() => f_hitIds(f)" }).toEqual(['BUG-20261001-001']);
   // 预期 2：文档桶零命中（H1 是标题冗余）
-  assert.equal(await f.page.locator('#searchFeedback .hit-row.doc').count(), 0, '搜单号不得把 README 顶行顶成内容命中');
+  assert.equal(await f.page.locator('#searchPanel .hit-row.doc').count(), 0, '搜单号不得把 README 顶行顶成内容命中');
 });
 
 /** 场景：缺失 / 空白 q 一律 200 且三桶为空（API 边界合同，页面无法产生缺失 q 故经直调）。
@@ -168,10 +177,10 @@ test('SC-SEARCH-06 文件名大小写命中与忽略目录', async function test
   assert.ok(!joined.includes('.hidden'), '不得搜到隐藏目录内文件');
 });
 
-/** 场景：每类结果上限 50 条并带 truncated 标记；页面反馈条同步出现截断提示。
+/** 场景：每类结果上限 50 条并带 truncated 标记；搜索结果面板同步出现截断提示。
  * 输入：【文件】61 个 zzmatch 匹配文件；【请求】直调 q=zzmatch；【界面】同词回车搜索。
- * 预期：直调 files 恰 50 条且 truncated 含 files；页面反馈条出现「仅显示部分结果」提示。
- * 单号：REQ-20260906-015（来源 search-api.test.mjs S8）。 */
+ * 预期：直调 files 恰 50 条且 truncated 含 files；结果面板出现「仅显示部分结果」提示。
+ * 单号：REQ-20260906-015（来源 search-api.test.mjs S8）。 REQ-20261207-002（截断提示移入面板）。 */
 test('SC-SEARCH-07 每类五十条截断与页面提示', async function test_SC_SEARCH_07_每类五十条截断与页面提示(t) {
   const f = await i_openReqBoard(t, i_boardData({ items: [], seed(fs) {
     for (let i = 0; i < 61; i++) fs.writeFileSync(`${i_PROJECT_ROOT}/many/zzmatch-${String(i).padStart(2, '0')}.txt`, 'x');
@@ -183,8 +192,9 @@ test('SC-SEARCH-07 每类五十条截断与页面提示', async function test_SC
   // 输入：页面同词搜索
   await i_search(f, 'zzmatch');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 2：反馈条出现截断提示（文件桶页面展示未接线，提示为该口径的页面可见面）
-  await expect(f.page.locator(i_SEL.searchFeedback), "反馈条出现截断提示（文件桶页面展示未接线，提示为该口径的页面可见面）：f.page.locator(t_SEL.searchFeedback)").toContainText('仅显示部分结果');
+  // 预期 2：面板出现截断提示（文件桶页面展示未接线，提示为该口径的页面可见面；面板缺失时先由 assert 判定红灯）
+  const panelText07 = await i_panelText(f);
+  assert.ok(panelText07.includes('仅显示部分结果'), `面板应出现截断提示（实得：${panelText07.slice(0, 120)}）`);
 });
 
 /** 场景：未初始化看板的项目仍可搜项目文件，items/docs 为空（直调第二项目根）。

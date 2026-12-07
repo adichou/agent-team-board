@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { i_BOARD_ROOT, i_REGISTRY_FILE, i_openReqBoard, i_readState } from '../../lib/lite-board.mjs';
-import { i_openBatchMenu, i_row, i_lane, i_search, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_openBatchMenu, i_row, i_lane, i_search, i_SEL, i_panelText } from '../../lib/req-selectors.mjs';
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
@@ -45,32 +45,41 @@ test('SC-REQ-BATCH-01 全选全不选和选择不打开详情', async function t
   assert.ok(items.every(it => i_readState(f, it.id).status === 'submitted'), '三条目状态均未变化（仍待接受）');
 });
 
-/** 场景：全选只作用于搜索匹配的可见行，批量接受仅命中搜索范围内的条目。单号 REQ-20261021-001。 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 单号 REQ-20261031-004（来源 app-controls-completion.mjs#selectedVisibleItemsRespectBothSearchAndLane）。 单号 BUG-20261206-001（入口改经批量操作二级菜单）。 */
-test('SC-REQ-BATCH-02 搜索范围内批量接受', async function test_SC_REQ_BATCH_02_搜索范围内批量接受(t) {
+/** 场景：搜索不再收窄列表与勾选池——命中进结果面板；全选仍只作用于当前档全部条目，批量操作不越档。
+ * 单号 REQ-20261021-001。 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。
+ * 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。
+ * 单号 REQ-20261031-004（来源 app-controls-completion.mjs#selectedVisibleItemsRespectBothSearchAndLane；
+ * REQ-20261207-002 起搜索收窄取消，勾选池只随档位）。
+ * 单号 BUG-20261206-001（入口改经批量操作二级菜单）。
+ * REQ-20261207-002（q3 已确认：列表就地过滤移除，搜索收窄勾选池的行为随之取消）。 */
+test('SC-REQ-BATCH-02 搜索不收窄列表与勾选池', async function test_SC_REQ_BATCH_02_搜索不收窄列表与勾选池(t) {
   // 输入：三个待接受条目「待处理甲」「待处理乙」「其他丙」，另有已计划条目「待处理丁」——
-  // 搜索词同样命中丁，但丁不在当前档（可见列表取搜索命中与当前档的交集）
+  // 搜索词同样命中丁，但丁不在当前档（列表按档位显示，与搜索词无关）
   const items = [i_item(1, { title: '待处理甲' }), i_item(2, { title: '待处理乙' }), i_item(3, { title: '其他丙' })];
   const planned = i_item(4, { status: 'planned', title: '待处理丁' });
   const f = await i_openReqBoard(t, i_boardData({ items: [...items, planned] }));
   // 输入：① 搜索「待处理」回车
   await i_search(f, '待处理');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 1：列表只剩当前档命中的 2 行（已计划档的丁不可见）
-  await expect(f.page.locator(i_SEL.reqRows), "列表只剩当前档命中的 2 行（已计划档的丁不可见）：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
-  await expect(i_row(f, planned.id), "列表只剩当前档命中的 2 行（已计划档的丁不可见）：t_row(f, planned.id)").toHaveCount(0);
-  // 输入：② 展开批量操作菜单，点「全选」（只选可见匹配，菜单执行后收起）
+  // 预期 1：命中进结果面板（跨档 3 条：甲乙丁），列表按当前档保持全量 3 行（丙也在，丁不在；面板缺失时先由 assert 判定红灯）
+  const panelText02 = await i_panelText(f);
+  assert.ok(panelText02.includes('「待处理」'), `搜索命中应进结果面板（实得：${panelText02.slice(0, 120)}）`);
+  const hitIds = () => f.page.locator('#searchPanel .hit-row.item').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
+  await expect.poll(hitIds, { message: "面板跨档命中甲乙丁：() => hitIds()" }).toEqual([items[0].id, items[1].id, planned.id]);
+  await expect(f.page.locator(i_SEL.reqRows), "列表按档位保持全量 3 行（不随搜索收窄）：f.page.locator(t_SEL.reqRows)").toHaveCount(3);
+  // 输入：② 展开批量操作菜单，点「全选」（全选作用当前档全部条目，菜单执行后收起）
   await i_openBatchMenu(f);
   await f.page.locator(i_SEL.selectAllButton).click();
-  // 预期 2：全选只选可见匹配的 2 条（已选 2 项，不含其他档命中项）
+  // 预期 2：全选不受搜索影响——选当前档全部 3 条（已选 3 项，不含其他档的丁）
   await i_openBatchMenu(f);
-  await expect(f.page.locator(i_SEL.batchSelCount), "全选只选可见匹配的 2 条（已选 2 项，不含其他档命中项）：f.page.locator(t_SEL.batchSelCount)").toHaveText('已选 2 项');
+  await expect(f.page.locator(i_SEL.batchSelCount), "全选选当前档全部 3 条（不含其他档的丁）：f.page.locator(t_SEL.batchSelCount)").toHaveText('已选 3 项');
   // 输入：③ 点「接受所选」（流转期间菜单保持展开，完成后收起）
   await f.page.locator(i_SEL.acceptSelectedButton).click();
-  // 预期 3：批量接受后甲乙 accepted、丙仍 submitted
-  await expect(f.page.locator(i_SEL.batchResult), "批量接受后甲乙 accepted、丙仍 submitted：f.page.locator(t_SEL.batchResult)").toContainText('成功 2 条');
-  assert.equal(i_readState(f, items[0].id).status, 'accepted', '搜索范围内批量接受');
-  assert.equal(i_readState(f, items[1].id).status, 'accepted', '搜索范围内批量接受');
-  assert.equal(i_readState(f, items[2].id).status, 'submitted', '搜索范围内批量接受');
+  // 预期 3：批量接受后甲乙丙均 accepted
+  await expect(f.page.locator(i_SEL.batchResult), "批量接受后甲乙丙均 accepted：f.page.locator(t_SEL.batchResult)").toContainText('成功 3 条');
+  assert.equal(i_readState(f, items[0].id).status, 'accepted', '搜索不收窄列表与勾选池');
+  assert.equal(i_readState(f, items[1].id).status, 'accepted', '搜索不收窄列表与勾选池');
+  assert.equal(i_readState(f, items[2].id).status, 'accepted', '搜索不收窄列表与勾选池');
   // 预期 4：批量操作不越档——已计划档的丁保持 planned
   assert.equal(i_readState(f, planned.id).status, 'planned', '批量操作不越档——已计划档的丁保持 planned');
 });
