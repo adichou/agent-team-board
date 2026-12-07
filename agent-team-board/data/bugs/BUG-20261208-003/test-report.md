@@ -34,8 +34,16 @@ ok 4 - 已包含合并后发布包含性核验认可证据
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T19:52:56.186Z · /Users/adichou/Documents/src/agent-team-board · 8b012542a4bbf18d3b379192726ae2e934d9a507 · `node --test --test-name-pattern ^(?:内容已在 main 的提交按已包含合并且后续提交继续重放|内容已在main的提交已包含而互不兼容提交照常报冲突|已包含条目展示合并依据且重试不重复处理|已包含合并后发布包含性核验认可证据)$ scripts/tests/ui/build/build-merge-included-bug-20261208-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 内容已在 main 的提交按已包含合并且后续提交继续重放
+ok 2 - 内容已在main的提交已包含而互不兼容提交照常报冲突
+ok 3 - 已包含条目展示合并依据且重试不重复处理
+ok 4 - 已包含合并后发布包含性核验认可证据
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261208-003/1796673090494-bcf47f97`。
