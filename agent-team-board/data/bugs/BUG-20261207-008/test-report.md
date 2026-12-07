@@ -33,8 +33,15 @@ ok 3 - testReviewFailureReasonStaysBesideButtonAndRetry
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T18:02:04.316Z · /Users/adichou/Documents/src/agent-team-board · f44ecdef0abfded57bde7881914b5abf8f8d2308 · `node --test --test-name-pattern ^(?:testReviewApproveBusyStateWhileRequestInFlight|testOtherColumnNotBlockedWhileOneReviewInFlight|testReviewFailureReasonStaysBesideButtonAndRetry)$ scripts/tests/ui/build/build-review-approve-busy-bug-20261207-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - testReviewApproveBusyStateWhileRequestInFlight
+ok 2 - testOtherColumnNotBlockedWhileOneReviewInFlight
+ok 3 - testReviewFailureReasonStaysBesideButtonAndRetry
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261207-008/1796666435452-36f79830`。
