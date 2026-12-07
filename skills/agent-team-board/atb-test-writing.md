@@ -2,7 +2,7 @@
 
 面向在本仓库编写 `scripts/tests/` 测试用例的 Agent 与人。核心思想：**完整生产代码 + 假环境边界**——不截断源码、不替换业务函数、不 monkey-patch 宿主进程；页面用例跑真实页面与生产前后端（真实 loopback socket + 共享真实浏览器），假世界只落在门面边界。
 
-> 本文是 ATB 自身开发的专属测试规范（唯一真源，随插件与 npm 包分发）；入口见主技能 [SKILL.md](./SKILL.md) 的「TDD 开发流程」节。使用 ATB 管理其他项目的测试规范见 [litenvi-refine](../litenvi-refine/SKILL.md) 与 [litenvi-dev](../litenvi-dev/SKILL.md)，不要混用。
+> 本文是 ATB 自身开发的专属测试规范（唯一真源，随插件与 npm 包分发）；入口见主技能 [SKILL.md](./SKILL.md) 的「TDD 开发流程」节。测试注释四要素的通用写法已抽为通用参考 [测试用例注释通用规范](../litenvi-refine/references/test-comments.md)，ATB 管理的其他仓库用那份；ATB 本体仍按本文执行，单号必填、不随通用文档「无归属可省略」放宽。使用 ATB 管理其他项目的测试规范见 [litenvi-refine](../litenvi-refine/SKILL.md) 与 [litenvi-dev](../litenvi-dev/SKILL.md)，不要混用。
 
 所有新建、修改和自动生成的文档都要通俗易懂，不只限于用例和报告。按 [通俗文档指引](../litenvi-refine/references/plain-language.md) 先说明要验证什么、怎样操作、结果及影响，再附必要的定位信息和证据；保留真实命令、原始数据与规定格式，不能只堆术语、编号或日志。
 
@@ -101,7 +101,7 @@
 
 ## 断言规范
 
-- 用例是 node:test 的 `test()`，必须显式提供非空用例名，并使用文件内可唯一定位的内联具名函数回调（如 `async function testAcceptRequirement(t)`），供 code-ref 展示与运行；不得使用匿名箭头、匿名 function 或传入函数引用代替。此要求由 `no-invalid-test-definition` 强制，套件和清理 hook 不受回调命名限制。用例上方紧邻的**方法级多行注释**标注四要素——`场景：`（做什么、从哪个入口）、`输入：`、`预期：`、`单号：`（归属条目编号）；用例体内以 `// 输入：` 标记输入、断言前 `// 预期 N：` 逐条注释（对齐 `tasks/dispatch.test.mjs`、`tasks/refine-agent.test.mjs` 现有口径）。
+- 用例是 node:test 的 `test()`，必须显式提供非空用例名，并使用文件内可唯一定位的内联具名函数回调（如 `async function testAcceptRequirement(t)`），供 code-ref 展示与运行；不得使用匿名箭头、匿名 function 或传入函数引用代替。此要求由 `no-invalid-test-definition` 强制，套件和清理 hook 不受回调命名限制。用例上方紧邻的**方法级多行注释**标注四要素——`场景：`（做什么、从哪个入口）、`输入：`、`预期：`、`单号：`（归属条目编号）；用例体内以 `// 输入：` 标记输入、断言前 `// 预期 N：` 逐条注释（对齐 `tasks/dispatch.test.mjs`、`tasks/refine-agent.test.mjs` 现有口径）。四要素的通用格式与双语言示例见 [测试用例注释通用规范](../litenvi-refine/references/test-comments.md)；本文不随通用文档放宽——ATB 本体 `scripts/tests/` 的用例单号必填。
 - `输入：`按**【文件】【Git】【界面】写实值**——种子文件路径与内容、Git 仓库及状态、界面操作序列（含具体输入值与故障注入时机）；无 Git 输入则省略该段。**禁写「方法：」调用链**：实现改名即失同步。
 - 每条 `assert`／`expect` 都必须带中文诊断消息，说明所验证的对象与预期，不能只写「应成功」等泛化描述；断言按关注点用空行分组（如「保存反馈 / 请求观测 / 落盘持久化 / 刷新一致性」），失败时按组定位。
 - **断言直接写在用例中**：`assert`／`expect` 及其实际值、预期值、比较方式和中文诊断消息放在当前用例对应的预期分组内；不得提取到同文件局部 helper、跨文件共享 helper 或通用断言包装器中统一处理。
