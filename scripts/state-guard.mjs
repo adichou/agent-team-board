@@ -596,6 +596,12 @@ function f_splitShellSegments(command) {
       current += char;
       continue;
     }
+    // BUG-20261207-002：>&数字 是文件描述符复制（2>&1 / 1>&2），同样不是分隔符——
+    // 按 & 切段会把命令拆出「悬空 2>」段，被当成写文件重定向后按主仓保守拦截。
+    if (char === '&' && /\d/.test(command[i + 1] || '') && current.endsWith('>')) {
+      current += char;
+      continue;
+    }
     if (char === '\n' || char === ';' || char === '&' || char === '|') {
       if (current.trim()) segments.push(current);
       current = '';
@@ -748,21 +754,32 @@ function f_hasSedRewriteIntent(tokens) {
 function f_hasNonDiscardingRedirection(tokens) {
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i] !== '>' && tokens[i] !== '>>') continue;
-    if (tokens[i + 1] !== '/dev/null') return true;
+    const target = tokens[i + 1];
+    if (target === '/dev/null') continue; // 丢弃输出，不落盘
+    // BUG-20261207-002：重定向到文件描述符（2>&1 / 1>&2 / >&2，操作数是 &数字 不是文件路径）
+    // 只复制流不写任何文件，不计为写文件意图；`2> <文件路径>` 仍是真实写文件，照旧拦。
+    if (/^&\d+$/.test(target || '')) continue;
+    return true;
   }
   return false;
 }
 
 // BUG-20260907-007：脚本解释器内联代码（node -e/--eval/-p、ruby/perl/osascript -e、
-// python -c、php -r 等）可在命令文本里不出现任何写动词的情况下改写文件，与既有
-// python -c 判例同口径计为改写意图。选项扫描到首个非选项操作数（脚本路径）即止：
-// `node atb.mjs …` 之类「解释器 + 脚本文件」的正常调用不参与判定。
+// python -c、php -r 等）可在命令文本里不出现任何写动词的情况下改写文件。选项扫描到首个
+// 非选项操作数（脚本路径）即止：`node atb.mjs …` 之类「解释器 + 脚本文件」的正常调用不参与判定。
+// BUG-20261207-002：内联执行是否构成「写文件」还要看代码文本——纯读取（readFileSync、
+// 哈希计算、console.log 等）不落盘，不再计为改写意图；出现写文件/进程执行类调用则写目标
+// 无法静态确定，保持保守拦截（宁可多拦，不可漏拦）。
 const INTERPRETER_EVAL_SHORTS = {
   node: 'ep', nodejs: 'ep', deno: 'e', bun: 'e',
   ruby: 'e', perl: 'e', php: 'r', python: 'c', python3: 'c', osascript: 'e',
 };
 
-function f_hasInterpreterEvalIntent(tokens) {
+// 扫描解释器内联执行：返回 { hit, code }——hit 为是否识别到内联执行意图（与旧判定同口径），
+// code 为拼出的内联代码文本（flag 的附带值与首个非选项操作数；提不出时为 null）。
+function f_scanInterpreterEval(tokens) {
+  const parts = [];
+  let hit = false;
   for (let i = 0; i < tokens.length; i++) {
     const shorts = INTERPRETER_EVAL_SHORTS[f_commandName(tokens[i])];
     if (!shorts) continue;
@@ -771,17 +788,55 @@ function f_hasInterpreterEvalIntent(tokens) {
       const token = tokens[j];
       if (token === '--') break;
       if (token.startsWith('--')) {
-        if (/^--(eval|print|run)(=|$)/.test(token)) return true;
+        const withValue = token.match(/^--(eval|print|run)=(.*)$/);
+        if (withValue) {
+          hit = true;
+          parts.push(withValue[2]);
+        } else if (/^--(eval|print|run)$/.test(token) && tokens[j + 1] && !tokens[j + 1].startsWith('-')) {
+          hit = true;
+          parts.push(tokens[++j]);
+        }
         continue;
       }
       if (token.length > 1 && token.startsWith('-')) {
-        if (shortFlag.test(token)) return true;
+        if (shortFlag.test(token)) {
+          hit = true;
+          const attached = token.match(new RegExp(`^-[^-]*[${shorts}](.*)$`));
+          if (attached && attached[1]) parts.push(attached[1]);
+          else if (tokens[j + 1] && !tokens[j + 1].startsWith('-')) parts.push(tokens[++j]);
+        }
         continue;
       }
-      break; // 首个非选项 token：脚本操作数，解释器选项区结束
+      if (!hit) break; // 首个非选项 token：脚本操作数，解释器选项区结束
+      parts.push(token); // 已识别内联执行时，其后首个非选项 token 即内联代码本体
     }
   }
-  return false;
+  return { hit, code: parts.length ? parts.join('\n') : null };
+}
+
+function f_hasInterpreterEvalIntent(tokens) {
+  return f_scanInterpreterEval(tokens).hit;
+}
+
+// 内联代码的「落盘效果」特征（BUG-20261207-002）：fs 写/删/改/建类调用与进程执行调用
+// （进程可携带任意写命令，一并保守拦）。按「词边界 + 调用括号」匹配，字符串里的形近词
+// （如 grep "writeFileSync"）不带调用括号，不误伤只读检索；stdout/stderr 的 write 是
+// 终端输出不是落盘，排除；正则的 .exec( 方法调用与进程 exec 区分（execSync 等无歧义不排）。
+const EVAL_WRITE_CALL_RE = new RegExp([
+  String.raw`\b(?:writeFileSync|writeFile|appendFileSync|appendFile|rmSync|rm|rmdirSync|rmdir|unlinkSync|unlink|remove|rmtree|renameSync|rename|copyFileSync|copyFile|cpSync|cp|mkdirSync|mkdir|mkdtempSync|mkdtemp|truncateSync|truncate|ftruncateSync|chmodSync|chmod|chownSync|chown|utimesSync|utimes|symlinkSync|symlink|linkSync|link|writeSync|createWriteStream)\s*\(`,
+  String.raw`(?<!\.)\bexec\s*\(|\b(?:execSync|execFile|execFileSync|spawn|spawnSync|fork|system|popen)\s*\(`,
+  String.raw`(?<!stdout\.)(?<!stderr\.)\bwrite\s*\(`,
+  String.raw`\b(?:child_process|subprocess)\b`,
+].join('|'));
+
+// BUG-20261207-002：内联执行是否构成「写文件」改写意图——识别到内联执行后看代码文本：
+// 含写文件/进程执行类调用 → 保守拦（写目标无法静态确定）；纯读取 → 不算写意图（EXPECT-02）；
+// 识别到意图但提不出代码文本的残缺形态 → 保守拦。
+function f_hasEvalWriteIntent(tokens) {
+  const scan = f_scanInterpreterEval(tokens);
+  if (!scan.hit) return false;
+  if (scan.code === null) return true;
+  return EVAL_WRITE_CALL_RE.test(scan.code);
 }
 
 // BUG-20260907-007：find 的写动作谓词——-delete 删除、-fprint/-fprint0/-fprintf/-fls
@@ -798,7 +853,7 @@ function f_hasRewriteIntent(segment) {
   const tokens = f_shellTokens(segment);
   if (f_hasNonDiscardingRedirection(tokens) || f_hasSedRewriteIntent(tokens)) return true;
   if (tokens.some((token) => ['tee', 'cp', 'mv', 'rm', 'chmod'].includes(f_commandName(token)))) return true;
-  if (f_hasInterpreterEvalIntent(tokens)) return true; // 含既有 python -c 判例（扩展自本 Bug）
+  if (f_hasEvalWriteIntent(tokens)) return true; // BUG-20261207-002：只读内联不计写意图，含写调用仍保守拦（含既有 python -c 判例）
   if (f_hasFindWriteAction(tokens)) return true;
 
   const perlIndex = tokens.findIndex((token) => f_commandName(token) === 'perl');
