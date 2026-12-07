@@ -36,8 +36,18 @@ ok 6 - SC-06 只读内联脚本带源码路径放行
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T11:52:08.183Z · /Users/adichou/Documents/src/agent-team-board · 545260fae36ff9f0097ba74e12384e30b8dc82f1 · `node --test --test-name-pattern ^(?:SC-01 带 2>&1 的只读测试命令在主仓会话下放行|SC-02 cd 进工作区后带 2>&1 的只读测试命令放行|SC-03 npm --prefix 工作区跑测试带 2>&1 放行|SC-04 绝对路径列运行目录带 2>&1 放行|SC-05 2>&1 与 1>&2 并存的只读测试命令放行|SC-06 只读内联脚本带源码路径放行)$ scripts/tests/bin/agent/worktree-main-guard-readonly-bug-20261207-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 带 2>&1 的只读测试命令在主仓会话下放行
+ok 2 - SC-02 cd 进工作区后带 2>&1 的只读测试命令放行
+ok 3 - SC-03 npm --prefix 工作区跑测试带 2>&1 放行
+ok 4 - SC-04 绝对路径列运行目录带 2>&1 放行
+ok 5 - SC-05 2>&1 与 1>&2 并存的只读测试命令放行
+ok 6 - SC-06 只读内联脚本带源码路径放行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261207-002/1796644245362-d841e4b4`。
