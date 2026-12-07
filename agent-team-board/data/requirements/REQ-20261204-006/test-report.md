@@ -1,15 +1,15 @@
 # 测试报告 — REQ-20261204-006 需求抽屉栏按钮布局优化
 
-- 时间：2026-12-05T23:08:29.941Z
-- 执行者：sess_af4cdb2b-13b7-4f2c-848e-4e905b08e40f
-- 测试框架：Node.js 内置 test runner + Playwright(lite 装配真实浏览器) + ESLint
+- 时间：2026-12-07T12:39:31.675Z
+- 执行者：dev-loop-1207g
+- 测试框架：node
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-006
-- 上报时工作区 HEAD：9acaf081c42aa043bcf050709b3d1fac2fc8c044
+- 上报时工作区 HEAD：ebdb70429ce6c441b4b95f133941d2818cbaebea
 
-纯前端布局迁移：index.html 把 #selGroup/#selectOperable/#selectNone/#laneQuickEntry 四节点原样迁入 #filterBar（#filterChips 之后、#reqSortToggle 之前，DOM 顺序即纵排顺序），删除 #captionActions 空壳；style.css 新增栏内纵排样式（按钮 44px 与排序同轴、文字按钮沿用档位 chips 竖排形态与 primary/warn 语义配色、计数竖排弱化），清理退役的 .caption-actions 与 margin-left:auto 规则；app.js 显隐启停逻辑不动（按 id 查找迁容器不失效，迁入按钮是静态子元素不随刷新重建）。验证：本单 5 条红灯用例全部转绿，关联 requirements-batch 10 例与 requirements-tasks 7 例全绿无回归，npm run lint（eslint . --max-warnings 0）退出码 0；真实渲染实测 computed style 与几何确认 DOM 顺序、同轴与配色符合设计。
+复验收口轮：复跑本单登记用例 SC-06～SC-12 共 7 例全部通过（0 失败），eslint --max-warnings 0 检查 0 错误 0 警告；未改业务源码与测试文件，design.md 已补 2026-12-07 收口记录，现行界面满足 SPEC-01～SPEC-05 验收口径。
 
 ## 明细
 
@@ -21,31 +21,24 @@
 
 ## 合回前验证
 
-- 2026-12-05T23:08:37.620Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-006 · 9acaf081c42aa043bcf050709b3d1fac2fc8c044 · `npm run lint` · 通过（退出码 0）
-- 2026-12-05T23:09:45.627Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-006 · 9acaf081c42aa043bcf050709b3d1fac2fc8c044 · `node --test --test-name-pattern ^(?:SC-01 三组操作按钮迁入左下角筛选栏并按序纵排|SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方|SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变|SC-04 批量动作按钮出现在全选上方并按档正确|SC-05 纵排控件同轴对齐且筛选栏无横向溢出)$ scripts/tests/ui/requirements/rail-actions-req-20261204-006.test.mjs` · 通过（退出码 0）
+- 2026-12-07T12:42:37.437Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-006 · 09f573eb6ff6893266bec924fa130aafa47c46de · `npm run lint` · 通过（退出码 0）
+- 2026-12-07T12:45:28.708Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261204-006 · 09f573eb6ff6893266bec924fa130aafa47c46de · `node --test --test-name-pattern ^(?:SC-06 列表头不留双入口且筛选栏控件 DOM 顺序即纵排顺序|SC-07 无候选时 AI 快捷入口禁用并保留原因说明、紧贴排序按钮上方|SC-08 空档下批量入口保留、全选与流转项禁用|SC-09 全选只作用于搜索命中的条目、无命中时禁用|SC-12 移入计划在途时入口区忙碌禁用、放行后恢复且不重复请求|SC-10 栏高不足时档位区滚动让位、迁入入口与排序按钮保持可见可点|SC-11 轮询刷新不重建筛选栏入口、勾选与显隐保持)$ scripts/tests/ui/requirements/rail-actions-paths-req-20261204-006.test.mjs` · 通过（退出码 0）
 
 ````text
-ok 1 - SC-01 三组操作按钮迁入左下角筛选栏并按序纵排
-ok 2 - SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方
-ok 3 - SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变
-ok 4 - SC-04 批量动作按钮出现在全选上方并按档正确
-ok 5 - SC-05 纵排控件同轴对齐且筛选栏无横向溢出
+ok 1 - SC-06 列表头不留双入口且筛选栏控件 DOM 顺序即纵排顺序
+ok 2 - SC-07 无候选时 AI 快捷入口禁用并保留原因说明、紧贴排序按钮上方
+ok 3 - SC-08 空档下批量入口保留、全选与流转项禁用
+ok 4 - SC-09 全选只作用于搜索命中的条目、无命中时禁用
+ok 5 - SC-10 栏高不足时档位区滚动让位、迁入入口与排序按钮保持可见可点
+ok 6 - SC-11 轮询刷新不重建筛选栏入口、勾选与显隐保持
+ok 7 - SC-12 移入计划在途时入口区忙碌禁用、放行后恢复且不重复请求
 ````
 
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-12-05T23:09:48.018Z · /Users/adichou/Documents/src/agent-team-board · 6c43e340961f80ad261999e88b7b36717fd68e72 · `node --test --test-name-pattern ^(?:SC-01 三组操作按钮迁入左下角筛选栏并按序纵排|SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方|SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变|SC-04 批量动作按钮出现在全选上方并按档正确|SC-05 纵排控件同轴对齐且筛选栏无横向溢出)$ scripts/tests/ui/requirements/rail-actions-req-20261204-006.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SC-01 三组操作按钮迁入左下角筛选栏并按序纵排
-ok 2 - SC-02 AI 快捷入口按选中档显示正确按钮且紧贴排序按钮上方
-ok 3 - SC-03 全选全不选迁到 AI 快捷入口上方且档位规则不变
-ok 4 - SC-04 批量动作按钮出现在全选上方并按档正确
-ok 5 - SC-05 纵排控件同轴对齐且筛选栏无横向溢出
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-006/1796512117558-6bf32a1c`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-006/1796647174349-b9c26109`。

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>REQ-20261204-006 需求抽屉栏按钮布局 — 现状与调整后对照演示</title>
+<title>REQ-20261204-006 需求抽屉栏按钮布局 — 调整前与现行对照演示</title>
 <style>
   /* 无外网依赖、无构建：全部内联。配色沿用看板主题的浅/深色变量（随系统切换，可手动覆盖）。 */
   :root {
@@ -25,10 +25,10 @@
   body { margin: 0; padding: 24px 18px 48px; background: var(--bg); color: var(--text);
          font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
   h1 { font-size: 17px; margin: 0 0 4px; }
-  .lede { color: var(--muted); margin: 0 0 16px; max-width: 860px; }
+  .lede { color: var(--muted); margin: 0 0 16px; max-width: 880px; }
   h2 { font-size: 14px; margin: 24px 0 10px; }
 
-  /* 控制条：切换现状/调整后、选中档位、勾选、深浅色 */
+  /* 控制条：切换调整前/现行、选中档位、勾选、深浅色 */
   .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;
               background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
               padding: 10px 14px; box-shadow: var(--shadow); max-width: 900px; }
@@ -39,12 +39,12 @@
   .hint { color: var(--muted); font-size: 12.5px; margin-top: 8px; max-width: 880px; }
 
   /* 舞台：模拟「需求」页——左缘筛选栏 + 列表区（列表头工具栏 + 列表行示意） */
-  .stage { margin-top: 14px; max-width: 860px; background: rgba(127, 140, 170, 0.06);
+  .stage { margin-top: 14px; max-width: 880px; background: rgba(127, 140, 170, 0.06);
            border: 1px solid var(--border); border-radius: 12px; padding: 12px;
            display: flex; gap: 12px; min-height: 480px; }
-  .stage-label { font-size: 12px; color: var(--muted); margin: 0 0 8px; max-width: 860px; }
+  .stage-label { font-size: 12px; color: var(--muted); margin: 0 0 8px; max-width: 880px; }
 
-  /* 左缘筛选栏：64px 宽，档位区 + 栏底排序按钮；调整后模式下三组按钮插在档位区与排序之间 */
+  /* 左缘筛选栏：64px 宽，档位区 + 栏底排序按钮；现行模式下批量触发与 AI 入口插在档位区与排序之间 */
   .rail { width: 64px; flex: none; display: flex; flex-direction: column; align-items: stretch;
           gap: 8px; padding: 14px 10px 60px; position: relative; }
   .chips { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
@@ -63,16 +63,34 @@
   .rail-btn.vertical { writing-mode: vertical-rl; text-orientation: mixed; min-height: 76px; }
   .rail-btn:hover { color: var(--text); border-color: var(--muted); }
   .rail-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  .rail-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-  .rail-btn.warn { background: transparent; border-color: var(--warn); color: var(--warn); }
   .rail-btn.icon { min-height: 40px; padding: 0; }
-  .rail-btn.icon svg { width: 14px; height: 14px; }
-  .rail-count { font-size: 11px; color: var(--muted); text-align: center; writing-mode: vertical-rl;
-                align-self: center; }
-  /* 现状模式下，迁入组隐藏（按钮都在列表头工具栏） */
+  .rail-btn.icon svg { width: 16px; height: 16px; }
+  /* 现行模式下：批量触发按钮带角标；AI 入口为图标按钮 */
+  .rail-entry-wrap { position: relative; align-self: center; display: none; }
+  .rail.adjusted .rail-entry-wrap.on { display: block; }
+  .badge { position: absolute; right: -4px; bottom: -4px; min-width: 16px; height: 16px;
+           border-radius: 999px; background: var(--primary); color: #fff; font-size: 10.5px;
+           line-height: 16px; text-align: center; padding: 0 4px; display: none; }
+  .badge.on { display: block; }
+  /* 调整前模式下，迁入入口隐藏（按钮都在列表头工具栏） */
   .rail .migrated { display: none; }
   .rail.adjusted .migrated { display: flex; flex-direction: column; gap: 8px; }
   .rail.adjusted .migrated.is-hidden { display: none; }
+
+  /* 批量操作浮层菜单：贴触发按钮上方（fixed 定位，JS 计算位置） */
+  .batch-menu { position: fixed; z-index: 30; min-width: 168px; background: var(--panel);
+                border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+                padding: 6px; display: none; }
+  .batch-menu.open { display: block; }
+  .batch-menu .status { color: var(--muted); font-size: 12px; padding: 4px 10px 6px; }
+  .batch-menu .sep { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+  .batch-menu .item { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%;
+                      border: 0; background: transparent; color: var(--text); font: inherit;
+                      font-size: 12.5px; font-weight: 550; padding: 7px 10px; border-radius: 7px;
+                      cursor: pointer; text-align: left; }
+  .batch-menu .item:hover:not(:disabled) { background: var(--accent-soft); }
+  .batch-menu .item:disabled { opacity: 0.45; cursor: not-allowed; }
+  .batch-menu .item svg { width: 13px; height: 13px; flex: none; }
 
   /* 列表区：列表头工具栏 + 两行示意条目 */
   .list { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -82,13 +100,12 @@
   .caption .btn { appearance: none; border: 1px solid var(--border); background: var(--panel);
     color: var(--text); border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 550;
     cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-  .caption .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .caption .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
   .caption .btn.warn { background: transparent; border-color: var(--warn); color: var(--warn); }
   .caption .btn.icon svg { width: 13px; height: 13px; }
   .caption .hint-only { color: var(--muted); font-size: 12px; }
-  /* 调整后模式：列表头不再保留三组按钮，只留条件提示位 */
-  .caption .migrated { display: inline-flex; }
+  /* 现行模式：列表头不再保留三组按钮，只留条件提示位 */
+  .caption .migrated { display: inline-flex; gap: 8px; align-items: center; }
   .caption.adjusted .migrated { display: none; }
   .row { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
          padding: 10px 12px; display: flex; align-items: center; gap: 10px; }
@@ -98,21 +115,21 @@
                 border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
   .row input[type="checkbox"] { width: 15px; height: 15px; }
 
-  .legend { max-width: 880px; color: var(--muted); font-size: 13px; }
+  .legend { max-width: 900px; color: var(--muted); font-size: 13px; }
   .legend b { color: var(--text); }
   code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
          background: rgba(127, 140, 170, 0.12); border-radius: 4px; padding: 0 4px; }
 </style>
 </head>
 <body>
-  <h1>REQ-20261204-006：需求抽屉栏按钮布局优化 — 现状与调整后对照</h1>
-  <p class="lede">「需求」页的高频操作按钮目前集中在列表头工具栏（AI 快捷入口、全选 / 全不选、选中后的批量操作），与左下角筛选栏的档位、排序按钮分处两角。本单把三组按钮迁入左下角筛选栏，在排序按钮上方按固定次序纵排：排序 → AI 快捷入口 → 全选 / 全不选 → 批量操作。下面可切换「现状 / 调整后」对照两种布局，切换档位观察 AI 入口按档显示正确按钮，勾选条目观察批量操作组出现的位置。</p>
+  <h1>REQ-20261204-006：需求抽屉栏按钮布局优化 — 调整前与现行对照</h1>
+  <p class="lede">「需求」页的高频操作按钮原本集中在列表头工具栏（AI 快捷入口、全选 / 全不选、批量操作），与左下角筛选栏的档位、排序按钮分处两角。本单把它们迁入左下角筛选栏、贴着排序按钮纵排；实现合入后，BUG-20261206-001 又把控件形态收敛为「图标 + 二级菜单」——AI 快捷入口改为图标按钮，全选 / 全不选与批量动作收进「批量操作」浮层菜单。下面演示的「现行」即调整后的最终形态。</p>
 
   <div class="controls">
     <label>布局
       <select id="mode">
-        <option value="current">现状（三组按钮在列表头工具栏）</option>
-        <option value="adjusted">调整后（按钮纵排进筛选栏）</option>
+        <option value="before">调整前（三组按钮在列表头工具栏）</option>
+        <option value="after">现行（入口纵排进筛选栏 + 批量菜单）</option>
       </select>
     </label>
     <label>选中档位
@@ -125,37 +142,34 @@
         <option value="done">已完成</option>
       </select>
     </label>
-    <label><input type="checkbox" id="checked"> 勾选 1 条条目（演示批量操作组出现位置）</label>
+    <label><input type="checkbox" id="checked"> 勾选 1 条条目（看角标与菜单项启停）</label>
     <button type="button" id="themeBtn">深浅色</button>
   </div>
-  <p class="hint">演示为布局示意：按钮的显隐、启停与文案沿用看板现状规则（有候选才可用、勾选才出批量操作、非可勾选档隐藏全选等）；实际点击行为不在演示范围内。</p>
+  <p class="hint">演示为布局与状态示意：按钮的显隐、启停与说明沿用看板现状规则（无入口档隐藏、可勾选档才出批量入口、零勾选动作项禁用等）；实际点击行为不在演示范围内，菜单项点击只作开合演示。</p>
 
-  <p class="stage-label" id="stageLabel">布局：现状 —— 三组按钮在列表头工具栏，筛选栏只有档位与排序</p>
+  <p class="stage-label" id="stageLabel">布局：调整前 —— 三组按钮横在列表头工具栏，筛选栏只有档位与排序</p>
   <div class="stage">
     <nav class="rail" id="rail" aria-label="按状态筛选需求（示意）">
       <div class="chips" id="chips"></div>
-      <!-- 调整后模式下可见的迁入组：批量动作 → 全选 → 全不选 → AI 快捷入口（自上而下） -->
-      <div class="migrated is-hidden" id="railBatch">
-        <span class="rail-count" id="railSelCount">已选 1 项</span>
-        <button type="button" class="rail-btn vertical" id="railAccept">接受所选</button>
-        <button type="button" class="rail-btn vertical primary" id="railPlanAdd">移入计划</button>
-        <button type="button" class="rail-btn vertical warn" id="railPlanReject">驳回待接受</button>
-        <button type="button" class="rail-btn vertical warn" id="railPlanRemove">移出计划</button>
-      </div>
-      <div class="migrated is-hidden" id="railSelect">
-        <button type="button" class="rail-btn icon" id="railSelectAll" title="全选：仅勾选当前筛选档内可见的可操作条目（叠搜索范围）" aria-label="全选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg></button>
-        <button type="button" class="rail-btn icon" id="railSelectNone" title="全不选：仅取消当前筛选档的勾选" aria-label="全不选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg></button>
+      <!-- 现行模式下可见的迁入入口：批量操作触发（带角标）→ AI 快捷入口（图标，按档显示），排序按钮恒在栏底 -->
+      <div class="migrated is-hidden" id="railBatchWrap">
+        <div class="rail-entry-wrap" id="batchWrap">
+          <button type="button" class="rail-btn icon" id="batchToggle" aria-label="批量操作" aria-expanded="false" aria-controls="batchMenu" title="批量操作"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="1.5" width="12" height="13" rx="2"/><path d="M5 5h6M5 8h6M5 11h3.5"/></svg></button>
+          <span class="badge" id="batchBadge">1</span>
+        </div>
       </div>
       <div class="migrated is-hidden" id="railQuickWrap">
-        <button type="button" class="rail-btn vertical primary" id="railQuick">▶ AI 分析</button>
+        <button type="button" class="rail-btn icon" id="railQuick" aria-label="AI 分析"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M6.6 5.4 10.8 8l-4.2 2.6z"/></svg></button>
       </div>
       <button type="button" class="rail-btn icon" id="railSort" title="排序：最新更新" aria-label="排序：最新更新"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3v10M5 13l-2.5-2.5M5 13l2.5-2.5M11 13V3M11 3 8.5 5.5M11 3l2.5 2.5"/></svg></button>
     </nav>
     <div class="list">
       <div class="caption" id="caption">
-        <!-- 现状模式下可见的三组按钮（迁出后这里只留条件提示位） -->
-        <span class="migrated btn icon" id="capSelectAll" title="全选" aria-label="全选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg></span>
-        <span class="migrated btn icon" id="capSelectNone" title="全不选" aria-label="全不选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg></span>
+        <!-- 调整前模式下可见的三组按钮（现行布局里列表头只剩条件提示位） -->
+        <span class="migrated" id="capSelects" style="display:inline-flex; gap:8px;">
+          <button type="button" class="btn icon" id="capSelectAll" title="全选：仅勾选当前筛选档内可见的可操作条目（叠搜索范围）" aria-label="全选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg></button>
+          <button type="button" class="btn icon" id="capSelectNone" title="全不选：仅取消当前筛选档的勾选" aria-label="全不选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg></button>
+        </span>
         <span class="migrated" id="capActions" style="display:inline-flex; gap:8px; align-items:center; margin-left:auto;">
           <span id="capSelCount" style="font-size:12px; color:var(--muted);">已选 1 项</span>
           <button type="button" class="btn" id="capAccept">接受所选</button>
@@ -167,100 +181,153 @@
         <span class="hint-only" id="capHint"></span>
       </div>
       <div class="row"><input type="checkbox" id="rowCheck"><span class="id">REQ-20261204-006</span><span class="title">需求抽屉栏按钮布局优化（示意条目）</span><span class="state" id="rowState">待接受</span></div>
-      <div class="row"><span style="width:15px;"></span><span class="id">REQ-20261204-005</span><span class="title">另一条示意条目（勾选上面的复选框看批量操作组出现位置）</span><span class="state">—</span></div>
+      <div class="row"><span style="width:15px;"></span><span class="id">REQ-20261204-005</span><span class="title">另一条示意条目（勾选上面的复选框看角标与菜单变化）</span><span class="state">—</span></div>
     </div>
+  </div>
+
+  <!-- 批量操作浮层菜单（挂 body 层，贴触发按钮上方，与排序菜单同款交互） -->
+  <div class="batch-menu" id="batchMenu" role="menu" aria-label="批量操作">
+    <div class="status" id="batchStatus">已选 0 项</div>
+    <button type="button" class="item" id="menuSelectAll" role="menuitem" title="全选：仅勾选当前筛选档内可见的可操作条目（叠搜索范围）"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg>全选</button>
+    <button type="button" class="item" id="menuSelectNone" role="menuitem" title="全不选：仅取消当前筛选档的勾选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg>全不选</button>
+    <hr class="sep">
+    <button type="button" class="item" id="menuAccept" role="menuitem">接受所选</button>
+    <button type="button" class="item" id="menuPlanAdd" role="menuitem">移入计划</button>
+    <button type="button" class="item" id="menuPlanReject" role="menuitem">驳回待接受</button>
+    <button type="button" class="item" id="menuPlanRemove" role="menuitem">移出计划</button>
   </div>
 
   <h2>怎么读这张演示</h2>
   <p class="legend">
-    <b>现状</b>：筛选栏只有档位与排序；AI 快捷入口、全选 / 全不选、批量操作都横在列表头工具栏里，勾选条目后按钮组在列表上方出现，与左下角排序按钮分处两角。<br>
-    <b>调整后</b>：三组按钮迁入筛选栏、贴着排序按钮自下而上纵排——排序 → AI 快捷入口（按选中档显示「▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试」，无入口档隐藏）→ 全选 / 全不选 → 批量操作（勾选才出现，最上）；列表头工具栏只留条件提示位，不再有双入口。<br>
-    验收测量口径（对应红灯用例）：四组控件都在筛选栏内且列表头无重复；纵排次序与「紧贴上方」间距；各控件与排序按钮同中轴（偏差 ≤3px）、无横向越界；各档显隐、禁用与批量按钮集合同现状。
+    <b>调整前</b>：筛选栏只有档位与排序；AI 快捷入口（文字按钮）、全选 / 全不选、批量操作都横在列表头工具栏里，勾选条目后按钮组在列表上方出现，与左下角排序按钮分处两角。<br>
+    <b>现行（调整后）</b>：筛选栏自上而下为「档位区 → 批量操作（图标触发 + 勾选数角标）→ AI 快捷入口（图标，按选中档显示 AI 分析 / AI 开发 / AI 测试，无入口档隐藏）→ 排序」；全选 / 全不选与批量动作收进「批量操作」浮层菜单（点开在触发按钮上方展开，含「已选 N 项」状态行，菜单项按档出现：待接受档「接受所选」、已接受档「移入计划 / 驳回待接受」、已计划档「移出计划」）；列表头工具栏只留条件提示位，不再有双入口。<br>
+    验收测量口径（对应登记用例 SC-06～SC-12）：三入口都归属筛选栏且列表头无重复、DOM 顺序即纵排顺序；AI 入口读屏名称 / 悬浮说明按档正确、紧贴排序按钮上方、无候选禁用说明原因；全选叠加搜索范围、空档与零勾选禁用；同中轴（偏差 ≤3px）、无横向越界、矮窗档位区滚动让位、轮询刷新不重建入口。
   </p>
 
 <script>
 (function () {
-  var d_TEXT = {
-    quick: { accepted: '▶ AI 分析', planned: '▶ AI 开发', confirming: '▶ AI 测试' },
+  var T = {
+    quickLabel: { accepted: 'AI 分析', planned: 'AI 开发', confirming: 'AI 测试' },
+    quickTitle: {
+      accepted: '点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关',
+      planned: '点击即创建 AI 开发任务并复制主调度提示词（不跳转任务页）：范围为全部已计划条目',
+      confirming: '点击即创建 AI 测试任务并复制主调度提示词（不跳转任务页）：范围为全部待测试条目',
+    },
+    quickText: { accepted: '▶ AI 分析', planned: '▶ AI 开发', confirming: '▶ AI 测试' },
     laneLabel: { submitted: '待接受', accepted: '已接受', planned: '已计划', developing: '开发中', confirming: '待测试', done: '已完成' },
     selectable: { submitted: true, accepted: true, planned: true },
     quickLane: { accepted: true, planned: true, confirming: true },
-    batch: { submitted: ['capAccept', 'railAccept'], accepted: ['capPlanAdd', 'capPlanReject', 'railPlanAdd', 'railPlanReject'], planned: ['capPlanRemove', 'railPlanRemove'] },
+    flowItems: { submitted: ['menuAccept'], accepted: ['menuPlanAdd', 'menuPlanReject'], planned: ['menuPlanRemove'] },
+    capFlow: { submitted: ['capAccept'], accepted: ['capPlanAdd', 'capPlanReject'], planned: ['capPlanRemove'] },
   };
-  var d_counts = { submitted: 1, accepted: 1, planned: 1, developing: 0, confirming: 1, done: 2 };
-  var d_mode = document.getElementById('mode');
-  var d_lane = document.getElementById('lane');
-  var d_checked = document.getElementById('checked');
-  var d_rail = document.getElementById('rail');
-  var d_caption = document.getElementById('caption');
-  var d_chips = document.getElementById('chips');
-  var d_stageLabel = document.getElementById('stageLabel');
-  var d_railBatch = document.getElementById('railBatch');
-  var d_railSelect = document.getElementById('railSelect');
-  var d_railQuickWrap = document.getElementById('railQuickWrap');
-  var d_railQuick = document.getElementById('railQuick');
-  var d_capQuick = document.getElementById('capQuick');
-  var d_capActions = document.getElementById('capActions');
-  var d_rowState = document.getElementById('rowState');
+  var counts = { submitted: 1, accepted: 1, planned: 1, developing: 0, confirming: 1, done: 2 };
+  var el = function (id) { return document.getElementById(id); };
+  var mode = el('mode'), lane = el('lane'), checked = el('checked');
+  var rail = el('rail'), caption = el('caption'), chips = el('chips');
+  var stageLabel = el('stageLabel'), rowCheck = el('rowCheck');
+  var batchMenu = el('batchMenu'), batchToggle = el('batchToggle'), batchBadge = el('batchBadge');
+  var menuItems = { all: el('menuSelectAll'), none: el('menuSelectNone'), accept: el('menuAccept'),
+                    add: el('menuPlanAdd'), reject: el('menuPlanReject'), remove: el('menuPlanRemove') };
 
-  function f_show(el, on) { el.classList.toggle('is-hidden', !on); }
+  function selectable() { return !!T.selectable[lane.value]; }
+  function isChecked() { return checked.checked; }
 
-  function f_render() {
-    var lane = d_lane.value;
-    var adjusted = d_mode.value === 'adjusted';
-    d_rail.classList.toggle('adjusted', adjusted);
-    d_caption.classList.toggle('adjusted', adjusted);
-    d_stageLabel.textContent = adjusted
-      ? '布局：调整后 —— 三组按钮纵排进左下角筛选栏（排序 → AI 入口 → 全选 / 全不选 → 批量操作）'
-      : '布局：现状 —— 三组按钮在列表头工具栏，筛选栏只有档位与排序';
-    // 档位 chips
-    d_chips.innerHTML = '';
-    Object.keys(d_counts).forEach(function (key) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'chip' + (key === lane ? ' active' : '');
-      b.innerHTML = d_TEXT.laneLabel[key] + ' <span class="count">' + d_counts[key] + '</span>';
-      b.addEventListener('click', function () { d_lane.value = key; f_render(); });
-      d_chips.appendChild(b);
-    });
-    d_rowState.textContent = d_TEXT.laneLabel[lane];
-    // AI 快捷入口：按档显示正确按钮，无入口档隐藏（现状/调整后两处同步）
-    var quickLabel = d_TEXT.quick[lane] || null;
-    f_show(d_railQuickWrap, adjusted && !!quickLabel);
-    if (quickLabel) { d_railQuick.textContent = quickLabel; d_capQuick.textContent = quickLabel; }
-    d_capQuick.style.display = quickLabel ? '' : 'none';
-    // 全选 / 全不选：仅可勾选档显示
-    var selectable = !!d_TEXT.selectable[lane];
-    f_show(d_railSelect, adjusted && selectable);
-    document.getElementById('capSelectAll').style.display = (!adjusted && selectable) ? '' : 'none';
-    document.getElementById('capSelectNone').style.display = (!adjusted && selectable) ? '' : 'none';
-    // 批量操作组：勾选才出现，按钮按档正确
-    var checked = d_checked.checked;
-    f_show(d_railBatch, adjusted && checked && selectable);
-    var showCapBatch = !adjusted && checked && selectable;
-    document.getElementById('capSelCount').style.display = showCapBatch ? '' : 'none';
-    Object.keys(d_TEXT.batch).forEach(function (key) {
-      d_TEXT.batch[key].forEach(function (id) {
-        document.getElementById(id).style.display = (checked && lane === key) ? '' : 'none';
-      });
-    });
-    d_capActions.style.display = showCapBatch ? 'inline-flex' : 'none';
-    // 无关说明
-    document.getElementById('capHint').textContent = adjusted
-      ? '列表头只留条件提示位（有筛选 / 搜索提示时显示）'
-      : '';
+  function closeMenu() {
+    batchMenu.classList.remove('open');
+    batchToggle.setAttribute('aria-expanded', 'false');
+  }
+  function openMenu() {
+    var r = batchToggle.getBoundingClientRect();
+    batchMenu.classList.add('open');
+    var mw = batchMenu.offsetWidth, mh = batchMenu.offsetHeight;
+    var left = Math.max(8, Math.min(r.left, window.innerWidth - mw - 8));
+    var top = r.top - mh - 8;
+    if (top < 8) top = Math.min(r.bottom + 8, window.innerHeight - mh - 8);
+    batchMenu.style.left = left + 'px';
+    batchMenu.style.top = top + 'px';
+    batchToggle.setAttribute('aria-expanded', 'true');
   }
 
-  document.getElementById('themeBtn').addEventListener('click', function () {
-    var el = document.documentElement;
-    var dark = el.classList.contains('force-dark');
-    el.classList.toggle('force-dark', !dark);
-    el.classList.toggle('force-light', dark);
+  function render() {
+    var after = mode.value === 'after';
+    var sel = selectable(), on = isChecked();
+    rail.classList.toggle('adjusted', after);
+    caption.classList.toggle('adjusted', after);
+    stageLabel.textContent = after
+      ? '布局：现行 —— 入口纵排进左下角筛选栏（批量操作 → AI 入口 → 排序），批量动作收进二级菜单'
+      : '布局：调整前 —— 三组按钮横在列表头工具栏，筛选栏只有档位与排序';
+    // 档位 chips
+    chips.innerHTML = '';
+    Object.keys(counts).forEach(function (key) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (key === lane.value ? ' active' : '');
+      b.innerHTML = T.laneLabel[key] + ' <span class="count">' + counts[key] + '</span>';
+      b.addEventListener('click', function () { lane.value = key; closeMenu(); render(); });
+      chips.appendChild(b);
+    });
+    el('rowState').textContent = T.laneLabel[lane.value];
+    rowCheck.disabled = !sel;
+    // 批量操作触发按钮：仅可勾选档显示；角标只在有勾选时出现
+    el('railBatchWrap').classList.toggle('is-hidden', !after);
+    el('batchWrap').classList.toggle('on', after && sel);
+    if (!after || !sel) closeMenu();
+    batchBadge.classList.toggle('on', after && sel && on);
+    batchBadge.textContent = on ? '1' : '';
+    // AI 快捷入口：按档显示图标按钮，读屏名称与悬浮说明按档正确；无入口档隐藏
+    var quickLane = !!T.quickLane[lane.value];
+    el('railQuickWrap').classList.toggle('is-hidden', !after || !quickLane);
+    if (quickLane) {
+      el('railQuick').setAttribute('aria-label', T.quickLabel[lane.value]);
+      el('railQuick').setAttribute('title', T.quickTitle[lane.value]);
+    }
+    // 调整前模式的列表头按钮
+    el('capSelects').style.display = (!after && sel) ? 'inline-flex' : 'none';
+    var showCapBatch = !after && sel && on;
+    el('capActions').style.display = showCapBatch ? 'inline-flex' : 'none';
+    el('capSelCount').style.display = showCapBatch ? '' : 'none';
+    Object.keys(T.capFlow).forEach(function (key) {
+      T.capFlow[key].forEach(function (id) { el(id).style.display = (on && lane.value === key) ? '' : 'none'; });
+    });
+    el('capQuick').style.display = (!after && quickLane) ? '' : 'none';
+    if (quickLane) el('capQuick').textContent = T.quickText[lane.value];
+    el('capHint').textContent = after ? '列表头只留条件提示位（有筛选 / 搜索提示时显示）' : '';
+    // 批量菜单：菜单项按档显示；零勾选时全不选与流转项禁用；状态行随勾选变化
+    menuItems.all.disabled = counts[lane.value] === 0;
+    menuItems.none.disabled = !on;
+    Object.keys(T.flowItems).forEach(function (key) {
+      T.flowItems[key].forEach(function (id) { el(id).style.display = (lane.value === key) ? '' : 'none'; });
+    });
+    ['accept', 'add', 'reject', 'remove'].forEach(function (k) { menuItems[k].disabled = !on; });
+    el('batchStatus').textContent = on ? '已选 1 项' : '已选 0 项';
+  }
+
+  el('themeBtn').addEventListener('click', function () {
+    var root = document.documentElement;
+    var dark = root.classList.contains('force-dark');
+    root.classList.toggle('force-dark', !dark);
+    root.classList.toggle('force-light', dark);
   });
-  d_mode.addEventListener('change', f_render);
-  d_lane.addEventListener('change', f_render);
-  d_checked.addEventListener('change', f_render);
-  f_render();
+  mode.addEventListener('change', render);
+  lane.addEventListener('change', render);
+  checked.addEventListener('change', render);
+  rowCheck.addEventListener('change', function () { checked.checked = rowCheck.checked; render(); });
+  batchToggle.addEventListener('click', function () {
+    batchMenu.classList.contains('open') ? closeMenu() : openMenu();
+  });
+  // 菜单项点击：全选 / 全不选联动示意行复选框；流转项只演示开合（实际行为不在演示范围）
+  menuItems.all.addEventListener('click', function () { closeMenu(); checked.checked = true; rowCheck.checked = true; render(); });
+  menuItems.none.addEventListener('click', function () { closeMenu(); checked.checked = false; rowCheck.checked = false; render(); });
+  ['accept', 'add', 'reject', 'remove'].forEach(function (k) {
+    menuItems[k].addEventListener('click', closeMenu);
+  });
+  document.addEventListener('click', function (e) {
+    if (!batchMenu.contains(e.target) && !batchToggle.contains(e.target)) closeMenu();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && batchMenu.classList.contains('open')) { closeMenu(); batchToggle.focus(); }
+  });
+  render();
 })();
 </script>
 </body>

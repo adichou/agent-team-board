@@ -25,3 +25,19 @@
 - **读屏与键盘顺序**：DOM 顺序即视觉纵排顺序，读屏焦点顺序与可见顺序一致；`#laneQuickEntry` 的 `aria-label` 随档切换的逻辑不变。
 - **无新增文案 / 接口**：中英文同步零改动；不新增 API；既有批量 / 快捷入口用例（requirements-batch、requirements-tasks）应全量保持绿。
 - **回归范围**：`npm test` 全量通过（litenvi 开启时按项目策略跑本单涉及的用例）；本单 5 条红灯用例转绿。
+
+## 后续变化（2026-12-07 退回再分析补充）
+
+本单按上述方案实现并于 2026-12-05 合回 dev 之后，BUG-20261206-001（人工确认、已实现合入）对同一块界面做了二次收敛，**取代了本方案中「文字按钮竖排」的形态，但保留本单的布局归属**：
+
+1. AI 快捷入口（`#laneQuickEntry`）由竖排文字按钮改为图标按钮，语义由 `aria-label` 与 `title` 承载（SPEC-02 的「按档显示正确按钮」落实为按档正确的读屏名称 / 悬浮说明）。
+2. 全选 / 全不选与批量动作按钮收进「批量操作」二级菜单：筛选栏内只留图标触发按钮 `#batchMenuToggle`（带勾选数角标），菜单本体 `#batchMenu` 挂 body 层、贴触发按钮上方展开（SPEC-03 / SPEC-04 的规则不变，承载形式从平铺按钮变为菜单项）。
+3. 原 SC-01～SC-05 用例文件随该单收口删除，本单用例登记已由 `rail-actions-paths-req-20261204-006.test.mjs`（SC-06～SC-12）承接；README 规格文字已于 2026-12-07 按现行界面改写（详见 README「规格」节口径说明与 test-cases.md 用例统计）。
+
+## 收口记录（2026-12-07 复验收口轮）
+
+本单行为已于 2026-12-05 实现合回 dev，本子（dev-loop-1207g）属退回再分析后的复验收口轮：不改业务源码与测试文件，只复核现行界面下全部登记用例与 lint，并把复核结果留档。
+
+- **用例复跑**：在条目工作区执行 `node --test scripts/tests/ui/requirements/rail-actions-paths-req-20261204-006.test.mjs`，SC-06～SC-12 共 7 例全部通过、0 失败（与 test-cases.md 2026-12-07 复跑记录一致）。
+- **lint 复跑**：`npx eslint --max-warnings 0 scripts/tests/ui/requirements/rail-actions-paths-req-20261204-006.test.mjs`，0 错误 0 警告，退出码 0。
+- **结论**：现行界面满足 README 五条规格（SPEC-01～SPEC-05）与登记用例的验收口径，无新增缺口，按复验收口上报。
