@@ -2040,13 +2040,21 @@ function f_createBuildActions(components) {
     if (state.pf === pf && pf.review?.open && pf.review.key === key) render();
   }
 
+  // BUG-20261207-008：审核互斥按文件粒度——busyFiles 按文件记账（该栏在途再点被静默拦截，
+  // 不发第二个请求；其余栏不受影响，照常可点、照常发自己的请求），busy 恒等于「有任一栏在途」，
+  // 供遮罩关闭守卫沿用。失败原因按文件留痕（errors），重试发起新请求时清除，成功后无残留。
   async function approveReviewFile(file) {
     if (blockPublished(selVersion())) return;
     const v = selVersion();
     const pf = v ? pfOf(v) : null;
-    if (!pf?.review?.open || pf.review.busy || !state.project) return;
+    if (!pf?.review?.open || !state.project) return;
+    if (pf.review.busyFiles?.[file]) return;
+    pf.review.busyFiles = pf.review.busyFiles || {};
+    pf.review.errors = pf.review.errors || {};
+    delete pf.review.errors[file]; // 失败留痕只描述最近一次请求：重试发起新请求即清除
+    pf.review.busyFiles[file] = true;
     pf.review.busy = true;
-    render();
+    render(); // 点击立即呈现「审核中…」处理中态，不等请求返回（EXPECT-01）
     try {
       const r = await fetch(`/api/build/docs/review?project=${encodeURIComponent(state.project)}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2059,9 +2067,13 @@ function f_createBuildActions(components) {
       const total = data.docsFlow?.files?.length || docFilesOf(pf.plan?.langs, pf.plan?.customDocs, pf.plan?.guide === true).length;
       toast(`✓ ${file} 已通过审核（${n}/${total}）`);
     } catch (e) {
+      if (pf.review) pf.review.errors[file] = e.message; // 失败原因留按钮旁（EXPECT-03），与右上角提示互为补充
       toast(`✕ 审核失败：${e.message}`, true);
     } finally {
-      if (pf.review) pf.review.busy = false;
+      if (pf.review) {
+        delete pf.review.busyFiles[file];
+        pf.review.busy = Object.keys(pf.review.busyFiles).length > 0;
+      }
       if (state.pf === pf) render();
     }
   }
@@ -2984,7 +2996,8 @@ function f_createBuildActions(components) {
       toast('发布流程数据未就绪：请先刷新或重试后再审查', true);
       return;
     }
-    pf.review = { open: true, key: 'README', contents: {}, busy: false };
+    // BUG-20261207-008：busyFiles（按文件在途）与 errors（按文件失败留痕）随对话框初始化
+    pf.review = { open: true, key: 'README', contents: {}, busy: false, busyFiles: {}, errors: {} };
     render();
     loadReviewPair(pf.review.key);
   }

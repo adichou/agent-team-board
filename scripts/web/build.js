@@ -2762,6 +2762,10 @@ ${langsField}
     const pair = review.pair;
     const colsHtml = pair.map((f) => {
       const st = stateOf(f.file);
+      // BUG-20261207-008：处理中态与失败留痕按文件呈现——在途栏按钮「审核中…」并禁用，
+      // 失败说明（服务端错误原文）留按钮旁、不随 toast 消失；已审核置灰口径沿用现状。
+      const busy = !!rv.busyFiles?.[f.file];
+      const errNote = st === 'reviewed' ? '' : rv.errors?.[f.file] || '';
       const content = rv.contents?.[f.file] ?? null;
       // REQ-20260921-011 预览态：Markdown 渲染为富文本（.md 排版：标题/列表/表格/引用/代码），
       // 空文档显示占位不渲染空白区。富文本容器 data-i18n-skip——文档内容是各自语言的本体
@@ -2778,7 +2782,7 @@ ${langsField}
                 <span class="bld-doc-fname" data-i18n-skip>${i_esc(f.file)}${f.single ? '' : `（${i_esc(langNameOf(f.lang))}）`}</span>${f.single && !f.custom ? '<span class="bld-doc-single-tag">不分语言</span>' : ''}${f.custom ? '<span class="bld-doc-custom-tag">自定义</span>' : ''}
                 <span class="st ${DOCS_FLOW_CLS[st] || 'st-mute'}"><i class="st-ico" aria-hidden="true">${DOCS_FLOW_ICON[st] || ''}</i>${i_esc(DOCS_FLOW_LABEL[st] || st)}</span>
                 <div class="bld-review-col-acts">
-                  <button type="button" class="btn small primary" data-review-approve="${i_esc(f.file)}"${st === 'reviewed' ? ' disabled title="已审核：内容再变化会自动回退待审核"' : ''}>${st === 'reviewed' ? '✔ 已审核' : '通过审核'}</button>
+                  <button type="button" class="btn small primary" data-review-approve="${i_esc(f.file)}"${st === 'reviewed' ? ' disabled title="已审核：内容再变化会自动回退待审核"' : busy ? ' disabled' : ''}>${st === 'reviewed' ? '✔ 已审核' : busy ? '审核中…' : '通过审核'}</button>${errNote ? `<span class="bld-review-error" data-review-error="${i_esc(f.file)}" role="alert">${i_esc(errNote)}</span>` : ''}
                 </div>
               </div>
               <div class="bld-review-col-body">${body}</div>

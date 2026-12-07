@@ -1602,6 +1602,8 @@ const EN = {
   'AI 总结已完成：待总结文件均进入「已总结待审核」，等待人工审查。': 'AI summary finished: summarized files are now "summarized, awaiting review".',
   '正在读取文档内容…': 'Reading document content…',
   '通过审核': 'Approve',
+  // BUG-20261207-008：审查对话框「通过审核」在途处理中态（失败说明为服务端错误原文，属数据不进词典）
+  '审核中…': 'Approving…',
   '✔ 已审核': '✔ Reviewed',
   // BUG-20260925-006：审查对话框已无编辑入口，禁用提示改为内容变化口径（服务端读盘比对回退）
   '已审核：内容再变化会自动回退待审核': 'Reviewed: any further content change reverts it to awaiting review automatically',

@@ -4300,6 +4300,9 @@ dl.bld-beta-facts dd { margin: 0; }
 }
 .bld-review-col-head .bld-doc-fname { font-weight: 600; }
 .bld-review-col-acts { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* BUG-20261207-008 审查对话框逐文件失败留痕：服务端错误原文留在「通过审核」按钮旁，
+   红色小字沿用全局错误色 --warn，不随 toast 消失；重试发起新请求或审核成功后清除 */
+.bld-review-error { color: var(--warn); font-size: 12px; max-width: 100%; overflow-wrap: anywhere; }
 .bld-review-col-body { flex: 1; min-height: 0; display: flex; }
 .bld-review-col-body textarea {
   flex: 1; border: none; outline: none; resize: none; border-radius: 0;
