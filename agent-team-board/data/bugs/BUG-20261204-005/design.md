@@ -106,3 +106,31 @@ hold q1 人工裁定（复工）：授权在本单内修复 i18n 退化模板缺
 1. **修复（scripts/web/i18n.js）**：`ZH_PATTERNS` 反向（en→zh）词典编译处新增过滤——英文模板去掉 `$N` 占位符与空白后剩余字面量不足 3 个字符的词条不参与反向往返。全 681 条 EN_DYNAMIC 中恰跳过 5 条，全部为「占位符 + 单字符字面量」退化类（'◇ 秒': '$1s'、'◇ 分 ◇ 秒': '$1m $2s'、'◇ 小时 ◇ 分': '$1h $2m'、'◇ 天': '$1 d'、'◇ 小时': '$1 h'；后两条为早期提交 6f2ead600 带入的同类缺陷，本轮一并根因清除）。锚点=3 的边界词条（'$1 min' 等）保留。正向词典不受影响；时长文案由渲染层按当前语言重渲染，往返缺口无实际感知面（cron-duration-whole-round 用例断言本就兼容两种形态）。
 2. **验证**：修复前基线实跑受影响 4 文件 5 败（与 788 轮证据一致），修复后 5 例全部转绿（SC-22、SC-08、SC-CASES-TAB-01、SC-06、SC-CONFIRM-07）；lint 0 错 0 警；bin/agent 203/203、bin/tasks 132/132、config 护栏 7/7。逐项命令与退出码见 test-report.md 本轮节与 runtime/dispatch/runs/run-20261205-790/i18n-fix-verification.md。
 3. **新增明细归因（不并入本单）**：269 清单外发现 SC-SITE-I18N-01（ui site-i18n 顶栏切换往返）dev 基线既有红——REQ-20261204-001 同提交（d0757f58）在 EN 新增 `'等待中': 'Pending'`，与既有 `'待接受': 'Pending'` 撞英文值，反向精确表 ZH_EXACT 按文件序后者覆盖前者，zh→en→zh 往返后需求筛选档回不到「待接受」（HEAD 快照实跑复现同败；Node 探针证实 HEAD 与修复版 `t('Pending')` 同返回「等待中」，与本轮 ZH_PATTERNS 改动无关）。机制为精确表撞值，不属 hold 授权的退化模板缺陷；该用例不在 269 清单，修复涉及词典反查歧义策略取舍，按 design「若仍出失败按新增明细归因，不并入本单」口径留档，待另立新单或人工裁定归属。
+
+## 归因记录（2026-12-07 分析轮：12-06 定时运行追加失败）
+
+本轮领取缺失原因「缺验收说明」——README 顶层缺以「验收」开头的节。本轮补「验收说明」节（汇总各 EXPECT 验收口径与现场实证），并对 12-06T23:30Z 运行（cr-mxch5gpp-of65）追加的 5 条失败做归属裁定。本轮不改源码、不改任何测试文件、无新登记用例。
+
+**269 清单现场验收实证**：12-05T14:30Z 运行（cr-mxaieyw7-dc9i，本单修复 773f78ea 合回 dev 后触发）保留失败 269 → 1，唯一失败 SC-SITE-I18N-01 不在 269 清单（REQ-20261204-001 引入，后由 BUG-20261205-005 修复）——EXPECT-01/02/03/05 现场零复现。EXPECT-04 现场：12-05 与 12-06 两次运行 rerun.rounds=2 且 passedOnRerun 各留痕一条复跑转绿（「8.8 AI 测试分区文案中英文同步」，runs.json 可核）——此前 12-01/12-02/12-04 三次「两轮全空」现象消失，注记留痕与现场复跑均达验收。
+
+**追加 5 条失败的归属裁定（均不在 269 清单、与本单改动文件零交集，不并入本单）**：
+
+| 用例 | 定位方式与引入提交 | 归属 | 2026-12-07 复验 |
+| --- | --- | --- | --- |
+| analysis-test-result-req-20261124-007 SC-01/02/03（点 `#filterBar [data-filter="accepted"]` 30 秒超时） | git bisect（好端 c6c738c1 实测绿、坏端 HEAD 实测红，收敛 6 轮）：c593c764（REQ-20261206-002「ATB 支持 beta 模式」feat，改 server.mjs/launch-mode.mjs/app.js/index.html/style.css/i18n.js） | REQ-20261206-002 引入的回归 | 最新 dev（33185eb8）仍稳定红 |
+| SC-BUG-004-08 语言按钮连点两下停在中文（期望 #btnLang 文本 EN、实得「中」） | git bisect（好端 c6c738c1 实测绿、坏端 HEAD 实测红，收敛 6 轮）：8e7677f1（REQ-20261126-002「默认模式下给用户提供需求/bug 反馈渠道」feat，改 app.js +143 / i18n.js +24 / index.html +48 / server.mjs +139） | REQ-20261126-002 引入的回归 | 最新 dev（33185eb8）仍稳定红 |
+| SC-03 beta 模式缺省端口 7777（serve-beta-mode-req-20261206-002） | 单跑未复现（当前 dev 同命令 10.1 秒通过）；该文件即 REQ-20261206-002 自己的验收用例 | REQ-20261206-002 自身（全量并发竞态为推断，非实证） | 单跑绿 |
+
+bisect 证据要点（命令与判据）：临时工作树 `git worktree add /tmp/atb-bisect-1206`（用后已清理，主仓与本单工作区未动），探针 `node --test --test-name-pattern "^SC-BUG-004-08" scripts/tests/ui/site/site-i18n-bug-20261205-004.test.mjs` 与 `^SC-01 最近一次成功上报覆盖旧摘要且重读不重跑$`（对应文件 analysis-test-result-req-20261124-007.test.mjs），退出码作 good/bad 判据。SC-08 组坏端边界 8e7677f1（其父 e93ece48 实测绿）；analysis 组坏端边界 c593c764（其父 7725b3c4 实测绿）。辅助排除：analysis 测试文件与其依赖夹具（lite-board/req-selectors/mock-agent）在 7418c217..HEAD 区间未被任何提交修改；夹具页面裸开探针（同款看板数据、无 analysis 用例专属装配）筛选档可见可点——失败只在用例专属装配路径出现，页面本身渲染正常。
+
+回归修复安排（原单回修或另立 Bug）属范围取舍，按 EXPECT-04 先例由人工决定；如另立新单，定时任务自动登记承接。dev 在本轮时点后仍在前进（REQ-20261126-002 于 12-07 20:05 追加一轮开发），两处回归是否被顺带修复需下次定时运行或人工复验。
+
+## 实施记录（2026-12-07 续开发复验轮，run-20261207-840）
+
+上一轮分析（补「验收说明」节）后重新认领的复验轮。本轮按用例文档「交接要点」执行：不改源码、不改任何用例、无新登记用例，只做全量复验并上报。工作区为停放复用的旧工作区（HEAD d0f2fcac，含 12-05 修复合回 773f78ea 与后续他单改动，工作区干净无未提交改动）。
+
+**复验结果（全部在本工作区实跑）**：`npm run lint` 退出码 0（0 错误 0 警告）；本单登记防线用例（guard-fixture-closure 两文件）7/7 绿；bin/agent 分区 245/245、bin/tasks 分区 158/158、config/package 护栏 7/7 全绿；UI 抽验——EXPECT-05 六条上架目标用例 + SC-BATCH-COMMIT-01 组 29/29 绿（settings / settings-target-project-isolation / settings-layout / batch-commit-retire 四文件）、269 清单 tasks 组 72/72 绿（tasks / refine-agent / dispatch / refine-hold-continue / item-delete-tests 五文件）、refine-verification 迁移文件与 BUG-20261204-009 菜单用例组 16/16 绿。269 清单本轮抽验零复现。
+
+**EXPECT-05 讨论菜单清理裁定已被后续单替代（重要口径更新）**：本单 2026-12-05 轮按当时裁定清理了讨论引用右键菜单残码；其后 BUG-20261204-009（独立登记的 Bug，2026-12-06 由人工预期驱动修复并合入 dev，提交 534c86a5 / dab2e32d）**恢复了**该右键菜单入口，其条目文档明示「REQ-20261201-005 的删除裁定对本入口作废」。故 EXPECT-05 验收条件中「页面上不存在 doc-ctx-menu 元素」「grep 无 docSelLines / docContextAvailable / copyDocumentReference 悬空引用」三条对讨论菜单部分不再适用——当前 grep 命中的是恢复后的在用实现而非残码；被本单删除的 3 条用例（SC-REQ-DETAIL-09/15、SC-48）保持删除，其行为覆盖已由 BUG-20261204-009 自己的两个专属测试文件（doc-ctx-menu-bug-20261204-009.test.mjs 与 -qa 变体，本工作区实跑绿）承接，终态自洽、本单无需回补。EXPECT-05 的另一半验收（上架目标桥接恢复）仍然成立并已复验：`ATBActions.release` 在 scripts/web/ 为 0 命中，块标注机制（parseDocBlocks / docBlockMatches）保留，六条上架目标用例断言一字未改全绿。
+
+**已知范围外红灯（不属本单，归属裁定见上节）**：analysis-test-result-req-20261124-007 SC-01/02/03 在本工作区仍红——成因是 REQ-20261206-002 的 c593c764（beta 模式）回归（该提交在本工作区历史内），2026-12-07 分析轮已逐条 bisect 归因裁定不并入本单；本单对该文件的 269 清单原失败（SC-01～04 的批次链路成因）已随家族一迁移转绿，SC-04 本轮实跑通过。两处回归的修复安排由人工决定，不由本单动手。
