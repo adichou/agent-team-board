@@ -2977,6 +2977,9 @@ const EN_DYNAMIC = {
   '已排除 ◇ 条未开发条目的预期红灯': '$1 expected red lights of not-yet-developed items excluded',
   '耗时 ◇': 'Duration $1',
   '关联 Bug ◇ 条：◇': '$1 related bug(s): $2',
+  // REQ-20261207-001 追加失败记录后自动退回受阻 / 失败的原因行（查看输出明细与复制文本共用；
+  // ◇ = 原因全文，含 Bug 单号，属账本数据不翻译）
+  '自动退回未完成：◇': 'Auto-return incomplete: $1',
   'lint 失败：◇，测试未运行': 'lint failed: $1; tests were not run',
   '触发 ◇ · 耗时 ◇': 'Triggered $1 · duration $2',
   '读取失败：◇（随轮询自动重试）': 'Read failed: $1 (auto-retries with polling)',

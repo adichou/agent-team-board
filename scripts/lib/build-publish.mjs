@@ -272,7 +272,7 @@ async function f_mainTestStep(dataDir,root,run){
  const names=f_failureNames(result.failures);
  const message=voided?'main 在测试期间有新提交，本次发布作废，请重新点击「发布」':timeout?'main 全量测试超时未完成':names?`main 全量测试失败 ${result.failures.length} 个用例：${names}`:`main 全量测试失败：${f_npmReason(result.outputTail)}`;
  f_stepFailed(dataDir,run.id,'main-test',message);
- const failed=i_updateRun(dataDir,run.id,r=>{r.status='failed';r.error={message,kind:voided?'main-test-void':'main-test'};r.mainTest={phase:'done',...result,bugIds:bug.bugIds,bugError:bug.error};});
+ const failed=i_updateRun(dataDir,run.id,r=>{r.status='failed';r.error={message,kind:voided?'main-test-void':'main-test'};r.mainTest={phase:'done',...result,bugIds:bug.bugIds,bugError:bug.error,bugReturnError:bug.returnError||null};});
  f_rollbackConfirm(dataDir,failed);
  return {run:failed};
 }

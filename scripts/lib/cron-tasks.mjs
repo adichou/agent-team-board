@@ -18,11 +18,13 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { CronExpressionParser } from 'cron-parser';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-import { i_AtbError, i_createItem } from './core.mjs';
+import { i_AtbError, i_createItem, i_setStatus } from './core.mjs';
 import { i_commitItemCreation } from './git-flow.mjs';
 import { i_readHolds } from './hold-states.mjs';
 import { i_readConfirms } from './confirm-states.mjs';
 import { i_retryDeferredMergeBack } from './manual-closeout.mjs';
+// REQ-20261207-001：追加失败记录自动退回已接受后，开发中的工作区按既有「退回已接受」通道停放
+import { i_parkWorktreeForReturnToAccepted } from './worktree.mjs';
 // REQ-20260908-024：AI 测试回执在定时测试运行中延后的合回，与手工开发的延后合回走同一个空闲补做入口
 import { i_retryDeferredTestMerge } from './test-store.mjs';
 
@@ -287,6 +289,9 @@ function f_runView(run) {
     excludedCount,
     keptFailures: (Array.isArray(run.failures) ? run.failures : []).filter((f) => f && !f.excluded).map((f) => f.name),
     bugIds: Array.isArray(run.bugIds) ? run.bugIds : [],
+    // REQ-20261207-001（SPEC-05）：追加后自动退回受阻 / 失败的原因（含单号），明细与复制文本
+    // 据此展示「自动退回未完成」行；退回成功或未尝试为 null，界面不显示该行
+    bugReturnError: run.bugReturnError || null,
     rerunRounds: (run.rerun && Number.isFinite(Number(run.rerun.rounds))) ? Number(run.rerun.rounds) : 0,
     // REQ-20261203-003：分支覆盖率（未采集到为 null）与超 2 秒用例清单
     coverage: (run.coverage && Number.isFinite(Number(run.coverage.branch))) ? run.coverage : null,
@@ -1043,6 +1048,42 @@ function f_appendBugRecord(dataDir, bugId, lines) {
   fs.writeFileSync(file, `${cur.replace(/\n*$/, '\n')}\n${lines.join('\n')}\n`);
 }
 
+// 私有：追加失败记录成功后，把既有自动 Bug 按既有「退回已接受」流转退回已接受
+//（REQ-20261207-001，定时任务与发布前 main 全量测试两条通路共用，SPEC-01 / SPEC-02 / SPEC-06）。
+// 只有已计划与开发中才尝试：开发中需已上报待测试（agentCompletedAt 在场），已接受与待接受
+// 不尝试（不产生重复「→ 已接受」历史，也不替人把待接受点成已接受）。流转走 i_setStatus 的
+// 既有防呆，不绕过、不 force：开发中未上报 / 活跃待人工决策（hold）/ 未作答的分析确认记录
+// 三类拦截原样上抛，原因（既有拦截文案，含单号）如实返回给调用方落账本次运行记录（SPEC-03）；
+// 退回动作本身的意外失败同样如实返回，不改变运行结论（SPEC-04）。开发中退回成功后工作区按
+// 既有通道停放保留现场（REQ-20261204-005，i_parkWorktreeForReturnToAccepted 永不抛错；
+// 此处兜底 try/catch 只留警告，停放失败不改变已完成的退回）。
+// 返回 { attempted, error }：attempted=false 表示未尝试退回（目标本就是已接受 / 待接受，或
+// 状态读不到）；error 为空表示退回成功，非空为受阻 / 失败原因。
+function f_returnAppendedBugToAccepted({ dataDir, projectRoot, bugId, runId }) {
+  let from = null;
+  try {
+    const st = f_readJson(path.join(dataDir, 'runtime', 'status', `${bugId}.json`));
+    from = st && typeof st.status === 'string' ? st.status : null;
+  } catch {
+    from = null;
+  }
+  if (from !== 'planned' && from !== 'in-progress') return { attempted: false, error: null };
+  try {
+    i_setStatus(dataDir, bugId, 'accepted', { by: 'cron', note: `追加失败记录，自动退回已接受（运行 ${runId}）` });
+  } catch (e) {
+    const msg = String(e && e.message ? e.message : e);
+    return { attempted: true, error: (msg.includes(bugId) ? msg : `${bugId} ${msg}`).slice(0, ERROR_MAX_CHARS) };
+  }
+  if (from === 'in-progress') {
+    try {
+      i_parkWorktreeForReturnToAccepted({ dataDir, projectRoot, itemId: bugId });
+    } catch (e) {
+      console.warn(`追加退回后的工作区停放失败（不阻断）：`, e && e.message ? e.message : e);
+    }
+  }
+  return { attempted: true, error: null };
+}
+
 // 私有：为保留失败 / lint 失败 / 输出截断创建（或追加）自动 Bug；失败路径如实返回原因，不抛错
 // truncated：输出被截断且看不到任何用例结果时的说明文字（BUG-20261201-003）——这时既不是测试失败
 // 也不是 lint 失败，Bug 正文只陈述「被截断、无法判断」，不写「测试未运行」，不拿报错片段当 lint 原因
@@ -1059,7 +1100,10 @@ function f_ensureAutoBug({ dataDir, projectRoot, task, run, failures, lintError,
         ...(failures || []).map((f) => `- 失败用例：${f.name}\n- 所在测试文件：${f.file}\n- 错误信息：${f.message}`),
       ];
       f_appendBugRecord(dataDir, existing.id, lines);
-      return { bugIds: [existing.id], error: null };
+      // REQ-20261207-001：追加成功后按既有「退回已接受」流转自动退回（SPEC-01～03）；受阻或
+      // 失败原因如实带出，由调用方写进本次运行记录（bugReturnError），不影响追加与运行结论
+      const returned = f_returnAppendedBugToAccepted({ dataDir, projectRoot, bugId: existing.id, runId: run.id });
+      return { bugIds: [existing.id], error: null, returnError: returned.error };
     }
     const title = truncated
       ? `定时测试输出过长被截断，无法判断结果（${task.name}）`
@@ -1106,10 +1150,11 @@ function f_ensureAutoBug({ dataDir, projectRoot, task, run, failures, lintError,
       itemId: st.id,
       itemDir: path.join(dataDir, 'data', 'bugs', st.id),
     });
-    return { bugIds: [st.id], error: null };
+    // 新建即为待接受：本单的自动退回只针对「向既有自动 Bug 追加」，这里无退回动作
+    return { bugIds: [st.id], error: null, returnError: null };
   } catch (e) {
     // 提 Bug 失败：运行账本如实记录原因（SPEC-09 异常），运行结果本身不改判
-    return { bugIds: [], error: String(e && e.message ? e.message : e).slice(0, 200) };
+    return { bugIds: [], error: String(e && e.message ? e.message : e).slice(0, 200), returnError: null };
   }
 }
 
@@ -1146,7 +1191,11 @@ export function i_ensureMainTestBug({ dataDir, projectRoot, version, runId, fail
         `- 发布运行：${runId}`,
         ...lines,
       ]);
-      return { bugIds: [existing.id], error: null };
+      // REQ-20261207-001（SPEC-06）：发布前 main 全量测试与定时任务同口径——追加成功后按既有
+      // 「退回已接受」流转自动退回；受阻或失败原因带出给调用方写进发布运行记录
+      //（mainTest.bugReturnError），不影响发布结论
+      const returned = f_returnAppendedBugToAccepted({ dataDir, projectRoot, bugId: existing.id, runId });
+      return { bugIds: [existing.id], error: null, returnError: returned.error };
     }
     const title = timeout
       ? `发布前 main 全量测试失败（v${version}，测试超时）`
@@ -1168,9 +1217,10 @@ export function i_ensureMainTestBug({ dataDir, projectRoot, version, runId, fail
       itemId: st.id,
       itemDir: path.join(dataDir, 'data', 'bugs', st.id),
     });
-    return { bugIds: [st.id], error: null };
+    // 新建即为待接受：本单的自动退回只针对「向既有自动 Bug 追加」，这里无退回动作
+    return { bugIds: [st.id], error: null, returnError: null };
   } catch (e) {
-    return { bugIds: [], error: String(e && e.message ? e.message : e).slice(0, 200) };
+    return { bugIds: [], error: String(e && e.message ? e.message : e).slice(0, 200), returnError: null };
   }
 }
 
@@ -1455,7 +1505,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       status: 'failed', finishedAt, exitCode: code, durationMs,
       lint: run.lint, test: run.test, summary: run.summary,
       failures: [], excludedCount: 0,
-      bugIds: bug.bugIds, bugError: bug.error,
+      bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
       stages,
     });
     return;
@@ -1484,7 +1534,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       status: 'failed', finishedAt, exitCode: code, durationMs,
       lint: run.lint, test: run.test, summary: run.summary,
       failures: [], excludedCount: 0,
-      bugIds: bug.bugIds, bugError: bug.error,
+      bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
       stages,
     });
     return;
@@ -1607,6 +1657,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     excludedCount,
     bugIds: bug.bugIds || [],
     bugError: bug.error || null,
+    bugReturnError: bug.returnError || null,
     rerun: run.rerun,
     coverage,
     slowCases,

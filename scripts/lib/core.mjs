@@ -894,7 +894,15 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
     note = note || '人工置为已计划';
   }
   if (from === 'planned' && to === 'accepted') {
-    // 人工移出计划（REQ-20260908-010）：退回已接受；已计划必然无 owner/认领锁，无需清理
+    // 人工移出计划（REQ-20260908-010）：退回已接受。已计划本不该带认领现场（置计划与退回
+    // 已计划都会清空），但自动退回（REQ-20261207-001）的前置现场可能带残留认领（认领锁 /
+    // owner），这里按退回清理口径统一幂等清理：无认领时全部为空操作，行为对既有「人工移出
+    // 计划」无感知变化
+    st.owner = null;
+    st.agentCompletedAt = null;
+    st.lastReport = null;
+    i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
+    f_releaseImplLockForManual(dataDir, id);
     note = note || '人工移出计划，退回已接受';
   }
   if (from === 'accepted' && to === 'submitted') {

@@ -5461,6 +5461,8 @@ function f_cronCopyRunText(root, run, deferLineText) {
   if (run.testRan) lines.push(`用例计数：${run.displayPass} 通过 / ${run.displayFail} 失败`);
   if (run.excludedCount) lines.push(`已排除 ${run.excludedCount} 条未开发条目的预期红灯`);
   if (run.bugIds && run.bugIds.length) lines.push(`关联 Bug：${run.bugIds.join('、')}`);
+  // REQ-20261207-001（SPEC-05）：自动退回受阻 / 失败的原因随复制文本带上（与查看输出明细同口径）
+  if (run.bugReturnError) lines.push(`自动退回未完成：${run.bugReturnError}`);
   if (!run.lintOk) lines.push(`lint 失败：${run.lintError || ''}`);
   if (!run.testRan && run.status !== 'aborted') lines.push('测试未运行');
   if (run.rerunRounds) lines.push(`重跑：${run.rerunRounds} 轮`);
@@ -5641,6 +5643,16 @@ function f_cronBugLinksHtml(run) {
   return `<div class="muted small cron-bug-note"><span class="cron-bug-note-label">关联 Bug ${ids.length} 条：</span>${links}</div>`;
 }
 
+// 私有：「自动退回未完成」行（REQ-20261207-001 SPEC-05）——本轮尝试把追加了失败记录的既有
+// 自动 Bug 退回已接受，但被既有防呆拦下（或退回动作本身失败）时展示原因（含 Bug 单号）；
+// 退回成功或未尝试（目标本就是已接受 / 待接受）没有该字段，不显示。沿用运行明细既有的
+// muted 小字行样式：普通说明文字，非告警横幅；原因是账本数据，随动态词条整句透传不翻译
+function f_cronBugReturnNoteHtml(run) {
+  const reason = String((run && run.bugReturnError) || '').trim();
+  if (!reason) return '';
+  return `<div class="muted small cron-bug-return-note">自动退回未完成：${f_esc(reason)}</div>`;
+}
+
 // 复制结果与输出：剪贴板成功后按钮短暂显示「已复制」；浏览器拒绝时弹手动复制框（文本全选）
 async function f_cronCopyAction(text, btn) {
   let ok = false;
@@ -5745,6 +5757,7 @@ function f_cronHistoryRowHtml(run) {
 // 时不渲染）、完整运行摘要、「保留失败：」用例名清单、排除计数、覆盖率说明、耗时告警逐条明细、
 // 历史变异记录明细（旧记录才有）和输出文本。withBugLinks 为真时加「关联 Bug」编号链接行
 // （任务页直达条目详情，SPEC-04）；全局面板保持既有展示（无该行），传 false。
+// 「自动退回未完成」受阻行（REQ-20261207-001 SPEC-05）两处明细都展示，紧跟「关联 Bug」行之后。
 function f_cronRunDetailHtml(run, withBugLinks) {
   return `<div class="cron-run-detail">
         ${f_cronStagesHtml(run, run.id)}
@@ -5752,6 +5765,7 @@ function f_cronRunDetailHtml(run, withBugLinks) {
         ${(run.keptFailures || []).length ? `<div class="muted small cron-kept-failures">保留失败：${run.keptFailures.map((n) => `<span class="cron-kept-failure">${f_esc(n)}</span>`).join('、')}</div>` : ''}
         ${run.excludedCount ? `<div class="muted small">已排除 ${run.excludedCount} 条未开发条目的预期红灯</div>` : ''}
         ${withBugLinks ? f_cronBugLinksHtml(run) : ''}
+        ${f_cronBugReturnNoteHtml(run)}
         ${f_cronCoverageHtml(run)}
         ${f_cronSlowCasesHtml(run)}
         ${f_cronMutationDetailHtml(run.mutation)}
