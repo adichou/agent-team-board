@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261207-001 界面演示 — 追加失败记录后自动退回已接受</title>
+<style>
+  /* 演示用内联样式：模仿看板任务页的行级排版，不依赖任何外网资源 */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #24292f; padding: 24px; line-height: 1.6; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: #57606a; font-size: 13px; margin-bottom: 16px; }
+  .scenario-bar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .scenario-bar button { padding: 6px 14px; font-size: 13px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; cursor: pointer; }
+  .scenario-bar button.active { background: #0969da; border-color: #0969da; color: #fff; }
+  .columns { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
+  @media (max-width: 960px) { .columns { grid-template-columns: 1fr; } }
+  .panel { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 14px 16px; }
+  .panel h2 { font-size: 14px; color: #57606a; font-weight: 600; margin-bottom: 10px; }
+  .muted { color: #57606a; }
+  .small { font-size: 12px; }
+  .task-card { border: 1px solid #d0d7de; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+  .task-name { font-weight: 600; font-size: 13px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; margin-left: 6px; }
+  .badge.failed { background: #ffebe9; color: #cf222e; }
+  .badge.accepted { background: #ddf4ff; color: #0969da; }
+  .badge.inprogress { background: #fff8c5; color: #9a6700; }
+  .badge.submitted { background: #efe8ff; color: #8250df; }
+  .run-row { border-top: 1px solid #eaeef2; padding-top: 10px; margin-top: 10px; }
+  .run-head { font-size: 12px; color: #57606a; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .run-brief { font-size: 12px; color: #57606a; margin-top: 2px; }
+  .detail { margin-top: 8px; border-top: 1px dashed #d0d7de; padding-top: 8px; display: grid; gap: 4px; }
+  .detail .line { font-size: 12px; color: #57606a; }
+  .detail .line .cid { color: #0969da; text-decoration: underline; cursor: pointer; }
+  .detail .return-blocked { color: #9a6700; background: #fff8c5; border-radius: 4px; padding: 2px 6px; display: inline-block; }
+  .detail pre { font-size: 11px; background: #f6f8fa; border-radius: 4px; padding: 8px; white-space: pre-wrap; word-break: break-all; margin-top: 4px; }
+  .copy-btn { font-size: 12px; padding: 2px 10px; border: 1px solid #d0d7de; border-radius: 5px; background: #fff; cursor: pointer; margin-left: auto; }
+  .copy-btn:hover { background: #f6f8fa; }
+  .bug-card { border: 1px solid #d0d7de; border-left: 4px solid #9a6700; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+  .bug-card.accepted { border-left-color: #0969da; }
+  .bug-title { font-size: 13px; font-weight: 600; }
+  .hist { margin-top: 6px; border-top: 1px dashed #eaeef2; padding-top: 6px; }
+  .hist .h-line { font-size: 12px; color: #57606a; }
+  .hist .h-line b { color: #24292f; font-weight: 600; }
+  .append-note { font-size: 12px; color: #57606a; background: #f6f8fa; border-radius: 4px; padding: 4px 8px; margin-top: 6px; }
+  .copybox { margin-top: 8px; }
+  .copybox textarea { width: 100%; height: 150px; font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid #d0d7de; border-radius: 4px; padding: 6px; color: #24292f; }
+  .hint { font-size: 12px; color: #57606a; margin-top: 12px; border-top: 1px solid #eaeef2; padding-top: 8px; }
+</style>
+</head>
+<body>
+  <h1>追加失败记录后自动退回已接受 — 界面演示</h1>
+  <p class="sub">REQ-20261207-001 · 演示运行明细新增的「自动退回未完成」行（SPEC-05）与 Bug 状态变化（SPEC-01～SPEC-03）。点按钮切换场景。</p>
+
+  <div class="scenario-bar" role="tablist" aria-label="场景切换">
+    <button id="btnBlocked" class="active" onclick="showScenario('blocked')">场景 A：退回受阻（开发中未上报）</button>
+    <button id="btnSuccess" onclick="showScenario('success')">场景 B：退回成功（已计划 → 已接受）</button>
+    <button id="btnUntouched" onclick="showScenario('untouched')">场景 C：待接受不动</button>
+  </div>
+
+  <div class="columns">
+    <!-- 左：任务页运行记录（查看输出明细） -->
+    <div class="panel">
+      <h2>任务页 · 定时任务 · 运行明细（查看输出展开态）</h2>
+      <div class="task-card">
+        <div class="task-name">夜间全量测试 <span class="badge failed">失败</span></div>
+        <div class="run-head">
+          <span>触发 2026-12-07 03:00 · 耗时 2m14s</span>
+          <button class="copy-btn" onclick="copyRun()">复制</button>
+        </div>
+        <div class="run-brief">npm test 退出码 1；保留失败 1 条重跑两轮仍失败</div>
+        <div class="detail">
+          <div class="line">静态检查 通过 · 8s｜全量测试 失败 · 1m48s｜失败重跑 失败 · 2 轮｜汇总 失败</div>
+          <div class="line">npm test 退出码 1（通过 41 · 失败 1）；第 1、2 轮重跑仍失败</div>
+          <div class="line">保留失败：SC-B-01 无主失败用例</div>
+          <div class="line">关联 Bug 1 条：<span class="cid">BUG-20261201-004</span></div>
+          <!-- SPEC-05：受阻时才出现的行（场景 A）；场景 B / C 不渲染这一行 -->
+          <div class="line" id="lineReturnBlocked" hidden><span class="return-blocked" id="returnBlockedText">自动退回未完成：BUG-20261201-004 仍在开发中未上报，不能直接退回已接受：请走「退回已计划」撤单重排，或由认领会话执行 atb return-analysis 交回分析</span></div>
+          <div class="line">已排除 1 条未开发条目的预期红灯</div>
+          <pre>TAP version 13
+not ok 1 - SC-B-01 无主失败用例
+  ---
+    code: 'ERR_ASSERTION'
+    message: 期望按更新时间倒序，实际按创建顺序（本轮复现）
+  ...
+# tests 42
+# pass 41
+# fail 1</pre>
+        </div>
+      </div>
+      <p class="muted small">说明：该行仅在本次运行尝试自动退回且被防呆拦下时显示（SPEC-05 / SPEC-07）；退回成功、目标本来就是已接受或待接受时都不显示。样式为普通说明行（muted 小字 + 浅黄底），不是错误横幅——运行结论本身已按失败展示。</p>
+    </div>
+
+    <!-- 右：看板 Bug 卡片 + 复制文本 -->
+    <div class="panel">
+      <h2>看板 · Bug 卡片（追加后的状态）</h2>
+      <div class="bug-card" id="bugCard">
+        <div class="bug-title">BUG-20261201-004 定时测试失败：SC-B-01 无主失败用例 <span class="badge" id="bugBadge">开发中</span></div>
+        <div class="muted small">认领：worker-a（场景 A 保留）</div>
+        <div class="hist" id="bugHistory"></div>
+        <div class="append-note">正文末尾新增「## 追加失败记录 2026-12-07T…」小节：本次运行的用例、文件与错误信息原样保留（SPEC-01～03 共同要求：追加记录不因退回丢失）。</div>
+      </div>
+      <h2 style="margin-top:14px">复制按钮整理的运行文本</h2>
+      <div class="copybox">
+        <textarea id="copyText" readonly aria-label="复制文本预览"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <p class="hint">三个场景对应：A＝SPEC-03 第 1 类（未上报不退回，运行记录落 bugReturnError，明细显示「自动退回未完成」）；B＝SPEC-01（已计划追加后退回已接受，明细无该行，Bug 历史新增系统退回记录）；C＝SPEC-01 不动分支（待接受保持不动，明细无该行）。</p>
+
+<script>
+  // 场景数据：状态徽标、历史记录、受阻行文案、复制文本
+  var SCENARIOS = {
+    blocked: {
+      badge: '开发中', badgeClass: 'inprogress',
+      history: '<div class="h-line">2026-12-06 09:12 · 认领开发（worker-a）</div>',
+      blockedLine: '自动退回未完成：BUG-20261201-004 仍在开发中未上报，不能直接退回已接受：请走「退回已计划」撤单重排，或由认领会话执行 atb return-analysis 交回分析',
+      copy: ['项目：/mock/project', '任务：夜间全量测试', '触发时间：2026-12-07 03:00', '结果：失败', '耗时：2m14s', '用例计数：41 通过 / 1 失败', '关联 Bug：BUG-20261201-004', '自动退回未完成：BUG-20261201-004 仍在开发中未上报，不能直接退回已接受：请走「退回已计划」撤单重排，或由认领会话执行 atb return-analysis 交回分析', '已排除 1 条未开发条目的预期红灯', '', '失败用例：', '- SC-B-01 无主失败用例', '', '输出：', 'TAP version 13', 'not ok 1 - SC-B-01 无主失败用例 …'].join('\n')
+    },
+    success: {
+      badge: '已接受', badgeClass: 'accepted',
+      history: '<div class="h-line">2026-12-07 03:02 · <b>系统退回已接受</b>：定时测试追加失败记录（run-20261207-030000-a1b2），Bug 重新进入分析队列</div><div class="h-line">2026-12-06 09:12 · 移入计划</div>',
+      blockedLine: null,
+      copy: ['项目：/mock/project', '任务：夜间全量测试', '触发时间：2026-12-07 03:00', '结果：失败', '耗时：2m14s', '用例计数：41 通过 / 1 失败', '关联 Bug：BUG-20261201-004', '已排除 1 条未开发条目的预期红灯', '', '失败用例：', '- SC-B-01 无主失败用例', '', '输出：', 'TAP version 13', 'not ok 1 - SC-B-01 无主失败用例 …'].join('\n')
+    },
+    untouched: {
+      badge: '待接受', badgeClass: 'submitted',
+      history: '<div class="h-line">2026-12-06 03:00 · 定时任务自动登记（REQ-20261030-001）</div>',
+      blockedLine: null,
+      copy: ['项目：/mock/project', '任务：夜间全量测试', '触发时间：2026-12-07 03:00', '结果：失败', '耗时：2m14s', '用例计数：41 通过 / 1 失败', '关联 Bug：BUG-20261201-004', '已排除 1 条未开发条目的预期红灯', '', '失败用例：', '- SC-B-01 无主失败用例', '', '输出：', 'TAP version 13', 'not ok 1 - SC-B-01 无主失败用例 …'].join('\n')
+    }
+  };
+
+  // 切换场景：更新按钮态、受阻行显隐、Bug 卡片徽标与历史、复制文本
+  function showScenario(key) {
+    var s = SCENARIOS[key];
+    for (var id of ['btnBlocked', 'btnSuccess', 'btnUntouched']) {
+      document.getElementById(id).classList.toggle('active', id === 'btn' + key.charAt(0).toUpperCase() + key.slice(1));
+    }
+    var line = document.getElementById('lineReturnBlocked');
+    if (s.blockedLine) {
+      document.getElementById('returnBlockedText').textContent = s.blockedLine;
+      line.hidden = false;
+    } else {
+      line.hidden = true;
+    }
+    var badge = document.getElementById('bugBadge');
+    badge.textContent = s.badge;
+    badge.className = 'badge ' + s.badgeClass;
+    document.getElementById('bugCard').classList.toggle('accepted', key === 'success');
+    document.getElementById('bugHistory').innerHTML = s.history;
+    document.getElementById('copyText').value = s.copy;
+  }
+
+  // 复制演示：把预览文本写进剪贴板（浏览器拒绝时全选文本框，供手动复制）
+  function copyRun() {
+    var text = document.getElementById('copyText').value;
+    var box = document.getElementById('copyText');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { flashCopied(); }, function () { box.select(); });
+    } else {
+      box.select();
+    }
+  }
+  function flashCopied() {
+    var btn = document.querySelector('.copy-btn');
+    var original = btn.textContent;
+    btn.textContent = '已复制';
+    setTimeout(function () { btn.textContent = original; }, 1200);
+  }
+
+  showScenario('blocked');
+</script>
+</body>
+</html>
