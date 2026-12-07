@@ -1688,6 +1688,22 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     return i_apiDocsView(i_latestApiDocsRun(dir, v.id), detect, { finalizedFiles: done });
   };
 
+  // GET /api/build/merge-analysis?id=：逐提交合并影响分析（BUG-20261207-004 拆分入口）——
+  // 仅供「挑选合并」步进入时按需拉取；响应形状与 publish-plan 的 mergeAnalysis / analysisError
+  // 字段一致。合并执行（POST /api/build/version/merge）内部的分析装配不受本端点影响。
+  if (req.method === 'GET' && pathname === '/api/build/merge-analysis') {
+    const board = requireBoard();
+    const v = i_readVersion(board, String(u.searchParams.get('id') || ''));
+    let analysis = null;
+    let analysisError = null;
+    // REQ-20260927-004：传入版本语言集与自定义文档清单，发布文档提交分类按版本口径判定
+    try { analysis = i_analyzePublishIsolation(root, v.items, { langs: v.langs, customDocs: v.customDocs }); } catch (e) { analysisError = String(e.message || e); }
+    return f_sendJson(res, 200, {
+      mergeAnalysis: analysis ? { notes: analysis.notes, perItem: analysis.perItem, shared: analysis.shared, docAncestors: analysis.docAncestors } : null,
+      analysisError,
+    });
+  }
+
   // GET /api/build/publish-plan?id=：五步导航装配（版本号 / 步骤门禁 / 文档状态 / AI 总结与
   // 官网提示词 / 合并影响分析 / 当前分支与主分支 / 发布状态），只读。
   // REQ-20260921-008：新增 docsFlow（八文件四态求值：未总结/正在总结/已总结待审核/已审核）与
@@ -1700,10 +1716,12 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     try { i_recoverBeta(board); } catch (error) { console.error(`内测中断恢复跳过（不阻塞总览，版本记录读取由下方兜底）：${error && error.message ? error.message : error}`); }
     let v = i_readVersion(board, String(u.searchParams.get('id') || ''));
     const docsEval = i_evaluateDocsState(v, docReadFile);
-    let mergeAnalysis = null;
-    let analysisError = null;
-    // REQ-20260927-004：传入版本语言集与自定义文档清单，发布文档提交分类按版本口径判定
-    try { mergeAnalysis = i_analyzePublishIsolation(root, v.items, { langs: v.langs, customDocs: v.customDocs }); } catch (e) { analysisError = String(e.message || e); }
+    // BUG-20261207-004（EXPECT-01/02/05）：流程数据装配不再执行逐提交合并影响分析——
+    // 该分析按提交数逐个起 git log（上千提交时装配被拖到分钟级），只在「挑选合并」步
+    // 真正需要；分析改由 GET /api/build/merge-analysis 在进入合并步时按需拉取，
+    // 合并执行（POST /api/build/version/merge）前的分析装配保持不变。
+    const mergeAnalysis = null;
+    const analysisError = null;
     const branches = i_listBranches(root);
     let config = {};
     try { config = i_readConfig(); } catch { config = {}; } // 配置读取失败：按空配置处理（上架目标缺省 none），不阻塞总览

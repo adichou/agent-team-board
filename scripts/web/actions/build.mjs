@@ -343,6 +343,7 @@ function f_createBuildActions(components) {
     stopBetaPoll(); // REQ-20260929-004：离开内测步停止内测轮询
     render();
     if (s === 'docs' || s === 'merge' || s === 'docmerge' || s === 'beta' || s === 'release') ensurePublishPlan();
+    if (s === 'merge') void ensureMergeAnalysis(); // BUG-20261207-004：逐提交分析只在进入合并步时按需拉取
     if (s === 'docs') startSummaryTimer();
     if (s === 'beta') ensureBetaPoll();
     if (s === 'release') {
@@ -1311,6 +1312,10 @@ function f_createBuildActions(components) {
     return {
       verId, seq: 0, phase: 'idle', error: null, plan: null,
       busy: false, commitMsg: null, refreshing: false,
+      // BUG-20261207-004：在途操作归属（summary-start / translate-start / commit）——忙碌互斥
+      // 仍由 busy 承担，按钮「进行中」文案只认自己的 busyOp，不再投射到 ⑤ 提交按钮；
+      // mergeAnalysis：逐提交合并影响分析懒加载槽（undefined=未拉取，null=已拉取为空 / 失败）
+      busyOp: null, mergeAnalysis: undefined,
       // AI 总结：start 后的提示词预览 { text }（复制到剪贴板交给 AI Agent 执行）
       prompt: null,
       // REQ-20260921-010 语言集输入：langsInput（输入中草稿，重渲染不丢字）、langsErr
@@ -1371,7 +1376,11 @@ function f_createBuildActions(components) {
       pf.plan = data;
       pf.phase = 'ready';
       pf.syncErr = null; // BUG-20260925-004：常规加载成功即撤后台同步失败横幅
+      pf.mergeAnalysis = undefined; // BUG-20261207-004：计划重载后合并分析按需重拉
       seedChkDecisions(pf); // BUG-20260925-002：决断从服务端账本重播种（刷新 / 切版本重进不丢）
+      // BUG-20261207-004：进入合并步时计划常仍在加载，ensureMergeAnalysis 首次触发会因
+      // phase !== 'ready' 流失；计划就绪后若仍停在合并步，补触发一次按需拉取
+      if (state.step === 'merge') void ensureMergeAnalysis();
     } catch (e) {
       if (state.pf !== pf || pf.seq !== seq) return;
       pf.plan = null;
@@ -1379,6 +1388,28 @@ function f_createBuildActions(components) {
       pf.error = e.message;
     }
     render();
+  }
+
+  // BUG-20261207-004：逐提交合并影响分析按需装配——进入「挑选合并」步时拉取一次；
+  // publish-plan 装配本身不再做该分析。undefined=未拉取（面板显示加载态），null=已拉取为空 / 失败。
+  async function ensureMergeAnalysis() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (!pf || pf.mergeAnalysis !== undefined || pf.mergeAnalysisBusy || !state.project || pf.phase !== 'ready') return;
+    pf.mergeAnalysisBusy = true;
+    try {
+      const r = await fetch(`/api/build/merge-analysis?project=${encodeURIComponent(state.project)}&id=${encodeURIComponent(v.id)}`);
+      const data = await r.json().catch(() => ({}));
+      if (state.pf !== pf) return;
+      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
+      pf.mergeAnalysis = data.mergeAnalysis || null;
+      pf.analysisError = data.analysisError || null;
+    } catch {
+      pf.mergeAnalysis = null; // 拉取失败按空分析呈现；合并执行时服务端仍会真实分析并拦截
+    } finally {
+      pf.mergeAnalysisBusy = false;
+      if (state.pf === pf) render();
+    }
   }
 
   async function syncDocsPlanSilently() {
@@ -1549,6 +1580,7 @@ function f_createBuildActions(components) {
     const pf = v ? pfOf(v) : null;
     if (!pf || pf.busy || !state.project || pf.phase !== 'ready') return;
     pf.busy = true;
+    pf.busyOp = 'summary-start'; // BUG-20261207-004：启动在途归属 ① 自己，不投射 ⑤
     render();
     try {
       const r = await fetch(`/api/build/docs-summary/start?project=${encodeURIComponent(state.project)}`, {
@@ -1567,6 +1599,7 @@ function f_createBuildActions(components) {
       toast(`✕ AI 总结启动失败：${e.message}`, true);
     } finally {
       pf.busy = false;
+      pf.busyOp = null;
       if (state.pf === pf) render();
     }
   }
@@ -1597,6 +1630,7 @@ function f_createBuildActions(components) {
       return;
     }
     pf.busy = true;
+    pf.busyOp = 'translate-start'; // BUG-20261207-004：翻译启动在途归属 ④ 自己，不投射 ⑤
     render();
     try {
       const r = await fetch(`/api/build/docs-translate/start?project=${encodeURIComponent(state.project)}`, {
@@ -1618,6 +1652,7 @@ function f_createBuildActions(components) {
       toast(`✕ AI 翻译启动失败：${e.message}`, true);
     } finally {
       pf.busy = false;
+      pf.busyOp = null;
       if (state.pf === pf) render();
     }
   }
@@ -2045,6 +2080,7 @@ function f_createBuildActions(components) {
       return;
     }
     pf.busy = true;
+    pf.busyOp = 'commit'; // BUG-20261207-004：仅文档提交请求在途时 ⑤ 显示「提交中…」
     pf.commitMsg = null;
     render();
     try {
@@ -2064,6 +2100,7 @@ function f_createBuildActions(components) {
       toast(`✕ 文档提交失败：${e.message}`, true);
     } finally {
       pf.busy = false;
+      pf.busyOp = null;
       if (state.pf === pf) render();
     }
   }
@@ -3134,9 +3171,11 @@ function f_createBuildActions(components) {
     }
   }
 
-  function mergeScopeModel(p) {
+  function mergeScopeModel(p, lazyAnalysis) {
     const gate = (p.steps || []).find((s) => s.key === 'merge');
-    const an = p.mergeAnalysis || { perItem: [], shared: [], notes: [] };
+    // BUG-20261207-004：分析改由合并步懒加载（ensureMergeAnalysis）——undefined 时尚未拉取，
+    // 按空分析呈现（面板由加载态承接）；拉取后优先用懒加载结果
+    const an = lazyAnalysis !== undefined ? (lazyAnalysis || { perItem: [], shared: [], notes: [] }) : (p.mergeAnalysis || { perItem: [], shared: [], notes: [] });
     const onDev = p.currentBranch === 'dev';
     // 未选祖先明细：有未选祖先的所选条目（去重提交；owner = 该祖先隶属的所选条目，明细标注用）
     // REQ-20260926-002：只读参考——不将未选祖先认定为必须加入的功能依赖，无一键纳入入口。

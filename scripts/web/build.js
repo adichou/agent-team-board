@@ -2215,7 +2215,7 @@ const ATBBuild = (() => {
     const stepsBarHtml = `
           <nav class="bld-docs-steps" role="group" aria-label="文档编写五步操作">
             <span class="muted small">五步：</span>
-            <button type="button" class="btn small" data-pf-summary${pf.busy ? ' disabled' : ''} title="① 复制 AI 总结提示词：依据本版关联需求与实际变更编写默认语言初稿（任务完成后逐文件回显；复制提示词本身不代表编写完成）">${pf?.plan?.summary?.phase === 'running' ? `① 总结中 ${(pf.plan.summary.counts?.summarized || 0)}/${pf.plan.summary.counts?.total || 0}` : '① AI 总结'}</button>
+            <button type="button" class="btn small" data-pf-summary${pf.busy ? ' disabled' : ''} title="① 复制 AI 总结提示词：依据本版关联需求与实际变更编写默认语言初稿（任务完成后逐文件回显；复制提示词本身不代表编写完成）">${pf?.plan?.summary?.phase === 'running' ? `① 总结中 ${(pf.plan.summary.counts?.summarized || 0)}/${pf.plan.summary.counts?.total || 0}` : pf.busyOp === 'summary-start' ? '① 启动中…' : '① AI 总结'}</button>
             <button type="button" class="btn small" data-pf-edit${pf.phase === 'ready' ? '' : ' disabled'} title="② 打开默认语言文档编辑弹窗：文件切换 / 刷新 / 编辑 / 预览 / 保存（只显示默认语言，不含其他语种对照列；其余语言由 ④ AI 翻译产出）">② 二次编辑</button>
             <button type="button" class="btn small" data-pf-proofstep${pf.proofBusy ? ' disabled' : ''} title="③ 复制 AI 校对提示词：核查默认语言文档的超链接有效性、错别字、语法与行文规范；无法验证的链接标待确认；结果逐文件显示在右侧建议栏，逐条接受或拒绝">${proofStepText}</button>
             ${translateBtnHtml(pf)}
@@ -2712,7 +2712,7 @@ ${langsField}
     if (!model.ready) return '<button type="button" class="btn small primary" data-pf-commit aria-disabled="true" title="发布流程数据未就绪：请先刷新或重试">⑤ 提交</button>';
     const committed = model.committed;
     if (committed) return `<button type="button" class="btn small primary" data-pf-commit aria-disabled="true" title="已提交到本地 dev 分支（${i_esc(short(pf.plan.docs.commitHash))}）">⑤ 已提交 ✓</button>`;
-    if (pf.busy) return '<button type="button" class="btn small primary" data-pf-commit disabled>⑤ 提交中…</button>';
+    if (pf.busyOp === 'commit') return '<button type="button" class="btn small primary" data-pf-commit disabled>⑤ 提交中…</button>'; // BUG-20261207-004：仅提交请求在途；①/④等在途不再投射（pf.busy 仍互斥）
     const { ok, reason } = model;
     return `<button type="button" class="btn small primary" data-pf-commit${ok ? '' : ' aria-disabled="true"'} title="${i_esc(reason)}">⑤ 提交</button>`;
   }
@@ -3134,8 +3134,9 @@ ${langsField}
       return `<div class="bld-merge-pane"><p class="rel-form-err" role="alert">合并分析读取失败：${i_esc(pf.error || '未知原因')}</p>
         <p><button type="button" class="btn small" data-pf-retry>重试</button></p></div>`;
     }
+    if (pf.mergeAnalysis === undefined) return '<div class="bld-merge-pane"><p class="muted" role="status">正在加载合并分析…</p></div>'; // BUG-20261207-004：分析改合并步按需拉取
     const p = pf.plan;
-    const { gate, an, onDev, depN, docN, affectedN, depRows, docRows, docCommits } = buildActions().mergeScopeModel(p);
+    const { gate, an, onDev, depN, docN, affectedN, depRows, docRows, docCommits } = buildActions().mergeScopeModel(p, pf.mergeAnalysis); // BUG-20261207-004：懒加载结果优先
     const ISO_MAX = 50;
     const depDetails = depN
       ? `<details class="bld-iso-deps"><summary>查看未选祖先明细</summary>
