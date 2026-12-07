@@ -23,6 +23,11 @@
 //     拦截。判定证据（f_deletedOnTarget）四项缺一不可：工作区里没有该文件、工作分支当前提交
 //     里也没有（不是本单待提交的删除）、认领时的起点提交里有（认领那一刻它确实随目标分支
 //     带进了工作区）、目标分支最新提交上已没有（删除发生在目标分支上）。
+//   · 目标分支上被修改的测试文件（BUG-20261207-001）：文件相对认领基线有变化时，先与目标分支
+//     最新版本对照——工作区与目标分支逐字一致，说明差异全部来自同步目标分支（条目开发期间别的
+//     条目在目标分支合入的用例改动，经同步进入本单工作区），不算本单修改；不一致时按「工作区对
+//     目标分支」拆用例，只把本单自己的改动算到本单头上。目标分支引用读不到（被改名或删除）时
+//     不猜测：按认领基线对照照旧拦截，并在反馈里写明无法对照目标分支的原因。
 //   · 只读文件与账本，不写任何状态、不动认领锁、不提交。
 import fs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
@@ -126,6 +131,14 @@ function f_hasInCommit(root, rev, rel) {
   return f_git(root, ['show', `${rev}:${rel}`]).status === 0;
 }
 
+// 私有：目标分支最新版本的文件原文（git show refs/heads/<目标分支>:<路径>）；文件不在目标分支上
+// 或目标分支引用读不到时返回 null，由调用方区分两种读不到的情形。
+function f_targetText(root, wt, rel) {
+  const targetBranch = wt?.targetBranch || 'dev';
+  const shown = f_git(root, ['show', `refs/heads/${targetBranch}:${rel}`]);
+  return shown.status === 0 ? shown.stdout : null;
+}
+
 // 私有：测试文件是否「随目标分支同步被删除」——本单没有退回重排、认领后别的条目在目标分支上
 // 删掉了它。四项证据同时成立才算：工作区里没有、工作分支当前提交里也没有（有则是本单待提交的
 // 删除）、工作区记录的起点提交（认领时的目标分支最新提交）里有、目标分支最新提交上已没有。
@@ -191,10 +204,18 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
     };
   }
   const paths = [...baseline.paths()].sort();
+  // BUG-20261207-001：有有效工作区记录时才做「工作区对目标分支」的第三方对照；目标分支引用悬空
+  // （被改名或删除）时读不到任何目标分支内容，区分不了差异是否来自同步，按认领基线对照照旧
+  // 拦截并在反馈里写明原因。没有工作区记录（看板目录口径）时不做目标分支对照，行为不变。
+  const targetBranch = wtTarget?.targetBranch || 'dev';
+  const targetRefOk = Boolean(wtTarget)
+    && f_git(root, ['rev-parse', '--verify', `refs/heads/${targetBranch}`]).status === 0;
   const modified = [];
   const removed = [];
   const uncheckable = [];
   const targetDeleted = []; // 随目标分支同步被删除的文件（不是本单改动）
+  const targetSynced = []; // 与目标分支最新版本逐字一致、差异全部来自同步的文件（不是本单改动）
+  const targetUnreadable = []; // 目标分支引用读不到、只能按认领基线对照列出的文件
   for (const rel of paths) baseline.contentOf(rel);
   if (baseline.problem) {
     const damaged = baseline.missingNow();
@@ -218,16 +239,41 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
       targetDeleted.push(rel);
       continue;
     }
-    const diff = i_caseDiff(before, after);
+    // BUG-20261207-001：工作区与基线的差异可能来自同步目标分支（别的条目合入的用例改动），
+    // 先拿目标分支最新版本区分差异来源：与目标分支逐字一致时差异全部来自同步，不算本单修改；
+    // 不一致时按「工作区对目标分支」拆用例，只把本单自己的改动算到本单头上。目标分支引用
+    // 读不到时不猜测：按认领基线对照（reference 保持基线版本），拦截反馈里写明无法对照的原因。
+    let reference = before;
+    let byBaselineForUnreadableTarget = false;
+    if (wtTarget) {
+      if (!targetRefOk) {
+        byBaselineForUnreadableTarget = true;
+      } else {
+        const target = f_targetText(root, wtTarget, rel);
+        if (target != null) {
+          if (target === after) {
+            targetSynced.push(rel);
+            continue;
+          }
+          reference = target; // 目标分支上无此文件时保持基线对照（工作区版本相对目标分支全为差异，不放宽）
+        }
+      }
+    }
+    const diff = i_caseDiff(reference, after);
     if (!diff) {
       uncheckable.push(rel); // 解析失败：无法按用例区分，不猜测、不拦截
       continue;
     }
     for (const title of diff.modified) modified.push({ path: rel, title });
     for (const title of diff.removed) removed.push({ path: rel, title });
+    if (byBaselineForUnreadableTarget) targetUnreadable.push(rel);
   }
   if (modified.length || removed.length) {
     const lines = f_blockedText(modified, removed);
+    if (targetUnreadable.length) {
+      lines.push(`注意：目标分支（${targetBranch}）的引用读不到，无法与目标分支最新版本对照区分差异是否来自同步，以下 ${targetUnreadable.length} 个测试文件已按认领基线对照列入上表，请人工核实：`);
+      lines.push(...targetUnreadable.map((rel) => `- \`${rel}\``));
+    }
     if (uncheckable.length) lines.push(`另有 ${uncheckable.length} 个测试文件相对认领基线有变化但解析失败，无法按用例区分，请人工核对：${uncheckable.join('、')}`);
     return { kind: 'blocked', lines, modified: modified.length, removed: removed.length };
   }
@@ -240,11 +286,21 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
       ],
     };
   }
-  // 目标分支已删除的文件没有可对照的用例（工作区里已没有），不计入「参与对照」的数量
-  const comparedNow = compared - targetDeleted.length;
-  const lines = [comparedNow > 0
+  // 目标分支已删除的文件没有可对照的用例（工作区里已没有），随同步带入、与目标分支逐字一致的
+  // 文件与基线有出入但没有本单改动，都不计入「保持原样」的数量
+  const comparedNow = compared - targetDeleted.length - targetSynced.length;
+  let passLine = comparedNow > 0
     ? `已确认用例检查通过：对照认领时留存的版本，${comparedNow} 个测试文件的用例均保持原样`
-    : '已确认用例检查通过：认领时留存的测试文件里没有需要对照的已确认用例'];
+    : '已确认用例检查通过：认领时留存的测试文件里没有需要对照的已确认用例';
+  // BUG-20261207-001：说明里只给数量、不列文件与用例名——同步带入的用例改动不是本单的账，
+  // 不在通过反馈里点名。两段说明并入首行：atb report 只输出首行，批量回执的注明也读它。
+  if (targetSynced.length) {
+    passLine += `；另有 ${targetSynced.length} 个测试文件与认领基线不同，但与目标分支（${targetBranch}）最新版本逐字一致，差异来自同步目标分支，不算本单修改`;
+  }
+  if (targetUnreadable.length) {
+    passLine += `；另有 ${targetUnreadable.length} 个测试文件因目标分支（${targetBranch}）引用读不到、未做同步来源区分，按认领基线对照无用例出入，请人工核对`;
+  }
+  const lines = [passLine];
   if (targetDeleted.length) {
     lines.push(`以下 ${targetDeleted.length} 个测试文件已在目标分支上被别的条目删除（随同步从工作区移除），不算本单删除，未按已确认用例对照：`);
     lines.push(...targetDeleted.map((rel) => `- \`${rel}\``));
