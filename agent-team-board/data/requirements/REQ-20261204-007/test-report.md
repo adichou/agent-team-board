@@ -65,8 +65,47 @@ ok 4 - SPEC-05 SC-20 本轮已开始暂无在途时的空态说明中英文同�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T13:51:07.382Z · /Users/adichou/Documents/src/agent-team-board · c7235ba2164cbd1a8e9e64e0355383e13547f53d · `node --test --test-name-pattern ^(?:SPEC-01 SC-01 在途未满时自动领取继续派发|SPEC-02 SC-02 领满上限后第11次领取返回busy并写明上限|SPEC-03 SC-03 在途未满员时指定条目领取放行|SPEC-04 SC-04 核对未满员可继续派发并列出全部在途|SPEC-06 SC-06 多运行独立回执且终止只停派发)$ scripts/tests/bin/test/test-concurrency-req-20261204-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-01 SC-01 在途未满时自动领取继续派发
+ok 2 - SPEC-02 SC-02 领满上限后第11次领取返回busy并写明上限
+ok 3 - SPEC-03 SC-03 在途未满员时指定条目领取放行
+ok 4 - SPEC-04 SC-04 核对未满员可继续派发并列出全部在途
+ok 5 - SPEC-06 SC-06 多运行独立回执且终止只停派发
+````
+
+- 2026-12-07T13:51:08.447Z · /Users/adichou/Documents/src/agent-team-board · c7235ba2164cbd1a8e9e64e0355383e13547f53d · `node --test --test-name-pattern ^(?:SPEC-05 SC-05 面板概况列出全部在途运行)$ scripts/tests/ui/tasks/test-parallel-runs-req-20261204-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-05 SC-05 面板概况列出全部在途运行
+````
+
+- 2026-12-07T13:51:09.878Z · /Users/adichou/Documents/src/agent-team-board · c7235ba2164cbd1a8e9e64e0355383e13547f53d · `node --test --test-name-pattern ^(?:SPEC-02 SC-07 满员后交回执即释放名额并可回填|SPEC-02 SC-08 满员时重复领取只返回busy且无副作用|SPEC-03 SC-09 满员时指定领取被拒并写明在途数与上限|SPEC-03 SC-10 指定领取已在途条目被认领锁拦下|SPEC-04 SC-11 满员与终止后的核对形态及10条在途输出上限|SPEC-04 SC-12 有在途但无可领条目时核对为continue且清单随回执缩短|SPEC-06 SC-13 调度提示词写明并行口径|SPEC-06 SC-14 已收尾运行重复回执被拒且记录不变|SPEC-06 SC-15 两个在途运行同时交done回执互不阻塞且不串账|SPEC-06 SC-16 指定轮回执收尾不影响另一条在途运行)$ scripts/tests/bin/test/test-concurrency-branches-req-20261204-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-02 SC-07 满员后交回执即释放名额并可回填
+ok 2 - SPEC-02 SC-08 满员时重复领取只返回busy且无副作用
+ok 3 - SPEC-03 SC-09 满员时指定领取被拒并写明在途数与上限
+ok 4 - SPEC-03 SC-10 指定领取已在途条目被认领锁拦下
+ok 5 - SPEC-04 SC-11 满员与终止后的核对形态及10条在途输出上限
+ok 6 - SPEC-04 SC-12 有在途但无可领条目时核对为continue且清单随回执缩短
+ok 7 - SPEC-06 SC-13 调度提示词写明并行口径
+ok 8 - SPEC-06 SC-14 已收尾运行重复回执被拒且记录不变
+ok 9 - SPEC-06 SC-15 两个在途运行同时交done回执互不阻塞且不串账
+ok 10 - SPEC-06 SC-16 指定轮回执收尾不影响另一条在途运行
+````
+
+- 2026-12-07T13:51:11.594Z · /Users/adichou/Documents/src/agent-team-board · c7235ba2164cbd1a8e9e64e0355383e13547f53d · `node --test --test-name-pattern ^(?:SPEC-05 SC-17 英文界面多在途列表文案同步|SPEC-05 SC-18 当前运行列表的条目编号可跳转到条目详情|SPEC-05 SC-19 满员10个在途时列表与计数如实|SPEC-05 SC-20 本轮已开始暂无在途时的空态说明中英文同步)$ scripts/tests/ui/tasks/test-parallel-runs-i18n-req-20261204-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-05 SC-17 英文界面多在途列表文案同步
+ok 2 - SPEC-05 SC-18 当前运行列表的条目编号可跳转到条目详情
+ok 3 - SPEC-05 SC-19 满员10个在途时列表与计数如实
+ok 4 - SPEC-05 SC-20 本轮已开始暂无在途时的空态说明中英文同步
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-007/1796651366237-1994d6a3`。
