@@ -256,6 +256,9 @@ const EN = {
   // REQ-20260927-004 发布文档提交折叠行（徽标 + 逐条去向说明）；旧「明细尾部去向说明」词条
   // 随文案并入汇总句移除（插值句见 EN_DYNAMIC）
   '发布文档提交': 'Release-docs commit',
+  // REQ-20261208-003 依赖纳入折叠区块：无单号提交徽标（静态词条；已删除条目徽标带编号、
+  // 汇总行 / 被依赖说明为插值句，见 EN_DYNAMIC）
+  '无单号提交': 'No-ticket commit',
   '仅根第一层发布文档 · 不随挑选合并进入 main，随『文档合并』步处理': 'Root first-level release docs only · not merged into main via cherry-pick; handled by the "Docs merge" step',
   '把审核通过的发布文档提交 cherry-pick 重放进 main：文档单独提交、直接关联版本计划 ': 'Cherry-pick the approved release-docs commit back into main: docs are committed separately, linked directly to version plan ',
   '，合入结果落账到本版本计划（重放证据可追溯）。': ', and the merge result is recorded on this version plan (replay evidence is traceable).',
@@ -2442,8 +2445,13 @@ const EN_DYNAMIC = {
   // 一键加入 toast 词条随「一键加入所有依赖提交」下线一并清理（端点 404、前端无入口）。
   // REQ-20260927-004：旧「发现 X 个未选祖先提交 · 影响 Y 个所选条目」词条随汇总行合并为
   // 一句完整文案移除（X 只统计源码祖先，Y 为受影响所选条目数）；新增发布文档提交折叠行
-  // 汇总词条（M 单独计数与去向说明）
-  '发现 ◇ 个所选条目的共 ◇ 个未选祖先提交。未选的祖先提交不随隔离合并进入 main；若所选改动依赖其内容，执行时将冲突阻止并说明原因。': 'Found $2 unselected ancestor commit(s) across $1 selected item(s). Unselected ancestors do not enter main via the isolated merge; if the selected changes depend on them, the merge stops with a conflict and explains the reason.',
+  // 汇总词条（M 单独计数与去向说明）。
+  // REQ-20261208-003：汇总行后半句随依赖纳入口径更新（旧句「不随隔离合并进入 main…冲突阻止」
+  // 移除）；新增依赖纳入折叠区块的汇总、徽标与被依赖说明词条
+  '发现 ◇ 个所选条目的共 ◇ 个未选祖先提交。无条目归属且改过冲突文件的祖先将自动纳入并留痕，其余冲突仍会阻止并说明原因。': 'Found $2 unselected ancestor commit(s) across $1 selected item(s). Ancestors without an item ticket that touched the conflicted files are included automatically and recorded; other conflicts still stop the merge and explain the reason.',
+  '自动纳入 ◇ 个被依赖提交（合并时按文件重叠判定）': '$1 dependent commit(s) included automatically (decided by file overlap at merge time)',
+  '已删除条目 ◇': 'Deleted item $1',
+  '被 ◇（◇）依赖': 'depended on by $1 ($2)',
   '另有 ◇ 个发布文档提交 · 随『文档合并』步处理，不随挑选合并': 'Plus $1 release-docs commit(s) · handled by the "Docs merge" step, not part of the cherry-pick merge',
   '（其余 ◇ 个略）': '(another $1 omitted)',
   '为 ◇ 的未选祖先': 'unselected ancestor of $1',

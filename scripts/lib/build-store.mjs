@@ -814,6 +814,31 @@ export function i_saveMergeReplays(dataDir, id, replays = []) {
   return f_writeVersion(dataDir, v);
 }
 
+// REQ-20261208-003 依赖纳入留账：merge.depsIncluded = [{ hash, subject, origin, ticket?,
+// dependedBy, includedAt }]——合并执行中自动纳入的无条目归属提交（origin = deleted-item
+// 附 ticket / no-ticket），hash 与 dependedBy（依赖它的所选提交）为小写提交号，includedAt
+// 为纳入时间。与 i_saveMergeReplays 同构：按 hash 去重合并累积，不覆盖丢失此前批次的记录；
+// 记录随版本文件持久化（刷新或重开页面后仍可查）。
+export function i_saveMergeDeps(dataDir, id, deps = []) {
+  const v = i_readVersion(dataDir, id);
+  const prev = new Map((v.merge?.depsIncluded || []).map((d) => [d.hash, d]));
+  for (const d of Array.isArray(deps) ? deps : []) {
+    if (!d || !d.hash || !d.dependedBy) continue;
+    const row = {
+      hash: String(d.hash).toLowerCase(),
+      subject: String(d.subject || ''),
+      origin: String(d.origin || ''),
+    };
+    if (d.ticket) row.ticket = String(d.ticket);
+    row.dependedBy = String(d.dependedBy).toLowerCase();
+    row.includedAt = String(d.includedAt || f_nowIso());
+    prev.set(row.hash, row);
+  }
+  v.merge = { ...(v.merge || {}), depsIncluded: [...prev.values()] };
+  v.by = 'board';
+  return f_writeVersion(dataDir, v);
+}
+
 // 项目根推断（readFile 缺省口径的兜底）：dataDir 形如 <root>/agent-team-board，取上一级。
 function f_projectRootGuess(dataDir) {
   try {

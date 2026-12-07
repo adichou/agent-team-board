@@ -3201,7 +3201,7 @@ function f_createBuildActions(components) {
     }
   }
 
-  function mergeScopeModel(p, lazyAnalysis) {
+  function mergeScopeModel(p, lazyAnalysis, v) {
     const gate = (p.steps || []).find((s) => s.key === 'merge');
     // BUG-20261207-004：分析改由合并步懒加载（ensureMergeAnalysis）——undefined 时尚未拉取，
     // 按空分析呈现（面板由加载态承接）；拉取后优先用懒加载结果
@@ -3235,8 +3235,31 @@ function f_createBuildActions(components) {
     const affectedN = new Set(srcRows.map((i) => i.owner)).size; // Y：受源码祖先影响的所选条目数
     // 明细折叠：每条 短 hash + 提交主题 + 归属所选条目；上限 50 防超长（超出注明，两段分别生效）
 
+    // REQ-20261208-003：依赖纳入明细（读 merge.depsIncluded 账本，只读展示）——短 hash、
+    // 主题、归属（deleted-item 附 ticket / no-ticket）、dependedBy 短 hash 及其条目号
+    //（dependedBy 在版本 items 的提交集合反查；账本无 dependedBy 的残缺行不展示）
+    const vItems = Array.isArray(v?.items) ? v.items : [];
+    const autoRows = (Array.isArray(v?.merge?.depsIncluded) ? v.merge.depsIncluded : [])
+      .map((d) => {
+        const hash = String(d.hash || '').toLowerCase();
+        const dependedBy = String(d.dependedBy || '').toLowerCase();
+        const owner = dependedBy
+          ? vItems.find((it) => (Array.isArray(it?.commits) && it.commits.length ? it.commits : (it?.commit ? [it.commit] : []))
+            .map((h) => String(h || '').toLowerCase()).includes(dependedBy))
+          : null;
+        return {
+          hash,
+          subject: String(d.subject || ''),
+          origin: String(d.origin || ''),
+          ticket: d.ticket ? String(d.ticket) : '',
+          dependedBy,
+          owner: owner?.itemId || '',
+        };
+      })
+      .filter((d) => d.hash && d.dependedBy);
+
     const depRows = [...depCommits.values()];
-    return {gate,an,onDev,depN,docN,affectedN,depRows,docRows,docCommits};
+    return {gate,an,onDev,depN,docN,affectedN,depRows,docRows,docCommits,autoRows};
   }
 
   return { mergeScopeModel, copyPromptAndOpenSession, translationControls, commitControls, publishControls, npmResumable, betaPresentation, documentStageControls, reviewTabModel, isNameEmpty, selectableItem, branchHasUpstream, proofreadFiles, languageFiles, currentPanelKey, retryCandidatePanel, newSessionTarget, versionControls, reviewModel, selectLogRow, beginInlineEdit, submitInlineEdit, cancelInlineEdit, closeConfirmation, closeAnswer, closeBetaConfirmation, selectDocLanguage, selectProofreadFile, setEditMode, selectLicense, retryLicenses, cancelEditPending, cleanInvalidConfirmations, dismissOverlay, openLicensePicker, closeLicensePicker, openAddDoc, closeAddDoc, openReview, closeReview, switchReviewTab, openReleaseTab, openPushConfirm, openSecondaryEdit, requestEditSwitch, requestEditRefresh, requestEditClose, doEditSwitch, doEditRefresh, closeEditDialog, paginateItems, itemsPageView, submitItemsSearch, clearItemsSearch, gotoItemsPage, setItemsQueryInput, updateCreateDraft, updateLogQueryInput, updateSecondaryEditContent, updatePublishDraft, updateAnswerText, reconcileLifecycle, snapshot, restoreView, applyPendingRestore, setTab, expandVersions,

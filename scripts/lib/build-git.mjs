@@ -484,6 +484,63 @@ function f_isReleaseDocCommit(files, docNames) {
   return files.every((f) => docNames.has(f));
 }
 
+// REQ-20261208-003 依赖判定辅助（纯函数）：提交主题归属分类——解析首个 REQ-/BUG- 编号并对照
+// 当前看板条目号集合。Git 不记录提交归属，只能按主题编号解析：无编号 → no-ticket（无单号
+// 提交）；编号存在 → has-item（有条目归属，不自动纳入，走 SPEC-06 点名诊断）；编号不存在
+// → deleted-item（已删除条目，附解析出的 ticket）。knownItems 缺省空集 = 全部按已删除处理。
+function f_commitAttribution(subject, knownItems) {
+  const m = /((?:REQ|BUG)-\d{8}-\d{3})/.exec(String(subject || ''));
+  if (!m) return { origin: 'no-ticket' };
+  return (knownItems && knownItems.has(m[1]))
+    ? { origin: 'has-item', ticket: m[1] }
+    : { origin: 'deleted-item', ticket: m[1] };
+}
+
+// REQ-20261208-003 依赖判定辅助：读取某提交相对目标分支的祖先提交清单（hash / 主题 / 变更
+// 文件），与 i_analyzePublishIsolation 同一读取方式（git log --name-only --no-renames，按
+// 提交分块解析，文件行不含原始制表符）。输出按祖先序（旧→新，git log 新→旧反转）排列，
+// 供依赖纳入按依赖顺序插队重放。读取失败返回空数组（best-effort：无候选时维持既有
+// 「隔离合并冲突」报错口径，不因读取失败改变冲突语义）。
+function f_unselectedAncestors(runRoot, commit, targetBranch) {
+  try {
+    const out = f_gitOk(runRoot, ['log', `${targetBranch}..${commit}`, '--format=%H%x09%s', '--name-only', '--no-renames'], '读取未选祖先');
+    const logged = [];
+    let cur = null;
+    for (const line of out.split('\n')) {
+      const meta = /^([0-9a-f]{40,64})\t(.*)$/.exec(line);
+      if (meta) {
+        cur = { hash: meta[1].toLowerCase(), subject: meta[2] || '', files: [] };
+        logged.push(cur);
+      } else if (cur && line.trim()) {
+        cur.files.push(line.trim());
+      }
+    }
+    return logged.reverse();
+  } catch {
+    return [];
+  }
+}
+
+// REQ-20261208-003 依赖判定辅助：冲突文件清单采集——既有 `diff --name-only
+// --diff-filter=U`（真实 git 的精确未合并清单）之外，补解析 cherry-pick 输出里的
+// 「CONFLICT …Merge conflict in <路径>」行（git 冲突报告的标准输出，与未合并清单同源，
+// 两处取并集去重）。litenvi lite git 无未合并清单模型（--diff-filter=U 恒空），此解析
+// 保证依赖判定在真实 git 与 lite git 下口径一致；仅两处都取不到时清单为空（维持既有
+// 「无候选 → 真实冲突报错」口径，不改变冲突语义）。
+function f_conflictFilesOf(pickResult, runRoot) {
+  const unmerged = String(f_gitRaw(runRoot, ['diff', '--name-only', '--diff-filter=U']).stdout || '')
+    .split('\n').map((s) => s.trim()).filter(Boolean);
+  const reported = [];
+  for (const line of `${String(pickResult.stdout || '')}\n${String(pickResult.stderr || '')}`.split('\n')) {
+    const m = /^CONFLICT .*Merge conflict in (.+?)\s*$/.exec(line.trim());
+    if (m) {
+      const p = m[1].trim();
+      if (p && !reported.includes(p)) reported.push(p);
+    }
+  }
+  return [...new Set([...unmerged, ...reported])];
+}
+
 // 私有：读目录内 package.json 并解析（REQ-20261116-003 合并结果树扫描用）。文件不存在或
 // JSON 解析失败返回 null——清单缺失按无本地依赖放行（非 Node 项目；清单合法性与 dist-tag
 // 口径不在此判定，与发布预检「无 package.json 如实放行」一致）。
@@ -511,7 +568,18 @@ function f_manifestAt(dir) {
 // REQ-20261116-003：全部提交重放成功后、清理工作树前，扫描合并结果树的 package.json——
 // 检出 file:/link: 本地依赖即整批拒绝（reset --hard 回退到合并前主分支头，main 引用零变动、
 // 无部分合入），全部提交记失败并附检出明细与替换指引（重试在 dev 替换为正式版本后重开）。
-export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [] } = {}) {
+// REQ-20261208-003 依赖自动纳入：重放冲突时不再一律中止——在冲突提交的未选祖先里找「改过
+// 本批冲突文件、且无条目归属（已删除条目 / 无单号提交）」的提交，自动纳入本次合并：按祖先序
+// 插队先于依赖它的提交重放（仍走 cherry-pick -x 保留溯源），然后原提交继续重放；纳入本身再
+// 遇冲突按同一规则迭代（依赖链逐级纳入，候选集合有限且单调消耗，不会死循环）。有条目归属但
+// 未入选的祖先不自动纳入：中止置失败并点名缺失前置（短 hash + 主题）与依赖它的所选提交
+//（短 hash + 条目号）；无任何候选（与依赖无关的真实冲突）维持既有冲突报错口径。发布文档
+// 祖先不进候选（维持随「文档合并」步处理）。knownItems = 当前看板条目号集合（服务端读出后
+// 传入，缺省空集 = 主题带编号也按已删除条目处理）；langs / customDocs 与隔离分析同源传入，
+// 发布文档判定按版本口径。返回值新增 depsIncluded: [{ hash, subject, origin, ticket?,
+// dependedBy, includedAt }]（纳入留账，随 merge.depsIncluded 落账）；纳入提交的重放行
+// itemId 记 'dep'，随 merge.replays 追加（发布包含性排除清单自动覆盖）。
+export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs } = {}) {
   const baseBranch = i_precheckMerge(root, items);
   const targetBranch = i_resolveMainBranch(root) || 'main';
   // REQ-20261116-003：合并前主分支头——本地依赖拦截整批回退的基准（回退后 main 引用与合并前一致）
@@ -531,6 +599,17 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
   const outcome = new Map(); // commit → { ok, error?, alreadyIncluded? }（执行一次，多行复用）
   const replayRows = [];
   const warnings = [];
+  // REQ-20261208-003：依赖判定与自动纳入——重放队列改可变（冲突时把被依赖候选按祖先序插队
+  // 到当前提交之前、原提交重新排队），dep 行 itemId 记 'dep'；depsIncluded 为纳入留账。
+  const docNames = f_publishRootDocNames(langs, customDocs);
+  const known = knownItems instanceof Set
+    ? knownItems
+    : new Set((Array.isArray(knownItems) ? knownItems : []).map((s) => String(s || '')).filter(Boolean));
+  const enqueued = new Set(uniqueCommits);
+  const selectedSet = new Set(uniqueCommits);
+  const queue = uniqueCommits.map((c) => ({ commit: c, dep: false }));
+  const depsIncluded = [];
+  let qi = 0;
   const inPlace = baseBranch === targetBranch; // 理论上 dev 前置下不出现；保留与旧实现一致的兜底
   let wt = null;
   if (!inPlace) {
@@ -543,36 +622,74 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
   }
   const cwd = inPlace ? root : wt;
   try {
-    for (const commit of uniqueCommits) {
+    while (qi < queue.length) {
+      const entry = queue[qi];
+      const commit = entry.commit;
       // 幂等续传：原始提交已是主分支祖先（旧 --no-ff 版本 / 已并入）→ 记成功不重放
       if (f_isAncestorOf(cwd, commit, targetBranch)) {
         outcome.set(commit, { ok: true, alreadyIncluded: true });
+        qi += 1;
         continue;
       }
       // 幂等续传：该提交此前已重放（重放提交在主分支）→ 记成功不重放（补丁已在 main）
       const replayedKnown = knownReplays.get(commit);
       if (replayedKnown && f_isAncestorOf(cwd, replayedKnown, targetBranch)) {
         outcome.set(commit, { ok: true, alreadyIncluded: true });
+        qi += 1;
         continue;
       }
       const r = f_gitRaw(cwd, ['cherry-pick', '-x', commit]);
       if (r.status === 0) {
         const replayed = String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
         outcome.set(commit, { ok: true });
-        replayRows.push({ itemId: orderedPairs.find((p) => p.commit === commit)?.itemId || '', original: commit, replayed });
+        replayRows.push({ itemId: entry.dep ? 'dep' : (orderedPairs.find((p) => p.commit === commit)?.itemId || ''), original: commit, replayed });
+        qi += 1;
         continue;
       }
-      // 冲突可诊断：现场采集冲突文件清单（abort 前）与提交主题，报错含具体提交、文件和原因
-      const conflictFiles = String(f_gitRaw(cwd, ['diff', '--name-only', '--diff-filter=U']).stdout || '')
-        .split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 8);
+      // REQ-20261208-003 依赖判定：冲突时现场采集冲突文件清单（abort 前，未合并清单 ∪
+      // cherry-pick 输出的 CONFLICT 行），在该提交的未选祖先里找改过任一冲突文件、尚未
+      // 纳入 / 重放、非发布文档的候选，按归属分类处置。
+      const conflictFiles = f_conflictFilesOf(r, cwd);
       const subject = String(f_gitRaw(root, ['log', '-1', '--format=%s', commit]).stdout || '').trim();
-      const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
-      f_gitRaw(cwd, ['cherry-pick', '--abort']); // 冲突现场清理（best-effort，不吞并报错）
-      outcome.set(commit, {
-        ok: false,
-        error: `隔离合并冲突（提交 ${commit.slice(0, 12)}${subject ? `「${subject.slice(0, 80)}」` : ''}${conflictFiles.length ? `；冲突文件：${conflictFiles.join('、')}` : ''}）：${(detail || '冲突').slice(0, 240)}`.slice(0, 400),
+      const entryItem = orderedPairs.find((p) => p.commit === commit)?.itemId || '';
+      const candidates = f_unselectedAncestors(cwd, commit, targetBranch)
+        .filter((c) => !selectedSet.has(c.hash) && !enqueued.has(c.hash))
+        .filter((c) => !f_isReleaseDocCommit(c.files, docNames))
+        .filter((c) => c.files.some((f) => conflictFiles.includes(f)));
+      // 有条目归属但未入选的候选不自动纳入：点名缺失前置与依赖它的所选提交后中止（SPEC-06）
+      const blocker = candidates.find((c) => f_commitAttribution(c.subject, known).origin === 'has-item');
+      if (blocker) {
+        f_gitRaw(cwd, ['cherry-pick', '--abort']); // 冲突现场清理（best-effort，不吞并报错）
+        outcome.set(commit, {
+          ok: false,
+          error: `缺少前置提交 ${blocker.hash.slice(0, 8)}「${String(blocker.subject || '').slice(0, 80)}」（其条目 ${blocker.ticket} 仍在看板、未入选本版本，不自动纳入）：被${entry.dep ? '前置提交' : '所选提交'} ${commit.slice(0, 8)}${entryItem ? `（${entryItem}）` : ''}依赖——请把该提交加入版本计划后重试`.slice(0, 400),
+        });
+        break; // 逐条推进：一条失败即中止，保留已成功条目供重试续传
+      }
+      if (!candidates.length) {
+        // 无候选：与依赖无关的真实冲突，维持现有冲突报错口径（提交 + 冲突文件清单 + 原因）
+        const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
+        f_gitRaw(cwd, ['cherry-pick', '--abort']);
+        outcome.set(commit, {
+          ok: false,
+          error: `隔离合并冲突（提交 ${commit.slice(0, 12)}${subject ? `「${subject.slice(0, 80)}」` : ''}${conflictFiles.length ? `；冲突文件：${conflictFiles.slice(0, 8).join('、')}` : ''}）：${(detail || '冲突').slice(0, 240)}`.slice(0, 400),
+        });
+        break; // 逐条推进：一条失败即中止，保留已成功条目供重试续传
+      }
+      // 自动纳入（宁多勿缺）：abort 后把无条目归属候选按祖先序插队到当前提交之前，原提交
+      // 重新排队现场继续重放；纳入本身再遇冲突由同一分支迭代（依赖链逐级纳入）。
+      f_gitRaw(cwd, ['cherry-pick', '--abort']);
+      const inserts = candidates.map((c) => {
+        const att = f_commitAttribution(c.subject, known);
+        enqueued.add(c.hash);
+        const row = { hash: c.hash, subject: c.subject || '', origin: att.origin };
+        if (att.ticket) row.ticket = att.ticket;
+        row.dependedBy = commit;
+        row.includedAt = new Date().toISOString();
+        depsIncluded.push(row);
+        return { commit: c.hash, dep: true };
       });
-      break; // 逐条推进：一条失败即中止，保留已成功条目供重试续传
+      queue.splice(qi, 1, ...inserts, entry); // 原位换入：先重放候选（祖先序），随后原提交重试（qi 不变）
     }
     // REQ-20261116-003：全部提交重放成功（无冲突中止行）后、清理工作树前，扫描合并结果树的
     // package.json（隔离工作树即 main 的合并结果树；main 原本没有清单而重放引入时同样覆盖）。
@@ -591,6 +708,7 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         }
         for (const commit of uniqueCommits) outcome.set(commit, { ok: false, error: guardError });
         replayRows.length = 0;
+        depsIncluded.length = 0; // REQ-20261208-003：整批回退后纳入事实一并作废（重放提交已离开 main）
       }
     }
   } finally {
@@ -608,7 +726,7 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
     const o = outcome.get(commit);
     if (o) results.push({ itemId, commit, ...o });
   }
-  return { results, replays: replayRows, baseBranch, warnings };
+  return { results, replays: replayRows, depsIncluded, baseBranch, warnings };
 }
 
 // 受限写（REQ-20260926-002 文档合并）：把审核通过的发布文档提交（dev 上的 docs: 提交）

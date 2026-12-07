@@ -28,7 +28,7 @@ import { i_statusFileOfItemDir } from './lib/core-base.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
-import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
+import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeDeps, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
 import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
@@ -1468,11 +1468,17 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         // BUG-20260921-015：一条目多提交逐提交展开并按 Git 依赖顺序重放；既有 replays 证据
         // 一并传入（已重放提交幂等记成功，不重复 cherry-pick）。
         const pending = v.items.filter((x) => !x.mergedAt);
+        // REQ-20261208-003：看板现存条目号集合作归属判定依据（编号仍存在的未选祖先不自动
+        // 纳入，合并失败点名诊断）；语言集与自定义文档随版本传入，发布文档祖先判定同源。
+        const knownItems = new Set(i_listItems(board).map((it) => String(it.id || '')));
         const r = i_mergeIsolatedIntoMain(root, {
           versionId: v.id,
           versionName: v.name,
           items: pending,
           replays: v.merge?.replays || [],
+          knownItems,
+          langs: v.langs,
+          customDocs: v.customDocs,
         });
         // REQ-20260915-002：全量合并成功时记录最终主分支头（作为发布冻结证据；
         // 旧计划无 merge.mainSha 时按「候选 + 额外提交」口径展示）。
@@ -1491,6 +1497,9 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         version = i_finishMerge(board, v.id, { results: r.results, mainSha });
         version.mergeWarnings = r.warnings || [];
         if ((r.replays || []).length) version = i_saveMergeReplays(board, v.id, r.replays);
+        // REQ-20261208-003：依赖纳入留账（成功 / 冲突失败都落——已重放成功的纳入提交保留证据
+        // 供重试续传；发布创建的「额外提交」排除清单经 merge.replays 的 dep 行自动覆盖）
+        if ((r.depsIncluded || []).length) version = i_saveMergeDeps(board, v.id, r.depsIncluded);
       } catch (e) {
         // 合并执行中异常（如工作树创建失败）：未覆盖的条目按失败落盘，版本置 failed 可重试
         const done = new Set(v.items.filter((x) => x.mergedAt).map((x) => x.itemId));
