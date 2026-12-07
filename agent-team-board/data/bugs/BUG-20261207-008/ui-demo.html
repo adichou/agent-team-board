@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261207-008 交互演示：审查发布文档「通过审核」处理中状态与失败留痕</title>
+<style>
+  /* 全部样式内联，无外网依赖；配色沿用看板深色弹窗基调的简化版 */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; background: #161b22; color: #e6edf3; padding: 20px 28px 60px; line-height: 1.6; }
+  h1 { font-size: 20px; margin-bottom: 6px; }
+  .intro { color: #9aa7b3; font-size: 13px; margin-bottom: 16px; }
+  .intro code { background: #21283b; padding: 1px 6px; border-radius: 4px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #1c2333; border: 1px solid #2d3a55; border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; font-size: 13px; }
+  .controls label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .controls button, .btn { background: #2f81f7; border: none; color: #fff; border-radius: 6px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+  .controls button.quiet { background: #30363d; }
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 980px) { .panels { grid-template-columns: 1fr; } }
+  .panel { border: 1px solid #2d3a55; border-radius: 10px; overflow: hidden; background: #1c2333; }
+  .panel-head { padding: 10px 14px; font-size: 14px; font-weight: 600; border-bottom: 1px solid #2d3a55; display: flex; justify-content: space-between; align-items: center; }
+  .panel-head .tag { font-size: 12px; font-weight: 400; padding: 2px 10px; border-radius: 10px; }
+  .panel.buggy .tag { background: #6e2231; color: #ff9aa8; }
+  .panel.fixed .tag { background: #14432a; color: #6ed49a; }
+  .panel-note { padding: 8px 14px; font-size: 12px; color: #9aa7b3; border-bottom: 1px solid #2d3a55; }
+  /* 审查弹窗简化结构：页签 + 多语言栏 */
+  .tabs { display: flex; gap: 6px; padding: 10px 14px 0; }
+  .tab { border: 1px solid #2d3a55; border-bottom: none; border-radius: 6px 6px 0 0; padding: 4px 12px; font-size: 12px; background: #161b22; color: #9aa7b3; }
+  .tab.active { color: #e6edf3; background: #232b3e; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 14px 16px; }
+  .col { border: 1px solid #2d3a55; border-radius: 8px; background: #232b3e; overflow: hidden; display: flex; flex-direction: column; }
+  .col-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #2d3a55; flex-wrap: wrap; }
+  .fname { font-size: 12px; font-weight: 600; }
+  .st { font-size: 11px; padding: 1px 8px; border-radius: 9px; white-space: nowrap; }
+  .st-wait { background: #4a3b12; color: #e3b341; }
+  .st-ok { background: #14432a; color: #6ed49a; }
+  .col-acts { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .btn.small { padding: 3px 10px; font-size: 12px; }
+  .btn.primary { background: #2f81f7; }
+  .btn:disabled { background: #30363d; color: #6e7681; cursor: not-allowed; }
+  .review-err { font-size: 11px; color: #ff9aa8; flex-basis: 100%; }
+  .col-body { padding: 10px; font-size: 12px; color: #9aa7b3; min-height: 84px; }
+  .col-body h3 { font-size: 13px; color: #e6edf3; margin-bottom: 4px; }
+  /* 右上角 toast（现状唯一的反馈通道） */
+  #toast { position: fixed; top: 16px; right: 16px; background: #2ea043; color: #fff; padding: 8px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 50; max-width: 360px; }
+  #toast.show { opacity: 1; }
+  #toast.err { background: #b62324; }
+  .hint { font-size: 12px; color: #9aa7b3; margin-top: 10px; }
+  .held-count { font-size: 12px; color: #e3b341; }
+</style>
+</head>
+<body>
+<h1>BUG-20261207-008 交互演示：审查发布文档「通过审核」</h1>
+<p class="intro">本页对照演示缺陷现状与修复后效果。左块复刻现状：点击「通过审核」无任何界面反馈、失败只靠右上角提示闪现；右块为修复后：处理中态「审核中…」+ 禁用、其他栏不受影响、失败原因留在按钮旁。顶部开关控制模拟请求的快慢与成败，两侧共用同一开关，方便对照体验。</p>
+
+<div class="controls">
+  <label><input type="checkbox" id="slowMode"> 模拟请求变慢（发出后挂起，点「放行挂起的请求」才返回）</label>
+  <label><input type="checkbox" id="failMode"> 模拟请求失败（服务端返回错误：文件不存在或不可读）</label>
+  <button type="button" class="quiet" id="releaseBtn">放行挂起的请求</button>
+  <button type="button" class="quiet" id="resetBtn">复位演示</button>
+  <span class="held-count" id="heldCount"></span>
+</div>
+
+<div class="panels">
+  <section class="panel buggy" id="panelBuggy">
+    <div class="panel-head"><span>现状（缺陷）</span><span class="tag">点击无反馈</span></div>
+    <div class="panel-note">复刻当前实现：点击后只发请求、界面毫无变化；任何一栏在途时，所有栏的再次点击都被静默忽略；失败只有右上角提示，约 3 秒后消失，页面无留痕。</div>
+    <div class="tabs"><span class="tab active">README（0/2）</span><span class="tab">CHANGELOG（0/2）</span></div>
+    <div class="cols" id="buggyCols"></div>
+    <div class="hint">体验：勾选「模拟请求变慢」后点「通过审核」，再快速连点——什么都不会发生；改勾「模拟请求失败」再点，只见右上角红提示一闪而过。</div>
+  </section>
+
+  <section class="panel fixed" id="panelFixed">
+    <div class="panel-head"><span>修复后（本单预期）</span><span class="tag">处理中可见、失败有留痕</span></div>
+    <div class="panel-note">对应 EXPECT-01/02/03：在途栏按钮「审核中…」并禁用；其他栏不受影响可正常审核；失败原因留在按钮旁不随提示消失，按钮恢复可点、可直接重试。</div>
+    <div class="tabs"><span class="tab active">README（<span id="fixedReviewedCount">0</span>/2）</span><span class="tab">CHANGELOG（0/2）</span></div>
+    <div class="cols" id="fixedCols"></div>
+    <div class="hint">体验：同一开关下点「通过审核」——该栏立即「审核中…」且不可再点，另一栏照常可点；失败时按钮旁出现红色原因说明并留存，再点一次（放行失败后）即重试。</div>
+  </section>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+  var FILES = [
+    { file: 'README.md', lang: '（中文）', title: 'README', body: 'agent-team-board 是什么、怎么装、怎么用。' },
+    { file: 'README_en.md', lang: '（English）', title: 'README', body: 'What agent-team-board is, how to install and use it.' },
+  ];
+  var f_state = { slow: false, fail: false, held: [], heldTick: null };
+
+  function renderCheckboxStates() {
+    f_state.slow = document.getElementById('slowMode').checked;
+    f_state.fail = document.getElementById('failMode').checked;
+  }
+  function updateHeldCount() {
+    document.getElementById('heldCount').textContent =
+      f_state.held.length ? ('挂起中的模拟请求：' + f_state.held.length + ' 个') : '';
+  }
+  function showToast(msg, isErr) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.toggle('err', Boolean(isErr));
+    el.classList.add('show');
+    window.clearTimeout(el._timer);
+    el._timer = window.setTimeout(function () { el.classList.remove('show'); }, 3200); // 与现状一致：约 3.2 秒自动消失
+  }
+
+  /* ---------- 模拟请求层（两侧共用） ---------- */
+  // 返回 Promise：slow 模式挂起直到「放行」；fail 模式以错误结束；否则约 0.4 秒后成功。
+  function requestReview(file) {
+    renderCheckboxStates();
+    if (f_state.slow) {
+      return new Promise(function (resolve, reject) {
+        var job = { file: file, release: function () {
+          if (f_state.fail) reject(new Error('审核失败：' + file + ' 不存在或不可读：先编写并保存再通过审核（模拟）'));
+          else resolve();
+        } };
+        f_state.held.push(job);
+        updateHeldCount();
+      });
+    }
+    return new Promise(function (resolve, reject) {
+      window.setTimeout(function () {
+        if (f_state.fail) reject(new Error('审核失败：' + file + ' 不存在或不可读：先编写并保存再通过审核（模拟）'));
+        else resolve();
+      }, 400);
+    });
+  }
+
+  /* ---------- 左块：复刻缺陷现状 ---------- */
+  // 现状实现要点：busy 是整块共用一份（buggyBusy），按钮渲染不看 busy，失败只进 toast。
+  var f_buggy = { busy: false, states: {} };
+  function buggyColHtml(f) {
+    var reviewed = f_buggy.states[f.file] === 'reviewed';
+    return '<div class="col">' +
+      '<div class="col-head">' +
+        '<span class="fname">' + f.file + f.lang + '</span>' +
+        '<span class="st ' + (reviewed ? 'st-ok' : 'st-wait') + '">' + (reviewed ? '已审核' : '已翻译待审核') + '</span>' +
+        '<span class="col-acts"><button type="button" class="btn small primary" data-buggy-approve="' + f.file + '"' +
+          (reviewed ? ' disabled' : '') + '>' + (reviewed ? '✔ 已审核' : '通过审核') + '</button></span>' +
+      '</div>' +
+      '<div class="col-body"><h3>' + f.title + '</h3>' + f.body + '</div>' +
+    '</div>';
+  }
+  function renderBuggy() {
+    document.getElementById('buggyCols').innerHTML = FILES.map(buggyColHtml).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-buggy-approve]'), function (btn) {
+      btn.addEventListener('click', function () { buggyApprove(btn.getAttribute('data-buggy-approve')); });
+    });
+  }
+  function buggyApprove(file) {
+    if (f_buggy.busy) return; // 现状：整块共用忙碌标记，任何一栏在途时所有点击被静默忽略——无提示
+    f_buggy.busy = true;
+    requestReview(file).then(function () {
+      f_buggy.states[file] = 'reviewed';
+      showToast('✓ ' + file + ' 已通过审核（1/2）', false);
+    }).catch(function (e) {
+      showToast('✕ ' + e.message, true); // 现状：失败只有 toast，页面上不留任何说明
+    }).then(function () {
+      f_buggy.busy = false;
+      renderBuggy();
+    });
+  }
+
+  /* ---------- 右块：修复后预期 ---------- */
+  // 修复要点：busy 按文件粒度（busyFile）、按钮「审核中…」+ disabled、失败说明留按钮旁（data-review-error）、重试成功清错误。
+  var f_fixed = { busyFile: null, states: {}, errs: {} };
+  function fixedColHtml(f) {
+    var reviewed = f_fixed.states[f.file] === 'reviewed';
+    var busy = f_fixed.busyFile === f.file;
+    var label = reviewed ? '✔ 已审核' : (busy ? '审核中…' : '通过审核');
+    var err = f_fixed.errs[f.file];
+    return '<div class="col">' +
+      '<div class="col-head">' +
+        '<span class="fname">' + f.file + f.lang + '</span>' +
+        '<span class="st ' + (reviewed ? 'st-ok' : 'st-wait') + '">' + (reviewed ? '已审核' : '已翻译待审核') + '</span>' +
+        '<span class="col-acts">' +
+          '<button type="button" class="btn small primary" data-fixed-approve="' + f.file + '"' +
+            ((reviewed || busy) ? ' disabled' : '') + '>' + label + '</button>' +
+          (err ? '<span class="review-err" data-review-error="' + f.file + '">' + err + '</span>' : '') +
+        '</span>' +
+      '</div>' +
+      '<div class="col-body"><h3>' + f.title + '</h3>' + f.body + '</div>' +
+    '</div>';
+  }
+  function renderFixed() {
+    document.getElementById('fixedCols').innerHTML = FILES.map(fixedColHtml).join('');
+    document.getElementById('fixedReviewedCount').textContent =
+      FILES.filter(function (f) { return f_fixed.states[f.file] === 'reviewed'; }).length;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-fixed-approve]'), function (btn) {
+      btn.addEventListener('click', function () { fixedApprove(btn.getAttribute('data-fixed-approve')); });
+    });
+  }
+  function fixedApprove(file) {
+    if (f_fixed.busyFile || f_fixed.states[file] === 'reviewed') return;
+    f_fixed.errs[file] = null; // 重试发起时清除上一次失败说明
+    f_fixed.busyFile = file;   // 修复：按文件粒度互斥，其余栏不受影响
+    renderFixed();
+    requestReview(file).then(function () {
+      f_fixed.states[file] = 'reviewed';
+      f_fixed.errs[file] = null;
+      showToast('✓ ' + file + ' 已通过审核（' + document.getElementById('fixedReviewedCount').textContent + '/2）', false);
+    }).catch(function (e) {
+      // 修复：失败原因留在按钮旁，不随 toast 消失
+      f_fixed.errs[file] = e.message;
+      showToast('✕ ' + e.message, true);
+    }).then(function () {
+      f_fixed.busyFile = null;
+      renderFixed();
+    });
+  }
+
+  /* ---------- 顶部控制 ---------- */
+  document.getElementById('releaseBtn').addEventListener('click', function () {
+    var jobs = f_state.held.splice(0);
+    jobs.forEach(function (job) { job.release(); });
+    updateHeldCount();
+  });
+  document.getElementById('resetBtn').addEventListener('click', function () {
+    f_state.held.splice(0);
+    updateHeldCount();
+    f_buggy = { busy: false, states: {} };
+    f_fixed = { busyFile: null, states: {}, errs: {} };
+    renderBuggy();
+    renderFixed();
+    document.getElementById('toast').classList.remove('show');
+  });
+
+  renderBuggy();
+  renderFixed();
+})();
+</script>
+</body>
+</html>
