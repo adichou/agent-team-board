@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261207-007 界面演示 — apidocs 命令组登记与看板命令页</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --panel: #ffffff;
+    --line: #d9dee5;
+    --fg: #1f2733;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-soft: #eff4ff;
+    --warn-bg: #fff7ed;
+    --warn-line: #fdba74;
+    --ok-bg: #f0fdf4;
+    --ok-line: #86efac;
+    --code-bg: #0f172a;
+    --code-fg: #e2e8f0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 16px; max-width: 960px; }
+  .switch {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 16px;
+    background: var(--panel);
+  }
+  .switch button {
+    border: 0;
+    background: transparent;
+    padding: 8px 18px;
+    font-size: 14px;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .switch button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .note {
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin: 0 0 18px;
+    max-width: 960px;
+  }
+  .note b { color: var(--accent); }
+  .cols { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    flex: 1 1 420px;
+    min-width: 380px;
+  }
+  .card h2 { font-size: 16px; margin: 0 0 4px; }
+  .card .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .grp { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+  .grp-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--line);
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .tag {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 500;
+    border-radius: 999px;
+    padding: 1px 10px;
+    white-space: nowrap;
+  }
+  .tag.agent { background: var(--warn-bg); border: 1px solid var(--warn-line); color: #9a5b13; }
+  .tag.human { background: var(--ok-bg); border: 1px solid var(--ok-line); color: #166534; }
+  .cmd-list { list-style: none; margin: 0; padding: 6px 0; }
+  .cmd-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 12px;
+    font-size: 14px;
+  }
+  .cmd-list li:hover { background: #f1f5f9; }
+  .cmd-name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); white-space: nowrap; }
+  .cmd-desc { color: var(--muted); text-align: right; }
+  .searchbar { display: flex; gap: 8px; margin-bottom: 12px; }
+  .searchbar input {
+    flex: 1;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  .searchbar input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .btn {
+    border: 1px solid var(--line);
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 14px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.hidden { display: none; }
+  .empty {
+    border: 1px dashed var(--line);
+    border-radius: 8px;
+    padding: 18px 12px;
+    text-align: center;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .statebar {
+    font-size: 13px;
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-top: 4px;
+    border: 1px solid transparent;
+  }
+  .statebar.ok { background: var(--ok-bg); border-color: var(--ok-line); color: #166534; }
+  .statebar.empty { background: var(--warn-bg); border-color: var(--warn-line); color: #9a5b13; }
+  details.help { margin-top: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; max-width: 960px; }
+  details.help summary { cursor: pointer; font-weight: 600; }
+  pre.term {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-x: auto;
+    white-space: pre;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  pre.term .hl { color: #93c5fd; font-weight: 700; }
+  pre.term .miss { color: #fca5a5; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 18px; max-width: 960px; }
+</style>
+</head>
+<body>
+  <h1>BUG-20261207-007 界面演示：apidocs 命令组的登记与展示</h1>
+  <p class="lead">本单不改任何 apidocs 命令的行为，只做「补登记」。演示回答一个问题：<b>注册表里登记了 apidocs 之后，看板「命令」页到底长什么样？</b>答案是——和现在完全一样（apidocs 因 agentOnly 对看板隐藏）；变化发生在注册表原始数据和终端帮助里。用下面的开关对照「修复前 / 修复后」。</p>
+
+  <div class="switch" role="group" aria-label="修复前后切换">
+    <button type="button" id="btnBefore" aria-pressed="true">修复前（现状）</button>
+    <button type="button" id="btnAfter" aria-pressed="false">修复后（预期）</button>
+  </div>
+
+  <div class="note" id="note">当前：<b>修复前</b>。注册表里没有 apidocs 组——注意左栏（注册表原始数据）与右栏（看板页面）<b>都</b>看不到 apidocs：页面平静，但这不是「按规则隐藏」，而是「根本没登记」，帮助和文档里也找不到它。</div>
+
+  <div class="cols">
+    <section class="card" aria-label="命令注册表原始数据">
+      <h2>命令注册表（cli-registry.mjs 原始数据）</h2>
+      <p class="sub">看板「命令」页、服务端白名单的唯一事实源。agentOnly = 只给 Agent 会话用，看板隐藏。</p>
+      <div id="registry"></div>
+      <div class="statebar ok" id="registryState"></div>
+    </section>
+
+    <section class="card" aria-label="看板命令页">
+      <h2>看板 ·「命令」页（人工实际看到的）</h2>
+      <p class="sub">只渲染非 agentOnly 的分组与命令；搜索无结果时给出「清除」入口。</p>
+      <div class="searchbar">
+        <input id="cmdSearch" type="text" placeholder="搜索命令，例如 show 或 apidocs" aria-label="搜索命令">
+        <button type="button" class="btn hidden" id="cmdClearQ">清除</button>
+      </div>
+      <div id="board"></div>
+      <div class="statebar" id="boardState"></div>
+    </section>
+  </div>
+
+  <details class="help">
+    <summary>终端对照：atb --help 里的 apidocs 段落（EXPECT-01 / EXPECT-03）</summary>
+    <p class="sub" style="color:var(--muted)">看板页面看不出差别，真正的「可发现性」修复在终端帮助里。下面是 `atb --help` 与 `atb apidocs` 用法文本中 apidocs 相关部分在两个状态下的对照（节选）。</p>
+    <pre class="term" id="termHelp"></pre>
+  </details>
+
+  <footer>说明：本页为纯静态演示，数据是写死在页面里的两份模拟注册表，不连接看板服务。修复验收以 test-cases.md 登记的可执行用例为准。</footer>
+
+<script>
+(function () {
+  'use strict';
+  // apidocs 组的 7 个子命令（与 scripts/atb.mjs 的实际分发一致）
+  var APIDOCS_COMMANDS = [
+    { name: 'apidocs start', desc: '生成 API-export / API-bin 初稿并返回查漏补缺提示词' },
+    { name: 'apidocs issue', desc: '回执一条差异（缺失 / 多余，需 RUN-ID）' },
+    { name: 'apidocs done', desc: '收尾回执（差异回显看板，供人工逐条决断）' },
+    { name: 'apidocs fail', desc: '中断回执（看板显示原因并提供重试入口）' },
+    { name: 'apidocs show', desc: '视图（初稿全文 / 差异 / 决断 / 状态）' },
+    { name: 'apidocs draft-prompt', desc: '重新输出查漏补缺提示词（--id 必填，--run 可选）' },
+    { name: 'apidocs finalize', desc: '定稿：初稿写入项目根并登记为发布文档' }
+  ];
+
+  // 两份模拟注册表：每项 { id, label, agentOnly, commands }
+  // 只列与本单相关的代表分组；其余分组用「……」占位说明。
+  var REGISTRY = {
+    before: [
+      { id: 'item', label: '条目生命周期', agentOnly: false, commands: [
+        { name: 'rename', desc: '更改待接受条目标题与描述' },
+        { name: 'delete', desc: '删除待接受条目' },
+        { name: 'status', desc: '变更状态（accepted / planned / done 仅限人工）' }
+      ] },
+      { id: 'skillscheck', label: 'AI 技能核对', agentOnly: true, commands: [
+        { name: 'skillscheck start', desc: '启动一轮 AI 技能核对' },
+        { name: 'skillscheck issue', desc: '回执一条建议（过时 / 缺失）' },
+        { name: 'skillscheck done', desc: '完成回执（建议回显看板）' },
+        { name: 'skillscheck fail', desc: '中断回执' },
+        { name: 'skillscheck show', desc: '结果视图' }
+      ] },
+      { id: 'query', label: '查询', agentOnly: false, commands: [
+        { name: 'list', desc: '列出条目（含各状态计数）' },
+        { name: 'show', desc: '查看条目详情' }
+      ] }
+      // 修复前：这里没有 apidocs 组——REQ-20261201-006 加命令时漏登记
+    ],
+    after: [
+      { id: 'item', label: '条目生命周期', agentOnly: false, commands: [
+        { name: 'rename', desc: '更改待接受条目标题与描述' },
+        { name: 'delete', desc: '删除待接受条目' },
+        { name: 'status', desc: '变更状态（accepted / planned / done 仅限人工）' }
+      ] },
+      { id: 'apidocs', label: 'API 接口文档查漏补缺', agentOnly: true, commands: APIDOCS_COMMANDS },
+      { id: 'skillscheck', label: 'AI 技能核对', agentOnly: true, commands: [
+        { name: 'skillscheck start', desc: '启动一轮 AI 技能核对' },
+        { name: 'skillscheck issue', desc: '回执一条建议（过时 / 缺失）' },
+        { name: 'skillscheck done', desc: '完成回执（建议回显看板）' },
+        { name: 'skillscheck fail', desc: '中断回执' },
+        { name: 'skillscheck show', desc: '结果视图' }
+      ] },
+      { id: 'query', label: '查询', agentOnly: false, commands: [
+        { name: 'list', desc: '列出条目（含各状态计数）' },
+        { name: 'show', desc: '查看条目详情' }
+      ] }
+    ]
+  };
+
+  // 终端帮助对照（节选）：三个状态分别是 --help 缺段 / --help 有段 / apidocs 用法
+  // 注意：占位符里的 < > 写成 &lt; &gt;，本段经 innerHTML 注入
+  var TERM = {
+    before:
+'$ atb --help（节选）\n' +
+'  发布文档 AI 校对（REQ-20260924-001 ……）：\n' +
+'    atb docscheck start --id &lt;BLD-ID&gt; [--by 会话] 启动一轮 AI 校对……\n' +
+'    atb docscheck done &lt;RUN-ID&gt; --summary &lt;要点&gt;  完成回执……\n' +
+'  AI 技能核对（REQ-20261201-007 ……）：\n' +
+'    atb skillscheck start --id &lt;BLD-ID&gt; [--by 会话] 启动一轮 AI 技能核对……\n' +
+'    atb skillscheck done &lt;RUN-ID&gt; --summary &lt;要点&gt;  完成回执……\n' +
+'<span class="miss">  （全文 131 行，搜不到任何「apidocs」——组段落整段缺失）</span>\n\n' +
+'$ atb apidocs（用法文本，修复前）\n' +
+'  atb apidocs start / issue / done / fail / show / finalize ……\n' +
+'<span class="miss">  （列出 6 个子命令，没有 draft-prompt——第 7 个子命令在代码里存在）</span>',
+    after:
+'$ atb --help（节选，修复后）\n' +
+'  发布文档 AI 校对（REQ-20260924-001 ……）：\n' +
+'    atb docscheck start --id &lt;BLD-ID&gt; [--by 会话] 启动一轮 AI 校对……\n' +
+'  AI 技能核对（REQ-20261201-007 ……）：\n' +
+'    atb skillscheck start --id &lt;BLD-ID&gt; [--by 会话] 启动一轮 AI 技能核对……\n' +
+'<span class="hl">  API 接口文档查漏补缺（REQ-20261201-006；独立锁 apidocs.lock，与其他 AI 阶段互不占用）：</span>\n' +
+'<span class="hl">    atb apidocs start --id &lt;BLD-ID&gt; [--by 会话]  生成初稿并返回查漏补缺提示词</span>\n' +
+'<span class="hl">    atb apidocs issue &lt;RUN-ID&gt; --file &lt;…&gt; --type &lt;缺失|多余&gt; …  回执一条差异</span>\n' +
+'<span class="hl">    atb apidocs done &lt;RUN-ID&gt; --summary &lt;要点&gt;   收尾回执</span>\n' +
+'<span class="hl">    atb apidocs fail &lt;RUN-ID&gt; --reason &lt;短句&gt;    中断回执</span>\n' +
+'<span class="hl">    atb apidocs show &lt;RUN-ID&gt;                    视图（初稿 / 差异 / 决断 / 状态）</span>\n' +
+'<span class="hl">    atb apidocs draft-prompt --id &lt;BLD-ID&gt; [--run &lt;RUN-ID&gt;]  重新输出提示词</span>\n' +
+'<span class="hl">    atb apidocs finalize --id &lt;BLD-ID&gt;           定稿并登记为发布文档</span>\n\n' +
+'$ atb apidocs（用法文本，修复后）\n' +
+'<span class="hl">  7 个子命令全部列出，包含 draft-prompt；未知子命令仍打印完整用法并以退出码 1 结束</span>'
+  };
+
+  var state = { phase: 'before', q: '' };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  // 渲染注册表原始数据（左栏）：所有分组都列出，agentOnly 打标
+  function renderRegistry() {
+    var groups = REGISTRY[state.phase];
+    var html = groups.map(function (g) {
+      var tag = g.agentOnly
+        ? '<span class="tag agent">agentOnly · 看板隐藏</span>'
+        : '<span class="tag human">看板可见</span>';
+      var rows = g.commands.map(function (c) {
+        return '<li><span class="cmd-name">atb ' + esc(c.name) + '</span><span class="cmd-desc">' + esc(c.desc) + '</span></li>';
+      }).join('');
+      return '<div class="grp"><div class="grp-title"><span>' + esc(g.label) + '</span>' + tag + '</div><ul class="cmd-list">' + rows + '</ul></div>';
+    }).join('');
+    html += '<div class="grp"><div class="grp-title"><span>……（数据、AI 开发、执行回执、人工决策、发布文档 AI 总结 / 翻译 / 校对等其余分组）</span></div><ul class="cmd-list"><li><span class="cmd-desc">演示从略</span></li></ul></div>';
+    document.getElementById('registry').innerHTML = html;
+    var el = document.getElementById('registryState');
+    if (state.phase === 'before') {
+      el.className = 'statebar empty';
+      el.textContent = '修复前：注册表没有 apidocs 组——看板白名单、接口文档初稿里都查不到这组命令。';
+    } else {
+      el.className = 'statebar ok';
+      el.textContent = '修复后：apidocs 组整组登记（7 个子命令），组级 agentOnly——注册表里有、看板按规则隐藏、网页下发被拒。';
+    }
+  }
+
+  // 渲染看板命令页（右栏）：只显示非 agentOnly 分组 + 搜索过滤 + 空结果清除
+  function renderBoard() {
+    var groups = REGISTRY[state.phase].filter(function (g) { return !g.agentOnly; });
+    var q = state.q.trim();
+    var matched = 0;
+    var html = groups.map(function (g) {
+      var rows = g.commands.filter(function (c) {
+        return !q || c.name.indexOf(q) !== -1 || c.desc.indexOf(q) !== -1;
+      });
+      matched += rows.length;
+      if (!rows.length) return '';
+      return '<div class="grp"><div class="grp-title"><span>' + esc(g.label) + '</span></div><ul class="cmd-list">' +
+        rows.map(function (c) {
+          return '<li data-c="' + esc(c.name) + '"><span class="cmd-name">atb ' + esc(c.name) + '</span><span class="cmd-desc">' + esc(c.desc) + '</span></li>';
+        }).join('') + '</ul></div>';
+    }).join('');
+    var boardEl = document.getElementById('board');
+    var stateEl = document.getElementById('boardState');
+    var clearEl = document.getElementById('cmdClearQ');
+    if (q && !matched) {
+      boardEl.innerHTML = '<div class="empty">没有匹配「' + esc(q) + '」的命令</div>';
+      stateEl.className = 'statebar empty';
+      stateEl.textContent = '空结果：看板目录里搜不到 apidocs。修复前后这一屏完全相同——修复前是「没登记」，修复后是「agentOnly 按规则隐藏」，人工入口都不提供网页执行。';
+      clearEl.classList.remove('hidden');
+    } else {
+      boardEl.innerHTML = html;
+      stateEl.className = 'statebar ok';
+      stateEl.textContent = q
+        ? '搜索命中 ' + matched + ' 条。'
+        : '正常：目录渲染 ' + matched + ' 条可见命令。试试在搜索框输入 apidocs。';
+      clearEl.classList.add('hidden');
+    }
+  }
+
+  function renderAll() {
+    renderRegistry();
+    renderBoard();
+    document.getElementById('termHelp').innerHTML = state.phase === 'before' ? TERM.before : TERM.after;
+    document.getElementById('btnBefore').setAttribute('aria-pressed', String(state.phase === 'before'));
+    document.getElementById('btnAfter').setAttribute('aria-pressed', String(state.phase === 'after'));
+    var note = document.getElementById('note');
+    if (state.phase === 'before') {
+      note.innerHTML = '当前：<b>修复前</b>。注册表里没有 apidocs 组——注意左栏（注册表原始数据）与右栏（看板页面）<b>都</b>看不到 apidocs：页面平静，但这不是「按规则隐藏」，而是「根本没登记」，帮助和文档里也找不到它。';
+    } else {
+      note.innerHTML = '当前：<b>修复后</b>。左栏注册表里出现了完整的 apidocs 组（agentOnly 标记），右栏看板页面<b>依旧不显示它</b>——页面外观不变是预期行为；可发现性由终端帮助（下方折叠面板）与 Agent 会话承接，网页下发会被白名单以「AI Agent 会话工作流命令」拒绝。';
+    }
+  }
+
+  document.getElementById('btnBefore').addEventListener('click', function () { state.phase = 'before'; renderAll(); });
+  document.getElementById('btnAfter').addEventListener('click', function () { state.phase = 'after'; renderAll(); });
+  document.getElementById('cmdSearch').addEventListener('input', function (e) { state.q = e.target.value; renderBoard(); });
+  document.getElementById('cmdClearQ').addEventListener('click', function () {
+    state.q = '';
+    document.getElementById('cmdSearch').value = '';
+    renderBoard();
+    document.getElementById('cmdSearch').focus();
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

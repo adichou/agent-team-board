@@ -4,25 +4,76 @@
 - 归属：独立 Bug（引入来源见 design.md）
 - 引入来源：REQ-20261201-006（引入了 atb apidocs 命令组，但没有同步加进总帮助文本和命令注册表）
 - 创建：2026-12-07T12:41:20.085Z
+- 界面演示：[ui-demo.html](./ui-demo.html)（见文末「界面展示」）
 
-## 现象
+先说结论：**REQ-20261201-006 新增的 `atb apidocs` 命令组能正常执行，但三处「告诉别人它存在」的地方都没有同步更新——总帮助 `atb --help` 没有它、看板「命令」页的注册表没有它、它自己的用法说明还漏了 `draft-prompt` 子命令。** 结果是：人从帮助里发现不了这组命令，看板命令目录里也查不到，AI 核对接口文档时只能把它当「缺失」差异报出来。本单修复「补登记」，不改任何 apidocs 命令本身的行为。
 
-REQ-20261201-006 新增的 atb apidocs 命令组（start / issue / done / fail / show / draft-prompt / finalize）可以正常执行，但总帮助 atb --help 打印的手写 USAGE 文本里没有这一组，看板「命令」页用的命令注册表 cli-registry.mjs 里也没有它。用户从帮助和看板上都发现不了这组命令。
+## 问题现象
 
-补充说明（2026-12-07 登记时实测）：
+**用户报告的现象**：在给版本计划 BLD-20261207-001 做发布文档 AI 核对时，核对 AI 报了一条「缺失」差异——`apidocs` 命令组不在接口文档里，需要单独补。追查发现不是文档写漏了，而是命令本身就没登记进任何「目录」。
 
-- `sh bin/atb --help` 的 131 行输出里搜不到「apidocs」。同一批功能里，AI 技能核对 `atb skillscheck` 和 AI 校对 `atb docscheck` 在总帮助里都有各自的段落，只有 `apidocs` 缺失。
-- 在 `scripts/lib/cli-registry.mjs` 里搜不到「apidocs」（作为对照，`skillscheck` 的 5 个子命令都登记了）。
-- 这是在给版本计划 BLD-20261207-001 做发布文档 AI 核对时被发现的：核对 AI 报了一条「缺失」差异，要把 `apidocs` 单独补进接口文档。
+**已复现的事实（2026-12-07 登记、复核各实测一次）**：
+
+1. 总帮助没有这一组。在项目根执行 `node scripts/atb.mjs --help`，输出 131 行，全文搜不到「apidocs」。同一批功能的两个对照组都在：`atb docscheck`（AI 校对）和 `atb skillscheck`（AI 技能核对）在总帮助里各有自己的段落（一段说明加各子命令用法行，并注明独立锁），只有 `apidocs` 缺席。
+2. 看板命令注册表没有这一组。`scripts/lib/cli-registry.mjs` 是看板「命令」页的唯一事实源（该文件头注释），全文搜不到「apidocs」。对照组：`skillscheck` 的 5 个子命令、`docscheck` 的 5 个子命令都在注册表里整组登记（组级 agentOnly 标记，REQ-20260922-001）。
+3. `apidocs` 自己的用法说明漏了一个子命令。执行 `node scripts/atb.mjs apidocs`（退出码 1，输出以「✗ 用法：」开头）或 `atb apidocs --help`，用法文本只列出 `start / issue / done / fail / show / finalize` 六个，而 `scripts/atb.mjs` 里实际存在并分发 7 个子命令——`draft-prompt`（重新输出查漏补缺提示词）被漏掉了。
+
+**受影响对象与后果**：
+
+- **人工**：想找「接口文档查漏补缺」怎么做时，`atb --help` 和看板「命令」页都给不出线索，只能翻需求文档或问别的会话。
+- **接口文档初稿（API-bin.md）**：初稿的命令行一节靠总帮助文本生成，`apidocs` 缺席会让初稿少一节，核对 AI 每轮都要把整组命令当「缺失」差异报一遍。
+- **命令注册表**：看板「命令」页、服务端白名单（`/api/cli/run`）都只认注册表里的命令；没登记意味着这一组在任何下游都不可见。
+
+**原因（读代码确认）**：三处清单都是手工维护的静态文本/数据——总帮助是 `scripts/atb.mjs` 第 90 行起的手写 `USAGE` 字符串；`apidocs` 自己的用法文本是同文件第 1653 行起的 `API_DOCS_USAGE` 字符串；注册表是 `scripts/lib/cli-registry.mjs` 的 `f_CLI_GROUPS` 数组。REQ-20261201-006 加命令时改了分发逻辑和 `API_DOCS_USAGE`，漏改了这三处中的前两处和第三处的一个子命令。
 
 ## 复现步骤
 
-1. 在项目根执行 `sh bin/atb --help`（或 `node scripts/atb.mjs --help`），在输出里找 `apidocs`，找不到。
-2. 执行 `sh bin/atb apidocs`，能看到它自己的用法说明，说明命令本身存在（实测退出码 1，输出以「✗ 用法：」开头）。
-3. 打开看板「命令」页，或直接查看 `scripts/lib/cli-registry.mjs`，命令清单里没有 `apidocs`。
+以下命令 2026-12-07 在本仓库工作区实测复现，不依赖版本计划或看板数据。
 
-## 期望行为
+1. 准备环境与数据：本仓库任意工作区（无需初始化看板——两个入口都在读取数据目录之前就打印文本退出）。
+2. 从实际入口执行操作：
+   1. 在项目根执行 `node scripts/atb.mjs --help`，在输出里搜索 `apidocs`；
+   2. 执行 `node scripts/atb.mjs apidocs`，观察退出码与输出开头；
+   3. 执行 `node scripts/atb.mjs apidocs --help`，在用法文本里搜索 `draft-prompt`，并逐一数列出的子命令；
+   4. 打开 `scripts/lib/cli-registry.mjs` 搜索 `apidocs`（或启动看板打开「命令」页搜索）。
+3. 记录出现问题的位置及结果：
+   1. `--help` 输出 131 行、0 处 `apidocs`；`docscheck`、`skillscheck` 段落都在；
+   2. `apidocs` 退出码 1、输出以「✗ 用法：」开头——命令组存在，只是没登记；
+   3. 用法文本列出 6 个子命令，没有 `draft-prompt`（而 `atb apidocs draft-prompt --id <BLD-ID>` 实际可执行）；
+   4. 注册表 0 处 `apidocs`；看板「命令」页搜索 `apidocs` 无结果。
 
-- 总帮助 `atb --help` 里有 `apidocs` 一组，写法与 `docscheck`、`skillscheck` 两组一致：一段说明加各子命令的用法行。
-- 看板「命令」注册表里登记 `apidocs` 的子命令；如果这组命令只给 Agent 会话用，按既有做法加 agentOnly 标记在看板隐藏（REQ-20260922-001），但注册表里仍然要有。
-- `apidocs` 自己的用法说明里列出全部子命令，包括现在漏掉的 `draft-prompt`（实测 `sh bin/atb apidocs --help` 的输出里没有它，而 `scripts/atb.mjs` 里这个子命令存在）。
+## 预期行为
+
+修复只做「补登记」：把 `apidocs` 组补进总帮助和命令注册表、把 `draft-prompt` 补进它自己的用法说明。`apidocs` 各子命令的参数、行为、锁语义都保持现状不变。下面每条预期都可以单独观察和判定。
+
+### EXPECT-01 总帮助 `atb --help` 列出 apidocs 命令组（正常流程）
+
+- `atb --help` 的输出里有 `apidocs` 一组，写法与 `docscheck`、`skillscheck` 两组一致：一段组说明（做什么、独立锁 apidocs 与其他 AI 阶段互不占用）加每个子命令一行的用法说明。
+- 组内用法行覆盖全部 7 个子命令：`start`、`issue`、`done`、`fail`、`show`、`draft-prompt`、`finalize`，一个不缺。
+- 既有段落不受影响：`docscheck`、`skillscheck` 及其余段落的文本与现在一致，不因插入新段丢失或变形。
+- 判定：执行 `atb --help` 退出码 0，输出能按子命令名逐条检索到 `atb apidocs <子命令>` 用法行，且能检索到独立锁说明（`apidocs.lock`）。
+
+### EXPECT-02 命令注册表登记 apidocs 全部子命令，看板按 agentOnly 隐藏（正常流程 + 网页下发被拒的异常流程）
+
+- `scripts/lib/cli-registry.mjs` 登记 `apidocs` 组，包含全部 7 个子命令；命令名与参数保持 CLI 原文。
+- 这组命令全部只给 Agent 会话用（回执命令需要 RUN-ID、启动命令需要把提示词交给 AI、看板人工侧的定稿与差异决断已由「文档与翻译」页的专属接口承接），按既有做法整组标 `agentOnly`（REQ-20260922-001 同类做法见 `docscheck`、`skillscheck`、`summary`、`translate` 组）：注册表里要有，但看板「命令」页不出现这个组。
+- 异常流程（网页下发被拒）：经服务端 `/api/cli/run` 下发 `apidocs` 任一子命令被拒绝，拒绝文案点名这是「AI Agent 会话工作流命令」而不是「未注册命令」——即拒绝理由从「清单里没有」变为「Agent 专用、不提供网页下发」。拒绝必须是拒绝（状态 400、不执行命令），不能因为登记了就放行网页执行。
+
+### EXPECT-03 apidocs 自己的用法说明列出全部子命令（正常流程 + 未知子命令报错的异常流程）
+
+- `atb apidocs`（无子命令）与 `atb apidocs --help` 打印的用法文本覆盖全部 7 个子命令，包含现在漏掉的 `draft-prompt`（重新输出查漏补缺提示词，`--id` 必填、`--run` 可选）。
+- 异常流程：传入不存在的子命令（如 `atb apidocs nope`）时，仍然打印完整用法文本并以退出码 1 结束——这一行为现在已正确，修复后不得回归。
+
+### 界面设计
+
+本单不新增任何控件、不改任何布局。涉及的界面只有看板「命令」页一处，且修复前后**页面表现完全相同**：`apidocs` 组因 `agentOnly` 不出现在目录里——区别只在「看不见的原因」从「注册表缺失」变为「按规则隐藏」。因此命令页的验收不是「多出一个组」，而是：
+
+- 目录、搜索都不出现 `apidocs`（与 `claim`、`run receipt` 等既有 agentOnly 命令一致）；
+- 搜索 `apidocs` 无结果时给出「清除」入口，点击后目录恢复全量（沿用现有空结果交互）；
+- 相邻分组与命令（如「查询」组的 `show`、`rebuild`）照常展示，页面不因注册表新增组而出现空分组标题或顺序错乱。
+
+状态对照：正常（目录浏览与搜索均无 `apidocs`，其余分组完整）；空结果（搜索无命中 → 清除入口）；加载失败沿用现有错误条与重试，本单不改。
+
+#### 界面展示
+
+演示页左右两栏对照「登记的原始数据」与「看板最终展示」：左栏是模拟的命令注册表（修复后含 `apidocs` 组、组级 agentOnly 标记），右栏是看板「命令」页的渲染结果。顶部「修复前 / 修复后」开关切换两份注册表数据，可以直观看到：注册表里有没有 `apidocs`，看板页面看起来都一样（都隐藏）——页面搜 `apidocs` 无结果并出现「清除」入口。可交互演示：[ui-demo.html](./ui-demo.html)。

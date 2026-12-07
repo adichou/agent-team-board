@@ -27,6 +27,17 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
 未使用开源库的条目不创建该文件。
 
+## 分析复核（2026-12-07，refine 阶段实测）
+
+登记时定位的线索全部复核属实，并补齐了三处漏改的精确位置：
+
+- 总帮助：`scripts/atb.mjs` 第 90 行起的手写 `USAGE` 字符串，`f_main` 开头（第 286 行）原样打印。现有段落含 `docscheck`（第 196–203 行）与 `skillscheck`（第 205–212 行），无 `apidocs` 段。`atb --help` 在读取数据目录之前就打印退出，实测输出 131 行、0 处 `apidocs`。
+- 注册表：`scripts/lib/cli-registry.mjs` 的 `f_CLI_GROUPS` 数组现有 13 个分组（data / item / batch / run / hold / confirm / refine / summary / translate / docscheck / skillscheck / query / serve），无 `apidocs` 组。该数组被 `scripts/server.mjs` 两处消费：`GET /api/cli/commands`（第 2854 行，`i_visibleGroups()` 只下发非 agentOnly 分组）与 `POST /api/cli/run`（第 3068 行，`i_validateRunRequest()` 白名单校验，未注册一律 400「未注册命令」）。
+- apidocs 用法文本：`scripts/atb.mjs` 第 1653 行起的 `API_DOCS_USAGE`，列出 6 个子命令；第 1730 行起实际存在并分发第 7 个子命令 `draft-prompt`，用法文本没有它。
+- 同步测试缺口：文件头注释说「注册表与 CLI 的同步性由 scripts/tests/req-20260920-004.test.mjs 兜底」，该文件已不存在；现行 `scripts/tests/ui/commands/commands.test.mjs` 只测看板页面交互，不断言注册表与 CLI 命令面双向一致，所以三个缺口都没有测试报错。本单的用例（见 test-cases.md）补上 `apidocs` 组的登记断言，但「注册表与全量命令面双向比对」的一般性同步测试仍缺，属待确认扩展，不在本单范围内实现。
+
+**agentOnly 口径（修复按此执行，人工不同意请批注）**：`apidocs` 全部 7 个子命令都是 Agent 会话工作流命令——`issue / done / fail` 需要 Agent 手里的 RUN-ID，`start / draft-prompt` 的产物是交给 AI 的提示词，`show` 缺省读最新 run；人工侧的对应操作（启动查漏补缺、逐条决断差异、定稿入库）已由看板「文档与翻译」页的专属接口承接（`scripts/server.mjs` 第 2323 行 `POST /api/build/docs-api/finalize` 等经 `i_finalizeApiDocs`、`by: 'board'`）。因此整组按 REQ-20260922-001 既有做法标组级 `agentOnly`：注册表登记全部命令，看板「命令」页隐藏，网页下发被拒文案为「AI Agent 会话工作流命令」。这与 `summary` / `translate` / `docscheck` / `skillscheck` 四组的现行登记完全同构。
+
 ## 风险与边界
 
 - 注册表里怎么登记要看这组命令的用途：`start / issue / done / fail` 需要 Agent 会话里的执行编号，人工在看板上执行没有意义，可能应按 REQ-20260922-001 加 agentOnly；这一点留到修复阶段按既有做法核对。
