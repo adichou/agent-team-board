@@ -42,8 +42,24 @@ ok 12 - SC-10 英文界面复制按钮与成功提示文案
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T12:05:05.118Z · /Users/adichou/Documents/src/agent-team-board · 33185eb8b1d54150d0c5c5c8a9048e7d36d291fa · `node --test --test-name-pattern ^(?:SC-01 默认模式非 ATB 项目看板显示反馈入口并可打开面板|SC-02 ATB 项目自身看板不显示反馈入口且随切换显隐|SC-03 需求反馈创建到 agent-team-board 项目|SC-04 Bug 反馈自动附带可定位日志|SC-05 反馈目标不可识别时明确拒绝且不落单|SC-06 反馈表单标题必填校验|SC-07 反馈界面文案中英同步|SC-09 目标未识别时复制反馈信息（需求类型，零落单）|SC-09 目标未识别时复制反馈信息（Bug 类型附带日志）|SC-09 空标题拦截复制与复制失败保留输入|SC-09 目标可识别时反馈面板不显示复制按钮|SC-10 英文界面复制按钮与成功提示文案)$ scripts/tests/ui/requirements/feedback-channel-req-20261126-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 默认模式非 ATB 项目看板显示反馈入口并可打开面板
+ok 2 - SC-02 ATB 项目自身看板不显示反馈入口且随切换显隐
+ok 3 - SC-03 需求反馈创建到 agent-team-board 项目
+ok 4 - SC-04 Bug 反馈自动附带可定位日志
+ok 5 - SC-05 反馈目标不可识别时明确拒绝且不落单
+ok 6 - SC-06 反馈表单标题必填校验
+ok 7 - SC-07 反馈界面文案中英同步
+ok 8 - SC-09 目标未识别时复制反馈信息（需求类型，零落单）
+ok 9 - SC-09 目标未识别时复制反馈信息（Bug 类型附带日志）
+ok 10 - SC-09 空标题拦截复制与复制失败保留输入
+ok 11 - SC-09 目标可识别时反馈面板不显示复制按钮
+ok 12 - SC-10 英文界面复制按钮与成功提示文案
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261126-002/1796645004773-cc20b2cd`。
