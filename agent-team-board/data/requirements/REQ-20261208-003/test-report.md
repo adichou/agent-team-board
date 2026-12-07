@@ -37,8 +37,19 @@ ok 7 - SC-DEPS-07 执行隔离与工作区不受影响
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T19:01:42.239Z · /Users/adichou/Documents/src/agent-team-board · 069db1cf9bbb7f4b62be54d8bdd2c533167a5efd · `node --test --test-name-pattern ^(?:SC-DEPS-01 试重放判定并自动纳入被依赖提交|SC-DEPS-02 依赖纳入留账与重放证据|SC-DEPS-03 合并页依赖纳入区块展示|SC-DEPS-04 不被依赖的未选祖先不纳入|SC-DEPS-05 重试幂等不重复执行|SC-DEPS-06 有条目归属前置点名诊断|SC-DEPS-07 执行隔离与工作区不受影响)$ scripts/tests/ui/build/build-deps-req-20261208-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-DEPS-01 试重放判定并自动纳入被依赖提交
+ok 2 - SC-DEPS-02 依赖纳入留账与重放证据
+ok 3 - SC-DEPS-03 合并页依赖纳入区块展示
+ok 4 - SC-DEPS-04 不被依赖的未选祖先不纳入
+ok 5 - SC-DEPS-05 重试幂等不重复执行
+ok 6 - SC-DEPS-06 有条目归属前置点名诊断
+ok 7 - SC-DEPS-07 执行隔离与工作区不受影响
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261208-003/1796670015966-2b9805ac`。
