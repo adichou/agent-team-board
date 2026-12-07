@@ -18,7 +18,13 @@
 
 ## 方案
 
-（待修复阶段补充。登记时的方向性建议，供参考：按文件路径把它当程序启动——依据文件首行的声明行选择解释器（如 `sh bin/atb --help`），JS 文件沿用现有 `node -e` 方式；需要兼顾注释里提到的 litenvi 虚拟命令集约束。）
+分析轮注记（2026-12-07，refine-1）：方向性建议经分析轮验证可行——按文件首行声明行选择解释器：shell 声明行（本仓 `#!/bin/sh`）改为把命令文件当程序启动（`sh <命令文件> --help`），JS 文件沿用现有 `node -e <源码> -- --help`。litenvi 虚拟命令集约束已核实并确认可满足：
+
+- 虚拟 `sh` 命令（lite-child_process 内存 shell）以「启动脚本子集」执行脚本文件：支持路径赋值（含 `$(pwd)`/`dirname`/`readlink` 命令替换）、`case`（绝对路径分支与默认分支）、`while [ -L ]` 链接穿透、`if command -v`、`exec … "$@"`、`echo [>&2]`、`exit N`——`bin/atb` 全文正是该子集（安装 `atb` 命令在虚拟世界的执行即走同一路径）。
+- 最小探针实测（内存卷播种 `#!/bin/sh` 包装脚本）：`spawn('sh', [脚本路径, '--help'])` 在虚拟世界退出码 0、stdout 为用法三行，绝对/相对路径均可；真实世界 `sh bin/atb --help` 退出码 0、131 行。
+- 约束保留：JS 文件继续 `node -e`（虚拟 node 不能启动内存卷里的脚本文件，lite-cmd-node 明确报「bin 执行需要真实源码目录」）；不传 spawn `options.timeout` 的现状理由（虚拟世界 pending 句柄）继续成立；`f_renderBinDraft` 的「未获取到 help」标注分支不变（SPEC-03-1）。
+
+实现细节（如 bash 等其他 shell 声明行的映射、解释器缺失时的原因措辞）由开发阶段按 EXPECT-01 / EXPECT-03（README）取舍。
 
 **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
 （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
