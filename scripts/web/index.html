@@ -77,10 +77,8 @@
     <p id="moduleSub" class="module-sub"></p>
   </section>
 
-  <!-- REQ-20260910-009：统一搜索反馈条（id="searchFeedback"，五模块共用；替代原 #docHits / #fileSearchHits
-    两条带），紧邻 #pageHead 不与其他内容块混排，由 renderSearchFeedback 按模块渲染
-    关键词 / 范围 / 分类命中数与未输入、加载、正常、空结果、失败、截断状态 -->
-  <section id="searchFeedback" class="hits-strip search-feedback hidden" role="region" aria-live="polite" aria-label="搜索结果反馈"></section>
+  <!-- REQ-20260910-009：统一搜索反馈条已随 REQ-20261207-002 移除——关键词命中不再挤在内容区顶部
+    的反馈条里，改由右侧 #searchPanel 结果面板集中呈现（模块列表同时不再按搜索词就地收窄） -->
 
   <!-- REQ-20260910-012：需求六档状态筛选（BUG-20260907-016 恢复的横向筛选条）迁为内容区左缘
     纵向竖排栏（原独立第四行取消，chips 由 app.js renderFilterBar 渲染、机制不变） -->
@@ -257,6 +255,14 @@
          按跨项目聚合数据渲染；不放在 #globalPanelBody 内——该容器由批量任务总览整体重渲染会抹掉子节点 -->
     <div id="cronResultsRegion" class="cron-results-region" aria-label="定时测试结果"></div>
   </aside>
+
+  <!-- REQ-20261207-002 搜索结果面板：左下角搜索（需求 / 发布 / 任务）的右侧通高弹层，形态复用
+       #globalPanel（.global-panel 同款样式，与全局面板同侧互斥）。面板节点由 app.js
+       f_renderSearchPanel 动态创建——搜索开始先不挂载，命中 / 失败 / 空态等内容就绪才出现
+       （等待中的加载态由 300ms 延迟兜底挂出，覆盖响应被长时间挂起的场景）；标题 + 关键词回显
+       （含当前模块范围标签）+ ✕ 关闭（清空搜索并关闭面板）为头部常驻节点，命中分组、命中数、
+       截断 / 旧结果状态与命中行渲染进 #searchPanelBody，行结构沿用既有 .hits-group / .hit-row
+       （条目 / 文档 / 版本 / 任务行，点击开对应详情） -->
 
   <!-- REQ-20260907-004 设置模块（BUG-20260909-011：运行参数分区已删除，仅剩批量任务分区） -->
   <section id="settingsView" class="settings-view hidden" aria-label="项目设置"></section>

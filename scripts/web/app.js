@@ -1319,73 +1319,128 @@ function f_bindSearchOnce() {
   f_$('#searchClear')?.addEventListener('click', () => f_applicationActions().board.clearSearch());
 }
 
-// 按当前视图渲染搜索反馈（旧名保留：原 #docHits / #fileSearchHits 两条带已统一到 #searchFeedback）
+// 按当前视图渲染搜索结果面板（REQ-20261207-002：命中统一呈现在右侧 #searchPanel，
+// 内容区顶部的 #searchFeedback 反馈条与三模块列表的就地过滤已一并移除——面板可见 ⇔ 有关键词，
+// ✕ 与输入框有词 Esc 同效：清空搜索并关闭面板；与 #globalPanel 同侧互斥）。
+// 面板节点动态创建：远端搜索响应未到时不挂载（避免出现「面板在但只有加载态」的空窗——
+// 读取方按面板出现即有内容消费）；加载态超过 f_SEARCH_PANEL_LOADING_DELAY 才兜底挂出，
+// 覆盖响应被长时间挂起（人工闸门 / 慢网）仍能看见「正在搜索……」的场景。
+const f_SEARCH_PANEL_LOADING_DELAY = 300;
+let f_searchPanelTimer = null;
+
 function f_renderSearchHits() {
-  f_renderSearchFeedback();
+  f_renderSearchPanel();
 }
 
-function f_renderSearchFeedback() {
-  const i_el = f_$('#searchFeedback');
-  if (!i_el) return;
-  const { s, view, remote, stale, hidden, truncated: hasTruncation } = f_applicationActions().app.searchFeedbackModel();
-  f_syncSearchClearBtn();
-  if (hidden) { // 未输入：隐藏反馈条，仅范围标签可见
-    i_el.classList.add('hidden');
-    i_el.replaceChildren();
+function f_renderSearchPanel() {
+  const s = state.search, scope = SEARCH_SCOPE[state.view] || '';
+  const visible = !!s.q && !!scope && !s.panelSuppressed; // 无词 / 命令与设置模块 / 被全局面板顶掉时不显示
+  if (visible && state.global.open) f_closeGlobalPanel({ focus: false }); // 同侧互斥：搜索面板打开即关全局面板
+  const panel = f_$('#searchPanel');
+  if (!visible) {
+    if (f_searchPanelTimer) { clearTimeout(f_searchPanelTimer); f_searchPanelTimer = null; }
+    if (s.loadingSince && !s.loading) s.loadingSince = null;
+    panel?.remove();
     return;
   }
-  i_el.classList.remove('hidden');
-  const head = [`<span class="hits-title">「${f_esc(s.q)}」<span class="search-scope">· ${f_esc(SEARCH_SCOPE[view] || '')}</span></span>`];
-  if (s.error) {
-    head.push(`<span class="hits-error">搜索失败：${f_esc(s.error)}</span>`);
-  } else if (s.loading && remote) {
-    head.push('<span class="hits-loading">正在搜索……</span>');
+  // 已挂载时原位重绘（改词 / 迟到响应淘汰 / 状态迁移不拆节点，保持连续可读）
+  const loadingRemote = state.view !== 'build' && state.view !== 'runs' && s.loading;
+  if (loadingRemote && !s.loadingSince) s.loadingSince = Date.now();
+  if (!loadingRemote && s.loadingSince) s.loadingSince = null;
+  const waited = s.loadingSince ? Date.now() - s.loadingSince : 0;
+  if (loadingRemote && waited < f_SEARCH_PANEL_LOADING_DELAY) {
+    panel?.remove(); // 新一轮远端搜索响应未到：面板先摘下（读取方按「面板出现即有内容」消费，旧词结果不滞留）
+    if (!f_searchPanelTimer) { // 响应迟迟未到（人工闸门 / 慢网）：到兜底时限挂出加载态
+      f_searchPanelTimer = setTimeout(() => { f_searchPanelTimer = null; f_renderSearchHits(); }, f_SEARCH_PANEL_LOADING_DELAY - waited);
+    }
+    return;
   }
-  if (stale) head.push(`<span class="hits-stale">旧结果（「${f_esc(s.resQ)}」）</span>`);
-  head.push('<button type="button" class="btn small hits-clear">清除搜索</button>');
-  let body = '';
-  if (s.error) {
-    body = '<span class="hits-note">关键词已保留：点击「重试」用当前词重新搜索，或修改关键词后再试。</span>';
-  } else if (remote) {
-    if (s.res && !stale) {
-      const r = s.res;
-      const empty = !(r.items || []).length && !(r.docs || []).length && !(r.files || []).length;
-      body = empty
-        ? '<span class="hits-note">未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。</span>'
-        : f_renderDocHits();
-    } // 结果未到 / 加载新词：只显示「正在搜索」，不显示「无匹配」
-  } else if (view === 'runs') {
-    body = '<span class="hits-note">关键词在下方面板内前端过滤（编号 / 标题 / 执行器），不发请求</span>';
-  } else if (view === 'build') {
-    const st = window.pkg_ATBBuild?.searchStats?.();
-    body = st
-      ? `<span class="hits-note">命中 ${st.matched} / 共 ${st.total} 个版本（按版本名 / 单号）</span>`
-      : '<span class="hits-note">关键词在版本列表内前端过滤（版本名 / 单号），不发请求</span>';
+  if (f_searchPanelTimer) { clearTimeout(f_searchPanelTimer); f_searchPanelTimer = null; }
+  const body = state.view === 'build'
+    ? f_searchPanelBuildHtml(s)
+    : state.view === 'runs'
+      ? f_searchPanelTasksHtml(s)
+      : f_searchPanelRemoteHtml(s);
+  if (panel) { // 已挂载：只更新头部回显与内容区
+    f_$('#searchPanelScope').textContent = `「${s.q}」 · ${scope}`;
+    f_$('#searchPanelBody').innerHTML = body;
+    f_bindSearchPanelBody(f_$('#searchPanelBody'));
+    return;
   }
-  const truncated = hasTruncation
-    ? '<span class="hits-trunc">仅显示部分结果（每类前 50 条），请缩小关键词</span>'
-    : '';
-  i_el.innerHTML = `
-    <div class="hits-head">${head.join('')}${truncated}${s.error ? '<button type="button" class="btn small warn hits-retry">重试</button>' : ''}</div>
-    <div class="hits-body">${body}</div>`;
-  i_el.querySelector('.hits-clear')?.addEventListener('click', () => f_applicationActions().board.clearSearch());
-  i_el.querySelector('.hits-retry')?.addEventListener('click', () => f_applicationActions().app.retrySearch());
-  for (const b of i_el.querySelectorAll('.hit-row.item')) {
-    b.addEventListener('click', () => f_applicationActions().app.openDrawer(b.dataset.hitId)); // 条目命中打开详情
+  const wrap = document.createElement('aside');
+  wrap.id = 'searchPanel';
+  wrap.className = 'global-panel search-panel';
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', '搜索结果');
+  wrap.innerHTML = `
+    <header class="global-panel-head">
+      <div class="global-panel-title">
+        <h2>搜索结果</h2>
+      </div>
+      <button type="button" id="searchPanelClose" class="icon-btn" aria-label="关闭搜索结果面板" title="关闭搜索结果（清空搜索）">✕</button>
+    </header>
+    <div class="global-panel-tools">
+      <p id="searchPanelScope" class="global-panel-scope"></p>
+    </div>
+    <div id="searchPanelBody" class="global-panel-body search-panel-body" aria-label="搜索命中列表"></div>`;
+  document.body.appendChild(wrap);
+  wrap.querySelector('#searchPanelClose').addEventListener('click', () => f_applicationActions().board.clearSearch()); // ✕ 与输入框有词 Esc / #searchClear 同效：清词关面板
+  f_$('#searchPanelScope').textContent = `「${s.q}」 · ${scope}`;
+  f_$('#searchPanelBody').innerHTML = body;
+  f_bindSearchPanelBody(f_$('#searchPanelBody'));
+}
+
+// 私有：从搜索面板命中打开条目详情（REQ-20261207-002 SC-04）。
+function f_openSearchItemDrawer(id) {
+  const s = state.search;
+  if (s.q && s.resQ !== s.q) s.resQ = s.q; // 跨模块切换后不重复解释当前关键词（任务 / 发布搜索本就不发请求）
+  return f_applicationActions().app.openDrawer(id);
+}
+
+// 私有：绑定面板内命中行与重试按钮（每次内容重绘后调用；行元素随之重建）
+function f_bindSearchPanelBody(body) {
+  body.querySelector('.hits-retry')?.addEventListener('click', () => f_applicationActions().app.retrySearch());
+  for (const b of body.querySelectorAll('.hit-row.item, .hit-row.task')) {
+    b.addEventListener('click', () => f_openSearchItemDrawer(b.dataset.hitId)); // 条目 / 任务命中打开对应条目详情
   }
-  for (const b of i_el.querySelectorAll('.hit-row.doc')) {
-    b.addEventListener('click', () => f_applicationActions().app.openDocumentHit(b.dataset.hitId, b.dataset.hitDoc));
+  for (const b of body.querySelectorAll('.hit-row.doc')) {
+    b.addEventListener('click', () => f_applicationActions().app.openDocumentHit(b.dataset.hitId, b.dataset.hitDoc)); // 文档命中开详情并定位文档页签
   }
-  for (const b of i_el.querySelectorAll('[data-goto-view]')) {
-    b.addEventListener('click', () => f_applicationActions().app.setView(b.dataset.gotoView)); // 跨模块入口：只切视图，关键词保留由目标模块重新解释
+  for (const b of body.querySelectorAll('.hit-row.version')) {
+    b.addEventListener('click', () => f_applicationActions().app.openSearchBuildHit(b.dataset.hitId)); // 版本命中切到发布模块并打开版本详情
   }
 }
 
-function f_renderDocHits() {
-  const res = state.search.res || {};
-  const items = res.items || [];
-  const docs = res.docs || [];
-  const files = res.files || [];
+// 私有：命中分组头（组名 + 命中数；被截断的子组在组头追加截断提示）
+function f_searchPanelGroupHtml(title, count, rows, truncated) {
+  const trunc = truncated ? '<span class="hits-trunc">仅显示部分结果（每类前 50 条），请缩小关键词</span>' : '';
+  return `<div class="hits-group"><span class="hits-group-title">${f_esc(title)} ${count}${trunc}</span>${rows}</div>`;
+}
+
+// 私有：需求（status）模块的远端搜索命中——条目 / 文档两个子组；文件桶维持「仅后端保留、页面不展示」
+// 的既有口径（REQ-20261031-004）。加载中只显示加载态；旧词结果保留并标注为旧结果；失败显示原因与重试。
+function f_searchPanelRemoteHtml(s) {
+  if (s.error) {
+    return `<p class="hits-state"><span class="hits-error">搜索失败：${f_esc(s.error)}</span><button type="button" class="btn small warn hits-retry">重试</button></p>
+      <p class="hits-note">关键词已保留：点击「重试」用当前词重新搜索，或修改关键词后再试。</p>`;
+  }
+  const stale = !!s.res && s.resQ !== s.q;
+  if (s.loading) return '<p class="hits-loading">正在搜索……</p>'; // 结果未到 / 加载新词：只显示加载态
+  if (stale) return `<p class="hits-stale">旧结果（「${f_esc(s.resQ)}」）</p>`;
+  if (!s.res) return '';
+  const r = s.res, items = r.items || [], docs = r.docs || [], files = r.files || [];
+  const truncList = r.truncated || [];
+  // 截断提示在面板顶部总提示（任一类别超 50 条即出现——文件桶不在页面展示，SC-10 的文件截断面也由它承接）
+  const truncNote = truncList.length ? '<p class="hits-trunc">仅显示部分结果（每类前 50 条），请缩小关键词</p>' : '';
+  if (!items.length && !docs.length) {
+    // 条目 / 文档桶无命中：文件桶仍可能有命中（仅后端保留、页面不展示，REQ-20261031-004）——
+    // 如实提示文件命中数，不冒充「未找到」
+    const fileNote = files.length
+      ? `<p class="hits-note">另有 ${files.length} 条项目文件命中：文件桶仅后端保留（REQ-20261031-004），页面不展示，可缩小关键词。</p>`
+      : '';
+    return truncNote + (fileNote || '<p class="hits-note">未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。</p>');
+  }
+  const truncated = new Set(truncList);
   const itemRows = items.map((it) => `
       <button type="button" class="hit-row item" data-hit-id="${f_esc(it.id)}" title="${f_esc(it.id)} ${f_esc(it.title)}">
         <span class="hit-id">${f_esc(it.id)}</span><span class="hit-text">${f_esc(it.title)}</span>
@@ -1395,11 +1450,44 @@ function f_renderDocHits() {
         <span class="hit-id">${f_esc(d.id)}</span><span class="hit-doc">${f_esc(d.name)}:${d.line}</span>
         <span class="hit-text">${f_esc(d.text)}</span>
       </button>`).join('');
-  return `
-    <div class="hits-group"><span class="hits-group-title">条目 ${items.length}</span>${itemRows || '<span class="muted small">无命中</span>'}</div>
-    <div class="hits-group"><span class="hits-group-title">文档 ${docs.length}</span>${docRows || '<span class="muted small">无命中</span>'}</div>
-    <div class="hits-group"><span class="hits-group-title">文件 ${files.length}</span>${files.length ? '<span class="muted small">文件桶仅后端保留（REQ-20261031-004），入口未接线</span>' : ''}</div>`;
+  return `<p class="hits-total">共 ${items.length + docs.length} 条命中</p>${truncNote}`
+    + (items.length ? f_searchPanelGroupHtml('条目', items.length, itemRows, truncated.has('items')) : '')
+    + (docs.length ? f_searchPanelGroupHtml('文档', docs.length, docRows, truncated.has('docs')) : '');
 }
+
+// 私有：发布（build）模块的版本命中——按版本号 / 版本名 / 关联单号前端匹配，不发搜索请求。
+function f_searchPanelBuildHtml(s) {
+  const hits = window.pkg_ATBBuild?.searchHits?.() || [];
+  if (!hits.length) {
+    return '<p class="hits-note">未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。</p>';
+  }
+  const rows = hits.map((v) => `
+      <button type="button" class="hit-row version" data-hit-id="${f_esc(v.id)}" title="${f_esc(v.id)} ${f_esc(v.name)}">
+        <span class="hit-id">${f_esc(v.name)}</span><span class="hit-doc">${f_esc(v.id)}</span><span class="hit-text">${f_esc(v.statusText)}</span>
+      </button>`).join('');
+  return `<p class="hits-total">共 ${hits.length} 条命中</p>${f_searchPanelGroupHtml('版本', hits.length, rows, false)}`;
+}
+
+// 私有：任务（runs）模块的队列 / 记录命中——按单号 / 标题与执行编号 / 单号 / 标题 / 执行器前端匹配，
+// 不发搜索请求。队列与执行记录保持全量（SC-02），命中只呈现在面板。
+function f_searchPanelTasksHtml(s) {
+  const { queue, records } = f_applicationActions().app.taskSearchHits();
+  const ql = String(s.q || '').trim().toLowerCase();
+  const mQueue = queue.filter((x) => [x.id, x.title].some((f) => String(f || '').toLowerCase().includes(ql)));
+  const mRecords = records.filter((r) => [r.runId, r.itemId, r.title, r.owner].some((f) => String(f || '').toLowerCase().includes(ql)));
+  if (!mQueue.length && !mRecords.length) {
+    return '<p class="hits-note">未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。</p>';
+  }
+  // 队列行取条目 id（x.id），记录行取条目编号（x.itemId）——两类行都跳转对应条目详情
+  const taskRow = (x) => `
+      <button type="button" class="hit-row task" data-hit-id="${f_esc(x.itemId || x.id)}" title="${f_esc(x.itemId || x.id)} ${f_esc(x.title || '')}">
+        <span class="hit-id">${f_esc(x.itemId || x.id)}</span><span class="hit-text">${f_esc(f_shortOwner(x.title || ''))}</span>
+      </button>`;
+  return `<p class="hits-total">共 ${mQueue.length + mRecords.length} 条命中</p>`
+    + (mQueue.length ? f_searchPanelGroupHtml('队列', mQueue.length, mQueue.map(taskRow).join(''), false) : '')
+    + (mRecords.length ? f_searchPanelGroupHtml('记录', mRecords.length, mRecords.map(taskRow).join(''), false) : '');
+}
+
 
 
 // 目录/文件 chip：data-path 为从项目根起的完整路径，data-kind 区分动作
@@ -3751,8 +3839,9 @@ function f_taskStatsLine({ done, abnormal, active, remaining, total, extra = '' 
     </div>`;
 }
 
-function f_pendingQueueHtml(pending, { action = '待处理', q = '' } = {}) {
-  const { ql, items, total, shown, hidden, recent } = f_applicationActions().app.pendingQueueModel(pending, q);
+function f_pendingQueueHtml(pending, { action = '待处理' } = {}) {
+  // REQ-20261207-002：队列不再随搜索收窄（命中只进右侧结果面板），恒显全量
+  const { items, total, recent } = f_applicationActions().app.pendingQueueModel(pending);
   const rows = recent.map((x) => `
     <li class="task-queue-item">
       <span class="cid link" data-goto-item="${f_esc(x.id)}" role="button" title="查看条目">${f_esc(x.id)}</span>
@@ -3763,13 +3852,11 @@ function f_pendingQueueHtml(pending, { action = '待处理', q = '' } = {}) {
   return `
     <section class="task-queue">
       <div class="dep-toolbar">
-        <span class="muted small">待处理队列${hidden ? `（${hidden} 条被搜索过滤）` : ''}</span>
-        <span class="muted small">最近 ${recent.length} 条 / 共 ${shown.length} 条</span>
+        <span class="muted small">待处理队列</span>
+        <span class="muted small">最近 ${recent.length} 条 / 共 ${items.length} 条</span>
       </div>
       ${total
-        ? (shown.length
-          ? `<ul class="task-queue-list">${rows}</ul>${shown.length > 2 ? '<p class="muted small" style="margin:2px 0 0">仅显示最近 2 条；其余条目仍在本轮处理范围内，实际领取顺序不变。</p>' : ''}`
-          : '<p class="muted small" style="margin:2px 0 0">没有匹配的待处理条目，清空搜索恢复。</p>')
+        ? `<ul class="task-queue-list">${rows}</ul>${items.length > 2 ? '<p class="muted small" style="margin:2px 0 0">仅显示最近 2 条；其余条目仍在本轮处理范围内，实际领取顺序不变。</p>' : ''}`
         : '<p class="muted small" style="margin:2px 0 0">暂无待处理条目。</p>'}
     </section>`;
 }
@@ -3794,8 +3881,9 @@ function f_manualCloseoutTitle(mc) {
   return `来源：${mc.source === 'task-panel' ? '任务面板' : String(mc.source || '—')} · 操作人：${mc.by || '—'} · 时间：${mc.at || '—'}`;
 }
 
-function f_runAttemptsHtml(records, total, kind, q = '') {
-  const { ql, all, shown, hidden, n, recent } = f_applicationActions().app.runAttemptsModel(records, total, q);
+function f_runAttemptsHtml(records, total, kind) {
+  // REQ-20261207-002：执行记录不再随搜索收窄（命中只进右侧结果面板），恒显全量
+  const { all, n, recent } = f_applicationActions().app.runAttemptsModel(records, total);
   const retryable = (r) => f_applicationActions().app.attemptPresentation(r).retryable;
   const cancelledNote = (r) => f_applicationActions().app.attemptPresentation(r).cancelledNote;
   const rows = recent.map((r) => `
@@ -3820,12 +3908,12 @@ function f_runAttemptsHtml(records, total, kind, q = '') {
   return `
     <section class="task-records">
       <div class="dep-toolbar">
-        <span class="muted small">本轮处理记录${hidden ? `（${hidden} 条被搜索过滤）` : ''}</span>
+        <span class="muted small">本轮处理记录</span>
         <span class="muted small">最近 ${recent.length} 条 / 共 ${n} 条</span>
       </div>
       <div class="attempt-table-wrap"><table class="attempt-table">
         <thead><tr><th>需求 / Bug</th><th>工作区</th><th>执行状态</th><th>次数</th><th>操作</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="5" class="muted small">${ql && all.length ? '没有匹配的处理记录，清空搜索恢复。' : '暂无执行记录'}</td></tr>`}</tbody>
+        <tbody>${rows || '<tr><td colspan="5" class="muted small">暂无执行记录</td></tr>'}</tbody>
       </table></div>
     </section>`;
 }
@@ -3833,7 +3921,10 @@ function f_runAttemptsHtml(records, total, kind, q = '') {
 
 // 面板开合（顶栏 #btnGlobal ↔ #globalPanel）。打开幂等（重复点击不叠加面板）；
 // 关闭归还焦点给入口；面板为临时层，不写入地址栏（旧 view=global 深链进入后由 syncProjectUrl 规范化）
-function f_openGlobalPanel() { if (f_$('#globalPanel')) return f_applicationActions().app.openGlobalPanel(); }
+function f_openGlobalPanel() { if (!f_$('#globalPanel')) return; const r = f_applicationActions().app.openGlobalPanel(); f_suppressSearchPanel(); return r; }
+// REQ-20261207-002：搜索结果面板与全局面板同侧互斥——打开全局面板时收起搜索面板（关键词保留，
+// 再次搜索即重开），避免两个通高面板叠在窗口同一侧
+function f_suppressSearchPanel() { const s = state.search; if (!s.q || s.panelSuppressed) return; s.panelSuppressed = true; f_renderSearchHits(); }
 
 function f_closeGlobalPanel({ focus = true } = {}) { if (f_$('#globalPanel')) return f_applicationActions().app.closeGlobalPanel({ focus }); }
 
@@ -4548,7 +4639,6 @@ function f_renderZcodeBatchPanel() {
   // REQ-20261201-012：首帧占位已上移到 f_renderDevelopBody（「读取中… / 读取失败」），
   // 此分支仅作防御兜底，正常路径不可达。
   if (!data) return '<p class="muted">读取中…</p>';
-  const ql = f_applicationActions().app.normalizedTaskQuery();
   // REQ-20261201-012（README 界面展示 · 读取失败）：已有结果后刷新失败不清空上一次读取的内容，
   // 顶部提示失败原因；下一次读取成功自动消失。
   const refreshError = state.batch.error
@@ -4562,7 +4652,7 @@ function f_renderZcodeBatchPanel() {
         <div class="batch-stats">已计划候选 <b>${stats.candidates}</b>（最旧优先，实时读取；运行中新置计划的条目自动进入队列）</div>
         ${stats.candidates ? '' : '<div class="notice">暂无已计划候选：请先在看板接受条目，并在详情页「移入计划」（仅已计划且未被认领的条目进入实时队列）。</div>'}
       </section>
-      ${f_pendingQueueHtml(queue, { action: '待开发', q: ql })}`;
+      ${f_pendingQueueHtml(queue, { action: '待开发' })}`;
   }
   const { b, counts, rec, nextCandidates, terminal, batchDone, abnormal, extraParts, nextDisabled, nextTitle, currentLabel } = f_applicationActions().app.developPanelModel(data);
   const currentText = rec
@@ -4603,7 +4693,7 @@ function f_renderZcodeBatchPanel() {
       <p class="muted small">「暂停后续领取」只阻止领取下一项（当前项继续）；立即停止正在运行的工具请到 Zcode 原生任务界面操作。</p>`,
     // 队列分区：仅实时待处理队列（终态待处理记 0，给空态说明而非空白）
     queue: !terminal
-      ? f_pendingQueueHtml(data.pending || [], { action: '待开发', q: ql })
+      ? f_pendingQueueHtml(data.pending || [], { action: '待开发' })
       : '<p class="muted small" style="margin:2px 0 0">任务已收尾：本轮待处理队列已清空。</p>',
     prompt: `
       <div class="batch-prompt-block">
@@ -4614,7 +4704,7 @@ function f_renderZcodeBatchPanel() {
         </div>
         <pre id="batchPrompt" class="batch-prompt" tabindex="0">${f_esc(b.prompt)}</pre>
       </div>`,
-    records: f_runAttemptsHtml(data.records, data.recordsTotal, 'develop', ql),
+    records: f_runAttemptsHtml(data.records, data.recordsTotal, 'develop'),
   });
 }
 
@@ -4626,7 +4716,7 @@ function f_renderRefinePanel() {
   // REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：首帧显示「读取中…」、失败显示
   // 「读取失败：原因」+「重试」（f_refineLoopPlaceholderHtml），不再停在「加载中…」。
   if (!data) return f_refineLoopPlaceholderHtml();
-  const { candidates: cands, canStart, query: ql } = f_applicationActions().app.refineStartModel(data);
+  const { candidates: cands, canStart } = f_applicationActions().app.refineStartModel(data);
   // REQ-20261201-012：已有结果后刷新失败不清空上一次读取的内容，顶部提示失败原因；下一次读取成功自动消失。
   const refreshError = state.refine.error
     ? `<div class="notice warn">读取失败：${f_esc(state.refine.error)}（显示的是上一次读取的结果）</div>`
@@ -4643,7 +4733,7 @@ function f_renderRefinePanel() {
         </div>
         <p class="muted small">启动 = 创建任务并复制主调度提示词（复制成功 ≠ 执行中，登记运行后才算执行中）；提示词通用，可在任意一种 Agent 会话粘贴执行；条目保持 accepted，不占实施互斥。</p>` : `<div class="notice">暂无可完善候选：已接受条目均已完善（或尚无已接受条目）。</div>`}
       </section>
-      ${f_pendingQueueHtml(cands, { action: '待完善', q: ql })}`;
+      ${f_pendingQueueHtml(cands, { action: '待完善' })}`;
   }
   const { b, counts, actives, lastReceipt, batchDone, doneNoticeOnly, batchTerminal, nextCands, nextDisabled, nextTitle, currentText } = f_applicationActions().app.refinePanelModel(data);
   const activeCardsHtml = actives.map((r) => `
@@ -4691,7 +4781,7 @@ function f_renderRefinePanel() {
       </div>`,
     // 队列分区：待完善队列（终态给空态说明而非空白）
     queue: !batchTerminal
-      ? f_pendingQueueHtml(data.candidates || [], { action: '待完善', q: ql })
+      ? f_pendingQueueHtml(data.candidates || [], { action: '待完善' })
       : '<p class="muted small" style="margin:2px 0 0">任务已收尾：待完善队列已清空（条目保持已接受）。</p>',
     prompt: b.prompt ? `
       <div class="batch-prompt-block">
@@ -4701,7 +4791,7 @@ function f_renderRefinePanel() {
         </div>
         <pre id="refinePrompt" class="batch-prompt" tabindex="0">${f_esc(b.prompt)}</pre>
       </div>` : '<p class="muted small">暂无调度提示词。</p>',
-    records: f_runAttemptsHtml(data.records, data.recordsTotal, 'refine', ql),
+    records: f_runAttemptsHtml(data.records, data.recordsTotal, 'refine'),
   });
 }
 
@@ -4710,8 +4800,9 @@ function f_renderRefinePanel() {
 // 私有：AI 测试的待测试队列分区——此刻可领取的条目（最旧优先，最近 2 条）与暂不可领取的条数说明。
 // REQ-20260908-024 规格 8 第 4 条：可领条目行带「按条目发起」入口——为该条目开指定轮并复制带编号的
 // 调度提示词（本轮只领取并测试该条目，该条收尾后本轮自动结束）；同一时间仍只有一轮执行（服务端准入）。
-function f_testQueueHtml(queue, skipped, q = '') {
-  const { shown, total, recent } = f_applicationActions().app.pendingQueueModel(queue, q);
+function f_testQueueHtml(queue, skipped) {
+  // REQ-20261207-002：待测试队列不再随搜索收窄（命中只进右侧结果面板），恒显全量
+  const { items, total, recent } = f_applicationActions().app.pendingQueueModel(queue);
   const rows = recent.map((x) => `
     <li class="task-queue-item">
       <span class="cid link" data-goto-item="${f_esc(x.id)}" role="button" title="查看条目">${f_esc(x.id)}</span>
@@ -4724,12 +4815,10 @@ function f_testQueueHtml(queue, skipped, q = '') {
     <section class="task-queue">
       <div class="dep-toolbar">
         <span class="muted small">待测试队列（可领 ${total} 项）</span>
-        <span class="muted small">最近 ${recent.length} 条 / 共 ${shown.length} 条</span>
+        <span class="muted small">最近 ${recent.length} 条 / 共 ${items.length} 条</span>
       </div>
       ${total
-        ? (shown.length
-          ? `<ul class="task-queue-list">${rows}</ul>${shown.length > 2 ? '<p class="muted small" style="margin:2px 0 0">仅显示最近 2 条；其余条目仍在本轮处理范围内，实际领取顺序不变。</p>' : ''}`
-          : '<p class="muted small" style="margin:2px 0 0">没有匹配的待测试条目，清空搜索恢复。</p>')
+        ? `<ul class="task-queue-list">${rows}</ul>${items.length > 2 ? '<p class="muted small" style="margin:2px 0 0">仅显示最近 2 条；其余条目仍在本轮处理范围内，实际领取顺序不变。</p>' : ''}`
         : '<p class="muted small" style="margin:2px 0 0">暂无待测试条目：开发上报后的条目会自动进入队列。</p>'}
       ${(skipped || []).length ? `<p class="muted small" style="margin:2px 0 0" title="${f_esc(skippedLines)}">另有 ${skipped.length} 项暂不可领取</p>` : ''}
     </section>`;
@@ -4748,8 +4837,9 @@ function f_testStatsLine({ remaining, done, abnormal, active, green, red }) {
 }
 
 // 私有：AI 测试的「本轮记录」——每条运行列出新增用例及逐条绿红（红灯是 QA 找到的问题）、合回与流转结论。
-function f_testRecordsHtml(records, total, q = '') {
-  const { ql, all, n, recent } = f_applicationActions().app.runAttemptsModel(records, total, q);
+function f_testRecordsHtml(records, total) {
+  // REQ-20261207-002：AI 测试记录不再随搜索收窄（命中只进右侧结果面板），恒显全量
+  const { n, recent } = f_applicationActions().app.runAttemptsModel(records, total);
   const rows = recent.map((r) => {
     const cases = r.cases || [];
     const caseLines = r.result === 'in-flight' && !cases.length
@@ -4784,7 +4874,7 @@ function f_testRecordsHtml(records, total, q = '') {
       </div>
       <div class="attempt-table-wrap"><table class="attempt-table qa-records">
         <thead><tr><th>需求 / Bug</th><th>执行状态</th><th>新增用例</th><th>合回</th><th>流转</th><th>次数</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="6" class="muted small">${ql && all.length ? '没有匹配的处理记录，清空搜索恢复。' : '暂无执行记录'}</td></tr>`}</tbody>
+        <tbody>${rows || '<tr><td colspan="6" class="muted small">暂无执行记录</td></tr>'}</tbody>
       </table></div>
     </section>`;
 }
@@ -4796,7 +4886,6 @@ function f_testRecordsHtml(records, total, q = '') {
 function f_renderTestPanel() {
   const store = state.test;
   const data = store.data;
-  const ql = f_applicationActions().app.normalizedTaskQuery();
   if (!data) {
     return store.error
       ? `<div class="notice warn" id="testReadError">AI 测试面板读取失败：${f_esc(store.error)}</div>
@@ -4818,7 +4907,7 @@ function f_renderTestPanel() {
         <p class="muted small">待测试队列（按上报时间最旧优先）：${previewIds.length ? `${previewIds.map(f_esc).join('、')}${overflow ? ` ${overflow}` : ''}` : '（空，等待条目开发上报）'}——运行中新上报的条目自动进入队列。AI 测试以 QA 身份对待测试条目只补用例：对照规格补缺、头脑风暴补路径分支，红灯就是找到的问题。开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空（复制成功 ≠ 执行中，登记运行后才算执行中）。</p>
       </section>
       ${refreshError}
-      ${f_testQueueHtml(data.queue || [], data.skipped || [], ql)}`;
+      ${f_testQueueHtml(data.queue || [], data.skipped || [])}`;
   }
   const m = f_applicationActions().app.testPanelModel(data);
   // REQ-20261204-007：概况「当前条目」信息格改为「当前运行」区块——标题行写在途数 / 上限，每个在途
@@ -4856,7 +4945,7 @@ function f_renderTestPanel() {
       ${currentRunsHtml}
       ${f_testStatsLine(m)}
       <p class="muted small">AI 测试只补用例、不改业务实现：新用例有红灯时，合回后条目自动退回「已计划」交 AI 开发修正；全绿则停在「待测试」等人工确认完成。</p>`,
-    queue: f_testQueueHtml(data.queue || [], data.skipped || [], ql),
+    queue: f_testQueueHtml(data.queue || [], data.skipped || []),
     prompt: m.b.prompt ? `
       <div class="batch-prompt-block">
         <div class="dep-toolbar">
@@ -4865,7 +4954,7 @@ function f_renderTestPanel() {
         </div>
         <pre id="testPrompt" class="batch-prompt" tabindex="0">${f_esc(m.b.prompt)}</pre>
       </div>` : '<p class="muted small">暂无调度提示词。</p>',
-    records: f_testRecordsHtml(data.records, data.recordsTotal, ql),
+    records: f_testRecordsHtml(data.records, data.recordsTotal),
   })}`;
 }
 

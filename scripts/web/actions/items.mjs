@@ -580,12 +580,11 @@ async function f_itemAttachmentSupport(components) {
 
 // ---------- 条目列表状态查询 / 资格口径（读 components.state，无 DOM；View 留同名薄壳委托） ----------
 
-// 搜索叠加：有词且有命中索引时，列表与勾选池收窄到命中条目（REQ-20260906-015）。
+// 搜索叠加已随 REQ-20261207-002 取消：列表与各勾选池恒为全量（关键词命中只呈现在右侧
+// #searchPanel 结果面板，不再充当筛选器），函数保留为恒等薄壳以维持既有调用点。
 function f_searchVisibleItems(components, items) {
-  const s = components.state.search || {};
-  if (!s.q || !s.res) return items;
-  const hit = new Set((s.res.items || []).map((it) => it.id));
-  return items.filter((it) => hit.has(it.id));
+  void components;
+  return items;
 }
 
 // 待接受池：批量接受只作用于搜索可见行；档位不收窄勾选资格（REQ-20260906-015 / BUG-20260907-016：

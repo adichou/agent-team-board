@@ -356,11 +356,13 @@ function f_createBuildActions(components) {
     render();
   }
 
-  function searchStats() {
+  // REQ-20261207-002：版本命中进右侧搜索结果面板（版本卡片列表不再随搜索收窄）；
+  // 行内容为版本名 + 计划号 + 当前阶段口径。
+  function searchHits() {
     const q = state.query.trim().toLowerCase();
-    const all = state.data?.versions || [];
-    if (!q) return null;
-    return { matched: filteredVersions().length, total: all.length };
+    const versions = state.data?.versions || [];
+    if (!q) return [];
+    return versions.filter((v) => versionMatches(v, q)).map((v) => ({ id: v.id, name: String(v.name ?? ''), statusText: stageOf(v) }));
   }
 
   function api(path, opts = {}) {
@@ -2442,10 +2444,14 @@ function f_createBuildActions(components) {
   }
 
   function filteredVersions() {
-    const q = state.query.trim().toLowerCase();
-    const versions = state.data?.versions || [];
-    if (!q) return versions;
-    return versions.filter((v) => `${v.id} ${v.name} ${(v.items || []).map((x) => x.itemId).join(' ')}`.toLowerCase().includes(q));
+    // REQ-20261207-002：版本卡片列表不再随搜索收窄——本函数回归「全部版本」口径，仅作渲染数据源；
+    // 关键词命中改由 searchHits() 承接（进右侧搜索结果面板）。
+    return state.data?.versions || [];
+  }
+
+  // REQ-20261207-002：版本命中（按版本号 / 版本名 / 关联单号匹配）——行内容为版本名 + 计划号 + 当前阶段口径。
+  function versionMatches(v, q) {
+    return `${v.id} ${v.name} ${(v.items || []).map((x) => x.itemId).join(' ')}`.toLowerCase().includes(q);
   }
 
   function stageOf(v) {
@@ -3213,7 +3219,7 @@ function f_createBuildActions(components) {
     openPublishConfirm,
     closePublishFlow,
     setQuery,
-    searchStats,
+    searchHits,
     updatePlanDraft,
     updateAnswerDraft,
     openPlanEdit,

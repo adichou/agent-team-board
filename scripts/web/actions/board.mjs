@@ -280,19 +280,11 @@ function f_createBoardInteractionActions(components) {
     s.resQ = '';
     s.loading = false;
     s.error = null;
+    s.panelSuppressed = false; // REQ-20261207-002：清词后面板关闭且解除全局面板互斥抑制
     clearSearchInput();
     syncSearchClearBtn();
     window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：清空后的空关键词进入快照
-    // 任务/构建为前端过滤：清空即时恢复全量
-    if (state.view === 'build') window.pkg_ATBBuild?.setQuery('');
-    // BUG-20261102-009：任务页开发批次与 AI 分析面板都在渲染时消费搜索词（REQ-20260907-004
-    // 前端过滤），任一批次数据在场即重绘任务抽屉恢复全量并清对应轮询签名；此前只认
-    // state.batchData，仅有分析批次时队列/记录滞留过滤前内容
-    if (state.view === 'runs' && (state.batchData || state.refine.data)) {
-      if (state.batchData) state.batchSig = '';
-      if (state.refine.data) state.refine.sig = '';
-      renderBatchDrawer();
-    }
+    if (state.view === 'build') window.pkg_ATBBuild?.setQuery(''); // 构建模块命中源复位（列表本就不随搜索收窄）
     renderSearchHits();
     renderBoard();
   }
@@ -302,22 +294,16 @@ function f_createBoardInteractionActions(components) {
     const s = state.search;
     s.q = q;
     s.error = null; // 新一轮搜索开始：上一次失败说明不再保留（重试成功的口径一致）
+    s.panelSuppressed = false; // REQ-20261207-002：新一轮搜索即打开结果面板并解除全局面板互斥抑制
     syncSearchClearBtn();
     window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：关键词落定即进入快照（结果不进快照，恢复后按模块重新解释）
-    // REQ-20260907-004：任务按编号/标题/执行器前端过滤，不发 API；
-    // REQ-20260913-001：构建按版本名 / 单号前端过滤，不发 API
+    // REQ-20261207-002：任务 / 构建为前端命中（不发 API），命中只进右侧结果面板，模块列表保持全量
     if (state.view === 'build') {
       window.pkg_ATBBuild?.setQuery(q);
       renderSearchHits();
       return;
     }
     if (state.view === 'runs') {
-      // BUG-20261102-009：开发批次与 AI 分析面板都在渲染时消费搜索词（REQ-20260907-004
-      // 前端过滤），任一批次数据在场即整抽屉重绘并清对应轮询签名（下一次轮询强制重绘一次，
-      // 对齐开发批次既有口径）；此前只认 state.batchData，仅有分析批次时队列/记录不随搜索更新
-      if (state.batchData) state.batchSig = '';
-      if (state.refine.data) state.refine.sig = '';
-      if (state.batchData || state.refine.data) renderBatchDrawer();
       renderSearchHits();
       return;
     }

@@ -60,7 +60,7 @@ function f_createState() {
       reqFilter: 'submitted', // 需求状态筛选档（BUG-20260907-016：五档无「全部」，默认第一档「待接受」）
       reqSort: null, // REQ-20260908-002：列表排序键（boot 等桥就绪后经 action 恢复 localStorage 记忆）
       listSig: '', // 列表内容签名（增量渲染，替代原看板列签名）
-      search: { q: '', seq: 0, res: null, resQ: '', timer: null, loading: false, error: null }, // 模块搜索（REQ-20260906-015 起；REQ-20260907-004 移至第三行随模块解释；REQ-20260910-009 增 resQ 结果对应词与 error 持久失败态）
+      search: { q: '', seq: 0, res: null, resQ: '', timer: null, loading: false, error: null, panelSuppressed: false }, // 模块搜索（REQ-20260906-015 起；REQ-20260907-004 移至第三行随模块解释；REQ-20260910-009 增 resQ 结果对应词与 error 持久失败态；REQ-20261207-002 增 panelSuppressed——被全局面板顶掉时面板临时收起，关键词保留）
       knownIds: null, // 当前项目已见条目 id 基线；null = 待首轮播种（REQ-20260908-017 起仅登记，不再驱动自动导航）
       laneQuick: { pending: false }, // REQ-20260917-001：需求页快捷入口创建请求进行中（连点防重复，回执后复位）
       acceptance: { selected: new Set(), pending: false, message: '', failures: [] },
@@ -319,7 +319,7 @@ function f_createAppActions(components) {
   }
   function visibleItems() {
     const sorted = window.ATBActions.items.searchVisibleItems({ state }, window.ATBActions.board.filterBoardItems({ state }, state.board?.items || []));
-    if (state.reqFilter === 'done' && !state.search.q && sorted.length > f_REQ_DONE_LIST_LIMIT) {
+    if (state.reqFilter === 'done' && sorted.length > f_REQ_DONE_LIST_LIMIT) { // REQ-20261207-002：搜索不再放宽已完成档列表上限
       return sorted.slice(0, f_REQ_DONE_LIST_LIMIT);
     }
     return sorted;
@@ -1346,25 +1346,18 @@ function f_createAppActions(components) {
     else
       refreshBatch();
   }
-  function pendingQueueModel(pending, q = "") {
-    const ql = String(q || '').trim().toLowerCase();
+  function pendingQueueModel(pending) {
+    // REQ-20261207-002：队列不再随搜索收窄（命中只进右侧结果面板），恒显全量
     const items = Array.isArray(pending) ? pending : [];
-    const total = items.length;
-    const shown = ql ? items.filter((x) => [x.id, x.title].some((f) => String(f || '').toLowerCase().includes(ql))) : items;
-    const hidden = total - shown.length;
-    const recent = shown.slice(-2).reverse();
-    return { ql, items, total, shown, hidden, recent };
+    const recent = items.slice(-2).reverse();
+    return { items, total: items.length, recent };
   }
-  function runAttemptsModel(records, total, q = "") {
-    const ql = String(q || '').trim().toLowerCase();
-    const match = (r) => !ql || [r.runId, r.itemId, r.title, r.owner]
-      .some((f) => String(f || '').toLowerCase().includes(ql));
+  function runAttemptsModel(records, total) {
+    // REQ-20261207-002：执行记录不再随搜索收窄（命中只进右侧结果面板），恒显全量
     const all = Array.isArray(records) ? records : [];
-    const shown = ql ? all.filter(match) : all;
-    const hidden = all.length - shown.length;
     const n = Math.max(Number(total ?? all.length), all.length);
-    const recent = shown.slice(0, 2); // 记录本身最新在前
-    return { ql, all, shown, hidden, n, recent };
+    const recent = all.slice(0, 2); // 记录本身最新在前
+    return { all, n, recent };
   }
   function codexRunsModel(q = "") {
     const c = state.codex;
@@ -1600,6 +1593,7 @@ function f_createAppActions(components) {
     if (state.global.open)
       return;
     state.global.open = true;
+    state.search.panelSuppressed = true; // REQ-20261207-002：与搜索结果面板同侧互斥（关键词保留）
     showGlobalPanel();
     syncProjectUrl();
     renderGlobalView();
@@ -1828,7 +1822,8 @@ function f_createAppActions(components) {
   }
   function boardListExtent() {
     const laneTotal = (state.board?.items || []).filter((it) => window.ATBActions.board.laneOf(it) === state.reqFilter).length;
-    return { laneTotal, doneCapped: state.reqFilter === 'done' && !state.search.q && laneTotal > f_REQ_DONE_LIST_LIMIT, limit: f_REQ_DONE_LIST_LIMIT };
+    // REQ-20261207-002：搜索不再影响已完成档上限口径
+    return { laneTotal, doneCapped: state.reqFilter === 'done' && laneTotal > f_REQ_DONE_LIST_LIMIT, limit: f_REQ_DONE_LIST_LIMIT };
   }
   function boardRenderSignature(items) {
     const commitParts = [state.commitStatus.error || '', items.filter((it) => it.status === 'done')
@@ -1998,11 +1993,8 @@ function f_createAppActions(components) {
     return { failed: !!w.failed && !w.loaded, ready: !w.probing && !!w.loaded, entries: configs.map(c => ({ ...c, missing: w[c.agent] === false, noProject: !project, url: c.agent === 'codex' ? `codex://threads/new?path=${encodeURIComponent(project)}` : `zcode://workspace/open?path=${encodeURIComponent(project)}` })) };
   }
   function boardCountHint(items) {
-    const { laneTotal, doneCapped, limit } = boardListExtent(), s = state.search;
-    if (s.q && s.res && s.resQ === s.q) {
-      const totalHits = (s.res.items || []).length;
-      return items.length ? `搜索命中条目 ${totalHits} 项（当前档可见 ${items.length} 项）` : `搜索命中条目 ${totalHits} 项（当前档可见 0 项）：当前档无可见命中，切换状态筛选可查看其他档命中`;
-    }
+    // REQ-20261207-002：列表不再随搜索收窄，原「搜索命中条目 N 项（当前档可见 M 项）」提示随就地过滤一并取消
+    const { laneTotal, doneCapped, limit } = boardListExtent();
     return doneCapped ? `${items.length} / ${laneTotal} 项，仅列最新 ${limit}，更早请搜索` : '';
   }
   function confirmationRenderSignature(items) {
@@ -2088,9 +2080,31 @@ function f_createAppActions(components) {
     const sel = { mode: draft.mode ?? saved.mode ?? 'inherit', modelId: draft.modelId ?? saved.modelId ?? '', reasoningEffort: draft.effortId ?? saved.reasoningEffort ?? '' }, explicit = sel.mode === 'explicit', modelsOk = state.codex.models != null && state.codex.models.ok, models = modelsOk ? state.codex.models.models : [], info = explicit ? i_cxModelInfo(sel.modelId) : null;
     return { sel, explicit, modelsOk, models, info, efforts: info ? info.efforts : [] };
   }
-  function searchFeedbackModel() {
-    const s = state.search, view = state.view, remote = view === 'status', stale = !!s.res && s.resQ !== s.q;
-    return { s, view, remote, stale, hidden: view === 'settings' || !s.q, truncated: remote && s.res && !stale && !!(s.res.truncated || []).length };
+  // REQ-20261207-002：搜索结果面板的任务模块命中源——按当前任务页签取队列与执行记录
+  //（develop：实时待处理队列（无批次账本时为已计划条目）+ 开发轮记录；refine / test 同构）；
+  // 面板自行按关键词匹配，队列与记录本体保持全量。
+  function taskSearchHits() {
+    const mode = state.batch?.mode;
+    let queue = [], records = [];
+    if (mode === 'refine') {
+      const d = state.refine.data;
+      queue = d?.candidates || [];
+      records = d?.records || [];
+    } else if (mode === 'test') {
+      const d = state.test?.data;
+      queue = d?.queue || [];
+      records = d?.records || [];
+    } else {
+      const d = state.batchData;
+      queue = d?.batch ? (d.pending || []) : window.ATBActions.items.plannedQueue({ state }).map((it) => ({ id: it.id, title: it.title }));
+      records = d?.records || [];
+    }
+    return { queue, records };
+  }
+  // REQ-20261207-002：搜索结果面板的版本命中入口——切到发布模块并打开对应版本详情。
+  async function openSearchBuildHit(id) {
+    setView('build');
+    await openBuildRelease(id);
   }
   function devStartModel() {
     const queue = window.ATBActions.items.plannedQueue({ state });
@@ -2098,7 +2112,7 @@ function f_createAppActions(components) {
   }
   function refineStartModel(data = state.refine.data) {
     const candidates = data?.candidates || [];
-    return { candidates, canStart: candidates.length > 0, query: String(state.search?.q || '').trim().toLowerCase() };
+    return { candidates, canStart: candidates.length > 0 }; // REQ-20261207-002：候选不再按搜索词收窄
   }
   function holdTimelineModel(itemId) {
     const labels = { declared: '声明', answered: '已作答', resumed: '已复工', cancelled: '已作废', 'closed-done': '随完成闭环' };
@@ -2191,7 +2205,7 @@ function f_createAppActions(components) {
     return String(state.search?.q || '').trim().toLowerCase();
   }
   function developmentStartModel(data = state.batchData) {
-    return { query: normalizedTaskQuery(), stats: data?.stats || { candidates: 0, blocked: 0 }, queue: window.ATBActions.items.plannedQueue({ state }).map(it => ({ id: it.id, title: it.title })) };
+    return { stats: data?.stats || { candidates: 0, blocked: 0 }, queue: window.ATBActions.items.plannedQueue({ state }).map(it => ({ id: it.id, title: it.title })) };
   }
   function newProjectPresentation() {
     const canCreate = newProjTargetConfirmed();
@@ -2391,7 +2405,8 @@ function f_createAppActions(components) {
     recopyRefinePrompt,
     verificationModel,
     modelBlockPresentation,
-    searchFeedbackModel,
+    taskSearchHits,
+    openSearchBuildHit,
     devStartModel,
     refineStartModel,
     holdTimelineModel,

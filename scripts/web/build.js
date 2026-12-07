@@ -1901,8 +1901,8 @@ const ATBBuild = (() => {
     return buildActions().setQuery(...arguments);
   }
 
-  function searchStats() {
-    return buildActions().searchStats(...arguments);
+  function searchHits() {
+    return buildActions().searchHits(...arguments);
   }
 
   function snapshot() {
@@ -1970,11 +1970,11 @@ const ATBBuild = (() => {
   }
 
   function renderVersionList() {
+    // REQ-20261207-002：版本卡片列表不再随搜索收窄（filteredVersions 已回归全量口径，
+    // 关键词命中只进右侧搜索结果面板）
     const versions = filteredVersions();
     if (!versions.length) {
-      return !buildActions().isNameEmpty(state.query)
-        ? '<div class="rel-empty-mini muted">没有匹配的版本（按名称 / 单号过滤）</div>'
-        : '<div class="rel-empty-mini muted">暂无版本计划：点右上「＋ 新建版本」从需求单 / Bug 单创建</div>';
+      return '<div class="rel-empty-mini muted">暂无版本计划：点右上「＋ 新建版本」从需求单 / Bug 单创建</div>';
     }
     // REQ-20260921-016：列表卡片精简为「信息 + 删除」——AI 完善（概况描述头，REQ-20260921-013
     // 引入详情后本次迁至描述块头部）、合并入 main（含失败重试，详情「合并入 main」步）、
@@ -4348,7 +4348,7 @@ ${langsField}
     confirmLicensePick, skipLicensePick, closeLicensePicker,
     loadReviewPair, approveReviewFile, commitDocs, summaryPoll,
     getCandidates: () => state.createPanel?.candidates || [],
-    searchStats,
+    searchHits,
   };
 })();
 

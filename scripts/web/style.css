@@ -1503,36 +1503,20 @@ span.state { color: var(--sc); font-weight: 650; }
 /* 展开后的搜索框内容行：沿用原搜索框部件（范围标签 / 输入框 / 清除按钮 / 键位提示） */
 .search-dock .search-body { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; }
 
-/* REQ-20260910-009 统一搜索反馈条 #searchFeedback（沿用 .hits-strip 基础造型，五模块共用，
-   替代原需求视图 #docHits / 文件视图 #fileSearchHits 两条带） */
-.hits-strip {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 8px 12px;
-  margin: 12px 18px 0;
-  max-height: 220px;
-  overflow: auto;
-}
-.search-feedback .hits-title .search-scope { margin-left: 2px; font-weight: 400; }
-.hits-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.hits-title { font-size: 12.5px; color: var(--text); font-weight: 600; }
+/* REQ-20260910-009 统一搜索反馈条已随 REQ-20261207-002 移除：关键词命中改由右侧 #searchPanel
+   结果面板承接（.global-panel 同款弹层形态 + 既有 .hits-group / .hit-row 行结构）。命中分组可
+   独立于面板复用（.hits-group 系列为通用类），仅面板内的状态行样式在此收口 */
+.search-panel .hits-body { gap: 10px; }
+/* 状态反馈：加载 / 旧结果 / 失败（持久显示 + 重试），文案互不混淆 */
+.search-panel .hits-loading { color: var(--muted); font-size: 12.5px; }
+.search-panel .hits-stale { color: var(--muted); font-size: 12px; }
+.search-panel .hits-note { color: var(--muted); font-size: 12.5px; }
+.search-panel .hits-error { color: var(--warn); font-weight: 600; font-size: 12.5px; }
+.search-panel .hits-total { margin: 0; color: var(--muted); font-size: 12px; }
+.search-panel .hits-state { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; flex-wrap: wrap; }
+.search-panel .hits-group-title { display: flex; align-items: center; gap: 8px; }
+.search-panel .hits-trunc { font-size: 11.5px; font-weight: 400; }
 .hits-trunc { font-size: 12px; color: var(--muted); }
-.hits-clear { margin-left: auto; }
-/* 状态反馈：加载 / 旧结果 / 失败（持久显示 + 重试）/ 前端过滤说明，文案互不混淆 */
-.search-feedback .hits-loading { color: var(--muted); font-size: 12.5px; }
-.search-feedback .hits-stale { color: var(--muted); font-size: 12px; }
-.search-feedback .hits-note { color: var(--muted); font-size: 12.5px; }
-.search-feedback .hits-error { color: var(--warn); font-weight: 600; font-size: 12.5px; }
 /* 分组结果：条目 / 文档 / 文件各组标题带数量，长标题在行内省略（title 提供完整文本） */
 .hits-group {
   display: flex;
