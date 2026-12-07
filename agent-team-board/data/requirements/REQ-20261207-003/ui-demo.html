@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261207-003 人工决策面板加载答案 交互演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --ink: #1f2430; --muted: #6b7280;
+    --line: #d9dde3; --primary: #2563eb; --warn: #b45309; --ok: #15803d; --err-bg: #fef2f2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #171a21; --card: #22262f; --ink: #e5e7eb; --muted: #9ca3af;
+      --line: #3a3f4a; --primary: #60a5fa; --warn: #fbbf24; --ok: #4ade80; --err-bg: #3b1d1d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    max-width: 640px; padding: 16px; }
+  .title { font-weight: 600; margin-bottom: 8px; }
+  .reason { color: var(--muted); margin: 0 0 8px; font-size: 13px; }
+  .progress { margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px;
+    padding: 1px 10px; margin-right: 8px; color: var(--ink); }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; padding: 8px 10px; }
+  legend { font-weight: 600; padding: 0 4px; }
+  textarea, input[type="text"] { width: 100%; border: 1px solid var(--line); border-radius: 6px;
+    padding: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { resize: vertical; }
+  input[type="text"] { margin-top: 6px; }
+  .foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; }
+  button:hover { border-color: var(--primary); }
+  button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  button:disabled { opacity: .55; cursor: default; }
+  .msg { width: 100%; margin-top: 8px; font-size: 13px; min-height: 18px; }
+  .msg.ok { color: var(--ok); } .msg.err { color: var(--warn); background: var(--err-bg);
+    border-radius: 6px; padding: 4px 8px; }
+  .scenarios { margin-top: 16px; color: var(--muted); font-size: 13px; }
+  .scenarios button { margin-right: 8px; }
+  .scenarios button.active { border-color: var(--primary); color: var(--primary); }
+  .prompt { margin-top: 20px; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px; white-space: pre-wrap; font-size: 12px; }
+  .file { margin-top: 20px; }
+</style>
+</head>
+<body>
+<h1>「人工决策」面板：复制提示词写入问题文件 + 加载答案</h1>
+<p class="sub">REQ-20261207-003 交互演示（纯前端模拟，不是真实面板）。演示四种状态：正常加载 / 文件不存在 / 格式不合法 / 题目对不上。</p>
+
+<div class="scenarios">
+  模拟问题文件状态：
+  <button id="scnOk" type="button">文件存在且合法</button>
+  <button id="scnMissing" type="button">文件不存在</button>
+  <button id="scnBad" type="button">内容不合法</button>
+  <button id="scnMismatch" type="button">题目对不上</button>
+</div>
+
+<div class="panel">
+  <div class="title">人工决策 · REQ-20261001-001</div>
+  <p class="reason">声明：2026-10-01 08:00（codex）· 等待产品决策</p>
+  <p class="progress"><span class="pill" id="pill">未答 2/2</span><span>待答 2 项，填写后保存决策</span></p>
+  <fieldset>
+    <legend>○ q1 · 接口采用哪种鉴权？</legend>
+    <textarea id="q1" rows="2" placeholder="人工答复（必填才计入已答）"></textarea>
+    <input type="text" id="q1note" placeholder="补充说明（可选）">
+  </fieldset>
+  <fieldset>
+    <legend>○ q2 · 是否兼容历史数据？</legend>
+    <textarea id="q2" rows="2" placeholder="人工答复（必填才计入已答）"></textarea>
+    <input type="text" id="q2note" placeholder="补充说明（可选）">
+  </fieldset>
+  <div class="foot">
+    <button id="copyBtn" type="button">复制问题与背景</button>
+    <button id="loadBtn" type="button">加载答案</button>
+    <button type="button">关闭</button>
+    <button type="button" class="primary">保存决策</button>
+    <div class="msg" id="msg"></div>
+  </div>
+</div>
+
+<div class="panel prompt">
+  <div class="title">复制提示词预览（点「复制问题与背景」后剪贴板全文，末尾为本单新增指令）</div>
+  <pre id="promptOut">尚未复制</pre>
+</div>
+
+<div class="panel file">
+  <div class="title">问题文件 hold-answers.md（模拟内容，随上方场景切换；决策面板独立文件，与分析面板 confirm-answers.md 分开、互不读取）</div>
+  <pre id="fileOut">（文件不存在）</pre>
+</div>
+
+<script>
+const FILE_PATH = '/项目根/agent-team-board/data/requirements/REQ-20261001-001/hold-answers.md';
+const FILE_OK = `# REQ-20261001-001 待人工决策答复
+
+## q1
+答复：采用令牌鉴权
+补充说明：兼容旧格式
+
+## q2
+答复：暂不兼容`;
+const FILE_BAD = `Agent 随手写的分析笔记，没有按题目分节。`;
+const FILE_MISMATCH = `# REQ-20261001-001 待人工决策答复
+
+## q9
+答复：面板里不存在的问题的答复`;
+
+let fileState = 'ok'; // ok | missing | bad | mismatch
+const $ = (id) => document.getElementById(id);
+
+function renderFile() {
+  $('fileOut').textContent =
+    fileState === 'ok' ? FILE_OK :
+    fileState === 'missing' ? '（文件不存在）' :
+    fileState === 'bad' ? FILE_BAD : FILE_MISMATCH;
+  for (const [key, id] of [['ok', 'scnOk'], ['missing', 'scnMissing'], ['bad', 'scnBad'], ['mismatch', 'scnMismatch']]) {
+    $(id).classList.toggle('active', fileState === key);
+  }
+}
+$('scnOk').onclick = () => { fileState = 'ok'; renderFile(); };
+$('scnMissing').onclick = () => { fileState = 'missing'; renderFile(); };
+$('scnBad').onclick = () => { fileState = 'bad'; renderFile(); };
+$('scnMismatch').onclick = () => { fileState = 'mismatch'; renderFile(); };
+renderFile();
+
+function setMsg(text, kind) {
+  const m = $('msg');
+  m.textContent = text;
+  m.className = 'msg' + (kind ? ' ' + kind : '');
+}
+
+$('copyBtn').onclick = () => {
+  const text = [
+    '人工决策 · REQ-20261001-001', '',
+    '背景：等待产品决策', '',
+    'q1 · 接口采用哪种鉴权？',
+    '  答复：' + ($('q1').value || '（未答复）') +
+      ($('q1note').value ? '\n  补充说明：' + $('q1note').value : ''), '',
+    'q2 · 是否兼容历史数据？',
+    '  答复：' + ($('q2').value || '（未答复）') +
+      ($('q2note').value ? '\n  补充说明：' + $('q2note').value : ''), '',
+    '请把每个问题的答复直接写入问题文件（Agent 直接写入，无需人工抄回面板）：',
+    '问题文件（绝对路径）：' + FILE_PATH,
+    '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行，必要时加「补充说明：」一行。',
+  ].join('\n');
+  $('promptOut').textContent = text;
+  setMsg('已复制问题和背景（含写入问题文件指令）');
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(() => {});
+};
+
+$('loadBtn').onclick = () => {
+  $('loadBtn').disabled = true;
+  setTimeout(() => {
+    $('loadBtn').disabled = false;
+    if (fileState === 'missing') {
+      setMsg('加载失败：问题文件不存在（' + FILE_PATH + '）。请先让 Agent 按复制提示词写入问题文件。', 'err');
+      return;
+    }
+    if (fileState === 'bad') {
+      setMsg('加载失败：问题文件格式不合法，未解析出任何问题答复（每题一节：## 问题ID，其下「答复：」一行，必要时「补充说明：」一行）。', 'err');
+      return;
+    }
+    if (fileState === 'mismatch') {
+      setMsg('问题文件里没有与当前问题对应的答复', 'err');
+      return;
+    }
+    $('q1').value = '采用令牌鉴权';
+    $('q1note').value = '兼容旧格式';
+    $('q2').value = '暂不兼容';
+    setMsg('已从问题文件加载 2 项答复，保存决策后生效', 'ok');
+  }, 300);
+};
+</script>
+</body>
+</html>
