@@ -1845,7 +1845,7 @@ const EN = {
   '静态检查（lint）': 'Lint',
   '全量测试': 'Full test run',
   '失败重跑': 'Failure rerun',
-  '汇总结果': 'Summary',
+  '本轮结论': 'Final result',
   '等待中': 'Pending',
   '有失败': 'Had failures',
   '无需重跑': 'Not needed',

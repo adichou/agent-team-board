@@ -5020,7 +5020,7 @@ const f_CRON_STAGES = [
   { key: 'lint', name: '静态检查（lint）' },
   { key: 'test', name: '全量测试' },
   { key: 'rerun', name: '失败重跑' },
-  { key: 'summary', name: '汇总结果' },
+  { key: 'summary', name: '本轮结论' },
 ];
 const f_CRON_STAGE_STATUS_TEXT = {
   running: '进行中',

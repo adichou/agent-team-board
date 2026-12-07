@@ -4636,6 +4636,8 @@ dl.bld-beta-facts dd { margin: 0; }
 .cron-stage.ok .cron-stage-status { color: var(--ok-text); }
 .cron-stage.warn .cron-stage-icon,
 .cron-stage.warn .cron-stage-status { color: var(--warn); }
+/* 第四行「本轮结论」不是执行阶段：上方加分隔线与三个阶段行区分（BUG-20261207-003） */
+.cron-stages [data-stage="summary"] { border-top: 1px solid var(--border); padding-top: 4px; }
 /* REQ-20261204-002 运行结果区（任务模块页签）：「任务卡片 + 运行结果区」上下成组，
    结果区是紧贴卡片下方的独立边框块；摘要紧凑，明细与历史行沿用全局面板的卡片 / 徽标风格，
    操作行窄屏换行不挤压文字（README 界面设计口径） */
