@@ -39,6 +39,17 @@
 - **验证结果**：`node --test scripts/tests/ui/requirements/feedback-channel-req-20261126-002.test.mjs` → 7 例中 6 绿（SC-01/03/04/05/06/07）；定向 eslint（server.mjs / atb.mjs / app.js / i18n.js / application.mjs / project.mjs / items.mjs / 本单用例文件）0 错误 0 警告；既有用例回归通过：i18n 接线（3）、新建表单提交（3）、项目切换/注册表（22）、项目初始化 + i18n toast（5）、单号防碰撞、创建留痕、任务页 i18n、serve beta 模式（合计 13）。
 - **发现已确认用例缺陷（已交回分析）**：SC-02 用例第 98/102 行引用 `i_SEL.projectSel`，但 scripts/tests/lib/req-selectors.mjs 登记的键名为 `projectSelect`（同指 `#projectSel`），`i_SEL.projectSel` 为 undefined——红灯阶段 SC-02 因 `#btnFeedback` 缺失先在首条断言失败，该缺陷被红灯掩盖；实现后用例在 selectOption 处报「expected string, got undefined」无法执行到显隐断言。按「用例问题先交回分析修订、开发不改用例侧文件」规则走 `atb return-analysis` 交回（修订建议：用例改用 `i_SEL.projectSelect`，或分析确认后在 i_SEL 登记 `projectSel` 键名）。
 
+## 实施记录（第 3 轮开发：SC-09 / SC-10 复制反馈信息，2026-12-07）
+
+按上方「补充锚点」实现，两处按已确认用例的硬约束细化：
+
+- **复制走 GET，不走 POST**：锚点建议 `POST /api/feedback/text`，但 SC-09 / SC-10 用例断言复制全程零 POST 请求（创建请求语义）。实现改为 `GET /api/feedback/text`（scripts/server.mjs，紧邻 POST /api/feedback）：表单（type / title / description）经查询参数传入，返回服务端整理好的 `{ text }`——Bug 的两来源日志只有服务端读得到，文本在服务端拼保证与 SC-04 附件同口径。接口只读：不创建条目、不写任何文件，表单校验与落单接口同口径（type 枚举、标题必填）。
+- **复制文本内容**（f_buildFeedbackText）：依次为「【agent-team-board 反馈】」头、类型（需求 / Bug）、标题、描述（可留空不落行）、`agent-team-board 版本：<package.json version>`（f_feedbackVersion 读服务端所在安装的 package.json，不可读以「未知」占位）、采集时间（ISO）；Bug 类型末尾整段复用 f_collectFeedbackLogs（与附件同口径，需求类型不含「日志」字样）。前端薄壳为 items action 新增 `fetchFeedbackText`（GET，query 由调用方 encodeURIComponent）。
+- **按钮存在性而非显隐**：`#fbCopy` 由 `f_renderFeedbackBanner` 经 `f_syncFeedbackCopyButton` 动态创建/移除（内容区首行、`.btn fb-copy` 次级样式、创建时即绑点击）——未登记护栏断言「目标可识别时面板内没有复制按钮」按 DOM 元素计数（count=0），仅隐藏不满足，按钮必须只在未识别态存在。首帧英文文案由面板打开的 atb:overlay-open 同步翻译覆盖（按钮创建先于派发）。
+- **防呆与提示**：标题为空点复制 → `#fbTitleHint` 必填提示可见、零请求（与 SC-06 同口径）；取文失败或剪贴板写入失败 → toast「复制失败」（isErr），面板不关闭、已填内容保留可重试；成功 toast「已复制，请粘贴发给 agent-team-board 开发者」。写剪贴板复用 f_copyPlain（clipboard 优先、execCommand 降级）。
+- **文案与语言**：新增静态词条 2 条（复制反馈信息 / 已复制，请粘贴发给 agent-team-board 开发者），失败 toast「复制失败」沿用既有词条（BUG-20261126-004）；复制文本本体是剪贴板内容不属界面文案，不进词典。
+- **验证结果**：本单用例 12/12 全绿（红灯 4 例先红后绿：SC-09a/b/c、SC-10，红灯点均为「复制按钮缺失」；SC-01～07 既有 7 例与未登记护栏「目标可识别不显示复制按钮」同步绿）；定向 eslint（server.mjs / app.js / i18n.js / items.mjs / 本单用例文件）0 错误 0 警告；既有用例回归：i18n 接线（4）、新建表单提交与项目初始化（2）、操作 toast 中英往返幂等（2）全绿。
+
 ## 风险与边界
 
 - **依赖条目未先行**：REQ-20261206-002 若最终口径与本单理解有出入（尤其 beta 判定与「默认模式不支持导入 agent-team-board 项目」），本单入口可见性逻辑按其口径修订；SC-08 用例在其落地后补。

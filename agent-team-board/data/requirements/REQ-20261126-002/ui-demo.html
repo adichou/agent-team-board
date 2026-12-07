@@ -68,6 +68,9 @@
                  background: var(--info-bg); color: var(--info-text); }
   .proj-banner.warn { background: #fef2f2; color: var(--warn); }
   .proj-banner.loading { background: #f1f5f9; color: var(--muted); }
+  /* SC-09：目标未识别时的「复制反馈信息」按钮，位于目标项目条下方，默认隐藏 */
+  #fbCopy { display: none; margin: 10px 16px 0; }
+  #fbCopy.show { display: inline-block; }
   .side-panel-body { padding: 12px 16px 16px; overflow: auto; flex: 1; }
   .field { display: block; margin-bottom: 12px; }
   .field > span { display: block; margin-bottom: 5px; font-size: 13px; color: var(--muted); }
@@ -120,7 +123,7 @@
     </select>
   </label>
   <button class="btn" id="demoLang" type="button">EN</button>
-  <span class="demo-note">切换上方选项观察「反馈」入口显隐与目标项目条状态；演示数据为模拟值。</span>
+  <span class="demo-note">切换上方选项观察「反馈」入口显隐、目标项目条状态与「复制反馈信息」按钮（仅目标未识别时出现）；演示数据为模拟值。</span>
 </div>
 
 <!-- 看板顶栏模拟 -->
@@ -159,6 +162,8 @@
   </div>
   <!-- 目标项目条三态：normal / loading / warn -->
   <div class="proj-banner" id="fbBanner">提交目标：agent-team-board（/Users/me/src/agent-team-board）</div>
+  <!-- SC-09：目标未识别时显示「复制反馈信息」，复制表单为纯文本由用户自行发送，不落单 -->
+  <button class="btn" id="fbCopy" type="button">复制反馈信息</button>
   <div class="side-panel-body">
     <div class="form-error" id="fbError" role="alert"></div>
     <label class="field"><span id="fbTypeLabel">类型</span>
@@ -207,6 +212,9 @@
     '提交到：agent-team-board': 'Submit to: agent-team-board',
     '取消': 'Cancel', '提交反馈': 'Submit feedback', '提交中…': 'Submitting…',
     '标题不能为空': 'Title is required',
+    '复制反馈信息': 'Copy feedback info',
+    '已复制，请粘贴发给 agent-team-board 开发者': 'Copied. Paste it and send it to the agent-team-board developers.',
+    '复制失败': 'Copy failed',
     '向 agent-team-board 项目反馈需求 / Bug': 'Send feedback to the agent-team-board project'
   };
   var lang = 'zh';
@@ -231,6 +239,7 @@
     $('fbCancel').textContent = t('取消');
     $('fbSubmit').textContent = submitting ? t('提交中…') : t('提交反馈');
     $('fbTitleHint').textContent = t('标题不能为空');
+    $('fbCopy').textContent = t('复制反馈信息');
     $('demoLang').textContent = lang === 'en' ? '中' : 'EN';
   }
 
@@ -249,7 +258,8 @@
     // 目标项目条三态
     var banner = $('fbBanner');
     banner.classList.remove('warn', 'loading');
-    if ($('demoTarget').value === 'missing') {
+    var missing = $('demoTarget').value === 'missing';
+    if (missing) {
       banner.classList.add('warn');
       banner.textContent = lang === 'en'
         ? 'agent-team-board project not found: submit will be rejected. Import or initialize it in "Projects" first.'
@@ -259,6 +269,8 @@
         ? 'Submit target: agent-team-board (' + ATB_PATH + ')'
         : '提交目标：agent-team-board（' + ATB_PATH + '）';
     }
+    // SC-09：仅目标未识别时显示「复制反馈信息」按钮
+    $('fbCopy').classList.toggle('show', missing);
   }
 
   function openPanel() {
@@ -317,6 +329,35 @@
     }, 700);
   }
 
+  // SC-09：复制反馈信息为纯文本（类型 / 标题 / 描述 / 版本号 / 采集时间，Bug 附日志小节），
+  // 只写剪贴板，不创建任何条目、不发创建请求；空标题拦截，写入失败提示「复制失败」。
+  function copyFeedback() {
+    if (!$('fbTitle').value.trim()) {
+      $('fbTitleHint').classList.add('show');
+      $('fbTitle').focus();
+      return;
+    }
+    $('fbTitleHint').classList.remove('show');
+    var isBug = $('fbType').value === 'bug';
+    var text = '【agent-team-board 反馈】\n'
+      + '类型：' + (isBug ? 'Bug' : '需求') + '\n'
+      + '标题：' + $('fbTitle').value + '\n'
+      + '描述：' + ($('fbDesc').value || '（无）') + '\n'
+      + '版本：2.0.0\n'
+      + '采集时间：' + new Date().toISOString();
+    if (isBug) {
+      text += '\n\n日志：\n—— 看板服务日志 /tmp/agent-team-board.log（末尾内容）：\n（演示页无真实日志）\n'
+        + '—— 当前项目 perf 日志 runtime/logs/perf.log（末尾内容）：\n（演示页无真实日志）';
+    }
+    var done = function () { toast(t('已复制，请粘贴发给 agent-team-board 开发者')); };
+    var fail = function () { toast(t('复制失败')); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fail);
+    } else {
+      fail();
+    }
+  }
+
   function syncType() {
     var isBug = $('fbType').value === 'bug';
     $('fbLogNote').classList.toggle('show', isBug);
@@ -330,6 +371,7 @@
   $('fbClose').addEventListener('click', closePanel);
   $('fbCancel').addEventListener('click', closePanel);
   $('fbSubmit').addEventListener('click', submitFeedback);
+  $('fbCopy').addEventListener('click', copyFeedback);
   $('fbType').addEventListener('change', syncType);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel(); });
   $('demoProject').addEventListener('change', function () { $('projectSel').value = this.value; refreshVisibility(); });
