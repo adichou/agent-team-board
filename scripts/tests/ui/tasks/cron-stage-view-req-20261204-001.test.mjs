@@ -217,7 +217,7 @@ test('SC-06 切换英文后阶段进度完整显示英文', async function testS
   let runsBlock = (await f_stageTexts(f_runsStages(f))).whole;
   assert.notEqual(runsBlock, null, '英文下任务模块应显示阶段列表');
   assert.ok(runsBlock.includes('Lint') && runsBlock.includes('In progress') && runsBlock.includes('Elapsed 43m 12s'), `英文下静态检查行应为 Lint · In progress · Elapsed 43m 12s：${runsBlock}`);
-  assert.ok(runsBlock.includes('Full test run') && runsBlock.includes('Failure rerun') && runsBlock.includes('Summary') && runsBlock.includes('Pending'), `英文下其余三个阶段名与等待中应为英文：${runsBlock}`);
+  assert.ok(runsBlock.includes('Full test run') && runsBlock.includes('Failure rerun') && runsBlock.includes('Final result') && runsBlock.includes('Pending'), `英文下其余三个阶段名、本轮结论行名与等待中应为英文：${runsBlock}`);
   assert.ok(runsBlock.includes(`Started ${startText}`), `英文下开始时间行应为 Started：${runsBlock}`);
   assert.equal(/[\u4e00-\u9fff]/.test(runsBlock), false, `英文下阶段列表不应残留汉字：${runsBlock}`);
   // 输入：打开全局面板

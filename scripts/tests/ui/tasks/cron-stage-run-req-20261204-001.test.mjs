@@ -263,7 +263,7 @@ test('SC-01 运行中显示当前阶段与已用时间并随执行推进', async
   assert.ok(view.lint.includes('静态检查（lint）') && view.lint.includes('通过') && view.lint.includes('38 秒'), `结束后静态检查行应显示通过与 38 秒：${view.lint}`);
   assert.ok(view.test.includes('全量测试') && view.test.includes('通过') && view.test.includes('1 小时 02 分'), `结束后全量测试行应显示通过与 1 小时 02 分：${view.test}`);
   assert.ok(view.rerun.includes('失败重跑') && view.rerun.includes('无需重跑'), `失败重跑行应显示无需重跑：${view.rerun}`);
-  assert.ok(view.summary.includes('汇总结果') && view.summary.includes('通过'), `汇总结果行应显示通过：${view.summary}`);
+  assert.ok(view.summary.includes('本轮结论') && view.summary.includes('通过'), `第四行（本轮结论）应显示通过：${view.summary}`);
   assert.ok(!view.whole.includes('进行中') && !view.whole.includes('已用'), `运行结束后不应再有进行中与已用：${view.whole}`);
 });
 
@@ -358,8 +358,12 @@ test('SC-02 失败重跑显示轮次与文件进度并落到阶段结论', async
   assert.equal(rerun.calls.length, 4, '两轮各两个文件，重跑命令恰四次');
   assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
   assert.equal(f_bugCount(f), 1, '既有行为不变：保留失败仍自动提一条 Bug');
-  // 预期 6：重新打开全局面板，显示阶段结论
+  // 预期 6：重新打开全局面板，显示阶段结论。面板打开即异步拉取最新数据（f_showGlobalPanel →
+  // f_refreshCronTasks），拉取完成前 DOM 保留上次打开时的旧渲染（面板关闭期间轮询不拉全局数据，
+  // 这里保留的还是「进行中 第 2 轮 · 第 1 / 2 个文件」）；零等待读文字是与装配时序不适配的读法，
+  // 不是行为缺陷——等一轮刷新拿到最新数据再断言，断言本身不变（2026-12-07 修订轮）。
   await f_openGlobal(f);
+  await f_refresh(f);
   view = await f_stageTexts(f_globalStages(f));
   assert.ok(view.rerun && view.summary, `结束后全局弹窗应显示阶段列表：${JSON.stringify(view)}`);
   assert.ok(view.rerun.includes('仍有失败') && !view.rerun.includes('进行中'), `结束后失败重跑行应显示仍有失败：${view.rerun}`);
@@ -401,7 +405,7 @@ test('SC-03 lint失败后后续阶段显示未执行', async function testLintFa
   assert.ok(view.lint.includes('静态检查（lint）') && view.lint.includes('失败'), `静态检查行应显示失败：${view.lint}`);
   assert.ok(view.test.includes('全量测试') && view.test.includes('未执行'), `全量测试行应显示未执行：${view.test}`);
   assert.ok(view.rerun.includes('失败重跑') && view.rerun.includes('未执行'), `失败重跑行应显示未执行：${view.rerun}`);
-  assert.ok(view.summary.includes('汇总结果') && view.summary.includes('失败'), `汇总结果行应显示失败：${view.summary}`);
+  assert.ok(view.summary.includes('本轮结论') && view.summary.includes('失败'), `第四行（本轮结论）应显示失败：${view.summary}`);
   assert.ok(!view.whole.includes('等待中') && !view.whole.includes('进行中'), `运行结束后不应有等待中或进行中：${view.whole}`);
 });
 
@@ -549,6 +553,6 @@ test('SC-12 输出截断无法判断时阶段如实记无法判断', async funct
   assert.ok(view.lint.includes('静态检查（lint）') && view.lint.includes('无法判断') && !view.lint.includes('失败') && !view.lint.includes('未记录'), `静态检查行应显示无法判断而不是失败：${view.lint}`);
   assert.ok(view.test.includes('全量测试') && view.test.includes('无法判断') && !view.test.includes('失败') && !view.test.includes('未执行') && !view.test.includes('未记录'), `全量测试行应显示无法判断：${view.test}`);
   assert.ok(view.rerun.includes('失败重跑') && view.rerun.includes('未执行'), `失败重跑行应显示未执行：${view.rerun}`);
-  assert.ok(view.summary.includes('汇总结果') && view.summary.includes('失败'), `汇总结果行应显示失败：${view.summary}`);
+  assert.ok(view.summary.includes('本轮结论') && view.summary.includes('失败'), `第四行（本轮结论）应显示失败：${view.summary}`);
   assert.ok(!view.whole.includes('等待中') && !view.whole.includes('进行中'), `运行结束后不应有等待中或进行中：${view.whole}`);
 });
