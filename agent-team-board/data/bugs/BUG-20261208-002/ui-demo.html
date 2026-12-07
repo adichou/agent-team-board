@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261208-002 发布说明文案对照演示</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2328; }
+  header { background: #fff; border-bottom: 1px solid #e1e4e8; padding: 14px 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; }
+  header .sub { color: #57606a; font-size: 13px; }
+  .lang-switch { margin-left: auto; display: flex; gap: 6px; }
+  .lang-switch button { padding: 5px 14px; border: 1px solid #d0d7de; background: #fff; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .lang-switch button.on { background: #0969da; color: #fff; border-color: #0969da; }
+  .state-switch { display: flex; gap: 6px; padding: 12px 20px 0; flex-wrap: wrap; align-items: center; }
+  .state-switch span.label { font-size: 13px; color: #57606a; margin-right: 4px; }
+  .state-switch button { padding: 4px 12px; border: 1px solid #d0d7de; background: #fff; border-radius: 999px; cursor: pointer; font-size: 12.5px; }
+  .state-switch button.on { background: #1f2328; color: #fff; border-color: #1f2328; }
+  .hint { padding: 8px 20px 0; color: #57606a; font-size: 12.5px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px 20px 24px; align-items: start; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+  .col { background: #fff; border: 1px solid #e1e4e8; border-radius: 8px; overflow: hidden; }
+  .col > h2 { margin: 0; padding: 10px 16px; font-size: 14px; border-bottom: 1px solid #e1e4e8; display: flex; align-items: center; gap: 8px; }
+  .col.before > h2 { background: #fff8f6; color: #cf222e; }
+  .col.after > h2 { background: #f0faf2; color: #1a7f37; }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: normal; }
+  .col.before .tag { background: #ffebe9; color: #cf222e; }
+  .col.after .tag { background: #dafbe1; color: #1a7f37; }
+  .pane { padding: 16px; }
+  /* 发布页签模拟：对齐看板实际布局（版本标题行、发布按钮、灰色小字说明段） */
+  .ver-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .ver-name { font-weight: 600; font-size: 14px; }
+  .st { font-size: 11.5px; padding: 2px 8px; border-radius: 4px; }
+  .st.merged { background: #ddf4ff; color: #0969da; }
+  .btn-publish { background: #1f883d; color: #fff; border: none; border-radius: 6px; padding: 6px 16px; font-size: 13px; }
+  .desc { color: #6e7781; font-size: 12.5px; line-height: 1.75; margin: 12px 0 0; }
+  .desc .removed { background: #ffebe9; outline: 1px dashed #cf222e; text-decoration: line-through; text-decoration-color: #cf222e; padding: 0 2px; }
+  .desc .newly-en { background: #dafbe1; padding: 0 2px; }
+  .note { margin-top: 12px; font-size: 12px; line-height: 1.7; border-top: 1px dashed #e1e4e8; padding-top: 10px; color: #57606a; }
+  .note .bad { color: #cf222e; }
+  .note .good { color: #1a7f37; }
+  .alert { color: #cf222e; font-size: 12.5px; margin: 0; }
+  .status-line { color: #6e7781; font-size: 12.5px; margin: 0 0 8px; }
+  .unchanged-badge { display: inline-block; font-size: 11px; color: #57606a; border: 1px solid #d0d7de; border-radius: 999px; padding: 2px 10px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261208-002 版本计划发布阶段描述优化</h1>
+  <span class="sub">发布页签「尚未发布」流程说明：删除「不构建产品源码、不构建官网仓库」并同步英文——左右对照，只改文字、不动布局</span>
+  <div class="lang-switch">
+    <button id="btnZh" class="on" type="button">中文</button>
+    <button id="btnEn" type="button">English</button>
+  </div>
+</header>
+
+<div class="state-switch">
+  <span class="label">发布页签状态（本单只改「未发布」说明，其余状态原样展示以划清范围）：</span>
+  <button id="stIdle" class="on" type="button">未发布（空闲）</button>
+  <button id="stLoading" type="button">加载中</button>
+  <button id="stFailed" type="button">发布失败</button>
+</div>
+<div class="hint">看点：说明段里「不构建产品源码、不构建官网仓库」这句话——修复前有（标红删除线）、修复后没有；英文界面修复前整段显示中文（翻译从未命中），修复后正常显示英文。</div>
+
+<div class="cols">
+  <section class="col before">
+    <h2>修复前（缺陷现象）<span class="tag">现状</span></h2>
+    <div class="pane" id="paneBefore"></div>
+  </section>
+  <section class="col after">
+    <h2>修复后（预期）<span class="tag">本单目标</span></h2>
+    <div class="pane" id="paneAfter"></div>
+  </section>
+</div>
+
+<script>
+'use strict';
+// 修复前后的说明文案（与 scripts/web/build.js / scripts/web/i18n.js 的实际口径一致）
+var OLD_TAIL = '前一步成功才做下一步；不构建产品源码、不构建官网仓库，发布时间取置为已发布那一步的时点。';
+var NEW_TAIL = '前一步成功才做下一步；发布时间取置为已发布那一步的时点。';
+var HEAD_ZH = '尚未发布。点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），';
+var EN_SENTENCE = {
+  before: 'Click "Release": checks run first — any failure is reported clearly and publishing stops. After all checks pass and you confirm, the actions run in order: full test suite on main, push main and dev to origin, mark the version plan "Published", then publish to npm (skipped when npm is not configured). Each step starts only after the previous one succeeds; <span class="removed">product sources are not built and the website is not built.</span> The release time is taken when the plan is marked "Published".',
+  after: 'Click "Release": checks run first — any failure is reported clearly and publishing stops. After all checks pass and you confirm, the actions run in order: full test suite on main, push main and dev to origin, mark the version plan "Published", then publish to npm (skipped when npm is not configured). Each step starts only after the previous one succeeds; <span class="newly-en">the release time is taken when the plan is marked "Published"</span>.'
+};
+var lang = 'zh';
+var paneState = 'idle';
+
+function esc(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function verHead() {
+  var merged = lang === 'zh' ? '已合并' : 'Merged';
+  var btn = lang === 'zh' ? '发布' : 'Release';
+  return '<div class="ver-head"><span class="ver-name">v1.2.3 · ' + (lang === 'zh' ? '发布版' : 'Release') + '</span>' +
+    '<span class="st merged">' + merged + '</span>' +
+    '<button class="btn-publish" type="button">' + btn + '</button></div>';
+}
+
+// 未发布空闲态说明段：修复前高亮将被删除的短语；修复后英文界面才真正得到英文翻译
+function idleDesc(side) {
+  if (lang === 'zh') {
+    if (side === 'before') {
+      return '<p class="desc">' + esc(HEAD_ZH) + esc('前一步成功才做下一步；') +
+        '<span class="removed">不构建产品源码、不构建官网仓库，</span>' + esc('发布时间取置为已发布那一步的时点。') + '</p>';
+    }
+    return '<p class="desc">' + esc(HEAD_ZH + NEW_TAIL) + '</p>';
+  }
+  if (side === 'before') {
+    // 缺陷：词典键与页面文本结构不匹配（「尚未发布。」与长句同处一个文本节点），英文界面整段显示中文
+    return '<p class="desc">' + esc(HEAD_ZH + OLD_TAIL) + '</p>';
+  }
+  return '<p class="desc"><span class="newly-en">Not released yet.</span> ' + EN_SENTENCE.after + '</p>';
+}
+
+function idleNote(side) {
+  if (lang === 'zh') {
+    return side === 'before'
+      ? '<div class="note"><span class="bad">缺陷 1：</span>说明里保留了「不构建产品源码、不构建官网仓库」（标红删除线处），本单要求删除。<br><span class="bad">缺陷 2：</span>英文界面此段从未翻译（右侧修复前英文态同样显示中文）——词典精确匹配不命中。</div>'
+      : '<div class="note"><span class="good">修改后：</span>只删「不构建产品源码、不构建官网仓库」，其余文字逐字保留；发布行为不变（仍不构建产品源码与官网，发布时间仍取置为已发布那一步的时点）。</div>';
+  }
+  return side === 'before'
+    ? '<div class="note"><span class="bad">Defect:</span> the sentence still says product sources and the website are not built, and in the English UI this whole paragraph falls back to Chinese because the dictionary key never matches the rendered text node.</div>'
+    : '<div class="note"><span class="good">After the fix:</span> the phrase is removed in both languages, the rest of the wording stays the same, and the paragraph is properly translated.</div>';
+}
+
+function loadingPane() {
+  var text = lang === 'zh' ? '正在加载发布记录…' : 'Loading the release record…';
+  var badge = lang === 'zh' ? '本单不改动' : 'unchanged';
+  return '<span class="unchanged-badge">' + badge + '</span><p class="desc">' + esc(text) + '</p>';
+}
+
+function failedPane() {
+  var badge = lang === 'zh' ? '本单不改动' : 'unchanged';
+  if (lang === 'zh') {
+    return '<span class="unchanged-badge">' + badge + '</span>' +
+      '<p class="alert">✕ 发布失败：远端有新提交，推送被拒绝并停止</p>' +
+      '<p class="status-line">失败阶段：推送本地 main 到 origin</p>' +
+      '<p class="status-line">版本保持未发布。解决后点「重试」（重新检查 → 确认，不跳过确认），从失败的一步继续，已成功的动作不重做。</p>';
+  }
+  return '<span class="unchanged-badge">' + badge + '</span>' +
+    '<p class="alert">✕ Release failed: the remote has new commits, the push was rejected and stopped</p>' +
+    '<p class="status-line">Failed step: push local main to origin</p>' +
+    '<p class="status-line">The version stays unpublished. After fixing the cause, click "Retry" to resume from the failed step.</p>';
+}
+
+function render() {
+  document.getElementById('btnZh').className = lang === 'zh' ? 'on' : '';
+  document.getElementById('btnEn').className = lang === 'en' ? 'on' : '';
+  document.getElementById('stIdle').className = paneState === 'idle' ? 'on' : '';
+  document.getElementById('stLoading').className = paneState === 'loading' ? 'on' : '';
+  document.getElementById('stFailed').className = paneState === 'failed' ? 'on' : '';
+  document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-CN' : 'en');
+  var before = document.getElementById('paneBefore');
+  var after = document.getElementById('paneAfter');
+  if (paneState === 'idle') {
+    before.innerHTML = verHead() + idleDesc('before') + idleNote('before');
+    after.innerHTML = verHead() + idleDesc('after') + idleNote('after');
+  } else if (paneState === 'loading') {
+    before.innerHTML = verHead() + loadingPane();
+    after.innerHTML = verHead() + loadingPane();
+  } else {
+    before.innerHTML = verHead() + failedPane();
+    after.innerHTML = verHead() + failedPane();
+  }
+}
+
+document.getElementById('btnZh').addEventListener('click', function () { lang = 'zh'; render(); });
+document.getElementById('btnEn').addEventListener('click', function () { lang = 'en'; render(); });
+document.getElementById('stIdle').addEventListener('click', function () { paneState = 'idle'; render(); });
+document.getElementById('stLoading').addEventListener('click', function () { paneState = 'loading'; render(); });
+document.getElementById('stFailed').addEventListener('click', function () { paneState = 'failed'; render(); });
+render();
+</script>
+</body>
+</html>
