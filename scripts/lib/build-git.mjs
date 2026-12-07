@@ -541,6 +541,109 @@ function f_conflictFilesOf(pickResult, runRoot) {
   return [...new Set([...unmerged, ...reported])];
 }
 
+// BUG-20261208-003 已包含探测辅助：读 <rev>:<file> 的 blob 内容（文件不存在返回 null）。
+function f_showFile(root, rev, file) {
+  const r = f_gitRaw(root, ['show', `${rev}:${file}`]);
+  return r.status === 0 ? String(r.stdout || '') : null;
+}
+
+// BUG-20261208-003 已包含探测辅助：提交相对第一父提交的变更文件清单。读取失败返回 null，
+// 由调用方从严按「不可核对 → 真实冲突」处理。
+function f_changedFilesOf(root, commit) {
+  const r = f_gitRaw(root, ['diff-tree', '-r', '--name-only', '--no-commit-id', '--no-renames', commit]);
+  if (r.status !== 0) return null;
+  return String(r.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
+}
+
+// BUG-20261208-003 已包含探测辅助：提交父提交清单（%P；根提交为空数组）。
+function f_parentsOf(root, commit) {
+  const out = String(f_gitRaw(root, ['log', '-1', '--format=%P', commit]).stdout || '').trim();
+  return out ? out.split(/\s+/).filter(Boolean) : [];
+}
+
+// BUG-20261208-003 行级内容包含判定（按出现次数精确核对，不取子串）：baseText / curText 为
+// 提交相对其父提交的两版内容，mainText 为主分支当前内容——X 新增 / 改写后的每一行在 main
+// 中数量不减（≥ X 改后的行数）、X 删除的旧行在 main 中不超过 X 改后的剩余行数。任一行对
+// 不上即不包含（两边把同一处改成不同内容、改动只有部分在 main 都会命中）。文件缺失（null）
+// 按空内容参与核对：X 新建的文件 main 还没有 → 新增行对不上；X 删除的文件 main 已没有 →
+// 包含。二进制内容（含 NUL）不做行核对，从严判不包含。
+function f_deltaContainedInMain(baseText, curText, mainText) {
+  for (const t of [baseText, curText, mainText]) {
+    if (t !== null && String(t).includes('\u0000')) return false;
+  }
+  const f_counts = (text) => {
+    const map = new Map();
+    for (const line of String(text ?? '').split('\n')) map.set(line, (map.get(line) || 0) + 1);
+    return map;
+  };
+  const base = f_counts(baseText);
+  const cur = f_counts(curText);
+  const main = f_counts(mainText);
+  for (const line of new Set([...base.keys(), ...cur.keys()])) {
+    const b = base.get(line) || 0;
+    const c = cur.get(line) || 0;
+    const m = main.get(line) || 0;
+    if (c > b && m < c) return false;
+    if (c < b && m > c) return false;
+  }
+  return true;
+}
+
+// BUG-20261208-003 依据提交定位（best-effort，不阻塞已包含判定）：在主分支历史里找「树内容
+// 已包含本次提交全部改动」的最早提交——即把这段改动内容带进主分支的提交（期望正是发布
+// 文档重放类提交）；找不到（历史读取失败、无命中、超出候选上限）返回 null，依据展示退化
+// 为判定事实说明，判定与合入推进本身不依赖它。
+function f_locateBasisCommit(root, fileData, targetBranch) {
+  let logged = [];
+  try {
+    const out = f_gitOk(root, ['log', `refs/heads/${targetBranch}`, '--format=%H', '--name-only', '--no-renames'], '读取主分支历史');
+    let cur = null;
+    for (const line of out.split('\n')) {
+      const t = line.trim();
+      if (!t) continue;
+      if (/^[0-9a-f]{40,64}$/.test(t)) {
+        cur = { hash: t.toLowerCase(), files: [] };
+        logged.push(cur);
+      } else if (cur) cur.files.push(t);
+    }
+  } catch {
+    return null;
+  }
+  const files = fileData.map((d) => d.file);
+  const candidates = logged
+    .filter((c) => c.files.some((f) => files.includes(f)))
+    .reverse()
+    .slice(0, 300); // 旧→新取最早包含者；候选上限 300（best-effort 有界成本）
+  for (const c of candidates) {
+    if (fileData.every((d) => f_deltaContainedInMain(d.base, d.cur, f_showFile(root, c.hash, d.file)))) return c.hash;
+  }
+  return null;
+}
+
+// BUG-20261208-003 已包含探测：cherry-pick 失败（冲突或「重放结果为空提交」形态）时先判
+// 「改动内容是否已在主分支」——提交相对其父提交的每一行新增 / 删除改动都已体现在主分支
+// 当前内容中（典型现场：补丁已随发布文档提交先行进入 main，按提交 hash 的两类幂等判定
+// 永不命中，cherry-pick 又必冲突，重试死锁），则按「已包含」处理：不报冲突、不为它产生
+// 新提交，继续重放后续提交。任一行对不上（互不兼容、部分在 main）或不可行核对（根提交 /
+// 合并提交 / 二进制 / 重命名类、子模块等异常形态）返回 null，从严走既有冲突报错与依赖
+// 判定路径。返回 { basis }：依据提交 hash（best-effort，可为 null）。
+function f_probeContentIncluded(root, commit, targetBranch) {
+  const parents = f_parentsOf(root, commit);
+  if (parents.length !== 1) return null;
+  const files = f_changedFilesOf(root, commit);
+  if (files === null) return null;
+  const parent = parents[0];
+  const fileData = [];
+  for (const file of files) {
+    const base = f_showFile(root, parent, file);
+    const cur = f_showFile(root, commit, file);
+    if (base === null && cur === null) return null; // 两版都读不到（子模块等），从严按冲突
+    if (!f_deltaContainedInMain(base, cur, f_showFile(root, 'HEAD', file))) return null;
+    fileData.push({ file, base, cur });
+  }
+  return { basis: f_locateBasisCommit(root, fileData, targetBranch) };
+}
+
 // 私有：读目录内 package.json 并解析（REQ-20261116-003 合并结果树扫描用）。文件不存在或
 // JSON 解析失败返回 null——清单缺失按无本地依赖放行（非 Node 项目；清单合法性与 dist-tag
 // 口径不在此判定，与发布预检「无 package.json 如实放行」一致）。
@@ -579,6 +682,11 @@ function f_manifestAt(dir) {
 // 发布文档判定按版本口径。返回值新增 depsIncluded: [{ hash, subject, origin, ticket?,
 // dependedBy, includedAt }]（纳入留账，随 merge.depsIncluded 落账）；纳入提交的重放行
 // itemId 记 'dep'，随 merge.replays 追加（发布包含性排除清单自动覆盖）。
+// BUG-20261208-003 内容已包含判定：cherry-pick 失败（冲突 / 空提交形态）先做「已包含探测」
+// ——提交的行级改动内容已在主分支当前内容（由其他提交先行带入，典型为发布文档重放）时按
+// 「已包含」处理：不报冲突、不在 main 产生新提交、继续重放后续提交；结果行带 via='content'
+// 与依据提交 basis，merge.replays 追加同源合入证据行（replayed=依据提交，发布包含性核验
+// 零改动即可消费）。互不兼容 / 部分在 main / 不可行核对形态从严照旧报冲突。
 export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs } = {}) {
   const baseBranch = i_precheckMerge(root, items);
   const targetBranch = i_resolveMainBranch(root) || 'main';
@@ -643,6 +751,19 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         const replayed = String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
         outcome.set(commit, { ok: true });
         replayRows.push({ itemId: entry.dep ? 'dep' : (orderedPairs.find((p) => p.commit === commit)?.itemId || ''), original: commit, replayed });
+        qi += 1;
+        continue;
+      }
+      // BUG-20261208-003 已包含探测：内容已在主分支的提交不再报冲突——记成功并留「合入证据」
+      // 行（via: 'content'，replayed 指向把内容带进 main 的依据提交），清理失败现场后继续
+      // 下一条；依据定位失败不落账（发布核验回退现状报错路径），条目级依据走结果行 basis。
+      const contentIncluded = f_probeContentIncluded(cwd, commit, targetBranch);
+      if (contentIncluded) {
+        f_gitRaw(cwd, ['cherry-pick', '--abort']); // 冲突 / 空提交现场清理（内容与 main 一致，不丢改动）
+        outcome.set(commit, { ok: true, alreadyIncluded: true, via: 'content', basis: contentIncluded.basis });
+        if (contentIncluded.basis) {
+          replayRows.push({ itemId: orderedPairs.find((p) => p.commit === commit)?.itemId || '', original: commit, replayed: contentIncluded.basis, via: 'content' });
+        }
         qi += 1;
         continue;
       }

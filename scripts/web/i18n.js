@@ -315,6 +315,10 @@ const EN = {
   // BUG-20260921-015 条目多提交：关联列表展示全部提交（chips）与移出提示
   '该条目关联的全部提交': 'All commits linked to this item',
   '移出该条目（连同全部 commit 关联）': 'Remove this item (with all its commit associations)',
+  // BUG-20261208-003 隔离合并「已包含」：条目行徽标文字与无依据时的判定事实句（静态词条；
+  // 带依据提交短号的悬停提示为插值句，见 EN_DYNAMIC）
+  '已包含': 'Included',
+  '冲突文件按 main 现状保留后无剩余差异': 'Conflict files kept as on main; no remaining diff',
   // BUG-20260913-004：「提示词与回答回填」更名「AI 完善」（按钮迁入版本卡片，弹窗标题同步）
   'AI 完善': 'AI refine',
   '复制提示词': 'Copy prompt',
@@ -2566,6 +2570,8 @@ const EN_DYNAMIC = {
   '✓ 文档已合并入 main（重试幂等，不重复执行；◇）': '✓ Docs merged into main (idempotent retry — nothing re-executed; $1)',
   '✕ 文档合并失败：◇': '✕ Docs merge failed: $1',
   '合并分析读取失败：◇': 'Failed to load the merge analysis: $1',
+  // BUG-20261208-003 隔离合并「已包含」徽标的判定依据悬停提示（依据提交短号为插值）
+  '内容与 main 提交 ◇ 一致（冲突文件按 main 现状保留后无剩余差异）': 'Content matches main commit $1 (conflict files kept as on main; no remaining diff)',
   // BUG-20260915-014 构建模块版本详情发布页签：读取失败 / 详情失败 / 创建与动作反馈（动态拼接）
   '发布记录读取失败：◇': 'Failed to load release records: $1',
   '详情读取失败：◇': 'Failed to load run details: $1',

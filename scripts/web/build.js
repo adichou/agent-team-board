@@ -3223,7 +3223,7 @@ ${langsField}
         <p><button type="button" class="btn primary" data-ver-merge="${i_esc(v.id)}"${mergeReason ? ` aria-disabled="true" title="${i_esc(mergeReason)}"` : ''}>${buildActions().versionControls(v).failed ? '重试挑选合并' : '挑选合并到 main'}</button>
           <span class="muted small">把所选提交按 hash 去重、按拓扑顺序 cherry-pick 进 main；冲突会展示具体提交、文件和原因，已合入提交不重复执行。</span></p>
         ${buildActions().versionControls(v).failed && v.merge?.error ? `<p class="bld-iso-note" role="alert">⚠ 合并失败：${i_esc(v.merge.error)}（可重试，只补未合并条目）</p>` : ''}
-        ${merged && v.merge?.mainSha ? `<p class="small muted">合并完成：主分支头 <code>${i_esc(short(v.merge.mainSha))}</code>；重放证据 ${(v.merge?.replays || []).length} 条。</p>` : ''}
+        ${merged && v.merge?.mainSha ? `<p class="small muted">合并完成：主分支头 <code>${i_esc(short(v.merge.mainSha))}</code>；重放证据 ${(v.merge?.replays || []).filter((r) => r.via !== 'content').length} 条。</p>` : ''}
       </div>`;
   }
 
@@ -3302,12 +3302,26 @@ ${langsField}
     // 再分页（每页 ITEMS_PAGE_SIZE）；渲染时把越界页码校正回写（数据减少回落最后有效页）。
     const searching = !!state.itemsQuery;
     const pg = itemsPageView() || paginateItems([], 1, ITEMS_PAGE_SIZE);
+    // BUG-20261208-003：条目行状态徽标——全部提交均按「已包含」合并的条目显示「已包含」
+    // 徽标（沿用 st-ok 现有样式），title 带判定依据（依据提交短号，未定位到时展示判定
+    // 事实）；混合条目与普通合入沿用「✓」，失败沿用「✕」，失败态下已包含条目保持徽标。
+    const statusBadgeOf = (it) => {
+      if (it.mergedAt && it.mergedVia === 'content') {
+        const title = it.mergeBasis
+          ? `内容与 main 提交 ${it.mergeBasis} 一致（冲突文件按 main 现状保留后无剩余差异）`
+          : '冲突文件按 main 现状保留后无剩余差异';
+        return `<span class="st st-ok" title="${i_esc(title)}">已包含</span>`;
+      }
+      if (it.mergedAt) return `<span class="st st-ok" title="已合并入 main">✓</span>`;
+      if (it.mergeError) return `<span class="st st-fail" title="${i_esc(it.mergeError)}">✕</span>`;
+      return '';
+    };
     const itemRows = pg.rows.map((it) => `
       <div class="bld-item-row" data-row-item="${i_esc(it.itemId)}">
         <span class="bld-item-id">${i_esc(it.itemId)}</span>
         <span class="bld-item-title" title="${i_esc(it.title || '')}">${i_esc(it.title || '')}</span>
         <span class="bld-item-commits" title="该条目关联的全部提交${lockItems ? `（${itemsLockTitle}）` : ''}">${commitsOf(it).map((h) => `<code class="bld-item-commit" data-i18n-skip>${i_esc(short(h))}</code>`).join('') || '暂无关联提交'}</span>
-        ${it.mergedAt ? `<span class="st st-ok" title="已合并入 main">✓</span>` : it.mergeError ? `<span class="st st-fail" title="${i_esc(it.mergeError)}">✕</span>` : ''}
+        ${statusBadgeOf(it)}
         <button type="button" class="btn small quiet bld-item-remove" data-remove-item="${i_esc(it.itemId)}" ${lockItems ? `disabled title="${itemsLockTitle}"` : 'title="移出该条目（连同全部 commit 关联）"'}>移出</button>
       </div>`).join('');
     // 计数行：搜索态显示「匹配 X / 共 Y 条」（零结果显示 0 条，不伪装成空数据），默认显示总数

@@ -443,6 +443,9 @@ export function i_beginMerge(dataDir, id, { baseBranch = null, by = 'board' } = 
 // 原状（重试新增 / 中止未覆盖）。
 // REQ-20260915-002：可选 mainSha 记录合并完成后的 main 分支头（新计划作为冻结证据；
 // 旧计划无此字段时按「候选 + 额外提交」口径展示，不用时间戳或登记时 tip 代替冻结证据）。
+// BUG-20261208-003：条目内全部提交都按「已包含」处理（结果行 via='content'）时，条目记
+// mergedVia='content' 与判定依据 mergeBasis（依据提交短号去重聚合；依据未定位到为空串，
+// UI 展示判定事实）；混合（部分真重放 / 幂等跳过 / 失败）不记并清除旧标记，沿用普通合入展示。
 export function i_finishMerge(dataDir, id, { results = [], mainSha = null, by = 'board' } = {}) {
   const v = i_readVersion(dataDir, id);
   if (v.status !== 'merging') throw new i_BuildConflictError('版本不在合并中，无法写入合并结果');
@@ -450,7 +453,12 @@ export function i_finishMerge(dataDir, id, { results = [], mainSha = null, by = 
   for (const r of Array.isArray(results) ? results : []) {
     const key = String(r.itemId);
     const prev = byItem.get(key);
-    byItem.set(key, { ok: (prev ? prev.ok : true) && r.ok === true, error: (prev && prev.error) || (r.ok === true ? null : String(r.error || '合并失败')) });
+    byItem.set(key, {
+      ok: (prev ? prev.ok : true) && r.ok === true,
+      error: (prev && prev.error) || (r.ok === true ? null : String(r.error || '合并失败')),
+      contentOnly: (prev ? prev.contentOnly : true) && r.via === 'content',
+      bases: [...(prev?.bases || []), ...(r.via === 'content' && r.basis ? [String(r.basis).toLowerCase()] : [])],
+    });
   }
   for (const it of v.items) {
     // 空提交条目无重放动作，合并步骤直接完成。
@@ -459,6 +467,13 @@ export function i_finishMerge(dataDir, id, { results = [], mainSha = null, by = 
     if (r.ok) {
       it.mergedAt = it.mergedAt || f_nowIso();
       it.mergeError = null;
+      if (r.contentOnly) {
+        it.mergedVia = 'content';
+        it.mergeBasis = [...new Set(r.bases || [])].map((h) => h.slice(0, 12)).join('、');
+      } else {
+        delete it.mergedVia;
+        delete it.mergeBasis;
+      }
     } else {
       it.mergedAt = null;
       it.mergeError = r.error;
@@ -797,17 +812,21 @@ export function i_recordSiteScan(dataDir, id, scan) {
 
 // 重放证据落账：merge.replays = [{ itemId, original, replayed }]（隔离合并以 cherry-pick
 // 重放提交进 main，原始 commit 不再是 main 祖先；发布包含性检验据此认可重放提交）。
-// 重试分批执行时按 original 去重合并累积（不覆盖丢失此前批次的证据）。
+// BUG-20261208-003：可选来源标记 via='content'——「内容已包含」的合入证据（无重放提交，
+// replayed 指向把内容带进 main 的依据提交），发布包含性检验对来源透明照常消费；缺省 =
+// 真重放。重试分批执行时按 original 去重合并累积（不覆盖丢失此前批次的证据）。
 export function i_saveMergeReplays(dataDir, id, replays = []) {
   const v = i_readVersion(dataDir, id);
   const prev = new Map((v.merge?.replays || []).map((r) => [r.original, r]));
   for (const r of Array.isArray(replays) ? replays : []) {
     if (!r.itemId || !r.original || !r.replayed) continue;
-    prev.set(String(r.original).toLowerCase(), {
+    const row = {
       itemId: String(r.itemId),
       original: String(r.original).toLowerCase(),
       replayed: String(r.replayed).toLowerCase(),
-    });
+    };
+    if (r.via) row.via = String(r.via);
+    prev.set(row.original, row);
   }
   v.merge = { ...(v.merge || {}), replays: [...prev.values()] };
   v.by = 'board';
