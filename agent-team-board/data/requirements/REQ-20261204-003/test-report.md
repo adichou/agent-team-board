@@ -36,8 +36,18 @@ ok 6 - SC-06 本体测试规范保留专属要求并新增通用规范入口
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T11:12:49.353Z · /Users/adichou/Documents/src/agent-team-board · 473d8f1bdd12e12b9db4d2f8407dac374229c5db · `node --test --test-name-pattern ^(?:SC-01 分发包收录通用注释规范文档且真源唯一|SC-02 通用规范覆盖四要素、用例体内标注与单号归属规则|SC-03 通用规范提供 node:test 与 Swift @Test 双语言示例|SC-04 三个入口文档链接到同一份通用规范|SC-05 四份文档的站内链接在分发包内全部有效|SC-06 本体测试规范保留专属要求并新增通用规范入口)$ scripts/tests/bin/commands/test-comments-skill-req-20261204-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 分发包收录通用注释规范文档且真源唯一
+ok 2 - SC-02 通用规范覆盖四要素、用例体内标注与单号归属规则
+ok 3 - SC-03 通用规范提供 node:test 与 Swift @Test 双语言示例
+ok 4 - SC-04 三个入口文档链接到同一份通用规范
+ok 5 - SC-05 四份文档的站内链接在分发包内全部有效
+ok 6 - SC-06 本体测试规范保留专属要求并新增通用规范入口
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261204-003/1796641888918-7bb9154d`。
