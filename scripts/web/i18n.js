@@ -225,6 +225,12 @@ const EN = {
   '搜版本 / 单号 / 分支…': 'Search versions / items / branches…',
   '版本计划': 'Version plans',
   '分支浏览': 'Branches',
+  // REQ-20261207-004 布局迁移：左缘竖向导航（aria-label）与版本页签行（aria-label /「更多」
+  // 按钮及悬停提示、零版本详情引导文案改「上方页签」）；「显示其余 ◇ 个版本计划」插值句见 EN_DYNAMIC
+  '发布模块导航': 'Release module navigation',
+  '版本计划页签': 'Version plan tabs',
+  '更多': 'More',
+  '点击上方版本页签查看详情': 'Click a version tab above to see details',
   '新建版本': 'New version',
   '创建版本计划': 'Create version plan',
   '添加条目': 'Add items',
@@ -2407,6 +2413,8 @@ const EN_DYNAMIC = {
   '删除版本（◇）': 'Delete version ($1)',
   '✓ 已删除版本（◇）': '✓ Version deleted ($1)',
   '✕ 删除失败：◇': '✕ Delete failed: $1',
+  // REQ-20261207-004 版本页签「更多」按钮悬停提示（未展示数量插值）
+  '显示其余 ◇ 个版本计划': 'Show the other $1 version plans',
   // BUG-20260920-006：「合并入 main」入口不在 dev 的禁用 title / 点击 toast（真实分支名插值；
   // detached HEAD 回退句无插值，放静态 EN）
   '当前分支是 ◇，不在 dev：请自行切换回 dev 后重试（不自动切分支）': 'Current branch is $1, not dev: switch back to dev yourself and retry (no automatic branch switch)',

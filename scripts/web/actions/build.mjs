@@ -7,6 +7,10 @@ function f_createBuildState() { return {
     tab: 'versions',
     query: '',
     selVerId: null,
+    // REQ-20261207-004 SPEC-03：版本页签「更多」展开态——true 后一次性渲染全部版本页签，
+    // 本次浏览会话内保持（轮询 / 数据刷新重渲染不回缩）；不进快照（刷新页面回默认截断），
+    // 切换项目时随 enter 重置
+    versExpanded: false,
     // REQ-20260915-003：关联条目联合列表搜索与分页——itemsQuery 为已生效关键词（空 = 全量），
     // itemsQueryInput 为输入框草稿（重渲染回填防丢字），itemsPage 当前页（1 起）；
     // 切换版本清空搜索并回第一页，数据减少导致页码越界时回落最后有效页（渲染时校正回写）
@@ -191,7 +195,8 @@ function f_createBuildActions(components) {
     if (changed) {
       Object.assign(state, {
         project: project ?? null, phase: 'loading', error: null, data: null, tab: 'versions',
-        selVerId: null, edit: null, createPanel: null, addPanel: null, answer: null,
+        selVerId: null, versExpanded: false, // REQ-20261207-004：切项目回默认 3 页签截断
+        edit: null, createPanel: null, addPanel: null, answer: null,
         planEdit: null, // REQ-20260921-014：切换项目丢弃概况页签未保存编辑
         itemsQuery: '', itemsQueryInput: '', itemsPage: 1, // REQ-20260915-003：关联列表搜索分页随项目切换重置
         // BUG-20260915-014：详情页签与发布数据随项目切换重置（页签回概况，旧项目记录不串用）；
@@ -2886,6 +2891,12 @@ function f_createBuildActions(components) {
     //（app.js 统一监听落盘；未注入时静默跳过，口径同 actions/marketing.mjs setTab）。
     components.notifyState?.();
   }
+  // REQ-20261207-004 SPEC-03：版本页签「更多」——点击一次性渲染全部剩余页签并重渲染；
+  // 展开态存 state.versExpanded（本次浏览会话内保持，轮询重渲染不回缩；不进快照，刷新回默认截断）。
+  function expandVersions() {
+    state.versExpanded = true;
+    render();
+  }
   function paginateItems(list, page, size) {
     const src = list || [];
     const total = src.length;
@@ -3215,7 +3226,7 @@ function f_createBuildActions(components) {
     return {gate,an,onDev,depN,docN,affectedN,depRows,docRows,docCommits};
   }
 
-  return { mergeScopeModel, copyPromptAndOpenSession, translationControls, commitControls, publishControls, npmResumable, betaPresentation, documentStageControls, reviewTabModel, isNameEmpty, selectableItem, branchHasUpstream, proofreadFiles, languageFiles, currentPanelKey, retryCandidatePanel, newSessionTarget, versionControls, reviewModel, selectLogRow, beginInlineEdit, submitInlineEdit, cancelInlineEdit, closeConfirmation, closeAnswer, closeBetaConfirmation, selectDocLanguage, selectProofreadFile, setEditMode, selectLicense, retryLicenses, cancelEditPending, cleanInvalidConfirmations, dismissOverlay, openLicensePicker, closeLicensePicker, openAddDoc, closeAddDoc, openReview, closeReview, switchReviewTab, openReleaseTab, openPushConfirm, openSecondaryEdit, requestEditSwitch, requestEditRefresh, requestEditClose, doEditSwitch, doEditRefresh, closeEditDialog, paginateItems, itemsPageView, submitItemsSearch, clearItemsSearch, gotoItemsPage, setItemsQueryInput, updateCreateDraft, updateLogQueryInput, updateSecondaryEditContent, updatePublishDraft, updateAnswerText, reconcileLifecycle, snapshot, restoreView, applyPendingRestore, setTab,
+  return { mergeScopeModel, copyPromptAndOpenSession, translationControls, commitControls, publishControls, npmResumable, betaPresentation, documentStageControls, reviewTabModel, isNameEmpty, selectableItem, branchHasUpstream, proofreadFiles, languageFiles, currentPanelKey, retryCandidatePanel, newSessionTarget, versionControls, reviewModel, selectLogRow, beginInlineEdit, submitInlineEdit, cancelInlineEdit, closeConfirmation, closeAnswer, closeBetaConfirmation, selectDocLanguage, selectProofreadFile, setEditMode, selectLicense, retryLicenses, cancelEditPending, cleanInvalidConfirmations, dismissOverlay, openLicensePicker, closeLicensePicker, openAddDoc, closeAddDoc, openReview, closeReview, switchReviewTab, openReleaseTab, openPushConfirm, openSecondaryEdit, requestEditSwitch, requestEditRefresh, requestEditClose, doEditSwitch, doEditRefresh, closeEditDialog, paginateItems, itemsPageView, submitItemsSearch, clearItemsSearch, gotoItemsPage, setItemsQueryInput, updateCreateDraft, updateLogQueryInput, updateSecondaryEditContent, updatePublishDraft, updateAnswerText, reconcileLifecycle, snapshot, restoreView, applyPendingRestore, setTab, expandVersions,
     openPublishConfirm,
     closePublishFlow,
     setQuery,

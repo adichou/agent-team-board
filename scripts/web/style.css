@@ -375,8 +375,9 @@ code {
 .filter-chip.active { color: var(--viewrail-accent); border-color: var(--viewrail-accent); background: var(--viewrail-accent-soft); }
 .filter-count { color: inherit; opacity: 0.72; font-weight: 500; }
 /* REQ-20260910-012：纵向栏内档位竖排——文字从上到下直排（汉字直立、计数跟随），
-   仅作用于左缘纵向栏（全局任务面板等横向 chips 不受影响） */
-.filter-bar .filter-chip {
+   仅作用于左缘纵向栏（全局任务面板等横向 chips 不受影响）；
+   REQ-20261207-004：发布模块左缘导航 .bld-rail 沿用同款竖排 chips（同边框 / 圆角 / 选中配色） */
+.filter-bar .filter-chip, .bld-rail .filter-chip {
   writing-mode: vertical-rl;
   text-orientation: mixed;
   display: flex;
@@ -3140,7 +3141,10 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 .rel-stage.st-failed { color: var(--warn); background: rgba(220, 38, 38, 0.08); font-weight: 600; }
 .rel-stage-err { font-size: 12.5px; font-weight: 400; color: var(--warn); margin: 2px 0 0 1.4em; white-space: pre-wrap; }
 .rel-stage-err.wait { color: var(--inprogress); }
-.rel-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin: 10px 0; }
+/* REQ-20261207-004：.rel-tabs 类名随发布模块原顶部子页签行退场——详情五步（bld-detail-tabs）/
+   文档语言（bld-doc-lang-tabs）/ 文档类型（bld-review-tabs）三处页签行改自有类并入本规则，
+   视觉不变（.rel-tab 按钮样式仍共用） */
+.rel-tabs, .bld-detail-tabs, .bld-doc-lang-tabs, .bld-review-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin: 10px 0; }
 .rel-tab { border: 1px solid transparent; background: transparent; color: var(--muted); border-radius: 8px; padding: 5px 12px; cursor: pointer; font: inherit; }
 .rel-tab.active { color: var(--primary); border-color: var(--primary); background: var(--panel); font-weight: 600; }
 .rel-tab-body { min-height: 60px; font-size: 13.5px; }
@@ -3201,9 +3205,56 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   padding: 14px 18px 18px;
   overflow: auto;
 }
-/* REQ-20260915-003：「＋ 新建版本」上移至页签工具行右端（取消单独占行的 bld-toolbar）；
-   工具容器 margin-left:auto 推到行尾，窄屏随 rel-tabs 的 flex-wrap 一并换行不遮挡 */
-.bld-tabs { margin: 0 0 12px; }
+/* REQ-20261207-004：发布模块改「左缘竖向导航 + 右侧内容」两列——导航栏沿用需求模块状态栏
+   形态（宽 64px、内边距与 .filter-bar 一致，档位 chips 竖排直排，见 .bld-rail .filter-chip 规则）；
+   内容列纵向排布（版本页签行 + 全宽详情，或分支浏览分栏），详情占满页签行以下整行宽度 */
+.bld-layout { display: flex; gap: 12px; align-items: flex-start; min-height: 0; }
+.bld-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  flex: none;
+  width: 64px;
+  padding: 2px 10px 20px;
+}
+.bld-content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* REQ-20261207-004 SPEC-02/03：版本页签行——每版本一个紧凑横向 chips 页签（名称超长截断 +
+   状态标签缩至小字号），行尾「更多」与右端「＋ 新建版本」工具区；零版本容器仍在（空态文案）。
+   选中高亮沿用需求模块档位 chips 配色（viewrail-accent），页签内不渲染任何操作入口（SPEC-05） */
+.bld-ver-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  padding: 0 0 8px;
+  margin: 0 0 12px;
+}
+.bld-ver-tab {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+}
+.bld-ver-tab:hover { color: var(--text); border-color: var(--muted); }
+.bld-ver-tab.active { color: var(--viewrail-accent); border-color: var(--viewrail-accent); background: var(--viewrail-accent-soft); font-weight: 600; }
+.bld-ver-tab:focus-visible { outline: 2px solid var(--viewrail-accent); outline-offset: 1px; }
+.bld-ver-tab .bld-ver-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bld-ver-tab .st { flex: none; font-size: 11px; padding: 1px 7px; }
+.bld-ver-tabs .bld-tabs-tools { margin-left: auto; }
+/* REQ-20260915-003：「＋ 新建版本」在页签行右端工具区（REQ-20261207-004 起随版本页签行）；
+   工具容器 margin-left:auto 推到行尾，窄屏随页签行的 flex-wrap 一并换行不遮挡 */
 .bld-tabs-tools { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 /* 版本详情：名称 / 描述行内编辑 */
 .bld-name, .bld-desc { cursor: pointer; border-radius: 6px; padding: 1px 4px; }

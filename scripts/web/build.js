@@ -1,9 +1,9 @@
 'use strict';
 // 构建模块前端（REQ-20260913-001，版本管理 + 分支浏览与同步）—— 由 app.js 在 view=build 时激活。
-// 界面：模块内两个子页签——版本计划（默认）：左版本列表 + 右版本详情（信息编辑 / 条目 ↔ commit 关联
-// 与增删）；版本操作（AI 完善 / 合并入 main / 删除）直接放在左侧每张版本卡片内
-//（BUG-20260913-004 参照需求列表行内操作口径；删除为 REQ-20260913-004）；分支浏览：左分支列表
-//（当前 / 本地 / 远端分组）+ 右提交记录。
+// 界面（REQ-20261207-004 布局迁移后）：左缘竖向导航「版本计划 / 分支浏览」（沿用需求模块状态栏
+// chips 形态）；「版本计划」内容区顶部为版本多页签行（每版本一个页签，默认前 3 个 +「更多」展开），
+// 下方为选中版本全宽详情（五步流程）；版本操作（AI 完善 / 编辑 / 删除）在详情概况步操作行，
+// 合并入 main 在「挑选合并」步；「分支浏览」内容区：左分支列表（当前 / 本地 / 远端分组）+ 右提交记录。
 // 语义边界（与后端一致，design.md 落定口径）：
 //   - 仅已完成（done）的需求单 / Bug 单可纳入版本（BUG-20260913-001）：新建版本 / 添加条目
 //     候选只列 done 条目（后端接口已收窄，前端再过滤一次防御旧数据）；无候选时给明确空态；
@@ -1969,33 +1969,35 @@ const ATBBuild = (() => {
     return statusChipFor(v);
   }
 
-  function renderVersionList() {
-    // REQ-20261207-002：版本卡片列表不再随搜索收窄（filteredVersions 已回归全量口径，
-    // 关键词命中只进右侧搜索结果面板）
+  // REQ-20261207-004 SPEC-03：版本页签默认只渲染前 3 个（创建倒序，filteredVersions 现行顺序），
+  // 其余经页签行尾「更多」一次性展开（state.versExpanded，本次浏览会话内保持，刷新回默认截断）
+  const VER_TAB_VISIBLE = 3;
+  // REQ-20261207-004 SPEC-02：版本计划改顶部多页签——每个版本一个页签（名称 + 状态标签，
+  // 悬停提示汇总原卡片元信息），点击切换选中；「＋ 新建版本」移到页签行右端工具区
+  //（原 REQ-20261207-002 口径「版本列表不随搜索收窄」自然延续：页签行数据源始终为全量版本，
+  // 不读搜索词，只按 SPEC-03 截断口径渲染）；零版本时容器仍在并显示既有空态文案（SPEC-07）。
+  function renderVersionTabsBar() {
     const versions = filteredVersions();
+    const tools = '<span class="bld-tabs-tools"><button type="button" class="btn primary" id="bldNewBtn">＋ 新建版本</button></span>';
     if (!versions.length) {
-      return '<div class="rel-empty-mini muted">暂无版本计划：点右上「＋ 新建版本」从需求单 / Bug 单创建</div>';
+      return `<div class="bld-ver-tabs" role="tablist" aria-label="版本计划页签"><div class="rel-empty-mini muted">暂无版本计划：点右上「＋ 新建版本」从需求单 / Bug 单创建</div>${tools}</div>`;
     }
-    // REQ-20260921-016：列表卡片精简为「信息 + 删除」——AI 完善（概况描述头，REQ-20260921-013
-    // 引入详情后本次迁至描述块头部）、合并入 main（含失败重试，详情「合并入 main」步）、
-    // 创建并预检与发布记录（详情「正式发布」步）集中在右侧详情步骤，列表不再重复入口，
-    // card-acts 操作行整体移除（无留白）；删除仍属各自卡片，迁至标题行右端。
-    return versions.map((v) => {
-      // REQ-20260913-004 删除键（REQ-20260921-016 迁至标题行右端）：quiet 危险弱化样式
-      // （不抢主操作）；merging 卡片禁用（title 单列口径）；mergeBusy 为全局口径（一并禁用）。
-      const delDisabled = buildActions().versionControls(v).deleteDisabled;
-      const delBtn = `<button type="button" class="btn small quiet bld-ver-del" data-ver-delete="${i_esc(v.id)}"${delDisabled ? ` disabled title="${publishedOf(v) ? PUBLISHED_READ_ONLY : buildActions().versionControls(v).merging ? '合并中，不可删除' : '合并中，请勿重复触发'}"` : ''} aria-label="删除 ${i_esc(v.id)}"${delDisabled ? '' : ' title="删除该版本计划（需确认，删除后不可恢复）"'}>删除</button>`;
-      // REQ-20260920-003：列表展示计划号 + 版本号 + 阶段；REQ-20260922-006：版本号优先取
-      // 计划的 x.y.z 字段，存量计划（无 version）回退计划编号派生（YYYYMMDD-NNN）；
-      // 已发布（releasedAt，推送远端 main 成功时间）追加「发布于」。
+    const shown = state.versExpanded ? versions : versions.slice(0, VER_TAB_VISIBLE);
+    const hidden = versions.length - shown.length;
+    const tabsHtml = shown.map((v) => {
+      const sel = v.id === state.selVerId;
+      // 页签悬停提示汇总原卡片元信息：计划号 · 版本号 · 阶段 · N 个关联单 · 更新时间 · 发布于
+      //（REQ-20260922-006：版本号优先 x.y.z 字段，存量计划回退编号派生；releasedAt 追加「发布于」）
       const verNo = v.version || (/^BLD-\d{8}-\d{3}$/.test(v.id) ? v.id.replace(/^BLD-/, '') : '');
-      const stage = stageOf(v);
-      return `
-      <div class="rel-card${v.id === state.selVerId ? ' sel' : ''}" data-ver-id="${i_esc(v.id)}" role="button" tabindex="0">
-        <div class="t"><span class="bld-card-title"><strong title="${i_esc(v.name || v.id)}">${i_esc(v.name || v.id)}</strong> ${versionChip(v)}</span>${delBtn}</div>
-        <div class="meta">${i_esc(v.id)}${verNo ? ` · 版本号 ${i_esc(verNo)}` : ''} · 阶段 ${i_esc(stage)} · ${v.items.length} 个关联单 · 更新 ${i_esc(i_fmtTime(v.updatedAt))}${v.releasedAt ? ` · 发布于 ${i_esc(i_fmtTime(v.releasedAt))}` : ''}</div>
-      </div>`;
+      const tip = `${v.id}${verNo ? ` · 版本号 ${verNo}` : ''} · 阶段 ${stageOf(v)} · ${v.items.length} 个关联单 · 更新 ${i_fmtTime(v.updatedAt)}${v.releasedAt ? ` · 发布于 ${i_fmtTime(v.releasedAt)}` : ''}`;
+      return `<button type="button" class="bld-ver-tab${sel ? ' active' : ''}" data-ver-id="${i_esc(v.id)}" role="tab" aria-selected="${sel}" title="${i_esc(tip)}"><span class="bld-ver-tab-name">${i_esc(v.name || v.id)}</span>${versionChip(v)}</button>`;
     }).join('');
+    // SPEC-03：超过 3 个时页签行尾「更多」（title 提示未展示数量）；点击一次性展开、按钮消失
+    const more = hidden > 0
+      ? `<button type="button" class="btn small quiet" id="bldMoreVers" title="显示其余 ${hidden} 个版本计划">更多</button>`
+      : '';
+    // SPEC-05：页签行内不渲染删除键等操作入口（防误触；删除迁详情概况步操作行）
+    return `<div class="bld-ver-tabs" role="tablist" aria-label="版本计划页签">${tabsHtml}${more}${tools}</div>`;
   }
 
   // REQ-20260927-002：来源徽标（颜色 + 文字双重区分，不只靠颜色）——自动·账本（收口账本
@@ -2159,7 +2161,7 @@ const ATBBuild = (() => {
     const serverKeys = (pf?.plan?.steps || []).map((s) => s.key).filter((k) => STEP_KEYS_ALL.includes(k));
     const keys = serverKeys.length ? serverKeys : DEFAULT_STEP_KEYS;
     return `
-        <nav class="rel-tabs bld-detail-tabs" role="tablist" aria-label="发布流程步骤">
+        <nav class="bld-detail-tabs" role="tablist" aria-label="发布流程步骤">
           ${keys.map((k) => {
             const gate = (pf?.plan?.steps || []).find((s) => s.key === k) || null;
             // 步骤只改变浏览位置；执行门禁由各步动作保留，避免文档加载后导航突然失效。
@@ -2637,7 +2639,7 @@ ${langsField}
         <section class="bld-docs-files" aria-label="发布文档文件列表">
           <div class="bld-docs-files-head"><span>文件（${total} · 默认语言 ${flowEval.defaultReviewedCount}/${defTotal} 已审核 · 剩余语言 ${flowEval.restReviewedCount}/${restTotal} 已审核）</span><span class="bld-docs-head-right"><span>状态</span><button type="button" class="btn small primary" data-doc-add-open${pf.phase === 'ready' ? '' : ' disabled'} title="添加一份自定义发布文档（可添加多份；添加一次即随语言集自动展开全部语言文件；命名字母开头，字母 / 数字 / 连字符 / 下划线，.md 后缀可省略）">＋ 添加文档</button></span></div>
           ${addRowHtml}
-          <nav class="rel-tabs bld-doc-lang-tabs" role="tablist" aria-label="文档语言页签">${langTabsHtml}</nav>
+          <nav class="bld-doc-lang-tabs" role="tablist" aria-label="文档语言页签">${langTabsHtml}</nav>
           ${langPanelsHtml}
           ${pf.refreshing ? '<div class="bld-docs-loading" role="status">正在读取最新内容…</div>' : ''}
         </section>
@@ -2791,7 +2793,7 @@ ${langsField}
             <button type="button" class="btn small quiet" data-review-close aria-label="关闭对话框">✕ 关闭</button>
           </header>
           ${flowEval.scopeStale ? `<p class="bld-review-stale muted small" role="note" data-review-stale-note>发布范围已变化：请重新逐文件核对并「通过审核」后再提交</p>` : ''}
-          <nav class="rel-tabs bld-review-tabs" role="tablist" aria-label="文档类型页签">${tabsHtml}</nav>
+          <nav class="bld-review-tabs" role="tablist" aria-label="文档类型页签">${tabsHtml}</nav>
           <div class="bld-review-cols"${pair.length ? ` style="grid-template-columns:repeat(${pair.length},minmax(0,1fr))"` : ''}>${colsHtml}</div>
           <footer class="bld-review-foot">
             <span>全部 ${flowEval.reviewedCount}/${docFiles.length} 已审核 · 本页签 ${pairReviewed}/${pair.length} · 各栏同步滚动：一侧滚动其余按比例跟随</span>
@@ -3251,7 +3253,8 @@ ${langsField}
   }
 
   function renderDetail(v) {
-    if (!v) return '<div class="rel-detail muted">点击左侧版本查看详情</div>';
+    // REQ-20261207-004 SPEC-02：版本卡片改顶部页签后，引导方向由「左侧版本」改「上方页签」
+    if (!v) return '<div class="rel-detail muted">点击上方版本页签查看详情</div>';
     // BUG-20260928-005：条目锁基准——merging 与发布确认（正式发布）锁定增删 / 换 commit，
     // merged（含已推送未确认）放开（补关联后重开合并只补未合并条目）。
     const lockItems = buildActions().versionControls(v).lockItems;
@@ -3319,7 +3322,13 @@ ${langsField}
     const editBtn = buildActions().versionControls(v).merging
       ? '<button type="button" class="btn small quiet" id="bldEditInfo" disabled title="版本合并中，暂不可修改">编辑</button>'
       : '<button type="button" class="btn small quiet" id="bldEditInfo" title="编辑版本名称与描述">编辑</button>';
-    const planActs = `<div class="bld-plan-acts">${answerBtn}${planEdit ? '' : editBtn}</div>`;
+    // REQ-20261207-004 SPEC-05：删除入口从版本卡片迁入概况步操作行，排「AI 完善 → 编辑 → 删除」
+    // 第三位——沿用 data-ver-delete 属性、quiet 弱化样式与 aria-label「删除 <计划号>」，作用于
+    // 当前选中版本；禁用口径不变（已发布只读 / merging 禁删，title 给原因），确认弹窗与执行中
+    // 防重复口径不变（openDeleteConfirm → #bldDeleteGo）。
+    const delDisabled = buildActions().versionControls(v).deleteDisabled;
+    const delBtn = `<button type="button" class="btn small quiet bld-ver-del" data-ver-delete="${i_esc(v.id)}"${delDisabled ? ` disabled title="${publishedOf(v) ? PUBLISHED_READ_ONLY : buildActions().versionControls(v).merging ? '合并中，不可删除' : '合并中，请勿重复触发'}"` : ''} aria-label="删除 ${i_esc(v.id)}"${delDisabled ? '' : ' title="删除该版本计划（需确认，删除后不可恢复）"'}>删除</button>`;
+    const planActs = `<div class="bld-plan-acts">${answerBtn}${planEdit ? '' : editBtn}${delBtn}</div>`;
     const descBlock = planEdit
       ? renderPlanEditForm(planEdit)
       : `<div class="bld-desc-block">${descCell}</div>`;
@@ -3355,7 +3364,7 @@ ${langsField}
         <header class="rel-detail-head">
           <div>
             <h3>${nameCell}</h3>
-            <p class="muted small">${i_esc(v.id)}${versionNumber ? ` · 版本号 ${i_esc(versionNumber)}` : ''} · 更新 ${i_esc(i_fmtTime(v.updatedAt))}${v.releasedAt ? ` · 发布于 ${i_esc(i_fmtTime(v.releasedAt))}` : ''}</p>
+            <p class="muted small">${i_esc(v.id)}${versionNumber ? ` · 版本号 ${i_esc(versionNumber)}` : ''} · 更新 ${i_esc(i_fmtTime(v.updatedAt))}${v.releasedAt ? ` · 发布于 ${i_esc(i_fmtTime(v.releasedAt))}` : ''} · 阶段 ${i_esc(stageOf(v))} · ${v.items.length} 个关联单</p>
           </div>
         </header>
         ${renderStepNav(v)}
@@ -3676,31 +3685,28 @@ ${langsField}
       return;
     }
     const d = state.data;
-    const tabs = TABS.map(([k, label]) => `<button type="button" class="rel-tab${state.tab === k ? ' active' : ''}" data-bld-tab="${k}">${label}</button>`).join('');
+    // REQ-20261207-004 SPEC-01：左缘竖向导航（沿用需求模块左缘状态栏的 .filter-chip chips 形态，
+    // 竖排直排文字）替代原顶部水平页签行；data-bld-tab 属性与 active 高亮语义不变。
+    const rail = `<nav class="bld-rail" aria-label="发布模块导航">${TABS.map(([k, label]) => `<button type="button" class="filter-chip${state.tab === k ? ' active' : ''}" data-bld-tab="${k}">${label}</button>`).join('')}</nav>`;
     let body = '';
-    if (!d?.isRepo) {
-      // 非 git 仓库：版本计划同样受不可用（创建 / 合并均需 git），给统一引导空态
+    if (state.tab === 'branches') {
+      // 分支浏览（renderBranchesPane 自带非 git 引导空态「分支浏览与同步需要 git 仓库…」，
+      // SPEC-06 左缘导航切换在非 git 世界同样生效）
+      body = renderBranchesPane();
+    } else if (!d?.isRepo) {
+      // 非 git 仓库：版本计划同样受不可用（创建 / 合并均需 git），给统一引导空态；
+      // SPEC-06：左缘导航仍在，内容区不渲染版本页签行、「更多」与「＋ 新建版本」。
       body = `<div class="rel-empty"><h3>当前项目不是 git 仓库</h3>
         <p class="muted">发布模块基于 git（版本计划合并入 main、分支浏览与同步）：可在终端执行 git init，或经 <code>atb init</code> 初始化项目（设置模块「Git 工作流」亦有初始化入口）。</p></div>`;
-    } else if (state.tab === 'versions') {
-      body = `
-        <div class="rel-split">
-          <div class="rel-list" aria-label="版本列表">${renderVersionList()}</div>
-          ${renderDetail(selVersion())}
-        </div>`;
     } else {
-      body = renderBranchesPane();
+      // REQ-20261207-004 SPEC-02：版本计划改「顶部版本页签行 + 下方全宽详情」（原左卡片列表
+      // + 右详情分栏退场）；「＋ 新建版本」随页签行右端工具区渲染（见 renderVersionTabsBar）。
+      body = `${renderVersionTabsBar()}${renderDetail(selVersion())}`;
     }
-    // REQ-20260915-003：「＋ 新建版本」上移至页签工具行右端（取消单独占一行的工具栏容器）；
-    // 仅版本计划页提供入口（分支浏览页维持既有可用范围），非 git 仓库不可用。
-    const newBtn = state.tab === 'versions' && d?.isRepo
-      ? '<button type="button" class="btn primary" id="bldNewBtn">＋ 新建版本</button>'
-      : '';
     // BUG-20260925-001：重建前记忆校对建议列表滚动位置（重建后 applyChkScrollAfterRender 恢复 / 锚定）
     const chkScrollSaved = captureChkScroll(view);
     view.innerHTML = `
-      <nav class="rel-tabs bld-tabs" aria-label="构建子页签">${tabs}<span class="bld-tabs-tools">${newBtn}</span></nav>
-      ${body}
+      <div class="bld-layout">${rail}<div class="bld-content">${body}</div></div>
       ${d?.isRepo ? renderPanel(state.createPanel, '新建版本', '仅已完成（done）且未纳入任何版本的需求单 / Bug 单可纳入版本；勾选条目即整组自动关联其全部提交', 'bldCreateBtn', '创建版本计划') : ''}
       ${d?.isRepo ? renderPanel(state.addPanel, '添加条目', '仅已完成（done）且未纳入任何版本的需求单 / Bug 单可加入本版本（已纳入版本的条目不再出现）；勾选条目即整组自动关联其全部提交', 'bldAddSubmit', '添加所选条目') : ''}
       ${renderAnswerModal()}
@@ -3786,14 +3792,17 @@ ${langsField}
     for (const i_el of view.querySelectorAll('[data-bld-tab]')) {
       i_el.addEventListener('click', () => setTab(i_el.dataset.bldTab));
     }
-    // 版本列表
-    const list = q('.rel-list');
-    list?.addEventListener('click', (e) => {
-      if (e.target?.closest?.('button')) return;
-      const card = e.target?.closest?.('[data-ver-id]');
-      if (card?.dataset?.verId) {
-        // REQ-20260915-003：切换版本清空关联列表搜索并回第一页（selectVersion 统一口径）
-        selectVersion(card.dataset.verId);
+    // 版本页签行（REQ-20261207-004 SPEC-02/03：原左侧卡片列表改顶部页签行）——点页签切换选中
+    //（selectVersion 统一口径，REQ-20260915-003：清关联列表搜索回第一页）；点「更多」一次性
+    // 展开全部剩余页签；工具区「＋ 新建版本」另有绑定（openCreatePanel），不在此处理。
+    q('.bld-ver-tabs')?.addEventListener('click', (e) => {
+      if (e.target?.closest?.('#bldMoreVers')) {
+        buildActions().expandVersions();
+        return;
+      }
+      const tab = e.target?.closest?.('[data-ver-id]');
+      if (tab?.dataset?.verId) {
+        selectVersion(tab.dataset.verId);
         render();
         window.dispatchEvent?.(new CustomEvent('atb:build-state'));
       }
@@ -3867,15 +3876,16 @@ ${langsField}
         else gotoItemsPage(Number(a));
       });
     }
-    // 卡片行内操作（BUG-20260913-004：按钮迁入版本卡片，按所在卡片版本绑定；
-    // .rel-list 点击处理已忽略 button 点击，点按钮不会改变选中态）
+    // 行内操作绑定（REQ-20261207-004：原「卡片行内操作」随卡片迁详情——AI 完善与删除在概况步
+    // 操作行按当前选中版本绑定，data-ver-* 值即版本号，合并入口在「挑选合并」步）
     for (const i_el of view.querySelectorAll('[data-ver-answer]')) {
       i_el.addEventListener('click', () => openAnswerModal(i_el.dataset.verAnswer));
     }
     for (const i_el of view.querySelectorAll('[data-ver-merge]')) {
       i_el.addEventListener('click', () => openMergeConfirm(i_el.dataset.verMerge));
     }
-    // REQ-20260913-004 删除确认（按所在卡片版本打开；遮罩点击关闭，执行中不关防误触）
+    // REQ-20260913-004 删除确认（REQ-20261207-004 起入口在详情概况步操作行，按当前选中版本打开；
+    // 遮罩点击关闭，执行中不关防误触）
     for (const i_el of view.querySelectorAll('[data-ver-delete]')) {
       i_el.addEventListener('click', () => openDeleteConfirm(i_el.dataset.verDelete));
     }
