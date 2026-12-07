@@ -36,8 +36,18 @@ ok 6 - SC-04 atb apidocs 子命令不存在或缺必填参数时打印一行或�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T18:21:33.192Z · /Users/adichou/Documents/src/agent-team-board · a646f44bd629cbbd5a73d7c8c280ba51bfd4173f · `node --test --test-name-pattern ^(?:SC-01 atb --help 正常输出且全文没有条目编号|SC-05 atb help 与 atb -h 输出同一份用法且没有条目编号|SC-02 说明段落全部消失，命令一条不少，共 117 行|SC-06 输出的每一行都是标题、用法：、空行、命令行或命令续行|SC-03 atb apidocs 不带参数时打印完整用法块、非 0 退出且没有条目编号|SC-04 atb apidocs 子命令不存在或缺必填参数时打印一行或一块用法、非 0 退出且没有条目编号)$ scripts/tests/bin/commands/help-no-item-ids-req-20261207-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 atb --help 正常输出且全文没有条目编号
+ok 2 - SC-05 atb help 与 atb -h 输出同一份用法且没有条目编号
+ok 3 - SC-02 说明段落全部消失，命令一条不少，共 117 行
+ok 4 - SC-06 输出的每一行都是标题、用法：、空行、命令行或命令续行
+ok 5 - SC-03 atb apidocs 不带参数时打印完整用法块、非 0 退出且没有条目编号
+ok 6 - SC-04 atb apidocs 子命令不存在或缺必填参数时打印一行或一块用法、非 0 退出且没有条目编号
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261207-005/1796667611333-b338e2d1`。
