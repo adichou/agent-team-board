@@ -32,8 +32,14 @@ ok 2 - SC-B6-02 JS 与 shell 声明命令并存互不影响
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-07T16:25:12.865Z · /Users/adichou/Documents/src/agent-team-board · fc363661ac71aa5a4732316843e6268e2a5462e5 · `node --test --test-name-pattern ^(?:SC-B6-01 shell 声明命令初稿收录真实 help|SC-B6-02 JS 与 shell 声明命令并存互不影响)$ scripts/tests/bin/tasks/api-docs-bin-shell-bug-20261207-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-B6-01 shell 声明命令初稿收录真实 help
+ok 2 - SC-B6-02 JS 与 shell 声明命令并存互不影响
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261207-006/1796660607240-6b5c69d7`。
