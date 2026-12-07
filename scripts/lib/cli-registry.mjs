@@ -387,6 +387,60 @@ const f_CLI_GROUPS = [
     ],
   },
   {
+    id: 'apidocs',
+    label: 'API 接口文档查漏补缺',
+    agentOnly: true, // BUG-20261207-007：接口文档查漏补缺轮次回执（回执命令需要 RUN-ID、启动命令
+    // 把提示词交给 AI、人工侧定稿与差异决断已由「文档与翻译」页专属接口承接），整组看板隐藏——
+    // 与 docscheck / skillscheck 同口径（REQ-20260922-001）
+    commands: [
+      {
+        name: 'apidocs start',
+        desc: '生成 API-export.md / API-bin.md 初稿并返回查漏补缺提示词（检测 package.json 与 scripts/tests/{export,bin}；独立锁 apidocs）',
+        args: [{ label: 'BLD-ID', required: true, flag: '--id', placeholder: 'BLD-20261207-001' }],
+        options: '--by 会话',
+      },
+      {
+        name: 'apidocs issue',
+        desc: '回执一条差异（缺失 = 代码里有、初稿没有或写错；多余 = 初稿里有、代码里没有或已变）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'api-20261207-120000-a1b2' },
+          { label: '文件名', required: true, flag: '--file', placeholder: 'API-export.md|API-bin.md' },
+          { label: '类型', required: true, flag: '--type', placeholder: '缺失|多余' },
+        ],
+        options: '--symbol 接口名或命令名 · --new 修改方案 · --note 说明',
+      },
+      {
+        name: 'apidocs done',
+        desc: '收尾回执（差异自动回显看板，供人工逐条接受 / 拒绝）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'api-20261207-120000-a1b2' },
+          { label: '要点', required: true, flag: '--summary', placeholder: '核对要点' },
+        ],
+      },
+      {
+        name: 'apidocs fail',
+        desc: '中断回执（看板显示原因并提供重试入口）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'api-20261207-120000-a1b2' },
+          { label: '短句', required: true, flag: '--reason', placeholder: '中断原因短句' },
+        ],
+      },
+      { name: 'apidocs show', desc: '视图（初稿全文 / 差异 / 决断 / 状态；缺省最新 run）', args: [{ label: 'RUN-ID', required: true, placeholder: 'api-20261207-120000-a1b2' }] },
+      {
+        name: 'apidocs draft-prompt',
+        desc: '重新输出查漏补缺提示词（缺省 --run 用该版本最新 run）',
+        args: [{ label: 'BLD-ID', required: true, flag: '--id', placeholder: 'BLD-20261207-001' }],
+        options: '--run RUN-ID',
+      },
+      {
+        name: 'apidocs finalize',
+        desc: '定稿：初稿写入项目根并登记为发布文档（差异全部决断后才可用）',
+        args: [{ label: 'BLD-ID', required: true, flag: '--id', placeholder: 'BLD-20261207-001' }],
+        options: '--by 会话',
+      },
+    ],
+  },
+  {
     id: 'query',
     label: '查询',
     commands: [

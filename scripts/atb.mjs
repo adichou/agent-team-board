@@ -211,6 +211,17 @@ AI 技能核对（REQ-20261201-007；以已审核的发布文档为口径，只�
   atb skillscheck fail <RUN-ID> --reason <短句>   中断回执（看板显示原因并提供重试入口）
   atb skillscheck show [RUN-ID]                   结果视图（清单 / 建议 / 决断 / 锁占用；缺省最新 run）
 
+API 接口文档查漏补缺（REQ-20261201-006；生成 API-export / API-bin 初稿并由 AI 回执差异，
+人工逐条接受 / 拒绝后定稿进发布文档；独立锁 apidocs.lock，与总结/翻译/校对/技能核对/分析/开发互不占用）：
+  atb apidocs start --id <BLD-ID> [--by 会话]   生成 API-export.md / API-bin.md 初稿并返回查漏补缺提示词（runId 形如 api-…）
+  atb apidocs issue <RUN-ID> --file <API-export.md|API-bin.md> --type <缺失|多余> --symbol "<接口名或命令名>" --new "<修改方案>" --note "<说明>"
+                                                回执一条差异（缺失 = 代码里有、初稿没有或写错；多余 = 初稿里有、代码里没有或已变）
+  atb apidocs done <RUN-ID> --summary <要点>    收尾回执（差异自动回显看板，供人工逐条接受 / 拒绝）
+  atb apidocs fail <RUN-ID> --reason <短句>     中断回执（看板显示原因并提供重试入口）
+  atb apidocs show <RUN-ID>                     视图（初稿全文 / 差异 / 决断 / 状态；缺省最新 run）
+  atb apidocs draft-prompt --id <BLD-ID> [--run <RUN-ID>]  重新输出查漏补缺提示词（缺省 --run 用该版本最新 run）
+  atb apidocs finalize --id <BLD-ID>            定稿：初稿写入项目根并登记为发布文档（差异全部决断后才可用）
+
 提交索引（REQ-20260911-009；条目 ↔ commit 双向查询，只读）：
   atb commit log <ITEM-ID>                     查该单全部提交（hash+消息；账本与 git 历史合并）
   atb commit which <HASH|消息文本>             从提交反查条目（消息含单号 REQ-/BUG-）
@@ -1657,6 +1668,7 @@ const API_DOCS_USAGE = `用法：
   atb apidocs done <RUN-ID> --summary <要点>    收尾回执（差异自动回显看板，供人工逐条接受 / 拒绝）
   atb apidocs fail <RUN-ID> --reason <短句>     中断回执（看板显示原因并提供重试入口）
   atb apidocs show <RUN-ID>                     视图（初稿全文 / 差异 / 决断 / 状态；缺省最新 run）
+  atb apidocs draft-prompt --id <BLD-ID> [--run <RUN-ID>]  重新输出查漏补缺提示词（BUG-20261207-007 补登记；缺省 --run 用该版本最新 run）
   atb apidocs finalize --id <BLD-ID>            定稿：初稿写入项目根并登记为发布文档（差异全部决断后才可用）
 （检测：项目根 package.json + scripts/tests/{export,bin} 目录存在性；初稿写在版本运行目录 api-docs/ 下，
  不进发布文档清单；独立锁 apidocs.lock，与总结/翻译/校对/技能核对/分析/开发互不占用）`;
