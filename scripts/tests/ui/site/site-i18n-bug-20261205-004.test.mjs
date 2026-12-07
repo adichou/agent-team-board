@@ -202,26 +202,29 @@ test('SC-BUG-004-09 原文记录过期时退回词典反查', async function tes
   assert.deepEqual(result.zh, ['运行中', '需求 9 的原始描述'], 'BUG-20261205-004 SC-09：过期记录不应覆盖当前文字');
 });
 
-/** 场景：词典里译成同一英文的全部中文词条（Pending / Running / Version 等 14 组），各自单独往返后
- * 都还原成各自原文——修复只对「待接受」有效、或反查词典的固定兜底值写死，都会在这里失败。
+/** 场景：词典里译成同一英文的全部中文词条（Pending / Running / Version 等 15 组，每组列出该英文值
+ * 当前全部中文词条；BUG-20261207-003 统一口径把阶段行名词条「汇总结果 → Summary」替换为
+ * 「本轮结论 → Final result」后，「摘要」单独成组、「本轮结论」为新组），各自单独往返后都还原成
+ * 各自原文——修复只对「待接受」有效、或反查词典的固定兜底值写死，都会在这里失败。
  * 单号 BUG-20261205-004。 */
 test('SC-BUG-004-10 同值词条逐条往返还原各自原文', async function test_EverySynonymRoundTrips(t) {
-  // 输入：真实页面；14 组同值词条，每条中文单独放一段文字
+  // 输入：真实页面；15 组同值词条（每组 = 同一英文值的当前全部中文词条），每条中文单独放一段文字
   const f = await i_openBoard(t, i_boardData());
-  const pairs = [
-    ['强制收尾', '确认强制收尾', 'Force close out'], ['原因（必填）', '解除原因（必填）', 'Reason (required)'],
-    ['收尾中…', '收口处理中…', 'Closing out…'], ['开始', '启动', 'Start'], ['确认解除', '确认发布', 'Confirm release'],
-    ['在途', '进行中', 'In progress'], ['读取中…', '正在读取…', 'Reading…'], ['版本', '版本号', 'Version'],
-    ['待接受', '等待中', 'Pending'], ['执行中', '运行中', 'Running'], ['摘要', '汇总结果', 'Summary'],
-    ['未知', '无法判断', 'Unknown'], ['检测中', '核对中', 'Checking'], ['回看输出', '查看输出', 'View output'],
+  const groups = [
+    [['强制收尾', '确认强制收尾'], 'Force close out'], [['原因（必填）', '解除原因（必填）'], 'Reason (required)'],
+    [['收尾中…', '收口处理中…'], 'Closing out…'], [['开始', '启动'], 'Start'], [['确认解除', '确认发布'], 'Confirm release'],
+    [['在途', '进行中'], 'In progress'], [['读取中…', '正在读取…'], 'Reading…'], [['版本', '版本号'], 'Version'],
+    [['待接受', '等待中'], 'Pending'], [['执行中', '运行中'], 'Running'], [['摘要'], 'Summary'],
+    [['未知', '无法判断'], 'Unknown'], [['检测中', '核对中'], 'Checking'], [['回看输出', '查看输出'], 'View output'],
+    [['本轮结论'], 'Final result'],
   ];
   const result = await f.page.evaluate(list => {
     const I = window.ATBI18N;
     const prev = I.getLang();
     const box = document.createElement('div');
     const nodes = [];
-    for (const [first, second, en] of list) {
-      for (const zh of [first, second]) {
+    for (const [zhs, en] of list) {
+      for (const zh of zhs) {
         const span = document.createElement('span');
         span.textContent = zh;
         box.appendChild(span);
@@ -234,12 +237,12 @@ test('SC-BUG-004-10 同值词条逐条往返还原各自原文', async function 
     const zhTexts = nodes.map(n => n.node.nodeValue);
     I.applyLang(prev);
     return { enTexts, zhTexts };
-  }, pairs);
+  }, groups);
   // 预期 1：切英文后每条都是该组的英文
-  const expectedEn = pairs.flatMap(([, , en]) => [en, en]);
+  const expectedEn = groups.flatMap(([zhs, en]) => zhs.map(() => en));
   assert.deepEqual(result.enTexts, expectedEn, 'BUG-20261205-004 SC-10：同值词条切英文');
   // 预期 2：切回中文后每条是各自原文
-  const expectedZh = pairs.flatMap(([first, second]) => [first, second]);
+  const expectedZh = groups.flatMap(([zhs]) => zhs);
   assert.deepEqual(result.zhTexts, expectedZh, 'BUG-20261205-004 SC-10：同值词条切回中文应逐条还原');
 });
 
