@@ -46,7 +46,7 @@
 
 ## 用例文件与运行
 
-- `npm test` = `node --test "scripts/tests/**/*.test.mjs"`：node:test 递归发现所有 `*.test.mjs`，**没有聚合入口脚本**（run-all / action.test.mjs 均已退役）。
+- `npm test` 先经 `pretest` 跑 lint（`npm run lint`，`--max-warnings 0`），再执行 `node --test "scripts/tests/**/*.test.mjs"`：node:test 递归发现所有 `*.test.mjs`，**没有聚合入口脚本**（run-all / action.test.mjs 均已退役）。
 - 用例先按入口类型放入 `scripts/tests/bin/<area>/`、`scripts/tests/export/<area>/`、`scripts/tests/ui/<area>/` 或 `scripts/tests/config/`，再按被测模块分组，文件命名 `<前缀>-<单号小写>.test.mjs`。例如 CLI 回执放 `bin/batch/`，公开 API 放 `export/<area>/`，真实页面放 `ui/<area>/`；目录本身不代替入口验证。纯配置守护使用 config 分区的约定文件名，实际读取登记配置并断言关键字段，不添加无关入口。Agent hook 通过 `hooksDir` 目录内 JSON 声明命令，同样放 `bin/`；配置守护沿约定名称 `hooks.test.mjs`、`codex.test.mjs`，读取真实 JSON、断言 hooks 字段并验证命令接线，不把守卫加入 npm bin 来迁就分区。
 - 共享骨架与 fixtures 放 `scripts/tests/lib/`，不作为测试用例分区：`lite-board.mjs`（页面用例装配）、`mock-agent.mjs`（Agent / 人工终端模拟）、`atb-git-proxy.mjs`（git 沙盒）、`browser-signals.mjs`（页面信号门面）、`mock-apple-connect-store.mjs`（上架目标夹具）、`npm-atb-snapshot.mjs`（模拟 npm pack 包快照）、`lite-build-util.mjs`（发布模块页面装配）、`dispatch-world.mjs`（派发模块世界装配）。
 
@@ -89,7 +89,7 @@
 
 ## 设计铁律
 
-- **入口覆盖**：交互入口分浏览器页面、Agent 调用、终端命令三类。页面与 Agent 两类优先覆盖：通过页面操作验证用户行为；通过 `i_createMockAgent` 经宿主工具完整执行 `atb.mjs` 模拟 Agent 调用，不启动真实 CLI 进程。终端命令（REQ-20261116-001 起经 package.json bin 声明 + npm 目录安装）的真实 shell、符号链接启动行为不在常规入口覆盖范围内，不得声称已覆盖（该单的安装行为用例经模拟 npm 公共命令面驱动）。存在页面入口时，不能仅覆盖 Agent 调用，HTTP 调用也不能代替页面操作；跨入口流程按实际参与者驱动，例如用户在页面启动任务，模拟 Agent 领取并交回执，再回到页面核验结果。不得以预置最终结果代替关键业务流程的实际执行；因入口或隔离环境缺口无法覆盖时，明确记录未覆盖范围，不得宣称完整覆盖。
+- **入口覆盖**：交互入口分浏览器页面、Agent 调用、终端命令三类。页面与 Agent 两类优先覆盖：通过页面操作验证用户行为；通过 `i_createMockAgent` 经宿主工具完整执行 `atb.mjs` 模拟 Agent 调用，不启动真实 CLI 进程。终端命令（REQ-20261116-001 起经 package.json bin 声明；REQ-20261126-001 起 npm pack 打包后安装）的真实 shell、符号链接启动行为不在常规入口覆盖范围内，不得声称已覆盖（该单的安装行为用例经模拟 npm 公共命令面驱动）。存在页面入口时，不能仅覆盖 Agent 调用，HTTP 调用也不能代替页面操作；跨入口流程按实际参与者驱动，例如用户在页面启动任务，模拟 Agent 领取并交回执，再回到页面核验结果。不得以预置最终结果代替关键业务流程的实际执行；因入口或隔离环境缺口无法覆盖时，明确记录未覆盖范围，不得宣称完整覆盖。
 - **确定性**：假根看板计数器日期固定 20261008——单号可硬断言；页面时钟用 Playwright `page.clock` 冻结/步进（对齐 `tasks/dispatch.test.mjs`）；随机与时序经门面可控。
 - **写通道仅两个**：装配期 `options.seed` 回调、被测业务自身。观测面（`fixture.requests` / `environment.fs` / `environment.git`）只读。
 - **架构边界预检**：`atb/no-business-replacement-in-test`、`atb/no-test-case-imports-in-test`、`atb/no-observation-data-write-in-test`、`atb/no-unreset-onRun-hooks-in-test`、`atb/no-unrestored-process-state-in-test` 分别检查业务函数替换、测试文件依赖、观察数据修改、命令钩子复位和进程状态恢复；环境装配数据可写，登记观察接口返回的副本也只读。跨模块动态调用和未声明的分层无法完整证明，仍须按设计评审，不以 lint 通过代替行为证据。

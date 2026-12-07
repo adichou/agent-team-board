@@ -42,6 +42,7 @@ Node 项目启用测试入口检查时，分析与开发按 [测试入口与分�
         ├── config.json                # 按日重置的全局计数器（需求、Bug 各一；Bug 全局唯一）
         ├── .locks/                    # 认领锁与实施互斥锁
         ├── dispatch/ refine/ commits/ confirms/ holds/   # 执行账本
+        ├── workspaces/                   # 条目独立工作区登记（REQ-20261125-005，应用数据）
         ├── tasks/ builds/ releases/ test-runs/ …         # 模块设置与运行记录
         └── README.md / test-runs/ / test-audits// …
 ```
@@ -78,7 +79,7 @@ submitted ──人工──▶ accepted ──人工──▶ planned ──Age
 5. **需求质量前置（REQ-20260903-001、REQ-20260908-015、REQ-20260908-021）**：涉及 UI 的需求必须在 README 描述里讲清界面布局、交互行为与状态反馈，并提供「界面展示」。两阶段口径：**创建**阶段（/req）README 内嵌 ASCII 线框 / 结构示意即可，人工接受前直观看到界面形态；**完善**阶段（refine 批次）界面展示须升级为条目目录内可交互 `ui-demo.html` 演示（README 链接并保留文字说明，浏览器直接打开可交互）——接受即视为设计认可，Agent 直接按描述实施，不再有方案对齐环节。
 6. **插件源码受认领锁保护（REQ-20260901-003）**：无有效认领锁时 Write/Edit/Bash 改动本插件源码（scripts/commands/skills/hooks/manifest 等）会被钩子拦截——改码前必须先在看板登记并 claim；锁有效期内方可修改，看板用户数据目录（`agent-team-board/data/`）markdown 不受限。**特性分支例外（REQ-20261008-001）**：写目标所属的插件工作区在 dev/main 以外的明确本地分支（如 codex/tdd-mock）时，无认领锁也可修改与新建插件源码（Write/Edit 与 Bash 同一口径，分支按写目标实际工作区实时判定，非 Git / detached HEAD / 判定失败不豁免）；该例外仅放宽源码写入的锁要求——runtime/status 直写、人工专属状态、git 提交门禁与收口规则不变。
 7. **插件改动建议回流源仓库（REQ-20260919-001，建议性）**：ATB 以插件形式（插件缓存 git 克隆）为其他项目服务时，对插件功能源码（scripts/commands/skills/hooks/manifest 等）的任何修改，建议以 PR 形式提交回源仓库——fork 或特性分支 → 向源仓库 GitHub 发起 PR（地址以插件缓存克隆的 remote 为准，当前 `github.com/adichou/agent-team-board`；PR 目标分支 dev / main 待确认）。动机：就地修改停留在缓存副本，不回流即无法进入上游，且可能随插件更新或重装丢失（缓存更新机制待确认）；源仓库保持单一事实源。本建议**不适用**于 agent-team-board 源仓库项目自身——在源仓库内开发本产品走根 AGENTS.md 看板流程（登记 → 人工接受 → 移入计划 → claim → report 自动收口提交到 dev），不经 PR。
-8. **独立工作区（REQ-20261125-005）**：git 项目认领后，本单的源码、测试与条目文档改动只写在该条目的工作区里（认领输出「工作区：<路径>」，`atb show <ID> --json` 的 `worktree.path`），看板目录保持干净；系统记录认领时的来源分支，收口时只快进合回该分支并删除工作区。受阻、失败或交回分析时自动停放，复工复用原工作区并同步原来源分支。会写测试代码的 Git 项目（已引入 litenvi）首次领取分析就创建条目工作区，后续开发复用。交回分析后，阅读代码、修订用例和验证都在原工作区进行，目录失效时先恢复。守卫对工作区里的源码写入按该条目的认领锁保护（分支豁免不适用，别的条目的锁不算）。
+8. **独立工作区（REQ-20261125-005）**：git 项目认领后，本单的源码、测试与条目文档改动只写在该条目的工作区里（认领输出「工作区：<路径>」，`atb show <ID> --json` 的 `worktree.path`），看板目录保持干净；系统记录认领时的来源分支；上报（report / run receipt）时先保存现场并同步 dev，用同步后的代码复测本单关联用例，再把工作区改动整理成分组提交、只快进合回 dev，合回后复验并把结果写进条目详情的「自测报告」，最后删除工作区。受阻、失败或交回分析时自动停放，复工复用原工作区并同步原来源分支。会写测试代码的 Git 项目（已引入 litenvi）首次领取分析就创建条目工作区，后续开发复用。交回分析后，阅读代码、修订用例和验证都在原工作区进行，目录失效时先恢复。守卫对工作区里的源码写入按该条目的认领锁保护（分支豁免不适用，别的条目的锁不算）。
 9. **git 提交通道（REQ-20260911-009 / REQ-20260917-002）**：看板项目内 Agent 经 Bash 的 `git commit` 默认拦截，仅以下形态放行（须同时满足）——提交范围**仅含条目目录用户数据**（`agent-team-board/data/{requirements,bugs}/<条目ID>/` 内路径，含嵌套归属 `bugs/` 子目录）、命令**带 pathspec**（目录整体或文件均可，通配符/排除形态除外）、提交**主题含条目编号**（`doc: … REQ-YYYYMMDD-NNN`，讨论轮可含讨论单号）。无 pathspec 裸提交、`-a`/`--amend`/`-F` 等不可静态核验形态、范围含源码或 `runtime/` 应用数据、主题无单号仍拦；`atb report` 后的系统自动收口提交不经 Agent Bash（开发收口仍**不要手工 commit**）。开发收口的提交由系统在 `run receipt` 核验通过后自动完成。
 
 ## CLI 速查
@@ -98,9 +99,10 @@ $ATB report <ID> --framework "…" --summary "…" [--by 会话] [--run RUN-ID]
                                                  # 保留在工作区走人工/发布文档流程）
 $ATB status <ID> <状态>                          # 仅人工终端用；Agent 会被拦
 $ATB move <BUG-ID> --req <REQ-ID> | --standalone # 整理存量 Bug 归属（新建一律独立，不再归属）
-$ATB batch create                                 # 批量开发：创建批次并输出主调度提示词（幂等，冻结全部可实施候选）
-$ATB batch next [--batch ID] --by <会话>         # worker 领取本批一项（原子预留+实施互斥）
-$ATB batch check [--batch ID]                    # 主调度最小核对（≤2KiB）
+$ATB loop prompt [--json]                         # 输出 AI 开发主调度提示词（复制到 Agent 会话开一轮；无需创建批次）
+$ATB loop next [--by <会话>] --dir <项目根>       # worker 领取一项（原子预留+实施互斥；实时取已计划队列最旧优先）
+$ATB loop check [--dir <项目根>]                  # 主调度最小核对（≤2KiB）
+$ATB loop abort                                   # 终止本轮（停止派发后续项）
 $ATB run receipt <RUN-ID> --result reported --report-ref test-report.md
                                                  # worker 交最终回执（reported 必带 --report-ref；
                                                  # blocked/failed 必带 --reason，详细错误落盘后引用；
@@ -114,17 +116,17 @@ $ATB hold declare <ID> (--question "决策问题")… [--reason "…"] [--run RU
 $ATB hold list [--all] | show <ID>               # 待人工确认持久清单 / 单条详情（等待时长、未答计数、留痕）
 $ATB hold answer <ID> --q q1 --text "答复" [--note "…"] [--by 人工]   # 人工补决策（仅人工，Agent 被拦；支持草稿）
 $ATB hold resume <ID> | cancel <ID> [--note "…"] # 人工复工（决策齐备 → 回已计划重新取单）/ 作废（仅人工）
-# 终端 atb 命令（REQ-20261116-001）：在本插件源码目录装好依赖后执行
-# npm install -g <本地源码目录>，经 package.json bin 声明获得 atb 命令
+# 终端 atb 命令（REQ-20261126-001）：在发布包目录执行 npm pack 打出安装包，
+# 再 npm install -g <安装包路径>，经 package.json bin 声明获得 atb 命令
 # （装好后终端直接敲 atb …，无需 node 全路径；卸载用 npm uninstall -g agent-team-board）
 ```
 
 ## 批量任务（REQ-20260908-020：任务模块「批量完善 / 批量开发」，仅子代理模式）
 
-- **批量开发**：看板「⚡ 批量开发」从**已计划（planned）**队列最旧优先实时取单。创建批次并复制
-  通用主调度提示词（REQ-20260909-011 起执行端无关），在当前项目的 Agent 会话粘贴发送；主会话每轮派一个新子 Agent，
-  子 Agent 按 `agent-team-board/runtime/dispatch/worker-spec.md`（批次创建时快照）只实施一项（batch next → claim → TDD → report --run →
-  run receipt）。运行中新置计划的条目自动进入队列。支持暂停/恢复与终止（`$ATB batch pause|abort`）。
+- **批量开发**：需求页点「▶ AI 开发」复制主调度提示词（`$ATB loop prompt` 生成，执行端无关），从**已计划（planned）**
+  队列最旧优先实时取单，无需创建批次，领取即开一轮。在当前项目的 Agent 会话粘贴发送；主会话每轮派一个新子 Agent，
+  子 Agent 按 `agent-team-board/runtime/dispatch/worker-spec.md`（系统快照）只实施一项（loop next → claim → TDD → report --run →
+  run receipt）。运行中新移入计划的条目立即可领取；队列取空即本轮结束，可用 `$ATB loop abort` 终止。
 - **批量完善**：面向**已接受（accepted）未完善**单，每轮领取时实时读取候选（新接受的单自动进入本轮范围）。
   子代理只补条目文档（需求补 README：描述 + 验收标准；涉及 UI 须产出条目目录内可交互 `ui-demo.html` 演示——单文件、
   内联 CSS/JS、无外网依赖、无构建步骤、浏览器直接打开可交互，README 界面展示节链接 `./ui-demo.html` 并保留布局/交互/
@@ -132,7 +134,7 @@ $ATB hold resume <ID> | cancel <ID> [--note "…"] # 人工复工（决策齐备
   `./ui-demo.html`，建议对照展示缺陷现象与期望修复后状态——BUG-20260908-017），条目全程
   保持 accepted，不进状态机、不占实施互斥。已接受单带三态徽标：未完善 / 完善中 / 已完善（`refine next` → 完善中，
   `refine done` 核验通过 → 已完善，`fail`/`release`/终止 → 未完善）；**完善中的单不可驳回回待接受**（CLI/UI 双侧拦截），
-  再次接受一律重置未完善。CLI：`$ATB refine create|next|done|fail|release|check|summary|pause|abort|records`。
+  再次接受一律重置未完善。CLI：`$ATB refine next|done|fail|hold|release|check|abort`（领取即开一轮，无需 create；`hold` 声明分析挂起待人工确认，只挂起当前条目、队列继续）。
 - **待人工决策承接（REQ-20260911-007）**：worker 遇「需人工决策」的阻塞时 `hold declare` 声明（附问题清单）后交
   blocked 回执——条目保持 in-progress，进入 Status Board「⚠ 待人工确认」持久聚合区与 `atb hold list`（不随批次结束消失）；
   人工在聚合区补决策（草稿可存、缺项时复工禁用）并一次操作**复工**（`hold resume`，决策齐备后条目经专用通路回已计划队列，
@@ -168,7 +170,7 @@ $ATB hold resume <ID> | cancel <ID> [--note "…"] # 人工复工（决策齐备
 
 ## Status Board（/board 触发）
 
-单服务多项目：一个 server 实例可展示多个项目，`?project=<项目根绝对路径>` 决定看板数据源；顶栏有项目切换器兜底。页面内还有「文件」视图（File Board）：树形浏览项目文件并语法高亮，深链 `&view=files`。
+单服务多项目：一个 server 实例可展示多个项目，`?project=<项目根绝对路径>` 决定看板数据源；顶栏有项目切换器兜底。页面视图有需求、发布、任务、命令、设置等模块（`view=status|build|runs|commands|settings`），没有文件浏览视图。
 
 **目标项目两级优先级（REQ-20260910-004）**：提示词（命令参数或用户消息）中提及的项目**优先**——
 即使当前会话位于另一项目；提示词里没有提及任何项目时，按当前会话所属项目（左侧项目栏）**兜底**，
@@ -190,7 +192,7 @@ $ATB hold resume <ID> | cancel <ID> [--note "…"] # 人工复工（决策齐备
    服务端向上探测）。桌面端展开内置浏览器面板；无法使用浏览器时把 URL 告诉用户手动打开。
    目标项目尚未初始化时打开不报错，显示既有「当前项目尚未初始化看板」空态与「初始化」按钮。
 5. 看板上的人工操作：接受（submitted→accepted）、**置计划（accepted→planned）/移出计划（planned→accepted）**、确认完成（in-progress→done）、
-   驳回完成（done→in-progress）、新建需求/Bug 表单、项目切换；卡片可拖拽换列。服务 2 秒轮询自动刷新。
+   驳回完成（done→in-progress）、新建需求/Bug 表单、项目切换。服务 2 秒轮询自动刷新。
 
 ## 常见错误
 
@@ -203,4 +205,4 @@ $ATB hold resume <ID> | cancel <ID> [--note "…"] # 人工复工（决策齐备
 | `非法流转：…` | 状态机单向；检查当前状态（`$ATB show <ID>`） |
 | 钩子拦截提示 | 你触碰了铁律 1/2，改用 `$ATB` 子命令或请用户人工操作 |
 | `流程外 git commit 已拦截` | 看板项目内 Agent 提交仅放行条目目录用户数据（`agent-team-board/data/{requirements,bugs}/<条目ID>/` 内）：命令带 pathspec + 提交主题含条目编号；无 pathspec、含源码/runtime 路径或主题无单号会被拦（REQ-20260917-002）。开发收口由 `run receipt` 后系统自动提交（提交源码、测试与条目文档；根目录文档按 REQ-20260923-002 保留在工作区、不触发暂扣，经发布文档提交通道提交），不要手工 commit |
-| 终端嫌 `node <插件>/scripts/atb.mjs` 太长 | 提示用户在本插件源码目录执行一次 `npm install -g <本地源码目录>`，之后终端直接敲 `atb …`（REQ-20261116-001；旧自研安装器已退役） |
+| 终端嫌 `node <插件>/scripts/atb.mjs` 太长 | 提示用户在发布包目录执行 `npm pack`，再 `npm install -g <安装包路径>`，之后终端直接敲 `atb …`（REQ-20261126-001；`atb cli install` 等旧安装方式已下线） |

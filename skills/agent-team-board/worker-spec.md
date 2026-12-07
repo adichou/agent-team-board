@@ -1,6 +1,6 @@
 # 批量开发执行规范（batch worker）
 
-适用：REQ-20260906-002 批量开发（REQ-20260909-011 起执行端无关）。本文件由看板创建批次时快照到项目
+适用：REQ-20260906-002 批量开发（REQ-20260909-011 起执行端无关）。本文件由系统在领取时快照到项目
 `agent-team-board/runtime/dispatch/worker-spec.md`，主调度提示词只引用该路径。
 每个子 Agent 读取本规范后**只实施一项**，完成后结束；不得再派发其他子 Agent。
 
@@ -8,9 +8,9 @@
 
 ## worker 单项流程
 
-1. **领取**：`$ATB batch next --by batch-<批次尾号>-<序号> --dir <项目根>`。
+1. **领取**：`$ATB loop next --by <会话标识> --dir <项目根>`。
    - 返回单项规范（runId/itemId/itemDir/docs/workerSpec），没有队列。
-   - `stop: paused|blocked|finished` 时按提示结束，不要重试。
+   - `stop: aborted|busy|finished|confirm` 时按提示结束，不要重试。
    - 互斥占用说明已有其他执行在实施本项目：如实返回原因并结束。
 2. **读文档**：条目 `README.md`、`design.md`、`test-cases.md`（Bug 只读 README）。信息不足先在条目内澄清或补文档。
 3. **认领**：`$ATB claim <itemId> --by <与 next 相同的 --by>`。
