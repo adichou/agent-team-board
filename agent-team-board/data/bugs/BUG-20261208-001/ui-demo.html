@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261208-001 发布模块 i18n 缺陷演示</title>
+<style>
+  /* 全部样式内联，无外部依赖；配色沿用看板深色侧栏 + 浅色内容区的整体观感 */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #24292f; font-size: 14px; }
+  header.top { background: #1f2430; color: #e8eaed; padding: 10px 18px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header.top h1 { font-size: 15px; font-weight: 600; }
+  header.top .spacer { flex: 1; }
+  .seg { display: inline-flex; border: 1px solid #4a5064; border-radius: 6px; overflow: hidden; }
+  .seg button { background: transparent; color: #c9cedb; border: none; padding: 5px 12px; cursor: pointer; font-size: 13px; }
+  .seg button.on { background: #3d78d8; color: #fff; }
+  .hint-bar { background: #fff8e1; border-bottom: 1px solid #eadfa8; padding: 8px 18px; font-size: 13px; color: #6b5b1e; }
+  .hint-bar b { color: #443a10; }
+  .layout { display: flex; gap: 14px; padding: 14px 18px; align-items: flex-start; }
+  .list { width: 340px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; }
+  .tabs2 { display: flex; gap: 8px; margin-bottom: 4px; }
+  .tabs2 .t { padding: 4px 10px; border-radius: 6px; cursor: pointer; background: #e8eaee; color: #57606a; font-size: 13px; border: none; }
+  .tabs2 .t.on { background: #3d78d8; color: #fff; }
+  .tabs2 .tools { margin-left: auto; }
+  .card { background: #fff; border: 1px solid #d8dee4; border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+  .card.sel { border-color: #3d78d8; box-shadow: 0 0 0 1px #3d78d8 inset; }
+  .card .t { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .card .t strong { font-size: 13.5px; }
+  .chip { font-size: 12px; border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+  .chip.pub { background: #dafbe1; color: #116329; }
+  .chip.mute { background: #eaeef2; color: #57606a; }
+  .chip.fail { background: #ffebe9; color: #cf222e; }
+  .chip.wait { background: #fff8c5; color: #7d4e00; }
+  .card .meta { margin-top: 6px; color: #8b949e; font-size: 12px; }
+  .card .del { background: none; border: none; color: #57606a; font-size: 12px; cursor: pointer; }
+  .card .del:hover { color: #cf222e; }
+  .empty { border: 1px dashed #d8dee4; border-radius: 8px; padding: 22px 12px; text-align: center; color: #8b949e; background: #fff; }
+  .detail { flex: 1; background: #fff; border: 1px solid #d8dee4; border-radius: 8px; padding: 14px 16px; min-height: 320px; }
+  .detail h2 { font-size: 15px; margin-bottom: 2px; }
+  .detail .dmeta { color: #8b949e; font-size: 12px; margin-bottom: 12px; }
+  .steps { display: flex; gap: 4px; border-bottom: 1px solid #d8dee4; margin-bottom: 12px; flex-wrap: wrap; }
+  .steps button { border: none; background: none; padding: 6px 12px; cursor: pointer; color: #57606a; font-size: 13px; border-bottom: 2px solid transparent; }
+  .steps button.on { color: #1f6feb; border-bottom-color: #1f6feb; font-weight: 600; }
+  .steps button.lock { color: #b0b8c1; cursor: help; }
+  .pane p { margin: 8px 0; line-height: 1.7; }
+  .pane .warn { color: #9a6700; background: #fff8c5; border-radius: 6px; padding: 6px 10px; display: inline-block; }
+  .btn { border: 1px solid #d0d7de; background: #f6f8fa; color: #24292f; border-radius: 6px; padding: 5px 14px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+  .tip-demo { margin-top: 14px; border-top: 1px dashed #d8dee4; padding-top: 10px; font-size: 12.5px; color: #57606a; }
+  .tip-demo code { background: #f6f8fa; border: 1px solid #d8dee4; border-radius: 4px; padding: 1px 6px; }
+  footer.note { padding: 4px 18px 20px; color: #8b949e; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Agent Team Board · 发布（版本计划）— i18n 缺陷对照演示</h1>
+  <span class="spacer"></span>
+  <span id="langLabel" style="font-size:13px;color:#c9cedb">语言状态：</span>
+  <div class="seg" id="langSeg">
+    <button data-mode="zh" class="on">中文</button>
+    <button data-mode="en-bug">English（缺陷现状）</button>
+    <button data-mode="en-fixed">English（修复后）</button>
+  </div>
+</header>
+<div class="hint-bar" id="hintBar"></div>
+
+<div class="layout">
+  <div class="list">
+    <div class="tabs2">
+      <button class="t on" id="tabVersions">版本计划</button>
+      <button class="t" id="tabBranches">分支浏览</button>
+      <span class="tools"><button class="btn primary" id="btnNew">＋ 新建版本</button></span>
+    </div>
+    <div id="verList"></div>
+    <div style="text-align:right"><button class="btn" id="btnEmpty">切换：列表空态</button></div>
+  </div>
+
+  <div class="detail" id="detail">
+    <h2 id="dName">独立工作区、变异测试与收口流程加固</h2>
+    <div class="dmeta" id="dMeta"></div>
+    <div class="steps" id="steps"></div>
+    <div class="pane" id="pane"></div>
+    <div class="tip-demo" id="tipDemo"></div>
+  </div>
+</div>
+
+<footer class="note">
+  演示说明：本页按条目 README 的现象清单还原发布模块三个典型缺口位置（＋ 新建版本按钮 / 卡片信息行 / 发布步长段），
+  并覆盖正常（各步骤就绪）、空态（版本列表为空）、受限（锁定页签悬停说明、发布步「未合并」后缀）三类状态反馈。
+  悬停锁定的步骤页签或已发布徽标可看 title 提示；点击卡片切换版本（已发布版本查看发布步、草稿版本查看全部五步）。
+</footer>
+
+<script>
+'use strict';
+// 三态文案表：zh = 中文原文；en-bug = 缺陷现状（词典未命中的文案保持中文，命中的显示英文——与线上表现一致）；
+// en-fixed = 修复后期望（全部界面文案为英文，用户数据保持原文）。◇ 之外的插值用演示数据填充。
+var DEMO = {
+  app: { versions: { zh: '版本计划', bug: 'Version plans', fixed: 'Version plans' },
+         branches: { zh: '分支浏览', bug: 'Branches', fixed: 'Branches' } },
+  newBtn: { zh: '＋ 新建版本', bug: '＋ 新建版本', fixed: '+ New version' },
+  emptyList: { zh: '暂无版本计划：点右上「＋ 新建版本」从需求单 / Bug 单创建',
+               bug: '暂无版本计划：点右上「＋ 新建版本」从需求单 / Bug 单创建',
+               fixed: 'No version plans yet: click "+ New version" (top right) to create one from done requirements / bugs' },
+  cardMeta: { zh: 'BLD-20261207-001 · 版本号 2.0.0 · 阶段 计划中 · 219 个关联单 · 更新 2026-12-08 00:37',
+              bug: 'BLD-20261207-001 · 版本号 2.0.0 · 阶段 计划中 · 219 个关联单 · 更新 2026-12-08 00:37',
+              fixed: 'BLD-20261207-001 · Version 2.0.0 · Stage Planning · 219 linked item(s) · Updated 2026-12-08 00:37' },
+  chipTitle: { zh: '发布成功：（v2.0.0）', bug: '发布成功：（v2.0.0）', fixed: 'Release succeeded: (v2.0.0)' },
+  steps: [
+    { key: 'plan', label: { zh: '选择条目与提交', bug: 'Select items & commits', fixed: 'Select items & commits' } },
+    { key: 'merge', label: { zh: '挑选合并', bug: 'Cherry-pick merge', fixed: 'Cherry-pick merge' } },
+    { key: 'docs', label: { zh: '文档与翻译', bug: 'Docs & translation', fixed: 'Docs & translation' },
+      lock: { zh: '挑选合并完成后，依据本版实际合入内容编写文档',
+              bug: '挑选合并完成后，依据本版实际合入内容编写文档',
+              fixed: 'Finish the cherry-pick merge first, then write the docs from what this version actually merged' } },
+    { key: 'docmerge', label: { zh: '文档合并', bug: 'Docs merge', fixed: 'Docs merge' },
+      lock: { zh: '文档尚未编写提交（文档合并前置：所需文档已审核并最新提交）',
+              bug: '文档尚未编写提交（文档合并前置：所需文档已审核并最新提交）',
+              fixed: 'Release docs not written & committed yet (docs merge precondition: required docs reviewed and freshly committed)' } },
+    { key: 'release', label: { zh: '发布', bug: 'Release', fixed: 'Release' },
+      lock: { zh: '挑选合并完成后才能发布', bug: '挑选合并完成后才能发布', fixed: 'Release requires the cherry-pick merge first' } }
+  ],
+  detailMeta: { zh: 'BLD-20261207-001 · 版本号 2.0.0 · 更新 2026-12-08 00:37',
+                bug: 'BLD-20261207-001 · 版本号 2.0.0 · 更新 2026-12-08 00:37',
+                fixed: 'BLD-20261207-001 · Version 2.0.0 · Updated 2026-12-08 00:37' },
+  releasePara: { zh: '尚未发布。点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），前一步成功才做下一步；不构建产品源码、不构建官网仓库，发布时间取置为已发布那一步的时点。当前版本未合并，请先完成合并入 main。',
+                 bug: '尚未发布。点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），前一步成功才做下一步；不构建产品源码、不构建官网仓库，发布时间取置为已发布那一步的时点。当前版本未合并，请先完成合并入 main。',
+                 fixed: 'Not released yet. Click "Release": checks run first — any failure is reported clearly and publishing stops. After all checks pass and you confirm, the actions run in order: full test suite on main, push main and dev to origin, mark the version plan "Published", then publish to npm (skipped when npm is not configured). Each step starts only after the previous one succeeds; product sources and the website are not built. The release time is taken when the plan is marked "Published". This version is not merged yet; finish the merge into main first.' },
+  gateLine: { zh: '提交门禁：默认语言 0/5 · 剩余语言 0/4 已审核 —— 提交禁用，尚缺：README.md（未总结）、README_en.md（未翻译）、CHANGELOG.md（未总结）。',
+              bug: 'Commit gate: default language 0/5 · remaining languages 0/4 reviewed — commit disabled, still missing: README.md（未总结）、README_en.md（未翻译）、CHANGELOG.md（未总结）。',
+              fixed: 'Commit gate: default language 0/5 · remaining languages 0/4 reviewed — commit disabled, still missing: README.md (not summarized), README_en.md (not translated), CHANGELOG.md (not summarized).' },
+  delTitle: { zh: '删除版本确认', bug: '删除版本确认', fixed: 'Delete version confirmation' }
+};
+
+var state = { mode: 'zh', step: 'release', empty: false, sel: 'BLD-20261207-001' };
+
+// 文案取值：en-bug 模式下缺陷清单里的文案保持中文（词典未命中），其余沿用既有英文词条
+var MISSING = ['newBtn', 'emptyList', 'cardMeta', 'chipTitle', 'detailMeta', 'releasePara', 'gateLine', 'delTitle'];
+function t(key, extra) {
+  var row = DEMO[key] || extra;
+  if (state.mode === 'zh') return row.zh;
+  if (state.mode === 'en-fixed') return row.fixed;
+  // en-bug：缺陷清单内的键保持中文，其余（既有词条）显示英文
+  if (MISSING.indexOf(key) >= 0) return row.bug;
+  return row.fixed;
+}
+function stepLock(s) {
+  if (!s.lock) return '';
+  var row = { zh: s.lock.zh, bug: s.lock.bug, fixed: s.lock.fixed };
+  return state.mode === 'zh' ? row.zh : (state.mode === 'en-fixed' ? row.fixed : row.bug);
+}
+
+function render() {
+  // 顶栏语言按钮与提示条
+  document.getElementById('langLabel').textContent = '语言状态：' + (state.mode === 'zh' ? '中文' : state.mode === 'en-bug' ? 'English（缺陷现状：词典缺词条处保持中文）' : 'English（修复后：界面文案全部英文）');
+  document.getElementById('hintBar').innerHTML = state.mode === 'zh'
+    ? '当前为<b>中文</b>界面：一切正常（缺陷只在英文模式暴露）。'
+    : state.mode === 'en-bug'
+      ? '当前为<b>English（缺陷现状）</b>：注意「＋ 新建版本」按钮、卡片信息行、发布步长段、门禁行括号内的状态词——<b>词典没有这些词条，英文模式下残留中文</b>。'
+      : '当前为<b>English（修复后）</b>：同一界面全部文案显示英文，用户数据（版本名、单号、文件名、时间）保持原文。';
+
+  // 外层页签与新建按钮
+  document.getElementById('tabVersions').textContent = state.mode === 'zh' ? DEMO.app.versions.zh : DEMO.app.versions.fixed;
+  document.getElementById('tabBranches').textContent = state.mode === 'zh' ? DEMO.app.branches.zh : DEMO.app.branches.fixed;
+  var newBtn = document.getElementById('btnNew');
+  newBtn.textContent = t('newBtn');
+  newBtn.title = t('newBtn');
+
+  // 版本列表（正常 / 空态）
+  var list = document.getElementById('verList');
+  if (state.empty) {
+    list.innerHTML = '<div class="empty">' + t('emptyList') + '</div>';
+  } else {
+    var cards = [
+      { id: 'BLD-20261207-001', name: '独立工作区、变异测试与收口流程加固', chip: 'Planning', chipCls: 'mute', meta: t('cardMeta'), ver: '2.0.0' },
+      { id: 'BLD-20260929-001', name: '版本发布模块缺陷修复补丁', chip: 'Published', chipCls: 'pub', meta: t('cardMeta').replace('BLD-20261207-001', 'BLD-20260929-001').replace('2.0.0', '1.0.1').replace('219', '6'), ver: '1.0.1' },
+      { id: 'BLD-20260927-001', name: '首个基线版本', chip: 'Failed (retryable)', chipCls: 'fail', meta: t('cardMeta').replace('BLD-20261207-001', 'BLD-20260927-001').replace('2.0.0', '1.0.0').replace('219', '431').replace('Planning', 'Failed (retryable)').replace('阶段 计划中', state.mode === 'zh' ? '阶段 失败（可重试）' : state.mode === 'en-bug' ? '阶段 失败（可重试）' : 'Stage Failed (retryable)'), ver: '1.0.0' }
+    ];
+    list.innerHTML = cards.map(function (c) {
+      return '<div class="card' + (c.id === state.sel ? ' sel' : '') + '" data-id="' + c.id + '">'
+        + '<div class="t"><strong>' + c.name + '</strong><span class="chip ' + c.chipCls + '" title="' + t('chipTitle') + '">' + (state.mode === 'zh' ? (c.chipCls === 'pub' ? '已发布' : c.chipCls === 'fail' ? '失败（可重试）' : '计划中') : c.chip) + '</span><button class="del">' + (state.mode === 'zh' ? '删除' : 'Delete') + '</button></div>'
+        + '<div class="meta">' + c.meta + '</div></div>';
+    }).join('');
+    Array.prototype.forEach.call(list.querySelectorAll('.card'), function (el) {
+      el.addEventListener('click', function () { state.sel = el.getAttribute('data-id'); render(); });
+    });
+  }
+
+  // 详情头 + 步骤条 + 当前步骤内容
+  document.getElementById('dMeta').textContent = t('detailMeta');
+  var stepsEl = document.getElementById('steps');
+  stepsEl.innerHTML = DEMO.steps.map(function (s) {
+    var lock = stepLock(s);
+    return '<button class="' + (s.key === state.step ? 'on' : '') + (lock ? ' lock' : '') + '" data-step="' + s.key + '"' + (lock ? ' title="' + lock + '"' : '') + '>' + s.label[state.mode === 'zh' ? 'zh' : 'fixed'] + '</button>';
+  }).join('');
+  Array.prototype.forEach.call(stepsEl.querySelectorAll('button'), function (el) {
+    el.addEventListener('click', function () { state.step = el.getAttribute('data-step'); render(); });
+  });
+
+  var pane = document.getElementById('pane');
+  if (state.step === 'release') {
+    pane.innerHTML = '<p>' + t('releasePara') + '</p>'
+      + '<p><button class="btn primary" aria-disabled="true" title="' + stepLock(DEMO.steps[4]) + '">' + (state.mode === 'zh' ? '发布' : 'Release') + '</button></p>'
+      + '<p style="margin-top:10px;color:#8b949e;font-size:12.5px">' + (state.mode === 'zh' ? '对照：文档与翻译步的提交门禁缺口行（同类缺陷——括号内状态词残留）' : 'Related: the docs-step commit-gate line (same defect class — status words inside parentheses stay Chinese)') + '</p>'
+      + '<p class="warn" style="display:block;background:none;padding:0;color:#57606a">' + t('gateLine') + '</p>';
+  } else if (state.step === 'docmerge') {
+    pane.innerHTML = '<p>' + (state.mode === 'zh'
+      ? '把审核通过的发布文档提交 cherry-pick 重放进 main：文档单独提交、直接关联版本计划 BLD-20261207-001，合入结果落账到本版本计划（重放证据可追溯）。'
+      : state.mode === 'en-bug'
+        ? '把审核通过的发布文档提交 cherry-pick 重放进 main：文档单独提交、直接关联版本计划 BLD-20261207-001，合入结果落账到本版本计划（重放证据可追溯）。'
+        : 'Replay the approved release-docs commits into main via cherry-pick: docs are committed separately, linked directly to plan BLD-20261207-001, and the merge result is recorded on this plan (replay evidence is traceable).')
+      + '</p><p><span class="warn">⚠ ' + (state.mode === 'en-fixed'
+        ? 'Docs merge is blocked for now: release docs not written & committed yet (docs merge precondition: required docs reviewed and freshly committed)'
+        : '⚠ 暂不可合并文档：文档尚未编写提交（文档合并前置：所需文档已审核并最新提交）') + '</span></p>';
+  } else {
+    pane.innerHTML = '<p>' + (state.mode === 'zh' ? '该步骤的缺陷位置见 README 现象清单（本演示重点展示列表区与发布步）。' : state.mode === 'en-bug' ? '该步骤的缺陷位置见 README 现象清单（本演示重点展示列表区与发布步）。' : 'See the README phenomenon list for this step\'s affected copy (this demo focuses on the list area and the release step).') + '</p>';
+  }
+
+  // 悬停提示对照区（帮助不看 title 也能读）
+  var tip = document.getElementById('tipDemo');
+  tip.innerHTML = state.mode === 'zh'
+    ? '悬停提示对照：已发布徽标 →「<b>发布成功：（v2.0.0）</b>」；锁定的「文档合并」页签 →「<b>文档尚未编写提交（文档合并前置：所需文档已审核并最新提交）</b>」。'
+    : state.mode === 'en-bug'
+      ? '悬停提示对照（缺陷现状）：已发布徽标 →「<b>发布成功：（v2.0.0）</b>」（残留中文）；锁定的「Docs merge」页签 →「<b>文档尚未编写提交（文档合并前置：所需文档已审核并最新提交）</b>」（残留中文）。'
+      : '悬停提示对照（修复后）：已发布徽标 →「<b>Release succeeded: (v2.0.0)</b>」；锁定的「Docs merge」页签 →「<b>Release docs not written &amp; committed yet (docs merge precondition: required docs reviewed and freshly committed)</b>」。';
+}
+
+document.getElementById('langSeg').addEventListener('click', function (e) {
+  var btn = e.target.closest('button');
+  if (!btn) return;
+  state.mode = btn.getAttribute('data-mode');
+  Array.prototype.forEach.call(this.querySelectorAll('button'), function (b) { b.className = b === btn ? 'on' : ''; });
+  render();
+});
+document.getElementById('btnEmpty').addEventListener('click', function () {
+  state.empty = !state.empty;
+  this.textContent = state.empty ? (state.mode === 'zh' ? '切换：恢复版本列表' : 'Show version list again') : (state.mode === 'zh' ? '切换：列表空态' : 'Show empty list');
+  render();
+});
+render();
+</script>
+</body>
+</html>
