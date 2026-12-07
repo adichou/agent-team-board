@@ -2173,6 +2173,10 @@ const EN_CLI = {
   // 反馈面板与新建表单共用但此前缺词条的两条（类型选项、标题占位）——本单补齐，新建表单同步受益
   'Bug（BUG）': 'Bug (BUG)',
   '一句话说清这条需求 / Bug': 'Summarize the requirement / bug in one sentence',
+  // SC-09 / SC-10 复制反馈信息：目标未识别态按钮与复制成功 toast（失败 toast「复制失败」沿用
+  // 既有词条 BUG-20261126-004；复制文本本体是剪贴板内容，不属界面文案，不进词典）
+  '复制反馈信息': 'Copy feedback info',
+  '已复制，请粘贴发给 agent-team-board 开发者': 'Copied. Paste it and send it to the agent-team-board developers.',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的

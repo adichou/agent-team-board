@@ -338,6 +338,9 @@
          确认中「确认反馈目标中…」/ 未识别警示（提交会被拒绝并给恢复指引） -->
     <div id="fbBanner" class="proj-banner" role="status"></div>
     <div class="side-panel-body">
+      <!-- SC-09「复制反馈信息」按钮由 app.js renderFeedbackBanner 动态渲染在内容区首行：
+           仅目标未识别态存在（确认中 / 目标可识别时 DOM 上没有该按钮——此时直接提交即可）；
+           表单整理成纯文本写入剪贴板由用户自行经微信 / 邮件等渠道发给开发者，不落单不发创建请求 -->
       <form id="fbForm">
         <label class="field">类型
           <select id="fbType">

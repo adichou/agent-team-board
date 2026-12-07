@@ -181,15 +181,38 @@ function f_renderFeedbackEntry(health) {
   if (!f_$('#feedbackPanelWrap').classList.contains('hidden')) f_renderFeedbackBanner();
 }
 
+// 私有：同步「复制反馈信息」按钮（SC-09）——按钮只在目标未识别态存在于面板内容区首行；
+// 其余两态从 DOM 移除（护栏口径：目标可识别时面板内没有该按钮，不存在而非仅隐藏）。
+// 创建时即绑点击并写入中文原文，外置翻译层接住动态节点（面板打开的 atb:overlay-open
+// 同步翻译覆盖首帧英文界面）。
+function f_syncFeedbackCopyButton(show) {
+  const existing = document.getElementById('fbCopy');
+  if (!show) {
+    existing?.remove();
+    return;
+  }
+  if (existing) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'fbCopy';
+  btn.className = 'btn fb-copy';
+  btn.textContent = '复制反馈信息';
+  btn.addEventListener('click', f_copyFeedbackInfo);
+  f_$('#feedbackPanelWrap .side-panel-body')?.prepend(btn);
+}
+
 // 反馈面板目标项目条三态（复用新建面板 .proj-banner 形态：正常蓝底信息条 / loading / error 警示）：
 // 确认中（健康未就绪）→「确认反馈目标中…」；目标可识别 →「提交目标：agent-team-board（<路径>）」；
-// 未识别 → 警示「未找到 agent-team-board 项目：提交会被拒绝，请先在「管理项目」导入或初始化」。
-// 提交按钮不因目标条状态禁用——提交一律发往服务端校验（SC-05 明确拒绝而非前端吞掉）。
+// 未识别 → 警示「未找到 agent-team-board 项目：提交会被拒绝，请先在「管理项目」导入或初始化」，
+// 且仅此态存在「复制反馈信息」按钮（SC-09：目标发不出去时复制表单自行发送；确认中 / 可识别
+// 无此按钮——可识别时直接提交即可）。提交按钮不因目标条状态禁用——提交一律发往服务端校验
+//（SC-05 明确拒绝而非前端吞掉）。
 function f_renderFeedbackBanner() {
   const banner = f_$('#fbBanner');
   if (!banner) return;
   banner.classList.remove('loading', 'error');
   if (state.projectsState === 'loading' || !f_feedbackHealth) {
+    f_syncFeedbackCopyButton(false);
     banner.classList.add('loading');
     banner.innerHTML =
       '<span class="proj-banner-ico proj-banner-spin" aria-hidden="true"></span>' +
@@ -200,6 +223,7 @@ function f_renderFeedbackBanner() {
   }
   const target = f_feedbackHealth.target;
   if (!target || !target.root) {
+    f_syncFeedbackCopyButton(true);
     banner.classList.add('error');
     banner.innerHTML =
       '<span class="proj-banner-ico" aria-hidden="true">⚠</span>' +
@@ -208,6 +232,7 @@ function f_renderFeedbackBanner() {
       '</div>';
     return;
   }
+  f_syncFeedbackCopyButton(false);
   banner.innerHTML =
     '<span class="proj-banner-ico" aria-hidden="true">▣</span>' +
     '<div class="proj-banner-main" title="' + f_esc(target.root) + '">' +
@@ -3669,6 +3694,36 @@ async function f_submitFeedback(e) {
   }
 }
 
+// 复制反馈信息（SC-09）：目标未识别时把当前表单整理成纯文本写入剪贴板，由用户自行经微信 /
+// 邮件等渠道发给 agent-team-board 开发者。标题为空前端拦截——必填提示可见、不发任何请求
+//（与提交同口径 SC-06）；文本经只读 GET /api/feedback/text 服务端整理（Bug 的两来源日志只有
+// 服务端读得到；GET 不产生创建请求），写入剪贴板复用 f_copyPlain（clipboard 优先、不可用时
+// 降级）。成功 toast「已复制，请粘贴发给 agent-team-board 开发者」，失败（含取文失败）toast
+// 「复制失败」；面板不关闭、已填内容保留可重试，全程不产生任何条目。
+let f_feedbackCopyBusy = false;
+async function f_copyFeedbackInfo() {
+  if (f_feedbackCopyBusy) return;
+  const title = String(f_$('#fbTitle').value || '').trim();
+  if (!title) {
+    f_$('#fbTitleHint').classList.remove('hidden');
+    return;
+  }
+  f_$('#fbTitleHint').classList.add('hidden');
+  f_feedbackCopyBusy = true;
+  try {
+    const type = f_$('#fbType').value === 'bug' ? 'bug' : 'requirement';
+    const description = String(f_$('#fbDesc').value || '').trim();
+    const query = `type=${encodeURIComponent(type)}&title=${encodeURIComponent(title)}&description=${encodeURIComponent(description)}`;
+    const r = await window.ATBActions.items.fetchFeedbackText({ state: { project: state.project } }, query);
+    const ok = await f_copyPlain(String(r.text || ''));
+    f_toast(ok ? '已复制，请粘贴发给 agent-team-board 开发者' : '复制失败', !ok);
+  } catch {
+    f_toast('复制失败', true);
+  } finally {
+    f_feedbackCopyBusy = false;
+  }
+}
+
 /* ---------- REQ-20260908-026：任务面板共用渲染（计数行 / 最近两条 / 耗时 / 重新执行） ---------- */
 
 // 当前项耗时：mm:ss（满 1 小时 h:mm:ss）；随 2s 轮询自然刷新
@@ -6339,6 +6394,7 @@ f_$('#btnFeedback').addEventListener('click', f_openFeedbackPanel);
 f_$('#fbClose').addEventListener('click', () => f_closeFeedbackPanel());
 f_$('#fbCancel').addEventListener('click', () => f_closeFeedbackPanel());
 f_$('#fbForm').addEventListener('submit', f_submitFeedback);
+// 「复制反馈信息」按钮为动态节点（仅目标未识别态存在），点击绑定在创建处（f_syncFeedbackCopyButton）
 f_$('#fbType').addEventListener('change', f_syncFeedbackFields);
 f_$('#modalCancel').addEventListener('click', f_closeModal);
 f_$('#newForm').addEventListener('submit', f_submitNew);

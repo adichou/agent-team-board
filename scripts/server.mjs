@@ -420,6 +420,39 @@ function f_collectFeedbackLogs(currentRoot) {
   return parts.join('\n');
 }
 
+// 私有：反馈复制文本里的 agent-team-board 版本号——取服务端所在安装的 package.json 的 version
+// （源码启动读本仓、npm 安装读安装包同一字段）；缺失或不可读以「未知」占位，不阻断复制。
+function f_feedbackVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8'));
+    return String(pkg.version || '未知');
+  } catch {
+    return '未知';
+  }
+}
+
+// 私有：整理复制反馈纯文本（SC-09）——依次为反馈头、类型（需求 / Bug）、标题、描述（可留空不落行）、
+// agent-team-board 版本号与采集时间；Bug 类型末尾附「日志」小节（复用 f_collectFeedbackLogs，与
+// SC-04 附件同口径：两来源末尾内容、缺失或为空标注「（无内容或不可读）」），需求类型不附。
+// 表单校验与 f_submitFeedback 同口径（type 枚举、标题必填）；全程只读，不创建条目、不写任何文件。
+function f_buildFeedbackText({ root, body }) {
+  const type = body.type === 'bug' ? 'bug' : body.type === 'req' || body.type === 'requirement' ? 'requirement' : null;
+  if (!type) throw new i_AtbError('type 必须是 requirement 或 bug');
+  const title = String(body.title || '').trim();
+  if (!title) throw new i_AtbError('标题不能为空');
+  const description = String(body.description || '').trim();
+  const parts = [
+    '【agent-team-board 反馈】',
+    `类型：${type === 'bug' ? 'Bug' : '需求'}`,
+    `标题：${title}`,
+  ];
+  if (description) parts.push(`描述：${description}`);
+  parts.push(`agent-team-board 版本：${f_feedbackVersion()}`);
+  parts.push(`采集时间：${new Date().toISOString()}`);
+  if (type === 'bug') parts.push(f_collectFeedbackLogs(root));
+  return parts.join('\n');
+}
+
 // 私有：反馈跨项目落单——在识别出的 agent-team-board 项目数据目录创建条目（状态 submitted，
 // 不提供创建并接受），Bug 类型同时把日志附件写入条目目录 logs/ 并在 README 现象节末尾带附件
 // 引用行（引用行随描述在创建时一次写入）。创建与日志写入一次完成：日志写失败即回滚删除本次
@@ -3793,6 +3826,20 @@ async function f_handleApi(req, res, u, pathname) {
         ? { status: r.gitCommit.status, shortHash: r.gitCommit.shortHash, subject: r.gitCommit.commit.subject }
         : { status: r.gitCommit.status, reason: r.gitCommit.reason },
     });
+  }
+
+  // REQ-20261126-002 SC-09 复制反馈信息的只读取文接口：接收与 /api/feedback 相同的表单（GET
+  // 查询参数），返回服务端整理好的纯文本——Bug 的两来源日志只有服务端读得到，文本在服务端拼
+  // 保证与日志附件同口径。只读：不创建条目、不写任何文件、不改日志；GET 口径让前端复制动作
+  // 不产生创建请求（POST）。?project= 绑定的仍是当前项目（Bug 日志「当前项目」口径按它解析）。
+  if (req.method === 'GET' && pathname === '/api/feedback/text') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const text = f_buildFeedbackText({ root, body: {
+      type: u.searchParams.get('type') || undefined,
+      title: u.searchParams.get('title') || '',
+      description: u.searchParams.get('description') || '',
+    } });
+    return f_sendJson(res, 200, { text });
   }
 
   // REQ-20260909-009：条目截图附件原始字节（README 内联展示用）。端点口径对齐讨论单附件
