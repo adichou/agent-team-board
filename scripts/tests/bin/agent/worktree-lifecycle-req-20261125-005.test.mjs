@@ -2305,3 +2305,132 @@ test('BUG-20261203-006 只遗留别的条目目录新增文件时不拦截合回
   assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
   assert.equal(await f_worktreeOf(agent, f_ID_A), null, '合回完成后不应再有工作区记录');
 });
+
+// 私有：BUG-20261203-004 补充用例的现场装配——与 f_prepareUnregisteredResidue 走同一条真实流程
+//（认领、登记用例、上报、首次删除被 Git 拒绝、随后 Git 注销工作区），区别只是允许指定进入基线
+// 提交的文件（files，相对项目根）和注销后残留下来的内容（residue：相对工作区路径 → 文本或二进制；
+// 传空对象表示只留一个空目录）。上报前在工作区写入的本单改动（src/fix.js）与原装配一致。
+// 不预置业务步骤的结果。
+async function f_prepareResidueWorld(t, { files = {}, residue = {} } = {}) {
+  const { agent, git } = f_world(t, { files });
+  const { worktree, rel } = await f_prepareCloseoutVerification(agent);
+  f_observeCloseoutTests(t, rel, []);
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  const command = mgr.command('git');
+  t.after(() => command.t_onRun(null));
+  command.t_onRun(call => {
+    if (!call.argv.includes('worktree') || !call.argv.includes('remove')) return undefined;
+    return { status: 128, stdout: '', stderr: 'Directory not empty' };
+  });
+  await agent.run(['report', f_ID_A, '--summary', '自测通过', '--by', 'w1']);
+  assert.match((await f_worktreeOf(agent, f_ID_A))?.reason ?? '', /Directory not empty/, '应已合回且首次删除失败');
+  command.t_onRun(null);
+  const removed = git.i_run(['worktree', 'remove', worktree.path]);
+  assert.equal(removed.status, 0, '环境装配：Git 应注销工作区');
+  fs.mkdirSync(worktree.path, { recursive: true });
+  for (const [relPath, content] of Object.entries(residue)) {
+    fs.mkdirSync(path.dirname(path.join(worktree.path, relPath)), { recursive: true });
+    fs.writeFileSync(path.join(worktree.path, relPath), content);
+  }
+  return { agent, git, worktree };
+}
+
+// 私有：残留清理成功后的共同预期——清理结束、目录与记录都不在了。
+async function f_assertResiduePruned(retried, agent, worktree) {
+  assert.equal(retried.worktreeState, 'merged', `残留应随重试清理：${retried.reason}`);
+  assert.equal(fs.existsSync(worktree.path), false, '残留目录应删除');
+  assert.equal(retried.removed, true, '回执应报告工作区目录已不存在');
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '清理完成后工作区记录应清除');
+}
+
+/**
+ * 目录删光了但目录本身还在（空目录）是最干净的残留：按 SPEC-01 重试应直接删掉空目录、
+ * 清除记录并结束清理，不因「没有文件可比对」而卡住。
+ * 单号：BUG-20261203-004（SPEC-01 边界：空残留目录）。
+ */
+test('注销工作区后空残留目录可直接清掉', async function testPrunesEmptyUnregisteredResidue(t) {
+  const { agent, git, worktree } = await f_prepareResidueWorld(t, { residue: {} });
+  assert.deepEqual(fs.readdirSync(worktree.path), [], '环境装配：残留应是空目录');
+  const before = f_commitsOf(git, f_ID_A);
+  const retried = await f_retryCleanup(agent, f_ID_A);
+  await f_assertResiduePruned(retried, agent, worktree);
+  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '清理不得新增提交');
+});
+
+/**
+ * 实际残留实例里的 .git 指针是 Git 写的绝对路径，指向主仓 .git/worktrees/<名字>/；登记目录
+ * 已随注销删除时，指针文件虽在也不是有效工作区，重试应按残留口径清理，而不是去核对
+ * 分支后报「工作区或工作分支已变化」。
+ * 单号：BUG-20261203-004（失效 .git 指针的真实形态：绝对路径指向本仓已不存在的登记目录）。
+ */
+test('注销工作区后指向本仓已删登记的绝对路径指针不应挡住清理', async function testPrunesAbsoluteStalePointerResidue(t) {
+  const { agent, git, worktree } = await f_prepareResidueWorld(t, { residue: { 'src/fix.js': f_FIX_JS } });
+  const registration = path.join(f_ROOT, '.git', 'worktrees', f_ID_A);
+  fs.writeFileSync(path.join(worktree.path, '.git'), `gitdir: ${registration}\n`);
+  assert.equal(fs.existsSync(registration), false, '环境装配：登记目录应已不存在');
+  const before = f_commitsOf(git, f_ID_A);
+  const retried = await f_retryCleanup(agent, f_ID_A);
+  await f_assertResiduePruned(retried, agent, worktree);
+  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '清理不得新增提交');
+});
+
+/**
+ * 残留里不止本单改动，还有大量合回前就在 dev 上的已入库文件（不在清理记录的回带清单里）。
+ * 这些文件内容与合回提交一致时属「与提交一致的文件」，重试应按 SPEC-01 清掉并结束清理——
+ * 这是「用合回提交树内容比对」这条基线的对照用例。
+ * 单号：BUG-20261203-004（SPEC-01：与提交一致但不在回带清单里的文件）。
+ */
+test('注销工作区后未改动的已入库基线文件可随重试清除', async function testPrunesUnchangedBaselineResidue(t) {
+  const designRel = `${f_itemRel(f_ID_A)}/design.md`;
+  const { agent, git, worktree } = await f_prepareResidueWorld(t, { residue: { 'src/fix.js': f_FIX_JS, [designRel]: `# 设计 — ${f_ID_A}\n\n示例设计说明。\n` } });
+  const before = f_commitsOf(git, f_ID_A);
+  const retried = await f_retryCleanup(agent, f_ID_A);
+  await f_assertResiduePruned(retried, agent, worktree);
+  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '清理不得新增提交');
+});
+
+/**
+ * 仓库里的已入库文件不都是文本（图片、字体等二进制文件）。残留里的二进制文件与合回提交逐字节
+ * 一致时，同属 SPEC-01「与提交一致的文件」，重试应清掉；若被误报成「未入库的独有文件」，
+ * 含二进制资源的条目会退回「只能人工删目录」的老问题。
+ * 单号：BUG-20261203-004（SPEC-01：二进制已入库文件）。
+ */
+test('注销工作区后与提交一致的二进制文件不应被误判为独有文件', async function testPrunesCommittedBinaryResidue(t) {
+  const binRel = 'assets/logo.bin';
+  const binary = Buffer.from([0x00, 0xff, 0xfe, 0x80, 0x81, 0x41, 0x42, 0x00, 0x0a, 0xd8]);
+  const { agent, git, worktree } = await f_prepareResidueWorld(t, {
+    files: { [binRel]: binary },
+    residue: { 'src/fix.js': f_FIX_JS, [binRel]: binary },
+  });
+  assert.equal(git.i_run(['show', `dev:${binRel}`]).status, 0, '环境装配：二进制文件应已入库');
+  assert.deepEqual(fs.readFileSync(path.join(worktree.path, binRel)), binary, '环境装配：残留里的二进制内容应与提交一致');
+  const before = f_commitsOf(git, f_ID_A);
+  const retried = await f_retryCleanup(agent, f_ID_A);
+  await f_assertResiduePruned(retried, agent, worktree);
+  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '清理不得新增提交');
+});
+
+/**
+ * 删除残留目录本身失败（如目录权限、磁盘写满）：按「失败可重试、数据不部分丢失」的口径，
+ * 重试应停在清理待处理并说明原因，残留目录、独有文件和工作区记录都原样保留；故障排除后
+ * 同一条目再次重试应完成清理。
+ * 单号：BUG-20261203-004（SPEC-02 异常分支：残留删除失败与重试）。
+ */
+test('注销工作区后删除残留失败时保留现场且故障排除后可重试', async function testRetriesAfterResidueDeleteFailure(t) {
+  const { agent, git, worktree } = await f_prepareResidueWorld(t, { residue: { 'src/fix.js': f_FIX_JS } });
+  const fault = fs.t_inject({ op: 'rmSync', path: worktree.path, code: 'EACCES' });
+  t.after(() => fault());
+  const before = f_commitsOf(git, f_ID_A);
+  const first = await f_retryCleanup(agent, f_ID_A);
+  assert.equal(first.worktreeState, 'cleanup-pending', '删除失败时应保持待清理');
+  assert.match(first.reason ?? '', /EACCES|删除|清理待处理/, '应说明清理没有完成的原因');
+  assert.equal(first.removed, false, '回执不应谎报目录已删除');
+  assert.equal(fs.readFileSync(path.join(worktree.path, 'src/fix.js'), 'utf8'), f_FIX_JS, '残留内容应原样保留');
+  assert.equal(typeof (await f_worktreeOf(agent, f_ID_A))?.path, 'string', '工作区记录应保留以便重试');
+  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '失败的重试不得新增提交');
+  // 输入：故障排除（撤掉注入）后重试。
+  fault();
+  const second = await f_retryCleanup(agent, f_ID_A);
+  await f_assertResiduePruned(second, agent, worktree);
+  assert.deepEqual(f_commitsOf(git, f_ID_A), before, '重试成功后也不得新增提交');
+});
