@@ -18,6 +18,16 @@
 - **文案与语言**：全部新增文案按「中文原文为键」同步 EN 静态词条（`scripts/web/i18n.js`），并跑 i18n 相关测试（BUG-20260912-001 基线）。
 - **影响面**：`scripts/server.mjs`（新接口 + 项目识别 + 日志采集）、`scripts/web/`（入口、面板、action、i18n）、`scripts/atb.mjs`（serve 守护传递日志路径）；不改 `/api/new` 与新建面板。
 
+### 补充锚点：SC-09 / SC-10 复制反馈信息（2026-12-07 用户补充，尚未实现）
+
+- **按钮与显隐（前端）**：`#fbBanner` 下方新增「复制反馈信息」按钮（建议 id `#fbCopy`，默认隐藏）；由 `f_renderFeedbackBanner` 在目标条进入「未识别」态时显示，其余两态隐藏。
+- **复制文本的来源（服务端）**：新增只读接口（建议 `POST /api/feedback/text`，沿用 `?project=` 绑定），接收与提交反馈相同的表单，返回整理好的纯文本，**不创建条目、不写任何文件**。文本放在服务端拼，是因为 Bug 的日志（看板服务日志、当前项目 perf 日志）只有服务端读得到；日志截取复用 `f_readTailLines` 与 `f_collectFeedbackLogs`，保证与 SC-04 附件同口径。
+- **写入剪贴板（前端）**：复用 `scripts/web/app.js` 既有的 `f_copyPlain`（`navigator.clipboard` 优先，不可用时降级）。成功 toast「已复制，请粘贴发给 agent-team-board 开发者」，失败 toast「复制失败」；面板不关闭。
+- **前置校验**：标题为空时前端拦截并复用 `#fbTitleHint` 必填提示，不发请求。
+- **版本号**：取服务端所在安装的 `package.json` 的 `version`。
+- **文案与语言**：新增词条按「中文原文为键」登记 `scripts/web/i18n.js`（按钮、成功与失败提示、复制文本内的固定字样）。
+- **影响面**：`scripts/server.mjs`（一个只读接口）、`scripts/web/`（按钮、action、i18n）；不改 `/api/feedback` 的落单行为，不改 SC-01 至 SC-07 的既有实现。
+
 **开源选型（REQ-20260909-015）**：自研。理由：全部能力（注册表定位、`i_createItem` 落单、文件截取、既有前端面板组件复用）均在本仓既有实现内有直接对应物，无引入外部库的必要，也未复制任何库源码；不创建 licenses.md。
 
 ## 实施记录（开发轮，2026-12-07）
