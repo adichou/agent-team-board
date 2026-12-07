@@ -127,3 +127,21 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 - `scripts/web/style.css`：新增 `.cron-stages` / `.cron-stage` 系列，沿用 `.cron-summary-card` 语境与主题变量（`--inprogress` / `--ok-text` / `--warn` / `--muted`），未复用既有用例依赖的 `.cron-lint-note` / `.cron-counts` 等类名。
 - 既有用例修订：`cron-run-failure-req-20261030-001.test.mjs` 的 SC-CR-12 按用例影响表改为按徽标定位（`.cron-summary-head .cron-badge` 第一个），修订后保持绿灯。
 - 核验结果（2026-12-05，本工作区实测）：三个新测试文件 12 条全部通过；SC-CR-12 按 name-pattern 回归通过；`npx eslint --max-warnings 0` 三个文件 0 错误 0 警告。命令与退出码详见 test-report.md。
+
+## 修订（2026-12-07，交回分析：BUG-20261207-003）
+
+上线当天用户看到结束态第四行「汇总结果 失败」，把它读成「汇总这一步出错了」——实际含义是整轮最终结论为失败，汇总一步本身没有出错（BUG-20261207-003，真实运行 cr-mxch5gpp-of65）。修订决定：
+
+- 第四行行名由「汇总结果」改为「本轮结论」，英文由 Summary 改为 Final result。状态文字与状态取值全部不变（进行中 / 通过 / 失败 / 未执行 / 等待中）。它在数据口径里明确为「不是执行阶段」：显示整轮的最终结论、与摘要卡头部的结果徽标同一口径，所以静态检查失败、输出无法判断这些没有走到收尾的情形，它也如实显示整轮结论。
+- 视觉上与三个阶段行分开：`[data-stage="summary"]` 行加 `border-top: 1px solid var(--border)`，结论行状态文字配色沿用通过 `--ok-text` / 失败 `--warn`，不引入新组件。其余三行的行名、图标、配色都不动。
+- 账本与执行链路不变：字段仍叫 `stages.summary`，状态机、落账时机、状态取值都不动。已合入 dev 的实现里只有渲染层要改——`scripts/web/app.js` 的 `f_CRON_STAGES` 里 summary 的行名、`scripts/web/i18n.js` 的词条、`scripts/web/style.css` 的分隔线。改 i18n 词条时注意：删除「汇总结果」→ Summary、新增「本轮结论」→ Final result；词典里另有「摘要」→ Summary 是别的键，互不影响。
+- 用例影响：新增 SC-24（结束态第四行显示「本轮结论 · 失败」且有分隔线，红灯）、SC-25（英文显示 Final result、切回中文恢复，红灯）；修订 5 条断言第四行行名的既有用例——SC-03 / SC-11 / SC-12（界面断言 `汇总结果` → `本轮结论`）、SC-06 / SC-21（`Summary` → `Final result`）。其余用例不受影响：它们的第四行断言只落在状态文字（通过 / 失败 / 未执行）与账本字段（字段名、状态取值未变）上。逐条修订依据见 test-cases.md「用例影响」。
+
+## 收口记录（2026-12-07，续跑收口轮）
+
+修订轮实现随停放现场保留在本工作区分支上（`chore: 停放工作区现场 REQ-20261204-001`）：`scripts/web/app.js` 第四行行名「本轮结论」、`scripts/web/i18n.js` 词条（含「本轮结论」→ Final result）、`scripts/web/style.css` 的 `[data-stage="summary"]` 分隔线；另有分析修订二轮对 SC-02 的装配修订（重开全局面板后等一轮刷新再断言，断言不变）为工作区未提交改动。本续跑轮不复做实现，只复跑核实红绿并收口：
+
+- 全部 25 条登记用例逐文件复跑全绿：run 文件 6 条（SC-01～04、11、12）、view 文件 4 条（SC-05～07、10）、marker 文件 2 条（SC-08、09）、qa 文件 13 条（SC-13～25）——上一轮红灯的 7 条（SC-01、03、06、12、21、24、25）随工作区保留的实现改动全部转绿，SC-02 装配修订后复跑绿。
+- 修订过的既有用例 SC-CR-12（按徽标定位）按 name-pattern 回归绿。
+- ESLint 四个用例文件 `--max-warnings 0`：0 错误 0 警告。
+- 本轮没有改业务源码、规格与已确认用例的断言；无新增用例，不涉及 licenses.md（沿用 2026-12-05 选型结论：不引入新库）。

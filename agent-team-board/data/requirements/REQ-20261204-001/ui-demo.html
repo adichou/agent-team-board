@@ -91,6 +91,8 @@
   .cron-stage-time { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; }
   .cron-stage.is-running .cron-stage-time { color: var(--inprogress); }
   .cron-stage-detail { color: var(--inprogress); font-size: 12px; font-weight: 600; }
+  /* 第四行「本轮结论」不是执行阶段：上方分隔线与三个阶段行区分（BUG-20261207-003） */
+  .cron-stage[data-stage="summary"] { border-top: 1px solid var(--border); margin-top: 3px; padding-top: 6px; }
 </style>
 </head>
 <body>
@@ -161,7 +163,7 @@
     ],
     running: ['运行中', 'Running'], ok: ['通过', 'Passed'], failed: ['失败', 'Failed'], aborted: ['已人工终止', 'Manually aborted'],
     manual: ['手动触发', 'Manual run'],
-    lint: ['静态检查（lint）', 'Lint'], test: ['全量测试', 'Full test run'], rerun: ['失败重跑', 'Failure rerun'], summary: ['汇总结果', 'Summary'],
+    lint: ['静态检查（lint）', 'Lint'], test: ['全量测试', 'Full test run'], rerun: ['失败重跑', 'Failure rerun'], summary: ['本轮结论', 'Final result'],
     pending: ['等待中', 'Pending'], inprogress: ['进行中', 'In progress'], passed: ['通过', 'Passed'],
     hadFailures: ['有失败', 'Had failures'], notNeeded: ['无需重跑', 'Not needed'],
     passedAfterRerun: ['重跑后通过', 'Passed after rerun'], failuresRemain: ['仍有失败', 'Failures remain'],
