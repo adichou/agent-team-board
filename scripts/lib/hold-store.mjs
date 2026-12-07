@@ -11,6 +11,8 @@ import {
 } from './core.mjs';
 // REQ-20261125-005：声明待人工决策停放工作区（worktree 只依赖 core-base，无循环）
 import { i_parkWorktree } from './worktree.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
+import path from 'node:path';
 import {
   i_readHolds, i_holdOf, i_activeHoldOf, i_unansweredCount, i_unansweredIds,
   i_saveHoldRecord, i_archiveHoldRecord, i_renderDecisionsDoc,
@@ -33,15 +35,26 @@ export function i_declareHold(dataDir, itemId, { questions = [], reason = '', ru
     throw new i_AtbError(`${itemId} 当前状态 ${st.status} 不能声明待人工决策（仅实施中受阻的 in-progress 条目）`);
   }
   const active = i_activeHoldOf(dataDir, itemId);
+  // REQ-20261207-003 SPEC-07：上一轮声明还有未答复问题时再次 declare，不再拒绝——旧题自动并入
+  // 本轮清单（排在新问题之后顺延重号，题目文字与已存草稿补充说明原样带过来），面板 / 复制提示词 /
+  // 加载答案看到的都是合并后的清单，Agent 整份覆盖问题文件时写的就是全部未答复问题，不会漏题。
+  // 上一轮已全部答复时不并入任何旧题，行为与现在相同（请先复工或作废）。
+  let carried = [];
   if (active) {
-    throw new i_AtbError(
-      `${itemId} 已有待人工决策声明（${i_unansweredCount(active)} 项未答，${active.declaredBy || 'worker'} 声明）：` +
-      '请先补齐决策并复工，或作废后再声明新一轮'
-    );
+    carried = (active.questions || []).filter((q) => !f_cleanText(q.answer));
+    if (!carried.length) {
+      throw new i_AtbError(
+        `${itemId} 已有待人工决策声明（上一轮问题已全部答复，${active.declaredBy || 'worker'} 声明）：` +
+        '请先补齐决策并复工，或作废后再声明新一轮'
+      );
+    }
   }
   const qs = (Array.isArray(questions) ? questions : [questions]).map(f_cleanText).filter(Boolean);
   if (!qs.length) throw new i_AtbError('声明必须携带至少一个决策问题（--question，可重复传入）');
-  if (qs.length > i_HOLD_MAX_QUESTIONS) throw new i_AtbError(`决策问题最多 ${i_HOLD_MAX_QUESTIONS} 项（收到 ${qs.length} 项）`);
+  // REQ-20261207-003 SPEC-07：旧题并入计入问题数上限（合并后的清单整体受 i_HOLD_MAX_QUESTIONS 约束）
+  if (qs.length + carried.length > i_HOLD_MAX_QUESTIONS) {
+    throw new i_AtbError(`决策问题最多 ${i_HOLD_MAX_QUESTIONS} 项（本次 ${qs.length} 项 + 上轮未答并入 ${carried.length} 项）`);
+  }
   for (const q of qs) {
     if (!f_clipped(q)) throw new i_AtbError('决策问题不能为空');
     if (f_clipped(q) > i_HOLD_TEXT_MAX_CHARS) throw new i_AtbError(`决策问题过长（≤${i_HOLD_TEXT_MAX_CHARS} 字）：${q.slice(0, 20)}…`);
@@ -65,10 +78,19 @@ export function i_declareHold(dataDir, itemId, { questions = [], reason = '', ru
     declaredBy: who,
     runId: runId || null,
     reason: reason || null,
-    questions: qs.map((text, i) => ({
-      id: `q${i + 1}`, text, answer: null, answeredAt: null, answeredBy: null, note: null,
-    })),
-    events: [f_event('declared', who, reason || undefined)],
+    questions: [
+      ...qs.map((text, i) => ({
+        id: `q${i + 1}`, text, answer: null, answeredAt: null, answeredBy: null, note: null,
+      })),
+      // REQ-20261207-003 SPEC-07：上轮未答旧题排在新问题之后顺延重号，题目文字与草稿补充说明原样带过来
+      ...carried.map((q, i) => ({
+        id: `q${qs.length + i + 1}`, text: q.text, answer: null, answeredAt: null, answeredBy: null, note: q.note || null,
+      })),
+    ],
+    events: [
+      f_event('declared', who, reason || undefined),
+      ...(carried.length ? [f_event('carried-over', who, `并入上轮未答 ${carried.length} 项（${carried.map((q) => `q${qs.length + carried.indexOf(q) + 1} ${q.text.slice(0, 20)}`).join('、')}）`)] : []),
+    ],
   };
   i_saveHoldRecord(dataDir, itemId, rec);
   i_renderDecisionsDoc(dataDir, itemId, st.title);
@@ -169,10 +191,16 @@ export function i_cancelHold(dataDir, itemId, { note = '', by } = {}) {
 function f_viewRecord(dataDir, rec) {
   let title = '';
   let status = '';
+  let answerFile = null;
   try {
-    const st = i_readStatus(i_resolveItemDir(dataDir, rec.itemId).dir);
+    const resolved = i_resolveItemDir(dataDir, rec.itemId);
+    const st = i_readStatus(resolved.dir);
     title = st.title || '';
     status = st.status;
+    // REQ-20261207-003：条目问题文件绝对路径（SPEC-02）——决策面板复制提示词写路径、加载答案读同
+    // 一文件；独立于分析确认面板的 confirm-answers.md（两面板问题 ID 都从 q1 起编，分开防串题）。
+    // 条目目录不存在（已删除 / 非法编号）时为 null——复制提示词退回原格式，不写路径。
+    answerFile = path.join(resolved.dir, 'hold-answers.md');
   } catch {
     title = ''; // 条目已删除：标题与状态按账面（空值）呈现
     status = '';
@@ -181,6 +209,7 @@ function f_viewRecord(dataDir, rec) {
     itemId: rec.itemId,
     title,
     status,
+    answerFile,
     state: rec.state,
     stateLabel: i_HOLD_STATE_LABEL[rec.state] || rec.state,
     round: rec.round || 1,
@@ -229,4 +258,47 @@ export function i_waitingText(declaredAt, now = new Date()) {
   if (d >= 1) return `${d} 天 ${h % 24} 小时`;
   if (h >= 1) return `${h} 小时 ${m % 60} 分`;
   return `${m} 分`;
+}
+
+// REQ-20261207-003 加载答案：读取条目问题文件 hold-answers.md 并按问题 ID 解析（SPEC-03 / SPEC-02）。
+// 书写格式（复制提示词中已约定）：每题一节「## 问题ID」，其下「答复：」一行，必要时「补充说明：」一行。
+// 只读文件、不写决策记录；文件缺失或解析不出任何问题答复时抛错（前端如实反馈，表单不动）。
+// 与分析确认面板的 confirm-answers.md 分开、互不读取（两面板问题 ID 都从 q1 起编，共用会串题）。
+export function i_readHoldAnswersFile(dataDir, itemId) {
+  let file;
+  try {
+    file = path.join(i_resolveItemDir(dataDir, itemId).dir, 'hold-answers.md');
+  } catch {
+    throw new i_AtbError(`${itemId} 条目目录不存在，无法读取问题文件`);
+  }
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    throw new i_AtbError('问题文件不存在：请先让 Agent 按复制提示词把答复写入问题文件 hold-answers.md 后重试');
+  }
+  const parsed = {};
+  let current = null;
+  for (const line of String(text).split(/\r?\n/)) {
+    const heading = line.match(/^##\s+(.+?)\s*$/);
+    if (heading) {
+      current = heading[1];
+      if (!parsed[current]) parsed[current] = { answer: null, note: null };
+      continue;
+    }
+    if (!current) continue;
+    const answer = line.match(/^答复：\s*(.*)$/);
+    if (answer) {
+      parsed[current].answer = answer[1].trim();
+      continue;
+    }
+    const note = line.match(/^补充说明：\s*(.*)$/);
+    if (note) parsed[current].note = note[1].trim();
+  }
+  const answers = Object.fromEntries(
+    Object.entries(parsed).filter(([, v]) => (v.answer != null && v.answer !== '') || (v.note != null && v.note !== '')));
+  if (!Object.keys(answers).length) {
+    throw new i_AtbError('问题文件格式不合法：未解析出任何问题答复（每题一节：## 问题ID，其下「答复：」一行，必要时「补充说明：」一行）');
+  }
+  return { ok: true, itemId, file, answers };
 }

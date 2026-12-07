@@ -17,6 +17,10 @@ const f_fetchHold = (components, id) => f_call(components, `/api/hold/${encodeUR
 const f_answerHold = (components, id, payload) => f_post(components, `/api/hold/${encodeURIComponent(id)}/answer`, payload);
 const f_resumeHold = (components, id) => f_post(components, `/api/hold/${encodeURIComponent(id)}/resume`);
 const f_cancelHold = (components, id, payload) => f_post(components, `/api/hold/${encodeURIComponent(id)}/cancel`, payload);
+// REQ-20261207-003 加载答案读取通道（POST，与 /api/hold 命名空间同口径）：读条目问题文件
+// hold-answers.md 并按问题 ID 解析——只读文件，不写决策记录。project 为面板打开时冻结的项目根。
+const f_fetchHoldAnswersFile = (components, id, project) =>
+  i_fetchApi(`/api/hold/${encodeURIComponent(id)}/answers-file`, { method: 'POST', body: {} }, project ?? components.state.project);
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/holds-flow.mjs） ----------
 
@@ -139,7 +143,47 @@ function f_createHoldInteractionActions(components) {
       confirmText: '仍要确认完成', danger: true });
     return ok ? { proceed: true, force: true } : { proceed: false };
   }
-  return { loadHoldQuestions, saveHoldAnswers: f_saveHoldAnswers, resumeHoldItem: f_resumeHoldItem, confirmDoneGuard };
+  // REQ-20261207-003 加载答案：读问题文件 hold-answers.md，按问题 ID 把答复与补充说明各回各框
+  // （「答复：」→ 人工答复框，「补充说明：」→ 补充说明框；文件里没有该题或该项时对应输入框不动）。
+  // 只改界面显示、不写决策记录（仍需人工点保存决策才落盘）；失败如实提示、表单不动、按钮恢复可点
+  // 可重试。面板代 token（holdSide.seq）：busy 期间面板关闭 / 重开 / 换条目后，旧请求的迟到回包
+  // 不写新面板（SC-09）。
+  async function loadHoldAnswers(d) {
+    // 与保存（holdSide.busy，会拦关闭）分开：加载只禁用自身与保存按钮，不占保存忙标志——
+    // 加载在途时面板仍可关闭（SC-09 竞态口径）；在途去重靠按钮 disabled + 面板代 token（seq）。
+    const btn = document.querySelector('#holdLoadAnswersBtn');
+    if (holdSide.busy || btn?.disabled) return;
+    const token = holdSide.seq;
+    const mine = () => holdSide.open && holdSide.seq === token && holdSide.id === d.itemId;
+    const saveBtn = document.querySelector('#holdPanelSave');
+    if (btn) btn.disabled = true;
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const r = await window.ATBActions.holds.fetchHoldAnswersFile({ state }, d.itemId, holdSide.project);
+      if (!mine()) return;
+      const answers = r.answers || {};
+      let filled = 0;
+      for (const field of document.querySelectorAll('#holdQuestions [data-hq]')) {
+        const a = answers[field.dataset.hq];
+        if (!a) continue;
+        let touched = false;
+        if (a.answer != null && a.answer !== '') { field.value = a.answer; touched = true; }
+        const noteEl = document.querySelector(`#holdQuestions [data-hq-note="${CSS.escape(field.dataset.hq)}"]`);
+        if (noteEl && a.note != null && a.note !== '') { noteEl.value = a.note; touched = true; }
+        if (touched) filled += 1;
+      }
+      if (filled) toast(`已从问题文件加载 ${filled} 项答复，保存决策后生效`);
+      else if (mine()) holdPanelMsg('问题文件里没有与当前问题对应的答复', true);
+    } catch (e) {
+      if (mine()) toast(e?.message || String(e), true);
+    } finally {
+      if (mine()) {
+        if (btn) btn.disabled = false;
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    }
+  }
+  return { loadHoldQuestions, loadHoldAnswers, saveHoldAnswers: f_saveHoldAnswers, resumeHoldItem: f_resumeHoldItem, confirmDoneGuard };
 }
 
 // 决策草稿只保存非空答复，答复与补充说明采用同一去空白口径。
@@ -148,4 +192,4 @@ function f_normalizeHoldAnswers(inputs) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_holdsActions = { fetchHolds: f_fetchHolds, fetchHold: f_fetchHold, answerHold: f_answerHold, resumeHold: f_resumeHold, cancelHold: f_cancelHold, refreshHoldList: f_refreshHoldList, loadHoldTimeline: f_loadHoldTimeline, loadHoldDetail: f_loadHoldDetail, saveHoldAnswers: f_saveHoldAnswers, resumeHoldItem: f_resumeHoldItem, holdUnanswered: f_holdUnanswered, createHoldInteractionActions: f_createHoldInteractionActions, normalizeHoldAnswers: f_normalizeHoldAnswers };
+export const i_holdsActions = { fetchHolds: f_fetchHolds, fetchHold: f_fetchHold, answerHold: f_answerHold, resumeHold: f_resumeHold, cancelHold: f_cancelHold, fetchHoldAnswersFile: f_fetchHoldAnswersFile, refreshHoldList: f_refreshHoldList, loadHoldTimeline: f_loadHoldTimeline, loadHoldDetail: f_loadHoldDetail, saveHoldAnswers: f_saveHoldAnswers, resumeHoldItem: f_resumeHoldItem, holdUnanswered: f_holdUnanswered, createHoldInteractionActions: f_createHoldInteractionActions, normalizeHoldAnswers: f_normalizeHoldAnswers };

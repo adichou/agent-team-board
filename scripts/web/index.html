@@ -515,6 +515,8 @@
       <p id="holdPanelMsg" class="edit-msg" role="status" aria-live="polite"></p>
       <div class="sp-foot-row">
         <button type="button" class="btn hidden" id="holdCopyQuestionsBtn" title="复制标题、背景、问题和当前答复，贴到 Agent 中分析">复制问题与背景</button>
+        <!-- REQ-20261207-003：读条目问题文件 hold-answers.md 回填各题答复与补充说明（只改显示不落盘，保存决策后才生效） -->
+        <button type="button" class="btn hidden" id="holdLoadAnswersBtn" title="读取条目问题文件 hold-answers.md，把各题答复与补充说明回填到输入框（只改显示不落盘，保存决策后才生效）">加载答案</button>
         <button type="button" class="btn" id="holdPanelCancel">关闭</button>
         <button type="submit" class="btn primary" id="holdPanelSave" form="holdForm">保存决策</button>
       </div>

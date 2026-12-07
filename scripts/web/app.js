@@ -2307,6 +2307,7 @@ function f_setHoldPanelView(mode, error) {
   // REQ-20260919-002：常驻进度条与保存按钮随表单态显隐（底部区本身常驻不滚动）
   f_$('#holdProgress').classList.toggle('hidden', mode !== 'form');
   f_$('#holdCopyQuestionsBtn').classList.toggle('hidden', mode !== 'form');
+  f_$('#holdLoadAnswersBtn').classList.toggle('hidden', mode !== 'form'); // REQ-20261207-003：加载答案随表单态显隐
   f_$('#holdPanelSave').classList.toggle('hidden', mode !== 'form');
 }
 
@@ -7172,14 +7173,28 @@ function f_renderHoldQuestions(d) {
         <input type="text" data-hq-note="${f_esc(q.id)}" placeholder="补充说明（可选）" value="${f_esc(q.note || '')}">
       </fieldset>`).join('');
     f_$('#holdQuestions').innerHTML = rows;
+    // REQ-20261207-003（SC-09）：渲染即复位加载 / 保存按钮禁用态——关闭面板只复位 holdSide.busy，
+    // 上一轮加载请求点掉的按钮 disabled 留在静态节点上，重开面板不得继承旧忙态
+    f_$('#holdLoadAnswersBtn').disabled = false;
+    f_$('#holdPanelSave').disabled = false;
     f_$('#holdCopyQuestionsBtn').onclick = () => {
       const fields = [...f_$('#holdQuestions').querySelectorAll('.hold-q')];
       const questions = d.questions.map((question, index) => {
         const field = fields[index];
         return f_questionCopySection(question, field.querySelector('[data-hq]').value, field.querySelector('[data-hq-note]').value);
       });
-      return f_copyPanelQuestions(f_$('#holdPanelTitle').textContent, d.reason, questions);
+      // REQ-20261207-003：决策面板复制在原固定格式末尾追加「直接写入问题文件」指令（问题文件绝对
+      // 路径与书写格式，SPEC-01 / SPEC-02）——Agent 把答复写进 hold-answers.md、人工在面板点
+      // 「加载答案」读取；原格式内容与取值口径不变。
+      const tail = d.answerFile ? [
+        '请把每个问题的答复直接写入问题文件（Agent 直接写入，无需人工抄回面板；整份覆盖，只写当前这批问题）：',
+        `问题文件（绝对路径）：${d.answerFile}`,
+        '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行，必要时加「补充说明：」一行。',
+      ].join('\n') : null;
+      return f_copyPanelQuestions(f_$('#holdPanelTitle').textContent, d.reason, questions, tail);
     };
+    // REQ-20261207-003 加载答案：读 hold-answers.md 回填各题输入框（动作实现在 holds 交互 action，View 只触发）
+    f_$('#holdLoadAnswersBtn').onclick = () => f_applicationActions().holds.loadHoldAnswers(d);
 
     f_$('#holdFormMeta').textContent = `声明：${f_fmtTime(d.declaredAt)}（${d.declaredBy || '?'}）${d.reason ? ` · ${d.reason}` : ''} · 未答 ${d.unanswered}/${d.total}`;
     f_renderHoldProgress(d.unanswered, d.total);

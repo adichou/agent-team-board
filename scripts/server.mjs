@@ -54,7 +54,7 @@ import { i_licenseCatalogView } from './lib/license-catalog.mjs';
 // /api/commit/item-status 已换源至 gitFlow.itemCommitStatusIndex（REQ-20260911-009 索引）。
 import { i_readRefineStates, i_refineStateOf } from './lib/refine-states.mjs';
 import { i_activeHoldOf, i_readHolds, i_unansweredCount } from './lib/hold-states.mjs';
-import { i_answerHold, i_cancelHold, i_holdDetail, i_listHolds, i_resumeHold } from './lib/hold-store.mjs';
+import { i_answerHold, i_cancelHold, i_holdDetail, i_listHolds, i_readHoldAnswersFile, i_resumeHold } from './lib/hold-store.mjs';
 import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_readConfirmAnswersFile, i_releaseCommitConfirm, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
 import { i_confirmTaskOf, i_readConfirms, i_saveConfirmTask } from './lib/confirm-states.mjs';
 import { i_recoverAbandonedConfirmTask, i_recoverConfirmTasks } from './lib/confirm-recovery.mjs';
@@ -3593,6 +3593,16 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(holdMatch[1]);
     return f_sendJson(res, 200, i_holdDetail(dataDir, id));
+  }
+
+  // REQ-20261207-003 加载答案（人工专属，与 /api/hold 同口径）：读条目问题文件 hold-answers.md
+  // 按问题 ID 解析答复与补充说明，前端回填面板输入框；只读不写决策记录。与分析确认面板的
+  // confirm-answers.md 分开（两面板问题 ID 都从 q1 起编，共用会串题）。
+  const holdAnswersFileMatch = pathname.match(/^\/api\/hold\/([^/]+)\/answers-file$/);
+  if (holdAnswersFileMatch && req.method === 'POST') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(holdAnswersFileMatch[1]);
+    return f_sendJson(res, 200, i_readHoldAnswersFile(dataDir, id));
   }
 
   // ---------- REQ-20260914-001 挂起确认（自动提交不完整 / AI 分析问题）----------
