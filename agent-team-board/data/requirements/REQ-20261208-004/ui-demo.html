@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>代码检视报告</title>
+<style>
+body{font:15px system-ui;background:#f4f5f7;color:#17212e;margin:36px auto;padding:0 16px;max-width:920px}main,dialog{background:white;border:1px solid #d7dde5;border-radius:10px;padding:24px}h1{margin-top:0}p{display:flex;align-items:center;justify-content:space-between;padding:10px;border-bottom:1px solid #edf0f3}button,select{font:inherit;padding:5px 10px}dialog{width:min(720px,85vw)}dialog::backdrop{background:#17212e74}.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}pre{white-space:pre-wrap;background:#eef7f1;padding:14px}
+</style></head>
+<body><main><h1>关键代码变更</h1>
+<label>报告状态 <select id="state"><option value="ready">已生成</option><option value="empty">无测试提交</option><option value="loading">生成中</option><option value="error">生成失败</option></select></label>
+<span id="status" role="status"></span><button id="retry" hidden>重试</button>
+<p>配置变更 · 本轮无</p>
+<p><span id="summary"></span><button id="open">详情</button></p>
+<p>公开接口变更 · 新增 0 · 修改 0 · 删除 0</p>
+<p>需求说明文档变更 · 新增 2 · 修改 4 · 删除 0</p>
+</main><dialog id="detail"><form method="dialog"><button>关闭</button></form><h2>测试用例变更</h2>
+<div class="split"><div id="commits">
+<h3>262f581 test: 补充审核用例</h3><button data-diff="+ test('新增用例', check);">scripts/tests/review.test.mjs（新增文件） +1 −0</button>
+<h3>6c9c4d8 test: 更新审核断言</h3><button data-diff="− assert.equal(count, 1);&#10;+ assert.equal(count, 2);">scripts/tests/review.test.mjs（修改） +1 −1</button>
+</div><pre id="diff"></pre></div><div id="empty" hidden>无变更</div></dialog>
+<script>
+const get = id => document.getElementById(id);
+const state = get('state');
+const samples = Array.from(document.querySelectorAll('[data-diff]'));
+function render() {
+  const mode = state.value;
+  const shown = mode !== 'loading' && mode !== 'error';
+  get('open').disabled = !shown;
+  get('retry').hidden = mode !== 'error';
+  get('status').textContent = { loading: '正在生成报告…', error: '生成失败，可重试。' }[mode] || '';
+  get('summary').textContent = '测试用例变更 · ' + (mode === 'empty' ? '文件新增 0 · 修改 0 · 删除 0' : '文件新增 1 · 修改 1 · 删除 0') + ' · 已登记用例共 4 条';
+}
+state.addEventListener('change', render);
+get('retry').addEventListener('click', () => { state.value = 'ready'; render(); });
+get('open').addEventListener('click', () => {
+  const empty = state.value === 'empty';
+  get('commits').hidden = empty;
+  get('diff').hidden = empty;
+  get('empty').hidden = !empty;
+  get('diff').textContent = samples[0].dataset.diff;
+  get('detail').showModal();
+});
+for (const sample of samples) sample.addEventListener('click', () => { get('diff').textContent = sample.dataset.diff; });
+render();
+</script></body></html>
