@@ -17,6 +17,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_REGISTRY_FILE, i_boardData, i_clipboard, i_itemDirectory, i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_SEL } from '../../lib/req-selectors.mjs';
 
@@ -38,29 +39,25 @@ const f_FEEDBACK = {
 // 剪贴板操作前基线内容：用于判断「已被重新写入」与「保持原内容」两种完成信号。
 const f_CLIPBOARD_BASELINE = '复制前的内容';
 
-// 私有：把浏览器剪贴板写成基线内容（装配层已授予 clipboard-read / clipboard-write 权限）。
-async function f_seedClipboard(page) {
-  await page.evaluate(async (baseline) => { await navigator.clipboard.writeText(baseline); }, f_CLIPBOARD_BASELINE);
+// 私有：预置剪贴板基线内容（REQ-20261208-005：经剪贴板门面 t_mock 内存实现，并登记随例卸载）。
+async function f_seedClipboard(t, page) {
+  await liteBrowser.t_clipboard.t_mock({ text: f_CLIPBOARD_BASELINE });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); });
   assert.equal(await i_clipboard({ page }), f_CLIPBOARD_BASELINE, '操作前剪贴板应为写入的基线内容');
 }
 
-// 私有：只令浏览器剪贴板写入与备用 copy 命令失败（沿用 detail-copy-icon 用例的注入口径），返回恢复函数。
+// 私有：只令门面写入失败（页面生产代码经门面写剪贴板，触发页面既定 execCommand 降级）与备用
+// copy 命令失败（沿用 detail-copy-icon 用例的注入口径），返回恢复函数。
 async function f_breakClipboard(page) {
+  await liteBrowser.t_clipboard.t_mock({ text: f_CLIPBOARD_BASELINE, writeError: new Error('剪贴板权限被拒绝') });
   const restore = await page.evaluateHandle(() => {
-    const ownWriteText = Object.getOwnPropertyDescriptor(navigator.clipboard, 'writeText');
     const ownExecCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
     const execCommand = document.execCommand.bind(document);
-    Object.defineProperty(navigator.clipboard, 'writeText', {
-      configurable: true,
-      value: async () => { throw new DOMException('剪贴板权限被拒绝', 'NotAllowedError'); },
-    });
     Object.defineProperty(document, 'execCommand', {
       configurable: true,
       value: (command, ...args) => command === 'copy' ? false : execCommand(command, ...args),
     });
     return () => {
-      if (ownWriteText) Object.defineProperty(navigator.clipboard, 'writeText', ownWriteText);
-      else delete navigator.clipboard.writeText;
       if (ownExecCommand) Object.defineProperty(document, 'execCommand', ownExecCommand);
       else delete document.execCommand;
     };
@@ -342,7 +339,7 @@ test('SC-09 目标未识别时复制反馈信息（需求类型，零落单）',
   const f = await i_openReqBoard(t, i_boardData({ seed(fs) {
     f_seedRegistry(fs, [i_PROJECT_ROOT]);
   } }));
-  await f_seedClipboard(f.page);
+  await f_seedClipboard(t, f.page);
   // 预期 1：目标不可识别时入口照常显示并打开面板（入口已实现，立即取值断言）
   assert.equal(await f.page.locator(f_FEEDBACK.button).count(), 1, '预期 1：目标不可识别时非 ATB 项目看板仍应有「反馈」按钮');
   await f.page.locator(f_FEEDBACK.button).click();
@@ -403,7 +400,7 @@ test('SC-09 目标未识别时复制反馈信息（Bug 类型附带日志）', a
     fs.writeFileSync('/tmp/agent-team-board.log', serviceLog);
     fs.writeFileSync(`${i_BOARD_ROOT}/runtime/logs/perf.log`, perfLog);
   } }));
-  await f_seedClipboard(f.page);
+  await f_seedClipboard(t, f.page);
   // 预期 1：目标不可识别时入口照常显示并打开面板（入口已实现，立即取值断言）
   assert.equal(await f.page.locator(f_FEEDBACK.button).count(), 1, '预期 1：目标不可识别时非 ATB 项目看板仍应有「反馈」按钮');
   await f.page.locator(f_FEEDBACK.button).click();
@@ -452,7 +449,7 @@ test('SC-09 空标题拦截复制与复制失败保留输入', async function te
   const f = await i_openReqBoard(t, i_boardData({ seed(fs) {
     f_seedRegistry(fs, [i_PROJECT_ROOT]);
   } }));
-  await f_seedClipboard(f.page);
+  await f_seedClipboard(t, f.page);
   // 预期 1：目标不可识别时入口照常显示并打开面板（入口已实现，立即取值断言）
   assert.equal(await f.page.locator(f_FEEDBACK.button).count(), 1, '预期 1：目标不可识别时非 ATB 项目看板仍应有「反馈」按钮');
   await f.page.locator(f_FEEDBACK.button).click();
@@ -528,7 +525,7 @@ test('SC-10 英文界面复制按钮与成功提示文案', async function test_
   const f = await i_openReqBoard(t, i_boardData({ seed(fs) {
     f_seedRegistry(fs, [i_PROJECT_ROOT]);
   } }));
-  await f_seedClipboard(f.page);
+  await f_seedClipboard(t, f.page);
   // 输入：点顶栏语言切换按钮（中文 ⇄ English，初始中文 → 切英文）
   await f.page.locator('#btnLang').click();
   // 预期 1：英文界面反馈按钮存在（入口已实现，立即取值断言）

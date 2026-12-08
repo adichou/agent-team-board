@@ -7,6 +7,7 @@ import { i_commitFixtureChange } from '../../lib/atb-git-proxy.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_clipboard, i_BOARD_ROOT, i_PROJECT_ROOT, i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_row, i_lane, i_search, i_SEL, i_panelText } from '../../lib/req-selectors.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
@@ -169,7 +170,9 @@ test('SC-REQ-TASK-07 快捷创建复制失败仍保留任务', async function te
   // 输入：【文件】已接受条目；【浏览器】剪贴板写入拒绝；【界面】点击分析快捷入口后去任务页查看提示词。
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })] }));
   await i_lane(f, 'accepted');
-  await f.page.evaluate(() => { window.savedTaskWrite = navigator.clipboard.writeText; navigator.clipboard.writeText = () => Promise.reject(new Error('剪贴板拒绝')); });
+  // REQ-20261208-005：写入拒绝改经剪贴板门面注入（页面生产代码经门面写剪贴板），随例卸载。
+  await liteBrowser.t_clipboard.t_mock({ writeError: new Error('剪贴板拒绝') });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); });
   try {
     await f.page.locator(i_SEL.laneQuickEntry).click();
     await expect(f.page.locator('#toast'), "SC-REQ-TASK-07 快捷创建复制失败仍保留任务：f.page.locator('#toast')").toContainText('任务已创建，但复制失败');
@@ -186,5 +189,5 @@ test('SC-REQ-TASK-07 快捷创建复制失败仍保留任务', async function te
     await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
     await expect(f.page.locator('#batchDrawer pre'), "SC-REQ-TASK-07 快捷创建复制失败仍保留任务：f.page.locator('#batchDrawer pre')").toContainText('/mock/project');
     assert.equal(f.requests('POST', '/api/refine/create').length, 1, '查看提示词不重复创建任务');
-  } finally { await f.page.evaluate(() => { navigator.clipboard.writeText = window.savedTaskWrite; }); }
+  } finally { await liteBrowser.t_clipboard.t_unmock(); }
 });

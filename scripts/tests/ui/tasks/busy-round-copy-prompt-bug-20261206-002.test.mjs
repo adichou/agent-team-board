@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_BOARD_ROOT, i_boardData, i_clipboard, i_item, i_openBoard } from '../../lib/lite-board.mjs';
 import { i_SEL } from '../../lib/req-selectors.mjs';
 
@@ -38,19 +39,19 @@ function f_runFiles(fs, dir) {
   return fs.listDir(runs).sort();
 }
 
-// 私有：让页面剪贴板写入失败（权限被拒），返回恢复函数。剪贴板属于环境边界，不是业务。
-async function f_breakClipboard(page) {
-  return page.evaluateHandle(() => {
-    const own = Object.getOwnPropertyDescriptor(navigator.clipboard, 'writeText');
-    Object.defineProperty(navigator.clipboard, 'writeText', {
-      configurable: true,
-      value: async () => { throw new DOMException('剪贴板权限被拒绝', 'NotAllowedError'); },
-    });
-    return () => {
-      if (own) Object.defineProperty(navigator.clipboard, 'writeText', own);
-      else delete navigator.clipboard.writeText;
-    };
-  });
+// 私有：让页面剪贴板写入失败（REQ-20261208-005：页面生产代码经剪贴板门面写，门面 writeError
+// 注入即失败）。重复 t_mock 是全新内存剪贴板（litenvi 契约：不继承上一轮的预置内容、账本与
+// 注入），先把当前内存内容带进失败世界——保持「预置内容仍在、写入失败」的用例语义；尚未
+// 装配内存剪贴板（t_calls 报错）时直接裸注入。卸载随例登记（t_unmock 清账本与内存内容），
+// 无需页面侧恢复句柄。
+async function f_breakClipboard(t) {
+  let current;
+  try {
+    await liteBrowser.t_clipboard.t_calls(); // 仅内存世界有账本可读：未装配时由此走裸注入分支
+    current = await liteBrowser.t_clipboard.t_readText();
+  } catch { current = undefined; }
+  await liteBrowser.t_clipboard.t_mock({ ...(current === undefined ? {} : { text: current }), writeError: new Error('剪贴板权限被拒绝') });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); });
 }
 
 // 私有：打开任务页签的指定分区（develop / test）并等面板就绪，返回页面夹具。
@@ -64,8 +65,10 @@ async function f_openPanel(t, provided, mode, readySelector) {
 }
 
 // 私有：预置剪贴板原内容并确认基线成立（之后用它区分「拷贝了」和「没动」）。
-async function f_seedClipboard(f) {
-  await f.page.evaluate(async (text) => { await navigator.clipboard.writeText(text); }, f_OLD_CLIPBOARD);
+// REQ-20261208-005：预置经剪贴板门面 t_mock 内存实现，并登记随例卸载（共享页不残留）。
+async function f_seedClipboard(t, f) {
+  await liteBrowser.t_clipboard.t_mock({ text: f_OLD_CLIPBOARD });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); });
   assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '操作前剪贴板应是预置的原内容');
 }
 
@@ -154,7 +157,7 @@ test('SC-01 开发一轮未结束时点开始提示后直接拷贝本轮提示�
   const loopBefore = fs.readTextFile(f_DEV_LOOP_FILE);
   const runsBefore = f_runFiles(fs, f_DEV_DIR);
   const promptBefore = f.requests('GET', f_DEV_PROMPT).length;
-  await f_seedClipboard(f);
+  await f_seedClipboard(t, f);
   // 输入：再点一次「开始」
   const rejected = await f_clickAndRejected(f, start, f_DEV_CREATE);
   // 预期 1：被拒绝原因
@@ -190,7 +193,7 @@ test('SC-02 开发一轮未结束时需求页快捷入口提示后直接拷贝�
   const loopBefore = fs.readTextFile(f_DEV_LOOP_FILE);
   const runsBefore = f_runFiles(fs, f_DEV_DIR);
   const promptBefore = f.requests('GET', f_DEV_PROMPT).length;
-  await f_seedClipboard(f);
+  await f_seedClipboard(t, f);
   // 输入：点「▶ AI 开发」
   const rejected = await f_clickAndRejected(f, entry, f_DEV_CREATE);
   // 预期 1：被拒绝原因
@@ -219,23 +222,19 @@ test('SC-03 开发复制失败时保留原因提示并指引手动复制', async
   const fs = f.environment.fs;
   const loopBefore = fs.readTextFile(f_DEV_LOOP_FILE);
   const runsBefore = f_runFiles(fs, f_DEV_DIR);
-  await f_seedClipboard(f);
-  const restore = await f_breakClipboard(f.page);
-  try {
-    // 输入：剪贴板不可用时再点「开始」
-    await f_clickAndRejected(f, f.page.locator('#devStart'), f_DEV_CREATE);
-    // 预期 2：原因 + 复制失败 + 手动复制指引
-    const toast = await f_busyToast(f, '复制失败[\\s\\S]*手动复制', '复制失败、需要手动复制');
-    assert.ok(!toast.includes(f_COPIED), `复制失败时不能说已复制：${toast}`);
-    // 预期 3：原剪贴板内容未被覆盖
-    assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '复制失败时剪贴板原内容应保留');
-    // 预期 4：不开新一轮
-    assert.equal(fs.readTextFile(f_DEV_LOOP_FILE), loopBefore, '被拒绝的启动不应重置本轮起点标记');
-    assert.deepEqual(f_runFiles(fs, f_DEV_DIR), runsBefore, '被拒绝的启动不应产生运行记录');
-  } finally {
-    await restore.evaluate((fn) => fn());
-    await restore.dispose();
-  }
+  await f_seedClipboard(t, f);
+  // 输入：剪贴板写入失败（门面 writeError 注入，随例卸载）
+  await f_breakClipboard(t);
+  // 输入：剪贴板不可用时再点「开始」
+  await f_clickAndRejected(f, f.page.locator('#devStart'), f_DEV_CREATE);
+  // 预期 2：原因 + 复制失败 + 手动复制指引
+  const toast = await f_busyToast(f, '复制失败[\\s\\S]*手动复制', '复制失败、需要手动复制');
+  assert.ok(!toast.includes(f_COPIED), `复制失败时不能说已复制：${toast}`);
+  // 预期 3：原剪贴板内容未被覆盖
+  assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '复制失败时剪贴板原内容应保留');
+  // 预期 4：不开新一轮
+  assert.equal(fs.readTextFile(f_DEV_LOOP_FILE), loopBefore, '被拒绝的启动不应重置本轮起点标记');
+  assert.deepEqual(f_runFiles(fs, f_DEV_DIR), runsBefore, '被拒绝的启动不应产生运行记录');
 });
 
 /**
@@ -253,7 +252,7 @@ test('SC-04 开发取提示词失败时保留原因提示并说明获取失败',
   const fs = f.environment.fs;
   const loopBefore = fs.readTextFile(f_DEV_LOOP_FILE);
   const runsBefore = f_runFiles(fs, f_DEV_DIR);
-  await f_seedClipboard(f);
+  await f_seedClipboard(t, f);
   const removeFault = f.environment.http.injectFault({ method: 'GET', path: f_DEV_PROMPT, status: 503, body: { error: '服务暂不可用（用例注入）' } });
   try {
     // 输入：提示词接口不可用时再点「开始」
@@ -279,7 +278,7 @@ async function f_openBusyTestRound(t) {
   const f = await f_openPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }),
     'test', '#batchDrawer .dev-start, #batchDrawer .batch-status-line, #batchDrawer .notice.warn');
   await f_clickRoundStarted(f);
-  await f_seedClipboard(f);
+  await f_seedClipboard(t, f);
   return f;
 }
 
@@ -364,22 +363,18 @@ test('SC-07 测试复制失败时保留原因提示并指引手动复制', async
   const fs = f.environment.fs;
   const loopBefore = fs.readTextFile(f_TEST_LOOP_FILE);
   const runsBefore = f_runFiles(fs, f_TEST_DIR);
-  const restore = await f_breakClipboard(f.page);
-  try {
-    // 输入：剪贴板不可用时再点「开始」
-    await f_clickAndRejected(f, f.page.locator('#testStart'), f_TEST_CREATE);
-    // 预期 2：原因 + 复制失败 + 手动复制指引
-    const toast = await f_busyToast(f, '复制失败[\\s\\S]*手动复制', '复制失败、需要手动复制');
-    assert.ok(!toast.includes(f_COPIED), `复制失败时不能说已复制：${toast}`);
-    // 预期 3：原剪贴板内容未被覆盖
-    assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '复制失败时剪贴板原内容应保留');
-    // 预期 4：不开新一轮
-    assert.equal(fs.readTextFile(f_TEST_LOOP_FILE), loopBefore, '被拒绝的启动不应改写本轮状态文件');
-    assert.deepEqual(f_runFiles(fs, f_TEST_DIR), runsBefore, '被拒绝的启动不应产生运行记录');
-  } finally {
-    await restore.evaluate((fn) => fn());
-    await restore.dispose();
-  }
+  // 输入：剪贴板写入失败（门面 writeError 注入，随例卸载）
+  await f_breakClipboard(t);
+  // 输入：剪贴板不可用时再点「开始」
+  await f_clickAndRejected(f, f.page.locator('#testStart'), f_TEST_CREATE);
+  // 预期 2：原因 + 复制失败 + 手动复制指引
+  const toast = await f_busyToast(f, '复制失败[\\s\\S]*手动复制', '复制失败、需要手动复制');
+  assert.ok(!toast.includes(f_COPIED), `复制失败时不能说已复制：${toast}`);
+  // 预期 3：原剪贴板内容未被覆盖
+  assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '复制失败时剪贴板原内容应保留');
+  // 预期 4：不开新一轮
+  assert.equal(fs.readTextFile(f_TEST_LOOP_FILE), loopBefore, '被拒绝的启动不应改写本轮状态文件');
+  assert.deepEqual(f_runFiles(fs, f_TEST_DIR), runsBefore, '被拒绝的启动不应产生运行记录');
 });
 
 /**
@@ -393,7 +388,7 @@ test('SC-08 测试队列已空被拒绝时不拷贝提示词', async function te
   const f = await f_openPanel(t, i_boardData({ git: false, items: [] }),
     'test', '#batchDrawer .dev-start, #batchDrawer .batch-status-line, #batchDrawer .notice.warn');
   const fs = f.environment.fs;
-  await f_seedClipboard(f);
+  await f_seedClipboard(t, f);
   // 输入：队列已空时点「开始」
   const rejected = await f_clickAndRejected(f, f.page.locator('#testStart'), f_TEST_CREATE);
   // 预期 1：原因是队列已空

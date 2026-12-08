@@ -93,12 +93,16 @@ test('归属实例存活且时间匹配时确认并继续被互斥拒绝', async
   const ledger = JSON.parse(f.environment.fs.readTextFile(tasksFile));
   ledger.tasks[i_CONFIRM_ID].ownerPid = health.pid;
   f.environment.fs.writeTextFile(tasksFile, JSON.stringify(ledger));
-  // 输入：点「确认并继续」（归属存活 → 服务端 409）。播种 running 任务后页面互斥按设计禁用
-  // 按钮（busy 推导自服务端任务态）；dispatchEvent 程序化触发仍执行监听器——正是历史场景
-  // 「页面互斥被绕过时服务端 409 仍互斥」的形态（SC-CONFIRM-12 同法）
-  await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
-  // 预期 1：页面呈现确认失败（可重试），记录保持 waiting
-  await expect(f.page.locator('#confirmPanelMsg'), "页面呈现确认失败（可重试），记录保持 waiting：f.page.locator('#confirmPanelMsg')").toContainText(/确认失败|运行中/, { timeout: 10_000 });
+  // 输入：确认并继续（REQ-20261208-005 决定一：真实用户无法点击禁用按钮——页面防线用禁用态
+  // 断言验证；服务端 409 互斥防线经页面同源的 Playwright 请求通道直连真实服务端验证，
+  // 与浏览器同一 socket 与同一服务端上下文，接口请求照常入观测账本）
+  await expect(f.page.locator('#confirmContinueBtn'), '页面互斥：播种 running 任务后确认按钮应禁用').toBeDisabled();
+  const origin = new URL(f.page.url()).origin;
+  const rejected = await f.page.request.post(`${origin}/api/confirms/${i_CONFIRM_ID}/continue`, { data: {} });
+  const rejectedBody = await rejected.json().catch(() => null);
+  // 预期 1：服务端互斥 409 且文案说明任务运行中，记录保持 waiting
+  assert.equal(rejected.status(), 409, `归属存活时确认并继续应被互斥拒绝（实际 ${rejected.status()}：${JSON.stringify(rejectedBody)}）`);
+  assert.match(String(rejectedBody?.error || ''), /确认任务运行中|运行中/, `互斥拒绝文案应说明任务运行中：${JSON.stringify(rejectedBody)}`);
   assert.equal(i_confirmRecord(f).state, 'waiting', '互斥拒绝不得改变记录状态');
   // 预期 2：播种任务原样保留（taskId/status 不变，无恢复中断）
   const taskAfter = JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[i_CONFIRM_ID];
@@ -133,10 +137,14 @@ test('归属实例存活但探测不可用时退化为存在性判定保持互�
   const ledger = JSON.parse(f.environment.fs.readTextFile(tasksFile));
   ledger.tasks[i_CONFIRM_ID].ownerPid = health.pid;
   f.environment.fs.writeTextFile(tasksFile, JSON.stringify(ledger));
-  // 同前：页面互斥禁用态下经 dispatchEvent 触发（服务端防线形态）
-  await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
+  // 输入：确认并继续（REQ-20261208-005 决定一：页面防线用禁用态断言，服务端 409 防线经页面同源请求通道直连验证）
+  await expect(f.page.locator('#confirmContinueBtn'), '页面互斥：running 任务在场时确认按钮应禁用').toBeDisabled();
+  const origin = new URL(f.page.url()).origin;
+  const rejected = await f.page.request.post(`${origin}/api/confirms/${i_CONFIRM_ID}/continue`, { data: {} });
+  const rejectedBody = await rejected.json().catch(() => null);
   // 预期 1：探测不可用退化为存在性判定（pid 在登记表）→ 保持互斥 409
-  await expect(f.page.locator('#confirmPanelMsg'), "探测不可用退化为存在性判定（pid 在登记表）→ 保持互斥 409：f.page.locator('#confirmPanelMsg')").toContainText(/确认失败|运行中/, { timeout: 10_000 });
+  assert.equal(rejected.status(), 409, `探测不可用时确认并继续应保持互斥拒绝（实际 ${rejected.status()}：${JSON.stringify(rejectedBody)}）`);
+  assert.match(String(rejectedBody?.error || ''), /确认任务运行中|运行中/, `互斥拒绝文案应说明任务运行中：${JSON.stringify(rejectedBody)}`);
   assert.equal(i_confirmRecord(f).state, 'waiting', '退化存在性判定仍应保持互斥');
   const taskAfter = JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[i_CONFIRM_ID];
   assert.equal(taskAfter.taskId, 'seeded-owner-task', '探测不可用不得误伤存活实例的任务');
@@ -175,8 +183,15 @@ test('归属实例已退出时确认并继续先恢复再接受并完成闭环',
   const seeded = JSON.parse(f.environment.fs.readTextFile(tasksFile));
   seeded.tasks[i_CONFIRM_ID].ownerPid = exited.pid;
   f.environment.fs.writeTextFile(tasksFile, JSON.stringify(seeded));
-  // 输入：点「确认并继续」（归属已退出 → 先恢复再接受）。页面互斥禁用态下经 dispatchEvent 触发
-  await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
+  // 输入：确认并继续（REQ-20261208-005 决定一：页面防线用禁用态断言，恢复中断 + 新任务闭环的
+  // 服务端防线经页面同源请求通道直连触发——服务端处理与异步闭环照常真实执行）
+  await expect(f.page.locator('#confirmContinueBtn'), '页面互斥：running 任务在场时确认按钮应禁用').toBeDisabled();
+  const origin = new URL(f.page.url()).origin;
+  const confirmBefore = i_confirmRecord(f);
+  const accepted = await f.page.request.post(`${origin}/api/confirms/${i_CONFIRM_ID}/continue`, { data: { fingerprint: confirmBefore.fingerprint, note: '' } });
+  const acceptedBody = await accepted.json().catch(() => null);
+  assert.equal(accepted.status(), 200, `归属已退出时确认并继续应被接受（实际 ${accepted.status()}：${JSON.stringify(acceptedBody)}）`);
+  assert.equal(acceptedBody?.accepted, true, '恢复接管应返回 accepted（新任务异步执行）');
   // 预期 1：恢复中断事件落确认记录，新任务接受并完成（测试真实执行）
   await expect.poll(() => (i_confirmRecord(f).events || []).some(e => e.kind === 'task-interrupted'), { timeout: 15_000 , message: "恢复中断事件落确认记录，新任务接受并完成（测试真实执行）：() => (t_confirmRecord(f).events || []).some(e => e.kind === 'task-interrupted')"}).toBe(true);
   await expect.poll(() => i_confirmRecord(f).state, { timeout: 20_000 , message: "恢复中断事件落确认记录，新任务接受并完成（测试真实执行）：() => t_confirmRecord(f).state"}).toBe('resolved');
@@ -218,8 +233,15 @@ test('归属 pid 被复用时间不匹配时确认并继续先恢复再接受', 
       mgr.t_defineUserCommand('npm', f_npmOk);
     },
   });
-  // 页面互斥禁用态下经 dispatchEvent 触发（服务端防线形态）
-  await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
+  // 输入：确认并继续（REQ-20261208-005 决定一：页面防线用禁用态断言，时间不匹配的恢复闭环
+  // 经页面同源请求通道直连触发——服务端处理与异步闭环照常真实执行）
+  await expect(f.page.locator('#confirmContinueBtn'), '页面互斥：running 任务在场时确认按钮应禁用').toBeDisabled();
+  const origin = new URL(f.page.url()).origin;
+  const confirmBefore = i_confirmRecord(f);
+  const accepted = await f.page.request.post(`${origin}/api/confirms/${i_CONFIRM_ID}/continue`, { data: { fingerprint: confirmBefore.fingerprint, note: '' } });
+  const acceptedBody = await accepted.json().catch(() => null);
+  assert.equal(accepted.status(), 200, `时间不匹配时确认并继续应被接受（实际 ${accepted.status()}：${JSON.stringify(acceptedBody)}）`);
+  assert.equal(acceptedBody?.accepted, true, '恢复接管应返回 accepted（新任务异步执行）');
   // 预期 1：时间不匹配 → 判定复用 → 恢复中断 + 新任务完成闭环
   await expect.poll(() => (i_confirmRecord(f).events || []).some(e => e.kind === 'task-interrupted'), { timeout: 15_000 , message: "时间不匹配 → 判定复用 → 恢复中断 + 新任务完成闭环：() => (t_confirmRecord(f).events || []).some(e => e.kind === 'task-interrupted')"}).toBe(true);
   await expect.poll(() => i_confirmRecord(f).state, { timeout: 20_000 , message: "时间不匹配 → 判定复用 → 恢复中断 + 新任务完成闭环：() => t_confirmRecord(f).state"}).toBe('resolved');
@@ -247,10 +269,15 @@ test('历史无归属任务保持互斥且零探测', async function test_历史
     seed(fs) { f_seedRunningTask(fs, {}); }, // 无 ownerPid/ownerStartedAt：legacy 形态
     setup() { mgr.t_defineUserCommand('npm', f_npmOk); },
   });
-  // 页面互斥禁用态下经 dispatchEvent 触发（服务端防线形态）
-  await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
+  // 输入：确认并继续（REQ-20261208-005 决定一：页面防线用禁用态断言，legacy 保守拒绝的 409
+  // 服务端防线经页面同源请求通道直连验证）
+  await expect(f.page.locator('#confirmContinueBtn'), '页面互斥：running 任务在场时确认按钮应禁用').toBeDisabled();
+  const origin = new URL(f.page.url()).origin;
+  const rejected = await f.page.request.post(`${origin}/api/confirms/${i_CONFIRM_ID}/continue`, { data: {} });
+  const rejectedBody = await rejected.json().catch(() => null);
   // 预期 1：保守拒绝（无法核对归属 → 不恢复不接管）
-  await expect(f.page.locator('#confirmPanelMsg'), "保守拒绝（无法核对归属 → 不恢复不接管）：f.page.locator('#confirmPanelMsg')").toContainText(/确认失败|运行中/, { timeout: 10_000 });
+  assert.equal(rejected.status(), 409, `legacy 任务确认并继续应被保守拒绝（实际 ${rejected.status()}：${JSON.stringify(rejectedBody)}）`);
+  assert.match(String(rejectedBody?.error || ''), /确认任务运行中|运行中/, `互斥拒绝文案应说明任务运行中：${JSON.stringify(rejectedBody)}`);
   assert.equal(i_confirmRecord(f).state, 'waiting', 'legacy 任务互斥不得解除');
   const taskAfter = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[i_CONFIRM_ID];
   assert.equal(taskAfter.taskId, 'seeded-owner-task', 'legacy 任务原样保留');
@@ -515,12 +542,10 @@ test('resolved 后重复确认幂等拒绝不复活等待', async function test_
   await expect.poll(() => i_confirmRecord(f).state, { timeout: 20_000 , message: "resolved 后重复确认幂等拒绝不复活等待：() => t_confirmRecord(f).state"}).toBe('resolved');
   const before = i_confirmRecord(f);
   const postsBefore = f.requests('POST', new RegExp(`/api/confirms/${i_CONFIRM_ID}/continue`)).length;
-  // 输入：页面同源重复提交确认（携带闭环时的同一内容指纹，端点与面板按钮一致）
-  await f.page.evaluate(async ({ id, body }) => {
-    await fetch(`/api/confirms/${id}/continue`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    });
-  }, { id: i_CONFIRM_ID, body: { fingerprint: before.fingerprint, note: '' } });
+  // 输入：同源重复提交确认（携带闭环时的同一内容指纹；闭环后面板入口已收口，服务端幂等防线
+  // 经页面同源的 Playwright 请求通道直连真实服务端验证——REQ-20261208-005 决定一）
+  const origin = new URL(f.page.url()).origin;
+  await f.page.request.post(`${origin}/api/confirms/${i_CONFIRM_ID}/continue`, { data: { fingerprint: before.fingerprint, note: '' } });
   await expect.poll(
     () => f.requests('POST', new RegExp(`/api/confirms/${i_CONFIRM_ID}/continue`)).length,
     { timeout: 10_000 , message: "resolved 后重复确认幂等拒绝不复活等待：() => f.requests('POST', new RegExp(`/api/confirms/${t_CONFIRM_ID}/continue`)).length"},
@@ -557,7 +582,10 @@ test('resolved 后重复核验幂等跳过不覆写闭环记录', async function
   const before = i_confirmRecord(f);
   const taskBefore = JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[i_CONFIRM_ID];
   const postsBefore = f.requests('POST', new RegExp(`/api/confirms/${i_CONFIRM_ID}/verify`)).length;
-  await f.page.locator('#confirmVerifyBtn').dispatchEvent('click');
+  // 输入：闭环后重复核验（面板入口已收口，服务端幂等防线经页面同源请求通道直连真实服务端验证——
+  // REQ-20261208-005 决定一：不用程序化事件、不在 page.evaluate 里发写请求）
+  const origin = new URL(f.page.url()).origin;
+  await f.page.request.post(`${origin}/api/confirms/${i_CONFIRM_ID}/verify`, { data: {} });
   await expect.poll(
     () => f.requests('POST', new RegExp(`/api/confirms/${i_CONFIRM_ID}/verify`)).length,
     { timeout: 10_000 , message: "resolved 后重复核验幂等跳过不覆写闭环记录：() => f.requests('POST', new RegExp(`/api/confirms/${t_CONFIRM_ID}/verify`)).length"},
@@ -606,8 +634,8 @@ test('换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结',
     events: [{ at: new Date().toISOString(), kind: 'declared', by: 'codex', note: '下一单提交挂起，重开确认轮' }],
   };
   f.environment.fs.writeTextFile(confirmsFile, JSON.stringify(ledger, null, 2));
-  // 输入：对第 2 轮触发页面核验
-  await f.page.locator('#confirmVerifyBtn').dispatchEvent('click');
+  // 输入：对第 2 轮触发页面核验（等待中的核验按钮可正常点击——REQ-20261208-005 起不用程序化事件）
+  await f.page.locator('#confirmVerifyBtn').click();
   await expect.poll(() => (i_confirmRecord(f).events || []).some(e => e.kind === 'verified'), { timeout: 15_000 , message: "换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结：() => (t_confirmRecord(f).events || []).some(e => e.kind === 'verified')"}).toBe(true);
   // 预期 1：核验写落第 2 轮活动记录，保持 waiting
   const active = i_confirmRecord(f);

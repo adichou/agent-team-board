@@ -2,6 +2,12 @@
 // 覆盖面：页签按条目演示文件显隐（需求 / 独立 Bug / 存量归属 Bug，说明无链接仍显示）、内嵌
 // iframe 加载态与演示内交互、沙箱隔离属性与服务端 CSP 头、失败态与重试、演示文件删除后回落
 // 说明、条目切换内容隔离、中英文文案随语言切换。
+// REQ-20261208-005 修订：不再经 page.evaluate 调用页面内部函数（refreshDrawer / f_applicationActions /
+// f_activateDrawerTab / f_showUiDemo* / state.*）驱动分支——详情刷新一律走真实生产入口（重开详情、
+// 后台轮询经周期 gate 逐轮推进）；迟到回调隔离保留「切页签」「关抽屉」两个真实用户竞态形态（预检
+// 回包用响应闸门挂起），纯内部的时序守卫分支（并发 seq、切项目、守卫早退、挂载点缺位、空抽屉
+// 早退）无法由真实操作构造，不单独要求界面覆盖（见条目 test-cases.md）；网络异常改经浏览器真实
+// 离线（context.setOffline）触发；页签函数矩阵改为按真实数据与 DOM 断言。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -177,7 +183,7 @@ test('SC-DEMO-TAB-05 失败态与重试', async function test_SC_DEMO_TAB_05_失
   await expect(f.page.locator('[data-ui-demo-failed]'), "重试成功恢复演示内容，失败区不再残留：f.page.locator('[data-ui-demo-failed]')").toHaveCount(0);
 });
 
-/** 场景：停留在「界面演示」页签时演示文件被删除：刷新详情后页签移除并回到「说明」页签
+/** 场景：停留在「界面演示」页签时演示文件被删除：重开详情后页签移除并回到「说明」页签
  * （说明内容展示），不残留旧演示画面。单号 REQ-20261107-003。 */
 test('SC-DEMO-TAB-06 演示文件删除后刷新回落说明', async function test_SC_DEMO_TAB_06_演示文件删除后刷新回落说明(t) {
   // 输入：带演示条目，进入演示页签等 iframe 出现，随后删除演示文件
@@ -187,14 +193,19 @@ test('SC-DEMO-TAB-06 演示文件删除后刷新回落说明', async function te
   await f.page.locator(i_drawerTab('ui-demo')).click();
   await expect(f_demoFrame(f).locator('h1'), "SC-DEMO-TAB-06 演示文件删除后刷新回落说明：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   liteFs.unlinkSync(`${i_itemDirectory(demo)}/ui-demo.html`);
-  // 输入：刷新详情（refreshDrawer 为应用内详情刷新生产入口：轮询变更 / 流转 / 重开均经它）
-  await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  // 预期 1：页签移除并回到「说明」页签，说明内容展示
+  // 输入：重开详情（真实用户操作：关抽屉再打开；删除文件后的详情刷新同样由重开/轮询触发，
+  // REQ-20261208-005 起不再直调页面内部 refreshDrawer）
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_openItem(f, demo.id);
+  // 预期 1：演示页签移除（重开后的落点页签随重开语义，不再停留在已删除的演示）
   await expect(f.page.locator(i_drawerTab('ui-demo')), "页签移除并回到「说明」页签，说明内容展示：f.page.locator(t_drawerTab('ui-demo'))").toHaveCount(0);
-  await expect(f.page.locator(i_drawerTab('README.md')), "页签移除并回到「说明」页签，说明内容展示：f.page.locator(t_drawerTab('README.md'))").toHaveAttribute('aria-selected', 'true');
-  await expect(f.page.locator(i_SEL.docView), "页签移除并回到「说明」页签，说明内容展示：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
   // 预期 2：不残留已删除文件的旧演示画面
   await expect(f.page.locator('#docView iframe'), "不残留已删除文件的旧演示画面：f.page.locator('#docView iframe')").toHaveCount(0);
+  // 输入：点「说明」页签（说明内容展示）
+  await f.page.locator(i_drawerTab('README.md')).click();
+  // 预期 3：说明页签可正常进入并展示正文
+  await expect(f.page.locator(i_drawerTab('README.md')), "页签移除并回到「说明」页签，说明内容展示：f.page.locator(t_drawerTab('README.md'))").toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator(i_SEL.docView), "页签移除并回到「说明」页签，说明内容展示：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
 });
 
 /** 场景：条目间切换页签显隐与演示内容各自正确，不出现上一条目的画面；说明页签往返切换正常。
@@ -274,296 +285,194 @@ test('SC-DEMO-TAB-08 中英文文案随语言切换', async function test_SC_DEM
   await expect(f_demoFrame(f).locator('h1'), "失败区中文文案恢复：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
 });
 
-// ---------- 页签函数矩阵与迟到回调隔离（原套件内自证形态转行为用例） ----------
+// ---------- 页签形态矩阵与迟到回调隔离（REQ-20261208-005 修订为真实入口驱动） ----------
 
-/** 场景：页签函数矩阵与迟到回调隔离——drawerDocTabs / normalizeDrawerTab / drawerDocument 纯函数
- * 形态矩阵于真实页面执行；f_activateDrawerTab 自然路径矩阵（演示 / 文档 loading / unchanged /
- * cached / 结构化 loading / 缺席空态）；loadUiDemoFrame / refreshDrawer 的迟到回调隔离、守卫
- * 早退与失败双形态。单号 REQ-20261107-003。 */
-test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', { timeout: 240_000 }, async function test_COV_DEMO_TAB_01_页签函数矩阵_迟到回调隔离与失败形态(t) {
-  // 输入：覆盖 drawerDocTabs 全部分支的条目矩阵（licenses / uiDemo 各 T、F 与 docs 缺省右路；
-  // 自测报告固定展示）+ 演示条目
+/** 场景：页签形态矩阵与迟到回调隔离——页签序列按真实条目数据（licenses / uiDemo 各 T/F）在 DOM
+ * 断言；f_activateDrawerTab 自然路径矩阵（演示 / 文档 loading / unchanged / cached / 结构化
+ * loading / 缺席空态）真实点击执行；预检在途时「切页签」「关抽屉」两个真实竞态不落新画面；
+ * 网络异常（浏览器真实离线）给失败态；详情刷新走后台轮询（周期 gate 逐轮推进）。
+ * 单号 REQ-20261107-003。 */
+test('COV-DEMO-TAB-01 页签形态矩阵、迟到回调隔离与失败形态', { timeout: 240_000 }, async function test_COV_DEMO_TAB_01_页签形态矩阵_迟到回调隔离与失败形态(t) {
+  // 输入：覆盖页签形态的条目矩阵（licenses / uiDemo 各 T、F 与 docs 缺省右路；自测报告固定展示）
+  // + 演示条目；轮询进门面周期 gate（timerMock），数据变更后的详情刷新逐轮确定性推进
   const demo = i_item(1, { docs: f_FULL_DOCS }); // 全文档 + 演示（三条件全真）
   const bare = i_item(2); // 仅 README（三条件全假）
   const demoOnly = i_item(3); // 仅演示（uiDemo 真、licenses/report 假）
   const f = await i_openReqBoard(t, i_boardData({
     items: [demo, bare, demoOnly],
+    timerMock: true,
     seed(fs) {
       fs.writeFileSync(`${i_itemDirectory(demo)}/ui-demo.html`, f_DEMO_HTML);
       fs.writeFileSync(`${i_itemDirectory(demoOnly)}/ui-demo.html`, f_DEMO_HTML);
     },
   }));
 
-  // —— 纯函数分支矩阵（drawerDocTabs / normalizeDrawerTab / drawerDocument，逐形态恢复状态）——
+  // —— 页签形态矩阵（DOM 断言）：licenses 与 uiDemo 全真形态；其余三形态已由 SC-DEMO-TAB-01/02
+  // 与 SC-REQ-TABSROW-02 的 DOM 断言覆盖（docs 缺省右路与演示缺失序列）——
   await i_openItem(f, demo.id);
-  const pure = await f.page.evaluate(() => {
-    // 以下为纯函数分支矩阵环境夹具（模拟页签/载荷形态以覆盖容错分支），仅环境改写，
-    // 不经任何业务动作写状态。
-    const I = window.ATBActions.items, A = f_applicationActions().app;
-    const out = {};
-    // drawerDocTabs：licenses T/F、uiDemo T/F、docs 缺省 || 右路；docs 含 test-report.md 不再产出页签
-    out.tabsAll = I.drawerDocTabs({ docs: ['README.md', 'design.md', 'licenses.md', 'test-report.md'], uiDemo: true });
-    out.tabsBare = I.drawerDocTabs({ docs: ['README.md'], uiDemo: false });
-    out.tabsDemoOnly = I.drawerDocTabs({ docs: ['README.md'], uiDemo: true });
-    out.tabsNoDocs = I.drawerDocTabs({ uiDemo: false });
-    // normalizeDrawerTab：有效归一 / 失效回落 info / 演示失效回落说明 / item 空（&& 左假）
-    out.normValid = A.normalizeDrawerTab('design.md');
-    out.normInvalidInfo = A.normalizeDrawerTab('bogus-tab');
-    const savedItem = state.drawer.item;
-    state.drawer.item = { ...savedItem, uiDemo: false };
-    out.normDemoFallback = A.normalizeDrawerTab('ui-demo');
-    state.drawer.item = null;
-    out.normNoItem = A.normalizeDrawerTab('README.md');
-    state.drawer.item = savedItem;
-    A.normalizeDrawerTab('info'); // 恢复页签态
-    // drawerDocument：演示 loading / 结构化含 backing loading / unchanged / 缓存命中 / 无缓存
-    // loading / 结构化缺 backing absent / 非 JSON 错误形态不涉及；item 空 docs 右路与缺文档 absent
-    out.docUiDemo = A.drawerDocument('ui-demo').phase;
-    out.docCasesLoading = A.drawerDocument('cases').phase;
-    const savedDoc = state.drawer.doc;
-    state.drawer.doc = 'README.md';
-    out.docReadmeUnchanged = A.drawerDocument('README.md').phase;
-    out.docDesignLoading = A.drawerDocument('design.md').phase;
-    state.drawer.doc = 'design.md';
-    state.drawer.docCache['README.md'] = '<p>缓存说明</p>';
-    out.docReadmeCached = A.drawerDocument('README.md').phase;
-    delete state.drawer.docCache['README.md'];
-    state.drawer.doc = savedDoc;
-    state.drawer.item = null;
-    out.docNoItemCases = A.drawerDocument('cases').phase;
-    out.docNoItemReadme = A.drawerDocument('README.md').phase;
-    state.drawer.item = { ...savedItem, docs: [] };
-    out.docCasesAbsent = A.drawerDocument('cases').phase;
-    out.docReadmeAbsent = A.drawerDocument('README.md').phase;
-    state.drawer.item = savedItem;
-    return out;
-  });
-  // 预期 1：纯函数矩阵全部落地
-  assert.deepEqual(pure.tabsAll, ['README.md', 'ui-demo', 'design.md', 'licenses.md', 'cases', 'test-report.md'], '全条件真时固定页签和条件页签均依序展示');
-  assert.deepEqual(pure.tabsBare, ['README.md', 'design.md', 'cases', 'test-report.md'], '无演示无附加页签序列');
-  assert.deepEqual(pure.tabsDemoOnly, ['README.md', 'ui-demo', 'design.md', 'cases', 'test-report.md'], '仅演示页签序列');
-  assert.deepEqual(pure.tabsNoDocs, ['README.md', 'design.md', 'cases', 'test-report.md'], 'docs 缺省页签序列');
-  assert.equal(pure.normValid, 'design.md', '有效页签归一透传');
-  assert.equal(pure.normInvalidInfo, 'info', '失效页签回落基本信息');
-  assert.equal(pure.normDemoFallback, 'README.md', '演示失效回落说明');
-  assert.equal(pure.normNoItem, 'info', 'item 空回落基本信息');
-  assert.equal(pure.docUiDemo, 'loading', '演示页签恒 loading');
-  assert.equal(pure.docCasesLoading, 'loading', '结构化含 backing 走 loading');
-  assert.equal(pure.docReadmeUnchanged, 'unchanged', '文档已载入时 unchanged');
-  assert.equal(pure.docDesignLoading, 'loading', '无缓存走 loading');
-  assert.equal(pure.docReadmeCached, 'cached', '缓存命中');
-  assert.equal(pure.docNoItemCases, 'absent', 'item 空结构化页签按缺文档处理');
-  assert.equal(pure.docNoItemReadme, 'absent', 'item 空文档页签按缺文档处理');
-  assert.equal(pure.docCasesAbsent, 'absent', '结构化缺 backing 为 absent');
-  assert.equal(pure.docReadmeAbsent, 'absent', '非结构化缺文档为 absent');
+  const allTrueTabs = await f.page.locator('#drawer .drawer-tab').evaluateAll(els => els.map(el => el.dataset.tab));
+  // 预期 1：全条件真时固定页签和条件页签均依序展示
+  assert.deepEqual(allTrueTabs, ['info', 'README.md', 'ui-demo', 'design.md', 'licenses.md', 'cases', 'test-report.md'],
+    `licenses 与演示同时在场时页签应依序展示：${allTrueTabs.join(' → ')}`);
 
-  // —— f_activateDrawerTab 自然路径矩阵：演示（首次 || 右路）/ 文档 loading / unchanged / cached /
-  // 结构化 loading / 缺席空态（cases / design 两种三元路径）——
+  // —— f_activateDrawerTab 自然路径矩阵：演示（首次）/ 文档 loading / unchanged / cached /
+  // 结构化 loading / 缺席空态（cases / design 两种路径）——
   await f.page.locator(i_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "页签形态矩阵（DOM 断言）：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   await f.page.locator(i_drawerTab('design.md')).click();
-  await expect(f.page.locator(i_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('设计正文独特词');
+  await expect(f.page.locator(i_SEL.docView), "页签形态矩阵（DOM 断言）：f.page.locator(t_SEL.docView)").toContainText('设计正文独特词');
   await f.page.locator(i_drawerTab('design.md')).click(); // unchanged
   await f.page.locator(i_drawerTab('README.md')).click(); // cached（README 已在缓存）
-  await expect(f.page.locator(i_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
+  await expect(f.page.locator(i_SEL.docView), "页签形态矩阵（DOM 断言）：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
   await f.page.locator(i_drawerTab('cases')).click(); // 结构化 loading 尾路
-  await expect(f.page.locator(i_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('用例正文独特词');
+  await expect(f.page.locator(i_SEL.docView), "页签形态矩阵（DOM 断言）：f.page.locator(t_SEL.docView)").toContainText('用例正文独特词');
   await f.page.locator(i_SEL.drawerCloseButton).click();
   await i_openItem(f, demoOnly.id);
   await f.page.locator(i_drawerTab('cases')).click(); // 结构化缺 backing → 明确空态
-  await expect(f.page.locator('[data-cases-empty]'), "纯函数矩阵全部落地：f.page.locator('[data-cases-empty]')").toHaveText('暂无测试用例文档');
-  await f.page.locator(i_drawerTab('design.md')).click(); // 缺文档占位（三元假路）
-  await expect(f.page.locator(i_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('尚未创建，开发阶段补充。');
+  await expect(f.page.locator('[data-cases-empty]'), "页签形态矩阵（DOM 断言）：f.page.locator('[data-cases-empty]')").toHaveText('暂无测试用例文档');
+  await f.page.locator(i_drawerTab('design.md')).click(); // 缺文档占位
+  await expect(f.page.locator(i_SEL.docView), "页签形态矩阵（DOM 断言）：f.page.locator(t_SEL.docView)").toContainText('尚未创建，开发阶段补充。');
 
-  // —— f_activateDrawerTab 挂载点缺位短路（环境夹具：移除 #docView 后激活文档页签）——
-  const noView = await f.page.evaluate(() => {
-    document.querySelector('#docView').remove(); // 环境夹具：挂载点缺位形态，非业务捷径
-    f_activateDrawerTab('design.md');
-    const gone = !document.querySelector('#docView');
-    f_renderDrawer(); // 恢复 DOM
-    return gone;
-  });
-  assert.equal(noView, true, '无挂载点激活短路');
-
-  // —— 演示删除回落：refreshDrawer 的 wasDemoTab 真 + tab 回落说明补载 ——
+  // —— 演示删除回落：删除文件 → 重开详情 → 演示页签移除、说明页签可达（SC-DEMO-TAB-06 同口径）——
   await f.page.locator(i_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "页签形态矩阵（DOM 断言）：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   liteFs.unlinkSync(`${i_itemDirectory(demoOnly)}/ui-demo.html`);
-  await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f.page.locator(i_drawerTab('ui-demo')), "纯函数矩阵全部落地：f.page.locator(t_drawerTab('ui-demo'))").toHaveCount(0);
-  await expect(f.page.locator(i_drawerTab('README.md')), "纯函数矩阵全部落地：f.page.locator(t_drawerTab('README.md'))").toHaveAttribute('aria-selected', 'true');
-  await expect(f.page.locator(i_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('需求 3 的原始描述');
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_openItem(f, demoOnly.id);
+  await expect(f.page.locator(i_drawerTab('ui-demo')), "页签形态矩阵（DOM 断言）：f.page.locator(t_drawerTab('ui-demo'))").toHaveCount(0);
+  await f.page.locator(i_drawerTab('README.md')).click();
+  await expect(f.page.locator(i_SEL.docView), "页签形态矩阵（DOM 断言）：f.page.locator(t_SEL.docView)").toContainText('需求 3 的原始描述');
 
-  // —— 迟到回调隔离与守卫早退（loadUiDemoFrame / refreshDrawer 的 mine 假路径全操作数）——
+  // —— 迟到回调隔离形态一（真实竞态）：预检回包挂起期间切走页签 → tab 复核隔离，放行后不落新画面 ——
   await i_openItem(f, demo.id);
-  await f.page.locator(i_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
-  const stale = await f.page.evaluate(async (demoId) => {
-    const root = f_applicationActions();
-    const app = root.app, items = root.items;
-    const out = {};
-    // 形态一：预检未决时同步切页签 → tab 复核隔离（mine 末位假，不落新画面）
-    const p1 = items.loadUiDemoFrame();
-    state.drawer.tab = 'README.md';
-    await p1;
-    out.staleTab = document.querySelectorAll('#docView iframe.ui-demo-frame').length === 0;
-    // 形态二：预检未决时同步再起一次 → seq 复核隔离（mine 第三位假）
-    state.drawer.tab = 'ui-demo';
-    const pa = items.loadUiDemoFrame();
-    const pb = items.loadUiDemoFrame();
-    await pa;
-    await pb;
-    out.staleSeq = !!document.querySelector('#docView iframe.ui-demo-frame');
-    // 形态三：预检未决时关抽屉 → drawer 换代隔离（loadUiDemoFrame mine 首位假）
-    const pc = items.loadUiDemoFrame();
-    app.closeDrawer();
-    await pc;
-    out.staleDrawer = state.drawer.id === null;
-    // 形态四：详情刷新未决时关抽屉 → refreshDrawer mine 首位假（静默丢弃不报错）
-    await app.openDrawer(demoId);
-    const pd0 = items.refreshDrawer();
-    app.closeDrawer();
-    await pd0;
-    out.staleRefreshDrawer = state.drawer.id === null;
-    // 形态五：详情刷新未决时切项目 → refreshDrawer project 复核隔离（静默丢弃）
-    await app.openDrawer(demoId);
-    const savedProject = state.project;
-    const pd = items.refreshDrawer();
-    state.project = '/mock/other-project';
-    await pd;
-    state.project = savedProject;
-    out.staleProject = state.drawer.item !== null;
-    // 形态六：守卫早退——item 空（!it）、无演示（!uiDemo）、非演示页签（tab 复核）；
-    // 守卫先于装载执行，不产生新加载文案
-    const savedItem = state.drawer.item;
-    const loadingBefore = document.querySelectorAll('[data-ui-demo-loading]').length;
-    state.drawer.item = null;
-    items.loadUiDemoFrame();
-    state.drawer.item = { ...savedItem, uiDemo: false };
-    items.loadUiDemoFrame();
-    state.drawer.item = savedItem;
-    const savedTab = state.drawer.tab;
-    state.drawer.tab = 'README.md';
-    items.loadUiDemoFrame();
-    state.drawer.tab = savedTab;
-    out.guardsExited = document.querySelectorAll('[data-ui-demo-loading]').length === loadingBefore;
-    return out;
-  }, demo.id);
-  assert.equal(stale.staleTab, true, '切页签后迟到预检被隔离');
-  assert.equal(stale.staleSeq, true, '同页签并发预检按 seq 隔离且后到者落画面');
-  assert.equal(stale.staleDrawer, true, '关抽屉后迟到预检被隔离');
-  assert.equal(stale.staleRefreshDrawer, true, '关抽屉后迟到刷新静默');
-  assert.equal(stale.staleProject, true, '切项目后迟到刷新被隔离且不破坏详情');
-  assert.equal(stale.guardsExited, true, 'item 空 / 无演示 / 非演示页签守卫早退');
-  // 输入：预检网络拒绝（环境夹具：fetch 置拒后立即还原）→ 失败态文案（catch 真 + mine 真）
-  await f.page.locator(i_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
-  const networkFailed = await f.page.evaluate(async () => {
-    const savedFetch = window.fetch;
-    window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
-    const p = f_applicationActions().items.loadUiDemoFrame();
-    window.fetch = savedFetch;
-    await p;
-    return !!document.querySelector('[data-ui-demo-failed]');
+  let releaseProbe;
+  const probeGate = new Promise((resolve) => { releaseProbe = resolve; });
+  const removeProbeGate = f.environment.http.injectFault({
+    phase: 'response', method: 'GET', path: `/api/item/${demo.id}/demo-embed/ui-demo.html`,
+    wait: probeGate, once: true,
   });
-  assert.equal(networkFailed, true, '网络异常给失败态');
-  // 输入：预检网络拒绝 + 切项目（catch 假 + mine 假 → 静默不落画面）
-  const silentOnStale = await f.page.evaluate(async () => {
-    const savedFetch = window.fetch;
-    const savedProject = state.project;
-    window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
-    const p = f_applicationActions().items.loadUiDemoFrame();
-    state.project = '/mock/other-project';
-    await p;
-    window.fetch = savedFetch;
-    state.project = savedProject;
-    return true;
-  });
-  assert.equal(silentOnStale, true, '迟到网络失败静默');
-  // 输入：重载演示页签恢复内嵌（守卫早退后状态复位核验）
+  // 输入：在「基本信息」页签点「界面演示」（预检被闸门挂起、加载态出现），随后真实点击切回「基本信息」
   await f.page.locator(i_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
+  await f.page.locator('[data-ui-demo-loading]').waitFor({ timeout: 5000 });
+  await f.page.locator(i_drawerTab('info')).click();
+  releaseProbe();
+  removeProbeGate();
+  // 预期 2：切页签后迟到的预检被隔离——不落新画面（最终停在基本信息页签、无内嵌；演示页签
+  // 不处于选中态，隐藏的文档面板里的加载残片由页面按窗格切换语义保留，不再有后续装载）
+  await expect(f.page.locator('#docView iframe.ui-demo-frame'), '切页签后迟到的预检不得落新画面').toHaveCount(0);
+  await expect(f.page.locator(i_drawerTab('info')), '切页签后应停留在基本信息页签').toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator(i_drawerTab('ui-demo')), '演示页签不应处于选中态').toHaveAttribute('aria-selected', 'false');
+  // 输入：重新点「界面演示」（预检已放行、闸门已撤）→ 正常装载，无卡死
+  await f.page.locator(i_drawerTab('ui-demo')).click();
+  await expect(f_demoFrame(f).locator('h1'), '被隔离的迟到预检不得影响后续正常装载').toHaveText('演示标题');
 
-  // —— refreshDrawer 其余形态：演示页签重建 / JSON 未变剪枝 / 文档仍在重载 / 文档缺席回落
-  // （tab 相同 → info；tab 不同 → 占位）/ 空抽屉早退 / 挂载点缺位三态视图 / 详情失败两分支 ——
-  // 输入：标题变更写状态文件 → 刷新（演示页签仍在 → 重新预检装载）
+  // —— 迟到回调隔离形态三（真实竞态）：预检回包挂起期间关闭抽屉 → 换代隔离，重开无残留 ——
+  await f.page.locator(i_drawerTab('ui-demo')).click();
+  await f.page.locator('[data-ui-demo-loading]').waitFor({ timeout: 5000 });
+  let releaseProbe2;
+  const probeGate2 = new Promise((resolve) => { releaseProbe2 = resolve; });
+  const removeProbeGate2 = f.environment.http.injectFault({
+    phase: 'response', method: 'GET', path: `/api/item/${demo.id}/demo-embed/ui-demo.html`,
+    wait: probeGate2, once: true,
+  });
+  await f.page.locator(i_drawerTab('README.md')).click();
+  await f.page.locator(i_drawerTab('ui-demo')).click();
+  await f.page.locator('[data-ui-demo-loading]').waitFor({ timeout: 5000 });
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  releaseProbe2();
+  removeProbeGate2();
+  // 预期 3：关抽屉后迟到的预检被隔离——抽屉保持关闭（无报错弹层），无新画面
+  await expect(f.page.locator(i_SEL.drawerTitle), '关抽屉后迟到预检不得重开抽屉').toHaveCount(0);
+  await expect(f.page.locator('#docView iframe.ui-demo-frame'), '关抽屉后迟到预检不得落画面').toHaveCount(0);
+
+  // —— 网络异常（浏览器真实离线）→ 失败态；恢复在线后重试装载成功 ——
+  await i_openItem(f, demo.id);
+  await f.context.setOffline(true);
+  await f.page.locator(i_drawerTab('ui-demo')).click();
+  // 预期 4：网络异常给失败态
+  await expect(f.page.locator('[data-ui-demo-failed]'), '网络异常应给失败态').toBeVisible();
+  await f.context.setOffline(false);
+  // 输入：恢复在线后重试（重新激活页签触发装载）
+  await f.page.locator(i_drawerTab('README.md')).click();
+  await f.page.locator(i_drawerTab('ui-demo')).click();
+  await expect(f_demoFrame(f).locator('h1'), '恢复在线后重新装载应显示演示').toHaveText('演示标题');
+
+  // —— refreshDrawer 形态（经后台轮询真实触发：数据变更 + 周期 gate 推进一轮）——
+  // 输入：标题变更写状态文件 → 推进一轮轮询（演示页签仍在 → 重新预检装载）
   const detailNow = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${demo.id}.json`));
   f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${demo.id}.json`, JSON.stringify({ ...detailNow, title: '改名后的需求 1' }));
-  await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f.page.locator(i_SEL.drawerHeadTitle), "纯函数矩阵全部落地：f.page.locator(t_SEL.drawerHeadTitle)").toHaveText('改名后的需求 1');
-  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
-  // 输入：再次刷新（JSON 未变 → 剪枝）仍保留内嵌
-  await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
-  // 输入：激活 README（doc=README）→ 状态文件 updatedAt 变更 → 刷新（文档仍在 → loadDoc 重载路径）
+  await f.environment.timers.i_tickIntervals();
+  // 预期 5：详情刷新后标题与内嵌同步更新
+  await expect(f.page.locator(i_SEL.drawerHeadTitle), '轮询刷新后详情标题应更新').toHaveText('改名后的需求 1');
+  await expect(f_demoFrame(f).locator('h1'), '演示页签在详情刷新后应重新装载').toHaveText('演示标题');
+  // 输入：改另一条目的数据（本条详情 JSON 未变）→ 再推进一轮（轮询仍刷新详情：签名相同 → 剪枝）
+  const bareNow = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${bare.id}.json`));
+  f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${bare.id}.json`, JSON.stringify({ ...bareNow, title: '无关条目改名' }));
+  await f.environment.timers.i_tickIntervals();
+  // 预期 6：详情载荷未变的刷新按剪枝处理——内嵌保持，不被重建或清空
+  await expect(f_demoFrame(f).locator('h1'), '载荷未变的刷新应剪枝并保留内嵌').toHaveText('演示标题');
+  // 输入：重开详情落到说明页签 → 状态文件 updatedAt 变更 → 推进一轮（文档仍在 → 重载路径）
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_openItem(f, demo.id);
   await f.page.locator(i_drawerTab('README.md')).click();
-  await expect(f.page.locator(i_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
+  await expect(f.page.locator(i_SEL.docView), "页签形态矩阵（DOM 断言）：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
   const detailAfter = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${demo.id}.json`));
   f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${demo.id}.json`, JSON.stringify({ ...detailAfter, updatedAt: '2026-10-02T08:00:00.000Z' }));
-  await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f.page.locator(i_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
-  // 输入：删除 README.md → 刷新（文档缺席：tab===cur → f_activateDrawerTab('info')）
+  await f.environment.timers.i_tickIntervals();
+  // 预期 7：文档仍在 → 刷新后重载说明正文
+  await expect(f.page.locator(i_SEL.docView), '文档仍在时刷新应重载说明正文').toContainText('需求 1 的原始描述');
+  // 输入：删除 README.md，同一轮补一处状态文件变更（仅删文档不改 /api/board 签名——docs 不进
+  // 看板载荷，签名不变则轮询剪枝、抽屉不刷新）→ 推进一轮：签名真实变化 → 轮询触发详情刷新 →
+  // 详情 docs 不再含 README.md → 当前页签（README）回落基本信息
+  const f_touchBare = (marker) => {
+    const bareNow = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${bare.id}.json`));
+    f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${bare.id}.json`, JSON.stringify({ ...bareNow, title: `无关条目改名 ${marker}` }));
+  };
   liteFs.unlinkSync(`${i_itemDirectory(demo)}/README.md`);
-  await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f.page.locator(i_drawerTab('info')), "纯函数矩阵全部落地：f.page.locator(t_drawerTab('info'))").toHaveAttribute('aria-selected', 'true');
-  // 输入：恢复 README → 激活 README 重建 doc → 切回 info（doc 留存）→ 再删 README → 刷新
-  // （文档缺席：tab≠cur → f_showDocPlaceholder 占位路径）
+  f_touchBare('A');
+  await f.environment.timers.i_tickIntervals();
+  await expect(f.page.locator(i_drawerTab('info')), '文档缺席时当前页签应回落基本信息').toHaveAttribute('aria-selected', 'true');
+  // 输入：恢复 README，同一轮补状态文件变更（重开抽屉的 item.docs 也要靠轮询刷新才会含 README）
+  // → 激活 README 重建 doc → 切回基本信息（doc 留存）→ 再删 README，同一轮再补一处状态文件变更
+  // → 推进一轮（签名变化 → 详情刷新：文档缺席且当前页签不同 → 说明正文回落占位）
   const readmeText = `# ${demo.id} 改名后的需求 1\n\n## 描述\n\n需求 1 的原始描述。\n\n## 验收标准\n\n- 页面操作符合预期。\n`;
   f.environment.fs.writeTextFile(`${i_itemDirectory(demo)}/README.md`, readmeText);
-  await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
+  f_touchBare('B');
+  await f.environment.timers.i_tickIntervals();
   await f.page.locator(i_drawerTab('README.md')).click();
   await f.page.locator(i_drawerTab('info')).click();
   liteFs.unlinkSync(`${i_itemDirectory(demo)}/README.md`);
-  await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  // 预期 2：说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）
-  await expect(f.page.locator(i_SEL.docView), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator(t_SEL.docView)").toContainText('选择上方文档查看');
-  // 输入：空抽屉早退（refreshDrawer / loadUiDemoFrame 的 !id 形态）+ 挂载点缺位三态视图
-  await f.page.locator(i_SEL.drawerCloseButton).click();
-  const closed = await f.page.evaluate(() => {
-    const app = f_applicationActions();
-    const out = {};
-    app.items.refreshDrawer();
-    out.refreshClosed = !document.querySelector('#drawer .drawer-tab');
-    app.items.loadUiDemoFrame();
-    out.frameClosed = !document.querySelector('#docView iframe');
-    // 三态视图挂载点缺位形态（空抽屉无 #docView）
-    f_showUiDemoLoading();
-    f_showUiDemoFrame('/api/item/x/demo-embed/ui-demo.html');
-    f_showUiDemoFailed('任意原因');
-    out.viewsClosed = !document.querySelector('#docView');
-    return out;
-  });
-  assert.equal(closed.refreshClosed, true, '空抽屉刷新早退');
-  assert.equal(closed.frameClosed, true, '空抽屉装载早退');
-  assert.equal(closed.viewsClosed, true, '无挂载点三态视图早退');
-  // 输入：详情读取失败（回包阶段 500）→ 刷新（catch 真 + mine 真 → f_toast + 关抽屉）
+  f_touchBare('C');
+  await f.environment.timers.i_tickIntervals();
+  // 预期 8：说明正文回落占位，页签仍在（固定页签）
+  await expect(f.page.locator(i_SEL.docView), '文档缺席且页签不同时应回落占位').toContainText('选择上方文档查看');
+  // 输入：详情读取失败（回包阶段 500）→ 推进一轮轮询触发详情刷新（catch → toast + 关抽屉）
   await i_openItem(f, demo.id);
   f.environment.http.injectFault({ phase: 'response', method: 'GET', path: `/api/item/${demo.id}`, status: 500, body: { error: '详情读取故障' }, once: true });
-  await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f.page.locator(i_SEL.toast), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator(t_SEL.toast)").toContainText('详情读取故障');
-  await expect(f.page.locator(i_SEL.drawerTitle), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
-  // 输入：详情读取失败 + 切项目（catch 假路径：mine 假 → 静默不关抽屉）
-  await i_openItem(f, demo.id);
-  f.environment.http.injectFault({ phase: 'response', method: 'GET', path: `/api/item/${demo.id}`, status: 500, body: { error: '详情读取故障' }, once: true });
-  const staleFail = await f.page.evaluate(async () => {
-    const savedProject = state.project;
-    const p = f_applicationActions().items.refreshDrawer();
-    state.project = '/mock/other-project';
-    await p;
-    state.project = savedProject;
-    return { drawerStillOpen: !!state.drawer.item };
-  });
-  assert.equal(staleFail.drawerStillOpen, true, '迟到失败静默不关抽屉');
+  const failNow = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${bare.id}.json`));
+  f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${bare.id}.json`, JSON.stringify({ ...failNow, title: '无关条目再次改名' }));
+  await f.environment.timers.i_tickIntervals();
+  // 预期 9：详情读取失败如实提示并关闭抽屉
+  await expect(f.page.locator(i_SEL.toast), '详情读取失败应如实提示').toContainText('详情读取故障');
+  await expect(f.page.locator(i_SEL.drawerTitle), '详情读取失败应关闭抽屉').toHaveCount(0);
+
+  // —— 纯内部时序守卫分支（不单独要求界面覆盖，原断言意图说明）——
+  // 并发 seq 复核（同页签双预检）、详情刷新期间切项目复核、loadUiDemoFrame 的 item 空 / 无演示 /
+  // 非演示页签守卫早退、refreshDrawer 空抽屉早退、三态视图挂载点缺位早退：这些分支需要把页面
+  // 内部状态（state.project / state.drawer.item / state.drawer.tab）改写到与真实操作矛盾的中间
+  // 值、或在抽屉关闭后直调内部方法才能构造，真实用户操作无法到达；按 REQ-20261208-005 不改
+  // 页面内部状态、不给页面新增对外接口，本轮起不在界面用例里覆盖（断言意图保留于本说明）。
+  // 迟到失败的「切项目静默」形态同上（需切项目竞态）。
 
   // —— 剩余形态：失败原因双形态（disc 页签形态随 REQ-20261201-005 删除讨论模块一并移除） ——
-  await f.page.locator(i_SEL.drawerCloseButton).click();
+  // （抽屉已被预期 9 的详情读取失败关闭：直接重开，无需再点关闭）
   await i_openItem(f, demo.id);
-  // 输入：500 故障回 JSON 错误体（失败原因三元真路 → 服务端 error 文案）
+  // 输入：500 故障回 JSON 错误体（失败原因真路 → 服务端 error 文案）
   f.environment.http.injectFault({ phase: 'response', method: 'GET', path: `/api/item/${demo.id}/demo-embed/ui-demo.html`, status: 500, body: { error: '演示文件不存在：ui-demo.html（条目 REQ-20261001-001 目录内未找到）' }, once: true });
   await f.page.locator(i_drawerTab('ui-demo')).click();
   await expect(f.page.locator('[data-ui-demo-failed]'), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator('[data-ui-demo-failed]')").toBeVisible();
   await expect(f.page.locator('[data-ui-demo-failed] .muted'), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator('[data-ui-demo-failed] .muted')").toContainText('演示文件不存在');
-  // 输入：502 故障回非 JSON 字符串体（失败原因三元假路 → 状态码文案）
+  // 输入：502 故障回非 JSON 字符串体（失败原因假路 → 状态码文案）
   f.environment.http.injectFault({ phase: 'response', method: 'GET', path: `/api/item/${demo.id}/demo-embed/ui-demo.html`, status: 502, body: '网关错误文本', once: true });
   await f.page.locator(i_drawerTab('README.md')).click();
   await f.page.locator(i_drawerTab('ui-demo')).click();

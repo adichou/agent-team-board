@@ -5,6 +5,7 @@
 // 不替换业务函数。修复后取提示词应走与 AI 开发一致的会抛错通道（接口失败如实提示、不动剪贴板）。
 // 断言约定：本单新行为的判定用 node:assert（红灯必须是断言失败），就绪等待用 expect。
 import assert from 'node:assert/strict';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_BOARD_ROOT, i_boardData, i_clipboard, i_item, i_openBoard } from '../../lib/lite-board.mjs';
@@ -45,8 +46,10 @@ async function f_openTestPanel(t, provided) {
 }
 
 // 私有：预置剪贴板原内容并确认基线成立（之后用它区分「拷贝了」和「没动」）。
-async function f_seedClipboard(f) {
-  await f.page.evaluate(async (text) => { await navigator.clipboard.writeText(text); }, f_OLD_CLIPBOARD);
+// REQ-20261208-005：预置经剪贴板门面 t_mock 内存实现，并登记随例卸载（共享页不残留）。
+async function f_seedClipboard(t, f) {
+  await liteBrowser.t_clipboard.t_mock({ text: f_OLD_CLIPBOARD });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); });
   assert.equal(await i_clipboard(f), f_OLD_CLIPBOARD, '操作前剪贴板应是预置的原内容');
 }
 
@@ -113,7 +116,7 @@ async function f_openRunningTestRound(t) {
     await f_waitFor(async () => ((await f_toastText(f)) || '').includes('已复制')),
     '第一次开始成功时应提示已复制提示词',
   );
-  await f_seedClipboard(f);
+  await f_seedClipboard(t, f);
   return f;
 }
 
@@ -129,7 +132,7 @@ test('SC-01 测试分区点复制调度提示词后剪贴板是完整提示词',
   const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));
   const fs = f.environment.fs;
   const promptBefore = f.requests('GET', f_TEST_PROMPT).length;
-  await f_seedClipboard(f);
+  await f_seedClipboard(t, f);
   // 输入：点启动区的「复制调度提示词」
   await f.page.locator('#testCopyPrompt').click();
   // 预期 1+2：剪贴板 = 接口返回的调度提示词，提示条说明已复制
@@ -176,7 +179,7 @@ test('SC-02 测试分区点重新复制后剪贴板是完整提示词', async fu
  */
 test('SC-03 测试分区取不到提示词时如实提示失败不说已复制', async function testSC03TestPromptFetchFailureReportsFailure(t) {
   const f = await f_openTestPanel(t, i_boardData({ git: false, items: [f_reported(1), f_reported(2)] }));
-  await f_seedClipboard(f);
+  await f_seedClipboard(t, f);
   const removeFault = f.environment.http.injectFault({ method: 'GET', path: f_TEST_PROMPT, status: 503, body: { error: '服务暂不可用（用例注入）' } });
   try {
     // 输入：接口不可用时点「复制调度提示词」。传输层注入的请求不进服务端账本，失败是否如实反馈

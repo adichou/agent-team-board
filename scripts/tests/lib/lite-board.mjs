@@ -27,12 +27,14 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import { i_gitFace, i_seedGitRepository } from './atb-git-proxy.mjs';
 
 import browser from 'litenvi-node/lite-browser.mjs';
-import { i_setTimerMock, i_tickIntervals } from './browser-signals.mjs';
+import { i_setTimerMock, i_tickIntervals, i_resetTimerMock } from './browser-signals.mjs';
 import { fileURLToPath } from 'node:url';
 
 // 夹具保留原调用入口，周期 gate 控制改为显式导入页面门面；浏览器承载仍由 lite-browser 提供。
 // REQ-20261102-001：信号触发插桩（i_fireSingalTimeout）随确认超时改 page.clock 口径退役。
-const f_liteBrowser = { ...browser, i_setTimerMock, i_tickIntervals };
+// REQ-20261208-005：lite-browser 承载接口改名 t_open/t_page/t_context/t_close（旧名移除），
+// 周期 gate 与页面驱动统一走 t_timer 子对象（browser-signals 转发）。
+const f_liteBrowser = { ...browser, i_setTimerMock, i_tickIntervals, i_resetTimerMock };
 
 // lite 口径项目根 = 虚拟假根（对齐旧链 VM 的 /mock/project）：整棵项目树落内存卷，根级发布
 // 文档/工作区文件与真实仓库天然隔离，杜绝越界写穿透真实磁盘。真实仓库根仅作黑名单排除——
@@ -63,7 +65,7 @@ let f_gitBaseline = null;
 // 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。
 after(async () => {
   try {
-    await f_liteBrowser.close();
+    await f_liteBrowser.t_close();
   } finally {
     liteServer.t_unmock();
     liteHttp.t_unmock();
@@ -124,7 +126,7 @@ async function f_ensureServer() {
   }
   f_PORT = liteServer.t_port(); // 实际绑定端口（serve 已引导，server.mjs 经 socket 前端真实监听）
   f_ORIGIN = `http://127.0.0.1:${f_PORT}`;
-  await f_liteBrowser.open({ locale: 'zh-CN', permissions: ['clipboard-read', 'clipboard-write'] }); // 纯浏览器承载：不再感知服务端口，页面导航由骨架 goto ORIGIN
+  await f_liteBrowser.t_open({ locale: 'zh-CN', permissions: ['clipboard-read', 'clipboard-write'] }); // 纯浏览器承载：不再感知服务端口，页面导航由骨架 goto ORIGIN
   f_booted = true;
 }
 
@@ -234,7 +236,10 @@ export async function i_openBoard(t, provided = {}) {
   const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], timerMock: null, projectRoot: i_PROJECT_ROOT, sourceDirectories: [], ...provided };
   await f_ensureServer();
   for (const rm of f_faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
-  const page = f_liteBrowser.page();
+  // 共享浏览器幂等复用（同模式重复 t_open 返回既有实例）；页面句柄按「成员名即契约」从
+  // t_open 返回的共享对象上取（REQ-20261208-005：lite-browser 承载接口改名 t_ 前缀）。
+  const shared = await f_liteBrowser.t_open({ locale: 'zh-CN', permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = shared.page;
   // 先退出旧应用，再清理存储和数据卷：旧文档的异步回调或退出事件可能补写浏览快照。
   // 同源健康接口没有应用脚本，可安全访问存储，且不会启动轮询消耗下一例的故障。
   await page.goto(`${f_ORIGIN}/api/health`);
@@ -261,11 +266,23 @@ export async function i_openBoard(t, provided = {}) {
   if (options.uninitializedBoard) {
     await page.locator('#initCard').waitFor({ timeout: 10_000 }); // 未初始化：等初始化卡（看板隐藏）
   }
+  // 周期 gate 是页面级单例状态：卸载随例登记（REQ-20261208-005 装配↔清理配对），不留到文件级
+  // 收尾——未装配时 t_unmock 是页面端静默 no-op，登记无害；装配则在本例内开关成对出现。
+  // 页面端门面模块实例随页面导航销毁（lite-browser 契约）：本例把共享页导航离看板壳
+  //（about:blank、/api/health 等没有 import map 的文档）时页面里已无该实例可卸载，
+  // 驱动只会因「解析不到模块」报错——此时按已清理处理；页面仍在看板壳则照常驱动卸载。
+  t.after(async () => {
+    const page = f_liteBrowser.t_page();
+    if (page.isClosed()) return;
+    const onMappedPage = await page.evaluate(() => Boolean(document.querySelector('script[type="importmap"]'))).catch(() => false);
+    if (!onMappedPage) return;
+    await f_liteBrowser.i_resetTimerMock();
+  });
   if (options.timerMock) await f_liteBrowser.i_setTimerMock(options.timerMock);
   liteServer.t_resetRequests(); // 用例观测从页面就绪后起算
   const fixture = {
     page,
-    context: f_liteBrowser.context(), // 弹层用例（waitForEvent('page') 等）沿用共享上下文
+    context: shared.context, // 弹层用例（waitForEvent('page') 等）沿用共享上下文
     environment: {
       fs: f_envFs(),
       http: {
@@ -296,8 +313,9 @@ export function i_itemDirectory(it, projectRoot = i_PROJECT_ROOT) {
   return `${projectRoot}/agent-team-board/data/${folder}/${it.id}`;
 }
 
-// 剪贴板读取（原 utils.clipboard 契约）
-export const i_clipboard = (fixture) => fixture.page.evaluate('navigator.clipboard.readText()');
+// 剪贴板读取（原 utils.clipboard 契约）：REQ-20261208-005 起读写统一经 lite-browser 剪贴板门面——
+// 门面默认透传浏览器原生剪贴板（页面生产代码同样经门面写入），t_mock 后读内存实现。
+export const i_clipboard = () => browser.t_clipboard.t_readText();
 
 // 读全部条目状态（真实根口径，对齐 req-util.readItems 签名）
 export function i_readItems(fixture) {

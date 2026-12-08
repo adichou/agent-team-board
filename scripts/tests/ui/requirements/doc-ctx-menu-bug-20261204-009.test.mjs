@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_clipboard, i_openReqBoard, i_boardData, i_item, i_readState, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_SEL, i_lane, i_openItem, i_drawerTab } from '../../lib/req-selectors.mjs';
@@ -83,8 +84,9 @@ function f_expectedBoardRef({ id, name, lineLabel, path, text }) {
 test('SC-01 文档页签右键弹出讨论菜单且零页面报错', async function testDocTabContextMenuOpensWithoutPageError(t) {
   // 输入：一个待接受条目 REQ-20261001-001；剪贴板预置旧内容（收起通道不执行复制的观测基线）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await f.page.evaluate(() => navigator.clipboard.writeText('复制前的旧内容'));
+  // REQ-20261208-005：预置旧内容改经剪贴板门面（t_mock 内存实现，不碰真实剪贴板）
+  await liteBrowser.t_clipboard.t_mock({ text: '复制前的旧内容' });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   const errors = f_watchPageErrors(f, t);
   // 输入：打开详情切 README 页签；正文段落上右键
   await i_openItem(f, a.id);
@@ -117,8 +119,9 @@ test('SC-01 文档页签右键弹出讨论菜单且零页面报错', async funct
 test('SC-02 复制引用逐字等于删除前格式且反馈正确', async function testCopyDocReferenceFormatAndFeedback(t) {
   // 输入：一个待接受条目；剪贴板预置旧内容作基线
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await f.page.evaluate(() => navigator.clipboard.writeText('复制前的旧内容'));
+  // REQ-20261208-005：预置旧内容改经剪贴板门面（t_mock 内存实现，不碰真实剪贴板）
+  await liteBrowser.t_clipboard.t_mock({ text: '复制前的旧内容' });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   assert.equal(await i_clipboard(f), '复制前的旧内容', '操作前剪贴板应为预置旧内容（基线）');
   // 输入：打开详情切 README 页签；选中描述段全文后右键，点「💬 讨论」
   await i_openItem(f, a.id);
@@ -256,29 +259,24 @@ test('SC-05 工作区文档引用指向工作区并带讨论要求', async funct
 test('SC-06 复制失败降级手动复制且恢复后可重试', async function testCopyFailureFallsBackToManualCopy(t) {
   // 输入：一个待接受条目；剪贴板预置旧内容作基线
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await f.page.evaluate(() => navigator.clipboard.writeText('复制前的旧内容'));
+  // REQ-20261208-005：预置旧内容改经剪贴板门面（t_mock 内存实现，不碰真实剪贴板）
+  await liteBrowser.t_clipboard.t_mock({ text: '复制前的旧内容' });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   await i_openItem(f, a.id);
   await f.page.locator(i_drawerTab('README.md')).click();
   const paragraph = f.page.locator(i_SEL.docParagraph).filter({ hasText: a.description });
   await f_selectAll(paragraph);
   await paragraph.click({ button: 'right' });
-  // 输入：菜单打开后注入剪贴板故障（writeText 抛错 + execCommand 降级也失败），点「💬 讨论」
+  // 输入：菜单打开后注入剪贴板故障（门面 writeError 令经门面的写入失败 + execCommand 降级也失败），点「💬 讨论」
+  await liteBrowser.t_clipboard.t_mock({ text: '复制前的旧内容', writeError: new Error('剪贴板权限被拒绝') });
   const restore = await f.page.evaluateHandle(() => {
-    const ownWriteText = Object.getOwnPropertyDescriptor(navigator.clipboard, 'writeText');
     const ownExecCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
     const execCommand = document.execCommand.bind(document);
-    Object.defineProperty(navigator.clipboard, 'writeText', {
-      configurable: true,
-      value: async () => { throw new DOMException('剪贴板权限被拒绝', 'NotAllowedError'); },
-    });
     Object.defineProperty(document, 'execCommand', {
       configurable: true,
       value: (command, ...args) => command === 'copy' ? false : execCommand(command, ...args),
     });
     return () => {
-      if (ownWriteText) Object.defineProperty(navigator.clipboard, 'writeText', ownWriteText);
-      else delete navigator.clipboard.writeText;
       if (ownExecCommand) Object.defineProperty(document, 'execCommand', ownExecCommand);
       else delete document.execCommand;
     };
@@ -307,7 +305,9 @@ test('SC-06 复制失败降级手动复制且恢复后可重试', async function
   } finally {
     await restore.evaluate((undo) => undo());
   }
-  // 输入：撤销故障后重试——重新选中、右键、点「💬 讨论」
+  // 输入：撤销故障后重试——先卸载故障注入回透传（同 -qa SC-14 口径：断言/重试前 t_unmock，
+  // 用例级清理仍由开例登记的 t.after 承担，不漏清），再重新选中、右键、点「💬 讨论」
+  await liteBrowser.t_clipboard.t_unmock();
   await f_selectAll(paragraph);
   await paragraph.click({ button: 'right' });
   assert.equal(await f_menuCountWithGrace(f), 1, '右键应先弹出「💬 讨论」自定义菜单');

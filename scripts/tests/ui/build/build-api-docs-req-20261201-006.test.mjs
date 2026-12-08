@@ -296,20 +296,18 @@ test('SC-API-08 人工确认与决断持久化', async function test_SC_API_08_�
   await expect.poll(() => f_pending(f.page), { message: "全部采纳后计数：() => f_pending(f.page)" }).toContain('待确认 0 处');
   // 预期 4：剩余一条变为已接受
   assert.match(await f_cards(f.page).nth(2).innerText(), /已接受/, '全部采纳后剩余差异应为已接受');
-  // 输入：绕过页面直接对越界序号、非接口文件、非法值发决断
-  const api = await f.page.evaluate(async (run) => {
-    const post = (body) => fetch('/api/build/docs-api/decision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'BLD-20261008-001', runId: run, ...body }) })
-      .then(async (r) => ({ status: r.status, body: await r.json() }));
-    return {
-      outOfRange: await post({ file: 'API-export.md', idx: 9, decision: 'accepted' }),
-      notApi: await post({ file: 'README.md', idx: 0, decision: 'rejected' }),
-      badDecision: await post({ file: 'API-export.md', idx: 0, decision: 'maybe' }),
-    };
-  }, runId);
+  // 输入：绕过页面直接对越界序号、非接口文件、非法值发决断（经测试进程的 loopback 直调面，
+  // REQ-20261208-005 起不再在 page.evaluate 里发写请求）
+  const post = (body) => f.environment.http.request('POST', '/api/build/docs-api/decision', { id: 'BLD-20261008-001', runId, ...body });
+  const api = {
+    outOfRange: await post({ file: 'API-export.md', idx: 9, decision: 'accepted' }),
+    notApi: await post({ file: 'README.md', idx: 0, decision: 'rejected' }),
+    badDecision: await post({ file: 'API-export.md', idx: 0, decision: 'maybe' }),
+  };
   // 预期 5：三种非法决断都被服务端拒绝（400）
-  assert.equal(api.outOfRange.status, 400, `越界序号应被拒绝（实际 ${api.outOfRange.status}：${JSON.stringify(api.outOfRange.body)}）`);
-  assert.equal(api.notApi.status, 400, `非接口文档文件的决断应被拒绝（实际 ${api.notApi.status}：${JSON.stringify(api.notApi.body)}）`);
-  assert.equal(api.badDecision.status, 400, `非法决断值应被拒绝（实际 ${api.badDecision.status}：${JSON.stringify(api.badDecision.body)}）`);
+  assert.equal(api.outOfRange.status, 400, `越界序号应被拒绝（实际 ${api.outOfRange.status}：${JSON.stringify(api.outOfRange.json)}）`);
+  assert.equal(api.notApi.status, 400, `非接口文档文件的决断应被拒绝（实际 ${api.notApi.status}：${JSON.stringify(api.notApi.json)}）`);
+  assert.equal(api.badDecision.status, 400, `非法决断值应被拒绝（实际 ${api.badDecision.status}：${JSON.stringify(api.badDecision.json)}）`);
 });
 
 /**
@@ -360,10 +358,10 @@ test('SC-API-09 定稿加入发布文档与语言变体', async function test_SC
   // 预期 4：定稿按钮消失，行状态「已加入发布文档」
   assert.equal(await f.page.locator('[data-api-finalize]').count(), 0, '定稿后不应再有定稿按钮');
   assert.deepEqual(await f_rowStates(f.page), ['已加入发布文档', '已加入发布文档'], '定稿后每行状态应为「已加入发布文档」');
-  // 输入：重复触发定稿（接口兜底，防重复登记）
-  const again = await f.page.evaluate(() => fetch('/api/build/docs-api/finalize', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'BLD-20261008-001' }) }).then(async (r) => ({ status: r.status, body: await r.json() })));
+  // 输入：重复触发定稿（接口兜底，防重复登记；loopback 直调，不在 evaluate 里发写请求）
+  const again = await f.environment.http.request('POST', '/api/build/docs-api/finalize', { id: 'BLD-20261008-001' });
   // 预期 5：重复定稿被拒（已加入发布文档），列表不重复登记
-  assert.equal(again.status, 400, `重复定稿应被拒绝（实际 ${again.status}：${JSON.stringify(again.body)}）`);
+  assert.equal(again.status, 400, `重复定稿应被拒绝（实际 ${again.status}：${JSON.stringify(again.json)}）`);
   const cnAgain = await f.page.locator('#bldDocPanel_cn .bld-doc-row .bld-doc-fname').allInnerTexts();
   assert.equal(cnAgain.filter((n) => n === 'API-export.md').length, 1, '重复定稿不应在列表重复登记接口文档');
 });

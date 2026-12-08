@@ -261,16 +261,15 @@ test('SC-07 首轮定时任务请求挂起时不清草稿', async function test_
   const gate = new Promise((resolve) => { release = resolve; });
   const removeFault = f.environment.http.injectFault({ method: 'GET', path: '/api/cron-tasks', wait: gate, once: true });
   t.after(() => { release(); removeFault(); });
-  // 发起一拍但不等它结束（本轮刷新会卡在挂起的请求上）
-  await f.page.evaluate(() => {
-    window.__atbQaTick = import('litenvi-node/lite-browser-timer.mjs').then(({ default: timer }) => timer.t_tickIntervals());
-  });
+  // 发起一拍但不等它结束（本轮刷新会卡在挂起的请求上）；推进改经环境定时门面
+  //（REQ-20261208-005：不再把 tick Promise 挂到 window 临时对象上）
+  const tick = f.environment.timers.i_tickIntervals();
   const held = await f_waitLedger(f, 'GET', '/api/cron-tasks');
   assert.equal(held.finished, false, '时序前提：放行前首轮定时任务请求应确实被闸门挂起（账本记录未完成）');
   assert.equal(await f_valueOf(input), '33', '请求挂起期间草稿应保留');
   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc7'), true, '请求挂起期间不应整抽屉重建');
   release();
-  await f.page.evaluate(() => window.__atbQaTick);
+  await tick;
   assert.equal(f.requests('GET', '/api/cron-tasks')[0].finished, true, '放行后挂起的请求应完成');
   assert.equal(f.requests('GET', '/api/cron-tasks')[0].status, 200, '放行后首轮定时任务请求应成功返回（首次成功到达）');
   assert.equal(await f_valueOf(input), '33', '挂起请求放行后草稿应保留');

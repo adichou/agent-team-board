@@ -337,20 +337,17 @@ test('SC-SKILL-04 人工确认与决断持久化', async function test_SC_SKILL_
   // 预期 4：剩余一条（guide.md）变为已接受，guide.md 行为「已处理 1 处」
   assert.match(await f_cards(f.page).nth(2).innerText(), /已接受/, '全部采纳后剩余建议应为已接受');
   assert.deepEqual(await f_rowStates(f.page), ['已处理 2 处', '无问题', '已处理 1 处', '无问题'], '全部采纳后三份有建议的文档都应是「已处理 n 处」');
-  // 输入：绕过页面直接对越界序号、非技能文件发决断
-  const api = await f.page.evaluate(async (run) => {
-    const post = (body) => fetch('/api/build/docs-skills/decision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'BLD-20261008-001', runId: run, ...body }) })
-      .then(async (r) => ({ status: r.status, body: await r.json() }));
-    return {
-      outOfRange: await post({ file: 'skills/demo-skill/SKILL.md', idx: 9, decision: 'accepted' }),
-      notSkill: await post({ file: 'skills/README.md', idx: 0, decision: 'rejected' }),
-      badDecision: await post({ file: 'skills/demo-skill/SKILL.md', idx: 0, decision: 'maybe' }),
-    };
-  }, runId);
+  // 输入：绕过页面直接对越界序号、非技能文件发决断（loopback 直调，不在 evaluate 里发写请求）
+  const post = (body) => f.environment.http.request('POST', '/api/build/docs-skills/decision', { id: 'BLD-20261008-001', runId, ...body });
+  const api = {
+    outOfRange: await post({ file: 'skills/demo-skill/SKILL.md', idx: 9, decision: 'accepted' }),
+    notSkill: await post({ file: 'skills/README.md', idx: 0, decision: 'rejected' }),
+    badDecision: await post({ file: 'skills/demo-skill/SKILL.md', idx: 0, decision: 'maybe' }),
+  };
   // 预期 5：三种非法决断都被服务端拒绝（400）
-  assert.equal(api.outOfRange.status, 400, `越界序号应被拒绝（实际 ${api.outOfRange.status}：${JSON.stringify(api.outOfRange.body)}）`);
+  assert.equal(api.outOfRange.status, 400, `越界序号应被拒绝（实际 ${api.outOfRange.status}：${JSON.stringify(api.outOfRange.json)}）`);
   assert.equal(api.notSkill.status, 400, `非技能文件的决断应被拒绝（实际 ${api.notSkill.status}：${JSON.stringify(api.notSkill.body)}）`);
-  assert.equal(api.badDecision.status, 400, `非法决断值应被拒绝（实际 ${api.badDecision.status}：${JSON.stringify(api.badDecision.body)}）`);
+  assert.equal(api.badDecision.status, 400, `非法决断值应被拒绝（实际 ${api.badDecision.status}：${JSON.stringify(api.badDecision.json)}）`);
 });
 
 /**
@@ -369,10 +366,10 @@ test('SC-SKILL-05 文档合并前的技能核对门禁', async function test_SC_
   // 预期 1：尚未核对——按钮禁用并说明原因
   assert.equal(await mergeBtn.getAttribute('aria-disabled'), 'true', '尚未进行技能核对时文档合并应禁用');
   assert.match(await mergeBtn.getAttribute('title'), /尚未进行 AI 技能核对/, `禁用原因应为尚未核对（实际：${await mergeBtn.getAttribute('title')}）`);
-  // 预期 1b：绕过页面直接调接口同样被拒
-  const refusedBefore = await f.page.evaluate(() => fetch('/api/build/docs/merge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'BLD-20261008-001' }) }).then(async (r) => ({ status: r.status, body: await r.json() })));
+  // 预期 1b：绕过页面直接调接口同样被拒（loopback 直调，不在 evaluate 里发写请求）
+  const refusedBefore = await f.environment.http.request('POST', '/api/build/docs/merge', { id: 'BLD-20261008-001' });
   assert.equal(refusedBefore.status, 400, `尚未核对时合并接口应返回 400（实际：${JSON.stringify(refusedBefore)}）`);
-  assert.match(String(refusedBefore.body.error || ''), /尚未进行 AI 技能核对/, '合并接口的拒绝原因应为尚未核对');
+  assert.match(String(refusedBefore.json?.error || ''), /尚未进行 AI 技能核对/, '合并接口的拒绝原因应为尚未核对');
   // 输入：Agent 启动核对（不收尾）
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   const { runId } = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
@@ -387,7 +384,7 @@ test('SC-SKILL-05 文档合并前的技能核对门禁', async function test_SC_
   // 预期 3：还有待确认建议时禁止合并，提示带条数；接口同步拒绝
   assert.equal(await mergeBtn.getAttribute('aria-disabled'), 'true', '还有待确认建议时文档合并应禁用');
   assert.match(await mergeBtn.getAttribute('title'), /还有 1 条建议待确认/, `禁用原因应带待确认条数（实际：${await mergeBtn.getAttribute('title')}）`);
-  const refusedPending = await f.page.evaluate(() => fetch('/api/build/docs/merge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'BLD-20261008-001' }) }).then(async (r) => ({ status: r.status, body: await r.json() })));
+  const refusedPending = await f.environment.http.request('POST', '/api/build/docs/merge', { id: 'BLD-20261008-001' });
   assert.equal(refusedPending.status, 400, `还有待确认建议时合并接口应返回 400（实际：${JSON.stringify(refusedPending)}）`);
   // 输入：回到文档与翻译，拒绝这条建议
   await f.page.locator('[data-step="docs"]').click();
@@ -535,11 +532,11 @@ test('SC-SKILL-08 缺失原文或替换文字的回执被拒', async function te
   // 预期 5：非法回执都没有写入——仍显示进行中且已回执 0 条，没有任何建议卡
   assert.match(await f_block(f.page).innerText(), /AI 技能核对进行中[\s\S]*已回执 0 条建议/, '非法回执不应产生建议（应显示已回执 0 条）');
   assert.equal(await f_cards(f.page).count(), 0, '非法回执后不应出现建议卡');
-  // 输入：核对未收尾时直接调决断接口
-  const running = await f.page.evaluate(async (run) => fetch('/api/build/docs-skills/decision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'BLD-20261008-001', runId: run, file: 'skills/demo-skill/SKILL.md', idx: 0, decision: 'accepted' }) }).then(async (r) => ({ status: r.status, body: await r.json() })), runId);
+  // 输入：核对未收尾时直接调决断接口（loopback 直调，不在 evaluate 里发写请求）
+  const running = await f.environment.http.request('POST', '/api/build/docs-skills/decision', { id: 'BLD-20261008-001', runId, file: 'skills/demo-skill/SKILL.md', idx: 0, decision: 'accepted' });
   // 预期 6：运行中决断返回 400 并说明未收尾
-  assert.equal(running.status, 400, `运行未收尾时决断应被拒绝（实际 ${running.status}：${JSON.stringify(running.body)}）`);
-  assert.match(String(running.body.error || ''), /未收尾/, '运行中决断的拒绝原因应说明未收尾');
+  assert.equal(running.status, 400, `运行未收尾时决断应被拒绝（实际 ${running.status}：${JSON.stringify(running.json)}）`);
+  assert.match(String(running.json?.error || ''), /未收尾/, '运行中决断的拒绝原因应说明未收尾');
 });
 
 /**

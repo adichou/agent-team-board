@@ -188,10 +188,11 @@ test('SC-25 队列已空时点开始不进入运行态', async function test_SC_
   await expect(start, "SC-25 无可领条目时「开始」应不可点").toBeDisabled();
   const hint = await start.getAttribute('title');
   assert.match(hint ?? '', /没有可领条目|暂无已计划候选/, `无可领条目时应有提示：${hint}`);
-  // 预期 2：服务端兜底拒绝——队列已空时启动请求被拒并说明原因
-  const resp = await f.page.evaluate(`fetch('/api/batch/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.text().then((b) => ({ status: r.status, body: b })))`);
-  assert.equal(resp.status, 400, `队列已空时启动请求应被拒绝：${resp.status} ${resp.body}`);
-  assert.match(resp.body, /当前没有可领条目/, `拒绝提示应说明没有可领条目：${resp.body}`);
+  // 预期 2：服务端兜底拒绝——队列已空时启动请求被拒并说明原因（loopback 直调，不在 evaluate 里发写请求；
+  // 直调面 JSON 回包只给 json 字段，错误文案从 json.error 取原文）
+  const resp = await f.environment.http.request('POST', '/api/batch/create', {});
+  assert.equal(resp.status, 400, `队列已空时启动请求应被拒绝：${resp.status} ${JSON.stringify(resp.json)}`);
+  assert.match(String(resp.json?.error || ''), /当前没有可领条目/, `拒绝提示应说明没有可领条目：${JSON.stringify(resp.json)}`);
   // 预期 3：不产生运行记录，面板保持未运行（预启动态没有运行状态行，也没有终止按钮）
   assert.equal(f_runCount(f), 0, '队列已空时启动不应产生运行记录');
   assert.equal(await drawer.locator('.chip.batch-st').count(), 0, '面板应保持未运行（无运行状态行）');
@@ -328,13 +329,8 @@ test('SC-39 复制调度提示词后剪贴板无批次号且按钮短暂显示�
   // 输入：点复制
   const f = await f_openDevelopPanel(t, i_boardData({ items: [i_item(1, { status: 'planned' })] }));
   const drawer = f.page.locator('#batchDrawer');
-  // 按钮回弹是异步且短暂的：点击前先在页面里挂一个文字变化观察器，记下按钮出现过的所有文字（不靠睡眠等）
-  await drawer.locator('#devCopyPrompt').evaluate((el) => {
-    window.__atbSc39Seen = new Set([el.textContent]);
-    window.__atbSc39Observer = new MutationObserver(() => window.__atbSc39Seen.add(el.textContent));
-    window.__atbSc39Observer.observe(el, { childList: true, characterData: true, subtree: true });
-  });
-  await drawer.locator('#devCopyPrompt').click();
+  const copyButton = drawer.locator('#devCopyPrompt');
+  await copyButton.click();
   // 预期 1：剪贴板内容
   // 剪贴板写入是异步的：等它落到非空文本再读（等不到就是复制失败，由下面的断言报出）
   await expect.poll(() => i_clipboard(f), { message: "SC-39 复制后剪贴板应出现提示词文本", timeout: 8000 }).not.toBe('');
@@ -342,19 +338,10 @@ test('SC-39 复制调度提示词后剪贴板无批次号且按钮短暂显示�
   assert.equal(typeof copied, 'string', `应复制出提示词文本：${JSON.stringify(copied)}`);
   assert.match(copied, /loop check/, '提示词应含核对入口 loop check');
   assert.doesNotMatch(copied, /batch-|--batch/, '提示词不应包含批次号或 --batch 参数');
-  // 预期 2：按钮短暂显示已复制——读观察器记下的全部按钮文字，断开观察器
-  const seenButtonTexts = await drawer.locator('#devCopyPrompt').evaluate((el) => {
-    window.__atbSc39Observer.disconnect();
-    window.__atbSc39Seen.add(el.textContent);
-    const seen = [...window.__atbSc39Seen];
-    delete window.__atbSc39Seen;
-    delete window.__atbSc39Observer;
-    return seen;
-  });
-  assert.equal(
-    seenButtonTexts.some((text) => /已复制/.test(text || '')), true,
-    `复制后按钮应短暂显示「已复制」（观察到按钮文字依次为：${JSON.stringify(seenButtonTexts)}）`,
-  );
+  // 预期 2：按钮短暂显示已复制——「已复制」是短暂文案（随即回弹原文），测试进程高频轮询按钮
+  // 文字捕获瞬态（REQ-20261208-005 起不再往页面挂 MutationObserver 临时对象）；随后断言回弹
+  await expect.poll(() => copyButton.innerText(), { timeout: 2000, message: '复制后按钮应短暂显示「已复制」' }).toContain('已复制');
+  await expect.poll(() => copyButton.innerText(), { timeout: 5000, message: '「已复制」反馈应回弹为原按钮文案' }).not.toContain('已复制');
   // 预期 3：只复制，不启动
   assert.equal(f.requests('POST', '/api/batch/create').length, 0, '复制提示词不应发出启动请求');
   assert.equal(f_runCount(f), 0, '复制提示词不应产生运行记录');

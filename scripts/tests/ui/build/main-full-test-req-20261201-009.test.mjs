@@ -461,19 +461,15 @@ test('SC-09 服务端拒绝同一版本测试进行中的再次发布启动', as
   await f_waitInFlight(f);
   await f_waitTestCommand(f);
   assert.equal(f_calls(f_isTest).length, 1, '确认发布后应发出全量测试命令');
-  // 输入：取页面首次 start 请求的路径与请求体，原样重发一次（服务端层面的重复启动；测试挂起期间首次请求尚未回包，只要求已发出）。
+  // 输入：取页面首次 start 请求的路径与请求体，原样重发一次（服务端层面的重复启动；测试挂起期间
+  // 首次请求尚未回包，只要求已发出；loopback 直调，REQ-20261208-005 起不在 evaluate 里发写请求）。
   const first = f.environment.http.requests.find(r => r.method === 'POST' && r.path.endsWith('/start'));
   assert.ok(first, '首次发布启动请求应已发出并有回包');
   const project = new URL(f.page.url()).searchParams.get('project');
-  const replay = await f.page.evaluate(async ([path, body, proj]) => {
-    const res = await fetch(`${path}?project=${encodeURIComponent(proj)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
-    let data = {};
-    try { data = await res.json(); } catch { data = { error: '' }; } // 非 JSON 回包按空错误信息处理，仍以状态码判断拒绝
-    return { ok: res.ok, status: res.status, error: data.error || '' };
-  }, [first.path, first.body, project]);
+  const replay = await f.environment.http.request('POST', `${first.path}?project=${encodeURIComponent(project)}`, first.body);
   // 预期 1：服务端拒绝并说明原因。
-  assert.equal(replay.ok, false, `测试进行中的再次发布启动应被服务端拒绝（实际 ${replay.status}）：${replay.error}`);
-  assert.match(replay.error, /发布/, `拒绝原因应说明已有发布进行中：${replay.error}`);
+  assert.ok(replay.status >= 400, `测试进行中的再次发布启动应被服务端拒绝（实际 ${replay.status}）：${replay.json?.error || replay.text || ''}`);
+  assert.match(String(replay.json?.error || replay.text || ''), /发布/, `拒绝原因应说明已有发布进行中：${replay.json?.error || replay.text || ''}`);
   // 输入：放行测试命令。
   npm.release();
   await f_waitSettled(f);

@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-import { i_openReqBoard as openBaseBoard, i_boardData as baseBoardData, i_item, i_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
+import { i_openReqBoard as openBaseBoard, i_boardData as baseBoardData, i_clipboard, i_item, i_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
 import { i_openItem, i_SEL, i_drawerTab, i_lane } from '../../lib/req-selectors.mjs';
 
 const f_DEMO_TEST_FILE = 'scripts/tests/demo.test.mjs';
@@ -520,7 +520,7 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await f.page.locator('[data-summary-copy]').click();
   await f.page.locator(i_SEL.toast, { hasText: '已复制' }).waitFor({ state: 'visible' });
-  const copiedUncovered = await f.page.evaluate(() => navigator.clipboard.readText());
+  const copiedUncovered = await i_clipboard(f); // REQ-20261208-005：读取经剪贴板门面透传读真实剪贴板
   assert.ok(copiedUncovered.includes(a.id), `复制内容应包含条目完整编号 ${a.id}：${copiedUncovered}`);
   assert.ok(copiedUncovered.includes(a.title), `复制内容应包含条目标题原文「${a.title}」：${copiedUncovered}`);
   assert.ok(copiedUncovered.includes('未覆盖'), `复制内容应说明清单是未覆盖行：${copiedUncovered}`);

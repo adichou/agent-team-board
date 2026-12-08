@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_openBoard, i_boardData, i_item, i_itemDirectory, i_BOARD_ROOT, i_clipboard } from '../../lib/lite-board.mjs';
 import { i_row, i_lane, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
 
@@ -88,7 +89,8 @@ test('SC-REQ-ROW-04 在需求和 Bug 详情顶部使用列表同款图标', asyn
   const reqCopyName = `复制单号 ${req.id}`;
   const bugCopyName = `复制单号 ${bug.id}`;
   const listIcon = await i_row(f, req.id).getByRole('button', { name: reqCopyName, exact: true }).innerText();
-  await f.page.evaluate(async () => { await navigator.clipboard.writeText('复制前的内容'); });
+  await liteBrowser.t_clipboard.t_mock({ text: '复制前的内容' }); // REQ-20261208-005：预置内容经剪贴板门面
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   // 预期 1：观测列表图标和剪贴板初始内容。
   assert.equal(listIcon, '⧉', '需求列表应提供重叠方框复制图标作为样式参照');
   assert.equal(await i_clipboard(f), '复制前的内容', '打开详情前剪贴板应有与需求单号不同的初始值');

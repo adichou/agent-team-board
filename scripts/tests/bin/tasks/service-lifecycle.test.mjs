@@ -37,9 +37,10 @@ function f_processExists(pid) {
 // 私有：准备完整 CLI 启动流程，返回启动结果与健康接口中的守护进程 PID。
 async function f_openService(t) {
   const port = await f_freePort();
-  const { page } = await browser.open({ locale: 'zh-CN' });
+  // REQ-20261208-005：lite-browser 承载接口改名 t_open/t_close（无旧名别名）
+  const { page } = await browser.t_open({ locale: 'zh-CN' });
   t.after(async () => {
-    await browser.close();
+    await browser.t_close();
     liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock();
   });
   liteFs.t_mock({ exclude: [f_REPO, f_LIB] });

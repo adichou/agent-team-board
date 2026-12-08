@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_boardData, i_BOARD_ROOT, i_clipboard, i_item, i_openReqBoard, i_seedHold } from '../../lib/lite-board.mjs';
 import { i_openConfirmation, i_CONFIRM_ID } from '../../lib/confirms-util.mjs';
 import { i_seedAnalysisConfirm } from '../../lib/confirm-data.mjs';
@@ -44,23 +45,17 @@ async function f_openHold(t, patch = () => {}) {
   return { ...f, copy: f.page.locator(f_HOLD_COPY) };
 }
 
-// 令浏览器两种复制方式都失败；返回值调用后恢复，供 finally 清理。
+// 令浏览器两种复制方式都失败：门面写入失败（页面生产代码经门面写剪贴板）+ 浏览器原生
+// execCommand 拦截；返回 execCommand 还原句柄，供 finally 清理。REQ-20261208-005。
 function f_breakClipboard(page) {
   return page.evaluateHandle(() => {
-    const ownWriteText = Object.getOwnPropertyDescriptor(navigator.clipboard, 'writeText');
     const ownExecCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
     const execCommand = document.execCommand.bind(document);
-    Object.defineProperty(navigator.clipboard, 'writeText', {
-      configurable: true,
-      value: async () => { throw new DOMException('剪贴板权限被拒绝', 'NotAllowedError'); },
-    });
     Object.defineProperty(document, 'execCommand', {
       configurable: true,
       value: (command, ...args) => (command === 'copy' ? false : execCommand(command, ...args)),
     });
     return () => {
-      if (ownWriteText) Object.defineProperty(navigator.clipboard, 'writeText', ownWriteText);
-      else delete navigator.clipboard.writeText;
       if (ownExecCommand) Object.defineProperty(document, 'execCommand', ownExecCommand);
       else delete document.execCommand;
     };
@@ -161,7 +156,9 @@ test('SC-CONFIRM-COPY-03 分析面板复制失败保留原剪贴板并可重试'
   // 输入：预置剪贴板原文，再令两种复制方式失败
   const f = await f_openAnalysis(t, (r) => { r.background = '用于分析的问题背景'; });
   assert.equal(await f.copy.count(), 1, '分析面板表单态应提供一个复制问题与背景按钮');
-  await f.page.evaluate(async () => { await navigator.clipboard.writeText('复制前的内容'); });
+  // REQ-20261208-005：预置与写入失败注入均经剪贴板门面（t_mock 预置；writeError 令经门面的写入失败）
+  await liteBrowser.t_clipboard.t_mock({ text: '复制前的内容', writeError: new Error('剪贴板权限被拒绝') });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   assert.equal(await i_clipboard(f), '复制前的内容', '操作前剪贴板应有原内容');
   const restore = await f_breakClipboard(f.page);
   try {
@@ -176,7 +173,8 @@ test('SC-CONFIRM-COPY-03 分析面板复制失败保留原剪贴板并可重试'
     await restore.dispose();
   }
 
-  // 输入：恢复剪贴板后重试
+  // 输入：恢复剪贴板（卸载内存剪贴板回到透传）后重试
+  await liteBrowser.t_clipboard.t_unmock();
   await f.copy.click();
   // 预期 2：重试得到全文（REQ-20261203-004 起末尾另追加写入指令）
   await expect.poll(() => i_clipboard(f), { message: '恢复后重试应复制全文' }).toContain([

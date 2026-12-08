@@ -239,23 +239,36 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async function
   assert.deepEqual(JSON.parse(f.requests('POST', '/api/dispatch/codex/retry-item')[0].body), { runId: f_RUN_ID, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } }, '重试只提交选中运行及新模型');
   // 预期 3：失败不改写历史模型快照
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/runs/${f_RUN_ID}/run.json`)).modelSnapshot.modelId, 'old-model', '失败不能改写历史模型');
-  // 输入：重试响应被闸门挂起（在途）时，对 busy 禁用按钮程序化派发点击——本机 Chromium 对
-  // disabled 按钮的 dispatchEvent 仍会执行监听器（BUG-20261101-001 诊断），用例因此验证
-  // 点击处理器状态守卫本身，不再依赖「disabled 按钮吞掉程序化事件」这一不成立前提
+  // 输入：重试请求在服务端真实受理后把响应挂起（response 阶段：执行已开跑），对 busy 禁用按钮
+  // 的「重复触发」防线拆两半验证（REQ-20261208-005 决定一）：页面防线断言按钮禁用、页面侧不发
+  // 第二个请求；服务端防线经页面同源请求通道直连重复请求，断言互斥拒绝且不产生第二次执行
   const gate = Promise.withResolvers();
-  await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', wait: gate.promise, once: true });
+  await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', phase: 'response', wait: gate.promise, once: true });
+  const f_runsOnDisk = () => f.environment.fs.listDir(`${i_BOARD_ROOT}/runtime/dispatch/runs`).length;
   try {
     await f.page.locator('#cxRetryItem').click();
     await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length, { message: "失败不改写历史模型快照：() => f.requests('POST', '/api/dispatch/codex/retry-item').length" }).toBe(2);
     const retry = f.page.locator('#cxRetryItem');
-    // 预期 4a：busy 窗口内按钮 disabled
+    // 预期 4a：busy 窗口内按钮 disabled（页面防线）
     await expect(retry, "busy 窗口内按钮 disabled：retry").toBeDisabled();
-    await retry.dispatchEvent('click');
     // 用例页时钟处于 pauseAt 冻结态：rAF/原生定时器不自行前进，等待须走假时钟推进（clock 控制为
     // R5 认可的合法同步手段，禁的是固定真实睡眠猜测完成）；300ms < 2s 轮询周期，不误触发轮询
     await f.page.clock.fastForward(300);
-    // 预期 4：在途重复触发不产生第二个请求（状态守卫拦截，不依赖 disabled 吞事件）
+    // 预期 4：在途期间页面不产生第二个请求（状态守卫拦截，不依赖 disabled 吞事件）
     assert.equal(f.requests('POST', '/api/dispatch/codex/retry-item').length, 2, '在途重试重复触发不得产生第二个请求');
+    const runsAfterFirst = f_runsOnDisk();
+    // 预期 4b：服务端防线——重复重试被服务端拒绝且不产生第二次执行（运行记录数不变）。
+    // 拒绝文案取决于首次重试派生的执行生命周期（REQ-20261208-005 第二轮：两种合法拒绝都保护
+    // 「不重复执行」，按到达时序出现其一，均属本断言的保护范围）：
+    //   · 执行仍在途（S.current 在位）→「当前有执行进行中（…），完成后可再试」；
+    //   · 执行已收尾且首次重试派生了更新的执行记录（M13 过期请求核对）→「该条目已有更新的执行
+    //     记录（run-…），请刷新后对新记录操作」。
+    const origin = new URL(f.page.url()).origin;
+    const duplicate = await f.page.request.post(`${origin}/api/dispatch/codex/retry-item`, { data: { runId: f_RUN_ID, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } } });
+    const duplicateBody = await duplicate.json().catch(() => null);
+    assert.equal(duplicateBody?.ok, false, `在途重试的重复请求应被服务端拒绝（实际 ${duplicate.status()}：${JSON.stringify(duplicateBody)}）`);
+    assert.match(String(duplicateBody?.error || ''), /当前有执行进行中|已有更新的执行记录/, `拒绝文案应为互斥或过期请求核对两种合法拒绝之一（实际：${JSON.stringify(duplicateBody)}）`);
+    assert.equal(f_runsOnDisk(), runsAfterFirst, '被拒绝的重复请求不得产生第二次执行（运行记录数不变）');
   } finally { gate.resolve(); }
   await expect(f.page.locator('#toast'), "在途重复触发不产生第二个请求（状态守卫拦截，不依赖 disabled 吞事件）：f.page.locator('#toast')").toContainText('已以新配置启动');
 });

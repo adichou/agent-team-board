@@ -200,27 +200,35 @@ test('SC-REQ-BATCH-07 档位选择隔离和非选择档隐藏控件', async func
   await expect(f.page.locator(i_SEL.batchMenu), "开发中档整体隐藏批量操作入口：f.page.locator(t_SEL.batchMenu)").toBeHidden();
 });
 
-/** 场景：批量接受在途时接受菜单项与勾选框禁用，强制触发不产生第二个请求，放行后最终 accepted。单号 REQ-20261021-001。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 单号 BUG-20261206-001（在途禁用改在展开的批量菜单内观察）。 */
+/** 场景：批量接受在途时接受菜单项与勾选框禁用、页面不发第二个请求；重复提交的服务端约定
+ * （已接受条目再接受被拒、状态不被二次改写）经页面同源请求通道直连验证，放行后最终 accepted。
+ * 单号 REQ-20261021-001。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 单号 BUG-20261206-001（在途禁用改在展开的批量菜单内观察）。 */
 test('SC-REQ-BATCH-08 批量接受在途禁止重复操作', async function test_SC_REQ_BATCH_08_批量接受在途禁止重复操作(t) {
-  // 输入：一个待接受条目 REQ-20261001-001；注入挂起故障——001 的状态 POST 被人工闸门挂起
-  //（wait promise），请求在途不返回
+  // 输入：一个待接受条目 REQ-20261001-001；注入响应阶段挂起故障——001 的状态 POST 真实受理
+  // 后（条目已落 accepted）回包被人工闸门挂起（REQ-20261208-005 决定一：服务端防线要在服务端
+  // 真实处理后验证，传输层挂起时服务端还没见到请求）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   const gate = Promise.withResolvers();
-  await f.environment.http.injectFault({ method: 'POST', path: `/api/item/${a.id}/status`, wait: gate.promise, once: true });
+  await f.environment.http.injectFault({ method: 'POST', path: `/api/item/${a.id}/status`, phase: 'response', wait: gate.promise, once: true });
   try {
     // 输入：① 展开菜单点「全选」；② 再展开点「接受所选」（流转期间菜单保持展开）
     await i_openBatchMenu(f);
     await f.page.locator(i_SEL.selectAllButton).click();
     await i_openBatchMenu(f);
     await f.page.locator(i_SEL.acceptSelectedButton).click();
-    // 预期 1：在途期间接受菜单项与勾选框禁用
+    // 预期 1：在途期间接受菜单项与勾选框禁用（页面防线）
     await expect(f.page.locator(i_SEL.acceptSelectedButton), "在途期间接受菜单项与勾选框禁用：f.page.locator(t_SEL.acceptSelectedButton)").toBeDisabled();
     await expect(i_row(f, a.id).getByRole('checkbox'), "在途期间接受菜单项与勾选框禁用：t_row(f, a.id).getByRole('checkbox')").toBeDisabled();
-    // 输入：② 在菜单项禁用状态下再用 dispatchEvent 强制点击一次
-    await f.page.locator(i_SEL.acceptSelectedButton).dispatchEvent('click');
-    // 预期 2：强制点击不产生第二个 POST（仅 1 次）
-    await expect.poll(() => f.requests('POST', `/api/item/${a.id}/status`).length, { message: "强制点击不产生第二个 POST（仅 1 次）：() => f.requests('POST', `/api/item/${a.id}/status`).length" }).toBe(1);
-    // 输入：③ 释放闸门放行请求
+    // 预期 2：页面不产生第二个 POST（仅 1 次）
+    await expect.poll(() => f.requests('POST', `/api/item/${a.id}/status`).length, { message: "页面不得产生第二个 POST（仅 1 次）：() => f.requests('POST', `/api/item/${a.id}/status`).length" }).toBe(1);
+    // 预期 2（续，REQ-20261208-005 决定一）：重复提交的服务端防线——已受理为 accepted 后，同样的
+    // 接受请求经页面同源请求通道直连被拒（网页端不允许 accepted → accepted），状态不被二次改写
+    const origin = new URL(f.page.url()).origin;
+    const duplicate = await f.page.request.post(`${origin}/api/item/${a.id}/status`, { data: { to: 'accepted' } });
+    assert.equal(duplicate.status(), 403, `已受理为 accepted 后重复接受应被服务端拒绝（实际 ${duplicate.status()}：${JSON.stringify(await duplicate.json().catch(() => null))}）`);
+    assert.match(String((await duplicate.json().catch(() => null))?.error || ''), /accepted/, `拒绝文案应点名当前状态 accepted：${JSON.stringify(await duplicate.json().catch(() => null))}`);
+    assert.equal(i_readState(f, a.id).status, 'accepted', '被拒的重复提交不得改写状态');
+  // 输入：③ 释放闸门放行请求
   } finally { gate.resolve(); }
   // 预期 3：放行后条目最终 accepted
   await expect.poll(() => i_readState(f, a.id).status, { message: "放行后条目最终 accepted：() => t_readState(f, a.id).status" }).toBe('accepted');

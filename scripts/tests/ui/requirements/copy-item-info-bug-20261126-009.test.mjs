@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_boardData, i_clipboard, i_item, i_itemDirectory, i_openReqBoard, i_PROJECT_ROOT, i_readState } from '../../lib/lite-board.mjs';
 import { i_lane, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
 
@@ -83,7 +84,8 @@ test('SC-01 复制内容包含条目信息、未覆盖行说明与清单', async
   const report = f.environment.fs.readTextFile(reportPath);
   const state = JSON.stringify(i_readState(f, item.id));
   const writes = f.requests('POST', /.*/).length;
-  await f.page.evaluate(async () => { await navigator.clipboard.writeText('复制前的内容'); });
+  await liteBrowser.t_clipboard.t_mock({ text: f_baseline }); // REQ-20261208-005：预置内容经剪贴板门面
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   assert.equal(await i_clipboard(f), f_baseline, '操作前剪贴板应为写入的原内容（基线）');
 
   // 操作：从真实按钮触发生产复制逻辑。
@@ -171,7 +173,8 @@ test('SC-G1 无未覆盖行不复制空壳内容', async function testEmptyRepor
     id: 'BUG-20261001-009', type: 'bug', status: 'accepted', title: '复制按钮缺少条目信息',
     docs: { 'coverage-report.md': f_report([]) },
   })]);
-  await f.page.evaluate(async () => { await navigator.clipboard.writeText('复制前的内容'); });
+  await liteBrowser.t_clipboard.t_mock({ text: f_baseline }); // REQ-20261208-005：预置内容经剪贴板门面
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   assert.equal(await i_clipboard(f), f_baseline, '操作前剪贴板应为写入的原内容（基线）');
 
   // 操作：点复制。
@@ -193,23 +196,20 @@ test('SC-03 复制失败保留原剪贴板且重试后复制完整内容', async
   // 输入：有未覆盖行的报告、原剪贴板内容与一次性剪贴板故障。
   const item = f_copyItem();
   const f = await f_open(t, [item]);
-  await f.page.evaluate(async () => { await navigator.clipboard.writeText('复制前的内容'); });
+  await liteBrowser.t_clipboard.t_mock({ text: f_baseline }); // REQ-20261208-005：预置内容经剪贴板门面
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   assert.equal(await i_clipboard(f), f_baseline, '操作前剪贴板应为写入的原内容（基线）');
+  // 故障注入：writeError 令页面经门面的写入失败（触发页面既定 execCommand 降级），浏览器原生
+  // copy 命令保持原样用 evaluateHandle 拦截（document 为浏览器内置全局）。
+  await liteBrowser.t_clipboard.t_mock({ text: f_baseline, writeError: new Error('剪贴板权限被拒绝') });
   const restore = await f.page.evaluateHandle(() => {
-    const ownWriteText = Object.getOwnPropertyDescriptor(navigator.clipboard, 'writeText');
     const ownExecCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
     const execCommand = document.execCommand.bind(document);
-    Object.defineProperty(navigator.clipboard, 'writeText', {
-      configurable: true,
-      value: async () => { throw new DOMException('剪贴板权限被拒绝', 'NotAllowedError'); },
-    });
     Object.defineProperty(document, 'execCommand', {
       configurable: true,
       value: (command, ...args) => command === 'copy' ? false : execCommand(command, ...args),
     });
     return () => {
-      if (ownWriteText) Object.defineProperty(navigator.clipboard, 'writeText', ownWriteText);
-      else delete navigator.clipboard.writeText;
       if (ownExecCommand) Object.defineProperty(document, 'execCommand', ownExecCommand);
       else delete document.execCommand;
     };
@@ -225,7 +225,8 @@ test('SC-03 复制失败保留原剪贴板且重试后复制完整内容', async
     await restore.dispose();
   }
 
-  // 操作：恢复剪贴板能力后重试同一按钮。
+  // 操作：恢复剪贴板能力（卸载内存剪贴板回到透传）后重试同一按钮。
+  await liteBrowser.t_clipboard.t_unmock();
   await f.page.locator('[data-summary-copy]').click();
   // 预期 2：重试成功——剪贴板被重新写入并给出成功反馈。
   await expect.poll(() => i_clipboard(f), { message: '恢复后重试应重新写入剪贴板' }).not.toBe(f_baseline);

@@ -60,7 +60,7 @@ liteFs.mkdirSync('/tmp', { recursive: true }); // serve 守护日志 openSync('/
 // 进程级收尾：浏览器与内存门面统一交还（浏览器先关，避免半开连接拖住 close），再清理真实临时目录。
 after(async () => {
   try {
-    await browser.close();
+    await browser.t_close();
   } finally {
     liteChildProcess.t_unmock();
     liteProcess.t_unmock();
@@ -172,12 +172,13 @@ function f_api(port, method, pathname, body) {
 
 let f_browserOpened = false;
 // 私有：确保共享浏览器已打开并返回页面（首例打开，文件收尾统一关闭）。
+// REQ-20261208-005：lite-browser 承载接口改名 t_open/t_page/t_close（无旧名别名）。
 async function f_page() {
   if (!f_browserOpened) {
-    await browser.open({ locale: 'zh-CN' });
+    await browser.t_open({ locale: 'zh-CN' });
     f_browserOpened = true;
   }
-  return browser.page();
+  return browser.t_page();
 }
 
 // 私有：登记看板守护进程 spawn 观测——记录 serve 传给守护进程的监听端口（env ATB_PORT）。

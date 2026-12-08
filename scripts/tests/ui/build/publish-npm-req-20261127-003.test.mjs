@@ -335,7 +335,8 @@ test('SC-NPM-09 重复点击确认只提交一次', async function testDoubleCli
     await runBuiltin();
     return undefined;
   });
-  await f.page.evaluate(() => { const go = document.querySelector('#bldRelGo'); go.click(); go.click(); });
+  // 输入：双击确认（真实用户连击：REQ-20261208-005 起不再在 evaluate 里程序化 click）
+  await f.page.locator('#bldRelGo').dblclick();
   // 预期 1：确认后立即进入发布中并禁用确认按钮。
   await expect(f.page.locator('#bldRelGo'), '确认后应立即禁用确认按钮防止重复提交').toBeDisabled();
   await expect.poll(() => f_calls('publish').length, { timeout: 5000, message: '挂起的上传应已发出一次' }).toBe(1);

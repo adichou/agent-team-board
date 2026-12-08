@@ -173,12 +173,16 @@ test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async function test_SC_REQ
 });
 
 /** 场景：f_renderDrawer 全形态渲染矩阵——各状态 / 归属 / 报告 / 完成态 / 下属 Bug / Bug 单自然路径
- * 逐条渲染，文档页签激活态、占位、空守卫与词典缺键容错在真实页面执行。
+ * 逐条渲染，文档页签激活态与未知状态占位经真实条目数据在真实页面执行。
+ * REQ-20261208-005 修订：不再借 evaluate 改页面内部状态驱动「空条目守卫」「词典缺键回退」两个
+ * 纯内部容错分支——它们无法由真实用户操作到达（见条目 test-cases.md 的不单独要求界面覆盖说明），
+ * 原断言意图保留在分支说明里；未知状态占位改用播种特殊状态条目（真实数据夹具）覆盖。
  * 讨论纪要页签、来源讨论归属行与讨论面板随 REQ-20261201-005 删除讨论模块一并移除，
  * 原讨论模块形态分支（HIDDEN_VIEWS 摘除模拟）随模块删除，不再存在。
  * 单号 REQ-20261107-002。 */
 test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_000 }, async function test_SC_REQ_TABSROW_07_f_renderDrawer_全形态渲染矩阵(t) {
   // 输入：覆盖 f_renderDrawer 全部分支的条目矩阵——各状态 / 归属 / 报告 / 完成态 / 下属 Bug / Bug 单
+  //（oddStatus：词典外未知状态，经真实播种覆盖「操作区占位」分支）
   const aReq = i_item(1, { docs: f_FULL_DOCS }); // submitted：按钮行、无徽标、无报告、info 页签
   const aReq2 = i_item(2); // submitted 第二条：详情「下一条」导航目标
   const accReq = i_item(3, { status: 'accepted', parent: aReq.id, lastReport: { at: f_NOW, coverage: 85 } }); // accepted 徽标 + 归属 + 报告带覆盖率
@@ -187,12 +191,15 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
   const devQuiet = i_item(6, { status: 'in-progress' }); // 开发中未上报：提交状态单元不出现（&& 右假）
   const planReq = i_item(7, { status: 'planned' }); // 下属 Bug 列表（详情按 bugs/ 子目录真实派生）
   const bugChild = i_item(8, { id: 'BUG-20261001-001', type: 'bug', parent: planReq.id, status: 'in-progress', agentCompletedAt: f_NOW, lastReport: { at: f_NOW, coverage: 85 } }); // Bug 单：非需求分支 + 提交状态 + 通知带覆盖率
+  const oddBug = i_item(9, { id: 'BUG-20261001-002', type: 'bug', parent: planReq.id, status: 'unknown-status' }); // 词典外未知状态 Bug：操作区渲染「—」占位（经父需求抽屉 data-goto 打开——未知状态条目不进任何档位列表）
   const f = await i_openReqBoard(t, i_boardData({ items: [aReq, aReq2, accReq, devReq, doneReq, devQuiet, planReq], seed(fs) {
     // 存量下属 Bug：需求目录下 bugs/BUG-…/README.md + runtime/status 状态文件（对齐 SC-REQ-ASSOC-04 播种口径）
-    const directory = `${i_itemDirectory(planReq)}/bugs/${bugChild.id}`;
-    fs.mkdirSync(directory, { recursive: true });
-    fs.writeFileSync(`${directory}/README.md`, `# ${bugChild.id}\n\n## 现象\n\n下属缺陷正文`);
-    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/status/${bugChild.id}.json`, JSON.stringify(bugChild));
+    for (const child of [bugChild, oddBug]) {
+      const directory = `${i_itemDirectory(planReq)}/bugs/${child.id}`;
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(`${directory}/README.md`, `# ${child.id}\n\n## 现象\n\n下属缺陷正文`);
+      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/status/${child.id}.json`, JSON.stringify(child));
+    }
   } }));
 
   // —— 自然路径渲染矩阵：切档逐条打开（f_renderDrawer 随真实数据渲染执行）——
@@ -224,52 +231,37 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
   await f.page.locator(i_SEL.drawerCloseButton).click();
   await i_lane(f, 'submitted');
   await i_openItem(f, aReq.id); // 回到首条：prev 禁用 + next 可用
-  // 输入：① 以编程点击触发禁用「上一条」监听器（aria-disabled 禁用态——监听器内分支假路径）
-  await f.page.evaluate(() => document.querySelector('#drawer [data-nav="prev"]').click());
+  // 输入：① 按 ←（REQ-20261208-005 第二轮修订：aria-disabled 按钮在 Playwright 1.64 下不可点——
+  // 可操作性检查视其为未启用；页面声明的真实用户路径是方向键，按钮 aria-keyshortcuts="ArrowLeft"，
+  // 全局键盘处理对边界条目不循环、原样停留在首条——同一「已在第一条时试图上一条」用户场景）
+  await f.page.keyboard.press('ArrowLeft');
+  // 预期（边界不循环）：详情仍停在首条，未跳到上一条
+  await expect(f.page.locator(i_SEL.drawerTitle), "首条按 ← 应停留在当前条目（边界不循环）：f.page.locator(t_SEL.drawerTitle)").toHaveText(aReq.title);
   // 输入：② 点「下一条」（分支真路径 → 打开第二条）
   await f.page.locator('#drawer [data-nav="next"]').click();
   await expect(f.page.locator(i_SEL.drawerTitle), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator(t_SEL.drawerTitle)").toHaveText(aReq2.title);
   await f.page.locator(i_SEL.drawerCloseButton).click();
 
-  // —— 渲染分支补齐（形态一）：文档页签激活态、占位操作按钮、空条目守卫 ——
+  // —— 渲染分支补齐（形态一）：文档页签激活态（真实点击）、未知状态占位（真实播种条目）——
   await i_openItem(f, aReq.id);
-  const renderBranchesA = await f.page.evaluate(() => {
-    const out = {};
-    // 文档页签激活态：点 design.md 后直接重渲染（tab===d 真路径、info 假路径）
-    document.querySelector('#drawer [data-tab="design.md"]').click();
-    f_renderDrawer();
-    out.docTabActive = true;
-    // 占位操作按钮：未知状态 → actionLayout null → 「—」占位
-    const saved = state.drawer.item;
-    state.drawer.item = { ...saved, status: 'unknown-status' };
-    f_renderDrawer();
-    out.placeholder = !!document.querySelector('#drawer .drawer-actions .muted');
-    state.drawer.item = saved;
-    // 空条目守卫：drawer.item 清空 → f_renderDrawer 提前返回
-    state.drawer.item = null;
-    f_renderDrawer();
-    out.earlyReturn = true;
-    state.drawer.item = saved;
-    return out;
-  });
-  // 预期 2：形态一全部落地
-  assert.equal(renderBranchesA.docTabActive, true, '文档页签激活态重渲染');
-  assert.equal(renderBranchesA.placeholder, true, '未知状态操作区占位');
-  assert.equal(renderBranchesA.earlyReturn, true, '空条目守卫提前返回');
-  // —— 渲染分支补齐（形态二）：页签标签回退容错（讨论模块相关分支已随模块删除） ——
-  const renderBranchesB = await f.page.evaluate(() => {
-    const out = {};
-    // 页签标签回退分支：DOC_LABEL 缺键时页签文案回退页签名（容错路径）。
-    // 以下三行为 evaluate 内页面环境夹具——模拟词典缺键以验证渲染容错，非业务交互驱动，
-    // 仅环境改写，不触发任何业务动作。
-    const labelDict = window.ATBActions.items.DOC_LABEL;
-    const savedLabel = labelDict['design.md'];
-    delete labelDict['design.md'];
-    f_renderDrawer();
-    out.labelFallback = document.querySelector('#drawer [data-tab="design.md"]').textContent;
-    labelDict['design.md'] = savedLabel;
-    f_renderDrawer();
-    return out;
-  });
-  assert.equal(renderBranchesB.labelFallback, 'design.md', '页签标签缺词典时回退页签名');
+  // 输入：点「设计」页签（激活态随真实切换渲染）
+  await f.page.locator(i_drawerTab('design.md')).click();
+  // 预期 2：设计页签进入选中态并渲染设计正文（页签激活态随切换真实重渲染）
+  await expect(f.page.locator(i_drawerTab('design.md')), '文档页签激活态随切换重渲染').toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator(i_SEL.docView), '设计正文应随激活渲染').toContainText('设计正文独特词');
+  // 输入：打开词典外未知状态 Bug（真实数据夹具：actionLayout null → 操作区「—」占位。
+  // 未知状态条目不进任何档位列表——真实用户路径是父需求抽屉的「下属 Bug」data-goto 链接）
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_lane(f, 'planned');
+  await i_openItem(f, planReq.id);
+  await f.page.locator(`#drawer [data-goto="${oddBug.id}"]`).first().click();
+  await expect(f.page.locator(i_SEL.drawerTitle), '下属 Bug 链应打开未知状态 Bug 单').toHaveText(oddBug.title);
+  // 预期 3：未知状态操作区渲染占位
+  await expect(f.page.locator('#drawer .drawer-actions .muted'), '未知状态操作区应渲染占位').toHaveCount(1);
+  // —— 纯内部容错分支（不单独要求界面覆盖，原断言意图说明）——
+  // 空条目守卫：f_renderDrawer 开头「条目为空就返回」只在「条目 A 的后台轮询在条目 B 尚未加载完
+  // 时触发重渲染」的时序窗口才会走到，读取失败时页面会提示并关闭抽屉、不会渲染——真实用户操作
+  // 无法把打开中的抽屉置回空条目，不改页面内部状态、不给页面新增对外接口（见 README SPEC-06）。
+  // 词典缺键回退：drawerDocTabs 只产出固定页签名，词典对这些键恒在——「DOC_LABEL 缺键」只能在
+  // 改写页面内部词典时构造，同上不单独要求界面覆盖。
 });

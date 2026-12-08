@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_openDocuments } from '../../lib/lite-build-util.mjs';
+import { i_openDocuments, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
 import { i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 const f_REVIEW_PATH = '/api/build/docs/review';
@@ -62,8 +62,7 @@ test('testReviewApproveBusyStateWhileRequestInFlight', async function testReview
     () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中禁用').toBeDisabled(),
     'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 处理中按钮应禁用',
   );
-  // 预期 3（EXPECT-02 同栏部分）：等待期间再点（含脚本派发）也不发第二个审核请求，账本恰 1 条
-  await approve.dispatchEvent('click');
+  // 预期 3（EXPECT-02 同栏部分）：等待期间页面不得发出第二个审核请求，账本恰 1 条
   assert.equal(f.requests('POST', f_REVIEW_PATH).length, 1, `testReviewApproveBusyStateWhileRequestInFlight：EXPECT-02 等待期间不得发出第二个审核请求（实际 ${f.requests('POST', f_REVIEW_PATH).length} 条）`);
   // 输入：放行挂起的响应
   release();
@@ -72,6 +71,16 @@ test('testReviewApproveBusyStateWhileRequestInFlight', async function testReview
     () => expect(approve, 'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 请求结束转已审核').toContainText('已审核'),
     'testReviewApproveBusyStateWhileRequestInFlight：EXPECT-01 请求结束后按钮应转「已审核」',
   );
+  // 预期 5（REQ-20261208-005 决定一）：重复提交的服务端约定（幂等、不产生第二条审核留痕）经页面
+  // 同源请求通道直连真实服务端验证——同一内容再审核一次，审核留痕仍是每文件一条（同一 hash，
+  // 仅时间戳刷新），不新增第二条
+  const origin = new URL(f.page.url()).origin;
+  const planBefore = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
+  const duplicate = await f.page.request.post(`${origin}${f_REVIEW_PATH}`, { data: { id: i_VERSION.id, file: 'README.md' } });
+  assert.equal(duplicate.status(), 200, `重复审核应被服务端幂等接受（实际 ${duplicate.status()}）`);
+  const planAfter = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
+  assert.equal(Object.keys(planAfter.review?.files || {}).length, Object.keys(planBefore.review?.files || {}).length, '重复审核不得产生第二条审核留痕（审核文件条数不变）');
+  assert.equal(planAfter.review.files['README.md'].hash, planBefore.review.files['README.md'].hash, '重复审核的审核对象与内容 hash 应保持不变');
 });
 
 /**

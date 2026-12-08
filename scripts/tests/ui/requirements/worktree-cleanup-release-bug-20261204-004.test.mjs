@@ -374,18 +374,17 @@ test('SC-26 解除接口与服务端拒绝原因如实呈现且可重试', async
   assert.equal(scene.pending?.state, 'cleanup-pending', '前置：上报复验失败后工作区应是已合回待处理');
   const mergedTip = f_recordOf(a.id)?.cleanup?.mergedTip;
   const releasePath = f_RELEASE_PATH(a.id);
-  const post = (body) => f.page.evaluate(async ({ url, payload }) => {
-    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-    return { status: response.status, text: await response.text() };
-  }, { url: releasePath, payload: body });
+  // 输入走测试进程的 loopback 直调面（REQ-20261208-005 起不在 page.evaluate 里发写请求）；
+  // 直调面 JSON 回包只给 json 字段，error 文案从 json.error 取原文逐字断言。
+  const post = (body) => f.environment.http.request('POST', releasePath, body).then((res) => ({ status: res.status, body: res.json }));
 
   // 输入：原因缺失、原因为纯空白
   const missing = await post({});
   const blank = await post({ reason: '   ' });
   // 预期 1：都是非 2xx，error 说明必须写原因，清理记录不变
-  assert.ok(missing.status < 200 || missing.status >= 300, `原因缺失时应以非 2xx 拒绝：${missing.status} ${missing.text}`);
-  assert.match(String(JSON.parse(missing.text).error), /必须说明原因/, `原因缺失的 error 应说明必须写原因：${missing.text}`);
-  assert.ok(blank.status < 200 || blank.status >= 300, `原因为空白时应以非 2xx 拒绝：${blank.status} ${blank.text}`);
+  assert.ok(missing.status < 200 || missing.status >= 300, `原因缺失时应以非 2xx 拒绝：${missing.status} ${JSON.stringify(missing.body)}`);
+  assert.match(String(missing.body?.error), /必须说明原因/, `原因缺失的 error 应说明必须写原因：${JSON.stringify(missing.body)}`);
+  assert.ok(blank.status < 200 || blank.status >= 300, `原因为空白时应以非 2xx 拒绝：${blank.status} ${JSON.stringify(blank.body)}`);
   assert.equal(f_recordOf(a.id)?.cleanup?.mergedTip, mergedTip, '被拒后清理记录应仍在');
 
   // 输入：收口处理进行中（互斥锁被持有）时经确认框解除

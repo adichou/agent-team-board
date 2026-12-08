@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_itemDirectory, i_clipboard, i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_drawerTab, i_lane, i_openItem } from '../../lib/req-selectors.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
@@ -290,8 +291,8 @@ test('SC-06 摘要区三个按钮在当前页面生效', async function testRepo
   await expect(f.page.getByRole('dialog'), '关闭后弹层应消失').toHaveCount(0);
 
   // 预期 3：摘要区的「复制」写出带条目编号与未覆盖行清单的文本
-  await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await f.page.evaluate(() => navigator.clipboard.writeText('sentinel-before-copy'));
+  await liteBrowser.t_clipboard.t_mock({ text: 'sentinel-before-copy' }); // REQ-20261208-005：预置经剪贴板门面
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   await f.page.locator(`${f_SUMMARY} [data-summary-copy]`).click();
   await expect.poll(() => i_clipboard(f), { message: '摘要区复制后剪贴板应被改写' }).not.toBe('sentinel-before-copy');
   const summaryCopy = await i_clipboard(f);
@@ -377,10 +378,14 @@ test('SC-07 已有报告时摘要区无重复按钮，从基本信息重新生�
   await expect(f.page.locator(`${f_SUMMARY} .report-summary-head`), '摘要区标题应照常显示').toContainText('代码检视报告摘要');
   assert.equal(await summaryRows.count() > 0, true, '取消按钮不得影响摘要区显示报告');
 
-  // 输入：挂起覆盖率命令后，点基本信息的「代码检视」
+  // 输入：挂起覆盖率命令后，点基本信息的「代码检视」（Node 侧监听 load 事件观测页面刷新，
+  // REQ-20261208-005 起不再往页面挂 window 临时对象）
   const pending = f_gate();
   f.outputs.gate = pending;
-  await f.page.evaluate(() => { window.__atbSummaryMarker = 'kept'; });
+  let pageReloaded = false;
+  const onReload = () => { pageReloaded = true; };
+  f.page.on('load', onReload);
+  t.after(() => f.page.off('load', onReload));
   await infoButton.click();
 
   // 预期 2：生成中基本信息按钮显示「检视中…」并禁用，摘要区始终显示着一份报告
@@ -400,7 +405,7 @@ test('SC-07 已有报告时摘要区无重复按钮，从基本信息重新生�
   assert.equal(await f.page.locator(`${f_SUMMARY} [data-summary-gen]`).count(), 0, '就地刷新后摘要区仍不得重新出现生成按钮');
 
   // 预期 4：没有刷新页面，也仍停留在基本信息页签
-  assert.equal(await f.page.evaluate(() => window.__atbSummaryMarker), 'kept', '生成完成不应刷新页面');
+  assert.equal(pageReloaded, false, '生成完成不应刷新页面');
   await expect(f.page.locator(i_drawerTab('info')), '生成后应仍停留在基本信息页签').toHaveClass(/active/);
 });
 

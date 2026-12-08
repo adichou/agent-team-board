@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_clipboard, i_openBoard } from '../../lib/lite-board.mjs';
 
 const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
@@ -296,8 +297,9 @@ test('SC-GT-04 复制结果与输出', async function test_SC_GT_04_复制结果
   await region.locator('[data-run-id="old"]').getByRole('button', { name: /复制/ }).click();
   await expect.poll(() => i_clipboard(f), { message: '历史按钮复制该次旧输出' }).toContain('OLD_OUTPUT_24');
   assert.equal((await i_clipboard(f)).includes('NEW_OUTPUT_25'), false, '旧记录复制不混入最新输出');
-  // 仅注入浏览器剪贴板边界拒绝，不替换业务复制方法。
-  await f.page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new DOMException('denied', 'NotAllowedError'); }; });
+  // 仅注入剪贴板门面写入失败（页面生产代码经门面写剪贴板），不替换业务复制方法；随例卸载。
+  await liteBrowser.t_clipboard.t_mock({ writeError: new Error('denied') });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); });
   await latest.click();
   const dialog = f.page.getByRole('dialog');
   await expect(dialog, '复制被拒时出现手动复制框').toBeVisible();

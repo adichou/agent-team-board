@@ -5,6 +5,7 @@ import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_clipboard, i_BOARD_ROOT, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_openConfirmation, i_confirmRecord, i_confirmTaskRecord, i_CONFIRM_ID } from '../../lib/confirms-util.mjs';
 import { i_seedDevelopConfirm, i_seedAnalysisConfirm } from '../../lib/confirm-data.mjs';
@@ -329,8 +330,8 @@ test('SC-CONFIRM-12 busy关闭入口与原因归类', async function test_SC_CON
     await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${i_CONFIRM_ID}/continue`, wait: gates[0].promise, once: true });
     await f.page.locator('#confirmContinueBtn').click();
     await expect(f.page.locator('#confirmContinueBtn'), "面板内错误块保留摘要与完整原始输出（含 index.lock / File exists 关键段），可复制：f.page.locator('#confirmContinueBtn')").toBeDisabled();
-    await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
-    // 预期 3：在途重复触发不产生第二个确认请求（busy 门控）
+    // 预期 3：在途期间页面不产生第二个确认请求（busy 门控 + 禁用态页面防线，REQ-20261208-005 决定一：
+    // 真实用户无法点击禁用按钮；重复提交的服务端约定在放行后统一验证——三个在途请求只有首见受理）
     assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/continue`).length, 1, 'busy 中重复点击不应重复确认');
     await f.page.keyboard.press('Escape');
     // 预期 4：busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）
@@ -352,6 +353,14 @@ test('SC-CONFIRM-12 busy关闭入口与原因归类', async function test_SC_CON
     await f.page.locator('#confirmPanelClose').click();
     await expect(f.page.locator('#confirmForm'), "busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）：f.page.locator('#confirmForm')").toBeHidden();
   } finally { for (const g of gates) g.resolve(); }
+  // 预期 5（REQ-20261208-005 决定一）：放行后三个在途继续请求只有首见受理——其余被服务端同条目
+  // 互斥拒绝，不产生第二个确认任务、不重复写确认事件（服务端防线）
+  await expect.poll(() => {
+    try { return Object.values(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks).at(-1)?.status ?? null; } catch { return null; }
+  }, { timeout: 20_000, message: '放行后受理的确认任务应完成闭环' }).toBe('done');
+  const tasksLedger = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks;
+  assert.equal(Object.keys(tasksLedger).length, 1, `重复的在途确认不得产生第二个任务（实际任务账本：${JSON.stringify(Object.keys(tasksLedger))}）`);
+  assert.equal((i_confirmRecord(f).events || []).filter(e => e.kind === 'confirmed').length, 1, '重复的在途确认不得重复写确认事件');
 });
 
 /**
@@ -516,18 +525,16 @@ test('SC-CONFIRM-16 续跑卡归属与复制失败保留', async function test_S
   const prompt = await i_clipboard(f);
   const promptReads = f.requests('GET', '/api/refine/current').length;
 
-  // 输入：注入剪贴板写失败（外部边界：writeText 拒绝）后点「重新复制」
-  await f.page.evaluate(() => {
-    window.__realWriteText = navigator.clipboard.writeText.bind(navigator.clipboard);
-    navigator.clipboard.writeText = () => Promise.reject(new Error('clipboard blocked'));
-  });
+  // 输入：注入剪贴板门面写入失败（外部边界：页面生产代码经门面写剪贴板）后点「重新复制」
+  await liteBrowser.t_clipboard.t_mock({ writeError: new Error('clipboard blocked') });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   await f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }).click();
   // 预期 1：失败说明可见（复制失败不静默），提示词原文保留在卡内
   await expect(f.page.locator('#confirmResumeCard'), "失败说明可见（复制失败不静默），提示词原文保留在卡内：f.page.locator('#confirmResumeCard')").toContainText(/复制失败/);
   await expect(f.page.locator('#confirmResumeCard'), "失败说明可见（复制失败不静默），提示词原文保留在卡内：f.page.locator('#confirmResumeCard')").toContainText('/mock/project');
 
-  // 输入：恢复剪贴板后重试复制
-  await f.page.evaluate(() => { navigator.clipboard.writeText = window.__realWriteText; });
+  // 输入：恢复剪贴板（卸载内存剪贴板回到透传）后重试复制
+  await liteBrowser.t_clipboard.t_unmock();
   await f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }).click();
   // 预期 2：重试复制恢复同一份提示词，且不重复确认
   await expect.poll(() => i_clipboard(f), { message: "重试复制恢复同一份提示词，且不重复确认：() => t_clipboard(f)" }).toBe(prompt);
@@ -709,7 +716,8 @@ test('SC-CONFIRM-22 空续跑提示词与读取单飞', async function test_SC_C
     batch.prompt = '  \n '; fs.writeFileSync(batchFile, JSON.stringify(batch));
   } });
   await f.page.clock.install(); await f.page.clock.pauseAt(new Date());
-  await f.page.evaluate(() => navigator.clipboard.writeText('空提示词不能覆盖'));
+  await liteBrowser.t_clipboard.t_mock({ text: '空提示词不能覆盖' }); // REQ-20261208-005：预置经剪贴板门面
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   const gate = Promise.withResolvers(), before = f.requests('GET', '/api/refine/current').length;
   await f.environment.http.injectFault({ method: 'GET', path: '/api/refine/current', phase: 'response', wait: gate.promise, once: true });
   try {
@@ -764,22 +772,24 @@ test('SC-CONFIRM-23 批量归属排除已入库路径与摘要', async function 
  * 尾区之间、处理说明下方按钮区上方），重读重建表单不丢提示；节点身份稳定唯一且
  * role/aria-live 保持。 单号 BUG-20261031-002（来源 bug-20261031-002.test.mjs B1/B2）。 */
 test('SC-CONFIRM-24 成功提示详情回读后驻留', async function test_SC_CONFIRM_24_成功提示详情回读后驻留(t) {
-  // 输入：分析确认记录，Q1 作答后保存草稿；动作前记下反馈节点引用
+  // 输入：分析确认记录，Q1 作答后保存草稿；动作前以 ElementHandle 记下反馈节点引用
+  //（REQ-20261208-005：节点身份比较改用测试进程持有的句柄，不再往页面挂 window 临时对象）
   const f = await i_openConfirmation(t);
   await f.page.locator('[data-cq="Q1"]').fill('驻留验证');
-  await f.page.evaluate(() => { window.__bugMsgEl = document.querySelector('#confirmPanelMsg'); });
+  const msgBefore = await f.page.locator('#confirmPanelMsg').elementHandle();
   await f.page.locator('#confirmDraftBtn').click();
   // 预期 1：成功提示写入，详情回读确实发生后提示仍在
   await expect(f.page.locator('#confirmPanelMsg'), "成功提示写入，详情回读确实发生后提示仍在：f.page.locator('#confirmPanelMsg')").toContainText('草稿已保存');
   await expect.poll(() => f.requests('GET', `/api/confirms/${i_CONFIRM_ID}`).length, { message: "成功提示写入，详情回读确实发生后提示仍在：() => f.requests('GET', `/api/confirms/${t_CONFIRM_ID}`).length" }).toBeGreaterThan(1);
   await expect(f.page.locator('#confirmPanelMsg'), "成功提示写入，详情回读确实发生后提示仍在：f.page.locator('#confirmPanelMsg')").toContainText('草稿已保存');
   // 预期 2：重渲染前后反馈节点同一、无重复 id、role/aria-live 保持
-  const identity = await f.page.evaluate(() => ({
-    same: window.__bugMsgEl === document.querySelector('#confirmPanelMsg'),
-    count: document.querySelectorAll('#confirmPanelMsg').length,
-    role: document.querySelector('#confirmPanelMsg').getAttribute('role'),
-    live: document.querySelector('#confirmPanelMsg').getAttribute('aria-live'),
-  }));
+  const nodeAfter = await f.page.locator('#confirmPanelMsg').evaluateHandle((el) => el);
+  const identity = {
+    same: await f.page.evaluate(([before, after]) => before === after, [msgBefore, nodeAfter]),
+    count: await f.page.locator('#confirmPanelMsg').count(),
+    role: await f.page.locator('#confirmPanelMsg').getAttribute('role'),
+    live: await f.page.locator('#confirmPanelMsg').getAttribute('aria-live'),
+  };
   assert.equal(identity.same, true, '详情重渲染前后反馈节点必须是同一 DOM 节点（live region 身份稳定）');
   assert.equal(identity.count, 1, '反馈节点不得重复（不得生成第二个 #confirmPanelMsg）');
   assert.equal(identity.role, 'status', 'role=status 保持');

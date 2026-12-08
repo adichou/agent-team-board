@@ -270,14 +270,11 @@ test('SC-GUIDE-06 GUIDE 保留名拒绝自定义文档', async function test_SC_
   assert.equal(legacy.requests('POST', '/api/build/docs/custom').length, 0, '保留名应在前端拒绝，零写请求');
   // 预期 1b：存量计划输入 GUIDE 本身不会被当成「补教程」，清单里仍没有 GUIDE 行
   assert.equal(await legacy.page.locator('#bldDocPanel_cn .bld-doc-row').filter({ hasText: 'GUIDE.md' }).count(), 0, '存量计划不能通过添加文档补上 GUIDE');
-  // 输入：绕过页面直接调接口给存量计划添加自定义文档 GUIDE
-  const api = await legacy.page.evaluate(async () => {
-    const r = await fetch('/api/build/docs/custom', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'add', id: 'BLD-20261008-001', name: 'GUIDE' }) });
-    return { status: r.status, body: await r.json() };
-  });
+  // 输入：绕过页面直接调接口给存量计划添加自定义文档 GUIDE（loopback 直调，不在 evaluate 里发写请求）
+  const api = await legacy.environment.http.request('POST', '/api/build/docs/custom', { op: 'add', id: 'BLD-20261008-001', name: 'GUIDE' });
   // 预期 2：服务端拒绝（400），文案含保留名；清单不变
-  assert.equal(api.status, 400, `服务端应拒绝保留名 GUIDE（实际状态 ${api.status}：${JSON.stringify(api.body)}）`);
-  assert.match(String(api.body.error || ''), /保留名/, `服务端文案应含保留名（实际：${JSON.stringify(api.body)}）`);
+  assert.equal(api.status, 400, `服务端应拒绝保留名 GUIDE（实际状态 ${api.status}：${JSON.stringify(api.json)}）`);
+  assert.match(String(api.json.error || ''), /保留名/, `服务端文案应含保留名（实际：${JSON.stringify(api.json)}）`);
   const after = JSON.parse(legacy.environment.fs.readTextFile(i_versionFile('BLD-20261008-001'))).customDocs ?? [];
   assert.deepEqual(after, before, '被拒绝的保留名不能改写自定义文档清单');
 
@@ -305,16 +302,13 @@ test('SC-GUIDE-07 带教程计划服务端兜底拒绝保留名 GUIDE', async fu
   // 输入：经「＋ 新建版本」创建带教程计划（无需根目录文档，只验证添加接口与清单）
   const { f, id } = await f_createGuideVersion(t);
   const before = JSON.parse(f.environment.fs.readTextFile(i_versionFile(id))).customDocs ?? [];
-  // 输入：绕过页面直接调接口，name 分别为 GUIDE 与 GUIDE_en
+  // 输入：绕过页面直接调接口，name 分别为 GUIDE 与 GUIDE_en（loopback 直调，不在 evaluate 里发写请求）
   for (const name of ['GUIDE', 'GUIDE_en']) {
-    const api = await f.page.evaluate(async ({ pid, docName }) => {
-      const r = await fetch('/api/build/docs/custom', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'add', id: pid, name: docName }) });
-      return { status: r.status, body: await r.json() };
-    }, { pid: id, docName: name });
+    const api = await f.environment.http.request('POST', '/api/build/docs/custom', { op: 'add', id, name });
     // 预期 1：服务端兜底返回 400，文案含「保留名」且点名 GUIDE
-    assert.equal(api.status, 400, `带教程计划接口添加 ${name} 应被拒绝（实际状态 ${api.status}：${JSON.stringify(api.body)}）`);
-    assert.match(String(api.body.error || ''), /保留名/, `接口错误文案应含保留名（实际：${JSON.stringify(api.body)}）`);
-    assert.match(String(api.body.error || ''), /GUIDE/, `接口错误文案应点名 GUIDE（实际：${JSON.stringify(api.body)}）`);
+    assert.equal(api.status, 400, `带教程计划接口添加 ${name} 应被拒绝（实际状态 ${api.status}：${JSON.stringify(api.json)}）`);
+    assert.match(String(api.json.error || ''), /保留名/, `接口错误文案应含保留名（实际：${JSON.stringify(api.json)}）`);
+    assert.match(String(api.json.error || ''), /GUIDE/, `接口错误文案应点名 GUIDE（实际：${JSON.stringify(api.json)}）`);
   }
   // 预期 2：被拒绝的保留名不能改写自定义文档清单
   const after = JSON.parse(f.environment.fs.readTextFile(i_versionFile(id))).customDocs ?? [];

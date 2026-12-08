@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_openBuild, i_selectVersion, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
 import { i_clipboard } from '../../lib/lite-board.mjs';
 
@@ -236,19 +237,11 @@ test('SC-BUILD-ANSWER-09 重渲染后应用微调', async function test_SC_BUILD
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildSessionCopySingleFlight。
  */
 test('SC-BUILD-ANSWER-10 会话复制先行与在途防重', async function test_SC_BUILD_ANSWER_10_会话复制先行与在途防重(t) {
-  // 输入：【文件】草稿版本及检测到的ChatGPT.app；【浏览器】剪贴板能力设释放闸门、CDP只读观察协议导航；【界面】连续点击新建Codex会话。
+  // 输入：【文件】草稿版本及检测到的ChatGPT.app；【浏览器】剪贴板门面写入挂起闸门、CDP只读观察协议导航；【界面】连续点击新建Codex会话。
   const f = await i_openBuild(t, { seed(fs) { fs.writeFileSync('/Applications/ChatGPT.app/board', '1'); } });
-  await f.context.addInitScript(() => {
-    if (!location.search.includes('clipboardGate=build')) return;
-    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
-    window.clipboardBoundary = { writes: [], pending: [] };
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText(text) {
-      window.clipboardBoundary.writes.push(text);
-      return new Promise(resolve => window.clipboardBoundary.pending.push(async () => { await write(text); resolve(); }));
-    }, readText: navigator.clipboard.readText.bind(navigator.clipboard) } });
-  });
-  const url = new URL(f.page.url()); url.searchParams.set('clipboardGate', 'build');
-  await f.page.goto(url.href);
+  // REQ-20261208-005：写入挂起改经剪贴板门面闸门（writeWait 入账并挂起在途，页面生产代码经
+  // 门面写剪贴板），不再替换浏览器全局；观察入账读 t_calls，放行读 t_releaseWrites。
+  await liteBrowser.t_clipboard.t_mock({ writeWait: true });
   await i_selectVersion(f);
   await f.page.locator(`[data-ver-answer="${i_VERSION.id}"]`).click();
   await f.page.locator('.bld-answer-input').fill('会话打开时保留的原回答');
@@ -259,15 +252,16 @@ test('SC-BUILD-ANSWER-10 会话复制先行与在途防重', async function test
   try {
     await f.page.locator('[data-bld-new-session="codex"]').click();
     await f.page.locator('[data-bld-new-session="codex"]').click();
-    assert.equal(await f.page.evaluate(() => window.clipboardBoundary.writes.length), 1, '复制在途只写一次剪贴板');
+    const writes = await liteBrowser.t_clipboard.t_calls();
+    assert.equal(writes.filter((call) => call.method === 'writeText').length, 1, '复制在途只写一次剪贴板');
     assert.equal(navigations.length, 0, '复制完成前不能请求外部会话');
-    await f.page.evaluate(async () => { for (const release of window.clipboardBoundary.pending.splice(0)) await release(); });
+    await liteBrowser.t_clipboard.t_releaseWrites();
     await expect.poll(() => i_clipboard(f), { message: "SC-BUILD-ANSWER-10 会话复制先行与在途防重：() => t_clipboard(f)" }).toContain(i_VERSION.id);
     await expect.poll(() => navigations.length, { message: "SC-BUILD-ANSWER-10 会话复制先行与在途防重：() => navigations.length" }).toBe(1);
     await expect(f.page.locator('.bld-answer-input'), "SC-BUILD-ANSWER-10 会话复制先行与在途防重：f.page.locator('.bld-answer-input')").toHaveValue('会话打开时保留的原回答');
     assert.equal(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)), before, '会话入口不能改写版本计划');
     assert.equal(f.requests('POST', /./).length, 0, '会话入口不能保存或创建版本');
-  } finally { await protocol.detach(); }
+  } finally { await protocol.detach(); await liteBrowser.t_clipboard.t_unmock(); }
 });
 
 /** 场景：AI 完善提示词静态前缀契约——「运行参数（」标记之前为稳定静态前缀：不同版本编号/

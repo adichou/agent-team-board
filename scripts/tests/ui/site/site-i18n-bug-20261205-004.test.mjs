@@ -170,110 +170,15 @@ test('SC-BUG-004-08 语言按钮连点两下停在中文', async function test_D
 });
 
 /** 场景：翻译时记下的原文已经过期（英文态下该段文字被界面改写成别的英文），切回中文不拿过期记录
- * 覆盖，退回词典反查；没被翻译过的用户内容不留记录。用页面已加载的翻译层（window.ATBI18N）在
- * 一段脱离页面的界面上片段上驱动，词典与还原逻辑都是页面真实那份。单号 BUG-20261205-004。 */
-test('SC-BUG-004-09 原文记录过期时退回词典反查', async function test_StaleRecordFallsBack(t) {
-  // 输入：真实页面（取页面里的翻译层与真实词典）
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
-  const result = await f.page.evaluate(() => {
-    const I = window.ATBI18N;
-    const prev = I.getLang();
-    const box = document.createElement('div');
-    box.innerHTML = '<span id="a"> 待接受 </span><span id="b">需求 9 的原始描述</span>';
-    const a = box.querySelector('#a').firstChild;
-    const b = box.querySelector('#b').firstChild;
-    const out = {};
-    I.setLang('en'); I.translateTree(box);
-    out.en1 = [a.nodeValue, b.nodeValue];
-    // 英文态下界面把 a 改写成另一段英文（记录「待接受」从此过期），b 保持用户内容
-    a.nodeValue = 'Running';
-    I.translateTree(box);
-    out.en2 = a.nodeValue;
-    I.setLang('zh'); I.translateTree(box);
-    out.zh = [a.nodeValue, b.nodeValue];
-    I.applyLang(prev);
-    return out;
-  });
-  // 预期 1：切英文时「待接受」变 Pending（首尾空白保留），用户内容不译
-  assert.deepEqual(result.en1, [' Pending ', '需求 9 的原始描述'], 'BUG-20261205-004 SC-09：切英文');
-  // 预期 2：英文态再翻一次不改写
-  assert.equal(result.en2, 'Running', 'BUG-20261205-004 SC-09：英文态重翻');
-  // 预期 3：切回中文按词典反查得到「运行中」，不被过期记录改回「待接受」；用户内容原样
-  assert.deepEqual(result.zh, ['运行中', '需求 9 的原始描述'], 'BUG-20261205-004 SC-09：过期记录不应覆盖当前文字');
-});
-
-/** 场景：词典里译成同一英文的全部中文词条（Pending / Running / Version 等 15 组，每组列出该英文值
- * 当前全部中文词条；BUG-20261207-003 统一口径把阶段行名词条「汇总结果 → Summary」替换为
- * 「本轮结论 → Final result」后，「摘要」单独成组、「本轮结论」为新组），各自单独往返后都还原成
- * 各自原文——修复只对「待接受」有效、或反查词典的固定兜底值写死，都会在这里失败。
- * 单号 BUG-20261205-004。 */
-test('SC-BUG-004-10 同值词条逐条往返还原各自原文', async function test_EverySynonymRoundTrips(t) {
-  // 输入：真实页面；15 组同值词条（每组 = 同一英文值的当前全部中文词条），每条中文单独放一段文字
-  const f = await i_openBoard(t, i_boardData());
-  const groups = [
-    [['强制收尾', '确认强制收尾'], 'Force close out'], [['原因（必填）', '解除原因（必填）'], 'Reason (required)'],
-    [['收尾中…', '收口处理中…'], 'Closing out…'], [['开始', '启动'], 'Start'], [['确认解除', '确认发布'], 'Confirm release'],
-    [['在途', '进行中'], 'In progress'], [['读取中…', '正在读取…'], 'Reading…'], [['版本', '版本号'], 'Version'],
-    [['待接受', '等待中'], 'Pending'], [['执行中', '运行中'], 'Running'], [['摘要'], 'Summary'],
-    [['未知', '无法判断'], 'Unknown'], [['检测中', '核对中'], 'Checking'], [['回看输出', '查看输出'], 'View output'],
-    [['本轮结论'], 'Final result'],
-  ];
-  const result = await f.page.evaluate(list => {
-    const I = window.ATBI18N;
-    const prev = I.getLang();
-    const box = document.createElement('div');
-    const nodes = [];
-    for (const [zhs, en] of list) {
-      for (const zh of zhs) {
-        const span = document.createElement('span');
-        span.textContent = zh;
-        box.appendChild(span);
-        nodes.push({ zh, en, node: span.firstChild });
-      }
-    }
-    I.setLang('en'); I.translateTree(box);
-    const enTexts = nodes.map(n => n.node.nodeValue);
-    I.setLang('zh'); I.translateTree(box);
-    const zhTexts = nodes.map(n => n.node.nodeValue);
-    I.applyLang(prev);
-    return { enTexts, zhTexts };
-  }, groups);
-  // 预期 1：切英文后每条都是该组的英文
-  const expectedEn = groups.flatMap(([zhs, en]) => zhs.map(() => en));
-  assert.deepEqual(result.enTexts, expectedEn, 'BUG-20261205-004 SC-10：同值词条切英文');
-  // 预期 2：切回中文后每条是各自原文
-  const expectedZh = groups.flatMap(([zhs]) => zhs);
-  assert.deepEqual(result.zhTexts, expectedZh, 'BUG-20261205-004 SC-10：同值词条切回中文应逐条还原');
-});
-
-/** 场景：英文值带尾随空格的词条（「当前分支：」→ Current branch: ）往返不留残段，空格位置不变。
- * 单号 BUG-20261205-004。 */
-test('SC-BUG-004-11 尾随空格词条往返不留残段', async function test_TrailingSpaceEntryRoundTrip(t) {
-  // 输入：真实页面；「当前分支：」单独一段
-  const f = await i_openBoard(t, i_boardData());
-  const result = await f.page.evaluate(() => {
-    const I = window.ATBI18N;
-    const prev = I.getLang();
-    const box = document.createElement('div');
-    box.innerHTML = '<span>当前分支：</span>';
-    const node = box.firstChild.firstChild;
-    const out = {};
-    I.setLang('en'); I.translateTree(box);
-    out.en = node.nodeValue;
-    // 英文态下界面又渲染一次（观察者会再翻一遍同一节点）
-    I.translateTree(box);
-    out.enAgain = node.nodeValue;
-    I.setLang('zh'); I.translateTree(box);
-    out.zh = node.nodeValue;
-    I.applyLang(prev);
-    return out;
-  });
-  // 预期 1：英文带尾随空格，重翻不变
-  assert.equal(result.en, 'Current branch: ', 'BUG-20261205-004 SC-11：切英文');
-  assert.equal(result.enAgain, 'Current branch: ', 'BUG-20261205-004 SC-11：英文态重翻');
-  // 预期 2：切回中文还原
-  assert.equal(result.zh, '当前分支：', 'BUG-20261205-004 SC-11：切回中文应还原');
-});
+ * 覆盖，退回词典反查；没被翻译过的用户内容不留记录。引擎与词典断言已迁至
+ * scripts/tests/ui/site/i18n-dict-node-req-20261208-005.test.mjs（REQ-20261208-005 决定三：
+ * 数据层检查移出界面测试，在 Node 里直接核对，断言迁至该文件不是删除）；
+ * 本文件保留可见结果类断言（见 SC-BUG-004-01～08、12、13 的真实界面往返）。单号 BUG-20261205-004。 */
+/** 场景：词典里译成同一英文的全部中文词条（Pending / Running / Version 等 15 组）与英文值带尾随
+ * 空格词条（「当前分支：」→ Current branch: ）往返不留残段：引擎与词典断言已迁至
+ * scripts/tests/ui/site/i18n-dict-node-req-20261208-005.test.mjs（REQ-20261208-005 决定三：
+ * 数据层检查移出界面测试，在 Node 里直接核对，断言迁至该文件不是删除）；
+ * 本文件保留可见结果类断言（SC-BUG-004-12 的真实界面往返承接「用户内容不译」的可见面）。 */
 
 /** 场景：往返前后用户内容（条目标题）不译、不串——标题里带「待接受」「等待中」字样，往返后原样；
  * 档名还原不波及条目文字。单号 BUG-20261205-004。 */

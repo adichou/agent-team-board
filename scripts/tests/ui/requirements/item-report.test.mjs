@@ -9,7 +9,7 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
-import { i_openReqBoard as openBaseBoard, i_boardData as baseBoardData, i_item, i_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
+import { i_openReqBoard as openBaseBoard, i_boardData as baseBoardData, i_clipboard, i_item, i_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
 import { i_openItem, i_drawerTab, i_lane } from '../../lib/req-selectors.mjs';
 
 const f_DEMO_TEST_FILE = 'scripts/tests/demo.test.mjs';
@@ -252,7 +252,7 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息', as
   await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   // BUG-20261203-002 修订：复制入口从右栏移到弹层标题行（关闭按钮左侧）并改为图标，点击位置随之迁移
   await apiTips.locator('.case-tips-head [data-split-copy]').click();
-  const copiedModify = await f.page.evaluate(() => navigator.clipboard.readText());
+  const copiedModify = await i_clipboard(f); // REQ-20261208-005：读取经剪贴板门面透传读真实剪贴板
   assert.match(copiedModify, /【公开接口变更】scripts\/lib\/point\.mjs（新增 2 · 修改 2 · 删除 0）\n\+ pointFn\n\+ t_probeFixture\n± base ⚠ 外部接口变更\n± default ⚠ 外部接口变更/, '单文件复制应含接口明细全文（入口文件新增不标、修改标 ⚠）');
   assert.doesNotMatch(await apiTips.textContent(), /i_pointHelper/, 'i_ 包内协作导出不入公开接口弹层');
   await apiTips.locator('.close').click();

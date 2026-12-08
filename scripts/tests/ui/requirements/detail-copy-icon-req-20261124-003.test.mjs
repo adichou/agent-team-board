@@ -1,7 +1,12 @@
 // 详情顶部复制单号的浏览器权限失败与重试，使用真实页面和剪贴板。
+// REQ-20261208-005：剪贴板读写统一经 lite-browser 剪贴板门面——预置内容用 t_mock({ text })，
+// 注入写入失败用 t_mock({ writeError })（页面生产代码经门面写入，门面拒绝即触发页面既定的
+// execCommand 降级）；门面不接管 execCommand，浏览器原生 copy 命令仍按原样用 evaluateHandle
+// 拦截（document 为浏览器内置全局）。每例结束 t_unmock 清账本与内存内容（共享页不残留）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_boardData, i_clipboard, i_item, i_openBoard } from '../../lib/lite-board.mjs';
 import { i_openItem, i_row, i_SEL } from '../../lib/req-selectors.mjs';
 
@@ -12,6 +17,7 @@ import { i_openItem, i_row, i_SEL } from '../../lib/req-selectors.mjs';
  * 单号：REQ-20261124-003。
  */
 test('SC-REQ-COPY-02 详情复制失败后保留图标并重试', async function testDetailCopyIconRetry(t) {
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   // 输入：准备需求，记录列表中已经使用的复制图标。
   const item = i_item(1);
   const f = await i_openBoard(t, i_boardData({ items: [item] }));
@@ -21,28 +27,21 @@ test('SC-REQ-COPY-02 详情复制失败后保留图标并重试', async function
   const drawer = f.page.locator(i_SEL.drawer);
   const copy = drawer.locator('.drawer-head').getByRole('button', { name: buttonName, exact: true });
 
-  await f.page.evaluate(async () => { await navigator.clipboard.writeText('复制前的内容'); });
+  // 输入：预置剪贴板原内容（门面内存实现，不碰真实剪贴板）
+  await liteBrowser.t_clipboard.t_mock({ text: '复制前的内容' });
   // 预期 1：原剪贴板有内容，能检测失败是否错误地覆盖了它。
   assert.equal(await i_clipboard(f), '复制前的内容', '失败操作前应读到已写入的原剪贴板内容');
 
-  // 输入：只令浏览器剪贴板写入和备用 copy 命令失败。
+  // 输入：只令门面写入失败（页面生产代码经门面写剪贴板）和备用 copy 命令失败。
+  await liteBrowser.t_clipboard.t_mock({ text: '复制前的内容', writeError: new Error('剪贴板权限被拒绝') });
   const restore = await f.page.evaluateHandle(() => {
-    const ownWriteText = Object.getOwnPropertyDescriptor(navigator.clipboard, 'writeText');
     const ownExecCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
     const execCommand = document.execCommand.bind(document);
-
-    Object.defineProperty(navigator.clipboard, 'writeText', {
-      configurable: true,
-      value: async () => { throw new DOMException('剪贴板权限被拒绝', 'NotAllowedError'); },
-    });
     Object.defineProperty(document, 'execCommand', {
       configurable: true,
       value: (command, ...args) => command === 'copy' ? false : execCommand(command, ...args),
     });
-
     return () => {
-      if (ownWriteText) Object.defineProperty(navigator.clipboard, 'writeText', ownWriteText);
-      else delete navigator.clipboard.writeText;
       if (ownExecCommand) Object.defineProperty(document, 'execCommand', ownExecCommand);
       else delete document.execCommand;
     };
@@ -61,7 +60,8 @@ test('SC-REQ-COPY-02 详情复制失败后保留图标并重试', async function
     await restore.dispose();
   }
 
-  // 输入：恢复剪贴板能力后再点击同一个按钮。
+  // 输入：恢复剪贴板能力（卸载内存剪贴板回到透传）后再点击同一个按钮。
+  await liteBrowser.t_clipboard.t_unmock();
   await copy.click();
   // 预期 3：重试复制当前完整编号，失败状态记录的图标与列表一致。
   await expect.poll(() => i_clipboard(f), { message: '恢复剪贴板后重试应复制详情的完整单号' }).toBe(item.id);

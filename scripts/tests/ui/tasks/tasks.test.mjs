@@ -8,6 +8,7 @@ import { i_commitFixtureChange } from '../../lib/atb-git-proxy.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_openBoard, i_clipboard, i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item } from '../../lib/lite-board.mjs';
 import { i_search, i_SEL, i_panelText } from '../../lib/req-selectors.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
@@ -539,17 +540,14 @@ test('SC-TASK-18 会话导航等待复制并处理取材失败', async function 
   await f_claimAndWaitRuntime(f, 'develop');
   const protocol = await f.context.newCDPSession(f.page), navigations = [];
   await protocol.send('Page.enable'); protocol.on('Page.frameRequestedNavigation', event => { if (event.url.startsWith('codex:')) navigations.push(event.url); });
-  await f.page.evaluate(() => {
-    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
-    window.taskClipboardBoundary = { pending: [] };
-    navigator.clipboard.writeText = text => new Promise(resolve => window.taskClipboardBoundary.pending.push(async () => { await write(text); resolve(); }));
-    window.taskClipboardBoundary.restore = () => { navigator.clipboard.writeText = write; };
-  });
+  // REQ-20261208-005：写入挂起改经剪贴板门面闸门（t_mock({ writeWait: true }) 入账并挂起在途，
+  // t_pendingWrites 只读计数、t_releaseWrites 按调用顺序放行并关闭闸门），不再替换浏览器全局。
+  await liteBrowser.t_clipboard.t_mock({ writeWait: true });
   try {
     await f.page.locator('[data-new-session="codex"]').click();
-    await expect.poll(() => f.page.evaluate(() => window.taskClipboardBoundary.pending.length), { message: "SC-TASK-18 会话导航等待复制并处理取材失败：() => f.page.evaluate(() => window.taskClipboardBoundary.pending.length)" }).toBe(1);
+    await expect.poll(async () => liteBrowser.t_clipboard.t_pendingWrites(), { message: "SC-TASK-18 会话导航等待复制并处理取材失败：() => liteBrowser.t_clipboard.t_pendingWrites()" }).toBe(1);
     assert.equal(navigations.length, 0, '复制未完成不能先请求会话');
-    await f.page.evaluate(async () => { for (const done of window.taskClipboardBoundary.pending.splice(0)) await done(); window.taskClipboardBoundary.restore(); });
+    await liteBrowser.t_clipboard.t_releaseWrites();
     await expect.poll(() => navigations.length, { message: "SC-TASK-18 会话导航等待复制并处理取材失败：() => navigations.length" }).toBe(1);
     const prompt = f.requests('GET', '/api/batch/prompt').at(-1).serverResponse.json.prompt;
     assert.equal(await i_clipboard(f), prompt, '会话应复制真实开发提示词');
@@ -560,7 +558,7 @@ test('SC-TASK-18 会话导航等待复制并处理取材失败', async function 
     await expect(f.page.locator('#toast'), "SC-TASK-18 会话导航等待复制并处理取材失败：f.page.locator('#toast')").toContainText('已请求打开');
     assert.equal(await i_clipboard(f), prompt, '取材失败不能覆盖剪贴板');
     assert.equal(f.requests('POST', '/api/batch/create').length, 1, '会话入口不能重建任务');
-  } finally { await protocol.detach(); await f.page.evaluate(() => window.taskClipboardBoundary.restore()); }
+  } finally { await protocol.detach(); await liteBrowser.t_clipboard.t_unmock(); }
 });
 
 /**

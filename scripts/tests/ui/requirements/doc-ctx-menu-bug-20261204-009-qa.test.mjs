@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_clipboard, i_openReqBoard, i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_SEL, i_lane, i_openItem, i_drawerTab } from '../../lib/req-selectors.mjs';
@@ -46,10 +47,10 @@ async function f_rightClickOpen(f, target) {
   return box;
 }
 
-// 私有：剪贴板预置旧内容并返回基线句柄
-async function f_presetClipboard(f, text = '复制前的旧内容') {
-  await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await f.page.evaluate((value) => navigator.clipboard.writeText(value), text);
+// 私有：剪贴板预置旧内容（REQ-20261208-005：经剪贴板门面 t_mock 内存实现，并登记随例卸载）
+async function f_presetClipboard(t, f, text = '复制前的旧内容') {
+  await liteBrowser.t_clipboard.t_mock({ text });
+  t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   assert.equal(await i_clipboard(f), text, '操作前剪贴板应为预置旧内容（基线）');
 }
 
@@ -79,14 +80,19 @@ function f_watchPageErrors(f, t) {
   return errors;
 }
 
-// 私有：在 window 冒泡阶段记录 contextmenu 事件最终有没有被页面阻止默认行为
-// （document 上的处理器先跑，window 冒泡监听后跑，读到的 defaultPrevented 即页面处理结果）
-async function f_watchDefaultPrevented(f) {
-  await f.page.evaluate(() => {
-    window.__qaCtxPrevented = [];
-    window.addEventListener('contextmenu', (e) => { window.__qaCtxPrevented.push(e.defaultPrevented); });
-  });
-  return () => f.page.evaluate(() => window.__qaCtxPrevented.splice(0));
+// 私有：经 lite-browser 事件观察门面记录 contextmenu 最终有没有被页面阻止默认行为
+// （window 冒泡监听后跑，读到的 defaultPrevented 即页面处理结果；REQ-20261208-005 起不再
+// 自装 window 监听器与临时对象），并登记随例停观察清账本。
+// 读取为「读即清账」（t_calls 后 t_reset，对齐原 window.__qaCtxPrevented.splice(0) 的语义）：
+// 每次读取返回自上次读取以来的事件，多段输入的逐段断言互不串账。
+async function f_watchDefaultPrevented(t, f) {
+  await liteBrowser.t_events.t_watch(['contextmenu']);
+  t.after(async () => { await liteBrowser.t_events.t_unwatch(); }); // 本例装配的观察随例停止并清账本
+  return async () => {
+    const calls = await liteBrowser.t_events.t_calls();
+    await liteBrowser.t_events.t_reset();
+    return calls.map((call) => call.defaultPrevented);
+  };
 }
 
 // 私有：非工作区引用的删除前逐字格式（与 SC-01～06 文件内模板同口径）
@@ -112,20 +118,10 @@ function f_expectedWorktreeRef({ id, name, lineLabel, document, root, text }) {
   return lines.join('\n') + '\n';
 }
 
-// 私有：注入剪贴板故障——只让首选的 navigator.clipboard.writeText 抛 NotAllowedError，
-// execCommand 降级通道保持浏览器原生（用它验证「降级成功算成功」）。返回撤销句柄（用例内 finally 撤销）。
-async function f_injectWriteTextRejection(f) {
-  return f.page.evaluateHandle(() => {
-    const ownWriteText = Object.getOwnPropertyDescriptor(navigator.clipboard, 'writeText');
-    Object.defineProperty(navigator.clipboard, 'writeText', {
-      configurable: true,
-      value: async () => { throw new DOMException('剪贴板权限被拒绝', 'NotAllowedError'); },
-    });
-    return () => {
-      if (ownWriteText) Object.defineProperty(navigator.clipboard, 'writeText', ownWriteText);
-      else delete navigator.clipboard.writeText;
-    };
-  });
+// 私有：注入剪贴板故障——只令门面写入失败（页面生产代码经门面写剪贴板，门面拒绝即触发页面
+// 既定的 execCommand 降级；门面不接管 execCommand，降级通道保持浏览器原生）。
+async function f_injectWriteTextRejection() {
+  await liteBrowser.t_clipboard.t_mock({ writeError: new Error('剪贴板权限被拒绝') });
 }
 
 // 种子文档（多块类型；行号是物理行，1 基）：1 标题 / 3 二级标题 / 5–6 两行段落 / 8–9 列表 /
@@ -148,7 +144,7 @@ const f_boardDocPath = (id, name = 'README.md') => path.join(i_PROJECT_ROOT, 'ag
 test('SC-07 不选文字右键按落点块取行范围且不带原文', async function testNoSelectionUsesBlockRangeWithoutQuote(t) {
   const a = i_item(1, { docs: { 'README.md': f_richDoc('多块文档') } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await f_presetClipboard(f);
+  await f_presetClipboard(t, f);
   await f_openDocTab(f, a.id);
   const view = f.page.locator(i_SEL.docView);
   const cases = [
@@ -183,7 +179,7 @@ test('SC-07 不选文字右键按落点块取行范围且不带原文', async fu
 test('SC-08 段内部分选区与列表选区的行范围', async function testPartialParagraphAndListSelection(t) {
   const a = i_item(1, { docs: { 'README.md': f_richDoc('多块文档') } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await f_presetClipboard(f);
+  await f_presetClipboard(t, f);
   await f_openDocTab(f, a.id);
   const view = f.page.locator(i_SEL.docView);
   // 输入①：两行段落里，从「第一行正文」的第 3 个字起选到段落末尾
@@ -236,7 +232,7 @@ test('SC-09 点外部滚动视口变化收起菜单且重复右键不叠加', as
   const paragraphs = Array.from({ length: 60 }, (_, n) => `第 ${n + 1} 段用于滚动的正文。`).join('\n\n');
   const a = i_item(1, { docs: { 'README.md': `# 长文档\n\n${paragraphs}\n` } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await f_presetClipboard(f);
+  await f_presetClipboard(t, f);
   const errors = f_watchPageErrors(f, t);
   await f_openDocTab(f, a.id);
   const view = f.page.locator(i_SEL.docView);
@@ -305,7 +301,7 @@ test('SC-11 图片右键放行原生且不阻止默认行为', async function te
   const f = await i_openReqBoard(t, i_boardData({ items: [a], seed: (filesystem) => { filesystem.writeFileSync(`${i_PROJECT_ROOT}/agent-team-board/data/requirements/${a.id}/attachments/qa-a.png`, png); } }));
   const errors = f_watchPageErrors(f, t);
   await f_openDocTab(f, a.id);
-  const prevented = await f_watchDefaultPrevented(f);
+  const prevented = await f_watchDefaultPrevented(t, f);
   const image = f.page.locator(`${i_SEL.docView} img[alt="配图"]`);
   await expect(image, '文档里的图片应渲染为 img 元素').toHaveCount(1);
   // 输入①：图片上右键
@@ -335,7 +331,7 @@ test('SC-12 Bug 详情右键出菜单且独立与归属两种路径正确', asyn
   const childBug = i_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: req.id, title: '归属需求的缺陷' });
   const loneBug = i_item(3, { id: 'BUG-20261001-003', type: 'bug', title: '独立缺陷' });
   const f = await i_openReqBoard(t, i_boardData({ items: [req, childBug, loneBug] }));
-  await f_presetClipboard(f);
+  await f_presetClipboard(t, f);
   const errors = f_watchPageErrors(f, t);
   const cases = [
     { item: loneBug, rel: ['bugs', 'BUG-20261001-003'] },
@@ -371,7 +367,7 @@ test('SC-12 Bug 详情右键出菜单且独立与归属两种路径正确', asyn
 test('SC-13 用例页签引用写 test-cases.md 且行号不偏移', async function testCasesTabUsesRealFileNameAndLine(t) {
   const a = i_item(1, { docs: { 'test-cases.md': '# 测试用例\n\n用例正文甲\n\n用例正文乙\n' } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await f_presetClipboard(f);
+  await f_presetClipboard(t, f);
   await f_openDocTab(f, a.id, 'cases');
   const paragraph = f.page.locator(i_SEL.docParagraph).filter({ hasText: '用例正文甲' });
   await expect(paragraph, '用例页签应显示看板目录的 test-cases.md').toBeVisible();
@@ -395,25 +391,23 @@ test('SC-13 用例页签引用写 test-cases.md 且行号不偏移', async funct
 test('SC-14 首选复制被拒但降级复制成功时按成功处理', async function testFallbackCopySuccessIsReportedAsCopied(t) {
   const a = i_item(1);
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await f_presetClipboard(f);
+  await f_presetClipboard(t, f);
   await f_openDocTab(f, a.id);
   const paragraph = f.page.locator(i_SEL.docParagraph).filter({ hasText: a.description });
   await f_selectAll(paragraph);
   await f_rightClickOpen(f, paragraph);
-  const restore = await f_injectWriteTextRejection(f);
-  try {
-    // 输入：故障注入后点「💬 讨论」
-    await f_menuItem(f).click();
-    // 预期：降级成功按成功反馈，不弹手动复制框
-    await expect(f.page.locator(i_SEL.toast), '降级复制成功应提示已复制').toContainText('已复制 引用：README.md 第 5 行');
-    await expect(f.page.locator('.modal.confirm-box'), '降级复制成功不应弹手动复制框').toHaveCount(0);
-    const readme = `# ${a.id} ${a.title}\n\n## 描述\n\n${a.description}\n\n## 验收标准\n\n- 页面操作符合预期。\n`;
-    const expected = f_expectedBoardRef({ id: a.id, name: 'README.md', lineLabel: '第 5 行', path: f_boardDocPath(a.id), text: a.description });
-    assert.equal(await i_clipboard(f), expected, '降级复制成功时剪贴板应为引用全文');
-  } finally {
-    await restore.evaluate((undo) => undo());
-  }
-  assert.equal(await f.page.evaluate(() => Object.prototype.hasOwnProperty.call(navigator.clipboard, 'writeText')), false, '用例结束后注入应撤销（writeText 回到原型方法）');
+  // 输入：故障注入（门面写入失败；门面不接管 execCommand，降级通道保持浏览器原生）
+  await f_injectWriteTextRejection();
+  // 输入：故障注入后点「💬 讨论」
+  await f_menuItem(f).click();
+  // 预期：降级成功按成功反馈，不弹手动复制框
+  await expect(f.page.locator(i_SEL.toast), '降级复制成功应提示已复制').toContainText('已复制 引用：README.md 第 5 行');
+  await expect(f.page.locator('.modal.confirm-box'), '降级复制成功不应弹手动复制框').toHaveCount(0);
+  // 预期：降级通道（execCommand）写的是真实剪贴板——卸载内存剪贴板回到透传后读取即为注入撤销的证据
+  await liteBrowser.t_clipboard.t_unmock();
+  const readme = `# ${a.id} ${a.title}\n\n## 描述\n\n${a.description}\n\n## 验收标准\n\n- 页面操作符合预期。\n`;
+  const expected = f_expectedBoardRef({ id: a.id, name: 'README.md', lineLabel: '第 5 行', path: f_boardDocPath(a.id), text: a.description });
+  assert.equal(await i_clipboard(f), expected, '降级复制成功时剪贴板应为引用全文（读到真实剪贴板即注入已撤销）');
 });
 
 /**
@@ -425,7 +419,7 @@ test('SC-14 首选复制被拒但降级复制成功时按成功处理', async fu
 test('SC-15 菜单打开时切换页签会收起且不复制', async function testTabSwitchClosesMenuWithoutCopy(t) {
   const a = i_item(1);
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await f_presetClipboard(f);
+  await f_presetClipboard(t, f);
   const errors = f_watchPageErrors(f, t);
   await f_openDocTab(f, a.id);
   const paragraph = f.page.locator(i_SEL.docParagraph).filter({ hasText: a.description });
@@ -459,7 +453,7 @@ test('SC-16 工作区与看板目录两边内容不同时引用不串源', async
   const worktreeBody = '工作区里的描述内容：尚未合回的版本。';
   const a = i_item(1, { status: 'planned' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
-  await f_presetClipboard(f);
+  await f_presetClipboard(t, f);
   await f_mockAgent.call(['claim', a.id, '--by', f_OWNER]);
   const worktree = (await f_mockAgent.json(['show', a.id])).worktree;
   assert.ok(worktree?.path, '认领后 atb show --json 应给出工作区路径');
