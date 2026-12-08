@@ -121,18 +121,18 @@ test('SC-BUILD-VC-02 页签精简与删除键详情位', async function test_SC_
   await expect(delPub, "已正式发布删除键只读提示：delPub").toHaveAttribute('title', '已发布，版本计划仅可查看；如需调整请新建版本');
 });
 
-/** 场景：概况顶部操作行三键——bld-plan-acts 内「AI 完善」→「编辑」→「删除」（删除为
+/** 场景：详情标题栏三键——bld-plan-acts 内「AI 完善」→「编辑」→「删除」（删除为
  * REQ-20261207-004 自卡片迁入）依次排列、绑定当前选中版本；切至其余步骤入口隐藏、切回恢复。
  * 单号 REQ-20260921-013（来源 req-20260921-013.test.mjs）。 单号 REQ-20260921-016（来源 req-20260921-016.test.mjs）。
  * 单号 REQ-20261207-004。 */
-test('SC-BUILD-VC-03 概况操作行三键与切步隐藏', async function test_SC_BUILD_VC_03_概况操作行三键与切步隐藏(t) {
+test('SC-BUILD-VC-03 标题栏三键与切步隐藏', async function test_SC_BUILD_VC_03_标题栏三键与切步隐藏(t) {
   // 输入：选中 DRAFT 停在概况步
   const f = await i_openBuild(t, { versions: f_VERSIONS });
   await f_selectVersion(f, f_DRAFT);
   const detail = f.page.locator('#buildView .rel-detail');
   // 预期 1：操作行恰三键，顺序 AI 完善 → 编辑 → 删除；按钮绑定当前版本
-  const acts = detail.locator('.bld-plan-acts');
-  assert.equal(await acts.locator('button').count(), 3, '概况操作行应恰三键（AI 完善 → 编辑 → 删除）');
+  const acts = detail.locator('header.rel-detail-head .bld-plan-acts');
+  assert.equal(await acts.locator('button').count(), 3, '详情标题栏应恰三键（AI 完善 → 编辑 → 删除）');
   const order = await acts.locator('button').evaluateAll((els) => els.map((el) =>
     el.getAttribute('data-ver-answer') != null ? 'answer' : el.id === 'bldEditInfo' ? 'edit' : el.getAttribute('data-ver-delete') != null ? 'delete' : 'other'));
   assert.deepEqual(order, ['answer', 'edit', 'delete'], '操作行应为 AI 完善 → 编辑 → 删除');
@@ -143,12 +143,13 @@ test('SC-BUILD-VC-03 概况操作行三键与切步隐藏', async function test_
   // 输入：切至其余四步再切回
   for (const step of ['merge', 'docs', 'docmerge', 'release']) {
     await f.page.locator(`[data-step="${step}"]`).click();
+    assert.equal(await detail.locator('.bld-plan-acts').count(), 0, `切至 ${step} 后整组操作按钮隐藏`);
     // 预期 2：其余步骤无概况入口（操作行属概况步）
     await expect(detail.locator('[data-ver-answer]'), "其余步骤无概况入口（操作行属概况步）：detail.locator('[data-ver-answer]')").toHaveCount(0, { message: `切至 ${step} 步后概况入口隐藏` });
   }
   await f.page.locator('[data-step="plan"]').click();
   // 预期 3：切回概况入口恢复
-  await expect(detail.locator(`[data-ver-answer="${f_DRAFT}"]`), "切回概况入口恢复：detail.locator(`[data-ver-answer=\"${f_DRAFT}\"]`)").toBeVisible();
+  await expect(acts.locator(`[data-ver-answer="${f_DRAFT}"]`), "切回概况入口恢复：detail.locator(`[data-ver-answer=\"${f_DRAFT}\"]`)").toBeVisible();
 });
 
 /** 场景：切换版本不串单——详情 AI 完善按钮随选中版本换绑，无参打开弹窗对应当前选中版本
