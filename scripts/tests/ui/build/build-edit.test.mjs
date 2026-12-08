@@ -224,9 +224,10 @@ test('SC-BUILD-EDIT-09 后台刷新保留未保存编辑', async function test_S
   assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '全程只保存一次');
 });
 
-/** 场景：概况内容区仅顶部一行右对齐操作行（AI 完善 → 编辑）+ 描述正文——元信息行（目标 /
- * 来源分支）与「描述」标签行删除；编辑态「编辑」键让位（表单自带保存 / 取消）、「AI 完善」
- * 保留原位；取消后两键恢复。 单号 BUG-20260921-016（来源 bug-20260921-016.test.mjs）。 */
+/** 场景：概况内容区仅顶部一行右对齐操作行（AI 完善 → 编辑 → 删除）+ 描述正文——元信息行（目标 /
+ * 来源分支）与「描述」标签行删除；编辑态「编辑」键让位（表单自带保存 / 取消）、「AI 完善」「删除」
+ * 保留原位；取消后三键恢复。 单号 BUG-20260921-016（来源 bug-20260921-016.test.mjs）。
+ * 单号 REQ-20261207-004（删除键自版本卡片迁入概况操作行排第三位，操作行两键扩为三键）。 */
 test('SC-BUILD-EDIT-10 概况布局精简与编辑让位', async function test_SC_BUILD_EDIT_10_概况布局精简与编辑让位(t) {
   // 输入：草稿版本，选择版本进概况
   const f = await i_openBuild(t);
@@ -237,27 +238,34 @@ test('SC-BUILD-EDIT-10 概况布局精简与编辑让位', async function test_S
   assert.ok(!pageText.includes('描述'), '概况区无「描述」标签残留');
   assert.equal(await f.page.locator('.bld-desc-block-head, .bld-desc-block-acts').count(), 0, '描述块头部模板已移除');
   await expect(f.page.locator('#buildView'), "无元信息行（目标 / 来源分支）与「描述」标签行残留；详情头部元信息完整：f.page.locator('#buildView')").toContainText(`· 版本号 20261008-001 · 更新`);
-  // 预期 2：顶部操作行仅两键、次序 AI 完善 → 编辑，描述正文直接跟在后面
+  // 预期 2：顶部操作行仅三键、次序 AI 完善 → 编辑 → 删除，描述正文直接跟在后面
   const acts = f.page.locator('.bld-plan-acts');
-  await expect(acts.locator('button'), "顶部操作行仅两键、次序 AI 完善 → 编辑，描述正文直接跟在后面：acts.locator('button')").toHaveCount(2);
-  await expect(acts.locator(`[data-ver-answer="${i_VERSION.id}"]`), "顶部操作行仅两键、次序 AI 完善 → 编辑，描述正文直接跟在后面：acts.locator(`[data-ver-answer=\"${t_VERSION.id}\"]`)").toBeVisible();
+  await expect(acts.locator('button'), "顶部操作行仅三键、次序 AI 完善 → 编辑 → 删除，描述正文直接跟在后面：acts.locator('button')").toHaveCount(3);
+  await expect(acts.locator(`[data-ver-answer="${i_VERSION.id}"]`), "顶部操作行仅三键、次序 AI 完善 → 编辑 → 删除，描述正文直接跟在后面：acts.locator(`[data-ver-answer=\"${i_VERSION.id}\"]`)").toBeVisible();
+  await expect(acts.locator(`[data-ver-answer="${i_VERSION.id}"]`), "顶部操作行仅三键、次序 AI 完善 → 编辑 → 删除，描述正文直接跟在后面：acts.locator(`[data-ver-answer=\"${i_VERSION.id}\"]`)").toHaveAttribute('aria-label', `AI 完善 ${i_VERSION.id}`);
+  await expect(acts.locator(`[data-ver-delete="${i_VERSION.id}"]`), "顶部操作行仅三键、次序 AI 完善 → 编辑 → 删除，描述正文直接跟在后面：acts.locator(`[data-ver-delete=\"${i_VERSION.id}\"]`)").toBeVisible();
+  await expect(acts.locator(`[data-ver-delete="${i_VERSION.id}"]`), "顶部操作行仅三键、次序 AI 完善 → 编辑 → 删除，描述正文直接跟在后面：acts.locator(`[data-ver-delete=\"${i_VERSION.id}\"]`)").toHaveAttribute('aria-label', `删除 ${i_VERSION.id}`);
   const answerBox = await acts.locator(`[data-ver-answer="${i_VERSION.id}"]`).boundingBox();
   const editBox = await acts.locator('#bldEditInfo').boundingBox();
+  const deleteBox = await acts.locator(`[data-ver-delete="${i_VERSION.id}"]`).boundingBox();
   assert.ok(answerBox.x < editBox.x, 'AI 完善在编辑左边');
-  await expect(f.page.locator('#buildView'), "顶部操作行仅两键、次序 AI 完善 → 编辑，描述正文直接跟在后面：f.page.locator('#buildView')").toContainText(i_VERSION.description);
+  assert.ok(editBox.x < deleteBox.x, '编辑在删除左边');
+  await expect(f.page.locator('#buildView'), "顶部操作行仅三键、次序 AI 完善 → 编辑 → 删除，描述正文直接跟在后面：f.page.locator('#buildView')").toContainText(i_VERSION.description);
   // 输入：点「编辑」打开就地编辑表单后取消
   await f.page.locator('#bldEditInfo').click();
-  // 预期 3：表单打开时「编辑」键让位、「AI 完善」保留
-  await expect(f.page.locator('.bld-plan-edit'), "表单打开时「编辑」键让位、「AI 完善」保留：f.page.locator('.bld-plan-edit')").toBeVisible();
-  await expect(f.page.locator('#bldEditInfo'), "表单打开时「编辑」键让位、「AI 完善」保留：f.page.locator('#bldEditInfo')").toHaveCount(0);
-  await expect(f.page.locator(`[data-ver-answer="${i_VERSION.id}"]`), "表单打开时「编辑」键让位、「AI 完善」保留：f.page.locator(`[data-ver-answer=\"${t_VERSION.id}\"]`)").toBeAttached();
-  await expect(f.page.locator('.bld-desc'), "表单打开时「编辑」键让位、「AI 完善」保留：f.page.locator('.bld-desc')").toHaveCount(0);
+  // 预期 3：表单打开时「编辑」键让位、「AI 完善」「删除」保留
+  await expect(f.page.locator('.bld-plan-edit'), "表单打开时「编辑」键让位、「AI 完善」「删除」保留：f.page.locator('.bld-plan-edit')").toBeVisible();
+  await expect(f.page.locator('#bldEditInfo'), "表单打开时「编辑」键让位、「AI 完善」「删除」保留：f.page.locator('#bldEditInfo')").toHaveCount(0);
+  await expect(f.page.locator(`[data-ver-answer="${i_VERSION.id}"]`), "表单打开时「编辑」键让位、「AI 完善」「删除」保留：f.page.locator(`[data-ver-answer=\"${i_VERSION.id}\"]`)").toBeAttached();
+  await expect(f.page.locator(`[data-ver-delete="${i_VERSION.id}"]`), "表单打开时「编辑」键让位、「AI 完善」「删除」保留：f.page.locator(`[data-ver-delete=\"${i_VERSION.id}\"]`)").toBeAttached();
+  await expect(f.page.locator('.bld-desc'), "表单打开时「编辑」键让位、「AI 完善」「删除」保留：f.page.locator('.bld-desc')").toHaveCount(0);
   await f.page.locator('#bldPlanCancel').click();
-  // 预期 4：取消无副作用，两键恢复、描述正文恢复
-  await expect(f.page.locator('.bld-plan-edit'), "取消无副作用，两键恢复、描述正文恢复：f.page.locator('.bld-plan-edit')").toHaveCount(0);
-  await expect(f.page.locator('#bldEditInfo'), "取消无副作用，两键恢复、描述正文恢复：f.page.locator('#bldEditInfo')").toBeVisible();
-  await expect(f.page.locator(`[data-ver-answer="${i_VERSION.id}"]`), "取消无副作用，两键恢复、描述正文恢复：f.page.locator(`[data-ver-answer=\"${t_VERSION.id}\"]`)").toBeAttached();
-  await expect(f.page.locator('#buildView'), "取消无副作用，两键恢复、描述正文恢复：f.page.locator('#buildView')").toContainText(i_VERSION.description);
+  // 预期 4：取消无副作用，三键恢复、描述正文恢复
+  await expect(f.page.locator('.bld-plan-edit'), "取消无副作用，三键恢复、描述正文恢复：f.page.locator('.bld-plan-edit')").toHaveCount(0);
+  await expect(f.page.locator('#bldEditInfo'), "取消无副作用，三键恢复、描述正文恢复：f.page.locator('#bldEditInfo')").toBeVisible();
+  await expect(f.page.locator(`[data-ver-answer="${i_VERSION.id}"]`), "取消无副作用，三键恢复、描述正文恢复：f.page.locator(`[data-ver-answer=\"${i_VERSION.id}\"]`)").toBeAttached();
+  await expect(f.page.locator(`[data-ver-delete="${i_VERSION.id}"]`), "取消无副作用，三键恢复、描述正文恢复：f.page.locator(`[data-ver-delete=\"${i_VERSION.id}\"]`)").toBeVisible();
+  await expect(f.page.locator('#buildView'), "取消无副作用，三键恢复、描述正文恢复：f.page.locator('#buildView')").toContainText(i_VERSION.description);
   assert.equal(f.requests('POST', '/api/build/version/save').length, 0, '取消不保存');
 });
 

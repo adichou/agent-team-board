@@ -50,6 +50,8 @@ async function f_openWithReservedRun(t, items) {
   const f = await i_openDevelop(t, i_boardData({ items }));
   const next = await f_reserve();
   await f_waitPanelSeesRun(f, next.runId);
+  // 面板概况靠之后的轮询刷新，轮询回包到达不等于已重绘：先等入口渲染出来（纯等待），断言留在下面
+  await f_closeoutButton(f).waitFor({ timeout: 15_000 });
   assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');
   return { f, next };
 }
@@ -173,6 +175,8 @@ test('SC-03 已认领的运行强制收尾后停放工作区并保留改动', as
   liteFs.writeFileSync(wip, 'export const wip = 1;\n');
   const devBefore = f_devHead(f);
   await f_waitPanelSeesRun(f, next.runId);
+  // 面板概况靠之后的轮询刷新，轮询回包到达不等于已重绘：先等入口渲染出来（纯等待），断言留在下面
+  await f_closeoutButton(f).waitFor({ timeout: 15_000 });
   assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');
   // 预期 1：操作前基线
   assert.equal(f_readJson(`${i_BOARD_ROOT}/runtime/status/${a.id}.json`).status, 'in-progress', '认领后条目应为 in-progress');
@@ -219,6 +223,8 @@ test('SC-04 已上报未交回执的运行强制收尾后回已计划并留痕',
   await f_agent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', next.runId]);
   const stateBBefore = liteFs.readFileSync(`${i_BOARD_ROOT}/runtime/status/${b.id}.json`, 'utf8');
   await f_waitPanelSeesRun(f, next.runId);
+  // 面板概况靠之后的轮询刷新，轮询回包到达不等于已重绘：先等入口渲染出来（纯等待），断言留在下面
+  await f_closeoutButton(f).waitFor({ timeout: 15_000 });
   assert.equal(await f_closeoutButton(f).count(), 1, '有在途运行时任务面板应提供「强制收尾」按钮');
   // 预期 1：操作前条目带上报标记
   assert.equal(f_readJson(`${i_BOARD_ROOT}/runtime/status/${a.id}.json`).agentCompletedAt != null, true, '上报后条目应带上报标记');

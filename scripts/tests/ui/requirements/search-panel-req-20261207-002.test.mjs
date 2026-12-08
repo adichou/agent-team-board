@@ -124,7 +124,8 @@ test('SP-04 关闭清空联动与全局面板互斥', async function test_SP_04_
   await expect(f.page.locator(i_SEL.reqRows), 'Esc 清词后列表应保持全量两行').toHaveCount(2);
 });
 
-/** 场景：发布模块搜索——版本命中进面板「版本 N」组，版本卡片列表不收窄，不发搜索请求。
+/** 场景：发布模块搜索——版本命中进面板「版本 N」组，版本列表不收窄，不发搜索请求。
+ * 版本卡片已随 REQ-20261207-004 改为顶部版本页签，「不收窄」断言落在页签行（SPEC-02 / SPEC-04）。
  * 单号：REQ-20261207-002（SC-01 / SC-02 / SC-03）。 */
 test('SP-05 发布模块版本命中进面板且卡片不收窄', async function test_SP_05_发布模块版本命中进面板且卡片不收窄(t) {
   // 输入：三个版本（v1.0 / v2.0 / v3.0）进入发布页
@@ -143,8 +144,8 @@ test('SP-05 发布模块版本命中进面板且卡片不收窄', async function
   await expect(f.page.locator(i_SEL.searchPanelBody), '版本子组头应显示命中数').toContainText('版本 1');
   const verIds = await f.page.locator('#searchPanel .hit-row.version').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
   assert.deepEqual(verIds, ['BLD-20261008-001'], '版本命中应恰为 v1.0');
-  // 预期 2：版本卡片列表保持三张不收窄（SC-02）
-  await expect(f.page.locator('.rel-card[data-ver-id]'), '版本卡片应保持全量三张').toHaveCount(3);
+  // 预期 2：版本页签行保持三枚不收窄（SC-02；REQ-20261207-004 起卡片改页签，页签行数据源始终全量）
+  await expect(f.page.locator('.bld-ver-tab[data-ver-id]'), '版本页签应保持全量三枚').toHaveCount(3);
   // 预期 3：发布搜索为前端过滤，不发 /api/search
   assert.equal(f.requests('GET', '/api/search').length, 0, '发布搜索不应发 /api/search');
 });

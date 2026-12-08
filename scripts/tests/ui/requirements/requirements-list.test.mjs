@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { i_checkedSort, i_hitsItself, i_lane, i_openBatchMenu, i_openItem, i_pickSort, i_row, i_search, i_searchDocHit, i_drawerTab, i_SEL, i_panelText, i_waitPanelRow } from '../../lib/req-selectors.mjs';
+import { i_checkedSort, i_hitsItself, i_pausePageClock, i_lane, i_openBatchMenu, i_openItem, i_pickSort, i_row, i_search, i_searchDocHit, i_drawerTab, i_SEL, i_panelText, i_waitPanelRow } from '../../lib/req-selectors.mjs';
 
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openReqBoard, i_readState, i_readItems } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item, i_itemDirectory, i_seedHomepageData, i_CONFIG_FILE, i_INITIAL_CONFIG, i_UPDATED_ROOT } from '../../lib/lite-board.mjs';
@@ -161,6 +161,8 @@ test('SC-REQ-LIST-05 搜索标题和编号并清除', async function test_SC_REQ
   // 输入：两个待接受条目「支持星际检索」「本地文件管理」
   const a = i_item(1, { title: '支持星际检索' }), b = i_item(2, { title: '本地文件管理' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
+  // 页面时钟暂停：输入后的 250 毫秒自动搜索不会到期，下面的「恰一次搜索请求」不依赖回车按下的快慢
+  await i_pausePageClock(t, f);
   // 输入：先按带首尾空白的标题词「␣␣星际␣␣」搜索回车（真实搜索域与当前原始输入）
   await i_search(f, '  星际  ');
   await f.page.locator(i_SEL.searchInput).press('Enter');
@@ -221,6 +223,8 @@ test('SC-REQ-LIST-06 文档命中可打开对应说明', async function test_SC_
 test('SC-REQ-LIST-07 搜索空态与失败重试', async function test_SC_REQ_LIST_07_搜索空态与失败重试(t) {
   // 输入：一个待接受条目 REQ-20261001-001，搜索不存在的独特关键词（空态）
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1)] }));
+  // 页面时钟暂停：自动搜索不会到期，下面的一次性 503 故障一定落在回车那次请求上（被自动搜索抢先消费则错误文案不出现）
+  await i_pausePageClock(t, f);
   await i_search(f, '不存在的独特关键词');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 1：空结果在面板内有明确反馈（面板缺失时先由 assert 判定红灯）
@@ -386,10 +390,10 @@ test('SC-REQ-VISUAL-03 排序搜索分置不重叠', async function test_SC_REQ_
 test('SC-REQ-LIST-10 搜索防抖与Enter立即执行', async function test_SC_REQ_LIST_10_搜索防抖与Enter立即执行(t) {
   const a = i_item(1, { title: '防抖甲' }), b = i_item(2, { title: '防抖乙' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
-  // install 后立即 pauseAt 冻结：假时钟默认随真实时间推进，fill 往返耗时会先消耗防抖窗，
-  // 使 fastForward(249) 实际越过 250ms 合法触发（间稳根因）——冻结后窗口才是纯 249ms
-  await f.page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });
-  await f.page.clock.pauseAt(new Date('2026-10-08T04:00:00Z'));
+  // 页面时钟冻结：假时钟默认随真实时间推进，fill 往返耗时会先消耗防抖窗，使 fastForward(249) 实际越过
+  // 250ms 合法触发；冻结后窗口才是纯 249ms。暂停时刻须晚于安装时刻——同一时刻在负载下会报
+  // Cannot fast-forward to the past（install 到 pauseAt 之间时钟已随真实时间走过）
+  await i_pausePageClock(t, f);
   const reads0 = f.requests('GET', '/api/search').length;
   // 输入：输入关键词不回车，推进 249ms
   await i_search(f, '防抖甲');

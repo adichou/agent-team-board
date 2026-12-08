@@ -168,30 +168,42 @@ test('SC-08 空档下批量入口保留、全选与流转项禁用', async funct
 });
 
 /**
- * 场景：SC-09 全选叠加搜索范围——只勾选当前档内搜索命中的条目；搜索无命中时全选禁用（SPEC-03）。
- * 输入：【界面】两条已接受条目（标题「需求 1」「需求 2」）；搜索「需求 2」后经菜单点全选；
- * 再搜索一个不存在的关键词后展开菜单。
- * 预期：全选后仅条目 2 被勾选、条目 1 未勾选、角标「1」；无命中时全选可见但禁用。
+ * 场景：SC-09 搜索不收窄列表与全选勾选池（SPEC-03 全选仅当前档；「叠加搜索范围」已随 REQ-20261207-002 取消）。
+ * 修订留痕（REQ-20261207-002 SC-02，人工确认 q3=A）：搜索结果只进右侧 #searchPanel，三模块列表
+ * 不再按关键词就地收窄，勾选池与批量全选同样不再被搜索收窄——原断言「搜索后列表只剩命中行、
+ * 全选只勾命中条目、无命中禁用」的前提已取消，按现行确认口径重写（同 requirements-batch 的
+ * SC-REQ-BATCH-02「搜索不收窄列表与勾选池」）；方法名保持不变，维持条目文档 code-ref-js 引用可解析。
+ * 输入：【界面】两条已接受条目（标题「需求 1」「需求 2」）；搜索「需求 2」回车后经菜单点全选；
+ * 再搜索一个不存在的关键词回车后展开菜单。
+ * 预期：「需求 2」命中进面板、列表保持全量 2 行；全选选当前档全部 2 条（角标「2」，不受搜索影响）；
+ * 无命中时面板显示空态、列表仍 2 行，全选仍可用。
  * 单号：REQ-20261204-006。
  */
-test('SC-09 全选只作用于搜索命中的条目、无命中时禁用', async function testSelectAllHonorsSearchScopeAndDisablesOnNoHit(t) {
+test('SC-09 搜索不收窄列表与全选勾选池', async function testSelectAllHonorsSearchScopeAndDisablesOnNoHit(t) {
   const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'accepted' })];
   const f = await i_openReqBoard(t, i_boardData({ items }));
   await i_lane(f, 'accepted');
+  // 搜索「需求 2」回车：命中进结果面板（只条目 2），列表按当前档保持全量 2 行（REQ-20261207-002 SC-02）
   await i_search(f, '需求 2');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  await expect(f.page.locator(i_SEL.reqRows), '搜索后列表只应保留命中行').toHaveCount(1);
+  const panelItemIds = () => f.page.locator('#searchPanel .hit-row.item').evaluateAll((nodes) => nodes.map((n) => n.dataset.hitId));
+  await expect.poll(panelItemIds, { message: '面板应只命中条目 2' }).toEqual([items[1].id]);
+  await expect(f.page.locator(i_SEL.reqRows), '搜索后列表应保持全量 2 行（不随搜索收窄）').toHaveCount(2);
+  // 全选不受搜索影响：当前档 2 条全部勾选，角标 2
   await i_openBatchMenu(f);
-  assert.equal((await f_menuItems(f.page, ['selectOperable'])).selectOperable.disabled, false, '搜索有命中时全选应可用');
+  assert.equal((await f_menuItems(f.page, ['selectOperable'])).selectOperable.disabled, false, '有关键词时全选仍应可用（搜索不收窄勾选池）');
   await f.page.locator(i_SEL.selectAllButton).click();
-  await expect(f.page.locator(i_SEL.batchCountBadge), '全选后角标应只计命中的一条').toHaveText('1');
+  await expect(f.page.locator(i_SEL.batchCountBadge), '全选后角标应计当前档全部两条').toHaveText('2');
+  // 再搜不存在的关键词回车：面板空态、列表仍全量 2 行，全选仍可用（列表未收窄，当前档仍有可勾选条目）
   await i_search(f, '不存在的关键词');
   await f.page.locator(i_SEL.searchInput).press('Enter');
-  await expect(f.page.locator(i_SEL.reqRows), '无命中时列表应为空').toHaveCount(0);
+  await expect(f.page.locator(i_SEL.searchPanelBody), '无命中时面板应显示空态提示').toContainText(/没有|无.*命中|未找到/);
+  await expect(f.page.locator('#searchPanel .hit-row.item'), '无命中时面板不应有命中行').toHaveCount(0);
+  await expect(f.page.locator(i_SEL.reqRows), '无命中时列表应保持全量 2 行（不随搜索收窄）').toHaveCount(2);
   await i_openBatchMenu(f);
   const menu = await f_menuItems(f.page, ['selectOperable']);
   assert.equal(menu.selectOperable.visible, true, '无命中时全选仍应作为菜单项在场');
-  assert.equal(menu.selectOperable.disabled, true, '搜索无命中（当前档无可见可勾选条目）时全选应禁用');
+  assert.equal(menu.selectOperable.disabled, false, '搜索无命中不再禁用全选（列表未收窄，当前档仍有两条可勾选）');
 });
 
 /**

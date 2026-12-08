@@ -457,7 +457,9 @@ test('SC-PROJECT-20 切项目清理选择并重发搜索', async function test_S
     fs.writeFileSync(`${other}/agent-team-board/runtime/status/${a.id}.json`, JSON.stringify({ ...a, title: '共享词 第二项目' }));
     fs.writeFileSync(`${other}/agent-team-board/data/requirements/${a.id}/README.md`, '# 共享词 第二项目\n');
     fs.writeFileSync(i_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [i_PROJECT_ROOT, other] }));
-  } }));
+    // 后台轮询进门面周期 gate（timerMock）：本例按 /api/board 请求数断言「同名切换不重复轮询」，
+    // 真实时间的 2 秒后台轮询会恰好落进两句相邻语句之间，让计数凭空多 1
+  }, timerMock: true }));
   await i_search(f, '共享词'); await f.page.locator(i_SEL.searchInput).press('Enter');
   await expect(f.page.locator(i_SEL.reqRows), "SC-PROJECT-20 切项目清理选择并重发搜索：f.page.locator(t_SEL.reqRows)").toHaveCount(1);
   await i_openBatchMenu(f); // BUG-20261206-001：全选入口改经批量操作二级菜单

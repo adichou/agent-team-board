@@ -27,7 +27,9 @@ const f_AGENT = i_createMockAgent({ projectRoot: f_ROOT });
 const f_ENTRY = fileURLToPath(new URL('scripts/atb.mjs', f_REPO));
 const f_CONFIG = fs.readFileSync(fileURLToPath(new URL('eslint.config.mjs', f_REPO)), 'utf8');
 // 样例清单：依赖等字段取自仓库清单，命令入口声明样例自己的桩入口 scripts/atb.mjs（样例用例驱动的正是它）。
-const f_MANIFEST = JSON.stringify({ ...JSON.parse(fs.readFileSync(fileURLToPath(new URL('package.json', f_REPO)), 'utf8')), bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n';
+// name 必须覆写成普通项目名：REQ-20261206-002 起默认模式看板拒绝 agent-team-board 本体项目
+// （?project= 深链过模式闸门返回 400），不覆写则页面停在无项目空态、需求档位筛选条不渲染。
+const f_MANIFEST = JSON.stringify({ ...JSON.parse(fs.readFileSync(fileURLToPath(new URL('package.json', f_REPO)), 'utf8')), name: 'ledger-sample', bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n';
 
 // require.resolve 使用原生模块解析，临时项目只把依赖链接留在真实磁盘。
 fs.symlinkSync(fileURLToPath(new URL('node_modules', f_REPO)), path.join(f_ROOT, 'node_modules'), 'dir');

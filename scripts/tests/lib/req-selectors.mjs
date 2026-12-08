@@ -196,6 +196,17 @@ export async function i_search(fixture, text) {
   await fixture.page.locator(i_SEL.searchInput).fill(text);
 }
 
+/** 暂停页面时钟（REQ-20261208-006 方向）：安装 page.clock 并停在固定时刻，随例恢复。
+ * 搜索框输入后有 250 毫秒的自动搜索；时钟暂停后它不会到期，「输入后按回车」恒只发一次请求，
+ * 不再依赖回车能在 250 毫秒内按下（负载高时会被自动搜索抢先，请求数变成 2）。
+ * pauseAt 取安装时刻之后的一小时：传入不晚于当前时钟的时刻会报 Cannot fast-forward to the past。 */
+export async function i_pausePageClock(t, fixture) {
+  const installedAt = new Date('2026-10-08T04:00:00Z');
+  await fixture.page.clock.install({ time: installedAt });
+  await fixture.page.clock.pauseAt(new Date(installedAt.getTime() + 3_600_000));
+  t.after(() => fixture.page.clock.resume());
+}
+
 /** 读取搜索结果面板文本（REQ-20261207-002）：面板缺失（未实现 / 已关闭）时等待至超时并返回空串，
  * 由用例自己的 assert 判定，不抛 playwright 错误——分析阶段红灯需要 ERR_ASSERTION（refine done 口径）。 */
 export function i_panelText(fixture) {

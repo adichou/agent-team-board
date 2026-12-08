@@ -155,11 +155,16 @@ test('SC-BUG-004-07 空看板筛选档往返还原', async function test_EmptyBo
 });
 
 /** 场景：语言按钮连续快速点两下（中→英→中），最终停在中文，筛选档是「待接受 1」，不残留英文或错译。
- * 单号 BUG-20261205-004。 */
+ * 连点输入用两次紧挨的元素级点击：第一次点击切英文时整个顶栏随语言重排（英文标签更宽，
+ * REQ-20261126-002 加入反馈按钮后 1440 宽下标题会折行、顶栏变高，语言按钮随之移位），
+ * dblclick 的第二下打在固定坐标上、已不在按钮上（实测落到 .top-actions 容器）——那不是
+ * 切换逻辑丢了点击，是输入本身落在按钮外；本用例防的是切换逻辑吞掉第二次切换（防抖 / 锁），
+ * 元素级连续点击才对应规格的「语言按钮快速连点两下」。单号 BUG-20261205-004。 */
 test('SC-BUG-004-08 语言按钮连点两下停在中文', async function test_DoubleClickLangButton(t) {
-  // 输入：一条待接受条目，语言按钮连点两下
+  // 输入：一条待接受条目，语言按钮连点两下（两次点击间无等待）
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
-  await f.page.locator('#btnLang').dblclick();
+  await f.page.locator('#btnLang').click();
+  await f.page.locator('#btnLang').click();
   // 预期 1：停在中文
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-08：连点两下后应停在中文').toHaveText('EN');
   assert.equal(await f.page.evaluate(() => document.documentElement.getAttribute('lang')), 'zh-CN',

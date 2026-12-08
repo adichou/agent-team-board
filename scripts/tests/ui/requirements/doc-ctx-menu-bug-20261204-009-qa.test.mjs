@@ -38,6 +38,18 @@ async function f_menuCountWithGrace(f) {
   return f_menuItem(f).count();
 }
 
+// 私有：等容器的平滑滚动停下来——以「连续多帧滚动位置不变」为完成信号（逐帧观察，不按时间等待）
+async function f_pageScrollSettled(scroller) {
+  await scroller.evaluate((el) => new Promise((resolve) => {
+    let last = el.scrollTop, still = 0;
+    const tick = () => {
+      if (el.scrollTop === last) { if (++still >= 10) { resolve(true); return; } } else { still = 0; last = el.scrollTop; }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }));
+}
+
 // 私有：右键并确认菜单弹出，返回菜单当前外框
 async function f_rightClickOpen(f, target) {
   await target.click({ button: 'right' });
@@ -256,8 +268,11 @@ test('SC-09 点外部滚动视口变化收起菜单且重复右键不叠加', as
   await f.page.mouse.wheel(0, 300);
   await expect.poll(() => f.page.locator('.drawer-body').evaluate((el) => el.scrollTop), { message: '前置：滚轮应让抽屉正文区滚动' }).toBeGreaterThan(scrolledFrom);
   await expect(f_menu(f), '文档区滚动应收起菜单').toHaveCount(0);
-  // 输入④：右键后改变视口大小
-  await f_rightClickOpen(f, view.locator('p').filter({ hasText: '第 2 段' }));
+  // 前置：等平滑滚动停下来（连续多帧位置不变）——下一步右键的落点须静止在视野内，点击自身不再触发滚动。
+  // 滚轮滚动是带动画的：滚动未停就右键，迟到的滚动事件会在菜单弹出后把它收起
+  await f_pageScrollSettled(f.page.locator('.drawer-body'));
+  // 输入④：右键后改变视口大小（落点取滚动后仍在视野内的段落，点击不需要再滚动）
+  await f_rightClickOpen(f, view.locator('p').filter({ hasText: '第 12 段' }));
   await f.page.setViewportSize({ width: 1100, height: 800 });
   await expect(f_menu(f), '视口变化应收起菜单').toHaveCount(0);
   // 预期②：四组收起都不执行复制；全程零页面错误

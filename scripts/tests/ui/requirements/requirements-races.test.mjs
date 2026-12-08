@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_search, i_SEL, i_row, i_panelText } from '../../lib/req-selectors.mjs';
+import { i_search, i_SEL, i_row, i_panelText, i_pausePageClock } from '../../lib/req-selectors.mjs';
 import { i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
@@ -16,6 +16,8 @@ test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async function test_SC_R
   // 输入：旧词甲与新词乙两条需求；旧词搜索的响应被闸门延迟
   const a = i_item(1, { title: '旧词甲' }), b = i_item(2, { title: '新词乙' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] })), gate = Promise.withResolvers();
+  // 页面时钟暂停：输入后的 250 毫秒自动搜索不会到期，每次搜索恒由回车发出一次请求
+  await i_pausePageClock(t, f);
   await expect(f.page.locator(i_SEL.reqRows), "SC-REQ-SEARCH-01 新搜索胜过迟到旧响应：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', phase: 'response', wait: gate.promise, once: true });
   const f_panelIds = () => f.page.locator('#searchPanel .hit-row.item').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
@@ -47,12 +49,16 @@ test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async function test_SC_R
 test('SC-REQ-SEARCH-02 清空搜索使在途响应失效', async function test_SC_REQ_SEARCH_02_清空搜索使在途响应失效(t) {
   // 输入：两条需求；搜索「需求 1」的响应被闸门延迟
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1), i_item(2)] })), gate = Promise.withResolvers();
+  // 页面时钟暂停：输入后的 250 毫秒自动搜索不会到期，单次闸门一定扣住回车那次请求
+  await i_pausePageClock(t, f);
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', phase: 'response', wait: gate.promise, once: true });
   try {
     // 输入：搜索「需求 1」（响应挂起中；结果面板打开）后点「清空搜索」
     await i_search(f, '需求 1');
     await f.page.locator(i_SEL.searchInput).press('Enter');
     await expect.poll(() => f.requests('GET', '/api/search').length, { message: "SC-REQ-SEARCH-02 清空搜索使在途响应失效：() => f.requests('GET', '/api/search').length" }).toBe(1);
+    // 时钟已暂停：推进 300 毫秒，让面板的加载态兜底挂出（回包仍被闸门扣住）
+    await f.page.clock.runFor(300);
     const panelText02 = await i_panelText(f);
     assert.ok(panelText02.includes('「需求 1」'), `搜索后结果面板应先打开（实得：${panelText02.slice(0, 120)}）`);
     await f.page.locator(i_SEL.searchClear).click();

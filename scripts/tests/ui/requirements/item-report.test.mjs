@@ -316,10 +316,11 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息', as
   assert.equal(liteFs.t_isPassthrough(reportPath), false, '报告路径必须属于内存域');
   // 预期 6：两块平铺不折叠（用户口径去掉折叠显示）——块为普通 section、无 summary 折叠结构，
   // 内容直接可见
-  const blockShapes = await f.page.locator('#reportSummary [data-summary-block]').evaluateAll((els) => els.map((el) => `${el.tagName}:${el.querySelectorAll(':scope > summary').length}`));
-  assert.deepEqual(blockShapes, ['SECTION:0', 'SECTION:0'], `两块应为平铺 section 且无 summary：${blockShapes.join(' / ')}`);
+  // 摘要区重新渲染后两块才在 DOM 里：先等两块的内容可见，再读结构（直接读会在渲染完成前读到空）
   await expect(f.page.locator('#reportSummary [data-summary-block="changes"] .report-list'), '内容平铺直接可见').toBeVisible();
   await expect(f.page.locator('#reportSummary [data-summary-block="runs"] .report-list, #reportSummary [data-summary-block="runs"] .coverage-report').first(), '覆盖率内容平铺直接可见').toBeVisible();
+  const blockShapes = await f.page.locator('#reportSummary [data-summary-block]').evaluateAll((els) => els.map((el) => `${el.tagName}:${el.querySelectorAll(':scope > summary').length}`));
+  assert.deepEqual(blockShapes, ['SECTION:0', 'SECTION:0'], `两块应为平铺 section 且无 summary：${blockShapes.join(' / ')}`);
   // 预期 7：顶部生成时间行随界面语言翻译（动态词条：时间插值）——切英文译文、切回中文还原
   await f.page.locator('#btnLang').click();
   await expect(f.page.locator('html'), '切换后界面语言为英文').toHaveAttribute('lang', 'en');

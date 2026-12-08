@@ -226,8 +226,10 @@ test('SC-05 检视报告摘要区显示报告且不再有代码检视页签', as
   const changesPath = `${i_itemDirectory(f.item)}/dev-changes.md`;
   // 操作前基线：夹具预置的检视报告原文（BUG-20261202-033 分析轮补回：005 修订时这行基线丢失，引用了未定义的 before）
   const before = f.environment.fs.readTextFile(changesPath);
-  assert.equal(await f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).count(), 3, '基本信息应在原「批量执行设置」位置显示检视报告摘要（关键代码变更各行）');
-  await expect(f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).first(), '摘要区应显示关键代码变更各行').toBeVisible({ timeout: 15_000 });
+  // 摘要区的报告是异步读取后渲染的：先等各行出现，再数行数（直接数会在渲染完成前读到 0）
+  const summaryRowsLocator = f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`);
+  await expect(summaryRowsLocator.first(), '摘要区应显示关键代码变更各行').toBeVisible({ timeout: 15_000 });
+  assert.equal(await summaryRowsLocator.count(), 3, '基本信息应在原「批量执行设置」位置显示检视报告摘要（关键代码变更各行）');
 
   // 预期 1：摘要区在基本信息页签内，位于操作按钮行之后、文档区域之前
   assert.equal(await f.page.locator(`${f_INFO_PANE} ${f_SUMMARY}`).count(), 1, '摘要区应位于基本信息页签内');
@@ -273,8 +275,9 @@ test('SC-06 摘要区三个按钮在当前页面生效', async function testRepo
   // 输入：带检视报告（含未覆盖行）的条目，打开详情并等摘要区就绪
   const f = await f_openWithReports(t);
   const tips = f.page.locator(`${f_SUMMARY} [data-summary-tips="1"]`);
-  assert.equal(await tips.count(), 1, '摘要区「测试用例变更」一行应有「详情」按钮');
+  // 同上：先等「详情」按钮出现，再数个数
   await expect(tips, '摘要区「测试用例变更」一行应有「详情」按钮').toBeVisible({ timeout: 15_000 });
+  assert.equal(await tips.count(), 1, '摘要区「测试用例变更」一行应有「详情」按钮');
 
   // 预期 1：点「详情」在当前页面打开变更明细弹层
   await tips.click();
@@ -420,8 +423,9 @@ test('SC-08 重新生成后摘要区同步更新', async function testSummaryFol
   // 输入：待测试条目带旧报告，打开详情
   const f = await f_openPendingTestItem(t, { withStaleReports: true });
   const summaryRowsBefore = f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`);
-  assert.equal(await summaryRowsBefore.count() > 0, true, '生成前基本信息应在原「批量执行设置」位置显示旧报告摘要');
+  // 摘要区异步渲染：先等旧报告各行出现，再断言其存在（直接数会在渲染完成前读到 0）
   await expect(summaryRowsBefore.first(), '摘要区应先显示旧报告').toBeVisible({ timeout: 15_000 });
+  assert.equal(await summaryRowsBefore.count() > 0, true, '生成前基本信息应在原「批量执行设置」位置显示旧报告摘要');
   // 旧报告的「配置变更」行是新增 1（过期配置文件.mjs）；本项目没有任何配置文件变更，真实生成的新报告
   // 该行为新增 0。行文字只含类别与计数，所以用这一行的计数区分新旧报告。
   const staleRows = await f_rowTexts(f, `${f_SUMMARY} [data-summary-changes] .report-row`);

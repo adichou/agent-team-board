@@ -405,7 +405,9 @@ test('8.8 AI 测试分区文案中英文同步', async function test_8_8_AI_测�
   await expect(drawer.locator('.chip.batch-st'), '8.8 英文运行状态').toHaveText('Running');
   const statusLine = await drawer.locator('.batch-status-line').innerText();
   assert.doesNotMatch(statusLine, f_zh, `英文状态行不应残留中文：${statusLine}`);
-  // 概况形态随 REQ-20261204-007 把「当前条目」信息格合并为「当前运行」区块（同 8.2/8.6 口径按概况容器断言）
+  // 概况形态随 REQ-20261204-007 把「当前条目」信息格合并为「当前运行」区块（同 8.2/8.6 口径按概况容器断言）。
+  // 概况靠之后的轮询刷新，顶部状态已变不代表概况已重绘：先等已用时长渲染出来（纯等待），断言留在下面
+  await overview.filter({ hasText: /Elapsed \d+:\d{2}/ }).waitFor({ timeout: 15_000 });
   const meta = await overview.innerText();
   assert.match(meta, /Current item|Current runs/, `英文概况应有当前条目标签或当前运行区块：${meta}`);
   assert.match(meta, /Elapsed \d+:\d{2}/, `英文概况应有已用时长：${meta}`);

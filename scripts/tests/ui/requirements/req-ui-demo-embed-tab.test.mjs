@@ -367,15 +367,14 @@ test('COV-DEMO-TAB-01 页签形态矩阵、迟到回调隔离与失败形态', {
   await expect(f_demoFrame(f).locator('h1'), '被隔离的迟到预检不得影响后续正常装载').toHaveText('演示标题');
 
   // —— 迟到回调隔离形态三（真实竞态）：预检回包挂起期间关闭抽屉 → 换代隔离，重开无残留 ——
-  await f.page.locator(i_drawerTab('ui-demo')).click();
-  await f.page.locator('[data-ui-demo-loading]').waitFor({ timeout: 5000 });
+  // 闸门先于点击装好（不设 once）：加载态只在预检未回包时存在，是会一闪而过的过渡态；
+  // 闸门后装或只挂一次，都可能被「未被挂起的那次预检」抢先回包，负载高时就等不到加载态
   let releaseProbe2;
   const probeGate2 = new Promise((resolve) => { releaseProbe2 = resolve; });
   const removeProbeGate2 = f.environment.http.injectFault({
     phase: 'response', method: 'GET', path: `/api/item/${demo.id}/demo-embed/ui-demo.html`,
-    wait: probeGate2, once: true,
+    wait: probeGate2,
   });
-  await f.page.locator(i_drawerTab('README.md')).click();
   await f.page.locator(i_drawerTab('ui-demo')).click();
   await f.page.locator('[data-ui-demo-loading]').waitFor({ timeout: 5000 });
   await f.page.locator(i_SEL.drawerCloseButton).click();
