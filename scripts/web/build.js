@@ -3358,30 +3358,33 @@ ${langsField}
     // 原因），点开就地替换描述区为名称 + 描述同一表单（见 renderPlanEditForm）；与遗留
     // 行内点击编辑并存（快捷路径，见 bindCommon 绑定）。
     // BUG-20260921-016：概况内容区去冗余——删除元信息行（计划号 / 版本号 / 目标分支 /
-    // 来源分支，计划号与版本号详情头部已有）与「描述」标签行；顶部仅一行右对齐操作行
-    //（bld-plan-acts）「AI 完善」「编辑」同排（AI 完善在左）；编辑态「编辑」键随表单打开
+    // 来源分支，计划号与版本号详情头部已有）与「描述」标签行；编辑态「编辑」键随表单打开
     // 让位（表单自带保存 / 取消），「AI 完善」保留原位。锁定口径不变：BUG-20260920-005
     // 基准（merging 禁用、推送完成即正式发布后禁用并说明，merged 未推送可用）+
     // REQ-20260921-014 编辑键 merging 禁用。data-ver-answer 行为标记与绑定循环保留，
     // openAnswerModal(verId) 仍按当前版本打开。
+    // REQ-20261207-004 SPEC-05（2026-12-08 修订）：原概况步内容区顶部的操作行上移到详情
+    // 标题栏右侧（header.rel-detail-head 内、与版本名称 / 元信息行同一栏、靠右对齐），仅
+    // 「选择条目与提交」步渲染，切到其余步骤整组隐藏、切回恢复。
     const planEdit = planEditOf(v);
     const answerLocked = buildActions().versionControls(v).lockItems;
     const answerBtn = `<button type="button" class="btn small bld-ver-answer" data-ver-answer="${i_esc(v.id)}"${answerLocked ? ` disabled title="${releasedOf(v) ? '已正式发布，不允许再 AI 完善' : '合并中，请稍候……'}"` : ''} aria-label="AI 完善 ${i_esc(v.id)}"${answerLocked ? '' : ` title="复制提示词给 Agent，回答直接粘贴回本弹窗自动解析"`}>AI 完善</button>`;
     const editBtn = buildActions().versionControls(v).merging
       ? '<button type="button" class="btn small quiet" id="bldEditInfo" disabled title="版本合并中，暂不可修改">编辑</button>'
       : '<button type="button" class="btn small quiet" id="bldEditInfo" title="编辑版本名称与描述">编辑</button>';
-    // REQ-20261207-004 SPEC-05：删除入口从版本卡片迁入概况步操作行，排「AI 完善 → 编辑 → 删除」
-    // 第三位——沿用 data-ver-delete 属性、quiet 弱化样式与 aria-label「删除 <计划号>」，作用于
-    // 当前选中版本；禁用口径不变（已发布只读 / merging 禁删，title 给原因），确认弹窗与执行中
-    // 防重复口径不变（openDeleteConfirm → #bldDeleteGo）。
+    // REQ-20261207-004 SPEC-05：删除入口从版本卡片迁入详情标题栏操作行，排「AI 完善 → 编辑 →
+    // 删除」第三位——沿用 data-ver-delete 属性、quiet 弱化样式与 aria-label「删除 <计划号>」，
+    // 作用于当前选中版本；禁用口径不变（已发布只读 / merging 禁删，title 给原因），确认弹窗与
+    // 执行中防重复口径不变（openDeleteConfirm → #bldDeleteGo）。页签行内不渲染任何操作入口。
     const delDisabled = buildActions().versionControls(v).deleteDisabled;
     const delBtn = `<button type="button" class="btn small quiet bld-ver-del" data-ver-delete="${i_esc(v.id)}"${delDisabled ? ` disabled title="${publishedOf(v) ? PUBLISHED_READ_ONLY : buildActions().versionControls(v).merging ? '合并中，不可删除' : '合并中，请勿重复触发'}"` : ''} aria-label="删除 ${i_esc(v.id)}"${delDisabled ? '' : ' title="删除该版本计划（需确认，删除后不可恢复）"'}>删除</button>`;
     const planActs = `<div class="bld-plan-acts">${answerBtn}${planEdit ? '' : editBtn}${delBtn}</div>`;
     const descBlock = planEdit
       ? renderPlanEditForm(planEdit)
       : `<div class="bld-desc-block">${descCell}</div>`;
+    // 操作行仅在「选择条目与提交」步进标题栏（state.step 缺省即 plan，其余四步整组不渲染）
+    const planHeadActs = state.step === 'plan' ? planActs : '';
     const planBody = `
-        ${planActs}
         ${descBlock}
         ${publishedOf(v) ? `<p class="muted small" role="status">${i_esc(PUBLISHED_READ_ONLY)}</p>` : ''}${mergeState}`;
     const linkBody = `
@@ -3410,10 +3413,11 @@ ${langsField}
     return `
       <div class="rel-detail">
         <header class="rel-detail-head">
-          <div>
+          <div class="bld-detail-head-main">
             <h3>${nameCell}</h3>
             <p class="muted small">${i_esc(v.id)}${versionNumber ? ` · 版本号 ${i_esc(versionNumber)}` : ''} · 更新 ${i_esc(i_fmtTime(v.updatedAt))}${v.releasedAt ? ` · 发布于 ${i_esc(i_fmtTime(v.releasedAt))}` : ''} · 阶段 ${i_esc(stageOf(v))} · ${v.items.length} 个关联单</p>
           </div>
+          ${planHeadActs}
         </header>
         ${renderStepNav(v)}
         ${stepBody}
