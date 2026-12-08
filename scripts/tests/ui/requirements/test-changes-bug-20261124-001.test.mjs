@@ -73,10 +73,12 @@ function f_payload(f) {
 test('SC-01 分析阶段测试文件开发后修改归修改', async function testAnalysisFileModified(t) {
   // 输入：已有分析文件只修改一个断言。
   const f = await f_prepare(t);
-  const entry = f_payload(f).tests.find(row => row.path === f_TEST);
-  // 预期 1：落盘报告按开发开始工作区归修改，不再新增全部分析用例。
-  assert.equal(entry?.status, 'M', '分析已有且开发修改的测试文件应归修改');
-  assert.deepEqual(entry.added, [], '原有分析用例不能再算开发新增');
+  // 预期：同一文件按本单两笔提交列出，正文仅展示文件状态和行差异。
+  const report = f.environment.fs.readTextFile(f.reportPath);
+  const section = report.split('## 测试用例变更')[1].split('## 公开接口变更')[0];
+  assert.match(section, /[a-f0-9]{7,} test: AI 分析用例[^\n]*\n[^\n]*analysis\.test\.mjs[^\n]*新增[^\n]*行 \+4 −0/, '分析提交应展示短号、主题和新增文件 4 行');
+  assert.match(section, /[a-f0-9]{7,} test: 人工维护测试[^\n]*\n[^\n]*analysis\.test\.mjs[^\n]*修改[^\n]*行 \+1 −1/, '人工维护提交应展示短号、主题和修改文件增减各 1 行');
+  assert.doesNotMatch(section, /新增用例「|修改用例「|移除用例「/, '文件摘要不再按开发基线拆分用例');
   assert.match(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), /assert.equal\(2, 2\)/, '未改的分析用例乙应保留');
 });
 
@@ -85,7 +87,7 @@ test('SC-02 分析阶段文件开发未改不计开发净变化', async function
   // 输入：开发不修改分析测试文件。
   const f = await f_prepare(t, { changed: false });
   // 预期 1：首次入库不等于开发新建，报告重复读取内容稳定。
-  assert.deepEqual(f_payload(f).tests, [], '开发未改的分析测试文件不得进入变更列表');
+  assert.deepEqual(f_payload(f).timeline.flatMap(commit => commit.tests.map(file => file.status)), ['A'], '只记录带单号的分析提交新增文件，未提交的临时修改不计入');
   const before = f.environment.fs.readTextFile(f.reportPath);
   assert.equal(f.environment.fs.readTextFile(f.reportPath), before, '重复读报告不得改变内容');
   assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), f_SOURCE, '检视不得修改测试文件');
@@ -107,7 +109,6 @@ test('SC-03 关联范围总用例包含开发未改用例', async function testT
   // 预期 2：数据层不动——总数是用例数量，未改的用例也计算；修改只计甲。
   const payload = f_payload(f);
   assert.equal(payload.testCases?.total, 2, '落盘报告数据的用例总数应包含开发后全部关联用例（甲、乙）');
-  assert.equal(payload.testCases?.modified, 1, '数据层的 AI 开发后变更应只计修改的甲');
   assert.match(f.environment.fs.readTextFile(f.reportPath), /用例总数：2/, '落盘检视报告正文仍应写明用例总数 2（数据层不动）');
   assert.match(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), /分析用例乙/, '未修改的用例乙仍应存在');
 });
@@ -123,7 +124,7 @@ test('SC-04 历史条目缺失开发基线不得默认开发新增', async funct
   const blockText = await f.page.locator('#reportSummary [data-summary-block="changes"]').innerText();
   assert.doesNotMatch(blockText, /无法准确区分|AI 开发后变更/, `无基线时页面上不得再出现 AI 开发口径说明：\n${blockText}`);
   // 预期 2：落盘报告仍如实交代统计口径（数据层不动）。
-  assert.match(f.environment.fs.readTextFile(f.reportPath), /统计口径：无法准确区分 AI 开发后变更/, '落盘检视报告仍应保留统计口径说明');
+  assert.doesNotMatch(f.environment.fs.readTextFile(f.reportPath), /统计口径：无法准确区分 AI 开发后变更/, '落盘检视报告应省略基线对照说明');
 });
 
 /** 场景：上报后人工修改同文件用例并增删各1例。输入：【文件】分析2例（登记甲、乙）；上报后人工删除乙新增丙。
@@ -133,11 +134,8 @@ test('SC-04 历史条目缺失开发基线不得默认开发新增', async funct
 test('SC-05 开发增删用例计入净变化且删除不计总数', async function testAddedRemovedCases(t) {
   // 输入：上报后人工删除分析用例乙、新增开发用例丙，甲保持。
   const f = await f_prepare(t, { finalSource: f_SOURCE.replace('分析用例乙', '开发用例丙').replace('caseBeta', 'caseGamma') });
-  const entry = f_payload(f).tests.find(row => row.path === f_TEST);
   const row = f.page.locator('#reportSummary .report-row').filter({ hasText: '测试用例变更' });
   // 预期 1：同文件净增删须相对开发开始内容，而非空文件。
-  assert.deepEqual(entry.added, ['开发用例丙'], '仅开发新建用例丙应计新增，甲不能重复新增');
-  assert.deepEqual(entry.removed, ['分析用例乙'], '分析用例乙在开发删除后应列删除明细');
   // 预期 2（BUG-20261126-001 登记）：用例总数数据按登记口径——登记甲、乙，乙已不存在，总数 1
   assert.equal(f_payload(f).testCases.total, 1, '用例总数数据应只计仍可解析的登记用例（甲），失效的乙不计、未登记的丙不计');
   // 预期 3（BUG-20261202-033 / BUG-20261203-009 修订）：页面行标明文件口径并显示登记用例总数。
@@ -150,6 +148,6 @@ test('SC-06 开发改后还原不计净变化', async function testRestoredCases
   // 输入：已执行修改并还原。
   const f = await f_prepare(t, { restored: true });
   // 预期 1：还原后的报告没有测试变化，原文完整保留。
-  assert.deepEqual(f_payload(f).tests, [], '开发改后还原的分析测试文件不得计净变化');
+  assert.deepEqual(f_payload(f).timeline.flatMap(commit => commit.tests.map(file => file.status)), ['A'], '只记录带单号的分析提交新增文件，未提交的临时修改不计入');
   assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), f_SOURCE, '还原后的文件应与分析原文一致');
 });

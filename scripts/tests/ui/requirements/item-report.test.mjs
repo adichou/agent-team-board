@@ -163,10 +163,11 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息', as
   const changes = f.page.locator('#reportSummary [data-summary-block="changes"] .report-list');
   await changes.waitFor();
   assert.equal(await changes.locator('.report-row').count(), 4, '报告应摘要显示配置、测试、公开接口与需求说明四类');
-  // 摘要行统计口径统一（用户口径）：配置行按文件净状态 新增·修改·删除 计数；测试行本夹具为
-  // 历史条目（无认领、缺开发基线），按 BUG-20261203-009 EXPECT-02 改为说明原因并显示登记用例总数 1
+  // 摘要行统计口径统一（REQ-20261208-004 SPEC-03）：配置行按文件净状态 新增·修改·删除 计数；测试行
+  // 不再做开发基线对照、不区分基线可用与否，恒显按本单提交逐笔净状态的文件计数（与弹层四个文件行
+  // 新增 1 / 修改 2 / 删除 1 同口径）并显示登记用例总数 1
   await expect(changes, '配置行应为状态计数（gitignore+eslint+package.json 均修改）').toContainText('配置变更 · 新增 0 · 修改 3 · 删除 0');
-  await expect(changes, '测试用例行缺基线时应说明原因并显示登记用例总数 1（登记 passCase）').toContainText('测试用例变更 · 缺少开发基线，无法统计 · 已登记用例共 1 条');
+  await expect(changes, '测试用例行应恒显文件计数并显示登记用例总数 1（REQ-20261208-004：与弹层新增 1/修改 2/删除 1 同口径，不再出现缺基线口径）').toContainText('测试用例变更 · 文件新增 1 · 修改 2 · 删除 1 · 已登记用例共 1 条');
   // 详情弹提示框：配置变更左右两栏——左栏按提交时间线列出该笔提交下的文件（BUG-20261201-005：
   // 由「新增/修改/删除三组」改为「提交 → 目录 → 文件」，文件行带状态标记；可点选），右栏显示
   // 选中文件的行级增删（+新增/−移除），点击左栏文件即刷新右栏

@@ -135,8 +135,8 @@ test('SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可�
 
   // 预期 1（输入事实）：聚合的测试变更为空，逐笔数据保留两笔测试提交，第三笔读不到。
   const payload = f_payload(f);
-  assert.equal(payload.testBaseline.state, 'ok', '开发基线应可用（修复前页面因此走聚合口径）');
-  assert.deepEqual(payload.tests, [], '相对开发开始的净测试变更应为空');
+  assert.equal(payload.testBaseline, undefined, '报告载荷不应再保留开发基线对照状态（REQ-20261208-004 SPEC-01）');
+  assert.deepEqual(payload.tests, [], '按提交净状态聚合的净测试变更应为空');
   assert.deepEqual(payload.timeline.filter(entry => entry.tests.length).map(entry => entry.short), [first, second], '逐笔数据应保留新增与撤回两笔测试提交');
   assert.deepEqual(payload.unreadable.map(entry => entry.short), [third], '第三笔应如实标为读不到');
 

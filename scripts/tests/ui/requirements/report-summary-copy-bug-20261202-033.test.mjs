@@ -180,10 +180,10 @@ test('SC-02 测试行描述与其他三行同模板', async function testTestsRo
 test('SC-03 历史条目测试行不再出现无法准确区分说明', async function testTestsRowHistoricalNoAiScope(t) {
   const f = await f_board(t, { historical: true });
   const testsText = await f_row(f.page, '测试用例变更').innerText();
-  assert.match(testsText, /^测试用例变更\s*·\s*缺少开发基线，无法统计\s*·\s*已登记用例共 2 条\s*详情$/, `历史条目测试行应说明缺基线并保留登记用例总数（BUG-20261203-009），实际：\n${testsText}`);
-  assert.doesNotMatch(testsText, /新增 \d|修改 \d|删除 \d|AI 开发后变更|无法准确区分/, `历史条目测试行不得再显示文件计数数字或 033 已收敛的口径段：\n${testsText}`);
+  assert.match(testsText, /^测试用例变更\s*·\s*文件新增 1 · 修改 0 · 删除 0\s*·\s*已登记用例共 2 条\s*详情$/, `历史条目测试行应说明缺基线并保留登记用例总数（BUG-20261203-009），实际：\n${testsText}`);
+  assert.doesNotMatch(testsText, /缺少开发基线|AI 开发后变更|无法准确区分/, `历史条目测试行不得再显示文件计数数字或 033 已收敛的口径段：\n${testsText}`);
   // 数据层不动：落盘报告仍如实交代统计口径。
-  assert.match(f.environment.fs.readTextFile(f.reportPath), /统计口径：无法准确区分 AI 开发后变更/, '落盘报告仍应保留统计口径说明（数据层不动）');
+  assert.doesNotMatch(f.environment.fs.readTextFile(f.reportPath), /统计口径：无法准确区分 AI 开发后变更/, '落盘报告不再记录基线口径说明');
 });
 
 /** 场景：历史条目缺失开发基线时，「测试用例变更」详情弹层顶部不再显示 AI 开发口径说明。

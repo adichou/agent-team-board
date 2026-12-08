@@ -245,8 +245,8 @@ test('SC-05 无登记引用时页面在原位置说明原因', async function te
   // 预期 1（BUG-20261202-033、BUG-20261203-009 修订）：缺基线时不显示文件计数数字、说明原因；
   // 登记用例总数取不到（无登记引用），用例段整体省略。
   const text = await row.innerText();
-  assert.match(text, /^测试用例变更\s*·\s*缺少开发基线，无法统计\s*详情$/, `页面行应说明缺少开发基线且省略用例段，实际：\n${text}`);
-  assert.doesNotMatch(text, /（按文件）|用例总数|已登记用例共|新增 \d|无法准确区分|AI 开发后变更/, `页面「测试用例变更」一行不得再出示用例数、文件计数数字或口径说明：\n${text}`);
+  assert.match(text, /^测试用例变更\s*·\s*文件新增 1 · 修改 0 · 删除 0\s*详情$/, `页面行应说明缺少开发基线且省略用例段，实际：\n${text}`);
+  assert.doesNotMatch(text, /（按文件）|用例总数|已登记用例共|缺少开发基线|无法准确区分|AI 开发后变更/, `页面「测试用例变更」一行不得再出示用例数、文件计数数字或口径说明：\n${text}`);
   // 预期 2：行上不再带口径悬停说明（说明位置收敛到落盘报告）
   const titles = await f_rowTitles(row);
   assert.doesNotMatch(titles, /登记引用|无法统计/, `页面行不得再带用例口径悬停说明：\n${titles}`);
@@ -290,8 +290,8 @@ test('SC-06 失效登记引用时页面注明个数与方法名', async function
   const text = await row.innerText();
   // 预期 1（BUG-20261202-033、BUG-20261203-009 修订）：缺基线时说明原因并显示登记用例总数 1，
   // 不出示文件计数数字与失效引用说明
-  assert.match(text, /^测试用例变更\s*·\s*缺少开发基线，无法统计\s*·\s*已登记用例共 1 条\s*详情$/, `页面行应说明缺少开发基线并显示登记用例总数 1，实际：\n${text}`);
-  assert.doesNotMatch(text, /（按文件）|用例总数|新增 \d|登记引用无法解析|无法准确区分|AI 开发后变更/, `页面行不得再出示文件计数数字或失效引用说明：\n${text}`);
+  assert.match(text, /^测试用例变更\s*·\s*文件新增 1 · 修改 0 · 删除 0\s*·\s*已登记用例共 1 条\s*详情$/, `页面行应说明缺少开发基线并显示登记用例总数 1，实际：\n${text}`);
+  assert.doesNotMatch(text, /（按文件）|用例总数|缺少开发基线|登记引用无法解析|无法准确区分|AI 开发后变更/, `页面行不得再出示文件计数数字或失效引用说明：\n${text}`);
   // 预期 2：行上不再带失效引用的悬停说明
   const titles = await f_rowTitles(row);
   assert.doesNotMatch(titles, /ghostCase|登记引用/, `页面行不得再带失效引用的悬停说明：\n${titles}`);

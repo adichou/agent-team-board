@@ -133,38 +133,47 @@ async function f_details(f, category, file) {
   return dialog.locator('.case-tips-split-right');
 }
 
-/** 场景：真实生成报告核对用例外代码判定。
+/** 场景：真实生成报告核对基线对照取消后的测试文件归类与正文。
  * 输入：【文件】辅助函数单独变更、辅助函数与用例同改、独立辅助文件变更、只新增用例四种数据；【Git】均随本单入库；【界面】从基本信息生成检视。
- * 预期：报告准确区分四类场景并保留计数，独立辅助文件也有提示。单号：REQ-20261125-002。 */
-test('用例外代码判定护栏保留文件归类和计数', async function testExistingOutsideCaseClassification(t) {
+ * 预期：载荷不再有开发基线对照与基线用例字段，文件仍按提交净状态归类；正文按提交写文件状态与行数，不再有统计口径与用例增删改明细，登记用例总数照常。单号：REQ-20261208-004（原 REQ-20261125-002 用例外代码判定随基线对照取消，文件归类与计数保留）。 */
+test('报告不再做基线用例对照并按提交列出测试文件', async function testNoBaselineCaseComparison(t) {
   // 输入：真实上报后的多类测试文件，从页面生成报告。
   const f = await f_review(t);
   assert.equal(f.beforeReport, false, '生成前尚无检视报告，后续报告须由页面触发生成');
-  assert.equal(f.payload.testBaseline.state, 'ok', '四类文件均以当轮认领的开发开始版本为准');
+  // 预期 0（SPEC-01）：载荷不再有开发基线对照，也不再有按基线配对的用例字段与对照计数。
+  assert.equal(f.payload.testBaseline, undefined, '报告载荷不应再有开发基线对照状态');
+  assert.equal(f.payload.testCases?.added, undefined, '载荷不应再保留 AI 开发后新增用例计数');
+  assert.equal(f.payload.testCases?.modified, undefined, '载荷不应再保留 AI 开发后修改用例计数');
+  assert.equal(f.payload.testCases?.removed, undefined, '载荷不应再保留 AI 开发后删除用例计数');
+  assert.equal(f.payload.testCases?.unknownFiles, undefined, '载荷不应再保留基线口径的无法按用例区分计数');
+  assert.equal(f.payload.testCases?.total, 2, '登记用例总数照常保留（SPEC-05）');
   const reportLines = f.report.split('\n');
   const fileLine = name => reportLines.find(line => line.includes(`\x60${name}\x60`)) || '';
+  assert.match(f.report, /用例总数：2/, '正文仍保留登记口径的用例总数（SPEC-05）');
+  assert.doesNotMatch(f.report, /统计口径：|AI 开发后变更/, '正文不再有基线对照口径说明（SPEC-01/04）');
+  assert.doesNotMatch(f.report, /新增用例「|修改用例「|移除用例「|未改 \d+ 个|用例外代码/, '正文不再展示用例增删改明细（SPEC-04）');
+  assert.match(f.report, /[a-f0-9]{7,} test: 开发检视输入/, '正文按提交列出短号与主题（SPEC-02）');
 
-  // 预期 1：两个只改用例外代码的文件都归修改；独立辅助文件的用例计数为零。
+  // 预期 1：只改装配与独立辅助文件都按提交净状态归修改、无用例增删；正文只写文件状态与行数。
   const setupOnly = f.payload.tests.find(row => row.path === f_SETUP_ONLY);
-  assert.deepEqual([setupOnly.status, setupOnly.harness, setupOnly.added, setupOnly.modified, setupOnly.removed, setupOnly.unchanged],
-    ['M', true, [], [], [], ['保持的用例']], '只改同文件的装配时应保留原用例并提示用例外变化');
-  assert.match(fileLine(f_SETUP_ONLY), /未改 1 个；用例正文未变，用例外代码有变更/, '只改装配的报告应同时写明未改总数及用例外代码提示');
+  assert.deepEqual([setupOnly.status, setupOnly.added, setupOnly.removed],
+    ['M', [], []], '只改同文件的装配按提交净状态仍归修改，无用例增删');
+  assert.equal(setupOnly.harness, undefined, '载荷不应再带基线口径的用例外代码标记');
+  assert.match(fileLine(f_SETUP_ONLY), /（修改文件）：行 \+1 −1/, '只改装配的文件按提交写明修改与行数');
   const helper = f.payload.tests.find(row => row.path === f_HELPER);
-  assert.deepEqual([helper.status, helper.harness, helper.added, helper.modified, helper.removed, helper.unchanged],
-    ['M', true, [], [], [], []], '独立辅助文件已入库，应为修改、有用例外代码变化且四个计数均为零');
-  assert.match(fileLine(f_HELPER), /用例正文未变，用例外代码有变更/, '独立辅助文件在落盘文字报告中应有提示');
+  assert.deepEqual([helper.status, helper.added, helper.removed],
+    ['M', [], []], '独立辅助文件按提交净状态归修改，无用例增删');
+  assert.match(fileLine(f_HELPER), /（修改文件）：行 \+1 −1/, '独立辅助文件按提交写明修改与行数');
 
-  // 预期 2：新增一个用例同时修改装配，新增一条，原用例未变，文字报告提示用例外代码变更。
+  // 预期 2：装配与用例同改、只新增用例，正文同样只写文件状态与行数，不再拆用例明细。
   const combined = f.payload.tests.find(row => row.path === f_SETUP);
-  assert.deepEqual([combined.status, combined.harness, combined.added, combined.modified, combined.removed, combined.unchanged],
-    ['M', true, ['新增的用例'], [], [], ['保持的用例']], '装配和用例同改应保持新增一条、未改一条，其余为零');
-  assert.match(fileLine(f_SETUP), /新增用例「新增的用例」；未改 1 个；用例外代码有变更/, '装配与用例同改时，文字报告应同时列用例变化和装配提示');
-
-  // 预期 3：只有用例新增时，无用例外代码提示。
+  assert.deepEqual([combined.status, combined.added, combined.removed],
+    ['M', ['新增的用例'], []], '装配和用例同改按提交净状态保留新增用例标题与修改状态');
+  assert.match(fileLine(f_SETUP), /（修改文件）：行 \+2 −1/, '装配与用例同改时，正文写明修改与行数');
   const casesOnly = f.payload.tests.find(row => row.path === f_CASES);
-  assert.deepEqual([casesOnly.harness, casesOnly.added, casesOnly.unchanged],
-    [false, ['新增的用例'], ['保持的用例']], '只新增用例不应误算成装配变化');
-  assert.doesNotMatch(fileLine(f_CASES), /用例外代码/, '只新增用例的报告不应有用例外代码提示');
+  assert.deepEqual([casesOnly.status, casesOnly.added, casesOnly.removed],
+    ['M', ['新增的用例'], []], '只新增用例按提交净状态保留新增标题');
+  assert.doesNotMatch(fileLine(f_CASES), /用例外代码|用例明细/, '文件行不再有用例级提示');
 
 });
 

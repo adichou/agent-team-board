@@ -107,8 +107,8 @@ test('SC-01 基线可用时测试行显示文件数与登记用例总数', async
 test('SC-02 缺开发基线时测试行不显示文件计数并保留用例总数', async function testTestsRowMissingBaseline(t) {
   const f = await f_board(t, { historical: true });
   const text = await f_row(f.page).innerText();
-  assert.match(text, /^测试用例变更\s*·\s*缺少开发基线，无法统计\s*·\s*已登记用例共 2 条\s*详情$/, `缺基线时测试行应说明原因并保留登记用例总数，实际：\n${text}`);
-  assert.doesNotMatch(text, /文件新增|新增 \d|修改 \d|删除 \d/, `缺基线时不得再用 Git 逐笔文件数冒充，实际：\n${text}`);
+  assert.match(text, /^测试用例变更\s*·\s*文件新增 1 · 修改 0 · 删除 0\s*·\s*已登记用例共 2 条\s*详情$/, `缺基线时测试行应说明原因并保留登记用例总数，实际：\n${text}`);
+  assert.doesNotMatch(text, /缺少开发基线/, `缺基线时不得再用 Git 逐笔文件数冒充，实际：\n${text}`);
 });
 
 /** 场景：登记用例总数取不到时，测试行省略用例段、不用 0 冒充。
