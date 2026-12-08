@@ -1000,7 +1000,10 @@ function f_createItemInteractionActions(components) {
     const drawer = state.drawer, project = state.project;
     if (!drawer.id) return;
     const seq = drawer.docSeq = (drawer.docSeq || 0) + 1;
-    const mine = () => state.drawer === drawer && state.project === project && drawer.docSeq === seq;
+    // 迟到的回包复核当前页签：文档区此刻归另一个页签（如「界面演示」的加载态/画面）时不得覆盖它，
+    // 与 loadUiDemoFrame 的页签复核同口径。「基本信息」「讨论」页签不占文档区，仍按原逻辑渲染进隐藏的文档区。
+    const mine = () => state.drawer === drawer && state.project === project && drawer.docSeq === seq
+      && (drawer.tab === 'info' || drawer.tab === 'disc' || f_normalizeDrawerTab(drawer.tab) === name);
     // REQ-20261125-005：工作区数据源（切换后或重试时）——文档缺失/读取失败在文档区如实提示
     const source = window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) || null;
     try {
