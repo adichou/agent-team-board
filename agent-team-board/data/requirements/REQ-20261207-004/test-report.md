@@ -48,8 +48,30 @@ ok 5 - SC-BUILD-VC-08 版本号与发布于显示
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-08T19:17:07.088Z · /Users/adichou/Documents/src/agent-team-board · 4e0cb071642bf8962212fd1812f234b8a2201eb3 · `node --test --test-name-pattern ^(?:SC-BLD-LAYOUT-01 左缘竖向导航结构与顶部页签退场|SC-BLD-LAYOUT-02 左缘导航切换与选中记忆|SC-BLD-LAYOUT-03 版本页签行与全宽详情切换|SC-BLD-LAYOUT-04 默认三页签与更多展开|SC-BLD-LAYOUT-05 少于等于三个版本无更多按钮|SC-BLD-LAYOUT-06 模块搜索全局面板且页签行不收窄|SC-BLD-LAYOUT-07 非git仓库导航与空态|SC-BLD-LAYOUT-08 零版本页签行空态)$ scripts/tests/ui/build/build-layout-req-20261207-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BLD-LAYOUT-01 左缘竖向导航结构与顶部页签退场
+ok 2 - SC-BLD-LAYOUT-02 左缘导航切换与选中记忆
+ok 3 - SC-BLD-LAYOUT-03 版本页签行与全宽详情切换
+ok 4 - SC-BLD-LAYOUT-04 默认三页签与更多展开
+ok 5 - SC-BLD-LAYOUT-05 少于等于三个版本无更多按钮
+ok 6 - SC-BLD-LAYOUT-06 模块搜索全局面板且页签行不收窄
+ok 7 - SC-BLD-LAYOUT-07 非git仓库导航与空态
+ok 8 - SC-BLD-LAYOUT-08 零版本页签行空态
+````
+
+- 2026-12-08T19:17:09.639Z · /Users/adichou/Documents/src/agent-team-board · 4e0cb071642bf8962212fd1812f234b8a2201eb3 · `node --test --test-name-pattern ^(?:SC-BUILD-VC-07 无版本空态引导|SC-BUILD-VC-02 页签精简与删除键详情位|SC-BUILD-VC-03 标题栏三键与切步隐藏|SC-BUILD-VC-04 切换版本换绑与弹窗对单|SC-BUILD-VC-08 版本号与发布于显示)$ scripts/tests/ui/build/build-ver-card.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUILD-VC-02 页签精简与删除键详情位
+ok 2 - SC-BUILD-VC-03 标题栏三键与切步隐藏
+ok 3 - SC-BUILD-VC-04 切换版本换绑与弹窗对单
+ok 4 - SC-BUILD-VC-07 无版本空态引导
+ok 5 - SC-BUILD-VC-08 版本号与发布于显示
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261207-004/1796757337072-7ad23805`。
