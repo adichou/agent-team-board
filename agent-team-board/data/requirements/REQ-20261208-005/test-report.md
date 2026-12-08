@@ -58,8 +58,40 @@ ok 3 - SC-RES-03 模块缺失返回可诊断服务错误且恢复后原样回源
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-08T11:07:47.989Z · /Users/adichou/Documents/src/agent-team-board · c6f72e89d26b1638ba40eaa7a0d55a9643638712 · `node --test --test-name-pattern ^(?:SC-FACADE-01 复制条目编号经剪贴板门面且观察接口可读|SC-FACADE-02 通用文本复制经剪贴板门面)$ scripts/tests/ui/requirements/clipboard-facade-req-20261208-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-FACADE-01 复制条目编号经剪贴板门面且观察接口可读
+ok 2 - SC-FACADE-02 通用文本复制经剪贴板门面
+````
+
+- 2026-12-08T11:07:49.203Z · /Users/adichou/Documents/src/agent-team-board · c6f72e89d26b1638ba40eaa7a0d55a9643638712 · `node --test --test-name-pattern ^(?:SC-FACADE-03 复制完整提交号经剪贴板门面)$ scripts/tests/ui/requirements/commit-hash-facade-req-20261208-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-FACADE-03 复制完整提交号经剪贴板门面
+````
+
+- 2026-12-08T11:07:50.302Z · /Users/adichou/Documents/src/agent-team-board · c6f72e89d26b1638ba40eaa7a0d55a9643638712 · `node --test --test-name-pattern ^(?:SC-FACADE-05 调度提示词复制经剪贴板门面)$ scripts/tests/ui/tasks/dispatch-prompt-facade-req-20261208-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-FACADE-05 调度提示词复制经剪贴板门面
+````
+
+- 2026-12-08T11:07:51.606Z · /Users/adichou/Documents/src/agent-team-board · c6f72e89d26b1638ba40eaa7a0d55a9643638712 · `node --test --test-name-pattern ^(?:SC-FACADE-04 右键 defaultPrevented 经事件观察门面)$ scripts/tests/ui/requirements/right-click-events-facade-req-20261208-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-FACADE-04 右键 defaultPrevented 经事件观察门面
+````
+
+- 2026-12-08T11:07:52.677Z · /Users/adichou/Documents/src/agent-team-board · c6f72e89d26b1638ba40eaa7a0d55a9643638712 · `node --test --test-name-pattern ^(?:SC-RES-01 页面按包名加载剪贴板与事件观察门面且资源原样回源|SC-RES-02 资源白名单不暴露表外依赖且模块地址不接受写请求|SC-RES-03 模块缺失返回可诊断服务错误且恢复后原样回源)$ scripts/tests/ui/requirements/browser-vendor-resource-req-20261208-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-RES-01 页面按包名加载剪贴板与事件观察门面且资源原样回源
+ok 2 - SC-RES-02 资源白名单不暴露表外依赖且模块地址不接受写请求
+ok 3 - SC-RES-03 模块缺失返回可诊断服务错误且恢复后原样回源
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261208-005/1796727974823-2f5e1f9a`。
