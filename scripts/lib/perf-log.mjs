@@ -22,19 +22,25 @@ function f_thresholdMs() {
 }
 
 // 日志路径：板根（向上查找 agent-team-board/data|runtime，对齐 core-base 口径）下的
-// runtime/logs/perf.log；板根解析失败时回退启动目录（不阻塞服务）。
+// runtime/logs/perf.log。启动目录所在项目尚未初始化看板时返回 null、不落盘（BUG-20261209-001）：
+// 「看板是否已初始化」正是按 agent-team-board/data 或 runtime 是否存在来判定的，初始化前在这里
+// 建出 runtime 目录会让项目被认成已初始化（初始化入口消失、目录里多出未忽略的文件）。这段时间的
+// 记录只在服务终端输出，看板初始化完成后开始落盘。
 function f_logPath() {
-  const boardRoot = i_dataDirFrom(liteProcess.cwd()) || path.join(liteProcess.cwd(), 'agent-team-board');
-  return path.join(boardRoot, 'runtime', 'logs', 'perf.log');
+  const boardRoot = i_dataDirFrom(liteProcess.cwd());
+  return boardRoot ? path.join(boardRoot, 'runtime', 'logs', 'perf.log') : null;
 }
 
 // 落盘一行 JSON 并在终端输出人读一行；写失败只报错不抛——诊断日志不能反过来影响服务。
 function f_append(record) {
-  try {
-    fs.mkdirSync(path.dirname(f_logPath()), { recursive: true });
-    fs.appendFileSync(f_logPath(), `${JSON.stringify(record)}\n`);
-  } catch (e) {
-    console.error(`[perf] perf.log 写入失败（不影响服务）：${e && e.message ? e.message : e}`);
+  const file = f_logPath();
+  if (file) {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.appendFileSync(file, `${JSON.stringify(record)}\n`);
+    } catch (e) {
+      console.error(`[perf] perf.log 写入失败（不影响服务）：${e && e.message ? e.message : e}`);
+    }
   }
   console.log(`[perf] ${JSON.stringify(record)}`);
 }
