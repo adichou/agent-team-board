@@ -56,8 +56,38 @@ ok 1 - SC-03 历史条目测试行不再出现无法准确区分说明
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-08T23:39:01.390Z · /Users/adichou/Documents/src/agent-team-board · ba56b6a7826f7b09cb8f31b7791b6a2384e9aec1 · `node --test --test-name-pattern ^(?:SC-04 历史条目缺失开发基线不得默认开发新增|SC-01 分析阶段测试文件开发后修改归修改)$ scripts/tests/ui/requirements/test-changes-bug-20261124-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 分析阶段测试文件开发后修改归修改
+ok 2 - SC-04 历史条目缺失开发基线不得默认开发新增
+````
+
+- 2026-12-08T23:39:05.056Z · /Users/adichou/Documents/src/agent-team-board · ba56b6a7826f7b09cb8f31b7791b6a2384e9aec1 · `node --test --test-name-pattern ^(?:报告不再做基线用例对照并按提交列出测试文件)$ scripts/tests/ui/requirements/test-change-details-req-20261125-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 报告不再做基线用例对照并按提交列出测试文件
+````
+
+- 2026-12-08T23:39:08.471Z · /Users/adichou/Documents/src/agent-team-board · ba56b6a7826f7b09cb8f31b7791b6a2384e9aec1 · `node --test --test-name-pattern ^(?:SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可打开详情)$ scripts/tests/ui/requirements/tests-row-timeline-bug-20261201-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可打开详情
+````
+
+- 2026-12-08T23:39:12.244Z · /Users/adichou/Documents/src/agent-team-board · ba56b6a7826f7b09cb8f31b7791b6a2384e9aec1 · `node --test --test-name-pattern ^(?:SC-02 缺开发基线时测试行不显示文件计数并保留用例总数)$ scripts/tests/ui/requirements/report-summary-case-count-bug-20261203-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 缺开发基线时测试行不显示文件计数并保留用例总数
+````
+
+- 2026-12-08T23:39:13.316Z · /Users/adichou/Documents/src/agent-team-board · ba56b6a7826f7b09cb8f31b7791b6a2384e9aec1 · `node --test --test-name-pattern ^(?:SC-03 历史条目测试行不再出现无法准确区分说明)$ scripts/tests/ui/requirements/report-summary-copy-bug-20261202-033.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 历史条目测试行不再出现无法准确区分说明
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261208-004/1796773040442-7c719100`。
