@@ -7694,7 +7694,8 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     });
     // 私有：测试用例变更详情弹层顶部说明（BUG-20261124-001）。BUG-20261202-033：四行摘要统一
     // 模板后，行上不再追加用例总数与 AI 开发后变更等口径段，弹层顶部也不再显示基线缺失的口径
-    // 说明；只在基线可用但有文件无法按用例区分时提示未计数。每段独立成节点。
+    // 说明；只在基线可用但有文件无法按用例区分时提示未计数。REQ-20261208-004：新报告载荷不再
+    // 有 testBaseline 与 unknownFiles，本说明只剩渲染历史旧报告时可能命中。每段独立成节点。
     const f_testsNotices = (payload) => {
       const base = payload.testBaseline;
       if (!base || base.state !== 'ok') return [];
@@ -7942,18 +7943,12 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     // 新报告摘要行计数取逐笔数据（每笔提交里的每个文件各算一次），与弹层文件行状态标记同源；
     // 旧报告沿用聚合计数（公开接口行按接口数）
     const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs'].map((k) => [k, f_timelineSplit(k).items])) : null;
-    // BUG-20261203-009：测试行同时说清两件事——文件数（标明「文件」口径）与本单登记用例总数，
-    // 单位用文字标明，不再让读者把文件数误读成用例数（人工确认措辞，批次 RFB-20261203-143）：
-    // - 基线可用或旧报告（无 testBaseline 字段）：文件计数沿用逐笔/聚合同源口径，前缀「文件」；
-    //   登记用例总数可靠（落盘 testCases.total 非 null，与覆盖率块「用例总数」同一次读取）时追加
-    //   「已登记用例共 T 条」，取不到时省略、不用 0 冒充；
-    // - 缺开发基线（testBaseline.state 非 ok）：Git 逐笔文件数没有开发归属口径、容易误读成开发
-    //   新增，不再显示计数数字，改显示「缺少开发基线，无法统计」，登记用例总数照常展示。
+    // REQ-20261208-004：测试行不再做开发基线对照——文件计数沿用逐笔/聚合同源口径（每笔提交
+    // 里的每个文件各算一次），前缀「文件」标明口径；登记用例总数可靠（落盘 testCases.total 非
+    // null，与覆盖率块「用例总数」同一次读取）时追加「已登记用例共 T 条」，取不到时省略、不用
+    // 0 冒充；不再出现「缺少开发基线，无法统计」（BUG-20261203-009 的文件口径措辞保留）。
     const f_testsSummary = (p) => {
-      const base = p.testBaseline;
-      const fileCounts = (!base || base.state === 'ok')
-        ? `文件${timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(p.tests)}`
-        : '缺少开发基线，无法统计';
+      const fileCounts = `文件${timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(p.tests)}`;
       const total = p.testCases && p.testCases.total;
       return total != null ? `${fileCounts} · 已登记用例共 ${total} 条` : fileCounts;
     };

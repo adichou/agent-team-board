@@ -164,9 +164,7 @@ const EN = {
   "条": " item(s)",
   // BUG-20261124-001 代码检视：详情弹层的用例级标注（静态短语；带数字 / 路径 / 标题的拼接句见
   // EN_DYNAMIC）。BUG-20261202-033：测试行不再追加用例总数与 AI 开发后变更口径段，相关词条已清理。
-  // BUG-20261203-009：测试行缺开发基线时的文件计数段说明（摘要行 muted 文本带前导「· 」，同「· 行」
-  // 口径；登记用例总数段带数字，见 EN_DYNAMIC）
-  '· 缺少开发基线，无法统计': '· missing development baseline; cannot summarize',
+  // REQ-20261208-004：测试行不再做开发基线对照，「缺少开发基线，无法统计」词条随之清理。
   '无法按用例区分': 'Cannot be broken down by case',
   '· 行': '· lines',
   '用例正文未变，用例外代码有变更': 'Case bodies unchanged; code outside the cases changed',
@@ -2313,11 +2311,10 @@ const EN_DYNAMIC = {
   '未修改，只计入总数：◇': 'Unchanged (counted in the total only): $1',
   '另有 ◇ 个文件无法按用例区分（文件解析失败），未计入用例计数': '$1 more file(s) cannot be broken down by case (the file failed to parse) and are not counted in case totals',
   // BUG-20261203-009 代码检视摘要「测试用例变更」行：文件计数标明文件口径、追加本单登记用例
-  // 总数（数字为插值，英文措辞为人工确认基准；缺基线说明的静态词条见上方 EN）。
+  // 总数（数字为插值，英文措辞为人工确认基准）。
   // 摘要行 muted 文本带前导「· 」，键随文本节点全文收录
   '· 文件新增 ◇ · 修改 ◇ · 删除 ◇ · 已登记用例共 ◇ 条': '· $1 file added · $2 modified · $3 removed · $4 registered test cases',
   '· 文件新增 ◇ · 修改 ◇ · 删除 ◇': '· $1 file added · $2 modified · $3 removed',
-  '· 缺少开发基线，无法统计 · 已登记用例共 ◇ 条': '· missing development baseline; cannot summarize · $1 registered test cases',
   // REQ-20261107-001 运行全部：批量进度 / 失败导航计数 / 全部通过汇总（动态拼接）
   '运行全部进行中：◇/◇': 'Running all: $1/$2',
   '失败 ◇': 'Failed $1',
