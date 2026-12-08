@@ -1503,26 +1503,10 @@ function f_searchPanelTasksHtml(s) {
 
 // 讨论引用格式：相对路径:行号（如 scripts/web/app.js:123）
 
-// 通用剪贴板复制：navigator.clipboard 优先，非安全上下文/权限拒绝时 execCommand 降级
+// 通用剪贴板复制：经 ATBActions 剪贴板域（REQ-20261208-005 起页面生产代码统一经
+// lite-browser 剪贴板门面写入）；门面写入失败时 execCommand 降级等完整逻辑见 actions/clipboard.mjs
 async function f_copyPlain(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    let ok = false;
-    let ta; // execCommand 抛错也要清理临时文本域（REQ-20260906-011）
-    try {
-      ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.cssText = 'position:fixed;opacity:0';
-      document.body.appendChild(ta);
-      ta.select();
-      ok = document.execCommand('copy');
-    } catch (error) { console.debug('execCommand 复制回退失败，按复制失败处理', error); } finally {
-      ta?.remove();
-    }
-    return ok;
-  }
+  return window.ATBActions.clipboard.copyText(text);
 }
 
 
@@ -1749,24 +1733,8 @@ function f_bindCopyIdButtons(root) {
 async function f_copyId(id, i_el) {
   if (!i_el || i_el.disabled || i_el.dataset.copied) return;
   i_el.disabled = true; // 异步复制和反馈期间防止重复提交
-  let ok = false;
-  try {
-    await navigator.clipboard.writeText(id);
-    ok = true;
-  } catch {
-    // 非安全上下文/权限拒绝：execCommand 降级
-    let ta;
-    try {
-      ta = document.createElement('textarea');
-      ta.value = id;
-      ta.style.cssText = 'position:fixed;opacity:0';
-      document.body.appendChild(ta);
-      ta.select();
-      ok = document.execCommand('copy');
-    } catch (error) { console.debug('execCommand 复制回退失败，按复制失败处理', error); } finally {
-      ta?.remove();
-    }
-  }
+  // 经 ATBActions 剪贴板域复制（REQ-20261208-005）：门面写入失败时 execCommand 降级，返回布尔
+  const ok = await window.ATBActions.clipboard.copyText(id);
   if (ok) {
     i_el.dataset.copied = '1';
     const original = i_el.textContent;
@@ -1980,9 +1948,10 @@ function f_onGlobalKeydown(e) {
 
 /* ---------- 剪贴板（REQ-20260907-007 起详情页一键派单已删除，现役调用方为批量开发提示词复制） ---------- */
 
-// 复制成功与否都返回布尔，失败给 toast
+// 复制成功与否都返回布尔，失败给 toast（写剪贴板经 ATBActions 剪贴板域，REQ-20261208-005；
+// 此入口无 execCommand 降级，失败语义与迁移前直写 navigator.clipboard 一致）
 function f_copyDispatchText(text) {
-  return navigator.clipboard.writeText(text)
+  return window.ATBActions.clipboard.writeText(text)
     .then(() => true)
     .catch(() => { f_toast('复制失败，请手动复制提示词', true); return false; });
 }
@@ -2778,7 +2747,8 @@ function f_bindConfirmFormActions(d) {
     const text = d.error?.full;
     if (!text) return;
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+      // 能力探测仍看真实全局；写入经 ATBActions 剪贴板域（REQ-20261208-005）
+      if (navigator.clipboard?.writeText) await window.ATBActions.clipboard.writeText(text);
       else {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -5744,10 +5714,11 @@ function f_cronBugReturnNoteHtml(run) {
 }
 
 // 复制结果与输出：剪贴板成功后按钮短暂显示「已复制」；浏览器拒绝时弹手动复制框（文本全选）
+// （写入经 ATBActions 剪贴板域，REQ-20261208-005；无 execCommand 降级，失败弹手动复制框）
 async function f_cronCopyAction(text, btn) {
   let ok = false;
   try {
-    await navigator.clipboard.writeText(text);
+    await window.ATBActions.clipboard.writeText(text);
     ok = true;
   } catch { ok = false; }
   if (ok) {
@@ -6252,29 +6223,14 @@ function f_bindCommitWidgets(root) {
   }
 }
 
-// 完整提交号复制（口径对齐 copyId：clipboard → execCommand 降级；失败提示手动框选完整值）。
+// 完整提交号复制（口径对齐 copyId：经 ATBActions 剪贴板域写入，门面失败时 execCommand 降级；
+// 失败提示手动框选完整值）。REQ-20261208-005：写入统一收口到 actions/clipboard.mjs。
 // BUG-20260912-003：复制对象从「复制」按钮变为短提交号 code——成功反馈改为 copied 高亮 +
 // toast（不再改写文本内容），复制内容仍为完整 40 位 hash。
 async function f_copyHash(hash, i_el) {
   if (!i_el || i_el.dataset.copied) return;
   i_el.dataset.copied = '1'; // 异步复制和反馈期间防止重复触发
-  let ok = false;
-  try {
-    await navigator.clipboard.writeText(hash);
-    ok = true;
-  } catch {
-    let ta;
-    try {
-      ta = document.createElement('textarea');
-      ta.value = hash;
-      ta.style.cssText = 'position:fixed;opacity:0';
-      document.body.appendChild(ta);
-      ta.select();
-      ok = document.execCommand('copy');
-    } catch (error) { console.debug('execCommand 复制回退失败，按复制失败处理', error); } finally {
-      ta?.remove();
-    }
-  }
+  const ok = await window.ATBActions.clipboard.copyText(hash);
   if (ok) {
     i_el.classList.add('copied');
     f_toast(`✓ 已复制完整提交号 ${f_commitShortHash(hash)}…`);

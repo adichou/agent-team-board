@@ -353,7 +353,9 @@ const ATBCommands = (() => {
     $('#cmdCopyOut', host)?.addEventListener('click', async () => {
       const text = `${r.stdout || ''}${r.stderr ? `\n${r.stderr}` : ''}`.trim() || '（无输出）';
       try {
-        await navigator.clipboard.writeText(text);
+        // REQ-20261208-005：写剪贴板统一经 ATBActions 剪贴板域（lite-browser 剪贴板门面），
+        // 门面透传等价于直写 navigator.clipboard
+        await window.ATBActions.clipboard.writeText(text);
         i_toast('已复制输出');
       } catch { i_toast('剪贴板不可用：请手动选择输出文本复制', true); }
     });

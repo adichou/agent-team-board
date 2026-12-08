@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { i_buildPublishApi } from './lib/build-publish-api.mjs';
-import { i_withBrowserTimerResource } from './lib/browser-timer-resource.mjs';
+import { i_withBrowserVendorResource } from './lib/browser-timer-resource.mjs';
 // Status Board 本地服务 —— 零依赖 Node http，默认端口 8888。
 // 单服务多项目：所有数据 API 支持 ?project=<项目根绝对路径>，
 // 未传时用默认项目（注册表第一项，首启以启动目录播种）。
@@ -4188,7 +4188,7 @@ async function f_handleApi(req, res, u, pathname) {
 // BUG-20261203-005：诊断日志接线——/api/ 请求生成请求 ID（x-request-id 回给页面，供浏览器
 // 记录与服务端日志关联）；耗时口径为「收到请求到 handler 写完回包」（res.end 包装点，不含
 // 网络投递阶段），超阈值写 perf.log。同步命令观测与阻塞心跳在启动时装好（见文件末尾）。
-const server = liteServer.createServer(i_withBrowserTimerResource((req, res) => {
+const server = liteServer.createServer(i_withBrowserVendorResource((req, res) => {
   const u = new URL(req.url, `http://${HOST}`);
   const pathname = decodeURIComponent(u.pathname);
   const isApi = pathname.startsWith('/api/');

@@ -747,11 +747,13 @@ const ATBBuild = (() => {
   }
 
   // BUG-20260913-005：剪贴板写入，返回布尔（与任务面板 copyDispatchText 同口径）；
-  // 失败 toast 由调用方给完整补救指引，不在此处重复提示
+  // 失败 toast 由调用方给完整补救指引，不在此处重复提示。
+  // REQ-20261208-005：写入统一经 ATBActions 剪贴板域（lite-browser 剪贴板门面）；门面透传
+  // 等价于直写 navigator.clipboard，能力探测仍看真实全局。
   async function copyText(text) {
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
+        await window.ATBActions.clipboard.writeText(text);
         return true;
       }
     } catch {

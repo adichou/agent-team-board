@@ -4,9 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>智能体团队看板</title>
-  <!-- 浏览器显式导入信号门面；依赖仅通过固定同源资源提供。 -->
+  <!-- 浏览器显式导入依赖门面（REQ-20261208-005：剪贴板 / 事件观察 / 定时三个页面端模块）；
+       依赖仅通过固定同源资源提供，资源服务按同一白名单回源。 -->
   <script type="importmap">
-    {"imports":{"litenvi-node/lite-browser-timer.mjs":"/vendor/litenvi-node/lite-browser-timer.mjs"}}
+    {"imports":{
+      "litenvi-node/lite-browser-timer.mjs":"/vendor/litenvi-node/lite-browser-timer.mjs",
+      "litenvi-node/lite-browser-clipboard.mjs":"/vendor/litenvi-node/lite-browser-clipboard.mjs",
+      "litenvi-node/lite-browser-events.mjs":"/vendor/litenvi-node/lite-browser-events.mjs"
+    }}
   </script>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
