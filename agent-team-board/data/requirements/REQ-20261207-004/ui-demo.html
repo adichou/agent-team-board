@@ -63,6 +63,7 @@
   /* 详情区：全宽，五步页签 */
   .detail { border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 14px 16px; }
   .detail.muted-guide { color: var(--muted); text-align: center; padding: 40px 16px; }
+  .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
   .detail-head h3 { margin: 0 0 2px; font-size: 15px; }
   .detail-head .meta { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
   .steps { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 10px; }
@@ -224,18 +225,25 @@ function renderDetail() { // SPEC-02 / SPEC-05：页签行下方全宽详情
     (published ? ' · 发布于 ' + v.released : '');
   var lockTip = published ? '<p class="readonly-tip">已发布，版本计划仅可查看；如需调整请新建版本</p>' : '';
   host.innerHTML =
-    '<div class="detail"><div class="detail-head"><h3>' + esc(v.name || v.id) + '</h3><p class="meta">' + esc(meta) + '</p></div>' +
-    lockTip +
-    '<div class="plan-acts">' +
+    '<div class="detail"><header class="detail-head"><div><h3>' + esc(v.name || v.id) + '</h3><p class="meta">' + esc(meta) + '</p></div>' +
+    (activeStep === 0 ? '<div class="plan-acts">' +
     '<button class="btn small"' + (published ? ' disabled title="已发布，版本计划仅可查看；如需调整请新建版本"' : ' title="复制提示词给 Agent，回答直接粘贴回本弹窗自动解析"') + '>AI 完善</button>' +
     '<button class="btn small"' + (published ? ' disabled title="已发布，版本计划仅可查看；如需调整请新建版本"' : '') + '>编辑</button>' +
     '<button class="btn small quiet" title="' + (published ? '已发布，版本计划仅可查看；如需调整请新建版本' : '删除该版本计划（需确认，删除后不可恢复）') + '"' + (published ? ' disabled' : '') + '>删除</button>' +
-    '</div>' +
+    '</div>' : '') + '</header>' + lockTip +
     '<div class="steps">' + STEP_NAMES.map(function (n, i) {
-      return '<button class="step' + (i === 0 ? ' active' : '') + '">' + esc(n) + '</button>';
+      return '<button class="step' + (i === activeStep ? ' active' : '') + '" data-demo-step="' + i + '">' + esc(n) + '</button>';
     }).join('') + '</div>' +
-    '<div class="placeholder">「' + esc(STEP_NAMES[0]) + '」步内容（演示占位：信息编辑 / AI 完善 / 条目与提交关联等既有功能不变）</div></div>';
+    '<div class="placeholder">「' + esc(STEP_NAMES[activeStep]) + '」步内容（演示占位：信息编辑 / AI 完善 / 条目与提交关联等既有功能不变）</div></div>';
 }
+
+var activeStep = 0;
+document.addEventListener('click', function (event) {
+  var step = event.target.closest('[data-demo-step]');
+  if (!step) return;
+  activeStep = Number(step.getAttribute('data-demo-step'));
+  renderTabs();
+});
 
 // 交互接线
 document.getElementById('railVersions').addEventListener('click', function () { state.tab = 'versions'; renderRail(); renderTabs(); });
@@ -243,6 +251,7 @@ document.getElementById('railBranches').addEventListener('click', function () { 
 document.getElementById('verTabs').addEventListener('click', function (e) {
   var tab = e.target.closest('[data-ver-id]');
   if (!tab) return;
+  activeStep = 0;
   state.selectedId = tab.getAttribute('data-ver-id');
   renderTabs();
 });
