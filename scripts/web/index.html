@@ -94,15 +94,16 @@
     <nav id="filterBar" class="filter-bar hidden" aria-label="按状态筛选需求">
       <div id="filterChips" class="filter-chips"></div>
       <!-- BUG-20261206-001：批量操作收敛为「批量操作」二级菜单（对齐排序按钮 REQ-20261124-001 的
-        图标触发 + 浮层菜单形态），原 #selGroup 平铺按钮组退场。触发按钮 #batchMenuToggle 为清单语义
-        图标（44×40 图标盒与排序按钮同款），点击开合浮层菜单 #batchMenu（DOM 在 body 层，与
+        图标触发 + 浮层菜单形态），原 #selGroup 平铺按钮组退场。触发按钮 #batchMenuToggle 为扳手语义
+        图标（BUG-20261209-004：原「方框 + 两横线」与菜单「全选」的「方框 + 勾」共用方框主体、
+        读不出「操作」，改扳手线框；44×40 图标盒与排序按钮同款），点击开合浮层菜单 #batchMenu（DOM 在 body 层，与
         #reqSortMenu 同待遇，不随看板刷新重建）；aria-expanded / aria-controls 随开合切换，
         右下角数字角标 #batchCountBadge 显示当前档勾选数（0 不显示，纯数字不翻译）。
         角标是按钮的兄弟节点（排布壳 .batch-toggle-wrap 负责定位）：按钮本体保持纯图标、textContent
         为空，读屏名称由 aria-label 承载。显隐由 f_syncAcceptance 按「当前档可勾选」切换 -->
       <span class="batch-toggle-wrap">
         <button type="button" id="batchMenuToggle" class="rail-toggle hidden" aria-expanded="false" aria-controls="batchMenu" aria-label="批量操作" title="批量操作">
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><path d="M4.5 6h7M4.5 9h4.5"/></svg>
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.6 3.7 12.37 1.93A4.3 4.3 0 0 0 6.53 7.77L2.66 11.22A1.5 1.5 0 0 0 4.78 13.34L8.23 9.47A4.3 4.3 0 0 0 14.07 3.63L12.3 5.4 10.6 3.7z"/></svg>
         </button>
         <span id="batchCountBadge" class="batch-count-badge hidden" aria-hidden="true"></span>
       </span>
@@ -111,9 +112,12 @@
            紧贴排序按钮正上方；
            REQ-20260917-001：点击就地创建任务并复制主调度提示词，不再跳转任务页；
            REQ-20260908-024：待测试档为 AI 测试入口，点击只跳转到任务页「AI 测试」分区；
-           BUG-20261206-001：由「▶ + 文字」长按钮改图标按钮（播放语义内联 SVG，图标盒与排序按钮同款），
-           语义由 aria-label（AI 分析 / AI 开发 / AI 测试）与 title（既有长说明）承载 -->
-      <button type="button" id="laneQuickEntry" class="rail-toggle hidden" aria-label="AI 分析" title="点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4"/><path d="M6.6 5.6v4.8L10.8 8z" fill="currentColor" stroke="none"/></svg></button>
+           BUG-20261206-001：由「▶ + 文字」长按钮改图标按钮（图标盒与排序按钮同款），
+           语义由 aria-label（AI 分析 / AI 开发 / AI 测试）与 title（既有长说明）承载；
+           BUG-20261209-004：图标随档位切换——已接受「文档 + 笔」/ 已计划「尖括号 + 斜杆」/
+           待测试「清单 + 勾」，旧「圆圈 + 实心播放三角」退场。下方静态 SVG 为已接受档图标，
+           切档由 app.js f_syncAcceptance 整棵替换 SVG 内图形（按钮内恒一棵内联 SVG） -->
+      <button type="button" id="laneQuickEntry" class="rail-toggle hidden" aria-label="AI 分析" title="点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8.3 1.5H4.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/><path d="M8.3 1.5v1.9a1.6 1.6 0 0 0 1.6 1.6h1.9"/><path d="M12.8 8.2 9.2 11.8l-.6 2 2-.6 3.6-3.6a1.13 1.13 0 0 0-1.4-1.4z"/></svg></button>
       <button type="button" id="reqSortToggle" class="sort-toggle" aria-expanded="false" aria-controls="reqSortMenu" aria-label="排序：最新更新" title="排序：最新更新">
         <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3v10M5 13l-2.5-2.5M5 13l2.5-2.5M11 13V3M11 3 8.5 5.5M11 3l2.5 2.5"/></svg>
       </button>

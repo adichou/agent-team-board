@@ -1956,6 +1956,17 @@ function f_copyDispatchText(text) {
     .catch(() => { f_toast('复制失败，请手动复制提示词', true); return false; });
 }
 
+// BUG-20261209-004：AI 快捷入口三档图标（16×16 视框内的图形内容，视框 / 描边 / 线框规格由
+// 按钮内既有 <svg> 属性承载，与排序等既有线框图标同规格）：已接受档（AI 分析）「文档 + 笔」、
+// 已计划档（AI 开发）「尖括号 + 斜杆 </>」、待测试档（AI 测试）「清单 + 勾」。
+// 旧「圆圈 + 实心播放三角」写死图标退场。按钮内任一时刻恰一棵内联 SVG（BUG-20261206-001
+// 确认用例口径），因此按档整棵替换 SVG 子节点，不做多棵并存 hidden 切换。
+const LANE_QUICK_ICON_MARKUP = {
+  accepted: '<path d="M8.3 1.5H4.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/><path d="M8.3 1.5v1.9a1.6 1.6 0 0 0 1.6 1.6h1.9"/><path d="M12.8 8.2 9.2 11.8l-.6 2 2-.6 3.6-3.6a1.13 1.13 0 0 0-1.4-1.4z"/>',
+  planned: '<polyline points="5.4 5.2 2.9 8 5.4 10.8"/><polyline points="10.6 5.2 13.1 8 10.6 10.8"/><path d="M9.3 3.5 6.7 12.5"/>',
+  confirming: '<path d="M2.5 3.5h10"/><path d="M2.5 7h6"/><path d="M2.5 10.5h3"/><polyline points="6.9 10.6 9.2 12.9 13.6 8.3"/>',
+};
+
 // 只更新控件，不重建列表行，避免轮询打断焦点；新到条目不会继承全选。
 function f_syncAcceptance() {
   const { a, lane, plan, cur, curCount, busy } = f_applicationActions().app.selectionModel();
@@ -2019,9 +2030,16 @@ function f_syncAcceptance() {
     quick.classList.toggle('hidden', !conf);
     if (conf) {
       // BUG-20261206-001：入口改图标按钮，label 只作为读屏名称（aria-label）同步，
-      // 不再写入按钮内容（可见内容由静态内联 SVG 承载）
+      // 不再写入按钮内容（可见内容由内联 SVG 承载）
       if (quick.getAttribute('aria-label') !== conf.label) quick.setAttribute('aria-label', conf.label);
       if (quick.title !== conf.title) quick.title = conf.title;
+      // BUG-20261209-004：图标随档位切换——按档整棵替换 SVG 内图形（按钮内恒一棵 SVG），
+      // 仅档位变化时写入：f_syncAcceptance 随轮询高频执行，档位未变不重写 DOM
+      const svg = quick.querySelector('svg');
+      if (svg && quick.dataset.laneIcon !== lane) {
+        svg.innerHTML = LANE_QUICK_ICON_MARKUP[lane] || '';
+        quick.dataset.laneIcon = lane;
+      }
       quick.disabled = state.laneQuick.pending || !conf.ok;
     }
   }
