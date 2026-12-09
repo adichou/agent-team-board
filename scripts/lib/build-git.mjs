@@ -484,6 +484,23 @@ function f_isReleaseDocCommit(files, docNames) {
   return files.every((f) => docNames.has(f));
 }
 
+// BUG-20261209-005 条目文档路径判定（纯函数）：文件位于看板条目目录
+// agent-team-board/data/{requirements,bugs}/<条目ID>/ 内时为真——条目目录里不只有 .md
+//（coverage.json、ui-demo.html、附件图片等都是条目文档的一部分），纯文档判定按路径不按扩展名。
+function f_isItemDocPath(file) {
+  return /^agent-team-board\/data\/(?:requirements|bugs)\/[^/]+\//.test(String(file || ''));
+}
+
+// BUG-20261209-005 纯条目文档提交判定（纯函数）：变更文件全部为 .md 文档（BUG-20261208-004
+// 口径，条目文档跟随条目走），或全部位于条目目录内（不论扩展名）时为真；混合提交（条目目录
+// 内 + 目录外都有）按代码提交处理。空清单（merge / 空提交形态）返回 false，由调用方按既有
+// 口径处置，不在此分类。
+function f_isPureItemDocCommit(files) {
+  if (!files || !files.length) return false;
+  return files.every((f) => String(f).toLowerCase().endsWith('.md'))
+    || files.every((f) => f_isItemDocPath(f));
+}
+
 // REQ-20261208-003 依赖判定辅助（纯函数）：提交主题归属分类——解析首个 REQ-/BUG- 编号并对照
 // 当前看板条目号集合。Git 不记录提交归属，只能按主题编号解析：无编号 → no-ticket（无单号
 // 提交）；编号存在 → has-item（有条目归属，不自动纳入，走 SPEC-06 点名诊断）；编号不存在
@@ -666,7 +683,9 @@ function f_replaySkippingDocs(cwd, commit) {
   };
   let touched = 0;
   for (const file of files) {
-    if (String(file).toLowerCase().endsWith('.md')) continue; // 条目文档不落地
+    // 条目文档不落地：.md（BUG-20261208-004 口径）与条目目录内文件（BUG-20261209-005 起
+    // 不论扩展名，coverage.json 等条目文档同不落地）都跳过，只重放代码部分。
+    if (String(file).toLowerCase().endsWith('.md') || f_isItemDocPath(file)) continue;
     const base = f_showFile(cwd, parent, file);
     const change = f_showFile(cwd, commit, file);
     const target = f_showFile(cwd, 'HEAD', file);
@@ -800,6 +819,13 @@ function f_cherryPickMarkers(root, targetBranch) {
 // 证据来源两级（EXPECT-04 / EXPECT-05）：传入 replays 为跨全部版本计划的 merge.replays 汇总
 //（服务端聚合，任何计划有记录都算数）；任何计划都读不到记录时以主分支历史 cherry-pick -x
 // 溯源标记兜底（计划记录优先，标记只补缺口）。
+// BUG-20261209-005 纯文档判定按路径 + 点名前置看相关性（EXPECT-01 ~ EXPECT-04）：纯条目文档
+// 提交判定从「变更全部为 .md」扩为「全部为 .md 或全部位于条目目录内（不论扩展名）」——已删除
+// 条目文档提交里的 coverage.json 等非 .md 文件不再被当成代码纳入重放；混合提交（条目目录内 +
+// 目录外都有）仍按代码提交纳入，重放冲突只落在条目文档部分（.md 或条目目录内文件）时跳过文档
+// 只重放代码（口径从已删除条目扩到无主提交）。「缺少前置提交」的 blocker 只取改过本次冲突文件
+//（或其改名前旧路径）的现存条目祖先——与冲突无关的未入选祖先不再点名，一个都没有时按真实冲突
+// 口径报错（不点名条目、不提示加入版本计划）。
 export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs, mislabeled = null } = {}) {
   const baseBranch = i_precheckMerge(root, items);
   const targetBranch = i_resolveMainBranch(root) || 'main';
@@ -901,10 +927,13 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         ? `此前被误标为已合并的提交 ${commit.slice(0, 8)}（所属条目 ${entryItem || '未知'}）本次重放失败：${base}`
         : base);
       // BUG-20261208-004（EXPECT-07）已删除条目「文档 + 代码」混合提交：重放冲突只落在 .md
-      // 条目文档上时跳过文档只重放代码——文档不进 main，代码部分不阻断。
+      // 条目文档上时跳过文档只重放代码——文档不进 main，代码变更完整保留（衔接依赖它的后续提交）。
+      // BUG-20261209-005（EXPECT-02）：条目文档按路径不论扩展名（coverage.json 等条目目录内
+      // 文件同算），冲突只落在条目文档部分（.md 或条目目录内文件）时同样不阻断；无主提交
+      // （已删除条目 / 无单号）口径一致，有条目归属的不在此列（本就不纳入）。
       const selfAtt = f_commitAttribution(subject, known);
-      if (entry.dep && selfAtt.origin === 'deleted-item' && conflictFiles.length
-        && conflictFiles.every((f) => String(f).toLowerCase().endsWith('.md'))) {
+      if (entry.dep && (selfAtt.origin === 'deleted-item' || selfAtt.origin === 'no-ticket') && conflictFiles.length
+        && conflictFiles.every((f) => String(f).toLowerCase().endsWith('.md') || f_isItemDocPath(f))) {
         const docSkipped = f_replaySkippingDocs(cwd, commit);
         if (docSkipped) {
           outcome.set(commit, { ok: true });
@@ -934,10 +963,18 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         })) {
         const att = f_commitAttribution(c.subject, known);
         if (att.origin === 'has-item') {
-          blocker = blocker || c;
+          // BUG-20261209-005（EXPECT-03）：blocker 只取改过本次冲突文件的祖先（文件清单按
+          // --no-renames 读取，改名提交同时含改名前旧路径）——与冲突无关的未入选祖先不点名，
+          // 一个都没有时走下方真实冲突报错口径；REQ-20261208-003 SPEC-06 的点名诊断口径不变。
+          if (conflictFiles.length && c.files.some((f) => conflictFiles.includes(f))) {
+            blocker = blocker || c;
+          }
           continue;
         }
-        if (!c.files.some((f) => !String(f).toLowerCase().endsWith('.md'))) continue; // 纯条目文档提交
+        // 纯条目文档提交不纳入：变更全部为 .md（BUG-20261208-004 口径），或全部位于条目目录内
+        // （BUG-20261209-005 起不论扩展名——coverage.json、附件等都是条目文档，跟随条目走）；
+        // 空清单沿用旧口径跳过（merge 类提交无文件清单）。
+        if (!c.files.length || f_isPureItemDocCommit(c.files)) continue;
         ownerlessCode.push(c);
       }
       if (!ownerlessCode.length && blocker) {
