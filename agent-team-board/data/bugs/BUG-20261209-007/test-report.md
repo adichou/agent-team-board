@@ -35,8 +35,17 @@ ok 5 - SC-05 同行被改写不报冲突且徽标中英文同步
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-09T07:49:40.245Z · /Users/adichou/Documents/src/agent-team-board · 2cd9c37c536add01af84d4160ae69163b71a9cbd · `node --test --test-name-pattern ^(?:SC-01 纯文档提交不再重放且合入证据记文档合并为准|SC-02 混合提交文档跳过代码照常重放|SC-03 代码部分真实冲突照常报错不列托管文件|SC-04 文档合并未做时照常重放报冲突|SC-05 同行被改写不报冲突且徽标中英文同步)$ scripts/tests/ui/build/build-merge-docsmanaged-bug-20261209-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 纯文档提交不再重放且合入证据记文档合并为准
+ok 2 - SC-02 混合提交文档跳过代码照常重放
+ok 3 - SC-03 代码部分真实冲突照常报错不列托管文件
+ok 4 - SC-04 文档合并未做时照常重放报冲突
+ok 5 - SC-05 同行被改写不报冲突且徽标中英文同步
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261209-007/1796802473933-f892958c`。
