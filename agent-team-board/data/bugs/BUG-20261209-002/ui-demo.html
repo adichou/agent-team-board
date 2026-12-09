@@ -111,7 +111,7 @@
           </ul>
         </details>
         <div class="actions"><button class="btn" onclick="resetMerge()">回到待合并状态</button></div>
-        <p class="legend">EXPECT-01：重放副本在 main 的祖先不算「未入选」，合并不因它中止；EXPECT-02：直接在 main 历史里的祖先（未经 cherry-pick）同样不算候选。纳入清单与留账（merge.depsIncluded）可在版本计划里复查。</p>
+        <p class="legend">EXPECT-01：重放副本在 main 的祖先不算「未入选」，合并不因它中止；EXPECT-02：直接在 main 历史里的祖先（未经 cherry-pick）同样不算候选。EXPECT-04/05：判定「副本已在 main」的证据不限当前版本计划——重放记录在任意一个计划里都算数（本例 <code>99e69313</code> 的记录在 1.0.0 计划），计划记录读不到时 main 上的 <code>cherry picked from commit</code> 溯源标记同样算数；证据来源的扩充不改变界面呈现。纳入清单与留账（merge.depsIncluded）可在版本计划里复查。</p>
       </div>
     </div>
 
@@ -134,6 +134,8 @@
     <li>EXPECT-01：失败原因不再出现重放副本提交的短 hash、「缺少前置提交」「仍在看板、未入选本版本」「请把该提交加入版本计划」等指向假障碍的文案（场景 A）。</li>
     <li>EXPECT-02：直接在 main 历史里的祖先同样不算候选——合并成功场景（场景 A）条目行全部 ✓、报错为空。</li>
     <li>EXPECT-03：前置确实未进 main 时仍停下报错，点名对象与条目号真实正确（场景 B）。</li>
+    <li>EXPECT-04：重放证据不限版本计划——记录在任意一个计划的 merge.replays 里都算数（缺陷实际形态：<code>99e69313</code> 的记录在 1.0.0 计划，2.0.0 计划没有）。</li>
+    <li>EXPECT-05：main 上的 cherry-pick -x 溯源标记同样算「已进 main」证据（计划记录读不到时兜底）。两项只扩充判定依据，界面呈现不变。</li>
     <li>「自动纳入」折叠区块按 merge.depsIncluded 留账如实展示；成功态沿用「合并完成：主分支头 …；重放证据 N 条」展示。</li>
   </ul>
 </div>
