@@ -770,6 +770,9 @@ function f_manifestAt(dir) {
 // 混合提交（归属已删除条目）重放冲突只落在 .md 条目文档上时跳过文档只重放代码
 //（f_replaySkippingDocs），不阻断代码衔接；有条目归属但未入选的提交不纳入，在无主代码提交
 // 用尽仍无法推进时按既有口径点名报错。
+// BUG-20261209-002 重放副本不算候选：依赖查找列候选时排除「重放记录副本已是主分支祖先」的
+// 提交（原始 hash 是主分支祖先的由 git log 天然排除）——挑选合并的副本已在 main 时该提交
+// 内容已进主分支，不纳入重放、不点名「缺少前置提交」假障碍（点名对象只限确实未进 main 的）。
 export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs, mislabeled = null } = {}) {
   const baseBranch = i_precheckMerge(root, items);
   const targetBranch = i_resolveMainBranch(root) || 'main';
@@ -881,11 +884,20 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
       // 代码提交（已删除条目 / 无单号）全部纳入；纯条目文档提交（变更全部为 .md、归属条目）
       // 不纳入（条目文档跟随条目走，未入选 / 已删除条目的文档不带进 main）；有条目归属但未
       // 入选的提交不纳入，留作点名诊断（无主代码提交用尽仍无法推进时触发）。
+      // BUG-20261209-002 重放副本排除：候选同时排除两类「已在主分支上」的提交——原始 hash 是
+      // 主分支祖先的（git log 主分支..<提交> 天然不含），和重放记录里的副本是主分支祖先的
+      // （挑选合并以 cherry-pick 重放，原始提交不进主分支历史，副本可达不改变原始提交的
+      // 排除结果）。这类提交内容已在 main 上，既不纳入重放（幂等口径同执行侧），也不算
+      // 「缺少前置提交」的 blocker；重试续传传入的 replays 即版本计划 merge.replays。
       const ownerlessCode = [];
       let blocker = null;
       for (const c of f_unselectedAncestors(cwd, commit, targetBranch)
         .filter((c) => !selectedSet.has(c.hash) && !enqueued.has(c.hash))
-        .filter((c) => !f_isReleaseDocCommit(c.files, docNames))) {
+        .filter((c) => !f_isReleaseDocCommit(c.files, docNames))
+        .filter((c) => {
+          const replayed = knownReplays.get(c.hash);
+          return !replayed || !f_isAncestorOf(cwd, replayed, targetBranch);
+        })) {
         const att = f_commitAttribution(c.subject, known);
         if (att.origin === 'has-item') {
           blocker = blocker || c;
