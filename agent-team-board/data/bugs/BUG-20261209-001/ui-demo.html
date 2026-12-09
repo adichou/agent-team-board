@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>看板初始化演示</title>
+<style>
+body{margin:0;background:#f5f6f8;color:#202735;font:16px system-ui}header,aside{background:white;padding:1rem;border-bottom:1px solid #dce1e8}main{max-width:38rem;margin:3rem auto;padding:1.5rem;background:white;border:1px solid #dce1e8;border-radius:12px;text-align:center}button,select{font:inherit;padding:.5rem .8rem}button{background:#235ab8;color:white;border:0;border-radius:6px}button:disabled{opacity:.6}label{display:inline-block;margin:.3rem}
+</style>
+<header>Agent Team Board · 示例项目</header>
+<aside><label>复现模式 <select id="mode"><option value="fixed">修复后</option><option value="broken">修复前的慢请求</option></select></label><label><input id="fail" type="checkbox"> 模拟初始化失败</label></aside>
+<main><h1 id="heading"></h1><p id="status" role="status"></p><button id="init" type="button">初始化</button></main>
+<script>
+const mode = document.querySelector('#mode');
+const fail = document.querySelector('#fail');
+const heading = document.querySelector('#heading');
+const status = document.querySelector('#status');
+const init = document.querySelector('#init');
+let pending;
+mode.onchange = function reset() {
+  clearTimeout(pending);
+  const broken = mode.value === 'broken';
+  heading.textContent = broken ? '项目看板' : '当前项目尚未初始化看板';
+  status.textContent = broken ? '暂无条目。慢请求提前创建了日志目录，初始化入口已消失。' : '初始化后即可使用看板。';
+  init.hidden = broken;
+  init.disabled = false;
+};
+init.onclick = () => {
+  const shouldFail = fail.checked;
+  init.disabled = true;
+  status.textContent = '正在初始化…';
+  pending = setTimeout(() => {
+    if (shouldFail) {
+      status.textContent = '初始化失败，请重试。';
+      init.disabled = false;
+      return;
+    }
+    heading.textContent = '项目看板';
+    status.textContent = '初始化完成，暂无条目。';
+    init.hidden = true;
+  }, 450);
+};
+mode.onchange();
+</script>
+</html>
