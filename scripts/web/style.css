@@ -117,18 +117,23 @@ code {
 }
 
 /* ---------- 顶栏（REQ-20260907-004 第一行：产品与项目上下文在左，统一新建在右） ---------- */
+/* BUG-20261208-005：1440 宽英文界面右侧标签总宽超出可用宽度，缺口全部由品牌区吸收导致标题折行、
+   顶栏增高。现保持模块页签与操作区不压缩（SC-SITE-01 口径不变），品牌区仍是唯一吸收方，但标题
+   改为恒单行 + 省略号截断（对齐 ≤640 竖屏既有口径）——顶栏高度不再随语言/宽度变化；并收紧顶栏
+   间距、页签与按钮水平内边距（各 1440 英文实测合计让出 ~60px），语言 / 快捷键 / 反馈 / 新建四键
+   设中英同宽下限，1440 英文标题完整不截断、切换语言按钮不横移，固定坐标连点第二次仍落在按钮上 */
 .topbar {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   padding: 10px 18px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   flex: none;
 }
-.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .logo {
   width: 34px; height: 34px;
   display: grid; place-items: center;
@@ -140,7 +145,8 @@ code {
 /* 实时状态角标容器（REQ-20260906-009）：logo 定位基准，状态点叠加右上角 */
 .logo-badge { position: relative; flex: none; display: inline-flex; }
 .brand-text { min-width: 0; }
-.brand-text h1 { margin: 0; font-size: 15px; font-weight: 650; }
+/* BUG-20261208-005：标题恒单行（与 ≤640 竖屏口径一致），极端挤压下省略号截断而非折行增高 */
+.brand-text h1 { margin: 0; font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .path {
   display: block;
   color: var(--muted);
@@ -154,7 +160,16 @@ code {
 /* REQ-20260910-012：项目路径默认不入顶栏（完整路径移入「管理项目」弹窗）——
    空路径行不占位；#dataDir 仅在无项目时承载简短引导文案 */
 .path:empty { display: none; }
-.top-actions { display: flex; align-items: center; gap: 14px; flex: none; flex-wrap: wrap; } /* wrap：批量开发入口入顶栏后窄屏可换行，不遮挡项目名（REQ-20260906-002） */
+/* BUG-20261208-005：间距 14→10、按钮水平内边距 14→12（顶栏范围内），为 1440 英文让出宽度；
+   按钮文字不折行；行高固定 19px（CJK 行盒基准），语言切换不改变按钮高度与垂直位置 */
+.top-actions { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; } /* wrap：批量开发入口入顶栏后窄屏可换行，不遮挡项目名（REQ-20260906-002） */
+.top-actions .btn { white-space: nowrap; line-height: 19px; padding: 7px 12px; }
+/* BUG-20261208-005：四键下限取中英文标签较宽者加余量（实测 EN 43 / Shortcuts ? 98 / Feedback 86 /
+   ＋ 新建 68.6，均按 12px 内边距折算），保证中英切换后位置与宽度不变 */
+#btnLang { min-width: 50px; }
+#btnShortcuts { min-width: 100px; }
+#btnFeedback { min-width: 88px; }
+#btnNew { min-width: 70px; }
 /* 实时状态标志改为 logo 右上角叠加角标（REQ-20260906-009）：
    绝对定位负偏移悬出 logo 边缘，--panel 色 halo 保证绿点压在靛蓝渐变上仍可辨 */
 .poll {
@@ -205,9 +220,12 @@ code {
   border: none;
   background: transparent;
   color: var(--muted);
-  padding: 6px 14px;
+  /* BUG-20261208-005：水平内边距 14→11；行高按中文标签的 CJK 行盒（19px）固定——英文标签默认
+     行盒只有 15px，页签与顶栏高度会随语言变化 1～4px */
+  padding: 6px 11px;
   border-radius: 8px;
   font-size: 13.5px;
+  line-height: 19px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1714,6 +1732,9 @@ span.state { color: var(--sc); font-weight: 650; }
   /* BUG-20260921-011：竖屏沿用「按内容自适应」既有口径，但保最小占位——
      空数据 / 加载占位不塌缩，行内「管理项目」等按钮不横移 */
   .project-sel { width: auto; min-width: 120px; }
+  /* BUG-20261208-005：四键同宽下限只为桌面顶栏语言切换稳定（SC-02）；竖屏沿用「按内容自适应」
+     既有口径取消下限，保证换行降级后按钮完整落在视口内 */
+  #btnLang, #btnShortcuts, #btnFeedback, #btnNew { min-width: 0; }
   .brand-text h1 {
     font-size: 14px;
     white-space: nowrap;
