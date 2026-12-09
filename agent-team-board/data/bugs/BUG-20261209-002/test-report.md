@@ -32,8 +32,14 @@ ok 2 - SC-02 报错只点名确实未进 main 的前置提交
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-09T02:51:45.073Z · /Users/adichou/Documents/src/agent-team-board · 56d5fc14171e1e2e431305ab1e251405b211c4b8 · `node --test --test-name-pattern ^(?:SC-01 重放副本在 main 的祖先不再被报成缺少前置提交|SC-02 报错只点名确实未进 main 的前置提交)$ scripts/tests/ui/build/build-merge-replay-bug-20261209-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 重放副本在 main 的祖先不再被报成缺少前置提交
+ok 2 - SC-02 报错只点名确实未进 main 的前置提交
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261209-002/1796784608687-45869a71`。
