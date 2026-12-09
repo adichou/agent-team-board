@@ -166,3 +166,26 @@ bisect 证据要点（命令与判据）：临时工作树 `git worktree add /tm
 - 两个辅助函数在“不传端口”时，从子进程环境中剔除 `ATB_PORT` 与 `ATB_MODE`；显式传端口时照常设置 `ATB_PORT`。
 - 新增一条专属用例（登记在开发轮）：在测试进程环境里预设 `ATB_PORT` 为一个无关值，断言 SC-03 所依赖的辅助函数传给 `serve` 的环境不含它。这条用例先红后绿，作为本项修复的红灯证据。
 - SC-03 本身（REQ-20261206-002 的用例）的断言一字不改，只改它调用的辅助函数。
+
+## 分析记录（2026-12-09 第二轮：EXPECT-06 防线用例登记）
+
+上一节方案第 3 条的专属用例按分析轮职责改在本轮登记（红灯用例登记本属分析阶段交付，开发轮只落实修复使其转绿）。本轮动作与结果：
+
+- 在 `scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` 末尾追加本单防线用例 SC-BUG-20261204-005-01（`testDefaultPortIgnoresInheritedAtbPortEnv`）：自注入 `ATB_PORT=7777` / `8888` 两轮环境，各以两种启动方式（node 源码入口 / 安装形态 atb 命令）启动不带端口参数的 serve，经守护进程 spawn 账本断言缺省端口不受环境影响（beta 7777 / default 8888），finally 恢复环境原值——红灯确定性成立、不依赖外部环境。
+- 登记时实跑（条目工作区）：该文件 8 例 7 绿 1 红，红灯断言「注入 ATB_PORT=7777 时命令启动（默认模式）缺省端口应保持 8888，实际 7777」与 12-09 定时现场（cr-mxfe61sy-se4r）报错同型；`ATB_PORT=7777 ATB_MODE=beta` 环境下单独复跑既有 SC-03 报错与现场逐字一致。lint：本文件 `npx eslint` 与全仓 `npm run lint` 均 0 错误 0 警告。
+- 未动部分：SC-01 ~ SC-07 断言一字未改；`f_betaServe` / `f_defaultServe` 的剔除修复留给开发轮（上一节方案，判据 8/8 绿）；业务代码零改动（EXPECT-06d）。
+- 用例登记与运行证据详见 test-cases.md「2026-12-09 分析轮新登记的红灯用例」节与 EXPECT-06 具体用例节。
+
+## 实施记录（2026-12-09 EXPECT-06 开发轮，run-20261209-881）
+
+按上一节方案落实，全部改动只在 `scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` 的两个辅助函数，SC-01 ~ SC-07 与防线用例断言一字未改，业务代码零改动：
+
+1. **`f_betaServe`（源码启动）**：不传端口时，在 serve 调用期间把测试进程环境里的 `ATB_PORT` / `ATB_MODE` 临时剔除、finally 恢复原值。原因：宿主 Bash 的子进程环境按 `liteProcess.env` 快照，而 mock 世界未显式给 env 时它与测试进程环境单轨同源，`i_createMockAgent` 的 env 覆盖只能改值不能删键，临时剔除是唯一真实「从子进程环境剔除」的落点。
+2. **`f_defaultServe`（命令启动）**：不传端口时按按键过滤重建子进程环境副本（`Object.fromEntries` 过滤掉两个变量，其余照常继承）；显式传端口时照常设置 `ATB_PORT`。剔除分支用过滤重建而非对展开自 `process.env` 的副本做成员赋值——静态契约 `atb/no-unrestored-process-state-in-test` 把「对进程环境派生对象的成员赋值」按进程状态修改核对原值恢复登记，字面量构造形态与其口径一致（首轮实现的 `env.ATB_PORT = String(port)` 成员赋值被该规则拦下，已按其意图改写，未动任何 lint 规则或配置）。
+
+**验证（全部在条目工作区实跑）**：
+
+- 修复前：该文件 8 例 7 绿 1 红，红灯即登记的 SC-BUG-20261204-005-01（断言「注入 ATB_PORT=7777 时命令启动（默认模式）缺省端口应保持 8888，实际 7777」，与登记逐字一致）——先红落实。
+- 修复后：`node --test scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` 8/8 绿（退出码 0）；`ATB_PORT=7777 ATB_MODE=beta node --test --test-name-pattern "SC-03 beta" <同文件>` 绿（定时现场同款环境）；`ATB_PORT=8888 <同命令>` 绿（12-06 现场反方向）。
+- lint：本文件 `npx eslint` 与全仓 `npm run lint`（`eslint . --max-warnings 0`）均退出码 0。
+- EXPECT-06c（由 beta 看板拉起的定时任务里该用例不再失败）按口径待下次定时运行实证；EXPECT-06d 已满足——`scripts/atb.mjs` / `scripts/server.mjs` / `scripts/lib/launch-mode.mjs` 零改动。

@@ -947,6 +947,8 @@ SPEC-10 约定：对保留失败执行至多两轮重跑，复跑仍失败的更
 
 **修法（待开发轮落实）。** 在用例的两个辅助函数里，不传端口时从子进程环境中剔除 `ATB_PORT`（以及 `ATB_MODE`，避免模式也被环境带偏）。只改测试代码。
 
+**用例登记（2026-12-09 分析轮）。** 上述预期已登记为防线用例 SC-BUG-20261204-005-01（`scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` → `testDefaultPortIgnoresInheritedAtbPortEnv`，引用块见 test-cases.md）：在测试进程环境先后注入 `ATB_PORT=7777` / `8888`，断言两种启动方式不带端口时缺省端口不受影响（beta 7777 / default 8888），收尾恢复环境原值；登记时真实红灯（断言「注入 ATB_PORT=7777 时命令启动（默认模式）缺省端口应保持 8888，实际 7777」，与定时现场同型）。开发轮落实修法后该用例与 SC-03 一并转绿（该文件 8/8 绿）。单条复现命令：`ATB_PORT=7777 ATB_MODE=beta node --test --test-name-pattern "SC-03 beta" scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs`。
+
 ### 12-06 运行剩余 5 条失败的归属裁定（不并入本单）
 
 2026-12-06T23:30Z 运行（cr-mxch5gpp-of65）保留 5 条失败，全部不在 269 清单、全部不在本单改动文件内。本轮分析在条目工作区与主仓 dev 实测复跑，并对两处稳定失败逐条 git bisect 定位引入提交：

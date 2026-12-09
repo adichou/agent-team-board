@@ -1,16 +1,18 @@
 # BUG-20261204-005 用例文档
 
-本单是定时全量测试（runId cr-mx8b3peu-c03n，2026-12-04T01:30:00.000Z）自动登记的 269 条失败的分析条目。用例按「期望行为」分组：EXPECT-01 批次机制移除后的用例与界面测试同步、EXPECT-02 守卫钩子夹具闭包完整并恢复拦截、EXPECT-03 测试命令与质量基线一致、EXPECT-04 失败重跑「未取得结果」可诊断、EXPECT-05 删除作业残码清理与上架目标桥接恢复（2026-12-05 交回分析轮新增）。每条失败的原始名称、文件与错误信息已逐条登记在条目 README「现象」节，本文件不重复罗列，按文件聚合给影响与修订动作。
+本单是定时全量测试（runId cr-mx8b3peu-c03n，2026-12-04T01:30:00.000Z）自动登记的 269 条失败的分析条目。用例按「期望行为」分组：EXPECT-01 批次机制移除后的用例与界面测试同步、EXPECT-02 守卫钩子夹具闭包完整并恢复拦截、EXPECT-03 测试命令与质量基线一致、EXPECT-04 失败重跑「未取得结果」可诊断、EXPECT-05 删除作业残码清理与上架目标桥接恢复（2026-12-05 交回分析轮新增）、EXPECT-06 SC-03 用例不再继承启动环境里的端口变量（2026-12-09 并入本单，同轮登记防线用例）。每条失败的原始名称、文件与错误信息已逐条登记在条目 README「现象」节与「追加失败记录」节，本文件不重复罗列，按文件聚合给影响与修订动作。
 
 ## 用例统计
 
-- **总用例数**：本单登记用例共 7 例——分析轮登记新增 1 例（真实行为用例，登记时红灯——开发轮已补齐夹具清单使其转绿，见下）+ 2026-12-06 AI 测试（QA）补 6 例（SC-04 ~ SC-09，登记时 6 绿 0 红，见 EXPECT-02 下方「AI 测试补充」）；既有受影响用例 269 条（全部为「修订后转绿」对象，不在本轮登记、不写引用块）。
-- **分组与编号**：EXPECT-01 → 0 条新增（既有约 242 条受影响，豁免专用用例）；EXPECT-02 → 7 例：分析轮 1 条新增 SC-01/SC-02（同文件同方法两条断言链）+ AI 测试补充 6 条 SC-04 ~ SC-09+ 既有 17 条受影响；EXPECT-03 → 0 条新增（既有 1 条护栏受影响，豁免专用用例）；EXPECT-04 → 0 条新增（诊断注记留痕口径，现场根因无法在仓库内稳定复现，豁免专用用例，根因记未覆盖待下次定时运行实证）。
+- **总用例数**：本单登记用例共 8 例——分析轮登记新增 1 例（真实行为用例，登记时红灯——开发轮已补齐夹具清单使其转绿，见下）+ 2026-12-06 AI 测试（QA）补 6 例（SC-04 ~ SC-09，登记时 6 绿 0 红，见 EXPECT-02 下方「AI 测试补充」）+ 2026-12-09 分析轮新增 1 例（SC-BUG-20261204-005-01，登记时真实断言红灯，见 EXPECT-06）；既有受影响用例 269 条（全部为「修订后转绿」对象，不在本轮登记、不写引用块）。
+- **分组与编号**：EXPECT-01 → 0 条新增（既有约 242 条受影响，豁免专用用例）；EXPECT-02 → 7 例：分析轮 1 条新增 SC-01/SC-02（同文件同方法两条断言链）+ AI 测试补充 6 条 SC-04 ~ SC-09+ 既有 17 条受影响；EXPECT-03 → 0 条新增（既有 1 条护栏受影响，豁免专用用例）；EXPECT-04 → 0 条新增（诊断注记留痕口径，现场根因无法在仓库内稳定复现，豁免专用用例，根因记未覆盖待下次定时运行实证）；EXPECT-06 → 1 例：2026-12-09 分析轮新增 SC-BUG-20261204-005-01（登记时红灯，EXPECT-06a/06b），显式端口生效性（EXPECT-06b 后半句）由既有 SC-01/SC-02 承接、SC-03 断言一字不改（EXPECT-06d）、定时现场验收归 EXPECT-06c。
 - **涉及测试文件与方法**：
   - 新增：`scripts/tests/bin/agent/guard-fixture-closure-bug-20261204-005.test.mjs` → `testGuardFixtureCopiesLoadAndBlockStatusWrite`。
   - AI 测试补充（2026-12-06）：`scripts/tests/bin/agent/guard-fixture-closure-branches-bug-20261204-005.test.mjs` → `testGuardFixtureCopiesExistAndMatchSource`、`testGuardFixtureCopiesResolveEveryRelativeImport`、`testHookConfigsDispatchGuardScriptPresentInCopies`、`testGuardBlocksCreatingStatusFileWithoutSeed`、`testGuardStillBlocksAfterUnmockAndRepeatedWrites`、`testStatusWriteGuardedByFixtureCopyNotRepoSource`。
+  - 2026-12-09 分析轮新增：`scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` → `testDefaultPortIgnoresInheritedAtbPortEnv`（在该 REQ-20261206-002 用例文件末尾追加本单专属用例，既有 SC-01 ~ SC-07 断言一字未动）。
   - 既有受影响（按文件聚合，全量明细见 README「现象」）：分布见下方影响表。
-- **真实行为 / 占位 / 未覆盖**：AI 测试补充的 6 例全部为真实行为用例（真实夹具世界、真实钩子调起守卫副本，无 Mock 业务函数、无预置结果）。分析轮新增 1 例为真实行为用例（真实装配夹具世界、真实执行守卫）；本单无占位用例；EXPECT-04 根因记未覆盖（原因见该节）。
+- **真实行为 / 占位 / 未覆盖**：AI 测试补充的 6 例全部为真实行为用例（真实夹具世界、真实钩子调起守卫副本，无 Mock 业务函数、无预置结果）。分析轮新增 1 例为真实行为用例（真实装配夹具世界、真实执行守卫）；2026-12-09 新增 1 例为真实行为用例（真实 spawn 两种启动方式的 serve、守护进程 spawn 账本独立观测）；本单无占位用例；EXPECT-04 根因记未覆盖（原因见该节）。
+- **2026-12-09 分析轮（12-09 定时运行失败并入，EXPECT-06）**：12-09T00:30Z 定时运行（cr-mxfe61sy-se4r）保留的唯一失败 SC-03 beta 模式缺省端口 7777 经实跑复现并查明成因——用例辅助函数在「不传端口」时把测试进程环境原样传给 serve，继承了环境里的 `ATB_PORT`（beta 看板拉起的定时任务带 `ATB_PORT=7777`），使 serve 的「环境变量优先于缺省值」既有优先级（REQ-20260908-004）抢在缺省档生效；12-06 那轮同用例反方向报错（实际 8888）是同一根因在 `ATB_PORT=8888` 环境下的形态。经用户决定并入本单（证据链与裁定见 README「EXPECT-06」节与 design.md「归因更正与范围变更」）。本轮动作：在 `serve-beta-mode-req-20261206-002.test.mjs` 末尾追加本单防线用例 SC-BUG-20261204-005-01（登记时真实断言红灯）并登记引用块；**不修改**既有 SC-01 ~ SC-07 断言、**不实现**修复（开发轮在 `f_betaServe` / `f_defaultServe` 不传端口时剔除 `ATB_PORT` 与 `ATB_MODE`，SC-03 断言一字不改即转绿）。修复完成后 EXPECT-06a/06b 由本例断言、EXPECT-06c 由下次定时运行实证、EXPECT-06d 为不变式约束（业务代码不改）。
 - **2026-12-05 交回分析轮修订**：本轮无新登记用例（上方引用块为领取时已有登记，原文未动）。开发轮实跑发现 9 条登记用例成因与原归类不符并交回裁定：讨论引用 3 条（SC-REQ-DETAIL-09、SC-REQ-DETAIL-15、SC-48）断言 REQ-20261201-005 已确认删除的能力 → **删除**；上架目标 6 条（SC-SETTING-04/05/17/18、SC-SETTING-TARGET-01、SC-SETTINGS-LAYOUT-02）实为 REQ-20261201-005 删除 `actions/release.mjs` 时带走的设置页桥接函数所致（能力本身在用）→ **保留断言、恢复桥接后转绿**。证据链与残码清单见 design.md「残码与范围裁定」；预期行为新增 EXPECT-05 承接。269 条之外的 SC-BATCH-COMMIT-01（AI 测试页签晚于定时运行合入 dev 所致，dev 基线稳定复现）经裁定纳入本单，登记为受影响用例修订。
 - **2026-12-05 接续轮（开发完成后的第二次交回分析）**：实现已全部完成并验证（bin 137/137 + 82/82 绿、UI 分区 1113 例 1111 绿、lint 0 错 0 警，明细见 test-report.md），本轮不改用例、不新增登记，只做文档对齐：上轮裁定的 3 删 6 留已核实在测试文件落实（删除处留注释）；家族一计数按重归因修正为约 242 条；家族三 package.test.mjs 与兄弟单 BUG-20261204-001 放宽断言的衔接补记（见影响表家族三行与 README EXPECT-03）。上一轮上报被「已确认用例保护检查」拦下的 4 处全部为合法变动，根因是用例基线末次留存早于这些变动合入 dev（明细见工作区 case-protection-block.txt），本轮分析完成后系统按工作区修订版重新留存基线，下一轮开发重新认领即可直接上报。
 - **2026-12-07 分析轮（12-06 定时运行追加失败的归属核查）**：本轮无新登记用例、无既有用例修订——上方引用块均为领取时已有登记，原文未动。核查范围与结论：12-06T23:30Z 运行保留的 5 条失败全部不在 269 清单，逐条实跑 + git bisect 定位后确认属他单回归——analysis-test-result SC-01/02/03 由 REQ-20261206-002 的 c593c764（beta 模式）引入、SC-BUG-004-08 由 REQ-20261126-002 的 8e7677f1（反馈渠道）引入、SC-03 beta 端口为 REQ-20261206-002 自身用例（当前 dev 单跑绿，现场失败未复现）；证据链与裁定见 README「验收说明」节与 design.md「归因记录（2026-12-07 分析轮）」。本单规格（EXPECT-01～05）对既有用例的影响已在前几轮全部落地并经 12-05 定时运行证实转绿（269 清单零复现），本轮无新增规格，故不新增用例、不修订可执行用例；这 5 条他单回归的用例修订不属本单授权范围，不由本单动手。
@@ -26,6 +28,19 @@
 - 实际运行命令与结果（2026-12-04 分析登记时红灯，开发轮补齐后同命令复验转绿）：
   - 登记时（分析轮，条目工作区实跑）：`node --test scripts/tests/bin/agent/guard-fixture-closure-bug-20261204-005.test.mjs` → **红灯**：断言失败「夹具拷贝清单缺少守卫依赖：scripts/lib/task-settings.mjs、scripts/lib/core-base.mjs——请同步 scripts/tests/lib/mock-agent.mjs 的 MODULE_COPIES」；`npx eslint <同文件>` → 0 错误 0 警告。
   - 续跑复验（2026-12-04，开发停放提交 0f8e3a39 已把两模块补进 MODULE_COPIES）：同命令 → **绿**（1/1 通过）；`npm run lint` → 通过（0 错误 0 警告）；`scripts/tests/config/package.test.mjs` → 5/5 绿（家族三护栏恢复）；`scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs` → 9/9 绿（EXPECT-03 口径修订不与该单已确认用例冲突的实证）。
+
+### 2026-12-09 分析轮新登记的红灯用例（EXPECT-06，要求红灯）
+
+```code-ref-js
+{"path": "scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs", "method": "testDefaultPortIgnoresInheritedAtbPortEnv"}
+```
+
+- 分区与入口（atb/no-undeclared-entry-in-test 口径）：bin 分区；入口沿该文件既有两条真实命令链——`f_defaultServe` 经 package.json `bin` 声明的 atb 命令（bin/atb 包装器 → npm 安装产物）与 `f_betaServe` 经宿主终端以 node 运行源码入口 `scripts/atb.mjs`（文件头注释声明的源码启动口径）；UI 首跳无。
+- helper 链：`f_watchDaemonPort`（lite-cmd-mgr 对 node 命令的 spawn 观测账本，t.after 复位）、`f_seedBoardProject` / `f_seedRegistry`（内存卷播种）、`f_betaServe` / `f_defaultServe`（两种启动方式装配）；用例自注入 `process.env.ATB_PORT` 并在 finally 恢复原值，红灯不依赖外部环境。
+- 实际运行命令与结果（2026-12-09 分析登记，条目工作区实跑）：
+  - 登记时红灯：`node --test scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` → 8 例中 7 绿 1 红，红灯即本例（failureType testCodeFailure）：断言失败「注入 ATB_PORT=7777 时命令启动（默认模式）缺省端口应保持 8888，实际 7777」（'7777' !== '8888'）——当前 `f_defaultServe` 显式展开 `process.env` 继承注入值，与 12-09 定时现场（cr-mxfe61sy-se4r）报错同型；另以 `ATB_PORT=7777 ATB_MODE=beta` 环境单独复跑既有 SC-03 同样红灯且报错与现场逐字一致（复现证据见 README「EXPECT-06」节）。
+  - lint：`npx eslint scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` → 0 错误 0 警告；`npm run lint`（全仓）→ 通过（0 错误 0 警告）。
+  - 开发轮在 `f_betaServe` / `f_defaultServe` 不传端口时剔除 `ATB_PORT` 与 `ATB_MODE` 后，同命令应 8/8 全绿（SC-03 断言一字不改）。
 
 ### 既有用例影响与修订说明（269 条，按文件聚合）
 
@@ -259,10 +274,33 @@
 - 实测失败形态（工作区实跑）：期望页签 `['AI 分析','AI 开发','AI 总结','AI 翻译','定时任务']`，实得多了 `'AI 测试'`（REQ-20260908-024 于 2026-12-04 20:11 合入，晚于定时运行 09:30）。
 - 处理：期望集合加入「AI 测试」；守护意图「无批量 Commit 残留」与无序集合比对方式不变，非放宽。纳入本单理由：性质与家族一相同且已在 dev 基线稳定复现，不处理则下次定时运行另立重复条目。
 
+### EXPECT-06 SC-03 用例不再继承启动环境里的端口变量（2026-12-09 并入本单）
+
+范围：scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs 的两个辅助函数（`f_betaServe` / `f_defaultServe`）与本单新增防线用例；SC-01 ~ SC-07 既有用例断言一字不改。成因、证据表与修法见 README「EXPECT-06」节与 design.md「归因更正与范围变更（2026-12-09）」。
+
+#### 正常流程
+
+##### SC-BUG-20261204-005-01 注入 ATB_PORT 的环境里缺省端口与不带该变量时一致
+
+- 对应预期：EXPECT-06a——「这条用例在带任意 `ATB_PORT` 的环境里执行，结果和不带时一致——通过」，覆盖两种启动方式的缺省端口（源码启动 beta 7777、命令启动 default 8888）；本例转绿即 EXPECT-06c「由 beta 看板拉起的定时任务里，这条用例不再失败」在仓库内的等价条件，EXPECT-06c 本身由下次定时运行实证。
+- 前置数据：内存卷中的看板项目 /mock/beta-board（agent-team-board 项目）与 /mock/project（普通项目）及各自独立注册表；仓库真实源码与安装形态源码根（文件既有装配）。
+- 真实入口操作：用例先后把测试进程环境注入 `ATB_PORT=7777`、`ATB_PORT=8888`，每轮经两条真实命令链各启动一次不带端口参数的 serve（node 源码入口 / 安装形态 atb 命令），经守护进程 spawn 账本观测 serve 实际传给守护进程的监听端口（`ATB_PORT`）；收尾在 finally 恢复 `ATB_PORT` 原值。
+- 明确预期：两种注入环境下源码启动缺省端口均为 7777、命令启动均为 8888，与不带该变量的环境结果一致；账本恰好等于启动次数、无额外守护进程启动。缺省端口只由启动方式决定，不继承环境里的 `ATB_PORT`。
+- 独立观测：`f_watchDaemonPort` 的 spawn 账本（命中即不执行内置，缺省端口实际绑定成败不参与断言——真实端口可能被本机开发态看板占用），与 serve 进程输出互不印证；红灯不依赖外部环境（用例自注入并恢复）。
+- 实际文件/方法：scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs → `testDefaultPortIgnoresInheritedAtbPortEnv`（引用块见「用例统计」下方「2026-12-09 分析轮新登记的红灯用例」节）。
+- 运行命令：`node --test scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs`（登记时 1 红 7 绿；开发轮修复后应 8/8 绿）。
+- 关联既有用例：SC-03（REQ-20261206-002）断言一字不改，开发轮修复其调用的两个辅助函数后，在带 `ATB_PORT` 的定时环境自然转绿；SC-01/SC-02 显式端口断言一字不改，守护显式端口照常生效。
+
+#### 异常流程
+
+- 显式端口与环境变量的优先级（EXPECT-06b 后半句）：「用例显式传入端口参数时（`f_betaServe` / `f_defaultServe` 的第三个参数不为空），该端口照常生效；只有不传端口的场景才忽略环境里的 `ATB_PORT`」——该行为由既有 SC-01/SC-02（显式端口启动 + 健康接口模式观测）一字不改地守护，本单不新增重复用例。
+- 不变式（EXPECT-06d）：「业务代码不改。`serve`「环境变量 `ATB_PORT` 优先于缺省值」是既有行为（REQ-20260908-004），保持不动。」修复只动测试辅助函数的环境装配，不动业务代码；修复不得改变显式端口、环境变量、缺省值三档优先级的任何一档。
+
 ## 交接要点（下一轮开发直接可用）
 
 - 运行命令：全量 `npm test`；单文件示例 `node --test scripts/tests/bin/agent/guard-fixture-closure-bug-20261204-005.test.mjs`；lint `npx eslint <文件>`（当前全仓 lint 规则以 eslint.config.mjs 为准，不得改规则换通过）。
 - 当前状态（2026-12-05 接续轮核实）：上一轮开发已把本单实现全部完成并验证——bin 受影响用例 137/137 + 82/82 绿、UI 分区 1113 例 1111 绿（余 2 例为加载竞态伪失败，单跑 3 次全绿）、`npm run lint` 0 错误 0 警告；本单新增防线用例 1/1 绿、package.test.mjs 7/7 绿。本轮未改业务源码与测试文件，逐项命令与退出码见 test-report.md「验证记录」。
 - 用例文件现状与本文档一致：SC-REQ-DETAIL-09 / SC-REQ-DETAIL-15 / SC-48 已删除（删除处留注释说明依据）；SC-SETTINGS-LAYOUT-02 保留断言、仅把面板断言改为严格模式 `.first()` 适配（意图不变，已注明本单号）；package.test.mjs 恢复原严格断言并配套无覆盖率参数的 `npm test` 脚本（兄弟单放宽版按 EXPECT-03 口径收窄，见影响表家族三行）。
 - 上一轮上报被「已确认用例保护检查」拦下 4 处（明细见工作区 case-protection-block.txt），全部为上表已裁定的合法变动，根因是基线末次留存早于这些变动合入 dev；本轮分析完成后系统按工作区修订版重新留存基线，下一轮开发重新认领后无需再改用例或实现，直接复验并上报即可。
-- 尚余验收环节（不在仓库内，收口后人工核验）：EXPECT-04「未取得结果」根因与 EXPECT-01 的「下次定时运行不再出现这批失败」，均待下次定时运行据注记实证。
+- **EXPECT-06（2026-12-09 分析轮新增，唯一待实现项）**：在 `scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` 的 `f_betaServe` / `f_defaultServe` 里，不传端口时从子进程环境剔除 `ATB_PORT` 与 `ATB_MODE`（显式传端口照常设置 `ATB_PORT`）；只改测试代码，SC-01 ~ SC-07 断言一字不改。修复判据：`node --test scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` 8/8 绿（当前 7 绿 1 红，红灯即本单登记的 SC-BUG-20261204-005-01）；`ATB_PORT=7777 ATB_MODE=beta node --test --test-name-pattern "SC-03 beta" <同文件>` 转绿。
+- 尚余验收环节（不在仓库内，收口后人工核验）：EXPECT-04「未取得结果」根因与 EXPECT-01 的「下次定时运行不再出现这批失败」、EXPECT-06c 的「定时任务里 SC-03 不再失败」，均待下次定时运行实证。
