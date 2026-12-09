@@ -1,6 +1,6 @@
 // lite 黑盒骨架：提供页面测试入口（openBoard / fixture.page /
 // fixture.environment.fs / fixture.environment.http.injectFault / fixture.requests /
-// fixture.environment.timers（页面定时门面控制）/ BOARD_ROOT），底层引擎换 initBoard 口径
+// BOARD_ROOT），底层引擎换 initBoard 口径
 // ——lite 四门面内存卷 + CLI 装配（spawn `atb serve`）+ liteBrowser 共享页。
 // 差异：浏览器与 socket 服务为进程级共享（原为每用例独立环境），用例间隔离改为「卷复位 +
 // localStorage 清空 + 重新 goto」——数据面与页面态逐例全新。
@@ -13,6 +13,7 @@ import { i_installedAtbEnv } from './installed-atb.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { after } from 'node:test';
+import { expect } from '@playwright/test';
 import liteHttp from 'litenvi-node/lite-http.mjs';
 import liteServer from 'litenvi-node/lite-server.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
@@ -27,14 +28,13 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import { i_gitFace, i_seedGitRepository } from './atb-git-proxy.mjs';
 
 import browser from 'litenvi-node/lite-browser.mjs';
-import { i_setTimerMock, i_tickIntervals, i_resetTimerMock } from './browser-signals.mjs';
 import { fileURLToPath } from 'node:url';
 
-// 夹具保留原调用入口，周期 gate 控制改为显式导入页面门面；浏览器承载仍由 lite-browser 提供。
-// REQ-20261102-001：信号触发插桩（i_fireSingalTimeout）随确认超时改 page.clock 口径退役。
-// REQ-20261208-005：lite-browser 承载接口改名 t_open/t_page/t_context/t_close（旧名移除），
-// 周期 gate 与页面驱动统一走 t_timer 子对象（browser-signals 转发）。
-const f_liteBrowser = { ...browser, i_setTimerMock, i_tickIntervals, i_resetTimerMock };
+// 浏览器承载仍由 lite-browser 提供。REQ-20261102-001：信号触发插桩随确认超时改 page.clock 口径退役。
+// REQ-20261208-005：lite-browser 承载接口改名 t_open/t_page/t_context/t_close（旧名移除）。
+// REQ-20261208-006：lite-browser-timer 页面门面退役——看板轮询改回原生 setInterval，界面测试
+// 的时间统一由 page.clock 控制（pageClock 统一入口 / i_pausePageClock），周期 gate 装配随之删除。
+const f_liteBrowser = browser;
 
 // lite 口径项目根 = 虚拟假根（对齐旧链 VM 的 /mock/project）：整棵项目树落内存卷，根级发布
 // 文档/工作区文件与真实仓库天然隔离，杜绝越界写穿透真实磁盘。真实仓库根仅作黑名单排除——
@@ -74,7 +74,7 @@ after(async () => {
     liteFs.t_unmock();
   }
 });
-const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser-timer.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。
+const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。
 
 // 预检一个空闲端口（绑后即放）：动态端口世界，避免与开发态 8888 常驻服务撞口
 function f_reservePort() {
@@ -233,7 +233,10 @@ function f_envGit(projectRoot = i_PROJECT_ROOT) {
 
 export async function i_openBoard(t, provided = {}) {
   // backend/timeoutMs 为旧 utils 契约键：lite 口径恒为进程内后端与真实时钟，静默忽略
-  const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], timerMock: null, projectRoot: i_PROJECT_ROOT, sourceDirectories: [], ...provided };
+  // pageClock：打开看板前先安装并暂停页面时钟（REQ-20261208-006 的统一入口）。时钟必须在页面
+  // 加载之前装好才能管住加载期创建的定时器；暂停时刻取安装时刻之后一小时——传入不晚于安装
+  // 时刻的时刻会报 Cannot fast-forward to the past（安装与暂停同刻的竞态，见该条目 README 陷阱 1）。
+  const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], pageClock: false, projectRoot: i_PROJECT_ROOT, sourceDirectories: [], ...provided };
   await f_ensureServer();
   for (const rm of f_faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
   // 共享浏览器幂等复用（同模式重复 t_open 返回既有实例）；页面句柄按「成员名即契约」从
@@ -254,7 +257,18 @@ export async function i_openBoard(t, provided = {}) {
   // 视口逐例复位再按需收窄：共享页的视口是跨用例残留态，不复位会毒化后续用例（窄屏布局改变点击目标）
   await page.setViewportSize(options.viewport ?? { width: 1440, height: 1000 });
   for (const fault of options.faults) f_injectFault(t, fault);
+  if (options.pageClock) {
+    const installedAt = new Date('2026-10-08T04:00:00Z');
+    await page.clock.install({ time: installedAt });
+    await page.clock.pauseAt(new Date(installedAt.getTime() + 3_600_000));
+    t.after(() => page.clock.resume()); // 暂停配恢复：不恢复会让共享页后续用例的时间全部停住
+  }
   await page.goto(`${f_ORIGIN}/?project=${encodeURIComponent(options.projectRoot)}`);
+  if (options.pageClock) {
+    // 轮询已改原生 setInterval（REQ-20261208-006）：预装的暂停时钟管住它，首屏轮询要推进一个
+    // 轮询周期才触发——统一入口在这里代推一次，保证「看板就绪含首轮轮询」的既有语义不变。
+    await page.clock.runFor(2000);
+  }
   await page.locator('#reqView').waitFor({ timeout: 10_000 });
   // 引导完成信号：首轮轮询落定——pollState 标题离开初始「连接中…」（成功/失败都算：故障注入
   // 用例的 off 瞬态必须留在放行点之后可观察；等 chips 会把放行推迟到故障恢复之后）。轮询走通
@@ -266,19 +280,6 @@ export async function i_openBoard(t, provided = {}) {
   if (options.uninitializedBoard) {
     await page.locator('#initCard').waitFor({ timeout: 10_000 }); // 未初始化：等初始化卡（看板隐藏）
   }
-  // 周期 gate 是页面级单例状态：卸载随例登记（REQ-20261208-005 装配↔清理配对），不留到文件级
-  // 收尾——未装配时 t_unmock 是页面端静默 no-op，登记无害；装配则在本例内开关成对出现。
-  // 页面端门面模块实例随页面导航销毁（lite-browser 契约）：本例把共享页导航离看板壳
-  //（about:blank、/api/health 等没有 import map 的文档）时页面里已无该实例可卸载，
-  // 驱动只会因「解析不到模块」报错——此时按已清理处理；页面仍在看板壳则照常驱动卸载。
-  t.after(async () => {
-    const page = f_liteBrowser.t_page();
-    if (page.isClosed()) return;
-    const onMappedPage = await page.evaluate(() => Boolean(document.querySelector('script[type="importmap"]'))).catch(() => false);
-    if (!onMappedPage) return;
-    await f_liteBrowser.i_resetTimerMock();
-  });
-  if (options.timerMock) await f_liteBrowser.i_setTimerMock(options.timerMock);
   liteServer.t_resetRequests(); // 用例观测从页面就绪后起算
   const fixture = {
     page,
@@ -290,10 +291,6 @@ export async function i_openBoard(t, provided = {}) {
         get requests() { return liteServer.t_requests(); }, // 快照 getter（旧 environment.http.requests 契约：访问即重取——poll 轮询与活账本等价）
       },
       git: f_envGit(options.projectRoot),
-      timers: {
-        i_setTimerMock: f_liteBrowser.i_setTimerMock,
-        i_tickIntervals: f_liteBrowser.i_tickIntervals,
-      },
     },
     // 观测账目：target 缺省匹配全部（REQ-20261203-004 用例按方法全量清点写请求）；
     // 条目补 url = path + query（lite-server 账本只有 path/query，用例按 url 过滤 answers-file 通道）。
@@ -311,6 +308,33 @@ export async function i_openBoard(t, provided = {}) {
 export function i_itemDirectory(it, projectRoot = i_PROJECT_ROOT) {
   const folder = it.type === 'bug' ? 'bugs' : 'requirements';
   return `${projectRoot}/agent-team-board/data/${folder}/${it.id}`;
+}
+
+// ---------- 轮询推进统一口径（REQ-20261208-006：lite-browser-timer 门面退役） ----------
+// 旧门面 i_tickIntervals 的契约是「推进一轮周期并等待回调中的异步刷新完成」；页面时钟接管后
+// runFor 只拨时刻、不等异步回调——请求落账与回包渲染需要真实毫秒级窗口。下面两个入口复刻
+// 「推进 + 等刷新完成」的可观察口径：落账以 lite-server 请求账本为准（响应记录在回包送达后）。
+
+// 内部：推进一个轮询周期并等待本轮轮询链落定。落定口径：链尾请求 /api/dispatch/pending
+// （每轮轮询在 fetchBoard 之后无条件发出，链路离线中断时它不出现——那类场景用 i_waitPollSettled）
+// 出现新回包。读值即时、无重试，迁移用例的断言顺序与旧门面口径一致。落定后再小幅推进一次，
+// 冲刷轮询重渲染挂起的 0 毫秒兜底定时器（i18n 观察器重翻译走 setTimeout(0)，暂停时钟下不
+// 自动到期——REQ-20261208-006 陷阱 2；旧门面口径里它在真实时间内先于断言完成）。
+export async function i_runPollCycle(f) {
+  const chainTailSettled = () => liteServer.t_requests()
+    .filter((r) => r.method === 'GET' && r.path === '/api/dispatch/pending' && (r.response !== undefined || r.finished || r.aborted)).length;
+  const before = chainTailSettled();
+  await f.page.clock.runFor(2_000);
+  await expect.poll(chainTailSettled, { timeout: 10_000, message: '推进后轮询链应落定（/api/dispatch/pending 出现新回包）' }).toBeGreaterThan(before);
+  await f.page.clock.runFor(50);
+}
+
+// 内部：等待当前在途请求全部落定（账本里不再有未完成的请求）——闸门放行后观察被扣住的
+// 轮询链收尾，或离线故障下替代 i_runPollCycle 的落定观察。账本记录的 settled 形态：
+// 有响应回包（response）、响应已写完（finished）或客户端弃连（aborted）。
+export async function i_waitPollSettled(f) {
+  await expect.poll(() => liteServer.t_requests()
+    .every((r) => r.response !== undefined || r.finished || r.aborted), { timeout: 10_000, message: '在途请求应全部落定' }).toBe(true);
 }
 
 // 剪贴板读取（原 utils.clipboard 契约）：REQ-20261208-005 起读写统一经 lite-browser 剪贴板门面——

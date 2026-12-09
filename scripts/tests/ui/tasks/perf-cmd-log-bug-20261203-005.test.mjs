@@ -87,39 +87,42 @@ test('testRequestLoggedWithMethodPathStatusAndRequestIdAtZeroThreshold', async f
 });
 
 /**
- * 场景：详情接口回包投递被闸门延迟约 500 毫秒后打开条目，浏览器保留两段耗时记录，
+ * 场景：详情接口回包被闸门扣住期间推进页面时钟 500 毫秒再放行，浏览器保留两段耗时记录，
  * 并与阈值 0 下的服务端请求记录经请求 ID 关联。
- * 输入：【服务端】/api/item/<id> 的回包经闸门延迟约 500 毫秒（投递阶段，服务端 handler 口径不含它）；
- *       【页面】点击列表条目打开详情。
- * 预期：window.boardPerf 出现本次记录（requestId、requestMs、renderMs），requestMs 不低于投递延迟，
- *       且 requestId 能在 perf.log（阈值 0）的 kind=request 记录中查到。
- * 单号：BUG-20261203-005（EXPECT-04，关联断言对应 EXPECT-01）。
+ * 输入：【服务端】/api/item/<id> 的回包经闸门扣住（投递阶段，服务端 handler 口径不含它）；
+ *       【页面/时钟】pageClock 统一入口预装并暂停页面时钟（REQ-20261208-006），点击列表条目
+ *       打开详情，扣住期间 clock.runFor(500) 推进页面时间再放行。
+ * 预期：window.boardPerf 出现本次记录（requestId、requestMs、renderMs），requestMs 精确等于 500
+ *       （页面计时是 performance.now() 调用期读取，页面时钟安装后即受控），且 requestId 能在
+ *       perf.log（阈值 0）的 kind=request 记录中查到。
+ * 单号：BUG-20261203-005（EXPECT-04，关联断言对应 EXPECT-01）；REQ-20261208-006 改写为
+ *       页面时钟口径——旧写法用真实定时器闸门 500 毫秒（断言 >=450 容忍点击开销），
+ *       由 SPEC-06 规则拦下，改后同一用例连跑多次结果稳定。
  */
 test('testBrowserDetailTimingRecordCorrelatesWithServerLogByRequestId', async function testBrowserDetailTimingRecordCorrelatesWithServerLogByRequestId(t) {
-  // 输入：一条已提交条目；先把详情接口回包延迟约 500 毫秒
+  // 输入：一条已提交条目；pageClock 统一入口预装并暂停页面时钟（时间读数受控），闸门扣住详情回包
   const item = i_item(1, { status: 'submitted' });
-  const f = await i_openReqBoard(t, i_boardData({ items: [item] }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [item], pageClock: true }));
   await i_lane(f, 'submitted');
   const detailPath = `/api/item/${item.id}`;
   const gate = Promise.withResolvers();
-  const timer = setTimeout(() => gate.resolve(), 500);
-  t.after(() => clearTimeout(timer));
   const remove = f.environment.http.injectFault({ method: 'GET', path: detailPath, phase: 'response', wait: gate.promise });
   t.after(remove);
-  // 输入：点击列表条目（详情先显示「加载中…」，闸门放行后渲染完成）
+  // 输入：点击列表条目（详情先显示「加载中…」），扣住回包期间推进页面时钟 500 毫秒再放行
   await i_row(f, item.id).click();
   await expect.poll(() => f.requests('GET', detailPath).length, { timeout: 10_000, message: '打开条目应发起详情请求' }).toBeGreaterThan(0);
+  await f.page.clock.runFor(500);
+  gate.resolve();
   await expect(f.page.locator(i_SEL.drawerTitle), '放行后详情应渲染完成').toBeVisible();
   // 预期 1（EXPECT-04）：浏览器诊断入口保留本次记录，字段齐备
   await f_pollAssert(async () => await f.page.evaluate(() => (window.boardPerf || []).length) > 0,
     'window.boardPerf 应保留本次详情加载记录');
   const record = await f.page.evaluate(() => (window.boardPerf || []).at(-1));
   assert.ok(typeof record.requestId === 'string' && record.requestId.length > 0, '浏览器记录应携带请求 ID');
-  // 口径说明：闸门 500 毫秒计时在测试进程 setTimeout 创建，早于页面真正发起 fetch 约 15~25 毫秒
-  // （Playwright 点击可操作性检查 + 事件派发），浏览器口径从 fetch 发起起算；故断言阈值取
-  // 500 - 50（留出派发开销裕量）= 450，仍明显高于无延迟基线（正常详情请求 <100 毫秒），
-  // 能稳定区分「投递延迟已计入浏览器口径」。
-  assert.ok(record.requestMs >= 450, `请求耗时（发起到响应体读完，含投递延迟）应接近闸门延迟（预期 >=450，实际 ${record.requestMs}）`);
+  // 口径说明：页面计时是 performance.now() 的调用期全局读取（scripts/web/actions/http.mjs），
+  // 页面时钟安装后即受控——闸门扣住回包期间推进 500 毫秒，requestMs 即精确等于 500
+  //（不再用下限断言容忍点击开销；推进调用间隔为毫秒级真实时间，不计入页面时间）。
+  assert.equal(record.requestMs, 500, `请求耗时（发起到响应体读完，含投递延迟）应精确等于推进的 500 毫秒（实际 ${record.requestMs}）`);
   assert.ok(typeof record.renderMs === 'number' && record.renderMs >= 0, `渲染耗时（数据就绪到详情可见）应为非负数字（实际 ${record.renderMs}）`);
   // 预期 2（EXPECT-01 关联）：同一请求 ID 能在服务端请求记录（阈值 0）中查到
   await f_pollAssert(async () => (f_readPerfRecords(f) || []).some((r) => r.kind === 'request' && r.requestId === record.requestId),

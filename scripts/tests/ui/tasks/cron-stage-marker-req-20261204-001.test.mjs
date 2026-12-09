@@ -1,8 +1,8 @@
 // REQ-20261204-001 定时测试运行进度（全量测试阶段的起点判定）：浏览器黑盒用例（lite 链：真实页面
 // + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身以闸门挂起并分段交付输出（命令边界，
 // 不替换调度、执行、落账逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs
-// 注入 lite-timer 遮蔽绑定（与 cron-run-trigger 同型装配）。页面周期定时挂起，经 i_tickIntervals
-// 手动推进轮询。
+// 注入 lite-timer 遮蔽绑定（与 cron-run-trigger 同型装配）。页面周期定时由预装暂停的页面时钟
+// 驱动（REQ-20261208-006），经 i_runPollCycle 推进并等刷新落定。
 // 覆盖面：npm 不打印脚本标题行时以 TAP 起始行判定全量测试开始（SPEC-10）、输出里没有任何起点
 // 标志时耗时记为未记录（SPEC-10）。
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
-import { i_BOARD_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
 
 // 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
 const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
@@ -86,7 +86,7 @@ function f_seedTask(fs) {
 }
 
 // 推进一轮页面轮询并等刷新结束（页签数据随轮询更新）
-const f_refresh = (f) => f.environment.timers.i_tickIntervals();
+const f_refresh = (f) => i_runPollCycle(f); // REQ-20261208-006：推进一个页面时钟轮询周期并等刷新落定
 
 // 任务模块 →「定时任务」页签：页签数据只随主轮询拉取，挂起页面定时后须手动推进一轮，
 // 再等任务行（既有元素）出现
@@ -125,7 +125,7 @@ test('SC-08 npm静默时以TAP起始行判定全量测试开始', async function
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_REST); });
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
   // 基线：无运行记录
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   // 输入：任务行点「立即运行」，推进 12 秒
@@ -167,7 +167,7 @@ test('SC-08 npm静默时以TAP起始行判定全量测试开始', async function
 test('SC-09 输出无阶段标志时耗时记为未记录', async function testUnrecognizedBoundaryRecordsUnknownDuration(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, stdout: f_PLAIN_OK }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, stdout: f_PLAIN_OK }); } });
   // 基线：无运行记录
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   // 输入：任务行点「立即运行」

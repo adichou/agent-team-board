@@ -10,6 +10,7 @@ import { expect } from '@playwright/test';
 
 import { i_openBuild, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
 import { i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_pausePageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-006：页面时钟统一入口
 
 /** 场景：创建面板只列未占用已完成条目，支持全选全不选；勾选不创建版本；候选行原生 tips
  * 只显示标题；无候选空态口径只出现一次；「＋ 新建版本」在页签工具行可用。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#candidateEligibilityAndAllSelection）。 单号 BUG-20260914-004（来源 bug-build-candidate-occupied-20260914-004.test.mjs）。 单号 BUG-20260913-001（来源 bug-build-candidates-done-only-20260913-001.test.mjs）。 单号 BUG-20260914-002（来源 bug-build-pick-all-render-20260914-002.test.mjs）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 单号 BUG-20260913-002（来源 bug-build-candidate-tips-title-20260913-002.test.mjs）。 单号 BUG-20260914-008（来源 bug-build-scope-dup-empty-20260914-008.test.mjs）。 单号 REQ-20260915-003（来源 build-release-card-items-search-20260915-003.test.mjs）。 */
@@ -302,28 +303,35 @@ test('SC-BUILD-FLOW-12 构建页签快照恢复', async function testBuildTabSna
  * 单号 REQ-20261031-004（来源 build-lifecycle-completion.mjs#repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll 可观察段）。
  */
 test('SC-BUILD-FLOW-13 轮询随进出收敛', async function test_SC_BUILD_FLOW_13_轮询随进出收敛(t) {
-  const f = await i_openBuild(t);
+  // REQ-20261208-006（SPEC-05）：预装暂停页面时钟驱动轮询——推进触发轮询后断言，不再真实等待 2 秒以上
+  const f = await i_openBuild(t, { pageClock: true });
   const reads = () => f.requests('GET', '/api/build/state').length;
-  // 输入：整页刷新重进一次（重复进入）
+  // 输入：整页刷新重进一次（重复进入；暂停时钟随 reload 延续，轮询由推进触发）
   await f.page.reload();
   await expect(f.page.locator('#buildView'), "SC-BUILD-FLOW-13 轮询随进出收敛：f.page.locator('#buildView')").toBeVisible();
   const base = reads();
-  // 预期 1：空闲停留不产生叠加轮询——以全局 /api/board 两个轮询周期为可观察时钟，build/state 增量仍 ≤ 3
+  // 预期 1：空闲停留不产生叠加轮询——推进两个轮询周期为可观察时钟（逐轮推进并在轮间等刷新落账，
+  // 在途保护会合并同拍触发），build/state 增量仍 ≤ 3
   const boardPolls = () => f.requests('GET', '/api/board').length;
   const basePolls = boardPolls();
+  await f.page.clock.runFor(2_000);
+  await expect.poll(boardPolls, { timeout: 15_000 , message: "空闲停留不产生叠加轮询——以全局 /api/board 两个轮询周期为可观察时钟，build/state 增量仍 ≤ 3：boardPolls"}).toBeGreaterThanOrEqual(basePolls + 1);
+  await f.page.clock.runFor(2_000);
   await expect.poll(boardPolls, { timeout: 15_000 , message: "空闲停留不产生叠加轮询——以全局 /api/board 两个轮询周期为可观察时钟，build/state 增量仍 ≤ 3：boardPolls"}).toBeGreaterThanOrEqual(basePolls + 2);
   assert.ok(reads() - base <= 3, `空闲停留不得叠加轮询读取，实得 +${reads() - base}`);
   // 输入：再重进一次（每次进入恰一次进入读取，不重复叠加）
   await f.page.reload();
   await expect(f.page.locator('#buildView'), "空闲停留不产生叠加轮询——以全局 /api/board 两个轮询周期为可观察时钟，build/state 增量仍 ≤ 3：f.page.locator('#buildView')").toBeVisible();
   await expect.poll(() => reads(), { message: "空闲停留不产生叠加轮询——以全局 /api/board 两个轮询周期为可观察时钟，build/state 增量仍 ≤ 3：() => reads()" }).toBeGreaterThan(base);
-  // 输入：切回需求页（离开构建模块）
+  // 输入：切回需求页（离开构建模块；全局轮询照常，逐轮推进观察）
   await f.page.locator('[data-view="status"]').first().click();
   // 预期 2：离开后读取停增——以全局 /api/board 轮询推进为可观察时钟
   const boardPollsAfterLeave = () => f.requests('GET', '/api/board').length;
+  await f.page.clock.runFor(2_000);
   await expect.poll(boardPollsAfterLeave, { timeout: 10_000 , message: "离开后读取停增——以全局 /api/board 轮询推进为可观察时钟：boardPollsAfterLeave"}).toBeGreaterThan(basePolls);
   const pollsMid = boardPollsAfterLeave();
   const afterLeave = reads();
+  await f.page.clock.runFor(2_000);
   await expect.poll(boardPollsAfterLeave, { timeout: 10_000 , message: "离开后读取停增——以全局 /api/board 轮询推进为可观察时钟：boardPollsAfterLeave"}).toBeGreaterThan(pollsMid);
   assert.equal(reads(), afterLeave, '离开构建页后不得继续读取构建状态');
 });
@@ -363,8 +371,7 @@ test('SC-BUILD-FLOW-15 步骤在途单读与离开停止同步', async function 
   // 输入：【文件】已合并版本；【界面】冻结浏览器时钟，挂起真实publish-plan与发布state响应，重复进入相同步骤并放行。
   const f = await i_openBuild(t, { versions: [{ ...i_VERSION, status: 'merged' }] });
   const plan = Promise.withResolvers(), release = Promise.withResolvers();
-  await f.page.clock.install({ time: new Date('2026-11-02T08:00:00Z') });
-  await f.page.clock.pauseAt(new Date('2026-11-02T08:00:01Z'));
+  await i_pausePageClock(t, f); // REQ-20261208-006：时钟经统一入口安装并暂停，随例恢复
   await f.environment.http.injectFault({ method: 'GET', path: '/api/build/publish-plan', phase: 'response', wait: plan.promise, once: true });
   try {
     await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();

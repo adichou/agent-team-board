@@ -2,14 +2,14 @@
 // （SPEC-09、SPEC-10）。看板服务经 i_openBoard 启动真实 atb serve 并导航首页；认领、批量回执经模拟
 // Agent 走真实 CLI，页面只读不造状态；工作区路径取自 atb show --json（或 loop next 的返回）。
 // 页面定位沿用 README「界面设计」末尾列出的 data-* 标记。需要观察自动刷新的用例挂起页面周期定时，
-// 用 i_tickIntervals() 手动推进，避免真实轮询抢先改变现场。
+// 用 i_runPollCycle() 手动推进（页面时钟驱动轮询，REQ-20261208-006），避免轮询抢先改变现场。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { i_clipboard, i_openReqBoard, i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_clipboard, i_openReqBoard, i_boardData, i_item, i_PROJECT_ROOT, i_runPollCycle } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_SEL, i_lane, i_openItem, i_drawerTab } from '../../lib/req-selectors.mjs';
 
@@ -43,9 +43,9 @@ async function f_reloadAtLane(f, lane) {
   await i_lane(f, lane);
 }
 
-// 私有：推进一次轮询，再切到「开发中」档打开条目详情（挂起了周期定时的用例须手动刷新看板数据）。
+// 私有：推进一次轮询，再切到「开发中」档打开条目详情（页面时钟驱动轮询的用例须手动推进刷新看板数据）。
 async function f_openDeveloping(f, id) {
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await i_lane(f, 'developing');
   await i_openItem(f, id);
 }
@@ -145,7 +145,7 @@ test('SC-31 运行数据和操作按钮不随切换变化', async function testR
 test('SC-32 自动刷新保持所选数据源，换条目后默认显示看板目录', async function testAutoRefreshKeepsSourceNewItemDefaultsBoard(t) {
   const a = i_item(1, { status: 'planned' });
   const b = i_item(2, { status: 'planned' });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a, b], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [a, b], pageClock: true }));
   const worktreeText = '工作区里的描述内容：尚未合回的版本。';
   // 输入：认领甲并在工作区里换掉说明
   const worktree = await f_claimWorktree(a.id);
@@ -156,12 +156,12 @@ test('SC-32 自动刷新保持所选数据源，换条目后默认显示看板�
   await f.page.locator(i_drawerTab('README.md')).click();
   await expect(f_notice(f, 'active'), '切到工作区后应出现常驻提示').toBeVisible();
   // 输入：触发一次自动刷新
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期 1：自动刷新后甲仍显示工作区的内容，提示条还在
   await expect(f_docView(f), '自动刷新后仍应显示工作区里的说明').toContainText(worktreeText);
   await expect(f_notice(f, 'active'), '自动刷新后常驻提示应还在').toBeVisible();
   await f_switchButton(f).click();
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await expect(f_docView(f), '手动切回看板后，刷新应保留手动选择').toContainText('需求 1 的原始描述。');
   // 输入：打开没有工作区的乙
   await f.page.locator(i_SEL.drawerCloseButton).click();
@@ -263,7 +263,7 @@ test('SC-39 英文界面显示对应的英文文案', async function testEnglish
  */
 test('SC-33 查看期间工作区被合回删除，自动切回并提示', async function testWorktreeMergedWhileViewingSwitchesBack(t) {
   const a = i_item(1, { status: 'planned' });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], pageClock: true }));
   const worktreeText = '工作区里的描述内容：尚未合回的版本。';
   // 输入：认领甲并在工作区里换掉说明
   const worktree = await f_claimWorktree(a.id);
@@ -277,7 +277,7 @@ test('SC-33 查看期间工作区被合回删除，自动切回并提示', async
   const undo = mgr.command('git').t_inject({ subcommand: 'update-ref', exit: 1, stderr: '分支引用暂时无法删除', once: true });
   t.after(undo);
   await f_mockAgent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER]);
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期：自动切回看板目录的数据并提示，按钮消失
   await expect(f.page.getByText('已合回，清理待处理', { exact: true }).last(), '目录已删除但分支引用清理失败时须明确提示').toBeVisible();
   await expect(f.page.getByRole('button', { name: '重试清理' }), '已合回的条目应提供单独重试入口').toBeVisible();
@@ -302,7 +302,7 @@ test('SC-33 查看期间工作区被合回删除，自动切回并提示', async
  */
 test('SC-34 工作区里缺少文档时如实提示，重试后恢复', async function testMissingWorktreeDocShowsNotFound(t) {
   const a = i_item(1, { status: 'planned', docs: { 'design.md': '# 设计\n\n看板目录里的设计内容：基线版本。\n' } });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], pageClock: true }));
   // 输入：认领后删掉工作区条目目录里的 design.md
   const worktree = await f_claimWorktree(a.id);
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
@@ -333,7 +333,7 @@ test('SC-34 工作区里缺少文档时如实提示，重试后恢复', async fu
  */
 test('SC-35 工作区目录无效时提示并显示路径，仍可切回', async function testInvalidWorktreeDirNoticed(t) {
   const a = i_item(1, { status: 'planned' });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], pageClock: true }));
   // 输入：认领后把工作区目录弄得不再是有效的工作区
   const worktree = await f_claimWorktree(a.id);
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
@@ -369,7 +369,7 @@ test('SC-35 工作区目录无效时提示并显示路径，仍可切回', async
  */
 test('SC-36 工作区文档读取失败时提示，重试后恢复', async function testWorktreeDocReadFailureShowsRetry(t) {
   const a = i_item(1, { status: 'planned', docs: { 'design.md': '# 设计\n\n看板目录里的设计内容：基线版本。\n' } });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], pageClock: true }));
   const worktreeDesign = '工作区里的设计内容：尚未合回的版本。';
   // 输入：认领后在工作区的条目目录里换一份 design.md
   const worktree = await f_claimWorktree(a.id);
@@ -459,7 +459,7 @@ test('SC-43 工作区视图的测试运行使用所选目录', async function te
   const rel = 'scripts/tests/workspace-source.test.mjs';
   const doc = ['# 测试用例', '', '```code-ref-js', JSON.stringify({ path: rel, method: 'testSource' }), '```', ''].join('\n');
   const a = i_item(1, { status: 'planned', docs: { 'test-cases.md': doc } });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], pageClock: true }));
   const worktree = await f_claimWorktree(a.id);
   assert.ok(worktree?.path, f_WORKTREE_HINT);
   const boardFile = path.join(i_PROJECT_ROOT, rel);
@@ -498,7 +498,7 @@ test('SC-43 工作区视图的测试运行使用所选目录', async function te
  */
 test('SC-44 同步 dev 内容冲突可复制给 Agent', async function testCopyWorktreeMergeConflict(t) {
   const a = i_item(1, { status: 'planned' });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], pageClock: true }));
   const worktree = await f_claimWorktree(a.id);
   assert.ok(worktree?.path, f_WORKTREE_HINT);
   await f_openDeveloping(f, a.id);
@@ -511,7 +511,7 @@ test('SC-44 同步 dev 内容冲突可复制给 Agent', async function testCopyW
     const result = await f_mockAgent.run(['report', a.id, '--summary', '完成', '--by', f_OWNER]);
     assert.notEqual(result.code, 0, '内容冲突应中止本轮上报');
   } finally { undo(); }
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await expect(copy, '冲突后应显示复制入口').toBeVisible();
   await copy.click();
   await expect.poll(async () => {

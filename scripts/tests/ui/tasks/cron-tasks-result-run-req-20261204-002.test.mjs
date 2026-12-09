@@ -1,7 +1,7 @@
 // REQ-20261204-002 定时测试运行结果在任务模块页面展示（运行态与明细读取）：浏览器黑盒用例（lite 链：真实页面 +
 // 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身以闸门挂起或立即返回受控 TAP（命令边界，不替换调度、
 // 执行、落账逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定
-//（与 cron-run-trigger 同型装配）；页面周期定时一律挂起，经 i_tickIntervals 手动推进轮询；读取明细的请求失败或
+//（与 cron-run-trigger 同型装配）；页面周期定时由预装暂停的页面时钟驱动（REQ-20261208-006），经 i_runPollCycle 推进并等刷新落定；读取明细的请求失败或
 // 迟到经 HTTP 门面故障注入控制。覆盖面：运行中与运行结束（SPEC-09）、明细读取失败与重试（SPEC-10）、读取中的
 // 收起 / 迟到响应 / 不重复读取（SPEC-11）、轮询重绘保持展开且查看不产生写请求（SPEC-12）。
 // 展示面见 cron-tasks-result；Bug 直达与英文见 cron-tasks-result-link-i18n。不 Mock 任何自研业务函数。
@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { i_BOARD_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
 
 // 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-run-trigger 同型装配）
 const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
@@ -108,18 +108,19 @@ async function f_mockClock(t) {
   t.after(() => { liteTimer.t_unmock(); });
 }
 
-// 私有：等两帧渲染落定（只等待，不判定；加载是否完成由调用方的 waitFor 给出信号）
+// 私有：等两帧渲染落定（只等待，不判定；加载是否完成由调用方的 waitFor 给出信号）。
+// REQ-20261208-006 陷阱 2：page.clock 暂停后接管主世界 rAF，帧观察改由时钟推进驱动（两个帧窗口）。
 async function f_settle(f) {
-  await f.page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await f.page.clock.runFor(32);
 }
 
-// 私有：顶栏「任务」→「定时任务」页签。页面周期定时已挂起（timerMock），定时任务列表随主轮询加载，
+// 私有：顶栏「任务」→「定时任务」页签。页面周期定时由预装暂停的页面时钟驱动（REQ-20261208-006），定时任务列表随主轮询加载，
 // 所以进入页签后手动推进一轮轮询，再等种子任务行出现（列表加载完成）
 async function f_openCronTab(f) {
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
   await f.page.locator('#runsView').waitFor({ state: 'visible' });
   await f.page.locator('#runsView [data-bmode="cron"]').click();
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await f_row(f).waitFor({ state: 'visible' });
   await f_settle(f);
 }
@@ -167,7 +168,7 @@ test('SC-07 运行中显示运行状态结束后同一位置显示结果', async
   const calls = [];
   const gate = [];
   t.after(() => f_release(gate));
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedOldRun, setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedOldRun, setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
   await f_openCronTab(f);
   const region = f_region(f);
   assert.equal(await region.count(), 1, '任务卡片应有运行结果区（当前未实现）');
@@ -191,7 +192,7 @@ test('SC-07 运行中显示运行状态结束后同一位置显示结果', async
   // 输入：释放闸门，npm 以通过的 TAP 结束；推进一轮轮询
   f_release(gate);
   await f_waitFreshRunFinished(f);
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期 3：同一位置显示这一轮结果，并恢复「查看输出」（最近一次与历史行各一个）
   const doneText = await f_text(region);
   assert.equal(doneText.includes('3 通过 / 0 失败'), true, `运行结束后应显示这一轮的用例计数：${doneText}`);
@@ -211,7 +212,7 @@ test('SC-08 运行被人工终止后结果区显示已人工终止', async funct
   const calls = [];
   const gate = [];
   t.after(() => f_release(gate));
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedOldRun, setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedOldRun, setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
   await f_openCronTab(f);
   const region = f_region(f);
   assert.equal(await region.count(), 1, '任务卡片应有运行结果区（当前未实现）');
@@ -224,7 +225,7 @@ test('SC-08 运行被人工终止后结果区显示已人工终止', async funct
   await f.page.getByRole('dialog').getByRole('button', { name: '终止', exact: true }).click();
   await expect.poll(() => f_freshRun(f)?.status, { message: '等待终止落账（装配等待）' }).toBe('aborted');
   f_release(gate);
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期：最近一次位置显示已人工终止，不再显示运行中
   const abortedText = await f_text(region);
   assert.equal(abortedText.includes('已人工终止'), true, `人工终止后结果区应显示「已人工终止」：${abortedText}`);
@@ -241,7 +242,7 @@ test('SC-08 运行被人工终止后结果区显示已人工终止', async funct
  * 单号：REQ-20261204-002（SPEC-10）。
  * 结果：实现前红灯（登记时已实测）；实现后跑绿（2026-12-05 实测）。 */
 test('SC-09 明细读取失败时留在原行并可重试', async function testDetailLoadFailureOffersRetry(t) {
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedThreeRuns });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedThreeRuns });
   await f_openCronTab(f);
   const region = f_region(f);
   assert.equal(await region.count(), 1, '任务卡片应有运行结果区（当前未实现）');
@@ -286,7 +287,7 @@ test('SC-09 明细读取失败时留在原行并可重试', async function testD
  * 单号：REQ-20261204-002（SPEC-11）。
  * 结果：实现前红灯（登记时已实测）；实现后跑绿（2026-12-05 实测）。 */
 test('SC-10 读取中收起后迟到响应不重开且不重复读取', async function testLateDetailResponseDoesNotReopenCollapsedRow(t) {
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTwoRuns });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTwoRuns });
   await f_openCronTab(f);
   const region = f_region(f);
   assert.equal(await region.count(), 1, '任务卡片应有运行结果区（当前未实现）');
@@ -339,7 +340,7 @@ test('SC-10 读取中收起后迟到响应不重开且不重复读取', async fu
 test('SC-11 轮询重绘保持展开状态且查看不产生写请求', async function testPollingKeepsExpandedStateWithoutWrites(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTwoRuns, setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTwoRuns, setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } });
   await f_openCronTab(f);
   const region = f_region(f);
   assert.equal(await region.count(), 1, '任务卡片应有运行结果区（当前未实现）');
@@ -357,7 +358,7 @@ test('SC-11 轮询重绘保持展开状态且查看不产生写请求', async fu
   await f.page.locator('#runsView [data-cron-form]').waitFor({ state: 'visible' });
   await f.page.locator('#runsView #cronFormCancel').click();
   await f.page.locator('#runsView [data-cron-form]').waitFor({ state: 'detached' });
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期 1：重绘后展开状态与已读到的明细保持，不重新读取
   assert.deepEqual(await f_runIds(region), ['cr-old'], '面板重绘后历史运行应保持展开');
   assert.equal((await f_text(row.locator('.cron-run-detail')) ?? '').includes('OUTPUT_OLD_MARKER'), true, '面板重绘后 cr-old 已读到的明细应保持显示');
@@ -366,7 +367,7 @@ test('SC-11 轮询重绘保持展开状态且查看不产生写请求', async fu
   // 输入：任务行「立即运行」（新一轮立即通过），推进一轮轮询
   await f_row(f).getByRole('button', { name: `立即运行：${f_TASK_NAME}`, exact: true }).click();
   await f_waitFreshRunFinished(f);
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期 2：新一轮成为最近一次且默认收起；原来展开的 cr-new 带着明细进入历史，cr-old 的明细保持且不重复读取
   const afterText = await f_text(region);
   assert.equal(afterText.includes('3 通过 / 0 失败'), true, `新一轮结束后应成为最近一次：${afterText}`);

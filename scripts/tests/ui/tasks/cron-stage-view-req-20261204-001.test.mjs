@@ -1,7 +1,7 @@
 // REQ-20261204-001 定时测试运行进度（展示口径）：浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。
 // 环境边界经 litenvi-node：npm 用户命令替身以闸门挂起（命令边界，不替换调度、执行、落账逻辑）；
 // 时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定
-//（与 cron-run-trigger 同型装配）。页面周期定时挂起，经 i_tickIntervals 手动推进轮询。
+//（与 cron-run-trigger 同型装配）。页面周期定时挂起，经 i_runPollCycle 推进并等刷新落定（REQ-20261208-006）。
 // 覆盖面：上线前的历史运行不显示阶段且不报错（SPEC-08）、切换英文后阶段进度完整显示英文（SPEC-09）、
 // 已用时间随刷新递增且不重建结果区（SPEC-02）、已结束运行在历史展开里可回看阶段耗时（SPEC-02）。
 // 运行链路与阶段起点判定见 cron-stage-run / cron-stage-marker 文件。
@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
-import { i_BOARD_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
 
 // 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
 const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
@@ -109,7 +109,7 @@ function f_seedHistory(fs) {
 }
 
 // 推进一轮页面轮询并等刷新结束（页签数据与已用时间都随轮询更新）
-const f_refresh = (f) => f.environment.timers.i_tickIntervals();
+const f_refresh = (f) => i_runPollCycle(f); // REQ-20261208-006：推进一个页面时钟轮询周期并等刷新落定
 
 // 任务模块 →「定时任务」页签：页签数据只随主轮询拉取，挂起页面定时后须手动推进一轮，
 // 再等任务行（既有元素）出现
@@ -132,6 +132,7 @@ async function f_startRun(f) {
 async function f_openGlobal(f) {
   await f.page.locator('#btnGlobal').click();
   await f.page.locator('#cronResultsRegion .cron-summary-card').first().waitFor({ state: 'visible', timeout: 10_000 });
+  await f.page.clock.runFor(50); // REQ-20261208-006 陷阱 2：弹窗渲染挂起的 i18n 重翻译（setTimeout(0)）在暂停时钟下需推进冲刷
 }
 // 关闭全局面板（面板会遮挡顶栏按钮，切换语言等顶栏操作须先关闭）
 async function f_closeGlobal(f) {
@@ -155,7 +156,7 @@ test('SC-05 上线前的历史运行不显示阶段且不报错', async function
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedHistory, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedHistory, setup() { f_setupNpm({ calls, gate }); } });
   // 基线：账本里只有两条上线前的运行记录，都没有 stages 字段
   const oldRunsBefore = f_runs(f).map((run) => JSON.stringify(run));
   assert.equal(oldRunsBefore.length, 2, '操作前账本应只有两条上线前的运行记录');
@@ -205,7 +206,7 @@ test('SC-06 切换英文后阶段进度完整显示英文', async function testS
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
   await f_openCronTab(f);
   await f_startRun(f);
   await liteTimer.t_advanceMs(2_592_000);
@@ -251,7 +252,7 @@ test('SC-07 已用时间刷新不重建结果区', async function testElapsedRef
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedHistory, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedHistory, setup() { f_setupNpm({ calls, gate }); } });
   await f_openCronTab(f);
   await f_startRun(f);
   assert.notEqual(await f_text(f_runsStages(f)), null, '运行中任务模块应显示阶段列表');
@@ -293,7 +294,7 @@ test('SC-10 结束后的运行在历史展开里可回看各阶段耗时', async
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
   let seq = 0;
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() {
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
     mgr.t_defineUserCommand('npm', {
       i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
       i_run(argv, ctx, proc) {

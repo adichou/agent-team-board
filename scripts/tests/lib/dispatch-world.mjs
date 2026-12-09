@@ -118,17 +118,18 @@ export function i_defineWorker(name, root, decide) {
       // 派发为异步微任务：i_run 执行时调度器已完成本轮 attempt 记账——轮次判据用
       // 「当前 attempt 的 kind」（new/resume），与真实 worker 的语义一致
       const act = decide(run, run ? (run.attempts?.at(-1)?.kind || 'new') : 'new') || {};
-      // 30ms 启动延迟拟真：真实子进程从拉起到产出事件/report 有异步时延——错开调度器在
-      // spawnAttempt 收尾段的同步记账（attempt 落账与 run 状态推进），避免读写交错
-      // 事件接线（不 await——虚拟进程生命周期由在途子进程事件维持，同 lite-cmd-node 的
-      // npm run 嵌套口径）：上报链走真实 CLI 入口，虚拟 node 子进程 spawn atb.mjs
+      // 延后到下一个微任务再产出事件/report：真实子进程从拉起到产出事件有异步时延——错开
+      // spawnAttempt 收尾段的同步记账（attempt 落账与 run 状态推进），避免读写交错事件接线
+      //（REQ-20261208-006：不再用真实定时器拟真延迟——queueMicrotask 同样保证在本轮同步记账
+      // 之后执行，不涉时间；不 await——虚拟进程生命周期由在途子进程事件维持，同 lite-cmd-node
+      // 的 npm run 嵌套口径）：上报链走真实 CLI 入口，虚拟 node 子进程 spawn atb.mjs
       // claim/report（cwd=root，dataDirFrom 向上解析板根），不经进程内 import 直驱生产内部接口
       const finish = () => {
         if (act.hang) { f_fHung.push(proc); return; }
         proc.emit('exit', act.code ?? 0, null);
         proc.emit('close', act.code ?? 0, null);
       };
-      setTimeout(() => {
+      queueMicrotask(() => {
         try {
           if (act.thread !== false) proc.stdout.write(`{"type":"thread.started","thread_id":"th-${run ? run.seq : 0}-${run ? run.attempts.length : 0}"}\n`);
           if (act.stderr) proc.stderr.write(String(act.stderr));

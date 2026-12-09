@@ -2,12 +2,12 @@
 // 浏览器黑盒用例（lite 链：真实页面 + 生产前后端，环境边界经 litenvi-node 门面控制）。
 // 入口：会话快照（view=runs + batchMode=codex）+ 刷新恢复——存量深链派发面板的现行真实入口
 //（REQ-20260910-001 刷新恢复机制；页签行无派发入口，面板经快照 batchMode='codex' 恢复打开）。
-// 时钟边界：页面周期定时经 litenvi-node lite-browser-timer 接管，i_tickIntervals 手动推进主轮询，
-// 不靠真实睡眠；故障边界经环境 http 门面注入，不 Mock 自研业务步骤。
+// 时钟边界：页面周期定时由预装暂停的页面时钟驱动（REQ-20261208-006），经 i_runPollCycle 推进
+// 主轮询并等落定，不靠真实睡眠；故障边界经环境 http 门面注入，不 Mock 自研业务步骤。
 // 覆盖面：README EXPECT-01——打开派发面板后的轮询（首轮、拉取失败与恢复）不清未保存草稿、不整抽屉重建。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard, i_runPollCycle, i_waitPollSettled } from '../../lib/lite-board.mjs';
 
 const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_T0 = '2026-11-20T08:00:00.000Z';
@@ -26,12 +26,11 @@ function f_seedOneTask(fs) {
 
 // 打开派发（Codex）面板：写入会话快照后刷新页面——boot 经 applyViewSnapshot 恢复 view=runs +
 // batchMode=codex，与「上次会话停在派发面板时按 Cmd+R 刷新」的真实恢复入口一致。
-// 刷新会重置页面模块态（含计时替身），落定后立即重新接管定时器：主轮询只在手动推进时发生。
+// 暂停时钟随 reload 延续（REQ-20261208-006）：主轮询只在手动推进时发生。
 // 等待 #cxTimeout 可见 = 派发状态已拉回并渲染（打开时装载，发生在用户输入之前）。
 async function f_openCodexPanel(f) {
   await f.page.evaluate((key) => sessionStorage.setItem(key, JSON.stringify({ v: 1, view: 'runs', batchMode: 'codex' })), f_SNAPSHOT_KEY);
   await f.page.reload();
-  await f.environment.timers.i_setTimerMock(true);
   const input = f.page.locator('#cxTimeout');
   await input.waitFor({ state: 'visible', timeout: 10_000 });
   return input;
@@ -44,7 +43,7 @@ async function f_typeDraft(input, value, probe) {
   await input.evaluate((el, mark) => { el.dataset.probe = mark; }, probe);
 }
 
-// 推进一拍轮询后直读输入框当前值（i_tickIntervals 已等本轮异步刷新结束，读值即时、无重试）
+// 推进一拍轮询后直读输入框当前值（i_runPollCycle 已等本轮异步刷新结束，读值即时、无重试）
 const f_valueOf = (input) => input.inputValue();
 
 /**
@@ -56,7 +55,7 @@ const f_valueOf = (input) => input.inputValue();
  * 当前红灯原因：首轮定时任务签名无基线（scripts/web/app.js cronTasksSig 初始空串），首个载荷必判
  * 「有变化」驱动 f_renderBatchDrawer 整抽屉重建，#cxTimeout 按已保存配置回填，期望 33 实际回到 60。 */
 test('SC-01 打开派发面板后首轮轮询不清未保存草稿', async function test_SC_01_first_poll_keeps_dispatch_draft(t) {
-  const f = await i_openBoard(t, { seed: f_seedOneTask });
+  const f = await i_openBoard(t, { seed: f_seedOneTask, pageClock: true });
   const input = await f_openCodexPanel(f);
   // 基线：面板按已保存配置回显（服务端默认单项时限 60，scripts/lib/dispatch-store.mjs）
   assert.equal(await f_valueOf(input), '60', '打开面板后应按已保存配置回显单项时限 60');
@@ -66,14 +65,14 @@ test('SC-01 打开派发面板后首轮轮询不清未保存草稿', async funct
   assert.equal(f.requests('GET', '/api/cron-tasks').length, 0,
     '输入时首轮定时任务轮询不应已发生（若非 0 说明环境过慢、时序前提被破坏，先排查装配再判定）');
   // 推进首轮主轮询：定时任务载荷与已呈现内容逐字一致
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期 1：草稿保留
   assert.equal(await f_valueOf(input), '33', '首轮轮询后未保存草稿应保留（当前缺陷：首轮签名无基线判变化，整抽屉重建回填已保存值 60）');
   // 预期 2：抽屉未整抽屉重建（输入节点保持原节点）
   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc1'), true,
     '首轮轮询不应整抽屉重建（#cxTimeout 应保持原输入节点）');
   // 推进第二拍（稳定态）：载荷仍未变，草稿继续保留
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f_valueOf(input), '33', '后续轮询（载荷未变）草稿应继续保留');
 });
 
@@ -86,7 +85,7 @@ test('SC-01 打开派发面板后首轮轮询不清未保存草稿', async funct
  * 当前红灯原因：失败载荷 {error:…} 的签名同样与初始空串必不等，首轮失败也判「有变化」整抽屉重建；
  * 恢复拍首次成功拉取亦复用同一首轮误判，再次重建。 */
 test('SC-02 定时任务拉取失败与恢复均不清草稿', async function test_SC_02_failed_cron_poll_keeps_draft(t) {
-  const f = await i_openBoard(t, { seed: f_seedOneTask });
+  const f = await i_openBoard(t, { seed: f_seedOneTask, pageClock: true });
   const input = await f_openCodexPanel(f);
   assert.equal(await f_valueOf(input), '60', '打开面板后应按已保存配置回显单项时限 60');
   await f_typeDraft(input, '33', 'sc2');
@@ -95,12 +94,12 @@ test('SC-02 定时任务拉取失败与恢复均不清草稿', async function te
   // 注入一次传输层失败（请求经环境门面收到 503，业务代码路径与真实 5xx 一致）
   f.environment.http.injectFault({ method: 'GET', path: '/api/cron-tasks', status: 503, body: { error: '定时任务读取失败' }, once: true });
   // 失败的一拍
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f_valueOf(input), '33', '拉取失败的一拍不清未保存草稿（当前缺陷：失败载荷签名与首轮空串必不等，整抽屉重建回填 60）');
   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc2'), true,
     '拉取失败不应整抽屉重建（#cxTimeout 应保持原输入节点）');
   // 恢复的一拍：故障已按 once 消费，本轮首次成功拉取
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f_valueOf(input), '33', '故障恢复后草稿应保留');
   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc2'), true,
     '恢复后首次成功拉取不应补一次整抽屉重建（#cxTimeout 应保持原输入节点）');
@@ -119,8 +118,7 @@ async function f_openCronPanel(f) {
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
   const cronTab = f.page.locator('#runsView [data-bmode="cron"]');
   await cronTab.waitFor({ state: 'visible', timeout: 10_000 });
-  await f.environment.timers.i_setTimerMock(true);
-  await cronTab.click();
+    await cronTab.click();
   const create = f.page.locator('#cronCreate');
   await create.waitFor({ state: 'visible', timeout: 10_000 });
   return create;
@@ -151,7 +149,7 @@ const f_cronErrorNotices = (page) => page.locator('#batchDrawer .notice.warn', {
  * 预期：输入框值 33、输入节点未被替换、焦点仍在 #cxTimeout 上（README EXPECT-01「抽屉未重建（输入焦点不丢）」）。
  * 单号 BUG-20261205-002（EXPECT-01 焦点面）。 */
 test('SC-03 首轮轮询不丢输入焦点', async function test_SC_03_first_poll_keeps_focus(t) {
-  const f = await i_openBoard(t, { seed: f_seedOneTask });
+  const f = await i_openBoard(t, { seed: f_seedOneTask, pageClock: true });
   const input = await f_openCodexPanel(f);
   await input.evaluate((el) => { el.focus(); el.select(); });
   await f.page.keyboard.type('33');
@@ -159,7 +157,7 @@ test('SC-03 首轮轮询不丢输入焦点', async function test_SC_03_first_pol
   assert.equal(await f_valueOf(input), '33', '逐键输入后输入框应显示 33');
   assert.equal(await f_focusedId(f.page), 'cxTimeout', '输入时焦点应在单项时限输入框');
   assert.equal(f.requests('GET', '/api/cron-tasks').length, 0, '输入时首轮定时任务轮询不应已发生');
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f_valueOf(input), '33', '首轮轮询后逐键输入的草稿应保留');
   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc3'), true, '首轮轮询不应整抽屉重建');
   assert.equal(await f_focusedId(f.page), 'cxTimeout', '首轮轮询后焦点应仍在单项时限输入框（不丢焦点）');
@@ -172,7 +170,7 @@ test('SC-03 首轮轮询不丢输入焦点', async function test_SC_03_first_pol
  * 预期：每个控件的草稿值与勾选状态都保留，节点未被替换（README 影响面：时限 / 路径 / 重试次数都无草稿暂存）。
  * 单号 BUG-20261205-002（EXPECT-01 多字段面）。 */
 test('SC-04 首轮轮询保留运行配置区全部未保存草稿', async function test_SC_04_first_poll_keeps_all_config_drafts(t) {
-  const f = await i_openBoard(t, { seed: f_seedOneTask });
+  const f = await i_openBoard(t, { seed: f_seedOneTask, pageClock: true });
   const timeout = await f_openCodexPanel(f);
   const cliPath = f.page.locator('#cxCliPath');
   const retries = f.page.locator('#cxRetries');
@@ -185,8 +183,8 @@ test('SC-04 首轮轮询保留运行配置区全部未保存草稿', async funct
     await locator.evaluate((el, m) => { el.dataset.probe = m; }, mark);
   }
   assert.equal(f.requests('GET', '/api/cron-tasks').length, 0, '输入时首轮定时任务轮询不应已发生');
-  await f.environment.timers.i_tickIntervals();
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
+  await i_runPollCycle(f);
   assert.equal(await f_valueOf(timeout), '33', '两拍轮询后单项时限草稿应保留');
   assert.equal(await f_valueOf(cliPath), '/mock/codex-cli', '两拍轮询后 CLI 路径草稿应保留');
   assert.equal(await f_valueOf(retries), '3', '两拍轮询后网络重试次数草稿应保留');
@@ -202,14 +200,14 @@ test('SC-04 首轮轮询保留运行配置区全部未保存草稿', async funct
  * 预期：空任务列表的首轮到达同样只算「数据到达」，不整抽屉重建，草稿保留。
  * 单号 BUG-20261205-002（EXPECT-01 空载荷边界）。 */
 test('SC-05 无定时任务时首轮轮询不清草稿', async function test_SC_05_empty_tasks_first_poll_keeps_draft(t) {
-  const f = await i_openBoard(t, { seed: f_seedNoTask });
+  const f = await i_openBoard(t, { seed: f_seedNoTask, pageClock: true });
   const input = await f_openCodexPanel(f);
   await f_typeDraft(input, '33', 'sc5');
   assert.equal(f.requests('GET', '/api/cron-tasks').length, 0, '输入时首轮定时任务轮询不应已发生');
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f_valueOf(input), '33', '空任务列表首轮到达后草稿应保留');
   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc5'), true, '空任务列表首轮到达不应整抽屉重建');
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f_valueOf(input), '33', '稳定态轮询草稿应继续保留');
 });
 
@@ -220,7 +218,7 @@ test('SC-05 无定时任务时首轮轮询不清草稿', async function test_SC_
  * 预期：两拍失败期间与恢复拍草稿都在、节点不换；派发面板内始终不出现「定时任务读取失败」提示（EXPECT-02：失败提示只在定时任务分区）。
  * 单号 BUG-20261205-002（EXPECT-02 连续失败面）。 */
 test('SC-06 定时任务连续两拍失败后恢复均不清草稿且派发面板无错误提示', async function test_SC_06_repeated_failures_keep_draft(t) {
-  const f = await i_openBoard(t, { seed: f_seedOneTask });
+  const f = await i_openBoard(t, { seed: f_seedOneTask, pageClock: true });
   const input = await f_openCodexPanel(f);
   await f_typeDraft(input, '33', 'sc6');
   assert.equal(f.requests('GET', '/api/cron-tasks').length, 0, '输入时首轮定时任务轮询不应已发生');
@@ -229,18 +227,18 @@ test('SC-06 定时任务连续两拍失败后恢复均不清草稿且派发面�
   t.after(removeFault);
   try {
     // 失败第一拍
-    await f.environment.timers.i_tickIntervals();
+    await i_runPollCycle(f);
     assert.equal(await f_valueOf(input), '33', '连续失败第一拍草稿应保留');
     assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc6'), true, '连续失败第一拍不应整抽屉重建');
     // 失败第二拍（错误签名与第一拍相同，走「签名未变」分支）
-    await f.environment.timers.i_tickIntervals();
+    await i_runPollCycle(f);
     assert.equal(await f_valueOf(input), '33', '连续失败第二拍草稿应保留');
     assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc6'), true, '连续失败第二拍不应整抽屉重建');
   } finally {
     removeFault();
   }
   // 恢复拍
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f_valueOf(input), '33', '持续故障解除后的恢复拍草稿应保留');
   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc6'), true, '恢复拍不应补一次整抽屉重建');
   assert.equal(await f_cronErrorNotices(f.page), errorsBefore, '派发面板不应出现定时任务失败提示（失败提示只归定时任务分区）');
@@ -253,7 +251,7 @@ test('SC-06 定时任务连续两拍失败后恢复均不清草稿且派发面�
  * 预期：挂起期间草稿在、节点不换、界面可继续操作；放行后首次成功到达不重建、不清草稿。
  * 单号 BUG-20261205-002（EXPECT-01 / EXPECT-02 慢响应面）。 */
 test('SC-07 首轮定时任务请求挂起时不清草稿', async function test_SC_07_hung_first_poll_keeps_draft(t) {
-  const f = await i_openBoard(t, { seed: f_seedOneTask });
+  const f = await i_openBoard(t, { seed: f_seedOneTask, pageClock: true });
   const input = await f_openCodexPanel(f);
   await f_typeDraft(input, '33', 'sc7');
   assert.equal(f.requests('GET', '/api/cron-tasks').length, 0, '输入时首轮定时任务轮询不应已发生');
@@ -261,15 +259,14 @@ test('SC-07 首轮定时任务请求挂起时不清草稿', async function test_
   const gate = new Promise((resolve) => { release = resolve; });
   const removeFault = f.environment.http.injectFault({ method: 'GET', path: '/api/cron-tasks', wait: gate, once: true });
   t.after(() => { release(); removeFault(); });
-  // 发起一拍但不等它结束（本轮刷新会卡在挂起的请求上）；推进改经环境定时门面
-  //（REQ-20261208-005：不再把 tick Promise 挂到 window 临时对象上）
-  const tick = f.environment.timers.i_tickIntervals();
+  // 发起一拍但不等它结束（本轮刷新会卡在挂起的请求上）；推进经页面时钟（REQ-20261208-006）
+  await f.page.clock.runFor(2_000);
   const held = await f_waitLedger(f, 'GET', '/api/cron-tasks');
   assert.equal(held.finished, false, '时序前提：放行前首轮定时任务请求应确实被闸门挂起（账本记录未完成）');
   assert.equal(await f_valueOf(input), '33', '请求挂起期间草稿应保留');
   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc7'), true, '请求挂起期间不应整抽屉重建');
   release();
-  await tick;
+  await i_waitPollSettled(f); // 放行后等挂起轮次的轮询链落定（REQ-20261208-006）
   assert.equal(f.requests('GET', '/api/cron-tasks')[0].finished, true, '放行后挂起的请求应完成');
   assert.equal(f.requests('GET', '/api/cron-tasks')[0].status, 200, '放行后首轮定时任务请求应成功返回（首次成功到达）');
   assert.equal(await f_valueOf(input), '33', '挂起请求放行后草稿应保留');
@@ -283,14 +280,14 @@ test('SC-07 首轮定时任务请求挂起时不清草稿', async function test_
  * 预期：真实变化只更新消费区域，派发面板草稿保留、节点不换（EXPECT-01 与 EXPECT-03 同时成立）。
  * 单号 BUG-20261205-002（EXPECT-03 真实变化不波及派发面板）。 */
 test('SC-08 定时任务真实变化时派发面板草稿仍保留', async function test_SC_08_real_cron_change_keeps_dispatch_draft(t) {
-  const f = await i_openBoard(t, { seed: f_seedOneTask });
+  const f = await i_openBoard(t, { seed: f_seedOneTask, pageClock: true });
   const input = await f_openCodexPanel(f);
   await f_typeDraft(input, '33', 'sc8');
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f_valueOf(input), '33', '首轮轮询后草稿应保留');
   const res = await f.environment.http.request('PUT', '/api/cron-tasks/ct-draft-1', { enabled: false });
   assert.equal(res.status, 200, `停用定时任务的真实接口应成功（实际 ${res.status}：${JSON.stringify(res.json)}）`);
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f_valueOf(input), '33', '定时任务真实变化的一拍派发面板草稿应保留');
   assert.equal(await input.evaluate((el) => el.dataset.probe === 'sc8'), true, '定时任务真实变化不应整抽屉重建派发面板');
 });
@@ -303,12 +300,12 @@ test('SC-08 定时任务真实变化时派发面板草稿仍保留', async funct
  * 预期：首轮后任务名出现在分区里；页签行节点未被替换（抽屉未整建）；点开关后发出真实 PUT 请求，下一拍开关变为关。
  * 单号 BUG-20261205-002（EXPECT-03 定时任务页签首次到达 + 分区交互不失效）。 */
 test('SC-09 定时任务页签首轮到达只重绘分区且启停开关仍可用', async function test_SC_09_cron_tab_region_rerender_keeps_controls(t) {
-  const f = await i_openBoard(t, { seed: f_seedOneTask });
+  const f = await i_openBoard(t, { seed: f_seedOneTask, pageClock: true });
   await f_openCronPanel(f);
   const tabButton = f.page.locator('#runsView [data-bmode="cron"]');
   await tabButton.evaluate((el) => { el.dataset.probe = 'tab'; });
   assert.equal(f.requests('GET', '/api/cron-tasks').length, 0, '打开定时任务页签时首轮轮询不应已发生');
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f.page.locator('#runsView .cron-task-name', { hasText: '夜间全量测试' }).count(), 1,
     '首轮到达后定时任务分区的任务列表应显示种子任务');
   assert.equal(await tabButton.evaluate((el) => el.dataset.probe === 'tab'), true, '首轮到达不应整抽屉重建（页签行节点应保持）');
@@ -330,15 +327,15 @@ test('SC-09 定时任务页签首轮到达只重绘分区且启停开关仍可�
  * 预期：失败拍后新建表单仍在、任务名称仍是「草稿任务」，分区里出现失败提示（EXPECT-02「不得清草稿」在定时任务页签的面）。
  * 单号 BUG-20261205-002（EXPECT-02 定时任务页签表单草稿面）。 */
 test('SC-10 定时任务页签新建表单草稿不因拉取失败被清空', async function test_SC_10_cron_form_draft_survives_failed_poll(t) {
-  const f = await i_openBoard(t, { seed: f_seedOneTask });
+  const f = await i_openBoard(t, { seed: f_seedOneTask, pageClock: true });
   await f_openCronPanel(f);
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await f.page.locator('#cronCreate').click();
   const name = f.page.locator('#cronFormName');
   await name.waitFor({ state: 'visible', timeout: 5_000 });
   await name.fill('草稿任务');
   f.environment.http.injectFault({ method: 'GET', path: '/api/cron-tasks', status: 503, body: { error: '定时任务读取失败' }, once: true });
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   assert.equal(await f.page.locator('#runsView .notice.warn', { hasText: '定时任务读取失败' }).count(), 1,
     '失败拍应在定时任务分区呈现失败提示（同时证明故障注入已触达）');
   assert.equal(await name.count(), 1, '拉取失败的一拍不应关闭正在填写的新建表单');

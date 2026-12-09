@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { i_BOARD_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
 
 // 时钟遮蔽注入（仅 cron-tasks.mjs；与本单 cron-tasks-result-run 同型装配）
 const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
@@ -129,9 +129,10 @@ async function f_mockClock(t) {
   t.after(() => { liteTimer.t_unmock(); });
 }
 
-// 私有：等两帧渲染落定（只等待，不判定）
+// 私有：等两帧渲染落定（只等待，不判定）。
+// REQ-20261208-006 陷阱 2：page.clock 暂停后接管主世界 rAF，帧观察改由时钟推进驱动（两个帧窗口）。
 async function f_settle(f) {
-  await f.page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await f.page.clock.runFor(32);
 }
 
 // 私有：顶栏「任务」→「定时任务」页签；页面周期定时已挂起，手动推进一轮轮询后等种子任务行出现
@@ -139,7 +140,7 @@ async function f_openCronTab(f, taskId = 'ct-seed-1') {
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
   await f.page.locator('#runsView').waitFor({ state: 'visible' });
   await f.page.locator('#runsView [data-bmode="cron"]').click();
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await f_row(f, taskId).waitFor({ state: 'visible' });
   await f_settle(f);
 }
@@ -183,7 +184,7 @@ const f_runs = (f) => JSON.parse(f.environment.fs.readTextFile(f_RUNS_FILE)).run
  * 单号：REQ-20261204-002（SPEC-01）。
  * 结果：AI 测试补路径分支用例（2026-12-06）。 */
 test('SC-QA-01 lint失败与计数未知及空摘要的运行记录不显示占位和错误计数', async function testLintFailedUnknownCountsAndEmptySummary(t) {
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedLintAndOddRecords });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedLintAndOddRecords });
   await f_openCronTab(f);
   const region = f_region(f);
   assert.equal(await region.count(), 1, '任务卡片应有运行结果区');
@@ -215,7 +216,7 @@ test('SC-QA-01 lint失败与计数未知及空摘要的运行记录不显示占�
  * 单号：REQ-20261204-002（SPEC-08）。
  * 结果：AI 测试补路径分支用例（2026-12-06）。 */
 test('SC-QA-02 英文下lint失败排除计数覆盖率与耗时告警都不残留中文', async function testEnglishCopyForLintExcludedCoverageAndSlowCases(t) {
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedEnglish });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedEnglish });
   await f_openCronTab(f, 'ct-en-1');
   const region = f_region(f, 'ct-en-1');
   assert.equal(await region.count(), 1, '任务卡片应有运行结果区');
@@ -234,13 +235,18 @@ test('SC-QA-02 英文下lint失败排除计数覆盖率与耗时告警都不残�
   }
   assert.equal(f_HAN.test(latestText), false, `英文下最近一次摘要不应残留汉字：${latestText}`);
   // 输入：展开最近一次输出；展开历史并点开 lint 失败的 en-old
+  //（每次渲染会重建结果区、重挂中文模板——暂停时钟下 i18n 重翻译的 setTimeout(0) 需推进冲刷，
+  // REQ-20261208-006 陷阱 2）
   await region.getByRole('button', { name: 'View output', exact: true }).click();
   await f_tryWait(region.locator('.cron-summary-card .cron-run-detail, .cron-run-detail'));
+  await f_settle(f);
   await region.getByRole('button', { name: /^Run history \(\d+\)$/ }).click();
   const oldRow = f_historyRow(f, 'en-old', 'ct-en-1');
   await oldRow.waitFor({ state: 'visible' });
+  await f_settle(f); // 历史行渲染重挂中文模板——先冲刷 i18n 重翻译再按英文按钮名点击
   await oldRow.getByRole('button', { name: 'View output', exact: true }).click();
   await f_tryWait(oldRow.locator('.cron-run-detail'));
+  await f_settle(f);
   // 预期 2：明细逐条是英文，账本数据原样
   const regionText = await f_text(region);
   for (const line of ['SC-SLOW-01 slow case · 2345ms', 'SC-EN-01 failure case', 'Passed']) {
@@ -264,7 +270,7 @@ test('SC-QA-02 英文下lint失败排除计数覆盖率与耗时告警都不残�
  * 单号：REQ-20261204-002（SPEC-10）。
  * 结果：AI 测试补路径分支用例（2026-12-06）。 */
 test('SC-QA-03 运行记录被裁剪时明细读取失败由服务端给出原因并可重试', async function testTrimmedRunIsRejectedByServerWithReason(t) {
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedThreeRuns });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedThreeRuns });
   await f_openCronTab(f);
   const region = f_region(f);
   const row = f_historyRow(f, 'cr-old');
@@ -297,7 +303,7 @@ test('SC-QA-03 运行记录被裁剪时明细读取失败由服务端给出原�
  * 单号：REQ-20261204-002（SPEC-10）。
  * 结果：AI 测试补路径分支用例（2026-12-06）。 */
 test('SC-QA-04 重试再次失败仍留在原行并可继续重试', async function testRetryFailsAgainThenSucceeds(t) {
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedThreeRuns });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedThreeRuns });
   await f_openCronTab(f);
   const region = f_region(f);
   const row = f_historyRow(f, 'cr-old');
@@ -337,7 +343,7 @@ test('SC-QA-04 重试再次失败仍留在原行并可继续重试', async funct
  * 单号：REQ-20261204-002（SPEC-11）。
  * 结果：AI 测试补路径分支用例（2026-12-06）。 */
 test('SC-QA-05 两行明细同时读取时先后到达互不干扰', async function testTwoRowsLoadingConcurrentlyResolveIndependently(t) {
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedThreeRuns });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedThreeRuns });
   await f_openCronTab(f);
   const region = f_region(f);
   const oldRow = f_historyRow(f, 'cr-old');
@@ -392,7 +398,7 @@ test('SC-QA-06 运行期间上一轮明细可读取且结束后保持展开不�
   const calls = [];
   const gate = [];
   t.after(() => f_release(gate));
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedOldRun, setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedOldRun, setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
   await f_openCronTab(f);
   const region = f_region(f);
   const row = f_row(f);
@@ -414,7 +420,7 @@ test('SC-QA-06 运行期间上一轮明细可读取且结束后保持展开不�
   // 输入：释放闸门让这一轮跑完，推进一轮轮询
   f_release(gate);
   await f_waitFreshRunFinished(f);
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await f_tryWait(region.locator('[data-cron-latest]'));
   // 预期 2：结束后 cr-old 的明细保持展开，不重复读取
   const doneText = await f_text(region);
@@ -436,7 +442,7 @@ test('SC-QA-07 首次运行期间没有历史结束后可直接查看输出', as
   const calls = [];
   const gate = [];
   t.after(() => f_release(gate));
-  const f = await i_openBoard(t, { timerMock: true, seed: (fs) => f_seed(fs, []), setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: (fs) => f_seed(fs, []), setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
   await f_openCronTab(f);
   const region = f_region(f);
   assert.equal(await f_text(region), '暂无运行记录', '还没有运行记录时应显示空态说明');
@@ -453,7 +459,7 @@ test('SC-QA-07 首次运行期间没有历史结束后可直接查看输出', as
   // 输入：释放闸门，推进一轮轮询，点「查看输出」
   f_release(gate);
   await f_waitFreshRunFinished(f);
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await f_tryWait(region.getByRole('button', { name: '查看输出', exact: true }));
   const doneText = await f_text(region);
   assert.equal(doneText.includes('3 通过 / 0 失败') && doneText.includes('运行中') === false, true, `首次运行结束后应显示这一轮结果：${doneText}`);
@@ -475,7 +481,7 @@ test('SC-QA-07 首次运行期间没有历史结束后可直接查看输出', as
  * 结果：AI 测试补路径分支用例（2026-12-06）。 */
 test('SC-QA-08 任务改名后运行记录仍归属且展开状态保持', async function testRenamedTaskKeepsRunsAndExpandedState(t) {
   const newName = '夜间全量测试（改名后）';
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedThreeRuns });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedThreeRuns });
   await f_openCronTab(f);
   const region = f_region(f);
   await region.getByRole('button', { name: '历史运行（2 轮）', exact: true }).click();
@@ -517,7 +523,7 @@ test('SC-QA-09 删除任务后其结果区消失且不影响其它任务', async
     f_SEED_TASK,
     { id: 'ct-seed-2', name: '乙任务', cron: '0 3 2 1 *', enabled: true },
   ]);
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTwoTasks });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTwoTasks });
   await f_openCronTab(f);
   const region = f_region(f);
   await region.getByRole('button', { name: '历史运行（1 轮）', exact: true }).click();
@@ -530,7 +536,7 @@ test('SC-QA-09 删除任务后其结果区消失且不影响其它任务', async
   await f_row(f).getByRole('button', { name: '删除', exact: true }).click();
   await f.page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click();
   await f_region(f, 'ct-seed-2').waitFor({ state: 'visible' });
-  await f_settle(f);
+  await i_runPollCycle(f); // 删除后的任务列表随主轮询收敛（REQ-20261208-006：推进触发并等落定，替代两帧真实渲染窗口）
   // 预期 1：甲的任务卡片与结果区一起消失，页面不报错
   assert.equal(await f_row(f).count(), 0, '删除后甲的任务卡片应消失');
   assert.equal(await region.count(), 0, '删除后甲的结果区应消失');

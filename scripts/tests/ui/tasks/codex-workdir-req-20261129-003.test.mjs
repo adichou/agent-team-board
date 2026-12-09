@@ -53,7 +53,9 @@ test('SC-09 Codex 模式先认领并以条目工作区为工作目录启动执�
       },
       i_run(argv, ctx, proc) {
         launched.push({ argv: [...argv], cwd: ctx.cwd() });
-        setTimeout(() => {
+        // REQ-20261208-006：不再用真实定时器延后首段输出——queueMicrotask 同样在 spawn 返回、
+        // 调用方挂完监听之后执行，不涉时间
+        queueMicrotask(() => {
           proc.stdout.write('{"type":"thread.started","thread_id":"workdir-thread"}\n');
           const entry = launched.at(-1);
           const childEnv = i_installedAtbEnv({ ...(ctx.options?.env ?? ctx.env), ATB_DIR: i_dataDirOf(i_PROJECT_ROOT) });

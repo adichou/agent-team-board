@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteServer from 'litenvi-node/lite-server.mjs';
 import { i_boardData, i_item, i_openReqBoard } from '../../lib/lite-board.mjs';
-import { i_lane, i_openItem, i_row, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_lane, i_openItem, i_row, i_SEL, i_pausePageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-006：统一入口随本单加入
 
 const f_commitPath = '/api/commit/item-status';
 
@@ -19,8 +19,7 @@ test('SC-01 打开详情无查询，展开关联提交', async function testComm
   const hash = commits[0]?.hash;
   assert.ok(hash, '内存仓库须有一条关联提交');
   await expect.poll(() => f.requests('GET', f_commitPath).at(-1)?.serverResponse?.status, { message: '列表先完成首轮提交状态查询' }).toBe(200);
-  await f.page.clock.install();
-  await f.page.clock.pauseAt(new Date());
+  await i_pausePageClock(t, f); // REQ-20261208-006：时钟经统一入口安装并暂停，随例恢复
   await i_lane(f, 'done');
   const beforeOpen = f.requests('GET', f_commitPath).length;
   await i_openItem(f, item.id);
@@ -46,8 +45,7 @@ test('SC-02 展开查询失败，重试后显示空状态', async function testE
   const f = await i_openReqBoard(t, i_boardData({ items: [item] }));
   await i_lane(f, 'done');
   await expect(i_row(f, item.id), '列表正常装载并呈现未提交基线').toContainText('未提交');
-  await f.page.clock.install();
-  await f.page.clock.pauseAt(new Date());
+  await i_pausePageClock(t, f); // REQ-20261208-006：时钟经统一入口安装并暂停，随例恢复
   await i_openItem(f, item.id);
   const drawer = f.page.locator(i_SEL.drawer);
   const clearFault = liteServer.t_inject({ method: 'GET', path: f_commitPath, status: 503, body: { error: '提交查询故障' }, once: true });

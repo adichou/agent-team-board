@@ -116,10 +116,12 @@ test('SC-CR-01 空闲时到期触发执行npm test并落账本', async function 
   // npm 恰一次全量调用
   await expect.poll(() => calls.length, { timeout: 15_000, message: '到期触发应执行 npm test' }).toBe(1);
   assert.deepEqual(calls[0], ['test'], `定时运行应执行 npm test 全量（实际 ${JSON.stringify(calls[0])}）`);
-  // 独立持久化事实：执行账本
+  // 独立持久化事实：执行账本（账本行先以 running 出现，运行终态经命令替身 close 事件派发、晚于
+  // 行出现一个真实事件轮次——REQ-20261208-006 调度推进压缩到单次事件轮次后需对状态本身轮询观察，
+  // 探针实测状态序列 running -> ok；预期值不变）
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '运行账本应落盘' }).toBe(1);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '执行成功应记 ok' }).toBe('ok');
   const run = f_runs(f)[0];
-  assert.equal(run.status, 'ok', `执行成功应记 ok：${JSON.stringify(run).slice(0, 300)}`);
   assert.equal(run.exitCode, 0, '退出码应如实记录');
   assert.equal(run.test.ran, true, '测试段应标记已运行');
   assert.equal(run.test.pass, 3, '用例计数应取 TAP 汇总（# pass）');
@@ -182,9 +184,11 @@ test('SC-CR-02 在途时按小时延后留痕解除后触发', async function te
     items: { 'REQ-20261001-001': { itemId: 'REQ-20261001-001', state: 'resumed', round: 1, declaredAt: '2026-11-25T09:00:00.000Z', declaredBy: 'codex', runId: null, reason: '等待产品决策', questions: [], events: [] } },
   }));
   // 第三次到点（12:01）：空闲 → 真正启动
+  // （运行终态晚于账本行出现一个真实事件轮次——对状态本身轮询观察，同 SC-CR-01 口径；
+  //   REQ-20261208-006 第 3 次分析修订，预期值不变）
   await liteTimer.t_advanceMs(3_600_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '解除在途后到点应启动运行' }).toBe(1);
-  assert.equal(f_runs(f)[0].status, 'ok', `解除后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}`);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '解除后运行应成功' }).toBe('ok');
   assert.equal(calls.length, 1, '解除后应恰执行一次 npm test');
 });
 

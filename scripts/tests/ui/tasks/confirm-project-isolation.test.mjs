@@ -6,6 +6,7 @@ import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_clipboard, i_PROJECT_ROOT, i_REGISTRY_FILE, i_SCRATCH_ROOT } from '../../lib/lite-board.mjs';
 import { i_CONFIRM_ID, i_openConfirmation } from '../../lib/confirms-util.mjs';
 import { i_seedAnalysisConfirm } from '../../lib/confirm-data.mjs';
+import { i_pausePageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-006：页面时钟统一入口
 
 /**
  * 场景：分析续跑提示词读取在途时切换项目，旧响应不能影响新项目。
@@ -39,8 +40,7 @@ test('SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目', async functi
     }
     fs.writeFileSync(i_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [i_PROJECT_ROOT, second] }));
   } });
-  await f.page.clock.install();
-  await f.page.clock.pauseAt(new Date());
+  await i_pausePageClock(t, f); // REQ-20261208-006：时钟经统一入口安装并暂停（不再用同刻 new Date() 竞态写法），随例恢复
   await liteBrowser.t_clipboard.t_mock({ text: '剪贴板基线' }); // REQ-20261208-005：预置经剪贴板门面
   t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   const initialReads = f.requests('GET', '/api/refine/current').filter(r => new URLSearchParams(r.query).get('project') === i_PROJECT_ROOT).length;

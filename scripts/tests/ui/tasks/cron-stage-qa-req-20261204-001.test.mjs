@@ -2,7 +2,8 @@
 // 生产前后端），只补用例、不改业务实现。装配口径与 cron-stage-run / view / marker 三个文件相同：
 // 环境边界经 litenvi-node——npm 用户命令替身以闸门挂起并分段交付输出（命令边界），失败重跑的
 // node 测试进程经 t_onRun 闸门逐次放行，时钟边界经 node:module register hook 向
-// scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定；页面周期定时挂起，经 i_tickIntervals
+// scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定；页面周期定时由预装暂停的页面时钟驱动
+// （REQ-20261208-006），经 i_runPollCycle 推进并等刷新落定
 // 手动推进轮询。
 // 覆盖面（SC-13 起）：时长文字分界（SPEC-02）、标题行跨数据块被切开（SPEC-10）、pretest / lint
 // 标题行不误判为全量测试起点（SPEC-06 / 10）、退出码非 0 但没有保留失败（SPEC-05）、全量测试
@@ -14,7 +15,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
-import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
 
 // 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效）
 const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
@@ -69,14 +70,15 @@ const f_clockText = (f, iso) => f.page.evaluate((value) => {
 }, iso);
 
 // npm 用户命令替身：记录 argv；gate 非空时挂起（不退出），由用例分段写入 stdout 并释放；
-// spawnError 非空时模拟启动失败（下一轮事件循环向子进程对象派发 error 事件，与真实 spawn 失败同一事件面）
+// spawnError 非空时模拟启动失败（延后一个微任务向子进程对象派发 error 事件，与真实 spawn 失败同一事件面）
 function f_setupNpm(options) {
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       options.calls.push([...argv]);
       if (options.stdout) proc.stdout.write(options.stdout);
-      if (options.spawnError) { setImmediate(() => proc.emit('error', options.spawnError)); return; }
+      // REQ-20261208-006：error 事件的延后派发改 queueMicrotask（spawn 返回、监听挂好之后执行，不涉时间）
+      if (options.spawnError) { queueMicrotask(() => proc.emit('error', options.spawnError)); return; }
       if (options.gate) { options.gate.push(proc); return; }
       proc.emit('exit', options.exitCode ?? 0, null);
       proc.emit('close', options.exitCode ?? 0, null);
@@ -146,7 +148,7 @@ function f_seedOrphanRunning(fs) {
 }
 
 // 推进一轮页面轮询并等刷新结束
-const f_refresh = (f) => f.environment.timers.i_tickIntervals();
+const f_refresh = (f) => i_runPollCycle(f); // REQ-20261208-006：推进一个页面时钟轮询周期并等刷新落定
 
 // 任务模块 →「定时任务」页签，等任务行出现
 async function f_openCronTab(f) {
@@ -168,6 +170,7 @@ async function f_startRun(f) {
 async function f_openGlobal(f) {
   await f.page.locator('#btnGlobal').click();
   await f.page.locator('#cronResultsRegion .cron-summary-card').first().waitFor({ state: 'visible', timeout: 10_000 });
+  await f.page.clock.runFor(50); // REQ-20261208-006 陷阱 2：弹窗渲染挂起的 i18n 重翻译（setTimeout(0)）在暂停时钟下需推进冲刷
 }
 
 /**
@@ -185,7 +188,7 @@ test('SC-13 时长文字在秒、分、时的分界上落在正确一侧', async
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
@@ -228,7 +231,7 @@ test('SC-14 标题行被切在两个输出块之间时补齐后才判定全量�
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
@@ -276,7 +279,7 @@ test('SC-15 pretest与lint标题行不被误判为全量测试起点', async fun
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, ''); });
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
@@ -329,7 +332,7 @@ test('SC-16 退出码非0但无保留失败时重跑记无需重跑且汇总通�
   await f_mockClock(t);
   const calls = [];
   let rerun = null;
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() {
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
     f_setupNpm({ calls, exitCode: 1, stdout: f_TAP_OK });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
@@ -375,7 +378,7 @@ test('SC-17 全量测试阶段人工终止时该阶段记为已终止', async fu
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   const row = await (async () => { await f_openCronTab(f); return f_startRun(f); })();
   // 输入：进入全量测试
@@ -433,7 +436,7 @@ test('SC-18 失败重跑阶段显示已用并在结束后保留耗时', async fu
   await f_mockClock(t);
   const calls = [];
   let rerun = null;
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() {
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
     f_setupNpm({ calls, exitCode: 1, stdout: f_tapOneFlaky('SC-18 偶发失败用例', '/mock/project/scripts/tests/stage-flaky.test.mjs') });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
@@ -484,7 +487,7 @@ test('SC-19 失败重跑阶段人工终止时重跑记为已终止', async funct
   await f_mockClock(t);
   const calls = [];
   let rerun = null;
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() {
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
     f_setupNpm({ calls, exitCode: 1, stdout: f_tapOneFlaky('SC-19 偶发失败用例', '/mock/project/scripts/tests/stage-flaky2.test.mjs') });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
@@ -542,7 +545,7 @@ test('SC-19 失败重跑阶段人工终止时重跑记为已终止', async funct
 test('SC-20 服务重启后遗留的运行中记录照常显示阶段与已用时间', async function testOrphanRunningRecordAfterRestartStillShowsStage(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedOrphanRunning, setup() { f_setupNpm({ calls }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedOrphanRunning, setup() { f_setupNpm({ calls }); } });
   assert.deepEqual(f_runs(f)[0]?.id, 'cr-orphan-1', '基线：账本里有一条带阶段记录的运行中记录');
   assert.equal(f_runs(f)[0].status, 'running', '基线：该记录仍是运行中');
   await f_openCronTab(f);
@@ -580,7 +583,7 @@ test('SC-20 服务重启后遗留的运行中记录照常显示阶段与已用�
 test('SC-21 英文下阶段结论与未记录占位完整显示英文', async function testEnglishStageConclusionAndNotRecorded(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, stdout: f_PLAIN_OK }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, stdout: f_PLAIN_OK }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f.page.locator('#runsView [data-task-id]').getByRole('button', { name: `立即运行：${f_TASK_NAME}`, exact: true }).click();
@@ -614,7 +617,7 @@ test('SC-22 英文下小时级已用时间随刷新更新且不残留汉字', as
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
@@ -661,7 +664,7 @@ test('SC-22 英文下小时级已用时间随刷新更新且不残留汉字', as
 test('SC-23 npm启动失败时按未进入全量测试记阶段结论', async function testNpmSpawnFailureMarksLintFailedAndRestNotRun(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, spawnError: new Error('spawn npm ENOENT') }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, spawnError: new Error('spawn npm ENOENT') }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f.page.locator('#runsView [data-task-id]').getByRole('button', { name: `立即运行：${f_TASK_NAME}`, exact: true }).click();
@@ -709,7 +712,7 @@ test('SC-24 结束态第四行显示本轮结论并以分隔线区别于阶段�
   const stillFail = { status: 1, stdout: ['TAP version 13', ...f_failBlock(nameA, '重跑仍失败', fileA), '# tests 1', '# pass 0', '# fail 1', ''].join('\n'), stderr: '' };
   let rerun = null;
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() {
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
     f_setupNpm({ calls, gate });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
@@ -766,7 +769,7 @@ test('SC-24 结束态第四行显示本轮结论并以分隔线区别于阶段�
 test('SC-25 英文下第四行为Final result切回中文恢复本轮结论', async function testSummaryRowEnglishShowsFinalResultAndRestores(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, exitCode: 0, stdout: f_TAP_OK }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, exitCode: 0, stdout: f_TAP_OK }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   // 输入：运行瞬间结束（无需重跑，本轮结论记通过）

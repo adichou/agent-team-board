@@ -10,7 +10,7 @@ import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteBrowser from 'litenvi-node/lite-browser.mjs';
-import { i_clipboard, i_openReqBoard, i_boardData, i_item, i_readState, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_clipboard, i_openReqBoard, i_boardData, i_item, i_readState, i_PROJECT_ROOT, i_runPollCycle } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_SEL, i_lane, i_openItem, i_drawerTab } from '../../lib/req-selectors.mjs';
 
@@ -211,7 +211,7 @@ test('SC-04 页签失配与链接右键放行原生且零报错', async function
 test('SC-05 工作区文档引用指向工作区并带讨论要求', async function testWorktreeReferencePointsToWorktree(t) {
   // 输入：planned 条目 + 真实认领工作区 + 工作区内新建用例文档
   const a = i_item(1, { status: 'planned' });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], pageClock: true }));
   await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await f_mockAgent.call(['claim', a.id, '--by', f_OWNER]);
   const worktree = (await f_mockAgent.json(['show', a.id])).worktree;
@@ -219,7 +219,7 @@ test('SC-05 工作区文档引用指向工作区并带讨论要求', async funct
   const file = path.join(worktree.path, 'agent-team-board', 'data', 'requirements', a.id, 'test-cases.md');
   liteFs.writeFileSync(file, '# 测试用例\n\n工作区独有讨论正文。\n');
   // 输入：推进轮询后到开发中档打开详情，切用例页签；选中工作区正文右键点「💬 讨论」
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator(i_drawerTab('cases')).click();

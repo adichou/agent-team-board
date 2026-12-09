@@ -9,6 +9,7 @@ import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_clipboard, i_BOARD_ROOT, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_openConfirmation, i_confirmRecord, i_confirmTaskRecord, i_CONFIRM_ID } from '../../lib/confirms-util.mjs';
 import { i_seedDevelopConfirm, i_seedAnalysisConfirm } from '../../lib/confirm-data.mjs';
+import { i_pausePageClock, i_installPageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-006：页面时钟统一入口
 
 /** 场景：分析确认表单展示必答/选答与推荐项，关闭重开回显一致，纯读取零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
 test('SC-CONFIRM-01 分析问题展示与重开', async function test_SC_CONFIRM_01_分析问题展示与重开(t) {
@@ -250,8 +251,7 @@ test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', async function tes
 test('SC-CONFIRM-11 六十秒超时释放忙态', async function test_SC_CONFIRM_11_六十秒超时释放忙态(t) {
   // 输入：【文件】waiting 分析确认；【界面/时钟】page.clock 冻结时间后填写“等待超时的回答”，继续响应被 HTTP 闸门挂起，fastForward(60_000) 触发客户端超时，再放行迟到响应。
   const f = await i_openConfirmation(t, 'analyze'), gate = Promise.withResolvers();
-  await f.page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });
-  await f.page.clock.pauseAt(new Date('2026-10-08T04:00:00Z'));
+  await i_pausePageClock(t, f); // REQ-20261208-006：时钟经统一入口安装并暂停，随例恢复
   await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${i_CONFIRM_ID}/continue`, phase: 'response', wait: gate.promise, once: true });
   try {
     await f.page.locator('[data-cq="Q1"]').fill('等待超时的回答');
@@ -268,9 +268,7 @@ test('SC-CONFIRM-11 六十秒超时释放忙态', async function test_SC_CONFIRM
     await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-11 六十秒超时释放忙态：f.page.locator('#confirmPanelMsg')").toContainText(/请求超时/);
     assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/continue`).length, 1, '迟到响应不触发重复确认');
   } finally {
-    gate.resolve();
-    // 共享页面收尾：解除时间冻结，避免假时钟停摆泄漏到后续用例（轮询/超时依赖时间流动）
-    await f.page.clock.resume();
+    gate.resolve(); // 时钟随例恢复由统一入口登记（REQ-20261208-006）
   }
 });
 
@@ -284,8 +282,7 @@ test('SC-CONFIRM-11 六十秒超时释放忙态', async function test_SC_CONFIRM
 test('SC-CONFIRM-34 成功返回后计时器清理无延迟副作用', async function test_SC_CONFIRM_34_成功返回后计时器清理无延迟副作用(t) {
   // 输入：正常确认成功路径——作答后确认并继续（无响应闸门，请求随即真实返回）
   const f = await i_openConfirmation(t, 'analyze');
-  await f.page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });
-  await f.page.clock.pauseAt(new Date('2026-10-08T04:00:00Z'));
+  await i_pausePageClock(t, f); // REQ-20261208-006：时钟经统一入口安装并暂停，随例恢复
   await f.page.locator('[data-cq="Q1"]').fill('正常完成的回答');
   await f.page.locator('#confirmContinueBtn').click();
   await expect.poll(() => i_confirmRecord(f).state, { message: "SC-CONFIRM-34 成功返回后计时器清理无延迟副作用：() => i_confirmRecord(f).state" }).toBe('confirmed');
@@ -295,8 +292,6 @@ test('SC-CONFIRM-34 成功返回后计时器清理无延迟副作用', async fun
   await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-34 成功返回后计时器清理无延迟副作用：f.page.locator('#confirmPanelMsg')").toContainText(/已确认/);
   await expect(f.page.locator('#confirmContinueBtn'), "SC-CONFIRM-34 成功返回后计时器清理无延迟副作用：f.page.locator('#confirmContinueBtn')").toBeEnabled();
   assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/continue`).length, 1, '时间推进不得重复确认');
-  // 共享页面收尾：解除时间冻结，避免假时钟停摆泄漏到后续用例
-  await f.page.clock.resume();
 });
 
 /** 场景：busy 期间三个关闭入口（头部 ✕ / 底部「关闭」/ Esc）均可关闭面板（只动 UI 不触网）；
@@ -473,8 +468,7 @@ test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async function tes
     gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'],
     seed(fs) { seedTask(fs, running); },
   });
-  await f.page.clock.install({ time: new Date('2026-10-08T04:00:05Z') });
-  await f.page.clock.pauseAt(new Date('2026-10-08T04:00:05Z'));
+  await i_pausePageClock(t, f, { installAt: '2026-10-08T04:00:00Z', pauseAt: '2026-10-08T04:00:05Z' }); // 统一入口：冻结在 startedAt+5 秒（「已运行 5 秒」断言依赖该读数）
   // 输入：页签重入任务页（fake 时钟下周期轮询冻结，改由切页主动拉取渲染进度卡）
   await f.page.getByRole('button', { name: '需求', exact: true }).click();
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
@@ -665,8 +659,7 @@ test('SC-CONFIRM-21 关闭停止观察与默认终态返回', async function tes
         });
       },
     });
-    await f.page.clock.install();
-    await f.page.clock.resume();
+    await i_installPageClock(t, f); // 统一入口：安装保持流动的页面时钟（fastForward 可确定性触发观察器到点计时）
     const endpoint = `/api/confirms/${i_CONFIRM_ID}/task`;
     if (close) await f.environment.http.injectFault({ method: 'GET', path: endpoint, phase: 'response', wait: read.promise, once: true });
     try {
@@ -715,7 +708,7 @@ test('SC-CONFIRM-22 空续跑提示词与读取单飞', async function test_SC_C
     const batchFile = `${i_BOARD_ROOT}/runtime/refine/batches/RFB-20261008-001/batch.json`, batch = JSON.parse(fs.readTextFile(batchFile));
     batch.prompt = '  \n '; fs.writeFileSync(batchFile, JSON.stringify(batch));
   } });
-  await f.page.clock.install(); await f.page.clock.pauseAt(new Date());
+  await i_pausePageClock(t, f); // REQ-20261208-006：时钟经统一入口安装并暂停，随例恢复
   await liteBrowser.t_clipboard.t_mock({ text: '空提示词不能覆盖' }); // REQ-20261208-005：预置经剪贴板门面
   t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); }); // 本例装配的内存剪贴板随例卸载
   const gate = Promise.withResolvers(), before = f.requests('GET', '/api/refine/current').length;

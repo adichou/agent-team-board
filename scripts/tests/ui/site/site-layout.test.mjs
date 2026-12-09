@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
-import { i_row, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_row, i_openItem, i_SEL, i_installPageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-006：统一入口随本单加入
 
 const f_styleOf = (page, selector, properties) => page.locator(selector).first().evaluate(
   (el, props) => Object.fromEntries(props.map(p => [p, getComputedStyle(el)[p]])), properties);
@@ -128,7 +128,7 @@ test('SC-SITE-02 窄屏单列列表与详情覆盖抽屉', async function test_S
 test('SC-SITE-03 应用重入保持单轮询与离开停止', async function test_SC_SITE_03_应用重入保持单轮询与离开停止(t) {
   // 输入：【文件】REQ-20261001-001；【界面】重载后受控浏览器时钟，往返命令/需求三次，每次推进2秒，最后离开页面。
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
-  await f.page.clock.install({ time: new Date('2026-11-02T08:00:00Z') });
+  await i_installPageClock(t, f); // REQ-20261208-006：统一入口安装保持流动的页面时钟（reload 后轮询注册在假时钟下，fastForward 可确定性触发）
   try {
     await f.page.reload();
     await expect(f.page.locator(i_SEL.reqRows), "SC-SITE-03 应用重入保持单轮询与离开停止：f.page.locator(t_SEL.reqRows)").toHaveCount(1);

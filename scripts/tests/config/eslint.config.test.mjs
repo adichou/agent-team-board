@@ -415,3 +415,107 @@ test('SC-4.3 受管源码无 no-undef 豁免注释', function test_SC_4_3_受管
   const wired = config.find(item => item.rules?.['no-undef']);
   assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
 });
+
+// ---------- REQ-20261208-006：测试时间口径收紧的规则样例（应报错组为本轮新行为，当前红灯） ----------
+// 样例取自本轮真实踩到的写法：耗时用例的 500 毫秒真实定时器闸门（应报错）、直接安装/暂停
+// 页面时钟且暂停时刻与安装同刻的竞态写法（应报错）、lite-timer 与统一入口页面时钟用法
+// （不应报错）。夹具都是字符串（lint 检查的输入数据），不在本文件真实执行。
+
+// 私有：用仓库真实配置对虚拟测试文件路径做一次真实检查。
+async function f_lintFixture(code) {
+  const eslint = new ESLint({ cwd: f_REPO });
+  return (await eslint.lintText(code, { filePath: path.join(f_REPO, 'scripts/tests/config/clock-rule-fixture.test.mjs') }))[0];
+}
+
+/**
+ * 场景：SPEC-06 应报错样例——耗时用例「真实 setTimeout 闸门 500 毫秒后放行」的写法被
+ * 收紧后的固定睡眠规则报错（现状规则只认 Promise 执行器里的裸睡眠，拦不住它，故红灯）。
+ * 输入：BUG-20261203-005 耗时用例同型的闸门夹具（挂 scripts/tests 路径经真实引擎检查）。
+ * 预期：夹具在 setTimeout 调用处得到 atb/no-fixed-sleep-in-test 的 error 诊断；配置真实接线
+ * 该规则（根配置读取证据）。
+ * 单号：REQ-20261208-006（SPEC-06；现状红灯：该写法零诊断）。
+ */
+test('REQ-20261208-006 闸门定时器写法被固定睡眠规则报错', async function testGateStyleRealTimerReportedByFixedSleep() {
+  const row = await f_lintFixture([
+    "import assert from 'node:assert/strict';",
+    'import { test } from \'node:test\';',
+    '/** 场景：规则样例（lint 输入数据，不真实执行）。 输入：真实定时器闸门。 预期：闸门放行后断言通过。 单号：REQ-20261208-006 */',
+    "test('样例：闸门延迟', async function sampleGateDelay(t) {",
+    '  const gate = Promise.withResolvers();',
+    '  const timer = setTimeout(() => gate.resolve(), 500);',
+    '  t.after(() => clearTimeout(timer));',
+    '  await gate.promise;',
+    "  assert.ok(true, '样本断言');",
+    '});',
+  ].join('\n'));
+  const hits = row.messages.filter(message => message.ruleId === 'atb/no-fixed-sleep-in-test');
+  assert.ok(hits.length >= 1, `真实定时器闸门写法应被固定睡眠规则报错（实际诊断：${JSON.stringify(row.messages.map(m => `${m.ruleId}:${m.line}`))}）`);
+  assert.ok(hits.some(message => message.severity === 2 && message.line === 6), '报错应为 error 级且落在 setTimeout 调用行');
+  const wired = config.some(block => block.rules?.['atb/no-fixed-sleep-in-test']);
+  assert.equal(wired, true, '本仓库产出的配置应以 error 接线固定睡眠规则（根配置真实读取证据）');
+});
+
+/**
+ * 场景：SPEC-06 不应报错样例——从 lite-timer 导入的定时器（含同名 setTimeout 导入形态）配好
+ * t_mock/t_unmock 装配后不是违规，收紧后的固定睡眠规则不得拦可控时钟。
+ * 输入：lite-timer 定时器合法夹具（挂 scripts/tests 路径经真实引擎检查）。
+ * 预期：时间口径相关规则（固定睡眠/自制时钟/未装配门面/页面时钟）零诊断；配置真实接线固定
+ * 睡眠规则（根配置读取证据）。
+ * 单号：REQ-20261208-006（SPEC-06 不应报错组；护栏用例，随测试套件常绿）。
+ */
+test('REQ-20261208-006 lite-timer 定时器用法不报错', async function testLiteTimerAndUnifiedEntryClockNotReported() {
+  const liteTimerFixture = [
+    "import assert from 'node:assert/strict';",
+    "import { test } from 'node:test';",
+    "import { setTimeout, clearTimeout, default as liteTimer } from 'litenvi-node/lite-timer.mjs';",
+    '/** 场景：规则样例（lint 输入数据，不真实执行）。 输入：lite-timer 定时器。 预期：断言通过。 单号：REQ-20261208-006 */',
+    "test('样例：lite-timer 定时器', async function sampleLiteTimerDelay(t) {",
+    '  liteTimer.t_mock({});',
+    '  t.after(() => liteTimer.t_unmock());',
+    '  const timer = setTimeout(() => {}, 500);',
+    '  clearTimeout(timer);',
+    "  assert.ok(true, '样本断言');",
+    '});',
+  ].join('\n');
+  const f_timeRuleHits = (row) => row.messages
+    .filter(message => /fixed-sleep|custom-timers|unmocked-litenvi|page-clock/.test(String(message.ruleId)))
+    .map(message => `${message.ruleId}:${message.line} ${message.message}`);
+  const liteHits = f_timeRuleHits(await f_lintFixture(liteTimerFixture));
+  assert.deepEqual(liteHits, [], `lite-timer 定时器不得被时间口径规则报错：${JSON.stringify(liteHits)}`);
+  // 统一入口「不应报错」组由插件仓库的规则测试与既有搜索用例（i_pausePageClock 真实调用）持续守护：
+  // 本仓库登记的应报错组只拦「用例文件里直接 install/pauseAt」，helper 内部实现不在此列。
+  const wired = config.some(block => block.rules?.['atb/no-fixed-sleep-in-test']);
+  assert.equal(wired, true, '本仓库产出的配置应以 error 接线固定睡眠规则（根配置真实读取证据）');
+});
+
+/**
+ * 场景：SPEC-07 应报错样例——用例文件里直接调用页面时钟的 install/pauseAt（含「安装后用
+ * new Date() 暂停」的同刻竞态写法，SC-CONFIRM-31 实际发生过的失败形状）被静态检查报错；
+ * 推进（fastForward）与恢复（resume）不在禁止之列。
+ * 输入：confirm-project-isolation 同型的直接安装/暂停夹具（挂 scripts/tests 路径经真实引擎检查）。
+ * 预期：install 与 pauseAt 调用行各得到至少一条 error 级诊断；配置真实读取证据。
+ * 单号：REQ-20261208-006（SPEC-07；现状红灯：该写法零诊断）。
+ */
+test('REQ-20261208-006 直接安装暂停页面时钟被统一入口规则报错', async function testDirectPageClockInstallPauseReported() {
+  const row = await f_lintFixture([
+    "import assert from 'node:assert/strict';",
+    'import { test } from \'node:test\';',
+    '/** 场景：规则样例（lint 输入数据，不真实执行）。 输入：直接安装并暂停页面时钟。 预期：断言通过。 单号：REQ-20261208-006 */',
+    "test('样例：直接安装并暂停页面时钟', async function sampleDirectPageClock(t) {",
+    '  const page = { clock: { install: async () => {}, pauseAt: async () => {}, fastForward: async () => {}, resume: async () => {} } };',
+    "  await page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });",
+    '  await page.clock.pauseAt(new Date());',
+    '  t.after(() => page.clock.resume());',
+    '  await page.clock.fastForward(300);',
+    "  assert.ok(true, '样本断言');",
+    '});',
+  ].join('\n'));
+  const installHits = row.messages.filter(message => message.severity === 2 && message.line === 6);
+  const pauseHits = row.messages.filter(message => message.severity === 2 && message.line === 7);
+  assert.ok(installHits.length >= 1, `页面时钟的 install 调用应被报错（第 6 行，实际诊断：${JSON.stringify(row.messages.map(m => `${m.ruleId}:${m.line}`))}）`);
+  assert.ok(pauseHits.length >= 1, '页面时钟的 pauseAt 调用应被报错（第 7 行，含「安装后用 new Date() 暂停」的同刻竞态写法）');
+  const advanced = row.messages.filter(message => message.severity === 2 && message.line === 9);
+  assert.deepEqual(advanced, [], 'fastForward 推进不应被报错（统一入口规则只管安装与暂停）');
+  const wired = config.some(block => block.rules?.['atb/no-undeclared-entry-in-test']);
+  assert.equal(wired, true, '本仓库产出的配置应真实接线 atb 规则（根配置真实读取证据）');
+});

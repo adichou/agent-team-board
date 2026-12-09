@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openReqBoard, i_boardData, i_item, i_itemDirectory } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openReqBoard, i_boardData, i_item, i_itemDirectory, i_runPollCycle } from '../../lib/lite-board.mjs';
 import { i_lane, i_openItem, i_SEL, i_drawerTab } from '../../lib/req-selectors.mjs';
 
 // 单文件演示夹具：内联 CSS/JS、无外网依赖（REQ-20260908-021 约定），标题逐条目区分以便断言
@@ -294,13 +294,13 @@ test('SC-DEMO-TAB-08 中英文文案随语言切换', async function test_SC_DEM
  * 单号 REQ-20261107-003。 */
 test('COV-DEMO-TAB-01 页签形态矩阵、迟到回调隔离与失败形态', { timeout: 240_000 }, async function test_COV_DEMO_TAB_01_页签形态矩阵_迟到回调隔离与失败形态(t) {
   // 输入：覆盖页签形态的条目矩阵（licenses / uiDemo 各 T、F 与 docs 缺省右路；自测报告固定展示）
-  // + 演示条目；轮询进门面周期 gate（timerMock），数据变更后的详情刷新逐轮确定性推进
+  // + 演示条目；轮询由预装暂停的页面时钟驱动（REQ-20261208-006），数据变更后的详情刷新逐轮确定性推进
   const demo = i_item(1, { docs: f_FULL_DOCS }); // 全文档 + 演示（三条件全真）
   const bare = i_item(2); // 仅 README（三条件全假）
   const demoOnly = i_item(3); // 仅演示（uiDemo 真、licenses/report 假）
   const f = await i_openReqBoard(t, i_boardData({
     items: [demo, bare, demoOnly],
-    timerMock: true,
+    pageClock: true,
     seed(fs) {
       fs.writeFileSync(`${i_itemDirectory(demo)}/ui-demo.html`, f_DEMO_HTML);
       fs.writeFileSync(`${i_itemDirectory(demoOnly)}/ui-demo.html`, f_DEMO_HTML);
@@ -400,14 +400,14 @@ test('COV-DEMO-TAB-01 页签形态矩阵、迟到回调隔离与失败形态', {
   // 输入：标题变更写状态文件 → 推进一轮轮询（演示页签仍在 → 重新预检装载）
   const detailNow = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${demo.id}.json`));
   f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${demo.id}.json`, JSON.stringify({ ...detailNow, title: '改名后的需求 1' }));
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期 5：详情刷新后标题与内嵌同步更新
   await expect(f.page.locator(i_SEL.drawerHeadTitle), '轮询刷新后详情标题应更新').toHaveText('改名后的需求 1');
   await expect(f_demoFrame(f).locator('h1'), '演示页签在详情刷新后应重新装载').toHaveText('演示标题');
   // 输入：改另一条目的数据（本条详情 JSON 未变）→ 再推进一轮（轮询仍刷新详情：签名相同 → 剪枝）
   const bareNow = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${bare.id}.json`));
   f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${bare.id}.json`, JSON.stringify({ ...bareNow, title: '无关条目改名' }));
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期 6：详情载荷未变的刷新按剪枝处理——内嵌保持，不被重建或清空
   await expect(f_demoFrame(f).locator('h1'), '载荷未变的刷新应剪枝并保留内嵌').toHaveText('演示标题');
   // 输入：重开详情落到说明页签 → 状态文件 updatedAt 变更 → 推进一轮（文档仍在 → 重载路径）
@@ -417,7 +417,7 @@ test('COV-DEMO-TAB-01 页签形态矩阵、迟到回调隔离与失败形态', {
   await expect(f.page.locator(i_SEL.docView), "页签形态矩阵（DOM 断言）：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
   const detailAfter = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${demo.id}.json`));
   f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${demo.id}.json`, JSON.stringify({ ...detailAfter, updatedAt: '2026-10-02T08:00:00.000Z' }));
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期 7：文档仍在 → 刷新后重载说明正文
   await expect(f.page.locator(i_SEL.docView), '文档仍在时刷新应重载说明正文').toContainText('需求 1 的原始描述');
   // 输入：删除 README.md，同一轮补一处状态文件变更（仅删文档不改 /api/board 签名——docs 不进
@@ -429,7 +429,7 @@ test('COV-DEMO-TAB-01 页签形态矩阵、迟到回调隔离与失败形态', {
   };
   liteFs.unlinkSync(`${i_itemDirectory(demo)}/README.md`);
   f_touchBare('A');
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await expect(f.page.locator(i_drawerTab('info')), '文档缺席时当前页签应回落基本信息').toHaveAttribute('aria-selected', 'true');
   // 输入：恢复 README，同一轮补状态文件变更（重开抽屉的 item.docs 也要靠轮询刷新才会含 README）
   // → 激活 README 重建 doc → 切回基本信息（doc 留存）→ 再删 README，同一轮再补一处状态文件变更
@@ -437,12 +437,12 @@ test('COV-DEMO-TAB-01 页签形态矩阵、迟到回调隔离与失败形态', {
   const readmeText = `# ${demo.id} 改名后的需求 1\n\n## 描述\n\n需求 1 的原始描述。\n\n## 验收标准\n\n- 页面操作符合预期。\n`;
   f.environment.fs.writeTextFile(`${i_itemDirectory(demo)}/README.md`, readmeText);
   f_touchBare('B');
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await f.page.locator(i_drawerTab('README.md')).click();
   await f.page.locator(i_drawerTab('info')).click();
   liteFs.unlinkSync(`${i_itemDirectory(demo)}/README.md`);
   f_touchBare('C');
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期 8：说明正文回落占位，页签仍在（固定页签）
   await expect(f.page.locator(i_SEL.docView), '文档缺席且页签不同时应回落占位').toContainText('选择上方文档查看');
   // 输入：详情读取失败（回包阶段 500）→ 推进一轮轮询触发详情刷新（catch → toast + 关抽屉）
@@ -450,7 +450,7 @@ test('COV-DEMO-TAB-01 页签形态矩阵、迟到回调隔离与失败形态', {
   f.environment.http.injectFault({ phase: 'response', method: 'GET', path: `/api/item/${demo.id}`, status: 500, body: { error: '详情读取故障' }, once: true });
   const failNow = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${bare.id}.json`));
   f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${bare.id}.json`, JSON.stringify({ ...failNow, title: '无关条目再次改名' }));
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   // 预期 9：详情读取失败如实提示并关闭抽屉
   await expect(f.page.locator(i_SEL.toast), '详情读取失败应如实提示').toContainText('详情读取故障');
   await expect(f.page.locator(i_SEL.drawerTitle), '详情读取失败应关闭抽屉').toHaveCount(0);

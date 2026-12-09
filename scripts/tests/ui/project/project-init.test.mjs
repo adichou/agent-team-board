@@ -105,7 +105,7 @@ test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async function tes
 test('SC-PROJECT-24 提交索引轮询联动与签名剪枝', async function test_SC_PROJECT_24_提交索引轮询联动与签名剪枝(t) {
   // 输入：【文件/Git】done条目，main基线无关联单号；【界面】打开详情后外部提交主题带单号，再推进三个轮询周期。
   const a = i_item(1, { status: 'done' });
-  const f = await i_openBoard(t, i_boardData({ git: false, items: [a], async setup(env) { await env.git.i_run(['init', '-b', 'main']);
+  const f = await i_openBoard(t, i_boardData({ git: false, items: [a], pageClock: true, async setup(env) { await env.git.i_run(['init', '-b', 'main']);
     env.fs.writeTextFile(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); env.fs.writeTextFile(`${i_PROJECT_ROOT}/source.js`, 'v1\n');
     await env.git.i_run(['add', '.']); await env.git.i_run(['commit', '-m', 'chore: 基线']);
   } }));
@@ -114,7 +114,7 @@ test('SC-PROJECT-24 提交索引轮询联动与签名剪枝', async function tes
   await expect(f.page.locator('#drawer .commit-hash'), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')").toHaveCount(0);
   // 基线：外部提交之前，列表卡片显示「未提交」
   await expect(f.page.locator(`#reqList [data-id="${a.id}"] .commit-badge`), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：外部提交前卡片应显示「未提交」").toHaveText('未提交');
-  await f.page.clock.install(); await f.page.clock.pauseAt(new Date());
+  // REQ-20261208-006：轮询由页面时钟驱动——pageClock 统一入口在加载前安装并暂停（随例恢复），推进经 fastForward
   f.environment.fs.writeTextFile(`${i_PROJECT_ROOT}/source.js`, 'v2\n');
   await f.environment.git.i_run(['add', 'source.js']); await f.environment.git.i_run(['commit', '-m', `feat: 外部提交 ${a.id}`]);
   const hash = (await f.environment.git.i_run(['rev-parse', 'HEAD'])).stdout.trim();

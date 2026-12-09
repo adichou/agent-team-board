@@ -42,7 +42,7 @@ export function i_seedRun(fs, patch = {}) {
 }
 
 // 打开任务模块「AI 开发」子面板（默认）或指定模式。
-// 默认保持原生轮询；timerMock 用例在每次导航后重新启用 gate，由用例显式推进。
+// 页面时钟经 i_openBoard 的 pageClock 统一入口装配（REQ-20261208-006）；轮询由用例推进触发。
 // 面板数据仍经真实 /api/batch/current 读取，保留 checkBatch 的实际收尾与快照语义。
 async function f_openTask(t, { mode = 'develop', ...options } = {}) {
   const f = await i_openBoard(t, options);
@@ -53,7 +53,6 @@ async function f_openTask(t, { mode = 'develop', ...options } = {}) {
   await f.page.goto(url.href);
   const drawer = f.page.locator('#batchDrawer');
   await drawer.locator('.batch-modes').waitFor();
-  if (options.timerMock) await f.environment.timers.i_setTimerMock(options.timerMock);
   return f;
 }
 

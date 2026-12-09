@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { i_row, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_row, i_openItem, i_SEL, i_pausePageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-006：统一入口随本单加入
 import { i_openReqBoard, i_readItems, i_itemDirectory, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
@@ -286,8 +286,7 @@ test('SC-12 看板删除后带清单的结果提示停留时间足够读完', as
   // 输入：【文件】待接受条目与本单一个已入库的专属测试文件；【界面/时钟】page.clock 冻结时间
   const a = i_item(1);
   const f = await i_openReqBoard(t, i_boardData({ items: [a], seed(filesystem) { f_seedTestFiles(filesystem, [f_TEST]); } }));
-  await f.page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });
-  await f.page.clock.pauseAt(new Date('2026-10-08T04:00:00Z'));
+  await i_pausePageClock(t, f); // REQ-20261208-006：时钟经统一入口安装并暂停，随例恢复
   try {
     // 输入：点卡片「删除」并确认
     await i_row(f, a.id).locator(i_SEL.deleteButton).click();
@@ -308,8 +307,7 @@ test('SC-12 看板删除后带清单的结果提示停留时间足够读完', as
     // 预期 3：提示自动消失
     assert.equal(await toast.isVisible(), false, '累计 9 秒后结果提示应自动消失');
   } finally {
-    // 共享页面收尾：解除时间冻结，避免假时钟停摆泄漏到后续用例
-    await f.page.clock.resume();
+    // 时钟随例恢复由统一入口登记（REQ-20261208-006）
   }
 });
 

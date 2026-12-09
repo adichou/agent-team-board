@@ -7,14 +7,14 @@
 // 测试进程经 t_onRun 闸门逐次放行（不替换调度、执行、落账逻辑）；时钟边界经 node:module register
 // hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定；已结束运行的展示用例直接种子账本
 // runs.json（真实后端读真实账本下发，页面渲染同一份 f_cronStagesHtml）。页面周期定时挂起，
-// 经 i_tickIntervals 手动推进轮询。
+// 经 i_runPollCycle 推进并等刷新落定（REQ-20261208-006）。
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
-import { i_BOARD_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
 
 // 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
 const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
@@ -181,7 +181,7 @@ function f_abortEarlyRun(id, triggerAt) {
 }
 
 // 推进一轮页面轮询并等刷新结束
-const f_refresh = (f) => f.environment.timers.i_tickIntervals();
+const f_refresh = (f) => i_runPollCycle(f); // REQ-20261208-006：推进一个页面时钟轮询周期并等刷新落定
 
 // 任务模块 →「定时任务」页签：页签数据只随主轮询拉取，挂起页面定时后须手动推进一轮，
 // 再等任务行（既有元素）出现
@@ -204,6 +204,7 @@ async function f_startRun(f) {
 async function f_openGlobal(f) {
   await f.page.locator('#btnGlobal').click();
   await f.page.locator('#cronResultsRegion .cron-summary-card').first().waitFor({ state: 'visible', timeout: 10_000 });
+  await f.page.clock.runFor(50); // REQ-20261208-006 陷阱 2：弹窗渲染挂起的 i18n 重翻译（setTimeout(0)）在暂停时钟下需推进冲刷
 }
 // 关闭全局面板（面板会遮挡顶栏按钮，切换语言等顶栏操作须先关闭）
 async function f_closeGlobal(f) {
@@ -230,7 +231,7 @@ test('SC-01 失败运行的第四行呈现整轮结论而不是步骤失败', as
   const name = 'SC-01 重跑仍失败用例';
   const stillFail = { status: 1, stdout: ['TAP version 13', ...f_failBlock(name, '重跑后仍失败', file), '# tests 1', '# pass 0', '# fail 1', ''].join('\n'), stderr: '' };
   let rerun = null;
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() {
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
     f_setupNpm({ calls, exitCode: 1, stdout: ['TAP version 13', 'ok 1 - SC-01 通过用例', ...f_failBlock(name, '首轮失败', file), '# tests 2', '# pass 1', '# fail 1', ''].join('\n') });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
@@ -279,7 +280,7 @@ test('SC-01 失败运行的第四行呈现整轮结论而不是步骤失败', as
  * 当前结果：统一口径已随 REQ-20261204-001 修订开发轮落在 dev（a34dee92），本用例对当前实现为
  * 绿灯（2026-12-07 实测）；停放工作区基点早于该提交时同断言为红灯。 */
 test('SC-02 通过与失败的已结束运行在摘要卡与历史展开里呈现整轮结论', async function testPassedRunVerdictRowAndHistoryExpansion(t) {
-  const f = await i_openBoard(t, { timerMock: true, seed(fs) {
+  const f = await i_openBoard(t, { pageClock: true, seed(fs) {
     f_seedTask(fs);
     f_seedRuns(fs, [f_okRun('cr-verdict-ok', f_T(3_600_000)), f_failedRun('cr-verdict-fail', f_T(0))]);
   } });
@@ -321,7 +322,7 @@ test('SC-03 重跑后通过时结论行与重跑结果读起来一致', async fu
   let rerun = null;
   const file = '/mock/project/scripts/tests/verdict-b.test.mjs';
   const name = 'SC-03 偶发失败用例';
-  const f = await i_openBoard(t, { timerMock: true, seed: f_seedTask, setup() {
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
     f_setupNpm({ calls, exitCode: 1, stdout: ['TAP version 13', 'ok 1 - SC-03 通过用例', ...f_failBlock(name, '偶发失败', file), '# tests 2', '# pass 1', '# fail 1', ''].join('\n') });
     rerun = f_setupRerunGates(t);
   } });
@@ -359,7 +360,7 @@ test('SC-03 重跑后通过时结论行与重跑结果读起来一致', async fu
  * 「本轮结论 → Final result」替换旧词条「汇总结果 → Summary」），本用例对当前实现为绿灯
  * （2026-12-07 实测）；停放工作区基点早于该提交时同断言为红灯。 */
 test('SC-04 英文界面结论行显示英文且切回中文恢复', async function testVerdictRowInEnglish(t) {
-  const f = await i_openBoard(t, { timerMock: true, seed(fs) {
+  const f = await i_openBoard(t, { pageClock: true, seed(fs) {
     f_seedTask(fs);
     f_seedRuns(fs, [f_failedRun('cr-verdict-en', f_T(0))]);
   } });
@@ -397,7 +398,7 @@ test('SC-04 英文界面结论行显示英文且切回中文恢复', async funct
  * 当前结果：统一口径已随 REQ-20261204-001 修订开发轮落在 dev（a34dee92），本用例对当前实现为
  * 绿灯（2026-12-07 实测）；停放工作区基点早于该提交时同断言为红灯。 */
 test('SC-05 已终止与未得出结论的结论行呈现', async function testAbortedVerdictRowPresentations(t) {
-  const f = await i_openBoard(t, { timerMock: true, seed(fs) {
+  const f = await i_openBoard(t, { pageClock: true, seed(fs) {
     f_seedTask(fs);
     f_seedRuns(fs, [f_abortLateRun('cr-verdict-abort-late', f_T(3_600_000)), f_abortEarlyRun('cr-verdict-abort-early', f_T(0))]);
   } });

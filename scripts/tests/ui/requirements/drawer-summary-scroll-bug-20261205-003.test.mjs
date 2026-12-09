@@ -2,12 +2,12 @@
 // 由异步装载——重建时摘要区还是隐藏空壳，抽屉渲染末尾的同步回写被当时的短内容钳低，摘要装载
 // 完成内容长高后没有再次回填，页面跳动、原阅读位置丢失（实测 923 被钳到 253）。
 // 本文件用真实页面与生产前后端验证：同条目整抽屉重建后，摘要区装载落定时滚动位置应恢复重建前
-// 值。看板服务经 i_openReqBoard 启动真实 atb serve 并导航首页；页面周期轮询挂起（timerMock），
-// 用 i_tickIntervals() 手动推进以确定重建时机，摘要文档读取经响应闸门控制装载时机。
+// 值。看板服务经 i_openReqBoard 启动真实 atb serve 并导航首页；页面周期轮询由预装暂停的页面时钟驱动（REQ-20261208-006），
+// 用 i_runPollCycle 推进并等落定以确定重建时机，摘要文档读取经响应闸门控制装载时机。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_openReqBoard, i_boardData, i_item, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { i_openReqBoard, i_boardData, i_item, i_BOARD_ROOT, i_runPollCycle } from '../../lib/lite-board.mjs';
 import { i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
 
 // 私有：预置检视报告文档——摘要区探测到任一份即显示并装载；开发代码变更用真实围栏载荷
@@ -50,7 +50,7 @@ async function f_waitSummarySettled(f) {
 async function f_rebuildByPoll(f, it) {
   f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${it.id}.json`, JSON.stringify({ ...it, updatedAt: '2026-10-01T09:00:00.000Z' }));
   const staleBody = await f.page.locator('#drawer .drawer-body').elementHandle();
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await f.page.waitForFunction(handle => !handle.isConnected, staleBody, { timeout: 10_000 });
 }
 
@@ -65,7 +65,7 @@ async function f_rebuildByPoll(f, it) {
 test('SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位置', async function testPollRebuildRestoresScrollAfterSummarySettles(t) {
   // 输入：已生成检视报告的条目（目录里已有两份报告文档，摘要区随详情打开装载）
   const it = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });
-  const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [it], pageClock: true }));
   await i_openItem(f, it.id);
   await f_waitSummarySettled(f);
   // 小视口滚到底部：记录重建前阅读位置（内容含摘要区，必然溢出）
@@ -91,7 +91,7 @@ test('SC-REBUILD-SCROLL-01 轮询重建后摘要区装载完成恢复滚动位�
  */
 test('SC-REBUILD-SCROLL-02 摘要装载晚于重建完成仍恢复滚动位置', async function testGatedSummaryLoadRestoresScrollAfterRebuild(t) {
   const it = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });
-  const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [it], pageClock: true }));
   await i_openItem(f, it.id);
   await f_waitSummarySettled(f);
   await f.page.setViewportSize({ width: 900, height: 400 });
@@ -127,7 +127,7 @@ const f_TALL_DEV_CHANGES_REPORT = `# 开发代码变更\n\n\`\`\`dev-changes-jso
 async function f_rebuildAt(f, it, stamp) {
   f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/status/${it.id}.json`, JSON.stringify({ ...it, updatedAt: stamp }));
   const staleBody = await f.page.locator('#drawer .drawer-body').elementHandle();
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await f.page.waitForFunction(handle => !handle.isConnected, staleBody, { timeout: 10_000 });
 }
 
@@ -161,7 +161,7 @@ function f_gateSummaryDocs(f, it) {
  */
 test('SC-REBUILD-SCROLL-03 只有覆盖率报告时重建后恢复滚动位置', async function testRebuildRestoresScrollWithCoverageOnly(t) {
   const it = i_item(1, { docs: { 'coverage-report.md': f_COVERAGE_REPORT } });
-  const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [it], pageClock: true }));
   await i_openItem(f, it.id);
   await expect(f.page.locator('#reportSummary [data-summary-block="runs"] .coverage-report'), '首次打开摘要区覆盖率块应完成装载').toContainText('module-48.mjs');
   const scrolled = await f_scrollToBottom(f, 300);
@@ -181,7 +181,7 @@ test('SC-REBUILD-SCROLL-03 只有覆盖率报告时重建后恢复滚动位置',
  */
 test('SC-REBUILD-SCROLL-04 只有开发代码变更报告时重建后恢复滚动位置', async function testRebuildRestoresScrollWithChangesOnly(t) {
   const it = i_item(1, { docs: { 'dev-changes.md': f_TALL_DEV_CHANGES_REPORT } });
-  const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [it], pageClock: true }));
   await i_openItem(f, it.id);
   await expect(f.page.locator('#reportSummary [data-summary-changes]'), '首次打开摘要区关键代码变更块应完成装载').toContainText('配置变更');
   const scrolled = await f_scrollToBottom(f, 300);
@@ -202,7 +202,7 @@ test('SC-REBUILD-SCROLL-04 只有开发代码变更报告时重建后恢复滚�
  */
 test('SC-REBUILD-SCROLL-05 摘要装载窗口内连续两次重建仍恢复原滚动位置', async function testDoubleRebuildInLoadWindowRestoresScroll(t) {
   const it = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });
-  const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [it], pageClock: true }));
   await i_openItem(f, it.id);
   await f_waitSummarySettled(f);
   const scrolled = await f_scrollToBottom(f, 300);
@@ -225,7 +225,7 @@ test('SC-REBUILD-SCROLL-05 摘要装载窗口内连续两次重建仍恢复原�
 test('SC-REBUILD-SCROLL-06 摘要装载窗口内切换条目不受待恢复位置影响', async function testSwitchItemInLoadWindowKeepsZeroTop(t) {
   const a = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });
   const b = i_item(2);
-  const f = await i_openReqBoard(t, i_boardData({ items: [a, b], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [a, b], pageClock: true }));
   await i_openItem(f, a.id);
   await f_waitSummarySettled(f);
   await f_scrollToBottom(f, 300);
@@ -257,7 +257,7 @@ test('SC-REBUILD-SCROLL-06 摘要装载窗口内切换条目不受待恢复位�
  */
 test('SC-REBUILD-SCROLL-07 重建后报告读取失败时摘要区隐藏且位置无异常', async function testRebuildWithProbeFailureKeepsSummaryHidden(t) {
   const it = i_item(1, { docs: { 'dev-changes.md': f_DEV_CHANGES_REPORT, 'coverage-report.md': f_COVERAGE_REPORT } });
-  const f = await i_openReqBoard(t, i_boardData({ items: [it], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [it], pageClock: true }));
   await i_openItem(f, it.id);
   await f_waitSummarySettled(f);
   const scrolled = await f_scrollToBottom(f, 300);

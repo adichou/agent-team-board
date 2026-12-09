@@ -5,13 +5,13 @@
 // 说明：本单实现合回后，BUG-20261206-001 又把全选 / 全不选 / 批量按钮收敛进「批量操作」二级菜单
 //（菜单 #batchMenu 在 body 层，触发按钮 #batchMenuToggle 在筛选栏内）。本文件只登记在现行实现下
 // 仍可验证的规格部分（入口都在筛选栏内、列表头不留双入口、启停 / 显隐 / 悬浮说明规则、布局与刷新保持）。
-// 时钟边界：页面周期定时经 lite-browser-timer 接管，i_tickIntervals 手动推进轮询，不靠真实睡眠；
+// 时钟边界：页面周期定时由预装暂停的页面时钟驱动（REQ-20261208-006），经 i_runPollCycle 推进并等落定，不靠真实睡眠；
 // 在途边界经环境 http 门面注入 wait 闸门，不 Mock 自研业务步骤。
 // 断言约定：判定用 node:assert（红灯必须是断言失败，不靠等待超时）；就绪等待用 expect。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_BOARD_ROOT, i_boardData, i_item, i_openReqBoard, i_readState } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_boardData, i_item, i_openReqBoard, i_readState, i_runPollCycle } from '../../lib/lite-board.mjs';
 import { i_hitsItself, i_openBatchMenu, i_row, i_lane, i_search, i_SEL } from '../../lib/req-selectors.mjs';
 
 // 私有：读筛选栏操作区一个控件的布局事实（是否可见、归属、矩形、读屏名称、悬浮说明、启停）。元素缺失返回 null。
@@ -249,14 +249,14 @@ test('SC-10 栏高不足时档位区滚动让位、迁入入口与排序按钮�
  */
 test('SC-11 轮询刷新不重建筛选栏入口、勾选与显隐保持', async function testPollRefreshKeepsRailEntriesAndSelection(t) {
   const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'accepted' })];
-  const f = await i_openReqBoard(t, i_boardData({ items, timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items, pageClock: true }));
   await i_lane(f, 'accepted');
   await i_row(f, items[0].id).getByRole('checkbox').check();
   await f.page.evaluate(() => {
     for (const id of ['batchMenuToggle', 'laneQuickEntry', 'reqSortToggle']) document.querySelector(`#${id}`).dataset.qaMark = 'kept';
   });
-  await f.environment.timers.i_tickIntervals();
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
+  await i_runPollCycle(f);
   const marks = await f.page.evaluate(() => ({
     entries: ['batchMenuToggle', 'laneQuickEntry', 'reqSortToggle'].map((id) => document.querySelector(`#${id}`).dataset.qaMark || ''),
     activeLane: document.querySelector('#filterChips .filter-chip.active')?.dataset.filter || '',
@@ -269,7 +269,7 @@ test('SC-11 轮询刷新不重建筛选栏入口、勾选与显隐保持', async
   // 数据变化：两条都已完善（勾选条目经完善索引标为已完善），刷新后入口应转禁用并说明原因
   const indexFile = `${i_BOARD_ROOT}/runtime/refine/states.json`;
   f.environment.fs.writeTextFile(indexFile, JSON.stringify({ version: 1, items: Object.fromEntries(items.map((it) => [it.id, { state: 'refined', updatedAt: '2026-10-02T08:00:00Z' }])) }));
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   quick = await f_part(f.page, 'laneQuickEntry');
   assert.equal(quick.disabled, true, '两条都已完善后入口应随刷新转禁用');
   assert.ok(quick.title.startsWith('暂无可完善候选'), `两条都已完善后悬浮说明应说明原因（实际「${quick.title}」）`);

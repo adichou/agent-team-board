@@ -9,7 +9,7 @@ import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteBrowser from 'litenvi-node/lite-browser.mjs';
-import { i_clipboard, i_openReqBoard, i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_clipboard, i_openReqBoard, i_boardData, i_item, i_PROJECT_ROOT, i_runPollCycle } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_SEL, i_lane, i_openItem, i_drawerTab } from '../../lib/req-selectors.mjs';
 
@@ -38,9 +38,11 @@ async function f_menuCountWithGrace(f) {
   return f_menuItem(f).count();
 }
 
-// 私有：等容器的平滑滚动停下来——以「连续多帧滚动位置不变」为完成信号（逐帧观察，不按时间等待）
-async function f_pageScrollSettled(scroller) {
-  await scroller.evaluate((el) => new Promise((resolve) => {
+// 私有：等容器的平滑滚动停下来——以「连续多帧滚动位置不变」为完成信号（逐帧观察，不按时间等待）。
+// REQ-20261208-006 陷阱 2：page.clock 暂停后接管主世界 rAF——观察循环照常启动，帧推进由页面时钟供
+// 给（平滑滚动本体走合成器实时进行，不依赖暂停的时钟）。
+async function f_pageScrollSettled(f, scroller) {
+  const settled = scroller.evaluate((el) => new Promise((resolve) => {
     let last = el.scrollTop, still = 0;
     const tick = () => {
       if (el.scrollTop === last) { if (++still >= 10) { resolve(true); return; } } else { still = 0; last = el.scrollTop; }
@@ -48,6 +50,8 @@ async function f_pageScrollSettled(scroller) {
     };
     tick();
   }));
+  await f.page.clock.runFor(1_000);
+  await settled;
 }
 
 // 私有：右键并确认菜单弹出，返回菜单当前外框
@@ -270,7 +274,7 @@ test('SC-09 点外部滚动视口变化收起菜单且重复右键不叠加', as
   await expect(f_menu(f), '文档区滚动应收起菜单').toHaveCount(0);
   // 前置：等平滑滚动停下来（连续多帧位置不变）——下一步右键的落点须静止在视野内，点击自身不再触发滚动。
   // 滚轮滚动是带动画的：滚动未停就右键，迟到的滚动事件会在菜单弹出后把它收起
-  await f_pageScrollSettled(f.page.locator('.drawer-body'));
+  await f_pageScrollSettled(f, f.page.locator('.drawer-body'));
   // 输入④：右键后改变视口大小（落点取滚动后仍在视野内的段落，点击不需要再滚动）
   await f_rightClickOpen(f, view.locator('p').filter({ hasText: '第 12 段' }));
   await f.page.setViewportSize({ width: 1100, height: 800 });
@@ -467,7 +471,7 @@ test('SC-15 菜单打开时切换页签会收起且不复制', async function te
 test('SC-16 工作区与看板目录两边内容不同时引用不串源', async function testWorktreeAndBoardSourcesNotMixed(t) {
   const worktreeBody = '工作区里的描述内容：尚未合回的版本。';
   const a = i_item(1, { status: 'planned' });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], pageClock: true }));
   await f_presetClipboard(t, f);
   await f_mockAgent.call(['claim', a.id, '--by', f_OWNER]);
   const worktree = (await f_mockAgent.json(['show', a.id])).worktree;
@@ -475,7 +479,7 @@ test('SC-16 工作区与看板目录两边内容不同时引用不串源', async
   const worktreeReadme = path.join(worktree.path, 'agent-team-board', 'data', 'requirements', a.id, 'README.md');
   liteFs.writeFileSync(worktreeReadme, `# ${a.id} ${a.title}\n\n## 描述\n\n${worktreeBody}\n\n## 验收标准\n\n- 文档内容符合预期。\n`);
   // 输入①：默认显示工作区说明，选中正文右键复制
-  await f.environment.timers.i_tickIntervals();
+  await i_runPollCycle(f);
   await i_lane(f, 'developing');
   await f_openDocTab(f, a.id);
   const switchButton = f.page.locator('#drawer [data-wt-switch]');
