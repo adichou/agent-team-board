@@ -662,9 +662,13 @@ function f_probeContentIncluded(root, commit, targetBranch) {
 }
 
 // BUG-20261208-004 已删除条目「文档 + 代码」混合提交的定向重放（EXPECT-07）：提交归属已删除
-// 条目、重放冲突只落在 .md 条目文档上时，跳过文档路径只重放代码——已删除条目的条目文档不进
+// 条目、重放冲突只落在条目文档上时，跳过文档路径只重放代码——已删除条目的条目文档不进
 // main，代码变更完整保留（衔接依赖它的后续提交）。BUG-20261209-007 起支持第三个参数 skipExtra
-//（文件 → 布尔函数，文档合并托管的文件同样跳过）。实现先清理冲突现场，再按三方内容逐路径
+//（文件 → 布尔函数，文档合并托管的文件同样跳过）。BUG-20261209-008 跳过范围收窄：只跳过
+// 条目目录内的文件（不论扩展名）与 skipExtra 判定为真的托管文件，不再按「扩展名是 .md」
+// 一律跳过——技能文档、命令说明等不是条目文档的 Markdown 按普通文件参与三方核对照常进
+// main（原口径把它们悄悄丢下，后续提交再改这些文件时因 main 缺内容报冲突，预演 2.0.0 停在
+// f7611d0c）。实现先清理冲突现场，再按三方内容逐路径
 // 核对（target === base 才应用 change；target === change 视为 main 已含该改动；其余视为真实
 // 代码冲突），git add / git rm 落盘后 git commit 复刻 cherry-pick -x 的提交形态（消息带溯源
 // 行），不依赖 cherry-pick --continue（litenvi 内存 Git 冲突时无进行中状态模型），真实 Git 与
@@ -687,10 +691,11 @@ function f_replaySkippingDocs(cwd, commit, skipExtra = null) {
   };
   let touched = 0;
   for (const file of files) {
-    // 条目文档不落地：.md（BUG-20261208-004 口径）与条目目录内文件（BUG-20261209-005 起
-    // 不论扩展名，coverage.json 等条目文档同不落地）都跳过，只重放代码部分；
-    // BUG-20261209-007 文档合并托管的文件（skipExtra 判定为真）同样跳过——文档部分以文档合并为准。
-    if (String(file).toLowerCase().endsWith('.md') || f_isItemDocPath(file) || (skipExtra && skipExtra(file))) continue;
+    // 条目文档不落地：条目目录内文件不论扩展名（BUG-20261209-005 起，coverage.json 等条目
+    // 文档同不落地）都跳过；BUG-20261209-007 文档合并托管的文件（skipExtra 判定为真）同样
+    // 跳过——文档部分以文档合并为准。BUG-20261209-008 起不再按扩展名跳过 .md：技能文档、
+    // 命令说明等非条目 Markdown 是普通文件，参与三方核对照常进 main。
+    if (f_isItemDocPath(file) || (skipExtra && skipExtra(file))) continue;
     const base = f_showFile(cwd, parent, file);
     const change = f_showFile(cwd, commit, file);
     const target = f_showFile(cwd, 'HEAD', file);
@@ -846,9 +851,12 @@ export function i_docsMergeManaged(root, { docsCommitHash, skillsCommitHash = nu
 // BUG-20261208-004 全量按序纳入（EXPECT-06/07）：无主代码提交（已删除条目 / 无单号）不再按
 // 「改过冲突文件」筛选，全部按 dev 原始顺序纳入重放；纯条目文档提交（变更全部为 .md 文档、
 // 归属条目）不纳入——条目文档跟随条目走，未入选 / 已删除条目的文档不进 main；「文档 + 代码」
-// 混合提交（归属已删除条目）重放冲突只落在 .md 条目文档上时跳过文档只重放代码
+// 混合提交（归属已删除条目）重放冲突只落在条目文档上时跳过文档只重放代码
 //（f_replaySkippingDocs），不阻断代码衔接；有条目归属但未入选的提交不纳入，在无主代码提交
-// 用尽仍无法推进时按既有口径点名报错。
+// 用尽仍无法推进时按既有口径点名报错。BUG-20261209-008 收紧该定向重放的进入条件：只有冲突
+// 文件全是条目目录内文件才进入（不再把任意 .md 算进来）——非条目 Markdown 冲突按真实冲突
+// 报错；跳过范围同步收窄为「条目目录内文件（不论扩展名）+ 托管文件」，技能文档等非条目
+// Markdown 按普通文件重放进 main。
 // BUG-20261209-002 重放副本不算候选：依赖查找列候选时排除「重放记录副本已是主分支祖先」的
 // 提交（原始 hash 是主分支祖先的由 git log 天然排除）——挑选合并的副本已在 main 时该提交
 // 内容已进主分支，不纳入重放、不点名「缺少前置提交」假障碍（点名对象只限确实未进 main 的）。
@@ -1062,14 +1070,16 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
       const f_mislabelNote = (base) => (mislabeledSet.has(commit)
         ? `此前被误标为已合并的提交 ${commit.slice(0, 8)}（所属条目 ${entryItem || '未知'}）本次重放失败：${base}`
         : base);
-      // BUG-20261208-004（EXPECT-07）已删除条目「文档 + 代码」混合提交：重放冲突只落在 .md
-      // 条目文档上时跳过文档只重放代码——文档不进 main，代码变更完整保留（衔接依赖它的后续提交）。
+      // BUG-20261208-004（EXPECT-07）已删除条目「文档 + 代码」混合提交：重放冲突只落在条目
+      // 文档上时跳过文档只重放代码——文档不进 main，代码变更完整保留（衔接依赖它的后续提交）。
       // BUG-20261209-005（EXPECT-02）：条目文档按路径不论扩展名（coverage.json 等条目目录内
-      // 文件同算），冲突只落在条目文档部分（.md 或条目目录内文件）时同样不阻断；无主提交
-      // （已删除条目 / 无单号）口径一致，有条目归属的不在此列（本就不纳入）。
+      // 文件同算）；无主提交（已删除条目 / 无单号）口径一致，有条目归属的不在此列（本就不纳入）。
+      // BUG-20261209-008 进入条件收紧：只有冲突文件全是条目目录内文件才进入定向重放——不再把
+      // 任意 .md 算进来；冲突文件里有非条目 Markdown（技能文档、根目录发布文档等）时按真实冲突
+      // 报错（该文件参与三方核对：核对得上在重放里照常应用，核对不上如实报冲突，不再静默丢改动）。
       const selfAtt = f_commitAttribution(subject, known);
       if (entry.dep && (selfAtt.origin === 'deleted-item' || selfAtt.origin === 'no-ticket') && conflictFiles.length
-        && conflictFiles.every((f) => String(f).toLowerCase().endsWith('.md') || f_isItemDocPath(f))) {
+        && conflictFiles.every((f) => f_isItemDocPath(f))) {
         const docSkipped = f_replaySkippingDocs(cwd, commit);
         if (docSkipped.status === 'ok') {
           outcome.set(commit, { ok: true });
