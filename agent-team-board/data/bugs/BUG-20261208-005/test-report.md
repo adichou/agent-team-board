@@ -32,8 +32,14 @@ ok 2 - SC-02 两次点击同一位置后回到中文
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-09T00:03:37.243Z · /Users/adichou/Documents/src/agent-team-board · 93f296f7d641212fc2d3e62fd72c03e2168ca24e · `node --test --test-name-pattern ^(?:SC-01 切英文后标题和顶栏不增高|SC-02 两次点击同一位置后回到中文)$ scripts/tests/ui/site/topbar-bug-20261208-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 切英文后标题和顶栏不增高
+ok 2 - SC-02 两次点击同一位置后回到中文
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261208-005/1796774521649-42d1edca`。
