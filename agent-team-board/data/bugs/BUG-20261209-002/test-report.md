@@ -34,8 +34,16 @@ ok 4 - SC-05 main 上的 cherry-pick 溯源标记同样算已进 main 证据
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-09T03:48:02.028Z · /Users/adichou/Documents/src/agent-team-board · d2ae4c8d8bf079087d6634d29bade8e903aa0358 · `node --test --test-name-pattern ^(?:SC-01 重放副本在 main 的祖先不再被报成缺少前置提交|SC-02 报错只点名确实未进 main 的前置提交|SC-04 重放记录在其他版本计划同样不触发缺少前置提交|SC-05 main 上的 cherry-pick 溯源标记同样算已进 main 证据)$ scripts/tests/ui/build/build-merge-replay-bug-20261209-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 重放副本在 main 的祖先不再被报成缺少前置提交
+ok 2 - SC-02 报错只点名确实未进 main 的前置提交
+ok 3 - SC-04 重放记录在其他版本计划同样不触发缺少前置提交
+ok 4 - SC-05 main 上的 cherry-pick 溯源标记同样算已进 main 证据
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261209-002/1796787988335-8dc2fd9f`。
