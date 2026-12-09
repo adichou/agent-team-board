@@ -644,6 +644,74 @@ function f_probeContentIncluded(root, commit, targetBranch) {
   return { basis: f_locateBasisCommit(root, fileData, targetBranch) };
 }
 
+// BUG-20261208-004 已删除条目「文档 + 代码」混合提交的定向重放（EXPECT-07）：提交归属已删除
+// 条目、重放冲突只落在 .md 条目文档上时，跳过文档路径只重放代码——已删除条目的条目文档不进
+// main，代码变更完整保留（衔接依赖它的后续提交）。实现先清理冲突现场，再按三方内容逐路径
+// 核对（target === base 才应用 change；target === change 视为 main 已含该改动；其余视为真实
+// 代码冲突），git add / git rm 落盘后 git commit 复刻 cherry-pick -x 的提交形态（消息带溯源
+// 行），不依赖 cherry-pick --continue（litenvi 内存 Git 冲突时无进行中状态模型），真实 Git 与
+// 内存 Git 行为一致。任一路径核对不上或 git 操作失败返回 null（现场已 reset 回退），由调用方
+// 按既有真实冲突口径报错；无可应用代码路径（全部已包含 / 全是文档）返回 null，不产生空提交。
+// 返回成功时的重放提交 hash。
+function f_replaySkippingDocs(cwd, commit) {
+  const parent = String(f_gitRaw(cwd, ['log', '-1', '--format=%P', commit]).stdout || '').trim().split(/\s+/)[0] || '';
+  if (!/^[0-9a-f]{40,64}$/.test(parent)) return null;
+  const files = f_changedFilesOf(cwd, commit);
+  if (!files || !files.length) return null;
+  f_gitRaw(cwd, ['cherry-pick', '--abort']); // 冲突现场清理（内存 Git 冲突本无状态，best-effort）
+  const headBefore = String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
+  const f_giveUp = () => {
+    f_gitRaw(cwd, ['reset', '--hard', headBefore]); // 回退半途现场，main 引用与树保持合并前状态
+    return null;
+  };
+  let touched = 0;
+  for (const file of files) {
+    if (String(file).toLowerCase().endsWith('.md')) continue; // 条目文档不落地
+    const base = f_showFile(cwd, parent, file);
+    const change = f_showFile(cwd, commit, file);
+    const target = f_showFile(cwd, 'HEAD', file);
+    if (target === change) continue; // main 已是该内容，无需动作
+    if (target !== base) return f_giveUp(); // 代码路径三方核对不上：真实冲突，交回调用方
+    if (change === null) {
+      if (f_gitRaw(cwd, ['rm', '--', file]).status !== 0) return f_giveUp();
+    } else {
+      const abs = path.join(cwd, file);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, change);
+      if (f_gitRaw(cwd, ['add', '--', file]).status !== 0) return f_giveUp();
+    }
+    touched += 1;
+  }
+  if (!touched) return null; // 无可应用代码路径：不产生空提交（幂等 / 冲突判定交回调用方）
+  const subject = String(f_gitRaw(cwd, ['log', '-1', '--format=%s', commit]).stdout || '').trim();
+  const committed = f_gitRaw(cwd, ['commit', '-m', subject || `pick ${commit.slice(0, 12)}`, '-m', `(cherry picked from commit ${commit})`]);
+  if (committed.status !== 0) return f_giveUp();
+  return String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
+}
+
+// BUG-20261208-004 误标探测（只读，EXPECT-04/05）：条目已标已合并（mergedAt 已写），但其提交
+// 既不是 main 祖先、也没有已进 main 的重放记录（原始提交与既有重放提交均不可达）→ 属于历史
+// 误标：重开合并 / 重试时这些提交重新入队自动重放，不因「已合并」标记被跳过。返回误标提交
+// hash 集合（小写）。merge-base 判定失败（异常仓库）按不可达从严计入。
+// 内部：server.mjs 合并接口调用（生产包内跨文件协作）
+export function i_findMislabeledCommits(root, items = [], replays = []) {
+  const targetBranch = i_resolveMainBranch(root) || 'main';
+  const knownReplays = new Map((Array.isArray(replays) ? replays : [])
+    .filter((r) => r && r.original && r.replayed)
+    .map((r) => [String(r.original).toLowerCase(), String(r.replayed).toLowerCase()]));
+  const mislabeled = new Set();
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it?.mergedAt) continue;
+    for (const c of f_commitsOf(it)) {
+      if (f_isAncestorOf(root, c, targetBranch)) continue;
+      const replayed = knownReplays.get(c);
+      if (replayed && f_isAncestorOf(root, replayed, targetBranch)) continue;
+      mislabeled.add(c);
+    }
+  }
+  return mislabeled;
+}
+
 // 私有：读目录内 package.json 并解析（REQ-20261116-003 合并结果树扫描用）。文件不存在或
 // JSON 解析失败返回 null——清单缺失按无本地依赖放行（非 Node 项目；清单合法性与 dist-tag
 // 口径不在此判定，与发布预检「无 package.json 如实放行」一致）。
@@ -671,23 +739,38 @@ function f_manifestAt(dir) {
 // REQ-20261116-003：全部提交重放成功后、清理工作树前，扫描合并结果树的 package.json——
 // 检出 file:/link: 本地依赖即整批拒绝（reset --hard 回退到合并前主分支头，main 引用零变动、
 // 无部分合入），全部提交记失败并附检出明细与替换指引（重试在 dev 替换为正式版本后重开）。
-// REQ-20261208-003 依赖自动纳入：重放冲突时不再一律中止——在冲突提交的未选祖先里找「改过
-// 本批冲突文件、且无条目归属（已删除条目 / 无单号提交）」的提交，自动纳入本次合并：按祖先序
-// 插队先于依赖它的提交重放（仍走 cherry-pick -x 保留溯源），然后原提交继续重放；纳入本身再
-// 遇冲突按同一规则迭代（依赖链逐级纳入，候选集合有限且单调消耗，不会死循环）。有条目归属但
-// 未入选的祖先不自动纳入：中止置失败并点名缺失前置（短 hash + 主题）与依赖它的所选提交
-//（短 hash + 条目号）；无任何候选（与依赖无关的真实冲突）维持既有冲突报错口径。发布文档
-// 祖先不进候选（维持随「文档合并」步处理）。knownItems = 当前看板条目号集合（服务端读出后
-// 传入，缺省空集 = 主题带编号也按已删除条目处理）；langs / customDocs 与隔离分析同源传入，
-// 发布文档判定按版本口径。返回值新增 depsIncluded: [{ hash, subject, origin, ticket?,
-// dependedBy, includedAt }]（纳入留账，随 merge.depsIncluded 落账）；纳入提交的重放行
-// itemId 记 'dep'，随 merge.replays 追加（发布包含性排除清单自动覆盖）。
+// REQ-20261208-003 依赖自动纳入：重放冲突时不再一律中止——在冲突提交的未选祖先里找无条目
+// 归属（已删除条目 / 无单号提交）的代码提交，自动纳入本次合并：按祖先序插队先于依赖它的提交
+// 重放（仍走 cherry-pick -x 保留溯源），然后原提交继续重放；纳入本身再遇冲突按同一规则迭代
+//（依赖链逐级纳入，候选集合有限且单调消耗，不会死循环）。有条目归属但未入选的祖先不自动纳入：
+// 中止置失败并点名缺失前置（短 hash + 主题）与依赖它的所选提交（短 hash + 条目号）；无任何
+// 候选（与依赖无关的真实冲突）维持既有冲突报错口径。发布文档祖先不进候选（维持随「文档合并」
+// 步处理）。knownItems = 当前看板条目号集合（服务端读出后传入，缺省空集 = 主题带编号也按已
+// 删除条目处理）；langs / customDocs 与隔离分析同源传入，发布文档判定按版本口径。返回值新增
+// depsIncluded: [{ hash, subject, origin, ticket?, dependedBy, includedAt }]（纳入留账，随
+// merge.depsIncluded 落账）；纳入提交的重放行 itemId 记 'dep'，随 merge.replays 追加（发布
+// 包含性排除清单自动覆盖）。
 // BUG-20261208-003 内容已包含判定：cherry-pick 失败（冲突 / 空提交形态）先做「已包含探测」
 // ——提交的行级改动内容已在主分支当前内容（由其他提交先行带入，典型为发布文档重放）时按
 // 「已包含」处理：不报冲突、不在 main 产生新提交、继续重放后续提交；结果行带 via='content'
 // 与依据提交 basis，merge.replays 追加同源合入证据行（replayed=依据提交，发布包含性核验
 // 零改动即可消费）。互不兼容 / 部分在 main / 不可行核对形态从严照旧报冲突。
-export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs } = {}) {
+// BUG-20261208-004 失败不再被吞掉（EXPECT-01/02）：任一提交导致合并循环中止时，队列里尚未
+// 处理的所选提交逐个补失败行——被中止依赖提交直接依赖的首个所选提交记「依赖提交 <短 hash>
+// 重放失败」，其余记「前序提交失败，未执行」；没有失败行的条目不再被服务端按已有成功行误判
+// 为已合并，重试也不会把缺的提交永远排除在外。
+// BUG-20261208-004 报错条目号（EXPECT-03）：点名诊断的条目号取提交归属解析结果
+//（f_commitAttribution 返回的 ticket），不再出现「其条目 undefined」。
+// BUG-20261208-004 误标重放点名（EXPECT-04）：mislabeled = 误标提交集合（服务端经
+// i_findMislabeledCommits 读出后传入），集合内提交重放失败时报错写明「此前被误标为已合并」、
+// 本次失败原因与所属条目，不再提示「未入选本版本，请把该提交加入版本计划后重试」。
+// BUG-20261208-004 全量按序纳入（EXPECT-06/07）：无主代码提交（已删除条目 / 无单号）不再按
+// 「改过冲突文件」筛选，全部按 dev 原始顺序纳入重放；纯条目文档提交（变更全部为 .md 文档、
+// 归属条目）不纳入——条目文档跟随条目走，未入选 / 已删除条目的文档不进 main；「文档 + 代码」
+// 混合提交（归属已删除条目）重放冲突只落在 .md 条目文档上时跳过文档只重放代码
+//（f_replaySkippingDocs），不阻断代码衔接；有条目归属但未入选的提交不纳入，在无主代码提交
+// 用尽仍无法推进时按既有口径点名报错。
+export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs, mislabeled = null } = {}) {
   const baseBranch = i_precheckMerge(root, items);
   const targetBranch = i_resolveMainBranch(root) || 'main';
   // REQ-20261116-003：合并前主分支头——本地依赖拦截整批回退的基准（回退后 main 引用与合并前一致）
@@ -713,11 +796,15 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
   const known = knownItems instanceof Set
     ? knownItems
     : new Set((Array.isArray(knownItems) ? knownItems : []).map((s) => String(s || '')).filter(Boolean));
+  // BUG-20261208-004：误标提交集合（小写归一），重放失败时按 EXPECT-04 口径点名误标历史。
+  const mislabeledSet = new Set((Array.isArray(mislabeled) ? mislabeled : (mislabeled instanceof Set ? [...mislabeled] : []))
+    .map((h) => String(h || '').toLowerCase()).filter(Boolean));
   const enqueued = new Set(uniqueCommits);
   const selectedSet = new Set(uniqueCommits);
   const queue = uniqueCommits.map((c) => ({ commit: c, dep: false }));
   const depsIncluded = [];
   let qi = 0;
+  let loopFailed = null; // BUG-20261208-004：导致合并循环中止的失败（{ commit, dep }），收尾补失败行用
   const inPlace = baseBranch === targetBranch; // 理论上 dev 前置下不出现；保留与旧实现一致的兜底
   let wt = null;
   if (!inPlace) {
@@ -768,39 +855,72 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         continue;
       }
       // REQ-20261208-003 依赖判定：冲突时现场采集冲突文件清单（abort 前，未合并清单 ∪
-      // cherry-pick 输出的 CONFLICT 行），在该提交的未选祖先里找改过任一冲突文件、尚未
-      // 纳入 / 重放、非发布文档的候选，按归属分类处置。
+      // cherry-pick 输出的 CONFLICT 行），在该提交的未选祖先里找尚未纳入 / 重放、非发布文档
+      // 的候选，按归属分类处置。
       const conflictFiles = f_conflictFilesOf(r, cwd);
       const subject = String(f_gitRaw(root, ['log', '-1', '--format=%s', commit]).stdout || '').trim();
       const entryItem = orderedPairs.find((p) => p.commit === commit)?.itemId || '';
-      const candidates = f_unselectedAncestors(cwd, commit, targetBranch)
+      // BUG-20261208-004 误标注记（EXPECT-04）：误标提交重放失败时报错写明误标历史与本次原因。
+      const f_mislabelNote = (base) => (mislabeledSet.has(commit)
+        ? `此前被误标为已合并的提交 ${commit.slice(0, 8)}（所属条目 ${entryItem || '未知'}）本次重放失败：${base}`
+        : base);
+      // BUG-20261208-004（EXPECT-07）已删除条目「文档 + 代码」混合提交：重放冲突只落在 .md
+      // 条目文档上时跳过文档只重放代码——文档不进 main，代码部分不阻断。
+      const selfAtt = f_commitAttribution(subject, known);
+      if (entry.dep && selfAtt.origin === 'deleted-item' && conflictFiles.length
+        && conflictFiles.every((f) => String(f).toLowerCase().endsWith('.md'))) {
+        const docSkipped = f_replaySkippingDocs(cwd, commit);
+        if (docSkipped) {
+          outcome.set(commit, { ok: true });
+          replayRows.push({ itemId: 'dep', original: commit, replayed: docSkipped });
+          qi += 1;
+          continue;
+        }
+      }
+      // BUG-20261208-004（EXPECT-06/07）全量按序纳入：候选不再按「改过冲突文件」筛选——无主
+      // 代码提交（已删除条目 / 无单号）全部纳入；纯条目文档提交（变更全部为 .md、归属条目）
+      // 不纳入（条目文档跟随条目走，未入选 / 已删除条目的文档不带进 main）；有条目归属但未
+      // 入选的提交不纳入，留作点名诊断（无主代码提交用尽仍无法推进时触发）。
+      const ownerlessCode = [];
+      let blocker = null;
+      for (const c of f_unselectedAncestors(cwd, commit, targetBranch)
         .filter((c) => !selectedSet.has(c.hash) && !enqueued.has(c.hash))
-        .filter((c) => !f_isReleaseDocCommit(c.files, docNames))
-        .filter((c) => c.files.some((f) => conflictFiles.includes(f)));
-      // 有条目归属但未入选的候选不自动纳入：点名缺失前置与依赖它的所选提交后中止（SPEC-06）
-      const blocker = candidates.find((c) => f_commitAttribution(c.subject, known).origin === 'has-item');
-      if (blocker) {
+        .filter((c) => !f_isReleaseDocCommit(c.files, docNames))) {
+        const att = f_commitAttribution(c.subject, known);
+        if (att.origin === 'has-item') {
+          blocker = blocker || c;
+          continue;
+        }
+        if (!c.files.some((f) => !String(f).toLowerCase().endsWith('.md'))) continue; // 纯条目文档提交
+        ownerlessCode.push(c);
+      }
+      if (!ownerlessCode.length && blocker) {
+        // 有条目归属但未入选的候选不自动纳入：点名缺失前置与依赖它的所选提交后中止（SPEC-06；
+        // 条目号取归属解析结果，EXPECT-03 不再出现 undefined）
         f_gitRaw(cwd, ['cherry-pick', '--abort']); // 冲突现场清理（best-effort，不吞并报错）
+        const blockerAtt = f_commitAttribution(blocker.subject, known);
         outcome.set(commit, {
           ok: false,
-          error: `缺少前置提交 ${blocker.hash.slice(0, 8)}「${String(blocker.subject || '').slice(0, 80)}」（其条目 ${blocker.ticket} 仍在看板、未入选本版本，不自动纳入）：被${entry.dep ? '前置提交' : '所选提交'} ${commit.slice(0, 8)}${entryItem ? `（${entryItem}）` : ''}依赖——请把该提交加入版本计划后重试`.slice(0, 400),
+          error: f_mislabelNote(`缺少前置提交 ${blocker.hash.slice(0, 8)}「${String(blocker.subject || '').slice(0, 80)}」（其条目 ${blockerAtt.ticket || '未知'} 仍在看板、未入选本版本，不自动纳入）：被${entry.dep ? '前置提交' : '所选提交'} ${commit.slice(0, 8)}${entryItem ? `（${entryItem}）` : ''}依赖——请把该提交加入版本计划后重试`.slice(0, 380)).slice(0, 400),
         });
+        loopFailed = { commit, dep: entry.dep === true };
         break; // 逐条推进：一条失败即中止，保留已成功条目供重试续传
       }
-      if (!candidates.length) {
+      if (!ownerlessCode.length) {
         // 无候选：与依赖无关的真实冲突，维持现有冲突报错口径（提交 + 冲突文件清单 + 原因）
         const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
         f_gitRaw(cwd, ['cherry-pick', '--abort']);
         outcome.set(commit, {
           ok: false,
-          error: `隔离合并冲突（提交 ${commit.slice(0, 12)}${subject ? `「${subject.slice(0, 80)}」` : ''}${conflictFiles.length ? `；冲突文件：${conflictFiles.slice(0, 8).join('、')}` : ''}）：${(detail || '冲突').slice(0, 240)}`.slice(0, 400),
+          error: f_mislabelNote(`隔离合并冲突（提交 ${commit.slice(0, 12)}${subject ? `「${subject.slice(0, 80)}」` : ''}${conflictFiles.length ? `；冲突文件：${conflictFiles.slice(0, 8).join('、')}` : ''}）：${(detail || '冲突').slice(0, 240)}`.slice(0, 380)).slice(0, 400),
         });
+        loopFailed = { commit, dep: entry.dep === true };
         break; // 逐条推进：一条失败即中止，保留已成功条目供重试续传
       }
-      // 自动纳入（宁多勿缺）：abort 后把无条目归属候选按祖先序插队到当前提交之前，原提交
-      // 重新排队现场继续重放；纳入本身再遇冲突由同一分支迭代（依赖链逐级纳入）。
+      // 自动纳入（全量按序，宁多勿缺）：abort 后把无主代码提交按祖先序插队到当前提交之前，
+      // 原提交重新排队现场继续重放；纳入本身再遇冲突由同一分支迭代（依赖链逐级纳入）。
       f_gitRaw(cwd, ['cherry-pick', '--abort']);
-      const inserts = candidates.map((c) => {
+      const inserts = ownerlessCode.map((c) => {
         const att = f_commitAttribution(c.subject, known);
         enqueued.add(c.hash);
         const row = { hash: c.hash, subject: c.subject || '', origin: att.origin };
@@ -811,6 +931,23 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         return { commit: c.hash, dep: true };
       });
       queue.splice(qi, 1, ...inserts, entry); // 原位换入：先重放候选（祖先序），随后原提交重试（qi 不变）
+    }
+    // BUG-20261208-004 失败不再被吞掉（EXPECT-01/02）：合并循环中止后，队列里尚未处理的所选
+    // 提交逐个补失败行——被中止依赖提交直接依赖的首个所选提交记「依赖提交 <短 hash> 重放
+    // 失败」，其余记「前序提交失败，未执行」；没有失败行的条目不再被服务端按已有成功行误判
+    // 为已合并，版本如实停在失败待重试。
+    if (loopFailed) {
+      let depFailureMarked = false;
+      for (let k = qi; k < queue.length; k++) {
+        const pendingEntry = queue[k];
+        if (pendingEntry.dep || outcome.has(pendingEntry.commit)) continue;
+        if (loopFailed.dep && !depFailureMarked) {
+          depFailureMarked = true;
+          outcome.set(pendingEntry.commit, { ok: false, error: `依赖提交 ${loopFailed.commit.slice(0, 8)} 重放失败，本次未执行：${outcome.get(loopFailed.commit)?.error || '合并失败'}`.slice(0, 400) });
+        } else {
+          outcome.set(pendingEntry.commit, { ok: false, error: `前序提交失败，未执行（${loopFailed.commit.slice(0, 8)}）`.slice(0, 400) });
+        }
+      }
     }
     // REQ-20261116-003：全部提交重放成功（无冲突中止行）后、清理工作树前，扫描合并结果树的
     // package.json（隔离工作树即 main 的合并结果树；main 原本没有清单而重放引入时同样覆盖）。

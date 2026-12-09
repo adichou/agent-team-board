@@ -29,7 +29,7 @@ import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopB
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeDeps, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
-import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
+import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_findMislabeledCommits, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
@@ -1467,7 +1467,12 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         // 冲突即中止并说明原因；重试只补未合并条目（幂等续传）。
         // BUG-20260921-015：一条目多提交逐提交展开并按 Git 依赖顺序重放；既有 replays 证据
         // 一并传入（已重放提交幂等记成功，不重复 cherry-pick）。
-        const pending = v.items.filter((x) => !x.mergedAt);
+        // BUG-20261208-004 误标恢复（EXPECT-04/05）：条目已标已合并但其提交既非 main 祖先、
+        // 也无已进 main 的重放记录时，重开合并把这些提交重新入队自动重放，不因「已合并」标记
+        // 被跳过；误标提交集合随合并传入，重放失败时由合并层点名误标历史与被依赖条目。
+        const mislabeled = i_findMislabeledCommits(root, v.items, v.merge?.replays || []);
+        const f_itemCommits = (x) => [...new Set((Array.isArray(x?.commits) && x.commits.length ? x.commits : (x?.commit ? [x.commit] : [])).map((h) => String(h || '').trim().toLowerCase()).filter(Boolean))];
+        const pending = v.items.filter((x) => !x.mergedAt || f_itemCommits(x).some((c) => mislabeled.has(c)));
         // REQ-20261208-003：看板现存条目号集合作归属判定依据（编号仍存在的未选祖先不自动
         // 纳入，合并失败点名诊断）；语言集与自定义文档随版本传入，发布文档祖先判定同源。
         const knownItems = new Set(i_listItems(board).map((it) => String(it.id || '')));
@@ -1479,6 +1484,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
           knownItems,
           langs: v.langs,
           customDocs: v.customDocs,
+          mislabeled,
         });
         // REQ-20260915-002：全量合并成功时记录最终主分支头（作为发布冻结证据；
         // 旧计划无 merge.mainSha 时按「候选 + 额外提交」口径展示）。
@@ -1488,7 +1494,9 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         for (const x of r.results || []) {
           itemOk.set(x.itemId, itemOk.get(x.itemId) !== false && x.ok === true);
         }
-        const allMerged = v.items.every((it) => it.mergedAt || itemOk.get(it.itemId) === true);
+        // BUG-20261208-004：已合并标记只在「无未进 main 的误标提交」时才算数（误标条目按本轮
+        // 重放结果判定，重放失败不因旧 mergedAt 误判为已合并）。
+        const allMerged = v.items.every((it) => (it.mergedAt && !f_itemCommits(it).some((c) => mislabeled.has(c))) || itemOk.get(it.itemId) === true);
         let mainSha = null;
         if (allMerged) {
           const sha = liteChildProcess.spawnSync('git', ['rev-parse', `refs/heads/${i_resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
