@@ -43,8 +43,25 @@ ok 4 - SC-08 已删除条目文档不带入且混合提交不阻断
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-09T09:01:36.536Z · /Users/adichou/Documents/src/agent-team-board · cb3fdf6969eb863cc35753acc41939734879d774 · `node --test --test-name-pattern ^(?:SC-01 依赖提交失败记入条目失败行|SC-02 中止后未处理提交补失败行|SC-03 报错条目号显示真实编号|SC-04 误标提交重放失败点名误标与依赖条目)$ scripts/tests/ui/build/build-merge-swallow-bug-20261208-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 依赖提交失败记入条目失败行
+ok 2 - SC-02 中止后未处理提交补失败行
+ok 3 - SC-03 报错条目号显示真实编号
+ok 4 - SC-04 误标提交重放失败点名误标与依赖条目
+````
+
+- 2026-12-09T09:01:39.958Z · /Users/adichou/Documents/src/agent-team-board · cb3fdf6969eb863cc35753acc41939734879d774 · `node --test --test-name-pattern ^(?:SC-05 误标提交重试重新入队重放|SC-06 改名链全量按序纳入|SC-07 无主代码提交全量按序纳入|SC-08 已删除条目文档不带入且混合提交不阻断)$ scripts/tests/ui/build/build-merge-recover-bug-20261208-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-05 误标提交重试重新入队重放
+ok 2 - SC-06 改名链全量按序纳入
+ok 3 - SC-07 无主代码提交全量按序纳入
+ok 4 - SC-08 已删除条目文档不带入且混合提交不阻断
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261208-004/1796806783494-96091a14`。
