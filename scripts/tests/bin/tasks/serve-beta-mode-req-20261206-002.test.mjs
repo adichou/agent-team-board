@@ -99,16 +99,37 @@ function f_seedRegistry(file, projects) {
 // 私有：源码启动——宿主终端直接以 node 运行真实源码入口（不经安装包装器），返回 serve 进程结果。
 // 守卫钩子经钩子夹具根的真实副本放行非写入命令，无需复位钩子世界（复位会重建内存卷，抹掉 /tmp
 // 与本文件的排除清单）。
+// 不传端口（port === null）时剔除子进程环境里的 ATB_PORT 与 ATB_MODE（BUG-20261204-005 EXPECT-06）：
+// 宿主 Bash 的环境按 liteProcess.env（mock 世界与测试进程环境单轨同源）快照，env 覆盖只能改值不能
+// 删键，故在 serve 调用期间从测试进程环境临时剔除、收尾恢复——否则 beta 看板拉起的定时任务继承的
+// ATB_PORT 会抢在「模式缺省端口」档生效（serve 的「ATB_PORT 优先于缺省值」是 REQ-20260908-004 既有
+// 行为，业务不改）；显式传端口时照常设置 ATB_PORT。
 async function f_betaServe(projectRoot, registryFile, port) {
-  const env = { ATB_REGISTRY: registryFile };
-  if (port !== null) env.ATB_PORT = String(port);
-  const agent = i_createMockAgent({ projectRoot, env });
-  const outcome = await agent.bash(`node '${f_REPO}scripts/atb.mjs' serve`);
-  if (outcome.blocked) return { exitCode: null, stdout: '', stderr: `钩子拦截：${outcome.reason}` };
-  return outcome.result;
+  const savedEnv = {};
+  if (port === null) {
+    for (const key of ['ATB_PORT', 'ATB_MODE']) {
+      if (key in process.env) {
+        savedEnv[key] = process.env[key];
+        delete process.env[key];
+      }
+    }
+  }
+  try {
+    const env = { ATB_REGISTRY: registryFile };
+    if (port !== null) env.ATB_PORT = String(port);
+    const agent = i_createMockAgent({ projectRoot, env });
+    const outcome = await agent.bash(`node '${f_REPO}scripts/atb.mjs' serve`);
+    if (outcome.blocked) return { exitCode: null, stdout: '', stderr: `钩子拦截：${outcome.reason}` };
+    return outcome.result;
+  } finally {
+    for (const [key, value] of Object.entries(savedEnv)) process.env[key] = value;
+  }
 }
 
 // 私有：命令启动——把安装形态源码根按 npm 全局流程装进内存前缀，再经声明的 atb 命令运行 serve。
+// 不传端口（port === null）时从子进程环境剔除 ATB_PORT 与 ATB_MODE（其余变量照常继承测试进程环境；
+// BUG-20261204-005 EXPECT-06 同款剔除，判据见 f_betaServe 注释）：按键过滤重建副本，不对展开自
+// process.env 的对象做成员赋值；显式传端口时照常设置 ATB_PORT。
 async function f_defaultServe(projectRoot, registryFile, port) {
   const bin = path.join(f_CMD_PREFIX, 'bin');
   if (!liteFs.existsSync(path.join(bin, 'atb'))) {
@@ -116,7 +137,9 @@ async function f_defaultServe(projectRoot, registryFile, port) {
     if (installed.status !== 0) throw new Error(`安装形态源码根安装失败：${installed.stderr || installed.stdout}`);
   }
   const baseEnv = { ...process.env, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + process.env.PATH };
-  const env = port === null ? baseEnv : { ...baseEnv, ATB_PORT: String(port) };
+  const env = port === null
+    ? Object.fromEntries(Object.entries(baseEnv).filter(([name]) => name !== 'ATB_PORT' && name !== 'ATB_MODE'))
+    : { ...baseEnv, ATB_PORT: String(port) };
   const child = liteChildProcess.spawn('atb', ['serve'], { cwd: projectRoot, env });
   let stdout = '';
   let stderr = '';
@@ -357,4 +380,47 @@ test('SC-07 默认模式看板不显示 beta 徽标', async function testDefault
   const health = await f_health(port);
   assert.ok(health.ok, `健康接口应可访问：${health.error || health.status || ''}`);
   assert.equal(health.json && health.json.mode, 'default', `健康接口应标明 default 模式：${JSON.stringify(health.json)}`);
+});
+
+/**
+ * 场景：测试进程环境带着 ATB_PORT（如 beta 看板拉起的定时任务继承服务进程环境）时，两种启动方式
+ *       不带端口参数 serve 的缺省端口与不带该变量的环境结果一致（BUG-20261204-005 EXPECT-06a/06b 防线）。
+ * 输入：【环境】测试进程环境先后注入 ATB_PORT=7777、ATB_PORT=8888（收尾恢复原值）；【文件】内存卷中的
+ *       看板项目与独立注册表；【命令】node 源码入口 serve 与安装形态 atb serve，均不带端口参数；
+ *       【观测】守护进程 spawn 账本（命中即不执行内置，缺省端口实际绑定成败不参与断言）。
+ * 预期：两种注入环境下源码启动（beta 模式）缺省端口仍为 7777、命令启动（默认模式）仍保持 8888——缺省
+ *       端口只由启动方式决定，不继承环境里的 ATB_PORT；显式端口的生效性由 SC-01/SC-02 既有断言覆盖。
+ * 单号：BUG-20261204-005（EXPECT-06a/06b）
+ */
+test('SC-BUG-20261204-005-01 缺省端口不继承启动环境里的 ATB_PORT', async function testDefaultPortIgnoresInheritedAtbPortEnv(t) {
+  const daemonPorts = f_watchDaemonPort(t);
+  const savedPort = process.env.ATB_PORT;
+  try {
+    // 输入：先后注入 ATB_PORT=7777 与 ATB_PORT=8888，两种启动方式均不带端口参数 serve
+    let servedCount = 0;
+    // 预期 1：观测开始前守护进程启动账本为空（初始基线）
+    assert.equal(daemonPorts.length, 0, '观测开始前守护进程启动账本应为空');
+    for (const injected of ['7777', '8888']) {
+      process.env.ATB_PORT = injected;
+      const betaRegistry = `/mock/req-20261206-002/registry-beta-envport-${injected}.json`;
+      f_seedBoardProject('/mock/beta-board', 'agent-team-board');
+      f_seedRegistry(betaRegistry, ['/mock/beta-board']);
+      await f_betaServe('/mock/beta-board', betaRegistry, null);
+      servedCount += 1;
+      const defaultRegistry = `/mock/req-20261206-002/registry-default-envport-${injected}.json`;
+      f_seedBoardProject('/mock/project', 'plain-app');
+      f_seedRegistry(defaultRegistry, ['/mock/project']);
+      await f_defaultServe('/mock/project', defaultRegistry, null);
+      servedCount += 1;
+      // 预期 2：源码启动（beta 模式）缺省端口不受注入环境影响，保持 7777
+      assert.equal(daemonPorts[servedCount - 2], '7777', `注入 ATB_PORT=${injected} 时源码启动（beta 模式）缺省端口仍应为 7777，实际 ${daemonPorts[servedCount - 2]}`);
+      // 预期 3：命令启动（默认模式）缺省端口不受注入环境影响，保持 8888
+      assert.equal(daemonPorts[servedCount - 1], '8888', `注入 ATB_PORT=${injected} 时命令启动（默认模式）缺省端口应保持 8888，实际 ${daemonPorts[servedCount - 1]}`);
+      // 预期 4：观测账本与启动次数一致，没有额外守护进程启动
+      assert.equal(daemonPorts.length, servedCount, `注入 ATB_PORT=${injected} 后应累计观测到 ${servedCount} 次看板守护进程启动，实际 ${daemonPorts.length} 次`);
+    }
+  } finally {
+    if (savedPort === undefined) delete process.env.ATB_PORT;
+    else process.env.ATB_PORT = savedPort;
+  }
 });
