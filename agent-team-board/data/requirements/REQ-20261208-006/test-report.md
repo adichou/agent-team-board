@@ -62,8 +62,44 @@ ok 2 - REQ-20261208-006 直接安装暂停页面时钟被统一入口规则报�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-09T20:45:18.527Z · /Users/adichou/Documents/src/agent-team-board · fa86a38ca5dd94be158fc91a85850ec8e6360680 · `node --test --test-name-pattern ^(?:预装页面时钟后推进即触发主轮询)$ scripts/tests/ui/tasks/page-clock-polling-req-20261208-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 预装页面时钟后推进即触发主轮询
+````
+
+- 2026-12-09T20:45:19.648Z · /Users/adichou/Documents/src/agent-team-board · fa86a38ca5dd94be158fc91a85850ec8e6360680 · `node --test --test-name-pattern ^(?:lite-browser-timer 资源退役后不再被页面请求与放行)$ scripts/tests/ui/tasks/browser-timer-retire-req-20261208-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - lite-browser-timer 资源退役后不再被页面请求与放行
+````
+
+- 2026-12-09T20:45:20.627Z · /Users/adichou/Documents/src/agent-team-board · fa86a38ca5dd94be158fc91a85850ec8e6360680 · `node --test --test-name-pattern ^(?:上限旋钮调小后超限请求被拒且未超限提交照常)$ scripts/tests/ui/requirements/body-limit-knob-req-20261208-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 上限旋钮调小后超限请求被拒且未超限提交照常
+````
+
+- 2026-12-09T20:45:21.792Z · /Users/adichou/Documents/src/agent-team-board · fa86a38ca5dd94be158fc91a85850ec8e6360680 · `node --test --test-name-pattern ^(?:默认上限 12 MiB 边界：恰超一字节被拒恰少一字节受理)$ scripts/tests/ui/requirements/body-limit-default-req-20261208-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 默认上限 12 MiB 边界：恰超一字节被拒恰少一字节受理
+````
+
+- 2026-12-09T20:45:25.452Z · /Users/adichou/Documents/src/agent-team-board · fa86a38ca5dd94be158fc91a85850ec8e6360680 · `node --test --test-name-pattern ^(?:拨快一小时到期检查触发降到个位数且任务照常启动)$ scripts/tests/ui/tasks/cron-tick-idle-req-20261208-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 拨快一小时到期检查触发降到个位数且任务照常启动
+````
+
+- 2026-12-09T20:45:26.418Z · /Users/adichou/Documents/src/agent-team-board · fa86a38ca5dd94be158fc91a85850ec8e6360680 · `node --test --test-name-pattern ^(?:REQ-20261208-006 闸门定时器写法被固定睡眠规则报错|REQ-20261208-006 直接安装暂停页面时钟被统一入口规则报错)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - REQ-20261208-006 闸门定时器写法被固定睡眠规则报错
+ok 2 - REQ-20261208-006 直接安装暂停页面时钟被统一入口规则报错
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261208-006/1796849024407-f8ab9fcf`。
