@@ -180,21 +180,25 @@ test('SC-07 无主代码提交全量按序纳入', async function test_SC07_无�
 });
 
 /** 场景：SC-08（EXPECT-07）已删除条目文档不带入、混合提交文档冲突不阻断——纯条目文档提交
- * E_doc 与「文档 + 代码」混合提交 M 都属于已删除条目；M 的重放冲突只落在其条目文档上时应跳过
- * 文档继续重放代码部分：合并成功、main 无该条目文档、代码变更完整落进 main。
+ * E_doc 与「文档 + 代码」混合提交 M 都属于已删除条目；示例文档放在该条目的条目目录内
+ *（agent-team-board/data/requirements/<条目ID>/，条目文档按路径判定、不看扩展名——
+ * BUG-20261209-005 落定、BUG-20261209-008 保留的口径，条目目录外的 .md 不属于条目文档）。
+ * M 的重放冲突只落在其条目文档上时应跳过文档继续重放代码部分：合并成功、main 无该条目文档、
+ * 代码变更完整落进 main。
  * 单号：BUG-20261208-004。 */
 test('SC-08 已删除条目文档不带入且混合提交不阻断', async function test_SC08_已删除条目文档不带入且混合提交不阻断(t) {
-  // 输入：已完成条目 A（看板无 REQ-20260901-001）；Git：E_doc 创建该已删除条目的文档 docs/note.md
-  // → M 混合提交（改 lib.js + 改 docs/note.md）→ A 的提交 P 依赖 M 改 lib.js
+  // 输入：已完成条目 A（看板无 REQ-20260901-001）；Git：E_doc 创建该已删除条目条目目录内的
+  // 文档 note.md → M 混合提交（改 lib.js + 改同一文档）→ A 的提交 P 依赖 M 改 lib.js
+  const docPath = 'agent-team-board/data/requirements/REQ-20260901-001/note.md';
   const a = i_item(1, { status: 'done' });
   let docHash, mixedHash;
   const f = await i_openBuild(t, { git: false, ...i_boardData({ items: [a] }), versions: [{ ...i_VERSION, merge: {}, items: [] }], setup() {
     f_initRepo();
-    f_commit('docs/note.md', '文档 v1\n', 'docs: 条目文档补充 REQ-20260901-001');
+    f_commit(docPath, '文档 v1\n', 'docs: 条目文档补充 REQ-20260901-001');
     docHash = f_git(['rev-parse', 'HEAD']);
     liteFs.writeFileSync(`${i_PROJECT_ROOT}/lib.js`, '混合-行\n基线\n');
-    liteFs.writeFileSync(`${i_PROJECT_ROOT}/docs/note.md`, '文档 v2\n');
-    f_git(['add', '--', 'lib.js', 'docs/note.md']);
+    liteFs.writeFileSync(`${i_PROJECT_ROOT}/${docPath}`, '文档 v2\n');
+    f_git(['add', '--', 'lib.js', docPath]);
     f_git(['commit', '-m', 'refactor: 混合提交 REQ-20260901-001']);
     mixedHash = f_git(['rev-parse', 'HEAD']);
     f_commit('lib.js', 'P-功能\n混合-行\n基线\n', 'feat: 条目A提交 P');
@@ -203,11 +207,12 @@ test('SC-08 已删除条目文档不带入且混合提交不阻断', async funct
   } });
   await f_mergeViaPage(f);
   await f_waitMergeSettled(f);
-  // 预期 1：混合提交的文档冲突不阻断，版本已合并（未修复时文档冲突会把纯文档提交 E_doc 一并
-  // 纳入，最终误把已删除条目的文档带进 main——合并同样「成功」，但内容被污染）
+  // 预期 1：混合提交的文档冲突不阻断，版本已合并（E_doc 只改条目目录内文档、判为纯条目文档
+  // 提交不纳入；M 的重放冲突只落在条目目录内的文档上——main 缺该文件必冲突，跳过文档后代码
+  // 部分照常重放）
   assert.equal(f_readVersion(f).status, 'merged', '文档冲突不阻断代码重放，版本应合并成功');
-  // 预期 2：已删除条目的条目文档不带入 main（未修复时 docs/note.md 被带入）
-  assert.equal(f_mainShow('docs/note.md'), null, '已删除条目的条目文档不得带入 main');
+  // 预期 2：已删除条目的条目文档（条目目录内文件）不带入 main（未修复时该文档被一并带进 main）
+  assert.equal(f_mainShow(docPath), null, '已删除条目的条目文档不得带入 main');
   // 预期 3：纯条目文档提交 E_doc 不进纳入清单
   const deps = (f_readVersion(f).merge?.depsIncluded || []).map((d) => d.hash);
   assert.ok(!deps.includes(docHash), '纯条目文档提交不得进入纳入清单');
