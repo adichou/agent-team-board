@@ -1470,7 +1470,30 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         // BUG-20261208-004 误标恢复（EXPECT-04/05）：条目已标已合并但其提交既非 main 祖先、
         // 也无已进 main 的重放记录时，重开合并把这些提交重新入队自动重放，不因「已合并」标记
         // 被跳过；误标提交集合随合并传入，重放失败时由合并层点名误标历史与被依赖条目。
-        const mislabeled = i_findMislabeledCommits(root, v.items, v.merge?.replays || []);
+        // BUG-20261209-002（EXPECT-04）重放证据不限版本计划：合并传入的重放记录取跨计划汇总
+        // ——当前计划 merge.replays 优先，其余计划按原始提交号去重补齐（版本列表 BLD 编号倒序
+        // = 较新计划优先）。实际场景：99e69313 → 353504e7 的重放记录在 1.0.0（BLD-20260927-001）
+        // 计划里，2.0.0 计划没有——只查当前计划时「重放副本已在 main」的提交仍被当成未入选。
+        // 汇总供误标探测与依赖查找共用：候选排除、幂等续传据此认出已进 main 的重放副本；
+        // 读取异常降级为当前计划记录（best-effort，不阻塞合并）。
+        const f_replayRows = (vv) => (Array.isArray(vv?.merge?.replays) ? vv.merge.replays : [])
+          .filter((r0) => r0 && r0.original && r0.replayed);
+        let replaysAll = f_replayRows(v);
+        try {
+          const f_seen = new Set(replaysAll.map((r0) => String(r0.original).toLowerCase()));
+          for (const other of i_listVersions(board)) {
+            if (other.id === v.id) continue;
+            for (const r0 of f_replayRows(other)) {
+              const key = String(r0.original).toLowerCase();
+              if (f_seen.has(key)) continue;
+              f_seen.add(key);
+              replaysAll.push(r0);
+            }
+          }
+        } catch {
+          replaysAll = [...f_replayRows(v)]; // 版本计划读取异常：降级回当前计划记录
+        }
+        const mislabeled = i_findMislabeledCommits(root, v.items, replaysAll);
         const f_itemCommits = (x) => [...new Set((Array.isArray(x?.commits) && x.commits.length ? x.commits : (x?.commit ? [x.commit] : [])).map((h) => String(h || '').trim().toLowerCase()).filter(Boolean))];
         const pending = v.items.filter((x) => !x.mergedAt || f_itemCommits(x).some((c) => mislabeled.has(c)));
         // REQ-20261208-003：看板现存条目号集合作归属判定依据（编号仍存在的未选祖先不自动
@@ -1480,7 +1503,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
           versionId: v.id,
           versionName: v.name,
           items: pending,
-          replays: v.merge?.replays || [],
+          replays: replaysAll,
           knownItems,
           langs: v.langs,
           customDocs: v.customDocs,

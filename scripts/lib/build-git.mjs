@@ -723,6 +723,30 @@ function f_manifestAt(dir) {
   }
 }
 
+// BUG-20261209-002 溯源标记扫描（EXPECT-05，只读 best-effort）：主分支历史提交信息里的
+// cherry-pick -x 溯源标记——挑选合并重放的副本提交信息自带「(cherry picked from commit
+// <原始 hash>)」行，出现在主分支 log 里的副本天然是主分支祖先，凭标记即可确认原始提交的
+// 内容已进主分支。返回 原始 hash → 副本 hash 映射（均小写）：版本计划的重放记录全部读不到
+//（记录丢失 / 跨仓迁移）时，该映射作为「已在主分支」的兜底证据。标记里的原始 hash 按
+// cherry-pick -x 落笔口径（完整提交号）精确匹配，缩写标记匹配不上视为无证据（不猜测）；
+// 历史读取失败返回空映射（从严按无兜底证据处理，不改变冲突语义）。
+function f_cherryPickMarkers(root, targetBranch) {
+  const markers = new Map();
+  try {
+    const out = f_gitOk(root, ['log', `refs/heads/${targetBranch}`, '--format=%H%x00%B%x00'], '读取主分支溯源标记');
+    const chunks = String(out || '').split('\u0000'); // %H 与 %B 以 NUL 分隔成对出现（提交信息按 git 规则不含 NUL）
+    for (let i = 0; i + 1 < chunks.length; i += 2) {
+      const replayed = chunks[i].trim().toLowerCase();
+      if (!/^[0-9a-f]{40,64}$/.test(replayed)) continue;
+      const m = /\(cherry picked from commit ([0-9a-f]{7,64})\)/i.exec(chunks[i + 1] || '');
+      if (m) markers.set(m[1].toLowerCase(), replayed);
+    }
+  } catch {
+    return new Map();
+  }
+  return markers;
+}
+
 // 受限写（隔离合并）：把版本所选条目的 commit 逐条 cherry-pick 重放入主分支（-x 保留原始
 // 提交溯源）。与旧 merge --no-ff 的关键差异：cherry-pick 只重放所选提交自身的变更，不把其
 // 未选祖先带入 main（共享 dev 上只选 B 不再夹带先前未选 A）。执行隔离：非主分支时在临时
@@ -773,6 +797,9 @@ function f_manifestAt(dir) {
 // BUG-20261209-002 重放副本不算候选：依赖查找列候选时排除「重放记录副本已是主分支祖先」的
 // 提交（原始 hash 是主分支祖先的由 git log 天然排除）——挑选合并的副本已在 main 时该提交
 // 内容已进主分支，不纳入重放、不点名「缺少前置提交」假障碍（点名对象只限确实未进 main 的）。
+// 证据来源两级（EXPECT-04 / EXPECT-05）：传入 replays 为跨全部版本计划的 merge.replays 汇总
+//（服务端聚合，任何计划有记录都算数）；任何计划都读不到记录时以主分支历史 cherry-pick -x
+// 溯源标记兜底（计划记录优先，标记只补缺口）。
 export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs, mislabeled = null } = {}) {
   const baseBranch = i_precheckMerge(root, items);
   const targetBranch = i_resolveMainBranch(root) || 'main';
@@ -781,6 +808,12 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
   const knownReplays = new Map((Array.isArray(replays) ? replays : [])
     .filter((r) => r && r.original && r.replayed)
     .map((r) => [String(r.original).toLowerCase(), String(r.replayed).toLowerCase()]));
+  // BUG-20261209-002（EXPECT-05）：计划记录读不到的原始提交以主分支溯源标记兜底——标记副本
+  // 出现在主分支 log 里即为主分支祖先，命中后同样不进候选、不重复重放、不点名「缺少前置
+  // 提交」；计划记录优先，已有记录的原始提交不被标记覆盖。
+  for (const [orig, replayed] of f_cherryPickMarkers(root, targetBranch)) {
+    if (!knownReplays.has(orig)) knownReplays.set(orig, replayed);
+  }
   const orderedPairs = f_replayPairsOrdered(root, items, targetBranch);
   // 共享提交按 hash 去重：同一提交只进一次执行循环（各关联条目共享同一执行结果）
   const uniqueCommits = [];
@@ -888,7 +921,8 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
       // 主分支祖先的（git log 主分支..<提交> 天然不含），和重放记录里的副本是主分支祖先的
       // （挑选合并以 cherry-pick 重放，原始提交不进主分支历史，副本可达不改变原始提交的
       // 排除结果）。这类提交内容已在 main 上，既不纳入重放（幂等口径同执行侧），也不算
-      // 「缺少前置提交」的 blocker；重试续传传入的 replays 即版本计划 merge.replays。
+      // 「缺少前置提交」的 blocker；重放证据为跨全部版本计划的 merge.replays 汇总，计划记录
+      // 读不到的提交由主分支 cherry-pick -x 溯源标记兜底（EXPECT-04 / EXPECT-05）。
       const ownerlessCode = [];
       let blocker = null;
       for (const c of f_unselectedAncestors(cwd, commit, targetBranch)
