@@ -36,8 +36,18 @@ ok 6 - SC-06 实际2.0.0形态新建技能文档进main且后续提交可重放
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-09T09:10:28.394Z · /Users/adichou/Documents/src/agent-team-board · 4adb9174b7ac4601d5b217ebf1fd6ef8d9a84b00 · `node --test --test-name-pattern ^(?:SC-01 定向重放不再丢技能文档且后续提交正常重放|SC-02 跳过范围恰为条目文档与托管文件|SC-03 未托管根目录发布文档参与核对进main|SC-04 未托管根目录发布文档核对不上报真实冲突|SC-05 无主提交非条目md冲突按真实冲突处理|SC-06 实际2\.0\.0形态新建技能文档进main且后续提交可重放)$ scripts/tests/ui/build/build-merge-replayskip-bug-20261209-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 定向重放不再丢技能文档且后续提交正常重放
+ok 2 - SC-02 跳过范围恰为条目文档与托管文件
+ok 3 - SC-03 未托管根目录发布文档参与核对进main
+ok 4 - SC-04 未托管根目录发布文档核对不上报真实冲突
+ok 5 - SC-05 无主提交非条目md冲突按真实冲突处理
+ok 6 - SC-06 实际2.0.0形态新建技能文档进main且后续提交可重放
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261209-008/1796807336872-172cfe2d`。
