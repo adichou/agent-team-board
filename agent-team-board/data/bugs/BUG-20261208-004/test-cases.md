@@ -17,6 +17,7 @@
 | --- | --- | --- | --- | --- | --- |
 | SC-01 ~ SC-08（本单新增 8 条） | 上列两个新测试文件 | 落实 EXPECT-01 ~ EXPECT-07 全部新行为 | 失败语义（失败行、误标判定、报错文案）与纳入范围（全量按序纳入、文档不带入） | 新增：现有实现把无失败行的条目误标为已合并、报错条目号显示 undefined、按「已合并」跳过误标条目、只按冲突文件路径纳入，均与本单期望行为相悖 | 见下方「运行命令」 |
 | SC-DEPS-04（REQ-20261208-003） | `scripts/tests/ui/build/build-deps-req-20261208-003.test.mjs` 的 `test_SC_DEPS_04_无主祖先随全量纳入按序进入main` | 原 SPEC-04「不被依赖的未选祖先不纳入」被本单 EXPECT-07「无主代码提交全量按序纳入」废止（2026-12-08 用户确认全量按序纳入方案，2026-12-09 续跑答复 q1 再次确认） | 路径无关的无单号祖先 Y 从「不纳入、不进 main、不进留账」改为「按 dev 原始顺序纳入、落进 main、进留账与区块」；main 增量从 X + A 两条改为 X + Y + A 三条 | 修订：改写该用例断言为新口径（Y 进 main、depsIncluded 按序含 X 与 Y、区块两行），用例名与说明同步改写并注明修订依据；2026-12-09 复审轮查明上一轮唯一红灯是用例自身交互缺陷（末条 UI 断言未展开默认收起的 bld-iso-auto 区块就用 innerText 断言行内容，折叠 details 的 innerText 只含 summary，恒红），已在该断言前补「先点 summary 展开」步骤（对齐 SC-DEPS-03 写法，断言口径未改），修复已在工作区、执行转绿 | `node --test --test-name-pattern "^SC-DEPS-04 .*" scripts/tests/ui/build/build-deps-req-20261208-003.test.mjs` |
+| SC-08（本单，2026-12-09 第二次分析轮修订测试数据） | `scripts/tests/ui/build/build-merge-recover-bug-20261208-004.test.mjs` 的 `test_SC08_已删除条目文档不带入且混合提交不阻断` | EXPECT-07「已删除条目的条目文档不带入 main、混合提交的文档冲突不阻断代码重放」的口径被后续条目收窄：BUG-20261209-005 落定「条目文档按路径判定（条目目录 `agent-team-board/data/{requirements,bugs}/<条目ID>/` 内才算，不看扩展名）」，BUG-20261209-008 确认规格进一步规定条目目录外的 `.md`（技能文档、子目录说明等）按普通文件重放、无主提交里非条目 Markdown 的冲突按真实冲突处理——两条规格与 SC-08 原数据互斥，只能留一个（2026-12-09 用户决定保留 BUG-20261209-008 规格、修订 SC-08 数据） | 输入里代表「已删除条目文档」的示例文件 `docs/note.md` 不在条目目录内，照原数据它不属于条目文档，无法再代表「已删除条目的文档不带入」这一行为；断言意图不受影响 | 修订：示例文件从条目目录外的 `docs/note.md` 换到已删除条目 REQ-20260901-001 的条目目录内（`agent-team-board/data/requirements/REQ-20260901-001/note.md`），断言与用例名未动、不放宽；引用块原文未变，按「领取时已有引用块」口径不要求红灯 | `node --test --test-name-pattern "^SC-05 .*|^SC-06 .*|^SC-07 .*|^SC-08 .*" scripts/tests/ui/build/build-merge-recover-bug-20261208-004.test.mjs`（修订后 4 条全绿，见「红灯与执行事实」） |
 
 其余既有用例逐一核查、确认不受影响，依据如下：
 
@@ -29,12 +30,13 @@
 - 分析轮（修复完成前）：SC-01 ~ SC-08 全部红灯（ERR_ASSERTION 断言失败，非环境错误），红灯点与本单缺陷一一对应：SC-01/SC-02/SC-04 版本被误判 merged；SC-03 报错出现「其条目 undefined 仍在看板」；SC-05 误标提交被跳过、main 无补入内容；SC-06/SC-07 纳入清单漏掉路径无关的无主祖先；SC-08 已删除条目的文档被带进 main。
 - 分析轮修订后的 SC-DEPS-04 同为红灯（原口径断言已按新规格改写，等待同一修复转绿）。
 - 2026-12-09 复审轮：开发实现已全部完成并以停放现场保留在工作区；上一轮唯一红灯查明是用例自身交互缺陷——SC-DEPS-04 末条 UI 断言未展开默认收起的 bld-iso-auto 折叠区块就用 innerText 断言行内容（折叠 details 的 innerText 只含 summary 一行，恒红），数据分析断言本身全部通过。复审在该断言前补「先点 summary 展开」步骤（对齐 SC-DEPS-03 写法，断言口径未改）后转绿；随后真实执行：本单 SC-01 ~ SC-08 共 8 条、SC-DEPS-01 ~ 07 共 7 条、`build-merge-included-bug-20261208-003` 与 `build-merge-snapshot` 共 10 条，全部绿灯；五个测试文件 lint（`--max-warnings 0`）0 错误 0 警告。本轮无新登记红灯用例（修复已存在，修订用例后全绿）。
+- 2026-12-09 第二次分析轮（SC-08 数据修订）：起因是 SC-08 原示例 `docs/note.md` 与后来确认的规格互斥——BUG-20261209-005 落定条目文档按路径判定（条目目录内才算），BUG-20261209-008 确认条目目录外的 `.md` 按普通文件重放、其冲突按真实冲突处理，两者只能留一个；用户决定保留 BUG-20261209-008 规格，把 SC-08 示例文件换到已删除条目 REQ-20260901-001 的条目目录内（详见 design.md「SC-08 用例数据修订」节）。断言意图与用例名未变、引用块原文未变（按「领取时已有引用块」口径不要求红灯），本轮无新登记红灯用例。修订后实跑 `node --test --test-name-pattern "^SC-05 .*|^SC-06 .*|^SC-07 .*|^SC-08 .*" scripts/tests/ui/build/build-merge-recover-bug-20261208-004.test.mjs`：SC-05 ~ SC-08 共 4 条全绿（退出码 0，BUG-20261209-008 的修复虽未在 dev，但修订后的示例文件在条目目录内、现有实现就会跳过，预期为绿与实测一致）；该文件 lint（`node node_modules/eslint/bin/eslint.js --max-warnings 0 scripts/tests/ui/build/build-merge-recover-bug-20261208-004.test.mjs`）0 错误 0 警告（退出码 0）。同文件 SC-05 / SC-06 / SC-07 不受本次修订影响（夹具与断言未动，随同实测通过）。
 - 未覆盖范围（如实说明）：发布页失败状态条与条目行徽标的渲染细节（CSS 类、role=alert）未在本单逐条断言——失败呈现由版本落盘数据（merge.error / 条目 mergeError / mergedAt）驱动，本单断言到数据层即等价锁定展示内容；渲染组件复用既有测试已覆盖的 `bld-iso-note` / `st-fail` 路径，另附 `ui-demo.html` 交互演示（见 README 界面展示节）。EXPECT-07 的「纳入无预览确认」由 SC-07 的入口操作隐含验证（确认合并后直接执行、无预览步骤），未单独设断言。
 
 ### 运行命令
 
 ```bash
-# 本单 8 条用例（两个文件；复审轮实测全绿）
+# 本单 8 条用例（两个文件；复审轮与 2026-12-09 SC-08 数据修订轮实测全绿）
 node --test --test-name-pattern "^SC-01 .*|^SC-02 .*|^SC-03 .*|^SC-04 .*" scripts/tests/ui/build/build-merge-swallow-bug-20261208-004.test.mjs
 node --test --test-name-pattern "^SC-05 .*|^SC-06 .*|^SC-07 .*|^SC-08 .*" scripts/tests/ui/build/build-merge-recover-bug-20261208-004.test.mjs
 # 受影响既有用例（复审轮补展开步骤后实测全绿）
@@ -174,7 +176,7 @@ node node_modules/eslint/bin/eslint.js --max-warnings 0 scripts/tests/ui/build/b
 
 ##### SC-08 已删除条目文档不带入且混合提交不阻断
 
-- 准备数据：dev 上 E_doc 创建已删除条目的文档 docs/note.md → M 混合提交（改 lib.js + 改 docs/note.md，主题同属已删除条目）→ 条目 A 的提交 P 依赖 M 改 lib.js。
+- 准备数据：dev 上 E_doc 创建已删除条目 REQ-20260901-001 条目目录内的文档 `agent-team-board/data/requirements/REQ-20260901-001/note.md`（条目文档按路径判定、不看扩展名——BUG-20261209-005 落定、BUG-20261209-008 保留的口径；原示例 `docs/note.md` 在条目目录外、不属于条目文档，2026-12-09 经用户确认按此修订）→ M 混合提交（改 lib.js + 改同一文档，主题同属已删除条目）→ 条目 A 的提交 P 依赖 M 改 lib.js。
 - 入口操作：同页面合并入口。
-- 预期：合并成功（M 的冲突只落在自己的条目文档上，不阻断）；main 上没有 docs/note.md（已删除条目的文档不带入）；depsIncluded 不含纯文档提交 E_doc、含混合提交 M；lib.js 为完整叠加内容。
+- 预期：合并成功（M 的冲突只落在条目目录内的文档上，不阻断）；main 上没有该条目目录文档（已删除条目的文档不带入）；depsIncluded 不含纯文档提交 E_doc、含混合提交 M；lib.js 为完整叠加内容。
 - 独立观测：Git 读 main 树核对文档文件缺失与代码内容；读版本计划核对 depsIncluded。
