@@ -52,4 +52,8 @@ Codex 后台自动派发曾经是任务模块的一种执行方式：调度器�
 
 ## 验收标准
 
-- [ ] （待补充）
+- [ ] SPEC-01 上表 45 条以 Codex 自动派发为被测对象的用例被删除；`report-coverage-prompt-bug-20261129-006.test.mjs` 里的 SC-06 保留。
+- [ ] SPEC-02 产品代码没有改动：面板代码、`codex` 渲染分支、`/api/dispatch/*` 接口和调度器逻辑都保持现状。
+- [ ] SPEC-03 执行 Agent 选项、认领者名字相关的用例，以及共享辅助 `scripts/tests/lib/dispatch-world.mjs` 都保留。
+- [ ] SPEC-04 确属这批用例的已有条目，`test-cases.md` 里登记了淘汰与理由，没有指向已删用例的引用块。
+- [ ] SPEC-05 删除后 lint 和全量测试通过，没有因此变成未使用的导入或文件。
