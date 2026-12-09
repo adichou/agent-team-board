@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261209-004 界面演示 — 筛选栏图标区分：批量操作扳手 + AI 入口随档切换</title>
+<style>
+  :root {
+    --bg: #f6f7fa; --panel: #ffffff; --text: #24292f; --muted: #6b7280;
+    --border: #d7dbe3; --accent: #3b7dd8; --accent-soft: rgba(59, 125, 216, 0.12);
+    --warn: #b26a00; --danger: #c4372f; --ok: #1a7f4b; --shadow: 0 6px 24px rgba(20, 30, 50, 0.18);
+  }
+  html.dark {
+    --bg: #16181d; --panel: #1f2229; --text: #e8eaee; --muted: #9aa2af;
+    --border: #3a3f4a; --accent: #6ea8f0; --accent-soft: rgba(110, 168, 240, 0.16);
+    --warn: #e0a24a; --danger: #e5776f; --ok: #58c48c; --shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; padding: 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 14px; }
+  .toolbar-top { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar-top button, .toolbar-top label { font: inherit; }
+  .toolbar-top label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+  .chip-row { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+  .chip-row button { appearance: none; border: 0; background: transparent; color: var(--muted); padding: 5px 12px; cursor: pointer; font-size: 13px; }
+  .chip-row button + button { border-left: 1px solid var(--border); }
+  .chip-row button.active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .compare { grid-template-columns: 1fr; } }
+  .pane { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .pane h2 { font-size: 15px; margin: 0 0 2px; }
+  .pane .sub { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+  .tag-old { color: var(--danger); border: 1px solid var(--danger); border-radius: 99px; font-size: 11px; padding: 0 8px; margin-left: 6px; vertical-align: 2px; }
+  .tag-new { color: var(--ok); border: 1px solid var(--ok); border-radius: 99px; font-size: 11px; padding: 0 8px; margin-left: 6px; vertical-align: 2px; }
+
+  /* 模拟筛选栏（竖排，44×40 图标盒同真实样式） */
+  .rail-wrap { display: flex; gap: 14px; align-items: flex-start; }
+  .filter-bar { width: 52px; flex: none; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+  .chip { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 8px; padding: 5px 2px; font-size: 12px; cursor: pointer; text-align: center; }
+  .chip.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .rail-btn { appearance: none; width: 100%; height: 40px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; padding: 0; position: relative; }
+  .rail-btn:hover { color: var(--text); border-color: var(--muted); }
+  .rail-btn.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .rail-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .badge { position: absolute; right: -5px; bottom: -5px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 11px; line-height: 16px; text-align: center; padding: 0 4px; }
+
+  /* 模拟列表 */
+  .list { flex: 1; min-width: 0; display: grid; gap: 6px; }
+  .row { display: flex; gap: 8px; align-items: center; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+  .row .st { margin-left: auto; color: var(--muted); font-size: 12px; }
+
+  /* 批量菜单（与排序菜单同款浮层，静态展开供对照） */
+  .menu { display: grid; gap: 2px; min-width: 168px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
+  .menu .count-line { color: var(--muted); font-size: 12px; padding: 4px 10px 6px; border-bottom: 1px solid var(--border); margin-bottom: 2px; }
+  .menu .mi { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 6px; cursor: pointer; text-align: left; }
+  .menu .mi:hover { background: rgba(127, 140, 170, 0.14); }
+  .menu .mi .grow { flex: 1; }
+
+  /* 图标规格注释 */
+  .note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+  .note b { color: var(--text); font-weight: 600; }
+  .zoom { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+  .zoom .cell { text-align: center; }
+  .zoom .cell .art { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+  .zoom .cell .nm { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .flash { animation: flash 0.5s ease; }
+  @keyframes flash { 0% { background: var(--accent-soft); } 100% { background: transparent; } }
+</style>
+</head>
+<body>
+  <h1>BUG-20261209-004 筛选栏图标区分 — 界面演示</h1>
+  <p class="lead">左栏为修复前现状，右栏为本单调整。图标按钮没有文字，全靠图形辨认：批量操作要一眼读出「操作」，AI 快捷入口要一眼读出「当前档位是哪件事」。</p>
+
+  <div class="toolbar-top">
+    <span style="color: var(--muted)">档位：</span>
+    <span class="chip-row" id="laneChips">
+      <button type="button" data-lane="accepted" class="active">已接受</button>
+      <button type="button" data-lane="planned">已计划</button>
+      <button type="button" data-lane="confirming">待测试</button>
+    </span>
+    <label><input type="checkbox" id="noCand"> 模拟无候选（入口禁用）</label>
+    <label><input type="checkbox" id="darkToggle"> 深色主题</label>
+  </div>
+
+  <div class="compare">
+    <!-- 修复前 -->
+    <div class="pane">
+      <h2>修复前（现状）<span class="tag-old">问题图标</span></h2>
+      <p class="sub">批量操作是「方框 + 两横线」（与全选的「方框 + 勾」雷同）；AI 入口三档恒为「圆圈 + 实心播放三角」，实心夹在整排线框里。</p>
+      <div class="rail-wrap">
+        <div class="filter-bar" aria-label="修复前的筛选栏模拟">
+          <button type="button" class="chip active">已接受<br>1</button>
+          <span title="批量操作（现状：方框 + 两横线）">
+            <button type="button" class="rail-btn" aria-label="批量操作">
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><path d="M4.5 6h7M4.5 9h4.5"/></svg>
+            </button>
+          </span>
+          <span title="AI 快捷入口（现状：三档恒为圆圈 + 实心播放三角）">
+            <button type="button" class="rail-btn" id="oldQuick" aria-label="AI 分析">
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4"/><path d="M6.6 5.6v4.8L10.8 8z" fill="currentColor" stroke="none"/></svg>
+            </button>
+          </span>
+          <button type="button" class="rail-btn" aria-label="排序：最新更新">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3v10M5 13l-2.5-2.5M5 13l2.5-2.5M11 13V3M11 3 8.5 5.5M11 3l2.5 2.5"/></svg>
+          </button>
+        </div>
+        <div class="list">
+          <div class="row"><span class="st">条目 A · 已接受</span></div>
+          <div class="row"><span class="st">条目 B · 已接受</span></div>
+          <div class="row"><span class="st">条目 C · 已接受</span></div>
+        </div>
+      </div>
+      <div class="zoom" style="margin-top:14px">
+        <div class="cell"><div class="art"><svg viewBox="0 0 16 16" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><path d="M4.5 6h7M4.5 9h4.5"/></svg></div><div class="nm">批量操作（现状）</div></div>
+        <div class="cell"><div class="art"><svg viewBox="0 0 16 16" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M6.6 5.6v4.8L10.8 8z" fill="currentColor" stroke="none"/></svg></div><div class="nm">AI 入口三档恒为它</div></div>
+        <div class="cell"><div class="art"><svg viewBox="0 0 16 16" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg></div><div class="nm">菜单「全选」</div></div>
+        <div class="cell"><div class="art"><span style="color: var(--muted)">和左边谁是谁？</span></div><div class="nm">第一眼分不清</div></div>
+      </div>
+    </div>
+
+    <!-- 修复后 -->
+    <div class="pane">
+      <h2>修复后（本单调整）<span class="tag-new">线框统一</span></h2>
+      <p class="sub">批量操作改扳手（体现「操作」）；AI 入口随档切换：AI 分析「文档 + 笔」、AI 开发「&lt;/&gt;」、AI 测试「清单 + 勾」；四个图标统一 16×16、描边 1.6、圆角端点、无填充。读屏名称、悬停提示、禁用态、点击行为全部不变。</p>
+      <div class="rail-wrap">
+        <div class="filter-bar" aria-label="修复后的筛选栏模拟">
+          <button type="button" class="chip active">已接受<br>1</button>
+          <span title="批量操作（扳手：操作）">
+            <button type="button" class="rail-btn" aria-label="批量操作">
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.6 3.7 12.37 1.93A4.3 4.3 0 0 0 6.53 7.77L2.66 11.22A1.5 1.5 0 0 0 4.78 13.34L8.23 9.47A4.3 4.3 0 0 0 14.07 3.63L12.3 5.4 10.6 3.7z"/></svg>
+            </button>
+          </span>
+          <span id="newQuickWrap" title="AI 快捷入口（随档切换）">
+            <button type="button" class="rail-btn" id="newQuick" aria-label="AI 分析" title="点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关">
+              <!-- 占位：由脚本按档位注入 -->
+            </button>
+          </span>
+          <button type="button" class="rail-btn" aria-label="排序：最新更新">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3v10M5 13l-2.5-2.5M5 13l2.5-2.5M11 13V3M11 3 8.5 5.5M11 3l2.5 2.5"/></svg>
+          </button>
+        </div>
+        <div class="list" id="newList">
+          <div class="row"><span class="st">条目 A · 已接受</span></div>
+          <div class="row"><span class="st">条目 B · 已接受</span></div>
+          <div class="row"><span class="st">条目 C · 已接受</span></div>
+        </div>
+        <div class="menu" id="batchMenuDemo" role="menu" aria-label="批量操作（展开对照）">
+          <div class="count-line">已选 0 项</div>
+          <button type="button" class="mi" role="menuitem" aria-label="全选">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg>
+            <span class="grow">全选</span>
+            <span style="color: var(--ok); font-size: 12px">≠ 批量操作新图标</span>
+          </button>
+          <button type="button" class="mi" role="menuitem" aria-label="全不选">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg>
+            <span class="grow">全不选</span>
+          </button>
+          <button type="button" class="mi" role="menuitem" aria-label="移入计划"><span class="grow">移入计划</span></button>
+          <button type="button" class="mi" role="menuitem" aria-label="驳回待接受"><span class="grow">驳回待接受</span></button>
+        </div>
+      </div>
+      <div class="zoom" id="newZoom"></div>
+    </div>
+  </div>
+
+  <p class="note" id="laneNote"></p>
+  <p class="note"><b>统一规格</b>：四个新图标均为 16×16 视框、描边 1.6、圆角端点与折角、填充 none；图形用 <code>currentColor</code>，深浅色与悬停反色自动跟随，禁用态沿用整钮置灰。实现时按钮内任一时刻保持恰一个内联 SVG（切档整棵替换，不三棵并存）。</p>
+
+<script>
+(function () {
+  'use strict';
+  // 四个新图标（与 README 界面设计节的参考画法一致）
+  var ICONS = {
+    wrench: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.6 3.7 12.37 1.93A4.3 4.3 0 0 0 6.53 7.77L2.66 11.22A1.5 1.5 0 0 0 4.78 13.34L8.23 9.47A4.3 4.3 0 0 0 14.07 3.63L12.3 5.4 10.6 3.7z"/></svg>',
+    analyze: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8.3 1.5H4.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/><path d="M8.3 1.5v1.9a1.6 1.6 0 0 0 1.6 1.6h1.9"/><path d="M12.8 8.2 9.2 11.8l-.6 2 2-.6 3.6-3.6a1.13 1.13 0 0 0-1.4-1.4z"/></svg>',
+    develop: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="5.4 5.2 2.9 8 5.4 10.8"/><polyline points="10.6 5.2 13.1 8 10.6 10.8"/><path d="M9.3 3.5 6.7 12.5"/></svg>',
+    test: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 3.5h10"/><path d="M2.5 7h6"/><path d="M2.5 10.5h3"/><polyline points="6.9 10.6 9.2 12.9 13.6 8.3"/></svg>'
+  };
+  var LANE_CONF = {
+    accepted: { label: 'AI 分析', title: '点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关', icon: ICONS.analyze, note: '已接受档 = AI 分析：「文档 + 笔」表达补全条目文档。' },
+    planned: { label: 'AI 开发', title: '点击即创建 AI 开发任务并复制主调度提示词（不跳转任务页）：范围为已计划队列（最旧优先），与勾选无关', icon: ICONS.develop, note: '已计划档 = AI 开发：带斜杆的尖括号 </>（不带笔）表达写代码。' },
+    confirming: { label: 'AI 测试', title: '点击跳到任务页「AI 测试」分区：AI 测试给待测试条目只补用例，与勾选无关', icon: ICONS.test, note: '待测试档 = AI 测试：「清单 + 勾」表达核对用例。' }
+  };
+  var lane = 'accepted';
+
+  function el(id) { return document.getElementById(id); }
+
+  function renderQuick() {
+    var conf = LANE_CONF[lane];
+    var btn = el('newQuick');
+    btn.innerHTML = conf.icon;
+    btn.setAttribute('aria-label', conf.label);
+    btn.title = conf.title;
+    var noCand = el('noCand').checked;
+    btn.disabled = noCand;
+    el('newQuickWrap').title = noCand ? conf.label + '：暂无候选（禁用态演示）' : conf.title;
+    // 切档高亮一下，强调「图形变了」
+    btn.classList.remove('flash');
+    void btn.offsetWidth;
+    btn.classList.add('flash');
+    var chip = document.querySelector('#laneChips button[data-lane="' + lane + '"]');
+    if (chip) el('laneNote').textContent = chip.textContent + '：' + conf.note + (noCand ? '（当前为无候选禁用态演示）' : '');
+  }
+
+  function renderZoom() {
+    var cells = [
+      { art: ICONS.wrench, nm: '批量操作 · 扳手' },
+      { art: ICONS.analyze, nm: 'AI 分析 · 文档 + 笔' },
+      { art: ICONS.develop, nm: 'AI 开发 · </>' },
+      { art: ICONS.test, nm: 'AI 测试 · 清单 + 勾' }
+    ];
+    el('newZoom').innerHTML = cells.map(function (c) {
+      return '<div class="cell"><div class="art">' + c.art.replace('width="16" height="16"', 'width="32" height="32"') + '</div><div class="nm">' + c.nm + '</div></div>';
+    }).join('');
+  }
+
+  el('laneChips').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-lane]');
+    if (!btn) return;
+    lane = btn.dataset.lane;
+    for (const b of el('laneChips').querySelectorAll('button')) b.classList.toggle('active', b === btn);
+    renderQuick();
+  });
+  el('noCand').addEventListener('change', renderQuick);
+  el('darkToggle').addEventListener('change', function (e) {
+    document.documentElement.classList.toggle('dark', e.target.checked);
+  });
+  // 菜单为静态对照展示：点击菜单项只做选中高亮，不执行真实动作
+  el('batchMenuDemo').addEventListener('click', function (e) {
+    var mi = e.target.closest('.mi');
+    if (mi) { mi.classList.toggle('on'); }
+  });
+
+  renderQuick();
+  renderZoom();
+})();
+</script>
+</body>
+</html>
