@@ -33,8 +33,15 @@ ok 3 - SC-03 四个筛选栏图标统一线框规格
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-09T23:42:08.410Z · /Users/adichou/Documents/src/agent-team-board · 78f70869a9b61a67fe3d53d69f852f7f8ed0c31a · `node --test --test-name-pattern ^(?:SC-01 批量操作触发按钮改用扳手线框图标|SC-02 AI 快捷入口图标随档位切换且各档隐喻正确|SC-03 四个筛选栏图标统一线框规格)$ scripts/tests/ui/requirements/rail-icons-bug-20261209-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 批量操作触发按钮改用扳手线框图标
+ok 2 - SC-02 AI 快捷入口图标随档位切换且各档隐喻正确
+ok 3 - SC-03 四个筛选栏图标统一线框规格
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261209-004/1796859607762-5aa46751`。
