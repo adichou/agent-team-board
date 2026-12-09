@@ -9,7 +9,8 @@
 // 2 秒告警）。原 REQ-20261127-001 变异测试的启动入口已移除：不再建基线工作区、不再生成
 // 新的 mutation 结果与逐用例记录、不再据跑绿提 Bug。
 // 环境边界（litenvi）：文件走 lite-fs 门面、子进程走 lite-child_process 门面，未 mock 时
-// 透传原生；定时器与时钟一律使用裸 setTimeout / setInterval / clearInterval / Date 标识——
+// 透传原生；定时器与时钟一律使用裸 setTimeout / clearInterval / Date 标识（REQ-20261208-006
+// 起到期检查按下一到点时刻自排 setTimeout，固定 setInterval 循环退役）——
 // UI 测试经 node:module register 钩子向本模块源码头部注入 lite-timer 遮蔽绑定（未注入或
 // 未 t_mock 时与原生行为一致）。因此本文件不得从 node:timers 导入定时器，不得引用
 // globalThis.Date / Date 构造以外的时钟源；模块加载零副作用（启动到期循环只经
@@ -1735,20 +1736,71 @@ async function f_tickProject({ projectRoot, dataDir }) {
 
 // ---------- 对外控制入口 ----------
 
+// setTimeout 的最大时延约 2^31-1 毫秒（约 24.8 天），更长的时延会被立即触发——下一次检查的
+// 等待超过该上限时按上限封顶（跨年 cron 的下一次到点在数月之外，封顶后到期检查每 24.8 天
+// 空跑一次重排，可忽略）。
+const f_MAX_TIMEOUT_MS = 2_147_483_647;
+
+// 私有：下一次「可能到点」检查的等待毫秒（REQ-20261208-006 SPEC-04：调度器按下一个可能到点
+// 时刻安排检查，不再固定间隔空转——空转时每 tick 都要重读执行账本与任务配置，拨快一小时会
+// 触发数万次检查）。逐个启用任务取最早的下一次可能到点：
+// - 有待重试（pendingRetry）：nextAttemptAt；
+// - 否则最近一次 cron 触发分钟（≤ 当前时刻）已越过已处理下限（到点未处理 / 错过待落「跳过」
+//   留痕）：立即检查（0）；
+// - 否则按 cron 表达式取严格晚于当前时刻的下一次触发分钟。
+// 没有任何已知到点时刻（无任务 / 全部停用）时按 ATB_CRON_TICK_MS 兜底节奏轮询——任务的增删改
+// 都会经 i_ensureCronLoop 重排，兜底只为拾取不经理由配置面的变化。
+function f_nextCheckDelayMs(dataDir, nowMs, tickMs) {
+  let earliestMs = Infinity;
+  const currentMinute = Math.floor(nowMs / 60000) * 60000;
+  for (const task of i_readTaskConfig(dataDir).tasks) {
+    if (!task || task.enabled === false) continue;
+    const pr = task.pendingRetry || null;
+    if (pr) {
+      const at = Date.parse(pr.nextAttemptAt);
+      if (Number.isFinite(at)) earliestMs = Math.min(earliestMs, Math.max(at, 0));
+      continue;
+    }
+    const handledMs = task.lastHandledAt ? Date.parse(task.lastHandledAt) : null;
+    const activatedMs = Date.parse(task.activatedAt || task.createdAt || task.updatedAt);
+    const floorMs = Math.max(handledMs != null && Number.isFinite(handledMs) ? handledMs : 0,
+      Number.isFinite(activatedMs) ? Math.floor(activatedMs / 60000) * 60000 : 0);
+    const candidateMs = f_latestCronMinute(task.cron, nowMs);
+    if (candidateMs != null && candidateMs > floorMs) return 0; // 本分钟到点 / 错过待落跳过留痕：立即检查
+    let nextMs = null;
+    try {
+      nextMs = CronExpressionParser.parse(String(task.cron), { currentDate: new Date(nowMs + 1) }).next().getTime();
+    } catch {
+      nextMs = null; // 表达式非法（创建时已校验，此处兜底）：该任务不参与下一次到点计算
+    }
+    if (nextMs != null) earliestMs = Math.min(earliestMs, nextMs);
+  }
+  if (!Number.isFinite(earliestMs)) return tickMs;
+  return Math.min(Math.max(earliestMs - nowMs, 0), f_MAX_TIMEOUT_MS);
+}
+
 // 内部：确保项目的到期检查循环在跑（ensure 语义：先清旧句柄再建新，服务/API 首次触达即启动；
-// 轮询节奏经原生环境旋钮 ATB_CRON_TICK_MS 调节，缺省 30000ms，仅压缩等待、不改变语义）
+// REQ-20261208-006 SPEC-04 起按「下一个可能到点时刻」安排下一次检查而不是固定间隔空转——
+// 每次检查（或本轮到点运行收尾）完成后重排；ATB_CRON_TICK_MS 只作无已知到点时的兜底节奏
+// （缺省 30000ms，仅压缩等待、不改变语义）。运行中的到点检查按既有口径直接让路（f_tickProject
+// 的运行中早退），本轮运行收尾后才排下一次，避免运行期间按分钟空转探测。
 function i_ensureCronLoop({ projectRoot, dataDir }) {
   const tickMs = Math.max(50, Number(process.env.ATB_CRON_TICK_MS || 30_000) || 30_000);
   const existing = f_LOOPS.get(projectRoot);
-  if (existing) clearInterval(existing);
-  const timer = setInterval(() => {
-    f_tickProject({ projectRoot, dataDir }).catch((e) => {
-      console.warn(`定时任务到期检查失败（${projectRoot}）：`, e && e.message ? e.message : e);
-    });
-  }, tickMs);
-  if (timer && typeof timer.unref === 'function') timer.unref();
-  f_LOOPS.set(projectRoot, timer);
-  return timer;
+  if (existing) clearTimeout(existing);
+  const f_schedule = () => {
+    const delay = f_nextCheckDelayMs(dataDir, Date.now(), tickMs);
+    const timer = setTimeout(() => {
+      Promise.resolve(f_tickProject({ projectRoot, dataDir })).catch((e) => {
+        console.warn(`定时任务到期检查失败（${projectRoot}）：`, e && e.message ? e.message : e);
+      });
+      f_schedule();
+    }, delay);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    f_LOOPS.set(projectRoot, timer);
+  };
+  f_schedule();
+  return f_LOOPS.get(projectRoot);
 }
 
 // 内部：看板手动触发，检查和写入运行记录在同一次同步调用内完成。

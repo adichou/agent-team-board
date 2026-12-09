@@ -4,7 +4,6 @@
 // 组件引用全部由调用方传入；API 通道由 action 层自带（actions/http.mjs），无须外部提供。
 
 import { i_fetchApi } from './http.mjs';
-import { setInterval, clearInterval } from 'litenvi-node/lite-browser-timer.mjs';
 
 // ---------- 看板域常量与档位派生（REQ-20260906-013 / REQ-20260908-010 / BUG-20260907-016） ----------
 
@@ -255,6 +254,8 @@ function f_createBoardInteractionActions(components) {
   // 主轮询计时器归业务生命周期管理；重复启动与停止均幂等。
   // BUG-20261202-003：周期触发的轮询带在途保护——上一轮（列表及其后的待确认 / 提交状态 / 待处理
   // 等串行请求）没结束前跳过本次触发，接口变慢时请求不再每 2 秒叠加一层。
+  // REQ-20261208-006：轮询用页面原生 setInterval 注册——界面测试的时间统一由 Playwright
+  // page.clock（统一入口预装）控制，lite-browser-timer 门面在 ATB 退役，页面代码不再导入它。
   let pollTimer = null;
   let polling = false;
   function startPolling() {

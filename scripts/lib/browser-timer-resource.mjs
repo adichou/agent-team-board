@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import fs from 'litenvi-node/lite-fs.mjs';
 
-// 浏览器按包名加载的 litenvi-node 页面端模块白名单（REQ-20261208-005 起含剪贴板与事件观察）：
-// scripts/web/index.html 的 import map 把这三个 specifier 映射到 /vendor 同源地址，资源服务只
-// 回源这张表内的真实模块文件（import.meta.resolve 取依赖包内文件），表外一律 404，不暴露依赖目录。
+// 浏览器按包名加载的 litenvi-node 页面端模块白名单（REQ-20261208-005 起含剪贴板与事件观察；
+// REQ-20261208-006 起 lite-browser-timer 随轮询改回原生 setInterval 退役，不再放行）：
+// scripts/web/index.html 的 import map 把这张表内的 specifier 映射到 /vendor 同源地址，资源服务只
+// 回源表内的真实模块文件（import.meta.resolve 取依赖包内文件），表外一律 404，不暴露依赖目录。
 const f_VENDOR_MODULES = [
-  { specifier: 'litenvi-node/lite-browser-timer.mjs', label: 'timer' },
   { specifier: 'litenvi-node/lite-browser-clipboard.mjs', label: 'clipboard' },
   { specifier: 'litenvi-node/lite-browser-events.mjs', label: 'events' },
 ].map(({ specifier, label }) => ({

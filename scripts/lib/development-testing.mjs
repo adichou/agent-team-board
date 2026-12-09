@@ -21,7 +21,6 @@ const MOCK_LIBRARY_ADAPTERS = {
       'lite-cmd-git.mjs',
       'lite-timer.mjs',
       'lite-browser.mjs',
-      'lite-browser-timer.mjs',
     ],
     capabilities: ['memory-filesystem', 'process', 'git', 'clock', 'browser', 'http-mock'],
   },

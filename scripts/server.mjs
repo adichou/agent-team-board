@@ -616,7 +616,12 @@ function f_resolveProject(u) {
 
 // BUG-20260907-004：上限对齐附件场景 —— 前端单张图片附件 ≤8MB（app.js readAttachFile，
 // 与条目附件读取的 ATTACHMENT_MAX_BYTES 一致），base64 内嵌 JSON 后 ≈10.7MB，故放宽至 12MB。
-const BODY_MAX_BYTES = 12 * 1024 * 1024;
+// REQ-20261208-006：上限旋钮 ATB_BODY_LIMIT_BYTES——模块加载期读取（与 ATB_PORT 同口径，装配
+// 服务前写入即生效）；值为正整数时作为字节数上限，未设置或不是正整数时回退默认 12 MiB——
+// 界面测试用小上限即可验证「超限被拒」，不再传十几 MiB 的大文件。
+const f_BODY_LIMIT_DEFAULT_BYTES = 12 * 1024 * 1024;
+const f_BODY_LIMIT_KNOB = Number(process.env.ATB_BODY_LIMIT_BYTES);
+const BODY_MAX_BYTES = Number.isInteger(f_BODY_LIMIT_KNOB) && f_BODY_LIMIT_KNOB > 0 ? f_BODY_LIMIT_KNOB : f_BODY_LIMIT_DEFAULT_BYTES;
 
 function f_readBody(req) {
   return new Promise((resolve, reject) => {
@@ -629,7 +634,9 @@ function f_readBody(req) {
       if (size > BODY_MAX_BYTES) {
         overflowed = true;
         chunks.length = 0;
-        reject(new i_AtbError(`请求体过大（>${BODY_MAX_BYTES / 1024 / 1024}MB）`));
+        // 上限展示按量级取整：默认 12 MiB 显示 MB，测试旋钮调到小字节时显示字节数
+        const limitLabel = BODY_MAX_BYTES >= 1024 * 1024 ? `${Math.round(BODY_MAX_BYTES / 1024 / 1024)}MB` : `${BODY_MAX_BYTES}B`;
+        reject(new i_AtbError(`请求体过大（>${limitLabel}）`));
         return;
       }
       chunks.push(c);
