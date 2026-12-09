@@ -317,6 +317,10 @@ const EN = {
   // 带依据提交短号的悬停提示为插值句，见 EN_DYNAMIC）
   '已包含': 'Included',
   '冲突文件按 main 现状保留后无剩余差异': 'Conflict files kept as on main; no remaining diff',
+  // BUG-20261209-007 文档合并托管：条目行徽标文字与无依据时的说明句（静态词条；带依据提交
+  // 短号的悬停提示为插值句，见 EN_DYNAMIC）
+  '文档随文档合并': 'Docs via docs merge',
+  '文档部分以文档合并为准': 'Doc part kept as merged by docs merge',
   // BUG-20260913-004：「提示词与回答回填」更名「AI 完善」（按钮迁入版本卡片，弹窗标题同步）
   'AI 完善': 'AI refine',
   '复制提示词': 'Copy prompt',
@@ -2572,6 +2576,8 @@ const EN_DYNAMIC = {
   '合并分析读取失败：◇': 'Failed to load the merge analysis: $1',
   // BUG-20261208-003 隔离合并「已包含」徽标的判定依据悬停提示（依据提交短号为插值）
   '内容与 main 提交 ◇ 一致（冲突文件按 main 现状保留后无剩余差异）': 'Content matches main commit $1 (conflict files kept as on main; no remaining diff)',
+  // BUG-20261209-007 文档合并托管徽标的判定依据悬停提示（依据提交短号为插值）
+  '文档部分以文档合并为准（依据 main 提交 ◇）': 'Doc part kept as merged by docs merge (basis main commit $1)',
   // BUG-20260915-014 构建模块版本详情发布页签：读取失败 / 详情失败 / 创建与动作反馈（动态拼接）
   '发布记录读取失败：◇': 'Failed to load release records: $1',
   '详情读取失败：◇': 'Failed to load run details: $1',

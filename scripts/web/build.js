@@ -3226,7 +3226,7 @@ ${langsField}
         <p><button type="button" class="btn primary" data-ver-merge="${i_esc(v.id)}"${mergeReason ? ` aria-disabled="true" title="${i_esc(mergeReason)}"` : ''}>${buildActions().versionControls(v).failed ? '重试挑选合并' : '挑选合并到 main'}</button>
           <span class="muted small">把所选提交按 hash 去重、按拓扑顺序 cherry-pick 进 main；冲突会展示具体提交、文件和原因，已合入提交不重复执行。</span></p>
         ${buildActions().versionControls(v).failed && v.merge?.error ? `<p class="bld-iso-note" role="alert">⚠ 合并失败：${i_esc(v.merge.error)}（可重试，只补未合并条目）</p>` : ''}
-        ${merged && v.merge?.mainSha ? `<p class="small muted">合并完成：主分支头 <code>${i_esc(short(v.merge.mainSha))}</code>；重放证据 ${(v.merge?.replays || []).filter((r) => r.via !== 'content').length} 条。</p>` : ''}
+        ${merged && v.merge?.mainSha ? `<p class="small muted">合并完成：主分支头 <code>${i_esc(short(v.merge.mainSha))}</code>；重放证据 ${(v.merge?.replays || []).filter((r) => !r.via).length} 条。</p>` : ''}
       </div>`;
   }
 
@@ -3308,12 +3308,20 @@ ${langsField}
     // BUG-20261208-003：条目行状态徽标——全部提交均按「已包含」合并的条目显示「已包含」
     // 徽标（沿用 st-ok 现有样式），title 带判定依据（依据提交短号，未定位到时展示判定
     // 事实）；混合条目与普通合入沿用「✓」，失败沿用「✕」，失败态下已包含条目保持徽标。
+    // BUG-20261209-007：全部提交均按「文档合并托管」合并的条目显示「文档随文档合并」徽标，
+    // title 说明「文档部分以文档合并为准」并带依据提交短号（文档部分不参与重放比对的留痕）。
     const statusBadgeOf = (it) => {
       if (it.mergedAt && it.mergedVia === 'content') {
         const title = it.mergeBasis
           ? `内容与 main 提交 ${it.mergeBasis} 一致（冲突文件按 main 现状保留后无剩余差异）`
           : '冲突文件按 main 现状保留后无剩余差异';
         return `<span class="st st-ok" title="${i_esc(title)}">已包含</span>`;
+      }
+      if (it.mergedAt && it.mergedVia === 'docs-merge') {
+        const title = it.mergeBasis
+          ? `文档部分以文档合并为准（依据 main 提交 ${it.mergeBasis}）`
+          : '文档部分以文档合并为准';
+        return `<span class="st st-ok" title="${i_esc(title)}">文档随文档合并</span>`;
       }
       if (it.mergedAt) return `<span class="st st-ok" title="已合并入 main">✓</span>`;
       if (it.mergeError) return `<span class="st st-fail" title="${i_esc(it.mergeError)}">✕</span>`;

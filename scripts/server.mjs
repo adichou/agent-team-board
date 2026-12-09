@@ -29,7 +29,7 @@ import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopB
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeDeps, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
-import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_findMislabeledCommits, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
+import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_docsMergeManaged, i_findMislabeledCommits, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
@@ -1521,6 +1521,29 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         } catch {
           occupiedItems = null; // 版本计划读取异常：降级为无映射（从严走点名报错口径）
         }
+        // BUG-20261209-007 文档合并托管：文档合并已完成（v.docsMerge 落账）时，文档合并带入
+        // main 的文件（发布文档提交 + 技能文档提交的实际变更文件）不再参与挑选合并的三方比对
+        // ——这些文件的最终版已随文档合并进入 main，重放早先改过它们的历史提交只会因「找不到
+        // 当时的旧文字」误报冲突（EXPECT-01）。管理路径按文件级映射到依据提交（main 上的
+        // 文档 / 技能重放提交，发布包含性核验可消费）：技能文档以 v.docsSkills 落账为提交来源、
+        // docsMerge.replays 对应行为重放证据；读取异常降级为 null（不托管、照常比对——从严
+        // 不静默丢改动，EXPECT-02 文档合并未做时行为不变）。
+        let docsManaged = null;
+        try {
+          if (v.docsMerge && v.docsMerge.commitHash) {
+            const f_dmByOriginal = new Map((v.docsMerge.replays || [])
+              .filter((r0) => r0 && r0.original && r0.replayed)
+              .map((r0) => [String(r0.original).toLowerCase(), String(r0.replayed).toLowerCase()]));
+            docsManaged = i_docsMergeManaged(root, {
+              docsCommitHash: v.docsMerge.commitHash,
+              skillsCommitHash: (v.docsSkills && v.docsSkills.commitHash) || null,
+              docsBasis: f_dmByOriginal.get(String(v.docsMerge.commitHash).toLowerCase()) || v.docsMerge.replayedHash || null,
+              skillsBasis: (v.docsSkills && v.docsSkills.commitHash) ? (f_dmByOriginal.get(String(v.docsSkills.commitHash).toLowerCase()) || null) : null,
+            });
+          }
+        } catch {
+          docsManaged = null; // 托管集合读取异常：降级为不托管（照常比对，从严口径）
+        }
         // REQ-20261208-003：看板现存条目号集合作归属判定依据（编号仍存在的未选祖先不自动
         // 纳入，合并失败点名诊断）；语言集与自定义文档随版本传入，发布文档祖先判定同源。
         const knownItems = new Set(i_listItems(board).map((it) => String(it.id || '')));
@@ -1534,6 +1557,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
           customDocs: v.customDocs,
           mislabeled,
           occupiedItems,
+          docsManaged,
         });
         // REQ-20260915-002：全量合并成功时记录最终主分支头（作为发布冻结证据；
         // 旧计划无 merge.mainSha 时按「候选 + 额外提交」口径展示）。

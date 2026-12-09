@@ -446,6 +446,9 @@ export function i_beginMerge(dataDir, id, { baseBranch = null, by = 'board' } = 
 // BUG-20261208-003：条目内全部提交都按「已包含」处理（结果行 via='content'）时，条目记
 // mergedVia='content' 与判定依据 mergeBasis（依据提交短号去重聚合；依据未定位到为空串，
 // UI 展示判定事实）；混合（部分真重放 / 幂等跳过 / 失败）不记并清除旧标记，沿用普通合入展示。
+// BUG-20261209-007：条目内全部提交都按「文档合并托管」处理（结果行 via='docs-merge'）时，
+// 条目记 mergedVia='docs-merge' 与依据 mergeBasis（文档部分以文档合并为准的留痕，同构聚合）；
+// 判定依据的收集口径同时覆盖两种来源标记。
 export function i_finishMerge(dataDir, id, { results = [], mainSha = null, by = 'board' } = {}) {
   const v = i_readVersion(dataDir, id);
   if (v.status !== 'merging') throw new i_BuildConflictError('版本不在合并中，无法写入合并结果');
@@ -457,7 +460,8 @@ export function i_finishMerge(dataDir, id, { results = [], mainSha = null, by = 
       ok: (prev ? prev.ok : true) && r.ok === true,
       error: (prev && prev.error) || (r.ok === true ? null : String(r.error || '合并失败')),
       contentOnly: (prev ? prev.contentOnly : true) && r.via === 'content',
-      bases: [...(prev?.bases || []), ...(r.via === 'content' && r.basis ? [String(r.basis).toLowerCase()] : [])],
+      docsOnly: (prev ? prev.docsOnly : true) && r.via === 'docs-merge',
+      bases: [...(prev?.bases || []), ...((r.via === 'content' || r.via === 'docs-merge') && r.basis ? [String(r.basis).toLowerCase()] : [])],
     });
   }
   for (const it of v.items) {
@@ -469,6 +473,9 @@ export function i_finishMerge(dataDir, id, { results = [], mainSha = null, by = 
       it.mergeError = null;
       if (r.contentOnly) {
         it.mergedVia = 'content';
+        it.mergeBasis = [...new Set(r.bases || [])].map((h) => h.slice(0, 12)).join('、');
+      } else if (r.docsOnly) {
+        it.mergedVia = 'docs-merge';
         it.mergeBasis = [...new Set(r.bases || [])].map((h) => h.slice(0, 12)).join('、');
       } else {
         delete it.mergedVia;
@@ -815,6 +822,8 @@ export function i_recordSiteScan(dataDir, id, scan) {
 // BUG-20261208-003：可选来源标记 via='content'——「内容已包含」的合入证据（无重放提交，
 // replayed 指向把内容带进 main 的依据提交），发布包含性检验对来源透明照常消费；缺省 =
 // 真重放。重试分批执行时按 original 去重合并累积（不覆盖丢失此前批次的证据）。
+// BUG-20261209-007：可选 docsManaged 标记——混合提交（代码部分真重放 + 文档部分按文档合并
+// 托管跳过）的重放行留痕「文档部分以文档合并为准」；行本身是重放提交（replayed 指向它）。
 export function i_saveMergeReplays(dataDir, id, replays = []) {
   const v = i_readVersion(dataDir, id);
   const prev = new Map((v.merge?.replays || []).map((r) => [r.original, r]));
@@ -826,6 +835,7 @@ export function i_saveMergeReplays(dataDir, id, replays = []) {
       replayed: String(r.replayed).toLowerCase(),
     };
     if (r.via) row.via = String(r.via);
+    if (r.docsManaged) row.docsManaged = true;
     prev.set(row.original, row);
   }
   v.merge = { ...(v.merge || {}), replays: [...prev.values()] };

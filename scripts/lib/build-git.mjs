@@ -663,29 +663,34 @@ function f_probeContentIncluded(root, commit, targetBranch) {
 
 // BUG-20261208-004 已删除条目「文档 + 代码」混合提交的定向重放（EXPECT-07）：提交归属已删除
 // 条目、重放冲突只落在 .md 条目文档上时，跳过文档路径只重放代码——已删除条目的条目文档不进
-// main，代码变更完整保留（衔接依赖它的后续提交）。实现先清理冲突现场，再按三方内容逐路径
+// main，代码变更完整保留（衔接依赖它的后续提交）。BUG-20261209-007 起支持第三个参数 skipExtra
+//（文件 → 布尔函数，文档合并托管的文件同样跳过）。实现先清理冲突现场，再按三方内容逐路径
 // 核对（target === base 才应用 change；target === change 视为 main 已含该改动；其余视为真实
 // 代码冲突），git add / git rm 落盘后 git commit 复刻 cherry-pick -x 的提交形态（消息带溯源
 // 行），不依赖 cherry-pick --continue（litenvi 内存 Git 冲突时无进行中状态模型），真实 Git 与
-// 内存 Git 行为一致。任一路径核对不上或 git 操作失败返回 null（现场已 reset 回退），由调用方
-// 按既有真实冲突口径报错；无可应用代码路径（全部已包含 / 全是文档）返回 null，不产生空提交。
-// 返回成功时的重放提交 hash。
-function f_replaySkippingDocs(cwd, commit) {
+// 内存 Git 行为一致。返回值形态（BUG-20261209-007 起为对象，取代原先的 hash | null 二态——
+// 「无代码可应用」与「真实冲突」此前同为 null，托管路径需要区分两者）：任一路径核对不上或
+// git 操作失败 → { status: 'conflict' }（现场已 reset 回退，调用方按既有真实冲突口径报错）；
+// 无可应用代码路径（全部已包含 / 全是文档或托管文件）→ { status: 'empty' }（不产生空提交，
+// 既有条目文档跳过分支视同冲突落回既有口径，托管分支按已包含留痕）；成功 →
+// { status: 'ok', replayed }（重放提交 hash）。
+function f_replaySkippingDocs(cwd, commit, skipExtra = null) {
   const parent = String(f_gitRaw(cwd, ['log', '-1', '--format=%P', commit]).stdout || '').trim().split(/\s+/)[0] || '';
-  if (!/^[0-9a-f]{40,64}$/.test(parent)) return null;
+  if (!/^[0-9a-f]{40,64}$/.test(parent)) return { status: 'conflict' };
   const files = f_changedFilesOf(cwd, commit);
-  if (!files || !files.length) return null;
+  if (!files || !files.length) return { status: 'conflict' };
   f_gitRaw(cwd, ['cherry-pick', '--abort']); // 冲突现场清理（内存 Git 冲突本无状态，best-effort）
   const headBefore = String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
   const f_giveUp = () => {
     f_gitRaw(cwd, ['reset', '--hard', headBefore]); // 回退半途现场，main 引用与树保持合并前状态
-    return null;
+    return { status: 'conflict' };
   };
   let touched = 0;
   for (const file of files) {
     // 条目文档不落地：.md（BUG-20261208-004 口径）与条目目录内文件（BUG-20261209-005 起
-    // 不论扩展名，coverage.json 等条目文档同不落地）都跳过，只重放代码部分。
-    if (String(file).toLowerCase().endsWith('.md') || f_isItemDocPath(file)) continue;
+    // 不论扩展名，coverage.json 等条目文档同不落地）都跳过，只重放代码部分；
+    // BUG-20261209-007 文档合并托管的文件（skipExtra 判定为真）同样跳过——文档部分以文档合并为准。
+    if (String(file).toLowerCase().endsWith('.md') || f_isItemDocPath(file) || (skipExtra && skipExtra(file))) continue;
     const base = f_showFile(cwd, parent, file);
     const change = f_showFile(cwd, commit, file);
     const target = f_showFile(cwd, 'HEAD', file);
@@ -701,11 +706,11 @@ function f_replaySkippingDocs(cwd, commit) {
     }
     touched += 1;
   }
-  if (!touched) return null; // 无可应用代码路径：不产生空提交（幂等 / 冲突判定交回调用方）
+  if (!touched) return { status: 'empty' }; // 无可应用代码路径：不产生空提交（幂等 / 冲突判定交回调用方）
   const subject = String(f_gitRaw(cwd, ['log', '-1', '--format=%s', commit]).stdout || '').trim();
   const committed = f_gitRaw(cwd, ['commit', '-m', subject || `pick ${commit.slice(0, 12)}`, '-m', `(cherry picked from commit ${commit})`]);
   if (committed.status !== 0) return f_giveUp();
-  return String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
+  return { status: 'ok', replayed: String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase() };
 }
 
 // BUG-20261208-004 误标探测（只读，EXPECT-04/05）：条目已标已合并（mergedAt 已写），但其提交
@@ -764,6 +769,37 @@ function f_cherryPickMarkers(root, targetBranch) {
     return new Map();
   }
   return markers;
+}
+
+// BUG-20261209-007 文档合并托管集合（只读）：本版本文档合并已完成时，归文档合并管理的文件 →
+// 依据提交映射（Map<路径, 依据提交>）——文档合并已把这些文件的最终版带进 main，挑选合并重放
+// 早先改过它们的历史提交只会因「找不到提交当时的旧文字」误报冲突。管理范围 = 发布文档提交
+//（docs: 发布文档 <计划号>，v.docsMerge.commitHash）与技能文档提交（docs: 技能文档 <计划号>，
+// v.docsSkills.commitHash）的实际变更文件（diff-tree 读取）——按实际提交取文件而不是按发布
+// 文档白名单展开，白名单内本次未随文档提交进入 main 的文件（如未纳入的 LICENSE.md）不托管、
+// 照常比对（从严，不扩大托管范围）。依据提交 = main 上把该文件最终版带进去的重放提交
+//（docsMerge.replays 的 docs 行 / 技能文档行，发布包含性核验可消费）。发布文档提交缺依据
+//（重放证据缺失）或变更文件读取失败时返回 null（不托管，行为不变）；技能文档提交读取失败
+// 只影响技能文件（文档文件仍托管）。返回 Map 由调用方传入 i_mergeIsolatedIntoMain 的
+// docsManaged 入参；合并循环内逐文件再校验依据是 main 祖先（main 回退后旧依据失效的文件
+// 降级照常比对，从严不静默丢改动）。
+// 内部：server.mjs 合并接口调用（生产包内跨文件协作）
+export function i_docsMergeManaged(root, { docsCommitHash, skillsCommitHash = null, docsBasis = null, skillsBasis = null } = {}) {
+  const f_hash = (h) => (/^[0-9a-f]{40,64}$/i.test(String(h || '')) ? String(h).toLowerCase() : null);
+  const docHash = f_hash(docsCommitHash);
+  const docBasis = f_hash(docsBasis);
+  if (!docHash || !docBasis) return null;
+  const docFiles = f_changedFilesOf(root, docHash);
+  if (!docFiles || !docFiles.length) return null;
+  const managed = new Map();
+  for (const file of docFiles) managed.set(file, docBasis);
+  const skillHash = f_hash(skillsCommitHash);
+  const skillBasis = f_hash(skillsBasis);
+  if (skillHash && skillBasis) {
+    const skillFiles = f_changedFilesOf(root, skillHash);
+    if (skillFiles) for (const file of skillFiles) if (!managed.has(file)) managed.set(file, skillBasis);
+  }
+  return managed;
 }
 
 // 受限写（隔离合并）：把版本所选条目的 commit 逐条 cherry-pick 重放入主分支（-x 保留原始
@@ -837,7 +873,21 @@ function f_cherryPickMarkers(root, targetBranch) {
 // 引导做不到）；条目未纳入任何版本时维持原指引。occupiedItems = Map<条目号, { versionId,
 // released }>（服务端构建，released = 所在版本已合并或已发布；缺省 null = 无映射数据，从严
 // 不自动纳入、按原口径点名）。
-export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs, mislabeled = null, occupiedItems = null } = {}) {
+// BUG-20261209-007 文档合并托管（EXPECT-01 / EXPECT-03）：docsManaged = Map<路径, 依据提交>
+//（服务端在本版本文档合并已完成——v.docsMerge 落账——时经 i_docsMergeManaged 构建；缺省
+// null = 文档合并未做或读取降级，行为不变，EXPECT-02）。归文档合并管理的文件（发布文档提交
+// 与技能文档提交带入 main 的文件）不参与三方比对、直接保留 main 版本——文档合并已把更新、
+// 更完整的最终版带进 main，重放早先改过这些文件的历史提交只会因「找不到提交当时的旧文字」
+// 误报冲突（内容其实早已在 main 上，只是同一行后来又被文档合并带入的更新版改写）。提交的
+// 全部变更文件都在托管集合内时短路：不 cherry-pick、不在 main 产生新提交，记成功
+// alreadyIncluded + via='docs-merge' + 依据（合入证据行同源落账——「文档部分以文档合并为准」）；
+// 混合提交（托管文件 + 代码都有）cherry-pick 成功时把托管文件恢复为合并前 main 版本并 amend
+//（重放提交只保留代码部分），冲突时走定向重放（f_replaySkippingDocs + skipFn）——代码部分
+// 三方核对照常应用，代码核对不上仍报真实冲突（只有代码部分冲突才算冲突），冲突文件清单剔除
+// 已托管的文件（托管文件不是冲突）。留痕：全部提交均纯托管的条目由 i_finishMerge 记
+// mergedVia='docs-merge' + mergeBasis；混合提交的重放证据行附 docsManaged: true。依据提交须
+// 是 main 祖先才生效（main 回退后失效文件降级照常比对，从严不静默丢改动）。
+export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs, mislabeled = null, occupiedItems = null, docsManaged = null } = {}) {
   const baseBranch = i_precheckMerge(root, items);
   const targetBranch = i_resolveMainBranch(root) || 'main';
   // REQ-20261116-003：合并前主分支头——本地依赖拦截整批回退的基准（回退后 main 引用与合并前一致）
@@ -876,6 +926,20 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
   // released 标记该条目已纳入状态为已合并或已发布的版本计划（EXPECT-02 条件 2）；缺省 null =
   // 无映射数据，从严不自动纳入（维持点名报错口径）。
   const occupiedMap = occupiedItems instanceof Map ? occupiedItems : null;
+  // BUG-20261209-007 文档合并托管：Map<路径, 依据提交>（服务端传入，见上方注释）；缺省 null =
+  // 未托管，全部托管分支零进入（读提交文件清单的开销也省去）。依据提交有效性逐文件核验
+  //（缓存祖先判定结果）：依据必须是 main 祖先——main 回退后旧依据失效的文件降级照常比对，
+  // 从严不静默丢改动。
+  const managedDocs = docsManaged instanceof Map ? docsManaged : null;
+  const managedBasisAncestry = new Map();
+  const f_managedBasisOf = (file) => {
+    if (!managedDocs) return null;
+    const raw = managedDocs.get(file);
+    const basis = raw && /^[0-9a-f]{40,64}$/i.test(String(raw)) ? String(raw).toLowerCase() : null;
+    if (!basis) return null;
+    if (!managedBasisAncestry.has(basis)) managedBasisAncestry.set(basis, f_isAncestorOf(cwd, basis, targetBranch));
+    return managedBasisAncestry.get(basis) ? basis : null;
+  };
   const enqueued = new Set(uniqueCommits);
   const selectedSet = new Set(uniqueCommits);
   const queue = uniqueCommits.map((c) => ({ commit: c, dep: false }));
@@ -910,11 +974,43 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         qi += 1;
         continue;
       }
+      // BUG-20261209-007（EXPECT-01）纯托管短路：提交的全部变更文件都归文档合并管理时，不参与
+      // 三方比对——文档合并已把这些文件的最终版带进 main，重放只会产生「找不到当时旧文字」的
+      // 误报冲突或把过时文档行覆盖回 main。不 cherry-pick、不在 main 产生新提交，记成功
+      // alreadyIncluded + via='docs-merge' + 依据；合入证据行（merge.replays）同源落账——
+      // 「文档部分以文档合并为准」。文件清单读不到（diff-tree 失败 / merge 提交空清单）按
+      // 不托管处理，走既有路径。
+      const commitFiles = managedDocs ? f_changedFilesOf(cwd, commit) : null;
+      const managedFiles = (commitFiles || []).filter((f) => f_managedBasisOf(f));
+      if (commitFiles && commitFiles.length && managedFiles.length === commitFiles.length) {
+        const basis = f_managedBasisOf(managedFiles[0]);
+        outcome.set(commit, { ok: true, alreadyIncluded: true, via: 'docs-merge', basis });
+        replayRows.push({ itemId: entry.dep ? 'dep' : (orderedPairs.find((p) => p.commit === commit)?.itemId || ''), original: commit, replayed: basis, via: 'docs-merge' });
+        qi += 1;
+        continue;
+      }
       const r = f_gitRaw(cwd, ['cherry-pick', '-x', commit]);
       if (r.status === 0) {
-        const replayed = String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
-        outcome.set(commit, { ok: true });
-        replayRows.push({ itemId: entry.dep ? 'dep' : (orderedPairs.find((p) => p.commit === commit)?.itemId || ''), original: commit, replayed });
+        let replayed = String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
+        // BUG-20261209-007（EXPECT-01）混合提交重放成功：把托管文件恢复为合并前 main 版本并
+        // amend——文档部分以文档合并为准（重放提交只保留代码部分），留痕 docsManaged。
+        let docsSkipped = false;
+        if (managedFiles.length) {
+          const restore = f_gitRaw(cwd, ['checkout', mainHeadBefore, '--', ...managedFiles]);
+          if (restore.status === 0) {
+            const amend = f_gitRaw(cwd, ['commit', '--amend', '--no-edit']);
+            if (amend.status === 0) {
+              replayed = String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
+              docsSkipped = true;
+            } else {
+              warnings.push(`提交 ${commit.slice(0, 8)} 的托管文档恢复提交失败（${String(amend.stderr || amend.stdout || '').split('\n').filter(Boolean).slice(0, 2).join('；')}），文档部分保留了重放版本：请手工核对`.slice(0, 300));
+            }
+          } else {
+            warnings.push(`提交 ${commit.slice(0, 8)} 的托管文档恢复失败（${String(restore.stderr || restore.stdout || '').split('\n').filter(Boolean).slice(0, 2).join('；')}），文档部分保留了重放版本：请手工核对`.slice(0, 300));
+          }
+        }
+        outcome.set(commit, docsSkipped ? { ok: true, docsSkipped: true } : { ok: true });
+        replayRows.push({ itemId: entry.dep ? 'dep' : (orderedPairs.find((p) => p.commit === commit)?.itemId || ''), original: commit, replayed, ...(docsSkipped ? { docsManaged: true } : {}) });
         qi += 1;
         continue;
       }
@@ -937,6 +1033,31 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
       const conflictFiles = f_conflictFilesOf(r, cwd);
       const subject = String(f_gitRaw(root, ['log', '-1', '--format=%s', commit]).stdout || '').trim();
       const entryItem = orderedPairs.find((p) => p.commit === commit)?.itemId || '';
+      // BUG-20261209-007（EXPECT-01 / EXPECT-03）混合提交冲突：文档部分以文档合并为准（定向
+      // 重放跳过托管文件、保留 main 版本），代码部分三方核对照常重放——代码核对不上仍按真实
+      // 冲突报错（只有代码部分冲突才算冲突）。定向重放成功 → 记成功 + 重放证据行附
+      // docsManaged 留痕；无代码可应用（全部已含 / 全托管）→ 按已包含留痕（via='docs-merge'，
+      // EXPECT-03「内容已被更新版本取代」形态由托管覆盖）；代码真实冲突 → 已托管的文件从冲突
+      // 清单剔除（托管文件不是冲突）后落回既有冲突处理。
+      if (managedFiles.length) {
+        const docReplay = f_replaySkippingDocs(cwd, commit, (f) => !!f_managedBasisOf(f));
+        if (docReplay.status === 'ok') {
+          outcome.set(commit, { ok: true, docsSkipped: true });
+          replayRows.push({ itemId: entry.dep ? 'dep' : (orderedPairs.find((p) => p.commit === commit)?.itemId || ''), original: commit, replayed: docReplay.replayed, docsManaged: true });
+          qi += 1;
+          continue;
+        }
+        if (docReplay.status === 'empty') {
+          const basis = f_managedBasisOf(managedFiles[0]);
+          outcome.set(commit, { ok: true, alreadyIncluded: true, via: 'docs-merge', basis });
+          replayRows.push({ itemId: entry.dep ? 'dep' : (orderedPairs.find((p) => p.commit === commit)?.itemId || ''), original: commit, replayed: basis, via: 'docs-merge' });
+          qi += 1;
+          continue;
+        }
+        for (let ci = conflictFiles.length - 1; ci >= 0; ci--) {
+          if (f_managedBasisOf(conflictFiles[ci])) conflictFiles.splice(ci, 1);
+        }
+      }
       // BUG-20261208-004 误标注记（EXPECT-04）：误标提交重放失败时报错写明误标历史与本次原因。
       const f_mislabelNote = (base) => (mislabeledSet.has(commit)
         ? `此前被误标为已合并的提交 ${commit.slice(0, 8)}（所属条目 ${entryItem || '未知'}）本次重放失败：${base}`
@@ -950,9 +1071,9 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
       if (entry.dep && (selfAtt.origin === 'deleted-item' || selfAtt.origin === 'no-ticket') && conflictFiles.length
         && conflictFiles.every((f) => String(f).toLowerCase().endsWith('.md') || f_isItemDocPath(f))) {
         const docSkipped = f_replaySkippingDocs(cwd, commit);
-        if (docSkipped) {
+        if (docSkipped.status === 'ok') {
           outcome.set(commit, { ok: true });
-          replayRows.push({ itemId: 'dep', original: commit, replayed: docSkipped });
+          replayRows.push({ itemId: 'dep', original: commit, replayed: docSkipped.replayed });
           qi += 1;
           continue;
         }
