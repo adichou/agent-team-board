@@ -76,4 +76,16 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
 未使用开源库的条目不创建该文件。
 
+## 开发实现留痕（2026-12-09，开发轮交回分析时补记）
+
+实现已全部完成并在工作区（`scripts/lib/build-git.mjs`、`scripts/server.mjs`），未提交；分析轮修订用例后可直接复工上报。
+
+- **失败不再被吞掉（EXPECT-01/02）**：`i_mergeIsolatedIntoMain` 合并循环中止时记录中止点，收尾给队列里未处理的所选提交逐个补失败行——被中止依赖提交直接依赖的首个所选提交记「依赖提交 <短 hash> 重放失败」，其余记「前序提交失败，未执行」。
+- **报错条目号（EXPECT-03）**：点名诊断的条目号改取 `f_commitAttribution` 解析结果，不再出现「其条目 undefined」。
+- **误标恢复（EXPECT-04/05）**：新增 `i_findMislabeledCommits`（已标已合并但提交既非 main 祖先也无已进 main 的重放记录 → 误标）；`server.mjs` 合并接口据此把这些条目重新入队自动重放，并把误标集合传入合并层；误标提交重放失败时报错写明「此前被误标为已合并」、本次原因与所属 / 前置条目。
+- **全量按序纳入（EXPECT-06/07）**：候选不再按「改过冲突文件」筛选——无主代码提交（已删除条目 / 无单号）全部按 dev 原始顺序纳入；纯条目文档提交（变更全部 .md、归属条目）不纳入；归属已删除条目的「文档 + 代码」混合提交重放冲突只落在 .md 文档上时，经 `f_replaySkippingDocs` 跳过文档只重放代码（公开 git 面实现，不依赖 cherry-pick --continue，litenvi 内存 Git 与真实 Git 行为一致）。
+- **验证结果**：本单 8 条用例（SC-01 ~ SC-08）全绿；受影响既有用例 SC-DEPS-01/02/03/05/06/07 及 `build-merge-included-bug-20261208-003`、`build-merge-snapshot` 全部通过；lint（eslint --max-warnings 0，含改动源码与三个测试文件）通过。
+- **交回分析原因（唯一红灯）**：SC-DEPS-04 末条 UI 断言用例自身操作有误——`bld-iso-auto` 折叠区块默认收起（README 界面规格「展开后逐条列出」；SC-DEPS-03 也是先点 summary 展开再取文本），该用例未展开就用 `innerText` 断言行内容，Playwright 对折叠 details 的 innerText 只含 summary 一行，该断言恒红。数据分析断言（Y 进 main、main 增量恰 3 条、depsIncluded 按序含 X 与 Y）已全部通过。请分析轮在该断言前补「展开区块」步骤（对齐 SC-DEPS-03 写法），不要改断言口径。
+- **复审轮处理（2026-12-09 分析复审）**：上述唯一红灯已按建议修订——SC-DEPS-04 在末条 UI 断言前补「先点 summary 展开 bld-iso-auto 区块」步骤（对齐 SC-DEPS-03 写法，断言口径未改），修订前实测红灯（ERR_ASSERTION「区块应含无单号祖先 Y」）、修订后转绿；SC-DEPS-01~07、`build-merge-included-bug-20261208-003`、`build-merge-snapshot` 与本单 SC-01~08 随后实测全绿，五个测试文件 lint（`--max-warnings 0`）0 错误 0 警告。实现现场未改动，可直接复工上报。
+
 ## 风险与边界

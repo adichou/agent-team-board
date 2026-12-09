@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261208-004 界面演示 — 合并失败如实呈现与误标恢复</title>
+<style>
+  /* 沿用发布页浅色主题变量（scripts/web/style.css :root 口径） */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --warn: #dc2626; --primary: #2563eb;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --fail-bg: rgba(220, 38, 38, 0.1);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+         font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 13px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+           box-shadow: 0 1px 3px rgba(20,30,50,.08); padding: 16px; max-width: 920px; margin-bottom: 16px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tabs button { border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+                 padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .tabs button.active { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+  .step-title { font-weight: 600; margin: 0 0 8px; }
+  /* 合并失败状态条：bld-iso-note / bld-merge-note 口径 */
+  .merge-note { margin: 0; font-size: 12.5px; border-left: 3px solid var(--warn);
+                padding-left: 8px; color: var(--warn); overflow-wrap: anywhere; }
+  .merge-note.ok { color: var(--ok-text); border-left-color: var(--ok-text); }
+  .ok-note { color: var(--ok-text); font-size: 13px; }
+  /* 条目行：bld-item-row 口径 */
+  .row { display: flex; align-items: center; gap: 10px; padding: 7px 4px;
+         border-top: 1px solid var(--border); font-size: 13px; }
+  .row:first-of-type { border-top: 0; }
+  .item-id { font-weight: 600; min-width: 130px; }
+  .item-title { color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .commits code { background: rgba(102,116,140,.12); border-radius: 4px; padding: 1px 5px; font-size: 12px; margin-left: 4px; }
+  .st { border-radius: 999px; padding: 1px 9px; font-size: 12px; cursor: help; }
+  .st.st-ok { background: var(--ok-bg); color: var(--ok-text); }
+  .st.st-fail { background: var(--fail-bg); color: var(--warn); }
+  /* 自动纳入清单折叠区块：bld-iso-auto 口径 */
+  details.auto { border: 1px dashed var(--border); border-radius: 8px; padding: 8px 12px; margin-top: 12px; }
+  details.auto summary { cursor: pointer; color: var(--primary); font-size: 13px; }
+  details.auto ul { margin: 8px 0 2px; padding-left: 18px; font-size: 12.5px; }
+  details.auto li { margin: 4px 0; }
+  .badge { border-radius: 4px; padding: 0 5px; font-size: 11.5px; background: var(--fail-bg); color: var(--warn); }
+  .badge.no-ticket { background: rgba(102,116,140,.14); color: var(--muted); }
+  details.auto code { background: rgba(102,116,140,.12); border-radius: 4px; padding: 0 4px; }
+  .actions { margin-top: 12px; display: flex; gap: 8px; align-items: center; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+         padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .hidden { display: none; }
+  .legend { font-size: 12px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+<h1>BUG-20261208-004 发布页合并失败呈现与误标恢复演示</h1>
+<p class="sub">内联样式与脚本、无外部依赖。对照缺陷现象与修复后期望状态：切换下方标签查看两种呈现，修复后标签内可点「重试挑选合并」体验误标提交重放成功的恢复路径。</p>
+
+<div class="panel">
+  <div class="tabs" role="tablist">
+    <button id="tabBefore" class="active" role="tab" onclick="show('before')">修复前（缺陷现象）</button>
+    <button id="tabAfter" role="tab" onclick="show('after')">修复后（期望状态）</button>
+  </div>
+
+  <!-- 修复前：报错文案误导 + 假象全绿 -->
+  <div id="viewBefore">
+    <p class="step-title">4 合并入 main — 版本 v2.0.0（失败）</p>
+    <p class="merge-note">⚠ 合并失败：BUG-20261021-002：缺少前置提交 da299a34「fix: 项目面板 Windows 绝对路径被『以 / 开头』前端校验误拦 BUG-20261014-001」（其条目 undefined 仍在看板、未入选本版本，不自动纳入）：被所选提交 feed9ed0（BUG-20261021-002）依赖——请把该提交加入版本计划后重试（可重试，只补未合并条目）</p>
+    <p class="step-title" style="margin-top:14px;">2 关联条目与提交</p>
+    <div class="row"><span class="item-id">BUG-20261014-001</span><span class="item-title">Windows 绝对路径前端校验误拦</span><span class="commits"><code>da299a34</code><code>feed9ed0</code></span><span class="st st-ok" title="已合并入 main">✓</span></div>
+    <div class="row"><span class="item-id">BUG-20261021-002</span><span class="item-title">隔离合并依赖失败被吞掉</span><span class="commits"><code>feed9ed0</code></span><span class="st st-ok" title="已合并入 main">✓</span></div>
+    <p class="legend">缺陷：da299a34 实际未进 main，但条目行全部 ✓，照报错把已在计划里的提交再加一次也无效——报错把「已误标为已合并」说成「未入选本版本」，且条目号显示为 undefined。</p>
+  </div>
+
+  <!-- 修复后：如实点名 + 纳入清单 + 恢复交互 -->
+  <div id="viewAfter" class="hidden">
+    <div id="afterFailed">
+      <p class="step-title">4 合并入 main — 版本 v2.0.0（失败，可重试）</p>
+      <p class="merge-note">⚠ 合并失败：BUG-20261014-001：所选提交 da299a34 因依赖提交 f9a86ba4 重放失败未合入（依赖提交冲突：改名/删除型冲突，无主依赖链未完整纳入）；BUG-20261021-002：前序提交失败，未执行 feed9ed0（前序提交失败，未执行）（可重试，只补未合并条目）</p>
+      <p class="step-title" style="margin-top:14px;">2 关联条目与提交</p>
+      <div class="row"><span class="item-id">BUG-20261014-001</span><span class="item-title">Windows 绝对路径前端校验误拦</span><span class="commits"><code>da299a34</code></span><span class="st st-fail" title="所选提交 da299a34 因依赖提交 f9a86ba4 重放失败未合入（该提交此前被误标为已合并，本次重放失败：依赖提交冲突）">✕</span></div>
+      <div class="row"><span class="item-id">BUG-20261021-002</span><span class="item-title">隔离合并依赖失败被吞掉</span><span class="commits"><code>feed9ed0</code></span><span class="st st-fail" title="提交 feed9ed0 前序提交失败，未执行">✕</span></div>
+      <details class="auto" open>
+        <summary>自动纳入 3 个被依赖提交（全量按序，留账可查）</summary>
+        <ul>
+          <li><code>8e708ad2</code> 重构测试目录基础 <span class="badge">已删除条目 REQ-20261007-001</span>——被 f9a86ba4 依赖</li>
+          <li><code>f9a86ba4</code> 测试迁移至 web-actions <span class="badge">已删除条目 REQ-20261007-001</span>——被 da299a34 依赖</li>
+          <li><code>67e69a23</code> 前端 actions 抽层 <span class="badge no-ticket">无单号提交</span>——被 da299a34 依赖</li>
+        </ul>
+      </details>
+      <div class="actions">
+        <button class="btn primary" onclick="retryMerge()">重试挑选合并</button>
+        <span class="legend" style="margin:0;">误标提交按 EXPECT-05 重新入队自动重放；归属现存条目未入选的前置会点名报错，不自动纳入。</span>
+      </div>
+    </div>
+    <div id="afterRecovered" class="hidden">
+      <p class="step-title">4 合并入 main — 版本 v2.0.0（已合并）</p>
+      <p class="ok-note">✓ 合并完成：误标提交已重新入队并重放成功，误标提示不再出现（EXPECT-04：重放成功则不再出现）。</p>
+      <p class="step-title" style="margin-top:14px;">2 关联条目与提交</p>
+      <div class="row"><span class="item-id">BUG-20261014-001</span><span class="item-title">Windows 绝对路径前端校验误拦</span><span class="commits"><code>da299a34</code></span><span class="st st-ok" title="已合并入 main">✓</span></div>
+      <div class="row"><span class="item-id">BUG-20261021-002</span><span class="item-title">隔离合并依赖失败被吞掉</span><span class="commits"><code>feed9ed0</code></span><span class="st st-ok" title="已合并入 main">✓</span></div>
+      <div class="actions"><button class="btn" onclick="resetAfter()">回到失败状态</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <p class="step-title">演示与规格对照</p>
+  <ul style="margin:0;padding-left:20px;font-size:13px;">
+    <li>失败状态条逐条以「条目号：原因」点名，含真实条目号（EXPECT-01/02/03）。</li>
+    <li>误标提交重放失败时报错写明误标历史与本次失败原因，不说「未入选本版本」（EXPECT-04）。</li>
+    <li>条目行 ✕ 徽标悬浮展示完整原因；不再出现全 ✓ 假象（EXPECT-01/02）。</li>
+    <li>「自动纳入」折叠区块展示全量按序纳入清单：含改名旧路径创建提交与无单号提交（EXPECT-06/07）。</li>
+    <li>「重试挑选合并」恢复路径：重放成功后条目转 ✓、提示消失（EXPECT-04/05）。</li>
+  </ul>
+</div>
+
+<script>
+  function show(which) {
+    document.getElementById('viewBefore').classList.toggle('hidden', which !== 'before');
+    document.getElementById('viewAfter').classList.toggle('hidden', which !== 'after');
+    document.getElementById('tabBefore').classList.toggle('active', which === 'before');
+    document.getElementById('tabAfter').classList.toggle('active', which === 'after');
+  }
+  function retryMerge() {
+    document.getElementById('afterFailed').classList.add('hidden');
+    document.getElementById('afterRecovered').classList.remove('hidden');
+  }
+  function resetAfter() {
+    document.getElementById('afterRecovered').classList.add('hidden');
+    document.getElementById('afterFailed').classList.remove('hidden');
+  }
+</script>
+</body>
+</html>
