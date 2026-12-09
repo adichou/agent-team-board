@@ -849,6 +849,8 @@ export function i_saveMergeDeps(dataDir, id, deps = []) {
       origin: String(d.origin || ''),
     };
     if (d.ticket) row.ticket = String(d.ticket);
+    // BUG-20261209-006：已发布条目行（origin='released-item'）附原版本编号（P 所属的旧版本计划）。
+    if (d.releasedIn) row.releasedIn = String(d.releasedIn);
     row.dependedBy = String(d.dependedBy).toLowerCase();
     row.includedAt = String(d.includedAt || f_nowIso());
     prev.set(row.hash, row);

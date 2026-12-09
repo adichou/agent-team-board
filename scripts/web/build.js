@@ -3164,10 +3164,11 @@ ${langsField}
     // 依赖纳入折叠区块（REQ-20261208-003）：合并执行中自动纳入的被依赖提交按账本只读展示——
     // summary 一行汇总数量，展开逐条 短 hash + 主题 + 归属徽标（沿用 bld-iso-doc-tag 形态）+
     // 「被 短hash（条目号）依赖」说明；无纳入不渲染，不提供纳入 / 移出入口（纳入只发生在
-    // 用户触发的合并执行中，隔离分析本身零写入）
+    // 用户触发的合并执行中，隔离分析本身零写入）。BUG-20261209-006：归属新增「已发布条目」
+    // 一种（origin=released-item，徽标附条目号与原版本编号，与已删除条目 / 无单号提交并列）。
     const autoDetails = autoRows.length
       ? `<details class="bld-iso-auto"><summary>自动纳入 ${autoRows.length} 个被依赖提交（合并时按文件重叠判定）</summary>
-          <ul>${autoRows.slice(0, ISO_MAX).map((d) => `<li><code data-i18n-skip>${i_esc(short(d.hash))}</code> <span data-i18n-skip>${i_esc(d.subject || '')}</span><br><span class="bld-iso-doc-tag">${d.origin === 'deleted-item' ? `已删除条目 ${i_esc(d.ticket || '')}` : '无单号提交'}</span> <span class="muted small">被 ${i_esc(short(d.dependedBy))}（${i_esc(d.owner || '')}）依赖</span></li>`).join('')}</ul>
+          <ul>${autoRows.slice(0, ISO_MAX).map((d) => `<li><code data-i18n-skip>${i_esc(short(d.hash))}</code> <span data-i18n-skip>${i_esc(d.subject || '')}</span><br><span class="bld-iso-doc-tag">${d.origin === 'deleted-item' ? `已删除条目 ${i_esc(d.ticket || '')}` : d.origin === 'released-item' ? `已发布条目 ${i_esc(d.ticket || '')}（原版本 ${i_esc(d.releasedIn || '')}）` : '无单号提交'}</span> <span class="muted small">被 ${i_esc(short(d.dependedBy))}（${i_esc(d.owner || '')}）依赖</span></li>`).join('')}</ul>
           ${autoRows.length > ISO_MAX ? `<p class="muted small">（其余 ${autoRows.length - ISO_MAX} 个略）</p>` : ''}
         </details>`
       : '';

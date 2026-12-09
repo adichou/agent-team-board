@@ -826,7 +826,18 @@ function f_cherryPickMarkers(root, targetBranch) {
 // 只重放代码（口径从已删除条目扩到无主提交）。「缺少前置提交」的 blocker 只取改过本次冲突文件
 //（或其改名前旧路径）的现存条目祖先——与冲突无关的未入选祖先不再点名，一个都没有时按真实冲突
 // 口径报错（不点名条目、不提示加入版本计划）。
-export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs, mislabeled = null } = {}) {
+// BUG-20261209-006 已发布条目的漏选提交按被依赖提交自动纳入（EXPECT-01 / EXPECT-02）：归属
+// 看板现存条目的候选同时满足四条件——(1) 归属看板现存条目 P；(2) P 已纳入过某个状态为「已合并」
+// 或「已发布」的版本计划（当前版本或其他版本都算，服务端读出后经 occupiedItems 传入）；(3) 改过
+// 本次的冲突文件或它们的改名前旧路径；(4) 不是主分支祖先、主分支上也没有它的重放副本（上方
+// filter 已排除）——时走与无主代码提交同一条自动纳入路径（按祖先序在冲突提交之前重放），
+// depsIncluded 记 origin='released-item' 附条目号与原版本编号（releasedIn）；不满足任一条件的
+// 仍留作 blocker 点名。点名诊断的条目已纳入其他版本计划时，报错说明「已纳入版本 X，不能重复
+// 纳入」并去掉「请把该提交加入版本计划后重试」引导（EXPECT-01：照提示会被条目占用规则拒绝，
+// 引导做不到）；条目未纳入任何版本时维持原指引。occupiedItems = Map<条目号, { versionId,
+// released }>（服务端构建，released = 所在版本已合并或已发布；缺省 null = 无映射数据，从严
+// 不自动纳入、按原口径点名）。
+export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs, mislabeled = null, occupiedItems = null } = {}) {
   const baseBranch = i_precheckMerge(root, items);
   const targetBranch = i_resolveMainBranch(root) || 'main';
   // REQ-20261116-003：合并前主分支头——本地依赖拦截整批回退的基准（回退后 main 引用与合并前一致）
@@ -861,6 +872,10 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
   // BUG-20261208-004：误标提交集合（小写归一），重放失败时按 EXPECT-04 口径点名误标历史。
   const mislabeledSet = new Set((Array.isArray(mislabeled) ? mislabeled : (mislabeled instanceof Set ? [...mislabeled] : []))
     .map((h) => String(h || '').toLowerCase()).filter(Boolean));
+  // BUG-20261209-006：条目占用映射（服务端传入，Map 条目号 → { versionId, released }）——
+  // released 标记该条目已纳入状态为已合并或已发布的版本计划（EXPECT-02 条件 2）；缺省 null =
+  // 无映射数据，从严不自动纳入（维持点名报错口径）。
+  const occupiedMap = occupiedItems instanceof Map ? occupiedItems : null;
   const enqueued = new Set(uniqueCommits);
   const selectedSet = new Set(uniqueCommits);
   const queue = uniqueCommits.map((c) => ({ commit: c, dep: false }));
@@ -952,6 +967,9 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
       // 排除结果）。这类提交内容已在 main 上，既不纳入重放（幂等口径同执行侧），也不算
       // 「缺少前置提交」的 blocker；重放证据为跨全部版本计划的 merge.replays 汇总，计划记录
       // 读不到的提交由主分支 cherry-pick -x 溯源标记兜底（EXPECT-04 / EXPECT-05）。
+      // BUG-20261209-006（EXPECT-02）：归属现存条目的候选先判「已发布条目漏选提交」四条件，
+      // 满足的进无主代码提交同一条纳入路径（ownerlessCode 按祖先序统一排队，元素统一为
+      // { hash, subject, files, origin, ticket?, releasedIn? }），不满足的才留作 blocker。
       const ownerlessCode = [];
       let blocker = null;
       for (const c of f_unselectedAncestors(cwd, commit, targetBranch)
@@ -966,7 +984,16 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
           // BUG-20261209-005（EXPECT-03）：blocker 只取改过本次冲突文件的祖先（文件清单按
           // --no-renames 读取，改名提交同时含改名前旧路径）——与冲突无关的未入选祖先不点名，
           // 一个都没有时走下方真实冲突报错口径；REQ-20261208-003 SPEC-06 的点名诊断口径不变。
-          if (conflictFiles.length && c.files.some((f) => conflictFiles.includes(f))) {
+          const touchedConflict = conflictFiles.length && c.files.some((f) => conflictFiles.includes(f));
+          // BUG-20261209-006（EXPECT-02）：已发布条目的漏选提交按被依赖提交自动纳入——归属
+          // 看板现存条目（has-item）、条目已纳入已合并/已发布版本、改过本次冲突文件（或改名前
+          // 旧路径）、非 main 祖先且无在 main 的重放副本（上方 filter 已排除）四条件同时满足
+          // 时，与无主代码提交走同一条纳入路径；depsIncluded 记 origin='released-item' 附
+          // 条目号与原版本编号。不满足任一条件的仍留作 blocker 点名（EXPECT-03 口径不变）。
+          const occupied = touchedConflict && occupiedMap ? (occupiedMap.get(att.ticket) || null) : null;
+          if (occupied && occupied.released) {
+            ownerlessCode.push({ hash: c.hash, subject: c.subject, files: c.files, origin: 'released-item', ticket: att.ticket, releasedIn: occupied.versionId });
+          } else if (touchedConflict) {
             blocker = blocker || c;
           }
           continue;
@@ -975,16 +1002,23 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         // （BUG-20261209-005 起不论扩展名——coverage.json、附件等都是条目文档，跟随条目走）；
         // 空清单沿用旧口径跳过（merge 类提交无文件清单）。
         if (!c.files.length || f_isPureItemDocCommit(c.files)) continue;
-        ownerlessCode.push(c);
+        ownerlessCode.push({ hash: c.hash, subject: c.subject, files: c.files, origin: att.origin, ticket: att.ticket });
       }
       if (!ownerlessCode.length && blocker) {
         // 有条目归属但未入选的候选不自动纳入：点名缺失前置与依赖它的所选提交后中止（SPEC-06；
-        // 条目号取归属解析结果，EXPECT-03 不再出现 undefined）
+        // 条目号取归属解析结果，EXPECT-03 不再出现 undefined）。BUG-20261209-006（EXPECT-01）：
+        // 条目已纳入其他版本计划时，提示加入版本计划做不到（被「不可重复纳入」拒绝）——报错
+        // 改为说明已纳入的版本编号并去掉引导；条目未纳入任何版本时维持原指引（照提示可加入）。
         f_gitRaw(cwd, ['cherry-pick', '--abort']); // 冲突现场清理（best-effort，不吞并报错）
         const blockerAtt = f_commitAttribution(blocker.subject, known);
+        const blockerOcc = blockerAtt.ticket && occupiedMap ? (occupiedMap.get(blockerAtt.ticket) || null) : null;
+        const blockerNote = blockerOcc
+          ? `（其条目 ${blockerAtt.ticket} 已纳入版本 ${blockerOcc.versionId}，不能重复纳入，不自动纳入）`
+          : `（其条目 ${blockerAtt.ticket || '未知'} 仍在看板、未入选本版本，不自动纳入）`;
+        const blockerGuide = blockerOcc ? '' : '——请把该提交加入版本计划后重试';
         outcome.set(commit, {
           ok: false,
-          error: f_mislabelNote(`缺少前置提交 ${blocker.hash.slice(0, 8)}「${String(blocker.subject || '').slice(0, 80)}」（其条目 ${blockerAtt.ticket || '未知'} 仍在看板、未入选本版本，不自动纳入）：被${entry.dep ? '前置提交' : '所选提交'} ${commit.slice(0, 8)}${entryItem ? `（${entryItem}）` : ''}依赖——请把该提交加入版本计划后重试`.slice(0, 380)).slice(0, 400),
+          error: f_mislabelNote(`缺少前置提交 ${blocker.hash.slice(0, 8)}「${String(blocker.subject || '').slice(0, 80)}」${blockerNote}：被${entry.dep ? '前置提交' : '所选提交'} ${commit.slice(0, 8)}${entryItem ? `（${entryItem}）` : ''}依赖${blockerGuide}`.slice(0, 380)).slice(0, 400),
         });
         loopFailed = { commit, dep: entry.dep === true };
         break; // 逐条推进：一条失败即中止，保留已成功条目供重试续传
@@ -1000,14 +1034,15 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         loopFailed = { commit, dep: entry.dep === true };
         break; // 逐条推进：一条失败即中止，保留已成功条目供重试续传
       }
-      // 自动纳入（全量按序，宁多勿缺）：abort 后把无主代码提交按祖先序插队到当前提交之前，
-      // 原提交重新排队现场继续重放；纳入本身再遇冲突由同一分支迭代（依赖链逐级纳入）。
+      // 自动纳入（全量按序，宁多勿缺）：abort 后把无主代码提交与已发布条目漏选提交
+      //（BUG-20261209-006，origin='released-item' 附 ticket / releasedIn）按祖先序插队到当前
+      // 提交之前，原提交重新排队现场继续重放；纳入本身再遇冲突由同一分支迭代（依赖链逐级纳入）。
       f_gitRaw(cwd, ['cherry-pick', '--abort']);
       const inserts = ownerlessCode.map((c) => {
-        const att = f_commitAttribution(c.subject, known);
         enqueued.add(c.hash);
-        const row = { hash: c.hash, subject: c.subject || '', origin: att.origin };
-        if (att.ticket) row.ticket = att.ticket;
+        const row = { hash: c.hash, subject: c.subject || '', origin: c.origin };
+        if (c.ticket) row.ticket = c.ticket;
+        if (c.releasedIn) row.releasedIn = c.releasedIn;
         row.dependedBy = commit;
         row.includedAt = new Date().toISOString();
         depsIncluded.push(row);

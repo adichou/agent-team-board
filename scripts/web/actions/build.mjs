@@ -3241,7 +3241,8 @@ function f_createBuildActions(components) {
     // 明细折叠：每条 短 hash + 提交主题 + 归属所选条目；上限 50 防超长（超出注明，两段分别生效）
 
     // REQ-20261208-003：依赖纳入明细（读 merge.depsIncluded 账本，只读展示）——短 hash、
-    // 主题、归属（deleted-item 附 ticket / no-ticket）、dependedBy 短 hash 及其条目号
+    // 主题、归属（deleted-item 附 ticket / no-ticket / BUG-20261209-006 released-item 附
+    // ticket 与 releasedIn 原版本编号）、dependedBy 短 hash 及其条目号
     //（dependedBy 在版本 items 的提交集合反查；账本无 dependedBy 的残缺行不展示）
     const vItems = Array.isArray(v?.items) ? v.items : [];
     const autoRows = (Array.isArray(v?.merge?.depsIncluded) ? v.merge.depsIncluded : [])
@@ -3257,6 +3258,7 @@ function f_createBuildActions(components) {
           subject: String(d.subject || ''),
           origin: String(d.origin || ''),
           ticket: d.ticket ? String(d.ticket) : '',
+          releasedIn: d.releasedIn ? String(d.releasedIn) : '',
           dependedBy,
           owner: owner?.itemId || '',
         };

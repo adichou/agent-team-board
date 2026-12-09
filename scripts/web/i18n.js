@@ -2499,6 +2499,9 @@ const EN_DYNAMIC = {
   '发现 ◇ 个所选条目的共 ◇ 个未选祖先提交。无条目归属且改过冲突文件的祖先将自动纳入并留痕，其余冲突仍会阻止并说明原因。': 'Found $2 unselected ancestor commit(s) across $1 selected item(s). Ancestors without an item ticket that touched the conflicted files are included automatically and recorded; other conflicts still stop the merge and explain the reason.',
   '自动纳入 ◇ 个被依赖提交（合并时按文件重叠判定）': '$1 dependent commit(s) included automatically (decided by file overlap at merge time)',
   '已删除条目 ◇': 'Deleted item $1',
+  // BUG-20261209-006 已发布条目的漏选提交纳入：归属徽标（带条目号与原版本编号的插值句，
+  // 与「已删除条目 ◇」并列）
+  '已发布条目 ◇（原版本 ◇）': 'Released item $1 (originally in version $2)',
   '被 ◇（◇）依赖': 'depended on by $1 ($2)',
   '另有 ◇ 个发布文档提交 · 随『文档合并』步处理，不随挑选合并': 'Plus $1 release-docs commit(s) · handled by the "Docs merge" step, not part of the cherry-pick merge',
   '（其余 ◇ 个略）': '(another $1 omitted)',

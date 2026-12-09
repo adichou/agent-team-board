@@ -1496,6 +1496,31 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         const mislabeled = i_findMislabeledCommits(root, v.items, replaysAll);
         const f_itemCommits = (x) => [...new Set((Array.isArray(x?.commits) && x.commits.length ? x.commits : (x?.commit ? [x.commit] : [])).map((h) => String(h || '').trim().toLowerCase()).filter(Boolean))];
         const pending = v.items.filter((x) => !x.mergedAt || f_itemCommits(x).some((c) => mislabeled.has(c)));
+        // BUG-20261209-006（EXPECT-01 / EXPECT-02）：条目占用映射（条目号 → { versionId,
+        // released }）——released 标记所在版本状态为「已合并」（status='merged'，含重试补条目
+        // 重开的当前版本，按重试前读取的 v.status 判定）或「已发布」（i_isReleased，发布确认
+        // 且对应运行非失败 / 取消）；EXPECT-02 条件 2「当前版本或其他版本都算」由包含当前版本
+        // 的收集覆盖。读取异常降级为 null（合并层从严：不自动纳入、按原口径点名，不阻塞合并）。
+        let occupiedItems = null;
+        try {
+          occupiedItems = new Map();
+          const f_absorbOccupancy = (vv) => {
+            const released = vv.status === 'merged' || i_isReleased(vv, board);
+            for (const it of vv.items || []) {
+              if (!it?.itemId) continue;
+              const prev = occupiedItems.get(it.itemId);
+              if (!prev) { occupiedItems.set(it.itemId, { versionId: vv.id, released }); continue; }
+              if (released && !prev.released) occupiedItems.set(it.itemId, { versionId: vv.id, released: true });
+            }
+          };
+          f_absorbOccupancy(v);
+          for (const other of i_listVersions(board)) {
+            if (other.id === v.id) continue;
+            f_absorbOccupancy(other);
+          }
+        } catch {
+          occupiedItems = null; // 版本计划读取异常：降级为无映射（从严走点名报错口径）
+        }
         // REQ-20261208-003：看板现存条目号集合作归属判定依据（编号仍存在的未选祖先不自动
         // 纳入，合并失败点名诊断）；语言集与自定义文档随版本传入，发布文档祖先判定同源。
         const knownItems = new Set(i_listItems(board).map((it) => String(it.id || '')));
@@ -1508,6 +1533,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
           langs: v.langs,
           customDocs: v.customDocs,
           mislabeled,
+          occupiedItems,
         });
         // REQ-20260915-002：全量合并成功时记录最终主分支头（作为发布冻结证据；
         // 旧计划无 merge.mainSha 时按「候选 + 额外提交」口径展示）。
