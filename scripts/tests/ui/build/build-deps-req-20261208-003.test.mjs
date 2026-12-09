@@ -1,8 +1,10 @@
 // 版本计划合并入 main 的依赖自动纳入用例（REQ-20261208-003）：所选提交重放冲突时，改过
 // 冲突文件且无条目归属（已删除条目 / 无单号提交）的未选祖先自动纳入并先于依赖它的提交
 // 重放（SPEC-01），留账 merge.depsIncluded 与重放证据（SPEC-02），合并页 bld-iso-auto 区块
-// 展示（SPEC-03），不被依赖的未选祖先不纳入（SPEC-04），重试幂等（SPEC-05），有条目归属
-// 未入选前置点名诊断（SPEC-06），执行隔离与工作区不受影响（SPEC-07）。
+// 展示（SPEC-03），无主祖先随全量按序纳入进入 main（SPEC-04，口径经 BUG-20261208-004
+// EXPECT-07 修订：原「不被依赖的未选祖先不纳入」废止，2026-12-08 用户确认全量按序纳入），
+// 重试幂等（SPEC-05），有条目归属未入选前置点名诊断（SPEC-06），执行隔离与工作区不受
+// 影响（SPEC-07）。
 // 环境边界：litenvi-node lite 链（内存 fs + 内存 Git），经真实页面与生产前后端驱动完整
 // 合并流程；Git 历史在 setup 内真实构造（祖先提交缺依赖内容时 cherry-pick 必冲突）。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
@@ -182,11 +184,13 @@ test('SC-DEPS-03 合并页依赖纳入区块展示', async function test_SC_DEPS
   assert.ok(blockText.includes(a.id), '被依赖说明应含所选提交的条目号');
 });
 
-/** 场景：SPEC-04 只发所选口径保持——无关未选祖先 Y（改另一文件、未触发依赖判定）不被
- * 纳入：不进 depsIncluded、不出现在区块、main 不含其变更，提交增量恰为 X + A。
+/** 场景：SPEC-04 无主祖先随全量按序纳入——与冲突文件路径无关的无单号祖先 Y（改 other.js）
+ * 同样按 dev 原始顺序纳入重放、留账并出现在区块，main 含其变更、提交增量恰为 X + Y + A。
+ * 修订依据：BUG-20261208-004 EXPECT-07（2026-12-08 用户确认全量按序纳入方案，原「不被依赖
+ * 的未选祖先不纳入」口径废止）。
  * 单号 REQ-20261208-003。 */
-test('SC-DEPS-04 不被依赖的未选祖先不纳入', async function test_SC_DEPS_04_不被依赖的未选祖先不纳入(t) {
-  // 输入：已完成条目 A；Git：X（lib.js 前置，被依赖）→ Y（other.js，无关祖先）→ A；版本仅关联 A
+test('SC-DEPS-04 无主祖先随全量纳入按序进入 main', async function test_SC_DEPS_04_无主祖先随全量纳入按序进入main(t) {
+  // 输入：已完成条目 A；Git：X（lib.js 前置，被依赖）→ Y（other.js，路径无关无单号祖先）→ A；版本仅关联 A
   const a = i_item(1, { status: 'done' });
   let depHash, selectedHash, yHash;
   const f = await i_openBuild(t, { git: false, ...i_boardData({ items: [a] }), versions: [{ ...i_VERSION, merge: {}, items: [] }], setup() {
@@ -200,19 +204,22 @@ test('SC-DEPS-04 不被依赖的未选祖先不纳入', async function test_SC_D
   } });
   const mainCountBefore = Number(f_git(['rev-list', '--count', 'refs/heads/main']));
   await f_mergeViaPage(f);
-  // 预期 1：合并成功（无关祖先不阻塞依赖纳入）
+  // 预期 1：合并成功（全量纳入后依赖链完整）
   await f_waitMergeSettled(f);
   assert.equal(f_readVersion(f).status, 'merged', '版本应合并成功（未实现依赖纳入时将冲突失败）');
-  // 预期 2：Y 不进 main（文件缺失）、提交增量恰为 X + A
-  assert.equal(f_mainShow('other.js'), null, '未被依赖的祖先 Y 不应进入 main 树');
-  assert.equal(Number(f_git(['rev-list', '--count', 'refs/heads/main'])), mainCountBefore + 2, 'main 增量应恰为 X + A 两条重放');
-  // 预期 3：留账与区块都只有 X，无 Y
+  // 预期 2：Y 按全量纳入落进 main；提交增量恰为 X + Y + A 三条重放
+  assert.equal(f_mainShow('other.js'), 'Y-无关变更\n', '无单号祖先 Y 应按全量纳入落进 main 树');
+  assert.equal(Number(f_git(['rev-list', '--count', 'refs/heads/main'])), mainCountBefore + 3, 'main 增量应恰为 X + Y + A 三条重放');
+  // 预期 3：留账与区块按 dev 原始序含 X 与 Y
   const saved = f_readVersion(f);
-  assert.deepEqual((saved.merge?.depsIncluded || []).map((d) => d.hash), [depHash], 'depsIncluded 应只含被依赖的 X');
+  assert.deepEqual((saved.merge?.depsIncluded || []).map((d) => d.hash), [depHash, yHash], 'depsIncluded 应按 dev 原始序含 X 与 Y');
   const auto = f.page.locator('.bld-iso-auto');
-  await expect(auto.locator('li'), '依赖纳入区块应只有一行：auto.locator(\'li\')').toHaveCount(1);
+  // 输入：展开区块——bld-iso-auto 折叠 details 默认收起，innerText 只含 summary 一行，
+  // 须先点 summary 展开再断言行内容（对齐 SC-DEPS-03 的交互步骤）
+  await auto.locator('summary').click();
+  await expect(auto.locator('li'), '依赖纳入区块应有两行：auto.locator(\'li\')').toHaveCount(2);
   const blockText = await auto.innerText();
-  assert.ok(!blockText.includes(yHash.slice(0, 8)), '区块不得出现未被依赖的 Y');
+  assert.ok(blockText.includes(yHash.slice(0, 8)), '区块应含无单号祖先 Y');
 });
 
 /** 场景：SPEC-05 重试幂等——合并成功（含自动纳入）后重开合并：已重放提交（含被依赖祖先）
