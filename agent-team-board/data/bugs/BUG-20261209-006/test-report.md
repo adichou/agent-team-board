@@ -36,8 +36,18 @@ ok 6 - SC-06 界面徽标显示已发布条目且中英文同步
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-09T05:59:57.599Z · /Users/adichou/Documents/src/agent-team-board · 58b9137f0e754ab8ea602e9bcf1c027bae5e85e2 · `node --test --test-name-pattern ^(?:SC-01 已纳入其他版本计划的条目报错不再引导加入计划|SC-04 从未纳入版本的条目维持原点名口径|SC-02 已发布条目的漏选提交自动纳入并记原版本|SC-05 合并失败留账且重试不重复纳入|SC-03 没改冲突文件的已发布条目提交不纳入不点名|SC-06 界面徽标显示已发布条目且中英文同步)$ scripts/tests/ui/build/build-merge-released-bug-20261209-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 已纳入其他版本计划的条目报错不再引导加入计划
+ok 2 - SC-02 已发布条目的漏选提交自动纳入并记原版本
+ok 3 - SC-03 没改冲突文件的已发布条目提交不纳入不点名
+ok 4 - SC-04 从未纳入版本的条目维持原点名口径
+ok 5 - SC-05 合并失败留账且重试不重复纳入
+ok 6 - SC-06 界面徽标显示已发布条目且中英文同步
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261209-006/1796795683125-96a14cdd`。
