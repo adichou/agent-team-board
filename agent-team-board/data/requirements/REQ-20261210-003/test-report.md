@@ -37,8 +37,19 @@ ok 7 - SC-6-01 npm 失败保留已发布与自动完成并如实展示
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-10T19:40:35.429Z · /Users/adichou/Documents/src/agent-team-board · 7f9bc6861814935a72f1d14e007f5960cf9fdf47 · `node --test --test-name-pattern ^(?:SC-1-01 新建与添加面板只列待测试中已合入条目|SC-2-01 候选面板空态区分无候选与全部占用|SC-3-01 发布成功后版本计划内待测试条目自动完成|SC-3-02 已完成条目不变且非待测试条目跳过不阻塞|SC-4-01 非候选条目创建与添加被拒绝|SC-5-01 推送失败条目保持待测试修复重试后自动完成|SC-6-01 npm 失败保留已发布与自动完成并如实展示)$ scripts/tests/ui/build/release-scope-autodone-req-20261210-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1-01 新建与添加面板只列待测试中已合入条目
+ok 2 - SC-2-01 候选面板空态区分无候选与全部占用
+ok 3 - SC-4-01 非候选条目创建与添加被拒绝
+ok 4 - SC-3-01 发布成功后版本计划内待测试条目自动完成
+ok 5 - SC-3-02 已完成条目不变且非待测试条目跳过不阻塞
+ok 6 - SC-5-01 推送失败条目保持待测试修复重试后自动完成
+ok 7 - SC-6-01 npm 失败保留已发布与自动完成并如实展示
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-003/1796931545891-b91a6eb9`。
