@@ -185,16 +185,19 @@ test('SC-3.2 清理过的文件零悬空引用', async function test_SC_3_2_清�
   assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
 });
 
-/** 场景：SC-4.1 未定义名字检查由插件工厂统一提供，ATB 不再自带分片——根配置产出的配置数组
- * 与「同选项直接调工厂」的产出一致（自有 no-undef 分片与页面内部名字声明全部删除），工厂产出
+/** 场景：SC-4.1 未定义名字检查由插件工厂统一提供，ATB 不自带 no-undef 分片——根配置产出的
+ * 配置数组在移除内部库边界块（REQ-20261210-001 显式追加的 atb/no-business-imports-in-lib 接线块）
+ * 后，与「同选项直接调工厂」的产出一致（no-undef 分片与页面内部名字声明仍不得自带），工厂产出
  * 对四类受管目录全部给出 no-undef error。
  * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组；同选项的插件工厂产出。
- * 预期：两者深度相等（ATB 配置零自有追加）；scripts 根目录脚本、scripts/lib、scripts/web、
- * scripts/tests 的生效配置均为 no-undef error。
- * 单号：REQ-20261208-005 */
+ * 预期：移除内部库边界块后两者深度相等（ATB 除该块外零自有追加）；scripts 根目录脚本、
+ * scripts/lib、scripts/web、scripts/tests 的生效配置均为 no-undef error。
+ * 单号：REQ-20261208-005（deepEqual 口径经 REQ-20261210-001 修订：唯一允许的自有追加是
+ * 内部库边界块，no-undef 保障不放宽——修订依据见该条目 test-cases.md 用例影响表） */
 test('SC-4.1 no-undef 接线来自插件工厂且 ATB 无自有分片', async function test_SC_4_1_no_undef接线来自插件工厂且ATB无自有分片() {
   const factoryOutput = createFactoryConfig({ ...f_FACTORY_OPTIONS });
-  assert.deepEqual(config, factoryOutput, '根配置产出应与插件工厂产出完全一致（ATB 不得自带 no-undef 分片或页面内部名字声明）');
+  const rest = config.filter(block => !block.rules?.['atb/no-business-imports-in-lib']);
+  assert.deepEqual(rest, factoryOutput, '根配置移除内部库边界块后应与插件工厂产出完全一致（ATB 不得自带 no-undef 分片或页面内部名字声明）');
   const eslint = new ESLint({ cwd: f_REPO });
   for (const file of ['scripts/atb.mjs', 'scripts/lib/core.mjs', 'scripts/web/app.js', 'scripts/tests/config/eslint.config.test.mjs']) {
     const effective = await eslint.calculateConfigForFile(file);
@@ -518,4 +521,142 @@ test('REQ-20261208-006 直接安装暂停页面时钟被统一入口规则报错
   assert.deepEqual(advanced, [], 'fastForward 推进不应被报错（统一入口规则只管安装与暂停）');
   const wired = config.some(block => block.rules?.['atb/no-undeclared-entry-in-test']);
   assert.equal(wired, true, '本仓库产出的配置应真实接线 atb 规则（根配置真实读取证据）');
+});
+
+// ---------- REQ-20261210-001：ATB 在自身配置显式启用内部库导入边界（本轮新行为，当前红灯） ----------
+// atb-eslint-plugin 1.1.0 的公共工厂不再默认启用 atb/no-business-imports-in-lib（工厂的 libDir
+// 参数仅兼容旧调用，「内部库边界由项目自行配置」），而本仓库根配置尚未显式接线——内部库边界
+// 处于无守护状态。本组用例把「ATB 显式接线（error）、真实拦截静态/动态/再导出/require 形态、
+// 不误报库内合法导入、接线是唯一自有追加且公共配置不承担」登记为本单红灯，开发在根配置
+// eslint.config.mjs 追加接线块后转绿。探针都是字符串夹具（lint 的输入数据），不落盘、不在本
+// 文件真实执行；规则对库外目标的报错消息含仓库相对路径，出处见插件的 no-business-imports-in-lib。
+
+// 私有：用仓库真实配置对虚拟探针路径做一次真实检查（探针默认挂在 scripts/lib 下）。
+async function f_lintProbe(code, probeRel = 'scripts/lib/biz-import-boundary-probe.mjs') {
+  const eslint = new ESLint({ cwd: f_REPO });
+  return (await eslint.lintText(code, { filePath: path.join(f_REPO, probeRel) }))[0];
+}
+
+/** 场景：SC-01 ATB 根配置对 scripts/lib 以 error 级显式接线内部库导入边界——经真实引擎计算
+ * scripts/lib 生效配置，并核对根配置产出的真实接线块。
+ * 输入：scripts/lib/core.mjs 的生效配置；仓库 eslint.config.mjs 产出中含该规则的配置块。
+ * 预期 1：scripts/lib 生效配置含 atb/no-business-imports-in-lib 且严重级为 error（数值 2）。
+ * 预期 2：根配置产出中接线该规则的块恰好一个，接线值为 'error'。
+ * 单号：REQ-20261210-001 */
+test('REQ-20261210-001 SC-01 ATB 配置以 error 显式接线内部库导入边界', async function test_SC_01_ATB配置以error显式接线内部库导入边界() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  // 输入：scripts/lib 生效配置与根配置接线块
+  const effective = await eslint.calculateConfigForFile('scripts/lib/core.mjs');
+  const wiredBlocks = config.filter(block => block.rules?.['atb/no-business-imports-in-lib']);
+  // 预期 1：scripts/lib 生效配置以 error 启用内部库导入边界（当前规则未接线，红灯）
+  assert.equal(f_ruleSeverity(effective.rules['atb/no-business-imports-in-lib']), 2, 'scripts/lib 生效配置应以 error 启用 atb/no-business-imports-in-lib（当前未接线）');
+  // 预期 2：根配置产出真实存在接线块且级别为 error
+  assert.equal(wiredBlocks.length, 1, '根配置产出应恰好有一个块接线内部库导入边界规则');
+  assert.equal(wiredBlocks[0]?.rules['atb/no-business-imports-in-lib'], 'error', '内部库导入边界规则应以 error 级接线');
+});
+
+/** 场景：SC-02 scripts/lib 内静态导入库外本地模块被拦截——经真实引擎对探针文件检查。
+ * 输入：一行静态导入 `import { atbMain } from '../atb.mjs'`（库外现存文件 scripts/atb.mjs），
+ * 挂 scripts/lib/biz-import-boundary-probe.mjs 路径检查。
+ * 预期：至少一条 atb/no-business-imports-in-lib 诊断，error 级、落在第 1 行导入语句上，
+ * 消息含库外目标相对路径 scripts/atb.mjs 与修复指引「下沉共同实现或经参数注入」；根配置真实
+ * 接线该规则（配置读取证据）。
+ * 单号：REQ-20261210-001 */
+test('REQ-20261210-001 SC-02 库内静态导入库外本地模块被拦截', async function test_SC_02_库内静态导入库外本地模块被拦截() {
+  // 输入：库外静态导入探针（scripts/lib → scripts/atb.mjs）
+  const row = await f_lintProbe("import { atbMain } from '../atb.mjs';\n");
+  const hits = row.messages.filter(message => message.ruleId === 'atb/no-business-imports-in-lib');
+  const detail = JSON.stringify(row.messages.map(message => `${message.ruleId}:${message.line} ${message.message}`));
+  // 预期：error 级诊断落在第 1 行并指出库外目标与修复指引（当前规则未接线零诊断，红灯）
+  assert.ok(hits.length >= 1, `库外静态导入应被内部库边界规则拦截（实际诊断：${detail}）`);
+  assert.ok(hits.some(message => message.severity === 2 && message.line === 1
+    && message.message.includes('scripts/atb.mjs') && message.message.includes('下沉共同实现或经参数注入')),
+  `应为 error 级、落在导入行，消息含库外目标 scripts/atb.mjs 与修复指引（实际：${detail}）`);
+  // 根配置真实读取证据：接线块以 error 存在（当前未接线，红灯）
+  assert.equal(config.some(block => block.rules?.['atb/no-business-imports-in-lib'] === 'error'), true, '根配置应以 error 真实接线内部库导入边界规则（配置读取证据）');
+});
+
+/** 场景：SC-03 动态导入、再导出与 require 形态同样被拦截——规则识别静态导入之外的三种加载
+ * 方式，接线后经真实引擎逐一报错。
+ * 输入：探针含 `export { atbMain as probeReexport } from '../atb.mjs'` 再导出（第 2 行）、
+ * `await import('../atb.mjs')` 动态导入（第 4 行）、createRequire 建立的 `probeRequire('../atb.mjs')`
+ * （第 5 行）；首行为 node:module 内置导入，挂 scripts/lib 路径检查。
+ * 预期：第 2、4、5 行各得一条 error 级 atb/no-business-imports-in-lib 诊断；内置导入行零该规则
+ * 诊断；根配置真实接线该规则（配置读取证据）。
+ * 单号：REQ-20261210-001 */
+test('REQ-20261210-001 SC-03 动态导入再导出与require形态被拦截', async function test_SC_03_动态导入再导出与require形态被拦截() {
+  // 输入：再导出 / 动态导入 / createRequire require 三种库外加载形态
+  const row = await f_lintProbe([
+    "import { createRequire } from 'node:module';",
+    "export { atbMain as probeReexport } from '../atb.mjs';",
+    'const probeRequire = createRequire(import.meta.url);',
+    "await import('../atb.mjs');",
+    "probeRequire('../atb.mjs');",
+    '',
+  ].join('\n'));
+  const hits = row.messages.filter(message => message.ruleId === 'atb/no-business-imports-in-lib');
+  const detail = JSON.stringify(row.messages.map(message => `${message.ruleId}:${message.line} ${message.message}`));
+  // 预期 1：三条加载语句各得一条 error 级诊断，行号对准语句（当前规则未接线零诊断，红灯）
+  for (const line of [2, 4, 5]) {
+    assert.ok(hits.some(message => message.severity === 2 && message.line === line),
+      `第 ${line} 行的库外加载形态应被报 error（实际诊断：${detail}）`);
+  }
+  // 预期 2：内置模块导入行（第 1 行）不得被该规则报错
+  assert.deepEqual(hits.filter(message => message.line === 1), [], 'node:module 内置导入不应被内部库边界规则报错');
+  // 根配置真实读取证据：接线块以 error 存在（当前未接线，红灯）
+  assert.equal(config.some(block => block.rules?.['atb/no-business-imports-in-lib'] === 'error'), true, '根配置应以 error 真实接线内部库导入边界规则（配置读取证据）');
+});
+
+/** 场景：SC-04 接线不误报库内合法导入且现有环境保留——库内互导、Node 内置与已声明运行依赖
+ * 零内部库边界诊断，scripts/lib 的 no-undef 环境声明不变；接线在位是本条预期的一部分。
+ * 输入：探针含库内互导 `./core.mjs`、内置 `node:path`、运行依赖 `litenvi-node/lite-fs.mjs`，
+ * 挂 scripts/lib 路径检查；另取 scripts/lib/core.mjs 的生效配置。
+ * 预期 1：探针零 atb/no-business-imports-in-lib 诊断（合法导入不误报）。
+ * 预期 2：scripts/lib 生效配置含 atb/no-business-imports-in-lib 为 error（接线在位，当前红灯），
+ * 且 no-undef 仍为 error（Node 全局环境保留）；根配置真实接线该规则（配置读取证据）。
+ * 单号：REQ-20261210-001 */
+test('REQ-20261210-001 SC-04 接线不误报库内合法导入且环境保留', async function test_SC_04_接线不误报库内合法导入且环境保留() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  // 输入：库内合法导入探针 + scripts/lib 生效配置
+  const row = await f_lintProbe([
+    "import path from 'node:path';",
+    "import fs from 'litenvi-node/lite-fs.mjs';",
+    "import { i_packageNameOf } from './core.mjs';",
+    'void path; void fs; void i_packageNameOf;',
+    '',
+  ].join('\n'));
+  const hits = row.messages.filter(message => message.ruleId === 'atb/no-business-imports-in-lib');
+  const effective = await eslint.calculateConfigForFile('scripts/lib/core.mjs');
+  // 预期 1：合法导入零误报
+  assert.deepEqual(hits.map(message => `${message.line}:${message.message}`), [], `库内互导、内置与运行依赖不得被内部库边界规则报错：${JSON.stringify(row.messages.map(m => `${m.ruleId}:${m.line}`))}`);
+  // 预期 2：接线在位（当前红灯）且 no-undef 环境保留
+  assert.equal(f_ruleSeverity(effective.rules['atb/no-business-imports-in-lib']), 2, 'scripts/lib 生效配置应以 error 接线内部库导入边界（当前未接线）');
+  assert.equal(f_ruleSeverity(effective.rules['no-undef']), 2, 'scripts/lib 生效配置的 no-undef 应仍为 error（环境声明保留）');
+  // 根配置真实读取证据：接线块以 error 存在（当前未接线，红灯）
+  assert.equal(config.some(block => block.rules?.['atb/no-business-imports-in-lib'] === 'error'), true, '根配置应以 error 真实接线内部库导入边界规则（配置读取证据）');
+});
+
+/** 场景：SC-05 接线是唯一自有追加、公共配置不承担边界——根配置除本单边界块外与其余工厂产出
+ * 完全一致；公共工厂单独产出不含该规则；库外文件不在规则管辖面。
+ * 输入：仓库 eslint.config.mjs 产出；同选项直接调用公共工厂的产出；挂 scripts/lint-probe-root.mjs
+ * 路径的库外导入探针 `import { i_packageNameOf } from './lib/core.mjs'`。
+ * 预期 1：根配置产出含该规则的块恰好一个，且该块规则表只有该规则（其余规则配置零改动）。
+ * 预期 2：移除该块后其余配置与工厂产出深度相等；工厂产出不含该规则（公共配置不承担）。
+ * 预期 3：库外文件探针零 atb/no-business-imports-in-lib 诊断（规则只管 scripts/lib）。
+ * 单号：REQ-20261210-001 */
+test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担', async function test_SC_05_接线是唯一自有追加且公共配置不承担() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  // 输入：根配置产出、同选项工厂产出、库外文件探针
+  const boundaryBlocks = config.filter(block => block.rules?.['atb/no-business-imports-in-lib']);
+  const factoryOutput = createFactoryConfig({ ...f_FACTORY_OPTIONS });
+  const outsideRow = await f_lintProbe("import { i_packageNameOf } from './lib/core.mjs';\nvoid i_packageNameOf;\n", 'scripts/lint-probe-root.mjs');
+  // 预期 1：接线块恰好一个、规则表只含该规则（当前零块，红灯）
+  assert.equal(boundaryBlocks.length, 1, '根配置应恰好追加一个内部库边界块');
+  assert.deepEqual(boundaryBlocks[0]?.rules, { 'atb/no-business-imports-in-lib': 'error' }, '边界块不得夹带其他规则改动');
+  // 预期 2：其余配置与工厂产出完全一致；公共工厂单独产出不含该规则
+  assert.deepEqual(config.filter(block => !block.rules?.['atb/no-business-imports-in-lib']), factoryOutput, '移除边界块后根配置应与其余工厂产出完全一致（现有环境与其余规则配置保留）');
+  assert.ok(factoryOutput.every(block => !block.rules?.['atb/no-business-imports-in-lib']), '公共工厂单独产出不应启用内部库导入边界（边界由项目自行接线）');
+  // 预期 3：库外文件不受该规则管辖
+  const outsideHits = outsideRow.messages.filter(message => message.ruleId === 'atb/no-business-imports-in-lib');
+  assert.deepEqual(outsideHits.map(message => `${message.line}:${message.message}`), [], '库外文件的本地导入不应被内部库边界规则管辖');
 });
