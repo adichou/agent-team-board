@@ -452,7 +452,8 @@ test('SC-06 已合回但清理待处理的遗留记录随条目删除一并清�
   assert.equal(git.i_run(['show', 'HEAD:src/fix.js']).stdout, 'export const fix = 1;\n', '基线：实现应已合回 dev');
   const mergedCommits = git.i_log();
   // 输入：条目回到待接受的现场（原「人工依次确认完成 → 驳回完成 → 退回已计划 → 移出计划 →
-  // 驳回接受」被 REQ-20261210-002 拦截，由夹具按人工流转后的清理口径构造）
+  // 驳回接受」被 REQ-20261210-002 拦截，驳回完成入口又随 REQ-20261210-012 取消，
+  // 由夹具按人工流转后的清理口径构造）
   f_seedSubmitted();
   assert.equal(JSON.parse(fs.readFileSync(f_statusFile(f_ID), 'utf8')).status, 'submitted', '前置：条目应已回到待接受');
   // 输入：从命令行删除

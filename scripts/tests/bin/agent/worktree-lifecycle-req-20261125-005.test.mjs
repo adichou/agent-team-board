@@ -994,15 +994,15 @@ test('SC-23 交回分析被拒绝、重新分析中途退出时，现场不被�
 });
 
 /**
- * 场景：SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区。
- * 输入：【命令】完成一次手工收口；清除上报标记（REQ-20261210-002 起待测试条目的人工完成被状态机
- * 拦截，本例验证的是完成后的驳回重建，与待测试阶段无关，按装配口径模拟条目离开待测试后再完成）；
- * 人工 atb status done；在看板目录提交一笔别人的改动；人工 atb status in-progress（驳回完成）；另一会话 claim。
+ * 场景：SC-24 上报后退回已计划，从 dev 最新提交重新创建工作区（原「确认完成后被驳回」——
+ * 驳回完成入口随 REQ-20261210-012 取消，构造路径改经人工退回已计划；已合入条目的真实退回
+ * 又被 REQ-20261210-002 拦截，退回后的条目现场按装配口径构造；验证目标不变）。
+ * 输入：【命令】完成一次手工收口；装配口径写回「已计划」现场；在看板目录提交一笔别人的改动；另一会话 claim。
  * 预期：重新创建的工作区是在途状态，HEAD 是含别人改动的那笔提交，里面有上一轮已合回的实现和别人的改动；条目由新会话认领。
- * 单号：REQ-20261125-005。 单号 REQ-20261210-002。
+ * 单号：REQ-20261125-005。 单号 REQ-20261210-002（装配口径）。 单号：REQ-20261210-012（构造路径承接修订）。
  */
-test('SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区', async function testRejectedAfterDoneRebuildsFromDev(t) {
-  const { agent, human, git } = f_world(t);
+test('SC-24 上报后退回已计划，从 dev 最新提交重新创建工作区', async function testRejectedAfterDoneRebuildsFromDev(t) {
+  const { agent, git } = f_world(t);
   // 前置：完成一次收口（工作区随之删除）
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
@@ -1011,23 +1011,24 @@ test('SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区
   await agent.call(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
   assert.equal(fs.existsSync(worktree.path), false, '前置：首次收口后工作区应已删除');
   assert.equal(await f_worktreeOf(agent, f_ID_A), null, '前置收口应清理工作区记录');
-  // 输入：清除上报标记（条目离开待测试，REQ-20261210-002 决定⑤⑥口径下待测试条目不能人工完成）
-  const completed = f_state(f_ID_A);
-  completed.agentCompletedAt = null;
-  completed.lastReport = null;
-  fs.writeFileSync(f_statusFile(f_ID_A), JSON.stringify(completed, null, 2) + '\n');
-  // 输入：人工确认完成、dev 前进一笔、人工驳回完成
-  await human.call(['status', f_ID_A, 'done']);
+  // 输入：按人工退回已计划后的清理口径构造条目现场（REQ-20261210-012 取消驳回完成后，本例的
+  // 「退回」经装配口径模拟：已合入条目的真实退回被 REQ-20261210-002 拦截、退回清理口径
+  // 与 i_setStatus 退回已计划分支一致——清 owner 与上报标记）
+  const returned = f_state(f_ID_A);
+  returned.status = 'planned';
+  returned.owner = null;
+  returned.agentCompletedAt = null;
+  fs.writeFileSync(f_statusFile(f_ID_A), JSON.stringify(returned, null, 2) + '\n');
+  // 输入：dev 前进一笔
   f_write(f_ROOT, 'src/other.js', 'export const other = 1;\n');
   git.i_run(['add', '--', 'src/other.js']);
   git.i_run(['commit', '-m', 'chore: 别人的改动']);
   const advanced = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
-  await agent.call(['status', f_ID_A, 'in-progress']);
   const claim = await agent.run(['claim', f_ID_A, '--by', 'w2']);
   const rebuilt = await f_worktreeOf(agent, f_ID_A);
   // 预期：从 dev 最新提交重新创建工作区
-  assert.equal(claim.code, 0, `驳回后再次认领应成功：${claim.err || claim.out}`);
-  assert.equal(typeof rebuilt?.path, 'string', '驳回后再次认领应重新创建工作区');
+  assert.equal(claim.code, 0, `退回后再次认领应成功：${claim.err || claim.out}`);
+  assert.equal(typeof rebuilt?.path, 'string', '退回后再次认领应重新创建工作区');
   assert.equal(rebuilt.state, 'active', '重新创建的工作区应是在途');
   assert.equal(f_gitAt(rebuilt.path, ['rev-parse', 'HEAD']).stdout.trim(), advanced, '重新创建的工作区起点应是 dev 最新提交');
   assert.equal(fs.existsSync(path.join(rebuilt.path, 'src/fix.js')), true, '工作区里应有上一轮已合回的实现');
