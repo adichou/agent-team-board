@@ -50,8 +50,32 @@ ok 5 - SC-2S-08 两个脚本都缺失时两个提示都出现且只提一个 Bug
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-10T00:55:44.724Z · /Users/adichou/Documents/src/agent-team-board · 30139cdcf750d1b14a32ca641e8f4427330421f3 · `node --test --test-name-pattern ^(?:SC-2S-01 先执行 npm run lint 通过后再执行 npm run test:coverage|SC-2S-02 lint 失败时测试不执行并按失败落账提 Bug|SC-2S-06 运行中阶段进度跟随两个进程切换)$ scripts/tests/ui/tasks/cron-two-step-order-req-20261209-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-2S-01 先执行 npm run lint 通过后再执行 npm run test:coverage
+ok 2 - SC-2S-02 lint 失败时测试不执行并按失败落账提 Bug
+ok 3 - SC-2S-06 运行中阶段进度跟随两个进程切换
+````
+
+- 2026-12-10T00:55:47.751Z · /Users/adichou/Documents/src/agent-team-board · 30139cdcf750d1b14a32ca641e8f4427330421f3 · `node --test --test-name-pattern ^(?:SC-2S-10 真实 lint 失败时测试未被启动|SC-2S-09 真实执行两个脚本读到大于 0 的分支覆盖率)$ scripts/tests/bin/tasks/cron-real-two-step-req-20261209-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-2S-09 真实执行两个脚本读到大于 0 的分支覆盖率
+ok 2 - SC-2S-10 真实 lint 失败时测试未被启动
+````
+
+- 2026-12-10T00:55:48.741Z · /Users/adichou/Documents/src/agent-team-board · 30139cdcf750d1b14a32ca641e8f4427330421f3 · `node --test --test-name-pattern ^(?:SC-2S-03 从 test:coverage 输出采集 all files 分支覆盖率并恢复界面显示|SC-2S-04 输出没有覆盖率报告时摘要如实写未采集|SC-2S-05 没有 lint 脚本时记失败提 Bug 且补齐后恢复|SC-2S-08 两个脚本都缺失时两个提示都出现且只提一个 Bug|SC-2S-07 没有 test:coverage 脚本时 lint 照常执行且不回退 npm test)$ scripts/tests/ui/tasks/cron-two-step-scripts-req-20261209-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-2S-03 从 test:coverage 输出采集 all files 分支覆盖率并恢复界面显示
+ok 2 - SC-2S-04 输出没有覆盖率报告时摘要如实写未采集
+ok 3 - SC-2S-05 没有 lint 脚本时记失败提 Bug 且补齐后恢复
+ok 4 - SC-2S-07 没有 test:coverage 脚本时 lint 照常执行且不回退 npm test
+ok 5 - SC-2S-08 两个脚本都缺失时两个提示都出现且只提一个 Bug
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261209-001/1796864035780-fd11cb47`。
