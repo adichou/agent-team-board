@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ui-demo · REQ-20261210-012 已完成条目的「取消发布」</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --line: #d9dee5; --text: #1f2733; --muted: #66707d;
+    --primary: #2563eb; --warn: #b45309; --warn-bg: #fef3c7; --ok: #15803d; --danger: #b91c1c;
+    --chip-done: #eceffe; --chip-sub: #e7f5ec; --chip-prog: #fdf1e0; --shadow: 0 8px 24px rgba(15, 23, 42, .12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181e; --panel: #1d232c; --line: #39414d; --text: #e6eaf0; --muted: #97a1ad;
+      --primary: #4f8ef7; --warn: #f0b357; --warn-bg: #3a2f17; --ok: #4ade80; --danger: #f87171;
+      --chip-done: #26304a; --chip-sub: #1d3328; --chip-prog: #3a2f17; --shadow: 0 8px 24px rgba(0, 0, 0, .5);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .note { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  main { max-width: 860px; margin: 0 auto; padding: 18px 20px 60px; }
+  .demo-tip { background: var(--warn-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; line-height: 1.7; }
+  .board-head { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; color: var(--muted); cursor: pointer; user-select: none; }
+  .chip.active { background: var(--chip-done); color: var(--text); border-color: var(--primary); }
+  .count { color: var(--muted); font-size: 12px; }
+  .row { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 10px; cursor: pointer; }
+  .row:hover { border-color: var(--primary); }
+  .row .cid { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); }
+  .row .title { font-weight: 600; margin: 2px 0; }
+  .badge { display: inline-block; border-radius: 6px; padding: 1px 8px; font-size: 12px; }
+  .b-done { background: var(--chip-done); color: var(--primary); }
+  .b-sub { background: var(--chip-sub); color: var(--ok); }
+  .b-prog { background: var(--chip-prog); color: var(--warn); }
+  .drawer-mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; }
+  .drawer { position: fixed; top: 0; right: -520px; width: 500px; max-width: 94vw; height: 100vh; background: var(--panel); border-left: 1px solid var(--line); box-shadow: var(--shadow); transition: right .18s ease; display: flex; flex-direction: column; }
+  .drawer.open, .drawer-mask.open { display: block; }
+  .drawer.open { right: 0; }
+  .drawer-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: flex-start; gap: 10px; }
+  .drawer-head h2 { font-size: 15px; margin: 0; flex: 1; }
+  .drawer-body { padding: 16px 18px; overflow: auto; flex: 1; }
+  .kv { margin: 0 0 10px; }
+  .kv .k { color: var(--muted); font-size: 12px; }
+  .actions { display: flex; gap: 10px; margin-top: 18px; align-items: center; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.warn { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .actions-hint { color: var(--muted); font-size: 12px; }
+  .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 30; }
+  .modal-mask.open { display: flex; }
+  .modal { width: 460px; max-width: 92vw; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 18px 20px; }
+  .modal h3 { margin: 0 0 10px; font-size: 15px; }
+  .modal .desc { color: var(--muted); line-height: 1.7; margin: 0 0 12px; }
+  .reasons { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+  .reasons label { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+  .reasons label:has(input:checked) { border-color: var(--warn); background: var(--warn-bg); }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 10px; }
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--ok); color: var(--text); border-radius: 10px; padding: 10px 18px; box-shadow: var(--shadow); display: none; z-index: 40; max-width: 80vw; }
+  #toast.show { display: block; }
+  #toast.err { border-color: var(--danger); }
+  .removed-tag { color: var(--danger); font-size: 12px; text-decoration: line-through; opacity: .75; }
+</style>
+</head>
+<body>
+<header>
+  <h1>REQ-20261210-012 演示 · 已完成条目的「取消发布」</h1>
+  <span class="note">固定演示数据，不连接真实看板</span>
+  <span class="spacer"></span>
+  <button class="btn" id="btnLang" type="button">EN</button>
+</header>
+<main>
+  <div class="demo-tip" id="tip">
+    已完成条目不再提供「驳回完成」（状态退回去，已发布到 main 的代码退不回来）。
+    点击已完成条目打开详情，操作区只有「取消发布」：弹窗里选回退原因并确认后，
+    系统新建一条<b>回退需求</b>（回退本条目全部提交）和一条<b>复制需求</b>（复制本条内容并写明原因），原条目保持已完成。
+  </div>
+  <div class="board-head">
+    <span class="chip active" data-lane="done" id="chipDone">已完成 <b class="lane-n" id="nDone">1</b></span>
+    <span class="chip" data-lane="submitted" id="chipSub">待接受 <b class="lane-n" id="nSub">0</b></span>
+    <span class="count" id="countAll">共 1 条</span>
+  </div>
+  <div id="list"></div>
+</main>
+
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-label="条目详情">
+  <div class="drawer-head">
+    <h2 id="dTitle"></h2>
+    <button class="btn" id="dClose" type="button" aria-label="关闭详情">✕</button>
+  </div>
+  <div class="drawer-body">
+    <p class="kv"><span class="k" data-i18n="id">编号</span>：<span id="dId" style="font-family:ui-monospace,Menlo,monospace"></span></p>
+    <p class="kv"><span class="k" data-i18n="status">状态</span>：<span class="badge" id="dStatus"></span></p>
+    <p class="kv"><span class="k" data-i18n="desc">描述</span>：<span id="dDesc"></span></p>
+    <div class="actions" id="dActions"></div>
+    <p class="actions-hint" id="dHint"></p>
+  </div>
+</aside>
+
+<div class="modal-mask" id="modalMask">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <h3 id="mTitle"></h3>
+    <p class="desc" id="mDesc"></p>
+    <div class="reasons" id="mReasons"></div>
+    <div class="modal-foot">
+      <button class="btn" id="mCancel" type="button" data-i18n="cancel">取消</button>
+      <button class="btn warn" id="mOk" type="button" disabled></button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// 演示数据与文案（固定场景，不连真实看板）。中文原文为键，EN 为静态词条（对齐 i18n.js 口径）。
+var T = {
+  zh: {
+    tip: '已完成条目不再提供「驳回完成」（状态退回去，已发布到 main 的代码退不回来）。点击已完成条目打开详情，操作区只有「取消发布」：弹窗里选回退原因并确认后，系统新建一条回退需求（回退本条目全部提交）和一条复制需求（复制本条内容并写明原因），原条目保持已完成。',
+    laneDone: '已完成', laneSub: '待接受', countAll: function (n) { return '共 ' + n + ' 条'; },
+    id: '编号', status: '状态', desc: '描述',
+    stDone: '已完成', stSub: '待接受',
+    cancelPublish: '取消发布', rejected: '↩ 验收完成',
+    hintDone: '「驳回完成」已移除：已完成条目不允许退回开发中，回退请用「取消发布」。',
+    mTitle: function (id) { return '取消发布 · ' + id; },
+    mDesc: '确认后系统将：① 新建一条回退需求，回退本条目的全部提交；② 新建一条复制本条内容的新需求并写明回退原因。本条目保持已完成。',
+    reasons: ['需求不合理', '实现不合理', '质量不过关'],
+    confirm: '确认取消发布', cancel: '取消',
+    okMsg: function (id, r1, r2) { return '✓ ' + id + ' 已发起取消发布：回退需求 ' + r1 + '、复制需求 ' + r2; },
+    cancelMsg: '已取消，未产生任何新条目',
+    revertTitle: function (id) { return '回退 ' + id + ' 的全部提交'; },
+    copyTitle: function (t) { return t + '（重新承接）'; },
+    revertDesc: function (id, r) { return '回退 ' + id + ' 已合入的全部提交（代码评估后执行）。回退原因：' + r + '。（REQ-20261210-012 演示数据）'; },
+    copyDesc: function (d, r) { return d + '\n\n回退原因：' + r + '。（复制自原条目，REQ-20261210-012 演示数据）'; }
+  },
+  en: {
+    tip: 'Completed items no longer offer "Reject completion" (reverting the status cannot pull code back from main). Open a completed item: the action area only has "Cancel publish". Pick a reason and confirm: a revert request (revert all commits of this item) and a copy request (copy of this item with the reason) are created; the item stays completed.',
+    laneDone: 'Completed', laneSub: 'Pending', countAll: function (n) { return n + ' items'; },
+    id: 'ID', status: 'Status', desc: 'Description',
+    stDone: 'Completed', stSub: 'Pending',
+    cancelPublish: 'Cancel publish', rejected: '↩ Reject completion',
+    hintDone: '"Reject completion" has been removed: completed items cannot go back to development. Use "Cancel publish" to revert.',
+    mTitle: function (id) { return 'Cancel publish · ' + id; },
+    mDesc: 'On confirm the system will: 1) create a revert request that reverts all commits of this item; 2) create a new request copying this item with the revert reason. This item stays completed.',
+    reasons: ['Unreasonable requirement', 'Unreasonable implementation', 'Quality below bar'],
+    confirm: 'Confirm cancel publish', cancel: 'Cancel',
+    okMsg: function (id, r1, r2) { return '✓ ' + id + ' cancel publish started: revert request ' + r1 + ', copy request ' + r2; },
+    cancelMsg: 'Cancelled, no new items created',
+    revertTitle: function (id) { return 'Revert all commits of ' + id; },
+    copyTitle: function (t) { return t + ' (re-taken)'; },
+    revertDesc: function (id, r) { return 'Revert all merged commits of ' + id + ' (after code review). Reason: ' + r + '. (REQ-20261210-012 demo data)'; },
+    copyDesc: function (d, r) { return d + '\n\nReason: ' + r + '. (copied from the original item, REQ-20261210-012 demo data)'; }
+  }
+};
+var lang = 'zh';
+var seq = 0;
+var items = [
+  { id: 'REQ-20261210-001', title: { zh: '官网首页改版', en: 'Homepage redesign' }, status: 'done',
+    desc: { zh: '首页视觉与信息架构改版，已随 2.0.0 发布。', en: 'Homepage visual and IA redesign, shipped with 2.0.0.' } },
+  { id: 'REQ-20261210-002', title: { zh: '导出报表为 Excel', en: 'Export report to Excel' }, status: 'in-progress',
+    desc: { zh: '开发中条目：操作区维持既有按钮，不受本单影响。', en: 'In-development item: existing buttons unchanged.' } }
+];
+
+function t(key) { return T[lang][key]; }
+
+function badge(st) {
+  if (st === 'done') return '<span class="badge b-done">' + t('stDone') + '</span>';
+  if (st === 'submitted') return '<span class="badge b-sub">' + t('stSub') + '</span>';
+  return '<span class="badge b-prog">' + (lang === 'zh' ? '开发中' : 'In development') + '</span>';
+}
+
+function renderList() {
+  var list = document.getElementById('list');
+  list.innerHTML = '';
+  items.forEach(function (it, idx) {
+    var row = document.createElement('div');
+    row.className = 'row';
+    row.setAttribute('data-id', it.id);
+    row.innerHTML = '<span class="cid">' + it.id + '</span> ' + badge(it.status) +
+      '<div class="title">' + it.title[lang] + '</div>';
+    row.addEventListener('click', function () { openDrawer(idx); });
+    list.appendChild(row);
+  });
+  var done = items.filter(function (i) { return i.status === 'done'; }).length;
+  var sub = items.filter(function (i) { return i.status === 'submitted'; }).length;
+  document.getElementById('nDone').textContent = done;
+  document.getElementById('nSub').textContent = sub;
+  document.getElementById('countAll').textContent = t('countAll')(items.length);
+}
+
+var currentIdx = null;
+
+function openDrawer(idx) {
+  currentIdx = idx;
+  var it = items[idx];
+  document.getElementById('dTitle').textContent = it.title[lang];
+  document.getElementById('dId').textContent = it.id;
+  var stEl = document.getElementById('dStatus');
+  stEl.textContent = it.status === 'done' ? t('stDone') : (it.status === 'submitted' ? t('stSub') : (lang === 'zh' ? '开发中' : 'In development'));
+  stEl.className = 'badge ' + (it.status === 'done' ? 'b-done' : it.status === 'submitted' ? 'b-sub' : 'b-prog');
+  document.getElementById('dDesc').textContent = it.desc[lang];
+  var actions = document.getElementById('dActions');
+  var hint = document.getElementById('dHint');
+  if (it.status === 'done') {
+    // SC-1/SC-2：已完成条目操作区只有「取消发布」，无「驳回完成」（删除线示意已移除的旧按钮）
+    actions.innerHTML = '<button class="btn warn" id="btnCancelPublish" type="button">' + t('cancelPublish') + '</button>' +
+      '<span class="removed-tag">' + t('rejected') + '</span>';
+    hint.textContent = t('hintDone');
+    document.getElementById('btnCancelPublish').addEventListener('click', openModal);
+  } else {
+    actions.innerHTML = '<button class="btn primary" type="button" disabled>' + (lang === 'zh' ? '✓ 确认完成' : '✓ Complete') + '</button>' +
+      '<button class="btn warn" type="button" disabled>' + (lang === 'zh' ? '↩ 退回已计划' : '↩ Back to planned') + '</button>';
+    hint.textContent = lang === 'zh' ? '非已完成条目：本单不改变其既有操作。' : 'Non-completed item: existing actions unchanged.';
+  }
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('drawerMask').classList.add('open');
+}
+
+function closeDrawer() {
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('drawerMask').classList.remove('open');
+}
+
+var chosenReason = null;
+
+function openModal() {
+  chosenReason = null;
+  var it = items[currentIdx];
+  document.getElementById('mTitle').textContent = t('mTitle')(it.id);
+  document.getElementById('mDesc').textContent = t('mDesc');
+  var box = document.getElementById('mReasons');
+  box.innerHTML = '';
+  t('reasons').forEach(function (label, i) {
+    var id = 'reason' + i;
+    var el = document.createElement('label');
+    el.innerHTML = '<input type="radio" name="reason" id="' + id + '" value="' + i + '"> <span>' + label + '</span>';
+    el.querySelector('input').addEventListener('change', function () {
+      chosenReason = t('reasons')[i];
+      document.getElementById('mOk').disabled = false; // SC-8：选定原因前确认保持禁用
+    });
+    box.appendChild(el);
+  });
+  var ok = document.getElementById('mOk');
+  ok.textContent = t('confirm');
+  ok.disabled = true;
+  document.getElementById('mCancel').textContent = t('cancel');
+  document.getElementById('modalMask').classList.add('open');
+}
+
+function closeModal() { document.getElementById('modalMask').classList.remove('open'); }
+
+function showToast(msg, isErr) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = isErr ? 'err' : '';
+  el.classList.add('show');
+  clearTimeout(el._timer);
+  el._timer = setTimeout(function () { el.classList.remove('show'); }, 5000);
+}
+
+function pad(n) { return String(n).padStart(3, '0'); }
+
+document.getElementById('mOk').addEventListener('click', function () {
+  if (!chosenReason) return; // SC-8 兜底：无原因不提交
+  var it = items[currentIdx];
+  seq += 2;
+  var revertId = 'REQ-20261211-' + pad(seq - 1);
+  var copyId = 'REQ-20261211-' + pad(seq);
+  // SC-4：新建回退需求（含原编号、范围、原因）与复制需求（复制标题描述、写明原因）；原条目保持 done
+  items.unshift(
+    { id: revertId, title: { zh: t('revertTitle')(it.id), en: t('revertTitle')(it.id) }, status: 'submitted',
+      desc: { zh: t('revertDesc')(it.id, chosenReason), en: t('revertDesc')(it.id, chosenReason) } },
+    { id: copyId, title: { zh: t('copyTitle')(it.title.zh), en: t('copyTitle')(it.title.en) }, status: 'submitted',
+      desc: { zh: t('copyDesc')(it.desc.zh, chosenReason), en: t('copyDesc')(it.desc.en, chosenReason) } }
+  );
+  closeModal();
+  closeDrawer();
+  renderList();
+  showToast(t('okMsg')(it.id, revertId, copyId));
+});
+
+document.getElementById('mCancel').addEventListener('click', function () {
+  // SC-8：取消关闭弹窗，不产生任何新条目
+  closeModal();
+  showToast(t('cancelMsg'));
+});
+document.getElementById('modalMask').addEventListener('click', function (e) { if (e.target === this) closeModal(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeModal(); closeDrawer(); } });
+document.getElementById('dClose').addEventListener('click', closeDrawer);
+document.getElementById('drawerMask').addEventListener('click', closeDrawer);
+
+document.getElementById('btnLang').addEventListener('click', function () {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  this.textContent = lang === 'zh' ? 'EN' : '中文';
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.getElementById('tip').textContent = t('tip');
+  renderList();
+  closeDrawer();
+});
+
+renderList();
+</script>
+</body>
+</html>
