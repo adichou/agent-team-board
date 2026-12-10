@@ -46,7 +46,8 @@ export function i_seedRun(fs, patch = {}) {
 // 面板数据仍经真实 /api/batch/current 读取，保留 checkBatch 的实际收尾与快照语义。
 async function f_openTask(t, { mode = 'develop', ...options } = {}) {
   const f = await i_openBoard(t, options);
-  // 共享上下文不挂 init 脚本：页面装载后直写浏览快照，再带 view 参数重进（dispatch.test.mjs 同法）
+  // 共享上下文不挂 init 脚本：页面装载后直写浏览快照，再带 view 参数重进（历史派发用例同法，
+  // 该批用例已随 REQ-20261209-003 淘汰删除）
   await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)), [`atb.viewstate:${i_PROJECT_ROOT}`, { v: 1, view: 'runs', batchMode: mode }]);
   const url = new URL(f.page.url());
   url.searchParams.set('view', 'runs');

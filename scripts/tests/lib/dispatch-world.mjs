@@ -1,18 +1,16 @@
-// 派发用例共享世界：每用例独立项目根（schedulerFor 按根懒建——根独立即调度器实例独立，
-// 用例间零级联）；worker 假 CLI 在命令边界执行，上报动作经真实 atb CLI 入口（虚拟 node 子进程
-// spawn `node scripts/atb.mjs claim/report`）——与原链真实 worker 的调用边界一致，不经
-// 进程内 import 直驱生产内部接口（微任务延迟对齐真实子进程事件时序——spawn 返回后
-// 调度器才记录 attempt.startedAt，认领/上报必须晚于它）。
-// 注册时机：register() 在测试文件模块体执行（先于 ensureServer 的 atb 动态导入）。
-import { i_installedAtbEnv } from './installed-atb.mjs';
+// 派发装配共享辅助：bin/agent 各组 Agent 流程用例与保留的提示词用例（BUG-20261129-006 SC-06）
+// 经此共享「进程级调度模块钩子」与「最小条目账本播种」两件装配。这里曾是 Codex 后台自动派发
+// 用例的完整共享世界（独立项目根、worker 假 CLI、派发设置播种、运行记录读取等）；那批用例以
+// Codex 后台自动派发为被测对象，已随 REQ-20261209-003 淘汰删除，失去消费方的装配随之移除，
+// 现役子代理模式的 Agent 流程用例（scripts/tests/bin/agent/）继续使用本文件的保留面。
+// 注册时机：i_installDispatchHook 的 register() 在测试文件模块体执行（先于 ensureServer 的
+// atb 动态导入）。
 import { register } from 'node:module';
-import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 
-// 虚拟 node 命令集（worker 上报链 spawn atb.mjs 的执行载体）：显式安装——导入不登记，
-// mgr 不自动加载命令集；幂等，多测试文件共享进程时重复调用无副作用
+// node 命令集（lite 进程内 spawn 链执行载体，bin/agent 用例的 atb spawn 依赖它）：显式安装
+// ——导入不登记，mgr 不自动加载命令集；幂等，多测试文件共享进程时重复调用无副作用
 t_installNodeCommands();
 
 
@@ -38,22 +36,15 @@ export async function load(url, context, next) {
 }`), { parentURL: import.meta.url });
 }
 
-// ---------- 独立项目根世界 ----------
-
-let f_rootSeq = 0;
-export function i_newDispatchRoot() {
-  f_rootSeq += 1;
-  return `/mock/disp-${String(f_rootSeq).padStart(2, '0')}`;
-}
+// ---------- 最小条目账本 ----------
 
 // 板根（产品 dataDir 语义：含 data/ 与 runtime/ 的 agent-team-board 目录）
-export const i_dataDirOf = (root) => `${root}/agent-team-board`;
+const f_dataDirOf = (root) => `${root}/agent-team-board`;
 const f_runtimeOf = (root) => `${root}/agent-team-board/runtime`;
-export const i_runsRootOf = (root) => `${f_runtimeOf(root)}/dispatch/runs`;
 
 // 最小条目账本：listItems 只需 data/<类型>/<单号>/ 目录与 runtime/status/<单号>.json
 export function i_seedLedgerItem(root, { id, type = 'requirement', title = '派发条目', status = 'planned', owner = null, createdAt = null }) {
-  const dir = `${i_dataDirOf(root)}/data/${type === 'bug' ? 'bugs' : 'requirements'}/${id}`;
+  const dir = `${f_dataDirOf(root)}/data/${type === 'bug' ? 'bugs' : 'requirements'}/${id}`;
   liteFs.mkdirSync(dir, { recursive: true });
   liteFs.writeFileSync(`${dir}/README.md`, `# ${id} ${title}\n`);
   liteFs.mkdirSync(`${f_runtimeOf(root)}/status`, { recursive: true });
@@ -63,97 +54,3 @@ export function i_seedLedgerItem(root, { id, type = 'requirement', title = '派�
     agentCompletedAt: null, lastReport: null, history: [], docs: {},
   }));
 }
-
-export function i_seedDispatchSettings(root, cliName, extra = {}) {
-  liteFs.mkdirSync(`${f_runtimeOf(root)}/dispatch`, { recursive: true });
-  liteFs.writeFileSync(`${f_runtimeOf(root)}/dispatch/settings.json`, JSON.stringify({
-    version: 1,
-    codex: { cliPath: `/mock/bin/${cliName}`, cliPathExplicit: true, enabled: false, allowNonGit: true, retries: 0, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' }, ...extra },
-  }));
-}
-
-// 播种下线前的旧策略文件（REQ-20261124-004）：只作为「存量项目遗留数据」的初始输入，验证它不再生效并被清理。
-export function i_seedPolicies(root, items) {
-  liteFs.mkdirSync(`${f_runtimeOf(root)}/dispatch`, { recursive: true });
-  liteFs.writeFileSync(`${f_runtimeOf(root)}/dispatch/policies.json`, JSON.stringify({ version: 1, items }));
-}
-
-
-
-// ---------- worker 假 CLI ----------
-
-const f_fHung = [];
-export function i_releaseHangs() {
-  for (const proc of f_fHung.splice(0)) { proc.emit('exit', 0, null); proc.emit('close', 0, null); }
-}
-
-const TERMINAL_PHASES = ['reported', 'blocked', 'interrupted', 'failed', 'cancelled'];
-function f_fStartingRun(root) {
-  try {
-    const t_runsRoot = i_runsRootOf(root);
-    const hits = [];
-    for (const name of liteFs.readdirSync(t_runsRoot)) {
-      // 只认 codex 派发 run（run- 前缀）；manual-<单号> 手工归因记录恒为非终态（reserved），
-      // 不排除会因 seq 缺失扰乱排序、让 worker 认错在途 run
-      if (!name.startsWith('run-')) continue;
-      try {
-        const run = JSON.parse(liteFs.readFileSync(`${t_runsRoot}/${name}/run.json`, 'utf8'));
-        if (!TERMINAL_PHASES.includes(run.phase)) hits.push(run); // 在途（reserved/starting/running…）
-      } catch (error) { void error; /* 半写记录跳过 */ }
-    }
-    return hits.sort((a, b) => b.seq - a.seq || (b.runId > a.runId ? 1 : -1))[0] || null;
-  } catch { return null; }
-}
-
-// 行为决策入参：attemptNo 为 1 起的真实尝试序（spawnAttempt 以 attempts.length + 1 计）。
-// act: { thread=true, report=false, code=0, stderr, hang=false }
-export function i_defineWorker(name, root, decide) {
-  mgr.t_defineUserCommand(name, {
-    i_runSync(argv) {
-      if (argv.includes('models')) return { status: 0, stdout: JSON.stringify({ models: [{ slug: 'test-model', supported_reasoning_levels: ['high'] }] }), stderr: '' };
-      return { status: 0, stdout: 'codex exec --json --output-last-message --skip-git-repo-check\n', stderr: '' };
-    },
-    i_run(argv, ctx, proc) {
-      const run = f_fStartingRun(root);
-      // 派发为异步微任务：i_run 执行时调度器已完成本轮 attempt 记账——轮次判据用
-      // 「当前 attempt 的 kind」（new/resume），与真实 worker 的语义一致
-      const act = decide(run, run ? (run.attempts?.at(-1)?.kind || 'new') : 'new') || {};
-      // 延后到下一个微任务再产出事件/report：真实子进程从拉起到产出事件有异步时延——错开
-      // spawnAttempt 收尾段的同步记账（attempt 落账与 run 状态推进），避免读写交错事件接线
-      //（REQ-20261208-006：不再用真实定时器拟真延迟——queueMicrotask 同样保证在本轮同步记账
-      // 之后执行，不涉时间；不 await——虚拟进程生命周期由在途子进程事件维持，同 lite-cmd-node
-      // 的 npm run 嵌套口径）：上报链走真实 CLI 入口，虚拟 node 子进程 spawn atb.mjs
-      // claim/report（cwd=root，dataDirFrom 向上解析板根），不经进程内 import 直驱生产内部接口
-      const finish = () => {
-        if (act.hang) { f_fHung.push(proc); return; }
-        proc.emit('exit', act.code ?? 0, null);
-        proc.emit('close', act.code ?? 0, null);
-      };
-      queueMicrotask(() => {
-        try {
-          if (act.thread !== false) proc.stdout.write(`{"type":"thread.started","thread_id":"th-${run ? run.seq : 0}-${run ? run.attempts.length : 0}"}\n`);
-          if (act.stderr) proc.stderr.write(String(act.stderr));
-          if (!act.report || !run) { finish(); return; }
-          // ATB_DIR 短路（dataDirFrom 首选）：嵌套 CLI 不依赖 runtime cwd 的传递形态
-          const childEnv = { ...(ctx?.env || {}), ATB_DIR: i_dataDirOf(root) };
-          const claim = liteChildProcess.spawn('atb', ['claim', run.itemId, '--by', run.itemId], { cwd: root, env: i_installedAtbEnv(childEnv) });
-          claim.on('error', (e) => { console.error(`worker(${name}) claim 失败：`, e.message); finish(); });
-          claim.on('close', () => {
-            try {
-              // 报告文件按条目类型落位（BUG 在 data/bugs/，verifyCompletion 按类型解析条目目录）
-              const itemDir = `${i_dataDirOf(root)}/data/${run.itemId.startsWith('BUG') ? 'bugs' : 'requirements'}/${run.itemId}`;
-              liteFs.writeFileSync(`${itemDir}/test-report.md`, '报告正文\n');
-              const report = liteChildProcess.spawn('atb', ['report', run.itemId, '--summary', '完成上报', '--by', run.itemId, '--run', run.runId], { cwd: root, env: i_installedAtbEnv(childEnv) });
-              report.on('error', (e) => { console.error(`worker(${name}) report 失败：`, e.message); finish(); });
-              report.on('close', finish);
-            } catch (e) { console.error(`worker(${name}) 收尾异常：`, e.stack?.split('\n').slice(0, 3).join(' | ')); finish(); }
-          });
-        } catch (e) { console.error(`worker(${name}) 执行异常：`, e.stack?.split('\n').slice(0, 3).join(' | ')); finish(); }
-      }, 30);
-    },
-  });
-  liteFs.chmodSync(`/mock/bin/${name}`, 0o755);
-  return name;
-}
-
-

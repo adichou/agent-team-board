@@ -1,21 +1,19 @@
-// 批量开发提示词不再要求 Agent 自报覆盖率（BUG-20261129-006）浏览器功能用例：真实页面与生产前后端，
-// 环境边界使用 litenvi-node（lite 链）。两处提示经真实入口生成后直接读生成结果：手动轮的主调度提示词
-// 与执行规范快照、自动派发给执行者的提示词文件（受阻续接提示词场景随 REQ-20261201-012 端点取消而淘汰）。
+// 手动开发轮的提示词不再要求 Agent 自报覆盖率（BUG-20261129-006）浏览器功能用例：真实页面与生产
+// 前后端，环境边界使用 litenvi-node（lite 链）。主调度提示词与执行规范快照经真实入口生成后直接读
+// 生成结果（原「自动派发给执行者的提示词」用例 SC-07 已随 REQ-20261209-003 淘汰删除；受阻续接
+// 提示词场景随 REQ-20261201-012 端点取消而淘汰）。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_BOARD_ROOT, i_PROJECT_ROOT, i_REGISTRY_FILE, i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-import {
-  i_installDispatchHook, i_newDispatchRoot, i_runsRootOf,
-  i_seedLedgerItem, i_seedDispatchSettings, i_defineWorker, i_releaseHangs,
-} from '../../lib/dispatch-world.mjs';
+import { i_installDispatchHook } from '../../lib/dispatch-world.mjs';
 
 i_installDispatchHook();
 
 const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 
-// 调度节奏加速：沿用 dispatch-scheduling.test.mjs 的环境旋钮（只压缩等待，行为语义不变）
+// 调度节奏加速：压缩调度器等待的环境旋钮（只压缩等待，行为语义不变）
 const f_originalTick = process.env.ATB_TICK_MS;
 const f_originalSettle = process.env.ATB_SETTLE_MS;
 after(() => {
@@ -33,34 +31,6 @@ async function f_openTasks(t, options) {
   await expect(f.page.locator('#batchDrawer'), '任务抽屉应可见').toBeVisible();
   return f;
 }
-// 私有：打开指定项目根的派发视图（worker 假 CLI 在 setup 期注册）。
-async function f_openDispatch(t, { root, worker, seed }) {
-  const f = await i_openBoard(t, { seed(fs) {
-    seed(fs);
-    const registry = JSON.parse(fs.readTextFile(i_REGISTRY_FILE));
-    if (!registry.projects.includes(root)) { registry.projects.push(root); fs.writeFileSync(i_REGISTRY_FILE, JSON.stringify(registry)); }
-  }, setup() { i_defineWorker(worker.name, root, worker.decide); } });
-  await f.page.evaluate(([key, value]) => sessionStorage.setItem(key, JSON.stringify(value)), [`atb.viewstate:${root}`, { v: 1, view: 'runs', batchMode: 'codex' }]);
-  const url = new URL(f.page.url());
-  url.searchParams.set('project', root);
-  url.searchParams.set('view', 'runs');
-  await f.page.goto(url.href);
-  await f.page.locator('#cxToggle').waitFor({ state: 'visible', timeout: 15_000 });
-  return f;
-}
-// 私有：派发运行记录（只数 run- 前缀的自动派发运行，按序号排序）。
-const f_runsOf = (f, root) => {
-  try {
-    return f.environment.fs.listDir(i_runsRootOf(root))
-      .filter(id => id.startsWith('run-'))
-      .map(id => JSON.parse(f.environment.fs.readTextFile(`${i_runsRootOf(root)}/${id}/run.json`)))
-      .sort((a, b) => a.seq - b.seq || a.runId.localeCompare(b.runId));
-  } catch { return []; }
-};
-const f_statusApi = async (f, root) => (await f.environment.http.request('GET', `/api/dispatch/status?project=${encodeURIComponent(root)}`)).json;
-// 私有：提示词里仍应保留的上报命令骨架（不带覆盖率）。
-const f_reportCommandOf = (prompt, itemId) => prompt.split('\n').filter(line => line.includes(`report ${itemId}`)).join('\n');
-
 /** 场景：从任务页启动手动开发轮（REQ-20261201-012：领取即开新一轮），系统生成主调度提示词并
  * 把执行规范快照进项目数据目录。
  * 输入：【文件】一条已计划需求；【界面】AI 开发模式点「启动」，Agent 领取进入运行态。
@@ -94,45 +64,10 @@ test('SC-06 手动批次的主调度提示词与执行规范不再出现 --cover
   assert.ok(!spec.includes('--coverage'), `执行规范不应再出现 --coverage：${spec.split('\n').filter(line => line.includes('--coverage')).join('\n')}`);
 });
 
-/** 场景：自动派发把条目交给执行者时，调度器为本次运行生成提示词文件（runs/<runId>/prompt.md）。
- * 输入：【文件】独立项目根内一条已计划 Bug、派发设置指向 worker 假 CLI；【命令】worker 认领并上报；【界面】开启派发。
- * 预期：提示词的上报步骤不含 --coverage，仍带 --framework、--summary 与 --run；运行最终上报成功。
- * 单号：BUG-20261129-006。 */
-test('SC-07 自动派发的执行者提示词不再要求填写覆盖率', async function testDispatchWorkerPromptOmitsCoverageFlag(t) {
-  const root = i_newDispatchRoot();
-  const cli = `codex-w-${root.slice(-2)}`;
-  const itemId = 'BUG-20261129-006';
-  const f = await f_openDispatch(t, { root, worker: { name: cli, decide: () => ({ report: true }) }, seed(fs) {
-    i_seedLedgerItem(root, { id: itemId, type: 'bug', title: '提示词检查', createdAt: '2026-11-29T00:00:00.000Z' });
-    i_seedDispatchSettings(root, cli);
-    fs.writeFileSync(`${root}/agent-team-board/runtime/dispatch/worker-spec.md`, '# AI 开发执行规范\n\n5. 上报：成功后用 atb report 上报并回执。\n');
-  } });
-  try {
-    // 输入：开启派发
-    await f.page.locator('#cxToggle').check();
-    await expect.poll(() => f_statusApi(f, root).then(s => s.enabled), { message: '派发开关应已开启' }).toBe(true);
-    // 等待运行到达终态后再读提示词文件
-    await expect.poll(() => ['reported', 'failed', 'blocked'].includes(f_runsOf(f, root)[0]?.phase), { timeout: 40_000, message: '首个运行应到达终态' }).toBe(true);
-    const run = f_runsOf(f, root)[0];
-    assert.equal(run.itemId, itemId, '应对该条目派发一次运行');
-    assert.equal(run.phase, 'reported', `运行应上报成功：${JSON.stringify(run.attempts)}`);
-    // 预期 1：提示词的上报步骤保留其余选项，不含 --coverage
-    const prompt = f.environment.fs.readTextFile(`${i_runsRootOf(root)}/${run.runId}/prompt.md`);
-    const command = f_reportCommandOf(prompt, itemId);
-    assert.ok(command, `提示词应含上报步骤：${prompt}`);
-    assert.match(command, /--framework/, '上报步骤应保留 --framework');
-    assert.match(command, /--summary/, '上报步骤应保留 --summary');
-    assert.match(command, new RegExp(`--run ${run.runId}`), '上报步骤应绑定本次运行编号');
-    assert.ok(!prompt.includes('--coverage'), `执行者提示词不应再出现 --coverage：${command}`);
-  } finally {
-    i_releaseHangs();
-    await f.environment.http.request('POST', `/api/dispatch/codex/toggle?project=${encodeURIComponent(root)}`, {});
-  }
-});
-
 /** 场景：（已随 REQ-20261201-012 淘汰，留此说明避免编号断档）原「受阻续接提示词不再要求填写
  * 覆盖率」：续接入口是批次时代的 POST /api/batch/continue（沿用原认领身份生成续接提示词），
  * 该端点与「记录区重新执行」随批次机制整体取消。loop 世界受阻条目经人工复工回到实时队列后
  * 重新领取——重新领取用的调度提示词同样不含 --coverage、上报步骤保留 --summary / --run，
- * 由 SC-06（主调度提示词 + 执行规范）与 SC-07（派发执行者提示词）承接。
+ * 由 SC-06（主调度提示词 + 执行规范）与当时的 SC-07（派发执行者提示词；该例已随
+ * REQ-20261209-003 淘汰删除）承接。
  * 单号：BUG-20261129-006（淘汰记录见 BUG-20261204-001 test-cases.md）。 */
