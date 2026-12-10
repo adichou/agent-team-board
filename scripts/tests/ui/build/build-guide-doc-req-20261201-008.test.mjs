@@ -27,12 +27,22 @@ async function f_promptText(box) {
   return box.inputValue();
 }
 
-/** 输入：一个已完成需求、尚无版本计划。经发布页「＋ 新建版本」真实表单创建版本（带一个关联需求），
- * 选中后进入「文档与翻译」步骤，等首行 README.md 就位。返回 { f, id }；id 为新计划的计划号。 */
+// 待测试条目种子（开发中且已上报）；REQ-20261210-003 起候选口径要求其关联提交已合回 dev
+const f_awaiting = (number, overrides = {}) => i_item(number, { status: 'in-progress', agentCompletedAt: '2026-10-01T08:00:00.000Z', ...overrides });
+
+/** 输入：一个待测试已合入需求（候选口径见 REQ-20261210-003，helper 落 dev 归属提交；调用方自带
+ * setup 时先执行调用方装配再落归属提交）、尚无版本计划。经发布页「＋ 新建版本」真实表单创建
+ * 版本（带一个关联需求），选中后进入「文档与翻译」步骤，等首行 README.md 就位。返回 { f, id }；
+ * id 为新计划的计划号。 */
 async function f_createGuideVersion(t, provided = {}) {
-  const { seed = () => {}, ...rest } = provided;
-  const a = i_item(1, { status: 'done' });
-  const f = await i_openBuild(t, { ...i_boardData({ items: [a], seed }), versions: [], ...rest });
+  const { seed = () => {}, setup = null, ...rest } = provided;
+  const a = f_awaiting(1);
+  const f = await i_openBuild(t, { ...i_boardData({ items: [a], seed }), versions: [], async setup(env) {
+    if (setup) await setup(env);
+    env.fs.writeTextFile(`${i_PROJECT_ROOT}/feature.txt`, '需求一已合回 dev\n');
+    assert.equal(env.git.i_run(['add', '--', 'feature.txt']).status, 0, '需求一提交应实际暂存');
+    assert.equal(env.git.i_run(['commit', '-m', `feat: 需求一实现 ${a.id}`]).status, 0, '需求一归属提交应落在 dev');
+  }, ...rest });
   await f.page.locator('#bldNewBtn').click();
   await expect(f.page.locator('#bldCreateBtn'), "新建版本表单就绪：f.page.locator('#bldCreateBtn')").toBeEnabled();
   await f.page.locator('#bldNewName').fill('带教程的版本');
