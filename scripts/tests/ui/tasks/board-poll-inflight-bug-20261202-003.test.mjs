@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_openBoard, i_boardData, i_item, i_runPollCycle, i_waitPollSettled } from '../../lib/lite-board.mjs';
+import { i_advancePollUntil, i_openBoard, i_boardData, i_item, i_runPollCycle, i_waitPollSettled } from '../../lib/lite-board.mjs';
 
 const f_BOARD_PATH = '/api/board';
 
@@ -23,10 +23,11 @@ async function f_holdBoardResponses(t, f) {
   const remove = f.environment.http.injectFault({ method: 'GET', path: f_BOARD_PATH, phase: 'response', wait: gate.promise });
   const release = () => { gate.resolve(); remove(); };
   t.after(release);
-  // 推进一拍让请求发出，并等它以「未完成」形态进入账本（装配自检：闸门确实命中）
-  await f.page.clock.runFor(2_000);
+  // 推进到有一拍轮询发出、并等它以「未完成」形态进入账本（装配自检：闸门确实命中）。
+  // BUG-20261210-003：只推进一次再等，这一拍可能被轮询的在途保护跳过且不补发（高负载下稳定
+  // 复现），改为「推进到观察到为止」；被跳过的拍不产生请求，调用方按请求计数做的断言不受影响
   const held = f.requests('GET', f_BOARD_PATH).length;
-  await expect.poll(() => f.requests('GET', f_BOARD_PATH).length, { timeout: 10_000, message: '注入闸门后应有一条 /api/board 请求被挂起' }).toBeGreaterThan(held);
+  await i_advancePollUntil(f, () => f.requests('GET', f_BOARD_PATH).length > held, { message: '注入闸门后应有一条 /api/board 请求被挂起' });
   return { release };
 }
 

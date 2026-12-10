@@ -337,6 +337,23 @@ export async function i_waitPollSettled(f) {
     .every((r) => r.response !== undefined || r.finished || r.aborted), { timeout: 10_000, message: '在途请求应全部落定' }).toBe(true);
 }
 
+// 内部：推进页面时钟，直到给定的可观察事实出现（BUG-20261210-003）。runFor 只拨时刻、不等异步
+// 回调：上一拍的轮询处理在真实时间里还没收尾时，轮询的在途保护会跳过这一拍，且这一拍不会补发
+//——只推进一次再等，高负载下会一直等到超时（实测发布前全量测试连续两轮复现）。这里每轮推进后
+// 给一个真实时间的落账窗口，没观察到就再推进一拍。被跳过的拍不产生请求，调用方按请求计数做的
+// 断言不受影响。最多推进 maxRounds 拍，仍没观察到时抛出最后一次的等待错误。
+export async function i_advancePollUntil(f, happened, { message = '推进后应观察到预期的轮询事实', maxRounds = 5 } = {}) {
+  let lastError = null;
+  for (let round = 0; round < maxRounds; round += 1) {
+    await f.page.clock.runFor(2_000);
+    try {
+      await expect.poll(happened, { timeout: 2_000, message }).toBe(true);
+      return;
+    } catch (error) { lastError = error; }
+  }
+  throw lastError;
+}
+
 // 剪贴板读取（原 utils.clipboard 契约）：REQ-20261208-005 起读写统一经 lite-browser 剪贴板门面——
 // 门面默认透传浏览器原生剪贴板（页面生产代码同样经门面写入），t_mock 后读内存实现。
 export const i_clipboard = () => browser.t_clipboard.t_readText();

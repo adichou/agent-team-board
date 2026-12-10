@@ -9,7 +9,7 @@
 // 用例注释格式：用例上方一段「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
+import { i_advancePollUntil, i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /**
  * 场景：预装并暂停页面时钟后打开看板，推进页面时钟即触发主轮询（SPEC-01/SPEC-03 统一入口口径）。
@@ -26,16 +26,16 @@ test('预装页面时钟后推进即触发主轮询', async function testPageClo
 
   // 预期 1：推进 2000 毫秒（一个轮询周期）触发至少一次主轮询
   // （请求落账晚于 runFor 返回——真实 socket 往返后账目才出现，经 expect.poll 等落账再断言，
-  //   同 lite-board i_runPollCycle 口径；REQ-20261208-006 第 3 次分析修订观察方式，预期值不变）
-  await f.page.clock.runFor(2000);
-  await expect.poll(() => f.requests('GET', '/api/board').length,
-    { timeout: 10_000, message: `推进一个轮询周期应触发主轮询（基线 ${baseline}）` }).toBeGreaterThanOrEqual(baseline + 1);
+  //   同 lite-board i_runPollCycle 口径；REQ-20261208-006 第 3 次分析修订观察方式，预期值不变。
+  //   BUG-20261210-003：只推进一次再等，这一拍可能被轮询的在途保护跳过且不补发（高负载下稳定
+  //   复现），改为「推进到观察到为止」；被跳过的拍不产生请求，预期值不变）
+  await i_advancePollUntil(f, () => f.requests('GET', '/api/board').length >= baseline + 1,
+    { message: `推进一个轮询周期应触发主轮询（基线 ${baseline}）` });
   const afterFirst = f.requests('GET', '/api/board').length;
 
   // 预期 2：再推进一轮仍触发，页面保持已连接（轮询内容断言与既有轮询用例同口径：请求发生即页面刷新链路已跑通）
-  await f.page.clock.runFor(2000);
-  await expect.poll(() => f.requests('GET', '/api/board').length,
-    { timeout: 10_000, message: '第二轮推进应继续触发主轮询' }).toBeGreaterThanOrEqual(afterFirst + 1);
+  await i_advancePollUntil(f, () => f.requests('GET', '/api/board').length >= afterFirst + 1,
+    { message: '第二轮推进应继续触发主轮询' });
   // 连接态同样等落定再断言（账目入账早于回包送达页面，即时读 title 可能仍在「连接中…」）：
   // web-first 断言自动等待，预期值不变（title 不为「连接中…」）
   await expect(f.page.locator('#pollState'), '推进触发的轮询应让看板保持已连接').not.toHaveAttribute('title', '连接中…');
