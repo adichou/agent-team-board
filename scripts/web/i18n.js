@@ -1342,7 +1342,6 @@ const EN = {
   '项（每轮实时读取，含本轮新接受的单）': 'items (re-read live each round, including newly accepted ones)',
   '顺序移动焦点': 'Move focus in order',
   '驳回中…': 'Rejecting…',
-  '驳回完成（退回开发）': 'Reject completion (back to development)',
   '驳回待接受': 'Reject to pending',
   '驳回待接受（退回待接受）：勾选的已接受条目逐条退回待接受；完善中的单待本轮 AI 分析结束后再驳回': 'Reject to pending: selected accepted items return to pending one by one; refining items wait until this AI analysis round ends',
   '驳回接受（退回待接受）': 'Reject acceptance (back to pending)',
@@ -1975,11 +1974,17 @@ const EN = {
   '代码尚未合回 dev，可退回重新分析和开发': 'Not merged into dev yet; you can return it for re-analysis and re-development',
   '取消合入': 'Cancel merge',
   '放弃本次合入：新提一个回退该条目全部提交的需求单，并新建一个复制原条目内容的需求单': 'Abandon this merge: file a new requirement to revert all of this item\'s commits, and create another requirement copying the original item\'s content',
-  '需求不合理': 'The requirement itself is unsound',
-  '实现不合理': 'The implementation is unsound',
-  '质量不过关': 'Quality is below the bar',
+  '需求不合理': 'Unreasonable requirement',
+  '实现不合理': 'Unreasonable implementation',
+  '质量不过关': 'Quality below bar',
   '确认取消合入': 'Confirm cancel merge',
   '回退前请先评估是否涉及其他条目的代码调整；回退不能在 AI 分析或开发任务实施中进行。': 'Before reverting, assess whether other items\' code needs adjusting; a revert must not run while an AI analysis or development task is in progress.',
+  // REQ-20261210-012 已完成条目「取消发布」：按钮（弹窗标题 / 说明 / 成功 toast 的带编号拼接句见 EN_DYNAMIC；
+  // 原因选项与回退评估说明沿用上方取消合入词条）
+  '取消发布': 'Cancel publish',
+  '取消发布：新提一个回退该条目已发布提交的需求单，并新建一个复制原条目内容的需求单': 'Cancel publish: file a new requirement to revert all of this item\'s published commits, and create another requirement copying the original item\'s content',
+  '确认取消发布': 'Confirm cancel publish',
+  '原条目保持已完成不变。': 'The original item stays completed.',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -2868,7 +2873,6 @@ const EN_DYNAMIC = {
   '✓ ◇ 已退回已计划': '✓ $1 reverted to planned',
   // REQ-20261204-005 待测试直退已接受成功 toast（in-progress → accepted，drawerAction 免确认流转）
   '✓ ◇ 已退回已接受（交回分析）': '✓ $1 returned to accepted (sent back for analysis)',
-  '✓ ◇ 已驳回完成（退回开发）': '✓ $1 rejected completion (back to development)',
   '✓ ◇ 已驳回接受（退回待接受）': '✓ $1 rejected acceptance (back to pending)',
   '✓ ◇ 标题与描述已更新': '✓ $1 title & description updated',
   '✓ 任务已创建、提示词已复制，请在对应项目会话粘贴发送（候选 ◇，子代理模式；状态：待启动）': '✓ Task created and prompt copied; paste it into a session of the corresponding project ($1 candidates, subagent mode; status: prepared)',
@@ -3220,6 +3224,11 @@ const EN_DYNAMIC = {
   // REQ-20261210-002 取消合入：弹窗说明（◇ = 原条目编号）与成功 toast（◇ = 回退单 / 复制单编号）
   '确认后将创建两个待接受需求单：一个回退 ◇ 合回 dev 的全部提交，一个复制原条目内容用于重新登记。': 'Confirming will create two submitted requirements: one to revert all commits $1 merged into dev, and one copying the original item\'s content for re-registration.',
   '✓ 已创建回退单 ◇ 与复制单 ◇（均为待接受需求单）': '✓ Created revert item $1 and copy item $2 (both submitted requirements)',
+  // REQ-20261210-012 取消发布：弹窗标题（◇ = 原条目编号）、弹窗说明（◇ = 原条目编号）与成功 toast
+  //（◇ = 原条目编号 / 回退单 / 复制单编号）
+  '取消发布 · ◇': 'Cancel publish · $1',
+  '确认后将创建两个待接受需求单：一个回退 ◇ 已发布的全部提交，一个复制原条目内容用于重新登记。': 'Confirming will create two submitted requirements: one to revert all commits $1 published, and one copying the original item\'s content for re-registration.',
+  '✓ ◇ 已发起取消发布：回退需求 ◇、复制需求 ◇': '✓ $1 publish cancelled: revert requirement $2, copy requirement $3',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------
@@ -3229,7 +3238,7 @@ const ALLOWLIST = {
   'Switch to English · 当前：中文': '语言按钮初始悬浮提示本身即双语；运行时由 applyLang 直接改写，无需词典',
   // BUG-20260912-004：app.js「✓ ${id} 已${label}」toast 模板的源码形态，键值随 label 动态实例化，
   // 不作为词典键直译。具体标签均有精确 EN_DYNAMIC 词条（已确认完成 / 已接受 / 已移出计划 /
-  // 已驳回完成（退回开发） / 已驳回接受（退回待接受））；原泛化兜底键 '✓ ◇ 已◇' 因反向模式
+  // 已驳回接受（退回待接受））；原泛化兜底键 '✓ ◇ 已◇' 因反向模式
   // 无英文锚点会自匹配中文提示叠字而移除，新增未收录标签按「未命中保持原文」降级。
   '✓ ◇ 已◇': 'toast 动态模板源码形态（label 动态），具体标签各有精确词条；泛化兜底键因反向自匹配叠字移除（BUG-20260912-004）',
   // BUG-20260924-001：app.js 判定迁移失败是否为真实冲突的后端错误标记（lib/migrate-layout.mjs

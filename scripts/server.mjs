@@ -22,7 +22,7 @@ const { spawn, spawnSync } = liteChildProcess;
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_parkWorktreeForReturnToAccepted, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
-import { i_AtbError, i_attachMergeStates, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_cancelMerge, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
+import { i_AtbError, i_attachMergeStates, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_cancelMerge, i_cancelPublish, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 // REQ-20261126-002 反馈渠道：整单不落回滚时按条目目录反查状态文件（基础层公开接口，与 core 同源）
 import { i_statusFileOfItemDir } from './lib/core-base.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
@@ -853,7 +853,7 @@ function f_boardTransitionAllowed(from, to) {
   if (from === 'in-progress' && to === 'done') return true;
   if (from === 'in-progress' && to === 'planned') return true; // 人工退回已计划（REQ-20260927-003）
   if (from === 'in-progress' && to === 'accepted') return true; // 待测试直退已接受（REQ-20261204-005，仅已上报条目）
-  if (from === 'done' && to === 'in-progress') return true; // 人工驳回完成
+  // REQ-20261210-012：done → in-progress（驳回完成）边移除，已完成条目回退走「取消发布」
   return false;
 }
 
@@ -4045,7 +4045,10 @@ async function f_handleApi(req, res, u, pathname) {
           error:
             current.status === 'accepted'
               ? '网页端不承担认领：accepted 条目请由 Agent 执行 atb claim <ID>（自动进入 in-progress）'
-              : `网页端不允许 ${current.status} → ${body.to}`,
+              // REQ-20261210-012：驳回完成边已移除，网页端给出与状态机同口径的专属指引
+              : current.status === 'done' && body.to === 'in-progress'
+                ? `${id} 已完成，不允许驳回完成：已完成条目的代码已合入并随版本发布，如需回退请在详情使用「取消发布」`
+                : `网页端不允许 ${current.status} → ${body.to}`,
         });
       }
       // BUG-20260918-002：确认完成只做状态流转——不再采集管理文件基线、不执行任何 git 提交
@@ -4079,6 +4082,18 @@ async function f_handleApi(req, res, u, pathname) {
     const id = decodeURIComponent(cancelMergeMatch[1]);
     const body = JSON.parse((await f_readBody(req)) || '{}');
     return f_sendJson(res, 200, i_cancelMerge(dataDir, id, { reason: body.reason, by: 'board' }));
+  }
+
+  // REQ-20261210-012：取消发布（人工专属，看板弹窗发起）——已完成条目回退的唯一通道（驳回完成
+  // 边已随本单移除）：服务端创建两个待接受需求单（回退单 + 复制单，与取消合入同构、共用同一
+  // 创建逻辑），三项原因固定。core 校验（已完成 + 原因合法）失败抛 i_AtbError → 统一 400，
+  // 弹窗原样展示可重试；原条目保持已完成不变。
+  const cancelPublishMatch = pathname.match(/^\/api\/item\/([^/]+)\/cancel-publish$/);
+  if (cancelPublishMatch && req.method === 'POST') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(cancelPublishMatch[1]);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    return f_sendJson(res, 200, i_cancelPublish(dataDir, id, { reason: body.reason, by: 'board' }));
   }
 
   const cleanupMatch = pathname.match(/^\/api\/item\/([^/]+)\/worktree-cleanup$/);
