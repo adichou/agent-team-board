@@ -35,8 +35,17 @@ ok 5 - 清单登记键写明本地开发链接方法与注意事项
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-10T05:08:48.053Z · /Users/adichou/Documents/src/agent-team-board · 409b9b80d2d6b205c318da6d04215747ce6a0542 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-10T05:08:48.626Z · /Users/adichou/Documents/src/agent-team-board · 409b9b80d2d6b205c318da6d04215747ce6a0542 · `node --test --test-name-pattern ^(?:清单生态依赖只写 npm 精确正式版本|锁文件没有本地链接残留且与清单一致|清单登记键含五部分约定内容|清单登记与真实依赖字段保持一致|清单登记键写明本地开发链接方法与注意事项)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 清单生态依赖只写 npm 精确正式版本
+ok 2 - 锁文件没有本地链接残留且与清单一致
+ok 3 - 清单登记键含五部分约定内容
+ok 4 - 清单登记与真实依赖字段保持一致
+ok 5 - 清单登记键写明本地开发链接方法与注意事项
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261106-003/1796879228013-e30f17f3`。
