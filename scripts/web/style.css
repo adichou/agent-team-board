@@ -696,6 +696,27 @@ span.state { color: var(--sc); font-weight: 650; }
   padding: 0 7px;
   flex: none;
 }
+/* REQ-20261210-002 已合入 / 未合入徽标：与 .flag 同款描边胶囊（未合入中性灰取 --muted，
+   已合入沿用 .flag.ok-flag 的完成绿配色）；类名独立（merge-flag），不占用既有 .flag——
+   既有用例按 .flag 定位 AI 测试状态徽标，混入新徽标会改变其断言对象。 */
+.merge-flag {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  border: 1px solid currentColor;
+  border-radius: 99px;
+  padding: 0 7px;
+  flex: none;
+}
+.merge-flag.merge-flag-ok { background: var(--ok-bg); color: var(--ok-text); }
+/* 卡片首行与工作区标注同排：徽标可收缩省略（收缩权重远低于 .wt-flag 的 1000，让位优先由
+   长原因标注承担；完整语义在 title 提示里），不遮单号、不挤操作按钮（BUG-20261126-008 同口径） */
+.req-row .merge-flag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 详情「状态」行内联时不吃 margin-left:auto（徽标紧跟状态词，不推到行尾） */
+.meta-grid .merge-flag { margin-left: 8px; }
+/* 取消合入弹窗的原因单选组：纵排选项行（选项行复用确认面板 .confirm-option 形态） */
+.cancel-merge-reasons { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
 /* REQ-20260909-015 开源许可页签的许可警示标识：禁用红沿用 --warn，待确认黄沿用 --inprogress，
    背景取同色淡 tint（同 .flag.warn 既有写法），不新引入配色，深浅色随系统。 */
 .lic-flag {

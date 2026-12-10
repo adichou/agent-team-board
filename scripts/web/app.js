@@ -263,6 +263,21 @@ function f_testFlagHtml(it) {
   return f_testStateBadgeHtml(it) || '<span class="flag">待测试</span>';
 }
 
+// REQ-20261210-002：已合入 / 未合入徽标（列表卡片与详情「状态」行共用同一数据源 it.mergeState，
+// 服务端按合回账本 phase=committed 留痕判定，随轮询刷新）。已合入用既有 ok 绿徽标配色，
+// 未合入用中性灰；类名用独立的 merge-flag（样式与既有 .flag 胶囊同款），不占用 .flag——
+// 既有用例按 .flag 定位 AI 测试状态徽标，混入新徽标会改变其断言对象。非待测试条目不带
+// mergeState 字段，不渲染。
+function f_mergeStateBadgeHtml(it) {
+  if (it?.mergeState === 'merged') {
+    return '<span class="merge-flag merge-flag-ok" data-merge-state="merged" title="开发改动已合回 dev；如需放弃本次合入请用『取消合入』">已合入</span>';
+  }
+  if (it?.mergeState === 'unmerged') {
+    return '<span class="merge-flag" data-merge-state="unmerged" title="代码尚未合回 dev，可退回重新分析和开发">未合入</span>';
+  }
+  return '';
+}
+
 /* ---------- 刷新状态快照（REQ-20260910-001：Cmd+R 刷新回到刷新前界面） ---------- */
 
 // 看板浏览状态快照协议（键 / 版本 / 读写容错 / 载荷 schema / 档位合法性）归 action 管理
@@ -780,6 +795,121 @@ function f_uiReleaseCleanupConfirm({ id, mergedTip } = {}) {
     window.addEventListener('keydown', onKey, true);
     confirmActive = (value) => close(Boolean(value));
     reasonInput.focus();
+  });
+}
+
+/* ---------- 取消合入弹窗（REQ-20261210-002，人工专属操作） ---------- */
+
+// 原因选项固定三项（与服务端 i_CANCEL_MERGE_REASONS 同一清单；选项固定、默认不选）。
+const f_CANCEL_MERGE_REASONS = ['需求不合理', '实现不合理', '质量不过关'];
+
+// 已合入待测试条目放弃本次合入：三选一原因（默认不选，未选时「确认取消合入」不可用）；确认后
+// 服务端创建回退单与复制单两个待接受需求单，成功关闭弹窗、toast 写明两个新条目编号并刷新看板；
+// 失败时弹窗保持、错误原样展示、按钮恢复可用可重试。点「关闭」/ Esc / 遮罩不发请求、不创建任何
+// 条目（异常流程：放弃操作无副作用）。
+function f_openCancelMergeModal(it) {
+  return new Promise((resolve) => {
+    if (confirmActive) confirmActive(false); // 同屏至多一个确认框
+    let busy = false; // 请求进行中：取消与确认置灰、Esc / 遮罩不关闭（等待服务返回）
+    const close = (created) => {
+      window.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      confirmActive = null;
+      resolve(created);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !busy) { e.preventDefault(); e.stopPropagation(); close(null); }
+    };
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-wrap confirm-wrap';
+    const box = document.createElement('div');
+    box.className = 'modal confirm-box';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('data-cancel-merge-modal', '');
+    const head = document.createElement('div');
+    head.className = 'confirm-title';
+    head.textContent = '取消合入';
+    box.appendChild(head);
+    // 说明文字写清点确认后会发生什么（新提回退单 + 新建复制单；item ID 是数据不翻译，单独成行）
+    const introLine = document.createElement('div');
+    introLine.className = 'confirm-message';
+    introLine.setAttribute('data-cancel-merge-intro', '');
+    introLine.textContent = `确认后将创建两个待接受需求单：一个回退 ${it.id} 合回 dev 的全部提交，一个复制原条目内容用于重新登记。`;
+    box.appendChild(introLine);
+    for (const line of ['回退前请先评估是否涉及其他条目的代码调整；回退不能在 AI 分析或开发任务实施中进行。']) {
+      const body = document.createElement('div');
+      body.className = 'confirm-message';
+      body.textContent = line;
+      box.appendChild(body);
+    }
+    let selected = '';
+    const reasonBox = document.createElement('div');
+    reasonBox.className = 'cancel-merge-reasons';
+    for (const reason of f_CANCEL_MERGE_REASONS) {
+      const label = document.createElement('label');
+      label.className = 'confirm-option'; // 复用确认面板的选项行形态（统一样式）
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'cancel-merge-reason';
+      input.value = reason;
+      input.addEventListener('change', () => { selected = input.value; ok.disabled = false; });
+      const text = document.createElement('span');
+      text.textContent = reason;
+      label.append(input, text);
+      reasonBox.appendChild(label);
+    }
+    box.appendChild(reasonBox);
+    const errorLine = document.createElement('div');
+    errorLine.className = 'confirm-message release-error';
+    errorLine.style.display = 'none';
+    box.appendChild(errorLine);
+    const actions = document.createElement('div');
+    actions.className = 'modal-foot';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn';
+    cancel.setAttribute('data-cancel-merge-cancel', '');
+    cancel.textContent = '关闭';
+    cancel.addEventListener('click', () => { if (!busy) close(null); });
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'btn danger';
+    ok.setAttribute('data-cancel-merge-confirm', '');
+    ok.textContent = '确认取消合入';
+    ok.disabled = true; // 默认不选原因，未选时不可用
+    ok.addEventListener('click', async () => {
+      if (!selected || busy) return;
+      busy = true;
+      cancel.disabled = true;
+      ok.disabled = true;
+      ok.textContent = '提交中…'; // 防重复提交
+      errorLine.style.display = 'none';
+      try {
+        const r = await f_applicationActions().items.cancelMerge(it.id, selected);
+        busy = false;
+        close(r);
+        f_toast(`✓ 已创建回退单 ${r.revert.id} 与复制单 ${r.copy.id}（均为待接受需求单）`);
+        await f_applicationActions().app.refreshAfterTransition(); // 看板待接受档出现两个新条目
+      } catch (e) {
+        busy = false;
+        cancel.disabled = false;
+        ok.disabled = false;
+        ok.textContent = '确认取消合入';
+        errorLine.textContent = String(e && e.message ? e.message : e);
+        errorLine.style.display = '';
+      }
+    });
+    actions.appendChild(cancel);
+    actions.appendChild(ok);
+    box.appendChild(actions);
+    overlay.appendChild(box);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay && !busy) close(null); });
+    document.body.appendChild(overlay);
+    window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: overlay })); // 弹层打开即派发打开事件（语言翻译层据此就地翻译弹层文案）
+    window.addEventListener('keydown', onKey, true);
+    confirmActive = (value) => close(value || null);
+    ok.focus();
   });
 }
 
@@ -1588,6 +1718,7 @@ function f_reqRowEl(it) {
       ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
       ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
       ${f_testStateBadgeHtml(it)} <!-- REQ-20261204-008：AI 测试状态徽标（测试中 / 已测试；无标记不占位，待测试由档位名表达） -->
+      ${f_mergeStateBadgeHtml(it)} <!-- REQ-20261210-002：待测试条目已合入 / 未合入徽标（随轮询刷新，与详情同一数据源） -->
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
       ${im.submitted && window.ATBActions.items.deleteBusyOf(it.id) ? `<span class="flag info-flag" data-delete-busy="${f_esc(it.id)}" title="删除请求进行中">删除中</span>` : ''}
       <!-- BUG-20260910-007：四操作仅图标（⧉/✓/✎/🗑），动作与单号由 aria-label/title 提示，顺序与显隐规则不变 -->
@@ -2984,12 +3115,18 @@ function f_drawerActionsButtonHtml(it) {
       // REQ-20261204-005：待测试条目（开发中且已上报）追加「退回已接受（交回分析）」，与
       // 「退回已计划」同样式（warn）并列在其右侧；待人工决策中两个「↩」按钮同禁用 + tooltip。
       // 开发中未上报条目不渲染新按钮（SPEC-08 护栏：维持确认完成 / 退回已计划两按钮）。
-      const returnToAccepted = im.testFlag
-        ? `
-        <button class="btn warn" data-act="accepted" data-label="退回已接受（交回分析）" data-return-accepted="1"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已接受（交回分析）</button>`
-        : '';
+      // REQ-20261210-002：待测试条目整体移除「✓ 确认完成」（完成改由发布流程自动处理，终端与
+      // 状态接口同口径拦截）；已合入条目连退回按钮一并移除，只留「取消合入」（warn/danger 风格，
+      // 服务端接口同口径拦截退回）；未合入条目保留两个退回入口（REQ-20261204-005 现状不变）。
+      if (im.testFlag) {
+        if (it.mergeState === 'merged') {
+          return `<button class="btn danger" data-cancel-merge title="放弃本次合入：新提一个回退该条目全部提交的需求单，并新建一个复制原条目内容的需求单">取消合入</button>`;
+        }
+        return `<button class="btn warn" data-act="planned" data-label="退回已计划"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已计划</button>
+        <button class="btn warn" data-act="accepted" data-label="退回已接受（交回分析）" data-return-accepted="1"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已接受（交回分析）</button>`;
+      }
       return `<button class="btn primary" data-act="done">✓ 确认完成</button>
-        <button class="btn warn" data-act="planned" data-label="退回已计划"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已计划</button>${returnToAccepted}`;
+        <button class="btn warn" data-act="planned" data-label="退回已计划"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已计划</button>`;
     }
     case 'done':
       return `<button class="btn warn" data-act="in-progress" data-label="驳回完成（退回开发）">↩ 驳回完成</button>`;
@@ -3057,7 +3194,7 @@ function f_renderDrawer() {
     <div class="drawer-body">
       <section class="drawer-pane${tab === 'info' ? '' : ' hidden'}" data-pane="info" role="tabpanel" aria-label="基本信息">
       <section class="meta-grid">
-        <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? f_refineBadgeHtml(it) : ''}</div>
+        <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? f_refineBadgeHtml(it) : ''}${f_mergeStateBadgeHtml(it)}</div>
         <div><label>类型</label><span>${im.isRequirement ? '需求' : 'Bug'}</span></div>
         ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${f_esc(it.parent)}">${f_esc(it.parent)}</span></div>` : ''}
         <div><label>认领者</label><span>${f_esc(it.owner || '—')}</span></div>
@@ -3125,6 +3262,9 @@ function f_renderDrawer() {
   f_bindCommitWidgets(drawer); // BUG-20260910-014：详情页提交号复制与提交状态重试
   for (const b of drawer.querySelectorAll('[data-act]')) {
     b.addEventListener('click', () => f_applicationActions().items.drawerAction(it.id, b.dataset.act, b.dataset.label));
+  }
+  for (const b of drawer.querySelectorAll('[data-cancel-merge]')) {
+    b.addEventListener('click', () => f_openCancelMergeModal(it)); // REQ-20261210-002：取消合入弹窗
   }
   for (const b of drawer.querySelectorAll('.drawer-tab')) {
     b.addEventListener('click', () => f_activateDrawerTab(b.dataset.tab));

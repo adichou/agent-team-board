@@ -22,7 +22,7 @@ const { spawn, spawnSync } = liteChildProcess;
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_parkWorktreeForReturnToAccepted, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
-import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
+import { i_AtbError, i_attachMergeStates, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_cancelMerge, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 // REQ-20261126-002 反馈渠道：整单不落回滚时按条目目录反查状态文件（基础层公开接口，与 core 同源）
 import { i_statusFileOfItemDir } from './lib/core-base.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
@@ -3651,6 +3651,9 @@ async function f_handleApi(req, res, u, pathname) {
       // REQ-20261204-008：待测试条目按 AI 测试运行账本附加展示状态（testing / tested），与队列过滤
       // 读同一份运行事实（test-store 既有跳过原因口径）；账本缺失或记录损坏按无标记降级，不阻断看板。
       i_attachTestStates(dataDir, data.items);
+      // REQ-20261210-002：待测试条目附加已合入 / 未合入判定（合回账本 phase=committed 留痕），
+      // 列表卡片徽标随轮询刷新；没有待测试条目时不读账本（core 内零额外开销）。
+      i_attachMergeStates(dataDir, data.items);
     }
     // 列表排序下沉服务端：?sort=<core.BOARD_SORTS 枚举>；缺省或非法值保持原有顺序（向后兼容）
     const sort = u.searchParams.get('sort') || '';
@@ -4049,6 +4052,18 @@ async function f_handleApi(req, res, u, pathname) {
       return f_sendJson(res, 200, st);
     }
 
+  // REQ-20261210-002：取消合入（人工专属，看板弹窗发起）——已合入待测试条目放弃本次合入的唯一
+  // 通道：服务端创建两个待接受需求单（回退单回退原条目全部提交 + 复制单复制原条目内容），三项
+  // 原因固定。core 校验（待测试 + 已合入 + 原因合法）失败抛 i_AtbError → 统一 400，弹窗原样展示
+  // 可重试；原条目本身的后续处置按 README 决定③待确认，本接口不改动它。
+  const cancelMergeMatch = pathname.match(/^\/api\/item\/([^/]+)\/cancel-merge$/);
+  if (cancelMergeMatch && req.method === 'POST') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(cancelMergeMatch[1]);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    return f_sendJson(res, 200, i_cancelMerge(dataDir, id, { reason: body.reason, by: 'board' }));
+  }
+
   const cleanupMatch = pathname.match(/^\/api\/item\/([^/]+)\/worktree-cleanup$/);
   if (cleanupMatch && req.method === 'POST') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
@@ -4179,6 +4194,8 @@ async function f_handleApi(req, res, u, pathname) {
         };
       }
     }
+    // REQ-20261210-002：详情抽屉与列表卡片共用同一枚已合入 / 未合入徽标（同一判定数据源）
+    i_attachMergeStates(dataDir, [detail]);
     return f_sendJson(res, 200, detail);
   }
 

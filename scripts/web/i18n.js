@@ -1964,6 +1964,19 @@ const EN = {
   '⚑ AI 测试已完成，请人工测试并确认完成。': '⚑ AI testing finished: please test manually and confirm completion.',
   'AI 测试进行中：AI 测试子代理正在对照规格补用例': 'AI testing in progress: the AI testing subagent is adding test cases against the spec',
   'AI 测试已完成：等待人工测试并确认完成': 'AI testing finished: waiting for manual testing and completion confirmation',
+  // REQ-20261210-002 待测试条目已合入 / 未合入：徽标（文案与悬停说明）、取消合入按钮与弹窗
+  //（标题 / 说明 / 原因选项 / 按钮；带条目编号与两个新单号的拼接句见 EN_DYNAMIC）
+  '已合入': 'Merged',
+  '未合入': 'Not merged',
+  '开发改动已合回 dev；如需放弃本次合入请用『取消合入』': 'Merged into dev; to abandon this merge use "Cancel merge"',
+  '代码尚未合回 dev，可退回重新分析和开发': 'Not merged into dev yet; you can return it for re-analysis and re-development',
+  '取消合入': 'Cancel merge',
+  '放弃本次合入：新提一个回退该条目全部提交的需求单，并新建一个复制原条目内容的需求单': 'Abandon this merge: file a new requirement to revert all of this item\'s commits, and create another requirement copying the original item\'s content',
+  '需求不合理': 'The requirement itself is unsound',
+  '实现不合理': 'The implementation is unsound',
+  '质量不过关': 'Quality is below the bar',
+  '确认取消合入': 'Confirm cancel merge',
+  '回退前请先评估是否涉及其他条目的代码调整；回退不能在 AI 分析或开发任务实施中进行。': 'Before reverting, assess whether other items\' code needs adjusting; a revert must not run while an AI analysis or development task is in progress.',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -3201,6 +3214,9 @@ const EN_DYNAMIC = {
   '提交目标：agent-team-board（◇）': 'Submit target: agent-team-board ($1)',
   '已反馈到 agent-team-board：◇': 'Feedback sent to agent-team-board: $1',
   '反馈提交失败：日志附件写入未完成（◇），本次反馈未创建条目，请重试': 'Feedback failed: the log attachment was not written ($1); no item was created, please retry',
+  // REQ-20261210-002 取消合入：弹窗说明（◇ = 原条目编号）与成功 toast（◇ = 回退单 / 复制单编号）
+  '确认后将创建两个待接受需求单：一个回退 ◇ 合回 dev 的全部提交，一个复制原条目内容用于重新登记。': 'Confirming will create two submitted requirements: one to revert all commits $1 merged into dev, and one copying the original item\'s content for re-registration.',
+  '✓ 已创建回退单 ◇ 与复制单 ◇（均为待接受需求单）': '✓ Created revert item $1 and copy item $2 (both submitted requirements)',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------
