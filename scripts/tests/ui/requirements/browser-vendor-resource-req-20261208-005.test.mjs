@@ -2,8 +2,9 @@
 // （import map 映射 + 资源服务原样回源），白名单不暴露表外依赖，依赖缺失按模块给出可诊断
 // 服务错误且恢复后回源完整。风格对齐 ui/tasks/browser-timer.test.mjs 的既有资源用例。
 // 环境边界：真实 atb serve + 真实浏览器共享页；资源服务读 litenvi-node 依赖文件（exclude 白名单
-// 内真实盘），业务数据全落内存卷；故障形态经 lite-fs 卷替换构造（定时器模块写回卷内，共享页的
-// 周期 gate 清理配对不受影响）。
+// 内真实盘），业务数据全落内存卷；故障形态经 lite-fs 卷替换构造（仓库根下除 node_modules 外留真实盘，
+// 依赖包目录落进空卷；定时器模块写回卷内，共享页的周期 gate 清理配对不受影响）。缺失的造法与
+// 依赖包的安装位置无关：npm 装在仓库内或本地链接到仓库外，包文件都不在真实磁盘范围内。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
@@ -94,11 +95,17 @@ test('SC-RES-02 资源白名单不暴露表外依赖且模块地址不接受写�
  * 单号：REQ-20261208-005（SPEC-02 页面接线：故障可诊断，沿用定时器模块既有口径）
  */
 test('SC-RES-03 模块缺失返回可诊断服务错误且恢复后原样回源', async function test_SC_RES_03_模块缺失返回可诊断服务错误且恢复后原样回源(t) {
-  // 输入：空看板，打开看板首页后把内存卷换成不含依赖模块的新卷（仓库根留真实盘），本例结束卸载
+  // 输入：空看板，打开看板首页后把内存卷换成不含依赖模块的新卷，本例结束卸载。仓库根下除
+  // node_modules 以外的条目留真实盘；node_modules 不留——依赖包经 npm 装在仓库内时在其中，经
+  // 本地链接装在仓库外时本就不在真实磁盘范围内，两种位置读到的都是空卷里不存在的文件
   const f = await i_openReqBoard(t, i_boardData());
   const origin = new URL(f.page.url()).origin;
   liteFs.t_unmock();
-  liteFs.t_mock({ exclude: [fileURLToPath(new URL('../../../../', import.meta.url))] });
+  const f_REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+  const f_REAL_DISK_ENTRIES = liteFs.readdirSync(f_REPOSITORY_ROOT, { withFileTypes: true })
+    .filter((entry) => entry.name !== 'node_modules')
+    .map((entry) => path.join(f_REPOSITORY_ROOT, entry.name));
+  liteFs.t_mock({ exclude: f_REAL_DISK_ENTRIES });
   t.after(() => liteFs.t_unmock());
   // 装配：定时器模块写回卷内——页面端定时门面的驱动（清理配对）依赖该模块可解析；
   // 两个新模块保持缺失即「依赖不可读」形态
