@@ -43,8 +43,25 @@ ok 1 - SC-7-01 atb status 拒绝已完成条目驳回完成
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-10T20:25:37.167Z · /Users/adichou/Documents/src/agent-team-board · 01aed4fa2df1137d2d0b8b07dd1a2695eacdbb3b · `node --test --test-name-pattern ^(?:SC-1-01 已完成详情不再显示驳回完成按钮|SC-2-01 已完成详情显示取消发布按钮|SC-3-01 取消发布弹窗显示三个原因选项|SC-4-01 确认取消发布创建回退与复制需求|SC-5-01 英文界面下取消发布文案同步|SC-6-01 网页状态接口拒绝已完成条目驳回|SC-8-01 未选原因不能提交且取消无副作用)$ scripts/tests/ui/requirements/cancel-publish-req-20261210-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1-01 已完成详情不再显示驳回完成按钮
+ok 2 - SC-2-01 已完成详情显示取消发布按钮
+ok 3 - SC-3-01 取消发布弹窗显示三个原因选项
+ok 4 - SC-4-01 确认取消发布创建回退与复制需求
+ok 5 - SC-5-01 英文界面下取消发布文案同步
+ok 6 - SC-6-01 网页状态接口拒绝已完成条目驳回
+ok 7 - SC-8-01 未选原因不能提交且取消无副作用
+````
+
+- 2026-12-10T20:25:39.533Z · /Users/adichou/Documents/src/agent-team-board · 01aed4fa2df1137d2d0b8b07dd1a2695eacdbb3b · `node --test --test-name-pattern ^(?:SC-7-01 atb status 拒绝已完成条目驳回完成)$ scripts/tests/bin/tasks/status-done-reject-req-20261210-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-7-01 atb status 拒绝已完成条目驳回完成
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-012/1796934249028-9f144cd3`。
