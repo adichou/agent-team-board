@@ -51,13 +51,11 @@ async function f_fetchFeedbackText(components, query) {
 
 // ---------- 状态流转（REQ-20260906-014 免确认 + 撤销 / REQ-20260911-007 确认完成防呆） ----------
 
-// 撤销映射：只走状态机合法回退边（REQ-20260903-001 驳回完成、REQ-20260907-011 驳回接受、
-// REQ-20260908-010 移出计划、REQ-20260910-011 重新接受/接受撤销）。退回已计划
-// （in-progress → planned，REQ-20260927-003）不入映射——撤销需重置回开发中并恢复占用，
-// 首版仅成功提示（drawerAction 显式跳过）。
+// 撤销映射：只走状态机合法回退边（REQ-20260907-011 驳回接受、REQ-20260908-010 移出计划、
+// REQ-20260910-011 重新接受/接受撤销）。「确认完成」的撤销（= 驳回完成）随 REQ-20261210-012
+// 移除 done → in-progress 边一并取消；退回已计划（in-progress → planned，REQ-20260927-003）
+// 不入映射——撤销需重置回开发中并恢复占用，首版仅成功提示（drawerAction 显式跳过）。
 const f_ACTION_UNDO = {
-  done: { to: 'in-progress' },        // 撤销「确认完成」= 驳回完成
-  'in-progress': { to: 'done' },      // 撤销「驳回完成」= 重新确认完成
   accepted: { to: 'submitted' },      // 撤销「接受」= 驳回接受
   submitted: { to: 'accepted' },      // 撤销「驳回接受」= 重新接受
   planned: { to: 'accepted' },        // 撤销「移入计划」= 移出计划
@@ -71,9 +69,10 @@ function f_undoTargetFor(to) {
 const f_STATE_LABEL = {
   submitted: '待接受', accepted: '已接受', planned: '已计划', 'in-progress': '开发中', done: '已完成',
 };
-// 流转动作词表（attemptTransition / drawerAction 的默认按钮标签）
+// 流转动作词表（attemptTransition / drawerAction 的默认按钮标签；REQ-20261210-012 起不再有
+// 流转到 in-progress 的看板按钮，「驳回完成」标签随边移除）
 const f_ACTION_LABEL = {
-  accepted: '接受', done: '确认完成', 'in-progress': '驳回完成（退回开发）', 'submitted': '驳回接受（退回待接受）',
+  accepted: '接受', done: '确认完成', 'submitted': '驳回接受（退回待接受）',
 };
 
 // 状态流转 POST：force 仅为确认完成越过未答决策的显式口径（服务端仍校验状态机）；
@@ -960,6 +959,13 @@ function f_createItemInteractionActions(components) {
     return i_fetchApi(`/api/item/${encodeURIComponent(id)}/cancel-merge`,
       { method: 'POST', body: { reason } }, state.project);
   }
+  // REQ-20261210-012：取消发布（人工专属，看板弹窗发起）——已完成条目回退的唯一通道，与取消合入
+  // 同构（服务端共用回退单 + 复制单创建逻辑）；被拒绝时非 2xx 抛错，error 文案由弹窗原样展示
+  // 并保持可重试。
+  async function cancelPublish(id, reason) {
+    return i_fetchApi(`/api/item/${encodeURIComponent(id)}/cancel-publish`,
+      { method: 'POST', body: { reason } }, state.project);
+  }
   // BUG-20261130-003：详情首屏不内联核对 dev 提交——工作区复验视图（含同步 Git 核对）经本动作
   // 在抽屉打开后异步补齐；Git 失败向上抛错，由调用方降级为复验信息区提示，不影响详情其余部分。
   async function fetchWorktreeView(id) {
@@ -1073,7 +1079,7 @@ function f_createItemInteractionActions(components) {
     showUiDemoFailed(res.body && typeof res.body.error === 'string' ? res.body.error : `${res.status} ${res.statusText}`);
   }
 
-  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, releaseWorktreeCleanup, cancelMerge, fetchWorktreeView, fetchCleanupTask, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
+  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, releaseWorktreeCleanup, cancelMerge, cancelPublish, fetchWorktreeView, fetchCleanupTask, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
 }
 
 // 完善徽标的三态与存量缺字段回退口径。

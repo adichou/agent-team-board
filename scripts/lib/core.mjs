@@ -84,18 +84,20 @@ export {
 // planned（已计划，REQ-20260908-010）：accepted 与 in-progress 之间的人工排期档。
 export const i_STATES = ['submitted', 'accepted', 'planned', 'pending-alignment', 'in-progress', 'done'];
 // 状态机（REQ-20260903-001 回退单阶段）：单向主干；人工回退边：
-// done → in-progress（驳回完成）、accepted → submitted（驳回接受，REQ-20260907-011）、
+// accepted → submitted（驳回接受，REQ-20260907-011）、
 // planned → accepted（移出计划，REQ-20260908-010）、
 // in-progress → planned（退回已计划/撤单重排，REQ-20260927-003）、
 // in-progress → accepted（待测试直退已接受/交回分析，REQ-20261204-005——仅限已上报条目，
 // 未上报的开发中条目由 setStatus 内防呆拒绝）。
+// REQ-20261210-012：done → in-progress（驳回完成）边移除——已完成条目的代码已合入并随版本
+// 发布，状态退回去会造成账实不符；回退改由「取消发布」承接（新建回退单 + 复制单，原条目保持已完成）。
 const f_TRANSITIONS = {
   submitted: ['accepted'],
   accepted: ['planned', 'in-progress', 'submitted'], // planned = 人工置计划（REQ-20260908-010）；submitted = 人工驳回接受
   planned: ['in-progress', 'accepted'], // in-progress = claim 认领即实施；accepted = 人工移出计划
   'pending-alignment': ['in-progress'], // 存量兼容：旧待对齐条目人工放行
   'in-progress': ['done', 'planned', 'accepted'], // done = 人工确认完成；planned = 人工退回已计划（REQ-20260927-003）；accepted = 待测试直退已接受（REQ-20261204-005，仅已上报条目）
-  done: ['in-progress'],
+  done: [], // REQ-20261210-012：已完成无人工回退边，回退走「取消发布」
 };
 // accepted / planned / done 仅限人工执行；Agent 侧由 hooks/state-guard.mjs 在 PreToolUse 确定性拦截。
 export const i_HUMAN_ONLY_TO = new Set(['accepted', 'planned', 'done']);
@@ -787,9 +789,17 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
   if (st.status === to) return { changed: false, status: st };
   const allowed = f_TRANSITIONS[st.status] || [];
   if (!allowed.includes(to)) {
+    // REQ-20261210-012：已完成条目不允许驳回完成（状态机边已移除，对所有调用方一致）——
+    // 拦截在落盘前，给出专属指引而非通用非法流转文案；回退走「取消发布」。
+    if (st.status === 'done' && to === 'in-progress') {
+      throw new i_AtbError(
+        `${id} 已完成，不允许驳回完成：已完成条目的代码已合入并随版本发布，状态退回去会与代码账实不符；` +
+        '如需回退请在看板已完成条目详情使用「取消发布」（新建回退需求与复制需求承接，原条目保持已完成）'
+      );
+    }
     throw new i_AtbError(
       `非法流转：${st.status} → ${to}。` +
-      `合法路径 submitted → accepted → planned → in-progress → done；人工可回退：done → in-progress、accepted → submitted、planned → accepted（移出计划）、in-progress → planned（退回已计划）、in-progress → accepted（待测试直退已接受，REQ-20261204-005）。` +
+      `合法路径 submitted → accepted → planned → in-progress → done；人工可回退：accepted → submitted、planned → accepted（移出计划）、in-progress → planned（退回已计划）、in-progress → accepted（待测试直退已接受，REQ-20261204-005）。` +
       `其中 accepted / planned / done 只能由人工在 Status Board 或终端执行。`
     );
   }
@@ -948,8 +958,8 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
   }
   if (from === 'in-progress' && to === 'planned') {
     // 人工退回已计划（REQ-20260927-003）：开发启动后撤单重排——清空认领、删除认领锁、
-    // 释放手工实施占用（与待人工决策复工、驳回完成同口径，幂等），单回已计划队列
-    // 参与最旧优先调度；agentCompletedAt 一并清除（对齐驳回完成重开口径，
+    // 释放手工实施占用（与待人工决策复工同口径，幂等），单回已计划队列
+    // 参与最旧优先调度；agentCompletedAt 一并清除（对齐既有退回重开的清理口径，
     // 避免「Agent 已上报完成」残留在已计划条目上）
     st.owner = null;
     st.agentCompletedAt = null;
@@ -969,15 +979,6 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
     i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
     f_releaseImplLockForManual(dataDir, id);
     note = note || '人工退回已接受，交回分析';
-  }
-  if (from === 'done' && to === 'in-progress') {
-    // 人工驳回：清空认领与完成标记，删除认领锁，允许 Agent 重新 claim；
-    // 顺带清理手工实施占用残留（BUG-20260906-002 崩溃恢复路径，幂等）
-    st.owner = null;
-    st.agentCompletedAt = null;
-    i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
-    f_releaseImplLockForManual(dataDir, id);
-    note = note || '人工驳回完成，退回开发';
   }
   // REQ-20261128-001 源头闸：accepted → planned 时系统先提交条目目录内的文档差异
   //（「doc: 标题 单号」，与创建条目留痕同通道，只收条目目录内文件、不碰目录外任何文件）。
@@ -1057,35 +1058,34 @@ function f_capItemTitle(text) {
   return chars.length > 120 ? chars.slice(0, 120).join('') : String(text);
 }
 
-// 取消合入：已合入待测试条目放弃本次合入的唯一通道（决定③两件事）——
-//   ① 回退单：用途是回退原条目合回 dev 的全部提交，写明原条目编号与所选原因；
-//   ② 复制单：复制原条目的内容（标题与描述），并写清楚回退原因（含所选原因）。
-// 两个新条目都是待接受（submitted）需求单；原条目本身的后续处置按 README 待确认项，本函数不改动它
-// （不退回、不置完成、不删账本）。校验失败（非待测试 / 未合入 / 原因不合法）整单拒绝、不创建任何条目。
-export function i_cancelMerge(dataDir, id, { reason, by } = {}) {
-  const { dir, type } = i_resolveItemDir(dataDir, id);
-  const st = i_readStatus(dir);
-  if (st.status !== 'in-progress' || !st.agentCompletedAt) {
-    throw new i_AtbError(`${id} 不是待测试条目（开发中且已上报），没有「取消合入」入口`);
-  }
-  if (!f_isItemMerged(dataDir, id)) {
-    throw new i_AtbError(`${id} 尚未合回 dev（无合回成功留痕），无需取消合入；未合入条目请直接退回重新分析和开发`);
-  }
-  if (!f_CANCEL_MERGE_REASONS.includes(reason)) {
-    throw new i_AtbError(`取消合入原因必须是固定三项之一（${f_CANCEL_MERGE_REASONS.join(' / ')}），得到：${reason || '空'}`);
-  }
+// 私有：「取消合入 / 取消发布」共用的两单创建（REQ-20261210-002 决定③ 与 REQ-20261210-012
+// 取消发布同构产物）——① 回退单：回退原条目进入 dev 的全部提交，写明原条目编号与所选原因；
+// ② 复制单：复制原条目的内容（标题与描述），并写清楚回退原因。两个新条目都是待接受（submitted）
+// 需求单；原条目本身不改动（不退回、不置完成、不删账本）。kind 决定措辞：merge = 已合入待测试
+// 条目的「取消合入」，publish = 已完成条目的「取消发布」。
+function f_createCancelPair(dataDir, id, dir, type, st, { reason, by, kind }) {
+  const isPublish = kind === 'publish';
+  const actionLabel = isPublish ? '取消发布' : '取消合入';
+  const scopeText = isPublish ? '已发布' : '合回 dev';
+  const sourceState = isPublish ? '已完成' : '待测试，已合入';
+  // 回退单标题：最低要求是含原条目编号（REQ-20261210-012 SC-4）。取消发布不带原标题后缀，
+  // 使「标题含原条目标题」成为复制单的确定性识别特征（回退单与复制单不靠内容顺序区分）；
+  // 取消合入沿用 REQ-20261210-002 已确认的标题形态不动。
+  const revertTitle = isPublish
+    ? `回退 ${id} 的发布改动`
+    : `回退 ${id} 的开发改动：${st.title}`;
   const merged = i_committedItemIndex(dataDir).get(id);
   const commitLines = ((merged && merged.commits) || []).map((h) => `- ${h}`).join('\n');
   const who = by || i_actor();
   const revert = i_createItem(dataDir, {
     type: 'requirement',
-    title: f_capItemTitle(`回退 ${id} 的开发改动：${st.title}`),
+    title: f_capItemTitle(revertTitle),
     description: [
-      '本单用于回退原条目合回 dev 的全部提交（取消合入）。回退前请先评估是否涉及其他条目的代码调整；',
+      `本单用于回退原条目${scopeText}的全部提交（${actionLabel}）。回退前请先评估是否涉及其他条目的代码调整；`,
       '回退不能在 AI 分析或开发任务实施中进行，由人工执行。',
-      `原条目：${id}「${st.title}」（待测试，已合入）。`,
-      `取消合入原因：${reason}。`,
-      '原条目合回 dev 的提交：',
+      `原条目：${id}「${st.title}」（${sourceState}）。`,
+      `${actionLabel}原因：${reason}。`,
+      `原条目${scopeText}的提交：`,
       commitLines || '-（合回账本未记录提交号，请按 dev 历史中的单号定位后回退）',
     ].join('\n'),
     by: who,
@@ -1095,7 +1095,7 @@ export function i_cancelMerge(dataDir, id, { reason, by } = {}) {
     type: 'requirement',
     title: f_capItemTitle(st.title),
     description: [
-      `本单由已取消合入的原条目「${st.title}」复制重建，用于重新登记与分析。`,
+      `本单由已${actionLabel}的原条目「${st.title}」复制重建，用于重新登记与分析。`,
       `回退原因：${reason}。`,
       '',
       '—— 以下为原条目描述 ——',
@@ -1109,6 +1109,40 @@ export function i_cancelMerge(dataDir, id, { reason, by } = {}) {
     revert: { id: revert.id, title: revert.title },
     copy: { id: copy.id, title: copy.title },
   };
+}
+
+// 取消合入：已合入待测试条目放弃本次合入的唯一通道（决定③两件事，产物见 f_createCancelPair）。
+// 校验失败（非待测试 / 未合入 / 原因不合法）整单拒绝、不创建任何条目。
+export function i_cancelMerge(dataDir, id, { reason, by } = {}) {
+  const { dir, type } = i_resolveItemDir(dataDir, id);
+  const st = i_readStatus(dir);
+  if (st.status !== 'in-progress' || !st.agentCompletedAt) {
+    throw new i_AtbError(`${id} 不是待测试条目（开发中且已上报），没有「取消合入」入口`);
+  }
+  if (!f_isItemMerged(dataDir, id)) {
+    throw new i_AtbError(`${id} 尚未合回 dev（无合回成功留痕），无需取消合入；未合入条目请直接退回重新分析和开发`);
+  }
+  if (!f_CANCEL_MERGE_REASONS.includes(reason)) {
+    throw new i_AtbError(`取消合入原因必须是固定三项之一（${f_CANCEL_MERGE_REASONS.join(' / ')}），得到：${reason || '空'}`);
+  }
+  return f_createCancelPair(dataDir, id, dir, type, st, { reason, by, kind: 'merge' });
+}
+
+// 取消发布（REQ-20261210-012）：已完成条目回退的唯一通道，产物与取消合入同构（回退单 + 复制单，
+// 经 f_createCancelPair 复用）。已完成条目的代码已合入并随版本发布，状态不再提供驳回完成的退回边，
+// 回退由两条新单按正常流程承接，原条目保持已完成不变。校验失败（非已完成 / 原因不合法）整单拒绝、
+// 不创建任何条目；是否确有已发布版本随已完成的产生口径（REQ-20261210-003 发布成功自动完成）为准，
+// 存量人工确认完成的已完成条目同样提供本入口，不做发布账本校验。
+export function i_cancelPublish(dataDir, id, { reason, by } = {}) {
+  const { dir, type } = i_resolveItemDir(dataDir, id);
+  const st = i_readStatus(dir);
+  if (st.status !== 'done') {
+    throw new i_AtbError(`${id} 不是已完成条目，没有「取消发布」入口；待测试条目请用「取消合入」，未合入条目请直接退回`);
+  }
+  if (!f_CANCEL_MERGE_REASONS.includes(reason)) {
+    throw new i_AtbError(`取消发布原因必须是固定三项之一（${f_CANCEL_MERGE_REASONS.join(' / ')}），得到：${reason || '空'}`);
+  }
+  return f_createCancelPair(dataDir, id, dir, type, st, { reason, by, kind: 'publish' });
 }
 
 function f_acquireLockOrOwned(lockPath, staleMs, owner) {
