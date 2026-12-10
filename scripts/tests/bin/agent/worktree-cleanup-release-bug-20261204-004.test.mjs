@@ -1,11 +1,15 @@
 // BUG-20261204-004 合回复验失败且修复必须重新开发时的恢复入口（自举死锁）命令行黑盒用例：
-// 认领 → 登记用例 → 上报（合回后复验失败，修复不在 dev）→ 人工退回已计划 → dev 前进 → 认领被清理记录拒绝；
+// 认领 → 登记用例 → 上报（合回后复验失败，修复不在 dev）→ 条目回到已计划 → dev 前进 → 认领被清理记录拒绝；
 // 人工执行 atb worktree-cleanup <ID> --release --reason "…" 解除清理记录后，条目可以重新认领并复用原工作区，
 // 修复经「认领 → 开发 → 上报 → 合回」正常进入 dev。另覆盖：解除的前置拦截、人工专属守卫、被挡住时的提示，
 // 以及已合回待清理的工作区不再被停放。
 // atb 经 lite 虚拟 node 子进程执行真实入口（package.json 的 bin 声明），Git 走内存 Git（支持 worktree），
 // 项目数据只落 lite 内存卷。被测项目刻意使用不含 litenvi-node 的清单，工作区路径一律取自产品接口
 //（atb show --json 的 worktree 字段）。复验用例与 lint 的进程结果只在外部命令边界控制，不替换任何业务步骤。
+// REQ-20261210-002 修订（夹具构造口径）：上报收口真实合回 dev 后条目已合入，人工退回已计划 / 退回已
+// 接受与人工确认完成都被新规格拦截（决定①⑤⑥，SC-2 / SC-4）——「条目回到已计划」改由夹具按人工
+// 退回的清理口径直接构造（f_seedPlannedForReclaim，含等待中提交挂起的退回作废口径），被验证的
+// 解除清理记录、重新认领与复验行为不变；原 SC-24 的退回已接受入口改测新拦截的现场零变化。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -154,8 +158,51 @@ function f_controlCase(t, calls, { failInMain = () => false } = {}) {
   });
 }
 
+// 私有：把条目构造回已计划现场，代替人工退回已计划（REQ-20261210-002 修订）。
+// 上一轮上报收口已真实合回 dev 并留下 phase=committed 合回账本，人工退回已计划被新规格拦截
+//（决定①，SC-2）；被验证的解除清理记录与重新认领行为不依赖这次人工流转本身，条目回到已计划
+// 的现场由夹具按人工退回的清理口径直接构造：状态流转留痕、清空认领人与上报标记、删除认领锁，
+// 等待中的「待人工确认提交」按退回作废口径一并作废（BUG-20261128-006）。
+function f_seedPlannedForReclaim() {
+  const st = f_state(f_ID);
+  const history = Array.isArray(st.history) ? st.history : [];
+  history.push({
+    at: new Date().toISOString(),
+    from: 'in-progress',
+    to: 'planned',
+    by: 'fixture',
+    note: '夹具构造人工退回已计划现场（新规格下已合入条目的人工退回被拦截，REQ-20261210-002）',
+  });
+  fs.writeFileSync(f_statusFile(f_ID), JSON.stringify({
+    ...st,
+    status: 'planned',
+    owner: null,
+    agentCompletedAt: null,
+    updatedAt: new Date().toISOString(),
+    history,
+  }, null, 2));
+  fs.rmSync(f_claimLockFile, { force: true });
+  if (fs.existsSync(f_confirmFile)) {
+    const ledger = f_readJson(f_confirmFile);
+    const rec = ledger.items?.[f_ID];
+    if (rec && rec.kind === 'develop' && rec.state === 'waiting') {
+      ledger.items[f_ID] = {
+        ...rec,
+        state: 'cancelled',
+        events: [...(rec.events || []), {
+          at: new Date().toISOString(),
+          kind: 'cancelled',
+          by: 'fixture',
+          note: '夹具按人工退回已计划的清理口径作废（REQ-20261210-002：该流转对已合入条目被拦截）',
+        }],
+      };
+      fs.writeFileSync(f_confirmFile, JSON.stringify(ledger, null, 2));
+    }
+  }
+}
+
 // 私有：走到自举死锁的现场——修复不在 dev 上，所以主工作区的关联用例始终失败。
-// 认领 → 登记用例 → 上报（合回后复验失败）→ 按需由人工退回已计划 → dev 上出现别的条目的提交。
+// 认领 → 登记用例 → 上报（合回后复验失败）→ 按需把条目构造回已计划 → dev 上出现别的条目的提交。
 // 只做装配、操作与读取，返回各步的原始结果（first = 首次上报的输出，pending = 上报后的工作区视图），
 // 前置条件的断言留在各用例里。
 async function f_reachDeadlock(t, agent, git, calls, { toPlanned = true, rootDraft = false } = {}) {
@@ -167,7 +214,9 @@ async function f_reachDeadlock(t, agent, git, calls, { toPlanned = true, rootDra
   f_controlCase(t, calls, { failInMain: () => true });
   const first = await agent.run(['report', f_ID, '--summary', '开发自测通过', '--by', 'w1']);
   const pending = await f_worktreeOf(agent, f_ID);
-  if (toPlanned) await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
+  // REQ-20261210-002 修订：上报合回后条目已合入，人工退回已计划被拦截（决定①，SC-2），
+  // 由夹具按人工退回的清理口径构造已计划现场（见 f_seedPlannedForReclaim）。
+  if (toPlanned) f_seedPlannedForReclaim();
   // dev 上出现别的条目的提交，主工作区前进
   f_write(f_ROOT, 'src/unrelated.js', 'export const unrelated = 1;\n');
   git.i_run(['add', '--', 'src/unrelated.js']);
@@ -458,7 +507,6 @@ test('SC-06 解除不绕过待人工确认提交', async function testReleaseDoe
   const calls = [];
   const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false });
   const { worktree } = scene;
-  const human = i_createHumanTerminal({ projectRoot: f_ROOT });
   const confirmState = () => f_readJson(f_confirmFile).items?.[f_ID]?.state;
   // 操作前基线：条目停在待测试，带等待中的提交挂起
   assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
@@ -480,8 +528,9 @@ test('SC-06 解除不绕过待人工确认提交', async function testReleaseDoe
   assert.notEqual(blocked.code, 0, `提交挂起未处理前不得再次认领：${blocked.out}${blocked.err}`);
   assert.match(blocked.out + blocked.err, /待人工确认提交/, `应指向待人工确认提交：${blocked.out}${blocked.err}`);
 
-  // 输入：人工退回已计划后原认领人再认领
-  await human.call(['status', f_ID, 'planned']);
+  // 输入：条目回到已计划后原认领人再认领——人工退回已计划被 REQ-20261210-002 拦截（条目已合入，
+  // 决定① SC-2），由夹具按人工退回的清理口径构造，等待中的提交挂起按退回作废口径一并作废
+  f_seedPlannedForReclaim();
   const claim = await agent.run(['claim', f_ID, '--by', 'w1']);
 
   // 预期 3：认领成功并复用原工作区
@@ -991,13 +1040,14 @@ test('SC-23 交回分析不停放已合回待清理的工作区', async function
 });
 
 /**
- * 场景：SC-24 人工把带清理记录的条目退回已接受（另一条会停放工作区的入口）时，已合回待清理的工作区不被停放。
+ * 场景：SC-24 人工把带清理记录的条目退回已接受被新规格拦截时，条目与已合回待清理的工作区现场零变化。
  * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的根目录草稿）；人工终端 atb status <ID> accepted。
- * 预期：条目回到已接受；工作区记录仍是已合回待处理、原因仍是复验失败；工作分支当前提交不变；草稿仍是未提交形态；
- *       没有建立书签分支；atb show --json 仍显示已合回待处理。
- * 单号：BUG-20261204-004（EXPECT-06）。
+ * 预期：命令非 0 退出，错误说明条目已合入 dev 不能退回并指引「取消合入」（REQ-20261210-002 决定①，SC-2）；
+ *       条目状态文件零变化（拦截在落盘之前）；工作区记录仍是已合回待处理、原因仍是复验失败；工作分支当前提交
+ *       不变；草稿仍是未提交形态；没有建立书签分支；atb show --json 仍显示已合回待处理。
+ * 单号：BUG-20261204-004（EXPECT-06）；修订依据 REQ-20261210-002 SC-2 与拦截原子性。
  */
-test('SC-24 人工退回已接受不停放已合回待清理的工作区', async function testReturnToAcceptedLeavesMergedWorktreeUntouched(t) {
+test('SC-24 人工退回已接受被拦截时条目与已合回工作区零变化', async function testReturnToAcceptedRejectedLeavesMergedWorktreeUntouched(t) {
   const { agent, git } = f_world(t);
   const calls = [];
   const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false, rootDraft: true });
@@ -1005,17 +1055,21 @@ test('SC-24 人工退回已接受不停放已合回待清理的工作区', async
   const worktreePath = before?.path;
   const workTip = before?.cleanup?.workTip;
   assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
+  const statusBefore = fs.readFileSync(f_statusFile(f_ID), 'utf8');
 
-  // 输入：人工退回已接受（该入口会停放工作区）
-  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'accepted']);
+  // 输入：人工退回已接受（该入口原会停放工作区；新规格下已合入条目的人工退回在落盘前被拦截）
+  const rejected = await i_createHumanTerminal({ projectRoot: f_ROOT }).run(['status', f_ID, 'accepted']);
 
-  // 预期：条目回到已接受；工作区未被停放
-  assert.equal(f_state(f_ID).status, 'accepted', '人工退回后条目应回到已接受');
+  // 预期：拒绝且条目、工作区现场零变化
+  assert.notEqual(rejected.code, 0, `已合入条目的人工退回已接受应被新规格拦截：${rejected.out}${rejected.err}`);
+  assert.match(rejected.out + rejected.err, /已合入 dev，不能退回/, `拒绝原因应说明已合入不能退回：${rejected.out}${rejected.err}`);
+  assert.ok((rejected.out + rejected.err).includes('取消合入'), `拒绝原因应指引「取消合入」：${rejected.out}${rejected.err}`);
+  assert.equal(fs.readFileSync(f_statusFile(f_ID), 'utf8'), statusBefore, '被拒时条目状态文件应零变化（拦截在落盘之前）');
   const after = f_recordOrNull();
-  assert.equal(after?.state, 'cleanup-pending', '已合回待清理的工作区不应被改成已停放');
+  assert.equal(after?.state, 'cleanup-pending', '被拒时工作区记录不应被改成已停放');
   assert.equal(after?.reason, before?.reason, '原因应保持为复验失败原因');
-  assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '退回已接受不得在工作分支上追加提交');
+  assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '被拒时不得在工作分支上追加提交');
   assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /DRAFT-NOTES\.md/, '根目录草稿应仍是未提交形态');
-  assert.equal(after?.bookmark, before?.bookmark, '已合回待清理的工作区不应建立书签分支');
+  assert.equal(after?.bookmark, before?.bookmark, '被拒时不应建立书签分支');
   assert.equal((await f_worktreeOf(agent, f_ID))?.state, 'cleanup-pending', 'atb show --json 应仍显示已合回待处理');
 });

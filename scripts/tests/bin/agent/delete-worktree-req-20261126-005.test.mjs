@@ -4,6 +4,9 @@
 // 独有提交、Git 拒绝清理、目录无效时阻止删除并保留条目与现场；人工处理后从同一入口重试成功；
 // 已合回待清理的遗留记录随条目清掉。atb 经 lite 虚拟 node 子进程执行真实入口，Git 走内存 Git，
 // 项目数据只落 lite 内存卷；工作区路径取自 atb show --json 的 worktree 字段，不写死目录约定。
+// REQ-20261210-002 修订（夹具构造口径）：SC-06 的上报收口真实合回 dev 后条目已合入，人工确认完成
+// 与已合入条目的人工退回都被新规格拦截（决定①⑤⑥，SC-2 / SC-4）——「条目回到待接受」改由夹具
+// 按人工流转的清理口径直接构造，被验证的删除清理行为不变。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +18,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
-import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-delete-worktree-')));
@@ -395,9 +398,37 @@ test('SC-05 工作区目录无效时阻止删除，人工清走目录后可重�
   assert.equal(f_refStatus(git, f_bookmarkRef(f_ID)), 1, '目录已不在时，重试应把遗留的书签分支一并删除');
 });
 
+// 私有：把条目构造回待接受现场，代替「人工依次流转 done → … → submitted」（REQ-20261210-002 修订）。
+// SC-06 的上报收口已真实合回 dev 并留下 phase=committed 合回账本，人工确认完成（决定⑤⑥，SC-4）
+// 与已合入条目的人工退回（决定①，SC-2）都被新规格拦截；被验证的删除清理行为不依赖这些流转本身，
+// 条目回到待接受的现场由夹具按人工流转后的清理口径直接构造：状态流转留痕、清空认领人、上报标记、
+// 上次上报摘要并删除认领锁（对齐退回已计划与移出计划的合并清理口径）。
+function f_seedSubmitted() {
+  const file = f_statusFile(f_ID);
+  const st = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const history = Array.isArray(st.history) ? st.history : [];
+  history.push({
+    at: new Date().toISOString(),
+    from: 'in-progress',
+    to: 'submitted',
+    by: 'fixture',
+    note: '夹具构造条目回到待接受的现场（新规格下人工完成与已合入退回被拦截，REQ-20261210-002）',
+  });
+  fs.writeFileSync(file, JSON.stringify({
+    ...st,
+    status: 'submitted',
+    owner: null,
+    agentCompletedAt: null,
+    lastReport: null,
+    updatedAt: new Date().toISOString(),
+    history,
+  }, null, 2));
+  fs.rmSync(`${f_BOARD}/runtime/.locks/${f_ID}.lock`, { force: true });
+}
+
 /**
  * 场景：SC-06 已合回但清理待处理的遗留记录随条目删除一并清掉。
- * 输入：【命令】认领已计划条目并在工作区写实现，上报时 Git 拒绝删除分支引用（代码已合回 dev，工作区目录已删除，记录停在「清理待处理」）；人工依次把条目退回待接受；atb delete。
+ * 输入：【命令】认领已计划条目并在工作区写实现，上报时 Git 拒绝删除分支引用（代码已合回 dev，工作区目录已删除，记录停在「清理待处理」）；条目回到待接受（原人工依次流转被 REQ-20261210-002 拦截，由夹具构造）；atb delete。
  * 预期：删除成功；遗留的工作区记录与工作分支清掉，条目目录与状态文件删除；dev 除删除留痕外没有新增提交，合回的三组提交原样保留。
  * 单号：REQ-20261126-005。
  */
@@ -420,10 +451,9 @@ test('SC-06 已合回但清理待处理的遗留记录随条目删除一并清�
   assert.equal(f_refStatus(git, f_workRef(f_ID)), 0, '基线：被 Git 拒绝删除的工作分支应还在');
   assert.equal(git.i_run(['show', 'HEAD:src/fix.js']).stdout, 'export const fix = 1;\n', '基线：实现应已合回 dev');
   const mergedCommits = git.i_log();
-  // 输入：人工依次退回：确认完成 → 驳回完成 → 退回已计划 → 移出计划 → 驳回接受
-  for (const to of ['done', 'in-progress', 'planned', 'accepted', 'submitted']) {
-    await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, to]);
-  }
+  // 输入：条目回到待接受的现场（原「人工依次确认完成 → 驳回完成 → 退回已计划 → 移出计划 →
+  // 驳回接受」被 REQ-20261210-002 拦截，由夹具按人工流转后的清理口径构造）
+  f_seedSubmitted();
   assert.equal(JSON.parse(fs.readFileSync(f_statusFile(f_ID), 'utf8')).status, 'submitted', '前置：条目应已回到待接受');
   // 输入：从命令行删除
   const result = await agent.run(['delete', f_ID]);
