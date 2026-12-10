@@ -24,6 +24,9 @@ import { i_confirmOf, i_closeAnalysisConfirmOnPlan, i_cancelCommitConfirm } from
 // ESM 循环导入可安全加载。
 // BUG-20261128-006：提交挂起作废后沿用「确认并继续」的队列恢复通路（解除该批次因挂起而设的暂停）。
 import { i_cancelBlockedRunsWithItemDone, i_resumeAfterConfirmCancel } from './batch.mjs';
+// REQ-20261210-002 已合入 / 未合入判定：合回账本（commits/runs，phase=committed）只读索引
+// （commit-store 不 import core，此处引用无循环依赖）。
+import { i_committedItemIndex } from './commit-store.mjs';
 // REQ-20261107-003：条目界面演示文件判定（getItemDetail 载荷 uiDemo 标记的单一真源）
 import { i_hasItemUiDemo } from './item-ui-demo.mjs';
 // REQ-20261125-005 独立工作区（git worktree）：认领创建/复用、上报同步 dev、详情视图
@@ -790,6 +793,26 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
       `其中 accepted / planned / done 只能由人工在 Status Board 或终端执行。`
     );
   }
+  // REQ-20261210-002 待测试条目不再人工确认完成（决定⑤⑥）：完成改由发布流程在发布成功后自动
+  // 处理——按钮隐藏只是拦截的一部分，终端命令（atb status <ID> done，--force 亦不例外：待测试
+  // 条目没有可越过的人工完成路径）与看板状态接口在此同口径拦截。拦截在状态落盘之前，被拒时
+  // 条目状态、上报标记、认领锁与确认记录零附带变化（与既有状态机防呆同口径）。
+  if (st.status === 'in-progress' && to === 'done' && st.agentCompletedAt) {
+    throw new i_AtbError(
+      `${id} 已上报待测试，不再人工确认完成：` +
+      '完成由发布流程在发布成功后自动处理；如有问题请退回重新分析和开发' +
+      '（退回已计划 / 退回已接受（交回分析）；已合入条目请用「取消合入」）'
+    );
+  }
+  // REQ-20261210-002 已合入条目禁止退回（决定①）：退回与否以「是否真的合回 dev」为准——存在
+  // phase=committed 的合回账本留痕即已合入，退回已计划 / 退回已接受均拒绝并指引「取消合入」
+  // （未合入条目的退回路径不受影响，REQ-20261204-005 现状保持）。拦截在状态落盘之前。
+  if (st.status === 'in-progress' && (to === 'planned' || to === 'accepted') && f_isItemMerged(dataDir, id)) {
+    throw new i_AtbError(
+      `${id} 已合入 dev，不能退回：合回的代码已在 dev 上，退回会造成看板状态与 dev 代码账实不符；` +
+      '如需放弃本次合入，请用「取消合入」（新提一个回退全部提交的需求单，并新建一个复制原条目内容的需求单）'
+    );
+  }
   // REQ-20260911-007 确认完成防呆：待人工决策未答完的条目确认完成前显式拦截——
   // 补齐决策并复工，或人工显式 force 越过（终端 --force / 网页二次确认）；
   // 决策已答完（或 force）时随确认完成闭环 hold 记录（closed-done）并刷新 runtime 决策留痕。
@@ -1000,6 +1023,92 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
     try { i_setRefineItemState(dataDir, id, 'unrefined', hadRecord ? { reaccepted: true } : {}); } catch (error) { console.error(`refine 索引写失败（不阻断状态流转）：${error.message}`); }
   }
   return { changed: true, status: st };
+}
+
+// ---------- 已合入 / 未合入判定（REQ-20261210-002，决定①） ----------
+
+// 已合入 = 存在归属该条目、phase=committed 的合回账本运行记录（runtime/commits/runs/<runId>/run.json，
+// 含真实进入 dev 的提交）；未合入 = 已上报但无留痕——尚未合回、合回中、合回失败都算。判定只看
+// 合回事实，与「是否上报过」解耦（复用 REQ-20260911-009 自动提交账本的 committedItemIndex 只读索引）。
+// 私有：仅本文件状态拦截与取消合入校验使用，外部观察面走 i_attachMergeStates 的 mergeState 字段。
+function f_isItemMerged(dataDir, id) {
+  return i_committedItemIndex(dataDir).has(id);
+}
+
+// 待测试条目（开发中且已上报）就地附加 mergeState（'merged' | 'unmerged'）：看板列表与详情抽屉
+// 共用同一判定数据源，徽标随轮询刷新；没有待测试条目时不读账本（零额外开销）。
+export function i_attachMergeStates(dataDir, items) {
+  const testing = (items || []).filter((it) => it && it.status === 'in-progress' && it.agentCompletedAt);
+  if (!testing.length) return items;
+  const merged = i_committedItemIndex(dataDir);
+  for (const it of testing) it.mergeState = merged.has(it.id) ? 'merged' : 'unmerged';
+  return items;
+}
+
+// ---------- 取消合入（REQ-20261210-002 决定③，人工专属） ----------
+
+// 私有：取消合入原因固定三项（README 决定③，选项固定、默认不选）；服务端校验用，看板弹窗
+// 选项文案与清单保持一致（UI 侧为展示文案，各自独立维护）。
+const f_CANCEL_MERGE_REASONS = ['需求不合理', '实现不合理', '质量不过关'];
+
+// 私有：条目标题上限（与 i_createItem 一致的 120 字）；拼接超限时从尾部截断，不另抛错
+function f_capItemTitle(text) {
+  const chars = [...String(text || '')];
+  return chars.length > 120 ? chars.slice(0, 120).join('') : String(text);
+}
+
+// 取消合入：已合入待测试条目放弃本次合入的唯一通道（决定③两件事）——
+//   ① 回退单：用途是回退原条目合回 dev 的全部提交，写明原条目编号与所选原因；
+//   ② 复制单：复制原条目的内容（标题与描述），并写清楚回退原因（含所选原因）。
+// 两个新条目都是待接受（submitted）需求单；原条目本身的后续处置按 README 待确认项，本函数不改动它
+// （不退回、不置完成、不删账本）。校验失败（非待测试 / 未合入 / 原因不合法）整单拒绝、不创建任何条目。
+export function i_cancelMerge(dataDir, id, { reason, by } = {}) {
+  const { dir, type } = i_resolveItemDir(dataDir, id);
+  const st = i_readStatus(dir);
+  if (st.status !== 'in-progress' || !st.agentCompletedAt) {
+    throw new i_AtbError(`${id} 不是待测试条目（开发中且已上报），没有「取消合入」入口`);
+  }
+  if (!f_isItemMerged(dataDir, id)) {
+    throw new i_AtbError(`${id} 尚未合回 dev（无合回成功留痕），无需取消合入；未合入条目请直接退回重新分析和开发`);
+  }
+  if (!f_CANCEL_MERGE_REASONS.includes(reason)) {
+    throw new i_AtbError(`取消合入原因必须是固定三项之一（${f_CANCEL_MERGE_REASONS.join(' / ')}），得到：${reason || '空'}`);
+  }
+  const merged = i_committedItemIndex(dataDir).get(id);
+  const commitLines = ((merged && merged.commits) || []).map((h) => `- ${h}`).join('\n');
+  const who = by || i_actor();
+  const revert = i_createItem(dataDir, {
+    type: 'requirement',
+    title: f_capItemTitle(`回退 ${id} 的开发改动：${st.title}`),
+    description: [
+      '本单用于回退原条目合回 dev 的全部提交（取消合入）。回退前请先评估是否涉及其他条目的代码调整；',
+      '回退不能在 AI 分析或开发任务实施中进行，由人工执行。',
+      `原条目：${id}「${st.title}」（待测试，已合入）。`,
+      `取消合入原因：${reason}。`,
+      '原条目合回 dev 的提交：',
+      commitLines || '-（合回账本未记录提交号，请按 dev 历史中的单号定位后回退）',
+    ].join('\n'),
+    by: who,
+  });
+  const originalDescription = f_readDescriptionSection(dir, type);
+  const copy = i_createItem(dataDir, {
+    type: 'requirement',
+    title: f_capItemTitle(st.title),
+    description: [
+      `本单由已取消合入的原条目「${st.title}」复制重建，用于重新登记与分析。`,
+      `回退原因：${reason}。`,
+      '',
+      '—— 以下为原条目描述 ——',
+      originalDescription == null || !String(originalDescription).trim() ? '（原条目描述缺失）' : String(originalDescription),
+    ].join('\n'),
+    by: who,
+  });
+  return {
+    source: { id, title: st.title },
+    reason,
+    revert: { id: revert.id, title: revert.title },
+    copy: { id: copy.id, title: copy.title },
+  };
 }
 
 function f_acquireLockOrOwned(lockPath, staleMs, owner) {
