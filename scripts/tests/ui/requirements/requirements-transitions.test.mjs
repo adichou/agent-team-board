@@ -154,23 +154,23 @@ test('SC-REQ-FLOW-07 待测试退回已计划', async function test_SC_REQ_FLOW_
   await expect(f.page.locator(i_SEL.toastAction), "无撤销入口：f.page.locator(t_SEL.toastAction)").toHaveCount(0);
 });
 
-/** 场景：待测试确认完成及撤销。单号 REQ-20261021-001。 单号 BUG-20260918-002（来源 bug-20260918-002.test.mjs）。 单号 REQ-20260906-014（来源 drawer-undo.test.mjs）。 */
-test('SC-REQ-FLOW-08 待测试确认完成及撤销', async function test_SC_REQ_FLOW_08_待测试确认完成及撤销(t) {
+/** 场景：待测试条目确认完成入口移除且接口拒绝完成（原「待测试确认完成及撤销」随 REQ-20261210-002
+ * 决定⑤⑥修订：待测试条目不再人工确认完成——按钮移除、状态接口拒绝，撤销入口随完成入口一并取消）。
+ * 单号 REQ-20261021-001。 单号 REQ-20261210-002。 */
+test('SC-REQ-FLOW-08 待测试确认完成入口移除且接口拒绝完成', async function test_SC_REQ_FLOW_08_待测试确认完成入口移除且接口拒绝完成(t) {
   // 输入：一个待测试条目 REQ-20261001-001（已上报形态，同 FLOW-07），待测试档开详情
   const a = i_item(1, { status: 'in-progress', owner: 'codex', agentCompletedAt: '2026-10-07T10:00:00.000Z', lastReport: { at: '2026-10-07T10:00:00.000Z', coverage: 85 } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
-  // 输入：点「确认完成」
-  await f.page.locator(i_drawerAct('done')).click();
-  // 预期 1：落盘 done 且 history 记录
-  await expect.poll(() => i_readState(f, a.id).status, { message: "落盘 done 且 history 记录：() => t_readState(f, a.id).status" }).toBe('done');
-  await expect.poll(() => i_readState(f, a.id).history.some(event => event.to === 'done'), { message: "落盘 done 且 history 记录：() => t_readState(f, a.id).history.some(event => event.to === 'done')" }).toBe(true);
-
-  // 输入：toast 撤销
-  await f.page.locator(i_SEL.toast).getByRole('button', { name: '撤销', exact: true }).click();
-  // 预期 2：撤销后回 in-progress
-  await expect.poll(() => i_readState(f, a.id).status, { message: "撤销后回 in-progress：() => t_readState(f, a.id).status" }).toBe('in-progress');
+  // 预期 1：操作区无确认完成按钮（按钮隐藏只是拦截的一部分）
+  assert.equal(await f.page.locator(i_drawerAct('done')).count(), 0, '待测试条目不应渲染确认完成按钮（REQ-20261210-002 决定⑤）');
+  // 输入：绕过按钮直接经状态接口提交 done（与页面按钮同一接口）
+  const response = await f.page.request.post(new URL(`/api/item/${a.id}/status`, f.page.url()).href, { data: { to: 'done' } });
+  // 预期 2：接口拒绝（非 200），状态与 history 均不变
+  assert.notEqual(response.status(), 200, '待测试条目经状态接口确认完成应被拒绝（REQ-20261210-002 决定⑥）');
+  assert.equal(i_readState(f, a.id).status, 'in-progress', '被拒后条目应保持开发中（待测试）');
+  assert.equal(i_readState(f, a.id).history.length, 0, '被拒后历史不应新增流转记录');
 });
 
 /** 场景：驳回完成及撤销。单号 REQ-20261021-001。 单号 REQ-20260906-014（来源 drawer-undo.test.mjs）。 */
@@ -288,17 +288,18 @@ test('SC-REQ-FLOW-13 计划入口前置条件与重复保护', async function te
   assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 2, '只执行接受和计划两次操作');
 });
 
-/** 场景：确认完成即释放认领锁——待测试条目带认领锁时页面确认完成，落盘 done 且锁文件移除。
- * 单号 BUG-20260903-002（来源 lock-lifecycle.test.mjs#L2）。 */
+/** 场景：确认完成即释放认领锁——开发中（未上报）条目带认领锁时页面确认完成，落盘 done 且锁文件移除。
+ * （REQ-20261210-002 决定⑤⑥起待测试条目不能人工确认完成，本例改用未上报的开发中条目验证同一锁释放行为。）
+ * 单号 BUG-20260903-002（来源 lock-lifecycle.test.mjs#L2）。 单号 REQ-20261210-002。 */
 test('SC-REQ-FLOW-14 确认完成释放认领锁', async function test_SC_REQ_FLOW_14_确认完成释放认领锁(t) {
-  // 输入：一个待测试条目，种子认领锁 runtime/.locks/<id>.lock
-  const a = i_item(1, { status: 'in-progress', owner: 'codex', agentCompletedAt: '2026-10-07T10:00:00.000Z', lastReport: { at: '2026-10-07T10:00:00.000Z', coverage: 85 } });
+  // 输入：一个开发中未上报条目（REQ-20261210-002 后待测试条目无确认完成入口），种子认领锁 runtime/.locks/<id>.lock
+  const a = i_item(1, { status: 'in-progress', owner: 'codex', agentCompletedAt: null, lastReport: null });
   const lockFile = `${i_BOARD_ROOT}/runtime/.locks/${a.id}.lock`;
   const f = await i_openReqBoard(t, i_boardData({ items: [a], seed(fs) {
     fs.mkdirSync(`${i_BOARD_ROOT}/runtime/.locks`, { recursive: true });
     fs.writeFileSync(lockFile, JSON.stringify({ owner: 'codex', at: '2026-10-07T09:00:00.000Z' }));
   } }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing'); // 未上报条目落在开发档（laneOf：in-progress 且无上报标记）
   await i_openItem(f, a.id);
   // 输入：点「确认完成」
   await f.page.locator(i_drawerAct('done')).click();

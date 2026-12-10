@@ -3,6 +3,9 @@
 // atb 经 lite 虚拟 node 子进程执行真实入口（package.json 的 bin 声明），Git 走内存 Git（支持 worktree），
 // 项目数据只落 lite 内存卷。被测项目刻意使用不含 litenvi-node 的清单，工作区路径一律取自产品接口
 //（atb show --json 的 worktree 字段）。复验用例与 lint 的进程结果只在外部命令边界控制，不替换任何业务步骤。
+// REQ-20261210-002 修订（夹具构造口径）：上报收口真实合回 dev 后条目已合入，人工退回已计划被
+// 新规格拦截（决定①，SC-2）——「条目回到已计划」改由夹具按人工退回的清理口径直接构造
+//（f_seedPlannedForReclaim），被验证的复验、清理与认领守卫行为不变。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +17,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
-import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-reverify-')));
@@ -143,6 +146,50 @@ async function f_reportWithFailedRecheck(t, agent, calls) {
   assert.equal(pending.verificationPending, true, '复验失败后应标记为收口待处理');
   const record = f_readJson(f_worktreeFile(f_ID));
   return { worktree, mergedTip: record.cleanup.mergedTip };
+}
+
+// 私有：把条目构造回已计划现场，代替人工退回已计划（REQ-20261210-002 修订）。
+// 上报收口已真实合回 dev 并留下 phase=committed 合回账本，人工退回已计划被新规格拦截
+//（决定①，SC-2）；被验证的复验、清理与认领守卫行为不依赖这次人工流转本身，条目回到已计划
+// 的现场由夹具按人工退回的清理口径直接构造：状态流转留痕、清空认领人与上报标记、删除认领锁，
+// 等待中的「待人工确认提交」按退回作废口径一并作废（BUG-20261128-006）。
+function f_seedPlannedForReclaim() {
+  const st = f_state(f_ID);
+  const history = Array.isArray(st.history) ? st.history : [];
+  history.push({
+    at: new Date().toISOString(),
+    from: 'in-progress',
+    to: 'planned',
+    by: 'fixture',
+    note: '夹具构造人工退回已计划现场（新规格下已合入条目的人工退回被拦截，REQ-20261210-002）',
+  });
+  fs.writeFileSync(f_statusFile(f_ID), JSON.stringify({
+    ...st,
+    status: 'planned',
+    owner: null,
+    agentCompletedAt: null,
+    updatedAt: new Date().toISOString(),
+    history,
+  }, null, 2));
+  fs.rmSync(`${f_BOARD}/runtime/.locks/${f_ID}.lock`, { force: true });
+  const confirmFile = `${f_BOARD}/runtime/confirms/confirms.json`;
+  if (fs.existsSync(confirmFile)) {
+    const ledger = f_readJson(confirmFile);
+    const rec = ledger.items?.[f_ID];
+    if (rec && rec.kind === 'develop' && rec.state === 'waiting') {
+      ledger.items[f_ID] = {
+        ...rec,
+        state: 'cancelled',
+        events: [...(rec.events || []), {
+          at: new Date().toISOString(),
+          kind: 'cancelled',
+          by: 'fixture',
+          note: '夹具按人工退回已计划的清理口径作废（REQ-20261210-002：该流转对已合入条目被拦截）',
+        }],
+      };
+      fs.writeFileSync(confirmFile, JSON.stringify(ledger, null, 2));
+    }
+  }
 }
 
 // 私有：在主工作区（dev）上提交一笔修复，返回新的当前提交号。
@@ -376,8 +423,10 @@ test('SC-06 复验未通过前重新认领被挡住并指向恢复入口', async
   const calls = [];
   const { worktree } = await f_reportWithFailedRecheck(t, agent, calls);
   f_commitFixOnDev(git);
-  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
-  assert.equal(f_state(f_ID).status, 'planned', '前置：条目应已退回已计划');
+  // REQ-20261210-002 修订：上报合回后条目已合入，人工退回已计划被拦截（决定①，SC-2），
+  // 由夹具按人工退回的清理口径构造已计划现场
+  f_seedPlannedForReclaim();
+  assert.equal(f_state(f_ID).status, 'planned', '前置：条目应已回到已计划');
 
   // 输入：另一会话重新认领
   const claim = await agent.run(['claim', f_ID, '--by', 'w2']);
@@ -409,7 +458,9 @@ test('SC-07 复验通过并清理后可以重新认领', async function testClai
   const reverified = await agent.run(['worktree-cleanup', f_ID, '--at-current']);
   assert.equal(reverified.code, 0, `前置：重新复验应通过并完成清理：${reverified.out}${reverified.err}`);
   assert.equal(await f_worktreeOf(agent, f_ID), null, '前置：清理后不应再有工作区记录');
-  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
+  // REQ-20261210-002 修订：上报合回后条目已合入，人工退回已计划被拦截（决定①，SC-2），
+  // 由夹具按人工退回的清理口径构造已计划现场
+  f_seedPlannedForReclaim();
 
   // 输入：另一会话重新认领
   const devTip = git.i_run(['rev-parse', 'dev']).stdout.trim();

@@ -995,9 +995,11 @@ test('SC-23 交回分析被拒绝、重新分析中途退出时，现场不被�
 
 /**
  * 场景：SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区。
- * 输入：【命令】完成一次手工收口；人工 atb status done；在看板目录提交一笔别人的改动；人工 atb status in-progress（驳回完成）；另一会话 claim。
+ * 输入：【命令】完成一次手工收口；清除上报标记（REQ-20261210-002 起待测试条目的人工完成被状态机
+ * 拦截，本例验证的是完成后的驳回重建，与待测试阶段无关，按装配口径模拟条目离开待测试后再完成）；
+ * 人工 atb status done；在看板目录提交一笔别人的改动；人工 atb status in-progress（驳回完成）；另一会话 claim。
  * 预期：重新创建的工作区是在途状态，HEAD 是含别人改动的那笔提交，里面有上一轮已合回的实现和别人的改动；条目由新会话认领。
- * 单号：REQ-20261125-005。
+ * 单号：REQ-20261125-005。 单号 REQ-20261210-002。
  */
 test('SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区', async function testRejectedAfterDoneRebuildsFromDev(t) {
   const { agent, human, git } = f_world(t);
@@ -1009,6 +1011,11 @@ test('SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区
   await agent.call(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
   assert.equal(fs.existsSync(worktree.path), false, '前置：首次收口后工作区应已删除');
   assert.equal(await f_worktreeOf(agent, f_ID_A), null, '前置收口应清理工作区记录');
+  // 输入：清除上报标记（条目离开待测试，REQ-20261210-002 决定⑤⑥口径下待测试条目不能人工完成）
+  const completed = f_state(f_ID_A);
+  completed.agentCompletedAt = null;
+  completed.lastReport = null;
+  fs.writeFileSync(f_statusFile(f_ID_A), JSON.stringify(completed, null, 2) + '\n');
   // 输入：人工确认完成、dev 前进一笔、人工驳回完成
   await human.call(['status', f_ID_A, 'done']);
   f_write(f_ROOT, 'src/other.js', 'export const other = 1;\n');

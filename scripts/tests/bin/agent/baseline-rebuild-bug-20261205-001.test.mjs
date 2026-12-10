@@ -6,6 +6,9 @@
 //（f_retryWorktreeCleanup 删除工作区目录、工作分支与工作区记录）。上报后的合回验证沿用项目
 // 既有装配（t_defineUserCommand 遮蔽 node 同步面，见 baseline-presync-bug-20261201-006 与
 // report-confirmed-cases-req-20261125-001）。
+// REQ-20261210-002 修订（夹具构造口径）：上报收口真实合回 dev 后条目已合入，人工退回已计划被
+// 新规格拦截（决定①，SC-2）——重排轮「条目回到已计划」改由夹具按人工退回的清理口径直接构造
+//（f_seedPlannedForReclaim），被验证的重建认领基线校正行为不变。
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { test } from 'node:test';
@@ -15,7 +18,7 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
 
@@ -28,6 +31,7 @@ const f_TEST = 'scripts/tests/bin/agent/stock.test.mjs';
 const f_RETURNS = 'scripts/tests/bin/agent/returns.test.mjs';
 const f_THIRD = 'scripts/tests/bin/agent/third.test.mjs';
 const f_STATUS = `${f_BOARD}/runtime/status/${f_ID}.json`;
+const f_LOCK = `${f_BOARD}/runtime/.locks/${f_ID}.lock`;
 const f_BASELINE = `${f_BOARD}/runtime/dispatch/baseline/items/${f_ID}.json`;
 const f_IMPORTS = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\n";
 const f_STOCK = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 3); });\nconst stock = 3;\n";
@@ -175,7 +179,32 @@ function f_readBaseline() {
   return JSON.parse(fs.readFileSync(f_BASELINE, 'utf8'));
 }
 
-// 私有：完整走完第一轮「认领 → 上报收口合回 → 人工退回已计划」，并核验工作区目录与工作分支
+// 私有：把条目构造回已计划现场，代替人工退回已计划（REQ-20261210-002 修订）。
+// 上一轮上报收口已真实合回 dev 并留下 phase=committed 合回账本，人工退回已计划被新规格拦截
+//（决定①，SC-2）；被验证的重建认领基线校正不依赖这次人工流转本身，条目回到已计划的现场由
+// 夹具按人工退回的清理口径直接构造：状态流转留痕、清空认领人与上报标记、删除认领锁。
+function f_seedPlannedForReclaim() {
+  const st = JSON.parse(fs.readFileSync(f_STATUS, 'utf8'));
+  const history = Array.isArray(st.history) ? st.history : [];
+  history.push({
+    at: new Date().toISOString(),
+    from: 'in-progress',
+    to: 'planned',
+    by: 'fixture',
+    note: '夹具构造人工退回已计划现场（新规格下已合入条目的人工退回被拦截，REQ-20261210-002）',
+  });
+  fs.writeFileSync(f_STATUS, JSON.stringify({
+    ...st,
+    status: 'planned',
+    owner: null,
+    agentCompletedAt: null,
+    updatedAt: new Date().toISOString(),
+    history,
+  }, null, 2));
+  fs.rmSync(f_LOCK, { force: true });
+}
+
+// 私有：完整走完第一轮「认领 → 上报收口合回 → 条目回到已计划」，并核验工作区目录与工作分支
 // 已随收口清理删除——下一轮认领必然走「新建/重建」分支。返回第一轮的工作区路径。
 async function f_roundOneAndReopen(agent, git) {
   await agent.call(['claim', f_ID, '--by', 'worker']);
@@ -184,7 +213,7 @@ async function f_roundOneAndReopen(agent, git) {
   await agent.call(['report', f_ID, '--summary', '第一轮上报收口', '--by', 'worker']);
   assert.equal(fs.existsSync(worktree), false, `收口合回后工作区目录应已被清理（重建路径输入前置）：${worktree}`);
   assert.notEqual(git.i_run(['rev-parse', '--verify', '--quiet', `refs/heads/${f_BRANCH}`]).status, 0, '收口合回后工作分支应已被删除（重建路径输入前置）');
-  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
+  f_seedPlannedForReclaim();
   return worktree;
 }
 
