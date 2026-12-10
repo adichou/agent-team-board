@@ -1,6 +1,6 @@
 {
   "name": "agent-team-board",
-  "version": "0.3.15",
+  "version": "2.0.0",
   "description": "智能体团队看板：需求与 Bug 的文件化 管理、TDD 开发流程调度、人工确认守卫与本地 Status Board 网页看板。",
   "author": {
     "name": "adichou"
