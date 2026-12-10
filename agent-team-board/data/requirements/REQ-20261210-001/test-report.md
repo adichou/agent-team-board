@@ -35,8 +35,17 @@ ok 5 - REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-10T23:15:14.911Z · /Users/adichou/Documents/src/agent-team-board · 719b860aaba8a4a569aeb23f9a57e364a81e1f59 · `node --test --test-name-pattern ^(?:REQ-20261210-001 SC-01 ATB 配置以 error 显式接线内部库导入边界|REQ-20261210-001 SC-02 库内静态导入库外本地模块被拦截|REQ-20261210-001 SC-03 动态导入再导出与require形态被拦截|REQ-20261210-001 SC-04 接线不误报库内合法导入且环境保留|REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - REQ-20261210-001 SC-01 ATB 配置以 error 显式接线内部库导入边界
+ok 2 - REQ-20261210-001 SC-02 库内静态导入库外本地模块被拦截
+ok 3 - REQ-20261210-001 SC-03 动态导入再导出与require形态被拦截
+ok 4 - REQ-20261210-001 SC-04 接线不误报库内合法导入且环境保留
+ok 5 - REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-001/1796944421153-a365b4c9`。
