@@ -1,10 +1,16 @@
 // 需求状态流转（Status Board「需求」模块）浏览器功能用例：真实页面与生产前后端，环境边界
 // 使用 litenvi-node（lite 链）。覆盖面：卡片接受与撤销、详情各档起点状态操作（接受/移入计划/
-// 驳回待接受/移出计划/退回已计划/确认完成/驳回完成）的落盘与 history 记录、可撤销流转的
+// 驳回待接受/移出计划/退回已计划/确认完成）的落盘与 history 记录、可撤销流转的
 // toast 撤销、退回清空认领与上报标记且不可撤销、状态变更失败后重试、完善中条目禁止驳回、
-// 确认完成释放认领锁与驳回清理残留锁（2026-11-02 承接顶层退役的 lock-lifecycle 页面等价面）、
+// 确认完成释放认领锁（2026-11-02 承接顶层退役的 lock-lifecycle 页面等价面）、
 // 移入计划档位按钮与指引文案（承接 plan-wording）、存量待对齐条目移出主流程（承接
 // pending-alignment）。
+// REQ-20261210-012 承接说明：原 SC-REQ-FLOW-09（驳回完成及撤销）与 SC-REQ-FLOW-15（驳回
+// 清理残留锁）随「已完成条目不允许驳回完成」取消——done → in-progress 边被移除，驳回完成
+// 入口（按钮 / 状态接口 / CLI）与残留锁清理分支一并取消；替代验证见
+// ui/requirements/cancel-publish-req-20261210-012.test.mjs（无驳回按钮、接口拒绝）与
+// bin/tasks/status-done-reject-req-20261210-012.test.mjs（CLI 拒绝）。
+// SC-REQ-FLOW-08 由 REQ-20261210-002 修订（待测试条目确认完成入口整体移除），本单无再改。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -173,24 +179,9 @@ test('SC-REQ-FLOW-08 待测试确认完成入口移除且接口拒绝完成', as
   assert.equal(i_readState(f, a.id).history.length, 0, '被拒后历史不应新增流转记录');
 });
 
-/** 场景：驳回完成及撤销。单号 REQ-20261021-001。 单号 REQ-20260906-014（来源 drawer-undo.test.mjs）。 */
-test('SC-REQ-FLOW-09 驳回完成及撤销', async function test_SC_REQ_FLOW_09_驳回完成及撤销(t) {
-  // 输入：一个已完成条目 REQ-20261001-001，已完成档开详情
-  const a = i_item(1, { status: 'done', owner: 'codex' });
-  const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await i_lane(f, 'done');
-  await i_openItem(f, a.id);
-  // 输入：点「驳回完成」（回开发中）
-  await f.page.locator(i_drawerAct('in-progress')).click();
-  // 预期 1：落盘 in-progress 且 history 记录
-  await expect.poll(() => i_readState(f, a.id).status, { message: "落盘 in-progress 且 history 记录：() => t_readState(f, a.id).status" }).toBe('in-progress');
-  await expect.poll(() => i_readState(f, a.id).history.some(event => event.to === 'in-progress'), { message: "落盘 in-progress 且 history 记录：() => t_readState(f, a.id).history.some(event => event.to === 'in-progress')" }).toBe(true);
-
-  // 输入：toast 撤销
-  await f.page.locator(i_SEL.toast).getByRole('button', { name: '撤销', exact: true }).click();
-  // 预期 2：撤销后回 done
-  await expect.poll(() => i_readState(f, a.id).status, { message: "撤销后回 done：() => t_readState(f, a.id).status" }).toBe('done');
-});
+// SC-REQ-FLOW-09（驳回完成及撤销）随 REQ-20261210-012 取消 done → in-progress 边删除；
+// 替代验证见 ui/requirements/cancel-publish-req-20261210-012.test.mjs（SC-1-01 无驳回按钮、
+// SC-6-01 接口拒绝）与 bin/tasks/status-done-reject-req-20261210-012.test.mjs（SC-7-01 CLI 拒绝）。
 
 /** 场景：状态变更失败后重试。单号 REQ-20261021-001。 */
 test('SC-REQ-FLOW-10 状态变更失败后重试', async function test_SC_REQ_FLOW_10_状态变更失败后重试(t) {
@@ -309,26 +300,6 @@ test('SC-REQ-FLOW-14 确认完成释放认领锁', async function test_SC_REQ_FL
   await expect.poll(() => f.environment.fs.exists(lockFile), { message: "认领锁文件随确认完成释放：() => f.environment.fs.exists(lockFile)" }).toBe(false);
   // 预期 3：确认完成不产生管理提交（Git 工作区零新提交）
   assert.equal(f.environment.git.i_log().length, 0, '确认完成不得产生管理提交');
-});
-
-/** 场景：驳回完成清理残留锁——已完成条目带旧版本残留锁时页面驳回，落盘 in-progress 且锁清理。
- * 单号 BUG-20260903-002（来源 lock-lifecycle.test.mjs#L3）。 */
-test('SC-REQ-FLOW-15 驳回清理残留锁', async function test_SC_REQ_FLOW_15_驳回清理残留锁(t) {
-  // 输入：一个已完成条目，种子残留认领锁
-  const a = i_item(1, { status: 'done', owner: 'codex' });
-  const lockFile = `${i_BOARD_ROOT}/runtime/.locks/${a.id}.lock`;
-  const f = await i_openReqBoard(t, i_boardData({ items: [a], seed(fs) {
-    fs.mkdirSync(`${i_BOARD_ROOT}/runtime/.locks`, { recursive: true });
-    fs.writeFileSync(lockFile, JSON.stringify({ owner: 'codex', at: '2026-11-01T00:00:00.000Z' }));
-  } }));
-  await i_lane(f, 'done');
-  await i_openItem(f, a.id);
-  // 输入：点「驳回完成」（回开发中）
-  await f.page.locator(i_drawerAct('in-progress')).click();
-  // 预期 1：落盘 in-progress
-  await expect.poll(() => i_readState(f, a.id).status, { message: "落盘 in-progress：() => t_readState(f, a.id).status" }).toBe('in-progress');
-  // 预期 2：残留锁文件被清理
-  await expect.poll(() => f.environment.fs.exists(lockFile), { message: "残留锁文件被清理：() => f.environment.fs.exists(lockFile)" }).toBe(false);
 });
 
 /** 场景：移入计划档位按钮与指引文案契约——accepted 行档位悬停提示与详情按钮统一「移入计划」
