@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261210-002 界面演示 — 待测试条目已合入 / 未合入</title>
+<style>
+  /* 全部样式内联，无外网依赖；配色沿用看板浅色主题风格 */
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e3e6ea; --text: #1f2328; --muted: #6a737d;
+    --primary: #1f6feb; --warn: #9a6700; --warn-bg: #fff8c5; --danger: #cf222e;
+    --ok: #1a7f37; --ok-bg: #dafbe1; --gray-bg: #eef1f4; --gray-text: #57606a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; }
+  header .tip { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  .lanes { display: flex; gap: 16px; padding: 16px 20px; align-items: flex-start; }
+  .lane { flex: 1; min-width: 260px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .lane-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .lane-count { background: var(--gray-bg); color: var(--gray-text); border-radius: 10px; padding: 0 8px; font-size: 12px; font-weight: 500; }
+  .lane-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+  .lane-empty { color: var(--muted); font-size: 12px; text-align: center; padding: 18px 0; }
+  .card { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; cursor: pointer; background: var(--card); }
+  .card:hover { border-color: var(--primary); }
+  .card.active { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(31,111,235,.15); }
+  .card .cid { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; }
+  .card .title { font-weight: 600; margin: 2px 0 6px; }
+  .badge { display: inline-block; border-radius: 10px; padding: 1px 10px; font-size: 12px; }
+  .badge[data-merge-state="merged"] { background: var(--ok-bg); color: var(--ok); }
+  .badge[data-merge-state="unmerged"] { background: var(--gray-bg); color: var(--gray-text); }
+  .flag-done { display: inline-block; background: #fff1e9; color: #bc4c00; border-radius: 10px; padding: 1px 10px; font-size: 12px; }
+
+  /* 详情抽屉 */
+  .drawer-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.25); z-index: 40; }
+  .drawer { display: none; position: fixed; top: 0; right: 0; bottom: 0; width: 460px; max-width: 92vw; background: var(--card); border-left: 1px solid var(--line); z-index: 41; padding: 16px 20px; overflow-y: auto; }
+  body.drawer-open .drawer-mask, body.drawer-open .drawer { display: block; }
+  .drawer h2 { margin: 0 0 4px; font-size: 16px; }
+  .drawer .cid { color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
+  .drawer-close { position: absolute; top: 10px; right: 12px; border: none; background: none; font-size: 18px; cursor: pointer; color: var(--muted); }
+  .info-row { display: flex; gap: 8px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+  .info-row .label { color: var(--muted); width: 52px; }
+  .desc { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; color: var(--text); white-space: pre-wrap; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.warn { background: var(--warn-bg); border-color: #d4a72c66; color: var(--warn); }
+  .btn.danger { background: #fff1f0; border-color: #ff818266; color: var(--danger); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* 取消合入弹窗 */
+  .modal-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 50; }
+  .modal { display: none; position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 440px; max-width: 92vw; background: var(--card); border-radius: 10px; border: 1px solid var(--line); padding: 18px 20px; }
+  body.modal-open .modal-mask, body.modal-open .modal { display: block; }
+  .modal h3 { margin: 0 0 8px; font-size: 15px; }
+  .modal .explain { color: var(--muted); font-size: 13px; margin: 0 0 12px; line-height: 1.7; }
+  .reason { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+  .reason label { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+  .reason label:hover { border-color: var(--primary); }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* toast */
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #24292f; color: #fff; border-radius: 8px; padding: 9px 18px; font-size: 13px; opacity: 0; transition: opacity .25s; z-index: 60; pointer-events: none; max-width: 80vw; }
+  #toast.show { opacity: 1; }
+  #toast.err { background: var(--danger); }
+</style>
+</head>
+<body>
+<header>
+  <h1 data-i18n="appTitle">看板演示 — 待测试条目已合入 / 未合入</h1>
+  <span class="tip" data-i18n="appTip">点击「待测试」档卡片查看详情；已合入条目只有「取消合入」，未合入条目可退回；两者都没有「确认完成」。</span>
+  <span class="spacer"></span>
+  <button class="btn" id="btnLang">EN</button>
+</header>
+
+<div class="lanes">
+  <div class="lane">
+    <div class="lane-head"><span data-i18n="laneAccepted">待接受</span> <span class="lane-count" id="cntAccepted">0</span></div>
+    <div class="lane-body" id="laneAccepted"><div class="lane-empty" data-i18n="emptyAccepted">暂无条目；取消合入创建的两个新需求单会出现在这里</div></div>
+  </div>
+  <div class="lane">
+    <div class="lane-head"><span data-i18n="laneTesting">待测试</span> <span class="lane-count" id="cntTesting">0</span></div>
+    <div class="lane-body" id="laneTesting"></div>
+  </div>
+  <div class="lane">
+    <div class="lane-head"><span data-i18n="lanePlanned">已计划</span> <span class="lane-count" id="cntPlanned">0</span></div>
+    <div class="lane-body" id="lanePlanned"><div class="lane-empty" data-i18n="emptyPlanned">暂无条目；未合入条目退回已计划后出现在这里</div></div>
+  </div>
+</div>
+
+<!-- 详情抽屉：布局 = 标题/单号 → 状态行（徽标）→ 描述 → 操作区按钮组 -->
+<div class="drawer-mask" id="drawerMask"></div>
+<div class="drawer" id="drawer" role="dialog" aria-label="条目详情">
+  <button class="drawer-close" id="drawerClose" aria-label="关闭详情">✕</button>
+  <h2 id="dTitle"></h2>
+  <div class="cid" id="dId"></div>
+  <div class="info-row" id="dStatusRow">
+    <span class="label" data-i18n="statusLabel">状态</span>
+    <span id="dStatusText">待测试</span>
+    <span class="badge" id="dBadge" data-merge-state="merged"></span>
+  </div>
+  <div class="desc" id="dDesc"></div>
+  <div class="actions" id="dActions"></div>
+</div>
+
+<!-- 取消合入弹窗：标题 → 说明 → 原因单选（默认不选）→ 确认/关闭 -->
+<div class="modal-mask" id="modalMask"></div>
+<div class="modal" data-cancel-merge-modal role="dialog" aria-label="取消合入">
+  <h3 data-i18n="modalTitle">取消合入</h3>
+  <p class="explain" data-i18n="modalExplain">点「确认取消合入」后系统会：① 新提一个需求单，回退该条目合回 dev 的全部提交；② 再新建一个需求单，复制原条目的内容并写清楚回退原因。请选择回退原因：</p>
+  <div class="reason" id="reasonGroup">
+    <label><input type="radio" name="cancel-merge-reason" value="需求不合理"><span data-i18n="reason1">需求不合理</span></label>
+    <label><input type="radio" name="cancel-merge-reason" value="实现不合理"><span data-i18n="reason2">实现不合理</span></label>
+    <label><input type="radio" name="cancel-merge-reason" value="质量不过关"><span data-i18n="reason3">质量不过关</span></label>
+  </div>
+  <div class="modal-foot">
+    <button class="btn" data-cancel-merge-cancel data-i18n="cancelBtn">关闭</button>
+    <button class="btn danger" data-cancel-merge-confirm id="confirmCancelMerge" disabled data-i18n="confirmBtn">确认取消合入</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// 演示数据：merged=已合入（合回账本 phase=committed），unmerged=未合入（合回失败/尚未合回）
+const items = [
+  { id: 'REQ-20261210-100', title: '导出报表为 PDF', status: 'testing', merged: true,
+    desc: '支持把看板数据导出为 PDF 报表。该条目已上报并成功合回 dev（提交 feat: 导出报表为 PDF）。' },
+  { id: 'REQ-20261210-101', title: '深色模式适配', status: 'testing', merged: false,
+    desc: '看板深色模式适配。该条目已上报，但合回失败（dev 前进导致冲突），代码尚未进入 dev。' },
+];
+let seq = 102;
+let lang = 'zh';
+
+const I18N = {
+  en: {
+    appTitle: 'Board demo — merged / unmerged test items', appTip: 'Click a card in the Testing lane. Merged items offer only "Cancel merge"; unmerged items can return; neither offers "Confirm done".',
+    laneAccepted: 'Accepted', laneTesting: 'Testing', lanePlanned: 'Planned',
+    emptyAccepted: 'No items yet; the two new requirements created by Cancel merge appear here',
+    emptyPlanned: 'No items yet; unmerged items returned to planned appear here',
+    statusLabel: 'Status', statusTesting: 'In test', statusPlanned: 'Planned', statusAccepted: 'Accepted',
+    merged: 'Merged', unmerged: 'Unmerged',
+    mergedTip: 'Changes are merged back to dev; use Cancel merge to give up this merge',
+    unmergedTip: 'Code is not in dev yet; you can return it for re-analysis and development',
+    cancelMerge: 'Cancel merge', backPlanned: '↩ Back to planned', backAccepted: '↩ Back to accepted (return for analysis)',
+    modalTitle: 'Cancel merge',
+    modalExplain: 'Clicking "Confirm cancel merge" will: 1) create a new requirement to revert all commits this item merged into dev; 2) create another requirement copying this item\'s content with the revert reason. Choose a reason:',
+    reason1: 'Requirement unjustified', reason2: 'Implementation unjustified', reason3: 'Quality below standard',
+    cancelBtn: 'Close', confirmBtn: 'Confirm cancel merge', submitting: 'Submitting…',
+    revertTitleOf: (id, t) => `Revert all commits of ${id} (${t})`,
+    revertDescOf: (id, r) => `Revert all commits of ${id} merged back to dev.\nRevert reason: ${r}.`,
+    copyDescOf: (id, r, d) => `${d}\n\nRevert reason: ${r} (original item ${id}).`,
+    createdToast: (a, b) => `Cancel merge submitted: created revert requirement ${a} and copy requirement ${b}`,
+    canceledToast: (id) => `${id} returned to planned (demo)`,
+    returnedToast: (id) => `${id} returned to accepted (demo)`,
+  },
+};
+const t = (k, ...args) => lang === 'en' ? (typeof I18N.en[k] === 'function' ? I18N.en[k](...args) : I18N.en[k]) : null;
+
+function applyLang() {
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  document.getElementById('btnLang').textContent = lang === 'en' ? '中文' : 'EN';
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    if (lang !== 'en') return; // 演示以中文原文为键，切回中文即恢复初始文案
+    const key = el.getAttribute('data-i18n');
+    if (I18N.en[key]) el.textContent = I18N.en[key];
+  });
+  render();
+}
+
+function toast(msg, isErr) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.className = isErr ? 'err show' : 'show';
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { el.className = ''; }, 3200);
+}
+
+function badgeOf(it) {
+  const label = it.merged ? (lang === 'en' ? 'Merged' : '已合入') : (lang === 'en' ? 'Unmerged' : '未合入');
+  const tip = it.merged ? (lang === 'en' ? I18N.en.mergedTip : '开发改动已合回 dev；如需放弃本次合入请用「取消合入」')
+                        : (lang === 'en' ? I18N.en.unmergedTip : '代码尚未合回 dev，可退回重新分析和开发');
+  return `<span class="badge" data-merge-state="${it.merged ? 'merged' : 'unmerged'}" title="${tip}">${label}</span>`;
+}
+
+function render() {
+  const lanes = { accepted: [], testing: [], planned: [] };
+  for (const it of items) lanes[it.status].push(it);
+  const draw = (el, list, emptyFallback) => {
+    el.innerHTML = list.length ? list.map((it) => `
+      <div class="card${window.__openId === it.id ? ' active' : ''}" data-id="${it.id}" onclick="openDrawer('${it.id}')">
+        <div class="cid">${it.id}</div>
+        <div class="title">${it.title}</div>
+        ${it.status === 'testing' ? badgeOf(it) : `<span class="flag-done">${it.status === 'planned' ? (lang === 'en' ? 'Planned' : '已计划') : (lang === 'en' ? 'Accepted' : '待接受')}</span>`}
+      </div>`).join('')
+      : `<div class="lane-empty">${emptyFallback}</div>`;
+  };
+  draw(document.getElementById('laneAccepted'), lanes.accepted, lang === 'en' ? I18N.en.emptyAccepted : '暂无条目；取消合入创建的两个新需求单会出现在这里');
+  draw(document.getElementById('laneTesting'), lanes.testing, '');
+  draw(document.getElementById('lanePlanned'), lanes.planned, lang === 'en' ? I18N.en.emptyPlanned : '暂无条目；未合入条目退回已计划后出现在这里');
+  document.getElementById('cntAccepted').textContent = lanes.accepted.length;
+  document.getElementById('cntTesting').textContent = lanes.testing.length;
+  document.getElementById('cntPlanned').textContent = lanes.planned.length;
+}
+
+let current = null;
+window.openDrawer = function (id) {
+  const it = items.find((x) => x.id === id); if (!it) return;
+  current = it; window.__openId = id;
+  document.getElementById('dTitle').textContent = it.title;
+  document.getElementById('dId').textContent = it.id;
+  const statusText = { testing: lang === 'en' ? 'In test' : '待测试', planned: lang === 'en' ? 'Planned' : '已计划', accepted: lang === 'en' ? 'Accepted' : '待接受' }[it.status];
+  document.getElementById('dStatusText').textContent = statusText;
+  const badgeSlot = document.getElementById('dBadge');
+  if (it.status === 'testing') {
+    badgeSlot.outerHTML = badgeOf(it).replace('<span class="badge"', '<span class="badge" id="dBadge"');
+  } else {
+    document.getElementById('dBadge').style.display = 'none';
+  }
+  document.getElementById('dDesc').textContent = it.desc;
+  const acts = document.getElementById('dActions');
+  if (it.status === 'testing' && it.merged) {
+    // 已合入：只有「取消合入」；不渲染确认完成 / 退回按钮（SC-2 / SC-4）
+    acts.innerHTML = `<button class="btn danger" data-cancel-merge onclick="openCancelMerge()">${lang === 'en' ? I18N.en.cancelMerge : '取消合入'}</button>`;
+  } else if (it.status === 'testing') {
+    // 未合入：保留退回入口；没有确认完成（SC-4 / SC-5）
+    acts.innerHTML = `<button class="btn warn" onclick="backToPlanned()">${lang === 'en' ? I18N.en.backPlanned : '↩ 退回已计划'}</button>
+      <button class="btn warn" onclick="backToAccepted()">${lang === 'en' ? I18N.en.backAccepted : '↩ 退回已接受（交回分析）'}</button>`;
+  } else {
+    acts.innerHTML = '';
+  }
+  document.body.classList.add('drawer-open');
+  render();
+};
+
+function closeDrawer() { document.body.classList.remove('drawer-open'); window.__openId = null; render(); }
+document.getElementById('drawerClose').onclick = closeDrawer;
+document.getElementById('drawerMask').onclick = closeDrawer;
+
+window.backToPlanned = function () {
+  if (!current) return; current.status = 'planned';
+  toast(lang === 'en' ? t('canceledToast', current.id) : `✓ ${current.id} 已退回已计划`);
+  closeDrawer();
+};
+window.backToAccepted = function () {
+  if (!current) return; current.status = 'accepted';
+  toast(lang === 'en' ? t('returnedToast', current.id) : `✓ ${current.id} 已退回已接受（交回分析）`);
+  closeDrawer();
+};
+
+// 取消合入弹窗：未选原因时确认禁用；确认创建回退单 + 复制单；关闭无副作用
+window.openCancelMerge = function () {
+  document.querySelectorAll('input[name="cancel-merge-reason"]').forEach((r) => { r.checked = false; });
+  document.getElementById('confirmCancelMerge').disabled = true;
+  document.body.classList.add('modal-open');
+};
+document.getElementById('reasonGroup').addEventListener('change', () => {
+  const picked = [...document.querySelectorAll('input[name="cancel-merge-reason"]')].some((r) => r.checked);
+  document.getElementById('confirmCancelMerge').disabled = !picked;
+});
+function closeCancelMerge() { document.body.classList.remove('modal-open'); }
+document.querySelector('[data-cancel-merge-cancel]').onclick = closeCancelMerge;
+document.getElementById('modalMask').onclick = closeCancelMerge;
+
+document.getElementById('confirmCancelMerge').onclick = function () {
+  const reason = document.querySelector('input[name="cancel-merge-reason"]:checked');
+  if (!reason || !current) return;
+  const btn = this;
+  btn.disabled = true; btn.textContent = lang === 'en' ? I18N.en.submitting : '提交中…';
+  // 演示：同步创建两个新需求单（真实实现为服务端创建，落盘待接受）
+  const revertId = `REQ-20261210-${String(seq++).padStart(3, '0')}`;
+  const copyId = `REQ-20261210-${String(seq++).padStart(3, '0')}`;
+  const r = reason.value;
+  items.push({
+    id: revertId, title: lang === 'en' ? t('revertTitleOf', current.id, current.title) : `回退 ${current.id} 的全部提交（${current.title}）`,
+    status: 'accepted',
+    desc: lang === 'en' ? t('revertDescOf', current.id, r) : `回退 ${current.id} 合回 dev 的全部提交。\n回退原因：${r}。`,
+  });
+  items.push({
+    id: copyId, title: current.title, status: 'accepted',
+    desc: lang === 'en' ? t('copyDescOf', current.id, r, current.desc) : `${current.desc}\n\n回退原因：${r}（原条目 ${current.id}）。`,
+  });
+  btn.disabled = false; btn.textContent = lang === 'en' ? I18N.en.confirmBtn : '确认取消合入';
+  closeCancelMerge();
+  toast(lang === 'en' ? t('createdToast', revertId, copyId) : `✓ 已提交取消合入：创建回退单 ${revertId} 与复制单 ${copyId}（待接受）`);
+  // 原条目的后续处置待确认（README「规格」SC-3）；演示保持原状，仅弹窗关闭 + 新单入列
+  render();
+};
+
+document.getElementById('btnLang').onclick = () => { lang = lang === 'en' ? 'zh' : 'en'; applyLang(); };
+render();
+</script>
+</body>
+</html>
