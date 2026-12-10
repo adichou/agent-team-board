@@ -1,8 +1,10 @@
 {
   "name": "agent-team-board",
   "productName": "Agent Team Board",
-  "version": "0.3.15",
-  "private": true,
+  "version": "2.0.0",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
+  },
   "description": "Agent Team Board —— 智能体团队看板",
   "//": "【依赖写法登记｜约定来源 REQ-20261106-003】package.json 是 JSON、写不了注释，约定与操作步骤统一登记在本键；npm 会忽略本键，它不参与安装，改依赖时同步维护本键。dev 与 main 的清单只有一种依赖写法：生态内依赖（atb-eslint-plugin、litenvi-node）一律写 npm 的精确正式版本（纯 x.y.z，不带 ^、~、latest，不写 file: / link:），两个分支完全一样；本地开发要用未发布代码时用下面的链接命令，不写入清单。\n当前写法登记（每个生态内依赖独占一行，格式 <分组>.<包名>=<精确正式版本>，须与真实依赖分组逐字相同；升级依赖时这一节和真实分组一起改）：\ndevDependencies.atb-eslint-plugin=1.1.0\ndependencies.litenvi-node=1.1.0\n本地开发链接（需要联调本地目录里还没发布的依赖代码时才执行，不是必须步骤，不执行就用 npm 版本）：在本仓目录执行 npm install --no-save ../litenvi-node ../atb-eslint-plugin，哪个包需要链接就写哪个包。--no-save 只把链接装进 node_modules，package.json 与 package-lock.json 逐字节不变；node_modules 里对应的包变成指向本地目录的链接，本地代码改动立即生效，不用重新执行命令。注意事项：本地目录必须先装好它自己的依赖，因为本命令会顺带卸掉 npm 版依赖包自带的依赖、改用本地目录自己 node_modules 里的那份；执行过 npm ci 或普通的 npm install 后，链接会被换回 npm 版本，需要本地链接就重新执行上面的命令；核对方法：执行 ls -ld node_modules/<包名>，显示 -> 加一个路径是本地链接，显示普通目录是 npm 安装的版本；链接只存在于执行命令的那个目录，别的目录、别的机器、CI 上都是 npm 安装的版本。不要在同一个目录里切到 main 验证发布：node_modules 不随分支切换变化，验证发布请另起目录检出。\n升级依赖版本（依赖包先于使用方发布：litenvi-node → atb-eslint-plugin → agent-team-board）：\n1 核对版本：执行 npm view <包名> versions，确认依赖包已发布所需的正式版本。\n2 改写法并重装：执行 npm install <包名>@<精确版本> --save-exact。不要只手改清单再跑裸 npm install：平级目录里的包版本号与清单相同时，裸安装会保留本地链接。\n3 核对锁文件：检查 package-lock.json——packages 里没有以 ../ 开头的键、没有 link: true 的条目，packages[\"\"] 里的依赖声明与 package.json 一致。\n4 同步登记：把「当前写法登记」里对应那一行改成新版本，保持与真实依赖分组逐字相同。\n5 提交：package.json 与 package-lock.json 一起提交，提交主题末尾带条目编号。\n常见报错：安装报 404 多是默认源走了镜像、镜像同步有延迟，给命令加 --registry=https://registry.npmjs.org 只对这一次生效，不改 npm 配置，不得改用 dist-tag 或版本范围绕过；查不到所需正式版本说明依赖包还没发布，先把依赖包发布到 npm 再从升级第 1 步重来；安装中途失败（网络、权限）时，用 git diff -- package.json package-lock.json 核对，恢复到升级前再重试，不得带着半截改动提交；锁内仍有本地链接时不要提交，回到升级第 2 步确认用的是 npm install <包名>@<版本> --save-exact 而不是裸安装；登记与真实依赖字段不一致时，npm test 的「清单登记与真实依赖字段保持一致」用例会报红，按真实字段同步本键后通过；本键 JSON 写坏（引号或换行转义有误，换行必须写成 \\n）会让 npm install 与 lint 直接报解析错误，改成合法 JSON 后继续；清单里出现 file: / link: 写法去合并时，会被 REQ-20261116-003 的守护拒绝，按升级第 2 步换成 npm 版本。",
   "bin": {
