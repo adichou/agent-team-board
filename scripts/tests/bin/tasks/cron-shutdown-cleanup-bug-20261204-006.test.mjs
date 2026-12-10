@@ -89,13 +89,18 @@ async function f_openRunningCron(t) {
   liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
   liteProcess.t_mock({ cwd: f_ROOT });
   liteFs.mkdirSync('/tmp', { recursive: true });
+  liteFs.mkdirSync(f_ROOT, { recursive: true });
+  liteFs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
   liteFs.mkdirSync(`${f_ROOT}/agent-team-board/data`, { recursive: true });
   liteFs.writeFileSync('/mock/registry.json', JSON.stringify({ version: 1, projects: [f_ROOT] }));
   // npm 用户命令替身：模拟还没跑完的定时测试——不退出，记下虚拟子进程 pid 供存活观测
   const spawned = [];
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
-    i_run(argv, ctx, proc) { spawned.push(proc.pid); },
+    i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { spawned.push(proc.pid); return; } // REQ-20261209-001 两段编排：lint 段先行并挂起
+      spawned.push(proc.pid);
+    },
   });
   const cli = liteChildProcess.spawn('atb', ['serve'], { cwd: f_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json', ATB_SHUTDOWN_FORCE_MS: '300' }) });
   let stderr = '';

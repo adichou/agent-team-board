@@ -8,7 +8,7 @@
 // 覆盖面（SC-13 起）：时长文字分界（SPEC-02）、标题行跨数据块被切开（SPEC-10）、pretest / lint
 // 标题行不误判为全量测试起点（SPEC-06 / 10）、退出码非 0 但没有保留失败（SPEC-05）、全量测试
 // 与失败重跑阶段的人工终止（SPEC-07）、重跑阶段的已用与耗时（SPEC-02）、服务重启后遗留的
-// 运行中记录照常显示（SPEC-04）、英文下的未记录 / 小时级与刷新（SPEC-09）、npm 启动失败（SPEC-05）。
+// 运行中记录照常显示（SPEC-04）、英文下的阶段结论 / 小时级已用与刷新（SPEC-09）、npm 启动失败（SPEC-05）。
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { test } from 'node:test';
@@ -33,7 +33,6 @@ const f_TASK_NAME = '每天自动化测试';
 const f_T0 = '2026-12-04T09:30:05.000Z'; // 本轮运行开始的虚拟时刻
 const f_AT = (ms) => new Date(Date.parse(f_T0) + ms).toISOString();
 const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', '# tests 2', '# pass 2', '# fail 0', ''].join('\n');
-const f_TEST_BANNER = '\n> demo-project@1.0.0 test\n> node --test\n\n';
 // pretest（lint）阶段 npm 打印的标题行：脚本名是 pretest / lint，不是 test
 const f_PRETEST_BANNERS = '\n> demo-project@1.0.0 pretest\n> demo-project@1.0.0 lint\n\n';
 // 没有起点标志的成功输出（非 TAP 测试运行器形态）
@@ -72,10 +71,19 @@ const f_clockText = (f, iso) => f.page.evaluate((value) => {
 // npm 用户命令替身：记录 argv；gate 非空时挂起（不退出），由用例分段写入 stdout 并释放；
 // spawnError 非空时模拟启动失败（延后一个微任务向子进程对象派发 error 事件，与真实 spawn 失败同一事件面）
 function f_setupNpm(options) {
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       options.calls.push([...argv]);
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        if (options.gate) { options.gate.push(proc); return; }
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       if (options.stdout) proc.stdout.write(options.stdout);
       // REQ-20261208-006：error 事件的延后派发改 queueMicrotask（spawn 返回、监听挂好之后执行，不涉时间）
       if (options.spawnError) { queueMicrotask(() => proc.emit('error', options.spawnError)); return; }
@@ -174,9 +182,9 @@ async function f_openGlobal(f) {
 }
 
 /**
- * 场景：定时测试停在静态检查阶段，时钟依次推进到 999 毫秒、1 秒、59 秒、1 分钟、59 分 59 秒、1 小时，
- * 每一步刷新页面查看已用时间文字。
- * 输入：【文件】一条启用的定时任务；【命令】npm 替身挂起不输出；【界面】任务行「立即运行」→ 顶栏
+ * 场景：定时测试停在静态检查阶段（REQ-20261209-001 两段编排：挂起的是首段 lint 进程），时钟依次
+ * 推进到 999 毫秒、1 秒、59 秒、1 分钟、59 分 59 秒、1 小时，每一步刷新页面查看已用时间文字。
+ * 输入：【文件】一条启用的定时任务；【命令】npm 替身把 lint 段挂起（不输出、全程不释放）；【界面】任务行「立即运行」→ 顶栏
  * 「全局」→ 每步推进时钟并刷新；【时钟】累计 999 毫秒 → 1 秒 → 59 秒 → 60 秒 → 59 分 59 秒 → 1 小时。
  * 预期：已用文字按 README 时长规则落在正确一侧——999 毫秒「不足 1 秒」、1 秒与 59 秒「N 秒」、
  * 60 秒「1 分 00 秒」、59 分 59 秒「59 分 59 秒」、1 小时「1 小时 00 分」；本轮累计已用同步，
@@ -188,7 +196,7 @@ test('SC-13 时长文字在秒、分、时的分界上落在正确一侧', async
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
@@ -213,7 +221,7 @@ test('SC-13 时长文字在秒、分、时的分界上落在正确一侧', async
     }
   }
   assert.equal(f_stage(f, 'lint')?.durationMs ?? null, null, '阶段未结束时账本不提前写耗时');
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.deepEqual(calls, [['run', 'lint']], '闸门首段（lint 进程）全程挂起未释放，lint 通过前测试进程不得启动（REQ-20261209-001 SPEC-01：先 lint 通过后再跑测试）');
 });
 
 /**
@@ -226,46 +234,45 @@ test('SC-13 时长文字在秒、分、时的分界上落在正确一侧', async
  * 进入全量测试——静态检查通过、耗时 25 秒，全量测试开始于第 25 秒；界面显示静态检查通过 25 秒。
  * 单号：REQ-20261204-001（SPEC-10）。
  */
-test('SC-14 标题行被切在两个输出块之间时补齐后才判定全量测试开始', async function testSplitBannerStartsTestStageOnlyWhenComplete(t) {
+test('SC-14 lint进程结束时判定全量测试开始（进程边界）', async function testLintProcessCloseStartsTestStage(t) {
   await f_mockClock(t);
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
-  // 输入：推进 20 秒，写入标题行的前半块
+  // 输入：推进 20 秒（REQ-20261209-001 修订：阶段分界改按进程边界，输出标志口径取消）
   await liteTimer.t_advanceMs(20_000);
-  gate[0].stdout.write('\n> demo-pro');
   await f.environment.http.request('GET', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
-  // 预期 1：半行标题不算起点标志
-  assert.equal(f_stage(f, 'lint')?.status, 'running', `半行标题行不应判定进入全量测试：${JSON.stringify(f_runs(f)[0].stages)}`);
-  assert.equal(f_stage(f, 'test')?.status, 'pending', '标题行补齐前全量测试仍等待中');
-  // 输入：再推进 5 秒，写入后半块
-  await liteTimer.t_advanceMs(5_000);
-  gate[0].stdout.write('ject@1.0.0 test\n');
+  // 预期 1：lint 进程运行期间全量测试仍等待中
+  assert.equal(f_stage(f, 'lint')?.status, 'running', `lint 进程运行期间静态检查应记进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
+  assert.equal(f_stage(f, 'test')?.status, 'pending', '测试进程启动前全量测试仍等待中');
+  // 输入：释放 lint 进程（退出码 0）——测试进程随即启动
+  f_finishNpm(gate.shift(), '', 0);
+  await expect.poll(() => calls.length, { timeout: 10_000, message: '等待 test:coverage 进程启动（装配等待）' }).toBe(2);
   await expect.poll(() => f_stage(f, 'test')?.status, { message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
-  // 预期 2：以标题行补齐的时刻为界
-  assert.equal(f_stage(f, 'lint')?.status, 'passed', '标题行补齐后静态检查应记通过');
-  assert.equal(f_stage(f, 'lint')?.durationMs, 25_000, '静态检查耗时应算到标题行补齐的第 25 秒');
-  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(25_000), '静态检查结束时间应为第 25 秒');
-  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(25_000), '全量测试开始时间应为第 25 秒');
+  // 预期 2：以 lint 进程结束的时刻为界
+  assert.equal(f_stage(f, 'lint')?.status, 'passed', 'lint 退出码 0 后静态检查应记通过');
+  assert.equal(f_stage(f, 'lint')?.durationMs, 20_000, '静态检查耗时应算到 lint 进程结束的第 20 秒');
+  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(20_000), '静态检查结束时间应为第 20 秒');
+  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(20_000), '全量测试开始时间应为测试进程启动时刻');
   await f_openGlobal(f);
   const running = await f_stageTexts(f_globalStages(f));
   assert.ok(running.lint && running.test, `运行中全局弹窗应显示阶段列表：${JSON.stringify(running)}`);
-  assert.ok(running.lint.includes('通过') && running.lint.includes('25 秒'), `静态检查行应显示通过与 25 秒：${running.lint}`);
-  // 输入：释放闸门
+  assert.ok(running.lint.includes('通过') && running.lint.includes('20 秒'), `静态检查行应显示通过与 20 秒：${running.lint}`);
+  // 输入：释放测试进程
   f_finishNpm(gate.shift(), f_TAP_OK);
   await expect.poll(() => f_runs(f)[0]?.status, { message: '等待运行结束（装配等待）' }).toBe('ok');
   assert.equal(f_stage(f, 'test')?.status, 'passed', '全量测试成功应记通过');
-  assert.equal(f_stage(f, 'lint')?.durationMs, 25_000, '结束后静态检查耗时保留为 25 秒');
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.equal(f_stage(f, 'lint')?.durationMs, 20_000, '结束后静态检查耗时保留为 20 秒');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });
 
 /**
- * 场景：npm 先为 pretest 与 lint 两个脚本打印标题行（脚本名不是 test），随后 lint 报错、npm test 非零
- * 退出，测试没有开始。
+ * 场景：npm 先为 pretest 与 lint 两个脚本打印标题行（脚本名不是 test），随后 lint 报错、lint 进程
+ * 非零退出（REQ-20261209-001 两段编排：退出码 1 落 SPEC-02 lint 失败分支），测试没有开始。
  * 输入：【文件】一条启用的定时任务；【命令】npm 替身先挂起并输出 pretest / lint 标题行，12 秒后
  * 释放为退出码 1 的 lint 报错；【界面】任务行「立即运行」→ 推进时钟并刷新 → 顶栏「全局」；【时钟】
  * 释放前推进 12 秒。
@@ -274,12 +281,12 @@ test('SC-14 标题行被切在两个输出块之间时补齐后才判定全量�
  * 失败重跑未执行（无开始时间与耗时），汇总失败；界面后两行显示未执行，没有等待中。
  * 单号：REQ-20261204-001（SPEC-06 / SPEC-10）。
  */
-test('SC-15 pretest与lint标题行不被误判为全量测试起点', async function testPretestBannersDoNotStartTestStage(t) {
+test('SC-15 lint段报错非零退出时测试不启动', async function testLintFailureKeepsTestStagePending(t) {
   await f_mockClock(t);
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, ''); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
@@ -316,24 +323,24 @@ test('SC-15 pretest与lint标题行不被误判为全量测试起点', async fun
   assert.ok(view.test.includes('未执行') && !view.test.includes('等待中'), `全量测试行应显示未执行：${view.test}`);
   assert.ok(view.rerun.includes('未执行') && !view.rerun.includes('等待中'), `失败重跑行应显示未执行：${view.rerun}`);
   assert.ok(view.summary.includes('失败'), `汇总结果行应显示失败：${view.summary}`);
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.deepEqual(calls, [['run', 'lint']], 'lint 段非零退出即失败收尾，测试进程不得启动（REQ-20261209-001 SPEC-02：lint 失败时不跑测试，无失败重跑）');
 });
 
 /**
- * 场景：npm test 退出码为 1，但输出里没有任何失败用例、TAP 汇总是「失败 0」（没有需要重跑的保留失败）。
+ * 场景：测试段退出码为 1，但输出里没有任何失败用例、TAP 汇总是「失败 0」（没有需要重跑的保留失败）。
  * 输入：【文件】一条启用的定时任务、无运行记录；【命令】npm 替身退出码 1、输出全部通过的 TAP；
  * 【界面】任务行「立即运行」→ 顶栏「全局」；【时钟】不推进。
  * 预期：全量测试记有失败（退出码非 0 且测试已开始）；失败重跑记无需重跑（没有保留失败，不发起
  * 重跑）；汇总结果与本次运行结果一致记通过；界面显示有失败 / 无需重跑 / 通过；既有行为不变——
- * 不自动提 Bug、npm 仍只执行一条 test。
+ * 不自动提 Bug、两段编排照常先 lint 后 test:coverage 各一次（REQ-20261209-001）。
  * 单号：REQ-20261204-001（SPEC-05）。
  */
 test('SC-16 退出码非0但无保留失败时重跑记无需重跑且汇总通过', async function testNoKeptFailureMarksRerunNotNeeded(t) {
   await f_mockClock(t);
   const calls = [];
   let rerun = null;
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
-    f_setupNpm({ calls, exitCode: 1, stdout: f_TAP_OK });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) {
+    f_setupNpm({ fs, calls, exitCode: 1, stdout: f_TAP_OK });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
@@ -359,13 +366,14 @@ test('SC-16 退出码非0但无保留失败时重跑记无需重跑且汇总通�
   assert.ok(view.summary.includes('通过'), `汇总结果行应显示通过：${view.summary}`);
   // 不变：既有行为
   assert.equal(f_bugCount(f), 0, '既有行为不变：没有保留失败不自动提 Bug');
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });
 
 /**
  * 场景：定时测试已进入全量测试阶段（静态检查 30 秒后进入），全量测试进行到第 20 秒时在任务行点
  * 「终止」并二次确认，之后释放挂起的 npm 进程（迟到的成功结果）。
- * 输入：【文件】一条启用的定时任务；【命令】npm 替身挂起，写入 test 脚本标题行；【界面】任务行
+ * 输入：【文件】一条启用的定时任务；【命令】npm 替身两段共用闸门（REQ-20261209-001：先释放 lint
+ * 进程进入全量测试，测试段挂起）；【界面】任务行
  * 「立即运行」→ 任务行「终止」→ 确认框「终止」→ 顶栏「全局」→ 释放 npm；【时钟】进入全量测试前
  * 推进 30 秒，终止前再推进 20 秒。
  * 预期：终止后全量测试记已终止，耗时停在 20 秒；静态检查保持通过 30 秒不被改写；失败重跑与汇总
@@ -378,12 +386,13 @@ test('SC-17 全量测试阶段人工终止时该阶段记为已终止', async fu
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   const row = await (async () => { await f_openCronTab(f); return f_startRun(f); })();
-  // 输入：进入全量测试
+  // 输入：进入全量测试（REQ-20261209-001 修订：释放 lint 进程即进入全量测试）
   await liteTimer.t_advanceMs(30_000);
-  gate[0].stdout.write(f_TEST_BANNER);
+  f_finishNpm(gate.shift(), '', 0);
+  await expect.poll(() => calls.length, { timeout: 10_000, message: '等待 test:coverage 进程启动（装配等待）' }).toBe(2);
   await expect.poll(() => f_stage(f, 'test')?.status, { message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
   await liteTimer.t_advanceMs(20_000);
   await f_refresh(f);
@@ -419,7 +428,7 @@ test('SC-17 全量测试阶段人工终止时该阶段记为已终止', async fu
   assert.equal(f_stage(f, 'test')?.status, 'aborted', '迟到的成功结果不得把已终止的全量测试改为通过');
   assert.equal(f_stage(f, 'test')?.durationMs, 20_000, '已终止阶段的耗时保持在终止时刻');
   assert.equal(f_stage(f, 'summary')?.status, 'not-run', '迟到的结果不得把未执行的汇总结果改为通过');
-  assert.equal(calls.length, 1, '终止不改变只执行一条 npm test 的事实');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '终止发生在测试段进行中，两段进程均已启动；终止后不得再派生新进程（REQ-20261209-001 两段编排修订）');
 });
 
 /**
@@ -436,8 +445,8 @@ test('SC-18 失败重跑阶段显示已用并在结束后保留耗时', async fu
   await f_mockClock(t);
   const calls = [];
   let rerun = null;
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
-    f_setupNpm({ calls, exitCode: 1, stdout: f_tapOneFlaky('SC-18 偶发失败用例', '/mock/project/scripts/tests/stage-flaky.test.mjs') });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) {
+    f_setupNpm({ fs, calls, exitCode: 1, stdout: f_tapOneFlaky('SC-18 偶发失败用例', '/mock/project/scripts/tests/stage-flaky.test.mjs') });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
@@ -469,7 +478,7 @@ test('SC-18 失败重跑阶段显示已用并在结束后保留耗时', async fu
   assert.ok(done.rerun.includes('重跑后通过') && done.rerun.includes('1 分 10 秒') && !done.rerun.includes('已用') && !done.rerun.includes('轮'), `结束后失败重跑行应显示重跑后通过与 1 分 10 秒：${done.rerun}`);
   assert.ok(done.summary.includes('通过'), `汇总结果行应显示通过：${done.summary}`);
   assert.equal(rerun.calls.length, 1, '重跑命令恰一次');
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });
 
 /**
@@ -487,8 +496,8 @@ test('SC-19 失败重跑阶段人工终止时重跑记为已终止', async funct
   await f_mockClock(t);
   const calls = [];
   let rerun = null;
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
-    f_setupNpm({ calls, exitCode: 1, stdout: f_tapOneFlaky('SC-19 偶发失败用例', '/mock/project/scripts/tests/stage-flaky2.test.mjs') });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) {
+    f_setupNpm({ fs, calls, exitCode: 1, stdout: f_tapOneFlaky('SC-19 偶发失败用例', '/mock/project/scripts/tests/stage-flaky2.test.mjs') });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
@@ -545,7 +554,7 @@ test('SC-19 失败重跑阶段人工终止时重跑记为已终止', async funct
 test('SC-20 服务重启后遗留的运行中记录照常显示阶段与已用时间', async function testOrphanRunningRecordAfterRestartStillShowsStage(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedOrphanRunning, setup() { f_setupNpm({ calls }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedOrphanRunning, setup({ fs }) { f_setupNpm({ fs, calls }); } });
   assert.deepEqual(f_runs(f)[0]?.id, 'cr-orphan-1', '基线：账本里有一条带阶段记录的运行中记录');
   assert.equal(f_runs(f)[0].status, 'running', '基线：该记录仍是运行中');
   await f_openCronTab(f);
@@ -573,17 +582,20 @@ test('SC-20 服务重启后遗留的运行中记录照常显示阶段与已用�
 });
 
 /**
- * 场景：一次输出里没有任何起点标志的成功运行结束后，切到英文在全局弹窗回看阶段列表。
- * 输入：【文件】一条启用的定时任务；【命令】npm 替身退出码 0、输出非 TAP 的成功文字；【界面】
- * 任务行「立即运行」→ 顶栏语言按钮切英文 → 顶栏「全局」。
- * 预期：英文下四个阶段名与结论完整显示英文——Lint / Passed / Not recorded、Full test run / Passed /
- * Not recorded、Failure rerun / Not needed、Summary / Passed，阶段列表里不残留汉字。
- * 单号：REQ-20261204-001（SPEC-09）。
+ * 场景：两段编排下输出里没有任何 TAP / 标题行标志的成功运行结束后（REQ-20261209-001：阶段分界改按
+ * 进程边界，输出不再参与判定，「分界未识别 → 耗时未记录」态取消，同族 cron-stage-marker SC-09 口径），
+ * 切到英文在全局弹窗回看阶段列表。
+ * 输入：【文件】一条启用的定时任务；【命令】npm 替身 lint 段即时通过，测试段以退出码 0 输出非 TAP
+ * 的成功文字；【界面】任务行「立即运行」→ 顶栏语言按钮切英文 → 顶栏「全局」。
+ * 预期：英文下四个阶段名与结论完整显示英文——Lint / Passed / Under 1s、Full test run / Passed /
+ * Under 1s（两段耗时取自各自进程窗口，不再出现 Not recorded 占位）、Failure rerun / Not needed、
+ * Final result / Passed，阶段列表里不残留汉字。
+ * 单号：REQ-20261204-001（SPEC-09）；修订依据 REQ-20261209-001（SPEC-01）。
  */
 test('SC-21 英文下阶段结论与未记录占位完整显示英文', async function testEnglishStageConclusionAndNotRecorded(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, stdout: f_PLAIN_OK }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, stdout: f_PLAIN_OK }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f.page.locator('#runsView [data-task-id]').getByRole('button', { name: `立即运行：${f_TASK_NAME}`, exact: true }).click();
@@ -594,10 +606,11 @@ test('SC-21 英文下阶段结论与未记录占位完整显示英文', async fu
   await f_openGlobal(f);
   const view = await f_stageTexts(f_globalStages(f));
   assert.ok(view.whole && view.lint && view.test && view.rerun && view.summary, `英文下全局弹窗应显示完整四行的阶段列表：${JSON.stringify(view)}`);
-  assert.ok(view.lint.includes('Lint') && view.lint.includes('Passed') && view.lint.includes('Not recorded'), `英文静态检查行应为 Lint / Passed / Not recorded：${view.lint}`);
-  assert.ok(view.test.includes('Full test run') && view.test.includes('Passed') && view.test.includes('Not recorded'), `英文全量测试行应为 Full test run / Passed / Not recorded：${view.test}`);
+  assert.ok(view.lint.includes('Lint') && view.lint.includes('Passed') && view.lint.includes('Under 1s') && !view.lint.includes('Not recorded'), `英文静态检查行应为 Lint / Passed / Under 1s（进程窗口耗时，无未记录占位）：${view.lint}`);
+  assert.ok(view.test.includes('Full test run') && view.test.includes('Passed') && view.test.includes('Under 1s') && !view.test.includes('Not recorded'), `英文全量测试行应为 Full test run / Passed / Under 1s（进程窗口耗时，无未记录占位）：${view.test}`);
   assert.ok(view.rerun.includes('Failure rerun') && view.rerun.includes('Not needed'), `英文失败重跑行应为 Failure rerun / Not needed：${view.rerun}`);
   assert.ok(view.summary.includes('Final result') && view.summary.includes('Passed'), `英文第四行（本轮结论）应为 Final result / Passed：${view.summary}`);
+  assert.ok(!view.whole.includes('Not recorded'), `阶段分界改按进程边界后不应再出现未记录占位（REQ-20261209-001）：${view.whole}`);
   assert.ok(!f_HAN.test(view.whole), `英文下阶段列表不应残留汉字：${view.whole}`);
 });
 
@@ -617,12 +630,13 @@ test('SC-22 英文下小时级已用时间随刷新更新且不残留汉字', as
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
   await liteTimer.t_advanceMs(38_000);
-  gate[0].stdout.write(f_TEST_BANNER);
+  f_finishNpm(gate.shift(), '', 0);
+  await expect.poll(() => calls.length, { timeout: 10_000, message: '等待 test:coverage 进程启动（装配等待）' }).toBe(2);
   await expect.poll(() => f_stage(f, 'test')?.status, { message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
   await liteTimer.t_advanceMs(3_770_000);
   await f_refresh(f);
@@ -650,7 +664,7 @@ test('SC-22 英文下小时级已用时间随刷新更新且不残留汉字', as
   const global = await f_stageTexts(f_globalStages(f));
   assert.ok(global.whole && global.test, `英文下全局弹窗应显示阶段列表：${JSON.stringify(global)}`);
   assert.equal(global.whole, later.whole, '英文下两个入口的阶段进度文字应一致');
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });
 
 /**
@@ -664,7 +678,7 @@ test('SC-22 英文下小时级已用时间随刷新更新且不残留汉字', as
 test('SC-23 npm启动失败时按未进入全量测试记阶段结论', async function testNpmSpawnFailureMarksLintFailedAndRestNotRun(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, spawnError: new Error('spawn npm ENOENT') }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, spawnError: new Error('spawn npm ENOENT') }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f.page.locator('#runsView [data-task-id]').getByRole('button', { name: `立即运行：${f_TASK_NAME}`, exact: true }).click();
@@ -689,18 +703,20 @@ test('SC-23 npm启动失败时按未进入全量测试记阶段结论', async fu
   assert.ok(view.test.includes('未执行') && view.rerun.includes('未执行'), `全量测试与失败重跑行应显示未执行：${JSON.stringify(view)}`);
   assert.ok(view.summary.includes('失败'), `汇总结果行应显示失败：${view.summary}`);
   assert.ok(!view.whole.includes('等待中') && !view.whole.includes('进行中'), `运行结束后不应有等待中或进行中：${view.whole}`);
-  assert.deepEqual(calls, [['test']], 'npm 仍只尝试执行一条 test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订）');
 });
 
 /**
  * 场景：全量测试有一条无法归属的失败用例，两轮重跑后仍失败——对应线上实例 cr-mxch5gpp-of65 的
  * 形态（静态检查通过、全量测试有失败、失败重跑仍有失败、整轮失败，BUG-20261207-003）。结束后在
  * 全局弹窗与任务模块查看第四行的行名与样式。
- * 输入：【文件】一条启用的定时任务；【命令】npm 替身挂起，释放为含一条失败用例的 TAP（退出码 1），
- * 重跑闸门两轮都放行为仍失败的 TAP；【界面】任务行「立即运行」→ 顶栏「全局」；【时钟】不推进。
+ * 输入：【文件】一条启用的定时任务；【命令】npm 替身两段共用闸门（REQ-20261209-001 修订）：先释放
+ * lint 进程（退出码 0，静态检查通过），测试段挂起后释放为含一条失败用例的 TAP（退出码 1），重跑闸门
+ * 两轮都放行为仍失败的 TAP；【界面】任务行「立即运行」→ 顶栏「全局」；【时钟】不推进。
  * 预期：第四行行名是「本轮结论」而不是「汇总结果」——它显示整轮的最终结论（失败），上方有 1px
  * 实线分隔线与三个阶段行区分，静态检查行没有分隔线；三个阶段行的行名与结论不变；账本 stages.summary
- * 仍记 failed；既有行为不变——自动提一条 Bug、重跑恰两次、npm 只执行一条 test。
+ * 仍记 failed；既有行为不变——自动提一条 Bug、重跑恰两次、两段编排先 lint 后 test:coverage 各一次
+ *（REQ-20261209-001）。
  * 单号：REQ-20261204-001（SPEC-05；修订依据 BUG-20261207-003）。
  * 当前红灯原因：实现仍把第四行渲染为「汇总结果 / Summary」，行名与分隔线尚未按修订落地。 */
 test('SC-24 结束态第四行显示本轮结论并以分隔线区别于阶段行', async function testSummaryRowReadsAsFinalConclusion(t) {
@@ -712,14 +728,18 @@ test('SC-24 结束态第四行显示本轮结论并以分隔线区别于阶段�
   const stillFail = { status: 1, stdout: ['TAP version 13', ...f_failBlock(nameA, '重跑仍失败', fileA), '# tests 1', '# pass 0', '# fail 1', ''].join('\n'), stderr: '' };
   let rerun = null;
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
-    f_setupNpm({ calls, gate });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) {
+    f_setupNpm({ fs, calls, gate });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   assert.equal(f_bugCount(f), 0, '操作前不应有自动登记的 Bug');
   await f_openCronTab(f);
   await f_startRun(f);
+  // 输入：释放 lint 进程（退出码 0）——测试段随即启动并挂起（REQ-20261209-001 两段编排修订）
+  f_finishNpm(gate.shift(), '', 0);
+  await expect.poll(() => calls.length, { timeout: 10_000, message: '等待 test:coverage 进程启动（装配等待）' }).toBe(2);
+  await expect.poll(() => f_stage(f, 'test')?.status, { message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
   // 输入：首轮全量失败（一条无法归属的失败用例）→ 进入第 1 轮重跑
   f_finishNpm(gate.shift(), f_tapOneFlaky(nameA, fileA), 1);
   await expect.poll(() => rerun.calls.length, { message: '等待第一次重跑调用（装配等待）' }).toBe(1);
@@ -733,7 +753,7 @@ test('SC-24 结束态第四行显示本轮结论并以分隔线区别于阶段�
   assert.equal(f_stage(f, 'summary')?.status, 'failed', `本轮结论应与运行结果一致记失败：${JSON.stringify(f_runs(f)[0].stages)}`);
   assert.equal(f_bugCount(f), 1, '既有行为不变：保留失败仍自动提一条 Bug');
   assert.equal(rerun.calls.length, 2, '一个文件两轮重跑，重跑命令恰两次');
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
   // 预期 1：全局弹窗第四行行名为「本轮结论」，不再是「汇总结果」
   await f_openGlobal(f);
   const view = await f_stageTexts(f_globalStages(f));
@@ -769,7 +789,7 @@ test('SC-24 结束态第四行显示本轮结论并以分隔线区别于阶段�
 test('SC-25 英文下第四行为Final result切回中文恢复本轮结论', async function testSummaryRowEnglishShowsFinalResultAndRestores(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, exitCode: 0, stdout: f_TAP_OK }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, exitCode: 0, stdout: f_TAP_OK }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   // 输入：运行瞬间结束（无需重跑，本轮结论记通过）
@@ -796,5 +816,5 @@ test('SC-25 英文下第四行为Final result切回中文恢复本轮结论', as
   const chinese = await f_stageTexts(f_globalStages(f));
   assert.ok(chinese.summary && chinese.summary.includes('本轮结论') && chinese.summary.includes('通过'), `切回中文后第四行应恢复「本轮结论 · 通过」：${chinese.summary}`);
   assert.ok(!chinese.whole.includes('Final result'), `切回中文后不应残留英文行名：${chinese.whole}`);
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });

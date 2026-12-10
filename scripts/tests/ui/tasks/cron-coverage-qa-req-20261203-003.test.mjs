@@ -46,11 +46,13 @@ const f_createTask = (f) =>
   f.environment.http.request('POST', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`, { name: '夜间全量测试', cron: '* * * * *', enabled: true });
 
 // npm 用户命令替身：每次执行依次返回 outputs 队列里的一条输出（用尽后重复最后一条），退出码同取
-function f_setupNpmSequence(outputs) {
+function f_setupNpmSequence(fs, outputs) {
+  (fs.writeTextFile ?? fs.writeFileSync.bind(fs))('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
   let index = 0;
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { proc.emit('exit', 0, null); proc.emit('close', 0, null); return; } // REQ-20261209-001 两段编排：lint 段即时通过，序列只按测试段消耗
       const item = outputs[Math.min(index, outputs.length - 1)];
       index += 1;
       if (item.stdout) proc.stdout.write(item.stdout);
@@ -162,8 +164,8 @@ const f_ensureTask = async (f) => {
  * 单号 REQ-20261203-003（SPEC-03 头脑风暴：报告列的取值）。 */
 test('QA-CV-08 覆盖率取 all files 行的分支列而不是行覆盖列', async function testCronCoveragePicksBranchColumn(t) {
   await f_mockClock(t);
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpmSequence([{ exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-01 取列场景用例', 10)], columns: ['90.12', '85.34', '80.00'] }) }]);
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpmSequence(fs, [{ exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-01 取列场景用例', 10)], columns: ['90.12', '85.34', '80.00'] }) }]);
   } });
   await f_ensureTask(f);
   const run = await f_runOnce(f, ['ok']);
@@ -180,8 +182,8 @@ test('QA-CV-08 覆盖率取 all files 行的分支列而不是行覆盖列', asy
  * 单号 REQ-20261203-003（SPEC-03 / SPEC-04 头脑风暴：最小值与最大值边界）。 */
 test('QA-CV-09 分支覆盖率 0% 与 100% 边界照常记录并可作基准', async function testCronCoverageZeroAndHundredEdges(t) {
   await f_mockClock(t);
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpmSequence([
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpmSequence(fs, [
       { exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-02 零覆盖用例', 10)], columns: ['0.00', '0.00', '0.00'] }) },
       { exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-03 满覆盖用例', 10)], columns: ['100.00', '100.00', '100.00'] }) },
     ]);
@@ -206,7 +208,7 @@ test('QA-CV-10 基准带多余小数位时按两位小数比较不算下降', as
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
     f_seedRuns(fs, [f_historyRun('cr-seed-rd', '2026-12-02T10:00:00.000Z', { coverage: f_cov(80.004) })]);
-    f_setupNpmSequence([{ exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-04 舍入比较用例', 10)], columns: ['80.00', '80.00', '80.00'] }) }]);
+    f_setupNpmSequence(fs, [{ exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-04 舍入比较用例', 10)], columns: ['80.00', '80.00', '80.00'] }) }]);
   } });
   await f_ensureTask(f);
   const run = await f_runOnce(f, ['ok']);
@@ -228,8 +230,8 @@ test('QA-CV-10 基准带多余小数位时按两位小数比较不算下降', as
 test('QA-CV-11 失败运行照常记录展示覆盖率与耗时但不作基准', async function testCronFailedRunRecordsStatsButNotBaseline(t) {
   await f_mockClock(t);
   const failingName = 'QA-OK-06 重跑仍失败的用例';
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpmSequence([
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpmSequence(fs, [
       { exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-05 第一次用例', 10)], columns: ['80.00', '80.00', '80.00'] }) },
       { exitCode: 1, stdout: f_tap({
         cases: [
@@ -277,8 +279,8 @@ test('QA-CV-11 失败运行照常记录展示覆盖率与耗时但不作基准',
  * 单号 REQ-20261203-003（SPEC-06 头脑风暴：缩进的嵌套用例行是否被统计）。 */
 test('QA-DU-07 嵌套在套件里的用例超 2 秒同样告警', async function testCronNestedCaseDurationCounted(t) {
   await f_mockClock(t);
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpmSequence([{ exitCode: 0, stdout: f_tap({
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpmSequence(fs, [{ exitCode: 0, stdout: f_tap({
       cases: [
         '# Subtest: 套件',
         f_case('QA-OK-09 套件内快用例', 20, '    '),
@@ -304,8 +306,8 @@ test('QA-DU-07 嵌套在套件里的用例超 2 秒同样告警', async function
  * 单号 REQ-20261203-003（SPEC-06 头脑风暴：刚超过边界与多条告警的计数与逐条展示）。 */
 test('QA-DU-08 刚超过 2 秒与多条超时用例逐条告警', async function testCronSlowCaseJustOverAndMultiple(t) {
   await f_mockClock(t);
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpmSequence([{ exitCode: 0, stdout: f_tap({
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpmSequence(fs, [{ exitCode: 0, stdout: f_tap({
       cases: [f_case('QA-OK-12 刚超边界用例', 2000.5), f_case('QA-OK-13 快用例', 40), f_case('QA-OK-14 很慢用例', 5000)],
     }) }]);
   } });
@@ -351,7 +353,7 @@ test('QA-UI-01 历史运行展开里展示覆盖率行与耗时告警块', async
       }),
       f_historyRun('cr-seed-ui-base', '2026-12-02T10:00:00.000Z', { coverage: f_cov(80) }),
     ]);
-    f_setupNpmSequence([{ exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-15 占位用例', 10)] }) }]);
+    f_setupNpmSequence(fs, [{ exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-15 占位用例', 10)] }) }]);
   } });
   // 项目要有配置的定时任务才会出现在「定时测试结果」区（创建后不推进时钟，不再触发新运行）
   await f_ensureTask(f);

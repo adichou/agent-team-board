@@ -54,12 +54,27 @@ const f_stageRowText = async (block, stage) => f_text(f_row(block, stage));
 // 读行的计算样式上边框（「宽度 样式」，如 '1px solid'）——结论行分隔线的观测点
 const f_borderTop = (loc) => loc.evaluate((el) => { const s = getComputedStyle(el); return `${s.borderTopWidth} ${s.borderTopStyle}`; });
 
-// npm 用户命令替身：记录 argv；gate 非空时挂起（不退出），由用例分段写入 stdout 并释放
+// npm 用户命令替身（REQ-20261209-001 两段编排）：argv 为 ['run','lint'] 时 lint 段缺省通过、无输出
+// （lint 段可用 options.lint 覆写），其余 argv（['run','test:coverage'] 等）按调用方给的
+// exitCode / stdout / gate 回应；gate 非空时挂起（不退出），由用例分段写入 stdout 并释放。
+// 同时把 lint 与 test:coverage 脚本种子进 /mock/project/package.json（新编排启动前检查脚本配置）。
 function f_setupNpm(options) {
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({
+    name: 'demo-project', version: '1.0.0',
+    scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' },
+  }));
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       options.calls.push([...argv]);
+      if (argv[0] === 'run' && argv[1] === 'lint') {
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        if (lint.gate) { lint.gate.push(proc); return; }
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       if (options.stdout) proc.stdout.write(options.stdout);
       if (options.gate) { options.gate.push(proc); return; }
       proc.emit('exit', options.exitCode ?? 0, null);
@@ -217,7 +232,8 @@ async function f_closeGlobal(f) {
  * 与全局摘要卡看阶段进度块第四行。
  * 输入：【文件】一条启用的定时任务；【命令】npm 替身退出码 1、含一条失败的 TAP；重跑闸门逐次放行
  * 为仍失败的 TAP（第 1、2 轮各一次）；【界面】任务行「立即运行」→ 刷新 → 顶栏「全局」。
- * 预期：账本 stages.summary 仍记 failed（数据口径不变）、仍自动提一条 Bug；界面第四行行名是
+ * 预期：全量命令按 REQ-20261209-001 两段编排先 npm run lint 通过再 npm run test:coverage（不再执行
+ * npm test）；账本 stages.summary 仍记 failed（数据口径不变）、仍自动提一条 Bug；界面第四行行名是
  * 「本轮结论」、结论词「失败」（与头部结果徽标同口径、红色 warn 结论色），行上方有 1px 实线分隔线
  * 与三个阶段行区分，行内不再出现旧行名「汇总结果」；失败重跑行如实显示「仍有失败」，与结论行
  * 读起来一致；两个入口的结论行文字一致。
@@ -231,8 +247,8 @@ test('SC-01 失败运行的第四行呈现整轮结论而不是步骤失败', as
   const name = 'SC-01 重跑仍失败用例';
   const stillFail = { status: 1, stdout: ['TAP version 13', ...f_failBlock(name, '重跑后仍失败', file), '# tests 1', '# pass 0', '# fail 1', ''].join('\n'), stderr: '' };
   let rerun = null;
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
-    f_setupNpm({ calls, exitCode: 1, stdout: ['TAP version 13', 'ok 1 - SC-01 通过用例', ...f_failBlock(name, '首轮失败', file), '# tests 2', '# pass 1', '# fail 1', ''].join('\n') });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) {
+    f_setupNpm({ fs, calls, exitCode: 1, stdout: ['TAP version 13', 'ok 1 - SC-01 通过用例', ...f_failBlock(name, '首轮失败', file), '# tests 2', '# pass 1', '# fail 1', ''].join('\n') });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
   // 基线：无运行记录、无自动登记的 Bug
@@ -249,7 +265,7 @@ test('SC-01 失败运行的第四行呈现整轮结论而不是步骤失败', as
   // 独立最终事实：账本 stages.summary 与整轮结果一致记 failed，自动提 Bug 的既有行为不变
   assert.equal(f_stage(f, 'summary')?.status, 'failed', '账本 stages.summary 应与整轮结果一致记 failed（数据口径不变）');
   assert.equal(f_bugCount(f), 1, '既有行为不变：保留失败仍自动提一条 Bug');
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排：先 npm run lint 通过，再 npm run test:coverage（REQ-20261209-001 修订，不再执行 npm test）');
   await f_refresh(f);
   // 预期 1：任务模块最近一次卡的第四行是「本轮结论 · 失败」的结论行，上方有分隔线
   const runsRow = await f_stageRowText(f_runsStages(f), 'summary');
@@ -322,8 +338,8 @@ test('SC-03 重跑后通过时结论行与重跑结果读起来一致', async fu
   let rerun = null;
   const file = '/mock/project/scripts/tests/verdict-b.test.mjs';
   const name = 'SC-03 偶发失败用例';
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
-    f_setupNpm({ calls, exitCode: 1, stdout: ['TAP version 13', 'ok 1 - SC-03 通过用例', ...f_failBlock(name, '偶发失败', file), '# tests 2', '# pass 1', '# fail 1', ''].join('\n') });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) {
+    f_setupNpm({ fs, calls, exitCode: 1, stdout: ['TAP version 13', 'ok 1 - SC-03 通过用例', ...f_failBlock(name, '偶发失败', file), '# tests 2', '# pass 1', '# fail 1', ''].join('\n') });
     rerun = f_setupRerunGates(t);
   } });
   // 基线：无运行记录、无自动登记的 Bug

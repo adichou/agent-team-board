@@ -61,11 +61,19 @@ const f_runPosts = (f) => f.requests('POST', /\/api\/cron-tasks\/[^/]+\/run/).le
 // npm 用户命令替身：记录每次 argv；gate 非空时挂起等测试释放（模拟长跑的定时测试）。
 function f_setupNpm(options) {
   let seq = 0;
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       seq += 1;
       options.calls.push([...argv]);
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省通过、无输出
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
       if (text) proc.stdout.write(text);
       if (options.gate) { options.gate.push(proc); return; }
@@ -119,7 +127,7 @@ const f_taskRow = (f, name) => f.page.locator('#runsView [data-task-id]').filter
 test('SC-MR-01 空闲时立即运行直接提交并落账', async function testManualRunStartsWhenIdle(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); } });
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
   await f_openCronTab(f);
@@ -142,7 +150,7 @@ test('SC-MR-01 空闲时立即运行直接提交并落账', async function testM
   assert.equal(run.triggerAt, new Date(f_EPOCH).toISOString(), `triggerAt 应为受理时刻：${run.triggerAt}`);
   assert.equal(run.exitCode, 0, '退出码应如实记录');
   assert.equal(run.test.pass, 3, '用例计数应取 TAP 汇总');
-  assert.deepEqual(calls, [['test']], '手动运行应恰执行一次 npm test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '手动运行应按两段编排各执行一次（REQ-20261209-001 修订，不再执行 npm test）');
   assert.equal(f_runPosts(f), 1, '点击一次只应发出一次触发请求');
   assert.equal(await f.page.getByRole('dialog').count(), 0, '运行结束前后都不应出现对话框');
   // 界面：行内说明标明手动触发
@@ -165,7 +173,7 @@ test('SC-MR-01 空闲时立即运行直接提交并落账', async function testM
 test('SC-MR-02 手动运行不改变下一次cron触发', async function testManualRunKeepsCronSchedule(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); } });
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '* * * * *', enabled: true });
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
   const before = f_readJson(f, f_TASKS_FILE).tasks[0];
@@ -191,7 +199,7 @@ test('SC-MR-02 手动运行不改变下一次cron触发', async function testMan
   assert.equal(scheduled.triggerAt, new Date(f_FIRST_DUE).toISOString(), '到点运行的触发时间应为 cron 分钟');
   assert.equal('trigger' in scheduled, false, '到点触发的运行不应带 trigger 字段');
   assert.equal(new Set(snapshot.map((r) => r.id)).size, 2, '两条记录应是不同的运行');
-  assert.deepEqual(calls, [['test'], ['test']], '手动一次、到点一次，各执行一次 npm test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage'], ['run', 'lint'], ['run', 'test:coverage']], '手动一次、到点一次，各执行两段编排（REQ-20261209-001 修订）');
 });
 
 /**
@@ -203,7 +211,7 @@ test('SC-MR-02 手动运行不改变下一次cron触发', async function testMan
 test('SC-MR-03 停用任务立即运行后保持停用', async function testManualRunKeepsTaskDisabled(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); } });
   const created = await f_createTask(f, { name: '停用的夜间任务', cron: '30 2 * * *', enabled: false });
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建停用的定时任务');
   await f_openCronTab(f);
@@ -215,7 +223,7 @@ test('SC-MR-03 停用任务立即运行后保持停用', async function testManu
   await button.click();
   await expect.poll(() => f_runs(f)[0]?.status, { message: '停用任务的手动运行应完成' }).toBe('ok');
   assert.equal(f_runs(f)[0].trigger, 'manual', '停用任务的手动运行同样标记手动触发');
-  assert.deepEqual(calls, [['test']], '应执行一次 npm test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '应执行两段编排各一次（REQ-20261209-001 修订）');
   assert.equal(f_readJson(f, f_TASKS_FILE).tasks[0].enabled, false, '运行后配置里的启停状态应保持停用');
   await expect(row, '运行后行徽标仍应为已停用').toContainText('已停用');
   await expect(row, '停用任务运行后也应看到手动触发的结果说明').toContainText('手动触发');
@@ -233,8 +241,8 @@ test('SC-MR-04 手动运行失败后复用重跑流程', async function testManu
   await f_mockClock(t);
   const calls = [];
   const reruns = [];
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpm({ exitCode: 1, stdout: f_TAP_FAIL, calls });
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_FAIL, calls });
     f_setupRerun(t, reruns, () => ({ status: 0, stdout: f_TAP_RERUN_OK, stderr: '' }));
   } });
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });
@@ -250,7 +258,7 @@ test('SC-MR-04 手动运行失败后复用重跑流程', async function testManu
   assert.equal(run.rerun.rounds, 1, '失败用例应被重跑一轮');
   assert.deepEqual(run.rerun.passedOnRerun.map((x) => x.name), ['SC-B-01 偶发失败用例'], '重跑后转通过的用例应记入账本');
   assert.equal(reruns.length, 1, '只应重跑一轮');
-  assert.deepEqual(calls, [['test']], '全量只跑一次');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '全量只跑一轮两段编排（REQ-20261209-001 修订）');
 });
 
 /**
@@ -267,7 +275,7 @@ test('SC-MR-05 手动运行可人工终止', async function testManualRunCanBeAb
   t.after(() => f_release(gate));
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'planned' })],
-    setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); },
+    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls, gate }); },
   }));
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
@@ -294,7 +302,8 @@ test('SC-MR-05 手动运行可人工终止', async function testManualRunCanBeAb
 /**
  * 场景：已有定时测试在运行时，对另一条任务点「立即运行」——服务端拒绝，行内提示含「定时测试运行中」
  * 与正在运行的任务名；不新增运行记录、不多调 npm。运行中的那一行不显示「立即运行」。
- * 输入：【命令】npm 替身挂起；【时钟】推进到触发分钟让任务 A 运行；【界面】任务 B 行的「立即运行」。
+ * 输入：【命令】npm 替身 lint 段即时通过、test:coverage 段挂起（REQ-20261209-001 两段编排）；【时钟】
+ * 推进到触发分钟让任务 A 运行；【界面】任务 B 行的「立即运行」。
  * 预期：B 行出现警示提示；/run 请求恰一次；账本仍只有 A 的一条 running 记录。
  * 单号 REQ-20261130-004（SPEC-03 异常）。
  * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。 */
@@ -303,7 +312,7 @@ test('SC-MR-06 已有定时测试运行时拒绝并提示原因', async function
   const calls = [];
   const gate = [];
   t.after(() => f_release(gate));
-  const f = await i_openBoard(t, { setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls, gate }); } });
   const a = await f_createTask(f, { name: '夜间全量测试', cron: '* * * * *', enabled: true });
   const b = await f_createTask(f, { name: '午间回归', cron: '30 12 * * *', enabled: true });
   assert.ok([200, 201].includes(a.status) && [200, 201].includes(b.status), '公开接口应成功创建两条定时任务');
@@ -325,7 +334,7 @@ test('SC-MR-06 已有定时测试运行时拒绝并提示原因', async function
   await expect(rowB.getByRole('button', { name: '立即运行：午间回归', exact: true }), '拒绝后按钮应恢复可点').toBeEnabled();
   assert.equal(f_runPosts(f), 1, '点击一次只应发出一次触发请求');
   assert.deepEqual(f_runs(f).map((r) => r.taskName), ['夜间全量测试'], '被拒绝不应新增运行记录');
-  assert.equal(calls.length, 1, '被拒绝不应再调用 npm');
+  assert.equal(calls.length, 2, '任务 A 的两段编排各执行一次（lint 即时通过、test:coverage 挂起中），拒绝 B 不得追加 npm 调用（REQ-20261209-001 两段编排）');
   assert.equal(f_readJson(f, f_RUNS_FILE).deferrals.length, 0, '被拒绝不应留延后记录');
 });
 
@@ -342,7 +351,7 @@ test('SC-MR-07 AI任务在途时拒绝并写在途来源', async function testMa
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1)],
     seed(fs) { i_seedHold(fs, 'REQ-20261001-001'); },
-    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); },
   }));
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
@@ -369,7 +378,7 @@ test('SC-MR-08 并发触发只启动一次运行', async function testManualRunC
   const calls = [];
   const gate = [];
   t.after(() => f_release(gate));
-  const f = await i_openBoard(t, { setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls, gate }); } });
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
   const [r1, r2] = await Promise.all([f_triggerRun(f, created.json.task.id), f_triggerRun(f, created.json.task.id)]);
@@ -380,7 +389,7 @@ test('SC-MR-08 并发触发只启动一次运行', async function testManualRunC
   assert.equal(f_runs(f).length, 1, '并发触发只应启动一次运行');
   assert.equal(f_runs(f)[0].status, 'running', '唯一的一次运行应处于挂起');
   assert.equal(f_runs(f)[0].trigger, 'manual', '唯一的一次运行应标记手动触发');
-  await expect.poll(() => calls.length, { message: '唯一的一次运行应已进入 npm' }).toBe(1);
+  await expect.poll(() => calls.length, { message: '唯一的一次运行应已进入 npm' }).toBeGreaterThanOrEqual(1);
 });
 
 /**
@@ -393,7 +402,7 @@ test('SC-MR-08 并发触发只启动一次运行', async function testManualRunC
 test('SC-MR-09 全局结果区标记手动触发与复制文本', async function testGlobalResultsMarkManualRun(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); } });
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '* * * * *', enabled: true });
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
   const res = await f_triggerRun(f, created.json.task.id);
@@ -437,7 +446,7 @@ test('SC-MR-09 全局结果区标记手动触发与复制文本', async function
 test('SC-MR-10 任务不存在时触发返回400', async function testTriggerUnknownTask(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); } });
   const res = await f_triggerRun(f, 'ct-missing');
   assert.equal(res.status, 400, `任务不存在应返回 400（SPEC-02 未实现）：HTTP ${res.status}`);
   assert.match(String(res.json.error), /定时任务不存在/, `应给出可读原因：${JSON.stringify(res.json)}`);

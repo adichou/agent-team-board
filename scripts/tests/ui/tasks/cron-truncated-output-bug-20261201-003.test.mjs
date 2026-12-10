@@ -4,7 +4,8 @@
 // node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定（与
 // cron-run-failure 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
 // 覆盖面：输出被截断且含失败用例（EXPECT-01 正常流程）、输出被截断且全部通过（EXPECT-01）、
-// 输出被截断且看不到任何用例结果（EXPECT-01 异常流程）。真正的 lint 失败仍由
+// lint 段失败且 lint 输出被截断（EXPECT-01 异常流程；REQ-20261209-001 两段编排修订：进程边界即
+// 结论，截断只影响保存与展示，不再有「无法判断」形态）。真正的 lint 失败仍由
 // cron-run-failure-req-20261030-001 的 SC-CR-05 验证，本文件不重复。
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -47,11 +48,19 @@ const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.st
 // 替身，不替换解析/归属/提 Bug 逻辑）
 function f_setupNpm(options) {
   let seq = 0;
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       seq += 1;
       options.calls?.push([...argv]);
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段按 options.lint 回应（缺省即时通过）
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       const code = typeof options.exitCode === 'function' ? options.exitCode(seq) : options.exitCode;
       const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
       if (text) proc.stdout.write(text);
@@ -134,8 +143,8 @@ test('SC-TR-01 输出截断且有失败用例时如实报告测试失败', async
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(3, { id: 'REQ-20261101-003', title: '单号归属条目', status: 'planned' })],
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_longOutput({ head: f_TAP_HEAD, summary: f_FAIL_SUMMARY }), calls });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_longOutput({ head: f_TAP_HEAD, summary: f_FAIL_SUMMARY }), calls });
       f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_rerunFailTap, stderr: '' }));
     },
   }));
@@ -145,7 +154,7 @@ test('SC-TR-01 输出截断且有失败用例时如实报告测试失败', async
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '重跑与后续阶段结束后应落入终态' }).toMatch(/^(ok|failed)$/);
   const run = f_runs(f)[0];
-  assert.deepEqual(calls, [['test']], '全量 npm test 只执行一次');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订）');
   assert.equal(run.status, 'failed', `有保留失败应记 failed：${JSON.stringify(run).slice(0, 300)}`);
   assert.equal(run.exitCode, 1, '退出码如实记录');
   // lint 与测试段如实记录：lint 是 npm test 的前置步骤，测试用例已经执行说明 lint 已通过
@@ -203,14 +212,14 @@ test('SC-TR-01 输出截断且有失败用例时如实报告测试失败', async
 test('SC-TR-02 输出截断但全部通过时仍说明已截断', async function testTruncatedOutputAllPass(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpm({ exitCode: 0, stdout: f_longOutput({ head: f_PASS_HEAD, summary: f_PASS_SUMMARY }), calls }); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_longOutput({ head: f_PASS_HEAD, summary: f_PASS_SUMMARY }), calls }); } });
   assert.deepEqual(f_runs(f), [], '触发前没有运行记录');
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '全部通过应落入通过终态' }).toBe('ok');
   const run = f_runs(f)[0];
-  assert.deepEqual(calls, [['test']], '全量 npm test 只执行一次');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订）');
   assert.equal(run.exitCode, 0, '退出码如实记录');
   assert.equal(run.lint.ok, true, 'lint 通过');
   assert.equal(run.test.ran, true, '测试已运行');
@@ -225,19 +234,20 @@ test('SC-TR-02 输出截断但全部通过时仍说明已截断', async function
 });
 
 /**
- * 场景：npm test 非零退出，输出超过保存上限且保存范围内没有任何用例结果行（如 pretest 的 lint
- * 报错极多把后面的内容挤出了保存范围），无法判断 lint 与测试各自的情况。
- * 输入：【命令】npm 替身退出码 1、ESLint 风格的长输出；【时钟】推进到触发分钟。
- * 预期：运行记失败；摘要点明「输出过长已截断」并说明无法判断 lint 与测试是否执行，不写「lint 失败」
- * 「测试未运行」；lint 段不记为失败；自动提 1 条说明截断的 Bug，正文不含「测试未运行」；不启动重跑。
- * 单号 BUG-20261201-003（EXPECT-01 异常流程）。
- * 当前红灯原因：代码把「无 TAP 汇总」当作 lint 失败，摘要写「lint 失败，测试未运行：error: |-」。 */
+ * 场景：lint 段非零退出且 lint 输出超过保存上限（报错极多），保存范围内没有任何用例结果行——两段编排
+ * 下进程边界即结论（REQ-20261209-001 SPEC-02 修订）：静态检查失败、测试段未启动，截断只影响保存与
+ * 展示，不再有「无法判断」形态（测试段截断且无用例结果的分支由实现保留，形态已不可达 lint 混流）。
+ * 输入：【命令】npm 替身 lint 段退出码 1、ESLint 风格的长输出；【时钟】推进到触发分钟。
+ * 预期：运行记失败；摘要说明「lint 失败，测试未运行」并点明「输出过长已截断」；自动提 1 条 Bug，正文
+ * 说明截断并随运行摘要如实带出「测试未运行」的确定性归因（lint 报错摘要取自保存范围内的前段输出）；
+ * 不启动重跑；界面按既有 lint 失败方式显示提示（REQ-20261209-001 界面设计：反馈与既有 lint 失败一致）。
+ * 单号 BUG-20261201-003（EXPECT-01 异常流程）；修订依据 REQ-20261209-001（SPEC-02）。 */
 test('SC-TR-03 输出截断且看不到用例结果时说明无法判断', async function testTruncatedOutputNoCaseResults(t) {
   await f_mockClock(t);
   const reruns = [];
   const calls = [];
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpm({ exitCode: 1, stdout: f_longOutput({ head: f_LINT_HEAD, summary: [] }), calls });
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpm({ fs, exitCode: 1, stdout: f_longOutput({ head: f_LINT_HEAD, summary: [] }), lint: { exitCode: 1, stdout: f_longOutput({ head: f_LINT_HEAD, summary: [] }) }, calls });
     f_setupRerun(t, reruns, () => ({ status: 1, stdout: '', stderr: '' }));
   } });
   assert.equal(f_bugDirs(f).length, 0, '触发前无任何 Bug');
@@ -246,25 +256,23 @@ test('SC-TR-03 输出截断且看不到用例结果时说明无法判断', async
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '无法判断的运行应按失败收尾' }).toBe('failed');
   const run = f_runs(f)[0];
-  assert.deepEqual(calls, [['test']], '全量 npm test 只执行一次');
+  assert.deepEqual(calls, [['run', 'lint']], 'lint 段失败即止，测试进程不启动（REQ-20261209-001 修订：进程边界确定性归因）');
   assert.equal(reruns.length, 0, '没有失败用例明细时不启动重跑');
   assert.equal(run.exitCode, 1, '退出码如实记录');
-  assert.notEqual(run.lint?.ok, false, `无法判断 lint 结果时不得记为 lint 失败：${JSON.stringify(run.lint)}`);
-  assert.match(run.lint?.error || '', /截断/, `lint 段的错误说明应点明输出被截断：${JSON.stringify(run.lint)}`);
-  assert.equal(run.test.ran, false, '没有任何用例结果，测试段不记为已运行');
-  assert.match(run.summary, /输出过长[^\n]*截断/, `摘要应说明输出过长已截断：${run.summary}`);
-  assert.match(run.summary, /无法判断/, `摘要应说明无法判断 lint 与测试是否执行：${run.summary}`);
-  assert.doesNotMatch(run.summary, /lint\s*失败/, `摘要不得断言 lint 失败：${run.summary}`);
-  assert.doesNotMatch(run.summary, /测试未运行/, `摘要不得断言测试未运行：${run.summary}`);
+  assert.equal(run.lint?.ok, false, `lint 进程非零退出应记静态检查失败（REQ-20261209-001 两段编排，进程边界确定性归因）：${JSON.stringify(run.lint)}`);
+  assert.equal(run.test.ran, false, '测试段不记为已运行');
+  assert.match(run.summary, /lint 失败，测试未运行/, `摘要应说明 lint 失败测试未运行：${run.summary}`);
   const bugs = f_bugDirs(f);
   assert.equal(bugs.length, 1, `运行失败应自动创建 1 条 Bug：${bugs.join(',')}`);
   const readme = f.environment.fs.readTextFile(`${f_BUGS_DIR}/${bugs[0]}/README.md`);
   assert.match(readme, /截断/, 'Bug 应说明输出被截断');
-  assert.doesNotMatch(readme, /测试未运行/, 'Bug 不得写「测试未运行」');
+  assert.match(readme, /测试未运行/, 'Bug 正文随运行摘要如实记「lint 失败，测试未运行」（REQ-20261209-001 SPEC-02 进程边界确定性归因）');
   assert.doesNotMatch(readme, /lint 错误原因：error:/, 'Bug 不得把测试报错片段当作 lint 错误原因');
   assert.deepEqual(run.bugIds, [bugs[0]], '账本应关联自动 Bug 单号');
   await f.page.locator('#btnGlobal').click();
   const region = f.page.locator('[aria-label="定时测试结果"]');
   await expect(region.locator('.cron-run-summary-text'), '界面摘要应说明输出过长已截断').toContainText(/输出过长[\s\S]*截断/);
-  await expect(region.locator('.cron-lint-note'), '无法判断 lint 结果时卡片不显示 lint 失败提示').toHaveCount(0);
+  const lintNote = region.locator('.cron-lint-note');
+  await expect(lintNote, 'lint 段失败时卡片按既有 lint 失败方式显示提示（REQ-20261209-001 界面设计）').toBeVisible();
+  await expect(lintNote, '提示应写明 lint 失败').toContainText('lint 失败');
 });

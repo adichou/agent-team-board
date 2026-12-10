@@ -137,10 +137,11 @@ async function f_rebindPort(port) {
   return bound;
 }
 
-// 私有：装配内存世界并经真实 atb serve 命令启动看板；npm 用户命令替身交付首轮 TAP 后挂起不退出（hang）
-// 或以退出码 1 结束，
-// 记下虚拟子进程 pid 与退出信号；重跑的 node --test 交给内置虚拟测试运行器真实执行并计数启动与结束
-async function f_openBoard(t, { firstRoundTAP = f_TAP_FIRST_ROUND, hang = false } = {}) {
+// 私有：装配内存世界并经真实 atb serve 命令启动看板；npm 用户命令替身（REQ-20261209-001 两段编排）：
+// lint 段在 hang 时挂起不退出（QA05 关停场景观测的当前段）、否则即时通过；测试段交付首轮 TAP 后
+// 挂起不退出（hang）或以 firstRoundExitCode（缺省 1，首轮失败进重跑）结束；记下虚拟子进程 pid 与
+// 退出信号；重跑的 node --test 交给内置虚拟测试运行器真实执行并计数启动与结束
+async function f_openBoard(t, { firstRoundTAP = f_TAP_FIRST_ROUND, firstRoundExitCode = 1, hang = false } = {}) {
   const port = await f_freePort();
   t.after(() => {
     liteTimer.t_unmock();
@@ -151,6 +152,8 @@ async function f_openBoard(t, { firstRoundTAP = f_TAP_FIRST_ROUND, hang = false 
   liteProcess.t_mock({ cwd: f_ROOT });
   liteTimer.t_mock({ now: Date.parse('2026-11-25T10:00:30.000Z') });
   liteFs.mkdirSync('/tmp', { recursive: true });
+  liteFs.mkdirSync(f_ROOT, { recursive: true });
+  liteFs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
   liteFs.mkdirSync(`${f_ROOT}/agent-team-board/data`, { recursive: true });
   liteFs.writeFileSync('/mock/registry.json', JSON.stringify({ version: 1, projects: [f_ROOT] }));
   const spawned = [];
@@ -160,16 +163,21 @@ async function f_openBoard(t, { firstRoundTAP = f_TAP_FIRST_ROUND, hang = false 
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'test') {
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段先行
         spawned.push(proc.pid);
-        proc.stdout.write(firstRoundTAP);
         proc.on('exit', (code, signal) => { exitSignals.push(signal); });
-        if (hang) return; // 写完首轮 TAP 后挂起不退出，模拟还没跑完的全量测试
-        proc.emit('exit', 1, null);
-        proc.emit('close', 1, null);
+        if (hang) return; // 挂起不退出，模拟还没跑完的静态检查（QA05 关停时被结束的当前段）
+        proc.emit('exit', 0, null);
+        proc.emit('close', 0, null);
+        return;
       }
-      proc.emit('exit', 0, null);
-      proc.emit('close', 0, null);
+      // REQ-20261209-001 两段编排：lint 通过后才是 test:coverage 段——首轮 TAP 由这一段交付
+      spawned.push(proc.pid);
+      proc.stdout.write(firstRoundTAP);
+      proc.on('exit', (code, signal) => { exitSignals.push(signal); });
+      if (hang) return; // 写完首轮 TAP 后挂起不退出，模拟还没跑完的全量测试
+      proc.emit('exit', firstRoundExitCode, null);
+      proc.emit('close', firstRoundExitCode, null);
     },
   });
   const node = mgr.command('node');
@@ -209,16 +217,17 @@ async function f_shutdown(f, signal) {
 }
 
 /**
- * 场景：定时测试全量阶段运行中，看板服务收到 SIGINT（终端里按 Ctrl-C 停止看板走的就是这条路）。
- * 输入：【文件】内存项目与注册表；【命令】atb serve 启动看板，npm 替身挂起不退出；【界面/API】公开接口
+ * 场景：定时测试静态检查（lint）阶段运行中，看板服务收到 SIGINT（终端里按 Ctrl-C 停止看板走的就是
+ * 这条路；REQ-20261209-001 两段编排：首段 lint 挂起即被关停场景观测的当前段）。
+ * 输入：【文件】内存项目与注册表；【命令】atb serve 启动看板，npm 替身 lint 段挂起不退出；【界面/API】公开接口
  * 创建定时任务并手动触发一次运行；【进程】向健康接口返回的服务 PID 发送 SIGINT。
  * 预期：服务退出、端口释放；运行中的定时测试子进程随关停结束，且是以 SIGKILL 被结束（强退口径与 SIGTERM 一致）。
- * 单号：BUG-20261204-006（EXPECT-02）
+ * 单号：BUG-20261204-006（EXPECT-02）；装配修订依据 REQ-20261209-001（SPEC-01）
  */
 test('SC-BUG6-QA05 SIGINT 关停服务时运行中的定时测试子进程以 SIGKILL 结束', async function testSigintShutdownKillsCronChild(t) {
   const f = await f_openBoard(t, { hang: true });
   await f_createAndTrigger(f);
-  await expect.poll(() => f.spawned.length, { timeout: 15_000, message: '定时测试应已拉起 npm test 子进程' }).toBe(1);
+  await expect.poll(() => f.spawned.length, { timeout: 15_000, message: '定时测试应已拉起首段 lint（npm run lint）子进程（REQ-20261209-001 两段编排）' }).toBe(1);
   const childPid = f.spawned[0];
   assert.equal(f_processExists(childPid), true, '关停前定时测试子进程应存活');
   assert.equal(JSON.parse(liteFs.readFileSync(f_RUNS_FILE, 'utf8')).runs[0].status, 'running', '关停前这一轮定时测试应在运行中');
@@ -233,7 +242,8 @@ test('SC-BUG6-QA05 SIGINT 关停服务时运行中的定时测试子进程以 SI
 /**
  * 场景：首轮失败后进入失败重跑，重跑目标文件里的用例挂住不退出；此刻看板服务收到 SIGTERM（重启 / 停止 /
  * Electron 壳退出）。全量阶段的 npm 已经退出，此刻活着的是重跑阶段拉起的 node --test。
- * 输入：【文件】真实临时目录里的挂住用例文件；【命令】npm 替身交付失败 TAP，重跑交给内置虚拟测试运行器
+ * 输入：【文件】真实临时目录里的挂住用例文件；【命令】npm 替身 lint 段即时通过、test:coverage 段交付
+ * 首轮失败 TAP（REQ-20261209-001 两段编排），重跑交给内置虚拟测试运行器
  * 真实执行；【界面/API】创建定时任务并手动触发；【进程】向服务 PID 发送 SIGTERM。
  * 预期：关停前重跑进程在运行、账本 running；关停后挂住的重跑进程被结束，服务退出、端口释放；没有第三层
  * 新启动的重跑。
@@ -258,18 +268,19 @@ test('SC-BUG6-QA06 重跑阶段关停服务时挂住的重跑进程被结束', a
 
 /**
  * 场景：一轮定时测试已经正常落账结束，之后用户停止看板服务——关停清单里没有运行中的定时测试子进程。
- * 输入：【命令】npm 替身交付失败 TAP 并自行退出（整轮在关停前已落账）；【界面/API】创建定时任务并手动触发，
+ * 输入：【命令】npm 替身 lint 段即时通过、test:coverage 段交付全通过 TAP 并以退出码 0 结束（REQ-20261209-001
+ * 两段编排，整轮在关停前已落账）；【界面/API】创建定时任务并手动触发，
  * 等账本离开 running；【进程】向服务 PID 发送 SIGTERM。
  * 预期：没有子进程可结束时关停不出错，服务正常退出、端口释放，已落账的运行记录不被改写。
  * 单号：BUG-20261204-006（EXPECT-02 无运行分支 / 回归保持）
  */
 test('SC-BUG6-QA07 没有运行中的定时测试时关停服务不影响已落账记录', async function testShutdownWithoutActiveCronRun(t) {
-  const f = await f_openBoard(t, { firstRoundTAP: f_TAP_ALL_PASS });
+  const f = await f_openBoard(t, { firstRoundTAP: f_TAP_ALL_PASS, firstRoundExitCode: 0 });
   await f_createAndTrigger(f);
   await expect.poll(() => JSON.parse(liteFs.readFileSync(f_RUNS_FILE, 'utf8')).runs[0].status, { timeout: 15_000, message: '全量通过的一轮应落账' }).toBe('ok');
   const before = JSON.parse(liteFs.readFileSync(f_RUNS_FILE, 'utf8')).runs[0];
   assert.equal(f.reruns.length, 0, '基线：全量通过，没有重跑');
-  assert.equal(f_processExists(f.spawned[0]), false, '基线：npm test 已自行退出');
+  assert.equal(f_processExists(f.spawned[0]), false, '基线：首段 lint 进程已自行退出');
 
   await f_shutdown(f, 'SIGTERM');
 

@@ -1,5 +1,6 @@
 // REQ-20261204-001 定时测试运行进度（展示口径）：浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。
-// 环境边界经 litenvi-node：npm 用户命令替身以闸门挂起（命令边界，不替换调度、执行、落账逻辑）；
+// 环境边界经 litenvi-node：npm 用户命令替身以闸门挂起并分段交付输出（REQ-20261209-001 两段编排：
+// lint 段与 test:coverage 段按进程边界推进；命令边界，不替换调度、执行、落账逻辑）；
 // 时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定
 //（与 cron-run-trigger 同型装配）。页面周期定时挂起，经 i_runPollCycle 推进并等刷新落定（REQ-20261208-006）。
 // 覆盖面：上线前的历史运行不显示阶段且不报错（SPEC-08）、切换英文后阶段进度完整显示英文（SPEC-09）、
@@ -28,8 +29,6 @@ const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
 const f_TASK_NAME = '每天自动化测试';
 const f_T0 = '2026-12-04T09:30:05.000Z'; // 本轮运行开始的虚拟时刻
 const f_TAP_OK = ['TAP version 13', 'ok 1 - a', '# tests 1', '# pass 1', '# fail 0', ''].join('\n');
-// npm 为 test 脚本打印的标题行（进入全量测试阶段的判定标志之一）
-const f_TEST_BANNER = '\n> demo-project@1.0.0 test\n> node --test\n\n';
 
 const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
 const f_exists = (f, p) => f.environment.fs.exists(p);
@@ -56,12 +55,27 @@ const f_clockText = (f, iso) => f.page.evaluate((value) => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }, iso);
 
-// npm 用户命令替身：记录 argv；gate 非空时挂起（不退出），由用例分段写入 stdout 并释放
+// npm 用户命令替身（REQ-20261209-001 两段编排）：argv 为 ['run','lint'] 时 lint 段缺省通过、无输出
+//（可用 options.lint 覆写为失败），其余 argv（['run','test:coverage'] 等）按调用方给的 exitCode /
+// stdout 回应；gate 非空时挂起（不退出），由用例分段写入 stdout 并释放（两段按到达序共用一份 gate）。
+// 同时把 lint 与 test:coverage 脚本种子进 /mock/project/package.json（新编排启动前检查脚本配置）。
 function f_setupNpm(options) {
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({
+    name: 'demo-project', version: '1.0.0',
+    scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' },
+  }));
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       options.calls.push([...argv]);
+      if (argv[0] === 'run' && argv[1] === 'lint') {
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        if (options.gate) { options.gate.push(proc); return; }
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       if (options.stdout) proc.stdout.write(options.stdout);
       if (options.gate) { options.gate.push(proc); return; }
       proc.emit('exit', options.exitCode ?? 0, null);
@@ -156,7 +170,7 @@ test('SC-05 上线前的历史运行不显示阶段且不报错', async function
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedHistory, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedHistory, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   // 基线：账本里只有两条上线前的运行记录，都没有 stages 字段
   const oldRunsBefore = f_runs(f).map((run) => JSON.stringify(run));
   assert.equal(oldRunsBefore.length, 2, '操作前账本应只有两条上线前的运行记录');
@@ -206,7 +220,7 @@ test('SC-06 切换英文后阶段进度完整显示英文', async function testS
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   await f_openCronTab(f);
   await f_startRun(f);
   await liteTimer.t_advanceMs(2_592_000);
@@ -252,7 +266,7 @@ test('SC-07 已用时间刷新不重建结果区', async function testElapsedRef
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedHistory, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedHistory, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   await f_openCronTab(f);
   await f_startRun(f);
   assert.notEqual(await f_text(f_runsStages(f)), null, '运行中任务模块应显示阶段列表');
@@ -281,12 +295,14 @@ test('SC-07 已用时间刷新不重建结果区', async function testElapsedRef
 /**
  * 场景：一次定时测试成功结束（静态检查 38 秒、全量测试 3 分 06 秒），之后又有新的一次运行；
  * 在全局弹窗展开这条已结束运行的「查看输出」回看各阶段耗时。
- * 输入：【文件】一条启用的定时任务；【命令】第一次 npm 替身挂起、先写入 test 脚本标题行再释放为
- * 通过的 TAP，第二次 npm 替身直接通过；【界面】任务行「立即运行」两次 → 顶栏「全局」→
- * 历史运行「查看输出」；【时钟】第一次运行中推进 38 秒与 3 分 06 秒，两次运行之间推进 1 分钟。
+ * 输入：【文件】一条启用的定时任务；【命令】第一次运行的两段都挂起：lint 段推进 38 秒后释放为
+ * 退出码 0（REQ-20261209-001 两段编排修订：阶段分界=进程边界，不再写 test 脚本标题行），测试段
+ * 再推进 3 分 06 秒后释放为通过的 TAP；第二次运行两段直接通过；【界面】任务行「立即运行」两次 →
+ * 顶栏「全局」→ 历史运行「查看输出」；【时钟】第一次运行中推进 38 秒与 3 分 06 秒，两次运行之间
+ * 推进 1 分钟。
  * 预期：第一次运行的账本记静态检查通过 38 秒、全量测试通过 3 分 06 秒；它进入历史列表后，
  * 「查看输出」展开里显示同样的阶段列表；最近一次摘要卡（第二次运行）也有自己的阶段列表。
- * 单号：REQ-20261204-001（SPEC-02）。
+ * 单号：REQ-20261204-001（SPEC-02）；修订依据 REQ-20261209-001（SPEC-01）。
  * 当前红灯原因：账本没有 stages 字段，运行开始的静态检查状态断言失败。 */
 test('SC-10 结束后的运行在历史展开里可回看各阶段耗时', async function testFinishedRunKeepsStageDurationsInHistory(t) {
   await f_mockClock(t);
@@ -294,13 +310,18 @@ test('SC-10 结束后的运行在历史展开里可回看各阶段耗时', async
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
   let seq = 0;
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() {
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) {
+    fs.writeTextFile('/mock/project/package.json', JSON.stringify({
+      name: 'demo-project', version: '1.0.0',
+      scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' },
+    })); // REQ-20261209-001 两段编排：启动前检查脚本配置
     mgr.t_defineUserCommand('npm', {
       i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
       i_run(argv, ctx, proc) {
         seq += 1;
         calls.push([...argv]);
-        if (seq === 1) { gate.push(proc); return; } // 第一次运行挂起，由用例分段放行
+        if (seq <= 2) { gate.push(proc); return; } // 第一次运行的两段都挂起，由用例分段放行（REQ-20261209-001 两段编排）
+        if (argv[0] === 'run' && argv[1] === 'lint') { proc.emit('exit', 0, null); proc.emit('close', 0, null); return; } // 第二次运行的 lint 段直接通过
         proc.stdout.write(f_TAP_OK);
         proc.emit('exit', 0, null);
         proc.emit('close', 0, null);
@@ -309,12 +330,14 @@ test('SC-10 结束后的运行在历史展开里可回看各阶段耗时', async
   } });
   // 基线：无运行记录
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
-  // 输入：第一次运行——推进 38 秒后输出 test 脚本标题行，再推进 3 分 06 秒后以通过的 TAP 结束
+  // 输入：第一次运行——推进 38 秒后释放 lint 进程（阶段分界=进程边界），再推进 3 分 06 秒后以通过的 TAP 结束测试段
   await f_openCronTab(f);
   await f_startRun(f);
+  assert.deepEqual(calls, [['run', 'lint']], 'lint 进程应先行且测试进程未启动（REQ-20261209-001 两段编排）');
   await liteTimer.t_advanceMs(38_000);
-  assert.equal(f_runs(f)[0]?.stages?.lint?.status, 'running', `标题行出现前应处于静态检查进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
-  gate[0].stdout.write(f_TEST_BANNER);
+  assert.equal(f_runs(f)[0]?.stages?.lint?.status, 'running', `lint 进程结束前应处于静态检查进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
+  f_finishNpm(gate.shift(), '', 0);
+  await expect.poll(() => calls.length, { timeout: 10_000, message: '等待 test:coverage 进程启动（装配等待）' }).toBe(2);
   await expect.poll(() => f_runs(f)[0]?.stages?.test?.status, { message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
   await liteTimer.t_advanceMs(186_000);
   f_finishNpm(gate.shift(), f_TAP_OK);
@@ -322,13 +345,13 @@ test('SC-10 结束后的运行在历史展开里可回看各阶段耗时', async
   // 预期 1：第一次运行的账本保留各阶段耗时
   assert.equal(f_runs(f)[0].stages?.lint?.durationMs, 38_000, '静态检查耗时应保留为 38 秒');
   assert.equal(f_runs(f)[0].stages?.test?.durationMs, 186_000, '全量测试耗时应保留为 3 分 06 秒');
-  // 输入：推进 1 分钟后第二次运行（直接通过），第一次进入历史列表
+  // 输入：推进 1 分钟后第二次运行（两段直接通过），第一次进入历史列表
   await liteTimer.t_advanceMs(60_000);
   await f_refresh(f);
   await f.page.locator('#runsView [data-task-id]').getByRole('button', { name: `立即运行：${f_TASK_NAME}`, exact: true }).click();
   await expect.poll(() => f_runs(f)[1]?.status, { message: '等待第二次运行结束（装配等待）' }).toBe('ok');
   await f_refresh(f);
-  assert.deepEqual(calls, [['test'], ['test']], '两次运行各执行一条 npm test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage'], ['run', 'lint'], ['run', 'test:coverage']], '两次运行各执行两段编排（REQ-20261209-001 修订，不再执行 npm test）');
   // 输入：打开全局面板，展开第一次运行的「查看输出」
   await f_openGlobal(f);
   const firstId = f_runs(f)[0].id;

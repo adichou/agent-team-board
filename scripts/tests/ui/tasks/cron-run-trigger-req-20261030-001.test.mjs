@@ -54,11 +54,19 @@ const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).run
 function f_setupNpm(options) {
   let seq = 0;
   const exitCode = options.exitCode ?? 0;
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: exitCode, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       seq += 1;
       options.calls.push([...argv]);
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省通过、无输出
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
       if (text) proc.stdout.write(text);
       if (options.gate) { options.gate.push(proc); return; }
@@ -103,7 +111,7 @@ test('SC-CR-01 空闲时到期触发执行npm test并落账本', async function 
   await f_mockClock(t);
   const calls = [];
   const f = await i_openBoard(t, {
-    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); }, // setup 晚于卷装配：命令替身落内存卷
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); }, // setup 晚于卷装配：命令替身落内存卷
   });
   // 基线：无账本、无调用
   assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前不应有运行账本');
@@ -114,8 +122,11 @@ test('SC-CR-01 空闲时到期触发执行npm test并落账本', async function 
     `创建定时任务接口应可用（SPEC-01/03 未实现）：HTTP ${created.status} ${JSON.stringify(created.json ?? created.text ?? '').slice(0, 200)}`);
   await liteTimer.t_advanceMs(61_000);
   // npm 恰一次全量调用
-  await expect.poll(() => calls.length, { timeout: 15_000, message: '到期触发应执行 npm test' }).toBe(1);
-  assert.deepEqual(calls[0], ['test'], `定时运行应执行 npm test 全量（实际 ${JSON.stringify(calls[0])}）`);
+  await expect.poll(() => calls.length, { timeout: 15_000, message: '到期触发应已进入 npm 调用' }).toBeGreaterThanOrEqual(1);
+  // REQ-20261208-006 调度推进压缩到单次事件轮次后，lint 段 close 到测试段 spawn 晚一个事件轮——
+  // 等两段都已拉起再断言序列（同 SC-CR-03 的装配等待口径，REQ-20261209-001）
+  await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 test:coverage 段应已拉起（装配等待）' }).toBe(2);
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], `定时运行应按两段编排先 npm run lint 再 npm run test:coverage（REQ-20261209-001 修订，不再执行 npm test；实际 ${JSON.stringify(calls)}）`);
   // 独立持久化事实：执行账本（账本行先以 running 出现，运行终态经命令替身 close 事件派发、晚于
   // 行出现一个真实事件轮次——REQ-20261208-006 调度推进压缩到单次事件轮次后需对状态本身轮询观察，
   // 探针实测状态序列 running -> ok；预期值不变）
@@ -155,7 +166,7 @@ test('SC-CR-02 在途时按小时延后留痕解除后触发', async function te
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1)],
     seed(fs) { i_seedHold(fs, 'REQ-20261001-001'); },
-    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
   }));
   // 基线：在途（等待人工决策）在场，无账本
   assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前不应有运行账本');
@@ -189,13 +200,14 @@ test('SC-CR-02 在途时按小时延后留痕解除后触发', async function te
   await liteTimer.t_advanceMs(3_600_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '解除在途后到点应启动运行' }).toBe(1);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '解除后运行应成功' }).toBe('ok');
-  assert.equal(calls.length, 1, '解除后应恰执行一次 npm test');
+  assert.equal(calls.length, 2, '解除后应恰执行两段编排：lint 与 test:coverage 各一次（REQ-20261209-001）');
 });
 
 /**
- * 场景：定时运行进行中（npm 替身挂起）发起领取——立即返回等待提示（stdout 含「定时测试运行中」
+ * 场景：定时运行进行中（npm 替身 lint 段即时通过、test:coverage 段挂起，REQ-20261209-001 两段编排）
+ * 发起领取——立即返回等待提示（stdout 含「定时测试运行中」
  * 与重试指引）、退出码非 0、不产生认领；释放闸门跑完后再次领取成功、条目进入开发中。
- * 输入：【文件】种子已计划条目 REQ-20261001-001；【命令】npm 替身挂起后释放；【时钟】推进到触发。
+ * 输入：【文件】种子已计划条目 REQ-20261001-001；【命令】npm 替身 test:coverage 段挂起后释放；【时钟】推进到触发。
  * 预期：运行挂起期间 claim 非零退出 + stdout 等待提示 + 条目保持 planned；跑完后 claim 退出 0 且
  * 状态 in-progress（认领锁产生）。
  * 单号 REQ-20261030-001（SPEC-07 反向互斥）。
@@ -206,7 +218,7 @@ test('SC-CR-03 定时运行期间领取等待跑完恢复', async function test_
   const gate = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'planned' })],
-    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls, gate }); },
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls, gate }); },
   }));
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201,
@@ -215,7 +227,8 @@ test('SC-CR-03 定时运行期间领取等待跑完恢复', async function test_
   // 运行已开始且被闸门挂起：账本 running
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '到期应启动运行' }).toBe(1);
   assert.equal(f_runs(f)[0].status, 'running', '挂起中的运行应保持 running 记录');
-  assert.equal(calls.length, 1, 'npm 应已进入调用');
+  await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 lint 段应已即时通过、test:coverage 段应已拉起并被闸门挂起（装配等待，REQ-20261209-001）' }).toBe(2);
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '挂起中的应是 test:coverage 段，lint 段已先行通过（REQ-20261209-001 两段编排）');
   // 输入：运行期间发起领取
   const claim1 = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'tester']);
   assert.notEqual(claim1.code, 0, `定时测试运行中领取应不派发（非零退出）：${claim1.stdout} ${claim1.stderr}`);
@@ -247,7 +260,7 @@ test('SC-CR-07 运行中人工终止后等待任务可开始', async function te
   const gate = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'planned' })],
-    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls, gate }); },
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls, gate }); },
   }));
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201,
@@ -287,7 +300,7 @@ test('SC-CR-11 账本超出保留上限时裁最旧并留痕', async function te
       deferrals: Array.from({ length: 100 }, (_, n) => ({ at: new Date(f_EPOCH - (100 - n) * 86_400_000).toISOString(), taskId: 'old-task', reason: `旧延后-${n}`, nextAttemptAt: new Date(f_EPOCH - (100 - n) * 86_400_000 + 3_600_000).toISOString() })),
       trimmed: { runs: 2, deferrals: 3, lastTrimmedAt: '2026-01-01T00:00:00.000Z' },
     }));
-  }, setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } }));
+  }, setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); } }));
   assert.equal(f_runs(f).length, 50, '运行历史初始满额');
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建接口应成功：${created.status}`);
@@ -298,7 +311,7 @@ test('SC-CR-11 账本超出保留上限时裁最旧并留痕', async function te
   assert.equal(ledger.trimmed.deferrals, 4, '累计延后裁剪数加1');
   f.environment.fs.writeTextFile(f_HOLDS_FILE, JSON.stringify({ version: 1, items: {}, archived: {} }));
   await liteTimer.t_advanceMs(3_600_000);
-  await expect.poll(() => calls.length, { message: '解除在途后到点启动' }).toBe(1);
+  await expect.poll(() => calls.length, { message: '解除在途后到点启动' }).toBeGreaterThanOrEqual(1);
   await expect.poll(() => f_runs(f).some(row => row.taskName === '夜间全量测试' && row.status === 'ok'), { message: '新运行结束' }).toBe(true);
   ledger = f_readJson(f, f_RUNS_FILE);
   assert.equal(ledger.runs.length, 50, '运行历史保持50条');
@@ -311,7 +324,7 @@ test('SC-CR-11 账本超出保留上限时裁最旧并留痕', async function te
 test('SC-CT-05 到点被延后时的任务行', async function test_SC_CT_05_到点被延后时的任务行(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], seed(fs) { i_seedHold(fs, 'REQ-20261001-001'); }, setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } }));
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], seed(fs) { i_seedHold(fs, 'REQ-20261001-001'); }, setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); } }));
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建接口应成功：${created.status}`);
   await liteTimer.t_advanceMs(61_000);
@@ -342,7 +355,7 @@ test('SC-TP-01 定时测试运行期间AI面板的提示', async function test_S
   const calls = [];
   const gate = [];
   t.after(() => f_release(gate));
-  const f = await i_openBoard(t, { setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls, gate }); } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建接口应成功：${created.status}`);
   await liteTimer.t_advanceMs(61_000);
@@ -390,7 +403,7 @@ test('SC-MANUAL-01 手工归因不阻塞定时任务', async function testManual
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'done' })],
     seed: f_seedManualAttribution,
-    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); },
   }));
   assert.equal(f_runs(f).length, 0, '到点前无定时运行');
   const created = await f_createTask(f);
@@ -399,7 +412,9 @@ test('SC-MANUAL-01 手工归因不阻塞定时任务', async function testManual
 
   // 预期 1：到点启动且未新增延后。
   assert.equal(f_runs(f).length, 1, '已结束条目的手工归因不应挡住定时任务');
-  assert.deepEqual(calls, [['test']], '到点应执行一次 npm test');
+  // REQ-20261208-006 调度推进压缩后测试段晚一个事件轮拉起——等两段都已拉起再断言序列（同 SC-CR-03 口径）
+  await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 test:coverage 段应已拉起（装配等待）' }).toBe(2);
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '到点应执行两段编排各一次（REQ-20261209-001 修订）');
   assert.deepEqual(f_readJson(f, f_RUNS_FILE).deferrals, [], '不应为手工归因新增延后记录');
 });
 
@@ -429,7 +444,7 @@ test('SC-MANUAL-02 已延后的任务自动恢复', async function testCronRetri
       }] }));
       fs.writeFileSync(f_RUNS_FILE, JSON.stringify({ version: 1, runs: [], deferrals: [history] }));
     },
-    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); },
   }));
   assert.equal(f_runs(f).length, 0, '重试时间前无运行记录');
   // 经变更入口拉起到期检查循环：只改任务名，不动开关与待重试标记（GET 只读不拉起循环）。
@@ -442,7 +457,9 @@ test('SC-MANUAL-02 已延后的任务自动恢复', async function testCronRetri
   assert.equal(f_runs(f)[0].taskId, 'legacy', '重试应运行原任务');
   assert.deepEqual(f_readJson(f, f_RUNS_FILE).deferrals, [history], '历史延后记录应保留且无新增');
   assert.equal(f_readJson(f, f_TASKS_FILE).tasks[0].pendingRetry ?? null, null, '启动后应清除待重试标记');
-  assert.deepEqual(calls, [['test']], '重试应执行一次 npm test');
+  // REQ-20261208-006 调度推进压缩后测试段晚一个事件轮拉起——等两段都已拉起再断言序列（同 SC-CR-03 口径）
+  await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 test:coverage 段应已拉起（装配等待）' }).toBe(2);
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '重试应执行两段编排各一次（REQ-20261209-001 修订）');
 });
 
 /**
@@ -464,7 +481,7 @@ test('SC-MANUAL-03 真实运行仍触发延后', async function testCronPointsTo
         itemId: 'REQ-20261001-002', runId: 'run-real', executor: 'codex', batchId: 'batch-real', phase: 'reserved',
       }));
     },
-    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); },
   }));
   const created = await f_createTask(f);
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');

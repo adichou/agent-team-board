@@ -60,9 +60,17 @@ const f_refineStateOf = (f) => {
 // npm 用户命令替身：返回受控输出与退出码，stdout 经 proc.stdout.write 交付（命令边界替身，
 // 不替换解析/归属/提 Bug/退回逻辑）
 function f_setupNpm(options) {
-  mgr.t_defineUserCommand('npm', {
+    options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
+mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode, null);
       proc.emit('close', options.exitCode, null);
@@ -189,8 +197,8 @@ test('SC-RET-01 已计划的自动Bug追加失败记录后自动退回已接受'
   const f = await i_openBoard(t, i_boardData({
     items: [f_bugItem({ status: 'planned' })],
     seed(fs) { f_seedLock(fs); },
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
       f_setupRerun(t, () => ({ status: 1, stdout: f_TAP_FAIL(f_MSG_2), stderr: '' }));
     },
   }));
@@ -236,8 +244,8 @@ test('SC-RET-02 开发中已上报的自动Bug追加后退回已接受并完成�
   const f = await i_openBoard(t, i_boardData({
     items: [f_bugItem(f_reportedOverrides())],
     seed(fs) { f_seedLock(fs); },
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
       f_setupRerun(t, () => ({ status: 1, stdout: f_TAP_FAIL(f_MSG_2), stderr: '' }));
     },
   }));
@@ -273,8 +281,8 @@ test('SC-RET-03 已接受的自动Bug追加后状态不动', async function test
   await f_mockClock(t);
   const f = await i_openBoard(t, i_boardData({
     items: [f_bugItem({ status: 'accepted' })],
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
       f_setupRerun(t, () => ({ status: 1, stdout: f_TAP_FAIL(f_MSG_2), stderr: '' }));
     },
   }));
@@ -296,8 +304,8 @@ test('SC-RET-04 待接受的自动Bug追加后保持待接受且明细不显示�
   await f_mockClock(t);
   const f = await i_openBoard(t, i_boardData({
     items: [f_bugItem({ status: 'submitted' })],
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
       f_setupRerun(t, () => ({ status: 1, stdout: f_TAP_FAIL(f_MSG_2), stderr: '' }));
     },
   }));
@@ -328,8 +336,8 @@ test('SC-RET-05 开发中未上报不退回且原因写进运行记录', async f
   const f = await i_openBoard(t, i_boardData({
     items: [f_bugItem({ status: 'in-progress', owner: 'worker-a' })],
     seed(fs) { f_seedLock(fs); },
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
       f_setupRerun(t, () => ({ status: 1, stdout: f_TAP_FAIL(f_MSG_2), stderr: '' }));
     },
   }));
@@ -360,8 +368,8 @@ test('SC-RET-06 受阻原因在查看输出与复制文本可见', async functio
   const f = await i_openBoard(t, i_boardData({
     items: [f_bugItem({ status: 'in-progress', owner: 'worker-a' })],
     seed(fs) { f_seedLock(fs); },
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_FAIL(f_MSG_2) });
       f_setupRerun(t, () => ({ status: 1, stdout: f_TAP_FAIL(f_MSG_2), stderr: '' }));
     },
   }));

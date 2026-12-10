@@ -57,7 +57,11 @@ const f_EPOCH = Date.parse('2026-11-25T10:00:30.000Z'); // 创建任务时刻 10
 const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', '1..2', '# tests 2', '# pass 2', '# fail 0', ''].join('\n');
 
 // npm 用户命令替身：记录每次 argv 并立即正常退出（命令边界替身，不替换调度逻辑）。
-function f_setupNpm(calls) {
+// REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置——npm 替身必须补种子
+// （两脚本齐全），缺种子时运行按 SPEC-04 记失败且不派生任何进程，calls 恒 0（2026-12-10
+// 分析续轮适配：只补替身装配，用例断言不变）。
+function f_setupNpm(fs, calls) {
+  fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
@@ -92,7 +96,7 @@ test('拨快一小时到期检查触发降到个位数且任务照常启动', as
   liteTimer.t_mock({ now: f_EPOCH });
   t.after(() => { liteTimer.t_unmock(); });
   const calls = [];
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], setup() { f_setupNpm(calls); } }));
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], setup({ fs }) { f_setupNpm(fs, calls); } }));
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建任务接口应成功：${created.status}`);
 

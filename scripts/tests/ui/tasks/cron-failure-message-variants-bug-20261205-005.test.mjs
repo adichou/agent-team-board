@@ -47,9 +47,17 @@ const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.st
 // npm 用户命令替身：返回受控输出与退出码（命令边界替身，与既有 cron 用例同构）
 function f_setupNpm(options) {
   let seq = 0;
-  mgr.t_defineUserCommand('npm', {
+    options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
+mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       seq += 1;
       options.calls?.push([...argv]);
       const code = typeof options.exitCode === 'function' ? options.exitCode(seq) : options.exitCode;
@@ -88,8 +96,8 @@ async function f_runCronWithTap(t, tap) {
   await f_mockClock(t);
   const reruns = [];
   const f = await i_openBoard(t, {
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: tap });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: tap });
       f_setupRerun(t, reruns, () => ({ status: 1, stdout: tap, stderr: '' }));
     },
   });
@@ -98,6 +106,9 @@ async function f_runCronWithTap(t, tap) {
   assert.equal(created.status === 200 || created.status === 201, true, `创建定时任务接口应可用：HTTP ${created.status}`);
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '到期应启动运行并落账本' }).toBe(1);
+  // REQ-20261208-006 调度压缩后终态晚于账本行一个事件轮：先等运行落失败终态再取快照，
+  // 否则四个用例拿到的是 running 时刻的账本行（预期值不变，2026-12-10 分析续轮适配）
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '重跑仍失败应按失败落终态（轮询等待终态）' }).toBe('failed');
   const run = f_runs(f)[0];
   await expect.poll(() => f_bugDirs(f).length, { timeout: 15_000, message: '重跑仍失败应自动提 1 条 Bug' }).toBe(1);
   const readme = f.environment.fs.readTextFile(`${f_BUGS_DIR}/${f_bugDirs(f)[0]}/README.md`);

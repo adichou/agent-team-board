@@ -46,9 +46,17 @@ const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).run
 const f_deferrals = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).deferrals : []);
 
 function f_setupNpm(options) {
-  mgr.t_defineUserCommand('npm', {
+    options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
+mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       options.calls.push([...argv]);
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode ?? 0, null);
@@ -90,7 +98,7 @@ test('SC-MD-02 上报收尾后定时任务可启动', async function test_SC_MD_
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'accepted' })],
-    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
   }));
   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
@@ -110,6 +118,8 @@ test('SC-MD-02 上报收尾后定时任务可启动', async function test_SC_MD_
   // 下一个待重试时间（11:01）：已收尾 → 空闲即启动
   await liteTimer.t_advanceMs(3_600_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '收尾后到点应启动运行' }).toBe(1);
+  // REQ-20261208-006 调度压缩后终态晚于账本行一个事件轮：改为对状态本身轮询等待（预期值不变，下同）
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '解除后运行应成功（轮询等待终态）' }).toBe('ok');
   assert.equal(f_runs(f)[0].status, 'ok', `解除后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}`);
   assert.equal(f_runs(f)[0].triggerAt, new Date(f_FIRST_DUE + 3_600_000).toISOString(),
     `启动应发生在待重试时刻：${f_runs(f)[0].triggerAt}`);
@@ -133,7 +143,7 @@ test('SC-MD-03 交回分析后定时任务可启动', async function test_SC_MD_
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'accepted' })],
-    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
   }));
   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
@@ -154,6 +164,7 @@ test('SC-MD-03 交回分析后定时任务可启动', async function test_SC_MD_
   // 下一个待重试时间（11:01）：只有记录没有锁 → 不算在途 → 启动
   await liteTimer.t_advanceMs(3_600_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '交回分析后到点应启动运行' }).toBe(1);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '解除后运行应成功（轮询等待终态）' }).toBe('ok');
   assert.equal(f_runs(f)[0].status, 'ok', `解除后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}`);
   assert.equal(calls.length, 1, '解除后应恰执行一次 npm test');
   assert.equal(f_deferrals(f).length, 1, '解除后不应再追加延后留痕');
@@ -173,7 +184,7 @@ test('SC-MD-04 会话中断认领锁过期后定时任务可启动', async funct
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'accepted' })],
-    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
   }));
   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
@@ -191,6 +202,7 @@ test('SC-MD-04 会话中断认领锁过期后定时任务可启动', async funct
   // 下一个待重试时间（11:01）：锁已过期 → 不算在途 → 启动
   await liteTimer.t_advanceMs(3_600_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '锁过期后到点应启动运行' }).toBe(1);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '锁过期后运行应成功（轮询等待终态）' }).toBe('ok');
   assert.equal(f_runs(f)[0].status, 'ok', `锁过期后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}`);
   assert.equal(calls.length, 1, '锁过期后应恰执行一次 npm test');
   assert.equal(f_deferrals(f).length, 1, '过期解除后不应再追加延后留痕');

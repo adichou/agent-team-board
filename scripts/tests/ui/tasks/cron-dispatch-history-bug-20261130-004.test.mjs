@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { after, test } from 'node:test';
+import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteHttp from 'litenvi-node/lite-http.mjs';
@@ -48,11 +49,19 @@ const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).run
 function f_setupNpm(options) {
   let seq = 0;
   const exitCode = options.exitCode ?? 0;
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: exitCode, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       seq += 1;
       options.calls.push([...argv]);
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省通过、无输出
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
       if (text) proc.stdout.write(text);
       if (options.gate) { options.gate.push(proc); return; }
@@ -96,7 +105,7 @@ test('SC-004-01 仅有批次出局记录时按时启动', async function testCro
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     seed(fs) { f_seedDispatchPhase(fs, 'skipped', 'run-004-01', 'REQ-20261001-001'); },
-    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); },
   }));
   const created = await f_createTask(f);
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
@@ -105,7 +114,9 @@ test('SC-004-01 仅有批次出局记录时按时启动', async function testCro
 
   // 预期 1：到期仅执行一次，且未追加延后。
   assert.equal(f_runs(f).length, 1, '开发历史已终结，定时任务到期应新增一条执行记录');
-  assert.deepEqual(calls, [['test']], '定时任务到期应执行一次 npm test');
+  // REQ-20261208-006 调度压缩后 test:coverage 段晚账本行一个事件轮拉起：先等两段序列再断言（装配等待，预期值不变）
+  await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 test:coverage 段应已拉起（装配等待）' }).toBe(2);
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '定时任务到期应执行两段编排各一次（REQ-20261209-001 修订）');
   assert.deepEqual(f_readJson(f, f_RUNS_FILE).deferrals, [], '开发历史不应触发延后');
 });
 
@@ -122,7 +133,7 @@ test('SC-004-02 仅有交回分析记录时按时启动', async function testCro
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     seed(fs) { f_seedDispatchPhase(fs, 'returned', 'run-004-02', 'REQ-20261001-002'); },
-    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); },
   }));
   const created = await f_createTask(f);
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
@@ -131,7 +142,9 @@ test('SC-004-02 仅有交回分析记录时按时启动', async function testCro
 
   // 预期 1：到期仅执行一次，且未追加延后。
   assert.equal(f_runs(f).length, 1, '开发历史已终结，定时任务到期应新增一条执行记录');
-  assert.deepEqual(calls, [['test']], '定时任务到期应执行一次 npm test');
+  // REQ-20261208-006 调度压缩后 test:coverage 段晚账本行一个事件轮拉起：先等两段序列再断言（装配等待，预期值不变）
+  await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 test:coverage 段应已拉起（装配等待）' }).toBe(2);
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '定时任务到期应执行两段编排各一次（REQ-20261209-001 修订）');
   assert.deepEqual(f_readJson(f, f_RUNS_FILE).deferrals, [], '开发历史不应触发延后');
 });
 
@@ -148,7 +161,7 @@ test('SC-004-03 两类历史共存时按时启动', async function testCronAllow
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     seed(fs) { f_seedBothHistories(fs); },
-    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); },
   }));
   const created = await f_createTask(f);
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
@@ -157,7 +170,9 @@ test('SC-004-03 两类历史共存时按时启动', async function testCronAllow
 
   // 预期 1：到期仅执行一次，且未追加延后。
   assert.equal(f_runs(f).length, 1, '开发历史已终结，定时任务到期应新增一条执行记录');
-  assert.deepEqual(calls, [['test']], '定时任务到期应执行一次 npm test');
+  // REQ-20261208-006 调度压缩后 test:coverage 段晚账本行一个事件轮拉起：先等两段序列再断言（装配等待，预期值不变）
+  await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 test:coverage 段应已拉起（装配等待）' }).toBe(2);
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '定时任务到期应执行两段编排各一次（REQ-20261209-001 修订）');
   assert.deepEqual(f_readJson(f, f_RUNS_FILE).deferrals, [], '开发历史不应触发延后');
 });
 
@@ -177,7 +192,7 @@ test('SC-004-04 延后原因只指向真实在途运行', async function testCro
       f_seedBothHistories(fs);
       f_seedDispatchPhase(fs, 'reserved', 'run-004-03', 'REQ-20261001-003');
     },
-    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); },
   }));
   const created = await f_createTask(f);
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
@@ -218,7 +233,7 @@ test('SC-004-05 历史记录不阻挡已延后任务重试', async function test
       }] }));
       fs.writeFileSync(f_RUNS_FILE, JSON.stringify({ version: 1, runs: [], deferrals: [history] }));
     },
-    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls }); },
   }));
   assert.equal(f_runs(f).length, 0, '重试时间前无运行记录');
   // 经变更入口拉起到期检查循环：只改任务名，不动开关与待重试标记（GET 只读不拉起循环）。
@@ -231,5 +246,7 @@ test('SC-004-05 历史记录不阻挡已延后任务重试', async function test
   assert.equal(f_runs(f)[0].taskId, 'legacy', '重试应运行原任务');
   assert.deepEqual(f_readJson(f, f_RUNS_FILE).deferrals, [history], '历史延后记录应保留且无新增');
   assert.equal(f_readJson(f, f_TASKS_FILE).tasks[0].pendingRetry ?? null, null, '启动后应清除待重试标记');
-  assert.deepEqual(calls, [['test']], '重试应执行一次 npm test');
+  // REQ-20261208-006 调度压缩后 test:coverage 段晚账本行一个事件轮拉起：先等两段序列再断言（装配等待，预期值不变）
+  await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 test:coverage 段应已拉起（装配等待）' }).toBe(2);
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '重试应执行两段编排各一次（REQ-20261209-001 修订）');
 });

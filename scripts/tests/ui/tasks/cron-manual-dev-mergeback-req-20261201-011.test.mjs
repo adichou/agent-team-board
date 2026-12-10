@@ -44,9 +44,17 @@ const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
 const f_exists = (f, p) => f.environment.fs.exists(p);
 
 function f_setupNpm(options) {
-  mgr.t_defineUserCommand('npm', {
+    options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
+mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       options.calls.push([...argv]);
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode ?? 0, null);
@@ -114,7 +122,7 @@ test('SC-MD-05 定时测试运行中收口不合回结束后自动补做', async
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'accepted' })],
-    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
   }));
   // 输入：手工 /dev 认领（真实 CLI，git 项目建独立工作区），工作区里写本单改动
   const claim = await f_spawnAtb(['claim', f_ITEM, '--by', 'md-dev']);

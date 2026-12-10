@@ -3,8 +3,9 @@
 // 不替换调度、执行、落账逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs
 // 注入 lite-timer 遮蔽绑定（与 cron-run-trigger 同型装配）。页面周期定时由预装暂停的页面时钟
 // 驱动（REQ-20261208-006），经 i_runPollCycle 推进并等刷新落定。
-// 覆盖面：npm 不打印脚本标题行时以 TAP 起始行判定全量测试开始（SPEC-10）、输出里没有任何起点
-// 标志时耗时记为未记录（SPEC-10）。
+// 覆盖面（REQ-20261209-001 两段编排修订后：阶段分界改按进程边界，npm 输出不再参与分界判定）：
+// lint 进程结束后全量测试开始、npm 静默无输出不影响判定（SPEC-10；修订依据 REQ-20261209-001 SPEC-01）、
+// 两段输出都没有阶段标志时两段耗时取自各自进程窗口（SPEC-10；修订依据 REQ-20261209-001 SPEC-01）。
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { test } from 'node:test';
@@ -52,12 +53,27 @@ async function f_stageTexts(block) {
   return { whole, lint, test, rerun, summary };
 }
 
-// npm 用户命令替身：记录 argv；gate 非空时挂起（不退出），由用例分段写入 stdout 并释放
+// npm 用户命令替身（REQ-20261209-001 两段编排）：argv 为 ['run','lint'] 时 lint 段缺省通过、无输出
+//（可用 options.lint 覆写为失败），其余 argv（['run','test:coverage'] 等）按调用方给的 exitCode /
+// stdout 回应；gate 非空时挂起（不退出），由用例分段写入 stdout 并释放（两段按到达序共用一份 gate）。
+// 同时把 lint 与 test:coverage 脚本种子进 /mock/project/package.json（新编排启动前检查脚本配置）。
 function f_setupNpm(options) {
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({
+    name: 'demo-project', version: '1.0.0',
+    scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' },
+  }));
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       options.calls.push([...argv]);
+      if (argv[0] === 'run' && argv[1] === 'lint') {
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        if (options.gate) { options.gate.push(proc); return; }
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       if (options.stdout) proc.stdout.write(options.stdout);
       if (options.gate) { options.gate.push(proc); return; }
       proc.emit('exit', options.exitCode ?? 0, null);
@@ -112,83 +128,103 @@ async function f_openGlobal(f) {
 }
 
 /**
- * 场景：npm 没有打印 test 脚本标题行（如 npm 配置为静默），输出里直接出现 node 测试的 TAP 起始行。
- * 输入：【文件】一条启用的定时任务；【命令】npm 替身挂起不输出，先只写入「TAP version 13」，
- * 再释放为通过的 TAP（退出码 0）；【界面】任务行「立即运行」→ 顶栏「全局」；【时钟】写入起始行前
- * 推进 12 秒。
- * 预期：TAP 起始行出现后账本记静态检查通过（12 秒）、全量测试进行中（开始于第 12 秒）；界面显示
- * 静态检查通过 12 秒、全量测试进行中；结束后全量测试记通过。
- * 单号：REQ-20261204-001（SPEC-10）。
+ * 场景：npm 全程静默不输出任何文字（REQ-20261209-001 两段编排修订后阶段分界改按进程边界，输出
+ * 标志口径取消，npm 静默与否不影响判定）。lint 进程是第一个进程，其结束即全量测试开始。
+ * 输入：【文件】一条启用的定时任务；【命令】npm 替身挂起 lint 段且不输出，推进 12 秒后释放为
+ * 退出码 0（测试段随即启动并挂起）；【界面】任务行「立即运行」→ 顶栏「全局」；【时钟】释放
+ * lint 前推进 12 秒。
+ * 预期：lint 进程结束前账本记静态检查进行中；lint 进程结束后记静态检查通过（12 秒）、全量测试
+ * 进行中（开始于第 12 秒）；界面显示静态检查通过 12 秒、全量测试进行中；结束后全量测试记通过。
+ * 单号：REQ-20261204-001（SPEC-10）；修订依据 REQ-20261209-001（SPEC-01）。
  * 当前红灯原因：账本没有 stages 字段，运行开始的静态检查状态断言失败。 */
-test('SC-08 npm静默时以TAP起始行判定全量测试开始', async function testTapHeaderStartsFullTestStage(t) {
+test('SC-08 npm静默时全量测试在lint进程结束后开始（进程边界）', async function testSilentNpmStartsTestStageOnProcessBoundary(t) {
   await f_mockClock(t);
   const calls = [];
   const gate = [];
   t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_REST); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   // 基线：无运行记录
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   // 输入：任务行点「立即运行」，推进 12 秒
   await f_openCronTab(f);
   await f_startRun(f);
+  assert.deepEqual(calls, [['run', 'lint']], 'lint 进程应先行且测试进程未启动（REQ-20261209-001 两段编排）');
   await liteTimer.t_advanceMs(12_000);
-  assert.equal(f_stage(f, 'lint')?.status, 'running', `输出尚无起点标志时应处于静态检查进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
-  // 输入：输出 TAP 起始行
-  gate[0].stdout.write('TAP version 13\n');
+  assert.equal(f_stage(f, 'lint')?.status, 'running', `lint 进程结束前应处于静态检查进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
+  // 输入：释放 lint 进程（REQ-20261209-001 修订：阶段分界改按进程边界，输出标志判定取消）——测试进程随即启动
+  f_finishNpm(gate.shift(), '', 0);
+  await expect.poll(() => calls.length, { timeout: 10_000, message: '等待 test:coverage 进程启动（装配等待）' }).toBe(2);
   await expect.poll(() => f_stage(f, 'test')?.status, { message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
   // 预期 1：静态检查通过、耗时 12 秒；全量测试进行中，开始于第 12 秒
-  assert.equal(f_stage(f, 'lint')?.status, 'passed', `TAP 起始行出现后静态检查应记通过：${JSON.stringify(f_stage(f, 'lint'))}`);
-  assert.equal(f_stage(f, 'lint')?.durationMs, 12_000, '静态检查耗时应为 TAP 起始行出现前的 12 秒');
-  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(12_000), '全量测试开始时间应为 TAP 起始行出现的时刻');
+  assert.equal(f_stage(f, 'lint')?.status, 'passed', `lint 进程结束后静态检查应记通过：${JSON.stringify(f_stage(f, 'lint'))}`);
+  assert.equal(f_stage(f, 'lint')?.durationMs, 12_000, '静态检查耗时应为 lint 进程结束前的 12 秒');
+  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(12_000), '静态检查结束时间应为 lint 进程结束时刻');
+  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(12_000), '全量测试开始时间应为测试进程启动时刻');
   // 预期 2：界面同步显示
   await f_openGlobal(f);
   const running = await f_stageTexts(f_globalStages(f));
   assert.ok(running.lint && running.test, `运行中全局弹窗应显示阶段列表：${JSON.stringify(running)}`);
   assert.ok(running.lint.includes('通过') && running.lint.includes('12 秒'), `静态检查行应显示通过与 12 秒：${running.lint}`);
   assert.ok(running.test.includes('进行中') && running.test.includes('已用 不足 1 秒'), `全量测试行应显示进行中：${running.test}`);
-  // 输入：释放闸门——以通过的 TAP 结束
+  // 输入：释放测试进程——以通过的 TAP 结束
   f_finishNpm(gate.shift(), f_TAP_REST);
   await expect.poll(() => f_runs(f)[0]?.status, { message: '等待运行结束（装配等待）' }).toBe('ok');
   // 预期 3：全量测试记通过
   assert.equal(f_stage(f, 'test')?.status, 'passed', '全量测试成功应记通过');
   assert.equal(f_stage(f, 'rerun')?.status, 'not-needed', '没有需要重跑的失败用例时失败重跑记无需重跑');
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });
 
 /**
- * 场景：npm test 成功结束，但输出里既没有 npm 的 test 脚本标题行，也没有 TAP 起始行，无法识别
- * 静态检查与全量测试的分界。
- * 输入：【文件】一条启用的定时任务；【命令】npm 替身退出码 0、输出一段非 TAP 的成功文字；
- * 【界面】任务行「立即运行」→ 顶栏「全局」；【时钟】不推进。
- * 预期：运行照常记通过；账本里静态检查与全量测试都记通过、耗时为空（静态检查只有开始时间，
- * 全量测试只有结束时间）；全局弹窗的两个阶段行显示「未记录」，失败重跑无需重跑、汇总通过。
- * 单号：REQ-20261204-001（SPEC-10）。
+ * 场景：两段编排下两段进程的输出都没有任何阶段标志——lint 段静默、测试段输出一段非 TAP 的成功
+ * 文字（REQ-20261209-001 两段编排修订后阶段分界改按进程边界，输出不再参与判定，REQ-20261204-001
+ * 的「分界未识别 → 耗时未记录」状态随之取消，两段耗时都取自各自进程的起止窗口）。
+ * 输入：【文件】一条启用的定时任务；【命令】npm 替身挂起 lint 段（无输出），推进 12 秒后释放为
+ * 退出码 0；挂起测试段，推进 5 秒后释放为非 TAP 的成功文字（退出码 0）；【界面】任务行「立即运行」
+ * → 顶栏「全局」；【时钟】lint 段内推进 12 秒，测试段内推进 5 秒。
+ * 预期：运行照常记通过；账本里静态检查与全量测试都记通过，耗时分别取自两个进程窗口（12 秒与
+ * 5 秒，开始与结束时间齐全）；全局弹窗的两个阶段行显示通过与各自耗时、不出现「未记录」，失败
+ * 重跑无需重跑、汇总通过。
+ * 单号：REQ-20261204-001（SPEC-10）；修订依据 REQ-20261209-001（SPEC-01）。
  * 当前红灯原因：账本没有 stages 字段，阶段结论断言失败。 */
-test('SC-09 输出无阶段标志时耗时记为未记录', async function testUnrecognizedBoundaryRecordsUnknownDuration(t) {
+test('SC-09 输出无阶段标志时两段耗时取自各自进程窗口', async function testMarkerlessDurationsFromProcessWindows(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup() { f_setupNpm({ calls, stdout: f_PLAIN_OK }); } });
+  const gate = [];
+  t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_PLAIN_OK); });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   // 基线：无运行记录
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
-  // 输入：任务行点「立即运行」
+  // 输入：任务行点「立即运行」，lint 段内推进 12 秒后释放
   await f_openCronTab(f);
-  await f.page.locator('#runsView [data-task-id]').getByRole('button', { name: `立即运行：${f_TASK_NAME}`, exact: true }).click();
+  await f_startRun(f);
+  assert.deepEqual(calls, [['run', 'lint']], 'lint 进程应先行且测试进程未启动（REQ-20261209-001 两段编排）');
+  await liteTimer.t_advanceMs(12_000);
+  assert.equal(f_stage(f, 'lint')?.status, 'running', `lint 进程结束前应处于静态检查进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
+  f_finishNpm(gate.shift(), '', 0);
+  await expect.poll(() => calls.length, { timeout: 10_000, message: '等待 test:coverage 进程启动（装配等待）' }).toBe(2);
+  await expect.poll(() => f_stage(f, 'test')?.status, { message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
+  // 输入：测试段内推进 5 秒后释放为非 TAP 的成功文字
+  await liteTimer.t_advanceMs(5_000);
+  f_finishNpm(gate.shift(), f_PLAIN_OK);
   await expect.poll(() => f_runs(f)[0]?.status, { message: '等待运行结束（装配等待）' }).toBe('ok');
   await f_refresh(f);
-  // 预期 1：两个阶段都记通过、耗时为空
-  assert.equal(f_stage(f, 'lint')?.status, 'passed', `运行成功时分界未识别也应记静态检查通过：${JSON.stringify(f_runs(f)[0].stages)}`);
-  assert.equal(f_stage(f, 'lint')?.durationMs ?? null, null, '分界未识别时静态检查耗时记为空');
-  assert.equal(f_stage(f, 'lint')?.startedAt, f_T0, '静态检查仍有开始时间');
+  // 预期 1：两段都记通过，耗时取自各自进程窗口
+  assert.equal(f_stage(f, 'lint')?.status, 'passed', `运行成功时静态检查应记通过：${JSON.stringify(f_runs(f)[0].stages)}`);
+  assert.equal(f_stage(f, 'lint')?.startedAt, f_T0, '静态检查开始于运行开始时刻');
+  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(12_000), '静态检查结束于 lint 进程结束时刻');
+  assert.equal(f_stage(f, 'lint')?.durationMs, 12_000, '静态检查耗时取自 lint 进程窗口（12 秒）');
   assert.equal(f_stage(f, 'test')?.status, 'passed', '全量测试记通过');
-  assert.equal(f_stage(f, 'test')?.durationMs ?? null, null, '分界未识别时全量测试耗时记为空');
-  assert.equal(f_stage(f, 'test')?.finishedAt, f_T0, '全量测试仍有结束时间');
+  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(12_000), '全量测试开始于测试进程启动时刻');
+  assert.equal(f_stage(f, 'test')?.finishedAt, f_AT(17_000), '全量测试结束于测试进程结束时刻');
+  assert.equal(f_stage(f, 'test')?.durationMs, 5_000, '全量测试耗时取自测试进程窗口（5 秒）');
   assert.equal(f_stage(f, 'rerun')?.status, 'not-needed', '失败重跑无需重跑');
   assert.equal(f_stage(f, 'summary')?.status, 'passed', '汇总结果记通过');
-  // 预期 2：全局弹窗的两个阶段行都显示「未记录」
+  // 预期 2：全局弹窗的两个阶段行都显示通过与各自耗时，不出现「未记录」
   await f_openGlobal(f);
   const view = await f_stageTexts(f_globalStages(f));
-  assert.ok(view.whole && view.lint && view.test, `分界未识别的运行结束后全局弹窗应显示阶段列表：${JSON.stringify(view)}`);
-  assert.ok(view.lint.includes('静态检查（lint）') && view.lint.includes('通过') && view.lint.includes('未记录'), `静态检查行应显示通过与未记录：${view.lint}`);
-  assert.ok(view.test.includes('全量测试') && view.test.includes('通过') && view.test.includes('未记录'), `全量测试行应显示通过与未记录：${view.test}`);
-  assert.deepEqual(calls, [['test']], 'npm 仍只执行一条 test');
+  assert.ok(view.whole && view.lint && view.test, `运行结束后全局弹窗应显示阶段列表：${JSON.stringify(view)}`);
+  assert.ok(view.lint.includes('静态检查（lint）') && view.lint.includes('通过') && view.lint.includes('12 秒') && !view.lint.includes('未记录'), `静态检查行应显示通过与 12 秒：${view.lint}`);
+  assert.ok(view.test.includes('全量测试') && view.test.includes('通过') && view.test.includes('5 秒') && !view.test.includes('未记录'), `全量测试行应显示通过与 5 秒：${view.test}`);
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });

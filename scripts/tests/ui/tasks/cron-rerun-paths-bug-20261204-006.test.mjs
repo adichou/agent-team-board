@@ -89,10 +89,16 @@ const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).run
 const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.startsWith('BUG-')).sort();
 
 // 私有：npm 用户命令替身——首个参数为 test 时把控制权交给挂起钩子，否则返回给定文本与退出码
-function f_setupNpm({ exitCode, stdout, hang }) {
-  mgr.t_defineUserCommand('npm', {
+function f_setupNpm({ fs, exitCode, stdout, hang }) {
+    fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
+mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
+        proc.emit('exit', 0, null);
+        proc.emit('close', 0, null);
+        return;
+      }
       if (hang) { hang(proc); return; }
       if (stdout) proc.stdout.write(stdout);
       proc.emit('exit', exitCode, null);
@@ -119,8 +125,8 @@ async function f_openRerunBoard(t, { npm, onSpawn = null }) {
   const ended = { count: 0 };
   const f = await i_openBoard(t, {
     sourceDirectories: [f_CASE_DIR],
-    setup() {
-      f_setupNpm(npm);
+    setup({ fs }) {
+      f_setupNpm({ ...npm, fs });
       const node = mgr.command('node');
       node.t_onRun((call, runBuiltin) => {
         if (!call.argv.includes('--test')) return undefined;

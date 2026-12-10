@@ -134,10 +134,12 @@ const f_LINT_ERROR_OUTPUT = [
 const f_TRUNCATED_OUTPUT = Array.from({ length: 6000 }, (_, i) => `  ${i}:1  error  too many errors  no-undef`).join('\n');
 
 // npm 用户命令替身：把全量进程停在挂起态（不发 exit/close），由测试推进虚拟时钟后放行（命令边界替身）
-function f_setupNpmGated(gate) {
+function f_setupNpmGated(fs, gate) {
+  fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { proc.emit('exit', 0, null); proc.emit('close', 0, null); return; } // REQ-20261209-001 两段编排：lint 段即时通过，闸门只挂测试段
       gate.push(proc);
     },
   });
@@ -221,7 +223,7 @@ test('SC-QA-01 全量直接通过的一轮耗时等于全量阶段', async funct
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -251,7 +253,7 @@ test('SC-QA-02 任务行历史行与复制文本显示整轮耗时', async funct
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -295,7 +297,7 @@ test('SC-QA-03 重跑挂起期间不显示偏小的固定耗时', async function
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -330,7 +332,7 @@ test('SC-QA-04 重跑超时收口的一轮耗时覆盖整轮', async function te
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -358,7 +360,7 @@ test('SC-QA-05 lint失败自动提Bug的一轮耗时与账本一致', async func
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -387,7 +389,7 @@ test('SC-QA-06 输出截断自动提Bug的一轮耗时与账本一致', async fu
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -414,7 +416,7 @@ test('SC-QA-07 npm启动失败的一轮耗时与账本一致', async function te
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -440,7 +442,7 @@ test('SC-QA-08 重跑期间人工终止后迟到结果不改写耗时', async fu
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -476,7 +478,7 @@ test('SC-QA-09 跨天的一轮耗时覆盖整轮', async function test_SC_QA_09_
   await f_mockClock(t, Date.parse('2026-12-04T23:55:00.000Z'));
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -500,7 +502,7 @@ test('SC-QA-10 多文件分组重跑的一轮耗时覆盖整轮', async function
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);

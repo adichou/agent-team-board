@@ -106,10 +106,16 @@ const f_seedEnglish = (fs) => f_seed(fs, [
 
 // npm 用户命令替身：记录每次 argv；gate 非空时挂起等测试释放（模拟长跑的定时测试）
 function f_setupNpm(options) {
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       options.calls.push([...argv]);
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段即时通过
+        proc.emit('exit', 0, null);
+        proc.emit('close', 0, null);
+        return;
+      }
       if (options.stdout) proc.stdout.write(options.stdout);
       if (options.gate) { options.gate.push(proc); return; }
       proc.emit('exit', 0, null);
@@ -398,7 +404,7 @@ test('SC-QA-06 运行期间上一轮明细可读取且结束后保持展开不�
   const calls = [];
   const gate = [];
   t.after(() => f_release(gate));
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedOldRun, setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedOldRun, setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls, gate }); } });
   await f_openCronTab(f);
   const region = f_region(f);
   const row = f_row(f);
@@ -442,7 +448,7 @@ test('SC-QA-07 首次运行期间没有历史结束后可直接查看输出', as
   const calls = [];
   const gate = [];
   t.after(() => f_release(gate));
-  const f = await i_openBoard(t, { pageClock: true, seed: (fs) => f_seed(fs, []), setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: (fs) => f_seed(fs, []), setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK, calls, gate }); } });
   await f_openCronTab(f);
   const region = f_region(f);
   assert.equal(await f_text(region), '暂无运行记录', '还没有运行记录时应显示空态说明');

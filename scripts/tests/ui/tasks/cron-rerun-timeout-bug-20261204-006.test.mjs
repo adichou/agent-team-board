@@ -29,10 +29,13 @@ export async function load(url, context, next) {
   return result;
 }`), { parentURL: import.meta.url });
 
-// 到期节奏加速：原生环境旋钮（创建期读取），只压缩等待、行为语义不变。取 170ms 而非 100ms：
-// 170 不整除 10 分钟重跑时限（600_000 % 170 = 70），重跑的到期收口永远不与轮询 tick 同刻——
-// 否则超时收口先派发、落账沉淀后同刻 tick 再派发，空闲的任务会在同一推进窗口另起新运行，
-// 「最多两轮」的进程计数就会混入新运行的重跑（该节奏选择只错开相位，不改变任何断言）
+// 到期节奏加速：原生环境旋钮（创建期读取），只压缩等待、行为语义不变（170ms 为无已知到点时的
+// 兜底节奏取值）。场景隔离改用「每小时单到点分钟」任务（7 * * * *，创建时刻 10:00:30 所在分钟
+// 不回溯，窗口内到点分钟为 10:07）：REQ-20261208-006 调度器改按下一到点时刻自排后，每分钟任务
+// 在两轮重跑超时收尾的同一推进窗口就会把收尾时刻当成未处理的到点分钟立即另起新运行，污染
+// 「最多两轮」的进程计数；单到点分钟任务的下一次到点在 11:07，落在观测窗口之外（原「170 不
+// 整除重跑时限」的相位错开法对按到点自排的调度器不再成立，2026-12-10 REQ-20261209-001 第 2 次
+// 交回分析适配：只改装配与等待方式，断言值全部不变）
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
   if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;
@@ -83,9 +86,17 @@ const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.st
 // npm 用户命令替身：按调用序号交付受控输出与退出码（命令边界替身，不替换解析 / 归属 / 提 Bug 逻辑）
 function f_setupNpm(options) {
   let seq = 0;
-  mgr.t_defineUserCommand('npm', {
+    options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
+mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       seq += 1;
       const code = typeof options.exitCode === 'function' ? options.exitCode(seq) : options.exitCode;
       const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
@@ -125,8 +136,8 @@ test('SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进
   const ended = { count: 0 };
   const f = await i_openBoard(t, {
     sourceDirectories: [f_HANG_DIR],
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_TAP_FIRST_ROUND });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_FIRST_ROUND });
       const node = mgr.command('node');
       node.t_onRun((call, runBuiltin) => {
         if (!call.argv.includes('--test')) return undefined;
@@ -142,11 +153,11 @@ test('SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进
   });
   assert.deepEqual(f_runs(f), [], '触发前没有运行记录');
   assert.deepEqual(f_bugDirs(f), [], '触发前没有自动登记的 Bug');
-  const created = await f.environment.http.request('POST', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`, { name: '夜间全量测试', cron: '* * * * *', enabled: true });
+  const created = await f.environment.http.request('POST', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`, { name: '夜间全量测试', cron: '7 * * * *', enabled: true });
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
 
-  // 输入：推进到触发分钟，首轮失败后进入重跑；重跑进程挂住
-  await liteTimer.t_advanceMs(61_000);
+  // 输入：推进到触发分钟（10:07:00，见文件头场景口径），首轮失败后进入重跑；重跑进程挂住
+  await liteTimer.t_advanceMs(391_000);
   await expect.poll(() => reruns.length, { timeout: 15_000, message: '首轮失败后应启动重跑' }).toBe(1);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '运行应已落账本' }).toBe('running');
   assert.ok(reruns[0].includes(f_HANG_FILE), `重跑应针对首轮失败的文件：${JSON.stringify(reruns[0])}`);
@@ -172,9 +183,9 @@ test('SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进
 
   // 预期 3：按既有口径进入第二轮重跑，同样超时收口；最多两轮
   await expect.poll(() => reruns.length, { timeout: 15_000, message: '第一轮未取得结果后应进入第二轮重跑' }).toBe(2);
-  // 推进到第二轮重跑自身的到期点为止：超时收口在到点即发生，不再多推余量——两轮都超时落账后
-  // 任务空闲，每分钟触发的 cron 在同一推进窗口就会另起新一轮运行（正确的既有节奏，被「已有运行」
-  // 挡住的触发分钟不补跑），会把这里「最多两轮」的进程计数继续加高，与本单断言无关
+  // 推进到第二轮重跑自身的到期点为止：超时收口在到点即发生，不再多推余量。7 * * * * 下运行收尾
+  // 后的下一个到点分钟在 11:07（见文件头场景口径），收尾不会在同一推进窗口拉起新一轮 cron 运行，
+  // 这里「最多两轮」的进程计数只含本轮重跑
   await liteTimer.t_advanceMs(rerunStarts[1] + f_RERUN_LIMIT_MS - liteTimer.now());
   await f_settle();
   assert.equal(ended.count, 2, '第二轮挂住的重跑进程同样应在时限后被结束');

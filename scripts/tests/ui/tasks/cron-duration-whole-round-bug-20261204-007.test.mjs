@@ -80,10 +80,12 @@ const f_TAP_RERUN_OK = [
 
 // npm 用户命令替身：把全量进程停在挂起态（不发 exit/close），由测试推进虚拟时钟后放行。
 // 命令边界替身：不替换解析、归属、提 Bug 等自研业务步骤。
-function f_setupNpmGated(calls, gate) {
+function f_setupNpmGated(fs, calls, gate) {
+  fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { calls.push([...argv]); proc.emit('exit', 0, null); proc.emit('close', 0, null); return; } // REQ-20261209-001 两段编排：lint 段即时通过，闸门只挂测试段
       calls.push([...argv]);
       gate.push(proc);
     },
@@ -141,7 +143,7 @@ test('SC-01 重跑轮耗时覆盖整轮', async function test_SC_01_rerun_round_
   const npmCalls = [];
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmCalls, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmCalls, npmGate); } });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, '')); // 兜底放行：用例提前失败时让在途进程收尾
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });
@@ -205,7 +207,7 @@ test('SC-02 重跑转通过轮耗时覆盖整轮', async function test_SC_02_rer
   const npmCalls = [];
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup() { f_setupNpmGated(npmCalls, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmCalls, npmGate); } });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });
@@ -266,7 +268,7 @@ test('SC-03 新口径落账不回写历史记录', async function test_SC_03_his
     seed(filesystem) {
       filesystem.writeFileSync(f_RUNS_FILE, JSON.stringify({ version: 1, runs: [f_OLD_RUN], deferrals: [], skipped: [] }));
     },
-    setup() { f_setupNpmGated(npmCalls, npmGate); },
+    setup({ fs }) { f_setupNpmGated(fs, npmCalls, npmGate); },
   });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));

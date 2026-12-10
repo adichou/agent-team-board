@@ -42,9 +42,17 @@ const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.st
 // npm 用户命令替身：返回受控输出与退出码（命令边界替身，与既有 cron 用例同构）
 function f_setupNpm(options) {
   let seq = 0;
-  mgr.t_defineUserCommand('npm', {
+    options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
+mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       seq += 1;
       options.calls?.push([...argv]);
       const code = typeof options.exitCode === 'function' ? options.exitCode(seq) : options.exitCode;
@@ -143,8 +151,8 @@ test('SC-B8-10 新版TAP字段归属排除预期红灯', async function test_SC_
   const reruns = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { id: 'REQ-20261201-101', title: '新版字段归属样本', status: 'planned' })],
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_TAP_LOCATION_FORMAT });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_LOCATION_FORMAT });
       f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_TAP_LOCATION_FORMAT, stderr: '' }));
     },
   }));
@@ -153,6 +161,8 @@ test('SC-B8-10 新版TAP字段归属排除预期红灯', async function test_SC_
   assert.equal(created.status === 200 || created.status === 201, true, `创建定时任务接口应可用：HTTP ${created.status}`);
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '到期应启动运行并落账本' }).toBe(1);
+  // REQ-20261208-006 调度压缩后终态晚于账本行一个事件轮：改为对状态本身轮询等待（预期值不变，下同）
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '全是预期红灯应按已确认口径记通过（轮询等待终态）' }).toBe('ok');
   const run = f_runs(f)[0];
   assert.equal(run.status, 'ok', `全是预期红灯应按已确认口径记通过：${JSON.stringify(run).slice(0, 300)}`);
   assert.equal(run.failures.length, 1, '失败明细应逐条登记（含被排除的）');
@@ -179,8 +189,8 @@ test('SC-B8-11 截断点后失败用例仍登记提单', async function test_SC_
   await f_mockClock(t);
   const reruns = [];
   const f = await i_openBoard(t, {
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_buildTruncatedTap() });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_buildTruncatedTap() });
       f_setupRerun(t, reruns, () => ({
         status: 1,
         stdout: 'TAP version 13\nnot ok 1 - SC-TR-01 截断点后失败用例\n  ---\n  code: \'ERR_ASSERTION\'\n  ...\n# tests 1\n# pass 0\n# fail 1\n',
@@ -193,6 +203,7 @@ test('SC-B8-11 截断点后失败用例仍登记提单', async function test_SC_
   assert.equal(created.status === 200 || created.status === 201, true, `创建定时任务接口应可用：HTTP ${created.status}`);
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '到期应启动运行并落账本' }).toBe(1);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '截断点后的失败应让运行按失败落账（轮询等待终态）' }).toBe('failed');
   const run = f_runs(f)[0];
   assert.equal(run.status, 'failed', `截断点后的失败应让运行按失败落账：${JSON.stringify(run).slice(0, 300)}`);
   const registered = run.failures.find((x) => x.name.includes('SC-TR-01'));

@@ -43,11 +43,19 @@ const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.st
 // 替身，不替换解析/归属/提 Bug 逻辑）
 function f_setupNpm(options) {
   let seq = 0;
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       seq += 1;
       options.calls?.push([...argv]);
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省通过、无输出
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       const code = typeof options.exitCode === 'function' ? options.exitCode(seq) : options.exitCode;
       const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
       if (text) proc.stdout.write(text);
@@ -138,7 +146,7 @@ test('SC-CR-04 失败归属排除并自动提Bug', async function test_SC_CR_04_
   const reruns = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(3, { id: 'REQ-20261101-003', title: '单号归属条目', status: 'planned' })],
-    setup() { f_setupNpm({ exitCode: 1, stdout: f_TAP_MIX }); f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_tapRound(f_MSG_1), stderr: '' })); }, // setup 晚于卷装配：命令替身落内存卷
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_MIX }); f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_tapRound(f_MSG_1), stderr: '' })); }, // setup 晚于卷装配：命令替身落内存卷
   }));
   assert.equal(f_bugDirs(f).length, 0, '触发前无任何 Bug');
   const created = await f_createTask(f);
@@ -146,6 +154,9 @@ test('SC-CR-04 失败归属排除并自动提Bug', async function test_SC_CR_04_
     `创建定时任务接口应可用（SPEC-06/09 未实现）：HTTP ${created.status} ${JSON.stringify(created.json ?? created.text ?? '').slice(0, 200)}`);
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '到期应启动运行并落账本' }).toBe(1);
+  // REQ-20261208-006 调度压缩后终态晚于账本行一个事件轮：改为对状态本身轮询等待（预期值不变，
+  // REQ-20261209-001 第 2 次交回分析适配；下同）
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '失败运行应记 failed（轮询等待终态）' }).toBe('failed');
   const run = f_runs(f)[0];
   assert.equal(run.status, 'failed', `失败运行应记 failed：${JSON.stringify(run).slice(0, 300)}`);
   assert.equal(run.exitCode, 1, '退出码应如实记录');
@@ -196,7 +207,7 @@ test('SC-CR-05 lint失败测试未运行并提Bug', async function test_SC_CR_05
   const calls = [];
   const reruns = [];
   const f = await i_openBoard(t, {
-    setup() { f_setupNpm({ exitCode: 1, stdout: f_LINT_FAIL, calls }); f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_LINT_FAIL, stderr: '' })); },
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 1, stdout: f_LINT_FAIL, lint: { exitCode: 1, stdout: f_LINT_FAIL }, calls }); f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_LINT_FAIL, stderr: '' })); },
   });
   assert.equal(f_bugDirs(f).length, 0, '触发前无任何 Bug');
   const created = await f_createTask(f);
@@ -204,11 +215,12 @@ test('SC-CR-05 lint失败测试未运行并提Bug', async function test_SC_CR_05
     `创建定时任务接口应可用（SPEC-09 未实现）：HTTP ${created.status} ${JSON.stringify(created.json ?? created.text ?? '').slice(0, 200)}`);
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '到期应启动运行并落账本' }).toBe(1);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: 'lint 失败应按失败处理（轮询等待终态）' }).toBe('failed');
   const run = f_runs(f)[0];
   assert.equal(run.status, 'failed', `lint 失败应按失败处理：${JSON.stringify(run).slice(0, 300)}`);
   assert.equal(run.rerun.rounds, 0, 'lint 失败不重跑');
   assert.equal(reruns.length, 0, 'lint 失败不得启动 node --test 重跑');
-  assert.deepEqual(calls, [['test']], 'lint 失败只调用一次 npm test');
+  assert.deepEqual(calls, [['run', 'lint']], 'lint 失败只调用一次 npm run lint，测试段不启动（REQ-20261209-001 修订）');
   assert.equal(run.lint.ok, false, 'lint 段应标记失败');
   assert.match(String(run.lint.error || ''), /no-unused-vars/, 'lint 错误原因应入账');
   assert.equal(run.test.ran, false, 'lint 失败时测试未运行');
@@ -232,9 +244,10 @@ test('SC-CR-06 同一用例再次失败追加不重复提单', async function te
   await f_mockClock(t);
   const reruns = [];
   const f = await i_openBoard(t, {
-    setup() {
+    setup({ fs }) {
       f_setupRerun(t, reruns, seq => ({ status: 1, stdout: f_tapRound(seq <= 2 ? f_MSG_1 : f_MSG_2), stderr: '' }));
       f_setupNpm({
+        fs,
         exitCode: 1,
         stdout: (seq) => f_tapRound(seq === 1 ? f_MSG_1 : f_MSG_2),
       });
@@ -247,7 +260,7 @@ test('SC-CR-06 同一用例再次失败追加不重复提单', async function te
   // 第一轮：失败 → 提 Bug
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '第一轮应落账本' }).toBe(1);
-  assert.equal(f_runs(f)[0].status, 'failed', `第一轮应失败：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}`);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '第一轮应失败（轮询等待终态）' }).toBe('failed');
   const bugsAfterRound1 = f_bugDirs(f);
   assert.equal(bugsAfterRound1.length, 1, `第一轮失败应提 1 条 Bug：${bugsAfterRound1.join(',')}`);
   const bugId = bugsAfterRound1[0];
@@ -257,6 +270,7 @@ test('SC-CR-06 同一用例再次失败追加不重复提单', async function te
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '第二轮应落账本' }).toBe(2);
   assert.equal(f_bugDirs(f).length, 1, `同一用例再次失败不得重复提单：${f_bugDirs(f).join(',')}`);
+  await expect.poll(() => f_runs(f)[1]?.status, { timeout: 15_000, message: '第二轮仍为失败（轮询等待终态）' }).toBe('failed');
   const run2 = f_runs(f)[1];
   assert.equal(run2.status, 'failed', '第二轮仍为失败');
   assert.equal(reruns.length, 4, '两次触发各重跑两轮');
@@ -272,8 +286,8 @@ test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_
   await f_mockClock(t);
   const reruns = [];
   const calls = [];
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpm({ exitCode: 1, stdout: f_tapRound(f_MSG_1), calls });
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpm({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1), calls });
     f_setupRerun(t, reruns, () => ({ status: 0, stdout: 'TAP version 13\nok 1 - SC-B-01 无主失败用例\n# tests 1\n# pass 1\n# fail 0\n', stderr: '' }));
   } });
   assert.equal(f_bugDirs(f).length, 0, '运行前没有 Bug');
@@ -290,7 +304,7 @@ test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_
   assert.equal(run.failures.length, 0, '转通过的用例不留在最终失败中');
   assert.equal(f_bugDirs(f).length, 0, '转通过后不提 Bug');
   assert.equal(reruns.length, 1, '恰执行一次重跑');
-  assert.deepEqual(calls, [['test']], '全量含 lint 只执行一次');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '全量含 lint 只执行一轮两段编排（REQ-20261209-001 修订）');
   assert.ok(reruns[0].includes('--test-name-pattern') && reruns[0].includes('/mock/project/scripts/tests/orphan-case.test.mjs'), '重跑限定用例名和实际失败文件');
   await f.page.locator('#btnGlobal').click();
   await expect(f.page.locator('[aria-label="定时测试结果"]').getByText(/1 通过 \/ 0 失败/), '展示按重跑折算的计数').toBeVisible();
@@ -300,8 +314,8 @@ test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_
 test('SC-CR-09 重跑两次仍失败才算失败', async function test_SC_CR_09_重跑两次仍失败才算失败(t) {
   await f_mockClock(t);
   const reruns = [];
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpm({ exitCode: 1, stdout: f_tapRound(f_MSG_1) });
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpm({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1) });
     f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_tapRound(f_MSG_2), stderr: '' }));
   } });
   const created = await f_createTask(f);
@@ -324,8 +338,8 @@ test('SC-CR-10 预期红灯不重跑', async function test_SC_CR_10_预期红灯
   const reruns = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(3, { id: 'REQ-20261101-003', status: 'planned' })],
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: f_TAP_MIX });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_MIX });
       f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_tapRound(f_MSG_1), stderr: '' }));
     },
   }));
@@ -351,8 +365,8 @@ test('SC-CR-12 失败用例全是预期红灯时算通过', async function test_
   const tap = f_tapRound(f_MSG_1).replace('orphan-case.test.mjs', 'req-20261101-003.test.mjs');
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(3, { id: 'REQ-20261101-003', status: 'planned' })],
-    setup() {
-      f_setupNpm({ exitCode: 1, stdout: tap });
+    setup({ fs }) {
+      f_setupNpm({ fs, exitCode: 1, stdout: tap });
       f_setupRerun(t, reruns, () => ({ status: 1, stdout: tap, stderr: '' }));
     },
   }));
@@ -412,8 +426,8 @@ test('SC-CR-13 同文件已转通过的用例不进入第二轮', async function
     'TAP version 13', ...f_sharedFileFailure(1, f_PERSISTENT, '再次重开仍缺记录'),
     '# tests 1', '# pass 0', '# fail 1', '',
   ].join('\n');
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpm({ exitCode: 1, stdout: initial, calls });
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpm({ fs, exitCode: 1, stdout: initial, calls });
     f_setupRerun(t, reruns, round => ({ status: 1, stdout: round === 1 ? firstRerun : finalRerun, stderr: '' }));
   } });
   assert.deepEqual(f_runs(f), [], '触发前没有运行记录');
@@ -423,7 +437,7 @@ test('SC-CR-13 同文件已转通过的用例不进入第二轮', async function
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f)[0]?.status, { message: '重跑完成后保存用例仍失败，应落入失败终态' }).toBe('failed');
 
-  assert.deepEqual(calls, [['test']], '全量 npm test 只执行一次');
+  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '全量只执行一轮两段编排（REQ-20261209-001 修订）');
   assert.equal(reruns.length, 2, '持续失败的用例共有两轮重跑机会');
   const firstPattern = new RegExp(reruns[0][reruns[0].indexOf('--test-name-pattern') + 1]);
   assert.equal(firstPattern.test(f_RECOVERED) && firstPattern.test(f_PERSISTENT), true, '第一轮包含同文件的两条失败用例');
@@ -452,8 +466,8 @@ test('SC-CR-13 同文件已转通过的用例不进入第二轮', async function
 test('SC-CR-14 重跑命令退出却未返回用例结果', async function testRerunWithoutCaseResults(t) {
   await f_mockClock(t);
   const reruns = [];
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpm({ exitCode: 1, stdout: f_tapRound(f_MSG_1) });
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpm({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1) });
     f_setupRerun(t, reruns, () => ({ status: 1, stdout: '', stderr: 'node: 测试环境初始化失败' }));
   } });
   assert.deepEqual(f_runs(f), [], '触发前没有运行记录');
@@ -489,8 +503,8 @@ test('SC-CR-15 重跑期间终止后丢弃迟到结果', async function testAbor
   const gate = Promise.withResolvers();
   const failed = { status: 1, stdout: f_tapRound(f_MSG_2), stderr: '' };
   t.after(() => gate.resolve(failed));
-  const f = await i_openBoard(t, { setup() {
-    f_setupNpm({ exitCode: 1, stdout: f_tapRound(f_MSG_1) });
+  const f = await i_openBoard(t, { setup({ fs }) {
+    f_setupNpm({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1) });
     f_setupRerun(t, reruns, round => round === 1 ? gate.promise : failed);
   } });
   const created = await f_createTask(f);

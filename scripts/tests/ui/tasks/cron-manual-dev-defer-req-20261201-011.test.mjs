@@ -45,9 +45,17 @@ const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).run
 
 // npm 用户命令替身：记录每次 argv；成功 TAP；本文件不需要挂起闸门（延后路径不执行 npm）。
 function f_setupNpm(options) {
-  mgr.t_defineUserCommand('npm', {
+    options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
+mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
+        const lint = options.lint ?? { exitCode: 0 };
+        if (lint.stdout) proc.stdout.write(lint.stdout);
+        proc.emit('exit', lint.exitCode ?? 0, null);
+        proc.emit('close', lint.exitCode ?? 0, null);
+        return;
+      }
       options.calls.push([...argv]);
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode ?? 0, null);
@@ -91,7 +99,7 @@ test('SC-MD-01 手工认领在途时到点延后并留痕', async function test_
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'accepted' })],
-    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
   }));
   // 输入：手工 /dev 认领（真实 CLI），条目进入开发中并持有认领锁
   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
@@ -136,7 +144,7 @@ test('SC-MD-06 手工认领在途时立即运行被拒', async function test_SC_
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'accepted' })],
-    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
   }));
   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);

@@ -17,14 +17,14 @@ const f_T0 = '2026-11-20T08:00:00.000Z';
 // REQ-20261203-003 SPEC-07 修订：去掉变异测试两步描述，第三行改为覆盖率与耗时统计口径，
 // 第四行提 Bug 条件去掉跑绿，第五行补历史变异记录只读保留。
 const f_FOOTER_ZH = [
-  '任务类型固定为「跑自动化测试（npm test）」，不接受自定义命令。',
+  '任务类型固定为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，不接受自定义命令。', // REQ-20261209-001 修订
   '全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。',
   '全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过 2 秒也告警；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。',
   '什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。',
   '运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。',
 ].join('\n');
 const f_FOOTER_EN = [
-  'The task type is fixed to "run automated tests (npm test)"; custom commands are not accepted.',
+  'The task type is fixed to "lint first (npm run lint), then run the coverage-enabled full test suite (npm run test:coverage)"; custom commands are not accepted.', // REQ-20261209-001
   'The full run lints first, then runs all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are not treated as problems.',
   'The full run also tracks branch coverage and per-case durations: branch coverage is compared with the most recent successful full run of the same project that collected coverage, and an alert is raised when it drops; a case that takes longer than 2 seconds also raises an alert; when there is no comparable baseline or this run collected no coverage, the panel says so plainly and it is not treated as a problem.',
   'When a Bug is filed automatically: when lint fails, or when a case still fails after the reruns. The same case is not filed twice; new records are appended to the earlier Bug that is still open.',
