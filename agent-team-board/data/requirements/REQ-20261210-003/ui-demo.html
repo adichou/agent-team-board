@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261210-003 发布候选范围与发布自动完成 · 交互演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --line: #d9dde3; --ink: #1f2430; --muted: #6b7280;
+    --primary: #2563eb; --ok: #16a34a; --warn: #d97706; --bad: #dc2626; --chip: #eef2ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--ink); }
+  header.page { padding: 18px 24px 0; }
+  header.page h1 { font-size: 18px; margin: 0 0 4px; }
+  header.page p { margin: 0; color: var(--muted); }
+  nav.tabs { display: flex; gap: 8px; padding: 14px 24px 0; flex-wrap: wrap; }
+  nav.tabs button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px 8px 0 0; padding: 8px 14px; cursor: pointer; font-size: 14px; }
+  nav.tabs button.active { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 600; }
+  main { margin: 0 24px 24px; border: 1px solid var(--line); border-radius: 0 10px 10px 10px; background: var(--panel); padding: 18px; min-height: 480px; }
+  .demo-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .demo-bar .lbl { color: var(--muted); font-size: 12px; }
+  .demo-bar button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  .demo-bar button.on { background: var(--chip); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  /* ---- 侧拉面板（发布模块新建版本 / 添加条目同构） ---- */
+  .stage { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+  .board-behind { flex: 1 1 320px; min-width: 260px; border: 1px dashed var(--line); border-radius: 8px; padding: 12px; color: var(--muted); }
+  .board-behind h3 { margin: 0 0 8px; font-size: 13px; color: var(--ink); }
+  .rel-panel-mask { position: fixed; inset: 0; background: rgba(15, 23, 42, .28); z-index: 9; }
+  aside.rel-panel { position: relative; z-index: 10; width: 460px; max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(15,23,42,.18); }
+  .rel-panel-head { display: flex; justify-content: space-between; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  .rel-panel-head h3 { margin: 0; font-size: 15px; }
+  .side-panel-scope { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .icon-btn { border: none; background: none; font-size: 16px; cursor: pointer; color: var(--muted); }
+  .rel-panel-body { padding: 12px 16px; max-height: 380px; overflow: auto; }
+  .field { display: block; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+  .field input { display: block; width: 100%; margin-top: 4px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+  .bld-pick-bar { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
+  .bld-pick-bar button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+  .bld-pick-bar .count { color: var(--muted); font-size: 12px; }
+  .bld-cand { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+  .bld-cand label.check { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+  .bld-cand .bld-cand-title { font-weight: 600; }
+  .bld-assoc { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; }
+  .bld-assoc-head { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .bld-assoc-row { display: flex; gap: 8px; align-items: center; font-size: 12px; padding: 2px 0; }
+  .bld-assoc-row code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; }
+  .st { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--chip); color: var(--primary); white-space: nowrap; }
+  .rel-panel-foot { padding: 12px 16px; border-top: 1px solid var(--line); text-align: right; }
+  .btn.primary { background: var(--primary); color: #fff; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
+  .muted { color: var(--muted); }
+  .empty { color: var(--muted); background: #f8fafc; border: 1px dashed var(--line); border-radius: 8px; padding: 14px; }
+  /* ---- 发布结果场景 ---- */
+  .rel-wrap { display: flex; gap: 18px; flex-wrap: wrap; }
+  .rel-steps { flex: 1 1 380px; }
+  .rel-steps ol { list-style: none; margin: 0; padding: 0; }
+  .rel-steps li { display: flex; gap: 10px; align-items: baseline; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+  .rel-steps .name { font-weight: 600; min-width: 150px; }
+  .rel-steps .status-done { color: var(--ok); font-weight: 600; }
+  .rel-steps .status-skip { color: var(--muted); }
+  .rel-steps .status-fail { color: var(--bad); font-weight: 600; }
+  .rel-steps .detail { color: var(--muted); font-size: 12px; }
+  .rel-main { margin: 4px 0 12px; }
+  .rel-main .btn { font-size: 14px; }
+  .lanes { flex: 1 1 300px; display: flex; gap: 12px; }
+  .lane { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #fafbfd; min-height: 220px; }
+  .lane h4 { margin: 0 0 10px; font-size: 13px; }
+  .card { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; transition: all .4s; }
+  .card b { font-size: 13px; }
+  .card .flag { display: inline-block; font-size: 11px; border-radius: 999px; padding: 0 8px; margin-left: 6px; }
+  .flag.testing { background: #ede9fe; color: #6d28d9; }
+  .flag.done-flag { background: #dcfce7; color: #15803d; }
+  .card .hist { color: var(--muted); margin-top: 4px; }
+  .card.moving { outline: 2px solid var(--ok); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; background: #111827; color: #fff; border-radius: 8px; padding: 10px 14px; font-size: 13px; opacity: 0; transition: opacity .3s; z-index: 20; max-width: 420px; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>REQ-20261210-003 · 发布候选「待测试中已合入」+ 发布成功自动完成条目</h1>
+  <p>交互演示：候选范围过滤（SC-1/SC-2）与发布成功自动完成（SC-3/SC-6）。数据为演示假数据，不代表真实看板。</p>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button id="tabPanel" class="active" role="tab">① 新建版本面板 · 候选范围</button>
+  <button id="tabRelease" role="tab">② 发布结果 · 自动完成与 npm 失败</button>
+</nav>
+
+<main>
+  <!-- 场景一：新建版本面板 -->
+  <section id="scenePanel">
+    <div class="demo-bar">
+      <span class="lbl">演示状态：</span>
+      <button id="stNormal" class="on">有候选（2 条待测试已合入）</button>
+      <button id="stEmptyNone">空态：暂无待测试中已合入条目</button>
+      <button id="stEmptyBusy">空态：候选均已被版本占用</button>
+    </div>
+    <div class="stage">
+      <div class="board-behind">
+        <h3>看板条目现状（演示种子）</h3>
+        <p>REQ-20261201-001：待测试 · 已合入 dev（2 个提交）→ <b>进候选</b></p>
+        <p>REQ-20261201-004：待测试 · 已合入 dev（1 个提交）→ <b>进候选</b></p>
+        <p>REQ-20261201-002：待测试 · 未合入（提交还在工作分支）→ 不进候选</p>
+        <p>REQ-20261201-003：已完成（done）→ 不进候选</p>
+        <p>REQ-20261201-005：开发中未上报 → 不进候选</p>
+        <p>REQ-20261201-006：待测试已合入 · 已在版本 BLD-…-001 → 不进候选（占用）</p>
+      </div>
+      <div class="rel-panel-mask" id="panelMask"></div>
+      <aside class="rel-panel" role="dialog" aria-label="新建版本">
+        <header class="rel-panel-head">
+          <div>
+            <h3>新建版本</h3>
+            <p class="side-panel-scope">仅待测试中已合入且未纳入任何版本的需求单 / Bug 单可纳入版本；勾选条目即整组自动关联其全部提交</p>
+          </div>
+          <button class="icon-btn" aria-label="关闭面板" onclick="alert('演示：关闭面板')">✕</button>
+        </header>
+        <div class="rel-panel-body">
+          <label class="field">版本名称（留空自动命名「版本 YYYYMMDD-HHMM」）
+            <input id="verName" value="2.1.0 候选过滤演示" placeholder="v1.0 / 2026-09 冲刺">
+          </label>
+          <label class="field">版本号（x.y.z 语义化格式，留空自动分配）
+            <input id="verNo" value="2.1.0" placeholder="0.1.0（自动递增，可修改）">
+          </label>
+          <div id="candArea">
+            <div class="bld-pick-bar">
+              <button id="pickAll" type="button">全选</button>
+              <button id="pickNone" type="button">全不选</button>
+              <span class="count" id="pickCount">已选 0 项 · 0 个提交</span>
+            </div>
+            <div id="candList"></div>
+          </div>
+          <div id="emptyArea" class="empty" style="display:none"></div>
+        </div>
+        <footer class="rel-panel-foot">
+          <button class="btn primary" onclick="alert('演示：创建版本计划（payload 带勾选条目的整组自动关联提交）')">创建版本计划</button>
+        </footer>
+      </aside>
+    </div>
+    <p class="note">要点：已完成、未合入、未上报、已被占用的条目都不出现在候选列表；候选必有已合入提交，「暂无关联提交（仍可纳入版本）」提示不再出现。</p>
+  </section>
+
+  <!-- 场景二：发布结果 -->
+  <section id="sceneRelease" style="display:none">
+    <div class="demo-bar">
+      <span class="lbl">演示：</span>
+      <button id="doPublish" class="on">点击模拟「确认发布」→ 发布成功（npm 失败）</button>
+      <button id="resetRel">重置</button>
+    </div>
+    <div class="rel-wrap">
+      <div class="rel-steps">
+        <div class="rel-main"><button class="btn primary" id="pubBtn" onclick="runPublish()">确认发布</button></div>
+        <ol id="stepList">
+          <li><span class="name">① main 全量测试</span><span class="status-skip">已跳过</span><span class="detail">项目未配置 test 脚本</span></li>
+          <li><span class="name">② 推送 main 到 origin</span><span class="status-skip">未开始</span></li>
+          <li><span class="name">③ 推送 dev 到 origin</span><span class="status-skip">未开始</span></li>
+          <li><span class="name">④ 版本计划置为已发布</span><span class="status-skip">未开始</span></li>
+          <li><span class="name">⑤ 发布到 npm</span><span class="status-skip">未开始</span></li>
+        </ol>
+        <p class="note" id="relNote">发布动作顺序：main 全量测试 → 推送 main → 推送 dev → 置为已发布 → npm。④ 完成那一刻即「发布成功」：本版条目自动置为已完成；⑤ npm 失败不回退已发布与自动完成，失败原因如实展示。</p>
+      </div>
+      <div class="lanes">
+        <div class="lane" id="laneTesting">
+          <h4>任务页签 · 待测试档</h4>
+          <div class="card" id="itemA"><b>REQ-20261201-001</b><span class="flag testing">待测试</span><div class="muted">开发上报 · 已合入 dev · 版本 BLD-20261201-001</div><div class="hist" id="histA"></div></div>
+          <div class="card" id="itemB"><b>REQ-20261201-004</b><span class="flag testing">待测试</span><div class="muted">开发上报 · 已合入 dev · 版本 BLD-20261201-001</div><div class="hist" id="histB"></div></div>
+        </div>
+        <div class="lane" id="laneDone">
+          <h4>任务页签 · 已完成档</h4>
+          <p class="muted" id="doneEmpty">（空）</p>
+        </div>
+      </div>
+    </div>
+    <p class="note">要点：③ 成功后 ④ 才执行；④ 完成那一刻两张卡片自动进入「已完成」档并留痕「发布成功自动完成」；⑤ npm 失败如实展示，已发布与已完成保持，npm 步骤可单独重试 / 查询仓库。</p>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+  var CANDIDATES = [
+    { id: 'REQ-20261201-001', title: '支持发布候选自动过滤', commits: [ { h: 'a1b2c3d4e5f6', s: 'feat: 候选过滤实现', tag: '自动·归属' }, { h: 'e5f6a7b8c9d0', s: 'test: 补候选过滤用例', tag: '自动·账本' } ] },
+    { id: 'REQ-20261201-004', title: '发布结果如实展示 npm 失败', commits: [ { h: '9f8e7d6c5b4a', s: 'fix: npm 失败展示与重试', tag: '自动·归属' } ] },
+  ];
+  var picked = {};
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  }
+  function renderCandidates() {
+    var list = document.getElementById('candList');
+    list.innerHTML = '';
+    var total = 0;
+    CANDIDATES.forEach(function (c) {
+      if (picked[c.id]) total += c.commits.length;
+      var box = document.createElement('div'); box.className = 'bld-cand';
+      var assoc = picked[c.id]
+        ? '<div class="bld-assoc"><div class="bld-assoc-head">关联提交（自动关联 ' + c.commits.length + ' 个 · 旧→新 · 只读）</div>' +
+          c.commits.map(function (m) { return '<div class="bld-assoc-row"><code>' + m.h.slice(0, 8) + '</code><span>' + m.s + '</span><span class="st">' + m.tag + '</span></div>'; }).join('') + '</div>'
+        : '';
+      box.innerHTML = '<label class="check"><input type="checkbox" data-item="' + c.id + '"' + (picked[c.id] ? ' checked' : '') + '><span class="bld-cand-title">' + c.id + ' ' + c.title + '</span></label>' + assoc;
+      box.querySelector('input').addEventListener('change', function (e) { picked[c.id] = e.target.checked; renderCandidates(); });
+      list.appendChild(box);
+    });
+    document.getElementById('pickCount').textContent = '已选 ' + Object.keys(picked).filter(function (k) { return picked[k]; }).length + ' 项 · ' + total + ' 个提交';
+  }
+  document.getElementById('pickAll').addEventListener('click', function () { CANDIDATES.forEach(function (c) { picked[c.id] = true; }); renderCandidates(); });
+  document.getElementById('pickNone').addEventListener('click', function () { CANDIDATES.forEach(function (c) { picked[c.id] = false; }); renderCandidates(); });
+  function showPanelState(state) {
+    [['stNormal', 'on', state === 'normal'], ['stEmptyNone', 'on', state === 'none'], ['stEmptyBusy', 'on', state === 'busy']]
+      .forEach(function (row) { document.getElementById(row[0]).classList.toggle(row[1], row[2]); });
+    var cand = document.getElementById('candArea'), empty = document.getElementById('emptyArea');
+    if (state === 'normal') { cand.style.display = ''; empty.style.display = 'none'; picked = {}; renderCandidates(); return; }
+    cand.style.display = 'none'; empty.style.display = '';
+    empty.textContent = state === 'none'
+      ? '暂无待测试中已合入的条目：条目上报待测试且代码合回 dev 后进入候选'
+      : '待测试中已合入的条目均已纳入版本计划：可从「计划中 / 失败」版本移出条目，或删除版本后重新纳入';
+  }
+  document.getElementById('stNormal').addEventListener('click', function () { showPanelState('normal'); });
+  document.getElementById('stEmptyNone').addEventListener('click', function () { showPanelState('none'); });
+  document.getElementById('stEmptyBusy').addEventListener('click', function () { showPanelState('busy'); });
+  showPanelState('normal');
+
+  // ---- 场景二：发布动作序列与自动完成 ----
+  var STEPS = [
+    { sel: 1, skip: '已跳过（未配置 test 脚本）', skipCls: 'status-skip' },
+    { sel: 2, ok: '已完成（a1b2c3d4）' },
+    { sel: 3, ok: '已完成（e5f6a7b8）' },
+    { sel: 4, ok: '已完成' },
+    { sel: 5, fail: '失败：npm 发布失败：E403 仓库拒绝上传（已发布保持，可单独重试 / 查询仓库）' },
+  ];
+  function runPublish() {
+    var btn = document.getElementById('pubBtn');
+    btn.disabled = true; btn.textContent = '发布中…';
+    var items = ['itemA', 'itemB'];
+    STEPS.forEach(function (st, i) {
+      setTimeout(function () {
+        var li = document.querySelector('#stepList li:nth-child(' + st.sel + ')');
+        if (st.skip !== undefined) li.innerHTML = '<span class="name">' + li.querySelector('.name').textContent + '</span><span class="' + st.skipCls + '">已跳过</span><span class="detail">' + st.skip + '</span>';
+        else if (st.ok !== undefined) li.innerHTML = '<span class="name">' + li.querySelector('.name').textContent + '</span><span class="status-done">' + st.ok + '</span>';
+        else li.innerHTML = '<span class="name">' + li.querySelector('.name').textContent + '</span><span class="status-fail">失败</span><span class="detail">' + st.fail + '</span>';
+        if (i === 3) { // ④ 置为已发布完成的那一刻：自动完成条目
+          items.forEach(function (id) {
+            var card = document.getElementById(id);
+            card.classList.add('moving');
+            document.getElementById('laneDone').appendChild(card);
+            document.getElementById('hist' + id.slice(-1).toUpperCase()).textContent = '历史：发布成功自动完成（版本 BLD-20261201-001 v2.1.0）';
+            card.querySelector('.flag').className = 'flag done-flag'; card.querySelector('.flag').textContent = '已完成';
+            setTimeout(function () { card.classList.remove('moving'); }, 800);
+          });
+          document.getElementById('doneEmpty').style.display = 'none';
+          toast('④ 版本计划已置为已发布：本版 2 个条目自动置为已完成（发布成功那一刻）');
+        }
+        if (i === 4) {
+          btn.textContent = '已发布（npm 失败可单独重试）'; btn.disabled = false;
+          toast('⑤ npm 上传失败：已发布与自动完成保持；失败原因如实展示在动作清单');
+        }
+      }, 600 * (i + 1));
+    });
+  }
+  document.getElementById('resetRel').addEventListener('click', function () { location.reload(); });
+
+  // ---- 页签切换 ----
+  function switchScene(which) {
+    document.getElementById('scenePanel').style.display = which === 'panel' ? '' : 'none';
+    document.getElementById('sceneRelease').style.display = which === 'release' ? '' : 'none';
+    document.getElementById('tabPanel').classList.toggle('active', which === 'panel');
+    document.getElementById('tabRelease').classList.toggle('active', which === 'release');
+  }
+  document.getElementById('tabPanel').addEventListener('click', function () { switchScene('panel'); });
+  document.getElementById('tabRelease').addEventListener('click', function () { switchScene('release'); });
+</script>
+</body>
+</html>
