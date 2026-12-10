@@ -26,7 +26,7 @@ import { i_AtbError, i_attachMergeStates, i_BOARD_SORTS, i_DATA_REL_DIR, i_attac
 // REQ-20261126-002 反馈渠道：整单不落回滚时按条目目录反查状态文件（基础层公开接口，与 core 同源）
 import { i_statusFileOfItemDir } from './lib/core-base.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
-import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
+import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_itemMergedIntoDev, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeDeps, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
 import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_docsMergeManaged, i_findMislabeledCommits, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
@@ -1228,9 +1228,11 @@ const refineRunners = new Map(); // 项目根 → runner
 //   GET  /api/build/state             汇总：initialized / isRepo / currentBranch / versions（merging 恢复后读取；
 //                                    BUG-20260917-001：每版本附 release 发布汇总，任一 succeeded 发布运行 → published）
 //   GET  /api/build/candidates        条目 ↔ commit 候选（core.listItems ∪ itemCommitStatusIndex；
-//                                    BUG-20260913-001：仅已完成 done 条目进入候选；
+//                                    REQ-20261210-003：仅「待测试中已合入」条目进入候选——
+//                                    状态待测试（开发中且已上报）且关联提交（账本核验 ∪ 主题
+//                                    归属）已全部合回 dev；已完成 / 未合入 / 未上报不进候选；
 //                                    BUG-20260914-004：已纳入任一版本的条目一并收窄，
-//                                    totalDone=占用过滤前 done 总数供前端区分空态；
+//                                    totalCandidates=占用过滤前候选总数供前端区分空态；
 //                                    REQ-20260927-002：每条附 commitMeta（账本核验 ∪ 主题
 //                                    末尾单号严格归属，自动关联集）与 broadCommits（宽口径
 //                                    命中），均按 git 历史旧→新排序，供前端整组自动关联）
@@ -1247,11 +1249,11 @@ const refineRunners = new Map(); // 项目根 → runner
 //                                    （heads / mergeBase / side 载荷字段随之不再下发；
 //                                    BUG-20260921-006 起 dev 侧已是单支口径））
 //   POST /api/build/version           创建版本计划（至少一个条目，每条带 40 位 commit；
-//                                    BUG-20260913-001：非 done 条目拒绝纳入；
-//                                    BUG-20260914-004：已纳入任一版本的条目拒绝纳入，数据层兜底）
+//                                    REQ-20261210-003：候选范围外（已完成 / 未合入 / 未上报）条目
+//                                    拒绝纳入；BUG-20260914-004：已纳入任一版本的条目拒绝纳入，数据层兜底）
 //   POST /api/build/version/save      编辑版本名称与描述（merging 锁定）
 //   POST /api/build/version/items     条目增删与换选 commit（add / remove / commit；merging/merged 锁增删；
-//                                    add 同受 BUG-20260913-001 / BUG-20260914-004 口径约束）
+//                                    add 同受 REQ-20261210-003 / BUG-20260914-004 口径约束）
 //   （POST /api/build/version/add-dependencies 已随 REQ-20260926-002 下线：不再引导一键纳入
 //    全部未选祖先，未知接口统一 404）
 //   POST /api/build/version/merge     挑选合并到 main（REQ-20260926-002：无文档门禁、共享提交
@@ -1281,6 +1283,17 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
   const requireBoard = () => {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     return dataDir;
+  };
+  // REQ-20261210-003（SC-4）：版本纳入范围的服务端兜底（与候选口径一致，页面控件无法表达
+  // 非法输入，属服务契约）——已完成 / 开发中未上报条目、未合入或无关联提交的待测试条目均
+  // 拒绝并说明原因；占用（已被其他版本纳入）由数据层 f_assertNotOccupied 既有口径兜底。
+  const assertCandidateScope = (boardItem, merged) => {
+    if (!(boardItem.status === 'in-progress' && !!boardItem.agentCompletedAt)) {
+      throw new i_AtbError(`条目 ${boardItem.id} 不在候选范围（当前状态：${boardItem.status || '未知'}）：仅待测试中已合入（已上报且关联提交已合回 dev）的需求单 / Bug 单可纳入版本计划`);
+    }
+    if (merged !== true) {
+      throw new i_AtbError(`条目 ${boardItem.id} 尚未合入 dev（无已合回 dev 的关联提交）：仅待测试中已合入的需求单 / Bug 单可纳入版本计划`);
+    }
   };
 
   if (req.method === 'GET' && pathname === '/api/build/state') {
@@ -1323,13 +1336,16 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     //（commitMeta），其余宽口径命中单独下发（broadCommits），供前端勾选条目即整组自动
     // 关联与「另有 N 个宽口径命中未关联」折叠展示；均按 git 历史旧→新排序。
     const assoc = i_autoAssociationIndex(board, root);
-    // BUG-20260913-001：仅已完成（done）条目可纳入版本；BUG-20260914-004：已纳入任一版本
-    // （draft/merging/merged/failed 任一状态）的条目一并收窄，不再进入候选——「新建版本」与
-    // 「添加条目」两面板共用本接口，口径保持一致。totalDone 为占用过滤前的 done 条目总数，
-    // 供前端区分「无 done 条目」与「done 条目均已被版本占用」两种空态。
+    // REQ-20261210-003：候选范围改为「待测试中已合入」——状态待测试（开发中且已上报）且
+    // 关联提交（账本核验 ∪ 主题归属，与 REQ-20261210-002 徽标同源）已全部合回 dev 的条目；
+    // 已完成、未合入、无关联提交与开发中未上报条目不再进入候选。BUG-20260914-004：已纳入
+    // 任一版本（draft/merging/merged/failed 任一状态）的条目一并收窄——「新建版本」与
+    // 「添加条目」两面板共用本接口，口径保持一致。totalCandidates 为占用过滤前的候选总数，
+    // 供前端区分「无待测试已合入条目」与「候选均已被版本占用」两种空态。
+    const merged = i_itemMergedIntoDev(board, root);
     const occupied = i_occupiedItemMap(board);
-    const doneItems = i_listItems(board).filter((it) => it.status === 'done');
-    const items = doneItems
+    const inScope = i_listItems(board).filter((it) => it.status === 'in-progress' && it.agentCompletedAt && merged.get(it.id) === true);
+    const items = inScope
       .filter((it) => !occupied.has(it.id))
       .map((it) => {
         const rec = idx.get(it.id);
@@ -1338,6 +1354,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
           itemId: it.id,
           title: it.title || '',
           status: it.status,
+          agentCompletedAt: it.agentCompletedAt || null,
           type: it.type,
           commits: rec ? [...rec.commits] : [],
           lastCommittedAt: rec ? rec.lastCommittedAt : null,
@@ -1346,7 +1363,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
           broadCommits: a ? a.broad.map((x) => ({ ...x })) : [],
         };
       });
-    return f_sendJson(res, 200, { items, totalDone: doneItems.length });
+    return f_sendJson(res, 200, { items, totalCandidates: inScope.length });
   }
   if (req.method === 'GET' && pathname === '/api/build/branches') {
     return f_sendJson(res, 200, i_listBranches(root));
@@ -1381,16 +1398,16 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       const boardItems = new Map(i_listItems(board).map((it) => [it.id, it]));
       const titles = new Map(i_listItems(board).map((it) => [it.id, it.title]));
       const items = Array.isArray(body.items) ? body.items : [];
+      // REQ-20261210-003：与候选口径一致——已完成、未合入、无关联提交与开发中未上报条目
+      // 拒绝纳入版本（数据口径兜底）；占用由 i_createVersion 既有校验兜底。
+      const merged = i_itemMergedIntoDev(board, root);
       for (const it of items) {
         const id = String(it?.itemId || '');
         const boardItem = boardItems.get(id);
         if (!boardItem) {
           throw new i_AtbError(`条目 ${id || '（空）'} 不在本看板中，无法纳入版本`);
         }
-        // BUG-20260913-001：与候选口径一致，未完成（非 done）条目拒绝纳入版本（数据口径兜底）
-        if (boardItem.status !== 'done') {
-          throw new i_AtbError(`条目 ${id} 尚未完成（当前状态：${boardItem.status}）：仅已完成（done）的需求单 / Bug 单可纳入版本计划`);
-        }
+        assertCandidateScope(boardItem, merged.get(id));
       }
       const version = i_createVersion(board, {
         name: body.name,
@@ -1421,12 +1438,12 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         const byId = new Map(itemsAll.map((it) => [it.id, it]));
         const titles = new Map(itemsAll.map((it) => [it.id, it.title]));
         const items = (Array.isArray(body.items) ? body.items : []).map((it) => ({ ...it, title: titles.get(String(it?.itemId || '')) || v.items.find((x) => x.itemId === it?.itemId)?.title || '' }));
-        // BUG-20260913-001：「添加条目」与新建版本同口径——未完成（非 done）条目拒绝加入
+        // REQ-20261210-003：「添加条目」与新建版本同口径——已完成、未合入、无关联提交与
+        // 开发中未上报条目拒绝加入（占用由 i_addItems 既有校验兜底）
+        const merged = i_itemMergedIntoDev(board, root);
         for (const it of items) {
           const boardItem = byId.get(String(it?.itemId || ''));
-          if (boardItem && boardItem.status !== 'done') {
-            throw new i_AtbError(`条目 ${it?.itemId} 尚未完成（当前状态：${boardItem.status}）：仅已完成（done）的需求单 / Bug 单可纳入版本计划`);
-          }
+          if (boardItem) assertCandidateScope(boardItem, merged.get(String(it?.itemId || '')));
         }
         return f_sendJson(res, 200, { version: i_addItems(board, body.id, items) });
       }

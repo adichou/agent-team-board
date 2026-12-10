@@ -5,11 +5,13 @@
 // 下方为选中版本全宽详情（五步流程）；版本操作（AI 完善 / 编辑 / 删除）在详情概况步操作行，
 // 合并入 main 在「挑选合并」步；「分支浏览」内容区：左分支列表（当前 / 本地 / 远端分组）+ 右提交记录。
 // 语义边界（与后端一致，design.md 落定口径）：
-//   - 仅已完成（done）的需求单 / Bug 单可纳入版本（BUG-20260913-001）：新建版本 / 添加条目
-//     候选只列 done 条目（后端接口已收窄，前端再过滤一次防御旧数据）；无候选时给明确空态；
+//   - 仅「待测试中已合入」的需求单 / Bug 单可纳入版本（REQ-20261210-003，原 BUG-20260913-001
+//     的仅 done 口径随条目完成改为「发布成功自动完成」而修订）：新建版本 / 添加条目候选只列
+//     待测试（开发中且已上报）且关联提交已合回 dev 的条目（后端接口已收窄，前端再过滤一次
+//     防御旧数据）；无候选时给明确空态；
 //   - 一条目至多纳入一个版本（BUG-20260914-004）：已纳入任一版本（draft/merging/merged/failed
 //     任一状态）的条目不再出现在新建 / 添加候选（后端已收窄，前端据 state.versions 再过滤一次
-//     防御旧缓存）；空态区分「无 done 条目」与「done 条目均已被版本占用」；服务端对跨版本重复
+//     防御旧缓存）；空态区分「无待测试已合入条目」与「候选条目均已被版本占用」；服务端对跨版本重复
 //     纳入兜底拒绝；从 draft/failed 版本移出或删除版本后条目重新可选；
 //   - 新建版本 / 添加条目走右侧侧拉面板：选单支持全选 / 全不选；REQ-20260927-002 起
 //     勾选条目即整组自动关联该条目全部自动口径提交（账本核验 ∪ 主题末尾单号严格归属，
@@ -128,10 +130,10 @@ const ATBBuild = (() => {
 
   /* ---------- 纯函数（导出供测试与面板复用） ---------- */
 
-  // BUG-20260913-001 口径：仅已完成（done）条目可纳入版本——候选接口已在后端收窄，
+  // REQ-20261210-003 口径：候选只含「待测试中已合入」条目——候选接口已在后端收窄，
   // 前端再过滤一次防御旧缓存 / 混杂数据，保证界面与数据口径一致。
-  function doneCandidates(items) {
-    return buildActions().doneCandidates(...arguments);
+  function scopeCandidates(items) {
+    return buildActions().scopeCandidates(...arguments);
   }
 
   // BUG-20260914-004 口径：一条目至多纳入一个版本——已纳入任一版本（draft/merging/merged/
@@ -2042,7 +2044,8 @@ const ATBBuild = (() => {
         <label class="check">
           <input type="checkbox" data-pick="${panelKey}" data-item="${i_esc(it.itemId)}"${checked}${dis}>
           <span class="bld-cand-title" title="${i_esc(it.title || '')}">${i_esc(it.itemId)} ${i_esc(it.title || '')}</span>
-          ${assoc.length ? '' : '<span class="muted small">暂无关联提交（仍可纳入版本）</span>'}
+          <!-- REQ-20261210-003：候选必为「待测试中已合入」（必有已合入的关联提交），旧的
+            「暂无关联提交（仍可纳入版本）」提示随口径移除，不再出现。 -->
         </label>${assocBlock}${broadBlock}
       </div>`;
     }).join('');
@@ -2066,10 +2069,12 @@ const ATBBuild = (() => {
           ${p === state.createPanel ? `<label class="field">版本号（x.y.z 语义化格式，留空自动分配）
             <input id="bldNewVersion" value="${i_esc(p.version)}" placeholder="0.1.0（自动递增，可修改）"></label>` : ''}
           ${!p.candidates ? '<p class="muted">正在读取条目…</p>'
-            : p.candidates.length === 0 ? `<p class="muted bld-cand-empty">${p.totalDone
-              ? '已完成的条目均已纳入版本计划：可从「计划中 / 失败」版本移出条目，或删除版本后重新纳入' // BUG-20260914-004：区分「均已被占用」空态
+            : p.candidates.length === 0 ? `<p class="muted bld-cand-empty">${p.totalCandidates
+              // REQ-20261210-003：区分「无待测试中已合入条目」与「候选条目均已被版本占用」两种空态，
+              // 各自给出指引（BUG-20260914-004 的占用区分沿用；候选口径自 done 改为待测试中已合入）
+              ? '待测试中已合入的条目均已纳入版本计划：可从「计划中 / 失败」版本移出条目，或删除版本后重新纳入'
               // BUG-20260914-008：口径已在头部副标题（side-panel-scope），空态正文精简不再复述，避免同面板口径出现两次
-              : '暂无可纳入版本的条目'}</p>`
+              : '暂无待测试中已合入的条目：条目上报待测试且代码合回 dev 后进入候选'}</p>`
             : `
           <div class="bld-pick-bar">
             <button type="button" class="btn small" id="bldPickAll">全选</button>
@@ -2078,8 +2083,10 @@ const ATBBuild = (() => {
               回退提交计入），空提交条目只计入项数 -->
             <span class="muted small">${i_esc(`已选 ${p.picked.size} 项 · ${pickedCommitCount(p)} 个提交`)}</span>
           </div>
-          ${renderCandidateRows(p, p === state.createPanel ? 'createPanel' : 'addPanel')}
-          ${p.error ? `<p class="rel-form-err" role="alert">${i_esc(p.error)}</p>` : ''}`}
+          ${renderCandidateRows(p, p === state.createPanel ? 'createPanel' : 'addPanel')}`}
+          <!-- REQ-20261210-003：提交错误提示移出候选行分支——候选为空时「创建版本计划」仍可点
+            （空选择拦截需给明确提示），错误区不再依赖候选行存在才渲染。 -->
+          ${p.error ? `<p class="rel-form-err" role="alert">${i_esc(p.error)}</p>` : ''}
         </div>
         <footer class="rel-panel-foot">
           <button type="button" class="btn primary" id="${footId}" ${p.busy || !p.candidates ? 'disabled' : ''}>${i_esc(footLabel)}</button>
@@ -3768,8 +3775,8 @@ ${langsField}
     const chkScrollSaved = captureChkScroll(view);
     view.innerHTML = `
       <div class="bld-layout">${rail}<div class="bld-content">${body}</div></div>
-      ${d?.isRepo ? renderPanel(state.createPanel, '新建版本', '仅已完成（done）且未纳入任何版本的需求单 / Bug 单可纳入版本；勾选条目即整组自动关联其全部提交', 'bldCreateBtn', '创建版本计划') : ''}
-      ${d?.isRepo ? renderPanel(state.addPanel, '添加条目', '仅已完成（done）且未纳入任何版本的需求单 / Bug 单可加入本版本（已纳入版本的条目不再出现）；勾选条目即整组自动关联其全部提交', 'bldAddSubmit', '添加所选条目') : ''}
+      ${d?.isRepo ? renderPanel(state.createPanel, '新建版本', '仅待测试中已合入且未纳入任何版本的需求单 / Bug 单可纳入版本；勾选条目即整组自动关联其全部提交', 'bldCreateBtn', '创建版本计划') : ''}
+      ${d?.isRepo ? renderPanel(state.addPanel, '添加条目', '仅待测试中已合入且未纳入任何版本的需求单 / Bug 单可加入本版本（已纳入版本的条目不再出现）；勾选条目即整组自动关联其全部提交', 'bldAddSubmit', '添加所选条目') : ''}
       ${renderAnswerModal()}
       ${renderMergeConfirm()}
       ${renderPushConfirm()}
@@ -4379,7 +4386,7 @@ ${langsField}
     // REQ-20260920-001：节点选择行为接缝（测试与交互）
     selectLogRow,
     // 纯函数接缝（测试与面板复用）
-    doneCandidates, selectableCandidates, occupiedItemIds, parseAnswer, buildPrompt, logPagerHtml,
+    scopeCandidates, selectableCandidates, occupiedItemIds, parseAnswer, buildPrompt, logPagerHtml,
     // BUG-20260928-001：状态标签 / 阶段文案纯函数接缝（三处标签与卡片 meta 共用口径）
     statusChipFor, versionChip, stageOf,
     // REQ-20260927-002：整组自动关联纯函数与宽口径折叠行接缝（测试与交互共用）
