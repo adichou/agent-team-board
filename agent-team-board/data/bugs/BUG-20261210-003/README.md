@@ -33,3 +33,46 @@ Call Log:
 1.
 
 ## 期望行为
+
+## 追加失败记录 2026-12-10T12:52:19.286Z
+
+- 发布运行：BPUB-23ba26d2-0906-45d2-bebb-8dc190320b28
+- 失败用例：SC-BUILD-FLOW-13 轮询随进出收敛
+- 所在测试文件：/Users/adichou/Documents/src/.atb-main-test/agent-team-board/BPUB-23ba26d2-0906-45d2-bebb-8dc190320b28/scripts/tests/ui/build/build-workflows.test.mjs
+- 错误信息：离开后读取停增——以全局 /api/board 轮询推进为可观察时钟：boardPollsAfterLeave
+
+离开后读取停增——以全局 /api/board 轮询推进为可观察时钟：boardPollsAfterLeave
+
+expect(received).toBeGreaterThan(expected)
+
+Expected: > 5
+Received:   5
+
+Call Log:
+- Timeout 10000ms exceeded while waiting on the predicate
+- 失败用例：testBoardPollSkipsWhileListRequestInFlight
+- 所在测试文件：/Users/adichou/Documents/src/.atb-main-test/agent-team-board/BPUB-23ba26d2-0906-45d2-bebb-8dc190320b28/scripts/tests/ui/tasks/board-poll-inflight-bug-20261202-003.test.mjs
+- 错误信息：注入闸门后应有一条 /api/board 请求被挂起
+
+注入闸门后应有一条 /api/board 请求被挂起
+
+expect(received).toBeGreaterThan(expected)
+
+Expected: > 4
+Received:   4
+
+Call Log:
+- Timeout 10000ms exceeded while waiting on the predicate
+- 失败用例：testBoardPollResumesNormalRhythmAfterSlowPeriod
+- 所在测试文件：/Users/adichou/Documents/src/.atb-main-test/agent-team-board/BPUB-23ba26d2-0906-45d2-bebb-8dc190320b28/scripts/tests/ui/tasks/board-poll-inflight-bug-20261202-003.test.mjs
+- 错误信息：注入闸门后应有一条 /api/board 请求被挂起
+
+注入闸门后应有一条 /api/board 请求被挂起
+
+expect(received).toBeGreaterThan(expected)
+
+Expected: > 1
+Received:   1
+
+Call Log:
+- Timeout 10000ms exceeded while waiting on the predicate
