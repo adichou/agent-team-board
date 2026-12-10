@@ -44,8 +44,26 @@ ok 1 - SC-04 生态依赖锁形态与清单写法一致
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-10T04:53:50.948Z · /Users/adichou/Documents/src/agent-team-board · d7154f2e42e57d6aadf1be8303f39d69e148e77f · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-10T04:53:51.625Z · /Users/adichou/Documents/src/agent-team-board · d7154f2e42e57d6aadf1be8303f39d69e148e77f · `node --test --test-name-pattern ^(?:SC-01 确认并继续立即返回且 lint 挂起期间看板照常响应，放行后合回完成|SC-02 合回失败时面板显示真实原因而非请求超时)$ scripts/tests/ui/tasks/confirm-continue-async-bug-20261210-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 确认并继续立即返回且 lint 挂起期间看板照常响应，放行后合回完成
+ok 2 - SC-02 合回失败时面板显示真实原因而非请求超时
+````
+
+- 2026-12-10T04:53:59.408Z · /Users/adichou/Documents/src/agent-team-board · d7154f2e42e57d6aadf1be8303f39d69e148e77f · `node --test --test-name-pattern ^(?:SC-03 延后合回补做走异步通道且 lint 挂起期间看板照常响应)$ scripts/tests/ui/tasks/deferred-mergeback-async-bug-20261210-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 延后合回补做走异步通道且 lint 挂起期间看板照常响应
+````
+
+- 2026-12-10T04:54:00.637Z · /Users/adichou/Documents/src/agent-team-board · d7154f2e42e57d6aadf1be8303f39d69e148e77f · `node --test --test-name-pattern ^(?:SC-04 生态依赖锁形态与清单写法一致)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 生态依赖锁形态与清单写法一致
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261210-001/1796878331476-1b067ca6`。
