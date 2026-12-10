@@ -8,7 +8,7 @@ import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { execFile } = liteChildProcess;
 import { promisify } from 'node:util';
-import { i_AtbError, i_listItems } from './core.mjs';
+import { i_AtbError, i_completeItemOnRelease, i_listItems } from './core.mjs';
 import { i_MAIN_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
 import { i_createRun, i_directoryInfo, i_fingerprint, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_runDir, i_updateRun } from './build-publish-store.mjs';
 import { i_occupiedItemMap, i_readVersion, i_recordReleaseConfirm, i_rollbackReleaseConfirm } from './build-store.mjs';
@@ -501,6 +501,41 @@ export async function i_plan(dataDir,root,id,opts={}){
 // 仅当该运行的确认仍挂账（confirmedRunId 匹配）且按失败口径判定时清除确认锁（成功不可逆）；
 // 版本记录缺失 / 写入失败不阻断发布收尾（与 start 处确认落账同宽口径）。
 const f_rollbackConfirm=(dataDir,run)=>{if(run?.bldId){try{i_rollbackReleaseConfirm(dataDir,run.bldId,{runId:run.id});}catch(e){console.error(`确认锁回退失败（不阻断发布收尾）：${e.message}`);}}};
+// REQ-20261210-003（SC-3）：发布成功那一刻的条目自动完成（系统专用通路，尽力而为）。
+// 调用点：动作清单「版本计划置为已发布」一步完成之后（此时 main / dev 均已推送成功，满足
+// 发布成功判定；重试越过该步时同样补做，幂等）。按版本计划当前清单逐条处理：仍处待测试
+// （in-progress 且已上报）的经 i_completeItemOnRelease 置为已完成（history 留痕注明由发布
+// 自动完成）；已完成条目幂等跳过（决定②）；非待测试条目（发布前已退回等）与看板缺失条目
+// （存量版本计划兼容）跳过、不流转不阻塞；单条失败（含待人工决策未闭环——按保守口径跳过，
+// 见条目 README 待确认节）只留痕，不回退已发布。结果汇总进运行记录 autoDone 字段供排查，
+// 读取 / 写回失败同样只 console 留痕——发布成功事实与已成功的步骤不受影响。
+function f_autoCompleteVersionItems(dataDir,run){
+ const results={at:new Date().toISOString(),completed:[],skipped:[]};
+ try{
+  const version=i_readVersion(dataDir,run.bldId);
+  const board=new Map(i_listItems(dataDir).map((it)=>[it.id,it]));
+  for(const it of version.items||[]){
+   const id=String(it?.itemId||'');if(!id)continue;
+   const st=board.get(id);
+   if(!st){results.skipped.push({itemId:id,reason:'条目不在看板中（存量版本计划兼容），跳过'});continue;}
+   if(st.status==='done'){results.skipped.push({itemId:id,reason:'已是已完成，幂等跳过'});continue;}
+   if(!(st.status==='in-progress'&&st.agentCompletedAt)){results.skipped.push({itemId:id,reason:`当前状态 ${st.status||'未知'}（非待测试），不流转`});continue;}
+   try{
+    i_completeItemOnRelease(dataDir,id,{by:'release',note:`发布成功自动完成（版本 ${run.bldId} v${run.version}）`});
+    results.completed.push(id);
+   }catch(e){
+    results.skipped.push({itemId:id,reason:String(e.message||e).slice(0,300)});
+    console.warn(`发布自动完成跳过 ${id}：${e.message}`);
+   }
+  }
+ }catch(e){
+  results.error=String(e.message||e).slice(0,300);
+  console.warn(`发布自动完成读取版本计划失败（发布成功事实不变）：${e.message}`);
+ }
+ try{i_updateRun(dataDir,run.id,r=>{r.autoDone=results;});}
+ catch(e){console.warn(`发布自动完成结果写回失败（不影响条目状态）：${e.message}`);}
+ return results;
+}
 export async function i_start(dataDir,root,id,token){
  f_assertIdle(dataDir,id);const run=i_readRun(dataDir,id);
  if(!['draft','failed','canceled'].includes(run.status))throw new i_AtbError('当前状态不可发布');
@@ -541,7 +576,12 @@ export async function i_start(dataDir,root,id,token){
   // REQ-20261201-010（SPEC-01）：五个动作串行执行，前一步成功才做下一步；任一步失败即停，
   // 后面的动作都不执行。已成功 / 已跳过的步骤（重试）直接越过。
   for(const key of f_STEP_KEYS){
-   if(['done','skipped'].includes(ready.steps.find(s=>s.key===key).status))continue;
+   // REQ-20261210-003：重试时已成功 / 已跳过的步骤直接越过；越过「版本计划置为已发布」
+   // 一步时补做条目自动完成（上轮已发布但自动完成未落地的残差，与 SC-3 同口径、幂等）。
+   if(['done','skipped'].includes(ready.steps.find(s=>s.key===key).status)){
+    if(key==='released'&&ready.bldId)f_autoCompleteVersionItems(dataDir,ready);
+    continue;
+   }
    f_stepRunning(dataDir,id,key);
    try{
     if(key==='main-test'){
@@ -563,6 +603,9 @@ export async function i_start(dataDir,root,id,token){
      try{if(ready.bldId)i_recordReleaseConfirm(dataDir,ready.bldId,{runId:ready.id});}
      catch(e){f_stepFailed(dataDir,id,key,e.message);const failed=f_failRun(dataDir,id,e);f_rollbackConfirm(dataDir,failed);throw e;}
      f_stepDone(dataDir,id,key);
+     // REQ-20261210-003（SC-3）：main / dev 已推送成功且版本计划已置为已发布——发布成功
+     // 的那一刻自动完成版本计划内仍处待测试的条目（失败不回退已发布，只留痕）。
+     if(ready.bldId)f_autoCompleteVersionItems(dataDir,ready);
     }else if(key==='npm'){
      if(!ready.npm?.registry)f_stepSkipped(dataDir,id,key,ready.npm?'本地版本包已生成，未配置 npm 仓库':'项目未配置 npm 仓库');
      else await f_publishNpm(dataDir,root,id);

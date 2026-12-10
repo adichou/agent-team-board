@@ -213,7 +213,6 @@ const EN = {
   'README 复现步骤待补充': 'README reproduction steps need more detail',
   'README 预期行为待补充': 'README expected behavior needs more detail',
   '请至少勾选一个条目': 'Select at least one item',
-  '暂无关联提交（仍可纳入版本）': 'No linked commits (can still be included in this version)',
   '暂无关联提交': 'No linked commits',
   '已发布，版本计划仅可查看；如需调整请新建版本': 'Published. This version plan is read-only; create a new version to make changes.',
   '智能体团队看板': 'Agent Team Board',
@@ -241,9 +240,13 @@ const EN = {
   '关闭面板': 'Close panel',
   '版本名称（留空自动命名「版本 YYYYMMDD-HHMM」）': 'Version name (leave empty to auto-name "Version YYYYMMDD-HHMM")',
   'v1.0 / 2026-09 冲刺': 'v1.0 / 2026-09 sprint',
-  '暂无可纳入版本的条目': 'No items available to include in a version',
   '正在读取条目…': 'Loading items…',
-  '已完成的条目均已纳入版本计划：可从「计划中 / 失败」版本移出条目，或删除版本后重新纳入': 'All completed items are already in version plans: move items out of a "Planning / Failed" version, or delete a version plan and include them again',
+  // REQ-20261210-003 候选口径改「待测试中已合入」：两种空态与两个面板副标题同步更新
+  //（旧「暂无可纳入版本的条目 / 已完成的条目均已纳入版本计划」词条随口径移除）
+  '暂无待测试中已合入的条目：条目上报待测试且代码合回 dev 后进入候选': 'No tested-and-merged items yet: items enter the candidate list once reported for test and merged back to dev',
+  '待测试中已合入的条目均已纳入版本计划：可从「计划中 / 失败」版本移出条目，或删除版本后重新纳入': 'All tested-and-merged items are already in version plans: move items out of a "Planning / Failed" version, or delete a version plan and include them again',
+  '仅待测试中已合入且未纳入任何版本的需求单 / Bug 单可纳入版本；勾选条目即整组自动关联其全部提交': 'Only tested-and-merged requirements / bugs not yet in any version can be included; checking an item auto-links all its commits as a group',
+  '仅待测试中已合入且未纳入任何版本的需求单 / Bug 单可加入本版本（已纳入版本的条目不再出现）；勾选条目即整组自动关联其全部提交': 'Only tested-and-merged requirements / bugs not yet in any version can join this plan (items already in a version no longer appear); checking an item auto-links all its commits as a group',
   '正在加载文档状态…': 'Loading document status…',
   '删除版本确认': 'Delete version confirmation',
   '版本「': 'Version "',
@@ -383,8 +386,8 @@ const EN = {
   '自动·归属': 'Auto · attribution',
   '回退·宽口径': 'Fallback · broad-match',
   '（无主题）': '(no subject)',
-  '仅已完成（done）且未纳入任何版本的需求单 / Bug 单可纳入版本；勾选条目即整组自动关联其全部提交': 'Only completed (done) requirements / bugs not yet in any version can be included; checking an item auto-links all its commits as a group',
-  '仅已完成（done）且未纳入任何版本的需求单 / Bug 单可加入本版本（已纳入版本的条目不再出现）；勾选条目即整组自动关联其全部提交': 'Only completed (done) requirements / bugs not yet in any version can join this plan (items already in a version no longer appear); checking an item auto-links all its commits as a group',
+  // REQ-20261210-003：两个面板副标题词条随候选口径改「待测试中已合入」整体更新，
+  // 新词条见上方「暂无待测试中已合入的条目…」区块（旧仅 done 口径词条移除）
   // REQ-20260923-004：删除同步提交反馈的兜底短句（server reason 缺省时前端兜底文案）
   '同步提交失败：请在终端人工补提交该删除差异': 'Sync commit failed: please commit the deletion manually in the terminal',
   '已跳过同步提交': 'sync commit skipped',

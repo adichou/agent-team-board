@@ -1305,6 +1305,42 @@ export function i_returnReportedItemToPlanned(dataDir, id, { by = 'system', note
   return st;
 }
 
+// REQ-20261210-003 发布成功自动完成专用通路：待测试（in-progress 且已上报）→ done。
+// 发布动作把版本计划置为已发布（main / dev 均推送成功）之后由系统调用——REQ-20261210-002
+// 起通用 setStatus 对「待测试 → done」整体拦截（条目完成只随发布成功自动处理），本通路是
+// 该拦截的配套系统出口：不经 Agent 与人工入口，atb status <ID> done 的守卫拦截不变。
+// 清理与通用通路的 in-progress → done 同口径：释放认领锁、释放手工实施占用、关闭 blocked
+// 批次（留痕失败不阻断）；history 留痕注明由发布自动完成。前置：条目必须是待测试；存在
+// 活跃 hold（待人工决策未闭环）时拒绝——调用方按保守口径跳过该条目并留痕，不阻塞发布。
+export function i_completeItemOnRelease(dataDir, id, { by = 'release', note = '' } = {}) {
+  const { dir } = i_resolveItemDir(dataDir, id);
+  const st = i_readStatus(dir);
+  if (st.status !== 'in-progress' || !st.agentCompletedAt) {
+    throw new i_AtbError(`${id} 不是待测试条目（当前 ${st.status || '未知'}），不随发布自动完成`);
+  }
+  const hold = i_activeHoldOf(dataDir, id);
+  if (hold) {
+    const n = i_unansweredCount(hold);
+    throw new i_AtbError(
+      `${id} 待人工决策未闭环（${n} 项未答，${hold.declaredBy || 'worker'} 声明）：` +
+      '发布自动完成按保守口径跳过，请先在 Status Board「待人工确认」处理该决策'
+    );
+  }
+  const from = st.status;
+  st.status = 'done';
+  st.updatedAt = new Date().toISOString();
+  f_pushHistory(st, from, 'done', by, note || '发布成功自动完成');
+  i_writeStatus(dir, st);
+  i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
+  f_releaseImplLockForManual(dataDir, id);
+  try {
+    i_cancelBlockedRunsWithItemDone(dataDir, id, { by });
+  } catch (error) {
+    console.error(`blocked 批次关闭留痕失败（不阻断）：${error.message}`); // 账本留痕失败：读时口径兜底（条目已 done），不回滚状态流转
+  }
+  return st;
+}
+
 // 私有：任务面板强制收尾时把条目送回已计划（REQ-20261206-001，经注册交给 batch 调用）。
 // 已上报的条目走 i_returnReportedItemToPlanned（同时清除上报标记），其余走 i_resumeItemToPlanned；
 // 两条都是现成的系统专用通路：清空认领者、删除认领锁、history 留痕，不改 Agent 可用的流转表。

@@ -21,10 +21,11 @@ function f_createBuildState() { return {
     // REQ-20260921-014 概况页签显式编辑态 { id, name, description, error, busy }——按版本
     // id 归属（切换版本 / 步骤 / 项目即清空回展示态，不把未保存草稿静默写入）
     planEdit: null,
-    createPanel: null,   // { candidates, picked:Set, broadOpen:Set, name, totalDone, busy, error, loadError }
-    addPanel: null,      // { verId, candidates, picked:Set, broadOpen:Set, totalDone, busy, error, loadError }
-    //（totalDone：候选接口占用过滤前的 done 条目总数，用于空态区分「无 done 条目」与
-    // 「done 条目均已被版本占用」——BUG-20260914-004。REQ-20260927-002：关联提交不再单选
+    createPanel: null,   // { candidates, picked:Set, broadOpen:Set, name, totalCandidates, busy, error, loadError }
+    addPanel: null,      // { verId, candidates, picked:Set, broadOpen:Set, totalCandidates, busy, error, loadError }
+    //（totalCandidates：候选接口占用过滤前的「待测试中已合入」条目总数，用于空态区分
+    // 「无待测试已合入条目」与「候选条目均已被版本占用」——BUG-20260914-004、
+    // REQ-20261210-003 候选口径改「待测试中已合入」。REQ-20260927-002：关联提交不再单选
     // （commits 单值 map 移除），勾选条目即整组自动关联其全部自动口径提交（候选行
     // commitMeta 直读）；broadOpen 为宽口径命中折叠行展开状态）
     // { verId, text, parsed, draft, error, busy, copied }  AI 完善弹窗（提示词与回答回填）
@@ -376,8 +377,11 @@ function f_createBuildActions(components) {
     return fetch(`/api/build${path}${project}`, opts);
   }
 
-  function doneCandidates(items) {
-    return (items || []).filter((x) => x.status === 'done');
+  // REQ-20261210-003 口径：候选只含「待测试中已合入」条目（状态待测试 = 开发中且已上报）——
+  // 候选接口已在后端收窄（含关联提交已合回 dev 的账本 / 归属判定），前端再过滤一次防御
+  // 旧缓存 / 混杂数据，保证界面与数据口径一致。
+  function scopeCandidates(items) {
+    return (items || []).filter((x) => x.status === 'in-progress' && !!x.agentCompletedAt);
   }
 
   function occupiedItemIds(versions) {
@@ -389,7 +393,7 @@ function f_createBuildActions(components) {
   }
 
   function selectableCandidates(items) {
-    return doneCandidates(items);
+    return scopeCandidates(items);
   }
 
   function commitsOf(it) {
@@ -555,15 +559,15 @@ function f_createBuildActions(components) {
   async function openCreatePanel() {
     // REQ-20260927-002：关联提交整组自动关联——勾选即关联该条目全部自动口径提交（候选行
     // commitMeta 直读），无逐个提交默认选中逻辑（旧 commits[it.itemId] = it.commits[0] 移除）。
-    state.createPanel = { candidates: null, picked: new Set(), broadOpen: new Set(), name: '', version: suggestNextVersion(), totalDone: null, busy: false, error: null, loadError: null };
+    state.createPanel = { candidates: null, picked: new Set(), broadOpen: new Set(), name: '', version: suggestNextVersion(), totalCandidates: null, busy: false, error: null, loadError: null };
     render();
     try {
       const r = await api('/candidates');
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
       const occupied = occupiedItemIds(state.data?.versions); // BUG-20260914-004：已纳入任一版本的条目不进候选
-      state.createPanel.candidates = doneCandidates(data.items || []).filter((x) => !occupied.has(x.itemId)); // BUG-20260913-001：仅 done 条目进候选
-      state.createPanel.totalDone = Number.isInteger(data.totalDone) ? data.totalDone : null;
+      state.createPanel.candidates = scopeCandidates(data.items || []).filter((x) => !occupied.has(x.itemId)); // REQ-20261210-003：仅待测试中已合入条目进候选
+      state.createPanel.totalCandidates = Number.isInteger(data.totalCandidates) ? data.totalCandidates : null;
     } catch (e) {
       state.createPanel.loadError = e.message;
     }
@@ -721,7 +725,7 @@ function f_createBuildActions(components) {
     const v = selVersion();
     if (!v) return;
     // REQ-20260927-002：与创建面板同口径——整组自动关联，无逐个提交默认选中逻辑。
-    state.addPanel = { verId: v.id, candidates: null, picked: new Set(), broadOpen: new Set(), totalDone: null, busy: false, error: null, loadError: null };
+    state.addPanel = { verId: v.id, candidates: null, picked: new Set(), broadOpen: new Set(), totalCandidates: null, busy: false, error: null, loadError: null };
     render();
     try {
       const r = await api('/candidates');
@@ -729,10 +733,10 @@ function f_createBuildActions(components) {
       if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
       const have = new Set(v.items.map((x) => x.itemId));
       const occupied = occupiedItemIds(state.data?.versions); // BUG-20260914-004：其他版本占用条目同样排除
-      // BUG-20260913-001：与新建版本同口径——仅 done 条目进候选，且排除已在本版本中的条目；
-      // BUG-20260914-004：再排除已纳入任一版本（含本版本与其他版本）的条目
-      state.addPanel.candidates = doneCandidates(data.items || []).filter((x) => !have.has(x.itemId) && !occupied.has(x.itemId));
-      state.addPanel.totalDone = Number.isInteger(data.totalDone) ? data.totalDone : null;
+      // REQ-20261210-003：与新建版本同口径——仅「待测试中已合入」条目进候选，且排除已在本
+      // 版本中的条目；BUG-20260914-004：再排除已纳入任一版本（含本版本与其他版本）的条目
+      state.addPanel.candidates = scopeCandidates(data.items || []).filter((x) => !have.has(x.itemId) && !occupied.has(x.itemId));
+      state.addPanel.totalCandidates = Number.isInteger(data.totalCandidates) ? data.totalCandidates : null;
     } catch (e) {
       state.addPanel.loadError = e.message;
     }
@@ -3173,7 +3177,7 @@ function f_createBuildActions(components) {
   function documentStageControls(flow){const defTotal=flow.defaultFiles.length,restTotal=flow.restFiles.length;return {defTotal,restTotal,defDone:defTotal>0&&flow.defaultReviewedCount===defTotal,restDone:restTotal===0||flow.restReviewedCount===restTotal};}
   function reviewTabModel(review,key){const files=review.files.filter(f=>f.key===key);return {files,reviewed:files.filter(f=>review.stateOf(f.file)==='reviewed').length};}
   function isNameEmpty(value){return !String(value??'').trim();}
-  function selectableItem(item){return item.status==='done';}
+  function selectableItem(item){return item.status==='in-progress'&&!!item.agentCompletedAt;} // REQ-20261210-003：候选均为「待测试中已合入」，行级兜底按待测试状态判可选
   function branchHasUpstream(branch,branches){return (branches.remote||[]).some(r=>r===`origin/${branch}`||r.endsWith(`/${branch}`));}
   function proofreadFiles(flow){return flow.defaultFiles.filter(f=>!f.single);}
   function languageFiles(flow,lang,index){const files=index===0?flow.defaultFiles:flow.restFiles.filter(f=>f.lang===lang);return {files,reviewed:files.filter(f=>f.state==='reviewed').length};}
@@ -3295,7 +3299,7 @@ function f_createBuildActions(components) {
     doPush,
     refreshWorkspaceApps: i_refreshWorkspaceApps,
     api,
-    doneCandidates,
+    scopeCandidates,
     occupiedItemIds,
     selectableCandidates,
     commitsOf,

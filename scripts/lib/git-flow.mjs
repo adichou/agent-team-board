@@ -1724,6 +1724,29 @@ export function i_autoAssociationIndex(dataDir, projectRoot) {
   return byItem;
 }
 
+// REQ-20261210-003 发布候选「已合入」判定（只读）：条目关联提交（自动关联集 = 合回账本
+// phase=committed 核验 ∪ 主题末尾单号归属，与 REQ-20261210-002 已合入徽标同源，不另造口径）
+// 逐一 git merge-base --is-ancestor 核对其已包含在 dev 分支历史中——全部包含才算已合入；
+// 无关联提交（自动集为空）视为未合入。merge-base 命令失败视为未合入（安全侧不静默放行，
+// 与 build-publish 条目包含性核验同口径）。返回 Map<itemId, boolean>（未出现在索引里的
+// 条目按未合入处理，读取方 get() === true 才算已合入）。
+export function i_itemMergedIntoDev(dataDir, projectRoot) {
+  const assoc = i_autoAssociationIndex(dataDir, projectRoot);
+  const merged = new Map();
+  for (const [itemId, rec] of assoc) {
+    const hashes = (rec.auto || []).map((x) => x.hash).filter(Boolean);
+    merged.set(itemId, hashes.length > 0 && hashes.every((h) => f_commitReachableFromDev(projectRoot, h)));
+  }
+  return merged;
+}
+
+// 私有：commit 是否可从 refs/heads/dev 可达（merge-base --is-ancestor）；命令失败一律不可达。
+function f_commitReachableFromDev(projectRoot, hash) {
+  const h = String(hash || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{4,40}$/.test(h)) return false;
+  return f_gitRaw(projectRoot, ['merge-base', '--is-ancestor', h, `refs/heads/${i_DEV_BRANCH}`]).status === 0;
+}
+
 // 提交变更路径的条目归属（BUG-20260926-003 归因证据 c）：diff-tree 列出该提交变更文件，
 // 统计命中看板条目目录（<板根>/data/requirements|bugs/<单号>/…，兼容旧布局前缀）的单号集合。
 // 变更同时触及多个条目目录 = 真实混合提交（安全保护依据，优先于账本 / 主题证据）；
