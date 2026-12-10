@@ -6,9 +6,13 @@
 // 点——REQ-20260929-002 删除官网动作区——降级为 publish-plan 接口契约断言，仍为进程内生产
 // 前后端链路，无外呼）。用例注释格式：用例上方一行「场景」；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
-import { i_openDocuments } from '../../lib/lite-build-util.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import liteFs from 'litenvi-node/lite-fs.mjs';
+import { i_VERSION, i_openDocuments, i_versionFile } from '../../lib/lite-build-util.mjs';
 import { i_clipboard, i_PROJECT_ROOT, i_seedHomepageData } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
@@ -333,14 +337,39 @@ test('SC-BUILD-DOC-PROMPT-08 单语言免切换行', async function test_SC_BUIL
   assert.ok(!proofText.includes('该行缺失、语言集不全'), '单语言不得要求切换行存在性');
 });
 
+// BUG-20261209-010 装配输入：本文件 i_openDocuments 播种的五份默认语言文档与自定义文档正文。
+// 预置审核 hash 必须与种子内容一致（内容再变化会回退待审核；build-docs.test.mjs SC-BUILD-DOC-11 同口径）。
+const f_seedBody = (name) => `# ${name}\n\n原始正文\n`;
+const f_sha256 = (text) => createHash('sha256').update(String(text)).digest('hex');
+
+// 私有：预置「默认语言文档已审核」版本记录片段（review.files，hash 按种子内容计算；无后缀
+// 文件名恒为默认语言份，与语言顺序无关，五组共用一份）。这是页面校对启动门禁的装配层等价
+// 铺设（播种输入，不是预置被测结果）；页面上的逐文件人工审核交互由 SC-BUILD-DOC-11、审核
+// 忙态等既有用例继续守护（BUG-20261209-010：本用例不再逐个点击审核）。
+function f_presetReview() {
+  const at = '2026-10-08T03:00:00.000Z';
+  return { files: Object.fromEntries([
+    ...['README', 'CHANGELOG', 'FEATURES', 'AGENTS', 'LICENSE'].map((name) => [`${name}.md`, { hash: f_sha256(f_seedBody(name)), at }]),
+    ['MIGRATION.md', { hash: f_sha256('# MIGRATION\n'), at }],
+  ]) };
+}
+
+// 私有：同一世界内覆写版本记录语言集（customDocs 与预置审核不动）——Agent 命令每次读盘，
+// 覆写即对下一组生效，省去每组重复装配世界（BUG-20261209-010 页面动作收敛）。
+function f_rewindVersionLangs(langs) {
+  const record = JSON.parse(liteFs.readFileSync(i_versionFile(i_VERSION.id), 'utf8'));
+  record.langs = langs;
+  liteFs.writeFileSync(i_versionFile(i_VERSION.id), JSON.stringify(record));
+}
+
 /**
  * 场景：用户和 Agent 分别为单语言及多语言发布计划生成总结、校对提示词。
- * 输入：【文件】不同语言顺序的版本和自定义文档；【界面】启动总结、审核、校对；【Agent】在独立世界启动总结与校对。
+ * 输入：【文件】不同语言顺序的版本和自定义文档；【Agent】同一世界按语言顺序覆写版本记录后逐组启动总结与校对；【界面】多语言且目标语言优先的组合走页面链路与 Agent 对照（BUG-20261209-010：预置审核记录替代逐文件点击，语言组合清单与断言集不删改）。
  * 预期：单语言提示移除旧切换行，多语言提示包含按语言顺序指向实际文件名的切换行。
- * 单号：BUG-20260929-002、REQ-20261031-004。
+ * 单号：BUG-20260929-002、REQ-20261031-004、BUG-20261209-010。
  */
 test('不同语言顺序的总结和校对提示覆盖页面与 Agent', async function test_不同语言顺序的总结和校对提示覆盖页面与_Agent(t) {
-  // 输入：【文件】不同语言顺序的版本和自定义文档；【界面】启动总结、审核、校对；【Agent】在独立世界启动总结与校对。
+  // 输入：【文件】不同语言顺序的版本和自定义文档；【Agent】同一世界按语言顺序覆写版本记录后逐组启动总结与校对；【界面】多语言且目标语言优先的组合走页面链路与 Agent 对照。
   const cases = [
     { langs: ['cn'] }, { langs: ['en'] }, { langs: ['ja'] },
     { langs: ['cn', 'en'], line: '[中文](./README.md) | [English](./README_en.md)' },
@@ -357,25 +386,33 @@ test('不同语言顺序的总结和校对提示覆盖页面与 Agent', async fu
       assert.ok(!summary.includes('](./README_en.md)'), '单语言不能包含语言切换目标');
     }
   };
+  // 世界：只装配一次——按代表性组合（末组 en,ja,cn：多语言且目标语言优先，切换行语言顺序
+  // 敏感的最严格形态）打开，version 覆写预置默认语言文档已审核记录；单语言页面侧行为由
+  // SC-BUILD-DOC-PROMPT-08（仅 cn）继续覆盖（BUG-20261209-010，EXPECT-03 减动作不减覆盖）。
+  const f = await i_openDocuments(t, {
+    version: { langs: cases[cases.length - 1].langs, customDocs: ['MIGRATION'], review: f_presetReview() },
+    seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/MIGRATION.md`, '# MIGRATION\n'); },
+  });
+  // Agent 链路：五组语言顺序逐组走 Agent 命令（同一世界覆写语言集，省 4 次世界装配；
+  // done 回执释放 summary / docscheck 独立锁，下一组才能再启动）——五组提示词契约断言逐组原样保留
+  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   for (const sample of cases) {
-    const options = { version: { langs: sample.langs, customDocs: ['MIGRATION'] }, seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/MIGRATION.md`, '# MIGRATION\n'); } };
-    const page = await i_openDocuments(t, options);
-    await page.page.locator('[data-pf-summary]').click();
-    await expect(f_summaryBox(page), "不同语言顺序的总结和校对提示覆盖页面与 Agent：f_summaryBox(page)").toBeAttached();
-    await f_expandPromptBox(f_summaryBox(page));
-    const summary = await f_summaryBox(page).inputValue();
-    await f_approveDefaultDocs(page, ['MIGRATION.md']);
-    await page.page.locator('[data-pf-proofstep]').click();
-    await expect.poll(() => i_clipboard(page), { message: "不同语言顺序的总结和校对提示覆盖页面与 Agent：() => t_clipboard(page)" }).toContain('校对');
-    check(summary, await i_clipboard(page), sample);
-
-    const agentPage = await i_openDocuments(t, options);
-    await f_approveDefaultDocs(agentPage, ['MIGRATION.md']);
-    const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+    f_rewindVersionLangs(sample.langs);
     const agentSummary = await agent.json(['summary', 'start', '--id', 'BLD-20261008-001']);
     const agentProof = await agent.json(['docscheck', 'start', '--id', 'BLD-20261008-001']);
     check(agentSummary.prompt, agentProof.prompt, sample);
+    await agent.call(['summary', 'done', agentSummary.runId, '--summary', '完成']);
+    await agent.call(['docscheck', 'done', agentProof.runId, '--summary', '完成']);
   }
+  // 页面链路：仅保留代表性组合与 Agent 命令同组合对照（两入口结论一致）——覆写后语言集
+  // 已回到该组合；总结展示框与校对剪贴板契约断言原样保留（BUG-20261209-010）
+  await f.page.locator('[data-pf-summary]').click();
+  await expect(f_summaryBox(f), "不同语言顺序的总结和校对提示覆盖页面与 Agent：f_summaryBox(f)").toBeAttached();
+  await f_expandPromptBox(f_summaryBox(f));
+  const summary = await f_summaryBox(f).inputValue();
+  await f.page.locator('[data-pf-proofstep]').click();
+  await expect.poll(() => i_clipboard(f), { message: "不同语言顺序的总结和校对提示覆盖页面与 Agent：() => i_clipboard(f)" }).toContain('校对');
+  check(summary, await i_clipboard(f), cases[cases.length - 1]);
 });
 
 /** 场景：官网资料提示词版本号同源——sitePrompt 无界面展示点（REQ-20260929-002 已删除官网
@@ -436,4 +473,33 @@ test('SC-BUILD-DOC-PROMPT-10 总结提示词静态前缀契约', async function 
   // 预期 3：执行编号/版本号/关联范围不同而静态前缀逐字一致
   assert.notEqual(second, first, '两次启动的运行参数区应随版本与关联范围变化');
   assert.equal(prefixOf(second), firstPrefix, '不同执行编号与关联范围的静态前缀应逐字一致');
+});
+
+/**
+ * 场景：慢用例耗时门禁——「不同语言顺序的总结和校对提示覆盖页面与 Agent」单独运行须 5 秒内
+ * 完成且保持通过。外层先经 i_openDocuments 打开发布页文档与翻译步（本文件统一的真实页面入口，
+ * 同一世界装配），随后在 mock 世界内经虚拟 node --test 于独立 Worker 单独运行该用例：
+ * 真实执行生产页面链路（真实浏览器与前后端），产出真实 TAP 与逐用例耗时。
+ * 输入：--test-name-pattern 单独运行「不同语言顺序」用例，45 秒看门狗。
+ * 预期：该用例单独运行结果为 ok（覆盖不减的回归面——优化后现版断言仍全部通过），
+ *       且其 duration_ms 低于 5000（当前基线约 15000：414 个页面动作里 185 次点击占 10.8 秒）。
+ * 单号：BUG-20261209-010
+ */
+test('SC-BUILD-DOC-PROMPT-11 慢用例单独运行 5 秒内且保持通过', async function test_SC_BUILD_DOC_PROMPT_11_慢用例单独运行5秒内且保持通过(t) {
+  // 输入：本文件 ui 分区入口——打开发布页文档与翻译步（世界装配：真实页面 + 内存后端）
+  await i_openDocuments(t);
+  // 输入：mock 世界内经虚拟 node 命令集单独运行目标用例（独立 Worker、真实执行）
+  const target = fileURLToPath(new URL('./build-docs-prompt.test.mjs', import.meta.url));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'NODE_TEST_CONTEXT'));
+  const child = liteChildProcess.spawn('node', ['--test', '--test-name-pattern=不同语言顺序', target], { cwd: i_PROJECT_ROOT, env, timeout: 45000, killSignal: 'SIGKILL' });
+  let tap = '';
+  child.stdout.on('data', chunk => { tap += chunk; });
+  child.stderr.on('data', chunk => { tap += chunk; });
+  const closed = await liteChildProcess.waitForClose(child);
+  // 预期 1：该用例单独运行应通过——覆盖不减的回归面（优化不得破坏现版逐组断言）
+  assert.equal(closed.code, 0, `「不同语言顺序」用例单独运行应通过（退出码 ${closed.code}、signal ${closed.signal}）：${tap.slice(0, 600)}`);
+  assert.ok(/^ok 1 - .*不同语言顺序/m.test(tap), `内层 TAP 应恰好执行「不同语言顺序」用例并报告 ok：${tap.slice(0, 600)}`);
+  const duration = Number(/duration_ms: ([\d.]+)/.exec(tap)?.[1]);
+  // 预期 2：单独运行耗时低于 5 秒（EXPECT-02；当前约 15 秒，页面动作过多）
+  assert.ok(duration > 0 && duration < 5000, `该用例单独运行耗时应低于 5000ms（实际 ${duration}ms）：${tap.slice(0, 600)}`);
 });
