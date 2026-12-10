@@ -31,8 +31,13 @@ ok 1 - SC-BUILD-DOC-PROMPT-11 慢用例单独运行 5 秒内且保持通过
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-10T01:00:56.420Z · /Users/adichou/Documents/src/agent-team-board · 875cf26cc798d14c51d5a83d6768cdfca8da6cc0 · `node --test --test-name-pattern ^(?:SC-BUILD-DOC-PROMPT-11 慢用例单独运行 5 秒内且保持通过)$ scripts/tests/ui/build/build-docs-prompt.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUILD-DOC-PROMPT-11 慢用例单独运行 5 秒内且保持通过
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261209-010/1796864354611-e515ff4f`。
