@@ -154,3 +154,56 @@ test('清单登记条目组合与本仓登记表一致且无写坏条目', funct
     assert.match(trimmed, /^(开发态|发布态)\s+\w+\.\S+?=\S+$/, `以「开发态/发布态」开头的登记行应能解析成条目，写坏的行不能被静默忽略：${trimmed}`);
   }
 });
+
+// BUG-20261210-001 锁形态一致性守护：清单用本地写法（开发态）时锁内应有对应链接条目，清单用精确
+// 正式版本（发布态）时锁内不得残留 `../<包名>` 键或 link 节点——残留即清单与锁不一致，此后每次
+// npm install 都会按平级目录最新清单反复改写锁文件，合回的「会冲突的未提交改动」检查必然命中
+//（3dd44712 只改了锁的根依赖字段、未按登记步骤第 3 步重装清链接，留下的正是这个形态）。
+
+// 私有：读取仓库真实锁文件（经 lite-fs 门面并完成 mock 装配，排除仓库根透传真实文件）。
+function f_readLockfile() {
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../../../package-lock.json', import.meta.url), 'utf8'));
+  } finally { fs.t_unmock(); }
+}
+
+/** 场景：生态依赖在锁文件里的形态与清单写法按登记口径一致（开发态有链接、发布态无链接）。
+ * 输入：【文件】仓库真实 package.json 与 package-lock.json。
+ * 预期：对每个生态依赖，按其在依赖分组里的真实写法核对锁形态——本地写法（开发态）时锁内存在
+ * `../<包名>` 条目且 `node_modules/<包名>` 是 resolved 指向它的 link 节点；精确版本（发布态）时
+ * 锁内不存在 `../<包名>` 键，`node_modules/<包名>` 不是 link 节点且版本与清单一致。
+ * 单号：BUG-20261210-001。
+ * 当前红灯原因：litenvi-node 清单已是发布态 0.1.0，锁内仍是 `../litenvi-node` 链接条目
+ * （提交 3dd44712 只改根依赖字段、未按「//」登记第 3 步 npm install <包名>@<精确版本>
+ * --save-exact 重装清链接）；修复动作需人工决策（清单切回开发态，或先发布 litenvi-node
+ * 1.0.0 再完成发布态切换），见条目 design.md。 */
+test('SC-04 生态依赖锁形态与清单写法一致', function testEcosystemLockMatchesDependencyMode() {
+  const manifest = f_readManifest();
+  assert.ok(manifest.dependencies && manifest.dependencies['litenvi-node'], '清单应声明 dependencies.litenvi-node（锁形态与它核对）');
+  const lockfile = f_readLockfile();
+  assert.equal(lockfile.lockfileVersion, 3, '锁文件应是 lockfileVersion 3 的当前形态');
+  const packages = lockfile.packages || {};
+  for (const name of ECOSYSTEM_PACKAGES) {
+    const entries = DEP_GROUPS.flatMap((group) => Object.entries(manifest[group] || {})
+      .filter(([realName]) => realName === name).map(([realName, spec]) => ({ group, name: realName, spec })));
+    assert.equal(entries.length, 1, `${name} 应恰在一个依赖分组里声明（实际 ${entries.length} 处）`);
+    const { group, spec } = entries[0];
+    const linkNode = packages[`node_modules/${name}`];
+    if (LOCAL_SPEC.test(spec)) {
+      // 开发态：锁内保留平级仓条目与 link 节点，指向登记的开发目录
+      assert.ok(packages[`../${name}`], `${group}.${name}=${spec} 为开发态本地写法，锁内应保留 ../${name} 条目`);
+      assert.ok(linkNode, `开发态下锁内应有 node_modules/${name} 节点`);
+      assert.equal(linkNode.link, true, `开发态下 node_modules/${name} 应是 link 节点`);
+      assert.equal(linkNode.resolved, `../${name}`, `开发态下 node_modules/${name} 应链接到 ../${name}`);
+    } else {
+      // 发布态：锁内不得残留本地链接；node_modules 节点是 registry 安装实体且版本与清单一致
+      assert.equal(packages[`../${name}`] ?? null, null,
+        `${group}.${name}=${spec} 为发布态精确版本，锁内不得残留 ../${name} 本地链接条目（按「//」登记第 3 步重装清链接）`);
+      assert.ok(linkNode, `发布态下锁内应有 node_modules/${name} 节点`);
+      assert.equal(linkNode.link ?? null, null, `发布态下 node_modules/${name} 不得是 link 节点`);
+      assert.ok(!(String(linkNode.resolved || '').startsWith('..')), `发布态下 node_modules/${name} 的 resolved 不得指向本地目录：${linkNode.resolved}`);
+      assert.equal(linkNode.version, spec, `发布态下锁内 ${name} 版本应与清单一致`);
+    }
+  }
+});
