@@ -26,7 +26,7 @@ import {
 } from './core-base.mjs';
 import { i_confirmScopeForRun, i_itemTouchedPaths, i_pathStates, i_saveManualRunResult, i_supplementCommitForRun } from './git-flow.mjs';
 import { i_clearStaleIndexLock, i_isIndexLockConflict, i_probeIndexLock } from './git-index-lock.mjs';
-import { i_mergeBack, i_readWorktree } from './worktree.mjs';
+import { i_mergeBackAsync, i_readWorktree } from './worktree.mjs';
 import { i_declaredTestDirs, i_isTestPath } from './commit-store.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
@@ -732,7 +732,9 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
   let supplementError = null;
   if (wtRun && !reasons.length) {
     emit('supplement');
-    const merged = i_mergeBack({ dataDir, projectRoot: root, itemId, run });
+    // BUG-20261210-001：合回走异步孪生——合回前验证（lint 与登记用例）spawn 后台执行，不在服务
+    // 事件循环上同步跑；本函数本就 async 且由看板后台任务 await，接口照常立即返回任务句柄。
+    const merged = await i_mergeBackAsync({ dataDir, projectRoot: root, itemId, run });
     if (merged.status !== 'committed') {
       reasons.push(`合回重试失败：${merged.reason || '未知原因'}`);
     } else {

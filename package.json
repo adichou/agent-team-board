@@ -50,6 +50,6 @@
     "cron-parser": "^5.10.6",
     "diff": "9.0.0",
     "espree": "10.4.0",
-    "litenvi-node": "0.1.0"
+    "litenvi-node": "file:../litenvi-node"
   }
 }

@@ -552,14 +552,16 @@ function f_scanDeferredTestRuns(dataDir) {
   return runIds;
 }
 
-// 私有：对全部待补做条目执行补做（不抛错：单条失败留痕后继续其余条目，下个空闲检查点重试）
-function f_catchUpMergeBacks({ projectRoot, dataDir }) {
+// 私有：对全部待补做条目执行补做（不抛错：单条失败留痕后继续其余条目，下个空闲检查点重试）。
+// BUG-20261210-001：改 async——补做里的合回验证走异步通道（spawn 后台执行），本函数的调用点
+//（看板轮询 / cron 到期检查）都在服务进程事件循环上，不得被 lint 阻塞。
+async function f_catchUpMergeBacks({ projectRoot, dataDir }) {
   for (const entry of f_scanDeferredMergeBacks(dataDir)) {
     const guardKey = `${dataDir}|${entry.itemId}`;
     if (f_CATCHUP_INFLIGHT.has(guardKey)) continue;
     f_CATCHUP_INFLIGHT.add(guardKey);
     try {
-      i_retryDeferredMergeBack({ dataDir, projectRoot, itemId: entry.itemId });
+      await i_retryDeferredMergeBack({ dataDir, projectRoot, itemId: entry.itemId });
     } catch (e) {
       console.warn(`延后合回补做失败（${entry.itemId}，下个空闲检查点重试）：`, e && e.message ? e.message : e);
     } finally {
@@ -572,7 +574,7 @@ function f_catchUpMergeBacks({ projectRoot, dataDir }) {
     if (f_CATCHUP_INFLIGHT.has(guardKey)) continue;
     f_CATCHUP_INFLIGHT.add(guardKey);
     try {
-      i_retryDeferredTestMerge({ dataDir, projectRoot, runId });
+      await i_retryDeferredTestMerge({ dataDir, projectRoot, runId });
     } catch (e) {
       console.warn(`AI 测试延后合回补做失败（${runId}，下个空闲检查点重试）：`, e && e.message ? e.message : e);
     } finally {
@@ -583,12 +585,13 @@ function f_catchUpMergeBacks({ projectRoot, dataDir }) {
 
 // 内部：空闲补做入口（到期检查与看板轮询共用；只读判定，不抛错）。定时测试运行中不做补做
 //（MD-4 口径：合回避让运行），返回 { ok: false, running: true }；空闲时补做并返回 { ok: true }。
-function i_cronIdleCatchUp({ projectRoot, dataDir }) {
+// BUG-20261210-001：改 async（补做的合回验证走异步通道），调用方接住 Promise 即可。
+async function i_cronIdleCatchUp({ projectRoot, dataDir }) {
   const ledger = f_readLedger(dataDir);
   if ((ledger.runs || []).some((r) => r && r.status === 'running')) {
     return { ok: false, running: true };
   }
-  f_catchUpMergeBacks({ projectRoot, dataDir });
+  await f_catchUpMergeBacks({ projectRoot, dataDir });
   return { ok: true, running: false };
 }
 
@@ -1859,7 +1862,8 @@ function f_deferTask({ ledger, cfg, task, atIso, reason, nextAttemptAt }) {
 async function f_tickProject({ projectRoot, dataDir }) {
   const ledger = f_readLedger(dataDir);
   if (ledger.runs.some((r) => r && r.status === 'running')) return; // 已有运行：本 tick 不再判定（也不补做）
-  f_catchUpMergeBacks({ projectRoot, dataDir });
+  // BUG-20261210-001：补做改走异步合回后须等待完成——保证「补做先于下一次定时运行、两边不重叠」。
+  await f_catchUpMergeBacks({ projectRoot, dataDir });
   const cfg = i_readTaskConfig(dataDir);
   const tasks = cfg.tasks.filter((t) => t && t.enabled !== false);
   if (!tasks.length) return;

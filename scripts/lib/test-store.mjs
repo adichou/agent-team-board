@@ -13,7 +13,7 @@
 // 业务实现或 lint 配置文件 → 拦下回执；新增用例与测试装配不受限，但每条新用例都必须登记、lint 通过、
 // 真实执行过（绿灯红灯都算执行过，红灯是 QA 找到的问题、不是核验失败）。
 //
-// 收口：核验通过后复用开发收口的合回通道（worktree.mjs i_mergeBack 的只增用例口径），合回成功才算完成；
+// 收口：核验通过后复用开发收口的合回通道（worktree.mjs i_mergeBackAsync 的只增用例口径），合回成功才算完成；
 // 新用例有红灯 → 合回后经系统专用通路把条目退回已计划；全绿 → 停在待测试等人工确认。
 //
 // 存储（agent-team-board/runtime/test/，应用数据本地留存、不进 git）：
@@ -45,7 +45,7 @@ import { i_caseDiff, i_casesOf } from './case-protection.mjs';
 import { i_resolveQaRefs, i_verifyQaTests } from './refine-verification.mjs';
 import {
   i_ensureWorktreeForClaim,
-  i_mergeBack,
+  i_mergeBackAsync,
   i_parkWorktree,
   i_readWorktree,
   i_worktreeItemDirOf,
@@ -1097,10 +1097,13 @@ function f_applyTransition(dataDir, run) {
   }
 }
 
-// 私有：只增用例收口的合回（只增用例口径的 i_mergeBack；非 Git 项目没有合回步骤）。
+// 私有：只增用例收口的合回（只增用例口径的合回；非 Git 项目没有合回步骤）。
 // 合回前再对照一次只增约束（领取到合回之间工作区可能被改动）；合回成功才标记完成、释放锁并做流转；
 // 合回失败如实落记录、现场保留可重试、释放锁。
-function f_mergeTestRun(dataDir, run, projectRoot, { itemRel }) {
+// BUG-20261210-001：改 async 并走 i_mergeBackAsync——本函数也在看板服务的空闲补做
+//（i_retryDeferredTestMerge）里执行，合回前验证（lint 与登记用例）须 spawn 后台执行，不阻塞看板；
+// atb CLI 路径（atb test done）照常 await，行为不变。
+async function f_mergeTestRun(dataDir, run, projectRoot, { itemRel }) {
   const at = f_nowIso();
   const attempts = (run.merge?.attempts || 0) + 1;
   if (!run.worktree) {
@@ -1128,7 +1131,7 @@ function f_mergeTestRun(dataDir, run, projectRoot, { itemRel }) {
     f_unmerged(`合回前对照未通过：${String(error.message || error)}`);
     return;
   }
-  const merged = i_mergeBack({
+  const merged = await i_mergeBackAsync({
     dataDir,
     projectRoot,
     itemId: run.itemId,
@@ -1269,7 +1272,7 @@ async function f_finishDone(dataDir, run, { summary, issues, cronRun, projectRoo
     f_saveRun(dataDir, run);
     return { ok: true, receipt: f_doneReceipt(run) };
   }
-  f_mergeTestRun(dataDir, run, projectRoot, { itemRel });
+  await f_mergeTestRun(dataDir, run, projectRoot, { itemRel });
   f_saveRun(dataDir, run);
   f_collectGarbage(dataDir);
   return { ok: true, receipt: f_doneReceipt(run) };
@@ -1324,7 +1327,8 @@ export function i_releaseTestRun(dataDir, runId, { reason = '' } = {}) {
 
 // 内部：包内协作——补做延后的合回（cron 空闲检查调用；永不抛错）。无延后标记不处理；条目已离开
 // 本次上报的待测试、或工作区登记已不存在 → 标记清除并记为合回失败（原因如实落记录），释放认领锁。
-export function i_retryDeferredTestMerge({ dataDir, projectRoot, runId }) {
+// BUG-20261210-001：改 async——调用点在看板服务的事件循环上，合回验证须走异步通道（f_mergeTestRun）。
+export async function i_retryDeferredTestMerge({ dataDir, projectRoot, runId }) {
   const run = f_readJson(path.join(f_runsDir(dataDir), String(runId), 'run.json'));
   if (!run || run.phase !== 'done' || run.merge?.status !== 'deferred') return { retried: false };
   const at = f_nowIso();
@@ -1339,7 +1343,7 @@ export function i_retryDeferredTestMerge({ dataDir, projectRoot, runId }) {
       return { retried: true, merged: run.merge, suspended: false };
     }
     const { dir } = i_resolveItemDir(dataDir, run.itemId);
-    f_mergeTestRun(dataDir, run, projectRoot, { itemRel: path.relative(projectRoot, dir).split(path.sep).join('/') });
+    await f_mergeTestRun(dataDir, run, projectRoot, { itemRel: path.relative(projectRoot, dir).split(path.sep).join('/') });
     f_saveRun(dataDir, run);
     f_collectGarbage(dataDir);
     return { retried: true, merged: run.merge, suspended: false };

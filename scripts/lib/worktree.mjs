@@ -1375,6 +1375,8 @@ function f_targetCheckout(root, target) {
 // allowRedCaseNames 清单内用例的红灯（lint 与其余用例照旧），并且不做合回后复验、代码检视与收口报告
 // 留痕（那些是开发收口的动作，红灯用例在合回后必然复验失败；AI 测试的逐条绿红结果随运行账本落盘）。
 // 缺省（testOnly=false、清单为空）时各步判定与原先逐字一致。
+// 看板服务的后台路径（确认并继续、cron 空闲补做）走下方异步孪生 i_mergeBackAsync（BUG-20261210-001）：
+// 同步版留给 atb CLI 进程，阻塞自身进程不影响看板服务。
 export function i_mergeBack(options) {
   return f_withCloseoutLock(options.dataDir, options.itemId, () => f_mergeBack(options));
 }
@@ -1423,7 +1425,6 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null, testOnly = fals
     // 这份快照与工作分支草稿提交的路径（f_reportedChangeSet）——现场保存之后才出现的文件不属于
     // 已核验内容，不进提交计划，由整理提交后的兜底闸点名拦截，避免实现漏在目标分支之外。
     const reportedDirty = f_porcelainPathsOf(rec.path);
-
     const scene = i_saveWorktreeScene({ dataDir, projectRoot: root, itemId });
     if (!scene.ok && scene.error) {
       console.warn(`工作区现场保存失败（继续合回，未提交改动仍由分组提交兜底）：${scene.error}`);
@@ -1583,6 +1584,225 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null, testOnly = fals
     f_saveWorktree(dataDir, rec);
     f_writeMergeLedger(dataDir, { itemId, title, commits: landedCommits, runId: run && run.runId });
     return f_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId });
+  } catch (e) {
+    return f_fail(
+      `合回失败：${f_clip(String(e && e.message ? e.message : e), 150)}`,
+      String(e).slice(0, 4000),
+    );
+  }
+}
+
+// 异步孪生（BUG-20261210-001）：看板服务的后台确认任务与 cron 空闲补做专用——合回前验证改经
+// i_runCloseoutChecksAsync 以 spawn 后台执行（不阻塞事件循环，看板服务照常响应，阶段经 onStage
+// 上报），合回成功后的复验与清理改走 f_retryWorktreeCleanupAsync（其复验同样异步）；其余判定、
+// 分组提交与结论口径与同步版 f_mergeBack 完全一致，两体需同步维护。
+export async function i_mergeBackAsync(options) {
+  return f_withCloseoutLock(options.dataDir, options.itemId, () => f_mergeBackAsync(options));
+}
+
+// 私有：按验证、快进、复验的顺序执行并记录收口（f_mergeBack 的异步孪生，BUG-20261210-001）。
+async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, testOnly = false, allowRedCaseNames = [], onStage = null }) {
+  const root = path.resolve(projectRoot);
+  const redNames = testOnly && Array.isArray(allowRedCaseNames) ? allowRedCaseNames : [];
+  const rec = i_readWorktree(dataDir, itemId);
+  const f_fail = (reason, errorFull = null, conflictFiles = []) => {
+    if (rec) {
+      rec.state = 'merge-failed';
+      rec.reason = f_clip(reason, REASON_MAX_CHARS);
+      delete rec.syncConflicts;
+      // 完整原因随记录保存，供看板和人工核对（短原因只有 200 字）。
+      if (errorFull) rec.errorFull = String(errorFull);
+      else delete rec.errorFull;
+      f_saveWorktree(dataDir, rec);
+    }
+    return { status: 'failed', commits: [], reason, ...(errorFull ? { errorFull } : {}), conflictFiles, worktreeState: 'merge-failed' };
+  };
+  try {
+    if (rec?.cleanup) return await f_retryWorktreeCleanupAsync({ dataDir, projectRoot: root, itemId, onStage });
+    if (!rec || !f_isValidWorktreeDir(root, rec)) {
+      return f_fail('工作区不存在或已失效，无法合回');
+    }
+    const target = rec.targetBranch || LEGACY_TARGET;
+    const ref = `refs/heads/${target}`;
+    const checkout = f_targetCheckout(root, target);
+    const itemRel = path.relative(root, i_resolveItemDir(dataDir, itemId).dir);
+    const itemDir = path.join(rec.path, itemRel);
+    // REQ-20261128-001 SPEC-02 兜底闸：同步/合回前先收编现场——
+    // 1) 主仓（目标分支检出目录）：补交条目目录内本单未提交文档（doc 组，目录即归属，
+    //    目录外旧改动不碰）。提交失败抛错 → 按合回失败处理：现场保留，人工修正后重试，
+    //    不静默吞掉。目标分支未检出（checkout 为 null）时跳过——无处落提交，差异照旧
+    //    留在看板目录由上报提醒兜底。
+    // 2) 工作区：未提交改动按停放待遇提交为现场保存提交（软重置后按 doc/test/业务重提，
+    //    临时提交不进来源分支历史）；保存失败如实记录，继续既有合回流程兜底。
+    // 3) 条目标题读取前移到收编之前，供本单提交主题使用。
+    let title = itemId;
+    try {
+      title = i_readStatus(i_resolveItemDir(dataDir, itemId).dir).title || itemId;
+    } catch { title = itemId; }
+    if (checkout) f_collectBoardItemDocs(checkout, itemRel, itemId, title);
+    // BUG-20261203-006：上报时的未提交改动快照，在现场收编之前取得。整理提交的分组依据只认
+    // 这份快照与工作分支草稿提交的路径（f_reportedChangeSet）——现场保存之后才出现的文件不属于
+    // 已核验内容，不进提交计划，由整理提交后的兜底闸点名拦截，避免实现漏在目标分支之外。
+    const reportedDirty = f_porcelainPathsOf(rec.path);
+    const scene = i_saveWorktreeScene({ dataDir, projectRoot: root, itemId });
+    if (!scene.ok && scene.error) {
+      console.warn(`工作区现场保存失败（继续合回，未提交改动仍由分组提交兜底）：${scene.error}`);
+    }
+    const logDir = path.join(dataDir, 'runtime', 'commits', 'verification', itemId, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`);
+    let targetTip;
+    let verification = null;
+    const development = { root: rec.path, revision: f_gitOk(rec.path, ['rev-parse', 'HEAD'], '读取上报时工作区提交').trim() };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      targetTip = f_gitOk(root, ['rev-parse', ref], `读取目标分支 ${target}`).trim();
+      if (f_gitRaw(rec.path, ['merge-base', '--is-ancestor', targetTip, 'HEAD']).status !== 0) {
+        try {
+          i_syncWorktreeToDev(root, rec);
+        } catch (e) {
+          return f_fail(String(e.message || e), rec.syncConflict?.output || null, rec.syncConflict?.files || []);
+        }
+      }
+      if (f_gitRaw(rec.path, ['merge-base', '--is-ancestor', targetTip, 'HEAD']).status !== 0) {
+        return f_fail(`目标分支 ${target} 未同步，无法安全合回；请重新上报`);
+      }
+      // 登记文件是被 dev 上别的提交删除时，本单无从修复：不合回，点名文件、方法与删除提交，
+      // 指引交回分析修订登记（BUG-20261129-003）。其他缺失仍走下方 i_closeoutCases 的原有报错。
+      const deleted = i_deletedCaseFiles(rec.path, itemDir, targetTip);
+      if (deleted.length) {
+        return f_fail(i_deletedCaseFilesReason(itemId, target, deleted, REASON_MAX_CHARS), i_deletedCaseFilesReason(itemId, target, deleted));
+      }
+      const cases = i_closeoutCases(rec.path, itemDir);
+      verification = null;
+      if (cases.size || i_hasCloseoutLint(rec.path)) {
+        const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
+        const inputs = f_verificationInput(rec.path, targetTip);
+        const before = await i_runCloseoutChecksAsync(logDir, '合回前验证', rec.path, revision, cases, { onStage });
+        if (inputs !== f_verificationInput(rec.path, targetTip)) {
+          if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
+          continue;
+        }
+        const error = i_closeoutFailure(before, Infinity, { allowRedCaseNames: redNames });
+        verification = { itemRel, logDir, before, development };
+        if (error) {
+          const reason = `合回前验证失败：${error}`;
+          if (!testOnly) i_writeCloseoutReport(itemDir, { ...verification, error: reason });
+          const prefix = '合回前验证失败：';
+          const summary = prefix + i_closeoutFailure(before, REASON_MAX_CHARS - prefix.length);
+          return f_fail(f_clip(summary, REASON_MAX_CHARS), reason);
+        }
+      }
+      if (f_gitOk(root, ['rev-parse', ref], '核对验证期间目标分支').trim() === targetTip) break;
+      if (attempt === 2) return f_fail(`目标分支 ${target} 持续前进，未使用旧验证结果合回；请重试`);
+    }
+    if (verification && !testOnly) i_writeCloseoutReport(itemDir, verification);
+    // REQ-20261201-003：分支最前面从 dev 起连续的系统条目文档提交（上报前规格映射核对所留）原样
+    // 保留——它们本身就是合规的 doc 组提交；只整理其后的草稿 / 现场保存提交与未提交改动。
+    const keptDocCommits = f_keptItemDocCommits(rec.path, targetTip, itemRel, `doc: ${title} ${itemId}`);
+    const regroupBase = keptDocCommits.length ? keptDocCommits.at(-1).hash : targetTip;
+    const changed = f_reportedChangeSet(rec.path, regroupBase, reportedDirty);
+    const groups = f_groupChangedPaths(root, itemId, changed);
+    const checks = new Map();
+    if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
+    checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);
+    for (const [dir, paths] of checks) {
+      if (!paths.length) continue;
+      const status = f_gitOk(dir, ['status', '--porcelain', '-uall'], '读取目录状态');
+      // 改名行的新旧两个路径都算脏路径：主仓里已暂存改名的旧路径同样会与本次合回冲突（BUG-20261202-006）。
+      const dirty = new Set(status.split('\n').filter(Boolean).flatMap(f_porcelainLinePaths));
+      const conflicts = paths.filter(p => dirty.has(p));
+      if (conflicts.length) {
+        return f_fail(`合回失败：看板目录或目标分支检出目录里有会冲突的未提交改动（${conflicts.slice(0, 5).join('、')}）；请核对后重试`, null, conflicts);
+      }
+    }
+    // 整理提交：工作分支软重置到 dev 最新提交（前面有保留的系统文档提交时重置到其最后一笔），再按
+    // doc / test / 业务重新分组提交（dev 历史保持线性；草稿与停放提交不进 dev）。提交全部成功后才允许快进。
+    f_gitOk(rec.path, ['reset', '--soft', regroupBase], '工作分支软重置到已核验的目标提交');
+    f_gitRaw(rec.path, ['reset']); // 对齐暂存区到 dev（草稿差异改为未提交形态，供下方提交读取）
+    const bizType = itemId.startsWith('REQ') ? 'feat' : 'fix';
+    const plan = [
+      ['doc', groups.doc, `doc: ${title} ${itemId}`],
+      ['test', groups.test, `test: ${title} ${itemId}`],
+      ['biz', groups.biz, `${bizType}: ${title} ${itemId}`],
+    ].filter(([, paths]) => paths.length);
+    const commits = [];
+    try {
+      for (const [, paths, subject] of plan) {
+        for (let i = 0; i < paths.length; i += PATH_CHUNK) {
+          const chunk = paths.slice(i, i + PATH_CHUNK);
+          try {
+            f_gitOk(rec.path, ['add', '-A', '--', ...chunk], 'git add');
+          } catch {
+            for (const p of chunk) {
+              const matchable = fs.existsSync(path.join(rec.path, p))
+                || f_gitRaw(rec.path, ['ls-files', '--error-unmatch', '--', p]).status === 0;
+              if (!matchable) continue;
+              f_gitOk(rec.path, ['add', '-A', '--', p], 'git add');
+            }
+          }
+        }
+        const commit = i_commitPaths(rec.path, paths, subject);
+        const invalid = i_validateCommitSubject(commit.subject, itemId);
+        if (invalid) throw new i_AtbError(`${subject.split(':')[0]} 组提交消息不合规：${invalid}`);
+        commits.push(commit);
+      }
+    } catch (e) {
+      return f_fail(
+        `合回失败：整理提交时 Git 写入失败：${f_clip(String(e && e.message ? e.message : e), 120)}；故障排除后重试合回（已进 dev 的提交不会重复）`,
+        String(e).slice(0, 4000),
+      );
+    }
+    // BUG-20261203-006 兜底闸：整理提交完成后，工作区里不允许再有提交计划之外的未提交改动——
+    // 有即说明本单改动没被分组提交清单覆盖（如清单遗漏的业务实现文件）。此时若继续快进，
+    // 实现会留在工作区而 dev 复验必败且无指向原因。按人工决策 q1 的排除口径，两类按归还规则
+    // 带回看板目录、本就不进任何提交的路径不算遗留：根第一层发布文档（groups.rootDocs）与
+    // 别的条目目录文件（groups.returned）——排除集合与整理提交同源（同一次 f_groupChangedPaths
+    // 分组结果），无双重归属窗口。排除后仍有剩余时列出遗留路径、按合回失败停下并保留工作区，
+    // 交人工核对后再重试；已完成的分组提交保留，重试不重复。
+    const sparePaths = new Set([...groups.rootDocs, ...groups.returned]);
+    const leftoverPaths = [...f_porcelainPathsOf(rec.path)].filter((p) => !sparePaths.has(p));
+    if (leftoverPaths.length) {
+      return f_fail(
+        `合回失败：整理提交后工作区仍有未提交改动（${leftoverPaths.slice(0, 5).join('、')}${leftoverPaths.length > 5 ? ' 等' : ''}）；这些改动不在本次提交计划里，为避免实现漏在 ${target} 之外已停止合回，工作区原样保留，请核对后重试`,
+        `整理提交后工作区未提交改动：\n${leftoverPaths.join('\n')}`,
+        leftoverPaths,
+      );
+    }
+    const workTip = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '读取整理后的提交').trim();
+    const files = [...groups.rootDocs, ...groups.returned].map(rel => ({
+      rel, source: f_cleanupFileHash(path.join(rec.path, rel)), destination: f_cleanupFileHash(path.join(root, rel)),
+    }));
+    // 先确认目标仍可快进，再登记已合回后的清理计划。快进对象除了本单新提交，还包括被原样
+    // 保留的系统条目文档提交（REQ-20261201-003）——它们已把工作分支头推到 dev 之前；没有
+    // 剩余改动可重提时 commits 为空、workTip 仍领先 dev，同样必须快进，否则保留的 doc 提交
+    // 随工作区删除一起丢失，dev 上看不到收口文档提交（BUG-20261201-008：长标题提交主题缺失）。
+    const advanceTip = workTip !== targetTip ? workTip : null;
+    if (advanceTip) {
+      const newTip = advanceTip;
+      if (f_gitRaw(root, ['merge-base', '--is-ancestor', targetTip, newTip]).status !== 0
+          || f_gitOk(root, ['rev-parse', ref], '重新读取目标分支').trim() !== targetTip
+          || f_targetCheckout(root, target) !== checkout) {
+        return f_fail(`合回失败：目标分支 ${target} 或其检出位置在收口期间变化；请重试`);
+      }
+      try {
+        if (checkout) f_gitOk(checkout, ['merge', '--ff-only', newTip], `快进 ${target}`);
+        else f_gitOk(root, ['update-ref', ref, newTip, targetTip], `快进 ${target}`);
+      } catch (e) {
+        const error = String(e.message || e);
+        return f_fail(`合回失败：快进 ${target} 被 Git 拒绝：${f_clip(error, 120)}`, f_clip(error, 4000));
+      }
+    }
+    const mergedTip = advanceTip ? workTip : targetTip;
+    // 落在 dev 上的提交如实记账：本单新提交之外，被保留并随本次快进入库的系统条目文档提交
+    // 也是本单 doc 组提交（工作分支与来源分支随清理删除，git 历史只在 dev 上可检索）。
+    const landedCommits = advanceTip
+      ? [...keptDocCommits.map((c) => ({ hash: c.hash, subject: c.subject })), ...commits]
+      : [];
+    if (verification) verification.installRequired = f_dependenciesChanged(root, targetTip, mergedTip);
+    rec.cleanup = { target, mergedTip, workTip, commits: landedCommits, files, ...(verification && !testOnly ? { verification } : {}) };
+    rec.state = 'cleanup-pending';
+    rec.reason = '已合回，清理待处理';
+    f_saveWorktree(dataDir, rec);
+    f_writeMergeLedger(dataDir, { itemId, title, commits: landedCommits, runId: run && run.runId });
+    return await f_retryWorktreeCleanupAsync({ dataDir, projectRoot: root, itemId, onStage });
   } catch (e) {
     return f_fail(
       `合回失败：${f_clip(String(e && e.message ? e.message : e), 150)}`,

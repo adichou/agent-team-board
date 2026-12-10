@@ -20,7 +20,7 @@
 
 import { i_autoCommitForRun, i_readManualRun, i_saveManualRunResult, i_updateManualRun } from './git-flow.mjs';
 import { i_commitIncompleteReason, i_confirmOf, i_declareCommitConfirm } from './confirm-store.mjs';
-import { i_commitReportDocOnly, i_mergeBack, i_readWorktree } from './worktree.mjs';
+import { i_commitReportDocOnly, i_mergeBack, i_mergeBackAsync, i_readWorktree } from './worktree.mjs';
 
 const f_clip = (s, n) => String(s ?? '').slice(0, n);
 
@@ -136,7 +136,10 @@ export function i_closeoutManualReport({ dataDir, projectRoot, itemId, cronRun =
 // 无延后标记或已挂起待人工确认 → 不重试（恢复走确认闭环）；工作区记录已不存在 → 标记视为
 // 残留直接清除；补做成功 → 清除标记（合回成功本就删除工作区记录）；补做失败 → 清除标记并
 // 走既有「合回失败→待人工确认提交」挂起，人工处理后经确认闭环重试合回。
-export function i_retryDeferredMergeBack({ dataDir, projectRoot, itemId }) {
+// BUG-20261210-001：改 async 并走 i_mergeBackAsync——本函数由看板服务的空闲补做（/api/board
+// 轮询与 cron 到期检查）在事件循环上调用，合回前验证（lint 与登记用例）须 spawn 后台执行，
+// 不得阻塞看板服务。
+export async function i_retryDeferredMergeBack({ dataDir, projectRoot, itemId }) {
   const run = i_readManualRun(dataDir, itemId);
   if (!run || !run.mergeBackDeferred) return { retried: false };
   const waiting = i_confirmOf(dataDir, itemId);
@@ -148,7 +151,7 @@ export function i_retryDeferredMergeBack({ dataDir, projectRoot, itemId }) {
     i_updateManualRun(dataDir, itemId, { mergeBackDeferred: null });
     return { retried: false, cleared: true };
   }
-  const merged = i_mergeBack({ dataDir, projectRoot, itemId, run });
+  const merged = await i_mergeBackAsync({ dataDir, projectRoot, itemId, run });
   const autoCommit = {
     status: merged.status,
     commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),

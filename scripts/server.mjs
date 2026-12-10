@@ -3603,12 +3603,12 @@ async function f_handleApi(req, res, u, pathname) {
     if (dataDir) {
       // REQ-20261201-011 MD-4：看板轮询即一次空闲检查——定时测试结束后延后的合回在此补做。
       // 异步触发不阻塞本次回包；无延后时开销仅为运行账本与目录的探测，失败只留痕不阻断看板读取。
+      // BUG-20261210-001：补做改走异步合回（i_cronIdleCatchUp 为 async），经 .catch 接住拒绝，
+      // lint 与登记用例 spawn 后台执行，不再阻塞服务事件循环。
       setTimeout(() => {
-        try {
-          i_cronIdleCatchUp({ projectRoot: root, dataDir });
-        } catch (e) {
+        i_cronIdleCatchUp({ projectRoot: root, dataDir }).catch((e) => {
           console.warn(`延后合回空闲补做失败（${root}）：`, e && e.message ? e.message : e);
-        }
+        });
       }, 0).unref?.();
       // REQ-20260908-020：已接受条目附加完善三态（未完善/完善中/已完善），徽标随轮询刷新
       const rstates = i_readRefineStates(dataDir);
