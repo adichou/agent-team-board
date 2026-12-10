@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261206-002 beta 徽标与模式行为演示</title>
+<style>
+  /* 全部样式内联，无外网依赖；配色对齐看板现有浅色主题的手工近似值 */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2329; padding: 24px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .lead { color: #646a73; font-size: 13px; margin-bottom: 20px; }
+  .demo-shell { background: #fff; border: 1px solid #e1e4e8; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  /* —— 顶栏复刻（看板 header.topbar 的简化形态） —— */
+  .topbar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid #e1e4e8; background: #fff; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .logo-badge { display: inline-flex; align-items: center; gap: 4px; }
+  .logo { font-size: 20px; color: #3370ff; }
+  .poll { color: #34c724; font-size: 10px; }
+  .brand-text { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-text h2 { font-size: 16px; font-weight: 600; white-space: nowrap; }
+  /* —— beta 徽标：SC-06 渲染形态 —— */
+  .beta-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: #ff8800; color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; cursor: help; user-select: none; }
+  .beta-badge.hidden-badge { display: none; }
+  .module-nav { display: flex; gap: 4px; margin-left: 8px; }
+  .view-tab { border: none; background: transparent; padding: 6px 12px; border-radius: 6px; font-size: 13px; color: #4e5969; cursor: default; }
+  .view-tab.active { background: #f2f3f5; color: #1f2329; font-weight: 600; }
+  .top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .btn { border: 1px solid #dcdfe4; background: #fff; color: #1f2329; border-radius: 6px; padding: 5px 12px; font-size: 13px; }
+  .btn.primary { background: #3370ff; border-color: #3370ff; color: #fff; }
+  /* —— 状态反馈区 —— */
+  .mode-strip { display: flex; gap: 24px; flex-wrap: wrap; padding: 12px 16px; background: #f7f8fa; border-bottom: 1px solid #e1e4e8; font-size: 13px; }
+  .mode-strip b { font-weight: 600; }
+  .kv { display: flex; gap: 6px; align-items: baseline; }
+  .kv .val { font-variant-numeric: tabular-nums; }
+  .demo-body { padding: 16px; display: grid; gap: 16px; }
+  .panel { border: 1px solid #e1e4e8; border-radius: 8px; padding: 14px; }
+  .panel h3 { font-size: 14px; margin-bottom: 8px; }
+  .panel p { font-size: 13px; color: #4e5969; line-height: 1.7; }
+  .switcher { display: flex; gap: 8px; }
+  .switcher .btn[aria-pressed="true"] { background: #1f2329; border-color: #1f2329; color: #fff; }
+  .import-row { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+  .import-row input { flex: 1 1 260px; border: 1px solid #dcdfe4; border-radius: 6px; padding: 6px 10px; font-size: 13px; }
+  .feedback { min-height: 38px; border-radius: 6px; padding: 8px 12px; font-size: 13px; line-height: 1.6; display: none; }
+  .feedback.err { display: block; background: #feeeee; color: #b42318; border: 1px solid #f5c2c0; }
+  .feedback.ok { display: block; background: #e8f7ee; color: #157347; border: 1px solid #bfe8cf; }
+  code { background: #f2f3f5; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+  .note { font-size: 12px; color: #8a8f99; margin-top: 6px; }
+</style>
+</head>
+<body>
+  <h1>beta 徽标与模式行为演示（REQ-20261206-002）</h1>
+  <p class="lead">本页复刻看板顶栏，演示「源码启动（beta 模式）/ 命令启动（默认模式）」下徽标、缺省端口与项目限制的界面反馈。所有交互在本页内模拟，不连接真实看板服务。</p>
+
+  <div class="demo-shell">
+    <!-- 顶栏：品牌区 + beta 徽标 + 模块页签 + 右侧操作区 -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo-badge"><span class="logo">▦</span><span class="poll">●</span></span>
+        <div class="brand-text">
+          <h2>智能体团队看板</h2>
+          <span id="betaBadge" class="beta-badge" title="beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目" tabindex="0">beta</span>
+        </div>
+      </div>
+      <nav class="module-nav">
+        <button type="button" class="view-tab active">需求</button>
+        <button type="button" class="view-tab">发布</button>
+        <button type="button" class="view-tab">任务</button>
+        <button type="button" class="view-tab">命令</button>
+        <button type="button" class="view-tab">设置</button>
+      </nav>
+      <div class="top-actions">
+        <button type="button" class="btn">管理项目</button>
+        <button type="button" class="btn">全局</button>
+        <button type="button" class="btn">＋ 新建</button>
+      </div>
+    </header>
+
+    <!-- 模式状态反馈条：随切换更新 -->
+    <div class="mode-strip">
+      <span class="kv"><b>当前模式：</b><span class="val" id="modeName">beta（源码启动）</span></span>
+      <span class="kv"><b>健康接口 mode：</b><span class="val" id="modeField">beta</span></span>
+      <span class="kv"><b>缺省端口：</b><span class="val" id="portVal">7777</span></span>
+      <span class="kv"><b>可管理项目：</b><span class="val" id="projScope">仅 agent-team-board</span></span>
+    </div>
+
+    <div class="demo-body">
+      <section class="panel">
+        <h3>切换启动方式（模拟 atb serve 的执行环境）</h3>
+        <div class="switcher">
+          <button type="button" class="btn" id="btnBeta" aria-pressed="true">node scripts/atb.mjs serve（源码启动）</button>
+          <button type="button" class="btn" id="btnDefault" aria-pressed="false">atb serve（命令启动）</button>
+        </div>
+        <p class="note" id="modeExplain">源码启动：直接以 node 运行源码工作区的 scripts/atb.mjs，进入 beta 模式——左上角显示 beta 徽标，缺省端口 7777，项目仅支持 agent-team-board。</p>
+      </section>
+
+      <section class="panel">
+        <h3>导入项目反馈示例（SC-04 / SC-05 的错误文案形态）</h3>
+        <div class="import-row">
+          <input id="projPath" placeholder="输入项目根绝对路径，如 /work/我的项目 或 /src/agent-team-board" aria-label="项目根路径">
+          <button type="button" class="btn" id="btnImport">导入项目</button>
+        </div>
+        <div id="importFeedback" class="feedback" role="status" aria-live="polite"></div>
+        <p class="note">试一试：beta 模式下导入普通项目会被拒绝；默认模式下导入 agent-team-board 项目会被拒绝；其余组合正常导入。拒绝时给出原因，不写入项目列表。</p>
+      </section>
+
+      <section class="panel">
+        <h3>设计要点对照</h3>
+        <p>① 徽标仅在健康接口 <code>mode=beta</code> 时渲染，默认模式（或模式未知）不渲染元素，页面其余布局不变；② 徽标为小号 pill，文本 <code>beta</code> 不翻译，悬停/读屏提示经 i18n 双语登记；③ 端口缺省值随模式切换（beta 7777 / 默认 8888），显式 <code>--port</code> 与 <code>ATB_PORT</code> 仍优先。</p>
+      </section>
+    </div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+  var state = { mode: 'beta' };
+  var el = function (id) { return document.getElementById(id); };
+  var MODES = {
+    beta: {
+      name: 'beta（源码启动）', field: 'beta', port: '7777', scope: '仅 agent-team-board',
+      explain: '源码启动：直接以 node 运行源码工作区的 scripts/atb.mjs，进入 beta 模式——左上角显示 beta 徽标，缺省端口 7777，项目仅支持 agent-team-board。',
+    },
+    'default': {
+      name: '默认（命令启动）', field: 'default', port: '8888', scope: '任意项目（不支持导入 agent-team-board）',
+      explain: '命令启动：经 npm 安装的 atb 命令（安装产物在 node_modules 内）启动，进入默认模式——不显示 beta 徽标，缺省端口保持 8888。',
+    },
+  };
+  function isAtbProject(path) {
+    // 演示口径：项目根 package.json 的 name 为 agent-team-board 即 ATB 项目。
+    return /agent-team-board\/?$/i.test(path.trim());
+  }
+  function render() {
+    var m = MODES[state.mode];
+    el('modeName').textContent = m.name;
+    el('modeField').textContent = m.field;
+    el('portVal').textContent = m.port;
+    el('projScope').textContent = m.scope;
+    el('modeExplain').textContent = m.explain;
+    // SC-06 / SC-07：beta 渲染徽标；默认模式不渲染（等同隐藏元素）
+    el('betaBadge').classList.toggle('hidden-badge', state.mode !== 'beta');
+    el('btnBeta').setAttribute('aria-pressed', String(state.mode === 'beta'));
+    el('btnDefault').setAttribute('aria-pressed', String(state.mode === 'default'));
+    clearFeedback();
+  }
+  var feedback = el('importFeedback');
+  function clearFeedback() { feedback.className = 'feedback'; feedback.textContent = ''; }
+  el('btnBeta').addEventListener('click', function () { state.mode = 'beta'; render(); });
+  el('btnDefault').addEventListener('click', function () { state.mode = 'default'; render(); });
+  el('btnImport').addEventListener('click', function () {
+    var path = el('projPath').value.trim();
+    if (!path) {
+      feedback.className = 'feedback err';
+      feedback.textContent = '请先输入项目根的绝对路径。';
+      return;
+    }
+    if (state.mode === 'beta' && !isAtbProject(path)) {
+      feedback.className = 'feedback err';
+      feedback.textContent = '已拒绝：beta 模式仅支持 agent-team-board 项目，其他项目不支持（' + path + '）。';
+      return;
+    }
+    if (state.mode === 'default' && isAtbProject(path)) {
+      feedback.className = 'feedback err';
+      feedback.textContent = '已拒绝：默认模式不支持导入 agent-team-board 项目（' + path + '）。';
+      return;
+    }
+    feedback.className = 'feedback ok';
+    feedback.textContent = '已导入项目：' + path + '，已加入项目列表。';
+  });
+  render();
+})();
+</script>
+</body>
+</html>

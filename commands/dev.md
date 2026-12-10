@@ -7,6 +7,10 @@ skills: agent-team-board
 按 `agent-team-board` skill 的 TDD 开发流程处理，目标参数（`<ID>` / `next` / `loop`）
 取自用户本条输入，缺省按 `next`。状态机、铁律、会话名约定等细则见 skill 正文，此处只列流程骨架。
 
+执行 `/dev` 时，无论项目是否开启 litenvi，**都必须先读取 [litenvi-dev](../skills/litenvi-dev/SKILL.md) 并遵守其通用描述**，包括 UI 样式一致性、验证完整性，以及所有文档都要通俗易懂的要求。随后核对当前项目的 `litenvi.enabled` 配置，决定是否执行专属部分；关闭或缺省时保留项目既有依赖与测试范围，不执行专属流程。
+
+若当前项目已开启 `litenvi.enabled`，再执行该技能的 litenvi 场景描述：下述第 4 步的通用「补用例」由按 AI 分析确认的用例修改业务实现替代；验证只运行 lint 和本单关联用例，无需全量，不得删改用例或调整 lint 规则换取通过。关闭时按以下原流程执行；其中补用例须先明确规格及用例影响，不能在实现阶段自行删改已确认用例来换取通过。
+
 1. **确定目标**：编号直接用；`next`/留空则 `node <插件根>/scripts/atb.mjs list --json` 选创建最早的
    planned（已计划）条目。没有 planned：请用户到 Status Board 接受并「移入计划」，停止。
 2. **读文档**：条目 `README.md`、`design.md`、`test-cases.md`（Bug 读 README 与 design 的引入来源节）。信息不足先澄清或补文档

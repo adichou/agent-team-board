@@ -1,0 +1,521 @@
+// 实际加载根配置，验证插件、规则、hook 入口和页面入口的接线。
+// REQ-20261208-005 修订：未定义名字检查（no-undef）由 atb-eslint-plugin 工厂默认提供，ATB 不再
+// 自带 no-undef 分片——全仓扫描用例（原 SC-1.2 / SC-1.3）退役（结论由 npm test 的前置 lint 与
+// 每日定时测试承接，不在用例里重复扫描），SC-2.x / SC-3.2 只保留便宜的小片段断言；断言口径从
+// 「本仓库配置里的分片块」改为「插件工厂给出的生效配置里 no-undef 为 error」。
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { ESLint } from 'eslint';
+import liteFs from 'litenvi-node/lite-fs.mjs';
+import config from '../../../eslint.config.mjs';
+import { createConfig as createFactoryConfig } from 'atb-eslint-plugin/config.mjs';
+
+/** 场景：根 ESLint 配置真实组合 ATB 插件与入口检查规则。
+ * 输入：【文件】仓库 eslint.config.mjs。
+ * 预期：插件存在，hooksDir 接线、UI 启动命令及配置守护均生效。
+ * 单号：BUG-20261117-001 */
+test('根配置同时守护命令、页面和 hook 配置', function test_根配置同时守护命令_页面和_hook_配置() {
+  assert.ok(config.some(block => block.plugins?.atb), 'plugins.atb 应真实注册');
+  const entry = config.find(block => block.rules?.['atb/no-undeclared-entry-in-test']);
+  const guard = config.find(block => block.rules?.['atb/no-missing-config-tests']);
+  assert.equal(entry.rules['atb/no-undeclared-entry-in-test'][1].hooksDir, 'hooks', '入口规则应读取真实 hook 目录');
+  assert.equal(entry.rules['atb/no-undeclared-entry-in-test'][1].uiTest.startup, 'atb serve', '页面测试应通过真实 serve 命令启动');
+  assert.equal(guard.rules['atb/no-missing-config-tests'][1].hooksDir, 'hooks', 'hook JSON 应接入配置守护');
+});
+
+/** 场景：ATB 的 ESLint 配置要求测试注释含条目编号。
+ * 输入：【文件】仓库 eslint.config.mjs。
+ * 预期：测试注释规则以 error 启用并要求条目编号。
+ * 单号：BUG-20261127-006 */
+test('根配置启用测试注释编号', function test_根配置启用测试注释编号() {
+  const rule = 'atb/no-missing-test-comment';
+  const effective = config.filter(block => block.rules?.[rule]).at(-1);
+  assert.deepEqual(effective?.rules[rule], ['error', { requireItemNumber: true }], 'ATB 根配置应以 error 要求测试注释包含条目编号');
+});
+
+// ---------- REQ-20261208-005：no-undef 由插件工厂默认提供，ATB 不再自带分片 ----------
+// 本文件名是 config 分区约定守护名（eslint.config.mjs → eslint.config.test.mjs）。
+// f_fullLint 全仓扫描随 SC-1.2 / SC-1.3 退役：npm test 的前置 lint 已扫全仓（同一结论），
+// 每天定时测试把 lint 单列为一个阶段；「规则确实开着」由下方生效配置守护用例承接。
+
+const f_REPO = fileURLToPath(new URL('../../..', import.meta.url));
+
+// 私有：calculateConfigForFile 返回的规则值会补上默认选项（如 [2, { typeof: false }]），
+// 统一换算成数值严重级（off=0 / warn=1 / error=2）供断言。
+function f_ruleSeverity(value) {
+  if (Array.isArray(value)) return value[0];
+  return { off: 0, warn: 1, error: 2 }[value];
+}
+
+// 私有：ATB 传给插件工厂的布局选项（与根配置 eslint.config.mjs 的工厂调用一致——根配置
+// 自带的三段 no-undef 分片删除后，根配置产出应与工厂直接产出一致）。
+const f_FACTORY_OPTIONS = {
+  hooksDir: 'hooks',
+  skillsDir: 'skills',
+  uiTest: { startup: 'atb serve' },
+  requireItemNumberInTest: true,
+  browserDir: 'scripts/web',
+};
+
+/** 场景：SC-1.1 人为引入未定义名字，lint 失败并指出文件与行号——
+ * 用真实引擎与真实配置对 scripts/lib 下的虚拟探针文件检查。
+ * 输入：一行引用确定不存在名字的临时代码（不落盘，经 lintText 检查）。
+ * 预期：no-undef 报 error（npm run lint 由此非 0 退出），消息含「is not defined」字样、
+ * 探针文件路径与出错行号；--max-warnings 0 口径下错误不被吞掉。
+ * 单号：REQ-20261203-002 */
+test('SC-1.1 人为未定义名字让 lint 失败并指出文件与行号', async function test_SC_1_1_人为未定义名字让lint失败并指出文件与行号() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const probePath = path.join(f_REPO, 'scripts/lib/no-undef-probe-fixture.mjs');
+  const results = await eslint.lintText('const lintProbeUndefinedName = f_lintProbeNoSuchName();\n', { filePath: probePath });
+  const row = results[0];
+  assert.equal(row.filePath, probePath, '诊断应挂在探针文件路径下（SC-1.1 路径证据）');
+  const hit = row.messages.find(message => message.ruleId === 'no-undef');
+  assert.ok(hit, '探针里的悬空名字应触发 no-undef 诊断');
+  assert.equal(hit.severity, 2, '悬空名字应为 error（--max-warnings 0 口径下必然令 lint 失败）');
+  assert.equal(hit.line, 1, '诊断应指出出错行号');
+  assert.ok(hit.message.includes('f_lintProbeNoSuchName') && hit.message.includes('is not defined'), `报错应含名字与「is not defined」字样：${hit.message}`);
+  assert.ok(row.errorCount > 0, '存在 error 即 npm run lint 以非 0 退出');
+  const effective = await eslint.calculateConfigForFile('scripts/lib/core.mjs');
+  assert.equal(f_ruleSeverity(effective.rules['no-undef']), 2, '生效配置应启用 no-undef 为 error 级（工厂默认提供）');
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+/** 场景：SC-2.1 浏览器全局不误报——scripts/web 按工厂 browserDir 声明浏览器环境全局后，
+ * window、document、location、fetch、setTimeout 等真实用法（app.js 的 window.ATBActions 与
+ * DOM 查询即其例）不得报「is not defined」。
+ * 输入：【文件】浏览器全局探针片段（经 lintText 挂到 scripts/web 路径检查）。
+ * 预期：探针零 no-undef；生效配置对该目录为 no-undef error 且带浏览器全局声明（非关闭规则
+ * 换来的通过）。
+ * 单号：REQ-20261203-002（全仓扫描部分随 REQ-20261208-005 退役） */
+test('SC-2.1 浏览器全局不误报', async function test_SC_2_1_浏览器全局不误报() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const probePath = path.join(f_REPO, 'scripts/web/app.js');
+  const probe = [
+    "window.ATBActions = window.ATBActions || {};",
+    "document.getElementById('probe');",
+    "location.href = location.href;",
+    "setTimeout(() => {}, 0);",
+    "fetch('/api/health');",
+    "sessionStorage.setItem('probe', '1');",
+    'new CustomEvent("probe");',
+  ].join('\n');
+  const probeRow = (await eslint.lintText(probe, { filePath: probePath }))[0];
+  const probeHits = probeRow.messages.filter(message => message.ruleId === 'no-undef');
+  assert.deepEqual(probeHits.map(m => `${m.line}:${m.message}`), [], '浏览器内置全局用法不得被误报为未定义');
+  const effective = await eslint.calculateConfigForFile('scripts/web/app.js');
+  assert.equal(f_ruleSeverity(effective.rules['no-undef']), 2, 'scripts/web 生效配置应启用 no-undef 为 error 级');
+  for (const name of ['window', 'document', 'location', 'fetch', 'setTimeout', 'sessionStorage', 'CustomEvent']) {
+    assert.ok(name in effective.languageOptions.globals, `浏览器环境生效配置应声明全局 ${name}`);
+  }
+  assert.ok(!('process' in effective.languageOptions.globals), '浏览器目录生效配置不得混入 Node 全局（process 应报未定义）');
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+/** 场景：SC-2.2 Node 全局不误报——Node 侧文件声明 Node 内置全局后，process、Buffer、
+ * console、setTimeout、fetch、URL、AbortController 等既有真实用法不得报「is not defined」。
+ * 输入：【文件】Node 全局探针片段（经 lintText 挂到 scripts/lib 路径检查）。
+ * 预期：探针零 no-undef；生效配置为 no-undef error 且带 Node 全局声明（非关闭规则换来的通过）。
+ * 单号：REQ-20261203-002（全仓扫描部分随 REQ-20261208-005 退役） */
+test('SC-2.2 Node 全局不误报', async function test_SC_2_2_Node全局不误报() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const probePath = path.join(f_REPO, 'scripts/lib/no-undef-probe-fixture.mjs');
+  const probe = [
+    "const cwd = process.cwd();",
+    "const buf = Buffer.alloc(1);",
+    "console.log(cwd, Boolean(buf));",
+    "setTimeout(() => {}, 0);",
+    "await fetch('file://localhost/');",
+    'new URL("file://localhost/");',
+    'new AbortController();',
+  ].join('\n');
+  const probeRow = (await eslint.lintText(probe, { filePath: probePath }))[0];
+  const probeHits = probeRow.messages.filter(message => message.ruleId === 'no-undef');
+  assert.deepEqual(probeHits.map(m => `${m.line}:${m.message}`), [], 'Node 内置全局用法不得被误报为未定义');
+  const effective = await eslint.calculateConfigForFile('scripts/lib/core.mjs');
+  assert.equal(f_ruleSeverity(effective.rules['no-undef']), 2, 'Node 侧生效配置应启用 no-undef 为 error 级');
+  for (const name of ['process', 'Buffer', 'console', 'setTimeout', 'fetch', 'URL', 'AbortController']) {
+    assert.ok(name in effective.languageOptions.globals, `Node 侧生效配置应声明全局 ${name}`);
+  }
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+/** 场景：SC-3.1 规则红态能抓到存量 f_renderBanner——app.js 第 75 行已随本单清理，按用例
+ * 许可用「临时还原第 75 行引用」的等价方式复现红态：把原样引用行挂到 scripts/web/app.js
+ * 路径经真实引擎检查；实施当日接线后、清理前的全仓红态输出已存 design.md 实施记录。
+ * 输入：第 75 行原样代码（renderBanner 端口项引用 f_renderBanner）。
+ * 预期：no-undef 诊断正落在还原行，报「'f_renderBanner' is not defined」。
+ * 单号：REQ-20261203-002 */
+test('SC-3.1 规则红态抓到 f_renderBanner 悬空引用', async function test_SC_3_1_规则红态抓到f_renderBanner悬空引用() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const appPath = path.join(f_REPO, 'scripts/web/app.js');
+  const restored = [
+    "'use strict';",
+    'const ports = {',
+    '    renderBanner: (...args) => f_renderBanner(...args),',
+    '};',
+    '',
+  ].join('\n');
+  const row = (await eslint.lintText(restored, { filePath: appPath }))[0];
+  const hits = row.messages.filter(message => message.ruleId === 'no-undef' && message.message.includes('f_renderBanner'));
+  assert.deepEqual(hits.map(m => [m.severity, m.line, m.message]),
+    [[2, 3, "'f_renderBanner' is not defined."]], '还原的第 75 行引用（同形状代码）应被 no-undef 以 error 抓到');
+  const effective = await eslint.calculateConfigForFile('scripts/web/app.js');
+  assert.equal(f_ruleSeverity(effective.rules['no-undef']), 2, '红态核验以生效配置 no-undef error 为依据（SC-3.1 配置证据）');
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+/** 场景：SC-3.2 死链整体清理且被清理文件零悬空引用——被清理的两个文件（app.js、
+ * application.mjs）经引擎重读零诊断。（全仓「无 is not defined」结论由 npm test 的前置 lint
+ * 承接——REQ-20261208-005 起不在用例里重复扫描；三个死链名字的文本级残留检索见 SC-3.4。）
+ * 输入：清理后的两个文件。
+ * 预期：两清理文件零 no-undef、零解析错误。
+ * 单号：REQ-20261203-002 */
+test('SC-3.2 清理过的文件零悬空引用', async function test_SC_3_2_清理过的文件零悬空引用() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const cleaned = await eslint.lintFiles(['scripts/web/app.js', 'scripts/web/actions/application.mjs']);
+  const cleanedSummary = cleaned.map(row => [row.filePath, row.messages.map(m => `${m.ruleId}:${m.line} ${m.message}`)]);
+  assert.deepEqual(cleanedSummary.map(([, messages]) => messages), [[], []], `清理过的两个文件应零诊断：${JSON.stringify(cleanedSummary)}`);
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+/** 场景：SC-4.1 未定义名字检查由插件工厂统一提供，ATB 不再自带分片——根配置产出的配置数组
+ * 与「同选项直接调工厂」的产出一致（自有 no-undef 分片与页面内部名字声明全部删除），工厂产出
+ * 对四类受管目录全部给出 no-undef error。
+ * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组；同选项的插件工厂产出。
+ * 预期：两者深度相等（ATB 配置零自有追加）；scripts 根目录脚本、scripts/lib、scripts/web、
+ * scripts/tests 的生效配置均为 no-undef error。
+ * 单号：REQ-20261208-005 */
+test('SC-4.1 no-undef 接线来自插件工厂且 ATB 无自有分片', async function test_SC_4_1_no_undef接线来自插件工厂且ATB无自有分片() {
+  const factoryOutput = createFactoryConfig({ ...f_FACTORY_OPTIONS });
+  assert.deepEqual(config, factoryOutput, '根配置产出应与插件工厂产出完全一致（ATB 不得自带 no-undef 分片或页面内部名字声明）');
+  const eslint = new ESLint({ cwd: f_REPO });
+  for (const file of ['scripts/atb.mjs', 'scripts/lib/core.mjs', 'scripts/web/app.js', 'scripts/tests/config/eslint.config.test.mjs']) {
+    const effective = await eslint.calculateConfigForFile(file);
+    assert.equal(f_ruleSeverity(effective.rules['no-undef']), 2, `${file} 的生效配置应含 no-undef error（工厂默认接线生效）`);
+  }
+});
+
+/** 场景：SC-4.2 不以关闭规则、忽略项或缩小扫描范围换取通过——核对生效配置：四类受管面
+ * （scripts 根目录脚本、scripts/lib、scripts/web、scripts/tests）均被 no-undef 以 error 检查。
+ * 输入：【文件】仓库 eslint.config.mjs 的生效配置。
+ * 预期：四类受管面生效配置均为 no-undef error，且规则值不带降级选项。
+ * （本单改动 diff 内无 eslint-disable 降级由收口时 git diff 核验并记录于设计文档。）
+ * 单号：REQ-20261208-005 */
+test('SC-4.2 受管面全在 no-undef 检查范围内且无降级', async function test_SC_4_2_no_undef无降级无忽略且受管面全在检查范围内() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  for (const file of ['scripts/atb.mjs', 'scripts/api-extract.mjs', 'scripts/lib/core.mjs', 'scripts/web/app.js', 'scripts/web/actions/application.mjs', 'scripts/tests/config/eslint.config.test.mjs']) {
+    const effective = await eslint.calculateConfigForFile(file);
+    assert.equal(f_ruleSeverity(effective.rules['no-undef']), 2, `${file} 仍应被 no-undef 检查（范围未缩水）`);
+  }
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+// ---------- REQ-20261203-002 第二轮 QA 补充用例（只增不改；REQ-20261208-005 调整配置口径） ----------
+// 头脑风暴补的路径分支：受管面覆盖（hooks/commands 通配、其余目录）、属性访问管辖边界、
+// 全局声明补采样（防声明缺口）、死链名字文本级残留、no-undef 豁免注释扫描。
+
+// 私有：递归收集非测试受管源码文件（scripts 根目录脚本、scripts/lib、scripts/web，
+// 排除 scripts/tests——测试文件里对死链名字的引用属用例证据，不算源码残留）。
+// 文件读取走 litenvi lite-fs 门面（默认透传原生，本组用例不装 mock）。
+function f_sourceFiles() {
+  const files = [];
+  const f_walk = dir => {
+    for (const entry of liteFs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) f_walk(full);
+      else if (/\.(mjs|js|cjs)$/.test(entry.name)) files.push(full);
+    }
+  };
+  f_walk(path.join(f_REPO, 'scripts'));
+  return files.filter(file => !file.startsWith(path.join(f_REPO, 'scripts/tests')));
+}
+
+// 私有：读取文本文件的门面薄封装（litenvi lite-fs 默认透传原生）。
+function f_readLines(file) {
+  return liteFs.readFileSync(file, 'utf8').split('\n');
+}
+
+/** 场景：SC-1.4 全受管面探针逐一报 no-undef——SC-1.1 只验了 scripts/lib 一个目录，
+ * 本例把同一探针挂到 scripts 根目录脚本、scripts/tests、scripts/web（浏览器环境）、
+ * hooks/、commands/（当前无 JS，验证目录通配对未来脚本的接线承诺）逐一检查。
+ * 输入：一行引用确定不存在名字的探针代码（不落盘，经 lintText 逐面检查）。
+ * 预期：六个受管面全部触发 no-undef 且为 error 级、行号正确——无任何面漏检。
+ * 单号：REQ-20261203-002 */
+test('SC-1.4 全受管面探针逐一报 no-undef（含 hooks/commands 通配）', async function test_SC_1_4_全受管面探针逐一报no_undef() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const surfaces = [
+    'scripts/lint-probe-root.mjs',
+    'scripts/lib/no-undef-probe-fixture.mjs',
+    'scripts/tests/lint-probe-tests.mjs',
+    'scripts/web/lint-probe.js',
+    'hooks/lint-probe.js',
+    'commands/lint-probe.js',
+  ];
+  const summary = [];
+  for (const rel of surfaces) {
+    const row = (await eslint.lintText('const lintProbeUndefinedName = f_lintProbeNoSuchName();\n', { filePath: path.join(f_REPO, rel) }))[0];
+    const hit = row.messages.find(message => message.ruleId === 'no-undef');
+    summary.push([rel, hit ? [hit.severity, hit.line, hit.message] : null]);
+    assert.ok(hit, `${rel} 的悬空名字探针应触发 no-undef（受管面覆盖）`);
+    assert.equal(hit.severity, 2, `${rel} 探针应为 error 级（npm run lint 由此失败）`);
+    assert.equal(hit.line, 1, `${rel} 探针诊断应落在出错行`);
+    assert.ok(hit.message.includes('f_lintProbeNoSuchName') && hit.message.includes('is not defined'), `${rel} 报错应含名字与「is not defined」字样`);
+  }
+  assert.equal(summary.length, surfaces.length, '每个受管面都应各得一条诊断（无面漏检）');
+  const hooksEffective = await eslint.calculateConfigForFile('hooks/state-guard.mjs');
+  assert.equal(f_ruleSeverity(hooksEffective.rules['no-undef']), 2, 'hooks 目录生效配置应含 no-undef error（通配接线承诺）');
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+/** 场景：SC-1.5 属性访问不在管辖内而裸名必报——no-undef 只管「裸名字未定义」，
+ * 属性链（如 window.ATBActions.files，键缺失属运行期问题）不得误报，同一片段里的
+ * 裸悬空名字不得因属性访问在场而逃逸。
+ * 输入：属性访问与裸悬空名混排的探针片段（挂 scripts/web 路径检查）。
+ * 预期：诊断恰好一条、落在裸名行，属性访问行零诊断。
+ * 单号：REQ-20261203-002 */
+test('SC-1.5 属性访问不报而裸名必报', async function test_SC_1_5_属性访问不报而裸名必报() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const probe = [
+    'window.ATBActions.files = 1;',
+    'const lintProbeBareName = f_lintProbeBareGhost();',
+    '',
+  ].join('\n');
+  const row = (await eslint.lintText(probe, { filePath: path.join(f_REPO, 'scripts/web/app.js') }))[0];
+  const hits = row.messages.filter(message => message.ruleId === 'no-undef');
+  assert.deepEqual(hits.map(message => [message.line, message.severity, message.message]),
+    [[2, 2, "'f_lintProbeBareGhost' is not defined."]], '属性访问行不得误报；裸悬空名行必须以 error 报出');
+  const effective = await eslint.calculateConfigForFile('scripts/web/app.js');
+  assert.equal(f_ruleSeverity(effective.rules['no-undef']), 2, '管辖边界核验以生效配置 no-undef error 为依据（SC-1.5 配置证据）');
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+/** 场景：SC-2.3 Node 与浏览器全局补采样零误报——SC-2.1/SC-2.2 只抽了代表全局，本例对既有
+ * 真实用法中存在但未抽样的全局补采样：Node 侧 structuredClone、queueMicrotask、TextEncoder、
+ * URLSearchParams、Intl、WebAssembly、globalThis、crypto；浏览器侧 alert、localStorage、
+ * history、requestAnimationFrame、ResizeObserver、MutationObserver、getComputedStyle、
+ * addEventListener、Headers、performance、navigator。声明缺口会让这些真实用法被误报——
+ * 探针零诊断即声明无缺口。
+ * 输入：两组补采样全局探针片段（经 lintText 分别挂 Node 与浏览器路径检查）。
+ * 预期：两组探针零 no-undef 诊断。
+ * 单号：REQ-20261203-002 */
+test('SC-2.3 Node 与浏览器全局补采样零误报', async function test_SC_2_3_Node与浏览器全局补采样零误报() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const nodeProbe = [
+    'const clone = structuredClone({ a: 1 });',
+    'queueMicrotask(() => {});',
+    'const bytes = new TextEncoder().encode("a");',
+    'const params = new URLSearchParams("a=1");',
+    'const fmt = new Intl.NumberFormat();',
+    'void WebAssembly; void globalThis; void crypto.randomUUID?.(); void clone; void bytes; void params; void fmt;',
+    '',
+  ].join('\n');
+  const nodeRow = (await eslint.lintText(nodeProbe, { filePath: path.join(f_REPO, 'scripts/lib/no-undef-probe-fixture.mjs') }))[0];
+  const nodeHits = nodeRow.messages.filter(message => message.ruleId === 'no-undef')
+    .map(message => `${message.line}:${message.message}`);
+  assert.deepEqual(nodeHits, [], `Node 补采样全局不得被误报：${JSON.stringify(nodeHits)}`);
+  const webProbe = [
+    'alert(1);',
+    "localStorage.getItem('a');",
+    'history.back();',
+    'requestAnimationFrame(() => {});',
+    'new ResizeObserver(() => {});',
+    'new MutationObserver(() => {});',
+    'getComputedStyle(document.body);',
+    "addEventListener('click', () => {});",
+    'new Headers();',
+    'void performance.now(); void navigator.userAgent;',
+    '',
+  ].join('\n');
+  const webRow = (await eslint.lintText(webProbe, { filePath: path.join(f_REPO, 'scripts/web/app.js') }))[0];
+  const webHits = webRow.messages.filter(message => message.ruleId === 'no-undef')
+    .map(message => `${message.line}:${message.message}`);
+  assert.deepEqual(webHits, [], `浏览器补采样全局不得被误报：${JSON.stringify(webHits)}`);
+  const nodeEffective = await eslint.calculateConfigForFile('scripts/lib/core.mjs');
+  const webEffective = await eslint.calculateConfigForFile('scripts/web/app.js');
+  for (const name of ['structuredClone', 'queueMicrotask', 'TextEncoder', 'URLSearchParams', 'Intl', 'WebAssembly', 'crypto']) {
+    assert.ok(name in nodeEffective.languageOptions.globals, `Node 侧生效配置应声明补采样全局 ${name}`);
+  }
+  for (const name of ['alert', 'localStorage', 'history', 'requestAnimationFrame', 'ResizeObserver', 'MutationObserver', 'getComputedStyle', 'addEventListener', 'Headers', 'performance', 'navigator']) {
+    assert.ok(name in webEffective.languageOptions.globals, `浏览器侧生效配置应声明补采样全局 ${name}`);
+  }
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+/** 场景：SC-3.4 死链名字在非测试源码零文本残留——引擎对「解构后成 undefined 值」等形态不报
+ * （no-undef 管不到），本例按收口核验同口径做文本级检索：f_renderBanner 与同链清理的
+ * scrollLastLayer、showFile、fileInteractionActions、ATBActions.files 在非测试源码
+ * （scripts 根、scripts/lib、scripts/web）零残留。
+ * 输入：非测试受管源码全文逐行文本。
+ * 预期：五个死链名字零命中（测试文件里的用例证据引用不在检索面内）。
+ * 单号：REQ-20261203-002 */
+test('SC-3.4 死链名字在非测试源码零文本残留', function test_SC_3_4_死链名字在非测试源码零文本残留(t) {
+  // 文件读取经 litenvi lite-fs 门面：仓库根整域声明 exclude（透传原生），用例内装配并清理
+  liteFs.t_mock({ exclude: [f_REPO] });
+  t.after(() => liteFs.t_unmock());
+  const deadNames = ['f_renderBanner', 'scrollLastLayer', 'showFile', 'fileInteractionActions', 'ATBActions.files'];
+  const hits = [];
+  for (const file of f_sourceFiles()) {
+    f_readLines(file).forEach((line, index) => {
+      for (const name of deadNames) {
+        // 只检索裸名（不带 f_/i_/t_ 访问级别前缀）：BUG-20261208-003 引入的文件私有函数
+        // f_showFile 与本单移除的悬空全局 showFile 同名不同物，按名字边界区分，不放松原意图。
+        if (new RegExp(`(?<![A-Za-z0-9_$])${name.replace('.', '\\.')}`).test(line)) {
+          hits.push(`${path.relative(f_REPO, file)}:${index + 1} ${name}`);
+        }
+      }
+    });
+  }
+  assert.deepEqual(hits, [], `清理过的死链名字不得在源码残留：${JSON.stringify(hits)}`);
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+/** 场景：SC-4.3 受管源码无 no-undef 豁免注释——SPEC-02/SPEC-04 硬约束「不得以
+ * eslint-disable 换取通过」，引擎不会报豁免注释本身，本例对全部受管源码（含测试）做
+ * 文本级扫描，任何针对 no-undef 的 eslint-disable 都算违例。
+ * 输入：全部受管 JS 源码的逐行文本。
+ * 预期：零条针对 no-undef 的豁免注释（其他规则的既有豁免不受影响）。
+ * 单号：REQ-20261203-002 */
+test('SC-4.3 受管源码无 no-undef 豁免注释', function test_SC_4_3_受管源码无no_undef豁免注释(t) {
+  // 文件读取经 litenvi lite-fs 门面：仓库根整域声明 exclude（透传原生），用例内装配并清理
+  liteFs.t_mock({ exclude: [f_REPO] });
+  t.after(() => liteFs.t_unmock());
+  const files = [...f_sourceFiles(), ...(() => {
+    const files = [];
+    const f_walk = dir => {
+      for (const entry of liteFs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) f_walk(full);
+        else if (/\.(mjs|js|cjs)$/.test(entry.name)) files.push(full);
+      }
+    };
+    f_walk(path.join(f_REPO, 'scripts/tests'));
+    return files;
+  })()];
+  const hits = [];
+  for (const file of files) {
+    f_readLines(file).forEach((line, index) => {
+      if (/eslint-disable[^*\n]*\bno-undef\b/.test(line)) {
+        hits.push(`${path.relative(f_REPO, file)}:${index + 1} ${line.trim()}`);
+      }
+    });
+  }
+  assert.deepEqual(hits, [], `不得出现针对 no-undef 的 eslint-disable 豁免：${JSON.stringify(hits)}`);
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+// ---------- REQ-20261208-006：测试时间口径收紧的规则样例（应报错组为本轮新行为，当前红灯） ----------
+// 样例取自本轮真实踩到的写法：耗时用例的 500 毫秒真实定时器闸门（应报错）、直接安装/暂停
+// 页面时钟且暂停时刻与安装同刻的竞态写法（应报错）、lite-timer 与统一入口页面时钟用法
+// （不应报错）。夹具都是字符串（lint 检查的输入数据），不在本文件真实执行。
+
+// 私有：用仓库真实配置对虚拟测试文件路径做一次真实检查。
+async function f_lintFixture(code) {
+  const eslint = new ESLint({ cwd: f_REPO });
+  return (await eslint.lintText(code, { filePath: path.join(f_REPO, 'scripts/tests/config/clock-rule-fixture.test.mjs') }))[0];
+}
+
+/**
+ * 场景：SPEC-06 应报错样例——耗时用例「真实 setTimeout 闸门 500 毫秒后放行」的写法被
+ * 收紧后的固定睡眠规则报错（现状规则只认 Promise 执行器里的裸睡眠，拦不住它，故红灯）。
+ * 输入：BUG-20261203-005 耗时用例同型的闸门夹具（挂 scripts/tests 路径经真实引擎检查）。
+ * 预期：夹具在 setTimeout 调用处得到 atb/no-fixed-sleep-in-test 的 error 诊断；配置真实接线
+ * 该规则（根配置读取证据）。
+ * 单号：REQ-20261208-006（SPEC-06；现状红灯：该写法零诊断）。
+ */
+test('REQ-20261208-006 闸门定时器写法被固定睡眠规则报错', async function testGateStyleRealTimerReportedByFixedSleep() {
+  const row = await f_lintFixture([
+    "import assert from 'node:assert/strict';",
+    'import { test } from \'node:test\';',
+    '/** 场景：规则样例（lint 输入数据，不真实执行）。 输入：真实定时器闸门。 预期：闸门放行后断言通过。 单号：REQ-20261208-006 */',
+    "test('样例：闸门延迟', async function sampleGateDelay(t) {",
+    '  const gate = Promise.withResolvers();',
+    '  const timer = setTimeout(() => gate.resolve(), 500);',
+    '  t.after(() => clearTimeout(timer));',
+    '  await gate.promise;',
+    "  assert.ok(true, '样本断言');",
+    '});',
+  ].join('\n'));
+  const hits = row.messages.filter(message => message.ruleId === 'atb/no-fixed-sleep-in-test');
+  assert.ok(hits.length >= 1, `真实定时器闸门写法应被固定睡眠规则报错（实际诊断：${JSON.stringify(row.messages.map(m => `${m.ruleId}:${m.line}`))}）`);
+  assert.ok(hits.some(message => message.severity === 2 && message.line === 6), '报错应为 error 级且落在 setTimeout 调用行');
+  const wired = config.some(block => block.rules?.['atb/no-fixed-sleep-in-test']);
+  assert.equal(wired, true, '本仓库产出的配置应以 error 接线固定睡眠规则（根配置真实读取证据）');
+});
+
+/**
+ * 场景：SPEC-06 不应报错样例——从 lite-timer 导入的定时器（含同名 setTimeout 导入形态）配好
+ * t_mock/t_unmock 装配后不是违规，收紧后的固定睡眠规则不得拦可控时钟。
+ * 输入：lite-timer 定时器合法夹具（挂 scripts/tests 路径经真实引擎检查）。
+ * 预期：时间口径相关规则（固定睡眠/自制时钟/未装配门面/页面时钟）零诊断；配置真实接线固定
+ * 睡眠规则（根配置读取证据）。
+ * 单号：REQ-20261208-006（SPEC-06 不应报错组；护栏用例，随测试套件常绿）。
+ */
+test('REQ-20261208-006 lite-timer 定时器用法不报错', async function testLiteTimerAndUnifiedEntryClockNotReported() {
+  const liteTimerFixture = [
+    "import assert from 'node:assert/strict';",
+    "import { test } from 'node:test';",
+    "import { setTimeout, clearTimeout, default as liteTimer } from 'litenvi-node/lite-timer.mjs';",
+    '/** 场景：规则样例（lint 输入数据，不真实执行）。 输入：lite-timer 定时器。 预期：断言通过。 单号：REQ-20261208-006 */',
+    "test('样例：lite-timer 定时器', async function sampleLiteTimerDelay(t) {",
+    '  liteTimer.t_mock({});',
+    '  t.after(() => liteTimer.t_unmock());',
+    '  const timer = setTimeout(() => {}, 500);',
+    '  clearTimeout(timer);',
+    "  assert.ok(true, '样本断言');",
+    '});',
+  ].join('\n');
+  const f_timeRuleHits = (row) => row.messages
+    .filter(message => /fixed-sleep|custom-timers|unmocked-litenvi|page-clock/.test(String(message.ruleId)))
+    .map(message => `${message.ruleId}:${message.line} ${message.message}`);
+  const liteHits = f_timeRuleHits(await f_lintFixture(liteTimerFixture));
+  assert.deepEqual(liteHits, [], `lite-timer 定时器不得被时间口径规则报错：${JSON.stringify(liteHits)}`);
+  // 统一入口「不应报错」组由插件仓库的规则测试与既有搜索用例（i_pausePageClock 真实调用）持续守护：
+  // 本仓库登记的应报错组只拦「用例文件里直接 install/pauseAt」，helper 内部实现不在此列。
+  const wired = config.some(block => block.rules?.['atb/no-fixed-sleep-in-test']);
+  assert.equal(wired, true, '本仓库产出的配置应以 error 接线固定睡眠规则（根配置真实读取证据）');
+});
+
+/**
+ * 场景：SPEC-07 应报错样例——用例文件里直接调用页面时钟的 install/pauseAt（含「安装后用
+ * new Date() 暂停」的同刻竞态写法，SC-CONFIRM-31 实际发生过的失败形状）被静态检查报错；
+ * 推进（fastForward）与恢复（resume）不在禁止之列。
+ * 输入：confirm-project-isolation 同型的直接安装/暂停夹具（挂 scripts/tests 路径经真实引擎检查）。
+ * 预期：install 与 pauseAt 调用行各得到至少一条 error 级诊断；配置真实读取证据。
+ * 单号：REQ-20261208-006（SPEC-07；现状红灯：该写法零诊断）。
+ */
+test('REQ-20261208-006 直接安装暂停页面时钟被统一入口规则报错', async function testDirectPageClockInstallPauseReported() {
+  const row = await f_lintFixture([
+    "import assert from 'node:assert/strict';",
+    'import { test } from \'node:test\';',
+    '/** 场景：规则样例（lint 输入数据，不真实执行）。 输入：直接安装并暂停页面时钟。 预期：断言通过。 单号：REQ-20261208-006 */',
+    "test('样例：直接安装并暂停页面时钟', async function sampleDirectPageClock(t) {",
+    '  const page = { clock: { install: async () => {}, pauseAt: async () => {}, fastForward: async () => {}, resume: async () => {} } };',
+    "  await page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });",
+    '  await page.clock.pauseAt(new Date());',
+    '  t.after(() => page.clock.resume());',
+    '  await page.clock.fastForward(300);',
+    "  assert.ok(true, '样本断言');",
+    '});',
+  ].join('\n'));
+  const installHits = row.messages.filter(message => message.severity === 2 && message.line === 6);
+  const pauseHits = row.messages.filter(message => message.severity === 2 && message.line === 7);
+  assert.ok(installHits.length >= 1, `页面时钟的 install 调用应被报错（第 6 行，实际诊断：${JSON.stringify(row.messages.map(m => `${m.ruleId}:${m.line}`))}）`);
+  assert.ok(pauseHits.length >= 1, '页面时钟的 pauseAt 调用应被报错（第 7 行，含「安装后用 new Date() 暂停」的同刻竞态写法）');
+  const advanced = row.messages.filter(message => message.severity === 2 && message.line === 9);
+  assert.deepEqual(advanced, [], 'fastForward 推进不应被报错（统一入口规则只管安装与暂停）');
+  const wired = config.some(block => block.rules?.['atb/no-undeclared-entry-in-test']);
+  assert.equal(wired, true, '本仓库产出的配置应真实接线 atb 规则（根配置真实读取证据）');
+});

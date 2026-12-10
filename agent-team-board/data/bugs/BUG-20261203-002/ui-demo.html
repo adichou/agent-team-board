@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>变更明细弹层：复制按钮位置</title>
+<style>
+:root{color-scheme:dark;font:14px/1.5 system-ui,"PingFang SC",sans-serif;color:#e3e9f5;background:#0f141d}
+body{margin:0;min-height:100vh}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 16px;background:#161d29;border-bottom:1px solid #2b3547}
+.bar label{display:inline-flex;gap:6px;align-items:center}
+select,button{font:inherit;color:inherit}
+select{background:#1c2431;border:1px solid #364257;border-radius:6px;padding:3px 6px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
+.modal{width:min(1188px,94vw);height:79vh;min-height:360px;background:#151c27;border:1px solid #2f3a4e;border-radius:14px;display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #253043}
+.head h1{font-size:16px;margin:0}
+.actions{display:flex;align-items:center;gap:8px}
+.icon-btn{appearance:none;border:none;background:transparent;color:#8b97ad;cursor:pointer;padding:6px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center}
+.icon-btn:hover{background:rgba(127,140,170,.15);color:#e3e9f5}
+.icon-btn:focus-visible{outline:2px solid #8db7f6;outline-offset:1px}
+.btn{font-size:12.5px;padding:4px 10px;border:1px solid #3b475d;border-radius:6px;background:#1d2634;color:#c9d3e4;cursor:pointer}
+.body{flex:1;min-height:0;display:flex;gap:10px;padding:12px 16px;box-sizing:border-box}
+.left{flex:0 0 40%;min-width:0;overflow:auto;border:1px solid #2b3547;border-radius:8px;padding:6px 8px;box-sizing:border-box}
+.right{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+.commit{margin:4px 0}
+.commit>button{display:flex;gap:6px;width:100%;text-align:left;background:none;border:none;color:#c9d3e4;cursor:pointer;padding:6px;border-radius:6px}
+.commit>button:hover{background:rgba(127,140,170,.15)}
+.commit.active>button{background:rgba(127,140,170,.22)}
+.dir{color:#8b97ad;margin:4px 0 2px 22px}
+.file{display:block;width:100%;text-align:left;background:none;border:none;color:#e3e9f5;cursor:pointer;padding:3px 6px;margin-left:10px;width:calc(100% - 10px);border-radius:5px}
+.file:hover{background:rgba(127,140,170,.15)}
+.file[aria-pressed=true]{background:rgba(127,140,170,.22);font-weight:600}
+.file small{display:block;color:#8b97ad;font-weight:400}
+.sec{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px;font-size:12.5px;color:#8b97ad}
+.file-title{overflow-wrap:anywhere}
+.region{display:flex;flex-direction:column;min-height:0;flex:1}
+.pre{flex:1;min-height:0;overflow:auto;margin:0;padding:8px 10px;border:1px solid #2b3547;border-radius:6px;background:#101722;font:12px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.dv{display:block;padding:1px 6px;border-radius:3px}
+.add{background:#16352d;color:#a2efcb}
+.del{background:#3d2530;color:#ffb0ba}
+.note{color:#8b97ad}
+.empty{color:#8b97ad;padding:8px}
+.redbox{position:relative}
+.redbox::after{content:"";position:absolute;inset:-3px;border:2px solid #ef4f5f;border-radius:4px;pointer-events:none}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#1f2c3d;color:#fff;padding:8px 14px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .15s;pointer-events:none;z-index:2}
+.toast.show{opacity:1}
+.toast.err{background:#c62b3a}
+.tip{position:fixed;background:#26303f;border:1px solid #3b475d;padding:2px 8px;border-radius:4px;font-size:12px;color:#e3e9f5;pointer-events:none;opacity:0;z-index:3}
+.tip.show{opacity:1}
+[hidden]{display:none!important}
+</style>
+<div class="bar">
+  <strong>演示控制</strong>
+  <label>形态 <select id="mode"><option value="before">改动前</option><option value="after" selected>改动后</option></select></label>
+  <label>分类 <select id="cat"><option value="tests">测试用例变更</option><option value="config">配置变更</option><option value="api">公开接口变更</option><option value="docs">需求说明文档变更</option></select></label>
+  <label>复制结果 <select id="outcome"><option value="ok">成功</option><option value="fail">失败（模拟浏览器拒绝写剪贴板）</option></select></label>
+  <label>语言 <select id="lang"><option value="zh">中文</option><option value="en">English</option></select></label>
+  <span id="hint" style="color:#8b97ad"></span>
+</div>
+<div class="overlay" id="overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="title">
+    <div class="head">
+      <h1 id="title"></h1>
+      <div class="actions">
+        <span id="headCopySlot"></span>
+        <button type="button" class="icon-btn close" id="close" title="关闭" aria-label="关闭">✕</button>
+      </div>
+    </div>
+    <div class="body">
+      <div class="left" id="left"></div>
+      <div class="right" id="right"></div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="tip" id="tip"></div>
+<template id="copyIcon"><button type="button" class="icon-btn copy" data-split-copy title="复制" aria-label="复制" aria-describedby="copyNote"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M2 11V2h9"/></svg></button></template>
+<p id="copyNote" hidden>复制当前所选文件的全部变更内容</p>
+<script>
+const byId = (id) => document.getElementById(id);
+const text = {
+  zh: { 复制: '复制', 关闭: '关闭', copied: '已复制，可粘贴给 Agent 进一步处理', failed: '复制失败', empty: '本分类无变更', none: '左侧暂无变更项',
+    titles: { tests: '测试用例变更', config: '配置变更', api: '公开接口变更', docs: '需求说明文档变更' },
+    hintAfter: '改动后：复制是标题行里的图标，在关闭按钮左侧、与它同行；右栏不再有复制按钮。', hintBefore: '改动前：测试详情的右栏顶部只剩一个带文字的「复制」（红框），和右上角的关闭按钮不在同一行。' },
+  en: { 复制: 'Copy', 关闭: 'Close', copied: 'Copied. Paste it to an Agent for the next step.', failed: 'Copy failed', empty: 'No changes in this category', none: 'No change selected on the left',
+    titles: { tests: 'Test case changes', config: 'Configuration changes', api: 'Public interface changes', docs: 'Requirement document changes' },
+    hintAfter: 'After: copy is an icon in the title row, left of Close and on the same line; the right pane has no copy button.', hintBefore: 'Before: the test detail pane has a lone text "Copy" button (red box) that is not on the same line as Close.' },
+};
+const rows = (list) => list.map(([kind, line]) => `<span class="dv ${kind}">${kind === 'add' ? '+ ' : kind === 'del' ? '− ' : ''}${line}</span>`).join('');
+// 样例数据：copyLines 是点复制后写入剪贴板的内容（与改动前一致）
+const data = {
+  tests: {
+    commit: '43c00be 变更明细弹层界面优化 BUG-20261203-001',
+    files: [
+      { name: 'test-change-details-req-20261125-002.test.mjs', dir: 'scripts/tests/ui/requirements', sub: '用例 +1 −1 · 修改 1 · 行 +17 −31', case: true,
+        copy: ['【测试用例变更】scripts/tests/ui/requirements/test-change-details-req-20261125-002.test.mjs（新增 1 · 修改 1）', '【用例明细】', '+ 新增：SC-01 右栏直接显示代码差异', '【代码变更（相对上一笔）】', '− import { i_gitFace } from \'../../lib/atb-git-proxy.mjs\';', '+ \'production.mjs\': \'export const value = 1;\\n\','],
+        regions: [['代码变更（相对上一笔）', '行 +17 −31', [['del', "import { i_gitFace } from '../../lib/atb-git-proxy.mjs';"], ['note', "import { i_createMockAgent } from '../../lib/mock-agent.mjs';"], ['add', "'production.mjs': 'export const value = 1;\\n',"], ['note', 'const f = await i_openReqBoard(t, i_boardData({'], ['note', '  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });']]]] },
+      { name: 'tests-row-timeline-bug-20261201-005.test.mjs', dir: 'scripts/tests/ui/requirements', sub: '用例 +0 −0 · 修改 2 · 行 +1 −18', case: true,
+        copy: ['【测试用例变更】scripts/tests/ui/requirements/tests-row-timeline-bug-20261201-005.test.mjs（修改 1）', '【代码变更（相对上一笔）】', '− await right.locator(\'[data-split-copy]\').click();', '+ await dialog.locator(\'.case-tips-head [data-split-copy]\').click();'],
+        regions: [['代码变更（相对上一笔）', '行 +1 −18', [['del', "await right.locator('[data-split-copy]').click();"], ['add', "await dialog.locator('.case-tips-head [data-split-copy]').click();"], ['note', 'const copied = await i_clipboard(f);']]]] },
+    ],
+  },
+  config: {
+    commit: 'a1b2c3d 调整构建配置 REQ-20261101-004',
+    files: [
+      { name: 'eslint.config.mjs', dir: '根目录', sub: '新增 1 · 移除 0', case: false, commit: 'a1b2c3d 调整构建配置 REQ-20261101-004',
+        copy: ['【配置变更】eslint.config.mjs（新增 1 · 移除 0）', '+ uiTest: { startup: \'atb serve\' },'],
+        regions: [['', '', [['add', "uiTest: { startup: 'atb serve' },"], ['note', 'requireItemNumberInTest: true,']]]] },
+    ],
+  },
+  api: { commit: '', files: [] },
+  docs: {
+    commit: 'd4e5f6a 补充条目说明 BUG-20261203-002',
+    files: [
+      { name: 'README.md', dir: 'agent-team-board/data/bugs/BUG-20261203-002', sub: '+12 −0', case: false, commit: 'd4e5f6a 补充条目说明 BUG-20261203-002',
+        copy: ['【需求说明文档变更】agent-team-board/data/bugs/BUG-20261203-002/README.md · d4e5f6a （+12 −0）', '+ ### EXPECT-01 复制入口移到弹层标题行'],
+        regions: [['', '', [['add', '### EXPECT-01 复制入口移到弹层标题行'], ['add', '- 四类分类的逐文件详情一起调整。']]]] },
+    ],
+  },
+};
+const statusOf = (file) => /^【测试/.test(file.copy[0]) ? '修改' : file.copy[0].includes('新增 1 · 移除') ? '新增' : '修改';
+let selected = 0;
+let lang = 'zh';
+const t = () => text[lang];
+const current = () => data[byId('cat').value];
+
+function copyButton() {
+  return byId('copyIcon').content.firstElementChild.cloneNode(true);
+}
+
+function render() {
+  const mode = byId('mode').value;
+  const cat = current();
+  const headSlot = byId('headCopySlot');
+  const right = byId('right');
+  const left = byId('left');
+  const hasFile = cat.files.length > 0;
+  byId('title').textContent = `${t().titles[byId('cat').value]} · ${lang === 'zh' ? '变更明细' : 'change details'}`;
+  byId('close').title = t().关闭;
+  byId('close').setAttribute('aria-label', t().关闭);
+  byId('hint').textContent = mode === 'after' ? t().hintAfter : t().hintBefore;
+
+  // 标题行：改动后、且有文件时才有图标复制；改动前标题行只有关闭
+  headSlot.replaceChildren();
+  if (mode === 'after' && hasFile) headSlot.append(copyButton());
+
+  // 左栏
+  if (!hasFile) {
+    left.innerHTML = `<p class="empty">${t().empty}</p>`;
+  } else {
+    selected = Math.min(selected, cat.files.length - 1);
+    left.innerHTML = `<div class="commit active"><button type="button" aria-expanded="true"><span aria-hidden="true">▾</span><span>${cat.commit}</span></button>` +
+      cat.files.map((file, index) => `<details class="dir" open><summary>${file.dir}</summary><button type="button" class="file" data-index="${index}" aria-pressed="${index === selected}"><span>${file.name} · ${statusOf(file)}</span><small>${file.sub}</small></button></details>`).join('') + '</div>';
+  }
+
+  // 右栏
+  if (!hasFile) {
+    right.innerHTML = `<p class="empty">${t().none}</p>`;
+  } else {
+    const file = cat.files[selected];
+    const title = `<span class="file-title">${file.name}<span class="note"> ${file.sub}</span>${file.commit ? `<span class="note"> · ${file.commit}</span>` : ''}</span>`;
+    let head = '';
+    if (mode === 'after') head = file.case ? '' : `<div class="sec">${title}</div>`;
+    else if (file.case) head = `<div class="sec redbox"><button type="button" class="btn">${t().复制}</button></div>`;
+    else head = `<div class="sec">${title}<button type="button" class="btn">${t().复制}</button></div>`;
+    const regions = file.regions.map(([name, count, lines]) => name
+      ? `<section class="region" role="region" aria-label="${name}"><div class="sec"><span class="file-title">${name}</span><span class="note">${count}</span></div><pre class="pre">${rows(lines)}</pre></section>`
+      : `<section class="region"><pre class="pre">${rows(lines)}</pre></section>`).join('');
+    right.innerHTML = `${head}${regions}`;
+  }
+  for (const button of right.querySelectorAll('.btn')) button.addEventListener('click', onCopy);
+  for (const button of document.querySelectorAll('[data-split-copy]')) button.addEventListener('click', onCopy);
+  for (const button of left.querySelectorAll('.file')) button.addEventListener('click', () => { selected = Number(button.dataset.index); render(); });
+}
+
+async function onCopy() {
+  const file = current().files[selected];
+  const toast = byId('toast');
+  toast.classList.remove('show');
+  const fail = byId('outcome').value === 'fail';
+  if (!fail) {
+    try { await navigator.clipboard.writeText(file.copy.join('\n')); } catch { /* 剪贴板不可用时也按失败提示 */ }
+  }
+  toast.textContent = fail ? t().failed : t().copied;
+  toast.classList.toggle('err', fail);
+  void toast.offsetWidth;
+  toast.classList.add('show');
+  clearTimeout(onCopy.timer);
+  onCopy.timer = setTimeout(() => toast.classList.remove('show'), 2200);
+}
+
+// 演示用悬停提示：只在没有原生提示时补一个跟随的小气泡，便于截图对照
+const tip = byId('tip');
+for (const event of ['mouseover', 'mouseout']) {
+  document.addEventListener(event, (e) => {
+    const target = event.target.closest?.('[title]');
+    if (event === 'mouseout' || !target || !target.closest('.actions')) { tip.classList.remove('show'); return; }
+    tip.textContent = target.title;
+    const box = target.getBoundingClientRect();
+    tip.style.left = `${box.left + box.width / 2}px`;
+    tip.style.top = `${box.bottom + 6}px`;
+    tip.style.transform = 'translateX(-50%)';
+    tip.classList.add('show');
+  });
+}
+byId('close').addEventListener('click', () => { byId('overlay').hidden = true; });
+byId('overlay').addEventListener('click', (e) => { if (e.target === byId('overlay')) byId('overlay').hidden = true; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') byId('overlay').hidden = true; });
+document.addEventListener('click', (e) => { if (byId('overlay').hidden && e.target.closest('.bar')) byId('overlay').hidden = false; });
+for (const id of ['mode', 'cat', 'outcome', 'lang']) byId(id).addEventListener('change', () => { if (id === 'lang') lang = byId('lang').value; if (id === 'cat') selected = 0; byId('overlay').hidden = false; render(); });
+render();
+</script>
+</html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>确认分析并继续</title>
+<style>
+body{font:16px system-ui,sans-serif;background:#f5f7fb;color:#172034;margin:0;padding:2rem}
+main{max-width:36rem;margin:auto;background:white;border:1px solid #d9dfeb;border-radius:14px;padding:1.5rem}
+label,textarea{display:block} textarea{box-sizing:border-box;width:100%;min-height:5rem;margin:.5rem 0 1rem;padding:.5rem;font:inherit}
+button,select{font:inherit;padding:.45rem .7rem;margin:.25rem 0} button:not(:disabled){cursor:pointer}
+#result{border-top:1px solid #d9dfeb;padding-top:1rem;min-height:2.5rem}
+</style>
+<main>
+<h1>待人工确认分析</h1>
+<label>演示模式 <select id="mode"><option>修复后</option><option>修复前</option><option>确认请求失败</option></select></label>
+<p>REQ-20261001-001 · 当前分析等待作答</p>
+<label for="answer">采用哪个方案？</label><textarea id="answer" required></textarea>
+<button id="confirm" disabled>确认并继续</button>
+<button id="next" disabled>模拟下一位代理领取</button>
+<p id="result" role="status" aria-live="polite">填写必答问题后可以确认。</p>
+</main>
+<script>
+const mode = document.querySelector('#mode');
+const answer = document.querySelector('#answer');
+const confirm = document.querySelector('#confirm');
+const next = document.querySelector('#next');
+const result = document.querySelector('#result');
+let generation = 0;
+mode.onchange = () => {
+  generation++;
+  answer.disabled = false;
+  confirm.disabled = !answer.value.trim();
+  next.disabled = true;
+  result.textContent = '填写必答问题后可以确认。';
+};
+answer.oninput = () => { confirm.disabled = !answer.value.trim(); };
+confirm.onclick = () => {
+  const ticket = ++generation;
+  confirm.disabled = answer.disabled = true;
+  result.textContent = '正在保存答案并确认…';
+  setTimeout(() => {
+    if (ticket !== generation) return;
+    if (mode.selectedIndex === 2) {
+      confirm.disabled = answer.disabled = false;
+      result.textContent = '确认失败，答案已保留，请重试。';
+      return;
+    }
+    next.disabled = false;
+    result.textContent = '人工确认已完成，等待下一位代理领取。';
+  }, 350);
+};
+next.onclick = () => {
+  next.disabled = true;
+  result.textContent = mode.selectedIndex === 1
+    ? '原条目仍被旧锁占用，已跳到 REQ-20261001-002。'
+    : '已续领 REQ-20261001-001，复用原工作区。人工答复：' + answer.value;
+};
+</script>
+</html>

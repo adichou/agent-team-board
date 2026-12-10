@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261207-004 界面演示：五步按钮状态归属</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --card: #ffffff; --line: #d0d7de; --txt: #1f2328;
+    --muted: #656d76; --primary: #0969da; --primary-soft: #ddf4ff;
+    --ok: #1a7f37; --ok-soft: #dafbe1; --warn: #9a6700; --warn-soft: #fff8c5;
+    --bad: #cf222e; --bad-soft: #ffebe9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font: 15px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--txt); background: var(--bg); }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; max-width: 980px; }
+  .mode-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .mode-btn { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 14px; }
+  .mode-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .mode-note { margin: 10px 0 0; padding: 8px 12px; border-radius: 6px; font-size: 13.5px; }
+  .mode-note.target { background: var(--ok-soft); color: var(--ok); }
+  .mode-note.current { background: var(--bad-soft); color: var(--bad); }
+  /* 发布页文档与翻译页签顶部单行操作条的样式示意 */
+  .docs-bar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+  .langset { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  .langset input { width: 90px; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 13px; }
+  .bar-actions { display: flex; gap: 8px; }
+  .steps { display: flex; gap: 8px; align-items: center; margin-left: auto; flex-wrap: wrap; }
+  .steps .label { color: var(--muted); font-size: 13px; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 5px 12px; font-size: 13.5px; cursor: pointer; color: var(--txt); }
+  .btn:hover:not(:disabled):not(.off) { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn.off { color: var(--muted); cursor: default; }
+  .btn.busy { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+  .btn.done { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+  .btn.wrong { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
+  /* 状态说明区 */
+  .state-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .state-box { border: 1px dashed var(--line); border-radius: 6px; padding: 10px 12px; font-size: 13.5px; }
+  .state-box h3 { margin: 0 0 6px; font-size: 13.5px; }
+  .pill { display: inline-block; border-radius: 10px; padding: 1px 10px; font-size: 12.5px; margin-right: 6px; }
+  .pill.idle { background: #eceff1; color: var(--muted); }
+  .pill.inflight { background: var(--primary-soft); color: var(--primary); }
+  .pill.done { background: var(--ok-soft); color: var(--ok); }
+  .log { margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; max-height: 150px; overflow: auto; }
+  .log li { padding: 2px 0; border-bottom: 1px dotted var(--line); color: var(--muted); }
+  .log li.bad { color: var(--bad); }
+  .log li.good { color: var(--ok); }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  code { background: #eff1f3; border-radius: 4px; padding: 1px 5px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<h1>五步按钮状态归属（BUG-20261207-004）</h1>
+<p class="sub">发布页「文档与翻译」页签顶部操作条：修复目标是「谁在忙就显示在谁的按钮上」，⑤ 提交只在提交请求在途时显示「提交中…」。下面可以实际点按对比。</p>
+
+<div class="card">
+  <div class="mode-row" role="group" aria-label="口径切换">
+    <button class="mode-btn on" id="modeTarget">目标（修复后）</button>
+    <button class="mode-btn" id="modeCurrent">现状（错误，对照）</button>
+  </div>
+  <p class="mode-note target" id="modeNote">目标口径：① 启动时自己显示「启动中…」；⑤ 只在提交请求在途时显示「提交中…」，①④ 忙碌不影响 ⑤。</p>
+
+  <div class="docs-bar">
+    <span class="langset"><label for="langs">语言集</label><input id="langs" value="cn,en" readonly></span>
+    <span class="bar-actions">
+      <button class="btn" id="refreshBtn">刷新</button>
+      <button class="btn" id="reviewBtn">审查</button>
+    </span>
+    <span class="steps" role="group" aria-label="文档编写五步操作">
+      <span class="label">五步：</span>
+      <button class="btn" id="summaryBtn">① AI 总结</button>
+      <button class="btn" id="translateBtn">④ AI 翻译</button>
+      <button class="btn primary" id="commitBtn">⑤ 提交</button>
+    </span>
+  </div>
+  <p class="hint" id="gateHint"></p>
+
+  <div class="state-grid">
+    <div class="state-box">
+      <h3>请求在途（模拟网络）</h3>
+      <div>
+        <span class="pill idle" id="pillSummary">① 启动请求：空闲</span>
+        <span class="pill idle" id="pillTranslate">④ 翻译任务：空闲</span>
+        <span class="pill idle" id="pillCommit">⑤ 提交请求：空闲</span>
+      </div>
+      <ul class="log" id="log"></ul>
+    </div>
+    <div class="state-box">
+      <h3>判定要点（对照 README 预期行为）</h3>
+      <p style="margin:0 0 6px">EXPECT-03：① / ④ 在途时，⑤ 必须保持静止或已提交态（现状模式下会违反——⑤ 被无端显示成「提交中…」，标红即为错误）。</p>
+      <p style="margin:0">EXPECT-04：点 ① 后按钮立即离开「① AI 总结」静止文案并禁用（现状模式下按钮外观毫无变化，即为缺陷）。</p>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <p style="margin:0"><strong>演示说明</strong>：本页为纯前端模拟，不含真实请求。「① AI 总结」模拟「启动请求（约 1.2 秒）→ 总结运行 n/5 → 完成」；「④ AI 翻译」模拟任务在途约 2.5 秒；「⑤ 提交」模拟提交请求约 1.5 秒后成功。「刷新」模拟重新拉流程数据。切换上方口径按钮后重新点按即可对比两种行为。</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var mode = 'target'; // target = 修复后；current = 现状（错误）
+  var inflight = { summary: false, translate: false, commit: false, refresh: false };
+  var summaryPhase = 'idle'; // idle | starting | running
+  var committed = false;
+  var timers = [];
+
+  function $(id) { return document.getElementById(id); }
+  function log(text, cls) {
+    var li = document.createElement('li');
+    if (cls) li.className = cls;
+    li.textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false }) + ' ' + text;
+    $('log').prepend(li);
+  }
+  function later(fn, ms) { var t = setTimeout(fn, ms); timers.push(t); return t; }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+  function render() {
+    var summary = $('summaryBtn'), translate = $('translateBtn'), commit = $('commitBtn');
+    var refresh = $('refreshBtn');
+    // ① 按钮状态机
+    summary.className = 'btn';
+    summary.disabled = false;
+    if (summaryPhase === 'starting') {
+      summary.textContent = mode === 'target' ? '① 启动中…' : '① AI 总结';
+      summary.disabled = true;
+      if (mode === 'target') summary.classList.add('busy');
+    } else if (summaryPhase === 'running') {
+      summary.textContent = '① 总结中 ' + (window.__sumDone || 0) + '/5';
+      summary.disabled = true;
+      summary.classList.add('busy');
+    } else {
+      summary.textContent = '① AI 总结';
+    }
+    // ④ 按钮状态机
+    translate.className = 'btn';
+    translate.disabled = inflight.translate;
+    translate.textContent = inflight.translate ? '④ 翻译中…' : '④ AI 翻译';
+    if (inflight.translate) translate.classList.add('busy');
+    // ⑤ 按钮状态机：目标口径只认提交请求；现状口径只要 ①/④ 在途就错误地显示提交中
+    commit.disabled = false;
+    commit.className = 'btn primary';
+    if (inflight.commit) {
+      commit.textContent = '⑤ 提交中…';
+      commit.disabled = true;
+      commit.classList.add('busy');
+    } else if (committed) {
+      commit.textContent = '⑤ 已提交 ✓';
+      commit.classList.add('done');
+      commit.disabled = true;
+    } else if (!inflight.summary && !inflight.translate) {
+      commit.textContent = '⑤ 提交';
+    } else if (mode === 'current') {
+      commit.textContent = '⑤ 提交中…'; // 现状缺陷：共用忙碌标记投射到 ⑤
+      commit.classList.add('wrong');
+      commit.disabled = true;
+    } else {
+      commit.textContent = '⑤ 提交';
+    }
+    refresh.disabled = inflight.refresh;
+    refresh.textContent = inflight.refresh ? '正在读取…' : '刷新';
+    // 在途指示
+    setPill('pillSummary', '① 启动请求：', inflight.summary || summaryPhase !== 'idle');
+    setPill('pillTranslate', '④ 翻译任务：', inflight.translate);
+    setPill('pillCommit', '⑤ 提交请求：', inflight.commit);
+    // 提交门禁示意：有操作在途时不允许再点其他五步（单飞保留）
+    var anyBusy = inflight.summary || inflight.translate || inflight.commit || summaryPhase === 'starting' || summaryPhase === 'running';
+    $('gateHint').textContent = anyBusy ? '当前有五步操作在途：其余五步按钮暂停点击（单飞互斥保留，状态归属显示在触发按钮上）。' : '';
+  }
+  function setPill(id, label, active) {
+    var el = $(id);
+    el.textContent = label + (active ? '在途' : '空闲');
+    el.className = 'pill ' + (active ? 'inflight' : 'idle');
+  }
+
+  function startSummary() {
+    if (summaryPhase !== 'idle' || inflight.commit || inflight.translate) return;
+    inflight.summary = true;
+    summaryPhase = 'starting';
+    log(mode === 'target'
+      ? '点「① AI 总结」：按钮立即进入「① 启动中…」（EXPECT-04）'
+      : '点「① AI 总结」：按钮外观不变（缺陷：无自己的进行中状态）', mode === 'target' ? 'good' : 'bad');
+    render();
+    later(function () {
+      inflight.summary = false;
+      summaryPhase = 'running';
+      window.__sumDone = 0;
+      log('启动成功：① 显示「总结中 n/5」，进度随流程数据轮询回显');
+      render();
+      var tick = later(function tick() {
+        window.__sumDone += 1;
+        render();
+        if (window.__sumDone < 5) { tick.timer = later(tick, 500); }
+        else {
+          later(function () {
+            summaryPhase = 'idle';
+            log('总结完成：① 回到静止态', 'good');
+            render();
+          }, 600);
+        }
+      }, 500);
+    }, 1200);
+  }
+
+  function startTranslate() {
+    if (inflight.translate || inflight.commit || summaryPhase !== 'idle') return;
+    inflight.translate = true;
+    log('点「④ AI 翻译」：任务在途约 2.5 秒' + (mode === 'current' ? '（缺陷：期间 ⑤ 被显示成「提交中…」）' : '，⑤ 不受影响（EXPECT-03）'), mode === 'current' ? 'bad' : 'good');
+    render();
+    later(function () {
+      inflight.translate = false;
+      log('翻译任务结束：④ 回静止态');
+      render();
+    }, 2500);
+  }
+
+  function startCommit() {
+    if (inflight.commit || inflight.translate || summaryPhase !== 'idle') return;
+    inflight.commit = true;
+    log('点「⑤ 提交」：提交请求在途，⑤ 显示「⑤ 提交中…」（两种口径下都正确）');
+    render();
+    later(function () {
+      inflight.commit = false;
+      committed = true;
+      log('提交成功：⑤ 显示「⑤ 已提交 ✓」', 'good');
+      render();
+    }, 1500);
+  }
+
+  function startRefresh() {
+    if (inflight.refresh) return;
+    inflight.refresh = true;
+    log('点「刷新」：重新拉流程数据（装配不触发逐提交合并影响分析——EXPECT-01/02/05）');
+    render();
+    later(function () {
+      inflight.refresh = false;
+      log('流程数据已同步');
+      render();
+    }, 800);
+  }
+
+  function setMode(next) {
+    mode = next;
+    clearTimers();
+    inflight = { summary: false, translate: false, commit: false, refresh: false };
+    summaryPhase = 'idle';
+    window.__sumDone = 0;
+    $('modeTarget').className = 'mode-btn' + (mode === 'target' ? ' on' : '');
+    $('modeCurrent').className = 'mode-btn' + (mode === 'current' ? ' on' : '');
+    var note = $('modeNote');
+    if (mode === 'target') {
+      note.textContent = '目标口径：① 启动时自己显示「启动中…」；⑤ 只在提交请求在途时显示「提交中…」，①④ 忙碌不影响 ⑤。';
+      note.className = 'mode-note target';
+    } else {
+      note.textContent = '现状口径（错误）：① 启动期间外观不变；①④ 共用忙碌标记把 ⑤ 错误地显示成「提交中…」。标红即为缺陷。';
+      note.className = 'mode-note current';
+    }
+    log('切换到「' + (mode === 'target' ? '目标（修复后）' : '现状（错误，对照）') + '」口径，状态已复位');
+    render();
+  }
+
+  $('summaryBtn').addEventListener('click', startSummary);
+  $('translateBtn').addEventListener('click', startTranslate);
+  $('commitBtn').addEventListener('click', startCommit);
+  $('refreshBtn').addEventListener('click', startRefresh);
+  $('reviewBtn').addEventListener('click', function () { log('「审查」打开只读对比弹窗（演示页不展开）'); });
+  $('modeTarget').addEventListener('click', function () { setMode('target'); });
+  $('modeCurrent').addEventListener('click', function () { setMode('current'); });
+  window.__sumDone = 0;
+  render();
+})();
+</script>
+</body>
+</html>

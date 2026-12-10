@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261208-003 合并入 main · 依赖纳入交互演示</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --line: #d9dee5; --text: #1f2733; --muted: #6b7684;
+    --primary: #2563eb; --warn: #b45309; --warnbg: #fef3c7; --tagbg: #dbeafe; --tagtext: #1d4ed8;
+    --tagbg2: #e5e7eb; --tagtext2: #374151; --code: #0f172a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .states { margin: 0 0 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .states button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .states button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .pane { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; max-width: 860px; }
+  .pane section > strong { display: block; margin-bottom: 8px; }
+  .small { font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--code); font-size: 12.5px; }
+  details { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; margin: 8px 0; background: #fbfcfe; }
+  summary { cursor: pointer; font-size: 13px; }
+  details ul { margin: 8px 0 4px; padding-left: 18px; }
+  details li { margin-bottom: 8px; list-style: disc; }
+  .tag { display: inline-block; background: var(--tagbg); color: var(--tagtext); border-radius: 4px; font-size: 11.5px; padding: 1px 6px; margin: 0 4px; vertical-align: 1px; }
+  .tag.gray { background: var(--tagbg2); color: var(--tagtext2); }
+  .dep-by { color: var(--muted); font-size: 12px; display: block; margin-top: 2px; }
+  .devbar { color: var(--muted); font-size: 12.5px; margin: 12px 0; }
+  .btn { display: inline-block; background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 8px 18px; font-size: 14px; cursor: pointer; }
+  .btn + .small { margin-left: 10px; }
+  .note { border-radius: 8px; padding: 8px 12px; margin: 10px 0 0; font-size: 13px; }
+  .note.warn { background: var(--warnbg); color: var(--warn); }
+  .okline { background: #ecfdf5; color: #047857; border-radius: 8px; padding: 8px 12px; margin: 10px 0 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>REQ-20261208-003 合并入 main ·「依赖纳入」界面演示</h1>
+<p class="sub">发布页 → 版本详情 →「挑选合并」步（.bld-merge-pane）。演示规格 SPEC-03（依赖纳入区块）与 SPEC-06（点名诊断报错）的界面形态；数据为示意，非真实仓库。</p>
+
+<div class="states" role="tablist" aria-label="形态切换">
+  <button id="st-ok" class="on" onclick="show('ok')">成功形态（自动纳入 2 个）</button>
+  <button id="st-fail" onclick="show('fail')">失败形态（点名诊断）</button>
+  <button id="st-none" onclick="show('none')">无依赖纳入（区块不渲染）</button>
+  <span class="hint">点各折叠行的 summary 可展开 / 收起</span>
+</div>
+
+<div class="pane">
+  <section><strong>隔离分析</strong>
+    <p class="bld-iso-sum small" id="sum">发现 2 个所选条目的共 3 个未选祖先提交。无条目归属且改过冲突文件的祖先将自动纳入并留痕，其余冲突仍会阻止并说明原因。</p>
+
+    <details class="bld-iso-auto" id="blk-auto">
+      <summary>自动纳入 2 个被依赖提交（合并时按文件重叠判定）</summary>
+      <ul>
+        <li>
+          <code>da299a34b12</code> <span>重构应用动作模块（拆分 actions/app.mjs）</span>
+          <span class="tag">已删除条目 REQ-202607-001</span>
+          <span class="dep-by">被 <code>9c41ab2e7d0</code>（BUG-20261014-001）依赖</span>
+        </li>
+        <li>
+          <code>5f1c2ab9876</code> <span>调整发布页布局样式</span>
+          <span class="tag gray">无单号提交</span>
+          <span class="dep-by">被 <code>3e8d01cc5a2</code>（REQ-20261101-002）依赖</span>
+        </li>
+      </ul>
+    </details>
+
+    <details class="bld-iso-docs">
+      <summary>另有 1 个发布文档提交 · 随『文档合并』步处理，不随挑选合并</summary>
+      <ul>
+        <li><code>71b0cc3dd90</code> <span>doc: 发布 README 与 CHANGELOG</span><br>
+          <span class="tag gray">发布文档提交</span> <span class="muted small">仅根第一层发布文档 · 不随挑选合并进入 main，随『文档合并』步处理</span></li>
+      </ul>
+    </details>
+
+    <details class="bld-iso-deps">
+      <summary>查看未选祖先明细</summary>
+      <ul>
+        <li><code>da299a34b12</code> <span>重构应用动作模块（拆分 actions/app.mjs）</span><br><span class="muted small">为 BUG-20261014-001 的未选祖先</span></li>
+        <li><code>7c21fe44a35</code> <span>重构导航交互（REQ-20261001-007）</span><br><span class="muted small">为 BUG-20261014-001 的未选祖先（有条目归属但未入选：不自动纳入）</span></li>
+        <li><code>5f1c2ab9876</code> <span>调整发布页布局样式</span><br><span class="muted small">为 REQ-20261101-002 的未选祖先</span></li>
+      </ul>
+    </details>
+
+    <p class="bld-iso-note small muted" title="共享提交说明（既有）">共享提交 1 处按提交 hash 去重，挑选合并只执行一次（各关联条目展示一致的合入结果）</p>
+  </section>
+
+  <p class="devbar">当前分支 dev · 目标主分支 main（合并经临时工作树隔离执行，完成后工作目录仍在 dev）</p>
+
+  <p><button type="button" class="btn">挑选合并到 main</button>
+    <span class="muted small">把所选提交按 hash 去重、按拓扑顺序 cherry-pick 进 main；冲突会展示具体提交、文件和原因，已合入提交不重复执行。</span></p>
+
+  <div id="state-ok" class="okline">✓ 已合并入 main：自动纳入 2 个被依赖提交并留痕；重放证据 3 条。明细见上方「自动纳入」折叠行。</div>
+  <div id="state-fail" class="note warn" style="display:none">⚠ 合并失败：缺少前置提交 7c21fe44a35「重构导航交互（REQ-20261001-007）」：被 9c41ab2e7d0（BUG-20261014-001）依赖。该提交有条目归属但未入选本版本，请人工确认后加入版本计划再重试（已合入提交不重复执行）。</div>
+</div>
+
+<script>
+  function show(key) {
+    for (const k of ['ok', 'fail', 'none']) {
+      document.getElementById('st-' + k).classList.toggle('on', k === key);
+    }
+    const auto = document.getElementById('blk-auto');
+    const hasAuto = key !== 'none';
+    auto.style.display = hasAuto ? '' : 'none';
+    document.getElementById('state-ok').style.display = key === 'ok' ? '' : 'none';
+    document.getElementById('state-fail').style.display = key === 'fail' ? '' : 'none';
+    if (key === 'none') {
+      document.getElementById('sum').textContent = '发现 1 个所选条目的共 1 个未选祖先提交。无条目归属且改过冲突文件的祖先将自动纳入并留痕，其余冲突仍会阻止并说明原因。';
+    } else {
+      document.getElementById('sum').textContent = '发现 2 个所选条目的共 3 个未选祖先提交。无条目归属且改过冲突文件的祖先将自动纳入并留痕，其余冲突仍会阻止并说明原因。';
+    }
+  }
+</script>
+</body>
+</html>

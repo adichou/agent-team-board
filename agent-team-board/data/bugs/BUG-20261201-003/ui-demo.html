@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261201-003 定时测试结果如实报告 · 界面演示</title>
+<style>
+  :root { --border:#d8e0ed; --muted:#6b7787; --warn:#8a5a00; --warn-bg:#fff6e0; --ok:#1d7a3a; --bad:#b3261e; --bg:#f2f5fa; }
+  body { font:15px/1.5 system-ui,sans-serif; color:#202938; background:var(--bg); margin:0; padding:1.5rem; }
+  h1 { font-size:1.3rem; margin:0 0 .3rem; } h2 { font-size:1.05rem; margin:1.2rem 0 .4rem; }
+  .muted { color:var(--muted); } .small { font-size:13px; }
+  main { max-width:760px; margin:0 auto; background:#fff; border:1px solid var(--border); border-radius:12px; padding:1.5rem; }
+  .controls { display:flex; flex-wrap:wrap; gap:.8rem; align-items:center; margin:.6rem 0 1rem; }
+  select,button { font:inherit; padding:.4rem .6rem; border:1px solid var(--border); border-radius:6px; background:#fff; }
+  button { cursor:pointer; }
+  .cron-region { border:1px solid var(--border); border-radius:8px; padding:10px; }
+  .cron-region h3 { margin:0 0 8px; font-size:14px; }
+  .cron-summary-card { display:flex; flex-direction:column; gap:6px; padding:8px; border:1px solid var(--border); border-radius:6px; }
+  .cron-summary-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .cron-task-name { font-weight:600; }
+  .badge { font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--border); }
+  .badge.ok { color:var(--ok); border-color:var(--ok); } .badge.bad { color:var(--bad); border-color:var(--bad); }
+  .cron-counts { font-size:13px; }
+  .cron-kept-failures { display:flex; flex-wrap:wrap; gap:4px; }
+  .cron-kept-failure { border:1px solid var(--border); border-radius:4px; padding:0 6px; font-size:12px; }
+  .notice { border-radius:6px; padding:6px 8px; font-size:13px; }
+  .notice.warn { background:var(--warn-bg); color:var(--warn); border:1px solid #f0d9a3; }
+  .cron-lint-note { font-size:13px; }
+  .cron-empty-run { padding:6px; }
+  .cron-history { margin-top:8px; font-size:13px; }
+  .history-row { display:flex; gap:8px; padding:4px 0; border-top:1px dashed var(--border); }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .col { border:1px solid var(--border); border-radius:8px; padding:10px; }
+  .col h4 { margin:0 0 6px; font-size:13px; }
+  .col.before h4 { color:var(--bad); } .col.after h4 { color:var(--ok); }
+  .cmd-list { display:flex; flex-direction:column; gap:2px; max-height:220px; overflow:auto; border:1px solid var(--border); border-radius:6px; padding:6px; }
+  .cmd { padding:2px 6px; border-radius:4px; font-size:13px; }
+  .cmd.removed { color:var(--bad); background:#fdecea; text-decoration:line-through; }
+  .cmd.kept:hover { background:#eef3fb; }
+  input[type=search] { font:inherit; padding:.4rem .6rem; border:1px solid var(--border); border-radius:6px; width:220px; }
+  .explain { font-size:13px; color:var(--muted); margin:.4rem 0 0; }
+  @media (max-width:640px) { .compare { grid-template-columns:1fr; } }
+</style>
+<main>
+  <h1>BUG-20261201-003 · 定时测试结果如实报告</h1>
+  <p class="muted small">演示两处改动：① 顶栏「全局」面板的「定时测试结果」卡片，在输出超过保存上限（12 万字符）被截断时怎么说清楚；② 「命令」页「全部命令」不再列出已删除的 <code>atb pack</code>。页面布局、配色和控件都沿用看板现有样式，这次只改卡片里显示的文字与是否出现的提示。</p>
+
+  <h2>一、定时测试结果卡片</h2>
+  <div class="controls">
+    <label>演示状态
+      <select id="state">
+        <option value="trunc-fail">输出截断 + 有失败用例（修复后）</option>
+        <option value="trunc-pass">输出截断 + 全部通过（修复后）</option>
+        <option value="trunc-unknown">输出截断 + 看不到用例结果（修复后）</option>
+        <option value="lint-fail">真正的 lint 失败（行为不变）</option>
+        <option value="loading">加载中</option>
+        <option value="empty">暂无运行记录</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="before"> 对照：修复前的误报</label>
+    <button type="button" id="copy">复制结果与输出</button>
+  </div>
+  <section class="cron-region" aria-label="定时测试结果">
+    <h3>定时测试结果 · /mock/project</h3>
+    <div id="card"></div>
+    <div class="cron-history">
+      <div class="history-row"><span class="badge ok">通过</span><span class="muted">11-30 07:30 · npm test 通过（通过 1210 · 失败 0）；变异测试：核验 3 条 · 断言失败 3 条（没问题）</span></div>
+    </div>
+  </section>
+  <p id="notice" class="explain" role="status" aria-live="polite"></p>
+
+  <h2>二、误报与如实报告的差别（同一份被截断的输出）</h2>
+  <div class="compare">
+    <div class="col before">
+      <h4>修复前（误报）</h4>
+      <div class="cron-summary-card">
+        <div class="cron-summary-head"><span class="badge bad">失败</span><span class="cron-task-name">每晚自动化测试</span></div>
+        <div class="notice warn cron-lint-note">lint 失败：error: |-；error: |-；error: |-；error: |-；error: |-；error: |-，测试未运行</div>
+        <div class="muted small cron-run-summary-text">lint 失败，测试未运行：error: |-；error: |-；error: |-；error: |-；error: |-；error: |-</div>
+      </div>
+      <p class="small">问题：lint 明明通过、测试明明跑了 35 条失败，却被说成「lint 失败、测试未运行」；失败用例一条没列，变异测试也没有执行。</p>
+    </div>
+    <div class="col after">
+      <h4>修复后（如实报告）</h4>
+      <div class="cron-summary-card">
+        <div class="cron-summary-head"><span class="badge bad">失败</span><span class="cron-task-name">每晚自动化测试</span></div>
+        <div class="muted small cron-kept-failures">保留失败：<span class="cron-kept-failure">SC-01 分析新增用例和文档随系统提交入库</span><span class="cron-kept-failure">SC-02 …</span><span class="cron-kept-failure">SC-03 …</span></div>
+        <div class="muted small cron-run-summary-text">npm test 失败（保留 35 条失败用例 · 排除 0 条预期红灯）；输出过长已截断（保存前 120000 字符），通过/失败总数未知；变异测试跳过：主分支有保留失败的测试文件</div>
+      </div>
+      <p class="small">lint 通过、测试已运行如实记录；摘要说明输出被截断、总数未知，并列出保留的失败用例；变异测试阶段照常执行，结果进入摘要。</p>
+    </div>
+  </div>
+
+  <h2>三、「命令」页「全部命令」</h2>
+  <div class="controls">
+    <label><input type="checkbox" id="cmdBefore"> 对照：修复前</label>
+    <input type="search" id="cmdSearch" placeholder="搜索命令，如 pack" aria-label="搜索命令">
+    <button type="button" id="cmdClear" class="hidden">清除</button>
+  </div>
+  <div class="cmd-list" aria-label="命令列表" id="cmdList"></div>
+  <p class="explain">修复前列表里有 <code>atb pack</code>，点开执行会报「未知命令：pack」；修复后它不再出现，搜索 pack 没有结果并给出「清除」入口，相邻命令（如 rebuild）不受影响。</p>
+</main>
+<script>
+const OUTPUT_MAX_CHARS = 120000;
+const summaryTrunc = `输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符）`;
+const after = {
+  'trunc-fail': {
+    status: '失败', cls: 'bad', task: '每晚自动化测试', meta: '触发 12-01 07:30 · 耗时 13m21s',
+    counts: '', kept: ['SC-01 分析新增用例和文档随系统提交入库', 'SC-02 分析修订既有用例同样入库', 'SC-03 归属不明的分析测试阻止静默完成'],
+    lint: '', bug: '关联 Bug 1 条：BUG-20261201-003',
+    summary: `npm test 失败（保留 35 条失败用例 · 排除 0 条预期红灯）；${summaryTrunc}，通过/失败总数未知；变异测试跳过：主分支有保留失败的测试文件`,
+    copy: '用例计数：通过/失败总数未知（输出被截断）',
+  },
+  'trunc-pass': {
+    status: '通过', cls: 'ok', task: '每晚自动化测试', meta: '触发 12-02 07:30 · 耗时 12m05s',
+    counts: '', kept: [], lint: '', bug: '',
+    summary: `npm test 通过（通过/失败总数未知 · 输出被截断）；${summaryTrunc}；变异测试：核验 2 条 · 断言失败 2 条（没问题）`,
+    copy: '用例计数：通过/失败总数未知（输出被截断）',
+  },
+  'trunc-unknown': {
+    status: '失败', cls: 'bad', task: '每晚自动化测试', meta: '触发 12-03 07:30 · 耗时 1m02s',
+    counts: '', kept: [], lint: '', bug: '关联 Bug 1 条：BUG-20261201-004',
+    summary: `npm test 退出码 1；${summaryTrunc}，保存范围内没有用例结果，无法判断 lint 与测试是否执行`,
+    copy: '结果无法判断：输出过长已截断，保存范围内没有用例结果',
+  },
+  'lint-fail': {
+    status: '失败', cls: 'bad', task: '每晚自动化测试', meta: '触发 12-04 07:30 · 耗时 0m41s',
+    counts: '', kept: [], bug: '关联 Bug 1 条：BUG-20261201-005',
+    lint: 'lint 失败：/mock/project/scripts/web/app.js 128:7 error unusedVar is assigned a value but never used no-unused-vars，测试未运行',
+    summary: 'lint 失败，测试未运行：/mock/project/scripts/web/app.js；128:7 error unusedVar is assigned a value but never used no-unused-vars',
+    copy: 'lint 失败：128:7 error no-unused-vars\n测试未运行',
+  },
+};
+// 修复前：输出被截断时一律误报成 lint 失败
+const beforeMisreport = {
+  status: '失败', cls: 'bad', task: '每晚自动化测试', meta: '触发 12-01 07:30 · 耗时 13m21s',
+  counts: '', kept: [], bug: '关联 Bug 1 条：BUG-20261201-003',
+  lint: 'lint 失败：error: |-；error: |-；error: |-；error: |-；error: |-；error: |-，测试未运行',
+  summary: 'lint 失败，测试未运行：error: |-；error: |-；error: |-；error: |-；error: |-；error: |-',
+  copy: 'lint 失败：error: |-；…\n测试未运行',
+};
+const state = document.querySelector('#state');
+const beforeToggle = document.querySelector('#before');
+const card = document.querySelector('#card');
+const notice = document.querySelector('#notice');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function renderCard() {
+  const key = state.value;
+  notice.textContent = '';
+  if (key === 'loading') { card.innerHTML = '<p class="muted small">定时测试结果加载中…</p>'; return; }
+  if (key === 'empty') { card.innerHTML = '<div class="cron-empty-run"><p class="muted small">暂无运行记录</p></div>'; return; }
+  const showBefore = beforeToggle.checked && key !== 'lint-fail';
+  const r = showBefore ? beforeMisreport : after[key];
+  card.innerHTML = `
+    <div class="cron-summary-card">
+      <div class="cron-summary-head"><span class="badge ${r.cls}">${r.status}</span><span class="cron-task-name">${esc(r.task)}</span><span class="muted small">${esc(r.meta)}</span>${showBefore ? '<span class="badge">修复前</span>' : ''}</div>
+      ${r.counts ? `<div class="cron-counts">${esc(r.counts)}</div>` : ''}
+      ${r.bug ? `<div class="muted small cron-bug-note">${esc(r.bug)}</div>` : ''}
+      ${r.lint ? `<div class="notice warn cron-lint-note">${esc(r.lint)}</div>` : ''}
+      ${r.kept.length ? `<div class="muted small cron-kept-failures">保留失败：${r.kept.map((n) => `<span class="cron-kept-failure">${esc(n)}</span>`).join('')}</div>` : ''}
+      <div class="muted small cron-run-summary-text">${esc(r.summary)}</div>
+    </div>`;
+  if (showBefore) notice.textContent = '这是修复前的误报：同一次运行在修复后请切回「输出截断 + 有失败用例」查看。';
+  else if (key === 'lint-fail') notice.textContent = '真正的 lint 失败（输出没有被截断、没有任何用例结果）：沿用现有处理，标注测试未运行并提 Bug，本次不改。';
+  else if (key === 'trunc-pass') notice.textContent = '全部通过也要说明输出被截断：不显示「未知」计数冒充结果，不提 Bug。';
+  else if (key === 'trunc-unknown') notice.textContent = '保存范围内一条用例结果都没有：只能说无法判断，不能断言 lint 失败或测试未运行；不重跑，自动提一条说明截断的 Bug。';
+  else notice.textContent = '有失败用例：保存范围内的失败逐条列出并照常重跑，摘要说明截断与总数未知，不显示 lint 失败提示。';
+}
+state.addEventListener('change', renderCard);
+beforeToggle.addEventListener('change', renderCard);
+document.querySelector('#copy').addEventListener('click', async () => {
+  const key = state.value;
+  const r = (beforeToggle.checked && key !== 'lint-fail') ? beforeMisreport : after[key];
+  const text = `项目：/mock/project\n任务：${r.task}\n结果：${r.status}\n${r.copy}\n\n${r.summary}`;
+  try { await navigator.clipboard.writeText(text); notice.textContent = '已复制'; }
+  catch { notice.textContent = '当前浏览器不允许复制，请选中结果后手动复制'; }
+});
+
+// 「全部命令」目录
+const commands = ['init', 'migrate', 'rebuild', 'pack', 'new req', 'new bug', 'rename', 'delete', 'status', 'move', 'hold list', 'show', 'commit log', 'serve'];
+const cmdBefore = document.querySelector('#cmdBefore');
+const cmdSearch = document.querySelector('#cmdSearch');
+const cmdClear = document.querySelector('#cmdClear');
+const cmdList = document.querySelector('#cmdList');
+function renderCommands() {
+  const q = cmdSearch.value.trim().toLowerCase();
+  const rows = commands
+    .filter((name) => cmdBefore.checked || name !== 'pack')
+    .filter((name) => name.toLowerCase().includes(q))
+    .map((name) => `<div class="cmd ${name === 'pack' ? 'removed' : 'kept'}" data-c="${esc(name)}">atb ${esc(name)}${name === 'pack' ? '（已删除，执行报「未知命令：pack」）' : ''}</div>`);
+  cmdList.innerHTML = rows.length ? rows.join('') : '<div class="muted small">没有匹配的命令</div>';
+  cmdClear.classList.toggle('hidden', !q);
+  cmdList.dataset.count = String(rows.length);
+}
+cmdBefore.addEventListener('change', renderCommands);
+cmdSearch.addEventListener('input', renderCommands);
+cmdClear.addEventListener('click', () => { cmdSearch.value = ''; renderCommands(); cmdSearch.focus(); });
+renderCard();
+renderCommands();
+</script>
+</html>

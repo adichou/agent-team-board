@@ -1,0 +1,590 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：11 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：7（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 7725b3c test: ATB 支持 beta模式，以隔离 ATB 项目开发过程中对其他项目的影响。 REQ-20261206-002
+  - `scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs`（新增文件）：新增用例「SC-01 源码启动进入 beta 模式」「SC-02 命令启动进入默认模式」「SC-03 beta 模式缺省端口 7777」「SC-04 beta 模式项目仅限 agent-team-board」「SC-05 默认模式拒绝导入 agent-team-board 项目」「SC-06 beta 看板显示 beta 徽标」「SC-07 默认模式看板不显示 beta 徽标」；行 +359 −0
+    - + // REQ-20261206-002 beta/默认双模式：源码启动进入 beta 模式、命令启动进入默认模式，beta 缺省
+    - + // 端口 7777，beta 看板项目仅限 agent-team-board，默认模式拒绝导入 agent-team-board 项目，
+    - + // beta 看板左上角显示 beta 徽标、默认看板不显示。
+    - + // 入口口径：源码启动用宿主终端直接以 node 运行真实源码入口 scripts/atb.mjs serve（模拟开发者在
+    - + // 检出工作区起服务）；命令启动经 package.json 声明的 atb 命令（bin/atb 包装器 → npm 安装产物）
+    - + // 运行——安装形态源码根建在真实临时目录的 node_modules 路径之下，包装器解析出的入口物理路径
+    - + // 含 node_modules 段，忠实复现 npm 安装产物的启动环境。模式结论经看板公开健康接口 /api/health
+    - + // 独立观测，项目限制经 /api/register、/api/init 与 /api/board 公开接口观测，徽标经浏览器页面观测。
+    - + import assert from 'node:assert/strict';
+    - + import { after, test } from 'node:test';
+    - + import path from 'node:path';
+    - + import { fileURLToPath } from 'node:url';
+    - + import liteFs from 'litenvi-node/lite-fs.mjs';
+    - + import liteOs from 'litenvi-node/lite-os.mjs';
+    - + import liteHttp from 'litenvi-node/lite-http.mjs';
+    - + import liteServer from 'litenvi-node/lite-server.mjs';
+    - + import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+    - + import { liteProcess } from 'litenvi-node/lite-process.mjs';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import browser from 'litenvi-node/lite-browser.mjs';
+    - + import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
+    - + import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
+    - + import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
+    - + 
+    - + // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI/守护子进程，os 供 bin/atb
+    - + // Shell 包装器的 sh 解释执行。
+    - + t_installNodeCommands();
+    - + t_installOsCommands();
+    - + 
+    - + const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // scripts/tests/bin/tasks → 仓库根
+    - + const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
+    - + // 宿主钩子夹具根（mock-agent 导入时已在真实盘备好守卫副本与 node_modules 符号链），一并走真实盘。
+    - + const f_HOOK_TMP_ROOT = path.dirname(i_hookPluginRoot());
+    - + 
+    - + // 安装形态源码根：mock 前在真实临时目录按 npm 产物布局备好（bin/atb + scripts 入口 + lib/web/node_modules
+    - + // 软链回真实仓库），物理路径含 node_modules 段——mock 世界禁止运行纯内存 ESM，真实盘是唯一可执行形态。
+    - + const f_CMDSTART = liteFs.realpathSync(liteFs.mkdtempSync(path.join(liteOs.tmpdir(), 'atb-cmdstart-')));
+    - + const f_CMDSTART_PKG = path.join(f_CMDSTART, 'node_modules', 'agent-team-board');
+    - + const f_CMD_PREFIX = '/mock/cmdstart-prefix'; // 安装形态源码根的全局安装前缀（内存卷）
+    - + {
+    - +   liteFs.mkdirSync(path.join(f_CMDSTART_PKG, 'bin'), { recursive: true });
+    - +   liteFs.mkdirSync(path.join(f_CMDSTART_PKG, 'scripts'), { recursive: true });
+    - +   liteFs.copyFileSync(path.join(f_REPO, 'bin', 'atb'), path.join(f_CMDSTART_PKG, 'bin', 'atb'));
+    - +   liteFs.writeFileSync(path.join(f_CMDSTART_PKG, 'package.json'), JSON.stringify({ name: 'agent-team-board', version: '0.3.15', bin: { atb: 'bin/atb' } }));
+    - +   liteFs.copyFileSync(path.join(f_REPO, 'scripts', 'atb.mjs'), path.join(f_CMDSTART_PKG, 'scripts', 'atb.mjs'));
+    - +   liteFs.copyFileSync(path.join(f_REPO, 'scripts', 'server.mjs'), path.join(f_CMDSTART_PKG, 'scripts', 'server.mjs'));
+    - +   liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'lib'), path.join(f_CMDSTART_PKG, 'scripts', 'lib'));
+    - +   liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'web'), path.join(f_CMDSTART_PKG, 'scripts', 'web'));
+    - +   liteFs.symlinkSync(path.join(f_REPO, 'node_modules'), path.join(f_CMDSTART_PKG, 'node_modules'));
+    - + }
+    - + 
+    - + // 文件级 mock 世界：真实仓库、litenvi 库、安装形态源码根与钩子夹具根走真实盘，业务数据全落内存卷。
+    - + liteFs.t_mock({ exclude: [f_REPO, f_LIB, f_CMDSTART, f_HOOK_TMP_ROOT] });
+    - + liteHttp.t_mock();
+    - + liteServer.t_mock();
+    - + liteChildProcess.t_mock();
+    - + liteProcess.t_mock({ cwd: '/mock' });
+    - + liteFs.mkdirSync('/tmp', { recursive: true }); // serve 守护日志 openSync('/tmp/...','a') 需父目录存在
+    - + 
+    - + // 进程级收尾：浏览器与内存门面统一交还（浏览器先关，避免半开连接拖住 close），再清理真实临时目录。
+    - + after(async () => {
+    - +   try {
+    - +     await browser.close();
+    - +   } finally {
+    - +     liteChildProcess.t_unmock();
+    - +     liteProcess.t_unmock();
+    - +     liteServer.t_unmock();
+    - +     liteHttp.t_unmock();
+    - +     liteFs.t_unmock();
+    - +     liteFs.rmSync(f_CMDSTART, { recursive: true, force: true });
+    - +   }
+    - + });
+    - + 
+    - + // 私有：取一个真实空闲端口（默认转发真实 http Server 绑定后关闭），供内存看板声明监听。
+    - + async function f_freePort() {
+    - +   const socket = liteServer.createServer();
+    - +   await new Promise((resolve, reject) => { socket.once('error', reject); socket.listen(0, '127.0.0.1', resolve); });
+    - +   const port = socket.address().port;
+    - +   await new Promise((resolve) => socket.close(resolve));
+    - +   return port;
+    - + }
+    - + 
+    - + // 私有：播种一个最小看板项目（数据/运行时骨架 + 项目根 package.json），packageName 决定它是否被
+    - + // 识别为 agent-team-board 项目。
+    - + function f_seedBoardProject(root, packageName) {
+    - +   liteFs.mkdirSync(path.join(root, 'agent-team-board', 'data', 'requirements'), { recursive: true });
+    - +   liteFs.mkdirSync(path.join(root, 'agent-team-board', 'data', 'bugs'), { recursive: true });
+    - +   liteFs.mkdirSync(path.join(root, 'agent-team-board', 'runtime', 'status'), { recursive: true });
+    - +   liteFs.writeFileSync(path.join(root, 'agent-team-board', 'runtime', 'config.json'), JSON.stringify({ version: 1, date: '20261206', counters: { requirement: 0, bug: 0 } }));
+    - +   liteFs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: packageName, version: '1.0.0', private: true }));
+    - + }
+    - + 
+    - + // 私有：播种项目注册表（各用例独立注册表文件，互不串写）。
+    - + function f_seedRegistry(file, projects) {
+    - +   liteFs.mkdirSync(path.dirname(file), { recursive: true });
+    - +   liteFs.writeFileSync(file, JSON.stringify({ version: 1, projects }));
+    - + }
+    - + 
+    - + // 私有：源码启动——宿主终端直接以 node 运行真实源码入口（不经安装包装器），返回 serve 进程结果。
+    - + // 守卫钩子经钩子夹具根的真实副本放行非写入命令，无需复位钩子世界（复位会重建内存卷，抹掉 /tmp
+    - + // 与本文件的排除清单）。
+    - + async function f_betaServe(projectRoot, registryFile, port) {
+    - +   const env = { ATB_REGISTRY: registryFile };
+    - +   if (port !== null) env.ATB_PORT = String(port);
+    - +   const agent = i_createMockAgent({ projectRoot, env });
+    - +   const outcome = await agent.bash(`node '${f_REPO}scripts/atb.mjs' serve`);
+    - +   if (outcome.blocked) return { exitCode: null, stdout: '', stderr: `钩子拦截：${outcome.reason}` };
+    - +   return outcome.result;
+    - + }
+    - + 
+    - + // 私有：命令启动——把安装形态源码根按 npm 全局流程装进内存前缀，再经声明的 atb 命令运行 serve。
+    - + async function f_defaultServe(projectRoot, registryFile, port) {
+    - +   const bin = path.join(f_CMD_PREFIX, 'bin');
+    - +   if (!liteFs.existsSync(path.join(bin, 'atb'))) {
+    - +     const installed = liteChildProcess.spawnSync('npm', ['install', '-g', f_CMDSTART_PKG, '--prefix', f_CMD_PREFIX], { cwd: f_CMDSTART_PKG, encoding: 'utf8' });
+    - +     if (installed.status !== 0) throw new Error(`安装形态源码根安装失败：${installed.stderr || installed.stdout}`);
+    - +   }
+    - +   const baseEnv = { ...process.env, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + process.env.PATH };
+    - +   const env = port === null ? baseEnv : { ...baseEnv, ATB_PORT: String(port) };
+    - +   const child = liteChildProcess.spawn('atb', ['serve'], { cwd: projectRoot, env });
+    - +   let stdout = '';
+    - +   let stderr = '';
+    - +   child.stdout.on('data', (chunk) => { stdout += chunk; });
+    - +   child.stderr.on('data', (chunk) => { stderr += chunk; });
+    - +   const closed = await liteChildProcess.waitForClose(child);
+    - +   return { exitCode: closed.code, stdout, stderr };
+    - + }
+    - + 
+    - + // 私有：从 serve 启动输出解析服务地址端口；解析不到返回 null（交由用例断言给出诊断）。
+    - + function f_portFromStdout(stdout) {
+    - +   const matched = /http:\/\/127\.0\.0\.1:(\d+)/.exec(String(stdout));
+    - +   return matched ? matched[1] : null;
+    - + }
+    - + 
+    - + // 私有：对指定端口请求健康接口，网络错误转成 ok:false（由用例断言给出诊断，不作为环境异常逸出）。
+    - + function f_health(port) {
+    - +   return new Promise((resolve) => {
+    - +     const request = liteHttp.get(`http://127.0.0.1:${port}/api/health`, (response) => {
+    - +       let text = '';
+    - +       response.on('data', (chunk) => { text += chunk; });
+    - +       response.on('end', () => {
+    - +         let json = null;
+    - +         try { json = JSON.parse(text); } catch { json = null; }
+    - +         resolve({ ok: response.statusCode === 200, status: response.statusCode, json, text });
+    - +       });
+    - +     });
+    - +     request.on('error', (error) => resolve({ ok: false, error: String(error && error.message ? error.message : error) }));
+    - +   });
+    - + }
+    - + 
+    - + // 私有：对指定端口发一次看板公开接口请求，JSON 回包解析为 { status, json }。
+    - + function f_api(port, method, pathname, body) {
+    - +   return new Promise((resolve, reject) => {
+    - +     const payload = body === undefined ? null : JSON.stringify(body);
+    - +     const request = liteHttp.request({
+    - +       hostname: '127.0.0.1', port, path: pathname, method,
+    - +       headers: payload ? { 'content-type': 'application/json' } : {},
+    - +     }, (response) => {
+    - +       let text = '';
+    - +       response.on('data', (chunk) => { text += chunk; });
+    - +       response.on('end', () => {
+    - +         let json = null;
+    - +         try { json = JSON.parse(text); } catch { json = null; }
+    - +         resolve({ status: response.statusCode, json, text });
+    - +       });
+    - +     });
+    - +     request.on('error', reject);
+    - +     if (payload) request.write(payload);
+    - +     request.end();
+    - +   });
+    - + }
+    - + 
+    - + let f_browserOpened = false;
+    - + // 私有：确保共享浏览器已打开并返回页面（首例打开，文件收尾统一关闭）。
+    - + async function f_page() {
+    - +   if (!f_browserOpened) {
+    - +     await browser.open({ locale: 'zh-CN' });
+    - +     f_browserOpened = true;
+    - +   }
+    - +   return browser.page();
+    - + }
+    - + 
+    - + // 私有：登记看板守护进程 spawn 观测——记录 serve 传给守护进程的监听端口（env ATB_PORT）。
+    - + // 命中后不再执行内置：守护进程不真正启动，缺省端口可能被本机开发态看板占用，绑定成败不参与
+    - + // 断言（真实端口监听行为已由显式端口的启动用例覆盖）。
+    - + function f_watchDaemonPort(t) {
+    - +   const ports = [];
+    - +   mgr.command('node').t_onRun((call, runBuiltin) => {
+    - +     if ((call.argv || []).some((a) => String(a).endsWith('server.mjs'))) {
+    - +       ports.push(String((call.options && call.options.env ? call.options.env.ATB_PORT : '') ?? ''));
+    - +       return { status: 1, stdout: '', stderr: '' };
+    - +     }
+    - +     return runBuiltin();
+    - +   });
+    - +   t.after(() => { mgr.command('node').t_onRun(null); });
+    - +   return ports;
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：开发者在源码工作区不经安装包装器直接以 node 运行 scripts/atb.mjs serve 起看板（显式端口，
+    - +  * 模式判定与端口无关）。
+    - +  * 输入：【文件】内存卷中的看板项目 /mock/beta-board（agent-team-board 项目）与独立注册表；【命令】宿主终端 node 源码入口 serve。
+    - +  * 预期：serve 退出码 0；启动输出地址的健康接口 /api/health 携带 mode 字段且值为 beta。
+    - +  * 单号：REQ-20261206-002（SC-01）。
+    - +  */
+    - + test('SC-01 源码启动进入 beta 模式', async function testSourceStartRunsBetaMode(t) {
+    - +   const projectRoot = '/mock/beta-board';
+    - +   const registryFile = '/mock/req-20261206-002/registry-beta-01.json';
+    - +   f_seedBoardProject(projectRoot, 'agent-team-board');
+    - +   f_seedRegistry(registryFile, [projectRoot]);
+    - +   const port = await f_freePort();
+    - +   const serve = await f_betaServe(projectRoot, registryFile, port);
+    - +   assert.equal(serve.exitCode, 0, `源码启动 serve 应成功退出：stdout=${serve.stdout} stderr=${serve.stderr}`);
+    - +   const servedPort = f_portFromStdout(serve.stdout);
+    - +   assert.ok(servedPort, `启动输出应包含服务地址：stdout=${serve.stdout}`);
+    - +   const health = await f_health(Number(servedPort));
+    - +   assert.ok(health.ok, `启动地址的健康接口应可访问（端口 ${servedPort}）：${health.error || health.status || ''}`);
+    - +   assert.equal(health.json && health.json.mode, 'beta', `健康接口应标明 beta 模式：${JSON.stringify(health.json)}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：用户经安装的 atb 命令（bin/atb 包装器 → node_modules 内安装产物）启动看板（显式端口，
+    - +  * 模式判定与端口无关）。
+    - +  * 输入：【文件】内存卷中的普通看板项目 /mock/project 与独立注册表；【命令】安装形态 atb serve。
+    - +  * 预期：serve 退出码 0；健康接口 mode 为 default。
+    - +  * 单号：REQ-20261206-002（SC-02）。
+    - +  */
+    - + test('SC-02 命令启动进入默认模式', async function testInstalledCommandRunsDefaultMode(t) {
+    - +   const projectRoot = '/mock/project';
+    - +   const registryFile = '/mock/req-20261206-002/registry-default-02.json';
+    - +   f_seedBoardProject(projectRoot, 'plain-app');
+    - +   f_seedRegistry(registryFile, [projectRoot]);
+    - +   const port = await f_freePort();
+    - +   const serve = await f_defaultServe(projectRoot, registryFile, port);
+    - +   assert.equal(serve.exitCode, 0, `命令启动 serve 应成功退出：stdout=${serve.stdout} stderr=${serve.stderr}`);
+    - +   const servedPort = f_portFromStdout(serve.stdout);
+    - +   assert.ok(servedPort, `启动输出应包含服务地址：stdout=${serve.stdout}`);
+    - +   const health = await f_health(Number(servedPort));
+    - +   assert.ok(health.ok, `启动地址的健康接口应可访问（端口 ${servedPort}）：${health.error || health.status || ''}`);
+    - +   assert.equal(health.json && health.json.mode, 'default', `健康接口应标明 default 模式：${JSON.stringify(health.json)}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：两种启动方式都不带端口参数启动看板，观测各自传给看板守护进程的监听端口（ATB_PORT）。
+    - +  * 输入：【文件】内存卷中的看板项目与独立注册表；【命令】先 node 源码入口 serve、后安装形态 atb serve；
+    - +  *       【观测】守护进程 spawn 账本（命中即不执行内置，缺省端口实际绑定成败不参与断言——真实端口
+    - +  *       可能被本机开发态看板占用）。
+    - +  * 预期：源码启动的守护进程监听端口为 7777，命令启动保持 8888。
+    - +  * 单号：REQ-20261206-002（SC-03）。
+    - +  */
+    - + test('SC-03 beta 模式缺省端口 7777', async function testBetaDefaultPortIs7777(t) {
+    - +   const daemonPorts = f_watchDaemonPort(t);
+    - +   const betaRegistry = '/mock/req-20261206-002/registry-beta-03.json';
+    - +   f_seedBoardProject('/mock/beta-board', 'agent-team-board');
+    - +   f_seedRegistry(betaRegistry, ['/mock/beta-board']);
+    - +   await f_betaServe('/mock/beta-board', betaRegistry, null);
+    - +   const defaultRegistry = '/mock/req-20261206-002/registry-default-03.json';
+    - +   f_seedBoardProject('/mock/project', 'plain-app');
+    - +   f_seedRegistry(defaultRegistry, ['/mock/project']);
+    - +   await f_defaultServe('/mock/project', defaultRegistry, null);
+    - +   assert.equal(daemonPorts.length, 2, `应观测到两次看板守护进程启动，实际 ${daemonPorts.length} 次`);
+    - +   assert.equal(daemonPorts[0], '7777', `源码启动（beta 模式）缺省端口应为 7777，实际 ${daemonPorts[0]}`);
+    - +   assert.equal(daemonPorts[1], '8888', `命令启动（默认模式）缺省端口应保持 8888，实际 ${daemonPorts[1]}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：beta 看板对普通项目执行导入、初始化与 ?project= 深链读取，对 agent-team-board 项目执行导入。
+    - +  * 输入：【文件】内存卷中的 agent-team-board 项目 /mock/beta-board、普通项目 /mock/plain-project 与独立注册表；【接口】显式端口的 beta 看板。
+    - +  * 预期：普通项目的导入/初始化/深链一律 400 且错误信息说明 beta 模式仅支持 agent-team-board 项目；agent-team-board 项目导入 200。
+    - +  * 单号：REQ-20261206-002（SC-04）。
+    - +  */
+    - + test('SC-04 beta 模式项目仅限 agent-team-board', async function testBetaOnlyAcceptsAtbProject(t) {
+    - +   const projectRoot = '/mock/beta-board';
+    - +   const registryFile = '/mock/req-20261206-002/registry-beta-04.json';
+    - +   f_seedBoardProject(projectRoot, 'agent-team-board');
+    - +   f_seedBoardProject('/mock/plain-project', 'plain-app');
+    - +   f_seedRegistry(registryFile, [projectRoot]);
+    - +   const port = await f_freePort();
+    - +   const serve = await f_betaServe(projectRoot, registryFile, port);
+    - +   assert.equal(serve.exitCode, 0, `beta 看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}`);
+    - +   const denied = await f_api(port, 'POST', '/api/register', { path: '/mock/plain-project' });
+    - +   assert.equal(denied.status, 400, `beta 导入普通项目应返回 400：${JSON.stringify(denied.json)}`);
+    - +   assert.match((denied.json && denied.json.error) || '', /仅支持 agent-team-board/, `拒绝信息应说明 beta 模式仅支持 agent-team-board 项目：${denied.text}`);
+    - +   const allowed = await f_api(port, 'POST', '/api/register', { path: '/mock/beta-board' });
+    - +   assert.equal(allowed.status, 200, `beta 导入 agent-team-board 项目应成功：${JSON.stringify(allowed.json)}`);
+    - +   const initDenied = await f_api(port, 'POST', '/api/init', { path: '/mock/plain-project' });
+    - +   assert.equal(initDenied.status, 400, `beta 初始化普通项目应返回 400：${JSON.stringify(initDenied.json)}`);
+    - +   const deepLink = await f_api(port, 'GET', `/api/board?project=${encodeURIComponent('/mock/plain-project')}`);
+    - +   assert.equal(deepLink.status, 400, `beta 看板 ?project= 指向普通项目应返回 400：${JSON.stringify(deepLink.json)}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：默认模式看板导入项目根 package.json name 为 agent-team-board 的目录，并对普通项目做对照导入。
+    - +  * 输入：【文件】内存卷中的普通看板项目 /mock/project、agent-team-board 项目目录 /mock/atb-checkout 与独立注册表；【接口】显式端口的默认模式看板。
+    - +  * 预期：导入 agent-team-board 项目返回 400 且错误信息说明默认模式不支持导入；普通项目导入仍返回 200。
+    - +  * 单号：REQ-20261206-002（SC-05）。
+    - +  */
+    - + test('SC-05 默认模式拒绝导入 agent-team-board 项目', async function testDefaultRejectsAtbProjectImport(t) {
+    - +   const projectRoot = '/mock/project';
+    - +   const registryFile = '/mock/req-20261206-002/registry-default-05.json';
+    - +   f_seedBoardProject(projectRoot, 'plain-app');
+    - +   f_seedBoardProject('/mock/atb-checkout', 'agent-team-board');
+    - +   f_seedRegistry(registryFile, [projectRoot]);
+    - +   const port = await f_freePort();
+    - +   const serve = await f_defaultServe(projectRoot, registryFile, port);
+    - +   assert.equal(serve.exitCode, 0, `默认模式看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}`);
+    - +   const denied = await f_api(port, 'POST', '/api/register', { path: '/mock/atb-checkout' });
+    - +   assert.equal(denied.status, 400, `默认模式导入 agent-team-board 项目应返回 400：${JSON.stringify(denied.json)}`);
+    - +   assert.match((denied.json && denied.json.error) || '', /不支持导入 agent-team-board/, `拒绝信息应说明默认模式不支持导入 agent-team-board 项目：${denied.text}`);
+    - +   const control = await f_api(port, 'POST', '/api/register', { path: '/mock/project' });
+    - +   assert.equal(control.status, 200, `默认模式导入普通项目应不受影响：${JSON.stringify(control.json)}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：浏览器打开 beta 看板首页，检查顶栏品牌区的 beta 徽标。
+    - +  * 输入：【文件】内存卷中的 agent-team-board 项目 /mock/beta-board 与独立注册表；【页面】显式端口的 beta 看板首页。
+    - +  * 预期：看板内容渲染完成后，品牌区存在 1 个 #betaBadge 元素、文本为 beta。
+    - +  * 单号：REQ-20261206-002（SC-06）。
+    - +  */
+    - + test('SC-06 beta 看板显示 beta 徽标', async function testBetaBoardShowsBetaBadge(t) {
+    - +   const projectRoot = '/mock/beta-board';
+    - +   const registryFile = '/mock/req-20261206-002/registry-beta-06.json';
+    - +   f_seedBoardProject(projectRoot, 'agent-team-board');
+    - +   f_seedRegistry(registryFile, [projectRoot]);
+    - +   const port = await f_freePort();
+    - +   const serve = await f_betaServe(projectRoot, registryFile, port);
+    - +   assert.equal(serve.exitCode, 0, `beta 看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}`);
+    - +   const page = await f_page();
+    - +   await page.goto(`http://127.0.0.1:${port}/?project=${encodeURIComponent(projectRoot)}`);
+    - +   await page.locator('#reqView').waitFor({ timeout: 15000 });
+    - +   const badgeCount = await page.locator('#betaBadge').count();
+    - +   assert.equal(badgeCount, 1, `beta 看板品牌区应渲染 1 个 #betaBadge 徽标，实际 ${badgeCount} 个`);
+    - +   const badgeText = (await page.locator('#betaBadge').innerText()).trim();
+    - +   assert.equal(badgeText, 'beta', `徽标文本应为 beta：${badgeText}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：浏览器打开默认模式看板首页，检查品牌区不渲染 beta 徽标，并经健康接口核对模式。
+    - +  * 输入：【文件】内存卷中的普通看板项目 /mock/project 与独立注册表；【页面】显式端口的默认模式看板首页。
+    - +  * 预期：页面不渲染 #betaBadge 元素；健康接口 mode 字段为 default。
+    - +  * 单号：REQ-20261206-002（SC-07）。
+    - +  */
+    - + test('SC-07 默认模式看板不显示 beta 徽标', async function testDefaultBoardHidesBetaBadge(t) {
+    - +   const projectRoot = '/mock/project';
+    - +   const registryFile = '/mock/req-20261206-002/registry-default-07.json';
+    - +   f_seedBoardProject(projectRoot, 'plain-app');
+    - +   f_seedRegistry(registryFile, [projectRoot]);
+    - +   const port = await f_freePort();
+    - +   const serve = await f_defaultServe(projectRoot, registryFile, port);
+    - +   assert.equal(serve.exitCode, 0, `默认模式看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}`);
+    - +   const page = await f_page();
+    - +   await page.goto(`http://127.0.0.1:${port}/?project=${encodeURIComponent(projectRoot)}`);
+    - +   await page.locator('#reqView').waitFor({ timeout: 15000 });
+    - +   const badgeCount = await page.locator('#betaBadge').count();
+    - +   assert.equal(badgeCount, 0, `默认模式看板不应渲染 #betaBadge 徽标，实际 ${badgeCount} 个`);
+    - +   const health = await f_health(port);
+    - +   assert.ok(health.ok, `健康接口应可访问：${health.error || health.status || ''}`);
+    - +   assert.equal(health.json && health.json.mode, 'default', `健康接口应标明 default 模式：${JSON.stringify(health.json)}`);
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 2517010 doc: ATB 支持 beta模式，以隔离 ATB 项目开发过程中对其他项目的影响。 REQ-20261206-002
+  - `agent-team-board/data/requirements/REQ-20261206-002/README.md`（修改文件）：行 +125 −2
+    - + > 阅读提示：本文在用户登记原文的基础上，由 AI 分析（2026-12-07，第 1 轮）按「背景 → 痛点 → 规格」整理。用户的四条需求原文保留在「规格」各维度和文末附录里，分析补了名词解释、现状核对、正常与异常流程、界面设计与编号规格清单（SC-01 至 SC-07）。
+    - + 几个名词的解释，方便不熟悉这块的读者：
+    - + 
+    - + - **源码启动**：直接以 node 运行源码工作区里的 `scripts/atb.mjs`（例如开发者在本仓库检出里执行 `node scripts/atb.mjs serve`）。此时跑的是正在开发的代码。
+    - + - **命令启动**：经 npm 安装生成的 `atb` 终端命令启动（安装产物放在 node_modules 目录里，见根 README 的安装说明：npm pack 打包后 `npm install -g <安装包路径>`）。此时跑的是用户安装的发布版。
+    - + - **beta 模式 / 默认模式**：本需求引入的两种运行模式。beta 模式服务于 ATB 自身的开发（看板管自己）；默认模式服务于普通用户用 atb 管理其他项目。
+    - + - **项目注册表**：看板记录「已知项目」的文件（`~/.agent-team-board/projects.json`，可用环境变量 `ATB_REGISTRY` 重定向）。「管理项目」弹窗里的导入、初始化、移出都读写它。
+    - + - **健康接口**：看板服务的 `GET /api/health`，返回端口、进程号、启动时间等运行信息；`atb serve` 靠它探活，页面靠它感知服务。
+    - + 
+    - + ## 背景
+    - + 
+    - + （用户登记原文）根据 atb serve 命令执行时所在的环境，判断是源码启动还是命令启动：源码启动进入 beta 模式，命令启动进入默认模式。beta 模式在看板左上角显示 beta 文本；beta 模式的 ATB 项目仅支持 agent-team-board 一个；beta 模式端口默认 7777。
+    - + 
+    - + 以下是分析对照仓库核实过的现状，用来说明「现在到底是什么样」：
+    - + 
+    - + - 目前**只有一种运行模式**。`atb serve` 的缺省端口是 8888（`scripts/atb.mjs` 的 serve 命令与 `scripts/server.mjs` 都按 `--port` → 环境变量 `ATB_PORT` → 8888 取值），启动后行为与「谁启动的」无关。
+    - + - 启动入口有两条，且**可区分**：命令启动走 `bin/atb` Shell 包装器，它把自己所在的插件根解析成物理路径后用 node 执行其中的 `scripts/atb.mjs`——npm 安装产物位于 node_modules 目录内；源码启动直接以 node 运行检出工作区的 `scripts/atb.mjs`，路径不在 node_modules 里。两条入口最终都能到达同一个 serve 流程，但流程内部不感知差别。
+    - + - 看板服务的运行信息已经通过 `GET /api/health` 公开（端口、pid、启动时间、项目列表），页面与 CLI 都在读它；模式信息只要加进这个公开接口，前端和下游工具就能拿到。
+    - + - 项目限制的现有挂点：「管理项目」的导入（`POST /api/register`）、初始化（`POST /api/init`）与 `?project=` 深链都经过服务端的项目解析与注册表写入，在这里按模式拦截即可覆盖全部入口。
+    - + - 顶栏布局：页面左上角是品牌区（logo「▦」+ 标题「智能体团队看板」），`scripts/web/index.html` 的 `header.topbar > .brand`；beta 徽标落在品牌区旁，不与模块页签、按钮冲突。
+    - + 
+    - + ## 痛点
+    - + 
+    - + （用户登记原文的痛点归纳）开发 ATB 本体时，开发者起的看板和用户日常用的看板是同一种形态：改代码顺手起的看板会读写与用户看板相同的默认端口和项目列表，开发期的数据、实验性功能与用户项目混在一起；看板上也看不出「这是一个开发中的看板」，容易把开发期状态误当成正式数据。
+    - + 
+    - + 具体表现在三处：
+    - + 
+    - + 1. **分不开**：看板不知道自己是「开发者在源码上起的」还是「用户用安装命令起的」，无法按环境区分行为。
+    - + 2. **看不出了**：即便开发者心里知道，页面上也没有任何标识，多人协作或截图讨论时容易混淆。
+    - + 3. **管住了别人却管不住自己**：beta（开发）看板应该只管 ATB 项目自己，普通用户看板也不该把 ATB 项目当成一个普通条目项目导入——现在两者都没有约束。
+    - + 
+    - + ## 规格
+    - + 
+    - + 用户登记的四条需求对应下面七个维度。每个维度要改善哪条痛点、由哪些用例验证，见表格；用例细节在 [test-cases.md](./test-cases.md)。
+    - + 
+    - + ### 规格清单（可自动验证行为的编号清单）
+    - + 
+    - + 下面七条是能改变交付结果、可通过启动看板与健康接口/页面自动验证的行为规格，编号供用例对照；每条把正常与异常行为合并成一句完整规格文字，用例文档逐字收录。
+    - + 
+    - + - **SC-01 源码启动判定为 beta 模式**：前置为源码工作区可执行 node；操作为不经安装包装器直接以 node 运行源码入口 scripts/atb.mjs serve 启动看板，读取启动输出中的服务地址并请求其健康接口 /api/health；预期为 serve 以退出码 0 完成，健康接口返回 JSON 携带 mode 字段且值为 beta，表明本次为源码启动的 beta 模式。
+    - + - **SC-02 命令启动判定为默认模式**：前置为已按 npm 流程将 agent-team-board 安装为全局命令且安装产物位于 node_modules 目录内；操作为经安装的 atb 命令执行 serve（显式指定端口），读取启动输出中的服务地址并请求其 /api/health；预期为 serve 以退出码 0 完成，健康接口返回 JSON 携带 mode 字段且值为 default，表明本次为命令安装启动的默认模式。
+    - + - **SC-03 beta 模式缺省端口 7777**：前置为源码工作区；操作为以 node 直接运行 scripts/atb.mjs serve 启动看板且不传 --port、不设 ATB_PORT，同样条件下再经安装的 atb 命令启动一次作对照，观测两次启动各自传给看板守护进程的监听端口（ATB_PORT）；预期为源码启动的监听端口为 7777、命令启动的监听端口保持 8888，显式 --port 与 ATB_PORT 仍优先于缺省值。
+    - + - **SC-04 beta 模式项目仅限 agent-team-board**：前置为 beta 模式看板已启动且项目注册表可写；操作为向看板分别请求导入 /api/register（path 指向普通项目目录与 agent-team-board 项目目录）、初始化 /api/init（path 指向普通项目目录）以及带 ?project= 指向普通项目目录的数据接口 /api/board；预期为对普通项目的导入、初始化与 ?project= 读取一律返回 400 且错误信息说明 beta 模式仅支持 agent-team-board 项目，对 agent-team-board 项目的导入返回 200 并进入项目列表。
+    - + - **SC-05 默认模式拒绝导入 agent-team-board 项目**：前置为默认模式看板已启动；操作为向 /api/register 传入项目根 package.json 的 name 为 agent-team-board 的目录；预期为导入返回 400 且错误信息说明默认模式不支持导入 agent-team-board 项目，同请求对普通项目目录仍返回 200。
+    - + - **SC-06 beta 模式显示 beta 徽标**：前置为 beta 模式看板已启动并可在浏览器打开；操作为打开看板首页并等待看板内容渲染完成，检查顶栏左上角品牌区；预期为品牌区渲染 beta 徽标元素 #betaBadge、徽标文本为 beta，页面加载后立即可见，悬停提示说明当前为源码开发模式。
+    - + - **SC-07 默认模式不显示 beta 徽标**：前置为默认模式看板已启动并可在浏览器打开；操作为打开看板首页并等待看板内容渲染完成，检查顶栏左上角品牌区并请求 /api/health；预期为页面不渲染 #betaBadge 元素，健康接口 mode 字段为 default。
+    - + 
+    - + ### 模式判定口径（下游条目引用）
+    - + 
+    - + 需求原文说「根据 atb serve 命令执行时所在的环境判断」。分析把它落成可实现的判定口径，后续条目（如 REQ-20261126-002 默认模式反馈渠道）引用同一口径：
+    - + 
+    - + - **命令启动（默认模式）**：满足任一即判定为命令启动——① 本次执行的入口脚本物理路径（解析符号链接后的真实路径）位于名为 node_modules 的目录内（npm 安装产物里的 `scripts/atb.mjs` / `scripts/server.mjs`）；② 本次执行经 atb 安装命令入口（`bin/atb` Shell 包装器）发起——npm 全局安装的 `atb` 命令即经该包装器运行。
+    - + - **源码启动（beta 模式）**：以上都不满足——直接以 node 运行源码工作区的 `scripts/atb.mjs` 或 `scripts/server.mjs`（路径不在 node_modules 内、不经安装包装器）。
+    - + - 口径边界：源码检出目录里也有一份 `bin/atb`（与安装命令同一包装器），经它启动按命令启动处理（默认模式）；开发者要以 beta 模式起看板，直接以 node 运行 `scripts/atb.mjs serve` 即可。
+    - + - 判定在 serve 命令进程内完成，并与看板守护进程、页面共享同一结论（通过环境传递或守护进程按同口径自行判定，设计阶段定）；页面向 `/api/health` 的 `mode` 字段读取结论（`beta` 或 `default`）。
+    - + - 不新增配置项或环境开关：模式只由启动环境决定，`--port` / `ATB_PORT` 仍按现有优先级生效（显式指定 > 环境变量 > 模式缺省值）。
+    - + 
+    - + ### 正常流程
+    - + 
+    - + **SC-01 / SC-02 模式判定**
+    - + 
+    - + - 前置条件：源码工作区（SC-01）或已安装的全局 atb 命令（SC-02）。
+    - + - 操作：执行 `serve`。
+    - + - 结果：serve 完成启动（退出码 0）；健康接口 `mode` 字段分别为 `beta` / `default`，页面据此渲染。（SC-01、SC-02）
+    - + 
+    - + **SC-03 beta 缺省端口**
+    - + 
+    - + - 操作：两种启动方式都不带端口参数启动看板，观测各自传给看板守护进程的监听端口。
+    - + - 结果：源码启动为 7777、命令启动保持 8888；显式 `--port` / `ATB_PORT` 两种模式都继续优先生效（既有行为）。（SC-03）
+    - + 
+    - + **SC-04 beta 项目限制**
+    - + 
+    - + - 前置条件：beta 看板已启动；agent-team-board 项目指「项目根 package.json 的 name 字段为 agent-team-board」的目录（源码检出即满足）。
+    - + - 操作与结果：导入、初始化或用 `?project=` 深链指向其他项目 → 拒绝（400，错误信息说明 beta 模式仅支持 agent-team-board 项目）；导入 agent-team-board 项目 → 正常进入项目列表。
+    - + 
+    - + **SC-05 默认模式导入限制**
+    - + 
+    - + - 操作与结果：默认模式看板导入 agent-team-board 项目 → 拒绝（400，错误信息说明默认模式不支持导入 agent-team-board 项目）；普通项目导入不受影响。
+    - + 
+    - + **SC-06 / SC-07 徽标显示与隐藏**
+    - + 
+    - + - beta 看板：顶栏左上角品牌区出现 beta 徽标（见下方界面设计）；默认看板：不渲染徽标元素，页面其余布局不变。（SC-06、SC-07）
+    - + 
+    - + ### 异常流程
+    - + 
+    - + - **模式判定无法完成**（入口路径异常等极端情况）：按默认模式处理，看板仍可用健康接口与页面正常访问，不因判定失败拒绝启动。
+    - + - **beta 看板收到被限制的项目请求**：一律 400 拒绝并返回原因，不写入注册表、不创建目录数据；被拒后用户改用 agent-team-board 项目路径重试即可成功。
+    - + - **默认模式导入 agent-team-board 项目**：400 拒绝并返回原因，不写入注册表；普通项目同请求不受影响。
+    - + - **7777 端口被占用**：沿现有「端口已被占用」处理路径提示（serve 探活与 EADDRINUSE 提示），不静默换端口。
+    - + - **显式端口与环境变量**：`--port` / `ATB_PORT` 优先于模式缺省值，两种模式一致；本条属既有行为护栏，不单独设用例。
+    - + 
+    - + ### 界面设计
+    - + 
+    - + 本需求唯一的界面变化是 beta 徽标（SC-06 / SC-07）：
+    - + 
+    - + - **布局**：徽标位于顶栏品牌区（`.brand`）内、标题「智能体团队看板」旁，小号圆角 pill 形态，文本为 `beta`；不改变 logo、标题、模块页签与右侧按钮区的位置和尺寸。
+    - + - **显示条件**：健康接口 `mode` 为 `beta` 时渲染；`default`（或模式未知）时不渲染元素——默认形态与现状完全一致，避免误标。
+    - + - **交互与状态反馈**：徽标为纯展示，不可点击；悬停显示提示（中英文经 `scripts/web/i18n.js` 登记双语，说明「beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目」），读屏可读；页面语言切换不影响徽标文本（`beta` 为产品标识，不翻译），仅提示文案随语言变化。
+    - + - **异常与边界**：健康接口失败或未返回 `mode` 时不渲染徽标（等同默认形态）；窄屏下徽标随品牌区缩排，不换行遮挡标题。
+    - + 
+    - + 可交互演示见 [ui-demo.html](./ui-demo.html)：单文件、内联 CSS/JS、无外网依赖，浏览器直接打开。
+    - + 
+    - + #### 界面展示
+    - + 
+    - + [打开 ui-demo.html 演示](./ui-demo.html)——演示页复刻看板顶栏，可切换「源码启动（beta）/ 命令启动（默认）」两种模式：beta 模式下品牌区旁显示 beta 徽标与悬停提示、并同步显示缺省端口 7777 与项目限制说明；默认模式下徽标消失、端口显示 8888；另附导入被拒的错误反馈示例（SC-04 / SC-05 的错误文案形态）。布局、交互与状态反馈的文字说明见上文「界面设计」。
+    - + 
+    - + ### 验收条件
+    - + 
+    - + - [ ] 源码启动 serve 进入 beta 模式，命令启动 serve 进入默认模式，看板健康接口能区分两者。（SC-01、SC-02）
+    - + - [ ] beta 模式缺省端口为 7777，默认模式缺省端口保持 8888，显式端口指定继续生效。（SC-03、SC-02）
+    - + - [ ] beta 看板仅支持 agent-team-board 项目：其他项目的导入、初始化与深链被拒绝且说明原因。（SC-04）
+    - + - [ ] 默认模式看板拒绝导入 agent-team-board 项目且说明原因，普通项目不受影响。（SC-05）
+    - + - [ ] beta 看板左上角显示 beta 徽标、默认看板不显示，界面双语提示就绪。（SC-06、SC-07；提示文案的双语完整性由 i18n 用例与人工核对）
+    - + 
+    - + ## 下游依赖说明
+    - + 
+    - + REQ-20261126-002（默认模式下给用户提供需求/bug 反馈渠道）依赖本条的 beta/默认模式判定口径：反馈渠道只在默认模式提供。该条目实施时直接引用上文「模式判定口径」与 `/api/health` 的 `mode` 字段，不必重新定义判定方式。本条完成分析后，下游条目按队列继续分析即可，无需等待本条的实现进度。
+    - + 
+    - + ## 附录：用户登记原文
+    - + 
+    - + 下面是用户登记时的描述与验收标准，一字未改，供对照。正文各节里的归纳如与原文有出入，以原文为准。
+    - + 
+    - + ### 描述（原文）
+    - + 
+    - + ### 验收标准（原文）
+    - − ## 描述
+    - − ## 验收标准
+  - `agent-team-board/data/requirements/REQ-20261206-002/design.md`（修改文件）：行 +51 −7
+    - + 开发 ATB 本体时，开发者顺手起的看板和用户安装命令起的看板是同一种形态：同样的 8888 端口、同一份项目注册表，开发期实验容易混进用户数据；页面上也看不出这是一个开发中的看板。本需求引入两种运行模式把两者隔开：源码启动进 beta 模式（缺省端口 7777、只管 agent-team-board 项目自己、左上角显示 beta 徽标），命令安装启动进默认模式（行为与现状一致，但不再把 agent-team-board 项目当普通项目导入）。规格与判定口径见条目 README（SC-01～SC-07、「模式判定口径」节），用例见 test-cases.md。
+    - + 
+    - + **开源选型（REQ-20260909-015）**：无合适开源库——模式判定、项目闸门与徽标都是本产品内部行为（读自身路径、守自家接口、渲染自有页面元素），npm 上没有对应维护中的库可复用，按原生 Node / 原生 DOM 实现；未引入任何新依赖，无需 licenses.md。
+    - + ### 模式判定（SC-01 / SC-02，README「模式判定口径」的落地）
+    - + 
+    - + - 新增 `scripts/lib/launch-mode.mjs`，atb.mjs 与 server.mjs 共用同一判定函数，双方不重复写字面量：
+    - +   - 口径①：入口脚本解析符号链接后的真实路径按路径段切分，含 `node_modules` 段 → 命令启动（默认模式）。
+    - +   - 口径②：本次执行经 `bin/atb` Shell 包装器发起 → 命令启动。包装器在脚本参数首位注入 `--via-wrapper` 标记（bin/atb 的 exec 行），atb.mjs 装配命令行参数前把它剔除，不参与命令分发；判定函数直接看原始参数识别标记。
+    - +   - 都不满足 → 源码启动（beta 模式）；入口路径解析失败等极端情况按默认模式兜底，不拒启动。
+    - + - **为什么用脚本参数而不是环境变量传标记**：POSIX 下 shell 变量要 `export` 才进入子进程环境，而包装器需保持极简脚本形态（也是测试世界 lite os 命令集启动脚本解释器支持的语句子集）；脚本参数在真实 sh 与 lite 解释器里行为一致。标记名固定 `--via-wrapper`，仅供包装器注入，不是用户配置项（README 口径「不新增配置项或环境开关」不受影响——模式仍只由启动环境决定）。
+    - + - 判定在 serve 命令进程内完成；结论经环境变量 `ATB_MODE`（beta|default）随守护进程 spawn 传入，server.mjs 启动时优先采信该值，未拿到有效值（如直接 `node scripts/server.mjs` 启动）才按同口径以自身入口路径自判，再失败兜底默认模式。页面经 `GET /api/health` 新增的 `mode` 字段读取同一结论。
+    - + 
+    - + ### 缺省端口（SC-03）
+    - + 
+    - + - serve 的取端口优先级保持「`--port` > 环境变量 `ATB_PORT` > 模式缺省值」：beta 缺省 7777、默认模式保持 8888（`i_modeDefaultPort`）。
+    - + - server.mjs 的兜底缺省端口同样按模式区分（仅在未带 ATB_PORT 直接启动守护进程的少见路径生效），与 serve 口径一致；7777 被占用时沿既有探活 / EADDRINUSE 提示路径，不静默换端口。
+    - + 
+    - + ### 模式项目闸门（SC-04 / SC-05）
+    - + 
+    - + - 「agent-team-board 项目」= 项目根 `package.json` 的 `name` 字段为 `agent-team-board`（只读判定，package.json 缺失 / 不可读 / 解析失败一律按普通项目处理）。
+    - + - server.mjs 新增统一闸门 `f_assertProjectAllowedByMode`，挂在三类入口、先于任何登记 / 建数据动作，被拒请求抛 `i_AtbError`（统一 400 错误回包）：
+    - +   - `POST /api/register`：beta 模式对非 agent-team-board 项目拒绝（错误信息含「beta 模式仅支持 agent-team-board 项目」）；默认模式对 agent-team-board 项目拒绝（错误信息含「默认模式不支持导入 agent-team-board 项目」）；普通项目不受影响。
+    - +   - `POST /api/init`：beta 模式拒绝普通项目（同闸门，先于 initData，不创建目录数据）。
+    - +   - `?project=` 深链（`f_resolveProject` 显式路径分支）：beta 模式拒绝指向普通项目的读取，且被拒请求不发生隐式登记（不把被限项目写回注册表）。
+    - + - 默认模式的 init / 深链不做 agent-team-board 拦截——SC-05 规格只限定导入；超出规格的入口不加码。
+    - + 
+    - + ### beta 徽标（SC-06 / SC-07）
+    - + 
+    - + - 渲染时机挂在页面唯一健康收敛点 `refreshProjectRegistry`（boot、初始化、切换、重试都经它）：action 层把健康载荷经新回调 `renderBetaBadge(health)` 透传给 View；读取失败传 null。
+    - + - app.js 新增 `f_renderBetaBadge`（幂等）：`health.mode === 'beta'` 时在顶栏 `.brand` 品牌区内、标题块旁补 `#betaBadge` span（文本 `beta`，title 属性为中文提示原文），否则移除元素——默认形态与历史页面完全一致；徽标纯展示不可点，不绑定任何点击行为。
+    - + - 悬停提示中英文登记在 `scripts/web/i18n.js`（键 = 中文原文「beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目」）；app.js 只写中文原文到 title，翻译与语言切换由既有外置翻译层接住（属性翻译通道），app.js 保持不引用翻译机制的既有约定。徽标文本 `beta` 是产品标识，不进词典、不随语言变化。
+    - + - 样式（style.css `.beta-badge`）：小号圆角 pill（flex:none、11px、999px 圆角），配色复用既有主题变量对 `--inprogress` / `--pending-bg`（深浅色主题各自成对），与顶栏现有控件同一视觉体系；窄屏随品牌区布局缩排，不换行遮挡标题。
+    - + 
+    - + ### 影响面与兼容
+    - + 
+    - + - 判定对既有用例无影响：既有用例的看板启动全部经安装命令入口（bin/atb 包装器 / node_modules 内产物）+ 显式 ATB_PORT → 判为默认模式，行为与现状一致（核查明细见 test-cases.md「用例影响与既有用例核查」）。
+    - + - 改动文件：`bin/atb`、`scripts/lib/launch-mode.mjs`（新增）、`scripts/atb.mjs`（serve 模式判定 / 缺省端口 / 守护进程 env）、`scripts/server.mjs`（模式常量 / health mode 字段 / 三处闸门 / 兜底端口）、`scripts/web/app.js`、`scripts/web/actions/project.mjs`、`scripts/web/actions/application.mjs`、`scripts/web/style.css`、`scripts/web/i18n.js`。
+    - + 
+    - + 
+    - + - **包装器标记可被手输**：用户手动敲 `atb --via-wrapper serve` 会被判为默认模式——标记是启动环境的一部分而非授权开关，误标结果是「行为同默认模式」，无安全面扩大。
+    - + - **复用已运行看板时不重启**：serve 探活复用现有实例，health 返回的是那个守护进程自身的模式（可能与本次 serve 命令的启动方式不同）；与既有「端口复用」语义一致，不做额外纠偏。
+    - + - **默认模式 init / 深链不拦 agent-team-board 项目**：SC-05 只规格化导入；若后续需要同等限制，属新规格，不在本单放大。
+    - + - **7777 端口冲突**：沿既有占用提示路径（serve 探活 refused / responded / unconfirmed 三态与 EADDRINUSE 提示），本单不新增行为。
+    - + - **样式核对口径**：徽标视觉经 SC-06 / SC-07 页面断言 + 主题变量复用保证；无独立截图用例，人工验收时可对照 ui-demo.html。
+    - + 
+    - + ## 实施记录（2026-12-07 开发轮）
+    - + 
+    - + - 按上述方案实施完毕；本单 7 条用例（serve-beta-mode-req-20261206-002）红灯先行确认后全绿。
+    - + - 实施中一处方案修正：bin/atb 最初用 `export` 环境变量传包装器标记，真实 sh 可行，但 lite os 命令集的启动脚本解释器不支持 `export` 语句（SC-02 / SC-05 / SC-07 启动即失败），且 lite 世界里脚本内赋值不进子进程环境——改用脚本参数首位注入 `--via-wrapper` 标记（两种世界行为一致），判定逻辑不变。
+    - + - 验证：`node --test scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` 7/7 通过；定向 eslint（改动 8 个文件）0 错误 0 警告；相关既有用例回归通过——serve 生命周期（serve-probe-recovery-bug-20261127-002、service-lifecycle、confirm-multi-instance，17 例）、cron 关停与 bin/atb 安装链（cron-shutdown-*-bug-20261204-006 三件、cli-bin-bug-20261127-001，6 例）、i18n（i18n-wiring、site-i18n、site-i18n-bug-20261205-004，20 例）、项目注册 / 初始化（project、project-init，25 例）、顶栏布局（site-layout、site-poll-badge，9 例）。
+    - + - 未新增依赖、未改 lint 配置、未改既有用例断言；无 litenvi 能力缺口遗留。
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
+
+## 本次合回的文件
+
+- `bin/atb`
+- `scripts/atb.mjs`
+- `scripts/lib/launch-mode.mjs`
+- `scripts/server.mjs`
+- `scripts/web/actions/application.mjs`
+- `scripts/web/actions/project.mjs`
+- `scripts/web/app.js`
+- `scripts/web/i18n.js`
+- `scripts/web/style.css`
+- `scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs`
+- `agent-team-board/data/requirements/REQ-20261206-002/README.md`
+- `agent-team-board/data/requirements/REQ-20261206-002/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"REQ-20261206-002","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"2517010","subject":"doc: ATB 支持 beta模式，以隔离 ATB 项目开发过程中对其他项目的影响。 REQ-20261206-002","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261206-002/README.md","status":"M","lines":{"added":["> 阅读提示：本文在用户登记原文的基础上，由 AI 分析（2026-12-07，第 1 轮）按「背景 → 痛点 → 规格」整理。用户的四条需求原文保留在「规格」各维度和文末附录里，分析补了名词解释、现状核对、正常与异常流程、界面设计与编号规格清单（SC-01 至 SC-07）。","几个名词的解释，方便不熟悉这块的读者：","","- **源码启动**：直接以 node 运行源码工作区里的 \u0060scripts/atb.mjs\u0060（例如开发者在本仓库检出里执行 \u0060node scripts/atb.mjs serve\u0060）。此时跑的是正在开发的代码。","- **命令启动**：经 npm 安装生成的 \u0060atb\u0060 终端命令启动（安装产物放在 node_modules 目录里，见根 README 的安装说明：npm pack 打包后 \u0060npm install -g <安装包路径>\u0060）。此时跑的是用户安装的发布版。","- **beta 模式 / 默认模式**：本需求引入的两种运行模式。beta 模式服务于 ATB 自身的开发（看板管自己）；默认模式服务于普通用户用 atb 管理其他项目。","- **项目注册表**：看板记录「已知项目」的文件（\u0060~/.agent-team-board/projects.json\u0060，可用环境变量 \u0060ATB_REGISTRY\u0060 重定向）。「管理项目」弹窗里的导入、初始化、移出都读写它。","- **健康接口**：看板服务的 \u0060GET /api/health\u0060，返回端口、进程号、启动时间等运行信息；\u0060atb serve\u0060 靠它探活，页面靠它感知服务。","","## 背景","","（用户登记原文）根据 atb serve 命令执行时所在的环境，判断是源码启动还是命令启动：源码启动进入 beta 模式，命令启动进入默认模式。beta 模式在看板左上角显示 beta 文本；beta 模式的 ATB 项目仅支持 agent-team-board 一个；beta 模式端口默认 7777。","","以下是分析对照仓库核实过的现状，用来说明「现在到底是什么样」：","","- 目前**只有一种运行模式**。\u0060atb serve\u0060 的缺省端口是 8888（\u0060scripts/atb.mjs\u0060 的 serve 命令与 \u0060scripts/server.mjs\u0060 都按 \u0060--port\u0060 → 环境变量 \u0060ATB_PORT\u0060 → 8888 取值），启动后行为与「谁启动的」无关。","- 启动入口有两条，且**可区分**：命令启动走 \u0060bin/atb\u0060 Shell 包装器，它把自己所在的插件根解析成物理路径后用 node 执行其中的 \u0060scripts/atb.mjs\u0060——npm 安装产物位于 node_modules 目录内；源码启动直接以 node 运行检出工作区的 \u0060scripts/atb.mjs\u0060，路径不在 node_modules 里。两条入口最终都能到达同一个 serve 流程，但流程内部不感知差别。","- 看板服务的运行信息已经通过 \u0060GET /api/health\u0060 公开（端口、pid、启动时间、项目列表），页面与 CLI 都在读它；模式信息只要加进这个公开接口，前端和下游工具就能拿到。","- 项目限制的现有挂点：「管理项目」的导入（\u0060POST /api/register\u0060）、初始化（\u0060POST /api/init\u0060）与 \u0060?project=\u0060 深链都经过服务端的项目解析与注册表写入，在这里按模式拦截即可覆盖全部入口。","- 顶栏布局：页面左上角是品牌区（logo「▦」+ 标题「智能体团队看板」），\u0060scripts/web/index.html\u0060 的 \u0060header.topbar > .brand\u0060；beta 徽标落在品牌区旁，不与模块页签、按钮冲突。","","## 痛点","","（用户登记原文的痛点归纳）开发 ATB 本体时，开发者起的看板和用户日常用的看板是同一种形态：改代码顺手起的看板会读写与用户看板相同的默认端口和项目列表，开发期的数据、实验性功能与用户项目混在一起；看板上也看不出「这是一个开发中的看板」，容易把开发期状态误当成正式数据。","","具体表现在三处：","","1. **分不开**：看板不知道自己是「开发者在源码上起的」还是「用户用安装命令起的」，无法按环境区分行为。","2. **看不出了**：即便开发者心里知道，页面上也没有任何标识，多人协作或截图讨论时容易混淆。","3. **管住了别人却管不住自己**：beta（开发）看板应该只管 ATB 项目自己，普通用户看板也不该把 ATB 项目当成一个普通条目项目导入——现在两者都没有约束。","","## 规格","","用户登记的四条需求对应下面七个维度。每个维度要改善哪条痛点、由哪些用例验证，见表格；用例细节在 [test-cases.md](./test-cases.md)。","","### 规格清单（可自动验证行为的编号清单）","","下面七条是能改变交付结果、可通过启动看板与健康接口/页面自动验证的行为规格，编号供用例对照；每条把正常与异常行为合并成一句完整规格文字，用例文档逐字收录。","","- **SC-01 源码启动判定为 beta 模式**：前置为源码工作区可执行 node；操作为不经安装包装器直接以 node 运行源码入口 scripts/atb.mjs serve 启动看板，读取启动输出中的服务地址并请求其健康接口 /api/health；预期为 serve 以退出码 0 完成，健康接口返回 JSON 携带 mode 字段且值为 beta，表明本次为源码启动的 beta 模式。","- **SC-02 命令启动判定为默认模式**：前置为已按 npm 流程将 agent-team-board 安装为全局命令且安装产物位于 node_modules 目录内；操作为经安装的 atb 命令执行 serve（显式指定端口），读取启动输出中的服务地址并请求其 /api/health；预期为 serve 以退出码 0 完成，健康接口返回 JSON 携带 mode 字段且值为 default，表明本次为命令安装启动的默认模式。","- **SC-03 beta 模式缺省端口 7777**：前置为源码工作区；操作为以 node 直接运行 scripts/atb.mjs serve 启动看板且不传 --port、不设 ATB_PORT，同样条件下再经安装的 atb 命令启动一次作对照，观测两次启动各自传给看板守护进程的监听端口（ATB_PORT）；预期为源码启动的监听端口为 7777、命令启动的监听端口保持 8888，显式 --port 与 ATB_PORT 仍优先于缺省值。","- **SC-04 beta 模式项目仅限 agent-team-board**：前置为 beta 模式看板已启动且项目注册表可写；操作为向看板分别请求导入 /api/register（path 指向普通项目目录与 agent-team-board 项目目录）、初始化 /api/init（path 指向普通项目目录）以及带 ?project= 指向普通项目目录的数据接口 /api/board；预期为对普通项目的导入、初始化与 ?project= 读取一律返回 400 且错误信息说明 beta 模式仅支持 agent-team-board 项目，对 agent-team-board 项目的导入返回 200 并进入项目列表。","- **SC-05 默认模式拒绝导入 agent-team-board 项目**：前置为默认模式看板已启动；操作为向 /api/register 传入项目根 package.json 的 name 为 agent-team-board 的目录；预期为导入返回 400 且错误信息说明默认模式不支持导入 agent-team-board 项目，同请求对普通项目目录仍返回 200。","- **SC-06 beta 模式显示 beta 徽标**：前置为 beta 模式看板已启动并可在浏览器打开；操作为打开看板首页并等待看板内容渲染完成，检查顶栏左上角品牌区；预期为品牌区渲染 beta 徽标元素 #betaBadge、徽标文本为 beta，页面加载后立即可见，悬停提示说明当前为源码开发模式。","- **SC-07 默认模式不显示 beta 徽标**：前置为默认模式看板已启动并可在浏览器打开；操作为打开看板首页并等待看板内容渲染完成，检查顶栏左上角品牌区并请求 /api/health；预期为页面不渲染 #betaBadge 元素，健康接口 mode 字段为 default。","","### 模式判定口径（下游条目引用）","","需求原文说「根据 atb serve 命令执行时所在的环境判断」。分析把它落成可实现的判定口径，后续条目（如 REQ-20261126-002 默认模式反馈渠道）引用同一口径：","","- **命令启动（默认模式）**：满足任一即判定为命令启动——① 本次执行的入口脚本物理路径（解析符号链接后的真实路径）位于名为 node_modules 的目录内（npm 安装产物里的 \u0060scripts/atb.mjs\u0060 / \u0060scripts/server.mjs\u0060）；② 本次执行经 atb 安装命令入口（\u0060bin/atb\u0060 Shell 包装器）发起——npm 全局安装的 \u0060atb\u0060 命令即经该包装器运行。","- **源码启动（beta 模式）**：以上都不满足——直接以 node 运行源码工作区的 \u0060scripts/atb.mjs\u0060 或 \u0060scripts/server.mjs\u0060（路径不在 node_modules 内、不经安装包装器）。","- 口径边界：源码检出目录里也有一份 \u0060bin/atb\u0060（与安装命令同一包装器），经它启动按命令启动处理（默认模式）；开发者要以 beta 模式起看板，直接以 node 运行 \u0060scripts/atb.mjs serve\u0060 即可。","- 判定在 serve 命令进程内完成，并与看板守护进程、页面共享同一结论（通过环境传递或守护进程按同口径自行判定，设计阶段定）；页面向 \u0060/api/health\u0060 的 \u0060mode\u0060 字段读取结论（\u0060beta\u0060 或 \u0060default\u0060）。","- 不新增配置项或环境开关：模式只由启动环境决定，\u0060--port\u0060 / \u0060ATB_PORT\u0060 仍按现有优先级生效（显式指定 > 环境变量 > 模式缺省值）。","","### 正常流程","","**SC-01 / SC-02 模式判定**","","- 前置条件：源码工作区（SC-01）或已安装的全局 atb 命令（SC-02）。","- 操作：执行 \u0060serve\u0060。","- 结果：serve 完成启动（退出码 0）；健康接口 \u0060mode\u0060 字段分别为 \u0060beta\u0060 / \u0060default\u0060，页面据此渲染。（SC-01、SC-02）","","**SC-03 beta 缺省端口**","","- 操作：两种启动方式都不带端口参数启动看板，观测各自传给看板守护进程的监听端口。","- 结果：源码启动为 7777、命令启动保持 8888；显式 \u0060--port\u0060 / \u0060ATB_PORT\u0060 两种模式都继续优先生效（既有行为）。（SC-03）","","**SC-04 beta 项目限制**","","- 前置条件：beta 看板已启动；agent-team-board 项目指「项目根 package.json 的 name 字段为 agent-team-board」的目录（源码检出即满足）。","- 操作与结果：导入、初始化或用 \u0060?project=\u0060 深链指向其他项目 → 拒绝（400，错误信息说明 beta 模式仅支持 agent-team-board 项目）；导入 agent-team-board 项目 → 正常进入项目列表。","","**SC-05 默认模式导入限制**","","- 操作与结果：默认模式看板导入 agent-team-board 项目 → 拒绝（400，错误信息说明默认模式不支持导入 agent-team-board 项目）；普通项目导入不受影响。","","**SC-06 / SC-07 徽标显示与隐藏**","","- beta 看板：顶栏左上角品牌区出现 beta 徽标（见下方界面设计）；默认看板：不渲染徽标元素，页面其余布局不变。（SC-06、SC-07）","","### 异常流程","","- **模式判定无法完成**（入口路径异常等极端情况）：按默认模式处理，看板仍可用健康接口与页面正常访问，不因判定失败拒绝启动。","- **beta 看板收到被限制的项目请求**：一律 400 拒绝并返回原因，不写入注册表、不创建目录数据；被拒后用户改用 agent-team-board 项目路径重试即可成功。","- **默认模式导入 agent-team-board 项目**：400 拒绝并返回原因，不写入注册表；普通项目同请求不受影响。","- **7777 端口被占用**：沿现有「端口已被占用」处理路径提示（serve 探活与 EADDRINUSE 提示），不静默换端口。","- **显式端口与环境变量**：\u0060--port\u0060 / \u0060ATB_PORT\u0060 优先于模式缺省值，两种模式一致；本条属既有行为护栏，不单独设用例。","","### 界面设计","","本需求唯一的界面变化是 beta 徽标（SC-06 / SC-07）：","","- **布局**：徽标位于顶栏品牌区（\u0060.brand\u0060）内、标题「智能体团队看板」旁，小号圆角 pill 形态，文本为 \u0060beta\u0060；不改变 logo、标题、模块页签与右侧按钮区的位置和尺寸。","- **显示条件**：健康接口 \u0060mode\u0060 为 \u0060beta\u0060 时渲染；\u0060default\u0060（或模式未知）时不渲染元素——默认形态与现状完全一致，避免误标。","- **交互与状态反馈**：徽标为纯展示，不可点击；悬停显示提示（中英文经 \u0060scripts/web/i18n.js\u0060 登记双语，说明「beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目」），读屏可读；页面语言切换不影响徽标文本（\u0060beta\u0060 为产品标识，不翻译），仅提示文案随语言变化。","- **异常与边界**：健康接口失败或未返回 \u0060mode\u0060 时不渲染徽标（等同默认形态）；窄屏下徽标随品牌区缩排，不换行遮挡标题。","","可交互演示见 [ui-demo.html](./ui-demo.html)：单文件、内联 CSS/JS、无外网依赖，浏览器直接打开。","","#### 界面展示","","[打开 ui-demo.html 演示](./ui-demo.html)——演示页复刻看板顶栏，可切换「源码启动（beta）/ 命令启动（默认）」两种模式：beta 模式下品牌区旁显示 beta 徽标与悬停提示、并同步显示缺省端口 7777 与项目限制说明；默认模式下徽标消失、端口显示 8888；另附导入被拒的错误反馈示例（SC-04 / SC-05 的错误文案形态）。布局、交互与状态反馈的文字说明见上文「界面设计」。","","### 验收条件","","- [ ] 源码启动 serve 进入 beta 模式，命令启动 serve 进入默认模式，看板健康接口能区分两者。（SC-01、SC-02）","- [ ] beta 模式缺省端口为 7777，默认模式缺省端口保持 8888，显式端口指定继续生效。（SC-03、SC-02）","- [ ] beta 看板仅支持 agent-team-board 项目：其他项目的导入、初始化与深链被拒绝且说明原因。（SC-04）","- [ ] 默认模式看板拒绝导入 agent-team-board 项目且说明原因，普通项目不受影响。（SC-05）","- [ ] beta 看板左上角显示 beta 徽标、默认看板不显示，界面双语提示就绪。（SC-06、SC-07；提示文案的双语完整性由 i18n 用例与人工核对）","","## 下游依赖说明","","REQ-20261126-002（默认模式下给用户提供需求/bug 反馈渠道）依赖本条的 beta/默认模式判定口径：反馈渠道只在默认模式提供。该条目实施时直接引用上文「模式判定口径」与 \u0060/api/health\u0060 的 \u0060mode\u0060 字段，不必重新定义判定方式。本条完成分析后，下游条目按队列继续分析即可，无需等待本条的实现进度。","","## 附录：用户登记原文","","下面是用户登记时的描述与验收标准，一字未改，供对照。正文各节里的归纳如与原文有出入，以原文为准。","","### 描述（原文）","","### 验收标准（原文）"],"removed":["## 描述","## 验收标准"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":3,"rows":[{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 创建：2026-12-06T13:05:10.787Z"},{"k":"ctx","t":""},{"k":"del","t":"## 描述"},{"k":"add","t":"> 阅读提示：本文在用户登记原文的基础上，由 AI 分析（2026-12-07，第 1 轮）按「背景 → 痛点 → 规格」整理。用户的四条需求原文保留在「规格」各维度和文末附录里，分析补了名词解释、现状核对、正常与异常流程、界面设计与编号规格清单（SC-01 至 SC-07）。"},{"k":"ctx","t":""},{"k":"add","t":"几个名词的解释，方便不熟悉这块的读者："},{"k":"add","t":""},{"k":"add","t":"- **源码启动**：直接以 node 运行源码工作区里的 \u0060scripts/atb.mjs\u0060（例如开发者在本仓库检出里执行 \u0060node scripts/atb.mjs serve\u0060）。此时跑的是正在开发的代码。"},{"k":"add","t":"- **命令启动**：经 npm 安装生成的 \u0060atb\u0060 终端命令启动（安装产物放在 node_modules 目录里，见根 README 的安装说明：npm pack 打包后 \u0060npm install -g <安装包路径>\u0060）。此时跑的是用户安装的发布版。"},{"k":"add","t":"- **beta 模式 / 默认模式**：本需求引入的两种运行模式。beta 模式服务于 ATB 自身的开发（看板管自己）；默认模式服务于普通用户用 atb 管理其他项目。"},{"k":"add","t":"- **项目注册表**：看板记录「已知项目」的文件（\u0060~/.agent-team-board/projects.json\u0060，可用环境变量 \u0060ATB_REGISTRY\u0060 重定向）。「管理项目」弹窗里的导入、初始化、移出都读写它。"},{"k":"add","t":"- **健康接口**：看板服务的 \u0060GET /api/health\u0060，返回端口、进程号、启动时间等运行信息；\u0060atb serve\u0060 靠它探活，页面靠它感知服务。"},{"k":"add","t":""},{"k":"add","t":"## 背景"},{"k":"add","t":""},{"k":"add","t":"（用户登记原文）根据 atb serve 命令执行时所在的环境，判断是源码启动还是命令启动：源码启动进入 beta 模式，命令启动进入默认模式。beta 模式在看板左上角显示 beta 文本；beta 模式的 ATB 项目仅支持 agent-team-board 一个；beta 模式端口默认 7777。"},{"k":"add","t":""},{"k":"add","t":"以下是分析对照仓库核实过的现状，用来说明「现在到底是什么样」："},{"k":"add","t":""},{"k":"add","t":"- 目前**只有一种运行模式**。\u0060atb serve\u0060 的缺省端口是 8888（\u0060scripts/atb.mjs\u0060 的 serve 命令与 \u0060scripts/server.mjs\u0060 都按 \u0060--port\u0060 → 环境变量 \u0060ATB_PORT\u0060 → 8888 取值），启动后行为与「谁启动的」无关。"},{"k":"add","t":"- 启动入口有两条，且**可区分**：命令启动走 \u0060bin/atb\u0060 Shell 包装器，它把自己所在的插件根解析成物理路径后用 node 执行其中的 \u0060scripts/atb.mjs\u0060——npm 安装产物位于 node_modules 目录内；源码启动直接以 node 运行检出工作区的 \u0060scripts/atb.mjs\u0060，路径不在 node_modules 里。两条入口最终都能到达同一个 serve 流程，但流程内部不感知差别。"},{"k":"add","t":"- 看板服务的运行信息已经通过 \u0060GET /api/health\u0060 公开（端口、pid、启动时间、项目列表），页面与 CLI 都在读它；模式信息只要加进这个公开接口，前端和下游工具就能拿到。"},{"k":"add","t":"- 项目限制的现有挂点：「管理项目」的导入（\u0060POST /api/register\u0060）、初始化（\u0060POST /api/init\u0060）与 \u0060?project=\u0060 深链都经过服务端的项目解析与注册表写入，在这里按模式拦截即可覆盖全部入口。"},{"k":"add","t":"- 顶栏布局：页面左上角是品牌区（logo「▦」+ 标题「智能体团队看板」），\u0060scripts/web/index.html\u0060 的 \u0060header.topbar > .brand\u0060；beta 徽标落在品牌区旁，不与模块页签、按钮冲突。"},{"k":"add","t":""},{"k":"add","t":"## 痛点"},{"k":"add","t":""},{"k":"add","t":"（用户登记原文的痛点归纳）开发 ATB 本体时，开发者起的看板和用户日常用的看板是同一种形态：改代码顺手起的看板会读写与用户看板相同的默认端口和项目列表，开发期的数据、实验性功能与用户项目混在一起；看板上也看不出「这是一个开发中的看板」，容易把开发期状态误当成正式数据。"},{"k":"add","t":""},{"k":"add","t":"具体表现在三处："},{"k":"add","t":""},{"k":"add","t":"1. **分不开**：看板不知道自己是「开发者在源码上起的」还是「用户用安装命令起的」，无法按环境区分行为。"},{"k":"add","t":"2. **看不出了**：即便开发者心里知道，页面上也没有任何标识，多人协作或截图讨论时容易混淆。"},{"k":"add","t":"3. **管住了别人却管不住自己**：beta（开发）看板应该只管 ATB 项目自己，普通用户看板也不该把 ATB 项目当成一个普通条目项目导入——现在两者都没有约束。"},{"k":"add","t":""},{"k":"add","t":"## 规格"},{"k":"add","t":""},{"k":"add","t":"用户登记的四条需求对应下面七个维度。每个维度要改善哪条痛点、由哪些用例验证，见表格；用例细节在 [test-cases.md](./test-cases.md)。"},{"k":"add","t":""},{"k":"add","t":"### 规格清单（可自动验证行为的编号清单）"},{"k":"add","t":""},{"k":"add","t":"下面七条是能改变交付结果、可通过启动看板与健康接口/页面自动验证的行为规格，编号供用例对照；每条把正常与异常行为合并成一句完整规格文字，用例文档逐字收录。"},{"k":"add","t":""},{"k":"add","t":"- **SC-01 源码启动判定为 beta 模式**：前置为源码工作区可执行 node；操作为不经安装包装器直接以 node 运行源码入口 scripts/atb.mjs serve 启动看板，读取启动输出中的服务地址并请求其健康接口 /api/health；预期为 serve 以退出码 0 完成，健康接口返回 JSON 携带 mode 字段且值为 beta，表明本次为源码启动的 beta 模式。"},{"k":"add","t":"- **SC-02 命令启动判定为默认模式**：前置为已按 npm 流程将 agent-team-board 安装为全局命令且安装产物位于 node_modules 目录内；操作为经安装的 atb 命令执行 serve（显式指定端口），读取启动输出中的服务地址并请求其 /api/health；预期为 serve 以退出码 0 完成，健康接口返回 JSON 携带 mode 字段且值为 default，表明本次为命令安装启动的默认模式。"},{"k":"add","t":"- **SC-03 beta 模式缺省端口 7777**：前置为源码工作区；操作为以 node 直接运行 scripts/atb.mjs serve 启动看板且不传 --port、不设 ATB_PORT，同样条件下再经安装的 atb 命令启动一次作对照，观测两次启动各自传给看板守护进程的监听端口（ATB_PORT）；预期为源码启动的监听端口为 7777、命令启动的监听端口保持 8888，显式 --port 与 ATB_PORT 仍优先于缺省值。"},{"k":"add","t":"- **SC-04 beta 模式项目仅限 agent-team-board**：前置为 beta 模式看板已启动且项目注册表可写；操作为向看板分别请求导入 /api/register（path 指向普通项目目录与 agent-team-board 项目目录）、初始化 /api/init（path 指向普通项目目录）以及带 ?project= 指向普通项目目录的数据接口 /api/board；预期为对普通项目的导入、初始化与 ?project= 读取一律返回 400 且错误信息说明 beta 模式仅支持 agent-team-board 项目，对 agent-team-board 项目的导入返回 200 并进入项目列表。"},{"k":"add","t":"- **SC-05 默认模式拒绝导入 agent-team-board 项目**：前置为默认模式看板已启动；操作为向 /api/register 传入项目根 package.json 的 name 为 agent-team-board 的目录；预期为导入返回 400 且错误信息说明默认模式不支持导入 agent-team-board 项目，同请求对普通项目目录仍返回 200。"},{"k":"add","t":"- **SC-06 beta 模式显示 beta 徽标**：前置为 beta 模式看板已启动并可在浏览器打开；操作为打开看板首页并等待看板内容渲染完成，检查顶栏左上角品牌区；预期为品牌区渲染 beta 徽标元素 #betaBadge、徽标文本为 beta，页面加载后立即可见，悬停提示说明当前为源码开发模式。"},{"k":"add","t":"- **SC-07 默认模式不显示 beta 徽标**：前置为默认模式看板已启动并可在浏览器打开；操作为打开看板首页并等待看板内容渲染完成，检查顶栏左上角品牌区并请求 /api/health；预期为页面不渲染 #betaBadge 元素，健康接口 mode 字段为 default。"},{"k":"add","t":""},{"k":"add","t":"### 模式判定口径（下游条目引用）"},{"k":"add","t":""},{"k":"add","t":"需求原文说「根据 atb serve 命令执行时所在的环境判断」。分析把它落成可实现的判定口径，后续条目（如 REQ-20261126-002 默认模式反馈渠道）引用同一口径："},{"k":"add","t":""},{"k":"add","t":"- **命令启动（默认模式）**：满足任一即判定为命令启动——① 本次执行的入口脚本物理路径（解析符号链接后的真实路径）位于名为 node_modules 的目录内（npm 安装产物里的 \u0060scripts/atb.mjs\u0060 / \u0060scripts/server.mjs\u0060）；② 本次执行经 atb 安装命令入口（\u0060bin/atb\u0060 Shell 包装器）发起——npm 全局安装的 \u0060atb\u0060 命令即经该包装器运行。"},{"k":"add","t":"- **源码启动（beta 模式）**：以上都不满足——直接以 node 运行源码工作区的 \u0060scripts/atb.mjs\u0060 或 \u0060scripts/server.mjs\u0060（路径不在 node_modules 内、不经安装包装器）。"},{"k":"add","t":"- 口径边界：源码检出目录里也有一份 \u0060bin/atb\u0060（与安装命令同一包装器），经它启动按命令启动处理（默认模式）；开发者要以 beta 模式起看板，直接以 node 运行 \u0060scripts/atb.mjs serve\u0060 即可。"},{"k":"add","t":"- 判定在 serve 命令进程内完成，并与看板守护进程、页面共享同一结论（通过环境传递或守护进程按同口径自行判定，设计阶段定）；页面向 \u0060/api/health\u0060 的 \u0060mode\u0060 字段读取结论（\u0060beta\u0060 或 \u0060default\u0060）。"},{"k":"add","t":"- 不新增配置项或环境开关：模式只由启动环境决定，\u0060--port\u0060 / \u0060ATB_PORT\u0060 仍按现有优先级生效（显式指定 > 环境变量 > 模式缺省值）。"},{"k":"add","t":""},{"k":"add","t":"### 正常流程"},{"k":"add","t":""},{"k":"add","t":"**SC-01 / SC-02 模式判定**"},{"k":"add","t":""},{"k":"add","t":"- 前置条件：源码工作区（SC-01）或已安装的全局 atb 命令（SC-02）。"},{"k":"add","t":"- 操作：执行 \u0060serve\u0060。"},{"k":"add","t":"- 结果：serve 完成启动（退出码 0）；健康接口 \u0060mode\u0060 字段分别为 \u0060beta\u0060 / \u0060default\u0060，页面据此渲染。（SC-01、SC-02）"},{"k":"add","t":""},{"k":"add","t":"**SC-03 beta 缺省端口**"},{"k":"add","t":""},{"k":"add","t":"- 操作：两种启动方式都不带端口参数启动看板，观测各自传给看板守护进程的监听端口。"},{"k":"add","t":"- 结果：源码启动为 7777、命令启动保持 8888；显式 \u0060--port\u0060 / \u0060ATB_PORT\u0060 两种模式都继续优先生效（既有行为）。（SC-03）"},{"k":"add","t":""},{"k":"add","t":"**SC-04 beta 项目限制**"},{"k":"add","t":""},{"k":"add","t":"- 前置条件：beta 看板已启动；agent-team-board 项目指「项目根 package.json 的 name 字段为 agent-team-board」的目录（源码检出即满足）。"},{"k":"add","t":"- 操作与结果：导入、初始化或用 \u0060?project=\u0060 深链指向其他项目 → 拒绝（400，错误信息说明 beta 模式仅支持 agent-team-board 项目）；导入 agent-team-board 项目 → 正常进入项目列表。"},{"k":"add","t":""},{"k":"add","t":"**SC-05 默认模式导入限制**"},{"k":"add","t":""},{"k":"add","t":"- 操作与结果：默认模式看板导入 agent-team-board 项目 → 拒绝（400，错误信息说明默认模式不支持导入 agent-team-board 项目）；普通项目导入不受影响。"},{"k":"add","t":""},{"k":"add","t":"**SC-06 / SC-07 徽标显示与隐藏**"},{"k":"add","t":""},{"k":"add","t":"- beta 看板：顶栏左上角品牌区出现 beta 徽标（见下方界面设计）；默认看板：不渲染徽标元素，页面其余布局不变。（SC-06、SC-07）"},{"k":"add","t":""},{"k":"add","t":"### 异常流程"},{"k":"add","t":""},{"k":"add","t":"- **模式判定无法完成**（入口路径异常等极端情况）：按默认模式处理，看板仍可用健康接口与页面正常访问，不因判定失败拒绝启动。"},{"k":"add","t":"- **beta 看板收到被限制的项目请求**：一律 400 拒绝并返回原因，不写入注册表、不创建目录数据；被拒后用户改用 agent-team-board 项目路径重试即可成功。"},{"k":"add","t":"- **默认模式导入 agent-team-board 项目**：400 拒绝并返回原因，不写入注册表；普通项目同请求不受影响。"},{"k":"add","t":"- **7777 端口被占用**：沿现有「端口已被占用」处理路径提示（serve 探活与 EADDRINUSE 提示），不静默换端口。"},{"k":"add","t":"- **显式端口与环境变量**：\u0060--port\u0060 / \u0060ATB_PORT\u0060 优先于模式缺省值，两种模式一致；本条属既有行为护栏，不单独设用例。"},{"k":"add","t":""},{"k":"add","t":"### 界面设计"},{"k":"add","t":""},{"k":"add","t":"本需求唯一的界面变化是 beta 徽标（SC-06 / SC-07）："},{"k":"add","t":""},{"k":"add","t":"- **布局**：徽标位于顶栏品牌区（\u0060.brand\u0060）内、标题「智能体团队看板」旁，小号圆角 pill 形态，文本为 \u0060beta\u0060；不改变 logo、标题、模块页签与右侧按钮区的位置和尺寸。"},{"k":"add","t":"- **显示条件**：健康接口 \u0060mode\u0060 为 \u0060beta\u0060 时渲染；\u0060default\u0060（或模式未知）时不渲染元素——默认形态与现状完全一致，避免误标。"},{"k":"add","t":"- **交互与状态反馈**：徽标为纯展示，不可点击；悬停显示提示（中英文经 \u0060scripts/web/i18n.js\u0060 登记双语，说明「beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目」），读屏可读；页面语言切换不影响徽标文本（\u0060beta\u0060 为产品标识，不翻译），仅提示文案随语言变化。"},{"k":"add","t":"- **异常与边界**：健康接口失败或未返回 \u0060mode\u0060 时不渲染徽标（等同默认形态）；窄屏下徽标随品牌区缩排，不换行遮挡标题。"},{"k":"add","t":""},{"k":"add","t":"可交互演示见 [ui-demo.html](./ui-demo.html)：单文件、内联 CSS/JS、无外网依赖，浏览器直接打开。"},{"k":"add","t":""},{"k":"add","t":"#### 界面展示"},{"k":"add","t":""},{"k":"add","t":"[打开 ui-demo.html 演示](./ui-demo.html)——演示页复刻看板顶栏，可切换「源码启动（beta）/ 命令启动（默认）」两种模式：beta 模式下品牌区旁显示 beta 徽标与悬停提示、并同步显示缺省端口 7777 与项目限制说明；默认模式下徽标消失、端口显示 8888；另附导入被拒的错误反馈示例（SC-04 / SC-05 的错误文案形态）。布局、交互与状态反馈的文字说明见上文「界面设计」。"},{"k":"add","t":""},{"k":"add","t":"### 验收条件"},{"k":"add","t":""},{"k":"add","t":"- [ ] 源码启动 serve 进入 beta 模式，命令启动 serve 进入默认模式，看板健康接口能区分两者。（SC-01、SC-02）"},{"k":"add","t":"- [ ] beta 模式缺省端口为 7777，默认模式缺省端口保持 8888，显式端口指定继续生效。（SC-03、SC-02）"},{"k":"add","t":"- [ ] beta 看板仅支持 agent-team-board 项目：其他项目的导入、初始化与深链被拒绝且说明原因。（SC-04）"},{"k":"add","t":"- [ ] 默认模式看板拒绝导入 agent-team-board 项目且说明原因，普通项目不受影响。（SC-05）"},{"k":"add","t":"- [ ] beta 看板左上角显示 beta 徽标、默认看板不显示，界面双语提示就绪。（SC-06、SC-07；提示文案的双语完整性由 i18n 用例与人工核对）"},{"k":"add","t":""},{"k":"add","t":"## 下游依赖说明"},{"k":"add","t":""},{"k":"add","t":"REQ-20261126-002（默认模式下给用户提供需求/bug 反馈渠道）依赖本条的 beta/默认模式判定口径：反馈渠道只在默认模式提供。该条目实施时直接引用上文「模式判定口径」与 \u0060/api/health\u0060 的 \u0060mode\u0060 字段，不必重新定义判定方式。本条完成分析后，下游条目按队列继续分析即可，无需等待本条的实现进度。"},{"k":"add","t":""},{"k":"add","t":"## 附录：用户登记原文"},{"k":"add","t":""},{"k":"add","t":"下面是用户登记时的描述与验收标准，一字未改，供对照。正文各节里的归纳如与原文有出入，以原文为准。"},{"k":"add","t":""},{"k":"add","t":"### 描述（原文）"},{"k":"add","t":""},{"k":"ctx","t":"1、根据 atb serve 命令执行时所在的环境，看是源码启动，还是命令启动。如果是源码启动则进入 beta 模式，如果是命令启动则进入默认模式"},{"k":"ctx","t":"2、beta 模式在 ATB 看板上的左上角体现一个 beta 的文本，以显示是 beta 开发中。默认模式去掉这个文本。"},{"k":"ctx","t":"3、beta 模式的 ATB 的项目仅支持 agent-team-board 一个，其他项目不支持。默认模式的项目不支持导入 agent-team-board 项目。"},{"k":"ctx","t":"4、beta 模式的端口默认是 7777。"},{"k":"ctx","t":""},{"k":"del","t":"## 验收标准"},{"k":"add","t":"### 验收标准（原文）"},{"k":"ctx","t":""},{"k":"ctx","t":"- [ ] （待补充）"}]}]}},{"path":"agent-team-board/data/requirements/REQ-20261206-002/design.md","status":"M","lines":{"added":["开发 ATB 本体时，开发者顺手起的看板和用户安装命令起的看板是同一种形态：同样的 8888 端口、同一份项目注册表，开发期实验容易混进用户数据；页面上也看不出这是一个开发中的看板。本需求引入两种运行模式把两者隔开：源码启动进 beta 模式（缺省端口 7777、只管 agent-team-board 项目自己、左上角显示 beta 徽标），命令安装启动进默认模式（行为与现状一致，但不再把 agent-team-board 项目当普通项目导入）。规格与判定口径见条目 README（SC-01～SC-07、「模式判定口径」节），用例见 test-cases.md。","","**开源选型（REQ-20260909-015）**：无合适开源库——模式判定、项目闸门与徽标都是本产品内部行为（读自身路径、守自家接口、渲染自有页面元素），npm 上没有对应维护中的库可复用，按原生 Node / 原生 DOM 实现；未引入任何新依赖，无需 licenses.md。","### 模式判定（SC-01 / SC-02，README「模式判定口径」的落地）","","- 新增 \u0060scripts/lib/launch-mode.mjs\u0060，atb.mjs 与 server.mjs 共用同一判定函数，双方不重复写字面量：","  - 口径①：入口脚本解析符号链接后的真实路径按路径段切分，含 \u0060node_modules\u0060 段 → 命令启动（默认模式）。","  - 口径②：本次执行经 \u0060bin/atb\u0060 Shell 包装器发起 → 命令启动。包装器在脚本参数首位注入 \u0060--via-wrapper\u0060 标记（bin/atb 的 exec 行），atb.mjs 装配命令行参数前把它剔除，不参与命令分发；判定函数直接看原始参数识别标记。","  - 都不满足 → 源码启动（beta 模式）；入口路径解析失败等极端情况按默认模式兜底，不拒启动。","- **为什么用脚本参数而不是环境变量传标记**：POSIX 下 shell 变量要 \u0060export\u0060 才进入子进程环境，而包装器需保持极简脚本形态（也是测试世界 lite os 命令集启动脚本解释器支持的语句子集）；脚本参数在真实 sh 与 lite 解释器里行为一致。标记名固定 \u0060--via-wrapper\u0060，仅供包装器注入，不是用户配置项（README 口径「不新增配置项或环境开关」不受影响——模式仍只由启动环境决定）。","- 判定在 serve 命令进程内完成；结论经环境变量 \u0060ATB_MODE\u0060（beta|default）随守护进程 spawn 传入，server.mjs 启动时优先采信该值，未拿到有效值（如直接 \u0060node scripts/server.mjs\u0060 启动）才按同口径以自身入口路径自判，再失败兜底默认模式。页面经 \u0060GET /api/health\u0060 新增的 \u0060mode\u0060 字段读取同一结论。","","### 缺省端口（SC-03）","","- serve 的取端口优先级保持「\u0060--port\u0060 > 环境变量 \u0060ATB_PORT\u0060 > 模式缺省值」：beta 缺省 7777、默认模式保持 8888（\u0060i_modeDefaultPort\u0060）。","- server.mjs 的兜底缺省端口同样按模式区分（仅在未带 ATB_PORT 直接启动守护进程的少见路径生效），与 serve 口径一致；7777 被占用时沿既有探活 / EADDRINUSE 提示路径，不静默换端口。","","### 模式项目闸门（SC-04 / SC-05）","","- 「agent-team-board 项目」= 项目根 \u0060package.json\u0060 的 \u0060name\u0060 字段为 \u0060agent-team-board\u0060（只读判定，package.json 缺失 / 不可读 / 解析失败一律按普通项目处理）。","- server.mjs 新增统一闸门 \u0060f_assertProjectAllowedByMode\u0060，挂在三类入口、先于任何登记 / 建数据动作，被拒请求抛 \u0060i_AtbError\u0060（统一 400 错误回包）：","  - \u0060POST /api/register\u0060：beta 模式对非 agent-team-board 项目拒绝（错误信息含「beta 模式仅支持 agent-team-board 项目」）；默认模式对 agent-team-board 项目拒绝（错误信息含「默认模式不支持导入 agent-team-board 项目」）；普通项目不受影响。","  - \u0060POST /api/init\u0060：beta 模式拒绝普通项目（同闸门，先于 initData，不创建目录数据）。","  - \u0060?project=\u0060 深链（\u0060f_resolveProject\u0060 显式路径分支）：beta 模式拒绝指向普通项目的读取，且被拒请求不发生隐式登记（不把被限项目写回注册表）。","- 默认模式的 init / 深链不做 agent-team-board 拦截——SC-05 规格只限定导入；超出规格的入口不加码。","","### beta 徽标（SC-06 / SC-07）","","- 渲染时机挂在页面唯一健康收敛点 \u0060refreshProjectRegistry\u0060（boot、初始化、切换、重试都经它）：action 层把健康载荷经新回调 \u0060renderBetaBadge(health)\u0060 透传给 View；读取失败传 null。","- app.js 新增 \u0060f_renderBetaBadge\u0060（幂等）：\u0060health.mode === 'beta'\u0060 时在顶栏 \u0060.brand\u0060 品牌区内、标题块旁补 \u0060#betaBadge\u0060 span（文本 \u0060beta\u0060，title 属性为中文提示原文），否则移除元素——默认形态与历史页面完全一致；徽标纯展示不可点，不绑定任何点击行为。","- 悬停提示中英文登记在 \u0060scripts/web/i18n.js\u0060（键 = 中文原文「beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目」）；app.js 只写中文原文到 title，翻译与语言切换由既有外置翻译层接住（属性翻译通道），app.js 保持不引用翻译机制的既有约定。徽标文本 \u0060beta\u0060 是产品标识，不进词典、不随语言变化。","- 样式（style.css \u0060.beta-badge\u0060）：小号圆角 pill（flex:none、11px、999px 圆角），配色复用既有主题变量对 \u0060--inprogress\u0060 / \u0060--pending-bg\u0060（深浅色主题各自成对），与顶栏现有控件同一视觉体系；窄屏随品牌区布局缩排，不换行遮挡标题。","","### 影响面与兼容","","- 判定对既有用例无影响：既有用例的看板启动全部经安装命令入口（bin/atb 包装器 / node_modules 内产物）+ 显式 ATB_PORT → 判为默认模式，行为与现状一致（核查明细见 test-cases.md「用例影响与既有用例核查」）。","- 改动文件：\u0060bin/atb\u0060、\u0060scripts/lib/launch-mode.mjs\u0060（新增）、\u0060scripts/atb.mjs\u0060（serve 模式判定 / 缺省端口 / 守护进程 env）、\u0060scripts/server.mjs\u0060（模式常量 / health mode 字段 / 三处闸门 / 兜底端口）、\u0060scripts/web/app.js\u0060、\u0060scripts/web/actions/project.mjs\u0060、\u0060scripts/web/actions/application.mjs\u0060、\u0060scripts/web/style.css\u0060、\u0060scripts/web/i18n.js\u0060。","","","- **包装器标记可被手输**：用户手动敲 \u0060atb --via-wrapper serve\u0060 会被判为默认模式——标记是启动环境的一部分而非授权开关，误标结果是「行为同默认模式」，无安全面扩大。","- **复用已运行看板时不重启**：serve 探活复用现有实例，health 返回的是那个守护进程自身的模式（可能与本次 serve 命令的启动方式不同）；与既有「端口复用」语义一致，不做额外纠偏。","- **默认模式 init / 深链不拦 agent-team-board 项目**：SC-05 只规格化导入；若后续需要同等限制，属新规格，不在本单放大。","- **7777 端口冲突**：沿既有占用提示路径（serve 探活 refused / responded / unconfirmed 三态与 EADDRINUSE 提示），本单不新增行为。","- **样式核对口径**：徽标视觉经 SC-06 / SC-07 页面断言 + 主题变量复用保证；无独立截图用例，人工验收时可对照 ui-demo.html。","","## 实施记录（2026-12-07 开发轮）","","- 按上述方案实施完毕；本单 7 条用例（serve-beta-mode-req-20261206-002）红灯先行确认后全绿。","- 实施中一处方案修正：bin/atb 最初用 \u0060export\u0060 环境变量传包装器标记，真实 sh 可行，但 lite os 命令集的启动脚本解释器不支持 \u0060export\u0060 语句（SC-02 / SC-05 / SC-07 启动即失败），且 lite 世界里脚本内赋值不进子进程环境——改用脚本参数首位注入 \u0060--via-wrapper\u0060 标记（两种世界行为一致），判定逻辑不变。","- 验证：\u0060node --test scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs\u0060 7/7 通过；定向 eslint（改动 8 个文件）0 错误 0 警告；相关既有用例回归通过——serve 生命周期（serve-probe-recovery-bug-20261127-002、service-lifecycle、confirm-multi-instance，17 例）、cron 关停与 bin/atb 安装链（cron-shutdown-*-bug-20261204-006 三件、cli-bin-bug-20261127-001，6 例）、i18n（i18n-wiring、site-i18n、site-i18n-bug-20261205-004，20 例）、项目注册 / 初始化（project、project-init，25 例）、顶栏布局（site-layout、site-poll-badge，9 例）。","- 未新增依赖、未改 lint 配置、未改既有用例断言；无 litenvi 能力缺口遗留。"],"removed":["**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 背景"},{"k":"ctx","t":""},{"k":"add","t":"开发 ATB 本体时，开发者顺手起的看板和用户安装命令起的看板是同一种形态：同样的 8888 端口、同一份项目注册表，开发期实验容易混进用户数据；页面上也看不出这是一个开发中的看板。本需求引入两种运行模式把两者隔开：源码启动进 beta 模式（缺省端口 7777、只管 agent-team-board 项目自己、左上角显示 beta 徽标），命令安装启动进默认模式（行为与现状一致，但不再把 agent-team-board 项目当普通项目导入）。规格与判定口径见条目 README（SC-01～SC-07、「模式判定口径」节），用例见 test-cases.md。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"ctx","t":"（技术选型、接口设计、影响面）"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"**开源选型（REQ-20260909-015）**：无合适开源库——模式判定、项目闸门与徽标都是本产品内部行为（读自身路径、守自家接口、渲染自有页面元素），npm 上没有对应维护中的库可复用，按原生 Node / 原生 DOM 实现；未引入任何新依赖，无需 licenses.md。"},{"k":"ctx","t":""},{"k":"add","t":"### 模式判定（SC-01 / SC-02，README「模式判定口径」的落地）"},{"k":"add","t":""},{"k":"add","t":"- 新增 \u0060scripts/lib/launch-mode.mjs\u0060，atb.mjs 与 server.mjs 共用同一判定函数，双方不重复写字面量："},{"k":"add","t":"  - 口径①：入口脚本解析符号链接后的真实路径按路径段切分，含 \u0060node_modules\u0060 段 → 命令启动（默认模式）。"},{"k":"add","t":"  - 口径②：本次执行经 \u0060bin/atb\u0060 Shell 包装器发起 → 命令启动。包装器在脚本参数首位注入 \u0060--via-wrapper\u0060 标记（bin/atb 的 exec 行），atb.mjs 装配命令行参数前把它剔除，不参与命令分发；判定函数直接看原始参数识别标记。"},{"k":"add","t":"  - 都不满足 → 源码启动（beta 模式）；入口路径解析失败等极端情况按默认模式兜底，不拒启动。"},{"k":"add","t":"- **为什么用脚本参数而不是环境变量传标记**：POSIX 下 shell 变量要 \u0060export\u0060 才进入子进程环境，而包装器需保持极简脚本形态（也是测试世界 lite os 命令集启动脚本解释器支持的语句子集）；脚本参数在真实 sh 与 lite 解释器里行为一致。标记名固定 \u0060--via-wrapper\u0060，仅供包装器注入，不是用户配置项（README 口径「不新增配置项或环境开关」不受影响——模式仍只由启动环境决定）。"},{"k":"add","t":"- 判定在 serve 命令进程内完成；结论经环境变量 \u0060ATB_MODE\u0060（beta|default）随守护进程 spawn 传入，server.mjs 启动时优先采信该值，未拿到有效值（如直接 \u0060node scripts/server.mjs\u0060 启动）才按同口径以自身入口路径自判，再失败兜底默认模式。页面经 \u0060GET /api/health\u0060 新增的 \u0060mode\u0060 字段读取同一结论。"},{"k":"add","t":""},{"k":"add","t":"### 缺省端口（SC-03）"},{"k":"add","t":""},{"k":"add","t":"- serve 的取端口优先级保持「\u0060--port\u0060 > 环境变量 \u0060ATB_PORT\u0060 > 模式缺省值」：beta 缺省 7777、默认模式保持 8888（\u0060i_modeDefaultPort\u0060）。"},{"k":"add","t":"- server.mjs 的兜底缺省端口同样按模式区分（仅在未带 ATB_PORT 直接启动守护进程的少见路径生效），与 serve 口径一致；7777 被占用时沿既有探活 / EADDRINUSE 提示路径，不静默换端口。"},{"k":"add","t":""},{"k":"add","t":"### 模式项目闸门（SC-04 / SC-05）"},{"k":"add","t":""},{"k":"add","t":"- 「agent-team-board 项目」= 项目根 \u0060package.json\u0060 的 \u0060name\u0060 字段为 \u0060agent-team-board\u0060（只读判定，package.json 缺失 / 不可读 / 解析失败一律按普通项目处理）。"},{"k":"add","t":"- server.mjs 新增统一闸门 \u0060f_assertProjectAllowedByMode\u0060，挂在三类入口、先于任何登记 / 建数据动作，被拒请求抛 \u0060i_AtbError\u0060（统一 400 错误回包）："},{"k":"add","t":"  - \u0060POST /api/register\u0060：beta 模式对非 agent-team-board 项目拒绝（错误信息含「beta 模式仅支持 agent-team-board 项目」）；默认模式对 agent-team-board 项目拒绝（错误信息含「默认模式不支持导入 agent-team-board 项目」）；普通项目不受影响。"},{"k":"add","t":"  - \u0060POST /api/init\u0060：beta 模式拒绝普通项目（同闸门，先于 initData，不创建目录数据）。"},{"k":"add","t":"  - \u0060?project=\u0060 深链（\u0060f_resolveProject\u0060 显式路径分支）：beta 模式拒绝指向普通项目的读取，且被拒请求不发生隐式登记（不把被限项目写回注册表）。"},{"k":"add","t":"- 默认模式的 init / 深链不做 agent-team-board 拦截——SC-05 规格只限定导入；超出规格的入口不加码。"},{"k":"add","t":""},{"k":"add","t":"### beta 徽标（SC-06 / SC-07）"},{"k":"add","t":""},{"k":"add","t":"- 渲染时机挂在页面唯一健康收敛点 \u0060refreshProjectRegistry\u0060（boot、初始化、切换、重试都经它）：action 层把健康载荷经新回调 \u0060renderBetaBadge(health)\u0060 透传给 View；读取失败传 null。"},{"k":"add","t":"- app.js 新增 \u0060f_renderBetaBadge\u0060（幂等）：\u0060health.mode === 'beta'\u0060 时在顶栏 \u0060.brand\u0060 品牌区内、标题块旁补 \u0060#betaBadge\u0060 span（文本 \u0060beta\u0060，title 属性为中文提示原文），否则移除元素——默认形态与历史页面完全一致；徽标纯展示不可点，不绑定任何点击行为。"},{"k":"add","t":"- 悬停提示中英文登记在 \u0060scripts/web/i18n.js\u0060（键 = 中文原文「beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目」）；app.js 只写中文原文到 title，翻译与语言切换由既有外置翻译层接住（属性翻译通道），app.js 保持不引用翻译机制的既有约定。徽标文本 \u0060beta\u0060 是产品标识，不进词典、不随语言变化。"},{"k":"add","t":"- 样式（style.css \u0060.beta-badge\u0060）：小号圆角 pill（flex:none、11px、999px 圆角），配色复用既有主题变量对 \u0060--inprogress\u0060 / \u0060--pending-bg\u0060（深浅色主题各自成对），与顶栏现有控件同一视觉体系；窄屏随品牌区布局缩排，不换行遮挡标题。"},{"k":"add","t":""},{"k":"add","t":"### 影响面与兼容"},{"k":"add","t":""},{"k":"add","t":"- 判定对既有用例无影响：既有用例的看板启动全部经安装命令入口（bin/atb 包装器 / node_modules 内产物）+ 显式 ATB_PORT → 判为默认模式，行为与现状一致（核查明细见 test-cases.md「用例影响与既有用例核查」）。"},{"k":"add","t":"- 改动文件：\u0060bin/atb\u0060、\u0060scripts/lib/launch-mode.mjs\u0060（新增）、\u0060scripts/atb.mjs\u0060（serve 模式判定 / 缺省端口 / 守护进程 env）、\u0060scripts/server.mjs\u0060（模式常量 / health mode 字段 / 三处闸门 / 兜底端口）、\u0060scripts/web/app.js\u0060、\u0060scripts/web/actions/project.mjs\u0060、\u0060scripts/web/actions/application.mjs\u0060、\u0060scripts/web/style.css\u0060、\u0060scripts/web/i18n.js\u0060。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- **包装器标记可被手输**：用户手动敲 \u0060atb --via-wrapper serve\u0060 会被判为默认模式——标记是启动环境的一部分而非授权开关，误标结果是「行为同默认模式」，无安全面扩大。"},{"k":"add","t":"- **复用已运行看板时不重启**：serve 探活复用现有实例，health 返回的是那个守护进程自身的模式（可能与本次 serve 命令的启动方式不同）；与既有「端口复用」语义一致，不做额外纠偏。"},{"k":"add","t":"- **默认模式 init / 深链不拦 agent-team-board 项目**：SC-05 只规格化导入；若后续需要同等限制，属新规格，不在本单放大。"},{"k":"add","t":"- **7777 端口冲突**：沿既有占用提示路径（serve 探活 refused / responded / unconfirmed 三态与 EADDRINUSE 提示），本单不新增行为。"},{"k":"add","t":"- **样式核对口径**：徽标视觉经 SC-06 / SC-07 页面断言 + 主题变量复用保证；无独立截图用例，人工验收时可对照 ui-demo.html。"},{"k":"add","t":""},{"k":"add","t":"## 实施记录（2026-12-07 开发轮）"},{"k":"add","t":""},{"k":"add","t":"- 按上述方案实施完毕；本单 7 条用例（serve-beta-mode-req-20261206-002）红灯先行确认后全绿。"},{"k":"add","t":"- 实施中一处方案修正：bin/atb 最初用 \u0060export\u0060 环境变量传包装器标记，真实 sh 可行，但 lite os 命令集的启动脚本解释器不支持 \u0060export\u0060 语句（SC-02 / SC-05 / SC-07 启动即失败），且 lite 世界里脚本内赋值不进子进程环境——改用脚本参数首位注入 \u0060--via-wrapper\u0060 标记（两种世界行为一致），判定逻辑不变。"},{"k":"add","t":"- 验证：\u0060node --test scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs\u0060 7/7 通过；定向 eslint（改动 8 个文件）0 错误 0 警告；相关既有用例回归通过——serve 生命周期（serve-probe-recovery-bug-20261127-002、service-lifecycle、confirm-multi-instance，17 例）、cron 关停与 bin/atb 安装链（cron-shutdown-*-bug-20261204-006 三件、cli-bin-bug-20261127-001，6 例）、i18n（i18n-wiring、site-i18n、site-i18n-bug-20261205-004，20 例）、项目注册 / 初始化（project、project-init，25 例）、顶栏布局（site-layout、site-poll-badge，9 例）。"},{"k":"add","t":"- 未新增依赖、未改 lint 配置、未改既有用例断言；无 litenvi 能力缺口遗留。"}]}]}}],"entryFields":[]},{"short":"7725b3c","subject":"test: ATB 支持 beta模式，以隔离 ATB 项目开发过程中对其他项目的影响。 REQ-20261206-002","config":[],"tests":[{"path":"scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs","status":"A","added":["SC-01 源码启动进入 beta 模式","SC-02 命令启动进入默认模式","SC-03 beta 模式缺省端口 7777","SC-04 beta 模式项目仅限 agent-team-board","SC-05 默认模式拒绝导入 agent-team-board 项目","SC-06 beta 看板显示 beta 徽标","SC-07 默认模式看板不显示 beta 徽标"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// REQ-20261206-002 beta/默认双模式：源码启动进入 beta 模式、命令启动进入默认模式，beta 缺省","// 端口 7777，beta 看板项目仅限 agent-team-board，默认模式拒绝导入 agent-team-board 项目，","// beta 看板左上角显示 beta 徽标、默认看板不显示。","// 入口口径：源码启动用宿主终端直接以 node 运行真实源码入口 scripts/atb.mjs serve（模拟开发者在","// 检出工作区起服务）；命令启动经 package.json 声明的 atb 命令（bin/atb 包装器 → npm 安装产物）","// 运行——安装形态源码根建在真实临时目录的 node_modules 路径之下，包装器解析出的入口物理路径","// 含 node_modules 段，忠实复现 npm 安装产物的启动环境。模式结论经看板公开健康接口 /api/health","// 独立观测，项目限制经 /api/register、/api/init 与 /api/board 公开接口观测，徽标经浏览器页面观测。","import assert from 'node:assert/strict';","import { after, test } from 'node:test';","import path from 'node:path';","import { fileURLToPath } from 'node:url';","import liteFs from 'litenvi-node/lite-fs.mjs';","import liteOs from 'litenvi-node/lite-os.mjs';","import liteHttp from 'litenvi-node/lite-http.mjs';","import liteServer from 'litenvi-node/lite-server.mjs';","import liteChildProcess from 'litenvi-node/lite-child_process.mjs';","import { liteProcess } from 'litenvi-node/lite-process.mjs';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import browser from 'litenvi-node/lite-browser.mjs';","import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';","import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';","import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';","","// 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI/守护子进程，os 供 bin/atb","// Shell 包装器的 sh 解释执行。","t_installNodeCommands();","t_installOsCommands();","","const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // scripts/tests/bin/tasks → 仓库根","const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));","// 宿主钩子夹具根（mock-agent 导入时已在真实盘备好守卫副本与 node_modules 符号链），一并走真实盘。","const f_HOOK_TMP_ROOT = path.dirname(i_hookPluginRoot());","","// 安装形态源码根：mock 前在真实临时目录按 npm 产物布局备好（bin/atb + scripts 入口 + lib/web/node_modules","// 软链回真实仓库），物理路径含 node_modules 段——mock 世界禁止运行纯内存 ESM，真实盘是唯一可执行形态。","const f_CMDSTART = liteFs.realpathSync(liteFs.mkdtempSync(path.join(liteOs.tmpdir(), 'atb-cmdstart-')));","const f_CMDSTART_PKG = path.join(f_CMDSTART, 'node_modules', 'agent-team-board');","const f_CMD_PREFIX = '/mock/cmdstart-prefix'; // 安装形态源码根的全局安装前缀（内存卷）","{","  liteFs.mkdirSync(path.join(f_CMDSTART_PKG, 'bin'), { recursive: true });","  liteFs.mkdirSync(path.join(f_CMDSTART_PKG, 'scripts'), { recursive: true });","  liteFs.copyFileSync(path.join(f_REPO, 'bin', 'atb'), path.join(f_CMDSTART_PKG, 'bin', 'atb'));","  liteFs.writeFileSync(path.join(f_CMDSTART_PKG, 'package.json'), JSON.stringify({ name: 'agent-team-board', version: '0.3.15', bin: { atb: 'bin/atb' } }));","  liteFs.copyFileSync(path.join(f_REPO, 'scripts', 'atb.mjs'), path.join(f_CMDSTART_PKG, 'scripts', 'atb.mjs'));","  liteFs.copyFileSync(path.join(f_REPO, 'scripts', 'server.mjs'), path.join(f_CMDSTART_PKG, 'scripts', 'server.mjs'));","  liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'lib'), path.join(f_CMDSTART_PKG, 'scripts', 'lib'));","  liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'web'), path.join(f_CMDSTART_PKG, 'scripts', 'web'));","  liteFs.symlinkSync(path.join(f_REPO, 'node_modules'), path.join(f_CMDSTART_PKG, 'node_modules'));","}","","// 文件级 mock 世界：真实仓库、litenvi 库、安装形态源码根与钩子夹具根走真实盘，业务数据全落内存卷。","liteFs.t_mock({ exclude: [f_REPO, f_LIB, f_CMDSTART, f_HOOK_TMP_ROOT] });","liteHttp.t_mock();","liteServer.t_mock();","liteChildProcess.t_mock();","liteProcess.t_mock({ cwd: '/mock' });","liteFs.mkdirSync('/tmp', { recursive: true }); // serve 守护日志 openSync('/tmp/...','a') 需父目录存在","","// 进程级收尾：浏览器与内存门面统一交还（浏览器先关，避免半开连接拖住 close），再清理真实临时目录。","after(async () => {","  try {","    await browser.close();","  } finally {","    liteChildProcess.t_unmock();","    liteProcess.t_unmock();","    liteServer.t_unmock();","    liteHttp.t_unmock();","    liteFs.t_unmock();","    liteFs.rmSync(f_CMDSTART, { recursive: true, force: true });","  }","});","","// 私有：取一个真实空闲端口（默认转发真实 http Server 绑定后关闭），供内存看板声明监听。","async function f_freePort() {","  const socket = liteServer.createServer();","  await new Promise((resolve, reject) => { socket.once('error', reject); socket.listen(0, '127.0.0.1', resolve); });","  const port = socket.address().port;","  await new Promise((resolve) => socket.close(resolve));","  return port;","}","","// 私有：播种一个最小看板项目（数据/运行时骨架 + 项目根 package.json），packageName 决定它是否被","// 识别为 agent-team-board 项目。","function f_seedBoardProject(root, packageName) {","  liteFs.mkdirSync(path.join(root, 'agent-team-board', 'data', 'requirements'), { recursive: true });","  liteFs.mkdirSync(path.join(root, 'agent-team-board', 'data', 'bugs'), { recursive: true });","  liteFs.mkdirSync(path.join(root, 'agent-team-board', 'runtime', 'status'), { recursive: true });","  liteFs.writeFileSync(path.join(root, 'agent-team-board', 'runtime', 'config.json'), JSON.stringify({ version: 1, date: '20261206', counters: { requirement: 0, bug: 0 } }));","  liteFs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: packageName, version: '1.0.0', private: true }));","}","","// 私有：播种项目注册表（各用例独立注册表文件，互不串写）。","function f_seedRegistry(file, projects) {","  liteFs.mkdirSync(path.dirname(file), { recursive: true });","  liteFs.writeFileSync(file, JSON.stringify({ version: 1, projects }));","}","","// 私有：源码启动——宿主终端直接以 node 运行真实源码入口（不经安装包装器），返回 serve 进程结果。","// 守卫钩子经钩子夹具根的真实副本放行非写入命令，无需复位钩子世界（复位会重建内存卷，抹掉 /tmp","// 与本文件的排除清单）。","async function f_betaServe(projectRoot, registryFile, port) {","  const env = { ATB_REGISTRY: registryFile };","  if (port !== null) env.ATB_PORT = String(port);","  const agent = i_createMockAgent({ projectRoot, env });","  const outcome = await agent.bash(\u0060node '${f_REPO}scripts/atb.mjs' serve\u0060);","  if (outcome.blocked) return { exitCode: null, stdout: '', stderr: \u0060钩子拦截：${outcome.reason}\u0060 };","  return outcome.result;","}","","// 私有：命令启动——把安装形态源码根按 npm 全局流程装进内存前缀，再经声明的 atb 命令运行 serve。","async function f_defaultServe(projectRoot, registryFile, port) {","  const bin = path.join(f_CMD_PREFIX, 'bin');","  if (!liteFs.existsSync(path.join(bin, 'atb'))) {","    const installed = liteChildProcess.spawnSync('npm', ['install', '-g', f_CMDSTART_PKG, '--prefix', f_CMD_PREFIX], { cwd: f_CMDSTART_PKG, encoding: 'utf8' });","    if (installed.status !== 0) throw new Error(\u0060安装形态源码根安装失败：${installed.stderr || installed.stdout}\u0060);","  }","  const baseEnv = { ...process.env, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + process.env.PATH };","  const env = port === null ? baseEnv : { ...baseEnv, ATB_PORT: String(port) };","  const child = liteChildProcess.spawn('atb', ['serve'], { cwd: projectRoot, env });","  let stdout = '';","  let stderr = '';","  child.stdout.on('data', (chunk) => { stdout += chunk; });","  child.stderr.on('data', (chunk) => { stderr += chunk; });","  const closed = await liteChildProcess.waitForClose(child);","  return { exitCode: closed.code, stdout, stderr };","}","","// 私有：从 serve 启动输出解析服务地址端口；解析不到返回 null（交由用例断言给出诊断）。","function f_portFromStdout(stdout) {","  const matched = /http:\\/\\/127\\.0\\.0\\.1:(\\d+)/.exec(String(stdout));","  return matched ? matched[1] : null;","}","","// 私有：对指定端口请求健康接口，网络错误转成 ok:false（由用例断言给出诊断，不作为环境异常逸出）。","function f_health(port) {","  return new Promise((resolve) => {","    const request = liteHttp.get(\u0060http://127.0.0.1:${port}/api/health\u0060, (response) => {","      let text = '';","      response.on('data', (chunk) => { text += chunk; });","      response.on('end', () => {","        let json = null;","        try { json = JSON.parse(text); } catch { json = null; }","        resolve({ ok: response.statusCode === 200, status: response.statusCode, json, text });","      });","    });","    request.on('error', (error) => resolve({ ok: false, error: String(error && error.message ? error.message : error) }));","  });","}","","// 私有：对指定端口发一次看板公开接口请求，JSON 回包解析为 { status, json }。","function f_api(port, method, pathname, body) {","  return new Promise((resolve, reject) => {","    const payload = body === undefined ? null : JSON.stringify(body);","    const request = liteHttp.request({","      hostname: '127.0.0.1', port, path: pathname, method,","      headers: payload ? { 'content-type': 'application/json' } : {},","    }, (response) => {","      let text = '';","      response.on('data', (chunk) => { text += chunk; });","      response.on('end', () => {","        let json = null;","        try { json = JSON.parse(text); } catch { json = null; }","        resolve({ status: response.statusCode, json, text });","      });","    });","    request.on('error', reject);","    if (payload) request.write(payload);","    request.end();","  });","}","","let f_browserOpened = false;","// 私有：确保共享浏览器已打开并返回页面（首例打开，文件收尾统一关闭）。","async function f_page() {","  if (!f_browserOpened) {","    await browser.open({ locale: 'zh-CN' });","    f_browserOpened = true;","  }","  return browser.page();","}","","// 私有：登记看板守护进程 spawn 观测——记录 serve 传给守护进程的监听端口（env ATB_PORT）。","// 命中后不再执行内置：守护进程不真正启动，缺省端口可能被本机开发态看板占用，绑定成败不参与","// 断言（真实端口监听行为已由显式端口的启动用例覆盖）。","function f_watchDaemonPort(t) {","  const ports = [];","  mgr.command('node').t_onRun((call, runBuiltin) => {","    if ((call.argv || []).some((a) => String(a).endsWith('server.mjs'))) {","      ports.push(String((call.options && call.options.env ? call.options.env.ATB_PORT : '') ?? ''));","      return { status: 1, stdout: '', stderr: '' };","    }","    return runBuiltin();","  });","  t.after(() => { mgr.command('node').t_onRun(null); });","  return ports;","}","","/**"," * 场景：开发者在源码工作区不经安装包装器直接以 node 运行 scripts/atb.mjs serve 起看板（显式端口，"," * 模式判定与端口无关）。"," * 输入：【文件】内存卷中的看板项目 /mock/beta-board（agent-team-board 项目）与独立注册表；【命令】宿主终端 node 源码入口 serve。"," * 预期：serve 退出码 0；启动输出地址的健康接口 /api/health 携带 mode 字段且值为 beta。"," * 单号：REQ-20261206-002（SC-01）。"," */","test('SC-01 源码启动进入 beta 模式', async function testSourceStartRunsBetaMode(t) {","  const projectRoot = '/mock/beta-board';","  const registryFile = '/mock/req-20261206-002/registry-beta-01.json';","  f_seedBoardProject(projectRoot, 'agent-team-board');","  f_seedRegistry(registryFile, [projectRoot]);","  const port = await f_freePort();","  const serve = await f_betaServe(projectRoot, registryFile, port);","  assert.equal(serve.exitCode, 0, \u0060源码启动 serve 应成功退出：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);","  const servedPort = f_portFromStdout(serve.stdout);","  assert.ok(servedPort, \u0060启动输出应包含服务地址：stdout=${serve.stdout}\u0060);","  const health = await f_health(Number(servedPort));","  assert.ok(health.ok, \u0060启动地址的健康接口应可访问（端口 ${servedPort}）：${health.error || health.status || ''}\u0060);","  assert.equal(health.json && health.json.mode, 'beta', \u0060健康接口应标明 beta 模式：${JSON.stringify(health.json)}\u0060);","});","","/**"," * 场景：用户经安装的 atb 命令（bin/atb 包装器 → node_modules 内安装产物）启动看板（显式端口，"," * 模式判定与端口无关）。"," * 输入：【文件】内存卷中的普通看板项目 /mock/project 与独立注册表；【命令】安装形态 atb serve。"," * 预期：serve 退出码 0；健康接口 mode 为 default。"," * 单号：REQ-20261206-002（SC-02）。"," */","test('SC-02 命令启动进入默认模式', async function testInstalledCommandRunsDefaultMode(t) {","  const projectRoot = '/mock/project';","  const registryFile = '/mock/req-20261206-002/registry-default-02.json';","  f_seedBoardProject(projectRoot, 'plain-app');","  f_seedRegistry(registryFile, [projectRoot]);","  const port = await f_freePort();","  const serve = await f_defaultServe(projectRoot, registryFile, port);","  assert.equal(serve.exitCode, 0, \u0060命令启动 serve 应成功退出：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);","  const servedPort = f_portFromStdout(serve.stdout);","  assert.ok(servedPort, \u0060启动输出应包含服务地址：stdout=${serve.stdout}\u0060);","  const health = await f_health(Number(servedPort));","  assert.ok(health.ok, \u0060启动地址的健康接口应可访问（端口 ${servedPort}）：${health.error || health.status || ''}\u0060);","  assert.equal(health.json && health.json.mode, 'default', \u0060健康接口应标明 default 模式：${JSON.stringify(health.json)}\u0060);","});","","/**"," * 场景：两种启动方式都不带端口参数启动看板，观测各自传给看板守护进程的监听端口（ATB_PORT）。"," * 输入：【文件】内存卷中的看板项目与独立注册表；【命令】先 node 源码入口 serve、后安装形态 atb serve；"," *       【观测】守护进程 spawn 账本（命中即不执行内置，缺省端口实际绑定成败不参与断言——真实端口"," *       可能被本机开发态看板占用）。"," * 预期：源码启动的守护进程监听端口为 7777，命令启动保持 8888。"," * 单号：REQ-20261206-002（SC-03）。"," */","test('SC-03 beta 模式缺省端口 7777', async function testBetaDefaultPortIs7777(t) {","  const daemonPorts = f_watchDaemonPort(t);","  const betaRegistry = '/mock/req-20261206-002/registry-beta-03.json';","  f_seedBoardProject('/mock/beta-board', 'agent-team-board');","  f_seedRegistry(betaRegistry, ['/mock/beta-board']);","  await f_betaServe('/mock/beta-board', betaRegistry, null);","  const defaultRegistry = '/mock/req-20261206-002/registry-default-03.json';","  f_seedBoardProject('/mock/project', 'plain-app');","  f_seedRegistry(defaultRegistry, ['/mock/project']);","  await f_defaultServe('/mock/project', defaultRegistry, null);","  assert.equal(daemonPorts.length, 2, \u0060应观测到两次看板守护进程启动，实际 ${daemonPorts.length} 次\u0060);","  assert.equal(daemonPorts[0], '7777', \u0060源码启动（beta 模式）缺省端口应为 7777，实际 ${daemonPorts[0]}\u0060);","  assert.equal(daemonPorts[1], '8888', \u0060命令启动（默认模式）缺省端口应保持 8888，实际 ${daemonPorts[1]}\u0060);","});","","/**"," * 场景：beta 看板对普通项目执行导入、初始化与 ?project= 深链读取，对 agent-team-board 项目执行导入。"," * 输入：【文件】内存卷中的 agent-team-board 项目 /mock/beta-board、普通项目 /mock/plain-project 与独立注册表；【接口】显式端口的 beta 看板。"," * 预期：普通项目的导入/初始化/深链一律 400 且错误信息说明 beta 模式仅支持 agent-team-board 项目；agent-team-board 项目导入 200。"," * 单号：REQ-20261206-002（SC-04）。"," */","test('SC-04 beta 模式项目仅限 agent-team-board', async function testBetaOnlyAcceptsAtbProject(t) {","  const projectRoot = '/mock/beta-board';","  const registryFile = '/mock/req-20261206-002/registry-beta-04.json';","  f_seedBoardProject(projectRoot, 'agent-team-board');","  f_seedBoardProject('/mock/plain-project', 'plain-app');","  f_seedRegistry(registryFile, [projectRoot]);","  const port = await f_freePort();","  const serve = await f_betaServe(projectRoot, registryFile, port);","  assert.equal(serve.exitCode, 0, \u0060beta 看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);","  const denied = await f_api(port, 'POST', '/api/register', { path: '/mock/plain-project' });","  assert.equal(denied.status, 400, \u0060beta 导入普通项目应返回 400：${JSON.stringify(denied.json)}\u0060);","  assert.match((denied.json && denied.json.error) || '', /仅支持 agent-team-board/, \u0060拒绝信息应说明 beta 模式仅支持 agent-team-board 项目：${denied.text}\u0060);","  const allowed = await f_api(port, 'POST', '/api/register', { path: '/mock/beta-board' });","  assert.equal(allowed.status, 200, \u0060beta 导入 agent-team-board 项目应成功：${JSON.stringify(allowed.json)}\u0060);","  const initDenied = await f_api(port, 'POST', '/api/init', { path: '/mock/plain-project' });","  assert.equal(initDenied.status, 400, \u0060beta 初始化普通项目应返回 400：${JSON.stringify(initDenied.json)}\u0060);","  const deepLink = await f_api(port, 'GET', \u0060/api/board?project=${encodeURIComponent('/mock/plain-project')}\u0060);","  assert.equal(deepLink.status, 400, \u0060beta 看板 ?project= 指向普通项目应返回 400：${JSON.stringify(deepLink.json)}\u0060);","});","","/**"," * 场景：默认模式看板导入项目根 package.json name 为 agent-team-board 的目录，并对普通项目做对照导入。"," * 输入：【文件】内存卷中的普通看板项目 /mock/project、agent-team-board 项目目录 /mock/atb-checkout 与独立注册表；【接口】显式端口的默认模式看板。"," * 预期：导入 agent-team-board 项目返回 400 且错误信息说明默认模式不支持导入；普通项目导入仍返回 200。"," * 单号：REQ-20261206-002（SC-05）。"," */","test('SC-05 默认模式拒绝导入 agent-team-board 项目', async function testDefaultRejectsAtbProjectImport(t) {","  const projectRoot = '/mock/project';","  const registryFile = '/mock/req-20261206-002/registry-default-05.json';","  f_seedBoardProject(projectRoot, 'plain-app');","  f_seedBoardProject('/mock/atb-checkout', 'agent-team-board');","  f_seedRegistry(registryFile, [projectRoot]);","  const port = await f_freePort();","  const serve = await f_defaultServe(projectRoot, registryFile, port);","  assert.equal(serve.exitCode, 0, \u0060默认模式看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);","  const denied = await f_api(port, 'POST', '/api/register', { path: '/mock/atb-checkout' });","  assert.equal(denied.status, 400, \u0060默认模式导入 agent-team-board 项目应返回 400：${JSON.stringify(denied.json)}\u0060);","  assert.match((denied.json && denied.json.error) || '', /不支持导入 agent-team-board/, \u0060拒绝信息应说明默认模式不支持导入 agent-team-board 项目：${denied.text}\u0060);","  const control = await f_api(port, 'POST', '/api/register', { path: '/mock/project' });","  assert.equal(control.status, 200, \u0060默认模式导入普通项目应不受影响：${JSON.stringify(control.json)}\u0060);","});","","/**"," * 场景：浏览器打开 beta 看板首页，检查顶栏品牌区的 beta 徽标。"," * 输入：【文件】内存卷中的 agent-team-board 项目 /mock/beta-board 与独立注册表；【页面】显式端口的 beta 看板首页。"," * 预期：看板内容渲染完成后，品牌区存在 1 个 #betaBadge 元素、文本为 beta。"," * 单号：REQ-20261206-002（SC-06）。"," */","test('SC-06 beta 看板显示 beta 徽标', async function testBetaBoardShowsBetaBadge(t) {","  const projectRoot = '/mock/beta-board';","  const registryFile = '/mock/req-20261206-002/registry-beta-06.json';","  f_seedBoardProject(projectRoot, 'agent-team-board');","  f_seedRegistry(registryFile, [projectRoot]);","  const port = await f_freePort();","  const serve = await f_betaServe(projectRoot, registryFile, port);","  assert.equal(serve.exitCode, 0, \u0060beta 看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);","  const page = await f_page();","  await page.goto(\u0060http://127.0.0.1:${port}/?project=${encodeURIComponent(projectRoot)}\u0060);","  await page.locator('#reqView').waitFor({ timeout: 15000 });","  const badgeCount = await page.locator('#betaBadge').count();","  assert.equal(badgeCount, 1, \u0060beta 看板品牌区应渲染 1 个 #betaBadge 徽标，实际 ${badgeCount} 个\u0060);","  const badgeText = (await page.locator('#betaBadge').innerText()).trim();","  assert.equal(badgeText, 'beta', \u0060徽标文本应为 beta：${badgeText}\u0060);","});","","/**"," * 场景：浏览器打开默认模式看板首页，检查品牌区不渲染 beta 徽标，并经健康接口核对模式。"," * 输入：【文件】内存卷中的普通看板项目 /mock/project 与独立注册表；【页面】显式端口的默认模式看板首页。"," * 预期：页面不渲染 #betaBadge 元素；健康接口 mode 字段为 default。"," * 单号：REQ-20261206-002（SC-07）。"," */","test('SC-07 默认模式看板不显示 beta 徽标', async function testDefaultBoardHidesBetaBadge(t) {","  const projectRoot = '/mock/project';","  const registryFile = '/mock/req-20261206-002/registry-default-07.json';","  f_seedBoardProject(projectRoot, 'plain-app');","  f_seedRegistry(registryFile, [projectRoot]);","  const port = await f_freePort();","  const serve = await f_defaultServe(projectRoot, registryFile, port);","  assert.equal(serve.exitCode, 0, \u0060默认模式看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);","  const page = await f_page();","  await page.goto(\u0060http://127.0.0.1:${port}/?project=${encodeURIComponent(projectRoot)}\u0060);","  await page.locator('#reqView').waitFor({ timeout: 15000 });","  const badgeCount = await page.locator('#betaBadge').count();","  assert.equal(badgeCount, 0, \u0060默认模式看板不应渲染 #betaBadge 徽标，实际 ${badgeCount} 个\u0060);","  const health = await f_health(port);","  assert.ok(health.ok, \u0060健康接口应可访问：${health.error || health.status || ''}\u0060);","  assert.equal(health.json && health.json.mode, 'default', \u0060健康接口应标明 default 模式：${JSON.stringify(health.json)}\u0060);","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// REQ-20261206-002 beta/默认双模式：源码启动进入 beta 模式、命令启动进入默认模式，beta 缺省"},{"k":"add","t":"// 端口 7777，beta 看板项目仅限 agent-team-board，默认模式拒绝导入 agent-team-board 项目，"},{"k":"add","t":"// beta 看板左上角显示 beta 徽标、默认看板不显示。"},{"k":"add","t":"// 入口口径：源码启动用宿主终端直接以 node 运行真实源码入口 scripts/atb.mjs serve（模拟开发者在"},{"k":"add","t":"// 检出工作区起服务）；命令启动经 package.json 声明的 atb 命令（bin/atb 包装器 → npm 安装产物）"},{"k":"add","t":"// 运行——安装形态源码根建在真实临时目录的 node_modules 路径之下，包装器解析出的入口物理路径"},{"k":"add","t":"// 含 node_modules 段，忠实复现 npm 安装产物的启动环境。模式结论经看板公开健康接口 /api/health"},{"k":"add","t":"// 独立观测，项目限制经 /api/register、/api/init 与 /api/board 公开接口观测，徽标经浏览器页面观测。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { after, test } from 'node:test';"},{"k":"add","t":"import path from 'node:path';"},{"k":"add","t":"import { fileURLToPath } from 'node:url';"},{"k":"add","t":"import liteFs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import liteOs from 'litenvi-node/lite-os.mjs';"},{"k":"add","t":"import liteHttp from 'litenvi-node/lite-http.mjs';"},{"k":"add","t":"import liteServer from 'litenvi-node/lite-server.mjs';"},{"k":"add","t":"import liteChildProcess from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import { liteProcess } from 'litenvi-node/lite-process.mjs';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import browser from 'litenvi-node/lite-browser.mjs';"},{"k":"add","t":"import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';"},{"k":"add","t":"import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';"},{"k":"add","t":"import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';"},{"k":"add","t":""},{"k":"add","t":"// 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI/守护子进程，os 供 bin/atb"},{"k":"add","t":"// Shell 包装器的 sh 解释执行。"},{"k":"add","t":"t_installNodeCommands();"},{"k":"add","t":"t_installOsCommands();"},{"k":"add","t":""},{"k":"add","t":"const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // scripts/tests/bin/tasks → 仓库根"},{"k":"add","t":"const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));"},{"k":"add","t":"// 宿主钩子夹具根（mock-agent 导入时已在真实盘备好守卫副本与 node_modules 符号链），一并走真实盘。"},{"k":"add","t":"const f_HOOK_TMP_ROOT = path.dirname(i_hookPluginRoot());"},{"k":"add","t":""},{"k":"add","t":"// 安装形态源码根：mock 前在真实临时目录按 npm 产物布局备好（bin/atb + scripts 入口 + lib/web/node_modules"},{"k":"add","t":"// 软链回真实仓库），物理路径含 node_modules 段——mock 世界禁止运行纯内存 ESM，真实盘是唯一可执行形态。"},{"k":"add","t":"const f_CMDSTART = liteFs.realpathSync(liteFs.mkdtempSync(path.join(liteOs.tmpdir(), 'atb-cmdstart-')));"},{"k":"add","t":"const f_CMDSTART_PKG = path.join(f_CMDSTART, 'node_modules', 'agent-team-board');"},{"k":"add","t":"const f_CMD_PREFIX = '/mock/cmdstart-prefix'; // 安装形态源码根的全局安装前缀（内存卷）"},{"k":"add","t":"{"},{"k":"add","t":"  liteFs.mkdirSync(path.join(f_CMDSTART_PKG, 'bin'), { recursive: true });"},{"k":"add","t":"  liteFs.mkdirSync(path.join(f_CMDSTART_PKG, 'scripts'), { recursive: true });"},{"k":"add","t":"  liteFs.copyFileSync(path.join(f_REPO, 'bin', 'atb'), path.join(f_CMDSTART_PKG, 'bin', 'atb'));"},{"k":"add","t":"  liteFs.writeFileSync(path.join(f_CMDSTART_PKG, 'package.json'), JSON.stringify({ name: 'agent-team-board', version: '0.3.15', bin: { atb: 'bin/atb' } }));"},{"k":"add","t":"  liteFs.copyFileSync(path.join(f_REPO, 'scripts', 'atb.mjs'), path.join(f_CMDSTART_PKG, 'scripts', 'atb.mjs'));"},{"k":"add","t":"  liteFs.copyFileSync(path.join(f_REPO, 'scripts', 'server.mjs'), path.join(f_CMDSTART_PKG, 'scripts', 'server.mjs'));"},{"k":"add","t":"  liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'lib'), path.join(f_CMDSTART_PKG, 'scripts', 'lib'));"},{"k":"add","t":"  liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'web'), path.join(f_CMDSTART_PKG, 'scripts', 'web'));"},{"k":"add","t":"  liteFs.symlinkSync(path.join(f_REPO, 'node_modules'), path.join(f_CMDSTART_PKG, 'node_modules'));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 文件级 mock 世界：真实仓库、litenvi 库、安装形态源码根与钩子夹具根走真实盘，业务数据全落内存卷。"},{"k":"add","t":"liteFs.t_mock({ exclude: [f_REPO, f_LIB, f_CMDSTART, f_HOOK_TMP_ROOT] });"},{"k":"add","t":"liteHttp.t_mock();"},{"k":"add","t":"liteServer.t_mock();"},{"k":"add","t":"liteChildProcess.t_mock();"},{"k":"add","t":"liteProcess.t_mock({ cwd: '/mock' });"},{"k":"add","t":"liteFs.mkdirSync('/tmp', { recursive: true }); // serve 守护日志 openSync('/tmp/...','a') 需父目录存在"},{"k":"add","t":""},{"k":"add","t":"// 进程级收尾：浏览器与内存门面统一交还（浏览器先关，避免半开连接拖住 close），再清理真实临时目录。"},{"k":"add","t":"after(async () => {"},{"k":"add","t":"  try {"},{"k":"add","t":"    await browser.close();"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    liteChildProcess.t_unmock();"},{"k":"add","t":"    liteProcess.t_unmock();"},{"k":"add","t":"    liteServer.t_unmock();"},{"k":"add","t":"    liteHttp.t_unmock();"},{"k":"add","t":"    liteFs.t_unmock();"},{"k":"add","t":"    liteFs.rmSync(f_CMDSTART, { recursive: true, force: true });"},{"k":"add","t":"  }"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"// 私有：取一个真实空闲端口（默认转发真实 http Server 绑定后关闭），供内存看板声明监听。"},{"k":"add","t":"async function f_freePort() {"},{"k":"add","t":"  const socket = liteServer.createServer();"},{"k":"add","t":"  await new Promise((resolve, reject) => { socket.once('error', reject); socket.listen(0, '127.0.0.1', resolve); });"},{"k":"add","t":"  const port = socket.address().port;"},{"k":"add","t":"  await new Promise((resolve) => socket.close(resolve));"},{"k":"add","t":"  return port;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：播种一个最小看板项目（数据/运行时骨架 + 项目根 package.json），packageName 决定它是否被"},{"k":"add","t":"// 识别为 agent-team-board 项目。"},{"k":"add","t":"function f_seedBoardProject(root, packageName) {"},{"k":"add","t":"  liteFs.mkdirSync(path.join(root, 'agent-team-board', 'data', 'requirements'), { recursive: true });"},{"k":"add","t":"  liteFs.mkdirSync(path.join(root, 'agent-team-board', 'data', 'bugs'), { recursive: true });"},{"k":"add","t":"  liteFs.mkdirSync(path.join(root, 'agent-team-board', 'runtime', 'status'), { recursive: true });"},{"k":"add","t":"  liteFs.writeFileSync(path.join(root, 'agent-team-board', 'runtime', 'config.json'), JSON.stringify({ version: 1, date: '20261206', counters: { requirement: 0, bug: 0 } }));"},{"k":"add","t":"  liteFs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: packageName, version: '1.0.0', private: true }));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：播种项目注册表（各用例独立注册表文件，互不串写）。"},{"k":"add","t":"function f_seedRegistry(file, projects) {"},{"k":"add","t":"  liteFs.mkdirSync(path.dirname(file), { recursive: true });"},{"k":"add","t":"  liteFs.writeFileSync(file, JSON.stringify({ version: 1, projects }));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：源码启动——宿主终端直接以 node 运行真实源码入口（不经安装包装器），返回 serve 进程结果。"},{"k":"add","t":"// 守卫钩子经钩子夹具根的真实副本放行非写入命令，无需复位钩子世界（复位会重建内存卷，抹掉 /tmp"},{"k":"add","t":"// 与本文件的排除清单）。"},{"k":"add","t":"async function f_betaServe(projectRoot, registryFile, port) {"},{"k":"add","t":"  const env = { ATB_REGISTRY: registryFile };"},{"k":"add","t":"  if (port !== null) env.ATB_PORT = String(port);"},{"k":"add","t":"  const agent = i_createMockAgent({ projectRoot, env });"},{"k":"add","t":"  const outcome = await agent.bash(\u0060node '${f_REPO}scripts/atb.mjs' serve\u0060);"},{"k":"add","t":"  if (outcome.blocked) return { exitCode: null, stdout: '', stderr: \u0060钩子拦截：${outcome.reason}\u0060 };"},{"k":"add","t":"  return outcome.result;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：命令启动——把安装形态源码根按 npm 全局流程装进内存前缀，再经声明的 atb 命令运行 serve。"},{"k":"add","t":"async function f_defaultServe(projectRoot, registryFile, port) {"},{"k":"add","t":"  const bin = path.join(f_CMD_PREFIX, 'bin');"},{"k":"add","t":"  if (!liteFs.existsSync(path.join(bin, 'atb'))) {"},{"k":"add","t":"    const installed = liteChildProcess.spawnSync('npm', ['install', '-g', f_CMDSTART_PKG, '--prefix', f_CMD_PREFIX], { cwd: f_CMDSTART_PKG, encoding: 'utf8' });"},{"k":"add","t":"    if (installed.status !== 0) throw new Error(\u0060安装形态源码根安装失败：${installed.stderr || installed.stdout}\u0060);"},{"k":"add","t":"  }"},{"k":"add","t":"  const baseEnv = { ...process.env, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + process.env.PATH };"},{"k":"add","t":"  const env = port === null ? baseEnv : { ...baseEnv, ATB_PORT: String(port) };"},{"k":"add","t":"  const child = liteChildProcess.spawn('atb', ['serve'], { cwd: projectRoot, env });"},{"k":"add","t":"  let stdout = '';"},{"k":"add","t":"  let stderr = '';"},{"k":"add","t":"  child.stdout.on('data', (chunk) => { stdout += chunk; });"},{"k":"add","t":"  child.stderr.on('data', (chunk) => { stderr += chunk; });"},{"k":"add","t":"  const closed = await liteChildProcess.waitForClose(child);"},{"k":"add","t":"  return { exitCode: closed.code, stdout, stderr };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：从 serve 启动输出解析服务地址端口；解析不到返回 null（交由用例断言给出诊断）。"},{"k":"add","t":"function f_portFromStdout(stdout) {"},{"k":"add","t":"  const matched = /http:\\/\\/127\\.0\\.0\\.1:(\\d+)/.exec(String(stdout));"},{"k":"add","t":"  return matched ? matched[1] : null;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：对指定端口请求健康接口，网络错误转成 ok:false（由用例断言给出诊断，不作为环境异常逸出）。"},{"k":"add","t":"function f_health(port) {"},{"k":"add","t":"  return new Promise((resolve) => {"},{"k":"add","t":"    const request = liteHttp.get(\u0060http://127.0.0.1:${port}/api/health\u0060, (response) => {"},{"k":"add","t":"      let text = '';"},{"k":"add","t":"      response.on('data', (chunk) => { text += chunk; });"},{"k":"add","t":"      response.on('end', () => {"},{"k":"add","t":"        let json = null;"},{"k":"add","t":"        try { json = JSON.parse(text); } catch { json = null; }"},{"k":"add","t":"        resolve({ ok: response.statusCode === 200, status: response.statusCode, json, text });"},{"k":"add","t":"      });"},{"k":"add","t":"    });"},{"k":"add","t":"    request.on('error', (error) => resolve({ ok: false, error: String(error && error.message ? error.message : error) }));"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：对指定端口发一次看板公开接口请求，JSON 回包解析为 { status, json }。"},{"k":"add","t":"function f_api(port, method, pathname, body) {"},{"k":"add","t":"  return new Promise((resolve, reject) => {"},{"k":"add","t":"    const payload = body === undefined ? null : JSON.stringify(body);"},{"k":"add","t":"    const request = liteHttp.request({"},{"k":"add","t":"      hostname: '127.0.0.1', port, path: pathname, method,"},{"k":"add","t":"      headers: payload ? { 'content-type': 'application/json' } : {},"},{"k":"add","t":"    }, (response) => {"},{"k":"add","t":"      let text = '';"},{"k":"add","t":"      response.on('data', (chunk) => { text += chunk; });"},{"k":"add","t":"      response.on('end', () => {"},{"k":"add","t":"        let json = null;"},{"k":"add","t":"        try { json = JSON.parse(text); } catch { json = null; }"},{"k":"add","t":"        resolve({ status: response.statusCode, json, text });"},{"k":"add","t":"      });"},{"k":"add","t":"    });"},{"k":"add","t":"    request.on('error', reject);"},{"k":"add","t":"    if (payload) request.write(payload);"},{"k":"add","t":"    request.end();"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"let f_browserOpened = false;"},{"k":"add","t":"// 私有：确保共享浏览器已打开并返回页面（首例打开，文件收尾统一关闭）。"},{"k":"add","t":"async function f_page() {"},{"k":"add","t":"  if (!f_browserOpened) {"},{"k":"add","t":"    await browser.open({ locale: 'zh-CN' });"},{"k":"add","t":"    f_browserOpened = true;"},{"k":"add","t":"  }"},{"k":"add","t":"  return browser.page();"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：登记看板守护进程 spawn 观测——记录 serve 传给守护进程的监听端口（env ATB_PORT）。"},{"k":"add","t":"// 命中后不再执行内置：守护进程不真正启动，缺省端口可能被本机开发态看板占用，绑定成败不参与"},{"k":"add","t":"// 断言（真实端口监听行为已由显式端口的启动用例覆盖）。"},{"k":"add","t":"function f_watchDaemonPort(t) {"},{"k":"add","t":"  const ports = [];"},{"k":"add","t":"  mgr.command('node').t_onRun((call, runBuiltin) => {"},{"k":"add","t":"    if ((call.argv || []).some((a) => String(a).endsWith('server.mjs'))) {"},{"k":"add","t":"      ports.push(String((call.options && call.options.env ? call.options.env.ATB_PORT : '') ?? ''));"},{"k":"add","t":"      return { status: 1, stdout: '', stderr: '' };"},{"k":"add","t":"    }"},{"k":"add","t":"    return runBuiltin();"},{"k":"add","t":"  });"},{"k":"add","t":"  t.after(() => { mgr.command('node').t_onRun(null); });"},{"k":"add","t":"  return ports;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：开发者在源码工作区不经安装包装器直接以 node 运行 scripts/atb.mjs serve 起看板（显式端口，"},{"k":"add","t":" * 模式判定与端口无关）。"},{"k":"add","t":" * 输入：【文件】内存卷中的看板项目 /mock/beta-board（agent-team-board 项目）与独立注册表；【命令】宿主终端 node 源码入口 serve。"},{"k":"add","t":" * 预期：serve 退出码 0；启动输出地址的健康接口 /api/health 携带 mode 字段且值为 beta。"},{"k":"add","t":" * 单号：REQ-20261206-002（SC-01）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-01 源码启动进入 beta 模式', async function testSourceStartRunsBetaMode(t) {"},{"k":"add","t":"  const projectRoot = '/mock/beta-board';"},{"k":"add","t":"  const registryFile = '/mock/req-20261206-002/registry-beta-01.json';"},{"k":"add","t":"  f_seedBoardProject(projectRoot, 'agent-team-board');"},{"k":"add","t":"  f_seedRegistry(registryFile, [projectRoot]);"},{"k":"add","t":"  const port = await f_freePort();"},{"k":"add","t":"  const serve = await f_betaServe(projectRoot, registryFile, port);"},{"k":"add","t":"  assert.equal(serve.exitCode, 0, \u0060源码启动 serve 应成功退出：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);"},{"k":"add","t":"  const servedPort = f_portFromStdout(serve.stdout);"},{"k":"add","t":"  assert.ok(servedPort, \u0060启动输出应包含服务地址：stdout=${serve.stdout}\u0060);"},{"k":"add","t":"  const health = await f_health(Number(servedPort));"},{"k":"add","t":"  assert.ok(health.ok, \u0060启动地址的健康接口应可访问（端口 ${servedPort}）：${health.error || health.status || ''}\u0060);"},{"k":"add","t":"  assert.equal(health.json && health.json.mode, 'beta', \u0060健康接口应标明 beta 模式：${JSON.stringify(health.json)}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：用户经安装的 atb 命令（bin/atb 包装器 → node_modules 内安装产物）启动看板（显式端口，"},{"k":"add","t":" * 模式判定与端口无关）。"},{"k":"add","t":" * 输入：【文件】内存卷中的普通看板项目 /mock/project 与独立注册表；【命令】安装形态 atb serve。"},{"k":"add","t":" * 预期：serve 退出码 0；健康接口 mode 为 default。"},{"k":"add","t":" * 单号：REQ-20261206-002（SC-02）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-02 命令启动进入默认模式', async function testInstalledCommandRunsDefaultMode(t) {"},{"k":"add","t":"  const projectRoot = '/mock/project';"},{"k":"add","t":"  const registryFile = '/mock/req-20261206-002/registry-default-02.json';"},{"k":"add","t":"  f_seedBoardProject(projectRoot, 'plain-app');"},{"k":"add","t":"  f_seedRegistry(registryFile, [projectRoot]);"},{"k":"add","t":"  const port = await f_freePort();"},{"k":"add","t":"  const serve = await f_defaultServe(projectRoot, registryFile, port);"},{"k":"add","t":"  assert.equal(serve.exitCode, 0, \u0060命令启动 serve 应成功退出：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);"},{"k":"add","t":"  const servedPort = f_portFromStdout(serve.stdout);"},{"k":"add","t":"  assert.ok(servedPort, \u0060启动输出应包含服务地址：stdout=${serve.stdout}\u0060);"},{"k":"add","t":"  const health = await f_health(Number(servedPort));"},{"k":"add","t":"  assert.ok(health.ok, \u0060启动地址的健康接口应可访问（端口 ${servedPort}）：${health.error || health.status || ''}\u0060);"},{"k":"add","t":"  assert.equal(health.json && health.json.mode, 'default', \u0060健康接口应标明 default 模式：${JSON.stringify(health.json)}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：两种启动方式都不带端口参数启动看板，观测各自传给看板守护进程的监听端口（ATB_PORT）。"},{"k":"add","t":" * 输入：【文件】内存卷中的看板项目与独立注册表；【命令】先 node 源码入口 serve、后安装形态 atb serve；"},{"k":"add","t":" *       【观测】守护进程 spawn 账本（命中即不执行内置，缺省端口实际绑定成败不参与断言——真实端口"},{"k":"add","t":" *       可能被本机开发态看板占用）。"},{"k":"add","t":" * 预期：源码启动的守护进程监听端口为 7777，命令启动保持 8888。"},{"k":"add","t":" * 单号：REQ-20261206-002（SC-03）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-03 beta 模式缺省端口 7777', async function testBetaDefaultPortIs7777(t) {"},{"k":"add","t":"  const daemonPorts = f_watchDaemonPort(t);"},{"k":"add","t":"  const betaRegistry = '/mock/req-20261206-002/registry-beta-03.json';"},{"k":"add","t":"  f_seedBoardProject('/mock/beta-board', 'agent-team-board');"},{"k":"add","t":"  f_seedRegistry(betaRegistry, ['/mock/beta-board']);"},{"k":"add","t":"  await f_betaServe('/mock/beta-board', betaRegistry, null);"},{"k":"add","t":"  const defaultRegistry = '/mock/req-20261206-002/registry-default-03.json';"},{"k":"add","t":"  f_seedBoardProject('/mock/project', 'plain-app');"},{"k":"add","t":"  f_seedRegistry(defaultRegistry, ['/mock/project']);"},{"k":"add","t":"  await f_defaultServe('/mock/project', defaultRegistry, null);"},{"k":"add","t":"  assert.equal(daemonPorts.length, 2, \u0060应观测到两次看板守护进程启动，实际 ${daemonPorts.length} 次\u0060);"},{"k":"add","t":"  assert.equal(daemonPorts[0], '7777', \u0060源码启动（beta 模式）缺省端口应为 7777，实际 ${daemonPorts[0]}\u0060);"},{"k":"add","t":"  assert.equal(daemonPorts[1], '8888', \u0060命令启动（默认模式）缺省端口应保持 8888，实际 ${daemonPorts[1]}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：beta 看板对普通项目执行导入、初始化与 ?project= 深链读取，对 agent-team-board 项目执行导入。"},{"k":"add","t":" * 输入：【文件】内存卷中的 agent-team-board 项目 /mock/beta-board、普通项目 /mock/plain-project 与独立注册表；【接口】显式端口的 beta 看板。"},{"k":"add","t":" * 预期：普通项目的导入/初始化/深链一律 400 且错误信息说明 beta 模式仅支持 agent-team-board 项目；agent-team-board 项目导入 200。"},{"k":"add","t":" * 单号：REQ-20261206-002（SC-04）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-04 beta 模式项目仅限 agent-team-board', async function testBetaOnlyAcceptsAtbProject(t) {"},{"k":"add","t":"  const projectRoot = '/mock/beta-board';"},{"k":"add","t":"  const registryFile = '/mock/req-20261206-002/registry-beta-04.json';"},{"k":"add","t":"  f_seedBoardProject(projectRoot, 'agent-team-board');"},{"k":"add","t":"  f_seedBoardProject('/mock/plain-project', 'plain-app');"},{"k":"add","t":"  f_seedRegistry(registryFile, [projectRoot]);"},{"k":"add","t":"  const port = await f_freePort();"},{"k":"add","t":"  const serve = await f_betaServe(projectRoot, registryFile, port);"},{"k":"add","t":"  assert.equal(serve.exitCode, 0, \u0060beta 看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);"},{"k":"add","t":"  const denied = await f_api(port, 'POST', '/api/register', { path: '/mock/plain-project' });"},{"k":"add","t":"  assert.equal(denied.status, 400, \u0060beta 导入普通项目应返回 400：${JSON.stringify(denied.json)}\u0060);"},{"k":"add","t":"  assert.match((denied.json && denied.json.error) || '', /仅支持 agent-team-board/, \u0060拒绝信息应说明 beta 模式仅支持 agent-team-board 项目：${denied.text}\u0060);"},{"k":"add","t":"  const allowed = await f_api(port, 'POST', '/api/register', { path: '/mock/beta-board' });"},{"k":"add","t":"  assert.equal(allowed.status, 200, \u0060beta 导入 agent-team-board 项目应成功：${JSON.stringify(allowed.json)}\u0060);"},{"k":"add","t":"  const initDenied = await f_api(port, 'POST', '/api/init', { path: '/mock/plain-project' });"},{"k":"add","t":"  assert.equal(initDenied.status, 400, \u0060beta 初始化普通项目应返回 400：${JSON.stringify(initDenied.json)}\u0060);"},{"k":"add","t":"  const deepLink = await f_api(port, 'GET', \u0060/api/board?project=${encodeURIComponent('/mock/plain-project')}\u0060);"},{"k":"add","t":"  assert.equal(deepLink.status, 400, \u0060beta 看板 ?project= 指向普通项目应返回 400：${JSON.stringify(deepLink.json)}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：默认模式看板导入项目根 package.json name 为 agent-team-board 的目录，并对普通项目做对照导入。"},{"k":"add","t":" * 输入：【文件】内存卷中的普通看板项目 /mock/project、agent-team-board 项目目录 /mock/atb-checkout 与独立注册表；【接口】显式端口的默认模式看板。"},{"k":"add","t":" * 预期：导入 agent-team-board 项目返回 400 且错误信息说明默认模式不支持导入；普通项目导入仍返回 200。"},{"k":"add","t":" * 单号：REQ-20261206-002（SC-05）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-05 默认模式拒绝导入 agent-team-board 项目', async function testDefaultRejectsAtbProjectImport(t) {"},{"k":"add","t":"  const projectRoot = '/mock/project';"},{"k":"add","t":"  const registryFile = '/mock/req-20261206-002/registry-default-05.json';"},{"k":"add","t":"  f_seedBoardProject(projectRoot, 'plain-app');"},{"k":"add","t":"  f_seedBoardProject('/mock/atb-checkout', 'agent-team-board');"},{"k":"add","t":"  f_seedRegistry(registryFile, [projectRoot]);"},{"k":"add","t":"  const port = await f_freePort();"},{"k":"add","t":"  const serve = await f_defaultServe(projectRoot, registryFile, port);"},{"k":"add","t":"  assert.equal(serve.exitCode, 0, \u0060默认模式看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);"},{"k":"add","t":"  const denied = await f_api(port, 'POST', '/api/register', { path: '/mock/atb-checkout' });"},{"k":"add","t":"  assert.equal(denied.status, 400, \u0060默认模式导入 agent-team-board 项目应返回 400：${JSON.stringify(denied.json)}\u0060);"},{"k":"add","t":"  assert.match((denied.json && denied.json.error) || '', /不支持导入 agent-team-board/, \u0060拒绝信息应说明默认模式不支持导入 agent-team-board 项目：${denied.text}\u0060);"},{"k":"add","t":"  const control = await f_api(port, 'POST', '/api/register', { path: '/mock/project' });"},{"k":"add","t":"  assert.equal(control.status, 200, \u0060默认模式导入普通项目应不受影响：${JSON.stringify(control.json)}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：浏览器打开 beta 看板首页，检查顶栏品牌区的 beta 徽标。"},{"k":"add","t":" * 输入：【文件】内存卷中的 agent-team-board 项目 /mock/beta-board 与独立注册表；【页面】显式端口的 beta 看板首页。"},{"k":"add","t":" * 预期：看板内容渲染完成后，品牌区存在 1 个 #betaBadge 元素、文本为 beta。"},{"k":"add","t":" * 单号：REQ-20261206-002（SC-06）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-06 beta 看板显示 beta 徽标', async function testBetaBoardShowsBetaBadge(t) {"},{"k":"add","t":"  const projectRoot = '/mock/beta-board';"},{"k":"add","t":"  const registryFile = '/mock/req-20261206-002/registry-beta-06.json';"},{"k":"add","t":"  f_seedBoardProject(projectRoot, 'agent-team-board');"},{"k":"add","t":"  f_seedRegistry(registryFile, [projectRoot]);"},{"k":"add","t":"  const port = await f_freePort();"},{"k":"add","t":"  const serve = await f_betaServe(projectRoot, registryFile, port);"},{"k":"add","t":"  assert.equal(serve.exitCode, 0, \u0060beta 看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);"},{"k":"add","t":"  const page = await f_page();"},{"k":"add","t":"  await page.goto(\u0060http://127.0.0.1:${port}/?project=${encodeURIComponent(projectRoot)}\u0060);"},{"k":"add","t":"  await page.locator('#reqView').waitFor({ timeout: 15000 });"},{"k":"add","t":"  const badgeCount = await page.locator('#betaBadge').count();"},{"k":"add","t":"  assert.equal(badgeCount, 1, \u0060beta 看板品牌区应渲染 1 个 #betaBadge 徽标，实际 ${badgeCount} 个\u0060);"},{"k":"add","t":"  const badgeText = (await page.locator('#betaBadge').innerText()).trim();"},{"k":"add","t":"  assert.equal(badgeText, 'beta', \u0060徽标文本应为 beta：${badgeText}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：浏览器打开默认模式看板首页，检查品牌区不渲染 beta 徽标，并经健康接口核对模式。"},{"k":"add","t":" * 输入：【文件】内存卷中的普通看板项目 /mock/project 与独立注册表；【页面】显式端口的默认模式看板首页。"},{"k":"add","t":" * 预期：页面不渲染 #betaBadge 元素；健康接口 mode 字段为 default。"},{"k":"add","t":" * 单号：REQ-20261206-002（SC-07）。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-07 默认模式看板不显示 beta 徽标', async function testDefaultBoardHidesBetaBadge(t) {"},{"k":"add","t":"  const projectRoot = '/mock/project';"},{"k":"add","t":"  const registryFile = '/mock/req-20261206-002/registry-default-07.json';"},{"k":"add","t":"  f_seedBoardProject(projectRoot, 'plain-app');"},{"k":"add","t":"  f_seedRegistry(registryFile, [projectRoot]);"},{"k":"add","t":"  const port = await f_freePort();"},{"k":"add","t":"  const serve = await f_defaultServe(projectRoot, registryFile, port);"},{"k":"add","t":"  assert.equal(serve.exitCode, 0, \u0060默认模式看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}\u0060);"},{"k":"add","t":"  const page = await f_page();"},{"k":"add","t":"  await page.goto(\u0060http://127.0.0.1:${port}/?project=${encodeURIComponent(projectRoot)}\u0060);"},{"k":"add","t":"  await page.locator('#reqView').waitFor({ timeout: 15000 });"},{"k":"add","t":"  const badgeCount = await page.locator('#betaBadge').count();"},{"k":"add","t":"  assert.equal(badgeCount, 0, \u0060默认模式看板不应渲染 #betaBadge 徽标，实际 ${badgeCount} 个\u0060);"},{"k":"add","t":"  const health = await f_health(port);"},{"k":"add","t":"  assert.ok(health.ok, \u0060健康接口应可访问：${health.error || health.status || ''}\u0060);"},{"k":"add","t":"  assert.equal(health.json && health.json.mode, 'default', \u0060健康接口应标明 default 模式：${JSON.stringify(health.json)}\u0060);"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"c593c76","subject":"feat: ATB 支持 beta模式，以隔离 ATB 项目开发过程中对其他项目的影响。 REQ-20261206-002","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261206-002/README.md","status":"M"},{"path":"agent-team-board/data/requirements/REQ-20261206-002/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":7,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```

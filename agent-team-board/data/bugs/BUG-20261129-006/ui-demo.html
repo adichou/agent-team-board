@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261129-006 界面演示 — 最近报告不再显示自报覆盖率</title>
+<style>
+  :root {
+    --bg: #f4f6f8; --panel: #fff; --border: #dde2e7; --text: #24292f; --muted: #6b7280;
+    --accent: #2563eb; --ok-bg: #e6f4ea; --ok-text: #1a7f37; --bad-bg: #fdecea; --bad-text: #b42318;
+    --mono: ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--text); background: var(--bg); }
+  header { padding: 16px 24px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0 0 4px; font-size: 17px; }
+  header p { margin: 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: 320px 1fr; gap: 20px; padding: 20px 24px; align-items: start; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 14px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { flex: 1; padding: 7px 10px; border: 0; background: #fff; color: var(--text); cursor: pointer; font: inherit; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  select, input[type="text"] { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; background: #fff; color: var(--text); }
+  .drawer { max-width: 620px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 6px 24px rgba(0,0,0,.06); overflow: hidden; }
+  .drawer-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .drawer-head .id { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+  .drawer-head .title { font-weight: 600; }
+  .tabs { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--border); }
+  .tabs button { padding: 6px 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
+  .tabs button[aria-selected="true"] { background: #fff; color: var(--text); border-color: var(--border); margin-bottom: -1px; }
+  .tabs button[data-tab="coverage"][aria-selected="true"] { color: var(--accent); }
+  .body { padding: 14px 16px 18px; }
+  .notice { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
+  .notice.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .kv { display: grid; grid-template-columns: 90px 1fr; gap: 6px 12px; }
+  .kv label { color: var(--muted); }
+  .kv span { font-variant-numeric: tabular-nums; }
+  .badge { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+  .badge.bad { background: var(--bad-bg); color: var(--bad-text); }
+  .badge.good { background: var(--ok-bg); color: var(--ok-text); }
+  .empty { color: var(--muted); font-style: italic; }
+  pre { margin: 0; padding: 10px 12px; background: #f6f8fa; border: 1px solid var(--border); border-radius: 8px; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; }
+  .explain { margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .coverage-block h3 { margin: 0 0 6px; font-size: 15px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261129-006 界面演示：基本信息页「最近报告」不再显示自报覆盖率</h1>
+  <p>左侧选择场景，右侧是条目详情抽屉的「基本信息」页。切换「修复前 / 修复后」对照缺陷现象。</p>
+</header>
+<main>
+  <section class="card" aria-label="场景控制">
+    <h2>场景</h2>
+    <div class="field">
+      <label>版本</label>
+      <div class="seg" id="verSeg">
+        <button type="button" data-ver="before" aria-pressed="true">修复前</button>
+        <button type="button" data-ver="after" aria-pressed="false">修复后</button>
+      </div>
+    </div>
+    <div class="field">
+      <label>上报时填的测试框架</label>
+      <input type="text" id="framework" value="node:test" placeholder="留空表示未填写">
+    </div>
+    <div class="field">
+      <label>状态文件里的自报覆盖率（lastReport.coverage）</label>
+      <select id="coverage">
+        <option value="0">0 —— 缺陷现场：没测量却填了 0</option>
+        <option value="85">85 —— 测过并填了数字</option>
+        <option value="none">null —— 没有数字</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>上报状态</label>
+      <div class="seg" id="repSeg">
+        <button type="button" data-rep="yes" aria-pressed="true">已上报（待测试）</button>
+        <button type="button" data-rep="no" aria-pressed="false">尚未上报</button>
+      </div>
+    </div>
+    <p class="explain" id="verdict"></p>
+  </section>
+
+  <section class="drawer" aria-label="条目详情抽屉">
+    <div class="drawer-head">
+      <span class="id">BUG-20261124-002</span>
+      <span class="title">示例条目</span>
+      <span id="stateBadge"></span>
+    </div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="info" aria-selected="true">基本信息</button>
+      <button type="button" role="tab" data-tab="readme" aria-selected="false">README.md</button>
+      <button type="button" role="tab" data-tab="coverage" aria-selected="false">代码检视</button>
+    </div>
+    <div class="body" id="pane"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  const state = { ver: 'before', rep: 'yes' };
+  const REPORT_AT = '2026-11-29T06:39:00.000Z';
+  const pane = document.getElementById('pane');
+  const badge = document.getElementById('stateBadge');
+  const verdict = document.getElementById('verdict');
+
+  function coverageValue() { return document.getElementById('coverage').value; }
+  function frameworkValue() { return document.getElementById('framework').value.trim(); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function fmtTime(iso) {
+    const d = new Date(iso);
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function reportRow() {
+    const cov = coverageValue();
+    const hasNumber = cov !== 'none';
+    const fw = frameworkValue();
+    if (state.ver === 'before') {
+      // 修复前：时间 + 自报百分比（框架名不显示）
+      return `<div><label>最近报告</label><span>${fmtTime(REPORT_AT)}${hasNumber ? ` · ${cov}%` : ''}</span>${hasNumber ? '<span class="badge bad">自报数字</span>' : ''}</div>`;
+    }
+    // 修复后：只显示时间，填了框架名时追加框架名；旧覆盖率数字被忽略
+    return `<div><label>最近报告</label><span>${fmtTime(REPORT_AT)}${fw ? ` · ${fw}` : ''}</span></div>`;
+  }
+
+  function notice() {
+    const cov = coverageValue();
+    const hasNumber = cov !== 'none';
+    if (state.ver === 'before' && hasNumber) {
+      return `<div class="notice ok">⚑ Agent 已上报完成（覆盖率 ${cov}%），请人工测试。</div>`;
+    }
+    return '<div class="notice ok">⚑ Agent 已上报完成，请人工测试。</div>';
+  }
+
+  function infoPane() {
+    if (state.rep === 'no') {
+      return '<div class="kv"><div class="empty" style="grid-column:1/-1">尚未上报：没有「最近报告」一行，也没有上报通知（修复前后一致）。</div></div>';
+    }
+    return `${notice()}<div class="kv">${reportRow()}<label>认领者</label><span>codex</span><label>状态</label><span>in-progress（待人工确认完成）</span></div>`;
+  }
+
+  function coveragePane() {
+    // 代码检视页：实测覆盖率，本单不改动；无论修复前后都一样
+    return '<div class="coverage-block"><h3>测试用例覆盖率</h3><pre>本单新增行覆盖 996/1059（94.05%）</pre><p class="explain">这是运行测试实际测出来的结果，是看覆盖率唯一可靠的地方。本单不改动这一页。</p></div>';
+  }
+
+  function render() {
+    document.querySelectorAll('#verSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ver === state.ver)));
+    document.querySelectorAll('#repSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rep === state.rep)));
+    const tab = state.tab || 'info';
+    document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    if (tab === 'info') pane.innerHTML = infoPane();
+    else if (tab === 'coverage') pane.innerHTML = coveragePane();
+    else pane.innerHTML = '<pre># 测试报告 — BUG-20261124-002\n\n- 时间：2026-11-29T06:39:00.000Z\n- 执行者：codex\n- 测试框架：node:test\n- 覆盖率：未统计\n\n## 总结\n\n未测量覆盖率</pre><p class="explain">修复后：无论 Agent 是否带 --coverage 上报，报告里的覆盖率一行都不再出现自报的百分比。</p>';
+    const hasNumber = coverageValue() !== 'none';
+    badge.className = 'badge ' + (state.ver === 'before' && hasNumber && state.rep === 'yes' ? 'bad' : 'good');
+    badge.textContent = state.ver === 'before' ? '修复前' : '修复后';
+    verdict.textContent = state.ver === 'before'
+      ? (hasNumber && state.rep === 'yes' ? `缺陷现象：Agent 没测量（或测过）却填了 ${coverageValue()}，基本信息页把它当成实测值显示成「${coverageValue()}%」，和代码检视页的实测数字对不上。` : '修复前：没有自报数字时不显示百分比，本来就没有问题。')
+      : `修复后：只显示上报时间${frameworkValue() ? '和框架名' : ''}；状态文件里的旧数字 ${hasNumber ? `${coverageValue()} 被忽略，` : '为空，'}不再展示，也不删除。`;
+  }
+
+  document.getElementById('verSeg').addEventListener('click', e => { if (e.target.dataset.ver) { state.ver = e.target.dataset.ver; render(); } });
+  document.getElementById('repSeg').addEventListener('click', e => { if (e.target.dataset.rep) { state.rep = e.target.dataset.rep; render(); } });
+  document.querySelector('.tabs').addEventListener('click', e => { if (e.target.dataset.tab) { state.tab = e.target.dataset.tab; render(); } });
+  document.getElementById('framework').addEventListener('input', render);
+  document.getElementById('coverage').addEventListener('change', render);
+  render();
+})();
+</script>
+</body>
+</html>

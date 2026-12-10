@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>1440 像素顶栏交互演示</title>
+<style>
+body{font:15px system-ui,sans-serif;background:#f5f7fa;color:#17243a;margin:20px}
+label{margin-right:18px}
+section{overflow:auto;margin:16px 0;background:white;border:1px solid #d7deea}
+header{width:1440px;box-sizing:border-box;display:grid;grid-template-columns:260px 320px 160px 1fr;gap:12px;align-items:start;padding:12px 20px;background:#eef2f8}
+strong{font-size:18px;line-height:24px;white-space:nowrap}
+nav,.actions{display:flex;gap:6px}
+button,select{padding:6px 10px;border:1px solid #aebbd0;border-radius:5px;background:white;color:inherit;font:inherit;white-space:nowrap}
+.actions button:nth-child(3){width:48px}
+.defect strong{white-space:normal;width:145px}
+.defect .actions{margin:16px 0 0 -46px}
+.defect .actions button:nth-child(3){width:43px}
+</style>
+<h1>1440 像素顶栏</h1>
+<label>布局 <select id="mode"><option value="fixed">修复后</option><option value="before">修复前</option></select></label>
+<label>项目状态 <select id="state"><option value="ready">正常</option><option value="loading">加载中</option><option value="empty">无项目</option><option value="error">加载失败</option></select></label>
+<section><header id="bar"><strong id="brand"></strong><nav id="tabs"></nav><select id="project"></select><div class="actions" id="actions"></div></header></section>
+<p id="message" role="status"></p>
+<script>
+let english=false;
+const mode=document.querySelector('#mode');
+const state=document.querySelector('#state');
+const bar=document.querySelector('#bar');
+const brand=document.querySelector('#brand');
+const project=document.querySelector('#project');
+const message=document.querySelector('#message');
+const actions=document.querySelector('#actions');
+const tabs=document.querySelector('#tabs');
+const button=(parent, label, action)=>{
+  const node=document.createElement('button');
+  node.textContent=label;
+  node.onclick=action;
+  parent.append(node);
+};
+function render(){
+  const broken=english&&mode.value==='before';
+  bar.classList.toggle('defect',broken);
+  brand.textContent=english?'Agent Team Board':'智能体团队看板';
+  tabs.replaceChildren();
+  actions.replaceChildren();
+  const words=english?['Requirements','Release','Tasks','Commands','Settings']:['需求','发布','任务','命令','设置'];
+  for(const word of words) button(tabs,word,()=>{message.textContent=word;});
+  const labels=english?['Manage Projects','Global','中','Shortcuts ?','Feedback','＋ New']:['管理项目','全局','EN','快捷键 ?','反馈','＋ 新建'];
+  for(const [i,label] of labels.entries()) button(actions,label,i===2?()=>{english=!english;render();}:()=>{message.textContent=label;});
+  const statuses=english?{ready:'Sample project',loading:'Loading projects…',empty:'No projects',error:'Could not load projects'}:{ready:'示例项目',loading:'加载项目中…',empty:'暂无项目',error:'加载项目失败'};
+  project.replaceChildren(new Option(statuses[state.value]));
+  project.disabled=state.value!=='ready';
+  message.textContent=broken?'英文标题折行，语言按钮下移。':'中英文切换时，标题保持一行，语言按钮位置和宽度保持一致。';
+  if(state.value!=='ready') message.append(' '+statuses[state.value]);
+}
+mode.onchange=render;
+state.onchange=render;
+render();
+</script>

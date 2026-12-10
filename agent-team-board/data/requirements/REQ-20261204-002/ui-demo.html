@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261204-002 界面演示 — 定时测试运行结果在任务模块页面展示</title>
+<style>
+  /* 主题变量与组件样式沿用看板 style.css（深浅色随系统），保证演示与真实界面同观感 */
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --primary: #2563eb; --inprogress: #d97706; --warn: #dc2626;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+      --primary: #3b82f6; --inprogress: #fbbf24; --warn: #f87171;
+      --ok-bg: #052e1c; --ok-text: #6ee7b7; --info-bg: #0b1d3a; --info-text: #93c5fd;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif; }
+  [hidden] { display: none !important; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 13px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+  .toolbar .grow { flex: 1 1 auto; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; flex-wrap: wrap; background: var(--panel); }
+  .seg button { border: 0; background: transparent; color: var(--text); padding: 7px 12px; cursor: pointer; font-size: 13px; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--primary); color: #fff; }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
+  .note { background: var(--info-bg); color: var(--info-text); border-radius: 9px; padding: 9px 12px; margin: 0 0 12px; font-size: 12.5px; }
+  .btn { appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px;
+    padding: 7px 14px; font-size: 13px; font-weight: 550; cursor: pointer; }
+  .btn:hover { filter: brightness(1.04); border-color: var(--muted); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.small { padding: 4px 10px; font-size: 12px; font-weight: 400; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn:focus-visible, .cid.link:focus-visible, .cron-switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+  .tab { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 99px;
+    padding: 4px 12px; font-size: 12px; cursor: pointer; }
+  .tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .cron-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .cron-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .cron-project-line { margin: 0; font-size: 13px; }
+  .cron-task-list { display: flex; flex-direction: column; gap: 12px; }
+  .cron-task { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+  .cron-task-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .cron-task-name { font-weight: 600; overflow-wrap: anywhere; }
+  .cron-task-cron { font-size: 12px; color: var(--muted); }
+  .cron-task-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cron-switch { width: 34px; height: 20px; border-radius: 999px; border: 1px solid var(--border); background: var(--border); position: relative; cursor: pointer; padding: 0; }
+  .cron-switch::after { content: ''; position: absolute; top: 1px; left: 1px; width: 16px; height: 16px; border-radius: 50%; background: var(--panel); transition: left 0.15s ease; }
+  .cron-switch[aria-checked="true"] { background: var(--ok-text); border-color: var(--ok-text); }
+  .cron-switch[aria-checked="true"]::after { left: 15px; }
+  .cron-lastrun { margin: 0; }
+  .cron-badge { border-radius: 999px; padding: 2px 10px; font-size: 12px; background: var(--info-bg); color: var(--info-text); white-space: nowrap; }
+  .cron-badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .cron-badge.fail { background: rgba(220, 38, 38, 0.12); color: var(--warn); }
+  .cron-badge.aborted { background: var(--border); color: var(--muted); }
+  .cron-badge.running { background: rgba(217, 119, 6, 0.14); color: var(--inprogress); }
+  .cron-badge.muted { background: var(--border); color: var(--muted); }
+  .notice { border-radius: 9px; padding: 9px 12px; font-size: 12.5px; margin: 10px 0; }
+  .notice.warn { background: rgba(220, 38, 38, 0.08); color: var(--warn); margin: 0; }
+  .cid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); }
+  .cid.link { cursor: pointer; border-radius: 4px; padding: 0 3px; transition: background-color 0.12s ease; }
+  .cid.link:hover { background: rgba(127, 140, 170, 0.18); text-decoration: underline; }
+  .empty { display: grid; place-items: center; }
+  .empty-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 34px 44px; text-align: center; }
+  .empty-card h3 { margin: 0 0 8px; font-size: 16px; }
+  .empty-card p { color: var(--muted); margin: 0 0 18px; }
+
+  /* ===== 本单新增：任务卡片下方的「运行结果」区 ===== */
+  .cron-task-result { border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--bg);
+    display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .cron-summary-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); min-width: 0; }
+  .cron-summary-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .cron-counts { font-size: 13px; }
+  .cron-coverage-note { color: var(--muted); }
+  .cron-coverage-alert, .cron-slow-cases-alert { background: rgba(220, 38, 38, 0.08); color: var(--warn); border-radius: 6px;
+    padding: 6px 8px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .cron-slow-case { overflow-wrap: anywhere; }
+  .cron-result-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cron-result-empty { margin: 0; padding: 6px 2px; }
+  .cron-run-row { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; background: var(--panel); }
+  .cron-run-row-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .cron-run-row-brief { color: var(--muted); flex: 1 1 240px; min-width: 0; }
+  .cron-run-row-actions { margin-left: auto; display: flex; gap: 6px; }
+  .cron-history { display: flex; flex-direction: column; gap: 6px; }
+  .cron-run-detail { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px dashed var(--border); border-radius: 6px; }
+  .cron-run-output { margin: 0; padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow: auto; }
+  .cron-stage-slot { border: 1px dashed var(--border); border-radius: 6px; padding: 8px 10px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 640px) {
+    .cron-run-row-main { flex-direction: column; align-items: flex-start; }
+    .cron-run-row-actions { margin-left: 0; }
+  }
+
+  /* ===== 演示辅助：说明、提示条、模拟抽屉 ===== */
+  .demo-view { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .legend { margin-top: 18px; font-size: 12.5px; color: var(--muted); }
+  .legend ul { margin: 6px 0 0; padding-left: 18px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; max-width: 420px; background: var(--panel); color: var(--warn);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 92vw); background: var(--panel); border-left: 1px solid var(--border);
+    box-shadow: -6px 0 18px rgba(0,0,0,.22); padding: 16px; overflow: auto; }
+  .drawer h2 { margin: 6px 0 10px; font-size: 16px; }
+  .drawer .close { position: absolute; top: 12px; right: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="pageTitle">定时测试运行结果在任务模块页面展示 — 界面演示</h1>
+  <p class="sub" id="pageSub">REQ-20261204-002。演示任务模块「定时任务」页签里、每条任务卡片下方的「运行结果」区：最近一次摘要与「查看输出」、历史运行与某一轮按需读取明细、运行中、空态、Bug 编号直达和中英文。用切换按钮对照各状态；深浅色随系统自适应。</p>
+
+  <div class="toolbar" role="group" aria-label="演示控制">
+    <div class="seg" id="stateSeg" aria-label="场景切换">
+      <button type="button" data-scene="multi" aria-pressed="true">多条任务</button>
+      <button type="button" data-scene="running">运行中</button>
+      <button type="button" data-scene="noRuns">无运行记录</button>
+      <button type="button" data-scene="noTasks">无定时任务</button>
+    </div>
+    <span id="pollWrap"><button class="btn" type="button" id="pollBtn">模拟新一轮跑完</button></span>
+    <button class="btn" type="button" id="langBtn">English</button>
+    <span class="grow"></span>
+    <label class="check"><input type="checkbox" id="failChk"><span id="failLbl">模拟读取失败</span></label>
+    <label class="check"><input type="checkbox" id="slowChk"><span id="slowLbl">模拟慢速读取</span></label>
+    <button class="btn" type="button" id="lateBtn" hidden>放行迟到响应</button>
+  </div>
+  <p class="note" id="sceneNote"></p>
+
+  <section class="demo-view" aria-label="任务模块演示">
+    <nav class="tabs" aria-label="任务模块页签">
+      <button class="tab" type="button" data-tab="refine">AI 分析</button>
+      <button class="tab" type="button" data-tab="develop">AI 开发</button>
+      <button class="tab" type="button" data-tab="summary">AI 总结</button>
+      <button class="tab" type="button" data-tab="translate">AI 翻译</button>
+      <button class="tab active" type="button" data-tab="cron">定时任务</button>
+    </nav>
+    <div id="cronPanel"></div>
+  </section>
+
+  <p class="legend">
+    <b data-i18n="legendTitle">怎么看这个演示</b>
+    <ul>
+      <li data-i18n="legend1">结果区紧跟在任务卡片（名称、cron、徽标、「最近一次」一行、操作按钮）下方，页签底部说明仍在最后，没有新页签。</li>
+      <li data-i18n="legend2">「查看输出」就地展开最近一次的明细；「历史运行」默认收起，展开后点某一轮的「查看输出」才读取那一轮的明细（演示里用短暂等待模拟读取）。</li>
+      <li data-i18n="legend3">勾选「模拟读取失败」后再展开某一轮，会看到读取失败与「重试」；勾选「模拟慢速读取」后展开，可在「输出加载中…」时点「收起输出」，再点「放行迟到响应」——已收起的行不会被迟到响应重新展开，再点开也不重复读取。</li>
+      <li data-i18n="legend4">「模拟新一轮跑完」相当于轮询刷新时数据变化：已展开的历史和已读到的明细保持不动，新一轮成为最近一次且默认收起。</li>
+      <li data-i18n="legend5">运行中场景里，虚线框是 REQ-20261204-001（运行阶段与各阶段耗时）的位置，本单不另加一块。</li>
+    </ul>
+  </p>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="drawer" id="drawer" role="dialog" aria-label="条目详情（演示）" hidden>
+  <button class="btn small close" type="button" id="drawerClose" aria-label="关闭">×</button>
+  <span class="cid" id="drawerId"></span>
+  <h2 id="drawerTitle"></h2>
+  <p class="muted small" id="drawerBody"></p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- 演示数据（结构与运行账本的展示面一致，数字为示意） ----------
+  var outputLatest = 'TAP version 13\nok 1 - SC-OK-01 快速用例\nnot ok 2 - SC-B-01 排序错误\n# tests 312\n# pass 310\n# fail 2\n';
+  var runLatest = {
+    id: 'cr-1204', triggerAt: '2026-12-04T01:30:00.000Z', trigger: '', status: 'failed', durationMs: 2725000,
+    testRan: true, countsUnknown: false, displayPass: 308, displayFail: 2, excludedCount: 3,
+    keptFailures: ['SC-B-01 排序错误', 'SC-C-01 超时用例'],
+    bugIds: ['BUG-20261204-001', 'BUG-20261203-004'],
+    lintOk: true, lintError: '',
+    coverage: { branch: 52.42, baseline: null, alert: false },
+    slowCases: [{ name: 'SC-SLOW-01 慢用例', durationMs: 2450.5 }, { name: 'SC-SLOW-02 次慢用例', durationMs: 2100 }, { name: 'SC-SLOW-03 偏慢用例', durationMs: 2051.2 }],
+    summary: 'npm test 失败（保留 2 条失败用例 · 排除 3 条预期红灯）；第 1 轮重跑：1 条转通过；分支覆盖率 52.42%（暂无比较基准）；用例耗时告警：3 条用例超过 2 秒',
+    output: outputLatest,
+  };
+  var runHistory = [
+    { id: 'cr-1203', triggerAt: '2026-12-03T01:30:00.000Z', trigger: '', status: 'failed', durationMs: 614000, testRan: true, displayPass: 300, displayFail: 5, excludedCount: 0,
+      keptFailures: ['SC-B-01 排序错误'], bugIds: ['BUG-20261203-004'], lintOk: true, lintError: '', coverage: null, slowCases: [],
+      summary: 'npm test 失败（保留 1 条失败用例 · 排除 0 条预期红灯）；第 1 轮重跑未取得结果：相关用例按仍失败处理', output: 'OUTPUT_1203（这一轮的输出全文，读取后显示）' },
+    { id: 'cr-1202', triggerAt: '2026-12-02T01:30:00.000Z', trigger: 'manual', status: 'failed', durationMs: 1254000, testRan: false, displayPass: 0, displayFail: 0, excludedCount: 0,
+      keptFailures: [], bugIds: ['BUG-20261203-004'], lintOk: false, lintError: 'error  unusedVar is assigned a value but never used', coverage: null, slowCases: [],
+      summary: 'lint 失败，测试未运行：error  unusedVar is assigned a value but never used', output: 'OUTPUT_1202（lint 失败，测试没有运行）' },
+    { id: 'cr-1201', triggerAt: '2026-12-01T01:30:00.000Z', trigger: '', status: 'aborted', durationMs: 192000, testRan: false, displayPass: 0, displayFail: 0, excludedCount: 0,
+      keptFailures: [], bugIds: [], lintOk: true, lintError: '', coverage: null, slowCases: [], summary: '已人工终止', output: '' },
+  ];
+  var runWeekly = { id: 'cr-1129', triggerAt: '2026-11-29T03:00:00.000Z', trigger: '', status: 'ok', durationMs: 600000, testRan: true, countsUnknown: false, displayPass: 312, displayFail: 0, excludedCount: 2,
+    keptFailures: [], bugIds: [], lintOk: true, lintError: '', coverage: { branch: 76.25, baseline: { branch: 80, runId: 'cr-1122' }, alert: true }, slowCases: [],
+    summary: 'npm test 通过（通过 310 · 失败 0）；分支覆盖率 76.25%（较基准 80.00% 下降 3.75%，告警）', output: 'OUTPUT_1129（通过）' };
+  var runningRun = { id: 'cr-live', triggerAt: '2026-12-04T01:30:00.000Z', trigger: 'manual', status: 'running', durationMs: null, testRan: false, displayPass: 0, displayFail: 0, excludedCount: 0,
+    keptFailures: [], bugIds: [], lintOk: true, lintError: '', coverage: null, slowCases: [], summary: '', output: '' };
+  // 初始任务列表（多条任务场景；「模拟新一轮跑完」会在此基础上追加）
+  function initialTasks() {
+    return [
+      { id: 'ct-1', name: '每天自动化测试', cron: '30 7 * * *', enabled: true, latest: runLatest, history: runHistory.slice() },
+      { id: 'ct-2', name: '每周全量回归', cron: '0 3 * * 0', enabled: true, latest: runWeekly, history: [] },
+    ];
+  }
+  var bugTitles = { 'BUG-20261204-001': '定时测试失败：SC-B-01 排序错误', 'BUG-20261203-004': '定时测试失败：SC-B-01 排序错误（追加记录）' };
+
+  // ---------- 界面状态（展开状态按运行记录保留；已读到的明细缓存，不重复读取） ----------
+  var state = { scene: 'multi', lang: 'zh', tasks: initialTasks(), seq: 0,
+    historyOpen: {}, latestOpen: {}, rowOpen: {}, cache: {}, loading: {}, failed: {}, gates: [] };
+  var el = function (id) { return document.getElementById(id); };
+
+  var I18N = {
+    zh: {
+      project: '项目 /mock/project（演示路径）', create: '新建定时任务', lastRun: '最近一次', view: '查看输出', hide: '收起输出', retry: '重试',
+      history: '历史运行（{n} 轮）', noEarlier: '没有更早的运行记录', noRuns: '暂无运行记录', loading: '输出加载中…', loadFailed: '运行明细读取失败：',
+      keptCount: '保留失败用例 {n} 条', kept: '保留失败：', bugs: '关联 Bug {n} 条：', triggered: '触发', duration: '耗时',
+      slowHead: '用例耗时告警：{n} 条用例超过 2 秒', excluded: '已排除 {n} 条未开发条目的预期红灯', lintFailed: 'lint 失败：{x}，测试未运行',
+      manual: '手动触发', ok: '通过', failed: '失败', aborted: '已人工终止', running: '运行中', switch: '启停', runNow: '立即运行', edit: '编辑', del: '删除', none: '—',
+      region: '运行结果：', stageSlot: '运行阶段与各阶段耗时在这里显示（由 REQ-20261204-001 提供）', noTasksTitle: '还没有定时任务', simError: '服务暂时不可用（演示）',
+      passed: '{n} 通过 / {m} 失败', notFound: '找不到 {id}（可用 atb list 查看全部条目）',
+      covNoBase: '分支覆盖率 {x}%（暂无比较基准）', covBase: '分支覆盖率 {x}%（基准 {b}%，未下降）', covDrop: '分支覆盖率 {x}%，较基准 {b}% 下降 {d}%，告警',
+    },
+    en: {
+      project: 'Project /mock/project (demo path)', create: 'New scheduled task', lastRun: 'Last run', view: 'View output', hide: 'Hide output', retry: 'Retry',
+      history: 'Run history ({n})', noEarlier: 'No earlier run records', noRuns: 'No run records yet', loading: 'Loading output…', loadFailed: 'Failed to load run details: ',
+      keptCount: 'Retained failures: {n} case(s)', kept: 'Kept failures: ', bugs: '{n} related bug(s): ', triggered: 'Triggered', duration: 'duration',
+      slowHead: 'Slow-case alert: {n} case(s) took longer than 2 seconds', excluded: '{n} expected red lights of not-yet-developed items excluded', lintFailed: 'lint failed: {x}; tests were not run',
+      manual: 'Manual run', ok: 'Passed', failed: 'Failed', aborted: 'Manually aborted', running: 'Running', switch: 'Toggle', runNow: 'Run now', edit: 'Edit', del: 'Delete', none: '—',
+      region: 'Run results: ', stageSlot: 'Run stages and per-stage durations appear here (provided by REQ-20261204-001)', noTasksTitle: 'No scheduled tasks yet', simError: 'Service temporarily unavailable (demo)',
+      passed: '{n} passed / {m} failed', notFound: 'Cannot find {id} (use atb list to see all items)',
+      covNoBase: 'Branch coverage {x}% (no comparable baseline yet)', covBase: 'Branch coverage {x}% (baseline {b}%, not dropped)', covDrop: 'Branch coverage {x}%, down {d}% from baseline {b}%, alert',
+    },
+  };
+  var T = function (key, values) {
+    var text = I18N[state.lang][key];
+    return values ? text.replace(/\{(\w+)\}/g, function (whole, name) { return name in values ? String(values[name]) : whole; }) : text;
+  };
+
+  // ---------- 纯展示函数（口径与看板一致） ----------
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function time(iso) { var d = iso ? new Date(iso) : null; if (!d || Number.isNaN(d.getTime())) return '—'; return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function duration(ms) { var n = Number(ms); if (!Number.isFinite(n) || n < 0) return '—'; if (n < 1000) return n + 'ms'; var s = Math.round(n / 1000); if (s < 60) return s + 's'; return Math.floor(s / 60) + 'm' + (s % 60) + 's'; }
+  function label(run) { return run.status === 'ok' ? T('ok') : run.status === 'failed' ? T('failed') : run.status === 'aborted' ? T('aborted') : T('running'); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // 徽标样式类与看板一致：ok / fail / aborted / running
+  function badge(run) {
+    var cls = { ok: 'ok', failed: 'fail', aborted: 'aborted', running: 'running' }[run.status] || 'muted';
+    return '<span class="cron-badge ' + cls + '">' + esc(label(run)) + '</span>';
+  }
+  // 摘要首句：第一个中文分号之前；超过 60 个字符截断并加「…」
+  function brief(summary) {
+    if (!summary) return '';
+    var chars = Array.from(String(summary).split('；')[0]);
+    return chars.length > 60 ? chars.slice(0, 60).join('') + '…' : chars.join('');
+  }
+  function coverage(run) {
+    var c = run.coverage;
+    if (!c || !Number.isFinite(Number(c.branch))) return '';
+    var pct = function (v) { return Number(v).toFixed(2); };
+    if (c.alert && c.baseline) {
+      var drop = (Number(c.baseline.branch) - Number(c.branch)).toFixed(2);
+      return '<div class="cron-coverage-alert">' + esc(T('covDrop', { x: pct(c.branch), b: pct(c.baseline.branch), d: drop })) + '</div>';
+    }
+    return '<div class="muted small cron-coverage-note">' + esc(c.baseline ? T('covBase', { x: pct(c.branch), b: pct(c.baseline.branch) }) : T('covNoBase', { x: pct(c.branch) })) + '</div>';
+  }
+  function slowHead(run) { var n = (run.slowCases || []).length; return n ? '<div class="cron-slow-cases-alert"><div>' + esc(T('slowHead', { n: n })) + '</div></div>' : ''; }
+  function slowList(run) { return (run.slowCases || []).map(function (c) { return '<div class="cron-slow-case">' + esc(c.name + ' · ' + c.durationMs + 'ms') + '</div>'; }).join(''); }
+  function bugNote(run) {
+    var ids = run.bugIds || [];
+    if (!ids.length) return '';
+    var links = ids.map(function (id) { return '<span class="cid link" role="button" tabindex="0" data-bug="' + esc(id) + '">' + esc(id) + '</span>'; }).join('、');
+    return '<div class="muted small">' + esc(T('bugs', { n: ids.length })) + links + '</div>';
+  }
+  function manualBadge(run) { return run.trigger === 'manual' ? '<span class="cron-badge muted">' + esc(T('manual')) + '</span>' : ''; }
+
+  // 最近一次摘要：常显、保持紧凑
+  function latestCard(task) {
+    var r = task.latest;
+    // 运行中还没有耗时，只给触发时间
+    var headText = T('triggered') + ' ' + time(r.triggerAt) + (r.status === 'running' ? '' : ' · ' + T('duration') + ' ' + duration(r.durationMs));
+    var head = '<div class="cron-summary-head">' + badge(r) + manualBadge(r) + '<span class="muted small">' + esc(headText) + '</span></div>';
+    if (r.status === 'running') {
+      return '<div class="cron-summary-card">' + head + '<div class="cron-stage-slot">' + esc(T('stageSlot')) + '</div></div>';
+    }
+    var rows = [];
+    if (r.testRan && !r.countsUnknown) rows.push('<div class="cron-counts">' + esc(T('passed', { n: r.displayPass, m: r.displayFail })) + '</div>');
+    if (r.excludedCount) rows.push('<div class="muted small">' + esc(T('excluded', { n: r.excludedCount })) + '</div>');
+    rows.push(coverage(r), slowHead(r));
+    if ((r.keptFailures || []).length) rows.push('<div class="muted small">' + esc(T('keptCount', { n: r.keptFailures.length })) + '</div>');
+    rows.push(bugNote(r));
+    if (!r.lintOk) rows.push('<div class="notice warn">' + esc(T('lintFailed', { x: r.lintError || '' })) + '</div>');
+    if (brief(r.summary)) rows.push('<div class="muted small">' + esc(brief(r.summary)) + '</div>');
+    return '<div class="cron-summary-card">' + head + rows.filter(Boolean).join('') + '</div>';
+  }
+  // 明细（最近一次与历史行相同）；withBugs 为真时带「关联 Bug」链接（最近一次的摘要里已经有了，明细里不重复）
+  function detail(run, withBugs) {
+    var parts = [];
+    if (run.summary) parts.push('<div class="muted small">' + esc(run.summary) + '</div>');
+    if ((run.keptFailures || []).length) parts.push('<div class="muted small">' + esc(T('kept') + run.keptFailures.join('、')) + '</div>');
+    if (run.excludedCount) parts.push('<div class="muted small">' + esc(T('excluded', { n: run.excludedCount })) + '</div>');
+    if (withBugs) parts.push(bugNote(run));
+    parts.push(coverage(run));
+    if ((run.slowCases || []).length) parts.push('<div class="cron-slow-cases-alert">' + slowList(run) + '</div>');
+    parts.push('<pre class="cron-run-output">' + esc(run.output || '') + '</pre>');
+    return '<div class="cron-run-detail">' + parts.filter(Boolean).join('') + '</div>';
+  }
+  function toggleButton(kind, id, open) {
+    return '<button type="button" class="btn small" data-toggle="' + kind + '" data-id="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + esc(open ? T('hide') : T('view')) + '</button>';
+  }
+  function historyRow(run) {
+    var open = !!state.rowOpen[run.id];
+    var main = '<span class="muted small">' + esc(time(run.triggerAt)) + '</span>' + badge(run) + manualBadge(run)
+      + '<span class="muted small">' + esc(T('duration') + ' ' + duration(run.durationMs)) + '</span>'
+      + '<span class="cron-run-row-brief">' + esc(brief(run.summary)) + '</span>'
+      + '<span class="cron-run-row-actions">' + toggleButton('row', run.id, open) + '</span>';
+    var body = '';
+    if (open) {
+      if (state.failed[run.id]) {
+        body = '<div class="notice warn">' + esc(T('loadFailed') + T('simError')) + ' <button type="button" class="btn small" data-retry="' + esc(run.id) + '">' + esc(T('retry')) + '</button></div>';
+      } else if (state.loading[run.id]) {
+        body = '<div class="muted small">' + esc(T('loading')) + '</div>';
+      } else if (state.cache[run.id]) {
+        body = detail(state.cache[run.id], true);
+      }
+    }
+    return '<div class="cron-run-row" data-run-id="' + esc(run.id) + '"><div class="cron-run-row-main">' + main + '</div>' + body + '</div>';
+  }
+  function resultRegion(task) {
+    var openLabel = esc(T('region') + task.name);
+    if (!task.latest) {
+      return '<section class="cron-task-result" data-cron-result="' + esc(task.id) + '" aria-label="' + openLabel + '"><p class="muted small cron-result-empty">' + esc(T('noRuns')) + '</p></section>';
+    }
+    var r = task.latest;
+    var parts = [latestCard(task)];
+    // 展开状态按运行记录保留：最近一次按运行 id 记；新一轮成为最近一次时默认收起
+    if (state.latestOpen[r.id] && r.status !== 'running') parts.push(detail(r));
+    var actions = '<div class="cron-result-actions">' + (r.status === 'running' ? '' : toggleButton('latest', r.id, !!state.latestOpen[r.id]));
+    if (task.history.length) {
+      actions += '<button type="button" class="btn small" data-toggle="history" data-id="' + esc(task.id) + '" aria-expanded="' + (state.historyOpen[task.id] ? 'true' : 'false') + '">' + esc(T('history', { n: task.history.length })) + '</button>';
+    } else {
+      actions += '<span class="muted small">' + esc(T('noEarlier')) + '</span>';
+    }
+    actions += '</div>';
+    parts.push(actions);
+    if (state.historyOpen[task.id]) parts.push('<div class="cron-history">' + task.history.map(historyRow).join('') + '</div>');
+    return '<section class="cron-task-result" data-cron-result="' + esc(task.id) + '" aria-label="' + openLabel + '">' + parts.join('') + '</section>';
+  }
+  function taskCard(task) {
+    var r = task.latest;
+    var lastLine = r && r.status !== 'running'
+      ? '<p class="muted small cron-lastrun">' + esc((r.trigger === 'manual' ? T('manual') + ' · ' : '') + T('lastRun') + ' ' + time(r.triggerAt) + '：' + label(r) + ' · ' + T('duration') + ' ' + duration(r.durationMs)) + '</p>'
+      : '';
+    var statusHtml = r ? badge(r) : '<span class="cron-badge muted">' + esc(T('none')) + '</span>';
+    return '<div class="cron-task" data-task-id="' + esc(task.id) + '">'
+      + '<div class="cron-task-main"><span class="cron-task-name">' + esc(task.name) + '</span><code class="cron-task-cron">' + esc(task.cron) + '</code>' + statusHtml + '</div>'
+      + lastLine
+      + '<div class="cron-task-actions"><button type="button" class="cron-switch" role="switch" aria-checked="' + (task.enabled ? 'true' : 'false') + '" aria-label="' + esc(T('switch') + '：' + task.name) + '"></button>'
+      + '<button type="button" class="btn">' + esc(T('runNow')) + '</button><button type="button" class="btn">' + esc(T('edit')) + '</button><button type="button" class="btn">' + esc(T('del')) + '</button></div>'
+      + '</div>';
+  }
+  function sceneTasks() {
+    if (state.scene === 'noTasks') return [];
+    if (state.scene === 'running') {
+      return [{ id: 'ct-1', name: '每天自动化测试', cron: '30 7 * * *', enabled: true, latest: runningRun, history: [runLatest].concat(runHistory) }];
+    }
+    if (state.scene === 'noRuns') return [{ id: 'ct-1', name: '每天自动化测试', cron: '30 7 * * *', enabled: true, latest: null, history: [] }];
+    return state.tasks;
+  }
+  function render() {
+    var list = sceneTasks();
+    var html = '<div class="cron-toolbar"><p class="cron-project-line muted small">' + esc(T('project')) + '</p><button type="button" class="btn primary">' + esc(T('create')) + '</button></div>';
+    if (!list.length) {
+      html += '<div class="empty"><div class="empty-card"><h3>' + esc(T('noTasksTitle')) + '</h3><p>' + esc(state.lang === 'zh'
+        ? '定时任务按 cron 表达式到点自动在服务端跑一遍 npm test。结果现在也能在本页签每条任务下方查看。点「新建定时任务」创建第一条。'
+        : 'Scheduled tasks run npm test automatically on the server at the cron schedule. Results now also appear under each task in this tab. Click "New scheduled task" to create the first one.') + '</p></div></div>';
+    } else {
+      html += '<div class="cron-task-list">' + list.map(function (task) { return taskCard(task) + resultRegion(task); }).join('') + '</div>';
+    }
+    html += '<p class="muted small">' + esc(state.lang === 'zh'
+      ? '任务类型固定为「跑自动化测试（npm test）」，不接受自定义命令。……（以下为现有文本描述，保持不变）'
+      : 'The task type is fixed to "run automated tests (npm test)"; custom commands are not accepted. … (existing description, unchanged)') + '</p>';
+    el('cronPanel').innerHTML = '<section class="cron-panel">' + html + '</section>';
+    el('pollBtn').disabled = state.scene !== 'multi';
+    el('lateBtn').hidden = state.gates.length === 0;
+  }
+
+  // ---------- 模拟读取：正常短暂等待；勾选后模拟失败或迟到响应（真实界面里是服务端的实际响应） ----------
+  function findRun(id) {
+    var found = null;
+    sceneTasks().concat(state.tasks).forEach(function (task) { [task.latest].concat(task.history || []).forEach(function (run) { if (run && run.id === id) found = run; }); });
+    return found;
+  }
+  function load(runId) {
+    state.loading[runId] = true; delete state.failed[runId];
+    render();
+    var finish = function (ok) {
+      delete state.loading[runId];
+      // 迟到响应只写缓存，不改变展开状态（已收起的行不会被重新展开）
+      if (ok) state.cache[runId] = findRun(runId); else state.failed[runId] = true;
+      render();
+    };
+    if (el('failChk').checked) { setTimeout(function () { finish(false); }, 250); return; }
+    if (el('slowChk').checked) { state.gates.push(function () { finish(true); }); render(); return; }
+    setTimeout(function () { finish(true); }, 200);
+  }
+  function toast(text) { var node = el('toast'); node.textContent = text; node.hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(function () { node.hidden = true; }, 3600); }
+
+  var SCENE_NOTE = {
+    multi: { zh: '场景：两条定时任务，各自的结果区只列自己的运行；任务一有 3 轮历史。', en: 'Scene: two scheduled tasks; each result region lists only its own runs. Task 1 has 3 earlier runs.' },
+    running: { zh: '场景：任务一正在运行。结果区的最近一次位置显示「运行中」，上一轮结果进入历史；虚线框是 REQ-20261204-001 的阶段进度位置。', en: 'Scene: task 1 is running. The latest slot shows "Running"; the previous result moves into history. The dashed box is the stage-progress slot owned by REQ-20261204-001.' },
+    noRuns: { zh: '场景：任务还没有任何运行记录——结果区显示「暂无运行记录」，没有「查看输出」和「历史运行」按钮。', en: 'Scene: the task has no run yet — the region shows "No run records yet" without the output or history buttons.' },
+    noTasks: { zh: '场景：项目里还没有定时任务——沿用现有空态卡片，不显示结果区。', en: 'Scene: no scheduled task in the project — the existing empty card is shown and no result region appears.' },
+  };
+  var LEGENDS = {
+    zh: {
+      legendTitle: '怎么看这个演示',
+      legend1: '结果区紧跟在任务卡片（名称、cron、徽标、「最近一次」一行、操作按钮）下方，页签底部说明仍在最后，没有新页签。',
+      legend2: '「查看输出」就地展开最近一次的明细；「历史运行」默认收起，展开后点某一轮的「查看输出」才读取那一轮的明细（演示里用短暂等待模拟读取）。',
+      legend3: '勾选「模拟读取失败」后再展开某一轮，会看到读取失败与「重试」；勾选「模拟慢速读取」后展开，可在「输出加载中…」时点「收起输出」，再点「放行迟到响应」——已收起的行不会被迟到响应重新展开，再点开也不重复读取。',
+      legend4: '「模拟新一轮跑完」相当于轮询刷新时数据变化：已展开的历史和已读到的明细保持不动，新一轮成为最近一次且默认收起，原来展开的那一轮带着明细进入历史。',
+      legend5: '运行中场景里，虚线框是 REQ-20261204-001（运行阶段与各阶段耗时）的位置，本单不另加一块。',
+    },
+    en: {
+      legendTitle: 'How to read this demo',
+      legend1: 'The result region sits right below its task card (name, cron, badge, "Last run" line, actions); the footer description stays last; no new tab.',
+      legend2: '"View output" expands the latest run in place. "Run history" is collapsed by default; after expanding it, "View output" on a row loads that run\'s details on demand (a short wait stands in for the request).',
+      legend3: 'Tick "Simulate load failure" before expanding a row to see the failure state with "Retry". Tick "Simulate slow load", expand a row, click "Hide output" while it is loading, then "Release late response" — the collapsed row is not re-opened by the late response, and opening it again does not load it twice.',
+      legend4: '"Simulate a new run" mimics a polling refresh with changed data: expanded history and loaded details stay as they are; the new run becomes the latest (collapsed by default) and the previously expanded run keeps its details in history.',
+      legend5: 'In the running scene, the dashed box is where REQ-20261204-001 (run stages and durations) will appear; this item adds no extra block.',
+    },
+  };
+  function renderTexts() {
+    var en = state.lang === 'en';
+    document.documentElement.lang = en ? 'en' : 'zh-CN';
+    el('pageTitle').textContent = en ? 'Scheduled test results in the Tasks module — UI demo' : '定时测试运行结果在任务模块页面展示 — 界面演示';
+    el('pageSub').textContent = en
+      ? 'REQ-20261204-002. This demo shows the "Run results" region under each task card in the Tasks › Scheduled tests tab: latest summary with "View output", run history with per-run details loaded on demand, running state, empty states, Bug links and Chinese/English. Use the buttons to switch scenes; light/dark follows the system.'
+      : 'REQ-20261204-002。演示任务模块「定时任务」页签里、每条任务卡片下方的「运行结果」区：最近一次摘要与「查看输出」、历史运行与某一轮按需读取明细、运行中、空态、Bug 编号直达和中英文。用切换按钮对照各状态；深浅色随系统自适应。';
+    el('langBtn').textContent = en ? '中文' : 'English';
+    el('pollBtn').textContent = en ? 'Simulate a new run' : '模拟新一轮跑完';
+    el('lateBtn').textContent = en ? 'Release late response' : '放行迟到响应';
+    el('failLbl').textContent = en ? 'Simulate load failure' : '模拟读取失败';
+    el('slowLbl').textContent = en ? 'Simulate slow load' : '模拟慢速读取';
+    el('sceneNote').textContent = SCENE_NOTE[state.scene][state.lang];
+    el('drawer').setAttribute('aria-label', en ? 'Item details (demo)' : '条目详情（演示）');
+    el('drawerClose').setAttribute('aria-label', en ? 'Close' : '关闭');
+    var names = en ? ['AI analysis', 'AI development', 'AI summary', 'AI translation', 'Scheduled tests'] : ['AI 分析', 'AI 开发', 'AI 总结', 'AI 翻译', '定时任务'];
+    document.querySelectorAll('[data-tab]').forEach(function (b, i) { b.textContent = names[i]; });
+    Object.keys(LEGENDS.zh).forEach(function (key) { document.querySelector('[data-i18n="' + key + '"]').textContent = LEGENDS[state.lang][key]; });
+  }
+
+  // ---------- 交互 ----------
+  function onToggle(kind, id) {
+    if (kind === 'history') { state.historyOpen[id] = !state.historyOpen[id]; render(); return; }
+    var bag = kind === 'latest' ? state.latestOpen : state.rowOpen;
+    bag[id] = !bag[id];
+    // 收起时不清缓存；展开且尚未读到明细时才读取（已读到的不重复读取）
+    if (kind === 'row' && bag[id] && !state.cache[id] && !state.loading[id] && !state.failed[id]) { load(id); return; }
+    render();
+  }
+  document.addEventListener('click', function (ev) {
+    var target = ev.target.closest('[data-toggle], [data-retry], [data-bug], [data-scene], #langBtn, #pollBtn, #lateBtn, #drawerClose');
+    if (!target) return;
+    if (target.id === 'langBtn') { state.lang = state.lang === 'zh' ? 'en' : 'zh'; renderTexts(); render(); return; }
+    if (target.id === 'pollBtn') {
+      state.seq += 1;
+      var previous = state.tasks[0].latest;
+      if (previous) state.tasks[0].history.unshift(previous);
+      state.tasks[0].latest = { id: 'cr-new-' + state.seq, triggerAt: '2026-12-04T09:30:00.000Z', trigger: '', status: 'ok', durationMs: 1800000, testRan: true, countsUnknown: false, displayPass: 314, displayFail: 0, excludedCount: 3,
+        keptFailures: [], bugIds: [], lintOk: true, lintError: '', coverage: { branch: 52.42, baseline: { branch: 52.42, runId: 'cr-1204' }, alert: false }, slowCases: [],
+        summary: 'npm test 通过（通过 311 · 失败 3）；已排除 3 条未开发条目的预期红灯', output: 'OUTPUT_NEW' };
+      render();
+      toast(state.lang === 'zh' ? '新一轮已结束：它成为最近一次（默认收起），原来展开的那一轮带着明细进入历史。' : 'The new run finished: it becomes the latest (collapsed by default); the previously expanded run keeps its details in history.');
+      return;
+    }
+    if (target.id === 'lateBtn') { state.gates.splice(0).forEach(function (release) { release(); }); return; }
+    if (target.id === 'drawerClose') { el('drawer').hidden = true; return; }
+    if (target.hasAttribute('data-scene')) {
+      state.scene = target.getAttribute('data-scene');
+      state.tasks = initialTasks();
+      state.historyOpen = {}; state.latestOpen = {}; state.rowOpen = {}; state.cache = {}; state.loading = {}; state.failed = {}; state.gates = [];
+      document.querySelectorAll('[data-scene]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === target)); });
+      renderTexts(); render(); return;
+    }
+    if (target.hasAttribute('data-retry')) { load(target.getAttribute('data-retry')); return; }
+    if (target.hasAttribute('data-toggle')) { onToggle(target.getAttribute('data-toggle'), target.getAttribute('data-id')); return; }
+    if (target.hasAttribute('data-bug')) {
+      var bugId = target.getAttribute('data-bug');
+      if (!bugTitles[bugId]) { toast(T('notFound', { id: bugId })); return; } // 真实界面：提示「找不到 <编号>…」并保持详情抽屉关闭
+      el('drawerId').textContent = bugId;
+      el('drawerTitle').textContent = bugTitles[bugId];
+      el('drawerBody').textContent = state.lang === 'zh' ? '演示：真实界面会切到需求看板并打开这条 Bug 的详情抽屉。' : 'Demo: the real UI switches to the board and opens this Bug.';
+      el('drawer').hidden = false;
+    }
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    var link = ev.target.closest && ev.target.closest('[data-bug]');
+    if (!link) return;
+    ev.preventDefault(); link.click();
+  });
+
+  renderTexts();
+  render();
+})();
+</script>
+</body>
+</html>

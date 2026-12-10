@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>覆盖率报告去掉执行日期 · 交互演示</title>
+<style>
+/* 可调参数集中在 :root：配色沿用看板页面的浅色 / 深色变量，保证演示与产品观感一致。 */
+:root {
+  color-scheme: light;
+  --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+  --primary: #2563eb; --on-primary: #ffffff; --warn: #dc2626;
+  --soft: rgba(127, 140, 170, 0.15); --soft-strong: rgba(127, 140, 170, 0.24);
+  --mark: #fff1c9; --mark-line: #b7791f; --hit: rgba(220, 38, 38, 0.10);
+  --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  --backdrop: rgba(10, 16, 26, 0.4);
+  --radius: 8px; --radius-lg: 14px;
+  --font: system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+    --primary: #3b82f6; --on-primary: #ffffff; --warn: #f87171;
+    --soft: rgba(139, 152, 173, 0.16); --soft-strong: rgba(139, 152, 173, 0.26);
+    --mark: #4a3a17; --mark-line: #d9a441; --hit: rgba(248, 113, 113, 0.16);
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+    --backdrop: rgba(0, 0, 0, 0.6);
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+  --primary: #3b82f6; --on-primary: #ffffff; --warn: #f87171;
+  --soft: rgba(139, 152, 173, 0.16); --soft-strong: rgba(139, 152, 173, 0.26);
+  --mark: #4a3a17; --mark-line: #d9a441; --hit: rgba(248, 113, 113, 0.16);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+  --backdrop: rgba(0, 0, 0, 0.6);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.6 var(--font); }
+h1, h2, h3, h4, p, dl, dd { margin: 0; }
+button, select { font: inherit; color: inherit; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- 演示控制区（只用于说明设计，不是产品控件） ---------- */
+.demo-bar { padding: 18px 24px 14px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.demo-bar h1 { font-size: 17px; font-weight: 700; }
+.demo-bar > p { margin-top: 4px; font-size: 13px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 12px; align-items: flex-end; }
+.control { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
+.control select { padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); min-height: 32px; max-width: 100%; }
+.segment { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.segment button { min-height: 32px; padding: 6px 14px; border: 0; background: transparent; cursor: pointer; }
+.segment button + button { border-left: 1px solid var(--border); }
+.segment button[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+.plain-btn { min-height: 32px; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); cursor: pointer; }
+.plain-btn:hover { border-color: var(--muted); }
+
+/* ---------- 主体：左侧还原条目详情，右侧是说明 ---------- */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; padding: 18px 24px 28px; align-items: start; }
+.stage { min-width: 0; }
+.notes { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px 18px; }
+.notes h2 { font-size: 13px; font-weight: 700; margin-top: 16px; }
+.notes h2:first-child { margin-top: 0; }
+.notes p { margin-top: 6px; font-size: 13px; }
+.notes .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.notes table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+.notes th, .notes td { text-align: left; vertical-align: top; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+.notes th { color: var(--muted); font-weight: 600; }
+.notes td:first-child { white-space: nowrap; }
+.check { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-height: 28px; font-size: 13px; cursor: pointer; }
+/* 复选框的可点区域取 24×24（图形本身仍是 16×16），手机宽度下也够 WCAG 2.5.8 的最小目标尺寸 */
+.check input { appearance: none; width: 24px; height: 24px; margin: 0; flex: none; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.check input::before { content: ''; display: block; width: 16px; height: 16px; margin: 4px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); }
+.check input:checked::before { border-color: var(--primary); background: var(--primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat; }
+#trace { min-height: 42px; margin-top: 12px; padding: 8px 10px; border-radius: var(--radius); background: var(--soft); }
+
+/* ---------- 条目详情抽屉（沿用看板抽屉的头部、页签与正文样式） ---------- */
+.drawer { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); display: flex; flex-direction: column; max-width: 640px; margin: 0 auto; }
+.drawer-head { padding: 16px 18px 12px; border-bottom: 1px solid var(--border); }
+.card-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cid { font: 12px var(--mono); color: var(--muted); }
+.drawer-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.tab { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 99px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+.tab[aria-selected='true'] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.drawer-head h2 { margin-top: 10px; font-size: 16px; }
+.drawer-body { padding: 14px 18px 26px; overflow-wrap: anywhere; }
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px 14px; background: var(--soft); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+.meta-grid div { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.meta-grid dt { color: var(--muted); font-size: 12px; }
+.drawer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.btn { appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: var(--radius); padding: 7px 14px; font-size: 13px; font-weight: 550; cursor: pointer; }
+.btn:hover { filter: brightness(1.04); border-color: var(--muted); }
+.btn.accent { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.btn.small { padding: 4px 10px; font-size: 12px; font-weight: 400; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.pane[hidden] { display: none; }
+
+.report-meta { margin: 0 0 10px; font-size: 12.5px; }
+.report-block + .report-block { margin-top: 18px; }
+.block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.block-head h3 { font-size: 17px; font-weight: 700; line-height: inherit; }
+.block-actions { display: flex; gap: 8px; }
+.coverage-report .report-line { margin: 4px 0 8px; }
+.coverage-report pre { margin: .7em 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); font: 12px/1.6 var(--mono); overflow: auto; white-space: pre; }
+.coverage-report > pre { margin: 0; }
+.coverage-report h4 { font-size: 12.5px; font-weight: 600; margin: 14px 0 6px; color: var(--muted); letter-spacing: .02em; }
+.coverage-report p { margin: 4px 0 8px; }
+.coverage-report p.exec-date { margin: 0 0 8px; }
+
+/* 「修改前才有」的一行用浅色底标出，方便对照；产品里没有这个底色 */
+.diff { background: var(--mark); color: var(--text); box-shadow: inset 0 0 0 1px var(--mark-line); border-radius: 4px; padding: 1px 4px; }
+
+/* ---------- 查看未覆盖源码弹层（沿用看板弹层样式） ---------- */
+dialog.uncovered-src { width: min(1080px, 94vw); max-width: none; height: 76vh; max-height: none; padding: 16px 18px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); color: var(--text); box-shadow: var(--shadow); display: flex; flex-direction: column; }
+dialog.uncovered-src:not([open]) { display: none; }
+dialog.uncovered-src::backdrop { background: var(--backdrop); }
+.uncovered-src-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.uncovered-src-title { font-weight: 600; font-size: 15px; }
+.uncovered-src-demo { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }
+.uncovered-src-demo select { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); font: 13px var(--font); min-height: 28px; max-width: 100%; }
+.icon-btn { appearance: none; border: 0; background: transparent; color: var(--muted); font-size: 16px; cursor: pointer; padding: 6px; border-radius: 6px; min-width: 28px; min-height: 28px; }
+.icon-btn:hover { background: var(--soft); color: var(--text); }
+.uncovered-src-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 10px; font-size: 12.5px; color: var(--muted); }
+.uncovered-src-split { flex: 1; min-height: 0; display: flex; gap: 10px; align-items: stretch; }
+.uncovered-src-list { flex: 1 1 33.333%; min-width: 0; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+.uncovered-src-file { display: block; width: 100%; text-align: left; appearance: none; border: 0; background: transparent; color: var(--text); font: 12px var(--mono); padding: 4px 6px; border-radius: 5px; cursor: pointer; word-break: break-all; }
+.uncovered-src-file:hover { background: var(--soft); }
+.uncovered-src-file[aria-pressed='true'] { background: var(--soft-strong); font-weight: 600; }
+.uncovered-src-ranges { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 6px 6px 10px; }
+.uncovered-src-range { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 12px; padding: 1px 8px; border-radius: 10px; cursor: pointer; min-height: 24px; }
+.uncovered-src-range:hover { background: var(--soft); }
+.uncovered-src-range[aria-pressed='true'] { background: var(--soft-strong); font-weight: 600; }
+.uncovered-src-code { flex: 2 1 66.667%; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; overflow: auto; }
+.uncovered-src-state { padding: 4px 6px 10px; }
+.uncovered-src-error { margin: 0; padding: 8px 6px 0; font-size: 12.5px; color: var(--warn); word-break: break-all; }
+.uncovered-src-state .btn { margin: 8px 6px 0; }
+.uncovered-src-loading { margin: 0; padding: 10px; font-size: 12.5px; }
+.uncovered-src-code-view { margin: 0; font: 12px/1.55 var(--mono); min-width: 0; }
+.uncovered-src-line { display: flex; gap: 8px; padding: 0 8px; white-space: pre-wrap; word-break: break-all; }
+.uncovered-src-line.is-hit { background: var(--hit); }
+.uncovered-src-ln { flex: none; min-width: 34px; text-align: right; color: var(--muted); user-select: none; }
+.uncovered-src-text { flex: 1; min-width: 0; }
+
+/* ---------- 提示条（对应看板的 toast） ---------- */
+.toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(92vw, 520px); padding: 9px 14px; border-radius: var(--radius); background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 13px; }
+.toast[hidden] { display: none; }
+.toast.is-error { border-color: var(--warn); color: var(--warn); }
+
+@media (max-width: 960px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .uncovered-src-split { flex-direction: column; }
+  .uncovered-src-list { flex: none; max-height: 34%; }
+  .uncovered-src-demo { order: 3; flex-basis: 100%; margin-left: 0; }
+  .uncovered-src-title { flex: 1 1 auto; }
+  .drawer-tabs { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<header class="demo-bar">
+  <h1>覆盖率报告去掉执行日期 · 交互演示</h1>
+  <p class="muted">用示例数据还原条目详情的「基本信息」「代码检视」页签和「查看未覆盖源码」弹层。这一栏的切换器只用于说明设计，不是要加进产品的控件。</p>
+  <div class="controls">
+    <div class="control">
+      <span id="version-label">对照</span>
+      <div class="segment" role="group" aria-labelledby="version-label">
+        <button type="button" data-version="before" aria-pressed="false">修改前</button>
+        <button type="button" data-version="after" aria-pressed="true">修改后</button>
+      </div>
+    </div>
+    <label class="control">报告内容
+      <select id="shape">
+        <option value="uncovered">有未覆盖行（正常）</option>
+        <option value="covered">全部覆盖（无未覆盖行）</option>
+        <option value="failed">命令失败（有用例失败）</option>
+        <option value="noTable">无覆盖率表</option>
+      </select>
+    </label>
+    <button type="button" class="plain-btn" id="theme">切换深浅色</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage" aria-label="条目详情演示">
+    <article class="drawer" aria-label="条目详情">
+      <header class="drawer-head">
+        <div class="card-top">
+          <span class="cid">REQ-20261126-006</span>
+          <div class="drawer-tabs" role="tablist" aria-label="条目详情页签（演示只还原这两个）">
+            <button type="button" class="tab" role="tab" id="tab-info" aria-controls="pane-info" aria-selected="false">基本信息</button>
+            <button type="button" class="tab" role="tab" id="tab-coverage" aria-controls="pane-coverage" aria-selected="true">代码检视</button>
+          </div>
+        </div>
+        <h2>覆盖率报告的运行输出后面去掉执行日期</h2>
+      </header>
+      <div class="drawer-body">
+        <section class="pane" role="tabpanel" id="pane-info" aria-labelledby="tab-info" hidden>
+          <dl class="meta-grid">
+            <div><dt>状态</dt><dd>已计划</dd></div>
+            <div><dt>类型</dt><dd>需求</dd></div>
+            <div><dt>创建</dt><dd>2026-11-26</dd></div>
+            <div><dt>工作区</dt><dd>atb/REQ-20261126-006</dd></div>
+          </dl>
+          <div class="drawer-actions">
+            <button type="button" class="btn accent" id="gen" title="生成评审报告：用例统计 + 覆盖率 + 代码变更">代码检视</button>
+            <span class="muted small">生成完成后自动切到「代码检视」页签</span>
+          </div>
+        </section>
+        <section class="pane" role="tabpanel" id="pane-coverage" aria-labelledby="tab-coverage"></section>
+      </div>
+    </article>
+  </section>
+
+  <aside class="notes" aria-label="演示说明">
+    <h2>本状态说明</h2>
+    <p id="explain" aria-live="polite"></p>
+    <h2>重新生成与留痕</h2>
+    <p>当前时间：<span id="clock"></span>（东八区，示例）<br>覆盖率报告留痕提交：<strong id="commits"></strong> 次</p>
+    <div class="row">
+      <button type="button" class="plain-btn" id="gen-same">同日再生成（2 小时后）</button>
+      <button type="button" class="plain-btn" id="gen-cross">次日再生成（明天同一时刻）</button>
+    </div>
+    <label class="check"><input type="checkbox" id="output">命令输出有变化（下次生成生效）</label>
+    <label class="check"><input type="checkbox" id="fail">模拟请求失败（下次生成生效）</label>
+    <div class="row"><button type="button" class="plain-btn" id="clear">清空报告（回到未生成）</button></div>
+    <p id="trace" role="status"></p>
+    <h2>差异一览</h2>
+    <table>
+      <thead><tr><th scope="col">位置</th><th scope="col">修改前</th><th scope="col">修改后</th></tr></thead>
+      <tbody>
+        <tr><td>报告预览</td><td>覆盖率代码块下有「执行日期：…」</td><td>没有，直接是「标准错误输出」</td></tr>
+        <tr><td>未覆盖源码弹层</td><td>顶部有「报告执行日期：…」</td><td>只有来源说明</td></tr>
+        <tr><td>次日再生成</td><td>日期变化，重新留痕</td><td>内容不变，跳过留痕</td></tr>
+      </tbody>
+    </table>
+  </aside>
+</main>
+
+<dialog class="uncovered-src" id="viewer" aria-label="查看未覆盖源码">
+  <div class="uncovered-src-head">
+    <span class="uncovered-src-title">查看未覆盖源码</span>
+    <!-- 演示专用：放在弹层里，查看时才能直接切换读取状态；产品里没有这个控件 -->
+    <label class="uncovered-src-demo" for="read">演示：源码读取
+      <select id="read">
+        <option value="normal">正常</option>
+        <option value="loading">读取中</option>
+        <option value="failed">读取失败（可重试）</option>
+        <option value="missing">文件已删除</option>
+        <option value="stale">行号已失效</option>
+      </select>
+    </label>
+    <button type="button" class="icon-btn" id="viewer-close" title="关闭" aria-label="关闭">✕</button>
+  </div>
+  <div class="uncovered-src-meta" data-us-meta></div>
+  <div class="uncovered-src-split"><div class="uncovered-src-list" data-us-list></div><div class="uncovered-src-code" data-us-code></div></div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+
+  const $ = (selector, root) => (root || document).querySelector(selector);
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+
+  // ---------- 示例数据 ----------
+  const NO_ROWS = '（无未覆盖行——本单新增行均已覆盖或无本单新增行）';
+  const UNCOVERED = [
+    { file: 'scripts/demo.mjs', ranges: [[2, 2], [4, 5]] },
+    { file: 'scripts/other.mjs', ranges: [[2, 2]] },
+  ];
+  const SOURCES = {
+    'scripts/demo.mjs': ['// 上下文起点', 'export const first = 1;', '// 中间上下文', 'export const second = 2;', 'export const third = 3;', '// 上下文终点'],
+    'scripts/other.mjs': ['// 另一个文件', 'export const other = 9;', '// 文件结束'],
+  };
+  const SHAPE_LABEL = { uncovered: '有未覆盖行', covered: '全部覆盖', failed: '命令失败', noTable: '无覆盖率表' };
+
+  const state = {
+    version: 'after',
+    read: 'normal',
+    tab: 'coverage',
+    busy: false,
+    generated: true,
+    shape: 'uncovered',       // 当前报告的形态
+    outputChanged: false,     // 当前报告生成时，命令输出是否已变化
+    day: 0, hour: 17,         // 示例时钟：2026-11-27 17:00 起
+    commits: 1,
+    committed: '',            // 最近一次留痕的报告正文
+    selected: 0,              // 弹层当前选中的位置
+    timer: 0,
+  };
+
+  // ---------- 时钟与报告正文（与真实报告的节序、排版一致） ----------
+  function localDate() {
+    const d = new Date(2026, 10, 27 + state.day);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function clockText() {
+    return `${localDate()} ${String(state.hour).padStart(2, '0')}:00`;
+  }
+  // 两种再生成的时钟语义固定，按钮名永远属实：同日 = 当天 2 小时后（最晚 23:00）；次日 = 第二天同一时刻
+  function laterToday() {
+    state.hour = Math.min(state.hour + 2, 23);
+    return false;
+  }
+  function nextDay() {
+    state.day += 1;
+    return true;
+  }
+
+  function buildReport() {
+    const noTable = state.shape === 'noTable';
+    const hasRows = state.shape === 'uncovered' || state.shape === 'failed';
+    // 「命令输出有变化」在演示里的表现：有用例的形态翻转失败数；无表的形态换一条标准错误
+    const failed = (state.shape === 'failed') !== state.outputChanged;
+    const stats = noTable ? [['用例总数', 0], ['失败', 0]] : [['用例总数', 4], ['通过', failed ? 3 : 4], ['失败', failed ? 1 : 0]];
+    const coverage = hasRows
+      ? ['# file | uncovered lines'].concat(UNCOVERED.map(row => `# ${row.file} | ${row.ranges.map(([s, e]) => (s === e ? s : `${s}-${e}`)).join(' ')}`)).join('\n')
+      : NO_ROWS;
+    let stderr = '（无）';
+    if (noTable) stderr = state.outputChanged ? 'node: 无法找到测试文件' : '覆盖率执行没有产出表格';
+    else if (failed) stderr = 'not ok 3 - 用例三：断言失败（预期 1，实际 0）';
+    const lines = ['## 用例统计', ''].concat(stats.map(([k, v]) => `- ${k}：${v}`), ['', '## 覆盖率', '', '', '````text', coverage, '````', '']);
+    if (state.version === 'before') lines.push(`执行日期：${localDate()}`, '');
+    lines.push('## 标准错误输出', '', '````text', stderr, '````', '');
+    return { text: lines.join('\n'), stats, coverage, stderr, hasRows };
+  }
+
+  // ---------- 页签 ----------
+  function selectTab(name) {
+    state.tab = name;
+    for (const key of ['info', 'coverage']) {
+      $(`#tab-${key}`).setAttribute('aria-selected', String(key === name));
+      $(`#pane-${key}`).hidden = key !== name;
+    }
+  }
+  for (const key of ['info', 'coverage']) {
+    $(`#tab-${key}`).addEventListener('click', () => selectTab(key));
+  }
+  $('.drawer-tabs').addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const next = state.tab === 'info' ? 'coverage' : 'info';
+    selectTab(next);
+    $(`#tab-${next}`).focus();
+    event.preventDefault();
+  });
+
+  // ---------- 「代码检视」页签：按看板的展示规则渲染报告 ----------
+  function renderPane() {
+    const pane = $('#pane-coverage');
+    pane.replaceChildren();
+    if (!state.generated) {
+      pane.append(el('p', 'muted', '尚未生成覆盖率报告'));
+      pane.append(el('p', 'muted small', '点击基本信息「代码检视」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告'));
+      return;
+    }
+    const report = buildReport();
+    const meta = el('p', 'report-meta muted', `检视报告生成时间：${clockText()}`);
+    meta.title = '不在本单范围：这是「关键代码变更」那份报告的生成时间';
+
+    const changesHead = el('div', 'block-head');
+    changesHead.append(el('h3', '', '关键代码变更'));
+    const changesBody = el('div', 'block-body');
+    changesBody.append(el('p', 'muted small', '· 新增 2 · 修改 3 · 删除 0（按文件） · 用例总数 6（示例数据）'));
+    const changes = el('section', 'report-block');
+    changes.append(changesHead, changesBody);
+
+    const head = el('div', 'block-head');
+    head.append(el('h3', '', '测试用例覆盖率'));
+    const actions = el('span', 'block-actions');
+    const copy = el('button', 'btn small', '复制');
+    copy.type = 'button';
+    copy.title = '复制全部未覆盖文件及行号';
+    copy.addEventListener('click', () => toast(report.hasRows ? '演示：已复制 2 个文件的未覆盖行（不写入系统剪贴板）' : '无未覆盖行可复制', !report.hasRows));
+    actions.append(copy);
+    if (report.hasRows) {
+      const view = el('button', 'btn small', '查看代码');
+      view.type = 'button';
+      view.id = 'view-uncovered';
+      view.title = '查看未覆盖行的当前工作区源码';
+      view.addEventListener('click', openViewer);
+      actions.append(view);
+    }
+    head.append(actions);
+
+    // 与页签展示规则一致：「用例统计」「覆盖率」两个小标题不显示，统计项连成一行
+    const md = el('div', 'md coverage-report');
+    md.append(el('p', 'report-line', report.stats.map(([k, v]) => `${k} ${v}`).join(' · ')));
+    md.append(el('pre', '', report.coverage));
+    if (state.version === 'before') {
+      const mark = el('mark', 'diff', `执行日期：${localDate()}`);
+      mark.title = '本单要去掉的一行（修改前才有）';
+      const dateLine = el('p', 'exec-date');
+      dateLine.append(mark);
+      md.append(dateLine);
+    }
+    md.append(el('h4', '', '标准错误输出'), el('pre', '', report.stderr));
+    const body = el('div', 'block-body');
+    body.append(md);
+    const block = el('section', 'report-block');
+    block.append(head, body);
+
+    pane.append(meta, changes, block);
+    if (state.busy) {
+      const line = el('p', 'muted small', '正在生成报告…');
+      line.setAttribute('role', 'status');
+      pane.prepend(line);
+    }
+  }
+
+  function renderInfo() {
+    const button = $('#gen');
+    button.disabled = state.busy;
+    button.textContent = state.busy ? '检视中…' : '代码检视';
+  }
+
+  // ---------- 说明区 ----------
+  const EXPLAIN = {
+    after: {
+      uncovered: '「测试用例覆盖率」块里，统计行和代码块下方直接是「标准错误输出」，没有执行日期行，也没有占位文字。点「查看代码」打开弹层，顶部只有来源说明。',
+      covered: '没有未覆盖行时不出现「查看代码」入口；代码块里是占位说明，其下直接是「标准错误输出」。',
+      failed: '命令有用例失败：统计行显示失败数，标准错误原文保留在最后一节；同样没有执行日期行。',
+      noTable: '命令没有产出覆盖率表：覆盖率一节显示既有的占位说明，标准错误原文保留；同样没有执行日期行。',
+    },
+    before: {
+      uncovered: '统计行和代码块下方有一行「执行日期：…」（浅色底标出），其后才是「标准错误输出」。点「查看代码」，弹层顶部还有「报告执行日期：…」。',
+      covered: '代码块下方有一行「执行日期：…」，其后才是「标准错误输出」；没有未覆盖行，所以没有「查看代码」入口。',
+      failed: '命令有用例失败时同样追加执行日期行；标准错误原文保留在最后一节。',
+      noTable: '命令没有产出覆盖率表时同样追加执行日期行；标准错误原文保留在最后一节。',
+    },
+  };
+  const BUSY_TEXT = '生成中：「基本信息」里的「代码检视」按钮显示「检视中…」并禁用，完成后自动切到「代码检视」页签。';
+  const EMPTY_TEXT = '尚未生成：显示空态和操作指引。到「基本信息」点「代码检视」即可生成。';
+
+  function trace(message) {
+    $('#trace').textContent = message;
+  }
+  function renderNotes() {
+    $('#explain').textContent = state.busy ? BUSY_TEXT : !state.generated ? EMPTY_TEXT : EXPLAIN[state.version][state.shape];
+    $('#clock').textContent = clockText();
+    $('#commits').textContent = state.commits;
+  }
+  function renderAll() {
+    renderInfo();
+    renderPane();
+    renderNotes();
+    const dialog = $('#viewer');
+    if (dialog.open) {
+      if (state.generated && buildReport().hasRows) renderViewer();
+      else dialog.close();
+    }
+  }
+
+  // ---------- 提示条 ----------
+  let toastTimer = 0;
+  function toast(message, isError) {
+    const node = $('#toast');
+    node.textContent = message;
+    node.classList.toggle('is-error', Boolean(isError));
+    node.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { node.hidden = true; }, 4000);
+  }
+
+  // ---------- 生成与留痕（按「内容无差异就跳过留痕」的真实规则计算） ----------
+  function generate(moveClock) {
+    if (state.busy) return;
+    const willFail = $('#fail').checked;
+    state.busy = true;
+    const hadReport = state.generated;
+    const from = localDate();
+    const crossed = moveClock();
+    state.outputChanged = $('#output').checked;
+    renderAll();
+    clearTimeout(state.timer);
+    state.timer = setTimeout(() => {
+      state.busy = false;
+      if (willFail) {
+        toast('生成失败：请求超时，请稍后重试', true);
+        trace('本次生成：请求失败，报告保持原样，没有新的留痕提交。可以再点一次「代码检视」重试。');
+      } else {
+        const report = buildReport();
+        state.generated = true;
+        if (report.text !== state.committed) {
+          state.commits += 1;
+          state.committed = report.text;
+          const reason = crossed && state.version === 'before' && hadReport
+            ? `跨过本地零点，执行日期从 ${from} 变为 ${localDate()}`
+            : hadReport ? '命令输出变了，报告内容有变化' : '首次生成报告';
+          trace(`本次生成：${reason}，已留痕提交（提交数 ${state.commits}）。`);
+        } else {
+          const note = crossed && state.version === 'after' ? '虽然跨过了本地零点，但报告不含任何时间信息；' : '';
+          trace(`本次生成：${note}命令输出相同，报告内容无差异，跳过留痕提交（提交数不变）。`);
+        }
+        selectTab('coverage');
+      }
+      renderAll();
+    }, 900);
+  }
+
+  // 「代码检视」按钮：不拨时钟，按当前时刻生成
+  $('#gen').addEventListener('click', () => generate(() => false));
+  $('#gen-same').addEventListener('click', () => generate(laterToday));
+  $('#gen-cross').addEventListener('click', () => generate(nextDay));
+  $('#clear').addEventListener('click', () => {
+    if (state.busy) return;
+    state.generated = false;
+    state.commits = 0;
+    state.committed = '';
+    state.day = 0;
+    state.hour = 17;
+    selectTab('coverage');
+    renderAll();
+    trace('已清空报告：回到「尚未生成」空态。');
+  });
+
+  // ---------- 对照与报告形态 ----------
+  const versionButtons = document.querySelectorAll('[data-version]');
+  for (const button of versionButtons) {
+    button.addEventListener('click', () => {
+      if (state.busy) return;
+      state.version = button.dataset.version;
+      for (const other of versionButtons) {
+        other.setAttribute('aria-pressed', String(other === button));
+      }
+      // 切换对照只是换一个版本来看：上一次留痕的正文也按这个版本计，不会凭空多出一次提交
+      state.committed = state.generated ? buildReport().text : '';
+      renderAll();
+      trace(state.version === 'after'
+        ? '已切到「修改后」：报告预览和弹层都不再显示执行日期。'
+        : '已切到「修改前」：报告预览里有一行执行日期，弹层顶部有报告执行日期。');
+    });
+  }
+  $('#shape').addEventListener('change', event => {
+    if (state.busy) return;
+    state.shape = event.target.value;
+    state.generated = true;
+    state.commits = 1;
+    state.committed = buildReport().text;
+    if (!$('#viewer').open) selectTab('coverage');
+    renderAll();
+    trace(`已切换报告形态：「${SHAPE_LABEL[state.shape]}」。这是一份已生成并留痕过的报告（留痕提交数按 1 次计）。`);
+  });
+
+  // ---------- 查看未覆盖源码弹层 ----------
+  function entries() {
+    const list = [];
+    UNCOVERED.forEach((row, gi) => {
+      row.ranges.forEach(([start, end]) => list.push({ file: row.file, start, end, row: gi }));
+    });
+    return list;
+  }
+
+  function renderViewer() {
+    const dialog = $('#viewer');
+    const list = entries();
+    const entry = list[Math.min(state.selected, list.length - 1)];
+    const meta = $('[data-us-meta]', dialog);
+    const listHost = $('[data-us-list]', dialog);
+    const code = $('[data-us-code]', dialog);
+    // 重绘会替换左侧列表与右侧源码里的控件：先记下焦点在哪，重绘后放回同一位置，键盘操作不中断
+    const active = document.activeElement;
+    const inBody = listHost.contains(active) || code.contains(active);
+    const focusIndex = active && active.dataset ? active.dataset.index : null;
+
+    meta.replaceChildren(el('span', '', '当前工作区源码，可能与报告生成时不同'));
+    if (state.version === 'before') {
+      const mark = el('mark', 'diff', `报告执行日期：${localDate()}`);
+      mark.title = '修改前才有';
+      meta.append(mark);
+    }
+
+    listHost.replaceChildren();
+    UNCOVERED.forEach((row, gi) => {
+      const firstOfRow = list.findIndex(item => item.row === gi);
+      const fileBtn = el('button', 'uncovered-src-file', row.file);
+      fileBtn.type = 'button';
+      fileBtn.dataset.index = String(firstOfRow);
+      fileBtn.setAttribute('aria-pressed', String(entry.row === gi));
+      fileBtn.addEventListener('click', () => { state.selected = firstOfRow; renderViewer(); });
+      listHost.append(fileBtn);
+      const wrap = el('div', 'uncovered-src-ranges');
+      row.ranges.forEach(([start, end], ri) => {
+        const index = firstOfRow + ri;
+        const chip = el('button', 'uncovered-src-range', start === end ? String(start) : `${start}-${end}`);
+        chip.type = 'button';
+        chip.dataset.index = String(index);
+        chip.setAttribute('aria-pressed', String(index === state.selected));
+        chip.title = `${row.file} 第 ${start === end ? start : `${start} 到 ${end}`} 行`;
+        chip.addEventListener('click', () => { state.selected = index; renderViewer(); });
+        wrap.append(chip);
+      });
+      listHost.append(wrap);
+    });
+
+    code.replaceChildren();
+    const lines = SOURCES[entry.file];
+    const shown = entry.start === entry.end ? entry.start : `${entry.start}-${entry.end}`;
+    if (state.read === 'loading') {
+      code.append(el('p', 'muted uncovered-src-loading', '读取中…'));
+    } else if (state.read === 'failed' || state.read === 'missing') {
+      const box = el('div', 'uncovered-src-state');
+      box.append(el('p', 'uncovered-src-error', `无法读取源码：${state.read === 'failed' ? '读取超时' : '文件不存在'}`));
+      if (state.read === 'failed') {
+        const retry = el('button', 'btn small', '重试');
+        retry.type = 'button';
+        retry.addEventListener('click', () => { state.read = 'normal'; $('#read').value = 'normal'; renderViewer(); });
+        box.append(retry);
+      }
+      code.append(box);
+    } else if (state.read === 'stale' && entry.end > 3) {
+      const box = el('div', 'uncovered-src-state');
+      box.append(el('p', 'uncovered-src-error', `行号 ${shown} 超出当前文件范围（共 3 行），无法定位`));
+      code.append(box);
+    } else {
+      const pre = el('pre', 'uncovered-src-code-view');
+      const from = Math.max(1, entry.start - 5);
+      const to = Math.min(lines.length, entry.end + 5);
+      for (let n = from; n <= to; n += 1) {
+        const hit = n >= entry.start && n <= entry.end;
+        const line = el('span', hit ? 'uncovered-src-line is-hit' : 'uncovered-src-line');
+        if (hit) line.setAttribute('data-uncovered-line', String(n));
+        line.append(el('span', 'uncovered-src-ln', String(n)), el('span', 'uncovered-src-text', lines[n - 1]));
+        pre.append(line);
+      }
+      code.append(pre);
+    }
+    const target = focusIndex == null ? null : dialog.querySelector(`[data-index="${focusIndex}"]`);
+    if (target) target.focus();
+    else if (inBody) (dialog.querySelector(`[data-index="${state.selected}"]`) || $('#viewer-close')).focus();
+  }
+
+  function openViewer() {
+    state.selected = 0;
+    const dialog = $('#viewer');
+    if (!dialog.open) dialog.showModal();
+    renderViewer();
+    $('#viewer-close').focus();
+  }
+  $('#viewer-close').addEventListener('click', () => $('#viewer').close());
+  $('#viewer').addEventListener('close', () => {
+    const view = $('#view-uncovered');
+    if (view) view.focus();
+  });
+  $('#read').addEventListener('change', event => {
+    state.read = event.target.value;
+    if ($('#viewer').open) renderViewer();
+  });
+
+  // ---------- 深浅色（跟随系统；按钮可手动切换，不写入任何存储） ----------
+  $('#theme').addEventListener('click', () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+  });
+
+  // ---------- 初始状态：一份已生成并留痕过的报告 ----------
+  state.committed = buildReport().text;
+  trace('初始状态：报告已生成并留痕 1 次。试试「次日再生成」，对比修改前后的留痕提交数。');
+  selectTab('coverage');
+  renderAll();
+})();
+</script>
+</body>
+</html>

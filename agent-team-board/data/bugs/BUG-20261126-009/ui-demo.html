@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>界面演示：覆盖率报告「复制」按钮写入剪贴板的内容</title>
+<style>
+/* 主题变量与看板 scripts/web/style.css 的同名变量保持一致（浅色 / 深色）；
+   --muted-on-bg 是直接落在页面底色上的说明文字，比面板里的 --muted 再深一档以保证可读。 */
+:root {
+  color-scheme: light;
+  --bg: #f4f6f9;
+  --panel: #ffffff;
+  --text: #1b2434;
+  --muted: #66748c;
+  --muted-on-bg: #56647c;
+  --border: #e2e7ef;
+  --primary: #2563eb;
+  --item-bg: #eff6ff;
+  --item-text: #1d4ed8;
+  --note-bg: #fff4df;
+  --note-text: #7a4a00;
+  --warn: #dc2626;
+  --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  --font-body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-body: 14px;
+  --fs-small: 12.5px;
+  --fs-mono: 13px;
+  --lh: 1.55;
+  --r-btn: 8px;
+  --r-card: 10px;
+  --r-pill: 99px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --focus: 2px solid var(--primary);
+  --motion: 160ms ease-out;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] {
+    color-scheme: dark;
+    --bg: #0e131b;
+    --panel: #161d29;
+    --text: #e5eaf3;
+    --muted: #8b98ad;
+    --muted-on-bg: #9aa8bd;
+    --border: #263041;
+    --primary: #3b82f6;
+    --item-bg: #0b1d3a;
+    --item-text: #93c5fd;
+    --note-bg: #352d21;
+    --note-text: #fcd34d;
+    --warn: #f87171;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e131b;
+  --panel: #161d29;
+  --text: #e5eaf3;
+  --muted: #8b98ad;
+  --muted-on-bg: #9aa8bd;
+  --border: #263041;
+  --primary: #3b82f6;
+  --item-bg: #0b1d3a;
+  --item-text: #93c5fd;
+  --note-bg: #352d21;
+  --note-text: #fcd34d;
+  --warn: #f87171;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: var(--fs-body)/var(--lh) var(--font-body); }
+:focus-visible { outline: var(--focus); outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---------- 页面骨架 ---------- */
+main { max-width: 1240px; margin: 0 auto; padding: var(--sp-5); display: grid; gap: var(--sp-4); grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "controls" "drawer" "result" "notes"; }
+@media (min-width: 980px) {
+  main { grid-template-columns: minmax(0, 7fr) minmax(320px, 5fr); grid-template-areas: "head head" "drawer controls" "drawer result" "notes notes"; align-items: start; }
+}
+.page-head { grid-area: head; }
+.page-head h1 { margin: 0 0 var(--sp-1); font-size: 20px; line-height: 1.35; }
+.page-head p { margin: 0; color: var(--muted-on-bg); max-width: 72ch; }
+.controls { grid-area: controls; }
+.drawer { grid-area: drawer; }
+.result { grid-area: result; }
+.notes { grid-area: notes; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-card); padding: var(--sp-4); }
+.panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin-bottom: var(--sp-3); }
+.tag { font-size: var(--fs-small); color: var(--muted); border: 1px solid currentColor; border-radius: var(--r-pill); padding: 0 8px; line-height: 1.5; }
+.hint { margin: 0 0 var(--sp-3); color: var(--muted); font-size: 13px; }
+
+/* ---------- 演示控制 ---------- */
+./* 选项全部摆出来（原生单选钮做成胶囊），鼠标点胶囊、键盘方向键都能切换 */
+.controls .fields { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
+.field { display: grid; gap: var(--sp-1); margin: 0; padding: 0; border: 0; min-width: 0; }
+.field legend, .check { font-size: var(--fs-small); color: var(--muted); padding: 0; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg-opt { position: relative; display: inline-flex; }
+/* 原生单选钮视觉隐藏（读屏与键盘仍可用）：鼠标点的是可见胶囊，由 label 转给单选钮 */
+.seg-opt input { position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.seg-opt span { display: inline-flex; align-items: center; cursor: pointer; border: 1px solid var(--border); border-radius: var(--r-pill); padding: 4px 12px; font-size: var(--fs-small); line-height: 1.55; color: var(--muted); }
+.seg-opt input:hover + span { border-color: var(--muted); }
+.seg-opt input:checked + span { background: var(--primary); border-color: var(--primary); color: #fff; }
+.seg-opt input:focus-visible + span { outline: var(--focus); outline-offset: 2px; }
+.check { display: flex; align-items: center; gap: var(--sp-2); min-height: 34px; color: var(--text); font-size: var(--fs-body); }
+.check input { width: 18px; height: 18px; margin: 0; flex: none; }
+
+/* ---------- 条目详情抽屉（代码检视页签） ---------- */
+.drawer { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
+.drawer-head { padding: var(--sp-4) 18px var(--sp-3); border-bottom: 1px solid var(--border); }
+.card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cid { font-family: var(--font-mono); font-size: var(--fs-small); color: var(--muted); margin-right: 6px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: var(--r-pill); padding: 4px 12px; font-size: var(--fs-small); font-family: inherit; cursor: pointer; }
+.tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.drawer-title { margin: 6px 0 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.drawer-body { padding: 14px 18px 26px; }
+.report-meta { margin: 0 0 var(--sp-3); font-size: var(--fs-small); color: var(--muted); }
+.block + .block { margin-top: 18px; }
+.block-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
+.block-head h2 { margin: 0; font-size: 17px; font-weight: 700; line-height: inherit; }
+.block-acts { display: flex; flex-shrink: 0; gap: var(--sp-2); }
+.btn { appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: var(--r-btn); padding: 4px 10px; font-size: var(--fs-small); font-weight: 550; font-family: inherit; cursor: pointer; }
+.btn:hover { filter: brightness(1.04); border-color: var(--muted); }
+.report-list { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
+.report-row { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 9px var(--sp-3); border-bottom: 1px solid var(--border); }
+.report-row:last-child { border-bottom: 0; }
+.report-row .count { color: var(--muted); }
+.report-line { margin: var(--sp-1) 0; }
+.loading { margin: 0; padding: var(--sp-3); border: 1px dashed var(--border); border-radius: var(--r-btn); color: var(--muted); }
+.coverage-table { margin: var(--sp-3) 0 0; border: 1px solid var(--border); border-radius: var(--r-btn); border-collapse: separate; border-spacing: 0; overflow: hidden; font-family: var(--font-mono); font-size: var(--fs-body); line-height: 1.6; width: 100%; }
+.coverage-table th, .coverage-table td { border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); padding: 6px 12px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.coverage-table tr:last-child > * { border-bottom: 0; }
+.coverage-table > * > *:last-child { border-right: 0; }
+
+/* ---------- 粘贴结果（模拟剪贴板） ---------- */
+.clipboard-state { margin: 0 0 var(--sp-2); font-size: var(--fs-small); color: var(--muted); }
+.parts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); counter-reset: part; }
+.part { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: var(--sp-2); align-items: start; border-radius: var(--r-btn); padding: var(--sp-2); counter-increment: part; }
+.part-tag { font-size: var(--fs-small); color: var(--muted); padding-top: 3px; }
+.part-tag::before { content: counter(part) " "; }
+.part pre { margin: 0; font-family: var(--font-mono); font-size: var(--fs-mono); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: var(--sp-2) var(--sp-3); }
+.part-item { background: var(--item-bg); }
+.part-item .part-tag, .part-item pre { color: var(--item-text); }
+.part-note { background: var(--note-bg); }
+.part-note .part-tag, .part-note pre { color: var(--note-text); }
+.part-list { background: transparent; padding-left: 0; }
+.missing { margin: var(--sp-3) 0 0; padding: 0; list-style: none; display: grid; gap: var(--sp-2); }
+.missing li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--sp-2); color: var(--warn); font-size: var(--fs-small); }
+.missing svg { width: 18px; height: 18px; margin-top: 2px; }
+.empty-clipboard { margin: 0; font-family: var(--font-mono); font-size: var(--fs-mono); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); border: 1px dashed var(--border); border-radius: var(--r-btn); padding: var(--sp-2) var(--sp-3); }
+.result-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
+.utility-say { margin: 0; font-size: var(--fs-small); color: var(--muted); flex: 1 1 16ch; }
+details { margin-top: var(--sp-3); border-top: 1px solid var(--border); padding-top: var(--sp-2); }
+summary { cursor: pointer; font-size: var(--fs-small); color: var(--muted); }
+details pre { margin: var(--sp-2) 0 0; font-family: var(--font-mono); font-size: var(--fs-mono); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 6px; padding: var(--sp-2) var(--sp-3); }
+
+/* ---------- 提示条（与看板 toast 同位同形） ---------- */
+.toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: var(--r-pill); padding: 9px 20px; font-size: 13px; box-shadow: var(--shadow); max-width: min(80vw, 620px); animation: toast-in var(--motion); }
+.toast.err { background: var(--warn); color: #fff; }
+.toast.hidden { display: none; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* 粘贴结果刚被改写时闪一下主色光晕，把视线带到变化处 */
+#paste.fresh { animation: result-in 520ms ease-out; border-radius: var(--r-btn); }
+@keyframes result-in {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 30%, transparent); background: color-mix(in srgb, var(--primary) 7%, transparent); }
+  to { box-shadow: 0 0 0 10px transparent; background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .toast, #paste.fresh { animation: none; } }
+
+.notes { color: var(--muted-on-bg); font-size: var(--fs-body); }
+.notes p { margin: 0 0 var(--sp-1); max-width: 90ch; }
+.notes summary { color: var(--muted-on-bg); font-size: var(--fs-body); }
+@media (max-width: 520px) { .part { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <header class="page-head" data-od-id="head">
+    <h1>界面演示：覆盖率报告「复制」按钮写入剪贴板的内容</h1>
+    <p>先看条目详情「代码检视」页签的样子：用「演示控制」切换版本与报告状态，再点块头的「复制」，到「粘贴结果」里对照缺陷现状与修复后粘贴出来的文本有什么不同。</p>
+  </header>
+
+  <section class="panel controls" aria-labelledby="controlsTitle" data-od-id="controls">
+    <div class="panel-head"><h2 id="controlsTitle">演示控制</h2><span class="tag">仅演示页有</span></div>
+    <div class="fields">
+      <fieldset class="field">
+        <legend>版本</legend>
+        <div class="seg">
+          <label class="seg-opt"><input type="radio" name="version" value="after" checked><span>修复后</span></label>
+          <label class="seg-opt"><input type="radio" name="version" value="before"><span>缺陷现状</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="field">
+        <legend>报告状态</legend>
+        <div class="seg">
+          <label class="seg-opt"><input type="radio" name="report" value="rows" checked><span>有未覆盖行</span></label>
+          <label class="seg-opt"><input type="radio" name="report" value="empty"><span>无未覆盖行</span></label>
+          <label class="seg-opt"><input type="radio" name="report" value="loading"><span>加载中</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="field">
+        <legend>主题</legend>
+        <div class="seg">
+          <label class="seg-opt"><input type="radio" name="theme" value="auto" checked><span>跟随系统</span></label>
+          <label class="seg-opt"><input type="radio" name="theme" value="light"><span>浅色</span></label>
+          <label class="seg-opt"><input type="radio" name="theme" value="dark"><span>深色</span></label>
+        </div>
+      </fieldset>
+      <label class="check" for="denied"><input type="checkbox" id="denied">剪贴板拒绝写入</label>
+    </div>
+  </section>
+
+  <section class="drawer" aria-label="条目详情抽屉的代码检视页签" data-od-id="drawer">
+    <header class="drawer-head">
+      <div class="card-top">
+        <span class="cid" id="itemId"></span>
+        <nav class="tabs" aria-label="详情分页">
+          <button type="button" class="tab demo-only">基本信息</button>
+          <button type="button" class="tab demo-only">说明</button>
+          <button type="button" class="tab demo-only">设计</button>
+          <button type="button" class="tab demo-only">测试用例</button>
+          <button type="button" class="tab demo-only">自测报告</button>
+          <button type="button" class="tab active" aria-current="page">代码检视</button>
+        </nav>
+      </div>
+      <p class="drawer-title" id="itemTitle"></p>
+    </header>
+    <div class="drawer-body">
+      <p class="report-meta">检视报告生成时间：11/28 19:49</p>
+      <section class="block" aria-labelledby="changesTitle">
+        <div class="block-head"><h2 id="changesTitle">关键代码变更</h2></div>
+        <div class="report-list">
+          <div class="report-row"><span>配置变更 <span class="count">· 0 处</span></span></div>
+          <div class="report-row"><span>测试用例变更 <span class="count">· 新增 1 个文件（按文件）</span></span></div>
+          <div class="report-row"><span>公开接口变更 <span class="count">· 新增 0 · 修改 0 · 删除 0</span></span></div>
+        </div>
+      </section>
+      <section class="block" aria-labelledby="coverageTitle">
+        <div class="block-head">
+          <h2 id="coverageTitle">测试用例覆盖率</h2>
+          <div class="block-acts">
+            <button type="button" class="btn" id="copy" title="复制条目信息及全部未覆盖文件及行号">复制</button>
+            <button type="button" class="btn" id="viewSource" title="查看未覆盖行的当前工作区源码" hidden>查看代码</button>
+          </div>
+        </div>
+        <div id="coverageBody"></div>
+      </section>
+    </div>
+  </section>
+
+  <section class="panel result" aria-labelledby="resultTitle" data-od-id="result">
+    <div class="panel-head"><h2 id="resultTitle">粘贴结果</h2><span class="tag">模拟剪贴板</span></div>
+    <p class="hint">等同你点「复制」后到别处粘贴出来的文本。嵌入看板时演示页不能写系统剪贴板，所以在这里模拟。</p>
+    <p class="clipboard-state" id="clipboardState"></p>
+    <div id="paste"></div>
+    <p class="utility-say" id="utilitySay" role="status"></p>
+    <div class="result-acts">
+      <button type="button" class="btn" id="copyReal">把这段文本复制到系统剪贴板</button>
+    </div>
+    <details>
+      <summary id="otherSummary"></summary>
+      <pre id="otherPre"></pre>
+    </details>
+  </section>
+
+  <aside class="notes" data-od-id="notes">
+    <details>
+    <summary>演示说明与数据来源</summary>
+    <p><strong>数据来源：</strong>条目编号、标题、统计数字与清单第一行取自缺陷截图，属于真实数据；清单第二行是为演示追加的，用来看多个文件时每个文件各占一行。</p>
+    <p><strong>加载中：</strong>看板里报告是异步渲染的，渲染完成前「复制」按钮已经出现。此时点「复制」会按无未覆盖行处理（红色提示、不写剪贴板），这是现状，本单不修改；本页约 1 秒后自动渲染出清单，可以再点一次。</p>
+    <p><strong>修复后多出来的措辞</strong>（「以下是本条目新增代码中测试未覆盖的行」）是参考写法，实现可以调整，验收只看三部分内容是否齐全。</p>
+    </details>
+  </aside>
+</main>
+
+<div class="toast hidden" id="toast" role="status" tabindex="0"></div>
+
+<script>
+(function () {
+  // 演示数据：编号、标题、统计与清单第一行来自缺陷截图；第二行清单为演示追加。
+  var ITEM = { id: 'BUG-20261126-009', title: '覆盖率报告中的复制按钮要把条目的信息也一起复制，以及说清楚这是未覆盖行' };
+  var ROWS = [
+    ['scripts/atb.mjs', '392-396 406-413 415-416 422-444 514-522 547 558-563 682-684 744 1189 2043 2201-2202'],
+    ['scripts/web/case-ref.js', '345 349'],
+  ];
+  var NOTE = '以下是本条目新增代码中测试未覆盖的行（文件: 行号）：';
+  var BASELINE = '昨天复制的待办：回看 REQ-20261031-001 的检视报告';
+  var TOAST_MS = 3200; // 与看板 toast 的自动隐藏时长一致
+  var LOAD_MS = 1000;
+
+  var state = { version: 'after', report: 'rows', denied: false, clipboard: BASELINE, copied: false, outcome: null };
+  var loadTimer = null;
+  var toastTimer = null;
+  var toastPaused = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+  function radioValue(name) { return document.querySelector('input[name="' + name + '"]:checked').value; }
+  function setRadio(name, value) { document.querySelector('input[name="' + name + '"][value="' + value + '"]').checked = true; }
+  function onRadio(name, handler) {
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="' + name + '"]'), function (input) { input.addEventListener('change', handler); });
+  }
+  var deniedEl = $('denied');
+  var copyBtn = $('copy');
+  var viewSourceBtn = $('viewSource');
+  var coverageBody = $('coverageBody');
+  var pasteEl = $('paste');
+  var clipboardStateEl = $('clipboardState');
+  var utilitySayEl = $('utilitySay');
+  var otherSummary = $('otherSummary');
+  var otherPre = $('otherPre');
+  var toastEl = $('toast');
+
+  function listText() { return ROWS.map(function (row) { return row[0] + ': ' + row[1]; }).join('\n'); }
+  function fullText() { return ITEM.id + ' ' + ITEM.title + '\n' + NOTE + '\n' + listText(); }
+  function textFor(version) { return version === 'after' ? fullText() : listText(); }
+
+  // 提示条：自动隐藏 3.2 秒，鼠标悬停或键盘聚焦时暂停（离开后重新计时）。
+  function toast(message, isError) {
+    toastEl.textContent = message;
+    toastEl.classList.toggle('err', !!isError);
+    toastEl.classList.remove('hidden');
+    scheduleToastHide();
+  }
+  function scheduleToastHide() {
+    clearTimeout(toastTimer);
+    if (toastPaused) return;
+    toastTimer = setTimeout(function () { toastEl.classList.add('hidden'); }, TOAST_MS);
+  }
+  toastEl.addEventListener('mouseenter', function () { toastPaused = true; clearTimeout(toastTimer); });
+  toastEl.addEventListener('mouseleave', function () { toastPaused = false; scheduleToastHide(); });
+  toastEl.addEventListener('focus', function () { toastPaused = true; clearTimeout(toastTimer); });
+  toastEl.addEventListener('blur', function () { toastPaused = false; scheduleToastHide(); });
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  // 覆盖率块正文：统计两行 + 未覆盖行清单（或空态说明 / 加载中占位）。
+  function renderCoverage() {
+    coverageBody.textContent = '';
+    var loading = state.report === 'loading';
+    var empty = state.report === 'empty';
+    coverageBody.appendChild(el('p', 'report-line', '用例总数 20 · 通过 20 · 失败 0 · 取消 0 · 跳过 0'));
+    coverageBody.appendChild(el('p', 'report-line', empty ? '本单新增行覆盖 238/238（100.00%）' : '本单新增行覆盖 176/238（73.95%）'));
+    if (loading) {
+      coverageBody.appendChild(el('p', 'loading', '报告加载中…（演示约 1 秒后渲染出清单）'));
+    } else if (empty) {
+      coverageBody.appendChild(el('p', 'report-line', '（无未覆盖行——本单新增行均已覆盖或无本单新增行）'));
+    } else {
+      var table = el('table', 'coverage-table');
+      var head = el('tr');
+      head.appendChild(el('th', '', 'file'));
+      head.appendChild(el('th', '', 'uncovered lines'));
+      table.appendChild(head);
+      ROWS.forEach(function (row) {
+        var tr = el('tr');
+        tr.appendChild(el('td', '', row[0]));
+        tr.appendChild(el('td', '', row[1]));
+        table.appendChild(tr);
+      });
+      coverageBody.appendChild(table);
+    }
+    viewSourceBtn.hidden = state.report !== 'rows';
+    copyBtn.title = state.version === 'after' ? '复制条目信息及全部未覆盖文件及行号' : '复制全部未覆盖文件及行号';
+  }
+
+  // 粘贴结果：修复后标出三部分；缺陷现状只有清单并说明 Agent 缺了什么。
+  function renderPaste(flash) {
+    pasteEl.textContent = '';
+    if (flash) {
+      pasteEl.classList.remove('fresh');
+      void pasteEl.offsetWidth; // 重新触发一次闪光动画
+      pasteEl.classList.add('fresh');
+    }
+    if (!state.copied) {
+      pasteEl.appendChild(el('pre', 'empty-clipboard', '（还没点过「复制」）\n剪贴板里现在是：' + state.clipboard));
+      clipboardStateEl.textContent = '剪贴板现状：复制前的内容，没有变。';
+    } else if (state.version === 'after') {
+      var parts = el('ol', 'parts');
+      [['part-item', '条目信息', ITEM.id + ' ' + ITEM.title], ['part-note', '清单性质说明', NOTE], ['part-list', '未覆盖行清单', listText()]].forEach(function (part) {
+        var li = el('li', 'part ' + part[0]);
+        li.appendChild(el('span', 'part-tag', part[1]));
+        li.appendChild(el('pre', '', part[2]));
+        parts.appendChild(li);
+      });
+      pasteEl.appendChild(parts);
+      clipboardStateEl.textContent = '剪贴板现状：已更新为上面的文本（' + ROWS.length + ' 个文件）。';
+    } else {
+      var only = el('ol', 'parts');
+      var li = el('li', 'part part-list');
+      li.appendChild(el('span', 'part-tag', '未覆盖行清单'));
+      li.appendChild(el('pre', '', listText()));
+      only.appendChild(li);
+      pasteEl.appendChild(only);
+      var missing = el('ul', 'missing');
+      ['缺条目信息：Agent 不知道这份清单属于哪个条目，也没法打开条目。', '缺清单性质说明：Agent 不知道这些行号是测试没覆盖到的行。'].forEach(function (text) {
+        var item = el('li');
+        item.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2.5 15 13.5H1z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>';
+        item.appendChild(el('span', '', text));
+        missing.appendChild(item);
+      });
+      pasteEl.appendChild(missing);
+      clipboardStateEl.textContent = '剪贴板现状：已更新，但只有清单——Agent 还缺下面两样信息。';
+    }
+    // 最近一次点「复制」没写进剪贴板时，说明原因和下一步
+    if (state.outcome === 'empty') clipboardStateEl.textContent = '剪贴板现状：没有变。报告没有未覆盖行，这次点击没有写入（也没有写入只有条目信息、没有清单的内容）。';
+    if (state.outcome === 'failed') clipboardStateEl.textContent = '剪贴板现状：没有变。剪贴板拒绝写入，原内容保留。取消勾选「剪贴板拒绝写入」后再点「复制」即可重试。';
+    var other = state.version === 'after' ? 'before' : 'after';
+    otherSummary.textContent = '对照另一版本（' + (other === 'after' ? '修复后' : '缺陷现状') + '）点「复制」后会得到什么';
+    otherPre.textContent = textFor(other);
+  }
+
+  function render() {
+    renderCoverage();
+    renderPaste();
+  }
+
+  function stopLoading() {
+    clearTimeout(loadTimer);
+    loadTimer = null;
+  }
+
+  copyBtn.addEventListener('click', function () {
+    if (state.report !== 'rows') {
+      state.outcome = 'empty';
+      renderPaste();
+      toast('无未覆盖行可复制', true);
+      return;
+    }
+    if (state.denied) {
+      state.outcome = 'failed';
+      renderPaste();
+      toast('复制失败', true);
+      return;
+    }
+    state.outcome = 'copied';
+    state.clipboard = textFor(state.version);
+    state.copied = true;
+    renderPaste(true);
+    toast('已复制 ' + ROWS.length + ' 个文件的未覆盖行，可粘贴给 Agent 进一步处理');
+  });
+
+  viewSourceBtn.addEventListener('click', function () {
+    toast('「查看代码」弹层不在本演示范围内（REQ-20261124-006 的功能，本单不修改）');
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.tab.demo-only'), function (tab) {
+    tab.addEventListener('click', function () {
+      toast('本演示只还原「代码检视」页签');
+    });
+  });
+
+  onRadio('version', function () {
+    state.version = radioValue('version');
+    state.copied = false;
+    state.outcome = null;
+    state.clipboard = BASELINE;
+    render();
+  });
+  onRadio('report', function () {
+    stopLoading();
+    state.report = radioValue('report');
+    if (state.report === 'loading') {
+      loadTimer = setTimeout(function () {
+        loadTimer = null;
+        state.report = 'rows';
+        setRadio('report', 'rows');
+        render();
+      }, LOAD_MS);
+    }
+    render();
+  });
+  onRadio('theme', function () {
+    document.documentElement.dataset.theme = radioValue('theme');
+  });
+  deniedEl.addEventListener('change', function () {
+    state.denied = deniedEl.checked;
+  });
+
+  // 嵌入看板时演示页在沙箱 iframe 里，浏览器默认禁用剪贴板权限策略——能查到就先不调用，免得控制台报错。
+  function systemClipboardBlocked() {
+    var policy = document.permissionsPolicy || document.featurePolicy;
+    return !!(policy && typeof policy.allowsFeature === 'function' && !policy.allowsFeature('clipboard-write'));
+  }
+
+  // 工具按钮：由用户主动触发，尝试写系统剪贴板；不支持或被禁时全选文本让人手动复制。
+  $('copyReal').addEventListener('click', async function () {
+    try {
+      if (systemClipboardBlocked() || !navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('unsupported');
+      await navigator.clipboard.writeText(state.clipboard);
+      utilitySayEl.textContent = '已写入系统剪贴板，可以到别处粘贴试试。';
+    } catch (error) {
+      var range = document.createRange();
+      range.selectNodeContents(pasteEl);
+      var selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      utilitySayEl.textContent = '当前环境不能写系统剪贴板（嵌入看板时常见）。已帮你全选上面的文本，请按 ⌘C 或 Ctrl+C 手动复制。';
+    }
+  });
+
+  $('itemId').textContent = ITEM.id;
+  $('itemTitle').textContent = ITEM.title;
+  render();
+})();
+</script>
+</body>
+</html>

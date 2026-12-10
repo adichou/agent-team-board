@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>代码检视 · 变更明细弹层演示（BUG-20261201-005）</title>
+<style>
+:root{--bg:#f4f6f9;--text:#1b2434;--muted:#66748c;--border:#e2e7ef;--ok-text:#047857;--inprogress:#d97706;--warn:#dc2626;--dv-add-bg:#e6ffec;--dv-del-bg:#ffebe9;--accent:#2f6fed}
+body{font:14px system-ui;color:var(--text);background:var(--bg);margin:24px auto;padding:0 16px;max-width:1100px}
+h1{font-size:18px;margin:0 0 6px}.lead{color:var(--muted);margin:0 0 14px}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}select,button{font:inherit}
+.panel{background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.report-row{display:flex;justify-content:space-between;gap:12px;padding:9px 4px;border-bottom:1px solid var(--border);align-items:center}
+.report-row:last-child{border-bottom:0}.muted{color:var(--muted)}.btn{padding:4px 10px;border:1px solid var(--border);border-radius:6px;background:#fff;cursor:pointer}
+.btn.small{font-size:12px}
+.unread{color:var(--muted);margin:6px 0 0}
+/* 弹层：沿用产品 case-tips 宽版两栏（左 1/3 右 2/3，72vh） */
+.overlay{position:fixed;inset:0;background:rgba(20,26,38,.45);display:none;align-items:center;justify-content:center}
+.overlay.show{display:flex}
+.modal{background:#fff;border-radius:10px;width:min(1080px,94vw);height:72vh;min-height:420px;display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);font-weight:600}
+.close{border:0;background:none;font-size:16px;cursor:pointer;color:var(--muted)}
+.body{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px}
+.split{flex:1;min-height:0;display:flex;gap:10px;align-items:stretch}
+.left{flex:1 1 33.333%;min-width:0;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:8px 8px}
+.right{flex:2 1 66.667%;min-width:0;display:flex;flex-direction:column;overflow:auto}
+.empty-left,.empty-right{color:var(--muted);padding:8px}
+/* 提交时间线：圆点 + 竖线，旧在上新在下 */
+.commit{position:relative;padding:0 0 10px 22px}
+.commit::before{content:"";position:absolute;left:6px;top:16px;bottom:-4px;width:2px;background:var(--border)}
+.commit:last-child::before{display:none}
+.dot{position:absolute;left:1px;top:5px;width:11px;height:11px;border-radius:50%;background:#fff;border:2px solid var(--muted)}
+.commit.active>.dot{border-color:var(--accent);background:var(--accent)}
+.toggle{width:100%;text-align:left;border:0;background:none;cursor:pointer;color:var(--text);padding:3px 4px;border-radius:5px;font-family:inherit;font-size:12.5px}
+.toggle::before{content:"▸";display:inline-block;width:14px;color:var(--muted)}
+.commit[data-open="true"] .toggle::before{content:"▾"}
+.toggle .hash{font-family:ui-monospace,Menlo,monospace;color:var(--accent);margin-right:6px}
+.commit.active>.toggle{background:rgba(127,140,170,.22);font-weight:600}
+.files{padding-left:14px}
+details.dir{margin:2px 0}details.dir>summary{list-style:none;cursor:pointer;color:var(--muted);font-size:12px;padding:2px 4px}
+details.dir>summary::before{content:"▸ ";display:inline}details.dir[open]>summary::before{content:"▾ "}
+.file{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none;font:inherit;font-size:12px;color:var(--text);padding:3px 6px;border-radius:5px;cursor:pointer;word-break:break-all}
+.file:hover{background:rgba(127,140,170,.15)}.file.active{background:rgba(127,140,170,.22);font-weight:600}
+.tag{flex:none;font-size:11px;padding:1px 6px;border-radius:999px;border:1px solid currentColor}
+.tag.A{color:var(--ok-text)}.tag.M{color:var(--inprogress)}.tag.D{color:var(--warn)}
+.none{color:var(--muted);padding:2px 6px 2px 14px;font-size:12px}
+.file-title{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0 8px}
+.file-title .sub{color:var(--muted);font-weight:400}
+.dv{border:1px solid var(--border);border-radius:6px;padding:8px;overflow:auto;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.6;flex:1;min-height:0}
+.dv-line{white-space:pre-wrap}.dv-line.add{background:var(--dv-add-bg)}.dv-line.del{background:var(--dv-del-bg)}
+.sign{display:inline-block;width:14px}
+.dv-line.note{color:var(--muted)}
+.region{display:flex;flex-direction:column;min-height:0;flex:1}.region+.region{margin-top:8px}
+.region-title{font-weight:600;padding:2px 0 4px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}
+</style>
+<h1>代码检视 · 变更明细弹层</h1>
+<p class="lead">修复后的样子：四行摘要的数字都和各自弹层同源（全部读逐笔数据）；弹层左栏按「提交 → 目录 → 文件」排列，提交从旧到新。切换下面的状态，或点各行的「详情」体验。</p>
+<div class="bar"><label>演示状态 <select id="state"><option value="ready">正常（新报告，带逐笔数据）</option><option value="partial">部分提交读不到</option><option value="legacy">旧报告（无逐笔数据）</option></select></label><span id="hint" class="muted"></span></div>
+<div class="panel" id="report"><div id="rows"></div><p id="unread" class="unread"></p></div>
+<div class="overlay" id="overlay"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="title"><div class="head"><span id="title"></span><button type="button" class="close" aria-label="关闭">✕</button></div><div class="body"><div class="split"><div class="left" id="left"></div><div class="right" id="right"></div></div></div></div></div>
+<div class="legend"><span>新增 = 绿</span><span>修改 = 橙</span><span>删除 = 红</span><span>默认只展开一笔提交，其余收起</span><span>右栏保持现状：文件路径、行数、提交、复制、行级差异</span><span>测试用例变更的右栏分「用例明细 / 代码变更（相对上一笔）」两框</span></div>
+<script>
+// 演示数据：三笔关联提交（旧 → 新）。逐笔 = 每笔提交 × 四类文件；聚合 = 相对开发开始的净变化。
+const COMMITS=[
+ {short:'79bd800',subject:'doc: 创建条目 REQ-20261201-002',unreadable:false},
+ {short:'1c1aa58',subject:'test: 代码检视报告按提交逐笔展示 REQ-20261201-002',unreadable:false},
+ {short:'afc9b5c',subject:'test: 回归补充 REQ-20261201-002',unreadable:false},
+];
+const ITEMS='agent-team-board/data/requirements/REQ-20261201-002';
+const PER_COMMIT={
+ config:[{c:0,dir:ITEMS,file:'design.md',status:'A',sub:'（+12 −0）',rows:[['add','# 设计 — REQ-20261201-002'], ['add','- 状态：submitted']]},
+        {c:1,dir:ITEMS,file:'licenses.md',status:'M',sub:'（+3 −1）',rows:[['del','- 无第三方依赖'],['add','- litenvi-node 0.1.0（MIT）']]}],
+ tests:[{c:1,dir:'scripts/tests/ui/requirements',file:'item-report.test.mjs',status:'M',sub:'（用例 新增 0 · 修改 1 · 删除 0 · 未改 3）',cases:[['修改','SC-ITEM-REPORT-01'],'harness'],rows:[['del','-  await expect(changes, \'配置行应为状态计数\')'],['add','-  // REQ-20261201-002：四类分类'],['add','-  assert.equal(await changes.locator(\'.report-row\').count(), 4)']]},
+       {c:2,dir:'scripts/tests/ui/requirements',file:'per-commit-req-20261201-002.test.mjs',status:'A',sub:'（用例 新增 1 · 修改 0 · 删除 0 · 未改 0）',cases:[['新增','SC-PER-COMMIT-01']],rows:[['add','+ test(\'SC-PER-COMMIT-01 保留临时测试及分析与混合提交\', ...)']]}],
+ api:[{c:1,dir:'scripts/lib',file:'case-dev-changes.mjs',status:'M',sub:'（新增 2 · 修改 0 · 删除 0）',rows:[['add','+ f_timelineEntries'],['add','+ f_unreadableCommits']]}],
+ docs:[{c:0,dir:ITEMS,file:'README.md',status:'A',sub:'（+12 −0）',rows:[['add','# REQ-20261201-002 代码检视报告按提交逐笔展示…'],['add','- 状态：submitted']]},
+       {c:0,dir:ITEMS,file:'design.md',status:'A',sub:'（+8 −0）',rows:[['add','## 方案']]}],
+};
+// 旧报告：只有聚合数据，按 新增/修改/删除 分组
+const LEGACY={config:[['M','eslint.config.mjs','（+1 −1）']],tests:[['M','scripts/tests/ui/requirements/item-report.test.mjs','（用例 +0 −0 · 行 +11 −7）']],api:[['M','scripts/lib/case-dev-changes.mjs','（新增 2 · 修改 0 · 删除 0）']]};
+const CATS=[['config','配置变更'],['tests','测试用例变更'],['api','公开接口变更'],['docs','需求说明文档变更']];
+const EXTRA={tests:' · 用例总数 4 · AI 开发后变更：新增 0 · 修改 0 · 删除 0'};
+const STATUS={A:'新增',M:'修改',D:'删除'};
+const $=s=>document.querySelector(s);
+let state='ready',active=null,open={};
+function f_visible(cat){ // 读不到的提交不进左栏（照旧在摘要行下方标明）
+ return (PER_COMMIT[cat]||[]).filter(it=>!COMMITS[it.c].unreadable);
+}
+function f_renderRows(){
+ $('#rows').replaceChildren();
+ for(const [cat,label] of CATS){
+  if(state==='legacy'&&cat==='docs')continue;
+  const list=state==='legacy'?LEGACY[cat]:f_visible(cat);
+  const count={A:0,M:0,D:0};for(const it of list)count[it.status]++;
+  const text=cat==='api'&&state!=='legacy'?`新增 ${count.A} · 修改 ${count.M} · 删除 ${count.D}`:(cat==='docs'&&!list.length?'无变更':`新增 ${count.A} · 修改 ${count.M} · 删除 ${count.D}${cat==='tests'?'（按文件）':''}`);
+  const row=document.createElement('div');row.className='report-row';row.dataset.cat=cat;
+  row.innerHTML=`<span>${label} <span class="muted">· ${text}${EXTRA[cat]||''}</span></span>`;
+  const btn=document.createElement('button');btn.type='button';btn.className='btn small';btn.dataset.reportTips=cat;btn.textContent='详情';
+  // 新报告：即使分类为空也保留「详情」；旧报告：维持现状（空分类不显示按钮）
+  btn.hidden=state==='legacy'&&!list.length;
+  btn.onclick=()=>f_open(cat,label);row.append(btn);$('#rows').append(row);
+ }
+ $('#unread').textContent=state==='partial'?'无法读取 afc9b5c test: 回归补充 REQ-20261201-002：这一笔的变更内容缺失，其余提交仍可检视。':'';
+ $('#hint').textContent=state==='legacy'?'旧报告：三行保留现有聚合弹层（按新增/修改/删除分组），不显示需求说明文档行。':state==='partial'?'读不到的提交在摘要行下方标明，左栏只列读得到的提交。':'新报告：四行数字 = 弹层文件行按状态分组的数量。';
+ if(active)f_open(active.cat,active.label);
+}
+function f_open(cat,label){
+ active={cat,label};open={};$('#overlay').classList.add('show');$('#title').textContent=`${label} · 变更明细`;
+ const left=$('#left'),right=$('#right');left.replaceChildren();right.replaceChildren();
+ const legacy=state==='legacy';
+ const list=legacy?LEGACY[cat]:f_visible(cat);
+ if(legacy){ // 旧报告：三组
+  for(const key of ['A','M','D']){const sec=document.createElement('div');sec.className='muted';sec.style.padding='6px 4px 2px';sec.textContent=`${STATUS[key]}（${list.filter(x=>x[0]===key).length}）`;left.append(sec);
+   for(const [st,file,sub] of list.filter(x=>x[0]===key)){const b=document.createElement('button');b.type='button';b.className='file';b.dataset.splitFile=file;b.dataset.splitStatus=st;b.innerHTML=`<span>${file}<span class="muted"> ${sub}</span></span><span class="tag ${st}">${STATUS[st]}</span>`;b.onclick=()=>f_pickLegacy(b,file,sub);left.append(b);}}
+  const first=left.querySelector('.file');if(first){first.classList.add('active');f_pickLegacy(first,...LEGACY[cat][0].slice(1));}else right.innerHTML='<p class="empty-right">左侧暂无变更项</p>';
+  return;
+ }
+ // 新报告：提交时间线 → 目录 → 文件
+ if(!COMMITS.some(c=>!c.unreadable)&&!list.length){left.innerHTML='<p class="empty-left">无变更</p>';right.innerHTML='<p class="empty-right">左侧暂无变更项</p>';return;}
+ let firstBtn=null;
+ COMMITS.forEach((c,idx)=>{
+  if(c.unreadable)return;
+  const mine=list.filter(it=>it.c===idx);
+  const box=document.createElement('div');box.className='commit';box.dataset.splitCommit=c.short;box.dataset.open='false';
+  box.innerHTML=`<span class="dot"></span><button type="button" class="toggle" data-split-commit-toggle aria-expanded="false"><span class="hash">${c.short}</span>${c.subject}</button>`;
+  const files=document.createElement('div');files.className='files';files.hidden=true;
+  if(!mine.length){files.innerHTML='<div class="none">无变更</div>';}
+  else{
+   for(const dir of [...new Set(mine.map(it=>it.dir))]){
+    const det=document.createElement('details');det.className='dir';const sum=document.createElement('summary');sum.textContent=dir;det.append(sum);
+    for(const it of mine.filter(x=>x.dir===dir)){
+     const b=document.createElement('button');b.type='button';b.className='file';b.dataset.splitFile=it.file;b.dataset.splitStatus=it.status;
+     b.innerHTML=`<span>${it.file}<span class="muted"> ${it.sub}</span></span><span class="tag ${it.status}">${STATUS[it.status]}</span>`;
+     b.onclick=()=>{document.querySelectorAll('.file.active').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.commit.active').forEach(x=>x.classList.remove('active'));b.classList.add('active');box.classList.add('active');f_detail(it,c,cat);};
+     det.append(b);if(!firstBtn)firstBtn=b;
+    }
+    files.append(det);
+   }
+  }
+  const toggle=box.querySelector('.toggle');
+  toggle.onclick=()=>{const next=box.dataset.open!=='true';box.dataset.open=String(next);toggle.setAttribute('aria-expanded',String(next));files.hidden=!next;};
+  box.append(files);left.append(box);
+  // 默认展开第一笔有文件的提交
+  if(!box.classList.contains('done')&&mine.length&&!left.querySelector('.commit[data-open="true"]'))toggle.click();
+ });
+ if(firstBtn)firstBtn.click();else{right.innerHTML='<p class="empty-right">左侧暂无变更项</p>';}
+}
+function f_pickLegacy(btn,file,sub){
+ document.querySelectorAll('.file.active').forEach(x=>x.classList.remove('active'));btn.classList.add('active');
+ $('#right').innerHTML=`<div class="file-title"><span>${file}<span class="muted sub"> ${sub}</span></span><button type="button" class="btn small">复制</button></div><p class="empty-right">行级差异（保持现状）</p>`;
+}
+function f_detail(it,c,cat){
+ const label=Object.fromEntries(CATS)[cat];
+ const right=$('#right');right.replaceChildren();
+ const title=document.createElement('div');title.className='file-title';
+ title.innerHTML=`<span>${it.dir}/${it.file}<span class="muted sub"> ${it.sub} · ${c.short} ${c.subject}</span></span>`;
+ const copy=document.createElement('button');copy.type='button';copy.className='btn small';copy.textContent='复制';copy.dataset.splitCopy='';
+ copy.onclick=()=>{copy.textContent='已复制';setTimeout(()=>copy.textContent='复制',1200);};title.append(copy);
+ const dv=document.createElement('div');dv.className='dv';
+ for(const [kind,text] of it.rows){const line=document.createElement('div');line.className=`dv-line ${kind}`;line.innerHTML=`<span class="sign">${kind==='add'?'+':'−'}</span>${text}`;dv.append(line);}
+ // 测试用例变更（人工确认，EXPECT-01-3）：右栏保留两个分框，都以所选的这一笔提交为准
+ if(cat==='tests'){
+  const note=t=>{const p=document.createElement('div');p.className='dv-line note';p.textContent=t;return p;};
+  const region=(name,rows)=>{const sec=document.createElement('section');sec.className='region';sec.setAttribute('role','region');sec.setAttribute('aria-label',name);
+   const h=document.createElement('div');h.className='region-title';h.textContent=name;const box=document.createElement('div');box.className='dv';rows.forEach(r=>box.append(r));sec.append(h,box);right.append(sec);};
+  const caseRows=it.cases.filter(x=>x!=='harness').map(([st,name])=>note(`${st}：${name}${st==='修改'?'（标题未变）':''}`));
+  if(it.cases.includes('harness'))caseRows.push(note(caseRows.length?'用例外代码有变更':'用例正文未变，用例外代码（导入 / 辅助函数 / 装配）有变更'));
+  right.append(title);
+  region('用例明细',caseRows.length?caseRows:[note('（无用例增删改）')]);
+  region('代码变更（相对上一笔）',[dv]);
+ }else right.append(title,dv);
+}
+$('#state').onchange=e=>{state=e.target.value;active=null;$('#overlay').classList.remove('show');f_renderRows();};
+$('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay'))$('#overlay').classList.remove('show');});
+$('.close').onclick=()=>$('#overlay').classList.remove('show');
+f_renderRows();
+</script></html>

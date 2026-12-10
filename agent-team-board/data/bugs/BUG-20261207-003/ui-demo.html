@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261207-003 本轮结论行演示 — 定时测试进度块第四行的新呈现</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --panel: #ffffff; --border: #d0d7de; --text: #1f2328;
+    --muted: #57606a; --ok: #1a7f37; --warn: #cf222e; --inprogress: #0969da;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--text); background: var(--panel); line-height: 1.6; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px; }
+  .toolbar button, .toolbar label { font-size: 13px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); cursor: pointer; color: var(--text); }
+  .toolbar button.active { background: var(--inprogress); border-color: var(--inprogress); color: #fff; }
+  .toolbar label { user-select: none; }
+  .layout { display: flex; gap: 24px; flex-wrap: wrap; }
+  .demo { flex: 1 1 380px; max-width: 560px; }
+  .notes { flex: 1 1 320px; min-width: 300px; }
+  /* 阶段进度块（与真实界面同构） */
+  .cron-stages { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+  .cron-stages-start { font-size: 12px; }
+  .cron-stage { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .cron-stage-icon { flex: none; width: 14px; text-align: center; color: var(--muted); }
+  .cron-stage-name { flex: none; }
+  .cron-stage-status { flex: none; color: var(--muted); }
+  .cron-stage-time { margin-left: auto; display: inline-flex; gap: 4px; color: var(--muted); white-space: nowrap; }
+  .cron-stage.inprogress { color: var(--text); font-weight: 600; }
+  .cron-stage.inprogress .cron-stage-icon, .cron-stage.inprogress .cron-stage-status, .cron-stage.inprogress .cron-stage-time { color: var(--inprogress); }
+  .cron-stage.ok .cron-stage-icon, .cron-stage.ok .cron-stage-status { color: var(--ok); }
+  .cron-stage.warn .cron-stage-icon, .cron-stage.warn .cron-stage-status { color: var(--warn); }
+  /* 统一口径：结论行——上方分隔线与三个阶段行区分（与落地样式一致：border-top 1px + 上间距） */
+  .cron-stages [data-stage="summary"] { border-top: 1px solid var(--border); padding-top: 4px; margin-top: 4px; }
+  .block-title { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+  .compare { margin-top: 18px; }
+  .notes h2 { font-size: 15px; margin: 0 0 8px; }
+  .notes ul { margin: 0; padding-left: 20px; font-size: 13px; }
+  .notes li { margin-bottom: 6px; }
+  .tone-ok { color: var(--ok); font-weight: 600; }
+  .tone-warn { color: var(--warn); font-weight: 600; }
+  .tone-muted { color: var(--muted); font-weight: 600; }
+  .tone-inprogress { color: var(--inprogress); font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>定时测试进度块：第四行改为「本轮结论」行</h1>
+  <div class="sub">BUG-20261207-003 界面演示 · 统一口径（与 REQ-20261204-001 落地实现一致）· 数据口径不变（账本 stages.summary 原样）：行名改「本轮结论」、上方加分隔线；图标与结论词沿用通用状态口径，结论配色与头部结果徽标一致。</div>
+
+  <div class="toolbar" id="scenes"></div>
+  <div class="toolbar">
+    <button id="btnLang">English</button>
+    <label><input type="checkbox" id="chkOld"> 对照旧版（同屏并排）</label>
+  </div>
+
+  <div class="layout">
+    <div class="demo">
+      <div id="newBlock"></div>
+      <div id="oldBlock" class="compare" style="display:none"></div>
+    </div>
+    <div class="notes">
+      <h2 id="notesTitle"></h2>
+      <ul id="notesList"></ul>
+    </div>
+  </div>
+
+<script>
+'use strict';
+// ---------- 文案（与 README 界面设计一致；EN 词条即 i18n.js 词典词条「本轮结论 → Final result」） ----------
+const T = {
+  zh: {
+    steps: { lint: '静态检查（lint）', test: '全量测试', rerun: '失败重跑' },
+    verdictName: '本轮结论',
+    status: { running: '进行中', passed: '通过', failed: '失败', aborted: '已终止', 'not-run': '未执行', 'not-needed': '无需重跑', 'had-failures': '有失败', 'failures-remain': '仍有失败', 'passed-after-rerun': '重跑后通过', pending: '等待中' },
+    startLine: (c, e) => `开始 ${c} · 已用 ${e}`,
+    newTitle: '新样式（统一口径，已落地）', oldTitle: '旧样式（问题现状）',
+    notesTitle: '当前场景说明',
+    sceneNames: { failed: '仍有失败（本 Bug 实例）', ok: '全部通过', rerunOk: '重跑后通过', abortLate: '汇总阶段终止', abortEarly: '更早终止（汇总未执行）', running: '运行中' },
+    notes: {
+      failed: ['失败重跑行如实显示「<b>仍有失败</b>」，第四行行名「<b>本轮结论</b>」、结论词「<b class="tone-warn">失败</b>」——与头部结果徽标同一口径，读作整轮最终结论，不再读成某个步骤出错。', '第四行上方加分隔线，与前三个步骤分开：以上是步骤，这行是结论。行名不再是「汇总结果」。'],
+      ok: ['全量测试通过、无需重跑：第四行显示「<b>本轮结论</b> <b class="tone-ok">通过</b>」绿色。'],
+      rerunOk: ['偶发失败重跑后全部转通过：失败重跑行「<b>重跑后通过</b>」，第四行「<b>本轮结论</b> <b class="tone-ok">通过</b>」，结论与重跑结果读起来一致。'],
+      abortLate: ['汇总阶段被人工终止：第四行「<b>本轮结论</b> <b class="tone-muted">已终止</b>」灰色。'],
+      abortEarly: ['更早阶段被终止、汇总未开始：第四行按数据口径显示「<b>本轮结论</b> <b class="tone-muted">未执行</b>」（终止发生在它之前）。'],
+      running: ['运行中：结论行显示「<b>本轮结论</b> <b class="tone-inprogress">等待中</b>」；上方保留「开始 · 已用」一行；进入收尾时短暂「进行中」。'],
+    },
+    oldNote: '旧样式的问题：第四行行名「汇总结果」与步骤行同样式，「✕ 汇总结果 失败」读作「汇总这一步出错了」——实际它只是整轮结论。',
+    icon: '图标', name: '名称', word: '结论词', tone: '配色',
+  },
+  en: {
+    steps: { lint: 'Lint', test: 'Full test run', rerun: 'Failure rerun' },
+    verdictName: 'Final result',
+    status: { running: 'In progress', passed: 'Passed', failed: 'Failed', aborted: 'Aborted', 'not-run': 'Not run', 'not-needed': 'Not needed', 'had-failures': 'Had failures', 'failures-remain': 'Failures remain', 'passed-after-rerun': 'Passed after rerun', pending: 'Pending' },
+    startLine: (c, e) => `Started ${c} · Elapsed ${e}`,
+    newTitle: 'New design (unified, landed)', oldTitle: 'Old design (current behavior)',
+    notesTitle: 'About this scenario',
+    sceneNames: { failed: 'Failures remain (the reported case)', ok: 'All passed', rerunOk: 'Passed after rerun', abortLate: 'Aborted at summary', abortEarly: 'Aborted earlier (summary not run)', running: 'Running' },
+    notes: {
+      failed: ['The rerun row honestly shows "<b>Failures remain</b>"; the last row is named "<b>Final result</b>" and reads "<b class="tone-warn">Failed</b>" — same wording as the header badge, so it reads as the round conclusion, not a failing step.', 'A divider separates the last row from the three steps: steps above, verdict below. The old row name "Summary" is gone.'],
+      ok: ['Full run passed, no rerun needed: the last row shows "<b>Final result</b> <b class="tone-ok">Passed</b>" in green.'],
+      rerunOk: ['Flaky failure passed on rerun: rerun row "<b>Passed after rerun</b>", last row "<b>Final result</b> <b class="tone-ok">Passed</b>" — consistent reading.'],
+      abortLate: ['Aborted during the summary step: the last row shows "<b>Final result</b> <b class="tone-muted">Aborted</b>" in gray.'],
+      abortEarly: ['Aborted before the summary step: the last row shows "<b>Final result</b> <b class="tone-muted">Not run</b>" per the data table (the run ended before reaching it).'],
+      running: ['While running: the last row shows "<b>Final result</b> <b class="tone-inprogress">Pending</b>"; the started/elapsed line stays on top.'],
+    },
+    oldNote: 'Old design problem: the last row looked exactly like a step row — "✕ Summary Failed" reads as "the summary step itself failed", though it was only the round conclusion.',
+    icon: 'Icon', name: 'Name', word: 'Conclusion', tone: 'Color',
+  },
+};
+
+// ---------- 场景数据（键 = 账本 stages 取值口径；clock/dur 为演示用固定值） ----------
+const SCENES = {
+  failed: { head: null, rows: [
+    { key: 'lint', status: 'passed', clock: '07:30:05', dur: ['38 秒', '38s'] },
+    { key: 'test', status: 'had-failures', clock: '07:30:43', dur: ['3 分 06 秒', '3m 06s'] },
+    { key: 'rerun', status: 'failures-remain', clock: '07:33:49', dur: ['1 分 12 秒', '1m 12s'] },
+    { key: 'summary', status: 'failed', clock: '07:35:01', dur: ['不足 1 秒', 'Under 1s'] },
+  ] },
+  ok: { head: null, rows: [
+    { key: 'lint', status: 'passed', clock: '07:30:05', dur: ['38 秒', '38s'] },
+    { key: 'test', status: 'passed', clock: '07:30:43', dur: ['41 分 10 秒', '41m 10s'] },
+    { key: 'rerun', status: 'not-needed', clock: '', dur: ['', ''] },
+    { key: 'summary', status: 'passed', clock: '08:11:53', dur: ['不足 1 秒', 'Under 1s'] },
+  ] },
+  rerunOk: { head: null, rows: [
+    { key: 'lint', status: 'passed', clock: '07:30:05', dur: ['38 秒', '38s'] },
+    { key: 'test', status: 'had-failures', clock: '07:30:43', dur: ['2 分 30 秒', '2m 30s'] },
+    { key: 'rerun', status: 'passed-after-rerun', clock: '07:33:13', dur: ['2 分 05 秒', '2m 05s'] },
+    { key: 'summary', status: 'passed', clock: '07:35:18', dur: ['不足 1 秒', 'Under 1s'] },
+  ] },
+  abortLate: { head: null, rows: [
+    { key: 'lint', status: 'passed', clock: '07:30:05', dur: ['38 秒', '38s'] },
+    { key: 'test', status: 'had-failures', clock: '07:30:43', dur: ['2 分 30 秒', '2m 30s'] },
+    { key: 'rerun', status: 'failures-remain', clock: '07:33:13', dur: ['40 秒', '40s'] },
+    { key: 'summary', status: 'aborted', clock: '07:33:53', dur: ['不足 1 秒', 'Under 1s'] },
+  ] },
+  abortEarly: { head: null, rows: [
+    { key: 'lint', status: 'passed', clock: '07:30:05', dur: ['38 秒', '38s'] },
+    { key: 'test', status: 'aborted', clock: '07:30:43', dur: ['5 秒', '5s'] },
+    { key: 'rerun', status: 'not-run', clock: '', dur: ['', ''] },
+    { key: 'summary', status: 'not-run', clock: '', dur: ['', ''] },
+  ] },
+  running: { head: ['07:30:05', '43 分 12 秒', '43m 12s'], rows: [
+    { key: 'lint', status: 'running', clock: '07:30:05', dur: ['已用 43 分 12 秒', 'Elapsed 43m 12s'] },
+    { key: 'test', status: 'pending', clock: '', dur: ['', ''] },
+    { key: 'rerun', status: 'pending', clock: '', dur: ['', ''] },
+    { key: 'summary', status: 'pending', clock: '', dur: ['', ''] },
+  ] },
+};
+
+// 旧样式：图标与结论词（问题现状）；新样式沿用同一份通用图标 / 结论词映射（统一口径）
+const ICON = { running: '●', passed: '✓', 'not-needed': '✓', 'passed-after-rerun': '✓', failed: '✕', 'had-failures': '✕', 'failures-remain': '✕', unknown: '?', aborted: '■', 'not-run': '○', pending: '○' };
+const TONE = { running: 'inprogress', passed: 'ok', 'not-needed': 'ok', 'passed-after-rerun': 'ok', failed: 'warn', 'had-failures': 'warn', 'failures-remain': 'warn', pending: 'muted', 'not-run': 'muted', unknown: 'muted', aborted: 'muted' };
+const TIME_STATUSES = new Set(['passed', 'failed', 'had-failures', 'passed-after-rerun', 'failures-remain', 'aborted']);
+
+let lang = 'zh';
+let scene = 'failed';
+
+function rowHtml_new(row) {
+  const t = T[lang];
+  const isVerdict = row.key === 'summary';
+  const status = row.status;
+  const tone = TONE[status] || 'muted';
+  const name = isVerdict ? t.verdictName : t.steps[row.key];
+  const word = t.status[status] || status;
+  const icon = ICON[status] || '○';
+  const showTime = status === 'running' || TIME_STATUSES.has(status);
+  const time = showTime && row.clock ? `<span class="cron-stage-time">${row.clock} · ${row.dur[lang === 'zh' ? 0 : 1]}</span>` : '';
+  return `<div class="cron-stage ${tone}" data-stage="${row.key}">`
+    + `<span class="cron-stage-icon">${icon}</span><span class="cron-stage-name">${name}</span>`
+    + `<span class="cron-stage-status">${word}</span>${time}</div>`;
+}
+
+function rowHtml_old(row) {
+  const t = T[lang];
+  const status = row.status;
+  const tone = TONE[status] || 'muted';
+  const name = row.key === 'summary' ? (lang === 'zh' ? '汇总结果' : 'Summary') : t.steps[row.key];
+  const word = t.status[status] || status;
+  const showTime = status === 'running' || TIME_STATUSES.has(status);
+  const time = showTime && row.clock ? `<span class="cron-stage-time">${row.clock} · ${row.dur[lang === 'zh' ? 0 : 1]}</span>` : '';
+  return `<div class="cron-stage ${tone}" data-stage="${row.key}" style="border-top:none;padding-top:0;margin-top:0">`
+    + `<span class="cron-stage-icon">${ICON[status] || '○'}</span><span class="cron-stage-name">${name}</span>`
+    + `<span class="cron-stage-status">${word}</span>${time}</div>`;
+}
+
+function blockHtml(sceneKey, rowFn, title) {
+  const t = T[lang];
+  const data = SCENES[sceneKey];
+  const head = data.head
+    ? `<div class="cron-stages-start">${t.startLine(data.head[0], data.head[lang === 'zh' ? 1 : 2])}</div>` : '';
+  return `<p class="block-title">${title}</p>`
+    + `<div class="cron-stages" aria-label="${lang === 'zh' ? '定时测试进度' : 'Scheduled test progress'}">${head}${data.rows.map(rowFn).join('')}</div>`;
+}
+
+function renderNotes() {
+  const t = T[lang];
+  document.getElementById('notesTitle').textContent = `${t.notesTitle}：${t.sceneNames[scene]}`;
+  const items = [...T[lang].notes[scene]];
+  if (document.getElementById('chkOld').checked) items.push(T[lang].oldNote);
+  document.getElementById('notesList').innerHTML = items.map((n) => `<li>${n}</li>`).join('');
+}
+
+function render() {
+  const t = T[lang];
+  document.getElementById('newBlock').innerHTML = blockHtml(scene, rowHtml_new, t.newTitle);
+  const oldWrap = document.getElementById('oldBlock');
+  oldWrap.style.display = document.getElementById('chkOld').checked ? '' : 'none';
+  oldWrap.innerHTML = blockHtml(scene, rowHtml_old, t.oldTitle);
+  document.getElementById('btnLang').textContent = lang === 'zh' ? 'English' : '中文';
+  for (const btn of document.querySelectorAll('#scenes button')) btn.classList.toggle('active', btn.dataset.scene === scene);
+  renderNotes();
+}
+
+function buildSceneButtons() {
+  const wrap = document.getElementById('scenes');
+  for (const key of Object.keys(SCENES)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.scene = key;
+    btn.textContent = T.zh.sceneNames[key];
+    btn.addEventListener('click', () => { scene = key; render(); });
+    wrap.appendChild(btn);
+  }
+}
+
+document.getElementById('btnLang').addEventListener('click', () => { lang = lang === 'zh' ? 'en' : 'zh'; buildSceneButtonsText(); render(); });
+document.getElementById('chkOld').addEventListener('change', render);
+
+// 场景按钮文字随语言重建（保留激活态）
+function buildSceneButtonsText() {
+  for (const btn of document.querySelectorAll('#scenes button')) btn.textContent = T[lang].sceneNames[btn.dataset.scene];
+}
+
+buildSceneButtons();
+render();
+</script>
+</body>
+</html>

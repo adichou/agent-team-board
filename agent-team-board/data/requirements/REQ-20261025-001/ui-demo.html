@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261025-001 黑盒用例组织与页面驱动演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --line: #d9dee5; --text: #1f2733; --muted: #6b7684;
+    --accent: #2f6fed; --accent-weak: #e8effd; --ok: #1a8a4a; --ok-weak: #e5f5ec;
+    --err: #c23a3a; --err-weak: #fbeaea; --warn: #9a6b1f; --warn-weak: #faf1e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181f; --panel: #1d232d; --line: #333c49; --text: #e6ebf2; --muted: #98a3b3;
+      --accent: #6d9dff; --accent-weak: #22304a; --ok: #4cc98a; --ok-weak: #173226;
+      --err: #ff7a7a; --err-weak: #3a1d1d; --warn: #e0b25e; --warn-weak: #33290f;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 18px 24px; }
+  header h1 { font-size: 18px; }
+  header p { color: var(--muted); font-size: 13px; margin-top: 4px; max-width: 980px; }
+  .badge { display: inline-block; font-size: 12px; color: var(--accent); background: var(--accent-weak); border-radius: 4px; padding: 1px 8px; margin-right: 6px; vertical-align: 2px; }
+  main { display: grid; grid-template-columns: 220px 1fr; gap: 16px; max-width: 1120px; margin: 16px auto; padding: 0 16px; }
+  nav { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; align-self: start; position: sticky; top: 12px; }
+  nav h2, section h2 { font-size: 14px; color: var(--muted); font-weight: 600; padding: 6px 8px; }
+  .mod { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 0; background: none; color: var(--text); font-size: 14px; text-align: left; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+  .mod:hover { background: var(--bg); }
+  .mod.active { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
+  .mod .cnt { font-size: 12px; color: var(--muted); background: var(--bg); border-radius: 10px; padding: 0 8px; }
+  .mod.active .cnt { background: var(--panel); }
+  section { display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card > h2 { padding: 0 0 10px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .toolbar input[type="search"] { flex: 1; min-width: 200px; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 8px; padding: 7px 10px; font-size: 13px; }
+  .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; }
+  .switch input { accent-color: var(--err); width: 16px; height: 16px; }
+  ul.scenes { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .scene { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+  .scene:hover { border-color: var(--accent); }
+  .scene.selected { border-color: var(--accent); background: var(--accent-weak); }
+  .scene .id { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; color: var(--accent); font-weight: 600; }
+  .scene .name { font-size: 14px; margin: 2px 0; }
+  .scene .meta { font-size: 12px; color: var(--muted); }
+  .empty { text-align: center; color: var(--muted); font-size: 13px; padding: 26px 0; }
+  ol.steps { list-style: none; counter-reset: st; display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+  ol.steps li { counter-increment: st; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  ol.steps li::before { content: counter(st); flex: 0 0 22px; height: 22px; border-radius: 50%; background: var(--bg); color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+  ol.steps li.doing { border-color: var(--accent); background: var(--accent-weak); }
+  ol.steps li.doing::before { background: var(--accent); color: #fff; }
+  ol.steps li.done::before { background: var(--ok); color: #fff; }
+  ol.steps li.fail { border-color: var(--err); background: var(--err-weak); }
+  ol.steps li.fail::before { background: var(--err); color: #fff; }
+  .result { border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-top: 10px; display: none; }
+  .result.show { display: block; }
+  .result.ok { background: var(--ok-weak); color: var(--ok); }
+  .result.err { background: var(--err-weak); color: var(--err); }
+  .result .retry { margin-top: 8px; }
+  button.run { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 18px; font-size: 14px; cursor: pointer; }
+  button.run:disabled { opacity: .55; cursor: not-allowed; }
+  button.retry { background: var(--err); color: #fff; border: 0; border-radius: 6px; padding: 5px 14px; font-size: 13px; cursor: pointer; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .compare .col { border: 1px dashed var(--line); border-radius: 8px; padding: 12px; font-size: 13px; }
+  .compare .col h3 { font-size: 13px; margin-bottom: 8px; }
+  .compare .old h3 { color: var(--warn); }
+  .compare .new h3 { color: var(--ok); }
+  .compare .col ul { margin-left: 16px; color: var(--muted); }
+  .compare .col li { margin: 4px 0; }
+  footer { max-width: 1120px; margin: 0 auto 24px; padding: 0 16px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } nav { position: static; } .compare { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="badge">REQ-20261025-001</span>web-actions 场景迁移后的黑盒用例组织与页面驱动方式演示</h1>
+  <p>本演示说明迁移成果：用例按业务模块归档，每个场景通过真实浏览器页面驱动生产前后端，只在文件 / Git / 时钟 / HTTP / 进程边界隔离。本页是说明性原型，生产看板界面布局与交互不由该需求改变。</p>
+</header>
+
+<main>
+  <nav aria-label="业务模块导航">
+    <h2>业务模块（迁移落地时 199 场景）</h2>
+    <div id="nav"></div>
+  </nav>
+
+  <section>
+    <div class="card">
+      <h2 id="scene-title">场景列表</h2>
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="按编号或名称筛选场景（输入不存在的词可查看空态）" aria-label="筛选场景">
+        <label class="switch"><input type="checkbox" id="failSw">模拟执行失败</label>
+      </div>
+      <ul class="scenes" id="scenes"></ul>
+      <div class="empty" id="sceneEmpty" hidden>没有匹配的场景。黑盒用例按业务模块归档，换一个关键词或切换左侧模块试试。</div>
+    </div>
+
+    <div class="card">
+      <h2>页面驱动演示：一个黑盒场景如何执行</h2>
+      <p style="font-size:13px;color:var(--muted)" id="demo-desc">在上方选择一个场景后运行。</p>
+      <ol class="steps" id="steps"></ol>
+      <div style="margin-top:10px">
+        <button class="run" id="run" disabled>运行场景</button>
+      </div>
+      <div class="result ok" id="resOk"></div>
+      <div class="result err" id="resErr"></div>
+    </div>
+
+    <div class="card">
+      <h2>迁移前后：测试如何触达业务</h2>
+      <div class="compare">
+        <div class="col old">
+          <h3>旧方式：action 直调</h3>
+          <ul>
+            <li>import action 函数，直接调用并断言内部返回值</li>
+            <li>浏览器页面没有被打开，用户路径未被验证</li>
+            <li>页面构造不出的非法内部组合也能「通过」</li>
+            <li>按测试形态散放，与业务模块没有对应关系</li>
+          </ul>
+        </div>
+        <div class="col new">
+          <h3>新方式：页面黑盒（本需求 SPEC-01）</h3>
+          <ul>
+            <li>真实浏览器打开生产页面，按用户实际操作路径驱动</li>
+            <li>前端经真实 HTTP 处理链调用生产服务器</li>
+            <li>litenvi-node 只隔离文件 / Git / 进程 / 时钟 / HTTP 边界，不 mock 业务</li>
+            <li>按 requirements / build / commands / tasks / setting / project 归档</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>场景编号为真实用例节选；模块场景数为迁移落地时实测分布（黑盒全集 199 场景 / 28 文件），后续条目（如 REQ-20261031-004）继续扩充，现役各文件场景数以实际测试为准。完整逐项对应见条目 test-cases.md。本页无外网依赖，可离线打开。</footer>
+
+<script>
+"use strict";
+/* 各模块黑盒场景数（迁移落地时实测分布，共 199）与代表性场景节选。
+   场景编号与描述摘自条目 test-cases.md 的真实用例。 */
+var MODULES = [
+  { id: "requirements", name: "requirements 需求", total: 103, scenes: [
+    { id: "SC-REQ-LIST-01", name: "看板首次打开为空列表并显示在线标记", entry: "打开看板首页", from: "board.mjs / boardStartsEmptyViaAction" },
+    { id: "SC-REQ-CREATE-01", name: "新建需求表单打开与新一轮开关", entry: "需求页签 → 新建", from: "app-residual-completion.mjs" },
+    { id: "SC-REQ-BATCH-02", name: "批量选择同时受搜索与档位约束", entry: "列表勾选 + 档位切换", from: "app-controls-completion.mjs" },
+    { id: "SC-REQ-HOLD-01", name: "受阻声明确认后等待人工作答", entry: "条目详情 → 受阻", from: "app-boundary-completion.mjs" }
+  ]},
+  { id: "build", name: "build 构建", total: 38, scenes: [
+    { id: "SC-BUILD-DOC-04", name: "文档编辑未保存时离开有保护提示", entry: "构建 → 文档编写", from: "build-boundary-completion.mjs" },
+    { id: "SC-BUILD-EDIT-01", name: "版本编辑表单读取与保存", entry: "构建 → 版本卡片", from: "build-boundary-completion.mjs" },
+    { id: "SC-BUILD-PUBLISH-01", name: "发布检查与明确确认流程", entry: "构建 → 发布", from: "build-boundary-completion.mjs" },
+    { id: "SC-BUILD-FLOW-06", name: "模块发布等待真实读取完成后恢复", entry: "构建 → 模块流程", from: "build-boundary-completion.mjs" }
+  ]},
+  { id: "commands", name: "commands 命令", total: 10, scenes: [
+    { id: "SC-CMD-01", name: "命令目录搜索与清除", entry: "命令页签 → 搜索", from: "commands 模块迁移" },
+    { id: "SC-CMD-03", name: "执行输出与最近记录刷新恢复", entry: "命令页签 → 执行", from: "commands 模块迁移" }
+  ]},
+  { id: "tasks", name: "tasks 任务", total: 27, scenes: [
+    { id: "SC-DISPATCH-01", name: "开发任务模型探测与派发", entry: "任务面板 → 派发", from: "app-boundary-completion.mjs" },
+    { id: "SC-TASK-04", name: "批量开发任务创建与生命周期", entry: "批量入口", from: "batch-flow.mjs" },
+    { id: "SC-CONFIRM-01", name: "完成确认原因分类与保留完整输出", entry: "确认面板", from: "app-presentation-completion.mjs" },
+    { id: "SC-CONFIRM-08", name: "差异确认走真实 git ls-files 核对", entry: "确认面板 → 差异", from: "app-rules-completion.mjs" }
+  ]},
+  { id: "setting", name: "setting 设置", total: 13, scenes: [
+    { id: "SC-SETTING-02", name: "设置保存失败保留草稿并恢复按钮", entry: "设置页 → 保存", from: "app-controls-completion.mjs" },
+    { id: "SC-SETTING-09", name: "真实 Git 环境下切换分支可用性", entry: "设置页 → Git", from: "app-input-completion.mjs" }
+  ]},
+  { id: "project", name: "project 项目", total: 8, scenes: [
+    { id: "SC-PROJECT-01", name: "项目两步预检与初始化", entry: "项目面板 → 预检", from: "app-orchestration-completion.mjs" },
+    { id: "SC-PROJECT-05", name: "旧深链回落到需求视图", entry: "URL 深链", from: "board-snapshot.mjs" }
+  ]}
+];
+
+var STEPS = [
+  { t: "打开生产页面", d: "openBoard 启动真实前后端并加载看板页面" },
+  { t: "断言操作前基线", d: "先核对当前列表 / 状态的初始事实，再开始操作" },
+  { t: "执行用户操作", d: "点击、输入、选择——只做用户在页面上做得到的操作" },
+  { t: "等待状态反馈", d: "等待加载 / 成功 / 失败反馈到达可观察完成点，不靠固定睡眠" },
+  { t: "断言用户可见结果", d: "核对页面呈现的内容、顺序、按钮启禁与提示文案" },
+  { t: "独立事实核对", d: "以文件 / Git / 请求流水与刷新重读验证持久化与副作用" }
+];
+
+var navEl = document.getElementById("nav");
+var scenesEl = document.getElementById("scenes");
+var sceneEmpty = document.getElementById("sceneEmpty");
+var sceneTitle = document.getElementById("scene-title");
+var q = document.getElementById("q");
+var failSw = document.getElementById("failSw");
+var stepsEl = document.getElementById("steps");
+var runBtn = document.getElementById("run");
+var resOk = document.getElementById("resOk");
+var resErr = document.getElementById("resErr");
+var demoDesc = document.getElementById("demo-desc");
+var curMod = MODULES[0], curScene = null, running = false, timer = null;
+
+function renderNav() {
+  navEl.innerHTML = "";
+  MODULES.forEach(function (m) {
+    var b = document.createElement("button");
+    b.className = "mod" + (m === curMod ? " active" : "");
+    b.innerHTML = "<span>" + m.name + "</span><span class='cnt'>" + m.total + "</span>";
+    b.onclick = function () { curMod = m; curScene = null; renderNav(); renderScenes(); resetDemo(); };
+    navEl.appendChild(b);
+  });
+}
+
+function renderScenes() {
+  var kw = q.value.trim().toLowerCase();
+  var list = curMod.scenes.filter(function (s) {
+    return !kw || s.id.toLowerCase().indexOf(kw) >= 0 || s.name.toLowerCase().indexOf(kw) >= 0;
+  });
+  sceneTitle.textContent = "场景列表（" + curMod.name + "，节选 " + list.length + " / 全集 " + curMod.total + "）";
+  scenesEl.innerHTML = "";
+  sceneEmpty.hidden = list.length > 0;
+  list.forEach(function (s) {
+    var li = document.createElement("li");
+    li.className = "scene" + (s === curScene ? " selected" : "");
+    li.innerHTML = "<div class='id'>" + s.id + "</div><div class='name'>" + s.name +
+      "</div><div class='meta'>驱动入口：" + s.entry + "　来源旧场景：" + s.from + "</div>";
+    li.onclick = function () { if (running) return; curScene = s; renderScenes(); selectScene(); };
+    scenesEl.appendChild(li);
+  });
+}
+
+function renderSteps(state, failAt) {
+  stepsEl.innerHTML = "";
+  STEPS.forEach(function (st, i) {
+    var li = document.createElement("li");
+    var cls = "";
+    if (state === "run" && i < (failAt == null ? STEPS.length : failAt)) cls = "done";
+    if (state === "run" && i === (failAt == null ? STEPS.length - 1 : failAt)) cls = "doing";
+    if (state === "ok") cls = "done";
+    if (state === "run" && failAt != null && i === failAt) cls = "fail";
+    if (state === "err" && i <= failAt) cls = i === failAt ? "fail" : "done";
+    li.className = cls;
+    li.innerHTML = "<div><strong>" + st.t + "</strong><br><span style='color:var(--muted);font-size:12px'>" + st.d + "</span></div>";
+    stepsEl.appendChild(li);
+  });
+}
+
+function resetDemo() {
+  running = false;
+  if (timer) { clearTimeout(timer); timer = null; }
+  stepsEl.innerHTML = "";
+  resOk.className = "result"; resErr.className = "result";
+  runBtn.disabled = !curScene;
+  demoDesc.textContent = curScene ? "已选中 " + curScene.id + "：" + curScene.name + "。点击「运行场景」查看页面驱动执行过程。" : "在上方选择一个场景后运行。";
+}
+
+function selectScene() { resetDemo(); }
+
+function finishOk() {
+  running = false; runBtn.disabled = false;
+  renderSteps("ok");
+  resOk.className = "result ok show";
+  resOk.innerHTML = "<strong>场景通过</strong>：页面可见结果与独立事实（文件 / Git / 请求流水）均符合预期，刷新重读仍一致。";
+}
+
+function finishErr() {
+  running = false; runBtn.disabled = false;
+  resErr.className = "result err show";
+  resErr.innerHTML = "<strong>步骤失败：状态反馈未达预期</strong>（模拟）。数据回到运行前基线，未产生部分写入；红灯不删减、不放宽，按 SPEC-07 登记缺陷后保留。<div class='retry'><button class='retry' id='retryBtn'>重试</button></div>";
+  document.getElementById("retryBtn").onclick = function () { runDemo(); };
+}
+
+function runDemo() {
+  if (!curScene || running) return;
+  running = true;
+  runBtn.disabled = true;
+  resOk.className = "result"; resErr.className = "result";
+  var failAt = failSw.checked ? 3 : null; /* 步骤 4（等待状态反馈）失败 */
+  var i = 0;
+  renderSteps("run", 0);
+  function tick() {
+    if (failAt != null && i === failAt) { renderSteps("err", failAt); finishErr(); return; }
+    i += 1;
+    if (i >= STEPS.length) { finishOk(); return; }
+    renderSteps("run", i);
+    timer = setTimeout(tick, 700);
+  }
+  timer = setTimeout(tick, 700);
+}
+
+runBtn.onclick = runDemo;
+q.addEventListener("input", function () { curScene = null; renderScenes(); resetDemo(); });
+failSw.addEventListener("change", function () {
+  if (running) return;
+  /* 失败反馈展示期间切换开关不清除错误与重试入口，保证恢复路径完整可演示 */
+  if (resErr.className.indexOf("show") >= 0) return;
+  resetDemo();
+});
+renderNav(); renderScenes(); resetDemo();
+</script>
+</body>
+</html>

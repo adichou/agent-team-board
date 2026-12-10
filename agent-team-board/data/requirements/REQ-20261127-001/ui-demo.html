@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>定时测试结果</title>
+<style>body{font:16px system-ui,sans-serif;color:#202938;background:#f2f5fa;margin:0}main{max-width:740px;margin:3rem auto;background:white;border:1px solid #d8e0ed;padding:2rem;border-radius:12px}button,select{font:inherit;padding:.45rem;margin:.3rem 0}pre{white-space:pre-wrap;background:#f3f6fa;padding:1rem}summary{cursor:pointer}</style>
+<main><h1>定时测试结果</h1><label>演示状态 <select id="state"><option>稳定跑绿</option><option>全部通过</option><option>没有合入</option><option>运行中</option><option>未核验</option></select></label> <button id="copy">复制结果与输出</button>
+<h2>最近一次运行</h2><p id="run"></p><p>全量：通过 24 项，失败 0 项</p><details><summary>查看变异测试输出</summary><pre id="output"></pre></details><p id="notice" role="status"></p><h2>历史运行</h2><details><summary>11 月 26 日 · 通过</summary><p>变异核验 3 项，均符合预期。</p></details>
+</main><script>
+const states=[['失败 · 变异稳定跑绿 1 项','基线 a17b23c\nREQ-20261101-003 · scripts/tests/example.test.mjs\n排序遵循更新时间 · 三次通过 · BUG-20261127-002'],['通过 · 已核验 3 项','基线 a17b23c\n3 项在缺少实现时均触发断言失败。'],['通过 · 跳过变异','时间窗口内没有条目合入 dev。'],['运行中','正在准备基线工作区。'],['失败 · 未核验','基线工作区创建失败。未登记用例 Bug。']];
+const state=document.querySelector('#state'), run=document.querySelector('#run'), output=document.querySelector('#output'), notice=document.querySelector('#notice');
+function update(){[run.textContent,output.textContent]=states[state.selectedIndex];notice.textContent=''}
+state.addEventListener('change',update);
+document.querySelector('#copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(run.textContent+'\n'+output.textContent);notice.textContent='已复制'}catch{notice.textContent='当前浏览器不允许复制，请选中结果后手动复制'}});
+update();
+</script></html>

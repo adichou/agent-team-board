@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>变更详细弹层 · 提交过滤与排序标注 · 界面演示（BUG-20261202-032）</title>
+  <style>
+    :root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; --bg: #f3f5fa; --card: #fff; --ink: #263449; --muted: #68768c; --border: #dce3ed; --blue: #365bd6; --ok: #1d8a4e; --warn: #a8532a; --mid: #b97a1f; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #141b28; --card: #202b3c; --ink: #edf2fa; --muted: #afbed1; --border: #42516a; --blue: #93adff; --ok: #5fce8e; --warn: #ff9d7a; --mid: #ffbe5c; } }
+    * { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--ink); }
+    main { max-width: 1000px; margin: 30px auto; padding: 0 20px; } h1 { font-size: 22px; margin: 0 0 8px; } p { line-height: 1.6; }
+    .subtitle, .muted { color: var(--muted); font-size: 14px; }
+    .toolbar, .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin-top: 16px; }
+    .toolbar { display: flex; gap: 14px 24px; align-items: end; flex-wrap: wrap; } label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+    select, button { font: inherit; border-radius: 7px; padding: 8px 12px; border: 1px solid var(--border); color: var(--ink); background: var(--card); } button { cursor: pointer; } button:hover:not(:disabled) { border-color: var(--blue); }
+    /* —— case-tips 弹层示意（按产品宽版两栏布局等比简化） —— */
+    .tips { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-top: 14px; }
+    .tips-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); font-weight: 600; }
+    .tips-head .close { cursor: pointer; border: 0; background: none; color: var(--muted); font-size: 15px; }
+    .tips-body { display: grid; grid-template-columns: 1fr 2fr; min-height: 300px; }
+    .left { border-right: 1px solid var(--border); padding: 12px; overflow: auto; }
+    .right { padding: 12px; overflow: auto; }
+    .order-note { color: var(--muted); font-size: 12.5px; margin: 0 0 8px 2px; }
+    .commit { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; }
+    .commit.active { border-color: var(--blue); }
+    .commit-toggle { display: flex; width: 100%; gap: 8px; align-items: center; padding: 8px 10px; border: 0; background: none; color: inherit; text-align: left; }
+    .caret { color: var(--muted); width: 12px; } .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); flex: none; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+    .commit-body { padding: 4px 10px 10px 30px; }
+    .dir { color: var(--muted); font-size: 12.5px; margin: 6px 0 4px; }
+    .file { display: flex; width: 100%; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font-size: 13px; text-align: left; }
+    .file:hover { background: color-mix(in srgb, var(--blue) 10%, transparent); }
+    .file.active { background: color-mix(in srgb, var(--blue) 16%, transparent); }
+    .st { flex: none; font-size: 12px; font-weight: 600; } .st.A { color: var(--ok); } .st.M { color: var(--mid); } .st.D { color: var(--warn); }
+    .empty { color: var(--muted); font-size: 13px; padding: 2px 0 4px; }
+    .detail-title { font-weight: 600; margin-bottom: 8px; } .detail-title .muted { font-weight: 400; }
+    .dv { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .dv .add { color: var(--ok); } .dv .del { color: var(--warn); } .dv .note { color: var(--muted); }
+    .banner { border-left: 3px solid var(--blue); padding-left: 12px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>变更详细弹层 · 提交过滤与排序方向标注</h1>
+  <p class="subtitle">BUG-20261202-032 交互演示。此页面为独立示意，不连接看板服务，也不读写项目数据。</p>
+  <div class="toolbar" aria-label="演示控制">
+    <label>对照模式<select id="mode"><option value="fixed">预期行为</option><option value="bug">修复前（旧表现）</option></select></label>
+    <label>分类<select id="category"><option value="tests">测试用例变更（三笔提交，两笔有测试文件）</option><option value="config">配置变更（一笔提交有文件）</option></select></label>
+  </div>
+  <section class="card">
+    <p class="muted banner">操作：左侧是弹层左栏示意。展开 / 收起提交、点文件看右侧详情；用「对照模式」切到当前缺陷，观察修复前的「无变更」空提交容器（该部分已由 BUG-20261202-005 修掉）；配置分类对照单笔提交时不出现排序标注（本单待实现的部分只有排序方向标注）。</p>
+    <div class="tips" role="dialog" aria-label="测试用例变更 · 变更明细示意">
+      <div class="tips-head"><span id="tipsTitle">测试用例变更 · 变更明细</span><button class="close" type="button" title="示意按钮，点击无操作">✕</button></div>
+      <div class="tips-body">
+        <div class="left" id="left"></div>
+        <div class="right" id="right"></div>
+      </div>
+    </div>
+    <p class="muted" id="stateNote"></p>
+  </section>
+</main>
+<script>
+  // 演示数据：同一份三笔提交，按当前分类呈现（与 README 复现步骤同一形态）。
+  const commits = [
+    { short: 'a1b2c3d', subject: 'test: 新增开发用例', filesByCat: { tests: [{ name: 'dev-added.test.mjs', dir: 'scripts/tests', st: 'A', lines: ['+ test("开发新增用例")'] }] } },
+    { short: 'e4f5g6h', subject: 'doc: 调整 lint 配置', filesByCat: { config: [{ name: 'eslint.config.mjs', dir: '根目录', st: 'M', lines: ['+ export default [{ rules: { eqeqeq: "error" } }];', '- export default [];'] }] } },
+    { short: 'i7j8k9l', subject: 'test: 修改开发用例', filesByCat: { tests: [{ name: 'dev-added.test.mjs', dir: 'scripts/tests', st: 'M', lines: ['+ test("开发补充用例")'] }] } },
+  ];
+  const categories = { tests: '测试用例变更', config: '配置变更' };
+  const left = document.querySelector('#left'), right = document.querySelector('#right'), note = document.querySelector('#stateNote');
+  const mode = document.querySelector('#mode'), category = document.querySelector('#category');
+  let openIdx = 0, selected = null;
+  function visibleCommits() {
+    const list = commits.map((c, i) => ({ ...c, i, files: c.filesByCat[category.value] || [] }));
+    return mode.value === 'fixed' ? list.filter((c) => c.files.length) : list;
+  }
+  function render() {
+    const list = visibleCommits();
+    document.querySelector('#tipsTitle').textContent = `${categories[category.value]} · 变更明细`;
+    if (openIdx >= list.length) openIdx = 0;
+    if (selected !== null && (selected.c >= list.length || !list[selected.c].files.length || selected.f >= list[selected.c].files.length)) selected = null;
+    const parts = [];
+    // 期望修复口径：超过一笔提交时，左栏顶部显示排序方向标注（EXPECT-03）；单笔不显示。
+    if (mode.value === 'fixed' && list.length > 1) parts.push('<p class="order-note">按提交时间从旧到新排列</p>');
+    if (!list.length) parts.push('<div class="empty">本分类无变更</div>');
+    for (const c of list) {
+      const open = c.i === openIdx;
+      const body = c.files.length
+        ? c.files.map((f, fi) => `<div class="dir">${f.dir}</div><button type="button" class="file${selected && selected.c === c.i && selected.f === fi ? ' active' : ''}" data-c="${c.i}" data-f="${fi}"><span>${f.name}</span><span class="st ${f.st}">${({ A: '新增', M: '修改', D: '删除' })[f.st]}</span></button>`).join('')
+        : '<div class="empty">无变更</div>';
+      parts.push(`<div class="commit${selected && selected.c === c.i ? ' active' : ''}"><button type="button" class="commit-toggle" data-open="${c.i}" aria-expanded="${open}"><span class="caret">${open ? '▾' : '▸'}</span><span class="dot"></span><span><span class="mono">${c.short}</span> ${c.subject}</span></button>${open ? `<div class="commit-body">${body}</div>` : ''}</div>`);
+    }
+    left.innerHTML = parts.join('');
+    const sel = selected ? list.find((c) => c.i === selected.c)?.files[selected.f] : list.find((c) => c.files.length)?.files[0];
+    right.innerHTML = sel
+      ? `<div class="detail-title">${sel.name} <span class="muted">（+1 −${sel.st === 'M' ? 1 : 0}） · ${list.find((c) => sel && c.files.includes(sel)).short} ${list.find((c) => sel && c.files.includes(sel)).subject}</span></div><div class="dv">${sel.lines.map((l) => `<div class="${l.startsWith('+') ? 'add' : 'del'}">${l}</div>`).join('')}</div>`
+      : '<div class="empty">左侧暂无变更项</div>';
+    note.textContent = mode.value === 'fixed'
+      ? (list.length > 1 ? '期望修复：只显示本分类有文件的提交，顶部标注排序方向「按提交时间从旧到新排列」。' : '期望修复：本分类只有一笔提交，不显示排序标注。')
+      : '修复前旧表现：本分类没有文件的提交也列出（展开只有「无变更」），且无排序方向标注。其中「空提交也列出」已由 BUG-20261202-005 在 dev 上修掉，本单只补排序方向标注。';
+    for (const b of left.querySelectorAll('[data-open]')) b.addEventListener('click', () => { openIdx = Number(b.dataset.open); render(); });
+    for (const b of left.querySelectorAll('[data-c]')) b.addEventListener('click', () => { selected = { c: Number(b.dataset.c), f: Number(b.dataset.f) }; render(); });
+  }
+  mode.addEventListener('change', render);
+  category.addEventListener('change', () => { openIdx = 0; selected = null; render(); });
+  render();
+</script>
+</body>
+</html>

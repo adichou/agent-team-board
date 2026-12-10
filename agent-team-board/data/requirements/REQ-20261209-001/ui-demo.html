@@ -1,0 +1,175 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>定时测试分步编排 · 界面演示（REQ-20261209-001）</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#233047;font:15px/1.7 system-ui,sans-serif}main{max-width:820px;margin:32px auto;padding:20px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}h1{font-size:22px;margin:4px 0}small,p,li{color:#5a6b85}section{background:#fff;border:1px solid #dce2ec;border-radius:14px;padding:20px;margin:16px 0}select,button{font:inherit;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:inherit}select{min-width:230px}button{cursor:pointer}button.primary{background:#5364d9;color:#fff;border-color:#5364d9}button:disabled{opacity:.5;cursor:default}
+.card{border:1px solid #e2e8f2;border-radius:10px;padding:14px;margin:10px 0}
+.card h3{margin:0 0 8px;font-size:16px}
+.taskname{font-weight:600}
+.next-run{color:#64748b;font-size:13px;margin-left:10px}
+.stages{border:1px solid #eef1f6;border-radius:8px;padding:8px 10px;margin:10px 0;font-size:14px}
+.stages .head{color:#64748b;font-size:13px;margin-bottom:6px}
+.stage{display:flex;align-items:center;gap:8px;padding:5px 2px;border-radius:6px}
+.stage .icon{width:16px;text-align:center}
+.stage .name{flex:0 0 9.5em}
+.stage .status{flex:1;text-align:right;color:#64748b}
+.stage.ok .status{color:#1a7f37}.stage.warn .status{color:#b42318}.stage.inprogress{background:#f1f5fb}.stage.inprogress .status{color:#3555b5;font-weight:600}.stage.muted .status{color:#8a94a6}
+.summary{font-size:14px;background:#f7f9fc;border-radius:8px;padding:10px}
+.summary b{color:#233047}
+.summary .cov-drop{color:#b42318;font-weight:600}
+.summary .cov{color:#1a5c8a}
+.foot{font-size:13px;color:#64748b;border-top:1px dashed #e2e8f2;margin-top:10px;padding-top:8px}
+.log{font-size:13px;color:#475569;background:#fbfcfe;border:1px dashed #dbe3ef;border-radius:8px;padding:8px 10px;margin-top:10px;min-height:2.2em}
+.log div{padding:1px 0}
+.timenote{font-size:13px;color:#64748b}
+@media(max-width:560px){main{margin:0;padding:12px}section{padding:14px}.stage .name{flex-basis:8em}}
+</style><main>
+<header>
+  <div><small>任务模块 · 定时任务页签 / 顶栏「全局」面板 · 界面演示</small><h1>定时测试分步编排：先静态检查，再跑带覆盖率的全量测试</h1></div>
+  <label>演示状态 <select id="scenario">
+    <option value="normal">正常：两段都通过，覆盖率恢复（暂无比较基准）</option>
+    <option value="baseline">正常：有基准未下降 / 下降告警</option>
+    <option value="lintfail">异常：lint 失败，测试未运行</option>
+    <option value="nolint">异常：项目未配置 lint 脚本</option>
+    <option value="nocoverscript">异常：项目未配置 test:coverage 脚本</option>
+    <option value="noreport">异常：脚本在但输出里没有覆盖率报告</option>
+    <option value="abort">异常：运行中人工终止（沿用现状）</option>
+  </select></label>
+</header>
+<p>本页演示 REQ-20261209-001 落地后任务卡片上会看到的变化：定时测试不再只跑一条 <code>npm test</code>，而是先真实执行 <code>npm run lint</code>、通过后再执行 <code>npm run test:coverage</code>；阶段进度、运行摘要与覆盖率行随两个进程如实变化。数据为页面内存中的示例，不读真实项目。</p>
+
+<section>
+  <div class="card">
+    <h3><span class="taskname">每天自动化测试</span><span class="next-run">每日 08:00 · 下次 2026-12-11 08:00</span></h3>
+    <div class="stages" id="stages" aria-label="定时测试进度"></div>
+    <div class="summary" id="summary" role="status"></div>
+    <div class="log" id="log" aria-label="进程时间线"></div>
+    <div class="foot" id="foot"></div>
+  </div>
+  <p><button id="run" class="primary">立即运行：每天自动化测试</button> <button id="abort" disabled>终止</button> <button id="reset">复位</button> <span class="timenote">演示用页面内的计时器推进两个「进程」，约数秒演完一轮。</span></p>
+</section>
+
+<section>
+  <h2 style="font-size:17px">各状态要看什么</h2>
+  <ul>
+    <li><b>正常（暂无比较基准）</b>：运行中「静态检查」先行且显示进行中；lint 进程结束才进入「全量测试」；结束后摘要出现「分支覆盖率 ◇.◇◇%（暂无比较基准）」——覆盖率行恢复了（SPEC-01 / SPEC-03 / SPEC-06）。</li>
+    <li><b>有基准</b>：本轮不低于基准显示「基准 ◇%，未下降」；低于基准显示「较基准 ◇% 下降 ◇%，告警」（规则沿用 REQ-20261203-003，SPEC-03）。</li>
+    <li><b>lint 失败</b>：不出现测试进程；摘要「lint 失败，测试未运行：◇错误摘要」；「全量测试」「失败重跑」两行「未执行」；自动提 Bug（SPEC-02）。</li>
+    <li><b>未配置 lint / test:coverage</b>：摘要出现对应提示文字，缺脚本的阶段连同后续阶段显示「未执行」；不回退到 <code>npm test</code>；自动提 Bug 且同一问题不重复提单（SPEC-04 / SPEC-05）。</li>
+    <li><b>输出里没有覆盖率报告</b>：脚本存在、测试照跑，摘要如实显示「本次未采集到分支覆盖率」，不编造数值（SPEC-03）。</li>
+    <li><b>人工终止</b>：与现状一致——进行中的阶段记「已终止」，其后阶段「未执行」，本需求不改这一行为（SPEC-06）。</li>
+    <li><b>卡片说明文字</b>：底部一行改为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，英文同步（界面设计节）。</li>
+  </ul>
+</section>
+<small>交互原型 · 仅使用页面内存中的示例数据，不调用真实命令、不修改任何项目文件。</small>
+</main><script>
+const STAGES=[
+  {key:'lint',name:'静态检查（lint）'},
+  {key:'test',name:'全量测试'},
+  {key:'rerun',name:'失败重跑'},
+  {key:'summary',name:'本轮结论'},
+];
+const STATUS={running:'进行中',passed:'通过',failed:'失败','not-run':'未执行','not-needed':'无需重跑',pending:'等待中',aborted:'已终止'};
+const ICON={running:'●',passed:'✓','not-needed':'✓',failed:'✕','not-run':'○',pending:'○',aborted:'■'};
+const TONE={running:'inprogress',passed:'ok','not-needed':'ok',failed:'warn',pending:'muted','not-run':'muted',aborted:'muted'};
+const el=(id)=>document.getElementById(id);
+let state=null,timers=[];
+const clear=()=>{timers.forEach(clearTimeout);timers=[]};
+const later=(fn,ms)=>timers.push(setTimeout(fn,ms));
+function clock(s){const t=new Date(Date.now()+s*1000);const p=(n)=>String(n).padStart(2,'0');return `${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`}
+function render(){
+  el('stages').innerHTML=`<div class="head">开始 ${state.start} · ${state.elapsed}</div>`+STAGES.map((s)=>{
+    const st=state.stages[s.key]||{status:'pending'};
+    const time=st.time?`（${st.time}）`:'';
+    return `<div class="stage ${TONE[st.status]||'muted'}" data-stage="${s.key}"><span class="icon">${ICON[st.status]||'○'}</span><span class="name">${s.name}</span><span class="status">${STATUS[st.status]||st.status}${time}</span></div>`;
+  }).join('');
+  el('summary').innerHTML=state.summary;
+  el('log').innerHTML=state.log.map((l)=>`<div>${l}</div>`).join('')||'<div>（尚未运行）</div>';
+  el('foot').textContent='任务类型固定为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，不接受自定义命令。全量测试先 lint 再跑全部测试文件。';
+  el('abort').disabled=!state.running;
+  el('run').disabled=state.running;
+}
+function base(){return {start:clock(0),elapsed:'已用 不足 1 秒',running:true,log:[],
+  stages:{lint:{status:'running'},test:{status:'pending'},rerun:{status:'pending'},summary:{status:'pending'}},summary:'正在运行…'}}
+
+function playNormal(withBaseline,drop){
+  state=base();render();
+  later(()=>{state.stages.lint={status:'passed',time:'1s'};state.log.push(clock(1)+' 进程1 npm run lint 退出码 0');state.elapsed='已用 1 秒';render();},700);
+  later(()=>{state.stages.test={status:'running'};state.log.push(clock(1)+' 进程2 npm run test:coverage 启动（带覆盖率参数）');render();},1100);
+  later(()=>{state.elapsed='已用 4 秒';render();},2200);
+  later(()=>{
+    state.stages.test={status:'passed',time:'3s'};
+    state.stages.rerun={status:'not-needed'};
+    state.stages.summary={status:'passed'};
+    state.running=false;state.elapsed='';
+    const cov=drop?'37.10':'76.25';
+    const tail=withBaseline?(drop?`分支覆盖率 <span class="cov">${cov}%</span>（较基准 <span class="cov">52.42%</span> 下降 <span class="cov-drop">15.32%</span>，告警）`:`分支覆盖率 <span class="cov">${cov}%</span>（基准 <span class="cov">80.00%</span>，未下降）`):`分支覆盖率 <span class="cov">${cov}%</span>（暂无比较基准）`;
+    state.summary=`npm run test:coverage 通过（通过 1284 · 失败 0）；${tail}；无单例耗时超过 2 秒`;
+    state.log.push(clock(4)+' 进程2 退出码 0，从输出「all files」行读到分支覆盖率');render();
+  },3600);
+}
+function playLintFail(){
+  state=base();render();
+  later(()=>{
+    state.stages.lint={status:'failed',time:'1s'};
+    state.stages.test={status:'not-run'};state.stages.rerun={status:'not-run'};state.stages.summary={status:'failed'};
+    state.running=false;state.elapsed='';
+    state.summary='lint 失败，测试未运行：app.js 128:7 error \'unusedVar\' is assigned a value but never used（已自动提 Bug）';
+    state.log.push(clock(1)+' 进程1 npm run lint 退出码 1；测试进程未启动');render();
+  },900);
+}
+function playNoScript(missing){
+  state=base();render();
+  later(()=>{
+    if(missing==='lint'){state.stages.lint={status:'not-run'};}
+    else{state.stages.lint={status:'passed',time:'1s'};state.log.push(clock(1)+' 进程1 npm run lint 退出码 0');}
+    state.stages.test={status:'not-run'};state.stages.rerun={status:'not-run'};state.stages.summary={status:'failed'};
+    state.running=false;state.elapsed='';
+    state.summary=missing==='lint'
+      ?'项目未配置 lint 脚本，无法执行静态检查（已自动提 Bug，不重复提单）'
+      :'项目未配置 test:coverage 脚本，无法采集分支覆盖率（已自动提 Bug；不回退到 npm test）';
+    state.log.push(clock(0)+(missing==='lint'?'启动前检查 package.json：没有 lint 脚本，两个进程都未启动':'启动前检查 package.json：没有 test:coverage 脚本，测试进程未启动'));render();
+  },700);
+}
+function playNoReport(){
+  state=base();render();
+  later(()=>{state.stages.lint={status:'passed',time:'1s'};state.log.push(clock(1)+' 进程1 npm run lint 退出码 0');state.elapsed='已用 1 秒';render();},700);
+  later(()=>{state.stages.test={status:'running'};state.log.push(clock(1)+' 进程2 npm run test:coverage 启动');render();},1100);
+  later(()=>{
+    state.stages.test={status:'passed',time:'3s'};state.stages.rerun={status:'not-needed'};state.stages.summary={status:'passed'};
+    state.running=false;state.elapsed='';
+    state.summary='npm run test:coverage 通过（通过 1284 · 失败 0）；本次未采集到分支覆盖率；无单例耗时超过 2 秒';
+    state.log.push(clock(4)+' 进程2 退出码 0；输出末尾没有覆盖率报告，摘要如实写「未采集到」');render();
+  },3600);
+}
+function playAbort(){
+  state=base();render();
+  later(()=>{state.elapsed='已用 38 秒';render();},900);
+}
+function doAbort(){
+  clear();
+  state.stages.lint={status:'aborted',time:'38 秒'};
+  state.stages.test={status:'not-run'};state.stages.rerun={status:'not-run'};state.stages.summary={status:'not-run'};
+  state.running=false;state.elapsed='';
+  state.summary='已人工终止：静态检查进行中被终止';
+  state.log.push(clock(38)+' 人工终止：进行中的 lint 进程整组结束，其后阶段未执行');
+  render();
+}
+const PLAY={
+  normal:()=>playNormal(false),
+  baseline:()=>playNormal(true,false),
+  baselinedrop:()=>playNormal(true,true),
+  lintfail:playLintFail,
+  nolint:()=>playNoScript('lint'),
+  nocoverscript:()=>playNoScript('coverage'),
+  noreport:playNoReport,
+  abort:playAbort,
+};
+el('scenario').onchange=(e)=>{
+  clear();state={start:clock(0),elapsed:'',running:false,log:[],summary:'（选择上方状态后点「立即运行」演示该状态的完整过程）',
+    stages:{lint:{status:'pending'},test:{status:'pending'},rerun:{status:'pending'},summary:{status:'pending'}}};
+  if(e.target.value==='baseline')e.target.value='baselinedrop';
+  el('summary').innerHTML=state.summary;render();
+};
+el('run').onclick=()=>{clear();PLAY[el('scenario').value]();};
+el('abort').onclick=doAbort;
+el('reset').onclick=()=>{clear();el('scenario').onchange({target:el('scenario')});};
+el('scenario').onchange({target:el('scenario')});
+</script></html>

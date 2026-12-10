@@ -11,11 +11,11 @@
 // 开源选型（REQ-20260909-015）：候选 npm 包 spdx-license-list 为 CC-BY-4.0（不在白名单）
 // 禁止引入；本模块为静态目录数据 + 内嵌权威文本，无第三方库可复用，不引入依赖。
 
-import fs from 'node:fs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const LICENSE_CATALOG = [
+const f_LICENSE_CATALOG = [
   {
     id: 'MIT',
     name: 'MIT License',
@@ -121,7 +121,7 @@ export const LICENSE_CATALOG = [
 const TEXTS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'license-texts');
 const textCache = new Map();
 
-export function licenseTextOf(id) {
+function f_licenseTextOf(id) {
   const key = String(id || '').trim();
   if (!/^[A-Za-z0-9.\-]+$/.test(key)) return null;
   if (textCache.has(key)) return textCache.get(key);
@@ -140,6 +140,6 @@ export function licenseTextOf(id) {
 
 // API 视图：元数据 + text（GET /api/build/doc-licenses 响应体；前端选中即以此文本走
 // 既有 /api/build/docs/save 白名单通道写盘，不新增写入口径）。
-export function licenseCatalogView() {
-  return LICENSE_CATALOG.map((x) => ({ ...x, text: licenseTextOf(x.id) }));
+export function i_licenseCatalogView() {
+  return f_LICENSE_CATALOG.map((x) => ({ ...x, text: f_licenseTextOf(x.id) }));
 }

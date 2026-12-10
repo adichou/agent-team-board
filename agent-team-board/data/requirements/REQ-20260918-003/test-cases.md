@@ -14,5 +14,5 @@
 | R8 | 空看板（data/ 无条目）如实提示「无可重建内容」退出 0；未初始化目录执行报「未找到 agent-team-board」（与现有命令一致）退出 1 | 中 | 通过 |
 | R9 | 非 git 项目兜底：不崩溃，全部条目按无提交痕迹判 submitted，CLI 附「不是 git 仓库」提示 | 中 | 通过 |
 
-测试文件：`scripts/tests/req-20260918-003.test.mjs`（`node scripts/tests/req-20260918-003.test.mjs`）。
+> 测试文件（2026-11-03 页面收编退役）：无独立页面契约——看板状态渲染由 SC-REQ-* 用例群承接，rebuild 判定内核无页面等价面；逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 多分支场景（仅存在于其他分支的提交）按 README 验收口径默认不纳入（仅当前检出分支历史），未单列用例。

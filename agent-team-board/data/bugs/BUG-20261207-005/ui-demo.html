@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261207-005 界面演示 — 待人工确认清单轮询与人工决策面板状态</title>
+<style>
+  /* 沿用看板既有主题基调（scripts/web/style.css 同源配色），单文件内联、无外网依赖 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --warn: #dc2626; --inprogress: #d97706;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+    --shadow: 0 1px 3px rgba(20,30,50,.08), 0 4px 14px rgba(20,30,50,.06);
+    --chip-bug: #e11d48;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8a97ad;
+      --border: #2a3342; --ok-bg: #0d2a1e; --info-bg: #12233d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 19px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; box-shadow: var(--shadow); padding: 14px 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .btn.primary:hover { color: #fff; opacity: .92; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 7px 16px;
+    font-size: 13px; cursor: pointer; }
+  .seg button.on { background: var(--primary); color: #fff; font-weight: 600; }
+  /* 任务页待人工确认卡片（confirm-card 同构） */
+  .confirm-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+  .confirm-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .chip { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+    border: 1px solid var(--border); color: var(--muted); margin-right: 6px; }
+  .chip.kind { color: var(--chip-bug); border-color: var(--chip-bug); }
+  .cid { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--primary); }
+  .reason { margin: 6px 0 2px; font-size: 13px; }
+  .counts { margin: 2px 0; font-size: 12px; color: var(--muted); }
+  .badge-warn { display: inline-block; font-size: 11px; color: var(--warn);
+    border: 1px solid var(--warn); border-radius: 999px; padding: 0 8px; }
+  /* 人工决策侧拉面板（holdPanel 同构） */
+  .panel-backdrop { position: fixed; inset: 0; background: rgba(10,16,26,.45); display: none; z-index: 30; }
+  .panel-backdrop.open { display: block; }
+  .panel { position: fixed; top: 0; right: -420px; width: 400px; max-width: 92vw; height: 100%;
+    background: var(--panel); border-left: 1px solid var(--border); box-shadow: var(--shadow);
+    transition: right .25s ease; z-index: 31; display: flex; flex-direction: column; }
+  .panel.open { right: 0; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 16px; border-bottom: 1px solid var(--border); font-weight: 600; }
+  .panel-body { padding: 16px; flex: 1; overflow: auto; }
+  .loading { color: var(--muted); }
+  .loading .dot::after { content: "…"; }
+  .q-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .q-item b { display: block; margin-bottom: 4px; }
+  .ans { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+    background: var(--bg); color: var(--text); font: inherit; }
+  .panel-foot { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+  /* 服务与请求账目 */
+  .server { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .lamp { width: 10px; height: 10px; border-radius: 50%; background: #16a34a; display: inline-block; }
+  .lamp.busy { background: var(--inprogress); animation: pulse .8s infinite alternate; }
+  @keyframes pulse { from { opacity: .5; } to { opacity: 1; } }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+  th, td { border-bottom: 1px solid var(--border); padding: 5px 8px; text-align: left;
+    font-family: ui-monospace, Menlo, monospace; }
+  th { color: var(--muted); font-weight: 500; }
+  td.bad { color: var(--warn); font-weight: 600; }
+  td.good { color: var(--ok-text); font-weight: 600; }
+  .stat { display: inline-block; background: var(--info-bg); color: var(--info-text);
+    border-radius: 6px; padding: 2px 10px; font-size: 12.5px; margin-right: 8px; }
+  .note { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BUG-20261207-005 界面演示：待人工确认轮询 × 人工决策面板可用性</h1>
+  <p class="sub">单文件演示，无外网依赖。左侧模拟任务页「待人工确认」区与轮询开关；右下角可打开「人工决策」侧拉面板。
+    中部模拟看板单线程服务的请求排队与 git 验证调用计数，对照修复前后的差异。</p>
+
+  <div class="card">
+    <h2>① 选择修复模式</h2>
+    <div class="row">
+      <span class="seg" id="modeSeg">
+        <button type="button" data-mode="before" class="on">修复前：每轮轮询全量重跑 git 验证</button>
+        <button type="button" data-mode="after">修复后：无变化轮询零验证调用（缓存）</button>
+      </span>
+      <button type="button" class="btn primary" id="btnPoll">开始 2 秒轮询</button>
+      <button type="button" class="btn" id="btnStop" disabled>停止轮询</button>
+      <button type="button" class="btn" id="btnReset">重置演示</button>
+    </div>
+    <p class="note" id="modeNote">修复前模式：历史处理证据 11 份，每轮 /api/confirms 都同步执行约 100 次 git 调用、占用服务约 1.5 秒。</p>
+  </div>
+
+  <div class="card">
+    <h2>② 看板服务（单线程，请求排队）</h2>
+    <div class="server">
+      <span><span class="lamp" id="lamp"></span> <span id="serverState">空闲</span></span>
+      <span class="stat" id="statPolls">轮询次数：0</span>
+      <span class="stat" id="statGit">历史证据 git 验证调用累计：0 次</span>
+      <span class="stat" id="statBusy">服务被轮询占用累计：0 ms</span>
+    </div>
+    <table id="reqTable">
+      <thead><tr><th>时间</th><th>请求</th><th>排队等待</th><th>处理耗时</th><th>说明</th></tr></thead>
+      <tbody id="reqBody"></tbody>
+    </table>
+    <p class="note">演示中「其他接口」以 /api/board（条目清单）为例——修复前它经常被轮询顶到 2 秒以上；决策面板的 /api/hold 同理。</p>
+  </div>
+
+  <div class="card">
+    <h2>③ 任务页「待人工确认」区（布局与现版一致，不改样式）</h2>
+    <div class="confirm-card">
+      <div class="confirm-head">
+        <div>
+          <span class="chip kind">开发</span><span class="chip">待人工确认提交</span>
+          <span class="cid">REQ-20260916-007</span> <span>历史部分提交账本恢复</span>
+        </div>
+        <span class="muted">已等待 3 天 2 小时</span>
+      </div>
+      <p class="reason">历史部分提交（run-20260914-221）：2 个路径待人工，其中 1 个仍未入库 <span class="badge-warn">部分提交，开发未完成</span></p>
+      <p class="counts">已提交：1 组（补交 0 组）· 遗留 2 个路径 · 历史账本恢复</p>
+      <div class="row"><button type="button" class="btn" id="btnPanel1">查看并确认</button></div>
+    </div>
+    <div class="confirm-card">
+      <div class="confirm-head">
+        <div>
+          <span class="chip kind">分析</span><span class="chip">待人工确认分析</span>
+          <span class="cid">REQ-20261008-001</span> <span>分析等待确认</span>
+        </div>
+        <span class="muted">已等待 41 分钟</span>
+      </div>
+      <p class="reason">等待方案确认</p>
+      <p class="counts">2 项问题（必答未答 2）</p>
+      <div class="row"><button type="button" class="btn" id="btnPanel2">查看并确认</button></div>
+    </div>
+    <p class="note">打开面板的动作会发出 GET /api/hold/&lt;编号&gt;（决策项）或 GET /api/confirms/&lt;编号&gt;（确认项）——看它要不要在慢轮询后面排队。</p>
+  </div>
+
+  <div class="card">
+    <h2>④ 对照要点（对应 README 三条预期行为）</h2>
+    <ul class="note" style="line-height:1.9">
+      <li><b>EXPECT-01</b>：修复后模式里，第二轮起的轮询「处理耗时」降到毫秒级、git 验证调用计数不再增长——面板与清单不再被排队卡住。</li>
+      <li><b>EXPECT-02</b>：演示右上角「重置演示」模拟服务重启——修复后模式的首轮仍会执行一次验证（首次与人工触发时才验证），之后恢复零调用；改动 HEAD 或证据文件同理。</li>
+      <li><b>EXPECT-03</b>：证据损坏/缺失的条目照常出现在清单中并保留原因，不因缓存而消失或固化错误结论。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- 人工决策侧拉面板（holdPanel 同构：加载 → 内容 / 错误 + 重试） -->
+<div class="panel-backdrop" id="backdrop"></div>
+<aside class="panel" id="panel" aria-label="人工决策面板">
+  <div class="panel-head">
+    <span>人工决策 <span class="cid" id="panelId">REQ-20260916-007</span></span>
+    <button type="button" class="btn" id="panelClose" aria-label="关闭人工决策面板">✕</button>
+  </div>
+  <div class="panel-body">
+    <p id="panelLoading" class="loading dot">正在读取决策项</p>
+    <div id="panelError" style="display:none">
+      <p style="color:var(--warn)" id="panelErrorText">挂起确认清单加载失败：请求排队超时</p>
+      <button type="button" class="btn" id="panelRetry">重试</button>
+    </div>
+    <div id="panelContent" style="display:none">
+      <p class="muted" style="margin-top:0">等待方案确认 · 2 项问题（必答未答 2）</p>
+      <div class="q-item"><b>Q1 接口采用哪种鉴权？</b><input class="ans" value="" placeholder="答复"></div>
+      <div class="q-item"><b>Q2 是否兼容历史数据？</b><input class="ans" value="" placeholder="答复"></div>
+    </div>
+  </div>
+  <div class="panel-foot">
+    <button type="button" class="btn" id="panelDraft" disabled>保存草稿</button>
+    <button type="button" class="btn primary" id="panelConfirm" disabled>确认并继续</button>
+  </div>
+</aside>
+
+<script>
+(function () {
+  'use strict';
+  // —— 模拟看板单线程服务：任务队列串行执行；面板/清单请求都要排队 ——
+  var mode = 'before';            // before = 修复前；after = 修复后（带缓存）
+  var polling = false, pollTimer = null, queue = [], runningJob = null, t0 = Date.now();
+  var stats = { polls: 0, gitCalls: 0, busyMs: 0, firstAfterReset: true };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function now() { return new Date().toTimeString().slice(0, 8); }
+  function logReq(name, waitMs, runMs, note, bad) {
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + now() + '</td><td>' + name + '</td><td>' + waitMs + ' ms</td><td class="' +
+      (bad ? 'bad' : 'good') + '">' + runMs + ' ms</td><td class="muted">' + note + '</td>';
+    var body = $('reqBody');
+    body.insertBefore(tr, body.firstChild);
+    while (body.children.length > 12) body.removeChild(body.lastChild);
+  }
+  function refreshStats() {
+    $('statPolls').textContent = '轮询次数：' + stats.polls;
+    $('statGit').textContent = '历史证据 git 验证调用累计：' + stats.gitCalls + ' 次';
+    $('statBusy').textContent = '服务被轮询占用累计：' + stats.busyMs + ' ms';
+  }
+  function renderServer() {
+    var busy = Boolean(runningJob);
+    $('lamp').className = 'lamp' + (busy ? ' busy' : '');
+    $('serverState').textContent = busy ? ('处理中：' + runningJob.name) : '空闲';
+  }
+  // 队列推进：单线程串行
+  function pump() {
+    if (runningJob || !queue.length) { renderServer(); return; }
+    runningJob = queue.shift();
+    var job = runningJob, waited = Date.now() - job.enqueuedAt;
+    renderServer();
+    setTimeout(function () {
+      runningJob = null;
+      if (job.name.indexOf('/api/confirms') === 0) {
+        stats.polls += 1;
+        var git = (mode === 'before') ? 100 : (stats.firstAfterReset ? 100 : 0);
+        stats.gitCalls += git;
+        var cost = (mode === 'before') ? 1500 : (stats.firstAfterReset ? 1500 : 8);
+        stats.busyMs += cost;
+        stats.firstAfterReset = false;
+        logReq(job.name, waited, cost,
+          git ? ('同步 git 验证 ' + git + ' 次') : '缓存命中，零 git 调用', cost > 500);
+        refreshStats();
+      } else {
+        logReq(job.name, waited, job.cost, job.note, waited > 500);
+      }
+      pump();
+    }, job.cost);
+  }
+  function enqueue(name, cost, note) {
+    queue.push({ name: name, cost: cost, note: note || '', enqueuedAt: Date.now() });
+    pump();
+  }
+
+  // —— 轮询：每 2 秒一次 /api/confirms（与现版前端同周期） ——
+  function doPoll() {
+    if (!polling) return;
+    enqueue('/api/confirms（轮询）', 0, '');
+    pollTimer = setTimeout(doPoll, 2000);
+  }
+  $('btnPoll').addEventListener('click', function () {
+    if (polling) return;
+    polling = true;
+    this.disabled = true; $('btnStop').disabled = false;
+    doPoll();
+  });
+  $('btnStop').addEventListener('click', function () {
+    polling = false; clearTimeout(pollTimer);
+    this.disabled = true; $('btnPoll').disabled = false;
+    logReq('（停止轮询）', 0, 0, '页面离开任务页，轮询停止', false);
+  });
+  $('btnReset').addEventListener('click', function () {
+    polling = false; clearTimeout(pollTimer); queue.length = 0; runningJob = null;
+    stats = { polls: 0, gitCalls: 0, busyMs: 0, firstAfterReset: true };
+    $('btnPoll').disabled = false; $('btnStop').disabled = true;
+    $('reqBody').innerHTML = ''; refreshStats(); renderServer();
+    logReq('（重置）', 0, 0, '模拟服务重启：修复后模式的首轮将重新验证', false);
+  });
+
+  // —— 模式切换 ——
+  $('modeSeg').addEventListener('click', function (e) {
+    var btn = e.target.closest('button'); if (!btn) return;
+    mode = btn.dataset.mode;
+    [].forEach.call(this.querySelectorAll('button'), function (b) { b.classList.toggle('on', b === btn); });
+    $('modeNote').textContent = mode === 'before'
+      ? '修复前模式：历史处理证据 11 份，每轮 /api/confirms 都同步执行约 100 次 git 调用、占用服务约 1.5 秒。'
+      : '修复后模式：HEAD 与证据未变化时轮询直接复用上次结论（零 git 调用、毫秒级）；仅服务重启后的首轮执行一次完整验证。';
+  });
+
+  // —— 人工决策面板：打开即发 GET /api/hold/<编号>（服务耗时 150ms，但要在轮询后面排队） ——
+  function openPanel(itemId) {
+    $('panelId').textContent = itemId;
+    $('backdrop').classList.add('open'); $('panel').classList.add('open');
+    $('panelLoading').style.display = ''; $('panelError').style.display = 'none';
+    $('panelContent').style.display = 'none';
+    enqueue('GET /api/hold/' + itemId, 150, '决策项读取（本身很快）');
+    var enqueuedAt = Date.now();
+    var check = setInterval(function () {
+      // 面板内容在「自己的请求处理完成」后呈现——若一直排队超 4 秒转错误态（演示修复前的极端卡顿）
+      var stillQueued = queue.some(function (j) { return j.name.indexOf('/api/hold/') === 0; }) || runningJob && runningJob.name.indexOf('/api/hold/') === 0;
+      var last = $('reqBody').querySelector('td');
+      var done = last && last.textContent.indexOf('/api/hold/') >= 0;
+      if (done) {
+        clearInterval(check);
+        $('panelLoading').style.display = 'none';
+        $('panelContent').style.display = '';
+        $('panelDraft').disabled = false; $('panelConfirm').disabled = false;
+      } else if (Date.now() - enqueuedAt > 4000 && stillQueued) {
+        clearInterval(check);
+        $('panelLoading').style.display = 'none';
+        $('panelError').style.display = '';
+      }
+    }, 120);
+  }
+  function closePanel() {
+    $('backdrop').classList.remove('open'); $('panel').classList.remove('open');
+    $('panelDraft').disabled = true; $('panelConfirm').disabled = true;
+  }
+  $('btnPanel1').addEventListener('click', function () { openPanel('REQ-20260916-007'); });
+  $('btnPanel2').addEventListener('click', function () { openPanel('REQ-20261008-001'); });
+  $('panelClose').addEventListener('click', closePanel);
+  $('backdrop').addEventListener('click', closePanel);
+  $('panelRetry').addEventListener('click', function () {
+    $('panelError').style.display = 'none'; $('panelLoading').style.display = '';
+    enqueue('GET /api/hold/' + $('panelId').textContent, 150, '重试读取决策项');
+  });
+  refreshStats();
+  logReq('（演示就绪）', 0, 0, '先点「开始 2 秒轮询」，再点卡片上的「查看并确认」对比两种模式', false);
+})();
+</script>
+</body>
+</html>

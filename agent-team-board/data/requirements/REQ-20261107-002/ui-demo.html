@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261107-002 界面演示 · 条目详情页签收进单号行（条目编号右方）</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --border: #d9dee6; --text: #24292f; --muted: #6a737d;
+    --primary: #2563eb; --primary-soft: rgba(37, 99, 235, .10); --ok-bg: #e7f5ec; --ok-text: #1a7f4b;
+    --info-bg: #e8f1fd; --info-text: #1d5bbf; --warn-bg: #fdf3e0; --warn-text: #9a6700;
+    --shadow: 0 8px 28px rgba(20, 30, 50, .10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14171c; --card: #1e232b; --border: #353c48; --text: #e7eaee; --muted: #98a2b0;
+      --primary: #4f8dff; --primary-soft: rgba(79, 141, 255, .16); --ok-bg: #123526; --ok-text: #57c98d;
+      --info-bg: #14263f; --info-text: #7fb0f5; --warn-bg: #3a2d10; --warn-text: #d9a53f;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .45);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14171c; --card: #1e232b; --border: #353c48; --text: #e7eaee; --muted: #98a2b0;
+    --primary: #4f8dff; --primary-soft: rgba(79, 141, 255, .16); --ok-bg: #123526; --ok-text: #57c98d;
+    --info-bg: #14263f; --info-text: #7fb0f5; --warn-bg: #3a2d10; --warn-text: #d9a53f;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .45);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    transition: background .25s, color .25s;
+  }
+  .page-head { max-width: 860px; margin: 0 auto; padding: 22px 16px 6px; }
+  .page-head h1 { font-size: 17px; margin: 0 0 4px; }
+  .page-head p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  /* ---------- 演示控制台 ---------- */
+  .console { max-width: 860px; margin: 14px auto 0; padding: 0 16px; display: flex; flex-direction: column; gap: 10px; }
+  .console-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .console-row .lbl { font-size: 12px; color: var(--muted); flex: none; }
+  .chip-btn {
+    appearance: none; cursor: pointer; font-size: 12px; padding: 4px 12px; border-radius: 99px;
+    border: 1px solid var(--border); background: var(--card); color: var(--muted); transition: all .15s;
+  }
+  .chip-btn:hover { border-color: var(--primary); color: var(--text); }
+  .chip-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .chip-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  /* ---------- 抽屉复刻 ---------- */
+  .stage { max-width: 860px; margin: 14px auto 30px; padding: 0 16px; }
+  .drawer {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow); overflow: hidden; min-height: 480px; display: flex; flex-direction: column;
+  }
+  .drawer-head { padding: 14px 18px 12px; border-bottom: 1px solid var(--border); }
+  .card-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cid {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    background: var(--primary-soft); color: var(--primary); border-radius: 6px; padding: 2px 8px; cursor: pointer;
+  }
+  .flag { font-size: 11px; color: var(--warn-text); background: var(--warn-bg); border-radius: 6px; padding: 1px 7px; }
+  .icon-btn {
+    margin-left: auto; appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted);
+    border-radius: 6px; padding: 2px 7px; font-size: 13px; cursor: pointer;
+  }
+  .icon-btn:hover { color: var(--text); border-color: var(--muted); }
+  .icon-btn:focus-visible, .tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .drawer-head h2 { margin: 8px 0 0; font-size: 16px; word-break: break-word; line-height: 1.45; }
+  /* 页签行（对应 .drawer-tabs：可换行、无横向滚动） */
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--border); }
+  /* 目标态：页签收进单号行，紧随条目编号右方、与单号行对齐；过多时行内换行 */
+  .tabs.in-top { padding: 0; border-bottom: none; flex: 1 1 auto; min-width: 0; }
+  .tab {
+    appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted);
+    border-radius: 99px; padding: 4px 12px; font-size: 12px; cursor: pointer; transition: all .15s;
+  }
+  .tab:hover { color: var(--text); border-color: var(--muted); }
+  .tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .drawer-body { padding: 14px 18px 24px; overflow-y: auto; flex: 1; }
+  /* 基本信息 */
+  .meta-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 14px;
+    background: var(--primary-soft); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px;
+  }
+  .meta-grid label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+  .meta-grid span { font-size: 12.5px; word-break: break-all; }
+  .state { display: inline-block; border-radius: 6px; padding: 1px 8px; font-size: 12px; background: var(--ok-bg); color: var(--ok-text); }
+  .notice { border-radius: 9px; padding: 9px 12px; font-size: 12.5px; margin: 10px 0; }
+  .notice.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .notice.info { background: var(--info-bg); color: var(--info-text); }
+  .drawer-actions { display: flex; gap: 10px; margin: 4px 0 14px; flex-wrap: wrap; }
+  .btn {
+    appearance: none; border: 1px solid var(--border); background: var(--card); color: var(--text);
+    border-radius: 8px; padding: 5px 14px; font-size: 12.5px; cursor: pointer;
+  }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.warn { color: var(--warn-text); }
+  .bug-list { list-style: none; margin: 6px 0 0; padding: 0; }
+  .bug-list li {
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--border);
+    border-radius: 8px; margin-bottom: 6px; font-size: 12.5px;
+  }
+  h4.pane-title { margin: 4px 0 8px; font-size: 13.5px; }
+  .md-body p { margin: 8px 0; font-size: 13px; }
+  .md-body ul { margin: 6px 0; padding-left: 20px; font-size: 13px; }
+  .md-body code { background: var(--primary-soft); border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+  .case-item { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; font-size: 12.5px; }
+  .case-item b { font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  .empty-pane { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 13px; }
+  .lic-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .lic-table th, .lic-table td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+  .lic-table th { background: var(--primary-soft); }
+  .disc-item { border-left: 3px solid var(--primary); padding: 6px 12px; margin-bottom: 10px; font-size: 12.5px; }
+  .disc-item .who { color: var(--muted); font-size: 11.5px; }
+  /* 空抽屉（未选择条目） */
+  .drawer-empty { display: grid; place-items: center; min-height: 480px; color: var(--muted); font-size: 13px; }
+  .footnote { max-width: 860px; margin: 0 auto 40px; padding: 0 16px; color: var(--muted); font-size: 12px; }
+  .footnote code { background: var(--primary-soft); border-radius: 4px; padding: 1px 5px; }
+  @media (max-width: 640px) { .meta-grid { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+  <div class="page-head">
+    <h1>REQ-20261107-002 · 条目详情页签收进单号行（条目编号右方）—— 可交互演示</h1>
+    <p>复刻需求模块条目详情抽屉（scripts/web/app.js <code>renderDrawer()</code>）的页签排布，供接受前逐项核对布局 / 交互 / 状态。</p>
+  </div>
+
+  <div class="console">
+    <div class="console-row" role="group" aria-label="排布对照">
+      <span class="lbl">排布对照：</span>
+      <button type="button" class="chip-btn" id="modeTarget">目标（页签在条目编号右方，单号行内）</button>
+      <button type="button" class="chip-btn" id="modeCurrent">现状（页签独占一行在标题下方）</button>
+    </div>
+    <div class="console-row" role="group" aria-label="状态演示">
+      <span class="lbl">状态演示：</span>
+      <button type="button" class="chip-btn" id="stNormal">正常</button>
+      <button type="button" class="chip-btn" id="stLoading">加载中</button>
+      <button type="button" class="chip-btn" id="stAbsent">文档未创建</button>
+      <button type="button" class="chip-btn" id="stEmpty">未选择条目</button>
+    </div>
+    <div class="console-row" role="group" aria-label="条件页签开关">
+      <span class="lbl">条件页签：</span>
+      <button type="button" class="chip-btn" id="fLic">存在 licenses.md（开源许可）</button>
+      <button type="button" class="chip-btn" id="fReport">存在 test-report.md（测试报告）</button>
+      <button type="button" class="chip-btn" id="fDisc">讨论模块可见（讨论纪要）</button>
+      <span class="lbl" style="margin-left:auto"></span>
+      <button type="button" class="chip-btn" id="themeBtn">◐ 深浅色</button>
+    </div>
+  </div>
+
+  <div class="stage"><div class="drawer" id="drawer" aria-label="条目详情演示"></div></div>
+
+  <div class="footnote">
+    <p>· 「目标 / 现状」切换同一份内容，仅改变 页签 的位置（目标：页签收进单号行、紧随条目编号右方；现状：页签独占一行位于标题下方）；页签集合、条件显隐与切换交互两者一致。</p>
+    <p>· 「加载中」对应切到文档页签时的瞬时读取态（演示中约 0.4 秒）；「文档未创建」对应 <code>design.md</code> 缺失时的空态文案；「未选择条目」对应抽屉空态。</p>
+    <p>· 本演示为纯静态单文件，不接真实数据；文案与页签序列对齐 <code>drawerDocTabs()</code>（基本信息 / 说明 / 设计 / 开源许可 / 测试用例 / 测试覆盖率 / 测试报告 / 讨论纪要）。</p>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+  var state = {
+    mode: 'target',            // target=页签收进单号行（编号右方） | current=现状（页签在标题下方独占一行）
+    item: 'open',              // open | empty（未选择条目）
+    forced: 'none',            // none | loading | absent
+    tab: 'info',               // 当前页签
+    flags: { licenses: false, report: false, disc: true },
+    loadToken: 0
+  };
+
+  var DOC_LABEL = {
+    info: '基本信息', 'README.md': '说明', 'design.md': '设计', 'licenses.md': '开源许可',
+    cases: '测试用例', coverage: '测试覆盖率', 'test-report.md': '测试报告', disc: '讨论纪要'
+  };
+
+  function docTabs() {
+    var tabs = ['README.md', 'design.md'];
+    if (state.flags.licenses) tabs.push('licenses.md');
+    tabs.push('cases', 'coverage');
+    if (state.flags.report) tabs.push('test-report.md');
+    if (state.flags.disc) tabs.push('disc');
+    return tabs;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  /* ---------- 各页签示例内容 ---------- */
+  function paneInfo() {
+    return '<section class="meta-grid">' +
+      '<div><label>状态</label><span class="state">已接受</span></div>' +
+      '<div><label>类型</label><span>需求</span></div>' +
+      '<div><label>认领者</label><span>—</span></div>' +
+      '<div><label>创建</label><span>2026-11-06 16:33</span></div>' +
+      '<div><label>更新</label><span>2026-11-07 10:02</span></div>' +
+      '<div><label>最近报告</label><span>—</span></div>' +
+      '</section>' +
+      '<div class="notice info">未入计划。可点「移入计划」排入开发计划，或在 Agent 会话运行 <code>/dev REQ-20261106-001</code> 让 Agent 直接认领。</div>' +
+      '<div class="drawer-actions">' +
+      '<button type="button" class="btn">← 上一条</button>' +
+      '<button type="button" class="btn primary">➤ 移入计划</button>' +
+      '<button type="button" class="btn warn">↩ 驳回接受</button>' +
+      '<button type="button" class="btn">下一条 →</button>' +
+      '</div>' +
+      '<section><h4 class="pane-title">下属 Bug（1，未完成 1）</h4><ul class="bug-list">' +
+      '<li><span class="state">待接受</span><span class="cid">BUG-20261106-003</span><span>页签行在窄屏下与标题间距过近</span></li>' +
+      '</ul></section>';
+  }
+  function paneReadme() {
+    return '<article class="md-body"><h4 class="pane-title">说明（README.md）</h4>' +
+      '<p><b>描述</b>：把需求模块条目详情抽屉的页签行收进顶部单号行、紧随条目编号右方，高频切换入口与编号同行呈现，不再在头部与内容区之间独占一行。</p>' +
+      '<ul><li>条目编号居单号行最左，页签紧随其右方、与单号行对齐；</li><li>标题位置不变，仍位于单号行之下；</li><li>页签集合、顺序与切换交互不变。</li></ul>' +
+      '<p class="muted">（示例正文，演示用）</p></article>';
+  }
+  function paneDesign() {
+    return '<article class="md-body"><h4 class="pane-title">设计（design.md）</h4>' +
+      '<p>模板顺序调整：页签 <code>&lt;nav&gt;</code> 移入单号行 <code>.card-top</code>、置于编号 chip 之后；间距 / 换行样式随排版微调（详见 design 阶段补充）。</p></article>';
+  }
+  function paneLicenses() {
+    return '<h4 class="pane-title">开源许可（licenses.md）</h4>' +
+      '<table class="lic-table"><tr><th>库</th><th>版本</th><th>License</th></tr>' +
+      '<tr><td>wunderbaum</td><td>0.x</td><td>MIT</td></tr>' +
+      '<tr><td>marked</td><td>12.x</td><td>MIT</td></tr></table>';
+  }
+  function paneCases() {
+    return '<h4 class="pane-title">测试用例</h4>' +
+      '<div class="case-item"><b>CASE-01 宽屏排布</b><br><span class="muted">打开条目详情：单号行（编号 → 页签 → 测试标记/关闭）→ 标题 → 内容区，页签在条目编号右方同行对齐。</span></div>' +
+      '<div class="case-item"><b>CASE-02 页签切换</b><br><span class="muted">依次点击各页签：面板切换、激活高亮、aria-selected 同步。</span></div>' +
+      '<div class="case-item"><b>CASE-03 换行表现</b><br><span class="muted">缩窄窗口或开启全部条件页签：页签在单号行内换行（放不下时折到编号行下方），无横向滚动，标题与内容区不受挤压。</span></div>';
+  }
+  function paneCoverage() {
+    return '<h4 class="pane-title">测试覆盖率</h4><p>本次改动函数分支覆盖率目标 100%（模板顺序与样式作用域，套件内自证）。</p>' +
+      '<p class="muted">（示例占位，演示用）</p>';
+  }
+  function paneReport() {
+    return '<h4 class="pane-title">测试报告（test-report.md）</h4><p class="muted">开发完成后由 report 收口生成。（示例占位，演示用）</p>';
+  }
+  function paneDisc() {
+    return '<h4 class="pane-title">讨论纪要</h4>' +
+      '<div class="disc-item"><div>结论：页签收进单号行、紧随条目编号右方，关闭按钮保持右上可达。</div><div class="who">来自讨论 ASK-20261106-002 · 示例</div></div>' +
+      '<div class="disc-item"><div>待确认：页签过多在单号行内换行时的行距与分隔处理，设计阶段定。</div><div class="who">来自讨论 ASK-20261106-002 · 示例</div></div>';
+  }
+
+  function paneOf(tab) {
+    switch (tab) {
+      case 'info': return paneInfo();
+      case 'README.md': return paneReadme();
+      case 'design.md': return paneDesign();
+      case 'licenses.md': return paneLicenses();
+      case 'cases': return paneCases();
+      case 'coverage': return paneCoverage();
+      case 'test-report.md': return paneReport();
+      case 'disc': return paneDisc();
+      default: return '';
+    }
+  }
+  function isDocTab(tab) { return tab !== 'info'; }
+
+  /* ---------- 渲染 ---------- */
+  function render() {
+    var drawer = document.getElementById('drawer');
+    if (state.item === 'empty') {
+      drawer.innerHTML = '<div class="drawer-empty">选择左侧列表中的条目查看详情<br><br>' +
+        '<button type="button" class="btn primary" id="reopen">重新打开条目</button></div>';
+      drawer.querySelector('#reopen').addEventListener('click', function () {
+        state.item = 'open'; state.forced = 'none'; setSync(); render();
+      });
+      setSync();
+      return;
+    }
+    var tabs = ['info'].concat(docTabs());
+    if (tabs.indexOf(state.tab) < 0) state.tab = 'info';
+    var tab = state.tab;
+
+    var tabsHtml = '<nav class="tabs' + (state.mode === 'target' ? ' in-top' : '') + '" role="tablist" aria-label="详情分页">' +
+      tabs.map(function (t) {
+        var on = t === tab;
+        return '<button type="button" class="tab' + (on ? ' active' : '') + '" role="tab" aria-selected="' + on + '" data-tab="' + esc(t) + '">' + DOC_LABEL[t] + '</button>';
+      }).join('') +
+      '</nav>';
+
+    var headHtml =
+      '<div class="card-top">' +
+        '<span class="cid" title="点击复制编号（演示）">REQ-20261106-001</span>' +
+        (state.mode === 'target' ? tabsHtml : '') +
+        '<span class="flag">✦ 测试</span>' +
+        '<button type="button" class="icon-btn" id="closeBtn" title="关闭" aria-label="关闭">✕</button>' +
+      '</div>' +
+      '<h2>需求模块的条目详情页面的各个页签移动到标题上方</h2>' +
+      (state.mode === 'target' ? '' : tabsHtml);
+
+    var body;
+    if (state.forced === 'loading' || (state.forced === 'none' && isDocTab(tab) && state._transient)) {
+      body = '<p class="muted" role="status">加载中…</p>';
+    } else if (state.forced === 'absent' && isDocTab(tab)) {
+      body = '<p class="muted">尚未创建，开发阶段补充。</p>';
+    } else {
+      body = paneOf(tab);
+    }
+
+    drawer.innerHTML =
+      '<header class="drawer-head">' + headHtml + '</header>' +
+      '<div class="drawer-body"><section role="tabpanel" aria-label="' + esc(DOC_LABEL[tab]) + '">' + body + '</section></div>';
+
+    drawer.querySelector('#closeBtn').addEventListener('click', function () {
+      state.item = 'empty'; render();
+    });
+    var cid = drawer.querySelector('.cid');
+    if (cid) cid.addEventListener('click', function () { cid.textContent = 'REQ-20261106-001 ✓'; setTimeout(function () { cid.textContent = 'REQ-20261106-001'; }, 900); });
+
+    Array.prototype.forEach.call(drawer.querySelectorAll('[data-tab]'), function (b) {
+      b.addEventListener('click', function () {
+        var next = b.getAttribute('data-tab');
+        if (next === state.tab) return;
+        state.tab = next;
+        if (state.forced === 'none' && isDocTab(next)) {
+          state._transient = true;  // 文档页签先给「加载中…」再落正文（对齐真实行为）
+          render();
+          var token = ++state.loadToken;
+          setTimeout(function () {
+            if (token !== state.loadToken) return;
+            state._transient = false; render();
+          }, 400);
+        } else {
+          render();
+        }
+      });
+    });
+    setSync();
+  }
+
+  /* ---------- 控制台 ---------- */
+  function bind(id, fn) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('click', fn);
+  }
+  bind('modeTarget', function () { state.mode = 'target'; render(); });
+  bind('modeCurrent', function () { state.mode = 'current'; render(); });
+  bind('stNormal', function () { state.item = 'open'; state.forced = 'none'; state._transient = false; state.loadToken++; render(); });
+  bind('stLoading', function () { state.item = 'open'; if (state.tab === 'info') state.tab = 'README.md'; state.forced = 'loading'; state._transient = false; state.loadToken++; render(); });
+  bind('stAbsent', function () { state.item = 'open'; state.tab = 'design.md'; state.forced = 'absent'; state._transient = false; state.loadToken++; render(); });
+  bind('stEmpty', function () { state.item = 'empty'; state.loadToken++; render(); });
+  bind('fLic', function () { state.flags.licenses = !state.flags.licenses; render(); });
+  bind('fReport', function () { state.flags.report = !state.flags.report; render(); });
+  bind('fDisc', function () { state.flags.disc = !state.flags.disc; render(); });
+  bind('themeBtn', function () {
+    var root = document.documentElement;
+    var cur = root.getAttribute('data-theme');
+    var next = cur === 'dark' ? 'light' : 'dark';   // 初始跟随系统，点击后手动往返
+    if (cur === null) {
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      next = prefersDark ? 'light' : 'dark';
+    }
+    root.setAttribute('data-theme', next);
+  });
+
+  function setSync() {
+    sync('modeTarget', state.mode === 'target');
+    sync('modeCurrent', state.mode === 'current');
+    sync('stNormal', state.item === 'open' && state.forced === 'none' && !state._transient);
+    sync('stLoading', state.item === 'open' && (state.forced === 'loading' || state._transient));
+    sync('stAbsent', state.item === 'open' && state.forced === 'absent');
+    sync('stEmpty', state.item === 'empty');
+    sync('fLic', state.flags.licenses);
+    sync('fReport', state.flags.report);
+    sync('fDisc', state.flags.disc);
+  }
+  function sync(id, on) {
+    var el = document.getElementById(id);
+    if (el) el.classList.toggle('on', !!on);  // !!on：避免表达式为 undefined 时 toggle 误当「无 force」把类加上
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>人工决策面板忙态隔离演示</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#24324a;background:#f2f5fa}*{box-sizing:border-box}body{margin:0}header{padding:18px 24px;background:#fff;border-bottom:1px solid #d8e0eb}h1{font-size:19px;margin:0 0 8px}p{line-height:1.6}main{display:grid;grid-template-columns:minmax(280px,1fr) minmax(300px,430px);gap:20px;padding:24px;max-width:1200px;margin:auto}.card,.panel,.tools{background:white;border:1px solid #d8e0eb;border-radius:12px;padding:20px}.card{margin-top:16px}.panel{min-height:490px;display:flex;flex-direction:column;box-shadow:0 10px 30px #24324a12}button,select,textarea{font:inherit}button,select{padding:8px 12px;border:1px solid #b8c6d9;border-radius:7px;background:white;color:#24324a;cursor:pointer}button.primary{background:#2859bd;color:white;border-color:#2859bd}button:disabled{opacity:.48;cursor:not-allowed}textarea{width:100%;min-height:95px;padding:10px;border:1px solid #b8c6d9;border-radius:7px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.status{min-height:3em;color:#425975}.error{color:#b83232}.muted{color:#65748b;font-size:14px}.footer{margin-top:auto;border-top:1px solid #e2e8f1;padding-top:14px}.tag{color:#a85b11;font-size:14px}.hidden{display:none}@media(max-width:700px){main{grid-template-columns:1fr}.panel{min-height:380px}}
+</style>
+</head>
+<body>
+<header><h1>人工决策：保存请求隔离</h1><div class="muted">演示用模拟数据；所有状态均在当前页面内切换，不连接服务。</div></header>
+<main><section><div class="tools"><div class="row"><label for="mode">演示模式：</label><select id="mode"><option value="fixed">期望行为</option><option value="bug">当前缺陷</option></select></div><p class="muted">步骤：作答并保存第一版 → 再次点击作答 → 保存第二版 → 先返回旧响应 → 再返回新响应。</p><div class="row"><button id="old">返回旧响应</button><button id="newOk">新响应成功</button><button id="newFail">新响应失败</button></div><p id="pending" class="muted"></p><div class="row"><button id="loading">读取中</button><button id="empty">无决策项</button><button id="error">读取失败</button><button id="reset">重置</button></div></div><div class="card"><div class="tag">⚠ 待人工确认</div><h2>需求示例 · 等待决策</h2><p>1 项问题待人工答复，保存草稿不会自动复工。</p><button id="open" class="primary">作答</button></div></section>
+<section class="panel hidden" id="panel" aria-label="人工决策面板"><div class="row"><h2 style="flex:1">补充人工决策</h2><button id="close" aria-label="关闭">×</button></div><p class="muted">需求示例 · 待人工确认</p><div id="view"><label for="answer">Q1 · 采用哪种方案？</label><p><textarea id="answer" placeholder="填写答复"></textarea></p><p class="muted">已答 0 / 1</p></div><div id="state" class="status" role="status"></div><div class="footer"><div class="row"><button id="save" class="primary">保存答复</button><button id="cancel">取消</button></div><p class="muted">保存草稿与复工是两个操作。</p></div></section></main>
+<script>
+const $=id=>document.getElementById(id);let mode='fixed',generation=0,oldPending=false,newPending=false,saves=0,busy=false;
+function refresh(){ $('save').disabled=busy||$('view').classList.contains('hidden');$('save').textContent=busy?'保存中…':'保存答复';$('close').disabled=busy;$('cancel').disabled=busy;$('pending').textContent=`旧请求：${oldPending?'等待响应':'无'}；新请求：${newPending?'等待响应':'无'}`; }
+function form(){ $('view').classList.remove('hidden');$('state').className='status';$('state').textContent='';refresh(); }
+function open(){ generation++;$('panel').classList.remove('hidden');if(mode==='fixed')busy=false;form(); }
+function message(text,error=false){$('state').textContent=text;$('state').className='status'+(error?' error':'');}
+$('open').onclick=open;$('mode').onchange=e=>{mode=e.target.value;$('reset').click()};
+$('save').onclick=()=>{if(busy)return;if(!$('answer').value.trim()){message('请至少填写一项答复再保存',true);return}busy=true;saves++;if(saves===1)oldPending=true;else newPending=true;message('正在保存当前答复…');refresh()};
+$('old').onclick=()=>{if(!oldPending){message('当前没有等待中的旧响应');return}oldPending=false;if(mode==='bug'&&generation>1){message('旧响应到达后忙态仍未解除，无法保存新答复',true)}else if(saves===1){busy=false;message('第一版草稿已保存')}refresh()};
+$('newOk').onclick=()=>{if(!newPending){message('请先在重新打开的面板保存第二版答复',true);return}newPending=false;busy=false;message('草稿已保存，当前答复保留；未自动复工');refresh()};
+$('newFail').onclick=()=>{if(!newPending){message('请先在重新打开的面板保存第二版答复',true);return}newPending=false;busy=false;message('保存失败：模拟网络错误（输入已保留，可重试）',true);refresh()};
+function close(){if(!busy)$('panel').classList.add('hidden');else message('保存中暂不能通过关闭或 Esc 退出');} $('close').onclick=close;$('cancel').onclick=close;document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+$('loading').onclick=()=>{$('panel').classList.remove('hidden');$('view').classList.add('hidden');busy=false;message('正在读取决策项…');refresh()};$('empty').onclick=()=>{$('panel').classList.remove('hidden');$('view').classList.add('hidden');busy=false;message('暂无决策项');refresh()};$('error').onclick=()=>{$('panel').classList.remove('hidden');$('view').classList.add('hidden');busy=false;message('决策项读取失败，请点击作答重试',true);refresh()};$('reset').onclick=()=>{generation=0;oldPending=false;newPending=false;saves=0;busy=false;$('answer').value='';$('panel').classList.add('hidden');form()};refresh();
+</script></body></html>

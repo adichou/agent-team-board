@@ -1,0 +1,269 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：2（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 9c540c8 test: 命令行接口文档初稿把 bin 命令文件内容当 JS 执行，shell 包装脚本（bin/atb）取不到 --help BUG-20261207-006
+  - `scripts/tests/bin/tasks/api-docs-bin-shell-bug-20261207-006.test.mjs`（新增文件）：新增用例「SC-B6-01 shell 声明命令初稿收录真实 help」「SC-B6-02 JS 与 shell 声明命令并存互不影响」；行 +141 −0
+    - + // BUG-20261207-006 命令行接口文档初稿把 bin 命令文件内容当 JS 执行：命令行黑盒用例。
+    - + // 人工终端执行完整 atb apidocs 命令（真实生产逻辑），环境边界全部经 litenvi-node 门面
+    - + //（文件走 lite-fs 内存卷，子进程走 lite-child_process 虚拟命令集）。项目数据（package.json、
+    - + // bin 命令文件、版本计划）一律经 seed 写进 /mock/project（初始条件），初稿内容一律经真实命令
+    - + // atb apidocs start / show 产生，不手写初稿、不 Mock 任何自研业务函数。
+    - + // 覆盖面：shell 声明行（#!/bin/sh）的 bin 命令文件按声明行解释器执行取 help 并收录真实用法
+    - + //（EXPECT-01）；JS 命令文件与 shell 命令文件并存时互不影响（EXPECT-01 / EXPECT-02）。
+    - + // 本单分析阶段（业务未实现）：以下用例当前必须真实红灯——现状实现把 bin 文件内容交给
+    - + // node -e 当 JS 求值，sh 包装脚本必然语法报错，初稿该命令一节只有「未获取到 help」，
+    - + // 断言落在 node:assert 的决定性断言上（红灯为 ERR_ASSERTION，不是装配错误）。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import path from 'node:path';
+    - + import fs from 'litenvi-node/lite-fs.mjs';
+    - + import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
+    - + import { i_createHumanTerminal, i_MOCK_PROJECT_ROOT, i_resetHookWorld } from '../../lib/mock-agent.mjs';
+    - + 
+    - + // 虚拟 OS 命令集（shell 启动脚本子集里的 echo 经外部命令分派）：显式安装，导入不登记，重复调用幂等。
+    - + t_installOsCommands();
+    - + 
+    - + const f_ID = 'BLD-20261201-001';
+    - + const f_ROOT = i_MOCK_PROJECT_ROOT;
+    - + // SPEC-04 规定的初稿落盘位置：版本计划的运行目录（runtime 不进 Git）
+    - + const f_DRAFT_DIR = path.join(f_ROOT, 'agent-team-board', 'runtime', 'builds', 'versions', f_ID, 'api-docs');
+    - + 
+    - + /** 输入：seed 后的人工终端（每个用例先 i_resetHookWorld 重建内存卷再装配）。 */
+    - + function f_terminal() {
+    - +   return i_createHumanTerminal({ projectRoot: f_ROOT });
+    - + }
+    - + 
+    - + /** 输入：播种版本计划记录（status 可覆写为 merging 等门禁场景）。 */
+    - + function f_seedVersion({ status = 'draft' } = {}) {
+    - +   const dir = path.join(f_ROOT, 'agent-team-board', 'runtime', 'builds', 'versions', f_ID);
+    - +   fs.mkdirSync(dir, { recursive: true });
+    - +   fs.writeFileSync(
+    - +     path.join(dir, 'version.json'),
+    - +     JSON.stringify({ id: f_ID, name: 'v1.0', description: '原始版本说明', status, items: [], langs: ['cn'] }),
+    - +   );
+    - + }
+    - + 
+    - + // sh 包装脚本（模拟 bin/atb 形态）：首行 shell 声明行，脚本体为路径处理子集
+    - + //（$0 定位自身、绝对路径短路、相对路径以 pwd 补全）后输出用法、参数与报错说明。
+    - + const f_SHELL_SCRIPT = [
+    - +   '#!/bin/sh',
+    - +   '# demo-sh —— sh 包装脚本（模拟 bin/atb 形态：声明行定位自身，输出用法）',
+    - +   'script=$0',
+    - +   'case $script in',
+    - +   '  /*) ;;',
+    - +   '  *) script=$(pwd)/$script ;;',
+    - +   'esac',
+    - +   'echo "用法：demo-sh <名字>"',
+    - +   'echo "参数：名字 要问候的人"',
+    - +   'echo "报错：名字为空时以退出码 3 结束"',
+    - +   'exit 0',
+    - +   '',
+    - + ].join('\n');
+    - + 
+    - + /** 输入：播种带 bin 命令的 Node 项目——bins 指定命令清单（JS 命令固定为既有 REQ 用例同款 demo，
+    - +  * demo-sh 为 shell 声明行包装脚本），并建 scripts/tests/bin 检测目录；exportDir 为 false 时不建
+    - +  * scripts/tests/export（只检测出 bin，初稿只有 API-bin.md）。 */
+    - + function f_seedBinProject({ bins, exportDir = false } = {}) {
+    - +   fs.writeFileSync(path.join(f_ROOT, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0', bin: bins }));
+    - +   if (exportDir) fs.mkdirSync(path.join(f_ROOT, 'scripts', 'tests', 'export'), { recursive: true });
+    - +   fs.mkdirSync(path.join(f_ROOT, 'scripts', 'tests', 'bin'), { recursive: true });
+    - +   fs.mkdirSync(path.join(f_ROOT, 'bin'), { recursive: true });
+    - +   if (bins.demo) {
+    - +     fs.writeFileSync(
+    - +       path.join(f_ROOT, 'bin', 'demo'),
+    - +       '#!/usr/bin/env node\nif (process.argv.includes("--help")) { console.log("用法：demo <名字>\\n参数：名字 要打招呼的人\\n报错：名字为空时以退出码 2 结束"); process.exit(0); }\nconsole.log("hello");\n',
+    - +     );
+    - +   }
+    - +   if (bins['demo-sh']) fs.writeFileSync(path.join(f_ROOT, 'bin', 'demo-sh'), f_SHELL_SCRIPT);
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：bin 命令文件带 shell 声明行（#!/bin/sh）时，初稿按声明行解释器执行取 --help，收录真实用法原文（CLI 入口）。
+    - +  * 输入：【文件】package.json bin 只配 demo-sh → bin/demo-sh（sh 包装脚本，输出用法/参数/报错）
+    - +  *      + scripts/tests/bin 检测目录 + 版本计划；【命令行】atb apidocs start --id、atb apidocs show。
+    - +  * 预期：start 成功；初稿 demo-sh 一节含「用法（--help 原文）」收录「用法：demo-sh <名字>」、
+    - +  *      参数说明「要问候的人」、报错说明「名字为空时以退出码 3 结束」；整份初稿不出现「未获取到 help」；
+    - +  *      初稿落在版本运行目录 api-docs/ 下。
+    - +  * 单号：BUG-20261207-006 EXPECT-01。
+    - +  */
+    - + test('SC-B6-01 shell 声明命令初稿收录真实 help', async function test_SC_B6_01_shell声明命令初稿收录真实help() {
+    - +   i_resetHookWorld();
+    - +   f_seedVersion();
+    - +   f_seedBinProject({ bins: { 'demo-sh': 'bin/demo-sh' } });
+    - +   const term = f_terminal();
+    - +   // 输入：atb apidocs start --id <计划号> --json
+    - +   const started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);
+    - +   // 预期 0：start 成功（装配基线；失败说明环境问题而非本单缺陷）
+    - +   assert.equal(started.code, 0, `apidocs start 应成功：${started.err || started.out}`);
+    - +   // 输入：atb apidocs show <runId> --json 读初稿
+    - +   const view = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out);
+    - +   const draft = view.drafts['API-bin.md'];
+    - +   // 预期 1：初稿存在且有全文
+    - +   assert.ok(draft && draft.length > 0, 'show 应给出 API-bin.md 初稿全文');
+    - +   // 预期 2：sh 声明的命令不再标「未获取到 help」（修复前红灯：现状整节只有该标注）
+    - +   assert.ok(!draft.includes('未获取到 help'), `sh 声明命令不应再标「未获取到 help」（实际初稿：${draft}）`);
+    - +   // 预期 3：help 原文进初稿（「用法（--help 原文）」代码块）
+    - +   assert.ok(draft.includes('用法：demo-sh <名字>'), '初稿应收录 sh 脚本输出的用法原文');
+    - +   // 预期 4：参数说明按既有规则从 help 原文提取
+    - +   assert.ok(draft.includes('要问候的人'), '参数说明应从 help 原文提取');
+    - +   // 预期 5：报错说明按既有规则从 help 原文提取
+    - +   assert.ok(draft.includes('名字为空时以退出码 3 结束'), '报错说明应从 help 原文提取');
+    - +   // 预期 6：初稿按既有落盘位置写在版本运行目录 api-docs/ 下
+    - +   assert.equal(fs.existsSync(path.join(f_DRAFT_DIR, 'API-bin.md')), true, 'API-bin.md 初稿应写在版本运行目录 api-docs/ 下');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：bin 清单同时有 JS 命令（demo，#!/usr/bin/env node）与 shell 声明命令（demo-sh）时，
+    - +  * 两者各按声明行取 help，互不影响（CLI 入口）。
+    - +  * 输入：【文件】bin 两条命令（demo 为既有 REQ 用例同款 JS 脚本；demo-sh 为 sh 包装脚本）
+    - +  *      + scripts/tests/bin 检测目录 + 版本计划；【命令行】start + show。
+    - +  * 预期：demo 一节照旧收录「用法：demo <名字>」「要打招呼的人」「退出码 2」（既有行为不变）；
+    - +  *      demo-sh 一节收录「用法：demo-sh <名字>」「要问候的人」「退出码 3」；
+    - +  *      整份初稿不出现「未获取到 help」。
+    - +  * 单号：BUG-20261207-006 EXPECT-01、EXPECT-02。
+    - +  */
+    - + test('SC-B6-02 JS 与 shell 声明命令并存互不影响', async function test_SC_B6_02_JS与shell声明命令并存互不影响() {
+    - +   i_resetHookWorld();
+    - +   f_seedVersion();
+    - +   f_seedBinProject({ bins: { demo: 'bin/demo', 'demo-sh': 'bin/demo-sh' } });
+    - +   const term = f_terminal();
+    - +   // 输入：atb apidocs start --id <计划号> --json 后 show 读初稿
+    - +   const started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);
+    - +   assert.equal(started.code, 0, `apidocs start 应成功：${started.err || started.out}`);
+    - +   const view = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out);
+    - +   const draft = view.drafts['API-bin.md'];
+    - +   assert.ok(draft && draft.length > 0, 'show 应给出 API-bin.md 初稿全文');
+    - +   // 预期 1：JS 命令（demo）照旧收录用法、参数、报错说明（既有行为不变，修复前后都应通过）
+    - +   assert.ok(draft.includes('用法：demo <名字>'), 'JS 命令的用法原文应照旧收录');
+    - +   assert.ok(draft.includes('要打招呼的人'), 'JS 命令的参数说明应照旧提取');
+    - +   assert.ok(draft.includes('名字为空时以退出码 2 结束'), 'JS 命令的报错说明应照旧提取');
+    - +   // 预期 2：shell 声明命令（demo-sh）收录自己的用法、参数、报错说明（修复前红灯：该节只有「未获取到 help」）
+    - +   assert.ok(draft.includes('用法：demo-sh <名字>'), 'shell 声明命令的用法原文应收录');
+    - +   assert.ok(draft.includes('要问候的人'), 'shell 声明命令的参数说明应提取');
+    - +   assert.ok(draft.includes('名字为空时以退出码 3 结束'), 'shell 声明命令的报错说明应提取');
+    - +   // 预期 3：两个命令互不影响，整份初稿没有任何「未获取到 help」标注
+    - +   assert.ok(!draft.includes('未获取到 help'), `混合清单不应有「未获取到 help」（实际初稿：${draft}）`);
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 8d49099 doc: 命令行接口文档初稿把 bin 命令文件内容当 JS 执行，shell 包装脚本（bin/atb）取不到 --help BUG-20261207-006
+  - `agent-team-board/data/bugs/BUG-20261207-006/README.md`（修改文件）：行 +69 −13
+    - + 名词说明（下文反复出现，先讲清楚）：
+    - + - **命令行初稿 API-bin.md**：`atb apidocs start`（或看板「文档与翻译」页「AI 查漏补缺」）自动生成的命令行接口文档底稿。它读 package.json 的 `bin` 配置，对每个命令执行 `--help`，把用法原文结构化收录，供 AI 查漏补缺、人工定稿后作为发布文档。
+    - + - **bin 命令文件**：package.json `bin` 字段指向的文件。本仓是 `bin/atb`——一个 POSIX sh 包装脚本（首行 `#!/bin/sh`），负责定位插件根目录再转交 `scripts/atb.mjs`，不是 JS 文件。
+    - + - **声明行（shebang）**：脚本文件首行以 `#!` 开头的解释器声明，如 `#!/bin/sh`、`#!/usr/bin/env node`。npm 约定直接执行命令文件时，操作系统按声明行选择解释器。
+    - + ## 问题现象
+    - + **已复现事实**（2026-12-07 登记时实测，分析轮复核一致）：发布文档的 API 接口文档检测在生成命令行初稿 API-bin.md 时，把 bin 命令文件的内容当 JS 交给 `node -e` 执行。「atb」一节没有用法原文，只有一行「未获取到 help（退出码 1：[eval]:2）；其余命令不受影响。」，整份命令行用法为空。
+    - + 后果：初稿是 AI 查漏补缺的底稿，atb 一节空白意味着这一版的命令行接口文档只能靠 AI 查漏补缺时手工把真实用法补回来；下一版重新生成初稿，同样的问题会再出现。初稿文件位置：`agent-team-board/runtime/builds/versions/<版本计划号>/api-docs/API-bin.md`（runtime 不进 Git）。
+    - + 
+    - + **直接原因**（读代码得到，登记时已定位、分析轮复核）：取 help 的实现在 `scripts/lib/api-docs-store.mjs` 的 `f_binHelp`——它把 bin 命令文件内容读成文本，交给 `node -e "<文件内容>" -- --help` 当 JS 求值。`bin/atb` 是 sh 脚本，Node 把它当 JS 解析，第 2 行就语法报错（错误前缀 `[eval]:2`），退出码 1，落入「未获取到 help」分支。代码注释给出的理由是照顾 litenvi 虚拟命令集（虚拟 node 不能直接启动内存卷里的脚本文件），这个理由只对 JS 文件成立；与源单分析「执行 `--help` 取输出对本仓可行」的出入见 design.md。
+    - + 
+    - + **补充说明**（登记时实测）：这个问题跟安装方式、版本无关——全局 `atb` 命令只是一个链接，最终指向的就是 `bin/atb` 这一个 sh 脚本；任何版本里它都不是 JS 文件。
+    - + 
+    - + 环境：本仓任意检出（分析轮在 BUG-20261207-006 工作区复核），Node 项目，package.json 配置了 `bin`（本仓为 `"bin": { "atb": "bin/atb" }`）且存在 `scripts/tests/bin/` 目录，有一个版本计划（登记时为 BLD-20261207-001）。
+    - + 1. 准备环境与数据：确认版本计划存在（`atb` 的版本计划记录在 `agent-team-board/runtime/builds/versions/<计划号>/version.json`）。
+    - + 2. 从真实入口执行 `node scripts/atb.mjs apidocs start --id <版本计划号>`（或看板「文档与翻译」页点「AI 查漏补缺」）。
+    - + 3. 打开生成的初稿 `agent-team-board/runtime/builds/versions/<版本计划号>/api-docs/API-bin.md`，看「atb」一节。
+    - + 结果：atb 一节没有用法原文，只有「未获取到 help（退出码 1：[eval]:2）；其余命令不受影响。」；其余小节（标题、说明行）正常。
+    - + 
+    - + 最小等价复现（不依赖版本计划，2026-12-07 实测）：在项目根执行 `node -e "$(cat bin/atb)" -- --help`，退出码 1，报错以 `[eval]:2` 开头；同一件事换成 `sh bin/atb --help` 则退出码 0，输出完整的 131 行用法。
+    - + 
+    - + 可执行复现：`node --test scripts/tests/bin/tasks/api-docs-bin-shell-bug-20261207-006.test.mjs`（SC-B6-01、SC-B6-02 在修复前失败：sh 声明的命令一节被标「未获取到 help」，红灯是断言失败而非装配错误）。
+    - + 
+    - + ## 预期行为
+    - + 
+    - + 下面每项预期都写了判定条件，用例按这些预期分组（见 test-cases.md）。
+    - + 
+    - + ### EXPECT-01 shell 声明行的命令文件按声明行解释器取 --help，初稿收录真实用法（正常流程）
+    - + 
+    - + 条件：package.json `bin` 配置的命令文件是带 shell 声明行的脚本（首行 `#!` 指向 shell，本仓实际场景是 `#!/bin/sh`）。
+    - + 
+    - + 预期：
+    - + 
+    - + 1. 取 help 时按声明行以对应 shell 执行该命令文件（如 `sh <命令文件> --help`），不再把文件内容读出来交给 `node -e` 当 JS 求值。
+    - + 2. 执行成功（退出码 0 且有输出）时，初稿该命令一节按既有格式收录：`- 用法（--help 原文）：` 代码块收录完整原文；其后的参数说明、报错说明按既有规则从 help 文本里提取，没有时照旧标「help 未说明参数 / help 未说明报错」。
+    - + 3. 本仓库口径：`apidocs start` 后 API-bin.md 的「atb」一节收录 `sh bin/atb --help` 的完整 131 行用法原文，并按既有格式列出参数说明、报错说明。
+    - + 
+    - + 验收条件：sh 声明的命令一节出现 help 原文代码块，不含「未获取到 help」；参数说明、报错说明按既有格式标注。
+    - + 
+    - + ### EXPECT-02 JS 命令文件取 help 的既有行为不变（正常流程·不得改变）
+    - + 
+    - + 条件：bin 命令文件带 Node 声明行（如 `#!/usr/bin/env node`）或是没有声明行的 JS 文件。
+    - + 
+    - + 预期：
+    - + 
+    - + 1. 取 help 行为与修复前一致——仍能取到 help，初稿的用法、参数说明、报错说明格式不变。
+    - + 2. litenvi 虚拟命令集的约束（虚拟 node 不能直接启动内存卷里的脚本文件）继续被满足：修复后的取 help 方式在真实终端与 litenvi 虚拟世界都能真实执行、不预置输出。
+    - + 3. 同一份初稿里 JS 命令与 shell 声明命令互不影响：一个命令取 help 的方式不得改变另一个命令的收录结果。
+    - + 
+    - + 验收条件：REQ-20261201-006 既有 api-docs 用例保持通过（SC-API-03 中 demo 命令的断言不变）；混合 bin 清单的初稿两节内容各自完整。
+    - + 
+    - + ### EXPECT-03 命令文件确实取不到 help 时维持单项标注、不中断整体（异常流程·不得改变）
+    - + 
+    - + 条件：命令文件读取失败（文件不存在）、执行失败（退出码非 0 或无输出）、或声明行指向的解释器不可用。
+    - + 
+    - + 预期：
+    - + 
+    - + 1. 该命令一节照旧标注「未获取到 help（<原因>）」，原因写明具体失败方式：读取失败写「读取命令文件失败：…」，执行失败写「退出码 N：…」或「无输出」，解释器不可用写明原因。
+    - + 2. 其余命令照常生成，整体流程不中断（REQ-20261201-006 SPEC-03-1 原文保持，不得因解释器选择的变化放宽或收紧）。
+    - + 
+    - + 验收条件：异常命令一节含「未获取到 help」与具体原因，其余命令一节内容正常；`apidocs start` 整体退出码 0。
+    - + 
+    - + ### 界面展示
+    - + 
+    - + 本 Bug 不涉及界面改动：修复只改变初稿生成时取 `--help` 的方式和 API-bin.md 的文本内容，「文档与翻译」页的布局、控件与交互不变，因此没有界面设计与 ui-demo.html 演示。
+    - + 
+    - + ## 关联
+    - + 
+    - + - 引入来源、根因分析与修复方向：见 [design.md](./design.md)。
+    - + - 用例与预期的对应关系：见 [test-cases.md](./test-cases.md)。
+    - − ## 现象
+    - − 发布文档的 API 接口文档检测在生成命令行初稿 API-bin.md 时，把 package.json bin 指向的文件内容读出来交给 node -e 执行。bin/atb 是 POSIX sh 包装脚本而不是 JS，执行必然语法错误，初稿里 atb 一节只剩「未获取到 help（退出码 1：[eval]:2）」，整份命令行用法为空。
+    - − 补充说明（2026-12-07 登记时实测）：
+    - − - 这个问题跟安装方式、版本无关。全局的 `atb` 命令只是一个链接，最终指向的就是 `bin/atb` 这一个 sh 脚本；任何版本里它都不是 JS 文件。
+    - − - 初稿是为版本计划 BLD-20261207-001 生成的，文件在 `agent-team-board/runtime/builds/versions/BLD-20261207-001/api-docs/API-bin.md`，「atb」一节下只有一行「未获取到 help（退出码 1：[eval]:2）；其余命令不受影响。」
+    - − - 后果：这一版的命令行接口文档初稿是空的，只能靠 AI 查漏补缺时手工把真实用法补回来。下一版重新生成初稿，同样的问题会再出现。
+    - − 1. 在项目根目录执行 `node scripts/atb.mjs apidocs start --id <版本计划号>`（或看板「文档与翻译」页点「AI 查漏补缺」）。
+    - − 2. 打开生成的初稿 `agent-team-board/runtime/builds/versions/<版本计划号>/api-docs/API-bin.md`。
+    - − 3. 等价的最小复现（不依赖版本计划，2026-12-07 实测）：在项目根执行 `node -e "$(cat bin/atb)" -- --help`，退出码 1，报错以 `[eval]:2` 开头。同一件事换成 `sh bin/atb --help` 则退出码 0，输出完整的 131 行用法。
+    - − ## 期望行为
+    - − - 对 package.json `bin` 里配置的每个命令，都能取到真实的 `--help` 输出，无论命令文件是 JS 还是带 `#!/bin/sh` 等声明行的其他脚本。
+    - − - 本仓库执行 `apidocs start` 后，API-bin.md 的「atb」一节收录 `sh bin/atb --help` 的完整原文，并按既有格式列出参数说明、报错说明。
+    - − - 命令文件确实无法执行（文件不存在、没有可用的解释器、执行超时）时，仍然按原规格在该命令一节标注「未获取到 help（<原因>）」，其余命令照常生成。
+  - `agent-team-board/data/bugs/BUG-20261207-006/design.md`（修改文件）：行 +7 −1
+    - + 分析轮注记（2026-12-07，refine-1）：方向性建议经分析轮验证可行——按文件首行声明行选择解释器：shell 声明行（本仓 `#!/bin/sh`）改为把命令文件当程序启动（`sh <命令文件> --help`），JS 文件沿用现有 `node -e <源码> -- --help`。litenvi 虚拟命令集约束已核实并确认可满足：
+    - + - 虚拟 `sh` 命令（lite-child_process 内存 shell）以「启动脚本子集」执行脚本文件：支持路径赋值（含 `$(pwd)`/`dirname`/`readlink` 命令替换）、`case`（绝对路径分支与默认分支）、`while [ -L ]` 链接穿透、`if command -v`、`exec … "$@"`、`echo [>&2]`、`exit N`——`bin/atb` 全文正是该子集（安装 `atb` 命令在虚拟世界的执行即走同一路径）。
+    - + - 最小探针实测（内存卷播种 `#!/bin/sh` 包装脚本）：`spawn('sh', [脚本路径, '--help'])` 在虚拟世界退出码 0、stdout 为用法三行，绝对/相对路径均可；真实世界 `sh bin/atb --help` 退出码 0、131 行。
+    - + - 约束保留：JS 文件继续 `node -e`（虚拟 node 不能启动内存卷里的脚本文件，lite-cmd-node 明确报「bin 执行需要真实源码目录」）；不传 spawn `options.timeout` 的现状理由（虚拟世界 pending 句柄）继续成立；`f_renderBinDraft` 的「未获取到 help」标注分支不变（SPEC-03-1）。
+    - + 
+    - + 实现细节（如 bash 等其他 shell 声明行的映射、解释器缺失时的原因措辞）由开发阶段按 EXPECT-01 / EXPECT-03（README）取舍。
+    - + 
+    - − （待修复阶段补充。登记时的方向性建议，供参考：按文件路径把它当程序启动——依据文件首行的声明行选择解释器（如 `sh bin/atb --help`），JS 文件沿用现有 `node -e` 方式；需要兼顾注释里提到的 litenvi 虚拟命令集约束。）
+
+## 本次合回的文件
+
+- `scripts/lib/api-docs-store.mjs`
+- `scripts/tests/bin/tasks/api-docs-bin-shell-bug-20261207-006.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261207-006/README.md`
+- `agent-team-board/data/bugs/BUG-20261207-006/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261207-006","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"8d49099","subject":"doc: 命令行接口文档初稿把 bin 命令文件内容当 JS 执行，shell 包装脚本（bin/atb）取不到 --help BUG-20261207-006","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261207-006/README.md","status":"M","lines":{"added":["名词说明（下文反复出现，先讲清楚）：","- **命令行初稿 API-bin.md**：\u0060atb apidocs start\u0060（或看板「文档与翻译」页「AI 查漏补缺」）自动生成的命令行接口文档底稿。它读 package.json 的 \u0060bin\u0060 配置，对每个命令执行 \u0060--help\u0060，把用法原文结构化收录，供 AI 查漏补缺、人工定稿后作为发布文档。","- **bin 命令文件**：package.json \u0060bin\u0060 字段指向的文件。本仓是 \u0060bin/atb\u0060——一个 POSIX sh 包装脚本（首行 \u0060#!/bin/sh\u0060），负责定位插件根目录再转交 \u0060scripts/atb.mjs\u0060，不是 JS 文件。","- **声明行（shebang）**：脚本文件首行以 \u0060#!\u0060 开头的解释器声明，如 \u0060#!/bin/sh\u0060、\u0060#!/usr/bin/env node\u0060。npm 约定直接执行命令文件时，操作系统按声明行选择解释器。","## 问题现象","**已复现事实**（2026-12-07 登记时实测，分析轮复核一致）：发布文档的 API 接口文档检测在生成命令行初稿 API-bin.md 时，把 bin 命令文件的内容当 JS 交给 \u0060node -e\u0060 执行。「atb」一节没有用法原文，只有一行「未获取到 help（退出码 1：[eval]:2）；其余命令不受影响。」，整份命令行用法为空。","后果：初稿是 AI 查漏补缺的底稿，atb 一节空白意味着这一版的命令行接口文档只能靠 AI 查漏补缺时手工把真实用法补回来；下一版重新生成初稿，同样的问题会再出现。初稿文件位置：\u0060agent-team-board/runtime/builds/versions/<版本计划号>/api-docs/API-bin.md\u0060（runtime 不进 Git）。","","**直接原因**（读代码得到，登记时已定位、分析轮复核）：取 help 的实现在 \u0060scripts/lib/api-docs-store.mjs\u0060 的 \u0060f_binHelp\u0060——它把 bin 命令文件内容读成文本，交给 \u0060node -e \"<文件内容>\" -- --help\u0060 当 JS 求值。\u0060bin/atb\u0060 是 sh 脚本，Node 把它当 JS 解析，第 2 行就语法报错（错误前缀 \u0060[eval]:2\u0060），退出码 1，落入「未获取到 help」分支。代码注释给出的理由是照顾 litenvi 虚拟命令集（虚拟 node 不能直接启动内存卷里的脚本文件），这个理由只对 JS 文件成立；与源单分析「执行 \u0060--help\u0060 取输出对本仓可行」的出入见 design.md。","","**补充说明**（登记时实测）：这个问题跟安装方式、版本无关——全局 \u0060atb\u0060 命令只是一个链接，最终指向的就是 \u0060bin/atb\u0060 这一个 sh 脚本；任何版本里它都不是 JS 文件。","","环境：本仓任意检出（分析轮在 BUG-20261207-006 工作区复核），Node 项目，package.json 配置了 \u0060bin\u0060（本仓为 \u0060\"bin\": { \"atb\": \"bin/atb\" }\u0060）且存在 \u0060scripts/tests/bin/\u0060 目录，有一个版本计划（登记时为 BLD-20261207-001）。","1. 准备环境与数据：确认版本计划存在（\u0060atb\u0060 的版本计划记录在 \u0060agent-team-board/runtime/builds/versions/<计划号>/version.json\u0060）。","2. 从真实入口执行 \u0060node scripts/atb.mjs apidocs start --id <版本计划号>\u0060（或看板「文档与翻译」页点「AI 查漏补缺」）。","3. 打开生成的初稿 \u0060agent-team-board/runtime/builds/versions/<版本计划号>/api-docs/API-bin.md\u0060，看「atb」一节。","结果：atb 一节没有用法原文，只有「未获取到 help（退出码 1：[eval]:2）；其余命令不受影响。」；其余小节（标题、说明行）正常。","","最小等价复现（不依赖版本计划，2026-12-07 实测）：在项目根执行 \u0060node -e \"$(cat bin/atb)\" -- --help\u0060，退出码 1，报错以 \u0060[eval]:2\u0060 开头；同一件事换成 \u0060sh bin/atb --help\u0060 则退出码 0，输出完整的 131 行用法。","","可执行复现：\u0060node --test scripts/tests/bin/tasks/api-docs-bin-shell-bug-20261207-006.test.mjs\u0060（SC-B6-01、SC-B6-02 在修复前失败：sh 声明的命令一节被标「未获取到 help」，红灯是断言失败而非装配错误）。","","## 预期行为","","下面每项预期都写了判定条件，用例按这些预期分组（见 test-cases.md）。","","### EXPECT-01 shell 声明行的命令文件按声明行解释器取 --help，初稿收录真实用法（正常流程）","","条件：package.json \u0060bin\u0060 配置的命令文件是带 shell 声明行的脚本（首行 \u0060#!\u0060 指向 shell，本仓实际场景是 \u0060#!/bin/sh\u0060）。","","预期：","","1. 取 help 时按声明行以对应 shell 执行该命令文件（如 \u0060sh <命令文件> --help\u0060），不再把文件内容读出来交给 \u0060node -e\u0060 当 JS 求值。","2. 执行成功（退出码 0 且有输出）时，初稿该命令一节按既有格式收录：\u0060- 用法（--help 原文）：\u0060 代码块收录完整原文；其后的参数说明、报错说明按既有规则从 help 文本里提取，没有时照旧标「help 未说明参数 / help 未说明报错」。","3. 本仓库口径：\u0060apidocs start\u0060 后 API-bin.md 的「atb」一节收录 \u0060sh bin/atb --help\u0060 的完整 131 行用法原文，并按既有格式列出参数说明、报错说明。","","验收条件：sh 声明的命令一节出现 help 原文代码块，不含「未获取到 help」；参数说明、报错说明按既有格式标注。","","### EXPECT-02 JS 命令文件取 help 的既有行为不变（正常流程·不得改变）","","条件：bin 命令文件带 Node 声明行（如 \u0060#!/usr/bin/env node\u0060）或是没有声明行的 JS 文件。","","预期：","","1. 取 help 行为与修复前一致——仍能取到 help，初稿的用法、参数说明、报错说明格式不变。","2. litenvi 虚拟命令集的约束（虚拟 node 不能直接启动内存卷里的脚本文件）继续被满足：修复后的取 help 方式在真实终端与 litenvi 虚拟世界都能真实执行、不预置输出。","3. 同一份初稿里 JS 命令与 shell 声明命令互不影响：一个命令取 help 的方式不得改变另一个命令的收录结果。","","验收条件：REQ-20261201-006 既有 api-docs 用例保持通过（SC-API-03 中 demo 命令的断言不变）；混合 bin 清单的初稿两节内容各自完整。","","### EXPECT-03 命令文件确实取不到 help 时维持单项标注、不中断整体（异常流程·不得改变）","","条件：命令文件读取失败（文件不存在）、执行失败（退出码非 0 或无输出）、或声明行指向的解释器不可用。","","预期：","","1. 该命令一节照旧标注「未获取到 help（<原因>）」，原因写明具体失败方式：读取失败写「读取命令文件失败：…」，执行失败写「退出码 N：…」或「无输出」，解释器不可用写明原因。","2. 其余命令照常生成，整体流程不中断（REQ-20261201-006 SPEC-03-1 原文保持，不得因解释器选择的变化放宽或收紧）。","","验收条件：异常命令一节含「未获取到 help」与具体原因，其余命令一节内容正常；\u0060apidocs start\u0060 整体退出码 0。","","### 界面展示","","本 Bug 不涉及界面改动：修复只改变初稿生成时取 \u0060--help\u0060 的方式和 API-bin.md 的文本内容，「文档与翻译」页的布局、控件与交互不变，因此没有界面设计与 ui-demo.html 演示。","","## 关联","","- 引入来源、根因分析与修复方向：见 [design.md](./design.md)。","- 用例与预期的对应关系：见 [test-cases.md](./test-cases.md)。"],"removed":["## 现象","发布文档的 API 接口文档检测在生成命令行初稿 API-bin.md 时，把 package.json bin 指向的文件内容读出来交给 node -e 执行。bin/atb 是 POSIX sh 包装脚本而不是 JS，执行必然语法错误，初稿里 atb 一节只剩「未获取到 help（退出码 1：[eval]:2）」，整份命令行用法为空。","补充说明（2026-12-07 登记时实测）：","- 这个问题跟安装方式、版本无关。全局的 \u0060atb\u0060 命令只是一个链接，最终指向的就是 \u0060bin/atb\u0060 这一个 sh 脚本；任何版本里它都不是 JS 文件。","- 初稿是为版本计划 BLD-20261207-001 生成的，文件在 \u0060agent-team-board/runtime/builds/versions/BLD-20261207-001/api-docs/API-bin.md\u0060，「atb」一节下只有一行「未获取到 help（退出码 1：[eval]:2）；其余命令不受影响。」","- 后果：这一版的命令行接口文档初稿是空的，只能靠 AI 查漏补缺时手工把真实用法补回来。下一版重新生成初稿，同样的问题会再出现。","1. 在项目根目录执行 \u0060node scripts/atb.mjs apidocs start --id <版本计划号>\u0060（或看板「文档与翻译」页点「AI 查漏补缺」）。","2. 打开生成的初稿 \u0060agent-team-board/runtime/builds/versions/<版本计划号>/api-docs/API-bin.md\u0060。","3. 等价的最小复现（不依赖版本计划，2026-12-07 实测）：在项目根执行 \u0060node -e \"$(cat bin/atb)\" -- --help\u0060，退出码 1，报错以 \u0060[eval]:2\u0060 开头。同一件事换成 \u0060sh bin/atb --help\u0060 则退出码 0，输出完整的 131 行用法。","## 期望行为","- 对 package.json \u0060bin\u0060 里配置的每个命令，都能取到真实的 \u0060--help\u0060 输出，无论命令文件是 JS 还是带 \u0060#!/bin/sh\u0060 等声明行的其他脚本。","- 本仓库执行 \u0060apidocs start\u0060 后，API-bin.md 的「atb」一节收录 \u0060sh bin/atb --help\u0060 的完整原文，并按既有格式列出参数说明、报错说明。","- 命令文件确实无法执行（文件不存在、没有可用的解释器、执行超时）时，仍然按原规格在该命令一节标注「未获取到 help（<原因>）」，其余命令照常生成。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":5,"rows":[{"k":"ctx","t":"- 引入来源：REQ-20261201-006（引入了命令行接口文档初稿的自动生成，取 \u0060--help\u0060 的方式把命令文件内容当 JS 执行）"},{"k":"ctx","t":"- 创建：2026-12-07T12:41:19.761Z"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"名词说明（下文反复出现，先讲清楚）："},{"k":"ctx","t":""},{"k":"del","t":"发布文档的 API 接口文档检测在生成命令行初稿 API-bin.md 时，把 package.json bin 指向的文件内容读出来交给 node -e 执行。bin/atb 是 POSIX sh 包装脚本而不是 JS，执行必然语法错误，初稿里 atb 一节只剩「未获取到 help（退出码 1：[eval]:2）」，整份命令行用法为空。"},{"k":"add","t":"- **命令行初稿 API-bin.md**：\u0060atb apidocs start\u0060（或看板「文档与翻译」页「AI 查漏补缺」）自动生成的命令行接口文档底稿。它读 package.json 的 \u0060bin\u0060 配置，对每个命令执行 \u0060--help\u0060，把用法原文结构化收录，供 AI 查漏补缺、人工定稿后作为发布文档。"},{"k":"add","t":"- **bin 命令文件**：package.json \u0060bin\u0060 字段指向的文件。本仓是 \u0060bin/atb\u0060——一个 POSIX sh 包装脚本（首行 \u0060#!/bin/sh\u0060），负责定位插件根目录再转交 \u0060scripts/atb.mjs\u0060，不是 JS 文件。"},{"k":"add","t":"- **声明行（shebang）**：脚本文件首行以 \u0060#!\u0060 开头的解释器声明，如 \u0060#!/bin/sh\u0060、\u0060#!/usr/bin/env node\u0060。npm 约定直接执行命令文件时，操作系统按声明行选择解释器。"},{"k":"ctx","t":""},{"k":"del","t":"补充说明（2026-12-07 登记时实测）："},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"del","t":"- 这个问题跟安装方式、版本无关。全局的 \u0060atb\u0060 命令只是一个链接，最终指向的就是 \u0060bin/atb\u0060 这一个 sh 脚本；任何版本里它都不是 JS 文件。"},{"k":"del","t":"- 初稿是为版本计划 BLD-20261207-001 生成的，文件在 \u0060agent-team-board/runtime/builds/versions/BLD-20261207-001/api-docs/API-bin.md\u0060，「atb」一节下只有一行「未获取到 help（退出码 1：[eval]:2）；其余命令不受影响。」"},{"k":"del","t":"- 后果：这一版的命令行接口文档初稿是空的，只能靠 AI 查漏补缺时手工把真实用法补回来。下一版重新生成初稿，同样的问题会再出现。"},{"k":"add","t":"**已复现事实**（2026-12-07 登记时实测，分析轮复核一致）：发布文档的 API 接口文档检测在生成命令行初稿 API-bin.md 时，把 bin 命令文件的内容当 JS 交给 \u0060node -e\u0060 执行。「atb」一节没有用法原文，只有一行「未获取到 help（退出码 1：[eval]:2）；其余命令不受影响。」，整份命令行用法为空。"},{"k":"ctx","t":""},{"k":"add","t":"后果：初稿是 AI 查漏补缺的底稿，atb 一节空白意味着这一版的命令行接口文档只能靠 AI 查漏补缺时手工把真实用法补回来；下一版重新生成初稿，同样的问题会再出现。初稿文件位置：\u0060agent-team-board/runtime/builds/versions/<版本计划号>/api-docs/API-bin.md\u0060（runtime 不进 Git）。"},{"k":"add","t":""},{"k":"add","t":"**直接原因**（读代码得到，登记时已定位、分析轮复核）：取 help 的实现在 \u0060scripts/lib/api-docs-store.mjs\u0060 的 \u0060f_binHelp\u0060——它把 bin 命令文件内容读成文本，交给 \u0060node -e \"<文件内容>\" -- --help\u0060 当 JS 求值。\u0060bin/atb\u0060 是 sh 脚本，Node 把它当 JS 解析，第 2 行就语法报错（错误前缀 \u0060[eval]:2\u0060），退出码 1，落入「未获取到 help」分支。代码注释给出的理由是照顾 litenvi 虚拟命令集（虚拟 node 不能直接启动内存卷里的脚本文件），这个理由只对 JS 文件成立；与源单分析「执行 \u0060--help\u0060 取输出对本仓可行」的出入见 design.md。"},{"k":"add","t":""},{"k":"add","t":"**补充说明**（登记时实测）：这个问题跟安装方式、版本无关——全局 \u0060atb\u0060 命令只是一个链接，最终指向的就是 \u0060bin/atb\u0060 这一个 sh 脚本；任何版本里它都不是 JS 文件。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1. 在项目根目录执行 \u0060node scripts/atb.mjs apidocs start --id <版本计划号>\u0060（或看板「文档与翻译」页点「AI 查漏补缺」）。"},{"k":"del","t":"2. 打开生成的初稿 \u0060agent-team-board/runtime/builds/versions/<版本计划号>/api-docs/API-bin.md\u0060。"},{"k":"del","t":"3. 等价的最小复现（不依赖版本计划，2026-12-07 实测）：在项目根执行 \u0060node -e \"$(cat bin/atb)\" -- --help\u0060，退出码 1，报错以 \u0060[eval]:2\u0060 开头。同一件事换成 \u0060sh bin/atb --help\u0060 则退出码 0，输出完整的 131 行用法。"},{"k":"add","t":"环境：本仓任意检出（分析轮在 BUG-20261207-006 工作区复核），Node 项目，package.json 配置了 \u0060bin\u0060（本仓为 \u0060\"bin\": { \"atb\": \"bin/atb\" }\u0060）且存在 \u0060scripts/tests/bin/\u0060 目录，有一个版本计划（登记时为 BLD-20261207-001）。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"1. 准备环境与数据：确认版本计划存在（\u0060atb\u0060 的版本计划记录在 \u0060agent-team-board/runtime/builds/versions/<计划号>/version.json\u0060）。"},{"k":"add","t":"2. 从真实入口执行 \u0060node scripts/atb.mjs apidocs start --id <版本计划号>\u0060（或看板「文档与翻译」页点「AI 查漏补缺」）。"},{"k":"add","t":"3. 打开生成的初稿 \u0060agent-team-board/runtime/builds/versions/<版本计划号>/api-docs/API-bin.md\u0060，看「atb」一节。"},{"k":"ctx","t":""},{"k":"del","t":"- 对 package.json \u0060bin\u0060 里配置的每个命令，都能取到真实的 \u0060--help\u0060 输出，无论命令文件是 JS 还是带 \u0060#!/bin/sh\u0060 等声明行的其他脚本。"},{"k":"del","t":"- 本仓库执行 \u0060apidocs start\u0060 后，API-bin.md 的「atb」一节收录 \u0060sh bin/atb --help\u0060 的完整原文，并按既有格式列出参数说明、报错说明。"},{"k":"del","t":"- 命令文件确实无法执行（文件不存在、没有可用的解释器、执行超时）时，仍然按原规格在该命令一节标注「未获取到 help（<原因>）」，其余命令照常生成。"},{"k":"add","t":"结果：atb 一节没有用法原文，只有「未获取到 help（退出码 1：[eval]:2）；其余命令不受影响。」；其余小节（标题、说明行）正常。"},{"k":"add","t":""},{"k":"add","t":"最小等价复现（不依赖版本计划，2026-12-07 实测）：在项目根执行 \u0060node -e \"$(cat bin/atb)\" -- --help\u0060，退出码 1，报错以 \u0060[eval]:2\u0060 开头；同一件事换成 \u0060sh bin/atb --help\u0060 则退出码 0，输出完整的 131 行用法。"},{"k":"add","t":""},{"k":"add","t":"可执行复现：\u0060node --test scripts/tests/bin/tasks/api-docs-bin-shell-bug-20261207-006.test.mjs\u0060（SC-B6-01、SC-B6-02 在修复前失败：sh 声明的命令一节被标「未获取到 help」，红灯是断言失败而非装配错误）。"},{"k":"add","t":""},{"k":"add","t":"## 预期行为"},{"k":"add","t":""},{"k":"add","t":"下面每项预期都写了判定条件，用例按这些预期分组（见 test-cases.md）。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-01 shell 声明行的命令文件按声明行解释器取 --help，初稿收录真实用法（正常流程）"},{"k":"add","t":""},{"k":"add","t":"条件：package.json \u0060bin\u0060 配置的命令文件是带 shell 声明行的脚本（首行 \u0060#!\u0060 指向 shell，本仓实际场景是 \u0060#!/bin/sh\u0060）。"},{"k":"add","t":""},{"k":"add","t":"预期："},{"k":"add","t":""},{"k":"add","t":"1. 取 help 时按声明行以对应 shell 执行该命令文件（如 \u0060sh <命令文件> --help\u0060），不再把文件内容读出来交给 \u0060node -e\u0060 当 JS 求值。"},{"k":"add","t":"2. 执行成功（退出码 0 且有输出）时，初稿该命令一节按既有格式收录：\u0060- 用法（--help 原文）：\u0060 代码块收录完整原文；其后的参数说明、报错说明按既有规则从 help 文本里提取，没有时照旧标「help 未说明参数 / help 未说明报错」。"},{"k":"add","t":"3. 本仓库口径：\u0060apidocs start\u0060 后 API-bin.md 的「atb」一节收录 \u0060sh bin/atb --help\u0060 的完整 131 行用法原文，并按既有格式列出参数说明、报错说明。"},{"k":"add","t":""},{"k":"add","t":"验收条件：sh 声明的命令一节出现 help 原文代码块，不含「未获取到 help」；参数说明、报错说明按既有格式标注。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 JS 命令文件取 help 的既有行为不变（正常流程·不得改变）"},{"k":"add","t":""},{"k":"add","t":"条件：bin 命令文件带 Node 声明行（如 \u0060#!/usr/bin/env node\u0060）或是没有声明行的 JS 文件。"},{"k":"add","t":""},{"k":"add","t":"预期："},{"k":"add","t":""},{"k":"add","t":"1. 取 help 行为与修复前一致——仍能取到 help，初稿的用法、参数说明、报错说明格式不变。"},{"k":"add","t":"2. litenvi 虚拟命令集的约束（虚拟 node 不能直接启动内存卷里的脚本文件）继续被满足：修复后的取 help 方式在真实终端与 litenvi 虚拟世界都能真实执行、不预置输出。"},{"k":"add","t":"3. 同一份初稿里 JS 命令与 shell 声明命令互不影响：一个命令取 help 的方式不得改变另一个命令的收录结果。"},{"k":"add","t":""},{"k":"add","t":"验收条件：REQ-20261201-006 既有 api-docs 用例保持通过（SC-API-03 中 demo 命令的断言不变）；混合 bin 清单的初稿两节内容各自完整。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-03 命令文件确实取不到 help 时维持单项标注、不中断整体（异常流程·不得改变）"},{"k":"add","t":""},{"k":"add","t":"条件：命令文件读取失败（文件不存在）、执行失败（退出码非 0 或无输出）、或声明行指向的解释器不可用。"},{"k":"add","t":""},{"k":"add","t":"预期："},{"k":"add","t":""},{"k":"add","t":"1. 该命令一节照旧标注「未获取到 help（<原因>）」，原因写明具体失败方式：读取失败写「读取命令文件失败：…」，执行失败写「退出码 N：…」或「无输出」，解释器不可用写明原因。"},{"k":"add","t":"2. 其余命令照常生成，整体流程不中断（REQ-20261201-006 SPEC-03-1 原文保持，不得因解释器选择的变化放宽或收紧）。"},{"k":"add","t":""},{"k":"add","t":"验收条件：异常命令一节含「未获取到 help」与具体原因，其余命令一节内容正常；\u0060apidocs start\u0060 整体退出码 0。"},{"k":"add","t":""},{"k":"add","t":"### 界面展示"},{"k":"add","t":""},{"k":"add","t":"本 Bug 不涉及界面改动：修复只改变初稿生成时取 \u0060--help\u0060 的方式和 API-bin.md 的文本内容，「文档与翻译」页的布局、控件与交互不变，因此没有界面设计与 ui-demo.html 演示。"},{"k":"add","t":""},{"k":"add","t":"## 关联"},{"k":"add","t":""},{"k":"add","t":"- 引入来源、根因分析与修复方向：见 [design.md](./design.md)。"},{"k":"add","t":"- 用例与预期的对应关系：见 [test-cases.md](./test-cases.md)。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261207-006/design.md","status":"M","lines":{"added":["分析轮注记（2026-12-07，refine-1）：方向性建议经分析轮验证可行——按文件首行声明行选择解释器：shell 声明行（本仓 \u0060#!/bin/sh\u0060）改为把命令文件当程序启动（\u0060sh <命令文件> --help\u0060），JS 文件沿用现有 \u0060node -e <源码> -- --help\u0060。litenvi 虚拟命令集约束已核实并确认可满足：","- 虚拟 \u0060sh\u0060 命令（lite-child_process 内存 shell）以「启动脚本子集」执行脚本文件：支持路径赋值（含 \u0060$(pwd)\u0060/\u0060dirname\u0060/\u0060readlink\u0060 命令替换）、\u0060case\u0060（绝对路径分支与默认分支）、\u0060while [ -L ]\u0060 链接穿透、\u0060if command -v\u0060、\u0060exec … \"$@\"\u0060、\u0060echo [>&2]\u0060、\u0060exit N\u0060——\u0060bin/atb\u0060 全文正是该子集（安装 \u0060atb\u0060 命令在虚拟世界的执行即走同一路径）。","- 最小探针实测（内存卷播种 \u0060#!/bin/sh\u0060 包装脚本）：\u0060spawn('sh', [脚本路径, '--help'])\u0060 在虚拟世界退出码 0、stdout 为用法三行，绝对/相对路径均可；真实世界 \u0060sh bin/atb --help\u0060 退出码 0、131 行。","- 约束保留：JS 文件继续 \u0060node -e\u0060（虚拟 node 不能启动内存卷里的脚本文件，lite-cmd-node 明确报「bin 执行需要真实源码目录」）；不传 spawn \u0060options.timeout\u0060 的现状理由（虚拟世界 pending 句柄）继续成立；\u0060f_renderBinDraft\u0060 的「未获取到 help」标注分支不变（SPEC-03-1）。","","实现细节（如 bash 等其他 shell 声明行的映射、解释器缺失时的原因措辞）由开发阶段按 EXPECT-01 / EXPECT-03（README）取舍。",""],"removed":["（待修复阶段补充。登记时的方向性建议，供参考：按文件路径把它当程序启动——依据文件首行的声明行选择解释器（如 \u0060sh bin/atb --help\u0060），JS 文件沿用现有 \u0060node -e\u0060 方式；需要兼顾注释里提到的 litenvi 虚拟命令集约束。）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":18,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"（待修复阶段补充。登记时的方向性建议，供参考：按文件路径把它当程序启动——依据文件首行的声明行选择解释器（如 \u0060sh bin/atb --help\u0060），JS 文件沿用现有 \u0060node -e\u0060 方式；需要兼顾注释里提到的 litenvi 虚拟命令集约束。）"},{"k":"add","t":"分析轮注记（2026-12-07，refine-1）：方向性建议经分析轮验证可行——按文件首行声明行选择解释器：shell 声明行（本仓 \u0060#!/bin/sh\u0060）改为把命令文件当程序启动（\u0060sh <命令文件> --help\u0060），JS 文件沿用现有 \u0060node -e <源码> -- --help\u0060。litenvi 虚拟命令集约束已核实并确认可满足："},{"k":"ctx","t":""},{"k":"add","t":"- 虚拟 \u0060sh\u0060 命令（lite-child_process 内存 shell）以「启动脚本子集」执行脚本文件：支持路径赋值（含 \u0060$(pwd)\u0060/\u0060dirname\u0060/\u0060readlink\u0060 命令替换）、\u0060case\u0060（绝对路径分支与默认分支）、\u0060while [ -L ]\u0060 链接穿透、\u0060if command -v\u0060、\u0060exec … \"$@\"\u0060、\u0060echo [>&2]\u0060、\u0060exit N\u0060——\u0060bin/atb\u0060 全文正是该子集（安装 \u0060atb\u0060 命令在虚拟世界的执行即走同一路径）。"},{"k":"add","t":"- 最小探针实测（内存卷播种 \u0060#!/bin/sh\u0060 包装脚本）：\u0060spawn('sh', [脚本路径, '--help'])\u0060 在虚拟世界退出码 0、stdout 为用法三行，绝对/相对路径均可；真实世界 \u0060sh bin/atb --help\u0060 退出码 0、131 行。"},{"k":"add","t":"- 约束保留：JS 文件继续 \u0060node -e\u0060（虚拟 node 不能启动内存卷里的脚本文件，lite-cmd-node 明确报「bin 执行需要真实源码目录」）；不传 spawn \u0060options.timeout\u0060 的现状理由（虚拟世界 pending 句柄）继续成立；\u0060f_renderBinDraft\u0060 的「未获取到 help」标注分支不变（SPEC-03-1）。"},{"k":"add","t":""},{"k":"add","t":"实现细节（如 bash 等其他 shell 声明行的映射、解释器缺失时的原因措辞）由开发阶段按 EXPECT-01 / EXPECT-03（README）取舍。"},{"k":"add","t":""},{"k":"ctx","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"ctx","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"ctx","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："}]}]}}],"entryFields":[]},{"short":"9c540c8","subject":"test: 命令行接口文档初稿把 bin 命令文件内容当 JS 执行，shell 包装脚本（bin/atb）取不到 --help BUG-20261207-006","config":[],"tests":[{"path":"scripts/tests/bin/tasks/api-docs-bin-shell-bug-20261207-006.test.mjs","status":"A","added":["SC-B6-01 shell 声明命令初稿收录真实 help","SC-B6-02 JS 与 shell 声明命令并存互不影响"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// BUG-20261207-006 命令行接口文档初稿把 bin 命令文件内容当 JS 执行：命令行黑盒用例。","// 人工终端执行完整 atb apidocs 命令（真实生产逻辑），环境边界全部经 litenvi-node 门面","//（文件走 lite-fs 内存卷，子进程走 lite-child_process 虚拟命令集）。项目数据（package.json、","// bin 命令文件、版本计划）一律经 seed 写进 /mock/project（初始条件），初稿内容一律经真实命令","// atb apidocs start / show 产生，不手写初稿、不 Mock 任何自研业务函数。","// 覆盖面：shell 声明行（#!/bin/sh）的 bin 命令文件按声明行解释器执行取 help 并收录真实用法","//（EXPECT-01）；JS 命令文件与 shell 命令文件并存时互不影响（EXPECT-01 / EXPECT-02）。","// 本单分析阶段（业务未实现）：以下用例当前必须真实红灯——现状实现把 bin 文件内容交给","// node -e 当 JS 求值，sh 包装脚本必然语法报错，初稿该命令一节只有「未获取到 help」，","// 断言落在 node:assert 的决定性断言上（红灯为 ERR_ASSERTION，不是装配错误）。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import path from 'node:path';","import fs from 'litenvi-node/lite-fs.mjs';","import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';","import { i_createHumanTerminal, i_MOCK_PROJECT_ROOT, i_resetHookWorld } from '../../lib/mock-agent.mjs';","","// 虚拟 OS 命令集（shell 启动脚本子集里的 echo 经外部命令分派）：显式安装，导入不登记，重复调用幂等。","t_installOsCommands();","","const f_ID = 'BLD-20261201-001';","const f_ROOT = i_MOCK_PROJECT_ROOT;","// SPEC-04 规定的初稿落盘位置：版本计划的运行目录（runtime 不进 Git）","const f_DRAFT_DIR = path.join(f_ROOT, 'agent-team-board', 'runtime', 'builds', 'versions', f_ID, 'api-docs');","","/** 输入：seed 后的人工终端（每个用例先 i_resetHookWorld 重建内存卷再装配）。 */","function f_terminal() {","  return i_createHumanTerminal({ projectRoot: f_ROOT });","}","","/** 输入：播种版本计划记录（status 可覆写为 merging 等门禁场景）。 */","function f_seedVersion({ status = 'draft' } = {}) {","  const dir = path.join(f_ROOT, 'agent-team-board', 'runtime', 'builds', 'versions', f_ID);","  fs.mkdirSync(dir, { recursive: true });","  fs.writeFileSync(","    path.join(dir, 'version.json'),","    JSON.stringify({ id: f_ID, name: 'v1.0', description: '原始版本说明', status, items: [], langs: ['cn'] }),","  );","}","","// sh 包装脚本（模拟 bin/atb 形态）：首行 shell 声明行，脚本体为路径处理子集","//（$0 定位自身、绝对路径短路、相对路径以 pwd 补全）后输出用法、参数与报错说明。","const f_SHELL_SCRIPT = [","  '#!/bin/sh',","  '# demo-sh —— sh 包装脚本（模拟 bin/atb 形态：声明行定位自身，输出用法）',","  'script=$0',","  'case $script in',","  '  /*) ;;',","  '  *) script=$(pwd)/$script ;;',","  'esac',","  'echo \"用法：demo-sh <名字>\"',","  'echo \"参数：名字 要问候的人\"',","  'echo \"报错：名字为空时以退出码 3 结束\"',","  'exit 0',","  '',","].join('\\n');","","/** 输入：播种带 bin 命令的 Node 项目——bins 指定命令清单（JS 命令固定为既有 REQ 用例同款 demo，"," * demo-sh 为 shell 声明行包装脚本），并建 scripts/tests/bin 检测目录；exportDir 为 false 时不建"," * scripts/tests/export（只检测出 bin，初稿只有 API-bin.md）。 */","function f_seedBinProject({ bins, exportDir = false } = {}) {","  fs.writeFileSync(path.join(f_ROOT, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0', bin: bins }));","  if (exportDir) fs.mkdirSync(path.join(f_ROOT, 'scripts', 'tests', 'export'), { recursive: true });","  fs.mkdirSync(path.join(f_ROOT, 'scripts', 'tests', 'bin'), { recursive: true });","  fs.mkdirSync(path.join(f_ROOT, 'bin'), { recursive: true });","  if (bins.demo) {","    fs.writeFileSync(","      path.join(f_ROOT, 'bin', 'demo'),","      '#!/usr/bin/env node\\nif (process.argv.includes(\"--help\")) { console.log(\"用法：demo <名字>\\\\n参数：名字 要打招呼的人\\\\n报错：名字为空时以退出码 2 结束\"); process.exit(0); }\\nconsole.log(\"hello\");\\n',","    );","  }","  if (bins['demo-sh']) fs.writeFileSync(path.join(f_ROOT, 'bin', 'demo-sh'), f_SHELL_SCRIPT);","}","","/**"," * 场景：bin 命令文件带 shell 声明行（#!/bin/sh）时，初稿按声明行解释器执行取 --help，收录真实用法原文（CLI 入口）。"," * 输入：【文件】package.json bin 只配 demo-sh → bin/demo-sh（sh 包装脚本，输出用法/参数/报错）"," *      + scripts/tests/bin 检测目录 + 版本计划；【命令行】atb apidocs start --id、atb apidocs show。"," * 预期：start 成功；初稿 demo-sh 一节含「用法（--help 原文）」收录「用法：demo-sh <名字>」、"," *      参数说明「要问候的人」、报错说明「名字为空时以退出码 3 结束」；整份初稿不出现「未获取到 help」；"," *      初稿落在版本运行目录 api-docs/ 下。"," * 单号：BUG-20261207-006 EXPECT-01。"," */","test('SC-B6-01 shell 声明命令初稿收录真实 help', async function test_SC_B6_01_shell声明命令初稿收录真实help() {","  i_resetHookWorld();","  f_seedVersion();","  f_seedBinProject({ bins: { 'demo-sh': 'bin/demo-sh' } });","  const term = f_terminal();","  // 输入：atb apidocs start --id <计划号> --json","  const started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);","  // 预期 0：start 成功（装配基线；失败说明环境问题而非本单缺陷）","  assert.equal(started.code, 0, \u0060apidocs start 应成功：${started.err || started.out}\u0060);","  // 输入：atb apidocs show <runId> --json 读初稿","  const view = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out);","  const draft = view.drafts['API-bin.md'];","  // 预期 1：初稿存在且有全文","  assert.ok(draft && draft.length > 0, 'show 应给出 API-bin.md 初稿全文');","  // 预期 2：sh 声明的命令不再标「未获取到 help」（修复前红灯：现状整节只有该标注）","  assert.ok(!draft.includes('未获取到 help'), \u0060sh 声明命令不应再标「未获取到 help」（实际初稿：${draft}）\u0060);","  // 预期 3：help 原文进初稿（「用法（--help 原文）」代码块）","  assert.ok(draft.includes('用法：demo-sh <名字>'), '初稿应收录 sh 脚本输出的用法原文');","  // 预期 4：参数说明按既有规则从 help 原文提取","  assert.ok(draft.includes('要问候的人'), '参数说明应从 help 原文提取');","  // 预期 5：报错说明按既有规则从 help 原文提取","  assert.ok(draft.includes('名字为空时以退出码 3 结束'), '报错说明应从 help 原文提取');","  // 预期 6：初稿按既有落盘位置写在版本运行目录 api-docs/ 下","  assert.equal(fs.existsSync(path.join(f_DRAFT_DIR, 'API-bin.md')), true, 'API-bin.md 初稿应写在版本运行目录 api-docs/ 下');","});","","/**"," * 场景：bin 清单同时有 JS 命令（demo，#!/usr/bin/env node）与 shell 声明命令（demo-sh）时，"," * 两者各按声明行取 help，互不影响（CLI 入口）。"," * 输入：【文件】bin 两条命令（demo 为既有 REQ 用例同款 JS 脚本；demo-sh 为 sh 包装脚本）"," *      + scripts/tests/bin 检测目录 + 版本计划；【命令行】start + show。"," * 预期：demo 一节照旧收录「用法：demo <名字>」「要打招呼的人」「退出码 2」（既有行为不变）；"," *      demo-sh 一节收录「用法：demo-sh <名字>」「要问候的人」「退出码 3」；"," *      整份初稿不出现「未获取到 help」。"," * 单号：BUG-20261207-006 EXPECT-01、EXPECT-02。"," */","test('SC-B6-02 JS 与 shell 声明命令并存互不影响', async function test_SC_B6_02_JS与shell声明命令并存互不影响() {","  i_resetHookWorld();","  f_seedVersion();","  f_seedBinProject({ bins: { demo: 'bin/demo', 'demo-sh': 'bin/demo-sh' } });","  const term = f_terminal();","  // 输入：atb apidocs start --id <计划号> --json 后 show 读初稿","  const started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);","  assert.equal(started.code, 0, \u0060apidocs start 应成功：${started.err || started.out}\u0060);","  const view = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out);","  const draft = view.drafts['API-bin.md'];","  assert.ok(draft && draft.length > 0, 'show 应给出 API-bin.md 初稿全文');","  // 预期 1：JS 命令（demo）照旧收录用法、参数、报错说明（既有行为不变，修复前后都应通过）","  assert.ok(draft.includes('用法：demo <名字>'), 'JS 命令的用法原文应照旧收录');","  assert.ok(draft.includes('要打招呼的人'), 'JS 命令的参数说明应照旧提取');","  assert.ok(draft.includes('名字为空时以退出码 2 结束'), 'JS 命令的报错说明应照旧提取');","  // 预期 2：shell 声明命令（demo-sh）收录自己的用法、参数、报错说明（修复前红灯：该节只有「未获取到 help」）","  assert.ok(draft.includes('用法：demo-sh <名字>'), 'shell 声明命令的用法原文应收录');","  assert.ok(draft.includes('要问候的人'), 'shell 声明命令的参数说明应提取');","  assert.ok(draft.includes('名字为空时以退出码 3 结束'), 'shell 声明命令的报错说明应提取');","  // 预期 3：两个命令互不影响，整份初稿没有任何「未获取到 help」标注","  assert.ok(!draft.includes('未获取到 help'), \u0060混合清单不应有「未获取到 help」（实际初稿：${draft}）\u0060);","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// BUG-20261207-006 命令行接口文档初稿把 bin 命令文件内容当 JS 执行：命令行黑盒用例。"},{"k":"add","t":"// 人工终端执行完整 atb apidocs 命令（真实生产逻辑），环境边界全部经 litenvi-node 门面"},{"k":"add","t":"//（文件走 lite-fs 内存卷，子进程走 lite-child_process 虚拟命令集）。项目数据（package.json、"},{"k":"add","t":"// bin 命令文件、版本计划）一律经 seed 写进 /mock/project（初始条件），初稿内容一律经真实命令"},{"k":"add","t":"// atb apidocs start / show 产生，不手写初稿、不 Mock 任何自研业务函数。"},{"k":"add","t":"// 覆盖面：shell 声明行（#!/bin/sh）的 bin 命令文件按声明行解释器执行取 help 并收录真实用法"},{"k":"add","t":"//（EXPECT-01）；JS 命令文件与 shell 命令文件并存时互不影响（EXPECT-01 / EXPECT-02）。"},{"k":"add","t":"// 本单分析阶段（业务未实现）：以下用例当前必须真实红灯——现状实现把 bin 文件内容交给"},{"k":"add","t":"// node -e 当 JS 求值，sh 包装脚本必然语法报错，初稿该命令一节只有「未获取到 help」，"},{"k":"add","t":"// 断言落在 node:assert 的决定性断言上（红灯为 ERR_ASSERTION，不是装配错误）。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import path from 'node:path';"},{"k":"add","t":"import fs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';"},{"k":"add","t":"import { i_createHumanTerminal, i_MOCK_PROJECT_ROOT, i_resetHookWorld } from '../../lib/mock-agent.mjs';"},{"k":"add","t":""},{"k":"add","t":"// 虚拟 OS 命令集（shell 启动脚本子集里的 echo 经外部命令分派）：显式安装，导入不登记，重复调用幂等。"},{"k":"add","t":"t_installOsCommands();"},{"k":"add","t":""},{"k":"add","t":"const f_ID = 'BLD-20261201-001';"},{"k":"add","t":"const f_ROOT = i_MOCK_PROJECT_ROOT;"},{"k":"add","t":"// SPEC-04 规定的初稿落盘位置：版本计划的运行目录（runtime 不进 Git）"},{"k":"add","t":"const f_DRAFT_DIR = path.join(f_ROOT, 'agent-team-board', 'runtime', 'builds', 'versions', f_ID, 'api-docs');"},{"k":"add","t":""},{"k":"add","t":"/** 输入：seed 后的人工终端（每个用例先 i_resetHookWorld 重建内存卷再装配）。 */"},{"k":"add","t":"function f_terminal() {"},{"k":"add","t":"  return i_createHumanTerminal({ projectRoot: f_ROOT });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/** 输入：播种版本计划记录（status 可覆写为 merging 等门禁场景）。 */"},{"k":"add","t":"function f_seedVersion({ status = 'draft' } = {}) {"},{"k":"add","t":"  const dir = path.join(f_ROOT, 'agent-team-board', 'runtime', 'builds', 'versions', f_ID);"},{"k":"add","t":"  fs.mkdirSync(dir, { recursive: true });"},{"k":"add","t":"  fs.writeFileSync("},{"k":"add","t":"    path.join(dir, 'version.json'),"},{"k":"add","t":"    JSON.stringify({ id: f_ID, name: 'v1.0', description: '原始版本说明', status, items: [], langs: ['cn'] }),"},{"k":"add","t":"  );"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// sh 包装脚本（模拟 bin/atb 形态）：首行 shell 声明行，脚本体为路径处理子集"},{"k":"add","t":"//（$0 定位自身、绝对路径短路、相对路径以 pwd 补全）后输出用法、参数与报错说明。"},{"k":"add","t":"const f_SHELL_SCRIPT = ["},{"k":"add","t":"  '#!/bin/sh',"},{"k":"add","t":"  '# demo-sh —— sh 包装脚本（模拟 bin/atb 形态：声明行定位自身，输出用法）',"},{"k":"add","t":"  'script=$0',"},{"k":"add","t":"  'case $script in',"},{"k":"add","t":"  '  /*) ;;',"},{"k":"add","t":"  '  *) script=$(pwd)/$script ;;',"},{"k":"add","t":"  'esac',"},{"k":"add","t":"  'echo \"用法：demo-sh <名字>\"',"},{"k":"add","t":"  'echo \"参数：名字 要问候的人\"',"},{"k":"add","t":"  'echo \"报错：名字为空时以退出码 3 结束\"',"},{"k":"add","t":"  'exit 0',"},{"k":"add","t":"  '',"},{"k":"add","t":"].join('\\n');"},{"k":"add","t":""},{"k":"add","t":"/** 输入：播种带 bin 命令的 Node 项目——bins 指定命令清单（JS 命令固定为既有 REQ 用例同款 demo，"},{"k":"add","t":" * demo-sh 为 shell 声明行包装脚本），并建 scripts/tests/bin 检测目录；exportDir 为 false 时不建"},{"k":"add","t":" * scripts/tests/export（只检测出 bin，初稿只有 API-bin.md）。 */"},{"k":"add","t":"function f_seedBinProject({ bins, exportDir = false } = {}) {"},{"k":"add","t":"  fs.writeFileSync(path.join(f_ROOT, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0', bin: bins }));"},{"k":"add","t":"  if (exportDir) fs.mkdirSync(path.join(f_ROOT, 'scripts', 'tests', 'export'), { recursive: true });"},{"k":"add","t":"  fs.mkdirSync(path.join(f_ROOT, 'scripts', 'tests', 'bin'), { recursive: true });"},{"k":"add","t":"  fs.mkdirSync(path.join(f_ROOT, 'bin'), { recursive: true });"},{"k":"add","t":"  if (bins.demo) {"},{"k":"add","t":"    fs.writeFileSync("},{"k":"add","t":"      path.join(f_ROOT, 'bin', 'demo'),"},{"k":"add","t":"      '#!/usr/bin/env node\\nif (process.argv.includes(\"--help\")) { console.log(\"用法：demo <名字>\\\\n参数：名字 要打招呼的人\\\\n报错：名字为空时以退出码 2 结束\"); process.exit(0); }\\nconsole.log(\"hello\");\\n',"},{"k":"add","t":"    );"},{"k":"add","t":"  }"},{"k":"add","t":"  if (bins['demo-sh']) fs.writeFileSync(path.join(f_ROOT, 'bin', 'demo-sh'), f_SHELL_SCRIPT);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：bin 命令文件带 shell 声明行（#!/bin/sh）时，初稿按声明行解释器执行取 --help，收录真实用法原文（CLI 入口）。"},{"k":"add","t":" * 输入：【文件】package.json bin 只配 demo-sh → bin/demo-sh（sh 包装脚本，输出用法/参数/报错）"},{"k":"add","t":" *      + scripts/tests/bin 检测目录 + 版本计划；【命令行】atb apidocs start --id、atb apidocs show。"},{"k":"add","t":" * 预期：start 成功；初稿 demo-sh 一节含「用法（--help 原文）」收录「用法：demo-sh <名字>」、"},{"k":"add","t":" *      参数说明「要问候的人」、报错说明「名字为空时以退出码 3 结束」；整份初稿不出现「未获取到 help」；"},{"k":"add","t":" *      初稿落在版本运行目录 api-docs/ 下。"},{"k":"add","t":" * 单号：BUG-20261207-006 EXPECT-01。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-B6-01 shell 声明命令初稿收录真实 help', async function test_SC_B6_01_shell声明命令初稿收录真实help() {"},{"k":"add","t":"  i_resetHookWorld();"},{"k":"add","t":"  f_seedVersion();"},{"k":"add","t":"  f_seedBinProject({ bins: { 'demo-sh': 'bin/demo-sh' } });"},{"k":"add","t":"  const term = f_terminal();"},{"k":"add","t":"  // 输入：atb apidocs start --id <计划号> --json"},{"k":"add","t":"  const started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);"},{"k":"add","t":"  // 预期 0：start 成功（装配基线；失败说明环境问题而非本单缺陷）"},{"k":"add","t":"  assert.equal(started.code, 0, \u0060apidocs start 应成功：${started.err || started.out}\u0060);"},{"k":"add","t":"  // 输入：atb apidocs show <runId> --json 读初稿"},{"k":"add","t":"  const view = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out);"},{"k":"add","t":"  const draft = view.drafts['API-bin.md'];"},{"k":"add","t":"  // 预期 1：初稿存在且有全文"},{"k":"add","t":"  assert.ok(draft && draft.length > 0, 'show 应给出 API-bin.md 初稿全文');"},{"k":"add","t":"  // 预期 2：sh 声明的命令不再标「未获取到 help」（修复前红灯：现状整节只有该标注）"},{"k":"add","t":"  assert.ok(!draft.includes('未获取到 help'), \u0060sh 声明命令不应再标「未获取到 help」（实际初稿：${draft}）\u0060);"},{"k":"add","t":"  // 预期 3：help 原文进初稿（「用法（--help 原文）」代码块）"},{"k":"add","t":"  assert.ok(draft.includes('用法：demo-sh <名字>'), '初稿应收录 sh 脚本输出的用法原文');"},{"k":"add","t":"  // 预期 4：参数说明按既有规则从 help 原文提取"},{"k":"add","t":"  assert.ok(draft.includes('要问候的人'), '参数说明应从 help 原文提取');"},{"k":"add","t":"  // 预期 5：报错说明按既有规则从 help 原文提取"},{"k":"add","t":"  assert.ok(draft.includes('名字为空时以退出码 3 结束'), '报错说明应从 help 原文提取');"},{"k":"add","t":"  // 预期 6：初稿按既有落盘位置写在版本运行目录 api-docs/ 下"},{"k":"add","t":"  assert.equal(fs.existsSync(path.join(f_DRAFT_DIR, 'API-bin.md')), true, 'API-bin.md 初稿应写在版本运行目录 api-docs/ 下');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：bin 清单同时有 JS 命令（demo，#!/usr/bin/env node）与 shell 声明命令（demo-sh）时，"},{"k":"add","t":" * 两者各按声明行取 help，互不影响（CLI 入口）。"},{"k":"add","t":" * 输入：【文件】bin 两条命令（demo 为既有 REQ 用例同款 JS 脚本；demo-sh 为 sh 包装脚本）"},{"k":"add","t":" *      + scripts/tests/bin 检测目录 + 版本计划；【命令行】start + show。"},{"k":"add","t":" * 预期：demo 一节照旧收录「用法：demo <名字>」「要打招呼的人」「退出码 2」（既有行为不变）；"},{"k":"add","t":" *      demo-sh 一节收录「用法：demo-sh <名字>」「要问候的人」「退出码 3」；"},{"k":"add","t":" *      整份初稿不出现「未获取到 help」。"},{"k":"add","t":" * 单号：BUG-20261207-006 EXPECT-01、EXPECT-02。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-B6-02 JS 与 shell 声明命令并存互不影响', async function test_SC_B6_02_JS与shell声明命令并存互不影响() {"},{"k":"add","t":"  i_resetHookWorld();"},{"k":"add","t":"  f_seedVersion();"},{"k":"add","t":"  f_seedBinProject({ bins: { demo: 'bin/demo', 'demo-sh': 'bin/demo-sh' } });"},{"k":"add","t":"  const term = f_terminal();"},{"k":"add","t":"  // 输入：atb apidocs start --id <计划号> --json 后 show 读初稿"},{"k":"add","t":"  const started = await term.run(['apidocs', 'start', '--id', f_ID, '--json']);"},{"k":"add","t":"  assert.equal(started.code, 0, \u0060apidocs start 应成功：${started.err || started.out}\u0060);"},{"k":"add","t":"  const view = JSON.parse((await term.run(['apidocs', 'show', JSON.parse(started.out).runId, '--json'])).out);"},{"k":"add","t":"  const draft = view.drafts['API-bin.md'];"},{"k":"add","t":"  assert.ok(draft && draft.length > 0, 'show 应给出 API-bin.md 初稿全文');"},{"k":"add","t":"  // 预期 1：JS 命令（demo）照旧收录用法、参数、报错说明（既有行为不变，修复前后都应通过）"},{"k":"add","t":"  assert.ok(draft.includes('用法：demo <名字>'), 'JS 命令的用法原文应照旧收录');"},{"k":"add","t":"  assert.ok(draft.includes('要打招呼的人'), 'JS 命令的参数说明应照旧提取');"},{"k":"add","t":"  assert.ok(draft.includes('名字为空时以退出码 2 结束'), 'JS 命令的报错说明应照旧提取');"},{"k":"add","t":"  // 预期 2：shell 声明命令（demo-sh）收录自己的用法、参数、报错说明（修复前红灯：该节只有「未获取到 help」）"},{"k":"add","t":"  assert.ok(draft.includes('用法：demo-sh <名字>'), 'shell 声明命令的用法原文应收录');"},{"k":"add","t":"  assert.ok(draft.includes('要问候的人'), 'shell 声明命令的参数说明应提取');"},{"k":"add","t":"  assert.ok(draft.includes('名字为空时以退出码 3 结束'), 'shell 声明命令的报错说明应提取');"},{"k":"add","t":"  // 预期 3：两个命令互不影响，整份初稿没有任何「未获取到 help」标注"},{"k":"add","t":"  assert.ok(!draft.includes('未获取到 help'), \u0060混合清单不应有「未获取到 help」（实际初稿：${draft}）\u0060);"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"fc36366","subject":"fix: 命令行接口文档初稿把 bin 命令文件内容当 JS 执行，shell 包装脚本（bin/atb）取不到 --help BUG-20261207-006","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261207-006/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261207-006/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":2,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```

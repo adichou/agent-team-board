@@ -16,13 +16,13 @@
 // 拒绝 agentOnly）双过滤，Agent 在终端 / 各会话中以 CLI 照常使用。
 
 // 排除组前缀：生成与校验恒定排除，任何命令 token 序列不得以此开头
-const EXCLUDED_PREFIXES = ['oncall', 'disc', 'growth'];
+const i_EXCLUDED_PREFIXES = ['oncall', 'disc', 'growth'];
 
 // 参数形态：{ label, required, placeholder, flag }
 // - 无 flag：位置参数（按声明顺序拼接，如 show 的 ID）；
 // - 有 flag：带值旗标（表单值渲染并下发为 `--flag 值`，如 refine done 的 --summary），
 //   CLI 语义上必填的旗标在此声明 required，前端必填校验与命令预览统一走同一份数据。
-const CLI_GROUPS = [
+const f_CLI_GROUPS = [
   {
     id: 'data',
     label: '数据与分发',
@@ -43,15 +43,6 @@ const CLI_GROUPS = [
         desc: '从 git 历史重建条目状态（clone 后恢复看板；仅 runtime 条目状态为空时允许，对 git 只读）',
         danger: true,
         long: true,
-      },
-      {
-        name: 'pack',
-        desc: '打包插件分发产物（排除看板数据 / AGENTS.md / 依赖 / 桌面链，skills 随包）',
-        args: [{ label: '输出目录', required: true, placeholder: 'dist-plugin' }],
-        options: '输出目录须为空',
-        danger: true,
-        long: true,
-        needsBoard: false,
       },
     ],
   },
@@ -89,7 +80,7 @@ const CLI_GROUPS = [
       },
       {
         name: 'delete',
-        desc: '删除待接受条目（目录整体移除，不可恢复）',
+        desc: '删除待接受条目（目录整体移除，不可恢复；一并清理关联工作区及专属且已提交的测试文件）',
         args: [{ label: 'ID', required: true, placeholder: 'REQ-20260920-004' }],
         danger: true,
       },
@@ -107,7 +98,7 @@ const CLI_GROUPS = [
         name: 'report',
         desc: '写 test-report.md 并标记待人工确认完成（开发收口，提交由系统自动完成）',
         args: [{ label: 'ID', required: true, placeholder: 'REQ-20260920-004' }],
-        options: '--coverage N · --framework 名称 · --summary 摘要 · --by 会话 · --run RUN-ID',
+        options: '--framework 名称 · --summary 摘要 · --by 会话 · --run RUN-ID',
         agentOnly: true, // REQ-20260922-001：Agent 常规状态操作（根 AGENTS.md），看板隐藏
       },
       {
@@ -356,6 +347,100 @@ const CLI_GROUPS = [
     ],
   },
   {
+    id: 'skillscheck',
+    label: 'AI 技能核对',
+    agentOnly: true, // REQ-20261201-007：技能文档核对轮次回执，整组看板隐藏
+    commands: [
+      {
+        name: 'skillscheck start',
+        desc: '启动一轮 AI 技能核对（以已审核发布文档为口径只读核对 skills/ 技能文档；返回 runId + 提示词；独立锁 skillscheck）',
+        args: [{ label: 'BLD-ID', required: true, flag: '--id', placeholder: 'BLD-20261201-007' }],
+        options: '--by 会话',
+      },
+      {
+        name: 'skillscheck issue',
+        desc: '回执一条建议（过时 = 替换原文片段；缺失 = 在位置后插入；--orig / --new 不可省略）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'skc-20261201-120000-a1b2' },
+          { label: '技能文档路径', required: true, flag: '--file', placeholder: 'skills/demo-skill/SKILL.md' },
+          { label: '类型', required: true, flag: '--type', placeholder: '过时|缺失' },
+        ],
+        options: '--at 位置 · --orig 原文片段 · --new 替换文字 · --note 说明',
+      },
+      {
+        name: 'skillscheck done',
+        desc: '完成回执（建议自动回显看板，供人工逐条接受 / 拒绝）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'skc-20261201-120000-a1b2' },
+          { label: '要点', required: true, flag: '--summary', placeholder: '核对要点' },
+        ],
+      },
+      {
+        name: 'skillscheck fail',
+        desc: '中断回执（看板显示原因并提供重试入口）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'skc-20261201-120000-a1b2' },
+          { label: '短句', required: true, flag: '--reason', placeholder: '中断原因短句' },
+        ],
+      },
+      { name: 'skillscheck show', desc: '结果视图（技能文档清单 / 建议 / 决断）' },
+    ],
+  },
+  {
+    id: 'apidocs',
+    label: 'API 接口文档查漏补缺',
+    agentOnly: true, // BUG-20261207-007：接口文档查漏补缺轮次回执（回执命令需要 RUN-ID、启动命令
+    // 把提示词交给 AI、人工侧定稿与差异决断已由「文档与翻译」页专属接口承接），整组看板隐藏——
+    // 与 docscheck / skillscheck 同口径（REQ-20260922-001）
+    commands: [
+      {
+        name: 'apidocs start',
+        desc: '生成 API-export.md / API-bin.md 初稿并返回查漏补缺提示词（检测 package.json 与 scripts/tests/{export,bin}；独立锁 apidocs）',
+        args: [{ label: 'BLD-ID', required: true, flag: '--id', placeholder: 'BLD-20261207-001' }],
+        options: '--by 会话',
+      },
+      {
+        name: 'apidocs issue',
+        desc: '回执一条差异（缺失 = 代码里有、初稿没有或写错；多余 = 初稿里有、代码里没有或已变）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'api-20261207-120000-a1b2' },
+          { label: '文件名', required: true, flag: '--file', placeholder: 'API-export.md|API-bin.md' },
+          { label: '类型', required: true, flag: '--type', placeholder: '缺失|多余' },
+        ],
+        options: '--symbol 接口名或命令名 · --new 修改方案 · --note 说明',
+      },
+      {
+        name: 'apidocs done',
+        desc: '收尾回执（差异自动回显看板，供人工逐条接受 / 拒绝）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'api-20261207-120000-a1b2' },
+          { label: '要点', required: true, flag: '--summary', placeholder: '核对要点' },
+        ],
+      },
+      {
+        name: 'apidocs fail',
+        desc: '中断回执（看板显示原因并提供重试入口）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'api-20261207-120000-a1b2' },
+          { label: '短句', required: true, flag: '--reason', placeholder: '中断原因短句' },
+        ],
+      },
+      { name: 'apidocs show', desc: '视图（初稿全文 / 差异 / 决断 / 状态；缺省最新 run）', args: [{ label: 'RUN-ID', required: true, placeholder: 'api-20261207-120000-a1b2' }] },
+      {
+        name: 'apidocs draft-prompt',
+        desc: '重新输出查漏补缺提示词（缺省 --run 用该版本最新 run）',
+        args: [{ label: 'BLD-ID', required: true, flag: '--id', placeholder: 'BLD-20261207-001' }],
+        options: '--run RUN-ID',
+      },
+      {
+        name: 'apidocs finalize',
+        desc: '定稿：初稿写入项目根并登记为发布文档（差异全部决断后才可用）',
+        args: [{ label: 'BLD-ID', required: true, flag: '--id', placeholder: 'BLD-20261207-001' }],
+        options: '--by 会话',
+      },
+    ],
+  },
+  {
     id: 'query',
     label: '查询',
     commands: [
@@ -378,35 +463,26 @@ const CLI_GROUPS = [
       },
     ],
   },
-  {
-    id: 'cli',
-    label: '终端命令',
-    commands: [
-      { name: 'cli install', desc: '安装终端命令（在目标目录创建指向 bin/atb 的符号链接）', options: '--to 目录', disabled: true, needsBoard: false },
-      { name: 'cli uninstall', desc: '卸载终端命令（仅删除指向本插件 bin/atb 的链接）', options: '--to 目录', disabled: true, needsBoard: false },
-      { name: 'cli status', desc: '查看安装状态（包装器位置、候选目录、PATH 提示）', disabled: true, needsBoard: false },
-    ],
-  },
 ];
 
 // 扁平命令清单（生成 / 测试 / 白名单查找共用）。
 // agentOnly 归一化：组级或命令级任一标记即视为 AI Agent 工作流命令（REQ-20260922-001），
 // findCommand / validateRunRequest / 前端表单消费同一口径。
-function allCommands() {
-  return CLI_GROUPS.flatMap((g) => g.commands.map((c) => ({ ...c, agentOnly: !!(c.agentOnly || g.agentOnly), group: g.id, groupLabel: g.label })));
+function f_allCommands() {
+  return f_CLI_GROUPS.flatMap((g) => g.commands.map((c) => ({ ...c, agentOnly: !!(c.agentOnly || g.agentOnly), group: g.id, groupLabel: g.label })));
 }
 
 // 按完整命令名精确查找（'batch delete'；白名单不接受前缀或别名）
-function findCommand(name) {
+function f_findCommand(name) {
   const n = String(name || '').trim();
-  return allCommands().find((c) => c.name === n) || null;
+  return f_allCommands().find((c) => c.name === n) || null;
 }
 
 // 看板可见清单（REQ-20260922-001）：过滤 agentOnly 分组 / 命令，返回副本（不改注册表本体）。
 // 服务端 GET /api/cli/commands 的唯一分组来源——整组隐藏的分组不出现（无空分组标题残留），
 // 组内隐藏的命令从所属分组消失、分组标题与其余命令保留。
-function visibleGroups() {
-  return CLI_GROUPS
+function i_visibleGroups() {
+  return f_CLI_GROUPS
     .filter((g) => !g.agentOnly)
     .map((g) => ({ ...g, commands: g.commands.filter((c) => !c.agentOnly) }));
 }
@@ -415,16 +491,17 @@ function visibleGroups() {
 // - 命令必须精确命中注册表（未注册一律拒绝——本模块不得成为任意命令执行通道）；
 // - agentOnly 命令（REQ-20260922-001）白名单内也拒绝网页下发：RUN-ID / 批次 ID / 会话标识
 //   等上下文只存在于 Agent 会话，网页（人工入口）执行无意义，防绕过界面直接调接口；
-// - disabled 命令（cli 组等）白名单内也拒绝执行；
+// - disabled 命令白名单内也拒绝执行（自研终端安装器退役后现清单无 disabled 命令，
+//   该防线保留给后续确需「仅限终端」的命令——REQ-20261116-001）；
 // - args 必须是字符串数组（逐个传递给子进程，不经 shell 拼接）；
 // - args 携带 --dir 拒绝：项目根由服务端统一注入，不允许篡改下发目标。
-function validateRunRequest(body) {
+function i_validateRunRequest(body) {
   if (!body || typeof body !== 'object') return { ok: false, error: '请求体必须是 JSON 对象' };
   const { command, args } = body;
   if (typeof command !== 'string' || !command.trim()) {
     return { ok: false, error: 'command 必须是非空命令名字符串' };
   }
-  const spec = findCommand(command);
+  const spec = f_findCommand(command);
   if (!spec) {
     return { ok: false, error: `未注册命令：${command.trim()}（白名单仅接受命令清单内命令）` };
   }
@@ -462,4 +539,4 @@ function validateRunRequest(body) {
   return { ok: true, spec, tokens: spec.name.split(' '), args };
 }
 
-export { CLI_GROUPS, EXCLUDED_PREFIXES, allCommands, findCommand, visibleGroups, validateRunRequest };
+export  { i_EXCLUDED_PREFIXES, i_visibleGroups, i_validateRunRequest };

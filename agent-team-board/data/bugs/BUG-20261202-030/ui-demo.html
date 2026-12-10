@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261202-030 变异跑绿明细与提单呈现口径演示</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2329; padding: 24px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: #646a73; font-size: 13px; margin-bottom: 20px; }
+  .card { background: #fff; border: 1px solid #e1e4e8; border-radius: 8px; padding: 16px; margin-bottom: 16px; max-width: 780px; }
+  .card h2 { font-size: 15px; margin-bottom: 10px; }
+  .toggle { display: inline-flex; border: 1px solid #d0d3d9; border-radius: 6px; overflow: hidden; margin-bottom: 12px; }
+  .toggle button { border: none; background: #fff; padding: 6px 14px; font-size: 13px; cursor: pointer; color: #1f2329; }
+  .toggle button.active { background: #3370ff; color: #fff; }
+  .panel { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.7; background: #f7f8fa; border: 1px solid #e8eaed; border-radius: 6px; padding: 12px; white-space: pre-wrap; }
+  .panel .bad { color: #d83931; }
+  .panel .good { color: #2ea44f; }
+  .panel .dim { color: #8a8f99; }
+  .note { font-size: 13px; color: #646a73; margin-top: 10px; line-height: 1.6; }
+  .tag { display: inline-block; font-size: 12px; border-radius: 4px; padding: 1px 8px; margin-right: 6px; }
+  .tag.red { background: #fee9e7; color: #d83931; }
+  .tag.green { background: #e8f3ee; color: #1a7f4e; }
+</style>
+</head>
+<body>
+<h1>变异跑绿明细与提单呈现：混合文件场景演示</h1>
+<div class="sub">BUG-20261202-030 · 界面沿用 REQ-20261127-001 定时测试结果卡片，不新增布局与控件；变化只在取数口径。本单实况：窗口内只有 SC-DISPATCH-19 被改写（核验对象），SC-DISPATCH-16 未被改动（存量用例）。</div>
+
+<div class="card">
+  <h2>场景一（EXPECT-01）：跑绿明细不得把未改动的存量用例打包记为跑绿证据</h2>
+  <div class="toggle">
+    <button id="btnBefore1" class="active" onclick="show(1, false)">修复前（整文件打包判绿）</button>
+    <button id="btnAfter1" onclick="show(1, true)">修复后（预期）</button>
+  </div>
+  <div class="panel" id="panel1"></div>
+  <div class="note" id="note1"></div>
+</div>
+
+<div class="card">
+  <h2>场景二（EXPECT-02）：自动提单的标题与引入来源写核验对象，不取首条存量用例顶替</h2>
+  <div class="toggle">
+    <button id="btnBefore2" class="active" onclick="show(2, false)">修复前（cases[0] 顶替 + 未定位）</button>
+    <button id="btnAfter2" onclick="show(2, true)">修复后（预期）</button>
+  </div>
+  <div class="panel" id="panel2"></div>
+  <div class="note" id="note2"></div>
+</div>
+
+<script>
+const DATA = {
+  1: {
+    before: `<span class="bad">定时测试结果 · 项目 /path/to/project            [复制结果与输出]</span>
+┌ 最近一次运行 ────────────────────────────────┐
+│ 失败 · 触发 12-02 12:30 · 耗时 6 分           │
+│ 全量：    通过 1280 · 失败 51                 │
+│ <span class="bad">变异测试：核验 56 条 · 断言成功 27 条（有问题）</span> │
+│ <span class="bad">  · dispatch-running.test.mjs 稳定跑绿</span>       │
+│ <span class="bad">    用例名：SC-DISPATCH-16 当前执行停止取消与开关持久化</span> │
+│ <span class="dim">    （文件内另一条 SC-DISPATCH-19 也一并记入跑绿）</span> │
+└──────────────────────────────────────────────┘`,
+    after: `<span class="good">定时测试结果 · 项目 /path/to/project            [复制结果与输出]</span>
+┌ 最近一次运行 ────────────────────────────────┐
+│ 失败 · 触发 12-02 12:30 · 耗时 6 分           │
+│ 全量：    通过 1280 · 失败 51                 │
+│ <span class="good">变异测试：按核验对象用例计 · 断言成功（有问题）</span> │
+│ <span class="good">  · dispatch-running.test.mjs</span>               │
+│ <span class="good">    用例名：SC-DISPATCH-19 空队列等待真实文案</span>   │
+│ <span class="dim">    （SC-DISPATCH-16 窗口内未改动，不进核验集合，不出现）</span> │
+└──────────────────────────────────────────────┘`,
+    note: '修复后：跑绿明细只列核验对象用例（窗口内断言有变更的 SC-DISPATCH-19）；未改动的存量用例 SC-DISPATCH-16 不再被打包记为跑绿证据。卡片布局与控件不变，只是明细取数按用例级口径。',
+  },
+  2: {
+    before: `<span class="bad">看板自动登记 Bug · 标题</span>
+<span class="bad">「定时任务变异测试跑绿：SC-DISPATCH-16 当前执行停止取消与开关持久化」</span>
+<span class="bad">  - 用例名：SC-DISPATCH-16 当前执行停止取消与开关持久化  ← cases[0]（文件内第一条）</span>
+<span class="bad">  - 所在测试文件：scripts/tests/ui/tasks/dispatch-running.test.mjs</span>
+<span class="bad">  - 引入来源：未定位（变异测试发现，排查过程见当次运行记录）</span>`,
+    after: `<span class="good">看板自动登记 Bug · 标题</span>
+<span class="good">「定时任务变异测试跑绿：SC-DISPATCH-19 空队列等待真实文案」</span>
+<span class="good">  - 用例名：SC-DISPATCH-19 空队列等待真实文案（窗口内断言有变更的核验对象）</span>
+<span class="good">  - 所在测试文件：scripts/tests/ui/tasks/dispatch-running.test.mjs</span>
+<span class="good">  - 引入来源：REQ-20261124-004（带来这次断言变更的条目）</span>`,
+    note: '修复后：提单标题与「用例名」证据写实际跑绿的核验对象，不再取文件内第一条存量用例顶替；可归因时引入来源写条目编号，不再出现「未定位」。',
+  },
+};
+
+function show(scene, after) {
+  const d = DATA[scene];
+  document.getElementById('panel' + scene).innerHTML = after ? d.after : d.before;
+  document.getElementById('note' + scene).textContent = d.note;
+  document.getElementById('btnBefore' + scene).className = after ? '' : 'active';
+  document.getElementById('btnAfter' + scene).className = after ? 'active' : '';
+}
+show(1, false);
+show(2, false);
+</script>
+</body>
+</html>

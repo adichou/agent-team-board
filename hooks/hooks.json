@@ -14,7 +14,7 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|exec_command",
         "hooks": [
           {
             "type": "process",
@@ -22,6 +22,18 @@
             "args": ["${ZCODE_PLUGIN_ROOT}/scripts/state-guard.mjs", "bash"],
             "timeoutMs": 10000,
             "statusMessage": "看板状态守卫：人工专属状态命令与流程外提交"
+          }
+        ]
+      },
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/state-guard.mjs", "file"],
+            "timeoutMs": 10000,
+            "statusMessage": "测试冻结守卫：核验 patch 写目标"
           }
         ]
       }

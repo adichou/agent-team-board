@@ -1,0 +1,277 @@
+## 概览
+
+- 关联提交：7 条（其中纯报告留痕 2 条不计入本报告）
+- 开发变更文件：5 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：3（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 1c1aa58 test: 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更 REQ-20261201-002
+  - `scripts/tests/ui/requirements/item-report.test.mjs`（修改文件）：修改用例「SC-ITEM-REPORT-01 一键生成测试报告两块并切页签」；未改 1 个；用例外代码有变更；行 +11 −7
+    - + // 第一块关键代码变更（关联提交四类呈现：配置/测试用例/需求说明/公开接口，其它与排除不出现在检视
+    - +  * 分析轮条目 README 在需求说明分类可见；dev-changes.md 落条目目录并留痕提交（pathspec 仅该文件）。
+    - +   // 分析轮 doc 提交（主题含单号，仅条目目录文档）：应出现在需求说明分类
+    - +   await changes.waitFor();
+    - +   assert.equal(await changes.locator('.report-row').count(), 4, '报告应摘要显示配置、测试、公开接口与需求说明四类');
+    - +   // 预期 4：分析轮规格差异可见，其他代码和无条目编号的基线不进入分类。
+    - +   const analysisCommit = f.environment.git.i_log().find(commit => commit.subject === `doc: 分析轮补充 ${a.id}`);
+    - +   assert.ok(reportText.includes(analysisCommit.hash.slice(0, 7)), '落盘报告应标明分析轮 README 的提交编号');
+    - +   await changes.locator('.report-row').filter({ hasText: '需求说明文档变更' }).getByRole('button', { name: '详情' }).click();
+    - +   await expect(f.page.getByRole('dialog'), '需求说明详情应展示分析轮的提交主题').toContainText('分析轮补充');
+    - +   await f.page.getByRole('dialog').getByRole('button', { name: '关闭' }).click();
+    - − // 第一块关键代码变更（关联提交三类呈现：配置/测试用例/公开接口，其它与排除不出现在检视
+    - −  * 其它与排除部分不出现在检视报告（概览仍计排除数）；dev-changes.md 落条目目录并留痕提交（pathspec 仅该文件）。
+    - −   // 分析轮 doc 提交（主题含单号，仅条目目录文档）：计入概览排除数、不出现在检视分类
+    - −   await expect(changes.locator('.report-row'), '三行分类摘要（其它与排除部分不出现在检视报告）').toHaveCount(3);
+    - −   // 预期 4：其它代码变更与排除的分析/文档轮提交不出现在检视报告（用户口径）——无摘要行、
+    - −   // 无弹层入口；概览行仍如实计排除提交数；基线 chore（不含单号）不入关联提交
+    - −   assert.match(reportText, /关联提交：[0-9]+ 条（其中分析\/文档轮 1 条不计入本报告）/, '概览应如实计排除提交数');
+  - `scripts/tests/ui/requirements/per-commit-req-20261201-002.test.mjs`（新增文件）：新增用例「SC-PER-COMMIT-01 保留临时测试及分析与混合提交」「SC-PER-COMMIT-02 无法读取一笔时保留其余记录」；行 +117 −0
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import fs from 'litenvi-node/lite-fs.mjs';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import { i_boardData, i_item, i_itemDirectory, i_openReqBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+    - + import { i_drawerTab, i_lane, i_openItem } from '../../lib/req-selectors.mjs';
+    - + 
+    - + function f_commit(git, subject, files) {
+    - +   for (const [file, contents] of Object.entries(files)) {
+    - +     const target = `${i_PROJECT_ROOT}/${file}`;
+    - +     if (contents === null) fs.rmSync(target);
+    - +     else fs.writeFileSync(target, contents);
+    - +   }
+    - +   const stage = git.i_run(['add', '--', ...Object.keys(files)]);
+    - +   if (stage.status !== 0) throw new Error(stage.stderr);
+    - +   const commit = git.i_run(['commit', '-m', subject]);
+    - +   if (commit.status !== 0) throw new Error(commit.stderr);
+    - +   return git.i_run(['rev-parse', 'HEAD']).stdout.trim().slice(0, 7);
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：从待测试条目的基本信息生成逐笔代码检视。
+    - +  * 输入：【文件】条目 README、eslint.config.mjs、公开入口 index.mjs；【Git】分析轮新增临时测试，文档轮更新临时测试，纯报告留痕，混合提交删除临时测试；【界面】点击「代码检视」并打开测试变化详情。
+    - +  * 预期：四个分类可见且保留各自提交标识，测试新增、修改和删除按时间展示，纯报告被过滤且混合提交的测试仍在。
+    - +  * 单号：REQ-20261201-002。
+    - +  */
+    - + test('SC-PER-COMMIT-01 保留临时测试及分析与混合提交', async function testPerCommitReview(t) {
+    - +   // 输入：内存 Git 中创建四笔关联提交，并从真实看板触发报告。
+    - +   const item = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z' });
+    - +   const dir = i_itemDirectory(item);
+    - +   const readme = `${dir.slice(i_PROJECT_ROOT.length + 1)}/README.md`;
+    - +   const artifact = `${dir.slice(i_PROJECT_ROOT.length + 1)}/dev-changes.md`;
+    - +   const fixture = await i_openReqBoard(t, i_boardData({ items: [item], seed(volume) {
+    - +     volume.mkdirSync(`${i_PROJECT_ROOT}/scripts/tests`, { recursive: true });
+    - +     volume.writeFileSync(`${i_PROJECT_ROOT}/package.json`, '{"type":"module","exports":"./index.mjs"}');
+    - +     volume.writeFileSync(`${i_PROJECT_ROOT}/index.mjs`, 'export const base = 1;\n');
+    - +   } }));
+    - +   const git = fixture.environment.git;
+    - +   const file = 'scripts/tests/history.test.mjs';
+    - +   const added = f_commit(git, `doc: 分析轮准备 ${item.id}`, {
+    - +     [file]: 'import { test } from "node:test";\ntest("临时初版", function example() {});\n',
+    - +     [readme]: '# 规格\n逐笔保留验收记录\n',
+    - +     'eslint.config.mjs': 'export default [{ rules: { eqeqeq: "error" } }];\n',
+    - +     'index.mjs': 'export const base = 1;\nexport function publicExample() {}\n',
+    - +   });
+    - +   const changed = f_commit(git, `doc: 文档轮调整 ${item.id}`, {
+    - +     [file]: 'import { test } from "node:test";\ntest("临时新版", function example() {});\n',
+    - +   });
+    - +   const pure = f_commit(git, `doc: 开发代码变更报告 ${item.id}`, { [artifact]: '# 纯留痕夹具\n' });
+    - +   const mixed = f_commit(git, `doc: 开发代码变更报告与清理 ${item.id}`, {
+    - +     [artifact]: '# 混合留痕夹具\n',
+    - +     [file]: null,
+    - +   });
+    - +   // 预期 1：基线确实有四笔历史，最终树没有临时测试。
+    - +   assert.equal(new Set([added, changed, pure, mixed]).size, 4, '夹具应真实创建四笔独立提交');
+    - +   assert.equal(git.i_isCommitted(file), false, '最终提交树应已删除临时测试');
+    - + 
+    - +   await i_lane(fixture, 'confirming');
+    - +   await i_openItem(fixture, item.id);
+    - +   await fixture.page.locator('#drawer [data-report-gen]').click();
+    - +   await fixture.page.locator(`${i_drawerTab('coverage')}.active`).waitFor();
+    - +   const report = fixture.environment.fs.readTextFile(`${dir}/dev-changes.md`);
+    - + 
+    - +   // 预期 2：报告保留各笔历史差异，过滤留痕文件。
+    - +   assert.ok(report.includes(added) && report.includes(changed) && report.includes(mixed), '落盘报告应保留新增、修改与删除三个提交编号');
+    - +   assert.ok(!report.includes(pure) && !report.includes('混合留痕夹具'), '报告应排除纯留痕提交与混合提交中的留痕文件');
+    - +   assert.ok(report.includes('临时初版') && report.includes('临时新版'), '落盘报告应包括临时测试的两版变更');
+    - +   assert.ok(report.includes('逐笔保留验收记录') && report.includes('eqeqeq') && report.includes('publicExample'), '同笔提交的规格、配置与公开接口差异应保存在报告');
+    - + 
+    - +   // 预期 3：从真实分类入口打开详情，测试提交顺序从旧到新。
+    - +   const changes = fixture.page.locator('#docView .report-row');
+    - +   await expect(changes, '检视应提供四个分类').toHaveCount(4);
+    - +   await changes.filter({ hasText: '测试用例变更' }).getByRole('button', { name: '详情' }).click();
+    - +   const details = await fixture.page.getByRole('dialog').innerText();
+    - +   assert.ok(details.indexOf(added) >= 0 && details.indexOf(added) < details.indexOf(changed) && details.indexOf(changed) < details.indexOf(mixed), '测试详情应按新增、修改、删除的提交顺序显示');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：用户生成含不可读历史的代码检视。
+    - +  * 输入：【Git】一笔测试提交读取文件清单失败，后一笔测试提交仍可读；【界面】打开条目并生成代码检视。
+    - +  * 预期：报告指出哪笔无法读取，仍展示后续测试变更，空分类提示无变更。
+    - +  * 单号：REQ-20261201-002。
+    - +  */
+    - + test('SC-PER-COMMIT-02 无法读取一笔时保留其余记录', async function testMissingCommitDoesNotHideNeighbors(t) {
+    - +   // 输入：两笔真实测试提交，注入第一笔 Git 树读取失败。
+    - +   const item = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z' });
+    - +   const fixture = await i_openReqBoard(t, i_boardData({ items: [item], seed(volume) {
+    - +     volume.mkdirSync(`${i_PROJECT_ROOT}/scripts/tests`, { recursive: true });
+    - +   } }));
+    - +   const git = fixture.environment.git;
+    - +   const unavailable = f_commit(git, `test: 历史无法读取 ${item.id}`, { 'scripts/tests/unread.test.mjs': 'export const sample = 1;\n' });
+    - +   const readable = f_commit(git, `test: 邻接提交 ${item.id}`, { 'scripts/tests/visible.test.mjs': 'export const visibleSample = 2;\n' });
+    - +   const command = mgr.command('git');
+    - +   command.t_onRun(call => {
+    - +     if (call.argv[0] === 'diff-tree' && call.argv.some(arg => arg.startsWith(unavailable))) {
+    - +       return { status: 128, stdout: '', stderr: 'fatal: unable to read tree' };
+    - +     }
+    - +     return undefined;
+    - +   });
+    - +   t.after(() => command.t_onRun(null));
+    - + 
+    - +   await i_lane(fixture, 'confirming');
+    - +   await i_openItem(fixture, item.id);
+    - +   await fixture.page.locator('#drawer [data-report-gen]').click();
+    - +   await fixture.page.locator(`${i_drawerTab('coverage')}.active`).waitFor();
+    - + 
+    - +   // 预期 1：报告指出缺失提交，同时保存后续仍可读的差异。
+    - +   const report = fixture.environment.fs.readTextFile(`${i_itemDirectory(item)}/dev-changes.md`);
+    - +   assert.ok(report.includes(unavailable) && report.includes('无法读取'), '报告应注明哪一笔提交无法读取');
+    - +   assert.ok(report.includes(readable) && report.includes('visibleSample = 2'), '报告应保留随后提交的编号与测试差异');
+    - + 
+    - +   // 预期 2：页面可区分不可读历史与真正没有变更的分类。
+    - +   const changes = fixture.page.locator('#docView [data-report-block="changes"]');
+    - +   await expect(changes, '页面应显示不可读提交编号').toContainText(unavailable);
+    - +   await expect(changes.locator('.report-row').filter({ hasText: '需求说明文档变更' }), '没有文档差异的分类应显示空态').toContainText('无变更');
+    - + });
+  - `scripts/tests/ui/requirements/req-detail-testcase.test.mjs`（修改文件）：修改用例「SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过」；未改 9 个；行 +4 −9
+    - +   // 预期：重复生成无需重复提交覆盖率，首轮的纯报告留痕不能成为逐笔检视的内容。
+    - +   assert.equal(log2.filter(commit => commit.subject === covCommit.subject).length, 1, '覆盖率内容不变时不应追加覆盖率留痕');
+    - +   assert.ok(!devChangesNow.includes(covCommit.hash.slice(0, 7)), '纯覆盖率留痕不得作为检视提交');
+    - +   assert.ok(!devChangesNow.includes(changeCommit.hash.slice(0, 7)), '纯代码检视留痕不得作为检视提交');
+    - −   // 再次生成：覆盖率报告内容无差异跳过留痕；开发代码变更报告的概览排除计数 +2（第一轮产生
+    - −   // 的两条 doc 报告提交进入排除集，排除明细不设小节——用户口径不出现在检视报告）——内容确有
+    - −   // 变化，应再留痕一次
+    - −   assert.equal(log2.length, before + 3, `再次生成应仅开发代码变更报告再留痕一次：新增 ${log2.slice(before + 2).map(c => `${c.subject} [${(c.paths || []).join(',')}]`).join(' | ')}`);
+    - −   const changeRecommit = log2.at(-1);
+    - −   assert.match(changeRecommit.subject, new RegExp(`^doc: 开发代码变更报告 ${a.id}$`), `再留痕应为开发代码变更报告：${changeRecommit.subject}`);
+    - −   assert.deepEqual(changeRecommit.paths, [`agent-team-board/data/requirements/${a.id}/dev-changes.md`], '再留痕 pathspec 应仅变更报告文件');
+    - −   assert.match(devChangesNow, /关联提交：[0-9]+ 条（其中分析\/文档轮 2 条不计入本报告）/, '更新后的概览应如实计排除提交数（首轮两条报告提交进入排除集）');
+    - −   assert.doesNotMatch(devChangesNow, /## 排除的分析|## 其它代码变更/, '排除与其它小节不出现在检视报告（用户口径）');
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 79bd800 doc: 创建条目 REQ-20261201-002
+  - `agent-team-board/data/requirements/REQ-20261201-002/README.md`（新增文件）：行 +12 −0
+    - + # REQ-20261201-002 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更
+    - + 
+    - + - 状态：submitted（待人工接受）
+    - + - 创建：2026-11-30T17:11:40.413Z
+    - + 
+    - + ## 描述
+    - + 
+    - + 四类变更统一按关联提交从旧到新逐笔展示，保留每笔提交内的完整差异及历史上下文。
+    - + 
+    - + ## 验收标准
+    - + 
+    - + - [ ] （待补充）
+  - `agent-team-board/data/requirements/REQ-20261201-002/design.md`（新增文件）：行 +19 −0
+    - + # 设计 — REQ-20261201-002 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更
+    - + 
+    - + > 由 Agent 在 /dev 开发前补充，人可随时批注。
+    - + 
+    - + ## 背景
+    - + 
+    - + ## 方案
+    - + 
+    - + （技术选型、接口设计、影响面）
+    - + 
+    - + **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - + （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - + 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - + MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - + 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - + 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - + 未使用开源库的条目不创建该文件。
+    - + 
+    - + ## 风险与边界
+- 3f4e3d5 doc: 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更 REQ-20261201-002
+  - `agent-team-board/data/requirements/REQ-20261201-002/README.md`（修改文件）：行 +27 −7
+    - + # 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更
+    - + ## 背景与痛点
+    - + 检视一项需求时，需要知道每笔提交具体改了什么。仅看最终差异会漏掉中途新增又删除、修改后又还原的内容，也会让评审难以判断规格、用例和实现是如何对应起来的。
+    - + ## 规格
+    - + - **SPEC-01 统一顺序。** 以条目关联提交记录为来源，从旧到新展示。每笔变更比较该提交与其父版本，显示提交编号与主题。同一文件跨提交反复修改时，每笔分别保留。
+    - + - **SPEC-02 测试用例变更。** 在每笔提交下列出其中所有测试代码差异。包含新增、修改、删除和重命名，也包含已被当前版本删除的测试文件。允许在现有文件和用例导航下查看完整差异。
+    - + - **SPEC-03 需求说明文档变更。** 新增需求说明文档检视区，至少包含当前条目的 README.md。交互和排序沿用测试变更检视，可定位每笔提交对规格文字的新增、修改和删除。
+    - + - **SPEC-04 配置与公开接口变更。** 保留现有分类识别规则，改用与测试区一致的逐提交顺序和差异展示方式。某笔提交同时改动多类内容时，各区展示该类的变更，并共享同一提交标识。
+    - + - **SPEC-05 完整性与异常。** 当某一类没有变更时显示空态。提交无法读取时，说明缺失的是哪笔提交，仍可检视其他可读取的记录。
+    - + ## 界面展示
+    - + 
+    - + 沿用代码检视报告中的测试变更交互。四个检视区使用相同结构。
+    - + 
+    - + ```text
+    - + 测试用例变更 / 需求说明文档变更 / 配置变更 / 公开接口变更
+    - +   较早提交 · 编号 · 主题
+    - +     文件或接口 → 展开这一笔的差异
+    - +   较晚提交 · 编号 · 主题
+    - +     文件或接口 → 展开这一笔的差异
+    - + ```
+    - + 
+    - + ## 验收
+    - + 
+    - + - 用至少三笔关联提交验证顺序。第一笔新增测试、第二笔修改、第三笔删除或还原，报告仍能逐笔显示完整差异。
+    - + - 在同一笔提交中同时修改测试、条目 README、配置和公开接口，验证四个检视区均显示归属正确的差异。
+    - + - 先修改 README 的验收条件，再在后续提交补测试，评审者能从各区的提交编号追溯两次变更。
+    - + - 验证空态、已删除文件以及某笔历史提交无法读取时的反馈。
+    - − # REQ-20261201-002 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更
+    - − - 状态：submitted（待人工接受）
+    - − - 创建：2026-11-30T17:11:40.413Z
+    - − ## 描述
+    - − 四类变更统一按关联提交从旧到新逐笔展示，保留每笔提交内的完整差异及历史上下文。
+    - − ## 验收标准
+    - − - [ ] （待补充）
+- afc9b5c doc: 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更 REQ-20261201-002
+  - `agent-team-board/data/requirements/REQ-20261201-002/README.md`（修改文件）：行 +21 −6
+    - + ## 背景
+    - + 检视一项需求时，需要知道每笔提交具体改了什么。
+    - + ## 痛点
+    - + 
+    - + 仅看最终差异会漏掉中途新增又删除、修改后又还原的内容，也会让评审难以判断规格、用例和实现是如何对应起来的。
+    - + 
+    - + ### 正常流程
+    - + 
+    - + 从条目详情的「基本信息」点击「代码检视」，完成后在报告中查看四类关联提交。
+    - + 
+    - + - **SPEC-05 提交范围。** 分析轮和文档轮只要修改了这四类文件，就按原提交编号展示。仅有报告留痕文件的提交可整笔排除；混合提交保留编号和相关文件，过滤留痕文件。
+    - + ### 异常流程
+    - + - **SPEC-06 完整性与异常。** 当某一类没有变更时显示空态。提交无法读取时，说明缺失的是哪笔提交，仍可检视其他可读取的记录。
+    - + ### 界面展示
+    - + 
+    - + 沿用代码检视报告中的测试变更交互。四个检视区使用相同结构。生成中禁用重复触发。点击分类详情，在左栏从旧到新选择提交与文件，在右栏查看差异。分类没有变更时显示空态，某笔提交读不到时显示其编号，其他提交仍可点选。
+    - + 
+    - + [打开界面演示](./ui-demo.html)
+    - + 
+    - + ### 验收
+    - + - 分析轮和文档轮里符合分类的文件可见，纯留痕提交不展示，混合提交只显示相关文件。
+    - − ## 背景与痛点
+    - − 检视一项需求时，需要知道每笔提交具体改了什么。仅看最终差异会漏掉中途新增又删除、修改后又还原的内容，也会让评审难以判断规格、用例和实现是如何对应起来的。
+    - − - **SPEC-05 完整性与异常。** 当某一类没有变更时显示空态。提交无法读取时，说明缺失的是哪笔提交，仍可检视其他可读取的记录。
+    - − ## 界面展示
+    - − 沿用代码检视报告中的测试变更交互。四个检视区使用相同结构。
+    - − ## 验收
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"REQ-20261201-002","commits":5,"excluded":2,"unreadable":[],"timeline":[{"short":"79bd800","subject":"doc: 创建条目 REQ-20261201-002","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261201-002/README.md","status":"A","lines":{"added":["# REQ-20261201-002 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更","","- 状态：submitted（待人工接受）","- 创建：2026-11-30T17:11:40.413Z","","## 描述","","四类变更统一按关联提交从旧到新逐笔展示，保留每笔提交内的完整差异及历史上下文。","","## 验收标准","","- [ ] （待补充）"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# REQ-20261201-002 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更"},{"k":"add","t":""},{"k":"add","t":"- 状态：submitted（待人工接受）"},{"k":"add","t":"- 创建：2026-11-30T17:11:40.413Z"},{"k":"add","t":""},{"k":"add","t":"## 描述"},{"k":"add","t":""},{"k":"add","t":"四类变更统一按关联提交从旧到新逐笔展示，保留每笔提交内的完整差异及历史上下文。"},{"k":"add","t":""},{"k":"add","t":"## 验收标准"},{"k":"add","t":""},{"k":"add","t":"- [ ] （待补充）"}]}]}},{"path":"agent-team-board/data/requirements/REQ-20261201-002/design.md","status":"A","lines":{"added":["# 设计 — REQ-20261201-002 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更","","> 由 Agent 在 /dev 开发前补充，人可随时批注。","","## 背景","","## 方案","","（技术选型、接口设计、影响面）","","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。","","## 风险与边界"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# 设计 — REQ-20261201-002 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更"},{"k":"add","t":""},{"k":"add","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"add","t":""},{"k":"add","t":"## 背景"},{"k":"add","t":""},{"k":"add","t":"## 方案"},{"k":"add","t":""},{"k":"add","t":"（技术选型、接口设计、影响面）"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"add","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"add","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"add","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"add","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"add","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"add","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":""},{"k":"add","t":"## 风险与边界"}]}]}}],"entryFields":[]},{"short":"3f4e3d5","subject":"doc: 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更 REQ-20261201-002","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261201-002/README.md","status":"M","lines":{"added":["# 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更","## 背景与痛点","检视一项需求时，需要知道每笔提交具体改了什么。仅看最终差异会漏掉中途新增又删除、修改后又还原的内容，也会让评审难以判断规格、用例和实现是如何对应起来的。","## 规格","- **SPEC-01 统一顺序。** 以条目关联提交记录为来源，从旧到新展示。每笔变更比较该提交与其父版本，显示提交编号与主题。同一文件跨提交反复修改时，每笔分别保留。","- **SPEC-02 测试用例变更。** 在每笔提交下列出其中所有测试代码差异。包含新增、修改、删除和重命名，也包含已被当前版本删除的测试文件。允许在现有文件和用例导航下查看完整差异。","- **SPEC-03 需求说明文档变更。** 新增需求说明文档检视区，至少包含当前条目的 README.md。交互和排序沿用测试变更检视，可定位每笔提交对规格文字的新增、修改和删除。","- **SPEC-04 配置与公开接口变更。** 保留现有分类识别规则，改用与测试区一致的逐提交顺序和差异展示方式。某笔提交同时改动多类内容时，各区展示该类的变更，并共享同一提交标识。","- **SPEC-05 完整性与异常。** 当某一类没有变更时显示空态。提交无法读取时，说明缺失的是哪笔提交，仍可检视其他可读取的记录。","## 界面展示","","沿用代码检视报告中的测试变更交互。四个检视区使用相同结构。","","\u0060\u0060\u0060text","测试用例变更 / 需求说明文档变更 / 配置变更 / 公开接口变更","  较早提交 · 编号 · 主题","    文件或接口 → 展开这一笔的差异","  较晚提交 · 编号 · 主题","    文件或接口 → 展开这一笔的差异","\u0060\u0060\u0060","","## 验收","","- 用至少三笔关联提交验证顺序。第一笔新增测试、第二笔修改、第三笔删除或还原，报告仍能逐笔显示完整差异。","- 在同一笔提交中同时修改测试、条目 README、配置和公开接口，验证四个检视区均显示归属正确的差异。","- 先修改 README 的验收条件，再在后续提交补测试，评审者能从各区的提交编号追溯两次变更。","- 验证空态、已删除文件以及某笔历史提交无法读取时的反馈。"],"removed":["# REQ-20261201-002 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更","- 状态：submitted（待人工接受）","- 创建：2026-11-30T17:11:40.413Z","## 描述","四类变更统一按关联提交从旧到新逐笔展示，保留每笔提交内的完整差异及历史上下文。","## 验收标准","- [ ] （待补充）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"del","t":"# REQ-20261201-002 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更"},{"k":"add","t":"# 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更"},{"k":"ctx","t":""},{"k":"del","t":"- 状态：submitted（待人工接受）"},{"k":"del","t":"- 创建：2026-11-30T17:11:40.413Z"},{"k":"add","t":"## 背景与痛点"},{"k":"ctx","t":""},{"k":"del","t":"## 描述"},{"k":"add","t":"检视一项需求时，需要知道每笔提交具体改了什么。仅看最终差异会漏掉中途新增又删除、修改后又还原的内容，也会让评审难以判断规格、用例和实现是如何对应起来的。"},{"k":"ctx","t":""},{"k":"del","t":"四类变更统一按关联提交从旧到新逐笔展示，保留每笔提交内的完整差异及历史上下文。"},{"k":"add","t":"## 规格"},{"k":"ctx","t":""},{"k":"del","t":"## 验收标准"},{"k":"add","t":"- **SPEC-01 统一顺序。** 以条目关联提交记录为来源，从旧到新展示。每笔变更比较该提交与其父版本，显示提交编号与主题。同一文件跨提交反复修改时，每笔分别保留。"},{"k":"add","t":"- **SPEC-02 测试用例变更。** 在每笔提交下列出其中所有测试代码差异。包含新增、修改、删除和重命名，也包含已被当前版本删除的测试文件。允许在现有文件和用例导航下查看完整差异。"},{"k":"add","t":"- **SPEC-03 需求说明文档变更。** 新增需求说明文档检视区，至少包含当前条目的 README.md。交互和排序沿用测试变更检视，可定位每笔提交对规格文字的新增、修改和删除。"},{"k":"add","t":"- **SPEC-04 配置与公开接口变更。** 保留现有分类识别规则，改用与测试区一致的逐提交顺序和差异展示方式。某笔提交同时改动多类内容时，各区展示该类的变更，并共享同一提交标识。"},{"k":"add","t":"- **SPEC-05 完整性与异常。** 当某一类没有变更时显示空态。提交无法读取时，说明缺失的是哪笔提交，仍可检视其他可读取的记录。"},{"k":"ctx","t":""},{"k":"del","t":"- [ ] （待补充）"},{"k":"add","t":"## 界面展示"},{"k":"add","t":""},{"k":"add","t":"沿用代码检视报告中的测试变更交互。四个检视区使用相同结构。"},{"k":"add","t":""},{"k":"add","t":"\u0060\u0060\u0060text"},{"k":"add","t":"测试用例变更 / 需求说明文档变更 / 配置变更 / 公开接口变更"},{"k":"add","t":"  较早提交 · 编号 · 主题"},{"k":"add","t":"    文件或接口 → 展开这一笔的差异"},{"k":"add","t":"  较晚提交 · 编号 · 主题"},{"k":"add","t":"    文件或接口 → 展开这一笔的差异"},{"k":"add","t":"\u0060\u0060\u0060"},{"k":"add","t":""},{"k":"add","t":"## 验收"},{"k":"add","t":""},{"k":"add","t":"- 用至少三笔关联提交验证顺序。第一笔新增测试、第二笔修改、第三笔删除或还原，报告仍能逐笔显示完整差异。"},{"k":"add","t":"- 在同一笔提交中同时修改测试、条目 README、配置和公开接口，验证四个检视区均显示归属正确的差异。"},{"k":"add","t":"- 先修改 README 的验收条件，再在后续提交补测试，评审者能从各区的提交编号追溯两次变更。"},{"k":"add","t":"- 验证空态、已删除文件以及某笔历史提交无法读取时的反馈。"}]}]}}],"entryFields":[]},{"short":"afc9b5c","subject":"doc: 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更 REQ-20261201-002","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261201-002/README.md","status":"M","lines":{"added":["## 背景","检视一项需求时，需要知道每笔提交具体改了什么。","## 痛点","","仅看最终差异会漏掉中途新增又删除、修改后又还原的内容，也会让评审难以判断规格、用例和实现是如何对应起来的。","","### 正常流程","","从条目详情的「基本信息」点击「代码检视」，完成后在报告中查看四类关联提交。","","- **SPEC-05 提交范围。** 分析轮和文档轮只要修改了这四类文件，就按原提交编号展示。仅有报告留痕文件的提交可整笔排除；混合提交保留编号和相关文件，过滤留痕文件。","### 异常流程","- **SPEC-06 完整性与异常。** 当某一类没有变更时显示空态。提交无法读取时，说明缺失的是哪笔提交，仍可检视其他可读取的记录。","### 界面展示","","沿用代码检视报告中的测试变更交互。四个检视区使用相同结构。生成中禁用重复触发。点击分类详情，在左栏从旧到新选择提交与文件，在右栏查看差异。分类没有变更时显示空态，某笔提交读不到时显示其编号，其他提交仍可点选。","","[打开界面演示](./ui-demo.html)","","### 验收","- 分析轮和文档轮里符合分类的文件可见，纯留痕提交不展示，混合提交只显示相关文件。"],"removed":["## 背景与痛点","检视一项需求时，需要知道每笔提交具体改了什么。仅看最终差异会漏掉中途新增又删除、修改后又还原的内容，也会让评审难以判断规格、用例和实现是如何对应起来的。","- **SPEC-05 完整性与异常。** 当某一类没有变更时显示空态。提交无法读取时，说明缺失的是哪笔提交，仍可检视其他可读取的记录。","## 界面展示","沿用代码检视报告中的测试变更交互。四个检视区使用相同结构。","## 验收"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"ctx","t":"# 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更"},{"k":"ctx","t":""},{"k":"del","t":"## 背景与痛点"},{"k":"add","t":"## 背景"},{"k":"ctx","t":""},{"k":"del","t":"检视一项需求时，需要知道每笔提交具体改了什么。仅看最终差异会漏掉中途新增又删除、修改后又还原的内容，也会让评审难以判断规格、用例和实现是如何对应起来的。"},{"k":"add","t":"检视一项需求时，需要知道每笔提交具体改了什么。"},{"k":"ctx","t":""},{"k":"add","t":"## 痛点"},{"k":"add","t":""},{"k":"add","t":"仅看最终差异会漏掉中途新增又删除、修改后又还原的内容，也会让评审难以判断规格、用例和实现是如何对应起来的。"},{"k":"add","t":""},{"k":"ctx","t":"## 规格"},{"k":"ctx","t":""},{"k":"add","t":"### 正常流程"},{"k":"add","t":""},{"k":"add","t":"从条目详情的「基本信息」点击「代码检视」，完成后在报告中查看四类关联提交。"},{"k":"add","t":""},{"k":"ctx","t":"- **SPEC-01 统一顺序。** 以条目关联提交记录为来源，从旧到新展示。每笔变更比较该提交与其父版本，显示提交编号与主题。同一文件跨提交反复修改时，每笔分别保留。"},{"k":"ctx","t":"- **SPEC-02 测试用例变更。** 在每笔提交下列出其中所有测试代码差异。包含新增、修改、删除和重命名，也包含已被当前版本删除的测试文件。允许在现有文件和用例导航下查看完整差异。"},{"k":"ctx","t":"- **SPEC-03 需求说明文档变更。** 新增需求说明文档检视区，至少包含当前条目的 README.md。交互和排序沿用测试变更检视，可定位每笔提交对规格文字的新增、修改和删除。"},{"k":"ctx","t":"- **SPEC-04 配置与公开接口变更。** 保留现有分类识别规则，改用与测试区一致的逐提交顺序和差异展示方式。某笔提交同时改动多类内容时，各区展示该类的变更，并共享同一提交标识。"},{"k":"del","t":"- **SPEC-05 完整性与异常。** 当某一类没有变更时显示空态。提交无法读取时，说明缺失的是哪笔提交，仍可检视其他可读取的记录。"},{"k":"add","t":"- **SPEC-05 提交范围。** 分析轮和文档轮只要修改了这四类文件，就按原提交编号展示。仅有报告留痕文件的提交可整笔排除；混合提交保留编号和相关文件，过滤留痕文件。"},{"k":"ctx","t":""},{"k":"del","t":"## 界面展示"},{"k":"add","t":"### 异常流程"},{"k":"ctx","t":""},{"k":"del","t":"沿用代码检视报告中的测试变更交互。四个检视区使用相同结构。"},{"k":"add","t":"- **SPEC-06 完整性与异常。** 当某一类没有变更时显示空态。提交无法读取时，说明缺失的是哪笔提交，仍可检视其他可读取的记录。"},{"k":"ctx","t":""},{"k":"add","t":"### 界面展示"},{"k":"add","t":""},{"k":"add","t":"沿用代码检视报告中的测试变更交互。四个检视区使用相同结构。生成中禁用重复触发。点击分类详情，在左栏从旧到新选择提交与文件，在右栏查看差异。分类没有变更时显示空态，某笔提交读不到时显示其编号，其他提交仍可点选。"},{"k":"add","t":""},{"k":"add","t":"[打开界面演示](./ui-demo.html)"},{"k":"add","t":""},{"k":"ctx","t":"\u0060\u0060\u0060text"},{"k":"ctx","t":"测试用例变更 / 需求说明文档变更 / 配置变更 / 公开接口变更"},{"k":"ctx","t":"  较早提交 · 编号 · 主题"}]},{"start":24,"rows":[{"k":"ctx","t":"    文件或接口 → 展开这一笔的差异"},{"k":"ctx","t":"\u0060\u0060\u0060"},{"k":"ctx","t":""},{"k":"del","t":"## 验收"},{"k":"add","t":"### 验收"},{"k":"ctx","t":""},{"k":"ctx","t":"- 用至少三笔关联提交验证顺序。第一笔新增测试、第二笔修改、第三笔删除或还原，报告仍能逐笔显示完整差异。"},{"k":"ctx","t":"- 在同一笔提交中同时修改测试、条目 README、配置和公开接口，验证四个检视区均显示归属正确的差异。"},{"k":"ctx","t":"- 先修改 README 的验收条件，再在后续提交补测试，评审者能从各区的提交编号追溯两次变更。"},{"k":"add","t":"- 分析轮和文档轮里符合分类的文件可见，纯留痕提交不展示，混合提交只显示相关文件。"},{"k":"ctx","t":"- 验证空态、已删除文件以及某笔历史提交无法读取时的反馈。"}]}]}}],"entryFields":[]},{"short":"1c1aa58","subject":"test: 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更 REQ-20261201-002","config":[],"tests":[{"path":"scripts/tests/ui/requirements/item-report.test.mjs","status":"M","added":[],"removed":[],"modified":["SC-ITEM-REPORT-01 一键生成测试报告两块并切页签"],"unchanged":["SC-ITEM-REPORT-02 生成完成不跨条目跳转"],"harness":true,"unknown":false,"lines":{"added":["// 第一块关键代码变更（关联提交四类呈现：配置/测试用例/需求说明/公开接口，其它与排除不出现在检视"," * 分析轮条目 README 在需求说明分类可见；dev-changes.md 落条目目录并留痕提交（pathspec 仅该文件）。","  // 分析轮 doc 提交（主题含单号，仅条目目录文档）：应出现在需求说明分类","  await changes.waitFor();","  assert.equal(await changes.locator('.report-row').count(), 4, '报告应摘要显示配置、测试、公开接口与需求说明四类');","  // 预期 4：分析轮规格差异可见，其他代码和无条目编号的基线不进入分类。","  const analysisCommit = f.environment.git.i_log().find(commit => commit.subject === \u0060doc: 分析轮补充 ${a.id}\u0060);","  assert.ok(reportText.includes(analysisCommit.hash.slice(0, 7)), '落盘报告应标明分析轮 README 的提交编号');","  await changes.locator('.report-row').filter({ hasText: '需求说明文档变更' }).getByRole('button', { name: '详情' }).click();","  await expect(f.page.getByRole('dialog'), '需求说明详情应展示分析轮的提交主题').toContainText('分析轮补充');","  await f.page.getByRole('dialog').getByRole('button', { name: '关闭' }).click();"],"removed":["// 第一块关键代码变更（关联提交三类呈现：配置/测试用例/公开接口，其它与排除不出现在检视"," * 其它与排除部分不出现在检视报告（概览仍计排除数）；dev-changes.md 落条目目录并留痕提交（pathspec 仅该文件）。","  // 分析轮 doc 提交（主题含单号，仅条目目录文档）：计入概览排除数、不出现在检视分类","  await expect(changes.locator('.report-row'), '三行分类摘要（其它与排除部分不出现在检视报告）').toHaveCount(3);","  // 预期 4：其它代码变更与排除的分析/文档轮提交不出现在检视报告（用户口径）——无摘要行、","  // 无弹层入口；概览行仍如实计排除提交数；基线 chore（不含单号）不入关联提交","  assert.match(reportText, /关联提交：[0-9]+ 条（其中分析\\/文档轮 1 条不计入本报告）/, '概览应如实计排除提交数');"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"ctx","t":"// REQ-20261031-001 测试报告：基本信息「代码检视」按钮一键生成两块报告并切到「测试报告」页签。"},{"k":"del","t":"// 第一块关键代码变更（关联提交三类呈现：配置/测试用例/公开接口，其它与排除不出现在检视"},{"k":"add","t":"// 第一块关键代码变更（关联提交四类呈现：配置/测试用例/需求说明/公开接口，其它与排除不出现在检视"},{"k":"ctx","t":"// 报告）；第二块测试用例覆盖率（先统计、后未覆盖行清单，真实生成管线）。命令经 litenvi 钩子"},{"k":"ctx","t":"// 预置输出，数据与 git 均在内存卷。"},{"k":"ctx","t":"import assert from 'node:assert/strict';"}]},{"start":49,"rows":[{"k":"ctx","t":" * 修改导出 base/default）；测试用例详情弹层按新增/修改/删除三组拆分（新文件归新增组、"},{"k":"ctx","t":" * 存量文件归修改组、删除文件仅列路径）；公开接口详情弹层按导出（函数/变量，含 default）"},{"k":"ctx","t":" * 粒度三组拆分，入口之外模块导出与 t_ 均行内 ⚠ 并顶部汇总提示；"},{"k":"del","t":" * 其它与排除部分不出现在检视报告（概览仍计排除数）；dev-changes.md 落条目目录并留痕提交（pathspec 仅该文件）。"},{"k":"add","t":" * 分析轮条目 README 在需求说明分类可见；dev-changes.md 落条目目录并留痕提交（pathspec 仅该文件）。"},{"k":"ctx","t":" * 单号：REQ-20261031-001。 */"},{"k":"ctx","t":"test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async function testItemReportGeneration(t) {"},{"k":"ctx","t":"  // 输入：JS 项目 + test-cases.md 引用 demo 用例；条目为待测试（开发中 + Agent 已上报）；种子含配置、清单与生产模块"}]},{"start":89,"rows":[{"k":"ctx","t":"  assert.equal(addResult.status, 0, \u0060开发变更暂存应成功：${addResult.stderr || addResult.stdout} · 状态：${statusProbe.stdout}\u0060);"},{"k":"ctx","t":"  const commitResult = f.environment.git.i_run(['commit', '-m', \u0060feat: 开发变更样本 ${a.id}\u0060]);"},{"k":"ctx","t":"  assert.equal(commitResult.status, 0, \u0060开发提交应成功：${commitResult.stderr || commitResult.stdout} · 状态：${statusProbe.stdout}\u0060);"},{"k":"del","t":"  // 分析轮 doc 提交（主题含单号，仅条目目录文档）：计入概览排除数、不出现在检视分类"},{"k":"add","t":"  // 分析轮 doc 提交（主题含单号，仅条目目录文档）：应出现在需求说明分类"},{"k":"ctx","t":"  f.environment.fs.writeTextFile(\u0060${f_itemDirectory(a)}/README.md\u0060, '# 条目（分析轮补充）\\n');"},{"k":"ctx","t":"  f.environment.git.i_run(['add', \u0060agent-team-board/data/requirements/${a.id}/README.md\u0060]);"},{"k":"ctx","t":"  assert.equal(f.environment.git.i_run(['commit', '-m', \u0060doc: 分析轮补充 ${a.id}\u0060]).status, 0, '分析轮提交应成功');"}]},{"start":158,"rows":[{"k":"ctx","t":"  const devChangesText = f.environment.fs.readTextFile(\u0060${f_itemDirectory(a)}/dev-changes.md\u0060);"},{"k":"ctx","t":"  assert.match(devChangesText, /\u0060\u0060\u0060dev-changes-json\\n\\{/, 'md 末尾应附界面弹层数据围栏');"},{"k":"ctx","t":"  const changes = f.page.locator('#docView [data-report-block=\"changes\"] .report-list');"},{"k":"del","t":"  await expect(changes.locator('.report-row'), '三行分类摘要（其它与排除部分不出现在检视报告）').toHaveCount(3);"},{"k":"add","t":"  await changes.waitFor();"},{"k":"add","t":"  assert.equal(await changes.locator('.report-row').count(), 4, '报告应摘要显示配置、测试、公开接口与需求说明四类');"},{"k":"ctx","t":"  // 摘要行统计口径统一（用户口径）：配置/测试用例变更按文件净状态 新增·修改·删除 计数"},{"k":"ctx","t":"  await expect(changes, '配置行应为状态计数（gitignore+eslint+package.json 均修改）').toContainText('配置变更 · 新增 0 · 修改 3 · 删除 0');"},{"k":"ctx","t":"  await expect(changes, '测试用例行应为状态计数（extra 新增 / demo、muted 修改 / gone 删除）').toContainText('测试用例变更 · 新增 1 · 修改 2 · 删除 1');"}]},{"start":275,"rows":[{"k":"ctx","t":"  assert.doesNotMatch(devChangesText, /i_pointHelper/, 'i_ 包内协作导出不属公开接口（随文件归其它代码变更，不单列）');"},{"k":"ctx","t":"  assert.match(devChangesText, /## 界面数据[\\s\\S]*\u0060\u0060\u0060dev-changes-json/, 'md 末尾应附界面弹层数据围栏');"},{"k":"ctx","t":""},{"k":"del","t":"  // 预期 4：其它代码变更与排除的分析/文档轮提交不出现在检视报告（用户口径）——无摘要行、"},{"k":"del","t":"  // 无弹层入口；概览行仍如实计排除提交数；基线 chore（不含单号）不入关联提交"},{"k":"add","t":"  // 预期 4：分析轮规格差异可见，其他代码和无条目编号的基线不进入分类。"},{"k":"ctx","t":"  const reportText = f.environment.fs.readTextFile(\u0060${f_itemDirectory(a)}/dev-changes.md\u0060);"},{"k":"ctx","t":"  assert.doesNotMatch(reportText, /## 其它代码变更|## 排除的分析/, '检视报告 md 不设其它/排除小节');"},{"k":"ctx","t":"  assert.doesNotMatch(JSON.stringify(devChangesText), /\"other\":\\[|\"excludedCommits\":\\[?/, 'payload 不携带 other/excludedCommits');"},{"k":"del","t":"  assert.match(reportText, /关联提交：[0-9]+ 条（其中分析\\/文档轮 1 条不计入本报告）/, '概览应如实计排除提交数');"},{"k":"add","t":"  const analysisCommit = f.environment.git.i_log().find(commit => commit.subject === \u0060doc: 分析轮补充 ${a.id}\u0060);"},{"k":"add","t":"  assert.ok(reportText.includes(analysisCommit.hash.slice(0, 7)), '落盘报告应标明分析轮 README 的提交编号');"},{"k":"add","t":"  await changes.locator('.report-row').filter({ hasText: '需求说明文档变更' }).getByRole('button', { name: '详情' }).click();"},{"k":"add","t":"  await expect(f.page.getByRole('dialog'), '需求说明详情应展示分析轮的提交主题').toContainText('分析轮补充');"},{"k":"add","t":"  await f.page.getByRole('dialog').getByRole('button', { name: '关闭' }).click();"},{"k":"ctx","t":"  assert.doesNotMatch(reportText, /不含单号/, '不含单号的提交不应入报告');"},{"k":"ctx","t":"  assert.match(reportText, /## 配置变更[\\s\\S]*eslint\\.config\\.mjs/, '配置变更应归档 eslint.config.mjs');"},{"k":"ctx","t":"  assert.match(reportText, /## 配置变更[\\s\\S]*package\\.json 新增依赖：demo-lib@\\^1\\.0\\.0/, '依赖明细应并入配置变更小节归档（带版本）');"}]}]}},{"path":"scripts/tests/ui/requirements/per-commit-req-20261201-002.test.mjs","status":"A","added":["SC-PER-COMMIT-01 保留临时测试及分析与混合提交","SC-PER-COMMIT-02 无法读取一笔时保留其余记录"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["import assert from 'node:assert/strict';","import { test } from 'node:test';","import { expect } from '@playwright/test';","import fs from 'litenvi-node/lite-fs.mjs';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import { i_boardData, i_item, i_itemDirectory, i_openReqBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';","import { i_drawerTab, i_lane, i_openItem } from '../../lib/req-selectors.mjs';","","function f_commit(git, subject, files) {","  for (const [file, contents] of Object.entries(files)) {","    const target = \u0060${i_PROJECT_ROOT}/${file}\u0060;","    if (contents === null) fs.rmSync(target);","    else fs.writeFileSync(target, contents);","  }","  const stage = git.i_run(['add', '--', ...Object.keys(files)]);","  if (stage.status !== 0) throw new Error(stage.stderr);","  const commit = git.i_run(['commit', '-m', subject]);","  if (commit.status !== 0) throw new Error(commit.stderr);","  return git.i_run(['rev-parse', 'HEAD']).stdout.trim().slice(0, 7);","}","","/**"," * 场景：从待测试条目的基本信息生成逐笔代码检视。"," * 输入：【文件】条目 README、eslint.config.mjs、公开入口 index.mjs；【Git】分析轮新增临时测试，文档轮更新临时测试，纯报告留痕，混合提交删除临时测试；【界面】点击「代码检视」并打开测试变化详情。"," * 预期：四个分类可见且保留各自提交标识，测试新增、修改和删除按时间展示，纯报告被过滤且混合提交的测试仍在。"," * 单号：REQ-20261201-002。"," */","test('SC-PER-COMMIT-01 保留临时测试及分析与混合提交', async function testPerCommitReview(t) {","  // 输入：内存 Git 中创建四笔关联提交，并从真实看板触发报告。","  const item = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z' });","  const dir = i_itemDirectory(item);","  const readme = \u0060${dir.slice(i_PROJECT_ROOT.length + 1)}/README.md\u0060;","  const artifact = \u0060${dir.slice(i_PROJECT_ROOT.length + 1)}/dev-changes.md\u0060;","  const fixture = await i_openReqBoard(t, i_boardData({ items: [item], seed(volume) {","    volume.mkdirSync(\u0060${i_PROJECT_ROOT}/scripts/tests\u0060, { recursive: true });","    volume.writeFileSync(\u0060${i_PROJECT_ROOT}/package.json\u0060, '{\"type\":\"module\",\"exports\":\"./index.mjs\"}');","    volume.writeFileSync(\u0060${i_PROJECT_ROOT}/index.mjs\u0060, 'export const base = 1;\\n');","  } }));","  const git = fixture.environment.git;","  const file = 'scripts/tests/history.test.mjs';","  const added = f_commit(git, \u0060doc: 分析轮准备 ${item.id}\u0060, {","    [file]: 'import { test } from \"node:test\";\\ntest(\"临时初版\", function example() {});\\n',","    [readme]: '# 规格\\n逐笔保留验收记录\\n',","    'eslint.config.mjs': 'export default [{ rules: { eqeqeq: \"error\" } }];\\n',","    'index.mjs': 'export const base = 1;\\nexport function publicExample() {}\\n',","  });","  const changed = f_commit(git, \u0060doc: 文档轮调整 ${item.id}\u0060, {","    [file]: 'import { test } from \"node:test\";\\ntest(\"临时新版\", function example() {});\\n',","  });","  const pure = f_commit(git, \u0060doc: 开发代码变更报告 ${item.id}\u0060, { [artifact]: '# 纯留痕夹具\\n' });","  const mixed = f_commit(git, \u0060doc: 开发代码变更报告与清理 ${item.id}\u0060, {","    [artifact]: '# 混合留痕夹具\\n',","    [file]: null,","  });","  // 预期 1：基线确实有四笔历史，最终树没有临时测试。","  assert.equal(new Set([added, changed, pure, mixed]).size, 4, '夹具应真实创建四笔独立提交');","  assert.equal(git.i_isCommitted(file), false, '最终提交树应已删除临时测试');","","  await i_lane(fixture, 'confirming');","  await i_openItem(fixture, item.id);","  await fixture.page.locator('#drawer [data-report-gen]').click();","  await fixture.page.locator(\u0060${i_drawerTab('coverage')}.active\u0060).waitFor();","  const report = fixture.environment.fs.readTextFile(\u0060${dir}/dev-changes.md\u0060);","","  // 预期 2：报告保留各笔历史差异，过滤留痕文件。","  assert.ok(report.includes(added) && report.includes(changed) && report.includes(mixed), '落盘报告应保留新增、修改与删除三个提交编号');","  assert.ok(!report.includes(pure) && !report.includes('混合留痕夹具'), '报告应排除纯留痕提交与混合提交中的留痕文件');","  assert.ok(report.includes('临时初版') && report.includes('临时新版'), '落盘报告应包括临时测试的两版变更');","  assert.ok(report.includes('逐笔保留验收记录') && report.includes('eqeqeq') && report.includes('publicExample'), '同笔提交的规格、配置与公开接口差异应保存在报告');","","  // 预期 3：从真实分类入口打开详情，测试提交顺序从旧到新。","  const changes = fixture.page.locator('#docView .report-row');","  await expect(changes, '检视应提供四个分类').toHaveCount(4);","  await changes.filter({ hasText: '测试用例变更' }).getByRole('button', { name: '详情' }).click();","  const details = await fixture.page.getByRole('dialog').innerText();","  assert.ok(details.indexOf(added) >= 0 && details.indexOf(added) < details.indexOf(changed) && details.indexOf(changed) < details.indexOf(mixed), '测试详情应按新增、修改、删除的提交顺序显示');","});","","/**"," * 场景：用户生成含不可读历史的代码检视。"," * 输入：【Git】一笔测试提交读取文件清单失败，后一笔测试提交仍可读；【界面】打开条目并生成代码检视。"," * 预期：报告指出哪笔无法读取，仍展示后续测试变更，空分类提示无变更。"," * 单号：REQ-20261201-002。"," */","test('SC-PER-COMMIT-02 无法读取一笔时保留其余记录', async function testMissingCommitDoesNotHideNeighbors(t) {","  // 输入：两笔真实测试提交，注入第一笔 Git 树读取失败。","  const item = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z' });","  const fixture = await i_openReqBoard(t, i_boardData({ items: [item], seed(volume) {","    volume.mkdirSync(\u0060${i_PROJECT_ROOT}/scripts/tests\u0060, { recursive: true });","  } }));","  const git = fixture.environment.git;","  const unavailable = f_commit(git, \u0060test: 历史无法读取 ${item.id}\u0060, { 'scripts/tests/unread.test.mjs': 'export const sample = 1;\\n' });","  const readable = f_commit(git, \u0060test: 邻接提交 ${item.id}\u0060, { 'scripts/tests/visible.test.mjs': 'export const visibleSample = 2;\\n' });","  const command = mgr.command('git');","  command.t_onRun(call => {","    if (call.argv[0] === 'diff-tree' && call.argv.some(arg => arg.startsWith(unavailable))) {","      return { status: 128, stdout: '', stderr: 'fatal: unable to read tree' };","    }","    return undefined;","  });","  t.after(() => command.t_onRun(null));","","  await i_lane(fixture, 'confirming');","  await i_openItem(fixture, item.id);","  await fixture.page.locator('#drawer [data-report-gen]').click();","  await fixture.page.locator(\u0060${i_drawerTab('coverage')}.active\u0060).waitFor();","","  // 预期 1：报告指出缺失提交，同时保存后续仍可读的差异。","  const report = fixture.environment.fs.readTextFile(\u0060${i_itemDirectory(item)}/dev-changes.md\u0060);","  assert.ok(report.includes(unavailable) && report.includes('无法读取'), '报告应注明哪一笔提交无法读取');","  assert.ok(report.includes(readable) && report.includes('visibleSample = 2'), '报告应保留随后提交的编号与测试差异');","","  // 预期 2：页面可区分不可读历史与真正没有变更的分类。","  const changes = fixture.page.locator('#docView [data-report-block=\"changes\"]');","  await expect(changes, '页面应显示不可读提交编号').toContainText(unavailable);","  await expect(changes.locator('.report-row').filter({ hasText: '需求说明文档变更' }), '没有文档差异的分类应显示空态').toContainText('无变更');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import fs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import { i_boardData, i_item, i_itemDirectory, i_openReqBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';"},{"k":"add","t":"import { i_drawerTab, i_lane, i_openItem } from '../../lib/req-selectors.mjs';"},{"k":"add","t":""},{"k":"add","t":"function f_commit(git, subject, files) {"},{"k":"add","t":"  for (const [file, contents] of Object.entries(files)) {"},{"k":"add","t":"    const target = \u0060${i_PROJECT_ROOT}/${file}\u0060;"},{"k":"add","t":"    if (contents === null) fs.rmSync(target);"},{"k":"add","t":"    else fs.writeFileSync(target, contents);"},{"k":"add","t":"  }"},{"k":"add","t":"  const stage = git.i_run(['add', '--', ...Object.keys(files)]);"},{"k":"add","t":"  if (stage.status !== 0) throw new Error(stage.stderr);"},{"k":"add","t":"  const commit = git.i_run(['commit', '-m', subject]);"},{"k":"add","t":"  if (commit.status !== 0) throw new Error(commit.stderr);"},{"k":"add","t":"  return git.i_run(['rev-parse', 'HEAD']).stdout.trim().slice(0, 7);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：从待测试条目的基本信息生成逐笔代码检视。"},{"k":"add","t":" * 输入：【文件】条目 README、eslint.config.mjs、公开入口 index.mjs；【Git】分析轮新增临时测试，文档轮更新临时测试，纯报告留痕，混合提交删除临时测试；【界面】点击「代码检视」并打开测试变化详情。"},{"k":"add","t":" * 预期：四个分类可见且保留各自提交标识，测试新增、修改和删除按时间展示，纯报告被过滤且混合提交的测试仍在。"},{"k":"add","t":" * 单号：REQ-20261201-002。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-PER-COMMIT-01 保留临时测试及分析与混合提交', async function testPerCommitReview(t) {"},{"k":"add","t":"  // 输入：内存 Git 中创建四笔关联提交，并从真实看板触发报告。"},{"k":"add","t":"  const item = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z' });"},{"k":"add","t":"  const dir = i_itemDirectory(item);"},{"k":"add","t":"  const readme = \u0060${dir.slice(i_PROJECT_ROOT.length + 1)}/README.md\u0060;"},{"k":"add","t":"  const artifact = \u0060${dir.slice(i_PROJECT_ROOT.length + 1)}/dev-changes.md\u0060;"},{"k":"add","t":"  const fixture = await i_openReqBoard(t, i_boardData({ items: [item], seed(volume) {"},{"k":"add","t":"    volume.mkdirSync(\u0060${i_PROJECT_ROOT}/scripts/tests\u0060, { recursive: true });"},{"k":"add","t":"    volume.writeFileSync(\u0060${i_PROJECT_ROOT}/package.json\u0060, '{\"type\":\"module\",\"exports\":\"./index.mjs\"}');"},{"k":"add","t":"    volume.writeFileSync(\u0060${i_PROJECT_ROOT}/index.mjs\u0060, 'export const base = 1;\\n');"},{"k":"add","t":"  } }));"},{"k":"add","t":"  const git = fixture.environment.git;"},{"k":"add","t":"  const file = 'scripts/tests/history.test.mjs';"},{"k":"add","t":"  const added = f_commit(git, \u0060doc: 分析轮准备 ${item.id}\u0060, {"},{"k":"add","t":"    [file]: 'import { test } from \"node:test\";\\ntest(\"临时初版\", function example() {});\\n',"},{"k":"add","t":"    [readme]: '# 规格\\n逐笔保留验收记录\\n',"},{"k":"add","t":"    'eslint.config.mjs': 'export default [{ rules: { eqeqeq: \"error\" } }];\\n',"},{"k":"add","t":"    'index.mjs': 'export const base = 1;\\nexport function publicExample() {}\\n',"},{"k":"add","t":"  });"},{"k":"add","t":"  const changed = f_commit(git, \u0060doc: 文档轮调整 ${item.id}\u0060, {"},{"k":"add","t":"    [file]: 'import { test } from \"node:test\";\\ntest(\"临时新版\", function example() {});\\n',"},{"k":"add","t":"  });"},{"k":"add","t":"  const pure = f_commit(git, \u0060doc: 开发代码变更报告 ${item.id}\u0060, { [artifact]: '# 纯留痕夹具\\n' });"},{"k":"add","t":"  const mixed = f_commit(git, \u0060doc: 开发代码变更报告与清理 ${item.id}\u0060, {"},{"k":"add","t":"    [artifact]: '# 混合留痕夹具\\n',"},{"k":"add","t":"    [file]: null,"},{"k":"add","t":"  });"},{"k":"add","t":"  // 预期 1：基线确实有四笔历史，最终树没有临时测试。"},{"k":"add","t":"  assert.equal(new Set([added, changed, pure, mixed]).size, 4, '夹具应真实创建四笔独立提交');"},{"k":"add","t":"  assert.equal(git.i_isCommitted(file), false, '最终提交树应已删除临时测试');"},{"k":"add","t":""},{"k":"add","t":"  await i_lane(fixture, 'confirming');"},{"k":"add","t":"  await i_openItem(fixture, item.id);"},{"k":"add","t":"  await fixture.page.locator('#drawer [data-report-gen]').click();"},{"k":"add","t":"  await fixture.page.locator(\u0060${i_drawerTab('coverage')}.active\u0060).waitFor();"},{"k":"add","t":"  const report = fixture.environment.fs.readTextFile(\u0060${dir}/dev-changes.md\u0060);"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：报告保留各笔历史差异，过滤留痕文件。"},{"k":"add","t":"  assert.ok(report.includes(added) && report.includes(changed) && report.includes(mixed), '落盘报告应保留新增、修改与删除三个提交编号');"},{"k":"add","t":"  assert.ok(!report.includes(pure) && !report.includes('混合留痕夹具'), '报告应排除纯留痕提交与混合提交中的留痕文件');"},{"k":"add","t":"  assert.ok(report.includes('临时初版') && report.includes('临时新版'), '落盘报告应包括临时测试的两版变更');"},{"k":"add","t":"  assert.ok(report.includes('逐笔保留验收记录') && report.includes('eqeqeq') && report.includes('publicExample'), '同笔提交的规格、配置与公开接口差异应保存在报告');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 3：从真实分类入口打开详情，测试提交顺序从旧到新。"},{"k":"add","t":"  const changes = fixture.page.locator('#docView .report-row');"},{"k":"add","t":"  await expect(changes, '检视应提供四个分类').toHaveCount(4);"},{"k":"add","t":"  await changes.filter({ hasText: '测试用例变更' }).getByRole('button', { name: '详情' }).click();"},{"k":"add","t":"  const details = await fixture.page.getByRole('dialog').innerText();"},{"k":"add","t":"  assert.ok(details.indexOf(added) >= 0 && details.indexOf(added) < details.indexOf(changed) && details.indexOf(changed) < details.indexOf(mixed), '测试详情应按新增、修改、删除的提交顺序显示');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：用户生成含不可读历史的代码检视。"},{"k":"add","t":" * 输入：【Git】一笔测试提交读取文件清单失败，后一笔测试提交仍可读；【界面】打开条目并生成代码检视。"},{"k":"add","t":" * 预期：报告指出哪笔无法读取，仍展示后续测试变更，空分类提示无变更。"},{"k":"add","t":" * 单号：REQ-20261201-002。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-PER-COMMIT-02 无法读取一笔时保留其余记录', async function testMissingCommitDoesNotHideNeighbors(t) {"},{"k":"add","t":"  // 输入：两笔真实测试提交，注入第一笔 Git 树读取失败。"},{"k":"add","t":"  const item = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z' });"},{"k":"add","t":"  const fixture = await i_openReqBoard(t, i_boardData({ items: [item], seed(volume) {"},{"k":"add","t":"    volume.mkdirSync(\u0060${i_PROJECT_ROOT}/scripts/tests\u0060, { recursive: true });"},{"k":"add","t":"  } }));"},{"k":"add","t":"  const git = fixture.environment.git;"},{"k":"add","t":"  const unavailable = f_commit(git, \u0060test: 历史无法读取 ${item.id}\u0060, { 'scripts/tests/unread.test.mjs': 'export const sample = 1;\\n' });"},{"k":"add","t":"  const readable = f_commit(git, \u0060test: 邻接提交 ${item.id}\u0060, { 'scripts/tests/visible.test.mjs': 'export const visibleSample = 2;\\n' });"},{"k":"add","t":"  const command = mgr.command('git');"},{"k":"add","t":"  command.t_onRun(call => {"},{"k":"add","t":"    if (call.argv[0] === 'diff-tree' && call.argv.some(arg => arg.startsWith(unavailable))) {"},{"k":"add","t":"      return { status: 128, stdout: '', stderr: 'fatal: unable to read tree' };"},{"k":"add","t":"    }"},{"k":"add","t":"    return undefined;"},{"k":"add","t":"  });"},{"k":"add","t":"  t.after(() => command.t_onRun(null));"},{"k":"add","t":""},{"k":"add","t":"  await i_lane(fixture, 'confirming');"},{"k":"add","t":"  await i_openItem(fixture, item.id);"},{"k":"add","t":"  await fixture.page.locator('#drawer [data-report-gen]').click();"},{"k":"add","t":"  await fixture.page.locator(\u0060${i_drawerTab('coverage')}.active\u0060).waitFor();"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：报告指出缺失提交，同时保存后续仍可读的差异。"},{"k":"add","t":"  const report = fixture.environment.fs.readTextFile(\u0060${i_itemDirectory(item)}/dev-changes.md\u0060);"},{"k":"add","t":"  assert.ok(report.includes(unavailable) && report.includes('无法读取'), '报告应注明哪一笔提交无法读取');"},{"k":"add","t":"  assert.ok(report.includes(readable) && report.includes('visibleSample = 2'), '报告应保留随后提交的编号与测试差异');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：页面可区分不可读历史与真正没有变更的分类。"},{"k":"add","t":"  const changes = fixture.page.locator('#docView [data-report-block=\"changes\"]');"},{"k":"add","t":"  await expect(changes, '页面应显示不可读提交编号').toContainText(unavailable);"},{"k":"add","t":"  await expect(changes.locator('.report-row').filter({ hasText: '需求说明文档变更' }), '没有文档差异的分类应显示空态').toContainText('无变更');"},{"k":"add","t":"});"}]}]}},{"path":"scripts/tests/ui/requirements/req-detail-testcase.test.mjs","status":"M","added":[],"removed":[],"modified":["SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过"],"unchanged":["SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染","SC-CASES-TAB-02 JS 单用例运行状态机与结果归属","SC-CASES-TAB-03 引用块错误隔离与缺文档空态","SC-CASES-TAB-04 运行全部状态机与逐卡结果归属","SC-CASES-TAB-05 失败用例上下导航与全部通过态","SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块","SC-CASES-TAB-08 本单范围不限提交条数并按净新增代码行计算","SC-CASES-TAB-09 大文件净新增行精确计算","SC-ERR-CLOSE-01 错误弹窗使用看板关闭图标"],"harness":false,"unknown":false,"lines":{"added":["  // 预期：重复生成无需重复提交覆盖率，首轮的纯报告留痕不能成为逐笔检视的内容。","  assert.equal(log2.filter(commit => commit.subject === covCommit.subject).length, 1, '覆盖率内容不变时不应追加覆盖率留痕');","  assert.ok(!devChangesNow.includes(covCommit.hash.slice(0, 7)), '纯覆盖率留痕不得作为检视提交');","  assert.ok(!devChangesNow.includes(changeCommit.hash.slice(0, 7)), '纯代码检视留痕不得作为检视提交');"],"removed":["  // 再次生成：覆盖率报告内容无差异跳过留痕；开发代码变更报告的概览排除计数 +2（第一轮产生","  // 的两条 doc 报告提交进入排除集，排除明细不设小节——用户口径不出现在检视报告）——内容确有","  // 变化，应再留痕一次","  assert.equal(log2.length, before + 3, \u0060再次生成应仅开发代码变更报告再留痕一次：新增 ${log2.slice(before + 2).map(c => \u0060${c.subject} [${(c.paths || []).join(',')}]\u0060).join(' | ')}\u0060);","  const changeRecommit = log2.at(-1);","  assert.match(changeRecommit.subject, new RegExp(\u0060^doc: 开发代码变更报告 ${a.id}$\u0060), \u0060再留痕应为开发代码变更报告：${changeRecommit.subject}\u0060);","  assert.deepEqual(changeRecommit.paths, [\u0060agent-team-board/data/requirements/${a.id}/dev-changes.md\u0060], '再留痕 pathspec 应仅变更报告文件');","  assert.match(devChangesNow, /关联提交：[0-9]+ 条（其中分析\\/文档轮 2 条不计入本报告）/, '更新后的概览应如实计排除提交数（首轮两条报告提交进入排除集）');","  assert.doesNotMatch(devChangesNow, /## 排除的分析|## 其它代码变更/, '排除与其它小节不出现在检视报告（用户口径）');"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":557,"rows":[{"k":"ctx","t":"  assert.equal(report2, report1, '再次生成覆盖原文件；命令输出相同时内容与上轮完全一致');"},{"k":"ctx","t":"  await expect(reportView.locator('pre').first(), \"再次生成后页签预览保持最新报告：reportView.locator('pre').first()\").toContainText('uncovered lines');"},{"k":"ctx","t":"  const log2 = f.environment.git.i_log();"},{"k":"del","t":"  // 再次生成：覆盖率报告内容无差异跳过留痕；开发代码变更报告的概览排除计数 +2（第一轮产生"},{"k":"del","t":"  // 的两条 doc 报告提交进入排除集，排除明细不设小节——用户口径不出现在检视报告）——内容确有"},{"k":"del","t":"  // 变化，应再留痕一次"},{"k":"del","t":"  assert.equal(log2.length, before + 3, \u0060再次生成应仅开发代码变更报告再留痕一次：新增 ${log2.slice(before + 2).map(c => \u0060${c.subject} [${(c.paths || []).join(',')}]\u0060).join(' | ')}\u0060);"},{"k":"del","t":"  const changeRecommit = log2.at(-1);"},{"k":"del","t":"  assert.match(changeRecommit.subject, new RegExp(\u0060^doc: 开发代码变更报告 ${a.id}$\u0060), \u0060再留痕应为开发代码变更报告：${changeRecommit.subject}\u0060);"},{"k":"del","t":"  assert.deepEqual(changeRecommit.paths, [\u0060agent-team-board/data/requirements/${a.id}/dev-changes.md\u0060], '再留痕 pathspec 应仅变更报告文件');"},{"k":"add","t":"  // 预期：重复生成无需重复提交覆盖率，首轮的纯报告留痕不能成为逐笔检视的内容。"},{"k":"add","t":"  assert.equal(log2.filter(commit => commit.subject === covCommit.subject).length, 1, '覆盖率内容不变时不应追加覆盖率留痕');"},{"k":"ctx","t":"  const devChangesNow = f.environment.fs.readTextFile(\u0060${f_itemDirectory(a)}/dev-changes.md\u0060);"},{"k":"del","t":"  assert.match(devChangesNow, /关联提交：[0-9]+ 条（其中分析\\/文档轮 2 条不计入本报告）/, '更新后的概览应如实计排除提交数（首轮两条报告提交进入排除集）');"},{"k":"del","t":"  assert.doesNotMatch(devChangesNow, /## 排除的分析|## 其它代码变更/, '排除与其它小节不出现在检视报告（用户口径）');"},{"k":"add","t":"  assert.ok(!devChangesNow.includes(covCommit.hash.slice(0, 7)), '纯覆盖率留痕不得作为检视提交');"},{"k":"add","t":"  assert.ok(!devChangesNow.includes(changeCommit.hash.slice(0, 7)), '纯代码检视留痕不得作为检视提交');"},{"k":"ctx","t":"});"},{"k":"ctx","t":""},{"k":"ctx","t":"/** 场景：覆盖率页签经真实页面一键生成——覆盖率命令经 lite-cmd-node 真实执行官方 Linter"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"a6595e3","subject":"feat: 代码检视报告按提交逐笔展示测试、需求文档、配置及公开接口变更 REQ-20261201-002","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261201-002/README.md","status":"A"},{"path":"agent-team-board/data/requirements/REQ-20261201-002/design.md","status":"A"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":3,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```

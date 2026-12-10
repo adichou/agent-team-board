@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>界面演示 · 需求列表卡片不再展示提交号（BUG-20261129-010）</title>
+  <style>
+    /* 配色、圆角、字号沿用看板页面 style.css 的同名列，随系统深浅色切换。 */
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+      --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+      --confirming: #7c3aed; --done: #16a34a; --primary: #2563eb;
+      --accent: #4f46e5; --accent-soft: rgba(79, 70, 229, 0.1);
+      --warn: #dc2626; --ok-bg: #ecfdf5; --ok-text: #047857;
+      --guide: #fff8e6; --before: #b91c1c; --after: #15803d;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+        --confirming: #a78bfa; --done: #4ade80; --primary: #3b82f6;
+        --accent: #818cf8; --accent-soft: rgba(129, 140, 248, 0.16);
+        --warn: #f87171; --ok-bg: #052e1c; --ok-text: #6ee7b7;
+        --guide: #1c2230; --before: #f87171; --after: #4ade80;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/1.55 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 980px; margin: 0 auto; padding: 20px 16px 40px; }
+    h1 { margin: 0 0 6px; font-size: 21px; }
+    h2 { margin: 0; font-size: 15px; }
+    p { margin: 8px 0; }
+    .muted { color: var(--muted); }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); margin-top: 14px; }
+    .panel > .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+
+    /* 操作区 */
+    .controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding: 12px 16px 4px; }
+    .controls label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+    .controls select, .controls input { font: inherit; font-size: 13px; color: var(--text); }
+    .controls select { min-height: 32px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+    .controls .check { display: flex; align-items: center; gap: 6px; min-height: 32px; color: var(--text); font-size: 13px; }
+    .controls :focus-visible, .explain :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    /* 当前状态的说明（随操作更新） */
+    .explain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 16px 4px; padding: 9px 12px; border-radius: 9px; background: var(--guide); font-size: 13px; }
+    .btn { appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; }
+    .btn:hover { filter: brightness(1.04); border-color: var(--muted); }
+    .btn.small { padding: 4px 10px; font-size: 12px; font-weight: 400; }
+
+    /* 档位筛选条 */
+    .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
+    .filter-chip { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted); padding: 4px 10px; border-radius: 8px; font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; white-space: nowrap; }
+    .filter-chip:hover { color: var(--text); border-color: var(--muted); }
+    .filter-chip[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+    .filter-count { color: inherit; opacity: 0.72; font-weight: 500; }
+
+    /* 列表 + 详情抽屉：宽屏左右分栏，窄屏上下排列 */
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 44%); gap: 14px; align-items: start; padding: 10px 16px 18px; }
+    @media (max-width: 720px) { .split { grid-template-columns: minmax(0, 1fr); } .drawer { position: static; } }
+    .req-list { display: flex; flex-direction: column; gap: 8px; }
+    .req-empty { margin: 18px 6px; text-align: center; color: var(--muted); }
+
+    /* 列表卡片：类名与看板页面一致 */
+    .req-row { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 10px 12px; cursor: pointer; }
+    .req-row.picked { border-color: var(--text); box-shadow: inset 3px 0 var(--text); }
+    .card-top { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; flex-wrap: nowrap; }
+    .item-id { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+    .cid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+    .row-acts { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+    .btn.icon-act { padding: 3px 5px; font-size: 13px; line-height: 1; min-width: 26px; min-height: 24px; text-align: center; }
+    .card-title { font-weight: 600; font-size: 13.5px; margin-bottom: 6px; word-break: break-word; }
+    .card-meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11.5px; flex-wrap: wrap; }
+    .m-time { margin-left: auto; }
+
+    /* 提交徽标与提交号列表：样式同 style.css */
+    .commit-badge { display: inline-block; padding: 2px 8px; border: none; border-radius: 6px; font: inherit; font-size: 11px; line-height: 1.5; cursor: default; white-space: nowrap; }
+    .commit-badge.cm-uncommitted { background: var(--bg); color: var(--muted); }
+    .commit-badge.cm-error { background: rgba(220, 38, 38, 0.12); color: var(--warn); cursor: pointer; }
+    .commit-hash-list { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .commit-hash { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; cursor: copy; user-select: none; }
+    .commit-hash.copied { color: var(--ok-text); }
+    .commit-status-cell { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    /* 详情抽屉 */
+    .drawer { position: sticky; top: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+    .drawer-empty { padding: 28px 16px; text-align: center; color: var(--muted); }
+    .drawer-head { padding: 16px 18px 12px; border-bottom: 1px solid var(--border); }
+    .drawer-head h2 { margin: 6px 0 0; font-size: 16px; word-break: break-word; }
+    .drawer-head .row-acts { align-items: flex-start; }
+    .drawer-body { padding: 14px 18px 26px; }
+    .meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; background: rgba(127, 140, 170, 0.07); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+    .meta-grid label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+    .meta-grid span { font-size: 12.5px; word-break: break-all; }
+    .commit-status-cell-wide { grid-column: 1 / -1; }
+    .state.s-in-progress { --sc: var(--confirming); }
+    .state.s-done { --sc: var(--done); }
+    .state { color: var(--sc); font-weight: 650; }
+    .notice { border-radius: 9px; padding: 9px 12px; font-size: 12.5px; margin: 10px 0; }
+    .notice.ok { background: var(--ok-bg); color: var(--ok-text); }
+
+    /* 一眼对照 */
+    .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 4px 16px 16px; }
+    @media (max-width: 620px) { .compare { grid-template-columns: minmax(0, 1fr); } }
+    .compare .col > .tag { display: inline-block; margin: 10px 0 8px; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; font-size: 11.5px; font-weight: 600; }
+    .tag.before { color: var(--before); }
+    .tag.after { color: var(--after); }
+    .compare .req-row { cursor: default; pointer-events: none; }
+
+    .steps { margin: 0; padding: 4px 16px 14px 34px; }
+    .steps li { margin: 3px 0; }
+    .footnote { margin: 10px 16px 16px; font-size: 12.5px; }
+
+    /* 复制反馈：轻提示，样式同 .toast */
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 99px; padding: 9px 20px; font-size: 13px; box-shadow: var(--shadow); max-width: 86vw; }
+    .toast.err { background: var(--warn); color: #fff; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>需求列表卡片不再展示提交号</h1>
+  <p class="muted">BUG-20261129-010 的界面演示。一句话：列表里「待测试」「已完成」两档的卡片不再出现 Git 短提交号；卡片上的「未提交」标记和「提交状态加载失败」重试按钮保留；点开卡片后右侧详情里的「提交状态」原样保留。下面的单号、标题和提交数量都是示意数据。</p>
+
+  <section class="panel" aria-label="修复前后对照">
+    <div class="head"><h2>一眼对照：同一张卡片（名下 12 条关联提交）</h2></div>
+    <div class="compare">
+      <div class="col">
+        <span class="tag before">修复前（现状）</span>
+        <div id="compare-before"></div>
+      </div>
+      <div class="col">
+        <span class="tag after">修复后（本单目标）</span>
+        <div id="compare-after"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="可交互演示">
+    <div class="head"><h2>可交互演示</h2><span class="muted">样式沿用看板页面</span></div>
+    <div class="controls">
+      <label>版本
+        <select id="version">
+          <option value="before">修复前（现状）</option>
+          <option value="after">修复后（本单目标）</option>
+        </select>
+      </label>
+      <label>提交状态
+        <select id="status">
+          <option value="ok">已取回（正常）</option>
+          <option value="loading">还没取回（加载中）</option>
+          <option value="error">取数失败</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="still-fails"> 点重试时服务端仍失败</label>
+    </div>
+    <p class="explain" id="explain" aria-live="polite"></p>
+    <div class="filter-chips" id="lanes" role="group" aria-label="状态档位"></div>
+    <div class="split">
+      <div class="req-list" id="list"></div>
+      <aside class="drawer" id="drawer" aria-label="详情抽屉"></aside>
+    </div>
+    <ol class="steps">
+      <li>切换「版本」，对比同一张卡片修复前后的差别。</li>
+      <li>点卡片打开详情：详情里的「提交状态」两个版本都列出短提交号，双击短号可复制完整提交号。</li>
+      <li>「提交状态」选「取数失败」：卡片出现重试按钮。点它看恢复后的样子；勾上「点重试时服务端仍失败」可看按钮保留的样子。</li>
+      <li>「提交状态」选「还没取回」：卡片先一律显示「未提交」，点「结束取数」后再看。</li>
+      <li>点没有条目的档位（如「待接受」）：显示空态文案。</li>
+    </ol>
+    <p class="footnote muted">说明：真实页面里，「待测试」档的卡片不会因为提交状态变化而自动重绘（要等切换档位等操作才更新），这是既有现状、不在本单范围，演示里没有模拟这一点。双击复制需要浏览器允许访问剪贴板，被拒绝时会提示手动框选。</p>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+  'use strict';
+
+  // ---------- 示意数据 ----------
+  const LANES = [
+    { key: 'submitted', label: '待接受' }, { key: 'accepted', label: '已接受' }, { key: 'planned', label: '已计划' },
+    { key: 'developing', label: '开发中' }, { key: 'confirming', label: '待测试' }, { key: 'done', label: '已完成' },
+  ];
+  const STATE_LABEL = { 'in-progress': '开发中', done: '已完成' };
+  const ITEMS = [
+    { id: 'REQ-20261129-001', type: 'requirement', lane: 'confirming', reported: true, owner: 'codex-worker', created: '11-29 14:41', updated: '11-29 22:31', title: '分析队列遇到受阻条目时先挂起，再继续后面的条目', commits: 12 },
+    { id: 'BUG-20261129-006', type: 'bug', lane: 'confirming', reported: true, owner: 'codex-worker', created: '11-29 16:05', updated: '11-29 21:58', title: '上报测试报告时不再要求填写覆盖率', commits: 7 },
+    { id: 'REQ-20261129-003', type: 'requirement', lane: 'confirming', reported: true, owner: null, created: '11-29 15:20', updated: '11-29 21:40', title: '刚上报完成、名下还没有带单号提交的需求', commits: 0 },
+    { id: 'REQ-20261031-001', type: 'requirement', lane: 'done', reported: true, owner: 'codex-worker', created: '10-31 09:00', updated: '11-28 18:02', title: '基本信息里一键生成覆盖率报告', commits: 3 },
+    { id: 'BUG-20261124-002', type: 'bug', lane: 'done', reported: true, owner: 'codex', created: '11-24 10:12', updated: '11-27 09:15', title: '详情页签宽度不足时标题被截断', commits: 1 },
+    { id: 'BUG-20261001-001', type: 'bug', lane: 'done', reported: true, owner: null, created: '10-08 11:30', updated: '11-26 16:20', title: '已完成、但名下没有带单号提交的缺陷', commits: 0 },
+  ];
+
+  // 生成 40 位十六进制的示意提交号（只为演示，不是真实提交）。
+  function demoHash(seed) {
+    let out = '';
+    let h = 2166136261;
+    for (let round = 0; round < 5; round++) {
+      for (const ch of `${seed}#${round}`) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
+      out += h.toString(16).padStart(8, '0');
+    }
+    return out;
+  }
+  for (const item of ITEMS) item.hashes = Array.from({ length: item.commits }, (_, index) => demoHash(`${item.id}-${index}`));
+
+  // ---------- 页面状态 ----------
+  const state = { version: 'before', status: 'ok', lane: 'confirming', openId: null, refetching: false };
+  const narrow = window.matchMedia('(max-width: 720px)');
+
+  const $ = (selector) => document.querySelector(selector);
+  const versionSelect = $('#version');
+  const statusSelect = $('#status');
+  const stillFails = $('#still-fails');
+  const explain = $('#explain');
+  const lanes = $('#lanes');
+  const list = $('#list');
+  const drawer = $('#drawer');
+  const toast = $('#toast');
+
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+  }
+
+  // 提交状态：ok = 已取回；loading = 还没取回（页面刚打开）；error = 取数失败。
+  // 这三种形态对应看板页面的 state.commitStatus。
+  function commitStatus() {
+    if (state.status === 'loading') return { map: {}, error: null };
+    if (state.status === 'error') return { map: {}, error: '提交查询故障' };
+    const map = {};
+    for (const item of ITEMS) map[item.id] = { commits: item.hashes };
+    return { map, error: null };
+  }
+
+  // ---------- 渲染：与看板页面 app.js 的同名函数一一对应 ----------
+  // 唯一的差别在 cardCommitHtml 的最后一行：修复后，卡片上有提交时什么都不画。
+  function hashListHtml(hashes) {
+    return `<span class="commit-hash-list">${hashes.map((hash) => `<code class="commit-hash" data-copy-hash="${hash}" title="完整提交号：${hash}（双击复制完整值）">${esc(hash.slice(0, 5))}</code>`).join('')}</span>`;
+  }
+  function cardCommitHtml(item, version) {
+    if (item.lane !== 'confirming' && item.lane !== 'done') return ''; // 只有待测试、已完成两档显示提交标记
+    const cs = commitStatus();
+    if (cs.error) return `<button type="button" class="commit-badge cm-error" data-commit-retry title="提交状态查询失败：${esc(cs.error)}。点击重试；已加载的成功记录保留。">提交状态加载失败</button>`;
+    const hashes = (cs.map[item.id] || {}).commits || [];
+    if (!hashes.length) return '<span class="commit-badge cm-uncommitted" title="尚无关联提交（自动提交完成后更新标记）">未提交</span>';
+    return version === 'before' ? hashListHtml(hashes) : '';
+  }
+  function drawerCommitHtml(item) {
+    const cs = commitStatus();
+    if (cs.error) return `${cardCommitHtml(item, state.version)} <button type="button" class="btn small" data-commit-retry title="重新读取提交状态">重试读取</button>`;
+    const hashes = (cs.map[item.id] || {}).commits || [];
+    return hashes.length ? hashListHtml(hashes) : cardCommitHtml(item, state.version);
+  }
+  function cardHtml(item, version) {
+    const picked = state.openId === item.id && version === state.version;
+    return `<article class="req-row${picked ? ' picked' : ''}" data-id="${item.id}"${picked ? ' title="详情打开中（右侧抽屉正展示此条目）"' : ''}>
+      <div class="card-top">
+        <span class="item-id"><span class="cid">${esc(item.id)}</span></span>
+        ${cardCommitHtml(item, version)}
+        <span class="row-acts"><button type="button" class="btn icon-act" data-copy-id="${item.id}" aria-label="复制单号 ${item.id}" title="复制单号 ${item.id}">⧉</button></span>
+      </div>
+      <div class="card-title">${esc(item.title)}</div>
+      <div class="card-meta">${item.owner ? `<span title="认领者">👤 ${esc(item.owner)}</span>` : ''}<span class="m-time">${esc(item.updated)}</span></div>
+    </article>`;
+  }
+  function drawerHtml() {
+    const item = ITEMS.find((entry) => entry.id === state.openId);
+    if (!item) return '<div class="drawer-empty">选择左侧列表中的条目查看详情</div>';
+    return `<header class="drawer-head">
+        <div class="card-top">
+          <span class="item-id"><span class="cid">${esc(item.id)}</span></span>
+          <span class="row-acts"><button type="button" class="btn icon-act" data-copy-id="${item.id}" aria-label="复制单号 ${item.id}" title="复制单号 ${item.id}">⧉</button><button type="button" class="btn icon-act" data-drawer-close aria-label="关闭详情" title="关闭">✕</button></span>
+        </div>
+        <h2>${esc(item.title)}</h2>
+      </header>
+      <div class="drawer-body">
+        <section class="meta-grid" aria-label="基本信息">
+          <div><label>状态</label><span class="state ${item.lane === 'done' ? 's-done' : 's-in-progress'}">${STATE_LABEL[item.lane === 'done' ? 'done' : 'in-progress']}</span></div>
+          <div><label>类型</label><span>${item.type === 'bug' ? 'Bug' : '需求'}</span></div>
+          <div><label>认领者</label><span>${esc(item.owner || '—')}</span></div>
+          <div><label>创建</label><span>${esc(item.created)}</span></div>
+          <div><label>更新</label><span>${esc(item.updated)}</span></div>
+          <div class="commit-status-cell-wide"><label>提交状态</label><span class="commit-status-cell">${drawerCommitHtml(item)}</span></div>
+        </section>
+        ${item.lane === 'confirming' ? '<div class="notice ok">⚑ Agent 已上报完成，请人工测试。</div>' : ''}
+      </div>`;
+  }
+  function explainHtml() {
+    if (state.refetching) return '正在重新取提交状态…（演示里用半秒模拟一次请求往返）';
+    const laneLabel = LANES.find((lane) => lane.key === state.lane).label;
+    if (!ITEMS.some((item) => item.lane === state.lane)) return `「${laneLabel}」这一档没有条目，列表显示空态文案「当前筛选与搜索下没有条目。」——这块本单不改。`;
+    if (state.status === 'loading') return '提交状态还没取回：待测试、已完成卡片上一律先显示「未提交」。这是现状，本单不改。<button type="button" class="btn small" id="finish-loading">结束取数</button>';
+    if (state.status === 'error') return '提交状态取数失败：卡片显示「提交状态加载失败」重试按钮（保留项），不会被标成「未提交」，也不显示提交号。点重试看结果。';
+    if (state.version === 'before') return '修复前（现状）：有提交的卡片把名下全部短提交号画在首行，提交越多卡片越高——这就是缺陷现象。名下没有提交的卡片显示「未提交」。';
+    return '修复后（本单目标）：有提交的卡片首行只剩单号，不再出现提交号；名下没有提交的卡片仍显示「未提交」。';
+  }
+
+  function render() {
+    versionSelect.value = state.version;
+    statusSelect.value = state.status;
+    explain.innerHTML = explainHtml();
+    const counts = LANES.map((lane) => [lane.key, ITEMS.filter((item) => item.lane === lane.key).length]);
+    lanes.innerHTML = counts.map(([key, count]) => `<button type="button" class="filter-chip" data-lane="${key}" aria-pressed="${key === state.lane}">${LANES.find((lane) => lane.key === key).label} <span class="filter-count">${count}</span></button>`).join('');
+    const shown = ITEMS.filter((item) => item.lane === state.lane);
+    list.innerHTML = shown.length
+      ? shown.map((item) => cardHtml(item, state.version)).join('')
+      : '<div class="req-empty">当前筛选与搜索下没有条目。</div>';
+    if (state.openId && !shown.some((item) => item.id === state.openId)) state.openId = null;
+    drawer.innerHTML = drawerHtml();
+  }
+
+  // ---------- 交互 ----------
+  let toastTimer = null;
+  function showToast(message, isError) {
+    toast.textContent = message;
+    toast.classList.toggle('err', Boolean(isError));
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 1800);
+  }
+  // 复制顺序同看板页面：先试剪贴板接口，失败再退回 execCommand，仍失败就提示手动框选。
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* 继续走降级 */ }
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    } catch { return false; }
+  }
+  async function copyHash(hash, target) {
+    if (target.dataset.copied) return;
+    target.dataset.copied = '1';
+    if (await copyText(hash)) {
+      target.classList.add('copied');
+      showToast(`✓ 已复制完整提交号 ${hash.slice(0, 5)}…`);
+      setTimeout(() => { target.classList.remove('copied'); delete target.dataset.copied; }, 1200);
+    } else {
+      delete target.dataset.copied;
+      showToast('复制失败，请手动框选完整提交号', true);
+    }
+  }
+  // 复制单号按钮：复制成功后图标短暂变成 ✓（同看板页面的复制单号反馈）。
+  async function copyIdButton(button) {
+    if (button.dataset.copied) return;
+    button.dataset.copied = '1';
+    const original = button.textContent;
+    if (await copyText(button.dataset.copyId)) {
+      button.textContent = '✓';
+      setTimeout(() => { button.textContent = original; delete button.dataset.copied; }, 1200);
+    } else {
+      delete button.dataset.copied;
+      showToast('复制失败，请手动选中单号复制', true);
+    }
+  }
+  // 点重试：重新取一次提交状态。演示里默认服务端已恢复（回到「已取回」）；勾选后仍失败（按钮保留）。
+  function retryCommitStatus() {
+    if (state.refetching) return;
+    state.refetching = true;
+    render();
+    setTimeout(() => {
+      state.refetching = false;
+      if (!stillFails.checked) state.status = 'ok';
+      render();
+    }, 500);
+  }
+  function openDrawer(id) {
+    state.openId = id;
+    render();
+    if (narrow.matches) drawer.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  for (const [selector, handler] of [
+    ['#version', (event) => { state.version = event.target.value; render(); }],
+    ['#status', (event) => { state.status = event.target.value; render(); }],
+  ]) $(selector).addEventListener('change', handler);
+
+  lanes.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-lane]');
+    if (!chip) return;
+    state.lane = chip.dataset.lane;
+    render();
+  });
+  explain.addEventListener('click', (event) => {
+    if (event.target.closest('#finish-loading')) { state.status = 'ok'; render(); }
+  });
+  list.addEventListener('click', (event) => {
+    if (event.target.closest('[data-copy-hash]')) { event.stopPropagation(); return; } // 双击前的单击不打开详情
+    if (event.target.closest('[data-copy-id]')) { event.stopPropagation(); copyIdButton(event.target.closest('[data-copy-id]')); return; }
+    if (event.target.closest('[data-commit-retry]')) { event.stopPropagation(); retryCommitStatus(); return; }
+    const card = event.target.closest('.req-row');
+    if (card) openDrawer(card.dataset.id);
+  });
+  list.addEventListener('dblclick', (event) => {
+    const hash = event.target.closest('[data-copy-hash]');
+    if (hash) { event.stopPropagation(); copyHash(hash.dataset.copyHash, hash); } // 双击短号复制完整值，不打开详情
+  });
+  drawer.addEventListener('click', (event) => {
+    if (event.target.closest('[data-drawer-close]')) { state.openId = null; render(); return; }
+    const copy = event.target.closest('[data-copy-id]');
+    if (copy) { copyIdButton(copy); return; }
+    if (event.target.closest('[data-commit-retry]')) retryCommitStatus();
+  });
+  drawer.addEventListener('dblclick', (event) => {
+    const hash = event.target.closest('[data-copy-hash]');
+    if (hash) copyHash(hash.dataset.copyHash, hash);
+  });
+
+  // ---------- 首屏 ----------
+  $('#compare-before').innerHTML = ITEMS.filter((item) => item.lane === 'confirming').map((item) => cardHtml(item, 'before')).join('');
+  $('#compare-after').innerHTML = ITEMS.filter((item) => item.lane === 'confirming').map((item) => cardHtml(item, 'after')).join('');
+  render();
+</script>
+</body>
+</html>

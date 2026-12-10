@@ -1,0 +1,276 @@
+## 概览
+
+- 关联提交：6 条（其中纯报告留痕 2 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：2（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 825796a test: atb serve 在已有看板探活超时时误报启动失败 BUG-20261127-002
+  - `scripts/tests/bin/tasks/serve-probe-recovery-bug-20261127-002.test.mjs`（新增文件）：新增用例「首次探活失败后恢复时 serve 应复用现有看板」「健康检查持续失败时 serve 应明确提示端口已有监听」；行 +118 −0
+    - + import assert from 'node:assert/strict';
+    - + import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+    - + import { test } from 'node:test';
+    - + import path from 'node:path';
+    - + import { fileURLToPath } from 'node:url';
+    - + import liteFs from 'litenvi-node/lite-fs.mjs';
+    - + import liteHttp from 'litenvi-node/lite-http.mjs';
+    - + import liteServer from 'litenvi-node/lite-server.mjs';
+    - + import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+    - + import { liteProcess } from 'litenvi-node/lite-process.mjs';
+    - + import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
+    - + import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
+    - + // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）
+    - + t_installNodeCommands();
+    - + t_installOsCommands();
+    - + 
+    - + // BUG-20261127-002：atb serve 在已有看板探活失败时误报启动失败。
+    - + // mock 等义形态（人工作答口径 3）：探活的「1.5 秒超时」在 litenvi-node 0.1.0 mock 世界不可表达
+    - + // （lite-http 内存实现不消费 timeout 选项、不派发 timeout 事件），以「首次探活注入 500 后恢复 /
+    - + // 健康持续 500」等义触发同一用户可见行为（复用现有实例 / 明确报错端口已有监听）。
+    - + 
+    - + const f_ROOT = '/mock/project';
+    - + const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
+    - + const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
+    - + 
+    - + // 私有：取一个真实空闲端口（默认转发真实 http Server 绑定后关闭），供内存看板声明监听。
+    - + async function f_freePort() {
+    - +   const socket = liteServer.createServer();
+    - +   await new Promise((resolve, reject) => { socket.once('error', reject); socket.listen(0, '127.0.0.1', resolve); });
+    - +   const port = socket.address().port;
+    - +   await new Promise(resolve => socket.close(resolve));
+    - +   return port;
+    - + }
+    - + 
+    - + // 私有：装配 litenvi mock 世界（文件/网络/子进程/进程门面 + 注册表），在 mock 世界内登记
+    - + // 端口上的内存假看板（健康接口返回给定状态码与生产同形 JSON），按需让首次 /api/health
+    - + // 探活注入 500（once 命中即自毁，其后探活恢复真实路由），spawn atb serve 并等退出。
+    - + async function f_serveInMockWorld(t, port, healthStatus, { failFirstProbe = false } = {}) {
+    - +   liteFs.t_mock({ exclude: [f_REPO, f_LIB] });
+    - +   liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
+    - +   liteProcess.t_mock({ cwd: f_ROOT });
+    - +   liteFs.mkdirSync('/tmp', { recursive: true });
+    - +   liteFs.mkdirSync(`${f_ROOT}/agent-team-board/data`, { recursive: true });
+    - +   liteFs.writeFileSync('/mock/registry.json', JSON.stringify({ version: 1, projects: [f_ROOT] }));
+    - +   // 假看板用 litenvi 虚拟服务形态（真实域名+端口，不绑真实 socket）：mock 世界里「端口已有
+    - +   // 看板」由内存传输登记表达；若用真实绑定，serve 冷启动的内存守护进程会真实绑同一端口并
+    - +   // 以 EADDRINUSE 退出，退出意图以未捕获异常逸出到宿主，反而改变被测场景。
+    - +   const board = liteServer.createServer((req, res) => {
+    - +     const at = req.url.indexOf('?');
+    - +     const target = at === -1 ? req.url : req.url.slice(0, at);
+    - +     if (target === '/api/health') {
+    - +       res.writeHead(healthStatus, { 'content-type': 'application/json' });
+    - +       res.end(JSON.stringify({ startedAt: new Date().toISOString(), pid: 424242 }));
+    - +       return;
+    - +     }
+    - +     res.writeHead(404, { 'content-type': 'application/json' });
+    - +     res.end(JSON.stringify({ error: 'not found' }));
+    - +   });
+    - +   await new Promise((resolve, reject) => { board.once('error', reject); board.listen({ virtual: true, host: '127.0.0.1', port }, resolve); });
+    - +   t.after(async () => {
+    - +     await new Promise(resolve => board.close(() => resolve()));
+    - +     liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock();
+    - +   });
+    - +   if (failFirstProbe) liteHttp.t_inject({ path: '/api/health', method: 'GET', status: 500, once: true });
+    - +   const child = liteChildProcess.spawn('atb', ['serve'], { cwd: f_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json', ATB_SHUTDOWN_FORCE_MS: '300' }) });
+    - +   let stdout = '', stderr = '';
+    - +   child.stdout.on('data', chunk => { stdout += chunk; });
+    - +   child.stderr.on('data', chunk => { stderr += chunk; });
+    - +   const result = await liteChildProcess.waitForClose(child);
+    - +   return { result, stdout, stderr };
+    - + }
+    - + 
+    - + // 私有：经内存世界对指定端口发一次真实健康请求，返回状态码（独立观测看板仍存活）。
+    - + function f_boardHealth(port) {
+    - +   return new Promise((resolve, reject) => {
+    - +     const request = liteHttp.get(`http://127.0.0.1:${port}/api/health`, response => {
+    - +       response.resume();
+    - +       response.on('end', () => resolve(response.statusCode));
+    - +       response.on('error', reject);
+    - +     });
+    - +     request.on('error', reject);
+    - +   });
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：端口上已有健康看板，首次探活被注入 500 失败后恢复（探活暂时失败的等义形态）。
+    - +  * 输入：【文件】内存项目、日志目录和注册表；【服务】内存假看板健康接口 200；【网络】首次 /api/health 注入 500（once）。
+    - +  * 预期：serve 复用现有实例——退出码 0，输出复用提示与地址；不谎报「已后台启动」、不报「服务启动失败」；假看板仍存活。
+    - +  * 单号：BUG-20261127-002（EXPECT-01）。
+    - +  */
+    - + test('首次探活失败后恢复时 serve 应复用现有看板', async function testReuseAfterFailedProbe(t) {
+    - +   const port = await f_freePort();
+    - +   const { result, stdout, stderr } = await f_serveInMockWorld(t, port, 200, { failFirstProbe: true });
+    - + 
+    - +   assert.equal(result.code, 0, `已有健康看板时 serve 应成功退出：stdout=${stdout} stderr=${stderr}`);
+    - +   assert.ok(stdout.includes('复用现有实例'), `应输出复用现有实例提示，实际输出：${stdout}`);
+    - +   assert.ok(stdout.includes(`http://127.0.0.1:${port}`), `复用提示应带可打开地址，实际输出：${stdout}`);
+    - +   assert.ok(!stdout.includes('已后台启动'), `复用路径不得谎报已后台启动（误导用户 kill 已死进程），实际输出：${stdout}`);
+    - +   assert.ok(!stdout.includes('服务启动失败') && !stderr.includes('服务启动失败'), `探活暂时失败不得报服务启动失败，实际输出：stdout=${stdout} stderr=${stderr}`);
+    - +   assert.equal(await f_boardHealth(port), 200, '复用后原看板健康接口应仍可用');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：端口上已有看板但健康接口持续 500（健康检查持续失败的等义形态），serve 无法确认可用。
+    - +  * 输入：【文件】内存项目、日志目录和注册表；【服务】内存假看板健康接口恒 500。
+    - +  * 预期：输出明确说明端口已有监听且健康检查未通过（含端口），不得只给通用「服务启动失败」，不得谎报「已后台启动」。
+    - +  * 单号：BUG-20261127-002（EXPECT-02）。
+    - +  */
+    - + test('健康检查持续失败时 serve 应明确提示端口已有监听', async function testClearReportWhenHealthKeepsFailing(t) {
+    - +   const port = await f_freePort();
+    - +   const { stdout, stderr } = await f_serveInMockWorld(t, port, 500);
+    - +   const combined = stdout + stderr;
+    - + 
+    - +   assert.ok(combined.includes(String(port)), `报错应包含端口号 ${port} 让用户定位处境，实际输出：${combined}`);
+    - +   assert.match(combined, /已有监听|已被占用|端口.*(占用|占用中)/, `应明确说明端口已有监听，实际输出：${combined}`);
+    - +   assert.match(combined, /健康检查/, `应说明健康检查未通过，实际输出：${combined}`);
+    - +   assert.ok(!combined.includes('已后台启动'), `无法确认可用时不得包装成新实例成功，实际输出：${combined}`);
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 33f8d5b doc: 创建条目 BUG-20261127-002
+  - `agent-team-board/data/bugs/BUG-20261127-002/README.md`（新增文件）：行 +21 −0
+    - + # BUG-20261127-002 atb serve 在已有看板探活超时时误报启动失败
+    - + 
+    - + - 状态：submitted（待人工接受）
+    - + - 归属：独立 Bug（引入来源见 design.md）
+    - + - 创建：2026-11-27T02:24:30.661Z
+    - + 
+    - + ## 现象
+    - + 
+    - + 本机执行 `atb serve`，终端显示「服务启动失败」。复核时，已有一个看板进程监听 127.0.0.1:8888。用 curl 请求 `/api/health` 实测约 2.4–3.7 秒后返回 HTTP 200，首页约 6.8 秒后返回 HTTP 200。
+    - + 
+    - + 复现：让已运行看板的健康接口响应超过 CLI 的 1.5 秒等待上限，再执行 `atb serve`。CLI 将探活超时当作服务未启动，另起进程尝试绑定 8888。新进程在日志写入「端口 8888 已被占用」，CLI 最终输出通用启动失败。
+    - + 
+    - + 预期：已有看板暂时响应慢时，应在确认后复用并给出可打开的地址。仍无法确认时，终端应明确说明端口已有监听且健康检查超时，避免重复起服务和通用启动失败误报。
+    - + 
+    - + 同一日志较早的记录还包含 `ERR_MODULE_NOT_FOUND`（缺少 `diff`）。复现本问题时 `diff@9.0.0` 已安装，相关模块可加载。
+    - + 
+    - + ## 复现步骤
+    - + 
+    - + 1.
+    - + 
+    - + ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261127-002/design.md`（新增文件）：行 +25 −0
+    - + # 设计 — BUG-20261127-002 atb serve 在已有看板探活超时时误报启动失败
+    - + 
+    - + > 由 Agent 在 /dev 开发前补充，人可随时批注。
+    - + 
+    - + ## 引入来源（源单）
+    - + 
+    - + 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - + 
+    - + - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - + - 引入来源：未定位（排查过程：…）
+    - + - （登记时暂空：尚未排查）
+    - + 
+    - + ## 根因分析
+    - + 
+    - + ## 方案
+    - + 
+    - + **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - + （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - + 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - + MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - + 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - + 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - + 未使用开源库的条目不创建该文件。
+    - + 
+    - + ## 风险与边界
+- 1c46bb7 doc: atb serve 在已有看板探活超时时误报启动失败 BUG-20261127-002
+  - `agent-team-board/data/bugs/BUG-20261127-002/README.md`（修改文件）：行 +52 −7
+    - + - 口径说明：本文由 AI 分析完善（2026-12-03）。红灯用例已按人工作答口径（方案 3）以 mock 等义形态登记（2 例，实测红灯）；「真实 1.5 秒 socket 超时」触发形态在 litenvi-node 0.1.0 mock 世界暂不可表达，设计留档于 test-cases.md，待上游能力可用后补强，详见文末「测试口径与待确认事项」。
+    - + ## 问题现象
+    - + **用户报告**：本机执行 `atb serve`，终端显示「服务启动失败」。复核时发现端口上其实已经有一个看板进程在监听 127.0.0.1:8888——只是它当时响应很慢：用 curl 实测 `/api/health` 约 2.4–3.7 秒后才返回 HTTP 200，首页约 6.8 秒返回。
+    - + **实际后果**：CLI 的健康探活只等 1.5 秒（`scripts/atb.mjs` 的 `f_probeHealth`，请求 `timeout: 1500`）。慢看板让探活超时，CLI 把「超时」当成「端口上没有服务」，于是另起一个新守护进程去绑 8888——新进程在日志里写「端口 8888 已被占用」随即退出；CLI 再按固定节奏重试 25 次探活，仍然超时，最后输出一句通用的「✗ 服务启动失败，日志：/tmp/agent-team-board.log」。
+    - + **影响**：
+    - + 1. 明明已有看板（只是暂时慢），用户却被告知启动失败，无法区分「真没起来」和「已有看板没应答」；
+    - + 2. 每次执行都会尝试另起一个注定绑不上端口的进程，日志里留下端口占用报错，干扰后续排查；
+    - + 3. 通用失败文案不含端口、不含超时线索，用户只能自己去翻日志猜原因。
+    - + **原因（读代码确认，不是用户报告）**：`f_serveCmd` 把探活结果只分成两态——`health.ok`（复用）与一切非 ok（一律走冷启动）。探活超时（`req.on('timeout')`）和连接被拒绝（端口确实没人听）都归到同一个 `{ ok: false }`，代码无法区分「已有看板但没应答」和「端口空闲」；冷启动失败后的重试与报错也不区分这两种情况，最终只给通用「服务启动失败」。
+    - + **排查时发现的相邻情况**：同一份日志较早处还有一条 `ERR_MODULE_NOT_FOUND`（缺 `diff`）。复现本问题时 `diff@9.0.0` 已安装、模块可加载，与本单探活误报无因果关系，不在本单处理范围。
+    - + 
+    - + 以下步骤为登记时人工报告的现场与代码路径推演的可执行复现法（复现需让一个真实看板的健康响应持续超过 1.5 秒，步骤 2 给出两种做法）。对应可执行用例见 test-cases.md（mock 等义形态红灯 2 例）；真实超时形态的可执行复现设计留档于 test-cases.md「能力缺口与后续补强」。
+    - + 1. **准备环境**：任意已 `atb init` 的项目，安装当前版本的 atb；记下一个空闲端口（如 8888）。
+    - + 2. **让端口上出现一个「慢看板」**（两法任选）：
+    - +    - 真实现场法：在重负载机器上正常启动看板（`atb serve`），给服务端制造高负载，使 `/api/health` 响应超过 1.5 秒（登记现场实测 2.4–3.7 秒）；
+    - +    - 等效模拟法：用任意 HTTP 工具在同端口起一个假服务，`GET /api/health` 延迟 2 秒后返回 200（与生产健康接口同形：JSON 含 `startedAt`、`pid`）。
+    - + 3. **执行入口命令**：另开终端，在项目根执行 `atb serve --port 8888`（或 `ATB_PORT=8888 atb serve`）。
+    - + 4. **观察误报位置**：CLI 先等 1.5 秒探活超时 → 输出走冷启动分支另起守护进程（该进程因端口被占立即退出）→ 约 5 秒重试后输出「✗ 服务启动失败，日志：/tmp/agent-team-board.log」；查看日志可见新进程的「端口 8888 已被占用」。
+    - + 
+    - + **结果**：终端只有通用「服务启动失败」；不提示端口已有监听、不提示健康检查超时；已有看板不受影响但用户无从得知它还在。
+    - + 
+    - + ## 预期行为
+    - + 
+    - + 下面每条预期都可单独观察和判定。不变式：已有看板的数据与进程不得被误伤；探活只读，不产生业务写入。
+    - + 
+    - + ### EXPECT-01 探活失败后确认端口已有可用看板时，复用现有实例（正常流程）
+    - + 
+    - + - **场景**：`atb serve` 执行时端口上已有看板；第一次探活失败（超时或等义的暂时未应答），但随后探活确认了该端口上有健康可用的看板（`/api/health` 返回 200 且带 `startedAt`）。
+    - + - **预期**：CLI 复用现有实例——输出含「复用现有实例」类提示与可打开地址（`http://127.0.0.1:<port>`），退出码 0。
+    - + - **不得发生**：不输出「服务启动失败」；不输出「已后台启动」之类的新实例成功话术（复用路径没有新进程，谎报 PID 会误导用户去 kill 一个已死的进程）。
+    - + - **版本校验照旧**：复用前按既有规则校验磁盘代码与服务启动时间（BUG-20260907-017 口径），版本过旧仍走自动重启，本单不改变该行为。
+    - + - **判定**：执行 `atb serve` 后，退出码 0、输出含复用提示与地址；原看板进程仍存活、原端口仍由它监听。
+    - + 
+    - + ### EXPECT-02 无法确认服务可用时，明确报告端口已有监听与健康检查失败（异常流程）
+    - + 
+    - + - **场景**：端口上已有监听，但健康检查始终无法确认可用（用户报告的形态是持续超时；等义形态是持续失败）——CLI 无法判断该看板是否可用。
+    - + - **预期**：CLI 终端输出必须让人判断真实处境——**端口已有监听**且**健康检查未通过/超时**（或等义的明确说明，需包含端口），而不是只有通用的「服务启动失败」。
+    - + - **不得发生**：不把注定绑不上端口的重复启动包装成任何成功结论；不产生误导性的新 PID。
+    - + - **退出码**：本单不约定（复用成功则 0；无法确认时按明确报错处理，具体由开发实现定夺）。
+    - + - **判定**：执行后终端输出（stdout+stderr）合流含端口占用/已有监听与健康检查失败的说明；日志中不得再出现因本命令另起进程导致的端口占用报错（即不再盲目另起进程）。
+    - + 
+    - + ### 不受影响的行为（回归保护，不另立编号）
+    - + 
+    - + - 端口空闲时的冷启动成功路径（输出「看板服务已后台启动」与 PID、日志路径）保持现状，由既有用例覆盖；
+    - + - 探活成功时的复用与版本过旧自动重启路径保持现状；
+    - + - 已有看板的健康接口最终恢复正常时，用户再次执行 `atb serve` 应走 EXPECT-01 复用。
+    - + 
+    - + ## 测试口径与待确认事项
+    - + 
+    - + **已采用的口径（人工作答，方案 3）**：红灯用例以 mock 等义形态登记——EXPECT-01 用「首次探活注入 500 后恢复」断言复用现有实例，EXPECT-02 用「健康持续 500」断言明确提示端口已有监听。两条用例实测红灯、lint 0 错 0 警，命中最优实现的判定缺口（探活失败 ≠ 端口空闲的两态折叠）。依据：上游方案被否（依赖 litenvi-node 新能力，周期长，不应阻塞本单验收，可另行提上游需求）；lint 豁免方案被否（违反「不得修改 lint 规则/忽略项换取通过」铁律）。
+    - + 
+    - + **留档缺口（后续补强，不在本单阻塞）**：「真实 1.5 秒 socket 探活超时」触发形态在 litenvi-node 0.1.0 mock 世界不可表达（lite-http 内存实现不消费 `timeout` 选项、不派发 `timeout` 事件；原生 http/子进程直连被 `atb/no-blacklist-module-imports` 禁止）。真实 socket 版用例已试写并验证红灯，因 lint 不可入库，完整设计与上游需求草案保留在 test-cases.md「能力缺口与后续补强」一节；待上游支持超时表达或开放原生对照通道后，重新 refine 本单按该设计补强用例。
+    - − ## 现象
+    - − 本机执行 `atb serve`，终端显示「服务启动失败」。复核时，已有一个看板进程监听 127.0.0.1:8888。用 curl 请求 `/api/health` 实测约 2.4–3.7 秒后返回 HTTP 200，首页约 6.8 秒后返回 HTTP 200。
+    - − 复现：让已运行看板的健康接口响应超过 CLI 的 1.5 秒等待上限，再执行 `atb serve`。CLI 将探活超时当作服务未启动，另起进程尝试绑定 8888。新进程在日志写入「端口 8888 已被占用」，CLI 最终输出通用启动失败。
+    - − 预期：已有看板暂时响应慢时，应在确认后复用并给出可打开的地址。仍无法确认时，终端应明确说明端口已有监听且健康检查超时，避免重复起服务和通用启动失败误报。
+    - − 同一日志较早的记录还包含 `ERR_MODULE_NOT_FOUND`（缺少 `diff`）。复现本问题时 `diff@9.0.0` 已安装，相关模块可加载。
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261127-002/design.md`（修改文件）：行 +14 −5
+    - + - 引入来源：REQ-20260902-003（`atb serve` 一键启动看板服务，编号经 `atb list` / 条目目录核验存在）——serve 的探活 `f_probeHealth` 自引入起就把请求 `timeout: 1500` 的超时与连接拒绝一并归为 `{ ok: false }`，探活失败一律走冷启动；「复用现有实例 / 版本过旧自动重启」由后续单（代码注释标注 BUG-20260907-017，该编号在 `atb list` 与条目目录中已不可核验，可能随历史迁移退役）加入，未同步修正「失败 ≠ 未启动」的两态判定，超时误报由此保留至今。
+    - + 读代码确认（工作区 `scripts/atb.mjs`，`f_serveCmd` / `f_probeHealth`）：
+    - + 
+    - + 1. `f_probeHealth` 对 `/api/health` 的探测把三种结局折叠成两态：响应 200 → `{ ok: true }`；`req.on('error')`（连接拒绝等）与 `req.on('timeout')`（已有服务但 1.5 秒未应答）都 → `{ ok: false }`。超时与拒绝信息在返回值里丢失，调用方无法区分「端口空闲」与「已有看板未应答」。
+    - + 2. `f_serveCmd` 只认 `health.ok`：非 ok 一律走冷启动，在已被监听的端口上另起守护进程——新进程必然 `EADDRINUSE` 退出（日志写「端口已被占用」）。
+    - + 3. 冷启动后的重试循环（25 次 × 200ms 睡眠 + 探活）在持续超时场景下每次探活都耗满 1.5 秒（约 44 秒后放弃），最终只输出通用「✗ 服务启动失败，日志：…」，不含端口占用与健康超时线索；在「慢看板随后恢复」场景下，重试探活拿到 200 反而让 CLI 谎报「✓ 看板服务已后台启动」并报出已死进程的 PID。
+    - + 4. 修复方向（供开发参考，不在分析阶段实现）：探活结果至少区分「连接拒绝（端口空闲）」「超时/失败（端口可能有服务）」；后者的候选路径——延长确认式复探、经端口占用探测给出明确提示——取舍与文案由开发按 README 预期行为定夺。
+    - + 
+    - + ## 测试装配设计（红灯用例口径，已人工作答采用方案 3）
+    - + 
+    - + - 红灯用例以 mock 等义形态登记（`scripts/tests/bin/tasks/serve-probe-recovery-bug-20261127-002.test.mjs`）：「真实 1.5 秒探活超时」在 litenvi-node 0.1.0 mock 世界不可表达，改用「首次探活注入 500 后恢复」「健康持续 500」两个等义触发，断言同一用户可见行为（复用 / 明确报错）。真实 socket 设计留档 test-cases.md，待上游补强。
+    - + - 「端口已有看板」用 litenvi **虚拟服务**（`liteServer listen({ virtual: true, host, port })`）表达，不绑真实 socket——若假看板真实绑端口，serve 冷启动派生的内存守护进程会 EADDRINUSE 退出，其 ProcessExitError 以未捕获异常逸出宿主测试进程，破坏被测场景。
+    - + - 开发实现时注意 EXPECT-01 的红灯形态：修复若只针对「超时延长等待」而不区分「探活失败但端口有活看板」，SC-01 的错误注入形态可验证其行为护栏。
+    - + 
+    - − 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+    - − 
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261127-002","commits":4,"excluded":2,"unreadable":[],"timeline":[{"short":"33f8d5b","subject":"doc: 创建条目 BUG-20261127-002","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261127-002/README.md","status":"A","lines":{"added":["# BUG-20261127-002 atb serve 在已有看板探活超时时误报启动失败","","- 状态：submitted（待人工接受）","- 归属：独立 Bug（引入来源见 design.md）","- 创建：2026-11-27T02:24:30.661Z","","## 现象","","本机执行 \u0060atb serve\u0060，终端显示「服务启动失败」。复核时，已有一个看板进程监听 127.0.0.1:8888。用 curl 请求 \u0060/api/health\u0060 实测约 2.4–3.7 秒后返回 HTTP 200，首页约 6.8 秒后返回 HTTP 200。","","复现：让已运行看板的健康接口响应超过 CLI 的 1.5 秒等待上限，再执行 \u0060atb serve\u0060。CLI 将探活超时当作服务未启动，另起进程尝试绑定 8888。新进程在日志写入「端口 8888 已被占用」，CLI 最终输出通用启动失败。","","预期：已有看板暂时响应慢时，应在确认后复用并给出可打开的地址。仍无法确认时，终端应明确说明端口已有监听且健康检查超时，避免重复起服务和通用启动失败误报。","","同一日志较早的记录还包含 \u0060ERR_MODULE_NOT_FOUND\u0060（缺少 \u0060diff\u0060）。复现本问题时 \u0060diff@9.0.0\u0060 已安装，相关模块可加载。","","## 复现步骤","","1.","","## 期望行为"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# BUG-20261127-002 atb serve 在已有看板探活超时时误报启动失败"},{"k":"add","t":""},{"k":"add","t":"- 状态：submitted（待人工接受）"},{"k":"add","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"add","t":"- 创建：2026-11-27T02:24:30.661Z"},{"k":"add","t":""},{"k":"add","t":"## 现象"},{"k":"add","t":""},{"k":"add","t":"本机执行 \u0060atb serve\u0060，终端显示「服务启动失败」。复核时，已有一个看板进程监听 127.0.0.1:8888。用 curl 请求 \u0060/api/health\u0060 实测约 2.4–3.7 秒后返回 HTTP 200，首页约 6.8 秒后返回 HTTP 200。"},{"k":"add","t":""},{"k":"add","t":"复现：让已运行看板的健康接口响应超过 CLI 的 1.5 秒等待上限，再执行 \u0060atb serve\u0060。CLI 将探活超时当作服务未启动，另起进程尝试绑定 8888。新进程在日志写入「端口 8888 已被占用」，CLI 最终输出通用启动失败。"},{"k":"add","t":""},{"k":"add","t":"预期：已有看板暂时响应慢时，应在确认后复用并给出可打开的地址。仍无法确认时，终端应明确说明端口已有监听且健康检查超时，避免重复起服务和通用启动失败误报。"},{"k":"add","t":""},{"k":"add","t":"同一日志较早的记录还包含 \u0060ERR_MODULE_NOT_FOUND\u0060（缺少 \u0060diff\u0060）。复现本问题时 \u0060diff@9.0.0\u0060 已安装，相关模块可加载。"},{"k":"add","t":""},{"k":"add","t":"## 复现步骤"},{"k":"add","t":""},{"k":"add","t":"1."},{"k":"add","t":""},{"k":"add","t":"## 期望行为"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261127-002/design.md","status":"A","lines":{"added":["# 设计 — BUG-20261127-002 atb serve 在已有看板探活超时时误报启动失败","","> 由 Agent 在 /dev 开发前补充，人可随时批注。","","## 引入来源（源单）","","本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）","","## 根因分析","","## 方案","","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。","","## 风险与边界"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# 设计 — BUG-20261127-002 atb serve 在已有看板探活超时时误报启动失败"},{"k":"add","t":""},{"k":"add","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"add","t":""},{"k":"add","t":"## 引入来源（源单）"},{"k":"add","t":""},{"k":"add","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":""},{"k":"add","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"add","t":"- 引入来源：未定位（排查过程：…）"},{"k":"add","t":"- （登记时暂空：尚未排查）"},{"k":"add","t":""},{"k":"add","t":"## 根因分析"},{"k":"add","t":""},{"k":"add","t":"## 方案"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"add","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"add","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"add","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"add","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"add","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"add","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":""},{"k":"add","t":"## 风险与边界"}]}]}}],"entryFields":[]},{"short":"1c46bb7","subject":"doc: atb serve 在已有看板探活超时时误报启动失败 BUG-20261127-002","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261127-002/README.md","status":"M","lines":{"added":["- 口径说明：本文由 AI 分析完善（2026-12-03）。红灯用例已按人工作答口径（方案 3）以 mock 等义形态登记（2 例，实测红灯）；「真实 1.5 秒 socket 超时」触发形态在 litenvi-node 0.1.0 mock 世界暂不可表达，设计留档于 test-cases.md，待上游能力可用后补强，详见文末「测试口径与待确认事项」。","## 问题现象","**用户报告**：本机执行 \u0060atb serve\u0060，终端显示「服务启动失败」。复核时发现端口上其实已经有一个看板进程在监听 127.0.0.1:8888——只是它当时响应很慢：用 curl 实测 \u0060/api/health\u0060 约 2.4–3.7 秒后才返回 HTTP 200，首页约 6.8 秒返回。","**实际后果**：CLI 的健康探活只等 1.5 秒（\u0060scripts/atb.mjs\u0060 的 \u0060f_probeHealth\u0060，请求 \u0060timeout: 1500\u0060）。慢看板让探活超时，CLI 把「超时」当成「端口上没有服务」，于是另起一个新守护进程去绑 8888——新进程在日志里写「端口 8888 已被占用」随即退出；CLI 再按固定节奏重试 25 次探活，仍然超时，最后输出一句通用的「✗ 服务启动失败，日志：/tmp/agent-team-board.log」。","**影响**：","1. 明明已有看板（只是暂时慢），用户却被告知启动失败，无法区分「真没起来」和「已有看板没应答」；","2. 每次执行都会尝试另起一个注定绑不上端口的进程，日志里留下端口占用报错，干扰后续排查；","3. 通用失败文案不含端口、不含超时线索，用户只能自己去翻日志猜原因。","**原因（读代码确认，不是用户报告）**：\u0060f_serveCmd\u0060 把探活结果只分成两态——\u0060health.ok\u0060（复用）与一切非 ok（一律走冷启动）。探活超时（\u0060req.on('timeout')\u0060）和连接被拒绝（端口确实没人听）都归到同一个 \u0060{ ok: false }\u0060，代码无法区分「已有看板但没应答」和「端口空闲」；冷启动失败后的重试与报错也不区分这两种情况，最终只给通用「服务启动失败」。","**排查时发现的相邻情况**：同一份日志较早处还有一条 \u0060ERR_MODULE_NOT_FOUND\u0060（缺 \u0060diff\u0060）。复现本问题时 \u0060diff@9.0.0\u0060 已安装、模块可加载，与本单探活误报无因果关系，不在本单处理范围。","","以下步骤为登记时人工报告的现场与代码路径推演的可执行复现法（复现需让一个真实看板的健康响应持续超过 1.5 秒，步骤 2 给出两种做法）。对应可执行用例见 test-cases.md（mock 等义形态红灯 2 例）；真实超时形态的可执行复现设计留档于 test-cases.md「能力缺口与后续补强」。","1. **准备环境**：任意已 \u0060atb init\u0060 的项目，安装当前版本的 atb；记下一个空闲端口（如 8888）。","2. **让端口上出现一个「慢看板」**（两法任选）：","   - 真实现场法：在重负载机器上正常启动看板（\u0060atb serve\u0060），给服务端制造高负载，使 \u0060/api/health\u0060 响应超过 1.5 秒（登记现场实测 2.4–3.7 秒）；","   - 等效模拟法：用任意 HTTP 工具在同端口起一个假服务，\u0060GET /api/health\u0060 延迟 2 秒后返回 200（与生产健康接口同形：JSON 含 \u0060startedAt\u0060、\u0060pid\u0060）。","3. **执行入口命令**：另开终端，在项目根执行 \u0060atb serve --port 8888\u0060（或 \u0060ATB_PORT=8888 atb serve\u0060）。","4. **观察误报位置**：CLI 先等 1.5 秒探活超时 → 输出走冷启动分支另起守护进程（该进程因端口被占立即退出）→ 约 5 秒重试后输出「✗ 服务启动失败，日志：/tmp/agent-team-board.log」；查看日志可见新进程的「端口 8888 已被占用」。","","**结果**：终端只有通用「服务启动失败」；不提示端口已有监听、不提示健康检查超时；已有看板不受影响但用户无从得知它还在。","","## 预期行为","","下面每条预期都可单独观察和判定。不变式：已有看板的数据与进程不得被误伤；探活只读，不产生业务写入。","","### EXPECT-01 探活失败后确认端口已有可用看板时，复用现有实例（正常流程）","","- **场景**：\u0060atb serve\u0060 执行时端口上已有看板；第一次探活失败（超时或等义的暂时未应答），但随后探活确认了该端口上有健康可用的看板（\u0060/api/health\u0060 返回 200 且带 \u0060startedAt\u0060）。","- **预期**：CLI 复用现有实例——输出含「复用现有实例」类提示与可打开地址（\u0060http://127.0.0.1:<port>\u0060），退出码 0。","- **不得发生**：不输出「服务启动失败」；不输出「已后台启动」之类的新实例成功话术（复用路径没有新进程，谎报 PID 会误导用户去 kill 一个已死的进程）。","- **版本校验照旧**：复用前按既有规则校验磁盘代码与服务启动时间（BUG-20260907-017 口径），版本过旧仍走自动重启，本单不改变该行为。","- **判定**：执行 \u0060atb serve\u0060 后，退出码 0、输出含复用提示与地址；原看板进程仍存活、原端口仍由它监听。","","### EXPECT-02 无法确认服务可用时，明确报告端口已有监听与健康检查失败（异常流程）","","- **场景**：端口上已有监听，但健康检查始终无法确认可用（用户报告的形态是持续超时；等义形态是持续失败）——CLI 无法判断该看板是否可用。","- **预期**：CLI 终端输出必须让人判断真实处境——**端口已有监听**且**健康检查未通过/超时**（或等义的明确说明，需包含端口），而不是只有通用的「服务启动失败」。","- **不得发生**：不把注定绑不上端口的重复启动包装成任何成功结论；不产生误导性的新 PID。","- **退出码**：本单不约定（复用成功则 0；无法确认时按明确报错处理，具体由开发实现定夺）。","- **判定**：执行后终端输出（stdout+stderr）合流含端口占用/已有监听与健康检查失败的说明；日志中不得再出现因本命令另起进程导致的端口占用报错（即不再盲目另起进程）。","","### 不受影响的行为（回归保护，不另立编号）","","- 端口空闲时的冷启动成功路径（输出「看板服务已后台启动」与 PID、日志路径）保持现状，由既有用例覆盖；","- 探活成功时的复用与版本过旧自动重启路径保持现状；","- 已有看板的健康接口最终恢复正常时，用户再次执行 \u0060atb serve\u0060 应走 EXPECT-01 复用。","","## 测试口径与待确认事项","","**已采用的口径（人工作答，方案 3）**：红灯用例以 mock 等义形态登记——EXPECT-01 用「首次探活注入 500 后恢复」断言复用现有实例，EXPECT-02 用「健康持续 500」断言明确提示端口已有监听。两条用例实测红灯、lint 0 错 0 警，命中最优实现的判定缺口（探活失败 ≠ 端口空闲的两态折叠）。依据：上游方案被否（依赖 litenvi-node 新能力，周期长，不应阻塞本单验收，可另行提上游需求）；lint 豁免方案被否（违反「不得修改 lint 规则/忽略项换取通过」铁律）。","","**留档缺口（后续补强，不在本单阻塞）**：「真实 1.5 秒 socket 探活超时」触发形态在 litenvi-node 0.1.0 mock 世界不可表达（lite-http 内存实现不消费 \u0060timeout\u0060 选项、不派发 \u0060timeout\u0060 事件；原生 http/子进程直连被 \u0060atb/no-blacklist-module-imports\u0060 禁止）。真实 socket 版用例已试写并验证红灯，因 lint 不可入库，完整设计与上游需求草案保留在 test-cases.md「能力缺口与后续补强」一节；待上游支持超时表达或开放原生对照通道后，重新 refine 本单按该设计补强用例。"],"removed":["## 现象","本机执行 \u0060atb serve\u0060，终端显示「服务启动失败」。复核时，已有一个看板进程监听 127.0.0.1:8888。用 curl 请求 \u0060/api/health\u0060 实测约 2.4–3.7 秒后返回 HTTP 200，首页约 6.8 秒后返回 HTTP 200。","复现：让已运行看板的健康接口响应超过 CLI 的 1.5 秒等待上限，再执行 \u0060atb serve\u0060。CLI 将探活超时当作服务未启动，另起进程尝试绑定 8888。新进程在日志写入「端口 8888 已被占用」，CLI 最终输出通用启动失败。","预期：已有看板暂时响应慢时，应在确认后复用并给出可打开的地址。仍无法确认时，终端应明确说明端口已有监听且健康检查超时，避免重复起服务和通用启动失败误报。","同一日志较早的记录还包含 \u0060ERR_MODULE_NOT_FOUND\u0060（缺少 \u0060diff\u0060）。复现本问题时 \u0060diff@9.0.0\u0060 已安装，相关模块可加载。","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":3,"rows":[{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"ctx","t":"- 创建：2026-11-27T02:24:30.661Z"},{"k":"add","t":"- 口径说明：本文由 AI 分析完善（2026-12-03）。红灯用例已按人工作答口径（方案 3）以 mock 等义形态登记（2 例，实测红灯）；「真实 1.5 秒 socket 超时」触发形态在 litenvi-node 0.1.0 mock 世界暂不可表达，设计留档于 test-cases.md，待上游能力可用后补强，详见文末「测试口径与待确认事项」。"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"del","t":"本机执行 \u0060atb serve\u0060，终端显示「服务启动失败」。复核时，已有一个看板进程监听 127.0.0.1:8888。用 curl 请求 \u0060/api/health\u0060 实测约 2.4–3.7 秒后返回 HTTP 200，首页约 6.8 秒后返回 HTTP 200。"},{"k":"add","t":"**用户报告**：本机执行 \u0060atb serve\u0060，终端显示「服务启动失败」。复核时发现端口上其实已经有一个看板进程在监听 127.0.0.1:8888——只是它当时响应很慢：用 curl 实测 \u0060/api/health\u0060 约 2.4–3.7 秒后才返回 HTTP 200，首页约 6.8 秒返回。"},{"k":"ctx","t":""},{"k":"del","t":"复现：让已运行看板的健康接口响应超过 CLI 的 1.5 秒等待上限，再执行 \u0060atb serve\u0060。CLI 将探活超时当作服务未启动，另起进程尝试绑定 8888。新进程在日志写入「端口 8888 已被占用」，CLI 最终输出通用启动失败。"},{"k":"add","t":"**实际后果**：CLI 的健康探活只等 1.5 秒（\u0060scripts/atb.mjs\u0060 的 \u0060f_probeHealth\u0060，请求 \u0060timeout: 1500\u0060）。慢看板让探活超时，CLI 把「超时」当成「端口上没有服务」，于是另起一个新守护进程去绑 8888——新进程在日志里写「端口 8888 已被占用」随即退出；CLI 再按固定节奏重试 25 次探活，仍然超时，最后输出一句通用的「✗ 服务启动失败，日志：/tmp/agent-team-board.log」。"},{"k":"ctx","t":""},{"k":"del","t":"预期：已有看板暂时响应慢时，应在确认后复用并给出可打开的地址。仍无法确认时，终端应明确说明端口已有监听且健康检查超时，避免重复起服务和通用启动失败误报。"},{"k":"add","t":"**影响**："},{"k":"add","t":"1. 明明已有看板（只是暂时慢），用户却被告知启动失败，无法区分「真没起来」和「已有看板没应答」；"},{"k":"add","t":"2. 每次执行都会尝试另起一个注定绑不上端口的进程，日志里留下端口占用报错，干扰后续排查；"},{"k":"add","t":"3. 通用失败文案不含端口、不含超时线索，用户只能自己去翻日志猜原因。"},{"k":"ctx","t":""},{"k":"del","t":"同一日志较早的记录还包含 \u0060ERR_MODULE_NOT_FOUND\u0060（缺少 \u0060diff\u0060）。复现本问题时 \u0060diff@9.0.0\u0060 已安装，相关模块可加载。"},{"k":"add","t":"**原因（读代码确认，不是用户报告）**：\u0060f_serveCmd\u0060 把探活结果只分成两态——\u0060health.ok\u0060（复用）与一切非 ok（一律走冷启动）。探活超时（\u0060req.on('timeout')\u0060）和连接被拒绝（端口确实没人听）都归到同一个 \u0060{ ok: false }\u0060，代码无法区分「已有看板但没应答」和「端口空闲」；冷启动失败后的重试与报错也不区分这两种情况，最终只给通用「服务启动失败」。"},{"k":"ctx","t":""},{"k":"add","t":"**排查时发现的相邻情况**：同一份日志较早处还有一条 \u0060ERR_MODULE_NOT_FOUND\u0060（缺 \u0060diff\u0060）。复现本问题时 \u0060diff@9.0.0\u0060 已安装、模块可加载，与本单探活误报无因果关系，不在本单处理范围。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"以下步骤为登记时人工报告的现场与代码路径推演的可执行复现法（复现需让一个真实看板的健康响应持续超过 1.5 秒，步骤 2 给出两种做法）。对应可执行用例见 test-cases.md（mock 等义形态红灯 2 例）；真实超时形态的可执行复现设计留档于 test-cases.md「能力缺口与后续补强」。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"1. **准备环境**：任意已 \u0060atb init\u0060 的项目，安装当前版本的 atb；记下一个空闲端口（如 8888）。"},{"k":"add","t":"2. **让端口上出现一个「慢看板」**（两法任选）："},{"k":"add","t":"   - 真实现场法：在重负载机器上正常启动看板（\u0060atb serve\u0060），给服务端制造高负载，使 \u0060/api/health\u0060 响应超过 1.5 秒（登记现场实测 2.4–3.7 秒）；"},{"k":"add","t":"   - 等效模拟法：用任意 HTTP 工具在同端口起一个假服务，\u0060GET /api/health\u0060 延迟 2 秒后返回 200（与生产健康接口同形：JSON 含 \u0060startedAt\u0060、\u0060pid\u0060）。"},{"k":"add","t":"3. **执行入口命令**：另开终端，在项目根执行 \u0060atb serve --port 8888\u0060（或 \u0060ATB_PORT=8888 atb serve\u0060）。"},{"k":"add","t":"4. **观察误报位置**：CLI 先等 1.5 秒探活超时 → 输出走冷启动分支另起守护进程（该进程因端口被占立即退出）→ 约 5 秒重试后输出「✗ 服务启动失败，日志：/tmp/agent-team-board.log」；查看日志可见新进程的「端口 8888 已被占用」。"},{"k":"add","t":""},{"k":"add","t":"**结果**：终端只有通用「服务启动失败」；不提示端口已有监听、不提示健康检查超时；已有看板不受影响但用户无从得知它还在。"},{"k":"add","t":""},{"k":"add","t":"## 预期行为"},{"k":"add","t":""},{"k":"add","t":"下面每条预期都可单独观察和判定。不变式：已有看板的数据与进程不得被误伤；探活只读，不产生业务写入。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-01 探活失败后确认端口已有可用看板时，复用现有实例（正常流程）"},{"k":"add","t":""},{"k":"add","t":"- **场景**：\u0060atb serve\u0060 执行时端口上已有看板；第一次探活失败（超时或等义的暂时未应答），但随后探活确认了该端口上有健康可用的看板（\u0060/api/health\u0060 返回 200 且带 \u0060startedAt\u0060）。"},{"k":"add","t":"- **预期**：CLI 复用现有实例——输出含「复用现有实例」类提示与可打开地址（\u0060http://127.0.0.1:<port>\u0060），退出码 0。"},{"k":"add","t":"- **不得发生**：不输出「服务启动失败」；不输出「已后台启动」之类的新实例成功话术（复用路径没有新进程，谎报 PID 会误导用户去 kill 一个已死的进程）。"},{"k":"add","t":"- **版本校验照旧**：复用前按既有规则校验磁盘代码与服务启动时间（BUG-20260907-017 口径），版本过旧仍走自动重启，本单不改变该行为。"},{"k":"add","t":"- **判定**：执行 \u0060atb serve\u0060 后，退出码 0、输出含复用提示与地址；原看板进程仍存活、原端口仍由它监听。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 无法确认服务可用时，明确报告端口已有监听与健康检查失败（异常流程）"},{"k":"add","t":""},{"k":"add","t":"- **场景**：端口上已有监听，但健康检查始终无法确认可用（用户报告的形态是持续超时；等义形态是持续失败）——CLI 无法判断该看板是否可用。"},{"k":"add","t":"- **预期**：CLI 终端输出必须让人判断真实处境——**端口已有监听**且**健康检查未通过/超时**（或等义的明确说明，需包含端口），而不是只有通用的「服务启动失败」。"},{"k":"add","t":"- **不得发生**：不把注定绑不上端口的重复启动包装成任何成功结论；不产生误导性的新 PID。"},{"k":"add","t":"- **退出码**：本单不约定（复用成功则 0；无法确认时按明确报错处理，具体由开发实现定夺）。"},{"k":"add","t":"- **判定**：执行后终端输出（stdout+stderr）合流含端口占用/已有监听与健康检查失败的说明；日志中不得再出现因本命令另起进程导致的端口占用报错（即不再盲目另起进程）。"},{"k":"add","t":""},{"k":"add","t":"### 不受影响的行为（回归保护，不另立编号）"},{"k":"add","t":""},{"k":"add","t":"- 端口空闲时的冷启动成功路径（输出「看板服务已后台启动」与 PID、日志路径）保持现状，由既有用例覆盖；"},{"k":"add","t":"- 探活成功时的复用与版本过旧自动重启路径保持现状；"},{"k":"add","t":"- 已有看板的健康接口最终恢复正常时，用户再次执行 \u0060atb serve\u0060 应走 EXPECT-01 复用。"},{"k":"add","t":""},{"k":"add","t":"## 测试口径与待确认事项"},{"k":"add","t":""},{"k":"add","t":"**已采用的口径（人工作答，方案 3）**：红灯用例以 mock 等义形态登记——EXPECT-01 用「首次探活注入 500 后恢复」断言复用现有实例，EXPECT-02 用「健康持续 500」断言明确提示端口已有监听。两条用例实测红灯、lint 0 错 0 警，命中最优实现的判定缺口（探活失败 ≠ 端口空闲的两态折叠）。依据：上游方案被否（依赖 litenvi-node 新能力，周期长，不应阻塞本单验收，可另行提上游需求）；lint 豁免方案被否（违反「不得修改 lint 规则/忽略项换取通过」铁律）。"},{"k":"add","t":""},{"k":"add","t":"**留档缺口（后续补强，不在本单阻塞）**：「真实 1.5 秒 socket 探活超时」触发形态在 litenvi-node 0.1.0 mock 世界不可表达（lite-http 内存实现不消费 \u0060timeout\u0060 选项、不派发 \u0060timeout\u0060 事件；原生 http/子进程直连被 \u0060atb/no-blacklist-module-imports\u0060 禁止）。真实 socket 版用例已试写并验证红灯，因 lint 不可入库，完整设计与上游需求草案保留在 test-cases.md「能力缺口与后续补强」一节；待上游支持超时表达或开放原生对照通道后，重新 refine 本单按该设计补强用例。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261127-002/design.md","status":"M","lines":{"added":["- 引入来源：REQ-20260902-003（\u0060atb serve\u0060 一键启动看板服务，编号经 \u0060atb list\u0060 / 条目目录核验存在）——serve 的探活 \u0060f_probeHealth\u0060 自引入起就把请求 \u0060timeout: 1500\u0060 的超时与连接拒绝一并归为 \u0060{ ok: false }\u0060，探活失败一律走冷启动；「复用现有实例 / 版本过旧自动重启」由后续单（代码注释标注 BUG-20260907-017，该编号在 \u0060atb list\u0060 与条目目录中已不可核验，可能随历史迁移退役）加入，未同步修正「失败 ≠ 未启动」的两态判定，超时误报由此保留至今。","读代码确认（工作区 \u0060scripts/atb.mjs\u0060，\u0060f_serveCmd\u0060 / \u0060f_probeHealth\u0060）：","","1. \u0060f_probeHealth\u0060 对 \u0060/api/health\u0060 的探测把三种结局折叠成两态：响应 200 → \u0060{ ok: true }\u0060；\u0060req.on('error')\u0060（连接拒绝等）与 \u0060req.on('timeout')\u0060（已有服务但 1.5 秒未应答）都 → \u0060{ ok: false }\u0060。超时与拒绝信息在返回值里丢失，调用方无法区分「端口空闲」与「已有看板未应答」。","2. \u0060f_serveCmd\u0060 只认 \u0060health.ok\u0060：非 ok 一律走冷启动，在已被监听的端口上另起守护进程——新进程必然 \u0060EADDRINUSE\u0060 退出（日志写「端口已被占用」）。","3. 冷启动后的重试循环（25 次 × 200ms 睡眠 + 探活）在持续超时场景下每次探活都耗满 1.5 秒（约 44 秒后放弃），最终只输出通用「✗ 服务启动失败，日志：…」，不含端口占用与健康超时线索；在「慢看板随后恢复」场景下，重试探活拿到 200 反而让 CLI 谎报「✓ 看板服务已后台启动」并报出已死进程的 PID。","4. 修复方向（供开发参考，不在分析阶段实现）：探活结果至少区分「连接拒绝（端口空闲）」「超时/失败（端口可能有服务）」；后者的候选路径——延长确认式复探、经端口占用探测给出明确提示——取舍与文案由开发按 README 预期行为定夺。","","## 测试装配设计（红灯用例口径，已人工作答采用方案 3）","","- 红灯用例以 mock 等义形态登记（\u0060scripts/tests/bin/tasks/serve-probe-recovery-bug-20261127-002.test.mjs\u0060）：「真实 1.5 秒探活超时」在 litenvi-node 0.1.0 mock 世界不可表达，改用「首次探活注入 500 后恢复」「健康持续 500」两个等义触发，断言同一用户可见行为（复用 / 明确报错）。真实 socket 设计留档 test-cases.md，待上游补强。","- 「端口已有看板」用 litenvi **虚拟服务**（\u0060liteServer listen({ virtual: true, host, port })\u0060）表达，不绑真实 socket——若假看板真实绑端口，serve 冷启动派生的内存守护进程会 EADDRINUSE 退出，其 ProcessExitError 以未捕获异常逸出宿主测试进程，破坏被测场景。","- 开发实现时注意 EXPECT-01 的红灯形态：修复若只针对「超时延长等待」而不区分「探活失败但端口有活看板」，SC-01 的错误注入形态可验证其行为护栏。",""],"removed":["本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）",""],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 引入来源（源单）"},{"k":"ctx","t":""},{"k":"del","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":"- 引入来源：REQ-20260902-003（\u0060atb serve\u0060 一键启动看板服务，编号经 \u0060atb list\u0060 / 条目目录核验存在）——serve 的探活 \u0060f_probeHealth\u0060 自引入起就把请求 \u0060timeout: 1500\u0060 的超时与连接拒绝一并归为 \u0060{ ok: false }\u0060，探活失败一律走冷启动；「复用现有实例 / 版本过旧自动重启」由后续单（代码注释标注 BUG-20260907-017，该编号在 \u0060atb list\u0060 与条目目录中已不可核验，可能随历史迁移退役）加入，未同步修正「失败 ≠ 未启动」的两态判定，超时误报由此保留至今。"},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"del","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"读代码确认（工作区 \u0060scripts/atb.mjs\u0060，\u0060f_serveCmd\u0060 / \u0060f_probeHealth\u0060）："},{"k":"add","t":""},{"k":"add","t":"1. \u0060f_probeHealth\u0060 对 \u0060/api/health\u0060 的探测把三种结局折叠成两态：响应 200 → \u0060{ ok: true }\u0060；\u0060req.on('error')\u0060（连接拒绝等）与 \u0060req.on('timeout')\u0060（已有服务但 1.5 秒未应答）都 → \u0060{ ok: false }\u0060。超时与拒绝信息在返回值里丢失，调用方无法区分「端口空闲」与「已有看板未应答」。"},{"k":"add","t":"2. \u0060f_serveCmd\u0060 只认 \u0060health.ok\u0060：非 ok 一律走冷启动，在已被监听的端口上另起守护进程——新进程必然 \u0060EADDRINUSE\u0060 退出（日志写「端口已被占用」）。"},{"k":"add","t":"3. 冷启动后的重试循环（25 次 × 200ms 睡眠 + 探活）在持续超时场景下每次探活都耗满 1.5 秒（约 44 秒后放弃），最终只输出通用「✗ 服务启动失败，日志：…」，不含端口占用与健康超时线索；在「慢看板随后恢复」场景下，重试探活拿到 200 反而让 CLI 谎报「✓ 看板服务已后台启动」并报出已死进程的 PID。"},{"k":"add","t":"4. 修复方向（供开发参考，不在分析阶段实现）：探活结果至少区分「连接拒绝（端口空闲）」「超时/失败（端口可能有服务）」；后者的候选路径——延长确认式复探、经端口占用探测给出明确提示——取舍与文案由开发按 README 预期行为定夺。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"ctx","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"}]},{"start":22,"rows":[{"k":"ctx","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"ctx","t":"未使用开源库的条目不创建该文件。"},{"k":"ctx","t":""},{"k":"add","t":"## 测试装配设计（红灯用例口径，已人工作答采用方案 3）"},{"k":"add","t":""},{"k":"add","t":"- 红灯用例以 mock 等义形态登记（\u0060scripts/tests/bin/tasks/serve-probe-recovery-bug-20261127-002.test.mjs\u0060）：「真实 1.5 秒探活超时」在 litenvi-node 0.1.0 mock 世界不可表达，改用「首次探活注入 500 后恢复」「健康持续 500」两个等义触发，断言同一用户可见行为（复用 / 明确报错）。真实 socket 设计留档 test-cases.md，待上游补强。"},{"k":"add","t":"- 「端口已有看板」用 litenvi **虚拟服务**（\u0060liteServer listen({ virtual: true, host, port })\u0060）表达，不绑真实 socket——若假看板真实绑端口，serve 冷启动派生的内存守护进程会 EADDRINUSE 退出，其 ProcessExitError 以未捕获异常逸出宿主测试进程，破坏被测场景。"},{"k":"add","t":"- 开发实现时注意 EXPECT-01 的红灯形态：修复若只针对「超时延长等待」而不区分「探活失败但端口有活看板」，SC-01 的错误注入形态可验证其行为护栏。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"}]}]}}],"entryFields":[]},{"short":"825796a","subject":"test: atb serve 在已有看板探活超时时误报启动失败 BUG-20261127-002","config":[],"tests":[{"path":"scripts/tests/bin/tasks/serve-probe-recovery-bug-20261127-002.test.mjs","status":"A","added":["首次探活失败后恢复时 serve 应复用现有看板","健康检查持续失败时 serve 应明确提示端口已有监听"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["import assert from 'node:assert/strict';","import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';","import { test } from 'node:test';","import path from 'node:path';","import { fileURLToPath } from 'node:url';","import liteFs from 'litenvi-node/lite-fs.mjs';","import liteHttp from 'litenvi-node/lite-http.mjs';","import liteServer from 'litenvi-node/lite-server.mjs';","import liteChildProcess from 'litenvi-node/lite-child_process.mjs';","import { liteProcess } from 'litenvi-node/lite-process.mjs';","import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';","import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';","// 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）","t_installNodeCommands();","t_installOsCommands();","","// BUG-20261127-002：atb serve 在已有看板探活失败时误报启动失败。","// mock 等义形态（人工作答口径 3）：探活的「1.5 秒超时」在 litenvi-node 0.1.0 mock 世界不可表达","// （lite-http 内存实现不消费 timeout 选项、不派发 timeout 事件），以「首次探活注入 500 后恢复 /","// 健康持续 500」等义触发同一用户可见行为（复用现有实例 / 明确报错端口已有监听）。","","const f_ROOT = '/mock/project';","const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));","const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));","","// 私有：取一个真实空闲端口（默认转发真实 http Server 绑定后关闭），供内存看板声明监听。","async function f_freePort() {","  const socket = liteServer.createServer();","  await new Promise((resolve, reject) => { socket.once('error', reject); socket.listen(0, '127.0.0.1', resolve); });","  const port = socket.address().port;","  await new Promise(resolve => socket.close(resolve));","  return port;","}","","// 私有：装配 litenvi mock 世界（文件/网络/子进程/进程门面 + 注册表），在 mock 世界内登记","// 端口上的内存假看板（健康接口返回给定状态码与生产同形 JSON），按需让首次 /api/health","// 探活注入 500（once 命中即自毁，其后探活恢复真实路由），spawn atb serve 并等退出。","async function f_serveInMockWorld(t, port, healthStatus, { failFirstProbe = false } = {}) {","  liteFs.t_mock({ exclude: [f_REPO, f_LIB] });","  liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();","  liteProcess.t_mock({ cwd: f_ROOT });","  liteFs.mkdirSync('/tmp', { recursive: true });","  liteFs.mkdirSync(\u0060${f_ROOT}/agent-team-board/data\u0060, { recursive: true });","  liteFs.writeFileSync('/mock/registry.json', JSON.stringify({ version: 1, projects: [f_ROOT] }));","  // 假看板用 litenvi 虚拟服务形态（真实域名+端口，不绑真实 socket）：mock 世界里「端口已有","  // 看板」由内存传输登记表达；若用真实绑定，serve 冷启动的内存守护进程会真实绑同一端口并","  // 以 EADDRINUSE 退出，退出意图以未捕获异常逸出到宿主，反而改变被测场景。","  const board = liteServer.createServer((req, res) => {","    const at = req.url.indexOf('?');","    const target = at === -1 ? req.url : req.url.slice(0, at);","    if (target === '/api/health') {","      res.writeHead(healthStatus, { 'content-type': 'application/json' });","      res.end(JSON.stringify({ startedAt: new Date().toISOString(), pid: 424242 }));","      return;","    }","    res.writeHead(404, { 'content-type': 'application/json' });","    res.end(JSON.stringify({ error: 'not found' }));","  });","  await new Promise((resolve, reject) => { board.once('error', reject); board.listen({ virtual: true, host: '127.0.0.1', port }, resolve); });","  t.after(async () => {","    await new Promise(resolve => board.close(() => resolve()));","    liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock();","  });","  if (failFirstProbe) liteHttp.t_inject({ path: '/api/health', method: 'GET', status: 500, once: true });","  const child = liteChildProcess.spawn('atb', ['serve'], { cwd: f_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json', ATB_SHUTDOWN_FORCE_MS: '300' }) });","  let stdout = '', stderr = '';","  child.stdout.on('data', chunk => { stdout += chunk; });","  child.stderr.on('data', chunk => { stderr += chunk; });","  const result = await liteChildProcess.waitForClose(child);","  return { result, stdout, stderr };","}","","// 私有：经内存世界对指定端口发一次真实健康请求，返回状态码（独立观测看板仍存活）。","function f_boardHealth(port) {","  return new Promise((resolve, reject) => {","    const request = liteHttp.get(\u0060http://127.0.0.1:${port}/api/health\u0060, response => {","      response.resume();","      response.on('end', () => resolve(response.statusCode));","      response.on('error', reject);","    });","    request.on('error', reject);","  });","}","","/**"," * 场景：端口上已有健康看板，首次探活被注入 500 失败后恢复（探活暂时失败的等义形态）。"," * 输入：【文件】内存项目、日志目录和注册表；【服务】内存假看板健康接口 200；【网络】首次 /api/health 注入 500（once）。"," * 预期：serve 复用现有实例——退出码 0，输出复用提示与地址；不谎报「已后台启动」、不报「服务启动失败」；假看板仍存活。"," * 单号：BUG-20261127-002（EXPECT-01）。"," */","test('首次探活失败后恢复时 serve 应复用现有看板', async function testReuseAfterFailedProbe(t) {","  const port = await f_freePort();","  const { result, stdout, stderr } = await f_serveInMockWorld(t, port, 200, { failFirstProbe: true });","","  assert.equal(result.code, 0, \u0060已有健康看板时 serve 应成功退出：stdout=${stdout} stderr=${stderr}\u0060);","  assert.ok(stdout.includes('复用现有实例'), \u0060应输出复用现有实例提示，实际输出：${stdout}\u0060);","  assert.ok(stdout.includes(\u0060http://127.0.0.1:${port}\u0060), \u0060复用提示应带可打开地址，实际输出：${stdout}\u0060);","  assert.ok(!stdout.includes('已后台启动'), \u0060复用路径不得谎报已后台启动（误导用户 kill 已死进程），实际输出：${stdout}\u0060);","  assert.ok(!stdout.includes('服务启动失败') && !stderr.includes('服务启动失败'), \u0060探活暂时失败不得报服务启动失败，实际输出：stdout=${stdout} stderr=${stderr}\u0060);","  assert.equal(await f_boardHealth(port), 200, '复用后原看板健康接口应仍可用');","});","","/**"," * 场景：端口上已有看板但健康接口持续 500（健康检查持续失败的等义形态），serve 无法确认可用。"," * 输入：【文件】内存项目、日志目录和注册表；【服务】内存假看板健康接口恒 500。"," * 预期：输出明确说明端口已有监听且健康检查未通过（含端口），不得只给通用「服务启动失败」，不得谎报「已后台启动」。"," * 单号：BUG-20261127-002（EXPECT-02）。"," */","test('健康检查持续失败时 serve 应明确提示端口已有监听', async function testClearReportWhenHealthKeepsFailing(t) {","  const port = await f_freePort();","  const { stdout, stderr } = await f_serveInMockWorld(t, port, 500);","  const combined = stdout + stderr;","","  assert.ok(combined.includes(String(port)), \u0060报错应包含端口号 ${port} 让用户定位处境，实际输出：${combined}\u0060);","  assert.match(combined, /已有监听|已被占用|端口.*(占用|占用中)/, \u0060应明确说明端口已有监听，实际输出：${combined}\u0060);","  assert.match(combined, /健康检查/, \u0060应说明健康检查未通过，实际输出：${combined}\u0060);","  assert.ok(!combined.includes('已后台启动'), \u0060无法确认可用时不得包装成新实例成功，实际输出：${combined}\u0060);","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import path from 'node:path';"},{"k":"add","t":"import { fileURLToPath } from 'node:url';"},{"k":"add","t":"import liteFs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import liteHttp from 'litenvi-node/lite-http.mjs';"},{"k":"add","t":"import liteServer from 'litenvi-node/lite-server.mjs';"},{"k":"add","t":"import liteChildProcess from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import { liteProcess } from 'litenvi-node/lite-process.mjs';"},{"k":"add","t":"import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';"},{"k":"add","t":"import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';"},{"k":"add","t":"// 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）"},{"k":"add","t":"t_installNodeCommands();"},{"k":"add","t":"t_installOsCommands();"},{"k":"add","t":""},{"k":"add","t":"// BUG-20261127-002：atb serve 在已有看板探活失败时误报启动失败。"},{"k":"add","t":"// mock 等义形态（人工作答口径 3）：探活的「1.5 秒超时」在 litenvi-node 0.1.0 mock 世界不可表达"},{"k":"add","t":"// （lite-http 内存实现不消费 timeout 选项、不派发 timeout 事件），以「首次探活注入 500 后恢复 /"},{"k":"add","t":"// 健康持续 500」等义触发同一用户可见行为（复用现有实例 / 明确报错端口已有监听）。"},{"k":"add","t":""},{"k":"add","t":"const f_ROOT = '/mock/project';"},{"k":"add","t":"const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));"},{"k":"add","t":"const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));"},{"k":"add","t":""},{"k":"add","t":"// 私有：取一个真实空闲端口（默认转发真实 http Server 绑定后关闭），供内存看板声明监听。"},{"k":"add","t":"async function f_freePort() {"},{"k":"add","t":"  const socket = liteServer.createServer();"},{"k":"add","t":"  await new Promise((resolve, reject) => { socket.once('error', reject); socket.listen(0, '127.0.0.1', resolve); });"},{"k":"add","t":"  const port = socket.address().port;"},{"k":"add","t":"  await new Promise(resolve => socket.close(resolve));"},{"k":"add","t":"  return port;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：装配 litenvi mock 世界（文件/网络/子进程/进程门面 + 注册表），在 mock 世界内登记"},{"k":"add","t":"// 端口上的内存假看板（健康接口返回给定状态码与生产同形 JSON），按需让首次 /api/health"},{"k":"add","t":"// 探活注入 500（once 命中即自毁，其后探活恢复真实路由），spawn atb serve 并等退出。"},{"k":"add","t":"async function f_serveInMockWorld(t, port, healthStatus, { failFirstProbe = false } = {}) {"},{"k":"add","t":"  liteFs.t_mock({ exclude: [f_REPO, f_LIB] });"},{"k":"add","t":"  liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();"},{"k":"add","t":"  liteProcess.t_mock({ cwd: f_ROOT });"},{"k":"add","t":"  liteFs.mkdirSync('/tmp', { recursive: true });"},{"k":"add","t":"  liteFs.mkdirSync(\u0060${f_ROOT}/agent-team-board/data\u0060, { recursive: true });"},{"k":"add","t":"  liteFs.writeFileSync('/mock/registry.json', JSON.stringify({ version: 1, projects: [f_ROOT] }));"},{"k":"add","t":"  // 假看板用 litenvi 虚拟服务形态（真实域名+端口，不绑真实 socket）：mock 世界里「端口已有"},{"k":"add","t":"  // 看板」由内存传输登记表达；若用真实绑定，serve 冷启动的内存守护进程会真实绑同一端口并"},{"k":"add","t":"  // 以 EADDRINUSE 退出，退出意图以未捕获异常逸出到宿主，反而改变被测场景。"},{"k":"add","t":"  const board = liteServer.createServer((req, res) => {"},{"k":"add","t":"    const at = req.url.indexOf('?');"},{"k":"add","t":"    const target = at === -1 ? req.url : req.url.slice(0, at);"},{"k":"add","t":"    if (target === '/api/health') {"},{"k":"add","t":"      res.writeHead(healthStatus, { 'content-type': 'application/json' });"},{"k":"add","t":"      res.end(JSON.stringify({ startedAt: new Date().toISOString(), pid: 424242 }));"},{"k":"add","t":"      return;"},{"k":"add","t":"    }"},{"k":"add","t":"    res.writeHead(404, { 'content-type': 'application/json' });"},{"k":"add","t":"    res.end(JSON.stringify({ error: 'not found' }));"},{"k":"add","t":"  });"},{"k":"add","t":"  await new Promise((resolve, reject) => { board.once('error', reject); board.listen({ virtual: true, host: '127.0.0.1', port }, resolve); });"},{"k":"add","t":"  t.after(async () => {"},{"k":"add","t":"    await new Promise(resolve => board.close(() => resolve()));"},{"k":"add","t":"    liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock();"},{"k":"add","t":"  });"},{"k":"add","t":"  if (failFirstProbe) liteHttp.t_inject({ path: '/api/health', method: 'GET', status: 500, once: true });"},{"k":"add","t":"  const child = liteChildProcess.spawn('atb', ['serve'], { cwd: f_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json', ATB_SHUTDOWN_FORCE_MS: '300' }) });"},{"k":"add","t":"  let stdout = '', stderr = '';"},{"k":"add","t":"  child.stdout.on('data', chunk => { stdout += chunk; });"},{"k":"add","t":"  child.stderr.on('data', chunk => { stderr += chunk; });"},{"k":"add","t":"  const result = await liteChildProcess.waitForClose(child);"},{"k":"add","t":"  return { result, stdout, stderr };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：经内存世界对指定端口发一次真实健康请求，返回状态码（独立观测看板仍存活）。"},{"k":"add","t":"function f_boardHealth(port) {"},{"k":"add","t":"  return new Promise((resolve, reject) => {"},{"k":"add","t":"    const request = liteHttp.get(\u0060http://127.0.0.1:${port}/api/health\u0060, response => {"},{"k":"add","t":"      response.resume();"},{"k":"add","t":"      response.on('end', () => resolve(response.statusCode));"},{"k":"add","t":"      response.on('error', reject);"},{"k":"add","t":"    });"},{"k":"add","t":"    request.on('error', reject);"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：端口上已有健康看板，首次探活被注入 500 失败后恢复（探活暂时失败的等义形态）。"},{"k":"add","t":" * 输入：【文件】内存项目、日志目录和注册表；【服务】内存假看板健康接口 200；【网络】首次 /api/health 注入 500（once）。"},{"k":"add","t":" * 预期：serve 复用现有实例——退出码 0，输出复用提示与地址；不谎报「已后台启动」、不报「服务启动失败」；假看板仍存活。"},{"k":"add","t":" * 单号：BUG-20261127-002（EXPECT-01）。"},{"k":"add","t":" */"},{"k":"add","t":"test('首次探活失败后恢复时 serve 应复用现有看板', async function testReuseAfterFailedProbe(t) {"},{"k":"add","t":"  const port = await f_freePort();"},{"k":"add","t":"  const { result, stdout, stderr } = await f_serveInMockWorld(t, port, 200, { failFirstProbe: true });"},{"k":"add","t":""},{"k":"add","t":"  assert.equal(result.code, 0, \u0060已有健康看板时 serve 应成功退出：stdout=${stdout} stderr=${stderr}\u0060);"},{"k":"add","t":"  assert.ok(stdout.includes('复用现有实例'), \u0060应输出复用现有实例提示，实际输出：${stdout}\u0060);"},{"k":"add","t":"  assert.ok(stdout.includes(\u0060http://127.0.0.1:${port}\u0060), \u0060复用提示应带可打开地址，实际输出：${stdout}\u0060);"},{"k":"add","t":"  assert.ok(!stdout.includes('已后台启动'), \u0060复用路径不得谎报已后台启动（误导用户 kill 已死进程），实际输出：${stdout}\u0060);"},{"k":"add","t":"  assert.ok(!stdout.includes('服务启动失败') && !stderr.includes('服务启动失败'), \u0060探活暂时失败不得报服务启动失败，实际输出：stdout=${stdout} stderr=${stderr}\u0060);"},{"k":"add","t":"  assert.equal(await f_boardHealth(port), 200, '复用后原看板健康接口应仍可用');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：端口上已有看板但健康接口持续 500（健康检查持续失败的等义形态），serve 无法确认可用。"},{"k":"add","t":" * 输入：【文件】内存项目、日志目录和注册表；【服务】内存假看板健康接口恒 500。"},{"k":"add","t":" * 预期：输出明确说明端口已有监听且健康检查未通过（含端口），不得只给通用「服务启动失败」，不得谎报「已后台启动」。"},{"k":"add","t":" * 单号：BUG-20261127-002（EXPECT-02）。"},{"k":"add","t":" */"},{"k":"add","t":"test('健康检查持续失败时 serve 应明确提示端口已有监听', async function testClearReportWhenHealthKeepsFailing(t) {"},{"k":"add","t":"  const port = await f_freePort();"},{"k":"add","t":"  const { stdout, stderr } = await f_serveInMockWorld(t, port, 500);"},{"k":"add","t":"  const combined = stdout + stderr;"},{"k":"add","t":""},{"k":"add","t":"  assert.ok(combined.includes(String(port)), \u0060报错应包含端口号 ${port} 让用户定位处境，实际输出：${combined}\u0060);"},{"k":"add","t":"  assert.match(combined, /已有监听|已被占用|端口.*(占用|占用中)/, \u0060应明确说明端口已有监听，实际输出：${combined}\u0060);"},{"k":"add","t":"  assert.match(combined, /健康检查/, \u0060应说明健康检查未通过，实际输出：${combined}\u0060);"},{"k":"add","t":"  assert.ok(!combined.includes('已后台启动'), \u0060无法确认可用时不得包装成新实例成功，实际输出：${combined}\u0060);"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"a536659","subject":"fix: atb serve 在已有看板探活超时时误报启动失败 BUG-20261127-002","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261127-002/README.md","status":"A"},{"path":"agent-team-board/data/bugs/BUG-20261127-002/design.md","status":"A"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":2,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```

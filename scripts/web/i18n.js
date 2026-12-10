@@ -9,6 +9,209 @@
 
 // ---------- 英文词典（静态精确：键 = 中文原文全文） ----------
 const EN = {
+    // REQ-20261201-012：批次退役、面板改 loop 视图——新标题 / 按钮与新句子（旧「创建任务」句不再透出）
+  "AI 开发 loop": "AI development loop",
+  "AI 分析 loop": "AI analysis loop",
+  "复制调度提示词": "Copy dispatch prompt",
+  "终止本轮": "End this round",
+  // REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：AI 开发 / AI 分析分区首帧与读取失败态的
+  // 悬停说明（「读取中…」「读取失败：◇」「重试」「已复制」沿用既有词条；带原因的拼接句见 EN_DYNAMIC）
+  "面板状态读取中，等读取完成后再开始": "Panel status is loading; wait for it to finish before starting",
+  "面板状态读取失败，点「重试」恢复后再开始": "Panel status failed to load; click \"Retry\" to recover before starting",
+  // REQ-20261206-001 在途运行人工强制收尾：面板入口按钮、确认框（标题 / 后果说明 / 原因标签 / 按钮）、
+  // 入口悬停说明（带条目 / 运行 / 占用者、字数、成功提示的拼接句见 EN_DYNAMIC）
+  "强制收尾": "Force close out",
+  "强制收尾这条执行？": "Force close out this run?",
+  "收尾后会释放实施锁，条目回到已计划队列，可以被重新领取。": "After close-out the implementation lock is released and the item returns to the planned queue, ready to be claimed again.",
+  "仅在确认执行子代理的会话已经结束（会话被关掉、不再响应）时使用；子代理还在运行时收尾，两个执行会撞在一起。": "Use this only after confirming the subagent session has ended (closed or no longer responding); closing out while it still runs makes two runs collide.",
+  "该条目的工作区会停放，已写入的改动保留。": "The item's worktree will be parked; changes already written are kept.",
+  "原因（必填）": "Reason (required)",
+  "确认强制收尾": "Force close out",
+  "收尾中…": "Closing out…",
+  "子代理会话已意外中断、不再交回执时使用：释放实施锁，条目回到已计划，可重新领取": "Use when the subagent session has unexpectedly ended and will never submit a receipt: releases the implementation lock and returns the item to planned so it can be claimed again",
+  "开始": "Start",
+  "复制调度提示词并开始一轮（子代理模型跟随主调度会话）": "Copy the dispatch prompt and start a round (subagent model follows the dispatcher session)",
+  "停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止": "Stop dispatching further items; this round's records are kept; stop in-flight subagents in their own sessions",
+  "✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送": "✓ Dispatch prompt copied; paste it into an Agent session of this project",
+  '已计划队列（最旧优先）：◇——运行中新置计划的条目自动进入队列。开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空（复制成功 ≠ 执行中，登记运行后才算执行中）；提示词通用，可在任意一种 Agent 会话粘贴执行。': 'Planned queue (oldest first): $1 — items planned while running join automatically. Starting a round = copy the dispatch prompt and paste it into an Agent session; subagents keep claiming until the queue is empty (copied ≠ running; it counts as running only after the run is registered). The prompt is agent-agnostic and can run in any Agent session.',
+  // REQ-20260908-024 AI 测试 loop：任务页签「AI 测试」分区、待测试档入口、启动区 / 运行面板、记录逐条绿红、
+  // 终止确认框、读取失败说明，以及面板「开始」被服务端拒绝的两类原因（toast；带编号的拼接句见 EN_DYNAMIC）
+  "AI 测试": "AI testing",
+  "▶ AI 测试": "▶ AI testing",
+  "AI 测试 loop": "AI testing loop",
+  "点击跳到任务页「AI 测试」分区：AI 测试给待测试条目只补用例，与勾选无关": "Jump to the AI testing section of the Tasks page: AI testing adds test cases only for items awaiting test, independent of checkboxes",
+  "暂无待测试条目：条目开发上报后进入待测试队列": "No items awaiting test: items enter the queue once their development is reported",
+  "复制调度提示词并开始一轮（子代理以 QA 身份只补用例、不改业务实现）": "Copy the dispatch prompt and start a round (subagents act as QA: they add test cases only and never change business code)",
+  "复制调度提示词，粘贴到任意 Agent 会话即可开始领取": "Copy the dispatch prompt and paste it into any Agent session to start claiming",
+  "AI 测试面板加载中…": "Loading the AI testing panel…",
+  "暂无待测试条目：开发上报后的条目会自动进入队列。": "No items awaiting test: items enter the queue automatically once their development is reported.",
+  "（空，等待条目开发上报）": "(empty, waiting for items to be reported)",
+  "可领": "Claimable",
+  "新用例": "New cases",
+  "绿": "Green",
+  "红": "Red",
+  "新增用例": "Cases added",
+  "合回": "Merge",
+  "流转": "Transition",
+  "已合回": "Merged back",
+  "合回待补做": "Merge pending",
+  "无合回步骤": "No merge step",
+  "已退回已计划": "Returned to planned",
+  "停在待测试": "Stays in test",
+  "退回失败": "Return failed",
+  "等待子代理回执": "Waiting for the subagent's receipt",
+  "已用时长": "Time elapsed",
+  "等待合回补做": "Waiting for the merge to be completed",
+  "已开始一轮：等待调度会话领取": "Round started: waiting for the dispatcher session to claim",
+  "任务已人工终止：停止派发后续项；在途子代理请在对应子代理会话人工停止；之后可以再点「开始」开新一轮。": "Task aborted manually: no further items are dispatched; stop in-flight subagents in their own sessions. You can click \"Start\" again to begin a new round.",
+  "本轮待测试队列已处理完毕：可再点「开始」开新一轮（运行中新上报的条目会重新进入队列）。": "This round has drained the items-awaiting-test queue: click \"Start\" to begin a new round (items reported while the round was running re-enter the queue).",
+  "AI 测试只补用例、不改业务实现：新用例有红灯时，合回后条目自动退回「已计划」交 AI 开发修正；全绿则停在「待测试」等人工确认完成。": "AI testing adds test cases only and never changes business code: when a new case is red, the item automatically returns to Planned after the merge so AI development can fix it; when all are green it stays In test, waiting for a human to confirm completion.",
+  "终止 AI 测试任务？": "Abort AI testing task?",
+  "确认后停止派发后续项：不再领取下一项，本轮全部处理记录保留；在途测试不受影响（子代理仍可交回执，新用例照常核验、合回）。在途子代理需在对应 Agent 会话人工停止。之后可以再点「开始」开新一轮。": "After confirming, no further items are dispatched: the next item is no longer claimed and all records of this round are kept; the in-flight test is unaffected (the subagent can still submit its receipt, and its new cases are verified and merged as usual). Stop in-flight subagents manually in their own Agent sessions. You can click \"Start\" again afterwards to begin a new round.",
+  "当前没有待测试条目：条目开发上报（atb report）后进入待测试队列": "No items awaiting test: items enter the queue once their development is reported (atb report)",
+  "当前没有待测试条目：有条目的新用例已核验通过、合回等待定时测试结束后自动补做": "No items awaiting test: some items have verified new cases whose merge is waiting for the scheduled test run to end",
+  // BUG-20261206-002：AI 开发被拒的裸原因（不带括号说明）；追加的拷贝结果句见 EN_DYNAMIC
+  "已有进行中的任务：同一时间只有一轮执行": "Already running: only one round runs at a time",
+  "已有进行中的任务：同一时间只有一轮执行（在途运行未收尾：等待子代理交回执；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）": "Already running: only one round runs at a time (the in-flight run has not closed out: wait for the subagent's receipt; to continue this round in a new session click \"Copy dispatch prompt\"; to start over, click \"End this round\" first)",
+  "已有进行中的任务：同一时间只有一轮执行（本轮已开始、等待调度会话领取；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）": "Already running: only one round runs at a time (the round has started and is waiting for the dispatcher session to claim; to continue it in a new session click \"Copy dispatch prompt\"; to start over, click \"End this round\" first)",
+  // REQ-20260908-024 规格 8 第 4 条：按条目发起（队列行入口按钮 / 悬停说明 / 复制失败提示）
+  "按条目发起": "Start for this item",
+  "为该条目发起 AI 测试：本轮只领取并测试该条目，该条收尾后本轮自动结束": "Start AI testing for this item: this round claims and tests only this item, and the round ends automatically once the item is finished",
+  "任务已发起，但复制失败：请到提示词分区选中提示词手动复制，或点「重新复制」（不会产生新任务）": "The task was started, but the copy failed: select and copy the prompt manually in the Prompt pane, or click \"Recopy\" (this does not create a new task)",
+  // REQ-20261125-005 独立工作区：切换按钮 / 提示条 / 卡片标注 / 基本信息格 / 运行记录一格
+  "复制给 Agent": "Copy for Agent",
+  "同步目标分支时遇到 Git 内容冲突": "Git reported a content conflict while merging the target branch",
+  "切换到工作区": "Switch to workspace",
+  "切回看板目录": "Back to board folder",
+  "当前显示工作区里的在途内容，尚未合回 dev": "Showing in-progress content from the workspace; not merged into dev yet",
+  "工作区已合回并删除，已切回看板目录": "Workspace merged and removed; switched back to the board folder",
+  "工作区中未找到": "Not found in workspace",
+  "读取失败": "Failed to load",
+  "工作区目录无效": "Invalid workspace folder",
+  "独立工作区": "Separate workspace",
+  "已停放": "Parked",
+  "已合回，清理待处理": "Merged; cleanup pending",
+  "重试清理": "Retry cleanup",
+  "已合回，收口待处理": "Merged; verification pending",
+  "重试收口": "Retry verification",
+  // BUG-20261129-008：在当前 dev 上重新复验（提示条按钮 / 确认框标题与按钮 / 置灰原因 / 成功提示与固定说明句）
+  "在当前 dev 上重新复验": "Re-verify on current dev",
+  "开始复验": "Start verification",
+  "dev 未检出，无法确定要验证的提交": "dev is not checked out, so the commit to verify is unknown",
+  // BUG-20261204-004：解除清理记录（提示条按钮 / 确认框标题与按钮 / 原因输入框占位 / 两行影响说明 /
+  // 成功提示；卡片标注等处的动态拼接句见 EN_DYNAMIC）
+  "解除清理记录": "Release pending cleanup",
+  "确认解除": "Confirm release",
+  "解除原因（必填）": "Reason (required)",
+  "这次合回的提交保留在 dev 上，不再复验。": "The commits merged by this close-out stay on dev and will not be re-verified.",
+  "工作区和工作分支保留；解除后可以重新认领，继续开发。": "The workspace and its branches are kept; after release the item can be claimed again to continue development.",
+  "已解除清理记录，可重新认领后继续开发": "Pending cleanup released; the item can be claimed again to continue development",
+  // BUG-20261130-003：复验信息异步核对的进行中提示与失败降级提示
+  "正在核对 dev 提交…": "Checking the dev commit…",
+  "Git 查询失败，复验信息暂不可用": "Git query failed; verification info is temporarily unavailable",
+  // BUG-20261202-007：收口复验异步任务——进行中阶段提示（提示条）、互斥冲突提示与中断警示
+  "重新复验中…": "Re-verifying…",
+  "收口处理中…": "Closing out…",
+  "该条目的收口复验已在进行中，请等待完成后再发起": "A close-out verification is already running for this item; wait for it to finish before starting another",
+  "⚠ 上次复验被打断，未得出结论（不计通过）": "⚠ The last verification was interrupted; no conclusion was recorded (not counted as passed)",
+  "已在当前 dev 上重新复验通过": "Re-verified on current dev",
+  "将在该版本上重新运行 lint 和本单登记用例。复验期间 dev 再次前进时，本次结果作废。": "Lint and the registered cases of this item will run again on this commit. If dev moves forward again during the run, the result is void.",
+  "工作区和临时分支已清理": "Workspace and temporary branches removed",
+  "合回失败": "Merge failed",
+  "工作区": "Workspace",
+  "在途": "In progress",
+  "已合回并删除": "Merged and removed",
+  "交回分析": "Return to analysis",
+  "复制": "Copy",
+  "已复制": "Copied",
+  // BUG-20261126-004：复制入口改纯图标后，写入失败的反馈「复制失败」补英文（同文案的其它复制场景一并生效）
+  "复制失败": "Copy failed",
+  "重试": "Retry",
+  "查看该条目独立工作区里的在途内容，尚未合回 dev": "View the in-progress content of this item's separate workspace; not merged into dev yet",
+  "复制完整路径": "Copy the full path",
+  "重新读取工作区里的这份文档": "Re-read this document from the workspace",
+  // REQ-20261031-001 测试报告（覆盖率页签升级）：两块结构 + 基本信息生成按钮
+  "代码检视": "Code review",
+  // REQ-20261124-004 基本信息检视报告摘要区（标题 / 未生成说明）
+  "代码检视报告摘要": "Code review summary",
+  "尚未生成代码检视报告": "No code review report yet",
+  "自测报告": "Self-test report",
+  "尚无自测报告": "No self-test report yet",
+  "检视中…": "Reviewing…",
+  "测试用例覆盖率": "Test case coverage",
+  "复制全部未覆盖文件及行号": "Copy all uncovered files and line numbers",
+  // REQ-20261124-006 检视报告未覆盖源码查看：入口按钮 / 弹层标题与来源标注 / 加载反馈
+  //（重试与关闭沿用既有词条；带数字 / 服务端消息的拼接句见 EN_DYNAMIC）
+  "查看代码": "View code",
+  "查看未覆盖行的当前工作区源码": "View the current-workspace source of the uncovered lines",
+  "查看未覆盖源码": "View uncovered source",
+  "当前工作区源码，可能与报告生成时不同": "Source from the current workspace; may differ from when the report was generated",
+  "读取中…": "Reading…",
+  "关键代码变更": "Key code changes",
+  "正在加载开发代码变更…": "Loading development code changes…",
+  "尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。": "No development code changes yet — click Code review in Basic info to generate.",
+  // 测试报告第二块：聚合摘要行 + 「详情」弹提示框
+  "配置变更": "Config changes",
+  "测试用例变更": "Test case changes",
+  "公开接口变更": "Public interface changes",
+  // REQ-20261201-002 代码检视按提交逐笔：第四分类需求说明文档变更（条目 README 等规格文档）
+  "需求说明文档变更": "Requirement doc changes",
+  "详情": "Details",
+  "变更明细": "Change details",
+  "个文件": " file(s)",
+  "新增": "added",
+  "移除": "removed",
+  "条": " item(s)",
+  // BUG-20261124-001 代码检视：详情弹层的用例级标注（静态短语；带数字 / 路径 / 标题的拼接句见
+  // EN_DYNAMIC）。BUG-20261202-033：测试行不再追加用例总数与 AI 开发后变更口径段，相关词条已清理。
+  // REQ-20261208-004：测试行不再做开发基线对照，「缺少开发基线，无法统计」词条随之清理。
+  '无法按用例区分': 'Cannot be broken down by case',
+  '· 行': '· lines',
+  '用例正文未变，用例外代码有变更': 'Case bodies unchanged; code outside the cases changed',
+  '（无用例增删改）': 'No case additions, modifications or removals',
+  '无法按用例区分：文件解析失败，未计入用例计数': 'Cannot be broken down by case: the file failed to parse and is not counted in case totals',
+  '用例正文未变，用例外代码（导入 / 辅助函数 / 装配）有变更': 'Case bodies unchanged; code outside the cases (imports / helper functions / setup) changed',
+  '代码变更（相对 AI 开发开始）': 'Code changes (relative to the start of AI development)',
+  // BUG-20261201-005 代码检视详情弹层按提交时间线组织：测试行右栏第二个分框改按所选提交计算、
+  // 空分类与无文件提交的唯一空态文字、根目录文件的目录名
+  '代码变更（相对上一笔）': 'Code changes (relative to the previous commit)',
+  '无变更': 'No changes',
+  // BUG-20261202-005 EXPECT-09/10：变更明细弹层按分类列出有文件的提交；分类下没有提交的空态与英文译文
+  '本分类无变更': 'No changes in this category',
+  // BUG-20261202-032 EXPECT-03：变更明细弹层多笔提交时的排序方向标注
+  '按提交时间从旧到新排列': 'Sorted by commit time, oldest first',
+  '左侧暂无变更项': 'No changes on the left',
+  '根目录': 'Root',
+  // REQ-20261125-002 测试用例变更详情分框：用例明细区域标题、用例外代码短提示（用例同改时）
+  '用例明细': 'Case details',
+  '用例外代码有变更': 'Code outside the cases changed',
+  // REQ-20261124-007 基本信息「AI 开发前的用例执行情况」：标签 / 声明无红灯结论 / 空态
+  //（执行计数的拼接句见 EN_DYNAMIC；完成时间与声明原因为数据不翻译）
+  "AI 开发前的用例执行情况": "Test case results before AI development",
+  "未执行 · 已声明无红灯用例": "Not executed · no-red-tests declared",
+  "暂无分析用例执行记录": "No analysis test execution records yet",
+  '撤单重排或待人工决策复工后，被退回轮次的改动已混入工作区，无法再区分它们与开发前已有内容。': 'After a send-back-and-requeue or a pending-decision resume, changes from the interrupted round are already mixed into the working tree and can no longer be told apart from content that existed before development.',
+  '基线清单内容无法读取。': 'The baseline manifest content cannot be read.',
+  '基线清单记录的状态无法识别。': 'The state recorded in the baseline manifest is not recognized.',
+  // REQ-20261031-001 设置页：左栏分类 + 单屏面板（代码规范去配置化，规则以项目 eslint.config.mjs 为准）
+  "设置分区": "Settings sections",
+  "任务流程": "Task workflow",
+  "上架目标": "Release target",
+  "官网配置": "Website configuration",
+  "Git 工作流": "Git workflow",
+  "数据布局": "Data layout",
+  "启用内测与上架检查流程": "Enable TestFlight and App Store checks",
+  "保持五步版本计划（默认）": "Keep the five-step release plan (default)",
+  "各目标的具体影响": "Impact of each target",
+  "App Store：版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）。": "App Store: the release plan becomes six steps (TestFlight inserted after document merge); the release page gains an App Store section and the release check gains an ASC status item (passes only when live).",
+  "不涉及：版本计划保持五步，发布页无上架区域，发布检查与现状一致。": "None: the release plan stays five steps, the release page has no App Store section and the release check is unchanged.",
+  "官网仓库同步机制说明": "Website repository sync mechanism",
+  'README 背景待补充': 'README background needs more detail',
+  'README 痛点待补充': 'README pain points need more detail',
+  'README 规格待补充': 'README specifications need more detail',
+  'README 问题现象待补充': 'README problem description needs more detail',
+  'README 复现步骤待补充': 'README reproduction steps need more detail',
+  'README 预期行为待补充': 'README expected behavior needs more detail',
   '请至少勾选一个条目': 'Select at least one item',
   '暂无关联提交（仍可纳入版本）': 'No linked commits (can still be included in this version)',
   '暂无关联提交': 'No linked commits',
@@ -20,6 +223,56 @@ const EN = {
   '搜版本 / 单号 / 分支…': 'Search versions / items / branches…',
   '版本计划': 'Version plans',
   '分支浏览': 'Branches',
+  // REQ-20261207-004 布局迁移：左缘竖向导航（aria-label）与版本页签行（aria-label /「更多」
+  // 按钮及悬停提示、零版本详情引导文案改「上方页签」）；「显示其余 ◇ 个版本计划」插值句见 EN_DYNAMIC
+  '发布模块导航': 'Release module navigation',
+  '版本计划页签': 'Version plan tabs',
+  '更多': 'More',
+  '点击上方版本页签查看详情': 'Click a version tab above to see details',
+  // BUG-20261208-001 发布模块 i18n 缺口批量补词条（英文模式残留中文）：带「＋」前缀按钮、
+  // 列表空态、阶段值、侧拉面板（标签 / 占位 / 空态 / 关闭 aria）、删除与合并确认弹窗、
+  // 五步门禁 reason（含 App Store 六步形态的内测两条同族）、API 检测行前缀变体；
+  // 带变量的整句（页签悬停提示 / 详情头 / 徽标 / 门禁缺口清单 / 按钮缺口悬停说明 /
+  // 服务端拼句）见下方 EN_DYNAMIC 的 BUG-20261208-001 区块
+  '＋ 新建版本': '+ New version',
+  '＋ 添加条目': '+ Add items',
+  '暂无版本计划：点右上「＋ 新建版本」从需求单 / Bug 单创建': 'No version plans yet: click "+ New version" at the top right to create one from a requirement or bug item',
+  '失败（可重试）': 'Failed (retryable)',
+  '关闭面板': 'Close panel',
+  '版本名称（留空自动命名「版本 YYYYMMDD-HHMM」）': 'Version name (leave empty to auto-name "Version YYYYMMDD-HHMM")',
+  'v1.0 / 2026-09 冲刺': 'v1.0 / 2026-09 sprint',
+  '暂无可纳入版本的条目': 'No items available to include in a version',
+  '正在读取条目…': 'Loading items…',
+  '已完成的条目均已纳入版本计划：可从「计划中 / 失败」版本移出条目，或删除版本后重新纳入': 'All completed items are already in version plans: move items out of a "Planning / Failed" version, or delete a version plan and include them again',
+  '正在加载文档状态…': 'Loading document status…',
+  '删除版本确认': 'Delete version confirmation',
+  '版本「': 'Version "',
+  '」当前状态：': '" — current status: ',
+  '发布成功：': 'Released: ',
+  '把语言集内文档与 LICENSE.md 提交到本地 dev 分支（pathspec 限定，不夹带业务源码）': 'Commit the docs in the language set and LICENSE.md to the local dev branch (pathspec-limited; no business source code included)',
+  '合并入 main 确认': 'Merge into main confirmation',
+  '将把以下提交逐条合并入 ': 'The following commits will be merged into ',
+  '（--no-ff，在临时工作树执行，不影响当前分支与未提交改动）：': ' (--no-ff, executed in a temporary worktree; the current branch and uncommitted changes are not affected): ',
+  '确认即授权本合并计划；合并中不可重复触发或增删条目。': 'Confirming authorizes this merge plan; repeated triggers and item changes are disabled while merging.',
+  '确认合并': 'Confirm merge',
+  '把所选提交按 hash 去重、按拓扑顺序 cherry-pick 进 main；冲突会展示具体提交、文件和原因，已合入提交不重复执行。': 'Selected commits are deduplicated by hash and cherry-picked into main in topological order; conflicts show the commit, files and cause, and already-merged commits are not replayed.',
+  '已合入的文档提交重试不重复执行；失败保留已完成结果，可重试。': 'Doc commits already merged are not replayed on retry; a failure keeps the completed results and can be retried.',
+  '文档尚未编写提交（文档合并前置：所需文档已审核并最新提交）': 'Docs not written or committed yet (docs-merge prerequisite: required docs reviewed and committed up to date)',
+  '文档尚未编写提交': 'Docs not written or committed yet',
+  '挑选合并完成后，依据本版实际合入内容编写文档': 'Write the docs from what this version actually merged once the cherry-pick merge is done',
+  '挑选合并完成后才能发布': 'Release is available after the cherry-pick merge',
+  '发布文档合并入 main 完成后才能发布（先完成「文档合并」）': 'Release is available after the release docs are merged into main (finish "Docs merge" first)',
+  '发布文档合并入 main 完成后才能内测（先完成「文档合并」）': 'TestFlight is available after the release docs are merged into main (finish "Docs merge" first)',
+  '先完成「内测」步（内测完成后才能发布）': 'Finish the "TestFlight" step first (release is available after TestFlight completes)',
+  '暂无关联条目：请先在「选择条目与提交」步骤关联': 'No linked items yet: link items in the "Select items & commits" step first',
+  '合并执行中': 'Merge in progress',
+  // API 检测行：节点文本 trim 后以「·」开头（外层空格由翻译层按前后空白保留），键不带前导空格
+  '· 非 Node 项目，不做接口文档检测': '· Not a Node project: API doc detection skipped',
+  '· 检测到接口文档': '· API docs detected',
+  '· 未检测到接口文档': '· No API docs detected',
+  // 多行 title 的收尾括号行（「AI 翻译未解锁…」缺口清单末行）；单字符反向字面量不足锚点，
+  // 不参与反向模板（zh 还原走翻译记录的原文，见 f_translateTree）
+  '）': ')',
   '新建版本': 'New version',
   '创建版本计划': 'Create version plan',
   '添加条目': 'Add items',
@@ -45,9 +298,12 @@ const EN = {
   // REQ-20260927-004 发布文档提交折叠行（徽标 + 逐条去向说明）；旧「明细尾部去向说明」词条
   // 随文案并入汇总句移除（插值句见 EN_DYNAMIC）
   '发布文档提交': 'Release-docs commit',
+  // REQ-20261208-003 依赖纳入折叠区块：无单号提交徽标（静态词条；已删除条目徽标带编号、
+  // 汇总行 / 被依赖说明为插值句，见 EN_DYNAMIC）
+  '无单号提交': 'No-ticket commit',
   '仅根第一层发布文档 · 不随挑选合并进入 main，随『文档合并』步处理': 'Root first-level release docs only · not merged into main via cherry-pick; handled by the "Docs merge" step',
-  '把审核通过的发布文档提交 cherry-pick 重放进 main：文档单独提交、直接关联版本计划 ': 'Cherry-pick the approved release-docs commit back into main: docs are committed separately, linked directly to version plan ',
-  '，合入结果落账到本版本计划（重放证据可追溯）。': ', and the merge result is recorded on this version plan (replay evidence is traceable).',
+  '无单号提交': 'No-ticket commit',
+  '仅根第一层发布文档 · 不随挑选合并进入 main，随『文档合并』步处理': 'Root first-level release docs only · not merged into main via cherry-pick; handled by the "Docs merge" step',
   '文档提交 ': 'Docs commit ',
   '（已提交且基于当前范围）': ' (committed and based on the current scope)',
   '（有未提交修改或发布范围已变化，请回「文档与翻译」重新提交后再合并）': ' (uncommitted changes or the release scope changed — go back to "Docs & translation", commit again, then merge)',
@@ -57,6 +313,14 @@ const EN = {
   // BUG-20260921-015 条目多提交：关联列表展示全部提交（chips）与移出提示
   '该条目关联的全部提交': 'All commits linked to this item',
   '移出该条目（连同全部 commit 关联）': 'Remove this item (with all its commit associations)',
+  // BUG-20261208-003 隔离合并「已包含」：条目行徽标文字与无依据时的判定事实句（静态词条；
+  // 带依据提交短号的悬停提示为插值句，见 EN_DYNAMIC）
+  '已包含': 'Included',
+  '冲突文件按 main 现状保留后无剩余差异': 'Conflict files kept as on main; no remaining diff',
+  // BUG-20261209-007 文档合并托管：条目行徽标文字与无依据时的说明句（静态词条；带依据提交
+  // 短号的悬停提示为插值句，见 EN_DYNAMIC）
+  '文档随文档合并': 'Docs via docs merge',
+  '文档部分以文档合并为准': 'Doc part kept as merged by docs merge',
   // BUG-20260913-004：「提示词与回答回填」更名「AI 完善」（按钮迁入版本卡片，弹窗标题同步）
   'AI 完善': 'AI refine',
   '复制提示词': 'Copy prompt',
@@ -124,6 +388,17 @@ const EN = {
   // REQ-20260923-004：删除同步提交反馈的兜底短句（server reason 缺省时前端兜底文案）
   '同步提交失败：请在终端人工补提交该删除差异': 'Sync commit failed: please commit the deletion manually in the terminal',
   '已跳过同步提交': 'sync commit skipped',
+  // REQ-20261126-005：删除与关联工作区——确认框说明行（路径单独节点不翻译）、「删除中」
+  // 忙态标注、「无法删除」对话框的四种阻止原因 / 处理指引 / 复制按钮（关闭沿用既有词条）
+  '该条目有关联的独立工作区，删除时将一并清理：': 'This item has an associated separate workspace; deleting the item also removes it: ',
+  '删除中': 'Deleting',
+  '工作区里有未提交改动（含未跟踪文件），暂时无法删除': 'The workspace has uncommitted changes (including untracked files)',
+  '工作区里有尚未合入目标分支的独有提交（书签分支可能存有尚未采纳的分析产出）': 'The workspace has commits not yet merged into the target branch (the bookmark branch may hold analysis output that was not adopted)',
+  'Git 清理工作区失败': 'Git failed to clean up the workspace',
+  '工作区目录无效（不是有效的 git 工作区）': 'The workspace folder is not a valid git workspace',
+  '工作区未能清理，暂时无法删除': 'The workspace could not be cleaned up; deletion is blocked for now',
+  '条目与工作区均已保留，处理后可回到原入口重新删除。': 'The item and the separate workspace are all kept; after handling it, delete again from the original entry.',
+  '复制工作区路径': 'Copy workspace path',
   'fetch --all --prune 拉取远端，再推送本地开发分支（main 除外）：确保本地与远端一致': 'fetch --all --prune to pull from the remote, then push local development branches (main excluded): keep local and remote consistent',
   '✓ 已同步远端：fetch 完成，没有可推送的开发分支；main 必须通过发布流程推送': '✓ Remote synced: fetch done; no development branch to push; main must be pushed through the release process',
   '✓ 已同步远端：fetch 完成，无可推送的开发分支': '✓ Remote synced: fetch done; no branch to push',
@@ -168,6 +443,16 @@ const EN = {
   // BUG-20260928-002 发布区收敛为唯一「发布」入口：发布条禁用原因 / 前往设置 / 守卫 toast
   '前往设置': 'Go to settings',
   '发布中…': 'Publishing…',
+  // REQ-20261201-009 发布前 main 全量测试：结果行标签 / 各状态固定文案 / 失败详情开关与说明 / 弹窗进度说明
+  'main 全量测试': 'Main full test',
+  'main 在测试期间有新提交，本次发布作废': 'main received new commits during the test — this release is void',
+  '服务重启，main 全量测试中断，请重新发布': 'Service restarted — the main full test was interrupted; please release again',
+  '已跳过 · 项目未配置 test 脚本，未做全量测试': 'Skipped · no test script configured, full test not run',
+  '查看失败详情': 'Show failure details',
+  '收起失败详情': 'Hide failure details',
+  '这不是测试失败，不提 Bug；请重新点击「发布」重新发布。': 'This is not a test failure, so no bug is filed. Click "Release" again to restart.',
+  '全量测试超过时限被终止，没有拿到用例结果；处理后重新点击「发布」。': 'The full test was stopped after exceeding the time limit, so no case results are available. Fix the cause and click "Release" again.',
+  '未提 Bug': 'No bug filed',
   '仅已合并（merged）的版本计划可发布：请先完成「合并入 main」': 'Only merged version plans can be released: merge into main first',
   '暂无条目：点「＋ 添加条目」纳入需求单 / Bug 单': 'No linked items yet: click "＋ Add items" to include requirement or bug items',
   // REQ-20260921-014 概况页签（详情第 1 步「版本计划」）显式编辑版本名称与描述：
@@ -243,17 +528,46 @@ const EN = {
   '✕ 发布失败': '✕ Release failed',
   '（本地时间）': ' (local time)',
   '尚未发布。': 'Not released yet.',
-  '重试重新走发布流程（检查 → 确认，不跳过确认）。': 'Retry goes through the same release flow (checks → confirm; confirmation is never skipped).',
-  '点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，版本计划状态即更新为「已发布」（不推送远端、不构建官网仓库），发布时间取确认时点。': 'Click "Release": checks run first — any failure is reported clearly and publishing stops; after all checks pass and you confirm, the version plan is immediately marked "Published" (no remote push, no website build) with the release time taken at confirmation.',
+  // REQ-20261201-010 发布动作清单（结果面板）：步骤状态词、npm 专用重试 / 查询说明、空闲说明
+  '等待前一步完成': 'Waiting for the previous step',
+  '进行中…': 'In progress…',
+  '版本保持未发布。解决后点「重试」（重新检查 → 确认，不跳过确认），从失败的一步继续，已成功的动作不重做。': 'The version stays unpublished. After fixing the cause, click "Retry" (checks → confirm; confirmation is never skipped) to resume from the failed step — steps that already succeeded are not redone.',
+  '版本已是「已发布」（main、dev 已推送）。点「重试」只重新上传 npm（先重新检查、再次确认）。': 'The version is already "Published" (main and dev pushed). Click "Retry" to upload to npm only (checks and confirmation run again first).',
+  '版本已是「已发布」（main、dev 已推送）。查询确认版本已在仓库即完成；确认前不会重复上传。': 'The version is already "Published" (main and dev pushed). The step completes once the registry confirms the version exists; nothing is re-uploaded before that.',
+  '✓ 发布成功，版本计划已更新为「已发布」': '✓ Released — the version plan is now "Published"',
+  'npm 发布结果待核对：请在发布页签点「查询版本」': 'npm release result pending verification — click "Query version" in the release tab',
+  '正在执行发布动作…': 'Running release actions…',
+  // BUG-20261208-002：说明句删除「不构建产品源码、不构建官网仓库」，键随新文案同步；页面侧把
+  // 「尚未发布。」拆为独立节点后，长句文本节点与本键精确匹配，英文界面才真正翻译（此前永不命中）。
+  '点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），前一步成功才做下一步；发布时间取置为已发布那一步的时点。': 'Click "Release": checks run first — any failure is reported clearly and publishing stops. After all checks pass and you confirm, the actions run in order: full test suite on main, push main and dev to origin, mark the version plan "Published", then publish to npm (skipped when npm is not configured). Each step starts only after the previous one succeeds. The release time is taken when the plan is marked "Published".',
   '✕ 检查未通过，未进入发布': '✕ Checks failed — publishing not started',
   '✓ 检查已全部通过，请二次确认': '✓ All checks passed — confirm to publish',
   '✓ 发布已开始，执行结束后在本页显示结果': '✓ Release started — the result will appear here when it finishes',
+  // REQ-20261127-003 npm 发布（已配置 publishConfig.registry 的 Node 项目）：「发布到 npm」
+  // 入口 / 确认窗包信息四项 / 发布与查询进度 / 待核对与失败出口（拼接句见 EN_DYNAMIC）。
+  '发布到 npm': 'Release to npm',
+  'npm 发布': 'npm release',
+  '包名': 'Package name',
+  '版本': 'Version',
+  '仓库': 'Registry',
+  '产物': 'Artifact',
+  '正在发布到 npm 仓库…': 'Publishing to the npm registry…',
+  '正在查询仓库版本…': 'Querying the registry for this version…',
+  '查询版本': 'Query version',
+  'npm 发布结果待核对': 'npm release result pending verification',
+  'npm 发布结果未确认': 'npm release result unconfirmed',
+  'npm 发布失败': 'npm release failed',
+  '上传结果不明，仓库查询未确认该版本；确认前不会重复提交，可稍后再次查询。': 'Upload result unknown — the registry has not confirmed this version. Nothing is re-submitted before confirmation; you can query again later.',
+  '本次未发布到 npm；请处理上方原因后重新点击「发布」。': 'Nothing was published to npm this time; resolve the reason above and click "Release" again.',
+  '结果待核对，请先查询仓库': 'Result pending verification — query the registry first',
+  '查询确认版本已在仓库才标记已发布；确认前不会重复提交。': 'It is marked published only after the registry confirms the version exists; nothing is re-submitted before confirmation.',
+  '✓ npm 包已发布，版本计划已更新为「已发布」': '✓ npm package published — the version plan is now "Published"',
+  '✓ 已确认版本在仓库，版本计划已更新为「已发布」': '✓ Version confirmed in the registry — the version plan is now "Published"',
   // REQ-20260929-002 二次确认弹窗发布计划区（步骤文案为服务端动态拼接，见 EN_DYNAMIC）
   '发布计划': 'Release plan',
   '当前版本未合并，请先完成合并入 main。': 'This version is not merged yet — merge into main first.',
   '发布成功：版本计划标签已更新为「已发布」，发布计划已锁定、不允许再修改（关联条目与提交 / 合并入 main / AI 完善 / 文档合并等不可再调整，如需调整请新建版本）。': 'Release succeeded: the version plan chip now reads "Published" and the plan is locked — no further edits (linked items & commits, merge into main, AI refine, docs merge, etc.). Create a new version plan for any changes.',
-  // REQ-20260911-009 设置页「Git 工作流」分区（主操作后经 REQ-20260920-002 改为切换导向）
-  'Git 工作流': 'Git workflow',
+  // REQ-20260911-009 设置页「Git 工作流」分区（主操作后经 REQ-20260920-002 改为切换导向；分区键现位于文件头 REQ-20261031-001 设置区块）
   '正在获取 Git 状态…': 'Loading Git status…',
   '当前分支：—（不是 git 仓库）': 'Current branch: — (not a git repository)',
   '已存在': 'exists',
@@ -283,13 +597,8 @@ const EN = {
   '正在迁移…': 'Migrating…',
   '✓ 已迁移到新布局（条目文档进 data/，应用数据本地留存）': '✓ Migrated to the new layout (item documents in data/, application data kept locally)',
   '无需迁移': 'nothing to migrate',
-  // REQ-20260912-001 设置页「Git 工作流」详细描述（双分支协作 / 分支职责 / 自动提交）
-  '采用 dev + main 双分支协作：': 'Adopt the dev + main dual-branch workflow:',
-  // REQ-20260916-005：职责句主分支名随解析结果显示（仅 master 历史仓库为 master）——
-  // 分支名以 <span> 拆为独立文本节点，整句键拆为前后两段（默认 main 场景三段拼接与原句一致）。
-  'dev 分支承载需求设计、开发和测试；': 'The dev branch carries requirement design, development, and testing; ',
-  '分支承载版本构建，发布构建物。': 'branch carries version builds and release artifacts.',
-  '每个需求或 Bug 单开发完自动提交到本地（仅本地分支操作，不 push）。': 'Each requirement or bug item is auto-committed locally once development finishes (local branch operations only, no push).',
+  // （REQ-20260912-001 / REQ-20260916-005 的 Git 工作流职责描述句随 REQ-20261031-001 单屏面板化下线：
+  //   面板只保留状态与操作，分支协作说明由仓库文档承载，词典键同步删除。）
   // REQ-20260920-002 确认 / 执行 / 结果反馈同步改为切换导向（dev 不存在先创建再切换在正文言明）；
   // 旧初始化导向词条（正在创建并切换到… / 初始化 dev 分支？ / 初始化并切换 / 已就绪 toast）随实现移除。
   '正在切换至 dev 分支…': 'Switching to the dev branch…',
@@ -307,18 +616,15 @@ const EN = {
   '关闭': 'Close',
   '搜需求 / Bug / 文档…': 'Search reqs / bugs / docs…',
   'Agent 已上报完成，等待人工测试': 'Agent reported; awaiting manual testing',
+  '⚑ Agent 已上报完成，请人工测试。': '⚑ Agent reported completion; please test manually.', // BUG-20261129-006：通知不再带自报覆盖率
   'Agent 开发中（未上报）': 'Agent in progress (not reported)',
-  'Bug 单暂不支持关联讨论；如需讨论请到「讨论」模块发起。': 'Bugs do not support linked discussions yet; start one in the Discussions module.',
   'CLI 入口': 'CLI entry',
   'CLI 路径': 'CLI path',
   'Codex 后台自动派发（REQ-20260906-003）：每项直接启动独立 codex exec 会话，事件与错误日志落盘、进程受管回收，结果在看板查看。': 'Codex background auto-dispatch (REQ-20260906-003): each item starts an isolated codex exec session; events and error logs are persisted, processes are reaped, and results are viewed on the board.',
-  'Codex 模型（默认继承项目设置）': 'Codex model (inherits project settings by default)',
-  'Electron 壳': 'Electron shell',
+    'Electron 壳': 'Electron shell',
   'Profile 文件': 'Profile file',
   'package.json 等根级文件': 'Root-level files such as package.json',
-  '· 历史记录未记录模型': '· model not recorded in history',
-  '· 受依赖阻塞': '· blocked by dependencies',
-  '· 已暂停': '· paused',
+      '· 已暂停': '· paused',
   '· 已请求暂停': '· pause requested',
   '· 待启动': '· prepared',
   '· 待核对': '· needs review',
@@ -339,11 +645,13 @@ const EN = {
   // REQ-20260927-003 退回已计划（详情页开发中条目回退按钮 + data-label + 禁用 tooltip）
   '↩ 退回已计划': '↩ Back to planned',
   '退回已计划': 'Back to planned',
+  // REQ-20261204-005 待测试直退已接受（详情页待测试条目新按钮 + data-label；禁用 tooltip 沿用上行既有词条）
+  '↩ 退回已接受（交回分析）': '↩ Back to accepted (return for analysis)',
+  '退回已接受（交回分析）': 'Back to accepted (return for analysis)',
   '待人工决策中，请在『待人工确认』补齐决策后复工': 'Awaiting human decisions: answer them under "Pending human decisions" and resume',
   '✕ 关闭': '✕ Close',
   '➤ 移入计划': '➤ Add to plan',
   '「暂停后续领取」只阻止领取下一项（当前项继续）；立即停止正在运行的工具请到 Zcode 原生任务界面操作。': '"Pause next pickup" only stops claiming the next item (the current one continues); to stop running tools immediately, use the Zcode native task view.',
-  '一句话说清这条需求 / Bug / 讨论': 'Summarize this request / bug / discussion in one line',
   '一次只关一层；关闭后恢复至打开入口': 'Closes one layer at a time; focus returns to the opener',
   '上传图片': 'Upload images',
   '下一条 →': 'Next →',
@@ -353,7 +661,6 @@ const EN = {
   '不换行': 'No wrap',
   '不随顶栏项目选择变化': 'Does not follow the top-bar project selection',
   '业务源码': 'Business source',
-  '两类批量任务均为子代理模式，子代理模型跟随主调度会话；保存仅对后续新任务生效。': 'Both batch task types run in subagent mode; the subagent model follows the dispatch session. Saving only affects future tasks.',
   '✓ 已保存批量任务设置（流转开关仅对后续完善回执生效）': '✓ Batch task settings saved (flow toggle affects only future refine receipts)',
   '✓ 已保存运行配置（模型设置将用于后续新执行；进行中的执行与续跑保持原设置）': '✓ Run config saved (model settings apply to future runs; running runs and resumes keep the original)',
   '✓ 已初始化 agent-team-board/': '✓ Initialized agent-team-board/',
@@ -363,7 +670,7 @@ const EN = {
   '仅待接受条目可改': 'Only pending items can be edited',
   '仅显示最近 2 条；其余条目仍在本轮处理范围内，实际领取顺序不变。': 'Only the latest 2 shown; the rest remain in this round and their pickup order is unchanged.',
   '仅显示部分结果（每类前 50 条），请缩小关键词': 'Partial results only (top 50 per category); narrow the keywords',
-  '从想法到验收，跟进每一项工作': 'From idea to acceptance, track every piece of work',
+  // 「从想法到验收，跟进每一项工作」（需求模块副标题）随 REQ-20261124-001 布局调整删除
   '以已计划队列（最旧优先）重建任务并复制提示词': 'Rebuild the task from the planned queue (oldest first) and copy the prompt',
   '以当前已完成候选创建新任务并复制提示词': 'Create a new task from current done candidates and copy the prompt',
   '以当前已接受未完善候选创建新任务': 'Create a new task from current accepted-but-unrefined candidates',
@@ -383,11 +690,8 @@ const EN = {
   '会话数据': 'Session data',
   '保存': 'Save',
   '保存中…': 'Saving…',
-  '保存依赖': 'Save dependencies',
-  '保存并切换': 'Save and switch',
-  '保存批量任务设置': 'Save batch task settings',
-  '保存本项模型设置': 'Save model settings for this item',
-  '保存配置': 'Save config',
+    '保存并切换': 'Save and switch',
+    '保存配置': 'Save config',
   '候选：已完成': 'Candidates: done',
   '候选：已接受未完善': 'Candidates: accepted, not refined',
   '停止': 'Stop',
@@ -406,7 +710,6 @@ const EN = {
   '全部': 'All',
   '全部类型': 'All types',
   '全部项目的批量任务（跨项目总览）': 'Batch tasks of all projects (cross-project overview)',
-  '关联讨论（旧绑定记录）': 'Linked discussions (legacy bindings)',
   '关键词在下方面板内前端过滤（编号 / 标题 / 执行器），不发请求': 'Keywords filter the panel below on the client (ID / title / executor); no request is sent',
   '关键词已保留：点击「重试」用当前词重新搜索，或修改关键词后再试。': 'Keywords kept: click "Retry" to search again with the current terms, or edit them first.',
   '关闭全局任务面板': 'Close the global tasks panel',
@@ -441,23 +744,14 @@ const EN = {
   '初始化中…': 'Initializing…',
   '初始化项目（在新目录创建看板数据）': 'Initialize project (create board data in a new directory)',
   '删除': 'Delete',
-  '刷新前查看的文件已不存在；请从上方横幅选择其他文件。': 'The file you viewed before refreshing no longer exists; pick another from the banner above.',
   '刷新配置': 'Refresh config',
-  '前置条目人工验收完成后才自动实施；父子归属不算依赖。': 'Items are implemented automatically only after their prerequisites pass manual acceptance; parent-child ownership does not count as a dependency.',
-  '加载中…': 'Loading…',
+    '加载中…': 'Loading…',
   '加载更多日志': 'Load more logs',
   '单号': 'ID',
   '单项时限（分钟）': 'Per-item time limit (minutes)',
   '历史记录未记录': 'Not recorded in history',
   '历史记录未记录（创建于模型配置记录之前）': 'Not recorded in history (created before model-config logging)',
   '原文：': 'Source: ',
-  // REQ-20260914-004：右键「讨论」复制提示词追加「讨论要求」（分区标记 + 讨论/commit 指令静态行；
-  // 含条目单号插值的第 3 条与既有「已复制 引用：◇ ◇」toast 见 EN_DYNAMIC）
-  '【文档讨论引用】': '[Document discussion reference]',
-  '【讨论要求】请在本轮及后续讨论中遵守：': '[Discussion rules] Follow these in this and all subsequent turns:',
-  '1. 围绕上方引用（文档路径 + 源码行范围）展开讨论与修改。': '1. Discuss and edit around the reference above (document path + source line range).',
-  '2. 每轮回答中如需修改相关文件：修改完成后同轮同步执行 git commit，不留未提交改动。': '2. When a turn requires editing related files, run git commit in the same turn once the edits are done, leaving no uncommitted changes.',
-  '4. 每轮回答回显本轮 commit log 与 commit 号（短哈希即可）。': '4. In every answer, echo the commit log and commit hash of this turn (short hash is fine).',
   '去新建 Codex 会话': 'New Codex session',
   '去新建 Zcode 会话': 'New Zcode session',
   'Zcode 工作区': 'the Zcode workspace',
@@ -475,12 +769,24 @@ const EN = {
   '在新标签页打开交互演示': 'Open the interactive demo in a new tab',
   '在项目内初始化看板。': 'Initialize the board inside the project.',
   '基本信息': 'Info',
-  '填写讨论背景，不需要关联需求；留空也可创建': 'Describe the discussion background; no requirement link needed. Can be created empty',
   '处理中': 'Processing',
   '处理中…': 'Processing…',
   '复制': 'Copy',
   '复制失败，请手动复制': 'Copy failed; please copy manually',
   '复制失败，请手动复制提示词': 'Copy failed; please copy the prompt manually',
+  '复制问题与背景': 'Copy questions and background',
+  '复制标题、背景、问题和当前答复，贴到 Agent 中分析': 'Copy the title, background, questions, and current answers to share with an agent',
+  '已复制问题和背景': 'Questions and background copied',
+  // REQ-20261203-004 加载答案按钮与反馈文案（成功带数字的拼接句见 EN_DYNAMIC）
+  '加载答案': 'Load answers',
+  '加载答案：读取问题文件 confirm-answers.md，把各题答复回填到输入框（只改显示不落盘，保存草稿或确认并继续后才生效）': 'Load answers: read confirm-answers.md and fill each answer back into the form (display only — save draft or confirm & continue to apply)',
+  '问题文件不存在：请先让 Agent 按复制提示词把答复写入问题文件 confirm-answers.md 后重试': 'Answer file not found — ask the Agent to write the answers into confirm-answers.md as instructed by the copied prompt, then retry',
+  '问题文件格式不合法：未解析出任何问题答复（每题一节：## 问题ID，其下「答复：」一行，必要时「补充说明：」一行）': 'Invalid answer file: no answers parsed (one section per question — "## QuestionID" heading, with a "答复：" line, and optionally "补充说明：")',
+  '问题文件里没有与当前问题对应的答复': 'The answer file has no answers matching the current questions',
+  // REQ-20261207-003 人工决策面板加载答案（hold-answers.md 独立问题文件，文案与分析面板分开）
+  '加载答案：读取条目问题文件 hold-answers.md，把各题答复与补充说明回填到输入框（只改显示不落盘，保存决策后才生效）': 'Load answers: read hold-answers.md and fill each answer and note back into the form (display only — takes effect after saving the decision)',
+  '问题文件不存在：请先让 Agent 按复制提示词把答复写入问题文件 hold-answers.md 后重试': 'Answer file not found — ask the Agent to write the answers into hold-answers.md as instructed by the copied prompt, then retry',
+  '复制失败，请手动框选': 'Copy failed. Please select the text manually.',
   '复制失败，请手动框选单号': 'Copy failed; please select the ID manually',
   '复制失败，请手动框选完整提交号': 'Copy failed; please select the full commit hash manually',
   '复制失败：请手动选中提示词文本复制': 'Copy failed: please select the prompt text and copy it manually',
@@ -519,6 +825,16 @@ const EN = {
   '已加入本轮重试队列': 'Added to this round\'s retry queue',
   '已加载设置': 'Settings loaded',
   '已加载设置（未配置，按默认生效）': 'Settings loaded (unset; defaults apply)',
+  // REQ-20261203-001 任务设置「测试运行器」分区与用例卡「运行整个文件」操作
+  '测试运行器': 'Test runners',
+  '自动推断不出测试位置时，按此处声明执行。': 'When test locations cannot be inferred automatically, the declarations below apply.',
+  '测试目录（每行一个仓库根相对路径）': 'Test directories (one repo-relative path per line)',
+  'Swift target（可选，逗号分隔）': 'Swift targets (optional, comma-separated)',
+  'scheme（可选）': 'Scheme (optional)',
+  'destination（可选）': 'Destination (optional)',
+  'Python 命令': 'Python command',
+  '已保存测试运行器设置': 'Test runner settings saved',
+  '运行整个文件': 'Run whole file',
   '已取消，项目列表未变更。': 'Cancelled; the project list is unchanged.',
   // BUG-20260916-003 任务面板处理记录：已取消的受阻回执标注（'已取消' 通用词条另有收录）
   '已取消（随条目完成关闭）': 'Canceled (closed with item completion)',
@@ -552,6 +868,9 @@ const EN = {
   '归属': 'Parent',
   '当前': 'Current',
   '当前执行': 'Current run',
+  // REQ-20261204-007 AI 测试面板「当前运行」区块：标题标签与没有在途运行时的空态说明
+  '当前运行': 'Current runs',
+  '没有在途运行：等待调度会话领取': 'No in-flight runs: waiting for the dispatcher session to claim',
   '当前条目': 'Current item',
   '当前目录路径': 'Current directory path',
   '当前筛选与搜索下没有匹配的任务。': 'No tasks match the current filter and search.',
@@ -584,7 +903,6 @@ const EN = {
   '截图（可选）': 'Screenshots (optional)',
   '所有项目的批量任务均已收尾': 'All batch tasks across projects have wrapped up',
   '到各项目的任务模块（「任务」页签）可启动新的 AI 开发 / AI 分析任务（AI 总结到发布模块「文档编写」页启动）；新任务登记运行后会自动出现在这里。': 'Open the Tasks module of each project (the "Tasks" tab) to start new AI development / AI analysis tasks (start AI summary from the "Docs writing" step in the release module); newly registered runs appear here automatically.',
-  '手动复制讨论引用': 'Copy discussion reference manually',
   '打开文件': 'Open file',
   '打开本快捷键帮助': 'Open this shortcut help',
   '打开目录': 'Open directory',
@@ -706,7 +1024,8 @@ const EN = {
   '完整错误（点击展开 · 原始输出保留用于诊断）': 'Full error (click to expand · raw output kept for diagnosis)',
   '已复制完整 Git 错误（原始输出保留用于诊断）': 'Full Git error copied (raw output kept for diagnosis)',
   '复制失败：浏览器未授予剪贴板权限（可手动选中展开区复制）': 'Copy failed: no clipboard permission (select the expanded text and copy manually)',
-  '该错误在登记前已被截断且无原始日志可回溯：信息不足，不据此推断具体原因（不编造原因）。': 'The error was truncated before registration and no raw log survives: information is insufficient — no cause is inferred (none is fabricated).',
+  '此记录只有上面的摘要，没有附加 Git 输出。': 'This record contains the summary above and no additional Git output.',
+  '执行目录': 'Execution directory',
   '（无摘要）': '(no summary)',
   '无待提交文件：全部路径已入库。核验口径与计数一致。': 'No files to commit: all paths are in the repository. Verification and counts share the same basis.',
   '待提交：待核对（无法扫描工作区，不显示误导性 0）': 'To commit: to be determined (worktree not scannable; no misleading 0 shown)',
@@ -722,14 +1041,26 @@ const EN = {
   '确认并继续：答案回传当前条目继续分析；必答项全部作答才能确认': 'Confirm & continue: answers are sent back to the item to continue analysis; all required questions must be answered before confirming',
   '保持挂起＝暂不处理，说明留档，队列保持暂停 · 保存草稿＝暂存作答，不确认不续跑 · 确认并继续＝答案回传当前条目继续分析，未决问题清零才处理下一条': 'Keep suspended = not now; note archived, queue stays paused · Save draft = store answers without confirming or resuming · Confirm & continue = answers return to the item to continue analysis; open questions must reach zero before the next item',
   '打开侧拉面板：核对文件、差异与核验结论后处理': 'Open the side panel: review files, diffs and the verification conclusion, then act',
+  // BUG-20261128-006 待人工确认提交面板「解除挂起」：按钮文字、在途态、悬停与读屏说明、确认对话框标题与按钮
+  '解除挂起': 'Lift suspension',
+  '正在解除…': 'Lifting…',
+  '解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）': 'Lift suspension: void this pending commit confirmation record and resume queue dispatch; no verification, no supplement commit, no test run; the item status stays unchanged (cannot be undone)',
   '打开侧拉面板：查看问题并逐项作答后确认': 'Open the side panel: review the questions, answer them one by one, then confirm',
   '确认范围：待核对（无法扫描工作区确定候选范围，确认前请人工核对）': 'Confirm scope: to be determined (worktree not scannable; review manually before confirming)',
   '｜口径：与文件表 / 最近核验同源': ' | basis: same source as the file table / latest verification',
   // BUG-20260915-004 挂起原因归类：琥珀结论条（默认人话结论 + 处理指引；未知错误如实兜底）
   'git 索引被并发进程占用（瞬时冲突，可重试）': 'Git index is held by another git process (transient conflict, retryable)',
   '「重新核验」或「确认并继续」即可重试补交': '"Re-verify" or "Confirm & continue" retries the supplement commit',
+  '关联用例未通过': 'Related tests failed',
+  '查看失败用例和完整输出，修复后重新核验。': 'Review the failed tests and full output, then recheck after fixing the failures.',
   '原因未知（未匹配已知失败归类）': 'Cause unknown (no known failure class matched)',
   '展开完整原始输出结合现场判断，再选择重新核验 / 确认并继续 / 保持挂起': 'Expand the full raw output and judge by the scene, then Re-verify / Confirm & continue / Keep suspended',
+  // BUG-20261013-001 挂起原因归类按失败形态细分：权限/身份类与残留锁（重试无效，红色警示，
+  // 与瞬时可重试的琥珀条在颜色上区分）
+  'git 身份无写入权限（权限/身份类，重试无效）': 'Git identity has no write permission (permission/identity class; retrying will not help)',
+  '换有权限身份执行：人工在终端补交本单文件后回看板「重新核验」识别人工补交闭环，或修正 .git 权限（ACL）后再操作，不要反复重试': 'Run as an identity with write access: have a human commit the files of this item in a terminal, then use "Re-verify" on the board to close the loop as a manual commit, or fix the .git permissions (ACL) first — do not retry repeatedly',
+  'git 残留锁（上次 git 进程异常退出遗留，重试无效）': 'Stale git lock left behind by a git process that exited abnormally (retrying will not help)',
+  '「确认并继续」会在核实无活动 git 进程后自动清理残留锁并重试补交（处置留痕），也可人工删除 .git/index.lock 后再确认': '"Confirm & continue" clears the stale lock automatically after verifying no active git process holds it and retries the supplement commit (with an audit trail); you can also delete .git/index.lock manually before confirming',
   'AI 分析：对已接受条目批量补全文档——需求补 README（描述 + 验收标准；涉及 UI 需含界面展示），Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须提供可交互 ui-demo.html 演示）。派子代理只补文档：条目保持已接受、不写业务源码、未知事实标「待确认」。': 'AI analysis: completes documents of accepted items in bulk — READMEs for requirements (description + acceptance criteria; UI items need an interface demo) and symptoms/repro/expected behavior/acceptance for bugs (UI bugs also need an interactive ui-demo.html). Subagents only touch documents: items stay accepted, business source is untouched, unknown facts are marked "to confirm".',
   // REQ-20260922-004：AI 分析并行子代理（在途 ≤3）——概况区在途卡片文案
   '在途子代理': 'Active subagents',
@@ -754,13 +1085,16 @@ const EN = {
   '提交号': 'Commit hash',
   '提交状态': 'Commit status',
   '提交状态加载失败': 'Failed to load commit status',
+  // REQ-20261130-005：详情提交状态默认收起——开关 title 两条（按钮文本「提交状态」与
+  // 展开区「读取中…」沿用既有词条）
+  '展开读取本条目的提交状态': 'Expand to load this item\'s commit status',
+  '收起本条目的提交状态': 'Collapse this item\'s commit status',
   '提供方身份变化': 'Provider identity changed',
   '提示词': 'Prompt',
   '插件元数据': 'Plugin metadata',
   '搜任务、编号或执行器…': 'Search tasks, IDs or executors…',
   '搜索全局任务（跨项目）': 'Search global tasks (cross-project)',
   '搜索当前模块': 'Search this module',
-  '搜索结果反馈': 'Search feedback',
   '搜项目 / 条目编号…': 'Search projects / item IDs…',
   '摘要': 'Summary',
   '撤销': 'Undo',
@@ -776,7 +1110,6 @@ const EN = {
   '无': 'None',
   '无会话 ID': 'No session ID',
   '无会话 ID ·': 'No session ID ·',
-  '无关联讨论记录。新版讨论不绑定需求；就本需求文档讨论请用上方「文档讨论」区块。': 'No linked discussions. New-style discussions are not bound to requirements; use the "Document discussion" block above to discuss this document.',
   '无命中': 'No hits',
   '无命中文件': 'No matching files',
   '无弹窗且焦点不在可编辑区域': 'No dialog open and focus is not in an editable area',
@@ -816,6 +1149,11 @@ const EN = {
   '未启动执行': 'Not started',
   '未完善': 'Unrefined',
   '未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。': 'No matches: try different keywords, or clear the search to restore the module.',
+  // REQ-20261207-002 搜索结果面板：头部标题与关闭按钮、面板容器 aria（关键词回显行与命中计数为插值句，见 EN_DYNAMIC）
+  '搜索结果': 'Search results',
+  '关闭搜索结果面板': 'Close search results panel',
+  '关闭搜索结果（清空搜索）': 'Close search results (clears the search)',
+  '搜索命中列表': 'Search hit list',
   '未找到该执行记录，请刷新后重试': 'Run record not found; refresh and retry',
   '未提交': 'Not committed',
   '尚无关联提交（自动提交完成后更新标记）': 'No associated commits yet (the badge updates after the auto-commit completes)',
@@ -839,13 +1177,11 @@ const EN = {
   '本批范围已处理完毕': 'This batch scope is fully processed',
   '本轮已结束': 'This round has ended',
   '本项指定': 'Per-item override',
-  '本项指定优先于项目默认；保存仅影响本项后续新执行，进行中的执行与续跑保持原设置。': 'A per-item override beats the project default; saving affects only this item\'s future runs — running runs and resumes keep the original settings.',
-  '条目': 'Items',
+    '条目': 'Items',
   '条目文档与看板数据': 'Item documents and board data',
   '条目状态读取失败': 'Failed to read item status',
   '条目详情': 'Item detail',
   '来源': 'Source',
-  '来源讨论': 'Source discussion',
   '查看大图': 'View image',
   '查看执行记录': 'View run records',
   '标题': 'Title',
@@ -871,11 +1207,8 @@ const EN = {
   '正在搜索……': 'Searching…',
   '正在检测本机 Agent 客户端…': 'Detecting local Agent clients…',
   '正在读取描述…': 'Reading description…',
-  '没有匹配的处理记录，清空搜索恢复。': 'No matching records; clear the search to restore.',
-  '没有匹配的待处理条目，清空搜索恢复。': 'No matching pending items; clear the search to restore.',
   '没有匹配的执行记录，清空搜索恢复。': 'No matching run records; clear the search to restore.',
-  '没有匹配的条目': 'No matching items',
-  '没有可移入计划的已接受条目': 'No accepted items to plan',
+    '没有可移入计划的已接受条目': 'No accepted items to plan',
   '没有可移出计划的已计划条目（已进入开发中的单不能移出计划）': 'No planned items to unplan (items already in development cannot be unplanned)',
   '没有可驳回待接受的已接受条目': 'No accepted items to reject to pending',
   '沿用原生顺序；本帮助开启时焦点留在帮助内': 'Native order; while this help is open, focus stays inside it',
@@ -888,15 +1221,12 @@ const EN = {
   '渲染': 'Rendered',
   '源代码相关目录（默认勾选）': 'Source-related directories (checked by default)',
   '源码': 'Source code',
-  '点击上方横幅中的文件查看内容（md 默认渲染可切源码、图片直接预览、其余语法高亮；点击行号复制「路径:行号」便于在讨论对话框中引用）': 'Click a file in the banner above to view it (md renders by default with a source toggle, images preview directly, others get syntax highlighting; click a line number to copy "path:line" for quoting in discussions)',
   '点击任意处关闭放大图': 'Click anywhere to close the enlarged image',
-  '点击进入讨论详情': 'Click to open the discussion',
   '焦点不在可编辑区域且无其他弹窗；重复按键不叠加面板': 'Focus not in an editable area and no other dialog; repeated presses do not stack panels',
   '状态': 'Status',
   '环境错误': 'Environment error',
   '生效条件': 'Applies when',
   '用户配置': 'User config',
-  '目录分层横幅': 'Directory banner',
   '目录存在性检测': 'Directory existence check',
   '确定': 'OK',
   '确定停止当前执行？': 'Stop the current run?',
@@ -939,16 +1269,10 @@ const EN = {
   '自动派发': 'Auto dispatch',
   '自动派发未开启': 'Auto dispatch off',
   '自定义': 'Custom',
-  '营销': 'Marketing',
-  '营销档案有未保存内容': 'The marketing profile has unsaved changes',
   '解析中…': 'Resolving…',
   '解析时间': 'Resolved at',
   '解析路径': 'Resolve path',
   '认领者': 'Owner',
-  '讨论': 'Discussions',
-  '讨论中': 'Discussing',
-  '讨论看板': 'Discussions board',
-  '讨论纪要': 'Discussion minutes',
   '让 Agent 直接认领。': 'and let the Agent claim it directly.',
   '记录': 'Records',
   '设置': 'Settings',
@@ -966,7 +1290,7 @@ const EN = {
   '请输入项目根目录的绝对路径': 'Enter the absolute path of the project root',
   '账户无权使用该模型': 'Account not entitled to this model',
   '跨项目批量任务': 'Cross-project batch tasks',
-  '路径必须是绝对路径（以 / 开头）': 'The path must be absolute (starting with /)',
+  '路径必须是绝对路径': 'The path must be an absolute path',
   '输入框、文本域、下拉选择、contenteditable 及中文输入法组合输入期间不触发以上快捷键；带 Ctrl / ⌘ / Alt 的组合键与未列出的按键保留浏览器默认行为。快捷键只触发现有界面入口，不直接接受、计划、删除条目或启动批量任务。': 'These shortcuts do not fire while typing in inputs, textareas, selects, contenteditable, or during IME composition; combos with Ctrl / ⌘ / Alt and unlisted keys keep browser defaults. Shortcuts only trigger existing UI actions — they never accept, plan, delete items, or start batch tasks.',
   '运行环境': 'Environment',
   '运行配置': 'Run config',
@@ -977,7 +1301,7 @@ const EN = {
   '任务已创建，但复制失败：请到「任务」页 AI 分析面板「提示词」页签手动复制（不会产生新任务）': 'Task created, but copying failed: copy the prompt manually from the "Prompt" tab of the AI analysis panel on the Tasks page (no new task is created)',
   '任务已创建，但复制失败：请到「任务」页 AI 开发面板「提示词」页签手动复制（不会产生新任务）': 'Task created, but copying failed: copy the prompt manually from the "Prompt" tab of the AI development panel on the Tasks page (no new task is created)',
   '进入项目任务': 'Open project tasks',
-  '进度、队列与结果集中在这里': 'Progress, queues and results live here',
+  // 「进度、队列与结果集中在这里」（任务模块副标题）随 REQ-20261124-001 布局调整删除
   '进行中': 'In progress',
   '连接中…': 'Connecting…',
   '选择上方文档查看': 'Pick a document above to view',
@@ -1022,7 +1346,6 @@ const EN = {
   '验收标准、现象与复现步骤等（可留空，后续补充）': 'Acceptance criteria, symptoms and repro steps (optional; can be added later)',
   '验证中…（真实最小执行）': 'Verifying… (real minimal run)',
   '验证模型可达': 'Verify model reachability',
-  '💬 讨论': '💬 Discuss',
   '🗑 删除': '🗑 Delete',
   '（暂无内容）': '(empty)',
   '（暂无执行记录）': '(no run records)',
@@ -1047,6 +1370,10 @@ const EN = {
   '切换自动换行（设置在切换文件后保持）': 'Toggle line wrap (persists across files)',
   '创建任务并复制通用主调度提示词（子代理模型跟随主调度会话）': 'Create the task and copy the generic dispatch prompt (subagent model follows the dispatch session)',
   '删除（仅待接受，移除整个条目目录且不可恢复）': 'Delete (pending only; removes the whole item directory and cannot be undone)',
+  // BUG-20261124-002 删除结果提示：需人工检查清单头、固定提醒与停放工作区提示头（路径与
+  // 分支名逐行列出，不翻译；带数字 / 路径 / 分支名的拼接句见 EN_DYNAMIC）
+  '未自动删除，请人工检查：': 'Not removed automatically; please check manually:',
+  '（不带单号也未登记为独占的夹具，系统无法识别，请人工检查）': '(Fixtures without the item ID in the name and without an exclusive-list entry cannot be identified by the system; please check manually)',
   '复制失败可重试；重试复制不会创建新任务': 'If copying fails you can retry; recopying does not create a new task',
   '如 gpt-6-astra': 'e.g. gpt-6-astra',
   '如 high': 'e.g. high',
@@ -1061,17 +1388,14 @@ const EN = {
   '缺失原因': 'Missing reason',
   '自动探测（PATH / ChatGPT.app 内置）': 'Auto-detect (PATH / built into ChatGPT.app)',
   '详情分页': 'Detail paging',
-  '跳转到来源讨论详情': 'Open the source discussion',
   '重新检测本机 Zcode / Codex 客户端（只读存在性检查）': 'Re-detect local Zcode / Codex clients (read-only existence check)',
   '重新解析本机有效配置（只读，不发模型请求）': 'Re-resolve the effective local config (read-only; no model request)',
   '重新读取提交状态': 'Reload commit status',
   '重试复制不会创建新任务': 'Recopying does not create a new task',
   '文档': 'Docs',
-  '文档讨论、纪要归档与说明同步': 'Document discussion, minutes archiving and doc sync',
   '接受（仅待接受）': 'Accept (pending only)',
   '编辑标题与描述（仅待接受）': 'Edit title & description (pending only)',
-  '搜索编号 / 标题过滤条目': 'Filter items by ID / title',
-  '收起详情': 'Collapse detail',
+    '收起详情': 'Collapse detail',
   '本轮处理记录': 'Records of this round',
   '本轮已处理完毕': 'This round is fully processed',
   '排队中': 'Queued',
@@ -1146,6 +1470,9 @@ const EN = {
   '正在补交': 'Committing supplement',
   '测试运行中': 'tests running',
   '正在恢复队列': 'resuming queue',
+  // REQ-20261101-001 测试用例进度 / 用例汇总：计数行的标签（卡片与侧拉面板；计数段见 EN_DYNAMIC）
+  '测试用例：': 'Test cases:',
+  '用例汇总：': 'Case summary:',
   '服务重启': 'server restart',
   '未知错误': 'unknown error',
   '任务完成但未返回结论': 'Task finished without a conclusion',
@@ -1171,7 +1498,7 @@ const EN = {
   // 四按钮 / 门禁 / 审查对话框 / 任务面板新词条；旧键「AI 写作」「TRAE CN 打开」「TRAE 打开」
   //「提交文档到 Git」随界面移除清理（官网侧旧键当时保留、不在 008 范围；REQ-20260921-007
   // 起随统一更名「官网 AI 总结」一并清理，全库无「AI 写作 / AI writing」残留）。
-  '发布计划与流程，集中在这里': 'Release plans and the release flow, all in one place',
+  // 「发布计划与流程，集中在这里」（发布模块副标题）随 REQ-20261124-001 布局调整删除
   '关联条目与提交': 'Linked items and commits',
   '文档编写': 'Write docs',
   '正式发布': 'Official release',
@@ -1330,6 +1657,8 @@ const EN = {
   'AI 总结已完成：待总结文件均进入「已总结待审核」，等待人工审查。': 'AI summary finished: summarized files are now "summarized, awaiting review".',
   '正在读取文档内容…': 'Reading document content…',
   '通过审核': 'Approve',
+  // BUG-20261207-008：审查对话框「通过审核」在途处理中态（失败说明为服务端错误原文，属数据不进词典）
+  '审核中…': 'Approving…',
   '✔ 已审核': '✔ Reviewed',
   // BUG-20260925-006：审查对话框已无编辑入口，禁用提示改为内容变化口径（服务端读盘比对回退）
   '已审核：内容再变化会自动回退待审核': 'Reviewed: any further content change reverts it to awaiting review automatically',
@@ -1339,7 +1668,8 @@ const EN = {
   '要点：': 'Key points: ',
   '版本：': 'Version: ',
   '暂无进行中的 AI 总结任务（空态）——到发布模块「文档编写」页点击「AI 总结」启动。': 'No AI summary task in progress (empty state) — start one from the "Docs writing" step in the release module.',
-  '；发布范围已变化，审核已失效需重新审查': '; the release scope has changed, approvals are voided and need review again',
+  // BUG-20261208-001：门禁行缺口清单拆项后「发布范围已变化」后缀成独立节点（含句尾句号）
+  '；发布范围已变化，审核已失效需重新审查。': '; the release scope has changed, approvals are voided and need review again.',
   // BUG-20260926-004 审查对话框范围变化失效横幅：scopeStale 期间逐文件「通过审核」可恢复
   //（审核时点晚于范围变化时点即生效），横幅提示重新逐文件核对后再提交（静态文案）
   '发布范围已变化：请重新逐文件核对并「通过审核」后再提交': 'The release scope has changed: re-check each file and approve it again before committing',
@@ -1463,8 +1793,7 @@ const EN = {
   '✓ 该建议此前已应用：当前内容已是建议后的文本，无需重复操作': '✓ This suggestion was already applied: the current text already matches the suggestion — no action needed',
   // REQ-20260929-004 Apple 系应用内测（TestFlight）与上架（ASC）：设置「上架目标」分区、
   // 版本计划六步（内测）、内测页签（任务卡 / 版本信息表单 / 链接区）、发布页上架区域与
-  // 「ASC 上架状态」检测项。动态拼接句见 EN_DYNAMIC。
-  '上架目标': 'Release target',
+  // 「ASC 上架状态」检测项。动态拼接句见 EN_DYNAMIC。（「上架目标」分区键现位于文件头 REQ-20261031-001 设置区块）
   '当前项目的上架目标位置（按项目保存，保存后版本计划页签与发布检查即时按新目标生效）。': 'The release target of the current project (saved per project; version plan tabs and publish checks take effect immediately per the new target).',
   '正在读取上架目标…': 'Loading release target…',
   '不涉及': 'Not involved',
@@ -1554,6 +1883,87 @@ const EN = {
   '提交目标以上方项目条为准': 'Submissions go to the project shown in the banner above',
   '目标项目未确认，提交已禁用': 'Target project unconfirmed — submitting is disabled',
   '目标项目未确认，无法创建': 'Target project unconfirmed; cannot create',
+  // REQ-20261030-001 定时任务（任务模块页签 + 全局「定时测试结果」区）：固定按钮 / 徽标 / 空态文案
+  //（带数字 / 名称 / 路径的拼接句见 EN_DYNAMIC）
+  '定时任务': 'Scheduled tests',
+  '新建定时任务': 'New scheduled task',
+  '保存': 'Save',
+  '取消': 'Cancel',
+  '编辑': 'Edit',
+  '删除': 'Delete',
+  '终止': 'Abort',
+  '终止测试': 'Abort test run',
+  '复制': 'Copy',
+  '复制结果与输出': 'Copy result & output',
+  '已复制': 'Copied',
+  '查看输出': 'View output',
+  '关闭': 'Close',
+  '运行中': 'Running',
+  '立即运行': 'Run now',
+  '手动触发': 'Manual run',
+  '运行中（手动触发）': 'Running (manual run)',
+  '已延后': 'Deferred',
+  '已停用': 'Disabled',
+  '通过': 'Passed',
+  '失败': 'Failed',
+  '已人工终止': 'Manually aborted',
+  '暂无运行记录': 'No run records yet',
+  // REQ-20261204-001 定时测试运行进度：阶段名与阶段结论（「进行中」「通过」「失败」「已终止」
+  // 「未记录」已有词条，直接复用；开始行与已用 / 耗时 / 轮次进度的拼接句见 EN_DYNAMIC）
+  '静态检查（lint）': 'Lint',
+  '全量测试': 'Full test run',
+  '失败重跑': 'Failure rerun',
+  '本轮结论': 'Final result',
+  '等待中': 'Pending',
+  '有失败': 'Had failures',
+  '无需重跑': 'Not needed',
+  '重跑后通过': 'Passed after rerun',
+  '仍有失败': 'Failures remain',
+  '未执行': 'Not run',
+  '无法判断': 'Unknown',
+  '不足 1 秒': 'Under 1s',
+  '定时测试进度': 'Scheduled test progress',
+  '定时测试结果': 'Scheduled test results',
+  '定时测试结果加载中…': 'Loading scheduled test results…',
+  '没有项目配置定时任务（到各项目任务模块「定时任务」页签创建）。': 'No project has scheduled tasks configured (create one in a project\'s Tasks tab, Scheduled tests).',
+  '没有更早的运行记录': 'No earlier run records',
+  '还没有定时任务': 'No scheduled tasks yet',
+  '保留失败：': 'Kept failures: ',
+  // REQ-20261204-002 任务模块运行结果区：新增按钮词条（展开后「查看输出」变为「收起输出」；
+  // 带数字 / 名称的句子与读屏名称见 EN_DYNAMIC）
+  '收起输出': 'Hide output',
+  '复制失败，请手动复制（已全选）': 'Copy failed — please copy manually (text pre-selected)',
+  '确认终止本次定时测试？': 'Abort this scheduled test run?',
+  // REQ-20261203-003 SPEC-07 页脚五改：去变异测试两步，改讲覆盖率与耗时统计，历史变异记录只读保留
+  // REQ-20261209-001：任务类型描述改为两段编排（先 lint 后带覆盖率的全量测试）
+  '任务类型固定为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，不接受自定义命令。': 'The task type is fixed to "lint first (npm run lint), then run the coverage-enabled full test suite (npm run test:coverage)"; custom commands are not accepted.',
+  '全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。': 'The full run lints first, then runs all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are not treated as problems.',
+  '全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过 2 秒也告警；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。': 'The full run also tracks branch coverage and per-case durations: branch coverage is compared with the most recent successful full run of the same project that collected coverage, and an alert is raised when it drops; a case that takes longer than 2 seconds also raises an alert; when there is no comparable baseline or this run collected no coverage, the panel says so plainly and it is not treated as a problem.',
+  '什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。': 'When a Bug is filed automatically: when lint fails, or when a case still fails after the reruns. The same case is not filed twice; new records are appended to the earlier Bug that is still open.',
+  '运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。': 'How the run result is decided: the run counts as failed when lint fails or there are retained failures; mutation test records from earlier runs stay available read-only.',
+  // BUG-20261130-001 定时任务空状态提示：行内代码 npm test 把段落切成前后两截文本，分别登记
+  // REQ-20261203-003 SPEC-07：后半截改讲覆盖率与耗时统计
+  '定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍': 'Scheduled tasks run',
+  '（先 lint 再全部测试文件），同时统计分支覆盖率与用例执行耗时，覆盖率下降或有用例超过 2 秒就告警。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。': ' (lint first, then all test files) automatically on the server at the cron schedule (minute hour day month weekday), and also track branch coverage and per-case durations, alerting when coverage drops or a case takes over 2 seconds. Results appear under "Scheduled test results" in the Global panel. Click "New scheduled task" to create the first one.',
+  'cron 表达式为五段式「分 时 日 月 周」，按看板服务所在机器的本地时区解释；如': 'A cron expression has five fields "minute hour day month weekday", interpreted in the board server\'s local timezone; e.g.',
+  '表示每天 02:30。': 'means 02:30 every day.',
+  // REQ-20261127-001 变异测试：固定小节标题（带数字的拼接句见 EN_DYNAMIC）
+  '变异测试断言成功的用例：': 'Mutation checks — cases that passed (suspects):',
+  '未真正执行的用例：': 'Cases not actually run:',
+  // BUG-20261202-036 变异测试逐用例结论段：小节标题与四种结论用词（沿用摘要既有说法）
+  '变异测试逐用例结论：': 'Mutation checks — verdict per case:',
+  '断言成功（有问题）': 'passed (suspect)',
+  '断言失败（没问题）': 'failed (verified)',
+  '不稳定（先通过后失败）': 'unstable (passed then failed)',
+  '未真正执行（复跑轮次缺结果）': 'not actually run (missing from a rerun)',
+  // REQ-20261204-008 AI 测试上报状态：待测试档卡片徽标 / 详情头部与下属 Bug 行标记（「待测试」
+  // 沿用上方既有词条）与详情提示条三态；徽标悬停说明（title 属性）与提示条按中文原文静态精确翻译
+  '测试中': 'Testing',
+  '已测试': 'Tested',
+  '⚑ AI 测试进行中：AI 测试子代理正在对照规格补用例。': '⚑ AI testing in progress: the AI testing subagent is adding test cases against the spec.',
+  '⚑ AI 测试已完成，请人工测试并确认完成。': '⚑ AI testing finished: please test manually and confirm completion.',
+  'AI 测试进行中：AI 测试子代理正在对照规格补用例': 'AI testing in progress: the AI testing subagent is adding test cases against the spec',
+  'AI 测试已完成：等待人工测试并确认完成': 'AI testing finished: waiting for manual testing and completion confirmation',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -1577,17 +1987,16 @@ const EN_CLI = {
   '进度视图（x/N、当前文件、锁占用）': 'Progress view (x/N, current file, lock occupancy)',
   '查询': 'Query',
   '服务': 'Service',
-  '终端命令': 'Terminal commands',
   // 命令说明（取自 CLI help 语义）
   '初始化 agent-team-board/（data 用户数据 + runtime 应用数据）': 'Initialize agent-team-board/ (data/ user data + runtime/ app data)',
   '旧布局（docs/agent-team-board/）一键迁移到新布局（幂等，不自动提交）': 'One-click migration from the legacy layout (docs/agent-team-board/) to the new one (idempotent, no automatic commit)',
   '从 git 历史重建条目状态（clone 后恢复看板；仅 runtime 条目状态为空时允许，对 git 只读）': 'Rebuild item statuses from git history (board recovery after clone; allowed only when runtime item statuses are empty; read-only for git)',
-  '打包插件分发产物（排除看板数据 / AGENTS.md / 依赖 / 桌面链，skills 随包）': 'Pack the plugin distribution artifact (board data / AGENTS.md / dependencies / desktop links excluded; skills included)',
   '创建需求（缺省状态 submitted）': 'Create a requirement (default status submitted)',
   '创建 Bug（一律独立 Bug，引入来源写 design.md）': 'Create a bug (always standalone; the introducing source goes in design.md)',
   '认领条目（accepted/planned → in-progress，原子锁）': 'Claim an item (accepted/planned → in-progress, atomic lock)',
   '更改待接受条目标题与描述（仅待接受；--desc - 从 stdin 读多行）': 'Rename a pending item and update its description (pending only; --desc - reads multiple lines from stdin)',
-  '删除待接受条目（目录整体移除，不可恢复）': 'Delete a pending item (the whole directory is removed; irreversible)',
+  // BUG-20261124-002：命令说明补测试文件清理与工作区提示（终端 --help 与看板「命令」页签共用）
+  '删除待接受条目（目录整体移除，不可恢复；一并清理关联工作区及专属且已提交的测试文件）': 'Delete a pending item (irreversible; also removes its separate workspace and owned committed test files)',
   '变更状态；accepted/planned/done 仅限人工在终端（或本界面）执行': 'Change status; accepted/planned/done are manual-only (terminal or this UI)',
   '写 test-report.md 并标记待人工确认完成（开发收口，提交由系统自动完成）': 'Write test-report.md and mark the item as awaiting manual completion confirmation (dev closeout; commits are automated by the system)',
   '移动 Bug 归属（改挂需求或改独立）': "Move a bug's parent (attach to a requirement or make it standalone)",
@@ -1629,9 +2038,6 @@ const EN_CLI = {
   '查该单全部提交（账本与 git 历史合并，只读）': 'List all commits of an item (ledger merged with git history, read-only)',
   '从提交反查条目（消息含单号 REQ-/BUG-）': 'Find the item from a commit (message contains the REQ-/BUG- id)',
   '后台启动看板服务（已运行且版本一致时复用现有实例；磁盘代码较新时自动重启）': 'Start the board service in the background (reuses the running instance when the version matches; auto-restarts when the on-disk code is newer)',
-  '安装终端命令（在目标目录创建指向 bin/atb 的符号链接）': 'Install the terminal command (creates a symlink to bin/atb in the target directory)',
-  '卸载终端命令（仅删除指向本插件 bin/atb 的链接）': "Uninstall the terminal command (removes only links pointing to this plugin's bin/atb)",
-  '查看安装状态（包装器位置、候选目录、PATH 提示）': 'Show installation status (wrapper location, candidate directories, PATH hints)',
   // 参数标签与占位提示（CLI 原文风格项如 ID / RUN-ID 为 ASCII 不需词条）
   '新标题': 'New title',
   '问题号': 'Question #',
@@ -1650,13 +2056,12 @@ const EN_CLI = {
   '补全要点': 'Refinement summary',
   '失败原因短句': 'Short failure reason',
   // 常用选项说明（分隔点 · 与 CLI help 一致）
-  '输出目录须为空': 'The output directory must be empty',
   '--desc 描述 · --accept 一步创建并接受': '--desc description · --accept create and accept in one step',
   '--by 会话标识': '--by session id',
   '--by 会话': '--by session',
   '--desc 描述': '--desc description',
+  '--framework 名称 · --summary 摘要 · --by 会话 · --run RUN-ID': '--framework name · --summary summary · --by session · --run RUN-ID',
   '--force 越过未答项的确认完成拦截': '--force bypasses the completion guard for unanswered items',
-  '--coverage N · --framework 名称 · --summary 摘要 · --by 会话 · --run RUN-ID': '--coverage N · --framework name · --summary summary · --by session · --run RUN-ID',
   '--dry-run 预览不删除': '--dry-run preview without deleting',
   '--batch ID · --by 会话': '--batch ID · --by session',
   '--off 恢复 · --batch ID': '--off resume · --batch ID',
@@ -1688,6 +2093,58 @@ const EN_CLI = {
   '当前版本没有默认语言文档可校对。': 'No default-language documents to proofread for this version.',
   '该文件未发现问题 ✓（校对基准为回执时点磁盘内容）': 'No issues found in this file ✓ (checked against the on-disk content at receipt time)',
   '重试 AI 校对': 'Retry AI proofread',
+  // REQ-20261201-007 技能及配套文档块：标题 / 空态 / 按钮与状态文案（文件路径、技能名不翻译）
+  '技能及配套文档': 'Skills & companion docs',
+  '未检测到技能文档': 'No skill documents detected',
+  'AI 技能核对': 'AI skill check',
+  '核对中': 'Checking',
+  '未核对': 'Not checked',
+  '无问题': 'No issues',
+  '过时': 'Outdated',
+  '拒绝': 'Reject',
+  '全部采纳建议': 'Accept all suggestions',
+  '重试 AI 技能核对': 'Retry AI skill check',
+  'AI 技能核对已完成': 'AI skill check completed',
+  '尚未进行 AI 技能核对：请先在「文档与翻译」页启动核对并处理全部建议': 'AI skill check not started yet: start it on the "Docs & translation" step and resolve every suggestion first',
+  'AI 技能核对进行中：等 Agent 收尾并处理全部建议后再合并': 'AI skill check in progress: wait for the agent to finish and resolve all suggestions before merging',
+  '尚未核对：点击「AI 技能核对」复制提示词并交给 AI Agent，结果自动回显到本区': 'Not checked yet: click "AI skill check" to copy the prompt and hand it to the AI agent; results appear here automatically',
+  '修改前（原文片段）': 'Before (original snippet)',
+  '修改后（替换文字）': 'After (replacement text)',
+  '原文片段在核对后已变化：合并已暂停，请重新核对。': 'The original snippet changed after the check: merging is paused, please re-run the check.',
+  // REQ-20261201-006 API 接口文档块：标题 / 检测摘要 / 空态 / 按钮与状态文案（scripts/tests 路径、atb apidocs 命令为标识不翻译）
+  'API 接口文档': 'API reference docs',
+  '检测到接口文档': 'API docs detected',
+  '未检测到接口文档': 'No API docs detected',
+  '检测到 JS 接口与命令行接口': 'JS API and CLI detected',
+  '仅检测到 JS 接口（scripts/tests/export）': 'Only the JS API detected (scripts/tests/export)',
+  '仅检测到命令行接口（scripts/tests/bin）': 'Only the CLI detected (scripts/tests/bin)',
+  '未检测到 scripts/tests/export 与 scripts/tests/bin，不生成接口文档': 'Neither scripts/tests/export nor scripts/tests/bin detected; no API docs will be generated',
+  '非 Node 项目，不做接口文档检测': 'Not a Node project: API doc detection skipped',
+  'AI 查漏补缺': 'AI gap check',
+  '重试 AI 查漏补缺': 'Retry AI gap check',
+  '对比中': 'Comparing',
+  '初稿未生成': 'Draft not generated',
+  '无差异': 'No differences',
+  '已加入发布文档': 'Added to release docs',
+  '定稿并加入发布文档': 'Finalize & add to release docs',
+  '生成改稿提示词': 'Generate revision prompt',
+  '方案：': 'Plan: ',
+  '初稿未生成：点击「AI 查漏补缺」生成初稿并复制提示词，差异自动回执到本区': 'Draft not generated: click "AI gap check" to generate the draft and copy the prompt; findings are reported back here automatically',
+  'API 文档查漏补缺已完成': 'AI API doc gap check completed',
+  'API 文档查漏补缺已完成：差异已全部决断': 'AI API doc gap check completed: every finding is resolved',
+  '还没接受或拒绝的差异数：全部决断后可定稿': 'Count of findings not yet accepted or rejected: finalize once all are resolved',
+  '记录为接受：改稿提示词按这条方案给出（现在不改初稿）': 'Record as accepted: the revision prompt follows this plan (the draft is not changed now)',
+  '记录为拒绝：初稿保持原样': 'Record as rejected: the draft stays unchanged',
+  '重新生成初稿并复制查漏补缺提示词（新一轮覆盖旧结论，上一轮的接受 / 拒绝不带入）': 'Regenerate the draft and copy the gap-check prompt (a new round overrides previous conclusions; prior accept/reject decisions are not carried over)',
+  '把改好的初稿写入项目根并登记为发布文档（语言变体随既有翻译与审核流程）': 'Write the revised draft to the project root and register it as a release doc (language variants follow the existing translation and review flow)',
+  '按已接受的差异方案生成改稿提示词，交给 AI 只改运行目录里的初稿': 'Generate the revision prompt from accepted plans; the AI only revises the draft in the run directory',
+  '把剩余未决断的差异全部记为接受（不改变初稿与源码）': 'Mark all unresolved findings as accepted (draft and sources unchanged)',
+  'API 查漏补缺提示词（已复制到剪贴板，交给 AI Agent 执行；差异经 atb apidocs 逐条回执，本页自动刷新）': 'API gap-check prompt (copied to the clipboard, hand it to the AI agent; findings are reported back via atb apidocs and this page refreshes automatically)',
+  '复制 AI 查漏补缺提示词：先生成初稿再由 AI 只读对比，差异回执到本区，逐条接受或拒绝后定稿': 'Copy the AI gap-check prompt: the draft is generated first, then the AI compares read-only; findings are reported back here — accept or reject each before finalizing',
+  'API 文档查漏补缺进行中：提示词已交给 AI Agent，差异经 atb apidocs 逐条回执，本页自动刷新': 'API doc gap check in progress: the prompt is with the AI agent, findings come back via atb apidocs, and this page refreshes automatically',
+  '✓ API 查漏补缺提示词已复制：初稿已生成，交给 AI Agent 只读对比，差异自动回执到本页': '✓ API gap-check prompt copied: the draft is generated — hand it to the AI agent for a read-only comparison; findings are reported back to this page automatically',
+  '✓ 改稿提示词已复制：交给 AI Agent 按已确认方案只改运行目录里的初稿，改完点「定稿并加入发布文档」': '✓ Revision prompt copied: hand it to the AI agent to revise only the draft in the run directory per the accepted plans, then click "Finalize & add to release docs"',
+  '✓ 已加入发布文档：接口文档随发布文档流程参与 AI 总结、AI 翻译与人工审核': '✓ Added to release docs: the API docs now join AI summary, AI translation and human review with the other release documents',
   // BUG-20260925-004 文档编写窗格后台静默同步失败轻量横幅（重试按钮；横幅句见 EN_DYNAMIC）
   '重试同步': 'Retry sync',
   '重新复制 AI 校对提示词并派发核查（新一轮 run 覆盖旧结论）': 'Copy the AI proofread prompt again and dispatch the check (a new run overrides previous conclusions)',
@@ -1730,6 +2187,65 @@ const EN_CLI = {
   '发布文档': 'Release docs',
   '挑选条目': 'Picked items',
   '已完成未挑选条目': 'Done items not in any version plan',
+  // REQ-20261107-001 测试用例页签：code-ref 引用卡片与 JS 单用例运行反馈
+  '方法': 'Method',
+  '文件路径': 'File path',
+  '运行': 'Run test',
+  '运行中…': 'Running test…',
+  '错误详情': 'Error details',
+  '实际用例名': 'Actual case name',
+  '运行命令': 'Run command',
+  '退出结果': 'Exit result',
+  '当前用例运行错误': 'Current case run error',
+  '（未知用例）': '(unknown case)',
+  '断言失败说明': 'Assertion failure',
+  '错误堆栈': 'Error stack',
+  '标准输出 / 错误输出': 'stdout / stderr',
+  '（无）': '(none)',
+  '暂无测试用例文档': 'No test-cases document',
+  // REQ-20261107-003 条目详情「界面演示」内嵌页签（页签 / 加载中 / 失败 / 重试 / 网络异常）
+  '界面演示': 'UI demo',
+  '正在加载界面演示…': 'Loading UI demo…',
+  '界面演示加载失败': 'UI demo failed to load',
+  '网络异常或看板服务不可用': 'Network error or board service unavailable',
+  '引用块': 'Code ref',
+  '引用块错误：围栏内需为 JSON，path 与 method 必填且为非空字符串。': 'Code-ref error: the fence must contain JSON with non-empty "path" and "method" strings.',
+  '当前用例已实际执行且通过': 'Current case was actually executed and passed',
+  // REQ-20261107-001 运行全部工具栏与失败导航（按钮 / 悬停提示）
+  '运行全部': 'Run all',
+  '上一个失败用例': 'Previous failed case',
+  '下一个失败用例': 'Next failed case',
+  // REQ-20261107-001 页签空态；REQ-20261031-001 生成统一由基本信息「代码检视」按钮触发，
+  // 移除覆盖率页签生成按钮相关文案（回执/悬停提示），「生成中…」由测试按钮沿用
+  '生成中…': 'Generating…',
+  '尚未生成覆盖率报告': 'No coverage report yet',
+  '点击基本信息「代码检视」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告': 'Click Code review in Basic info to run the test files referenced by the test-cases tab and generate the coverage report',
+  // REQ-20261206-002 beta 徽标悬停提示（title 属性；徽标文本 beta 为产品标识不翻译，
+  // 仅提示文案双语）。app.js 以中文原文写入 title，运行时翻译层按本词条精确替换。
+  'beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目': 'Beta mode: ATB development board launched from source; only the agent-team-board project is supported',
+  // REQ-20261126-002 默认模式反馈渠道：顶栏入口（含悬停说明）、右侧反馈面板（标题 / 副标题 /
+  // 关闭按钮 / 目标项目条三态 / 字段 / Bug 日志说明行 / 底栏注 / 提交与必填提示），以及服务端
+  // 反馈拒绝文案（错误行走面板内 role=alert 展示）。带路径 / 单号 / 原因的拼接句见 EN_DYNAMIC。
+  '反馈': 'Feedback',
+  '向 agent-team-board 项目反馈需求 / Bug': 'Report a requirement / bug to the agent-team-board project',
+  '反馈到 agent-team-board': 'Feedback to agent-team-board',
+  '条目将创建到 agent-team-board 项目，不影响当前项目看板': 'Items are created in the agent-team-board project; the current project board is unaffected',
+  '关闭反馈面板': 'Close the feedback panel',
+  '确认反馈目标中…': 'Confirming the feedback target…',
+  '未找到 agent-team-board 项目：提交会被拒绝，请先在「管理项目」导入或初始化': 'No agent-team-board project found: submissions will be rejected; import or initialize the agent-team-board project under "Manage projects" first',
+  '提交到：agent-team-board': 'Submit to: agent-team-board',
+  '提交反馈': 'Submit feedback',
+  '希望的效果、场景（可留空）': 'Desired outcome and scenario (optional)',
+  '现象与复现步骤（提交时自动附带看板日志）': 'Symptoms and reproduction steps (board logs are attached automatically on submit)',
+  '提交时自动附带看板服务日志与当前项目 perf 日志（末尾内容），无需手动粘贴': 'The board service log and the current project\'s perf log (tail content) are attached automatically on submit; no need to paste them manually',
+  '未找到 agent-team-board 项目：请在「管理项目」导入或初始化 agent-team-board 项目后再提交反馈': 'No agent-team-board project found: import or initialize the agent-team-board project under "Manage projects" before submitting feedback',
+  // 反馈面板与新建表单共用但此前缺词条的两条（类型选项、标题占位）——本单补齐，新建表单同步受益
+  'Bug（BUG）': 'Bug (BUG)',
+  '一句话说清这条需求 / Bug': 'Summarize the requirement / bug in one sentence',
+  // SC-09 / SC-10 复制反馈信息：目标未识别态按钮与复制成功 toast（失败 toast「复制失败」沿用
+  // 既有词条 BUG-20261126-004；复制文本本体是剪贴板内容，不属界面文案，不进词典）
+  '复制反馈信息': 'Copy feedback info',
+  '已复制，请粘贴发给 agent-team-board 开发者': 'Copied. Paste it and send it to the agent-team-board developers.',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -1740,6 +2256,79 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  // REQ-20260908-024 AI 测试 loop：带插值的句子（启动区队列预览 / 队列与不可领计数 / 面板读取失败原因 /
+  // 新增用例绿红计数 / 状态行开始时间 / 开一轮与终止的 toast / 队列已空且含不可领清单的服务端原因）
+  '待测试队列（按上报时间最旧优先）：◇——运行中新上报的条目自动进入队列。AI 测试以 QA 身份对待测试条目只补用例：对照规格补缺、头脑风暴补路径分支，红灯就是找到的问题。开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空（复制成功 ≠ 执行中，登记运行后才算执行中）。': 'Items awaiting test (oldest report first): $1 — items reported while the round is running join the queue automatically. AI testing acts as QA on items awaiting test and only adds test cases: it fills gaps against the spec and brainstorms missed paths and branches; a red case is a problem found. Starting a round = copy the dispatch prompt and paste it into an Agent session; subagents keep claiming until the queue is empty (copied ≠ running; it counts as running only after the run is registered).',
+  '待测试队列（可领 ◇ 项）': 'Items awaiting test ($1 claimable)',
+  '另有 ◇ 项暂不可领取': 'Another $1 item(s) not claimable yet',
+  'AI 测试面板读取失败：◇': 'Failed to load the AI testing panel: $1',
+  'AI 测试面板刷新失败：◇（显示的是上一次读取的结果）': 'AI testing panel refresh failed: $1 (showing the last successfully loaded result)',
+  '绿 ◇ / 红 ◇': 'Green $1 / Red $2',
+  '子代理模式（提示词通用，任意 Agent 会话可执行） · 开始 ◇': 'Subagent mode (agent-agnostic prompt; any Agent session can run it) · started $1',
+  '✓ AI 测试任务已创建、提示词已复制，请在当前项目的 Agent 会话粘贴发送（待测试候选 ◇；状态：待启动）': '✓ AI testing task created and prompt copied; paste it into an Agent session of the current project ($1 candidates awaiting test; status: prepared)',
+  '✓ 已终止 AI 测试任务：◇': '✓ AI testing task aborted: $1',
+  '当前没有待测试条目：暂不可领取——◇': 'No items awaiting test: not claimable yet — $1',
+  // REQ-20261204-007 AI 测试并行（上限 10）：核对提示随面板概况展示的动态拼接句（在途数 / 上限为插值；
+  // 「有 ◇ 个可领取…」为既有服务端句，此前缺英文词条，随本单一并补齐）
+  '在途运行未收尾（共 ◇ 个）：等待子代理交回执（atb test done / fail / release）后再核对': "In-flight run(s) have not closed out ($1 total): wait for the subagents' receipts (atb test done / fail / release), then check again",
+  '在途运行已满 ◇ 个：等待任一在途子代理交回执（atb test done / fail / release）释放名额后再核对': 'In-flight runs have reached the limit of $1: wait for any in-flight subagent to submit its receipt (atb test done / fail / release) and free a slot, then check again',
+  '在途 ◇ 个、未达上限 ◇：继续派发——执行 atb test next 领取下一条': '$1 run(s) in flight, below the limit of $2: keep dispatching — run atb test next to claim the next item',
+  '有 ◇ 个可领取的待测试条目：执行 atb test next 领取': '$1 claimable item(s) awaiting test: run atb test next to claim',
+  // REQ-20260908-024 规格 8 第 4 条：按条目发起（成功 toast / 服务端带编号与原因的拒绝提示）
+  '✓ 已按条目发起 AI 测试、提示词已复制，请在当前项目的 Agent 会话粘贴发送（本轮只领取并测试 ◇；该条收尾后本轮自动结束）': '✓ AI testing started for this item and prompt copied; paste it into an Agent session of the current project (this round claims and tests $1 only; the round ends automatically once the item is finished)',
+  '条目 ◇ 现在不能发起 AI 测试（◇）': 'AI testing cannot be started for item $1 right now ($2)',
+  // BUG-20261129-008：重新复验确认框里带提交号的两行
+  // REQ-20261206-001 强制收尾：确认框的身份行、字数、成功提示，与运行记录的人工收尾标注
+  '条目：◇ · 运行：◇ · 占用者：◇': 'Item: $1 · Run: $2 · Owner: $3',
+  '已填 ◇/◇ 字': '$1/$2 characters',
+  '已收尾 ◇，实施锁已释放': 'Closed out $1; the implementation lock has been released',
+  '人工强制收尾 · ◇ · ◇': 'Manually closed out · $1 · $2',
+  '原合回提交：◇': 'Merged commit: $1',
+  '本次验证的提交：◇': 'Commit to verify: $1',
+  // BUG-20261204-004：解除清理记录后卡片标注 / 提示条原因里的动态拼接句（解除原因原样透传）
+  '清理记录已解除：◇': 'Pending cleanup released: $1',
+  '当前显示工作区里的在途内容，尚未合回 ◇': 'Showing in-progress content from the workspace; not merged into $1 yet',
+  '查看该条目独立工作区里的在途内容，尚未合回 ◇': "View the in-progress content of this item's separate workspace; not merged into $1 yet",
+  // REQ-20261107-001 测试用例引用块：服务端错误插值 / 运行退出结果插值
+  '引用错误：无法解析方法源码（◇）。': 'Code-ref error: cannot resolve method source ($1).',
+  '超时被强制结束（◇ms）。': 'Forcibly terminated after timeout ($1).',
+  '命令启动失败：◇': 'Command failed to start: $1',
+  '退出码 ◇': 'Exit code $1',
+  // REQ-20261031-001 代码检视页签：顶部检视报告生成时间（本地时间插值）
+  '检视报告生成时间：◇': 'Review report generated at: $1',
+  // REQ-20261124-006 未覆盖源码查看弹层：读取失败前缀 / 行号越界说明
+  //（日期与行号为数字插值；服务端错误文案随「无法读取源码：◇」前缀透传展示）
+  '无法读取源码：◇': 'Unable to read source: $1',
+  '行号 ◇ 超出当前文件范围（共 ◇ 行），无法定位': 'Line $1 is beyond the current file ($2 lines); cannot locate it',
+  // BUG-20261124-001 代码检视：详情弹层的用例四项计数、修改 / 未改用例明细与分段说明（数字 /
+  // 路径 / 标题为插值）。BUG-20261202-033：测试行的（按文件）、用例总数、AI 开发后变更等
+  // 口径段拼接句已随界面收敛一并清理
+  // REQ-20261201-002 代码检视按提交逐笔：需求说明文档变更分类的空态计数、无法读取提交的
+  // 标注行（提交号与主题为插值）
+  '· 无变更': '· no changes',
+  '无法读取 ◇ ◇：这一笔的变更内容缺失，其余提交仍可检视。': "Unable to read $1 $2: this commit's changes are missing; other commits remain reviewable.",
+  // REQ-20261125-002 用例明细分框：新增 / 删除 / 未改用例的状态标签行（用例名为插值）
+  '新增：◇': 'Added: $1',
+  '删除：◇': 'Removed: $1',
+  '未改：◇': 'Unchanged: $1',
+  '用例 新增 ◇ · 修改 ◇ · 删除 ◇ · 未改 ◇': 'Cases: $1 added · $2 modified · $3 removed · $4 unchanged',
+  '修改：◇（标题未变）': 'Modified: $1 (title unchanged)',
+  '未修改，只计入总数：◇': 'Unchanged (counted in the total only): $1',
+  '另有 ◇ 个文件无法按用例区分（文件解析失败），未计入用例计数': '$1 more file(s) cannot be broken down by case (the file failed to parse) and are not counted in case totals',
+  // BUG-20261203-009 代码检视摘要「测试用例变更」行：文件计数标明文件口径、追加本单登记用例
+  // 总数（数字为插值，英文措辞为人工确认基准）。
+  // 摘要行 muted 文本带前导「· 」，键随文本节点全文收录
+  '· 文件新增 ◇ · 修改 ◇ · 删除 ◇ · 已登记用例共 ◇ 条': '· $1 file added · $2 modified · $3 removed · $4 registered test cases',
+  '· 文件新增 ◇ · 修改 ◇ · 删除 ◇': '· $1 file added · $2 modified · $3 removed',
+  // REQ-20261107-001 运行全部：批量进度 / 失败导航计数 / 全部通过汇总（动态拼接）
+  '运行全部进行中：◇/◇': 'Running all: $1/$2',
+  '失败 ◇': 'Failed $1',
+  '失败 ◇ · ◇/◇': 'Failed $1 · $2/$3',
+  '全部通过（◇ 个用例）': 'All passed ($1 case(s))',
+  // REQ-20261107-001 生成覆盖率报告：完成回执 / 失败反馈（并入按钮文案，动态拼接）
+  '已生成并提交◇': 'Generated and committed $1',
+  '生成失败：◇': 'Generation failed: $1',
+  '已生成；提交失败：◇': 'Generated; commit failed: $1',
   // BUG-20260921-011 项目选择器加载中已知项目占位（动态拼接：项目名（加载中…））
   '◇（加载中…）': '◇ (loading…)',
   // REQ-20260921-008 文档编写页（总结 → 审查 → 提交流水线）：进度 / 门禁 / 审查对话框 /
@@ -1755,7 +2344,9 @@ const EN_DYNAMIC = {
   'AI 翻译中断：◇——文件状态不悬挂在「正在翻译」，可到发布模块「文档编写」页再次点击「AI 翻译」续跑（已翻译完成的文件保留待审核状态）。': 'AI translation interrupted: $1 — file states are not stuck on "translating"; click "AI translation" again in the "Docs writing" step of the release module to resume (translated files keep their awaiting-review status).',
   'AI 翻译已完成：◇/◇ 个文件已翻译（未翻译的文件可在审查中直接处理），全部进入「已翻译待审核」，等待人工审查。': 'AI translation finished: $1/$2 files translated (untranslated ones can be handled directly in review), all now "translated, awaiting review".',
   '提交门禁：◇/◇ 已审核 —— 可提交到本地 dev 分支。': 'Commit gate: $1/$2 reviewed — ready to commit to the local dev branch.',
-  '提交门禁：默认语言 ◇/◇ · 剩余语言 ◇/◇ 已审核 —— 提交禁用，尚缺：◇。': 'Commit gate: default language $1/$2 · remaining languages $3/$4 reviewed — commit disabled, still missing: $5.',
+  // BUG-20261208-001：缺口清单改为「尚缺：」前缀节点 + 逐项独立节点（清单在插值槽内再拼接
+  // 无法整词命中，状态词残留中文；见 build.js 门禁行拆项），原整行模板随句式拆分被本前缀键替换
+  '提交门禁：默认语言 ◇/◇ · 剩余语言 ◇/◇ 已审核 —— 提交禁用，尚缺：': 'Commit gate: default language $1/$2 · remaining languages $3/$4 reviewed — commit disabled, still missing: ',
   '默认语言文档已更新：◇ 个翻译文档需重新 AI 翻译（基准变更，相关审核已回退）': 'Default-language docs updated: $1 translated doc(s) need re-translation via AI (baseline changed; related approvals reverted)',
   '尚不可提交：默认语言文档已更新（基准变更），◇ 个翻译文档需重新 AI 翻译并审核': 'Cannot commit yet: default-language docs updated (baseline changed); $1 translated doc(s) need re-translation and review',
   '文件（◇ · 默认语言 ◇/◇ 已审核 · 剩余语言 ◇/◇ 已审核）': 'Files ($1 · default language $2/$3 approved · remaining languages $4/$5 approved)',
@@ -1766,6 +2357,29 @@ const EN_DYNAMIC = {
   'AI 校对中断：◇': 'AI proofread interrupted: $1',
   // REQ-20260924-004 AI 校对逐条「✎ 修改」按钮 title 摘要（◇ = 文件名 / 行号，均为数据）
   '◇ · 第 ◇ 行': '$1 · line $2',
+  // REQ-20261201-007 技能及配套文档块（动态句：技能 / 文档计数、行状态、回执条数、合并门禁条数）
+  '共 ◇ 个技能 · ◇ 份文档': '$1 skill(s) · $2 document(s)',
+  '有 ◇ 处待确认': '$1 to confirm',
+  '已处理 ◇ 处': '$1 handled',
+  'AI 技能核对进行中 · 已回执 ◇ 条建议': 'AI skill check in progress · $1 suggestion(s) reported',
+  '技能文档核对还有 ◇ 条建议待确认：逐条接受或拒绝后再合并': 'Skill doc check still has $1 suggestion(s) to confirm: accept or reject each before merging',
+  'AI 技能核对未解锁：默认语言尚缺 ◇ 个文件审核（◇）；请先在「审查」中完成默认语言文档的人工审核': 'AI skill check locked: $1 default-language file(s) still need review ($2); finish the human review first',
+  'AI 技能核对中断：◇；请重新核对并处理全部建议后再合并': 'AI skill check interrupted: $1; re-run the check and resolve every suggestion before merging',
+  '✕ AI 技能核对启动失败：◇': '✕ AI skill check failed to start: $1',
+  '✕ 建议处理失败：◇（技能文档未修改，可重试）': '✕ Failed to record the decision: $1 (skill docs unchanged, retry available)',
+  // REQ-20261201-006 API 接口文档块（动态句：待确认计数、行状态、回执条数、中断与失败反馈）
+  '待确认 ◇ 处': '$1 to confirm',
+  '已确认 ◇ 处': '$1 confirmed',
+  'API 文档查漏补缺进行中 · 已回执 ◇ 条差异': 'API doc gap check in progress · $1 finding(s) reported',
+  'API 文档查漏补缺中断：◇——已回执的差异保留，可重试新一轮。': 'API doc gap check interrupted: $1 — reported findings are kept; a new round can be started.',
+  '✕ API 查漏补缺启动失败：◇': '✕ API gap check failed to start: $1',
+  '✕ 改稿提示词生成失败：◇': '✕ Failed to generate the revision prompt: $1',
+  '✕ 定稿失败：◇': '✕ Finalization failed: $1',
+  '✕ 差异处理失败：◇（初稿与源码未修改，可重试）': '✕ Failed to record the decision: $1 (draft and sources unchanged, retry available)',
+  '启动失败（◇）': 'failed to start ($1)',
+  '决断失败（◇）': 'failed to record ($1)',
+  '生成失败（◇）': 'failed to generate ($1)',
+  '定稿失败（◇）': 'failed to finalize ($1)',
   // REQ-20260924-006 文档编写五步流程（动态句：步骤进度 / 建议计数 / 弹窗标题 / 接受拒绝反馈）
   '① 总结中 ◇/◇': '① Summarizing $1/$2',
   '③ 校对中 ◇/◇': '③ Proofreading $1/$2',
@@ -1774,6 +2388,9 @@ const EN_DYNAMIC = {
   '第 ◇ 行': 'Line $1',
   '二次编辑 · 默认语言（◇）': 'Second edit · default language ($1)',
   '读取失败：◇': 'Read failed: $1',
+  // REQ-20261201-012（README 界面展示 · 读取失败）：AI 开发 / AI 分析分区已有结果后刷新失败的拼接句
+  //（◇ = 服务端失败原因；比上一条更长的整句优先命中，键长降序排序保证）
+  '读取失败：◇（显示的是上一次读取的结果）': 'Failed to load: $1 (showing the last successfully loaded result)',
   'AI 翻译未解锁：尚有 ◇ 条校对建议未处理（逐条接受或拒绝后解锁，见右侧校对建议栏）': 'AI translation locked: $1 proofread suggestion(s) unresolved (accept or reject each to unlock; see the suggestions panel on the right)',
   '✓ 已接受并保存 ◇ 的建议：文件回到待审核，翻译基准已更新': '✓ Suggestion accepted & saved for $1: the file returns to awaiting review and the translation baseline is refreshed',
   // BUG-20260925-002 新一轮校对后旧决断失效提示（◇ = 上一轮已决断条数）
@@ -1798,7 +2415,10 @@ const EN_DYNAMIC = {
   '存在非法缩写「◇」：语言缩写以国际规范为准（2–3 个字母，如 cn / zh / en / fr / ja）': 'Invalid language code "$1": codes follow the international standard (2–3 letters, e.g. cn / zh / en / fr / ja)',
   '语言重复：「◇」出现多次': 'Duplicate language: "$1" appears more than once',
   '✕ 语言集未应用：◇': '✕ Language set not applied: $1',
+  // REQ-20261201-008：语言集应用反馈按计划区分——存量计划沿用 4 类词条；带教程计划为
+  // 五类标准文档（README / GUIDE / CHANGELOG / FEATURES / AGENTS），如实反映包含教程（SPEC-07）
   '✓ 语言集已应用：◇（文档清单 4 类 × ◇ 语言 + LICENSE 单文件）': '✓ Language set applied: $1 (doc list: 4 types × $2 languages + single LICENSE.md)',
+  '✓ 语言集已应用：◇（文档清单 5 类 × ◇ 语言 + LICENSE 单文件）': '✓ Language set applied: $1 (doc list: 5 types × $2 languages + single LICENSE.md)',
   '✕ 语言集保存失败：◇': '✕ Failed to save the language set: $1',
   // REQ-20260921-014 概况页签编辑保存失败 toast（沿用 saveInfo 失败口径）
   '✕ 保存失败：◇': '✕ Save failed: $1',
@@ -1823,8 +2443,9 @@ const EN_DYNAMIC = {
   '协议目录读取失败：◇（可重试，或「暂不选择」直接总结，LICENSE.md 稍后在「审查」中人工编写）': 'Failed to load the license catalog: $1 (retry, or "Skip for now" to continue summarizing and write LICENSE.md manually later in "Review")',
   // REQ-20260922-003 自定义文档：校验错误与添加 / 移除反馈（◇ = KEY / 文件名 / 错误信息）；
   // BUG-20260922-002 起随语言集展开——展开重名报错、整份移除反馈与添加成功反馈更新
-  //（旧「✓ 已添加 ◇（初始状态：未总结）」「已移除自定义文档 ◇」随文案变更清理）
-  '与标准发布文档重名：◇（README / CHANGELOG / FEATURES / AGENTS / LICENSE 及 _语言 后缀为保留名）': 'Conflicts with a standard release document: $1 (README / CHANGELOG / FEATURES / AGENTS / LICENSE and their _lang suffixes are reserved)',
+  //（旧「✓ 已添加 ◇（初始状态：未总结）」「已移除自定义文档 ◇」随文案变更清理）；
+  // REQ-20261201-008 保留名列表把 GUIDE 算进去（教程成为第五类标准发布文档，SPEC-07）
+  '与标准发布文档重名：◇（README / CHANGELOG / FEATURES / AGENTS / GUIDE / LICENSE 及 _语言 后缀为保留名）': 'Conflicts with a standard release document: $1 (README / CHANGELOG / FEATURES / AGENTS / GUIDE / LICENSE and their _lang suffixes are reserved)',
   '自定义文档重复：◇ 已在清单中': 'Duplicate custom document: $1 is already in the list',
   '自定义文档重复：◇.md 展开后与自定义文档 ◇ 的 ◇ 重名（自定义文档添加一次即随语言集自动展开）': 'Duplicate custom document: $1.md expands into the file $3 of the existing custom document $2 (a custom document is added once and auto-expands with the language set)',
   '✕ 添加失败：◇': '✕ Add failed: $1',
@@ -1852,6 +2473,8 @@ const EN_DYNAMIC = {
   '删除版本（◇）': 'Delete version ($1)',
   '✓ 已删除版本（◇）': '✓ Version deleted ($1)',
   '✕ 删除失败：◇': '✕ Delete failed: $1',
+  // REQ-20261207-004 版本页签「更多」按钮悬停提示（未展示数量插值）
+  '显示其余 ◇ 个版本计划': 'Show the other $1 version plans',
   // BUG-20260920-006：「合并入 main」入口不在 dev 的禁用 title / 点击 toast（真实分支名插值；
   // detached HEAD 回退句无插值，放静态 EN）
   '当前分支是 ◇，不在 dev：请自行切换回 dev 后重试（不自动切分支）': 'Current branch is $1, not dev: switch back to dev yourself and retry (no automatic branch switch)',
@@ -1875,20 +2498,87 @@ const EN_DYNAMIC = {
   // 一键加入 toast 词条随「一键加入所有依赖提交」下线一并清理（端点 404、前端无入口）。
   // REQ-20260927-004：旧「发现 X 个未选祖先提交 · 影响 Y 个所选条目」词条随汇总行合并为
   // 一句完整文案移除（X 只统计源码祖先，Y 为受影响所选条目数）；新增发布文档提交折叠行
-  // 汇总词条（M 单独计数与去向说明）
-  '发现 ◇ 个所选条目的共 ◇ 个未选祖先提交。未选的祖先提交不随隔离合并进入 main；若所选改动依赖其内容，执行时将冲突阻止并说明原因。': 'Found $2 unselected ancestor commit(s) across $1 selected item(s). Unselected ancestors do not enter main via the isolated merge; if the selected changes depend on them, the merge stops with a conflict and explains the reason.',
+  // 汇总词条（M 单独计数与去向说明）。
+  // REQ-20261208-003：汇总行后半句随依赖纳入口径更新（旧句「不随隔离合并进入 main…冲突阻止」
+  // 移除）；新增依赖纳入折叠区块的汇总、徽标与被依赖说明词条
+  '发现 ◇ 个所选条目的共 ◇ 个未选祖先提交。无条目归属且改过冲突文件的祖先将自动纳入并留痕，其余冲突仍会阻止并说明原因。': 'Found $2 unselected ancestor commit(s) across $1 selected item(s). Ancestors without an item ticket that touched the conflicted files are included automatically and recorded; other conflicts still stop the merge and explain the reason.',
+  '自动纳入 ◇ 个被依赖提交（合并时按文件重叠判定）': '$1 dependent commit(s) included automatically (decided by file overlap at merge time)',
+  '已删除条目 ◇': 'Deleted item $1',
+  // BUG-20261209-006 已发布条目的漏选提交纳入：归属徽标（带条目号与原版本编号的插值句，
+  // 与「已删除条目 ◇」并列）
+  '已发布条目 ◇（原版本 ◇）': 'Released item $1 (originally in version $2)',
+  '被 ◇（◇）依赖': 'depended on by $1 ($2)',
   '另有 ◇ 个发布文档提交 · 随『文档合并』步处理，不随挑选合并': 'Plus $1 release-docs commit(s) · handled by the "Docs merge" step, not part of the cherry-pick merge',
   '（其余 ◇ 个略）': '(another $1 omitted)',
   '为 ◇ 的未选祖先': 'unselected ancestor of $1',
   '共享提交 ◇ 处按提交 hash 去重，挑选合并只执行一次（各关联条目展示一致的合入结果）': '$1 shared commit(s) are deduplicated by commit hash and cherry-picked exactly once (all linked items show the same merge result)',
   '⚠ 暂不可合并：◇': '⚠ Cannot merge yet: $1',
   '⚠ 合并失败：◇（可重试，只补未合并条目）': '⚠ Merge failed: $1 (retryable; only unmerged items are retried)',
+  // ---------- BUG-20261208-001 发布模块插值句（页签悬停提示 / 详情头 / 已发布徽标 /
+  // 门禁缺口清单逐项 / AI 翻译与提交按钮缺口悬停说明 / 服务端拼句）。两个要点：
+  // ① 含「·」的阶段值（代码已并入 · 文档与翻译未合并）在通用模板里会被懒惰分组提前截断，
+  //    另登记阶段字面量模板（键更长，编译排序优先命中）精确承接该阶段；
+  // ② 缺口清单逐项独立成节点 / 属性行（配合 build.js 门禁行拆项与 actions 按钮多行 reason），
+  //    每项文本为「文件名（状态）[分隔符]」，模板「◇（状态）…」的槽位只有纯数据文件名，
+  //    状态词落在模板字面量里随整词命中翻译。 ----------
+  '◇ · 版本号 ◇ · 阶段 代码已并入 · 文档与翻译未合并 · ◇ 个关联单 · 更新 ◇ · 发布于 ◇': '$1 · Version $2 · Stage Code merged · docs & translation not merged · $3 linked item(s) · Updated $4 · Released at $5',
+  '◇ · 版本号 ◇ · 阶段 代码已并入 · 文档与翻译未合并 · ◇ 个关联单 · 更新 ◇': '$1 · Version $2 · Stage Code merged · docs & translation not merged · $3 linked item(s) · Updated $4',
+  '◇ · 版本号 ◇ · 阶段 ◇ · ◇ 个关联单 · 更新 ◇ · 发布于 ◇': '$1 · Version $2 · Stage $3 · $4 linked item(s) · Updated $5 · Released at $6',
+  '◇ · 版本号 ◇ · 阶段 ◇ · ◇ 个关联单 · 更新 ◇': '$1 · Version $2 · Stage $3 · $4 linked item(s) · Updated $5',
+  '◇ · 版本号 ◇ · 更新 ◇ · 发布于 ◇ · 阶段 代码已并入 · 文档与翻译未合并 · ◇ 个关联单': '$1 · Version $2 · Updated $3 · Released at $4 · Stage Code merged · docs & translation not merged · $5 linked item(s)',
+  '◇ · 版本号 ◇ · 更新 ◇ · 发布于 ◇ · 阶段 ◇ · ◇ 个关联单': '$1 · Version $2 · Updated $3 · Released at $4 · Stage $5 · $6 linked item(s)',
+  '◇ · 版本号 ◇ · 更新 ◇ · 阶段 代码已并入 · 文档与翻译未合并 · ◇ 个关联单': '$1 · Version $2 · Updated $3 · Stage Code merged · docs & translation not merged · $4 linked item(s)',
+  '◇ · 版本号 ◇ · 更新 ◇ · 阶段 ◇ · ◇ 个关联单': '$1 · Version $2 · Updated $3 · Stage $4 · $5 linked item(s)',
+  '发布成功：◇（v◇）': 'Released: $1 (v$2)',
+  '发布成功：（v◇）': 'Released: (v$1)',
+  'AI 完善 ◇': 'AI refine $1',
+  '，共 ◇ 个关联单。': ', $1 linked item(s).',
+  '合并入 main 确认（◇）': 'Merge into main confirmation ($1)',
+  '当前分支 dev · 目标主分支 ◇（合并经临时工作树隔离执行，完成后工作目录仍在 dev）': 'Current branch dev · target main branch $1 (the merge runs isolated in a temporary worktree; the working directory stays on dev when done)',
+  '◇（未总结）、': '$1 (not summarized), ',
+  '◇（未总结）': '$1 (not summarized)',
+  '◇（正在总结）、': '$1 (summarizing), ',
+  '◇（正在总结）': '$1 (summarizing)',
+  '◇（已总结待审核）、': '$1 (summarized, awaiting review), ',
+  '◇（已总结待审核）': '$1 (summarized, awaiting review)',
+  '◇（未翻译）、': '$1 (not translated), ',
+  '◇（未翻译）': '$1 (not translated)',
+  '◇（正在翻译）、': '$1 (translating), ',
+  '◇（正在翻译）': '$1 (translating)',
+  '◇（已翻译待审核）、': '$1 (translated, awaiting review), ',
+  '◇（已翻译待审核）': '$1 (translated, awaiting review)',
+  '◇（已审核）、': '$1 (reviewed), ',
+  '◇（已审核）': '$1 (reviewed)',
+  '◇（未编写）、': '$1 (not written), ',
+  '◇（未编写）。': '$1 (not written).',
+  '◇（未编写）': '$1 (not written)',
+  '◇（待审核）、': '$1 (awaiting review), ',
+  '◇（待审核）': '$1 (awaiting review)',
+  'AI 翻译未解锁：默认语言尚缺 ◇ 个文件审核（': 'AI translation locked: default language still missing $1 file review(s) (',
+  '还需 ◇ 个文件通过审查：': 'Still needs $1 file(s) to pass review: ',
+  '已编写 ◇/◇ 个文档，尚未提交到 Git（提交后才能合并）': '$1/$2 documents written but not yet committed to Git (commit before merging)',
+  '发布范围已变化（◇），文档需重新核对 / 编写后重新提交': 'Release scope changed ($1): review / rewrite the docs and commit them again',
+  '◇ 有未提交修改（内部编辑或外部 IDE 修改后未提交）': '$1 has uncommitted changes (edited in the panel or an external IDE without committing)',
+  '◇ 缺失（提交后被删除，需重新编写）': '$1 is missing (deleted after commit; write it again)',
+  '尚未编写发布文档（◇ × 语言集 ◇ + LICENSE.md 共 ◇ 个文件）': 'No release docs written yet ($1 × language set $2 + LICENSE.md, $3 files in total)',
+  '尚未编写发布文档（◇ × 语言集 ◇ + ◇ 个自定义文档 + LICENSE.md 共 ◇ 个文件）': 'No release docs written yet ($1 × language set $2 + $3 custom document(s) + LICENSE.md, $4 files in total)',
+  '合并完成：主分支头 ': 'Merge done: main head ',
+  '；重放证据 ◇ 条。': '; $1 replay record(s).',
+  '（合并时间 ◇）；重放证据 ◇ 条。': '(merged at $1); $2 replay record(s).',
+  '⚠ 暂不可合并文档：◇': '⚠ Docs merge blocked for now: $1',
+  // 重放说明整句是一个文本节点（计划号插在句中，无元素边界），旧拆段键永不命中——
+  // 改整句动态模板，槽位只有计划号（数据保持原文）
+  '把审核通过的发布文档提交 cherry-pick 重放进 main：文档单独提交、直接关联版本计划 ◇，合入结果落账到本版本计划（重放证据可追溯）。': 'Cherry-pick the approved release-docs commit back into main: docs are committed separately, linked directly to version plan $1, and the merge result is recorded on this version plan (replay evidence is traceable).',
   // REQ-20260926-002 文档合并步（重放证据 / 幂等反馈，动态拼接）
   '（合并时间 ◇）': '(merged at $1)',
   '✓ 文档已合并入 main（◇）': '✓ Docs merged into main ($1)',
   '✓ 文档已合并入 main（重试幂等，不重复执行；◇）': '✓ Docs merged into main (idempotent retry — nothing re-executed; $1)',
   '✕ 文档合并失败：◇': '✕ Docs merge failed: $1',
   '合并分析读取失败：◇': 'Failed to load the merge analysis: $1',
+  // BUG-20261208-003 隔离合并「已包含」徽标的判定依据悬停提示（依据提交短号为插值）
+  '内容与 main 提交 ◇ 一致（冲突文件按 main 现状保留后无剩余差异）': 'Content matches main commit $1 (conflict files kept as on main; no remaining diff)',
+  // BUG-20261209-007 文档合并托管徽标的判定依据悬停提示（依据提交短号为插值）
+  '文档部分以文档合并为准（依据 main 提交 ◇）': 'Doc part kept as merged by docs merge (basis main commit $1)',
   // BUG-20260915-014 构建模块版本详情发布页签：读取失败 / 详情失败 / 创建与动作反馈（动态拼接）
   '发布记录读取失败：◇': 'Failed to load release records: $1',
   '详情读取失败：◇': 'Failed to load run details: $1',
@@ -1907,6 +2597,39 @@ const EN_DYNAMIC = {
   '创建失败（◇）': 'Create failed ($1)',
   '预检失败（◇）': 'Precheck failed ($1)',
   '发布启动失败（◇）': 'Failed to start the release ($1)',
+  // REQ-20261127-003 npm 发布：弹窗标题带版本号 / 查询与发布的失败反馈（动态拼接）
+  '发布到 npm（◇）': 'Release to npm ($1)',
+  // REQ-20261201-004：本地版本包弹窗标题 / 回写计划动态句 / 失败提示
+  '生成本地版本包（◇）': 'Build local package ($1)',
+  '已是 ◇，不改动': 'Already $1 — no change',
+  '◇（确认后生成）': '$1 (created after confirmation)',
+  '本次未发布；版本号已回写为 v◇（保留）。请处理上方原因后重新点击「发布」。': 'Nothing was published; the version was written back as v$1 (kept). Resolve the reason above and click "Release" again.',
+  '✕ 生成本地版本包失败：◇': '✕ Failed to build the local package: $1',
+  '✕ npm 发布失败：◇': '✕ npm release failed: $1',
+  // REQ-20261201-009 发布前 main 全量测试：进度 / 结果行 / 服务端失败原因（动态拼接）
+  '正在测试 · 已用 ◇': 'Running · $1 elapsed',
+  '通过 · ◇ 个用例 · 耗时 ◇': 'Passed · $1 cases · $2',
+  '失败 ◇ 个用例 · 已提 ◇': 'Failed · $1 cases · bug $2 filed',
+  '失败 ◇ 个用例 · 未提 Bug': 'Failed · $1 cases · no bug filed',
+  '失败 ◇ 个用例 · 自动提 Bug 失败：◇': 'Failed · $1 cases · filing the bug failed: $2',
+  '测试超时未完成 · 已提 ◇': 'Timed out · bug $1 filed',
+  '已跳过 · ◇': 'Skipped · $1',
+  'main 全量测试失败 ◇ 个用例': 'Main full test failed — $1 cases',
+  'main 全量测试超时未完成': 'Main full test timed out',
+  'main 全量测试未能执行：◇': 'Main full test could not run: $1',
+  // REQ-20261201-004 版本号回写与本地版本包：检查项 / 确认窗回写计划与产物 / 进度 / 失败出口 / 成功提示
+  '本地版本包': 'Local package',
+  '本地版本包：': 'Local package: ',
+  '版本号回写': 'Version write-back',
+  '同步更新': 'Updated together',
+  '不涉及': 'Not applicable',
+  '发布失败': 'Release failed',
+  '正在回写版本号并生成本地版本包…': 'Writing the version back and building the local package…',
+  '本次未打包、未发布；版本文件保持原样。请处理上方原因后重新点击「发布」。': 'Nothing was packed or published; the version files are untouched. Resolve the reason above and click "Release" again.',
+  '生成本地版本包失败：请修正后重新发布': 'Failed to build the local package: fix the problem and release again',
+  '✓ 本地版本包已生成，版本计划已更新为「已发布」': '✓ Local package built — the version plan is now "Published"',
+  '查询失败：◇': 'Query failed: $1',
+  '✕ 查询失败：◇': '✕ Query failed: $1',
   // BUG-20260928-011 预检新口径动态句：必选项①发布文档（审核缺口 / 未提交 / 未合并 main）、
   // 必选项②挑选条目（复用 assertItemsIncluded 报错句）、提醒项（已完成未挑选条目）。
   '发布文档未全部审核通过：缺 ◇ 个（◇）': 'Release docs not fully approved: $1 file(s) missing ($2)',
@@ -1919,7 +2642,30 @@ const EN_DYNAMIC = {
   '✕ 发布操作失败：◇': '✕ Release action failed: $1',
   '✕ 发布计划读取失败：◇': '✕ Failed to load the release plan: $1',
   // REQ-20260929-002 发布计划步骤（服务端 plan() 动态拼接，仅 1 条：更新版本计划状态）
-  '将版本计划 ◇ 状态更新为「已发布」（v◇；发布时间取确认时点，不推送远端、不构建官网仓库）': 'Mark version plan $1 as "Published" (v$2; release time taken at confirmation — no remote push, no website build)',
+  '运行 main 全量测试（项目配置了 test 脚本时执行，通过后才继续）': 'Run the full test suite on main (only when the project has a test script; the next step runs only if it passes)',
+  '推送本地 ◇ 到 origin（普通推送，不强制；远端有新提交时会被拒绝并停止）': 'Push local $1 to origin (a normal push, never forced; rejected and stopped when the remote has new commits)',
+  '将版本计划 ◇ 状态更新为「已发布」（v◇；发布时间取这一步完成的时点，不构建官网仓库）': 'Mark version plan $1 as "Published" (v$2; release time taken when this step completes — the website is not built)',
+  '生成本地版本包（未配置 npm 仓库，不上传）': 'Build the local package (no npm registry configured; nothing is uploaded)',
+  // REQ-20261201-010 发布动作清单（服务端步骤标签 / 说明 / 失败原因）
+  'main 全量测试': 'Full test suite on main',
+  '推送 ◇ 到 origin': 'Push $1 to origin',
+  '推送 dev 到 origin': 'Push dev to origin',
+  '版本计划置为已发布': 'Mark version plan as published',
+  '项目未配置 test 脚本': 'No test script configured in the project',
+  '项目未配置 npm 仓库': 'No npm registry configured in the project',
+  '本地版本包已生成，未配置 npm 仓库': 'Local package built; no npm registry configured',
+  '通过 · ◇ 个用例 · ◇s': 'Passed · $1 tests · $2s',
+  '通过 · ◇s': 'Passed · $1s',
+  '仓库已有该版本': 'Version already in the registry',
+  '◇（远端已确认）': '$1 (confirmed on the remote)',
+  '✕ 发布未完成：◇': '✕ Release not completed: $1',
+  '✕ npm 上传未完成：◇': '✕ npm upload not completed: $1',
+  '推送 ◇ 到 origin 失败：◇': 'Push $1 to origin failed: $2',
+  '推送 ◇ 到 origin 结果待核对：推送命令超时或被中断，且无法查询远端（◇）。请到远端确认后再重试': 'Push $1 to origin — result pending verification: the push timed out or was interrupted and the remote cannot be queried ($2). Confirm on the remote, then retry',
+  '推送 ◇ 到 origin 结果待核对：重推后仍超时或被中断。请到远端确认后再重试': 'Push $1 to origin — result pending verification: the retried push timed out or was interrupted again. Confirm on the remote, then retry',
+  'main 全量测试失败：◇': 'Full test suite on main failed: $1',
+  'npm 发布失败：◇': 'npm release failed: $1',
+  'npm 发布结果待核对：仓库查询失败（◇）；请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: registry query failed ($1); query again later — nothing is re-submitted before confirmation',
   '失败阶段：◇': 'Failed stage: $1',
   '失败阶段：◇：◇': 'Failed stage: $1: $2',
   // BUG-20260916-001 设置页官网配置读取/保存失败反馈（动态拼接）
@@ -1986,6 +2732,10 @@ const EN_DYNAMIC = {
   '已提交：◇ 组（补交 ◇ 组）· 待人工：◇ 路径': 'Committed: $1 groups ($2 supplemented) · pending manual: $3 paths',
   '已确认恢复：补交 ◇ 组提交，核验通过，队列已恢复；条目验收仍走「确认完成」': 'Confirmed & resumed: $1 supplemental commit(s), verification passed, queue resumed; item acceptance still goes through "Confirm done"',
   '必答项未完成（缺 ◇）：完成作答后才能确认并继续': 'Required questions incomplete (missing $1): finish answering before confirm & continue',
+  // REQ-20261203-004 加载答案成功反馈（答复数动态拼接）
+  '已从问题文件加载 ◇ 项答复，保存草稿或确认并继续后生效': 'Loaded $1 answer(s) from the answer file — save draft or confirm & continue to apply',
+  // REQ-20261207-003 人工决策面板加载答案成功反馈（加载项数动态拼接；保存决策后才生效）
+  '已从问题文件加载 ◇ 项答复，保存决策后生效': 'Loaded $1 answer(s) from the answer file — they take effect after saving the decision',
   // BUG-20260920-003 分析确认续跑提示词卡（元信息 / 获取失败动态拼接）
   '条目 ◇ · 项目 ◇': 'Item $1 · project $2',
   '续跑提示词获取失败：◇。已确认与排队结果保留（不会重复确认），可点「重新获取」。': 'Failed to fetch the continuation prompt: $1. The confirmation and queue placement are kept (no duplicate confirmation); click "Fetch again" to retry.',
@@ -2010,7 +2760,12 @@ const EN_DYNAMIC = {
   '完整原始输出（◇ 字符，不截断）': 'Full raw output ($1 chars, untruncated)',
   '确认被拦截：归属待确认项未处理（◇）——每个路径须显式选择「计入本次补交 / 排除」，全局文件不得静默整批归为本单': 'Confirmation blocked: unresolved ownership ($1) — each path needs an explicit "include/exclude" choice; global files are never silently batched into this item',
   // REQ-20260914-001 补充：卡片 / 面板 / 反馈动态片段
-  '◇队列：已暂停 · 阻塞于': '$1 queue: paused · blocked on',
+  // REQ-20261129-001：任务页队列横幅改为「单条挂起、其余继续」——旧键「◇队列：已暂停 · 阻塞于」
+  // 随横幅改版移除；四个新键是横幅首段（数量 + 是否继续派发 + 分隔点），编号与原因为数据不翻译
+  '开发队列：◇ 项待确认提交，后续条目继续派发 ·': 'Dev queue: $1 item(s) pending commit confirmation — later items keep dispatching ·',
+  '开发队列：◇ 项待确认提交 ·': 'Dev queue: $1 item(s) pending commit confirmation ·',
+  '◇ 项待人工确认，后续条目继续处理 ·': '$1 item(s) awaiting human confirmation — later items keep processing ·',
+  '◇ 项待人工确认 ·': '$1 item(s) awaiting human confirmation ·',
   '◇阻塞': '$1 block',
   '◇（补充：◇）': '$1 (note: $2)',
   '◇：◇；到任务页「待人工确认」完成确认': '$1: $2; complete the confirmation in the "Pending confirmations" area of the tasks page',
@@ -2020,6 +2775,11 @@ const EN_DYNAMIC = {
   '✓ ◇ 核验通过：提交完整◇': '✓ $1 verification passed: commits complete$2',
   '作答保存失败：◇': 'Failed to save answers: $1',
   '保持挂起失败：◇': 'Failed to keep suspended: $1',
+  // BUG-20261128-006 解除挂起（作废待人工确认提交）：确认对话框正文、成功 / 失败反馈（◇ = 条目编号 / 服务端错误原因）
+  '将作废 ◇ 的待人工确认提交记录：队列恢复派发，不会核验、不会补交、不运行测试，条目状态保持不变。此操作不可撤销。': 'This voids the pending commit confirmation record of $1: queue dispatch resumes; no verification, no supplement commit and no test run; the item status stays unchanged. This cannot be undone.',
+  '已解除挂起：◇：记录已作废，队列已恢复派发；条目仍为开发中，可退回已计划或继续处理': 'Suspension lifted: $1: record voided, queue dispatch resumed; the item stays in development — return it to planned or continue',
+  '✓ ◇ 已解除挂起：记录已作废': '✓ $1 suspension lifted: record voided',
+  '解除挂起失败：◇（可重试）': 'Failed to lift suspension: $1 (retryable)',
   '保持挂起说明：◇': 'Keep-suspended note: $1',
   '差异读取失败：◇': 'Failed to load diff: $1',
   '已保持挂起 ◇': 'Kept suspended $1',
@@ -2065,17 +2825,23 @@ const EN_DYNAMIC = {
   '◇◇ 次尝试 · ◇◇': '$1$2 attempts · $3$4',
   '◇。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后刷新页面': '$1. The board service is outdated: run "atb serve" in a terminal to restart it, then reload this page',
   '◇。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后重试': '$1. The board service is outdated: run "atb serve" in a terminal to restart it, then retry',
-  // BUG-20260915-008 核验/确认异步任务进度与终态反馈（动态拼接）
-  '⟳ ◇ · 已运行 ◇ 秒 / 超时上限 ◇ 秒': '⟳ $1 · running $2 s / timeout limit $3 s',
+  // BUG-20260915-008 核验/确认异步任务进度与终态反馈（动态拼接）。
+  // BUG-20261124-003 状态行拆段：页面把阶段状态与计时拆成独立文本节点后，阶段状态单独命中静态
+  // 词条（测试运行中 等），计时整段命中下面这条；原整句模板「⟳ ◇ · 已运行 ◇ 秒 / 超时上限 ◇ 秒」
+  // 拆段后不再有整段文本节点能对上（⟳ 与 · 是界面符号不参与翻译），词条随之移除。
+  '已运行 ◇ 秒 / 超时上限 ◇ 秒': 'running $1 s / timeout limit $2 s',
   '核验未启动：◇': 'Verification not started: $1',
   '核验已中断：◇，请重新核验': 'Verification interrupted: $1 — please verify again',
   '确认已中断：◇，请重新确认': 'Confirmation interrupted: $1 — please confirm again',
+  // REQ-20261101-001 测试用例进度（运行中）与完成后的用例汇总：通过计数、用例总数、未列出的
+  // 失败用例数（数字插值；失败计数复用上方「失败 ◇」）
+  '通过 ◇': 'Passed $1',
+  '共 ◇ 个': '$1 case(s)',
+  '另有 ◇ 个失败用例未列出': '$1 more failed case(s) not listed',
   '◇已排入开发计划，开发启动后最旧优先自动处理；未进入开发中前可「移出计划」退回已接受。': '$1 is planned; development processes the oldest first automatically. Before it starts, "Remove from plan" reverts it to accepted.',
   '◇详情打开中（右侧抽屉正展示此条目）': '$1 detail open (this item is shown in the right drawer)',
   '◇（续跑/重试计入）': '$1 (resumes/retries included)',
-  '⚑ Agent 已上报完成◇，请人工测试。': '⚑ Agent reported completion$1; please test manually.',
   '⚠ 图片加载失败：◇（超过 8MB 或读取异常）': '⚠ Image failed to load: $1 (over 8MB or read error)',
-  '⚠ 文件横幅初始化失败：◇': '⚠ File banner failed to initialize: $1',
   // BUG-20260912-004：泛化兜底词条 '✓ ◇ 已◇' 移除——其英文模板 '✓ $1 $2' 无 ASCII 锚点，
   // 反向模式会命中纯中文提示并自馈叠字（「已已已…确认完成」）；具体动作标签一律用精确
   // 双向词条（✓ ◇ 已确认完成 / 已接受 / 已移出计划 / 下方两条驳回提示等），
@@ -2084,23 +2850,35 @@ const EN_DYNAMIC = {
   '✓ ◇ 已移出计划': '✓ $1 removed from plan',
   // REQ-20260927-003 退回已计划成功 toast（in-progress → planned，drawerAction 免确认流转）
   '✓ ◇ 已退回已计划': '✓ $1 reverted to planned',
+  // REQ-20261204-005 待测试直退已接受成功 toast（in-progress → accepted，drawerAction 免确认流转）
+  '✓ ◇ 已退回已接受（交回分析）': '✓ $1 returned to accepted (sent back for analysis)',
   '✓ ◇ 已驳回完成（退回开发）': '✓ $1 rejected completion (back to development)',
   '✓ ◇ 已驳回接受（退回待接受）': '✓ $1 rejected acceptance (back to pending)',
   '✓ ◇ 标题与描述已更新': '✓ $1 title & description updated',
   '✓ 任务已创建、提示词已复制，请在对应项目会话粘贴发送（候选 ◇，子代理模式；状态：待启动）': '✓ Task created and prompt copied; paste it into a session of the corresponding project ($1 candidates, subagent mode; status: prepared)',
-  '✓ 任务已创建、提示词已复制，请在对应项目会话粘贴发送（候选 ◇，受阻 ◇；状态：待启动）': '✓ Task created and prompt copied; paste it into a session of the corresponding project ($1 candidates, $2 blocked; status: prepared)',
-  '✓ 已以新配置启动 ◇（关联原执行 ◇）': '✓ Started $1 with the new config (linked to original run $2)',
-  '✓ 已保存 ◇ 的批量执行依赖（◇ 项）': '✓ Saved batch dependencies for $1 ($2 items)',
-  '✓ 已保存 ◇ 的模型设置：将用于后续新执行；当前执行与续跑保持原设置': '✓ Saved model settings for $1: applied to future runs; the current run and its resumes keep the original settings',
+  '✓ 任务已创建、提示词已复制，请在对应项目会话粘贴发送（候选 ◇；状态：待启动）': '✓ Task created and prompt copied; paste it into a session of the corresponding project ($1 candidates; status: prepared)',
+    '✓ 已以新配置启动 ◇（关联原执行 ◇）': '✓ Started $1 with the new config (linked to original run $2)',
+    '✓ 已保存 ◇ 的模型设置：将用于后续新执行；当前执行与续跑保持原设置': '✓ Saved model settings for $1: applied to future runs; the current run and its resumes keep the original settings',
   '✓ 已创建 ◇（已接受）': '✓ Created $1 (accepted)',
   '✓ 已创建 ◇（待接受）': '✓ Created $1 (pending)',
-  '✓ 已创建 ◇（讨论中，无关联需求），请复制启动提示词到 Agent 新会话': '✓ Created $1 (open discussion, no linked requirement); copy the launch prompt into a new Agent session',
   '✓ 已初始化并切换到 ◇（◇）': '✓ Initialized and switched to $1 ($2)',
+  // BUG-20261014-002：git 工作流未就绪警示（插值为恢复指引，指引文案随服务端/动作层中文呈现）
+  '⚠ Git 工作流未就绪：◇': '⚠ Git workflow not ready: $1',
   '✓ 已删除 ◇': '✓ Deleted $1',
   // REQ-20260923-004：删除同步提交反馈（committed 短号 / skipped 原因 / failed 前缀拼接）
   '✓ 已删除 ◇（提交 ◇）': '✓ Deleted $1 (commit $2)',
   '✓ 已删除 ◇（◇）': '✓ Deleted $1 ($2)',
   '已删除 ◇，但◇': 'Deleted $1, but$2',
+  '同步删除 ◇ 个测试文件：': 'Also removed $1 test file(s):',
+  '未删除 ◇：◇': 'Not deleted $1: $2',
+  // REQ-20261126-005：删除成功且已同步清理关联工作区（同上三种提交反馈 + 无反馈兜底；
+  // 键按长度降序匹配，「✓ 已删除 ◇（提交 ◇）」等短键不会截走带清理说明的完整句）
+  '✓ 已删除 ◇，已清理关联工作区（提交 ◇）': '✓ Deleted $1, separate workspace removed (commit $2)',
+  '✓ 已删除 ◇，已清理关联工作区（◇）': '✓ Deleted $1, separate workspace removed ($2)',
+  '已删除 ◇，已清理关联工作区，但◇': 'Deleted $1, separate workspace removed, but $2',
+  '✓ 已删除 ◇，已清理关联工作区': '✓ Deleted $1, separate workspace removed',
+  // REQ-20261126-005：「无法删除」对话框标题（编号为插值）
+  '无法删除 ◇': 'Cannot delete $1',
   '✓ 已导入并切换到 ◇（条目与状态保持原样）': '✓ Imported and switched to $1 (items and statuses untouched)',
   '✓ 已按原配置恢复执行：◇': '✓ Resumed with the original config: $1',
   '✓ 已终止完善任务：◇': '✓ Refine task aborted: $1',
@@ -2108,16 +2886,15 @@ const EN_DYNAMIC = {
   // REQ-20260924-002：AI 总结 / AI 翻译终止成功 toast（notice 为插值）
   '✓ 已终止 AI 总结任务：◇': '✓ AI summary task aborted: $1',
   '✓ 已终止 AI 翻译任务：◇': '✓ AI translation task aborted: $1',
-  // REQ-20260923-004：确认文案补「同步产生一条 git 提交留痕」说明（删除即入库）
-  '「◇」仍在待接受阶段；删除将移除整个条目目录（含全部文档），看板层面不可恢复，并将同步产生一条 git 提交留痕。': '"$1" is still pending; deleting removes the whole item directory (including all documents), cannot be undone on the board, and also creates a git commit to record the deletion.',
-  '「◇」模块已暂时隐藏，已回到需求模块': 'The "$1" module is temporarily hidden; returned to Requirements',
+  // REQ-20260923-004 / BUG-20261124-002：确认文案说明会一并删除专属且已提交的测试文件、
+  // 有未提交改动时会阻止删除（删除即入库留痕）
+  '「◇」仍在待接受阶段；删除将移除整个条目目录（含全部文档），并一并删除归属本条目、专属且已提交的测试文件；测试文件有未提交改动时会阻止删除；看板层面不可恢复，并将同步产生一条 git 提交留痕。': '"$1" is still pending; deleting removes the whole item directory (including all documents) and also removes this item\'s own committed test files; deletion is blocked when test files have uncommitted changes; cannot be undone on the board, and also creates a git commit to record the deletion.',
   '下属 Bug（◇，未完成 ◇）': 'Child bugs ($1, $2 unfinished)',
   '仅待接受条目可改；保存后标题与条目文档首行同步，描述整体替换 README「◇」节。': 'Only pending items can be edited; after saving, the title syncs with the first line of the item document and the description replaces the "$1" section of the README.',
   '仅支持 ◇：◇': 'Supports only $1: $2',
   '任务已创建、提示词已复制，请在对应项目会话粘贴发送（◇，条目 ◇；状态：待启动）': 'Task created and prompt copied; paste it into a session of the corresponding project ($1, item $2; status: prepared)',
   '会话 ◇': 'Session $1',
-  '依赖阻塞：◇ 项已计划条目因前置条目未完成暂不派发◇ —— ◇。这与队列已空不同：前置条目完成人工验收后将自动继续派发。': 'Dependency block: $1 planned item(s) not dispatched because prerequisites are unfinished$2 — $3. Unlike an empty queue, dispatch resumes automatically once the prerequisites pass manual acceptance.',
-  '任务设置加载失败：◇': 'Failed to load task settings: $1',
+    '任务设置加载失败：◇': 'Failed to load task settings: $1',
   '保存失败：◇': 'Save failed: $1',
   '保存失败：◇（草稿已保留，可重试）': 'Save failed: $1 (draft kept; you can retry)',
   '全局任务加载失败：◇。正在随轮询自动重试；也可刷新页面重试。': 'Failed to load global tasks: $1. Retrying automatically on each poll; you can also reload the page.',
@@ -2156,8 +2933,6 @@ const EN_DYNAMIC = {
   '已加载 ◇ 字符（增量读取，不整载全量）': '$1 characters loaded (incremental; full content is not loaded at once)',
   '已在列表中，已切换到 ◇': 'Already in the list; switched to $1',
   '已复制 ◇': 'Copied $1',
-  '已复制 引用：◇ ◇': 'Copied reference: $1 $2',
-  // REQ-20260914-004：讨论要求第 3 条（条目单号动态插值，与右键「讨论」toast 同源）
   '3. commit message 须包含：条目单号（如 ◇）、本轮用户问题摘要、本轮回答（改动）摘要。': '3. The commit message must include the item ID (e.g. $1), a summary of the user question in this turn, and a summary of the answer (changes) in this turn.',
   '✓ 已复制提示词并请求打开 ◇（◇）：请在新建会话中粘贴发送': '✓ Prompt copied and requested opening $1 ($2): paste and send it in the new session',
   '复制失败：已请求打开 ◇（◇），请回任务面板点「重新复制」后再粘贴': 'Copy failed: requested opening $1 ($2); use "Recopy" in the task panel, then paste',
@@ -2185,37 +2960,35 @@ const EN_DYNAMIC = {
   '执行器已暂停：◇': 'Executor paused: $1',
   '执行记录◇': 'Run records$1',
   '执行详情 · ◇': 'Run detail · $1',
-  '批量执行设置（依赖 ◇ 项）': 'Batch execution settings ($1 dependencies)',
-  '批量移出失败：◇': 'Batch removal failed: $1',
+    '批量移出失败：◇': 'Batch removal failed: $1',
   '批量移出完成：成功 ◇，跳过 ◇，失败 ◇': 'Batch removal done: $1 succeeded, $2 skipped, $3 failed',
   '接受完成：成功 ◇ 条，失败 ◇ 条': 'Acceptance done: $1 succeeded, $2 failed',
   '推断为◇': 'inferred as $1',
-  '搜索命中条目 ◇ 项（当前档可见 0 项）：当前档无可见命中，切换状态筛选可查看其他档命中': 'Search hit $1 item(s) (0 visible in this lane): switch the status filter to see hits in other lanes',
-  '搜索命中条目 ◇ 项（当前档可见 ◇ 项）': 'Search hit $1 item(s) ($2 visible in this lane)',
   '搜索失败：◇': 'Search failed: $1',
   '撤销失败：◇': 'Undo failed: $1',
   '放大查看 ◇': 'View $1 enlarged',
   '文件 ◇': 'File $1',
-  '文件 ◇ · 在文件查看': 'File $1 · view in Files',
   '文档 ◇': 'Document $1',
   '文档：◇': 'Document: $1',
   '无法解析继承值（缺失：◇）。已阻止依赖该配置的新派发；可刷新配置或改为显式选择，不猜测默认模型。': 'Cannot resolve inherited values (missing: $1). New dispatches depending on this config are blocked; refresh the config or choose explicitly — the default model is never guessed.',
   '未完成 ◇': '$1 unfinished',
   '未新建完善任务：已有未结束的完善任务（幂等返回）◇': 'No new refine task: an unfinished one already exists (idempotent return)$1',
   '未新建任务：当前任务尚未结束◇': 'No new task: the current task has not finished$1',
+  // BUG-20261206-002：一轮未结束被拒后追加的拷贝结果（◇ = 服务端被拒绝原因）。成功说已复制；
+  // 失败如实区分「复制失败」/「提示词获取失败」并指引手动复制的位置。
+  '◇，已复制本轮提示词：请在当前项目的 Agent 会话粘贴发送，继续本轮': '$1, and this round\'s prompt has been copied: paste it into an Agent session of this project to continue this round',
+  '◇；复制失败，请到「任务」页 AI 开发面板点「复制调度提示词」手动复制': '$1; copy failed, please go to the AI development panel on the Tasks page and click "Copy dispatch prompt" to copy manually',
+  '◇；提示词获取失败，请到「任务」页 AI 开发面板点「复制调度提示词」手动复制': '$1; failed to get the prompt, please go to the AI development panel on the Tasks page and click "Copy dispatch prompt" to copy manually',
+  '◇；复制失败，请点「复制调度提示词」手动复制': '$1; copy failed, please click "Copy dispatch prompt" to copy manually',
+  '◇；提示词获取失败，请点「复制调度提示词」手动复制': '$1; failed to get the prompt, please click "Copy dispatch prompt" to copy manually',
   '未自动转入计划（条目当前为 ◇）': 'Not auto-planned (item is currently $1)',
-  '最近 Codex 执行：◇ · ◇◇ ·': 'Latest Codex run: $1 · $2$3 ·',
-  '最近 Zcode 执行：◇ · ◇ ·': 'Latest Zcode run: $1 · $2 ·',
-  '最近 ◇ 条 / 共 ◇ 条': 'Latest $1 / $2 in total',
+      '最近 ◇ 条 / 共 ◇ 条': 'Latest $1 / $2 in total',
   '本轮处理记录◇': 'Records of this round$1',
-  '本轮处理记录（◇ 条被搜索过滤）': 'Records of this round ($1 hidden by search)',
   '状态已变化（当前 ◇），不再需要本批完善': 'Status changed (now $1); no longer needs this refine round',
   '状态已变化（当前 ◇…': 'Status changed (now $1…',
   '条目 ◇': 'Item $1',
   '模型目录加载失败：◇。可手动输入模型 ID（标注尚未验证）。': 'Failed to load the model catalog: $1. You can still type a model ID (marked unverified).',
-  '模型配置待处理（◇）': 'Model config pending ($1)',
-  '模型配置待处理：◇ —— ◇。请到「设置 → 模型与推理强度」处理。': 'Model config pending: $1 — $2. Handle it in Settings → Model & reasoning effort.',
-  '模型验证◇：◇◇◇': 'Model verification$1: $2$3$4',
+      '模型验证◇：◇◇◇': 'Model verification$1: $2$3$4',
   '正在接受 0 / ◇…': 'Accepting 0 / $1…',
   '正在接受 ◇ / ◇…': 'Accepting $1 / $2…',
   '正在移入计划 0 / ◇…': 'Planning 0 / $1…',
@@ -2229,8 +3002,7 @@ const EN_DYNAMIC = {
   '检测失败：◇（批量移出不可用，请重新检测）': 'Check failed: $1 (batch removal unavailable; check again)',
   '目录 ◇ 个模型（CLI 只读能力，◇）；账户可用性以真实验证与实际运行为准。': 'Catalog of $1 models (CLI read-only capability, $2); account availability is only proven by real verification and actual runs.',
   '目标：◇ 新执行 · 模型 ◇ / 强度 ◇': 'Target: $1 new run(s) · model $2 / effort $3',
-  '目标：◇ 新执行 · 继承项目设置（保存后影响本项后续新执行）': 'Target: $1 new run(s) · inherit project settings (saving affects this item\'s future runs)',
-  '确定「◇」 ◇？': 'Confirm "$1" $2?',
+    '确定「◇」 ◇？': 'Confirm "$1" $2?',
   '移入计划完成：成功 ◇ 条，失败 ◇ 条': 'Planning done: $1 succeeded, $2 failed',
   '移出 ◇？◇仅从列表移出，目录及需求、Bug 文档保留；之后可重新导入。': 'Remove $1? $2 Only the list entry is removed; the directory and requirement/bug documents are kept and can be re-imported.',
   '移出失败：◇': 'Remove failed: $1',
@@ -2262,7 +3034,6 @@ const EN_DYNAMIC = {
   '（仅列前 ◇ 项，共 ◇ 项）': '(top $1 of $2 shown)',
   '（另 ◇ 条已进入开发中，不能移出计划）': '(another $1 item(s) already in development and cannot be unplanned)',
   '（目录位于 git 仓库内，数据写入仓库根；输入：◇）': '(directory is inside a git repo; data goes to the repo root; input: $1)',
-  '（覆盖率 ◇%）': '(coverage $1%)',
   '（默认 ◇）': '(default $1)',
   '◇ · 双击查看大图': '$1 · double-click to enlarge',
   '◇下的条目': 'Items under $1',
@@ -2282,6 +3053,12 @@ const EN_DYNAMIC = {
   '查看大图 ◇': 'View image $1',
   '导入失败：◇': 'Import failed: $1',
   '旧结果（「◇」）': 'Previous result ("$1")',
+  // REQ-20261207-002 搜索结果面板：关键词回显行（关键词为数据不翻、模块范围走静态词条）、命中总数与版本 / 任务分组计数
+  '「◇」 · ◇': '$1 · $2',
+  '共 ◇ 条命中': '$1 hit(s) in total',
+  '版本 ◇': 'Version hits $1',
+  '队列 ◇': 'Queue hits $1',
+  '记录 ◇': 'Record hits $1',
   '活动 ◇': 'Active $1',
   // REQ-20260920-004 命令模块（动态拼接：清单读取 / 下发 / 必填校验 / 输出状态行；
   // 服务端 /api/cli/* 的错误文案同口径收录，渲染进 DOM 时由翻译层接住）
@@ -2331,6 +3108,99 @@ const EN_DYNAMIC = {
   '将重新构建并生成新构建号（预览 ◇，以实际执行时自动生成为准，必不同于当前 ◇）；构建耗时数分钟，期间阶段进度将回退重走。': 'A fresh build will start and generate a new build number (preview $1; the actual number is auto-generated at run time and always differs from the current $2); building takes a few minutes and the stage progress will rewind and re-run.',
   '版本号保持版本计划值不变（◇）；旧构建在 ASC 后台保留，构建历史会留痕。': 'The version number stays at the version-plan value ($1); the old build is kept in ASC and remains in the build history.',
   '✕ 重新上传启动失败：◇': '✕ Failed to start the re-upload: $1',
+  // REQ-20261030-001 定时任务：带数字 / 名称 / 路径 / 时间的拼接句（◇ = 插值占位，$1..$n 取值）
+  '项目 ◇': 'Project $1',
+  '定时测试运行中：◇（◇ 开始）——领取暂缓，跑完后自动继续。状态：等待定时测试结束（跑完后自动继续领取）。': 'Scheduled test running: $1 (started $2) — claiming is paused and will resume automatically when it finishes. Status: waiting for the scheduled test to finish (claiming resumes automatically afterwards).',
+  '定时任务加载中…': 'Loading scheduled tasks…',
+  '运行中：◇（◇ 开始）。': 'Running: $1 (started $2).',
+  '到点未启动◇ · 在途：◇ · 下次尝试 ◇（UTC ◇）': 'Missed its trigger$1 · in-flight: $2 · next attempt $3 (UTC $4)',
+  '◇ 到点时被在途任务挡住，这次没有启动：◇；下次尝试 ◇（UTC ◇）': '$1 the trigger was blocked by in-flight work, so this run did not start: $2; next attempt $3 (UTC $4)',
+  '最近一次 ◇：◇': 'Last run $1: $2',
+  '◇ 通过 / ◇ 失败': '$1 passed / $2 failed',
+  '已排除 ◇ 条': '$1 excluded',
+  '已排除 ◇ 条未开发条目的预期红灯': '$1 expected red lights of not-yet-developed items excluded',
+  '耗时 ◇': 'Duration $1',
+  '关联 Bug ◇ 条：◇': '$1 related bug(s): $2',
+  // REQ-20261207-001 追加失败记录后自动退回受阻 / 失败的原因行（查看输出明细与复制文本共用；
+  // ◇ = 原因全文，含 Bug 单号，属账本数据不翻译）
+  '自动退回未完成：◇': 'Auto-return incomplete: $1',
+  'lint 失败：◇，测试未运行': 'lint failed: $1; tests were not run',
+  '触发 ◇ · 耗时 ◇': 'Triggered $1 · duration $2',
+  '读取失败：◇（随轮询自动重试）': 'Read failed: $1 (auto-retries with polling)',
+  '启停：◇': 'Toggle: $1',
+  '立即运行：◇': 'Run now: $1',
+  '无法立即运行：◇。请稍后重试。': 'Could not run now: $1. Try again later.',
+  '定时测试运行中：◇': 'Scheduled test running: $1',
+  '定时任务不存在：◇': 'Scheduled task not found: $1',
+  '手动触发 · 最近一次 ◇：◇': 'Manual run · Last run $1: $2',
+  '确认删除定时任务「◇」？': 'Delete scheduled task "$1"?',
+  '删除后不再触发；已产生的运行记录保留在账本里。': 'It will never trigger again; existing run records stay in the ledger.',
+  '终止后本次运行记为「已人工终止」（◇），等待中的新任务即可开始。': 'After aborting, this run is recorded as "manually aborted" ($1) and waiting tasks can start right away.',
+  '复制 ◇ 这次运行的结果与输出': 'Copy result & output of the run at $1',
+  // REQ-20261204-002 任务模块运行结果区：带数字 / 名称 / 服务端原因的句子（◇ = 插值占位）。
+  // 「关联 Bug ◇ 条：」是编号链接行的计数短语，编号本身是账本数据不翻译；读屏名称、历史按钮
+  // 可访问名固定带数字，展开与否用 aria-expanded 表示
+  '运行结果：◇': 'Run results: $1',
+  '历史运行（◇ 轮）': 'Run history ($1)',
+  '输出加载中…': 'Loading output…',
+  '运行明细读取失败：◇': 'Failed to load run details: $1',
+  '保留失败用例 ◇ 条': 'Retained failures: $1 case(s)',
+  '关联 Bug ◇ 条：': '$1 related bug(s): ',
+  '触发 ◇': 'Triggered $1',
+  // REQ-20261204-001 定时测试运行进度：开始行与阶段行的已用 / 耗时、失败重跑进度（◇ = 插值占位，
+  // 时刻与数字；「不足 1 秒」「未记录」是静态词条、由占位翻译兜底）。词典按键长降序编译，
+  // 长模板（分秒 / 时分 / 不足 1 秒）先于短模板（秒）匹配，避免「43 分 12 秒」被「◇ 秒」截半
+  '开始 ◇ · 已用 ◇ 小时 ◇ 分': 'Started $1 · Elapsed $2h $3m',
+  '开始 ◇ · 已用 ◇ 分 ◇ 秒': 'Started $1 · Elapsed $2m $3s',
+  '开始 ◇ · 已用 ◇ 秒': 'Started $1 · Elapsed $2s',
+  '开始 ◇ · 已用 不足 1 秒': 'Started $1 · Elapsed under 1s',
+  '已用 ◇ 小时 ◇ 分': 'Elapsed $1h $2m',
+  '已用 ◇ 分 ◇ 秒': 'Elapsed $1m $2s',
+  '已用 ◇ 秒': 'Elapsed $1s',
+  '已用 不足 1 秒': 'Elapsed under 1s',
+  '◇ 小时 ◇ 分': '$1h $2m',
+  '◇ 分 ◇ 秒': '$1m $2s',
+  '◇ 秒': '$1s',
+  '第 ◇ 轮 · 第 ◇ / ◇ 个文件': 'Round $1 · file $2 of $3',
+  // REQ-20261203-003 分支覆盖率与用例耗时统计：带数字的拼接句（◇ = 插值占位，$1..$n 取值）
+  '分支覆盖率 ◇%（暂无比较基准）': 'Branch coverage $1% (no comparable baseline yet)',
+  '分支覆盖率 ◇%（基准 ◇%，未下降）': 'Branch coverage $1% (baseline $2%, not dropped)',
+  '分支覆盖率 ◇%，较基准 ◇% 下降 ◇%，告警': 'Branch coverage $1%, down $3% from baseline $2%, alert',
+  '用例耗时告警：◇ 条用例超过 2 秒': 'Slow-case alert: $1 case(s) took longer than 2 seconds',
+  '◇ · ◇ms': '$1 · $2ms',
+  // REQ-20261127-001 变异测试：带数字 / 名称 / 路径的拼接句（◇ = 插值占位，$1..$n 取值）
+  '变异测试：核验 ◇ 条 · 断言失败 ◇ 条（没问题）': 'Mutation checks: $1 verified · $2 assertion failed (no problem)',
+  '断言成功 ◇ 条（有问题）': '$1 passed (suspect)',
+  '不稳定 ◇ 条': '$1 unstable',
+  '未真正执行 ◇ 条': '$1 not actually run',
+  '变异测试未完成：◇': 'Mutation phase did not finish: $1',
+  '基线：◇': 'Baseline: $1',
+  '- 所属条目：◇ · 测试文件：◇ · 用例名：◇ · Bug：◇': '- item $1 · file $2 · case: $3 · bug: $4',
+  '- 所属条目：◇ · 测试文件：◇ · 用例名：◇': '- item $1 · file $2 · case: $3',
+  '- 所属条目：◇ · 测试文件：◇ · 原因：◇ · Bug：◇': '- item $1 · file $2 · reason: $3 · bug: $4',
+  '- 所属条目：◇ · 测试文件：◇ · 原因：◇': '- item $1 · file $2 · reason: $3',
+  // BUG-20261202-036 逐用例结论行（比用例名行多「识别键」「结论」两段，排在前面先匹配）
+  '- 所属条目：◇ · 测试文件：◇ · 用例名：◇ · 识别键：◇ · 结论：◇ · Bug：◇': '- item $1 · file $2 · case: $3 · key: $4 · verdict: $5 · bug: $6',
+  '- 所属条目：◇ · 测试文件：◇ · 用例名：◇ · 识别键：◇ · 结论：◇': '- item $1 · file $2 · case: $3 · key: $4 · verdict: $5',
+  '复制失败，请手动复制（已全选）': 'Copy failed — please copy manually (text pre-selected)',
+  '项目：◇': 'Project: $1',
+  '任务：◇': 'Task: $1',
+  '触发时间：◇': 'Triggered at: $1',
+  '结果：◇': 'Result: $1',
+  '用例计数：◇ 通过 / ◇ 失败': 'Cases: $1 passed / $2 failed',
+  '失败用例：': 'Failed cases:',
+  '输出：': 'Output:',
+  '（无输出摘要）': '(no output summary)',
+  // REQ-20261124-007 基本信息「AI 开发前的用例执行情况」：执行计数拼接句（◇ = 用例数，数字插值）
+  '已执行 ◇ 条 · 预期红灯 ◇ 条': '$1 executed · $2 expected red',
+  // REQ-20261124-001 筛选栏底部排序图标：读屏名称与悬浮提示（◇ = 五个排序选项名称之一，
+  // 选项名已有精确词条；反向往返由下一次看板渲染重设中文键兜底）
+  '排序：◇': 'Sort: $1',
+  // REQ-20261126-002 反馈渠道的动态拼接句：目标项目条（◇ = 目标项目根路径）、成功 toast
+  //（◇ = 新单号）、日志写入失败的整单拒绝文案（◇ = 底层失败原因，面板错误行展示）
+  '提交目标：agent-team-board（◇）': 'Submit target: agent-team-board ($1)',
+  '已反馈到 agent-team-board：◇': 'Feedback sent to agent-team-board: $1',
+  '反馈提交失败：日志附件写入未完成（◇），本次反馈未创建条目，请重试': 'Feedback failed: the log attachment was not written ($1); no item was created, please retry',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------
@@ -2357,37 +3227,37 @@ let lang = 'zh';
 let langFrom = 'auto';
 let baseTitle = null; // 初始（中文）文档标题，zh 模式还原用
 
-function storage() {
+function f_storage() {
   try { return globalThis.localStorage || null; } catch { return null; }
 }
 
-function detect(nav) {
+function f_detect(nav) {
   const n = nav || (typeof navigator !== 'undefined' ? navigator : null);
   if (!n) return 'zh';
   const langs = (n.languages && n.languages.length ? n.languages : [n.language]).filter(Boolean);
   return langs.some((l) => /^en[-_]/i.test(l) || /^en$/i.test(l)) ? 'en' : 'zh';
 }
 
-function initLang(nav) {
-  const saved = storage()?.getItem(STORAGE_KEY);
+function f_initLang(nav) {
+  const saved = f_storage()?.getItem(STORAGE_KEY);
   if (saved === 'en' || saved === 'zh') {
     lang = saved;
     langFrom = 'manual';
   } else {
-    lang = detect(nav);
+    lang = f_detect(nav);
     langFrom = 'auto';
   }
   return lang;
 }
 
-function getLang() { return lang; }
-function langSource() { return langFrom; }
+function f_getLang() { return lang; }
+function f_langSource() { return langFrom; }
 
-function setLang(next) {
+function f_setLang(next) {
   if (next !== 'en' && next !== 'zh') return lang;
   lang = next;
   langFrom = 'manual';
-  storage()?.setItem(STORAGE_KEY, next);
+  f_storage()?.setItem(STORAGE_KEY, next);
   return lang;
 }
 
@@ -2396,7 +3266,7 @@ function setLang(next) {
 const DYNAMIC_COMPILED = Object.entries(EN_DYNAMIC)
   .sort((a, b) => b[0].length - a[0].length)
   .map(([key, tpl]) => {
-    const source = '^' + key.split('◇').map(escapeRe).join('(.+?)') + '$';
+    const source = '^' + key.split('◇').map(f_escapeRe).join('(.+?)') + '$';
     return { re: new RegExp(source), tpl };
   });
 
@@ -2405,13 +3275,20 @@ const DYNAMIC_COMPILED = Object.entries(EN_DYNAMIC)
 //（◇ 依次替换为 $1、$2…；英文模板不重排捕获组次序，往返拼接结果一致）。
 const ZH_EXACT = {};
 for (const [k, v] of Object.entries(EN)) ZH_EXACT[v] = k;
+// BUG-20261204-005：反向模板必须有足够的字面量锚点——去掉 $N 占位符和空白后剩余字面量不足
+// 3 个字符的词条不参与反向往返。否则锚定正则几乎匹配任意文本：'◇ 秒' 的英文模板 '$1s' 编译出
+// ^(.+?)s$，中文模式下任何以 s 结尾的界面文本（如文件路径 src/x.test.mjs）被改写成「… 秒」；
+// 「◇ 天 / ◇ 小时 / ◇ 小时 ◇ 分 / ◇ 分 ◇ 秒」同属「占位符 + 单字符字面量」退化类。正向
+// （zh→en）词典不受影响；时长文案由渲染层按当前语言重新生成，往返缺这一环无实际感知面。
 const ZH_PATTERNS = Object.entries(EN_DYNAMIC)
+  .filter(([, enTpl]) =>
+    enTpl.split(/\$(\d+)/).filter((_, i) => i % 2 === 0).join('').replace(/\s+/g, '').length >= 3)
   .sort((a, b) => b[1].length - a[1].length)
   .map(([zhKey, enTpl]) => {
   const parts = enTpl.split(/\$(\d+)/);
   let source = '^';
   for (let i = 0; i < parts.length; i += 2) {
-    source += escapeRe(parts[i]);
+    source += f_escapeRe(parts[i]);
     if (i + 1 < parts.length) source += '(.+?)';
   }
   source += '$';
@@ -2420,46 +3297,80 @@ const ZH_PATTERNS = Object.entries(EN_DYNAMIC)
   return { re: new RegExp(source), tpl: back };
 });
 
-function escapeRe(s) {
+function f_escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function t(s) {
-  if (typeof s !== 'string') return s;
-  if (lang === 'en') {
-    if (Object.prototype.hasOwnProperty.call(EN, s)) return EN[s];
-    for (const { re, tpl } of DYNAMIC_COMPILED) {
-      if (re.test(s)) return s.replace(re, tpl);
-    }
-    return s;
-  }
-  // zh：已是中文的文本不命中英文模式、原样返回；已译成英文的文本译回中文（往返）
-  if (Object.prototype.hasOwnProperty.call(ZH_EXACT, s)) return ZH_EXACT[s];
-  for (const { re, tpl } of ZH_PATTERNS) {
-    if (re.test(s)) return s.replace(re, tpl);
+// 动态词条的占位符内容：只有整段恰好是静态词典里的一条界面文案时才跟着翻译（如「排序：◇」里的
+// 选项名「最新更新」）。标题、路径、单号、服务端消息等数据不在静态词典里，保持原文；不再套用
+// 动态词条，避免数据里的片段被当成模板（REQ-20261124-001）。
+function f_tSlot(s) {
+  const dict = lang === 'en' ? EN : ZH_EXACT;
+  return typeof s === 'string' && Object.prototype.hasOwnProperty.call(dict, s) ? dict[s] : s;
+}
+
+// 私有：按模板填回占位符，$N 处放已翻译的第 N 个捕获组；模板引用了不存在的组号时保留原写法
+function f_fill(tpl, groups) {
+  return tpl.replace(/\$(\d+)/g, (m, n) => {
+    const idx = Number(n) - 1;
+    return idx >= 0 && idx < groups.length ? f_tSlot(groups[idx]) : m;
+  });
+}
+
+// en 方向翻译（zh→en），不随当前语言切换：静态词典命中优先，其次动态模板。
+// f_t 的 en 分支与 zh 还原时的原文对应校验（zhOriginals）共用这一份口径。
+function f_tEn(s) {
+  if (Object.prototype.hasOwnProperty.call(EN, s)) return EN[s];
+  for (const { re, tpl } of DYNAMIC_COMPILED) {
+    if (re.test(s)) return s.replace(re, (...args) => f_fill(tpl, args.slice(1, args.length - 2)));
   }
   return s;
 }
 
+function f_t(s) {
+  if (typeof s !== 'string') return s;
+  if (lang === 'en') return f_tEn(s);
+  // zh：已是中文的文本不命中英文模式、原样返回；已译成英文的文本译回中文（往返）
+  if (Object.prototype.hasOwnProperty.call(ZH_EXACT, s)) return ZH_EXACT[s];
+  for (const { re, tpl } of ZH_PATTERNS) {
+    if (re.test(s)) return s.replace(re, (...args) => f_fill(tpl, args.slice(1, args.length - 2)));
+  }
+  return s;
+}
+
+// BUG-20261208-001：属性值按行翻译。title 等属性是整值匹配，渲染层无法在属性里拆节点——
+// 允许渲染层用换行组织「每行独立整词命中」的缺口清单（逐文件一行，见 actions/build.mjs
+// 按钮多行 reason）；单行属性行为不变（不含换行时按行拆分是无操作），zh 还原同口径逐行走。
+function f_tMultiLine(s) {
+  return s.includes('\n') ? s.split('\n').map((line) => f_t(line)).join('\n') : f_t(s);
+}
+
+// BUG-20261205-004：zh→en 改写文本节点时记录的原文。EN 词典存在同值多键（如「待接受」
+// 与「等待中」都译为 Pending，共 11 组），反向词典 ZH_EXACT 单值映射分不清语境——切回
+// 中文按词典反查会把筛选档「待接受」还原成批量任务语境的「等待中」。原文记在 WeakMap
+//（键为文本节点，不污染 DOM，节点随重渲染废弃自动回收），还原时优先取回原文，
+// 词典反查只作无记录或记录过期时的兜底。
+const zhOriginals = new WeakMap();
+
 // 翻译一棵子树：文本节点全文命中才替换（保留前后空白）；四个属性同口径；
 // 跳过 SCRIPT/STYLE/CODE/PRE 与 data-i18n-skip 子树。只用 childNodes 递归，
 // 便于测试以假 DOM 驱动。
-function translateTree(root, skip) {
+function f_translateTree(root, skip) {
   if (!root) return;
   if (root.nodeType === 1) {
-    const el = root;
-    if (el.getAttribute && el.getAttribute('data-i18n-skip') != null) return;
-    if (SKIP_TAGS.has(el.tagName)) return;
+    const i_el = root;
+    if (i_el.getAttribute && i_el.getAttribute('data-i18n-skip') != null) return;
+    if (SKIP_TAGS.has(i_el.tagName)) return;
     if (!skip) {
       for (const attr of TRANSLATABLE_ATTRS) {
-        const v = el.getAttribute && el.getAttribute(attr);
+        const v = i_el.getAttribute && i_el.getAttribute(attr);
         if (typeof v === 'string' && v.trim()) {
-          const out = t(v.trim());
-          if (out !== v.trim()) el.setAttribute(attr, out);
+          const out = f_tMultiLine(v.trim());
+          if (out !== v.trim()) i_el.setAttribute(attr, out);
         }
       }
     }
-    for (const child of el.childNodes || []) translateTree(child, skip);
+    for (const child of i_el.childNodes || []) f_translateTree(child, skip);
     return;
   }
   if (root.nodeType === 3) {
@@ -2467,26 +3378,43 @@ function translateTree(root, skip) {
     if (!raw.trim()) return;
     const m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
     if (!m) return;
-    let out = t(m[2]);
+    if (lang !== 'en') {
+      // zh 还原优先走翻译时记录的原文：记录仍能译出当前文本（对应关系未变）才采信，
+      // 记录过期（节点文本被动态改写）则落回词典反查（BUG-20261205-004）。
+      const zh = zhOriginals.get(root);
+      if (typeof zh === 'string' && zh !== m[2] && f_tEn(zh) === m[2]) {
+        root.nodeValue = m[1] + zh + m[3];
+        zhOriginals.delete(root);
+        return;
+      }
+    }
+    let out = f_t(m[2]);
     if (out === m[2] && m[3]) {
       // BUG-20260912-001：词典值尾随空白（如 'Current branch: '）会被此处剥离的
       // 外侧空白吞掉，反向（en→zh）查不中；把空白贴回键里重试一次（往返不留英文残段）。
-      const out2 = t(m[2] + m[3]);
-      if (out2 !== m[2] + m[3]) { root.nodeValue = m[1] + out2; return; }
+      const out2 = f_t(m[2] + m[3]);
+      if (out2 !== m[2] + m[3]) {
+        if (lang === 'en') zhOriginals.set(root, m[2] + m[3]);
+        root.nodeValue = m[1] + out2;
+        return;
+      }
     }
-    if (out !== m[2]) root.nodeValue = m[1] + out + m[3];
+    if (out !== m[2]) {
+      if (lang === 'en') zhOriginals.set(root, m[2]); // en 改写成功才记录原文，未命中的数据文本不留记录
+      root.nodeValue = m[1] + out + m[3];
+    }
   }
 }
 
 // ---------- 浏览器侧接线（Node 测试环境自动跳过） ----------
 // paintLang：只做界面应用（DOM/标题/lang 属性/按钮态），不写存储、不改来源标记；
 // 初始自动检测（auto）与手动切换共用同一绘制路径
-function paintLang() {
+function f_paintLang() {
   if (typeof document === 'undefined' || !document.body) return;
   if (baseTitle == null) baseTitle = document.title;
   document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
   if (lang === 'en') {
-    document.title = t(baseTitle) || baseTitle;
+    document.title = f_t(baseTitle) || baseTitle;
   } else {
     document.title = baseTitle;
   }
@@ -2497,30 +3425,30 @@ function paintLang() {
       ? 'Switch to English · 当前：中文'
       : '切换到中文 · current: English';
   }
-  translateTree(document.body);
+  f_translateTree(document.body);
 }
 
 // applyLang：手动切换（写存储、标记 manual）并应用
-function applyLang(next) {
-  setLang(next);
-  paintLang();
+function f_applyLang(next) {
+  f_setLang(next);
+  f_paintLang();
 }
 
 let observer = null;
 let scheduled = false;
 
-function scheduleTranslate() {
+function f_scheduleTranslate() {
   if (scheduled || !observer) return;
   scheduled = true;
   setTimeout(() => {
     scheduled = false;
     if (!observer) return;
     observer.disconnect(); // 自身改写不产生新记录
-    try { translateTree(document.body); } finally { observeBody(); }
+    try { f_translateTree(document.body); } finally { f_observeBody(); }
   }, 0);
 }
 
-function observeBody() {
+function f_observeBody() {
   if (!observer) return;
   observer.observe(document.body, {
     childList: true,
@@ -2530,25 +3458,35 @@ function observeBody() {
   });
 }
 
-function init() {
-  initLang();
+function f_init() {
+  f_initLang();
   if (typeof document === 'undefined' || !document.body) return;
-  paintLang(); // 按当前语言（auto 检测或手动记忆）绘制静态界面；不写存储
+  f_paintLang(); // 按当前语言（auto 检测或手动记忆）绘制静态界面；不写存储
   const btn = document.getElementById('btnLang');
   if (btn) {
     btn.addEventListener('click', () => {
-      applyLang(lang === 'zh' ? 'en' : 'zh');
+      f_applyLang(lang === 'zh' ? 'en' : 'zh');
       btn.focus();
     });
   }
   if (typeof MutationObserver !== 'undefined') {
-    observer = new MutationObserver(scheduleTranslate);
-    observeBody();
+    observer = new MutationObserver(f_scheduleTranslate);
+    f_observeBody();
+  }
+  // REQ-20261126-005：动态弹层打开即就地翻译——MutationObserver 的重翻经定时器异步执行，
+  // 弹层（确认框 / 阻止对话框）在打开瞬间就可能被读到，异步间隙会露出原文。View 打开弹层时
+  // 派发 atb:overlay-open（事件名与翻译机制解耦），本层对弹层子树同步翻译一次；词典未命中的
+  // 文本保持原文，与 translateTree 同口径。
+  if (typeof CustomEvent !== 'undefined' && typeof window !== 'undefined') {
+    window.addEventListener('atb:overlay-open', (e) => {
+      const target = e.detail;
+      if (target && target.nodeType === 1) f_translateTree(target);
+    });
   }
 }
 
 const ATBI18N = {
-  detect, initLang, getLang, langSource, setLang, t, translateTree, applyLang, init,
+  detect: f_detect, initLang: f_initLang, getLang: f_getLang, langSource: f_langSource, setLang: f_setLang, t: f_t, translateTree: f_translateTree, applyLang: f_applyLang, init: f_init,
   // BUG-20260925-003：EN 已在上方 Object.assign 并入 EN_CLI——测试导出直接引用运行时
   // 同一对象，杜绝「测试查合并副本、运行时查主词典」的分叉再次漏检。
   _dict: { EN, EN_DYNAMIC, ALLOWLIST },
@@ -2558,4 +3496,4 @@ if (typeof window !== 'undefined') window.ATBI18N = ATBI18N;
 globalThis.ATBI18N = ATBI18N;
 
 // 浏览器：脚本位于 body 末尾，DOM 已就绪，立即初始化；Node（测试导入）：跳过 DOM 接线
-if (typeof document !== 'undefined') init();
+if (typeof document !== 'undefined') f_init();

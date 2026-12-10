@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>上报时检查验收用例</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f9;
+      --panel: #fff;
+      --text: #1b2434;
+      --muted: #52617a;
+      --border: #e2e7ef;
+      --accent: #2563eb;
+      --ok: #047857;
+      --warn: #b91c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e131b;
+        --panel: #161d29;
+        --text: #e5eaf3;
+        --muted: #a2afc2;
+        --border: #354154;
+        --accent: #60a5fa;
+        --ok: #6ee7b7;
+        --warn: #fca5a5;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    }
+    main { max-width: 1000px; padding: 24px 16px; margin: auto; }
+    h1 { margin: 0 0 16px; font-size: 24px; }
+    h2 { margin: 0; font-size: 16px; }
+    .bar, .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+    .bar, .panel { padding: 16px; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+    select, button { font: inherit; border-radius: 7px; padding: 6px 10px; }
+    select { color: var(--text); background: var(--panel); border: 1px solid var(--border); }
+    button { color: var(--text); background: var(--panel); border: 1px solid var(--accent); cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .panels { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
+    .status { margin: 10px 0; color: var(--muted); font-weight: 600; }
+    .status[data-tone="ok"] { color: var(--ok); }
+    .status[data-tone="warn"] { color: var(--warn); }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--bg); border-radius: 8px; margin: 8px 0 0; }
+    dl, p, ul { margin: 8px 0 0; }
+    dt { font-weight: 600; }
+    dd { margin: 0 0 8px; }
+    ul { padding-inline-start: 20px; }
+    @media (max-width: 730px) { .panels { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>上报时检查验收用例</h1>
+    <div class="bar">
+      <label for="scenario">演示场景</label>
+      <select id="scenario">
+        <option value="clean">保留原用例</option>
+        <option value="added">新增用例和辅助代码</option>
+        <option value="blocked">修改和删除旧用例</option>
+        <option value="late">上报后修改旧用例，批量回执被拦</option>
+        <option value="missing">缺少开发开始版本</option>
+      </select>
+      <button id="run" type="button">运行检查</button>
+    </div>
+    <div class="panels">
+      <section class="panel" aria-labelledby="terminal-title">
+        <h2 id="terminal-title">命令行回显</h2>
+        <p class="status" id="status" role="status">等待运行</p>
+        <pre id="terminal">选择场景后运行检查。</pre>
+      </section>
+      <section class="panel" aria-labelledby="report-title">
+        <h2 id="report-title">开发变更报告 · 测试用例变更</h2>
+        <dl>
+          <dt>条目状态</dt><dd id="item">开发中</dd>
+          <dt>提交结果</dt><dd id="commit">尚未提交</dd>
+          <dt>用例变更</dt><dd id="report">仍无报告</dd>
+        </dl>
+        <button id="retry" type="button" hidden>恢复用例并重试</button>
+      </section>
+    </div>
+  </main>
+  <script>
+    const reportCommand = '$ atb report REQ-20261008-001 --summary "核对库存后上报"';
+    const receiptCommand = '$ atb run receipt run-20261008-example --result reported --report-ref test-report.md';
+    const stockFile = 'scripts/tests/bin/agent/stock.test.mjs';
+    const returnsFile = 'scripts/tests/bin/agent/returns.test.mjs';
+    const help = '恢复原用例后重试。需要修订时，交回 AI 分析。';
+    const outcomes = {
+      clean: {
+        title: '检查通过', tone: 'ok', terminal: [reportCommand, '✓ 已上报，等待人工确认完成。'],
+        item: '待人工确认完成', commit: '已自动提交', report: '原用例未改动。'
+      },
+      added: {
+        title: '检查通过', tone: 'ok', terminal: [reportCommand, '✓ 已上报，等待人工确认完成。'],
+        item: '待人工确认完成', commit: '已自动提交',
+        report: '新增“核对新订单”。库存测试文件的辅助代码已调整。'
+      },
+      blocked: {
+        title: '上报未通过', tone: 'warn',
+        terminal: [reportCommand, '✗ 已确认用例有变化', '修改  核对库存 · ' + stockFile,
+          '删除  核对退货 · ' + returnsFile, help],
+        item: '开发中', commit: '尚未提交', report: '本次未生成新的报告。', canRetry: true
+      },
+      late: {
+        title: '批量回执未通过', tone: 'warn',
+        terminal: [receiptCommand, '✗ 回执前检查发现已确认用例有变化',
+          '修改  核对库存 · ' + stockFile, help],
+        item: '开发中，保留原上报记录', commit: '尚未提交',
+        report: '原上报记录仍可用于同一批量运行重试。', canRetry: true
+      },
+      retriedBatch: {
+        title: '批量回执通过', tone: 'ok', terminal: [receiptCommand, '✓ 原运行已收尾。'],
+        item: '待人工确认完成', commit: '已自动提交', report: '库存用例已恢复到原版本。'
+      },
+      missing: {
+        title: '缺少可比对的用例版本', tone: 'warn',
+        terminal: [reportCommand, '✗ 上报已停止。恢复可用的对照版本后重试。'],
+        item: '开发中', commit: '尚未提交', report: '本次未生成新的报告。'
+      }
+    };
+
+    const scenario = document.querySelector('#scenario');
+    const run = document.querySelector('#run');
+    const retry = document.querySelector('#retry');
+    const status = document.querySelector('#status');
+    const terminal = document.querySelector('#terminal');
+    const item = document.querySelector('#item');
+    const commit = document.querySelector('#commit');
+    const report = document.querySelector('#report');
+
+    function reset() {
+      status.textContent = '等待运行';
+      status.dataset.tone = '';
+      terminal.textContent = '选择场景后运行检查。';
+      item.textContent = '开发中';
+      commit.textContent = '尚未提交';
+      report.textContent = '仍无报告';
+      retry.hidden = true;
+    }
+
+    function perform(selected) {
+      const outcome = outcomes[selected];
+      status.textContent = '检查中…';
+      status.dataset.tone = '';
+      terminal.textContent = outcome.terminal[0];
+      retry.hidden = true;
+      run.disabled = true;
+      scenario.disabled = true;
+
+      window.setTimeout(() => {
+        terminal.textContent = outcome.terminal.join('\n');
+        item.textContent = outcome.item;
+        commit.textContent = outcome.commit;
+        report.textContent = outcome.report;
+        retry.hidden = !outcome.canRetry;
+        run.disabled = false;
+        scenario.disabled = false;
+        status.dataset.tone = outcome.tone;
+        status.textContent = outcome.title;
+      }, 450);
+    }
+
+    scenario.addEventListener('change', reset);
+    run.addEventListener('click', () => perform(scenario.value));
+    retry.addEventListener('click', () => perform(scenario.value === 'late' ? 'retriedBatch' : 'clean'));
+  </script>
+</body>
+</html>

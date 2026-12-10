@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261204-001 定时测试运行进度 — 可交互演示</title>
+<style>
+  /* 主题变量沿用看板 style.css 的浅色 / 深色取值 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --inprogress: #d97706; --warn: #dc2626; --primary: #2563eb;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+      --inprogress: #fbbf24; --warn: #f87171; --primary: #3b82f6;
+      --ok-bg: rgba(22, 163, 74, 0.18); --ok-text: #4ade80; --info-bg: rgba(59, 130, 246, 0.16); --info-text: #93c5fd;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  .sub { color: var(--muted); margin: 0 0 14px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .scenes { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; }
+  .btn { padding: 5px 11px; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn.active { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .btn.danger { color: var(--warn); }
+  .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 14px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; min-width: 0; }
+  .legend { color: var(--muted); font-size: 12.5px; margin: 12px 0 0; max-width: 980px; }
+
+  /* 定时任务：沿用 .cron-* 既有样式（摘要卡 / 徽标 / 历史行 / 任务行） */
+  .cron-project { display: flex; flex-direction: column; gap: 8px; }
+  .cron-project-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .cron-proj-name { font-weight: 600; }
+  .cron-summary-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
+  .cron-summary-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .cron-badge { border-radius: 999px; padding: 2px 10px; font-size: 12px; background: var(--info-bg); color: var(--info-text); white-space: nowrap; }
+  .cron-badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .cron-badge.fail { background: rgba(220, 38, 38, 0.12); color: var(--warn); }
+  .cron-badge.aborted, .cron-badge.muted { background: var(--border); color: var(--muted); }
+  .cron-badge.running { background: rgba(217, 119, 6, 0.14); color: var(--inprogress); }
+  .cron-task-name { font-weight: 600; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .notice { padding: 6px 8px; border-radius: 6px; font-size: 12px; }
+  .notice.warn { background: rgba(220, 38, 38, 0.08); color: var(--warn); }
+  .cron-history { display: flex; flex-direction: column; gap: 6px; }
+  .cron-run-row { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+  .cron-run-row-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .cron-run-row-actions { margin-left: auto; display: flex; gap: 6px; }
+  .cron-run-detail { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
+  .cron-run-output { margin: 0; padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; max-height: 160px; overflow: auto; }
+  .cron-panel { display: flex; flex-direction: column; gap: 10px; }
+  .cron-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .cron-toolbar p { margin: 0; }
+  .cron-task { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+  .cron-task-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .cron-task-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  code { font-size: 12px; color: var(--muted); }
+
+  /* 本单新增：阶段列表（两个入口共用同一份内容） */
+  .cron-stages { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+  .cron-stages-head { margin: 0; font-size: 12.5px; color: var(--inprogress); font-weight: 600; }
+  .cron-stage-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .cron-stage { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 12.5px; padding: 2px 0; }
+  .cron-stage::before { content: '○'; color: var(--muted); width: 18px; flex: none; }
+  .cron-stage-name { flex: 0 0 9.5em; }
+  .cron-stage-time { margin-left: auto; }
+  .cron-stage.is-running::before { content: '▶'; color: var(--inprogress); }
+  .cron-stage.is-done::before { content: '✓'; color: var(--ok-text); }
+  .cron-stage.is-failed::before { content: '✗'; color: var(--warn); }
+  .cron-stage.is-stopped::before { content: '■'; color: var(--muted); }
+  .cron-stage.is-unknown::before { content: '?'; color: var(--muted); font-weight: 600; }
+  .cron-stage-name { font-weight: 600; }
+  .cron-stage-state { color: var(--muted); }
+  .cron-stage.is-running .cron-stage-state, .cron-stage.is-running .cron-stage-name { color: var(--inprogress); font-weight: 600; }
+  .cron-stage.is-done .cron-stage-state { color: var(--ok-text); }
+  .cron-stage.is-failed .cron-stage-state { color: var(--warn); }
+  .cron-stage.is-pending .cron-stage-name { color: var(--muted); font-weight: 400; }
+  .cron-stage.is-skipped .cron-stage-name { color: var(--muted); font-weight: 400; }
+  .cron-stage.is-unknown .cron-stage-name { color: var(--muted); font-weight: 400; }
+  .cron-stage-time { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; }
+  .cron-stage.is-running .cron-stage-time { color: var(--inprogress); }
+  .cron-stage-detail { color: var(--inprogress); font-size: 12px; font-weight: 600; }
+  /* 第四行「本轮结论」不是执行阶段：上方分隔线与三个阶段行区分（BUG-20261207-003） */
+  .cron-stage[data-stage="summary"] { border-top: 1px solid var(--border); margin-top: 3px; padding-top: 6px; }
+</style>
+</head>
+<body>
+<h1 data-i18n="title">定时测试运行进度：当前阶段与各阶段耗时（REQ-20261204-001 界面演示）</h1>
+<p class="sub" data-i18n="sub">同一个阶段列表出现在两个入口：顶栏「全局」弹窗的「定时测试结果」区，和任务模块「定时任务」页签任务列表下方的运行结果区。点按钮切换场景；运行中的场景已用时间每秒走动。</p>
+
+<div class="toolbar">
+  <div class="scenes" id="scenes"></div>
+  <button type="button" class="btn" id="finishBtn"></button>
+  <button type="button" class="btn" id="langBtn">English</button>
+</div>
+
+<div class="columns">
+  <section class="panel">
+    <h2 data-i18n="globalTitle">顶栏「全局」弹窗 ·「定时测试结果」区（某个项目）</h2>
+    <div class="cron-project">
+      <div class="cron-project-head">
+        <span class="cron-proj-name">agent-team-board</span>
+        <button type="button" class="btn" id="copyBtn"></button>
+      </div>
+      <div id="summaryCard"></div>
+      <div class="cron-history" id="history"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 data-i18n="tasksTitle">任务模块 ·「定时任务」页签</h2>
+    <div class="cron-panel">
+      <div class="cron-toolbar">
+        <p class="muted small">项目 /Users/demo/project</p>
+        <button type="button" class="btn" data-i18n="newTask">新建定时任务</button>
+      </div>
+      <div class="cron-task">
+        <div class="cron-task-main">
+          <span class="cron-task-name">每天自动化测试</span>
+          <code>30 2 * * *</code>
+          <span id="taskBadge"></span>
+        </div>
+        <div class="cron-task-actions">
+          <button type="button" class="btn" id="runBtn"></button>
+          <button type="button" class="btn" data-i18n="edit">编辑</button>
+          <button type="button" class="btn" data-i18n="delete">删除</button>
+        </div>
+      </div>
+      <div id="taskResult"></div>
+      <p class="muted small" style="margin:0" data-i18n="footer">任务类型固定为「跑自动化测试（npm test）」，不接受自定义命令。全量测试先 lint 再跑全部测试文件……</p>
+    </div>
+  </section>
+</div>
+
+<p class="legend" id="legend"></p>
+
+<script>
+  // ---------- 文案（中文原文为键，与 i18n.js 的登记方式一致；1 = English） ----------
+  const TEXT = {
+    title: ['定时测试运行进度：当前阶段与各阶段耗时（REQ-20261204-001 界面演示）', 'Scheduled test progress: current stage and per-stage durations (REQ-20261204-001 UI demo)'],
+    sub: [
+      '同一个阶段列表出现在两个入口：顶栏「全局」弹窗的「定时测试结果」区，和任务模块「定时任务」页签任务列表下方的运行结果区。点按钮切换场景；运行中的场景已用时间每秒走动，而且只更新时间文字——可以先展开下面的历史运行、用 Tab 把焦点放在「复制结果与输出」上，观察它们不受影响。',
+      'The same stage list appears in two places: "Scheduled test results" in the Global panel, and the run result area under the task list in the Scheduled tests tab. Click a scene to switch. In running scenes the elapsed time ticks every second and only the time text changes — expand a history run and tab to "Copy result & output" first, and watch them stay untouched.',
+    ],
+    globalTitle: ['顶栏「全局」弹窗 ·「定时测试结果」区（某个项目）', 'Global panel · "Scheduled test results" (one project)'],
+    tasksTitle: ['任务模块 ·「定时任务」页签', 'Tasks · "Scheduled tests" tab'],
+    newTask: ['新建定时任务', 'New scheduled task'], edit: ['编辑', 'Edit'], delete: ['删除', 'Delete'],
+    copy: ['复制结果与输出', 'Copy result & output'], runNow: ['立即运行', 'Run now'], abort: ['终止', 'Abort'],
+    footer: [
+      '任务类型固定为「跑自动化测试（npm test）」，不接受自定义命令。全量测试先 lint 再跑全部测试文件……',
+      'The task type is fixed to "run automated tests (npm test)"; custom commands are not accepted. The full run lints first, then runs all test files…',
+    ],
+    running: ['运行中', 'Running'], ok: ['通过', 'Passed'], failed: ['失败', 'Failed'], aborted: ['已人工终止', 'Manually aborted'],
+    manual: ['手动触发', 'Manual run'],
+    lint: ['静态检查（lint）', 'Lint'], test: ['全量测试', 'Full test run'], rerun: ['失败重跑', 'Failure rerun'], summary: ['本轮结论', 'Final result'],
+    pending: ['等待中', 'Pending'], inprogress: ['进行中', 'In progress'], passed: ['通过', 'Passed'],
+    hadFailures: ['有失败', 'Had failures'], notNeeded: ['无需重跑', 'Not needed'],
+    passedAfterRerun: ['重跑后通过', 'Passed after rerun'], failuresRemain: ['仍有失败', 'Failures remain'],
+    notRun: ['未执行', 'Not run'], stopped: ['已终止', 'Aborted'], unknown: ['无法判断', 'Unknown'],
+    start: ['开始', 'Started'], elapsed: ['已用', 'Elapsed'],
+    under1s: ['不足 1 秒', 'Under 1s'], notRecorded: ['未记录', 'Not recorded'],
+    roundFile: ['第 {n} 轮 · 第 {i} / {N} 个文件', 'Round {n} · file {i} of {N}'],
+    triggered: ['触发', 'Triggered'],
+    counts: ['{p} 通过 / {f} 失败', '{p} passed / {f} failed'],
+    bugNote: ['关联 Bug 1 条：BUG-20261204-009', '1 related bug(s): BUG-20261204-009'],
+    lintNote: ['lint 失败：no-unused-vars，测试未运行', 'lint failed: no-unused-vars; tests were not run'],
+    truncatedNote: [
+      'npm test 退出码 1；输出过长已截断，保存范围内没有任何用例结果，无法判断 lint 与测试是否执行',
+      'npm test exited with code 1; the output was too long and got truncated, no test case results remain in the saved range, so whether lint and tests ran cannot be determined',
+    ],
+    kept: ['保留失败：', 'Retained failures: '],
+    viewOutput: ['查看输出', 'View output'],
+    legacyNote: [
+      '历史列表里第二条是上线前的运行记录：没有阶段信息，展开后照常显示摘要与输出，不显示阶段列表。任务模块里运行结束后的回看，随 REQ-20261204-002 的「运行结果」区接入同一份阶段列表。',
+      'The second history row is a run recorded before this feature: no stage info, so expanding it shows only the summary and output — no stage list. In the Tasks module, the after-run view arrives with the run result area of REQ-20261204-002 using the same stage list.',
+    ],
+    finish: ['让本次运行结束', 'Finish this run'],
+    with002: ['（任务模块里结束后的阶段回看随 REQ-20261204-002 接入）', '(after-run stage review in Tasks arrives with REQ-20261204-002)'],
+  };
+  let lang = 0;
+  const t = (key) => TEXT[key][lang];
+
+  // ---------- 时间与时长文字（与 README 数据口径一致） ----------
+  const BASE = new Date(2026, 11, 4, 9, 30, 5); // 演示用的本轮开始时刻：09:30:05
+  const pad = (n) => String(n).padStart(2, '0');
+  const clock = (sec) => {
+    const d = new Date(BASE.getTime() + sec * 1000);
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+  // 时长文字：不足 1 秒 / N 秒 / M 分 SS 秒 / H 小时 MM 分（英文 Ns / Mm SSs / Hh MMm）
+  const DURATION = [
+    { sec: '{s} 秒', min: '{m} 分 {ss} 秒', hour: '{h} 小时 {mm} 分' },
+    { sec: '{s}s', min: '{m}m {ss}s', hour: '{h}h {mm}m' },
+  ];
+  function durationText(ms) {
+    if (ms == null) return t('notRecorded');
+    if (ms < 1000) return t('under1s');
+    const s = Math.floor(ms / 1000);
+    const fill = (tpl, map) => tpl.replace(/\{(\w+)\}/g, (_, key) => map[key]);
+    const form = DURATION[lang];
+    if (s < 60) return fill(form.sec, { s });
+    if (s < 3600) return fill(form.min, { m: Math.floor(s / 60), ss: pad(s % 60) });
+    return fill(form.hour, { h: Math.floor(s / 3600), mm: pad(Math.floor((s % 3600) / 60)) });
+  }
+
+  // ---------- 场景：时间均为相对本轮开始的秒数 ----------
+  const LINT_END = 38;
+  const TEST_END = 38 + 39 * 60 + 21; // 全量测试 39 分 21 秒
+  const RERUN_END = TEST_END + 186;   // 第 1 轮重跑 3 分 06 秒
+  const SCENES = {
+    lint: { badge: 'running', start: 12, stages: { lint: { status: 'running', start: 0 }, test: { status: 'pending' }, rerun: { status: 'pending' }, summary: { status: 'pending' } } },
+    test: { badge: 'running', start: TEST_END + 40, stages: { lint: { status: 'passed', start: 0, end: LINT_END }, test: { status: 'running', start: LINT_END }, rerun: { status: 'pending' }, summary: { status: 'pending' } } },
+    rerun: {
+      badge: 'running', start: RERUN_END, counts: [128, 9],
+      stages: { lint: { status: 'passed', start: 0, end: LINT_END }, test: { status: 'had-failures', start: LINT_END, end: TEST_END },
+        rerun: { status: 'running', start: TEST_END, round: 1, file: 2, count: 9 }, summary: { status: 'pending' } },
+    },
+    passed: { badge: 'ok', counts: [137, 0], stages: { lint: { status: 'passed', start: 0, end: LINT_END }, test: { status: 'passed', start: LINT_END, end: TEST_END }, rerun: { status: 'not-needed' }, summary: { status: 'passed', start: TEST_END, end: TEST_END + 1 } } },
+    rerunPass: {
+      badge: 'ok', counts: [137, 0],
+      stages: { lint: { status: 'passed', start: 0, end: LINT_END }, test: { status: 'had-failures', start: LINT_END, end: TEST_END },
+        rerun: { status: 'passed-after-rerun', start: TEST_END, end: RERUN_END, round: 1 }, summary: { status: 'passed', start: RERUN_END, end: RERUN_END + 1 } },
+    },
+    rerunFail: {
+      badge: 'failed', counts: [130, 7], bug: true, kept: ['SC-登录-03 保存后重开仍找不到记录', 'SC-导出-01 导出文件缺一页'],
+      stages: { lint: { status: 'passed', start: 0, end: LINT_END }, test: { status: 'had-failures', start: LINT_END, end: TEST_END },
+        rerun: { status: 'failures-remain', start: TEST_END, end: TEST_END + 420, round: 2 }, summary: { status: 'failed', start: TEST_END + 420, end: TEST_END + 421 } },
+    },
+    lintFail: {
+      badge: 'failed', lintFail: true,
+      stages: { lint: { status: 'failed', start: 0, end: 3 }, test: { status: 'not-run' }, rerun: { status: 'not-run' }, summary: { status: 'failed', start: 3, end: 3 } },
+    },
+    aborted: {
+      badge: 'aborted',
+      stages: { lint: { status: 'aborted', start: 0, end: 65 }, test: { status: 'not-run' }, rerun: { status: 'not-run' }, summary: { status: 'not-run' } },
+    },
+    // 既有分支（BUG-20261201-003）：输出超过保存上限且保存范围内没有任何用例结果——不断言 lint 失败
+    truncated: {
+      badge: 'failed', bug: true, truncated: true,
+      stages: { lint: { status: 'unknown' }, test: { status: 'unknown' }, rerun: { status: 'not-run' }, summary: { status: 'failed', start: 80, end: 80 } },
+    },
+  };
+  const SCENE_LIST = [
+    ['lint', '运行中 · 静态检查', 'Running · lint'],
+    ['test', '运行中 · 全量测试', 'Running · full test run'],
+    ['rerun', '运行中 · 失败重跑', 'Running · failure rerun'],
+    ['passed', '结束 · 通过（无需重跑）', 'Finished · passed (no rerun)'],
+    ['rerunPass', '结束 · 重跑后通过', 'Finished · passed after rerun'],
+    ['rerunFail', '结束 · 重跑后仍有失败', 'Finished · failures remain'],
+    ['lintFail', '结束 · lint 失败', 'Finished · lint failed'],
+    ['truncated', '结束 · 输出被截断，无法判断', 'Finished · output truncated, unknown'],
+    ['aborted', '结束 · 已人工终止', 'Finished · aborted manually'],
+  ];
+  const NEXT_OF = { lint: 'lintFail', test: 'passed', rerun: 'rerunPass' }; // 「让本次运行结束」的去向
+  const ORDER = ['lint', 'test', 'rerun', 'summary'];
+  const STATE_TEXT = { pending: 'pending', running: 'inprogress', passed: 'passed', failed: 'failed', 'had-failures': 'hadFailures', 'not-needed': 'notNeeded', 'passed-after-rerun': 'passedAfterRerun', 'failures-remain': 'failuresRemain', 'not-run': 'notRun', unknown: 'unknown', aborted: 'stopped' };
+  const ROW_CLASS = { running: 'is-running', passed: 'is-done', 'had-failures': 'is-done', 'passed-after-rerun': 'is-done', failed: 'is-failed', 'failures-remain': 'is-failed', aborted: 'is-stopped', pending: 'is-pending', 'not-needed': 'is-skipped', 'not-run': 'is-skipped', unknown: 'is-unknown' };
+  const WITH_TIME = ['passed', 'failed', 'had-failures', 'passed-after-rerun', 'failures-remain', 'aborted'];
+
+  let sceneKey = 'rerun';
+  let now = SCENES.rerun.start; // 当前时刻（相对本轮开始的秒数）；运行中每秒走动
+  const scene = () => SCENES[sceneKey];
+  const openHistory = new Set(['cr-demo-new']);
+
+  // 阶段行：阶段名 · 状态 ·（重跑轮次与文件进度）· 开始时刻 · 已用 / 耗时
+  function stageRow(key, st, nowSec) {
+    let detail = '';
+    if (key === 'rerun' && st.status === 'running') detail = `<span class="cron-stage-detail">${t('roundFile').replace('{n}', st.round).replace('{i}', st.file).replace('{N}', st.count)}</span>`;
+    let time = '';
+    if (st.status === 'running') time = `${clock(st.start)} · ${t('elapsed')} <span data-elapsed-for="${key}">${durationText((nowSec - st.start) * 1000)}</span>`;
+    else if (WITH_TIME.includes(st.status)) time = `${clock(st.start)} · ${durationText(st.end == null ? null : (st.end - st.start) * 1000)}`;
+    return `<li class="cron-stage ${ROW_CLASS[st.status]}" data-stage="${key}"><span class="cron-stage-name">${t(key)}</span><span class="cron-stage-detail-slot">${detail}</span><span class="cron-stage-state">${t(STATE_TEXT[st.status])}</span>${time ? `<span class="cron-stage-time">${time}</span>` : ''}</li>`;
+  }
+
+  // 阶段列表：两个入口共用这一个函数，保证内容一致；运行中上方多一行「开始 · 已用」
+  function stageBlockHtml(nowSec) {
+    const s = scene();
+    const head = s.badge === 'running'
+      ? `<p class="cron-stages-head">${t('start')} ${clock(0)} · ${t('elapsed')} <span data-elapsed-for="total">${durationText(nowSec * 1000)}</span></p>` : '';
+    return `<div class="cron-stages" data-cron-stages>${head}<ol class="cron-stage-list">${ORDER.map((key) => stageRow(key, s.stages[key], nowSec)).join('')}</ol></div>`;
+  }
+
+  const badgeHtml = (kind) => `<span class="cron-badge ${kind}">${t(kind)}</span>`;
+  const manualBadge = () => `<span class="cron-badge muted">${t('manual')}</span>`;
+
+  // 历史列表：一条带阶段信息的记录（展开可见阶段列表）+ 一条上线前的旧记录（展开没有阶段列表）
+  function historyHtml() {
+    const row = (id, time, body) => `
+      <div class="cron-run-row" data-run-id="${id}">
+        <div class="cron-run-row-main"><span class="muted small">${time}</span>${badgeHtml('ok')}
+          <button type="button" class="btn" data-expand="${id}">${t('viewOutput')}</button></div>
+        <div class="cron-run-detail" data-detail="${id}" ${openHistory.has(id) ? '' : 'hidden'}>${body}</div>
+      </div>`;
+    const stages = SCENES.passed.stages;
+    const newBody = `<div class="cron-stages" data-cron-stages><ol class="cron-stage-list">${ORDER.map((key) => stageRow(key, stages[key], 0)).join('')}</ol></div>
+      <pre class="cron-run-output">TAP version 13
+ok 1 - SC-登录-01
+# tests 137
+# pass 137
+# fail 0</pre>`;
+    const oldBody = `<pre class="cron-run-output">TAP version 13
+# tests 132
+# pass 132
+# fail 0</pre>`;
+    return row('cr-demo-new', '12-03 09:30', newBody) + row('cr-demo-old', '12-02 09:30', oldBody);
+  }
+
+  function render() {
+    const s = scene();
+    // 全局弹窗：最近一次摘要卡（阶段列表在头部一行之后、计数与摘要之前）
+    const lines = [];
+    if (s.counts) lines.push(`<div>${t('counts').replace('{p}', s.counts[0]).replace('{f}', s.counts[1])}</div>`);
+    if (s.bug) lines.push(`<div class="muted small">${t('bugNote')}</div>`);
+    if (s.lintFail) lines.push(`<div class="notice warn">${t('lintNote')}</div>`);
+    if (s.truncated) lines.push(`<div class="notice warn">${t('truncatedNote')}</div>`);
+    if (s.kept) lines.push(`<div class="muted small">${t('kept')}${s.kept.join('、')}</div>`);
+    const head = `${s.badge === 'running' ? badgeHtml('running') : badgeHtml(s.badge)}${manualBadge()}<span class="cron-task-name">每天自动化测试</span>`;
+    document.getElementById('summaryCard').innerHTML = `
+      <div class="cron-summary-card">
+        <div class="cron-summary-head">${head}<span class="muted small">${t('triggered')} 12-04 09:30</span></div>
+        ${stageBlockHtml(now)}
+        ${lines.join('')}
+      </div>`;
+    // 任务模块：任务行 + 任务列表下方的运行结果区
+    document.getElementById('taskBadge').innerHTML = s.badge === 'running' ? badgeHtml('running') : badgeHtml(s.badge);
+    const runBtn = document.getElementById('runBtn');
+    runBtn.textContent = s.badge === 'running' ? t('abort') : t('runNow');
+    runBtn.classList.toggle('danger', s.badge === 'running');
+    document.getElementById('taskResult').innerHTML = `
+      <div class="cron-summary-card">
+        <div class="cron-summary-head">${head}</div>
+        ${stageBlockHtml(now)}
+        ${s.badge === 'running' ? '' : `<div class="muted small">${t('with002')}</div>`}
+      </div>`;
+    document.getElementById('history').innerHTML = historyHtml();
+    document.getElementById('scenes').innerHTML = SCENE_LIST.map(([key, zh, en]) => `<button type="button" class="btn ${key === sceneKey ? 'active' : ''}" data-scene="${key}">${lang === 0 ? zh : en}</button>`).join('');
+    const finishBtn = document.getElementById('finishBtn');
+    finishBtn.textContent = t('finish');
+    finishBtn.disabled = s.badge !== 'running';
+    document.getElementById('copyBtn').textContent = t('copy');
+    document.getElementById('langBtn').textContent = lang === 0 ? 'English' : '中文';
+    for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+    document.getElementById('legend').textContent = t('legacyNote');
+    document.title = t('title');
+    document.documentElement.lang = lang === 0 ? 'zh-CN' : 'en';
+  }
+
+  // ---------- 交互 ----------
+  document.getElementById('scenes').addEventListener('click', (event) => {
+    const key = event.target.dataset.scene;
+    if (!key) return;
+    sceneKey = key; now = SCENES[key].start; render();
+  });
+  // 「让本次运行结束」：从运行中的场景走到对应的结束态，看阶段列表从进行中变为结论
+  document.getElementById('finishBtn').addEventListener('click', () => {
+    const next = NEXT_OF[sceneKey];
+    if (!next) return;
+    sceneKey = next; now = SCENES[next].start || 0; render();
+  });
+  document.getElementById('history').addEventListener('click', (event) => {
+    const id = event.target.dataset.expand;
+    if (!id) return;
+    if (openHistory.has(id)) openHistory.delete(id); else openHistory.add(id);
+    document.querySelector(`[data-detail="${id}"]`).hidden = !openHistory.has(id);
+  });
+  document.getElementById('langBtn').addEventListener('click', () => { lang = 1 - lang; render(); });
+  // 任务行按钮：运行中显示「终止」（演示里直接回到已终止场景），否则显示「立即运行」（回到运行中的第一个场景）
+  document.getElementById('runBtn').addEventListener('click', () => {
+    if (scene().badge === 'running') { sceneKey = 'aborted'; now = 0; } else { sceneKey = 'lint'; now = SCENES.lint.start; }
+    render();
+  });
+  // 已用时间走动：运行中每秒只更新时间文字，不重建任何列表（展开状态、键盘焦点都不受影响）
+  setInterval(() => {
+    if (scene().badge !== 'running') return;
+    now += 1;
+    for (const el of document.querySelectorAll('[data-elapsed-for]')) {
+      const key = el.dataset.elapsedFor;
+      el.textContent = durationText((now - (key === 'total' ? 0 : scene().stages[key].start)) * 1000);
+    }
+  }, 1000);
+  render();
+</script>
+</body>
+</html>

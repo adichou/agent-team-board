@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>设置页单屏面板演示（REQ-20261031-001 终稿）</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f6fa;--panel:#fff;--text:#192334;--muted:#61708a;--border:#dce3ef;--primary:#2563eb;font:14px/1.6 system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}main{max-width:1160px;margin:auto;padding:28px 24px 40px}.layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;align-items:start}.rail{position:sticky;top:20px;display:grid;gap:3px;padding:10px;background:var(--panel);border:1px solid var(--border);border-radius:12px}.rail button{appearance:none;border:0;background:none;text-align:left;font:inherit;font-size:13px;font-weight:600;color:var(--text);padding:10px 12px;border-radius:8px;cursor:pointer}.rail button:hover{background:var(--bg);color:var(--primary)}.rail button[aria-current]{background:rgba(37,99,235,.09);color:var(--primary);box-shadow:inset 3px 0 0 var(--primary)}button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary);outline-offset:2px}.panel{min-width:0}.panel:not([hidden]){display:grid;gap:16px;align-items:start}.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px 24px;min-width:0}.hint{margin:0;font-size:12px;color:var(--muted);line-height:1.65}.status-line{padding:10px 14px;background:var(--bg);border-radius:9px;font-size:13px}.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:20px;padding-top:14px;border-top:1px solid var(--border)}.status{font-size:12px;color:var(--muted)}.row{margin:0 0 18px}.row>.field-label{display:block;font-size:13px;font-weight:600;margin-bottom:7px}input[type=text],select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;width:100%;max-width:460px;margin-top:5px}input[type=checkbox],input[type=radio]{accent-color:var(--primary);width:16px;height:16px;flex:none;margin:0 8px 0 0;vertical-align:-2px}label.checkline{font-size:13px;font-weight:600;display:inline-flex;align-items:center}.opt{display:grid;gap:8px}.opt label{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-size:13px}.opt label:has(input:checked){border-color:var(--primary);background:rgba(37,99,235,.05)}details{margin-top:14px;font-size:12px;color:var(--muted)}summary{cursor:pointer;font-weight:600;color:var(--text);font-size:12.5px}summary::before{content:"▸ ";color:var(--muted)}details[open] summary::before{content:"▾ "}details p{margin:8px 0 0;font-size:12px;color:var(--muted)}button.primary{font:inherit;color:#fff;background:var(--primary);border:1px solid var(--primary);border-radius:8px;padding:7px 14px;cursor:pointer}button.primary:disabled{opacity:.5;cursor:not-allowed}.note{font-size:12px;color:var(--muted);margin:0 0 18px}
+@media(prefers-color-scheme:dark){:root{--bg:#0d121b;--panel:#171e2a;--text:#e6edf6;--muted:#a2afc5;--border:#2b3547;--primary:#3b82f6}}
+@media(max-width:820px){main{padding:18px 14px 32px}.layout{display:block}.rail{position:static;grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto;gap:3px;padding:5px;margin-bottom:16px}.rail button{padding:9px 12px;white-space:nowrap;border-radius:7px}.rail button[aria-current]{box-shadow:inset 0 -2px 0 var(--primary)}.card{padding:15px 14px}.toolbar{margin-top:16px;padding-top:12px}}
+</style></head>
+<body><main>
+<p class="note">界面演示 · 静态稿：数据为假、按钮不写真实项目。REQ-20261031-001 终稿形态：左栏分类 + 单屏面板；代码规范不再提供界面配置（规则以项目 eslint.config.mjs 接线为准），「是否引入 litenvi 依赖」由项目清单推导（package.json / Package.swift）。</p>
+<div class="layout">
+<nav class="rail" aria-label="设置分区">
+<button type="button" data-panel="flow" aria-current="true">任务流程</button>
+<button type="button" data-panel="target">上架目标</button>
+<button type="button" data-panel="homepage">官网配置</button>
+<button type="button" data-panel="git">Git 工作流</button>
+<button type="button" data-panel="layout">数据布局</button>
+</nav>
+<div class="panels">
+
+<section class="panel" id="flow" hidden>
+<div class="card">
+<div class="row"><label class="checkline"><input type="checkbox"> 完善完成后自动转入计划</label><p class="hint">开启后完善完成即自动移入计划；默认关闭＝人工移入计划。</p></div>
+<div class="toolbar"><button type="button" class="primary" data-save>保存</button><span class="status" role="status">已加载设置</span></div>
+</div>
+</section>
+
+<section class="panel" id="target" hidden>
+<div class="card">
+<p class="hint" style="margin:0 0 14px">⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。</p>
+<div class="opt">
+<label><input type="radio" name="release" value="app-store"><span><strong>App Store</strong><br><span class="hint">启用内测与上架检查流程</span></span></label>
+<label><input type="radio" name="release" value="none" checked><span><strong>不涉及</strong><br><span class="hint">保持五步版本计划（默认）</span></span></label>
+</div>
+<details><summary>各目标的具体影响</summary>
+<p>App Store：版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）。</p>
+<p>不涉及：版本计划保持五步，发布页无上架区域，发布检查与现状一致。</p>
+</details>
+<div class="toolbar"><button type="button" class="primary" data-save>保存</button><span class="status" role="status"></span></div>
+</div>
+</section>
+
+<section class="panel" id="homepage" hidden>
+<div class="card">
+<div class="row"><label class="field-label" for="d-root">官网仓库根目录</label><input id="d-root" type="text" value="/Users/adichou/Documents/src/agent-team-home"></div>
+<div class="row"><label class="field-label" for="d-pid">官网产品 id 映射（当前项目）</label><input id="d-pid" type="text" value="agent-team-board"><p class="hint">留空时默认取项目目录名。</p></div>
+<details><summary>官网仓库同步机制说明</summary>
+<p>所有项目全局共享。修改会影响所有项目后续预检，旧预检失效；历史运行目录快照保持原值。</p>
+<p>站点为 Vite + Vue：产品需注册于官网仓库 src/data/apps.js，内容位于 content/&lt;产品id&gt;/ 中英成对；仓库须可访问并具有 main 分支。</p>
+</details>
+<div class="toolbar"><button type="button" class="primary" data-save>保存</button><button type="button" data-save>重新读取</button><span class="status" role="status">暂无变更</span></div>
+</div>
+</section>
+
+<section class="panel" id="git" hidden>
+<div class="card">
+<div class="status-line">当前分支：dev · dev 分支：已存在</div>
+<div class="toolbar"><button type="button" class="primary" disabled>已在 dev 分支</button><span class="status" role="status"></span></div>
+</div>
+</section>
+
+<section class="panel" id="layout" hidden>
+<div class="card">
+<div class="status-line">当前已是新布局，无需迁移。</div>
+<div class="toolbar"><button type="button" class="primary" disabled>新布局已启用</button><span class="status" role="status"></span></div>
+</div>
+</section>
+
+</div>
+</div>
+</main>
+<script>
+// 左栏点按切换：只翻 hidden 与激活态，不重绘面板（REQ-20261031-001 终稿交互）
+const buttons = [...document.querySelectorAll('.rail button')];
+buttons.forEach(btn => btn.addEventListener('click', () => {
+  buttons.forEach(b => b === btn ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('.panel').forEach(p => { p.hidden = p.id !== btn.dataset.panel; });
+}));
+// 演示保存反馈：只改状态文字，不产生任何真实写入
+for (const button of document.querySelectorAll('[data-save]')) button.addEventListener('click', () => {
+  const status = button.closest('.card').querySelector('.status');
+  if (status) status.textContent = '演示已保存，真实项目未修改';
+});
+for (const input of document.querySelectorAll('input,select')) input.addEventListener('change', () => {
+  const status = input.closest('.card')?.querySelector('.status');
+  if (status) status.textContent = '有未保存的更改';
+});
+</script></body></html>

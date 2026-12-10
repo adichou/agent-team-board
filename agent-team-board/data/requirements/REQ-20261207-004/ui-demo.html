@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261207-004 发布模块布局优化 · 交互演示</title>
+<style>
+  /* 主题变量与看板应用保持一致（浅色 + 深色跟随系统） */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --viewrail-accent: #4f46e5;
+    --viewrail-accent-soft: rgba(79, 70, 229, 0.1);
+    --ok-text: #047857; --ok-bg: #ecfdf5; --info-text: #1d4ed8; --info-bg: #eff6ff;
+    --warn: #dc2626; --amber: #b45309; --amber-bg: #fffbeb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad;
+      --border: #263041; --primary: #3b82f6; --viewrail-accent: #818cf8;
+      --viewrail-accent-soft: rgba(129, 140, 248, 0.16);
+      --ok-text: #4ade80; --ok-bg: rgba(22, 163, 74, 0.12); --info-text: #93c5fd; --info-bg: rgba(37, 99, 235, 0.14);
+      --warn: #f87171; --amber: #fbbf24; --amber-bg: rgba(217, 119, 6, 0.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .demo-note { padding: 8px 18px; color: var(--muted); font-size: 12.5px; border-bottom: 1px dashed var(--border); }
+  .demo-note b { color: var(--text); }
+  .head { display: flex; align-items: center; gap: 12px; padding: 12px 18px; flex-wrap: wrap; }
+  .head h1 { font-size: 16px; margin: 0; }
+  /* 搜索演示已移除：模块搜索为右侧全局搜索结果面板（REQ-20261207-002），不在本演示范围 */
+  .btn { appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .btn.quiet { border-color: transparent; color: var(--muted); }
+  .btn.quiet:hover { color: var(--text); border-color: var(--border); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .view { display: flex; flex-direction: row; gap: 12px; padding: 12px 18px 24px; align-items: stretch; min-height: 480px; }
+
+  /* SPEC-01 左缘竖向导航：样式参照需求模块状态栏 chips，文字自上而下直排 */
+  .bld-rail { flex: none; width: 46px; display: flex; flex-direction: column; gap: 8px; padding: 10px 3px; background: rgba(127,140,170,0.05); border: 1px solid var(--border); border-radius: 10px; align-items: center; }
+  .rail-chip { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 10px; padding: 12px 5px; font-size: 12.5px; font-weight: 550; cursor: pointer; writing-mode: vertical-rl; text-orientation: mixed; letter-spacing: 2px; min-height: 92px; }
+  .rail-chip:hover { color: var(--text); }
+  .rail-chip.active { color: var(--viewrail-accent); border-color: var(--viewrail-accent); background: var(--viewrail-accent-soft); }
+
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+
+  /* SPEC-02 版本计划顶部多页签 */
+  .ver-tabs-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ver-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+  .ver-tab { appearance: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; max-width: 220px; }
+  .ver-tab .name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .ver-tab:hover { border-color: var(--muted); }
+  .ver-tab.active { color: var(--viewrail-accent); border-color: var(--viewrail-accent); background: var(--viewrail-accent-soft); }
+  .ver-tab .tools { margin-left: auto; display: flex; gap: 8px; }
+  .st { display: inline-block; border-radius: 6px; padding: 0 6px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .st-ok { color: var(--ok-text); background: var(--ok-bg); }
+  .st-mute { color: var(--muted); background: rgba(127,140,170,0.12); }
+  .st-run { color: var(--amber); background: var(--amber-bg); }
+  .st-fail { color: var(--warn); background: rgba(220,38,38,0.1); }
+  .st-wait { color: var(--amber); background: var(--amber-bg); }
+
+  /* 详情区：全宽，五步页签 */
+  .detail { border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 14px 16px; }
+  .detail.muted-guide { color: var(--muted); text-align: center; padding: 40px 16px; }
+  .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .detail-head h3 { margin: 0 0 2px; font-size: 15px; }
+  .detail-head .meta { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 10px; }
+  .step { appearance: none; border: none; background: transparent; color: var(--muted); padding: 4px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+  .step.active { color: var(--viewrail-accent); background: var(--viewrail-accent-soft); font-weight: 600; }
+  .plan-acts { display: flex; justify-content: flex-end; gap: 8px; margin: 0 0 10px; }
+  .placeholder { color: var(--muted); background: rgba(127,140,170,0.06); border: 1px dashed var(--border); border-radius: 10px; padding: 26px; text-align: center; }
+  .readonly-tip { color: var(--amber); background: var(--amber-bg); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; margin: 0 0 10px; }
+
+  /* 分支浏览（护栏：布局不变） */
+  .branch-split { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(280px, 2fr); gap: 12px; align-items: start; }
+  .branch-list, .commit-pane { border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 12px 14px; }
+  .branch-list h4, .commit-pane h4 { margin: 0 0 8px; font-size: 13.5px; }
+  .branch-list li { margin: 2px 0; color: var(--text); list-style: none; }
+  .branch-list ul { padding-left: 4px; margin: 4px 0 10px; }
+  .branch-list .grp { color: var(--muted); font-size: 12px; }
+  .commit-pane .commit { border-top: 1px dashed var(--border); padding: 6px 0; font-size: 12.5px; }
+  .commit-pane code { color: var(--info-text); }
+
+  .empty { border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 34px; text-align: center; }
+  .empty h3 { margin: 0 0 6px; }
+  .empty p { color: var(--muted); margin: 0; }
+  .empty-mini { color: var(--muted); padding: 10px 4px; }
+  .demo-controls { display: flex; gap: 16px; flex-wrap: wrap; padding: 8px 18px; border-top: 1px dashed var(--border); color: var(--muted); font-size: 12.5px; }
+  .demo-controls label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+</style>
+</head>
+<body>
+  <div class="demo-note"><b>交互演示</b>（REQ-20261207-004）：左栏点「分支浏览」切换内容区；点版本页签切换详情；点「更多」展开其余页签。模块搜索自 REQ-20261207-002 起为右侧全局搜索结果面板（不在本演示范围），版本页签行不随搜索收窄。底部「演示控制」可切换空态。</div>
+  <div class="head">
+    <h1>发布</h1>
+  </div>
+
+  <div class="view">
+    <!-- SPEC-01 左缘竖向导航 -->
+    <nav class="bld-rail" aria-label="发布模块导航">
+      <button class="rail-chip active" data-tab="versions" id="railVersions">版本计划</button>
+      <button class="rail-chip" data-tab="branches" id="railBranches">分支浏览</button>
+    </nav>
+
+    <div class="content">
+      <!-- 版本计划：顶部多页签 + 全宽详情（SPEC-02 / SPEC-03 / SPEC-05） -->
+      <div id="versionsPane" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="ver-tabs-bar">
+          <div class="ver-tabs" role="tablist" aria-label="版本计划页签" id="verTabs"></div>
+          <button class="btn quiet" id="moreBtn" title="显示其余版本计划" style="display:none;">更多</button>
+          <button class="btn primary" id="newBtn">＋ 新建版本</button>
+        </div>
+        <div id="detailHost"></div>
+      </div>
+
+      <!-- 分支浏览：护栏，内部布局不变 -->
+      <div id="branchesPane" style="display:none;">
+        <div class="branch-split">
+          <div class="branch-list">
+            <h4>分支</h4>
+            <div class="grp">当前</div>
+            <ul><li>● dev</li></ul>
+            <div class="grp">本地</div>
+            <ul><li>dev</li><li>main</li><li>atb/REQ-20261207-004</li></ul>
+            <div class="grp">远端</div>
+            <ul><li>origin/dev</li><li>origin/main</li></ul>
+            <button class="btn">⟳ 和远端同步</button>
+          </div>
+          <div class="commit-pane">
+            <h4>提交记录（dev）</h4>
+            <div class="commit"><code>a1b2c3d4</code> doc: 发布文档章节合入 <span class="st st-mute">示例数据</span></div>
+            <div class="commit"><code>e5f6a7b8</code> feat: 版本页签行与更多按钮 <span class="st st-mute">示例数据</span></div>
+            <div class="commit"><code>c9d0e1f2</code> test: 左缘导航红灯用例 <span class="st st-mute">示例数据</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo-controls">
+    <b>演示控制（仅演示用，非产品功能）：</b>
+    <label><input type="checkbox" id="simNoRepo"> 模拟非 git 仓库</label>
+    <label><input type="checkbox" id="simEmpty"> 模拟零版本</label>
+    <span>搜索无匹配反馈在右侧全局搜索结果面板内呈现（REQ-20261207-002），不在本演示范围。</span>
+  </div>
+
+<script>
+'use strict';
+// 演示数据：5 个版本计划，创建倒序（最新在前），与产品 /api/build/state 的列表顺序口径一致
+var VERSIONS = [
+  { id: 'BLD-20261207-005', name: 'v2.2',  version: '2.2.0', status: 'draft',   chip: ['st-mute', '计划中'],      stage: '计划中',     items: 2, updated: '2026-12-07 19:40', released: null },
+  { id: 'BLD-20261207-004', name: 'v2.1',  version: '2.1.0', status: 'merged',  chip: ['st-ok', '已合并'],        stage: '正式发布',   items: 5, updated: '2026-12-06 11:02', released: null },
+  { id: 'BLD-20261207-003', name: 'v2.0',  version: '2.0.0', status: 'merged',  chip: ['st-ok', '已发布'],        stage: '正式发布',   items: 8, updated: '2026-12-05 09:30', released: '2026-12-05 10:15' },
+  { id: 'BLD-20261207-002', name: 'v1.9',  version: '1.9.0', status: 'failed',  chip: ['st-fail', '失败'],        stage: '失败（可重试）', items: 3, updated: '2026-12-04 18:12', released: null },
+  { id: 'BLD-20261207-001', name: 'v1.8 长名称版本演示截断效果', version: '1.8.0', status: 'merging', chip: ['st-run', '合并中'], stage: '合并中', items: 1, updated: '2026-12-03 08:00', released: null }
+];
+var STEP_NAMES = ['选择条目与提交', '挑选合并', '文档与翻译', '文档合并', '发布'];
+var DEFAULT_VISIBLE = 3; // SPEC-03：默认只显示前 3 个版本页签
+var state = { tab: 'versions', selectedId: null, expanded: false, simNoRepo: false, simEmpty: false };
+
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+function visibleVersions() {
+  // SPEC-04：模块搜索自 REQ-20261207-002 起为右侧全局搜索结果面板，版本页签列表不随搜索收窄（演示不含搜索）
+  if (state.simNoRepo || state.simEmpty) return [];
+  return VERSIONS;
+}
+
+function renderRail() {
+  document.getElementById('railVersions').classList.toggle('active', state.tab === 'versions');
+  document.getElementById('railBranches').classList.toggle('active', state.tab === 'branches');
+  document.getElementById('versionsPane').style.display = state.tab === 'versions' ? 'flex' : 'none';
+  document.getElementById('branchesPane').style.display = state.tab === 'branches' ? 'block' : 'none';
+}
+
+function tabTitle(v) { // SPEC-05：悬停提示汇总原卡片元信息
+  var t = v.id + ' · 版本号 ' + v.version + ' · 阶段 ' + v.stage + ' · ' + v.items + ' 个关联单 · 更新 ' + v.updated;
+  return v.released ? t + ' · 发布于 ' + v.released : t;
+}
+
+function renderTabs() {
+  var host = document.getElementById('verTabs');
+  var more = document.getElementById('moreBtn');
+  var newBtn = document.getElementById('newBtn');
+  var detailHost = document.getElementById('detailHost');
+  if (state.simNoRepo) { // SPEC-06 非 git 引导空态
+    host.innerHTML = ''; more.style.display = 'none'; newBtn.style.display = 'none';
+    detailHost.innerHTML = '<div class="empty"><h3>当前项目不是 git 仓库</h3><p>发布模块基于 git（版本计划合并入 main、分支浏览与同步）：可在终端执行 git init，或经 <code>atb init</code> 初始化项目（设置模块「Git 工作流」亦有初始化入口）。</p></div>';
+    return;
+  }
+  newBtn.style.display = '';
+  var list = visibleVersions();
+  if (!list.length) {
+    host.innerHTML = '<div class="empty-mini">' + esc('暂无版本计划：点右上「＋ 新建版本」从需求单 / Bug 单创建') + '</div>';
+    more.style.display = 'none';
+    detailHost.innerHTML = '';
+    return;
+  }
+  // SPEC-03：默认渲染前 3 个，展开后全部；SPEC-04：搜索不改变页签行（命中走全局结果面板）
+  var shown = (!state.expanded && list.length > DEFAULT_VISIBLE) ? list.slice(0, DEFAULT_VISIBLE) : list;
+  var hidden = list.length - shown.length;
+  host.innerHTML = shown.map(function (v) {
+    var active = v.id === state.selectedId;
+    return '<button role="tab" class="ver-tab' + (active ? ' active' : '') + '" data-ver-id="' + esc(v.id) + '"' +
+      (active ? ' aria-selected="true"' : ' aria-selected="false"') + ' title="' + esc(tabTitle(v)) + '">' +
+      '<span class="name">' + esc(v.name || v.id) + '</span> <span class="st ' + v.chip[0] + '">' + esc(v.chip[1]) + '</span></button>';
+  }).join('');
+  more.style.display = hidden > 0 ? '' : 'none';
+  more.textContent = '更多';
+  more.title = '显示其余 ' + hidden + ' 个版本计划';
+  renderDetail();
+}
+
+function renderDetail() { // SPEC-02 / SPEC-05：页签行下方全宽详情
+  var host = document.getElementById('detailHost');
+  var v = VERSIONS.filter(function (x) { return x.id === state.selectedId; })[0];
+  if (!v) {
+    host.innerHTML = '<div class="detail muted-guide">点击上方版本页签查看详情</div>';
+    return;
+  }
+  var published = !!v.released;
+  var meta = v.id + ' · 版本号 ' + v.version + ' · 阶段 ' + v.stage + ' · ' + v.items + ' 个关联单 · 更新 ' + v.updated +
+    (published ? ' · 发布于 ' + v.released : '');
+  var lockTip = published ? '<p class="readonly-tip">已发布，版本计划仅可查看；如需调整请新建版本</p>' : '';
+  host.innerHTML =
+    '<div class="detail"><header class="detail-head"><div><h3>' + esc(v.name || v.id) + '</h3><p class="meta">' + esc(meta) + '</p></div>' +
+    (activeStep === 0 ? '<div class="plan-acts">' +
+    '<button class="btn small"' + (published ? ' disabled title="已发布，版本计划仅可查看；如需调整请新建版本"' : ' title="复制提示词给 Agent，回答直接粘贴回本弹窗自动解析"') + '>AI 完善</button>' +
+    '<button class="btn small"' + (published ? ' disabled title="已发布，版本计划仅可查看；如需调整请新建版本"' : '') + '>编辑</button>' +
+    '<button class="btn small quiet" title="' + (published ? '已发布，版本计划仅可查看；如需调整请新建版本' : '删除该版本计划（需确认，删除后不可恢复）') + '"' + (published ? ' disabled' : '') + '>删除</button>' +
+    '</div>' : '') + '</header>' + lockTip +
+    '<div class="steps">' + STEP_NAMES.map(function (n, i) {
+      return '<button class="step' + (i === activeStep ? ' active' : '') + '" data-demo-step="' + i + '">' + esc(n) + '</button>';
+    }).join('') + '</div>' +
+    '<div class="placeholder">「' + esc(STEP_NAMES[activeStep]) + '」步内容（演示占位：信息编辑 / AI 完善 / 条目与提交关联等既有功能不变）</div></div>';
+}
+
+var activeStep = 0;
+document.addEventListener('click', function (event) {
+  var step = event.target.closest('[data-demo-step]');
+  if (!step) return;
+  activeStep = Number(step.getAttribute('data-demo-step'));
+  renderTabs();
+});
+
+// 交互接线
+document.getElementById('railVersions').addEventListener('click', function () { state.tab = 'versions'; renderRail(); renderTabs(); });
+document.getElementById('railBranches').addEventListener('click', function () { state.tab = 'branches'; renderRail(); });
+document.getElementById('verTabs').addEventListener('click', function (e) {
+  var tab = e.target.closest('[data-ver-id]');
+  if (!tab) return;
+  activeStep = 0;
+  state.selectedId = tab.getAttribute('data-ver-id');
+  renderTabs();
+});
+document.getElementById('moreBtn').addEventListener('click', function () { state.expanded = true; renderTabs(); });
+// 搜索框不在演示内：模块搜索命中走右侧全局搜索结果面板（REQ-20261207-002），页签行不随搜索收窄（SPEC-04）
+document.getElementById('simNoRepo').addEventListener('change', function (e) { state.simNoRepo = e.target.checked; if (state.simNoRepo) document.getElementById('simEmpty').checked = false, state.simEmpty = false; renderTabs(); });
+document.getElementById('simEmpty').addEventListener('change', function (e) { state.simEmpty = e.target.checked; if (state.simEmpty) document.getElementById('simNoRepo').checked = false, state.simNoRepo = false; renderTabs(); });
+
+renderRail();
+renderTabs();
+</script>
+</body>
+</html>

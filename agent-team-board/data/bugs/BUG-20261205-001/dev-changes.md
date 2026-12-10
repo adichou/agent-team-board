@@ -1,0 +1,412 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：3（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 0a099e5 test: 认领重建工作区后测试基线不校正：dev 上他单改过的用例被误判为本单修改，上报被拦 BUG-20261205-001
+  - `scripts/tests/bin/agent/baseline-rebuild-bug-20261205-001.test.mjs`（新增文件）：新增用例「SC-01 重建认领后 dev 带入的他单用例改动不算本单改动」「SC-02 重建认领后 dev 已删除的用例文件条目移出基线清单」「SC-03 重建认领后基线校正不包庇本单改动的已确认用例」；行 +284 −0
+    - + // BUG-20261205-001：上一轮收口合回成功后工作区目录与工作分支被清理，下一轮认领走「新建/重建」
+    - + // 分支（worktree.mjs i_ensureWorktreeForClaim），该分支不返回 baselineSync，重排周期沿用的用例
+    - + // 对照基线没有随目标分支刷新——dev 上他单改过的用例被误判为本单修改，上报被误拦。
+    - + // 命令经真实 atb 入口，工作区、测试源文件和 Git 走 lite 环境；「别的条目收口合入 dev」用真实
+    - + // Git 命令在内存仓库的 dev 上提交/删除；「重建路径」用上一轮真实上报收口后的自动清理触发
+    - + //（f_retryWorktreeCleanup 删除工作区目录、工作分支与工作区记录）。上报后的合回验证沿用项目
+    - + // 既有装配（t_defineUserCommand 遮蔽 node 同步面，见 baseline-presync-bug-20261201-006 与
+    - + // report-confirmed-cases-req-20261125-001）。
+    - + import assert from 'node:assert/strict';
+    - + import crypto from 'node:crypto';
+    - + import { test } from 'node:test';
+    - + import { fileURLToPath } from 'node:url';
+    - + import fs from 'litenvi-node/lite-fs.mjs';
+    - + import child from 'litenvi-node/lite-child_process.mjs';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
+    - + import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
+    - + import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
+    - + import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
+    - + import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+    - + 
+    - + const f_ROOT = '/mock/baseline-rebuild';
+    - + const f_BOARD = `${f_ROOT}/agent-team-board`;
+    - + const f_ID = 'BUG-20261205-001';
+    - + const f_ITEM = `agent-team-board/data/bugs/${f_ID}`;
+    - + const f_BRANCH = `atb/${f_ID}`;
+    - + const f_TEST = 'scripts/tests/bin/agent/stock.test.mjs';
+    - + const f_RETURNS = 'scripts/tests/bin/agent/returns.test.mjs';
+    - + const f_THIRD = 'scripts/tests/bin/agent/third.test.mjs';
+    - + const f_STATUS = `${f_BOARD}/runtime/status/${f_ID}.json`;
+    - + const f_BASELINE = `${f_BOARD}/runtime/dispatch/baseline/items/${f_ID}.json`;
+    - + const f_IMPORTS = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\n";
+    - + const f_STOCK = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 3); });\nconst stock = 3;\n";
+    - + const f_RETURNS_TEXT = f_IMPORTS + "test('核对退货', function testReturns() { assert.equal(2 + 1, 3); });\n";
+    - + const f_THIRD_TEXT = f_IMPORTS + "test('核对第三仓', function testThird() { assert.equal(4 - 1, 3); });\n";
+    - + // dev 上别的条目合入后的库存、退货版本；本单在开发轮次里自己改的库存版本
+    - + const f_STOCK_DEV = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 4); });\nconst stock = 4;\n";
+    - + const f_RETURNS_DEV = f_IMPORTS + "test('核对退货', function testReturns() { assert.equal(2 + 2, 4); });\n";
+    - + const f_STOCK_OWN = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 5); });\nconst stock = 5;\n";
+    - + const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
+    - + const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+    - + 
+    - + // 私有：登记引用块（分析阶段登记格式，与既有用例一致）。第三仓文件不登记：
+    - + // 它会随 dev 删除，登记着会让上报的「登记文件被 dev 删除」检查拦下合回。
+    - + function f_ref(file, method) {
+    - +   return '```code-ref-js\n' + JSON.stringify({ path: file, method }) + '\n```\n';
+    - + }
+    - + 
+    - + // 私有：用户级 node 命令替身——上报成功后的合回验证以 spawnSync('node', ['--test', …]) 同步运行
+    - + // 已登记用例，按项目既有装配遮蔽 node 同步面：--test 形态按 --test-name-pattern 提取目标文件内
+    - + // 的具名用例并回 TAP ok 行（不执行断言），其余同步面保持系统 node 原行为；异步面整体转发系统 node。
+    - + function f_installSyncNodeStub() {
+    - +   mgr.t_defineUserCommand('node', {
+    - +     i_run(argv, ctx, proc) {
+    - +       const nested = child.spawn('/mock-cmd/usr/local/bin/node', argv, {
+    - +         cwd: ctx.cwd(),
+    - +         env: { ...(ctx.options?.env ?? ctx.env) },
+    - +       });
+    - +       if (proc.stdin && nested.stdin) proc.stdin.pipe(nested.stdin);
+    - +       nested.stdout?.on('data', (chunk) => { proc.stdout.write(chunk); });
+    - +       nested.stderr?.on('data', (chunk) => { proc.stderr.write(chunk); });
+    - +       nested.once('error', (error) => { proc.stderr.write(`${error.message}\n`); });
+    - +       proc.once('exit', () => { nested.kill(); });
+    - +       ctx.onDispose?.(() => { nested.kill('SIGKILL'); });
+    - +       ctx.onSignal?.((signal) => { nested.kill(signal); return true; });
+    - +       nested.once('close', (code, signal) => {
+    - +         if (proc.stdin && nested.stdin) proc.stdin.unpipe(nested.stdin);
+    - +         proc.emit('exit', code ?? (signal ? null : 1), signal);
+    - +         proc.emit('close', code ?? (signal ? null : 1), signal);
+    - +       });
+    - +     },
+    - +     i_runSync(argv) {
+    - +       if (argv.includes('--test')) {
+    - +         let pattern = null;
+    - +         const files = [];
+    - +         for (let i = 0; i < argv.length; i++) {
+    - +           if (argv[i] === '--test-name-pattern') pattern = argv[++i] ?? null;
+    - +           else if (argv[i].startsWith('--test-name-pattern=')) pattern = argv[i].slice('--test-name-pattern='.length);
+    - +           else if (argv[i] !== '--' && !argv[i].startsWith('-')) files.push(argv[i]);
+    - +         }
+    - +         if (!files.length) return { status: 1, stdout: '', stderr: 'lite node 替身：--test 需要显式指定测试文件\n' };
+    - +         const titles = [];
+    - +         for (const file of files) {
+    - +           let source;
+    - +           try { source = fs.readFileSync(file, 'utf8'); } catch {
+    - +             return { status: 1, stdout: '', stderr: `Cannot find module '${file}'\n` };
+    - +           }
+    - +           for (const m of source.matchAll(/\b(?:test|it)(?:\.(?:skip|todo|only|concurrent))?\(\s*(['"])(.*?)\1/g)) titles.push(m[2]);
+    - +         }
+    - +         let regex = null;
+    - +         if (pattern) {
+    - +           try { regex = new RegExp(pattern); } catch {
+    - +             return { status: 1, stdout: '', stderr: `lite node 替身：--test-name-pattern 无效：${pattern}\n` };
+    - +           }
+    - +         }
+    - +         const rows = titles
+    - +           .filter((title) => !regex || regex.test(title))
+    - +           .map((title, index) => `ok ${index + 1} - ${title}`);
+    - +         return { status: 0, stdout: rows.length ? `TAP version 13\n${rows.join('\n')}\n` : '', stderr: '' };
+    - +       }
+    - +       if (argv.includes('-v') || argv.includes('--version')) return { status: 0, stdout: `${process.version}\n`, stderr: '' };
+    - +       return { status: 1, stdout: '', stderr: 'lite-cmd-node：node 入口的同步执行未实现（import 是异步的），请改用 spawn\n' };
+    - +     },
+    - +   });
+    - + }
+    - + 
+    - + // 私有：创建 Git 看板与认领时已有的样本测试；refs 决定条目用例文档登记哪些用例。
+    - + function f_world(t, refs) {
+    - +   fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
+    - +   child.t_mock();
+    - +   t_installOs();
+    - +   t_installGit();
+    - +   f_installSyncNodeStub();
+    - +   t.after(() => { child.t_unmock(); fs.t_unmock(); });
+    - +   i_seedLedgerItem(f_ROOT, { id: f_ID, type: 'bug', title: '重建认领后基线未校正' });
+    - +   fs.mkdirSync(`${f_BOARD}/runtime/tasks`, { recursive: true });
+    - +   fs.writeFileSync(`${f_BOARD}/runtime/tasks/settings.json`, JSON.stringify({ refine: { autoPlanAfterDone: true } }));
+    - +   fs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify({ name: 'test-baseline-rebuild', type: 'module', bin: { atb: 'scripts/atb.mjs' } }));
+    - +   fs.writeFileSync(`${f_ROOT}/${f_ITEM}/README.md`, `# ${f_ID} 重建认领后基线未校正\n\n## 问题现象\n\n重建认领后上报被已确认用例保护误拦。\n\n## 复现步骤\n\n认领、上报收口合回、他单改 dev 用例、退回已计划、重建认领、上报。\n\n## 预期行为\n\ndev 带入的用例改动不算本单改动，本单真实改动仍被拦。\n`);
+    - +   fs.writeFileSync(`${f_ROOT}/${f_ITEM}/test-cases.md`, refs.join(''));
+    - +   fs.mkdirSync(`${f_ROOT}/scripts/tests/bin/agent`, { recursive: true });
+    - +   fs.writeFileSync(`${f_ROOT}/${f_TEST}`, f_STOCK);
+    - +   fs.writeFileSync(`${f_ROOT}/${f_RETURNS}`, f_RETURNS_TEXT);
+    - +   fs.writeFileSync(`${f_ROOT}/${f_THIRD}`, f_THIRD_TEXT);
+    - +   const baseline = i_seedGitRepository(f_ROOT);
+    - +   return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git: i_gitFace(f_ROOT, baseline) };
+    - + }
+    - + 
+    - + // 私有：模拟「别的条目收口合入 dev」——在项目根（检出 dev）写入新版本并用真实 Git 命令提交。
+    - + function f_changeOnDev(git, file, text) {
+    - +   fs.writeFileSync(`${f_ROOT}/${file}`, text);
+    - +   const added = git.i_run(['add', '--', file]);
+    - +   assert.equal(added.status, 0, `夹具暂存失败：${added.stderr}`);
+    - +   const committed = git.i_run(['commit', '-m', 'test: 别的条目调整用例 BUG-20261204-004']);
+    - +   assert.equal(committed.status, 0, `夹具提交失败：${committed.stderr}`);
+    - +   return git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+    - + }
+    - + 
+    - + // 私有：模拟「别的条目从 dev 删除测试文件」——真实 git rm 后提交。
+    - + function f_deleteOnDev(git, file) {
+    - +   const removed = git.i_run(['rm', '--', file]);
+    - +   assert.equal(removed.status, 0, `夹具删除失败：${removed.stderr}`);
+    - +   const committed = git.i_run(['commit', '-m', 'test: 别的条目删除用例文件 BUG-20261129-001']);
+    - +   assert.equal(committed.status, 0, `夹具提交失败：${committed.stderr}`);
+    - +   return git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+    - + }
+    - + 
+    - + // 私有：读取公开详情返回的工作区路径。
+    - + async function f_path(agent) {
+    - +   return (await agent.json(['show', f_ID])).worktree?.path;
+    - + }
+    - + 
+    - + // 私有：给开发提交手工报告。
+    - + function f_report(agent) {
+    - +   return agent.run(['report', f_ID, '--summary', '核对重建认领基线校正后上报', '--by', 'worker']);
+    - + }
+    - + 
+    - + // 私有：dev 当前版本里的文件原文。
+    - + function f_devText(git, file) {
+    - +   return git.i_run(['show', `dev:${file}`]).stdout;
+    - + }
+    - + 
+    - + // 私有：留存清单里某文件的条目。
+    - + function f_baselineEntry(record, rel) {
+    - +   return record.files ? record.files[rel] : undefined;
+    - + }
+    - + 
+    - + // 私有：文本的内容对象哈希（与留存清单里的对象哈希同一算法）。
+    - + function f_hash(text) {
+    - +   return crypto.createHash('sha1').update(text).digest('hex');
+    - + }
+    - + 
+    - + // 私有：读取当前落盘的基线清单记录（独立于命令回显的落盘事实）。
+    - + function f_readBaseline() {
+    - +   return JSON.parse(fs.readFileSync(f_BASELINE, 'utf8'));
+    - + }
+    - + 
+    - + // 私有：完整走完第一轮「认领 → 上报收口合回 → 人工退回已计划」，并核验工作区目录与工作分支
+    - + // 已随收口清理删除——下一轮认领必然走「新建/重建」分支。返回第一轮的工作区路径。
+    - + async function f_roundOneAndReopen(agent, git) {
+    - +   await agent.call(['claim', f_ID, '--by', 'worker']);
+    - +   const worktree = await f_path(agent);
+    - +   assert.equal(typeof worktree, 'string', '第一轮认领应创建工作区');
+    - +   await agent.call(['report', f_ID, '--summary', '第一轮上报收口', '--by', 'worker']);
+    - +   assert.equal(fs.existsSync(worktree), false, `收口合回后工作区目录应已被清理（重建路径输入前置）：${worktree}`);
+    - +   assert.notEqual(git.i_run(['rev-parse', '--verify', '--quiet', `refs/heads/${f_BRANCH}`]).status, 0, '收口合回后工作分支应已被删除（重建路径输入前置）');
+    - +   await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
+    - +   return worktree;
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-01 重建认领后，dev 上别的条目改过的用例随目标分支校正，上报不再误拦（EXPECT-01）。
+    - +  * 输入：【命令】第一轮认领、上报收口合回（工作区被清理）、人工退回已计划；【Git】别的条目在 dev 修改库存文件；【命令】重新认领（重建工作区）、上报。
+    - +  * 预期：重建认领后库存条目换成 dev 版本的对照；上报成功不拦；条目标记待测试；dev 保持别的条目的版本。
+    - +  * 单号：BUG-20261205-001。
+    - +  */
+    - + test('SC-01 重建认领后 dev 带入的他单用例改动不算本单改动', async function testRebuildClaimRefreshesRequeuedBaseline(t) {
+    - +   const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);
+    - +   // 输入：第一轮收口后工作区被清理；期间别的条目在 dev 修改库存文件；重建认领。
+    - +   const firstWorktree = await f_roundOneAndReopen(agent, git);
+    - +   f_changeOnDev(git, f_TEST, f_STOCK_DEV);
+    - +   await agent.call(['claim', f_ID, '--by', 'worker']);
+    - +   const worktree = await f_path(agent);
+    - +   assert.equal(worktree, firstWorktree, '重建认领应复用同一工作区路径');
+    - +   assert.equal(fs.readFileSync(`${worktree}/${f_TEST}`, 'utf8'), f_STOCK_DEV, '重建认领应把 dev 最新版本带进工作区（输入前置：本单未改动该文件）');
+    - +   const record = f_readBaseline();
+    - +   assert.equal(record.state, 'requeued', '重建认领应延续重排周期口径（输入前置）');
+    - +   assert.equal(f_baselineEntry(record, f_TEST)?.object, f_hash(f_STOCK_DEV), '库存条目应换成 dev 版本的对照（当前重建分支未校正，预期红灯）');
+    - + 
+    - +   // 预期：dev 带入的修改不算本单改动，上报成功并标记待测试；dev 保持别的条目的版本。
+    - +   const reported = await f_report(agent);
+    - +   assert.equal(reported.code, 0, `dev 带入的用例改动不应拦下上报：${reported.out}${reported.err}`);
+    - +   assert.doesNotMatch(reported.out + reported.err, /用例保护检查未通过|核对库存/, '上报反馈不应把 dev 带入的用例改动列为本单改动，也不应再给「恢复到认领时的版本」指引');
+    - +   assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后才应标记待测试');
+    - +   assert.equal(f_devText(git, f_TEST), f_STOCK_DEV, 'dev 的库存文件应保持别的条目合入的版本');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-02 重建认领后，dev 上被别的条目删除的用例文件条目移出基线清单（EXPECT-01）。
+    - +  * 输入：【命令】第一轮认领、上报收口合回、人工退回已计划；【Git】别的条目从 dev 删除第三仓文件；【命令】重新认领（重建工作区）、上报。
+    - +  * 预期：第三仓条目从清单移出，dev 未改动的库存、退货条目保持原对照；上报成功不误报本单删除。
+    - +  * 单号：BUG-20261205-001。
+    - +  */
+    - + test('SC-02 重建认领后 dev 已删除的用例文件条目移出基线清单', async function testRebuildClaimRemovesTargetDeletedBaselineEntry(t) {
+    - +   const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock'), f_ref(f_RETURNS, 'testReturns')]);
+    - +   // 输入：第一轮收口后工作区被清理；期间别的条目从 dev 删除第三仓文件；重建认领。
+    - +   await f_roundOneAndReopen(agent, git);
+    - +   f_deleteOnDev(git, f_THIRD);
+    - +   await agent.call(['claim', f_ID, '--by', 'worker']);
+    - +   const worktree = await f_path(agent);
+    - +   assert.equal(fs.existsSync(`${worktree}/${f_THIRD}`), false, '重建认领后第三仓文件应已不在工作区（输入前置：随 dev 删除）');
+    - +   const record = f_readBaseline();
+    - +   assert.equal(record.state, 'requeued', '重建认领应延续重排周期口径（输入前置）');
+    - +   assert.equal(f_baselineEntry(record, f_THIRD), undefined, 'dev 上已删除的第三仓条目应移出清单（当前重建分支未校正，预期红灯）');
+    - +   assert.equal(f_baselineEntry(record, f_TEST)?.object, f_hash(f_STOCK), 'dev 未改动的库存文件应保持原对照版本');
+    - +   assert.equal(f_baselineEntry(record, f_RETURNS)?.object, f_hash(f_RETURNS_TEXT), 'dev 未改动的退货文件应保持原对照版本');
+    - + 
+    - +   // 预期：删除随 dev 同步带入，不算本单删除，上报成功并标记待测试。
+    - +   const reported = await f_report(agent);
+    - +   assert.equal(reported.code, 0, `dev 带入的文件删除不应拦下上报：${reported.out}${reported.err}`);
+    - +   assert.doesNotMatch(reported.out + reported.err, /用例保护检查未通过/, '上报反馈不应把 dev 带入的删除列为本单改动');
+    - +   assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后才应标记待测试');
+    - +   assert.notEqual(git.i_run(['show', `dev:${f_THIRD}`]).status, 0, 'dev 应保持第三仓文件的删除状态');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-03 重建认领后，本单真实改动已确认用例仍被拦，且反馈不误列 dev 带入的用例（EXPECT-02）。
+    - +  * 输入：【命令】第一轮认领、上报收口合回、人工退回已计划；【Git】别的条目在 dev 修改退货文件；【命令】重建认领后本单改库存用例、上报；恢复库存用例后再上报。
+    - +  * 预期：上报被拦且只点名库存用例、不点名退货用例；被拦时状态与 dev 不变；恢复后可上报。
+    - +  * 单号：BUG-20261205-001。
+    - +  */
+    - + test('SC-03 重建认领后基线校正不包庇本单改动的已确认用例', async function testRebuildRefreshDoesNotShieldOwnCaseChange(t) {
+    - +   const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock'), f_ref(f_RETURNS, 'testReturns')]);
+    - +   // 输入：第一轮收口后工作区被清理；期间别的条目在 dev 修改退货文件；重建认领后本单改库存用例。
+    - +   await f_roundOneAndReopen(agent, git);
+    - +   f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);
+    - +   await agent.call(['claim', f_ID, '--by', 'worker']);
+    - +   const worktree = await f_path(agent);
+    - +   assert.equal(fs.readFileSync(`${worktree}/${f_RETURNS}`, 'utf8'), f_RETURNS_DEV, '重建认领应把 dev 上退货文件的新版本带进工作区（输入前置）');
+    - +   assert.equal(fs.readFileSync(`${worktree}/${f_TEST}`, 'utf8'), f_STOCK, '重建认领后库存文件应是认领时同款版本（输入前置）');
+    - +   fs.writeFileSync(`${worktree}/${f_TEST}`, f_STOCK_OWN);
+    - +   const statusBefore = fs.readFileSync(f_STATUS, 'utf8');
+    - +   const blocked = await f_report(agent);
+    - +   const feedback = blocked.out + blocked.err;
+    - + 
+    - +   // 预期 1：本单改动的已确认用例仍被拦下，反馈只点名库存用例，不点名 dev 带入改动的退货用例。
+    - +   assert.notEqual(blocked.code, 0, '本单改动的已确认用例仍应拦下上报（保护语义不回归）');
+    - +   assert.ok(feedback.includes(f_TEST) && feedback.includes('核对库存'), `拦截反馈应点名本单改动的库存文件与用例：${feedback}`);
+    - +   assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, `dev 带入改动的退货用例不得列为本单改动（当前误列，预期红灯）：${feedback}`);
+    - +   assert.match(feedback, /恢复[\s\S]*上报|交回[\s\S]*分析/, '拦截反馈应保留两条处理路径');
+    - + 
+    - +   // 预期 2：被拦下时状态与 dev 均不变，检查不得改写本单改动。
+    - +   assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');
+    - +   assert.equal(f_devText(git, f_TEST), f_STOCK, 'dev 的库存文件应保持原版本');
+    - +   assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, 'dev 的退货文件应保持别的条目合入的版本');
+    - +   assert.equal(fs.readFileSync(`${worktree}/${f_TEST}`, 'utf8'), f_STOCK_OWN, '检查不得擅自改写库存文件');
+    - + 
+    - +   // 预期 3：恢复库存文件的认领时（校正后即 dev）版本后可正常上报。
+    - +   fs.writeFileSync(`${worktree}/${f_TEST}`, f_STOCK);
+    - +   const retry = await f_report(agent);
+    - +   assert.equal(retry.code, 0, `恢复认领时版本后应能正常上报（当前退货用例仍被误拦，预期红灯）：${retry.out}${retry.err}`);
+    - +   assert.doesNotMatch(retry.out + retry.err, /用例保护检查未通过/, `恢复后上报不应再被拦：${retry.out}${retry.err}`);
+    - +   assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后才应标记待测试');
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 7f46284 doc: 认领重建工作区后测试基线不校正：dev 上他单改过的用例被误判为本单修改，上报被拦 BUG-20261205-001
+  - `agent-team-board/data/bugs/BUG-20261205-001/README.md`（修改文件）：行 +50 −5
+    - + - 状态：accepted（分析完善中）
+    - + ## 问题现象
+    - + 条目上一轮上报收口合回成功后，工作区目录和工作分支会被自动清理；下一轮重新认领时，认领逻辑在 `i_ensureWorktreeForClaim` 里走「新建/重建」分支（scripts/lib/worktree.mjs 第 308-353 行）：把工作分支硬重置到 dev 最新提交后，返回值只有 `{ path, branch, state, bookmark, syncConflicts }`，不像「复用」分支（第 286-306 行）那样计算并返回 `baselineSync`。于是认领时留存用例对照基线的 `i_captureTestBaseline` 在重排周期调用 `f_refreshSyncedFiles` 时（scripts/lib/test-baseline.mjs 第 204 行）因 `baselineSync` 为 null 直接原样沿用旧清单——认领基线里留存的仍是上一轮认领时的测试文件版本。
+    - + 期间 dev 上其他条目改过某个测试文件（实例：提交 bebf4642，BUG-20261204-004 修改了 scripts/tests/ui/requirements/worktree-reverify-async-bug-20261202-007.test.mjs）时，上报前的已确认用例保护检查 `i_checkConfirmedCases` 会拿旧基线逐用例对照工作区里的 dev 新版本，把 dev 同步带入的改动全部判成「已确认用例被修改」，误拦上报，并提示「将上述用例恢复到认领时的版本，再重新上报」——照做会把 dev 上他单已合入的改动回退掉。BUG-20261201-006 的意图正是「重新认领时把本单没动过的文件换成目标分支最新版本」，该校正当时只接到了「复用」分支，「重建」分支漏掉了同一校正。
+    - + 
+    - + 以上机制链与拦截结果为已复现事实（复现于 run-20261205-765，REQ-20261201-012 r5 上报时实测；提交 bebf4642 可在 dev 历史查到）；「被误拦后人工照提示回退了他单改动」为待确认线索，本仓库暂无实际回退记录。
+    - + 
+    - + 以下步骤在任意 Git 管理、条目以独立工作区模式开发（认领时创建工作分支与工作区）的项目上均可复现：
+    - + 1. 准备环境与数据：条目 A 已移入计划；`scripts/tests/` 下存在带已确认用例的测试文件 F（首次认领时会被留存为用例对照基线）；认领来源分支为 dev。
+    - + 2. 第一轮开发：`atb claim A` 认领（创建工作区，基线留存 F 的当前版本）→ 不改动 F → `atb report A --summary "…"` 上报；收口合回成功，工作区目录与工作分支被自动清理。
+    - + 3. 期间他单合入 dev：另一个条目把对测试文件 F 的修改收口合入 dev（真实实例：BUG-20261204-004 的 test 组提交 bebf4642）。
+    - + 4. 人工执行 `atb status A planned` 退回已计划（撤单重排；期间没有新一轮分析完成，重新认领会沿用上一份基线清单）。
+    - + 5. 再次 `atb claim A` 重新认领：工作区目录已不存在，认领走「新建/重建」分支，重建出的工作区内容是 dev 最新（F 已是他单版本）；但基线清单未随 dev 校正，F 的对照版本仍是第一轮认领时的旧版本。
+    - + 6. 本单不做任何改动，执行 `atb report A --summary "…"` 上报。
+    - + 7. 出现问题的位置及结果：上报被拦（退出码非 0），反馈「用例保护检查未通过」，把 F 中他单改动的用例逐个列为「已确认用例被修改」，并给出「恢复到认领时的版本」的处理路径——照做会回退 dev 上他单已合入的改动。
+    - + 
+    - + ## 预期行为
+    - + 
+    - + ### EXPECT-01 重建认领后，dev 带入的他单用例改动不算本单改动（正常流程）
+    - + 
+    - + 与「复用」分支同口径（BUG-20261201-006 已在复用分支实现）：认领走「新建/重建」分支且上一份基线清单被沿用时（非干净周期、期间无新一轮分析完成），认领后应把清单里「目标分支改过、本单没有改动」的测试文件条目校正/重留为 dev 当前版本；dev 上已删除、重建后工作区里也不存在的文件条目从清单移出（BUG-20261129-001 同口径）。
+    - + 
+    - + 验收条件（可观察判定）：
+    - + 
+    - + - 前置与输入：同复现步骤 1-5；本单未改动任何用例。
+    - + - 操作：`atb claim A` 重新认领后，执行 `atb report A --summary "…"`。
+    - + - 结果：
+    - +   - 认领完成后，基线清单（agent-team-board/runtime/dispatch/baseline/items/A.json）里 F 的条目内容对象为 dev 当前版本的哈希；
+    - +   - 上报成功（退出码 0），反馈不出现「用例保护检查未通过」，不点名他单改动的用例，不出现「恢复到认领时的版本」指引；条目标记待测试（agentCompletedAt 为时间字符串）；
+    - +   - dev 上 F 保持他单合入的版本，本单收口不回退他单改动。
+    - + 
+    - + ### EXPECT-02 重建认领后，用例保护对本单真实改动仍然生效且反馈准确（异常流程）
+    - + 
+    - + 基线校正只豁免「目标分支同步带入」的改动，不得包庇本单自己的改动；拦截反馈必须只点名本单改动的用例，不把 dev 同步带入的用例误列进来（当前缺陷会把它们一并误列）。
+    - + 
+    - + 验收条件（可观察判定）：
+    - + 
+    - + - 前置与输入：同复现步骤 1-5，其中他单在 dev 改动的是测试文件 G；重建认领后，本单在工作区修改已确认用例所在的测试文件 F（不提交、不恢复）。
+    - + - 操作：执行 `atb report A --summary "…"`；被拦后把 F 恢复为认领时（校正后即 dev）版本，再次执行 `atb report A`。
+    - + - 结果：
+    - +   - 第一次上报被拦（退出码非 0），反馈点名 F 及其中本单改动的用例，不点名 G 及其中他单改动的用例；被拦时条目状态不变、dev 内容不变；
+    - +   - 恢复后重新上报成功（退出码 0），条目标记待测试。
+    - + 
+    - + ### 不可改变的既有行为（护栏口径）
+    - + 
+    - + 以下行为修复后必须保持不变，不单独登记用例，由开发与既有用例回归保障：
+    - + 
+    - + - 干净周期（首次认领、上一轮完成被驳回重开、期间有新一轮分析完成）仍按当前工作区重新留存基线；
+    - + - 「复用」分支（工作区目录仍在）的校正行为保持 BUG-20261201-006 修复后的现状，不回归；
+    - + - 上报拦截的其余口径不变：无可用对照版本时注明「未校验」放行、对照基准损坏时拦截、新增用例不参与本检查。
+    - − - 状态：submitted（待人工接受）
+    - − ## 现象
+    - − 复现（run-20261205-765，REQ-20261201-012 r5 上报时实测）：上一轮收口合回成功后工作区目录被清理；下一轮认领在 i_ensureWorktreeForClaim 里走「新建/重建」分支（worktree.mjs 第 290-336 行），该分支硬重置到 dev 最新提交并返回 {path,branch,state,bookmark,syncConflicts}，不返回 baselineSync（对比复用分支第 287 行会返回）；于是 i_captureTestBaseline 走 f_refreshSyncedFiles 时因 baselineSync 为 null 直接原样沿用旧清单（test-baseline.mjs 第 204 行），认领基线里留存的仍是上一轮认领时的测试文件版本。期间 dev 上其他条目改过某个测试文件（实例：bebf4642，BUG-20261204-004 改了 scripts/tests/ui/requirements/worktree-reverify-async-bug-20261202-007.test.mjs），上报时 i_checkConfirmedCases 把这段 dev 自带的改动逐用例对照成「已确认用例被修改」，误拦上报并提示「恢复到认领时的版本」——照做会把 dev 已合入的他单改动回退掉。BUG-20261201-006 的意图正是「本单没动过的文件换成目标分支最新版本」，重建分支漏掉了同一校正。期望：重建路径同样把「目标分支改过、本单没动过」的测试文件条目校正/重留为目标分支版本（或等价机制），使上报用例保护不把 dev 同步带入的改动算到本单头上。
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261205-001/design.md`（修改文件）：行 +23 −12
+    - + 引入来源：BUG-20261201-006（已经 `atb list` 核验真实存在，状态 done）。该单实现「重新认领时把本单没动过的测试文件条目换成目标分支最新版本」的基线校正机制（test-baseline.mjs `f_refreshSyncedFiles`），但校正的触发条件依赖认领流程返回 `baselineSync`，而认领流程当时只给「复用」分支接上了这个返回值；「新建/重建」分支（worktree.mjs 第 308-353 行）漏接，校正形同未启用。BUG-20261128-007（退回已计划后基线不随 dev 更新）是同一症状的更早一环，本单是它在「重建」路径上的残留面。
+    - + 认领链路（core.mjs `i_claim`，第 1014 行与第 1030 行）：
+    - + 
+    - + 1. `worktree = i_ensureWorktreeForClaim(...)` —— 两条路径行为不一致：
+    - +    - 「复用」分支（worktree.mjs 第 286-306 行）：同步 dev 成功后计算 `baselineSync = { priorHead, targetTip }` 并返回；
+    - +    - 「新建/重建」分支（第 308-353 行）：建工作分支 / `worktree add` / 硬重置到 dev 最新提交并同步后，只返回 `{ path, branch, state, bookmark, syncConflicts }`，没有 `baselineSync`。
+    - + 2. `i_captureManualTreeSnapshot({ ..., baselineSync: worktree?.baselineSync })` → `i_captureTestBaseline(..., baselineSync)`：重建路径传入 null。
+    - + 3. 非干净周期沿用上一份清单时走 `f_refreshSyncedFiles`（test-baseline.mjs 第 203-227 行），第 204 行 `if (!baselineSync) return previousFiles;` 直接返回旧清单——「目标分支改过、本单没动过的文件换成目标分支版本」「目标分支已删除的文件移出清单」两项校正都没有执行。
+    - + 4. 上一轮收口合回成功后 `f_retryWorktreeCleanup` 已把工作区目录、工作区记录和工作分支一并删除（worktree.mjs 第 1217-1242 行），所以「收口成功 → 再次认领」必然走重建分支，触发面不是边角：每一条「完成一轮后又重新认领」的非干净周期条目都会走到。
+    - + 
+    - + 后果：基线清单里留的是上一轮认领时的文件版本；dev 在两轮之间被他单改过的测试文件，上报时 `i_checkConfirmedCases`（case-protection.mjs 第 169-253 行）按「旧基线 vs dev 新版本」逐用例对照，把 dev 带入的改动判成「本单修改已确认用例」，误拦上报，且给出的恢复指引会回退他单已合入的改动。
+    - + 
+    - + 修复方向（供开发执行，具体以实现为准）：让「新建/重建」分支在同步成功后同样返回 `baselineSync`，与复用分支共用同一校正机制——
+    - + - 在重建分支 `i_syncWorktreeToDev` 成功后读取工作区 HEAD（重建后 HEAD 必为 targetTip：工作分支缺失时直接建在 targetTip，残留时已硬重置到 targetTip），构造 `{ priorHead: <当前 HEAD>, targetTip }` 随返回值带出；同步失败（冲突）时不带，与复用分支口径一致。
+    - + - `f_refreshSyncedFiles` 无需改动：它只使用 `targetTip` 与校正时工作区当前 HEAD 比对（priorHead 本就不参与判定），重建后 HEAD === targetTip 时，「工作区当前提交里的版本 = 目标分支版本」这一校正判据自然成立，改过/删除两类条目分别被校正、移出。
+    - + 
+    - + **开源选型（REQ-20260909-015）**：本单是仓库内部两分支返回值接线的缺陷修复，纯逻辑改动，不引入任何新依赖；评估过通用 Git/差异类开源库，均与本问题无关，无合适库可复用（自研理由：引入成本高于自研的原因——问题本身不涉及可外部化的通用能力）。
+    - + 
+    - + 
+    - + - 校正只影响「非干净周期 + 沿用上一份清单」的重新认领；干净周期（首次认领、驳回重开、新一轮分析后重新留存）按当前工作区重拍，与本修复无关。
+    - + - 不存在「把本单改动洗白」的窗口：重建时本单上一轮改动要么已随收口合回进 dev，要么随硬重置丢弃（SPEC-12 既有口径），校正判据「工作区当前提交 = 目标分支版本」始终以实际内容为准；认领后工作区里的未提交改动由快照脏路径排除（`snapshot.entries` 命中不校正）。
+    - + - 上报拦截的 `targetDeleted` 兜底（case-protection.mjs，删除场景已放行）与本次校正并存，校正后两处口径一致；护栏行为（干净周期重拍、复用分支现状、未校验/损坏口径）见 README「不可改变的既有行为」。
+    - + - 测试基线留存失败不阻断认领、上报保护语义不放宽——既有红线不变。
+    - − 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+    - − 
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
+
+## 本次合回的文件
+
+- `scripts/lib/worktree.mjs`
+- `scripts/tests/bin/agent/baseline-rebuild-bug-20261205-001.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261205-001/README.md`
+- `agent-team-board/data/bugs/BUG-20261205-001/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261205-001","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"7f46284","subject":"doc: 认领重建工作区后测试基线不校正：dev 上他单改过的用例被误判为本单修改，上报被拦 BUG-20261205-001","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261205-001/README.md","status":"M","lines":{"added":["- 状态：accepted（分析完善中）","## 问题现象","条目上一轮上报收口合回成功后，工作区目录和工作分支会被自动清理；下一轮重新认领时，认领逻辑在 \u0060i_ensureWorktreeForClaim\u0060 里走「新建/重建」分支（scripts/lib/worktree.mjs 第 308-353 行）：把工作分支硬重置到 dev 最新提交后，返回值只有 \u0060{ path, branch, state, bookmark, syncConflicts }\u0060，不像「复用」分支（第 286-306 行）那样计算并返回 \u0060baselineSync\u0060。于是认领时留存用例对照基线的 \u0060i_captureTestBaseline\u0060 在重排周期调用 \u0060f_refreshSyncedFiles\u0060 时（scripts/lib/test-baseline.mjs 第 204 行）因 \u0060baselineSync\u0060 为 null 直接原样沿用旧清单——认领基线里留存的仍是上一轮认领时的测试文件版本。","期间 dev 上其他条目改过某个测试文件（实例：提交 bebf4642，BUG-20261204-004 修改了 scripts/tests/ui/requirements/worktree-reverify-async-bug-20261202-007.test.mjs）时，上报前的已确认用例保护检查 \u0060i_checkConfirmedCases\u0060 会拿旧基线逐用例对照工作区里的 dev 新版本，把 dev 同步带入的改动全部判成「已确认用例被修改」，误拦上报，并提示「将上述用例恢复到认领时的版本，再重新上报」——照做会把 dev 上他单已合入的改动回退掉。BUG-20261201-006 的意图正是「重新认领时把本单没动过的文件换成目标分支最新版本」，该校正当时只接到了「复用」分支，「重建」分支漏掉了同一校正。","","以上机制链与拦截结果为已复现事实（复现于 run-20261205-765，REQ-20261201-012 r5 上报时实测；提交 bebf4642 可在 dev 历史查到）；「被误拦后人工照提示回退了他单改动」为待确认线索，本仓库暂无实际回退记录。","","以下步骤在任意 Git 管理、条目以独立工作区模式开发（认领时创建工作分支与工作区）的项目上均可复现：","1. 准备环境与数据：条目 A 已移入计划；\u0060scripts/tests/\u0060 下存在带已确认用例的测试文件 F（首次认领时会被留存为用例对照基线）；认领来源分支为 dev。","2. 第一轮开发：\u0060atb claim A\u0060 认领（创建工作区，基线留存 F 的当前版本）→ 不改动 F → \u0060atb report A --summary \"…\"\u0060 上报；收口合回成功，工作区目录与工作分支被自动清理。","3. 期间他单合入 dev：另一个条目把对测试文件 F 的修改收口合入 dev（真实实例：BUG-20261204-004 的 test 组提交 bebf4642）。","4. 人工执行 \u0060atb status A planned\u0060 退回已计划（撤单重排；期间没有新一轮分析完成，重新认领会沿用上一份基线清单）。","5. 再次 \u0060atb claim A\u0060 重新认领：工作区目录已不存在，认领走「新建/重建」分支，重建出的工作区内容是 dev 最新（F 已是他单版本）；但基线清单未随 dev 校正，F 的对照版本仍是第一轮认领时的旧版本。","6. 本单不做任何改动，执行 \u0060atb report A --summary \"…\"\u0060 上报。","7. 出现问题的位置及结果：上报被拦（退出码非 0），反馈「用例保护检查未通过」，把 F 中他单改动的用例逐个列为「已确认用例被修改」，并给出「恢复到认领时的版本」的处理路径——照做会回退 dev 上他单已合入的改动。","","## 预期行为","","### EXPECT-01 重建认领后，dev 带入的他单用例改动不算本单改动（正常流程）","","与「复用」分支同口径（BUG-20261201-006 已在复用分支实现）：认领走「新建/重建」分支且上一份基线清单被沿用时（非干净周期、期间无新一轮分析完成），认领后应把清单里「目标分支改过、本单没有改动」的测试文件条目校正/重留为 dev 当前版本；dev 上已删除、重建后工作区里也不存在的文件条目从清单移出（BUG-20261129-001 同口径）。","","验收条件（可观察判定）：","","- 前置与输入：同复现步骤 1-5；本单未改动任何用例。","- 操作：\u0060atb claim A\u0060 重新认领后，执行 \u0060atb report A --summary \"…\"\u0060。","- 结果：","  - 认领完成后，基线清单（agent-team-board/runtime/dispatch/baseline/items/A.json）里 F 的条目内容对象为 dev 当前版本的哈希；","  - 上报成功（退出码 0），反馈不出现「用例保护检查未通过」，不点名他单改动的用例，不出现「恢复到认领时的版本」指引；条目标记待测试（agentCompletedAt 为时间字符串）；","  - dev 上 F 保持他单合入的版本，本单收口不回退他单改动。","","### EXPECT-02 重建认领后，用例保护对本单真实改动仍然生效且反馈准确（异常流程）","","基线校正只豁免「目标分支同步带入」的改动，不得包庇本单自己的改动；拦截反馈必须只点名本单改动的用例，不把 dev 同步带入的用例误列进来（当前缺陷会把它们一并误列）。","","验收条件（可观察判定）：","","- 前置与输入：同复现步骤 1-5，其中他单在 dev 改动的是测试文件 G；重建认领后，本单在工作区修改已确认用例所在的测试文件 F（不提交、不恢复）。","- 操作：执行 \u0060atb report A --summary \"…\"\u0060；被拦后把 F 恢复为认领时（校正后即 dev）版本，再次执行 \u0060atb report A\u0060。","- 结果：","  - 第一次上报被拦（退出码非 0），反馈点名 F 及其中本单改动的用例，不点名 G 及其中他单改动的用例；被拦时条目状态不变、dev 内容不变；","  - 恢复后重新上报成功（退出码 0），条目标记待测试。","","### 不可改变的既有行为（护栏口径）","","以下行为修复后必须保持不变，不单独登记用例，由开发与既有用例回归保障：","","- 干净周期（首次认领、上一轮完成被驳回重开、期间有新一轮分析完成）仍按当前工作区重新留存基线；","- 「复用」分支（工作区目录仍在）的校正行为保持 BUG-20261201-006 修复后的现状，不回归；","- 上报拦截的其余口径不变：无可用对照版本时注明「未校验」放行、对照基准损坏时拦截、新增用例不参与本检查。"],"removed":["- 状态：submitted（待人工接受）","## 现象","复现（run-20261205-765，REQ-20261201-012 r5 上报时实测）：上一轮收口合回成功后工作区目录被清理；下一轮认领在 i_ensureWorktreeForClaim 里走「新建/重建」分支（worktree.mjs 第 290-336 行），该分支硬重置到 dev 最新提交并返回 {path,branch,state,bookmark,syncConflicts}，不返回 baselineSync（对比复用分支第 287 行会返回）；于是 i_captureTestBaseline 走 f_refreshSyncedFiles 时因 baselineSync 为 null 直接原样沿用旧清单（test-baseline.mjs 第 204 行），认领基线里留存的仍是上一轮认领时的测试文件版本。期间 dev 上其他条目改过某个测试文件（实例：bebf4642，BUG-20261204-004 改了 scripts/tests/ui/requirements/worktree-reverify-async-bug-20261202-007.test.mjs），上报时 i_checkConfirmedCases 把这段 dev 自带的改动逐用例对照成「已确认用例被修改」，误拦上报并提示「恢复到认领时的版本」——照做会把 dev 已合入的他单改动回退掉。BUG-20261201-006 的意图正是「本单没动过的文件换成目标分支最新版本」，重建分支漏掉了同一校正。期望：重建路径同样把「目标分支改过、本单没动过」的测试文件条目校正/重留为目标分支版本（或等价机制），使上报用例保护不把 dev 同步带入的改动算到本单头上。","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"ctx","t":"# BUG-20261205-001 认领重建工作区后测试基线不校正：dev 上他单改过的用例被误判为本单修改，上报被拦"},{"k":"ctx","t":""},{"k":"del","t":"- 状态：submitted（待人工接受）"},{"k":"add","t":"- 状态：accepted（分析完善中）"},{"k":"ctx","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"ctx","t":"- 创建：2026-12-04T18:00:49.394Z"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"del","t":"复现（run-20261205-765，REQ-20261201-012 r5 上报时实测）：上一轮收口合回成功后工作区目录被清理；下一轮认领在 i_ensureWorktreeForClaim 里走「新建/重建」分支（worktree.mjs 第 290-336 行），该分支硬重置到 dev 最新提交并返回 {path,branch,state,bookmark,syncConflicts}，不返回 baselineSync（对比复用分支第 287 行会返回）；于是 i_captureTestBaseline 走 f_refreshSyncedFiles 时因 baselineSync 为 null 直接原样沿用旧清单（test-baseline.mjs 第 204 行），认领基线里留存的仍是上一轮认领时的测试文件版本。期间 dev 上其他条目改过某个测试文件（实例：bebf4642，BUG-20261204-004 改了 scripts/tests/ui/requirements/worktree-reverify-async-bug-20261202-007.test.mjs），上报时 i_checkConfirmedCases 把这段 dev 自带的改动逐用例对照成「已确认用例被修改」，误拦上报并提示「恢复到认领时的版本」——照做会把 dev 已合入的他单改动回退掉。BUG-20261201-006 的意图正是「本单没动过的文件换成目标分支最新版本」，重建分支漏掉了同一校正。期望：重建路径同样把「目标分支改过、本单没动过」的测试文件条目校正/重留为目标分支版本（或等价机制），使上报用例保护不把 dev 同步带入的改动算到本单头上。"},{"k":"add","t":"条目上一轮上报收口合回成功后，工作区目录和工作分支会被自动清理；下一轮重新认领时，认领逻辑在 \u0060i_ensureWorktreeForClaim\u0060 里走「新建/重建」分支（scripts/lib/worktree.mjs 第 308-353 行）：把工作分支硬重置到 dev 最新提交后，返回值只有 \u0060{ path, branch, state, bookmark, syncConflicts }\u0060，不像「复用」分支（第 286-306 行）那样计算并返回 \u0060baselineSync\u0060。于是认领时留存用例对照基线的 \u0060i_captureTestBaseline\u0060 在重排周期调用 \u0060f_refreshSyncedFiles\u0060 时（scripts/lib/test-baseline.mjs 第 204 行）因 \u0060baselineSync\u0060 为 null 直接原样沿用旧清单——认领基线里留存的仍是上一轮认领时的测试文件版本。"},{"k":"ctx","t":""},{"k":"add","t":"期间 dev 上其他条目改过某个测试文件（实例：提交 bebf4642，BUG-20261204-004 修改了 scripts/tests/ui/requirements/worktree-reverify-async-bug-20261202-007.test.mjs）时，上报前的已确认用例保护检查 \u0060i_checkConfirmedCases\u0060 会拿旧基线逐用例对照工作区里的 dev 新版本，把 dev 同步带入的改动全部判成「已确认用例被修改」，误拦上报，并提示「将上述用例恢复到认领时的版本，再重新上报」——照做会把 dev 上他单已合入的改动回退掉。BUG-20261201-006 的意图正是「重新认领时把本单没动过的文件换成目标分支最新版本」，该校正当时只接到了「复用」分支，「重建」分支漏掉了同一校正。"},{"k":"add","t":""},{"k":"add","t":"以上机制链与拦截结果为已复现事实（复现于 run-20261205-765，REQ-20261201-012 r5 上报时实测；提交 bebf4642 可在 dev 历史查到）；「被误拦后人工照提示回退了他单改动」为待确认线索，本仓库暂无实际回退记录。"},{"k":"add","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"以下步骤在任意 Git 管理、条目以独立工作区模式开发（认领时创建工作分支与工作区）的项目上均可复现："},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"1. 准备环境与数据：条目 A 已移入计划；\u0060scripts/tests/\u0060 下存在带已确认用例的测试文件 F（首次认领时会被留存为用例对照基线）；认领来源分支为 dev。"},{"k":"add","t":"2. 第一轮开发：\u0060atb claim A\u0060 认领（创建工作区，基线留存 F 的当前版本）→ 不改动 F → \u0060atb report A --summary \"…\"\u0060 上报；收口合回成功，工作区目录与工作分支被自动清理。"},{"k":"add","t":"3. 期间他单合入 dev：另一个条目把对测试文件 F 的修改收口合入 dev（真实实例：BUG-20261204-004 的 test 组提交 bebf4642）。"},{"k":"add","t":"4. 人工执行 \u0060atb status A planned\u0060 退回已计划（撤单重排；期间没有新一轮分析完成，重新认领会沿用上一份基线清单）。"},{"k":"add","t":"5. 再次 \u0060atb claim A\u0060 重新认领：工作区目录已不存在，认领走「新建/重建」分支，重建出的工作区内容是 dev 最新（F 已是他单版本）；但基线清单未随 dev 校正，F 的对照版本仍是第一轮认领时的旧版本。"},{"k":"add","t":"6. 本单不做任何改动，执行 \u0060atb report A --summary \"…\"\u0060 上报。"},{"k":"add","t":"7. 出现问题的位置及结果：上报被拦（退出码非 0），反馈「用例保护检查未通过」，把 F 中他单改动的用例逐个列为「已确认用例被修改」，并给出「恢复到认领时的版本」的处理路径——照做会回退 dev 上他单已合入的改动。"},{"k":"add","t":""},{"k":"add","t":"## 预期行为"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-01 重建认领后，dev 带入的他单用例改动不算本单改动（正常流程）"},{"k":"add","t":""},{"k":"add","t":"与「复用」分支同口径（BUG-20261201-006 已在复用分支实现）：认领走「新建/重建」分支且上一份基线清单被沿用时（非干净周期、期间无新一轮分析完成），认领后应把清单里「目标分支改过、本单没有改动」的测试文件条目校正/重留为 dev 当前版本；dev 上已删除、重建后工作区里也不存在的文件条目从清单移出（BUG-20261129-001 同口径）。"},{"k":"add","t":""},{"k":"add","t":"验收条件（可观察判定）："},{"k":"add","t":""},{"k":"add","t":"- 前置与输入：同复现步骤 1-5；本单未改动任何用例。"},{"k":"add","t":"- 操作：\u0060atb claim A\u0060 重新认领后，执行 \u0060atb report A --summary \"…\"\u0060。"},{"k":"add","t":"- 结果："},{"k":"add","t":"  - 认领完成后，基线清单（agent-team-board/runtime/dispatch/baseline/items/A.json）里 F 的条目内容对象为 dev 当前版本的哈希；"},{"k":"add","t":"  - 上报成功（退出码 0），反馈不出现「用例保护检查未通过」，不点名他单改动的用例，不出现「恢复到认领时的版本」指引；条目标记待测试（agentCompletedAt 为时间字符串）；"},{"k":"add","t":"  - dev 上 F 保持他单合入的版本，本单收口不回退他单改动。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 重建认领后，用例保护对本单真实改动仍然生效且反馈准确（异常流程）"},{"k":"add","t":""},{"k":"add","t":"基线校正只豁免「目标分支同步带入」的改动，不得包庇本单自己的改动；拦截反馈必须只点名本单改动的用例，不把 dev 同步带入的用例误列进来（当前缺陷会把它们一并误列）。"},{"k":"add","t":""},{"k":"add","t":"验收条件（可观察判定）："},{"k":"add","t":""},{"k":"add","t":"- 前置与输入：同复现步骤 1-5，其中他单在 dev 改动的是测试文件 G；重建认领后，本单在工作区修改已确认用例所在的测试文件 F（不提交、不恢复）。"},{"k":"add","t":"- 操作：执行 \u0060atb report A --summary \"…\"\u0060；被拦后把 F 恢复为认领时（校正后即 dev）版本，再次执行 \u0060atb report A\u0060。"},{"k":"add","t":"- 结果："},{"k":"add","t":"  - 第一次上报被拦（退出码非 0），反馈点名 F 及其中本单改动的用例，不点名 G 及其中他单改动的用例；被拦时条目状态不变、dev 内容不变；"},{"k":"add","t":"  - 恢复后重新上报成功（退出码 0），条目标记待测试。"},{"k":"add","t":""},{"k":"add","t":"### 不可改变的既有行为（护栏口径）"},{"k":"add","t":""},{"k":"add","t":"以下行为修复后必须保持不变，不单独登记用例，由开发与既有用例回归保障："},{"k":"add","t":""},{"k":"add","t":"- 干净周期（首次认领、上一轮完成被驳回重开、期间有新一轮分析完成）仍按当前工作区重新留存基线；"},{"k":"add","t":"- 「复用」分支（工作区目录仍在）的校正行为保持 BUG-20261201-006 修复后的现状，不回归；"},{"k":"add","t":"- 上报拦截的其余口径不变：无可用对照版本时注明「未校验」放行、对照基准损坏时拦截、新增用例不参与本检查。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261205-001/design.md","status":"M","lines":{"added":["引入来源：BUG-20261201-006（已经 \u0060atb list\u0060 核验真实存在，状态 done）。该单实现「重新认领时把本单没动过的测试文件条目换成目标分支最新版本」的基线校正机制（test-baseline.mjs \u0060f_refreshSyncedFiles\u0060），但校正的触发条件依赖认领流程返回 \u0060baselineSync\u0060，而认领流程当时只给「复用」分支接上了这个返回值；「新建/重建」分支（worktree.mjs 第 308-353 行）漏接，校正形同未启用。BUG-20261128-007（退回已计划后基线不随 dev 更新）是同一症状的更早一环，本单是它在「重建」路径上的残留面。","认领链路（core.mjs \u0060i_claim\u0060，第 1014 行与第 1030 行）：","","1. \u0060worktree = i_ensureWorktreeForClaim(...)\u0060 —— 两条路径行为不一致：","   - 「复用」分支（worktree.mjs 第 286-306 行）：同步 dev 成功后计算 \u0060baselineSync = { priorHead, targetTip }\u0060 并返回；","   - 「新建/重建」分支（第 308-353 行）：建工作分支 / \u0060worktree add\u0060 / 硬重置到 dev 最新提交并同步后，只返回 \u0060{ path, branch, state, bookmark, syncConflicts }\u0060，没有 \u0060baselineSync\u0060。","2. \u0060i_captureManualTreeSnapshot({ ..., baselineSync: worktree?.baselineSync })\u0060 → \u0060i_captureTestBaseline(..., baselineSync)\u0060：重建路径传入 null。","3. 非干净周期沿用上一份清单时走 \u0060f_refreshSyncedFiles\u0060（test-baseline.mjs 第 203-227 行），第 204 行 \u0060if (!baselineSync) return previousFiles;\u0060 直接返回旧清单——「目标分支改过、本单没动过的文件换成目标分支版本」「目标分支已删除的文件移出清单」两项校正都没有执行。","4. 上一轮收口合回成功后 \u0060f_retryWorktreeCleanup\u0060 已把工作区目录、工作区记录和工作分支一并删除（worktree.mjs 第 1217-1242 行），所以「收口成功 → 再次认领」必然走重建分支，触发面不是边角：每一条「完成一轮后又重新认领」的非干净周期条目都会走到。","","后果：基线清单里留的是上一轮认领时的文件版本；dev 在两轮之间被他单改过的测试文件，上报时 \u0060i_checkConfirmedCases\u0060（case-protection.mjs 第 169-253 行）按「旧基线 vs dev 新版本」逐用例对照，把 dev 带入的改动判成「本单修改已确认用例」，误拦上报，且给出的恢复指引会回退他单已合入的改动。","","修复方向（供开发执行，具体以实现为准）：让「新建/重建」分支在同步成功后同样返回 \u0060baselineSync\u0060，与复用分支共用同一校正机制——","- 在重建分支 \u0060i_syncWorktreeToDev\u0060 成功后读取工作区 HEAD（重建后 HEAD 必为 targetTip：工作分支缺失时直接建在 targetTip，残留时已硬重置到 targetTip），构造 \u0060{ priorHead: <当前 HEAD>, targetTip }\u0060 随返回值带出；同步失败（冲突）时不带，与复用分支口径一致。","- \u0060f_refreshSyncedFiles\u0060 无需改动：它只使用 \u0060targetTip\u0060 与校正时工作区当前 HEAD 比对（priorHead 本就不参与判定），重建后 HEAD === targetTip 时，「工作区当前提交里的版本 = 目标分支版本」这一校正判据自然成立，改过/删除两类条目分别被校正、移出。","","**开源选型（REQ-20260909-015）**：本单是仓库内部两分支返回值接线的缺陷修复，纯逻辑改动，不引入任何新依赖；评估过通用 Git/差异类开源库，均与本问题无关，无合适库可复用（自研理由：引入成本高于自研的原因——问题本身不涉及可外部化的通用能力）。","","","- 校正只影响「非干净周期 + 沿用上一份清单」的重新认领；干净周期（首次认领、驳回重开、新一轮分析后重新留存）按当前工作区重拍，与本修复无关。","- 不存在「把本单改动洗白」的窗口：重建时本单上一轮改动要么已随收口合回进 dev，要么随硬重置丢弃（SPEC-12 既有口径），校正判据「工作区当前提交 = 目标分支版本」始终以实际内容为准；认领后工作区里的未提交改动由快照脏路径排除（\u0060snapshot.entries\u0060 命中不校正）。","- 上报拦截的 \u0060targetDeleted\u0060 兜底（case-protection.mjs，删除场景已放行）与本次校正并存，校正后两处口径一致；护栏行为（干净周期重拍、复用分支现状、未校验/损坏口径）见 README「不可改变的既有行为」。","- 测试基线留存失败不阻断认领、上报保护语义不放宽——既有红线不变。"],"removed":["本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）","","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 引入来源（源单）"},{"k":"ctx","t":""},{"k":"del","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":"引入来源：BUG-20261201-006（已经 \u0060atb list\u0060 核验真实存在，状态 done）。该单实现「重新认领时把本单没动过的测试文件条目换成目标分支最新版本」的基线校正机制（test-baseline.mjs \u0060f_refreshSyncedFiles\u0060），但校正的触发条件依赖认领流程返回 \u0060baselineSync\u0060，而认领流程当时只给「复用」分支接上了这个返回值；「新建/重建」分支（worktree.mjs 第 308-353 行）漏接，校正形同未启用。BUG-20261128-007（退回已计划后基线不随 dev 更新）是同一症状的更早一环，本单是它在「重建」路径上的残留面。"},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"del","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"认领链路（core.mjs \u0060i_claim\u0060，第 1014 行与第 1030 行）："},{"k":"add","t":""},{"k":"add","t":"1. \u0060worktree = i_ensureWorktreeForClaim(...)\u0060 —— 两条路径行为不一致："},{"k":"add","t":"   - 「复用」分支（worktree.mjs 第 286-306 行）：同步 dev 成功后计算 \u0060baselineSync = { priorHead, targetTip }\u0060 并返回；"},{"k":"add","t":"   - 「新建/重建」分支（第 308-353 行）：建工作分支 / \u0060worktree add\u0060 / 硬重置到 dev 最新提交并同步后，只返回 \u0060{ path, branch, state, bookmark, syncConflicts }\u0060，没有 \u0060baselineSync\u0060。"},{"k":"add","t":"2. \u0060i_captureManualTreeSnapshot({ ..., baselineSync: worktree?.baselineSync })\u0060 → \u0060i_captureTestBaseline(..., baselineSync)\u0060：重建路径传入 null。"},{"k":"add","t":"3. 非干净周期沿用上一份清单时走 \u0060f_refreshSyncedFiles\u0060（test-baseline.mjs 第 203-227 行），第 204 行 \u0060if (!baselineSync) return previousFiles;\u0060 直接返回旧清单——「目标分支改过、本单没动过的文件换成目标分支版本」「目标分支已删除的文件移出清单」两项校正都没有执行。"},{"k":"add","t":"4. 上一轮收口合回成功后 \u0060f_retryWorktreeCleanup\u0060 已把工作区目录、工作区记录和工作分支一并删除（worktree.mjs 第 1217-1242 行），所以「收口成功 → 再次认领」必然走重建分支，触发面不是边角：每一条「完成一轮后又重新认领」的非干净周期条目都会走到。"},{"k":"add","t":""},{"k":"add","t":"后果：基线清单里留的是上一轮认领时的文件版本；dev 在两轮之间被他单改过的测试文件，上报时 \u0060i_checkConfirmedCases\u0060（case-protection.mjs 第 169-253 行）按「旧基线 vs dev 新版本」逐用例对照，把 dev 带入的改动判成「本单修改已确认用例」，误拦上报，且给出的恢复指引会回退他单已合入的改动。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"修复方向（供开发执行，具体以实现为准）：让「新建/重建」分支在同步成功后同样返回 \u0060baselineSync\u0060，与复用分支共用同一校正机制——"},{"k":"ctx","t":""},{"k":"add","t":"- 在重建分支 \u0060i_syncWorktreeToDev\u0060 成功后读取工作区 HEAD（重建后 HEAD 必为 targetTip：工作分支缺失时直接建在 targetTip，残留时已硬重置到 targetTip），构造 \u0060{ priorHead: <当前 HEAD>, targetTip }\u0060 随返回值带出；同步失败（冲突）时不带，与复用分支口径一致。"},{"k":"add","t":"- \u0060f_refreshSyncedFiles\u0060 无需改动：它只使用 \u0060targetTip\u0060 与校正时工作区当前 HEAD 比对（priorHead 本就不参与判定），重建后 HEAD === targetTip 时，「工作区当前提交里的版本 = 目标分支版本」这一校正判据自然成立，改过/删除两类条目分别被校正、移出。"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：本单是仓库内部两分支返回值接线的缺陷修复，纯逻辑改动，不引入任何新依赖；评估过通用 Git/差异类开源库，均与本问题无关，无合适库可复用（自研理由：引入成本高于自研的原因——问题本身不涉及可外部化的通用能力）。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- 校正只影响「非干净周期 + 沿用上一份清单」的重新认领；干净周期（首次认领、驳回重开、新一轮分析后重新留存）按当前工作区重拍，与本修复无关。"},{"k":"add","t":"- 不存在「把本单改动洗白」的窗口：重建时本单上一轮改动要么已随收口合回进 dev，要么随硬重置丢弃（SPEC-12 既有口径），校正判据「工作区当前提交 = 目标分支版本」始终以实际内容为准；认领后工作区里的未提交改动由快照脏路径排除（\u0060snapshot.entries\u0060 命中不校正）。"},{"k":"add","t":"- 上报拦截的 \u0060targetDeleted\u0060 兜底（case-protection.mjs，删除场景已放行）与本次校正并存，校正后两处口径一致；护栏行为（干净周期重拍、复用分支现状、未校验/损坏口径）见 README「不可改变的既有行为」。"},{"k":"add","t":"- 测试基线留存失败不阻断认领、上报保护语义不放宽——既有红线不变。"}]}]}}],"entryFields":[]},{"short":"0a099e5","subject":"test: 认领重建工作区后测试基线不校正：dev 上他单改过的用例被误判为本单修改，上报被拦 BUG-20261205-001","config":[],"tests":[{"path":"scripts/tests/bin/agent/baseline-rebuild-bug-20261205-001.test.mjs","status":"A","added":["SC-01 重建认领后 dev 带入的他单用例改动不算本单改动","SC-02 重建认领后 dev 已删除的用例文件条目移出基线清单","SC-03 重建认领后基线校正不包庇本单改动的已确认用例"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// BUG-20261205-001：上一轮收口合回成功后工作区目录与工作分支被清理，下一轮认领走「新建/重建」","// 分支（worktree.mjs i_ensureWorktreeForClaim），该分支不返回 baselineSync，重排周期沿用的用例","// 对照基线没有随目标分支刷新——dev 上他单改过的用例被误判为本单修改，上报被误拦。","// 命令经真实 atb 入口，工作区、测试源文件和 Git 走 lite 环境；「别的条目收口合入 dev」用真实","// Git 命令在内存仓库的 dev 上提交/删除；「重建路径」用上一轮真实上报收口后的自动清理触发","//（f_retryWorktreeCleanup 删除工作区目录、工作分支与工作区记录）。上报后的合回验证沿用项目","// 既有装配（t_defineUserCommand 遮蔽 node 同步面，见 baseline-presync-bug-20261201-006 与","// report-confirmed-cases-req-20261125-001）。","import assert from 'node:assert/strict';","import crypto from 'node:crypto';","import { test } from 'node:test';","import { fileURLToPath } from 'node:url';","import fs from 'litenvi-node/lite-fs.mjs';","import child from 'litenvi-node/lite-child_process.mjs';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';","import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';","import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';","import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';","import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';","","const f_ROOT = '/mock/baseline-rebuild';","const f_BOARD = \u0060${f_ROOT}/agent-team-board\u0060;","const f_ID = 'BUG-20261205-001';","const f_ITEM = \u0060agent-team-board/data/bugs/${f_ID}\u0060;","const f_BRANCH = \u0060atb/${f_ID}\u0060;","const f_TEST = 'scripts/tests/bin/agent/stock.test.mjs';","const f_RETURNS = 'scripts/tests/bin/agent/returns.test.mjs';","const f_THIRD = 'scripts/tests/bin/agent/third.test.mjs';","const f_STATUS = \u0060${f_BOARD}/runtime/status/${f_ID}.json\u0060;","const f_BASELINE = \u0060${f_BOARD}/runtime/dispatch/baseline/items/${f_ID}.json\u0060;","const f_IMPORTS = \"import { test } from 'node:test';\\nimport assert from 'node:assert/strict';\\n\";","const f_STOCK = f_IMPORTS + \"test('核对库存', function testStock() { assert.equal(stock, 3); });\\nconst stock = 3;\\n\";","const f_RETURNS_TEXT = f_IMPORTS + \"test('核对退货', function testReturns() { assert.equal(2 + 1, 3); });\\n\";","const f_THIRD_TEXT = f_IMPORTS + \"test('核对第三仓', function testThird() { assert.equal(4 - 1, 3); });\\n\";","// dev 上别的条目合入后的库存、退货版本；本单在开发轮次里自己改的库存版本","const f_STOCK_DEV = f_IMPORTS + \"test('核对库存', function testStock() { assert.equal(stock, 4); });\\nconst stock = 4;\\n\";","const f_RETURNS_DEV = f_IMPORTS + \"test('核对退货', function testReturns() { assert.equal(2 + 2, 4); });\\n\";","const f_STOCK_OWN = f_IMPORTS + \"test('核对库存', function testStock() { assert.equal(stock, 5); });\\nconst stock = 5;\\n\";","const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));","const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));","","// 私有：登记引用块（分析阶段登记格式，与既有用例一致）。第三仓文件不登记：","// 它会随 dev 删除，登记着会让上报的「登记文件被 dev 删除」检查拦下合回。","function f_ref(file, method) {","  return '\u0060\u0060\u0060code-ref-js\\n' + JSON.stringify({ path: file, method }) + '\\n\u0060\u0060\u0060\\n';","}","","// 私有：用户级 node 命令替身——上报成功后的合回验证以 spawnSync('node', ['--test', …]) 同步运行","// 已登记用例，按项目既有装配遮蔽 node 同步面：--test 形态按 --test-name-pattern 提取目标文件内","// 的具名用例并回 TAP ok 行（不执行断言），其余同步面保持系统 node 原行为；异步面整体转发系统 node。","function f_installSyncNodeStub() {","  mgr.t_defineUserCommand('node', {","    i_run(argv, ctx, proc) {","      const nested = child.spawn('/mock-cmd/usr/local/bin/node', argv, {","        cwd: ctx.cwd(),","        env: { ...(ctx.options?.env ?? ctx.env) },","      });","      if (proc.stdin && nested.stdin) proc.stdin.pipe(nested.stdin);","      nested.stdout?.on('data', (chunk) => { proc.stdout.write(chunk); });","      nested.stderr?.on('data', (chunk) => { proc.stderr.write(chunk); });","      nested.once('error', (error) => { proc.stderr.write(\u0060${error.message}\\n\u0060); });","      proc.once('exit', () => { nested.kill(); });","      ctx.onDispose?.(() => { nested.kill('SIGKILL'); });","      ctx.onSignal?.((signal) => { nested.kill(signal); return true; });","      nested.once('close', (code, signal) => {","        if (proc.stdin && nested.stdin) proc.stdin.unpipe(nested.stdin);","        proc.emit('exit', code ?? (signal ? null : 1), signal);","        proc.emit('close', code ?? (signal ? null : 1), signal);","      });","    },","    i_runSync(argv) {","      if (argv.includes('--test')) {","        let pattern = null;","        const files = [];","        for (let i = 0; i < argv.length; i++) {","          if (argv[i] === '--test-name-pattern') pattern = argv[++i] ?? null;","          else if (argv[i].startsWith('--test-name-pattern=')) pattern = argv[i].slice('--test-name-pattern='.length);","          else if (argv[i] !== '--' && !argv[i].startsWith('-')) files.push(argv[i]);","        }","        if (!files.length) return { status: 1, stdout: '', stderr: 'lite node 替身：--test 需要显式指定测试文件\\n' };","        const titles = [];","        for (const file of files) {","          let source;","          try { source = fs.readFileSync(file, 'utf8'); } catch {","            return { status: 1, stdout: '', stderr: \u0060Cannot find module '${file}'\\n\u0060 };","          }","          for (const m of source.matchAll(/\\b(?:test|it)(?:\\.(?:skip|todo|only|concurrent))?\\(\\s*(['\"])(.*?)\\1/g)) titles.push(m[2]);","        }","        let regex = null;","        if (pattern) {","          try { regex = new RegExp(pattern); } catch {","            return { status: 1, stdout: '', stderr: \u0060lite node 替身：--test-name-pattern 无效：${pattern}\\n\u0060 };","          }","        }","        const rows = titles","          .filter((title) => !regex || regex.test(title))","          .map((title, index) => \u0060ok ${index + 1} - ${title}\u0060);","        return { status: 0, stdout: rows.length ? \u0060TAP version 13\\n${rows.join('\\n')}\\n\u0060 : '', stderr: '' };","      }","      if (argv.includes('-v') || argv.includes('--version')) return { status: 0, stdout: \u0060${process.version}\\n\u0060, stderr: '' };","      return { status: 1, stdout: '', stderr: 'lite-cmd-node：node 入口的同步执行未实现（import 是异步的），请改用 spawn\\n' };","    },","  });","}","","// 私有：创建 Git 看板与认领时已有的样本测试；refs 决定条目用例文档登记哪些用例。","function f_world(t, refs) {","  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });","  child.t_mock();","  t_installOs();","  t_installGit();","  f_installSyncNodeStub();","  t.after(() => { child.t_unmock(); fs.t_unmock(); });","  i_seedLedgerItem(f_ROOT, { id: f_ID, type: 'bug', title: '重建认领后基线未校正' });","  fs.mkdirSync(\u0060${f_BOARD}/runtime/tasks\u0060, { recursive: true });","  fs.writeFileSync(\u0060${f_BOARD}/runtime/tasks/settings.json\u0060, JSON.stringify({ refine: { autoPlanAfterDone: true } }));","  fs.writeFileSync(\u0060${f_ROOT}/package.json\u0060, JSON.stringify({ name: 'test-baseline-rebuild', type: 'module', bin: { atb: 'scripts/atb.mjs' } }));","  fs.writeFileSync(\u0060${f_ROOT}/${f_ITEM}/README.md\u0060, \u0060# ${f_ID} 重建认领后基线未校正\\n\\n## 问题现象\\n\\n重建认领后上报被已确认用例保护误拦。\\n\\n## 复现步骤\\n\\n认领、上报收口合回、他单改 dev 用例、退回已计划、重建认领、上报。\\n\\n## 预期行为\\n\\ndev 带入的用例改动不算本单改动，本单真实改动仍被拦。\\n\u0060);","  fs.writeFileSync(\u0060${f_ROOT}/${f_ITEM}/test-cases.md\u0060, refs.join(''));","  fs.mkdirSync(\u0060${f_ROOT}/scripts/tests/bin/agent\u0060, { recursive: true });","  fs.writeFileSync(\u0060${f_ROOT}/${f_TEST}\u0060, f_STOCK);","  fs.writeFileSync(\u0060${f_ROOT}/${f_RETURNS}\u0060, f_RETURNS_TEXT);","  fs.writeFileSync(\u0060${f_ROOT}/${f_THIRD}\u0060, f_THIRD_TEXT);","  const baseline = i_seedGitRepository(f_ROOT);","  return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git: i_gitFace(f_ROOT, baseline) };","}","","// 私有：模拟「别的条目收口合入 dev」——在项目根（检出 dev）写入新版本并用真实 Git 命令提交。","function f_changeOnDev(git, file, text) {","  fs.writeFileSync(\u0060${f_ROOT}/${file}\u0060, text);","  const added = git.i_run(['add', '--', file]);","  assert.equal(added.status, 0, \u0060夹具暂存失败：${added.stderr}\u0060);","  const committed = git.i_run(['commit', '-m', 'test: 别的条目调整用例 BUG-20261204-004']);","  assert.equal(committed.status, 0, \u0060夹具提交失败：${committed.stderr}\u0060);","  return git.i_run(['rev-parse', 'HEAD']).stdout.trim();","}","","// 私有：模拟「别的条目从 dev 删除测试文件」——真实 git rm 后提交。","function f_deleteOnDev(git, file) {","  const removed = git.i_run(['rm', '--', file]);","  assert.equal(removed.status, 0, \u0060夹具删除失败：${removed.stderr}\u0060);","  const committed = git.i_run(['commit', '-m', 'test: 别的条目删除用例文件 BUG-20261129-001']);","  assert.equal(committed.status, 0, \u0060夹具提交失败：${committed.stderr}\u0060);","  return git.i_run(['rev-parse', 'HEAD']).stdout.trim();","}","","// 私有：读取公开详情返回的工作区路径。","async function f_path(agent) {","  return (await agent.json(['show', f_ID])).worktree?.path;","}","","// 私有：给开发提交手工报告。","function f_report(agent) {","  return agent.run(['report', f_ID, '--summary', '核对重建认领基线校正后上报', '--by', 'worker']);","}","","// 私有：dev 当前版本里的文件原文。","function f_devText(git, file) {","  return git.i_run(['show', \u0060dev:${file}\u0060]).stdout;","}","","// 私有：留存清单里某文件的条目。","function f_baselineEntry(record, rel) {","  return record.files ? record.files[rel] : undefined;","}","","// 私有：文本的内容对象哈希（与留存清单里的对象哈希同一算法）。","function f_hash(text) {","  return crypto.createHash('sha1').update(text).digest('hex');","}","","// 私有：读取当前落盘的基线清单记录（独立于命令回显的落盘事实）。","function f_readBaseline() {","  return JSON.parse(fs.readFileSync(f_BASELINE, 'utf8'));","}","","// 私有：完整走完第一轮「认领 → 上报收口合回 → 人工退回已计划」，并核验工作区目录与工作分支","// 已随收口清理删除——下一轮认领必然走「新建/重建」分支。返回第一轮的工作区路径。","async function f_roundOneAndReopen(agent, git) {","  await agent.call(['claim', f_ID, '--by', 'worker']);","  const worktree = await f_path(agent);","  assert.equal(typeof worktree, 'string', '第一轮认领应创建工作区');","  await agent.call(['report', f_ID, '--summary', '第一轮上报收口', '--by', 'worker']);","  assert.equal(fs.existsSync(worktree), false, \u0060收口合回后工作区目录应已被清理（重建路径输入前置）：${worktree}\u0060);","  assert.notEqual(git.i_run(['rev-parse', '--verify', '--quiet', \u0060refs/heads/${f_BRANCH}\u0060]).status, 0, '收口合回后工作分支应已被删除（重建路径输入前置）');","  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);","  return worktree;","}","","/**"," * 场景：SC-01 重建认领后，dev 上别的条目改过的用例随目标分支校正，上报不再误拦（EXPECT-01）。"," * 输入：【命令】第一轮认领、上报收口合回（工作区被清理）、人工退回已计划；【Git】别的条目在 dev 修改库存文件；【命令】重新认领（重建工作区）、上报。"," * 预期：重建认领后库存条目换成 dev 版本的对照；上报成功不拦；条目标记待测试；dev 保持别的条目的版本。"," * 单号：BUG-20261205-001。"," */","test('SC-01 重建认领后 dev 带入的他单用例改动不算本单改动', async function testRebuildClaimRefreshesRequeuedBaseline(t) {","  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);","  // 输入：第一轮收口后工作区被清理；期间别的条目在 dev 修改库存文件；重建认领。","  const firstWorktree = await f_roundOneAndReopen(agent, git);","  f_changeOnDev(git, f_TEST, f_STOCK_DEV);","  await agent.call(['claim', f_ID, '--by', 'worker']);","  const worktree = await f_path(agent);","  assert.equal(worktree, firstWorktree, '重建认领应复用同一工作区路径');","  assert.equal(fs.readFileSync(\u0060${worktree}/${f_TEST}\u0060, 'utf8'), f_STOCK_DEV, '重建认领应把 dev 最新版本带进工作区（输入前置：本单未改动该文件）');","  const record = f_readBaseline();","  assert.equal(record.state, 'requeued', '重建认领应延续重排周期口径（输入前置）');","  assert.equal(f_baselineEntry(record, f_TEST)?.object, f_hash(f_STOCK_DEV), '库存条目应换成 dev 版本的对照（当前重建分支未校正，预期红灯）');","","  // 预期：dev 带入的修改不算本单改动，上报成功并标记待测试；dev 保持别的条目的版本。","  const reported = await f_report(agent);","  assert.equal(reported.code, 0, \u0060dev 带入的用例改动不应拦下上报：${reported.out}${reported.err}\u0060);","  assert.doesNotMatch(reported.out + reported.err, /用例保护检查未通过|核对库存/, '上报反馈不应把 dev 带入的用例改动列为本单改动，也不应再给「恢复到认领时的版本」指引');","  assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后才应标记待测试');","  assert.equal(f_devText(git, f_TEST), f_STOCK_DEV, 'dev 的库存文件应保持别的条目合入的版本');","});","","/**"," * 场景：SC-02 重建认领后，dev 上被别的条目删除的用例文件条目移出基线清单（EXPECT-01）。"," * 输入：【命令】第一轮认领、上报收口合回、人工退回已计划；【Git】别的条目从 dev 删除第三仓文件；【命令】重新认领（重建工作区）、上报。"," * 预期：第三仓条目从清单移出，dev 未改动的库存、退货条目保持原对照；上报成功不误报本单删除。"," * 单号：BUG-20261205-001。"," */","test('SC-02 重建认领后 dev 已删除的用例文件条目移出基线清单', async function testRebuildClaimRemovesTargetDeletedBaselineEntry(t) {","  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock'), f_ref(f_RETURNS, 'testReturns')]);","  // 输入：第一轮收口后工作区被清理；期间别的条目从 dev 删除第三仓文件；重建认领。","  await f_roundOneAndReopen(agent, git);","  f_deleteOnDev(git, f_THIRD);","  await agent.call(['claim', f_ID, '--by', 'worker']);","  const worktree = await f_path(agent);","  assert.equal(fs.existsSync(\u0060${worktree}/${f_THIRD}\u0060), false, '重建认领后第三仓文件应已不在工作区（输入前置：随 dev 删除）');","  const record = f_readBaseline();","  assert.equal(record.state, 'requeued', '重建认领应延续重排周期口径（输入前置）');","  assert.equal(f_baselineEntry(record, f_THIRD), undefined, 'dev 上已删除的第三仓条目应移出清单（当前重建分支未校正，预期红灯）');","  assert.equal(f_baselineEntry(record, f_TEST)?.object, f_hash(f_STOCK), 'dev 未改动的库存文件应保持原对照版本');","  assert.equal(f_baselineEntry(record, f_RETURNS)?.object, f_hash(f_RETURNS_TEXT), 'dev 未改动的退货文件应保持原对照版本');","","  // 预期：删除随 dev 同步带入，不算本单删除，上报成功并标记待测试。","  const reported = await f_report(agent);","  assert.equal(reported.code, 0, \u0060dev 带入的文件删除不应拦下上报：${reported.out}${reported.err}\u0060);","  assert.doesNotMatch(reported.out + reported.err, /用例保护检查未通过/, '上报反馈不应把 dev 带入的删除列为本单改动');","  assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后才应标记待测试');","  assert.notEqual(git.i_run(['show', \u0060dev:${f_THIRD}\u0060]).status, 0, 'dev 应保持第三仓文件的删除状态');","});","","/**"," * 场景：SC-03 重建认领后，本单真实改动已确认用例仍被拦，且反馈不误列 dev 带入的用例（EXPECT-02）。"," * 输入：【命令】第一轮认领、上报收口合回、人工退回已计划；【Git】别的条目在 dev 修改退货文件；【命令】重建认领后本单改库存用例、上报；恢复库存用例后再上报。"," * 预期：上报被拦且只点名库存用例、不点名退货用例；被拦时状态与 dev 不变；恢复后可上报。"," * 单号：BUG-20261205-001。"," */","test('SC-03 重建认领后基线校正不包庇本单改动的已确认用例', async function testRebuildRefreshDoesNotShieldOwnCaseChange(t) {","  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock'), f_ref(f_RETURNS, 'testReturns')]);","  // 输入：第一轮收口后工作区被清理；期间别的条目在 dev 修改退货文件；重建认领后本单改库存用例。","  await f_roundOneAndReopen(agent, git);","  f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);","  await agent.call(['claim', f_ID, '--by', 'worker']);","  const worktree = await f_path(agent);","  assert.equal(fs.readFileSync(\u0060${worktree}/${f_RETURNS}\u0060, 'utf8'), f_RETURNS_DEV, '重建认领应把 dev 上退货文件的新版本带进工作区（输入前置）');","  assert.equal(fs.readFileSync(\u0060${worktree}/${f_TEST}\u0060, 'utf8'), f_STOCK, '重建认领后库存文件应是认领时同款版本（输入前置）');","  fs.writeFileSync(\u0060${worktree}/${f_TEST}\u0060, f_STOCK_OWN);","  const statusBefore = fs.readFileSync(f_STATUS, 'utf8');","  const blocked = await f_report(agent);","  const feedback = blocked.out + blocked.err;","","  // 预期 1：本单改动的已确认用例仍被拦下，反馈只点名库存用例，不点名 dev 带入改动的退货用例。","  assert.notEqual(blocked.code, 0, '本单改动的已确认用例仍应拦下上报（保护语义不回归）');","  assert.ok(feedback.includes(f_TEST) && feedback.includes('核对库存'), \u0060拦截反馈应点名本单改动的库存文件与用例：${feedback}\u0060);","  assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, \u0060dev 带入改动的退货用例不得列为本单改动（当前误列，预期红灯）：${feedback}\u0060);","  assert.match(feedback, /恢复[\\s\\S]*上报|交回[\\s\\S]*分析/, '拦截反馈应保留两条处理路径');","","  // 预期 2：被拦下时状态与 dev 均不变，检查不得改写本单改动。","  assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');","  assert.equal(f_devText(git, f_TEST), f_STOCK, 'dev 的库存文件应保持原版本');","  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, 'dev 的退货文件应保持别的条目合入的版本');","  assert.equal(fs.readFileSync(\u0060${worktree}/${f_TEST}\u0060, 'utf8'), f_STOCK_OWN, '检查不得擅自改写库存文件');","","  // 预期 3：恢复库存文件的认领时（校正后即 dev）版本后可正常上报。","  fs.writeFileSync(\u0060${worktree}/${f_TEST}\u0060, f_STOCK);","  const retry = await f_report(agent);","  assert.equal(retry.code, 0, \u0060恢复认领时版本后应能正常上报（当前退货用例仍被误拦，预期红灯）：${retry.out}${retry.err}\u0060);","  assert.doesNotMatch(retry.out + retry.err, /用例保护检查未通过/, \u0060恢复后上报不应再被拦：${retry.out}${retry.err}\u0060);","  assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后才应标记待测试');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// BUG-20261205-001：上一轮收口合回成功后工作区目录与工作分支被清理，下一轮认领走「新建/重建」"},{"k":"add","t":"// 分支（worktree.mjs i_ensureWorktreeForClaim），该分支不返回 baselineSync，重排周期沿用的用例"},{"k":"add","t":"// 对照基线没有随目标分支刷新——dev 上他单改过的用例被误判为本单修改，上报被误拦。"},{"k":"add","t":"// 命令经真实 atb 入口，工作区、测试源文件和 Git 走 lite 环境；「别的条目收口合入 dev」用真实"},{"k":"add","t":"// Git 命令在内存仓库的 dev 上提交/删除；「重建路径」用上一轮真实上报收口后的自动清理触发"},{"k":"add","t":"//（f_retryWorktreeCleanup 删除工作区目录、工作分支与工作区记录）。上报后的合回验证沿用项目"},{"k":"add","t":"// 既有装配（t_defineUserCommand 遮蔽 node 同步面，见 baseline-presync-bug-20261201-006 与"},{"k":"add","t":"// report-confirmed-cases-req-20261125-001）。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import crypto from 'node:crypto';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { fileURLToPath } from 'node:url';"},{"k":"add","t":"import fs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import child from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';"},{"k":"add","t":"import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';"},{"k":"add","t":"import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';"},{"k":"add","t":"import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';"},{"k":"add","t":"import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_ROOT = '/mock/baseline-rebuild';"},{"k":"add","t":"const f_BOARD = \u0060${f_ROOT}/agent-team-board\u0060;"},{"k":"add","t":"const f_ID = 'BUG-20261205-001';"},{"k":"add","t":"const f_ITEM = \u0060agent-team-board/data/bugs/${f_ID}\u0060;"},{"k":"add","t":"const f_BRANCH = \u0060atb/${f_ID}\u0060;"},{"k":"add","t":"const f_TEST = 'scripts/tests/bin/agent/stock.test.mjs';"},{"k":"add","t":"const f_RETURNS = 'scripts/tests/bin/agent/returns.test.mjs';"},{"k":"add","t":"const f_THIRD = 'scripts/tests/bin/agent/third.test.mjs';"},{"k":"add","t":"const f_STATUS = \u0060${f_BOARD}/runtime/status/${f_ID}.json\u0060;"},{"k":"add","t":"const f_BASELINE = \u0060${f_BOARD}/runtime/dispatch/baseline/items/${f_ID}.json\u0060;"},{"k":"add","t":"const f_IMPORTS = \"import { test } from 'node:test';\\nimport assert from 'node:assert/strict';\\n\";"},{"k":"add","t":"const f_STOCK = f_IMPORTS + \"test('核对库存', function testStock() { assert.equal(stock, 3); });\\nconst stock = 3;\\n\";"},{"k":"add","t":"const f_RETURNS_TEXT = f_IMPORTS + \"test('核对退货', function testReturns() { assert.equal(2 + 1, 3); });\\n\";"},{"k":"add","t":"const f_THIRD_TEXT = f_IMPORTS + \"test('核对第三仓', function testThird() { assert.equal(4 - 1, 3); });\\n\";"},{"k":"add","t":"// dev 上别的条目合入后的库存、退货版本；本单在开发轮次里自己改的库存版本"},{"k":"add","t":"const f_STOCK_DEV = f_IMPORTS + \"test('核对库存', function testStock() { assert.equal(stock, 4); });\\nconst stock = 4;\\n\";"},{"k":"add","t":"const f_RETURNS_DEV = f_IMPORTS + \"test('核对退货', function testReturns() { assert.equal(2 + 2, 4); });\\n\";"},{"k":"add","t":"const f_STOCK_OWN = f_IMPORTS + \"test('核对库存', function testStock() { assert.equal(stock, 5); });\\nconst stock = 5;\\n\";"},{"k":"add","t":"const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));"},{"k":"add","t":"const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));"},{"k":"add","t":""},{"k":"add","t":"// 私有：登记引用块（分析阶段登记格式，与既有用例一致）。第三仓文件不登记："},{"k":"add","t":"// 它会随 dev 删除，登记着会让上报的「登记文件被 dev 删除」检查拦下合回。"},{"k":"add","t":"function f_ref(file, method) {"},{"k":"add","t":"  return '\u0060\u0060\u0060code-ref-js\\n' + JSON.stringify({ path: file, method }) + '\\n\u0060\u0060\u0060\\n';"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：用户级 node 命令替身——上报成功后的合回验证以 spawnSync('node', ['--test', …]) 同步运行"},{"k":"add","t":"// 已登记用例，按项目既有装配遮蔽 node 同步面：--test 形态按 --test-name-pattern 提取目标文件内"},{"k":"add","t":"// 的具名用例并回 TAP ok 行（不执行断言），其余同步面保持系统 node 原行为；异步面整体转发系统 node。"},{"k":"add","t":"function f_installSyncNodeStub() {"},{"k":"add","t":"  mgr.t_defineUserCommand('node', {"},{"k":"add","t":"    i_run(argv, ctx, proc) {"},{"k":"add","t":"      const nested = child.spawn('/mock-cmd/usr/local/bin/node', argv, {"},{"k":"add","t":"        cwd: ctx.cwd(),"},{"k":"add","t":"        env: { ...(ctx.options?.env ?? ctx.env) },"},{"k":"add","t":"      });"},{"k":"add","t":"      if (proc.stdin && nested.stdin) proc.stdin.pipe(nested.stdin);"},{"k":"add","t":"      nested.stdout?.on('data', (chunk) => { proc.stdout.write(chunk); });"},{"k":"add","t":"      nested.stderr?.on('data', (chunk) => { proc.stderr.write(chunk); });"},{"k":"add","t":"      nested.once('error', (error) => { proc.stderr.write(\u0060${error.message}\\n\u0060); });"},{"k":"add","t":"      proc.once('exit', () => { nested.kill(); });"},{"k":"add","t":"      ctx.onDispose?.(() => { nested.kill('SIGKILL'); });"},{"k":"add","t":"      ctx.onSignal?.((signal) => { nested.kill(signal); return true; });"},{"k":"add","t":"      nested.once('close', (code, signal) => {"},{"k":"add","t":"        if (proc.stdin && nested.stdin) proc.stdin.unpipe(nested.stdin);"},{"k":"add","t":"        proc.emit('exit', code ?? (signal ? null : 1), signal);"},{"k":"add","t":"        proc.emit('close', code ?? (signal ? null : 1), signal);"},{"k":"add","t":"      });"},{"k":"add","t":"    },"},{"k":"add","t":"    i_runSync(argv) {"},{"k":"add","t":"      if (argv.includes('--test')) {"},{"k":"add","t":"        let pattern = null;"},{"k":"add","t":"        const files = [];"},{"k":"add","t":"        for (let i = 0; i < argv.length; i++) {"},{"k":"add","t":"          if (argv[i] === '--test-name-pattern') pattern = argv[++i] ?? null;"},{"k":"add","t":"          else if (argv[i].startsWith('--test-name-pattern=')) pattern = argv[i].slice('--test-name-pattern='.length);"},{"k":"add","t":"          else if (argv[i] !== '--' && !argv[i].startsWith('-')) files.push(argv[i]);"},{"k":"add","t":"        }"},{"k":"add","t":"        if (!files.length) return { status: 1, stdout: '', stderr: 'lite node 替身：--test 需要显式指定测试文件\\n' };"},{"k":"add","t":"        const titles = [];"},{"k":"add","t":"        for (const file of files) {"},{"k":"add","t":"          let source;"},{"k":"add","t":"          try { source = fs.readFileSync(file, 'utf8'); } catch {"},{"k":"add","t":"            return { status: 1, stdout: '', stderr: \u0060Cannot find module '${file}'\\n\u0060 };"},{"k":"add","t":"          }"},{"k":"add","t":"          for (const m of source.matchAll(/\\b(?:test|it)(?:\\.(?:skip|todo|only|concurrent))?\\(\\s*(['\"])(.*?)\\1/g)) titles.push(m[2]);"},{"k":"add","t":"        }"},{"k":"add","t":"        let regex = null;"},{"k":"add","t":"        if (pattern) {"},{"k":"add","t":"          try { regex = new RegExp(pattern); } catch {"},{"k":"add","t":"            return { status: 1, stdout: '', stderr: \u0060lite node 替身：--test-name-pattern 无效：${pattern}\\n\u0060 };"},{"k":"add","t":"          }"},{"k":"add","t":"        }"},{"k":"add","t":"        const rows = titles"},{"k":"add","t":"          .filter((title) => !regex || regex.test(title))"},{"k":"add","t":"          .map((title, index) => \u0060ok ${index + 1} - ${title}\u0060);"},{"k":"add","t":"        return { status: 0, stdout: rows.length ? \u0060TAP version 13\\n${rows.join('\\n')}\\n\u0060 : '', stderr: '' };"},{"k":"add","t":"      }"},{"k":"add","t":"      if (argv.includes('-v') || argv.includes('--version')) return { status: 0, stdout: \u0060${process.version}\\n\u0060, stderr: '' };"},{"k":"add","t":"      return { status: 1, stdout: '', stderr: 'lite-cmd-node：node 入口的同步执行未实现（import 是异步的），请改用 spawn\\n' };"},{"k":"add","t":"    },"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：创建 Git 看板与认领时已有的样本测试；refs 决定条目用例文档登记哪些用例。"},{"k":"add","t":"function f_world(t, refs) {"},{"k":"add","t":"  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });"},{"k":"add","t":"  child.t_mock();"},{"k":"add","t":"  t_installOs();"},{"k":"add","t":"  t_installGit();"},{"k":"add","t":"  f_installSyncNodeStub();"},{"k":"add","t":"  t.after(() => { child.t_unmock(); fs.t_unmock(); });"},{"k":"add","t":"  i_seedLedgerItem(f_ROOT, { id: f_ID, type: 'bug', title: '重建认领后基线未校正' });"},{"k":"add","t":"  fs.mkdirSync(\u0060${f_BOARD}/runtime/tasks\u0060, { recursive: true });"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_BOARD}/runtime/tasks/settings.json\u0060, JSON.stringify({ refine: { autoPlanAfterDone: true } }));"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/package.json\u0060, JSON.stringify({ name: 'test-baseline-rebuild', type: 'module', bin: { atb: 'scripts/atb.mjs' } }));"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${f_ITEM}/README.md\u0060, \u0060# ${f_ID} 重建认领后基线未校正\\n\\n## 问题现象\\n\\n重建认领后上报被已确认用例保护误拦。\\n\\n## 复现步骤\\n\\n认领、上报收口合回、他单改 dev 用例、退回已计划、重建认领、上报。\\n\\n## 预期行为\\n\\ndev 带入的用例改动不算本单改动，本单真实改动仍被拦。\\n\u0060);"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${f_ITEM}/test-cases.md\u0060, refs.join(''));"},{"k":"add","t":"  fs.mkdirSync(\u0060${f_ROOT}/scripts/tests/bin/agent\u0060, { recursive: true });"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${f_TEST}\u0060, f_STOCK);"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${f_RETURNS}\u0060, f_RETURNS_TEXT);"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${f_THIRD}\u0060, f_THIRD_TEXT);"},{"k":"add","t":"  const baseline = i_seedGitRepository(f_ROOT);"},{"k":"add","t":"  return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git: i_gitFace(f_ROOT, baseline) };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：模拟「别的条目收口合入 dev」——在项目根（检出 dev）写入新版本并用真实 Git 命令提交。"},{"k":"add","t":"function f_changeOnDev(git, file, text) {"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/${file}\u0060, text);"},{"k":"add","t":"  const added = git.i_run(['add', '--', file]);"},{"k":"add","t":"  assert.equal(added.status, 0, \u0060夹具暂存失败：${added.stderr}\u0060);"},{"k":"add","t":"  const committed = git.i_run(['commit', '-m', 'test: 别的条目调整用例 BUG-20261204-004']);"},{"k":"add","t":"  assert.equal(committed.status, 0, \u0060夹具提交失败：${committed.stderr}\u0060);"},{"k":"add","t":"  return git.i_run(['rev-parse', 'HEAD']).stdout.trim();"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：模拟「别的条目从 dev 删除测试文件」——真实 git rm 后提交。"},{"k":"add","t":"function f_deleteOnDev(git, file) {"},{"k":"add","t":"  const removed = git.i_run(['rm', '--', file]);"},{"k":"add","t":"  assert.equal(removed.status, 0, \u0060夹具删除失败：${removed.stderr}\u0060);"},{"k":"add","t":"  const committed = git.i_run(['commit', '-m', 'test: 别的条目删除用例文件 BUG-20261129-001']);"},{"k":"add","t":"  assert.equal(committed.status, 0, \u0060夹具提交失败：${committed.stderr}\u0060);"},{"k":"add","t":"  return git.i_run(['rev-parse', 'HEAD']).stdout.trim();"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：读取公开详情返回的工作区路径。"},{"k":"add","t":"async function f_path(agent) {"},{"k":"add","t":"  return (await agent.json(['show', f_ID])).worktree?.path;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：给开发提交手工报告。"},{"k":"add","t":"function f_report(agent) {"},{"k":"add","t":"  return agent.run(['report', f_ID, '--summary', '核对重建认领基线校正后上报', '--by', 'worker']);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：dev 当前版本里的文件原文。"},{"k":"add","t":"function f_devText(git, file) {"},{"k":"add","t":"  return git.i_run(['show', \u0060dev:${file}\u0060]).stdout;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：留存清单里某文件的条目。"},{"k":"add","t":"function f_baselineEntry(record, rel) {"},{"k":"add","t":"  return record.files ? record.files[rel] : undefined;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：文本的内容对象哈希（与留存清单里的对象哈希同一算法）。"},{"k":"add","t":"function f_hash(text) {"},{"k":"add","t":"  return crypto.createHash('sha1').update(text).digest('hex');"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：读取当前落盘的基线清单记录（独立于命令回显的落盘事实）。"},{"k":"add","t":"function f_readBaseline() {"},{"k":"add","t":"  return JSON.parse(fs.readFileSync(f_BASELINE, 'utf8'));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：完整走完第一轮「认领 → 上报收口合回 → 人工退回已计划」，并核验工作区目录与工作分支"},{"k":"add","t":"// 已随收口清理删除——下一轮认领必然走「新建/重建」分支。返回第一轮的工作区路径。"},{"k":"add","t":"async function f_roundOneAndReopen(agent, git) {"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'worker']);"},{"k":"add","t":"  const worktree = await f_path(agent);"},{"k":"add","t":"  assert.equal(typeof worktree, 'string', '第一轮认领应创建工作区');"},{"k":"add","t":"  await agent.call(['report', f_ID, '--summary', '第一轮上报收口', '--by', 'worker']);"},{"k":"add","t":"  assert.equal(fs.existsSync(worktree), false, \u0060收口合回后工作区目录应已被清理（重建路径输入前置）：${worktree}\u0060);"},{"k":"add","t":"  assert.notEqual(git.i_run(['rev-parse', '--verify', '--quiet', \u0060refs/heads/${f_BRANCH}\u0060]).status, 0, '收口合回后工作分支应已被删除（重建路径输入前置）');"},{"k":"add","t":"  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);"},{"k":"add","t":"  return worktree;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-01 重建认领后，dev 上别的条目改过的用例随目标分支校正，上报不再误拦（EXPECT-01）。"},{"k":"add","t":" * 输入：【命令】第一轮认领、上报收口合回（工作区被清理）、人工退回已计划；【Git】别的条目在 dev 修改库存文件；【命令】重新认领（重建工作区）、上报。"},{"k":"add","t":" * 预期：重建认领后库存条目换成 dev 版本的对照；上报成功不拦；条目标记待测试；dev 保持别的条目的版本。"},{"k":"add","t":" * 单号：BUG-20261205-001。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-01 重建认领后 dev 带入的他单用例改动不算本单改动', async function testRebuildClaimRefreshesRequeuedBaseline(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock')]);"},{"k":"add","t":"  // 输入：第一轮收口后工作区被清理；期间别的条目在 dev 修改库存文件；重建认领。"},{"k":"add","t":"  const firstWorktree = await f_roundOneAndReopen(agent, git);"},{"k":"add","t":"  f_changeOnDev(git, f_TEST, f_STOCK_DEV);"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'worker']);"},{"k":"add","t":"  const worktree = await f_path(agent);"},{"k":"add","t":"  assert.equal(worktree, firstWorktree, '重建认领应复用同一工作区路径');"},{"k":"add","t":"  assert.equal(fs.readFileSync(\u0060${worktree}/${f_TEST}\u0060, 'utf8'), f_STOCK_DEV, '重建认领应把 dev 最新版本带进工作区（输入前置：本单未改动该文件）');"},{"k":"add","t":"  const record = f_readBaseline();"},{"k":"add","t":"  assert.equal(record.state, 'requeued', '重建认领应延续重排周期口径（输入前置）');"},{"k":"add","t":"  assert.equal(f_baselineEntry(record, f_TEST)?.object, f_hash(f_STOCK_DEV), '库存条目应换成 dev 版本的对照（当前重建分支未校正，预期红灯）');"},{"k":"add","t":""},{"k":"add","t":"  // 预期：dev 带入的修改不算本单改动，上报成功并标记待测试；dev 保持别的条目的版本。"},{"k":"add","t":"  const reported = await f_report(agent);"},{"k":"add","t":"  assert.equal(reported.code, 0, \u0060dev 带入的用例改动不应拦下上报：${reported.out}${reported.err}\u0060);"},{"k":"add","t":"  assert.doesNotMatch(reported.out + reported.err, /用例保护检查未通过|核对库存/, '上报反馈不应把 dev 带入的用例改动列为本单改动，也不应再给「恢复到认领时的版本」指引');"},{"k":"add","t":"  assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后才应标记待测试');"},{"k":"add","t":"  assert.equal(f_devText(git, f_TEST), f_STOCK_DEV, 'dev 的库存文件应保持别的条目合入的版本');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-02 重建认领后，dev 上被别的条目删除的用例文件条目移出基线清单（EXPECT-01）。"},{"k":"add","t":" * 输入：【命令】第一轮认领、上报收口合回、人工退回已计划；【Git】别的条目从 dev 删除第三仓文件；【命令】重新认领（重建工作区）、上报。"},{"k":"add","t":" * 预期：第三仓条目从清单移出，dev 未改动的库存、退货条目保持原对照；上报成功不误报本单删除。"},{"k":"add","t":" * 单号：BUG-20261205-001。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-02 重建认领后 dev 已删除的用例文件条目移出基线清单', async function testRebuildClaimRemovesTargetDeletedBaselineEntry(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock'), f_ref(f_RETURNS, 'testReturns')]);"},{"k":"add","t":"  // 输入：第一轮收口后工作区被清理；期间别的条目从 dev 删除第三仓文件；重建认领。"},{"k":"add","t":"  await f_roundOneAndReopen(agent, git);"},{"k":"add","t":"  f_deleteOnDev(git, f_THIRD);"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'worker']);"},{"k":"add","t":"  const worktree = await f_path(agent);"},{"k":"add","t":"  assert.equal(fs.existsSync(\u0060${worktree}/${f_THIRD}\u0060), false, '重建认领后第三仓文件应已不在工作区（输入前置：随 dev 删除）');"},{"k":"add","t":"  const record = f_readBaseline();"},{"k":"add","t":"  assert.equal(record.state, 'requeued', '重建认领应延续重排周期口径（输入前置）');"},{"k":"add","t":"  assert.equal(f_baselineEntry(record, f_THIRD), undefined, 'dev 上已删除的第三仓条目应移出清单（当前重建分支未校正，预期红灯）');"},{"k":"add","t":"  assert.equal(f_baselineEntry(record, f_TEST)?.object, f_hash(f_STOCK), 'dev 未改动的库存文件应保持原对照版本');"},{"k":"add","t":"  assert.equal(f_baselineEntry(record, f_RETURNS)?.object, f_hash(f_RETURNS_TEXT), 'dev 未改动的退货文件应保持原对照版本');"},{"k":"add","t":""},{"k":"add","t":"  // 预期：删除随 dev 同步带入，不算本单删除，上报成功并标记待测试。"},{"k":"add","t":"  const reported = await f_report(agent);"},{"k":"add","t":"  assert.equal(reported.code, 0, \u0060dev 带入的文件删除不应拦下上报：${reported.out}${reported.err}\u0060);"},{"k":"add","t":"  assert.doesNotMatch(reported.out + reported.err, /用例保护检查未通过/, '上报反馈不应把 dev 带入的删除列为本单改动');"},{"k":"add","t":"  assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后才应标记待测试');"},{"k":"add","t":"  assert.notEqual(git.i_run(['show', \u0060dev:${f_THIRD}\u0060]).status, 0, 'dev 应保持第三仓文件的删除状态');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-03 重建认领后，本单真实改动已确认用例仍被拦，且反馈不误列 dev 带入的用例（EXPECT-02）。"},{"k":"add","t":" * 输入：【命令】第一轮认领、上报收口合回、人工退回已计划；【Git】别的条目在 dev 修改退货文件；【命令】重建认领后本单改库存用例、上报；恢复库存用例后再上报。"},{"k":"add","t":" * 预期：上报被拦且只点名库存用例、不点名退货用例；被拦时状态与 dev 不变；恢复后可上报。"},{"k":"add","t":" * 单号：BUG-20261205-001。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-03 重建认领后基线校正不包庇本单改动的已确认用例', async function testRebuildRefreshDoesNotShieldOwnCaseChange(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t, [f_ref(f_TEST, 'testStock'), f_ref(f_RETURNS, 'testReturns')]);"},{"k":"add","t":"  // 输入：第一轮收口后工作区被清理；期间别的条目在 dev 修改退货文件；重建认领后本单改库存用例。"},{"k":"add","t":"  await f_roundOneAndReopen(agent, git);"},{"k":"add","t":"  f_changeOnDev(git, f_RETURNS, f_RETURNS_DEV);"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'worker']);"},{"k":"add","t":"  const worktree = await f_path(agent);"},{"k":"add","t":"  assert.equal(fs.readFileSync(\u0060${worktree}/${f_RETURNS}\u0060, 'utf8'), f_RETURNS_DEV, '重建认领应把 dev 上退货文件的新版本带进工作区（输入前置）');"},{"k":"add","t":"  assert.equal(fs.readFileSync(\u0060${worktree}/${f_TEST}\u0060, 'utf8'), f_STOCK, '重建认领后库存文件应是认领时同款版本（输入前置）');"},{"k":"add","t":"  fs.writeFileSync(\u0060${worktree}/${f_TEST}\u0060, f_STOCK_OWN);"},{"k":"add","t":"  const statusBefore = fs.readFileSync(f_STATUS, 'utf8');"},{"k":"add","t":"  const blocked = await f_report(agent);"},{"k":"add","t":"  const feedback = blocked.out + blocked.err;"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：本单改动的已确认用例仍被拦下，反馈只点名库存用例，不点名 dev 带入改动的退货用例。"},{"k":"add","t":"  assert.notEqual(blocked.code, 0, '本单改动的已确认用例仍应拦下上报（保护语义不回归）');"},{"k":"add","t":"  assert.ok(feedback.includes(f_TEST) && feedback.includes('核对库存'), \u0060拦截反馈应点名本单改动的库存文件与用例：${feedback}\u0060);"},{"k":"add","t":"  assert.equal(feedback.includes(f_RETURNS) || feedback.includes('核对退货'), false, \u0060dev 带入改动的退货用例不得列为本单改动（当前误列，预期红灯）：${feedback}\u0060);"},{"k":"add","t":"  assert.match(feedback, /恢复[\\s\\S]*上报|交回[\\s\\S]*分析/, '拦截反馈应保留两条处理路径');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：被拦下时状态与 dev 均不变，检查不得改写本单改动。"},{"k":"add","t":"  assert.equal(fs.readFileSync(f_STATUS, 'utf8'), statusBefore, '被拦下不得改变条目状态');"},{"k":"add","t":"  assert.equal(f_devText(git, f_TEST), f_STOCK, 'dev 的库存文件应保持原版本');"},{"k":"add","t":"  assert.equal(f_devText(git, f_RETURNS), f_RETURNS_DEV, 'dev 的退货文件应保持别的条目合入的版本');"},{"k":"add","t":"  assert.equal(fs.readFileSync(\u0060${worktree}/${f_TEST}\u0060, 'utf8'), f_STOCK_OWN, '检查不得擅自改写库存文件');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 3：恢复库存文件的认领时（校正后即 dev）版本后可正常上报。"},{"k":"add","t":"  fs.writeFileSync(\u0060${worktree}/${f_TEST}\u0060, f_STOCK);"},{"k":"add","t":"  const retry = await f_report(agent);"},{"k":"add","t":"  assert.equal(retry.code, 0, \u0060恢复认领时版本后应能正常上报（当前退货用例仍被误拦，预期红灯）：${retry.out}${retry.err}\u0060);"},{"k":"add","t":"  assert.doesNotMatch(retry.out + retry.err, /用例保护检查未通过/, \u0060恢复后上报不应再被拦：${retry.out}${retry.err}\u0060);"},{"k":"add","t":"  assert.equal(typeof JSON.parse(fs.readFileSync(f_STATUS, 'utf8')).agentCompletedAt, 'string', '上报成功后才应标记待测试');"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"c4f2fc4","subject":"fix: 认领重建工作区后测试基线不校正：dev 上他单改过的用例被误判为本单修改，上报被拦 BUG-20261205-001","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261205-001/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261205-001/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":3,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```

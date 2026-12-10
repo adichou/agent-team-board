@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261204-007 AI 测试支持 10 个需求并发 — 界面演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --border: #e2e5ea; --text: #1f2329; --muted: #6b7280;
+    --primary: #2563eb; --primary-weak: #eff6ff; --ok: #16a34a; --ok-weak: #f0fdf4;
+    --warn: #b45309; --warn-weak: #fffbeb; --danger: #dc2626; --chip-bg: #eef2f7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .demo-bar { max-width: 880px; margin: 0 auto 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .demo-bar .title { font-weight: 600; margin-right: auto; }
+  button.btn { border: 1px solid var(--border); background: var(--card); color: var(--text);
+    border-radius: 6px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+  button.btn:hover { border-color: var(--primary); color: var(--primary); }
+  button.btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  button.btn.primary:hover { opacity: .9; color: #fff; }
+  button.btn.danger { color: var(--danger); }
+  button.btn.active { background: var(--primary-weak); border-color: var(--primary); color: var(--primary); }
+  .panel { max-width: 880px; margin: 0 auto; background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 18px 20px 22px; }
+  h4.dev-loop { margin: 0 0 10px; font-size: 16px; }
+  .status-line { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; background: var(--chip-bg); }
+  .chip.s-running { background: var(--primary-weak); color: var(--primary); }
+  .chip.s-aborted { background: var(--warn-weak); color: var(--warn); }
+  .muted { color: var(--muted); font-size: 12px; }
+  .notice { border: 1px solid var(--border); background: var(--primary-weak); color: var(--text);
+    border-radius: 6px; padding: 8px 12px; font-size: 13px; margin: 0 0 12px; }
+  .notice.warn { background: var(--warn-weak); border-color: #fde68a; color: var(--warn); }
+  .actions { display: flex; gap: 8px; margin: 0 0 16px; flex-wrap: wrap; }
+  .runs-head { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 8px; }
+  .runs-head b { font-size: 13px; }
+  ul.run-list { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden; }
+  ul.run-list li { display: grid; grid-template-columns: minmax(150px, 1.6fr) 1fr 1fr 1fr; gap: 8px;
+    padding: 9px 12px; border-top: 1px solid var(--border); align-items: center; }
+  ul.run-list li:first-child { border-top: 0; }
+  ul.run-list .cid { color: var(--primary); font-weight: 600; cursor: pointer; }
+  ul.run-list .cid:hover { text-decoration: underline; }
+  ul.run-list .t { font-size: 12px; color: var(--muted); }
+  .empty { color: var(--muted); font-size: 13px; border: 1px dashed var(--border);
+    border-radius: 8px; padding: 14px; text-align: center; margin-bottom: 14px; }
+  .task-stats { display: flex; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--border);
+    padding-top: 12px; font-size: 13px; }
+  .task-stats b { font-size: 14px; }
+  .foot { max-width: 880px; margin: 14px auto 0; color: var(--muted); font-size: 12px; }
+  [data-lang="en"] .zh { display: none; }
+  [data-lang="zh"] .en { display: none; }
+</style>
+</head>
+<body data-lang="zh">
+  <div class="demo-bar">
+    <span class="title"><span class="zh">REQ-20261204-007 界面演示（虚构数据）</span><span class="en">REQ-20261204-007 UI demo (fictional data)</span></span>
+    <button class="btn" id="langBtn">EN</button>
+  </div>
+  <div class="demo-bar">
+    <button class="btn active" data-scene="running" id="scRunning"><span class="zh">运行中 · 3 个并行</span><span class="en">Running · 3 parallel</span></button>
+    <button class="btn" data-scene="full" id="scFull"><span class="zh">满员 · 10 / 10</span><span class="en">Full · 10 / 10</span></button>
+    <button class="btn" data-scene="aborted" id="scAborted"><span class="zh">终止后 · 在途收尾</span><span class="en">Aborted · finishing</span></button>
+  </div>
+
+  <div class="panel">
+    <h4 class="dev-loop">AI 测试 loop</h4>
+    <div class="status-line">
+      <span class="chip s-running" id="stChip"><span class="zh">执行中</span><span class="en">Running</span></span>
+      <span class="muted"><span class="zh">子代理模式 · 开始 12-04 09:00</span><span class="en">Subagent mode · started 12-04 09:00</span></span>
+    </div>
+    <div class="notice" id="fullNotice" style="display:none">
+      <span class="zh">在途运行已满 10 / 10：等待任一子代理交回执（atb test done / fail / release）后名额释放，再继续领取。</span>
+      <span class="en">10 / 10 runs in flight: wait for any subagent receipt (atb test done / fail / release) to free a slot before claiming again.</span>
+    </div>
+    <div class="notice warn" id="abortNotice" style="display:none">
+      <span class="zh">任务已人工终止：停止派发后续项；在途子代理请在对应子代理会话人工停止；在途运行照常交回执；之后可以再点「开始」开新一轮。</span>
+      <span class="en">Round aborted by human: no more dispatch; stop in-flight subagents in their own sessions; in-flight runs still hand in receipts; you can start a new round afterwards.</span>
+    </div>
+    <div class="actions">
+      <button class="btn primary"><span class="zh">开始</span><span class="en">Start</span></button>
+      <button class="btn"><span class="zh">复制调度提示词</span><span class="en">Copy dispatcher prompt</span></button>
+      <button class="btn danger"><span class="zh">终止本轮</span><span class="en">Abort round</span></button>
+    </div>
+
+    <div class="runs-head">
+      <b><span class="zh">当前运行</span><span class="en">Current runs</span> <span id="runCount">3 / 10</span></b>
+      <span class="muted"><span class="zh">每个在途运行一行：条目 · 会话 · 开始 · 已用时</span><span class="en">One row per in-flight run: item · session · started · elapsed</span></span>
+    </div>
+    <ul class="run-list" id="runList"></ul>
+    <div class="empty" id="emptyBox" style="display:none">
+      <span class="zh">没有在途运行：等待调度会话领取</span>
+      <span class="en">No runs in flight: waiting for the dispatcher session to claim</span>
+    </div>
+
+    <div class="task-stats">
+      <span><span class="zh">可领</span><span class="en">Claimable</span> <b id="stRemaining">4</b></span>
+      <span><span class="zh">已处理</span><span class="en">Done</span> <b>2</b></span>
+      <span><span class="zh">异常</span><span class="en">Abnormal</span> <b>0</b></span>
+      <span><span class="zh">处理中</span><span class="en">In flight</span> <b id="stActive">3</b></span>
+      <span><span class="zh">新用例</span><span class="en">New cases</span> <b><span class="zh">绿 5 / 红 1</span><span class="en">green 5 / red 1</span></b></span>
+    </div>
+    <p class="muted" style="margin:10px 0 0">
+      <span class="zh">AI 测试只补用例、不改业务实现：新用例有红灯时，合回后条目自动退回「已计划」交 AI 开发修正；全绿则停在「待测试」等人工确认完成。最多 10 个子代理并行领取，每个子代理一条。</span>
+      <span class="en">QA runs only add test cases, never change business code: red cases send the item back to Planned after merge-back; all green keeps it in Confirm-wait. Up to 10 subagents claim in parallel, one item each.</span>
+    </p>
+  </div>
+  <p class="foot">
+    <span class="zh">演示数据为虚构，不连接服务、不创建真实运行；点击上方场景按钮切换运行中 / 满员 / 终止后形态，右上 EN 切换英文（文案取自 scripts/web/i18n.js 的同步口径）。</span>
+    <span class="en">All data is fictional; no services are contacted and no real runs are created. Switch scenes above; EN toggles English copy synced with scripts/web/i18n.js.</span>
+  </p>
+
+<script>
+  // 虚构演示数据：三个场景的运行清单（req: 编号；title 标题；owner 会话；started 开始；baseSec 已用秒）。
+  var f_SCENES = {
+    running: {
+      runs: [
+        { req: 'REQ-20261130-014', owner: 'qa-1', baseSec: 752, zh: '看板抽屉栏排序记忆', en: 'Drawer sort memory' },
+        { req: 'REQ-20261201-009', owner: 'qa-2', baseSec: 431, zh: '批量接受条目', en: 'Batch accept items' },
+        { req: 'BUG-20261202-003', owner: 'qa-3', baseSec: 97, zh: '轮询失败提示重复', en: 'Duplicate poll failure toast' },
+      ],
+      remaining: 4, active: 3, countText: '3 / 10', full: false, aborted: false,
+    },
+    full: {
+      runs: [
+        { req: 'REQ-20261130-014', owner: 'qa-1', baseSec: 1802, zh: '看板抽屉栏排序记忆', en: 'Drawer sort memory' },
+        { req: 'REQ-20261201-009', owner: 'qa-2', baseSec: 1501, zh: '批量接受条目', en: 'Batch accept items' },
+        { req: 'BUG-20261202-003', owner: 'qa-3', baseSec: 1222, zh: '轮询失败提示重复', en: 'Duplicate poll failure toast' },
+        { req: 'REQ-20261203-002', owner: 'qa-4', baseSec: 990, zh: '任务模块筛选持久化', en: 'Task filter persistence' },
+        { req: 'REQ-20261203-004', owner: 'qa-5', baseSec: 845, zh: '归档条目检索', en: 'Archived item search' },
+        { req: 'BUG-20261203-001', owner: 'qa-6', baseSec: 610, zh: '深链跳转丢参', en: 'Deep link drops params' },
+        { req: 'REQ-20261204-001', owner: 'qa-7', baseSec: 402, zh: '定时测试阶段展示', en: 'Cron stage display' },
+        { req: 'REQ-20261204-002', owner: 'qa-8', baseSec: 255, zh: '任务页结果展示', en: 'Task page results' },
+        { req: 'REQ-20261204-003', owner: 'qa-9', baseSec: 120, zh: '注释规范开放', en: 'Comment convention doc' },
+        { req: 'REQ-20261204-005', owner: 'qa-10', baseSec: 33, zh: '待测试退回已接受', en: 'Return to accepted' },
+      ],
+      remaining: 0, active: 10, countText: '10 / 10', full: true, aborted: false,
+    },
+    aborted: {
+      runs: [
+        { req: 'REQ-20261130-014', owner: 'qa-1', baseSec: 1102, zh: '看板抽屉栏排序记忆', en: 'Drawer sort memory' },
+        { req: 'BUG-20261202-003', owner: 'qa-3', baseSec: 447, zh: '轮询失败提示重复', en: 'Duplicate poll failure toast' },
+      ],
+      remaining: 4, active: 2, countText: '2 / 10', full: false, aborted: true,
+    },
+  };
+  var f_LANG_KEY = { running: 0, full: 1, aborted: 2 };
+  function f_fmt(sec) {
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    var mm = String(m).padStart(2, '0'), ss = String(s).padStart(2, '0');
+    return (h ? h + ':' : '') + mm + ':' + ss;
+  }
+  function f_lang() { return document.body.dataset.lang === 'en' ? 'en' : 'zh'; }
+  var f_scene = 'running';
+  var f_extra = { running: 0, full: 0, aborted: 0 };
+  setInterval(function () {
+    f_extra[f_scene] += 1;
+    f_render();
+  }, 1000);
+  function f_render() {
+    var data = f_SCENES[f_scene];
+    var lang = f_lang();
+    var list = document.getElementById('runList');
+    list.innerHTML = '';
+    data.runs.forEach(function (run, index) {
+      var li = document.createElement('li');
+      var elapsed = f_fmt(run.baseSec + f_extra[f_scene]);
+      li.innerHTML = '<span><span class="cid">' + run.req + '</span> <span class="t">' + run[lang] + '</span></span>'
+        + '<span class="t">' + (lang === 'en' ? 'session ' : '会话 ') + run.owner + '</span>'
+        + '<span class="t">' + (lang === 'en' ? 'started 12-04 09:' + String(10 + index).padStart(2, '0') : '开始 12-04 09:' + String(10 + index).padStart(2, '0')) + '</span>'
+        + '<span class="t">' + (lang === 'en' ? 'elapsed ' : '已用时 ') + elapsed + '</span>';
+      list.appendChild(li);
+    });
+    var hasRuns = data.runs.length > 0;
+    list.style.display = hasRuns ? '' : 'none';
+    document.getElementById('emptyBox').style.display = hasRuns ? 'none' : '';
+    document.getElementById('runCount').textContent = data.countText;
+    document.getElementById('stRemaining').textContent = data.remaining;
+    document.getElementById('stActive').textContent = data.active;
+    document.getElementById('fullNotice').style.display = data.full ? '' : 'none';
+    document.getElementById('abortNotice').style.display = data.aborted ? '' : 'none';
+    var chip = document.getElementById('stChip');
+    chip.className = 'chip ' + (data.aborted ? 's-aborted' : 's-running');
+    chip.innerHTML = data.aborted
+      ? '<span class="zh">已终止</span><span class="en">Aborted</span>'
+      : '<span class="zh">执行中</span><span class="en">Running</span>';
+  }
+  document.querySelectorAll('[data-scene]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('[data-scene]').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      f_scene = btn.dataset.scene;
+      f_extra[f_scene] = 0;
+      f_render();
+    });
+  });
+  document.getElementById('langBtn').addEventListener('click', function () {
+    var next = f_lang() === 'en' ? 'zh' : 'en';
+    document.body.dataset.lang = next;
+    this.textContent = next === 'en' ? '中文' : 'EN';
+    f_render();
+  });
+  f_render();
+</script>
+</body>
+</html>

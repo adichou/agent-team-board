@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261204-005 界面演示：待测试条目直接退回已接受（交回分析）</title>
+<!--
+  可交互演示（REQ-20261204-005）：单文件、内联 CSS/JS、无外网依赖、无构建步骤，浏览器直接打开。
+  覆盖：A 待测试条目三按钮布局与「退回已接受（交回分析）」成功流转；B 开发中未上报条目不显示新按钮；
+  C 待人工决策中两个回退按钮禁用；D 未作答分析确认记录时点击失败的错误 toast。
+  样式沿用看板主题观感（同一套颜色变量，支持深色），文案支持中英文切换。数据是演示固定场景，不连接真实看板。
+-->
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+    --primary: #2563eb; --primary-weak: rgba(37, 99, 235, 0.12);
+    --accepted: #2563eb; --inprogress: #d97706;
+    --warn: #b45309; --warn-bg: rgba(217, 119, 6, 0.12);
+    --danger: #dc2626; --danger-bg: rgba(220, 38, 38, 0.10);
+    --ok-bg: #ecfdf5; --ok-text: #047857;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+      --primary: #3b82f6; --primary-weak: rgba(59, 130, 246, 0.20);
+      --accepted: #60a5fa; --inprogress: #fbbf24;
+      --warn: #fbbf24; --warn-bg: rgba(251, 191, 36, 0.16);
+      --danger: #f87171; --danger-bg: rgba(248, 113, 113, 0.16);
+      --ok-bg: #052e1c; --ok-text: #6ee7b7;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  button { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .topbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .topbar h1 { font-size: 14px; margin: 0; }
+  .topbar .spacer { flex: 1; }
+  .lang button { border: 1px solid var(--border); background: transparent; padding: 3px 10px; cursor: pointer; color: var(--muted); }
+  .lang button:first-child { border-radius: 6px 0 0 6px; }
+  .lang button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+  .lang button.active { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+  .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; padding: 14px 16px; align-items: start; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  .scenarios { display: flex; flex-direction: column; gap: 8px; }
+  .scenarios button { text-align: left; border: 1px solid var(--border); background: var(--panel); border-radius: 9px; padding: 9px 12px; cursor: pointer; box-shadow: var(--shadow); color: var(--muted); }
+  .scenarios button.active { border-color: var(--primary); color: var(--text); background: var(--primary-weak); }
+  .scenarios button b { display: block; font-size: 13px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 16px; margin-bottom: 12px; }
+  .drawer-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .drawer-head h2 { font-size: 15px; margin: 0; }
+  .cid { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); }
+  .badge { border-radius: 999px; padding: 1px 10px; font-size: 12px; white-space: nowrap; }
+  .badge.inprogress { background: var(--warn-bg); color: var(--warn); }
+  .badge.accepted { background: var(--primary-weak); color: var(--accepted); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .btn { border: 1px solid var(--border); background: var(--panel); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+  .btn:hover:not(:disabled) { border-color: var(--muted); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.warn { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .note { margin-top: 10px; font-size: 12px; }
+  .tip { border: 1px solid var(--border); border-left: 3px solid var(--primary); border-radius: 8px; padding: 8px 12px; margin-top: 10px; font-size: 12px; background: var(--panel); }
+  h3 { font-size: 13px; margin: 0 0 8px; }
+  .history { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  .history li { padding: 5px 0; border-bottom: 1px dashed var(--border); }
+  .history li:last-child { border-bottom: 0; }
+  .toast { position: fixed; right: 18px; bottom: 18px; max-width: 420px; padding: 10px 14px; border-radius: 9px; box-shadow: var(--shadow); font-size: 13px; display: none; }
+  .toast.ok { display: block; background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-text); }
+  .toast.err { display: block; background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger); }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <h1 data-i18n="title">REQ-20261204-005 演示：待测试条目直接退回已接受（交回分析）</h1>
+    <span class="spacer"></span>
+    <span class="lang">
+      <button type="button" id="langZh" class="active">中文</button><button type="button" id="langEn">EN</button>
+    </span>
+  </div>
+
+  <div class="layout">
+    <div class="scenarios" id="scenarioList"></div>
+
+    <div>
+      <div class="card">
+        <div class="drawer-head">
+          <h2>定时测试结果展示优化</h2>
+          <span class="cid" id="itemId">REQ-20261204-005</span>
+          <span class="badge inprogress" id="statusBadge" data-i18n="badge.inprogress">开发中 · 待测试</span>
+        </div>
+        <div class="actions" id="actions"></div>
+        <div class="note muted" id="sceneNote"></div>
+        <div class="tip hidden" id="holdTip"></div>
+      </div>
+
+      <div class="card">
+        <h3 data-i18n="history">状态历史（演示数据，随操作追加）</h3>
+        <ul class="history" id="history"></ul>
+      </div>
+
+      <div class="card">
+        <h3 data-i18n="resetTitle">重新演示</h3>
+        <span class="muted" data-i18n="resetHint">演示操作会改动上面的状态与历史；点这里恢复当前场景的初始数据。</span>
+        <div class="actions"><button type="button" class="btn" id="resetBtn" data-i18n="reset">↺ 恢复初始场景</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var I18N = {
+    zh: {
+      'title': 'REQ-20261204-005 演示：待测试条目直接退回已接受（交回分析）',
+      'badge.inprogress': '开发中 · 待测试',
+      'badge.accepted': '已接受',
+      'history': '状态历史（演示数据，随操作追加）',
+      'resetTitle': '重新演示',
+      'resetHint': '演示操作会改动上面的状态与历史；点这里恢复当前场景的初始数据。',
+      'reset': '↺ 恢复初始场景',
+      'act.done': '✓ 确认完成',
+      'act.planned': '↩ 退回已计划',
+      'act.accepted': '↩ 退回已接受（交回分析）',
+      'act.planAdd': '➤ 移入计划',
+      'act.reject': '↩ 驳回接受',
+      'toast.returned': '✓ REQ-20261204-005 已退回已接受（交回分析）',
+      'toast.done': '✓ REQ-20261204-005 已确认完成（演示）',
+      'toast.planned': '✓ REQ-20261204-005 已退回已计划（演示）',
+      'toast.confirmErr': '✗ REQ-20261204-005 有未作答的分析确认记录（待人工确认分析）：请先在 Status Board「待人工确认」作答并确认继续，或作废该记录，再退回已接受',
+      'note.A': '场景 A：待测试条目（开发中且已上报）。操作区三个按钮——新增的「↩ 退回已接受（交回分析）」排在「↩ 退回已计划」右侧，点击直接流转，成功后 toast 反馈并刷新为已接受布局。',
+      'note.B': '场景 B：开发中未上报条目。操作区维持现有两按钮——未上报的条目不能直退已接受，仍走「退回已计划」或由认领会话交回分析。',
+      'note.C': '场景 C：待人工决策中。两个「↩」按钮禁用，悬停看提示；补齐决策或作废声明后恢复可用。',
+      'note.D': '场景 D：条目带未作答的分析确认记录。点击新按钮后服务端拒绝，toast 原样提示错误，条目保持待测试。',
+      'holdTip': '待人工决策中，请在『待人工确认』补齐决策后复工',
+      'his.report': '开发中 → 开发中：上报测试报告，待人工确认完成（初始现场）',
+      'his.hold': '开发中 → 开发中：声明待人工决策（初始现场）',
+      'his.confirm': '开发中 → 开发中：分析声明确认问题，待人工作答（初始现场）',
+      'his.returned': '开发中 → 已接受：人工退回已接受，交回分析',
+      'his.planned': '开发中 → 已计划：人工退回已计划（演示）',
+      'his.done': '开发中 → 已完成：人工确认完成（演示）'
+    },
+    en: {
+      'title': 'REQ-20261204-005 Demo: return a tested item straight to accepted (back to analysis)',
+      'badge.inprogress': 'In progress · reported',
+      'badge.accepted': 'Accepted',
+      'history': 'Status history (demo data, appended by actions)',
+      'resetTitle': 'Replay',
+      'resetHint': 'Demo actions change the status and history above; click to restore the initial data of this scenario.',
+      'reset': '↺ Restore initial scene',
+      'act.done': '✓ Confirm done',
+      'act.planned': '↩ Back to planned',
+      'act.accepted': '↩ Back to accepted (analysis)',
+      'act.planAdd': '➤ Move to plan',
+      'act.reject': '↩ Reject acceptance',
+      'toast.returned': '✓ REQ-20261204-005 reverted to accepted (back to analysis)',
+      'toast.done': '✓ REQ-20261204-005 confirmed done (demo)',
+      'toast.planned': '✓ REQ-20261204-005 reverted to planned (demo)',
+      'toast.confirmErr': '✗ REQ-20261204-005 has an unanswered analysis confirmation: answer it in Status Board "Pending confirmation" (or void it) before returning to accepted',
+      'note.A': 'Scene A: reported item (in progress with agentCompletedAt). Three buttons — the new "Back to accepted (analysis)" sits right of "Back to planned"; clicking transitions at once with a success toast and refreshes to the accepted layout.',
+      'note.B': 'Scene B: in progress, not reported yet. The actions keep the existing two buttons — unreported items cannot go straight to accepted; use "Back to planned" or let the claiming session return it to analysis.',
+      'note.C': 'Scene C: pending human decision. Both "↩" buttons are disabled (hover for the tooltip); they recover after decisions are answered or the declaration is voided.',
+      'note.D': 'Scene D: the item has an unanswered analysis confirmation. Clicking the new button is rejected by the server; the toast shows the error as-is and the item stays reported.',
+      'holdTip': 'Pending human decision — answer it in "Pending confirmation" and resume first',
+      'his.report': 'In progress → In progress: test report submitted, awaiting confirmation (initial scene)',
+      'his.hold': 'In progress → In progress: hold declared for human decision (initial scene)',
+      'his.confirm': 'In progress → In progress: analysis confirmation declared, awaiting answer (initial scene)',
+      'his.returned': 'In progress → Accepted: returned to accepted by human, back to analysis',
+      'his.planned': 'In progress → Planned: reverted to planned (demo)',
+      'his.done': 'In progress → Done: confirmed done (demo)'
+    }
+  };
+  var lang = 'zh';
+  var t = function (key) { return (I18N[lang] && I18N[lang][key]) || I18N.zh[key] || key; };
+
+  // 场景定义：seed 描述初始状态与初始历史；按钮布局按状态推导（与 README 界面设计一致）
+  var SCENARIOS = {
+    A: {
+      label: 'A · 待测试 · 直退成功', status: 'reported',
+      seed: [['his.report']],
+      note: 'note.A'
+    },
+    B: {
+      label: 'B · 开发中未上报', status: 'developing',
+      seed: [],
+      note: 'note.B'
+    },
+    C: {
+      label: 'C · 待人工决策（禁用）', status: 'reported', holding: true,
+      seed: [['his.report'], ['his.hold']],
+      note: 'note.C'
+    },
+    D: {
+      label: 'D · 分析确认未答（失败 toast）', status: 'reported', confirmWaiting: true,
+      seed: [['his.report'], ['his.confirm']],
+      note: 'note.D'
+    }
+  };
+  var current = 'A';
+  var state = null;
+
+  function f_el(id) { return document.getElementById(id); }
+
+  function f_applyLang() {
+    f_el('langZh').classList.toggle('active', lang === 'zh');
+    f_el('langEn').classList.toggle('active', lang === 'en');
+    document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
+    f_el('itemId').textContent = 'REQ-20261204-005';
+    f_renderScenarios();
+    f_render();
+    var tip = f_el('holdTip');
+    if (!tip.classList.contains('hidden')) tip.textContent = t('holdTip');
+  }
+
+  function f_renderScenarios() {
+    var host = f_el('scenarioList');
+    host.replaceChildren();
+    Object.keys(SCENARIOS).forEach(function (key) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = key === current ? 'active' : '';
+      var line = document.createElement('b');
+      line.textContent = SCENARIOS[key].label;
+      b.appendChild(line);
+      b.addEventListener('click', function () { current = key; f_reset(); });
+      host.appendChild(b);
+    });
+  }
+
+  function f_badge(status) {
+    var el = f_el('statusBadge');
+    if (status === 'accepted') { el.className = 'badge accepted'; el.setAttribute('data-i18n', 'badge.accepted'); el.textContent = t('badge.accepted'); }
+    else { el.className = 'badge inprogress'; el.setAttribute('data-i18n', 'badge.inprogress'); el.textContent = t('badge.inprogress'); }
+  }
+
+  function f_mkBtn(labelKey, cls, disabled, onClick, title) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn ' + (cls || '');
+    b.textContent = t(labelKey);
+    if (disabled) { b.disabled = true; if (title) b.title = title; }
+    if (onClick) b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function f_pushHistory(key) {
+    var li = document.createElement('li');
+    li.textContent = t(key);
+    f_el('history').appendChild(li);
+  }
+
+  // 按钮布局：按当前状态推导（对照 README「界面设计」：reported 三按钮、developing 两按钮、已接受两按钮）
+  function f_render() {
+    f_badge(state.status);
+    f_el('sceneNote').textContent = t(SCENARIOS[current].note);
+    var host = f_el('actions');
+    host.replaceChildren();
+    var holding = !!state.holding;
+    var holdTip = t('holdTip');
+    if (state.status === 'reported') {
+      host.appendChild(f_mkBtn('act.done', 'primary', false, function () {
+        state.status = 'done';
+        f_pushHistory('his.done');
+        f_showToast('ok', t('toast.done'));
+        f_render();
+      }));
+      host.appendChild(f_mkBtn('act.planned', 'warn', holding, function () {
+        state.status = 'planned';
+        f_pushHistory('his.planned');
+        f_showToast('ok', t('toast.planned'));
+        f_render();
+      }, holding ? holdTip : ''));
+      host.appendChild(f_mkBtn('act.accepted', 'warn', holding, function () { f_returnToAccepted(); }, holding ? holdTip : ''));
+    } else if (state.status === 'developing') {
+      host.appendChild(f_mkBtn('act.done', 'primary', false, function () {
+        state.status = 'done';
+        f_pushHistory('his.done');
+        f_showToast('ok', t('toast.done'));
+        f_render();
+      }));
+      host.appendChild(f_mkBtn('act.planned', 'warn', holding, function () {
+        state.status = 'planned';
+        f_pushHistory('his.planned');
+        f_showToast('ok', t('toast.planned'));
+        f_render();
+      }, holding ? holdTip : ''));
+    } else if (state.status === 'accepted') {
+      host.appendChild(f_mkBtn('act.planAdd', 'primary', false, function () {
+        state.status = 'reported';
+        f_showToast('ok', lang === 'zh' ? '演示：已移入计划（回到场景 A 初始现场）' : 'Demo: moved to plan (back to scene A)');
+        f_render();
+      }));
+      host.appendChild(f_mkBtn('act.reject', '', false, null));
+    }
+    var tip = f_el('holdTip');
+    if (holding) { tip.textContent = t('holdTip'); tip.classList.remove('hidden'); }
+    else tip.classList.add('hidden');
+  }
+
+  // 「退回已接受（交回分析）」点击：成功 → 状态回已接受 + 历史留痕 + 成功 toast；
+  // 场景 D（分析确认未答）模拟服务端拒绝：错误原样 toast、条目保持待测试。
+  function f_returnToAccepted() {
+    if (SCENARIOS[current].confirmWaiting) {
+      f_showToast('err', t('toast.confirmErr'));
+      return;
+    }
+    state.status = 'accepted';
+    state.holding = false;
+    f_pushHistory('his.returned');
+    f_showToast('ok', t('toast.returned'));
+    f_render();
+  }
+
+  var f_toastTimer = null;
+  function f_showToast(kind, msg) {
+    var el = f_el('toast');
+    el.className = kind === 'ok' ? 'ok' : 'err';
+    el.textContent = msg;
+    if (f_toastTimer) clearTimeout(f_toastTimer);
+    f_toastTimer = setTimeout(function () { el.className = ''; el.textContent = ''; }, 6000);
+  }
+
+  function f_reset() {
+    var sc = SCENARIOS[current];
+    state = { status: sc.status, holding: !!sc.holding };
+    var host = f_el('history');
+    host.replaceChildren();
+    sc.seed.forEach(function (pair) { f_pushHistory(pair[0]); });
+    f_el('toast').className = '';
+    f_el('toast').textContent = '';
+    f_render();
+  }
+
+  f_el('langZh').addEventListener('click', function () { lang = 'zh'; f_applyLang(); });
+  f_el('langEn').addEventListener('click', function () { lang = 'en'; f_applyLang(); });
+  f_el('resetBtn').addEventListener('click', f_reset);
+
+  f_applyLang();
+  f_reset();
+})();
+</script>
+</body>
+</html>

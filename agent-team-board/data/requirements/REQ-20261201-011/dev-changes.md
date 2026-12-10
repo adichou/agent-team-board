@@ -1,0 +1,704 @@
+## 概览
+
+- 关联提交：7 条（其中纯报告留痕 2 条不计入本报告）
+- 开发变更文件：7 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：6（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- c03d6f4 test: 手工 /dev 认领中的条目也算在途：定时测试启动前避让 REQ-20261201-011
+  - `scripts/tests/ui/tasks/cron-manual-dev-defer-req-20261201-011.test.mjs`（新增文件）：新增用例「SC-MD-01 手工认领在途时到点延后并留痕」「SC-MD-06 手工认领在途时立即运行被拒」；行 +156 −0
+    - + // REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试启动前避让——浏览器黑盒用例
+    - + // （lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身控制 npm test
+    - + // 输出/退出码（命令边界，不替换调度与空闲判定逻辑）；服务端到期检查的时钟边界经 node:module
+    - + // register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定（与 cron-run-trigger
+    - + // 同型装配）；到期节奏经原生环境旋钮 ATB_CRON_TICK_MS=100 加速。手工 /dev 认领经真实 atb CLI
+    - + //（spawn scripts/atb.mjs claim …），与 Agent 用例同边界。
+    - + // 覆盖面（README 规格 MD-1）：手工认领在途时到点不启动、按小时延后并留痕（原因写明手工开发
+    - + // 在途条目）；定时测试的手动「立即运行」入口同口径拒绝且原因一致、不启动不留运行记录。
+    - + import assert from 'node:assert/strict';
+    - + import { register } from 'node:module';
+    - + import { after, test } from 'node:test';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import liteTimer from 'litenvi-node/lite-timer.mjs';
+    - + import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+    - + import { fileURLToPath } from 'node:url';
+    - + import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
+    - + 
+    - + // 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（进程级幂等注册，须先于服务端
+    - + // 动态导入链执行）；未注入或未 t_mock 时透传原生，与既有 cron 用例同型装配。
+    - + const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
+    - + const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
+    - + register('data:text/javascript,' + encodeURIComponent(`
+    - + export async function load(url, context, next) {
+    - +   const result = await next(url, context);
+    - +   if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
+    - +   return result;
+    - + }`), { parentURL: import.meta.url });
+    - + 
+    - + // 到期节奏加速：服务端原生环境旋钮（仅压缩等待、行为语义不变）。
+    - + const f_originalTick = process.env.ATB_CRON_TICK_MS;
+    - + after(() => {
+    - +   if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;
+    - + });
+    - + process.env.ATB_CRON_TICK_MS = '100';
+    - + 
+    - + const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
+    - + const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));
+    - + const f_EPOCH = Date.parse('2026-12-01T10:00:30.000Z'); // 创建任务时刻 10:00:30（所在分钟不回溯触发）
+    - + const f_FIRST_DUE = f_EPOCH + 30_000; // 下一触发分钟 10:01:00
+    - + const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', 'ok 3 - c', '# tests 3', '# pass 3', '# fail 0', ''].join('\n');
+    - + 
+    - + const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
+    - + const f_exists = (f, p) => f.environment.fs.exists(p);
+    - + const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);
+    - + 
+    - + // npm 用户命令替身：记录每次 argv；成功 TAP；本文件不需要挂起闸门（延后路径不执行 npm）。
+    - + function f_setupNpm(options) {
+    - +   mgr.t_defineUserCommand('npm', {
+    - +     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
+    - +     i_run(argv, ctx, proc) {
+    - +       options.calls.push([...argv]);
+    - +       if (options.stdout) proc.stdout.write(options.stdout);
+    - +       proc.emit('exit', options.exitCode ?? 0, null);
+    - +       proc.emit('close', options.exitCode ?? 0, null);
+    - +     },
+    - +   });
+    - + }
+    - + 
+    - + async function f_mockClock(t) {
+    - +   liteTimer.t_mock({ now: f_EPOCH });
+    - +   t.after(() => { liteTimer.t_unmock(); });
+    - + }
+    - + 
+    - + const f_createTask = (f, body = { name: '夜间全量测试', cron: '* * * * *', enabled: true }) =>
+    - +   f.environment.http.request('POST', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`, body);
+    - + 
+    - + // 经真实 CLI 入口手工认领（与 Agent /dev 用例同边界：spawn node scripts/atb.mjs claim …）。
+    - + async function f_spawnAtb(args) {
+    - +   const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });
+    - +   let stdout = '';
+    - +   let stderr = '';
+    - +   child.stdout.on('data', (chunk) => { stdout += String(chunk); });
+    - +   child.stderr.on('data', (chunk) => { stderr += String(chunk); });
+    - +   const closed = await liteChildProcess.waitForClose(child);
+    - +   return { ...closed, stdout, stderr };
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：会话以 atb claim 手工认领（/dev）后条目开发中，定时任务到点——空闲判定视为 AI 开发在途：
+    - +  * 不启动、按小时延后并留痕（原因写明手工开发在途的条目编号与「/dev 认领中」），npm 零调用；
+    - +  * 下一个尝试点仍在认领中则继续延后。
+    - +  * 输入：【命令】真实 CLI 认领 REQ-20261001-001（--by md-dev）+ npm 替身成功；【接口】POST
+    - +  * /api/cron-tasks 创建每分钟任务；【时钟】虚拟时钟推进到 10:01 触发、再推进一小时到 11:01。
+    - +  * 预期：两次到点均零运行、零 npm 调用；deferrals 两条，原因含「REQ-20261001-001 手工 AI 开发
+    - +  * 在途（/dev 认领中）」，nextAttemptAt 逐次顺延一小时。
+    - +  * 单号：REQ-20261201-011（README 规格 MD-1 到点延后分支）。
+    - +  * 当前红灯原因：空闲判定不认手工认领（BUG-20261130-002 有意排除 manual 记录），到点直接启动
+    - +  * 运行，零运行与延后留痕断言失败。 */
+    - + test('SC-MD-01 手工认领在途时到点延后并留痕', async function test_SC_MD_01_手工认领在途时到点延后并留痕(t) {
+    - +   await f_mockClock(t);
+    - +   const calls = [];
+    - +   const f = await i_openBoard(t, i_boardData({
+    - +     items: [i_item(1, { status: 'accepted' })],
+    - +     setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    - +   }));
+    - +   // 输入：手工 /dev 认领（真实 CLI），条目进入开发中并持有认领锁
+    - +   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
+    - +   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
+    - +   const state = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
+    - +   assert.equal(state.status, 'in-progress', '认领后条目应进入开发中');
+    - +   assert.equal(f_exists(f, `${i_BOARD_ROOT}/runtime/.locks/REQ-20261001-001.lock`), true, '认领应产生认领锁');
+    - +   // 基线：无运行账本
+    - +   assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前不应有运行账本');
+    - +   const created = await f_createTask(f);
+    - +   assert.ok([200, 201].includes(created.status), `创建定时任务接口应成功：HTTP ${created.status}`);
+    - +   // 第一次到点（10:01）：手工开发在途 → 不启动 + 延后留痕
+    - +   await liteTimer.t_advanceMs(61_000);
+    - +   assert.equal(f_runs(f).length, 0, `手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}`);
+    - +   assert.equal(calls.length, 0, '延后期间不得调用 npm');
+    - +   const ledger1 = f_readJson(f, f_RUNS_FILE);
+    - +   assert.equal(ledger1.deferrals.length, 1, '每次延后都应留痕');
+    - +   assert.match(ledger1.deferrals[0].reason, /REQ-20261001-001 手工 AI 开发在途（\/dev 认领中）/,
+    - +     `延后原因应写明手工开发在途来源：${ledger1.deferrals[0].reason}`);
+    - +   assert.equal(Date.parse(ledger1.deferrals[0].nextAttemptAt), f_FIRST_DUE + 3_600_000,
+    - +     `下一次尝试应为触发分钟 + 1 小时：${ledger1.deferrals[0].nextAttemptAt}`);
+    - +   // 第二次到点（11:01）：仍在认领中 → 继续延后
+    - +   await liteTimer.t_advanceMs(3_600_000);
+    - +   assert.equal(f_runs(f).length, 0, '第二次到点仍不应有运行');
+    - +   assert.equal(calls.length, 0, '第二次延后仍不得调用 npm');
+    - +   const ledger2 = f_readJson(f, f_RUNS_FILE);
+    - +   assert.equal(ledger2.deferrals.length, 2, '仍在途应继续按小时延后并逐次留痕');
+    - +   assert.equal(Date.parse(ledger2.deferrals[1].nextAttemptAt), f_FIRST_DUE + 2 * 3_600_000,
+    - +     `第二次尝试应为触发分钟 + 2 小时：${ledger2.deferrals[1].nextAttemptAt}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：手工认领在途时从任务模块对任务「立即运行」（POST /api/cron-tasks/<id>/run，任务行同一
+    - +  * 服务端入口）——空闲判定同口径拒绝：返回非 2xx、错误原因与到点延后一致（写明手工开发在途
+    - +  * 条目），不写运行记录、不调用 npm。
+    - +  * 输入：【命令】真实 CLI 认领 REQ-20261001-001 + npm 替身成功；【接口】创建任务后手动触发。
+    - +  * 预期：HTTP 409、error 含「REQ-20261001-001 手工 AI 开发在途」；运行账本不存在；npm 零调用。
+    - +  * 单号：REQ-20261201-011（README 规格 MD-1 手动立即运行分支）。
+    - +  * 当前红灯原因：空闲判定不认手工认领，立即运行被受理并启动一次运行，409 与零运行断言失败。 */
+    - + test('SC-MD-06 手工认领在途时立即运行被拒', async function test_SC_MD_06_手工认领在途时立即运行被拒(t) {
+    - +   await f_mockClock(t);
+    - +   const calls = [];
+    - +   const f = await i_openBoard(t, i_boardData({
+    - +     items: [i_item(1, { status: 'accepted' })],
+    - +     setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    - +   }));
+    - +   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
+    - +   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
+    - +   const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });
+    - +   assert.ok([200, 201].includes(created.status), `创建定时任务接口应成功：HTTP ${created.status}`);
+    - +   assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前不应有运行账本');
+    - +   // 输入：手工开发在途时手动立即运行
+    - +   const res = await f.environment.http.request(
+    - +     'POST',
+    - +     `/api/cron-tasks/${encodeURIComponent(created.json.task.id)}/run?project=${encodeURIComponent(i_PROJECT_ROOT)}`,
+    - +     {});
+    - +   assert.equal(res.status, 409, `手工开发在途时立即运行应被拒绝：HTTP ${res.status} ${JSON.stringify(res.json ?? res.text).slice(0, 200)}`);
+    - +   assert.match(String(res.json?.error || ''), /REQ-20261001-001 手工 AI 开发在途/,
+    - +     `拒绝原因应与到点延后一致（写明手工开发在途）：${JSON.stringify(res.json)}`);
+    - +   assert.equal(f_exists(f, f_RUNS_FILE), false, '被拒绝不应写运行记录');
+    - +   assert.equal(calls.length, 0, '被拒绝不应调用 npm');
+    - + });
+  - `scripts/tests/ui/tasks/cron-manual-dev-mergeback-req-20261201-011.test.mjs`（新增文件）：新增用例「SC-MD-05 定时测试运行中收口不合回结束后自动补做」；行 +157 −0
+    - + // REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试运行中收口不合回、结束后自动补做
+    - + // ——浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令
+    - + // 替身（命令边界）；cron-tasks.mjs 的时钟经 node:module register hook 注入 lite-timer 遮蔽绑定
+    - + // （与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；「定时测试正在运行」
+    - + // 经 cron 账本（runtime/cron/runs.json）播种 running 记录、结束后改写终态（账本为跨进程事实
+    - + // 来源，播种属环境边界状态控制，不替换业务逻辑）。手工认领与上报经真实 atb CLI。
+    - + // 覆盖面（README 规格 MD-4）：定时测试运行中 atb report——上报照常完成（条目进入待测试、
+    - + // 认领锁释放），但 dev 不前进、工作区保留、上报输出写明延后；运行结束后空闲检查自动补做合回
+    - + //（dev 前进、工作区清理），无需人工干预。
+    - + import assert from 'node:assert/strict';
+    - + import { register } from 'node:module';
+    - + import { after, test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import liteTimer from 'litenvi-node/lite-timer.mjs';
+    - + import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+    - + import { fileURLToPath } from 'node:url';
+    - + import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
+    - + 
+    - + // 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（与 cron-run-trigger 同型装配）。
+    - + const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
+    - + const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
+    - + register('data:text/javascript,' + encodeURIComponent(`
+    - + export async function load(url, context, next) {
+    - +   const result = await next(url, context);
+    - +   if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
+    - +   return result;
+    - + }`), { parentURL: import.meta.url });
+    - + 
+    - + const f_originalTick = process.env.ATB_CRON_TICK_MS;
+    - + after(() => {
+    - +   if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;
+    - + });
+    - + process.env.ATB_CRON_TICK_MS = '100';
+    - + 
+    - + const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
+    - + const f_WORKSPACE_FILE = `${i_BOARD_ROOT}/runtime/workspaces/REQ-20261001-001.json`;
+    - + const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));
+    - + const f_EPOCH = Date.parse('2026-12-01T10:00:30.000Z');
+    - + const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', 'ok 3 - c', '# tests 3', '# pass 3', '# fail 0', ''].join('\n');
+    - + const f_ITEM = 'REQ-20261001-001';
+    - + 
+    - + const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
+    - + const f_exists = (f, p) => f.environment.fs.exists(p);
+    - + 
+    - + function f_setupNpm(options) {
+    - +   mgr.t_defineUserCommand('npm', {
+    - +     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
+    - +     i_run(argv, ctx, proc) {
+    - +       options.calls.push([...argv]);
+    - +       if (options.stdout) proc.stdout.write(options.stdout);
+    - +       proc.emit('exit', options.exitCode ?? 0, null);
+    - +       proc.emit('close', options.exitCode ?? 0, null);
+    - +     },
+    - +   });
+    - + }
+    - + 
+    - + async function f_mockClock(t) {
+    - +   liteTimer.t_mock({ now: f_EPOCH });
+    - +   t.after(() => { liteTimer.t_unmock(); });
+    - + }
+    - + 
+    - + // 经真实 CLI 入口执行 atb 命令。
+    - + async function f_spawnAtb(args) {
+    - +   const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });
+    - +   let stdout = '';
+    - +   let stderr = '';
+    - +   child.stdout.on('data', (chunk) => { stdout += String(chunk); });
+    - +   child.stderr.on('data', (chunk) => { stderr += String(chunk); });
+    - +   const closed = await liteChildProcess.waitForClose(child);
+    - +   return { ...closed, stdout, stderr };
+    - + }
+    - + 
+    - + // 私有：播种一条运行中的定时测试记录（跨进程账本事实——report 的合回判定与到期检查都读它）。
+    - + function f_seedRunningCron(f, taskId) {
+    - +   const startedAt = new Date(f_EPOCH).toISOString();
+    - +   f.environment.fs.writeTextFile(f_RUNS_FILE, JSON.stringify({
+    - +     version: 1,
+    - +     runs: [{
+    - +       id: 'cr-seeded-manual-dev', taskId, taskName: '夜间全量测试',
+    - +       triggerAt: startedAt, startedAt, status: 'running', exitCode: null, durationMs: null,
+    - +       lint: null, test: null, summary: '', failures: [], excludedCount: 0, bugIds: [],
+    - +       rerun: { rounds: 0, passedOnRerun: [], output: '' },
+    - +     }],
+    - +     deferrals: [], skipped: [],
+    - +     trimmed: { runs: 0, deferrals: 0, lastTrimmedAt: null },
+    - +   }));
+    - + }
+    - + 
+    - + // 私有：把播种的运行改写为终态（模拟定时测试跑完的账本事实）。
+    - + function f_finishSeededCron(f) {
+    - +   const ledger = f_readJson(f, f_RUNS_FILE);
+    - +   const run = ledger.runs.find((row) => row.id === 'cr-seeded-manual-dev');
+    - +   run.status = 'ok';
+    - +   run.finishedAt = new Date(f_EPOCH + 60_000).toISOString();
+    - +   run.exitCode = 0;
+    - +   run.durationMs = 60_000;
+    - +   f.environment.fs.writeTextFile(f_RUNS_FILE, JSON.stringify(ledger));
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：手工开发（工作区在途）期间定时测试正在运行（cron 账本有 running 记录）时收口上报——
+    - +  * 上报本身照常完成（报告写入、条目进入待测试、认领锁释放），但工作区合回 dev 延后：dev 分支
+    - +  * 不前进、工作区记录保留、上报输出写明「定时测试」延后原因；播种的运行落终态后，空闲检查自动
+    - +  * 补做合回：dev 前进到含本单改动、工作区记录清理，全程无需人工干预、不新增定时运行。
+    - +  * 输入：【命令】真实 CLI 认领（建工作区）→ 播种 running 运行 → 真实 CLI report → 账本终态；
+    - +  * npm 替身成功；【界面/API】创建任务拉起到期检查循环（cron 2:30，测试窗口内不触发）。
+    - +  * 预期：report 退出码 0；运行中 dev 哈希不变、工作区记录保留；终态后工作区记录删除、dev 前进。
+    - +  * 单号：REQ-20261201-011（README 规格 MD-4）。
+    - +  * 当前红灯原因：收口合回不避让定时测试（i_closeoutManualReport 直接合回），运行中 dev 即前进、
+    - +  * 工作区即删除，「运行中不合回」断言失败。 */
+    - + test('SC-MD-05 定时测试运行中收口不合回结束后自动补做', async function test_SC_MD_05_定时测试运行中收口不合回结束后自动补做(t) {
+    - +   await f_mockClock(t);
+    - +   const calls = [];
+    - +   const f = await i_openBoard(t, i_boardData({
+    - +     items: [i_item(1, { status: 'accepted' })],
+    - +     setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    - +   }));
+    - +   // 输入：手工 /dev 认领（真实 CLI，git 项目建独立工作区），工作区里写本单改动
+    - +   const claim = await f_spawnAtb(['claim', f_ITEM, '--by', 'md-dev']);
+    - +   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
+    - +   const workspace = f_readJson(f, f_WORKSPACE_FILE);
+    - +   assert.ok(workspace.path && f_exists(f, `${workspace.path}/.git`), `认领应建独立工作区：${JSON.stringify(workspace).slice(0, 200)}`);
+    - +   f.environment.fs.writeTextFile(`${workspace.path}/src/feat.js`, 'export const feat = 1;\n');
+    - +   const devBefore = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();
+    - +   // 输入：创建任务（拉起到期检查循环；2:30 的 cron 在测试窗口内不触发），播种运行中的定时测试
+    - +   const created = await f.environment.http.request(
+    - +     'POST', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`,
+    - +     { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });
+    - +   assert.ok([200, 201].includes(created.status), `创建定时任务接口应成功：HTTP ${created.status}`);
+    - +   f_seedRunningCron(f, created.json.task.id);
+    - +   // 输入：定时测试运行中收口上报（真实 CLI）
+    - +   const report = await f_spawnAtb(['report', f_ITEM, '--framework', 'node:test', '--summary', '完成', '--by', 'md-dev']);
+    - +   assert.equal(report.code, 0, `运行中上报应照常完成：${report.stdout} ${report.stderr}`);
+    - +   const state = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${f_ITEM}.json`));
+    - +   assert.equal(state.status, 'in-progress', '上报后条目保持开发中（待人工确认完成）');
+    - +   assert.ok(state.agentCompletedAt, '上报应标记待人工确认完成');
+    - +   assert.equal(f_exists(f, `${i_BOARD_ROOT}/runtime/.locks/${f_ITEM}.lock`), false, '上报应释放认领锁');
+    - +   // 预期 1（红灯点）：运行中不合回——dev 不前进、工作区保留、延后原因可见
+    - +   const devDuring = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();
+    - +   assert.equal(devDuring, devBefore, `定时测试运行中不得合回 dev（分支头应保持不变）：${devDuring} vs ${devBefore}`);
+    - +   assert.equal(f_exists(f, f_WORKSPACE_FILE), true, '合回延后时工作区记录应保留');
+    - +   const workspaceDuring = f_readJson(f, f_WORKSPACE_FILE);
+    - +   assert.equal(workspaceDuring.cleanup ?? null, null, '合回延后不是清理待处理：工作区仍可用');
+    - +   assert.match(report.stdout, /定时测试/, `上报输出应写明延后与定时测试有关：${report.stdout.slice(0, 400)}`);
+    - +   assert.match(report.stdout, /延后|暂缓|等待/, `上报输出应写明合回延后：${report.stdout.slice(0, 400)}`);
+    - +   // 输入：定时测试结束（账本落终态）
+    - +   f_finishSeededCron(f);
+    - +   // 预期 2：空闲检查自动补做合回——dev 前进、工作区清理，无需人工干预
+    - +   await expect.poll(() => f_exists(f, f_WORKSPACE_FILE), { timeout: 15_000, message: '运行结束后应自动补做合回并清理工作区记录' }).toBe(false);
+    - +   const devAfter = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();
+    - +   assert.notEqual(devAfter, devBefore, '补做合回后 dev 应前进');
+    - +   assert.match(f.environment.git.i_run(['show', 'dev:src/feat.js']).stdout, /export const feat = 1;/, '补做合回后 dev 应包含本单改动');
+    - +   const stateAfter = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${f_ITEM}.json`));
+    - +   assert.equal(stateAfter.status, 'in-progress', '补做合回不改变条目状态（仍待人工确认完成）');
+    - +   assert.equal(calls.length, 0, '延后与补做全程不应执行定时 npm test');
+    - + });
+  - `scripts/tests/ui/tasks/cron-manual-dev-resolve-req-20261201-011.test.mjs`（新增文件）：新增用例「SC-MD-02 上报收尾后定时任务可启动」「SC-MD-03 交回分析后定时任务可启动」「SC-MD-04 会话中断认领锁过期后定时任务可启动」；行 +197 −0
+    - + // REQ-20261201-011 手工 /dev 认领中的条目也算在途：收尾与中断后的解除——浏览器黑盒用例
+    - + // （lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身（命令边界）；
+    - + // cron-tasks.mjs 的时钟经 node:module register hook 注入 lite-timer 遮蔽绑定（与 cron-run-trigger
+    - + // 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；认领锁文件的过期经 lite-fs utimesSync 把
+    - + // mtime 拨到虚拟时钟 24 小时之前（环境边界状态播种，不改业务逻辑）。
+    - + // 上报（atb report）、交回分析（atb return-analysis）、手工认领（atb claim）经真实 CLI。
+    - + // 覆盖面（README 规格 MD-2 / MD-3）：report 收尾后解除；return-analysis 交回后解除（manual
+    - + // 记录仍 reserved 但认领锁已释放，不算在途）；认领会话中断残留（认领锁过期）自动解除，无死锁。
+    - + import assert from 'node:assert/strict';
+    - + import { register } from 'node:module';
+    - + import { after, test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import liteTimer from 'litenvi-node/lite-timer.mjs';
+    - + import liteFs from 'litenvi-node/lite-fs.mjs';
+    - + import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+    - + import { fileURLToPath } from 'node:url';
+    - + import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
+    - + 
+    - + // 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（与 cron-run-trigger 同型装配）。
+    - + const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
+    - + const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
+    - + register('data:text/javascript,' + encodeURIComponent(`
+    - + export async function load(url, context, next) {
+    - +   const result = await next(url, context);
+    - +   if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
+    - +   return result;
+    - + }`), { parentURL: import.meta.url });
+    - + 
+    - + const f_originalTick = process.env.ATB_CRON_TICK_MS;
+    - + after(() => {
+    - +   if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;
+    - + });
+    - + process.env.ATB_CRON_TICK_MS = '100';
+    - + 
+    - + const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
+    - + const f_LOCK_FILE = `${i_BOARD_ROOT}/runtime/.locks/REQ-20261001-001.lock`;
+    - + const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));
+    - + const f_EPOCH = Date.parse('2026-12-01T10:00:30.000Z'); // 创建任务时刻 10:00:30（所在分钟不回溯触发）
+    - + const f_FIRST_DUE = f_EPOCH + 30_000; // 下一触发分钟 10:01:00
+    - + const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', 'ok 3 - c', '# tests 3', '# pass 3', '# fail 0', ''].join('\n');
+    - + 
+    - + const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
+    - + const f_exists = (f, p) => f.environment.fs.exists(p);
+    - + const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);
+    - + const f_deferrals = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).deferrals : []);
+    - + 
+    - + function f_setupNpm(options) {
+    - +   mgr.t_defineUserCommand('npm', {
+    - +     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
+    - +     i_run(argv, ctx, proc) {
+    - +       options.calls.push([...argv]);
+    - +       if (options.stdout) proc.stdout.write(options.stdout);
+    - +       proc.emit('exit', options.exitCode ?? 0, null);
+    - +       proc.emit('close', options.exitCode ?? 0, null);
+    - +     },
+    - +   });
+    - + }
+    - + 
+    - + async function f_mockClock(t) {
+    - +   liteTimer.t_mock({ now: f_EPOCH });
+    - +   t.after(() => { liteTimer.t_unmock(); });
+    - + }
+    - + 
+    - + const f_createTask = (f, body = { name: '夜间全量测试', cron: '* * * * *', enabled: true }) =>
+    - +   f.environment.http.request('POST', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`, body);
+    - + 
+    - + async function f_spawnAtb(args) {
+    - +   const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });
+    - +   let stdout = '';
+    - +   let stderr = '';
+    - +   child.stdout.on('data', (chunk) => { stdout += String(chunk); });
+    - +   child.stderr.on('data', (chunk) => { stderr += String(chunk); });
+    - +   const closed = await liteChildProcess.waitForClose(child);
+    - +   return { ...closed, stdout, stderr };
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：手工开发走完 atb report（进入待测试）——认领锁释放、运行记录落 reported，空闲判定不再
+    - +  * 算在途：到点被延后一次后上报，下一个待重试时间（触发分钟 + 1 小时）空闲即正常启动一次运行，
+    - +  * 且不再追加延后留痕。
+    - +  * 输入：【命令】真实 CLI 认领 → 到点延后（断言见 SC-MD-01 文件）→ 真实 CLI report 上报；npm
+    - +  * 替身成功；【时钟】推进 61 秒触发延后，上报后再推进一小时。
+    - +  * 预期：上报退出码 0、条目进入待测试（in-progress + agentCompletedAt）、认领锁释放；一小时后
+    - +  * 恰一次运行（ok）、npm 恰一次、deferrals 仍是 1 条。
+    - +  * 单号：REQ-20261201-011（README 规格 MD-2 report 收尾分支）。
+    - +  * 当前红灯原因：空闲判定不认手工认领，第一次到点直接启动运行（预期应延后），断言失败。 */
+    - + test('SC-MD-02 上报收尾后定时任务可启动', async function test_SC_MD_02_上报收尾后定时任务可启动(t) {
+    - +   await f_mockClock(t);
+    - +   const calls = [];
+    - +   const f = await i_openBoard(t, i_boardData({
+    - +     items: [i_item(1, { status: 'accepted' })],
+    - +     setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    - +   }));
+    - +   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
+    - +   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
+    - +   const created = await f_createTask(f);
+    - +   assert.ok([200, 201].includes(created.status), `创建定时任务接口应成功：HTTP ${created.status}`);
+    - +   // 第一次到点（10:01）：手工开发在途 → 延后（红灯点）
+    - +   await liteTimer.t_advanceMs(61_000);
+    - +   assert.equal(f_runs(f).length, 0, `手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}`);
+    - +   assert.equal(f_deferrals(f).length, 1, '延后应留痕');
+    - +   // 输入：手工开发收尾上报（真实 CLI，不带 --run 的手工通道）
+    - +   const report = await f_spawnAtb(['report', 'REQ-20261001-001', '--framework', 'node:test', '--summary', '完成', '--by', 'md-dev']);
+    - +   assert.equal(report.code, 0, `上报应成功：${report.stdout} ${report.stderr}`);
+    - +   const state = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
+    - +   assert.equal(state.status, 'in-progress', '上报后条目保持开发中（待人工确认完成）');
+    - +   assert.ok(state.agentCompletedAt, '上报应标记待人工确认完成');
+    - +   assert.equal(f_exists(f, f_LOCK_FILE), false, '上报应释放认领锁');
+    - +   // 下一个待重试时间（11:01）：已收尾 → 空闲即启动
+    - +   await liteTimer.t_advanceMs(3_600_000);
+    - +   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '收尾后到点应启动运行' }).toBe(1);
+    - +   assert.equal(f_runs(f)[0].status, 'ok', `解除后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}`);
+    - +   assert.equal(f_runs(f)[0].triggerAt, new Date(f_FIRST_DUE + 3_600_000).toISOString(),
+    - +     `启动应发生在待重试时刻：${f_runs(f)[0].triggerAt}`);
+    - +   assert.equal(calls.length, 1, '解除后应恰执行一次 npm test');
+    - +   assert.equal(f_deferrals(f).length, 1, '收尾后不应再追加延后留痕');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：手工开发经 atb return-analysis 交回分析——认领锁释放、manual 运行记录仍为 reserved
+    - +  * （归因记录不随交回收尾），空闲判定不得凭记录误判在途：到点被延后一次后交回分析，下一个待
+    - +  * 重试时间空闲即正常启动。
+    - +  * 输入：【命令】真实 CLI 认领 → 到点延后 → 真实 CLI return-analysis（--by 原会话）；npm 替身
+    - +  * 成功；【时钟】推进 61 秒触发延后，交回后再推进一小时。
+    - +  * 预期：交回退出码 0、条目回已接受、认领锁释放；一小时后恰一次运行（ok）、npm 恰一次、
+    - +  * deferrals 仍是 1 条。
+    - +  * 单号：REQ-20261201-011（README 规格 MD-2 return-analysis 分支；同时覆盖 MD-3「只有记录没有
+    - +  * 锁不算在途」的边界）。
+    - +  * 当前红灯原因：空闲判定不认手工认领，第一次到点直接启动运行（预期应延后），断言失败。 */
+    - + test('SC-MD-03 交回分析后定时任务可启动', async function test_SC_MD_03_交回分析后定时任务可启动(t) {
+    - +   await f_mockClock(t);
+    - +   const calls = [];
+    - +   const f = await i_openBoard(t, i_boardData({
+    - +     items: [i_item(1, { status: 'accepted' })],
+    - +     setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    - +   }));
+    - +   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
+    - +   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
+    - +   const created = await f_createTask(f);
+    - +   assert.ok([200, 201].includes(created.status), `创建定时任务接口应成功：HTTP ${created.status}`);
+    - +   // 第一次到点（10:01）：延后（红灯点）
+    - +   await liteTimer.t_advanceMs(61_000);
+    - +   assert.equal(f_runs(f).length, 0, `手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}`);
+    - +   assert.equal(f_deferrals(f).length, 1, '延后应留痕');
+    - +   // 输入：交回分析（真实 CLI，原会话身份）
+    - +   const back = await f_spawnAtb(['return-analysis', 'REQ-20261001-001', '--reason', 'SC-MD-03 断言与规格不符', '--by', 'md-dev']);
+    - +   assert.equal(back.code, 0, `交回分析应成功：${back.stdout} ${back.stderr}`);
+    - +   const state = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
+    - +   assert.equal(state.status, 'accepted', '交回分析后条目应回已接受');
+    - +   assert.equal(f_exists(f, f_LOCK_FILE), false, '交回分析应释放认领锁');
+    - +   const manual = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/runs/manual-REQ-20261001-001/run.json`));
+    - +   assert.equal(manual.phase, 'reserved', 'manual 归因记录不随交回收尾（仍是 reserved）——空闲判定不得凭它误判');
+    - +   // 下一个待重试时间（11:01）：只有记录没有锁 → 不算在途 → 启动
+    - +   await liteTimer.t_advanceMs(3_600_000);
+    - +   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '交回分析后到点应启动运行' }).toBe(1);
+    - +   assert.equal(f_runs(f)[0].status, 'ok', `解除后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}`);
+    - +   assert.equal(calls.length, 1, '解除后应恰执行一次 npm test');
+    - +   assert.equal(f_deferrals(f).length, 1, '解除后不应再追加延后留痕');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：认领会话异常退出未收尾（认领锁残留）——认领锁过期阈值（与认领锁一致的 24 小时未续认
+    - +  * 即过期）到后，空闲判定不再算在途，定时任务可启动，不永久阻塞。认领锁 mtime 经 lite-fs
+    - +  * utimesSync 拨到虚拟时钟 25 小时前（锁内容 at 字段同步改旧，兼容任一过期实现口径）。
+    - +  * 输入：【命令】真实 CLI 认领 → 到点延后；【文件】锁文件 mtime 与内容拨旧 25 小时；npm 替身
+    - +  * 成功；【时钟】推进 61 秒触发延后，再推进一小时到待重试时间。
+    - +  * 预期：待重试时间到点时锁已过期 → 恰一次运行（ok）、npm 恰一次、deferrals 仍是 1 条。
+    - +  * 单号：REQ-20261201-011（README 规格 MD-3 中断残留过期解除）。
+    - +  * 当前红灯原因：空闲判定不认手工认领，第一次到点直接启动运行（预期应延后），断言失败。 */
+    - + test('SC-MD-04 会话中断认领锁过期后定时任务可启动', async function test_SC_MD_04_会话中断认领锁过期后定时任务可启动(t) {
+    - +   await f_mockClock(t);
+    - +   const calls = [];
+    - +   const f = await i_openBoard(t, i_boardData({
+    - +     items: [i_item(1, { status: 'accepted' })],
+    - +     setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+    - +   }));
+    - +   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
+    - +   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
+    - +   const created = await f_createTask(f);
+    - +   assert.ok([200, 201].includes(created.status), `创建定时任务接口应成功：HTTP ${created.status}`);
+    - +   // 第一次到点（10:01）：延后（红灯点）
+    - +   await liteTimer.t_advanceMs(61_000);
+    - +   assert.equal(f_runs(f).length, 0, `手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}`);
+    - +   assert.equal(f_deferrals(f).length, 1, '延后应留痕');
+    - +   // 输入：模拟会话中断残留——认领锁停留 25 小时无人续认（mtime 与内容同时拨旧）
+    - +   const staleMs = f_EPOCH - 25 * 3_600_000;
+    - +   const staleDate = new Date(staleMs);
+    - +   f.environment.fs.writeTextFile(f_LOCK_FILE, JSON.stringify({ owner: 'md-dev', at: staleDate.toISOString() }));
+    - +   liteFs.utimesSync(f_LOCK_FILE, staleDate, staleDate);
+    - +   // 下一个待重试时间（11:01）：锁已过期 → 不算在途 → 启动
+    - +   await liteTimer.t_advanceMs(3_600_000);
+    - +   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '锁过期后到点应启动运行' }).toBe(1);
+    - +   assert.equal(f_runs(f)[0].status, 'ok', `锁过期后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}`);
+    - +   assert.equal(calls.length, 1, '锁过期后应恰执行一次 npm test');
+    - +   assert.equal(f_deferrals(f).length, 1, '过期解除后不应再追加延后留痕');
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 896eda9 doc: 创建条目 REQ-20261201-011
+  - `agent-team-board/data/requirements/REQ-20261201-011/README.md`（新增文件）：行 +12 −0
+    - + # REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试启动前避让
+    - + 
+    - + - 状态：submitted（待人工接受）
+    - + - 创建：2026-12-01T08:13:17.765Z
+    - + 
+    - + ## 描述
+    - + 
+    - + 待补充
+    - + 
+    - + ## 验收标准
+    - + 
+    - + - [ ] （待补充）
+  - `agent-team-board/data/requirements/REQ-20261201-011/design.md`（新增文件）：行 +19 −0
+    - + # 设计 — REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试启动前避让
+    - + 
+    - + > 由 Agent 在 /dev 开发前补充，人可随时批注。
+    - + 
+    - + ## 背景
+    - + 
+    - + ## 方案
+    - + 
+    - + （技术选型、接口设计、影响面）
+    - + 
+    - + **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - + （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - + 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - + MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - + 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - + 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - + 未使用开源库的条目不创建该文件。
+    - + 
+    - + ## 风险与边界
+- b04e536 doc: 手工 /dev 认领中的条目也算在途：定时测试启动前避让 REQ-20261201-011
+  - `agent-team-board/data/requirements/REQ-20261201-011/README.md`（修改文件）：行 +37 −2
+    - + ### 背景
+    - + 定时任务（REQ-20261030-001）到点后会在主仓跑全量 `npm test`。为了不和正在进行的 AI 工作撞车，它启动前会先判断项目是否空闲：有在途的 AI 分析、在途的 AI 开发、或条目在等人工作答，就不启动，按小时顺延。
+    - + 
+    - + 这个空闲判定目前只认两种在途：批量完善里的 AI 分析运行、批量开发里的 AI 开发运行。**手工 `/dev <ID>` 认领的条目不在其中**——手工认领产生的 `manual-<ID>` 记录只用于改动归因，不随上报收尾，所以当时的实现（BUG-20261130-002）有意把它排除在"在途"之外。
+    - + 
+    - + ### 痛点
+    - + 
+    - + 用户在会话里用 `/dev` 手工开发某个条目时，定时任务到点照样启动，在主仓跑 `npm test`。此时：
+    - + 
+    - + - 手工开发的条目工作区里代码正在变，测试结果不稳定；
+    - + - 如果手工开发刚好收口、把工作区合回 dev，主仓文件会在测试跑到一半时变化；
+    - + - 失败的用例可能被自动登记成 Bug，而这个失败其实是时序造成的。
+    - + 
+    - + ### 规格
+    - + 
+    - + 1. **手工 `/dev` 认领即算在途**：条目被手工 `/dev` 认领（`atb claim`，产生 `manual-<ID>` 记录）后，到本次开发收尾之前，定时任务的空闲判定把它视为"AI 开发在途"，不启动、按小时顺延，留痕原因写明是哪个条目手工开发中。
+    - + 2. **收尾即解除**：手工开发走完 `atb report`（进入待测试）或 `atb return-analysis`（交回分析）后，不再算在途，定时任务可以启动。
+    - + 3. **会话中断不留死锁**：认领它的会话如果异常退出、没有收尾，这个在途状态要能被识别和解除，不能让定时任务永远被挡住。解除方式由分析阶段确定（候选：沿用认领锁的过期判定，或在任务面板提供人工"标记已结束"）。
+    - + 4. **批量开发的口径不变**：批量开发运行的在途判定沿用现状，不受本需求影响。
+    - + 5. **定时任务与收口合回互斥**：手工开发收口要把工作区合回 dev 之前，如果定时测试正在运行，先等它结束再合回（反过来也避让一次，两边对称）。
+    - + 
+    - + ### 界面展示
+    - + 
+    - + 本需求不新增界面元素，只改变定时任务的启动判定和留痕文字。定时任务的"延后留痕"里会多一种原因：
+    - + 
+    - + ```
+    - + 定时测试已延后：REQ-xxxxxxxx-xxx 手工 AI 开发在途（/dev 认领中）
+    - + ```
+    - + 
+    - + 如果分析阶段为规格第 3 点选择"人工标记已结束"，那时再补充任务面板上的入口设计。
+    - + 
+    - + - [ ] 手工 `/dev` 认领某条目后，定时任务到点不启动，延后留痕写明该条目手工开发在途
+    - + - [ ] 该条目 `atb report` 或 `atb return-analysis` 后，定时任务下次到点正常启动
+    - + - [ ] 认领会话异常退出未收尾时，在途状态可被解除（按分析阶段确定的办法），解除后定时任务能启动
+    - + - [ ] 批量开发运行在途时，定时任务的延后行为与改动前一致
+    - + - [ ] 定时测试运行期间，手工开发收口不会在其结束前合回 dev
+    - + - [ ] 不改动 lint 规则、配置或既有用例来换取通过；本单关联用例与 lint 通过
+    - − 待补充
+    - − - [ ] （待补充）
+- 39ecd01 doc: 手工 /dev 认领中的条目也算在途：定时测试启动前避让 REQ-20261201-011
+  - `agent-team-board/data/requirements/REQ-20261201-011/README.md`（修改文件）：行 +36 −25
+    - + ## 背景
+    - + 定时任务（REQ-20261030-001 SPEC-07）到点后会先判断项目是否空闲，只在空闲时跑全量 `npm test`。目前「空闲判定」认三种在途：批量完善里的 AI 分析运行、批量开发里的 AI 开发运行（`runtime/dispatch/runs/` 里 executor 不是 manual 的未完结记录）、以及等待人工决策 / 等待人工确认的条目。
+    - + 用户在会话里用 `/dev <ID>`（底层是 `atb claim <ID>`）手工开发某个条目时，系统会：
+    - + - 给条目写 `runtime/dispatch/runs/manual-<ID>/run.json`（executor 为 manual、phase 为 reserved 的归因记录，用于收口提交归因）；
+    - + - 持有该条目的认领锁（`runtime/.locks/<ID>.lock`，24 小时未续认自动过期）和项目实施互斥；
+    - + - 把条目置为 in-progress。
+    - + BUG-20261130-002 修复时有意把 executor 为 manual 的记录排除在「在途」之外（manual-<ID> 只用于改动归因、不随上报收尾），所以手工开发中的条目现在不挡定时测试。
+    - + ## 痛点
+    - + 用户在会话里用 `/dev` 手工开发条目时，定时任务到点照样启动、在主仓跑 `npm test`：
+    - + 
+    - + - 手工开发刚好收口、把工作区合回 dev 时，主仓文件会在测试跑到一半时变化；
+    - + - 失败的用例可能被定时任务自动登记成 Bug，而这个失败其实是时序造成的，不是真缺陷。
+    - + 手工开发既然也是一种「开发在途」，空闲判定应当把它算进去；反过来，收口合回 dev 时也应避让正在跑的定时测试，两边对称。
+    - + ## 规格
+    - + ### 正常流程
+    - + - MD-1 手工 /dev 认领即算在途（含批量口径不变）：条目处于已接受或已计划时被会话以 `atb claim` 手工认领（产生 executor 为 manual、phase 为 reserved 的运行记录 manual-<ID>，且该条目认领锁存在未过期）后，到本次开发收尾之前，定时任务的空闲判定把它视为 AI 开发在途：到点不启动、按小时顺延，每次延后留痕的原因写明「<条目编号> 手工 AI 开发在途（/dev 认领中）」；手动立即运行入口用同一空闲判定，同样拒绝并返回同一原因，不启动、不留运行记录；批量或 Codex 开发运行（executor 不为 manual）在途的判定与留痕文字沿用现状（「<条目编号> AI 开发运行在途（run <运行编号>）」），同一项目既有真实开发运行在途时优先按现状原因留痕，延后节奏（每次到点判定一次、每次顺延一小时）不变。
+    - +   - 在途信号说明：manual 运行记录与认领锁同时满足才算在途——只有记录没有锁（已收尾 / 已交回 / 中断残留过期）不算；两者都由既有机制维护，不新增状态文件。
+    - + - MD-2 收尾即解除：手工开发走完 `atb report`（条目进入待测试，manual 运行记录落 reported、认领锁释放）或 `atb return-analysis`（交回分析，认领锁释放）后，空闲判定不再把它算作在途：下一个触发点或到期的待重试时间空闲即正常启动。
+    - + - MD-3 会话中断可解除（分析结论：沿用认领锁过期判定，不新增人工「标记已结束」入口）：认领会话异常退出、没有收尾时，manual 运行记录保持 reserved，但认领锁随自身过期阈值（与认领锁一致的 24 小时未续认即过期）失效；锁过期后（或锁文件已不存在时）空闲判定不再算在途，定时任务可启动，不会永久被挡；既有人工通道（撤单重排、人工确认完成、交回分析等释放认领锁的流转）同样即时解除。选择理由：复用既有锁语义与过期时点，零新增界面，中断后最迟 24 小时自动解除。
+    - + - MD-4 定时测试运行中收口不合回、结束后自动补做：手工开发收口（`atb report` 触发工作区合回 dev）时定时测试正在运行（cron 账本有 status 为 running 的运行）时，上报本身照常完成（测试报告写入、条目进入待测试、认领锁释放），但合回动作延后执行——dev 分支不前进、工作区目录与未提交改动原样保留、上报输出写明延后原因（含「定时测试」字样）；定时测试结束（自然结束或人工终止）后的空闲检查自动补做合回（dev 前进、工作区清理），无需人工干预，补做先于下一次定时运行启动、两边不重叠；补做沿用既有合回重试口径，失败时走既有「合回失败→待人工确认提交」挂起。
+    - + ### 异常流程
+    - + 以上各项的异常与边界已并入对应规格：MD-1 覆盖手动立即运行入口与批量优先序；MD-2 覆盖两种收尾路径；MD-3 覆盖锁缺失与锁过期两种残留形态；MD-4 覆盖人工终止后的解除与补做失败回落。分析阶段明确不覆盖的场景（如实说明，不做隐藏承诺）：经人工「例外授权 status → in-progress」进入开发、不经 `atb claim` 的条目不产生认领锁，本需求不把它算作在途（无锁可供过期判定，纳入会造成永久阻塞）；非工作区条目（非 Git / 旧认领）收口的快照归因提交不改动 dev 分支历史，不在 MD-4 避让范围内（待确认：如需一并避让，另行补充规格）。
+    - + ### 界面设计（不涉及）
+    - + 
+    - + 本需求不新增、不改动任何界面元素：规格 MD-3 的解除方式选择「沿用认领锁过期判定」，不采用「任务面板人工标记已结束」候选，因此没有新面板入口需要设计；延后原因（MD-1）与合回延后说明（MD-4）经既有展示面呈现——任务行「已延后」徽标的在途来源文字、全局结果区的延后说明、`atb report` 的命令行输出，都是既有文字位，只换内容不改布局、控件与交互。因此本条目不创建 ui-demo.html；若后续人工要求改为「人工标记已结束」方案，再按流程补充任务面板入口设计与可交互演示。
+    - + 
+    - + #### 界面展示
+    - + 
+    - + 不涉及界面改动：本需求的四处行为（MD-1 到点延后、MD-2 收尾解除、MD-3 中断过期解除、MD-4 合回避让）都是后台判定与留痕文字，不改任何页面布局、控件、交互路径或状态反馈样式；延后原因与合回延后说明复用既有展示位的文字内容（任务行延后来源、全局结果区延后说明、上报命令行输出），无需可交互演示。若后续人工改选「任务面板人工标记已结束」方案，届时再按流程补充该入口的布局、交互与状态设计及 ui-demo.html。
+    - + 
+    - + - [ ] 手工 `/dev` 认领某条目后，定时任务到点不启动，延后留痕写明该条目手工开发在途（MD-1）
+    - + - [ ] 定时测试运行中手动「立即运行」同样被拒且原因一致（MD-1）
+    - + - [ ] 该条目 `atb report` 或 `atb return-analysis` 后，定时任务下次到点正常启动（MD-2）
+    - + - [ ] 认领会话异常退出未收尾时，认领锁过期（或被既有人工流转释放）后定时任务能启动，无永久阻塞（MD-3）
+    - + - [ ] 批量开发运行在途时，定时任务的延后行为与留痕文字与改动前一致（MD-1，既有回归保障）
+    - + - [ ] 定时测试运行期间，手工开发收口不会在其结束前合回 dev；结束后自动补做合回（MD-4）
+    - − ## 描述
+    - − ### 背景
+    - − 定时任务（REQ-20261030-001）到点后会在主仓跑全量 `npm test`。为了不和正在进行的 AI 工作撞车，它启动前会先判断项目是否空闲：有在途的 AI 分析、在途的 AI 开发、或条目在等人工作答，就不启动，按小时顺延。
+    - − 这个空闲判定目前只认两种在途：批量完善里的 AI 分析运行、批量开发里的 AI 开发运行。**手工 `/dev <ID>` 认领的条目不在其中**——手工认领产生的 `manual-<ID>` 记录只用于改动归因，不随上报收尾，所以当时的实现（BUG-20261130-002）有意把它排除在"在途"之外。
+    - − ### 痛点
+    - − 用户在会话里用 `/dev` 手工开发某个条目时，定时任务到点照样启动，在主仓跑 `npm test`。此时：
+    - − - 如果手工开发刚好收口、把工作区合回 dev，主仓文件会在测试跑到一半时变化；
+    - − - 失败的用例可能被自动登记成 Bug，而这个失败其实是时序造成的。
+    - − ### 规格
+    - − 1. **手工 `/dev` 认领即算在途**：条目被手工 `/dev` 认领（`atb claim`，产生 `manual-<ID>` 记录）后，到本次开发收尾之前，定时任务的空闲判定把它视为"AI 开发在途"，不启动、按小时顺延，留痕原因写明是哪个条目手工开发中。
+    - − 2. **收尾即解除**：手工开发走完 `atb report`（进入待测试）或 `atb return-analysis`（交回分析）后，不再算在途，定时任务可以启动。
+    - − 3. **会话中断不留死锁**：认领它的会话如果异常退出、没有收尾，这个在途状态要能被识别和解除，不能让定时任务永远被挡住。解除方式由分析阶段确定（候选：沿用认领锁的过期判定，或在任务面板提供人工"标记已结束"）。
+    - − 4. **批量开发的口径不变**：批量开发运行的在途判定沿用现状，不受本需求影响。
+    - − 5. **定时任务与收口合回互斥**：手工开发收口要把工作区合回 dev 之前，如果定时测试正在运行，先等它结束再合回（反过来也避让一次，两边对称）。
+    - − ### 界面展示
+    - − 本需求不新增界面元素，只改变定时任务的启动判定和留痕文字。定时任务的"延后留痕"里会多一种原因：
+    - − ```
+    - − 定时测试已延后：REQ-xxxxxxxx-xxx 手工 AI 开发在途（/dev 认领中）
+    - − ```
+    - − 如果分析阶段为规格第 3 点选择"人工标记已结束"，那时再补充任务面板上的入口设计。
+    - − - [ ] 手工 `/dev` 认领某条目后，定时任务到点不启动，延后留痕写明该条目手工开发在途
+    - − - [ ] 该条目 `atb report` 或 `atb return-analysis` 后，定时任务下次到点正常启动
+    - − - [ ] 认领会话异常退出未收尾时，在途状态可被解除（按分析阶段确定的办法），解除后定时任务能启动
+    - − - [ ] 批量开发运行在途时，定时任务的延后行为与改动前一致
+    - − - [ ] 定时测试运行期间，手工开发收口不会在其结束前合回 dev
+  - `agent-team-board/data/requirements/REQ-20261201-011/design.md`（修改文件）：行 +18 −7
+    - + 定时任务（REQ-20261030-001）的空闲判定在 `scripts/lib/cron-tasks.mjs` 的 `f_findCronBlocker(dataDir)`：依次扫 refine 运行、dispatch 运行（跳过 executor 为 manual 的记录，BUG-20261130-002）、holds（holding）与 confirms（waiting）。手工 `/dev` 认领（`atb claim`，core.mjs `i_claim`）产生两类持久信号：
+    - + 
+    - + - `runtime/dispatch/runs/manual-<ID>/run.json`：executor 为 manual、phase 为 reserved 的归因记录；`atb report` 收口后由 `i_saveManualRunResult` 落为 reported；`atb return-analysis` 不改这条记录（保持 reserved，下一轮认领覆写前归档）。
+    - + - 认领锁 `runtime/.locks/<ID>.lock`：claim 创建、report / return-analysis / 撤单重排 / 确认完成释放；24 小时（core.mjs `CLAIM_LOCK_STALE_MS`）未续认即按 mtime 过期，可被接管。
+    - + 
+    - + 只看运行记录无法区分「开发中」和「中断残留」（return-analysis 后记录仍是 reserved），认领锁正好补上这个语义：锁在且新鲜 = 会话在开发；锁没了或过期 = 已收尾或已中断。
+    - + 
+    - + **开源选型（REQ-20260909-015）**：本单为既有模块内的判定与编排改动，无新增外部依赖，不引入开源库，不创建 licenses.md；自研理由：改动点全部在项目既有模块（cron-tasks.mjs / manual-closeout.mjs / worktree.mjs）内部，无合适开源库可替代。
+    - + 1. **空闲判定加一路 manual 在途检查**（MD-1，改 `f_findCronBlocker`）：在现有「AI 开发运行」检查之后追加一遍 dispatch 运行扫描——对 executor 为 manual 且 phase 为 reserved 的记录，读该条目认领锁文件：锁存在且 mtime 年龄 ≤ 24 小时（与 `CLAIM_LOCK_STALE_MS` 一致，从 core 导出或同值常量，读文件用 lite-fs）→ 返回 `{ itemId, reason: '<ID> 手工 AI 开发在途（/dev 认领中）' }`；锁缺失或过期 → 跳过。放在非 manual 检查之后，保证批量 / Codex 运行在途时先按现状原因留痕（MD-1 口径不变）；`i_triggerCronRun` 复用同一函数，手动立即运行自动同口径（MD-1）。判定只读文件，不改状态。
+    - + 2. **收尾解除（MD-2）**：无需新代码路径——report 落 reported 且释放认领锁、return-analysis 释放认领锁，第 1 点的判定自然放行；用例覆盖这两种解除。
+    - + 3. **中断解除（MD-3）**：沿用认领锁 24 小时过期判定（锁 mtime 年龄 > 24h 视为过期），不新增人工入口；既有人工流转（撤单重排、确认完成等）本来就释放锁，即时解除。
+    - + 4. **收口合回避让（MD-4）**：`i_closeoutManualReport` 的合回分支在调用 `i_mergeBack` 前先查 `i_cronRunBlock(dataDir)`（既有跨进程查询口，读 cron 账本）：无运行 → 现状合回；有运行 → 跳过本次合回，把延后状态持久化（建议落在 manual 运行记录，如 `mergeBackDeferred: { at, cronRunId, reason }`），上报输出打印「定时测试运行中，合回延后（结束后自动补做）」，条目照常进入待测试；cron 侧在 `f_tickProject`（空闲、无 running 运行时、任务判定之前）扫描待补做的合回并重试 `i_mergeBack`，成功后清除延后标记（合回成功本就删除工作区记录），失败走既有「合回失败→待人工确认提交」挂起。补做在任务启动判定之前执行，保证不与下一次运行重叠。选择「延后 + 空闲补做」而非「report 同步等待」：定时测试可能跑十几分钟，不能让上报命令挂住；且定时测试由 serve 进程执行，到期检查循环必然在跑，补做有可靠的触发时机（服务未运行时定时测试也不会运行，不存在需要补做而无循环的场景）。
+    - + 
+    - + 
+    - + - 手工认领超过 24 小时不续认，空闲判定放行定时测试——与认领锁本身过期可被接管的时点一致，属于既有语义的既定取舍；会话仍在开发时会被他人接管锁，风险不因本单新增。
+    - + - MD-4 的延后期间，条目处于待测试且工作区未合回：与「合回失败挂起」的中间态形态一致，工作区抽屉 / 运行记录按既有形态展示；延后不登记「待人工确认提交」（否则 confirms waiting 会反过来挡住定时任务，与自动补做矛盾）——只有补做真正失败才挂起。
+    - + - 例外授权进入开发（不经 claim）无认领锁，不算在途（README 异常流程已声明）；非 Git 项目无 cron npm test 与合回场景，天然不受影响。
+    - + - 既有用例核查结论：cron-run-trigger-req-20261030-001 的 SC-MANUAL-01 / 02（manual 归因、done 条目、无认领锁）在新判定下仍不阻塞，SC-MANUAL-03（run-real 在途）因非 manual 检查在前仍指 run-real，SC-CR-03 / SC-CR-07 的 claim 发生在运行结束或终止后、不留后续触发点——均无需修订；本单新用例独立成文件，不改既有用例。
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"REQ-20261201-011","commits":5,"excluded":2,"unreadable":[],"timeline":[{"short":"896eda9","subject":"doc: 创建条目 REQ-20261201-011","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261201-011/README.md","status":"A","lines":{"added":["# REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试启动前避让","","- 状态：submitted（待人工接受）","- 创建：2026-12-01T08:13:17.765Z","","## 描述","","待补充","","## 验收标准","","- [ ] （待补充）"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试启动前避让"},{"k":"add","t":""},{"k":"add","t":"- 状态：submitted（待人工接受）"},{"k":"add","t":"- 创建：2026-12-01T08:13:17.765Z"},{"k":"add","t":""},{"k":"add","t":"## 描述"},{"k":"add","t":""},{"k":"add","t":"待补充"},{"k":"add","t":""},{"k":"add","t":"## 验收标准"},{"k":"add","t":""},{"k":"add","t":"- [ ] （待补充）"}]}]}},{"path":"agent-team-board/data/requirements/REQ-20261201-011/design.md","status":"A","lines":{"added":["# 设计 — REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试启动前避让","","> 由 Agent 在 /dev 开发前补充，人可随时批注。","","## 背景","","## 方案","","（技术选型、接口设计、影响面）","","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。","","## 风险与边界"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# 设计 — REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试启动前避让"},{"k":"add","t":""},{"k":"add","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"add","t":""},{"k":"add","t":"## 背景"},{"k":"add","t":""},{"k":"add","t":"## 方案"},{"k":"add","t":""},{"k":"add","t":"（技术选型、接口设计、影响面）"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"add","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"add","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"add","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"add","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"add","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"add","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":""},{"k":"add","t":"## 风险与边界"}]}]}}],"entryFields":[]},{"short":"b04e536","subject":"doc: 手工 /dev 认领中的条目也算在途：定时测试启动前避让 REQ-20261201-011","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261201-011/README.md","status":"M","lines":{"added":["### 背景","定时任务（REQ-20261030-001）到点后会在主仓跑全量 \u0060npm test\u0060。为了不和正在进行的 AI 工作撞车，它启动前会先判断项目是否空闲：有在途的 AI 分析、在途的 AI 开发、或条目在等人工作答，就不启动，按小时顺延。","","这个空闲判定目前只认两种在途：批量完善里的 AI 分析运行、批量开发里的 AI 开发运行。**手工 \u0060/dev <ID>\u0060 认领的条目不在其中**——手工认领产生的 \u0060manual-<ID>\u0060 记录只用于改动归因，不随上报收尾，所以当时的实现（BUG-20261130-002）有意把它排除在\"在途\"之外。","","### 痛点","","用户在会话里用 \u0060/dev\u0060 手工开发某个条目时，定时任务到点照样启动，在主仓跑 \u0060npm test\u0060。此时：","","- 手工开发的条目工作区里代码正在变，测试结果不稳定；","- 如果手工开发刚好收口、把工作区合回 dev，主仓文件会在测试跑到一半时变化；","- 失败的用例可能被自动登记成 Bug，而这个失败其实是时序造成的。","","### 规格","","1. **手工 \u0060/dev\u0060 认领即算在途**：条目被手工 \u0060/dev\u0060 认领（\u0060atb claim\u0060，产生 \u0060manual-<ID>\u0060 记录）后，到本次开发收尾之前，定时任务的空闲判定把它视为\"AI 开发在途\"，不启动、按小时顺延，留痕原因写明是哪个条目手工开发中。","2. **收尾即解除**：手工开发走完 \u0060atb report\u0060（进入待测试）或 \u0060atb return-analysis\u0060（交回分析）后，不再算在途，定时任务可以启动。","3. **会话中断不留死锁**：认领它的会话如果异常退出、没有收尾，这个在途状态要能被识别和解除，不能让定时任务永远被挡住。解除方式由分析阶段确定（候选：沿用认领锁的过期判定，或在任务面板提供人工\"标记已结束\"）。","4. **批量开发的口径不变**：批量开发运行的在途判定沿用现状，不受本需求影响。","5. **定时任务与收口合回互斥**：手工开发收口要把工作区合回 dev 之前，如果定时测试正在运行，先等它结束再合回（反过来也避让一次，两边对称）。","","### 界面展示","","本需求不新增界面元素，只改变定时任务的启动判定和留痕文字。定时任务的\"延后留痕\"里会多一种原因：","","\u0060\u0060\u0060","定时测试已延后：REQ-xxxxxxxx-xxx 手工 AI 开发在途（/dev 认领中）","\u0060\u0060\u0060","","如果分析阶段为规格第 3 点选择\"人工标记已结束\"，那时再补充任务面板上的入口设计。","","- [ ] 手工 \u0060/dev\u0060 认领某条目后，定时任务到点不启动，延后留痕写明该条目手工开发在途","- [ ] 该条目 \u0060atb report\u0060 或 \u0060atb return-analysis\u0060 后，定时任务下次到点正常启动","- [ ] 认领会话异常退出未收尾时，在途状态可被解除（按分析阶段确定的办法），解除后定时任务能启动","- [ ] 批量开发运行在途时，定时任务的延后行为与改动前一致","- [ ] 定时测试运行期间，手工开发收口不会在其结束前合回 dev","- [ ] 不改动 lint 规则、配置或既有用例来换取通过；本单关联用例与 lint 通过"],"removed":["待补充","- [ ] （待补充）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":5,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 描述"},{"k":"ctx","t":""},{"k":"del","t":"待补充"},{"k":"add","t":"### 背景"},{"k":"ctx","t":""},{"k":"add","t":"定时任务（REQ-20261030-001）到点后会在主仓跑全量 \u0060npm test\u0060。为了不和正在进行的 AI 工作撞车，它启动前会先判断项目是否空闲：有在途的 AI 分析、在途的 AI 开发、或条目在等人工作答，就不启动，按小时顺延。"},{"k":"add","t":""},{"k":"add","t":"这个空闲判定目前只认两种在途：批量完善里的 AI 分析运行、批量开发里的 AI 开发运行。**手工 \u0060/dev <ID>\u0060 认领的条目不在其中**——手工认领产生的 \u0060manual-<ID>\u0060 记录只用于改动归因，不随上报收尾，所以当时的实现（BUG-20261130-002）有意把它排除在\"在途\"之外。"},{"k":"add","t":""},{"k":"add","t":"### 痛点"},{"k":"add","t":""},{"k":"add","t":"用户在会话里用 \u0060/dev\u0060 手工开发某个条目时，定时任务到点照样启动，在主仓跑 \u0060npm test\u0060。此时："},{"k":"add","t":""},{"k":"add","t":"- 手工开发的条目工作区里代码正在变，测试结果不稳定；"},{"k":"add","t":"- 如果手工开发刚好收口、把工作区合回 dev，主仓文件会在测试跑到一半时变化；"},{"k":"add","t":"- 失败的用例可能被自动登记成 Bug，而这个失败其实是时序造成的。"},{"k":"add","t":""},{"k":"add","t":"### 规格"},{"k":"add","t":""},{"k":"add","t":"1. **手工 \u0060/dev\u0060 认领即算在途**：条目被手工 \u0060/dev\u0060 认领（\u0060atb claim\u0060，产生 \u0060manual-<ID>\u0060 记录）后，到本次开发收尾之前，定时任务的空闲判定把它视为\"AI 开发在途\"，不启动、按小时顺延，留痕原因写明是哪个条目手工开发中。"},{"k":"add","t":"2. **收尾即解除**：手工开发走完 \u0060atb report\u0060（进入待测试）或 \u0060atb return-analysis\u0060（交回分析）后，不再算在途，定时任务可以启动。"},{"k":"add","t":"3. **会话中断不留死锁**：认领它的会话如果异常退出、没有收尾，这个在途状态要能被识别和解除，不能让定时任务永远被挡住。解除方式由分析阶段确定（候选：沿用认领锁的过期判定，或在任务面板提供人工\"标记已结束\"）。"},{"k":"add","t":"4. **批量开发的口径不变**：批量开发运行的在途判定沿用现状，不受本需求影响。"},{"k":"add","t":"5. **定时任务与收口合回互斥**：手工开发收口要把工作区合回 dev 之前，如果定时测试正在运行，先等它结束再合回（反过来也避让一次，两边对称）。"},{"k":"add","t":""},{"k":"add","t":"### 界面展示"},{"k":"add","t":""},{"k":"add","t":"本需求不新增界面元素，只改变定时任务的启动判定和留痕文字。定时任务的\"延后留痕\"里会多一种原因："},{"k":"add","t":""},{"k":"add","t":"\u0060\u0060\u0060"},{"k":"add","t":"定时测试已延后：REQ-xxxxxxxx-xxx 手工 AI 开发在途（/dev 认领中）"},{"k":"add","t":"\u0060\u0060\u0060"},{"k":"add","t":""},{"k":"add","t":"如果分析阶段为规格第 3 点选择\"人工标记已结束\"，那时再补充任务面板上的入口设计。"},{"k":"add","t":""},{"k":"ctx","t":"## 验收标准"},{"k":"ctx","t":""},{"k":"del","t":"- [ ] （待补充）"},{"k":"add","t":"- [ ] 手工 \u0060/dev\u0060 认领某条目后，定时任务到点不启动，延后留痕写明该条目手工开发在途"},{"k":"add","t":"- [ ] 该条目 \u0060atb report\u0060 或 \u0060atb return-analysis\u0060 后，定时任务下次到点正常启动"},{"k":"add","t":"- [ ] 认领会话异常退出未收尾时，在途状态可被解除（按分析阶段确定的办法），解除后定时任务能启动"},{"k":"add","t":"- [ ] 批量开发运行在途时，定时任务的延后行为与改动前一致"},{"k":"add","t":"- [ ] 定时测试运行期间，手工开发收口不会在其结束前合回 dev"},{"k":"add","t":"- [ ] 不改动 lint 规则、配置或既有用例来换取通过；本单关联用例与 lint 通过"}]}]}}],"entryFields":[]},{"short":"39ecd01","subject":"doc: 手工 /dev 认领中的条目也算在途：定时测试启动前避让 REQ-20261201-011","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261201-011/README.md","status":"M","lines":{"added":["## 背景","定时任务（REQ-20261030-001 SPEC-07）到点后会先判断项目是否空闲，只在空闲时跑全量 \u0060npm test\u0060。目前「空闲判定」认三种在途：批量完善里的 AI 分析运行、批量开发里的 AI 开发运行（\u0060runtime/dispatch/runs/\u0060 里 executor 不是 manual 的未完结记录）、以及等待人工决策 / 等待人工确认的条目。","用户在会话里用 \u0060/dev <ID>\u0060（底层是 \u0060atb claim <ID>\u0060）手工开发某个条目时，系统会：","- 给条目写 \u0060runtime/dispatch/runs/manual-<ID>/run.json\u0060（executor 为 manual、phase 为 reserved 的归因记录，用于收口提交归因）；","- 持有该条目的认领锁（\u0060runtime/.locks/<ID>.lock\u0060，24 小时未续认自动过期）和项目实施互斥；","- 把条目置为 in-progress。","BUG-20261130-002 修复时有意把 executor 为 manual 的记录排除在「在途」之外（manual-<ID> 只用于改动归因、不随上报收尾），所以手工开发中的条目现在不挡定时测试。","## 痛点","用户在会话里用 \u0060/dev\u0060 手工开发条目时，定时任务到点照样启动、在主仓跑 \u0060npm test\u0060：","","- 手工开发刚好收口、把工作区合回 dev 时，主仓文件会在测试跑到一半时变化；","- 失败的用例可能被定时任务自动登记成 Bug，而这个失败其实是时序造成的，不是真缺陷。","手工开发既然也是一种「开发在途」，空闲判定应当把它算进去；反过来，收口合回 dev 时也应避让正在跑的定时测试，两边对称。","## 规格","### 正常流程","- MD-1 手工 /dev 认领即算在途（含批量口径不变）：条目处于已接受或已计划时被会话以 \u0060atb claim\u0060 手工认领（产生 executor 为 manual、phase 为 reserved 的运行记录 manual-<ID>，且该条目认领锁存在未过期）后，到本次开发收尾之前，定时任务的空闲判定把它视为 AI 开发在途：到点不启动、按小时顺延，每次延后留痕的原因写明「<条目编号> 手工 AI 开发在途（/dev 认领中）」；手动立即运行入口用同一空闲判定，同样拒绝并返回同一原因，不启动、不留运行记录；批量或 Codex 开发运行（executor 不为 manual）在途的判定与留痕文字沿用现状（「<条目编号> AI 开发运行在途（run <运行编号>）」），同一项目既有真实开发运行在途时优先按现状原因留痕，延后节奏（每次到点判定一次、每次顺延一小时）不变。","  - 在途信号说明：manual 运行记录与认领锁同时满足才算在途——只有记录没有锁（已收尾 / 已交回 / 中断残留过期）不算；两者都由既有机制维护，不新增状态文件。","- MD-2 收尾即解除：手工开发走完 \u0060atb report\u0060（条目进入待测试，manual 运行记录落 reported、认领锁释放）或 \u0060atb return-analysis\u0060（交回分析，认领锁释放）后，空闲判定不再把它算作在途：下一个触发点或到期的待重试时间空闲即正常启动。","- MD-3 会话中断可解除（分析结论：沿用认领锁过期判定，不新增人工「标记已结束」入口）：认领会话异常退出、没有收尾时，manual 运行记录保持 reserved，但认领锁随自身过期阈值（与认领锁一致的 24 小时未续认即过期）失效；锁过期后（或锁文件已不存在时）空闲判定不再算在途，定时任务可启动，不会永久被挡；既有人工通道（撤单重排、人工确认完成、交回分析等释放认领锁的流转）同样即时解除。选择理由：复用既有锁语义与过期时点，零新增界面，中断后最迟 24 小时自动解除。","- MD-4 定时测试运行中收口不合回、结束后自动补做：手工开发收口（\u0060atb report\u0060 触发工作区合回 dev）时定时测试正在运行（cron 账本有 status 为 running 的运行）时，上报本身照常完成（测试报告写入、条目进入待测试、认领锁释放），但合回动作延后执行——dev 分支不前进、工作区目录与未提交改动原样保留、上报输出写明延后原因（含「定时测试」字样）；定时测试结束（自然结束或人工终止）后的空闲检查自动补做合回（dev 前进、工作区清理），无需人工干预，补做先于下一次定时运行启动、两边不重叠；补做沿用既有合回重试口径，失败时走既有「合回失败→待人工确认提交」挂起。","### 异常流程","以上各项的异常与边界已并入对应规格：MD-1 覆盖手动立即运行入口与批量优先序；MD-2 覆盖两种收尾路径；MD-3 覆盖锁缺失与锁过期两种残留形态；MD-4 覆盖人工终止后的解除与补做失败回落。分析阶段明确不覆盖的场景（如实说明，不做隐藏承诺）：经人工「例外授权 status → in-progress」进入开发、不经 \u0060atb claim\u0060 的条目不产生认领锁，本需求不把它算作在途（无锁可供过期判定，纳入会造成永久阻塞）；非工作区条目（非 Git / 旧认领）收口的快照归因提交不改动 dev 分支历史，不在 MD-4 避让范围内（待确认：如需一并避让，另行补充规格）。","### 界面设计（不涉及）","","本需求不新增、不改动任何界面元素：规格 MD-3 的解除方式选择「沿用认领锁过期判定」，不采用「任务面板人工标记已结束」候选，因此没有新面板入口需要设计；延后原因（MD-1）与合回延后说明（MD-4）经既有展示面呈现——任务行「已延后」徽标的在途来源文字、全局结果区的延后说明、\u0060atb report\u0060 的命令行输出，都是既有文字位，只换内容不改布局、控件与交互。因此本条目不创建 ui-demo.html；若后续人工要求改为「人工标记已结束」方案，再按流程补充任务面板入口设计与可交互演示。","","#### 界面展示","","不涉及界面改动：本需求的四处行为（MD-1 到点延后、MD-2 收尾解除、MD-3 中断过期解除、MD-4 合回避让）都是后台判定与留痕文字，不改任何页面布局、控件、交互路径或状态反馈样式；延后原因与合回延后说明复用既有展示位的文字内容（任务行延后来源、全局结果区延后说明、上报命令行输出），无需可交互演示。若后续人工改选「任务面板人工标记已结束」方案，届时再按流程补充该入口的布局、交互与状态设计及 ui-demo.html。","","- [ ] 手工 \u0060/dev\u0060 认领某条目后，定时任务到点不启动，延后留痕写明该条目手工开发在途（MD-1）","- [ ] 定时测试运行中手动「立即运行」同样被拒且原因一致（MD-1）","- [ ] 该条目 \u0060atb report\u0060 或 \u0060atb return-analysis\u0060 后，定时任务下次到点正常启动（MD-2）","- [ ] 认领会话异常退出未收尾时，认领锁过期（或被既有人工流转释放）后定时任务能启动，无永久阻塞（MD-3）","- [ ] 批量开发运行在途时，定时任务的延后行为与留痕文字与改动前一致（MD-1，既有回归保障）","- [ ] 定时测试运行期间，手工开发收口不会在其结束前合回 dev；结束后自动补做合回（MD-4）"],"removed":["## 描述","### 背景","定时任务（REQ-20261030-001）到点后会在主仓跑全量 \u0060npm test\u0060。为了不和正在进行的 AI 工作撞车，它启动前会先判断项目是否空闲：有在途的 AI 分析、在途的 AI 开发、或条目在等人工作答，就不启动，按小时顺延。","这个空闲判定目前只认两种在途：批量完善里的 AI 分析运行、批量开发里的 AI 开发运行。**手工 \u0060/dev <ID>\u0060 认领的条目不在其中**——手工认领产生的 \u0060manual-<ID>\u0060 记录只用于改动归因，不随上报收尾，所以当时的实现（BUG-20261130-002）有意把它排除在\"在途\"之外。","### 痛点","用户在会话里用 \u0060/dev\u0060 手工开发某个条目时，定时任务到点照样启动，在主仓跑 \u0060npm test\u0060。此时：","- 如果手工开发刚好收口、把工作区合回 dev，主仓文件会在测试跑到一半时变化；","- 失败的用例可能被自动登记成 Bug，而这个失败其实是时序造成的。","### 规格","1. **手工 \u0060/dev\u0060 认领即算在途**：条目被手工 \u0060/dev\u0060 认领（\u0060atb claim\u0060，产生 \u0060manual-<ID>\u0060 记录）后，到本次开发收尾之前，定时任务的空闲判定把它视为\"AI 开发在途\"，不启动、按小时顺延，留痕原因写明是哪个条目手工开发中。","2. **收尾即解除**：手工开发走完 \u0060atb report\u0060（进入待测试）或 \u0060atb return-analysis\u0060（交回分析）后，不再算在途，定时任务可以启动。","3. **会话中断不留死锁**：认领它的会话如果异常退出、没有收尾，这个在途状态要能被识别和解除，不能让定时任务永远被挡住。解除方式由分析阶段确定（候选：沿用认领锁的过期判定，或在任务面板提供人工\"标记已结束\"）。","4. **批量开发的口径不变**：批量开发运行的在途判定沿用现状，不受本需求影响。","5. **定时任务与收口合回互斥**：手工开发收口要把工作区合回 dev 之前，如果定时测试正在运行，先等它结束再合回（反过来也避让一次，两边对称）。","### 界面展示","本需求不新增界面元素，只改变定时任务的启动判定和留痕文字。定时任务的\"延后留痕\"里会多一种原因：","\u0060\u0060\u0060","定时测试已延后：REQ-xxxxxxxx-xxx 手工 AI 开发在途（/dev 认领中）","\u0060\u0060\u0060","如果分析阶段为规格第 3 点选择\"人工标记已结束\"，那时再补充任务面板上的入口设计。","- [ ] 手工 \u0060/dev\u0060 认领某条目后，定时任务到点不启动，延后留痕写明该条目手工开发在途","- [ ] 该条目 \u0060atb report\u0060 或 \u0060atb return-analysis\u0060 后，定时任务下次到点正常启动","- [ ] 认领会话异常退出未收尾时，在途状态可被解除（按分析阶段确定的办法），解除后定时任务能启动","- [ ] 批量开发运行在途时，定时任务的延后行为与改动前一致","- [ ] 定时测试运行期间，手工开发收口不会在其结束前合回 dev"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":3,"rows":[{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 创建：2026-12-01T08:13:17.765Z"},{"k":"ctx","t":""},{"k":"del","t":"## 描述"},{"k":"add","t":"## 背景"},{"k":"ctx","t":""},{"k":"del","t":"### 背景"},{"k":"add","t":"定时任务（REQ-20261030-001 SPEC-07）到点后会先判断项目是否空闲，只在空闲时跑全量 \u0060npm test\u0060。目前「空闲判定」认三种在途：批量完善里的 AI 分析运行、批量开发里的 AI 开发运行（\u0060runtime/dispatch/runs/\u0060 里 executor 不是 manual 的未完结记录）、以及等待人工决策 / 等待人工确认的条目。"},{"k":"ctx","t":""},{"k":"del","t":"定时任务（REQ-20261030-001）到点后会在主仓跑全量 \u0060npm test\u0060。为了不和正在进行的 AI 工作撞车，它启动前会先判断项目是否空闲：有在途的 AI 分析、在途的 AI 开发、或条目在等人工作答，就不启动，按小时顺延。"},{"k":"add","t":"用户在会话里用 \u0060/dev <ID>\u0060（底层是 \u0060atb claim <ID>\u0060）手工开发某个条目时，系统会："},{"k":"ctx","t":""},{"k":"del","t":"这个空闲判定目前只认两种在途：批量完善里的 AI 分析运行、批量开发里的 AI 开发运行。**手工 \u0060/dev <ID>\u0060 认领的条目不在其中**——手工认领产生的 \u0060manual-<ID>\u0060 记录只用于改动归因，不随上报收尾，所以当时的实现（BUG-20261130-002）有意把它排除在\"在途\"之外。"},{"k":"add","t":"- 给条目写 \u0060runtime/dispatch/runs/manual-<ID>/run.json\u0060（executor 为 manual、phase 为 reserved 的归因记录，用于收口提交归因）；"},{"k":"add","t":"- 持有该条目的认领锁（\u0060runtime/.locks/<ID>.lock\u0060，24 小时未续认自动过期）和项目实施互斥；"},{"k":"add","t":"- 把条目置为 in-progress。"},{"k":"ctx","t":""},{"k":"del","t":"### 痛点"},{"k":"add","t":"BUG-20261130-002 修复时有意把 executor 为 manual 的记录排除在「在途」之外（manual-<ID> 只用于改动归因、不随上报收尾），所以手工开发中的条目现在不挡定时测试。"},{"k":"ctx","t":""},{"k":"del","t":"用户在会话里用 \u0060/dev\u0060 手工开发某个条目时，定时任务到点照样启动，在主仓跑 \u0060npm test\u0060。此时："},{"k":"add","t":"## 痛点"},{"k":"ctx","t":""},{"k":"add","t":"用户在会话里用 \u0060/dev\u0060 手工开发条目时，定时任务到点照样启动、在主仓跑 \u0060npm test\u0060："},{"k":"add","t":""},{"k":"ctx","t":"- 手工开发的条目工作区里代码正在变，测试结果不稳定；"},{"k":"del","t":"- 如果手工开发刚好收口、把工作区合回 dev，主仓文件会在测试跑到一半时变化；"},{"k":"del","t":"- 失败的用例可能被自动登记成 Bug，而这个失败其实是时序造成的。"},{"k":"add","t":"- 手工开发刚好收口、把工作区合回 dev 时，主仓文件会在测试跑到一半时变化；"},{"k":"add","t":"- 失败的用例可能被定时任务自动登记成 Bug，而这个失败其实是时序造成的，不是真缺陷。"},{"k":"ctx","t":""},{"k":"del","t":"### 规格"},{"k":"add","t":"手工开发既然也是一种「开发在途」，空闲判定应当把它算进去；反过来，收口合回 dev 时也应避让正在跑的定时测试，两边对称。"},{"k":"ctx","t":""},{"k":"del","t":"1. **手工 \u0060/dev\u0060 认领即算在途**：条目被手工 \u0060/dev\u0060 认领（\u0060atb claim\u0060，产生 \u0060manual-<ID>\u0060 记录）后，到本次开发收尾之前，定时任务的空闲判定把它视为\"AI 开发在途\"，不启动、按小时顺延，留痕原因写明是哪个条目手工开发中。"},{"k":"del","t":"2. **收尾即解除**：手工开发走完 \u0060atb report\u0060（进入待测试）或 \u0060atb return-analysis\u0060（交回分析）后，不再算在途，定时任务可以启动。"},{"k":"del","t":"3. **会话中断不留死锁**：认领它的会话如果异常退出、没有收尾，这个在途状态要能被识别和解除，不能让定时任务永远被挡住。解除方式由分析阶段确定（候选：沿用认领锁的过期判定，或在任务面板提供人工\"标记已结束\"）。"},{"k":"del","t":"4. **批量开发的口径不变**：批量开发运行的在途判定沿用现状，不受本需求影响。"},{"k":"del","t":"5. **定时任务与收口合回互斥**：手工开发收口要把工作区合回 dev 之前，如果定时测试正在运行，先等它结束再合回（反过来也避让一次，两边对称）。"},{"k":"add","t":"## 规格"},{"k":"ctx","t":""},{"k":"del","t":"### 界面展示"},{"k":"add","t":"### 正常流程"},{"k":"ctx","t":""},{"k":"del","t":"本需求不新增界面元素，只改变定时任务的启动判定和留痕文字。定时任务的\"延后留痕\"里会多一种原因："},{"k":"add","t":"- MD-1 手工 /dev 认领即算在途（含批量口径不变）：条目处于已接受或已计划时被会话以 \u0060atb claim\u0060 手工认领（产生 executor 为 manual、phase 为 reserved 的运行记录 manual-<ID>，且该条目认领锁存在未过期）后，到本次开发收尾之前，定时任务的空闲判定把它视为 AI 开发在途：到点不启动、按小时顺延，每次延后留痕的原因写明「<条目编号> 手工 AI 开发在途（/dev 认领中）」；手动立即运行入口用同一空闲判定，同样拒绝并返回同一原因，不启动、不留运行记录；批量或 Codex 开发运行（executor 不为 manual）在途的判定与留痕文字沿用现状（「<条目编号> AI 开发运行在途（run <运行编号>）」），同一项目既有真实开发运行在途时优先按现状原因留痕，延后节奏（每次到点判定一次、每次顺延一小时）不变。"},{"k":"add","t":"  - 在途信号说明：manual 运行记录与认领锁同时满足才算在途——只有记录没有锁（已收尾 / 已交回 / 中断残留过期）不算；两者都由既有机制维护，不新增状态文件。"},{"k":"add","t":"- MD-2 收尾即解除：手工开发走完 \u0060atb report\u0060（条目进入待测试，manual 运行记录落 reported、认领锁释放）或 \u0060atb return-analysis\u0060（交回分析，认领锁释放）后，空闲判定不再把它算作在途：下一个触发点或到期的待重试时间空闲即正常启动。"},{"k":"add","t":"- MD-3 会话中断可解除（分析结论：沿用认领锁过期判定，不新增人工「标记已结束」入口）：认领会话异常退出、没有收尾时，manual 运行记录保持 reserved，但认领锁随自身过期阈值（与认领锁一致的 24 小时未续认即过期）失效；锁过期后（或锁文件已不存在时）空闲判定不再算在途，定时任务可启动，不会永久被挡；既有人工通道（撤单重排、人工确认完成、交回分析等释放认领锁的流转）同样即时解除。选择理由：复用既有锁语义与过期时点，零新增界面，中断后最迟 24 小时自动解除。"},{"k":"add","t":"- MD-4 定时测试运行中收口不合回、结束后自动补做：手工开发收口（\u0060atb report\u0060 触发工作区合回 dev）时定时测试正在运行（cron 账本有 status 为 running 的运行）时，上报本身照常完成（测试报告写入、条目进入待测试、认领锁释放），但合回动作延后执行——dev 分支不前进、工作区目录与未提交改动原样保留、上报输出写明延后原因（含「定时测试」字样）；定时测试结束（自然结束或人工终止）后的空闲检查自动补做合回（dev 前进、工作区清理），无需人工干预，补做先于下一次定时运行启动、两边不重叠；补做沿用既有合回重试口径，失败时走既有「合回失败→待人工确认提交」挂起。"},{"k":"ctx","t":""},{"k":"del","t":"\u0060\u0060\u0060"},{"k":"del","t":"定时测试已延后：REQ-xxxxxxxx-xxx 手工 AI 开发在途（/dev 认领中）"},{"k":"del","t":"\u0060\u0060\u0060"},{"k":"add","t":"### 异常流程"},{"k":"ctx","t":""},{"k":"del","t":"如果分析阶段为规格第 3 点选择\"人工标记已结束\"，那时再补充任务面板上的入口设计。"},{"k":"add","t":"以上各项的异常与边界已并入对应规格：MD-1 覆盖手动立即运行入口与批量优先序；MD-2 覆盖两种收尾路径；MD-3 覆盖锁缺失与锁过期两种残留形态；MD-4 覆盖人工终止后的解除与补做失败回落。分析阶段明确不覆盖的场景（如实说明，不做隐藏承诺）：经人工「例外授权 status → in-progress」进入开发、不经 \u0060atb claim\u0060 的条目不产生认领锁，本需求不把它算作在途（无锁可供过期判定，纳入会造成永久阻塞）；非工作区条目（非 Git / 旧认领）收口的快照归因提交不改动 dev 分支历史，不在 MD-4 避让范围内（待确认：如需一并避让，另行补充规格）。"},{"k":"ctx","t":""},{"k":"add","t":"### 界面设计（不涉及）"},{"k":"add","t":""},{"k":"add","t":"本需求不新增、不改动任何界面元素：规格 MD-3 的解除方式选择「沿用认领锁过期判定」，不采用「任务面板人工标记已结束」候选，因此没有新面板入口需要设计；延后原因（MD-1）与合回延后说明（MD-4）经既有展示面呈现——任务行「已延后」徽标的在途来源文字、全局结果区的延后说明、\u0060atb report\u0060 的命令行输出，都是既有文字位，只换内容不改布局、控件与交互。因此本条目不创建 ui-demo.html；若后续人工要求改为「人工标记已结束」方案，再按流程补充任务面板入口设计与可交互演示。"},{"k":"add","t":""},{"k":"add","t":"#### 界面展示"},{"k":"add","t":""},{"k":"add","t":"不涉及界面改动：本需求的四处行为（MD-1 到点延后、MD-2 收尾解除、MD-3 中断过期解除、MD-4 合回避让）都是后台判定与留痕文字，不改任何页面布局、控件、交互路径或状态反馈样式；延后原因与合回延后说明复用既有展示位的文字内容（任务行延后来源、全局结果区延后说明、上报命令行输出），无需可交互演示。若后续人工改选「任务面板人工标记已结束」方案，届时再按流程补充该入口的布局、交互与状态设计及 ui-demo.html。"},{"k":"add","t":""},{"k":"ctx","t":"## 验收标准"},{"k":"ctx","t":""},{"k":"del","t":"- [ ] 手工 \u0060/dev\u0060 认领某条目后，定时任务到点不启动，延后留痕写明该条目手工开发在途"},{"k":"del","t":"- [ ] 该条目 \u0060atb report\u0060 或 \u0060atb return-analysis\u0060 后，定时任务下次到点正常启动"},{"k":"del","t":"- [ ] 认领会话异常退出未收尾时，在途状态可被解除（按分析阶段确定的办法），解除后定时任务能启动"},{"k":"del","t":"- [ ] 批量开发运行在途时，定时任务的延后行为与改动前一致"},{"k":"del","t":"- [ ] 定时测试运行期间，手工开发收口不会在其结束前合回 dev"},{"k":"add","t":"- [ ] 手工 \u0060/dev\u0060 认领某条目后，定时任务到点不启动，延后留痕写明该条目手工开发在途（MD-1）"},{"k":"add","t":"- [ ] 定时测试运行中手动「立即运行」同样被拒且原因一致（MD-1）"},{"k":"add","t":"- [ ] 该条目 \u0060atb report\u0060 或 \u0060atb return-analysis\u0060 后，定时任务下次到点正常启动（MD-2）"},{"k":"add","t":"- [ ] 认领会话异常退出未收尾时，认领锁过期（或被既有人工流转释放）后定时任务能启动，无永久阻塞（MD-3）"},{"k":"add","t":"- [ ] 批量开发运行在途时，定时任务的延后行为与留痕文字与改动前一致（MD-1，既有回归保障）"},{"k":"add","t":"- [ ] 定时测试运行期间，手工开发收口不会在其结束前合回 dev；结束后自动补做合回（MD-4）"},{"k":"ctx","t":"- [ ] 不改动 lint 规则、配置或既有用例来换取通过；本单关联用例与 lint 通过"}]}]}},{"path":"agent-team-board/data/requirements/REQ-20261201-011/design.md","status":"M","lines":{"added":["定时任务（REQ-20261030-001）的空闲判定在 \u0060scripts/lib/cron-tasks.mjs\u0060 的 \u0060f_findCronBlocker(dataDir)\u0060：依次扫 refine 运行、dispatch 运行（跳过 executor 为 manual 的记录，BUG-20261130-002）、holds（holding）与 confirms（waiting）。手工 \u0060/dev\u0060 认领（\u0060atb claim\u0060，core.mjs \u0060i_claim\u0060）产生两类持久信号：","","- \u0060runtime/dispatch/runs/manual-<ID>/run.json\u0060：executor 为 manual、phase 为 reserved 的归因记录；\u0060atb report\u0060 收口后由 \u0060i_saveManualRunResult\u0060 落为 reported；\u0060atb return-analysis\u0060 不改这条记录（保持 reserved，下一轮认领覆写前归档）。","- 认领锁 \u0060runtime/.locks/<ID>.lock\u0060：claim 创建、report / return-analysis / 撤单重排 / 确认完成释放；24 小时（core.mjs \u0060CLAIM_LOCK_STALE_MS\u0060）未续认即按 mtime 过期，可被接管。","","只看运行记录无法区分「开发中」和「中断残留」（return-analysis 后记录仍是 reserved），认领锁正好补上这个语义：锁在且新鲜 = 会话在开发；锁没了或过期 = 已收尾或已中断。","","**开源选型（REQ-20260909-015）**：本单为既有模块内的判定与编排改动，无新增外部依赖，不引入开源库，不创建 licenses.md；自研理由：改动点全部在项目既有模块（cron-tasks.mjs / manual-closeout.mjs / worktree.mjs）内部，无合适开源库可替代。","1. **空闲判定加一路 manual 在途检查**（MD-1，改 \u0060f_findCronBlocker\u0060）：在现有「AI 开发运行」检查之后追加一遍 dispatch 运行扫描——对 executor 为 manual 且 phase 为 reserved 的记录，读该条目认领锁文件：锁存在且 mtime 年龄 ≤ 24 小时（与 \u0060CLAIM_LOCK_STALE_MS\u0060 一致，从 core 导出或同值常量，读文件用 lite-fs）→ 返回 \u0060{ itemId, reason: '<ID> 手工 AI 开发在途（/dev 认领中）' }\u0060；锁缺失或过期 → 跳过。放在非 manual 检查之后，保证批量 / Codex 运行在途时先按现状原因留痕（MD-1 口径不变）；\u0060i_triggerCronRun\u0060 复用同一函数，手动立即运行自动同口径（MD-1）。判定只读文件，不改状态。","2. **收尾解除（MD-2）**：无需新代码路径——report 落 reported 且释放认领锁、return-analysis 释放认领锁，第 1 点的判定自然放行；用例覆盖这两种解除。","3. **中断解除（MD-3）**：沿用认领锁 24 小时过期判定（锁 mtime 年龄 > 24h 视为过期），不新增人工入口；既有人工流转（撤单重排、确认完成等）本来就释放锁，即时解除。","4. **收口合回避让（MD-4）**：\u0060i_closeoutManualReport\u0060 的合回分支在调用 \u0060i_mergeBack\u0060 前先查 \u0060i_cronRunBlock(dataDir)\u0060（既有跨进程查询口，读 cron 账本）：无运行 → 现状合回；有运行 → 跳过本次合回，把延后状态持久化（建议落在 manual 运行记录，如 \u0060mergeBackDeferred: { at, cronRunId, reason }\u0060），上报输出打印「定时测试运行中，合回延后（结束后自动补做）」，条目照常进入待测试；cron 侧在 \u0060f_tickProject\u0060（空闲、无 running 运行时、任务判定之前）扫描待补做的合回并重试 \u0060i_mergeBack\u0060，成功后清除延后标记（合回成功本就删除工作区记录），失败走既有「合回失败→待人工确认提交」挂起。补做在任务启动判定之前执行，保证不与下一次运行重叠。选择「延后 + 空闲补做」而非「report 同步等待」：定时测试可能跑十几分钟，不能让上报命令挂住；且定时测试由 serve 进程执行，到期检查循环必然在跑，补做有可靠的触发时机（服务未运行时定时测试也不会运行，不存在需要补做而无循环的场景）。","","","- 手工认领超过 24 小时不续认，空闲判定放行定时测试——与认领锁本身过期可被接管的时点一致，属于既有语义的既定取舍；会话仍在开发时会被他人接管锁，风险不因本单新增。","- MD-4 的延后期间，条目处于待测试且工作区未合回：与「合回失败挂起」的中间态形态一致，工作区抽屉 / 运行记录按既有形态展示；延后不登记「待人工确认提交」（否则 confirms waiting 会反过来挡住定时任务，与自动补做矛盾）——只有补做真正失败才挂起。","- 例外授权进入开发（不经 claim）无认领锁，不算在途（README 异常流程已声明）；非 Git 项目无 cron npm test 与合回场景，天然不受影响。","- 既有用例核查结论：cron-run-trigger-req-20261030-001 的 SC-MANUAL-01 / 02（manual 归因、done 条目、无认领锁）在新判定下仍不阻塞，SC-MANUAL-03（run-real 在途）因非 manual 检查在前仍指 run-real，SC-CR-03 / SC-CR-07 的 claim 发生在运行结束或终止后、不留后续触发点——均无需修订；本单新用例独立成文件，不改既有用例。"],"removed":["**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 背景"},{"k":"ctx","t":""},{"k":"add","t":"定时任务（REQ-20261030-001）的空闲判定在 \u0060scripts/lib/cron-tasks.mjs\u0060 的 \u0060f_findCronBlocker(dataDir)\u0060：依次扫 refine 运行、dispatch 运行（跳过 executor 为 manual 的记录，BUG-20261130-002）、holds（holding）与 confirms（waiting）。手工 \u0060/dev\u0060 认领（\u0060atb claim\u0060，core.mjs \u0060i_claim\u0060）产生两类持久信号："},{"k":"add","t":""},{"k":"add","t":"- \u0060runtime/dispatch/runs/manual-<ID>/run.json\u0060：executor 为 manual、phase 为 reserved 的归因记录；\u0060atb report\u0060 收口后由 \u0060i_saveManualRunResult\u0060 落为 reported；\u0060atb return-analysis\u0060 不改这条记录（保持 reserved，下一轮认领覆写前归档）。"},{"k":"add","t":"- 认领锁 \u0060runtime/.locks/<ID>.lock\u0060：claim 创建、report / return-analysis / 撤单重排 / 确认完成释放；24 小时（core.mjs \u0060CLAIM_LOCK_STALE_MS\u0060）未续认即按 mtime 过期，可被接管。"},{"k":"add","t":""},{"k":"add","t":"只看运行记录无法区分「开发中」和「中断残留」（return-analysis 后记录仍是 reserved），认领锁正好补上这个语义：锁在且新鲜 = 会话在开发；锁没了或过期 = 已收尾或已中断。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"ctx","t":"（技术选型、接口设计、影响面）"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"**开源选型（REQ-20260909-015）**：本单为既有模块内的判定与编排改动，无新增外部依赖，不引入开源库，不创建 licenses.md；自研理由：改动点全部在项目既有模块（cron-tasks.mjs / manual-closeout.mjs / worktree.mjs）内部，无合适开源库可替代。"},{"k":"ctx","t":""},{"k":"add","t":"1. **空闲判定加一路 manual 在途检查**（MD-1，改 \u0060f_findCronBlocker\u0060）：在现有「AI 开发运行」检查之后追加一遍 dispatch 运行扫描——对 executor 为 manual 且 phase 为 reserved 的记录，读该条目认领锁文件：锁存在且 mtime 年龄 ≤ 24 小时（与 \u0060CLAIM_LOCK_STALE_MS\u0060 一致，从 core 导出或同值常量，读文件用 lite-fs）→ 返回 \u0060{ itemId, reason: '<ID> 手工 AI 开发在途（/dev 认领中）' }\u0060；锁缺失或过期 → 跳过。放在非 manual 检查之后，保证批量 / Codex 运行在途时先按现状原因留痕（MD-1 口径不变）；\u0060i_triggerCronRun\u0060 复用同一函数，手动立即运行自动同口径（MD-1）。判定只读文件，不改状态。"},{"k":"add","t":"2. **收尾解除（MD-2）**：无需新代码路径——report 落 reported 且释放认领锁、return-analysis 释放认领锁，第 1 点的判定自然放行；用例覆盖这两种解除。"},{"k":"add","t":"3. **中断解除（MD-3）**：沿用认领锁 24 小时过期判定（锁 mtime 年龄 > 24h 视为过期），不新增人工入口；既有人工流转（撤单重排、确认完成等）本来就释放锁，即时解除。"},{"k":"add","t":"4. **收口合回避让（MD-4）**：\u0060i_closeoutManualReport\u0060 的合回分支在调用 \u0060i_mergeBack\u0060 前先查 \u0060i_cronRunBlock(dataDir)\u0060（既有跨进程查询口，读 cron 账本）：无运行 → 现状合回；有运行 → 跳过本次合回，把延后状态持久化（建议落在 manual 运行记录，如 \u0060mergeBackDeferred: { at, cronRunId, reason }\u0060），上报输出打印「定时测试运行中，合回延后（结束后自动补做）」，条目照常进入待测试；cron 侧在 \u0060f_tickProject\u0060（空闲、无 running 运行时、任务判定之前）扫描待补做的合回并重试 \u0060i_mergeBack\u0060，成功后清除延后标记（合回成功本就删除工作区记录），失败走既有「合回失败→待人工确认提交」挂起。补做在任务启动判定之前执行，保证不与下一次运行重叠。选择「延后 + 空闲补做」而非「report 同步等待」：定时测试可能跑十几分钟，不能让上报命令挂住；且定时测试由 serve 进程执行，到期检查循环必然在跑，补做有可靠的触发时机（服务未运行时定时测试也不会运行，不存在需要补做而无循环的场景）。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- 手工认领超过 24 小时不续认，空闲判定放行定时测试——与认领锁本身过期可被接管的时点一致，属于既有语义的既定取舍；会话仍在开发时会被他人接管锁，风险不因本单新增。"},{"k":"add","t":"- MD-4 的延后期间，条目处于待测试且工作区未合回：与「合回失败挂起」的中间态形态一致，工作区抽屉 / 运行记录按既有形态展示；延后不登记「待人工确认提交」（否则 confirms waiting 会反过来挡住定时任务，与自动补做矛盾）——只有补做真正失败才挂起。"},{"k":"add","t":"- 例外授权进入开发（不经 claim）无认领锁，不算在途（README 异常流程已声明）；非 Git 项目无 cron npm test 与合回场景，天然不受影响。"},{"k":"add","t":"- 既有用例核查结论：cron-run-trigger-req-20261030-001 的 SC-MANUAL-01 / 02（manual 归因、done 条目、无认领锁）在新判定下仍不阻塞，SC-MANUAL-03（run-real 在途）因非 manual 检查在前仍指 run-real，SC-CR-03 / SC-CR-07 的 claim 发生在运行结束或终止后、不留后续触发点——均无需修订；本单新用例独立成文件，不改既有用例。"}]}]}}],"entryFields":[]},{"short":"c03d6f4","subject":"test: 手工 /dev 认领中的条目也算在途：定时测试启动前避让 REQ-20261201-011","config":[],"tests":[{"path":"scripts/tests/ui/tasks/cron-manual-dev-defer-req-20261201-011.test.mjs","status":"A","added":["SC-MD-01 手工认领在途时到点延后并留痕","SC-MD-06 手工认领在途时立即运行被拒"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试启动前避让——浏览器黑盒用例","// （lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身控制 npm test","// 输出/退出码（命令边界，不替换调度与空闲判定逻辑）；服务端到期检查的时钟边界经 node:module","// register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定（与 cron-run-trigger","// 同型装配）；到期节奏经原生环境旋钮 ATB_CRON_TICK_MS=100 加速。手工 /dev 认领经真实 atb CLI","//（spawn scripts/atb.mjs claim …），与 Agent 用例同边界。","// 覆盖面（README 规格 MD-1）：手工认领在途时到点不启动、按小时延后并留痕（原因写明手工开发","// 在途条目）；定时测试的手动「立即运行」入口同口径拒绝且原因一致、不启动不留运行记录。","import assert from 'node:assert/strict';","import { register } from 'node:module';","import { after, test } from 'node:test';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import liteTimer from 'litenvi-node/lite-timer.mjs';","import liteChildProcess from 'litenvi-node/lite-child_process.mjs';","import { fileURLToPath } from 'node:url';","import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';","","// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（进程级幂等注册，须先于服务端","// 动态导入链执行）；未注入或未 t_mock 时透传原生，与既有 cron 用例同型装配。","const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;","const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;","register('data:text/javascript,' + encodeURIComponent(\u0060","export async function load(url, context, next) {","  const result = await next(url, context);","  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };","  return result;","}\u0060), { parentURL: import.meta.url });","","// 到期节奏加速：服务端原生环境旋钮（仅压缩等待、行为语义不变）。","const f_originalTick = process.env.ATB_CRON_TICK_MS;","after(() => {","  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;","});","process.env.ATB_CRON_TICK_MS = '100';","","const f_RUNS_FILE = \u0060${i_BOARD_ROOT}/runtime/cron/runs.json\u0060;","const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));","const f_EPOCH = Date.parse('2026-12-01T10:00:30.000Z'); // 创建任务时刻 10:00:30（所在分钟不回溯触发）","const f_FIRST_DUE = f_EPOCH + 30_000; // 下一触发分钟 10:01:00","const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', 'ok 3 - c', '# tests 3', '# pass 3', '# fail 0', ''].join('\\n');","","const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));","const f_exists = (f, p) => f.environment.fs.exists(p);","const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);","","// npm 用户命令替身：记录每次 argv；成功 TAP；本文件不需要挂起闸门（延后路径不执行 npm）。","function f_setupNpm(options) {","  mgr.t_defineUserCommand('npm', {","    i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),","    i_run(argv, ctx, proc) {","      options.calls.push([...argv]);","      if (options.stdout) proc.stdout.write(options.stdout);","      proc.emit('exit', options.exitCode ?? 0, null);","      proc.emit('close', options.exitCode ?? 0, null);","    },","  });","}","","async function f_mockClock(t) {","  liteTimer.t_mock({ now: f_EPOCH });","  t.after(() => { liteTimer.t_unmock(); });","}","","const f_createTask = (f, body = { name: '夜间全量测试', cron: '* * * * *', enabled: true }) =>","  f.environment.http.request('POST', \u0060/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}\u0060, body);","","// 经真实 CLI 入口手工认领（与 Agent /dev 用例同边界：spawn node scripts/atb.mjs claim …）。","async function f_spawnAtb(args) {","  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });","  let stdout = '';","  let stderr = '';","  child.stdout.on('data', (chunk) => { stdout += String(chunk); });","  child.stderr.on('data', (chunk) => { stderr += String(chunk); });","  const closed = await liteChildProcess.waitForClose(child);","  return { ...closed, stdout, stderr };","}","","/**"," * 场景：会话以 atb claim 手工认领（/dev）后条目开发中，定时任务到点——空闲判定视为 AI 开发在途："," * 不启动、按小时延后并留痕（原因写明手工开发在途的条目编号与「/dev 认领中」），npm 零调用；"," * 下一个尝试点仍在认领中则继续延后。"," * 输入：【命令】真实 CLI 认领 REQ-20261001-001（--by md-dev）+ npm 替身成功；【接口】POST"," * /api/cron-tasks 创建每分钟任务；【时钟】虚拟时钟推进到 10:01 触发、再推进一小时到 11:01。"," * 预期：两次到点均零运行、零 npm 调用；deferrals 两条，原因含「REQ-20261001-001 手工 AI 开发"," * 在途（/dev 认领中）」，nextAttemptAt 逐次顺延一小时。"," * 单号：REQ-20261201-011（README 规格 MD-1 到点延后分支）。"," * 当前红灯原因：空闲判定不认手工认领（BUG-20261130-002 有意排除 manual 记录），到点直接启动"," * 运行，零运行与延后留痕断言失败。 */","test('SC-MD-01 手工认领在途时到点延后并留痕', async function test_SC_MD_01_手工认领在途时到点延后并留痕(t) {","  await f_mockClock(t);","  const calls = [];","  const f = await i_openBoard(t, i_boardData({","    items: [i_item(1, { status: 'accepted' })],","    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },","  }));","  // 输入：手工 /dev 认领（真实 CLI），条目进入开发中并持有认领锁","  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);","  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);","  const state = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json\u0060));","  assert.equal(state.status, 'in-progress', '认领后条目应进入开发中');","  assert.equal(f_exists(f, \u0060${i_BOARD_ROOT}/runtime/.locks/REQ-20261001-001.lock\u0060), true, '认领应产生认领锁');","  // 基线：无运行账本","  assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前不应有运行账本');","  const created = await f_createTask(f);","  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);","  // 第一次到点（10:01）：手工开发在途 → 不启动 + 延后留痕","  await liteTimer.t_advanceMs(61_000);","  assert.equal(f_runs(f).length, 0, \u0060手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}\u0060);","  assert.equal(calls.length, 0, '延后期间不得调用 npm');","  const ledger1 = f_readJson(f, f_RUNS_FILE);","  assert.equal(ledger1.deferrals.length, 1, '每次延后都应留痕');","  assert.match(ledger1.deferrals[0].reason, /REQ-20261001-001 手工 AI 开发在途（\\/dev 认领中）/,","    \u0060延后原因应写明手工开发在途来源：${ledger1.deferrals[0].reason}\u0060);","  assert.equal(Date.parse(ledger1.deferrals[0].nextAttemptAt), f_FIRST_DUE + 3_600_000,","    \u0060下一次尝试应为触发分钟 + 1 小时：${ledger1.deferrals[0].nextAttemptAt}\u0060);","  // 第二次到点（11:01）：仍在认领中 → 继续延后","  await liteTimer.t_advanceMs(3_600_000);","  assert.equal(f_runs(f).length, 0, '第二次到点仍不应有运行');","  assert.equal(calls.length, 0, '第二次延后仍不得调用 npm');","  const ledger2 = f_readJson(f, f_RUNS_FILE);","  assert.equal(ledger2.deferrals.length, 2, '仍在途应继续按小时延后并逐次留痕');","  assert.equal(Date.parse(ledger2.deferrals[1].nextAttemptAt), f_FIRST_DUE + 2 * 3_600_000,","    \u0060第二次尝试应为触发分钟 + 2 小时：${ledger2.deferrals[1].nextAttemptAt}\u0060);","});","","/**"," * 场景：手工认领在途时从任务模块对任务「立即运行」（POST /api/cron-tasks/<id>/run，任务行同一"," * 服务端入口）——空闲判定同口径拒绝：返回非 2xx、错误原因与到点延后一致（写明手工开发在途"," * 条目），不写运行记录、不调用 npm。"," * 输入：【命令】真实 CLI 认领 REQ-20261001-001 + npm 替身成功；【接口】创建任务后手动触发。"," * 预期：HTTP 409、error 含「REQ-20261001-001 手工 AI 开发在途」；运行账本不存在；npm 零调用。"," * 单号：REQ-20261201-011（README 规格 MD-1 手动立即运行分支）。"," * 当前红灯原因：空闲判定不认手工认领，立即运行被受理并启动一次运行，409 与零运行断言失败。 */","test('SC-MD-06 手工认领在途时立即运行被拒', async function test_SC_MD_06_手工认领在途时立即运行被拒(t) {","  await f_mockClock(t);","  const calls = [];","  const f = await i_openBoard(t, i_boardData({","    items: [i_item(1, { status: 'accepted' })],","    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },","  }));","  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);","  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);","  const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });","  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);","  assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前不应有运行账本');","  // 输入：手工开发在途时手动立即运行","  const res = await f.environment.http.request(","    'POST',","    \u0060/api/cron-tasks/${encodeURIComponent(created.json.task.id)}/run?project=${encodeURIComponent(i_PROJECT_ROOT)}\u0060,","    {});","  assert.equal(res.status, 409, \u0060手工开发在途时立即运行应被拒绝：HTTP ${res.status} ${JSON.stringify(res.json ?? res.text).slice(0, 200)}\u0060);","  assert.match(String(res.json?.error || ''), /REQ-20261001-001 手工 AI 开发在途/,","    \u0060拒绝原因应与到点延后一致（写明手工开发在途）：${JSON.stringify(res.json)}\u0060);","  assert.equal(f_exists(f, f_RUNS_FILE), false, '被拒绝不应写运行记录');","  assert.equal(calls.length, 0, '被拒绝不应调用 npm');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试启动前避让——浏览器黑盒用例"},{"k":"add","t":"// （lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身控制 npm test"},{"k":"add","t":"// 输出/退出码（命令边界，不替换调度与空闲判定逻辑）；服务端到期检查的时钟边界经 node:module"},{"k":"add","t":"// register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定（与 cron-run-trigger"},{"k":"add","t":"// 同型装配）；到期节奏经原生环境旋钮 ATB_CRON_TICK_MS=100 加速。手工 /dev 认领经真实 atb CLI"},{"k":"add","t":"//（spawn scripts/atb.mjs claim …），与 Agent 用例同边界。"},{"k":"add","t":"// 覆盖面（README 规格 MD-1）：手工认领在途时到点不启动、按小时延后并留痕（原因写明手工开发"},{"k":"add","t":"// 在途条目）；定时测试的手动「立即运行」入口同口径拒绝且原因一致、不启动不留运行记录。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { register } from 'node:module';"},{"k":"add","t":"import { after, test } from 'node:test';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import liteTimer from 'litenvi-node/lite-timer.mjs';"},{"k":"add","t":"import liteChildProcess from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import { fileURLToPath } from 'node:url';"},{"k":"add","t":"import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';"},{"k":"add","t":""},{"k":"add","t":"// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（进程级幂等注册，须先于服务端"},{"k":"add","t":"// 动态导入链执行）；未注入或未 t_mock 时透传原生，与既有 cron 用例同型装配。"},{"k":"add","t":"const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;"},{"k":"add","t":"const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;"},{"k":"add","t":"register('data:text/javascript,' + encodeURIComponent(\u0060"},{"k":"add","t":"export async function load(url, context, next) {"},{"k":"add","t":"  const result = await next(url, context);"},{"k":"add","t":"  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };"},{"k":"add","t":"  return result;"},{"k":"add","t":"}\u0060), { parentURL: import.meta.url });"},{"k":"add","t":""},{"k":"add","t":"// 到期节奏加速：服务端原生环境旋钮（仅压缩等待、行为语义不变）。"},{"k":"add","t":"const f_originalTick = process.env.ATB_CRON_TICK_MS;"},{"k":"add","t":"after(() => {"},{"k":"add","t":"  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;"},{"k":"add","t":"});"},{"k":"add","t":"process.env.ATB_CRON_TICK_MS = '100';"},{"k":"add","t":""},{"k":"add","t":"const f_RUNS_FILE = \u0060${i_BOARD_ROOT}/runtime/cron/runs.json\u0060;"},{"k":"add","t":"const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));"},{"k":"add","t":"const f_EPOCH = Date.parse('2026-12-01T10:00:30.000Z'); // 创建任务时刻 10:00:30（所在分钟不回溯触发）"},{"k":"add","t":"const f_FIRST_DUE = f_EPOCH + 30_000; // 下一触发分钟 10:01:00"},{"k":"add","t":"const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', 'ok 3 - c', '# tests 3', '# pass 3', '# fail 0', ''].join('\\n');"},{"k":"add","t":""},{"k":"add","t":"const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));"},{"k":"add","t":"const f_exists = (f, p) => f.environment.fs.exists(p);"},{"k":"add","t":"const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);"},{"k":"add","t":""},{"k":"add","t":"// npm 用户命令替身：记录每次 argv；成功 TAP；本文件不需要挂起闸门（延后路径不执行 npm）。"},{"k":"add","t":"function f_setupNpm(options) {"},{"k":"add","t":"  mgr.t_defineUserCommand('npm', {"},{"k":"add","t":"    i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),"},{"k":"add","t":"    i_run(argv, ctx, proc) {"},{"k":"add","t":"      options.calls.push([...argv]);"},{"k":"add","t":"      if (options.stdout) proc.stdout.write(options.stdout);"},{"k":"add","t":"      proc.emit('exit', options.exitCode ?? 0, null);"},{"k":"add","t":"      proc.emit('close', options.exitCode ?? 0, null);"},{"k":"add","t":"    },"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"async function f_mockClock(t) {"},{"k":"add","t":"  liteTimer.t_mock({ now: f_EPOCH });"},{"k":"add","t":"  t.after(() => { liteTimer.t_unmock(); });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"const f_createTask = (f, body = { name: '夜间全量测试', cron: '* * * * *', enabled: true }) =>"},{"k":"add","t":"  f.environment.http.request('POST', \u0060/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}\u0060, body);"},{"k":"add","t":""},{"k":"add","t":"// 经真实 CLI 入口手工认领（与 Agent /dev 用例同边界：spawn node scripts/atb.mjs claim …）。"},{"k":"add","t":"async function f_spawnAtb(args) {"},{"k":"add","t":"  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });"},{"k":"add","t":"  let stdout = '';"},{"k":"add","t":"  let stderr = '';"},{"k":"add","t":"  child.stdout.on('data', (chunk) => { stdout += String(chunk); });"},{"k":"add","t":"  child.stderr.on('data', (chunk) => { stderr += String(chunk); });"},{"k":"add","t":"  const closed = await liteChildProcess.waitForClose(child);"},{"k":"add","t":"  return { ...closed, stdout, stderr };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：会话以 atb claim 手工认领（/dev）后条目开发中，定时任务到点——空闲判定视为 AI 开发在途："},{"k":"add","t":" * 不启动、按小时延后并留痕（原因写明手工开发在途的条目编号与「/dev 认领中」），npm 零调用；"},{"k":"add","t":" * 下一个尝试点仍在认领中则继续延后。"},{"k":"add","t":" * 输入：【命令】真实 CLI 认领 REQ-20261001-001（--by md-dev）+ npm 替身成功；【接口】POST"},{"k":"add","t":" * /api/cron-tasks 创建每分钟任务；【时钟】虚拟时钟推进到 10:01 触发、再推进一小时到 11:01。"},{"k":"add","t":" * 预期：两次到点均零运行、零 npm 调用；deferrals 两条，原因含「REQ-20261001-001 手工 AI 开发"},{"k":"add","t":" * 在途（/dev 认领中）」，nextAttemptAt 逐次顺延一小时。"},{"k":"add","t":" * 单号：REQ-20261201-011（README 规格 MD-1 到点延后分支）。"},{"k":"add","t":" * 当前红灯原因：空闲判定不认手工认领（BUG-20261130-002 有意排除 manual 记录），到点直接启动"},{"k":"add","t":" * 运行，零运行与延后留痕断言失败。 */"},{"k":"add","t":"test('SC-MD-01 手工认领在途时到点延后并留痕', async function test_SC_MD_01_手工认领在途时到点延后并留痕(t) {"},{"k":"add","t":"  await f_mockClock(t);"},{"k":"add","t":"  const calls = [];"},{"k":"add","t":"  const f = await i_openBoard(t, i_boardData({"},{"k":"add","t":"    items: [i_item(1, { status: 'accepted' })],"},{"k":"add","t":"    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },"},{"k":"add","t":"  }));"},{"k":"add","t":"  // 输入：手工 /dev 认领（真实 CLI），条目进入开发中并持有认领锁"},{"k":"add","t":"  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);"},{"k":"add","t":"  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);"},{"k":"add","t":"  const state = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json\u0060));"},{"k":"add","t":"  assert.equal(state.status, 'in-progress', '认领后条目应进入开发中');"},{"k":"add","t":"  assert.equal(f_exists(f, \u0060${i_BOARD_ROOT}/runtime/.locks/REQ-20261001-001.lock\u0060), true, '认领应产生认领锁');"},{"k":"add","t":"  // 基线：无运行账本"},{"k":"add","t":"  assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前不应有运行账本');"},{"k":"add","t":"  const created = await f_createTask(f);"},{"k":"add","t":"  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);"},{"k":"add","t":"  // 第一次到点（10:01）：手工开发在途 → 不启动 + 延后留痕"},{"k":"add","t":"  await liteTimer.t_advanceMs(61_000);"},{"k":"add","t":"  assert.equal(f_runs(f).length, 0, \u0060手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}\u0060);"},{"k":"add","t":"  assert.equal(calls.length, 0, '延后期间不得调用 npm');"},{"k":"add","t":"  const ledger1 = f_readJson(f, f_RUNS_FILE);"},{"k":"add","t":"  assert.equal(ledger1.deferrals.length, 1, '每次延后都应留痕');"},{"k":"add","t":"  assert.match(ledger1.deferrals[0].reason, /REQ-20261001-001 手工 AI 开发在途（\\/dev 认领中）/,"},{"k":"add","t":"    \u0060延后原因应写明手工开发在途来源：${ledger1.deferrals[0].reason}\u0060);"},{"k":"add","t":"  assert.equal(Date.parse(ledger1.deferrals[0].nextAttemptAt), f_FIRST_DUE + 3_600_000,"},{"k":"add","t":"    \u0060下一次尝试应为触发分钟 + 1 小时：${ledger1.deferrals[0].nextAttemptAt}\u0060);"},{"k":"add","t":"  // 第二次到点（11:01）：仍在认领中 → 继续延后"},{"k":"add","t":"  await liteTimer.t_advanceMs(3_600_000);"},{"k":"add","t":"  assert.equal(f_runs(f).length, 0, '第二次到点仍不应有运行');"},{"k":"add","t":"  assert.equal(calls.length, 0, '第二次延后仍不得调用 npm');"},{"k":"add","t":"  const ledger2 = f_readJson(f, f_RUNS_FILE);"},{"k":"add","t":"  assert.equal(ledger2.deferrals.length, 2, '仍在途应继续按小时延后并逐次留痕');"},{"k":"add","t":"  assert.equal(Date.parse(ledger2.deferrals[1].nextAttemptAt), f_FIRST_DUE + 2 * 3_600_000,"},{"k":"add","t":"    \u0060第二次尝试应为触发分钟 + 2 小时：${ledger2.deferrals[1].nextAttemptAt}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：手工认领在途时从任务模块对任务「立即运行」（POST /api/cron-tasks/<id>/run，任务行同一"},{"k":"add","t":" * 服务端入口）——空闲判定同口径拒绝：返回非 2xx、错误原因与到点延后一致（写明手工开发在途"},{"k":"add","t":" * 条目），不写运行记录、不调用 npm。"},{"k":"add","t":" * 输入：【命令】真实 CLI 认领 REQ-20261001-001 + npm 替身成功；【接口】创建任务后手动触发。"},{"k":"add","t":" * 预期：HTTP 409、error 含「REQ-20261001-001 手工 AI 开发在途」；运行账本不存在；npm 零调用。"},{"k":"add","t":" * 单号：REQ-20261201-011（README 规格 MD-1 手动立即运行分支）。"},{"k":"add","t":" * 当前红灯原因：空闲判定不认手工认领，立即运行被受理并启动一次运行，409 与零运行断言失败。 */"},{"k":"add","t":"test('SC-MD-06 手工认领在途时立即运行被拒', async function test_SC_MD_06_手工认领在途时立即运行被拒(t) {"},{"k":"add","t":"  await f_mockClock(t);"},{"k":"add","t":"  const calls = [];"},{"k":"add","t":"  const f = await i_openBoard(t, i_boardData({"},{"k":"add","t":"    items: [i_item(1, { status: 'accepted' })],"},{"k":"add","t":"    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },"},{"k":"add","t":"  }));"},{"k":"add","t":"  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);"},{"k":"add","t":"  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);"},{"k":"add","t":"  const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });"},{"k":"add","t":"  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);"},{"k":"add","t":"  assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前不应有运行账本');"},{"k":"add","t":"  // 输入：手工开发在途时手动立即运行"},{"k":"add","t":"  const res = await f.environment.http.request("},{"k":"add","t":"    'POST',"},{"k":"add","t":"    \u0060/api/cron-tasks/${encodeURIComponent(created.json.task.id)}/run?project=${encodeURIComponent(i_PROJECT_ROOT)}\u0060,"},{"k":"add","t":"    {});"},{"k":"add","t":"  assert.equal(res.status, 409, \u0060手工开发在途时立即运行应被拒绝：HTTP ${res.status} ${JSON.stringify(res.json ?? res.text).slice(0, 200)}\u0060);"},{"k":"add","t":"  assert.match(String(res.json?.error || ''), /REQ-20261001-001 手工 AI 开发在途/,"},{"k":"add","t":"    \u0060拒绝原因应与到点延后一致（写明手工开发在途）：${JSON.stringify(res.json)}\u0060);"},{"k":"add","t":"  assert.equal(f_exists(f, f_RUNS_FILE), false, '被拒绝不应写运行记录');"},{"k":"add","t":"  assert.equal(calls.length, 0, '被拒绝不应调用 npm');"},{"k":"add","t":"});"}]}]}},{"path":"scripts/tests/ui/tasks/cron-manual-dev-mergeback-req-20261201-011.test.mjs","status":"A","added":["SC-MD-05 定时测试运行中收口不合回结束后自动补做"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试运行中收口不合回、结束后自动补做","// ——浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令","// 替身（命令边界）；cron-tasks.mjs 的时钟经 node:module register hook 注入 lite-timer 遮蔽绑定","// （与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；「定时测试正在运行」","// 经 cron 账本（runtime/cron/runs.json）播种 running 记录、结束后改写终态（账本为跨进程事实","// 来源，播种属环境边界状态控制，不替换业务逻辑）。手工认领与上报经真实 atb CLI。","// 覆盖面（README 规格 MD-4）：定时测试运行中 atb report——上报照常完成（条目进入待测试、","// 认领锁释放），但 dev 不前进、工作区保留、上报输出写明延后；运行结束后空闲检查自动补做合回","//（dev 前进、工作区清理），无需人工干预。","import assert from 'node:assert/strict';","import { register } from 'node:module';","import { after, test } from 'node:test';","import { expect } from '@playwright/test';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import liteTimer from 'litenvi-node/lite-timer.mjs';","import liteChildProcess from 'litenvi-node/lite-child_process.mjs';","import { fileURLToPath } from 'node:url';","import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';","","// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（与 cron-run-trigger 同型装配）。","const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;","const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;","register('data:text/javascript,' + encodeURIComponent(\u0060","export async function load(url, context, next) {","  const result = await next(url, context);","  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };","  return result;","}\u0060), { parentURL: import.meta.url });","","const f_originalTick = process.env.ATB_CRON_TICK_MS;","after(() => {","  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;","});","process.env.ATB_CRON_TICK_MS = '100';","","const f_RUNS_FILE = \u0060${i_BOARD_ROOT}/runtime/cron/runs.json\u0060;","const f_WORKSPACE_FILE = \u0060${i_BOARD_ROOT}/runtime/workspaces/REQ-20261001-001.json\u0060;","const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));","const f_EPOCH = Date.parse('2026-12-01T10:00:30.000Z');","const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', 'ok 3 - c', '# tests 3', '# pass 3', '# fail 0', ''].join('\\n');","const f_ITEM = 'REQ-20261001-001';","","const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));","const f_exists = (f, p) => f.environment.fs.exists(p);","","function f_setupNpm(options) {","  mgr.t_defineUserCommand('npm', {","    i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),","    i_run(argv, ctx, proc) {","      options.calls.push([...argv]);","      if (options.stdout) proc.stdout.write(options.stdout);","      proc.emit('exit', options.exitCode ?? 0, null);","      proc.emit('close', options.exitCode ?? 0, null);","    },","  });","}","","async function f_mockClock(t) {","  liteTimer.t_mock({ now: f_EPOCH });","  t.after(() => { liteTimer.t_unmock(); });","}","","// 经真实 CLI 入口执行 atb 命令。","async function f_spawnAtb(args) {","  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });","  let stdout = '';","  let stderr = '';","  child.stdout.on('data', (chunk) => { stdout += String(chunk); });","  child.stderr.on('data', (chunk) => { stderr += String(chunk); });","  const closed = await liteChildProcess.waitForClose(child);","  return { ...closed, stdout, stderr };","}","","// 私有：播种一条运行中的定时测试记录（跨进程账本事实——report 的合回判定与到期检查都读它）。","function f_seedRunningCron(f, taskId) {","  const startedAt = new Date(f_EPOCH).toISOString();","  f.environment.fs.writeTextFile(f_RUNS_FILE, JSON.stringify({","    version: 1,","    runs: [{","      id: 'cr-seeded-manual-dev', taskId, taskName: '夜间全量测试',","      triggerAt: startedAt, startedAt, status: 'running', exitCode: null, durationMs: null,","      lint: null, test: null, summary: '', failures: [], excludedCount: 0, bugIds: [],","      rerun: { rounds: 0, passedOnRerun: [], output: '' },","    }],","    deferrals: [], skipped: [],","    trimmed: { runs: 0, deferrals: 0, lastTrimmedAt: null },","  }));","}","","// 私有：把播种的运行改写为终态（模拟定时测试跑完的账本事实）。","function f_finishSeededCron(f) {","  const ledger = f_readJson(f, f_RUNS_FILE);","  const run = ledger.runs.find((row) => row.id === 'cr-seeded-manual-dev');","  run.status = 'ok';","  run.finishedAt = new Date(f_EPOCH + 60_000).toISOString();","  run.exitCode = 0;","  run.durationMs = 60_000;","  f.environment.fs.writeTextFile(f_RUNS_FILE, JSON.stringify(ledger));","}","","/**"," * 场景：手工开发（工作区在途）期间定时测试正在运行（cron 账本有 running 记录）时收口上报——"," * 上报本身照常完成（报告写入、条目进入待测试、认领锁释放），但工作区合回 dev 延后：dev 分支"," * 不前进、工作区记录保留、上报输出写明「定时测试」延后原因；播种的运行落终态后，空闲检查自动"," * 补做合回：dev 前进到含本单改动、工作区记录清理，全程无需人工干预、不新增定时运行。"," * 输入：【命令】真实 CLI 认领（建工作区）→ 播种 running 运行 → 真实 CLI report → 账本终态；"," * npm 替身成功；【界面/API】创建任务拉起到期检查循环（cron 2:30，测试窗口内不触发）。"," * 预期：report 退出码 0；运行中 dev 哈希不变、工作区记录保留；终态后工作区记录删除、dev 前进。"," * 单号：REQ-20261201-011（README 规格 MD-4）。"," * 当前红灯原因：收口合回不避让定时测试（i_closeoutManualReport 直接合回），运行中 dev 即前进、"," * 工作区即删除，「运行中不合回」断言失败。 */","test('SC-MD-05 定时测试运行中收口不合回结束后自动补做', async function test_SC_MD_05_定时测试运行中收口不合回结束后自动补做(t) {","  await f_mockClock(t);","  const calls = [];","  const f = await i_openBoard(t, i_boardData({","    items: [i_item(1, { status: 'accepted' })],","    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },","  }));","  // 输入：手工 /dev 认领（真实 CLI，git 项目建独立工作区），工作区里写本单改动","  const claim = await f_spawnAtb(['claim', f_ITEM, '--by', 'md-dev']);","  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);","  const workspace = f_readJson(f, f_WORKSPACE_FILE);","  assert.ok(workspace.path && f_exists(f, \u0060${workspace.path}/.git\u0060), \u0060认领应建独立工作区：${JSON.stringify(workspace).slice(0, 200)}\u0060);","  f.environment.fs.writeTextFile(\u0060${workspace.path}/src/feat.js\u0060, 'export const feat = 1;\\n');","  const devBefore = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();","  // 输入：创建任务（拉起到期检查循环；2:30 的 cron 在测试窗口内不触发），播种运行中的定时测试","  const created = await f.environment.http.request(","    'POST', \u0060/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}\u0060,","    { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });","  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);","  f_seedRunningCron(f, created.json.task.id);","  // 输入：定时测试运行中收口上报（真实 CLI）","  const report = await f_spawnAtb(['report', f_ITEM, '--framework', 'node:test', '--summary', '完成', '--by', 'md-dev']);","  assert.equal(report.code, 0, \u0060运行中上报应照常完成：${report.stdout} ${report.stderr}\u0060);","  const state = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/status/${f_ITEM}.json\u0060));","  assert.equal(state.status, 'in-progress', '上报后条目保持开发中（待人工确认完成）');","  assert.ok(state.agentCompletedAt, '上报应标记待人工确认完成');","  assert.equal(f_exists(f, \u0060${i_BOARD_ROOT}/runtime/.locks/${f_ITEM}.lock\u0060), false, '上报应释放认领锁');","  // 预期 1（红灯点）：运行中不合回——dev 不前进、工作区保留、延后原因可见","  const devDuring = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();","  assert.equal(devDuring, devBefore, \u0060定时测试运行中不得合回 dev（分支头应保持不变）：${devDuring} vs ${devBefore}\u0060);","  assert.equal(f_exists(f, f_WORKSPACE_FILE), true, '合回延后时工作区记录应保留');","  const workspaceDuring = f_readJson(f, f_WORKSPACE_FILE);","  assert.equal(workspaceDuring.cleanup ?? null, null, '合回延后不是清理待处理：工作区仍可用');","  assert.match(report.stdout, /定时测试/, \u0060上报输出应写明延后与定时测试有关：${report.stdout.slice(0, 400)}\u0060);","  assert.match(report.stdout, /延后|暂缓|等待/, \u0060上报输出应写明合回延后：${report.stdout.slice(0, 400)}\u0060);","  // 输入：定时测试结束（账本落终态）","  f_finishSeededCron(f);","  // 预期 2：空闲检查自动补做合回——dev 前进、工作区清理，无需人工干预","  await expect.poll(() => f_exists(f, f_WORKSPACE_FILE), { timeout: 15_000, message: '运行结束后应自动补做合回并清理工作区记录' }).toBe(false);","  const devAfter = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();","  assert.notEqual(devAfter, devBefore, '补做合回后 dev 应前进');","  assert.match(f.environment.git.i_run(['show', 'dev:src/feat.js']).stdout, /export const feat = 1;/, '补做合回后 dev 应包含本单改动');","  const stateAfter = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/status/${f_ITEM}.json\u0060));","  assert.equal(stateAfter.status, 'in-progress', '补做合回不改变条目状态（仍待人工确认完成）');","  assert.equal(calls.length, 0, '延后与补做全程不应执行定时 npm test');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试运行中收口不合回、结束后自动补做"},{"k":"add","t":"// ——浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令"},{"k":"add","t":"// 替身（命令边界）；cron-tasks.mjs 的时钟经 node:module register hook 注入 lite-timer 遮蔽绑定"},{"k":"add","t":"// （与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；「定时测试正在运行」"},{"k":"add","t":"// 经 cron 账本（runtime/cron/runs.json）播种 running 记录、结束后改写终态（账本为跨进程事实"},{"k":"add","t":"// 来源，播种属环境边界状态控制，不替换业务逻辑）。手工认领与上报经真实 atb CLI。"},{"k":"add","t":"// 覆盖面（README 规格 MD-4）：定时测试运行中 atb report——上报照常完成（条目进入待测试、"},{"k":"add","t":"// 认领锁释放），但 dev 不前进、工作区保留、上报输出写明延后；运行结束后空闲检查自动补做合回"},{"k":"add","t":"//（dev 前进、工作区清理），无需人工干预。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { register } from 'node:module';"},{"k":"add","t":"import { after, test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import liteTimer from 'litenvi-node/lite-timer.mjs';"},{"k":"add","t":"import liteChildProcess from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import { fileURLToPath } from 'node:url';"},{"k":"add","t":"import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';"},{"k":"add","t":""},{"k":"add","t":"// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（与 cron-run-trigger 同型装配）。"},{"k":"add","t":"const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;"},{"k":"add","t":"const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;"},{"k":"add","t":"register('data:text/javascript,' + encodeURIComponent(\u0060"},{"k":"add","t":"export async function load(url, context, next) {"},{"k":"add","t":"  const result = await next(url, context);"},{"k":"add","t":"  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };"},{"k":"add","t":"  return result;"},{"k":"add","t":"}\u0060), { parentURL: import.meta.url });"},{"k":"add","t":""},{"k":"add","t":"const f_originalTick = process.env.ATB_CRON_TICK_MS;"},{"k":"add","t":"after(() => {"},{"k":"add","t":"  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;"},{"k":"add","t":"});"},{"k":"add","t":"process.env.ATB_CRON_TICK_MS = '100';"},{"k":"add","t":""},{"k":"add","t":"const f_RUNS_FILE = \u0060${i_BOARD_ROOT}/runtime/cron/runs.json\u0060;"},{"k":"add","t":"const f_WORKSPACE_FILE = \u0060${i_BOARD_ROOT}/runtime/workspaces/REQ-20261001-001.json\u0060;"},{"k":"add","t":"const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));"},{"k":"add","t":"const f_EPOCH = Date.parse('2026-12-01T10:00:30.000Z');"},{"k":"add","t":"const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', 'ok 3 - c', '# tests 3', '# pass 3', '# fail 0', ''].join('\\n');"},{"k":"add","t":"const f_ITEM = 'REQ-20261001-001';"},{"k":"add","t":""},{"k":"add","t":"const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));"},{"k":"add","t":"const f_exists = (f, p) => f.environment.fs.exists(p);"},{"k":"add","t":""},{"k":"add","t":"function f_setupNpm(options) {"},{"k":"add","t":"  mgr.t_defineUserCommand('npm', {"},{"k":"add","t":"    i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),"},{"k":"add","t":"    i_run(argv, ctx, proc) {"},{"k":"add","t":"      options.calls.push([...argv]);"},{"k":"add","t":"      if (options.stdout) proc.stdout.write(options.stdout);"},{"k":"add","t":"      proc.emit('exit', options.exitCode ?? 0, null);"},{"k":"add","t":"      proc.emit('close', options.exitCode ?? 0, null);"},{"k":"add","t":"    },"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"async function f_mockClock(t) {"},{"k":"add","t":"  liteTimer.t_mock({ now: f_EPOCH });"},{"k":"add","t":"  t.after(() => { liteTimer.t_unmock(); });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 经真实 CLI 入口执行 atb 命令。"},{"k":"add","t":"async function f_spawnAtb(args) {"},{"k":"add","t":"  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });"},{"k":"add","t":"  let stdout = '';"},{"k":"add","t":"  let stderr = '';"},{"k":"add","t":"  child.stdout.on('data', (chunk) => { stdout += String(chunk); });"},{"k":"add","t":"  child.stderr.on('data', (chunk) => { stderr += String(chunk); });"},{"k":"add","t":"  const closed = await liteChildProcess.waitForClose(child);"},{"k":"add","t":"  return { ...closed, stdout, stderr };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：播种一条运行中的定时测试记录（跨进程账本事实——report 的合回判定与到期检查都读它）。"},{"k":"add","t":"function f_seedRunningCron(f, taskId) {"},{"k":"add","t":"  const startedAt = new Date(f_EPOCH).toISOString();"},{"k":"add","t":"  f.environment.fs.writeTextFile(f_RUNS_FILE, JSON.stringify({"},{"k":"add","t":"    version: 1,"},{"k":"add","t":"    runs: [{"},{"k":"add","t":"      id: 'cr-seeded-manual-dev', taskId, taskName: '夜间全量测试',"},{"k":"add","t":"      triggerAt: startedAt, startedAt, status: 'running', exitCode: null, durationMs: null,"},{"k":"add","t":"      lint: null, test: null, summary: '', failures: [], excludedCount: 0, bugIds: [],"},{"k":"add","t":"      rerun: { rounds: 0, passedOnRerun: [], output: '' },"},{"k":"add","t":"    }],"},{"k":"add","t":"    deferrals: [], skipped: [],"},{"k":"add","t":"    trimmed: { runs: 0, deferrals: 0, lastTrimmedAt: null },"},{"k":"add","t":"  }));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：把播种的运行改写为终态（模拟定时测试跑完的账本事实）。"},{"k":"add","t":"function f_finishSeededCron(f) {"},{"k":"add","t":"  const ledger = f_readJson(f, f_RUNS_FILE);"},{"k":"add","t":"  const run = ledger.runs.find((row) => row.id === 'cr-seeded-manual-dev');"},{"k":"add","t":"  run.status = 'ok';"},{"k":"add","t":"  run.finishedAt = new Date(f_EPOCH + 60_000).toISOString();"},{"k":"add","t":"  run.exitCode = 0;"},{"k":"add","t":"  run.durationMs = 60_000;"},{"k":"add","t":"  f.environment.fs.writeTextFile(f_RUNS_FILE, JSON.stringify(ledger));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：手工开发（工作区在途）期间定时测试正在运行（cron 账本有 running 记录）时收口上报——"},{"k":"add","t":" * 上报本身照常完成（报告写入、条目进入待测试、认领锁释放），但工作区合回 dev 延后：dev 分支"},{"k":"add","t":" * 不前进、工作区记录保留、上报输出写明「定时测试」延后原因；播种的运行落终态后，空闲检查自动"},{"k":"add","t":" * 补做合回：dev 前进到含本单改动、工作区记录清理，全程无需人工干预、不新增定时运行。"},{"k":"add","t":" * 输入：【命令】真实 CLI 认领（建工作区）→ 播种 running 运行 → 真实 CLI report → 账本终态；"},{"k":"add","t":" * npm 替身成功；【界面/API】创建任务拉起到期检查循环（cron 2:30，测试窗口内不触发）。"},{"k":"add","t":" * 预期：report 退出码 0；运行中 dev 哈希不变、工作区记录保留；终态后工作区记录删除、dev 前进。"},{"k":"add","t":" * 单号：REQ-20261201-011（README 规格 MD-4）。"},{"k":"add","t":" * 当前红灯原因：收口合回不避让定时测试（i_closeoutManualReport 直接合回），运行中 dev 即前进、"},{"k":"add","t":" * 工作区即删除，「运行中不合回」断言失败。 */"},{"k":"add","t":"test('SC-MD-05 定时测试运行中收口不合回结束后自动补做', async function test_SC_MD_05_定时测试运行中收口不合回结束后自动补做(t) {"},{"k":"add","t":"  await f_mockClock(t);"},{"k":"add","t":"  const calls = [];"},{"k":"add","t":"  const f = await i_openBoard(t, i_boardData({"},{"k":"add","t":"    items: [i_item(1, { status: 'accepted' })],"},{"k":"add","t":"    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },"},{"k":"add","t":"  }));"},{"k":"add","t":"  // 输入：手工 /dev 认领（真实 CLI，git 项目建独立工作区），工作区里写本单改动"},{"k":"add","t":"  const claim = await f_spawnAtb(['claim', f_ITEM, '--by', 'md-dev']);"},{"k":"add","t":"  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);"},{"k":"add","t":"  const workspace = f_readJson(f, f_WORKSPACE_FILE);"},{"k":"add","t":"  assert.ok(workspace.path && f_exists(f, \u0060${workspace.path}/.git\u0060), \u0060认领应建独立工作区：${JSON.stringify(workspace).slice(0, 200)}\u0060);"},{"k":"add","t":"  f.environment.fs.writeTextFile(\u0060${workspace.path}/src/feat.js\u0060, 'export const feat = 1;\\n');"},{"k":"add","t":"  const devBefore = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();"},{"k":"add","t":"  // 输入：创建任务（拉起到期检查循环；2:30 的 cron 在测试窗口内不触发），播种运行中的定时测试"},{"k":"add","t":"  const created = await f.environment.http.request("},{"k":"add","t":"    'POST', \u0060/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}\u0060,"},{"k":"add","t":"    { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });"},{"k":"add","t":"  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);"},{"k":"add","t":"  f_seedRunningCron(f, created.json.task.id);"},{"k":"add","t":"  // 输入：定时测试运行中收口上报（真实 CLI）"},{"k":"add","t":"  const report = await f_spawnAtb(['report', f_ITEM, '--framework', 'node:test', '--summary', '完成', '--by', 'md-dev']);"},{"k":"add","t":"  assert.equal(report.code, 0, \u0060运行中上报应照常完成：${report.stdout} ${report.stderr}\u0060);"},{"k":"add","t":"  const state = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/status/${f_ITEM}.json\u0060));"},{"k":"add","t":"  assert.equal(state.status, 'in-progress', '上报后条目保持开发中（待人工确认完成）');"},{"k":"add","t":"  assert.ok(state.agentCompletedAt, '上报应标记待人工确认完成');"},{"k":"add","t":"  assert.equal(f_exists(f, \u0060${i_BOARD_ROOT}/runtime/.locks/${f_ITEM}.lock\u0060), false, '上报应释放认领锁');"},{"k":"add","t":"  // 预期 1（红灯点）：运行中不合回——dev 不前进、工作区保留、延后原因可见"},{"k":"add","t":"  const devDuring = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();"},{"k":"add","t":"  assert.equal(devDuring, devBefore, \u0060定时测试运行中不得合回 dev（分支头应保持不变）：${devDuring} vs ${devBefore}\u0060);"},{"k":"add","t":"  assert.equal(f_exists(f, f_WORKSPACE_FILE), true, '合回延后时工作区记录应保留');"},{"k":"add","t":"  const workspaceDuring = f_readJson(f, f_WORKSPACE_FILE);"},{"k":"add","t":"  assert.equal(workspaceDuring.cleanup ?? null, null, '合回延后不是清理待处理：工作区仍可用');"},{"k":"add","t":"  assert.match(report.stdout, /定时测试/, \u0060上报输出应写明延后与定时测试有关：${report.stdout.slice(0, 400)}\u0060);"},{"k":"add","t":"  assert.match(report.stdout, /延后|暂缓|等待/, \u0060上报输出应写明合回延后：${report.stdout.slice(0, 400)}\u0060);"},{"k":"add","t":"  // 输入：定时测试结束（账本落终态）"},{"k":"add","t":"  f_finishSeededCron(f);"},{"k":"add","t":"  // 预期 2：空闲检查自动补做合回——dev 前进、工作区清理，无需人工干预"},{"k":"add","t":"  await expect.poll(() => f_exists(f, f_WORKSPACE_FILE), { timeout: 15_000, message: '运行结束后应自动补做合回并清理工作区记录' }).toBe(false);"},{"k":"add","t":"  const devAfter = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();"},{"k":"add","t":"  assert.notEqual(devAfter, devBefore, '补做合回后 dev 应前进');"},{"k":"add","t":"  assert.match(f.environment.git.i_run(['show', 'dev:src/feat.js']).stdout, /export const feat = 1;/, '补做合回后 dev 应包含本单改动');"},{"k":"add","t":"  const stateAfter = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/status/${f_ITEM}.json\u0060));"},{"k":"add","t":"  assert.equal(stateAfter.status, 'in-progress', '补做合回不改变条目状态（仍待人工确认完成）');"},{"k":"add","t":"  assert.equal(calls.length, 0, '延后与补做全程不应执行定时 npm test');"},{"k":"add","t":"});"}]}]}},{"path":"scripts/tests/ui/tasks/cron-manual-dev-resolve-req-20261201-011.test.mjs","status":"A","added":["SC-MD-02 上报收尾后定时任务可启动","SC-MD-03 交回分析后定时任务可启动","SC-MD-04 会话中断认领锁过期后定时任务可启动"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// REQ-20261201-011 手工 /dev 认领中的条目也算在途：收尾与中断后的解除——浏览器黑盒用例","// （lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身（命令边界）；","// cron-tasks.mjs 的时钟经 node:module register hook 注入 lite-timer 遮蔽绑定（与 cron-run-trigger","// 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；认领锁文件的过期经 lite-fs utimesSync 把","// mtime 拨到虚拟时钟 24 小时之前（环境边界状态播种，不改业务逻辑）。","// 上报（atb report）、交回分析（atb return-analysis）、手工认领（atb claim）经真实 CLI。","// 覆盖面（README 规格 MD-2 / MD-3）：report 收尾后解除；return-analysis 交回后解除（manual","// 记录仍 reserved 但认领锁已释放，不算在途）；认领会话中断残留（认领锁过期）自动解除，无死锁。","import assert from 'node:assert/strict';","import { register } from 'node:module';","import { after, test } from 'node:test';","import { expect } from '@playwright/test';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import liteTimer from 'litenvi-node/lite-timer.mjs';","import liteFs from 'litenvi-node/lite-fs.mjs';","import liteChildProcess from 'litenvi-node/lite-child_process.mjs';","import { fileURLToPath } from 'node:url';","import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';","","// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（与 cron-run-trigger 同型装配）。","const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;","const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;","register('data:text/javascript,' + encodeURIComponent(\u0060","export async function load(url, context, next) {","  const result = await next(url, context);","  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };","  return result;","}\u0060), { parentURL: import.meta.url });","","const f_originalTick = process.env.ATB_CRON_TICK_MS;","after(() => {","  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;","});","process.env.ATB_CRON_TICK_MS = '100';","","const f_RUNS_FILE = \u0060${i_BOARD_ROOT}/runtime/cron/runs.json\u0060;","const f_LOCK_FILE = \u0060${i_BOARD_ROOT}/runtime/.locks/REQ-20261001-001.lock\u0060;","const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));","const f_EPOCH = Date.parse('2026-12-01T10:00:30.000Z'); // 创建任务时刻 10:00:30（所在分钟不回溯触发）","const f_FIRST_DUE = f_EPOCH + 30_000; // 下一触发分钟 10:01:00","const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', 'ok 3 - c', '# tests 3', '# pass 3', '# fail 0', ''].join('\\n');","","const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));","const f_exists = (f, p) => f.environment.fs.exists(p);","const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);","const f_deferrals = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).deferrals : []);","","function f_setupNpm(options) {","  mgr.t_defineUserCommand('npm', {","    i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),","    i_run(argv, ctx, proc) {","      options.calls.push([...argv]);","      if (options.stdout) proc.stdout.write(options.stdout);","      proc.emit('exit', options.exitCode ?? 0, null);","      proc.emit('close', options.exitCode ?? 0, null);","    },","  });","}","","async function f_mockClock(t) {","  liteTimer.t_mock({ now: f_EPOCH });","  t.after(() => { liteTimer.t_unmock(); });","}","","const f_createTask = (f, body = { name: '夜间全量测试', cron: '* * * * *', enabled: true }) =>","  f.environment.http.request('POST', \u0060/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}\u0060, body);","","async function f_spawnAtb(args) {","  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });","  let stdout = '';","  let stderr = '';","  child.stdout.on('data', (chunk) => { stdout += String(chunk); });","  child.stderr.on('data', (chunk) => { stderr += String(chunk); });","  const closed = await liteChildProcess.waitForClose(child);","  return { ...closed, stdout, stderr };","}","","/**"," * 场景：手工开发走完 atb report（进入待测试）——认领锁释放、运行记录落 reported，空闲判定不再"," * 算在途：到点被延后一次后上报，下一个待重试时间（触发分钟 + 1 小时）空闲即正常启动一次运行，"," * 且不再追加延后留痕。"," * 输入：【命令】真实 CLI 认领 → 到点延后（断言见 SC-MD-01 文件）→ 真实 CLI report 上报；npm"," * 替身成功；【时钟】推进 61 秒触发延后，上报后再推进一小时。"," * 预期：上报退出码 0、条目进入待测试（in-progress + agentCompletedAt）、认领锁释放；一小时后"," * 恰一次运行（ok）、npm 恰一次、deferrals 仍是 1 条。"," * 单号：REQ-20261201-011（README 规格 MD-2 report 收尾分支）。"," * 当前红灯原因：空闲判定不认手工认领，第一次到点直接启动运行（预期应延后），断言失败。 */","test('SC-MD-02 上报收尾后定时任务可启动', async function test_SC_MD_02_上报收尾后定时任务可启动(t) {","  await f_mockClock(t);","  const calls = [];","  const f = await i_openBoard(t, i_boardData({","    items: [i_item(1, { status: 'accepted' })],","    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },","  }));","  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);","  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);","  const created = await f_createTask(f);","  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);","  // 第一次到点（10:01）：手工开发在途 → 延后（红灯点）","  await liteTimer.t_advanceMs(61_000);","  assert.equal(f_runs(f).length, 0, \u0060手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}\u0060);","  assert.equal(f_deferrals(f).length, 1, '延后应留痕');","  // 输入：手工开发收尾上报（真实 CLI，不带 --run 的手工通道）","  const report = await f_spawnAtb(['report', 'REQ-20261001-001', '--framework', 'node:test', '--summary', '完成', '--by', 'md-dev']);","  assert.equal(report.code, 0, \u0060上报应成功：${report.stdout} ${report.stderr}\u0060);","  const state = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json\u0060));","  assert.equal(state.status, 'in-progress', '上报后条目保持开发中（待人工确认完成）');","  assert.ok(state.agentCompletedAt, '上报应标记待人工确认完成');","  assert.equal(f_exists(f, f_LOCK_FILE), false, '上报应释放认领锁');","  // 下一个待重试时间（11:01）：已收尾 → 空闲即启动","  await liteTimer.t_advanceMs(3_600_000);","  await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '收尾后到点应启动运行' }).toBe(1);","  assert.equal(f_runs(f)[0].status, 'ok', \u0060解除后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}\u0060);","  assert.equal(f_runs(f)[0].triggerAt, new Date(f_FIRST_DUE + 3_600_000).toISOString(),","    \u0060启动应发生在待重试时刻：${f_runs(f)[0].triggerAt}\u0060);","  assert.equal(calls.length, 1, '解除后应恰执行一次 npm test');","  assert.equal(f_deferrals(f).length, 1, '收尾后不应再追加延后留痕');","});","","/**"," * 场景：手工开发经 atb return-analysis 交回分析——认领锁释放、manual 运行记录仍为 reserved"," * （归因记录不随交回收尾），空闲判定不得凭记录误判在途：到点被延后一次后交回分析，下一个待"," * 重试时间空闲即正常启动。"," * 输入：【命令】真实 CLI 认领 → 到点延后 → 真实 CLI return-analysis（--by 原会话）；npm 替身"," * 成功；【时钟】推进 61 秒触发延后，交回后再推进一小时。"," * 预期：交回退出码 0、条目回已接受、认领锁释放；一小时后恰一次运行（ok）、npm 恰一次、"," * deferrals 仍是 1 条。"," * 单号：REQ-20261201-011（README 规格 MD-2 return-analysis 分支；同时覆盖 MD-3「只有记录没有"," * 锁不算在途」的边界）。"," * 当前红灯原因：空闲判定不认手工认领，第一次到点直接启动运行（预期应延后），断言失败。 */","test('SC-MD-03 交回分析后定时任务可启动', async function test_SC_MD_03_交回分析后定时任务可启动(t) {","  await f_mockClock(t);","  const calls = [];","  const f = await i_openBoard(t, i_boardData({","    items: [i_item(1, { status: 'accepted' })],","    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },","  }));","  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);","  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);","  const created = await f_createTask(f);","  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);","  // 第一次到点（10:01）：延后（红灯点）","  await liteTimer.t_advanceMs(61_000);","  assert.equal(f_runs(f).length, 0, \u0060手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}\u0060);","  assert.equal(f_deferrals(f).length, 1, '延后应留痕');","  // 输入：交回分析（真实 CLI，原会话身份）","  const back = await f_spawnAtb(['return-analysis', 'REQ-20261001-001', '--reason', 'SC-MD-03 断言与规格不符', '--by', 'md-dev']);","  assert.equal(back.code, 0, \u0060交回分析应成功：${back.stdout} ${back.stderr}\u0060);","  const state = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json\u0060));","  assert.equal(state.status, 'accepted', '交回分析后条目应回已接受');","  assert.equal(f_exists(f, f_LOCK_FILE), false, '交回分析应释放认领锁');","  const manual = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/dispatch/runs/manual-REQ-20261001-001/run.json\u0060));","  assert.equal(manual.phase, 'reserved', 'manual 归因记录不随交回收尾（仍是 reserved）——空闲判定不得凭它误判');","  // 下一个待重试时间（11:01）：只有记录没有锁 → 不算在途 → 启动","  await liteTimer.t_advanceMs(3_600_000);","  await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '交回分析后到点应启动运行' }).toBe(1);","  assert.equal(f_runs(f)[0].status, 'ok', \u0060解除后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}\u0060);","  assert.equal(calls.length, 1, '解除后应恰执行一次 npm test');","  assert.equal(f_deferrals(f).length, 1, '解除后不应再追加延后留痕');","});","","/**"," * 场景：认领会话异常退出未收尾（认领锁残留）——认领锁过期阈值（与认领锁一致的 24 小时未续认"," * 即过期）到后，空闲判定不再算在途，定时任务可启动，不永久阻塞。认领锁 mtime 经 lite-fs"," * utimesSync 拨到虚拟时钟 25 小时前（锁内容 at 字段同步改旧，兼容任一过期实现口径）。"," * 输入：【命令】真实 CLI 认领 → 到点延后；【文件】锁文件 mtime 与内容拨旧 25 小时；npm 替身"," * 成功；【时钟】推进 61 秒触发延后，再推进一小时到待重试时间。"," * 预期：待重试时间到点时锁已过期 → 恰一次运行（ok）、npm 恰一次、deferrals 仍是 1 条。"," * 单号：REQ-20261201-011（README 规格 MD-3 中断残留过期解除）。"," * 当前红灯原因：空闲判定不认手工认领，第一次到点直接启动运行（预期应延后），断言失败。 */","test('SC-MD-04 会话中断认领锁过期后定时任务可启动', async function test_SC_MD_04_会话中断认领锁过期后定时任务可启动(t) {","  await f_mockClock(t);","  const calls = [];","  const f = await i_openBoard(t, i_boardData({","    items: [i_item(1, { status: 'accepted' })],","    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },","  }));","  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);","  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);","  const created = await f_createTask(f);","  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);","  // 第一次到点（10:01）：延后（红灯点）","  await liteTimer.t_advanceMs(61_000);","  assert.equal(f_runs(f).length, 0, \u0060手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}\u0060);","  assert.equal(f_deferrals(f).length, 1, '延后应留痕');","  // 输入：模拟会话中断残留——认领锁停留 25 小时无人续认（mtime 与内容同时拨旧）","  const staleMs = f_EPOCH - 25 * 3_600_000;","  const staleDate = new Date(staleMs);","  f.environment.fs.writeTextFile(f_LOCK_FILE, JSON.stringify({ owner: 'md-dev', at: staleDate.toISOString() }));","  liteFs.utimesSync(f_LOCK_FILE, staleDate, staleDate);","  // 下一个待重试时间（11:01）：锁已过期 → 不算在途 → 启动","  await liteTimer.t_advanceMs(3_600_000);","  await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '锁过期后到点应启动运行' }).toBe(1);","  assert.equal(f_runs(f)[0].status, 'ok', \u0060锁过期后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}\u0060);","  assert.equal(calls.length, 1, '锁过期后应恰执行一次 npm test');","  assert.equal(f_deferrals(f).length, 1, '过期解除后不应再追加延后留痕');","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// REQ-20261201-011 手工 /dev 认领中的条目也算在途：收尾与中断后的解除——浏览器黑盒用例"},{"k":"add","t":"// （lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身（命令边界）；"},{"k":"add","t":"// cron-tasks.mjs 的时钟经 node:module register hook 注入 lite-timer 遮蔽绑定（与 cron-run-trigger"},{"k":"add","t":"// 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；认领锁文件的过期经 lite-fs utimesSync 把"},{"k":"add","t":"// mtime 拨到虚拟时钟 24 小时之前（环境边界状态播种，不改业务逻辑）。"},{"k":"add","t":"// 上报（atb report）、交回分析（atb return-analysis）、手工认领（atb claim）经真实 CLI。"},{"k":"add","t":"// 覆盖面（README 规格 MD-2 / MD-3）：report 收尾后解除；return-analysis 交回后解除（manual"},{"k":"add","t":"// 记录仍 reserved 但认领锁已释放，不算在途）；认领会话中断残留（认领锁过期）自动解除，无死锁。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { register } from 'node:module';"},{"k":"add","t":"import { after, test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import liteTimer from 'litenvi-node/lite-timer.mjs';"},{"k":"add","t":"import liteFs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import liteChildProcess from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import { fileURLToPath } from 'node:url';"},{"k":"add","t":"import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';"},{"k":"add","t":""},{"k":"add","t":"// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（与 cron-run-trigger 同型装配）。"},{"k":"add","t":"const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;"},{"k":"add","t":"const f_timerPrepend = \u0060import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\\n\u0060;"},{"k":"add","t":"register('data:text/javascript,' + encodeURIComponent(\u0060"},{"k":"add","t":"export async function load(url, context, next) {"},{"k":"add","t":"  const result = await next(url, context);"},{"k":"add","t":"  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };"},{"k":"add","t":"  return result;"},{"k":"add","t":"}\u0060), { parentURL: import.meta.url });"},{"k":"add","t":""},{"k":"add","t":"const f_originalTick = process.env.ATB_CRON_TICK_MS;"},{"k":"add","t":"after(() => {"},{"k":"add","t":"  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;"},{"k":"add","t":"});"},{"k":"add","t":"process.env.ATB_CRON_TICK_MS = '100';"},{"k":"add","t":""},{"k":"add","t":"const f_RUNS_FILE = \u0060${i_BOARD_ROOT}/runtime/cron/runs.json\u0060;"},{"k":"add","t":"const f_LOCK_FILE = \u0060${i_BOARD_ROOT}/runtime/.locks/REQ-20261001-001.lock\u0060;"},{"k":"add","t":"const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));"},{"k":"add","t":"const f_EPOCH = Date.parse('2026-12-01T10:00:30.000Z'); // 创建任务时刻 10:00:30（所在分钟不回溯触发）"},{"k":"add","t":"const f_FIRST_DUE = f_EPOCH + 30_000; // 下一触发分钟 10:01:00"},{"k":"add","t":"const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', 'ok 3 - c', '# tests 3', '# pass 3', '# fail 0', ''].join('\\n');"},{"k":"add","t":""},{"k":"add","t":"const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));"},{"k":"add","t":"const f_exists = (f, p) => f.environment.fs.exists(p);"},{"k":"add","t":"const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);"},{"k":"add","t":"const f_deferrals = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).deferrals : []);"},{"k":"add","t":""},{"k":"add","t":"function f_setupNpm(options) {"},{"k":"add","t":"  mgr.t_defineUserCommand('npm', {"},{"k":"add","t":"    i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),"},{"k":"add","t":"    i_run(argv, ctx, proc) {"},{"k":"add","t":"      options.calls.push([...argv]);"},{"k":"add","t":"      if (options.stdout) proc.stdout.write(options.stdout);"},{"k":"add","t":"      proc.emit('exit', options.exitCode ?? 0, null);"},{"k":"add","t":"      proc.emit('close', options.exitCode ?? 0, null);"},{"k":"add","t":"    },"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"async function f_mockClock(t) {"},{"k":"add","t":"  liteTimer.t_mock({ now: f_EPOCH });"},{"k":"add","t":"  t.after(() => { liteTimer.t_unmock(); });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"const f_createTask = (f, body = { name: '夜间全量测试', cron: '* * * * *', enabled: true }) =>"},{"k":"add","t":"  f.environment.http.request('POST', \u0060/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}\u0060, body);"},{"k":"add","t":""},{"k":"add","t":"async function f_spawnAtb(args) {"},{"k":"add","t":"  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });"},{"k":"add","t":"  let stdout = '';"},{"k":"add","t":"  let stderr = '';"},{"k":"add","t":"  child.stdout.on('data', (chunk) => { stdout += String(chunk); });"},{"k":"add","t":"  child.stderr.on('data', (chunk) => { stderr += String(chunk); });"},{"k":"add","t":"  const closed = await liteChildProcess.waitForClose(child);"},{"k":"add","t":"  return { ...closed, stdout, stderr };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：手工开发走完 atb report（进入待测试）——认领锁释放、运行记录落 reported，空闲判定不再"},{"k":"add","t":" * 算在途：到点被延后一次后上报，下一个待重试时间（触发分钟 + 1 小时）空闲即正常启动一次运行，"},{"k":"add","t":" * 且不再追加延后留痕。"},{"k":"add","t":" * 输入：【命令】真实 CLI 认领 → 到点延后（断言见 SC-MD-01 文件）→ 真实 CLI report 上报；npm"},{"k":"add","t":" * 替身成功；【时钟】推进 61 秒触发延后，上报后再推进一小时。"},{"k":"add","t":" * 预期：上报退出码 0、条目进入待测试（in-progress + agentCompletedAt）、认领锁释放；一小时后"},{"k":"add","t":" * 恰一次运行（ok）、npm 恰一次、deferrals 仍是 1 条。"},{"k":"add","t":" * 单号：REQ-20261201-011（README 规格 MD-2 report 收尾分支）。"},{"k":"add","t":" * 当前红灯原因：空闲判定不认手工认领，第一次到点直接启动运行（预期应延后），断言失败。 */"},{"k":"add","t":"test('SC-MD-02 上报收尾后定时任务可启动', async function test_SC_MD_02_上报收尾后定时任务可启动(t) {"},{"k":"add","t":"  await f_mockClock(t);"},{"k":"add","t":"  const calls = [];"},{"k":"add","t":"  const f = await i_openBoard(t, i_boardData({"},{"k":"add","t":"    items: [i_item(1, { status: 'accepted' })],"},{"k":"add","t":"    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },"},{"k":"add","t":"  }));"},{"k":"add","t":"  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);"},{"k":"add","t":"  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);"},{"k":"add","t":"  const created = await f_createTask(f);"},{"k":"add","t":"  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);"},{"k":"add","t":"  // 第一次到点（10:01）：手工开发在途 → 延后（红灯点）"},{"k":"add","t":"  await liteTimer.t_advanceMs(61_000);"},{"k":"add","t":"  assert.equal(f_runs(f).length, 0, \u0060手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}\u0060);"},{"k":"add","t":"  assert.equal(f_deferrals(f).length, 1, '延后应留痕');"},{"k":"add","t":"  // 输入：手工开发收尾上报（真实 CLI，不带 --run 的手工通道）"},{"k":"add","t":"  const report = await f_spawnAtb(['report', 'REQ-20261001-001', '--framework', 'node:test', '--summary', '完成', '--by', 'md-dev']);"},{"k":"add","t":"  assert.equal(report.code, 0, \u0060上报应成功：${report.stdout} ${report.stderr}\u0060);"},{"k":"add","t":"  const state = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json\u0060));"},{"k":"add","t":"  assert.equal(state.status, 'in-progress', '上报后条目保持开发中（待人工确认完成）');"},{"k":"add","t":"  assert.ok(state.agentCompletedAt, '上报应标记待人工确认完成');"},{"k":"add","t":"  assert.equal(f_exists(f, f_LOCK_FILE), false, '上报应释放认领锁');"},{"k":"add","t":"  // 下一个待重试时间（11:01）：已收尾 → 空闲即启动"},{"k":"add","t":"  await liteTimer.t_advanceMs(3_600_000);"},{"k":"add","t":"  await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '收尾后到点应启动运行' }).toBe(1);"},{"k":"add","t":"  assert.equal(f_runs(f)[0].status, 'ok', \u0060解除后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}\u0060);"},{"k":"add","t":"  assert.equal(f_runs(f)[0].triggerAt, new Date(f_FIRST_DUE + 3_600_000).toISOString(),"},{"k":"add","t":"    \u0060启动应发生在待重试时刻：${f_runs(f)[0].triggerAt}\u0060);"},{"k":"add","t":"  assert.equal(calls.length, 1, '解除后应恰执行一次 npm test');"},{"k":"add","t":"  assert.equal(f_deferrals(f).length, 1, '收尾后不应再追加延后留痕');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：手工开发经 atb return-analysis 交回分析——认领锁释放、manual 运行记录仍为 reserved"},{"k":"add","t":" * （归因记录不随交回收尾），空闲判定不得凭记录误判在途：到点被延后一次后交回分析，下一个待"},{"k":"add","t":" * 重试时间空闲即正常启动。"},{"k":"add","t":" * 输入：【命令】真实 CLI 认领 → 到点延后 → 真实 CLI return-analysis（--by 原会话）；npm 替身"},{"k":"add","t":" * 成功；【时钟】推进 61 秒触发延后，交回后再推进一小时。"},{"k":"add","t":" * 预期：交回退出码 0、条目回已接受、认领锁释放；一小时后恰一次运行（ok）、npm 恰一次、"},{"k":"add","t":" * deferrals 仍是 1 条。"},{"k":"add","t":" * 单号：REQ-20261201-011（README 规格 MD-2 return-analysis 分支；同时覆盖 MD-3「只有记录没有"},{"k":"add","t":" * 锁不算在途」的边界）。"},{"k":"add","t":" * 当前红灯原因：空闲判定不认手工认领，第一次到点直接启动运行（预期应延后），断言失败。 */"},{"k":"add","t":"test('SC-MD-03 交回分析后定时任务可启动', async function test_SC_MD_03_交回分析后定时任务可启动(t) {"},{"k":"add","t":"  await f_mockClock(t);"},{"k":"add","t":"  const calls = [];"},{"k":"add","t":"  const f = await i_openBoard(t, i_boardData({"},{"k":"add","t":"    items: [i_item(1, { status: 'accepted' })],"},{"k":"add","t":"    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },"},{"k":"add","t":"  }));"},{"k":"add","t":"  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);"},{"k":"add","t":"  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);"},{"k":"add","t":"  const created = await f_createTask(f);"},{"k":"add","t":"  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);"},{"k":"add","t":"  // 第一次到点（10:01）：延后（红灯点）"},{"k":"add","t":"  await liteTimer.t_advanceMs(61_000);"},{"k":"add","t":"  assert.equal(f_runs(f).length, 0, \u0060手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}\u0060);"},{"k":"add","t":"  assert.equal(f_deferrals(f).length, 1, '延后应留痕');"},{"k":"add","t":"  // 输入：交回分析（真实 CLI，原会话身份）"},{"k":"add","t":"  const back = await f_spawnAtb(['return-analysis', 'REQ-20261001-001', '--reason', 'SC-MD-03 断言与规格不符', '--by', 'md-dev']);"},{"k":"add","t":"  assert.equal(back.code, 0, \u0060交回分析应成功：${back.stdout} ${back.stderr}\u0060);"},{"k":"add","t":"  const state = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json\u0060));"},{"k":"add","t":"  assert.equal(state.status, 'accepted', '交回分析后条目应回已接受');"},{"k":"add","t":"  assert.equal(f_exists(f, f_LOCK_FILE), false, '交回分析应释放认领锁');"},{"k":"add","t":"  const manual = JSON.parse(f.environment.fs.readTextFile(\u0060${i_BOARD_ROOT}/runtime/dispatch/runs/manual-REQ-20261001-001/run.json\u0060));"},{"k":"add","t":"  assert.equal(manual.phase, 'reserved', 'manual 归因记录不随交回收尾（仍是 reserved）——空闲判定不得凭它误判');"},{"k":"add","t":"  // 下一个待重试时间（11:01）：只有记录没有锁 → 不算在途 → 启动"},{"k":"add","t":"  await liteTimer.t_advanceMs(3_600_000);"},{"k":"add","t":"  await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '交回分析后到点应启动运行' }).toBe(1);"},{"k":"add","t":"  assert.equal(f_runs(f)[0].status, 'ok', \u0060解除后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}\u0060);"},{"k":"add","t":"  assert.equal(calls.length, 1, '解除后应恰执行一次 npm test');"},{"k":"add","t":"  assert.equal(f_deferrals(f).length, 1, '解除后不应再追加延后留痕');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：认领会话异常退出未收尾（认领锁残留）——认领锁过期阈值（与认领锁一致的 24 小时未续认"},{"k":"add","t":" * 即过期）到后，空闲判定不再算在途，定时任务可启动，不永久阻塞。认领锁 mtime 经 lite-fs"},{"k":"add","t":" * utimesSync 拨到虚拟时钟 25 小时前（锁内容 at 字段同步改旧，兼容任一过期实现口径）。"},{"k":"add","t":" * 输入：【命令】真实 CLI 认领 → 到点延后；【文件】锁文件 mtime 与内容拨旧 25 小时；npm 替身"},{"k":"add","t":" * 成功；【时钟】推进 61 秒触发延后，再推进一小时到待重试时间。"},{"k":"add","t":" * 预期：待重试时间到点时锁已过期 → 恰一次运行（ok）、npm 恰一次、deferrals 仍是 1 条。"},{"k":"add","t":" * 单号：REQ-20261201-011（README 规格 MD-3 中断残留过期解除）。"},{"k":"add","t":" * 当前红灯原因：空闲判定不认手工认领，第一次到点直接启动运行（预期应延后），断言失败。 */"},{"k":"add","t":"test('SC-MD-04 会话中断认领锁过期后定时任务可启动', async function test_SC_MD_04_会话中断认领锁过期后定时任务可启动(t) {"},{"k":"add","t":"  await f_mockClock(t);"},{"k":"add","t":"  const calls = [];"},{"k":"add","t":"  const f = await i_openBoard(t, i_boardData({"},{"k":"add","t":"    items: [i_item(1, { status: 'accepted' })],"},{"k":"add","t":"    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },"},{"k":"add","t":"  }));"},{"k":"add","t":"  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);"},{"k":"add","t":"  assert.equal(claim.code, 0, \u0060手工认领应成功：${claim.stdout} ${claim.stderr}\u0060);"},{"k":"add","t":"  const created = await f_createTask(f);"},{"k":"add","t":"  assert.ok([200, 201].includes(created.status), \u0060创建定时任务接口应成功：HTTP ${created.status}\u0060);"},{"k":"add","t":"  // 第一次到点（10:01）：延后（红灯点）"},{"k":"add","t":"  await liteTimer.t_advanceMs(61_000);"},{"k":"add","t":"  assert.equal(f_runs(f).length, 0, \u0060手工开发在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}\u0060);"},{"k":"add","t":"  assert.equal(f_deferrals(f).length, 1, '延后应留痕');"},{"k":"add","t":"  // 输入：模拟会话中断残留——认领锁停留 25 小时无人续认（mtime 与内容同时拨旧）"},{"k":"add","t":"  const staleMs = f_EPOCH - 25 * 3_600_000;"},{"k":"add","t":"  const staleDate = new Date(staleMs);"},{"k":"add","t":"  f.environment.fs.writeTextFile(f_LOCK_FILE, JSON.stringify({ owner: 'md-dev', at: staleDate.toISOString() }));"},{"k":"add","t":"  liteFs.utimesSync(f_LOCK_FILE, staleDate, staleDate);"},{"k":"add","t":"  // 下一个待重试时间（11:01）：锁已过期 → 不算在途 → 启动"},{"k":"add","t":"  await liteTimer.t_advanceMs(3_600_000);"},{"k":"add","t":"  await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '锁过期后到点应启动运行' }).toBe(1);"},{"k":"add","t":"  assert.equal(f_runs(f)[0].status, 'ok', \u0060锁过期后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}\u0060);"},{"k":"add","t":"  assert.equal(calls.length, 1, '锁过期后应恰执行一次 npm test');"},{"k":"add","t":"  assert.equal(f_deferrals(f).length, 1, '过期解除后不应再追加延后留痕');"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"2b83b23","subject":"feat: 手工 /dev 认领中的条目也算在途：定时测试启动前避让 REQ-20261201-011","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261201-011/README.md","status":"A"},{"path":"agent-team-board/data/requirements/REQ-20261201-011/design.md","status":"A"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":6,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```

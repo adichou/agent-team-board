@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261201-012 界面演示：AI 分析 loop 与 AI 开发 loop</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --fg:#1f2328; --muted:#6b7280; --border:#d8dde3; --primary:#2563eb; --primary-fg:#fff; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
+  :root[data-theme="dark"] { --bg:#0f1419; --card:#161b22; --fg:#e6edf3; --muted:#8b949e; --border:#30363d; --primary:#3b82f6; --primary-fg:#fff; --ok:#3fb950; --warn:#d29922; --bad:#f85149; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.5 -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:14px 20px; border-bottom:1px solid var(--border); display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:var(--card); }
+  header h1 { font-size:16px; margin:0; flex:1; }
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  main { padding:16px 20px; display:grid; gap:14px; max-width:960px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; display:flex; align-items:center; gap:10px; }
+  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:6px 0; }
+  .muted { color:var(--muted); }
+  .chip { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; border:1px solid var(--border); }
+  .chip.running { color:var(--primary); border-color:var(--primary); }
+  .chip.done { color:var(--ok); border-color:var(--ok); }
+  .chip.aborted, .chip.error { color:var(--bad); border-color:var(--bad); }
+  .chip.idle { color:var(--muted); }
+  .btn { border:1px solid var(--border); background:var(--card); color:var(--fg); border-radius:6px; padding:5px 12px; cursor:pointer; font:inherit; }
+  .btn.primary { background:var(--primary); color:var(--primary-fg); border-color:var(--primary); }
+  .btn.danger { color:var(--bad); border-color:var(--bad); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .stats span { margin-right:14px; }
+  .records { margin:8px 0 0; padding:0; list-style:none; border-top:1px dashed var(--border); }
+  .records li { padding:6px 0; border-bottom:1px solid var(--border); display:flex; gap:10px; flex-wrap:wrap; }
+  .records a { color:var(--primary); text-decoration:none; cursor:pointer; }
+  .tag-reported { color:var(--ok); } .tag-blocked, .tag-failed { color:var(--bad); } .tag-returned { color:var(--warn); }
+  .notice { margin-top:8px; padding:8px 10px; border-radius:6px; background:color-mix(in srgb, var(--primary) 12%, transparent); }
+  .notice.error { background:color-mix(in srgb, var(--bad) 12%, transparent); color:var(--bad); }
+  .notice a { color:var(--primary); cursor:pointer; }
+  dialog { border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--fg); max-width:420px; }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  dialog menu { display:flex; gap:8px; justify-content:flex-end; margin:12px 0 0; padding:0; }
+  .empty { color:var(--muted); font-style:italic; }
+  .help { font-size:13px; }
+  .help summary { cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>任务面板 · AI 分析 loop 与 AI 开发 loop（REQ-20261201-012 界面演示）</h1>
+  <div class="toolbar">
+    <label>场景
+      <select id="scenario">
+        <option value="running">运行中（默认）</option>
+        <option value="idle">未运行</option>
+        <option value="empty-queue">队列已空时点开始</option>
+        <option value="drained">已取空</option>
+        <option value="aborted">已终止</option>
+        <option value="loading">加载中</option>
+        <option value="load-error">读取失败</option>
+      </select>
+    </label>
+    <button class="btn" id="theme" type="button">切换深浅色</button>
+  </div>
+</header>
+<main>
+  <section class="card" id="refineLoop">
+    <h2>AI 分析 loop <span class="chip" id="rStatus">运行中（第 3 项）</span></h2>
+    <div class="row"><button class="btn primary" id="rStart" type="button">开始</button><button class="btn danger" id="rAbort" type="button">终止本轮</button></div>
+    <div class="row" id="rCurrent">当前：REQ-20261201-004（认领中，已 12 分钟）</div>
+    <div class="row stats" id="rStats"><span>可领：5</span><span>待人工决策：1</span></div>
+    <div class="row"><button class="btn" id="rCopy" type="button">复制调度提示词</button></div>
+    <div id="rNotice"></div>
+  </section>
+  <section class="card" id="devLoop">
+    <h2>AI 开发 loop <span class="chip" id="dStatus">运行中（第 7 项）</span></h2>
+    <div class="row"><button class="btn primary" id="dStart" type="button">开始</button><button class="btn danger" id="dAbort" type="button">终止本轮</button></div>
+    <div class="row" id="dCurrent">当前：BUG-20261201-001（实施中，已 4 分钟）</div>
+    <div class="row stats" id="dStats"><span>可领：8</span><span>待人工确认：2</span></div>
+    <ul class="records" id="dRecords"></ul>
+    <div class="row"><button class="btn" id="dCopy" type="button">复制调度提示词</button></div>
+    <div id="dNotice"></div>
+  </section>
+  <details class="help card">
+    <summary>这个演示怎么用</summary>
+    <p>上方「场景」下拉切换面板状态：运行中、未运行、队列已空时点开始、已取空、已终止、加载中、读取失败。点「开始」会立即开一轮并把状态改为运行中；点「终止本轮」会先弹二次确认；点「复制调度提示词」会把一份不含批次号的提示词写入剪贴板（并显示在下方）。</p>
+    <p>受阻的条目没有「重新执行」按钮：人工把它退回已计划后，它会自动出现在「可领」计数里。点「模拟人工退回 REQ-20261201-004 为已计划」可以看到这个效果。</p>
+    <button class="btn" id="requeue" type="button">模拟人工退回 REQ-20261201-004 为已计划</button>
+  </details>
+</main>
+<dialog id="confirm"><p id="confirmText"></p><menu><li><button class="btn" id="confirmNo" type="button">取消</button></li><li><button class="btn danger" id="confirmYes" type="button">确认终止</button></li></menu></dialog>
+
+<script>
+(function () {
+  'use strict';
+  var state = {
+    scenario: 'running',
+    requeued: false,
+    records: [
+      { id: 'REQ-20261201-001', title: '发布步骤回写版本号', result: 'reported', text: '已上报' },
+      { id: 'REQ-20261201-004', title: '版本发布步骤', result: 'blocked', text: '受阻（原因：需要人工确认是否推送）' },
+      { id: 'BUG-20261201-003', title: '用例登记核验', result: 'failed', text: '失败（原因：lint 未通过）' }
+    ]
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var PROMPT = [
+    '你是当前项目的 AI 开发调度员，只负责派发与接收短回执。',
+    '每轮新启动一个子代理，按执行规范领取当前队列中最早的一个可实施条目；实时取单，队列取空即本轮结束。',
+    '每个子代理只做一项；子代理会话命名统一为：<条目编号>。',
+    '',
+    '运行参数：',
+    '项目：<项目根>',
+    '执行规范：<项目根>/agent-team-board/runtime/dispatch/worker-spec.md',
+    '调度核对入口：node <CLI 入口> loop check --dir <项目根>',
+    'nextAction=continue 时启动下一个新子代理；stop 时结束。'
+  ].join('\n');
+
+  function chip(el, text, kind) { el.textContent = text; el.className = 'chip ' + kind; }
+  function notice(el, html, isError) { el.innerHTML = html || ''; el.firstElementChild && el.firstElementChild.classList.toggle('error', !!isError); }
+  function render() {
+    var s = state.scenario;
+    var requeued = state.requeued;
+    $('requeue').disabled = requeued;
+    // 开发分区
+    var d = $('devLoop');
+    var recordsHtml = state.records.map(function (r) {
+      return '<li><a data-goto="' + r.id + '" title="打开条目详情">' + r.id + '</a><span class="muted">' + r.title + '</span><span class="tag-' + r.result + '">' + r.text + '</span></li>';
+    }).join('');
+    $('dRecords').innerHTML = recordsHtml || '<li class="empty">还没有记录</li>';
+    var dStats = { idle: ['可领：8', '待人工确认：2'], running: ['可领：8', '待人工确认：2'], 'empty-queue': ['可领：0', '待人工确认：0'], drained: ['可领：0', '待人工确认：2'], aborted: ['可领：8', '待人工确认：2'], loading: ['读取中…'], 'load-error': ['读取失败'] }[s];
+    $('dStats').innerHTML = dStats.map(function (t) { return '<span>' + t + '</span>'; }).join('');
+    var dStart = $('dStart'), dAbort = $('dAbort');
+    dStart.disabled = false; dAbort.disabled = true;
+    switch (s) {
+      case 'running':
+        chip($('dStatus'), '运行中（第 7 项）', 'running'); $('dCurrent').textContent = '当前：BUG-20261201-001（实施中，已 4 分钟）'; dStart.disabled = true; dAbort.disabled = false;
+        break;
+      case 'idle':
+        chip($('dStatus'), '未运行', 'idle'); $('dCurrent').textContent = '当前：—';
+        break;
+      case 'empty-queue':
+        chip($('dStatus'), '未运行', 'idle'); $('dCurrent').textContent = '当前：—';
+        notice($('dNotice'), '<div class="notice">当前没有可领条目。请先在看板把条目「移入计划」。</div>', true);
+        return;
+      case 'drained':
+        chip($('dStatus'), '已取空', 'done'); $('dCurrent').textContent = '当前：—';
+        break;
+      case 'aborted':
+        chip($('dStatus'), '已终止', 'aborted'); $('dCurrent').textContent = '当前：BUG-20261201-001（在途执行不受影响）'; dAbort.disabled = true;
+        break;
+      case 'loading':
+        chip($('dStatus'), '读取中…', 'idle'); $('dCurrent').textContent = '当前：读取中…'; dStart.disabled = true; dAbort.disabled = true;
+        break;
+      case 'load-error':
+        chip($('dStatus'), '读取失败', 'error'); $('dCurrent').textContent = '当前：读取失败：无法连接看板服务'; dStart.disabled = true; dAbort.disabled = true;
+        notice($('dNotice'), '<div class="notice error">读取失败：无法连接看板服务 <a id="retry">重试</a></div>', true);
+        break;
+    }
+    if (s !== 'load-error' && s !== 'empty-queue') notice($('dNotice'), '');
+    // 分析分区：与开发同场景，但只演示运行中 / 未运行两种主状态
+    var r = $('refineLoop');
+    var rStart = $('rStart'), rAbort = $('rAbort');
+    rStart.disabled = false; rAbort.disabled = true;
+    var active = s === 'running' || s === 'loading';
+    if (active) { chip($('rStatus'), s === 'loading' ? '读取中…' : '运行中（第 3 项）', s === 'loading' ? 'idle' : 'running'); $('rCurrent').textContent = s === 'loading' ? '当前：读取中…' : '当前：REQ-20261201-004（认领中，已 12 分钟）'; rStart.disabled = true; rAbort.disabled = s !== 'running'; }
+    else if (s === 'load-error') { chip($('rStatus'), '读取失败', 'error'); $('rCurrent').textContent = '当前：读取失败：无法连接看板服务'; rStart.disabled = true; }
+    else if (s === 'drained') { chip($('rStatus'), '已取空', 'done'); $('rCurrent').textContent = '当前：—'; }
+    else if (s === 'aborted') { chip($('rStatus'), '已终止', 'aborted'); $('rCurrent').textContent = '当前：—'; }
+    else { chip($('rStatus'), '未运行', 'idle'); $('rCurrent').textContent = '当前：—'; }
+    var rReady = requeued ? 6 : 5;
+    $('rStats').innerHTML = s === 'loading' ? '<span>读取中…</span>' : s === 'load-error' ? '<span>读取失败</span>' : '<span>可领：' + rReady + '</span><span>待人工决策：1</span>';
+    notice($('rNotice'), s === 'load-error' ? '<div class="notice error">读取失败：无法连接看板服务 <a id="retryR">重试</a></div>' : '', true);
+  }
+
+  function copyPrompt(btn) {
+    var done = function () { btn.textContent = '已复制'; setTimeout(function () { btn.textContent = '复制调度提示词'; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(PROMPT).then(done, done); else done();
+  }
+  function confirmAbort(kind) {
+    $('confirmText').textContent = '终止' + (kind === 'refine' ? ' AI 分析' : ' AI 开发') + ' loop 的本轮？之后不再领新项，在途执行不受影响。';
+    var dlg = $('confirm');
+    dlg.showModal();
+    $('confirmYes').onclick = function () { dlg.close(); state.scenario = 'aborted'; render(); };
+    $('confirmNo').onclick = function () { dlg.close(); };
+  }
+
+  $('scenario').addEventListener('change', function (e) { state.scenario = e.target.value; render(); });
+  $('theme').addEventListener('click', function () { var root = document.documentElement; root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; });
+  $('dStart').addEventListener('click', function () {
+    if (state.scenario === 'empty-queue') { notice($('dNotice'), '<div class="notice error">当前没有可领条目</div>', true); return; }
+    if (state.scenario === 'idle' || state.scenario === 'drained' || state.scenario === 'aborted') { state.scenario = 'running'; render(); return; }
+    notice($('dNotice'), '<div class="notice error">已有进行中的任务：同一时间只有一轮执行，无需重复启动。</div>', true);
+  });
+  $('rStart').addEventListener('click', function () {
+    if (state.scenario === 'idle' || state.scenario === 'drained' || state.scenario === 'aborted') { state.scenario = 'running'; render(); return; }
+    notice($('rNotice'), '<div class="notice error">已有进行中的任务：同一时间只有一轮执行，无需重复启动。</div>', true);
+  });
+  $('dAbort').addEventListener('click', function () { confirmAbort('dev'); });
+  $('rAbort').addEventListener('click', function () { confirmAbort('refine'); });
+  $('dCopy').addEventListener('click', function () { copyPrompt($('dCopy')); });
+  $('rCopy').addEventListener('click', function () { copyPrompt($('rCopy')); });
+  $('requeue').addEventListener('click', function () {
+    state.requeued = true;
+    state.records = state.records.filter(function (r) { return r.id !== 'REQ-20261201-004'; });
+    notice($('dNotice'), '<div class="notice">已人工把 REQ-20261201-004 退回已计划：它自动回到「可领」计数，不需要点「重新执行」。</div>');
+    render();
+  });
+  $('dRecords').addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-goto]');
+    if (a) notice($('dNotice'), '<div class="notice">（演示）打开条目 ' + a.dataset.goto + ' 的详情。</div>');
+  });
+  document.addEventListener('click', function (e) {
+    if (e.target.id === 'retry' || e.target.id === 'retryR') { state.scenario = 'running'; render(); }
+  });
+  render();
+})();
+</script>
+</body>
+</html>

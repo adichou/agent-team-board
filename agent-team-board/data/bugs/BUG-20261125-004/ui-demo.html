@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>用例错误弹窗</title>
+<style>
+:root { color-scheme: dark; }
+body { margin: 0 auto; padding: 24px; max-width: 760px; font: 15px system-ui; }
+label, button { margin-right: 8px; }
+dialog { width: min(600px, 85vw); border: 1px solid #68778d; border-radius: 12px; }
+header { display: flex; align-items: center; justify-content: space-between; }
+h2 { font-size: 17px; }
+.icon { border: 0; border-radius: 6px; background: transparent; color: inherit; padding: 6px 10px; cursor: pointer; }
+.icon:hover, .icon:focus-visible { background: #78899a44; }
+pre { padding: 12px; border: 1px solid #68778d; border-radius: 6px; white-space: pre-wrap; }
+</style>
+<h1>测试用例</h1>
+<label>主题 <select id="theme"><option value="dark">深色</option><option value="light">浅色</option></select></label>
+<label>样式 <select id="mode"><option value="fixed">修复后</option><option value="original">缺陷现象</option></select></label>
+<label>状态 <select id="state"><option value="failed">运行失败</option><option value="passed">运行通过</option><option value="running">运行中</option><option value="empty">暂无结果</option></select></label>
+<p id="result" role="status">运行失败</p>
+<button id="details">查看错误详情</button>
+<dialog id="popup" aria-labelledby="title">
+  <header><h2 id="title">当前用例运行错误</h2>
+    <form method="dialog"><button id="close" class="icon" aria-label="关闭">✕</button></form>
+  </header>
+  <p>退出结果：退出码 1</p>
+  <pre>断言失败说明：补交后仍发现待处理文件。</pre>
+</dialog>
+<script>
+const theme = document.querySelector('#theme');
+const state = document.querySelector('#state');
+const mode = document.querySelector('#mode');
+const details = document.querySelector('#details');
+const popup = document.querySelector('#popup');
+theme.onchange = () => { document.documentElement.style.colorScheme = theme.value; };
+state.onchange = () => {
+  document.querySelector('#result').textContent = state.selectedOptions[0].text;
+  details.disabled = state.value !== 'failed';
+};
+details.onclick = () => {
+  const close = document.querySelector('#close');
+  const fixed = mode.value === 'fixed';
+  close.className = fixed ? 'icon' : '';
+  close.textContent = fixed ? '✕' : '关闭';
+  close.title = fixed ? '关闭' : '';
+  popup.showModal();
+};
+</script>
+</html>

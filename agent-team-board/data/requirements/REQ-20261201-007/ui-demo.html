@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261201-007 界面演示 · 文档与翻译增加 skills 文档检测</title>
+<style>
+  :root { --bg:#f4f6f9; --panel:#fff; --text:#1b2434; --muted:#66748c; --border:#e2e7ef; --primary:#2563eb; --run:#d97706; --wait:#7c3aed; --ok:#16a34a; --warn:#dc2626; --info:#eff6ff; --info-text:#1d4ed8; --del-bg:#ffebe9; --del-ch:#ffc0ba; --add-bg:#e6ffec; --add-ch:#abf2bc; --pend:#fff4df; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--text); background:var(--bg); }
+  header { padding:16px 24px; background:var(--panel); border-bottom:1px solid var(--border); }
+  header h1 { margin:0 0 4px; font-size:18px; }
+  header p { margin:0; color:var(--muted); }
+  .wrap { max-width:1100px; margin:20px auto; padding:0 24px; display:grid; grid-template-columns:240px 1fr; gap:20px; }
+  aside { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px; align-self:start; }
+  aside h2 { font-size:13px; color:var(--muted); margin:0 0 8px; font-weight:600; }
+  aside button.demo { display:block; width:100%; text-align:left; margin:4px 0; padding:6px 8px; border:1px solid var(--border); background:#fff; border-radius:6px; cursor:pointer; font:inherit; }
+  aside button.demo[aria-pressed="true"] { border-color:var(--primary); background:var(--info); }
+  aside .note { color:var(--muted); font-size:12px; margin-top:10px; }
+  aside label { display:block; margin:10px 0 2px; font-size:13px; }
+  aside select { width:100%; font:inherit; padding:4px; }
+  main { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px 20px; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin-bottom:12px; flex-wrap:wrap; }
+  .tabs button { border:0; background:none; padding:8px 12px; cursor:pointer; font:inherit; color:var(--muted); border-bottom:2px solid transparent; }
+  .tabs button[aria-selected="true"] { color:var(--text); border-bottom-color:var(--primary); font-weight:600; }
+  .steps { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:4px 0 12px; color:var(--muted); font-size:13px; }
+  .btn { font:inherit; padding:5px 10px; border:1px solid var(--border); background:#fff; border-radius:6px; cursor:pointer; color:var(--text); }
+  .btn.primary { background:var(--primary); color:#fff; border-color:var(--primary); }
+  .btn.small { padding:3px 8px; font-size:13px; }
+  .btn[aria-disabled="true"], .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .main { display:grid; grid-template-columns:1fr 260px; gap:16px; }
+  @media (max-width:820px) { .wrap { grid-template-columns:1fr; } .main { grid-template-columns:1fr; } }
+  .files-head { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:13px; margin-bottom:6px; }
+  ul.list { list-style:none; margin:0; padding:0; }
+  ul.list li { display:flex; align-items:center; gap:8px; padding:6px 4px; border-top:1px solid var(--border); }
+  .fname { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .st { margin-left:auto; font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--border); color:var(--muted); }
+  .st.run { color:var(--run); border-color:var(--run); }
+  .st.wait { color:var(--wait); border-color:var(--wait); }
+  .st.ok { color:var(--ok); border-color:var(--ok); }
+  .st.mute { opacity:.6; }
+  .muted { color:var(--muted); }
+  .small { font-size:13px; }
+  .skills { margin-top:16px; border:1px solid var(--border); border-radius:8px; padding:12px 14px; }
+  .skills-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
+  .skills-head strong { font-size:14px; }
+  .skills table { width:100%; border-collapse:collapse; font-size:13px; }
+  .skills td { padding:5px 4px; border-top:1px solid var(--border); vertical-align:top; }
+  .skills td.path { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .skills td:last-child { text-align:right; white-space:nowrap; }
+  .skills tr.has td { background:var(--pend); }
+  .runinfo { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:12px 0 6px; }
+  .count { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--wait); color:var(--wait); }
+  .count.ok { border-color:var(--ok); color:var(--ok); }
+  .issue { border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin:8px 0; }
+  .issue-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13px; }
+  .type { font-size:12px; padding:0 6px; border-radius:4px; border:1px solid; }
+  .type.stale { color:var(--run); border-color:var(--run); }
+  .type.missing { color:var(--info-text); border-color:var(--info-text); }
+  .issue .path { font-family:ui-monospace,Menlo,monospace; font-size:12px; color:var(--muted); }
+  .issue .st { margin-left:auto; }
+  .issue p { margin:4px 0; }
+  .diff { margin:6px 0; }
+  .diff summary { cursor:pointer; font-size:13px; color:var(--primary); }
+  .diff pre { margin:6px 0 0; padding:8px 10px; border-radius:6px; white-space:pre-wrap; font-size:12px; }
+  .diff .before { background:var(--del-bg); }
+  .diff .before del { background:var(--del-ch); }
+  .diff .after { background:var(--add-bg); }
+  .diff .after ins { background:var(--add-ch); text-decoration:none; }
+  .acts { display:flex; gap:8px; margin-top:6px; }
+  .foot { display:flex; justify-content:flex-end; margin-top:8px; }
+  .banner { padding:8px 12px; border-radius:6px; margin:10px 0; }
+  .banner.error { background:var(--del-bg); color:var(--warn); border:1px solid var(--del-ch); }
+  .banner.loading { background:#fff8c5; color:var(--run); border:1px solid #d4a72c; }
+  .banner.ok { background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; }
+  .gate { margin-top:14px; padding:8px 12px; border-radius:6px; border:1px solid var(--border); font-size:13px; }
+  .gate.lock { border-color:var(--run); color:var(--run); }
+  .gate.open { border-color:var(--ok); color:var(--ok); }
+  .merge-pane { padding:8px 0; }
+  .merge-pane p { margin:6px 0; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--text); color:#fff; padding:8px 14px; border-radius:6px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:80vw; }
+  #toast.show { opacity:1; }
+  #toast.error { background:var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>REQ-20261201-007 · 文档与翻译增加 skills 文档检测</h1>
+  <p>演示「技能及配套文档」块的布局、交互与各种状态，以及「文档合并」页的技能核对门禁。左侧切换场景，页面内可点按钮操作。</p>
+</header>
+<div class="wrap">
+  <aside>
+    <h2>场景</h2>
+    <div id="scenes"></div>
+    <label for="origin">原文校验（点「文档合并入 main」时）</label>
+    <select id="origin">
+      <option value="same">原文片段与磁盘一致</option>
+      <option value="changed">原文已变化（核对后有人改过文件）</option>
+    </select>
+    <p class="note">「接受 / 拒绝」只记录决断，不改文件；真正写盘和提交发生在「文档合并」。合并时逐条校验原文，对不上就整单暂停。</p>
+  </aside>
+  <main>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-step="docs" aria-selected="true">文档与翻译</button>
+      <button role="tab" data-step="docmerge" aria-selected="false">文档合并</button>
+    </div>
+    <div id="pane"></div>
+  </main>
+</div>
+<div id="toast" role="status"></div>
+<script>
+  const $ = (sel) => document.querySelector(sel);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- 数据（演示用） ----------
+  const SKILLS = {
+    has: [
+      { path: 'skills/demo-skill/SKILL.md', skill: 'demo-skill' },
+      { path: 'skills/demo-skill/examples/run.md', skill: 'demo-skill' },
+      { path: 'skills/demo-skill/references/guide.md', skill: 'demo-skill' },
+      { path: 'skills/other/SKILL.md', skill: 'other' },
+    ],
+    none: [],
+  };
+  const ISSUES = [
+    { file: 'skills/demo-skill/SKILL.md', type: '过时', at: '## 安装', note: '安装命令已改名', orig: 'npm install demo', next: 'npm i demo' },
+    { file: 'skills/demo-skill/SKILL.md', type: '缺失', at: '## 上报', note: '本版新增上报说明', orig: '', next: '运行 atb report 回执进度。' },
+    { file: 'skills/demo-skill/references/guide.md', type: '过时', at: '第 3 行', note: '', orig: '旧步骤', next: '新步骤' },
+  ];
+  const PROMPT = [
+    '你是技术写作人员，以子代理身份完成当前版本的 AI 技能核对任务；主会话只派发本提示词并接收短回执。',
+    '本任务只核对「技能及配套文档」是否跟上本版变化，依据是人工已审核的发布文档。',
+    '',
+    '逐条回执：',
+    'atb skillscheck issue <执行编号> --file <技能文档路径> --type <过时|缺失> --at <位置> --orig "<原文片段>" --new "<替换文字>" --note "<说明>"',
+    'atb skillscheck done <执行编号> --summary "<一两句要点>"',
+    'atb skillscheck fail <执行编号> --reason "<短句原因>"',
+    '',
+    '约束：',
+    '- 只读核对：不修改、不保存、不提交任何技能文档。',
+    '- 过时（本版已改掉或删掉的写法）与缺失（本版新增但技能文档没写的行为）分开标注；拿不准的不报。',
+    '',
+    '运行参数：',
+    '项目路径：/path/to/project　发布计划号：BLD-20261201-001　执行编号：skc-20261201-100000-ab12',
+    '技能及配套文档清单：',
+    ...SKILLS.has.map((d) => `- ${d.path}（${d.skill}）`),
+    '已审核的发布文档清单：',
+    '- README.md（中文 / README）', '- CHANGELOG.md（中文 / CHANGELOG）', '- FEATURES.md（中文 / FEATURES）', '- AGENTS.md（中文 / AGENTS）',
+  ].join('\n');
+
+  // ---------- 状态 ----------
+  const state = {
+    scene: 'unchecked',          // 当前场景
+    skills: SKILLS.has,          // 检测到的技能文档
+    run: null,                   // { phase: 'running'|'done'|'failed', reported, reason }
+    decisions: {},               // `${file}|${idx}` → accepted | rejected | stale
+    reviewed: true,              // 默认语言是否全部已审核（门禁演示用）
+    docsCommitted: true,
+    promptOpen: false,
+    mergeResult: null,           // 'ok' | 'paused'
+  };
+  const SCENES = [
+    ['unchecked', '未核对（默认语言已审核）'],
+    ['locked', '未核对（默认语言未审核）'],
+    ['running', '核对进行中'],
+    ['issues', '已完成 · 有 3 处建议'],
+    ['clean', '已完成 · 无问题'],
+    ['failed', '核对中断'],
+    ['blocked', '文档合并被拦（有待确认建议）'],
+    ['none', '未检测到技能文档'],
+  ];
+  function loadScene(name) {
+    Object.assign(state, { scene: name, skills: SKILLS.has, run: null, decisions: {}, reviewed: true, docsCommitted: true, promptOpen: false, mergeResult: null });
+    if (name === 'locked') state.reviewed = false;
+    if (name === 'running') state.run = { phase: 'running', reported: 1 };
+    if (name === 'issues' || name === 'blocked') state.run = { phase: 'done', reported: 3 };
+    if (name === 'clean') state.run = { phase: 'done', reported: 0 };
+    if (name === 'failed') state.run = { phase: 'failed', reported: 1, reason: '读取技能目录失败' };
+    if (name === 'none') state.skills = SKILLS.none;
+    render();
+  }
+
+  // ---------- 派生 ----------
+  const pendingCount = () => (state.run && state.run.phase === 'done' ? ISSUES.filter((_, i) => !state.decisions[`${ISSUES[i].file}|${idxOf(i)}`]).length : 0);
+  const idxOf = (i) => ISSUES.slice(0, i + 1).filter((x) => x.file === ISSUES[i].file).length - 1; // 同一文件内的序号
+  const mergeReason = () => {
+    if (!state.skills.length) return '';
+    if (!state.run) return '尚未进行 AI 技能核对';
+    if (state.run.phase === 'running') return 'AI 技能核对进行中';
+    if (state.run.phase === 'failed') return `AI 技能核对中断：${state.run.reason}（请重试）`;
+    const n = pendingCount();
+    return n ? `技能文档核对还有 ${n} 条建议待确认` : '';
+  };
+  function rowState(path) {
+    const mine = ISSUES.map((x, i) => ({ ...x, idx: idxOf(i) })).filter((x) => x.file === path);
+    if (!state.run || state.run.phase !== 'done') return ['未核对', 'mute'];
+    if (!mine.length) return ['无问题', 'ok'];
+    const pending = mine.filter((x) => !state.decisions[`${path}|${x.idx}`]).length;
+    return pending ? [`有 ${pending} 处待确认`, 'wait'] : [`已处理 ${mine.length} 处`, 'ok'];
+  }
+
+  // ---------- 渲染 ----------
+  function chip(text, cls) { return `<span class="st ${cls}">${esc(text)}</span>`; }
+  function skillsBlock() {
+    if (!state.skills.length) {
+      return `<section class="skills" aria-label="技能及配套文档"><div class="skills-head"><strong>技能及配套文档</strong></div><p class="muted small">未检测到技能文档</p></section>`;
+    }
+    const skills = new Set(state.skills.map((d) => d.skill));
+    const rows = state.skills.map((d) => { const [t, c] = rowState(d.path); return `<tr class="${t.includes('待确认') ? 'has' : ''}"><td class="path">${esc(d.path)}</td><td>${esc(d.skill)}</td><td>${chip(t, c)}</td></tr>`; }).join('');
+    const btnLabel = state.run && state.run.phase === 'running' ? '核对中…' : 'AI 技能核对';
+    const btn = `<button type="button" class="btn primary small" data-check aria-disabled="${(!state.reviewed || (state.run && state.run.phase === 'running')) ? 'true' : 'false'}" title="${state.reviewed ? '复制 AI 技能核对提示词，交给 AI Agent 核对；结果自动回显到本区' : '默认语言文档未全部审核：README.md（已总结待审核）——请先在「审查」中逐文件通过审核'}">${btnLabel}</button>`;
+    let runinfo = '';
+    if (!state.run) runinfo = '<p class="muted small" role="status">尚未核对：点击「AI 技能核对」复制提示词并交给 AI Agent，结果自动回显到本区。</p>';
+    else if (state.run.phase === 'running') runinfo = `<p class="small" role="status">AI 技能核对进行中 · 已回执 ${state.run.reported} 条建议 —— 本区随回执自动刷新。</p>`;
+    else if (state.run.phase === 'failed') runinfo = `<p class="small" role="alert" style="color:var(--warn)">AI 技能核对中断：${esc(state.run.reason)} —— 已回执的建议保留，可重试。</p><p><button type="button" class="btn small" data-retry>重试 AI 技能核对</button></p>`;
+    else if (!ISSUES.length || state.run.reported === 0) runinfo = '<p class="small" role="status">AI 技能核对已完成：未发现问题 ✓</p>';
+    else runinfo = `<div class="runinfo"><span class="small" role="status">AI 技能核对已完成</span><span class="count ${pendingCount() ? '' : 'ok'}">待处理 ${pendingCount()} 项</span></div>`;
+    const cards = state.run && state.run.phase !== 'running' && state.run.reported > 0 ? ISSUES.map((x, i) => issueCard(x, i)).join('') : '';
+    const acceptAll = pendingCount() ? '<div class="foot"><button type="button" class="btn small" data-accept-all>全部采纳建议</button></div>' : '';
+    return `<section class="skills" aria-label="技能及配套文档">
+      <div class="skills-head"><strong>技能及配套文档 · 共 ${skills.size} 个技能 · ${state.skills.length} 份文档</strong>${btn}</div>
+      <table><tbody>${rows}</tbody></table>
+      ${state.promptOpen ? `<details class="bld-docs-prompt-box" open><summary>AI 技能核对提示词（已复制到剪贴板，交给 AI Agent 执行；进度经 atb skillscheck 逐条回执，本页自动刷新）</summary><pre style="white-space:pre-wrap;font-size:12px;background:var(--bg);padding:10px;border-radius:6px;max-height:220px;overflow:auto">${esc(PROMPT)}</pre></details>` : ''}
+      ${runinfo}${cards}${acceptAll}
+    </section>`;
+  }
+  function issueCard(x, i) {
+    const key = `${x.file}|${idxOf(i)}`;
+    const dec = state.decisions[key] || null;
+    const stateText = dec === 'accepted' ? '已接受' : dec === 'rejected' ? '已拒绝' : dec === 'stale' ? '过期' : '待处理';
+    const stateCls = dec === 'accepted' ? 'ok' : dec === 'rejected' || dec === 'stale' ? 'mute' : 'wait';
+    const acts = dec ? '' : `<div class="acts"><button type="button" class="btn small primary" data-accept="${key}">接受</button><button type="button" class="btn small" data-reject="${key}">拒绝</button></div>`;
+    const staleNote = dec === 'stale' ? '<p class="muted small" role="note">建议基于的原文已变化：未应用，请重新核对。</p>' : '';
+    return `<div class="issue">
+      <div class="issue-head"><span class="type ${x.type === '过时' ? 'stale' : 'missing'}">${x.type}</span><span>${esc(x.at)}</span><span class="path">${esc(x.file)}</span>${chip(stateText, stateCls)}</div>
+      ${x.note ? `<p>${esc(x.note)}</p>` : ''}
+      <details class="diff"><summary>查看修改前后差异</summary>
+        <pre class="before">修改前（删除）：<del>${esc(x.orig || '（无，新增一段）')}</del></pre>
+        <pre class="after">修改后（新增）：<ins>${esc(x.next)}</ins></pre></details>
+      ${staleNote}${acts}
+    </div>`;
+  }
+  function docsPane() {
+    const files = [['README.md', '已审核'], ['CHANGELOG.md', '已审核'], ['FEATURES.md', state.reviewed ? '已审核' : '已总结待审核'], ['AGENTS.md', '已审核'], ['LICENSE.md', '已审核']];
+    return `<div class="steps"><span>五步：</span><button class="btn small">① AI 总结</button><button class="btn small">② 二次编辑</button><button class="btn small">③ AI 校对</button><button class="btn small" aria-disabled="${state.reviewed ? 'false' : 'true'}">④ AI 翻译</button><button class="btn small primary">⑤ 已提交 ✓</button></div>
+      <div class="main">
+        <section>
+          <div class="files-head"><span>文件（5 · 默认语言 ${state.reviewed ? 5 : 4}/5 已审核）</span><span class="muted">技能文档不计入此处</span></div>
+          <ul class="list">${files.map(([n, s]) => `<li><span class="fname">${n}</span>${chip(s, s === '已审核' ? 'ok' : 'run')}</li>`).join('')}</ul>
+          ${skillsBlock()}
+        </section>
+        <aside class="muted small" aria-label="校对建议">校对建议<br>（既有区块，本单不改）
+          <p style="margin-top:8px">该文件未发现问题 ✓</p></aside>
+      </div>
+      <div class="gate open" role="note">已提交到本地 dev 分支：满足「合并入 main」前置。</div>`;
+  }
+  function mergePane() {
+    const reason = mergeReason();
+    const lock = !!reason || state.mergeResult === 'paused';
+    let note = '';
+    if (state.mergeResult === 'ok') note = '<div class="banner ok" role="status">✓ 文档已合并入 main（BLD-20261201-001）。技能文档提交 <code>docs: 技能文档 BLD-20261201-001</code> 已随发布文档一起重放进 main。</div>';
+    if (state.mergeResult === 'paused') note = `<div class="banner error" role="alert">✕ 文档合并失败：原文已变化，暂停应用 skills/demo-skill/SKILL.md 的 1 条建议（未写入任何文件、未提交），请重新核对。</div>`;
+    const hasAccepted = Object.values(state.decisions).includes('accepted');
+    return `<div class="merge-pane">${note}
+      <p class="muted small">把审核通过的发布文档提交 cherry-pick 重放进 main。有人工确认的技能文档修改时，看板先校验原文，再单独提交 <code>docs: 技能文档 &lt;计划号&gt;</code> 并一起合入。</p>
+      <p class="small">文档提交 <code>a1b2c3d</code>（已提交且基于当前范围）${hasAccepted ? ' · 待应用的技能文档建议：1 条（已接受）' : ''}</p>
+      ${reason ? `<p class="banner ${state.run && state.run.phase === 'running' ? 'loading' : 'error'}" role="alert">⚠ 暂不可合并文档：${esc(reason)}</p>` : ''}
+      <p><button type="button" class="btn primary" data-merge aria-disabled="${lock ? 'true' : 'false'}" title="${esc(reason)}">${state.mergeResult === 'ok' ? '重新执行文档合并（幂等）' : '文档合并入 main'}</button>
+      <span class="muted small">已合入的文档提交重试不重复执行。</span></p></div>`;
+  }
+  function render() {
+    document.querySelectorAll('aside button.demo').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scene === state.scene)));
+    const step = document.querySelector('.tabs [aria-selected="true"]').dataset.step;
+    $('#pane').innerHTML = step === 'docs' ? docsPane() : mergePane();
+  }
+
+  // ---------- 交互 ----------
+  let toastTimer = null;
+  function toast(text, error = false) {
+    const el = $('#toast');
+    el.textContent = text;
+    el.classList.toggle('error', error);
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+  document.addEventListener('click', (ev) => {
+    const t = ev.target.closest('button');
+    if (!t) return;
+    if (t.dataset.scene) return loadScene(t.dataset.scene);
+    if (t.parentElement.role === 'tablist' || t.closest('.tabs')) {
+      document.querySelectorAll('.tabs [role="tab"]').forEach((b) => b.setAttribute('aria-selected', String(b === t)));
+      return render();
+    }
+    if ('check' in t.dataset) {
+      if (t.getAttribute('aria-disabled') === 'true') return toast(t.title, true);
+      state.promptOpen = true;
+      if (state.scene === 'unchecked') { state.run = { phase: 'running', reported: 0 }; toast('提示词已复制到剪贴板：AI 技能核对已启动'); }
+      render();
+      // 演示：进行中 → 模拟 AI 回执三条并收尾
+      if (state.run && state.run.phase === 'running') {
+        let n = 0;
+        const timer = setInterval(() => {
+          n += 1; state.run.reported = n;
+          if (n >= 3) { clearInterval(timer); state.run = { phase: 'done', reported: 3 }; }
+          if (document.querySelector('.tabs [aria-selected="true"]').dataset.step === 'docs') render();
+        }, 500);
+      }
+      return;
+    }
+    if ('retry' in t.dataset) { state.run = null; state.decisions = {}; state.mergeResult = null; return render(); }
+    const decide = (sel, value) => { const k = t.dataset[sel]; if (!k) return false; state.decisions[k] = value; state.mergeResult = null; render(); toast(value === 'accepted' ? '已接受（只记录决断，文件在文档合并时才改写）' : '已拒绝'); return true; };
+    if (decide('accept', 'accepted')) return;
+    if (decide('reject', 'rejected')) return;
+    if ('acceptAll' in t.dataset) {
+      ISSUES.forEach((x, i) => { const k = `${x.file}|${idxOf(i)}`; if (!state.decisions[k]) state.decisions[k] = 'accepted'; });
+      state.mergeResult = null; render(); return toast('剩余建议已全部记为接受');
+    }
+    if ('merge' in t.dataset) {
+      const reason = mergeReason();
+      if (reason) return toast(`✕ 文档合并失败：${reason}`, true);
+      const accepted = ISSUES.map((x, i) => ({ ...x, idx: idxOf(i) })).filter((x) => state.decisions[`${x.file}|${x.idx}`] === 'accepted');
+      if (accepted.length && $('#origin').value === 'changed') {
+        accepted.forEach((x) => { state.decisions[`${x.file}|${x.idx}`] = 'stale'; });
+        state.mergeResult = 'paused'; render(); return toast('✕ 原文已变化：未写入任何文件', true);
+      }
+      state.mergeResult = 'ok'; render(); return toast('✓ 文档已合并入 main（BLD-20261201-001）');
+    }
+  });
+  $('#scenes').innerHTML = SCENES.map(([id, label]) => `<button type="button" class="btn demo" data-scene="${id}" aria-pressed="false">${label}</button>`).join('');
+  loadScene('unchecked');
+</script>
+</body>
+</html>

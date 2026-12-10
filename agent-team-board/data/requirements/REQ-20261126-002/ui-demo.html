@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UI 演示 — REQ-20261126-002 默认模式反馈渠道</title>
+<style>
+  /* 主题变量对齐看板 scripts/web/style.css 浅色主题 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --warn: #dc2626;
+    --info-bg: #eff6ff; --info-text: #1d4ed8;
+    --ok-bg: #ecfdf5; --ok-text: #047857;
+    --shadow: 0 1px 3px rgba(20,30,50,.08), 0 4px 14px rgba(20,30,50,.06);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+         background: var(--bg); color: var(--text); font-size: 14px; }
+  button { font: inherit; cursor: pointer; }
+  input, select, textarea { font: inherit; color: inherit; }
+
+  /* ---- 演示控制区（仅演示用，非产品界面） ---- */
+  .demo-bar { background: #1b2434; color: #e5eaf3; padding: 10px 16px; display: flex;
+              gap: 18px; align-items: center; flex-wrap: wrap; }
+  .demo-bar b { font-size: 13px; }
+  .demo-bar label { display: flex; gap: 6px; align-items: center; font-size: 13px; color: #aab6cc; }
+  .demo-bar select { border-radius: 6px; border: 1px solid #3a4759; background: #242f3f;
+                     color: #e5eaf3; padding: 4px 8px; }
+  .demo-note { font-size: 12px; color: #8fa0ba; }
+
+  /* ---- 看板顶栏模拟 ---- */
+  header.board-top { background: var(--panel); border-bottom: 1px solid var(--border);
+                     padding: 10px 16px; display: flex; justify-content: space-between;
+                     align-items: center; gap: 12px; box-shadow: var(--shadow); }
+  .brand { font-weight: 700; }
+  .brand small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .beta-badge { display: none; margin-left: 8px; padding: 1px 8px; border-radius: 10px;
+                background: #d97706; color: #fff; font-size: 12px; vertical-align: 2px; }
+  body.mode-beta .beta-badge { display: inline-block; }
+  .top-actions { display: flex; gap: 8px; align-items: center; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+         border-radius: 8px; padding: 6px 12px; }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { color: #fff; opacity: .92; }
+  .project-sel { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px;
+                 background: var(--panel); max-width: 260px; }
+  #btnFeedback.hidden-btn { display: none; }
+
+  /* ---- 看板内容占位 ---- */
+  .board-fake { padding: 16px; color: var(--muted); font-size: 13px; }
+  .lane { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+          padding: 10px 14px; margin-bottom: 10px; }
+  .lane b { color: var(--text); }
+
+  /* ---- 反馈侧拉面板（与「＋ 新建」面板同形态：右侧贴边通高） ---- */
+  .side-panel { position: fixed; top: 0; right: 0; height: 100vh; width: 460px; max-width: 96vw;
+                background: var(--panel); border-left: 1px solid var(--border);
+                box-shadow: -6px 0 24px rgba(20,30,50,.12); display: flex; flex-direction: column;
+                transform: translateX(102%); transition: transform .22s ease; z-index: 30; }
+  .side-panel.open { transform: translateX(0); }
+  .side-panel-head { padding: 14px 16px 10px; border-bottom: 1px solid var(--border);
+                     display: flex; justify-content: space-between; align-items: flex-start; }
+  .side-panel-head h3 { margin: 0; font-size: 16px; }
+  .side-panel-scope { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+  .icon-btn { border: none; background: none; font-size: 16px; color: var(--muted); padding: 4px 6px; }
+  .proj-banner { margin: 10px 16px 0; border-radius: 8px; padding: 8px 12px; font-size: 13px;
+                 background: var(--info-bg); color: var(--info-text); }
+  .proj-banner.warn { background: #fef2f2; color: var(--warn); }
+  .proj-banner.loading { background: #f1f5f9; color: var(--muted); }
+  /* SC-09：目标未识别时的「复制反馈信息」按钮，位于目标项目条下方，默认隐藏 */
+  #fbCopy { display: none; margin: 10px 16px 0; }
+  #fbCopy.show { display: inline-block; }
+  .side-panel-body { padding: 12px 16px 16px; overflow: auto; flex: 1; }
+  .field { display: block; margin-bottom: 12px; }
+  .field > span { display: block; margin-bottom: 5px; font-size: 13px; color: var(--muted); }
+  .field select, .field input, .field textarea { width: 100%; border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 10px; background: var(--panel); }
+  .field input:focus, .field textarea:focus, .field select:focus { outline: 2px solid rgba(37,99,235,.25); border-color: var(--primary); }
+  .title-hint { display: none; margin-top: 4px; font-size: 12px; color: var(--warn); }
+  .title-hint.show { display: block; }
+  .log-note { display: none; background: var(--ok-bg); color: var(--ok-text); border-radius: 8px;
+              padding: 8px 12px; font-size: 12.5px; margin-bottom: 12px; }
+  .log-note.show { display: block; }
+  .form-error { display: none; margin: 0 0 12px; border-radius: 8px; padding: 8px 12px;
+                background: #fef2f2; color: var(--warn); font-size: 13px; }
+  .form-error.show { display: block; }
+  .modal-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+                border-top: 1px solid var(--border); padding-top: 12px; }
+  .foot-note { color: var(--muted); font-size: 12px; }
+  .foot-btns { display: flex; gap: 8px; }
+  .btn[disabled] { opacity: .6; cursor: default; }
+
+  /* ---- toast ---- */
+  #toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%) translateY(20px);
+           background: #1b2434; color: #fff; border-radius: 10px; padding: 10px 18px;
+           font-size: 13.5px; opacity: 0; pointer-events: none; transition: all .25s ease; z-index: 60;
+           max-width: 80vw; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- 演示控制区：仅用于演示不同场景下的行为，不是产品界面 -->
+<div class="demo-bar">
+  <b>演示控制（非产品界面）</b>
+  <label>当前看板项目
+    <select id="demoProject">
+      <option value="normal">普通项目 /mock/app-project</option>
+      <option value="atb">agent-team-board 项目自身</option>
+    </select>
+  </label>
+  <label>反馈目标
+    <select id="demoTarget">
+      <option value="found">注册表可识别 ATB 项目</option>
+      <option value="missing">未找到 ATB 项目</option>
+    </select>
+  </label>
+  <label>启动模式
+    <select id="demoMode">
+      <option value="default">默认模式（命令启动）</option>
+      <option value="beta">beta 模式（源码启动）</option>
+    </select>
+  </label>
+  <button class="btn" id="demoLang" type="button">EN</button>
+  <span class="demo-note">切换上方选项观察「反馈」入口显隐、目标项目条状态与「复制反馈信息」按钮（仅目标未识别时出现）；演示数据为模拟值。</span>
+</div>
+
+<!-- 看板顶栏模拟 -->
+<header class="board-top">
+  <div class="brand">Status Board<span class="beta-badge">beta</span>
+    <small>需求看板 · 演示页</small>
+  </div>
+  <div class="top-actions">
+    <select class="project-sel" id="projectSel" title="切换项目看板">
+      <option value="normal">/mock/app-project</option>
+      <option value="atb">/Users/me/src/agent-team-board</option>
+    </select>
+    <button class="btn" type="button">管理项目</button>
+    <button class="btn" type="button">全局</button>
+    <button class="btn" type="button">快捷键 ?</button>
+    <!-- SC-01/SC-02/SC-08：反馈入口，位于「＋ 新建」左侧；显隐由当前项目与模式决定 -->
+    <button class="btn" id="btnFeedback" type="button" title="向 agent-team-board 项目反馈需求 / Bug">反馈</button>
+    <button class="btn primary" type="button">＋ 新建</button>
+  </div>
+</header>
+
+<!-- 看板内容占位 -->
+<div class="board-fake">
+  <div class="lane"><b>待接受</b> —— 这里是当前项目看板的占位内容，用于说明反馈入口出现在看板顶栏。</div>
+  <div class="lane"><b>已接受</b> —— 反馈提交成功后，当前项目列表不出现反馈条目；条目落在 agent-team-board 项目。</div>
+</div>
+
+<!-- 反馈侧拉面板：布局与「＋ 新建」面板同形态 -->
+<div class="side-panel" id="feedbackPanelWrap" role="dialog" aria-label="反馈到 agent-team-board">
+  <div class="side-panel-head">
+    <div>
+      <h3 id="fbPanelTitle">反馈到 agent-team-board</h3>
+      <p class="side-panel-scope" id="fbScope">条目将创建到 agent-team-board 项目，不影响当前项目看板</p>
+    </div>
+    <button class="icon-btn" id="fbClose" type="button" title="关闭（Esc）">✕</button>
+  </div>
+  <!-- 目标项目条三态：normal / loading / warn -->
+  <div class="proj-banner" id="fbBanner">提交目标：agent-team-board（/Users/me/src/agent-team-board）</div>
+  <!-- SC-09：目标未识别时显示「复制反馈信息」，复制表单为纯文本由用户自行发送，不落单 -->
+  <button class="btn" id="fbCopy" type="button">复制反馈信息</button>
+  <div class="side-panel-body">
+    <div class="form-error" id="fbError" role="alert"></div>
+    <label class="field"><span id="fbTypeLabel">类型</span>
+      <select id="fbType">
+        <option value="req">需求（REQ）</option>
+        <option value="bug">Bug（BUG）</option>
+      </select>
+    </label>
+    <label class="field"><span id="fbTitleLabel">标题</span>
+      <input id="fbTitle" maxlength="120" placeholder="一句话说清这条需求 / Bug">
+      <span class="title-hint" id="fbTitleHint">标题不能为空</span>
+    </label>
+    <label class="field"><span id="fbDescLabel">描述</span>
+      <textarea id="fbDesc" rows="4" placeholder="希望的效果、场景（可留空）"></textarea>
+    </label>
+    <!-- SC-04：Bug 类型时显示日志说明行；自动附带、无开关 -->
+    <div class="log-note" id="fbLogNote">提交时自动附带看板服务日志与当前项目 perf 日志（末尾内容），无需手动粘贴。</div>
+    <div class="modal-foot">
+      <span class="foot-note" id="fbFootNote">提交到：agent-team-board</span>
+      <div class="foot-btns">
+        <button class="btn" id="fbCancel" type="button">取消</button>
+        <button class="btn primary" id="fbSubmit" type="button">提交反馈</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---- 双语文案（演示用静态字典，键 = 中文原文，对齐看板 i18n 基线 SC-07） ----
+  var EN = {
+    '反馈': 'Feedback',
+    '反馈到 agent-team-board': 'Feedback to agent-team-board',
+    '条目将创建到 agent-team-board 项目，不影响当前项目看板': 'Entries will be created in the agent-team-board project and will not affect the current project board',
+    '类型': 'Type', '标题': 'Title', '描述': 'Description',
+    '需求（REQ）': 'Requirement (REQ)', 'Bug（BUG）': 'Bug (BUG)',
+    '一句话说清这条需求 / Bug': 'Describe the requirement / bug in one sentence',
+    '希望的效果、场景（可留空）': 'Expected behavior and scenario (optional)',
+    '现象与复现步骤（提交时自动附带看板日志）': 'Symptom and steps to reproduce (board logs attached automatically)',
+    '提交时自动附带看板服务日志与当前项目 perf 日志（末尾内容），无需手动粘贴。': 'Board service log and current project perf log (tail) are attached automatically on submit. No manual paste needed.',
+    '提交到：agent-team-board': 'Submit to: agent-team-board',
+    '取消': 'Cancel', '提交反馈': 'Submit feedback', '提交中…': 'Submitting…',
+    '标题不能为空': 'Title is required',
+    '复制反馈信息': 'Copy feedback info',
+    '已复制，请粘贴发给 agent-team-board 开发者': 'Copied. Paste it and send it to the agent-team-board developers.',
+    '复制失败': 'Copy failed',
+    '向 agent-team-board 项目反馈需求 / Bug': 'Send feedback to the agent-team-board project'
+  };
+  var lang = 'zh';
+  function t(text) { return lang === 'en' ? (EN[text] || text) : text; }
+
+  function applyLang() {
+    $('btnFeedback').textContent = t('反馈');
+    $('btnFeedback').title = t('向 agent-team-board 项目反馈需求 / Bug');
+    $('fbPanelTitle').textContent = t('反馈到 agent-team-board');
+    $('fbScope').textContent = t('条目将创建到 agent-team-board 项目，不影响当前项目看板');
+    $('fbTypeLabel').textContent = t('类型');
+    $('fbTitleLabel').textContent = t('标题');
+    $('fbDescLabel').textContent = t('描述');
+    $('fbType').options[0].textContent = t('需求（REQ）');
+    $('fbType').options[1].textContent = t('Bug（BUG）');
+    $('fbTitle').placeholder = t('一句话说清这条需求 / Bug');
+    $('fbDesc').placeholder = $('fbType').value === 'bug'
+      ? t('现象与复现步骤（提交时自动附带看板日志）')
+      : t('希望的效果、场景（可留空）');
+    $('fbLogNote').textContent = t('提交时自动附带看板服务日志与当前项目 perf 日志（末尾内容），无需手动粘贴。');
+    $('fbFootNote').textContent = t('提交到：agent-team-board');
+    $('fbCancel').textContent = t('取消');
+    $('fbSubmit').textContent = submitting ? t('提交中…') : t('提交反馈');
+    $('fbTitleHint').textContent = t('标题不能为空');
+    $('fbCopy').textContent = t('复制反馈信息');
+    $('demoLang').textContent = lang === 'en' ? '中' : 'EN';
+  }
+
+  // ---- 场景状态 ----（仅演示用）
+  var submitting = false;
+  var ATB_PATH = '/Users/me/src/agent-team-board';
+
+  function refreshVisibility() {
+    var mode = $('demoMode').value;
+    var project = $('demoProject').value;
+    document.body.classList.toggle('mode-beta', mode === 'beta');
+    // SC-01/SC-02/SC-08：默认模式且当前项目非 ATB 项目 → 显示；否则隐藏
+    var show = mode === 'default' && project !== 'atb';
+    $('btnFeedback').classList.toggle('hidden-btn', !show);
+    if (!show) closePanel();
+    // 目标项目条三态
+    var banner = $('fbBanner');
+    banner.classList.remove('warn', 'loading');
+    var missing = $('demoTarget').value === 'missing';
+    if (missing) {
+      banner.classList.add('warn');
+      banner.textContent = lang === 'en'
+        ? 'agent-team-board project not found: submit will be rejected. Import or initialize it in "Projects" first.'
+        : '未找到 agent-team-board 项目：提交会被拒绝，请先在「管理项目」导入或初始化';
+    } else {
+      banner.textContent = lang === 'en'
+        ? 'Submit target: agent-team-board (' + ATB_PATH + ')'
+        : '提交目标：agent-team-board（' + ATB_PATH + '）';
+    }
+    // SC-09：仅目标未识别时显示「复制反馈信息」按钮
+    $('fbCopy').classList.toggle('show', missing);
+  }
+
+  function openPanel() {
+    $('feedbackPanelWrap').classList.add('open');
+    $('fbError').classList.remove('show');
+    $('fbTitleHint').classList.remove('show');
+    $('fbTitle').focus();
+  }
+  function closePanel() { $('feedbackPanelWrap').classList.remove('open'); }
+
+  function toast(text) {
+    var el = $('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(el._timer);
+    el._timer = setTimeout(function () { el.classList.remove('show'); }, 3800);
+  }
+
+  function submitFeedback() {
+    if (submitting) return;
+    // SC-06：标题为空 → 前端拦截，不发请求
+    if (!$('fbTitle').value.trim()) {
+      $('fbTitleHint').classList.add('show');
+      $('fbTitle').focus();
+      return;
+    }
+    $('fbTitleHint').classList.remove('show');
+    $('fbError').classList.remove('show');
+    submitting = true;
+    $('fbSubmit').disabled = true;
+    $('fbSubmit').textContent = t('提交中…');
+    var isBug = $('fbType').value === 'bug';
+    var missing = $('demoTarget').value === 'missing';
+    // 模拟网络往返
+    setTimeout(function () {
+      submitting = false;
+      $('fbSubmit').disabled = false;
+      $('fbSubmit').textContent = t('提交反馈');
+      if (missing) {
+        // SC-05：目标不可识别 → 服务端拒绝，错误展示、输入保留可重试
+        $('fbError').textContent = lang === 'en'
+          ? 'Submit rejected: agent-team-board project not found. Open "Projects" to import or initialize it, then retry.'
+          : '提交被拒绝：未找到 agent-team-board 项目。请先在「管理项目」导入或初始化 agent-team-board 项目后重试。';
+        $('fbError').classList.add('show');
+        return;
+      }
+      // SC-03 / SC-04：成功 → toast 含模拟单号，面板关闭、表单清空
+      var id = (isBug ? 'BUG-' : 'REQ-') + '20261207-001';
+      toast((lang === 'en' ? 'Feedback sent to agent-team-board: ' : '已反馈到 agent-team-board：') + id
+        + (isBug && lang === 'zh' ? '（已自动附带看板日志）' : (isBug ? ' (board logs attached)' : '')));
+      closePanel();
+      $('fbTitle').value = '';
+      $('fbDesc').value = '';
+      $('fbType').value = 'req';
+      syncType();
+    }, 700);
+  }
+
+  // SC-09：复制反馈信息为纯文本（类型 / 标题 / 描述 / 版本号 / 采集时间，Bug 附日志小节），
+  // 只写剪贴板，不创建任何条目、不发创建请求；空标题拦截，写入失败提示「复制失败」。
+  function copyFeedback() {
+    if (!$('fbTitle').value.trim()) {
+      $('fbTitleHint').classList.add('show');
+      $('fbTitle').focus();
+      return;
+    }
+    $('fbTitleHint').classList.remove('show');
+    var isBug = $('fbType').value === 'bug';
+    var text = '【agent-team-board 反馈】\n'
+      + '类型：' + (isBug ? 'Bug' : '需求') + '\n'
+      + '标题：' + $('fbTitle').value + '\n'
+      + '描述：' + ($('fbDesc').value || '（无）') + '\n'
+      + '版本：2.0.0\n'
+      + '采集时间：' + new Date().toISOString();
+    if (isBug) {
+      text += '\n\n日志：\n—— 看板服务日志 /tmp/agent-team-board.log（末尾内容）：\n（演示页无真实日志）\n'
+        + '—— 当前项目 perf 日志 runtime/logs/perf.log（末尾内容）：\n（演示页无真实日志）';
+    }
+    var done = function () { toast(t('已复制，请粘贴发给 agent-team-board 开发者')); };
+    var fail = function () { toast(t('复制失败')); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fail);
+    } else {
+      fail();
+    }
+  }
+
+  function syncType() {
+    var isBug = $('fbType').value === 'bug';
+    $('fbLogNote').classList.toggle('show', isBug);
+    $('fbDesc').placeholder = isBug
+      ? t('现象与复现步骤（提交时自动附带看板日志）')
+      : t('希望的效果、场景（可留空）');
+  }
+
+  // ---- 事件 ----
+  $('btnFeedback').addEventListener('click', openPanel);
+  $('fbClose').addEventListener('click', closePanel);
+  $('fbCancel').addEventListener('click', closePanel);
+  $('fbSubmit').addEventListener('click', submitFeedback);
+  $('fbCopy').addEventListener('click', copyFeedback);
+  $('fbType').addEventListener('change', syncType);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel(); });
+  $('demoProject').addEventListener('change', function () { $('projectSel').value = this.value; refreshVisibility(); });
+  $('demoTarget').addEventListener('change', refreshVisibility);
+  $('demoMode').addEventListener('change', refreshVisibility);
+  $('demoLang').addEventListener('click', function () { lang = lang === 'en' ? 'zh' : 'en'; applyLang(); refreshVisibility(); });
+
+  refreshVisibility();
+  syncType();
+})();
+</script>
+</body>
+</html>

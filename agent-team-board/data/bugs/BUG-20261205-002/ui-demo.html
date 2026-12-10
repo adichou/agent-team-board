@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261205-002 演示 · 派发面板首轮轮询整抽屉重建清草稿</title>
+<style>
+  :root {
+    --bg: #f3f5f9; --panel: #ffffff; --border: #d7dce5; --text: #1f2733;
+    --muted: #6b7688; --accent: #2f6fed; --accent-soft: rgba(47, 111, 237, .12);
+    --ok: #1f9d61; --warn: #b8860b; --danger: #d64545;
+    --code-bg: rgba(127, 140, 170, .12);
+  }
+  [data-theme="dark"] {
+    --bg: #10151d; --panel: #1a212c; --border: #303a49; --text: #e6ebf2;
+    --muted: #93a0b4; --accent: #6d9bff; --accent-soft: rgba(109, 155, 255, .18);
+    --ok: #4ecb8d; --warn: #e0b13e; --danger: #ff7a7a;
+    --code-bg: rgba(127, 140, 170, .18);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  header.demo-top {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+    padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  header.demo-top h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header.demo-top .sub { color: var(--muted); font-size: 12px; width: 100%; margin-top: -6px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button {
+    border: 0; background: transparent; color: var(--text); padding: 5px 12px;
+    font-size: 12px; cursor: pointer; border-right: 1px solid var(--border);
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .grow { flex: 1; }
+  button.ghost {
+    border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+    border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+  }
+  button.ghost:hover { color: var(--text); border-color: var(--accent); }
+  button.ghost.playing { color: var(--ok); border-color: var(--ok); }
+
+  main.demo-body { flex: 1; display: flex; gap: 14px; padding: 14px 18px 18px; align-items: stretch; min-height: 0; flex-wrap: wrap; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    display: flex; flex-direction: column; min-width: 320px; overflow: hidden;
+  }
+  .panel.demo-stage { flex: 1.2; }
+  .panel.demo-log { flex: 1; min-width: 300px; max-width: 460px; }
+  .panel > h2 {
+    margin: 0; padding: 10px 14px; font-size: 13px; font-weight: 600;
+    border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px;
+  }
+  .panel > h2 .pill {
+    font-size: 11px; font-weight: 500; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px;
+  }
+  .panel-body { padding: 12px 14px; overflow-y: auto; flex: 1; min-height: 0; }
+
+  /* —— 派发面板「运行配置」区还原 —— */
+  .cx-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .cx-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+  .cx-switch input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .cx-note { color: var(--muted); font-size: 12px; }
+  .cx-config h4 { margin: 0 0 8px; font-size: 13px; }
+  .field { display: block; margin: 8px 0; font-size: 13px; color: var(--muted); }
+  .field input[type="text"], .field input[type="number"] {
+    margin-left: 8px; padding: 4px 8px; font-size: 13px; color: var(--text);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px; width: 120px;
+  }
+  .field input.wide { width: 240px; }
+  .dep-toolbar { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .btn {
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 5px 14px; font-size: 13px; cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .saved-note { font-size: 12px; color: var(--muted); }
+  .draft-badge {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
+    font-size: 12px; border-radius: 8px; padding: 4px 10px; border: 1px dashed var(--border);
+    color: var(--muted);
+  }
+  .draft-badge.dirty { color: var(--warn); border-color: var(--warn); }
+  .draft-badge b { font-weight: 600; }
+  .rebuilt-flash { animation: flash .9s ease-out 1; }
+  @keyframes flash { 0% { background: var(--accent-soft); } 100% { background: transparent; } }
+
+  .state-line { font-size: 12px; color: var(--muted); margin-top: 12px; line-height: 1.8; }
+  .state-line code { background: var(--code-bg); border-radius: 4px; padding: 0 5px; font-size: 11px; }
+  .state-line .same { color: var(--ok); }
+  .state-line .diff { color: var(--danger); }
+
+  /* —— 轮询日志 —— */
+  .poll-meter { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .poll-meter .num { font-size: 22px; font-weight: 700; color: var(--accent); }
+  .poll-meter .unit { font-size: 12px; color: var(--muted); }
+  ul.log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  ul.log li {
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+    font-size: 12px; line-height: 1.55; background: var(--bg);
+  }
+  ul.log li .t { color: var(--muted); font-size: 11px; margin-right: 6px; }
+  ul.log li.bad { border-color: var(--danger); }
+  ul.log li.bad .tag { color: var(--danger); font-weight: 600; }
+  ul.log li.good { border-color: var(--ok); }
+  ul.log li.good .tag { color: var(--ok); font-weight: 600; }
+  ul.log li .tag { color: var(--muted); font-weight: 600; }
+  ul.log li.user { border-color: var(--warn); }
+  ul.log li.user .tag { color: var(--warn); font-weight: 600; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.7; }
+  .hint b { color: var(--text); }
+</style>
+</head>
+<body>
+<header class="demo-top">
+  <h1>BUG-20261205-002 · 派发面板打开后首轮轮询整抽屉重建，未保存草稿被清空</h1>
+  <div class="seg" role="tablist" aria-label="行为口径">
+    <button id="modeBefore" class="on">修复前（现状 Bug）</button>
+    <button id="modeAfter">修复后（预期）</button>
+  </div>
+  <span class="grow"></span>
+  <button class="ghost playing" id="btnPlay">暂停轮询</button>
+  <button class="ghost" id="btnTick">手动推进一拍</button>
+  <button class="ghost" id="btnReset">重置演示</button>
+  <button class="ghost" id="btnTheme">深 / 浅色</button>
+  <p class="sub">模拟真实时序：打开派发面板 → 2 秒内在「单项时限」输入 33（不点保存）→ 后台每 2 秒轮询一次定时任务（载荷逐字未变）。左侧是派发面板「运行配置」区的还原，右侧记录每一拍轮询发生了什么。建议先看修复前：第 1 拍就把 33 冲回 60；再切「修复后」重放同一操作。</p>
+</header>
+
+<main class="demo-body">
+  <section class="panel demo-stage" aria-label="派发面板运行配置区还原">
+    <h2>任务页 · 派发（Codex）面板 —— 运行配置区 <span class="pill" id="stageModePill">现状：首轮轮询整抽屉重建</span></h2>
+    <div class="panel-body" id="stage">
+      <div class="cx-head">
+        <label class="cx-switch"><input type="checkbox" checked id="cxToggle"> 自动派发</label>
+        <span class="cx-note">项目并发 1 · 全服务并发 1</span>
+      </div>
+      <div class="cx-config" id="cxConfig">
+        <h4>运行配置</h4>
+        <label class="field">CLI 路径<input type="text" class="wide" id="cxCliPath" placeholder="自动探测（PATH / ChatGPT.app 内置）"></label>
+        <label class="field">单项时限（分钟）<input type="number" id="cxTimeout" min="5" max="240"></label>
+        <label class="field">网络重试次数<input type="number" id="cxRetries" min="0" max="3"></label>
+        <div class="dep-toolbar">
+          <button type="button" class="btn primary" id="cxSave">保存配置</button>
+          <span class="saved-note" id="savedNote">已保存：单项时限 60 · 重试 2（服务端默认值）</span>
+        </div>
+      </div>
+      <div class="draft-badge" id="draftBadge">当前草稿：与已保存值一致</div>
+      <div class="state-line">
+        抽屉重建观测（自动化用例同口径）：给输入节点打上 <code>data-probe</code> 代号，
+        每拍轮询后检查代号是否还在——<span id="probeState" class="same">输入节点未被重建（代号在）</span>。
+      </div>
+    </div>
+  </section>
+
+  <section class="panel demo-log" aria-label="轮询事件日志">
+    <h2>主轮询（每 2 秒）· 事件日志 <span class="pill" id="pollStatePill">自动播放中</span></h2>
+    <div class="panel-body">
+      <div class="poll-meter"><span class="num" id="tickNum">0</span><span class="unit">拍已推进（每拍 ≈ 页面 2 秒轮询）</span></div>
+      <ul class="log" id="log"></ul>
+      <p class="hint" id="hintBefore">
+        <b>怎么看：</b>修复前，第 1 拍是「首轮观察」——定时任务签名还没有基线值，拿到的载荷必然判「有变化」，
+        于是整抽屉重建：<b>33 被冲回 60</b>、输入焦点丢失。第 2 拍起签名已有基线，载荷未变就不再重建——
+        说明问题只出在首轮误判 + 重建范围过大。修复后，定时任务数据未变（或仅首次到达、拉取失败）都不再动派发面板，
+        草稿始终保留；真实变化仍会照常更新定时任务页签与运行中提示（本演示载荷固定未变，故每拍都不重建）。
+      </p>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var SAVED0 = { timeout: 60, retries: 2, cli: '' };
+  var state, timer = null;
+
+  var el = {
+    stage: document.getElementById('stage'),
+    cxConfig: document.getElementById('cxConfig'),
+    timeout: document.getElementById('cxTimeout'),
+    retries: document.getElementById('cxRetries'),
+    cli: document.getElementById('cxCliPath'),
+    savedNote: document.getElementById('savedNote'),
+    draftBadge: document.getElementById('draftBadge'),
+    probeState: document.getElementById('probeState'),
+    tickNum: document.getElementById('tickNum'),
+    log: document.getElementById('log'),
+    btnPlay: document.getElementById('btnPlay'),
+    btnTick: document.getElementById('btnTick'),
+    btnReset: document.getElementById('btnReset'),
+    btnTheme: document.getElementById('btnTheme'),
+    modeBefore: document.getElementById('modeBefore'),
+    modeAfter: document.getElementById('modeAfter'),
+    stageModePill: document.getElementById('stageModePill'),
+    pollStatePill: document.getElementById('pollStatePill'),
+    hintBefore: document.getElementById('hintBefore')
+  };
+
+  function savedText() {
+    var s = state.saved;
+    return '已保存：单项时限 ' + s.timeout + ' · 重试 ' + s.retries + (s.cli ? ' · CLI 路径已设' : '（CLI 路径自动探测）');
+  }
+  function currentDraft() {
+    return { timeout: el.timeout.value, retries: el.retries.value, cli: el.cli.value };
+  }
+  function draftDirty() {
+    var d = currentDraft(), s = state.saved;
+    return String(s.timeout) !== d.timeout || String(s.retries) !== d.retries || (s.cli || '') !== d.cli;
+  }
+  function refreshDraftBadge() {
+    if (draftDirty()) {
+      el.draftBadge.className = 'draft-badge dirty';
+      el.draftBadge.textContent = '当前草稿：未保存（单项时限 ' + el.timeout.value + '）——轮询不得清掉它';
+    } else {
+      el.draftBadge.className = 'draft-badge';
+      el.draftBadge.textContent = '当前草稿：与已保存值一致';
+    }
+  }
+  function refreshProbeLine(alive) {
+    if (alive) {
+      el.probeState.className = 'same';
+      el.probeState.textContent = '输入节点未被重建（代号在）——草稿自然保留';
+    } else {
+      el.probeState.className = 'diff';
+      el.probeState.textContent = '输入节点已被整抽屉重建（代号丢失）——值被重置为已保存值';
+    }
+  }
+  function addLog(kind, tag, text) {
+    var li = document.createElement('li');
+    li.className = kind;
+    li.innerHTML = '<span class="t">第 ' + state.tick + ' 拍</span><span class="tag">[' + tag + ']</span> ' + text;
+    el.log.appendChild(li);
+    el.log.parentElement.scrollTop = el.log.parentElement.scrollHeight;
+  }
+
+  // 整抽屉重建：用 innerHTML 重画运行配置区（页面真实实现是整个抽屉 innerHTML，此处还原输入被重置的观察面）
+  function rebuildDrawerFromSaved() {
+    el.cxConfig.classList.remove('rebuilt-flash');
+    void el.cxConfig.offsetWidth; // 重新触发闪烁动画
+    el.cxConfig.classList.add('rebuilt-flash');
+    el.timeout.value = state.saved.timeout;
+    el.retries.value = state.saved.retries;
+    el.cli.value = state.saved.cli || '';
+    el.timeout.blur(); el.retries.blur(); // 重建后焦点一并丢失
+  }
+
+  function pollTick() {
+    state.tick += 1;
+    el.tickNum.textContent = state.tick;
+    var hadDraft = draftDirty();
+    if (state.mode === 'before') {
+      if (state.tick === 1) {
+        rebuildDrawerFromSaved();
+        refreshProbeLine(false);
+        addLog('bad', '首轮误判', '定时任务载荷签名尚无基线（未设值）→ 首个载荷必判「有变化」→ <b>整抽屉重建</b>（载荷本身逐字未变）' +
+          (hadDraft ? '：未保存草稿 <b>' + el.timeout.dataset.lastTyped + '</b> 被重置回 ' + state.saved.timeout + '，焦点丢失' : '：本次没有草稿，肉眼只见面板闪动'));
+      } else {
+        refreshProbeLine(true);
+        addLog('good', '签名剪枝', '载荷与上拍逐字一致 → 判「无变化」→ 不重建' + (draftDirty() ? '（草稿 ' + el.timeout.value + ' 保留）' : ''));
+      }
+    } else {
+      refreshProbeLine(true);
+      if (state.tick === 1) {
+        addLog('good', '首轮到达', '定时任务数据首次到达：只更新消费它的区域（定时任务页签 / 运行中提示），派发面板<b>不重建</b>' +
+          (draftDirty() ? '，草稿 <b>' + el.timeout.dataset.lastTyped + '</b> 保留' : ''));
+      } else {
+        addLog('good', '签名剪枝', '载荷逐字一致 → 不重建' + (draftDirty() ? '（草稿 ' + el.timeout.value + ' 保留）' : ''));
+      }
+    }
+    refreshDraftBadge();
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    el.modeBefore.className = mode === 'before' ? 'on' : '';
+    el.modeAfter.className = mode === 'after' ? 'on' : '';
+    el.stageModePill.textContent = mode === 'before' ? '现状：首轮轮询整抽屉重建' : '预期：轮询不打扰未保存输入';
+    el.hintBefore.style.display = mode === 'before' ? '' : 'none';
+    reset(false);
+    addLog('', '切换', mode === 'before'
+      ? '切到「修复前」：按现状行为模拟（首轮误判 + 整抽屉重建）'
+      : '切到「修复后」：按预期行为模拟（不相关数据到达与失败都不动派发面板）');
+  }
+  function reset(logReset) {
+    if (timer) { clearInterval(timer); timer = null; }
+    state = { tick: 0, mode: state ? state.mode : 'before', saved: { timeout: SAVED0.timeout, retries: SAVED0.retries, cli: SAVED0.cli } };
+    el.tickNum.textContent = '0';
+    el.log.innerHTML = '';
+    el.savedNote.textContent = savedText();
+    el.timeout.value = state.saved.timeout;
+    el.retries.value = state.saved.retries;
+    el.cli.value = '';
+    el.timeout.dataset.lastTyped = '';
+    refreshDraftBadge();
+    refreshProbeLine(true);
+    startPolling();
+    if (logReset !== false) {
+      addLog('', '就绪', '派发面板已打开（会话快照恢复入口），运行配置显示已保存值：单项时限 ' + state.saved.timeout + '。请在 2 秒内把「单项时限」改成 33 试试。');
+    }
+  }
+  function startPolling() {
+    if (timer) clearInterval(timer);
+    el.btnPlay.textContent = '暂停轮询';
+    el.btnPlay.classList.add('playing');
+    el.pollStatePill.textContent = '自动播放中（每 2 秒一拍）';
+    timer = setInterval(pollTick, 2000);
+  }
+  function pausePolling() {
+    if (timer) { clearInterval(timer); timer = null; }
+    el.btnPlay.textContent = '继续轮询';
+    el.btnPlay.classList.remove('playing');
+    el.pollStatePill.textContent = '已暂停（可手动推进）';
+  }
+
+  el.modeBefore.addEventListener('click', function () { setMode('before'); });
+  el.modeAfter.addEventListener('click', function () { setMode('after'); });
+  el.btnPlay.addEventListener('click', function () { timer ? pausePolling() : startPolling(); });
+  el.btnTick.addEventListener('click', function () { pausePolling(); pollTick(); });
+  el.btnReset.addEventListener('click', function () { reset(true); });
+  el.btnTheme.addEventListener('click', function () {
+    var root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? '' : 'dark';
+  });
+  // 用户输入：记录草稿痕迹（真实入口操作）
+  [el.timeout, el.retries, el.cli].forEach(function (input) {
+    input.addEventListener('input', function () {
+      el.timeout.dataset.lastTyped = el.timeout.value;
+      if (!draftDirty()) return;
+      refreshDraftBadge();
+      var stamp = document.createElement('li');
+      stamp.className = 'user';
+      stamp.innerHTML = '<span class="t">第 ' + state.tick + ' 拍后</span><span class="tag">[用户输入]</span> 未保存草稿更新：单项时限 <b>' +
+        (el.timeout.value || '（空）') + '</b>（未点保存——真实用户正打字到一半）';
+      el.log.appendChild(stamp);
+      el.log.parentElement.scrollTop = el.log.parentElement.scrollHeight;
+    });
+  });
+  el.cxSave.addEventListener('click', function () {
+    var t = Number(el.timeout.value);
+    state.saved = { timeout: t >= 5 && t <= 240 ? t : state.saved.timeout, retries: Number(el.retries.value) || 0, cli: el.cli.value.trim() };
+    el.savedNote.textContent = savedText();
+    refreshDraftBadge();
+    var li = document.createElement('li');
+    li.className = 'good';
+    li.innerHTML = '<span class="t">第 ' + state.tick + ' 拍后</span><span class="tag">[保存配置]</span> 已保存：单项时限 ' + state.saved.timeout + ' · 重试 ' + state.saved.retries + '（此后重建回显该值）';
+    el.log.appendChild(li);
+  });
+
+  reset(false);
+  addLog('', '就绪', '派发面板已打开（会话快照恢复入口），运行配置显示已保存值：单项时限 60。请在 2 秒内把「单项时限」改成 33 试试。');
+  startPolling();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261116-001 界面演示 — 终端命令收敛到 package.json bin 声明</title>
+<style>
+  /* 沿用 agent-team-board 看板主题变量（scripts/web/style.css 同源配色，深浅色自适应） */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --shadow: 0 1px 3px rgba(20,30,50,.08), 0 4px 14px rgba(20,30,50,.06);
+    --primary: #2563eb; --warn: #dc2626; --ok-bg: #ecfdf5; --ok-text: #047857;
+    --info-bg: #eff6ff; --info-text: #1d4ed8; --code-bg: #f1f4f9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+      --shadow: 0 1px 3px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35);
+      --primary: #3b82f6; --warn: #f87171; --ok-bg: #052e1c; --ok-text: #34d399;
+      --info-bg: #10213f; --info-text: #93c5fd; --code-bg: #101726;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+         font: 14px/1.65 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 18px; max-width: 920px; }
+  .sub code { background: var(--code-bg); padding: 1px 6px; border-radius: 4px; }
+  .switch { display: flex; gap: 8px; align-items: center; margin-bottom: 18px; flex-wrap: wrap; }
+  .switch button { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  .switch button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .hint { font-size: 12.5px; color: var(--muted); }
+  .board { display: grid; grid-template-columns: 320px 1fr; gap: 14px; max-width: 980px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+           box-shadow: var(--shadow); padding: 14px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tabs button { border: 1px solid var(--border); background: transparent; color: var(--muted);
+    padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .tabs button.on { color: var(--primary); border-color: var(--primary); background: var(--info-bg); }
+  .cmd-search { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); color: var(--text); margin-bottom: 8px; }
+  .cmd-list { max-height: 380px; overflow: auto; }
+  .cmd-grp { margin: 10px 0 4px; font-weight: 600; color: var(--muted); font-size: 12.5px; }
+  .cmd-item { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: transparent;
+    color: var(--text); padding: 6px 8px; border-radius: 7px; cursor: pointer; font-size: 13.5px; }
+  .cmd-item:hover { background: var(--bg); }
+  .cmd-item.on { border-color: var(--primary); background: var(--info-bg); }
+  .cmd-item code { background: var(--code-bg); padding: 1px 6px; border-radius: 4px; font-size: 12.5px; }
+  .cmd-item .tag { float: right; font-size: 11px; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 4px; padding: 0 5px; margin-left: 6px; }
+  .cmd-empty, .cmd-load, .cmd-fail { color: var(--muted); font-size: 13px; padding: 14px 6px; }
+  .cmd-fail { color: var(--warn); }
+  .cmd-clear { margin-top: 8px; }
+  .detail h2 { margin: 0 0 4px; font-size: 16px; }
+  .detail h2 code { background: var(--code-bg); padding: 2px 8px; border-radius: 5px; }
+  .detail .desc { color: var(--muted); margin: 2px 0 12px; }
+  .notice { background: var(--info-bg); color: var(--info-text); border-radius: 8px; padding: 9px 12px;
+    font-size: 13px; margin-bottom: 12px; }
+  .notice code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .notice.warn { background: rgba(220,38,38,.08); color: var(--warn); }
+  .preview { background: var(--code-bg); border-radius: 8px; padding: 9px 12px; font-size: 13px;
+    margin-bottom: 12px; overflow: auto; }
+  .run { border: none; background: var(--primary); color: #fff; padding: 8px 22px; border-radius: 8px;
+    cursor: pointer; font-size: 14px; }
+  .run:disabled { opacity: .45; cursor: not-allowed; }
+  .term { max-width: 980px; margin-top: 16px; font-size: 13px; }
+  .term-out { background: var(--code-bg); border-radius: 8px; padding: 12px 14px; min-height: 118px;
+    white-space: pre-wrap; font-family: ui-monospace, Menlo, Consolas, monospace; margin-top: 10px; }
+  .term-out .ok { color: var(--ok-text); }
+  .term-out .bad { color: var(--warn); }
+  .term-out .dim { color: var(--muted); }
+  .term-cmds { display: flex; gap: 8px; flex-wrap: wrap; }
+  .term-cmds button { border: 1px dashed var(--border); background: transparent; color: var(--text);
+    padding: 5px 10px; border-radius: 7px; cursor: pointer; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+  .legend { margin-top: 14px; color: var(--muted); font-size: 12.5px; max-width: 920px; }
+</style>
+</head>
+<body>
+  <h1>REQ-20261116-001 界面演示：终端命令收敛到 package.json <code>bin</code> 声明</h1>
+  <p class="sub">本页演示需求落地前后「看板 · 命令页」与终端安装入口的差异。核心变化：终端命令
+    <code>atb</code> 的安装从自研 <code>cli install</code> 符号链接机制，切换为在仓库根执行
+    <code>npm install -g .</code>（npm 读取 <code>bin</code> 声明生成全局命令）；命令页「终端命令」组随之退场，
+    旧入口给出迁移指引。所有输出均为演示模拟，非真实执行。</p>
+
+  <div class="switch" role="group" aria-label="修复前后切换">
+    <button id="modeBefore" type="button">修复前（现状）</button>
+    <button id="modeAfter" type="button" class="on">修复后（本需求）</button>
+    <span class="hint" id="modeHint"></span>
+  </div>
+
+  <div class="board">
+    <section class="panel" aria-label="命令列表区">
+      <div class="tabs">
+        <button type="button">最近执行</button>
+        <button type="button" class="on">全部命令</button>
+      </div>
+      <input id="cmdSearch" class="cmd-search" type="search"
+             placeholder="搜索命令或说明（按 / 聚焦）…" autocomplete="off" aria-label="搜索命令">
+      <div id="cmdList" class="cmd-list" role="listbox" aria-label="命令列表"></div>
+    </section>
+    <section class="panel detail" id="cmdDetail" aria-label="命令详情"></section>
+  </div>
+
+  <section class="panel term" aria-label="终端模拟">
+    <strong>终端模拟</strong>（点击命令查看输出与退出码）
+    <div class="term-cmds">
+      <button type="button" data-run="install">atb cli install</button>
+      <button type="button" data-run="status">atb cli status</button>
+      <button type="button" data-run="help">atb help</button>
+      <button type="button" data-run="link">npm install -g .</button>
+      <button type="button" id="failBtn" class="hint">模拟目录加载失败 → 重试</button>
+    </div>
+    <div class="term-out" id="termOut"><span class="dim">$ 在上面选择一条命令开始…</span></div>
+  </section>
+
+  <p class="legend">状态覆盖：命令目录「加载中 / 失败重试 / 空结果清除 / 正常浏览」四态可切换；
+    修复前点选终端命令可见「请在终端执行」禁用态（该状态随标本命令移除而消失）；
+    终端侧演示旧入口退役后的失败指引与 npm install -g . 成功路径。</p>
+
+<script>
+  // 演示数据：分组结构对齐 scripts/lib/cli-registry.mjs（节选，desc 同文案口径）
+  const GROUPS_BEFORE = [
+    { id: 'data', label: '数据与分发', commands: [
+      { name: 'init', desc: '初始化 agent-team-board/（data 用户数据 + runtime 应用数据）' },
+      { name: 'pack', desc: '打包插件分发产物（排除看板数据 / AGENTS.md / 依赖 / 桌面链，skills 随包）' } ] },
+    { id: 'item', label: '条目生命周期', commands: [
+      { name: 'show', desc: '查看条目详情（--json 输出 JSON）' },
+      { name: 'list', desc: '列出条目（--type req|bug，--status 过滤，--json 输出 JSON）' } ] },
+    { id: 'serve', label: '服务', commands: [
+      { name: 'serve', desc: '后台启动看板服务（已运行且版本一致时复用现有实例；磁盘代码较新时自动重启）' } ] },
+    { id: 'cli', label: '终端命令', commands: [
+      { name: 'cli install', desc: '安装终端命令（在目标目录创建指向 bin/atb 的符号链接）', disabled: true },
+      { name: 'cli uninstall', desc: '卸载终端命令（仅删除指向本插件 bin/atb 的链接）', disabled: true },
+      { name: 'cli status', desc: '查看安装状态（包装器位置、候选目录、PATH 提示）', disabled: true } ] },
+  ];
+  const GROUPS_AFTER = GROUPS_BEFORE.filter((g) => g.id !== 'cli');
+
+  const state = { mode: 'after', query: '', selected: null, failOnce: false };
+  const $ = (id) => document.getElementById(id);
+
+  function groups() { return state.mode === 'before' ? GROUPS_BEFORE : GROUPS_AFTER; }
+
+  function renderListLoading() {
+    $('cmdList').innerHTML = '<div class="cmd-load">加载中…</div>';
+  }
+
+  function renderList() {
+    const host = $('cmdList');
+    const q = state.query.trim().toLowerCase();
+    const matched = groups().map((g) => ({
+      ...g,
+      commands: g.commands.filter((c) => !q || c.name.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q)),
+    })).filter((g) => g.commands.length);
+    if (!matched.length) {
+      host.innerHTML = '<div class="cmd-empty">没有匹配「' + state.query.replace(/[<>&]/g, '') +
+        '」的命令。</div><button type="button" class="cmd-clear" id="cmdClearQ">清除搜索词</button>';
+      $('cmdClearQ').addEventListener('click', () => { state.query = ''; $('cmdSearch').value = ''; renderList(); });
+      return;
+    }
+    host.innerHTML = matched.map((g) =>
+      '<p class="cmd-grp">' + g.label + '</p>' + g.commands.map((c) =>
+        '<button type="button" class="cmd-item' + (state.selected === c.name ? ' on' : '') +
+        '" data-c="' + c.name + '"><code>atb ' + c.name + '</code>' +
+        (c.disabled ? '<span class="tag">终端专用</span>' : '') + '</button>').join('')
+    ).join('');
+    host.querySelectorAll('[data-c]').forEach((btn) =>
+      btn.addEventListener('click', () => { state.selected = btn.dataset.c; renderList(); renderDetail(); }));
+  }
+
+  function findSelected() {
+    for (const g of groups()) for (const c of g.commands) if (c.name === state.selected) return c;
+    return null;
+  }
+
+  function renderDetail() {
+    const host = $('cmdDetail');
+    const c = findSelected();
+    if (!c) {
+      host.innerHTML = '<h2>命令详情</h2><p class="desc">在左侧选择一条命令查看说明与执行入口。</p>';
+      return;
+    }
+    let extra = '';
+    if (c.disabled) {
+      extra = '<div class="notice">该命令面向本机终端环境（PATH / 常驻服务），不适合经网页下发；请在终端执行：<code>node scripts/atb.mjs ' +
+        c.name + '</code></div><div class="notice warn">修复后：本组命令已退役（终端命令改经 package.json bin 声明 + npm install -g . 安装），不再出现在目录中。</div>';
+    } else if (c.name === 'serve') {
+      extra = '<div class="notice">执行影响：已运行且版本一致时复用现有实例；磁盘代码较新时自动重启。</div>';
+    } else {
+      extra = '<div class="notice">只读查询命令：经网页下发在服务端以子进程执行。</div>';
+    }
+    host.innerHTML = '<h2><code>atb ' + c.name + '</code></h2><p class="desc">' + c.desc + '</p>' + extra +
+      '<div class="preview">$ atb ' + c.name + ' --dir /path/to/project</div>' +
+      '<button class="run" type="button"' + (c.disabled ? ' disabled' : '') + '>执行</button>';
+  }
+
+  function renderMode() {
+    const before = state.mode === 'before';
+    $('modeBefore').classList.toggle('on', before);
+    $('modeAfter').classList.toggle('on', !before);
+    $('modeHint').textContent = before
+      ? '现状：自研安装器与 bin 声明并存，目录含「终端命令」组'
+      : '本需求：目录移除「终端命令」组，安装指引收敛到 npm install -g .';
+    if (state.selected && !findSelected()) state.selected = null;
+    renderListLoading();
+    setTimeout(() => {
+      if (state.failOnce) {
+        state.failOnce = false;
+        $('cmdList').innerHTML = '<div class="cmd-fail">命令目录加载失败：本地服务暂不可用。</div>' +
+          '<button type="button" class="cmd-clear" id="cmdRetry">重试</button>';
+        $('cmdRetry').addEventListener('click', renderList);
+        return;
+      }
+      renderList(); renderDetail();
+    }, 260);
+    renderDetail();
+  }
+
+  function runDemo(kind) {
+    const out = $('termOut');
+    const before = state.mode === 'before';
+    const echo = (html) => { out.innerHTML = '<span class="dim">$ ' + kind + '</span>\n' + html; };
+    if (kind === 'install' || kind === 'status') {
+      echo(before
+        ? (kind === 'install'
+          ? '<span class="ok">✓ 已安装终端命令：~/.local/bin/atb → …/agent-team-board/bin/atb</span>\n<span class="dim">（现状：自研符号链接安装成功，退出码 0）</span>'
+          : '<span class="dim">包装器：…/agent-team-board/bin/atb\n  /usr/local/bin：未安装\n  ~/.local/bin：已安装 → …/bin/atb\n（现状：退出码 0）</span>')
+        : '<span class="bad">✗ 终端命令安装已改由 package.json 的 bin 声明提供。</span>\n' +
+          '请在仓库根目录执行 <span class="ok">npm install -g .</span> 安装；旧安装方式已退役。\n<span class="dim">（退出码 1，未创建任何符号链接）</span>');
+    } else if (kind === 'help') {
+      echo(before
+        ? '<span class="dim">…</span>\n终端命令安装（REQ-20260908-007；…）：\n  atb cli install [--to &lt;目录&gt;]     安装终端命令（…指向 bin/atb 的符号链接）\n  atb cli uninstall [--to &lt;目录&gt;]   卸载终端命令\n  atb cli status                     查看安装状态\n<span class="dim">（现状：用法仍宣传自研安装器）</span>'
+        : '<span class="dim">…</span>\n终端命令安装：在仓库根目录执行 <span class="ok">npm install -g .</span>（package.json bin 声明 → 全局 atb 命令）。\n<span class="dim">（修复后：用法给出 npm install -g . 指引，不再出现 cli 三条）</span>');
+    } else if (kind === 'link') {
+      echo('<span class="ok">✓ 已链接：/usr/local/bin/atb → …/agent-team-board/scripts/atb.mjs</span>\n' +
+        '任意目录执行 atb --help 验证。\n<span class="dim">（npm 读取 bin 声明生成命令；演示模拟）</span>');
+    }
+  }
+
+  $('modeBefore').addEventListener('click', () => { state.mode = 'before'; renderMode(); });
+  $('modeAfter').addEventListener('click', () => { state.mode = 'after'; renderMode(); });
+  $('cmdSearch').addEventListener('input', (e) => { state.query = e.target.value; renderList(); });
+  document.querySelectorAll('[data-run]').forEach((b) => b.addEventListener('click', () => runDemo(b.dataset.run)));
+  $('failBtn').addEventListener('click', () => { state.failOnce = true; renderMode(); });
+
+  renderMode();
+</script>
+</body>
+</html>

@@ -1,0 +1,412 @@
+## 概览
+
+- 关联提交：8 条（其中纯报告留痕 4 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：2（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- 10eace8 test: atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null BUG-20261202-001
+  - `scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs`（新增文件）：新增用例「SC-BUG-01 手工开发合回失败挂起后，故障仍在时重试得到明确失败，故障撤销后再重试完成合回」「SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重复提交」；行 +203 −0
+    - + // BUG-20261202-001 atb run autocommit 对手工开发运行（manual-<单号>，没有批次号）重试收口提交的命令行黑盒用例。
+    - + // atb 经 lite 虚拟 node 子进程执行真实入口（package.json 的 bin 声明），Git 走内存 Git（支持 worktree），
+    - + // 项目数据只落 lite 内存卷。被测项目刻意不含 litenvi-node 清单：本单验证与依赖无关的重试入口，不混入用例登记门槛。
+    - + // 工作区路径一律取自产品接口（atb show --json 的 worktree 字段）。
+    - + import assert from 'node:assert/strict';
+    - + import { test, after } from 'node:test';
+    - + import { fileURLToPath } from 'node:url';
+    - + import fs from 'litenvi-node/lite-fs.mjs';
+    - + import os from 'litenvi-node/lite-os.mjs';
+    - + import path from 'node:path';
+    - + import child from 'litenvi-node/lite-child_process.mjs';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
+    - + import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
+    - + import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
+    - + import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+    - + 
+    - + // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
+    - + const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-autocommit-manual-')));
+    - + const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
+    - + const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+    - + const f_BOARD = `${f_ROOT}/agent-team-board`;
+    - + const f_ID = 'REQ-20261008-001';
+    - + const f_FIX_JS = 'export const fix = 1;\n';
+    - + const f_MERGE_DENIED = 'fatal: fixture: merge denied\n';
+    - + after(() => { fs.t_unmock(); fs.rmSync(f_ROOT, { recursive: true, force: true }); });
+    - + 
+    - + // 私有：条目在仓库里的相对目录（看板数据区）。
+    - + const f_itemRel = (id) => `agent-team-board/data/requirements/${id}`;
+    - + // 私有：手工开发的运行账本（认领时生成，运行编号固定为 manual-<单号>，没有批次号）。
+    - + const f_manualRunFile = path.join(f_BOARD, 'runtime', 'dispatch', 'runs', `manual-${f_ID}`, 'run.json');
+    - + 
+    - + function f_readJson(file) {
+    - +   return JSON.parse(fs.readFileSync(file, 'utf8'));
+    - + }
+    - + 
+    - + // 私有：在某个目录下写一个文件（按需建父目录）。
+    - + function f_write(root, rel, text) {
+    - +   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    - +   fs.writeFileSync(path.join(root, rel), text);
+    - + }
+    - + 
+    - + // 私有：dev 上主题带该单号的提交（按时间升序）。
+    - + function f_commitsOf(git, id) {
+    - +   return git.i_log().filter((commit) => commit.subject.includes(id));
+    - + }
+    - + 
+    - + // 私有：让主仓里下一次 Git merge 返回错误，模拟合回被 Git 拒绝；返回撤销函数。
+    - + function f_failNextMerge() {
+    - +   let armed = true;
+    - +   mgr.command('git').t_onRun((call) => {
+    - +     if (!armed || call.options.cwd !== f_ROOT || call.argv[0] !== 'merge') return undefined;
+    - +     armed = false;
+    - +     return { status: 128, stdout: '', stderr: f_MERGE_DENIED };
+    - +   });
+    - +   return () => { armed = false; mgr.command('git').t_onRun(null); };
+    - + }
+    - + 
+    - + // 私有：装配一个独立项目：内存卷里的看板目录、一个已计划条目、dev 上的一笔基线提交。
+    - + function f_world(t) {
+    - +   fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+    - +   child.t_mock();
+    - +   t_installOs();
+    - +   t_installGit();
+    - +   t.after(() => { mgr.command('git').t_onRun(null); child.t_unmock(); fs.t_unmock(); });
+    - +   for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks', 'runtime/tasks']) {
+    - +     fs.mkdirSync(`${f_BOARD}/${dir}`, { recursive: true });
+    - +   }
+    - +   fs.writeFileSync(`${f_ROOT}/package.json`, `${JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', bin: { atb: 'scripts/atb.mjs' } }, null, 2)}\n`);
+    - +   f_write(f_ROOT, 'node_modules/.keep', '');
+    - +   const title = `手工开发重试收口示例 ${f_ID}`;
+    - +   f_write(f_ROOT, `${f_itemRel(f_ID)}/README.md`, `# ${f_ID} ${title}\n\n## 背景\n\n这是一条用于验证手工开发收口重试的示例需求，说明文字足够长。\n\n## 痛点\n\n收口提交失败后需要能用命令重试，说明文字足够长。\n\n## 规格\n\n认领后在独立工作区里开发，收口失败时可以用命令重试合回，说明文字足够长。\n`);
+    - +   f_write(f_ROOT, `${f_itemRel(f_ID)}/design.md`, `# 设计 — ${f_ID}\n\n示例设计说明。\n`);
+    - +   f_write(f_ROOT, `${f_itemRel(f_ID)}/test-cases.md`, `# 测试用例 — ${f_ID}\n\n## 用例统计\n\n示例：暂无可执行用例。\n`);
+    - +   fs.writeFileSync(`${f_BOARD}/runtime/status/${f_ID}.json`, JSON.stringify({
+    - +     id: f_ID, type: 'requirement', title, status: 'planned', parent: null, owner: null,
+    - +     createdAt: '2026-12-02T00:00:00.000Z', updatedAt: '2026-12-02T00:00:00.000Z',
+    - +     agentCompletedAt: null, lastReport: null, history: [],
+    - +   }));
+    - +   fs.writeFileSync(`${f_ROOT}/.gitignore`, 'agent-team-board/runtime/\nnode_modules/\n');
+    - +   const gitFace = i_gitFace(f_ROOT);
+    - +   gitFace.i_run(['init', '-b', 'dev']);
+    - +   gitFace.i_run(['add', '-A', '--', '.']);
+    - +   gitFace.i_run(['commit', '-m', 'chore: 测试基线']);
+    - +   return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git: gitFace };
+    - + }
+    - + 
+    - + // 私有：手工开发认领后在工作区写实现、不带 --run 上报；上报前注入一次 Git merge 失败，让收口提交挂起。
+    - + // 调用方先自行认领并把工作区路径传进来（认领与上报之间可以插入别的操作）；返回挂起前的 dev 提交。
+    - + async function f_reportWithMergeFailure(t, agent, worktreePath) {
+    - +   f_write(worktreePath, 'src/fix.js', f_FIX_JS);
+    - +   const git = i_gitFace(f_ROOT);
+    - +   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+    - +   const undoMerge = f_failNextMerge();
+    - +   let report;
+    - +   try {
+    - +     report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);
+    - +   } finally { undoMerge(); }
+    - +   assert.equal(report.code, 0, `上报本身应完成：${report.err || report.out}`);
+    - +   return devBefore;
+    - + }
+    - + 
+    - + // 私有：手工开发到「合回失败、条目待人工确认」的现场——认领后直接上报失败；返回各句柄与工作区路径。
+    - + async function f_suspendManualCloseout(t) {
+    - +   const { agent, git } = f_world(t);
+    - +   await agent.call(['claim', f_ID, '--by', 'w1']);
+    - +   const worktree = (await agent.json(['show', f_ID])).worktree;
+    - +   assert.equal(typeof worktree?.path, 'string', '认领后 atb show --json 应给出工作区路径');
+    - +   const devBefore = await f_reportWithMergeFailure(t, agent, worktree.path);
+    - +   return { agent, git, worktreePath: worktree.path, devBefore };
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-BUG-01 手工开发合回失败挂起后，故障仍在时重试得到明确失败，故障撤销后再重试完成合回。
+    - +  * 输入：【命令】atb claim、工作区写实现、atb report（不带 --run，合回被 Git 拒绝）；保持故障执行 atb run autocommit manual-<单号>；撤销故障后再执行一次。
+    - +  * 预期：第一次重试不崩溃，返回 failed 并保留工作区与待人工确认记录，dev 不变；第二次重试完成合回——dev 出现本单提交、工作区删除、待人工确认清单不再有该条目、运行账本记为 committed。
+    - +  * 单号：BUG-20261202-001。
+    - +  */
+    - + test('SC-BUG-01 手工开发合回失败挂起后，故障仍在时重试得到明确失败，故障撤销后再重试完成合回', async function testManualRunRetryAfterMergeFailure(t) {
+    - +   const { agent, git } = f_world(t);
+    - +   const runId = `manual-${f_ID}`;
+    - +   // 输入：认领后还没上报就重试（运行仍在预留阶段）
+    - +   await agent.call(['claim', f_ID, '--by', 'w1']);
+    - +   const worktreePath = (await agent.json(['show', f_ID])).worktree?.path;
+    - +   assert.equal(typeof worktreePath, 'string', '认领后 atb show --json 应给出工作区路径');
+    - +   assert.equal(f_readJson(f_manualRunFile).phase, 'reserved', '认领后、上报前的手工运行应为 reserved');
+    - +   const early = await agent.run(['run', 'autocommit', runId]);
+    - +   const earlyText = early.out + early.err;
+    - +   // 预期 0：未上报的运行被守卫拦下，提示人话原因，不是 Node 内部错误
+    - +   assert.notEqual(early.code, 0, '未上报的运行不能重试自动提交');
+    - +   assert.match(earlyText, /只有回执核验通过（reported）的运行才能重试/, `应提示只有已上报的运行才能重试：${earlyText}`);
+    - +   assert.doesNotMatch(earlyText, /"path" argument/, `守卫不得抛出 Node 内部类型错误：${earlyText}`);
+    - +   const devBefore = await f_reportWithMergeFailure(t, agent, worktreePath);
+    - +   // 基线：运行账本没有批次号，条目在待人工确认清单里
+    - +   const runBefore = f_readJson(f_manualRunFile);
+    - +   assert.equal(runBefore.phase, 'reported', '上报后手工运行应为 reported');
+    - +   assert.equal(runBefore.batchId, null, '手工运行没有批次号');
+    - +   const confirmsBefore = await agent.json(['confirm', 'list']);
+    - +   assert.equal(confirmsBefore.items.some((item) => item.itemId === f_ID), true, `合回失败后条目应在待人工确认清单里：${JSON.stringify(confirmsBefore)}`);
+    - +   // 输入：故障仍在时重试
+    - +   const keepFault = f_failNextMerge();
+    - +   let first;
+    - +   try {
+    - +     first = await agent.run(['run', 'autocommit', runId]);
+    - +   } finally { keepFault(); }
+    - +   const firstText = first.out + first.err;
+    - +   // 预期 1：不崩溃，如实说明没合回、原因是什么
+    - +   assert.equal(/"path" argument/.test(firstText), false, `重试不得抛出 Node 内部类型错误：${firstText}`);
+    - +   assert.equal(/at (node:|Object\.|file:\/\/)/.test(first.err), false, `重试不得输出异常堆栈：${first.err}`);
+    - +   assert.equal(first.code, 0, `重试命令应正常返回并说明结果：${firstText}`);
+    - +   assert.match(firstText, /未完成|失败|跳过/, `重试输出应说明自动提交没有完成：${firstText}`);
+    - +   assert.ok(firstText.includes(f_MERGE_DENIED.trim()), `重试输出应带上 Git 拒绝的原因：${firstText}`);
+    - +   const shownAfterFail = (await agent.json(['show', f_ID])).worktree;
+    - +   assert.equal(shownAfterFail?.state, 'merge-failed', '重试失败后工作区状态应是合回失败');
+    - +   assert.equal(fs.existsSync(worktreePath), true, '重试失败时工作区应保留');
+    - +   assert.equal(f_commitsOf(git, f_ID).length, 0, '重试失败时 dev 不应出现本单提交');
+    - +   assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '重试失败时 dev 不应变化');
+    - +   const confirmsMid = await agent.json(['confirm', 'list']);
+    - +   assert.equal(confirmsMid.items.some((item) => item.itemId === f_ID), true, '重试失败后条目应仍在待人工确认清单里');
+    - +   // 输入：撤销故障后再次重试
+    - +   const second = await agent.run(['run', 'autocommit', runId]);
+    - +   const secondText = second.out + second.err;
+    - +   assert.equal(second.code, 0, `撤销故障后重试应成功：${secondText}`);
+    - +   // 预期 2：完成合回
+    - +   assert.match(secondText, /已完成 .* 的自动提交/, `重试成功的输出应说明已完成自动提交：${secondText}`);
+    - +   const commits = f_commitsOf(git, f_ID);
+    - +   assert.ok(commits.length > 0, '重试后 dev 上应出现本单的提交');
+    - +   assert.equal(git.i_isCommitted('src/fix.js'), true, '重试后本单实现应进入 dev');
+    - +   assert.equal(fs.existsSync(worktreePath), false, '重试成功后工作区应删除');
+    - +   const confirmsAfter = await agent.json(['confirm', 'list']);
+    - +   assert.equal(confirmsAfter.items.some((item) => item.itemId === f_ID), false, '重试成功后条目应退出待人工确认');
+    - +   const runAfter = f_readJson(f_manualRunFile);
+    - +   assert.equal(runAfter.autoCommit?.status, 'committed', `重试后运行账本应记为 committed：${JSON.stringify(runAfter.autoCommit)}`);
+    - +   assert.equal(runAfter.worktree?.state, 'merged', '重试后运行账本的工作区状态应是 merged');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重复提交。
+    - +  * 输入：【命令】合回失败挂起后 atb run autocommit manual-<单号> 成功；记下 dev 提交，再执行同一命令两次。
+    - +  * 预期：两次重复执行都不崩溃，dev 上本单提交与 HEAD 不变，不产生新提交。
+    - +  * 单号：BUG-20261202-001。
+    - +  */
+    - + test('SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重复提交', async function testManualRunRetryIsIdempotent(t) {
+    - +   const { agent, git } = await f_suspendManualCloseout(t);
+    - +   const runId = `manual-${f_ID}`;
+    - +   const first = await agent.run(['run', 'autocommit', runId]);
+    - +   assert.equal(first.code, 0, `重试应成功：${first.out || first.err}`);
+    - +   const headAfter = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+    - +   const commitsAfter = f_commitsOf(git, f_ID).length;
+    - +   assert.ok(commitsAfter > 0, '重试后 dev 上应出现本单的提交');
+    - +   // 输入：重复执行两次
+    - +   const again1 = await agent.run(['run', 'autocommit', runId]);
+    - +   const again2 = await agent.run(['run', 'autocommit', runId]);
+    - +   for (const [label, again] of [['第一次重复', again1], ['第二次重复', again2]]) {
+    - +     const text = again.out + again.err;
+    - +     // 预期：不崩溃，不新增提交
+    - +     assert.equal(/"path" argument/.test(text), false, `${label}执行不得抛出 Node 内部类型错误：${text}`);
+    - +     assert.equal(/at (node:|Object\.|file:\/\/)/.test(again.err), false, `${label}执行不得输出异常堆栈：${again.err}`);
+    - +     assert.equal(again.code, 0, `${label}执行应正常返回并说明结果：${text}`);
+    - +     assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), headAfter, `${label}执行不得改变 dev`);
+    - +     assert.equal(f_commitsOf(git, f_ID).length, commitsAfter, `${label}执行不得重复提交`);
+    - +   }
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- aafa5f8 doc: 创建条目 BUG-20261202-001
+  - `agent-team-board/data/bugs/BUG-20261202-001/README.md`（新增文件）：行 +37 −0
+    - + # BUG-20261202-001 atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null
+    - + 
+    - + - 状态：submitted（待人工接受）
+    - + - 归属：独立 Bug（引入来源见 design.md）
+    - + - 创建：2026-12-01T23:32:46.261Z
+    - + 
+    - + ## 现象
+    - + 
+    - + 问题现象：
+    - + 收口提交挂起后按提示执行 atb run autocommit manual-REQ-20261130-003，命令直接崩溃退出，输出：✗ The "path" argument must be of type string. Received null。没有完成重试，也没有给出人话原因，待人工确认记录保持原样。
+    - + 
+    - + 出现条件：
+    - + 手工 /dev 开发（atb report 不带 --run）产生的运行，runId 形如 manual-<单号>、batchId 为空，且该条目带独立工作区。
+    - + 
+    - + 复现步骤：
+    - + 1. 认领一个带独立工作区的条目并开发，report 后让收口提交不完整（例如主仓有会与合回结果冲突的遗留文件），条目进入「待人工确认」。
+    - + 2. 执行 atb run autocommit manual-<单号>。
+    - + 3. 观察命令输出与退出码。
+    - + 
+    - + 原因线索（静态阅读，未实际调试）：
+    - + scripts/lib/batch.mjs 的 i_retryAutoCommit 一进来就执行 i_getBatch(dataDir, run.batchId)。手工运行的 batchId 是 null，取批次目录时路径拼接拿到 null 而报错。该函数后半段已经区分了「带工作区的运行走重试合回」，但取批次这一步在分支之前，对手工运行必然失败。
+    - + 
+    - + 期望行为：
+    - + 1. 手工运行的收口挂起也能用 atb run autocommit <runId> 重试，走与批量运行相同的重试合回流程，不再崩溃。
+    - + 2. 即使不能重试，也要输出明确原因与处理入口（如到任务页「确认并继续」），退出码非 0，不抛出 Node 内部类型错误。
+    - + 3. 批量运行（有批次号）的既有重试行为不变。
+    - + 
+    - + 影响：
+    - + dev-closeout.md 与 report 输出都把 atb run autocommit 写成挂起后的重试入口，对手工开发这条路径实际不可用，人工只能走「确认并继续」或手工处理。
+    - + 
+    - + 引入来源：REQ-20260911-009（atb run autocommit 重试入口）；与 REQ-20261125-005 独立工作区合回的衔接处出错，具体以修复时排查为准。
+    - + 
+    - + ## 复现步骤
+    - + 
+    - + 1.
+    - + 
+    - + ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261202-001/design.md`（新增文件）：行 +25 −0
+    - + # 设计 — BUG-20261202-001 atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null
+    - + 
+    - + > 由 Agent 在 /dev 开发前补充，人可随时批注。
+    - + 
+    - + ## 引入来源（源单）
+    - + 
+    - + 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - + 
+    - + - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - + - 引入来源：未定位（排查过程：…）
+    - + - （登记时暂空：尚未排查）
+    - + 
+    - + ## 根因分析
+    - + 
+    - + ## 方案
+    - + 
+    - + **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - + （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - + 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - + MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - + 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - + 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - + 未使用开源库的条目不创建该文件。
+    - + 
+    - + ## 风险与边界
+- eb04207 doc: atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null BUG-20261202-001
+  - `agent-team-board/data/bugs/BUG-20261202-001/README.md`（修改文件）：行 +70 −20
+    - + > 一句话说明：手工 `/dev` 开发的条目收口提交挂起后，按提示执行 `atb run autocommit manual-<单号>` 会直接崩溃，重试入口对手工开发不可用。本单要让这条命令对手工运行也能用：能合回就合回，不能合回就说清原因，任何情况下不抛 Node 内部错误。
+    - + >
+    - + > 分析修订说明（2026-12-02，AI 分析）：
+    - + >
+    - + > - 登记里的「原因线索」经代码阅读和黑盒用例实测确认成立：崩溃点是重试函数一进来就按批次号取批次，手工运行没有批次号，路径拼接拿到 null 就报错。实测输出与登记一致：`✗ The "path" argument must be of type string. Received null`，退出码 1。
+    - + > - 登记的复现步骤第 1 步写的是「主仓有会与合回结果冲突的遗留文件」。实测改用「注入一次 Git merge 失败」来制造同样的挂起现场（条目进入待人工确认、工作区记为合回失败），这样结果稳定、不依赖人工制造冲突。两种现场走的是同一段合回代码，重试时的崩溃点相同。
+    - + > - 新增一条登记里没写的边界：手工运行还没上报（仍在预留阶段）时执行重试，现有守卫已经会拦下并给人话提示，这条守卫必须保留。
+    - + ## 问题现象
+    - + 手工 `/dev` 开发（`atb report` 不带 `--run`）的条目，收口提交挂起后按提示执行 `atb run autocommit manual-<单号>`，命令直接崩溃退出，输出：`✗ The "path" argument must be of type string. Received null`。没有完成重试，也没有给出人话原因，待人工确认记录保持原样。
+    - + 出现条件：手工开发产生的运行，运行编号形如 `manual-<单号>`、批次号为空，且该条目带独立工作区（git 项目的认领会自动创建）。
+    - + 原因（已确认）：`scripts/lib/batch.mjs` 的重试函数 `i_retryAutoCommit` 一进来就执行 `i_getBatch(dataDir, run.batchId)`。手工运行的 `batchId` 是 null，取批次目录时路径拼接拿到 null 而报错。该函数后半段已经区分了「带工作区的运行走重试合回」，但取批次这一步在分支之前，对手工运行必然失败。
+    - + 影响：`skills/agent-team-board/dev-closeout.md` 与 report 输出都把 `atb run autocommit` 写成挂起后的重试入口，对手工开发这条路径实际不可用，人工只能走任务页「确认并继续」或手工处理。
+    - + 环境：git 项目，看板在 `agent-team-board/`，dev 分支干净；条目状态为「已计划」。
+    - + 1. 执行 `atb claim <单号> --by w1`。条目进入开发中，并得到独立工作区（`atb show <单号> --json` 的 `worktree.path`）。
+    - + 2. 在工作区里写一处实现（例如 `src/fix.js`）。
+    - + 3. 让接下来的合回被 Git 拒绝（可执行用例里是注入一次 `git merge` 失败；人工复现可在看板目录留下会与合回结果冲突的未提交文件），然后执行 `atb report <单号> --summary 完成 --by w1`。上报本身成功，条目进入「待人工确认」，工作区记为「合回失败」。
+    - + 4. 撤销第 3 步的故障，执行 `atb run autocommit manual-<单号>`。
+    - + 5. 观察命令输出与退出码：当前输出 `✗ The "path" argument must be of type string. Received null`，退出码 1，工作区仍在、dev 不变、待人工确认记录仍在。
+    - + 
+    - + ## 预期行为
+    - + 
+    - + 下面每项写清三件事：前置环境、操作、预期结果。编号供用例文档逐项对应。
+    - + 
+    - + ### EXPECT-01 手工运行尚未上报时重试，保留现有守卫
+    - + 
+    - + - 前置环境：手工开发已认领条目（带独立工作区），还没有上报；运行账本 `manual-<单号>` 的阶段是 reserved（预留）。
+    - + - 操作：执行 `atb run autocommit manual-<单号>`。
+    - + - 预期结果：不执行任何提交，退出码非 0，输出「只有回执核验通过（reported）的运行才能重试」，不出现 Node 内部类型错误（如 `"path" argument`）。
+    - + 
+    - + ### EXPECT-02 手工运行合回失败挂起后重试，故障仍在时如实返回失败
+    - + 
+    - + - 前置环境：手工开发已不带 `--run` 上报，收口时合回被 Git 拒绝；条目在「待人工确认」清单里，工作区保留并记为「合回失败」，dev 上没有本单提交。运行账本阶段为 reported、批次号为空。
+    - + - 操作：让合回继续被 Git 拒绝，执行 `atb run autocommit manual-<单号>`。
+    - + - 预期结果：命令正常返回（退出码 0），不抛 Node 内部类型错误、不输出异常堆栈；输出说明自动提交没有完成，并带上 Git 拒绝的原因；工作区仍保留且状态为「合回失败」；dev 的 HEAD 不变、没有本单提交；条目仍在「待人工确认」清单里。
+    - + 
+    - + ### EXPECT-03 故障撤销后重试完成合回
+    - + 
+    - + - 前置环境：同 EXPECT-02，随后撤销了让合回失败的故障。
+    - + - 操作：再次执行 `atb run autocommit manual-<单号>`。
+    - + - 预期结果：退出码 0，输出「已完成 <单号> 的自动提交」；dev 上出现主题带本单号的新提交，本单实现（`src/fix.js`）进入 dev；工作区被删除；条目退出「待人工确认」清单；运行账本 `manual-<单号>` 的 `autoCommit.status` 为 committed、`worktree.state` 为 merged。走的是与批量运行相同的重试合回流程。
+    - + 
+    - + ### EXPECT-04 合回成功后再执行同一命令不重复提交
+    - + 
+    - + - 前置环境：同 EXPECT-03，重试已经完成合回。
+    - + - 操作：再执行 `atb run autocommit manual-<单号>` 两次。
+    - + - 预期结果：两次都正常返回（退出码 0），不抛 Node 内部类型错误、不输出异常堆栈；dev 的 HEAD 不变，主题带本单号的提交数量不变（不产生重复提交）。再次执行的输出文案不在本单约定内，见文末「分析补充，待人工确认」。
+    - + 
+    - + ### EXPECT-05 批量运行（有批次号）的既有重试行为不变
+    - + 
+    - + - 前置环境：批量运行（运行编号形如 `run-…`、带批次号）收口时合回失败并挂起。
+    - + - 操作：撤销故障后执行 `atb run autocommit <运行编号>`。
+    - + - 预期结果：与修复前相同——重试完成合回，dev 出现本单提交，工作区删除，条目退出待人工确认（即 REQ-20261125-005 的 SC-14 所验证的行为）。
+    - + 
+    - + ## 界面展示
+    - + 
+    - + 不涉及界面改动。本单只修命令行入口 `atb run autocommit`；任务页「待人工确认」的「重新核验 / 确认并继续」保持原样。
+    - + 
+    - + ## 与其他条目的关系
+    - + 
+    - + - **REQ-20261201-012（去掉批次机制，已完成）**：它的 README 写明 `atb run receipt / release / autocommit` 不变。本单的崩溃点正是「按批次号取批次」，012 合入后批次账本整体移除，这一步自然消失；本单的预期行为（手工运行可重试、守卫保留、不崩溃）与 012 不冲突，谁后合入谁负责确认重试函数里不再有按批次号取批次的步骤。
+    - + - **REQ-20261125-005（独立工作区合回重试）**：本单复用它的重试合回流程，不改变它的 SC-14。
+    - + 
+    - + ## 分析补充，待人工确认
+    - + 
+    - + 1. **合回成功后再次执行的输出文案**：按现有代码结构推测，成功后再执行会走合回并返回「工作区不存在或已失效，无法合回」（状态 failed），而不是回执重放那样的「已合回，跳过」。本单只约定「不重复提交、不崩溃」（EXPECT-04），没有约定这句文案；是否要改成「已合回并删除：不重复提交」的提示，请人工决定，可作为本单范围或另开条目。
+    - + 2. **没有工作区的手工运行**（工作区功能上线前的存量认领）：同样的崩溃点也会命中，修复后它会走原有的快照归因提交。本单没有为这条路径写专用用例（当前 git 项目认领都会创建工作区，黑盒上构造不出「有运行、reported、无工作区」且需要重试提交的稳定现场），未覆盖范围见 test-cases.md。
+    - + 
+    - + ## 验证方式
+    - + 
+    - + 用例与规格的逐项对应、运行命令见 [test-cases.md](./test-cases.md)。可执行用例在 `scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs`，运行：`node --test scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs`。当前 2 例全红，红在本 Bug 的崩溃上。
+    - − ## 现象
+    - − 问题现象：
+    - − 收口提交挂起后按提示执行 atb run autocommit manual-REQ-20261130-003，命令直接崩溃退出，输出：✗ The "path" argument must be of type string. Received null。没有完成重试，也没有给出人话原因，待人工确认记录保持原样。
+    - − 出现条件：
+    - − 手工 /dev 开发（atb report 不带 --run）产生的运行，runId 形如 manual-<单号>、batchId 为空，且该条目带独立工作区。
+    - − 复现步骤：
+    - − 1. 认领一个带独立工作区的条目并开发，report 后让收口提交不完整（例如主仓有会与合回结果冲突的遗留文件），条目进入「待人工确认」。
+    - − 2. 执行 atb run autocommit manual-<单号>。
+    - − 3. 观察命令输出与退出码。
+    - − 原因线索（静态阅读，未实际调试）：
+    - − scripts/lib/batch.mjs 的 i_retryAutoCommit 一进来就执行 i_getBatch(dataDir, run.batchId)。手工运行的 batchId 是 null，取批次目录时路径拼接拿到 null 而报错。该函数后半段已经区分了「带工作区的运行走重试合回」，但取批次这一步在分支之前，对手工运行必然失败。
+    - − 期望行为：
+    - − 1. 手工运行的收口挂起也能用 atb run autocommit <runId> 重试，走与批量运行相同的重试合回流程，不再崩溃。
+    - − 2. 即使不能重试，也要输出明确原因与处理入口（如到任务页「确认并继续」），退出码非 0，不抛出 Node 内部类型错误。
+    - − 3. 批量运行（有批次号）的既有重试行为不变。
+    - − 影响：
+    - − dev-closeout.md 与 report 输出都把 atb run autocommit 写成挂起后的重试入口，对手工开发这条路径实际不可用，人工只能走「确认并继续」或手工处理。
+    - − 
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261202-001/design.md`（修改文件）：行 +23 −0
+    - + （AI 分析，2026-12-02；供开发参考，最终归因由修复时确认。）
+    - + 
+    - + - 入口：`atb run autocommit <运行编号>` 调用 `scripts/lib/batch.mjs` 的 `i_retryAutoCommit(dataDir, runId)`。
+    - + - 崩溃点：该函数在确认运行阶段为 reported 之后，紧接着执行 `i_getBatch(dataDir, run.batchId)` 取批次账本，只为拿到批次的 `projectRoot`（主仓路径）。手工 `/dev` 开发的运行记录（`scripts/lib/git-flow.mjs` 的 `i_captureManualTreeSnapshot`）固定写 `batchId: null`，`i_getBatch` 拼路径时拿到 null，抛出 Node 的 `TypeError`，被命令层当成崩溃打印。
+    - + - 为什么批量运行没事：批量运行都有批次号；手工上报（`i_closeoutManualReport`）自己直接拿 `projectRoot`，不经过这个重试函数，所以只有「上报后再重试」这一条路会崩。
+    - + - 黑盒实测：`scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs` 两例都红在 `✗ The "path" argument must be of type string. Received null`。
+    - + 
+    - + （AI 分析建议，细节由开发决定。）
+    - + 
+    - + - 重试函数里不要用批次账本当项目根的来源：批次号为空（手工运行）时，项目根按 `atb report` 同一口径取（`i_projectRootOfBoard(dataDir)`）；批量运行保持现有行为。带工作区的运行继续走 `i_mergeBack` 重试合回，成功后关闭待人工确认记录。
+    - + - 与 REQ-20261201-012 的衔接：012 合入后批次账本整体移除，这个函数里的批次读取都要改成按看板取项目根；谁后合入谁负责对齐。
+    - + - 本单不引入开源库，不创建 licenses.md。
+    - + 
+    - + ## 风险
+    - + 
+    - + - 修复只动「取项目根」这一步，不改合回、确认闭环与提交分组逻辑；REQ-20261125-005 的 SC-14（批量运行重试）必须保持绿。
+    - + 
+    - + 
+    - + ## 实施记录（2026-12-02 开发轮）
+    - + 
+    - + 修复点只有一处：`scripts/lib/batch.mjs` 的 `i_retryAutoCommit`。原来一进来就 `i_getBatch(dataDir, run.batchId)`，手工运行（`manual-<单号>`）批次号为 null，批次路径拼接崩溃（`The "path" argument … null`）。现在改为与回执流程同款的容错取值：批次能取到就用 `batch.projectRoot`（批量运行行为不变，EXPECT-05）；取不到（手工运行，没有批次账本）回退用 `path.dirname(path.resolve(dataDir))`——看板数据目录的父目录即项目根，与批量运行的 projectRoot 同值。后续重试合回（`i_mergeBack`）与快照归因提交（`i_autoCommitForRun`）都改用这个安全值。EXPECT-01 的未上报守卫（phase !== 'reported' 报人话错误）在分支之前，保持原样。
+    - + 
+    - + TDD：`node --test scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs` 先红（崩溃复现）后绿（2/2）；回归：`worktree-lifecycle-req-20261125-005.test.mjs` 48/48（含 SC-14 批量运行重试合回，EXPECT-05）、`refine-autocommit-bug-20261125-001.test.mjs` 12/12；`npx eslint` 两文件 0 错 0 警告。EXPECT-04 的不重复提交由 SC-BUG-02 覆盖；「没有工作区的手工运行」路径无稳定黑盒现场，未立用例（见 README「分析补充」第 2 条），其回归由 refine-autocommit 既有用例间接覆盖。
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261202-001","commits":4,"excluded":4,"unreadable":[],"timeline":[{"short":"aafa5f8","subject":"doc: 创建条目 BUG-20261202-001","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-001/README.md","status":"A","lines":{"added":["# BUG-20261202-001 atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null","","- 状态：submitted（待人工接受）","- 归属：独立 Bug（引入来源见 design.md）","- 创建：2026-12-01T23:32:46.261Z","","## 现象","","问题现象：","收口提交挂起后按提示执行 atb run autocommit manual-REQ-20261130-003，命令直接崩溃退出，输出：✗ The \"path\" argument must be of type string. Received null。没有完成重试，也没有给出人话原因，待人工确认记录保持原样。","","出现条件：","手工 /dev 开发（atb report 不带 --run）产生的运行，runId 形如 manual-<单号>、batchId 为空，且该条目带独立工作区。","","复现步骤：","1. 认领一个带独立工作区的条目并开发，report 后让收口提交不完整（例如主仓有会与合回结果冲突的遗留文件），条目进入「待人工确认」。","2. 执行 atb run autocommit manual-<单号>。","3. 观察命令输出与退出码。","","原因线索（静态阅读，未实际调试）：","scripts/lib/batch.mjs 的 i_retryAutoCommit 一进来就执行 i_getBatch(dataDir, run.batchId)。手工运行的 batchId 是 null，取批次目录时路径拼接拿到 null 而报错。该函数后半段已经区分了「带工作区的运行走重试合回」，但取批次这一步在分支之前，对手工运行必然失败。","","期望行为：","1. 手工运行的收口挂起也能用 atb run autocommit <runId> 重试，走与批量运行相同的重试合回流程，不再崩溃。","2. 即使不能重试，也要输出明确原因与处理入口（如到任务页「确认并继续」），退出码非 0，不抛出 Node 内部类型错误。","3. 批量运行（有批次号）的既有重试行为不变。","","影响：","dev-closeout.md 与 report 输出都把 atb run autocommit 写成挂起后的重试入口，对手工开发这条路径实际不可用，人工只能走「确认并继续」或手工处理。","","引入来源：REQ-20260911-009（atb run autocommit 重试入口）；与 REQ-20261125-005 独立工作区合回的衔接处出错，具体以修复时排查为准。","","## 复现步骤","","1.","","## 期望行为"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# BUG-20261202-001 atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null"},{"k":"add","t":""},{"k":"add","t":"- 状态：submitted（待人工接受）"},{"k":"add","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"add","t":"- 创建：2026-12-01T23:32:46.261Z"},{"k":"add","t":""},{"k":"add","t":"## 现象"},{"k":"add","t":""},{"k":"add","t":"问题现象："},{"k":"add","t":"收口提交挂起后按提示执行 atb run autocommit manual-REQ-20261130-003，命令直接崩溃退出，输出：✗ The \"path\" argument must be of type string. Received null。没有完成重试，也没有给出人话原因，待人工确认记录保持原样。"},{"k":"add","t":""},{"k":"add","t":"出现条件："},{"k":"add","t":"手工 /dev 开发（atb report 不带 --run）产生的运行，runId 形如 manual-<单号>、batchId 为空，且该条目带独立工作区。"},{"k":"add","t":""},{"k":"add","t":"复现步骤："},{"k":"add","t":"1. 认领一个带独立工作区的条目并开发，report 后让收口提交不完整（例如主仓有会与合回结果冲突的遗留文件），条目进入「待人工确认」。"},{"k":"add","t":"2. 执行 atb run autocommit manual-<单号>。"},{"k":"add","t":"3. 观察命令输出与退出码。"},{"k":"add","t":""},{"k":"add","t":"原因线索（静态阅读，未实际调试）："},{"k":"add","t":"scripts/lib/batch.mjs 的 i_retryAutoCommit 一进来就执行 i_getBatch(dataDir, run.batchId)。手工运行的 batchId 是 null，取批次目录时路径拼接拿到 null 而报错。该函数后半段已经区分了「带工作区的运行走重试合回」，但取批次这一步在分支之前，对手工运行必然失败。"},{"k":"add","t":""},{"k":"add","t":"期望行为："},{"k":"add","t":"1. 手工运行的收口挂起也能用 atb run autocommit <runId> 重试，走与批量运行相同的重试合回流程，不再崩溃。"},{"k":"add","t":"2. 即使不能重试，也要输出明确原因与处理入口（如到任务页「确认并继续」），退出码非 0，不抛出 Node 内部类型错误。"},{"k":"add","t":"3. 批量运行（有批次号）的既有重试行为不变。"},{"k":"add","t":""},{"k":"add","t":"影响："},{"k":"add","t":"dev-closeout.md 与 report 输出都把 atb run autocommit 写成挂起后的重试入口，对手工开发这条路径实际不可用，人工只能走「确认并继续」或手工处理。"},{"k":"add","t":""},{"k":"add","t":"引入来源：REQ-20260911-009（atb run autocommit 重试入口）；与 REQ-20261125-005 独立工作区合回的衔接处出错，具体以修复时排查为准。"},{"k":"add","t":""},{"k":"add","t":"## 复现步骤"},{"k":"add","t":""},{"k":"add","t":"1."},{"k":"add","t":""},{"k":"add","t":"## 期望行为"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261202-001/design.md","status":"A","lines":{"added":["# 设计 — BUG-20261202-001 atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null","","> 由 Agent 在 /dev 开发前补充，人可随时批注。","","## 引入来源（源单）","","本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）","","## 根因分析","","## 方案","","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。","","## 风险与边界"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# 设计 — BUG-20261202-001 atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null"},{"k":"add","t":""},{"k":"add","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"add","t":""},{"k":"add","t":"## 引入来源（源单）"},{"k":"add","t":""},{"k":"add","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":""},{"k":"add","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"add","t":"- 引入来源：未定位（排查过程：…）"},{"k":"add","t":"- （登记时暂空：尚未排查）"},{"k":"add","t":""},{"k":"add","t":"## 根因分析"},{"k":"add","t":""},{"k":"add","t":"## 方案"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"add","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"add","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"add","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"add","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"add","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"add","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":""},{"k":"add","t":"## 风险与边界"}]}]}}],"entryFields":[]},{"short":"eb04207","subject":"doc: atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null BUG-20261202-001","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-001/README.md","status":"M","lines":{"added":["> 一句话说明：手工 \u0060/dev\u0060 开发的条目收口提交挂起后，按提示执行 \u0060atb run autocommit manual-<单号>\u0060 会直接崩溃，重试入口对手工开发不可用。本单要让这条命令对手工运行也能用：能合回就合回，不能合回就说清原因，任何情况下不抛 Node 内部错误。",">","> 分析修订说明（2026-12-02，AI 分析）：",">","> - 登记里的「原因线索」经代码阅读和黑盒用例实测确认成立：崩溃点是重试函数一进来就按批次号取批次，手工运行没有批次号，路径拼接拿到 null 就报错。实测输出与登记一致：\u0060✗ The \"path\" argument must be of type string. Received null\u0060，退出码 1。","> - 登记的复现步骤第 1 步写的是「主仓有会与合回结果冲突的遗留文件」。实测改用「注入一次 Git merge 失败」来制造同样的挂起现场（条目进入待人工确认、工作区记为合回失败），这样结果稳定、不依赖人工制造冲突。两种现场走的是同一段合回代码，重试时的崩溃点相同。","> - 新增一条登记里没写的边界：手工运行还没上报（仍在预留阶段）时执行重试，现有守卫已经会拦下并给人话提示，这条守卫必须保留。","## 问题现象","手工 \u0060/dev\u0060 开发（\u0060atb report\u0060 不带 \u0060--run\u0060）的条目，收口提交挂起后按提示执行 \u0060atb run autocommit manual-<单号>\u0060，命令直接崩溃退出，输出：\u0060✗ The \"path\" argument must be of type string. Received null\u0060。没有完成重试，也没有给出人话原因，待人工确认记录保持原样。","出现条件：手工开发产生的运行，运行编号形如 \u0060manual-<单号>\u0060、批次号为空，且该条目带独立工作区（git 项目的认领会自动创建）。","原因（已确认）：\u0060scripts/lib/batch.mjs\u0060 的重试函数 \u0060i_retryAutoCommit\u0060 一进来就执行 \u0060i_getBatch(dataDir, run.batchId)\u0060。手工运行的 \u0060batchId\u0060 是 null，取批次目录时路径拼接拿到 null 而报错。该函数后半段已经区分了「带工作区的运行走重试合回」，但取批次这一步在分支之前，对手工运行必然失败。","影响：\u0060skills/agent-team-board/dev-closeout.md\u0060 与 report 输出都把 \u0060atb run autocommit\u0060 写成挂起后的重试入口，对手工开发这条路径实际不可用，人工只能走任务页「确认并继续」或手工处理。","环境：git 项目，看板在 \u0060agent-team-board/\u0060，dev 分支干净；条目状态为「已计划」。","1. 执行 \u0060atb claim <单号> --by w1\u0060。条目进入开发中，并得到独立工作区（\u0060atb show <单号> --json\u0060 的 \u0060worktree.path\u0060）。","2. 在工作区里写一处实现（例如 \u0060src/fix.js\u0060）。","3. 让接下来的合回被 Git 拒绝（可执行用例里是注入一次 \u0060git merge\u0060 失败；人工复现可在看板目录留下会与合回结果冲突的未提交文件），然后执行 \u0060atb report <单号> --summary 完成 --by w1\u0060。上报本身成功，条目进入「待人工确认」，工作区记为「合回失败」。","4. 撤销第 3 步的故障，执行 \u0060atb run autocommit manual-<单号>\u0060。","5. 观察命令输出与退出码：当前输出 \u0060✗ The \"path\" argument must be of type string. Received null\u0060，退出码 1，工作区仍在、dev 不变、待人工确认记录仍在。","","## 预期行为","","下面每项写清三件事：前置环境、操作、预期结果。编号供用例文档逐项对应。","","### EXPECT-01 手工运行尚未上报时重试，保留现有守卫","","- 前置环境：手工开发已认领条目（带独立工作区），还没有上报；运行账本 \u0060manual-<单号>\u0060 的阶段是 reserved（预留）。","- 操作：执行 \u0060atb run autocommit manual-<单号>\u0060。","- 预期结果：不执行任何提交，退出码非 0，输出「只有回执核验通过（reported）的运行才能重试」，不出现 Node 内部类型错误（如 \u0060\"path\" argument\u0060）。","","### EXPECT-02 手工运行合回失败挂起后重试，故障仍在时如实返回失败","","- 前置环境：手工开发已不带 \u0060--run\u0060 上报，收口时合回被 Git 拒绝；条目在「待人工确认」清单里，工作区保留并记为「合回失败」，dev 上没有本单提交。运行账本阶段为 reported、批次号为空。","- 操作：让合回继续被 Git 拒绝，执行 \u0060atb run autocommit manual-<单号>\u0060。","- 预期结果：命令正常返回（退出码 0），不抛 Node 内部类型错误、不输出异常堆栈；输出说明自动提交没有完成，并带上 Git 拒绝的原因；工作区仍保留且状态为「合回失败」；dev 的 HEAD 不变、没有本单提交；条目仍在「待人工确认」清单里。","","### EXPECT-03 故障撤销后重试完成合回","","- 前置环境：同 EXPECT-02，随后撤销了让合回失败的故障。","- 操作：再次执行 \u0060atb run autocommit manual-<单号>\u0060。","- 预期结果：退出码 0，输出「已完成 <单号> 的自动提交」；dev 上出现主题带本单号的新提交，本单实现（\u0060src/fix.js\u0060）进入 dev；工作区被删除；条目退出「待人工确认」清单；运行账本 \u0060manual-<单号>\u0060 的 \u0060autoCommit.status\u0060 为 committed、\u0060worktree.state\u0060 为 merged。走的是与批量运行相同的重试合回流程。","","### EXPECT-04 合回成功后再执行同一命令不重复提交","","- 前置环境：同 EXPECT-03，重试已经完成合回。","- 操作：再执行 \u0060atb run autocommit manual-<单号>\u0060 两次。","- 预期结果：两次都正常返回（退出码 0），不抛 Node 内部类型错误、不输出异常堆栈；dev 的 HEAD 不变，主题带本单号的提交数量不变（不产生重复提交）。再次执行的输出文案不在本单约定内，见文末「分析补充，待人工确认」。","","### EXPECT-05 批量运行（有批次号）的既有重试行为不变","","- 前置环境：批量运行（运行编号形如 \u0060run-…\u0060、带批次号）收口时合回失败并挂起。","- 操作：撤销故障后执行 \u0060atb run autocommit <运行编号>\u0060。","- 预期结果：与修复前相同——重试完成合回，dev 出现本单提交，工作区删除，条目退出待人工确认（即 REQ-20261125-005 的 SC-14 所验证的行为）。","","## 界面展示","","不涉及界面改动。本单只修命令行入口 \u0060atb run autocommit\u0060；任务页「待人工确认」的「重新核验 / 确认并继续」保持原样。","","## 与其他条目的关系","","- **REQ-20261201-012（去掉批次机制，已完成）**：它的 README 写明 \u0060atb run receipt / release / autocommit\u0060 不变。本单的崩溃点正是「按批次号取批次」，012 合入后批次账本整体移除，这一步自然消失；本单的预期行为（手工运行可重试、守卫保留、不崩溃）与 012 不冲突，谁后合入谁负责确认重试函数里不再有按批次号取批次的步骤。","- **REQ-20261125-005（独立工作区合回重试）**：本单复用它的重试合回流程，不改变它的 SC-14。","","## 分析补充，待人工确认","","1. **合回成功后再次执行的输出文案**：按现有代码结构推测，成功后再执行会走合回并返回「工作区不存在或已失效，无法合回」（状态 failed），而不是回执重放那样的「已合回，跳过」。本单只约定「不重复提交、不崩溃」（EXPECT-04），没有约定这句文案；是否要改成「已合回并删除：不重复提交」的提示，请人工决定，可作为本单范围或另开条目。","2. **没有工作区的手工运行**（工作区功能上线前的存量认领）：同样的崩溃点也会命中，修复后它会走原有的快照归因提交。本单没有为这条路径写专用用例（当前 git 项目认领都会创建工作区，黑盒上构造不出「有运行、reported、无工作区」且需要重试提交的稳定现场），未覆盖范围见 test-cases.md。","","## 验证方式","","用例与规格的逐项对应、运行命令见 [test-cases.md](./test-cases.md)。可执行用例在 \u0060scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs\u0060，运行：\u0060node --test scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs\u0060。当前 2 例全红，红在本 Bug 的崩溃上。"],"removed":["## 现象","问题现象：","收口提交挂起后按提示执行 atb run autocommit manual-REQ-20261130-003，命令直接崩溃退出，输出：✗ The \"path\" argument must be of type string. Received null。没有完成重试，也没有给出人话原因，待人工确认记录保持原样。","出现条件：","手工 /dev 开发（atb report 不带 --run）产生的运行，runId 形如 manual-<单号>、batchId 为空，且该条目带独立工作区。","复现步骤：","1. 认领一个带独立工作区的条目并开发，report 后让收口提交不完整（例如主仓有会与合回结果冲突的遗留文件），条目进入「待人工确认」。","2. 执行 atb run autocommit manual-<单号>。","3. 观察命令输出与退出码。","原因线索（静态阅读，未实际调试）：","scripts/lib/batch.mjs 的 i_retryAutoCommit 一进来就执行 i_getBatch(dataDir, run.batchId)。手工运行的 batchId 是 null，取批次目录时路径拼接拿到 null 而报错。该函数后半段已经区分了「带工作区的运行走重试合回」，但取批次这一步在分支之前，对手工运行必然失败。","期望行为：","1. 手工运行的收口挂起也能用 atb run autocommit <runId> 重试，走与批量运行相同的重试合回流程，不再崩溃。","2. 即使不能重试，也要输出明确原因与处理入口（如到任务页「确认并继续」），退出码非 0，不抛出 Node 内部类型错误。","3. 批量运行（有批次号）的既有重试行为不变。","影响：","dev-closeout.md 与 report 输出都把 atb run autocommit 写成挂起后的重试入口，对手工开发这条路径实际不可用，人工只能走「确认并继续」或手工处理。","","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"ctx","t":"- 创建：2026-12-01T23:32:46.261Z"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"> 一句话说明：手工 \u0060/dev\u0060 开发的条目收口提交挂起后，按提示执行 \u0060atb run autocommit manual-<单号>\u0060 会直接崩溃，重试入口对手工开发不可用。本单要让这条命令对手工运行也能用：能合回就合回，不能合回就说清原因，任何情况下不抛 Node 内部错误。"},{"k":"add","t":">"},{"k":"add","t":"> 分析修订说明（2026-12-02，AI 分析）："},{"k":"add","t":">"},{"k":"add","t":"> - 登记里的「原因线索」经代码阅读和黑盒用例实测确认成立：崩溃点是重试函数一进来就按批次号取批次，手工运行没有批次号，路径拼接拿到 null 就报错。实测输出与登记一致：\u0060✗ The \"path\" argument must be of type string. Received null\u0060，退出码 1。"},{"k":"add","t":"> - 登记的复现步骤第 1 步写的是「主仓有会与合回结果冲突的遗留文件」。实测改用「注入一次 Git merge 失败」来制造同样的挂起现场（条目进入待人工确认、工作区记为合回失败），这样结果稳定、不依赖人工制造冲突。两种现场走的是同一段合回代码，重试时的崩溃点相同。"},{"k":"add","t":"> - 新增一条登记里没写的边界：手工运行还没上报（仍在预留阶段）时执行重试，现有守卫已经会拦下并给人话提示，这条守卫必须保留。"},{"k":"ctx","t":""},{"k":"del","t":"问题现象："},{"k":"del","t":"收口提交挂起后按提示执行 atb run autocommit manual-REQ-20261130-003，命令直接崩溃退出，输出：✗ The \"path\" argument must be of type string. Received null。没有完成重试，也没有给出人话原因，待人工确认记录保持原样。"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"del","t":"出现条件："},{"k":"del","t":"手工 /dev 开发（atb report 不带 --run）产生的运行，runId 形如 manual-<单号>、batchId 为空，且该条目带独立工作区。"},{"k":"add","t":"手工 \u0060/dev\u0060 开发（\u0060atb report\u0060 不带 \u0060--run\u0060）的条目，收口提交挂起后按提示执行 \u0060atb run autocommit manual-<单号>\u0060，命令直接崩溃退出，输出：\u0060✗ The \"path\" argument must be of type string. Received null\u0060。没有完成重试，也没有给出人话原因，待人工确认记录保持原样。"},{"k":"ctx","t":""},{"k":"del","t":"复现步骤："},{"k":"del","t":"1. 认领一个带独立工作区的条目并开发，report 后让收口提交不完整（例如主仓有会与合回结果冲突的遗留文件），条目进入「待人工确认」。"},{"k":"del","t":"2. 执行 atb run autocommit manual-<单号>。"},{"k":"del","t":"3. 观察命令输出与退出码。"},{"k":"add","t":"出现条件：手工开发产生的运行，运行编号形如 \u0060manual-<单号>\u0060、批次号为空，且该条目带独立工作区（git 项目的认领会自动创建）。"},{"k":"ctx","t":""},{"k":"del","t":"原因线索（静态阅读，未实际调试）："},{"k":"del","t":"scripts/lib/batch.mjs 的 i_retryAutoCommit 一进来就执行 i_getBatch(dataDir, run.batchId)。手工运行的 batchId 是 null，取批次目录时路径拼接拿到 null 而报错。该函数后半段已经区分了「带工作区的运行走重试合回」，但取批次这一步在分支之前，对手工运行必然失败。"},{"k":"add","t":"原因（已确认）：\u0060scripts/lib/batch.mjs\u0060 的重试函数 \u0060i_retryAutoCommit\u0060 一进来就执行 \u0060i_getBatch(dataDir, run.batchId)\u0060。手工运行的 \u0060batchId\u0060 是 null，取批次目录时路径拼接拿到 null 而报错。该函数后半段已经区分了「带工作区的运行走重试合回」，但取批次这一步在分支之前，对手工运行必然失败。"},{"k":"ctx","t":""},{"k":"del","t":"期望行为："},{"k":"del","t":"1. 手工运行的收口挂起也能用 atb run autocommit <runId> 重试，走与批量运行相同的重试合回流程，不再崩溃。"},{"k":"del","t":"2. 即使不能重试，也要输出明确原因与处理入口（如到任务页「确认并继续」），退出码非 0，不抛出 Node 内部类型错误。"},{"k":"del","t":"3. 批量运行（有批次号）的既有重试行为不变。"},{"k":"add","t":"影响：\u0060skills/agent-team-board/dev-closeout.md\u0060 与 report 输出都把 \u0060atb run autocommit\u0060 写成挂起后的重试入口，对手工开发这条路径实际不可用，人工只能走任务页「确认并继续」或手工处理。"},{"k":"ctx","t":""},{"k":"del","t":"影响："},{"k":"del","t":"dev-closeout.md 与 report 输出都把 atb run autocommit 写成挂起后的重试入口，对手工开发这条路径实际不可用，人工只能走「确认并继续」或手工处理。"},{"k":"del","t":""},{"k":"ctx","t":"引入来源：REQ-20260911-009（atb run autocommit 重试入口）；与 REQ-20261125-005 独立工作区合回的衔接处出错，具体以修复时排查为准。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"环境：git 项目，看板在 \u0060agent-team-board/\u0060，dev 分支干净；条目状态为「已计划」。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"1. 执行 \u0060atb claim <单号> --by w1\u0060。条目进入开发中，并得到独立工作区（\u0060atb show <单号> --json\u0060 的 \u0060worktree.path\u0060）。"},{"k":"add","t":"2. 在工作区里写一处实现（例如 \u0060src/fix.js\u0060）。"},{"k":"add","t":"3. 让接下来的合回被 Git 拒绝（可执行用例里是注入一次 \u0060git merge\u0060 失败；人工复现可在看板目录留下会与合回结果冲突的未提交文件），然后执行 \u0060atb report <单号> --summary 完成 --by w1\u0060。上报本身成功，条目进入「待人工确认」，工作区记为「合回失败」。"},{"k":"add","t":"4. 撤销第 3 步的故障，执行 \u0060atb run autocommit manual-<单号>\u0060。"},{"k":"add","t":"5. 观察命令输出与退出码：当前输出 \u0060✗ The \"path\" argument must be of type string. Received null\u0060，退出码 1，工作区仍在、dev 不变、待人工确认记录仍在。"},{"k":"add","t":""},{"k":"add","t":"## 预期行为"},{"k":"add","t":""},{"k":"add","t":"下面每项写清三件事：前置环境、操作、预期结果。编号供用例文档逐项对应。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-01 手工运行尚未上报时重试，保留现有守卫"},{"k":"add","t":""},{"k":"add","t":"- 前置环境：手工开发已认领条目（带独立工作区），还没有上报；运行账本 \u0060manual-<单号>\u0060 的阶段是 reserved（预留）。"},{"k":"add","t":"- 操作：执行 \u0060atb run autocommit manual-<单号>\u0060。"},{"k":"add","t":"- 预期结果：不执行任何提交，退出码非 0，输出「只有回执核验通过（reported）的运行才能重试」，不出现 Node 内部类型错误（如 \u0060\"path\" argument\u0060）。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 手工运行合回失败挂起后重试，故障仍在时如实返回失败"},{"k":"add","t":""},{"k":"add","t":"- 前置环境：手工开发已不带 \u0060--run\u0060 上报，收口时合回被 Git 拒绝；条目在「待人工确认」清单里，工作区保留并记为「合回失败」，dev 上没有本单提交。运行账本阶段为 reported、批次号为空。"},{"k":"add","t":"- 操作：让合回继续被 Git 拒绝，执行 \u0060atb run autocommit manual-<单号>\u0060。"},{"k":"add","t":"- 预期结果：命令正常返回（退出码 0），不抛 Node 内部类型错误、不输出异常堆栈；输出说明自动提交没有完成，并带上 Git 拒绝的原因；工作区仍保留且状态为「合回失败」；dev 的 HEAD 不变、没有本单提交；条目仍在「待人工确认」清单里。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-03 故障撤销后重试完成合回"},{"k":"add","t":""},{"k":"add","t":"- 前置环境：同 EXPECT-02，随后撤销了让合回失败的故障。"},{"k":"add","t":"- 操作：再次执行 \u0060atb run autocommit manual-<单号>\u0060。"},{"k":"add","t":"- 预期结果：退出码 0，输出「已完成 <单号> 的自动提交」；dev 上出现主题带本单号的新提交，本单实现（\u0060src/fix.js\u0060）进入 dev；工作区被删除；条目退出「待人工确认」清单；运行账本 \u0060manual-<单号>\u0060 的 \u0060autoCommit.status\u0060 为 committed、\u0060worktree.state\u0060 为 merged。走的是与批量运行相同的重试合回流程。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-04 合回成功后再执行同一命令不重复提交"},{"k":"add","t":""},{"k":"add","t":"- 前置环境：同 EXPECT-03，重试已经完成合回。"},{"k":"add","t":"- 操作：再执行 \u0060atb run autocommit manual-<单号>\u0060 两次。"},{"k":"add","t":"- 预期结果：两次都正常返回（退出码 0），不抛 Node 内部类型错误、不输出异常堆栈；dev 的 HEAD 不变，主题带本单号的提交数量不变（不产生重复提交）。再次执行的输出文案不在本单约定内，见文末「分析补充，待人工确认」。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-05 批量运行（有批次号）的既有重试行为不变"},{"k":"add","t":""},{"k":"add","t":"- 前置环境：批量运行（运行编号形如 \u0060run-…\u0060、带批次号）收口时合回失败并挂起。"},{"k":"add","t":"- 操作：撤销故障后执行 \u0060atb run autocommit <运行编号>\u0060。"},{"k":"add","t":"- 预期结果：与修复前相同——重试完成合回，dev 出现本单提交，工作区删除，条目退出待人工确认（即 REQ-20261125-005 的 SC-14 所验证的行为）。"},{"k":"add","t":""},{"k":"add","t":"## 界面展示"},{"k":"add","t":""},{"k":"add","t":"不涉及界面改动。本单只修命令行入口 \u0060atb run autocommit\u0060；任务页「待人工确认」的「重新核验 / 确认并继续」保持原样。"},{"k":"add","t":""},{"k":"add","t":"## 与其他条目的关系"},{"k":"add","t":""},{"k":"add","t":"- **REQ-20261201-012（去掉批次机制，已完成）**：它的 README 写明 \u0060atb run receipt / release / autocommit\u0060 不变。本单的崩溃点正是「按批次号取批次」，012 合入后批次账本整体移除，这一步自然消失；本单的预期行为（手工运行可重试、守卫保留、不崩溃）与 012 不冲突，谁后合入谁负责确认重试函数里不再有按批次号取批次的步骤。"},{"k":"add","t":"- **REQ-20261125-005（独立工作区合回重试）**：本单复用它的重试合回流程，不改变它的 SC-14。"},{"k":"add","t":""},{"k":"add","t":"## 分析补充，待人工确认"},{"k":"add","t":""},{"k":"add","t":"1. **合回成功后再次执行的输出文案**：按现有代码结构推测，成功后再执行会走合回并返回「工作区不存在或已失效，无法合回」（状态 failed），而不是回执重放那样的「已合回，跳过」。本单只约定「不重复提交、不崩溃」（EXPECT-04），没有约定这句文案；是否要改成「已合回并删除：不重复提交」的提示，请人工决定，可作为本单范围或另开条目。"},{"k":"add","t":"2. **没有工作区的手工运行**（工作区功能上线前的存量认领）：同样的崩溃点也会命中，修复后它会走原有的快照归因提交。本单没有为这条路径写专用用例（当前 git 项目认领都会创建工作区，黑盒上构造不出「有运行、reported、无工作区」且需要重试提交的稳定现场），未覆盖范围见 test-cases.md。"},{"k":"add","t":""},{"k":"add","t":"## 验证方式"},{"k":"add","t":""},{"k":"add","t":"用例与规格的逐项对应、运行命令见 [test-cases.md](./test-cases.md)。可执行用例在 \u0060scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs\u0060，运行：\u0060node --test scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs\u0060。当前 2 例全红，红在本 Bug 的崩溃上。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261202-001/design.md","status":"M","lines":{"added":["（AI 分析，2026-12-02；供开发参考，最终归因由修复时确认。）","","- 入口：\u0060atb run autocommit <运行编号>\u0060 调用 \u0060scripts/lib/batch.mjs\u0060 的 \u0060i_retryAutoCommit(dataDir, runId)\u0060。","- 崩溃点：该函数在确认运行阶段为 reported 之后，紧接着执行 \u0060i_getBatch(dataDir, run.batchId)\u0060 取批次账本，只为拿到批次的 \u0060projectRoot\u0060（主仓路径）。手工 \u0060/dev\u0060 开发的运行记录（\u0060scripts/lib/git-flow.mjs\u0060 的 \u0060i_captureManualTreeSnapshot\u0060）固定写 \u0060batchId: null\u0060，\u0060i_getBatch\u0060 拼路径时拿到 null，抛出 Node 的 \u0060TypeError\u0060，被命令层当成崩溃打印。","- 为什么批量运行没事：批量运行都有批次号；手工上报（\u0060i_closeoutManualReport\u0060）自己直接拿 \u0060projectRoot\u0060，不经过这个重试函数，所以只有「上报后再重试」这一条路会崩。","- 黑盒实测：\u0060scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs\u0060 两例都红在 \u0060✗ The \"path\" argument must be of type string. Received null\u0060。","","（AI 分析建议，细节由开发决定。）","","- 重试函数里不要用批次账本当项目根的来源：批次号为空（手工运行）时，项目根按 \u0060atb report\u0060 同一口径取（\u0060i_projectRootOfBoard(dataDir)\u0060）；批量运行保持现有行为。带工作区的运行继续走 \u0060i_mergeBack\u0060 重试合回，成功后关闭待人工确认记录。","- 与 REQ-20261201-012 的衔接：012 合入后批次账本整体移除，这个函数里的批次读取都要改成按看板取项目根；谁后合入谁负责对齐。","- 本单不引入开源库，不创建 licenses.md。","","## 风险","","- 修复只动「取项目根」这一步，不改合回、确认闭环与提交分组逻辑；REQ-20261125-005 的 SC-14（批量运行重试）必须保持绿。","","","## 实施记录（2026-12-02 开发轮）","","修复点只有一处：\u0060scripts/lib/batch.mjs\u0060 的 \u0060i_retryAutoCommit\u0060。原来一进来就 \u0060i_getBatch(dataDir, run.batchId)\u0060，手工运行（\u0060manual-<单号>\u0060）批次号为 null，批次路径拼接崩溃（\u0060The \"path\" argument … null\u0060）。现在改为与回执流程同款的容错取值：批次能取到就用 \u0060batch.projectRoot\u0060（批量运行行为不变，EXPECT-05）；取不到（手工运行，没有批次账本）回退用 \u0060path.dirname(path.resolve(dataDir))\u0060——看板数据目录的父目录即项目根，与批量运行的 projectRoot 同值。后续重试合回（\u0060i_mergeBack\u0060）与快照归因提交（\u0060i_autoCommitForRun\u0060）都改用这个安全值。EXPECT-01 的未上报守卫（phase !== 'reported' 报人话错误）在分支之前，保持原样。","","TDD：\u0060node --test scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs\u0060 先红（崩溃复现）后绿（2/2）；回归：\u0060worktree-lifecycle-req-20261125-005.test.mjs\u0060 48/48（含 SC-14 批量运行重试合回，EXPECT-05）、\u0060refine-autocommit-bug-20261125-001.test.mjs\u0060 12/12；\u0060npx eslint\u0060 两文件 0 错 0 警告。EXPECT-04 的不重复提交由 SC-BUG-02 覆盖；「没有工作区的手工运行」路径无稳定黑盒现场，未立用例（见 README「分析补充」第 2 条），其回归由 refine-autocommit 既有用例间接覆盖。"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":12,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"（AI 分析，2026-12-02；供开发参考，最终归因由修复时确认。）"},{"k":"add","t":""},{"k":"add","t":"- 入口：\u0060atb run autocommit <运行编号>\u0060 调用 \u0060scripts/lib/batch.mjs\u0060 的 \u0060i_retryAutoCommit(dataDir, runId)\u0060。"},{"k":"add","t":"- 崩溃点：该函数在确认运行阶段为 reported 之后，紧接着执行 \u0060i_getBatch(dataDir, run.batchId)\u0060 取批次账本，只为拿到批次的 \u0060projectRoot\u0060（主仓路径）。手工 \u0060/dev\u0060 开发的运行记录（\u0060scripts/lib/git-flow.mjs\u0060 的 \u0060i_captureManualTreeSnapshot\u0060）固定写 \u0060batchId: null\u0060，\u0060i_getBatch\u0060 拼路径时拿到 null，抛出 Node 的 \u0060TypeError\u0060，被命令层当成崩溃打印。"},{"k":"add","t":"- 为什么批量运行没事：批量运行都有批次号；手工上报（\u0060i_closeoutManualReport\u0060）自己直接拿 \u0060projectRoot\u0060，不经过这个重试函数，所以只有「上报后再重试」这一条路会崩。"},{"k":"add","t":"- 黑盒实测：\u0060scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs\u0060 两例都红在 \u0060✗ The \"path\" argument must be of type string. Received null\u0060。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"add","t":"（AI 分析建议，细节由开发决定。）"},{"k":"add","t":""},{"k":"add","t":"- 重试函数里不要用批次账本当项目根的来源：批次号为空（手工运行）时，项目根按 \u0060atb report\u0060 同一口径取（\u0060i_projectRootOfBoard(dataDir)\u0060）；批量运行保持现有行为。带工作区的运行继续走 \u0060i_mergeBack\u0060 重试合回，成功后关闭待人工确认记录。"},{"k":"add","t":"- 与 REQ-20261201-012 的衔接：012 合入后批次账本整体移除，这个函数里的批次读取都要改成按看板取项目根；谁后合入谁负责对齐。"},{"k":"add","t":"- 本单不引入开源库，不创建 licenses.md。"},{"k":"add","t":""},{"k":"add","t":"## 风险"},{"k":"add","t":""},{"k":"add","t":"- 修复只动「取项目根」这一步，不改合回、确认闭环与提交分组逻辑；REQ-20261125-005 的 SC-14（批量运行重试）必须保持绿。"},{"k":"add","t":""},{"k":"ctx","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"ctx","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"ctx","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："}]},{"start":23,"rows":[{"k":"ctx","t":"未使用开源库的条目不创建该文件。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"## 实施记录（2026-12-02 开发轮）"},{"k":"add","t":""},{"k":"add","t":"修复点只有一处：\u0060scripts/lib/batch.mjs\u0060 的 \u0060i_retryAutoCommit\u0060。原来一进来就 \u0060i_getBatch(dataDir, run.batchId)\u0060，手工运行（\u0060manual-<单号>\u0060）批次号为 null，批次路径拼接崩溃（\u0060The \"path\" argument … null\u0060）。现在改为与回执流程同款的容错取值：批次能取到就用 \u0060batch.projectRoot\u0060（批量运行行为不变，EXPECT-05）；取不到（手工运行，没有批次账本）回退用 \u0060path.dirname(path.resolve(dataDir))\u0060——看板数据目录的父目录即项目根，与批量运行的 projectRoot 同值。后续重试合回（\u0060i_mergeBack\u0060）与快照归因提交（\u0060i_autoCommitForRun\u0060）都改用这个安全值。EXPECT-01 的未上报守卫（phase !== 'reported' 报人话错误）在分支之前，保持原样。"},{"k":"add","t":""},{"k":"add","t":"TDD：\u0060node --test scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs\u0060 先红（崩溃复现）后绿（2/2）；回归：\u0060worktree-lifecycle-req-20261125-005.test.mjs\u0060 48/48（含 SC-14 批量运行重试合回，EXPECT-05）、\u0060refine-autocommit-bug-20261125-001.test.mjs\u0060 12/12；\u0060npx eslint\u0060 两文件 0 错 0 警告。EXPECT-04 的不重复提交由 SC-BUG-02 覆盖；「没有工作区的手工运行」路径无稳定黑盒现场，未立用例（见 README「分析补充」第 2 条），其回归由 refine-autocommit 既有用例间接覆盖。"}]}]}}],"entryFields":[]},{"short":"10eace8","subject":"test: atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null BUG-20261202-001","config":[],"tests":[{"path":"scripts/tests/bin/agent/autocommit-manual-bug-20261202-001.test.mjs","status":"A","added":["SC-BUG-01 手工开发合回失败挂起后，故障仍在时重试得到明确失败，故障撤销后再重试完成合回","SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重复提交"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// BUG-20261202-001 atb run autocommit 对手工开发运行（manual-<单号>，没有批次号）重试收口提交的命令行黑盒用例。","// atb 经 lite 虚拟 node 子进程执行真实入口（package.json 的 bin 声明），Git 走内存 Git（支持 worktree），","// 项目数据只落 lite 内存卷。被测项目刻意不含 litenvi-node 清单：本单验证与依赖无关的重试入口，不混入用例登记门槛。","// 工作区路径一律取自产品接口（atb show --json 的 worktree 字段）。","import assert from 'node:assert/strict';","import { test, after } from 'node:test';","import { fileURLToPath } from 'node:url';","import fs from 'litenvi-node/lite-fs.mjs';","import os from 'litenvi-node/lite-os.mjs';","import path from 'node:path';","import child from 'litenvi-node/lite-child_process.mjs';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';","import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';","import { i_gitFace } from '../../lib/atb-git-proxy.mjs';","import { i_createMockAgent } from '../../lib/mock-agent.mjs';","","// 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。","const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-autocommit-manual-')));","const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));","const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));","const f_BOARD = \u0060${f_ROOT}/agent-team-board\u0060;","const f_ID = 'REQ-20261008-001';","const f_FIX_JS = 'export const fix = 1;\\n';","const f_MERGE_DENIED = 'fatal: fixture: merge denied\\n';","after(() => { fs.t_unmock(); fs.rmSync(f_ROOT, { recursive: true, force: true }); });","","// 私有：条目在仓库里的相对目录（看板数据区）。","const f_itemRel = (id) => \u0060agent-team-board/data/requirements/${id}\u0060;","// 私有：手工开发的运行账本（认领时生成，运行编号固定为 manual-<单号>，没有批次号）。","const f_manualRunFile = path.join(f_BOARD, 'runtime', 'dispatch', 'runs', \u0060manual-${f_ID}\u0060, 'run.json');","","function f_readJson(file) {","  return JSON.parse(fs.readFileSync(file, 'utf8'));","}","","// 私有：在某个目录下写一个文件（按需建父目录）。","function f_write(root, rel, text) {","  fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });","  fs.writeFileSync(path.join(root, rel), text);","}","","// 私有：dev 上主题带该单号的提交（按时间升序）。","function f_commitsOf(git, id) {","  return git.i_log().filter((commit) => commit.subject.includes(id));","}","","// 私有：让主仓里下一次 Git merge 返回错误，模拟合回被 Git 拒绝；返回撤销函数。","function f_failNextMerge() {","  let armed = true;","  mgr.command('git').t_onRun((call) => {","    if (!armed || call.options.cwd !== f_ROOT || call.argv[0] !== 'merge') return undefined;","    armed = false;","    return { status: 128, stdout: '', stderr: f_MERGE_DENIED };","  });","  return () => { armed = false; mgr.command('git').t_onRun(null); };","}","","// 私有：装配一个独立项目：内存卷里的看板目录、一个已计划条目、dev 上的一笔基线提交。","function f_world(t) {","  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });","  child.t_mock();","  t_installOs();","  t_installGit();","  t.after(() => { mgr.command('git').t_onRun(null); child.t_unmock(); fs.t_unmock(); });","  for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks', 'runtime/tasks']) {","    fs.mkdirSync(\u0060${f_BOARD}/${dir}\u0060, { recursive: true });","  }","  fs.writeFileSync(\u0060${f_ROOT}/package.json\u0060, \u0060${JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', bin: { atb: 'scripts/atb.mjs' } }, null, 2)}\\n\u0060);","  f_write(f_ROOT, 'node_modules/.keep', '');","  const title = \u0060手工开发重试收口示例 ${f_ID}\u0060;","  f_write(f_ROOT, \u0060${f_itemRel(f_ID)}/README.md\u0060, \u0060# ${f_ID} ${title}\\n\\n## 背景\\n\\n这是一条用于验证手工开发收口重试的示例需求，说明文字足够长。\\n\\n## 痛点\\n\\n收口提交失败后需要能用命令重试，说明文字足够长。\\n\\n## 规格\\n\\n认领后在独立工作区里开发，收口失败时可以用命令重试合回，说明文字足够长。\\n\u0060);","  f_write(f_ROOT, \u0060${f_itemRel(f_ID)}/design.md\u0060, \u0060# 设计 — ${f_ID}\\n\\n示例设计说明。\\n\u0060);","  f_write(f_ROOT, \u0060${f_itemRel(f_ID)}/test-cases.md\u0060, \u0060# 测试用例 — ${f_ID}\\n\\n## 用例统计\\n\\n示例：暂无可执行用例。\\n\u0060);","  fs.writeFileSync(\u0060${f_BOARD}/runtime/status/${f_ID}.json\u0060, JSON.stringify({","    id: f_ID, type: 'requirement', title, status: 'planned', parent: null, owner: null,","    createdAt: '2026-12-02T00:00:00.000Z', updatedAt: '2026-12-02T00:00:00.000Z',","    agentCompletedAt: null, lastReport: null, history: [],","  }));","  fs.writeFileSync(\u0060${f_ROOT}/.gitignore\u0060, 'agent-team-board/runtime/\\nnode_modules/\\n');","  const gitFace = i_gitFace(f_ROOT);","  gitFace.i_run(['init', '-b', 'dev']);","  gitFace.i_run(['add', '-A', '--', '.']);","  gitFace.i_run(['commit', '-m', 'chore: 测试基线']);","  return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git: gitFace };","}","","// 私有：手工开发认领后在工作区写实现、不带 --run 上报；上报前注入一次 Git merge 失败，让收口提交挂起。","// 调用方先自行认领并把工作区路径传进来（认领与上报之间可以插入别的操作）；返回挂起前的 dev 提交。","async function f_reportWithMergeFailure(t, agent, worktreePath) {","  f_write(worktreePath, 'src/fix.js', f_FIX_JS);","  const git = i_gitFace(f_ROOT);","  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();","  const undoMerge = f_failNextMerge();","  let report;","  try {","    report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);","  } finally { undoMerge(); }","  assert.equal(report.code, 0, \u0060上报本身应完成：${report.err || report.out}\u0060);","  return devBefore;","}","","// 私有：手工开发到「合回失败、条目待人工确认」的现场——认领后直接上报失败；返回各句柄与工作区路径。","async function f_suspendManualCloseout(t) {","  const { agent, git } = f_world(t);","  await agent.call(['claim', f_ID, '--by', 'w1']);","  const worktree = (await agent.json(['show', f_ID])).worktree;","  assert.equal(typeof worktree?.path, 'string', '认领后 atb show --json 应给出工作区路径');","  const devBefore = await f_reportWithMergeFailure(t, agent, worktree.path);","  return { agent, git, worktreePath: worktree.path, devBefore };","}","","/**"," * 场景：SC-BUG-01 手工开发合回失败挂起后，故障仍在时重试得到明确失败，故障撤销后再重试完成合回。"," * 输入：【命令】atb claim、工作区写实现、atb report（不带 --run，合回被 Git 拒绝）；保持故障执行 atb run autocommit manual-<单号>；撤销故障后再执行一次。"," * 预期：第一次重试不崩溃，返回 failed 并保留工作区与待人工确认记录，dev 不变；第二次重试完成合回——dev 出现本单提交、工作区删除、待人工确认清单不再有该条目、运行账本记为 committed。"," * 单号：BUG-20261202-001。"," */","test('SC-BUG-01 手工开发合回失败挂起后，故障仍在时重试得到明确失败，故障撤销后再重试完成合回', async function testManualRunRetryAfterMergeFailure(t) {","  const { agent, git } = f_world(t);","  const runId = \u0060manual-${f_ID}\u0060;","  // 输入：认领后还没上报就重试（运行仍在预留阶段）","  await agent.call(['claim', f_ID, '--by', 'w1']);","  const worktreePath = (await agent.json(['show', f_ID])).worktree?.path;","  assert.equal(typeof worktreePath, 'string', '认领后 atb show --json 应给出工作区路径');","  assert.equal(f_readJson(f_manualRunFile).phase, 'reserved', '认领后、上报前的手工运行应为 reserved');","  const early = await agent.run(['run', 'autocommit', runId]);","  const earlyText = early.out + early.err;","  // 预期 0：未上报的运行被守卫拦下，提示人话原因，不是 Node 内部错误","  assert.notEqual(early.code, 0, '未上报的运行不能重试自动提交');","  assert.match(earlyText, /只有回执核验通过（reported）的运行才能重试/, \u0060应提示只有已上报的运行才能重试：${earlyText}\u0060);","  assert.doesNotMatch(earlyText, /\"path\" argument/, \u0060守卫不得抛出 Node 内部类型错误：${earlyText}\u0060);","  const devBefore = await f_reportWithMergeFailure(t, agent, worktreePath);","  // 基线：运行账本没有批次号，条目在待人工确认清单里","  const runBefore = f_readJson(f_manualRunFile);","  assert.equal(runBefore.phase, 'reported', '上报后手工运行应为 reported');","  assert.equal(runBefore.batchId, null, '手工运行没有批次号');","  const confirmsBefore = await agent.json(['confirm', 'list']);","  assert.equal(confirmsBefore.items.some((item) => item.itemId === f_ID), true, \u0060合回失败后条目应在待人工确认清单里：${JSON.stringify(confirmsBefore)}\u0060);","  // 输入：故障仍在时重试","  const keepFault = f_failNextMerge();","  let first;","  try {","    first = await agent.run(['run', 'autocommit', runId]);","  } finally { keepFault(); }","  const firstText = first.out + first.err;","  // 预期 1：不崩溃，如实说明没合回、原因是什么","  assert.equal(/\"path\" argument/.test(firstText), false, \u0060重试不得抛出 Node 内部类型错误：${firstText}\u0060);","  assert.equal(/at (node:|Object\\.|file:\\/\\/)/.test(first.err), false, \u0060重试不得输出异常堆栈：${first.err}\u0060);","  assert.equal(first.code, 0, \u0060重试命令应正常返回并说明结果：${firstText}\u0060);","  assert.match(firstText, /未完成|失败|跳过/, \u0060重试输出应说明自动提交没有完成：${firstText}\u0060);","  assert.ok(firstText.includes(f_MERGE_DENIED.trim()), \u0060重试输出应带上 Git 拒绝的原因：${firstText}\u0060);","  const shownAfterFail = (await agent.json(['show', f_ID])).worktree;","  assert.equal(shownAfterFail?.state, 'merge-failed', '重试失败后工作区状态应是合回失败');","  assert.equal(fs.existsSync(worktreePath), true, '重试失败时工作区应保留');","  assert.equal(f_commitsOf(git, f_ID).length, 0, '重试失败时 dev 不应出现本单提交');","  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '重试失败时 dev 不应变化');","  const confirmsMid = await agent.json(['confirm', 'list']);","  assert.equal(confirmsMid.items.some((item) => item.itemId === f_ID), true, '重试失败后条目应仍在待人工确认清单里');","  // 输入：撤销故障后再次重试","  const second = await agent.run(['run', 'autocommit', runId]);","  const secondText = second.out + second.err;","  assert.equal(second.code, 0, \u0060撤销故障后重试应成功：${secondText}\u0060);","  // 预期 2：完成合回","  assert.match(secondText, /已完成 .* 的自动提交/, \u0060重试成功的输出应说明已完成自动提交：${secondText}\u0060);","  const commits = f_commitsOf(git, f_ID);","  assert.ok(commits.length > 0, '重试后 dev 上应出现本单的提交');","  assert.equal(git.i_isCommitted('src/fix.js'), true, '重试后本单实现应进入 dev');","  assert.equal(fs.existsSync(worktreePath), false, '重试成功后工作区应删除');","  const confirmsAfter = await agent.json(['confirm', 'list']);","  assert.equal(confirmsAfter.items.some((item) => item.itemId === f_ID), false, '重试成功后条目应退出待人工确认');","  const runAfter = f_readJson(f_manualRunFile);","  assert.equal(runAfter.autoCommit?.status, 'committed', \u0060重试后运行账本应记为 committed：${JSON.stringify(runAfter.autoCommit)}\u0060);","  assert.equal(runAfter.worktree?.state, 'merged', '重试后运行账本的工作区状态应是 merged');","});","","/**"," * 场景：SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重复提交。"," * 输入：【命令】合回失败挂起后 atb run autocommit manual-<单号> 成功；记下 dev 提交，再执行同一命令两次。"," * 预期：两次重复执行都不崩溃，dev 上本单提交与 HEAD 不变，不产生新提交。"," * 单号：BUG-20261202-001。"," */","test('SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重复提交', async function testManualRunRetryIsIdempotent(t) {","  const { agent, git } = await f_suspendManualCloseout(t);","  const runId = \u0060manual-${f_ID}\u0060;","  const first = await agent.run(['run', 'autocommit', runId]);","  assert.equal(first.code, 0, \u0060重试应成功：${first.out || first.err}\u0060);","  const headAfter = git.i_run(['rev-parse', 'HEAD']).stdout.trim();","  const commitsAfter = f_commitsOf(git, f_ID).length;","  assert.ok(commitsAfter > 0, '重试后 dev 上应出现本单的提交');","  // 输入：重复执行两次","  const again1 = await agent.run(['run', 'autocommit', runId]);","  const again2 = await agent.run(['run', 'autocommit', runId]);","  for (const [label, again] of [['第一次重复', again1], ['第二次重复', again2]]) {","    const text = again.out + again.err;","    // 预期：不崩溃，不新增提交","    assert.equal(/\"path\" argument/.test(text), false, \u0060${label}执行不得抛出 Node 内部类型错误：${text}\u0060);","    assert.equal(/at (node:|Object\\.|file:\\/\\/)/.test(again.err), false, \u0060${label}执行不得输出异常堆栈：${again.err}\u0060);","    assert.equal(again.code, 0, \u0060${label}执行应正常返回并说明结果：${text}\u0060);","    assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), headAfter, \u0060${label}执行不得改变 dev\u0060);","    assert.equal(f_commitsOf(git, f_ID).length, commitsAfter, \u0060${label}执行不得重复提交\u0060);","  }","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// BUG-20261202-001 atb run autocommit 对手工开发运行（manual-<单号>，没有批次号）重试收口提交的命令行黑盒用例。"},{"k":"add","t":"// atb 经 lite 虚拟 node 子进程执行真实入口（package.json 的 bin 声明），Git 走内存 Git（支持 worktree），"},{"k":"add","t":"// 项目数据只落 lite 内存卷。被测项目刻意不含 litenvi-node 清单：本单验证与依赖无关的重试入口，不混入用例登记门槛。"},{"k":"add","t":"// 工作区路径一律取自产品接口（atb show --json 的 worktree 字段）。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test, after } from 'node:test';"},{"k":"add","t":"import { fileURLToPath } from 'node:url';"},{"k":"add","t":"import fs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import os from 'litenvi-node/lite-os.mjs';"},{"k":"add","t":"import path from 'node:path';"},{"k":"add","t":"import child from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';"},{"k":"add","t":"import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';"},{"k":"add","t":"import { i_gitFace } from '../../lib/atb-git-proxy.mjs';"},{"k":"add","t":"import { i_createMockAgent } from '../../lib/mock-agent.mjs';"},{"k":"add","t":""},{"k":"add","t":"// 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。"},{"k":"add","t":"const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-autocommit-manual-')));"},{"k":"add","t":"const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));"},{"k":"add","t":"const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));"},{"k":"add","t":"const f_BOARD = \u0060${f_ROOT}/agent-team-board\u0060;"},{"k":"add","t":"const f_ID = 'REQ-20261008-001';"},{"k":"add","t":"const f_FIX_JS = 'export const fix = 1;\\n';"},{"k":"add","t":"const f_MERGE_DENIED = 'fatal: fixture: merge denied\\n';"},{"k":"add","t":"after(() => { fs.t_unmock(); fs.rmSync(f_ROOT, { recursive: true, force: true }); });"},{"k":"add","t":""},{"k":"add","t":"// 私有：条目在仓库里的相对目录（看板数据区）。"},{"k":"add","t":"const f_itemRel = (id) => \u0060agent-team-board/data/requirements/${id}\u0060;"},{"k":"add","t":"// 私有：手工开发的运行账本（认领时生成，运行编号固定为 manual-<单号>，没有批次号）。"},{"k":"add","t":"const f_manualRunFile = path.join(f_BOARD, 'runtime', 'dispatch', 'runs', \u0060manual-${f_ID}\u0060, 'run.json');"},{"k":"add","t":""},{"k":"add","t":"function f_readJson(file) {"},{"k":"add","t":"  return JSON.parse(fs.readFileSync(file, 'utf8'));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：在某个目录下写一个文件（按需建父目录）。"},{"k":"add","t":"function f_write(root, rel, text) {"},{"k":"add","t":"  fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });"},{"k":"add","t":"  fs.writeFileSync(path.join(root, rel), text);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：dev 上主题带该单号的提交（按时间升序）。"},{"k":"add","t":"function f_commitsOf(git, id) {"},{"k":"add","t":"  return git.i_log().filter((commit) => commit.subject.includes(id));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：让主仓里下一次 Git merge 返回错误，模拟合回被 Git 拒绝；返回撤销函数。"},{"k":"add","t":"function f_failNextMerge() {"},{"k":"add","t":"  let armed = true;"},{"k":"add","t":"  mgr.command('git').t_onRun((call) => {"},{"k":"add","t":"    if (!armed || call.options.cwd !== f_ROOT || call.argv[0] !== 'merge') return undefined;"},{"k":"add","t":"    armed = false;"},{"k":"add","t":"    return { status: 128, stdout: '', stderr: f_MERGE_DENIED };"},{"k":"add","t":"  });"},{"k":"add","t":"  return () => { armed = false; mgr.command('git').t_onRun(null); };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：装配一个独立项目：内存卷里的看板目录、一个已计划条目、dev 上的一笔基线提交。"},{"k":"add","t":"function f_world(t) {"},{"k":"add","t":"  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });"},{"k":"add","t":"  child.t_mock();"},{"k":"add","t":"  t_installOs();"},{"k":"add","t":"  t_installGit();"},{"k":"add","t":"  t.after(() => { mgr.command('git').t_onRun(null); child.t_unmock(); fs.t_unmock(); });"},{"k":"add","t":"  for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks', 'runtime/tasks']) {"},{"k":"add","t":"    fs.mkdirSync(\u0060${f_BOARD}/${dir}\u0060, { recursive: true });"},{"k":"add","t":"  }"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/package.json\u0060, \u0060${JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', bin: { atb: 'scripts/atb.mjs' } }, null, 2)}\\n\u0060);"},{"k":"add","t":"  f_write(f_ROOT, 'node_modules/.keep', '');"},{"k":"add","t":"  const title = \u0060手工开发重试收口示例 ${f_ID}\u0060;"},{"k":"add","t":"  f_write(f_ROOT, \u0060${f_itemRel(f_ID)}/README.md\u0060, \u0060# ${f_ID} ${title}\\n\\n## 背景\\n\\n这是一条用于验证手工开发收口重试的示例需求，说明文字足够长。\\n\\n## 痛点\\n\\n收口提交失败后需要能用命令重试，说明文字足够长。\\n\\n## 规格\\n\\n认领后在独立工作区里开发，收口失败时可以用命令重试合回，说明文字足够长。\\n\u0060);"},{"k":"add","t":"  f_write(f_ROOT, \u0060${f_itemRel(f_ID)}/design.md\u0060, \u0060# 设计 — ${f_ID}\\n\\n示例设计说明。\\n\u0060);"},{"k":"add","t":"  f_write(f_ROOT, \u0060${f_itemRel(f_ID)}/test-cases.md\u0060, \u0060# 测试用例 — ${f_ID}\\n\\n## 用例统计\\n\\n示例：暂无可执行用例。\\n\u0060);"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_BOARD}/runtime/status/${f_ID}.json\u0060, JSON.stringify({"},{"k":"add","t":"    id: f_ID, type: 'requirement', title, status: 'planned', parent: null, owner: null,"},{"k":"add","t":"    createdAt: '2026-12-02T00:00:00.000Z', updatedAt: '2026-12-02T00:00:00.000Z',"},{"k":"add","t":"    agentCompletedAt: null, lastReport: null, history: [],"},{"k":"add","t":"  }));"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/.gitignore\u0060, 'agent-team-board/runtime/\\nnode_modules/\\n');"},{"k":"add","t":"  const gitFace = i_gitFace(f_ROOT);"},{"k":"add","t":"  gitFace.i_run(['init', '-b', 'dev']);"},{"k":"add","t":"  gitFace.i_run(['add', '-A', '--', '.']);"},{"k":"add","t":"  gitFace.i_run(['commit', '-m', 'chore: 测试基线']);"},{"k":"add","t":"  return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git: gitFace };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：手工开发认领后在工作区写实现、不带 --run 上报；上报前注入一次 Git merge 失败，让收口提交挂起。"},{"k":"add","t":"// 调用方先自行认领并把工作区路径传进来（认领与上报之间可以插入别的操作）；返回挂起前的 dev 提交。"},{"k":"add","t":"async function f_reportWithMergeFailure(t, agent, worktreePath) {"},{"k":"add","t":"  f_write(worktreePath, 'src/fix.js', f_FIX_JS);"},{"k":"add","t":"  const git = i_gitFace(f_ROOT);"},{"k":"add","t":"  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();"},{"k":"add","t":"  const undoMerge = f_failNextMerge();"},{"k":"add","t":"  let report;"},{"k":"add","t":"  try {"},{"k":"add","t":"    report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);"},{"k":"add","t":"  } finally { undoMerge(); }"},{"k":"add","t":"  assert.equal(report.code, 0, \u0060上报本身应完成：${report.err || report.out}\u0060);"},{"k":"add","t":"  return devBefore;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：手工开发到「合回失败、条目待人工确认」的现场——认领后直接上报失败；返回各句柄与工作区路径。"},{"k":"add","t":"async function f_suspendManualCloseout(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t);"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'w1']);"},{"k":"add","t":"  const worktree = (await agent.json(['show', f_ID])).worktree;"},{"k":"add","t":"  assert.equal(typeof worktree?.path, 'string', '认领后 atb show --json 应给出工作区路径');"},{"k":"add","t":"  const devBefore = await f_reportWithMergeFailure(t, agent, worktree.path);"},{"k":"add","t":"  return { agent, git, worktreePath: worktree.path, devBefore };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-BUG-01 手工开发合回失败挂起后，故障仍在时重试得到明确失败，故障撤销后再重试完成合回。"},{"k":"add","t":" * 输入：【命令】atb claim、工作区写实现、atb report（不带 --run，合回被 Git 拒绝）；保持故障执行 atb run autocommit manual-<单号>；撤销故障后再执行一次。"},{"k":"add","t":" * 预期：第一次重试不崩溃，返回 failed 并保留工作区与待人工确认记录，dev 不变；第二次重试完成合回——dev 出现本单提交、工作区删除、待人工确认清单不再有该条目、运行账本记为 committed。"},{"k":"add","t":" * 单号：BUG-20261202-001。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-BUG-01 手工开发合回失败挂起后，故障仍在时重试得到明确失败，故障撤销后再重试完成合回', async function testManualRunRetryAfterMergeFailure(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t);"},{"k":"add","t":"  const runId = \u0060manual-${f_ID}\u0060;"},{"k":"add","t":"  // 输入：认领后还没上报就重试（运行仍在预留阶段）"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'w1']);"},{"k":"add","t":"  const worktreePath = (await agent.json(['show', f_ID])).worktree?.path;"},{"k":"add","t":"  assert.equal(typeof worktreePath, 'string', '认领后 atb show --json 应给出工作区路径');"},{"k":"add","t":"  assert.equal(f_readJson(f_manualRunFile).phase, 'reserved', '认领后、上报前的手工运行应为 reserved');"},{"k":"add","t":"  const early = await agent.run(['run', 'autocommit', runId]);"},{"k":"add","t":"  const earlyText = early.out + early.err;"},{"k":"add","t":"  // 预期 0：未上报的运行被守卫拦下，提示人话原因，不是 Node 内部错误"},{"k":"add","t":"  assert.notEqual(early.code, 0, '未上报的运行不能重试自动提交');"},{"k":"add","t":"  assert.match(earlyText, /只有回执核验通过（reported）的运行才能重试/, \u0060应提示只有已上报的运行才能重试：${earlyText}\u0060);"},{"k":"add","t":"  assert.doesNotMatch(earlyText, /\"path\" argument/, \u0060守卫不得抛出 Node 内部类型错误：${earlyText}\u0060);"},{"k":"add","t":"  const devBefore = await f_reportWithMergeFailure(t, agent, worktreePath);"},{"k":"add","t":"  // 基线：运行账本没有批次号，条目在待人工确认清单里"},{"k":"add","t":"  const runBefore = f_readJson(f_manualRunFile);"},{"k":"add","t":"  assert.equal(runBefore.phase, 'reported', '上报后手工运行应为 reported');"},{"k":"add","t":"  assert.equal(runBefore.batchId, null, '手工运行没有批次号');"},{"k":"add","t":"  const confirmsBefore = await agent.json(['confirm', 'list']);"},{"k":"add","t":"  assert.equal(confirmsBefore.items.some((item) => item.itemId === f_ID), true, \u0060合回失败后条目应在待人工确认清单里：${JSON.stringify(confirmsBefore)}\u0060);"},{"k":"add","t":"  // 输入：故障仍在时重试"},{"k":"add","t":"  const keepFault = f_failNextMerge();"},{"k":"add","t":"  let first;"},{"k":"add","t":"  try {"},{"k":"add","t":"    first = await agent.run(['run', 'autocommit', runId]);"},{"k":"add","t":"  } finally { keepFault(); }"},{"k":"add","t":"  const firstText = first.out + first.err;"},{"k":"add","t":"  // 预期 1：不崩溃，如实说明没合回、原因是什么"},{"k":"add","t":"  assert.equal(/\"path\" argument/.test(firstText), false, \u0060重试不得抛出 Node 内部类型错误：${firstText}\u0060);"},{"k":"add","t":"  assert.equal(/at (node:|Object\\.|file:\\/\\/)/.test(first.err), false, \u0060重试不得输出异常堆栈：${first.err}\u0060);"},{"k":"add","t":"  assert.equal(first.code, 0, \u0060重试命令应正常返回并说明结果：${firstText}\u0060);"},{"k":"add","t":"  assert.match(firstText, /未完成|失败|跳过/, \u0060重试输出应说明自动提交没有完成：${firstText}\u0060);"},{"k":"add","t":"  assert.ok(firstText.includes(f_MERGE_DENIED.trim()), \u0060重试输出应带上 Git 拒绝的原因：${firstText}\u0060);"},{"k":"add","t":"  const shownAfterFail = (await agent.json(['show', f_ID])).worktree;"},{"k":"add","t":"  assert.equal(shownAfterFail?.state, 'merge-failed', '重试失败后工作区状态应是合回失败');"},{"k":"add","t":"  assert.equal(fs.existsSync(worktreePath), true, '重试失败时工作区应保留');"},{"k":"add","t":"  assert.equal(f_commitsOf(git, f_ID).length, 0, '重试失败时 dev 不应出现本单提交');"},{"k":"add","t":"  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '重试失败时 dev 不应变化');"},{"k":"add","t":"  const confirmsMid = await agent.json(['confirm', 'list']);"},{"k":"add","t":"  assert.equal(confirmsMid.items.some((item) => item.itemId === f_ID), true, '重试失败后条目应仍在待人工确认清单里');"},{"k":"add","t":"  // 输入：撤销故障后再次重试"},{"k":"add","t":"  const second = await agent.run(['run', 'autocommit', runId]);"},{"k":"add","t":"  const secondText = second.out + second.err;"},{"k":"add","t":"  assert.equal(second.code, 0, \u0060撤销故障后重试应成功：${secondText}\u0060);"},{"k":"add","t":"  // 预期 2：完成合回"},{"k":"add","t":"  assert.match(secondText, /已完成 .* 的自动提交/, \u0060重试成功的输出应说明已完成自动提交：${secondText}\u0060);"},{"k":"add","t":"  const commits = f_commitsOf(git, f_ID);"},{"k":"add","t":"  assert.ok(commits.length > 0, '重试后 dev 上应出现本单的提交');"},{"k":"add","t":"  assert.equal(git.i_isCommitted('src/fix.js'), true, '重试后本单实现应进入 dev');"},{"k":"add","t":"  assert.equal(fs.existsSync(worktreePath), false, '重试成功后工作区应删除');"},{"k":"add","t":"  const confirmsAfter = await agent.json(['confirm', 'list']);"},{"k":"add","t":"  assert.equal(confirmsAfter.items.some((item) => item.itemId === f_ID), false, '重试成功后条目应退出待人工确认');"},{"k":"add","t":"  const runAfter = f_readJson(f_manualRunFile);"},{"k":"add","t":"  assert.equal(runAfter.autoCommit?.status, 'committed', \u0060重试后运行账本应记为 committed：${JSON.stringify(runAfter.autoCommit)}\u0060);"},{"k":"add","t":"  assert.equal(runAfter.worktree?.state, 'merged', '重试后运行账本的工作区状态应是 merged');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重复提交。"},{"k":"add","t":" * 输入：【命令】合回失败挂起后 atb run autocommit manual-<单号> 成功；记下 dev 提交，再执行同一命令两次。"},{"k":"add","t":" * 预期：两次重复执行都不崩溃，dev 上本单提交与 HEAD 不变，不产生新提交。"},{"k":"add","t":" * 单号：BUG-20261202-001。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-BUG-02 手工开发重试合回成功后，再执行同一命令不重复提交', async function testManualRunRetryIsIdempotent(t) {"},{"k":"add","t":"  const { agent, git } = await f_suspendManualCloseout(t);"},{"k":"add","t":"  const runId = \u0060manual-${f_ID}\u0060;"},{"k":"add","t":"  const first = await agent.run(['run', 'autocommit', runId]);"},{"k":"add","t":"  assert.equal(first.code, 0, \u0060重试应成功：${first.out || first.err}\u0060);"},{"k":"add","t":"  const headAfter = git.i_run(['rev-parse', 'HEAD']).stdout.trim();"},{"k":"add","t":"  const commitsAfter = f_commitsOf(git, f_ID).length;"},{"k":"add","t":"  assert.ok(commitsAfter > 0, '重试后 dev 上应出现本单的提交');"},{"k":"add","t":"  // 输入：重复执行两次"},{"k":"add","t":"  const again1 = await agent.run(['run', 'autocommit', runId]);"},{"k":"add","t":"  const again2 = await agent.run(['run', 'autocommit', runId]);"},{"k":"add","t":"  for (const [label, again] of [['第一次重复', again1], ['第二次重复', again2]]) {"},{"k":"add","t":"    const text = again.out + again.err;"},{"k":"add","t":"    // 预期：不崩溃，不新增提交"},{"k":"add","t":"    assert.equal(/\"path\" argument/.test(text), false, \u0060${label}执行不得抛出 Node 内部类型错误：${text}\u0060);"},{"k":"add","t":"    assert.equal(/at (node:|Object\\.|file:\\/\\/)/.test(again.err), false, \u0060${label}执行不得输出异常堆栈：${again.err}\u0060);"},{"k":"add","t":"    assert.equal(again.code, 0, \u0060${label}执行应正常返回并说明结果：${text}\u0060);"},{"k":"add","t":"    assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), headAfter, \u0060${label}执行不得改变 dev\u0060);"},{"k":"add","t":"    assert.equal(f_commitsOf(git, f_ID).length, commitsAfter, \u0060${label}执行不得重复提交\u0060);"},{"k":"add","t":"  }"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"a4814cf","subject":"fix: atb run autocommit 对手工开发运行（manual-单号，无批次号）重试收口提交时崩溃：path 参数为 null BUG-20261202-001","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-001/README.md","status":"A"},{"path":"agent-team-board/data/bugs/BUG-20261202-001/design.md","status":"A"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":2,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```

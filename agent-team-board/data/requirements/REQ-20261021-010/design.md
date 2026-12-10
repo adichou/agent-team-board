@@ -1,19 +1,5 @@
-# 设计 — REQ-20261021-010 按业务目录拆分黑盒测试公共方法
+# 设计
 
-> 由 Agent 在 /dev 开发前补充，人可随时批注。
+公共 utils 保留 openBoard、clipboard、PROJECT_ROOT、BOARD_ROOT。需求目录 req-util 提供 itemDirectory、lane、row、readState、readItems、openItem；设置目录 setting_util 提供 openHomepageSettings。使用现有命名导出函数，无需新增类或兼容转发。
 
-## 背景
-
-## 方案
-
-（技术选型、接口设计、影响面）
-
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
-
-## 风险与边界
+两个业务工具依赖公共 utils，互不依赖。baord-data 引用公共常量和需求条目路径方法；任何工具模块不得导入 baord-data。现有用例仅调整导入，保留全部动作与断言。

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>需求详情 · 待确认内容高亮</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f9;
+      --panel: #fff;
+      --text: #1b2434;
+      --muted: #58657b;
+      --border: #e2e7ef;
+      --primary: #2563eb;
+      --accent: #b45309;
+      --pending: #fff4df;
+      --warn: #b42318;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e131b;
+        --panel: #161d29;
+        --text: #e5eaf3;
+        --muted: #aab6c9;
+        --border: #263041;
+        --primary: #93c5fd;
+        --accent: #fbbf24;
+        --pending: #352d21;
+        --warn: #fda4af;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--text); background: var(--bg); font: 15px/1.6 system-ui, sans-serif; }
+    button, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--primary); }
+    main, aside { width: min(800px, calc(100% - 32px)); margin-inline: auto; }
+    main { margin-top: 28px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px #202e4415; }
+    header { padding: 20px 24px 0; border-bottom: 1px solid var(--border); }
+    header small { color: var(--muted); }
+    h1 { margin: 4px 0 14px; font-size: clamp(19px, 4vw, 24px); }
+    [role="tablist"] { display: flex; flex-wrap: wrap; gap: 20px; }
+    [role="tab"] { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); padding: 8px 2px; }
+    [role="tab"][aria-selected="true"] { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+    button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+    article { padding: 20px 24px; min-height: 330px; overflow-wrap: anywhere; }
+    h2 { font-size: 17px; margin: 0 0 8px; }
+    h3 { font-size: 15px; margin: 10px 0 4px; }
+    p { margin: 4px 0 16px; }
+    ul, ol { margin: 6px 0 12px; padding-inline-start: 24px; }
+    .pending { border-inline-start: 3px solid var(--accent); background: var(--pending); border-radius: 4px; padding: 8px 12px; margin-block-end: 12px; }
+    .pending ul, .pending ol { margin-block-end: 4px; }
+    .feedback { color: var(--muted); padding: 18px 0; }
+    .feedback.error { color: var(--warn); }
+    select { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; }
+    aside { margin-block: 14px 24px; display: flex; align-items: center; gap: 10px; color: var(--muted); }
+    @media (max-width: 480px) {
+      main { margin-top: 12px; }
+      header, article { padding-inline: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <small>需求详情</small>
+      <h1>通知发送安排</h1>
+      <div role="tablist" aria-label="条目文档">
+        <button type="button" id="info-tab" role="tab" aria-controls="document" aria-selected="false" tabindex="-1" data-doc="info">基本信息</button>
+        <button type="button" id="readme-tab" role="tab" aria-controls="document" aria-selected="true" data-doc="readme">需求说明</button>
+        <button type="button" id="design-tab" role="tab" aria-controls="document" aria-selected="false" tabindex="-1" data-doc="design">设计文档</button>
+      </div>
+    </header>
+    <article id="document" role="tabpanel" aria-labelledby="readme-tab" tabindex="0" aria-live="polite"></article>
+  </main>
+  <aside>
+    <label for="example">演示状态</label>
+    <select id="example">
+      <option value="normal">有待确认项</option>
+      <option value="plain">无待确认项</option>
+      <option value="missing">文档尚未创建</option>
+      <option value="loading">加载中</option>
+      <option value="failed">读取失败</option>
+    </select>
+  </aside>
+
+  <template id="info">
+    <h2>通知发送安排</h2>
+    <p>通知维护人员在发布前核对发送计划。</p>
+  </template>
+  <template id="readme">
+    <h2>背景</h2>
+    <p>维护人员需要在发布前安排通知。</p>
+    <section class="pending" aria-labelledby="section-pending">
+      <h2 id="section-pending">待确认事项</h2>
+      <h3>发送时间</h3>
+      <ol><li>周末是否继续发送通知？</li><li>发送窗口由哪个角色确认？</li></ol>
+    </section>
+    <h2>实施清单</h2>
+    <p>保留现有通知入口。</p>
+  </template>
+  <template id="design">
+    <h2>发送方案</h2>
+    <p>记录每一批通知的处理结果。</p>
+    <p class="pending"><strong>待确认：</strong>失败通知保留多久？可参见<a href="#records">记录字段</a>。</p>
+    <ul>
+      <li class="pending">待确认: 是否需要记录重发原因？</li>
+      <li>发送记录包含时间和结果。</li>
+    </ul>
+    <h2 id="records">记录字段</h2>
+    <p>每次发送记录批次编号、结束时间和状态。</p>
+    <div class="pending">
+      <strong>待确认：</strong>
+      <ol><li>由哪位值班人复核失败记录？</li></ol>
+    </div>
+  </template>
+  <template id="plain">
+    <h2>处理范围</h2>
+    <p>发送依照已确认的时间安排执行。</p>
+  </template>
+  <template id="missing"><p class="feedback">该文档尚未创建。</p></template>
+  <template id="loading"><p class="feedback" role="status">加载中…</p></template>
+  <template id="failed">
+    <p class="feedback error" role="alert">读取文档失败。切换到「基本信息」后可重新打开文档。</p>
+  </template>
+  <script>
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    const container = document.querySelector('#document');
+    const selector = document.querySelector('#example');
+    let currentTab = tabs[1];
+
+    function render() {
+      const info = currentTab.dataset.doc === 'info';
+      const template = info || selector.value === 'normal' ? currentTab.dataset.doc : selector.value;
+      container.replaceChildren(document.querySelector('#' + template).content.cloneNode(true));
+      container.setAttribute('aria-busy', String(!info && selector.value === 'loading'));
+      selector.disabled = info;
+    }
+
+    function selectTab(tab) {
+      if (currentTab !== tab) selector.value = 'normal';
+      currentTab = tab;
+      for (const candidate of tabs) {
+        candidate.setAttribute('aria-selected', String(candidate === tab));
+        candidate.tabIndex = candidate === tab ? 0 : -1;
+      }
+      container.setAttribute('aria-labelledby', tab.id);
+      render();
+    }
+
+    for (const tab of tabs) {
+      tab.addEventListener('click', () => selectTab(tab));
+      tab.addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        const direction = event.key === 'ArrowLeft' ? -1 : 1;
+        const next = tabs[(tabs.indexOf(tab) + direction + tabs.length) % tabs.length];
+        selectTab(next);
+        next.focus();
+      });
+    }
+
+    selector.addEventListener('change', render);
+
+    render();
+  </script>
+</body>
+</html>

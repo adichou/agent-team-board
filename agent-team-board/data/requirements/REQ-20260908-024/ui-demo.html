@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20260908-024 · AI 测试 loop · 可交互演示</title>
+<!--
+  单文件可交互演示：无外网依赖、无构建步骤，浏览器直接打开。
+  对应 README「#### 8. 界面」与用例 8.1～8.8：看板待测试档「▶ AI 测试」入口（8.1）、
+  任务页签「AI 测试 loop」分区布局（8.2：一级页签紧挨 AI 分析 / AI 开发；运行中按
+  概况 / 队列 / 提示词 / 记录 二级页签归组）、队列已空与运行中点「开始」的提示（8.3 / 8.4）、
+  「终止本轮」二次确认与之后再开始（8.5）、运行展示（当前条目 / 已用时长 / 计数 /
+  记录逐条绿红，8.6）、加载中与读取失败文字（8.7）、中英文同步（8.8，右上角切换）。
+  全部数据为虚构演示数据，不连接服务、不创建真实运行；文案取自 scripts/web/i18n.js 的真实中英文。
+  操作入口：顶部「演示场景」切换面板状态；「▶ AI 测试」按钮演示看板入口跳转。
+-->
+<style>
+:root{
+  --p:#ffffff; --bg:#f4f6f9; --t:#1b2434; --m:#66748c; --b:#e2e7ef;
+  --a:#2563eb; --soft:#eef2fb; --ok:#047857; --okbg:#ecfdf5;
+  --warn:#dc2626; --warnbg:rgba(220,38,38,.12);
+  --amber:#d97706; --amberbg:rgba(217,119,6,.14);
+  --info:#1d4ed8; --infobg:#eff6ff; --grey:#6b7280; --greybg:rgba(107,114,128,.16);
+  --shadow:0 1px 3px rgba(20,30,50,.08),0 4px 14px rgba(20,30,50,.06);
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --p:#161d29; --bg:#0e131b; --t:#e5eaf3; --m:#8b98ad; --b:#263041;
+  --a:#3b82f6; --soft:rgba(129,140,248,.14); --okbg:#12261c; --ok:#4ade80;
+  --warn:#f87171; --warnbg:rgba(248,113,113,.14);
+  --amber:#fbbf24; --amberbg:rgba(251,191,36,.16);
+  --info:#93b4ff; --infobg:rgba(59,130,246,.14); --grey:#9ca3af; --greybg:rgba(156,163,175,.16);
+  --shadow:0 1px 3px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.35);
+}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;color:var(--t);background:var(--bg)}
+button{font:inherit;color:inherit;background:var(--p);border:1px solid var(--b);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--m)}
+button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--a);border-color:var(--a);color:#fff}
+button.danger{color:var(--warn);border-color:var(--warn)}
+.muted{color:var(--m)}
+.small{font-size:12px}
+.link{color:var(--a);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.wrap{max-width:1020px;margin:0 auto;padding:0 14px 60px}
+
+/* 演示工具条（不属于产品界面） */
+.demo{border:1px dashed var(--m);border-radius:10px;padding:10px 12px;margin:14px 0}
+.demo h1{font-size:15px;margin:0 0 6px}
+.demo p{margin:4px 0;font-size:12px;color:var(--m)}
+.demo .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.demo .row button{font-size:12px;padding:4px 10px;border-radius:999px}
+.demo .row button[aria-pressed="true"]{background:var(--a);border-color:var(--a);color:#fff}
+.demo .row .lbl{font-size:12px;color:var(--m)}
+
+/* 看板示意 */
+.board{background:var(--p);border:1px solid var(--b);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px;margin-bottom:14px}
+.board h3{margin:0 0 8px;font-size:13px;font-weight:600}
+.lanes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.lanes span{padding:3px 10px;border:1px solid var(--b);border-radius:999px;font-size:12px;color:var(--m)}
+.lanes .on{color:#7c3aed;border-color:#7c3aed;background:rgba(124,58,237,.1)}
+.lane-quick{display:flex;justify-content:flex-end;margin:2px 0 8px}
+.queue-list{list-style:none;margin:0;padding:0}
+.queue-list li{display:flex;gap:10px;align-items:baseline;padding:7px 6px;border-bottom:1px solid var(--b);font-size:13px}
+.queue-list li:last-child{border-bottom:none}
+.flag{font-size:11px;color:#7c3aed;border:1px solid currentColor;border-radius:4px;padding:0 5px}
+
+/* 任务页签（一级 / 二级） */
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--b);padding:0 2px}
+.tabs .tab{border:none;background:none;border-radius:8px 8px 0 0;padding:7px 14px;color:var(--m);font-size:13px}
+.tabs .tab.active{color:var(--a);box-shadow:inset 0 -2px 0 var(--a);background:var(--soft)}
+.panel{background:var(--p);border:1px solid var(--b);border-top:none;border-radius:0 0 10px 10px;padding:14px 16px;min-height:340px}
+.subtabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}
+.subtabs .tab{border:1px solid var(--b);border-radius:999px;padding:3px 12px;font-size:12px}
+.subtabs .tab.active{border-color:var(--a);color:var(--a);background:var(--soft)}
+
+/* 启动区 / 概况 */
+h4.dev-loop{margin:2px 0 10px;font-size:15px}
+.cx-head-line{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.batch-status-line{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.chip{display:inline-block;font-size:11px;border-radius:999px;padding:2px 10px;border:1px solid transparent}
+.chip.batch-st.s-running{background:var(--amberbg);color:var(--amber)}
+.chip.batch-st.s-merging{background:var(--infobg);color:var(--info)}
+.chip.batch-st.s-finished{background:var(--okbg);color:var(--ok)}
+.chip.batch-st.s-aborted{background:var(--greybg);color:var(--grey)}
+.chip.kind-req{background:rgba(79,70,229,.12);color:#4f46e5}
+.chip.rs-done{background:var(--okbg);color:var(--ok)}
+.chip.rs-failed{background:var(--warnbg);color:var(--warn)}
+.chip.rs-in-flight{background:var(--bg);color:var(--m);border-color:var(--b)}
+.notice{border-radius:8px;padding:9px 12px;font-size:12.5px;background:var(--soft);margin:8px 0}
+.notice.warn{background:var(--warnbg);color:var(--warn)}
+.notice.ok{background:var(--okbg);color:var(--ok)}
+.meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 14px;border:1px solid var(--b);border-radius:10px;padding:12px;margin:10px 0}
+.meta-grid label{display:block;font-size:11px;color:var(--m);margin-bottom:2px}
+.meta-grid span{font-size:12.5px;word-break:break-all}
+.task-stats{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;margin:10px 0;border:1px solid var(--b);border-radius:10px;padding:8px 12px}
+.task-stats b{margin-left:4px}
+
+/* 待测试队列 */
+.task-queue{margin-top:14px;border:1px solid var(--b);border-radius:10px;padding:10px 12px}
+.dep-toolbar{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--m)}
+
+/* 记录表 */
+.attempt-table-wrap{overflow-x:auto;margin-top:8px}
+.attempt-table{width:100%;border-collapse:collapse;font-size:12.5px;text-align:left}
+.attempt-table th{color:var(--m);font-weight:500;border-bottom:1px solid var(--b);padding:6px 10px;font-size:12px;white-space:nowrap}
+.attempt-table td{border-bottom:1px solid var(--b);padding:8px 10px;vertical-align:top}
+.qa-cases{list-style:none;margin:0;padding:0;display:grid;gap:4px;min-width:160px}
+.qa-case{display:flex;align-items:baseline;gap:6px}
+.qa-case .chip{font-size:11px;flex:none}
+.qa-case.qa-green .chip{background:var(--okbg);color:var(--ok)}
+.qa-case.qa-red .chip{background:var(--warnbg);color:var(--warn)}
+
+/* 提示词 */
+.batch-prompt{white-space:pre-wrap;word-break:break-word;border:1px solid var(--b);border-radius:10px;background:var(--bg);padding:12px;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:260px;overflow:auto;margin:8px 0 0}
+
+/* toast 与确认框 */
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:60}
+.toast{background:var(--p);border:1px solid var(--b);border-left:3px solid var(--a);border-radius:8px;box-shadow:var(--shadow);padding:10px 14px;font-size:12.5px;max-width:420px}
+.toast.err{border-left-color:var(--warn);color:var(--warn)}
+#mask{position:fixed;inset:0;background:rgba(10,15,25,.45);display:none;align-items:center;justify-content:center;z-index:70}
+#mask.show{display:flex}
+.confirm-card{background:var(--p);border:1px solid var(--b);border-radius:12px;box-shadow:var(--shadow);max-width:460px;margin:16px;padding:16px 18px}
+.confirm-card h5{margin:0 0 8px;font-size:14px}
+.confirm-card .msg{font-size:12.5px;color:var(--m);margin:0 0 14px}
+.confirm-card .btns{display:flex;justify-content:flex-end;gap:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="demo">
+    <h1 data-i="demoTitle">REQ-20260908-024 · AI 测试 loop · 可交互演示（虚构数据）</h1>
+    <p data-i="demoLine1">本页演示看板「AI 测试」入口与任务页签「AI 测试 loop」分区的布局、交互与状态反馈，对应用例 8.1～8.8。全部数据为演示数据，不会创建真实运行。</p>
+    <p data-i="demoLine2">建议顺序：① 在下方看板示意里点「▶ AI 测试」看入口跳转（8.1）→ ② 在任务页签里按场景切换并点「开始 / 复制调度提示词 / 终止本轮」看各状态反馈（8.2～8.7）→ ③ 右上「EN」切换中英文（8.8）。</p>
+    <div class="row">
+      <span class="lbl" data-i="sceneLabel">演示场景：</span>
+      <button data-scene="ready" aria-pressed="true" data-i="scReady">未运行 · 有队列</button>
+      <button data-scene="empty" aria-pressed="false" data-i="scEmpty">未运行 · 队列空</button>
+      <button data-scene="running" aria-pressed="false" data-i="scRunning">运行中</button>
+      <button data-scene="aborted" aria-pressed="false" data-i="scAborted">已终止</button>
+      <button data-scene="finished" aria-pressed="false" data-i="scFinished">已结束</button>
+      <button data-scene="loading" aria-pressed="false" data-i="scLoading">加载中</button>
+      <button data-scene="error" aria-pressed="false" data-i="scError">读取失败</button>
+      <button data-scene="refresh" aria-pressed="false" data-i="scRefresh">刷新失败（保留上次结果）</button>
+    </div>
+    <div class="row">
+      <span class="lbl" data-i="langLabel">界面语言：</span>
+      <button data-lang="zh" aria-pressed="true">中文</button>
+      <button data-lang="en" aria-pressed="false">EN</button>
+      <span class="lbl" data-i="viewLabel">视图：</span>
+      <button data-view="board" aria-pressed="true" data-i="viewBoard">看板（待测试档）</button>
+      <button data-view="tasks" aria-pressed="false" data-i="viewTasks">任务页签</button>
+    </div>
+  </div>
+
+  <!-- 8.1 看板待测试档入口 -->
+  <section class="board" id="boardView">
+    <h3 data-i="boardTitle">看板 · 条目列表（待测试档）</h3>
+    <div class="lanes">
+      <span data-i="laneSubmitted">已提交</span>
+      <span data-i="laneAccepted">已接受</span>
+      <span data-i="lanePlanned">已计划</span>
+      <span data-i="laneDeveloping">开发中</span>
+      <span class="on" data-i="laneInTest">待测试</span>
+      <span data-i="laneDone">已完成</span>
+    </div>
+    <div class="lane-quick">
+      <button id="entryTest" title-pos="true" data-title-ok="点击跳到任务页「AI 测试」分区：AI 测试给待测试条目只补用例，与勾选无关" data-title-no="暂无待测试条目：条目开发上报后进入待测试队列">▶ <span data-i="entryLabel">AI 测试</span></button>
+    </div>
+    <ul class="queue-list" id="boardList"></ul>
+    <p class="muted small" id="boardEmpty" hidden data-i="boardEmpty">（演示：待测试档没有条目时入口禁用，悬停可见原因提示）</p>
+  </section>
+
+  <!-- 8.2～8.7 任务页签 -->
+  <section id="taskView" hidden>
+    <nav class="tabs" id="mainTabs">
+      <button class="tab" data-bmode="refine" data-i="tabRefine">AI 分析</button>
+      <button class="tab" data-bmode="develop" data-i="tabDevelop">AI 开发</button>
+      <button class="tab active" data-bmode="test" data-i="tabTest">AI 测试</button>
+      <button class="tab" data-bmode="summary" data-i="tabSummary">AI 总结</button>
+      <button class="tab" data-bmode="translate" data-i="tabTranslate">AI 翻译</button>
+      <button class="tab" data-bmode="cron" data-i="tabCron">定时任务</button>
+    </nav>
+    <div class="panel" id="panel"></div>
+  </section>
+
+</div>
+
+<div id="toasts"></div>
+<div id="mask">
+  <div class="confirm-card" role="dialog" aria-modal="true">
+    <h5 id="cfTitle"></h5>
+    <p class="msg" id="cfMsg"></p>
+    <div class="btns">
+      <button id="cfCancel" data-i="cancel">取消</button>
+      <button id="cfOk" class="danger" data-i="abortTask">终止任务</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ---------- 演示数据（虚构） ---------- */
+var DEMO_PROMPT = [
+  '你是当前项目的 AI 测试调度员，只负责派发与接收短回执。',
+  '定位是 QA（测试人员）：根本目的是找到问题，不是证明功能没问题；只补用例，不改业务实现。',
+  '工作目录规则：子代理领取条目后，先进入领取回执给出的条目工作区（cd <工作区绝对路径>）；文件操作一律使用该工作区下的绝对路径，不要写进主仓；执行 Git、测试等命令时显式指定工作目录。',
+  '每轮新启动一个子代理，按领取回执里的 QA 指引领取当前队列中最早进入待测试的一个条目，对照规格补用例、头脑风暴补路径分支、交回执。',
+  '实时取单：每完成一项，立即核对并从当前待测试队列（按上报时间最旧优先）领取下一项；运行中新上报的条目立即可领取，无需任何并入操作；实时队列取空即本轮结束。',
+  '每个子代理只做一项；子代理会话命名统一为：<条目编号>（与主调度会话区分）。',
+  '同一时间只运行一个；不要让子代理再派发子代理。',
+  '只传项目根与领取命令，不复制本会话的历史记录。',
+  '',
+  '完整需求、代码、测试日志、报告均由子代理按需读取或落盘。',
+  '主会话只接收规定的短回执，并调用最小核对入口（命令见运行参数）。',
+  'nextAction=dispatch 时启动下一个新子代理；continue 时等待在途子代理回执后再核对；stop 时结束。',
+  '不要重复读取全队列、完整报告，不逐项输出长总结，不高频轮询。',
+  '收尾只给本轮计数和异常入口。不得代替人工确认完成。',
+  '',
+  '运行参数（随项目变化，命令占位符以本区实际值为准）：',
+  '项目：/Users/me/demo-project（演示数据）',
+  '领取入口：node /path/to/atb.mjs test next --by <会话标识> --dir /Users/me/demo-project',
+  '调度核对入口：node /path/to/atb.mjs test check --dir /Users/me/demo-project',
+  '领取回执里有完整的 QA 指引（两步做法、头脑风暴清单、只增用例铁律与回执命令），主调度须原样传达到每个执行者。'
+].join('\n');
+
+var QUEUE_ITEMS = [
+  { id: 'REQ-20261204-001', title: '通知中心消息聚合（演示数据）' },
+  { id: 'REQ-20261204-002', title: '看板列宽记忆（演示数据）' },
+  { id: 'REQ-20261203-015', title: '导出报告模板校验（演示数据）' }
+];
+
+var RUN_RECORDS = [
+  {
+    runId: 'run-demo-0001', itemId: 'REQ-20261204-001', title: '通知中心消息聚合（演示数据）',
+    result: 'done', resultLabelKey: 'rsDone', summary: '补 6 条用例：2 条对照规格补缺，4 条头脑风暴补分支',
+    cases: [
+      { name: '队列按上报时间最旧优先', fail: false },
+      { name: '队列已空返回 stop(finished)', fail: false },
+      { name: '在途运行未收尾时领取被拒', fail: false },
+      { name: '合回后红灯条目应退回已计划', fail: true }
+    ],
+    merge: 'committed', transition: 'returned-to-planned', attempt: 1
+  },
+  {
+    runId: 'run-demo-0002', itemId: 'REQ-20261204-002', title: '看板列宽记忆（演示数据）',
+    result: 'in-flight', resultLabelKey: 'rsInFlight', cases: [], merge: null, transition: null, attempt: 1
+  },
+  {
+    runId: 'run-demo-0000', itemId: 'REQ-20261203-015', title: '导出报告模板校验（演示数据）',
+    result: 'failed', resultLabelKey: 'rsFailed', reason: '回执核验未通过：新用例文件存在 1 条 lint 警告',
+    cases: [], merge: null, transition: null, attempt: 2
+  }
+];
+
+var STATS = { remaining: 2, done: 1, abnormal: 1, active: 1, green: 7, red: 2 };
+
+/* ---------- 中英文案（EN 取自 scripts/web/i18n.js 的真实翻译） ---------- */
+var I18N = {
+  zh: {
+    demoTitle: 'REQ-20260908-024 · AI 测试 loop · 可交互演示（虚构数据）',
+    demoLine1: '本页演示看板「AI 测试」入口与任务页签「AI 测试 loop」分区的布局、交互与状态反馈，对应用例 8.1～8.8。全部数据为演示数据，不会创建真实运行。',
+    demoLine2: '建议顺序：① 在下方看板示意里点「▶ AI 测试」看入口跳转（8.1）→ ② 在任务页签里按场景切换并点「开始 / 复制调度提示词 / 终止本轮」看各状态反馈（8.2～8.7）→ ③ 右上「EN」切换中英文（8.8）。',
+    sceneLabel: '演示场景：', langLabel: '界面语言：', viewLabel: '视图：',
+    scReady: '未运行 · 有队列', scEmpty: '未运行 · 队列空', scRunning: '运行中', scAborted: '已终止',
+    scFinished: '已结束', scLoading: '加载中', scError: '读取失败', scRefresh: '刷新失败（保留上次结果）',
+    viewBoard: '看板（待测试档）', viewTasks: '任务页签',
+    boardTitle: '看板 · 条目列表（待测试档）',
+    laneSubmitted: '已提交', laneAccepted: '已接受', lanePlanned: '已计划', laneDeveloping: '开发中', laneInTest: '待测试', laneDone: '已完成',
+    entryLabel: 'AI 测试',
+    entryTitleOk: '点击跳到任务页「AI 测试」分区：AI 测试给待测试条目只补用例，与勾选无关',
+    entryTitleNo: '暂无待测试条目：条目开发上报后进入待测试队列',
+    boardEmpty: '（演示：待测试档没有条目时入口禁用，悬停可见原因提示）',
+    boardItemTag: '待测试',
+    tabRefine: 'AI 分析', tabDevelop: 'AI 开发', tabTest: 'AI 测试', tabSummary: 'AI 总结', tabTranslate: 'AI 翻译', tabCron: '定时任务',
+    tabPlaceholder: '（演示页只实现「AI 测试」分区；其余页签在真实面板中各有自己的面板。）',
+    start: '开始', startTitle: '复制调度提示词并开始一轮（子代理以 QA 身份只补用例、不改业务实现）',
+    copyPrompt: '复制调度提示词', copyTitle: '复制调度提示词，粘贴到任意 Agent 会话即可开始领取',
+    abortBtn: '终止本轮', abortTitle: '停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止',
+    retry: '重试',
+    statusRunning: '执行中', statusMerging: '合回待补做', statusFinished: '已结束', statusAborted: '已终止',
+    abortedNotice: '任务已人工终止：停止派发后续项；在途子代理请在对应子代理会话人工停止；之后可以再点「开始」开新一轮。',
+    finishedNotice: '本轮待测试队列已处理完毕：可再点「开始」开新一轮（运行中新上报的条目会重新进入队列）。',
+    footerNote: 'AI 测试只补用例、不改业务实现：新用例有红灯时，合回后条目自动退回「已计划」交 AI 开发修正；全绿则停在「待测试」等人工确认完成。',
+    subMode: '子代理模式（提示词通用，任意 Agent 会话可执行） · 开始 ',
+    lbCurrent: '当前条目', lbSession: '子代理会话', lbStarted: '开始时间', lbElapsed: '已用时长', lbLast: '最后活动',
+    elapsing: '已用时 ', none: '—',
+    stClaimable: '可领', stProcessed: '已处理', stAbnormal: '异常', stProcessing: '处理中', stCases: '新用例', stGreen: '绿', stRed: '红',
+    queueHead: '待测试队列（按上报时间最旧优先）：', queueTail: '——运行中新上报的条目自动进入队列。AI 测试以 QA 身份对待测试条目只补用例：对照规格补缺、头脑风暴补路径分支，红灯就是找到的问题。开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空（复制成功 ≠ 执行中，登记运行后才算执行中）。',
+    queueEmptyInline: '（空，等待条目开发上报）',
+    queueBoxTitle: '待测试队列（可领 {n} 项）',
+    queueSkipped: '另有 {n} 项暂不可领取', skippedReason: '工作区登记存在但目录已失效',
+    queueEmptyBox: '暂无待测试条目：开发上报后的条目会自动进入队列。',
+    loading: 'AI 测试面板加载中…',
+    readError: 'AI 测试面板读取失败：{err}', readErrText: '接口 500：AI 测试运行状态读取失败（演示错误）',
+    refreshError: 'AI 测试面板刷新失败：{err}（显示的是上一次读取的结果）', refreshErrText: '网络超时（演示错误）',
+    panes: ['概况', '队列', '提示词', '记录'],
+    promptHead: '主调度提示词（在本项目的 Agent 会话粘贴发送，提示词通用）：',
+    recopy: '重新复制', recopyTitle: '重试复制不会创建新任务', promptNone: '暂无调度提示词。',
+    recordsHead: '本轮处理记录', recordsCount: '最近 {a} 条 / 共 {b} 条',
+    colKind: '需求 / Bug', colStatus: '执行状态', colCases: '新增用例', colMerge: '合回', colTransition: '流转', colCount: '次数',
+    rsDone: '已处理', rsInFlight: '处理中', rsFailed: '异常',
+    waitingReceipt: '等待子代理回执', noCases: '—',
+    mergeCommitted: '已合回', mergeDeferred: '合回待补做', mergeFailed: '合回失败', mergeSkipped: '无合回步骤',
+    trReturned: '已退回已计划', trStayed: '停在待测试', trFailed: '退回失败',
+    attempt: '第 {n} 次',
+    cfTitle: '终止 AI 测试任务？',
+    cfMsg: '确认后停止派发后续项：不再领取下一项，本轮全部处理记录保留；在途测试不受影响（子代理仍可交回执，新用例照常核验、合回）。在途子代理需在对应 Agent 会话人工停止。之后可以再点「开始」开新一轮。',
+    cancel: '取消', abortTask: '终止任务',
+    toastCreated: '✓ AI 测试任务已创建、提示词已复制，请在当前项目的 Agent 会话粘贴发送（待测试候选 {n}；状态：待启动）',
+    toastCopied: '✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送',
+    toastCopyFail: '复制失败：请手动选中提示词文本复制',
+    toastEmptyQueue: '当前没有待测试条目：条目开发上报（atb report）后进入待测试队列',
+    toastBusy: '已有进行中的任务：同一时间只有一轮执行（在途运行未收尾：等待子代理交回执；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）',
+    toastAborted: '✓ 已终止 AI 测试任务：停止派发后续项',
+    viewItem: '查看条目'
+  },
+  en: {
+    demoTitle: 'REQ-20260908-024 · AI testing loop · interactive demo (fictional data)',
+    demoLine1: 'This page demos the board "AI testing" entry and the "AI testing loop" section on the Tasks tab: layout, interactions and state feedback, matching cases 8.1-8.8. All data is fictional; no real run is created.',
+    demoLine2: 'Suggested order: 1) click "▶ AI testing" in the board mock to see the entry jump (8.1); 2) switch scenes on the Tasks tab and click Start / Copy dispatch prompt / End this round to see the feedback (8.2-8.7); 3) click 中文 to switch language (8.8).',
+    sceneLabel: 'Demo scene:', langLabel: 'Language:', viewLabel: 'View:',
+    scReady: 'Idle · queue ready', scEmpty: 'Idle · queue empty', scRunning: 'Running', scAborted: 'Aborted',
+    scFinished: 'Finished', scLoading: 'Loading', scError: 'Load failed', scRefresh: 'Refresh failed (last result kept)',
+    viewBoard: 'Board (In test)', viewTasks: 'Tasks tab',
+    boardTitle: 'Board · item list (In-test lane)',
+    laneSubmitted: 'Submitted', laneAccepted: 'Accepted', lanePlanned: 'Planned', laneDeveloping: 'Developing', laneInTest: 'In test', laneDone: 'Done',
+    entryLabel: 'AI testing',
+    entryTitleOk: 'Jump to the AI testing section of the Tasks page: AI testing adds test cases only for items awaiting test, independent of checkboxes',
+    entryTitleNo: 'No items awaiting test: items enter the queue once their development is reported',
+    boardEmpty: '(Demo: when the In-test lane is empty the entry is disabled; hover for the reason.)',
+    boardItemTag: 'In test',
+    tabRefine: 'AI analysis', tabDevelop: 'AI development', tabTest: 'AI testing', tabSummary: 'AI summary', tabTranslate: 'AI translation', tabCron: 'Scheduled tasks',
+    tabPlaceholder: '(This demo implements the "AI testing" section only; other tabs have their own panels in the real board.)',
+    start: 'Start', startTitle: 'Copy the dispatch prompt and start a round (subagents act as QA: they add test cases only and never change business code)',
+    copyPrompt: 'Copy dispatch prompt', copyTitle: 'Copy the dispatch prompt and paste it into any Agent session to start claiming',
+    abortBtn: 'End this round', abortTitle: 'Stop dispatching further items; records of this round are kept; stop in-flight subagents in their own sessions',
+    retry: 'Retry',
+    statusRunning: 'Running', statusMerging: 'Merge pending', statusFinished: 'Finished', statusAborted: 'Aborted',
+    abortedNotice: 'Task aborted manually: no further items are dispatched; stop in-flight subagents in their own sessions. You can click "Start" again to begin a new round.',
+    finishedNotice: 'This round has drained the items-awaiting-test queue: click "Start" to begin a new round (items reported while the round was running re-enter the queue).',
+    footerNote: 'AI testing adds test cases only and never changes business code: when a new case is red, the item automatically returns to Planned after the merge so AI development can fix it; when all are green it stays In test, waiting for a human to confirm completion.',
+    subMode: 'Subagent mode (agent-agnostic prompt; any Agent session can run it) · started ',
+    lbCurrent: 'Current item', lbSession: 'Subagent session', lbStarted: 'Started at', lbElapsed: 'Time elapsed', lbLast: 'Last activity',
+    elapsing: 'Elapsed ', none: '—',
+    stClaimable: 'Claimable', stProcessed: 'Processed', stAbnormal: 'Abnormal', stProcessing: 'Processing', stCases: 'New cases', stGreen: 'Green', stRed: 'Red',
+    queueHead: 'Items awaiting test (oldest report first): ', queueTail: ' — items reported while the round is running join the queue automatically. AI testing acts as QA on items awaiting test and only adds test cases: it fills gaps against the spec and brainstorms missed paths and branches; a red case is a problem found. Starting a round = copy the dispatch prompt and paste it into an Agent session; subagents keep claiming until the queue is empty (copied ≠ running; it counts as running only after the run is registered).',
+    queueEmptyInline: '(empty, waiting for items to be reported)',
+    queueBoxTitle: 'Items awaiting test ({n} claimable)',
+    queueSkipped: 'Another {n} item(s) not claimable yet', skippedReason: 'Worktree registered but its directory is invalid',
+    queueEmptyBox: 'No items awaiting test: items enter the queue automatically once their development is reported.',
+    loading: 'Loading the AI testing panel…',
+    readError: 'Failed to load the AI testing panel: {err}', readErrText: 'API 500: failed to read the AI testing round state (demo error)',
+    refreshError: 'AI testing panel refresh failed: {err} (showing the last successfully loaded result)', refreshErrText: 'network timeout (demo error)',
+    panes: ['Overview', 'Queue', 'Prompt', 'Records'],
+    promptHead: 'Dispatch prompt (paste into an Agent session of this project; the prompt is agent-agnostic):',
+    recopy: 'Recopy', recopyTitle: 'Retrying the copy does not create a new task', promptNone: 'No dispatch prompt yet.',
+    recordsHead: 'Records of this round', recordsCount: 'Latest {a} of {b}',
+    colKind: 'Requirements / Bugs', colStatus: 'Run status', colCases: 'Cases added', colMerge: 'Merge', colTransition: 'Transition', colCount: 'Count',
+    rsDone: 'Processed', rsInFlight: 'Processing', rsFailed: 'Abnormal',
+    waitingReceipt: "Waiting for the subagent's receipt", noCases: '—',
+    mergeCommitted: 'Merged back', mergeDeferred: 'Merge pending', mergeFailed: 'Merge failed', mergeSkipped: 'No merge step',
+    trReturned: 'Returned to planned', trStayed: 'Stays in test', trFailed: 'Return failed',
+    attempt: 'Attempt #{n}',
+    cfTitle: 'Abort AI testing task?',
+    cfMsg: 'After confirming, no further items are dispatched: the next item is no longer claimed and all records of this round are kept; the in-flight test is unaffected (the subagent can still submit its receipt, and its new cases are verified and merged as usual). Stop in-flight subagents manually in their own Agent sessions. You can click "Start" again afterwards to begin a new round.',
+    cancel: 'Cancel', abortTask: 'Abort task',
+    toastCreated: '✓ AI testing task created and prompt copied; paste it into an Agent session of the current project ({n} candidates awaiting test; status: prepared)',
+    toastCopied: '✓ Dispatch prompt copied; paste it into an Agent session of this project',
+    toastCopyFail: 'Copy failed: select the prompt text and copy it manually',
+    toastEmptyQueue: 'No items awaiting test: items enter the queue once their development is reported (atb report)',
+    toastBusy: 'Already running: only one round runs at a time (the in-flight run has not closed out: wait for the subagent\'s receipt; to continue this round in a new session click "Copy dispatch prompt"; to start over, click "End this round" first)',
+    toastAborted: '✓ AI testing task aborted: dispatch stopped',
+    viewItem: 'View item'
+  }
+};
+
+/* ---------- 演示状态 ---------- */
+var state = {
+  lang: 'zh',
+  view: 'board',          // board | tasks
+  mainTab: 'test',
+  scene: 'ready',         // ready | empty | running | aborted | finished | loading | error | refresh
+  runtime: null,          // 用户交互后的运行态覆盖：running | aborted | finished | null(未运行)
+  pane: 'overview',
+  startedAt: Date.now() - 133000
+};
+function t(key){ return I18N[state.lang][key]; }
+function fmt(tpl, map){ return String(tpl).replace(/\{(\w+)\}/g, function(_, k){ return map[k] != null ? map[k] : ''; }); }
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+/* 当前面板呈现的阶段：用户交互覆盖优先，否则取场景预设 */
+function phase(){
+  if (state.runtime) return state.runtime;
+  if (state.scene === 'running' || state.scene === 'refresh') return 'running';
+  if (state.scene === 'aborted') return 'aborted';
+  if (state.scene === 'finished') return 'finished';
+  return null; // 未运行
+}
+function hasQueue(){ return state.runtime ? true : (state.scene === 'ready' || state.scene === 'refresh' || state.scene === 'running'); }
+
+/* ---------- toast 与二次确认 ---------- */
+function toast(msg, isErr){
+  var box = document.getElementById('toasts');
+  var el = document.createElement('div');
+  el.className = 'toast' + (isErr ? ' err' : '');
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(function(){ el.remove(); }, 5200);
+}
+var confirmCb = null;
+function uiConfirm(onOk){
+  document.getElementById('cfTitle').textContent = t('cfTitle');
+  document.getElementById('cfMsg').textContent = t('cfMsg');
+  document.getElementById('cfCancel').textContent = t('cancel');
+  document.getElementById('cfOk').textContent = t('abortTask');
+  confirmCb = onOk;
+  document.getElementById('mask').classList.add('show');
+}
+document.getElementById('cfCancel').addEventListener('click', function(){
+  document.getElementById('mask').classList.remove('show'); confirmCb = null; // 取消：不发请求、不改状态（8.5）
+});
+document.getElementById('cfOk').addEventListener('click', function(){
+  document.getElementById('mask').classList.remove('show');
+  if (confirmCb) { var cb = confirmCb; confirmCb = null; cb(); }
+});
+
+/* ---------- 剪贴板（写完整提示词，修复 undefined 问题的行为演示） ---------- */
+function copyDispatchText(text, okMsg){
+  function fallback(){
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = document.execCommand('copy'); ta.remove();
+      if (ok) toast(okMsg); else toast(t('toastCopyFail'), true);
+    } catch (e) { toast(t('toastCopyFail'), true); }
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function(){ toast(okMsg); }, fallback);
+  } else fallback();
+}
+
+/* ---------- 渲染：看板（8.1） ---------- */
+function renderBoard(){
+  var list = document.getElementById('boardList');
+  var entry = document.getElementById('entryTest');
+  var empty = document.getElementById('boardEmpty');
+  var withQueue = state.scene !== 'empty';
+  entry.disabled = !withQueue;
+  entry.title = withQueue ? t('entryTitleOk') : t('entryTitleNo');
+  empty.hidden = withQueue;
+  list.innerHTML = withQueue
+    ? QUEUE_ITEMS.slice(0, 2).map(function(x){
+        return '<li><span class="link" title="' + esc(t('viewItem')) + '">' + esc(x.id) + '</span>' +
+               '<span>' + esc(x.title) + '</span><span class="flag">' + esc(t('boardItemTag')) + '</span></li>';
+      }).join('')
+    : '';
+}
+
+/* ---------- 渲染：待测试队列卡片 ---------- */
+function queueBoxHtml(){
+  var withQueue = state.scene !== 'empty';
+  var rows = QUEUE_ITEMS.map(function(x){
+    return '<li><span class="link">' + esc(x.id) + '</span><span>' + esc(x.title) + '</span><span class="muted small">' + esc(t('boardItemTag')) + '</span></li>';
+  }).join('');
+  var inner = withQueue
+    ? '<ul class="queue-list">' + rows + '</ul>' +
+      '<p class="muted small" style="margin:6px 0 0">' + esc(state.lang === 'zh'
+        ? '仅显示最近 2 条；其余条目仍在本轮处理范围内，实际领取顺序不变。'
+        : 'Only the latest 2 shown; the rest remain in this round and their pickup order is unchanged.') + '</p>'
+    : '<p class="muted small" style="margin:6px 0 0">' + esc(t('queueEmptyBox')) + '</p>';
+  var skipped = withQueue
+    ? '<p class="muted small" style="margin:6px 0 0" title="' + esc('REQ-20261203-018：' + t('skippedReason')) + '">' +
+      esc(fmt(t('queueSkipped'), { n: 1 })) + '</p>'
+    : '';
+  return '<section class="task-queue">' +
+    '<div class="dep-toolbar"><span>' + esc(fmt(t('queueBoxTitle'), { n: withQueue ? 2 : 0 })) + '</span>' +
+    '<span>' + esc(state.lang === 'zh' ? '最近 2 条 / 共 2 条' : 'Latest 2 of 2') + '</span></div>' +
+    inner + skipped + '</section>';
+}
+
+/* ---------- 渲染：启动区（未运行，8.2 / 8.3） ---------- */
+function startAreaHtml(){
+  var preview = hasQueue() ? 'REQ-20261204-001、REQ-20261204-002' : t('queueEmptyInline');
+  return '<section class="board" style="box-shadow:none">' +
+    '<h4 class="dev-loop">' + esc(t('tabTest')) + ' loop</h4>' +
+    '<div class="cx-head-line">' +
+      '<button class="primary" id="btnStart" title="' + esc(t('startTitle')) + '">' + esc(t('start')) + '</button>' +
+      '<button id="btnCopy" title="' + esc(t('copyTitle')) + '">' + esc(t('copyPrompt')) + '</button>' +
+    '</div>' +
+    '<p class="muted small">' + esc(t('queueHead')) + esc(preview) + esc(t('queueTail')) + '</p>' +
+  '</section>';
+}
+
+/* ---------- 渲染：运行面板概况（8.5 / 8.6） ---------- */
+function overviewHtml(){
+  var ph = phase();
+  var stKey = { running: 'statusRunning', merging: 'statusMerging', finished: 'statusFinished', aborted: 'statusAborted' }[ph];
+  var stCls = { running: 's-running', merging: 's-merging', finished: 's-finished', aborted: 's-aborted' }[ph];
+  var notice = ph === 'aborted' ? '<div class="notice warn">' + esc(t('abortedNotice')) + '</div>'
+    : ph === 'finished' ? '<div class="notice ok">' + esc(t('finishedNotice')) + '</div>' : '';
+  var secs = Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000));
+  var mm = Math.floor(secs / 60), ss = ('0' + (secs % 60)).slice(-2);
+  return '<section class="board" style="box-shadow:none">' +
+    '<h4 class="dev-loop">' + esc(t('tabTest')) + ' loop</h4>' +
+    '<div class="batch-status-line">' +
+      '<span class="chip batch-st ' + stCls + '">' + esc(t(stKey)) + '</span>' +
+      '<span class="muted small">' + esc(t('subMode')) + '2026-12-04 18:30</span>' +
+    '</div>' + notice +
+    '<div class="cx-head-line">' +
+      '<button class="primary" id="btnStart" title="' + esc(t('startTitle')) + '">' + esc(t('start')) + '</button>' +
+      '<button id="btnCopy" title="' + esc(t('copyTitle')) + '">' + esc(t('copyPrompt')) + '</button>' +
+      (ph !== 'aborted' ? '<button class="danger" id="btnAbort" title="' + esc(t('abortTitle')) + '">' + esc(t('abortBtn')) + '</button>' : '') +
+    '</div>' +
+    '<div class="meta-grid">' +
+      '<div><label>' + esc(t('lbCurrent')) + '</label><span><span class="link">REQ-20261204-002</span> ' + esc('看板列宽记忆（演示数据）') + '</span></div>' +
+      '<div><label>' + esc(t('lbSession')) + '</label><span>REQ-20261204-002</span></div>' +
+      '<div><label>' + esc(t('lbStarted')) + '</label><span>2026-12-04 18:31:04</span></div>' +
+      '<div><label>' + esc(t('lbElapsed')) + '</label><span id="elapsed">' + esc(t('elapsing') + mm + 'm ' + ss + 's') + '</span></div>' +
+      '<div><label>' + esc(t('lbLast')) + '</label><span>2026-12-04 18:33:12</span></div>' +
+    '</div>' +
+    '<div class="task-stats">' +
+      '<span>' + esc(t('stClaimable')) + '<b>' + STATS.remaining + '</b></span>' +
+      '<span>' + esc(t('stProcessed')) + '<b>' + STATS.done + '</b></span>' +
+      '<span>' + esc(t('stAbnormal')) + '<b>' + STATS.abnormal + '</b></span>' +
+      '<span>' + esc(t('stProcessing')) + '<b>' + STATS.active + '</b></span>' +
+      '<span>' + esc(t('stCases')) + '<b>' + esc(t('stGreen')) + ' ' + STATS.green + ' / ' + esc(t('stRed')) + ' ' + STATS.red + '</b></span>' +
+    '</div>' +
+    '<p class="muted small">' + esc(t('footerNote')) + '</p>' +
+  '</section>';
+}
+
+/* ---------- 渲染：记录表（8.6 逐条绿红） ---------- */
+function recordsHtml(){
+  var mergeLabel = { committed: 'mergeCommitted', deferred: 'mergeDeferred', failed: 'mergeFailed', skipped: 'mergeSkipped' };
+  var trLabel = { 'returned-to-planned': 'trReturned', 'stayed-in-test': 'trStayed', failed: 'trFailed' };
+  var rows = RUN_RECORDS.map(function(r){
+    var cases;
+    if (r.result === 'in-flight' && !r.cases.length) {
+      cases = '<span class="muted small">' + esc(t('waitingReceipt')) + '</span>';
+    } else if (r.cases.length) {
+      cases = '<ul class="qa-cases">' + r.cases.map(function(c){
+        return '<li class="qa-case ' + (c.fail ? 'qa-red' : 'qa-green') + '">' +
+          '<span class="chip">' + esc(c.fail ? t('stRed') : t('stGreen')) + '</span>' +
+          '<span>' + esc(c.name) + '</span></li>';
+      }).join('') + '</ul>';
+    } else cases = t('noCases');
+    var extra = r.summary ? '<div class="muted small">' + esc(r.summary) + '</div>' : '';
+    if (r.reason) extra += '<div class="muted small">' + esc(r.reason) + '</div>';
+    return '<tr>' +
+      '<td><span class="chip kind-req">' + esc(state.lang === 'zh' ? '需求' : 'Req') + '</span> <span class="link">' + esc(r.itemId) + '</span> <span class="muted">' + esc(r.title) + '</span></td>' +
+      '<td><span class="chip rs-' + esc(r.result) + '">' + esc(t(r.resultLabelKey)) + '</span>' + extra + '</td>' +
+      '<td>' + cases + '</td>' +
+      '<td>' + (r.merge ? esc(t(mergeLabel[r.merge])) : esc(t('none'))) + '</td>' +
+      '<td>' + (r.result === 'done' && r.transition ? esc(t(trLabel[r.transition])) : esc(t('none'))) + '</td>' +
+      '<td>' + esc(fmt(t('attempt'), { n: r.attempt })) + '</td>' +
+    '</tr>';
+  }).join('');
+  return '<section class="board" style="box-shadow:none">' +
+    '<div class="dep-toolbar"><span>' + esc(t('recordsHead')) + '</span><span>' + esc(fmt(t('recordsCount'), { a: 3, b: 3 })) + '</span></div>' +
+    '<div class="attempt-table-wrap"><table class="attempt-table">' +
+      '<thead><tr><th>' + esc(t('colKind')) + '</th><th>' + esc(t('colStatus')) + '</th><th>' + esc(t('colCases')) + '</th>' +
+      '<th>' + esc(t('colMerge')) + '</th><th>' + esc(t('colTransition')) + '</th><th>' + esc(t('colCount')) + '</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody>' +
+    '</table></div>' +
+  '</section>';
+}
+
+/* ---------- 渲染：二级页签面板（8.2 运行中归组 / 8.7 加载与失败） ---------- */
+function renderPanel(){
+  var panel = document.getElementById('panel');
+  if (state.mainTab !== 'test') {
+    panel.innerHTML = '<p class="muted">' + esc(t('tabPlaceholder')) + '</p>';
+    return;
+  }
+  if (state.scene === 'loading') {
+    panel.innerHTML = '<p class="muted">' + esc(t('loading')) + '</p>'; // 不出现运行状态与终止按钮（8.7）
+    return;
+  }
+  if (state.scene === 'error') {
+    panel.innerHTML = '<div class="notice warn">' + esc(fmt(t('readError'), { err: t('readErrText') })) + '</div>' +
+      '<div class="cx-head-line"><button id="btnRetry">' + esc(t('retry')) + '</button></div>';
+    var r = document.getElementById('btnRetry');
+    if (r) r.addEventListener('click', function(){
+      state.scene = 'loading'; syncSceneButtons(); renderPanel();
+      setTimeout(function(){ state.scene = 'ready'; state.runtime = null; syncSceneButtons(); renderAll(); }, 900);
+    });
+    return;
+  }
+  var refreshBar = state.scene === 'refresh'
+    ? '<div class="notice warn">' + esc(fmt(t('refreshError'), { err: t('refreshErrText') })) + '</div>' : '';
+  if (!phase()) { // 未运行：启动区 + 队列，无二级页签（8.2 / 8.3）
+    panel.innerHTML = refreshBar + startAreaHtml() + queueBoxHtml();
+    bindCommon();
+    return;
+  }
+  var pane = state.pane;
+  var tabs = t('panes').map(function(label, i){
+    var key = ['overview', 'queue', 'prompt', 'records'][i];
+    return '<button class="tab' + (pane === key ? ' active' : '') + '" data-pane="' + key + '">' + esc(label) + '</button>';
+  }).join('');
+  var body;
+  if (pane === 'overview') body = overviewHtml();
+  else if (pane === 'queue') body = '<section class="board" style="box-shadow:none">' + queueBoxHtml() + '</section>';
+  else if (pane === 'prompt') body = '<section class="board" style="box-shadow:none">' +
+    '<div class="dep-toolbar"><span>' + esc(t('promptHead')) + '</span>' +
+    '<button id="btnRecopy" title="' + esc(t('recopyTitle')) + '">' + esc(t('recopy')) + '</button></div>' +
+    '<pre class="batch-prompt" id="promptPre" tabindex="0">' + esc(DEMO_PROMPT) + '</pre></section>';
+  else body = recordsHtml();
+  panel.innerHTML = refreshBar + '<nav class="subtabs">' + tabs + '</nav>' + body;
+  Array.prototype.forEach.call(panel.querySelectorAll('[data-pane]'), function(b){
+    b.addEventListener('click', function(){ state.pane = b.dataset.pane; renderPanel(); });
+  });
+  bindCommon();
+}
+
+/* ---------- 公共交互绑定（开始 / 复制 / 终止，8.3 / 8.4 / 8.5） ---------- */
+function bindCommon(){
+  var start = document.getElementById('btnStart');
+  if (start) start.addEventListener('click', function(){
+    if (phase() === 'running') { toast(t('toastBusy'), true); return; }            // 8.4
+    if (state.scene === 'empty' && !state.runtime) { toast(t('toastEmptyQueue'), true); return; } // 8.3：保持未运行
+    state.runtime = 'running'; state.pane = 'overview'; state.startedAt = Date.now();
+    syncSceneButtons(); renderAll();
+    toast(fmt(t('toastCreated'), { n: 2 }));
+  });
+  var copy = document.getElementById('btnCopy');
+  if (copy) copy.addEventListener('click', function(){
+    copyDispatchText(DEMO_PROMPT, t('toastCopied')); // 剪贴板收到完整提示词，不会是 undefined（README 第 5 条）
+  });
+  var recopy = document.getElementById('btnRecopy');
+  if (recopy) recopy.addEventListener('click', function(){ copyDispatchText(DEMO_PROMPT, t('toastCopied')); });
+  var abort = document.getElementById('btnAbort');
+  if (abort) abort.addEventListener('click', function(){
+    uiConfirm(function(){ // 8.5：确认后才终止；在途记录保留；之后可再开始
+      state.runtime = 'aborted';
+      syncSceneButtons(); renderAll();
+      toast(t('toastAborted'));
+    });
+  });
+}
+
+/* ---------- 一级页签（8.2：AI 测试紧挨 AI 分析 / AI 开发） ---------- */
+Array.prototype.forEach.call(document.querySelectorAll('#mainTabs .tab'), function(b){
+  b.addEventListener('click', function(){
+    state.mainTab = b.dataset.bmode;
+    Array.prototype.forEach.call(document.querySelectorAll('#mainTabs .tab'), function(x){
+      x.classList.toggle('active', x === b);
+    });
+    renderPanel();
+  });
+});
+
+/* ---------- 看板入口（8.1：只跳转，不就地开一轮） ---------- */
+document.getElementById('entryTest').addEventListener('click', function(){
+  if (this.disabled) return;
+  state.view = 'tasks'; state.mainTab = 'test';
+  syncViewButtons(); renderAll(); // 不发启动请求、不写本轮状态
+});
+
+/* ---------- 工具条 ---------- */
+function syncSceneButtons(){
+  Array.prototype.forEach.call(document.querySelectorAll('[data-scene]'), function(b){
+    b.setAttribute('aria-pressed', String(b.dataset.scene === state.scene));
+  });
+}
+function syncViewButtons(){
+  Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function(b){
+    b.setAttribute('aria-pressed', String(b.dataset.view === state.view));
+  });
+  document.getElementById('boardView').hidden = state.view !== 'board';
+  document.getElementById('taskView').hidden = state.view !== 'tasks';
+}
+Array.prototype.forEach.call(document.querySelectorAll('[data-scene]'), function(b){
+  b.addEventListener('click', function(){
+    state.scene = b.dataset.scene; state.runtime = null; state.pane = 'overview';
+    syncSceneButtons(); renderAll();
+  });
+});
+Array.prototype.forEach.call(document.querySelectorAll('[data-lang]'), function(b){
+  b.addEventListener('click', function(){
+    state.lang = b.dataset.lang;
+    document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-lang]'), function(x){
+      x.setAttribute('aria-pressed', String(x === b));
+    });
+    applyStaticText(); renderAll();
+  });
+});
+Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function(b){
+  b.addEventListener('click', function(){ state.view = b.dataset.view; syncViewButtons(); renderAll(); });
+});
+
+/* ---------- 静态文案（工具条 / 看板 / 页签）与整体渲染 ---------- */
+function applyStaticText(){
+  var dict = I18N[state.lang];
+  Array.prototype.forEach.call(document.querySelectorAll('[data-i]'), function(el){
+    var v = dict[el.dataset.i];
+    if (v != null) el.textContent = v;
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#mainTabs .tab'), function(b){
+    var v = dict[{
+      refine: 'tabRefine', develop: 'tabDevelop', test: 'tabTest', summary: 'tabSummary', translate: 'tabTranslate', cron: 'tabCron'
+    }[b.dataset.bmode]];
+    if (v != null) b.textContent = v;
+  });
+  var entry = document.getElementById('entryTest');
+  entry.childNodes[entry.childNodes.length - 1].textContent = ' ' + t('entryLabel');
+  entry.title = state.scene !== 'empty' ? t('entryTitleOk') : t('entryTitleNo');
+}
+function renderAll(){ renderBoard(); renderPanel(); }
+
+/* 已用时长每秒走字（8.6） */
+setInterval(function(){
+  var el = document.getElementById('elapsed');
+  if (!el || state.view !== 'tasks' || phase() !== 'running') return;
+  var secs = Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000));
+  el.textContent = t('elapsing') + Math.floor(secs / 60) + 'm ' + ('0' + (secs % 60)).slice(-2) + 's';
+}, 1000);
+
+applyStaticText(); renderAll();
+</script>
+</body>
+</html>

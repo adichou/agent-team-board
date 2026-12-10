@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>定时测试失败记录：错误信息保留演示（BUG-20261205-005）</title>
+<style>
+body{font:16px system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:56rem;color:#172238;background:#f3f6fb}
+fieldset,main,section{background:#fff;border:1px solid #ccd6e5;border-radius:.75rem;padding:1rem;margin-bottom:1rem}
+h1{font-size:1.3rem} h2{font-size:1.05rem;margin:.2rem 0 .6rem}
+button,select{font:inherit;padding:.35rem .65rem;border:1px solid #aabbd5;border-radius:.4rem;background:#fff;color:#17395e;cursor:pointer}
+.card{border:1px solid #d8e1ef;border-radius:.5rem;padding:.75rem;margin-bottom:.75rem;background:#fbfcff}
+.card h3{margin:.1rem 0 .4rem;font-size:1rem}
+.meta{color:#5b6b85;font-size:.9rem;margin:.15rem 0}
+pre{background:#0f1b2d;color:#dce6f5;border-radius:.5rem;padding:.75rem;overflow:auto;font-size:.85rem;line-height:1.5;margin:.4rem 0}
+pre .cap{background:#1f4d8f;border-radius:.2rem} pre .lost{color:#ef8a8a}
+.line{display:block;padding:.05rem .3rem;border-radius:.2rem;cursor:pointer}
+.line:hover{background:#22344f}
+.line.active{outline:2px solid #ffd479}
+.note{border-radius:.5rem;padding:.6rem .75rem;font-size:.95rem;margin:.4rem 0}
+.bad{background:#fdecec;border:1px solid #e7a5a5;color:#8c2323}
+.good{background:#e9f7ee;border:1px solid #9fceae;color:#1d5c33}
+.legend{font-size:.9rem;color:#5b6b85}
+.badge{display:inline-block;background:#e8f0ff;border-radius:.3rem;padding:.05rem .45rem;font-size:.85rem;margin-left:.3rem}
+.err-bad{font-family:ui-monospace,monospace;background:#fdecec;border:1px dashed #e7a5a5;border-radius:.3rem;padding:.1rem .4rem}
+.err-good{font-family:ui-monospace,monospace;background:#e9f7ee;border:1px dashed #9fceae;border-radius:.3rem;padding:.1rem .4rem;white-space:pre-wrap}
+</style>
+<h1>定时测试失败记录演示：错误信息必须保留断言正文</h1>
+<p>本单（BUG-20261205-005）的界面呈现是定时测试自动登记的 Bug 条目正文。对照同一份失败记录的两种登记结果：现有实现只留下 <code>|-</code> 占位符，修复后应显示断言正文。信息层级不变：仍是现象段内的一条列表行，不新增控件、不改布局与交互；文档区的加载、失败等页面状态沿用看板现有行为。</p>
+<fieldset>
+<legend>演示设置</legend>
+<label>对照 <select id="scenario">
+<option value="bug">现有缺陷（只留 |- 占位符）</option>
+<option value="expected">期望行为（保留断言正文）</option>
+</select></label>
+<span class="legend">下方 TAP 失败块的行可点击，查看该行在当前对照下是否进入登记记录。</span>
+</fieldset>
+<main>
+<h2>自动登记的 Bug 条目正文（条目详情文档区）</h2>
+<div class="card">
+<h3>定时测试失败：SC-SITE-I18N-01 顶栏切换往返 <span class="badge" id="badge">待接受</span></h3>
+<p class="meta">来源：定时任务自动登记 · 运行 cr-mxaieyw7-dc9i · 触发 2026-12-05T14:30:00.000Z · 退出码 1</p>
+<div>
+<p class="meta">- 失败用例：SC-SITE-I18N-01 顶栏切换往返</p>
+<p class="meta">- 所在测试文件：scripts/tests/ui/site/site-i18n.test.mjs</p>
+<p class="meta">- 错误信息：<span id="errline"></span></p>
+</div>
+<div id="verdict"></div>
+</div>
+</main>
+<section>
+<h2>失败块的原始 TAP 形态（现行 node --test 真实输出）</h2>
+<p class="legend">多行失败信息写成 YAML 块标量：<code>error: |-</code> 一行，断言正文在后续缩进行。点击任意行看解析归属。<span class="legend" style="display:block;margin-top:.3rem"><span class="cap">&nbsp;蓝色底&nbsp;</span> = 进入登记记录；<span class="lost">红字</span> = 被丢弃的断言正文。</span></p>
+<pre id="tap"></pre>
+<p id="lineinfo" class="note" style="background:#f3f6fb;border:1px solid #ccd6e5;color:#40506a">点击上方任意一行，这里说明该行会不会进入登记记录。</p>
+</section>
+<script>
+const scenario = document.querySelector('#scenario');
+const errline = document.querySelector('#errline');
+const verdict = document.querySelector('#verdict');
+const tap = document.querySelector('#tap');
+const lineinfo = document.querySelector('#lineinfo');
+const badge = document.querySelector('#badge');
+const LINES = [
+  ['not ok 2 - SC-SITE-I18N-01 顶栏切换往返', 'cap', '失败用例行：登记「失败用例」与标题来源，两种对照都保留。'],
+  ['  ---', '', 'YAML 面开始标记，解析用它定位失败块，不进入记录。'],
+  ['  duration_ms: 4020.231', '', '用例耗时字段，用于耗时告警统计，不属于错误信息。'],
+  ["  location: '/mock/project/scripts/tests/ui/site/site-i18n.test.mjs:15:1'", 'cap', '定位字段：登记「所在测试文件」，两种对照都保留。'],
+  ['  error: |-', 'marker', '块标量指示符。现有实现把这一行剩下的「|-」当成整条错误信息捕获——缺陷的根源。'],
+  ['    Expected values to be strictly equal:', 'lost', '断言说明行：应进入错误信息。现有实现丢弃，期望行为保留。'],
+  ["    '等待中 1' !== '待接受 1'", 'lost', '断言差异行：读记录的人最需要的一行。现有实现丢弃，期望行为保留。'],
+  ["  code: 'ERR_ASSERTION'", '', '错误类型字段，现有解析不读取，两种对照都不进入错误信息。'],
+  ['  stack: |-', '', '调用栈块标量，现有解析不读取，不进入记录。'],
+  ['  ...', '', 'YAML 面结束标记，不进入记录。'],
+];
+function render() {
+  const expected = scenario.value === 'expected';
+  errline.className = expected ? 'err-good' : 'err-bad';
+  errline.textContent = expected ? 'Expected values to be strictly equal:\n\'等待中 1\' !== \'待接受 1\'' : '|-';
+  verdict.className = 'note ' + (expected ? 'good' : 'bad');
+  verdict.textContent = expected
+    ? '期望态：读者不看原始测试输出就能知道失败原因（期望值「待接受 1」、实际「等待中 1」）。'
+    : '缺陷态：「|-」是 YAML 块标量指示符，与「没有错误信息」无法区分，失败原因完全丢失。';
+  badge.textContent = '待接受';
+  tap.textContent = '';
+  for (const [text, kind] of LINES) {
+    const span = document.createElement('span');
+    span.className = 'line';
+    span.dataset.kind = kind;
+    span.textContent = text || ' ';
+    const captured = expected ? (kind === 'cap' || kind === 'lost' || kind === 'marker') : kind === 'cap' || kind === 'marker';
+    if (captured && kind === 'lost') span.classList.add('lost');
+    else if (captured) span.classList.add('cap');
+    span.addEventListener('click', () => {
+      tap.querySelectorAll('.line').forEach((el) => el.classList.remove('active'));
+      span.classList.add('active');
+      lineinfo.className = 'note ' + (expected ? 'good' : 'bad');
+      lineinfo.textContent = (expected ? '期望行为：' : '现有缺陷：') + kindText(kind, expected);
+    });
+    tap.appendChild(span);
+  }
+}
+function kindText(kind, expected) {
+  if (kind === 'cap') return '失败用例 / 测试文件行：两种对照都进入登记记录。';
+  if (kind === 'marker') return expected
+    ? '期望行为：识别为块标量开始，读取后续缩进内容行作为错误信息正文。'
+    : '现有缺陷：这一行剩下的「|-」被当成整条错误信息捕获。';
+  if (kind === 'lost') return expected
+    ? '期望行为：作为块标量内容行进入错误信息，登记记录可读。'
+    : '现有缺陷：不匹配任何字段正则被丢弃——断言正文没有进入任何记录。';
+  return '该行不属于错误信息字段，两种对照都不进入登记记录。';
+}
+scenario.addEventListener('change', render);
+render();
+</script>
+</html>

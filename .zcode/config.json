@@ -1,5 +1,10 @@
 {
   "hooks": {
     "events": {}
+  },
+  "plugins": {
+    "enabledPlugins": {
+      "design@zcode-plugins-official": true
+    }
   }
 }

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261124-004 界面演示 — 代码检视报告摘要区</title>
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --line: #e3e5ea; --text: #1f2329; --muted: #8a9099; --accent: #2f6fed; --ok: #2e9e5b; --del: #d93026; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; color: var(--text); background: var(--bg); }
+  .wrap { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .toolbar button { border: 1px solid var(--line); background: #fff; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  .toolbar button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  .drawer { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.04); }
+  .head { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+  .head .id { font-family: ui-monospace, Menlo, monospace; color: var(--muted); margin-right: 8px; }
+  .tabs { display: flex; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; background: none; padding: 6px 10px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+  .pane { padding: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 16px; margin-bottom: 12px; }
+  .grid label { color: var(--muted); margin-right: 6px; }
+  .state { display: inline-block; padding: 0 8px; border-radius: 10px; background: #e8f3ec; color: var(--ok); font-size: 12px; }
+  .actions { display: flex; gap: 8px; align-items: center; margin: 12px 0 16px; }
+  .btn { border: 1px solid var(--line); background: #fff; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+  .btn.accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.small { padding: 2px 8px; font-size: 12px; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .bugs { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+  .bugs h4 { margin: 0 0 6px; font-size: 13px; }
+  .bugs li { list-style: none; color: var(--accent); }
+  .summary { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .summary h4 { margin: 0 0 4px; font-size: 14px; }
+  .summary .meta { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-top: 1px dashed var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .row .count { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .block { margin-top: 12px; }
+  .block .bh { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+  .block .acts { display: flex; gap: 6px; }
+  .empty { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
+  .changed { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; }
+  .overlay.show { display: flex; }
+  .modal { background: #fff; border-radius: 10px; width: min(680px, 92vw); max-height: 80vh; overflow: auto; padding: 16px; }
+  .modal h3 { margin: 0 0 8px; font-size: 15px; }
+  .modal .x { float: right; border: 0; background: none; cursor: pointer; font-size: 16px; }
+  .modal pre { background: #f7f8fa; padding: 10px; border-radius: 6px; overflow: auto; font-size: 12px; }
+  .add { color: var(--ok); } .del { color: var(--del); } .ctx { color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1f2329; color: #fff; padding: 8px 14px; border-radius: 8px; display: none; }
+  .toast.show { display: block; }
+  .note { background: #fff8e1; border: 1px solid #f1d98a; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>代码检视报告摘要区 · 界面演示</h1>
+  <p class="sub">REQ-20261124-004：详情页「批量执行设置」整块删除后，在原位置（下属 Bug 列表之后、文档区域之前）新增「代码检视报告摘要」。蓝框标出的是新增区域。</p>
+  <div class="toolbar">
+    <strong>状态：</strong>
+    <button data-state="ready" class="active">已生成报告</button>
+    <button data-state="empty">未生成</button>
+    <button data-state="busy">生成中</button>
+    <span class="sep"></span>
+    <strong>试一试：</strong>
+    <button id="try-tips" disabled>详情</button>
+    <button id="try-copy" disabled>复制</button>
+    <button id="try-view" disabled>查看代码</button>
+  </div>
+  <div class="note" id="note">摘要区与「代码检视」页签读同一份报告（dev-changes.md、coverage-report.md）。下方页签「代码检视」可切换查看，内容与摘要区一致。</div>
+
+  <div class="drawer">
+    <div class="head"><div><span class="id">REQ-20261001-001</span>需求 1</div><button class="btn">关闭</button></div>
+    <div class="tabs">
+      <button class="active" data-tab="info">基本信息</button>
+      <button data-tab="coverage">代码检视</button>
+      <button data-tab="readme">README.md</button>
+      <button data-tab="design">design.md</button>
+      <button data-tab="cases">test-cases.md</button>
+    </div>
+    <div class="pane" id="pane-info">
+      <div class="grid">
+        <div><label>状态</label><span class="state">待测试</span></div>
+        <div><label>类型</label>需求</div>
+        <div><label>认领者</label>dev-worker</div>
+        <div><label>创建</label>2026-10-01 08:00</div>
+        <div><label>更新</label>2026-12-01 10:20</div>
+        <div><label>最近报告</label>2026-12-01 10:12 · node-test</div>
+      </div>
+      <div class="actions">
+        <button class="btn">‹ 上一条</button>
+        <button class="btn accent" id="info-gen">代码检视</button>
+        <button class="btn">确认完成</button>
+        <span style="color:var(--muted)">3 / 12</span>
+        <button class="btn">下一条 ›</button>
+      </div>
+      <div class="bugs">
+        <h4>下属 Bug（2，未完成 1）</h4>
+        <ul style="margin:0;padding:0"><li>BUG-20261001-001 详情页按钮错位</li><li style="color:var(--muted)">BUG-20261001-002 报告时间为空</li></ul>
+      </div>
+      <section class="summary changed" id="summary"></section>
+    </div>
+    <div class="pane" id="pane-coverage" hidden></div>
+    <div class="pane" id="pane-doc" hidden><p style="color:var(--muted)">文档预览区域（此处省略）。</p></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+  const report = {
+    meta: '检视报告生成时间：2026-12-01 10:12',
+    rows: [
+      { label: '配置变更', count: '新增 1 · 修改 1 · 删除 0', detail: ['+ eslint.config.mjs（新增）', 'M package.json（修改）'] },
+      { label: '测试用例变更', count: '新增 3 · 修改 1 · 删除 0 · 未改 12（按文件）', detail: ['+ scripts/tests/demo.test.mjs  新增：演示用例', 'M scripts/tests/item.test.mjs  修改：原有用例（标题未变）'] },
+      { label: '公开接口变更', count: '新增 0 · 修改 0 · 删除 0', detail: [] },
+      { label: '需求说明文档变更', count: '无变更', detail: [] },
+    ],
+    runs: '用例总数 16 · 通过 16 · 失败 0 · 覆盖率：行 90.00% · 分支 80.00% · 函数 70.00%',
+    uncovered: [['scripts/demo.mjs', '2'], ['scripts/other.mjs', '4']],
+  };
+  const source = { 'scripts/demo.mjs': ['// 上下文起点', 'export const first = 1;', '// 中间上下文', 'export const second = 2;', 'export const third = 3;'], 'scripts/other.mjs': ['// 另一个文件', 'export const other = 9;', '', 'export const fourth = 4;'] };
+  const state = { ready: false, busy: false };
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  function renderSummary() {
+    const el = $('#summary');
+    $('#note').textContent = state.busy ? '生成中：摘要区按钮与基本信息里原有的「代码检视」按钮都显示「检视中…」并禁用（两处状态同步）。'
+      : state.ready ? '摘要区与「代码检视」页签读同一份报告（dev-changes.md、coverage-report.md）。下方页签「代码检视」可切换查看，内容与摘要区一致。'
+      : '尚未生成报告：摘要区显示提示和一个「代码检视」按钮，点它生成；完成后摘要区自动填入内容，不切换页签。';
+    if (state.busy) {
+      el.innerHTML = '<h4>代码检视报告摘要</h4><p class="meta">正在生成检视报告…</p><div class="empty"><span>生成中，请稍候</span><button class="btn" id="summary-gen" disabled>检视中…</button></div>';
+    } else if (!state.ready) {
+      el.innerHTML = '<h4>代码检视报告摘要</h4><div class="empty"><span>尚未生成代码检视报告</span><button class="btn" id="summary-gen">代码检视</button></div>';
+    } else {
+      const rows = report.rows.map((r, i) => `<div class="row"><span>${esc(r.label)} <span class="count">· ${esc(r.count)}</span></span>${r.detail.length ? `<button class="btn small" data-tips="${i}">详情</button>` : ''}</div>`).join('');
+      el.innerHTML = `<h4>代码检视报告摘要</h4><p class="meta">${esc(report.meta)}</p><div>${rows}</div>
+        <div class="block"><div class="bh"><span>测试用例覆盖率</span><span class="acts"><button class="btn small" id="copy">复制</button><button class="btn small" id="view">查看代码</button></span></div><p class="meta" style="margin:6px 0 0">${esc(report.runs)}</p></div>`;
+    }
+    const info = $('#info-gen');
+    info.textContent = state.busy ? '检视中…' : '代码检视';
+    info.disabled = state.busy;
+    for (const id of ['#try-tips', '#try-copy', '#try-view']) $(id).disabled = !state.ready;
+    el.querySelector('#summary-gen')?.addEventListener('click', generate);
+    el.querySelectorAll('[data-tips]').forEach((b) => b.addEventListener('click', () => openTips(+b.dataset.tips)));
+    el.querySelector('#copy')?.addEventListener('click', copyUncovered);
+    el.querySelector('#view')?.addEventListener('click', openSource);
+    renderTab();
+  }
+  function renderTab() {
+    const p = $('#pane-coverage');
+    if (state.busy) p.innerHTML = '<p class="meta">正在生成检视报告…</p>';
+    else if (!state.ready) p.innerHTML = '<p class="meta">尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。</p>';
+    else p.innerHTML = `<p class="meta">${esc(report.meta)}</p><div class="block"><div class="bh"><span>关键代码变更</span></div>${report.rows.map((r, i) => `<div class="row"><span>${esc(r.label)} <span class="count">· ${esc(r.count)}</span></span>${r.detail.length ? `<button class="btn small" data-tips="${i}">详情</button>` : ''}</div>`).join('')}</div>
+      <div class="block"><div class="bh"><span>测试用例覆盖率</span><span class="acts"><button class="btn small" id="tab-copy">复制</button></span></div><p class="meta" style="margin:6px 0 0">${esc(report.runs)}</p></div>`;
+    p.querySelectorAll('[data-tips]').forEach((b) => b.addEventListener('click', () => openTips(+b.dataset.tips)));
+    p.querySelector('#tab-copy')?.addEventListener('click', copyUncovered);
+  }
+  function generate() {
+    if (state.busy) return;
+    state.busy = true; renderSummary();
+    setTimeout(() => { state.busy = false; state.ready = true; report.meta = '检视报告生成时间：2026-12-01 10:3' + (Math.floor(Math.random() * 9) + 1); renderSummary(); toast('检视报告已生成'); }, 1200);
+  }
+  function closeModal() { $('#overlay').classList.remove('show'); }
+  function openModal(html) { $('#modal').innerHTML = '<button class="x" aria-label="关闭">✕</button>' + html; $('#overlay').classList.add('show'); $('#modal .x').addEventListener('click', closeModal); }
+  function openTips(i) {
+    const r = report.rows[i];
+    openModal(`<h3>${esc(r.label)} · 变更明细</h3><pre>${r.detail.map(esc).join('\n') || '无变更明细'}</pre>`);
+  }
+  function copyUncovered() {
+    const text = 'REQ-20261001-001 需求 1\n未覆盖行：\n' + report.uncovered.map(([f, l]) => `${f}: ${l}`).join('\n');
+    (navigator.clipboard?.writeText(text) || Promise.resolve()).finally(() => toast('已复制未覆盖文件及行号'));
+  }
+  function openSource() {
+    const [file, line] = report.uncovered[0];
+    openModal(`<h3>查看未覆盖源码</h3><p class="meta">当前工作区源码，可能与报告生成时不同</p><div>${report.uncovered.map(([f]) => `<button class="btn small">${esc(f)}</button>`).join(' ')}</div><pre>${source[file].map((s, i) => i + 1 === +line ? `<span class="del">${i + 1}  ${esc(s)}  ← 未覆盖</span>` : `<span class="ctx">${i + 1}</span>  ${esc(s)}`).join('\n')}</pre>`);
+  }
+  function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); }
+  $('#overlay').addEventListener('click', (e) => { if (e.target === $('#overlay')) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  $('#info-gen').addEventListener('click', generate);
+  document.querySelectorAll('.toolbar [data-state]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.toolbar [data-state]').forEach((x) => x.classList.remove('active')); b.classList.add('active');
+    state.ready = b.dataset.state === 'ready'; state.busy = b.dataset.state === 'busy'; renderSummary();
+  }));
+  document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.tabs [data-tab]').forEach((x) => x.classList.remove('active')); b.classList.add('active');
+    $('#pane-info').hidden = b.dataset.tab !== 'info';
+    $('#pane-coverage').hidden = b.dataset.tab !== 'coverage';
+    $('#pane-doc').hidden = !['readme', 'design', 'cases'].includes(b.dataset.tab);
+  }));
+  for (const [id, fn] of [['#try-tips', () => openTips(1)], ['#try-copy', copyUncovered], ['#try-view', openSource]]) $(id).addEventListener('click', fn);
+  renderSummary();
+</script>
+</body>
+</html>

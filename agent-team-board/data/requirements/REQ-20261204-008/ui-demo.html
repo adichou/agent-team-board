@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>演示 — REQ-20261204-008 AI 测试状态徽标（测试中 / 已测试）</title>
+<style>
+  /* 沿用看板既有配色变量（scripts/web/style.css），不新引入配色；深浅色随系统 */
+  :root {
+    --bg: #f8fafc; --panel: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+    --confirming: #7c3aed;
+    --info-bg: rgba(59, 130, 246, 0.14); --info-fg: #1d4ed8; --info-border: rgba(59, 130, 246, 0.35);
+    --info-notice-bg: #eff6ff; --info-notice-text: #1d4ed8;
+    --ok-bg: #ecfdf5; --ok-text: #047857;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --border: #334155; --text: #e2e8f0; --muted: #94a3b8;
+      --confirming: #a78bfa;
+      --info-bg: rgba(59, 130, 246, 0.20); --info-fg: #93c5fd; --info-border: rgba(59, 130, 246, 0.45);
+      --info-notice-bg: rgba(59, 130, 246, 0.12); --info-notice-text: #93c5fd;
+      --ok-bg: #052e1c; --ok-text: #6ee7b7;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12px; margin: 0 0 16px; }
+  .layout { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .cardbox, .drawer, .queuebox { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  h3 { font-size: 13px; margin: 14px 0 6px; }
+  /* 看板档位条 */
+  .lane { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--border); border-radius: 99px; padding: 2px 12px; font-size: 12px; color: var(--muted); background: var(--panel); }
+  .chip.active { color: var(--confirming); border-color: var(--confirming); font-weight: 600; }
+  /* 条目卡片（req-row 同构） */
+  .req-row { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+  .req-row:hover { border-color: var(--confirming); }
+  .req-row.picked { border-color: var(--confirming); box-shadow: 0 0 0 1px var(--confirming) inset; }
+  .card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .cid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); }
+  .card-title { margin-top: 4px; font-weight: 600; font-size: 13px; }
+  .card-meta { margin-top: 2px; color: var(--muted); font-size: 12px; }
+  /* 徽标胶囊（.flag 同构） */
+  .flag { margin-left: auto; font-size: 11px; font-weight: 600; border: 1px solid currentColor; border-radius: 99px; padding: 0 7px; flex: none; color: var(--confirming); }
+  .flag.info-flag { background: var(--info-bg); color: var(--info-fg); border: 1px solid var(--info-border); margin-left: 0; }
+  .flag.ok-flag { background: var(--ok-bg); color: var(--ok-text); border: 1px solid currentColor; margin-left: 0; }
+  .flag.push { margin-left: auto; }
+  /* 详情抽屉 */
+  .drawer-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .drawer-head h2 { margin: 0; font-size: 14px; }
+  .notice { border-radius: 8px; padding: 8px 12px; margin: 10px 0; font-size: 13px; }
+  .notice.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .notice.info { background: var(--info-notice-bg); color: var(--info-notice-text); }
+  .bug-list { list-style: none; margin: 6px 0 0; padding: 0; }
+  .bug-list li { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-top: 1px dashed var(--border); font-size: 13px; }
+  .bug-list li:first-child { border-top: none; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+  .dot.s-in-progress { background: #d97706; }
+  /* 模拟操作 */
+  .ops { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 5px 12px; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--confirming); color: var(--confirming); }
+  .btn.primary { border-color: var(--confirming); color: var(--confirming); font-weight: 600; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  /* 队列面板 */
+  .queuebox .row { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 13px; }
+  .queuebox .why { color: var(--muted); font-size: 12px; }
+  .tag { font-size: 11px; border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; color: var(--muted); flex: none; }
+  .muted { color: var(--muted); }
+  .hint { margin-top: 14px; border-top: 1px dashed var(--border); padding-top: 10px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>演示 — AI 测试把条目上报为「测试中 / 已测试」（REQ-20261204-008）</h1>
+<p class="sub">看板「待测试」档与详情抽屉按 AI 测试运行账本区分三态：无徽标（待测试）→ 测试中（信息蓝）→ 已测试（完成绿）。下方为修复后目标形态的可交互演示。</p>
+
+<div class="lane">
+  <span class="chip">待接受 0</span><span class="chip">已接受 0</span><span class="chip">已计划 0</span><span class="chip">开发中 0</span>
+  <span class="chip active">待测试 3</span><span class="chip">已完成 0</span>
+</div>
+
+<div class="layout">
+  <div class="cardbox">
+    <h2>看板 · 待测试档</h2>
+    <div id="cards"></div>
+    <p class="hint">卡片右上角徽标即本需求新增的状态标注：无 testState 不显示徽标；testing 显示「测试中」；tested 显示「已测试」。悬停徽标可看说明。徽标随看板 2 秒轮询自动更新。</p>
+  </div>
+
+  <div>
+    <div class="drawer">
+      <div class="drawer-head">
+        <span class="cid" id="dId">—</span>
+        <h2 id="dTitle">—</h2>
+        <span id="dFlag" style="margin-left:auto"></span>
+      </div>
+      <div id="dNotice"></div>
+      <h3>下属 Bug</h3>
+      <ul class="bug-list" id="dBugs"></ul>
+      <h3>模拟状态迁移（演示操作）</h3>
+      <div class="ops">
+        <button class="btn" id="btnClaim" title="模拟 AI 测试子代理领取（运行账本 phase=reserved）">模拟领取 → 测试中</button>
+        <button class="btn primary" id="btnDone" title="模拟 QA 全绿回执并合回（phase=done 且 merge=committed/skipped）">模拟合回完成 → 已测试</button>
+        <button class="btn" id="btnReReport" title="模拟人工重新上报（上报时间变化）">模拟重新上报 → 待测试</button>
+      </div>
+      <p class="hint" style="margin-top:8px">对应真实流程：领取 = atb test next；合回完成 = atb test done 全绿；重新上报 = 人工 atb report。红灯退回已计划、失败、释放的条目离开三态显示，回到「待测试」或已计划。</p>
+    </div>
+
+    <div class="queuebox" style="margin-top:16px">
+      <h2>AI 测试面板 · 队列分区</h2>
+      <div id="queue"></div>
+      <p class="hint">已测试与合回待处理的条目不进可领队列：只出现在「暂不可领取」清单并标注原因（「本次上报已做过 AI 测试」/「合回待处理」），与看板徽标可一一对应。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 演示数据：state 即条目的 testState 推导结果（null = 待测试，testing / tested）
+  const items = [
+    { id: 'REQ-20261204-101', title: '示例需求 A（尚未被 AI 测试领取）', state: null, bugs: [] },
+    { id: 'REQ-20261204-102', title: '示例需求 B（AI 测试子代理在途）', state: 'testing', bugs: [] },
+    {
+      id: 'REQ-20261204-103', title: '示例需求 C（AI 测试全绿，等人工确认）', state: 'tested',
+      bugs: [
+        { id: 'BUG-20261204-201', title: '下属 Bug：空输入未提示', state: 'testing' },
+        { id: 'BUG-20261204-202', title: '下属 Bug：导出文件名错误', state: 'tested' },
+      ],
+    },
+  ];
+  let picked = items[2].id;
+
+  const FLAG = {
+    null:      { text: '待测试', cls: '' },
+    testing:   { text: '测试中', cls: 'info-flag', title: 'AI 测试进行中：AI 测试子代理正在对照规格补用例' },
+    tested:    { text: '已测试', cls: 'ok-flag',  title: 'AI 测试已完成：等待人工测试并确认完成' },
+  };
+
+  function flagHtml(state, push) {
+    if (state === null) {
+      const f = FLAG.null;
+      return '<span class="flag' + (push ? ' push' : '') + '" title="Agent 已上报完成，等待人工测试或 AI 测试领取">' + f.text + '</span>';
+    }
+    const f = FLAG[state];
+    return '<span class="flag ' + f.cls + (push ? ' push' : '') + '" title="' + f.title + '">' + f.text + '</span>';
+  }
+
+  function renderCards() {
+    const box = document.getElementById('cards');
+    box.innerHTML = '';
+    for (const it of items) {
+      const row = document.createElement('div');
+      row.className = 'req-row' + (it.id === picked ? ' picked' : '');
+      row.dataset.id = it.id;
+      const flags = [];
+      if (it.state !== null) flags.push(flagHtml(it.state, false));
+      row.innerHTML =
+        '<div class="card-top"><span class="cid">' + it.id + '</span>' +
+        (it.state !== null ? flagHtml(it.state, true) : '') +
+        '</div><div class="card-title">' + it.title + '</div>' +
+        '<div class="card-meta">需求 · 更新于演示数据</div>';
+      row.addEventListener('click', () => { picked = it.id; renderAll(); });
+      box.appendChild(row);
+    }
+  }
+
+  function renderDrawer() {
+    const it = items.find((x) => x.id === picked);
+    document.getElementById('dId').textContent = it.id;
+    document.getElementById('dTitle').textContent = it.title;
+    document.getElementById('dFlag').innerHTML = flagHtml(it.state, true);
+    const notice = document.getElementById('dNotice');
+    if (it.state === 'testing') {
+      notice.innerHTML = '<div class="notice info">⚑ AI 测试进行中：AI 测试子代理正在对照规格补用例。</div>';
+    } else if (it.state === 'tested') {
+      notice.innerHTML = '<div class="notice ok">⚑ AI 测试已完成，请人工测试并确认完成。</div>';
+    } else {
+      notice.innerHTML = '<div class="notice ok">⚑ Agent 已上报完成，请人工测试。</div>';
+    }
+    const bugs = document.getElementById('dBugs');
+    if (!it.bugs.length) {
+      bugs.innerHTML = '<li class="muted">暂无下属 Bug</li>';
+    } else {
+      bugs.innerHTML = it.bugs.map((b) =>
+        '<li><span class="dot s-in-progress"></span><span class="cid">' + b.id + '</span><span>' + b.title + '</span>' + flagHtml(b.state, true) + '</li>'
+      ).join('');
+    }
+    document.getElementById('btnClaim').disabled = it.state !== null;
+    document.getElementById('btnDone').disabled = it.state !== 'testing';
+    document.getElementById('btnReReport').disabled = it.state === null;
+  }
+
+  function renderQueue() {
+    const box = document.getElementById('queue');
+    const claimable = items.filter((it) => it.state === null);
+    const skipped = items.filter((it) => it.state !== null);
+    let html = '<div class="row"><span class="tag">可领</span><span>' +
+      (claimable.length ? claimable.map((it) => it.id).join('、') : '（空）') +
+      '（' + claimable.length + ' 项）</span></div>';
+    html += '<div class="row"><span class="tag">暂不可领取</span><span>' +
+      (skipped.length ? '' : '（空）') + '</span></div>';
+    for (const it of skipped) {
+      const why = it.state === 'tested' ? '本次上报已做过 AI 测试' : '本次上报已核验、合回待处理（AI 测试流程未收尾）';
+      html += '<div class="row"><span class="cid">' + it.id + '</span><span class="why">' + why + '</span>' + flagHtml(it.state, true) + '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function renderAll() { renderCards(); renderDrawer(); renderQueue(); }
+
+  document.getElementById('btnClaim').addEventListener('click', () => {
+    const it = items.find((x) => x.id === picked);
+    if (it.state === null) it.state = 'testing';
+    renderAll();
+  });
+  document.getElementById('btnDone').addEventListener('click', () => {
+    const it = items.find((x) => x.id === picked);
+    if (it.state === 'testing') {
+      it.state = 'tested';
+      for (const b of it.bugs) if (b.state === 'testing') b.state = 'tested';
+    }
+    renderAll();
+  });
+  document.getElementById('btnReReport').addEventListener('click', () => {
+    const it = items.find((x) => x.id === picked);
+    if (it.state !== null) it.state = null;
+    renderAll();
+  });
+
+  renderAll();
+</script>
+</body>
+</html>

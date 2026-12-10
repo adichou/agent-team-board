@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261208-006 交互演示：迟到的文档回包与「界面演示」页签</title>
+<style>
+  body { font: 14px/1.7 sans-serif; color: #1f2328; margin: 0; padding: 24px; background: #f6f8fa; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #57606a; margin: 0 0 16px; }
+  .panel { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; max-width: 760px; }
+  .modes { margin-bottom: 12px; }
+  .modes label { margin-right: 16px; cursor: pointer; }
+  .tabs { display: flex; gap: 4px; border-bottom: 2px solid #d0d7de; }
+  .tab { padding: 6px 14px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; cursor: pointer; color: #57606a; user-select: none; }
+  .tab.active { background: #fff; border-color: #d0d7de; color: #1f2328; font-weight: 600; box-shadow: inset 0 -2px 0 #0969da; }
+  .content { min-height: 150px; padding: 14px; border: 1px solid #d0d7de; border-top: none; border-radius: 0 0 6px 6px; background: #fff; }
+  .muted { color: #57606a; }
+  .demo-frame { border: 1px solid #0969da; border-radius: 6px; padding: 18px; background: #ddf4ff; text-align: center; }
+  .demo-frame h2 { margin: 0 0 6px; font-size: 16px; }
+  .readme-body { background: #fff8c5; border: 1px solid #d4a72c; border-radius: 6px; padding: 10px 14px; }
+  .step { margin: 6px 0; padding-left: 22px; text-indent: -22px; }
+  .step .no { display: inline-block; width: 18px; color: #57606a; }
+  .verdict { margin-top: 12px; padding: 10px 12px; border-radius: 6px; }
+  .verdict.bad { background: #ffebe9; border: 1px solid #ff818266; }
+  .verdict.good { background: #dafbe1; border: 1px solid #4ac26b66; }
+  .actions { margin-top: 14px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #d0d7de; background: #f6f8fa; cursor: pointer; }
+  button.primary { background: #0969da; border-color: #0969da; color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .flash { animation: flash .4s; }
+  @keyframes flash { 0% { background: #fff8c5; } 100% { background: inherit; } }
+</style>
+</head>
+<body>
+<h1>迟到的文档回包会顶掉「界面演示」吗？</h1>
+<p class="sub">BUG-20261208-006 修复对照演示：左边是页签栏，下面是条目详情的文档区。点「重演」看两种行为在完全相同的操作下差在哪里。</p>
+
+<div class="panel">
+  <div class="modes">
+    <label><input type="radio" name="mode" value="fixed" checked> 修复后（当前基线，ab44e75e）</label>
+    <label><input type="radio" name="mode" value="broken"> 修复前（登记时的缺陷）</label>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <div class="tab" data-tab="info">基本信息</div>
+    <div class="tab" data-tab="readme">说明</div>
+    <div class="tab" data-tab="ui-demo">界面演示</div>
+  </div>
+  <div class="content" id="content">
+    <p class="muted">这里是「基本信息」面板（本单场景用不到它，仅作摆位）。</p>
+  </div>
+
+  <div class="actions">
+    <button id="replay" class="primary">重演登记时的复现步骤</button>
+    <button id="reset">清空重来</button>
+  </div>
+
+  <div id="log"></div>
+  <div id="verdict"></div>
+</div>
+
+<script>
+(function () {
+  var content = document.getElementById('content');
+  var log = document.getElementById('log');
+  var verdict = document.getElementById('verdict');
+  var replayBtn = document.getElementById('replay');
+  var resetBtn = document.getElementById('reset');
+  var tabs = document.querySelectorAll('#tabs .tab');
+  var timers = [];
+
+  var README_HTML = '<div class="readme-body"><strong># BUG-20261208-006 …（说明正文）</strong><br>这是迟到的 README 回包渲染出来的正文。</div>';
+  var LOADING_DOC = '<p class="muted">加载中…</p>';
+  var LOADING_DEMO = '<p class="muted" id="demoLoading">正在加载界面演示…</p>';
+  var DEMO_FRAME = '<div class="demo-frame"><h2>演示标题</h2><p class="muted">（模拟已装载的界面演示画面）</p></div>';
+
+  function mode() {
+    return document.querySelector('input[name="mode"]:checked').value;
+  }
+  function activate(name) {
+    tabs.forEach(function (t) { t.classList.toggle('active', t.dataset.tab === name); });
+  }
+  function paint(html) {
+    content.innerHTML = html;
+    content.classList.remove('flash');
+    void content.offsetWidth; /* 重新触发闪烁动画 */
+    content.classList.add('flash');
+  }
+  function say(no, text) {
+    var p = document.createElement('p');
+    p.className = 'step';
+    p.innerHTML = '<span class="no">' + no + '.</span>' + text;
+    log.appendChild(p);
+  }
+  function later(ms, fn) { timers.push(setTimeout(fn, ms)); }
+
+  function reset() {
+    timers.forEach(clearTimeout);
+    timers = [];
+    log.innerHTML = '';
+    verdict.innerHTML = '';
+    verdict.className = 'verdict';
+    replayBtn.disabled = false;
+    activate('info');
+    paint('<p class="muted">这里是「基本信息」面板（本单场景用不到它，仅作摆位）。</p>');
+  }
+
+  function replay() {
+    reset();
+    replayBtn.disabled = true;
+    var broken = mode() === 'broken';
+    say('1', '打开详情，停在「基本信息」。（真实测试用响应闸门扣住说明回包；这里用定时器模拟慢网）');
+    later(600, function () {
+      say('2', '点「说明」页签——文档区发出读取，回包被扣住，先显示加载中。');
+      activate('readme');
+      paint(LOADING_DOC);
+    });
+    later(1500, function () {
+      say('3', '紧接着点「界面演示」——预检挂起，文档区换成「正在加载界面演示…」，页签高亮停在界面演示。');
+      activate('ui-demo');
+      paint(LOADING_DEMO);
+    });
+    later(2600, function () {
+      say('4', '迟到的说明回包此刻到达。');
+      if (broken) {
+        paint(README_HTML);
+        say('　', '修复前的判断只核对「抽屉没换、条目没换、读取序号没变」，不知道你已经切去了界面演示——正文被写进文档区。');
+        verdict.className = 'verdict bad';
+        verdict.innerHTML = '<strong>缺陷现场：</strong>页签选中「界面演示」，文档区却是说明正文——看到的内容和选中的页签对不上。';
+      } else {
+        paint(LOADING_DEMO);
+        say('　', '修复后的判断多核对一样东西：当前选中的页签。文档区已归「界面演示」，这份回包按迟到丢弃。');
+        verdict.className = 'verdict good';
+        verdict.innerHTML = '<strong>修复后：</strong>加载提示保持，说明正文不出现；随后演示照常装载，切回「说明」会重新读取、不受影响。';
+      }
+    });
+    later(3600, function () {
+      if (!broken) {
+        paint(DEMO_FRAME);
+        say('　', '演示预检放行，画面正常装载（对应回归用例 SC-01 的收尾）。');
+      }
+      replayBtn.disabled = false;
+    });
+  }
+
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () {
+      reset();
+      if (t.dataset.tab === 'readme') paint(README_HTML);
+      if (t.dataset.tab === 'ui-demo') paint(DEMO_FRAME);
+    });
+  });
+  replayBtn.addEventListener('click', replay);
+  resetBtn.addEventListener('click', reset);
+})();
+</script>
+</body>
+</html>

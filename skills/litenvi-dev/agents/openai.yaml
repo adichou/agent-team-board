@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI 开发（通用 / litenvi）"
+  short_description: "按确认规格开发，统一控件样式和文档表达，按需应用 litenvi"
+  default_prompt: "使用 $litenvi-dev 的通用要求实现当前需求，保持 UI 样式一致、验证标准不变和文档易读；项目已开启 litenvi 时再执行专属流程。"

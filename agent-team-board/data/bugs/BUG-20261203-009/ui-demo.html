@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261203-009 测试用例变更行显示用例数演示</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --line: #e3e6ea; --text: #1f2328; --muted: #6a737d;
+    --warn: #cf222e; --accent: #0969da;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar button { font: inherit; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); cursor: pointer; }
+  .toolbar button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .toolbar .sep { width: 1px; height: 22px; background: var(--line); }
+  .note { background: #fff8c6; border: 1px solid #d4a72c66; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; max-width: 760px; }
+  .summary { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; max-width: 760px; }
+  .meta { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+  .block-title { font-weight: 600; margin: 10px 0 6px; font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-top: 1px solid var(--line); }
+  .row .label { min-width: 110px; }
+  .row .count { color: var(--muted); }
+  .row .count .cases { color: var(--accent); }
+  .row .count .missing { color: var(--warn); }
+  .btn { font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fafbfc; cursor: pointer; margin-left: auto; }
+  .coverage { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 8px; color: var(--muted); font-size: 13px; }
+  .legend { color: var(--muted); font-size: 12px; margin-top: 14px; max-width: 760px; }
+  .legend b { color: var(--text); }
+</style>
+</head>
+<body>
+  <h1>代码检视摘要「测试用例变更」行 — 显示用例数演示（BUG-20261203-009）</h1>
+  <p class="sub">单文件演示，无外网依赖。用「修复前 / 修复后」切换，再选一种报告状态，对照「测试用例变更」行的文字变化。其余三行与「测试用例覆盖率」块不受影响。</p>
+
+  <div class="toolbar">
+    <button id="btnFixed" class="on" type="button">修复后（本单预期）</button>
+    <button id="btnBefore" type="button">修复前（现状缺陷）</button>
+    <span class="sep"></span>
+    <button id="stOk" class="on" type="button">基线可用 · 有登记用例</button>
+    <button id="stMissing" type="button">缺开发基线 · 有登记用例</button>
+    <button id="stNoRefs" type="button">无登记引用</button>
+    <button id="stLegacy" type="button">旧报告（无用例数据）</button>
+  </div>
+  <div class="note" id="scenarioNote"></div>
+
+  <div class="summary">
+    <p class="meta">检视报告生成时间：12-03 10:20</p>
+    <div class="block-title">关键代码变更</div>
+    <div id="rows"></div>
+    <div class="coverage" id="coverage"></div>
+  </div>
+
+  <p class="legend"><b>对应预期：</b>EXPECT-01 基线可用时行上显示「文件新增 N · 修改 M · 删除 K · 已登记用例共 T 条」，用例总数与下方覆盖率块是同一个数字；EXPECT-02 缺开发基线时文件计数段改显示「缺少开发基线，无法统计」（不拿 Git 逐笔数字冒充开发归属），登记用例总数照常；EXPECT-03 无登记引用或旧报告没有用例数据时省略用例段，不用 0 冒充；EXPECT-04 英文界面同步翻译（Test case changes · 1 file added · 0 modified · 0 deleted · 2 registered test cases）。</p>
+
+<script>
+(function () {
+  var fixed = true;
+  var state = 'ok'; // ok | missing | norefs | legacy
+  var rowsHost = document.getElementById('rows');
+  var note = document.getElementById('scenarioNote');
+  var coverageHost = document.getElementById('coverage');
+
+  var ROWS = [
+    { label: '配置变更', counts: '新增 0 · 修改 0 · 删除 0' },
+    { label: '测试用例变更', tests: true },
+    { label: '公开接口变更', counts: '新增 0 · 修改 1 · 删除 0' },
+    { label: '需求说明文档变更', counts: '新增 2 · 修改 4 · 删除 0' },
+  ];
+
+  // 各状态的输入事实：文件计数、是否缺基线、登记用例总数（null 表示取不到）。
+  var STATES = {
+    ok:      { files: '文件新增 1 · 修改 0 · 删除 0', before: '新增 1 · 修改 0 · 删除 0', missing: false, total: 2 },
+    missing: { files: null, before: '新增 1 · 修改 0 · 删除 0', missing: true, total: 2 },
+    norefs:  { files: '文件新增 1 · 修改 0 · 删除 0', before: '新增 1 · 修改 0 · 删除 0', missing: false, total: null },
+    legacy:  { files: '文件新增 1 · 修改 0 · 删除 0', before: '新增 1 · 修改 0 · 删除 0', missing: false, total: null, legacy: true },
+  };
+
+  function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function testsRowText(st) {
+    if (!fixed) return st.before; // 现状：只有文件计数，单位不明
+    if (st.missing) return '<span class="missing">缺少开发基线，无法统计</span>' + (st.total != null ? ' · <span class="cases">已登记用例共 ' + st.total + ' 条</span>' : '');
+    return esc(st.files) + (st.total != null ? ' · <span class="cases">已登记用例共 ' + st.total + ' 条</span>' : '');
+  }
+
+  function render() {
+    var st = STATES[state];
+    rowsHost.innerHTML = ROWS.map(function (r) {
+      var count = r.tests ? '· ' + testsRowText(st) : '· ' + esc(r.counts);
+      return '<div class="row"><span class="label">' + esc(r.label) + '</span><span class="count">' + count + '</span><button class="btn" type="button">详情</button></div>';
+    }).join('');
+    coverageHost.textContent = '测试用例覆盖率 — 用例统计：用例总数 ' + (st.total != null ? st.total : '—') + ' · 通过 ' + (st.total != null ? st.total : '—') + ' · 失败 0（数字与本单用例总数同源，行上应能对上）';
+    var mode = fixed ? '修复后' : '修复前（现状缺陷）';
+    var names = { ok: '基线可用 · 有登记用例', missing: '缺开发基线 · 有登记用例', norefs: '无登记引用', legacy: '旧报告（无用例数据）' };
+    var text;
+    if (fixed && state === 'ok') text = '当前：' + mode + ' + ' + names[state] + '。行上标明「文件」口径并追加「已登记用例共 2 条」，与覆盖率块数字一致（EXPECT-01）。';
+    else if (fixed && state === 'missing') text = '当前：' + mode + ' + ' + names[state] + '。文件计数段显示「缺少开发基线，无法统计」，登记用例总数照常展示（EXPECT-02，人工确认口径）。';
+    else if (fixed && state === 'norefs') text = '当前：' + mode + ' + ' + names[state] + '。登记用例总数取不到，用例段整体省略，不用 0 冒充（EXPECT-03）。';
+    else if (fixed && state === 'legacy') text = '当前：' + mode + ' + ' + names[state] + '。旧报告无用例数据，同样省略用例段，行为与现状一致（EXPECT-03）。';
+    else text = '当前：' + mode + ' + ' + names[state] + '。「新增 1」没有说明是文件数，读者会当成用例数，与覆盖率块「用例总数 2」对不上（本单要修的缺陷）。';
+    note.textContent = text;
+  }
+
+  function bind(id, fn) {
+    document.getElementById(id).addEventListener('click', function () {
+      fn();
+      Array.prototype.forEach.call(document.querySelectorAll('.toolbar button.on'), function (b) { b.classList.remove('on'); });
+      this.classList.add('on');
+      render();
+    });
+  }
+  bind('btnFixed', function () { fixed = true; });
+  bind('btnBefore', function () { fixed = false; });
+  bind('stOk', function () { state = 'ok'; });
+  bind('stMissing', function () { state = 'missing'; });
+  bind('stNoRefs', function () { state = 'norefs'; });
+  bind('stLegacy', function () { state = 'legacy'; });
+
+  render();
+})();
+</script>
+</body>
+</html>

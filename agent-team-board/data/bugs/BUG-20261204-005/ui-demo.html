@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261204-005 界面演示 — AI 分析实时 loop 面板</title>
+<style>
+  /* 演示用样式：对齐看板现有视觉语言（btn / notice / chip / meta-grid / batch-prompt），全部内联，无外网依赖。 */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2329; font-size: 14px; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: #6b7280; font-size: 12.5px; margin-bottom: 14px; line-height: 1.6; }
+  .scene-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+  .scene-btn { border: 1px solid #d0d5dd; background: #fff; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+  .scene-btn.on { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .panel { background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 16px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  h4.dev-loop { margin: 0 0 10px; font-size: 15px; }
+  .status-line { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; }
+  .s-running { background: #e7f1ff; color: #1f6feb; }
+  .s-aborted { background: #fee4e2; color: #b42318; }
+  .s-done { background: #dcfae6; color: #067647; }
+  .notice { border-radius: 8px; padding: 9px 12px; margin: 8px 0; font-size: 13px; line-height: 1.6; }
+  .notice.warn { background: #fffaeb; border: 1px solid #fec84b; color: #7a2e0e; }
+  .notice.info { background: #f0f4ff; border: 1px solid #c7d7fe; color: #1f4fd8; }
+  .notice.ok { background: #ecfdf3; border: 1px solid #abefc6; color: #067647; }
+  .notice.err { background: #fef3f2; border: 1px solid #fecdca; color: #b42318; }
+  .queue { border: 1px dashed #d0d5dd; border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+  .queue-title { font-weight: 600; margin-bottom: 6px; }
+  .queue-item { display: flex; justify-content: space-between; padding: 5px 0; border-top: 1px solid #f2f4f7; font-size: 13px; }
+  .cid { color: #1f6feb; font-weight: 600; }
+  .active-head { margin: 12px 0 6px; font-size: 13px; color: #475467; }
+  .run-card { border: 1px solid #e4e7ec; border-left: 3px solid #1f6feb; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; background: #fcfcfd; }
+  .run-title { color: #475467; }
+  .kv { color: #667085; font-size: 12.5px; }
+  .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
+  .meta-grid > div { border: 1px solid #f2f4f7; border-radius: 8px; padding: 8px 10px; }
+  .meta-grid label { display: block; color: #667085; font-size: 12px; margin-bottom: 3px; }
+  .stats-line { color: #667085; font-size: 12.5px; margin: 10px 0; }
+  .actions { display: flex; gap: 10px; margin: 12px 0; }
+  .btn { border: 1px solid #d0d5dd; background: #fff; border-radius: 6px; padding: 7px 14px; cursor: pointer; font-size: 13.5px; }
+  .btn.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .btn.danger { background: #d92d20; border-color: #d92d20; color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .prompt-block { margin-top: 12px; }
+  .prompt-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+  pre.batch-prompt { background: #0d1117; color: #e6edf3; border-radius: 8px; padding: 12px; font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; margin: 0; max-height: 180px; overflow: auto; }
+  .toast { position: fixed; right: 18px; bottom: 18px; background: #1f2329; color: #fff; border-radius: 8px; padding: 10px 14px; font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 380px; }
+  .toast.show { opacity: .95; }
+  .confirm-bar { display: none; gap: 10px; align-items: center; background: #fffaeb; border: 1px solid #fec84b; border-radius: 8px; padding: 9px 12px; margin: 10px 0; font-size: 13px; }
+  .confirm-bar.show { display: flex; }
+  .footnote { color: #98a2b3; font-size: 12px; margin-top: 14px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AI 分析实时 loop 面板 — 期望形态演示</h1>
+  <div class="sub">BUG-20261204-005 · 家族一界面口径对照。批次机制（创建/暂停/恢复批次）已移除（REQ-20261201-012），面板为实时 loop 形态：领取即开新一轮，条目保持已接受；本演示展示修复后界面用例应对齐的元素与交互。</div>
+
+  <div class="scene-bar" role="tablist" aria-label="演示场景切换">
+    <button class="scene-btn on" data-scene="empty" role="tab">候选空态</button>
+    <button class="scene-btn" data-scene="running" role="tab">运行中</button>
+    <button class="scene-btn" data-scene="aborted" role="tab">已终止（可开新一轮）</button>
+    <button class="scene-btn" data-scene="copyfail" role="tab">复制失败反馈</button>
+  </div>
+
+  <section class="panel" id="panel" aria-live="polite"></section>
+
+  <div class="footnote">
+    说明：本演示为静态页面，用于对照「修复后界面测试应当断言什么」。暂停/恢复入口在实时 loop 口径下不存在——服务器对 pause 类请求返回「批次机制已移除」的说明；「开始 / 启动新一轮」复制主调度提示词并开启本轮，复制成功 ≠ 执行中，登记运行后才算执行中；「终止本轮」停止派发后续项，在途子代理需在对应会话人工停止；并行在途上限 3。实际实现以仓库 scripts/web/app.js 为准。
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var panel = document.getElementById('panel');
+  var toast = document.getElementById('toast');
+  var current = 'empty';
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    window.setTimeout(function () { toast.classList.remove('show'); }, 2200);
+  }
+
+  var PROMPT = '你是 agent-team-board 的 AI 分析主调度。对已接受条目逐项完善文档：需求补 README（背景、痛点、规格；涉及 UI 需含界面展示），Bug 补现象、复现步骤、期望行为、验收说明（涉及 UI 的 Bug 同样须提供可交互 ui-demo.html 演示）。派子代理只补文档：条目保持已接受、不写业务源码、未知事实标「待确认」。领取：atb refine next --by refine-main。';
+
+  var SCENES = {
+    empty: function () {
+      return '<h4 class="dev-loop">AI 分析 loop</h4>' +
+        '<div class="status-line"><span class="chip s-done">未在运行</span><span class="kv">每轮实时读取已接受未完善条目（含本轮新接受的单）</span></div>' +
+        '<div class="notice info">暂无可完善候选：已接受条目均已完善（或尚无已接受条目）。</div>' +
+        '<div class="queue"><div class="queue-title">待完善队列</div><div class="queue-item"><span class="kv">空</span><span class="kv">—</span></div></div>' +
+        '<div class="stats-line">候选：已接受未完善 <b>0</b> 项</div>';
+    },
+    running: function () {
+      return '<h4 class="dev-loop">AI 分析 loop</h4>' +
+        '<div class="status-line"><span class="chip s-running">运行中</span><span class="kv">子代理模型跟随主调度会话 · 创建 12-04 09:30</span></div>' +
+        '<div class="queue"><div class="queue-title">待完善队列</div>' +
+        '<div class="queue-item"><span class="cid">BUG-20261204-002</span><span class="kv">待完善</span></div>' +
+        '<div class="queue-item"><span class="cid">REQ-20261203-005</span><span class="kv">待完善</span></div>' +
+        '<div class="queue-item"><span class="cid">REQ-20261204-001</span><span class="kv">在途（refine-18）</span></div></div>' +
+        '<div class="active-head">在途子代理 <b>2</b>/3</div>' +
+        '<div class="run-card"><span class="cid">BUG-20261204-005</span><span class="run-title">定时测试失败：…等 269 条用例</span>' +
+        '<span class="kv">子代理会话 refine-18</span><span class="kv">开始时间 12-04 09:31</span><span class="kv">已用时 6 分钟</span></div>' +
+        '<div class="run-card"><span class="cid">REQ-20261204-003</span><span class="run-title">支持 AI 测试 loop 流程</span>' +
+        '<span class="kv">子代理会话 dev-02</span><span class="kv">开始时间 12-04 09:33</span><span class="kv">已用时 4 分钟</span></div>' +
+        '<div class="meta-grid">' +
+        '<div><label>最近回执</label><span class="kv">补全复现步骤与期望行为，登记红灯用例 1 例</span></div>' +
+        '<div><label>最后活动</label><span class="kv">12-04 09:37</span></div></div>' +
+        '<div class="stats-line">本轮已完善 3 · 在途 2 · 待完善 5</div>' +
+        '<div class="actions"><button type="button" class="btn danger" id="abortBtn">终止本轮</button></div>' +
+        '<div class="confirm-bar" id="confirmBar"><span>终止后不再派发后续项，本轮记录保留；在途子代理需在对应会话人工停止。确认终止？</span>' +
+        '<button type="button" class="btn danger" id="confirmYes">确认终止</button><button type="button" class="btn" id="confirmNo">取消</button></div>' +
+        promptHtml() ;
+    },
+    aborted: function () {
+      return '<h4 class="dev-loop">AI 分析 loop</h4>' +
+        '<div class="status-line"><span class="chip s-aborted">已终止</span><span class="kv">子代理模型跟随主调度会话 · 创建 12-04 09:30</span></div>' +
+        '<div class="notice warn">任务已人工终止：本轮全部处理记录已保留；在途子代理请在对应子代理会话人工停止；终止后可立即「启动新一轮」。</div>' +
+        '<div class="notice info">本轮已完善 3 · 终止时在途 2（记录保留）</div>' +
+        '<div class="actions"><button type="button" class="btn primary" id="nextRoundBtn">启动新一轮</button></div>' +
+        '<div class="queue"><div class="queue-title">待完善队列</div><div class="queue-item"><span class="kv">任务已收尾：待完善队列已清空（条目保持已接受）。</span><span class="kv">—</span></div></div>' +
+        promptHtml();
+    },
+    copyfail: function () {
+      return '<h4 class="dev-loop">AI 分析 loop</h4>' +
+        '<div class="status-line"><span class="chip s-done">未在运行</span><span class="kv">候选 3 项 · 每轮实时读取</span></div>' +
+        '<div class="queue"><div class="queue-title">待完善队列</div>' +
+        '<div class="queue-item"><span class="cid">BUG-20261204-005</span><span class="kv">待完善</span></div>' +
+        '<div class="queue-item"><span class="cid">REQ-20261204-003</span><span class="kv">待完善</span></div></div>' +
+        '<div class="notice err">复制调度提示词失败：剪贴板不可用。可点「重新复制」重试，不会创建新任务；提示词也可在下方手动全选复制。</div>' +
+        '<div class="actions"><button type="button" class="btn primary" id="startBtn">开始</button></div>' +
+        '<div class="kv" style="margin-bottom:8px">启动 = 创建任务并复制主调度提示词（复制成功 ≠ 执行中，登记运行后才算执行中）；条目保持 accepted，不占实施互斥。</div>' +
+        promptHtml();
+    }
+  };
+
+  function promptHtml() {
+    return '<div class="prompt-block"><div class="prompt-head">' +
+      '<span class="kv">主调度提示词（在本项目的 Agent 会话粘贴发送，提示词通用）：</span>' +
+      '<button type="button" class="btn" id="recopyBtn">重新复制</button></div>' +
+      '<pre class="batch-prompt" tabindex="0">' + esc(PROMPT) + '</pre></div>';
+  }
+
+  function bind() {
+    var copyBtns = panel.querySelectorAll('#recopyBtn, #startBtn, #nextRoundBtn');
+    copyBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        // 演示环境固定模拟「复制失败」反馈形态：按钮保留、提示可重试（与场景四一致）。
+        showToast('复制失败（演示模拟）：剪贴板不可用，可重试或手动复制——按钮保留，不创建新任务');
+      });
+    });
+    var abortBtn = panel.querySelector('#abortBtn');
+    if (abortBtn) {
+      abortBtn.addEventListener('click', function () {
+        panel.querySelector('#confirmBar').classList.add('show');
+      });
+    }
+    var confirmYes = panel.querySelector('#confirmYes');
+    if (confirmYes) {
+      confirmYes.addEventListener('click', function () { switchScene('aborted'); });
+    }
+    var confirmNo = panel.querySelector('#confirmNo');
+    if (confirmNo) {
+      confirmNo.addEventListener('click', function () {
+        panel.querySelector('#confirmBar').classList.remove('show');
+      });
+    }
+  }
+
+  function switchScene(name) {
+    current = name;
+    panel.innerHTML = SCENES[name]();
+    bind();
+    document.querySelectorAll('.scene-btn').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.scene === name);
+    });
+  }
+
+  document.querySelectorAll('.scene-btn').forEach(function (b) {
+    b.addEventListener('click', function () { switchScene(b.dataset.scene); });
+  });
+
+  switchScene('empty');
+})();
+</script>
+</body>
+</html>

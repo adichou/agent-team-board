@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261209-002 界面演示 — 依赖查找认出重放副本，假障碍不再中止合并</title>
+<style>
+  /* 沿用发布页浅色主题变量（scripts/web/style.css :root 口径） */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --warn: #dc2626; --primary: #2563eb;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --fail-bg: rgba(220, 38, 38, 0.1);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+         font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 13px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+           box-shadow: 0 1px 3px rgba(20,30,50,.08); padding: 16px; max-width: 960px; margin-bottom: 16px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tabs button { border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+                 padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .tabs button.active { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+  .step-title { font-weight: 600; margin: 0 0 8px; }
+  /* 合并失败状态条：bld-iso-note / role=alert 口径 */
+  .merge-note { margin: 0; font-size: 12.5px; border-left: 3px solid var(--warn);
+                padding-left: 8px; color: var(--warn); overflow-wrap: anywhere; }
+  .merge-note.ok { color: var(--ok-text); border-left-color: var(--ok-text); }
+  .merge-note.run { color: var(--muted); border-left-color: var(--muted); }
+  .ok-note { color: var(--ok-text); font-size: 13px; }
+  /* 条目行：bld-item-row 口径 */
+  .row { display: flex; align-items: center; gap: 10px; padding: 7px 4px;
+         border-top: 1px solid var(--border); font-size: 13px; }
+  .row:first-of-type { border-top: 0; }
+  .item-id { font-weight: 600; min-width: 140px; }
+  .item-title { color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .commits code { background: rgba(102,116,140,.12); border-radius: 4px; padding: 1px 5px; font-size: 12px; margin-left: 4px; }
+  .st { border-radius: 999px; padding: 1px 9px; font-size: 12px; cursor: help; }
+  .st.st-ok { background: var(--ok-bg); color: var(--ok-text); }
+  .st.st-fail { background: var(--fail-bg); color: var(--warn); }
+  .st.st-run { background: rgba(102,116,140,.14); color: var(--muted); }
+  /* 自动纳入清单折叠区块：bld-iso-auto 口径 */
+  details.auto { border: 1px dashed var(--border); border-radius: 8px; padding: 8px 12px; margin-top: 12px; }
+  details.auto summary { cursor: pointer; color: var(--primary); font-size: 13px; }
+  details.auto ul { margin: 8px 0 2px; padding-left: 18px; font-size: 12.5px; }
+  details.auto li { margin: 4px 0; }
+  .badge { border-radius: 4px; padding: 0 5px; font-size: 11.5px; background: rgba(102,116,140,.14); color: var(--muted); }
+  details.auto code { background: rgba(102,116,140,.12); border-radius: 4px; padding: 0 4px; }
+  .actions { margin-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+         padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.small { padding: 3px 10px; font-size: 12px; }
+  .btn.active { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+  .hidden { display: none; }
+  .legend { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .legend code { background: rgba(102,116,140,.12); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<h1>BUG-20261209-002 发布页合并步：依赖查找认出重放副本演示</h1>
+<p class="sub">内联样式与脚本、无外部依赖。用标签对照「缺陷现象」与「修复后」；修复后标签内可切换两个场景：场景 A 演示重放副本已在 main 时合并继续走完（EXPECT-01/02），场景 B 演示前置确实未进 main 时仍会点名报错、条目号正确（EXPECT-03）。</p>
+
+<div class="panel">
+  <div class="tabs" role="tablist">
+    <button id="tabBefore" class="active" role="tab" onclick="show('before')">修复前（缺陷现象）</button>
+    <button id="tabAfter" role="tab" onclick="show('after')">修复后（期望状态）</button>
+  </div>
+
+  <!-- 修复前：假障碍报错，把已在 main 上的提交说成未入选 -->
+  <div id="viewBefore">
+    <p class="step-title">4 合并入 main — 版本 v2.0.0（失败，可重试）</p>
+    <p class="merge-note">⚠ 合并失败：REQ-20261008-001 af37cb36：依赖提交 69b38a65 重放失败，本次未执行：缺少前置提交 99e69313「test: 需求开发中遇到需人工决策的时候，决策界面需要优化布局 REQ-20260919-002」（其条目 REQ-20260919-002 仍在看板、未入选本版本，不自动纳入）：被前置提交 69b38a65 依赖——请把该提交加入版本计划后重试（可重试，只补未合并条目）</p>
+    <p class="step-title" style="margin-top:14px;">关联条目与提交</p>
+    <div class="row"><span class="item-id">REQ-20260919-002</span><span class="item-title">决策界面布局优化（1.0.0 已发布，未入选 2.0.0）</span><span class="commits"><code>99e69313</code> → main 上副本 <code>353504e7</code></span><span class="st st-ok" title="1.0.0 已发布：提交内容已在 main（重放副本 353504e7）">✓</span></div>
+    <div class="row"><span class="item-id">REQ-20261008-001</span><span class="item-title">特性分支开发例外</span><span class="commits"><code>af37cb36</code></span><span class="st st-fail" title="依赖提交 69b38a65 重放失败，本次未执行：缺少前置提交 99e69313（假障碍）">✕</span></div>
+    <p class="legend">缺陷：依赖查找只按「原始 hash 是否 main 祖先」列候选。<code>99e69313</code> 的重放副本 <code>353504e7</code> 明明已在 main 上，却被点名成「未入选、请加入版本计划」；把条目再加一次也无法推进，后续条目全部「前序提交失败，未执行」，版本卡死在失败。</p>
+  </div>
+
+  <!-- 修复后：重放副本被排除，合并按真实依赖推进 -->
+  <div id="viewAfter" class="hidden">
+    <div class="actions" style="margin:0 0 12px;">
+      <button class="btn small active" id="btnA" onclick="showScenario('a')">场景 A：重放副本已在 main → 合并继续完成</button>
+      <button class="btn small" id="btnB" onclick="showScenario('b')">场景 B：前置确实未进 main → 点名报错</button>
+    </div>
+
+    <!-- 场景 A：EXPECT-01/02——假障碍消失，无主依赖照常纳入，版本走完 -->
+    <div id="scenarioA">
+      <div id="saReady">
+        <p class="step-title">4 合并入 main — 版本 v2.0.0（未合并，可执行）</p>
+        <p class="merge-note run">当前分支 dev · 目标主分支 main（合并经临时工作树隔离执行，完成后工作目录仍在 dev）</p>
+        <p class="step-title" style="margin-top:14px;">关联条目与提交</p>
+        <div class="row"><span class="item-id">REQ-20260919-002</span><span class="item-title">决策界面布局优化（1.0.0 已发布，未入选 2.0.0）</span><span class="commits"><code>99e69313</code> → main 上副本 <code>353504e7</code></span><span class="st st-ok" title="已在 main（重放副本 353504e7）——依赖查找将排除，不点名、不重复重放">✓</span></div>
+        <div class="row"><span class="item-id">REQ-20261008-001</span><span class="item-title">特性分支开发例外</span><span class="commits"><code>af37cb36</code></span><span class="st st-run" title="待合并">待合并</span></div>
+        <div class="actions">
+          <button class="btn primary" onclick="runMerge()">挑选合并到 main</button>
+          <span class="legend" style="margin:0;">点击后：无单号依赖 <code>69b38a65</code> 自动纳入并先重放；<code>99e69313</code> 因副本已在 main 被排除，不再报「缺少前置提交」（EXPECT-01）。</span>
+        </div>
+      </div>
+      <div id="saDone" class="hidden">
+        <p class="step-title">4 合并入 main — 版本 v2.0.0（已合并）</p>
+        <p class="ok-note">✓ 合并完成：主分支头 8f3e21c4；重放证据 2 条。<code>99e69313</code> 未被点名、未重复重放（副本已在 main）。</p>
+        <p class="step-title" style="margin-top:14px;">关联条目与提交</p>
+        <div class="row"><span class="item-id">REQ-20260919-002</span><span class="item-title">决策界面布局优化（1.0.0 已发布，未入选 2.0.0）</span><span class="commits"><code>99e69313</code></span><span class="st st-ok" title="1.0.0 已发布：内容已在 main，本版未入选、不参与合并">✓</span></div>
+        <div class="row"><span class="item-id">REQ-20261008-001</span><span class="item-title">特性分支开发例外</span><span class="commits"><code>af37cb36</code></span><span class="st st-ok" title="已合并入 main">✓</span></div>
+        <details class="auto" open>
+          <summary>自动纳入 1 个被依赖提交（合并时按依赖顺序留账）</summary>
+          <ul>
+            <li><code>69b38a65</code> 旧版发布文档-era 无单号提交 <span class="badge">无单号提交</span>——被 af37cb36（REQ-20261008-001）依赖</li>
+          </ul>
+        </details>
+        <div class="actions"><button class="btn" onclick="resetMerge()">回到待合并状态</button></div>
+        <p class="legend">EXPECT-01：重放副本在 main 的祖先不算「未入选」，合并不因它中止；EXPECT-02：直接在 main 历史里的祖先（未经 cherry-pick）同样不算候选。EXPECT-04/05：判定「副本已在 main」的证据不限当前版本计划——重放记录在任意一个计划里都算数（本例 <code>99e69313</code> 的记录在 1.0.0 计划），计划记录读不到时 main 上的 <code>cherry picked from commit</code> 溯源标记同样算数；证据来源的扩充不改变界面呈现。纳入清单与留账（merge.depsIncluded）可在版本计划里复查。</p>
+      </div>
+    </div>
+
+    <!-- 场景 B：EXPECT-03——确有未进 main 的条目前置时，报错点名真实对象 -->
+    <div id="scenarioB" class="hidden">
+      <p class="step-title">4 合并入 main — 版本 v2.0.0（失败，可重试）</p>
+      <p class="merge-note">⚠ 合并失败：REQ-20261008-001 af37cb36：依赖提交 69b38a65 重放失败，本次未执行：缺少前置提交 7c2d9e10「feat: 决策看板导出 REQ-20261102-003」（其条目 REQ-20261102-003 仍在看板、未入选本版本，不自动纳入）：被前置提交 69b38a65 依赖——请把该提交加入版本计划后重试（可重试，只补未合并条目）</p>
+      <p class="step-title" style="margin-top:14px;">关联条目与提交</p>
+      <div class="row"><span class="item-id">REQ-20260919-002</span><span class="item-title">决策界面布局优化（重放副本已在 main）</span><span class="commits"><code>99e69313</code> → main 上副本 <code>353504e7</code></span><span class="st st-ok" title="已在 main（重放副本）——不再被点名">✓</span></div>
+      <div class="row"><span class="item-id">REQ-20261102-003</span><span class="item-title">决策看板导出（在板，确实未进 main）</span><span class="commits"><code>7c2d9e10</code></span><span class="st st-fail" title="缺少前置：7c2d9e10 既非 main 祖先、也无在 main 上的重放副本">✕</span></div>
+      <div class="row"><span class="item-id">REQ-20261008-001</span><span class="item-title">特性分支开发例外</span><span class="commits"><code>af37cb36</code></span><span class="st st-fail" title="依赖提交 69b38a65 重放失败，本次未执行">✕</span></div>
+      <p class="legend">EXPECT-03：报错只在条目确实未进 main 时出现——<code>7c2d9e10</code> 既不在 main 历史、也没有重放副本在 main，点名它和它的真实条目号是正确的；<code>99e69313</code> 这类副本已在 main 的提交不再出现在报错里。</p>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <p class="step-title">演示与预期行为对照</p>
+  <ul style="margin:0;padding-left:20px;font-size:13px;">
+    <li>EXPECT-01：失败原因不再出现重放副本提交的短 hash、「缺少前置提交」「仍在看板、未入选本版本」「请把该提交加入版本计划」等指向假障碍的文案（场景 A）。</li>
+    <li>EXPECT-02：直接在 main 历史里的祖先同样不算候选——合并成功场景（场景 A）条目行全部 ✓、报错为空。</li>
+    <li>EXPECT-03：前置确实未进 main 时仍停下报错，点名对象与条目号真实正确（场景 B）。</li>
+    <li>EXPECT-04：重放证据不限版本计划——记录在任意一个计划的 merge.replays 里都算数（缺陷实际形态：<code>99e69313</code> 的记录在 1.0.0 计划，2.0.0 计划没有）。</li>
+    <li>EXPECT-05：main 上的 cherry-pick -x 溯源标记同样算「已进 main」证据（计划记录读不到时兜底）。两项只扩充判定依据，界面呈现不变。</li>
+    <li>「自动纳入」折叠区块按 merge.depsIncluded 留账如实展示；成功态沿用「合并完成：主分支头 …；重放证据 N 条」展示。</li>
+  </ul>
+</div>
+
+<script>
+  function show(which) {
+    document.getElementById('viewBefore').classList.toggle('hidden', which !== 'before');
+    document.getElementById('viewAfter').classList.toggle('hidden', which !== 'after');
+    document.getElementById('tabBefore').classList.toggle('active', which === 'before');
+    document.getElementById('tabAfter').classList.toggle('active', which === 'after');
+  }
+  function showScenario(which) {
+    document.getElementById('scenarioA').classList.toggle('hidden', which !== 'a');
+    document.getElementById('scenarioB').classList.toggle('hidden', which !== 'b');
+    document.getElementById('btnA').classList.toggle('active', which === 'a');
+    document.getElementById('btnB').classList.toggle('active', which === 'b');
+  }
+  function runMerge() {
+    document.getElementById('saReady').classList.add('hidden');
+    document.getElementById('saDone').classList.remove('hidden');
+  }
+  function resetMerge() {
+    document.getElementById('saDone').classList.add('hidden');
+    document.getElementById('saReady').classList.remove('hidden');
+  }
+</script>
+</body>
+</html>

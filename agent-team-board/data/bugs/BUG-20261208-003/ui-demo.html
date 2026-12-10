@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261208-003 界面演示 — 隔离合并「已包含」状态展示</title>
+<style>
+  /* 沿用发布页现有视觉风格（浅色、状态徽标、圆角卡片），不新增配色体系 */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #24292f; padding: 24px; font-size: 14px; line-height: 1.6; }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 18px; margin-bottom: 4px; }
+  .sub { color: #57606a; margin-bottom: 16px; }
+  .scene-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .scene-bar button { border: 1px solid #d0d7de; background: #fff; border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 14px; }
+  .scene-bar button.on { background: #0969da; border-color: #0969da; color: #fff; }
+  .card { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 15px; margin-bottom: 10px; }
+  .ver-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .ver-name { font-weight: 600; }
+  .chip { font-size: 12px; border-radius: 10px; padding: 1px 10px; }
+  .chip.merged { background: #dafbe1; color: #1a7f37; }
+  .chip.failed { background: #ffebe9; color: #cf222e; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #eaeef2; border-radius: 6px; margin-bottom: 8px; }
+  .row .id { font-family: ui-monospace, monospace; font-size: 13px; min-width: 150px; }
+  .row .commits { color: #57606a; font-family: ui-monospace, monospace; font-size: 12px; }
+  .row .grow { flex: 1; }
+  .st { display: inline-block; min-width: 20px; text-align: center; border-radius: 4px; padding: 1px 6px; font-size: 12px; cursor: help; }
+  .st-ok { background: #dafbe1; color: #1a7f37; }
+  .st-fail { background: #ffebe9; color: #cf222e; }
+  .st-inc { background: #ddf4ff; color: #0969da; font-weight: 600; }
+  .note { border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
+  .note.err { background: #ffebe9; color: #cf222e; }
+  .note.ok { background: #dafbe1; color: #1a7f37; }
+  .note.mut { background: #f6f8fa; color: #57606a; }
+  code { background: #f6f8fa; border-radius: 4px; padding: 1px 5px; font-family: ui-monospace, monospace; font-size: 12px; }
+  .btn { background: #0969da; color: #fff; border: none; border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 14px; }
+  .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+  .explain { color: #57606a; font-size: 13px; margin-top: 6px; }
+  ul.rules { margin: 6px 0 0 18px; color: #57606a; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BUG-20261208-003 界面演示：隔离合并把内容已在 main 的提交报成冲突</h1>
+  <p class="sub">演示修复后发布页「合并入 main」步的三种状态。场景：提交 af37cb36（改动内容已随发布文档提交 9e4d14e0 进入 main）与后续提交 7c41f2b9（内容未在 main）一起挑选合并。</p>
+
+  <div class="scene-bar" role="tablist" aria-label="演示场景">
+    <button type="button" id="btnDone" class="on" onclick="show('done')">合并完成（含已包含）</button>
+    <button type="button" id="btnFail" onclick="show('fail')">合并失败（真实冲突）</button>
+    <button type="button" id="btnRetry" onclick="show('retry')">重试后（幂等）</button>
+  </div>
+
+  <div class="card">
+    <div class="ver-head">
+      <span class="ver-name" id="verName">2.0.0</span>
+      <span class="chip merged" id="verChip">已合并</span>
+      <span class="grow"></span>
+      <button type="button" class="btn" id="mergeBtn">挑选合并到 main</button>
+    </div>
+    <div id="mergeNotes"></div>
+    <h2>关联条目与提交</h2>
+    <div id="rows"></div>
+    <p class="explain" id="explain"></p>
+    <ul class="rules">
+      <li>「已包含」徽标（蓝色）：条目全部提交的改动内容已在 main 上，合并未产生新提交；悬停可见判定依据（与 main 哪个提交内容一致）。</li>
+      <li>「✓」徽标（绿色）：提交经 cherry-pick 重放正常合入。</li>
+      <li>「✕」徽标（红色）：真实冲突——main 上没有这次改动的内容（或两边改成不同内容），照常报冲突可重试。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>数据与行为对照（演示用）</h2>
+    <div id="facts"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// 场景数据：af37… = 内容已在 main 的提交（依据提交 9e4d14e0）；7c41… = 正常重放；e83b… = 真实冲突
+var SCENES = {
+  done: {
+    chip: ['merged', '已合并'],
+    mergeBtn: ['挑选合并到 main', false],
+    notes: [['ok', '✓ 已合并入 main（BLD-20261207-001）'], ['mut', '合并完成：主分支头 <code>1f9c04de</code>；重放证据 1 条。']],
+    rows: [
+      { id: 'REQ-20261008-001', commits: 'af37cb36', badge: ['inc', '已包含', '已包含：内容与 main 提交 9e4d14e0 一致（冲突文件 AGENTS.md 按 main 现状保留后无剩余差异）'] },
+      { id: 'REQ-20261207-002', commits: '7c41f2b9', badge: ['ok', '✓', '已合并入 main（重放提交 1f9c04de）'] },
+    ],
+    facts: '<p>· 提交 af37cb36 判定「已包含」：main 上没有为它创建新提交（main 头不变），内容已由 9e4d14e0 带入。</p><p>· 排在它后面的 7c41f2b9 照常重放——「已包含」不阻塞后续提交（EXPECT-01）。</p><p>· 合并完成说明行的「重放证据 1 条」只数真重放（7c41f2b9 → 1f9c04de），已包含不计入。</p>',
+    explain: '正常流程：内容已在 main 的提交按「已包含」处理，不再报冲突。'
+  },
+  fail: {
+    chip: ['failed', '失败'],
+    mergeBtn: ['重试挑选合并', false],
+    notes: [['err', '⚠ 合并失败：REQ-20261203-009：隔离合并冲突（提交 e83b7a52「fix: 调整协作规则措辞」；冲突文件：AGENTS.md）：main 与该提交把同一段改成了不同内容（可重试，只补未合并条目）']],
+    rows: [
+      { id: 'REQ-20261008-001', commits: 'af37cb36', badge: ['inc', '已包含', '已包含：内容与 main 提交 9e4d14e0 一致（冲突文件 AGENTS.md 按 main 现状保留后无剩余差异）'] },
+      { id: 'REQ-20261203-009', commits: 'e83b7a52', badge: ['fail', '✕', '隔离合并冲突（提交 e83b7a52；冲突文件：AGENTS.md）：两边把同一处改成了不同内容'] },
+    ],
+    facts: '<p>· 已包含的条目在失败态下保持「已包含」徽标（它的合并结果已落定）。</p><p>· e83b7a52 与 main 互不兼容（同一处两边改成不同内容）——不判「已包含」，照常报冲突（EXPECT-02）；「按 main 现状保留后无差异」不会把这种提交误标成已包含、静默丢弃改动。</p>',
+    explain: '异常流程：真实冲突照常报错，已包含条目不受影响。'
+  },
+  retry: {
+    chip: ['merged', '已合并'],
+    mergeBtn: ['重新执行合并（幂等）', false],
+    notes: [['ok', '✓ 已合并入 main（BLD-20261207-001）'], ['mut', '合并完成：主分支头 <code>1f9c04de</code>；重放证据 1 条。']],
+    rows: [
+      { id: 'REQ-20261008-001', commits: 'af37cb36', badge: ['inc', '已包含', '已包含：内容与 main 提交 9e4d14e0 一致（冲突文件 AGENTS.md 按 main 现状保留后无剩余差异）'] },
+      { id: 'REQ-20261207-002', commits: '7c41f2b9', badge: ['ok', '✓', '已合并入 main（重放提交 1f9c04de）'] },
+    ],
+    facts: '<p>· 重试只补未合并条目：af37cb36 已按「已包含」合并，不再进入待合并集合，不重复 cherry-pick、main 头不变（EXPECT-03）。</p><p>· 「已包含」判定与依据随版本记录持久化，刷新后仍显示（EXPECT-04）。</p><p>· 创建发布时的包含性核验认可「已包含」证据（依据提交 9e4d14e0 是 main 祖先），不再报「提交未包含在主分支」（EXPECT-05）。</p>',
+    explain: '重试幂等：已包含的提交不重复处理，版本保持已合并。'
+  },
+};
+
+function show(key) {
+  var s = SCENES[key];
+  ['done', 'fail', 'retry'].forEach(function (k) {
+    document.getElementById('btn' + k.charAt(0).toUpperCase() + k.slice(1)).classList.toggle('on', k === key);
+  });
+  var chip = document.getElementById('verChip');
+  chip.className = 'chip ' + s.chip[0];
+  chip.textContent = s.chip[1];
+  var btn = document.getElementById('mergeBtn');
+  btn.textContent = s.mergeBtn[0];
+  btn.setAttribute('aria-disabled', 'true');
+  btn.title = '演示页面：合并动作不可实际执行';
+  var notes = document.getElementById('mergeNotes');
+  notes.innerHTML = s.notes.map(function (n) { return '<p class="note ' + n[0] + '">' + n[1] + '</p>'; }).join('');
+  document.getElementById('rows').innerHTML = s.rows.map(function (r) {
+    return '<div class="row"><span class="id">' + r.id + '</span><span class="commits">' + r.commits + '</span><span class="grow"></span>' +
+      '<span class="st st-' + r.badge[0] + '" title="' + r.badge[2] + '">' + r.badge[1] + '</span></div>';
+  }).join('');
+  document.getElementById('facts').innerHTML = s.facts;
+  document.getElementById('explain').textContent = s.explain;
+}
+show('done');
+</script>
+</body>
+</html>

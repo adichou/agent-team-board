@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261203-005 详情加载两阶段耗时演示</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: -apple-system, "PingFang SC", sans-serif; margin: 0; padding: 24px; background: #f6f7f9; color: #1d2129; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.note { margin: 0 0 16px; color: #6b7280; font-size: 13px; max-width: 720px; }
+  .panel { background: #fff; border: 1px solid #e2e5ea; border-radius: 10px; padding: 16px; max-width: 720px; margin-bottom: 16px; }
+  label { display: inline-block; margin: 4px 12px 4px 0; font-size: 13px; }
+  input[type="number"] { width: 90px; padding: 4px 6px; border: 1px solid #cbd0d8; border-radius: 6px; }
+  button { padding: 6px 14px; border-radius: 6px; border: 1px solid #2f6feb; background: #2f6feb; color: #fff; cursor: pointer; font-size: 13px; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.ghost { background: #fff; color: #2f6feb; }
+  .drawer { border: 1px solid #e2e5ea; border-radius: 8px; min-height: 120px; padding: 12px; font-size: 13px; }
+  .loading { color: #6b7280; }
+  .fail { color: #d64545; }
+  .records { font-size: 13px; line-height: 1.8; }
+  .records code { background: #f0f2f5; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>详情加载两阶段耗时演示（诊断口径，非产品界面改动）</h1>
+<p class="note">本页模拟看板详情抽屉的加载过程：点击条目后先显示「加载中…」，请求返回后渲染详情。可分别调整「响应延迟」与「渲染延迟」，观察两段耗时被分开记录——对应 EXPECT-04 的验收口径（requestMs = 发起到响应体读完；renderMs = 数据就绪到详情可见），并演示失败态与重试。产品界面本身维持现状。</p>
+
+<div class="panel">
+  <label>响应延迟（毫秒）<input id="netMs" type="number" value="0" min="0" step="100"></label>
+  <label>渲染延迟（毫秒）<input id="renderMs" type="number" value="0" min="0" step="100"></label>
+  <label><input id="fail" type="checkbox"> 模拟请求失败</label>
+  <button id="open">打开条目详情</button>
+  <button id="closeBtn" class="ghost">关闭详情</button>
+</div>
+
+<div class="panel">
+  <div class="drawer" id="drawer"><span class="loading">（尚未打开详情）</span></div>
+</div>
+
+<div class="panel">
+  <div class="records" id="records">window.boardPerf 演示记录：暂无</div>
+</div>
+
+<script>
+'use strict';
+var perf = [];
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, Math.max(0, ms | 0)); }); }
+
+document.getElementById('open').addEventListener('click', async function () {
+  var btn = this; btn.disabled = true;
+  var drawer = document.getElementById('drawer');
+  drawer.className = 'drawer';
+  drawer.innerHTML = '<span class="loading">加载中…</span>';
+  var start = performance.now();
+  var netDelay = +(document.getElementById('netMs').value || 0);
+  var renderDelay = +(document.getElementById('renderMs').value || 0);
+  var willFail = document.getElementById('fail').checked;
+  await sleep(netDelay); // 模拟网络/服务端
+  var requestMs = Math.round(performance.now() - start);
+  if (willFail) {
+    drawer.innerHTML = '<span class="fail">详情读取失败：' + requestMs + ' 毫秒后失败（toast 提示，抽屉关闭）</span>';
+    btn.disabled = false;
+    return;
+  }
+  var ready = performance.now(); // 数据就绪
+  await sleep(renderDelay); // 模拟渲染耗时
+  var renderCost = Math.round(performance.now() - ready);
+  drawer.innerHTML = '<b>REQ-示例 条目标题</b><br>正文、验收标准等详情内容……（渲染完成）';
+  perf.push({ requestId: 'req-demo-' + (perf.length + 1), requestMs: requestMs, renderMs: renderCost });
+  document.getElementById('records').innerHTML = 'window.boardPerf 演示记录：' + perf.map(function (r) {
+    return '<code>{ requestId: "' + r.requestId + '", requestMs: ' + r.requestMs + ', renderMs: ' + r.renderMs + ' }</code>';
+  }).join('<br>');
+  btn.disabled = false;
+});
+document.getElementById('closeBtn').addEventListener('click', function () {
+  var drawer = document.getElementById('drawer');
+  drawer.className = 'drawer';
+  drawer.innerHTML = '<span class="loading">（详情已关闭）</span>';
+});
+</script>
+</body>
+</html>

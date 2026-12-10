@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>规格基线检视</title>
+<style>
+body{background:#f5f6f8;color:#202530;font:1rem system-ui;margin:0}
+main{max-width:48rem;margin:3rem auto;padding:1.5rem;background:white;border:1px solid #d8dce5;border-radius:.8rem}
+label, button, select{font:inherit} section{margin-top:1rem;border:1px solid #d8dce5;border-radius:.4rem;padding:1rem}
+button{padding:.4rem .7rem} pre{white-space:pre-wrap} del{background:#fde7eb} ins{background:#ddf4e6}
+</style>
+<main>
+<h1>规格基线检视</h1>
+<label>演示状态 <select id="mode"><option value="success">有变更</option><option value="empty">无变更</option><option value="loading">加载中</option><option value="error">加载失败</option></select></label>
+<section aria-label="README 差异" aria-live="polite">
+<p id="status"></p>
+<details id="diff"><summary>README.md</summary><pre><del>- SPEC-01 保存草稿。</del>
+<ins>+ SPEC-01 保存草稿后重新打开，应读到最近一次保存内容。</ins></pre></details>
+<button id="retry" hidden>重试</button>
+</section>
+</main>
+<script>
+const mode = document.querySelector('#mode');
+const status = document.querySelector('#status');
+const diff = document.querySelector('#diff');
+const retry = document.querySelector('#retry');
+const messages = {success:'条目分支有一处规格变更，等待人工检视。', empty:'没有规格变更。', loading:'正在加载 README 差异…', error:'README 差异加载失败。'};
+function render() {
+  status.textContent = messages[mode.value];
+  diff.hidden = mode.value !== 'success';
+  retry.hidden = mode.value !== 'error';
+}
+mode.addEventListener('change', render);
+retry.addEventListener('click', () => { mode.value = 'success'; render(); });
+render();
+</script>
+</html>

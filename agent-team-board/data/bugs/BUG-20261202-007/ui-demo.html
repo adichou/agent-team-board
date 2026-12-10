@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261202-007 界面演示 · 重新复验不再冻结看板</title>
+<!--
+  BUG-20261202-007 可交互界面演示（单文件、内联 CSS/JS、无外网依赖、无构建步骤）。
+  演示目的：对比「现状（同步执行，整个看板冻结）」与「修复后（异步任务，看板照常响应）」，
+  并逐项演示 README 预期行为 EXPECT-01～EXPECT-05 的界面反馈。
+  说明：演示把 lint/测试时长压缩成几秒（现状场景约 8 秒，修复后场景每阶段约 3 秒），
+  实际 lint 约 56～66 秒（2026-12-02 三次复验记录）。样式沿用看板 scripts/web/style.css 的主题变量与 .btn/.notice 写法，深浅色随系统。
+-->
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --warn: #dc2626;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+    --shadow: 0 1px 3px rgba(20,30,50,.08), 0 4px 14px rgba(20,30,50,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad;
+      --border: #263041; --primary: #3b82f6; --warn: #f87171;
+      --ok-bg: #052e1c; --ok-text: #6ee7b7; --info-bg: #0b1d3a; --info-text: #93c5fd;
+      --shadow: 0 1px 3px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .sub code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tabs button { appearance: none; border: 1px solid var(--border); background: var(--panel);
+    color: var(--text); border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 550; cursor: pointer; }
+  .tabs button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+  .board { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 16px; position: relative; overflow: hidden; }
+  .item-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .chip { font-size: 11px; color: #fff; background: var(--warn); border-radius: 5px; padding: 1px 7px; font-weight: 600; }
+  .item-title { font-weight: 600; }
+  .drawer-note { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+
+  .notice { border-radius: 9px; padding: 9px 12px; font-size: 12.5px; margin: 10px 0; }
+  .notice.warn { background: rgba(220,38,38,.08); color: var(--warn); }
+  .notice.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .notice.info { background: var(--info-bg); color: var(--info-text); }
+  .notice .btn { margin-left: 6px; }
+
+  .btn { appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 550; cursor: pointer; }
+  .btn:hover { filter: brightness(1.04); border-color: var(--muted); }
+  .btn.small { padding: 4px 10px; font-size: 12px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .spin { display: inline-block; width: 11px; height: 11px; border: 2px solid currentColor;
+    border-top-color: transparent; border-radius: 50%; vertical-align: -1px; margin-right: 5px;
+    animation: sp 1s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  .panel-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  @media (max-width: 760px) { .panel-row { grid-template-columns: 1fr; } }
+  .mini { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }
+  .mini h4 { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .mini .line { margin: 4px 0; }
+  .mini .tag { font-size: 11px; border-radius: 4px; padding: 0 6px; }
+  .tag.busy { color: var(--warn); }
+  .tag.idle { color: var(--muted); }
+  .mini pre { margin: 6px 0 0; font-family: ui-monospace, Menlo, monospace; font-size: 11.5px;
+    white-space: pre-wrap; color: var(--muted); min-height: 18px; }
+
+  .ctrl { margin-top: 14px; border: 1px dashed var(--border); border-radius: 10px; padding: 10px 12px; }
+  .ctrl h4 { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+  .ctrl .btn { margin-right: 8px; margin-bottom: 6px; }
+  .cnt { color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+  /* 现状场景：服务冻结时整块遮罩 */
+  .freeze-mask { position: absolute; inset: 0; background: rgba(15,20,30,.45);
+    display: none; align-items: center; justify-content: center; z-index: 5; }
+  .freeze-mask.on { display: flex; }
+  .freeze-mask .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 18px; font-size: 13px; max-width: 420px; text-align: center; box-shadow: var(--shadow); }
+  .freeze-mask .card b { color: var(--warn); }
+
+  /* 确认框（复刻看板 f_uiConfirm 的文案与形态） */
+  .modal-mask { position: fixed; inset: 0; background: rgba(10,15,25,.5); display: none;
+    align-items: center; justify-content: center; z-index: 20; }
+  .modal-mask.on { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 18px; width: 460px; max-width: calc(100vw - 32px); }
+  .modal h3 { margin: 0 0 10px; font-size: 15px; }
+  .modal .mline { font-size: 13px; color: var(--text); margin: 3px 0; }
+  .modal .mline.mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .modal .mwarn { color: var(--warn); font-size: 12.5px; margin-top: 8px; }
+  .modal .macts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+
+  .expect { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+  .expect b { color: var(--text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BUG-20261202-007 「在当前 dev 上重新复验」不再冻结整个看板</h1>
+  <div class="sub">
+    条目详情提示条交互演示。两个场景切换对比：<b>现状</b>点「开始复验」后看板服务同步跑 lint（实测 56～66 秒），所有页面卡住；
+    <b>修复后</b>复验变成后台任务，提示条显示当前阶段，看板其它操作照常。演示压缩了等待时长（现状约 8 秒、修复后每阶段约 3 秒）。
+  </div>
+
+  <div class="tabs">
+    <button id="tab-after" class="on" type="button">修复后（异步任务）</button>
+    <button id="tab-now" type="button">现状（同步执行）</button>
+  </div>
+
+  <div class="board" id="board">
+    <div class="item-head">
+      <span class="chip">BUG</span>
+      <span class="item-title">示例条目 · 工作区已合回，复验未通过</span>
+    </div>
+    <div class="drawer-note">条目详情抽屉 · 提示条位置：scripts/web/app.js 的 f_wtNoticeHtml</div>
+
+    <!-- 提示条（按状态重绘） -->
+    <div id="notice"></div>
+
+    <div class="panel-row">
+      <div class="mini">
+        <h4>模拟：看板其它页面（复验期间应当照常， EXPECT-01）</h4>
+        <div class="line">当前页签：<b id="curTab">看板</b>
+          <button class="btn small" data-jump="任务" type="button">切到「任务」页签</button>
+          <button class="btn small" data-jump="文档" type="button">切到「文档」页签</button>
+        </div>
+        <div class="line">
+          <button class="btn small" id="btnHealth" type="button">发一次 /api/health</button>
+          <span id="healthState" class="tag idle">空闲</span>
+        </div>
+        <pre id="healthLog">健康检查平时约 1 毫秒返回，是最轻的接口。</pre>
+      </div>
+      <div class="mini">
+        <h4>复验状态（提示条之外的表现）</h4>
+        <div class="line">复验状态：<b id="rvState">未在复验</b></div>
+        <div class="line">「开始复验」已启动次数：<b id="rvCount">0</b>（进行中再点不应增加， EXPECT-02）</div>
+        <pre id="stageLog"></pre>
+      </div>
+    </div>
+
+    <!-- 验收操作面板（仅修复后场景需要，用于演练异常分支） -->
+    <div class="ctrl" id="ctrlAfter">
+      <h4>验收演练按钮：走 EXPECT-02 / EXPECT-04 / EXPECT-05 的分支（演示用，非看板功能）</h4>
+      <button class="btn small" id="simFail" type="button">让这次复验失败（演示 EXPECT-02 失败反馈）</button>
+      <button class="btn small" id="simAdvance" type="button">复验进行中让 dev 前进一次（EXPECT-04 作废）</button>
+      <button class="btn small" id="simRestart" type="button">复验进行中重启看板服务（EXPECT-05 中断收场）</button>
+      <div class="cnt">说明：以上按钮模拟外部事件，用于检查界面反馈与重新复验资格。</div>
+    </div>
+
+    <div class="expect" id="expectNote"></div>
+
+    <!-- 现状场景的冻结遮罩 -->
+    <div class="freeze-mask" id="freeze">
+      <div class="card">
+        <b>看板服务无响应</b><br>
+        服务正在这个请求里等 <code>npm run lint</code> 和 <code>node --test</code> 跑完（实测约 1 分钟，演示压缩为约 8 秒）。<br>
+        期间换页签、健康检查全部无响应——不只这一个条目，同一服务的所有项目看板都卡住。<br>
+        <span style="color:var(--muted)">演示倒计时：<b id="freezeLeft">8</b> 秒</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="sub" style="margin-top:14px">
+    对应关系：提示条初始态与按钮布局 = 现状与期望共用的入口（复现步骤第 1 步）；进行中阶段反馈与互斥 = EXPECT-02；
+    通过 / 失败恢复 = EXPECT-03 的界面部分；作废提示 = EXPECT-04；服务重启后仍可重新复验 = EXPECT-05。
+  </div>
+</div>
+
+<!-- 确认框 -->
+<div class="modal-mask" id="confirmMask">
+  <div class="modal">
+    <h3>在当前 dev 上重新复验</h3>
+    <div class="mline mono">原合回提交：a1b2c3d（示例）</div>
+    <div class="mline mono">本次验证的提交：e4f5g6h（示例）</div>
+    <div class="mline">将在该版本上重新运行 lint 和本单登记用例。复验期间 dev 再次前进时，本次结果作废。</div>
+    <div class="macts">
+      <button class="btn" id="confirmNo" type="button">取消</button>
+      <button class="btn primary" id="confirmYes" type="button">开始复验</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var mode = 'after';            // after = 修复后；now = 现状
+  var phase = 'idle';            // idle | running | done-ok | done-fail | invalidated | interrupted
+  var stage = '';                // running 中的阶段：lint / test
+  var startedCount = 0;
+  var timers = [];
+  var devAdvanced = false;       // EXPECT-04：复验期间 dev 前进
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function later(fn, ms) { var t = setTimeout(fn, ms); timers.push(t); return t; }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+  var el = {
+    notice: document.getElementById('notice'),
+    rvState: document.getElementById('rvState'),
+    rvCount: document.getElementById('rvCount'),
+    stageLog: document.getElementById('stageLog'),
+    healthState: document.getElementById('healthState'),
+    healthLog: document.getElementById('healthLog'),
+    curTab: document.getElementById('curTab'),
+    freeze: document.getElementById('freeze'),
+    freezeLeft: document.getElementById('freezeLeft'),
+    confirmMask: document.getElementById('confirmMask'),
+    ctrlAfter: document.getElementById('ctrlAfter'),
+    expectNote: document.getElementById('expectNote'),
+    tabNow: document.getElementById('tab-now'),
+    tabAfter: document.getElementById('tab-after')
+  };
+
+  function renderNotice() {
+    if (phase === 'idle') {
+      el.notice.className = 'notice warn';
+      el.notice.innerHTML = '<span>⚠ 已合回，收口待处理</span>' +
+        '<button class="btn small" data-act="retry" type="button">重试收口</button>' +
+        '<button class="btn small primary" data-act="reverify" type="button">在当前 dev 上重新复验</button>' +
+        '<div>' + esc('上次复验失败：lint 未通过（示例原因）。dev 在合回提交之后又有新提交，可指定当前 dev 版本重新复验。') + '</div>';
+      el.expectNote.innerHTML = '初始态：与现状相同的入口。点「在当前 dev 上重新复验」先弹确认框（复现步骤第 1 步）。';
+    } else if (phase === 'running') {
+      el.notice.className = 'notice info';
+      el.notice.innerHTML = '<span class="spin"></span><span>重新复验中… ' + (stage === 'lint' ? 'lint' : '登记用例测试') +
+        '（完成后在此显示结论；期间看板其它操作照常）</span>';
+      el.expectNote.innerHTML = '<b>EXPECT-01</b> 左侧「模拟其它页面」操作应当立即有响应；<b>EXPECT-02</b> 进行中不显示可点的复验按钮，再点不启动第二次（下方计数不增加）；刷新后仍能看到进行中。';
+    } else if (phase === 'done-ok') {
+      el.notice.className = 'notice ok';
+      el.notice.innerHTML = '<span>✓ 重新复验通过：lint 与登记用例均通过，收口待处理已关闭。</span>';
+      el.expectNote.innerHTML = '<b>EXPECT-03</b> 结论、失败原因、runtime/commits/verification/ 记录文件与报告提交口径不变；通过后按现有流程关闭「收口待处理」。';
+    } else if (phase === 'done-fail') {
+      el.notice.className = 'notice warn';
+      el.notice.innerHTML = '<span>⚠ 重新复验失败：' + esc('node --test 退出码 1（示例）') + '</span>' +
+        '<button class="btn small primary" data-act="reverify" type="button">在当前 dev 上重新复验</button>' +
+        '<div>失败原因已写入提示条；现场保留，可直接再次复验。</div>';
+      el.expectNote.innerHTML = '<b>EXPECT-02/03</b> 失败时提示条显示原因、按钮恢复可点；结论与记录口径与修复前一致；失败现场保留，可再次复验。';
+    } else if (phase === 'invalidated') {
+      el.notice.className = 'notice warn';
+      el.notice.innerHTML = '<span>⚠ 本次复验结果作废：复验期间 dev 又有新提交（BUG-20261129-008 规则）。</span>' +
+        '<button class="btn small primary" data-act="reverify" type="button">在当前 dev 上重新复验</button>' +
+        '<div>不记通过也不记失败结论，可在新版本上重新发起复验。</div>';
+      el.expectNote.innerHTML = '<b>EXPECT-04</b> 复验进行中 dev 前进 → 本次结果作废并提示，既有规则不变；可对新版本再次复验。';
+    } else if (phase === 'interrupted') {
+      el.notice.className = 'notice warn';
+      el.notice.innerHTML = '<span>⚠ 上次复验被看板服务重启打断，未得出结论（不计通过）。</span>' +
+        '<button class="btn small primary" data-act="reverify" type="button">在当前 dev 上重新复验</button>' +
+        '<div>条目仍是「收口待处理」，可直接再次发起复验。</div>';
+      el.expectNote.innerHTML = '<b>EXPECT-05</b> 服务重启收场：未跑完的复验不记成通过、不关闭「收口待处理」；重启后条目仍可重新复验；阶段记录文件不出现「通过」结论。';
+    }
+    // 按钮事件（用事件委托统一处理，见下方 board 的 click 监听）
+  }
+
+  function renderPhase() {
+    if (phase === 'running') {
+      el.rvState.textContent = '进行中 · 当前阶段：' + (stage === 'lint' ? 'npm run lint' : 'node --test（登记用例）');
+      el.stageLog.textContent = '阶段流水：lint → 登记用例 → 结论。进度写入 runtime/ 账本，页面轮询展示（刷新后仍是进行中）。';
+    } else if (phase === 'idle') {
+      el.rvState.textContent = '未在复验';
+      el.stageLog.textContent = '';
+    } else {
+      el.rvState.textContent = phase === 'done-ok' ? '已完成 · 通过' : (phase === 'done-fail' ? '已完成 · 失败' : (phase === 'invalidated' ? '已作废' : '已中断（服务重启）'));
+      el.stageLog.textContent = '';
+    }
+    el.rvCount.textContent = String(startedCount);
+    el.ctrlAfter.style.display = mode === 'after' ? '' : 'none';
+  }
+
+  function renderAll() { renderNotice(); renderPhase(); }
+
+  function startConfirm() {
+    el.confirmMask.classList.add('on');
+  }
+
+  function startRunning(label) {
+    startedCount += 1;
+    devAdvanced = false;
+    phase = 'running'; stage = 'lint';
+    renderAll();
+    if (label === 'now') {
+      // 现状：整块看板冻结，健康检查与页签切换无响应
+      el.freeze.classList.add('on');
+      var left = 8;
+      el.freezeLeft.textContent = String(left);
+      var t = later(function tick() {
+        left -= 1;
+        el.freezeLeft.textContent = String(Math.max(left, 0));
+        if (left > 0) { t = later(tick, 1000); return; }
+        el.freeze.classList.remove('on');
+        phase = 'done-fail';
+        renderAll();
+        el.healthLog.textContent = '冻结期间发出的请求挂起，直到 lint + 测试结束才集中返回（实测挂 58 秒）。';
+      }, 1000);
+    } else {
+      later(function () {
+        if (phase !== 'running') return;
+        if (devAdvanced) { phase = 'invalidated'; renderAll(); return; }
+        stage = 'test'; renderAll();
+        later(function () {
+          if (phase !== 'running') return;
+          if (devAdvanced) { phase = 'invalidated'; renderAll(); return; }
+          phase = 'done-fail'; // 默认走失败分支：失败原因入提示条、按钮恢复可点
+          renderAll();
+        }, 3000);
+      }, 3000);
+    }
+  }
+
+  // 提示条按钮（事件委托）
+  document.getElementById('board').addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('[data-act]') : null;
+    if (!b) return;
+    var act = b.getAttribute('data-act');
+    if (act === 'reverify') {
+      if (phase === 'running') return; // EXPECT-02 互斥：进行中再点不启动第二次
+      startConfirm();
+    }
+    // 「重试收口」不在本单演示范围（同一接口另一入口，只跑测试），点击给出说明
+    if (act === 'retry') {
+      el.stageLog.textContent = '「重试收口」走同一接口、不带 lint，只跑登记用例（atCurrent=false）。本单决定它与重新复验共用同一条异步通道与互斥。';
+    }
+  });
+  document.getElementById('confirmYes').addEventListener('click', function () {
+    el.confirmMask.classList.remove('on');
+    startRunning(mode);
+  });
+  document.getElementById('confirmNo').addEventListener('click', function () {
+    el.confirmMask.classList.remove('on');
+  });
+
+  // 页签切换
+  Array.prototype.forEach.call(document.querySelectorAll('[data-jump]'), function (b) {
+    b.addEventListener('click', function () {
+      if (mode === 'now' && phase === 'running') {
+        el.healthLog.textContent = '页签切换请求被冻结的服务挂起——页面停在加载状态（11:00:08 截图的现象）。';
+        return;
+      }
+      el.curTab.textContent = b.getAttribute('data-jump');
+    });
+  });
+
+  // 健康检查
+  document.getElementById('btnHealth').addEventListener('click', function () {
+    if (mode === 'now' && phase === 'running') {
+      el.healthState.textContent = '挂起中…'; el.healthState.className = 'tag busy';
+      el.healthLog.textContent = '请求已发出，服务正在跑 lint，无法响应（11:08 那次 /api/health 挂了 58 秒后连接失败）。';
+      return;
+    }
+    el.healthState.textContent = '返回 ✓（约 1ms）'; el.healthState.className = 'tag idle';
+    el.healthLog.textContent = phase === 'running'
+      ? '复验进行中仍立即返回——lint 在后台子进程跑，不占看板服务的事件循环（EXPECT-01）。'
+      : '正常返回。';
+  });
+
+  // 演练按钮（仅修复后场景）
+  document.getElementById('simFail').addEventListener('click', function () {
+    if (phase !== 'running') { el.stageLog.textContent = '当前没有进行中的复验；先点「开始复验」。'; return; }
+    stage = 'test'; renderAll();
+    later(function () { if (phase === 'running') { phase = 'done-fail'; renderAll(); } }, 1500);
+  });
+  document.getElementById('simAdvance').addEventListener('click', function () {
+    if (phase !== 'running') { el.stageLog.textContent = '当前没有进行中的复验；先点「开始复验」。'; return; }
+    devAdvanced = true;
+    el.stageLog.textContent = '已模拟 dev 前进。复验结束后本次结果按既有规则作废（EXPECT-04）。';
+  });
+  document.getElementById('simRestart').addEventListener('click', function () {
+    if (phase !== 'running') { el.stageLog.textContent = '当前没有进行中的复验；先点「开始复验」。'; return; }
+    clearTimers();
+    phase = 'interrupted'; renderAll();
+    el.stageLog.textContent = '看板服务重启。后台子进程结果不回收：不记通过、不关闭「收口待处理」，可直接重新复验（EXPECT-05）。';
+  });
+
+  // 场景切换
+  function setMode(m) {
+    clearTimers();
+    mode = m; phase = 'idle'; startedCount = 0; devAdvanced = false;
+    el.freeze.classList.remove('on');
+    el.confirmMask.classList.remove('on');
+    el.curTab.textContent = '看板';
+    el.healthState.textContent = '空闲'; el.healthState.className = 'tag idle';
+    el.healthLog.textContent = m === 'now'
+      ? '现状场景：点「开始复验」后，本页所有按钮都会失去响应。'
+      : '修复后场景：复验进行中，本页按钮照常有响应。';
+    el.tabNow.classList.toggle('on', m === 'now');
+    el.tabAfter.classList.toggle('on', m === 'after');
+    renderAll();
+  }
+  el.tabNow.addEventListener('click', function () { setMode('now'); });
+  el.tabAfter.addEventListener('click', function () { setMode('after'); });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

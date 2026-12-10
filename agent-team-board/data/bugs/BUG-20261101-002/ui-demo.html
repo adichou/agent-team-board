@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261101-002 界面演示 — 撤单重排后遗留改动对双通道不可见</title>
+<style>
+  :root{
+    --bg:#f5f6f8;--card:#fff;--ink:#1f2329;--sub:#646a73;--line:#e5e6eb;
+    --ok:#2ea44f;--okbg:#eaf6ee;--bad:#d4380d;--badbg:#fff1ec;
+    --warn:#d48806;--warnbg:#fff7e0;--info:#1677ff;--infobg:#e8f1ff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font:14px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);padding:20px}
+  h1{font-size:19px;margin-bottom:4px}
+  .meta{color:var(--sub);font-size:12.5px;margin-bottom:14px}
+  .meta code{background:#eceef1;padding:1px 5px;border-radius:4px;font-size:12px}
+  .layout{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:1180px;margin:0 auto}
+  @media(max-width:860px){.layout{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+  .card h2{font-size:15px;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .card h3{font-size:13.5px;margin:10px 0 6px;color:var(--sub)}
+  .seg{display:inline-flex;background:#eceef1;border-radius:8px;padding:3px;gap:2px}
+  .seg button{border:0;background:transparent;padding:5px 12px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--sub)}
+  .seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .seg.mini button{padding:3px 9px;font-size:12px}
+  .badge{font-size:12px;padding:1px 8px;border-radius:10px;font-weight:500}
+  .b-ok{background:var(--okbg);color:var(--ok)} .b-bad{background:var(--badbg);color:var(--bad)}
+  .b-warn{background:var(--warnbg);color:var(--warn)} .b-info{background:var(--infobg);color:var(--info)}
+  .kv{display:grid;grid-template-columns:96px 1fr;gap:2px 10px;font-size:13px}
+  .kv b{color:var(--sub);font-weight:500}
+  .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+  .paths{background:#f7f8fa;border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-height:170px;overflow:auto;margin-top:6px}
+  .paths div{display:flex;gap:8px;align-items:baseline}
+  .paths .code{width:20px;color:var(--sub);flex:none}
+  .row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid var(--line);font-size:12.5px}
+  .row:last-child{border-bottom:0}
+  .row .p{flex:1;font-family:ui-monospace,Menlo,monospace;font-size:11.8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row select{font-size:12px;padding:1px 4px;border:1px solid var(--line);border-radius:5px;background:#fff}
+  .toolbar{display:flex;gap:8px;align-items:center;margin:8px 0 4px;flex-wrap:wrap}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:7px;padding:4px 12px;font-size:12.5px;cursor:pointer}
+  .btn.primary{background:var(--info);border-color:var(--info);color:#fff}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .hint{font-size:11.5px;color:var(--sub)}
+  .statebox{border-radius:8px;padding:10px 12px;font-size:13px;margin-top:8px}
+  .ok{background:var(--okbg);border:1px solid #bfe3cb}
+  .bad{background:var(--badbg);border:1px solid #f3c1b2}
+  .warn{background:var(--warnbg);border:1px solid #eedaa8}
+  .info{background:var(--infobg);border:1px solid #bcd8ff}
+  .empty{text-align:center;color:var(--sub);padding:22px 8px;font-size:13px}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid #c9d4e5;border-top-color:var(--info);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .flash{animation:fl 1.6s ease 2}
+  @keyframes fl{0%,100%{opacity:1}50%{opacity:.35}}
+  .foot{max-width:1180px;margin:6px auto 0;font-size:11.5px;color:var(--sub)}
+</style>
+</head>
+<body>
+<div style="max-width:1180px;margin:0 auto 14px">
+  <h1>BUG-20261101-002 界面演示</h1>
+  <div class="meta">
+    撤单重排后重新认领：首轮遗留改动对<b>收口自动提交</b>与<b>人工确认补交</b>双通道不可见。
+    实测样本：<code>REQ-20261031-002</code> · 首轮 <code>run-20261101-469</code>（10-31 23:25 认领 → 11-01 05:36 撤单）·
+    重认领 <code>run-20261101-474</code>（11-01 10:31）· 人工终端补提交 <code>8155474</code>。
+  </div>
+  <div class="seg" id="sceneSeg" role="tablist">
+    <button class="on" data-scene="bug" role="tab">缺陷现象（现状）</button>
+    <button data-scene="fix" role="tab">期望（修复后）</button>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- 左列：收口回执 + 工作区残留 -->
+  <div>
+    <div class="card">
+      <h2>① report 收口回执 <span class="badge" id="rcptBadge"></span></h2>
+      <div class="kv" id="rcptBody"></div>
+      <div class="statebox" id="rcptNote"></div>
+    </div>
+    <div class="card">
+      <h2>② 工作区遗留现场（同条目首轮 run 产生，未入库）</h2>
+      <div class="hint" id="wsHint"></div>
+      <div class="toolbar">
+        <span class="badge b-warn">D 删除 76</span><span class="badge b-info">?? 新增 6</span><span class="badge">M 修改 33</span>
+        <button class="btn" id="wsToggle">展开路径节选</button>
+      </div>
+      <div class="paths mono" id="wsPaths" style="display:none"></div>
+      <div class="statebox" id="wsNote"></div>
+    </div>
+  </div>
+
+  <!-- 右列：待人工确认区 + 确认候选面板 -->
+  <div>
+    <div class="card">
+      <h2>③ 待人工确认区（Status Board 任务页） <span class="badge" id="laneBadge"></span></h2>
+      <div class="hint" id="laneHint"></div>
+      <div class="toolbar">
+        <span class="hint">面板状态切换：</span>
+        <div class="seg mini" id="stateSeg">
+          <button class="on" data-st="normal">正常</button>
+          <button data-st="empty">空</button>
+          <button data-st="loading">加载</button>
+          <button data-st="fail">失败</button>
+        </div>
+      </div>
+      <div id="panelBody"></div>
+    </div>
+    <div class="card">
+      <h2>④ 确认并继续（补交）结果</h2>
+      <div class="statebox info" id="suppBox">尚未操作——在「期望（修复后）· 正常」状态下选择候选归属后点击「确认并继续」。</div>
+    </div>
+  </div>
+</div>
+<div class="foot">演示为静态示意（数据取自实测快照节选，非真实服务）；路径与提交 hash 均来自 2026-11-01 本仓库现场。本 Bug 本质为归因逻辑缺陷，界面为其用户可见面。</div>
+
+<script>
+'use strict';
+// —— 实测样本（节选）——
+const DELETES = [
+  'scripts/tests/accept-ui.test.mjs','scripts/tests/bug-20260921-009.test.mjs',
+  'scripts/tests/build-ui.test.mjs','scripts/tests/confirm-lane.test.mjs',
+  'scripts/tests/drawer-nav.test.mjs','scripts/tests/global-search-ui.test.mjs',
+  'scripts/tests/list-sort.test.mjs','scripts/tests/refine-ui.test.mjs',
+  'scripts/tests/req-20260927-003.test.mjs','scripts/tests/blackbox/lite-smoke.test.mjs',
+];
+const ADDS = [
+  'scripts/tests/blackbox-retire-req-20261031-002.test.mjs',
+  'scripts/tests/lib/retire-guard-req-20261031-002.mjs',
+  'scripts/tests/lib/retired-top-tests.json',
+  'scripts/tests/lib/retired-partial-tests.json',
+  'scripts/tests/blackbox/build/build-snapshot.test.mjs',
+  'scripts/tests/lib/lite-git-script.mjs',
+];
+const KIND = { D:'删除', A:'新增', M:'修改' };
+const codeOf = (p) => DELETES.includes(p) ? 'D' : (ADDS.includes(p) ? 'A' : 'M');
+let scene = 'bug', pstate = 'normal', wsOpen = false, picks = {};
+
+const $ = (id) => document.getElementById(id);
+
+function receipt(){
+  if (scene === 'bug') {
+    return {
+      badge: ['b-ok','committed（误报）'],
+      kv: [
+        ['状态','<b style="color:var(--ok)">committed</b> —— 表现为收口完成'],
+        ['doc 组','<span class="mono">ad5ed1c</span>（4 份条目文档）'],
+        ['test 组','<b style="color:var(--bad)">0 个路径</b>（快照差集为空）'],
+        ['业务组','<b style="color:var(--bad)">0 个路径</b>'],
+        ['待人工','0 个路径（未进 dirtyTouched → 无 pendingManual）'],
+      ],
+      note: ['ok','回执绿色「已提交」，但实现正文（74 删除 + 守卫/台账等）一个都没进——首轮遗留已被新快照吸收为基线，差集看不到。'],
+    };
+  }
+  return {
+    badge: ['b-warn','committed（部分）+ 待人工确认'],
+    kv: [
+      ['状态','<b style="color:var(--warn)">committed（部分）</b> —— 如实暴露遗留'],
+      ['doc 组','<span class="mono">ad5ed1c</span>（4 份条目文档）'],
+      ['test 组','方案 A：随收口自动提交（<span class="mono">8155474</span> 同类 test 组）'],
+      ['业务组','按归因实际路径入库'],
+      ['待人工','方案 B：遗留路径转入确认候选面板（见③），授权后补交'],
+    ],
+    note: ['warn','修复后期望（任一通道可达即可）：A 基线延续 → 遗留随 test/业务组自动提交；或 B 至少进入「归属待确认」候选，由人工确认补交。不再静默误报全量完成。'],
+  };
+}
+
+function worktree(){
+  $('wsHint').textContent = scene === 'bug'
+    ? 'git status 持续可见，但收口与确认双通道均不认领——最后只能人工终端提交（8155474）。'
+    : '遗留路径已被系统通道接管（自动提交或确认候选），不再无人认领。';
+  $('wsNote').className = 'statebox ' + (scene === 'bug' ? 'bad' : 'ok');
+  $('wsNote').innerHTML = scene === 'bug'
+    ? '<b>缺陷：</b>收口回执 committed、确认面板零候选，而工作区仍有 100+ 路径残留——双通道失明。'
+    : '<b>期望：</b>这些路径在收口回执（test/业务组）或确认候选面板至少一处可见、可入库。';
+  const box = $('wsPaths'); box.innerHTML = '';
+  for (const p of [...DELETES.slice(0,6), ...ADDS.slice(0,3)])
+    box.insertAdjacentHTML('beforeend', `<div><span class="code">${codeOf(p)==='D'?' D':'??'}</span><span>${p}</span></div>`);
+  box.insertAdjacentHTML('beforeend', `<div><span class="code">…</span><span style="color:var(--sub)">共 D 76 · ?? 6 · M 33（含 73 个退役用例台账 retired-top-tests.json）</span></div>`);
+  box.style.display = wsOpen ? 'block' : 'none';
+  $('wsToggle').textContent = wsOpen ? '收起路径节选' : '展开路径节选';
+}
+
+const SAMPLE = [
+  'scripts/tests/accept-ui.test.mjs',
+  'scripts/tests/lib/retire-guard-req-20261031-002.mjs',
+  'scripts/tests/lib/retired-top-tests.json',
+  'scripts/tests/blackbox/build/build-snapshot.test.mjs',
+  'scripts/tests/blackbox/commands/commands.test.mjs',
+];
+
+function lane(){
+  const bug = scene === 'bug';
+  $('laneBadge').className = 'badge ' + (bug ? 'b-info' : 'b-warn');
+  $('laneBadge').textContent = bug ? '0 条（缺陷：应为 1 条）' : '1 条 · REQ-20261031-002';
+  $('laneHint').innerHTML = bug
+    ? '撤单重排后重认领的收口没有任何待人工路径 → 待人工确认区<strong>不产生记录</strong>，队列不挂起、无人知晓遗留现场。'
+    : '收口识别出「同条目历史 run 遗留」→ 产生待人工确认记录并挂起队列，人工在面板完成归属后继续。';
+}
+
+function panel(){
+  const box = $('panelBody');
+  if (pstate === 'loading') {
+    box.innerHTML = '<div class="empty"><span class="spin"></span>正在扫描候选范围（预留快照 → 当前工作区）……</div>';
+    setTimeout(() => { if (pstate === 'loading') { pstate = 'normal'; syncState(); } }, 1400);
+    return;
+  }
+  if (pstate === 'fail') {
+    box.innerHTML = `<div class="statebox bad"><b>无法扫描候选范围</b>（非 git 仓库 / 缺少预留快照 / 状态不可读）→ 显示「待核对」，不得显示误导性的 0。<div class="toolbar" style="margin-top:8px"><button class="btn" onclick="retry()">重试扫描</button></div></div>`;
+    return;
+  }
+  if (pstate === 'empty' || scene === 'bug') {
+    box.innerHTML = `<div class="empty">${scene === 'bug'
+      ? '确认面板：0 个候选路径<br><span class="hint">缺陷态——下方工作区明明有 100+ 遗留路径，面板却为空（confirmScopeForRun 只认 changed/dirtyTouched，遗留两者皆非）</span>'
+      : '候选已全部处理完毕：遗留路径已随「fix: 人工确认补交 REQ-20261031-002」入库<br><span class="hint">空态 = 无未入库的可归因路径（正常收尾）</span>'}</div>`;
+    return;
+  }
+  // 正常态（修复后）：归属待确认（历史 run 遗留）
+  box.innerHTML = `
+    <div class="toolbar">
+      <button class="btn" onclick="batch('in')">全部计入</button>
+      <button class="btn" onclick="batch('out')">全部排除</button>
+      <span class="hint">作用于归属待确认的未入库路径，批量后仍可逐项覆盖</span>
+    </div>
+    <h3>归属待确认（历史 run 遗留 ${SAMPLE.length}+/100+）——来源：同条目上轮 run 周期，须人工授权后才可整文件提交</h3>
+    ${SAMPLE.map((p) => `<div class="row"><span class="badge ${codeOf(p)==='D'?'b-bad':codeOf(p)==='A'?'b-info':'b-warn'}">${KIND[codeOf(p)]}</span><span class="p" title="${p}">${p}</span>
+      <select onchange="pick('${p}',this.value)">
+        <option value="" ${picks[p]===''||picks[p]==null?'selected':''}>待选择（归属待确认）</option>
+        <option value="in" ${picks[p]==='in'?'selected':''}>计入本次补交</option>
+        <option value="out" ${picks[p]==='out'?'selected':''}>排除（保持工作区）</option>
+      </select></div>`).join('')}
+    <div class="statebox info" id="scopeSum"></div>
+    <div class="toolbar"><button class="btn primary" id="goConfirm" onclick="confirmGo()">确认并继续（核验 + 补交 + 测试）</button><span class="hint" id="goHint"></span></div>`;
+  sum();
+}
+
+function sum(){
+  const el = $('scopeSum'); if (!el) return;
+  const inc = SAMPLE.filter((p) => picks[p] === 'in').length;
+  const out = SAMPLE.filter((p) => picks[p] === 'out').length;
+  el.innerHTML = `确认范围摘要：本单可归属 4（条目文档已入库）＋ 归属待确认已计入 <b>${inc}</b> · 已排除 ${out} · 待选择 ${SAMPLE.length - inc - out}`;
+  const btn = $('goConfirm');
+  btn.disabled = Object.values(picks).some((v) => v !== 'in' && v !== 'out') || inc + out === 0;
+  $('goHint').textContent = btn.disabled ? '请先为每条候选选择归属' : `将提交 doc/fix 组：fix: 人工确认补交 REQ-20261031-002`;
+}
+
+window.pick = (p, v) => { picks[p] = v; sum(); };
+window.batch = (v) => { for (const p of SAMPLE) picks[p] = v; panel(); };
+window.retry = () => { pstate = 'loading'; syncState(); panel(); };
+window.confirmGo = () => {
+  $('suppBox').className = 'statebox ok flash';
+  $('suppBox').innerHTML = `<b>✓ 补交完成</b>：<span class="mono">fix: 人工确认补交 REQ-20261031-002</span>（计入 ${SAMPLE.filter((p)=>picks[p]==='in').length} 条遗留路径整文件入库）→ npm test 核验通过 → 队列恢复。面板转入空态。`;
+  pstate = 'empty'; syncState(); panel();
+};
+
+function syncState(){
+  document.querySelectorAll('#stateSeg button').forEach((b) => b.classList.toggle('on', b.dataset.st === pstate));
+}
+
+// —— 事件绑定 ——
+document.querySelectorAll('#sceneSeg button').forEach((b) => b.addEventListener('click', () => {
+  scene = b.dataset.scene;
+  document.querySelectorAll('#sceneSeg button').forEach((x) => x.classList.toggle('on', x === b));
+  pstate = 'normal'; picks = {};
+  $('suppBox').className = 'statebox info';
+  $('suppBox').textContent = '尚未操作——在「期望（修复后）· 正常」状态下选择候选归属后点击「确认并继续」。';
+  render();
+}));
+document.querySelectorAll('#stateSeg button').forEach((b) => b.addEventListener('click', () => {
+  pstate = b.dataset.st; picks = {}; syncState(); panel();
+}));
+$('wsToggle').addEventListener('click', () => { wsOpen = !wsOpen; worktree(); });
+
+function render(){
+  const r = receipt();
+  $('rcptBadge').className = 'badge ' + r.badge[0]; $('rcptBadge').textContent = r.badge[1];
+  $('rcptBody').innerHTML = r.kv.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
+  $('rcptNote').className = 'statebox ' + r.note[0]; $('rcptNote').innerHTML = r.note[1];
+  worktree(); lane(); syncState(); panel();
+}
+render();
+</script>
+</body>
+</html>

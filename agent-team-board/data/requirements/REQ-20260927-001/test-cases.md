@@ -23,4 +23,4 @@
 | C15 | 收口幂等交互：历史已含创建提交时，autoCommitForRun 仍按差集归因提交 doc/业务组（不跳过）；无改动时幂等跳过口径不变 | P0 | ✓ |
 | C16 | 静态接线契约：atb new / server /api/new / oncall.createItems / marketing.linkActivityReq 四处均在 createItem 后调用 commitItemCreation；gitFlow 导出新函数与 isItemTraceCommitSubject | P1 | ✓ |
 
-> 落地：scripts/tests/req-20260927-001.test.mjs（16 用例，先红后绿）；营销通道经 C16 静态契约覆盖接线。
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/requirements/create-trace.test.mjs`——顶层旧测试 `req-20260927-001.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。

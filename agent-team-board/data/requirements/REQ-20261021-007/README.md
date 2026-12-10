@@ -9,4 +9,10 @@
 
 ## 验收标准
 
-- [ ] （待补充）
+- [x] scripts/tests/blackbox 保留原目录的全部业务用例和公共模块。
+- [x] 对应聚合入口改为 scripts/tests/blackbox.test.mjs，npm test 可自动发现。
+- [x] 当前代码的导入路径、执行注释和报告器路径均更新。
+- [x] 英文末尾摘要使用 Blackbox summary，原统计语义与退出码不变。
+- [x] 验证结果与覆盖率归档（全量仍有失败，见测试报告）。
+
+执行命令：`node scripts/tests/blackbox.test.mjs`。本需求不涉及界面变更。

@@ -13,13 +13,24 @@
         ]
       },
       {
-        "matcher": "^Bash$",
+        "matcher": "^Bash$|^(?:functions\\.)?exec_command$",
         "hooks": [
           {
             "type": "command",
             "command": "node \"$PLUGIN_ROOT/scripts/state-guard.mjs\" bash",
             "timeout": 10,
             "statusMessage": "看板状态守卫：人工专属状态命令与流程外提交"
+          }
+        ]
+      },
+      {
+        "matcher": "^(?:functions\\.)?apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/scripts/state-guard.mjs\" file",
+            "timeout": 10,
+            "statusMessage": "测试冻结守卫：核验 patch 写目标"
           }
         ]
       }

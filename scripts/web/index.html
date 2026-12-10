@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>智能体团队看板</title>
+  <!-- 浏览器显式导入依赖门面（REQ-20261208-005：剪贴板 / 事件观察 / 定时三个页面端模块）；
+       依赖仅通过固定同源资源提供，资源服务按同一白名单回源。 -->
+  <script type="importmap">
+    {"imports":{
+      "litenvi-node/lite-browser-clipboard.mjs":"/vendor/litenvi-node/lite-browser-clipboard.mjs",
+      "litenvi-node/lite-browser-events.mjs":"/vendor/litenvi-node/lite-browser-events.mjs"
+    }}
+  </script>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/highlight-github.min.css" media="(prefers-color-scheme: light)">
@@ -24,13 +32,9 @@
         <span id="dataDir" class="path"></span>
       </div>
     </div>
-    <!-- REQ-20260910-012：模块页签（讨论 → 需求 → 任务 → 文件 → 营销，设置为末位辅助入口）上移并入顶栏；
-         REQ-20260910-019：营销模块插在「文件」与「设置」之间；
-         REQ-20260910-029：发布模块插在「营销」与「设置」之间（Git 远端 / Apple App Store 发布流水线）；
-         REQ-20260909-013：「讨论（oncall）」「文件（files）」入口暂态隐藏（非删除：数据与服务端零改动，
-         app.js HIDDEN_VIEWS 统一兜底旧深链与间接入口回落需求模块；恢复步骤见条目 design.md）；
-         REQ-20260911-002：「营销（marketing）」「发布（release）」入口同口径暂态隐藏（模块源码与
-         #marketingView / #releaseView 容器、服务端接口与数据零改动；恢复步骤见条目 design.md） -->
+    <!-- 模块页签上移并入顶栏（REQ-20260910-012）。REQ-20261201-005：讨论、文件、营销、发布四个
+         隐藏模块连同其容器（#oncallView / #fileView / #marketingView / #releaseView）一并删除；
+         旧深链 ?view=oncall|files|marketing|release 由 setView 的 VIEWS 白名单回落需求模块 -->
     <nav class="module-nav" aria-label="模块导航">
       <button type="button" class="view-tab active" data-view="status">需求</button>
       <!-- REQ-20260913-001 构建模块；REQ-20260920-003 入口更名为「发布」（版本计划 → 关联 → 文档 → 合并 → 正式发布） -->
@@ -59,6 +63,10 @@
       <button id="btnLang" class="btn" type="button" title="Switch to English · 当前：中文">EN</button>
       <!-- REQ-20260910-007：快捷键帮助入口（与按 ? 同一行为；快捷键只触发现有界面入口，不做状态变更） -->
       <button id="btnShortcuts" class="btn" type="button" title="快捷键说明（按 ? 打开）">快捷键 ?</button>
+      <!-- REQ-20261126-002 默认模式反馈渠道：顶栏次级入口（「＋ 新建」左侧）。默认模式且当前项目
+           非 agent-team-board 项目时显示（boot / 项目切换按健康载荷显隐，见 app.js renderFeedbackEntry）；
+           显示不依赖反馈目标当前是否可识别（SC-05），beta 模式与 ATB 项目自身看板恒隐藏（SC-02 / SC-08） -->
+      <button id="btnFeedback" class="btn hidden" type="button" title="向 agent-team-board 项目反馈需求 / Bug" aria-haspopup="dialog" aria-expanded="false" aria-controls="feedbackPanelWrap">反馈</button>
       <!-- REQ-20260910-014：新建入口改开右侧侧拉面板，入口带面板开合联动（对齐全局按钮写法） -->
       <button id="btnNew" class="btn primary" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="modalWrap">＋ 新建</button>
     </div>
@@ -66,49 +74,54 @@
 
   <!-- REQ-20260910-012：原独立第二行模块导航已上移并入顶栏（见 header 内 .module-nav） -->
 
-  <!-- REQ-20260907-004 第三行：模块副标题 + 当前模块搜索框（搜索随模块解释）。
-    REQ-20260910-009：搜索范围以常显标签 #searchScope 表达（输入前后均可见，不再只靠占位符），
-    显式清除按钮 #searchClear 有词时出现，点击 / Esc 清空并把焦点交还输入框。
-    REQ-20260910-016：排序菜单迁入本行定位控件组（#locateGroup），紧邻搜索框左侧——
-    按时间/单号浏览与关键词定位集中在同一组控件；宽屏整组靠右、副标题保持左侧；
-    #reqSort 仅需求模块且已初始化时可见（app.js syncReqSortVisibility），初始 hidden；
-    REQ-20260910-025：定位组内排序下拉与搜索组等高平齐（同高 32px，见 style.css）；
-    BUG-20260910-018：组内左右相邻结构保证（定位组内搜索组全宽度 min-width:0，见 style.css）；
-    BUG-20260911-001（018 复发）：组内改 flex-wrap:nowrap——断行按 flex-basis 380px 打包，
-    min-width:0 不阻止换行；nowrap 下任意宽度组内恒同一行，空间不足整组随 .page-head wrap 下移 -->
-  <section id="pageHead" class="page-head">
+  <!-- REQ-20260907-004 第三行：模块副标题行。REQ-20261124-001：需求 / 发布 / 任务模块不再显示
+    副标题（整行收起，见 app.js f_updatePageHead 与 MODULE_SUB），仅命令模块保留一句；
+    排序与搜索已移出本行（排序 → #filterBar 底部，搜索 → #searchDock 左下角悬浮）。 -->
+  <section id="pageHead" class="page-head hidden">
     <p id="moduleSub" class="module-sub"></p>
-    <div id="locateGroup" class="locate-group">
-      <!-- REQ-20260908-002：所有列表提供排序——五档列表共用排序键，选择记忆 localStorage；
-        REQ-20260910-016 自列表工具栏迁入定位组（Tab 顺序：排序 → 搜索） -->
-      <select id="reqSort" class="sort-select hidden" title="列表排序（更新 / 创建 / 单号）" aria-label="列表排序">
-        <option value="updated-desc">最新更新</option>
-        <option value="updated-asc">最早更新</option>
-        <option value="created-desc">最新创建</option>
-        <option value="created-asc">最早创建</option>
-        <option value="id-asc">单号</option>
-      </select>
-      <div class="global-search module-search" title="搜索当前模块">
-        <span class="gs-icon" aria-hidden="true">⌕</span>
-        <span id="searchScope" class="search-scope">需求</span>
-        <input id="searchInput" class="search-input" type="search" placeholder="搜需求 / Bug / 文档…" autocomplete="off" enterkeyhint="search" aria-label="搜索当前模块" aria-describedby="searchScope" />
-        <button type="button" id="searchClear" class="search-clear hidden" aria-label="清除搜索" title="清空搜索并恢复模块内容">✕</button>
-        <!-- REQ-20260910-007：键位提示——非输入态按 / 聚焦本框 -->
-        <kbd class="kbd-hint" aria-hidden="true">/</kbd>
-      </div>
-    </div>
   </section>
 
-  <!-- REQ-20260910-009：统一搜索反馈条（id="searchFeedback"，五模块共用；替代原 #docHits / #fileSearchHits
-    两条带），紧邻 #pageHead 不与其他内容块混排，由 renderSearchFeedback 按模块渲染
-    关键词 / 范围 / 分类命中数与未输入、加载、正常、空结果、失败、截断状态 -->
-  <section id="searchFeedback" class="hits-strip search-feedback hidden" role="region" aria-live="polite" aria-label="搜索结果反馈"></section>
+  <!-- REQ-20260910-009：统一搜索反馈条已随 REQ-20261207-002 移除——关键词命中不再挤在内容区顶部
+    的反馈条里，改由右侧 #searchPanel 结果面板集中呈现（模块列表同时不再按搜索词就地收窄） -->
 
   <!-- REQ-20260910-012：需求六档状态筛选（BUG-20260907-016 恢复的横向筛选条）迁为内容区左缘
     纵向竖排栏（原独立第四行取消，chips 由 app.js renderFilterBar 渲染、机制不变） -->
   <!-- REQ-20260907-004 需求工作区：宽屏列表与详情并排，窄屏进入详情可返回 -->
   <main id="reqView" class="req-view hidden">
-    <nav id="filterBar" class="filter-bar hidden" aria-label="按状态筛选需求"></nav>
+    <!-- REQ-20261124-001：六档筛选收进 #filterChips 内层容器（自动刷新只重写这一层，
+      排序图标 #reqSortToggle 与菜单 #reqSortMenu 不随刷新重建）；栏底固定排序图标，
+      padding-bottom 为悬浮的左下角搜索图标留位（见 style.css .filter-bar） -->
+    <nav id="filterBar" class="filter-bar hidden" aria-label="按状态筛选需求">
+      <div id="filterChips" class="filter-chips"></div>
+      <!-- BUG-20261206-001：批量操作收敛为「批量操作」二级菜单（对齐排序按钮 REQ-20261124-001 的
+        图标触发 + 浮层菜单形态），原 #selGroup 平铺按钮组退场。触发按钮 #batchMenuToggle 为扳手语义
+        图标（BUG-20261209-004：原「方框 + 两横线」与菜单「全选」的「方框 + 勾」共用方框主体、
+        读不出「操作」，改扳手线框；44×40 图标盒与排序按钮同款），点击开合浮层菜单 #batchMenu（DOM 在 body 层，与
+        #reqSortMenu 同待遇，不随看板刷新重建）；aria-expanded / aria-controls 随开合切换，
+        右下角数字角标 #batchCountBadge 显示当前档勾选数（0 不显示，纯数字不翻译）。
+        角标是按钮的兄弟节点（排布壳 .batch-toggle-wrap 负责定位）：按钮本体保持纯图标、textContent
+        为空，读屏名称由 aria-label 承载。显隐由 f_syncAcceptance 按「当前档可勾选」切换 -->
+      <span class="batch-toggle-wrap">
+        <button type="button" id="batchMenuToggle" class="rail-toggle hidden" aria-expanded="false" aria-controls="batchMenu" aria-label="批量操作" title="批量操作">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.6 3.7 12.37 1.93A4.3 4.3 0 0 0 6.53 7.77L2.66 11.22A1.5 1.5 0 0 0 4.78 13.34L8.23 9.47A4.3 4.3 0 0 0 14.07 3.63L12.3 5.4 10.6 3.7z"/></svg>
+        </button>
+        <span id="batchCountBadge" class="batch-count-badge hidden" aria-hidden="true"></span>
+      </span>
+      <!-- REQ-20260909-007：档位快捷入口——已接受档 AI 分析 / 已计划档 AI 开发（初始隐藏，
+           syncAcceptance 按当前档切换显隐与读屏名称；无候选/创建进行中禁用）；REQ-20261204-006 迁入筛选栏、
+           紧贴排序按钮正上方；
+           REQ-20260917-001：点击就地创建任务并复制主调度提示词，不再跳转任务页；
+           REQ-20260908-024：待测试档为 AI 测试入口，点击只跳转到任务页「AI 测试」分区；
+           BUG-20261206-001：由「▶ + 文字」长按钮改图标按钮（图标盒与排序按钮同款），
+           语义由 aria-label（AI 分析 / AI 开发 / AI 测试）与 title（既有长说明）承载；
+           BUG-20261209-004：图标随档位切换——已接受「文档 + 笔」/ 已计划「尖括号 + 斜杆」/
+           待测试「清单 + 勾」，旧「圆圈 + 实心播放三角」退场。下方静态 SVG 为已接受档图标，
+           切档由 app.js f_syncAcceptance 整棵替换 SVG 内图形（按钮内恒一棵内联 SVG） -->
+      <button type="button" id="laneQuickEntry" class="rail-toggle hidden" aria-label="AI 分析" title="点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8.3 1.5H4.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/><path d="M8.3 1.5v1.9a1.6 1.6 0 0 0 1.6 1.6h1.9"/><path d="M12.8 8.2 9.2 11.8l-.6 2 2-.6 3.6-3.6a1.13 1.13 0 0 0-1.4-1.4z"/></svg></button>
+      <button type="button" id="reqSortToggle" class="sort-toggle" aria-expanded="false" aria-controls="reqSortMenu" aria-label="排序：最新更新" title="排序：最新更新">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3v10M5 13l-2.5-2.5M5 13l2.5-2.5M11 13V3M11 3 8.5 5.5M11 3l2.5 2.5"/></svg>
+      </button>
+    </nav>
     <section id="emptyState" class="empty hidden">
       <!-- REQ-20260910-005：空态双卡——当前项目未初始化（初始化卡）/ 暂无项目（引导卡），app.js syncEmptyCards 切换 -->
       <div class="empty-card" id="initCard">
@@ -124,43 +137,13 @@
     </section>
     <div class="req-split">
       <section id="board" class="req-list-wrap hidden" aria-label="需求列表">
-        <!-- REQ-20260910-008：列表头单行工具栏（REQ-20260909-002 合并、BUG-20260909-009 固定两行后，
-          本需求取消固定的第二行选择区）——左起：全选、全不选、已选数量与批量动作（#selGroup）、
-          档位快捷入口（空间足够时靠右）；宽度不足按组整体换行，不裁切不横向滚动。
+        <!-- REQ-20260910-008：列表头工具栏原有「全选 / 全不选 + 批量动作 + 档位快捷入口」整组
+          已随 REQ-20261204-006 迁入左缘筛选栏 #filterBar（不留双入口），本行只剩条件提示：
           REQ-20260910-016：排序菜单迁至第三行搜索框左侧定位组（见 #pageHead），工具栏不再有排序入口。
           普通「N 个条目」已移除（顶部分类标签展示各档数量），#reqCount 保留为条件提示：
           已完成默认截断（显示范围 / 总量 / 搜索引导）与搜索命中「搜索命中 N 项」，无提示时隐藏 -->
         <div id="reqCaption" class="req-caption">
           <span id="reqCount" class="caption-hint muted small hidden" aria-live="polite"></span>
-          <!-- 全选 / 全不选（REQ-20260908-027 仅当前档叠搜索；BUG-20260909-008 非选择档整体隐藏）：
-               三选择档恒可见——勾选首项右组出现 / 消失不改变工具栏结构，宽度足够时不增加行数。
-               REQ-20260910-026：图标化去文字，语义由 title 悬浮提示与 aria-label 承载；
-               BUG-20260910-019：图标由 U+2611 / U+2610 投票框字形改为自绘内联 SVG（标准复选框语汇：带勾方框 / 空方框，
-               等线宽描边、stroke=currentColor 随主题与 hover 变色，13×13 对齐行内 13px 字形图标视觉重量，
-               不随系统字体回退漂移；BUG-20260910-017 为字形单独降字号的 icon-check 修补随之移除）；
-               SVG aria-hidden，读屏仍由按钮 aria-label 念出「全选 / 全不选」 -->
-          <button type="button" id="selectOperable" class="btn small quiet icon-act" aria-label="全选" title="全选：仅勾选当前筛选档内可见的可操作条目（待接受 / 已接受 / 已计划；叠搜索范围）"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg></button>
-          <button type="button" id="selectNone" class="btn small quiet icon-act" disabled aria-label="全不选" title="全不选：仅取消当前筛选档的勾选"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg></button>
-          <!-- REQ-20260910-026：批量动作组与档位快捷入口绑定为同一行的一组——#captionActions 内
-               恒不拆散到两行，空间足够时整组靠右；宽度不足整组在工具栏内换行兜底 -->
-          <div id="captionActions" class="caption-actions">
-          <div id="selGroup" class="sel-group hidden" role="group" aria-label="批量操作">
-          <span id="selCount" class="sel-count">已选 0 项</span>
-          <button type="button" id="acceptSelected" class="btn primary hidden" disabled>接受所选</button>
-          <!-- REQ-20260908-018：批量移入计划（已接受 → 已计划，人工排期），逐条流转、单项失败不回滚 -->
-          <button type="button" id="planAdd" class="btn primary hidden" disabled title="移入计划（排入开发计划）：勾选的已接受条目逐条置为已计划，开发启动后最旧优先处理">移入计划</button>
-          <!-- REQ-20260908-027：批量驳回待接受（已接受 → 待接受），完善中的单被服务端拦截计入失败清单 -->
-          <button type="button" id="planReject" class="btn warn hidden" disabled title="驳回待接受（退回待接受）：勾选的已接受条目逐条退回待接受；完善中的单待本轮 AI 分析结束后再驳回">驳回待接受</button>
-          <!-- BUG-20260909-006：已计划列表的批量开发入口移除（批量开发入口唯一收敛任务模块，口径=已计划队列）；
-               已计划档勾选仅为「移出计划」服务 -->
-          <button type="button" id="planRemove" class="btn warn hidden" disabled title="移出计划（退回已接受）：仅已计划且未进入开发中的条目可移出">移出计划</button>
-          </div>
-          <!-- REQ-20260909-007：档位快捷入口——已接受档「▶ AI 分析」/ 已计划档「▶ AI 开发」，空间足够时靠右、
-               与勾选无关（初始隐藏，syncAcceptance 按当前档切换显隐与文案；无候选/创建进行中禁用）；
-               REQ-20260910-026：与批量动作组同入 #captionActions 恒定同一行；
-               REQ-20260917-001：点击就地创建任务并复制主调度提示词，不再跳转任务页 -->
-          <button type="button" id="laneQuickEntry" class="btn small primary hidden" aria-label="AI 分析" title="点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关">▶ AI 分析</button>
-          </div>
         </div>
         <div id="acceptResult" class="accept-result hidden" role="status" aria-live="polite"></div>
         <div id="reqList" class="req-list"></div>
@@ -174,21 +157,71 @@
     <div id="mask" class="mask hidden"></div>
   </main>
 
-  <!-- REQ-20260906-007：目录树改横幅呈现（面包屑 + 分层横幅条带），文件内容占满剩余高度。
-    REQ-20260910-009：文件搜索命中统一在 #searchFeedback 呈现，横幅保持模块原有内容不再被替代 -->
-  <section id="fileView" class="file-view hidden">
-    <div id="fileBanner" class="file-banner">
-      <nav id="fileCrumb" class="file-crumb" aria-label="当前目录路径"></nav>
-      <div id="bannerStack" class="banner-stack" aria-label="目录分层横幅"></div>
+  <!-- REQ-20261124-001：搜索工具条悬浮在窗口左下角（body 直挂子元素，不属顶栏 / 副标题行 / 内容区）。
+    收起时只显示圆形搜索图标；点击图标或非输入态按「/」展开为胶囊搜索框（沿用原搜索框部件与编号：
+    #searchScope 范围标签、#searchInput 输入框、#searchClear 清除按钮、键位提示「/」）。
+    显隐随模块（需求 / 发布 / 任务显示，命令 / 设置隐藏，见 app.js f_syncSearchDock）；
+    刷新后有关键词直接展开并恢复关键词（快照恢复后由 f_syncSearchDock 依据输入框取值判定） -->
+  <div id="searchDock" class="search-dock hidden">
+    <button type="button" id="searchToggle" class="search-toggle" aria-expanded="false" aria-controls="searchInput" aria-label="搜索当前模块" title="搜索当前模块">
+      <span class="gs-icon" aria-hidden="true">⌕</span>
+    </button>
+    <div class="search-body module-search">
+      <span id="searchScope" class="search-scope">需求</span>
+      <input id="searchInput" class="search-input" type="search" placeholder="搜需求 / Bug / 文档…" autocomplete="off" enterkeyhint="search" aria-label="搜索当前模块" aria-describedby="searchScope" />
+      <button type="button" id="searchClear" class="search-clear hidden" aria-label="清除搜索" title="清空搜索并恢复模块内容">✕</button>
+      <!-- REQ-20260910-007：键位提示——非输入态按 / 展开并聚焦本框 -->
+      <kbd class="kbd-hint" aria-hidden="true">/</kbd>
     </div>
-    <article id="fileViewer" class="file-viewer"><p class="muted">点击上方横幅中的文件查看内容（md 默认渲染可切源码、图片直接预览、其余语法高亮；点击行号复制「路径:行号」便于在讨论对话框中引用）</p></article>
-  </section>
+  </div>
 
-  <!-- REQ-20260909-004 开放式讨论模块（重构自 REQ-20260907-001 讨论看板；沿用 ASK 序列兼容旧数据）：
-       两态筛选 + 宽屏左右分栏 + 窄屏详情覆盖（结构复用需求模块 req-split），内容动态渲染于 oncall.js -->
-  <section id="oncallView" class="disc-view hidden" aria-label="讨论看板"></section>
+  <!-- REQ-20261124-001：列表排序菜单（取代原 #reqSort 下拉，排序键与记忆存储键不变）。
+    常驻 DOM、隐藏定位（position:fixed，展开时贴 #reqSortToggle 上方），不随看板刷新重建；
+    五个原生单选按钮 name=reqSort，data-sort 为排序键，文字标签包住单选按钮（点文字即选择） -->
+  <div id="reqSortMenu" class="sort-menu" role="radiogroup" aria-label="列表排序" hidden>
+    <label><input type="radio" name="reqSort" data-sort="updated-desc" checked><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>最新更新</span></label>
+    <label><input type="radio" name="reqSort" data-sort="updated-asc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>最早更新</span></label>
+    <label><input type="radio" name="reqSort" data-sort="created-desc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>最新创建</span></label>
+    <label><input type="radio" name="reqSort" data-sort="created-asc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>最早创建</span></label>
+    <label><input type="radio" name="reqSort" data-sort="id-asc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>单号</span></label>
+  </div>
+
+  <!-- BUG-20261206-001：需求页批量操作二级菜单（原筛选栏平铺的 #selGroup 按钮组收敛于此）。
+    常驻 DOM、隐藏定位（position:fixed，展开时贴 #batchMenuToggle 上方），不随看板刷新重建；
+    样式复用排序菜单 .sort-menu，菜单项为原生 button 且保留原按钮 id 与 title：
+    顶部 #batchSelCount 状态行（与原 #selCount 同文案、同翻译），其后全选 / 全不选（选择组，
+    REQ-20260910-026 图标口径不变：自绘内联 SVG 复选框语汇、读屏名称由 aria-label 承载）、
+    分隔线、流转组（接受所选 / 移入计划 / 驳回待接受 / 移出计划，按档显隐、忙碌文案由
+    f_syncAcceptance 切换，语义见原按钮处注释：REQ-20260908-018 / REQ-20260908-027 /
+    BUG-20260909-006） -->
+  <div id="batchMenu" class="sort-menu batch-menu" role="menu" aria-label="批量操作" hidden>
+    <div id="batchSelCount" class="batch-sel-count">已选 0 项</div>
+    <button type="button" id="selectOperable" class="batch-item" role="menuitem" aria-label="全选" title="全选：仅勾选当前筛选档内可见的可操作条目（待接受 / 已接受 / 已计划；叠搜索范围）"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><polyline points="4.6 8.3 6.9 10.6 11.4 5.3"/></svg><span>全选</span></button>
+    <button type="button" id="selectNone" class="batch-item" role="menuitem" disabled aria-label="全不选" title="全不选：仅取消当前筛选档的勾选"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg><span>全不选</span></button>
+    <div class="batch-sep" role="separator"></div>
+    <button type="button" id="acceptSelected" class="batch-item hidden" role="menuitem" disabled>接受所选</button>
+    <button type="button" id="planAdd" class="batch-item hidden" role="menuitem" disabled title="移入计划（排入开发计划）：勾选的已接受条目逐条置为已计划，开发启动后最旧优先处理">移入计划</button>
+    <button type="button" id="planReject" class="batch-item hidden" role="menuitem" disabled title="驳回待接受（退回待接受）：勾选的已接受条目逐条退回待接受；完善中的单待本轮 AI 分析结束后再驳回">驳回待接受</button>
+    <button type="button" id="planRemove" class="batch-item hidden" role="menuitem" disabled title="移出计划（退回已接受）：仅已计划且未进入开发中的条目可移出">移出计划</button>
+  </div>
+
+
 
   <div id="oncallLightbox" class="oncall-lightbox hidden" title="点击任意处关闭放大图"><img alt="放大查看"></div>
+  <!-- REQ-20261201-005：灯箱关闭交互原在 oncall.js（已随讨论模块删除），迁入保留侧：
+       点击任意处 / Escape 关闭（附件截图与文档图片放大共用） -->
+  <script>
+    (function () {
+      'use strict';
+      var lb = document.getElementById('oncallLightbox');
+      if (!lb) return;
+      lb.addEventListener('click', function () { lb.classList.add('hidden'); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        if (!lb.classList.contains('hidden')) lb.classList.add('hidden');
+      });
+    })();
+  </script>
 
   <!-- REQ-20260907-004 任务模块：集中呈现任务轮次、队列、执行记录与对应操作（页面化，不再用抽屉遮罩） -->
   <section id="runsView" class="runs-view hidden" aria-label="任务">
@@ -200,15 +233,7 @@
        内容动态渲染于 commands.js（服务端白名单校验 + 参数数组传递 + --dir 绑定当前项目） -->
   <section id="commandsView" class="commands-view hidden" aria-label="命令"></section>
 
-  <!-- REQ-20260910-019 营销模块：概览 / 定位与定价 / 渠道与行动 / 效果与复盘四页签，
-       后两页由关联需求（020 / 021）交付，当前禁用并标注暂不可用；
-       内容动态渲染于 marketing.js（营销档案初始化由用户点击触发，未建立前显示引导） -->
-  <section id="marketingView" class="marketing-view hidden" aria-label="营销"></section>
 
-  <!-- REQ-20260910-029 发布模块：运行列表 / 运行详情分栏 + 阶段进度 + 四页签 + 新建侧拉面板，
-       内容动态渲染于 release.js（Git 七阶段 / Apple 八阶段；预检不推送，启动须计划确认；
-       深浅色走既有 CSS 变量，窄屏 ≤960px 分栏改上下排列） -->
-  <section id="releaseView" class="release-view hidden" aria-label="发布"></section>
 
   <!-- REQ-20260913-001 构建模块：版本计划（列表 / 详情分栏 + 新建侧拉面板 + 回填弹窗）
        与分支浏览（分支列表 / 提交记录分栏 + 同步远端 + 推送）两个子页签，
@@ -220,7 +245,9 @@
        （原「不随顶栏项目选择变化」语义保留在副标题 title 辅助说明）。
        头部（标题 / 副标题 / 关闭按钮 / 搜索）为常驻节点，不随内容重渲染——加载 / 失败状态不阻塞关闭；
        任务内容动态渲染于 app.js renderGlobalView（#globalPanelBody）；打开面板不切换当前项目模块 -->
-  <aside id="globalPanel" class="global-panel hidden" role="dialog" aria-label="全局任务（跨项目）">
+  <!-- REQ-20261030-001：面板为非模态侧栏（原 role="dialog" 会让面板打开期间页面上任何
+       确认框/手动复制框的 getByRole('dialog') 产生歧义），改用 region 语义保留 aria-label -->
+  <aside id="globalPanel" class="global-panel hidden" role="region" aria-label="全局任务（跨项目）">
     <header class="global-panel-head">
       <div class="global-panel-title">
         <h2>全局任务</h2>
@@ -232,7 +259,18 @@
       <input id="globalSearchInput" class="search-input" type="search" placeholder="搜项目 / 条目编号…" autocomplete="off" enterkeyhint="search" aria-label="搜索全局任务（跨项目）" />
     </div>
     <div id="globalPanelBody" class="global-panel-body" aria-label="全局任务列表"></div>
+    <!-- REQ-20261030-001 定时测试结果区：容器随面板常驻（aria-label 契约），内容由 f_renderCronRegion
+         按跨项目聚合数据渲染；不放在 #globalPanelBody 内——该容器由批量任务总览整体重渲染会抹掉子节点 -->
+    <div id="cronResultsRegion" class="cron-results-region" aria-label="定时测试结果"></div>
   </aside>
+
+  <!-- REQ-20261207-002 搜索结果面板：左下角搜索（需求 / 发布 / 任务）的右侧通高弹层，形态复用
+       #globalPanel（.global-panel 同款样式，与全局面板同侧互斥）。面板节点由 app.js
+       f_renderSearchPanel 动态创建——搜索开始先不挂载，命中 / 失败 / 空态等内容就绪才出现
+       （等待中的加载态由 300ms 延迟兜底挂出，覆盖响应被长时间挂起的场景）；标题 + 关键词回显
+       （含当前模块范围标签）+ ✕ 关闭（清空搜索并关闭面板）为头部常驻节点，命中分组、命中数、
+       截断 / 旧结果状态与命中行渲染进 #searchPanelBody，行结构沿用既有 .hits-group / .hit-row
+       （条目 / 文档 / 版本 / 任务行，点击开对应详情） -->
 
   <!-- REQ-20260907-004 设置模块（BUG-20260909-011：运行参数分区已删除，仅剩批量任务分区） -->
   <section id="settingsView" class="settings-view hidden" aria-label="项目设置"></section>
@@ -265,7 +303,7 @@
           </select>
         </label>
         <label class="field">标题
-          <input id="fTitle" required maxlength="120" placeholder="一句话说清这条需求 / Bug / 讨论">
+          <input id="fTitle" required maxlength="120" placeholder="一句话说清这条需求 / Bug">
         </label>
         <label class="field" id="fDescRow"><span id="fDescLabel">描述</span>
           <textarea id="fDesc" rows="4" placeholder="验收标准、现象与复现步骤等（可留空，后续补充）"></textarea>
@@ -293,6 +331,53 @@
                讨论无接受概念，随 syncNewFormFields 隐藏 -->
           <button type="button" class="btn accent" id="fSubmitAccept">创建并接受</button>
           <button type="submit" class="btn primary" id="fSubmit">创建</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- REQ-20261126-002 默认模式反馈渠道：右侧侧拉面板（与「＋ 新建」面板同形态同风格——头部常驻、
+       内容区独立滚动、无遮罩）。提交目标恒为 agent-team-board 项目（服务端跨项目落单），目标项目条
+       三态（正常 / 确认中 / 未识别警示）由 app.js renderFeedbackBanner 渲染；Bug 类型显示「自动附带
+       日志」说明行（自动附带不可关闭），需求反馈不采集日志。入口按钮 #btnFeedback 与面板开合联动 -->
+  <div id="feedbackPanelWrap" class="side-panel hidden" role="dialog" aria-label="反馈到 agent-team-board">
+    <header class="side-panel-head">
+      <div class="side-panel-title">
+        <h3>反馈到 agent-team-board</h3>
+        <p class="side-panel-scope">条目将创建到 agent-team-board 项目，不影响当前项目看板</p>
+      </div>
+      <button type="button" class="icon-btn" id="fbClose" aria-label="关闭反馈面板" title="关闭（Esc）">✕</button>
+    </header>
+    <!-- 目标项目条（头部下方常驻，仿新建面板目标条）：正常「提交目标：agent-team-board（<路径>）」/
+         确认中「确认反馈目标中…」/ 未识别警示（提交会被拒绝并给恢复指引） -->
+    <div id="fbBanner" class="proj-banner" role="status"></div>
+    <div class="side-panel-body">
+      <!-- SC-09「复制反馈信息」按钮由 app.js renderFeedbackBanner 动态渲染在内容区首行：
+           仅目标未识别态存在（确认中 / 目标可识别时 DOM 上没有该按钮——此时直接提交即可）；
+           表单整理成纯文本写入剪贴板由用户自行经微信 / 邮件等渠道发给开发者，不落单不发创建请求 -->
+      <form id="fbForm">
+        <label class="field">类型
+          <select id="fbType">
+            <option value="requirement">需求（REQ）</option>
+            <option value="bug">Bug（BUG）</option>
+          </select>
+        </label>
+        <label class="field">标题
+          <input id="fbTitle" maxlength="120" placeholder="一句话说清这条需求 / Bug">
+          <!-- REQ-20261126-002 SC-06：标题为空提交由前端拦截（不发请求），必填提示就地展示 -->
+          <span id="fbTitleHint" class="fb-title-hint hidden" role="alert">标题不能为空</span>
+        </label>
+        <label class="field">描述
+          <textarea id="fbDesc" rows="4" placeholder="希望的效果、场景（可留空）"></textarea>
+        </label>
+        <!-- 日志说明行：仅 Bug 类型显示；无开关控件——日志自动附带、不可关闭 -->
+        <p id="fbLogNote" class="muted small fb-log-note hidden">提交时自动附带看板服务日志与当前项目 perf 日志（末尾内容），无需手动粘贴</p>
+        <!-- 失败错误行（role=alert）：面板内展示服务端错误文案，输入保留可重试 -->
+        <p id="fbErrorText" class="edit-error-text hidden" role="alert"></p>
+        <footer class="modal-foot">
+          <span class="muted small proj-foot-note" id="fbSubmitNote">提交到：agent-team-board</span>
+          <button type="button" class="btn" id="fbCancel">取消</button>
+          <button type="submit" class="btn primary" id="fbSubmit">提交反馈</button>
         </footer>
       </form>
     </div>
@@ -437,6 +522,9 @@
     <footer class="sp-foot">
       <p id="holdPanelMsg" class="edit-msg" role="status" aria-live="polite"></p>
       <div class="sp-foot-row">
+        <button type="button" class="btn hidden" id="holdCopyQuestionsBtn" title="复制标题、背景、问题和当前答复，贴到 Agent 中分析">复制问题与背景</button>
+        <!-- REQ-20261207-003：读条目问题文件 hold-answers.md 回填各题答复与补充说明（只改显示不落盘，保存决策后才生效） -->
+        <button type="button" class="btn hidden" id="holdLoadAnswersBtn" title="读取条目问题文件 hold-answers.md，把各题答复与补充说明回填到输入框（只改显示不落盘，保存决策后才生效）">加载答案</button>
         <button type="button" class="btn" id="holdPanelCancel">关闭</button>
         <button type="submit" class="btn primary" id="holdPanelSave" form="holdForm">保存决策</button>
       </div>
@@ -464,6 +552,13 @@
         </div>
       </div>
       <div id="confirmForm" class="hidden"></div>
+      <!-- BUG-20261031-002 动作反馈区与表单尾区：静态壳节点（不随 renderConfirmForm 的 innerHTML
+           重建）——#confirmPanelMsg 成功提示在详情回读后驻留，live region 节点身份稳定、不生成
+           重复 id；#confirmFormFoot 承载两种表单形态的尾部（范围摘要 / 续跑卡 / 任务卡 / 对照
+           说明 / 按钮区），视觉位置保持处理说明下方、按钮区上方；可见性由 setConfirmPanelView
+           随表单态同进退（loading / error 不显示） -->
+      <p id="confirmPanelMsg" class="edit-msg hidden" role="status" aria-live="polite"></p>
+      <div id="confirmFormFoot" class="hidden"></div>
     </div>
   </div>
 
@@ -493,40 +588,21 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <!-- REQ-20260910-019 营销档案未保存切换项目确认：保存并切换 / 放弃 / 取消（取消回弹项目选择器；
-       保存失败弹窗保留，可重试或改选放弃 / 取消；本地草稿在放弃前不丢弃） -->
-  <div id="mktSwitchWrap" class="modal-wrap hidden" role="dialog" aria-modal="true" aria-labelledby="mktSwitchTitle">
-    <div class="modal mkt-switch-modal">
-      <header class="modal-head">
-        <h3 id="mktSwitchTitle">营销档案有未保存内容</h3>
-        <button type="button" class="icon-btn" id="mktSwitchClose" aria-label="关闭确认弹窗" title="关闭（等于取消）">✕</button>
-      </header>
-      <p id="mktSwitchText" class="mkt-switch-text"></p>
-      <footer class="modal-foot">
-        <button type="button" class="btn" id="mktSwitchCancel">取消</button>
-        <button type="button" class="btn warn" id="mktSwitchDiscard">放弃</button>
-        <button type="button" class="btn primary" id="mktSwitchSave">保存并切换</button>
-      </footer>
-    </div>
-  </div>
-
   <script src="/marked.min.js"></script>
   <!-- REQ-20260911-005：i18n 运行时翻译层（须在 app.js 之前加载；静态 HTML 先译，动态渲染由 MutationObserver 接住） -->
   <script src="/i18n.js"></script>
-  <script src="/banner.js"></script>
-  <script src="/highlight.min.js"></script>
+    <script src="/highlight.min.js"></script>
   <!-- BUG-20260923-002 Markdown 预览富媒体增强层：图片相对路径改写 + mermaid 渲染 + plantuml 降级
-       （在 app.js / oncall.js / req-disc.js 之前加载，宿主渲染后经 window.ATBMdRich?.enhance 调用；
+       （在 app.js 之前加载，宿主渲染后经 window.ATBMdRich?.enhance 调用；
        mermaid 本体 /mermaid.min.js 由本层懒加载注入，不静态引入） -->
   <script src="/md-rich.js"></script>
-  <script src="/oncall.js"></script>
-  <!-- REQ-20260909-003 需求文档引用讨论：需求抽屉区块（提示词/引用/纪要/应用），app.js 挂载 -->
-  <script src="/req-disc.js"></script>
-  <!-- REQ-20260910-019 营销模块：档案 / 定位证据 / 定价版本（在 app.js 之前加载，挂载 window.ATBMarketing） -->
-  <script src="/marketing.js"></script>
-  <!-- REQ-20260910-029 发布模块：Git 远端 / Apple App Store 发布流水线（在 app.js 之前加载，挂载 window.ATBRelease） -->
-  <script src="/release.js"></script>
-  <!-- REQ-20260913-001 构建模块：版本管理 + 分支浏览与同步（在 app.js 之前加载，挂载 window.ATBBuild） -->
+  <!-- REQ-20261107-001 测试用例引用块增强层：code-ref 围栏 → 方法源码卡片 + JS 单用例运行
+       （在 app.js 之前加载，宿主渲染后经 window.ATBCaseRef?.enhance 调用） -->
+  <script src="/case-ref.js"></script>
+    <!-- REQ-20260909-003 需求文档引用讨论：需求抽屉区块（提示词/引用/纪要/应用），app.js 挂载 -->
+    <!-- REQ-20260910-019 营销模块：档案 / 定位证据 / 定价版本（在 app.js 之前加载，挂载 window.ATBMarketing） -->
+    <!-- REQ-20260910-029 发布模块：Git 远端 / Apple App Store 发布流水线（在 app.js 之前加载，挂载 window.ATBRelease） -->
+    <!-- REQ-20260913-001 构建模块：版本管理 + 分支浏览与同步（在 app.js 之前加载，挂载 window.ATBBuild） -->
   <!-- REQ-20260921-002 分支浏览提交树渲染：vendored @gitgraph/js 1.4.0 官方 UMD min 构建产物
        （vendor 例外与 License 记录见 agent-team-board/data/requirements/REQ-20260921-002/licenses.md；
        须在 build.js 之前加载，加载失败时 build.js 降级为行式列表，不出失效入口） -->
@@ -536,6 +612,10 @@
   <script src="/commands.js"></script>
   <!-- REQ-20260916-006 挂起确认「查看差异」语义渲染层（在 app.js 之前加载，挂载 window.ATBDiffView） -->
   <script src="/diff-view.js"></script>
+  <!-- View–Action 桥（REQ-20261007-001）：type=module 为 deferred，晚于下方 classic app.js 执行；
+       桥挂载 window.ATBActions 并派发 atb:actions-ready，app.js 启动段等该事件再 boot -->
+  <script type="module" src="/actions/bridge.mjs"></script>
+  <script src="/doc-view.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

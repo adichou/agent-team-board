@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261128-006 界面演示 — 解除挂起 / 退回已计划作废提交挂起</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --text:#24292f; --muted:#6e7781; --ok:#1a7f37; --bad:#cf222e; --warn:#9a6700; --warnbg:#fff8c5; --dev:#0969da; --ana:#8250df; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--text); background:var(--bg); }
+  header { padding:16px 24px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { margin:0 0 4px; font-size:18px; }
+  header p { margin:0; color:var(--muted); }
+  .wrap { display:grid; grid-template-columns:320px 1fr; gap:16px; padding:16px 24px; align-items:start; }
+  .col { display:grid; gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+  .card h2 { margin:0 0 10px; font-size:15px; }
+  .card h3 { margin:0 0 8px; font-size:13px; color:var(--muted); font-weight:600; }
+  .chip { display:inline-block; font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line); margin-right:6px; }
+  .k-dev { color:var(--dev); border-color:#b6d4ff; background:#ddf4ff; }
+  .k-ana { color:var(--ana); border-color:#e6d7ff; background:#fbefff; }
+  .btn { font:inherit; padding:5px 12px; border-radius:6px; border:1px solid var(--line); background:var(--card); cursor:pointer; }
+  .btn:hover { background:#f3f4f6; }
+  .btn.primary { background:#2da44e; color:#fff; border-color:#2da44e; }
+  .btn.danger { background:#cf222e; color:#fff; border-color:#cf222e; }
+  .btn:disabled { opacity:.55; cursor:not-allowed; }
+  .btn.small { padding:2px 9px; font-size:13px; }
+  .btn.cancel-entry { color:var(--bad); border-color:#ffb3bb; }
+  label.field, .field { display:block; margin:10px 0; font-size:13px; color:var(--muted); }
+  select, textarea { font:inherit; width:100%; margin-top:4px; border:1px solid var(--line); border-radius:6px; padding:4px 6px; }
+  textarea { resize:vertical; }
+  .banner { padding:8px 12px; border-radius:6px; background:var(--warnbg); border:1px solid #e6d200; margin-bottom:12px; }
+  .banner.ok { background:#dafbe1; border-color:#4ac26b; }
+  .confirm-card { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:10px; background:var(--card); }
+  .confirm-card .title { font-weight:600; }
+  .confirm-card .reason { color:var(--bad); margin:6px 0; }
+  .confirm-card .acts { display:flex; gap:8px; margin-top:8px; }
+  .empty { color:var(--muted); padding:14px; text-align:center; border:1px dashed var(--line); border-radius:8px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:8px; }
+  .panel-head { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--line); }
+  .panel-head h2 { margin:0; font-size:15px; }
+  .panel-body { padding:14px 16px; min-height:180px; }
+  .panel .scope { color:var(--muted); font-size:12px; }
+  .msg { margin:10px 16px; padding:8px 12px; border-radius:6px; font-size:13px; }
+  .msg.ok { background:#dafbe1; color:var(--ok); }
+  .msg.bad { background:#ffebe9; color:var(--bad); }
+  .panel-foot { padding:12px 16px; border-top:1px solid var(--line); display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+  .guide { color:var(--muted); font-size:12px; margin:0 0 8px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:left; padding:4px 8px; border-bottom:1px solid var(--line); }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; }
+  .overlay[hidden] { display:none; }
+  .dialog { width:440px; background:var(--card); border-radius:10px; padding:18px 20px; box-shadow:0 8px 30px rgba(0,0,0,.18); }
+  .dialog .dlg-title { font-size:16px; font-weight:600; margin-bottom:8px; }
+  .dialog .dlg-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+  pre { background:#f6f8fa; border:1px solid var(--line); border-radius:6px; padding:10px; font-size:12px; overflow:auto; margin:8px 0 0; }
+  .ledger { font-size:12px; color:var(--muted); margin-top:10px; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
+  @media (max-width: 860px) { .wrap { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261128-006 界面演示：「解除挂起」入口 与 退回已计划自动作废</h1>
+  <p>修复后，任务页「待人工确认提交」面板多一个「解除挂起」按钮；条目被退回已计划时，其提交挂起自动作废。下面可以自己点一遍。</p>
+</header>
+
+<div class="wrap">
+  <div class="col">
+    <section class="card">
+      <h2>1. 选择场景</h2>
+      <label class="field">挂起类型
+        <select id="sceneKind">
+          <option value="develop">待人工确认提交（本单修复对象）</option>
+          <option value="analyze">待人工确认分析（不在范围，对照）</option>
+        </select>
+      </label>
+      <label class="field">下一次解除请求的结果
+        <select id="sceneResult">
+          <option value="ok">成功</option>
+          <option value="fail">失败（模拟网络或服务端错误）</option>
+        </select>
+      </label>
+      <button class="btn" id="reset" type="button">重置演示</button>
+    </section>
+
+    <section class="card">
+      <h2>2. 退回已计划的命令行效果</h2>
+      <p class="guide">看板详情点「退回已计划」或终端执行 <code>atb status &lt;ID&gt; planned</code> 之后的核对结果对比。</p>
+      <label class="field">阶段
+        <select id="cmdStage">
+          <option value="before">退回前（缺陷现场）</option>
+          <option value="bug">退回后 · 修复前</option>
+          <option value="fixed">退回后 · 修复后</option>
+        </select>
+      </label>
+      <pre id="cmdOut"></pre>
+    </section>
+
+    <section class="card">
+      <h2>3. 状态说明</h2>
+      <ul>
+        <li><strong>正常</strong>：点「解除挂起」并确认 → 记录「已作废」，卡片与横幅消失。</li>
+        <li><strong>失败</strong>：请求失败 → 红色提示「解除挂起失败：…（可重试）」，记录与卡片保留，按钮恢复可用。</li>
+        <li><strong>加载</strong>：请求在途时按钮显示「正在解除…」并禁用。</li>
+        <li><strong>空</strong>：活动清单没有记录时显示空态文案。</li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>任务页 · 待人工确认</h2>
+      <div id="queueBanner"></div>
+      <div id="confirmArea"></div>
+      <div class="ledger" id="ledger"></div>
+    </section>
+
+    <section class="panel" id="confirmPanel" hidden>
+      <div class="panel-head">
+        <div>
+          <h2 id="panelTitle"></h2>
+          <div class="scope" id="panelScope"></div>
+        </div>
+        <button class="btn small" id="panelClose" type="button" aria-label="关闭挂起确认面板">✕ 关闭</button>
+      </div>
+      <div class="panel-body" id="panelBody"></div>
+      <p class="msg" id="panelMsg" role="status" aria-live="polite" hidden></p>
+      <div class="panel-foot" id="panelFoot"></div>
+    </section>
+  </div>
+</div>
+
+<div class="overlay" id="dlg" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <div class="dlg-title" id="dlgTitle">解除挂起</div>
+    <div id="dlgText"></div>
+    <div class="dlg-actions">
+      <button class="btn" id="dlgCancel" type="button">取消</button>
+      <button class="btn danger" id="dlgOk" type="button">解除挂起</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const ITEM = 'BUG-20261128-001';
+  const REASON = '自动提交失败：关联用例存在未实现的红灯';
+  const $ = (id) => document.getElementById(id);
+
+  // 演示状态：一条确认记录（waiting → cancelled）
+  const state = { kind: 'develop', state: 'waiting', busy: false, events: ['declared'] };
+
+  const isDev = () => state.kind === 'develop';
+
+  function render() {
+    // 队列横幅：仅提交挂起且仍在等待时阻塞队列
+    const waitingDev = isDev() && state.state === 'waiting';
+    $('queueBanner').innerHTML = waitingDev
+      ? `<div class="banner">AI 开发队列：已暂停 · 阻塞于 <strong>${ITEM}</strong> · 待人工确认提交（${REASON}）</div>`
+      : (isDev() && state.state === 'cancelled'
+        ? '<div class="banner ok">AI 开发队列：已恢复派发（原阻塞记录已作废）</div>'
+        : '');
+
+    // 活动清单：只列等待中的记录
+    const area = $('confirmArea');
+    if (state.state !== 'waiting') {
+      area.innerHTML = '<div class="empty">暂无待人工确认的挂起</div>';
+    } else {
+      const dev = isDev();
+      area.innerHTML = `<article class="confirm-card">
+        <div><span class="chip ${dev ? 'k-dev' : 'k-ana'}">${dev ? 'AI 开发' : 'AI 分析'}</span><span class="chip">${dev ? '待人工确认提交' : '待人工确认分析'}</span></div>
+        <div class="title">${ITEM} 工作区合回后复验生成的报告文档不留痕提交</div>
+        <div class="reason">${dev ? REASON : '需求歧义：是否同时兼容旧版数据格式'}</div>
+        <div class="acts">
+          <button class="btn small" type="button" data-open="1">查看并确认</button>
+          ${dev ? '<button class="btn small" type="button" title="重新核验：只检查不改现场（会跑测试）">重新核验</button>' : ''}
+        </div>
+      </article>`;
+      area.querySelector('[data-open]').addEventListener('click', openPanel);
+    }
+
+    // 账本回显：让人看到记录的真实状态
+    const label = { waiting: '待人工确认', cancelled: '已作废' }[state.state];
+    $('ledger').textContent = `确认账本 runtime/confirms/confirms.json → ${ITEM}：state = ${state.state}（${label}）· 事件：${state.events.join(' → ')}`;
+
+    renderPanel();
+    renderCmd();
+  }
+
+  function renderPanel() {
+    const open = state.panelOpen;
+    $('confirmPanel').hidden = !open;
+    if (!open) return;
+    const dev = isDev();
+    $('panelTitle').textContent = `${dev ? '待人工确认提交' : '待人工确认分析'} · ${ITEM}`;
+    $('panelScope').textContent = dev ? '核对后确认：核验通过才恢复队列' : '逐项作答后确认，答案回传当前条目续跑';
+    $('panelBody').innerHTML = dev
+      ? `<p><strong>挂起原因：</strong>${REASON}</p>
+         <p class="guide">Git 失败摘要：关联用例存在未实现的红灯</p>
+         <p class="guide">最近核验：未通过——实现未完成</p>
+         <label class="field">处理说明（保持挂起时记录；确认时可留空）<textarea rows="2" placeholder="如：已核对归属，整文件归本单"></textarea></label>`
+      : `<p><strong>Q1 · 是否同时兼容旧版数据格式？</strong></p>
+         <p class="guide">分析问题挂起没有「解除挂起」入口：它的闭环方式是人工作答后「确认并继续」。</p>`;
+    const dis = state.busy || state.state !== 'waiting' ? ' disabled' : '';
+    // 按钮区：提交挂起且非忙态时才出现「解除挂起」
+    $('panelFoot').innerHTML = dev
+      ? `<button class="btn" type="button" id="btnClose2"${dis}>关闭</button>
+         <button class="btn cancel-entry" type="button" id="btnCancel"${dis} title="解除挂起：作废这条记录并恢复队列；不核验、不补交、不运行测试，条目状态不变">${state.busy ? '正在解除…' : '解除挂起'}</button>
+         <button class="btn" type="button" id="btnKeep"${dis}>保持挂起</button>
+         <button class="btn" type="button" id="btnVerify"${dis}>重新核验</button>
+         <button class="btn primary" type="button" id="btnContinue"${dis}>确认并继续</button>`
+      : `<button class="btn" type="button" id="btnClose2">关闭</button>
+         <button class="btn primary" type="button" id="btnContinue">确认并继续</button>`;
+    $('panelFoot').querySelectorAll('button').forEach((b) => {
+      if (b.id === 'btnCancel') b.addEventListener('click', askCancel);
+      else if (b.id === 'btnClose2') b.addEventListener('click', () => { state.panelOpen = false; hideMsg(); render(); });
+      else b.addEventListener('click', () => showMsg('该按钮行为不在本单改动范围（演示不执行）', false));
+    });
+  }
+
+  function showMsg(text, ok) {
+    const el = $('panelMsg');
+    el.textContent = text;
+    el.className = `msg ${ok ? 'ok' : 'bad'}`;
+    el.hidden = false;
+  }
+  function hideMsg() { $('panelMsg').hidden = true; }
+
+  function openPanel() { state.panelOpen = true; hideMsg(); render(); }
+
+  // 解除挂起：确认对话框 → 在途 → 成功 / 失败
+  function askCancel() {
+    if (state.busy) return;
+    $('dlgText').textContent = `将作废 ${ITEM} 的待人工确认提交记录：队列恢复派发，不会核验、不会补交、不运行测试，条目状态保持不变。此操作不可撤销。`;
+    $('dlg').hidden = false;
+    $('dlgOk').focus();
+  }
+  function closeDialog() { $('dlg').hidden = true; }
+  $('dlgCancel').addEventListener('click', closeDialog);
+  $('dlgOk').addEventListener('click', () => { closeDialog(); submitCancel(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('dlg').hidden) closeDialog(); });
+
+  function submitCancel() {
+    state.busy = true;
+    hideMsg();
+    render();
+    const fail = $('sceneResult').value === 'fail';
+    // 在途态用定时器模拟请求往返；完成信号由定时器触发，不靠真实网络
+    setTimeout(() => {
+      state.busy = false;
+      if (fail) {
+        showMsg('解除挂起失败：服务暂不可用（可重试）', false);
+      } else {
+        state.state = 'cancelled';
+        state.events.push('cancelled（human：解除挂起）');
+        showMsg(`已解除挂起：${ITEM}：记录已作废，队列已恢复派发；条目仍为开发中，可退回已计划或继续处理`);
+      }
+      render();
+    }, 600);
+  }
+
+  // 命令行效果示意（只读文本，随下拉切换）
+  function renderCmd() {
+    const stage = $('cmdStage').value;
+    const rec = stage === 'fixed' ? 'cancelled（已作废）' : 'waiting（待人工确认）';
+    const check = stage === 'before' || stage === 'bug'
+      ? `nextAction: stop\nnotice: 队列挂起：${ITEM} 待人工确认提交（${REASON}）；请到 Status Board 任务页「待人工确认」完成确认并继续`
+      : 'nextAction: continue\nnotice: ""';
+    $('cmdOut').textContent =
+      `$ atb status ${ITEM} planned --by human\n✓ ${ITEM} → planned（认领者已清空）\n\n` +
+      `$ atb confirm list --all\n${ITEM}  state: ${rec}\n\n` +
+      `$ atb batch check --json\n${check}\n\n` +
+      (stage === 'bug'
+        ? '↑ 修复前：条目已回已计划，但挂起记录仍是 waiting，队列继续被它挡住（本 Bug）'
+        : stage === 'fixed'
+          ? '↑ 修复后：挂起记录随退回作废，批次恢复派发，其他条目可以认领'
+          : '↑ 退回前：队列被这条提交挂起挡住，属预期保护');
+  }
+
+  $('sceneKind').addEventListener('change', (e) => { state.kind = e.target.value; resetRecord(); });
+  $('sceneResult').addEventListener('change', renderCmd);
+  $('cmdStage').addEventListener('change', renderCmd);
+  $('reset').addEventListener('click', resetRecord);
+  function resetRecord() { state.state = 'waiting'; state.busy = false; state.panelOpen = false; state.events = ['declared']; hideMsg(); render(); }
+
+  render();
+})();
+</script>
+</body>
+</html>

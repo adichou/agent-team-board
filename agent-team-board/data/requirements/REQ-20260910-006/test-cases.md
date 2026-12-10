@@ -1,7 +1,7 @@
 # 测试用例 — REQ-20260910-006 布局优化，列表的操作按钮要平铺在一行内
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
-> 静态契约测试（对齐 drawer-actions-row.test.mjs 手法）：`node scripts/tests/req-row-actions-inline.test.mjs`；
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/requirements/req-row-actions.test.mjs`——顶层旧测试 `req-row-actions-inline.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 > 像素级断点/滚动/焦点行为以浏览器人工核验（验收标准第 2、8 条）。
 
 | # | 用例 | 优先级 | 结果 |

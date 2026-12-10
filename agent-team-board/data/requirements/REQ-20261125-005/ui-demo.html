@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261125-005 界面演示：独立工作区（切换 / 标注 / 运行记录）</title>
+<!--
+  可交互演示（REQ-20261125-005）：单文件、内联 CSS/JS、无外网依赖、无构建步骤，浏览器直接打开。
+  覆盖：A 详情抽屉「切换到工作区 / 切回看板目录」与常驻提示；B 卡片标注与基本信息里的工作区路径；
+  C 任务模块运行记录与合回失败的待人工确认；三种异常反馈（合回删除、文档缺失或读取失败、目录无效）及恢复。
+  样式沿用看板主题的观感（同一套颜色变量，支持深色），文案支持中英文切换。数据是演示用的固定场景，不连接真实看板。
+-->
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+    --accepted: #2563eb; --planned: #0891b2; --inprogress: #d97706; --done: #16a34a;
+    --primary: #2563eb;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+    --wt-bg: rgba(37, 99, 235, 0.10); --wt-text: #1d4ed8;
+    --park-bg: rgba(217, 119, 6, 0.14); --park-text: #b45309;
+    --fail-bg: rgba(220, 38, 38, 0.10); --fail-text: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+      --accepted: #60a5fa; --planned: #22d3ee; --inprogress: #fbbf24; --done: #4ade80;
+      --primary: #3b82f6;
+      --ok-bg: #052e1c; --ok-text: #6ee7b7; --info-bg: #0b1d3a; --info-text: #93c5fd;
+      --wt-bg: rgba(59, 130, 246, 0.18); --wt-text: #93c5fd;
+      --park-bg: rgba(251, 191, 36, 0.16); --park-text: #fbbf24;
+      --fail-bg: rgba(248, 113, 113, 0.16); --fail-text: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  button { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .topbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .topbar h1 { font-size: 14px; margin: 0; }
+  .topbar .spacer { flex: 1; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab { border: 1px solid var(--border); background: var(--panel); color: var(--muted); padding: 5px 12px; border-radius: 7px; cursor: pointer; }
+  .tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .lang button { border: 1px solid var(--border); background: transparent; padding: 3px 10px; cursor: pointer; color: var(--muted); }
+  .lang button:first-child { border-radius: 6px 0 0 6px; }
+  .lang button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+  .lang button.active { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; padding: 14px 16px; align-items: start; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+  .req-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 44%); gap: 14px; }
+  @media (max-width: 760px) { .req-split { grid-template-columns: 1fr; } }
+  .lane-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .filter-chip { border: 1px solid var(--border); background: var(--panel); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--muted); }
+  .req-list { display: flex; flex-direction: column; gap: 10px; }
+  .req-row { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; box-shadow: var(--shadow); cursor: pointer; }
+  .req-row:hover { border-color: var(--muted); }
+  .req-row:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .req-row.picked { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .card-top { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; flex-wrap: wrap; }
+  .cid { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); }
+  .card-title { font-weight: 600; font-size: 13.5px; margin-bottom: 6px; word-break: break-word; }
+  .card-meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+  .state { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--sc); color: var(--sc); }
+  .s-accepted { --sc: var(--accepted); } .s-planned { --sc: var(--planned); } .s-in-progress { --sc: var(--inprogress); } .s-done { --sc: var(--done); }
+  .wt-flag { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 11.5px; border: 0; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+  .wt-flag.active { background: var(--wt-bg); color: var(--wt-text); }
+  .wt-flag.parked { background: var(--park-bg); color: var(--park-text); }
+  .wt-flag.merge-failed { background: var(--fail-bg); color: var(--fail-text); }
+  .drawer { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); align-self: start; position: sticky; top: 14px; display: flex; flex-direction: column; max-height: calc(100vh - 100px); }
+  .drawer-empty { padding: 24px; }
+  .drawer-head { padding: 10px 12px 8px; border-bottom: 1px solid var(--border); }
+  .drawer-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 4px; }
+  .drawer-title-row h2 { margin: 0; font-size: 16px; word-break: break-word; }
+  .drawer-body { padding: 12px; overflow: auto; }
+  .wt-notice { margin-top: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; background: var(--info-bg); color: var(--info-text); }
+  .wt-notice.warn { background: var(--fail-bg); color: var(--fail-text); }
+  .wt-notice .path { display: block; margin-top: 4px; font-family: ui-monospace, Menlo, monospace; word-break: break-all; user-select: text; }
+  .wt-notice .inline-actions { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  .meta-grid label { display: block; color: var(--muted); font-size: 11.5px; }
+  .meta-grid span { font-size: 12.5px; word-break: break-all; }
+  .path-cell { display: flex; align-items: flex-start; gap: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .path-cell .btn { flex: none; }
+  .btn { border: 1px solid var(--border); background: var(--panel); padding: 5px 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { filter: brightness(1.04); }
+  .btn.accent { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .btn.small { padding: 2px 8px; font-size: 12px; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn:focus-visible, .tab:focus-visible, .wt-flag:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .doc { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
+  .doc h3 { font-size: 14px; margin: 8px 0 6px; }
+  .doc p { margin: 6px 0; }
+  .doc-state { padding: 18px 10px; text-align: center; color: var(--muted); }
+  .doc-state .btn { margin-top: 10px; }
+  .runs-view { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 14px; }
+  .runs-view h3 { font-size: 14px; margin: 14px 0 8px; }
+  .runs-view h3:first-child { margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  .chip { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--border); color: var(--muted); }
+  .chip.active { background: var(--wt-bg); color: var(--wt-text); border-color: transparent; }
+  .chip.parked { background: var(--park-bg); color: var(--park-text); border-color: transparent; }
+  .chip.merge-failed { background: var(--fail-bg); color: var(--fail-text); border-color: transparent; }
+  .chip.merged { background: var(--ok-bg); color: var(--ok-text); border-color: transparent; }
+  .chip.returned { background: var(--info-bg); color: var(--info-text); border-color: transparent; }
+  .confirm-card { border: 1px solid var(--fail-text); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .confirm-card .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .confirm-card .msg { margin-top: 8px; font-size: 12.5px; }
+  .demo-panel { background: var(--panel); border: 1px dashed var(--muted); border-radius: 10px; padding: 12px; position: sticky; top: 14px; }
+  .demo-panel h2 { font-size: 13px; margin: 0 0 8px; }
+  .demo-panel label { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; cursor: pointer; }
+  .demo-panel .row { margin: 10px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  .demo-panel .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--text); color: var(--panel); padding: 7px 14px; border-radius: 8px; box-shadow: var(--shadow); z-index: 20; }
+  .copy-box { width: 100%; margin-top: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <h1 data-t="界面演示：独立工作区">界面演示：独立工作区</h1>
+  <span class="muted" data-t="REQ-20261125-005 · 演示数据，不连接真实看板">REQ-20261125-005 · 演示数据，不连接真实看板</span>
+  <span class="spacer"></span>
+  <nav class="tabs" aria-label="视图">
+    <button type="button" class="tab active" data-view="req" data-t="需求">需求</button>
+    <button type="button" class="tab" data-view="tasks" data-t="任务">任务</button>
+  </nav>
+  <div class="lang" role="group" aria-label="语言">
+    <button type="button" data-lang="zh" class="active">中文</button>
+    <button type="button" data-lang="en">English</button>
+  </div>
+</header>
+
+<main class="layout">
+  <div>
+    <section id="reqView" aria-label="需求">
+      <div class="req-split">
+        <div>
+          <div class="lane-bar" id="laneBar"></div>
+          <div id="reqList" class="req-list"></div>
+        </div>
+        <aside id="drawer" class="drawer" aria-label="条目详情"></aside>
+      </div>
+    </section>
+    <section id="tasksView" class="runs-view hidden" aria-label="任务"></section>
+  </div>
+
+  <aside class="demo-panel" aria-label="演示控制">
+    <h2 data-t="演示控制">演示控制</h2>
+    <div class="row">
+      <button type="button" class="btn small" id="tickOnce" data-t="模拟一次自动刷新">模拟一次自动刷新</button>
+    </div>
+    <label><input type="checkbox" id="autoTick"> <span data-t="每 2 秒自动刷新">每 2 秒自动刷新</span></label>
+    <label><input type="checkbox" id="fMerged"> <span data-t="在途条目的工作区已被合回并删除">在途条目的工作区已被合回并删除</span></label>
+    <label><input type="checkbox" id="fMissing"> <span data-t="工作区里缺少「设计」文档">工作区里缺少「设计」文档</span></label>
+    <label><input type="checkbox" id="fInvalid"> <span data-t="工作区目录无效（残留目录）">工作区目录无效（残留目录）</span></label>
+    <label><input type="checkbox" id="fFailed"> <span data-t="工作区里的「设计」文档读取失败">工作区里的「设计」文档读取失败</span></label>
+    <div class="row">
+      <button type="button" class="btn small" id="resetAll" data-t="恢复默认场景">恢复默认场景</button>
+    </div>
+    <p class="hint" data-t="先点一张卡片打开详情，再试「切换到工作区」。勾选上面的开关可以复现三种异常反馈；「重试」「切回看板目录」都能实际点。">先点一张卡片打开详情，再试「切换到工作区」。勾选上面的开关可以复现三种异常反馈；「重试」「切回看板目录」都能实际点。</p>
+  </aside>
+</main>
+
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- 文案（中文原文为键，与看板 i18n 的做法一致；英文为建议值） ----------
+  var EN = {
+    '界面演示：独立工作区': 'Demo: separate workspace',
+    'REQ-20261125-005 · 演示数据，不连接真实看板': 'REQ-20261125-005 · demo data, not connected to a real board',
+    '需求': 'Requirements', '任务': 'Tasks', '演示控制': 'Demo controls', '模拟一次自动刷新': 'Simulate one auto-refresh',
+    '每 2 秒自动刷新': 'Auto-refresh every 2s', '在途条目的工作区已被合回并删除': 'In-progress item\'s workspace merged and removed',
+    '工作区里缺少「设计」文档': 'Design doc missing in the workspace', '工作区目录无效（残留目录）': 'Invalid workspace folder (leftover dir)',
+    '工作区里的「设计」文档读取失败': 'Design doc in the workspace fails to load', '恢复默认场景': 'Reset scenario',
+    '先点一张卡片打开详情，再试「切换到工作区」。勾选上面的开关可以复现三种异常反馈；「重试」「切回看板目录」都能实际点。': 'Open an item first, then try "Switch to workspace". The checkboxes reproduce the three error states; "Retry" and "Back to board folder" are clickable.',
+    '全部': 'All', '已接受': 'Accepted', '已计划': 'Planned', '开发中': 'In progress', '已完成': 'Done',
+    '选择左侧列表中的条目查看详情': 'Select an item on the left to see details', '基本信息': 'Info', '描述': 'Description', '设计': 'Design', '用例': 'Test cases',
+    '状态': 'Status', '类型': 'Type', '需求单': 'Requirement', 'Bug 单': 'Bug', '认领者': 'Owner', '更新': 'Updated', '工作区': 'Workspace', '复制': 'Copy',
+    '切换到工作区': 'Switch to workspace', '切回看板目录': 'Back to board folder',
+    '查看该条目独立工作区里的在途内容，尚未合回 dev': 'View the in-progress content of this item\'s separate workspace; not merged into dev yet',
+    '当前显示工作区里的在途内容，尚未合回 dev': 'Showing in-progress content from the workspace; not merged into dev yet',
+    '工作区已合回并删除，已切回看板目录': 'Workspace merged and removed; switched back to the board folder',
+    '工作区中未找到': 'Not found in workspace', '读取失败': 'Failed to load', '重试': 'Retry',
+    '工作区目录无效': 'Invalid workspace folder', '加载中…': 'Loading…', '已复制': 'Copied', '复制失败，请在下方文本框手动复制': 'Copy failed; copy from the text box below',
+    '独立工作区': 'Separate workspace', '已停放': 'Parked', '合回失败': 'Merge failed',
+    '在途': 'In progress', '已合回并删除': 'Merged and removed', '交回分析': 'Return to analysis', '上报': 'Reported', '受阻': 'Blocked', '执行中': 'Running',
+    '待人工确认': 'Needs human confirmation', '运行记录': 'Run records', '运行': 'Run', '条目': 'Item', '结果': 'Result', '原因': 'Reason', '无': 'None',
+    '核验': 'Verify', '保持挂起': 'Keep on hold', '确认并继续': 'Confirm and continue',
+    '核验通过：看板目录已回到 dev，可以重试合回。': 'Verified: the board folder is back on dev; the merge can be retried.',
+    '已保持挂起：条目仍在待人工确认，工作区原样保留。': 'Kept on hold: the item stays under human confirmation; the workspace is untouched.',
+    '已重试合回：本单提交已进 dev，工作区已删除，队列已恢复。': 'Merge retried: commits are on dev, the workspace is removed and the queue resumes.',
+    '处理指引：请把看板目录切回 dev 后重试合回。': 'What to do: switch the board folder back to dev, then retry the merge.',
+    '没有待人工确认的条目': 'Nothing waiting for human confirmation',
+    '等待用例修订后续接': 'Waiting for test-case revision',
+    'SC-LK-03 的断言与已确认规格不符，疑似用例有误': 'SC-LK-03 asserts something the confirmed spec never required; the case itself may be wrong',
+    '看板目录不在 dev（当前在分支 codex/tdd-mock）': 'Board folder is not on dev (currently on codex/tdd-mock)'
+  };
+  var lang = 'zh';
+  function t(key) { return (lang === 'en' && EN[key]) || key; }
+
+  // ---------- 演示数据（固定场景） ----------
+  var WT_ROOT = '/src/agent-team-board-worktrees/';
+  function doc(title, lines) { return [{ h: title }].concat(lines.map(function (line) { return { p: line }; })); }
+  var REASON = {
+    parkedCase: '等待用例修订后续接',
+    returnedCase: 'SC-LK-03 的断言与已确认规格不符，疑似用例有误',
+    notOnDev: '看板目录不在 dev（当前在分支 codex/tdd-mock）'
+  };
+  function initialData() {
+    var noWt = { readme: doc('描述', ['这个条目没有独立工作区：它在新流程上线前就被认领，改动仍在看板目录里。', '详情里不会出现切换按钮，卡片上也没有标注。']),
+      design: doc('设计', ['看板目录里的设计文档。']), cases: doc('用例', ['看板目录里的用例文档。']) };
+    var bugDocs = function (note) { return { readme: doc('问题现象', [note]), design: doc('设计', ['设计文档。']), cases: doc('用例', ['用例文档。']) }; };
+    return {
+      items: [
+        { id: 'REQ-20261116-001', type: 'req', title: '把 atb 的终端命令改为 package.json 的 bin 声明', status: 'in-progress', owner: 'zcode-cli-bin', updated: '11-16 21:04', docs: noWt, wt: null },
+        { id: 'REQ-20261030-001', type: 'req', title: '任务模块定时任务能力：定时运行自动化测试并全局展示结果', status: 'in-progress', owner: 'zcode-batch-135-4', updated: '11-25 23:12',
+          docs: { readme: doc('描述', ['看板目录里的描述：上次合回时的内容，规格到 SPEC-05 为止。']), design: doc('设计', ['看板目录里的设计文档（上次合回的版本）。']),
+            cases: doc('用例', ['SC-CT-01 配置持久化与恢复：创建任务后重载页面……（看板目录里的版本）']) },
+          wt: { path: WT_ROOT + 'REQ-20261030-001', state: 'active', reason: null, docs: {
+            readme: doc('描述', ['工作区里的描述：在途内容，尚未合回 dev。', '比看板目录多了 SPEC-06 到 SPEC-10（失败归属过滤、空闲互斥、人工终止等）。']),
+            design: doc('设计', ['工作区里的设计文档：补了空闲判定和重试的方案。']),
+            cases: doc('用例', ['SC-CT-01 配置持久化与恢复：开发中修订过的版本。', 'SC-CR-08 失败重跑：工作区里新增的用例。']) } } },
+        { id: 'BUG-20261013-001', type: 'bug', title: '收口自动提交/补交撞 index.lock 失败时归类不区分形态，非瞬时形态重试永远无效', status: 'in-progress', owner: 'zcode-batch-135-3', updated: '11-25 22:50',
+          docs: bugDocs('看板目录里的问题现象。'),
+          wt: { path: WT_ROOT + 'BUG-20261013-001', state: 'parked', reason: REASON.parkedCase, docs: bugDocs('工作区里的问题现象：开发到一半，交回分析等待用例修订。') } },
+        { id: 'BUG-20261125-003', type: 'bug', title: '确认请求超时后页面偶尔停留在「加载中」', status: 'in-progress', owner: 'zcode-bug-20261125-003', updated: '11-25 23:40',
+          docs: bugDocs('看板目录里的问题现象。'),
+          wt: { path: WT_ROOT + 'BUG-20261125-003', state: 'merge-failed', reason: REASON.notOnDev, docs: bugDocs('工作区里的问题现象（已上报，等待合回）。') } }
+      ],
+      runs: [
+        { runId: 'run-20261125-512', itemId: 'REQ-20261030-001', result: 'running', reason: null, state: 'active', path: WT_ROOT + 'REQ-20261030-001' },
+        { runId: 'run-20261124-473', itemId: 'BUG-20261013-001', result: 'returned', reason: REASON.returnedCase, state: 'parked', path: WT_ROOT + 'BUG-20261013-001' },
+        { runId: 'run-20261125-492', itemId: 'BUG-20261125-003', result: 'reported', reason: REASON.notOnDev, state: 'merge-failed', path: WT_ROOT + 'BUG-20261125-003' },
+        { runId: 'run-20261125-505', itemId: 'REQ-20261102-001', result: 'reported', reason: null, state: 'merged', path: WT_ROOT + 'REQ-20261102-001' }
+      ]
+    };
+  }
+
+  var LANG_KEY = 'atb-wt-demo-lang';
+  var state = { data: null, flags: null, drawer: null, loading: false, tickTimer: null };
+  function blankDrawer() { return { itemId: null, source: 'board', tab: 'info', notice: null, copyBox: false, docError: null }; }
+  function blankFlags() { return { merged: false, missing: false, invalid: false, failed: false }; }
+  function itemOf(id) { return state.data.items.filter(function (item) { return item.id === id; })[0] || null; }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  // 文档块渲染：{ h } 是小标题，{ p } 是段落。
+  function docHtmlOf(blocks) {
+    return blocks.map(function (block) { return block.h ? '<h3>' + esc(block.h) + '</h3>' : '<p>' + esc(block.p) + '</p>'; }).join('');
+  }
+  // 工作区此刻「目录是否存在、是否有效」：由场景开关推导。
+  function wtView(item) {
+    if (!item.wt) return null;
+    if (state.flags.merged && item.wt.state === 'active') return null; // 已合回并删除：目录不存在，按钮消失
+    return { path: item.wt.path, state: item.wt.state, reason: item.wt.reason, valid: !state.flags.invalid, docs: item.wt.docs };
+  }
+  function activeView() { // 详情抽屉当前条目的工作区视图；未打开详情时为 null
+    return state.drawer.itemId ? wtView(itemOf(state.drawer.itemId)) : null;
+  }
+
+  // ---------- 渲染：列表与卡片标注（界面 B） ----------
+  var STATE_LABEL = { 'in-progress': '开发中', accepted: '已接受', planned: '已计划', done: '已完成' };
+  var WT_LABEL = { active: '独立工作区', parked: '已停放', 'merge-failed': '合回失败' };
+  function wtFlagHtml(item) {
+    var view = wtView(item);
+    if (!view) return '';
+    var label = t(WT_LABEL[view.state]) + (view.reason ? ' ' + view.reason : '');
+    var tip = label + ' · ' + (view.valid ? view.path : t('工作区目录无效'));
+    return '<button type="button" class="wt-flag ' + view.state + '" data-wt-flag="' + item.id + '" title="' + esc(tip) + '">' + esc(label) + '</button>';
+  }
+  function renderList() {
+    var developing = state.data.items.filter(function (item) { return item.status === 'in-progress'; }).length;
+    document.getElementById('laneBar').innerHTML =
+      '<span class="filter-chip">' + t('全部') + ' <b>' + state.data.items.length + '</b></span>' +
+      '<span class="filter-chip">' + t('开发中') + ' <b>' + developing + '</b></span>';
+    document.getElementById('reqList').innerHTML = state.data.items.map(function (item) {
+      var picked = state.drawer.itemId === item.id;
+      return '<article class="req-row' + (picked ? ' picked' : '') + '" data-id="' + item.id + '" tabindex="0">' +
+        '<div class="card-top"><span class="cid">' + item.id + '</span>' + wtFlagHtml(item) +
+        '<span class="state s-' + item.status + '">' + t(STATE_LABEL[item.status]) + '</span></div>' +
+        '<div class="card-title">' + esc(item.title) + '</div>' +
+        '<div class="card-meta"><span>' + t('认领者') + ' ' + esc(item.owner) + '</span><span>' + esc(item.updated) + '</span></div></article>';
+    }).join('');
+  }
+
+  // ---------- 渲染：详情抽屉（界面 A） ----------
+  var DOC_TABS = [['readme', '描述'], ['design', '设计'], ['cases', '用例']];
+  function docStateHtml(kind) {
+    return '<div class="doc-state" data-doc-state="' + kind + '">' + t(kind === 'missing' ? '工作区中未找到' : '读取失败') +
+      '<br><button type="button" class="btn small" data-retry="1">' + t('重试') + '</button></div>';
+  }
+  function docPaneHtml(tab, view) {
+    var d = state.drawer;
+    if (state.loading) return '<p class="muted">' + t('加载中…') + '</p>';
+    if (d.source === 'board') return docHtmlOf(itemOf(d.itemId).docs[tab]);
+    if (!view.valid) return '<div class="doc-state">' + t('工作区目录无效') + '</div>';
+    // 读取失败 / 工作区里没有这份文档：不拿看板目录的内容顶替。进入错误态后保持，直到点「重试」或切换页签、数据源。
+    if (d.docError && d.docError.tab === tab) return docStateHtml(d.docError.kind);
+    var kind = tab === 'design' && state.flags.failed ? 'failed' : (tab === 'design' && state.flags.missing ? 'missing' : null);
+    if (kind) { d.docError = { tab: tab, kind: kind }; return docStateHtml(kind); }
+    return docHtmlOf(view.docs[tab]);
+  }
+  function noticeHtml(view) {
+    var d = state.drawer;
+    if (d.source === 'worktree' && (!view || !view.valid)) {
+      return '<div class="wt-notice warn" data-wt-notice="invalid">⚠ ' + t('工作区目录无效') + '<span class="path">' + esc(itemOf(d.itemId).wt.path) + '</span></div>';
+    }
+    if (d.source === 'worktree') {
+      return '<div class="wt-notice" data-wt-notice="active">ⓘ ' + t('当前显示工作区里的在途内容，尚未合回 dev') +
+        '<span class="path">' + esc(view.path) + '</span><span class="inline-actions"><button type="button" class="btn small" data-copy="' + esc(view.path) + '">' + t('复制') + '</button></span>' +
+        (d.copyBox ? '<textarea class="copy-box" rows="2" readonly aria-label="copy">' + esc(view.path) + '</textarea>' : '') + '</div>';
+    }
+    if (d.notice === 'merged-removed') return '<div class="wt-notice warn" data-wt-notice="merged-removed">⚠ ' + t('工作区已合回并删除，已切回看板目录') + '</div>';
+    return '';
+  }
+  function renderDrawer() {
+    var el = document.getElementById('drawer'), d = state.drawer, view = activeView();
+    if (!d.itemId) { el.innerHTML = '<div class="drawer-empty muted">' + t('选择左侧列表中的条目查看详情') + '</div>'; return; }
+    var item = itemOf(d.itemId);
+    var btn = view ? '<button type="button" class="btn small accent" data-wt-switch="1"' + (state.loading ? ' disabled' : '') + ' title="' +
+      esc(t('查看该条目独立工作区里的在途内容，尚未合回 dev')) + '">' + t(d.source === 'board' ? '切换到工作区' : '切回看板目录') + '</button>' : '';
+    var tabs = '<button type="button" class="tab' + (d.tab === 'info' ? ' active' : '') + '" data-tab="info">' + t('基本信息') + '</button>' +
+      DOC_TABS.map(function (pair) { return '<button type="button" class="tab' + (d.tab === pair[0] ? ' active' : '') + '" data-tab="' + pair[0] + '">' + t(pair[1]) + '</button>'; }).join('');
+    // 基本信息：状态、认领者等运行数据始终来自看板目录，不随切换变化
+    var info = '<section class="meta-grid">' +
+      '<div><label>' + t('状态') + '</label><span class="state s-' + item.status + '">' + t(STATE_LABEL[item.status]) + '</span></div>' +
+      '<div><label>' + t('类型') + '</label><span>' + t(item.type === 'bug' ? 'Bug 单' : '需求单') + '</span></div>' +
+      '<div><label>' + t('认领者') + '</label><span>' + esc(item.owner) + '</span></div>' +
+      '<div><label>' + t('更新') + '</label><span>' + esc(item.updated) + '</span></div>' +
+      (view ? '<div><label>' + t('工作区') + '</label><span class="path-cell"><span>' + esc(view.path) + '</span>' +
+        '<button type="button" class="btn small" data-copy="' + esc(view.path) + '" title="' + esc(t('复制')) + '">' + t('复制') + '</button></span></div>' : '') +
+      '</section>';
+    el.innerHTML =
+      '<header class="drawer-head"><div class="card-top"><span class="cid">' + item.id + '</span><nav class="tabs" aria-label="详情分页">' + tabs + '</nav></div>' +
+      '<div class="drawer-title-row"><h2>' + esc(item.title) + '</h2>' + btn + '</div>' + noticeHtml(view) + '</header>' +
+      '<div class="drawer-body">' + (d.tab === 'info' ? info : '<div class="doc">' + docPaneHtml(d.tab, view || { valid: false, docs: {} }) + '</div>') + '</div>';
+  }
+
+  // ---------- 渲染：任务页（界面 C：运行记录 + 待人工确认） ----------
+  var RUN_STATE_LABEL = { active: '在途', parked: '已停放', 'merge-failed': '合回失败', merged: '已合回并删除' };
+  var RUN_RESULT_LABEL = { reported: '上报', blocked: '受阻', returned: '交回分析', running: '执行中' };
+  function renderTasks() {
+    var cards = state.data.items.filter(function (item) { var v = wtView(item); return v && v.state === 'merge-failed'; }).map(function (item) {
+      return '<div class="confirm-card" data-confirm-card="' + item.id + '"><b>' + item.id + '</b> · ' + t('合回失败') +
+        '<div>' + t('原因') + '：' + esc(wtView(item).reason) + '</div><div class="muted">' + t('处理指引：请把看板目录切回 dev 后重试合回。') + '</div>' +
+        '<div class="actions"><button type="button" class="btn small" data-confirm="verify">🔍 ' + t('核验') + '</button>' +
+        '<button type="button" class="btn small" data-confirm="keep">' + t('保持挂起') + '</button>' +
+        '<button type="button" class="btn small accent" data-confirm="continue">' + t('确认并继续') + '</button></div><div class="msg" data-confirm-msg></div></div>';
+    }).join('');
+    var rows = state.data.runs.map(function (run) {
+      return '<tr><td class="cid">' + run.runId + '</td><td class="cid">' + run.itemId + '</td>' +
+        '<td><span class="chip ' + (run.result === 'returned' ? 'returned' : '') + '">' + t(RUN_RESULT_LABEL[run.result]) + '</span></td>' +
+        '<td data-wt-run="' + run.runId + '" title="' + esc(run.path) + '"><span class="chip ' + run.state + '">' + t(RUN_STATE_LABEL[run.state]) + '</span><div class="cid">' + esc(run.path) + '</div></td>' +
+        '<td>' + (run.reason ? esc(t(run.reason)) : '<span class="muted">' + t('无') + '</span>') + '</td></tr>';
+    }).join('');
+    document.getElementById('tasksView').innerHTML =
+      '<h3>⚠ ' + t('待人工确认') + '</h3><div data-confirm-area>' + (cards || '<p class="muted">' + t('没有待人工确认的条目') + '</p>') + '</div>' +
+      '<h3>' + t('运行记录') + '</h3><table><thead><tr><th>' + t('运行') + '</th><th>' + t('条目') + '</th><th>' + t('结果') + '</th><th>' + t('工作区') + '</th><th>' + t('原因') + '</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function renderAll() { renderList(); renderDrawer(); renderTasks(); }
+  function renderPanel() {
+    // 静态文案统一按 data-t 重取（中文原文作键）
+    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { el.textContent = t(el.getAttribute('data-t')); });
+  }
+
+  // ---------- 自动刷新（模拟看板每 2 秒的轮询重建） ----------
+  function tick() {
+    // 刷新时重新判断工作区目录是否还在：查看期间被合回删除 → 切回看板目录并提示。所选数据源 otherwise 保持。
+    var d = state.drawer;
+    if (d.itemId && d.source === 'worktree' && !activeView()) { d.source = 'board'; d.notice = 'merged-removed'; }
+    renderAll();
+  }
+
+  // ---------- 交互 ----------
+  var toastTimer = null;
+  function toast(text) {
+    var el = document.getElementById('toast');
+    el.textContent = text; el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.add('hidden'); }, 1800);
+  }
+  function copyText(text) {
+    function fallback() { state.drawer.copyBox = true; renderDrawer(); toast(t('复制失败，请在下方文本框手动复制')); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast(t('已复制')); }, fallback);
+    } else { fallback(); }
+  }
+  function openDrawer(id, source) {
+    state.drawer = blankDrawer();
+    state.drawer.itemId = id;
+    var view = activeView();
+    if (source === 'worktree' && view && view.valid) state.drawer.source = 'worktree'; // 新打开的条目默认显示看板目录；点标注才直接进工作区
+    renderAll();
+    var row = document.querySelector('.req-row[data-id="' + id + '"]');
+    if (row) row.focus();
+  }
+  function switchSource() {
+    var d = state.drawer;
+    if (!activeView() || state.loading) return;
+    state.loading = true; renderDrawer(); // 加载中：按钮禁用
+    setTimeout(function () {
+      state.loading = false;
+      d.source = d.source === 'board' ? 'worktree' : 'board'; // 目录无效时也切过去，就地提示，仍可切回
+      if (d.source === 'board') d.notice = null;
+      d.docError = null;
+      renderAll();
+    }, 250);
+  }
+  function confirmAction(itemId, action, button) {
+    var msg = button.closest('.confirm-card').querySelector('[data-confirm-msg]');
+    if (action === 'verify') { msg.textContent = t('核验通过：看板目录已回到 dev，可以重试合回。'); return; }
+    if (action === 'keep') { msg.textContent = t('已保持挂起：条目仍在待人工确认，工作区原样保留。'); return; }
+    // 确认并继续 = 重试合回：成功后工作区删除，运行记录改为「已合回并删除」
+    itemOf(itemId).wt = null;
+    state.data.runs.forEach(function (run) { if (run.itemId === itemId) { run.state = 'merged'; run.result = 'reported'; run.reason = null; } });
+    var d = state.drawer;
+    if (d.itemId === itemId && d.source === 'worktree') { d.source = 'board'; d.notice = 'merged-removed'; }
+    renderAll(); toast(t('已重试合回：本单提交已进 dev，工作区已删除，队列已恢复。'));
+  }
+  function switchView(view) {
+    document.getElementById('reqView').classList.toggle('hidden', view !== 'req');
+    document.getElementById('tasksView').classList.toggle('hidden', view !== 'tasks');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function (b) { b.classList.toggle('active', b.getAttribute('data-view') === view); });
+  }
+  function setLang(next) {
+    lang = next;
+    document.documentElement.lang = next === 'en' ? 'en' : 'zh-CN';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-lang]'), function (b) { b.classList.toggle('active', b.getAttribute('data-lang') === next); });
+    try { localStorage.setItem(LANG_KEY, next); } catch (e) { /* 隐私模式下忽略 */ }
+    renderPanel(); renderAll();
+  }
+  function reset() {
+    state.data = initialData(); state.flags = blankFlags(); state.drawer = blankDrawer(); state.loading = false;
+    ['fMerged', 'fMissing', 'fInvalid', 'fFailed'].forEach(function (id) { document.getElementById(id).checked = false; });
+    if (state.tickTimer) { clearInterval(state.tickTimer); state.tickTimer = null; }
+    document.getElementById('autoTick').checked = false;
+    renderAll(); toast(t('恢复默认场景'));
+  }
+
+  document.addEventListener('click', function (ev) {
+    var target = ev.target.closest('button, article.req-row');
+    if (!target) return;
+    if (target.hasAttribute('data-view')) { switchView(target.getAttribute('data-view')); return; }
+    if (target.hasAttribute('data-lang')) { setLang(target.getAttribute('data-lang')); return; }
+    if (target.matches('.req-row')) { openDrawer(target.getAttribute('data-id'), 'board'); return; }
+    if (target.hasAttribute('data-wt-flag')) { ev.stopPropagation(); openDrawer(target.getAttribute('data-wt-flag'), 'worktree'); return; }
+    if (target.hasAttribute('data-wt-switch')) { switchSource(); return; }
+    if (target.hasAttribute('data-copy')) { copyText(target.getAttribute('data-copy')); return; }
+    if (target.hasAttribute('data-tab')) { state.drawer.tab = target.getAttribute('data-tab'); state.drawer.notice = null; state.drawer.docError = null; renderDrawer(); return; }
+    if (target.hasAttribute('data-retry')) { state.drawer.docError = null; renderDrawer(); return; } // 重试：清掉错误态，按当前情况重新读取（问题还在就仍是错误态）
+    if (target.hasAttribute('data-confirm')) { confirmAction(target.closest('[data-confirm-card]').getAttribute('data-confirm-card'), target.getAttribute('data-confirm'), target); return; }
+    if (target.id === 'tickOnce') { tick(); toast(t('模拟一次自动刷新')); return; }
+    if (target.id === 'resetAll') { reset(); }
+  });
+  document.addEventListener('keydown', function (ev) {
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('.req-row')) { ev.preventDefault(); openDrawer(ev.target.getAttribute('data-id'), 'board'); }
+  });
+
+  // 场景开关：改动后立刻按新情况重新判断（等价于一次自动刷新）
+  function bindFlag(id, key) {
+    document.getElementById(id).addEventListener('change', function (ev) { state.flags[key] = ev.target.checked; tick(); });
+  }
+  ['fMerged', 'fMissing', 'fInvalid', 'fFailed'].forEach(function (id, i) { bindFlag(id, ['merged', 'missing', 'invalid', 'failed'][i]); });
+  document.getElementById('autoTick').addEventListener('change', function (ev) {
+    if (state.tickTimer) { clearInterval(state.tickTimer); state.tickTimer = null; }
+    if (ev.target.checked) state.tickTimer = setInterval(tick, 2000);
+  });
+
+  // 初始化：只记住上次的语言，场景每次重置
+  try { if (localStorage.getItem(LANG_KEY) === 'en') lang = 'en'; } catch (e) { lang = 'zh'; }
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  Array.prototype.forEach.call(document.querySelectorAll('[data-lang]'), function (b) { b.classList.toggle('active', b.getAttribute('data-lang') === lang); });
+  state.data = initialData(); state.flags = blankFlags(); state.drawer = blankDrawer();
+  renderPanel(); renderAll();
+})();
+</script>
+</body>
+</html>

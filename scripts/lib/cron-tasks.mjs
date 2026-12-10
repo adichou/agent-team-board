@@ -1,0 +1,2072 @@
+// REQ-20261030-001 定时任务能力（任务模块「定时任务」页签的服务端执行面）：
+// 任务 CRUD 与持久化（runtime/cron/tasks.json）、cron 到期判定与触发、执行账本
+//（runtime/cron/runs.json：运行记录 / 延后留痕 / 错过跳过留痕 / 裁剪留痕）、空闲判定与
+// 按小时延后（SPEC-07）、受控执行与失败用例重跑（SPEC-10）、预期红灯归属排除
+//（SPEC-06）、失败自动提 Bug 与去重追加（SPEC-09）、人工终止（SPEC-08）、运行期间领取
+// 互斥（atb claim 经 i_cronRunBlock 查询账本，跨进程可用）。
+// REQ-20261209-001 定时测试改为分步编排：启动前检查项目 package.json 的 lint 与 test:coverage
+// 脚本配置（缺失记失败并提 Bug，不回退 npm test），先执行 npm run lint（退出码 0 才继续），
+// 再执行 npm run test:coverage（带 Node 覆盖率参数，分支覆盖率采集前提因此恢复）；两段不再
+// 拼在一条 npm test 里，阶段分界改按进程边界（「静态检查」取自 lint 进程、「全量测试」取自
+// 测试进程），不再依赖输出文字特征判定。
+// REQ-20261203-003 定时任务去掉变异测试阶段（历史 mutation 记录只读保留），全量测试采集
+// 分支覆盖率（与最近一次成功且采集到覆盖率的运行比较，下降告警）与用例执行耗时（单例超
+// 2 秒告警）。原 REQ-20261127-001 变异测试的启动入口已移除：不再建基线工作区、不再生成
+// 新的 mutation 结果与逐用例记录、不再据跑绿提 Bug。
+// 环境边界（litenvi）：文件走 lite-fs 门面、子进程走 lite-child_process 门面，未 mock 时
+// 透传原生；定时器与时钟一律使用裸 setTimeout / clearInterval / Date 标识（REQ-20261208-006
+// 起到期检查按下一到点时刻自排 setTimeout，固定 setInterval 循环退役）——
+// UI 测试经 node:module register 钩子向本模块源码头部注入 lite-timer 遮蔽绑定（未注入或
+// 未 t_mock 时与原生行为一致）。因此本文件不得从 node:timers 导入定时器，不得引用
+// globalThis.Date / Date 构造以外的时钟源；模块加载零副作用（启动到期循环只经
+// i_ensureCronLoop 显式触发）。
+import fs from 'litenvi-node/lite-fs.mjs';
+import path from 'node:path';
+import { CronExpressionParser } from 'cron-parser';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import { i_AtbError, i_createItem, i_setStatus } from './core.mjs';
+import { i_commitItemCreation } from './git-flow.mjs';
+import { i_readHolds } from './hold-states.mjs';
+import { i_readConfirms } from './confirm-states.mjs';
+import { i_retryDeferredMergeBack } from './manual-closeout.mjs';
+// REQ-20261207-001：追加失败记录自动退回已接受后，开发中的工作区按既有「退回已接受」通道停放
+import { i_parkWorktreeForReturnToAccepted } from './worktree.mjs';
+// REQ-20260908-024：AI 测试回执在定时测试运行中延后的合回，与手工开发的延后合回走同一个空闲补做入口
+import { i_retryDeferredTestMerge } from './test-store.mjs';
+
+// 账本保留上限（SPEC-03，2026-11-25 人工确认）：runs 最近 50 条、deferrals 最近 100 条，
+// 按项目计（每个项目各一个账本文件，文件内所有任务共用）；超限裁最旧、运行中的记录不裁。
+const RUN_KEEP_LIMIT = 50;
+const DEFERRAL_KEEP_LIMIT = 100;
+const SKIPPED_KEEP_LIMIT = 100;
+// 延后重试节奏（SPEC-07）：存在在途时按小时顺延，直到能启动为止。
+const RETRY_DELAY_MS = 60 * 60 * 1000;
+// 手工 /dev 认领在途的认领锁新鲜度阈值（REQ-20261201-011 MD-1）：与 core.mjs 的
+// CLAIM_LOCK_STALE_MS、state-guard.mjs 同值（24 小时未续认即过期，过期锁可被接管）。
+const MANUAL_CLAIM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
+// 输出摘要与 lint 错误摘要的落账上限（防长输出撑爆账本文件）。
+const OUTPUT_MAX_CHARS = 120_000;
+const ERROR_MAX_CHARS = 400;
+// 失败用例重跑（SPEC-10）：只重跑上一轮失败的用例，最多两轮。
+const RERUN_MAX_ROUNDS = 2;
+// 重跑时限（BUG-20261204-006）：单个文件一次重跑的等待上限，取 10 分钟，与仓库「整个测试文件
+// 一次运行」的既有超时上限同值（scripts/lib/case-coverage.mjs 的 600_000ms，语义对齐）。
+// 超时按「未取得结果」收口（沿用 f_rerunFailures 既有口径），挂住的重跑不再把整轮永久停在 running。
+const RERUN_TIMEOUT_MS = 10 * 60_000;
+
+// 进程内运行句柄：dataDir → { runId, child, aborted }。仅用于人工终止时定位并杀死在跑的
+// 测试子进程与抑制迟到回调改写终态；运行事实以账本为准（跨进程读取不依赖本表）。
+const f_ACTIVE = new Map();
+// 到期循环句柄：projectRoot → interval 句柄。ensure 时先清旧再建新（测试进程内多次
+// 装配世界时，旧句柄随旧时钟丢弃，重建保证当前世界的节奏生效）。
+const f_LOOPS = new Map();
+
+// ---------- 文件读写（原子写入：先写临时文件再改名，避免写一半损坏） ----------
+
+function f_cronDir(dataDir) {
+  return path.join(dataDir, 'runtime', 'cron'); // dataDir 口径为板根（agent-team-board），与 hold/confirm/dispatch 账本同域
+}
+
+function f_tasksFile(dataDir) {
+  return path.join(f_cronDir(dataDir), 'tasks.json');
+}
+
+function f_runsFile(dataDir) {
+  return path.join(f_cronDir(dataDir), 'runs.json');
+}
+
+function f_writeJsonAtomic(file, obj) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
+  fs.renameSync(tmp, file);
+}
+
+function f_readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null; // 缺失或损坏：由调用方按默认值处理，不覆盖既有文件（账本保真口径见 README SPEC-03 异常）
+  }
+}
+
+// 内部：读取任务配置（缺失/损坏按空配置处理，不落盘覆盖）
+function i_readTaskConfig(dataDir) {
+  const j = f_readJson(f_tasksFile(dataDir));
+  if (j && typeof j === 'object' && Array.isArray(j.tasks)) return { version: 1, tasks: j.tasks };
+  return { version: 1, tasks: [] };
+}
+
+function f_saveTaskConfig(dataDir, cfg) {
+  f_writeJsonAtomic(f_tasksFile(dataDir), cfg);
+}
+
+// 私有：读取执行账本（runs / deferrals / skipped / trimmed；缺失字段按空态补齐）
+function f_readLedger(dataDir) {
+  const j = f_readJson(f_runsFile(dataDir));
+  return {
+    version: 1,
+    runs: j && Array.isArray(j.runs) ? j.runs : [],
+    deferrals: j && Array.isArray(j.deferrals) ? j.deferrals : [],
+    skipped: j && Array.isArray(j.skipped) ? j.skipped : [],
+    trimmed: j && j.trimmed && typeof j.trimmed === 'object'
+      ? { runs: Number(j.trimmed.runs) || 0, deferrals: Number(j.trimmed.deferrals) || 0, lastTrimmedAt: j.trimmed.lastTrimmedAt ?? null }
+      : { runs: 0, deferrals: 0, lastTrimmedAt: null },
+  };
+}
+
+function f_saveLedger(dataDir, ledger) {
+  f_writeJsonAtomic(f_runsFile(dataDir), ledger);
+}
+
+// 私有：历史保留裁剪（追加后调用）；每次裁剪更新 trimmed 留痕与最近裁剪时间
+function f_trimLedger(ledger) {
+  if (!ledger.trimmed || typeof ledger.trimmed !== 'object') {
+    ledger.trimmed = { runs: 0, deferrals: 0, lastTrimmedAt: null };
+  }
+  let trimmedAny = false;
+  while (ledger.runs.length > RUN_KEEP_LIMIT) {
+    const idx = ledger.runs.findIndex((r) => r && r.status !== 'running'); // 运行中的记录不被裁
+    if (idx === -1) break;
+    ledger.runs.splice(idx, 1);
+    ledger.trimmed.runs += 1;
+    trimmedAny = true;
+  }
+  while (ledger.deferrals.length > DEFERRAL_KEEP_LIMIT) {
+    ledger.deferrals.shift();
+    ledger.trimmed.deferrals += 1;
+    trimmedAny = true;
+  }
+  while (ledger.skipped.length > SKIPPED_KEEP_LIMIT) ledger.skipped.shift();
+  if (trimmedAny) ledger.trimmed.lastTrimmedAt = new Date().toISOString();
+  return ledger;
+}
+
+// ---------- cron 解析（cron-parser，本地时区；SPEC-01） ----------
+
+// 私有：校验 cron 表达式；非法抛 AtbError（提示以「cron 表达式无效」开头，UI 即时展示）
+function f_validateCron(expr) {
+  const s = String(expr ?? '').trim();
+  if (!s) throw new i_AtbError('cron 表达式无效：表达式不能为空');
+  try {
+    CronExpressionParser.parse(s);
+  } catch (e) {
+    throw new i_AtbError(`cron 表达式无效：${String(e && e.message ? e.message : e).slice(0, 160)}`);
+  }
+  return s;
+}
+
+// 私有：最近一次（≤ nowMs、按分钟对齐）cron 触发时刻；解析失败返回 null
+function f_latestCronMinute(expr, nowMs) {
+  try {
+    const interval = CronExpressionParser.parse(String(expr), { currentDate: new Date(nowMs + 1) });
+    return interval.prev().getTime();
+  } catch {
+    return null;
+  }
+}
+
+
+// 私有：校验时区（Intl 支持的 IANA 名称）；空值返回 null（按服务器本地时区处理）
+function f_validateTimezone(tz) {
+  const s = String(tz ?? '').trim();
+  if (!s) return null;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: s });
+  } catch {
+    throw new i_AtbError(`时区无效：${s.slice(0, 60)}`);
+  }
+  return s;
+}
+
+// ---------- 任务 CRUD ----------
+
+function f_taskView(task) {
+  return {
+    id: task.id,
+    name: task.name,
+    cron: task.cron,
+    enabled: task.enabled !== false,
+    timezone: task.timezone || '',
+    createdAt: task.createdAt ?? null,
+    updatedAt: task.updatedAt ?? null,
+    lastHandledAt: task.lastHandledAt ?? null,
+    pendingRetry: task.pendingRetry ?? null,
+  };
+}
+
+// 内部：创建定时任务（名称与 cron 必填；非法整单拒绝、不落盘——SPEC-01 异常。
+// timezone 可选：IANA 时区名，变异测试的昨日窗口按它取日界（REQ-20261127-001）；
+// 缺省按看板服务所在机器的本地时区）
+function i_createCronTask(dataDir, { name, cron, enabled = true, timezone = null }) {
+  const title = String(name ?? '').trim();
+  if (!title) throw new i_AtbError('任务名称不能为空');
+  const expr = f_validateCron(cron);
+  const tz = f_validateTimezone(timezone);
+  const cfg = i_readTaskConfig(dataDir);
+  const now = new Date().toISOString();
+  const task = {
+    id: `ct-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    name: title,
+    cron: expr,
+    enabled: enabled !== false,
+    timezone: tz,
+    createdAt: now,
+    updatedAt: now,
+    // 触发基线：创建/启用时刻所在分钟不回溯触发（SPEC-03）；重新启用时刷新（SPEC-07 不补跑）
+    activatedAt: now,
+    lastHandledAt: null,
+  };
+  cfg.tasks.push(task);
+  f_saveTaskConfig(dataDir, cfg);
+  return task;
+}
+
+// 内部：编辑 / 启停切换；以最后一次操作为准（重复保存不产生重复任务项）
+function i_updateCronTask(dataDir, id, patch = {}) {
+  const cfg = i_readTaskConfig(dataDir);
+  const task = cfg.tasks.find((t) => t.id === id);
+  if (!task) throw new i_AtbError(`定时任务不存在：${id}`);
+  const now = new Date().toISOString();
+  if (patch.name !== undefined) {
+    const title = String(patch.name ?? '').trim();
+    if (!title) throw new i_AtbError('任务名称不能为空');
+    task.name = title;
+  }
+  if (patch.cron !== undefined) task.cron = f_validateCron(patch.cron);
+  if (patch.timezone !== undefined) task.timezone = f_validateTimezone(patch.timezone);
+  if (patch.enabled !== undefined) {
+    const next = patch.enabled === true;
+    if (next !== (task.enabled !== false)) {
+      task.enabled = next;
+      task.activatedAt = now; // 启用/停用即刷新触发基线：重新启用后从下一个 cron 触发点开始
+      task.pendingRetry = null; // 延后期间关掉开关：待重试的触发取消（SPEC-07）
+    }
+  }
+  task.updatedAt = now;
+  f_saveTaskConfig(dataDir, cfg);
+  return task;
+}
+
+// 内部：删除定时任务（删除需二次确认由界面承担，这里直接执行）
+function i_deleteCronTask(dataDir, id) {
+  const cfg = i_readTaskConfig(dataDir);
+  const idx = cfg.tasks.findIndex((t) => t.id === id);
+  if (idx === -1) throw new i_AtbError(`定时任务不存在：${id}`);
+  cfg.tasks.splice(idx, 1);
+  f_saveTaskConfig(dataDir, cfg);
+  return { ok: true };
+}
+
+// 私有：运行记录的展示面（界面用例计数按重跑与排除折算：通过 = pass + 转通过；
+// 失败 = fail − 转通过 − 排除；字段口径见 README SPEC-03 / SPEC-05）
+// 私有：运行按触发时间倒序（账本内新旧记录并存：种子文件新在前、运行追加在尾，按时间统一排序）
+function f_runsNewestFirst(runs) {
+  return [...runs].sort((a, b) =>
+    String(b?.triggerAt || b?.startedAt || '').localeCompare(String(a?.triggerAt || a?.startedAt || '')));
+}
+
+function f_runView(run) {
+  if (!run) return null;
+  const passedOnRerun = (run.rerun && Array.isArray(run.rerun.passedOnRerun)) ? run.rerun.passedOnRerun.length : 0;
+  const rawPass = Number(run.test && run.test.pass) || 0;
+  const rawFail = Number(run.test && run.test.fail) || 0;
+  const excludedCount = Number(run.excludedCount) || 0;
+  const view = {
+    id: run.id,
+    taskId: run.taskId,
+    taskName: run.taskName || '',
+    triggerAt: run.triggerAt ?? null,
+    trigger: run.trigger ?? '',
+    startedAt: run.startedAt ?? null,
+    finishedAt: run.finishedAt ?? null,
+    status: run.status,
+    exitCode: run.exitCode ?? null,
+    durationMs: run.durationMs ?? null,
+    lintOk: run.lint ? run.lint.ok !== false : true,
+    lintError: (run.lint && run.lint.error) || '',
+    testRan: !!(run.test && run.test.ran),
+    // 汇总行被截断时通过 / 失败总数未知（pass / fail 为 null）：界面不拿 0 冒充计数（BUG-20261201-003）
+    countsUnknown: !!(run.test && run.test.ran && run.test.pass == null && run.test.fail == null),
+    output: (run.test && run.test.output) || '',
+    summary: run.summary || '',
+    displayPass: rawPass + passedOnRerun,
+    displayFail: Math.max(0, rawFail - passedOnRerun - excludedCount),
+    excludedCount,
+    keptFailures: (Array.isArray(run.failures) ? run.failures : []).filter((f) => f && !f.excluded).map((f) => f.name),
+    bugIds: Array.isArray(run.bugIds) ? run.bugIds : [],
+    // REQ-20261207-001（SPEC-05）：追加后自动退回受阻 / 失败的原因（含单号），明细与复制文本
+    // 据此展示「自动退回未完成」行；退回成功或未尝试为 null，界面不显示该行
+    bugReturnError: run.bugReturnError || null,
+    rerunRounds: (run.rerun && Number.isFinite(Number(run.rerun.rounds))) ? Number(run.rerun.rounds) : 0,
+    // REQ-20261203-003：分支覆盖率（未采集到为 null）与超 2 秒用例清单
+    coverage: (run.coverage && Number.isFinite(Number(run.coverage.branch))) ? run.coverage : null,
+    slowCases: Array.isArray(run.slowCases) ? run.slowCases : [],
+    mutation: f_mutationView(run.mutation),
+  };
+  // REQ-20261204-001：阶段进度展示面与运行中的累计已用毫秒（已用毫秒随每次轮询变化，客户端
+  // 把它排除在载荷签名外，只更新时间文字不重建结果区——SPEC-02）
+  view.stages = f_stagesView(run);
+  if (run.status === 'running') {
+    const startMs = Date.parse(run.startedAt || '');
+    if (Number.isFinite(startMs)) view.elapsedMs = Math.max(0, Date.now() - startMs);
+  }
+  return view;
+}
+
+// 私有：运行摘要首句（REQ-20261204-002）——第一个中文分号「；」之前；超过 60 个字符截到
+// 60 个并加「…」（README SPEC-01 / SPEC-02 口径）。任务页最近一次卡的同名规则在前端
+// app.js 各有一份（渲染数据源不同：最近一次吃完整 lastRun，历史行由这里算好下发）。
+function f_cronSummaryHead(summary) {
+  const head = String(summary || '').split('；')[0];
+  return head.length > 60 ? `${head.slice(0, 60)}…` : head;
+}
+
+// 私有：历史行的轻量展示面（REQ-20261204-002）——只带行内要显示的字段（触发时间 / 触发方式 /
+// 结果 / 耗时 / 摘要首句），不带输出全文、完整摘要和逐条明细。账本最坏每轮约 30 万字节，
+// 不能跟着任务页 2 秒一次的轮询整包下发；明细等用户点开某一轮时经 i_cronRunDetailView 读取。
+function f_runHistoryView(run) {
+  if (!run) return null;
+  return {
+    id: run.id,
+    triggerAt: run.triggerAt ?? null,
+    trigger: run.trigger ?? '',
+    status: run.status,
+    durationMs: run.durationMs ?? null,
+    summaryHead: f_cronSummaryHead(run.summary),
+  };
+}
+
+// 内部：某一轮运行的完整明细视图（任务页历史行「查看输出」按需读取，REQ-20261204-002）。
+// 运行必须归属该任务（路径带任务 id，按 id 归属、不看名字——任务改名前的运行照样能读）；
+// 不存在（已被裁剪等）抛可读原因，由服务端统一错误处理映射为 400 与 error 文案。
+function i_cronRunDetailView(dataDir, taskId, runId) {
+  const ledger = f_readLedger(dataDir);
+  const run = (ledger.runs || []).find((r) => r && r.id === runId);
+  if (!run || run.taskId !== taskId) throw new i_AtbError(`运行记录不存在或已被裁剪：${runId}`);
+  return f_runView(run);
+}
+
+// 内部：任务列表视图（含项目级运行中指示与最近一次运行展示面）
+function i_cronTasksView(dataDir) {
+  const cfg = i_readTaskConfig(dataDir);
+  const ledger = f_readLedger(dataDir);
+  const running = ledger.runs.find((r) => r && r.status === 'running') || null;
+  const newestFirst = f_runsNewestFirst(ledger.runs);
+  return {
+    ok: true,
+    running: running
+      ? {
+        runId: running.id,
+        taskId: running.taskId,
+        taskName: running.taskName || '',
+        trigger: running.trigger ?? '',
+        startedAt: running.startedAt ?? null,
+        // REQ-20261204-001：任务模块运行中的阶段进度与同一份已用毫秒口径（与 f_runView 一致）
+        status: 'running',
+        stages: f_stagesView(running),
+        ...(Number.isFinite(Date.parse(running.startedAt || '')) ? { elapsedMs: Math.max(0, Date.now() - Date.parse(running.startedAt)) } : {}),
+      }
+      : null,
+    tasks: cfg.tasks.map((t) => {
+      const taskRuns = newestFirst.filter((r) => r && r.taskId === t.id);
+      return {
+        ...f_taskView(t),
+        isRunning: !!(running && running.taskId === t.id),
+        lastRun: f_runView(taskRuns[0] || null),
+        // REQ-20261204-002：最近一次之前的各轮（新到旧）只带历史行要显示的字段，
+        // 最近一次仍随列表带完整展示面（现有行为不变）
+        history: taskRuns.slice(1, RUN_KEEP_LIMIT).map((r) => f_runHistoryView(r)),
+      };
+    }),
+  };
+}
+
+// 内部：全局聚合视图（跨项目只读；只列出配置了定时任务的项目，运行倒序、最近一次单列）
+function i_cronGlobalView(projects) {
+  return projects.map(({ root, dataDir, name }) => {
+    try {
+      const cfg = i_readTaskConfig(dataDir);
+      if (!cfg.tasks.length) return { root, name, taskCount: 0 };
+      const ledger = f_readLedger(dataDir);
+      const runsNewestFirst = f_runsNewestFirst(ledger.runs);
+      const latest = f_runView(runsNewestFirst[0] || null);
+      // 最近一次到点被延后：延后记录晚于最近一次运行（或尚无运行）时先给一行说明
+      const lastDefer = ledger.deferrals[ledger.deferrals.length - 1] || null;
+      const deferNewer = lastDefer && (!latest || String(lastDefer.at || '') > String(latest.triggerAt || ''));
+      return {
+        root,
+        name,
+        taskCount: cfg.tasks.length,
+        latest,
+        history: runsNewestFirst.slice(1, RUN_KEEP_LIMIT).map((r) => f_runView(r)),
+        defer: deferNewer
+          ? { at: lastDefer.at, reason: lastDefer.reason || '', nextAttemptAt: lastDefer.nextAttemptAt ?? null }
+          : null,
+      };
+    } catch (e) {
+      return { root, name, error: String(e && e.message ? e.message : e).slice(0, 200) };
+    }
+  });
+}
+
+// ---------- 空闲判定（SPEC-07：三类在途任意一种存在即延后） ----------
+
+// 私有：读 JSON 文件列表（目录缺失按空处理）
+function f_readRunDirEntries(dir) {
+  try {
+    return fs.readdirSync(dir).map((name) => f_readJson(path.join(dir, name, 'run.json'))).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+// 私有：认领锁是否新鲜（REQ-20261201-011 MD-1）：锁文件存在且 mtime 年龄未过 24 小时阈值。
+// 与 core.mjs i_acquireLock 的过期接管、i_pruneLocks 的保留判定同口径（age < 阈值视为新鲜；
+// 读失败按无锁处理——在途信号宁缺勿滥，不因单文件异常挡住定时任务）。
+function f_claimLockFresh(dataDir, itemId) {
+  if (!itemId) return false;
+  let stat = null;
+  try {
+    stat = fs.statSync(path.join(dataDir, 'runtime', '.locks', `${itemId}.lock`));
+  } catch {
+    return false;
+  }
+  const ageMs = Date.now() - stat.mtimeMs;
+  return Number.isFinite(ageMs) && ageMs < MANUAL_CLAIM_LOCK_STALE_MS;
+}
+
+// 私有：查找在途来源；返回 null（空闲）或 { itemId, reason }（原因写明在途来源，可读留痕）
+function f_findCronBlocker(dataDir) {
+  // 1) 在途的 AI 分析（完善）运行：已领取、未回执
+  for (const r of f_readRunDirEntries(path.join(dataDir, 'runtime', 'refine', 'runs'))) {
+    if (!['done', 'failed', 'skipped', 'interrupted'].includes(r.phase)) {
+      return { itemId: r.itemId || null, reason: `${r.itemId || 'AI 分析'} AI 分析运行在途（run ${r.runId || ''}）` };
+    }
+  }
+  // 2) 在途的 AI 开发运行：已领取、未回执。批量 / Codex 运行（executor 非 manual）按现状判定；
+  //    批次终止时剩余条目的 skipped（出局）与完成本轮开发交回分析的 returned 也是终态
+  //    记录，不再占用执行（BUG-20261130-004）
+  //    REQ-20261201-011 MD-1：manual-<ID> 归因记录不再一律跳过——executor 为 manual 且 phase
+  //    为 reserved 的记录与新鲜认领锁同时在场即「手工 AI 开发在途（/dev 认领中）」，排在非
+  //    manual 检查之后（批量 / Codex 运行在途优先按现状原因留痕）；只有记录没有锁（已收尾 /
+  //    已交回 / 中断残留过期）不算在途，判定只读文件、不改状态。
+  const manualReserved = [];
+  for (const r of f_readRunDirEntries(path.join(dataDir, 'runtime', 'dispatch', 'runs'))) {
+    if (r.executor === 'manual') {
+      if (r.phase === 'reserved' && r.itemId) manualReserved.push(r);
+      continue;
+    }
+    if (!['reported', 'blocked', 'failed', 'interrupted', 'skipped', 'returned'].includes(r.phase)) {
+      return { itemId: r.itemId || null, reason: `${r.itemId || 'AI 开发'} AI 开发运行在途（run ${r.runId || ''}）` };
+    }
+  }
+  for (const r of manualReserved) {
+    if (f_claimLockFresh(dataDir, r.itemId)) {
+      return { itemId: r.itemId, reason: `${r.itemId} 手工 AI 开发在途（/dev 认领中）` };
+    }
+  }
+  // 3) 等待人工决策（holds holding）与等待人工确认（confirms waiting）的条目
+  let holds = { items: {} };
+  try { holds = i_readHolds(dataDir); } catch { holds = { items: {} }; }
+  for (const rec of Object.values(holds.items || {})) {
+    if (rec && rec.state === 'holding') {
+      return { itemId: rec.itemId || null, reason: `${rec.itemId || '条目'} 等待人工决策` };
+    }
+  }
+  let confirms = { items: {} };
+  try { confirms = i_readConfirms(dataDir); } catch { confirms = { items: {} }; }
+  for (const rec of Object.values(confirms.items || {})) {
+    if (rec && rec.state === 'waiting') {
+      return { itemId: rec.itemId || null, reason: `${rec.itemId || '条目'} 等待人工确认` };
+    }
+  }
+  return null;
+}
+
+// 内部：运行中的定时测试（claim 互斥查询口；只读账本，不依赖本进程内存态）
+function i_cronRunBlock(dataDir) {
+  const ledger = f_readLedger(dataDir);
+  const running = (ledger.runs || []).find((r) => r && r.status === 'running');
+  return running ? { runId: running.id, taskName: running.taskName || '', startedAt: running.startedAt || '' } : null;
+}
+
+// ---------- 空闲补做延后的合回（REQ-20261201-011 MD-4） ----------
+// 手工开发在定时测试运行中收口时，合回被延后并把待补做标记落在 manual 运行记录
+//（mergeBackDeferred）。定时测试结束后的空闲检查在这里补做：f_tickProject 每次到期判定前、
+// 看板轮询经 i_cronIdleCatchUp，都先确认无运行中的定时测试再补做，两边不与定时运行重叠。
+
+// 延后合回扫描缓存：manual 运行目录可能积累较多记录，键为「runs 目录 mtime + 全部 run.json
+// 最大 mtime」——延后标记的写入 / 清除都改写既有 run.json，键必然变化，未变化时复用上次
+// 扫描结果（读目录与 stat 探测，不重复读账本内容）。
+let f_deferredScanCache = null;
+// 补做在途守卫：同一 dataDir + 条目的补做不并发重入（到期检查与看板轮询两个触发点共用）。
+const f_CATCHUP_INFLIGHT = new Set();
+
+// 私有：扫描待补做的延后合回（manual 运行记录 phase='reported' 且带 mergeBackDeferred 的条目）
+function f_scanDeferredMergeBacks(dataDir) {
+  const runsDir = path.join(dataDir, 'runtime', 'dispatch', 'runs');
+  let dirMtimeMs = 0;
+  let names = [];
+  try {
+    dirMtimeMs = fs.statSync(runsDir).mtimeMs;
+    names = fs.readdirSync(runsDir);
+  } catch {
+    return []; // 无运行账本目录：没有延后合回
+  }
+  let recordsMtimeMs = 0;
+  for (const name of names) {
+    try {
+      recordsMtimeMs = Math.max(recordsMtimeMs, fs.statSync(path.join(runsDir, name, 'run.json')).mtimeMs);
+    } catch {
+      recordsMtimeMs = Number.MAX_SAFE_INTEGER; // 目录项探测异常：本 tick 禁用缓存，直接重扫
+    }
+  }
+  const key = `${dataDir}:${dirMtimeMs}:${recordsMtimeMs}`;
+  if (f_deferredScanCache && f_deferredScanCache.key === key) return f_deferredScanCache.items;
+  const items = [];
+  for (const name of names) {
+    const rec = f_readJson(path.join(runsDir, name, 'run.json'));
+    if (rec && rec.executor === 'manual' && rec.phase === 'reported' && rec.mergeBackDeferred && rec.itemId) {
+      items.push({ itemId: rec.itemId });
+    }
+  }
+  f_deferredScanCache = { key, items };
+  return items;
+}
+
+// 私有：扫描合回被延后的 AI 测试运行（REQ-20260908-024：新用例已核验通过、merge.status=deferred）。
+function f_scanDeferredTestRuns(dataDir) {
+  const runsDir = path.join(dataDir, 'runtime', 'test', 'runs');
+  let names = [];
+  try {
+    names = fs.readdirSync(runsDir);
+  } catch {
+    return []; // 没有 AI 测试运行账本：没有延后合回
+  }
+  const runIds = [];
+  for (const name of names) {
+    const rec = f_readJson(path.join(runsDir, name, 'run.json'));
+    if (rec && rec.phase === 'done' && rec.merge && rec.merge.status === 'deferred') runIds.push(rec.runId);
+  }
+  return runIds;
+}
+
+// 私有：对全部待补做条目执行补做（不抛错：单条失败留痕后继续其余条目，下个空闲检查点重试）。
+// BUG-20261210-001：改 async——补做里的合回验证走异步通道（spawn 后台执行），本函数的调用点
+//（看板轮询 / cron 到期检查）都在服务进程事件循环上，不得被 lint 阻塞。
+async function f_catchUpMergeBacks({ projectRoot, dataDir }) {
+  for (const entry of f_scanDeferredMergeBacks(dataDir)) {
+    const guardKey = `${dataDir}|${entry.itemId}`;
+    if (f_CATCHUP_INFLIGHT.has(guardKey)) continue;
+    f_CATCHUP_INFLIGHT.add(guardKey);
+    try {
+      await i_retryDeferredMergeBack({ dataDir, projectRoot, itemId: entry.itemId });
+    } catch (e) {
+      console.warn(`延后合回补做失败（${entry.itemId}，下个空闲检查点重试）：`, e && e.message ? e.message : e);
+    } finally {
+      f_CATCHUP_INFLIGHT.delete(guardKey);
+    }
+  }
+  // REQ-20260908-024：AI 测试的延后合回同在此补做——核验已通过，只差合回与红灯退回已计划
+  for (const runId of f_scanDeferredTestRuns(dataDir)) {
+    const guardKey = `${dataDir}|test|${runId}`;
+    if (f_CATCHUP_INFLIGHT.has(guardKey)) continue;
+    f_CATCHUP_INFLIGHT.add(guardKey);
+    try {
+      await i_retryDeferredTestMerge({ dataDir, projectRoot, runId });
+    } catch (e) {
+      console.warn(`AI 测试延后合回补做失败（${runId}，下个空闲检查点重试）：`, e && e.message ? e.message : e);
+    } finally {
+      f_CATCHUP_INFLIGHT.delete(guardKey);
+    }
+  }
+}
+
+// 内部：空闲补做入口（到期检查与看板轮询共用；只读判定，不抛错）。定时测试运行中不做补做
+//（MD-4 口径：合回避让运行），返回 { ok: false, running: true }；空闲时补做并返回 { ok: true }。
+// BUG-20261210-001：改 async（补做的合回验证走异步通道），调用方接住 Promise 即可。
+async function i_cronIdleCatchUp({ projectRoot, dataDir }) {
+  const ledger = f_readLedger(dataDir);
+  if ((ledger.runs || []).some((r) => r && r.status === 'running')) {
+    return { ok: false, running: true };
+  }
+  await f_catchUpMergeBacks({ projectRoot, dataDir });
+  return { ok: true, running: false };
+}
+
+// ---------- TAP 解析与归属（SPEC-06） ----------
+
+// 内部：包内协作（定时全量测试与发布前 main 全量测试共用）——解析 TAP 输出中的失败用例
+//（名称 / 所在文件 / 错误信息；取 not ok 块的 YAML 面）。REQ-20261201-009：除断言现场里的
+// message: / at: 之外，兼容 node --test 失败块的 location:（'./文件:行:列'）与 error: 字段——
+// 先出现的字段优先，定时任务既有输出形态的解析结果不变。BUG-20261205-005：错误信息写成
+// YAML 块标量（`error: |-` / `message: |-` 等形式，断言正文在后续缩进行）时收集缩进内容行
+// 作为信息正文，不再把 `|-` 指示符当成整条信息；单行形态与 location: 解析结果不变。
+export function i_parseTapFailures(text) {
+  const lines = String(text || '').split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^not ok\s+\d*\s*-?\s*(.*)$/);
+    if (!m) continue;
+    const name = m[1].trim();
+    let message = '';
+    let file = '';
+    for (let j = i + 1; j < Math.min(lines.length, i + 40); j++) {
+      const line = lines[j];
+      if (/^(ok|not ok|#)\b/.test(line)) break; // 下一条断言 / 汇总段：本条结束
+      if (line.trim() === '...') break;
+      if (line.trim() === '---') continue;
+      const bm = line.match(/^(\s+)(?:message|error):\s*\|[+-]?\s*$/); // 块标量指示行（如 `error: |-`）
+      if (bm && !message) {
+        const block = f_collectBlockScalar(lines, j + 1, bm[1].length);
+        message = block.text;
+        j = block.end - 1; // 块结束行交回既有逐行扫描
+        continue;
+      }
+      const mm = line.match(/^\s+message:\s*(.*)$/);
+      if (mm && !message) message = f_stripQuotes(mm[1].trim());
+      const em = line.match(/^\s+error:\s*(.*)$/);
+      if (em && !message) message = f_stripQuotes(em[1].trim());
+      const am = line.match(/^\s+at:[^(]*\(([^)]+)\)/);
+      if (am && !file) file = am[1].replace(/:\d+(?::\d+)?$/, '').trim();
+      const lm = line.match(/^\s+location:\s*(.*)$/);
+      if (lm && !file) file = f_stripQuotes(lm[1].trim()).replace(/:\d+(?::\d+)?$/, '').replace(/^\.\//, '').trim();
+    }
+    out.push({ name, file, message, itemId: null, itemStatus: null, excluded: false, excludeReason: '', rerunRounds: 0 });
+  }
+  return out;
+}
+
+// 私有：从 YAML 块标量指示行的下一行起收集缩进内容行（BUG-20261205-005）。块缩进按指示行
+// 前导空白计；内容行的块缩进取全部非空内容行中的最小缩进——node --test 按固定基础缩进原样
+// 输出错误文本，正文首行自带前导空格时首行会比后续行多缩进，按首个非空行切片会把后续行
+// 行首字符一起切掉（首行多缩时次行变 EVEN、缩进更少时整行丢失），取最小缩进则各行的额外
+// 缩进原样保留、任何一行的字符都不丢。信息正文按行拼接；块内空行保留（信息里的空行属于
+// 断言现场），尾部空行按块标量收尾口径不进信息。遇到缩进不超过指示行的行（下一个 YAML
+// 字段或面结束标记）即块结束，返回 { text, end }——end 指向该结束行的下标。
+function f_collectBlockScalar(lines, start, keyIndent) {
+  let end = start;
+  let contentIndent = -1;
+  for (let k = start; k < lines.length; k++) {
+    const line = lines[k];
+    if (!line.trim()) { end = k + 1; continue; }
+    const indent = line.length - line.trimStart().length;
+    if (indent <= keyIndent) break;
+    if (contentIndent < 0 || indent < contentIndent) contentIndent = indent;
+    end = k + 1;
+  }
+  const body = [];
+  for (let t = start; t < end; t++) {
+    const line = lines[t];
+    if (!line.trim()) { body.push(''); continue; }
+    body.push(contentIndent > 0 ? line.slice(contentIndent) : line);
+  }
+  while (body.length && !body[body.length - 1].trim()) body.pop();
+  return { text: body.join('\n'), end };
+}
+
+function f_stripQuotes(s) {
+  const t = String(s || '');
+  if ((t.startsWith("'") && t.endsWith("'")) || (t.startsWith('"') && t.endsWith('"'))) return t.slice(1, -1);
+  return t;
+}
+
+// ---------- 分支覆盖率与用例耗时（REQ-20261203-003 SPEC-03～SPEC-06） ----------
+
+// 私有：从全量测试输出末尾的 node 覆盖率报告解析整卷「all files」行的分支覆盖率百分比
+//（保留两位小数；表列为 文件 | 行% | 分支% | 函数%）。没有覆盖率报告或解析不出返回 null。
+function f_parseBranchCoverage(text) {
+  const m = String(text || '').match(/^#\s+all files\s*\|[^|\n]*\|\s*([0-9]+(?:\.[0-9]+)?)/m);
+  if (!m) return null;
+  const v = Number(m[1]);
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+}
+
+// 私有：解析首轮全量输出里每条用例的执行耗时（ok / not ok 行 + 随后 YAML 面的 duration_ms）。
+// 失败用例同样是「用例」，带 duration_ms 时照常统计（REQ-20261203-003 SPEC-06，SC-DU-05）；
+// 嵌套在套件里的用例行带缩进（node --test 对子测试逐级缩进输出），同样是「每条用例」，
+// 照常统计（REQ-20261203-003 SPEC-06，SC-23）。
+// 返回 [{ name, durationMs }]；没有 duration_ms 的用例不进列表。
+function f_parseCaseDurations(text) {
+  const lines = String(text || '').split('\n');
+  const out = [];
+  const f_caseLine = /^([ ]*)(?:not )?ok\s+\d+\s+-\s+(.+)$/;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(f_caseLine);
+    if (!m) continue;
+    const pad = m[1];
+    const name = f_stripQuotes(m[2].trim());
+    // 用例的 YAML 面与用例行同缩进（块内各行再多两格空格）；据此精确对位，跨过更深缩进的
+    // 子用例块后仍能对上自己的 duration_ms，遇到同层或更浅的下一用例行即停。
+    const yamlBegin = new RegExp(`^${pad}  ---\\s*$`);
+    const yamlDone = new RegExp(`^${pad}  \\.\\.\\.\\s*$`);
+    const durAt = new RegExp(`^${pad}  duration_ms:\\s*([0-9]+(?:\\.[0-9]+)?)\\s*$`);
+    let inYaml = false;
+    for (let j = i + 1; j < lines.length; j++) {
+      const line = lines[j];
+      if (yamlBegin.test(line)) { inYaml = true; continue; }
+      if (yamlDone.test(line)) break;
+      if (inYaml) {
+        const dm = line.match(durAt);
+        if (dm) {
+          out.push({ name, durationMs: Number(dm[1]) });
+          break;
+        }
+        continue;
+      }
+      const next = line.match(f_caseLine);
+      if (next && next[1].length <= pad.length) break;
+    }
+  }
+  return out;
+}
+
+// 私有：覆盖率基准——「最近一次成功（status 为 ok）且采集到覆盖率」的运行；失败运行与
+// 未采集覆盖率的运行都跳过，按触发时间倒序向前找（REQ-20261203-003 人工作答 q2）。
+// 没有可比基准返回 null。
+function f_findCoverageBaseline(runs, runId) {
+  const candidates = (runs || [])
+    .filter((r) => r && r.id !== runId && r.status === 'ok'
+      && r.coverage && Number.isFinite(Number(r.coverage.branch)))
+    .sort((a, b) =>
+      String(b.triggerAt || b.startedAt || '').localeCompare(String(a.triggerAt || a.startedAt || '')));
+  const base = candidates[0] || null;
+  return base ? { runId: base.id, branch: Number(base.coverage.branch) } : null;
+}
+
+// 私有：本次运行的覆盖率记录（保留两位比较；严格低于基准才判下降告警，相等不算下降）。
+// 未采集到覆盖率返回 null（该运行此后也不会成为其他运行的比较基准）。
+function f_buildCoverage(ledger, run, branch) {
+  if (branch == null) return null;
+  const b = Math.round(Number(branch) * 100) / 100;
+  const baseline = f_findCoverageBaseline(ledger.runs, run.id);
+  const alert = !!baseline && b < Math.round(Number(baseline.branch) * 100) / 100;
+  return { branch: b, baseline, alert };
+}
+
+// 私有：百分比展示（固定两位小数，如 76.25 / 80.00）
+function f_coveragePct(v) {
+  return Number(v).toFixed(2);
+}
+
+// 私有：覆盖率摘要一句话（拼进运行 summary 与界面口径一致）：
+// 有基准且下降 → 「较基准 ◇% 下降 ◇%，告警」；有基准未下降 → 「基准 ◇%，未下降」；
+// 无基准 → 「暂无比较基准」；未采集到 → 「本次未采集到分支覆盖率」。
+function f_coverageSummaryText(coverage) {
+  if (!coverage) return '本次未采集到分支覆盖率';
+  if (!coverage.baseline) return `分支覆盖率 ${f_coveragePct(coverage.branch)}%（暂无比较基准）`;
+  if (coverage.alert) {
+    const drop = Math.round((Number(coverage.baseline.branch) - Number(coverage.branch)) * 100) / 100;
+    return `分支覆盖率 ${f_coveragePct(coverage.branch)}%（较基准 ${f_coveragePct(coverage.baseline.branch)}% 下降 ${f_coveragePct(drop)}%，告警）`;
+  }
+  return `分支覆盖率 ${f_coveragePct(coverage.branch)}%（基准 ${f_coveragePct(coverage.baseline.branch)}%，未下降）`;
+}
+
+// 私有：用例耗时摘要（REQ-20261203-003 SPEC-06）；全部不超 2 秒返回空串
+function f_slowCasesSummaryText(slowCases) {
+  if (!slowCases || !slowCases.length) return '';
+  return `用例耗时告警：${slowCases.length} 条用例超过 2 秒：${slowCases.map((c) => `${c.name} · ${c.durationMs}ms`).join('、')}`;
+}
+
+// 私有：读全部条目状态（id + status；归属判定与预期红灯排除用）
+function f_listItemStates(dataDir) {
+  try {
+    return fs.readdirSync(path.join(dataDir, 'runtime', 'status'))
+      .map((name) => f_readJson(path.join(dataDir, 'runtime', 'status', name)))
+      .filter((s) => s && s.id)
+      .map((s) => ({ id: s.id, status: s.status, type: s.type || 'requirement' }));
+  } catch {
+    return [];
+  }
+}
+
+// 私有：test-cases.md 里 code-ref-js 引用块的「方法名 → 条目」索引（文件名无单号时的第二路归属）
+// 与「登记路径 → 条目」索引（文件名无单号、用例名≠方法名时的第三路归属，BUG-20261202-015
+// EXPECT-02：引入来源写用例登记所属条目，不得在可归因时写「未定位」）。
+function f_buildTestMethodIndex(dataDir, items) {
+  const index = new Map();
+  const pathIndex = new Map();
+  for (const it of items) {
+    const dir = path.join(dataDir, 'data', it.type === 'bug' ? 'bugs' : 'requirements', it.id);
+    let text = '';
+    try { text = fs.readFileSync(path.join(dir, 'test-cases.md'), 'utf8'); } catch { continue; }
+    const blocks = text.matchAll(/```code-ref-js\s*([\s\S]*?)```/g);
+    for (const block of blocks) {
+      try {
+        const ref = JSON.parse(block[1]);
+        const method = String(ref && ref.method || '').trim();
+        if (method) {
+          if (!index.has(method)) index.set(method, []);
+          if (!index.get(method).some((x) => x.id === it.id)) index.get(method).push(it);
+        }
+        const refPath = String(ref && ref.path || '').trim().replace(/^\.\//, '');
+        if (refPath) {
+          if (!pathIndex.has(refPath)) pathIndex.set(refPath, []);
+          if (!pathIndex.get(refPath).some((x) => x.id === it.id)) pathIndex.get(refPath).push(it);
+        }
+      } catch { continue; } // 引用块残缺：跳过该块，不据此归属（显式预期失败，不影响其余引用）
+    }
+  }
+  return { index, pathIndex };
+}
+
+// 私有：失败用例归属判定（SPEC-06）：文件名单号 → test-cases 方法名 → 登记路径 → 无法归属。
+// 待接受（submitted）/ 已接受（accepted）/ 已计划（planned）的失败是预期红灯 → 排除；
+// 多条目登记时任一不属于三态 → 照常展示；无法归属 → 不排除。
+function f_attributeFailure(failure, items, methodIndex) {
+  const PENDING_STATES = ['submitted', 'accepted', 'planned'];
+  const STATUS_LABEL = { submitted: '待接受', accepted: '已接受', planned: '已计划', 'in-progress': '开发中' };
+  const base = String(failure.file || '').split('/').pop().toLowerCase();
+  let matched = [];
+  if (base) {
+    const hit = items.find((it) => it.id && base.includes(String(it.id).toLowerCase()));
+    if (hit) matched = [hit];
+  }
+  if (!matched.length) {
+    const byMethod = methodIndex.index.get(failure.name);
+    if (byMethod && byMethod.length) matched = byMethod;
+  }
+  if (!matched.length) {
+    const relFile = String(failure.file || '').replace(/^\.\//, '');
+    const byPath = methodIndex.pathIndex.get(relFile);
+    if (byPath && byPath.length) matched = byPath;
+  }
+  if (!matched.length) {
+    failure.itemId = null;
+    failure.itemStatus = null;
+    failure.excluded = false;
+    failure.excludeReason = '';
+    return failure;
+  }
+  const allPending = matched.every((it) => PENDING_STATES.includes(it.status));
+  if (allPending) {
+    const it = matched[0];
+    failure.itemId = it.id;
+    failure.itemStatus = it.status;
+    failure.excluded = true;
+    failure.excludeReason = `归属条目${STATUS_LABEL[it.status] || it.status}，预期红灯（尚未开发）`;
+  } else {
+    failure.itemId = matched[0].id;
+    failure.itemStatus = matched[0].status;
+    failure.excluded = false;
+    failure.excludeReason = '';
+  }
+  return failure;
+}
+
+// ---------- 失败重跑（SPEC-10：只重跑上一轮失败的用例，最多两轮） ----------
+
+function f_escapeRegex(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// 私有：整组终止定时测试子进程（BUG-20261204-006）。子进程以独立进程组启动后，按负号 pid 向
+// 整组投递 SIGKILL——`node --test` 再拉起的下层测试执行进程一并结束，不留孤儿；与确认测试执行器
+//（scripts/lib/confirm-store.mjs f_spawnTestRun 的 killGroup）同构。整组投递失败（ESRCH 等竞态，
+// 进程可能已自行退出）回退直接终止；Windows 无独立进程组，直接终止。
+function f_killCronChild(child) {
+  try {
+    if (process.platform === 'win32') child.kill('SIGKILL');
+    else process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    try {
+      child.kill('SIGKILL');
+    } catch (e) {
+      console.warn('补充终止定时测试子进程失败（进程可能已自行退出，不阻断）', e && e.message ? e.message : e);
+    }
+  }
+}
+
+// 私有：执行一轮重跑（node --test --test-name-pattern <转义正则> <失败文件绝对路径>；
+// 参数以数组传递、不经 shell 拼接）。返回 { code, output, error }：启动失败 / 进程级错误时
+// error 非空且 code 为 null，其余 error 为空（BUG-20261204-005：定时现场重跑两轮全空但
+// 手工同命令可取得结果，现场差异未知——错误信息留痕进注记，供下次定时运行定位）；
+// 超过 RERUN_TIMEOUT_MS 未结束返回 null，f_rerunFailures 对 null 走既有 missingResults 落账口径。
+// BUG-20261204-006：以独立进程组启动（detached，终止 / 超时才能按组整投递）；超过时限不再
+// 永远等 close——挂住的重跑被整组终止。定时器用裸 setTimeout / clearTimeout 标识（文件头
+// 环境边界约定），Promise 结算即撤销定时器，自然结束（含时限边界竞态）不触发超时终止。
+async function f_runNodeTest({ projectRoot, pattern, file, handle }) {
+  let child;
+  try {
+    child = liteChildProcess.spawn('node', ['--test', '--test-name-pattern', pattern, file], {
+      cwd: projectRoot,
+      detached: process.platform !== 'win32',
+    });
+  } catch (error) {
+    return { code: null, output: '', error: f_spawnErrorText(error) };
+  }
+  handle.child = child;
+  let out = '';
+  child.stdout?.on('data', (c) => { out += c; });
+  child.stderr?.on('data', (c) => { out += c; });
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const done = (v) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(v);
+    };
+    child.on('error', (err) => done({ code: null, output: String(out), error: f_spawnErrorText(err) }));
+    child.on('close', (code) => done({ code, output: String(out).slice(0, OUTPUT_MAX_CHARS) }));
+    timer = setTimeout(() => {
+      f_killCronChild(child); // 超时：挂住的重跑整组终止，结果按 null（未取得结果）处理
+      done(null);
+    }, RERUN_TIMEOUT_MS);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+  });
+}
+
+// 私有：重跑子进程的错误文本（Error 取 message，其余原样字符串化）
+function f_spawnErrorText(error) {
+  return String(error instanceof Error ? error.message : error || '');
+}
+
+// 私有：把一轮重跑各组 spawn 的现场收敛成一行诊断（组数 / 启动失败 / 退出码非 0 / 空输出 /
+// 首组输出首段），拼进「未取得结果」注记——两轮注记共享 ERROR_MAX_CHARS 上限，须保持紧凑
+//（BUG-20261204-005 附带发现：三次定时运行两轮重跑全部未取得结果，现场差异无从定位）。
+function f_rerunDiagnose(spawns) {
+  const spawnFailed = spawns.filter((s) => s.error).length;
+  const nonZero = spawns.filter((s) => !s.error && s.code !== 0).length;
+  const emptyOut = spawns.filter((s) => !s.error && !s.outputLength).length;
+  let text = `重跑 ${spawns.length} 组，启动失败 ${spawnFailed}，退出码非 0 ${nonZero}，空输出 ${emptyOut}`;
+  const first = spawns.find((s) => !s.error && s.outputLength > 0);
+  if (first) {
+    text += `；首组输出「${first.outputHead.replace(/\s+/g, ' ').trim().slice(0, 90) || '（空白）'}」`;
+  }
+  return text;
+}
+
+// 私有：对保留失败执行最多两轮重跑；就地修改 failures（转通过者移除）并返回重跑记录。
+// REQ-20261204-001：重跑开始与每次轮次 / 文件变化即时落账到 stages.rerun（SPEC-04，进度由
+// handle 携带的阶段视图写入——重跑结束时的结论由调用方收尾）
+async function f_rerunFailures({ projectRoot, failures, handle }) {
+  const passedOnRerun = [];
+  const notes = [];
+  let rounds = 0;
+  const stages = handle.stages || null;
+  const writeRerunProgress = (round, fileIndex, fileCount) => {
+    if (!stages || !handle.dataDir) return;
+    const nowIso = new Date().toISOString();
+    const startedAt = (stages.rerun && stages.rerun.startedAt) || nowIso;
+    stages.rerun = { status: 'running', startedAt, finishedAt: null, durationMs: null, round, fileIndex, fileCount };
+    f_writeStages(handle.dataDir, handle.runId, stages);
+  };
+  for (const f of failures) f.firstMessage = f.message; // 首轮现场（SPEC-03 passedOnRerun.firstMessage）
+  while (rounds < RERUN_MAX_ROUNDS && failures.length) {
+    rounds += 1;
+    const byFile = new Map();
+    for (const f of failures) {
+      if (!byFile.has(f.file)) byFile.set(f.file, []);
+      byFile.get(f.file).push(f);
+    }
+    const stillFailed = [];
+    const passed = [];
+    let missingResults = false;
+    let fileIndex = 0;
+    const roundSpawns = []; // 本轮各组重跑现场（BUG-20261204-005：未取得结果时收敛进注记）
+    for (const [file, group] of byFile) {
+      fileIndex += 1;
+      writeRerunProgress(rounds, fileIndex, byFile.size);
+      const pattern = group.map((f) => `^${f_escapeRegex(f.name)}$`).join('|');
+      const res = await f_runNodeTest({ projectRoot, pattern, file, handle });
+      if (handle.aborted) return null;
+      roundSpawns.push({
+        file,
+        code: res ? res.code : null,
+        error: res ? (res.error || '') : '子进程执行失败',
+        outputLength: res ? res.output.length : 0,
+        outputHead: res ? res.output : '',
+      });
+      const reportedFailures = i_parseTapFailures(res?.output);
+      const reportedPasses = new Set(Array.from(
+        (res?.output || '').matchAll(/^ok\s+\d+\s+-\s+(.+)$/gm),
+        (match) => match[1].trim(),
+      ));
+      for (const f of group) {
+        const reportedFailure = reportedFailures.find((result) => result.name === f.name);
+        if (!reportedFailure && reportedPasses.has(f.name)) {
+          passed.push(f);
+          continue;
+        }
+        if (!reportedFailure) missingResults = true;
+        if (reportedFailure?.message) f.message = reportedFailure.message;
+        f.rerunRounds = rounds;
+        stillFailed.push(f);
+      }
+    }
+    if (missingResults) notes.push(`第 ${rounds} 轮重跑未取得结果：相关用例按仍失败处理（诊断：${f_rerunDiagnose(roundSpawns)}）`);
+    for (const f of passed) {
+      passedOnRerun.push({ name: f.name, file: f.file, firstMessage: f.firstMessage || f.message, round: rounds });
+    }
+    failures.length = 0;
+    failures.push(...stillFailed); // 已通过的本轮不再进入下一轮
+  }
+  return { rounds, passedOnRerun, output: notes.join('；').slice(0, ERROR_MAX_CHARS) };
+}
+
+// ---------- 自动提 Bug（SPEC-09：待接受 + 创建留痕提交 + 同用例去重追加） ----------
+
+const f_AUTO_BUG_MARKER = '- 来源：定时任务自动登记（REQ-20261030-001）';
+// 输出截断类自动 Bug 的去重识别键（BUG-20261201-003）：README 含此行即同一现场，再次截断时追加
+const f_TRUNCATED_BUG_KEY = '- 输出截断：';
+
+// 私有：读条目目录 README
+function f_readItemReadme(dataDir, type, id) {
+  try {
+    return fs.readFileSync(path.join(dataDir, 'data', type === 'bug' ? 'bugs' : 'requirements', id, 'README.md'), 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+// 私有：找可承接追加的自动 Bug（未 done 且 README 含自动登记标记与同一失败现场标识）
+function f_findOpenAutoBug(dataDir, { failures, lintError, truncated }) {
+  let states = [];
+  try {
+    states = fs.readdirSync(path.join(dataDir, 'runtime', 'status'))
+      .map((name) => f_readJson(path.join(dataDir, 'runtime', 'status', name)))
+      .filter((s) => s && s.id && String(s.id).startsWith('BUG-'));
+  } catch {
+    return null;
+  }
+  for (const st of states) {
+    if (st.status === 'done') continue;
+    const readme = f_readItemReadme(dataDir, 'bug', st.id);
+    if (!readme.includes(f_AUTO_BUG_MARKER)) continue;
+    if (truncated) {
+      if (readme.includes(f_TRUNCATED_BUG_KEY)) return st;
+      continue;
+    }
+    if (lintError) {
+      if (readme.includes('测试未运行')) return st;
+      continue;
+    }
+    if ((failures || []).some((f) => f.name && readme.includes(f.name))) return st;
+  }
+  return null;
+}
+
+// 私有：向既有自动 Bug 追加一条失败记录（新失败记录追加到尚未完成的 Bug 上）
+function f_appendBugRecord(dataDir, bugId, lines) {
+  const file = path.join(dataDir, 'data', 'bugs', bugId, 'README.md');
+  const cur = f_readItemReadme(dataDir, 'bug', bugId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${cur.replace(/\n*$/, '\n')}\n${lines.join('\n')}\n`);
+}
+
+// 私有：追加失败记录成功后，把既有自动 Bug 按既有「退回已接受」流转退回已接受
+//（REQ-20261207-001，定时任务与发布前 main 全量测试两条通路共用，SPEC-01 / SPEC-02 / SPEC-06）。
+// 只有已计划与开发中才尝试：开发中需已上报待测试（agentCompletedAt 在场），已接受与待接受
+// 不尝试（不产生重复「→ 已接受」历史，也不替人把待接受点成已接受）。流转走 i_setStatus 的
+// 既有防呆，不绕过、不 force：开发中未上报 / 活跃待人工决策（hold）/ 未作答的分析确认记录
+// 三类拦截原样上抛，原因（既有拦截文案，含单号）如实返回给调用方落账本次运行记录（SPEC-03）；
+// 退回动作本身的意外失败同样如实返回，不改变运行结论（SPEC-04）。开发中退回成功后工作区按
+// 既有通道停放保留现场（REQ-20261204-005，i_parkWorktreeForReturnToAccepted 永不抛错；
+// 此处兜底 try/catch 只留警告，停放失败不改变已完成的退回）。
+// 返回 { attempted, error }：attempted=false 表示未尝试退回（目标本就是已接受 / 待接受，或
+// 状态读不到）；error 为空表示退回成功，非空为受阻 / 失败原因。
+function f_returnAppendedBugToAccepted({ dataDir, projectRoot, bugId, runId }) {
+  let from = null;
+  try {
+    const st = f_readJson(path.join(dataDir, 'runtime', 'status', `${bugId}.json`));
+    from = st && typeof st.status === 'string' ? st.status : null;
+  } catch {
+    from = null;
+  }
+  if (from !== 'planned' && from !== 'in-progress') return { attempted: false, error: null };
+  try {
+    i_setStatus(dataDir, bugId, 'accepted', { by: 'cron', note: `追加失败记录，自动退回已接受（运行 ${runId}）` });
+  } catch (e) {
+    const msg = String(e && e.message ? e.message : e);
+    return { attempted: true, error: (msg.includes(bugId) ? msg : `${bugId} ${msg}`).slice(0, ERROR_MAX_CHARS) };
+  }
+  if (from === 'in-progress') {
+    try {
+      i_parkWorktreeForReturnToAccepted({ dataDir, projectRoot, itemId: bugId });
+    } catch (e) {
+      console.warn(`追加退回后的工作区停放失败（不阻断）：`, e && e.message ? e.message : e);
+    }
+  }
+  return { attempted: true, error: null };
+}
+
+// 私有：为保留失败 / lint 失败 / 输出截断 / 脚本配置缺失创建（或追加）自动 Bug；失败路径如实返回
+// 原因，不抛错。REQ-20261209-001：脚本配置缺失（missingNotes）与 lint 失败走同一个 Bug 规则
+//（README SPEC-04/05，不重复提单）；lintTruncated：lint 段输出被截断时的说明文字——Bug 正文只
+// 陈述「lint 失败 + 被截断 + 已保存的错误摘要」，不写「测试未运行」，不拿报错片段当 lint 原因；
+// truncated：测试段输出被截断且看不到任何用例结果时的说明文字（BUG-20261201-003）——这时既不是
+// 测试失败也不是 lint 失败，正文只陈述「被截断、无法判断」
+function f_ensureAutoBug({ dataDir, projectRoot, task, run, failures, lintError, truncated, lintTruncated, missingNotes }) {
+  const blockedLine = missingNotes
+    ? (missingNotes.some((n) => n.includes('未配置 lint 脚本'))
+      ? '- 测试未运行：脚本配置缺失，静态检查与测试阶段都没有执行，不能视为全部通过。'
+      : '- 测试未运行：项目未配置 test:coverage 脚本，测试阶段没有执行，不能视为全部通过。')
+    : '- 测试未运行：lint 进程（npm run lint）失败，测试阶段没有执行，不能视为全部通过。';
+  const truncKeyText = lintTruncated || truncated; // 两种截断共用同一去重识别键（输出截断：）
+  try {
+    const existing = f_findOpenAutoBug(dataDir, { failures, lintError, truncated: truncKeyText });
+    if (existing) {
+      const lines = [
+        `## 追加失败记录 ${new Date().toISOString()}`,
+        '',
+        `- 运行：${run.id} · 触发 ${run.triggerAt} · 结果摘要：${run.summary || ''}`,
+        ...(truncKeyText
+          ? [`${f_TRUNCATED_BUG_KEY}${truncKeyText}`, ...(lintError ? [`- lint 错误原因：${lintError}`] : [])]
+          : lintError
+            ? [`- lint 错误原因：${lintError}`, blockedLine]
+            : []),
+        ...(failures || []).map((f) => `- 失败用例：${f.name}\n- 所在测试文件：${f.file}\n- 错误信息：${f.message}`),
+      ];
+      f_appendBugRecord(dataDir, existing.id, lines);
+      // REQ-20261207-001：追加成功后按既有「退回已接受」流转自动退回（SPEC-01～03）；受阻或
+      // 失败原因如实带出，由调用方写进本次运行记录（bugReturnError），不影响追加与运行结论
+      const returned = f_returnAppendedBugToAccepted({ dataDir, projectRoot, bugId: existing.id, runId: run.id });
+      return { bugIds: [existing.id], error: null, returnError: returned.error };
+    }
+    const title = truncKeyText && !lintTruncated
+      ? `定时测试输出过长被截断，无法判断结果（${task.name}）`
+      : missingNotes
+        ? `定时测试脚本配置缺失（${task.name}）`
+        : lintError
+          ? `定时测试 lint 失败（${task.name}）`
+          : `定时测试失败：${String(failures[0].name).slice(0, 80)}${failures.length > 1 ? ` 等 ${failures.length} 条用例` : ''}`;
+    const shortTitle = [...title].length > 120 ? [...title].slice(0, 119).join('') + '…' : title;
+    const runLine = `- 当次运行：${run.id} · 触发 ${run.triggerAt} · 退出码 ${run.exitCode ?? '无'} · 耗时 ${run.durationMs ?? 0}ms\n- 结果摘要：${run.summary || ''}`;
+    const description = lintTruncated
+      ? [
+        f_AUTO_BUG_MARKER, // 去重识别标记：再次截断时追加到本 Bug（f_findOpenAutoBug 判据）
+        `看板定时任务「${task.name}」在 ${run.triggerAt} 触发的定时检查静态检查（lint）未通过，由看板自动登记。`,
+        '',
+        `- lint 错误原因：${lintError}`,
+        `${f_TRUNCATED_BUG_KEY}${lintTruncated}`,
+        '- lint 进程退出码非 0，测试阶段没有启动，本次运行按失败处理。',
+        runLine,
+        '',
+        '引入来源：未定位（定时全量测试发现，排查过程见当次运行记录）。',
+      ].join('\n')
+      : truncated
+      ? [
+        f_AUTO_BUG_MARKER, // 去重识别标记：再次截断时追加到本 Bug（f_findOpenAutoBug 判据）
+        `看板定时任务「${task.name}」在 ${run.triggerAt} 触发的全量检查退出码 ${run.exitCode ?? '无'}，输出超过保存上限被截断，由看板自动登记。`,
+        '',
+        `${f_TRUNCATED_BUG_KEY}${truncated}`,
+        '- 这不是「测试失败」，也不能断定是「lint 失败」：保存范围内没有任何用例结果，lint 与测试是否执行都无法判断。本次运行按失败处理。',
+        '- 处理建议：在项目里手动跑一次 npm test 看完整输出；输出过长通常是因为报错太多，可以先修掉已知的失败用例再重试。',
+        runLine,
+        '',
+        '引入来源：未定位（定时全量测试发现，排查过程见当次运行记录）。',
+      ].join('\n')
+      : missingNotes
+      ? [
+        f_AUTO_BUG_MARKER, // 去重识别标记：同用例再次失败时追加到本 Bug（f_findOpenAutoBug 判据）
+        `看板定时任务「${task.name}」在 ${run.triggerAt} 触发的定时检查无法启动，由看板自动登记。`,
+        '',
+        `- 缺失脚本配置：${missingNotes.join('；')}`,
+        blockedLine,
+        runLine,
+        '',
+        '引入来源：未定位（定时全量测试发现，排查过程见当次运行记录）。',
+      ].join('\n')
+      : lintError
+      ? [
+        f_AUTO_BUG_MARKER, // 去重识别标记：同用例再次失败时追加到本 Bug（f_findOpenAutoBug 判据）
+        `看板定时任务「${task.name}」在 ${run.triggerAt} 触发的全量检查未通过，由看板自动登记。`,
+        '',
+        `- lint 错误原因：${lintError}`,
+        blockedLine,
+        runLine,
+        '',
+        '引入来源：未定位（定时全量测试发现，排查过程见当次运行记录）。',
+      ].join('\n')
+      : [
+        f_AUTO_BUG_MARKER, // 去重识别标记：同用例再次失败时追加到本 Bug（f_findOpenAutoBug 判据）
+        `看板定时任务「${task.name}」在 ${run.triggerAt} 触发的全量测试有未被排除的失败用例，由看板自动登记。`,
+        '',
+        ...(failures || []).flatMap((f) => [`- 失败用例：${f.name}`, `- 所在测试文件：${f.file}`, `- 错误信息：${f.message}`]),
+        runLine,
+        '',
+        '引入来源：未定位（定时全量测试发现，排查过程见当次运行记录）。',
+      ].join('\n');
+    const st = i_createItem(dataDir, { type: 'bug', title: shortTitle, description, by: 'cron' });
+    i_commitItemCreation({
+      projectRoot,
+      itemId: st.id,
+      itemDir: path.join(dataDir, 'data', 'bugs', st.id),
+    });
+    // 新建即为待接受：本单的自动退回只针对「向既有自动 Bug 追加」，这里无退回动作
+    return { bugIds: [st.id], error: null, returnError: null };
+  } catch (e) {
+    // 提 Bug 失败：运行账本如实记录原因（SPEC-09 异常），运行结果本身不改判
+    return { bugIds: [], error: String(e && e.message ? e.message : e).slice(0, 200), returnError: null };
+  }
+}
+
+// ---------- 发布前 main 全量测试自动提 Bug（REQ-20261201-009 SPEC-04 / 04-1 / 07） ----------
+
+// 去重识别标记：README 含此行即发布前 main 全量测试自动登记的 Bug（与定时任务的标记互不混用）
+const f_MAIN_TEST_BUG_MARKER = '- 来源：发布前 main 全量测试自动登记（REQ-20261201-009）';
+// 去重键：同一版本的失败记录都追加到同一条尚未完成的 Bug 上（按版本号，不按失败用例）
+const f_MAIN_TEST_VERSION_KEY = '- 版本：';
+
+// 私有：一次失败的清单行（新建正文与追加记录共用同一写法，页面与正文口径一致）
+function f_mainTestFailureLines({ failures, timeout }) {
+  if (timeout) return ['- 测试超时未完成：全量测试超过时限被终止，没有拿到用例结果'];
+  return (failures || []).flatMap((f) => [`- 失败用例：${f.name}`, `- 所在测试文件：${f.file || '（未提供）'}`, `- 错误信息：${f.message || '（未提供）'}`]);
+}
+
+// 内部：包内协作（build-publish 发布流程调用）——为发布前 main 全量测试失败创建或追加自动 Bug。
+// 同版本已有未完成（非 done）的此类 Bug 时只追加一条失败记录，否则新建待接受的 Bug 并留痕提交；
+// 失败路径如实返回原因，不抛错（发布运行仍按失败收尾，不因提 Bug 失败改判）。
+export function i_ensureMainTestBug({ dataDir, projectRoot, version, runId, failures = [], timeout = false }) {
+  try {
+    const versionKey = `${f_MAIN_TEST_VERSION_KEY}v${version}`;
+    const existing = f_listItemStates(dataDir)
+      .filter((st) => st.type === 'bug' && st.status !== 'done')
+      .find((st) => {
+        const readme = f_readItemReadme(dataDir, 'bug', st.id);
+        return readme.includes(f_MAIN_TEST_BUG_MARKER) && readme.includes(versionKey);
+      });
+    const lines = f_mainTestFailureLines({ failures, timeout });
+    if (existing) {
+      f_appendBugRecord(dataDir, existing.id, [
+        `## 追加失败记录 ${new Date().toISOString()}`,
+        '',
+        `- 发布运行：${runId}`,
+        ...lines,
+      ]);
+      // REQ-20261207-001（SPEC-06）：发布前 main 全量测试与定时任务同口径——追加成功后按既有
+      // 「退回已接受」流转自动退回；受阻或失败原因带出给调用方写进发布运行记录
+      //（mainTest.bugReturnError），不影响发布结论
+      const returned = f_returnAppendedBugToAccepted({ dataDir, projectRoot, bugId: existing.id, runId });
+      return { bugIds: [existing.id], error: null, returnError: returned.error };
+    }
+    const title = timeout
+      ? `发布前 main 全量测试失败（v${version}，测试超时）`
+      : `发布前 main 全量测试失败（v${version}，${failures.length} 个用例）`;
+    const description = [
+      f_MAIN_TEST_BUG_MARKER, // 去重识别标记：同版本再次失败时追加到本 Bug
+      versionKey,
+      `发布版本 v${version} 前在本地 main 的隔离工作树里跑全量测试未通过，由看板自动登记；发布已停止，版本保持未发布。`,
+      '',
+      ...lines,
+      '',
+      `- 发布运行：${runId}`,
+      '',
+      '引入来源：未定位（发布前 main 全量测试发现，排查过程见发布运行记录）。',
+    ].join('\n');
+    const st = i_createItem(dataDir, { type: 'bug', title, description, by: 'cron' });
+    i_commitItemCreation({
+      projectRoot,
+      itemId: st.id,
+      itemDir: path.join(dataDir, 'data', 'bugs', st.id),
+    });
+    // 新建即为待接受：本单的自动退回只针对「向既有自动 Bug 追加」，这里无退回动作
+    return { bugIds: [st.id], error: null, returnError: null };
+  } catch (e) {
+    return { bugIds: [], error: String(e && e.message ? e.message : e).slice(0, 200), returnError: null };
+  }
+}
+
+// 私有：变异结果展示面（REQ-20261203-003 起新运行不再产生变异记录，仅历史运行只读保留；
+// 跳过的运行不在界面展示变异行——README 口径）
+function f_mutationView(mutation) {
+  if (!mutation || mutation.status === 'skipped') return null;
+  const results = Array.isArray(mutation.results) ? mutation.results : [];
+  const count = (status) => results.filter((r) => r && r.status === status).length;
+  return {
+    status: mutation.status,
+    reason: mutation.reason || '',
+    baseline: mutation.baseline || '',
+    timezone: mutation.timezone || '',
+    verified: count('failed'),
+    green: count('stable-green'),
+    migrated: count('migrated-green'),
+    unstable: count('unstable'),
+    unverified: count('unverified'),
+    nonCase: count('non-case'),
+    total: results.length,
+    results: results.map((r) => ({
+      file: r.file || '',
+      status: r.status || '',
+      itemId: r.itemId ?? null,
+      runs: Number(r.runs) || 0,
+      cases: Array.isArray(r.cases) ? r.cases : [],
+      // BUG-20261202-036：逐用例结论与识别键、文件内全部跑绿 Bug（旧记录没有该字段时为空数组）
+      caseVerdicts: Array.isArray(r.caseVerdicts) ? r.caseVerdicts : [],
+      bugIds: Array.isArray(r.bugIds) ? r.bugIds : (r.bugId ? [r.bugId] : []),
+      message: r.message || '',
+      bugId: r.bugId ?? null,
+    })),
+  };
+}
+
+// ---------- 运行执行（REQ-20261209-001 两段编排：先 npm run lint，通过后再 npm run test:coverage；不再执行 npm test） ----------
+
+// 私有：lint 失败原因摘要（取 eslint 风格 error 行；无匹配时保头段输出）
+function f_lintErrorSummary(text) {
+  const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const errLines = lines.filter((l) => /\berror\b/i.test(l));
+  const pick = (errLines.length ? errLines : lines).slice(0, 6);
+  const joined = pick.join('；');
+  return (joined || 'lint 失败（无输出摘要）').slice(0, ERROR_MAX_CHARS);
+}
+
+// 私有：把最终状态写回账本（重读-更新-原子写；账本可能已被追加）
+function f_finishRun(dataDir, runId, patch) {
+  const ledger = f_readLedger(dataDir);
+  const cur = ledger.runs.find((r) => r && r.id === runId);
+  if (!cur) return;
+  if (f_ACTIVE.get(dataDir)?.runId === runId) f_ACTIVE.delete(dataDir);
+  Object.assign(cur, patch);
+  f_trimLedger(ledger);
+  f_saveLedger(dataDir, ledger);
+}
+
+// ---------- 阶段进度（REQ-20261204-001：lint → 全量测试 → 失败重跑 → 汇总四阶段） ----------
+
+// 私有：构造初始阶段视图（运行开始）：静态检查进行中，其余三段等待中。每段都有 startedAt、
+// finishedAt（ISO 时间，尚未发生为 null）与 durationMs（毫秒，未记录为 null）——README 数据口径
+function f_initialStages(startedAt) {
+  return {
+    lint: { status: 'running', startedAt, finishedAt: null, durationMs: null },
+    test: { status: 'pending', startedAt: null, finishedAt: null, durationMs: null },
+    rerun: { status: 'pending', startedAt: null, finishedAt: null, durationMs: null },
+    summary: { status: 'pending', startedAt: null, finishedAt: null, durationMs: null },
+  };
+}
+
+// 私有：阶段变化即时落账（SPEC-04）：重读后只改本次运行记录的 stages 再原子写，不等运行结束；
+// 不经 f_finishRun——它会删在途句柄并裁剪账本，运行中途调用会让「终止」找不到子进程、迟到回调
+// 失去「已终止就返回」的标记（设计口径），裁剪仍只在运行结束时做
+function f_writeStages(dataDir, runId, stages) {
+  const ledger = f_readLedger(dataDir);
+  const cur = ledger.runs.find((r) => r && r.id === runId);
+  if (!cur) return;
+  cur.stages = stages;
+  f_saveLedger(dataDir, ledger);
+}
+
+// 私有：阶段进度展示面（REQ-20261204-001）：运行中的阶段附带按服务端时钟算出的已用毫秒
+// elapsedMs（随每次轮询变化）；旧记录没有 stages 字段时返回 null，界面不显示阶段列表、
+// 也不回写旧记录（SPEC-08）
+function f_stagesView(run) {
+  const stages = run && run.stages;
+  if (!stages || typeof stages !== 'object') return null;
+  const nowMs = Date.now();
+  const view = {};
+  for (const key of ['lint', 'test', 'rerun', 'summary']) {
+    const st = stages[key];
+    if (!st || typeof st !== 'object') continue;
+    const next = { ...st };
+    if (next.startedAt && !next.finishedAt) {
+      const startMs = Date.parse(next.startedAt);
+      if (Number.isFinite(startMs)) next.elapsedMs = Math.max(0, nowMs - startMs);
+    }
+    view[key] = next;
+  }
+  return Object.keys(view).length ? view : null;
+}
+
+// 私有：单次运行的完整链路：running 落账 → npm test → lint/test 判定 → 归属排除 →
+// 重跑 → 自动提 Bug → 终态落账。人工终止后迟到回调不再改写终态（SPEC-08）。
+function f_startRun({ projectRoot, dataDir, task, triggerAt, trigger }) {
+  const ledger0 = f_readLedger(dataDir);
+  if (ledger0.runs.some((r) => r && r.status === 'running')) return; // 双保险：同项目一次只跑一个
+  const startedAt = new Date().toISOString();
+  const run = {
+    id: `cr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    taskId: task.id,
+    taskName: task.name,
+    triggerAt,
+    ...(trigger ? { trigger } : {}),
+    startedAt,
+    status: 'running',
+    exitCode: null,
+    durationMs: null,
+    lint: null,
+    test: null,
+    summary: '',
+    failures: [],
+    excludedCount: 0,
+    bugIds: [],
+    rerun: { rounds: 0, passedOnRerun: [], output: '' },
+    stages: f_initialStages(startedAt), // REQ-20261204-001：运行开始即记静态检查进行中（SPEC-04）
+  };
+  ledger0.runs.push(run);
+  f_trimLedger(ledger0);
+  f_saveLedger(dataDir, ledger0);
+  return { runId: run.id, completion: f_executeRun({ projectRoot, dataDir, task, run }) };
+}
+
+// 私有：读项目 package.json 的 scripts 配置（REQ-20261209-001 SPEC-04/05）。文件缺失或损坏
+//（JSON 解析失败）返回 null，按「没有配置脚本」处理，不猜默认值；判定发生在每轮启动前，
+// 运行中的轮次不受影响，下一轮按新配置判定（设计口径）
+function f_readPackageScripts(projectRoot) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
+    return pkg && pkg.scripts && typeof pkg.scripts === 'object' ? pkg.scripts : null;
+  } catch {
+    return null;
+  }
+}
+
+// 私有：spawn 一段 npm 进程并等它结束（REQ-20261209-001 两段编排：lint 段与测试段共用同一受控
+// 形态，不再执行单条 npm test）。独立进程组启动（BUG-20261204-006）：人工终止 / 服务关停按负号
+// pid 整组投递，npm 再拉起的下层进程一并结束、不留孤儿；handle.child 随两段推进先后指向当前
+// 子进程。输出由 stdout/stderr 汇聚返回，保存截断由调用方按 OUTPUT_MAX_CHARS 处理
+async function f_spawnNpmSegment({ projectRoot, handle, args }) {
+  let output = '';
+  const onOutputChunk = (c) => { output += c; };
+  let closeInfo = null;
+  try {
+    const child = liteChildProcess.spawn('npm', args, {
+      cwd: projectRoot,
+      detached: process.platform !== 'win32',
+    });
+    handle.child = child;
+    child.stdout?.on('data', onOutputChunk);
+    child.stderr?.on('data', onOutputChunk);
+    closeInfo = await new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+      child.on('error', (err) => done({ code: -1, spawnError: err }));
+      child.on('close', (code, signal) => done({ code, signal }));
+    });
+  } catch (e) {
+    closeInfo = { code: -1, spawnError: e };
+  }
+  handle.child = null;
+  return { code: closeInfo ? closeInfo.code : -1, spawnError: closeInfo ? closeInfo.spawnError : null, output };
+}
+
+async function f_executeRun({ projectRoot, dataDir, task, run }) {
+  const startedMs = Date.now();
+  const handle = { runId: run.id, child: null, aborted: false };
+  f_ACTIVE.set(dataDir, handle);
+  // 阶段进度（REQ-20261204-001）：随执行推进即时落账。时间读本模块约定的裸 Date（UI 用例经
+  // lite-timer 遮蔽绑定注入虚拟时钟），界面「已用」与这里的落账用同一只时钟
+  const stages = run.stages || f_initialStages(run.startedAt);
+  handle.stages = stages;
+  handle.dataDir = dataDir;
+
+  // REQ-20261209-001 SPEC-04/05：启动前检查项目自身的 lint 与 test:coverage 脚本配置。缺哪个脚本
+  // 就按对应规格记失败并自动提 Bug（与 lint 失败同一个 Bug 规则，不重复提单），不回退 npm test——
+  // 回退会跑出一轮没有覆盖率的结果，正是上一轮失效没有被及时发现的原因。lint 缺失时不执行任何
+  // 检查或测试（SPEC-04）；仅缺 test:coverage 时 lint 照常先执行（SPEC-05，见 lint 通过后的分支）
+  const scripts = f_readPackageScripts(projectRoot);
+  const missingLintNote = scripts && typeof scripts.lint === 'string' && scripts.lint.trim()
+    ? null
+    : '项目未配置 lint 脚本，无法执行静态检查';
+  const missingCoverageNote = scripts && typeof scripts['test:coverage'] === 'string' && scripts['test:coverage'].trim()
+    ? null
+    : '项目未配置 test:coverage 脚本，无法采集分支覆盖率';
+  if (missingLintNote) {
+    const notes = [missingLintNote, ...(missingCoverageNote ? [missingCoverageNote] : [])];
+    const nowIso = new Date().toISOString();
+    const durationMs = Date.now() - startedMs; // 本分支无进程、无重跑：耗时即落账前实际墙钟
+    run.exitCode = null; // 没有进程被执行，退出码无从记起
+    run.durationMs = durationMs;
+    run.lint = { ok: false, error: notes.join('；') };
+    run.test = { ran: false, pass: null, fail: null, output: '' };
+    run.summary = notes.join('；');
+    const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError: notes.join('；'), missingNotes: notes });
+    // 阶段结论（SPEC-04）：静态检查 / 全量测试 / 失败重跑都未执行，汇总失败
+    stages.lint = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
+    f_finishRun(dataDir, run.id, {
+      status: 'failed', finishedAt: nowIso, exitCode: null, durationMs,
+      lint: run.lint, test: run.test, summary: run.summary,
+      failures: [], excludedCount: 0,
+      bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
+      stages,
+    });
+    return;
+  }
+
+  // ── 第一段：npm run lint（REQ-20261209-001 SPEC-01/02）。「静态检查」阶段的起止取自 lint 进程
+  const lintResult = await f_spawnNpmSegment({ projectRoot, handle, args: ['run', 'lint'] });
+  if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
+  // BUG-20261204-007 口径：这里只是当前段结束时刻的耗时；后面提 Bug 等路径会在终态落账前重算整轮
+  let durationMs = Date.now() - startedMs;
+
+  // lint 段启动失败（环境级）：按失败落账，不伪造通过；沿用启动失败既有口径，不自动提 Bug
+  if (lintResult.spawnError) {
+    const msg = String(lintResult.spawnError && lintResult.spawnError.message ? lintResult.spawnError.message : lintResult.spawnError).slice(0, ERROR_MAX_CHARS);
+    const nowIso = new Date().toISOString();
+    stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt: nowIso, durationMs };
+    stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
+    f_finishRun(dataDir, run.id, {
+      status: 'failed', finishedAt: nowIso, exitCode: lintResult.code, durationMs,
+      lint: { ok: false, error: `npm run lint 启动失败：${msg}` },
+      test: { ran: false, pass: null, fail: null, output: '' },
+      summary: `npm run lint 启动失败，测试未运行：${msg}`,
+      stages,
+      bugError: null,
+    });
+    return;
+  }
+
+  // lint 段退出码非 0（SPEC-02）：测试进程不启动、不重跑，按失败落账并自动提 Bug。进程边界即
+  // 结论——不再依赖「无 TAP 汇总」猜测，BUG-20261201-003 的「无法判断」分支在两段编排下不再有
+  // lint/测试混流形态；lint 输出被截断只影响保存与展示，归因仍然确定
+  if (lintResult.code !== 0) {
+    const lintRaw = String(lintResult.output);
+    const lintTruncated = lintRaw.length > OUTPUT_MAX_CHARS;
+    const lintText = lintRaw.slice(0, OUTPUT_MAX_CHARS);
+    const lintError = f_lintErrorSummary(lintText);
+    const finishedAt = new Date().toISOString();
+    run.exitCode = lintResult.code;
+    run.durationMs = durationMs;
+    run.lint = { ok: false, error: lintError };
+    run.test = { ran: false, pass: null, fail: null, output: lintText };
+    run.summary = `lint 失败，测试未运行：${lintError}`;
+    if (lintTruncated) run.summary += `；输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符），错误摘要取自保存范围内的前段输出`;
+    // BUG-20261204-007：本路径也会同步提 Bug——耗时改在提 Bug 前重算整轮，正文行与终态账本取同一值
+    durationMs = Date.now() - startedMs;
+    run.durationMs = durationMs;
+    const bug = f_ensureAutoBug({
+      dataDir,
+      projectRoot,
+      task,
+      run,
+      failures: [],
+      lintError,
+      ...(lintTruncated ? { lintTruncated: `lint 输出超过保存上限（保存前 ${OUTPUT_MAX_CHARS} 字符），错误摘要取自保存范围内的前段输出` } : {}),
+    });
+    // 阶段结论（REQ-20261204-001 SPEC-06）：静态检查失败（保留开始时间与耗时），全量测试与
+    // 失败重跑未执行（没有开始时间与耗时），汇总失败
+    stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt, durationMs };
+    stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: finishedAt, finishedAt, durationMs: 0 };
+    f_finishRun(dataDir, run.id, {
+      status: 'failed', finishedAt, exitCode: lintResult.code, durationMs,
+      lint: run.lint, test: run.test, summary: run.summary,
+      failures: [], excludedCount: 0,
+      bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
+      stages,
+    });
+    return;
+  }
+
+  // lint 通过但项目没有 test:coverage 脚本（SPEC-05）：lint 照常执行且按通过收尾，测试进程不
+  // 启动、不回退 npm test，按失败落账并自动提 Bug（与 lint 失败同一个 Bug 规则，不重复提单）
+  if (missingCoverageNote) {
+    const nowIso = new Date().toISOString();
+    const lintStartMs = Date.parse(stages.lint.startedAt || nowIso);
+    run.exitCode = null; // 失败原因不是某个进程的退出码：没有测试进程被执行
+    run.durationMs = durationMs;
+    run.lint = { ok: true, error: '' };
+    run.test = { ran: false, pass: null, fail: null, output: '' };
+    run.summary = missingCoverageNote;
+    durationMs = Date.now() - startedMs;
+    run.durationMs = durationMs;
+    const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError: missingCoverageNote, missingNotes: [missingCoverageNote] });
+    // 阶段结论（SPEC-05）：静态检查通过（取自 lint 进程窗口），全量测试与失败重跑未执行，汇总失败
+    stages.lint = { status: 'passed', startedAt: stages.lint.startedAt, finishedAt: nowIso, durationMs: Number.isFinite(lintStartMs) ? Math.max(0, Date.parse(nowIso) - lintStartMs) : null };
+    stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
+    f_finishRun(dataDir, run.id, {
+      status: 'failed', finishedAt: nowIso, exitCode: null, durationMs,
+      lint: run.lint, test: run.test, summary: run.summary,
+      failures: [], excludedCount: 0,
+      bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
+      stages,
+    });
+    return;
+  }
+
+  // lint 通过：静态检查结论点 = lint 进程 close，全量测试开始点 = 测试进程启动（REQ-20261209-001
+  // SPEC-01/06：阶段分界改按进程边界，不再依赖 npm 标题行 / TAP 起始行等输出文字特征），即时落账
+  {
+    const nowIso = new Date().toISOString();
+    const lintStartMs = Date.parse(stages.lint.startedAt || nowIso);
+    stages.lint = {
+      ...stages.lint,
+      status: 'passed',
+      finishedAt: nowIso,
+      durationMs: Number.isFinite(lintStartMs) ? Math.max(0, Date.parse(nowIso) - lintStartMs) : null,
+    };
+    stages.test = { status: 'running', startedAt: nowIso, finishedAt: null, durationMs: null };
+    f_writeStages(dataDir, run.id, stages);
+  }
+
+  // ── 第二段：npm run test:coverage（REQ-20261209-001 SPEC-01/03）。「全量测试」阶段的起止取自
+  // 测试进程；覆盖率采集前提因此恢复——测试脚本带 Node 覆盖率参数，输出里才有覆盖率报告。
+  // TAP 解析、失败归属、失败重跑、覆盖率与耗时采集沿用既有逻辑，输入源变为本进程输出
+  const testResult = await f_spawnNpmSegment({ projectRoot, handle, args: ['run', 'test:coverage'] });
+  if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
+  // BUG-20261204-007：这里只是全量段结束时刻的耗时；后面还有失败重跑与自动提 Bug 的路径
+  // 会在终态落账前按 startedAt 重算整轮（见各分支内的重算点），无重跑路径口径不变
+  durationMs = Date.now() - startedMs;
+  const rawOutput = String(testResult.output);
+  // BUG-20261201-003：完整输出超过保存上限才算截断——截断后结尾的 TAP 汇总行必然丢失，
+  // 「没有汇总」不再等于「lint 失败」，改按保存范围内有没有用例行来判断（见下方分支）。
+  const truncated = rawOutput.length > OUTPUT_MAX_CHARS;
+  const outputText = rawOutput.slice(0, OUTPUT_MAX_CHARS);
+  // BUG-20261201-008（根因 5）：失败用例解析与 TAP 汇总计数基于完整输出（内存内先解析再截断落盘），
+  // 截断点之后的失败块同样进明细、进归属、进提单；截断只用于存储与展示，不改变登记口径。
+  const countSource = truncated ? rawOutput : outputText;
+  const truncNote = `输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符），通过/失败总数未知`;
+  const code = testResult.code;
+  const spawnError = testResult.spawnError;
+
+  // 启动失败（环境级）：按失败落账，不伪造通过
+  if (spawnError) {
+    const msg = String(spawnError && spawnError.message ? spawnError.message : spawnError).slice(0, ERROR_MAX_CHARS);
+    const nowIso = new Date().toISOString();
+    // 阶段结论：按未进入全量测试处理（SPEC-05）——静态检查失败，后两段未执行，汇总失败
+    stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt: nowIso, durationMs };
+    stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
+    f_finishRun(dataDir, run.id, {
+      status: 'failed', finishedAt: nowIso, exitCode: code, durationMs,
+      lint: { ok: false, error: `npm run test:coverage 启动失败：${msg}` },
+      test: { ran: false, pass: null, fail: null, output: outputText },
+      summary: `npm run test:coverage 启动失败，测试未运行：${msg}`,
+      stages,
+      bugError: null,
+    });
+    return;
+  }
+
+  // TAP 汇总计数按保存范围解析：汇总行被截掉（保存范围内没有汇总行）时通过 / 失败总数未知
+  //（记 null，界面不显示臆造计数，BUG-20261201-003 / REQ-20261203-003 修订口径）；
+  // 失败明细与覆盖率 / 耗时统计仍基于完整输出（BUG-20261201-008）。
+  const passMatch = outputText.match(/^\s*#\s*pass\s+(\d+)/m);
+  const failMatch = outputText.match(/^\s*#\s*fail\s+(\d+)/m);
+  // 保存范围内是否出现过 TAP 用例行：出现过说明测试已经执行（能到测试段说明 lint 段已通过），
+  // 汇总行丢了只是数字未知
+  const hasCaseLines = /^\s*(?:not )?ok\s+\d+\s+-/m.test(outputText);
+  const finishedAt = new Date().toISOString();
+  // 阶段结论（REQ-20261204-001 SPEC-05/10）：跟随本次运行既有的 lint / 测试判定，不另行推断。
+  // 两段编排后静态检查在 lint 进程 close 时已结论（即时落账），这里只收尾全量测试阶段
+  const concludeTestStage = (status) => {
+    const endMs = Date.parse(finishedAt);
+    const startMs = Date.parse(stages.test.startedAt || finishedAt);
+    return {
+      ...stages.test,
+      status,
+      finishedAt,
+      durationMs: Number.isFinite(endMs) && Number.isFinite(startMs) ? Math.max(0, endMs - startMs) : null,
+    };
+  };
+
+  // 输出被截断、保存范围内连用例行都没有（如 pretest 阶段的 lint 报错极多把后面挤出保存范围）：
+  // lint 与测试各自的情况都无法判断——不得猜成「lint 失败、测试未运行」，如实说明并提 Bug（BUG-20261201-003）
+  if (code !== 0 && (!passMatch || !failMatch) && truncated && !hasCaseLines) {
+    const detail = `${truncNote}，保存范围内没有任何用例结果`;
+    run.exitCode = code;
+    run.durationMs = durationMs;
+    run.lint = { ok: null, error: `${detail}，无法判断 lint 与测试是否执行` }; // ok = null：未知，不是失败
+    run.test = { ran: false, pass: null, fail: null, output: outputText };
+    run.summary = `npm test 退出码 ${code}；${detail}，无法判断 lint 与测试是否执行`;
+    // BUG-20261204-007：本路径也会同步提 Bug——耗时改在提 Bug 前重算整轮，正文行与终态账本取同一值
+    durationMs = Date.now() - startedMs;
+    run.durationMs = durationMs;
+    const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], truncated: detail });
+    // 阶段结论（REQ-20261204-001 SPEC-05）：跟随既有判定如实记「无法判断」，不冒充失败；
+    // 两段耗时都记未记录（界面不显示时间）
+    stages.lint = { status: 'unknown', startedAt: stages.lint.startedAt, finishedAt: null, durationMs: null };
+    stages.test = { status: 'unknown', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: finishedAt, finishedAt, durationMs: 0 };
+    f_finishRun(dataDir, run.id, {
+      status: 'failed', finishedAt, exitCode: code, durationMs,
+      lint: run.lint, test: run.test, summary: run.summary,
+      failures: [], excludedCount: 0,
+      bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
+      stages,
+    });
+    return;
+  }
+
+  // lint 失败（npm test 前置检查非零且无 TAP 汇总）：测试未运行，确定性报错，不重跑（SPEC-09/10）
+  // 输出被截断的情况不走这里：有用法例行说明测试实际跑过，走下方的正常失败路径（汇总行丢了只是数字未知）
+  if (code !== 0 && (!passMatch || !failMatch) && !truncated) {
+    const lintError = f_lintErrorSummary(outputText);
+    run.exitCode = code;
+    run.durationMs = durationMs;
+    run.lint = { ok: false, error: lintError };
+    run.test = { ran: false, pass: null, fail: null, output: outputText };
+    run.summary = `lint 失败，测试未运行：${lintError}`;
+    // BUG-20261204-007：本路径也会同步提 Bug——耗时改在提 Bug 前重算整轮，正文行与终态账本取同一值
+    durationMs = Date.now() - startedMs;
+    run.durationMs = durationMs;
+    const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError });
+    // 阶段结论（REQ-20261204-001 SPEC-06）：静态检查失败（保留开始时间与耗时），全量测试与
+    // 失败重跑未执行（没有开始时间与耗时），汇总失败
+    stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt, durationMs };
+    stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: finishedAt, finishedAt, durationMs: 0 };
+    f_finishRun(dataDir, run.id, {
+      status: 'failed', finishedAt, exitCode: code, durationMs,
+      lint: run.lint, test: run.test, summary: run.summary,
+      failures: [], excludedCount: 0,
+      bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
+      stages,
+    });
+    return;
+  }
+
+  const rawPass = passMatch ? Number(passMatch[1]) : null;
+  const rawFail = failMatch ? Number(failMatch[1]) : null;
+  run.exitCode = code;
+  run.durationMs = durationMs;
+  run.lint = { ok: true, error: '' };
+  run.test = { ran: true, pass: rawPass, fail: rawFail, output: outputText };
+
+  // REQ-20261203-003 SPEC-03～06：首轮全量输出统一采集分支覆盖率与用例耗时
+  //（重跑轮次是单独的 node --test 进程，不并入统计；测试没跑的分支不采集）。
+  const branchCoverage = f_parseBranchCoverage(countSource);
+  const slowCases = f_parseCaseDurations(countSource).filter((c) => Number.isFinite(c.durationMs) && c.durationMs > 2000);
+  const coverage = f_buildCoverage(f_readLedger(dataDir), run, branchCoverage);
+  const extras = [f_coverageSummaryText(coverage), f_slowCasesSummaryText(slowCases)].filter(Boolean).join('；');
+
+  if (code === 0) {
+    // 汇总行被截掉时不拿「通过 未知 · 失败 未知」当结果，改为说明输出已截断（BUG-20261201-003）
+    run.summary = truncated ? `npm test 通过；${truncNote}` : `npm test 通过（通过 ${rawPass ?? '未知'} · 失败 ${rawFail ?? '未知'}）`;
+    // REQ-20261203-003 SPEC-01：运行成败只由全量阶段决定，不再执行变异测试阶段
+    if (extras) run.summary = `${run.summary}；${extras}`;
+    f_finishRun(dataDir, run.id, {
+      status: 'ok',
+      finishedAt: new Date().toISOString(),
+      exitCode: code,
+      durationMs,
+      lint: run.lint,
+      test: run.test,
+      summary: run.summary,
+      failures: [],
+      excludedCount: 0,
+      bugIds: [],
+      bugError: null,
+      rerun: { rounds: 0, passedOnRerun: [], output: '' },
+      coverage,
+      slowCases,
+      // 阶段结论（REQ-20261204-001 SPEC-05/10）：运行成功——静态检查与全量测试都记通过
+      //（两段编排后两段耗时都取自各自进程窗口）；失败重跑无需重跑；汇总通过
+      stages: {
+        lint: { ...stages.lint },
+        test: concludeTestStage('passed'),
+        rerun: { status: 'not-needed', startedAt: null, finishedAt: null, durationMs: null },
+        summary: { status: 'passed', startedAt: finishedAt, finishedAt, durationMs: 0 },
+      },
+    });
+    return;
+  }
+
+  // 测试有失败：归属判定 → 预期红灯排除（SPEC-06）→ 保留失败重跑（SPEC-10）→ 自动提 Bug（SPEC-09）。
+  // REQ-20261203-003 SPEC-01：失败重跑后不再接变异测试，运行成败只由全量阶段决定。
+  // 阶段结论（REQ-20261204-001）：全量测试有失败；重跑的轮次与文件进度由 f_rerunFailures
+  // 经 handle 即时落账
+  stages.lint = { ...stages.lint }; // 静态检查已在 lint 进程 close 时结论（通过）
+  stages.test = concludeTestStage('had-failures');
+  const items = f_listItemStates(dataDir);
+  const methodIndex = f_buildTestMethodIndex(dataDir, items);
+  const failures = i_parseTapFailures(countSource);
+  for (const f of failures) f_attributeFailure(f, items, methodIndex);
+  const kept = failures.filter((f) => !f.excluded);
+  const rerunExecuted = kept.length > 0; // f_rerunFailures 会就地清空 kept（转通过的移除），先记是否执行过
+  const rerun = rerunExecuted ? await f_rerunFailures({ projectRoot, failures: kept, handle }) : { rounds: 0, passedOnRerun: [], output: '' };
+  if (handle.aborted) return;
+  if (rerunExecuted) {
+    // 失败重跑阶段收尾（kept 已被重跑就地更新）：重跑后全部转通过记重跑后通过，仍有保留失败记仍有失败
+    const rerunEndIso = new Date().toISOString();
+    const rerunStartMs = Date.parse(stages.rerun.startedAt || rerunEndIso);
+    stages.rerun = {
+      ...stages.rerun,
+      status: kept.length === 0 ? 'passed-after-rerun' : 'failures-remain',
+      finishedAt: rerunEndIso,
+      durationMs: Number.isFinite(rerunStartMs) ? Math.max(0, Date.parse(rerunEndIso) - rerunStartMs) : null,
+    };
+  } else {
+    stages.rerun = { status: 'not-needed', startedAt: null, finishedAt: null, durationMs: null };
+  }
+  // 汇总阶段（REQ-20261204-001 SPEC-04）：从重跑结束（或全量结束）到写终态之间进入汇总并落账
+  const summaryStartIso = new Date().toISOString();
+  stages.summary = { status: 'running', startedAt: summaryStartIso, finishedAt: null, durationMs: null };
+  f_writeStages(dataDir, run.id, stages);
+  run.rerun = { rounds: rerun.rounds, passedOnRerun: rerun.passedOnRerun, output: rerun.output };
+  const excludedCount = failures.filter((f) => f.excluded).length;
+  run.failures = [...failures.filter((f) => f.excluded), ...kept]; // 被排除的与最终仍失败的都在明细可查
+  run.excludedCount = excludedCount;
+  const ok = kept.length === 0; // 失败用例重跑后全部通过 / 全是预期红灯 → 全量阶段算通过（退出码如实保留）
+  run.summary = ok
+    ? `npm test 退出码 ${code}，经重跑与预期红灯排除后无保留失败（通过 ${rawPass ?? '未知'} · 排除 ${excludedCount}）`
+    : `npm test 失败（保留 ${kept.length} 条失败用例 · 排除 ${excludedCount} 条预期红灯）`;
+  if (truncated) run.summary += `；${truncNote}`; // 汇总行被截掉：保留数来自保存范围内的失败明细，总数如实说未知
+  if (rerun.output) run.summary += `；${rerun.output}`;
+  if (extras) run.summary = `${run.summary}；${extras}`; // 耗时统计照常判定（SPEC-06），不因有失败用例而跳过
+  // BUG-20261204-007：终态「耗时」＝整轮（全量 + 失败用例重跑 + 自动提 Bug）——重跑结束后重算并
+  // 更新 run.durationMs（自动 Bug 正文「当次运行」行读取），账本、界面、复制文本因此与整轮一致；
+  // 无重跑轮次此值与全量段相等（EXPECT-02 口径不变），运行中记录不提前写值（EXPECT-03 不受影响）
+  durationMs = Date.now() - startedMs;
+  run.durationMs = durationMs;
+  const bug = ok ? { bugIds: [], error: null } : f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: kept, lintError: '' });
+  // 汇总阶段收尾：结论与本次运行结果一致（SPEC-05）
+  const summaryEndIso = new Date().toISOString();
+  // BUG-20261204-007：终态取值与 finishedAt 同一刻，账本内 durationMs ≡ finishedAt − startedAt
+  durationMs = Date.now() - startedMs;
+  run.durationMs = durationMs;
+  stages.summary = {
+    status: ok ? 'passed' : 'failed',
+    startedAt: summaryStartIso,
+    finishedAt: summaryEndIso,
+    durationMs: Math.max(0, Date.parse(summaryEndIso) - Date.parse(summaryStartIso)),
+  };
+  f_finishRun(dataDir, run.id, {
+    status: ok ? 'ok' : 'failed',
+    finishedAt: summaryEndIso,
+    exitCode: code,
+    durationMs,
+    lint: run.lint,
+    test: run.test,
+    summary: run.summary,
+    failures: run.failures,
+    excludedCount,
+    bugIds: bug.bugIds || [],
+    bugError: bug.error || null,
+    bugReturnError: bug.returnError || null,
+    rerun: run.rerun,
+    coverage,
+    slowCases,
+    stages,
+  });
+}
+
+// ---------- 到期判定与延后（SPEC-03/04/07） ----------
+
+// 私有：追加延后留痕并更新任务待重试态
+function f_deferTask({ ledger, cfg, task, atIso, reason, nextAttemptAt }) {
+  ledger.deferrals.push({ at: atIso, taskId: task.id, reason, nextAttemptAt });
+  f_trimLedger(ledger);
+  task.pendingRetry = { at: atIso, reason, nextAttemptAt, count: (task.pendingRetry && Number(task.pendingRetry.count) || 0) + 1 };
+  task.lastHandledAt = atIso; // 该触发分钟已处理（延后）
+  cfg.__dirty = true;
+  ledger.__dirty = true;
+}
+
+// 私有：单项目到期检查（每 tick 一次；同一分钟不重复触发；创建/启用分钟不回溯）。
+// REQ-20261201-011 MD-4：无运行中的定时测试时，先补做延后的合回再判定任务启动——补做先于
+// 下一次定时运行、两边不重叠。
+async function f_tickProject({ projectRoot, dataDir }) {
+  const ledger = f_readLedger(dataDir);
+  if (ledger.runs.some((r) => r && r.status === 'running')) return; // 已有运行：本 tick 不再判定（也不补做）
+  // BUG-20261210-001：补做改走异步合回后须等待完成——保证「补做先于下一次定时运行、两边不重叠」。
+  await f_catchUpMergeBacks({ projectRoot, dataDir });
+  const cfg = i_readTaskConfig(dataDir);
+  const tasks = cfg.tasks.filter((t) => t && t.enabled !== false);
+  if (!tasks.length) return;
+  const nowMs = Date.now();
+  const currentMinute = Math.floor(nowMs / 60000) * 60000;
+  delete cfg.__dirty;
+  delete ledger.__dirty;
+  for (const task of tasks) {
+    const pr = task.pendingRetry || null;
+    if (pr && nowMs < Date.parse(pr.nextAttemptAt)) continue; // 到下次尝试时间前不产生新的触发判定
+    const triggerIso = pr ? String(pr.nextAttemptAt) : null;
+    let candidateMs = null;
+    if (!pr) {
+      candidateMs = f_latestCronMinute(task.cron, nowMs);
+      if (candidateMs == null) continue;
+      const handledMs = task.lastHandledAt ? Date.parse(task.lastHandledAt) : null;
+      const actMs = Date.parse(task.activatedAt || task.createdAt || task.updatedAt);
+      const actMinute = Number.isFinite(actMs) ? Math.floor(actMs / 60000) * 60000 : 0;
+      if (handledMs != null ? candidateMs <= handledMs : candidateMs <= actMinute) continue;
+      if (candidateMs !== currentMinute) {
+        // 触发分钟已过而当前不在该分钟内：属错过（服务未运行 / 未轮询到该分钟）——
+        // 跳过并留痕、不补跑（SPEC-04）；该分钟之后等下一个 cron 触发点。
+        ledger.skipped.push({ at: new Date(candidateMs).toISOString(), taskId: task.id, taskName: task.name, reason: '服务未运行期间错过，跳过不补跑' });
+        while (ledger.skipped.length > SKIPPED_KEEP_LIMIT) ledger.skipped.shift();
+        task.lastHandledAt = new Date(candidateMs).toISOString();
+        cfg.__dirty = true;
+        ledger.__dirty = true;
+        continue;
+      }
+    }
+    const blocker = f_findCronBlocker(dataDir);
+    const atIso = pr ? triggerIso : new Date(candidateMs).toISOString();
+    if (blocker) {
+      const baseMs = pr ? Date.parse(pr.nextAttemptAt) : candidateMs;
+      f_deferTask({ ledger, cfg, task, atIso, reason: blocker.reason, nextAttemptAt: new Date(baseMs + RETRY_DELAY_MS).toISOString() });
+      continue;
+    }
+    // 空闲 → 启动（待重试场景以本次尝试时刻为触发时间；常规场景以 cron 触发分钟为准）
+    delete task.pendingRetry;
+    task.lastHandledAt = atIso;
+    cfg.__dirty = true;
+    if (ledger.__dirty) f_saveLedger(dataDir, ledger);
+    if (cfg.__dirty) f_saveTaskConfig(dataDir, cfg);
+    return f_startRun({ projectRoot, dataDir, task, triggerAt: atIso })?.completion;
+  }
+  if (ledger.__dirty) f_saveLedger(dataDir, ledger);
+  if (cfg.__dirty) f_saveTaskConfig(dataDir, cfg);
+}
+
+// ---------- 对外控制入口 ----------
+
+// setTimeout 的最大时延约 2^31-1 毫秒（约 24.8 天），更长的时延会被立即触发——下一次检查的
+// 等待超过该上限时按上限封顶（跨年 cron 的下一次到点在数月之外，封顶后到期检查每 24.8 天
+// 空跑一次重排，可忽略）。
+const f_MAX_TIMEOUT_MS = 2_147_483_647;
+
+// 私有：下一次「可能到点」检查的等待毫秒（REQ-20261208-006 SPEC-04：调度器按下一个可能到点
+// 时刻安排检查，不再固定间隔空转——空转时每 tick 都要重读执行账本与任务配置，拨快一小时会
+// 触发数万次检查）。逐个启用任务取最早的下一次可能到点：
+// - 有待重试（pendingRetry）：nextAttemptAt；
+// - 否则最近一次 cron 触发分钟（≤ 当前时刻）已越过已处理下限（到点未处理 / 错过待落「跳过」
+//   留痕）：立即检查（0）；
+// - 否则按 cron 表达式取严格晚于当前时刻的下一次触发分钟。
+// 没有任何已知到点时刻（无任务 / 全部停用）时按 ATB_CRON_TICK_MS 兜底节奏轮询——任务的增删改
+// 都会经 i_ensureCronLoop 重排，兜底只为拾取不经理由配置面的变化。
+function f_nextCheckDelayMs(dataDir, nowMs, tickMs) {
+  let earliestMs = Infinity;
+  const currentMinute = Math.floor(nowMs / 60000) * 60000;
+  for (const task of i_readTaskConfig(dataDir).tasks) {
+    if (!task || task.enabled === false) continue;
+    const pr = task.pendingRetry || null;
+    if (pr) {
+      const at = Date.parse(pr.nextAttemptAt);
+      if (Number.isFinite(at)) earliestMs = Math.min(earliestMs, Math.max(at, 0));
+      continue;
+    }
+    const handledMs = task.lastHandledAt ? Date.parse(task.lastHandledAt) : null;
+    const activatedMs = Date.parse(task.activatedAt || task.createdAt || task.updatedAt);
+    const floorMs = Math.max(handledMs != null && Number.isFinite(handledMs) ? handledMs : 0,
+      Number.isFinite(activatedMs) ? Math.floor(activatedMs / 60000) * 60000 : 0);
+    const candidateMs = f_latestCronMinute(task.cron, nowMs);
+    if (candidateMs != null && candidateMs > floorMs) return 0; // 本分钟到点 / 错过待落跳过留痕：立即检查
+    let nextMs = null;
+    try {
+      nextMs = CronExpressionParser.parse(String(task.cron), { currentDate: new Date(nowMs + 1) }).next().getTime();
+    } catch {
+      nextMs = null; // 表达式非法（创建时已校验，此处兜底）：该任务不参与下一次到点计算
+    }
+    if (nextMs != null) earliestMs = Math.min(earliestMs, nextMs);
+  }
+  if (!Number.isFinite(earliestMs)) return tickMs;
+  return Math.min(Math.max(earliestMs - nowMs, 0), f_MAX_TIMEOUT_MS);
+}
+
+// 内部：确保项目的到期检查循环在跑（ensure 语义：先清旧句柄再建新，服务/API 首次触达即启动；
+// REQ-20261208-006 SPEC-04 起按「下一个可能到点时刻」安排下一次检查而不是固定间隔空转——
+// 每次检查（或本轮到点运行收尾）完成后重排；ATB_CRON_TICK_MS 只作无已知到点时的兜底节奏
+// （缺省 30000ms，仅压缩等待、不改变语义）。运行中的到点检查按既有口径直接让路（f_tickProject
+// 的运行中早退），本轮运行收尾后才排下一次，避免运行期间按分钟空转探测。
+function i_ensureCronLoop({ projectRoot, dataDir }) {
+  const tickMs = Math.max(50, Number(process.env.ATB_CRON_TICK_MS || 30_000) || 30_000);
+  const existing = f_LOOPS.get(projectRoot);
+  if (existing) clearTimeout(existing);
+  const f_schedule = () => {
+    const delay = f_nextCheckDelayMs(dataDir, Date.now(), tickMs);
+    const timer = setTimeout(() => {
+      Promise.resolve(f_tickProject({ projectRoot, dataDir })).catch((e) => {
+        console.warn(`定时任务到期检查失败（${projectRoot}）：`, e && e.message ? e.message : e);
+      });
+      f_schedule();
+    }, delay);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    f_LOOPS.set(projectRoot, timer);
+  };
+  f_schedule();
+  return f_LOOPS.get(projectRoot);
+}
+
+// 内部：看板手动触发，检查和写入运行记录在同一次同步调用内完成。
+function i_triggerCronRun({ projectRoot, dataDir, taskId }) {
+  const task = i_readTaskConfig(dataDir).tasks.find((entry) => entry.id === taskId);
+  if (!task) throw new i_AtbError(`定时任务不存在：${taskId}`);
+  const running = f_readLedger(dataDir).runs.find((run) => run?.status === 'running');
+  if (running) return { ok: false, error: `定时测试运行中：${running.taskName}` };
+  const blocker = f_findCronBlocker(dataDir);
+  if (blocker) return { ok: false, error: blocker.reason };
+  const trigger = 'manual';
+  const { runId, completion } = f_startRun({ projectRoot, dataDir, task, triggerAt: new Date().toISOString(), trigger });
+  completion.catch((error) => console.warn(`定时测试执行失败（${projectRoot}）：`, error));
+  return { ok: true, runId, taskId, trigger };
+}
+
+// 内部：人工终止运行中的定时测试（SPEC-08）：整组终止子进程（BUG-20261204-006：不再只杀直接
+// 一层）、账本记 aborted（不记通过）
+function i_abortCronRun(dataDir) {
+  const ledger = f_readLedger(dataDir);
+  const running = ledger.runs.find((r) => r && r.status === 'running');
+  if (!running) return { ok: false, error: '当前没有运行中的定时测试' };
+  const handle = f_ACTIVE.get(dataDir);
+  if (handle && handle.runId === running.id) handle.aborted = true;
+  if (handle && handle.child) f_killCronChild(handle.child); // 子进程可能已自行退出（ESRCH 属预期终态），整组终止内部已兜底
+  const finishedAt = new Date().toISOString();
+  const startedMs = Date.parse(running.startedAt || finishedAt);
+  running.status = 'aborted';
+  running.finishedAt = finishedAt;
+  running.durationMs = Number.isFinite(startedMs) ? Math.max(0, Date.parse(finishedAt) - startedMs) : (running.durationMs ?? null);
+  running.summary = `已人工终止：${running.summary || '定时测试被人工终止，未等待其自然结束'}`;
+  // 阶段进度（REQ-20261204-001 SPEC-07）：正在进行的阶段记已终止（已用时间停止在终止时刻、
+  // 转为固定耗时），其后尚未开始的阶段记未执行；已出结论的阶段保持不变。旧记录没有 stages
+  // 字段时不改写（SPEC-08）；迟到的回调因 handle.aborted 直接返回，不改写这些记录
+  if (running.stages && typeof running.stages === 'object') {
+    const stages = running.stages;
+    let abortedSeen = false;
+    for (const key of ['lint', 'test', 'rerun', 'summary']) {
+      const st = stages[key];
+      if (!st || typeof st !== 'object') continue;
+      if (st.status === 'running') {
+        abortedSeen = true;
+        const stageStartMs = Date.parse(st.startedAt || finishedAt);
+        stages[key] = {
+          ...st,
+          status: 'aborted',
+          finishedAt,
+          durationMs: Number.isFinite(stageStartMs) ? Math.max(0, Date.parse(finishedAt) - stageStartMs) : null,
+        };
+      } else if (abortedSeen && st.status === 'pending') {
+        stages[key] = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+      }
+    }
+  }
+  f_saveLedger(dataDir, ledger);
+  if (f_ACTIVE.get(dataDir)?.runId === running.id) f_ACTIVE.delete(dataDir);
+  return { ok: true, runId: running.id };
+}
+
+// 内部：服务关停时整组结束全部运行中的定时测试子进程（BUG-20261204-006 EXPECT-02）。
+// 定时测试子进程句柄登记在 f_ACTIVE（进程内 Map），不经 server 的关停清单——关停时经此入口
+// 统一整组终止，与确认 / 核验测试子进程（server.mjs confirmTaskChildren 清单）同一时刻生效，
+// 服务重启 / 停止 / Electron 壳退出不再遗留孤儿测试进程。
+// 关停同时给句柄置 aborted（与人工终止同构）：被杀子进程的 close 迟到回调按 aborted 短路——
+// 重跑循环不再把「进程被杀」当未取得结果去起下一轮（SC-BUG6-QA06：关停窗口内新起的进程
+// 之后无人结束，正是本单要消除的遗留形态）；执行收尾也不改写账本、不自动提 Bug，关停后
+// 账本遗留 running 的处理沿 README EXPECT-02 既定边界（人工终止清账）。
+function i_killActiveCronChildren() {
+  for (const handle of f_ACTIVE.values()) {
+    if (!handle) continue;
+    handle.aborted = true;
+    if (handle.child) f_killCronChild(handle.child);
+  }
+}
+
+export {
+  i_readTaskConfig,
+  i_createCronTask,
+  i_updateCronTask,
+  i_deleteCronTask,
+  i_cronTasksView,
+  i_cronRunDetailView,
+  i_cronGlobalView,
+  i_cronRunBlock,
+  i_ensureCronLoop,
+  i_abortCronRun,
+  i_killActiveCronChildren,
+  i_triggerCronRun,
+  i_cronIdleCatchUp,
+};

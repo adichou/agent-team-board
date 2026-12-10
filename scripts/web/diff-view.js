@@ -15,7 +15,7 @@
   const NEW_FILE_NOTICE = '（新文件，未纳入版本控制）';
   const EMPTY_DIFF_TEXT = '（与 HEAD 一致：无差异——可能已补交入库）';
 
-  function esc(s) {
+  function i_esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
@@ -134,7 +134,7 @@
 
   function hlCode(hl, side) {
     const mid = side === 'old' ? hl.oldMid : hl.newMid;
-    return `${esc(hl.pre)}<span class="dv-ch">${esc(mid)}</span>${esc(hl.post)}`;
+    return `${i_esc(hl.pre)}<span class="dv-ch">${i_esc(mid)}</span>${i_esc(hl.post)}`;
   }
 
   // ---------- 渲染 ----------
@@ -144,7 +144,7 @@
   }
 
   function spanRow(viewCls, type, text) {
-    return `<div class="dv-row ${viewCls} dv-${type}"><code class="dv-code">${esc(text)}</code></div>`;
+    return `<div class="dv-row ${viewCls} dv-${type}"><code class="dv-code">${i_esc(text)}</code></div>`;
   }
 
   function foldRowHtml(viewCls, s) {
@@ -156,7 +156,7 @@
     if (r.type === 'meta' || r.type === 'hunk' || r.type === 'note') return spanRow('dv-u-row', r.type, r.text);
     const sign = r.type === 'add' ? '+' : r.type === 'del' ? '-' : ' ';
     const signCls = r.type === 'add' ? ' dv-s-add' : r.type === 'del' ? ' dv-s-del' : '';
-    let code = esc(r.text);
+    let code = i_esc(r.text);
     const p = pair.get(i);
     if (p != null) {
       // 配对方向按行类型对齐（删除行 = 旧侧，新增行 = 新侧），两行算同一对 (del, add)
@@ -193,12 +193,12 @@
     let right = '';
     if (dl && al) {
       const hl = highlightPair(dl.text, al.text);
-      left = hl ? hlCode(hl, 'old') : esc(dl.text);
-      right = hl ? hlCode(hl, 'new') : esc(al.text);
+      left = hl ? hlCode(hl, 'old') : i_esc(dl.text);
+      right = hl ? hlCode(hl, 'new') : i_esc(al.text);
     } else if (dl) {
-      left = esc(dl.text);
+      left = i_esc(dl.text);
     } else {
-      right = esc(al.text);
+      right = i_esc(al.text);
     }
     return `<div class="dv-row dv-s-row ${kind}">`
       + `<span class="dv-no">${dl ? dl.oldLine ?? '' : ''}</span>`
@@ -230,7 +230,7 @@
         continue;
       }
       if (r.type === 'ctx') {
-        out.push(`<div class="dv-row dv-s-row dv-ctx"><span class="dv-no">${r.oldLine ?? ''}</span><code class="dv-old">${esc(r.text)}</code><span class="dv-gap"></span><span class="dv-no">${r.newLine ?? ''}</span><code class="dv-new">${esc(r.text)}</code></div>`);
+        out.push(`<div class="dv-row dv-s-row dv-ctx"><span class="dv-no">${r.oldLine ?? ''}</span><code class="dv-old">${i_esc(r.text)}</code><span class="dv-gap"></span><span class="dv-no">${r.newLine ?? ''}</span><code class="dv-new">${i_esc(r.text)}</code></div>`);
         i++;
         continue;
       }
@@ -262,10 +262,10 @@
     const prev = box.querySelector?.('.dv-body');
     const top = prev && typeof prev.scrollTop === 'number' ? prev.scrollTop : 0;
     const body = st.view === 'split' ? renderSplit(st.model, st.expanded) : renderUnified(st.model, st.expanded);
-    box.innerHTML = `<div class="dv-head"><span class="dv-title">${esc(st.path ?? '')}（工作区 vs Git 基线）</span><span class="dv-seg" role="group" aria-label="视图切换"><button type="button" data-dv-view="unified" aria-pressed="${st.view !== 'split'}">统一</button><button type="button" data-dv-view="split" aria-pressed="${st.view === 'split'}">并排</button></span></div><div class="dv-body">${body}</div>`;
+    box.innerHTML = `<div class="dv-head"><span class="dv-title">${i_esc(st.path ?? '')}（工作区 vs Git 基线）</span><span class="dv-seg" role="group" aria-label="视图切换"><button type="button" data-dv-view="unified" aria-pressed="${st.view !== 'split'}">统一</button><button type="button" data-dv-view="split" aria-pressed="${st.view === 'split'}">并排</button></span></div><div class="dv-body">${body}</div>`;
     const nb = box.querySelector?.('.dv-body');
     if (nb && top) {
-      try { nb.scrollTop = top; } catch { /* 假 DOM / 部分环境无 scrollTop */ }
+      try { nb.scrollTop = top; } catch (error) { console.debug('diff-view：滚动位置回填失败（假 DOM / 环境不支持 scrollTop），忽略', error); }
     }
   }
 
@@ -285,16 +285,16 @@
     if (!st.bound) {
       // 事件委托：视图切换 / 折叠段就地展开（不重置其余折叠与滚动）
       box.addEventListener('click', (e) => {
-        const el = e && e.target && typeof e.target.closest === 'function'
+        const i_el = e && e.target && typeof e.target.closest === 'function'
           ? e.target.closest('[data-dv-view],[data-dv-unfold]') : null;
-        if (!el || !el.dataset) return;
-        if (el.dataset.dvView) {
-          st.view = el.dataset.dvView === 'split' ? 'split' : 'unified';
+        if (!i_el || !i_el.dataset) return;
+        if (i_el.dataset.dvView) {
+          st.view = i_el.dataset.dvView === 'split' ? 'split' : 'unified';
           renderBox(box, st);
           return;
         }
-        if (el.dataset.dvUnfold) {
-          st.expanded.add(el.dataset.dvUnfold);
+        if (i_el.dataset.dvUnfold) {
+          st.expanded.add(i_el.dataset.dvUnfold);
           renderBox(box, st);
         }
       });
@@ -313,7 +313,7 @@
     renderUnified,
     renderSplit,
     mount,
-    esc,
+    esc: i_esc,
   };
 
   if (typeof window !== 'undefined') window.ATBDiffView = ATBDiffView;

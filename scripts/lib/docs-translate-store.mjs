@@ -12,47 +12,47 @@
 // 锁生命周期：start 占用 → done/fail 释放；无超时自动接管，中断悬挂由任务面板暴露 owner
 // 人工核对后 fail 收尾再重启（已 translated 文件跨 run 保留，可续跑）。
 
-import fs from 'node:fs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { AtbError, acquireLock, writeJsonAtomic } from './core.mjs';
-import { publishDocFiles, docLangsOf } from './publish-flow.mjs';
+import { i_AtbError, i_acquireLock, i_writeJsonAtomic } from './core.mjs';
+import { i_publishDocFiles, i_docLangsOf } from './publish-flow.mjs';
 
-export const TRANSLATE_FILE_STATES = ['pending', 'translating', 'translated'];
-export const TRANSLATE_RUN_PHASES = ['running', 'done', 'failed'];
-export const TRANSLATE_REASON_MAX_CHARS = 200;
+const f_TRANSLATE_FILE_STATES = ['pending', 'translating', 'translated'];
+const f_TRANSLATE_RUN_PHASES = ['running', 'done', 'failed'];
+const f_TRANSLATE_REASON_MAX_CHARS = 200;
 
-const readJson = (file) => {
+const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
     return null;
   }
 };
-const nowIso = () => new Date().toISOString();
+const f_nowIso = () => new Date().toISOString();
 
-export function docsTranslateDir(dataDir) {
+function f_docsTranslateDir(dataDir) {
   return path.join(dataDir, 'runtime', 'docs-translate');
 }
-export function docsTranslateRunsDir(dataDir) {
-  return path.join(docsTranslateDir(dataDir), 'runs');
+function f_docsTranslateRunsDir(dataDir) {
+  return path.join(f_docsTranslateDir(dataDir), 'runs');
 }
-export function docsTranslateRunDir(dataDir, runId) {
-  if (!/^tr-\d{8}-\d{6}-[0-9a-f]{4,}$/.test(String(runId))) throw new AtbError(`非法 runId：${runId}`);
-  return path.join(docsTranslateRunsDir(dataDir), runId);
+function f_docsTranslateRunDir(dataDir, runId) {
+  if (!/^tr-\d{8}-\d{6}-[0-9a-f]{4,}$/.test(String(runId))) throw new i_AtbError(`非法 runId：${runId}`);
+  return path.join(f_docsTranslateRunsDir(dataDir), runId);
 }
 
 // 幂等初始化：目录 + .gitignore（执行账本不进版本控制）
-export function ensureDocsTranslate(dataDir) {
-  fs.mkdirSync(docsTranslateRunsDir(dataDir), { recursive: true });
+function f_ensureDocsTranslate(dataDir) {
+  fs.mkdirSync(f_docsTranslateRunsDir(dataDir), { recursive: true });
   const gi = path.join(dataDir, 'runtime', '.gitignore');
   const wanted = 'docs-translate/runs/';
   let cur = '';
-  try { cur = fs.readFileSync(gi, 'utf8'); } catch {}
+  try { cur = fs.readFileSync(gi, 'utf8'); } catch { cur = ''; } // .gitignore 缺失：视为空文件，由下方统一补写
   if (!cur.split('\n').includes(wanted)) fs.writeFileSync(gi, cur.replace(/\n*$/, '\n') + wanted + '\n');
 }
 
-function newRunId() {
+function f_newRunId() {
   const d = new Date();
   const p = (n, l = 2) => String(n).padStart(l, '0');
   const rand = crypto.randomBytes(2).toString('hex');
@@ -61,52 +61,56 @@ function newRunId() {
 
 // ---------- 独立锁（.locks/translate.lock） ----------
 
-function translateLockPath(dataDir) {
+function f_translateLockPath(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'translate.lock');
 }
-function readTranslateLock(dataDir) {
+function f_readTranslateLock(dataDir) {
   try {
-    return JSON.parse(fs.readFileSync(translateLockPath(dataDir), 'utf8'));
+    return JSON.parse(fs.readFileSync(f_translateLockPath(dataDir), 'utf8'));
   } catch {
     return null;
   }
 }
-function releaseTranslateLockIf(dataDir, pred) {
-  const lock = readTranslateLock(dataDir);
+function f_releaseTranslateLockIf(dataDir, pred) {
+  const lock = f_readTranslateLock(dataDir);
   if (lock && pred(lock)) {
-    try { fs.unlinkSync(translateLockPath(dataDir)); } catch { /* 已释放 */ }
+    try {
+      fs.unlinkSync(f_translateLockPath(dataDir));
+    } catch (error) {
+      console.warn('翻译锁文件清理失败（不阻断，后续加锁走陈旧锁判定）', error); // 并发下锁可能已被对方释放
+    }
   }
 }
 
 // ---------- 账本读写 ----------
 
-export function getTranslateRun(dataDir, runId) {
-  const r = readJson(path.join(docsTranslateRunDir(dataDir, runId), 'run.json'));
-  if (!r || r.runId !== runId) throw new AtbError(`找不到 AI 翻译执行：${runId}`);
+export function i_getTranslateRun(dataDir, runId) {
+  const r = f_readJson(path.join(f_docsTranslateRunDir(dataDir, runId), 'run.json'));
+  if (!r || r.runId !== runId) throw new i_AtbError(`找不到 AI 翻译执行：${runId}`);
   return r;
 }
 
-function saveTranslateRun(dataDir, run) {
-  run.updatedAt = nowIso();
-  writeJsonAtomic(path.join(docsTranslateRunDir(dataDir, run.runId), 'run.json'), run);
+function f_saveTranslateRun(dataDir, run) {
+  run.updatedAt = f_nowIso();
+  i_writeJsonAtomic(path.join(f_docsTranslateRunDir(dataDir, run.runId), 'run.json'), run);
 }
 
-function listTranslateRuns(dataDir) {
-  const dir = docsTranslateRunsDir(dataDir);
+function f_listTranslateRuns(dataDir) {
+  const dir = f_docsTranslateRunsDir(dataDir);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir)
-    .map((n) => readJson(path.join(dir, n, 'run.json')))
+    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
     .filter(Boolean)
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 
-export function unfinishedTranslateRuns(dataDir) {
-  return listTranslateRuns(dataDir).filter((r) => r.phase === 'running');
+export function i_unfinishedTranslateRuns(dataDir) {
+  return f_listTranslateRuns(dataDir).filter((r) => r.phase === 'running');
 }
 
 // 最新 run（任意状态）：文档编写页 / 任务模块的展示口径（进行中 / 失败 / 已完成）
-export function latestTranslateRun(dataDir, verId = null) {
-  const runs = verId ? listTranslateRuns(dataDir).filter((r) => r.verId === verId) : listTranslateRuns(dataDir);
+export function i_latestTranslateRun(dataDir, verId = null) {
+  const runs = verId ? f_listTranslateRuns(dataDir).filter((r) => r.verId === verId) : f_listTranslateRuns(dataDir);
   return runs.length ? runs[runs.length - 1] : null;
 }
 
@@ -115,33 +119,35 @@ export function latestTranslateRun(dataDir, verId = null) {
 // 剩余语言文件清单（语言集其余语言的全部非单文件文件）：翻译账本只装这些文件——
 // 默认语言文件属阶段一（AI 总结 + 审查），不经翻译产出；单文件类（LICENSE，
 // REQ-20260922-002 口径 B）不进 AI 翻译，同样排除；BUG-20260922-002 起自定义文档其余
-// 语言份 <KEY>_<lang>.md 进入（与标准 4 类同口径，随 customDocs 展开）。
-function restLangFiles(langs, customDocs = []) {
-  const ls = docLangsOf({ langs });
-  return publishDocFiles(ls, customDocs).filter((f) => f.lang != null && f.lang !== ls[0]);
+// 语言份 <KEY>_<lang>.md 进入（与标准 4 类同口径，随 customDocs 展开）；
+// REQ-20261201-008 起带教程计划 GUIDE 其余语言份 GUIDE_<lang>.md 同样进入（guide 标记）。
+function f_restLangFiles(langs, customDocs = [], guide = false) {
+  const ls = i_docLangsOf({ langs });
+  return i_publishDocFiles(ls, customDocs, guide).filter((f) => f.lang != null && f.lang !== ls[0]);
 }
 
 // 启动一轮 AI 翻译：按语言集展开**剩余语言**非单文件文件全部 pending（BUG-20260922-002
-// 起含自定义文档其余语言 <KEY>_<lang>.md），占用独立锁。同一时间至多一个进行中的 run
+// 起含自定义文档其余语言 <KEY>_<lang>.md；REQ-20261201-008 起带教程计划含 GUIDE_<lang>.md），
+// 占用独立锁。同一时间至多一个进行中的 run
 //（锁单一，跨版本亦互斥）；重复 start 报错不排队。单语言集（无剩余语言）报错——没有可
 // 翻译文件。解锁前置（默认语言非单文件全审，含自定义默认语言份）由调用方（server /
 // atb CLI）按 evaluateDocsFlow.canTranslate 门禁校验，账本不重复求值。
-export function createTranslateRun(dataDir, { verId, owner, langs, customDocs = [] } = {}) {
+export function i_createTranslateRun(dataDir, { verId, owner, langs, customDocs = [], guide = false } = {}) {
   const id = String(verId || '').trim();
-  if (!/^BLD-\d{8}-\d{3,}$/.test(id)) throw new AtbError(`版本计划号非法：${id || '（空）'}（形如 BLD-YYYYMMDD-NNN）`);
-  ensureDocsTranslate(dataDir);
-  const files = restLangFiles(langs, customDocs);
+  if (!/^BLD-\d{8}-\d{3,}$/.test(id)) throw new i_AtbError(`版本计划号非法：${id || '（空）'}（形如 BLD-YYYYMMDD-NNN）`);
+  f_ensureDocsTranslate(dataDir);
+  const files = f_restLangFiles(langs, customDocs, guide);
   if (!files.length) {
-    throw new AtbError('语言集只有一个语言：无剩余语言文档可翻译（AI 翻译服务于语言集其余语言）');
+    throw new i_AtbError('语言集只有一个语言：无剩余语言文档可翻译（AI 翻译服务于语言集其余语言）');
   }
-  const active = unfinishedTranslateRuns(dataDir);
+  const active = i_unfinishedTranslateRuns(dataDir);
   if (active.length) {
-    throw new AtbError(
+    throw new i_AtbError(
       `已有进行中的 AI 翻译任务（${active[0].verId}，owner ${active[0].owner}）：同一时间只有一轮执行；` +
       '请先完成或收尾当前任务后再启动',
     );
   }
-  const runId = newRunId();
+  const runId = f_newRunId();
   const ledger = {};
   for (const f of files) ledger[f.file] = 'pending';
   const run = {
@@ -151,46 +157,46 @@ export function createTranslateRun(dataDir, { verId, owner, langs, customDocs = 
     owner: String(owner || 'translate').slice(0, 80),
     phase: 'running',
     files: ledger,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-    startedAt: nowIso(),
+    createdAt: f_nowIso(),
+    updatedAt: f_nowIso(),
+    startedAt: f_nowIso(),
     finishedAt: null,
     summary: null,
     reason: null,
   };
-  fs.mkdirSync(docsTranslateRunDir(dataDir, runId), { recursive: true });
-  saveTranslateRun(dataDir, run);
-  acquireLock(translateLockPath(dataDir), Infinity, { kind: 'translate', runId, owner: run.owner, at: nowIso() });
+  fs.mkdirSync(f_docsTranslateRunDir(dataDir, runId), { recursive: true });
+  f_saveTranslateRun(dataDir, run);
+  i_acquireLock(f_translateLockPath(dataDir), Infinity, { kind: 'translate', runId, owner: run.owner, at: f_nowIso() });
   return run;
 }
 
 // 逐文件进度回执：translating（开始翻译该文件）/ translated（该文件翻译完成，待人工审核）。
 // 按 run 自身 files 账本校验（默认语言文件 / 集外文件不在翻译目标内）。
-export function markTranslateFile(dataDir, runId, file, state) {
-  if (!TRANSLATE_FILE_STATES.includes(state) || state === 'pending') {
-    throw new AtbError(`state 必须是 ${TRANSLATE_FILE_STATES.filter((s) => s !== 'pending').join(' | ')}，得到：${state}`);
+export function i_markTranslateFile(dataDir, runId, file, state) {
+  if (!f_TRANSLATE_FILE_STATES.includes(state) || state === 'pending') {
+    throw new i_AtbError(`state 必须是 ${f_TRANSLATE_FILE_STATES.filter((s) => s !== 'pending').join(' | ')}，得到：${state}`);
   }
-  const run = getTranslateRun(dataDir, runId);
+  const run = i_getTranslateRun(dataDir, runId);
   if (!Object.prototype.hasOwnProperty.call(run.files || {}, String(file || ''))) {
-    throw new AtbError(`非 AI 翻译目标文件：${file}（仅语言集剩余语言文档可回执，默认语言文件不经翻译产出）`);
+    throw new i_AtbError(`非 AI 翻译目标文件：${file}（仅语言集剩余语言文档可回执，默认语言文件不经翻译产出）`);
   }
-  if (run.phase !== 'running') throw new AtbError(`运行 ${runId} 已收尾（${run.phase}）：不能再回执文件进度`);
+  if (run.phase !== 'running') throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}）：不能再回执文件进度`);
   run.files[file] = state;
-  saveTranslateRun(dataDir, run);
+  f_saveTranslateRun(dataDir, run);
   return run;
 }
 
 // 收尾：done（本轮翻译完成）/ failed（中断，残留 translating 回退 pending，不悬挂「正在
 // 翻译」；已 translated 跨 run 保留可续跑）。收尾释放独立锁。
-export function finishTranslateRun(dataDir, runId, { result, summary = '', reason = '' } = {}) {
-  const run = getTranslateRun(dataDir, runId);
-  if (TRANSLATE_RUN_PHASES.includes(run.phase) && run.phase !== 'running') {
-    throw new AtbError(`运行 ${runId} 已收尾（${run.phase}），同一运行不得重复回执`);
+export function i_finishTranslateRun(dataDir, runId, { result, summary = '', reason = '' } = {}) {
+  const run = i_getTranslateRun(dataDir, runId);
+  if (f_TRANSLATE_RUN_PHASES.includes(run.phase) && run.phase !== 'running') {
+    throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}），同一运行不得重复回执`);
   }
   if (result === 'done') {
     const s = String(summary || '').trim();
-    if (!s) throw new AtbError('done 回执必须携带 summary（要点，≤200 字）');
-    if ([...s].length > TRANSLATE_REASON_MAX_CHARS) throw new AtbError(`summary 超过 ${TRANSLATE_REASON_MAX_CHARS} 字`);
+    if (!s) throw new i_AtbError('done 回执必须携带 summary（要点，≤200 字）');
+    if ([...s].length > f_TRANSLATE_REASON_MAX_CHARS) throw new i_AtbError(`summary 超过 ${f_TRANSLATE_REASON_MAX_CHARS} 字`);
     run.phase = 'done';
     run.summary = s;
     for (const f of Object.keys(run.files)) {
@@ -198,19 +204,19 @@ export function finishTranslateRun(dataDir, runId, { result, summary = '', reaso
     }
   } else if (result === 'failed') {
     const rsn = String(reason || '').trim();
-    if (!rsn) throw new AtbError('failed 回执必须携带简短 reason（≤200 字）');
-    if ([...rsn].length > TRANSLATE_REASON_MAX_CHARS) throw new AtbError(`reason 超过 ${TRANSLATE_REASON_MAX_CHARS} 字`);
+    if (!rsn) throw new i_AtbError('failed 回执必须携带简短 reason（≤200 字）');
+    if ([...rsn].length > f_TRANSLATE_REASON_MAX_CHARS) throw new i_AtbError(`reason 超过 ${f_TRANSLATE_REASON_MAX_CHARS} 字`);
     run.phase = 'failed';
     run.reason = rsn;
     for (const f of Object.keys(run.files)) {
       if (run.files[f] === 'translating') run.files[f] = 'pending'; // 中断不悬挂「正在翻译」
     }
   } else {
-    throw new AtbError(`result 必须是 done | failed，得到：${result}`);
+    throw new i_AtbError(`result 必须是 done | failed，得到：${result}`);
   }
-  run.finishedAt = nowIso();
-  saveTranslateRun(dataDir, run);
-  releaseTranslateLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+  run.finishedAt = f_nowIso();
+  f_saveTranslateRun(dataDir, run);
+  f_releaseTranslateLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return run;
 }
 
@@ -218,10 +224,10 @@ export function finishTranslateRun(dataDir, runId, { result, summary = '', reaso
 
 // 版本聚合标记：translated = 任一 run 曾标记完成（跨 run 保留，重启不回退已翻译状态）；
 // translating = 活动 run（phase=running）正在翻译的文件（终态 run 不占——不悬挂）。
-export function translateMarksForVer(dataDir, verId) {
+export function i_translateMarksForVer(dataDir, verId) {
   const translated = new Set();
   const translating = new Set();
-  for (const run of listTranslateRuns(dataDir)) {
+  for (const run of f_listTranslateRuns(dataDir)) {
     if (run.verId !== String(verId || '')) continue;
     for (const [file, st] of Object.entries(run.files || {})) {
       if (st === 'translated') translated.add(file);
@@ -238,7 +244,7 @@ export function translateMarksForVer(dataDir, verId) {
 // ---------- 视图（文档编写页 / 任务模块） ----------
 
 // 面板视图：进度计数（total 按账本文件数动态——4 × (N−1)）+ 当前文件 + 独立锁标注数据。
-export function translateRunView(run) {
+export function i_translateRunView(run) {
   if (!run) return null;
   const files = Object.entries(run.files || {});
   const translated = files.filter(([, s]) => s === 'translated').length;
@@ -263,8 +269,8 @@ export function translateRunView(run) {
 
 // 全局任务面板简报（与 summaryBrief 同席）：仅未收尾 run 进全局，收尾（done/failed）即移出。
 // 前端按 kind=translate 分支渲染版本号与进度（verId 非 REQ/BUG 编号，不带条目跳转挂点）。
-export function translateBrief(run) {
-  const view = translateRunView(run);
+export function i_translateBrief(run) {
+  const view = i_translateRunView(run);
   if (!view) return null;
   return {
     kind: 'translate',

@@ -1,0 +1,296 @@
+## 概览
+
+- 关联提交：3 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：6 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：6（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- f9c1033 test: 将测试用例注释规范开放给 ATB 管理的仓库 REQ-20261204-003
+  - `scripts/tests/bin/commands/test-comments-skill-req-20261204-003.test.mjs`（新增文件）：新增用例「SC-01 分发包收录通用注释规范文档且真源唯一」「SC-02 通用规范覆盖四要素、用例体内标注与单号归属规则」「SC-03 通用规范提供 node:test 与 Swift @Test 双语言示例」「SC-04 三个入口文档链接到同一份通用规范」「SC-05 四份文档的站内链接在分发包内全部有效」「SC-06 本体测试规范保留专属要求并新增通用规范入口」；行 +188 −0
+    - + // 覆盖面：通用测试用例注释规范的分发包收录、正文要点、node:test 与 Swift @Test 双语言示例、
+    - + // 三入口链接与包内链接解析、ATB 本体专属要求的保留。经模拟 npm 生成的真实分发产物验证，
+    - + // 环境边界走 litenvi-node 的 lite 门面；不修改任何业务文件。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import path from 'node:path';
+    - + import liteFs from 'litenvi-node/lite-fs.mjs';
+    - + import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+    - + import { liteProcess } from 'litenvi-node/lite-process.mjs';
+    - + import { i_resetHookWorld, i_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';
+    - + import { i_packAtbSnapshot } from '../../lib/npm-atb-snapshot.mjs';
+    - + 
+    - + const f_DOC = 'skills/litenvi-refine/references/test-comments.md';
+    - + const f_TITLE = '# 测试用例注释通用规范';
+    - + const f_MAIN_SKILL = 'skills/agent-team-board/SKILL.md';
+    - + const f_REFINE_SKILL = 'skills/litenvi-refine/SKILL.md';
+    - + const f_ATB_SPEC = 'skills/agent-team-board/atb-test-writing.md';
+    - + 
+    - + // 私有：取文档里的站内相对链接（去掉锚点，排除外网地址），供用例逐个判断是否有效。
+    - + function f_relativeLinks(text) {
+    - +   return [...text.matchAll(/\]\(([^)\s]+)\)/g)]
+    - +     .map(match => match[1].replace(/#[^/]*$/, '').replace(/^\.\//, ''))
+    - +     .filter(target => target !== '' && !/^[a-z][a-z0-9+.-]*:/i.test(target));
+    - + }
+    - + 
+    - + // 私有：装配测试世界并登记清理；不带断言。
+    - + function f_setup(t) {
+    - +   i_resetHookWorld();
+    - +   liteProcess.t_mock({ cwd: i_MOCK_PROJECT_ROOT });
+    - +   t.after(() => { liteChildProcess.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock(); });
+    - + }
+    - + 
+    - + // 私有：生成包快照并给出包内文件名集合；断言留在各用例中。
+    - + function f_pack(t) {
+    - +   f_setup(t);
+    - +   const packed = i_packAtbSnapshot();
+    - +   const names = packed.report ? new Set(packed.report.files.map(file => file.path)) : new Set();
+    - +   return { ...packed, names };
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-01 模拟 npm pack 生成分发包，检查通用注释规范的收录与真源唯一。
+    - +  * 输入：【文件】真实项目根与发布清单；【命令】模拟 npm pack。
+    - +  * 预期：包内包含 skills/litenvi-refine/references/test-comments.md 且标题正确；包内含该标题正文的 .md 只有这一份。
+    - +  * 单号：REQ-20261204-003
+    - +  */
+    - + test('SC-01 分发包收录通用注释规范文档且真源唯一', function testGenericDocShippedOnce(t) {
+    - +   // 输入：生产仓库文件与发布清单，经模拟 npm 生成包快照。
+    - +   const { result, read, names } = f_pack(t);
+    - + 
+    - +   // 预期 1：打包成功且包内存在通用规范文档。
+    - +   assert.equal(result.status, 0, `模拟 npm 应生成安装包：${result.stderr}`);
+    - +   assert.ok(names.has(f_DOC), `分发包应包含通用注释规范 ${f_DOC}`);
+    - + 
+    - +   // 预期 2：文档标题为「测试用例注释通用规范」，且包内含该标题的文件只有这一份真源。
+    - +   const doc = read(f_DOC);
+    - +   assert.ok(doc.includes(f_TITLE), `${f_DOC} 应是标题为「测试用例注释通用规范」的规范正文`);
+    - +   const titled = [...names].filter(name => name.endsWith('.md') && read(name).includes(f_TITLE));
+    - +   assert.deepEqual(titled, [f_DOC], `包内含通用规范标题正文的文件应只有真源：${titled.join('、')}`);
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-02 读取分发包中的通用规范正文，检查四要素标注、用例体内标注与单号归属规则。
+    - +  * 输入：【文件】真实项目根；【命令】模拟 npm pack。
+    - +  * 预期：正文覆盖「场景：」「输入：」「预期：」「单号：」四要素与「预期 1：」式逐项预期，并写明单号有归属填实际 REQ-/BUG-、无归属可省略。
+    - +  * 单号：REQ-20261204-003
+    - +  */
+    - + test('SC-02 通用规范覆盖四要素、用例体内标注与单号归属规则', function testGenericDocCoversCommentFormat(t) {
+    - +   // 输入：经模拟 npm 生成的包内通用规范正文。
+    - +   const { result, read, names } = f_pack(t);
+    - + 
+    - +   assert.equal(result.status, 0, `模拟 npm 应生成安装包：${result.stderr}`);
+    - +   assert.ok(names.has(f_DOC), `检查正文前分发包应已有 ${f_DOC}`);
+    - +   const doc = read(f_DOC);
+    - + 
+    - +   // 预期 1：四要素标注全部覆盖。
+    - +   for (const element of ['场景：', '输入：', '预期：', '单号：']) {
+    - +     assert.ok(doc.includes(element), `通用规范应说明四要素标注 ${element}`);
+    - +   }
+    - + 
+    - +   // 预期 2：用例体内「预期 1：」式逐项预期标注有说明。
+    - +   assert.match(doc, /预期\s*1[:：]/, '通用规范应说明用例体内「预期 1：」式逐项预期标注');
+    - + 
+    - +   // 预期 3：单号规则——有归属填实际 REQ-/BUG- 编号，无归属可省略。
+    - +   assert.match(doc, /REQ-|BUG-/, '通用规范应说明有归属条目时填写实际 REQ-/BUG- 单号');
+    - +   assert.match(doc, /无归属|没有归属/, '通用规范应说明无归属条目时单号可省略');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-03 读取分发包中的通用规范正文，检查 node:test 与 Swift @Test 双语言示例及本体边界说明。
+    - +  * 输入：【文件】真实项目根；【命令】模拟 npm pack。
+    - +  * 预期：正文含 node:test 的 test('…') 注册示例与 Swift 的 @Test + func 示例，并注明本体开发另遵循 atb-test-writing.md。
+    - +  * 单号：REQ-20261204-003
+    - +  */
+    - + test('SC-03 通用规范提供 node:test 与 Swift @Test 双语言示例', function testGenericDocHasBothLanguageExamples(t) {
+    - +   // 输入：经模拟 npm 生成的包内通用规范正文。
+    - +   const { result, read, names } = f_pack(t);
+    - + 
+    - +   assert.equal(result.status, 0, `模拟 npm 应生成安装包：${result.stderr}`);
+    - +   assert.ok(names.has(f_DOC), `检查示例前分发包应已有 ${f_DOC}`);
+    - +   const doc = read(f_DOC);
+    - + 
+    - +   // 预期 1：node:test 示例——模块来源与 test('…') 注册写法。
+    - +   assert.match(doc, /node:test/, '通用规范应包含 node:test 示例');
+    - +   assert.match(doc, /test\(\s*['"`]/, 'node:test 示例应展示 test 的注册写法');
+    - + 
+    - +   // 预期 2：Swift Testing 示例——@Test 属性与函数定义。
+    - +   assert.match(doc, /@Test/, '通用规范应包含 Swift @Test 示例');
+    - +   assert.match(doc, /func\s+\w+\s*\(/, 'Swift 示例应展示 @Test 函数定义');
+    - + 
+    - +   // 预期 3：与本体规范的边界——注明 ATB 本体开发另遵循 atb-test-writing.md。
+    - +   assert.match(doc, /atb-test-writing/, '通用规范应注明 ATB 本体开发另遵循 atb-test-writing.md');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-04 读取三份入口文档的站内相对链接，检查都落到同一份通用规范。
+    - +  * 输入：【文件】真实项目根；【命令】模拟 npm pack。
+    - +  * 预期：主技能 SKILL.md、litenvi-refine SKILL.md、atb-test-writing.md 都有解析到 test-comments.md 的站内链接，落点正文标题正确。
+    - +  * 单号：REQ-20261204-003
+    - +  */
+    - + test('SC-04 三个入口文档链接到同一份通用规范', function testEntriesLinkSameGenericDoc(t) {
+    - +   // 输入：经模拟 npm 生成的包内三份入口文档。
+    - +   const { result, read, names } = f_pack(t);
+    - +   const entries = [f_MAIN_SKILL, f_REFINE_SKILL, f_ATB_SPEC];
+    - + 
+    - +   assert.equal(result.status, 0, `模拟 npm 应生成安装包：${result.stderr}`);
+    - +   assert.ok(names.has(f_DOC), `入口链接的落点 ${f_DOC} 应在包内存在`);
+    - +   assert.ok(read(f_DOC).includes(f_TITLE), `入口链接落点 ${f_DOC} 应是通用规范正文`);
+    - + 
+    - +   // 预期：每个入口都至少有一条站内链接解析到通用规范文档。
+    - +   for (const source of entries) {
+    - +     const targets = f_relativeLinks(read(source))
+    - +       .map(target => path.posix.normalize(path.posix.join(path.posix.dirname(source), target)));
+    - +     assert.ok(targets.includes(f_DOC), `${source} 应有站内链接指向 ${f_DOC}，现有链接：${targets.join('、')}`);
+    - +   }
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-05 逐条检查四份文档的站内相对链接，确认在分发包内都能解析到真实文件。
+    - +  * 输入：【文件】真实项目根；【命令】模拟 npm pack。
+    - +  * 预期：三份入口文档与通用文档自身的每条站内链接都对应包内存在的文件，且各文档至少有一条站内链接。
+    - +  * 单号：REQ-20261204-003
+    - +  */
+    - + test('SC-05 四份文档的站内链接在分发包内全部有效', function testGenericDocLinksResolveInPackage(t) {
+    - +   // 输入：经模拟 npm 生成的包文件清单与四份文档。
+    - +   const { result, read, names } = f_pack(t);
+    - + 
+    - +   assert.equal(result.status, 0, `模拟 npm 应生成安装包：${result.stderr}`);
+    - + 
+    - +   // 预期：每份文档存在、含站内链接，且链接逐条在包内解析到文件。
+    - +   for (const source of [f_MAIN_SKILL, f_REFINE_SKILL, f_ATB_SPEC, f_DOC]) {
+    - +     assert.ok(names.has(source), `检查链接前包内应已有 ${source}`);
+    - +     const links = f_relativeLinks(read(source));
+    - +     assert.ok(links.length > 0, `${source} 应含有站内链接，否则无法确认入口与引用关系`);
+    - +     for (const link of links) {
+    - +       const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), link));
+    - +       assert.ok(names.has(target), `${source} 的链接 ${link} 在包内应指向存在的文件 ${target}`);
+    - +     }
+    - +   }
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-06 读取本体测试规范与通用规范，检查抽取后本体专属要求仍保留且新增通用规范入口。
+    - +  * 输入：【文件】真实项目根；【命令】模拟 npm pack。
+    - +  * 预期：atb-test-writing.md 保留 no-missing-test-comment、no-invalid-test-assertions、code-ref 语法、具名回调与单号要求，并有链接指向通用规范。
+    - +  * 单号：REQ-20261204-003
+    - +  */
+    - + test('SC-06 本体测试规范保留专属要求并新增通用规范入口', function testAtbSpecKeepsOwnRequirements(t) {
+    - +   // 输入：经模拟 npm 生成的包内本体规范与通用规范。
+    - +   const { result, read, names } = f_pack(t);
+    - + 
+    - +   assert.equal(result.status, 0, `模拟 npm 应生成安装包：${result.stderr}`);
+    - +   assert.ok(names.has(f_ATB_SPEC), `分发包应包含本体测试规范 ${f_ATB_SPEC}`);
+    - +   assert.ok(names.has(f_DOC), `分发包应包含通用注释规范 ${f_DOC}`);
+    - +   const spec = read(f_ATB_SPEC);
+    - + 
+    - +   // 预期 1：本体专属要求不随抽取丢失。
+    - +   assert.match(spec, /no-missing-test-comment/, '本体规范应保留用例注释 ESLint 要求 no-missing-test-comment');
+    - +   assert.match(spec, /no-invalid-test-assertions/, '本体规范应保留断言诊断 ESLint 要求 no-invalid-test-assertions');
+    - +   assert.match(spec, /code-ref-(?:<language>|js)/, '本体规范应保留 code-ref 引用语法说明');
+    - +   assert.match(spec, /具名/, '本体规范应保留具名回调的测试命名要求');
+    - +   assert.match(spec, /单号/, '本体规范应保留单号检查要求');
+    - + 
+    - +   // 预期 2：本体规范新增指向通用规范的站内链接。
+    - +   const targets = f_relativeLinks(spec)
+    - +     .map(target => path.posix.normalize(path.posix.join(path.posix.dirname(f_ATB_SPEC), target)));
+    - +   assert.ok(targets.includes(f_DOC), `本体规范应有站内链接指向通用规范 ${f_DOC}，现有链接：${targets.join('、')}`);
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 3bf71a1 doc: 将测试用例注释规范开放给 ATB 管理的仓库 REQ-20261204-003
+  - `agent-team-board/data/requirements/REQ-20261204-003/README.md`（修改文件）：行 +36 −11
+    - + ATB 有一套固定的测试用例注释写法：每个测试定义上方紧邻的方法级多行注释标注「场景 / 输入 / 预期 / 单号」四要素，用例体内再用行注释标出本次输入和逐条预期。这套写法目前只写在 ATB 本体专属的《ATB 测试用例编写规范》（`skills/agent-team-board/atb-test-writing.md`）里，和 litenvi 假世界装配、ESLint 规则、code-ref 引用语法等本体专属内容混在同一份文档中。
+    - + 
+    - + ATB 除了开发自身，还用来管理其他项目（Node、Swift 等各类仓库）。那些项目里的 Agent 走 `litenvi-refine` / `litenvi-dev` 技能工作，常用的入口是通用技能文档与 `skills/litenvi-refine/references/` 下的通用参考（`test-entry.md`、`node.md`、`swift.md`），而不是 ATB 本体的规范。
+    - + 
+    - + - 其他仓库的 Agent 与人从常用技能入口找不到通用的注释约定：四要素格式埋在 ATB 本体专属规范里，其他仓库按技能路径找不到，也不敢直接引用一份写明「ATB 自身专属」的文档。
+    - + - 各仓库各自描述一遍注释格式，容易重复维护、口径漂移；同一个团队在不同语言的项目里对「场景 / 输入 / 预期 / 单号」的写法不一致。
+    - + - 本体规范里的 Node 专属要求（npm 分区、ESLint 规则名、code-ref）容易被误套到 Swift 等其他语言的测试上。
+    - + ## 规格
+    - + 先列正常流程（文档发布、内容、入口链接、本体边界），再列异常流程（怎样算不满足）。涉及的产品事实已核实：`skills/` 已在 `package.json` 的 `files` 清单内，新增技能目录下的文档会随 npm 包与插件发布，无需改清单；分发包产物用模拟 `npm pack` 验证。
+    - + 
+    - + ### 正常流程
+    - + 
+    - + - **SPEC-01 通用注释规范文档随插件发布且真源唯一。** 新建一份通用参考文档《测试用例注释通用规范》，路径固定为 `skills/litenvi-refine/references/test-comments.md`（与 `test-entry.md`、`plain-language.md` 并列；本轮分析给定，开发与用例都按此路径执行）。文档正文先讲清「为什么写、写在哪、写什么」：测试定义上方紧邻的方法级多行注释标注「场景：」「输入：」「预期：」「单号：」四要素；用例体内以所用语言的行注释标注「输入：」和「预期 1：」「预期 2：」等逐项预期。单号规则：有归属条目时填写实际 REQ- 或 BUG- 编号；无归属条目时单号可省略，其余三要素仍须标注。分发包内含《测试用例注释通用规范》标题正文的文件只有这一份。
+    - + - **SPEC-02 提供 node:test 与 Swift @Test 双语言示例，并写明与本体规范的边界。** 文档给出两个可直接照抄的完整示例：node:test 版（`import { test } from 'node:test'`、具名回调、四要素注释、用例体内输入与逐项预期标注）和 Swift Testing 版（`import Testing`、`@Test` 函数、同样的注释结构，用 Swift 行注释标注）。示例只依赖语言自身与对应测试框架，不依赖 ATB 本体的装配工具或 ESLint 插件。通用文档注明：ATB 本体自身开发另遵循《ATB 测试用例编写规范》（`atb-test-writing.md`），本体专属的测试命名、code-ref 与 ESLint 要求不在通用文档中复制。
+    - + - **SPEC-03 三个入口链接同一份通用文档。** 以下三份文档各自含有指向通用文档的站内相对链接，且在分发包内解析到同一个文件：`skills/agent-team-board/SKILL.md`（主技能）、`skills/litenvi-refine/SKILL.md`（分析技能）、`skills/agent-team-board/atb-test-writing.md`（本体测试规范）。三份入口文档与通用文档自身的全部站内相对链接在分发包内都指向存在的文件，不因新增文档产生断链。
+    - + - **SPEC-04 抽取不削弱 ATB 本体要求。** `atb-test-writing.md` 继续保留本体专属内容：具名回调的测试命名要求、`code-ref-<language>` 引用语法、ESLint 要求（`no-missing-test-comment`、`no-invalid-test-assertions` 等）与本体用例单号要求。ATB 本体 `scripts/tests/` 的用例注释仍按本体规范执行，单号必填；不因通用文档「无归属可省略」而放宽。
+    - + 
+    - + ### 异常流程
+    - + 
+    - + - 出现重复真源：分发包内任何其他文件出现《测试用例注释通用规范》标题正文，视为不满足 SPEC-01（验证见 SC-01 的唯一性断言）。
+    - + - 入口缺失或断链：任一入口文档没有指向通用文档的站内链接、或四份文档任一站内链接在包内解析不到文件，视为不满足 SPEC-03（验证见 SC-04、SC-05）。
+    - + - 本体要求被抽取带走：`atb-test-writing.md` 丢失上述本体专属章节或单号要求，视为不满足 SPEC-04（验证见 SC-06 的保留断言）。
+    - + - 通用文档自身链接断开（如引用 `plain-language.md` 拼写错误）：视为不满足 SPEC-03（验证见 SC-05 对四份文档的逐链接检查）。
+    - + 
+    - + ### 界面展示
+    - + 
+    - + 不涉及界面改动：本单只新增技能参考文档并在既有文档间加链接，不改看板页面、控件与交互，无需 `ui-demo.html` 可交互演示。
+    - + 
+    - + ### 验收条件
+    - + 
+    - + - 分发包收录（对应 SPEC-01）：模拟 `npm pack` 生成的分发包包含 `skills/litenvi-refine/references/test-comments.md`，标题为「测试用例注释通用规范」，且包内含该标题正文的文件仅此一份。
+    - + - 正文要点齐全（对应 SPEC-01）：覆盖四要素标注（「场景：」「输入：」「预期：」「单号：」）、用例体内「输入：」与「预期 1：」式逐项预期标注，并写明单号「有归属填实际 REQ-/BUG- 编号，无归属可省略」。
+    - + - 双语言示例在列（对应 SPEC-02）：文档同时包含 node:test（`test('…', …)` 注册）与 Swift `@Test`（`@Test` + `func`）示例，并注明本体开发另遵循 `atb-test-writing.md`。
+    - + - 三入口同落点且无断链（对应 SPEC-03）：主技能 `SKILL.md`、`litenvi-refine SKILL.md`、`atb-test-writing.md` 的站内链接均落到包内 `test-comments.md`；四份文档的全部站内链接在包内可解析。
+    - + - 本体要求原样保留（对应 SPEC-04）：`atb-test-writing.md` 仍包含 `no-missing-test-comment`、`no-invalid-test-assertions`、code-ref 引用语法、具名回调命名与单号要求的说明，并有指向通用文档的入口链接。
+    - + - 不涉及页面界面，无需 ui-demo.html。
+    - − ## 描述
+    - − 
+    - − ATB 本体在 atb-test-writing.md 中规定测试源码的用例注释。其他接入 ATB 的仓库也需要统一说明测试场景、输入、预期和归属条目。
+    - − 现有注释格式位于 ATB 本体的 Node 测试规范中。其他仓库难以从常用技能入口找到通用约定，容易重复维护格式，或误将 Node 专属要求套到 Swift 测试。
+    - − ## 规格与验收标准
+    - − 1. 把通用注释格式抽为随 ATB 插件发布的参考文档。说明如何在测试定义上方紧邻标注场景、输入、预期、单号，以及如何在用例体内标注输入和逐项预期。有归属条目时填写实际 REQ 或 BUG 单号，无归属时可省略。
+    - − 2. 提供 node:test 和 Swift @Test 示例。ATB 本体的测试命名、code-ref 和 ESLint 要求继续由本体规范说明。
+    - − 3. 从 ATB 主技能、litenvi-refine 和 atb-test-writing.md 链接同一份通用文档，使其他仓库可从已安装插件找到规范。保留 ATB 本体已有的注释与单号检查要求。
+    - − 4. 验证插件发布产物包含该文档，且上述入口的相对链接可以解析。其他仓库按各自语言和配置选择自动检查方式。
+    - − ## 验收标准
+    - − - [ ] （待补充）
+  - `agent-team-board/data/requirements/REQ-20261204-003/design.md`（修改文件）：行 +13 −7
+    - + 四要素注释格式（场景/输入/预期/单号）目前只写在 ATB 本体专属的 `skills/agent-team-board/atb-test-writing.md` 里，其他接入 ATB 的仓库从常用技能入口找不到通用约定。本单把格式抽成随插件发布的通用参考文档，并从三个入口链接过去；本体专属要求留在原地。
+    - + 
+    - + - **新文档**：`skills/litenvi-refine/references/test-comments.md`，标题「测试用例注释通用规范」，与既有通用参考（`test-entry.md`、`plain-language.md`、`node.md`、`swift.md`）并列。内容四块：① 为什么写、写在哪（测试定义上方紧邻的方法级多行注释）；② 四要素（场景/输入/预期/单号）与用例体内「输入：」「预期 N：」的写法；③ node:test 与 Swift Testing 两个完整示例；④ 边界说明——ATB 本体开发另遵循 `atb-test-writing.md`，命名、code-ref、ESLint 要求不复制进通用文档。
+    - + - **入口接线（三处，各一条相对链接）**：`skills/agent-team-board/SKILL.md`（主技能，加在 TDD 流程提示附近，用 `../litenvi-refine/references/test-comments.md`）；`skills/litenvi-refine/SKILL.md`（分析技能，与 `references/test-entry.md` 的引用方式一致，用 `references/test-comments.md`）；`skills/agent-team-board/atb-test-writing.md`（本体规范注明四要素通用格式已抽到通用文档，用 `../litenvi-refine/references/test-comments.md`）。
+    - + - **打包**：`skills/` 已在 `package.json` `files` 清单内，新文档自动随 npm 包与三宿主插件发布，不改清单、不改业务源码。
+    - + - **测试**：新增 `scripts/tests/bin/commands/test-comments-skill-req-20261204-003.test.mjs`（6 例），沿用 REQ-20261130-003 的验证方式——经 `scripts/tests/lib/npm-atb-snapshot.mjs` 的模拟 npm pack 生成真实分发包产物，断言包收录、文档内容、双语言示例、三入口链接与包内链接解析、本体规范内容保留。
+    - + **开源选型（REQ-20260909-015）**：本单只新增文档与测试，不引入任何开源库，不创建 licenses.md。
+    - + 
+    - + 
+    - + - 文档内容漂移：用例锁定标题、四要素、单号归属规则与双语言示例的存在性，措辞细节留给开发，不逐字锁全文。
+    - + - 链接断裂：包内逐链接解析检查（SC-05）防止新增文档后入口或文档自身断链。
+    - + - 本体要求被误搬走：SC-06 以断言锁定 `atb-test-writing.md` 的 ESLint、code-ref、具名回调与单号章节仍存在。
+    - + - Swift 示例只描述注释结构（Swift Testing 的 `@Test` 写法），不涉及 litenvi-swift 的环境装配；装配指引仍归 `references/swift.md`，避免两份文档职责重叠。
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
+
+## 本次合回的文件
+
+- `skills/agent-team-board/SKILL.md`
+- `skills/agent-team-board/atb-test-writing.md`
+- `skills/litenvi-refine/SKILL.md`
+- `skills/litenvi-refine/references/test-comments.md`
+- `scripts/tests/bin/commands/test-comments-skill-req-20261204-003.test.mjs`
+- `agent-team-board/data/requirements/REQ-20261204-003/README.md`
+- `agent-team-board/data/requirements/REQ-20261204-003/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"REQ-20261204-003","commits":3,"excluded":0,"unreadable":[],"timeline":[{"short":"3bf71a1","subject":"doc: 将测试用例注释规范开放给 ATB 管理的仓库 REQ-20261204-003","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261204-003/README.md","status":"M","lines":{"added":["ATB 有一套固定的测试用例注释写法：每个测试定义上方紧邻的方法级多行注释标注「场景 / 输入 / 预期 / 单号」四要素，用例体内再用行注释标出本次输入和逐条预期。这套写法目前只写在 ATB 本体专属的《ATB 测试用例编写规范》（\u0060skills/agent-team-board/atb-test-writing.md\u0060）里，和 litenvi 假世界装配、ESLint 规则、code-ref 引用语法等本体专属内容混在同一份文档中。","","ATB 除了开发自身，还用来管理其他项目（Node、Swift 等各类仓库）。那些项目里的 Agent 走 \u0060litenvi-refine\u0060 / \u0060litenvi-dev\u0060 技能工作，常用的入口是通用技能文档与 \u0060skills/litenvi-refine/references/\u0060 下的通用参考（\u0060test-entry.md\u0060、\u0060node.md\u0060、\u0060swift.md\u0060），而不是 ATB 本体的规范。","","- 其他仓库的 Agent 与人从常用技能入口找不到通用的注释约定：四要素格式埋在 ATB 本体专属规范里，其他仓库按技能路径找不到，也不敢直接引用一份写明「ATB 自身专属」的文档。","- 各仓库各自描述一遍注释格式，容易重复维护、口径漂移；同一个团队在不同语言的项目里对「场景 / 输入 / 预期 / 单号」的写法不一致。","- 本体规范里的 Node 专属要求（npm 分区、ESLint 规则名、code-ref）容易被误套到 Swift 等其他语言的测试上。","## 规格","先列正常流程（文档发布、内容、入口链接、本体边界），再列异常流程（怎样算不满足）。涉及的产品事实已核实：\u0060skills/\u0060 已在 \u0060package.json\u0060 的 \u0060files\u0060 清单内，新增技能目录下的文档会随 npm 包与插件发布，无需改清单；分发包产物用模拟 \u0060npm pack\u0060 验证。","","### 正常流程","","- **SPEC-01 通用注释规范文档随插件发布且真源唯一。** 新建一份通用参考文档《测试用例注释通用规范》，路径固定为 \u0060skills/litenvi-refine/references/test-comments.md\u0060（与 \u0060test-entry.md\u0060、\u0060plain-language.md\u0060 并列；本轮分析给定，开发与用例都按此路径执行）。文档正文先讲清「为什么写、写在哪、写什么」：测试定义上方紧邻的方法级多行注释标注「场景：」「输入：」「预期：」「单号：」四要素；用例体内以所用语言的行注释标注「输入：」和「预期 1：」「预期 2：」等逐项预期。单号规则：有归属条目时填写实际 REQ- 或 BUG- 编号；无归属条目时单号可省略，其余三要素仍须标注。分发包内含《测试用例注释通用规范》标题正文的文件只有这一份。","- **SPEC-02 提供 node:test 与 Swift @Test 双语言示例，并写明与本体规范的边界。** 文档给出两个可直接照抄的完整示例：node:test 版（\u0060import { test } from 'node:test'\u0060、具名回调、四要素注释、用例体内输入与逐项预期标注）和 Swift Testing 版（\u0060import Testing\u0060、\u0060@Test\u0060 函数、同样的注释结构，用 Swift 行注释标注）。示例只依赖语言自身与对应测试框架，不依赖 ATB 本体的装配工具或 ESLint 插件。通用文档注明：ATB 本体自身开发另遵循《ATB 测试用例编写规范》（\u0060atb-test-writing.md\u0060），本体专属的测试命名、code-ref 与 ESLint 要求不在通用文档中复制。","- **SPEC-03 三个入口链接同一份通用文档。** 以下三份文档各自含有指向通用文档的站内相对链接，且在分发包内解析到同一个文件：\u0060skills/agent-team-board/SKILL.md\u0060（主技能）、\u0060skills/litenvi-refine/SKILL.md\u0060（分析技能）、\u0060skills/agent-team-board/atb-test-writing.md\u0060（本体测试规范）。三份入口文档与通用文档自身的全部站内相对链接在分发包内都指向存在的文件，不因新增文档产生断链。","- **SPEC-04 抽取不削弱 ATB 本体要求。** \u0060atb-test-writing.md\u0060 继续保留本体专属内容：具名回调的测试命名要求、\u0060code-ref-<language>\u0060 引用语法、ESLint 要求（\u0060no-missing-test-comment\u0060、\u0060no-invalid-test-assertions\u0060 等）与本体用例单号要求。ATB 本体 \u0060scripts/tests/\u0060 的用例注释仍按本体规范执行，单号必填；不因通用文档「无归属可省略」而放宽。","","### 异常流程","","- 出现重复真源：分发包内任何其他文件出现《测试用例注释通用规范》标题正文，视为不满足 SPEC-01（验证见 SC-01 的唯一性断言）。","- 入口缺失或断链：任一入口文档没有指向通用文档的站内链接、或四份文档任一站内链接在包内解析不到文件，视为不满足 SPEC-03（验证见 SC-04、SC-05）。","- 本体要求被抽取带走：\u0060atb-test-writing.md\u0060 丢失上述本体专属章节或单号要求，视为不满足 SPEC-04（验证见 SC-06 的保留断言）。","- 通用文档自身链接断开（如引用 \u0060plain-language.md\u0060 拼写错误）：视为不满足 SPEC-03（验证见 SC-05 对四份文档的逐链接检查）。","","### 界面展示","","不涉及界面改动：本单只新增技能参考文档并在既有文档间加链接，不改看板页面、控件与交互，无需 \u0060ui-demo.html\u0060 可交互演示。","","### 验收条件","","- 分发包收录（对应 SPEC-01）：模拟 \u0060npm pack\u0060 生成的分发包包含 \u0060skills/litenvi-refine/references/test-comments.md\u0060，标题为「测试用例注释通用规范」，且包内含该标题正文的文件仅此一份。","- 正文要点齐全（对应 SPEC-01）：覆盖四要素标注（「场景：」「输入：」「预期：」「单号：」）、用例体内「输入：」与「预期 1：」式逐项预期标注，并写明单号「有归属填实际 REQ-/BUG- 编号，无归属可省略」。","- 双语言示例在列（对应 SPEC-02）：文档同时包含 node:test（\u0060test('…', …)\u0060 注册）与 Swift \u0060@Test\u0060（\u0060@Test\u0060 + \u0060func\u0060）示例，并注明本体开发另遵循 \u0060atb-test-writing.md\u0060。","- 三入口同落点且无断链（对应 SPEC-03）：主技能 \u0060SKILL.md\u0060、\u0060litenvi-refine SKILL.md\u0060、\u0060atb-test-writing.md\u0060 的站内链接均落到包内 \u0060test-comments.md\u0060；四份文档的全部站内链接在包内可解析。","- 本体要求原样保留（对应 SPEC-04）：\u0060atb-test-writing.md\u0060 仍包含 \u0060no-missing-test-comment\u0060、\u0060no-invalid-test-assertions\u0060、code-ref 引用语法、具名回调命名与单号要求的说明，并有指向通用文档的入口链接。","- 不涉及页面界面，无需 ui-demo.html。"],"removed":["## 描述","","ATB 本体在 atb-test-writing.md 中规定测试源码的用例注释。其他接入 ATB 的仓库也需要统一说明测试场景、输入、预期和归属条目。","现有注释格式位于 ATB 本体的 Node 测试规范中。其他仓库难以从常用技能入口找到通用约定，容易重复维护格式，或误将 Node 专属要求套到 Swift 测试。","## 规格与验收标准","1. 把通用注释格式抽为随 ATB 插件发布的参考文档。说明如何在测试定义上方紧邻标注场景、输入、预期、单号，以及如何在用例体内标注输入和逐项预期。有归属条目时填写实际 REQ 或 BUG 单号，无归属时可省略。","2. 提供 node:test 和 Swift @Test 示例。ATB 本体的测试命名、code-ref 和 ESLint 要求继续由本体规范说明。","3. 从 ATB 主技能、litenvi-refine 和 atb-test-writing.md 链接同一份通用文档，使其他仓库可从已安装插件找到规范。保留 ATB 本体已有的注释与单号检查要求。","4. 验证插件发布产物包含该文档，且上述入口的相对链接可以解析。其他仓库按各自语言和配置选择自动检查方式。","## 验收标准","- [ ] （待补充）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":3,"rows":[{"k":"ctx","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 创建：2026-12-04T02:51:25.083Z"},{"k":"ctx","t":""},{"k":"del","t":"## 描述"},{"k":"del","t":""},{"k":"ctx","t":"## 背景"},{"k":"del","t":"ATB 本体在 atb-test-writing.md 中规定测试源码的用例注释。其他接入 ATB 的仓库也需要统一说明测试场景、输入、预期和归属条目。"},{"k":"ctx","t":""},{"k":"add","t":"ATB 有一套固定的测试用例注释写法：每个测试定义上方紧邻的方法级多行注释标注「场景 / 输入 / 预期 / 单号」四要素，用例体内再用行注释标出本次输入和逐条预期。这套写法目前只写在 ATB 本体专属的《ATB 测试用例编写规范》（\u0060skills/agent-team-board/atb-test-writing.md\u0060）里，和 litenvi 假世界装配、ESLint 规则、code-ref 引用语法等本体专属内容混在同一份文档中。"},{"k":"add","t":""},{"k":"add","t":"ATB 除了开发自身，还用来管理其他项目（Node、Swift 等各类仓库）。那些项目里的 Agent 走 \u0060litenvi-refine\u0060 / \u0060litenvi-dev\u0060 技能工作，常用的入口是通用技能文档与 \u0060skills/litenvi-refine/references/\u0060 下的通用参考（\u0060test-entry.md\u0060、\u0060node.md\u0060、\u0060swift.md\u0060），而不是 ATB 本体的规范。"},{"k":"add","t":""},{"k":"ctx","t":"## 痛点"},{"k":"del","t":"现有注释格式位于 ATB 本体的 Node 测试规范中。其他仓库难以从常用技能入口找到通用约定，容易重复维护格式，或误将 Node 专属要求套到 Swift 测试。"},{"k":"ctx","t":""},{"k":"del","t":"## 规格与验收标准"},{"k":"del","t":"1. 把通用注释格式抽为随 ATB 插件发布的参考文档。说明如何在测试定义上方紧邻标注场景、输入、预期、单号，以及如何在用例体内标注输入和逐项预期。有归属条目时填写实际 REQ 或 BUG 单号，无归属时可省略。"},{"k":"del","t":"2. 提供 node:test 和 Swift @Test 示例。ATB 本体的测试命名、code-ref 和 ESLint 要求继续由本体规范说明。"},{"k":"del","t":"3. 从 ATB 主技能、litenvi-refine 和 atb-test-writing.md 链接同一份通用文档，使其他仓库可从已安装插件找到规范。保留 ATB 本体已有的注释与单号检查要求。"},{"k":"del","t":"4. 验证插件发布产物包含该文档，且上述入口的相对链接可以解析。其他仓库按各自语言和配置选择自动检查方式。"},{"k":"add","t":"- 其他仓库的 Agent 与人从常用技能入口找不到通用的注释约定：四要素格式埋在 ATB 本体专属规范里，其他仓库按技能路径找不到，也不敢直接引用一份写明「ATB 自身专属」的文档。"},{"k":"add","t":"- 各仓库各自描述一遍注释格式，容易重复维护、口径漂移；同一个团队在不同语言的项目里对「场景 / 输入 / 预期 / 单号」的写法不一致。"},{"k":"add","t":"- 本体规范里的 Node 专属要求（npm 分区、ESLint 规则名、code-ref）容易被误套到 Swift 等其他语言的测试上。"},{"k":"ctx","t":""},{"k":"del","t":"## 验收标准"},{"k":"add","t":"## 规格"},{"k":"ctx","t":""},{"k":"del","t":"- [ ] （待补充）"},{"k":"add","t":"先列正常流程（文档发布、内容、入口链接、本体边界），再列异常流程（怎样算不满足）。涉及的产品事实已核实：\u0060skills/\u0060 已在 \u0060package.json\u0060 的 \u0060files\u0060 清单内，新增技能目录下的文档会随 npm 包与插件发布，无需改清单；分发包产物用模拟 \u0060npm pack\u0060 验证。"},{"k":"add","t":""},{"k":"add","t":"### 正常流程"},{"k":"add","t":""},{"k":"add","t":"- **SPEC-01 通用注释规范文档随插件发布且真源唯一。** 新建一份通用参考文档《测试用例注释通用规范》，路径固定为 \u0060skills/litenvi-refine/references/test-comments.md\u0060（与 \u0060test-entry.md\u0060、\u0060plain-language.md\u0060 并列；本轮分析给定，开发与用例都按此路径执行）。文档正文先讲清「为什么写、写在哪、写什么」：测试定义上方紧邻的方法级多行注释标注「场景：」「输入：」「预期：」「单号：」四要素；用例体内以所用语言的行注释标注「输入：」和「预期 1：」「预期 2：」等逐项预期。单号规则：有归属条目时填写实际 REQ- 或 BUG- 编号；无归属条目时单号可省略，其余三要素仍须标注。分发包内含《测试用例注释通用规范》标题正文的文件只有这一份。"},{"k":"add","t":"- **SPEC-02 提供 node:test 与 Swift @Test 双语言示例，并写明与本体规范的边界。** 文档给出两个可直接照抄的完整示例：node:test 版（\u0060import { test } from 'node:test'\u0060、具名回调、四要素注释、用例体内输入与逐项预期标注）和 Swift Testing 版（\u0060import Testing\u0060、\u0060@Test\u0060 函数、同样的注释结构，用 Swift 行注释标注）。示例只依赖语言自身与对应测试框架，不依赖 ATB 本体的装配工具或 ESLint 插件。通用文档注明：ATB 本体自身开发另遵循《ATB 测试用例编写规范》（\u0060atb-test-writing.md\u0060），本体专属的测试命名、code-ref 与 ESLint 要求不在通用文档中复制。"},{"k":"add","t":"- **SPEC-03 三个入口链接同一份通用文档。** 以下三份文档各自含有指向通用文档的站内相对链接，且在分发包内解析到同一个文件：\u0060skills/agent-team-board/SKILL.md\u0060（主技能）、\u0060skills/litenvi-refine/SKILL.md\u0060（分析技能）、\u0060skills/agent-team-board/atb-test-writing.md\u0060（本体测试规范）。三份入口文档与通用文档自身的全部站内相对链接在分发包内都指向存在的文件，不因新增文档产生断链。"},{"k":"add","t":"- **SPEC-04 抽取不削弱 ATB 本体要求。** \u0060atb-test-writing.md\u0060 继续保留本体专属内容：具名回调的测试命名要求、\u0060code-ref-<language>\u0060 引用语法、ESLint 要求（\u0060no-missing-test-comment\u0060、\u0060no-invalid-test-assertions\u0060 等）与本体用例单号要求。ATB 本体 \u0060scripts/tests/\u0060 的用例注释仍按本体规范执行，单号必填；不因通用文档「无归属可省略」而放宽。"},{"k":"add","t":""},{"k":"add","t":"### 异常流程"},{"k":"add","t":""},{"k":"add","t":"- 出现重复真源：分发包内任何其他文件出现《测试用例注释通用规范》标题正文，视为不满足 SPEC-01（验证见 SC-01 的唯一性断言）。"},{"k":"add","t":"- 入口缺失或断链：任一入口文档没有指向通用文档的站内链接、或四份文档任一站内链接在包内解析不到文件，视为不满足 SPEC-03（验证见 SC-04、SC-05）。"},{"k":"add","t":"- 本体要求被抽取带走：\u0060atb-test-writing.md\u0060 丢失上述本体专属章节或单号要求，视为不满足 SPEC-04（验证见 SC-06 的保留断言）。"},{"k":"add","t":"- 通用文档自身链接断开（如引用 \u0060plain-language.md\u0060 拼写错误）：视为不满足 SPEC-03（验证见 SC-05 对四份文档的逐链接检查）。"},{"k":"add","t":""},{"k":"add","t":"### 界面展示"},{"k":"add","t":""},{"k":"add","t":"不涉及界面改动：本单只新增技能参考文档并在既有文档间加链接，不改看板页面、控件与交互，无需 \u0060ui-demo.html\u0060 可交互演示。"},{"k":"add","t":""},{"k":"add","t":"### 验收条件"},{"k":"add","t":""},{"k":"add","t":"- 分发包收录（对应 SPEC-01）：模拟 \u0060npm pack\u0060 生成的分发包包含 \u0060skills/litenvi-refine/references/test-comments.md\u0060，标题为「测试用例注释通用规范」，且包内含该标题正文的文件仅此一份。"},{"k":"add","t":"- 正文要点齐全（对应 SPEC-01）：覆盖四要素标注（「场景：」「输入：」「预期：」「单号：」）、用例体内「输入：」与「预期 1：」式逐项预期标注，并写明单号「有归属填实际 REQ-/BUG- 编号，无归属可省略」。"},{"k":"add","t":"- 双语言示例在列（对应 SPEC-02）：文档同时包含 node:test（\u0060test('…', …)\u0060 注册）与 Swift \u0060@Test\u0060（\u0060@Test\u0060 + \u0060func\u0060）示例，并注明本体开发另遵循 \u0060atb-test-writing.md\u0060。"},{"k":"add","t":"- 三入口同落点且无断链（对应 SPEC-03）：主技能 \u0060SKILL.md\u0060、\u0060litenvi-refine SKILL.md\u0060、\u0060atb-test-writing.md\u0060 的站内链接均落到包内 \u0060test-comments.md\u0060；四份文档的全部站内链接在包内可解析。"},{"k":"add","t":"- 本体要求原样保留（对应 SPEC-04）：\u0060atb-test-writing.md\u0060 仍包含 \u0060no-missing-test-comment\u0060、\u0060no-invalid-test-assertions\u0060、code-ref 引用语法、具名回调命名与单号要求的说明，并有指向通用文档的入口链接。"},{"k":"add","t":"- 不涉及页面界面，无需 ui-demo.html。"}]}]}},{"path":"agent-team-board/data/requirements/REQ-20261204-003/design.md","status":"M","lines":{"added":["四要素注释格式（场景/输入/预期/单号）目前只写在 ATB 本体专属的 \u0060skills/agent-team-board/atb-test-writing.md\u0060 里，其他接入 ATB 的仓库从常用技能入口找不到通用约定。本单把格式抽成随插件发布的通用参考文档，并从三个入口链接过去；本体专属要求留在原地。","","- **新文档**：\u0060skills/litenvi-refine/references/test-comments.md\u0060，标题「测试用例注释通用规范」，与既有通用参考（\u0060test-entry.md\u0060、\u0060plain-language.md\u0060、\u0060node.md\u0060、\u0060swift.md\u0060）并列。内容四块：① 为什么写、写在哪（测试定义上方紧邻的方法级多行注释）；② 四要素（场景/输入/预期/单号）与用例体内「输入：」「预期 N：」的写法；③ node:test 与 Swift Testing 两个完整示例；④ 边界说明——ATB 本体开发另遵循 \u0060atb-test-writing.md\u0060，命名、code-ref、ESLint 要求不复制进通用文档。","- **入口接线（三处，各一条相对链接）**：\u0060skills/agent-team-board/SKILL.md\u0060（主技能，加在 TDD 流程提示附近，用 \u0060../litenvi-refine/references/test-comments.md\u0060）；\u0060skills/litenvi-refine/SKILL.md\u0060（分析技能，与 \u0060references/test-entry.md\u0060 的引用方式一致，用 \u0060references/test-comments.md\u0060）；\u0060skills/agent-team-board/atb-test-writing.md\u0060（本体规范注明四要素通用格式已抽到通用文档，用 \u0060../litenvi-refine/references/test-comments.md\u0060）。","- **打包**：\u0060skills/\u0060 已在 \u0060package.json\u0060 \u0060files\u0060 清单内，新文档自动随 npm 包与三宿主插件发布，不改清单、不改业务源码。","- **测试**：新增 \u0060scripts/tests/bin/commands/test-comments-skill-req-20261204-003.test.mjs\u0060（6 例），沿用 REQ-20261130-003 的验证方式——经 \u0060scripts/tests/lib/npm-atb-snapshot.mjs\u0060 的模拟 npm pack 生成真实分发包产物，断言包收录、文档内容、双语言示例、三入口链接与包内链接解析、本体规范内容保留。","**开源选型（REQ-20260909-015）**：本单只新增文档与测试，不引入任何开源库，不创建 licenses.md。","","","- 文档内容漂移：用例锁定标题、四要素、单号归属规则与双语言示例的存在性，措辞细节留给开发，不逐字锁全文。","- 链接断裂：包内逐链接解析检查（SC-05）防止新增文档后入口或文档自身断链。","- 本体要求被误搬走：SC-06 以断言锁定 \u0060atb-test-writing.md\u0060 的 ESLint、code-ref、具名回调与单号章节仍存在。","- Swift 示例只描述注释结构（Swift Testing 的 \u0060@Test\u0060 写法），不涉及 litenvi-swift 的环境装配；装配指引仍归 \u0060references/swift.md\u0060，避免两份文档职责重叠。"],"removed":["**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 背景"},{"k":"ctx","t":""},{"k":"add","t":"四要素注释格式（场景/输入/预期/单号）目前只写在 ATB 本体专属的 \u0060skills/agent-team-board/atb-test-writing.md\u0060 里，其他接入 ATB 的仓库从常用技能入口找不到通用约定。本单把格式抽成随插件发布的通用参考文档，并从三个入口链接过去；本体专属要求留在原地。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"ctx","t":"（技术选型、接口设计、影响面）"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"- **新文档**：\u0060skills/litenvi-refine/references/test-comments.md\u0060，标题「测试用例注释通用规范」，与既有通用参考（\u0060test-entry.md\u0060、\u0060plain-language.md\u0060、\u0060node.md\u0060、\u0060swift.md\u0060）并列。内容四块：① 为什么写、写在哪（测试定义上方紧邻的方法级多行注释）；② 四要素（场景/输入/预期/单号）与用例体内「输入：」「预期 N：」的写法；③ node:test 与 Swift Testing 两个完整示例；④ 边界说明——ATB 本体开发另遵循 \u0060atb-test-writing.md\u0060，命名、code-ref、ESLint 要求不复制进通用文档。"},{"k":"add","t":"- **入口接线（三处，各一条相对链接）**：\u0060skills/agent-team-board/SKILL.md\u0060（主技能，加在 TDD 流程提示附近，用 \u0060../litenvi-refine/references/test-comments.md\u0060）；\u0060skills/litenvi-refine/SKILL.md\u0060（分析技能，与 \u0060references/test-entry.md\u0060 的引用方式一致，用 \u0060references/test-comments.md\u0060）；\u0060skills/agent-team-board/atb-test-writing.md\u0060（本体规范注明四要素通用格式已抽到通用文档，用 \u0060../litenvi-refine/references/test-comments.md\u0060）。"},{"k":"add","t":"- **打包**：\u0060skills/\u0060 已在 \u0060package.json\u0060 \u0060files\u0060 清单内，新文档自动随 npm 包与三宿主插件发布，不改清单、不改业务源码。"},{"k":"add","t":"- **测试**：新增 \u0060scripts/tests/bin/commands/test-comments-skill-req-20261204-003.test.mjs\u0060（6 例），沿用 REQ-20261130-003 的验证方式——经 \u0060scripts/tests/lib/npm-atb-snapshot.mjs\u0060 的模拟 npm pack 生成真实分发包产物，断言包收录、文档内容、双语言示例、三入口链接与包内链接解析、本体规范内容保留。"},{"k":"ctx","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：本单只新增文档与测试，不引入任何开源库，不创建 licenses.md。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- 文档内容漂移：用例锁定标题、四要素、单号归属规则与双语言示例的存在性，措辞细节留给开发，不逐字锁全文。"},{"k":"add","t":"- 链接断裂：包内逐链接解析检查（SC-05）防止新增文档后入口或文档自身断链。"},{"k":"add","t":"- 本体要求被误搬走：SC-06 以断言锁定 \u0060atb-test-writing.md\u0060 的 ESLint、code-ref、具名回调与单号章节仍存在。"},{"k":"add","t":"- Swift 示例只描述注释结构（Swift Testing 的 \u0060@Test\u0060 写法），不涉及 litenvi-swift 的环境装配；装配指引仍归 \u0060references/swift.md\u0060，避免两份文档职责重叠。"}]}]}}],"entryFields":[]},{"short":"f9c1033","subject":"test: 将测试用例注释规范开放给 ATB 管理的仓库 REQ-20261204-003","config":[],"tests":[{"path":"scripts/tests/bin/commands/test-comments-skill-req-20261204-003.test.mjs","status":"A","added":["SC-01 分发包收录通用注释规范文档且真源唯一","SC-02 通用规范覆盖四要素、用例体内标注与单号归属规则","SC-03 通用规范提供 node:test 与 Swift @Test 双语言示例","SC-04 三个入口文档链接到同一份通用规范","SC-05 四份文档的站内链接在分发包内全部有效","SC-06 本体测试规范保留专属要求并新增通用规范入口"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// 覆盖面：通用测试用例注释规范的分发包收录、正文要点、node:test 与 Swift @Test 双语言示例、","// 三入口链接与包内链接解析、ATB 本体专属要求的保留。经模拟 npm 生成的真实分发产物验证，","// 环境边界走 litenvi-node 的 lite 门面；不修改任何业务文件。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import path from 'node:path';","import liteFs from 'litenvi-node/lite-fs.mjs';","import liteChildProcess from 'litenvi-node/lite-child_process.mjs';","import { liteProcess } from 'litenvi-node/lite-process.mjs';","import { i_resetHookWorld, i_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';","import { i_packAtbSnapshot } from '../../lib/npm-atb-snapshot.mjs';","","const f_DOC = 'skills/litenvi-refine/references/test-comments.md';","const f_TITLE = '# 测试用例注释通用规范';","const f_MAIN_SKILL = 'skills/agent-team-board/SKILL.md';","const f_REFINE_SKILL = 'skills/litenvi-refine/SKILL.md';","const f_ATB_SPEC = 'skills/agent-team-board/atb-test-writing.md';","","// 私有：取文档里的站内相对链接（去掉锚点，排除外网地址），供用例逐个判断是否有效。","function f_relativeLinks(text) {","  return [...text.matchAll(/\\]\\(([^)\\s]+)\\)/g)]","    .map(match => match[1].replace(/#[^/]*$/, '').replace(/^\\.\\//, ''))","    .filter(target => target !== '' && !/^[a-z][a-z0-9+.-]*:/i.test(target));","}","","// 私有：装配测试世界并登记清理；不带断言。","function f_setup(t) {","  i_resetHookWorld();","  liteProcess.t_mock({ cwd: i_MOCK_PROJECT_ROOT });","  t.after(() => { liteChildProcess.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock(); });","}","","// 私有：生成包快照并给出包内文件名集合；断言留在各用例中。","function f_pack(t) {","  f_setup(t);","  const packed = i_packAtbSnapshot();","  const names = packed.report ? new Set(packed.report.files.map(file => file.path)) : new Set();","  return { ...packed, names };","}","","/**"," * 场景：SC-01 模拟 npm pack 生成分发包，检查通用注释规范的收录与真源唯一。"," * 输入：【文件】真实项目根与发布清单；【命令】模拟 npm pack。"," * 预期：包内包含 skills/litenvi-refine/references/test-comments.md 且标题正确；包内含该标题正文的 .md 只有这一份。"," * 单号：REQ-20261204-003"," */","test('SC-01 分发包收录通用注释规范文档且真源唯一', function testGenericDocShippedOnce(t) {","  // 输入：生产仓库文件与发布清单，经模拟 npm 生成包快照。","  const { result, read, names } = f_pack(t);","","  // 预期 1：打包成功且包内存在通用规范文档。","  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);","  assert.ok(names.has(f_DOC), \u0060分发包应包含通用注释规范 ${f_DOC}\u0060);","","  // 预期 2：文档标题为「测试用例注释通用规范」，且包内含该标题的文件只有这一份真源。","  const doc = read(f_DOC);","  assert.ok(doc.includes(f_TITLE), \u0060${f_DOC} 应是标题为「测试用例注释通用规范」的规范正文\u0060);","  const titled = [...names].filter(name => name.endsWith('.md') && read(name).includes(f_TITLE));","  assert.deepEqual(titled, [f_DOC], \u0060包内含通用规范标题正文的文件应只有真源：${titled.join('、')}\u0060);","});","","/**"," * 场景：SC-02 读取分发包中的通用规范正文，检查四要素标注、用例体内标注与单号归属规则。"," * 输入：【文件】真实项目根；【命令】模拟 npm pack。"," * 预期：正文覆盖「场景：」「输入：」「预期：」「单号：」四要素与「预期 1：」式逐项预期，并写明单号有归属填实际 REQ-/BUG-、无归属可省略。"," * 单号：REQ-20261204-003"," */","test('SC-02 通用规范覆盖四要素、用例体内标注与单号归属规则', function testGenericDocCoversCommentFormat(t) {","  // 输入：经模拟 npm 生成的包内通用规范正文。","  const { result, read, names } = f_pack(t);","","  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);","  assert.ok(names.has(f_DOC), \u0060检查正文前分发包应已有 ${f_DOC}\u0060);","  const doc = read(f_DOC);","","  // 预期 1：四要素标注全部覆盖。","  for (const element of ['场景：', '输入：', '预期：', '单号：']) {","    assert.ok(doc.includes(element), \u0060通用规范应说明四要素标注 ${element}\u0060);","  }","","  // 预期 2：用例体内「预期 1：」式逐项预期标注有说明。","  assert.match(doc, /预期\\s*1[:：]/, '通用规范应说明用例体内「预期 1：」式逐项预期标注');","","  // 预期 3：单号规则——有归属填实际 REQ-/BUG- 编号，无归属可省略。","  assert.match(doc, /REQ-|BUG-/, '通用规范应说明有归属条目时填写实际 REQ-/BUG- 单号');","  assert.match(doc, /无归属|没有归属/, '通用规范应说明无归属条目时单号可省略');","});","","/**"," * 场景：SC-03 读取分发包中的通用规范正文，检查 node:test 与 Swift @Test 双语言示例及本体边界说明。"," * 输入：【文件】真实项目根；【命令】模拟 npm pack。"," * 预期：正文含 node:test 的 test('…') 注册示例与 Swift 的 @Test + func 示例，并注明本体开发另遵循 atb-test-writing.md。"," * 单号：REQ-20261204-003"," */","test('SC-03 通用规范提供 node:test 与 Swift @Test 双语言示例', function testGenericDocHasBothLanguageExamples(t) {","  // 输入：经模拟 npm 生成的包内通用规范正文。","  const { result, read, names } = f_pack(t);","","  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);","  assert.ok(names.has(f_DOC), \u0060检查示例前分发包应已有 ${f_DOC}\u0060);","  const doc = read(f_DOC);","","  // 预期 1：node:test 示例——模块来源与 test('…') 注册写法。","  assert.match(doc, /node:test/, '通用规范应包含 node:test 示例');","  assert.match(doc, /test\\(\\s*['\"\u0060]/, 'node:test 示例应展示 test 的注册写法');","","  // 预期 2：Swift Testing 示例——@Test 属性与函数定义。","  assert.match(doc, /@Test/, '通用规范应包含 Swift @Test 示例');","  assert.match(doc, /func\\s+\\w+\\s*\\(/, 'Swift 示例应展示 @Test 函数定义');","","  // 预期 3：与本体规范的边界——注明 ATB 本体开发另遵循 atb-test-writing.md。","  assert.match(doc, /atb-test-writing/, '通用规范应注明 ATB 本体开发另遵循 atb-test-writing.md');","});","","/**"," * 场景：SC-04 读取三份入口文档的站内相对链接，检查都落到同一份通用规范。"," * 输入：【文件】真实项目根；【命令】模拟 npm pack。"," * 预期：主技能 SKILL.md、litenvi-refine SKILL.md、atb-test-writing.md 都有解析到 test-comments.md 的站内链接，落点正文标题正确。"," * 单号：REQ-20261204-003"," */","test('SC-04 三个入口文档链接到同一份通用规范', function testEntriesLinkSameGenericDoc(t) {","  // 输入：经模拟 npm 生成的包内三份入口文档。","  const { result, read, names } = f_pack(t);","  const entries = [f_MAIN_SKILL, f_REFINE_SKILL, f_ATB_SPEC];","","  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);","  assert.ok(names.has(f_DOC), \u0060入口链接的落点 ${f_DOC} 应在包内存在\u0060);","  assert.ok(read(f_DOC).includes(f_TITLE), \u0060入口链接落点 ${f_DOC} 应是通用规范正文\u0060);","","  // 预期：每个入口都至少有一条站内链接解析到通用规范文档。","  for (const source of entries) {","    const targets = f_relativeLinks(read(source))","      .map(target => path.posix.normalize(path.posix.join(path.posix.dirname(source), target)));","    assert.ok(targets.includes(f_DOC), \u0060${source} 应有站内链接指向 ${f_DOC}，现有链接：${targets.join('、')}\u0060);","  }","});","","/**"," * 场景：SC-05 逐条检查四份文档的站内相对链接，确认在分发包内都能解析到真实文件。"," * 输入：【文件】真实项目根；【命令】模拟 npm pack。"," * 预期：三份入口文档与通用文档自身的每条站内链接都对应包内存在的文件，且各文档至少有一条站内链接。"," * 单号：REQ-20261204-003"," */","test('SC-05 四份文档的站内链接在分发包内全部有效', function testGenericDocLinksResolveInPackage(t) {","  // 输入：经模拟 npm 生成的包文件清单与四份文档。","  const { result, read, names } = f_pack(t);","","  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);","","  // 预期：每份文档存在、含站内链接，且链接逐条在包内解析到文件。","  for (const source of [f_MAIN_SKILL, f_REFINE_SKILL, f_ATB_SPEC, f_DOC]) {","    assert.ok(names.has(source), \u0060检查链接前包内应已有 ${source}\u0060);","    const links = f_relativeLinks(read(source));","    assert.ok(links.length > 0, \u0060${source} 应含有站内链接，否则无法确认入口与引用关系\u0060);","    for (const link of links) {","      const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), link));","      assert.ok(names.has(target), \u0060${source} 的链接 ${link} 在包内应指向存在的文件 ${target}\u0060);","    }","  }","});","","/**"," * 场景：SC-06 读取本体测试规范与通用规范，检查抽取后本体专属要求仍保留且新增通用规范入口。"," * 输入：【文件】真实项目根；【命令】模拟 npm pack。"," * 预期：atb-test-writing.md 保留 no-missing-test-comment、no-invalid-test-assertions、code-ref 语法、具名回调与单号要求，并有链接指向通用规范。"," * 单号：REQ-20261204-003"," */","test('SC-06 本体测试规范保留专属要求并新增通用规范入口', function testAtbSpecKeepsOwnRequirements(t) {","  // 输入：经模拟 npm 生成的包内本体规范与通用规范。","  const { result, read, names } = f_pack(t);","","  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);","  assert.ok(names.has(f_ATB_SPEC), \u0060分发包应包含本体测试规范 ${f_ATB_SPEC}\u0060);","  assert.ok(names.has(f_DOC), \u0060分发包应包含通用注释规范 ${f_DOC}\u0060);","  const spec = read(f_ATB_SPEC);","","  // 预期 1：本体专属要求不随抽取丢失。","  assert.match(spec, /no-missing-test-comment/, '本体规范应保留用例注释 ESLint 要求 no-missing-test-comment');","  assert.match(spec, /no-invalid-test-assertions/, '本体规范应保留断言诊断 ESLint 要求 no-invalid-test-assertions');","  assert.match(spec, /code-ref-(?:<language>|js)/, '本体规范应保留 code-ref 引用语法说明');","  assert.match(spec, /具名/, '本体规范应保留具名回调的测试命名要求');","  assert.match(spec, /单号/, '本体规范应保留单号检查要求');","","  // 预期 2：本体规范新增指向通用规范的站内链接。","  const targets = f_relativeLinks(spec)","    .map(target => path.posix.normalize(path.posix.join(path.posix.dirname(f_ATB_SPEC), target)));","  assert.ok(targets.includes(f_DOC), \u0060本体规范应有站内链接指向通用规范 ${f_DOC}，现有链接：${targets.join('、')}\u0060);","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// 覆盖面：通用测试用例注释规范的分发包收录、正文要点、node:test 与 Swift @Test 双语言示例、"},{"k":"add","t":"// 三入口链接与包内链接解析、ATB 本体专属要求的保留。经模拟 npm 生成的真实分发产物验证，"},{"k":"add","t":"// 环境边界走 litenvi-node 的 lite 门面；不修改任何业务文件。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import path from 'node:path';"},{"k":"add","t":"import liteFs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import liteChildProcess from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import { liteProcess } from 'litenvi-node/lite-process.mjs';"},{"k":"add","t":"import { i_resetHookWorld, i_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';"},{"k":"add","t":"import { i_packAtbSnapshot } from '../../lib/npm-atb-snapshot.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_DOC = 'skills/litenvi-refine/references/test-comments.md';"},{"k":"add","t":"const f_TITLE = '# 测试用例注释通用规范';"},{"k":"add","t":"const f_MAIN_SKILL = 'skills/agent-team-board/SKILL.md';"},{"k":"add","t":"const f_REFINE_SKILL = 'skills/litenvi-refine/SKILL.md';"},{"k":"add","t":"const f_ATB_SPEC = 'skills/agent-team-board/atb-test-writing.md';"},{"k":"add","t":""},{"k":"add","t":"// 私有：取文档里的站内相对链接（去掉锚点，排除外网地址），供用例逐个判断是否有效。"},{"k":"add","t":"function f_relativeLinks(text) {"},{"k":"add","t":"  return [...text.matchAll(/\\]\\(([^)\\s]+)\\)/g)]"},{"k":"add","t":"    .map(match => match[1].replace(/#[^/]*$/, '').replace(/^\\.\\//, ''))"},{"k":"add","t":"    .filter(target => target !== '' && !/^[a-z][a-z0-9+.-]*:/i.test(target));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：装配测试世界并登记清理；不带断言。"},{"k":"add","t":"function f_setup(t) {"},{"k":"add","t":"  i_resetHookWorld();"},{"k":"add","t":"  liteProcess.t_mock({ cwd: i_MOCK_PROJECT_ROOT });"},{"k":"add","t":"  t.after(() => { liteChildProcess.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock(); });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：生成包快照并给出包内文件名集合；断言留在各用例中。"},{"k":"add","t":"function f_pack(t) {"},{"k":"add","t":"  f_setup(t);"},{"k":"add","t":"  const packed = i_packAtbSnapshot();"},{"k":"add","t":"  const names = packed.report ? new Set(packed.report.files.map(file => file.path)) : new Set();"},{"k":"add","t":"  return { ...packed, names };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-01 模拟 npm pack 生成分发包，检查通用注释规范的收录与真源唯一。"},{"k":"add","t":" * 输入：【文件】真实项目根与发布清单；【命令】模拟 npm pack。"},{"k":"add","t":" * 预期：包内包含 skills/litenvi-refine/references/test-comments.md 且标题正确；包内含该标题正文的 .md 只有这一份。"},{"k":"add","t":" * 单号：REQ-20261204-003"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-01 分发包收录通用注释规范文档且真源唯一', function testGenericDocShippedOnce(t) {"},{"k":"add","t":"  // 输入：生产仓库文件与发布清单，经模拟 npm 生成包快照。"},{"k":"add","t":"  const { result, read, names } = f_pack(t);"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：打包成功且包内存在通用规范文档。"},{"k":"add","t":"  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);"},{"k":"add","t":"  assert.ok(names.has(f_DOC), \u0060分发包应包含通用注释规范 ${f_DOC}\u0060);"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：文档标题为「测试用例注释通用规范」，且包内含该标题的文件只有这一份真源。"},{"k":"add","t":"  const doc = read(f_DOC);"},{"k":"add","t":"  assert.ok(doc.includes(f_TITLE), \u0060${f_DOC} 应是标题为「测试用例注释通用规范」的规范正文\u0060);"},{"k":"add","t":"  const titled = [...names].filter(name => name.endsWith('.md') && read(name).includes(f_TITLE));"},{"k":"add","t":"  assert.deepEqual(titled, [f_DOC], \u0060包内含通用规范标题正文的文件应只有真源：${titled.join('、')}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-02 读取分发包中的通用规范正文，检查四要素标注、用例体内标注与单号归属规则。"},{"k":"add","t":" * 输入：【文件】真实项目根；【命令】模拟 npm pack。"},{"k":"add","t":" * 预期：正文覆盖「场景：」「输入：」「预期：」「单号：」四要素与「预期 1：」式逐项预期，并写明单号有归属填实际 REQ-/BUG-、无归属可省略。"},{"k":"add","t":" * 单号：REQ-20261204-003"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-02 通用规范覆盖四要素、用例体内标注与单号归属规则', function testGenericDocCoversCommentFormat(t) {"},{"k":"add","t":"  // 输入：经模拟 npm 生成的包内通用规范正文。"},{"k":"add","t":"  const { result, read, names } = f_pack(t);"},{"k":"add","t":""},{"k":"add","t":"  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);"},{"k":"add","t":"  assert.ok(names.has(f_DOC), \u0060检查正文前分发包应已有 ${f_DOC}\u0060);"},{"k":"add","t":"  const doc = read(f_DOC);"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：四要素标注全部覆盖。"},{"k":"add","t":"  for (const element of ['场景：', '输入：', '预期：', '单号：']) {"},{"k":"add","t":"    assert.ok(doc.includes(element), \u0060通用规范应说明四要素标注 ${element}\u0060);"},{"k":"add","t":"  }"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：用例体内「预期 1：」式逐项预期标注有说明。"},{"k":"add","t":"  assert.match(doc, /预期\\s*1[:：]/, '通用规范应说明用例体内「预期 1：」式逐项预期标注');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 3：单号规则——有归属填实际 REQ-/BUG- 编号，无归属可省略。"},{"k":"add","t":"  assert.match(doc, /REQ-|BUG-/, '通用规范应说明有归属条目时填写实际 REQ-/BUG- 单号');"},{"k":"add","t":"  assert.match(doc, /无归属|没有归属/, '通用规范应说明无归属条目时单号可省略');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-03 读取分发包中的通用规范正文，检查 node:test 与 Swift @Test 双语言示例及本体边界说明。"},{"k":"add","t":" * 输入：【文件】真实项目根；【命令】模拟 npm pack。"},{"k":"add","t":" * 预期：正文含 node:test 的 test('…') 注册示例与 Swift 的 @Test + func 示例，并注明本体开发另遵循 atb-test-writing.md。"},{"k":"add","t":" * 单号：REQ-20261204-003"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-03 通用规范提供 node:test 与 Swift @Test 双语言示例', function testGenericDocHasBothLanguageExamples(t) {"},{"k":"add","t":"  // 输入：经模拟 npm 生成的包内通用规范正文。"},{"k":"add","t":"  const { result, read, names } = f_pack(t);"},{"k":"add","t":""},{"k":"add","t":"  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);"},{"k":"add","t":"  assert.ok(names.has(f_DOC), \u0060检查示例前分发包应已有 ${f_DOC}\u0060);"},{"k":"add","t":"  const doc = read(f_DOC);"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：node:test 示例——模块来源与 test('…') 注册写法。"},{"k":"add","t":"  assert.match(doc, /node:test/, '通用规范应包含 node:test 示例');"},{"k":"add","t":"  assert.match(doc, /test\\(\\s*['\"\u0060]/, 'node:test 示例应展示 test 的注册写法');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：Swift Testing 示例——@Test 属性与函数定义。"},{"k":"add","t":"  assert.match(doc, /@Test/, '通用规范应包含 Swift @Test 示例');"},{"k":"add","t":"  assert.match(doc, /func\\s+\\w+\\s*\\(/, 'Swift 示例应展示 @Test 函数定义');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 3：与本体规范的边界——注明 ATB 本体开发另遵循 atb-test-writing.md。"},{"k":"add","t":"  assert.match(doc, /atb-test-writing/, '通用规范应注明 ATB 本体开发另遵循 atb-test-writing.md');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-04 读取三份入口文档的站内相对链接，检查都落到同一份通用规范。"},{"k":"add","t":" * 输入：【文件】真实项目根；【命令】模拟 npm pack。"},{"k":"add","t":" * 预期：主技能 SKILL.md、litenvi-refine SKILL.md、atb-test-writing.md 都有解析到 test-comments.md 的站内链接，落点正文标题正确。"},{"k":"add","t":" * 单号：REQ-20261204-003"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-04 三个入口文档链接到同一份通用规范', function testEntriesLinkSameGenericDoc(t) {"},{"k":"add","t":"  // 输入：经模拟 npm 生成的包内三份入口文档。"},{"k":"add","t":"  const { result, read, names } = f_pack(t);"},{"k":"add","t":"  const entries = [f_MAIN_SKILL, f_REFINE_SKILL, f_ATB_SPEC];"},{"k":"add","t":""},{"k":"add","t":"  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);"},{"k":"add","t":"  assert.ok(names.has(f_DOC), \u0060入口链接的落点 ${f_DOC} 应在包内存在\u0060);"},{"k":"add","t":"  assert.ok(read(f_DOC).includes(f_TITLE), \u0060入口链接落点 ${f_DOC} 应是通用规范正文\u0060);"},{"k":"add","t":""},{"k":"add","t":"  // 预期：每个入口都至少有一条站内链接解析到通用规范文档。"},{"k":"add","t":"  for (const source of entries) {"},{"k":"add","t":"    const targets = f_relativeLinks(read(source))"},{"k":"add","t":"      .map(target => path.posix.normalize(path.posix.join(path.posix.dirname(source), target)));"},{"k":"add","t":"    assert.ok(targets.includes(f_DOC), \u0060${source} 应有站内链接指向 ${f_DOC}，现有链接：${targets.join('、')}\u0060);"},{"k":"add","t":"  }"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-05 逐条检查四份文档的站内相对链接，确认在分发包内都能解析到真实文件。"},{"k":"add","t":" * 输入：【文件】真实项目根；【命令】模拟 npm pack。"},{"k":"add","t":" * 预期：三份入口文档与通用文档自身的每条站内链接都对应包内存在的文件，且各文档至少有一条站内链接。"},{"k":"add","t":" * 单号：REQ-20261204-003"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-05 四份文档的站内链接在分发包内全部有效', function testGenericDocLinksResolveInPackage(t) {"},{"k":"add","t":"  // 输入：经模拟 npm 生成的包文件清单与四份文档。"},{"k":"add","t":"  const { result, read, names } = f_pack(t);"},{"k":"add","t":""},{"k":"add","t":"  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);"},{"k":"add","t":""},{"k":"add","t":"  // 预期：每份文档存在、含站内链接，且链接逐条在包内解析到文件。"},{"k":"add","t":"  for (const source of [f_MAIN_SKILL, f_REFINE_SKILL, f_ATB_SPEC, f_DOC]) {"},{"k":"add","t":"    assert.ok(names.has(source), \u0060检查链接前包内应已有 ${source}\u0060);"},{"k":"add","t":"    const links = f_relativeLinks(read(source));"},{"k":"add","t":"    assert.ok(links.length > 0, \u0060${source} 应含有站内链接，否则无法确认入口与引用关系\u0060);"},{"k":"add","t":"    for (const link of links) {"},{"k":"add","t":"      const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), link));"},{"k":"add","t":"      assert.ok(names.has(target), \u0060${source} 的链接 ${link} 在包内应指向存在的文件 ${target}\u0060);"},{"k":"add","t":"    }"},{"k":"add","t":"  }"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-06 读取本体测试规范与通用规范，检查抽取后本体专属要求仍保留且新增通用规范入口。"},{"k":"add","t":" * 输入：【文件】真实项目根；【命令】模拟 npm pack。"},{"k":"add","t":" * 预期：atb-test-writing.md 保留 no-missing-test-comment、no-invalid-test-assertions、code-ref 语法、具名回调与单号要求，并有链接指向通用规范。"},{"k":"add","t":" * 单号：REQ-20261204-003"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-06 本体测试规范保留专属要求并新增通用规范入口', function testAtbSpecKeepsOwnRequirements(t) {"},{"k":"add","t":"  // 输入：经模拟 npm 生成的包内本体规范与通用规范。"},{"k":"add","t":"  const { result, read, names } = f_pack(t);"},{"k":"add","t":""},{"k":"add","t":"  assert.equal(result.status, 0, \u0060模拟 npm 应生成安装包：${result.stderr}\u0060);"},{"k":"add","t":"  assert.ok(names.has(f_ATB_SPEC), \u0060分发包应包含本体测试规范 ${f_ATB_SPEC}\u0060);"},{"k":"add","t":"  assert.ok(names.has(f_DOC), \u0060分发包应包含通用注释规范 ${f_DOC}\u0060);"},{"k":"add","t":"  const spec = read(f_ATB_SPEC);"},{"k":"add","t":""},{"k":"add","t":"  // 预期 1：本体专属要求不随抽取丢失。"},{"k":"add","t":"  assert.match(spec, /no-missing-test-comment/, '本体规范应保留用例注释 ESLint 要求 no-missing-test-comment');"},{"k":"add","t":"  assert.match(spec, /no-invalid-test-assertions/, '本体规范应保留断言诊断 ESLint 要求 no-invalid-test-assertions');"},{"k":"add","t":"  assert.match(spec, /code-ref-(?:<language>|js)/, '本体规范应保留 code-ref 引用语法说明');"},{"k":"add","t":"  assert.match(spec, /具名/, '本体规范应保留具名回调的测试命名要求');"},{"k":"add","t":"  assert.match(spec, /单号/, '本体规范应保留单号检查要求');"},{"k":"add","t":""},{"k":"add","t":"  // 预期 2：本体规范新增指向通用规范的站内链接。"},{"k":"add","t":"  const targets = f_relativeLinks(spec)"},{"k":"add","t":"    .map(target => path.posix.normalize(path.posix.join(path.posix.dirname(f_ATB_SPEC), target)));"},{"k":"add","t":"  assert.ok(targets.includes(f_DOC), \u0060本体规范应有站内链接指向通用规范 ${f_DOC}，现有链接：${targets.join('、')}\u0060);"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"473d8f1","subject":"feat: 将测试用例注释规范开放给 ATB 管理的仓库 REQ-20261204-003","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261204-003/README.md","status":"M"},{"path":"agent-team-board/data/requirements/REQ-20261204-003/design.md","status":"M"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":6,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```

@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>变异跑绿提单内容 · 修复前后对照</title>
+<style>
+body{font:16px system-ui,sans-serif;color:#202938;background:#f2f5fa;margin:0}
+main{max-width:760px;margin:3rem auto;background:white;border:1px solid #d8e0ed;padding:2rem;border-radius:12px}
+button,select{font:inherit;padding:.45rem;margin:.3rem 0}
+pre{white-space:pre-wrap;background:#f3f6fa;padding:1rem;border-radius:8px}
+h1{font-size:1.3rem}h2{font-size:1.05rem;margin-top:1.5rem}
+.tag{display:inline-block;padding:.1rem .5rem;border-radius:999px;font-size:.85rem;margin-left:.4rem}
+.bad{background:#fde8e8;color:#a33}.good{background:#e5f5ec;color:#1a7a44}.warn{background:#fff4dd;color:#8a6116}
+summary{cursor:pointer}
+</style>
+<main>
+<h1>变异跑绿提单内容 · 修复前后对照</h1>
+<label>演示状态 <select id="state">
+  <option>修复前 · 现状（点名错误用例、来源未定位）</option>
+  <option>修复后 · 用例级点名与来源归属</option>
+  <option>修复后 · 确实无法归属（异常态）</option>
+</select></label>
+<p id="notice" role="status"></p>
+<h2>定时测试结果 ·「变异测试断言成功的用例」明细</h2>
+<pre id="detail"></pre>
+<h2>自动登记的 Bug 单（登记信息区块）</h2>
+<pre id="bugcard"></pre>
+<details><summary>本演示对应哪些预期行为</summary>
+<pre id="map"></pre>
+</details>
+</main>
+<script>
+const states=[
+ {notice:'',cls:'bad',
+  detail:'运行 cr-mx5mo02y-zgs0 · 基线 c47c9d4d（11-30 23:10）\nREQ 归属：未定位（键错位，查找落空）\nscripts/tests/ui/requirements/req-detail-testcase.test.mjs · 三次通过\n  用例：SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染（仅取文件第一个用例）\n  关联 Bug：BUG-20261202-023',
+  bugcard:'标题：定时任务变异测试跑绿：SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染\n用例名：SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染   ←当日未改，跑绿无信号\n引入来源：未定位   ←当日改断言的条目没有归属上\n[问题] 当日核验对象 SC-CASES-TAB-06 未出现在提单任何位置',
+  map:'EXPECT-01 提单用例名必须是当日新增或断言有变更且跑绿的用例（现状取 cases[0]）\nEXPECT-02 引入来源写带来用例或断言变更的条目（现状归因键错位写未定位）'},
+ {notice:'',cls:'good',
+  detail:'运行 cr-mx5mo02y-zgs0 · 基线 c47c9d4d（11-30 23:10）\n来源：REQ-20261201-002（当日改写该用例断言）\nscripts/tests/ui/requirements/req-detail-testcase.test.mjs · 三次通过\n  用例：SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过\n  （当日未变用例不作为核验对象列出）\n  关联 Bug：BUG-20261202-023',
+  bugcard:'标题：定时任务变异测试跑绿：SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过\n用例名：SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过\n引入来源：REQ-20261201-002\n[核对] 用例名与当日 scripts/tests 变更范围一致；来源为带来断言变更的条目',
+  map:'EXPECT-01 正常态：提单点名 SC-CASES-TAB-06 并保留三轮执行证据\nEXPECT-02 正常态：来源归属 REQ-20261201-002'},
+ {notice:'确实无法归属时才写「未定位」，并附排查过程——这是异常态，不是默认值。',cls:'warn',
+  detail:'运行 cr-示例 · 基线示例\n来源：未定位\nscripts/tests/某文件.test.mjs · 三次通过\n  用例：某核验对象用例\n  关联 Bug：BUG-示例',
+  bugcard:'标题：定时任务变异测试跑绿：某核验对象用例\n用例名：某核验对象用例\n引入来源：未定位（排查过程：用例未在任何条目 test-cases.md 登记，当日变更提交也未带条目编号）\n[口径] 归属失败必须有排查留痕，不得静默留空',
+  map:'EXPECT-02 异常态：无法归属时的展示与排查留痕'}
+];
+const state=document.querySelector('#state'),detail=document.querySelector('#detail'),bugcard=document.querySelector('#bugcard'),notice=document.querySelector('#notice');
+function update(){const s=states[state.selectedIndex];detail.textContent=s.detail;bugcard.textContent=s.bugcard;notice.textContent=s.notice}
+state.addEventListener('change',update);update();
+</script></html>

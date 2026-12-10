@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>条目详情提交状态</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f8;color:#172337;font:16px/1.6 system-ui}
+main{max-width:620px;min-height:100vh;margin-left:auto;padding:32px;background:white;border-left:1px solid #cbd5e1}
+header{color:#475569}h1{margin-top:4px}details{border:1px solid #d7dee9;border-radius:8px;margin:20px 0}
+summary{cursor:pointer;padding:12px;color:#1d4ed8;font-weight:600}#result{padding:0 12px 12px}
+button,select{font:inherit;border:1px solid #94a3b8;border-radius:5px;padding:3px 8px;background:white;color:inherit}
+</style>
+<main>
+<header>REQ-20261130-005 · 已完成</header>
+<h1>按需展开条目详情的提交状态</h1>
+<details id="commit"><summary>提交状态</summary><div id="result" aria-live="polite"></div></details>
+<label>演示查询结果 <select id="mode"><option value="ok">有关联提交</option><option value="empty">无关联提交</option><option value="error">读取失败</option><option value="loading">持续加载</option></select></label>
+</main>
+<script>
+const panel=document.querySelector('#commit');
+const output=document.querySelector('#result');
+const mode=document.querySelector('#mode');
+const hash='3f80e13a4a595bf25c66ec7c9ad8b203319f6b72';
+let pending;
+function load(){
+  clearTimeout(pending);
+  output.textContent='正在读取提交状态…';
+  if(mode.value==='loading') return;
+  pending=setTimeout(()=>{
+    if(!panel.open) return;
+    if(mode.value==='empty'){output.textContent='未提交';return;}
+    if(mode.value==='error'){
+      output.textContent='提交状态加载失败。 ';
+      const retry=document.createElement('button');
+      retry.textContent='重试读取';
+      retry.onclick=load;
+      output.append(retry);
+      return;
+    }
+    output.textContent='';
+    const short=document.createElement('button');
+    short.textContent=hash.slice(0,5);
+    short.title='双击复制完整提交号';
+    short.ondblclick=async()=>{
+      try {await navigator.clipboard.writeText(hash);output.append(' 已复制');}
+      catch {output.append(' '+hash);}
+    };
+    output.append(short);
+  },350);
+}
+panel.ontoggle=()=>{if(panel.open)load();else clearTimeout(pending);};
+mode.onchange=()=>{if(panel.open)load();};
+</script>
+</html>

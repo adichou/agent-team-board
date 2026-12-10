@@ -2,7 +2,7 @@
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
 > 三类夹具（仅 master / main+master 并存 / 两者皆无）+ main 存在回归；
-> 测试文件：scripts/tests/req-main-branch-fallback-20260916-005.test.mjs（真实临时 git 仓库 + exec 注入 + 前端载荷 vm/源码断言）。
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/build/build-branch-hint.test.mjs`——顶层旧测试 `req-main-branch-fallback-20260916-005.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 
 | # | 用例 | 优先级 | 结果 |
 | -- | ---- | ------ | ---- |

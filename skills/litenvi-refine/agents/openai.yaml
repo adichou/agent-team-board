@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI 分析（通用 / litenvi）"
+  short_description: "通用需求分析和黑盒用例设计，开启 litenvi 时核查能力缺口"
+  default_prompt: "使用 $litenvi-refine 按条目类型完善说明：需求写背景、痛点、规格并按规格分组用例，Bug 写问题现象、复现步骤、预期行为并按预期行为分组用例；开启 litenvi 时先核查能力缺口。"

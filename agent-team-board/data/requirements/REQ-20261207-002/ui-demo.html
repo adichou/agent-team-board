@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261207-002 搜索结果面板 交互演示</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --shadow: 0 1px 3px rgba(20,30,50,.08), 0 4px 14px rgba(20,30,50,.06);
+    --primary: #2563eb; --accent: #4f46e5; --warn: #dc2626; --ok: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  button { font: inherit; cursor: pointer; }
+
+  /* ---- 顶栏（模拟） ---- */
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+  .topbar h1 { font-size: 15px; margin: 0 auto 0 0; }
+  .btn { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 5px 12px; color: var(--text); }
+  .btn:hover { background: var(--bg); }
+
+  /* ---- 主内容：模块列表对照区（不随搜索收窄） ---- */
+  .main { padding: 16px; max-width: 720px; }
+  .main h2 { font-size: 15px; margin: 0 0 6px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+  .module-tabs { display: flex; gap: 6px; margin: 0 0 12px; }
+  .module-tabs .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .board { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
+  .board .row { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  .board .row:last-child { border-bottom: none; }
+  .cid { font-weight: 600; color: var(--accent); font-size: 12.5px; }
+  .row .title { flex: 1; }
+  .chip { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: #eef2f7; color: var(--muted); }
+
+  /* ---- 状态演示工具条 ---- */
+  .demo-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .demo-tools .btn { font-size: 12px; padding: 3px 10px; }
+  .demo-tools .btn.on { outline: 2px solid var(--warn); }
+
+  /* ---- 左下角搜索工具条（既有形态，不变） ---- */
+  .search-dock { position: fixed; left: 14px; bottom: 14px; z-index: 30; display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--shadow); padding: 6px 10px 6px 6px; }
+  .search-toggle { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border); background: var(--bg); font-size: 14px; }
+  .search-body { display: none; align-items: center; gap: 8px; }
+  .search-dock.expanded .search-body { display: flex; }
+  .search-scope { font-size: 12px; color: var(--muted); }
+  .search-input { border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; width: 200px; }
+  .search-clear { border: none; background: none; color: var(--muted); font-size: 13px; }
+
+  /* ---- 右侧搜索结果面板（新形态，对齐全局面板） ---- */
+  .layer-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 25; width: min(560px, 92vw); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 30px rgba(10,16,26,.25); }
+  .layer-panel.hidden { display: none; }
+  .panel-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid var(--border); }
+  .panel-head h2 { font-size: 15px; margin: 0; }
+  .panel-query { color: var(--muted); font-size: 12.5px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .icon-btn { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; width: 26px; height: 26px; }
+  .panel-body { flex: 1; overflow-y: auto; padding: 12px 16px 24px; }
+  .status-line { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; min-height: 18px; }
+  .hits-error { color: var(--warn); }
+  .hits-stale { color: var(--warn); }
+  .hits-trunc { color: var(--warn); font-size: 12px; }
+  .btn.small { font-size: 12px; padding: 2px 10px; }
+  .btn.warn { color: var(--warn); border-color: var(--warn); }
+  .summary { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+  .group { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+  .group-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 12.5px; color: var(--muted); }
+  .hit-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 12px; border: none; border-bottom: 1px solid var(--border); background: var(--panel); }
+  .hit-row:last-child { border-bottom: none; }
+  .hit-row:hover { background: var(--bg); }
+  .hit-id { flex: none; font-weight: 600; color: var(--accent); font-size: 12.5px; }
+  .hit-doc { flex: none; color: var(--muted); font-size: 12px; }
+  .hit-text { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty-note { color: var(--muted); font-size: 12.5px; padding: 12px; }
+
+  /* ---- 模拟详情抽屉（点击命中行打开，位于面板之上） ---- */
+  .drawer-mask { position: fixed; inset: 0; z-index: 40; background: rgba(15,23,42,.35); }
+  .drawer-mask.hidden, .layer-drawer.hidden { display: none; }
+  .layer-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: min(420px, 88vw); background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 30px rgba(10,16,26,.25); padding: 16px; overflow-y: auto; }
+  .layer-drawer h3 { margin: 0 0 4px; font-size: 15px; }
+  .layer-drawer .meta { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+
+  /* ---- 模拟全局面板（演示互斥） ---- */
+  .global-note { position: absolute; top: 60px; left: 16px; right: 16px; }
+  .toast { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); background: #1b2434; color: #fff; border-radius: 8px; padding: 8px 14px; font-size: 13px; z-index: 60; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>看板（演示壳）</h1>
+    <button class="btn" id="btnGlobal" title="模拟全局任务面板，演示与搜索面板互斥">全局</button>
+  </div>
+
+  <div class="main">
+    <h2>当前模块：<span id="moduleName">需求</span></h2>
+    <p class="hint">对照区：下方列表始终全量显示，不随搜索关键词收窄（SC-02）。命中只出现在右侧结果面板。</p>
+    <div class="module-tabs" id="moduleTabs">
+      <button class="btn active" data-mod="status">需求</button>
+      <button class="btn" data-mod="build">发布</button>
+      <button class="btn" data-mod="runs">任务</button>
+    </div>
+    <div class="demo-tools" title="异常与边界状态演示开关">
+      <button class="btn" id="tLoading">模拟：加载中 1.2s</button>
+      <button class="btn" id="tFail">模拟：搜索失败</button>
+      <button class="btn" id="tTrunc">模拟：截断（60 条）</button>
+    </div>
+    <p class="hint" id="listNote"></p>
+    <div class="board" id="listArea"></div>
+  </div>
+
+  <!-- 左下角搜索工具条：入口形态不变 -->
+  <div class="search-dock" id="searchDock">
+    <button class="search-toggle" id="searchToggle" aria-expanded="false" title="搜索当前模块">🔍</button>
+    <div class="search-body">
+      <span class="search-scope" id="searchScope">需求</span>
+      <input class="search-input" id="searchInput" type="search" placeholder="搜需求 / Bug / 文档…" autocomplete="off">
+      <button class="search-clear" id="searchClear" title="清空搜索并恢复模块内容">✕</button>
+    </div>
+  </div>
+
+  <!-- 右侧搜索结果面板（新） -->
+  <aside class="layer-panel hidden" id="searchPanel" role="region" aria-label="搜索结果">
+    <div class="panel-head">
+      <h2>搜索结果</h2>
+      <span class="panel-query" id="panelQuery"></span>
+      <button class="icon-btn" id="searchPanelClose" aria-label="关闭搜索结果面板">✕</button>
+    </div>
+    <div class="panel-body">
+      <p class="status-line" id="statusLine"></p>
+      <p class="summary" id="summaryLine"></p>
+      <div id="panelGroups"></div>
+    </div>
+  </aside>
+
+  <!-- 模拟全局任务面板（互斥演示用） -->
+  <aside class="layer-panel hidden" id="globalPanel" role="region" aria-label="全局任务（演示）">
+    <div class="panel-head">
+      <h2>全局任务</h2>
+      <button class="icon-btn" id="globalClose" aria-label="关闭全局任务面板">✕</button>
+    </div>
+    <div class="panel-body"><p class="empty-note global-note">这是模拟的全局任务面板：打开它会关闭搜索结果面板；搜索时它也会被关闭（SC-06 互斥）。</p></div>
+  </aside>
+
+  <!-- 模拟详情抽屉（命中行点击目标） -->
+  <div class="drawer-mask hidden" id="drawerMask"></div>
+  <div class="layer-drawer hidden" id="drawer">
+    <h3 id="drawerTitle"></h3>
+    <p class="meta" id="drawerMeta"></p>
+    <p id="drawerBody" class="hint"></p>
+    <button class="btn" id="drawerClose">关闭详情</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* 演示数据：三个模块各自的命中数据源（对应 SC-03 分组口径） */
+const DATA = {
+  status: {
+    scope: '需求', placeholder: '搜需求 / Bug / 文档…',
+    items: [
+      { id: 'REQ-20261207-001', title: '搜索结果面板改造', status: '已接受' },
+      { id: 'BUG-20261207-002', title: '搜索结果闪烁修复', status: '待接受' },
+      { id: 'REQ-20261206-003', title: '看板轮询性能优化', status: '已计划' },
+      { id: 'REQ-20261205-004', title: '发布文档同步', status: '已完成' },
+    ],
+    docs: [
+      { id: 'REQ-20261207-001', name: 'README.md', line: 12, text: '……搜索时命中在右侧面板集中展示，带分组与命中数……' },
+      { id: 'REQ-20261207-001', name: 'design.md', line: 30, text: '……面板复用全局任务面板弹层结构与反馈条状态样式……' },
+    ],
+  },
+  build: {
+    scope: '发布', placeholder: '搜版本 / 单号 / 分支…',
+    versions: [
+      { id: 'BLD-20261201-001', name: 'v0.3.15', status: '计划中' },
+      { id: 'BLD-20261125-002', name: 'v0.3.14', status: '已正式发布' },
+      { id: 'BLD-20261118-003', name: 'v0.3.13', status: '失败（可重试）' },
+    ],
+  },
+  runs: {
+    scope: '任务', placeholder: '搜任务、编号或执行器…',
+    queue: [
+      { id: 'REQ-20261207-001', title: '搜索结果面板改造' },
+      { id: 'REQ-20261206-003', title: '看板轮询性能优化' },
+    ],
+    records: [
+      { runId: 'run-20261206-01', id: 'BUG-20261207-002', title: '搜索结果闪烁修复', result: '成功' },
+      { runId: 'run-20261205-02', id: 'REQ-20261205-004', title: '发布文档同步', result: '已上报' },
+    ],
+  },
+};
+let moduleKey = 'status';
+let timer = null, seq = 0;
+const flags = { loading: false, fail: false, trunc: false };
+
+const $ = (s) => document.querySelector(s);
+
+/* ---- 渲染：模块列表（对照区，永不收窄） ---- */
+function f_paintList() {
+  const d = DATA[moduleKey];
+  $('#moduleName').textContent = d.scope;
+  $('#searchScope').textContent = d.scope;
+  $('#searchInput').placeholder = d.placeholder;
+  let rows = '';
+  if (moduleKey === 'status') rows = d.items.map((it) =>
+    `<div class="row"><span class="cid">${it.id}</span><span class="title">${it.title}</span><span class="chip">${it.status}</span></div>`).join('');
+  else if (moduleKey === 'build') rows = d.versions.map((v) =>
+    `<div class="row"><span class="cid">${v.id}</span><span class="title">${v.name}</span><span class="chip">${v.status}</span></div>`).join('');
+  else rows = d.queue.concat(d.records.map((r) => ({ id: r.id, title: r.title, status: `记录 ${r.runId}` }))).map((q) =>
+    `<div class="row"><span class="cid">${q.id}</span><span class="title">${q.title}</span><span class="chip">${q.status || '待处理'}</span></div>`).join('');
+  $('#listArea').innerHTML = rows;
+  $('#listNote').textContent = `列表共 ${$('#listArea').children.length} 行——有关键词时也不收窄（SC-02 验收观察点）`;
+}
+
+/* ---- 渲染：搜索结果面板 ---- */
+function f_groupHtml(title, rows, trunc) {
+  if (!rows.length) return '';
+  return `<section class="group"><div class="group-head"><span>${title}</span>${trunc ? '<span class="hits-trunc">仅显示部分结果（每类前 50 条），请缩小关键词</span>' : ''}</div>${rows}</section>`;
+}
+function f_paintPanel(q, res) {
+  const d = DATA[moduleKey];
+  $('#panelQuery').textContent = `「${q}」· ${d.scope}`;
+  let status = '', groups = '', total = 0;
+  if (flags.fail) {
+    status = '<span class="hits-error">搜索失败：模拟服务 503</span> <button class="btn small warn" id="hitsRetry">重试</button>';
+    $('#summaryLine').textContent = '';
+    $('#panelGroups').innerHTML = '<p class="empty-note">关键词已保留：点击「重试」用当前词重新搜索，或修改关键词后再试。</p>';
+  } else if (res === null) {
+    status = '<span class="hits-loading">正在搜索……</span>';
+    $('#summaryLine').textContent = '';
+    $('#panelGroups').innerHTML = '';
+  } else {
+    if (moduleKey === 'status') {
+      const n = res.items.length, dn = res.docs.length;
+      total = n + dn;
+      const itemRows = res.items.map((it) =>
+        `<button class="hit-row" data-kind="item" data-id="${it.id}"><span class="hit-id">${it.id}</span><span class="hit-text">${it.title}</span><span class="chip">${it.status}</span></button>`).join('');
+      const docRows = res.docs.map((dc) =>
+        `<button class="hit-row" data-kind="doc" data-id="${dc.id}" data-doc="${dc.name}"><span class="hit-id">${dc.id}</span><span class="hit-doc">${dc.name}:${dc.line}</span><span class="hit-text">${dc.text}</span></button>`).join('');
+      groups = f_groupHtml(`条目 ${n}`, itemRows, res.truncItems) + f_groupHtml(`文档 ${dn}`, docRows, false);
+    } else if (moduleKey === 'build') {
+      const n = res.versions.length;
+      total = n;
+      const rows = res.versions.map((v) =>
+        `<button class="hit-row" data-kind="version" data-id="${v.id}"><span class="hit-id">${v.id}</span><span class="hit-text">${v.name}</span><span class="chip">${v.status}</span></button>`).join('');
+      groups = f_groupHtml(`版本 ${n}`, rows, res.truncItems);
+    } else {
+      const qn = res.queue.length, rn = res.records.length;
+      total = qn + rn;
+      const qRows = res.queue.map((x) =>
+        `<button class="hit-row" data-kind="task" data-id="${x.id}"><span class="hit-id">${x.id}</span><span class="hit-text">${x.title}</span><span class="chip">队列</span></button>`).join('');
+      const rRows = res.records.map((r) =>
+        `<button class="hit-row" data-kind="task" data-id="${r.id}"><span class="hit-id">${r.id}</span><span class="hit-text">${r.title}</span><span class="chip">${r.result} · ${r.runId}</span></button>`).join('');
+      groups = f_groupHtml(`队列 ${qn}`, qRows, false) + f_groupHtml(`记录 ${rn}`, rRows, res.truncItems);
+    }
+    $('#summaryLine').textContent = total ? `共 ${total} 条命中` : '';
+    $('#panelGroups').innerHTML = groups
+      || '<p class="empty-note">未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。</p>';
+  }
+  $('#statusLine').innerHTML = status;
+  const retry = $('#hitsRetry');
+  if (retry) retry.addEventListener('click', () => { flags.fail = false; $('#tFail').classList.remove('on'); f_runSearch($('#searchInput').value, true); });
+}
+
+/* ---- 搜索执行：防抖 / 加载 / 失败 / 截断模拟 ---- */
+function f_match(q, text) { return String(text || '').toLowerCase().includes(q.toLowerCase()); }
+function f_search(q) {
+  const d = DATA[moduleKey];
+  if (moduleKey === 'status') {
+    const items = d.items.filter((it) => f_match(q, it.id) || f_match(q, it.title));
+    const docs = d.docs.filter((dc) => f_match(q, dc.text) || f_match(q, dc.name));
+    if (flags.trunc) { items.length = 50; return { items, docs, truncItems: true }; }
+    return { items, docs, truncItems: false };
+  }
+  if (moduleKey === 'build') {
+    const versions = d.versions.filter((v) => f_match(q, v.id) || f_match(q, v.name));
+    return { versions, truncItems: false };
+  }
+  return {
+    queue: d.queue.filter((x) => f_match(q, x.id) || f_match(q, x.title)),
+    records: d.records.filter((r) => f_match(q, r.runId) || f_match(q, r.id) || f_match(q, r.title)),
+    truncItems: false,
+  };
+}
+function f_runSearch(raw, immediate) {
+  const q = String(raw || '').trim();
+  clearTimeout(timer);
+  if (!q) { f_clearSearch(); return; }
+  const go = () => {
+    const mySeq = ++seq;
+    f_openPanel();
+    f_paintPanel(q, null); // 加载态（SC-07）
+    const delay = flags.loading ? 1200 : 250;
+    setTimeout(() => {
+      if (mySeq !== seq) return; // 迟到旧响应作废（SC-07 竞态）
+      f_paintPanel(q, f_search(q));
+    }, delay);
+  };
+  if (immediate) go();
+  else timer = setTimeout(go, 250);
+}
+function f_clearSearch() {
+  seq++;
+  $('#searchInput').value = '';
+  $('#searchPanel').classList.add('hidden');
+}
+
+/* ---- 面板开合与互斥 ---- */
+function f_openPanel() {
+  $('#globalPanel').classList.add('hidden'); // SC-06 与全局面板互斥
+  $('#searchPanel').classList.remove('hidden');
+}
+function f_openGlobal() {
+  $('#searchPanel').classList.add('hidden');
+  $('#globalPanel').classList.remove('hidden');
+}
+
+/* ---- 模拟详情抽屉 ---- */
+function f_openDrawer(id, meta, body) {
+  $('#drawerTitle').textContent = id;
+  $('#drawerMeta').textContent = meta || '';
+  $('#drawerBody').textContent = body || '演示：这里会打开对应详情（SC-04）。面板保持打开，可继续点看其他命中。';
+  $('#drawer').classList.remove('hidden');
+  $('#drawerMask').classList.remove('hidden');
+}
+function f_closeDrawer() { $('#drawer').classList.add('hidden'); $('#drawerMask').classList.add('hidden'); }
+
+/* ---- 事件绑定 ---- */
+$('#searchToggle').addEventListener('click', () => {
+  const dock = $('#searchDock');
+  dock.classList.toggle('expanded');
+  $('#searchToggle').setAttribute('aria-expanded', dock.classList.contains('expanded') ? 'true' : 'false');
+  if (dock.classList.contains('expanded')) $('#searchInput').focus();
+});
+$('#searchInput').addEventListener('input', (e) => f_runSearch(e.target.value, false));
+$('#searchInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); f_runSearch(e.target.value, true); }
+  if (e.key === 'Escape') {
+    e.stopPropagation();
+    if ($('#searchInput').value) f_clearSearch(); // 有词 Esc = 清词关面板
+    else { $('#searchDock').classList.remove('expanded'); $('#searchToggle').focus(); }
+  }
+});
+$('#searchClear').addEventListener('click', () => f_clearSearch());
+$('#searchPanelClose').addEventListener('click', () => f_clearSearch());
+$('#panelGroups').addEventListener('click', (e) => {
+  const row = e.target.closest('.hit-row');
+  if (!row) return;
+  const kind = row.dataset.kind, id = row.dataset.id;
+  if (kind === 'item') f_openDrawer(id, '条目详情', DATA.status.items.find((x) => x.id === id)?.title);
+  else if (kind === 'doc') f_openDrawer(id, `文档页签 ${row.dataset.doc}`, DATA.status.docs.find((x) => x.id === id && x.name === row.dataset.doc)?.text);
+  else if (kind === 'version') f_openDrawer(id, '发布版本详情（切换到发布模块并打开该版本）', DATA.build.versions.find((x) => x.id === id)?.name);
+  else f_openDrawer(id, '条目详情（来自任务命中）', '任务命中行携带条目编号，点击打开对应条目详情。');
+});
+$('#globalPanel').addEventListener('click', (e) => { if (e.target.id === 'globalClose') $('#globalPanel').classList.add('hidden'); });
+$('#btnGlobal').addEventListener('click', () => f_openGlobal());
+$('#drawerClose').addEventListener('click', f_closeDrawer);
+$('#drawerMask').addEventListener('click', f_closeDrawer);
+for (const b of document.querySelectorAll('#moduleTabs .btn')) {
+  b.addEventListener('click', () => {
+    moduleKey = b.dataset.mod;
+    for (const x of document.querySelectorAll('#moduleTabs .btn')) x.classList.toggle('active', x === b);
+    f_clearSearch();
+    f_paintList();
+  });
+}
+$('#tLoading').addEventListener('click', (e) => { flags.loading = !flags.loading; e.target.classList.toggle('on', flags.loading); });
+$('#tFail').addEventListener('click', (e) => { flags.fail = !flags.fail; e.target.classList.toggle('on', flags.fail); });
+$('#tTrunc').addEventListener('click', (e) => { flags.trunc = !flags.trunc; e.target.classList.toggle('on', flags.trunc); });
+
+f_paintList();
+</script>
+</body>
+</html>

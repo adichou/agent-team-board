@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261203-003 定时测试结果：覆盖率与耗时告警 — 可交互演示</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1f2328; --muted: #6a737d;
+    --border: #d8dde3; --ok: #1a7f37; --fail: #cf222e; --warn-bg: #fff3cd; --warn-border: #d4a72c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1114; --panel: #191c20; --text: #e6e8eb; --muted: #9aa1a9;
+      --border: #343a40; --ok: #3fb950; --fail: #f85149; --warn-bg: #3a2e10; --warn-border: #b8860b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .scenes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .scenes button { padding: 6px 12px; border: 1px solid var(--border); background: var(--panel);
+    color: var(--text); border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .scenes button.active { border-color: #2f81f7; color: #2f81f7; font-weight: 600; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; max-width: 760px; }
+  .proj-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .proj-head .name { font-weight: 600; }
+  .copy-btn { font-size: 12px; padding: 3px 10px; border: 1px solid var(--border); background: transparent;
+    color: var(--text); border-radius: 5px; cursor: pointer; }
+  .card { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; }
+  .card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid; }
+  .badge.ok { color: var(--ok); border-color: var(--ok); }
+  .badge.fail { color: var(--fail); border-color: var(--fail); }
+  .task-name { font-weight: 600; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .counts { margin-top: 6px; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .alert { margin-top: 6px; font-size: 12px; padding: 6px 8px; border-radius: 5px;
+    background: var(--warn-bg); border: 1px solid var(--warn-border); }
+  .alert b { color: var(--fail); }
+  .summary-text { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .history { border-top: 1px dashed var(--border); padding-top: 8px; }
+  .history-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; flex-wrap: wrap; }
+  .history-row .time { color: var(--muted); font-size: 12px; min-width: 130px; }
+  .expand-btn { font-size: 12px; padding: 2px 8px; border: 1px solid var(--border); background: transparent;
+    color: var(--text); border-radius: 5px; cursor: pointer; }
+  .detail { display: none; border: 1px dashed var(--border); border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
+  .detail.open { display: block; }
+  .mutation-detail { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .mutation-detail .line { padding: 1px 0; }
+  pre.output { background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+    padding: 8px; font-size: 11px; overflow: auto; margin-top: 8px; }
+  .legend { color: var(--muted); font-size: 12px; margin-top: 14px; max-width: 760px; }
+</style>
+</head>
+<body>
+<h1>定时测试结果：覆盖率与耗时告警（REQ-20261203-003 界面演示）</h1>
+<p class="sub">顶栏「全局」面板「定时测试结果」区的四种状态切换。点击下方按钮切换场景；历史运行可点「查看输出」展开（含只读保留的历史变异记录）。</p>
+
+<div class="scenes">
+  <button data-scene="ok" class="active">正常：有基准未下降</button>
+  <button data-scene="drop">覆盖率下降告警</button>
+  <button data-scene="slow">用例耗时告警</button>
+  <button data-scene="nocov">无基准 / 未采集</button>
+</div>
+
+<div class="panel">
+  <div class="proj-head">
+    <span class="name">agent-team-board</span>
+    <button class="copy-btn">复制结果与输出</button>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="badge ok" id="badge">通过</span>
+      <span class="task-name">夜间全量测试</span>
+      <span class="meta">触发 12-03 10:00 · 耗时 4 分 12 秒</span>
+    </div>
+    <div class="counts">38 通过 / 0 失败</div>
+    <div id="coverageLine"></div>
+    <div id="slowLine"></div>
+    <div class="summary-text" id="summaryText"></div>
+  </div>
+
+  <div class="history">
+    <div class="history-row">
+      <span class="time">12-02 10:00</span>
+      <span class="badge ok">通过</span>
+      <span class="meta">耗时 5 分 03 秒</span>
+      <button class="expand-btn" id="expandBtn">查看输出</button>
+    </div>
+    <div class="detail" id="detail">
+      <div class="note">保留失败：无</div>
+      <div class="mutation-detail">
+        <div class="line">基线：abc1234def5678（历史变异记录，只读保留）</div>
+        <div class="line">变异测试断言成功的用例：</div>
+        <div class="line">- 所属条目：REQ-20261127-001 · 测试文件：scripts/tests/old-case.test.mjs · 用例名：旧变异用例 · Bug：BUG-20261202-009</div>
+        <div class="line">变异测试逐用例结论：</div>
+        <div class="line">- 旧变异用例：稳定跑绿</div>
+      </div>
+      <pre class="output">TAP version 13
+ok 1 - SC-历史用例
+# tests 40
+# pass 40
+# fail 0</pre>
+    </div>
+  </div>
+</div>
+
+<p class="legend" id="legend"></p>
+
+<script>
+  const scenes = {
+    ok: {
+      summary: 'npm test 通过（通过 38 · 失败 0）；分支覆盖率 76.25%（基准 76.50%，未下降）',
+      coverage: '<div class="note cron-coverage-note">分支覆盖率 76.25%（基准 76.50%，未下降）</div>',
+      slow: '',
+      badge: ['通过', 'ok'],
+      legend: 'SPEC-03/04 正常态：采集并显示分支覆盖率，与最近一次可比基准比较后未下降，不告警。',
+    },
+    drop: {
+      summary: 'npm test 通过（通过 38 · 失败 0）；分支覆盖率 75.50%（较基准 80.00% 下降 4.50%，告警）',
+      coverage: '<div class="alert cron-coverage-alert">分支覆盖率 <b>75.50%</b>，较基准 <b>80.00%</b> 下降 <b>4.50%</b>，<b>告警</b></div>',
+      slow: '',
+      badge: ['通过', 'ok'],
+      legend: 'SPEC-04 告警态：本次覆盖率低于基准（严格下降）时，摘要卡直接以告警样式显示本次值、基准值与降幅，无需展开。',
+    },
+    slow: {
+      summary: 'npm test 通过（通过 38 · 失败 0）；分支覆盖率 76.25%（暂无比较基准）；用例耗时告警：1 条用例超过 2 秒：SC-慢用例（2450.5ms）',
+      coverage: '<div class="note cron-coverage-note">分支覆盖率 76.25%（暂无比较基准）</div>',
+      slow: '<div class="alert cron-slow-cases-alert"><b>用例耗时告警</b>：1 条用例超过 2 秒<div>· SC-慢用例 · 2450.5ms</div></div>',
+      badge: ['通过', 'ok'],
+      legend: 'SPEC-06 告警态：任一用例执行超过 2 秒即逐条列出用例名与耗时；覆盖率无历史基准时如实写「暂无比较基准」，不算问题。',
+    },
+    nocov: {
+      summary: 'npm test 通过（通过 38 · 失败 0）；本次未采集到分支覆盖率',
+      coverage: '<div class="note cron-coverage-note">本次未采集到分支覆盖率</div>',
+      slow: '',
+      badge: ['通过', 'ok'],
+      legend: 'SPEC-05 异常态：输出没有覆盖率报告时如实说明，不告警；该运行也不会作为后续比较基准。新运行的卡片与展开不再出现任何变异测试内容。',
+    },
+  };
+
+  document.querySelectorAll('.scenes button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.scenes button').forEach((b) => b.classList.toggle('active', b === btn));
+      const s = scenes[btn.dataset.scene];
+      document.getElementById('summaryText').textContent = s.summary;
+      document.getElementById('coverageLine').innerHTML = s.coverage;
+      document.getElementById('slowLine').innerHTML = s.slow;
+      const badge = document.getElementById('badge');
+      badge.textContent = s.badge[0];
+      badge.className = 'badge ' + s.badge[1];
+      document.getElementById('legend').textContent = s.legend;
+    });
+  });
+
+  document.getElementById('expandBtn').addEventListener('click', () => {
+    document.getElementById('detail').classList.toggle('open');
+  });
+
+  document.querySelector('.scenes button.active').click();
+</script>
+</body>
+</html>

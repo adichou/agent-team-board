@@ -1,0 +1,497 @@
+## 概览
+
+- 关联提交：6 条（其中纯报告留痕 2 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
+- 用例总数：3（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0
+- ae969a9 test: 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理 BUG-20261202-006
+  - `scripts/tests/bin/agent/worktree-rename-closeout-bug-20261202-006.test.mjs`（新增文件）：新增用例「SC-BUG-20261202-006-01 改名随保存现场提交后收口同时提交新旧两个路径」「SC-BUG-20261202-006-02 现场保存失败改名留在暂存区时收口仍提交新旧两个路径」「SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动时合回失败并点名旧路径」；行 +275 −0
+    - + // 独立工作区收口对改名的处理（BUG-20261202-006）命令行黑盒用例：Agent 经宿主终端执行完整 atb 命令
+    - + //（claim、report、show），环境边界全部经 litenvi-node 门面——文件走 lite-fs 内存卷，Git 走 lite 版 git，
+    - + // 子进程走 lite-child_process 虚拟命令集。项目数据一律经装配写进内存卷，不 Mock 任何自研业务函数。
+    - + // 测试环境与真实环境的差异：lite 版 git 不做改名识别——status 把改名显示成「已暂存删除 + 已暂存新增」
+    - + // 两行，log --name-only 把改名提交列成新旧两个路径；真实 git 分别显示成一行「R  旧 -> 新」、日志里只列
+    - + // 新路径。要复现本单问题，必须在 git 命令边界（mgr.command('git').t_onRun）把这两种输出改写成真实 git
+    - + // 的格式；被测的取路径、分组与提交逻辑照常真实执行。
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { fileURLToPath } from 'node:url';
+    - + import fs from 'litenvi-node/lite-fs.mjs';
+    - + import os from 'litenvi-node/lite-os.mjs';
+    - + import path from 'node:path';
+    - + import child from 'litenvi-node/lite-child_process.mjs';
+    - + import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+    - + import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
+    - + import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
+    - + import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
+    - + import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+    - + 
+    - + const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-worktree-rename-')));
+    - + const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
+    - + const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+    - + const f_BOARD = `${f_ROOT}/agent-team-board`;
+    - + const f_ID = 'REQ-20261008-001';
+    - + // 被改名的已跟踪文件：旧路径在基线提交里；改名后在新文件末尾追加一行，改动很小，真实 git 会识别为改名。
+    - + const f_OLD = 'src/legacy.js';
+    - + const f_NEW = 'src/renamed.js';
+    - + const f_OLD_TEXT = 'export const legacy = 1;\n';
+    - + const f_RENAME_TAIL = 'export const renamed = true;\n';
+    - + const f_NEW_TEXT = `${f_OLD_TEXT}${f_RENAME_TAIL}`;
+    - + const f_LOCAL_EDIT = 'export const legacy = 1; // 主仓里未提交的改动\n';
+    - + const f_WORKTREE_HINT = '认领后 atb show --json 应给出工作区路径（REQ-20261125-005 SPEC-01）';
+    - + const f_itemRel = `agent-team-board/data/requirements/${f_ID}`;
+    - + const f_statusFile = `${f_BOARD}/runtime/status/${f_ID}.json`;
+    - + 
+    - + // 私有：读条目状态（独立于命令回显的落盘事实）。
+    - + function f_state() {
+    - +   return JSON.parse(fs.readFileSync(f_statusFile, 'utf8'));
+    - + }
+    - + 
+    - + // 私有：在某个目录下写一个文件（按需建父目录）。
+    - + function f_write(root, rel, text) {
+    - +   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    - +   fs.writeFileSync(path.join(root, rel), text);
+    - + }
+    - + 
+    - + // 私有：在指定 Git 工作目录里执行 Git 命令，返回原始结果。
+    - + function f_gitAt(cwd, argv) {
+    - +   return child.spawnSync('git', argv, { cwd, encoding: 'utf8' });
+    - + }
+    - + 
+    - + // 私有：读条目详情里的工作区信息（atb show --json 的 worktree 字段；没有工作区时为 null）。
+    - + async function f_worktreeOf(agent) {
+    - +   return (await agent.json(['show', f_ID])).worktree;
+    - + }
+    - + 
+    - + // 私有：dev 上本单的业务组提交（主题恰为「feat: 标题 单号」）；没有时为 undefined。
+    - + function f_featCommitOf(git, title) {
+    - +   return git.i_log().find((commit) => commit.subject === `feat: ${title} ${f_ID}`);
+    - + }
+    - + 
+    - + // 私有：在工作区里把已跟踪的旧文件改名为新文件、追加一行并整体暂存，返回暂存后的状态输出。
+    - + function f_stageRename(worktreePath) {
+    - +   fs.renameSync(path.join(worktreePath, f_OLD), path.join(worktreePath, f_NEW));
+    - +   fs.appendFileSync(path.join(worktreePath, f_NEW), f_RENAME_TAIL);
+    - +   f_gitAt(worktreePath, ['add', '-A', '--', '.']);
+    - +   return String(f_gitAt(worktreePath, ['status', '--porcelain']).stdout || '');
+    - + }
+    - + 
+    - + // 私有：把「已暂存删除 + 已暂存新增」改写成真实 git 的一行改名。lite 版 git 输出「D  旧路径」与
+    - + //「A  新路径」两行，真实 git 输出「R  旧路径 -> 新路径」。只在两行同时出现时改写。
+    - + function f_asRealGitRename(stdout) {
+    - +   const lines = String(stdout || '').split('\n').filter(Boolean);
+    - +   if (!lines.includes(`D  ${f_OLD}`) || !lines.includes(`A  ${f_NEW}`)) return stdout;
+    - +   const rewritten = lines.filter((line) => line !== `D  ${f_OLD}` && line !== `A  ${f_NEW}`);
+    - +   rewritten.push(`R  ${f_OLD} -> ${f_NEW}`);
+    - +   return `${rewritten.join('\n')}\n`;
+    - + }
+    - + 
+    - + // 私有：把「列出提交改过的文件」的输出改写成真实 git 的格式。真实 git 对改名提交只列新路径，命令带
+    - + // --no-renames 时才新旧都列；lite 版 git 两种情况都列新旧两个路径。只在输出同时含新旧路径、且命令
+    - + // 没带 --no-renames 时去掉旧路径那一行。
+    - + function f_asRealGitNameOnly(argv, stdout) {
+    - +   const lines = String(stdout || '').split('\n');
+    - +   if (argv.includes('--no-renames') || !lines.includes(f_NEW)) return stdout;
+    - +   return lines.filter((line) => line !== f_OLD).join('\n');
+    - + }
+    - + 
+    - + // 私有：让 git 命令的输出采用真实 git 对改名的格式（状态行与列提交文件两处），其余原样交回内置实现。
+    - + function f_hookGitLikeRealGit() {
+    - +   mgr.command('git').t_onRun((call, runBuiltin) => {
+    - +     const out = runBuiltin();
+    - +     if (out.status !== 0) return out;
+    - +     if (call.argv.includes('status') && call.argv.includes('--porcelain')) return { ...out, stdout: f_asRealGitRename(out.stdout) };
+    - +     if (call.argv.includes('log') && call.argv.includes('--name-only')) return { ...out, stdout: f_asRealGitNameOnly(call.argv, out.stdout) };
+    - +     return out;
+    - +   });
+    - + }
+    - + 
+    - + // 私有：在真实 git 格式的基础上，再让工作区里「上报前保存现场」的提交被 Git 拒绝一次、紧随其后的
+    - + // 退暂存（不带参数的 reset）也失败一次——现场保存整体失败，已暂存的改名原样留在暂存区。整理提交
+    - + // 阶段的软重置与第二次不带参数的 reset 不受影响。
+    - + function f_hookGitLikeRealGitWithSceneSaveFailure(worktreePath) {
+    - +   let failSceneCommit = true;
+    - +   let failBareReset = true;
+    - +   mgr.command('git').t_onRun((call, runBuiltin) => {
+    - +     const inWorktree = call.options?.cwd === worktreePath;
+    - +     if (inWorktree && failSceneCommit && call.argv.includes('commit') && call.argv.some((arg) => arg.startsWith('chore: 上报前保存现场'))) {
+    - +       failSceneCommit = false;
+    - +       return { status: 128, stdout: '', stderr: 'fatal: 模拟的现场保存提交失败\n' };
+    - +     }
+    - +     const bare = call.argv.filter((arg) => !arg.startsWith('-'));
+    - +     if (inWorktree && failBareReset && bare.length === 1 && bare[0] === 'reset') {
+    - +       failBareReset = false;
+    - +       return { status: 128, stdout: '', stderr: 'fatal: 模拟的退暂存失败\n' };
+    - +     }
+    - +     const out = runBuiltin();
+    - +     if (out.status !== 0) return out;
+    - +     if (call.argv.includes('status') && call.argv.includes('--porcelain')) return { ...out, stdout: f_asRealGitRename(out.stdout) };
+    - +     if (call.argv.includes('log') && call.argv.includes('--name-only')) return { ...out, stdout: f_asRealGitNameOnly(call.argv, out.stdout) };
+    - +     return out;
+    - +   });
+    - + }
+    - + 
+    - + // 私有：装配一个独立项目——内存卷里的看板目录、一条已计划条目、基线文件 src/legacy.js，以及 dev 上的
+    - + // 一笔基线提交；返回模拟 Agent 与看板目录的 Git 面。
+    - + function f_world(t) {
+    - +   fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+    - +   child.t_mock();
+    - +   t_installOs();
+    - +   t_installGit();
+    - +   t.after(() => { mgr.command('git').t_onRun(null); child.t_unmock(); fs.t_unmock(); });
+    - +   for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks', 'runtime/tasks']) {
+    - +     fs.mkdirSync(`${f_BOARD}/${dir}`, { recursive: true });
+    - +   }
+    - +   fs.writeFileSync(`${f_ROOT}/package.json`, `${JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', bin: { atb: 'scripts/atb.mjs' } }, null, 2)}\n`);
+    - +   f_write(f_ROOT, 'node_modules/.keep', '');
+    - +   const title = `独立工作区示例 ${f_ID}`;
+    - +   f_write(f_ROOT, `${f_itemRel}/README.md`, `# ${f_ID} ${title}\n\n## 背景\n\n这是一条用于验证独立工作区流程的示例需求，说明文字足够长。\n\n## 痛点\n\n现有流程把所有改动混在同一份目录里，说明文字足够长。\n\n## 规格\n\n认领后在独立工作区里开发，收口后合回主开发分支，说明文字足够长。\n`);
+    - +   f_write(f_ROOT, `${f_itemRel}/design.md`, `# 设计 — ${f_ID}\n\n示例设计说明。\n`);
+    - +   f_write(f_ROOT, `${f_itemRel}/test-cases.md`, `# 测试用例 — ${f_ID}\n\n## 用例统计\n\n示例：暂无可执行用例。\n`);
+    - +   fs.writeFileSync(f_statusFile, JSON.stringify({
+    - +     id: f_ID, type: 'requirement', title, status: 'planned', parent: null, owner: null,
+    - +     createdAt: '2026-11-26T00:00:00.000Z', updatedAt: '2026-11-26T00:00:00.000Z',
+    - +     agentCompletedAt: null, lastReport: null, history: [],
+    - +   }));
+    - +   f_write(f_ROOT, f_OLD, f_OLD_TEXT);
+    - +   const git = i_gitFace(f_ROOT);
+    - +   fs.writeFileSync(`${f_ROOT}/.gitignore`, 'agent-team-board/runtime/\nnode_modules/\n');
+    - +   git.i_run(['init', '-b', 'dev']);
+    - +   git.i_run(['add', '-A', '--', '.']);
+    - +   git.i_run(['commit', '-m', 'chore: 测试基线']);
+    - +   return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git };
+    - + }
+    - + 
+    - + /**
+    - +  * 场景：SC-BUG-20261202-006-01 正常上报：工作区里把已跟踪文件改名并修改新文件，改名随「保存现场」提交进工作分支后，收口提交同时含新旧两个路径，工作区清理完成。
+    - +  * 输入：【Git】dev 基线含 src/legacy.js；【命令】atb claim；在工作区把 src/legacy.js 改名为 src/renamed.js、追加一行并暂存；git 命令边界按真实 git 的格式输出（列提交文件时对改名只列新路径，除非带 --no-renames）；atb report。
+    - +  * 预期：上报成功；dev 上业务组提交同时包含 src/renamed.js（新增）与 src/legacy.js（删除）；dev 上旧文件不存在、新文件内容是工作区里写的；dev 只快进且提交为单亲；工作区目录与工作分支删除、atb show 不再有工作区记录；条目待测试。
+    - +  * 单号：BUG-20261202-006。
+    - +  */
+    - + test('SC-BUG-20261202-006-01 改名随保存现场提交后收口同时提交新旧两个路径', async function testRenamedPathsSurviveSceneCommitCloseout(t) {
+    - +   const { agent, git } = f_world(t);
+    - +   const { title } = f_state();
+    - +   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+    - +   // 输入：认领后在工作区里改名、追加一行并暂存
+    - +   await agent.call(['claim', f_ID, '--by', 'w1']);
+    - +   const worktree = await f_worktreeOf(agent);
+    - +   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
+    - +   const staged = f_stageRename(worktree.path);
+    - +   f_hookGitLikeRealGit();
+    - +   // 装配自检：改名确已暂存（lite 版 git 显示成一删一增两行，真实 git 显示成一行改名）
+    - +   assert.ok(staged.includes(`D  ${f_OLD}`) && staged.includes(`A  ${f_NEW}`), `装配自检：改名应已暂存（实际状态输出：${JSON.stringify(staged)}）`);
+    - +   // 基线：上报前 dev 上旧文件还在、新文件不存在
+    - +   assert.equal(git.i_run(['show', `HEAD:${f_OLD}`]).stdout, f_OLD_TEXT, '基线：上报前 dev 上应有旧文件');
+    - +   assert.notEqual(git.i_run(['show', `HEAD:${f_NEW}`]).status, 0, '基线：上报前 dev 上不应有新文件');
+    - +   const report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);
+    - +   const shown = await f_worktreeOf(agent);
+    - +   // 预期 1：上报命令成功结束
+    - +   assert.equal(report.code, 0, `上报应成功：${report.err || report.out}`);
+    - +   // 预期 2：dev 上的业务组提交同时包含新路径与旧路径
+    - +   const feat = f_featCommitOf(git, title);
+    - +   assert.equal(typeof feat?.hash, 'string', `dev 上应有本单的业务组提交：${JSON.stringify(git.i_log().map((commit) => commit.subject))}`);
+    - +   assert.deepEqual([...feat.paths].sort(), [f_NEW, f_OLD].sort(), '业务组提交应同时包含新路径与旧路径');
+    - +   // 预期 3：dev 上旧文件不存在，新文件内容是在工作区里写的
+    - +   assert.notEqual(git.i_run(['show', `HEAD:${f_OLD}`]).status, 0, '合回后 dev 上不应再有旧文件');
+    - +   assert.equal(git.i_run(['show', `HEAD:${f_NEW}`]).stdout, f_NEW_TEXT, 'dev 上的新文件应是在工作区里写的内容');
+    - +   // 预期 4：dev 只快进，业务组提交是单亲提交
+    - +   assert.equal(git.i_run(['log', '-1', '--format=%P', feat.hash]).stdout.trim().split(/\s+/).filter(Boolean).length, 1, '业务组提交应是单亲提交');
+    - +   assert.equal(git.i_run(['merge-base', '--is-ancestor', devBefore, 'HEAD']).status, 0, 'dev 应只快进，不出现合并提交');
+    - +   // 预期 5：工作区目录与工作分支已删除，详情里不再有工作区记录（没有留在「清理待处理」）
+    - +   assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
+    - +   assert.equal(shown, null, `收口完成后不应再有工作区记录：${JSON.stringify(shown)}`);
+    - +   assert.equal(git.i_run(['rev-parse', '--verify', '--quiet', `refs/heads/${worktree.branch}`]).status, 1, '收口应删除条目工作分支');
+    - +   // 预期 6：条目仍是开发中并已标记待测试
+    - +   const state = f_state();
+    - +   assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');
+    - +   assert.equal(typeof state.agentCompletedAt, 'string', '上报后应写入 agentCompletedAt');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-BUG-20261202-006-02 「保存现场」的提交被 Git 拒绝、退暂存也失败，改名仍留在暂存区时，分组提交同样同时含新旧两个路径。
+    - +  * 输入：【Git】dev 基线含 src/legacy.js；【命令】atb claim；在工作区把 src/legacy.js 改名为 src/renamed.js、追加一行并暂存；git 命令边界按真实 git 的格式输出（状态里的改名为一行「R  旧 -> 新」），并让工作区里的现场保存提交与随后的退暂存各失败一次；atb report。
+    - +  * 预期：上报成功；业务组提交同时包含 src/renamed.js 与 src/legacy.js；dev 上旧文件不存在；dev 只快进；工作区目录删除、atb show 不再有工作区记录；条目待测试。
+    - +  * 单号：BUG-20261202-006。
+    - +  */
+    - + test('SC-BUG-20261202-006-02 现场保存失败改名留在暂存区时收口仍提交新旧两个路径', async function testRenamedPathsSurviveWhenSceneSaveFails(t) {
+    - +   const { agent, git } = f_world(t);
+    - +   const { title } = f_state();
+    - +   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+    - +   // 输入：认领后在工作区里改名、追加一行并暂存
+    - +   await agent.call(['claim', f_ID, '--by', 'w1']);
+    - +   const worktree = await f_worktreeOf(agent);
+    - +   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
+    - +   const staged = f_stageRename(worktree.path);
+    - +   f_hookGitLikeRealGitWithSceneSaveFailure(worktree.path);
+    - +   // 装配自检：改名确已暂存
+    - +   assert.ok(staged.includes(`D  ${f_OLD}`) && staged.includes(`A  ${f_NEW}`), `装配自检：改名应已暂存（实际状态输出：${JSON.stringify(staged)}）`);
+    - +   // 基线：上报前 dev 上旧文件还在
+    - +   assert.equal(git.i_run(['show', `HEAD:${f_OLD}`]).stdout, f_OLD_TEXT, '基线：上报前 dev 上应有旧文件');
+    - +   const report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);
+    - +   const shown = await f_worktreeOf(agent);
+    - +   // 预期 1：上报命令成功结束
+    - +   assert.equal(report.code, 0, `上报应成功：${report.err || report.out}`);
+    - +   // 预期 2：业务组提交同时包含新路径与旧路径，dev 上旧文件不存在
+    - +   const feat = f_featCommitOf(git, title);
+    - +   assert.equal(typeof feat?.hash, 'string', `dev 上应有本单的业务组提交：${JSON.stringify(git.i_log().map((commit) => commit.subject))}`);
+    - +   assert.deepEqual([...feat.paths].sort(), [f_NEW, f_OLD].sort(), '业务组提交应同时包含新路径与旧路径');
+    - +   assert.notEqual(git.i_run(['show', `HEAD:${f_OLD}`]).status, 0, '合回后 dev 上不应再有旧文件');
+    - +   assert.equal(git.i_run(['show', `HEAD:${f_NEW}`]).stdout, f_NEW_TEXT, 'dev 上的新文件应是在工作区里写的内容');
+    - +   // 预期 3：dev 只快进
+    - +   assert.equal(git.i_run(['merge-base', '--is-ancestor', devBefore, 'HEAD']).status, 0, 'dev 应只快进，不出现合并提交');
+    - +   // 预期 4：工作区目录删除，详情里不再有工作区记录
+    - +   assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
+    - +   assert.equal(shown, null, `收口完成后不应再有工作区记录：${JSON.stringify(shown)}`);
+    - +   // 预期 5：条目仍是开发中并已标记待测试
+    - +   const state = f_state();
+    - +   assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');
+    - +   assert.equal(typeof state.agentCompletedAt, 'string', '上报后应写入 agentCompletedAt');
+    - + });
+    - + 
+    - + /**
+    - +  * 场景：SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动时，合回在冲突检查处失败并点名旧路径。
+    - +  * 输入：【Git】dev 基线含 src/legacy.js；【命令】atb claim；在工作区把 src/legacy.js 改名为 src/renamed.js、追加一行并暂存；git 命令边界按真实 git 的格式输出（列提交文件时对改名只列新路径，除非带 --no-renames）；【文件】主仓里改写 src/legacy.js 不提交；atb report。
+    - +  * 预期：上报命令正常结束，输出说明合回因「会冲突的未提交改动」失败并点名 src/legacy.js；主仓里的改动原样保留；dev 不变；工作区保留并标注合回失败。
+    - +  * 单号：BUG-20261202-006。
+    - +  */
+    - + test('SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动时合回失败并点名旧路径', async function testRenameOldPathConflictIsDetectedBeforeMerge(t) {
+    - +   const { agent, git } = f_world(t);
+    - +   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+    - +   // 输入：认领后在工作区里改名、追加一行并暂存
+    - +   await agent.call(['claim', f_ID, '--by', 'w1']);
+    - +   const worktree = await f_worktreeOf(agent);
+    - +   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
+    - +   const staged = f_stageRename(worktree.path);
+    - +   f_hookGitLikeRealGit();
+    - +   // 装配自检：改名确已暂存
+    - +   assert.ok(staged.includes(`D  ${f_OLD}`) && staged.includes(`A  ${f_NEW}`), `装配自检：改名应已暂存（实际状态输出：${JSON.stringify(staged)}）`);
+    - +   // 输入：主仓里对旧路径做一处不提交的改动
+    - +   f_write(f_ROOT, f_OLD, f_LOCAL_EDIT);
+    - +   const report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);
+    - +   const shown = await f_worktreeOf(agent);
+    - +   const text = report.out + report.err;
+    - +   // 预期 1：上报命令正常结束，输出说明合回因冲突失败，并点名被改名的旧路径
+    - +   assert.equal(report.code, 0, `上报命令应正常结束：${report.err || report.out}`);
+    - +   assert.match(text, /会冲突的未提交改动/, `输出应说明合回因主仓有会冲突的未提交改动而失败：${text}`);
+    - +   assert.ok(text.includes(f_OLD), `输出应点名冲突的旧路径 ${f_OLD}：${text}`);
+    - +   // 预期 2：主仓里的改动原样保留，dev 不变
+    - +   assert.equal(fs.readFileSync(path.join(f_ROOT, f_OLD), 'utf8'), f_LOCAL_EDIT, '主仓里对旧路径的未提交改动不应被覆盖');
+    - +   assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '合回失败时 dev 不应变化');
+    - +   // 预期 3：工作区保留并标注为合回失败
+    - +   assert.equal(fs.existsSync(worktree.path), true, '合回失败时工作区应保留');
+    - +   assert.equal(shown?.state, 'merge-failed', `工作区状态应是合回失败：${JSON.stringify(shown)}`);
+    - + });
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- 5492410 doc: 创建条目 BUG-20261202-006
+  - `agent-team-board/data/bugs/BUG-20261202-006/README.md`（新增文件）：行 +44 −0
+    - + # BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理
+    - + 
+    - + - 状态：submitted（待人工接受）
+    - + - 归属：独立 Bug（引入来源见 design.md）
+    - + - 创建：2026-12-02T02:59:01.619Z
+    - + 
+    - + ## 现象
+    - + 
+    - + ## 问题现象
+    - + 
+    - + 在条目的独立工作区里用 git mv 把文件改名（例如 release-apple.mjs 改成 beta-apple.mjs）并继续修改新文件，然后上报。系统的收口提交只包含新路径，旧路径的删除没有进提交。后果有三个：
+    - + 
+    - + 1. 来源分支 dev 上旧文件还在。本例里 dev 上的 scripts/lib/release-apple.mjs 引用的两个模块已经随同一单删除，npm run lint 在 dev 上报 15 个错误，之后每个条目收口前的 lint 验证都会失败。
+    - + 2. 条目工作区里留下一个未暂存的删除（D scripts/lib/release-apple.mjs），工作区记录变成「已合回，清理待处理：工作区存在未交付的改动」。
+    - + 3. 这之后没有合规出口：atb report 提示「条目已合回，请使用重试清理入口」；atb worktree-cleanup 按设计遇到未交付改动就保留现场，同样拒绝。
+    - + 
+    - + ## 证据
+    - + 
+    - + - REQ-20261201-005 的业务组提交 3d417870 新增了 scripts/lib/beta-apple.mjs（942 行），删除了 release-store.mjs 等 7 个文件，但没有删除 scripts/lib/release-apple.mjs。
+    - + - 同一单里 release-store.mjs 改名为 beta-store.mjs 没有出问题：新文件是整体重写的，git 不认为它是重命名，输出成「删除一行、新增一行」两条，删除被正常提交。
+    - + - 该单工作区当前状态：D scripts/lib/release-apple.mjs；工作区记录的原因是「已合回，清理待处理：工作区存在未交付的改动：scripts/lib/release-apple.mjs」。
+    - + - 在主仓对 scripts/lib/release-apple.mjs 单独跑 eslint 得到 15 个错误（2 处引用的内部库不存在、13 个导出无消费方）；git grep 确认没有任何代码引用它。
+    - + 
+    - + ## 原因定位
+    - + 
+    - + scripts/lib/worktree.mjs 的 f_porcelainPathsOf 解析 git status 时，遇到重命名条目（形如 R 空格 旧路径 箭头 新路径）只保留新路径：
+    - + 
+    - +     if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();
+    - + 
+    - + 旧路径不在改动路径集合里，后面的冲突检查、分组、git add 和 git commit 都只带新路径。合回前还有一次 git reset --soft 加 git reset，把原来已暂存的重命名拆开，旧路径的删除变成未暂存形态留在工作区。第 1112 行的冲突检查是同样的写法。
+    - + 
+    - + 引入来源：REQ-20261125-005（提交 882e8bd6，2026-11-26，独立工作区收口）。
+    - + 
+    - + ## 期望
+    - + 
+    - + - 重命名的两个路径都进入改动路径集合：新路径按分组提交，旧路径的删除随同一次收口提交。dev 上不再残留旧文件，工作区不留未交付改动。
+    - + - 已经卡住的现场要有合规出口：工作区里未交付的改动只是一个删除、而 dev 上该路径已经不存在时，重试清理不应再拒绝。
+    - + - dev 上残留的 scripts/lib/release-apple.mjs 随修复一并删除，让 npm run lint 在 dev 上恢复通过。
+    - + 
+    - + ## 复现步骤
+    - + 
+    - + 1.
+    - + 
+    - + ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261202-006/design.md`（新增文件）：行 +25 −0
+    - + # 设计 — BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理
+    - + 
+    - + > 由 Agent 在 /dev 开发前补充，人可随时批注。
+    - + 
+    - + ## 引入来源（源单）
+    - + 
+    - + 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - + 
+    - + - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - + - 引入来源：未定位（排查过程：…）
+    - + - （登记时暂空：尚未排查）
+    - + 
+    - + ## 根因分析
+    - + 
+    - + ## 方案
+    - + 
+    - + **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - + （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - + 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - + MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - + 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - + 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - + 未使用开源库的条目不创建该文件。
+    - + 
+    - + ## 风险与边界
+- 02e798c doc: 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理 BUG-20261202-006
+  - `agent-team-board/data/bugs/BUG-20261202-006/README.md`（修改文件）：行 +36 −26
+    - + # BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理
+    - + - 状态：accepted（已接受，分析中）
+    - + - 归属：独立 Bug
+    - + - 引入来源：REQ-20261125-005（提交 `882e8bd6`，2026-11-26，引入独立工作区的收口合回；合回整理时读取改动路径的两处代码都会把「改名」的旧路径丢掉）
+    - + 在条目的独立工作区里把一个已跟踪的文件改名（例如 `release-apple.mjs` 改成 `beta-apple.mjs`），继续修改新文件，然后上报。系统的收口提交只包含新路径，旧路径的删除没有进提交。
+    - + 2026-12-02 在 REQ-20261201-005 上实际发生，后果有三个：
+    - + 1. **dev 上旧文件还在。** `scripts/lib/release-apple.mjs` 引用的两个模块已经随同一单删除，它成了一个没人引用、一加载就报错的死文件；`npm run lint` 在 dev 上因此报 15 个错误，之后每个条目收口前的 lint 验证都会失败。
+    - + 2. **条目工作区里留下一个未暂存的删除**（`D scripts/lib/release-apple.mjs`），工作区记录变成「已合回，清理待处理：工作区存在未交付的改动」。
+    - + 3. **没有出口。** 再次 `atb report` 提示「条目已合回，请使用重试清理入口」；`atb worktree-cleanup` 按设计遇到未交付改动就保留现场，同样拒绝。
+    - + 同一单里 `release-store.mjs` 改名为 `beta-store.mjs` 没有出问题：新文件是整体重写的，git 不认为它是重命名，把它当成「删除一个文件 + 新增一个文件」，删除被正常带进提交。两相对照说明问题只出在 git 识别为「改名」的改动上。
+    - + 补充：上述残留文件和工作区已由人工在 2026-12-02 10:57 处理完（提交 `983955f4` 补交了删除，随后工作区与记录已清理）。本单现在只需要修根因，避免再次发生。
+    - + ## 原因（分析阶段查实）
+    - + 合回时系统要先算出「这个条目改了哪些路径」，再按路径分组提交。算路径有两处都会丢掉改名的旧路径：
+    - + 1. **从提交记录里取路径时丢了。** 上报时系统会先把工作区的全部未提交改动提交成一笔「保存现场」的临时提交，然后合回整理用 `git log --name-only` 列出这些提交改过的文件。真实 git 对改名**只列新路径**。事故当天的现场提交 `f6316543` 明明包含 38 个文件（其中有改名 `release-apple.mjs => beta-apple.mjs`），用这条命令读出来的清单里没有 `scripts/lib/release-apple.mjs`；加上 `--no-renames` 参数才出现。**这是本次事故实际走的那条路。**
+    - + 2. **从工作区状态里取路径时也丢了。** 如果整理时工作区里还有没提交的改名（例如「保存现场」的提交失败、改动留在暂存区），系统读的是 `git status --porcelain`。真实 git 把已暂存的改名显示成一行 `R  旧路径 -> 新路径`，而解析代码遇到带箭头的行只保留箭头右边，也就是新路径。同一文件里「检查主仓有没有会冲突的未提交改动」那段也是同样的写法。
+    - + 同一单里 `release-store.mjs` 改名没出问题，是因为它没被 git 当成改名：无论从提交记录还是从工作区状态读，都是一删一增两个普通路径。
+    - + ## 复现步骤
+    - + 1. 准备环境与数据：本仓库 dev 分支；一个已计划、认领后会建立独立工作区的条目；dev 上有一个已跟踪的文件，下文以 `src/legacy.js` 为例。
+    - + 2. 认领条目，进入它的工作区（认领输出里的「工作区：<路径>」）。
+    - + 3. 在工作区里执行 `git mv src/legacy.js src/renamed.js`，再修改 `src/renamed.js`（改动不大，git 才会把这一对识别成改名），然后 `git add` 暂存。
+    - + 4. 执行 `atb report <编号> --summary 完成`。
+    - + 5. 核对三处：`git ls-files src/legacy.js` 在 dev 上仍能查到；`git log -1 --stat` 看业务组提交，只有 `src/renamed.js`、没有 `src/legacy.js` 的删除；`atb show <编号>` 的工作区状态是 `cleanup-pending`，原因写着「工作区存在未交付的改动：src/legacy.js」。
+    - + 6. 对照：把第 3 步换成「新建 `src/renamed.js` 并写入完全不同的内容，再 `git rm src/legacy.js`」，其余不变——这时删除会正常进提交，工作区被删除。
+    - + ## 预期行为
+    - + - **EXPECT-01 改名的新旧两个路径一起进收口提交。** 前置：工作区里把一个已跟踪的文件改名并修改新文件，git 把它识别成改名。操作：`atb report`。预期：业务组提交同时包含新路径（新增）和旧路径（删除）；dev 上旧路径不存在，新路径的内容是在工作区里写的；dev 只快进、提交是单亲；工作区目录被删除，`atb show` 不再有工作区记录，不出现「清理待处理」；条目进入待测试。两种情况都要成立：改名随「保存现场」提交进了工作分支（正常上报）；「保存现场」的提交被 git 拒绝、改名仍留在暂存区时（系统文档写明此时由分组提交兜底）。分组规则不变：条目文档、测试文件、业务代码仍按 doc / test / 业务各组提交。
+    - + - **EXPECT-02 旧路径的冲突检查与普通路径一致。** 前置：同 EXPECT-01（正常上报），并且主仓（dev 的检出目录）里对旧路径有未提交的改动。操作：`atb report`。预期：上报命令本身正常结束，但合回失败，输出说明「看板目录或目标分支检出目录里有会冲突的未提交改动」并点名旧路径；主仓里的改动原样保留、不被覆盖；dev 不变；工作区保留并标注为合回失败。修复前旧路径不参与这项检查。
+    - + - **不变的行为。** 不涉及改名的普通新增、修改、删除照旧提交；主仓里普通路径的冲突检查照旧（既有用例「手工收口：合回为标准分组提交并删除工作区」「看板目录有会冲突的未提交改动时合回失败，不覆盖」继续覆盖）。
+    - + ## 范围说明
+    - + 
+    - + - 登记时另外写过两条期望——给已卡住的现场加一个清理出口、删除 dev 上的残留文件——不再纳入本单：005 的残留已由人工处理完；「已合回的工作区里还有未交付改动时怎么补交」是另一项产品决定，不在本单。
+    - + - 登记时把原因只写成「解析 `git status` 时丢了旧路径」，分析阶段查实那不是本次事故的触发点（实际走的是「从提交记录取路径」那条），两处缺陷都在本单修复。
+    - + - 测试环境与真实环境的差异：本仓库测试用的 lite 版 git 不做改名识别——`status` 把改名显示成「已暂存删除 + 已暂存新增」两行，`log --name-only` 把改名提交列成新旧两个路径，恰好都不会丢旧路径。所以自动化用例在 git 命令边界把输出改写成真实 git 的格式（状态里的改名行；日志里只列新路径，除非命令带了 `--no-renames`），被测的取路径、分组和提交逻辑照常真实执行，不替换任何自研函数。
+    - + 
+    - + ## 界面展示
+    - + 
+    - + 不涉及界面改动。本单只影响服务端收口合回时读取改动路径的方式，看板页面没有新增或调整的元素，因此不建 ui-demo.html。
+    - − # BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理
+    - − - 状态：submitted（待人工接受）
+    - − - 归属：独立 Bug（引入来源见 design.md）
+    - − ## 现象
+    - − 
+    - − 在条目的独立工作区里用 git mv 把文件改名（例如 release-apple.mjs 改成 beta-apple.mjs）并继续修改新文件，然后上报。系统的收口提交只包含新路径，旧路径的删除没有进提交。后果有三个：
+    - − 1. 来源分支 dev 上旧文件还在。本例里 dev 上的 scripts/lib/release-apple.mjs 引用的两个模块已经随同一单删除，npm run lint 在 dev 上报 15 个错误，之后每个条目收口前的 lint 验证都会失败。
+    - − 2. 条目工作区里留下一个未暂存的删除（D scripts/lib/release-apple.mjs），工作区记录变成「已合回，清理待处理：工作区存在未交付的改动」。
+    - − 3. 这之后没有合规出口：atb report 提示「条目已合回，请使用重试清理入口」；atb worktree-cleanup 按设计遇到未交付改动就保留现场，同样拒绝。
+    - − ## 证据
+    - − - REQ-20261201-005 的业务组提交 3d417870 新增了 scripts/lib/beta-apple.mjs（942 行），删除了 release-store.mjs 等 7 个文件，但没有删除 scripts/lib/release-apple.mjs。
+    - − - 同一单里 release-store.mjs 改名为 beta-store.mjs 没有出问题：新文件是整体重写的，git 不认为它是重命名，输出成「删除一行、新增一行」两条，删除被正常提交。
+    - − - 该单工作区当前状态：D scripts/lib/release-apple.mjs；工作区记录的原因是「已合回，清理待处理：工作区存在未交付的改动：scripts/lib/release-apple.mjs」。
+    - − - 在主仓对 scripts/lib/release-apple.mjs 单独跑 eslint 得到 15 个错误（2 处引用的内部库不存在、13 个导出无消费方）；git grep 确认没有任何代码引用它。
+    - − ## 原因定位
+    - − scripts/lib/worktree.mjs 的 f_porcelainPathsOf 解析 git status 时，遇到重命名条目（形如 R 空格 旧路径 箭头 新路径）只保留新路径：
+    - −     if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();
+    - − 旧路径不在改动路径集合里，后面的冲突检查、分组、git add 和 git commit 都只带新路径。合回前还有一次 git reset --soft 加 git reset，把原来已暂存的重命名拆开，旧路径的删除变成未暂存形态留在工作区。第 1112 行的冲突检查是同样的写法。
+    - − 引入来源：REQ-20261125-005（提交 882e8bd6，2026-11-26，独立工作区收口）。
+    - − ## 期望
+    - − - 重命名的两个路径都进入改动路径集合：新路径按分组提交，旧路径的删除随同一次收口提交。dev 上不再残留旧文件，工作区不留未交付改动。
+    - − - 已经卡住的现场要有合规出口：工作区里未交付的改动只是一个删除、而 dev 上该路径已经不存在时，重试清理不应再拒绝。
+    - − - dev 上残留的 scripts/lib/release-apple.mjs 随修复一并删除，让 npm run lint 在 dev 上恢复通过。
+    - − ## 复现步骤
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261202-006/design.md`（修改文件）：行 +52 −5
+    - + # 设计 — BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理
+    - + - 引入来源：REQ-20261125-005（提交 `882e8bd6`，2026-11-26，「开发中的条目改用独立 worktree：合回 dev 后才体现在看板目录……」）。编号已核验：`atb show REQ-20261125-005` 存在，状态 done。
+    - + 这个提交写入了独立工作区的收口合回流程，其中「算出条目改了哪些路径」用到的两处读取（从提交记录取、从工作区状态取）和一处冲突检查，都只认改名的新路径、不认旧路径。从这时起，凡是 git 识别为改名的改动，旧路径的删除都会被漏掉。后续提交 `811807b9`（REQ-20261201-003）只给取提交记录的那条命令加了「起点」参数，读取方式没变。
+    - + 出问题的代码都在 `scripts/lib/worktree.mjs`。合回时先用 `f_changedPathsOf` 汇总「工作区相对 dev 的全部改动路径」，再按路径分组、提交、快进。这个函数从两处取路径，两处都会丢掉改名的旧路径。
+    - + 
+    - + **第一处（本次事故实际走的路）：从提交记录取路径。** 上报时 `i_saveWorktreeScene` 先把工作区的全部未提交改动提交成一笔「chore: 上报前保存现场」，工作区随之变干净；`f_changedPathsOf` 再用下面这条命令列出工作分支上各提交改过的文件：
+    - + 
+    - + ```js
+    - + f_gitRaw(wtPath, ['log', '--format=%H', '--name-only', `${base}..HEAD``])
+    - + ```
+    - + 
+    - + 真实 git 对改名只列新路径。用事故当天的现场提交 `f6316543` 核对：这笔提交包含 38 个文件，其中有改名 `scripts/lib/release-apple.mjs => beta-apple.mjs`；不带参数的 `git log --name-only` 列出的清单里没有 `scripts/lib/release-apple.mjs`，加 `--no-renames` 之后才出现。旧路径不在清单里，后面的分组、`git add`、`git commit` 就都只带新路径。
+    - + 
+    - + **第二处（同类缺陷）：从工作区状态取路径。** 如果整理时工作区里还有没提交的改动（例如「保存现场」的提交被 git 拒绝、改动留在暂存区——代码注释写明此时「未提交改动仍由合回分组提交兜底」），`f_porcelainPathsOf` 读 `git status --porcelain -uall`。真实 git 把已暂存的改名显示成一行 `R  旧路径 -> 新路径`，而解析代码只取箭头右边：
+    - + 
+    - + ```js
+    - + if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();
+    - + ```
+    - + 
+    - + 同一文件里合回前「检查主仓有没有会冲突的未提交改动」的那段，构造主仓脏路径集合时用的是同样的写法（`split(' -> ').at(-1)`），主仓里已暂存改名的旧路径同样查不出来。
+    - + 
+    - + **随后的步骤把问题放大成「卡住」。** 整理提交时先 `git reset --soft` 到 dev 最新提交，再 `git reset` 对齐暂存区，然后按分组对路径执行 `git add -A` 和 `git commit --only`。路径清单里没有旧路径，它的删除就留在工作区里。合回照常快进 dev，dev 上旧文件还在；紧接着的清理步骤发现工作区还有未交付的改动，按设计保留现场并记为「清理待处理」。此后 `atb report` 一律转去「重试清理」，而重试清理遇到未交付改动又拒绝，形成闭环。
+    - + 
+    - + 为什么同一单里 `release-store.mjs` 改名没出事：它的内容被整体重写，git 不认为是改名。从提交记录读是「删除一行、新增一行」，从工作区状态读也是两行普通路径，两边都不会丢。
+    - + 
+    - + 以下是分析阶段的建议，最终以开发阶段实现为准。
+    - + 
+    - + 1. **取提交记录时关掉改名识别。** `f_changedPathsOf` 里列提交文件的 `git log` 加上 `--no-renames`，让改名一律列成「旧路径 + 新路径」两行。同样用 `--name-only` 列路径的 `f_keptItemDocCommits`（判断分支最前面的提交是否只动了条目文档）一并加上，判定口径才完整。
+    - + 2. **取工作区状态时新旧路径都要。** 把「一行状态输出对应哪些路径」收成一个私有函数：普通行返回一个路径；带箭头的改名行返回新旧两个路径（箭头两侧分别去引号）。`f_porcelainPathsOf` 把返回的路径全部加入集合；合回前的冲突检查用同一个函数构造主仓的脏路径集合。
+    - + 3. **不改其他流程。** 分组规则、整理提交的软重置、快进、合回后复验和清理都保持原样。旧路径进入清单后，它会按原规则被分到业务组（或测试组、文档组），由同样的 `git add -A` 和 `git commit --only` 提交删除——这与普通删除走的是同一条路。
+    - + 
+    - + 自研理由：改动是修正读取改动路径的方式，只调整既有代码的组织方式，没有需要引入的第三方库。
+    - + 
+    - + ## 实施记录（2026-12-02）
+    - + 
+    - + - **改动范围**：只有 `scripts/lib/worktree.mjs` 四处，与分析方案一一对应。
+    - +   1. 新增私有函数 `f_porcelainLinePaths`：一行状态输出对应哪些路径——普通行一个路径，带箭头的改名行返回新旧两个路径，箭头两侧分别去引号。
+    - +   2. `f_porcelainPathsOf` 改用这个函数，把返回的路径全部加入改动集合（原来只取箭头右侧）。
+    - +   3. `f_changedPathsOf` 和 `f_keptItemDocCommits` 里列提交文件的两条 `git log` 都加上 `--no-renames`，改名一律列成「旧路径 + 新路径」。
+    - +   4. 合回前的冲突检查构造主仓脏路径集合时，也改用 `f_porcelainLinePaths`（原来同样只取箭头右侧）。
+    - + - **分组、软重置、快进、复验、清理流程都没动。** 旧路径进入改动集合后按原规则分到业务组，由同样的 `git add -A` 和 `git commit --only` 提交删除。
+    - + - **验证**：
+    - +   - 本单 3 例由红转绿。修复前的失败信息与真实事故一致：业务提交只有新路径、工作区卡在「清理待处理」、主仓对旧路径的未提交改动查不出冲突。
+    - +   - 回归：`scripts/tests/bin/agent/` 全目录 180 例全部通过（含工作区生命周期 49 例、守卫、复验重试、上报收口）。
+    - +   - `npx eslint . --max-warnings 0` 退出码 0。
+    - + - **未单独覆盖**：主仓里有已暂存改名时冲突检查对新旧两个路径的判定（与已测的解析函数是同一个函数）；真实 git 仓库里的端到端复现（自动化在 lite 版 git 上经命令边界改写输出完成；真实事故的现场提交 `f6316543` 已用真实 git 命令人工核对）。
+    - + 
+    - + 
+    - + - **测试环境差异。** lite 版 git 不做改名识别：`status --porcelain` 把改名显示成「已暂存删除 + 已暂存新增」两行，`log --name-only` 把改名提交列成新旧两个路径。两种输出恰好都不会丢旧路径，所以在自动化用例里直接复现不了。用例因此在 git 命令边界把输出改写成真实 git 的格式（状态里的改名行；日志里只列新路径，除非命令带了 `--no-renames`）。被测的取路径、分组、提交逻辑照常真实执行。
+    - + - **带引号的路径。** 真实 git 在路径含特殊字符时会给改名行的每一段分别加引号，形如 `R  "旧" -> "新"`。解析时要对箭头两侧分别去引号，不能只对整行去一次。
+    - + - **不处理已卡住的现场。** 已合回的工作区里若还有未交付的改动，怎么补交属于另一项产品决定；本单只保证今后改名不再产生这种现场。
+    - + - **其他用 `--name-only` 的地方不在本单范围。** 例如「判断某笔提交是不是本单的报告提交」也用 `--name-only`，但报告提交只涉及条目目录里的两个文档，不涉及改名，本单不动。
+    - − # 设计 — BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理
+    - − 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261202-006","commits":4,"excluded":2,"unreadable":[],"timeline":[{"short":"5492410","subject":"doc: 创建条目 BUG-20261202-006","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-006/README.md","status":"A","lines":{"added":["# BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理","","- 状态：submitted（待人工接受）","- 归属：独立 Bug（引入来源见 design.md）","- 创建：2026-12-02T02:59:01.619Z","","## 现象","","## 问题现象","","在条目的独立工作区里用 git mv 把文件改名（例如 release-apple.mjs 改成 beta-apple.mjs）并继续修改新文件，然后上报。系统的收口提交只包含新路径，旧路径的删除没有进提交。后果有三个：","","1. 来源分支 dev 上旧文件还在。本例里 dev 上的 scripts/lib/release-apple.mjs 引用的两个模块已经随同一单删除，npm run lint 在 dev 上报 15 个错误，之后每个条目收口前的 lint 验证都会失败。","2. 条目工作区里留下一个未暂存的删除（D scripts/lib/release-apple.mjs），工作区记录变成「已合回，清理待处理：工作区存在未交付的改动」。","3. 这之后没有合规出口：atb report 提示「条目已合回，请使用重试清理入口」；atb worktree-cleanup 按设计遇到未交付改动就保留现场，同样拒绝。","","## 证据","","- REQ-20261201-005 的业务组提交 3d417870 新增了 scripts/lib/beta-apple.mjs（942 行），删除了 release-store.mjs 等 7 个文件，但没有删除 scripts/lib/release-apple.mjs。","- 同一单里 release-store.mjs 改名为 beta-store.mjs 没有出问题：新文件是整体重写的，git 不认为它是重命名，输出成「删除一行、新增一行」两条，删除被正常提交。","- 该单工作区当前状态：D scripts/lib/release-apple.mjs；工作区记录的原因是「已合回，清理待处理：工作区存在未交付的改动：scripts/lib/release-apple.mjs」。","- 在主仓对 scripts/lib/release-apple.mjs 单独跑 eslint 得到 15 个错误（2 处引用的内部库不存在、13 个导出无消费方）；git grep 确认没有任何代码引用它。","","## 原因定位","","scripts/lib/worktree.mjs 的 f_porcelainPathsOf 解析 git status 时，遇到重命名条目（形如 R 空格 旧路径 箭头 新路径）只保留新路径：","","    if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();","","旧路径不在改动路径集合里，后面的冲突检查、分组、git add 和 git commit 都只带新路径。合回前还有一次 git reset --soft 加 git reset，把原来已暂存的重命名拆开，旧路径的删除变成未暂存形态留在工作区。第 1112 行的冲突检查是同样的写法。","","引入来源：REQ-20261125-005（提交 882e8bd6，2026-11-26，独立工作区收口）。","","## 期望","","- 重命名的两个路径都进入改动路径集合：新路径按分组提交，旧路径的删除随同一次收口提交。dev 上不再残留旧文件，工作区不留未交付改动。","- 已经卡住的现场要有合规出口：工作区里未交付的改动只是一个删除、而 dev 上该路径已经不存在时，重试清理不应再拒绝。","- dev 上残留的 scripts/lib/release-apple.mjs 随修复一并删除，让 npm run lint 在 dev 上恢复通过。","","## 复现步骤","","1.","","## 期望行为"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理"},{"k":"add","t":""},{"k":"add","t":"- 状态：submitted（待人工接受）"},{"k":"add","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"add","t":"- 创建：2026-12-02T02:59:01.619Z"},{"k":"add","t":""},{"k":"add","t":"## 现象"},{"k":"add","t":""},{"k":"add","t":"## 问题现象"},{"k":"add","t":""},{"k":"add","t":"在条目的独立工作区里用 git mv 把文件改名（例如 release-apple.mjs 改成 beta-apple.mjs）并继续修改新文件，然后上报。系统的收口提交只包含新路径，旧路径的删除没有进提交。后果有三个："},{"k":"add","t":""},{"k":"add","t":"1. 来源分支 dev 上旧文件还在。本例里 dev 上的 scripts/lib/release-apple.mjs 引用的两个模块已经随同一单删除，npm run lint 在 dev 上报 15 个错误，之后每个条目收口前的 lint 验证都会失败。"},{"k":"add","t":"2. 条目工作区里留下一个未暂存的删除（D scripts/lib/release-apple.mjs），工作区记录变成「已合回，清理待处理：工作区存在未交付的改动」。"},{"k":"add","t":"3. 这之后没有合规出口：atb report 提示「条目已合回，请使用重试清理入口」；atb worktree-cleanup 按设计遇到未交付改动就保留现场，同样拒绝。"},{"k":"add","t":""},{"k":"add","t":"## 证据"},{"k":"add","t":""},{"k":"add","t":"- REQ-20261201-005 的业务组提交 3d417870 新增了 scripts/lib/beta-apple.mjs（942 行），删除了 release-store.mjs 等 7 个文件，但没有删除 scripts/lib/release-apple.mjs。"},{"k":"add","t":"- 同一单里 release-store.mjs 改名为 beta-store.mjs 没有出问题：新文件是整体重写的，git 不认为它是重命名，输出成「删除一行、新增一行」两条，删除被正常提交。"},{"k":"add","t":"- 该单工作区当前状态：D scripts/lib/release-apple.mjs；工作区记录的原因是「已合回，清理待处理：工作区存在未交付的改动：scripts/lib/release-apple.mjs」。"},{"k":"add","t":"- 在主仓对 scripts/lib/release-apple.mjs 单独跑 eslint 得到 15 个错误（2 处引用的内部库不存在、13 个导出无消费方）；git grep 确认没有任何代码引用它。"},{"k":"add","t":""},{"k":"add","t":"## 原因定位"},{"k":"add","t":""},{"k":"add","t":"scripts/lib/worktree.mjs 的 f_porcelainPathsOf 解析 git status 时，遇到重命名条目（形如 R 空格 旧路径 箭头 新路径）只保留新路径："},{"k":"add","t":""},{"k":"add","t":"    if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();"},{"k":"add","t":""},{"k":"add","t":"旧路径不在改动路径集合里，后面的冲突检查、分组、git add 和 git commit 都只带新路径。合回前还有一次 git reset --soft 加 git reset，把原来已暂存的重命名拆开，旧路径的删除变成未暂存形态留在工作区。第 1112 行的冲突检查是同样的写法。"},{"k":"add","t":""},{"k":"add","t":"引入来源：REQ-20261125-005（提交 882e8bd6，2026-11-26，独立工作区收口）。"},{"k":"add","t":""},{"k":"add","t":"## 期望"},{"k":"add","t":""},{"k":"add","t":"- 重命名的两个路径都进入改动路径集合：新路径按分组提交，旧路径的删除随同一次收口提交。dev 上不再残留旧文件，工作区不留未交付改动。"},{"k":"add","t":"- 已经卡住的现场要有合规出口：工作区里未交付的改动只是一个删除、而 dev 上该路径已经不存在时，重试清理不应再拒绝。"},{"k":"add","t":"- dev 上残留的 scripts/lib/release-apple.mjs 随修复一并删除，让 npm run lint 在 dev 上恢复通过。"},{"k":"add","t":""},{"k":"add","t":"## 复现步骤"},{"k":"add","t":""},{"k":"add","t":"1."},{"k":"add","t":""},{"k":"add","t":"## 期望行为"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261202-006/design.md","status":"A","lines":{"added":["# 设计 — BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理","","> 由 Agent 在 /dev 开发前补充，人可随时批注。","","## 引入来源（源单）","","本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）","","## 根因分析","","## 方案","","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。","","## 风险与边界"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# 设计 — BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理"},{"k":"add","t":""},{"k":"add","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"add","t":""},{"k":"add","t":"## 引入来源（源单）"},{"k":"add","t":""},{"k":"add","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":""},{"k":"add","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"add","t":"- 引入来源：未定位（排查过程：…）"},{"k":"add","t":"- （登记时暂空：尚未排查）"},{"k":"add","t":""},{"k":"add","t":"## 根因分析"},{"k":"add","t":""},{"k":"add","t":"## 方案"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"add","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"add","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"add","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"add","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"add","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"add","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":""},{"k":"add","t":"## 风险与边界"}]}]}}],"entryFields":[]},{"short":"02e798c","subject":"doc: 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理 BUG-20261202-006","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-006/README.md","status":"M","lines":{"added":["# BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理","- 状态：accepted（已接受，分析中）","- 归属：独立 Bug","- 引入来源：REQ-20261125-005（提交 \u0060882e8bd6\u0060，2026-11-26，引入独立工作区的收口合回；合回整理时读取改动路径的两处代码都会把「改名」的旧路径丢掉）","在条目的独立工作区里把一个已跟踪的文件改名（例如 \u0060release-apple.mjs\u0060 改成 \u0060beta-apple.mjs\u0060），继续修改新文件，然后上报。系统的收口提交只包含新路径，旧路径的删除没有进提交。","2026-12-02 在 REQ-20261201-005 上实际发生，后果有三个：","1. **dev 上旧文件还在。** \u0060scripts/lib/release-apple.mjs\u0060 引用的两个模块已经随同一单删除，它成了一个没人引用、一加载就报错的死文件；\u0060npm run lint\u0060 在 dev 上因此报 15 个错误，之后每个条目收口前的 lint 验证都会失败。","2. **条目工作区里留下一个未暂存的删除**（\u0060D scripts/lib/release-apple.mjs\u0060），工作区记录变成「已合回，清理待处理：工作区存在未交付的改动」。","3. **没有出口。** 再次 \u0060atb report\u0060 提示「条目已合回，请使用重试清理入口」；\u0060atb worktree-cleanup\u0060 按设计遇到未交付改动就保留现场，同样拒绝。","同一单里 \u0060release-store.mjs\u0060 改名为 \u0060beta-store.mjs\u0060 没有出问题：新文件是整体重写的，git 不认为它是重命名，把它当成「删除一个文件 + 新增一个文件」，删除被正常带进提交。两相对照说明问题只出在 git 识别为「改名」的改动上。","补充：上述残留文件和工作区已由人工在 2026-12-02 10:57 处理完（提交 \u0060983955f4\u0060 补交了删除，随后工作区与记录已清理）。本单现在只需要修根因，避免再次发生。","## 原因（分析阶段查实）","合回时系统要先算出「这个条目改了哪些路径」，再按路径分组提交。算路径有两处都会丢掉改名的旧路径：","1. **从提交记录里取路径时丢了。** 上报时系统会先把工作区的全部未提交改动提交成一笔「保存现场」的临时提交，然后合回整理用 \u0060git log --name-only\u0060 列出这些提交改过的文件。真实 git 对改名**只列新路径**。事故当天的现场提交 \u0060f6316543\u0060 明明包含 38 个文件（其中有改名 \u0060release-apple.mjs => beta-apple.mjs\u0060），用这条命令读出来的清单里没有 \u0060scripts/lib/release-apple.mjs\u0060；加上 \u0060--no-renames\u0060 参数才出现。**这是本次事故实际走的那条路。**","2. **从工作区状态里取路径时也丢了。** 如果整理时工作区里还有没提交的改名（例如「保存现场」的提交失败、改动留在暂存区），系统读的是 \u0060git status --porcelain\u0060。真实 git 把已暂存的改名显示成一行 \u0060R  旧路径 -> 新路径\u0060，而解析代码遇到带箭头的行只保留箭头右边，也就是新路径。同一文件里「检查主仓有没有会冲突的未提交改动」那段也是同样的写法。","同一单里 \u0060release-store.mjs\u0060 改名没出问题，是因为它没被 git 当成改名：无论从提交记录还是从工作区状态读，都是一删一增两个普通路径。","## 复现步骤","1. 准备环境与数据：本仓库 dev 分支；一个已计划、认领后会建立独立工作区的条目；dev 上有一个已跟踪的文件，下文以 \u0060src/legacy.js\u0060 为例。","2. 认领条目，进入它的工作区（认领输出里的「工作区：<路径>」）。","3. 在工作区里执行 \u0060git mv src/legacy.js src/renamed.js\u0060，再修改 \u0060src/renamed.js\u0060（改动不大，git 才会把这一对识别成改名），然后 \u0060git add\u0060 暂存。","4. 执行 \u0060atb report <编号> --summary 完成\u0060。","5. 核对三处：\u0060git ls-files src/legacy.js\u0060 在 dev 上仍能查到；\u0060git log -1 --stat\u0060 看业务组提交，只有 \u0060src/renamed.js\u0060、没有 \u0060src/legacy.js\u0060 的删除；\u0060atb show <编号>\u0060 的工作区状态是 \u0060cleanup-pending\u0060，原因写着「工作区存在未交付的改动：src/legacy.js」。","6. 对照：把第 3 步换成「新建 \u0060src/renamed.js\u0060 并写入完全不同的内容，再 \u0060git rm src/legacy.js\u0060」，其余不变——这时删除会正常进提交，工作区被删除。","## 预期行为","- **EXPECT-01 改名的新旧两个路径一起进收口提交。** 前置：工作区里把一个已跟踪的文件改名并修改新文件，git 把它识别成改名。操作：\u0060atb report\u0060。预期：业务组提交同时包含新路径（新增）和旧路径（删除）；dev 上旧路径不存在，新路径的内容是在工作区里写的；dev 只快进、提交是单亲；工作区目录被删除，\u0060atb show\u0060 不再有工作区记录，不出现「清理待处理」；条目进入待测试。两种情况都要成立：改名随「保存现场」提交进了工作分支（正常上报）；「保存现场」的提交被 git 拒绝、改名仍留在暂存区时（系统文档写明此时由分组提交兜底）。分组规则不变：条目文档、测试文件、业务代码仍按 doc / test / 业务各组提交。","- **EXPECT-02 旧路径的冲突检查与普通路径一致。** 前置：同 EXPECT-01（正常上报），并且主仓（dev 的检出目录）里对旧路径有未提交的改动。操作：\u0060atb report\u0060。预期：上报命令本身正常结束，但合回失败，输出说明「看板目录或目标分支检出目录里有会冲突的未提交改动」并点名旧路径；主仓里的改动原样保留、不被覆盖；dev 不变；工作区保留并标注为合回失败。修复前旧路径不参与这项检查。","- **不变的行为。** 不涉及改名的普通新增、修改、删除照旧提交；主仓里普通路径的冲突检查照旧（既有用例「手工收口：合回为标准分组提交并删除工作区」「看板目录有会冲突的未提交改动时合回失败，不覆盖」继续覆盖）。","## 范围说明","","- 登记时另外写过两条期望——给已卡住的现场加一个清理出口、删除 dev 上的残留文件——不再纳入本单：005 的残留已由人工处理完；「已合回的工作区里还有未交付改动时怎么补交」是另一项产品决定，不在本单。","- 登记时把原因只写成「解析 \u0060git status\u0060 时丢了旧路径」，分析阶段查实那不是本次事故的触发点（实际走的是「从提交记录取路径」那条），两处缺陷都在本单修复。","- 测试环境与真实环境的差异：本仓库测试用的 lite 版 git 不做改名识别——\u0060status\u0060 把改名显示成「已暂存删除 + 已暂存新增」两行，\u0060log --name-only\u0060 把改名提交列成新旧两个路径，恰好都不会丢旧路径。所以自动化用例在 git 命令边界把输出改写成真实 git 的格式（状态里的改名行；日志里只列新路径，除非命令带了 \u0060--no-renames\u0060），被测的取路径、分组和提交逻辑照常真实执行，不替换任何自研函数。","","## 界面展示","","不涉及界面改动。本单只影响服务端收口合回时读取改动路径的方式，看板页面没有新增或调整的元素，因此不建 ui-demo.html。"],"removed":["# BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理","- 状态：submitted（待人工接受）","- 归属：独立 Bug（引入来源见 design.md）","## 现象","","在条目的独立工作区里用 git mv 把文件改名（例如 release-apple.mjs 改成 beta-apple.mjs）并继续修改新文件，然后上报。系统的收口提交只包含新路径，旧路径的删除没有进提交。后果有三个：","1. 来源分支 dev 上旧文件还在。本例里 dev 上的 scripts/lib/release-apple.mjs 引用的两个模块已经随同一单删除，npm run lint 在 dev 上报 15 个错误，之后每个条目收口前的 lint 验证都会失败。","2. 条目工作区里留下一个未暂存的删除（D scripts/lib/release-apple.mjs），工作区记录变成「已合回，清理待处理：工作区存在未交付的改动」。","3. 这之后没有合规出口：atb report 提示「条目已合回，请使用重试清理入口」；atb worktree-cleanup 按设计遇到未交付改动就保留现场，同样拒绝。","## 证据","- REQ-20261201-005 的业务组提交 3d417870 新增了 scripts/lib/beta-apple.mjs（942 行），删除了 release-store.mjs 等 7 个文件，但没有删除 scripts/lib/release-apple.mjs。","- 同一单里 release-store.mjs 改名为 beta-store.mjs 没有出问题：新文件是整体重写的，git 不认为它是重命名，输出成「删除一行、新增一行」两条，删除被正常提交。","- 该单工作区当前状态：D scripts/lib/release-apple.mjs；工作区记录的原因是「已合回，清理待处理：工作区存在未交付的改动：scripts/lib/release-apple.mjs」。","- 在主仓对 scripts/lib/release-apple.mjs 单独跑 eslint 得到 15 个错误（2 处引用的内部库不存在、13 个导出无消费方）；git grep 确认没有任何代码引用它。","## 原因定位","scripts/lib/worktree.mjs 的 f_porcelainPathsOf 解析 git status 时，遇到重命名条目（形如 R 空格 旧路径 箭头 新路径）只保留新路径：","    if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();","旧路径不在改动路径集合里，后面的冲突检查、分组、git add 和 git commit 都只带新路径。合回前还有一次 git reset --soft 加 git reset，把原来已暂存的重命名拆开，旧路径的删除变成未暂存形态留在工作区。第 1112 行的冲突检查是同样的写法。","引入来源：REQ-20261125-005（提交 882e8bd6，2026-11-26，独立工作区收口）。","## 期望","- 重命名的两个路径都进入改动路径集合：新路径按分组提交，旧路径的删除随同一次收口提交。dev 上不再残留旧文件，工作区不留未交付改动。","- 已经卡住的现场要有合规出口：工作区里未交付的改动只是一个删除、而 dev 上该路径已经不存在时，重试清理不应再拒绝。","- dev 上残留的 scripts/lib/release-apple.mjs 随修复一并删除，让 npm run lint 在 dev 上恢复通过。","## 复现步骤","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"del","t":"# BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理"},{"k":"add","t":"# BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理"},{"k":"ctx","t":""},{"k":"del","t":"- 状态：submitted（待人工接受）"},{"k":"del","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"add","t":"- 状态：accepted（已接受，分析中）"},{"k":"add","t":"- 归属：独立 Bug"},{"k":"add","t":"- 引入来源：REQ-20261125-005（提交 \u0060882e8bd6\u0060，2026-11-26，引入独立工作区的收口合回；合回整理时读取改动路径的两处代码都会把「改名」的旧路径丢掉）"},{"k":"ctx","t":"- 创建：2026-12-02T02:59:01.619Z"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"del","t":""},{"k":"ctx","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"del","t":"在条目的独立工作区里用 git mv 把文件改名（例如 release-apple.mjs 改成 beta-apple.mjs）并继续修改新文件，然后上报。系统的收口提交只包含新路径，旧路径的删除没有进提交。后果有三个："},{"k":"add","t":"在条目的独立工作区里把一个已跟踪的文件改名（例如 \u0060release-apple.mjs\u0060 改成 \u0060beta-apple.mjs\u0060），继续修改新文件，然后上报。系统的收口提交只包含新路径，旧路径的删除没有进提交。"},{"k":"ctx","t":""},{"k":"del","t":"1. 来源分支 dev 上旧文件还在。本例里 dev 上的 scripts/lib/release-apple.mjs 引用的两个模块已经随同一单删除，npm run lint 在 dev 上报 15 个错误，之后每个条目收口前的 lint 验证都会失败。"},{"k":"del","t":"2. 条目工作区里留下一个未暂存的删除（D scripts/lib/release-apple.mjs），工作区记录变成「已合回，清理待处理：工作区存在未交付的改动」。"},{"k":"del","t":"3. 这之后没有合规出口：atb report 提示「条目已合回，请使用重试清理入口」；atb worktree-cleanup 按设计遇到未交付改动就保留现场，同样拒绝。"},{"k":"add","t":"2026-12-02 在 REQ-20261201-005 上实际发生，后果有三个："},{"k":"ctx","t":""},{"k":"del","t":"## 证据"},{"k":"add","t":"1. **dev 上旧文件还在。** \u0060scripts/lib/release-apple.mjs\u0060 引用的两个模块已经随同一单删除，它成了一个没人引用、一加载就报错的死文件；\u0060npm run lint\u0060 在 dev 上因此报 15 个错误，之后每个条目收口前的 lint 验证都会失败。"},{"k":"add","t":"2. **条目工作区里留下一个未暂存的删除**（\u0060D scripts/lib/release-apple.mjs\u0060），工作区记录变成「已合回，清理待处理：工作区存在未交付的改动」。"},{"k":"add","t":"3. **没有出口。** 再次 \u0060atb report\u0060 提示「条目已合回，请使用重试清理入口」；\u0060atb worktree-cleanup\u0060 按设计遇到未交付改动就保留现场，同样拒绝。"},{"k":"ctx","t":""},{"k":"del","t":"- REQ-20261201-005 的业务组提交 3d417870 新增了 scripts/lib/beta-apple.mjs（942 行），删除了 release-store.mjs 等 7 个文件，但没有删除 scripts/lib/release-apple.mjs。"},{"k":"del","t":"- 同一单里 release-store.mjs 改名为 beta-store.mjs 没有出问题：新文件是整体重写的，git 不认为它是重命名，输出成「删除一行、新增一行」两条，删除被正常提交。"},{"k":"del","t":"- 该单工作区当前状态：D scripts/lib/release-apple.mjs；工作区记录的原因是「已合回，清理待处理：工作区存在未交付的改动：scripts/lib/release-apple.mjs」。"},{"k":"del","t":"- 在主仓对 scripts/lib/release-apple.mjs 单独跑 eslint 得到 15 个错误（2 处引用的内部库不存在、13 个导出无消费方）；git grep 确认没有任何代码引用它。"},{"k":"add","t":"同一单里 \u0060release-store.mjs\u0060 改名为 \u0060beta-store.mjs\u0060 没有出问题：新文件是整体重写的，git 不认为它是重命名，把它当成「删除一个文件 + 新增一个文件」，删除被正常带进提交。两相对照说明问题只出在 git 识别为「改名」的改动上。"},{"k":"ctx","t":""},{"k":"del","t":"## 原因定位"},{"k":"add","t":"补充：上述残留文件和工作区已由人工在 2026-12-02 10:57 处理完（提交 \u0060983955f4\u0060 补交了删除，随后工作区与记录已清理）。本单现在只需要修根因，避免再次发生。"},{"k":"ctx","t":""},{"k":"del","t":"scripts/lib/worktree.mjs 的 f_porcelainPathsOf 解析 git status 时，遇到重命名条目（形如 R 空格 旧路径 箭头 新路径）只保留新路径："},{"k":"add","t":"## 原因（分析阶段查实）"},{"k":"ctx","t":""},{"k":"del","t":"    if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();"},{"k":"add","t":"合回时系统要先算出「这个条目改了哪些路径」，再按路径分组提交。算路径有两处都会丢掉改名的旧路径："},{"k":"ctx","t":""},{"k":"del","t":"旧路径不在改动路径集合里，后面的冲突检查、分组、git add 和 git commit 都只带新路径。合回前还有一次 git reset --soft 加 git reset，把原来已暂存的重命名拆开，旧路径的删除变成未暂存形态留在工作区。第 1112 行的冲突检查是同样的写法。"},{"k":"add","t":"1. **从提交记录里取路径时丢了。** 上报时系统会先把工作区的全部未提交改动提交成一笔「保存现场」的临时提交，然后合回整理用 \u0060git log --name-only\u0060 列出这些提交改过的文件。真实 git 对改名**只列新路径**。事故当天的现场提交 \u0060f6316543\u0060 明明包含 38 个文件（其中有改名 \u0060release-apple.mjs => beta-apple.mjs\u0060），用这条命令读出来的清单里没有 \u0060scripts/lib/release-apple.mjs\u0060；加上 \u0060--no-renames\u0060 参数才出现。**这是本次事故实际走的那条路。**"},{"k":"add","t":"2. **从工作区状态里取路径时也丢了。** 如果整理时工作区里还有没提交的改名（例如「保存现场」的提交失败、改动留在暂存区），系统读的是 \u0060git status --porcelain\u0060。真实 git 把已暂存的改名显示成一行 \u0060R  旧路径 -> 新路径\u0060，而解析代码遇到带箭头的行只保留箭头右边，也就是新路径。同一文件里「检查主仓有没有会冲突的未提交改动」那段也是同样的写法。"},{"k":"ctx","t":""},{"k":"del","t":"引入来源：REQ-20261125-005（提交 882e8bd6，2026-11-26，独立工作区收口）。"},{"k":"add","t":"同一单里 \u0060release-store.mjs\u0060 改名没出问题，是因为它没被 git 当成改名：无论从提交记录还是从工作区状态读，都是一删一增两个普通路径。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望"},{"k":"add","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"- 重命名的两个路径都进入改动路径集合：新路径按分组提交，旧路径的删除随同一次收口提交。dev 上不再残留旧文件，工作区不留未交付改动。"},{"k":"del","t":"- 已经卡住的现场要有合规出口：工作区里未交付的改动只是一个删除、而 dev 上该路径已经不存在时，重试清理不应再拒绝。"},{"k":"del","t":"- dev 上残留的 scripts/lib/release-apple.mjs 随修复一并删除，让 npm run lint 在 dev 上恢复通过。"},{"k":"add","t":"1. 准备环境与数据：本仓库 dev 分支；一个已计划、认领后会建立独立工作区的条目；dev 上有一个已跟踪的文件，下文以 \u0060src/legacy.js\u0060 为例。"},{"k":"add","t":"2. 认领条目，进入它的工作区（认领输出里的「工作区：<路径>」）。"},{"k":"add","t":"3. 在工作区里执行 \u0060git mv src/legacy.js src/renamed.js\u0060，再修改 \u0060src/renamed.js\u0060（改动不大，git 才会把这一对识别成改名），然后 \u0060git add\u0060 暂存。"},{"k":"add","t":"4. 执行 \u0060atb report <编号> --summary 完成\u0060。"},{"k":"add","t":"5. 核对三处：\u0060git ls-files src/legacy.js\u0060 在 dev 上仍能查到；\u0060git log -1 --stat\u0060 看业务组提交，只有 \u0060src/renamed.js\u0060、没有 \u0060src/legacy.js\u0060 的删除；\u0060atb show <编号>\u0060 的工作区状态是 \u0060cleanup-pending\u0060，原因写着「工作区存在未交付的改动：src/legacy.js」。"},{"k":"add","t":"6. 对照：把第 3 步换成「新建 \u0060src/renamed.js\u0060 并写入完全不同的内容，再 \u0060git rm src/legacy.js\u0060」，其余不变——这时删除会正常进提交，工作区被删除。"},{"k":"ctx","t":""},{"k":"del","t":"## 复现步骤"},{"k":"add","t":"## 预期行为"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"- **EXPECT-01 改名的新旧两个路径一起进收口提交。** 前置：工作区里把一个已跟踪的文件改名并修改新文件，git 把它识别成改名。操作：\u0060atb report\u0060。预期：业务组提交同时包含新路径（新增）和旧路径（删除）；dev 上旧路径不存在，新路径的内容是在工作区里写的；dev 只快进、提交是单亲；工作区目录被删除，\u0060atb show\u0060 不再有工作区记录，不出现「清理待处理」；条目进入待测试。两种情况都要成立：改名随「保存现场」提交进了工作分支（正常上报）；「保存现场」的提交被 git 拒绝、改名仍留在暂存区时（系统文档写明此时由分组提交兜底）。分组规则不变：条目文档、测试文件、业务代码仍按 doc / test / 业务各组提交。"},{"k":"add","t":"- **EXPECT-02 旧路径的冲突检查与普通路径一致。** 前置：同 EXPECT-01（正常上报），并且主仓（dev 的检出目录）里对旧路径有未提交的改动。操作：\u0060atb report\u0060。预期：上报命令本身正常结束，但合回失败，输出说明「看板目录或目标分支检出目录里有会冲突的未提交改动」并点名旧路径；主仓里的改动原样保留、不被覆盖；dev 不变；工作区保留并标注为合回失败。修复前旧路径不参与这项检查。"},{"k":"add","t":"- **不变的行为。** 不涉及改名的普通新增、修改、删除照旧提交；主仓里普通路径的冲突检查照旧（既有用例「手工收口：合回为标准分组提交并删除工作区」「看板目录有会冲突的未提交改动时合回失败，不覆盖」继续覆盖）。"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"## 范围说明"},{"k":"add","t":""},{"k":"add","t":"- 登记时另外写过两条期望——给已卡住的现场加一个清理出口、删除 dev 上的残留文件——不再纳入本单：005 的残留已由人工处理完；「已合回的工作区里还有未交付改动时怎么补交」是另一项产品决定，不在本单。"},{"k":"add","t":"- 登记时把原因只写成「解析 \u0060git status\u0060 时丢了旧路径」，分析阶段查实那不是本次事故的触发点（实际走的是「从提交记录取路径」那条），两处缺陷都在本单修复。"},{"k":"add","t":"- 测试环境与真实环境的差异：本仓库测试用的 lite 版 git 不做改名识别——\u0060status\u0060 把改名显示成「已暂存删除 + 已暂存新增」两行，\u0060log --name-only\u0060 把改名提交列成新旧两个路径，恰好都不会丢旧路径。所以自动化用例在 git 命令边界把输出改写成真实 git 的格式（状态里的改名行；日志里只列新路径，除非命令带了 \u0060--no-renames\u0060），被测的取路径、分组和提交逻辑照常真实执行，不替换任何自研函数。"},{"k":"add","t":""},{"k":"add","t":"## 界面展示"},{"k":"add","t":""},{"k":"add","t":"不涉及界面改动。本单只影响服务端收口合回时读取改动路径的方式，看板页面没有新增或调整的元素，因此不建 ui-demo.html。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261202-006/design.md","status":"M","lines":{"added":["# 设计 — BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理","- 引入来源：REQ-20261125-005（提交 \u0060882e8bd6\u0060，2026-11-26，「开发中的条目改用独立 worktree：合回 dev 后才体现在看板目录……」）。编号已核验：\u0060atb show REQ-20261125-005\u0060 存在，状态 done。","这个提交写入了独立工作区的收口合回流程，其中「算出条目改了哪些路径」用到的两处读取（从提交记录取、从工作区状态取）和一处冲突检查，都只认改名的新路径、不认旧路径。从这时起，凡是 git 识别为改名的改动，旧路径的删除都会被漏掉。后续提交 \u0060811807b9\u0060（REQ-20261201-003）只给取提交记录的那条命令加了「起点」参数，读取方式没变。","出问题的代码都在 \u0060scripts/lib/worktree.mjs\u0060。合回时先用 \u0060f_changedPathsOf\u0060 汇总「工作区相对 dev 的全部改动路径」，再按路径分组、提交、快进。这个函数从两处取路径，两处都会丢掉改名的旧路径。","","**第一处（本次事故实际走的路）：从提交记录取路径。** 上报时 \u0060i_saveWorktreeScene\u0060 先把工作区的全部未提交改动提交成一笔「chore: 上报前保存现场」，工作区随之变干净；\u0060f_changedPathsOf\u0060 再用下面这条命令列出工作分支上各提交改过的文件：","","\u0060\u0060\u0060js","f_gitRaw(wtPath, ['log', '--format=%H', '--name-only', \u0060${base}..HEAD\u0060\u0060])","\u0060\u0060\u0060","","真实 git 对改名只列新路径。用事故当天的现场提交 \u0060f6316543\u0060 核对：这笔提交包含 38 个文件，其中有改名 \u0060scripts/lib/release-apple.mjs => beta-apple.mjs\u0060；不带参数的 \u0060git log --name-only\u0060 列出的清单里没有 \u0060scripts/lib/release-apple.mjs\u0060，加 \u0060--no-renames\u0060 之后才出现。旧路径不在清单里，后面的分组、\u0060git add\u0060、\u0060git commit\u0060 就都只带新路径。","","**第二处（同类缺陷）：从工作区状态取路径。** 如果整理时工作区里还有没提交的改动（例如「保存现场」的提交被 git 拒绝、改动留在暂存区——代码注释写明此时「未提交改动仍由合回分组提交兜底」），\u0060f_porcelainPathsOf\u0060 读 \u0060git status --porcelain -uall\u0060。真实 git 把已暂存的改名显示成一行 \u0060R  旧路径 -> 新路径\u0060，而解析代码只取箭头右边：","","\u0060\u0060\u0060js","if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();","\u0060\u0060\u0060","","同一文件里合回前「检查主仓有没有会冲突的未提交改动」的那段，构造主仓脏路径集合时用的是同样的写法（\u0060split(' -> ').at(-1)\u0060），主仓里已暂存改名的旧路径同样查不出来。","","**随后的步骤把问题放大成「卡住」。** 整理提交时先 \u0060git reset --soft\u0060 到 dev 最新提交，再 \u0060git reset\u0060 对齐暂存区，然后按分组对路径执行 \u0060git add -A\u0060 和 \u0060git commit --only\u0060。路径清单里没有旧路径，它的删除就留在工作区里。合回照常快进 dev，dev 上旧文件还在；紧接着的清理步骤发现工作区还有未交付的改动，按设计保留现场并记为「清理待处理」。此后 \u0060atb report\u0060 一律转去「重试清理」，而重试清理遇到未交付改动又拒绝，形成闭环。","","为什么同一单里 \u0060release-store.mjs\u0060 改名没出事：它的内容被整体重写，git 不认为是改名。从提交记录读是「删除一行、新增一行」，从工作区状态读也是两行普通路径，两边都不会丢。","","以下是分析阶段的建议，最终以开发阶段实现为准。","","1. **取提交记录时关掉改名识别。** \u0060f_changedPathsOf\u0060 里列提交文件的 \u0060git log\u0060 加上 \u0060--no-renames\u0060，让改名一律列成「旧路径 + 新路径」两行。同样用 \u0060--name-only\u0060 列路径的 \u0060f_keptItemDocCommits\u0060（判断分支最前面的提交是否只动了条目文档）一并加上，判定口径才完整。","2. **取工作区状态时新旧路径都要。** 把「一行状态输出对应哪些路径」收成一个私有函数：普通行返回一个路径；带箭头的改名行返回新旧两个路径（箭头两侧分别去引号）。\u0060f_porcelainPathsOf\u0060 把返回的路径全部加入集合；合回前的冲突检查用同一个函数构造主仓的脏路径集合。","3. **不改其他流程。** 分组规则、整理提交的软重置、快进、合回后复验和清理都保持原样。旧路径进入清单后，它会按原规则被分到业务组（或测试组、文档组），由同样的 \u0060git add -A\u0060 和 \u0060git commit --only\u0060 提交删除——这与普通删除走的是同一条路。","","自研理由：改动是修正读取改动路径的方式，只调整既有代码的组织方式，没有需要引入的第三方库。","","## 实施记录（2026-12-02）","","- **改动范围**：只有 \u0060scripts/lib/worktree.mjs\u0060 四处，与分析方案一一对应。","  1. 新增私有函数 \u0060f_porcelainLinePaths\u0060：一行状态输出对应哪些路径——普通行一个路径，带箭头的改名行返回新旧两个路径，箭头两侧分别去引号。","  2. \u0060f_porcelainPathsOf\u0060 改用这个函数，把返回的路径全部加入改动集合（原来只取箭头右侧）。","  3. \u0060f_changedPathsOf\u0060 和 \u0060f_keptItemDocCommits\u0060 里列提交文件的两条 \u0060git log\u0060 都加上 \u0060--no-renames\u0060，改名一律列成「旧路径 + 新路径」。","  4. 合回前的冲突检查构造主仓脏路径集合时，也改用 \u0060f_porcelainLinePaths\u0060（原来同样只取箭头右侧）。","- **分组、软重置、快进、复验、清理流程都没动。** 旧路径进入改动集合后按原规则分到业务组，由同样的 \u0060git add -A\u0060 和 \u0060git commit --only\u0060 提交删除。","- **验证**：","  - 本单 3 例由红转绿。修复前的失败信息与真实事故一致：业务提交只有新路径、工作区卡在「清理待处理」、主仓对旧路径的未提交改动查不出冲突。","  - 回归：\u0060scripts/tests/bin/agent/\u0060 全目录 180 例全部通过（含工作区生命周期 49 例、守卫、复验重试、上报收口）。","  - \u0060npx eslint . --max-warnings 0\u0060 退出码 0。","- **未单独覆盖**：主仓里有已暂存改名时冲突检查对新旧两个路径的判定（与已测的解析函数是同一个函数）；真实 git 仓库里的端到端复现（自动化在 lite 版 git 上经命令边界改写输出完成；真实事故的现场提交 \u0060f6316543\u0060 已用真实 git 命令人工核对）。","","","- **测试环境差异。** lite 版 git 不做改名识别：\u0060status --porcelain\u0060 把改名显示成「已暂存删除 + 已暂存新增」两行，\u0060log --name-only\u0060 把改名提交列成新旧两个路径。两种输出恰好都不会丢旧路径，所以在自动化用例里直接复现不了。用例因此在 git 命令边界把输出改写成真实 git 的格式（状态里的改名行；日志里只列新路径，除非命令带了 \u0060--no-renames\u0060）。被测的取路径、分组、提交逻辑照常真实执行。","- **带引号的路径。** 真实 git 在路径含特殊字符时会给改名行的每一段分别加引号，形如 \u0060R  \"旧\" -> \"新\"\u0060。解析时要对箭头两侧分别去引号，不能只对整行去一次。","- **不处理已卡住的现场。** 已合回的工作区里若还有未交付的改动，怎么补交属于另一项产品决定；本单只保证今后改名不再产生这种现场。","- **其他用 \u0060--name-only\u0060 的地方不在本单范围。** 例如「判断某笔提交是不是本单的报告提交」也用 \u0060--name-only\u0060，但报告提交只涉及条目目录里的两个文档，不涉及改名，本单不动。"],"removed":["# 设计 — BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理","本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"del","t":"# 设计 — BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理"},{"k":"add","t":"# 设计 — BUG-20261202-006 独立工作区收口漏掉重命名的旧路径：改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理"},{"k":"ctx","t":""},{"k":"ctx","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 引入来源（源单）"},{"k":"ctx","t":""},{"k":"del","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":"- 引入来源：REQ-20261125-005（提交 \u0060882e8bd6\u0060，2026-11-26，「开发中的条目改用独立 worktree：合回 dev 后才体现在看板目录……」）。编号已核验：\u0060atb show REQ-20261125-005\u0060 存在，状态 done。"},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"add","t":"这个提交写入了独立工作区的收口合回流程，其中「算出条目改了哪些路径」用到的两处读取（从提交记录取、从工作区状态取）和一处冲突检查，都只认改名的新路径、不认旧路径。从这时起，凡是 git 识别为改名的改动，旧路径的删除都会被漏掉。后续提交 \u0060811807b9\u0060（REQ-20261201-003）只给取提交记录的那条命令加了「起点」参数，读取方式没变。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"出问题的代码都在 \u0060scripts/lib/worktree.mjs\u0060。合回时先用 \u0060f_changedPathsOf\u0060 汇总「工作区相对 dev 的全部改动路径」，再按路径分组、提交、快进。这个函数从两处取路径，两处都会丢掉改名的旧路径。"},{"k":"add","t":""},{"k":"add","t":"**第一处（本次事故实际走的路）：从提交记录取路径。** 上报时 \u0060i_saveWorktreeScene\u0060 先把工作区的全部未提交改动提交成一笔「chore: 上报前保存现场」，工作区随之变干净；\u0060f_changedPathsOf\u0060 再用下面这条命令列出工作分支上各提交改过的文件："},{"k":"add","t":""},{"k":"add","t":"\u0060\u0060\u0060js"},{"k":"add","t":"f_gitRaw(wtPath, ['log', '--format=%H', '--name-only', \u0060${base}..HEAD\u0060\u0060])"},{"k":"add","t":"\u0060\u0060\u0060"},{"k":"add","t":""},{"k":"add","t":"真实 git 对改名只列新路径。用事故当天的现场提交 \u0060f6316543\u0060 核对：这笔提交包含 38 个文件，其中有改名 \u0060scripts/lib/release-apple.mjs => beta-apple.mjs\u0060；不带参数的 \u0060git log --name-only\u0060 列出的清单里没有 \u0060scripts/lib/release-apple.mjs\u0060，加 \u0060--no-renames\u0060 之后才出现。旧路径不在清单里，后面的分组、\u0060git add\u0060、\u0060git commit\u0060 就都只带新路径。"},{"k":"add","t":""},{"k":"add","t":"**第二处（同类缺陷）：从工作区状态取路径。** 如果整理时工作区里还有没提交的改动（例如「保存现场」的提交被 git 拒绝、改动留在暂存区——代码注释写明此时「未提交改动仍由合回分组提交兜底」），\u0060f_porcelainPathsOf\u0060 读 \u0060git status --porcelain -uall\u0060。真实 git 把已暂存的改名显示成一行 \u0060R  旧路径 -> 新路径\u0060，而解析代码只取箭头右边："},{"k":"add","t":""},{"k":"add","t":"\u0060\u0060\u0060js"},{"k":"add","t":"if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();"},{"k":"add","t":"\u0060\u0060\u0060"},{"k":"add","t":""},{"k":"add","t":"同一文件里合回前「检查主仓有没有会冲突的未提交改动」的那段，构造主仓脏路径集合时用的是同样的写法（\u0060split(' -> ').at(-1)\u0060），主仓里已暂存改名的旧路径同样查不出来。"},{"k":"add","t":""},{"k":"add","t":"**随后的步骤把问题放大成「卡住」。** 整理提交时先 \u0060git reset --soft\u0060 到 dev 最新提交，再 \u0060git reset\u0060 对齐暂存区，然后按分组对路径执行 \u0060git add -A\u0060 和 \u0060git commit --only\u0060。路径清单里没有旧路径，它的删除就留在工作区里。合回照常快进 dev，dev 上旧文件还在；紧接着的清理步骤发现工作区还有未交付的改动，按设计保留现场并记为「清理待处理」。此后 \u0060atb report\u0060 一律转去「重试清理」，而重试清理遇到未交付改动又拒绝，形成闭环。"},{"k":"add","t":""},{"k":"add","t":"为什么同一单里 \u0060release-store.mjs\u0060 改名没出事：它的内容被整体重写，git 不认为是改名。从提交记录读是「删除一行、新增一行」，从工作区状态读也是两行普通路径，两边都不会丢。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"add","t":"以下是分析阶段的建议，最终以开发阶段实现为准。"},{"k":"add","t":""},{"k":"add","t":"1. **取提交记录时关掉改名识别。** \u0060f_changedPathsOf\u0060 里列提交文件的 \u0060git log\u0060 加上 \u0060--no-renames\u0060，让改名一律列成「旧路径 + 新路径」两行。同样用 \u0060--name-only\u0060 列路径的 \u0060f_keptItemDocCommits\u0060（判断分支最前面的提交是否只动了条目文档）一并加上，判定口径才完整。"},{"k":"add","t":"2. **取工作区状态时新旧路径都要。** 把「一行状态输出对应哪些路径」收成一个私有函数：普通行返回一个路径；带箭头的改名行返回新旧两个路径（箭头两侧分别去引号）。\u0060f_porcelainPathsOf\u0060 把返回的路径全部加入集合；合回前的冲突检查用同一个函数构造主仓的脏路径集合。"},{"k":"add","t":"3. **不改其他流程。** 分组规则、整理提交的软重置、快进、合回后复验和清理都保持原样。旧路径进入清单后，它会按原规则被分到业务组（或测试组、文档组），由同样的 \u0060git add -A\u0060 和 \u0060git commit --only\u0060 提交删除——这与普通删除走的是同一条路。"},{"k":"add","t":""},{"k":"add","t":"自研理由：改动是修正读取改动路径的方式，只调整既有代码的组织方式，没有需要引入的第三方库。"},{"k":"add","t":""},{"k":"add","t":"## 实施记录（2026-12-02）"},{"k":"add","t":""},{"k":"add","t":"- **改动范围**：只有 \u0060scripts/lib/worktree.mjs\u0060 四处，与分析方案一一对应。"},{"k":"add","t":"  1. 新增私有函数 \u0060f_porcelainLinePaths\u0060：一行状态输出对应哪些路径——普通行一个路径，带箭头的改名行返回新旧两个路径，箭头两侧分别去引号。"},{"k":"add","t":"  2. \u0060f_porcelainPathsOf\u0060 改用这个函数，把返回的路径全部加入改动集合（原来只取箭头右侧）。"},{"k":"add","t":"  3. \u0060f_changedPathsOf\u0060 和 \u0060f_keptItemDocCommits\u0060 里列提交文件的两条 \u0060git log\u0060 都加上 \u0060--no-renames\u0060，改名一律列成「旧路径 + 新路径」。"},{"k":"add","t":"  4. 合回前的冲突检查构造主仓脏路径集合时，也改用 \u0060f_porcelainLinePaths\u0060（原来同样只取箭头右侧）。"},{"k":"add","t":"- **分组、软重置、快进、复验、清理流程都没动。** 旧路径进入改动集合后按原规则分到业务组，由同样的 \u0060git add -A\u0060 和 \u0060git commit --only\u0060 提交删除。"},{"k":"add","t":"- **验证**："},{"k":"add","t":"  - 本单 3 例由红转绿。修复前的失败信息与真实事故一致：业务提交只有新路径、工作区卡在「清理待处理」、主仓对旧路径的未提交改动查不出冲突。"},{"k":"add","t":"  - 回归：\u0060scripts/tests/bin/agent/\u0060 全目录 180 例全部通过（含工作区生命周期 49 例、守卫、复验重试、上报收口）。"},{"k":"add","t":"  - \u0060npx eslint . --max-warnings 0\u0060 退出码 0。"},{"k":"add","t":"- **未单独覆盖**：主仓里有已暂存改名时冲突检查对新旧两个路径的判定（与已测的解析函数是同一个函数）；真实 git 仓库里的端到端复现（自动化在 lite 版 git 上经命令边界改写输出完成；真实事故的现场提交 \u0060f6316543\u0060 已用真实 git 命令人工核对）。"},{"k":"add","t":""},{"k":"ctx","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"ctx","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"ctx","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："}]},{"start":23,"rows":[{"k":"ctx","t":"未使用开源库的条目不创建该文件。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- **测试环境差异。** lite 版 git 不做改名识别：\u0060status --porcelain\u0060 把改名显示成「已暂存删除 + 已暂存新增」两行，\u0060log --name-only\u0060 把改名提交列成新旧两个路径。两种输出恰好都不会丢旧路径，所以在自动化用例里直接复现不了。用例因此在 git 命令边界把输出改写成真实 git 的格式（状态里的改名行；日志里只列新路径，除非命令带了 \u0060--no-renames\u0060）。被测的取路径、分组、提交逻辑照常真实执行。"},{"k":"add","t":"- **带引号的路径。** 真实 git 在路径含特殊字符时会给改名行的每一段分别加引号，形如 \u0060R  \"旧\" -> \"新\"\u0060。解析时要对箭头两侧分别去引号，不能只对整行去一次。"},{"k":"add","t":"- **不处理已卡住的现场。** 已合回的工作区里若还有未交付的改动，怎么补交属于另一项产品决定；本单只保证今后改名不再产生这种现场。"},{"k":"add","t":"- **其他用 \u0060--name-only\u0060 的地方不在本单范围。** 例如「判断某笔提交是不是本单的报告提交」也用 \u0060--name-only\u0060，但报告提交只涉及条目目录里的两个文档，不涉及改名，本单不动。"}]}]}}],"entryFields":[]},{"short":"ae969a9","subject":"test: 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理 BUG-20261202-006","config":[],"tests":[{"path":"scripts/tests/bin/agent/worktree-rename-closeout-bug-20261202-006.test.mjs","status":"A","added":["SC-BUG-20261202-006-01 改名随保存现场提交后收口同时提交新旧两个路径","SC-BUG-20261202-006-02 现场保存失败改名留在暂存区时收口仍提交新旧两个路径","SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动时合回失败并点名旧路径"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["// 独立工作区收口对改名的处理（BUG-20261202-006）命令行黑盒用例：Agent 经宿主终端执行完整 atb 命令","//（claim、report、show），环境边界全部经 litenvi-node 门面——文件走 lite-fs 内存卷，Git 走 lite 版 git，","// 子进程走 lite-child_process 虚拟命令集。项目数据一律经装配写进内存卷，不 Mock 任何自研业务函数。","// 测试环境与真实环境的差异：lite 版 git 不做改名识别——status 把改名显示成「已暂存删除 + 已暂存新增」","// 两行，log --name-only 把改名提交列成新旧两个路径；真实 git 分别显示成一行「R  旧 -> 新」、日志里只列","// 新路径。要复现本单问题，必须在 git 命令边界（mgr.command('git').t_onRun）把这两种输出改写成真实 git","// 的格式；被测的取路径、分组与提交逻辑照常真实执行。","import assert from 'node:assert/strict';","import { test } from 'node:test';","import { fileURLToPath } from 'node:url';","import fs from 'litenvi-node/lite-fs.mjs';","import os from 'litenvi-node/lite-os.mjs';","import path from 'node:path';","import child from 'litenvi-node/lite-child_process.mjs';","import mgr from 'litenvi-node/lite-cmd-mgr.mjs';","import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';","import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';","import { i_gitFace } from '../../lib/atb-git-proxy.mjs';","import { i_createMockAgent } from '../../lib/mock-agent.mjs';","","const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-worktree-rename-')));","const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));","const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));","const f_BOARD = \u0060${f_ROOT}/agent-team-board\u0060;","const f_ID = 'REQ-20261008-001';","// 被改名的已跟踪文件：旧路径在基线提交里；改名后在新文件末尾追加一行，改动很小，真实 git 会识别为改名。","const f_OLD = 'src/legacy.js';","const f_NEW = 'src/renamed.js';","const f_OLD_TEXT = 'export const legacy = 1;\\n';","const f_RENAME_TAIL = 'export const renamed = true;\\n';","const f_NEW_TEXT = \u0060${f_OLD_TEXT}${f_RENAME_TAIL}\u0060;","const f_LOCAL_EDIT = 'export const legacy = 1; // 主仓里未提交的改动\\n';","const f_WORKTREE_HINT = '认领后 atb show --json 应给出工作区路径（REQ-20261125-005 SPEC-01）';","const f_itemRel = \u0060agent-team-board/data/requirements/${f_ID}\u0060;","const f_statusFile = \u0060${f_BOARD}/runtime/status/${f_ID}.json\u0060;","","// 私有：读条目状态（独立于命令回显的落盘事实）。","function f_state() {","  return JSON.parse(fs.readFileSync(f_statusFile, 'utf8'));","}","","// 私有：在某个目录下写一个文件（按需建父目录）。","function f_write(root, rel, text) {","  fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });","  fs.writeFileSync(path.join(root, rel), text);","}","","// 私有：在指定 Git 工作目录里执行 Git 命令，返回原始结果。","function f_gitAt(cwd, argv) {","  return child.spawnSync('git', argv, { cwd, encoding: 'utf8' });","}","","// 私有：读条目详情里的工作区信息（atb show --json 的 worktree 字段；没有工作区时为 null）。","async function f_worktreeOf(agent) {","  return (await agent.json(['show', f_ID])).worktree;","}","","// 私有：dev 上本单的业务组提交（主题恰为「feat: 标题 单号」）；没有时为 undefined。","function f_featCommitOf(git, title) {","  return git.i_log().find((commit) => commit.subject === \u0060feat: ${title} ${f_ID}\u0060);","}","","// 私有：在工作区里把已跟踪的旧文件改名为新文件、追加一行并整体暂存，返回暂存后的状态输出。","function f_stageRename(worktreePath) {","  fs.renameSync(path.join(worktreePath, f_OLD), path.join(worktreePath, f_NEW));","  fs.appendFileSync(path.join(worktreePath, f_NEW), f_RENAME_TAIL);","  f_gitAt(worktreePath, ['add', '-A', '--', '.']);","  return String(f_gitAt(worktreePath, ['status', '--porcelain']).stdout || '');","}","","// 私有：把「已暂存删除 + 已暂存新增」改写成真实 git 的一行改名。lite 版 git 输出「D  旧路径」与","//「A  新路径」两行，真实 git 输出「R  旧路径 -> 新路径」。只在两行同时出现时改写。","function f_asRealGitRename(stdout) {","  const lines = String(stdout || '').split('\\n').filter(Boolean);","  if (!lines.includes(\u0060D  ${f_OLD}\u0060) || !lines.includes(\u0060A  ${f_NEW}\u0060)) return stdout;","  const rewritten = lines.filter((line) => line !== \u0060D  ${f_OLD}\u0060 && line !== \u0060A  ${f_NEW}\u0060);","  rewritten.push(\u0060R  ${f_OLD} -> ${f_NEW}\u0060);","  return \u0060${rewritten.join('\\n')}\\n\u0060;","}","","// 私有：把「列出提交改过的文件」的输出改写成真实 git 的格式。真实 git 对改名提交只列新路径，命令带","// --no-renames 时才新旧都列；lite 版 git 两种情况都列新旧两个路径。只在输出同时含新旧路径、且命令","// 没带 --no-renames 时去掉旧路径那一行。","function f_asRealGitNameOnly(argv, stdout) {","  const lines = String(stdout || '').split('\\n');","  if (argv.includes('--no-renames') || !lines.includes(f_NEW)) return stdout;","  return lines.filter((line) => line !== f_OLD).join('\\n');","}","","// 私有：让 git 命令的输出采用真实 git 对改名的格式（状态行与列提交文件两处），其余原样交回内置实现。","function f_hookGitLikeRealGit() {","  mgr.command('git').t_onRun((call, runBuiltin) => {","    const out = runBuiltin();","    if (out.status !== 0) return out;","    if (call.argv.includes('status') && call.argv.includes('--porcelain')) return { ...out, stdout: f_asRealGitRename(out.stdout) };","    if (call.argv.includes('log') && call.argv.includes('--name-only')) return { ...out, stdout: f_asRealGitNameOnly(call.argv, out.stdout) };","    return out;","  });","}","","// 私有：在真实 git 格式的基础上，再让工作区里「上报前保存现场」的提交被 Git 拒绝一次、紧随其后的","// 退暂存（不带参数的 reset）也失败一次——现场保存整体失败，已暂存的改名原样留在暂存区。整理提交","// 阶段的软重置与第二次不带参数的 reset 不受影响。","function f_hookGitLikeRealGitWithSceneSaveFailure(worktreePath) {","  let failSceneCommit = true;","  let failBareReset = true;","  mgr.command('git').t_onRun((call, runBuiltin) => {","    const inWorktree = call.options?.cwd === worktreePath;","    if (inWorktree && failSceneCommit && call.argv.includes('commit') && call.argv.some((arg) => arg.startsWith('chore: 上报前保存现场'))) {","      failSceneCommit = false;","      return { status: 128, stdout: '', stderr: 'fatal: 模拟的现场保存提交失败\\n' };","    }","    const bare = call.argv.filter((arg) => !arg.startsWith('-'));","    if (inWorktree && failBareReset && bare.length === 1 && bare[0] === 'reset') {","      failBareReset = false;","      return { status: 128, stdout: '', stderr: 'fatal: 模拟的退暂存失败\\n' };","    }","    const out = runBuiltin();","    if (out.status !== 0) return out;","    if (call.argv.includes('status') && call.argv.includes('--porcelain')) return { ...out, stdout: f_asRealGitRename(out.stdout) };","    if (call.argv.includes('log') && call.argv.includes('--name-only')) return { ...out, stdout: f_asRealGitNameOnly(call.argv, out.stdout) };","    return out;","  });","}","","// 私有：装配一个独立项目——内存卷里的看板目录、一条已计划条目、基线文件 src/legacy.js，以及 dev 上的","// 一笔基线提交；返回模拟 Agent 与看板目录的 Git 面。","function f_world(t) {","  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });","  child.t_mock();","  t_installOs();","  t_installGit();","  t.after(() => { mgr.command('git').t_onRun(null); child.t_unmock(); fs.t_unmock(); });","  for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks', 'runtime/tasks']) {","    fs.mkdirSync(\u0060${f_BOARD}/${dir}\u0060, { recursive: true });","  }","  fs.writeFileSync(\u0060${f_ROOT}/package.json\u0060, \u0060${JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', bin: { atb: 'scripts/atb.mjs' } }, null, 2)}\\n\u0060);","  f_write(f_ROOT, 'node_modules/.keep', '');","  const title = \u0060独立工作区示例 ${f_ID}\u0060;","  f_write(f_ROOT, \u0060${f_itemRel}/README.md\u0060, \u0060# ${f_ID} ${title}\\n\\n## 背景\\n\\n这是一条用于验证独立工作区流程的示例需求，说明文字足够长。\\n\\n## 痛点\\n\\n现有流程把所有改动混在同一份目录里，说明文字足够长。\\n\\n## 规格\\n\\n认领后在独立工作区里开发，收口后合回主开发分支，说明文字足够长。\\n\u0060);","  f_write(f_ROOT, \u0060${f_itemRel}/design.md\u0060, \u0060# 设计 — ${f_ID}\\n\\n示例设计说明。\\n\u0060);","  f_write(f_ROOT, \u0060${f_itemRel}/test-cases.md\u0060, \u0060# 测试用例 — ${f_ID}\\n\\n## 用例统计\\n\\n示例：暂无可执行用例。\\n\u0060);","  fs.writeFileSync(f_statusFile, JSON.stringify({","    id: f_ID, type: 'requirement', title, status: 'planned', parent: null, owner: null,","    createdAt: '2026-11-26T00:00:00.000Z', updatedAt: '2026-11-26T00:00:00.000Z',","    agentCompletedAt: null, lastReport: null, history: [],","  }));","  f_write(f_ROOT, f_OLD, f_OLD_TEXT);","  const git = i_gitFace(f_ROOT);","  fs.writeFileSync(\u0060${f_ROOT}/.gitignore\u0060, 'agent-team-board/runtime/\\nnode_modules/\\n');","  git.i_run(['init', '-b', 'dev']);","  git.i_run(['add', '-A', '--', '.']);","  git.i_run(['commit', '-m', 'chore: 测试基线']);","  return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git };","}","","/**"," * 场景：SC-BUG-20261202-006-01 正常上报：工作区里把已跟踪文件改名并修改新文件，改名随「保存现场」提交进工作分支后，收口提交同时含新旧两个路径，工作区清理完成。"," * 输入：【Git】dev 基线含 src/legacy.js；【命令】atb claim；在工作区把 src/legacy.js 改名为 src/renamed.js、追加一行并暂存；git 命令边界按真实 git 的格式输出（列提交文件时对改名只列新路径，除非带 --no-renames）；atb report。"," * 预期：上报成功；dev 上业务组提交同时包含 src/renamed.js（新增）与 src/legacy.js（删除）；dev 上旧文件不存在、新文件内容是工作区里写的；dev 只快进且提交为单亲；工作区目录与工作分支删除、atb show 不再有工作区记录；条目待测试。"," * 单号：BUG-20261202-006。"," */","test('SC-BUG-20261202-006-01 改名随保存现场提交后收口同时提交新旧两个路径', async function testRenamedPathsSurviveSceneCommitCloseout(t) {","  const { agent, git } = f_world(t);","  const { title } = f_state();","  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();","  // 输入：认领后在工作区里改名、追加一行并暂存","  await agent.call(['claim', f_ID, '--by', 'w1']);","  const worktree = await f_worktreeOf(agent);","  assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);","  const staged = f_stageRename(worktree.path);","  f_hookGitLikeRealGit();","  // 装配自检：改名确已暂存（lite 版 git 显示成一删一增两行，真实 git 显示成一行改名）","  assert.ok(staged.includes(\u0060D  ${f_OLD}\u0060) && staged.includes(\u0060A  ${f_NEW}\u0060), \u0060装配自检：改名应已暂存（实际状态输出：${JSON.stringify(staged)}）\u0060);","  // 基线：上报前 dev 上旧文件还在、新文件不存在","  assert.equal(git.i_run(['show', \u0060HEAD:${f_OLD}\u0060]).stdout, f_OLD_TEXT, '基线：上报前 dev 上应有旧文件');","  assert.notEqual(git.i_run(['show', \u0060HEAD:${f_NEW}\u0060]).status, 0, '基线：上报前 dev 上不应有新文件');","  const report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);","  const shown = await f_worktreeOf(agent);","  // 预期 1：上报命令成功结束","  assert.equal(report.code, 0, \u0060上报应成功：${report.err || report.out}\u0060);","  // 预期 2：dev 上的业务组提交同时包含新路径与旧路径","  const feat = f_featCommitOf(git, title);","  assert.equal(typeof feat?.hash, 'string', \u0060dev 上应有本单的业务组提交：${JSON.stringify(git.i_log().map((commit) => commit.subject))}\u0060);","  assert.deepEqual([...feat.paths].sort(), [f_NEW, f_OLD].sort(), '业务组提交应同时包含新路径与旧路径');","  // 预期 3：dev 上旧文件不存在，新文件内容是在工作区里写的","  assert.notEqual(git.i_run(['show', \u0060HEAD:${f_OLD}\u0060]).status, 0, '合回后 dev 上不应再有旧文件');","  assert.equal(git.i_run(['show', \u0060HEAD:${f_NEW}\u0060]).stdout, f_NEW_TEXT, 'dev 上的新文件应是在工作区里写的内容');","  // 预期 4：dev 只快进，业务组提交是单亲提交","  assert.equal(git.i_run(['log', '-1', '--format=%P', feat.hash]).stdout.trim().split(/\\s+/).filter(Boolean).length, 1, '业务组提交应是单亲提交');","  assert.equal(git.i_run(['merge-base', '--is-ancestor', devBefore, 'HEAD']).status, 0, 'dev 应只快进，不出现合并提交');","  // 预期 5：工作区目录与工作分支已删除，详情里不再有工作区记录（没有留在「清理待处理」）","  assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');","  assert.equal(shown, null, \u0060收口完成后不应再有工作区记录：${JSON.stringify(shown)}\u0060);","  assert.equal(git.i_run(['rev-parse', '--verify', '--quiet', \u0060refs/heads/${worktree.branch}\u0060]).status, 1, '收口应删除条目工作分支');","  // 预期 6：条目仍是开发中并已标记待测试","  const state = f_state();","  assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');","  assert.equal(typeof state.agentCompletedAt, 'string', '上报后应写入 agentCompletedAt');","});","","/**"," * 场景：SC-BUG-20261202-006-02 「保存现场」的提交被 Git 拒绝、退暂存也失败，改名仍留在暂存区时，分组提交同样同时含新旧两个路径。"," * 输入：【Git】dev 基线含 src/legacy.js；【命令】atb claim；在工作区把 src/legacy.js 改名为 src/renamed.js、追加一行并暂存；git 命令边界按真实 git 的格式输出（状态里的改名为一行「R  旧 -> 新」），并让工作区里的现场保存提交与随后的退暂存各失败一次；atb report。"," * 预期：上报成功；业务组提交同时包含 src/renamed.js 与 src/legacy.js；dev 上旧文件不存在；dev 只快进；工作区目录删除、atb show 不再有工作区记录；条目待测试。"," * 单号：BUG-20261202-006。"," */","test('SC-BUG-20261202-006-02 现场保存失败改名留在暂存区时收口仍提交新旧两个路径', async function testRenamedPathsSurviveWhenSceneSaveFails(t) {","  const { agent, git } = f_world(t);","  const { title } = f_state();","  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();","  // 输入：认领后在工作区里改名、追加一行并暂存","  await agent.call(['claim', f_ID, '--by', 'w1']);","  const worktree = await f_worktreeOf(agent);","  assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);","  const staged = f_stageRename(worktree.path);","  f_hookGitLikeRealGitWithSceneSaveFailure(worktree.path);","  // 装配自检：改名确已暂存","  assert.ok(staged.includes(\u0060D  ${f_OLD}\u0060) && staged.includes(\u0060A  ${f_NEW}\u0060), \u0060装配自检：改名应已暂存（实际状态输出：${JSON.stringify(staged)}）\u0060);","  // 基线：上报前 dev 上旧文件还在","  assert.equal(git.i_run(['show', \u0060HEAD:${f_OLD}\u0060]).stdout, f_OLD_TEXT, '基线：上报前 dev 上应有旧文件');","  const report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);","  const shown = await f_worktreeOf(agent);","  // 预期 1：上报命令成功结束","  assert.equal(report.code, 0, \u0060上报应成功：${report.err || report.out}\u0060);","  // 预期 2：业务组提交同时包含新路径与旧路径，dev 上旧文件不存在","  const feat = f_featCommitOf(git, title);","  assert.equal(typeof feat?.hash, 'string', \u0060dev 上应有本单的业务组提交：${JSON.stringify(git.i_log().map((commit) => commit.subject))}\u0060);","  assert.deepEqual([...feat.paths].sort(), [f_NEW, f_OLD].sort(), '业务组提交应同时包含新路径与旧路径');","  assert.notEqual(git.i_run(['show', \u0060HEAD:${f_OLD}\u0060]).status, 0, '合回后 dev 上不应再有旧文件');","  assert.equal(git.i_run(['show', \u0060HEAD:${f_NEW}\u0060]).stdout, f_NEW_TEXT, 'dev 上的新文件应是在工作区里写的内容');","  // 预期 3：dev 只快进","  assert.equal(git.i_run(['merge-base', '--is-ancestor', devBefore, 'HEAD']).status, 0, 'dev 应只快进，不出现合并提交');","  // 预期 4：工作区目录删除，详情里不再有工作区记录","  assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');","  assert.equal(shown, null, \u0060收口完成后不应再有工作区记录：${JSON.stringify(shown)}\u0060);","  // 预期 5：条目仍是开发中并已标记待测试","  const state = f_state();","  assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');","  assert.equal(typeof state.agentCompletedAt, 'string', '上报后应写入 agentCompletedAt');","});","","/**"," * 场景：SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动时，合回在冲突检查处失败并点名旧路径。"," * 输入：【Git】dev 基线含 src/legacy.js；【命令】atb claim；在工作区把 src/legacy.js 改名为 src/renamed.js、追加一行并暂存；git 命令边界按真实 git 的格式输出（列提交文件时对改名只列新路径，除非带 --no-renames）；【文件】主仓里改写 src/legacy.js 不提交；atb report。"," * 预期：上报命令正常结束，输出说明合回因「会冲突的未提交改动」失败并点名 src/legacy.js；主仓里的改动原样保留；dev 不变；工作区保留并标注合回失败。"," * 单号：BUG-20261202-006。"," */","test('SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动时合回失败并点名旧路径', async function testRenameOldPathConflictIsDetectedBeforeMerge(t) {","  const { agent, git } = f_world(t);","  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();","  // 输入：认领后在工作区里改名、追加一行并暂存","  await agent.call(['claim', f_ID, '--by', 'w1']);","  const worktree = await f_worktreeOf(agent);","  assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);","  const staged = f_stageRename(worktree.path);","  f_hookGitLikeRealGit();","  // 装配自检：改名确已暂存","  assert.ok(staged.includes(\u0060D  ${f_OLD}\u0060) && staged.includes(\u0060A  ${f_NEW}\u0060), \u0060装配自检：改名应已暂存（实际状态输出：${JSON.stringify(staged)}）\u0060);","  // 输入：主仓里对旧路径做一处不提交的改动","  f_write(f_ROOT, f_OLD, f_LOCAL_EDIT);","  const report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);","  const shown = await f_worktreeOf(agent);","  const text = report.out + report.err;","  // 预期 1：上报命令正常结束，输出说明合回因冲突失败，并点名被改名的旧路径","  assert.equal(report.code, 0, \u0060上报命令应正常结束：${report.err || report.out}\u0060);","  assert.match(text, /会冲突的未提交改动/, \u0060输出应说明合回因主仓有会冲突的未提交改动而失败：${text}\u0060);","  assert.ok(text.includes(f_OLD), \u0060输出应点名冲突的旧路径 ${f_OLD}：${text}\u0060);","  // 预期 2：主仓里的改动原样保留，dev 不变","  assert.equal(fs.readFileSync(path.join(f_ROOT, f_OLD), 'utf8'), f_LOCAL_EDIT, '主仓里对旧路径的未提交改动不应被覆盖');","  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '合回失败时 dev 不应变化');","  // 预期 3：工作区保留并标注为合回失败","  assert.equal(fs.existsSync(worktree.path), true, '合回失败时工作区应保留');","  assert.equal(shown?.state, 'merge-failed', \u0060工作区状态应是合回失败：${JSON.stringify(shown)}\u0060);","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"// 独立工作区收口对改名的处理（BUG-20261202-006）命令行黑盒用例：Agent 经宿主终端执行完整 atb 命令"},{"k":"add","t":"//（claim、report、show），环境边界全部经 litenvi-node 门面——文件走 lite-fs 内存卷，Git 走 lite 版 git，"},{"k":"add","t":"// 子进程走 lite-child_process 虚拟命令集。项目数据一律经装配写进内存卷，不 Mock 任何自研业务函数。"},{"k":"add","t":"// 测试环境与真实环境的差异：lite 版 git 不做改名识别——status 把改名显示成「已暂存删除 + 已暂存新增」"},{"k":"add","t":"// 两行，log --name-only 把改名提交列成新旧两个路径；真实 git 分别显示成一行「R  旧 -> 新」、日志里只列"},{"k":"add","t":"// 新路径。要复现本单问题，必须在 git 命令边界（mgr.command('git').t_onRun）把这两种输出改写成真实 git"},{"k":"add","t":"// 的格式；被测的取路径、分组与提交逻辑照常真实执行。"},{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { fileURLToPath } from 'node:url';"},{"k":"add","t":"import fs from 'litenvi-node/lite-fs.mjs';"},{"k":"add","t":"import os from 'litenvi-node/lite-os.mjs';"},{"k":"add","t":"import path from 'node:path';"},{"k":"add","t":"import child from 'litenvi-node/lite-child_process.mjs';"},{"k":"add","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';"},{"k":"add","t":"import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';"},{"k":"add","t":"import { i_gitFace } from '../../lib/atb-git-proxy.mjs';"},{"k":"add","t":"import { i_createMockAgent } from '../../lib/mock-agent.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-worktree-rename-')));"},{"k":"add","t":"const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));"},{"k":"add","t":"const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));"},{"k":"add","t":"const f_BOARD = \u0060${f_ROOT}/agent-team-board\u0060;"},{"k":"add","t":"const f_ID = 'REQ-20261008-001';"},{"k":"add","t":"// 被改名的已跟踪文件：旧路径在基线提交里；改名后在新文件末尾追加一行，改动很小，真实 git 会识别为改名。"},{"k":"add","t":"const f_OLD = 'src/legacy.js';"},{"k":"add","t":"const f_NEW = 'src/renamed.js';"},{"k":"add","t":"const f_OLD_TEXT = 'export const legacy = 1;\\n';"},{"k":"add","t":"const f_RENAME_TAIL = 'export const renamed = true;\\n';"},{"k":"add","t":"const f_NEW_TEXT = \u0060${f_OLD_TEXT}${f_RENAME_TAIL}\u0060;"},{"k":"add","t":"const f_LOCAL_EDIT = 'export const legacy = 1; // 主仓里未提交的改动\\n';"},{"k":"add","t":"const f_WORKTREE_HINT = '认领后 atb show --json 应给出工作区路径（REQ-20261125-005 SPEC-01）';"},{"k":"add","t":"const f_itemRel = \u0060agent-team-board/data/requirements/${f_ID}\u0060;"},{"k":"add","t":"const f_statusFile = \u0060${f_BOARD}/runtime/status/${f_ID}.json\u0060;"},{"k":"add","t":""},{"k":"add","t":"// 私有：读条目状态（独立于命令回显的落盘事实）。"},{"k":"add","t":"function f_state() {"},{"k":"add","t":"  return JSON.parse(fs.readFileSync(f_statusFile, 'utf8'));"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：在某个目录下写一个文件（按需建父目录）。"},{"k":"add","t":"function f_write(root, rel, text) {"},{"k":"add","t":"  fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });"},{"k":"add","t":"  fs.writeFileSync(path.join(root, rel), text);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：在指定 Git 工作目录里执行 Git 命令，返回原始结果。"},{"k":"add","t":"function f_gitAt(cwd, argv) {"},{"k":"add","t":"  return child.spawnSync('git', argv, { cwd, encoding: 'utf8' });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：读条目详情里的工作区信息（atb show --json 的 worktree 字段；没有工作区时为 null）。"},{"k":"add","t":"async function f_worktreeOf(agent) {"},{"k":"add","t":"  return (await agent.json(['show', f_ID])).worktree;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：dev 上本单的业务组提交（主题恰为「feat: 标题 单号」）；没有时为 undefined。"},{"k":"add","t":"function f_featCommitOf(git, title) {"},{"k":"add","t":"  return git.i_log().find((commit) => commit.subject === \u0060feat: ${title} ${f_ID}\u0060);"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：在工作区里把已跟踪的旧文件改名为新文件、追加一行并整体暂存，返回暂存后的状态输出。"},{"k":"add","t":"function f_stageRename(worktreePath) {"},{"k":"add","t":"  fs.renameSync(path.join(worktreePath, f_OLD), path.join(worktreePath, f_NEW));"},{"k":"add","t":"  fs.appendFileSync(path.join(worktreePath, f_NEW), f_RENAME_TAIL);"},{"k":"add","t":"  f_gitAt(worktreePath, ['add', '-A', '--', '.']);"},{"k":"add","t":"  return String(f_gitAt(worktreePath, ['status', '--porcelain']).stdout || '');"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：把「已暂存删除 + 已暂存新增」改写成真实 git 的一行改名。lite 版 git 输出「D  旧路径」与"},{"k":"add","t":"//「A  新路径」两行，真实 git 输出「R  旧路径 -> 新路径」。只在两行同时出现时改写。"},{"k":"add","t":"function f_asRealGitRename(stdout) {"},{"k":"add","t":"  const lines = String(stdout || '').split('\\n').filter(Boolean);"},{"k":"add","t":"  if (!lines.includes(\u0060D  ${f_OLD}\u0060) || !lines.includes(\u0060A  ${f_NEW}\u0060)) return stdout;"},{"k":"add","t":"  const rewritten = lines.filter((line) => line !== \u0060D  ${f_OLD}\u0060 && line !== \u0060A  ${f_NEW}\u0060);"},{"k":"add","t":"  rewritten.push(\u0060R  ${f_OLD} -> ${f_NEW}\u0060);"},{"k":"add","t":"  return \u0060${rewritten.join('\\n')}\\n\u0060;"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：把「列出提交改过的文件」的输出改写成真实 git 的格式。真实 git 对改名提交只列新路径，命令带"},{"k":"add","t":"// --no-renames 时才新旧都列；lite 版 git 两种情况都列新旧两个路径。只在输出同时含新旧路径、且命令"},{"k":"add","t":"// 没带 --no-renames 时去掉旧路径那一行。"},{"k":"add","t":"function f_asRealGitNameOnly(argv, stdout) {"},{"k":"add","t":"  const lines = String(stdout || '').split('\\n');"},{"k":"add","t":"  if (argv.includes('--no-renames') || !lines.includes(f_NEW)) return stdout;"},{"k":"add","t":"  return lines.filter((line) => line !== f_OLD).join('\\n');"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：让 git 命令的输出采用真实 git 对改名的格式（状态行与列提交文件两处），其余原样交回内置实现。"},{"k":"add","t":"function f_hookGitLikeRealGit() {"},{"k":"add","t":"  mgr.command('git').t_onRun((call, runBuiltin) => {"},{"k":"add","t":"    const out = runBuiltin();"},{"k":"add","t":"    if (out.status !== 0) return out;"},{"k":"add","t":"    if (call.argv.includes('status') && call.argv.includes('--porcelain')) return { ...out, stdout: f_asRealGitRename(out.stdout) };"},{"k":"add","t":"    if (call.argv.includes('log') && call.argv.includes('--name-only')) return { ...out, stdout: f_asRealGitNameOnly(call.argv, out.stdout) };"},{"k":"add","t":"    return out;"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：在真实 git 格式的基础上，再让工作区里「上报前保存现场」的提交被 Git 拒绝一次、紧随其后的"},{"k":"add","t":"// 退暂存（不带参数的 reset）也失败一次——现场保存整体失败，已暂存的改名原样留在暂存区。整理提交"},{"k":"add","t":"// 阶段的软重置与第二次不带参数的 reset 不受影响。"},{"k":"add","t":"function f_hookGitLikeRealGitWithSceneSaveFailure(worktreePath) {"},{"k":"add","t":"  let failSceneCommit = true;"},{"k":"add","t":"  let failBareReset = true;"},{"k":"add","t":"  mgr.command('git').t_onRun((call, runBuiltin) => {"},{"k":"add","t":"    const inWorktree = call.options?.cwd === worktreePath;"},{"k":"add","t":"    if (inWorktree && failSceneCommit && call.argv.includes('commit') && call.argv.some((arg) => arg.startsWith('chore: 上报前保存现场'))) {"},{"k":"add","t":"      failSceneCommit = false;"},{"k":"add","t":"      return { status: 128, stdout: '', stderr: 'fatal: 模拟的现场保存提交失败\\n' };"},{"k":"add","t":"    }"},{"k":"add","t":"    const bare = call.argv.filter((arg) => !arg.startsWith('-'));"},{"k":"add","t":"    if (inWorktree && failBareReset && bare.length === 1 && bare[0] === 'reset') {"},{"k":"add","t":"      failBareReset = false;"},{"k":"add","t":"      return { status: 128, stdout: '', stderr: 'fatal: 模拟的退暂存失败\\n' };"},{"k":"add","t":"    }"},{"k":"add","t":"    const out = runBuiltin();"},{"k":"add","t":"    if (out.status !== 0) return out;"},{"k":"add","t":"    if (call.argv.includes('status') && call.argv.includes('--porcelain')) return { ...out, stdout: f_asRealGitRename(out.stdout) };"},{"k":"add","t":"    if (call.argv.includes('log') && call.argv.includes('--name-only')) return { ...out, stdout: f_asRealGitNameOnly(call.argv, out.stdout) };"},{"k":"add","t":"    return out;"},{"k":"add","t":"  });"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"// 私有：装配一个独立项目——内存卷里的看板目录、一条已计划条目、基线文件 src/legacy.js，以及 dev 上的"},{"k":"add","t":"// 一笔基线提交；返回模拟 Agent 与看板目录的 Git 面。"},{"k":"add","t":"function f_world(t) {"},{"k":"add","t":"  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });"},{"k":"add","t":"  child.t_mock();"},{"k":"add","t":"  t_installOs();"},{"k":"add","t":"  t_installGit();"},{"k":"add","t":"  t.after(() => { mgr.command('git').t_onRun(null); child.t_unmock(); fs.t_unmock(); });"},{"k":"add","t":"  for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks', 'runtime/tasks']) {"},{"k":"add","t":"    fs.mkdirSync(\u0060${f_BOARD}/${dir}\u0060, { recursive: true });"},{"k":"add","t":"  }"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/package.json\u0060, \u0060${JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', bin: { atb: 'scripts/atb.mjs' } }, null, 2)}\\n\u0060);"},{"k":"add","t":"  f_write(f_ROOT, 'node_modules/.keep', '');"},{"k":"add","t":"  const title = \u0060独立工作区示例 ${f_ID}\u0060;"},{"k":"add","t":"  f_write(f_ROOT, \u0060${f_itemRel}/README.md\u0060, \u0060# ${f_ID} ${title}\\n\\n## 背景\\n\\n这是一条用于验证独立工作区流程的示例需求，说明文字足够长。\\n\\n## 痛点\\n\\n现有流程把所有改动混在同一份目录里，说明文字足够长。\\n\\n## 规格\\n\\n认领后在独立工作区里开发，收口后合回主开发分支，说明文字足够长。\\n\u0060);"},{"k":"add","t":"  f_write(f_ROOT, \u0060${f_itemRel}/design.md\u0060, \u0060# 设计 — ${f_ID}\\n\\n示例设计说明。\\n\u0060);"},{"k":"add","t":"  f_write(f_ROOT, \u0060${f_itemRel}/test-cases.md\u0060, \u0060# 测试用例 — ${f_ID}\\n\\n## 用例统计\\n\\n示例：暂无可执行用例。\\n\u0060);"},{"k":"add","t":"  fs.writeFileSync(f_statusFile, JSON.stringify({"},{"k":"add","t":"    id: f_ID, type: 'requirement', title, status: 'planned', parent: null, owner: null,"},{"k":"add","t":"    createdAt: '2026-11-26T00:00:00.000Z', updatedAt: '2026-11-26T00:00:00.000Z',"},{"k":"add","t":"    agentCompletedAt: null, lastReport: null, history: [],"},{"k":"add","t":"  }));"},{"k":"add","t":"  f_write(f_ROOT, f_OLD, f_OLD_TEXT);"},{"k":"add","t":"  const git = i_gitFace(f_ROOT);"},{"k":"add","t":"  fs.writeFileSync(\u0060${f_ROOT}/.gitignore\u0060, 'agent-team-board/runtime/\\nnode_modules/\\n');"},{"k":"add","t":"  git.i_run(['init', '-b', 'dev']);"},{"k":"add","t":"  git.i_run(['add', '-A', '--', '.']);"},{"k":"add","t":"  git.i_run(['commit', '-m', 'chore: 测试基线']);"},{"k":"add","t":"  return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git };"},{"k":"add","t":"}"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-BUG-20261202-006-01 正常上报：工作区里把已跟踪文件改名并修改新文件，改名随「保存现场」提交进工作分支后，收口提交同时含新旧两个路径，工作区清理完成。"},{"k":"add","t":" * 输入：【Git】dev 基线含 src/legacy.js；【命令】atb claim；在工作区把 src/legacy.js 改名为 src/renamed.js、追加一行并暂存；git 命令边界按真实 git 的格式输出（列提交文件时对改名只列新路径，除非带 --no-renames）；atb report。"},{"k":"add","t":" * 预期：上报成功；dev 上业务组提交同时包含 src/renamed.js（新增）与 src/legacy.js（删除）；dev 上旧文件不存在、新文件内容是工作区里写的；dev 只快进且提交为单亲；工作区目录与工作分支删除、atb show 不再有工作区记录；条目待测试。"},{"k":"add","t":" * 单号：BUG-20261202-006。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-BUG-20261202-006-01 改名随保存现场提交后收口同时提交新旧两个路径', async function testRenamedPathsSurviveSceneCommitCloseout(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t);"},{"k":"add","t":"  const { title } = f_state();"},{"k":"add","t":"  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();"},{"k":"add","t":"  // 输入：认领后在工作区里改名、追加一行并暂存"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'w1']);"},{"k":"add","t":"  const worktree = await f_worktreeOf(agent);"},{"k":"add","t":"  assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);"},{"k":"add","t":"  const staged = f_stageRename(worktree.path);"},{"k":"add","t":"  f_hookGitLikeRealGit();"},{"k":"add","t":"  // 装配自检：改名确已暂存（lite 版 git 显示成一删一增两行，真实 git 显示成一行改名）"},{"k":"add","t":"  assert.ok(staged.includes(\u0060D  ${f_OLD}\u0060) && staged.includes(\u0060A  ${f_NEW}\u0060), \u0060装配自检：改名应已暂存（实际状态输出：${JSON.stringify(staged)}）\u0060);"},{"k":"add","t":"  // 基线：上报前 dev 上旧文件还在、新文件不存在"},{"k":"add","t":"  assert.equal(git.i_run(['show', \u0060HEAD:${f_OLD}\u0060]).stdout, f_OLD_TEXT, '基线：上报前 dev 上应有旧文件');"},{"k":"add","t":"  assert.notEqual(git.i_run(['show', \u0060HEAD:${f_NEW}\u0060]).status, 0, '基线：上报前 dev 上不应有新文件');"},{"k":"add","t":"  const report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);"},{"k":"add","t":"  const shown = await f_worktreeOf(agent);"},{"k":"add","t":"  // 预期 1：上报命令成功结束"},{"k":"add","t":"  assert.equal(report.code, 0, \u0060上报应成功：${report.err || report.out}\u0060);"},{"k":"add","t":"  // 预期 2：dev 上的业务组提交同时包含新路径与旧路径"},{"k":"add","t":"  const feat = f_featCommitOf(git, title);"},{"k":"add","t":"  assert.equal(typeof feat?.hash, 'string', \u0060dev 上应有本单的业务组提交：${JSON.stringify(git.i_log().map((commit) => commit.subject))}\u0060);"},{"k":"add","t":"  assert.deepEqual([...feat.paths].sort(), [f_NEW, f_OLD].sort(), '业务组提交应同时包含新路径与旧路径');"},{"k":"add","t":"  // 预期 3：dev 上旧文件不存在，新文件内容是在工作区里写的"},{"k":"add","t":"  assert.notEqual(git.i_run(['show', \u0060HEAD:${f_OLD}\u0060]).status, 0, '合回后 dev 上不应再有旧文件');"},{"k":"add","t":"  assert.equal(git.i_run(['show', \u0060HEAD:${f_NEW}\u0060]).stdout, f_NEW_TEXT, 'dev 上的新文件应是在工作区里写的内容');"},{"k":"add","t":"  // 预期 4：dev 只快进，业务组提交是单亲提交"},{"k":"add","t":"  assert.equal(git.i_run(['log', '-1', '--format=%P', feat.hash]).stdout.trim().split(/\\s+/).filter(Boolean).length, 1, '业务组提交应是单亲提交');"},{"k":"add","t":"  assert.equal(git.i_run(['merge-base', '--is-ancestor', devBefore, 'HEAD']).status, 0, 'dev 应只快进，不出现合并提交');"},{"k":"add","t":"  // 预期 5：工作区目录与工作分支已删除，详情里不再有工作区记录（没有留在「清理待处理」）"},{"k":"add","t":"  assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');"},{"k":"add","t":"  assert.equal(shown, null, \u0060收口完成后不应再有工作区记录：${JSON.stringify(shown)}\u0060);"},{"k":"add","t":"  assert.equal(git.i_run(['rev-parse', '--verify', '--quiet', \u0060refs/heads/${worktree.branch}\u0060]).status, 1, '收口应删除条目工作分支');"},{"k":"add","t":"  // 预期 6：条目仍是开发中并已标记待测试"},{"k":"add","t":"  const state = f_state();"},{"k":"add","t":"  assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');"},{"k":"add","t":"  assert.equal(typeof state.agentCompletedAt, 'string', '上报后应写入 agentCompletedAt');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-BUG-20261202-006-02 「保存现场」的提交被 Git 拒绝、退暂存也失败，改名仍留在暂存区时，分组提交同样同时含新旧两个路径。"},{"k":"add","t":" * 输入：【Git】dev 基线含 src/legacy.js；【命令】atb claim；在工作区把 src/legacy.js 改名为 src/renamed.js、追加一行并暂存；git 命令边界按真实 git 的格式输出（状态里的改名为一行「R  旧 -> 新」），并让工作区里的现场保存提交与随后的退暂存各失败一次；atb report。"},{"k":"add","t":" * 预期：上报成功；业务组提交同时包含 src/renamed.js 与 src/legacy.js；dev 上旧文件不存在；dev 只快进；工作区目录删除、atb show 不再有工作区记录；条目待测试。"},{"k":"add","t":" * 单号：BUG-20261202-006。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-BUG-20261202-006-02 现场保存失败改名留在暂存区时收口仍提交新旧两个路径', async function testRenamedPathsSurviveWhenSceneSaveFails(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t);"},{"k":"add","t":"  const { title } = f_state();"},{"k":"add","t":"  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();"},{"k":"add","t":"  // 输入：认领后在工作区里改名、追加一行并暂存"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'w1']);"},{"k":"add","t":"  const worktree = await f_worktreeOf(agent);"},{"k":"add","t":"  assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);"},{"k":"add","t":"  const staged = f_stageRename(worktree.path);"},{"k":"add","t":"  f_hookGitLikeRealGitWithSceneSaveFailure(worktree.path);"},{"k":"add","t":"  // 装配自检：改名确已暂存"},{"k":"add","t":"  assert.ok(staged.includes(\u0060D  ${f_OLD}\u0060) && staged.includes(\u0060A  ${f_NEW}\u0060), \u0060装配自检：改名应已暂存（实际状态输出：${JSON.stringify(staged)}）\u0060);"},{"k":"add","t":"  // 基线：上报前 dev 上旧文件还在"},{"k":"add","t":"  assert.equal(git.i_run(['show', \u0060HEAD:${f_OLD}\u0060]).stdout, f_OLD_TEXT, '基线：上报前 dev 上应有旧文件');"},{"k":"add","t":"  const report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);"},{"k":"add","t":"  const shown = await f_worktreeOf(agent);"},{"k":"add","t":"  // 预期 1：上报命令成功结束"},{"k":"add","t":"  assert.equal(report.code, 0, \u0060上报应成功：${report.err || report.out}\u0060);"},{"k":"add","t":"  // 预期 2：业务组提交同时包含新路径与旧路径，dev 上旧文件不存在"},{"k":"add","t":"  const feat = f_featCommitOf(git, title);"},{"k":"add","t":"  assert.equal(typeof feat?.hash, 'string', \u0060dev 上应有本单的业务组提交：${JSON.stringify(git.i_log().map((commit) => commit.subject))}\u0060);"},{"k":"add","t":"  assert.deepEqual([...feat.paths].sort(), [f_NEW, f_OLD].sort(), '业务组提交应同时包含新路径与旧路径');"},{"k":"add","t":"  assert.notEqual(git.i_run(['show', \u0060HEAD:${f_OLD}\u0060]).status, 0, '合回后 dev 上不应再有旧文件');"},{"k":"add","t":"  assert.equal(git.i_run(['show', \u0060HEAD:${f_NEW}\u0060]).stdout, f_NEW_TEXT, 'dev 上的新文件应是在工作区里写的内容');"},{"k":"add","t":"  // 预期 3：dev 只快进"},{"k":"add","t":"  assert.equal(git.i_run(['merge-base', '--is-ancestor', devBefore, 'HEAD']).status, 0, 'dev 应只快进，不出现合并提交');"},{"k":"add","t":"  // 预期 4：工作区目录删除，详情里不再有工作区记录"},{"k":"add","t":"  assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');"},{"k":"add","t":"  assert.equal(shown, null, \u0060收口完成后不应再有工作区记录：${JSON.stringify(shown)}\u0060);"},{"k":"add","t":"  // 预期 5：条目仍是开发中并已标记待测试"},{"k":"add","t":"  const state = f_state();"},{"k":"add","t":"  assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');"},{"k":"add","t":"  assert.equal(typeof state.agentCompletedAt, 'string', '上报后应写入 agentCompletedAt');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/**"},{"k":"add","t":" * 场景：SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动时，合回在冲突检查处失败并点名旧路径。"},{"k":"add","t":" * 输入：【Git】dev 基线含 src/legacy.js；【命令】atb claim；在工作区把 src/legacy.js 改名为 src/renamed.js、追加一行并暂存；git 命令边界按真实 git 的格式输出（列提交文件时对改名只列新路径，除非带 --no-renames）；【文件】主仓里改写 src/legacy.js 不提交；atb report。"},{"k":"add","t":" * 预期：上报命令正常结束，输出说明合回因「会冲突的未提交改动」失败并点名 src/legacy.js；主仓里的改动原样保留；dev 不变；工作区保留并标注合回失败。"},{"k":"add","t":" * 单号：BUG-20261202-006。"},{"k":"add","t":" */"},{"k":"add","t":"test('SC-BUG-20261202-006-03 主仓对被改名的旧路径有未提交改动时合回失败并点名旧路径', async function testRenameOldPathConflictIsDetectedBeforeMerge(t) {"},{"k":"add","t":"  const { agent, git } = f_world(t);"},{"k":"add","t":"  const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();"},{"k":"add","t":"  // 输入：认领后在工作区里改名、追加一行并暂存"},{"k":"add","t":"  await agent.call(['claim', f_ID, '--by', 'w1']);"},{"k":"add","t":"  const worktree = await f_worktreeOf(agent);"},{"k":"add","t":"  assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);"},{"k":"add","t":"  const staged = f_stageRename(worktree.path);"},{"k":"add","t":"  f_hookGitLikeRealGit();"},{"k":"add","t":"  // 装配自检：改名确已暂存"},{"k":"add","t":"  assert.ok(staged.includes(\u0060D  ${f_OLD}\u0060) && staged.includes(\u0060A  ${f_NEW}\u0060), \u0060装配自检：改名应已暂存（实际状态输出：${JSON.stringify(staged)}）\u0060);"},{"k":"add","t":"  // 输入：主仓里对旧路径做一处不提交的改动"},{"k":"add","t":"  f_write(f_ROOT, f_OLD, f_LOCAL_EDIT);"},{"k":"add","t":"  const report = await agent.run(['report', f_ID, '--summary', '完成', '--by', 'w1']);"},{"k":"add","t":"  const shown = await f_worktreeOf(agent);"},{"k":"add","t":"  const text = report.out + report.err;"},{"k":"add","t":"  // 预期 1：上报命令正常结束，输出说明合回因冲突失败，并点名被改名的旧路径"},{"k":"add","t":"  assert.equal(report.code, 0, \u0060上报命令应正常结束：${report.err || report.out}\u0060);"},{"k":"add","t":"  assert.match(text, /会冲突的未提交改动/, \u0060输出应说明合回因主仓有会冲突的未提交改动而失败：${text}\u0060);"},{"k":"add","t":"  assert.ok(text.includes(f_OLD), \u0060输出应点名冲突的旧路径 ${f_OLD}：${text}\u0060);"},{"k":"add","t":"  // 预期 2：主仓里的改动原样保留，dev 不变"},{"k":"add","t":"  assert.equal(fs.readFileSync(path.join(f_ROOT, f_OLD), 'utf8'), f_LOCAL_EDIT, '主仓里对旧路径的未提交改动不应被覆盖');"},{"k":"add","t":"  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '合回失败时 dev 不应变化');"},{"k":"add","t":"  // 预期 3：工作区保留并标注为合回失败"},{"k":"add","t":"  assert.equal(fs.existsSync(worktree.path), true, '合回失败时工作区应保留');"},{"k":"add","t":"  assert.equal(shown?.state, 'merge-failed', \u0060工作区状态应是合回失败：${JSON.stringify(shown)}\u0060);"},{"k":"add","t":"});"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"d979627","subject":"fix: 独立工作区收口漏掉重命名的旧路径：git mv 改名只提交新路径，旧文件留在 dev 导致 lint 失败，工作区卡在清理待处理 BUG-20261202-006","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261202-006/README.md","status":"A"},{"path":"agent-team-board/data/bugs/BUG-20261202-006/design.md","status":"A"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":3,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+```

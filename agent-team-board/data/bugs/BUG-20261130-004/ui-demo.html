@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>定时任务触发演示</title>
+<style>
+body{font:16px/1.6 system-ui,sans-serif;background:#f6f8fa;color:#1f2328;margin:0}main{max-width:680px;margin:60px auto;padding:0 20px}section{background:#fff;border:1px solid #d0d7de;border-radius:10px;padding:24px;margin:16px 0}button,select{font:inherit;padding:4px 10px;margin:5px}h2{margin-top:0}
+</style>
+<main><h1>定时任务</h1><label>场景 <select id="scenario"><option value="history">仅有已结束开发记录</option><option value="active">历史与真实在途共存</option><option value="retry">已延后，等待重试</option><option value="empty">无定时任务</option><option value="error">读取失败</option></select></label><label><input id="before" type="checkbox">修复前</label><button id="tick">推进到触发时间</button>
+<section id="card"><h2>每晚自动化测试</h2><p id="status" role="status"></p><p id="history"></p></section></main>
+<script>
+const scenario = document.querySelector('#scenario');
+const before = document.querySelector('#before');
+const status = document.querySelector('#status');
+const history = document.querySelector('#history');
+const tick = document.querySelector('#tick');
+let generation = 0;
+function render(due) {
+  const current = ++generation;
+  tick.disabled = true;
+  status.textContent = '正在加载任务…';
+  history.textContent = '';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (current !== generation) return;
+    tick.disabled = ['empty', 'error'].includes(scenario.value);
+    history.textContent = scenario.value === 'retry' ? '历史：15:30 延后，原记录已保留。' : '';
+    if (scenario.value === 'empty') status.textContent = '暂无定时任务。';
+    else if (scenario.value === 'error') status.textContent = '读取失败，可切回其他场景重试。';
+    else if (!due) status.textContent = scenario.value === 'retry' ? '等待 16:30 重试。' : '等待 15:30 触发。';
+    else if (before.checked || scenario.value === 'active') {
+      const run = before.checked ? 'run-20260911-197' : 'run-active';
+      const next = scenario.value === 'retry' ? '17:30' : '16:30';
+      status.textContent = `已延后：AI 开发运行在途（${run}）。下次尝试 ${next}。`;
+    } else status.textContent = '已启动本次自动化测试。';
+  }));
+}
+tick.addEventListener('click', () => render(true));
+scenario.addEventListener('change', () => render(false));
+before.addEventListener('change', () => render(false));
+render(false);
+</script>

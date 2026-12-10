@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>代码检视 · 变更明细</title>
+<style>
+:root{color-scheme:light dark;--canvas:#f4f6fa;--paper:#fff;--ink:#202939;--muted:#58657a;--border:#d7dfe9;--accent:#245eb5;--active:#eaf2ff;--add:#dcfce7;--add-text:#126735;--del:#fee5e5;--del-text:#9e2727;--modify:#97501b}
+@media(prefers-color-scheme:dark){:root{--canvas:#101620;--paper:#19222f;--ink:#e6edf7;--muted:#a7b5cb;--border:#374558;--accent:#a3c7fb;--active:#243b60;--add:#163729;--add-text:#a4eab7;--del:#45252b;--del-text:#ffb7bc;--modify:#ffd29c}}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.5 system-ui,sans-serif}main{max-width:1160px;margin:auto;padding:32px 24px}h1,h2,h3,p{margin:0}h1{font-size:24px}h2{font-size:17px}h3{font-size:14px}
+button,select,textarea{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:6px 10px}button{cursor:pointer}button:hover,button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--active)}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.controls,.modal-head,.file-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.controls{margin:14px 0}.controls label{display:flex;gap:4px;align-items:center;margin-left:auto}.modal{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--paper)}.modal-head{justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}.split{display:grid;grid-template-columns:minmax(190px,1fr) minmax(0,2fr);min-height:450px}
+nav{border-right:1px solid var(--border);padding:16px 12px}nav h3{color:var(--muted);margin-top:12px}nav h3:first-child{margin-top:0}nav button{width:100%;margin-top:4px;text-align:left;overflow-wrap:anywhere}nav small{display:block;color:var(--muted)}.detail{padding:14px;min-width:0}.file-head{justify-content:space-between;margin-bottom:10px}.file-head small,.muted{color:var(--muted)}
+.region{border:1px solid var(--border);border-radius:8px;margin-top:10px;overflow:hidden}.region h3{padding:7px 10px;border-bottom:1px solid var(--border)}.region ul{margin:8px 12px;padding:0;list-style:none}.region li+li{margin-top:3px}.label{display:inline-block;min-width:4em;font-weight:650}.added{color:var(--add-text)}.removed{color:var(--del-text)}.modified{color:var(--modify)}.unchanged{color:var(--muted)}.note{padding:7px 10px;color:var(--muted)}.hint{font-weight:650;color:var(--modify);padding:0 10px 8px}
+pre{margin:0;overflow:auto;max-height:280px;font:12px/1.65 Menlo,Consolas,monospace}.line{display:block;white-space:pre;min-height:1.65em;padding:0 10px}.line.added{background:var(--add)}.line.removed{background:var(--del)}.empty{min-height:290px;padding:34px}.empty p{margin:8px 0 16px}#feedback{min-height:26px;padding-top:4px;color:var(--muted)}#copy-preview{width:100%;min-height:100px;margin-top:7px}
+@media(max-width:670px){main{padding:20px 12px}.split{grid-template-columns:1fr}.controls label{margin-left:0}nav{border-right:0;border-bottom:1px solid var(--border)}}
+</style>
+</head>
+<body>
+<main>
+  <h1>代码检视</h1>
+  <div class="controls" aria-label="报告示例操作">
+    <button id="tests" type="button" aria-pressed="true">测试用例变更</button>
+    <button id="config" type="button" aria-pressed="false">配置变更</button>
+    <label>演示状态
+      <select id="state">
+        <option value="normal">当前报告</option>
+        <option value="legacy">历史报告</option>
+        <option value="no-code">无代码差异</option>
+        <option value="empty">无报告</option>
+        <option value="loading">生成中</option>
+        <option value="failed">生成失败</option>
+      </select>
+    </label>
+  </div>
+  <div class="modal">
+    <div class="modal-head"><h2 id="title"></h2><button id="close" type="button" aria-label="关闭详情">✕</button></div>
+    <div id="body"></div>
+  </div>
+  <p id="feedback" role="status"></p>
+  <textarea id="copy-preview" aria-label="复制内容预览" readonly hidden></textarea>
+</main>
+<script>
+const testFiles = [
+  { file:'mixed.test.mjs', group:'修改', count:'用例 新增 1 · 修改 1 · 删除 1 · 未改 1', cases:[['新增','added','保存后重新打开'],['修改','modified','打开空报告（标题未变）'],['删除','removed','旧格式缓存'],['未改','unchanged','取消生成']], hint:'用例外代码有变更', lines:[[' ','import { test } from "node:test";'],['−','const setup = "local";'],['+','const setup = "isolated";'],[' ','const fixture = connect(setup);'],['…','中间未改动的行已折叠'],['−','await prepare("old");'],['+','await prepare("new");'],['…','新增另有 10 行省略']] },
+  { file:'fixture-data.mjs', group:'修改', count:'用例 新增 0 · 修改 0 · 删除 0 · 未改 0', cases:[], hint:'用例正文未变，用例外代码（导入 / 辅助函数 / 装配）有变更', lines:[['−','export const base = 10;'],['+','export const base = 20;']] },
+  { file:'added.test.mjs', group:'新增', count:'用例 新增 1 · 修改 0 · 删除 0 · 未改 0', cases:[['新增','added','检视文件顺序']], lines:[['+','test("检视文件顺序", checkOrder);']] },
+  { file:'removed.test.mjs', group:'删除', count:'用例 新增 0 · 修改 0 · 删除 1 · 未改 0', cases:[['删除','removed','读取旧报告']], lines:[['−','test("读取旧报告", checkArchive);']] },
+];
+const configFiles = [
+  { file:'review.config.mjs', group:'修改', count:'行 +2 −2', lines:[['−','export const first = 10;'],['+','export const first = 11;'],[' ','// 保留区块名'],['−','export const last = 20;'],['+','export const last = 21;']] },
+  { file:'.gitignore', group:'修改', count:'行 +1 −0', lines:[[' ','node_modules'],['+','review-cache']] },
+];
+const body = document.querySelector('#body');
+const state = document.querySelector('#state');
+const feedback = document.querySelector('#feedback');
+const preview = document.querySelector('#copy-preview');
+const tests = document.querySelector('#tests');
+const config = document.querySelector('#config');
+let category = 'tests';
+let index = 0;
+let closed = false;
+let generation = 0;
+
+function element(tag, content, css) {
+  const node = document.createElement(tag);
+  if (content) node.textContent = content;
+  if (css) node.className = css;
+  return node;
+}
+function region(title, key) {
+  const box = element('section', '', 'region');
+  const heading = element('h3', title);
+  heading.id = key;
+  box.setAttribute('aria-labelledby', key);
+  box.append(heading);
+  return box;
+}
+function choose(next) {
+  category = next;
+  index = 0;
+  closed = false;
+  render();
+}
+function generate() {
+  const current = ++generation;
+  state.value = 'loading';
+  render();
+  window.setTimeout(() => {
+    if (current !== generation) return;
+    state.value = 'normal';
+    render();
+  }, 750);
+}
+async function copy(lines) {
+  const text = lines.join('\n');
+  preview.value = text;
+  preview.hidden = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    feedback.textContent = '已复制，可粘贴给 Agent 进一步处理';
+  } catch {
+    preview.select();
+    feedback.textContent = '复制失败。可复制下方选中的文本，或再次点击「复制」。';
+  }
+}
+function render() {
+  tests.setAttribute('aria-pressed', String(category === 'tests'));
+  config.setAttribute('aria-pressed', String(category === 'config'));
+  document.querySelector('#title').textContent = (category === 'tests' ? '测试用例变更' : '配置变更') + ' · 变更明细';
+  feedback.textContent = '';
+  preview.hidden = true;
+  body.replaceChildren();
+
+  if (closed || ['empty','loading','failed'].includes(state.value)) {
+    const panel = element('div', '', 'empty');
+    panel.setAttribute('aria-live', 'polite');
+    if (closed) {
+      panel.append(element('h3','详情已关闭'));
+      const reopen = element('button','打开详情');
+      reopen.onclick = () => choose(category);
+      panel.append(reopen);
+    } else if (state.value === 'loading') {
+      panel.append(element('h3','正在生成代码检视报告…'));
+      panel.setAttribute('aria-busy', 'true');
+    } else {
+      const failed = state.value === 'failed';
+      panel.append(element('h3', failed ? '报告生成失败' : '尚未生成开发代码变更'),
+        element('p', failed ? '未能读取报告数据，可以重试。' : '从条目基本信息点击「代码检视」生成。','muted'));
+      const retry = element('button', failed ? '重试' : '代码检视');
+      retry.onclick = generate;
+      panel.append(retry);
+    }
+    body.append(panel);
+    return;
+  }
+
+  const isTest = category === 'tests';
+  const list = isTest ? testFiles : configFiles;
+  const chosen = list[index];
+  const split = element('div', '', 'split');
+  const nav = element('nav');
+  nav.setAttribute('aria-label','变更文件');
+  for (const group of ['新增','修改','删除']) {
+    const files = list.filter(file => file.group === group);
+    if (!files.length) continue;
+    nav.append(element('h3', `${group}（${files.length}）`));
+    for (const file of files) {
+      const button = element('button', file.file);
+      button.setAttribute('aria-pressed',String(file === chosen));
+      button.append(element('small', file.count));
+      button.onclick = () => { index = list.indexOf(file); render(); };
+      nav.append(button);
+    }
+  }
+  const detail = element('div', '', 'detail');
+  const heading = element('div', '', 'file-head');
+  const file = element('h3',chosen.file);
+  file.append(element('small',`（${chosen.count}）`));
+  const copyButton = element('button','复制');
+  heading.append(file,copyButton);
+  detail.append(heading);
+  const copyLines = [chosen.file, chosen.count];
+
+  if (state.value === 'legacy') {
+    const legacy = element('p','历史报告保留原差异顺序。重新生成可按文件位置查看。','note');
+    const refresh = element('button','重新生成');
+    refresh.onclick = generate;
+    detail.append(legacy,refresh);
+  }
+  if (isTest) {
+    const cases = region('用例明细','case-title');
+    copyLines.push('用例明细');
+    const rows = element('ul');
+    for (const [label,tone,name] of chosen.cases) {
+      const row = element('li');
+      row.append(element('span', `${label}：`, 'label ' + tone), document.createTextNode(name));
+      rows.append(row);
+      copyLines.push(`${label}：${name}`);
+    }
+    if (chosen.cases.length) cases.append(rows);
+    if (chosen.hint) {
+      cases.append(element('p',chosen.hint,'hint'));
+      copyLines.push(chosen.hint);
+    }
+    detail.append(cases);
+  }
+  if (state.value !== 'no-code') {
+    const text = isTest ? '代码变更（相对 AI 开发开始）' : '代码变更';
+    const code = region(text,'code-title');
+    const rows = element('pre');
+    const ordered = chosen.lines;
+    const lines = state.value === 'legacy'
+      ? [...ordered.filter(([sign]) => sign === '+'),...ordered.filter(([sign]) => sign === '−')]
+      : ordered;
+    copyLines.push(text);
+    for (const [sign,line] of lines) {
+      const tone = { '+':'added', '−':'removed', '…':'muted' }[sign] || '';
+      const content = `${sign} ${line}`;
+      rows.append(element('span',content,'line ' + tone));
+      copyLines.push(content);
+    }
+    code.append(rows);
+    detail.append(code);
+  }
+  copyButton.onclick = () => copy(copyLines);
+  split.append(nav,detail);
+  body.append(split);
+}
+tests.onclick = () => choose('tests');
+config.onclick = () => choose('config');
+state.onchange = () => { generation++; closed = false; render(); };
+document.querySelector('#close').onclick = () => { closed = true; render(); };
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261101-001 界面演示 — 测试运行中显示具体测试用例</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #24292f; --muted: #6e7781;
+    --primary: #0969da; --ok: #1a7f37; --bad: #cf222e; --line: #d0d7de;
+    --chip-bg: #f0f3f6; --shadow: 0 1px 3px rgba(27,31,36,.12);
+  }
+  html[data-theme="dark"] {
+    --bg: #0d1117; --card: #161b22; --ink: #e6edf3; --muted: #8b949e;
+    --primary: #4493f8; --ok: #3fb950; --bad: #f85149; --line: #30363d;
+    --chip-bg: #21262d; --shadow: 0 1px 3px rgba(1,4,9,.6);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header.top { max-width: 1080px; margin: 0 auto 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  header.top h1 { font-size: 18px; margin: 0; }
+  header.top .sub { color: var(--muted); font-size: 13px; }
+  button { font: inherit; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--card); color: var(--ink); cursor: pointer; box-shadow: var(--shadow); }
+  button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .controls { max-width: 1080px; margin: 0 auto 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .controls .lbl { color: var(--muted); font-size: 13px; }
+  .compare { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .compare { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .panel h2 { font-size: 15px; margin: 0 0 4px; }
+  .panel .desc { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .panel.after { border-color: var(--primary); }
+
+  /* —— 待人工确认卡片（模拟任务页） —— */
+  .confirm-card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: var(--card); }
+  .card-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .chip { background: var(--chip-bg); border-radius: 999px; padding: 1px 10px; font-size: 12px; color: var(--muted); }
+  .chip.t-commit { color: var(--primary); }
+  .cid { color: var(--primary); font-weight: 600; cursor: pointer; }
+  .card-title { font-weight: 600; }
+  .wait { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .reason { color: var(--muted); font-size: 13px; margin: 4px 0; }
+  .verify-line { font-size: 13px; margin: 6px 0; }
+  .verify-line.ok { color: var(--ok); } .verify-line.bad { color: var(--bad); }
+
+  /* 任务运行区（阶段条 + 状态行）——两栏共用 */
+  .confirm-task { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 8px; }
+  .task-stages { display: inline-flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .task-stage { white-space: nowrap; color: var(--muted); opacity: .7; }
+  .task-stage.done { color: var(--muted); opacity: 1; }
+  .task-stage.cur { color: var(--primary); font-weight: 600; }
+  .task-elapsed { color: var(--primary); white-space: nowrap; font-size: 13px; display: block; margin-top: 2px; }
+
+  /* 新增：测试用例进度块（仅右栏渲染） */
+  .test-progress { margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .test-progress .tp-count { padding: 6px 10px; font-size: 13px; background: var(--chip-bg); }
+  .test-progress .tp-count .fail-n { color: var(--bad); font-weight: 600; }
+  .test-progress .tp-count .pass-n { color: var(--ok); font-weight: 600; }
+  .tp-list { max-height: 148px; overflow-y: auto; font-size: 12.5px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .tp-row { padding: 3px 10px; display: flex; gap: 8px; align-items: baseline; }
+  .tp-row .mark { width: 1em; flex: none; }
+  .tp-row.pass .mark { color: var(--ok); }
+  .tp-row.fail .mark, .tp-row.fail .name { color: var(--bad); font-weight: 600; }
+  .tp-row .name { word-break: break-all; }
+  .tp-empty { padding: 6px 10px; color: var(--muted); font-size: 12.5px; }
+
+  /* 完成后的失败用例汇总（SPEC-02） */
+  .test-summary { margin-top: 8px; font-size: 13px; }
+  .test-summary .ts-line { margin: 2px 0; }
+  .test-summary .ts-fail-name { color: var(--bad); font-family: ui-monospace, Menlo, Consolas, monospace; }
+  details.test-tail { margin-top: 8px; font-size: 12.5px; }
+  details.test-tail pre { background: var(--chip-bg); border-radius: 6px; padding: 8px 10px; overflow-x: auto; margin: 6px 0 0; font-size: 12px; }
+  .acts { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  footer.note { max-width: 1080px; margin: 16px auto 0; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>REQ-20261101-001 — 测试运行中显示具体的测试用例</h1>
+    <div class="sub">对照演示：左边是当前行为，右边是本需求后的行为。模拟数据不代表真实项目。</div>
+  </div>
+  <button id="themeBtn" type="button">切换深浅色</button>
+</header>
+
+<div class="controls">
+  <span class="lbl">状态：</span>
+  <button type="button" class="primary" data-state="running">运行中（播放）</button>
+  <button type="button" data-state="loading">加载中 · 尚无用例输出</button>
+  <button type="button" data-state="pass">完成 · 测试通过</button>
+  <button type="button" data-state="fail">完成 · 测试失败</button>
+  <button type="button" data-state="skipped">无涉及用例（跳过）</button>
+  <button type="button" data-state="opaque">非用例输出（降级）</button>
+</div>
+
+<div class="compare">
+  <!-- 左：当前行为 -->
+  <section class="panel">
+    <h2>当前行为</h2>
+    <p class="desc">测试运行中只有一行状态；结束后只有一句结论和最后 15 行输出尾巴，看不到具体用例。</p>
+    <article class="confirm-card" id="cardBefore"></article>
+  </section>
+  <!-- 右：本需求后 -->
+  <section class="panel after">
+    <h2>本需求后（SPEC-01 / SPEC-02 / SPEC-03）</h2>
+    <p class="desc">运行中实时显示用例名、通过/失败计数；失败完成后保留失败用例清单；不可识别输出不显示假用例。</p>
+    <article class="confirm-card" id="cardAfter"></article>
+  </section>
+</div>
+
+<footer class="note">
+  演示口径：进度块只读、随任务轮询自动刷新（演示用定时器模拟输出逐条到达）；「重新核验」与「确认并继续」两个入口同口径。
+  完整规格见条目 README.md。
+</footer>
+
+<script>
+'use strict';
+// ---------- 模拟数据：TAP 用例行（与 node --test 管道输出同构；执行口径见 REQ-20261110-002） ----------
+const RUN_CMD = 'node --test scripts/tests/mock-progress-involved.test.mjs';
+const CASES = [
+  { name: '保存后重新打开仍为新值', ok: true },
+  { name: '写入失败保留原数据和草稿', ok: true },
+  { name: '导出文件包含正确元信息', ok: false },
+  { name: '重复点击不重复创建实体', ok: true },
+  { name: '取消后停止后续副作用', ok: true },
+  { name: '旧响应不覆盖新输入', ok: true },
+  { name: '读取不引起额外业务写入', ok: true },
+  { name: '失败重试仅提交约定次数', ok: true },
+];
+const OPAQUE_LINES = [
+  '/mock/project/src/feature.js',
+  '  12:9  error  \'unused\' is assigned a value but never used  no-unused-vars',
+  '  30:5  error  Unexpected console statement                 no-console',
+  '',
+  '✖ 2 problems (2 errors, 0 warnings)',
+];
+const TAIL_FAIL = 'not ok 3 - 导出文件包含正确元信息\n  ---\n  duration_ms: 12.41\n  error: |-\n    Expected values to be strictly equal:\n    2 !== 3\n# fail 1\n# pass 7';
+
+const $card = (id) => document.getElementById(id);
+let timer = null;
+
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// 阶段条（当前所处阶段 stage：running 时 test，完成则全绿）
+function stagesHtml(doneAll) {
+  const defs = [['正在核验', 'verify'], ['正在补交', 'supplement'], ['测试运行中', 'test'], ['正在恢复队列', 'restore']];
+  const idx = doneAll ? defs.length : 2; // 运行中停在第 3 格（test）
+  return defs.map(([label], i) => `<span class="task-stage ${i < idx ? 'done' : (i === idx ? 'cur' : 'todo')}">${label}${i < idx ? '✓' : (i === idx ? '●' : '○')}</span>`).join('');
+}
+
+function elapsedHtml(sec) {
+  return `<span class="task-elapsed">⟳ ${sec >= 0 ? '测试运行中' : ''} · 已运行 ${Math.max(sec, 0)} 秒 / 超时上限 3600 秒</span>`;
+}
+
+function cardShell(inner) {
+  return `<div class="card-head">
+      <span class="chip">AI 开发</span><span class="chip t-commit">待人工确认提交</span>
+      <span class="cid">REQ-20261008-001</span><span class="card-title">待确认补交需求</span>
+      <span class="wait">已等待 5 分钟</span>
+    </div>
+    <p class="reason">自动提交不完整：存在归属不明或暂扣待人工路径</p>
+    ${inner}
+    <div class="acts">
+      <button type="button">查看并确认</button>
+      <button type="button">重新核验</button>
+    </div>`;
+}
+
+// —— 左栏：当前行为 ——
+function renderBefore(state) {
+  let inner = '';
+  if (state === 'skipped') {
+    inner = `<p class="verify-line ok">最近核验：通过</p>
+      <p class="reason">本单无涉及测试用例，测试复验按 skipped 跳过（REQ-20261110-002）</p>`;
+  } else if (state === 'pass') {
+    inner = `<p class="verify-line ok">最近核验：通过</p>`;
+  } else if (state === 'fail') {
+    inner = `<p class="verify-line bad">最近核验：未通过——测试未通过（${RUN_CMD} 退出码 1）：提交后内容验证失败</p>
+      <details class="test-tail"><summary>测试输出（${RUN_CMD} 退出码 1）</summary><pre>${esc(TAIL_FAIL)}</pre></details>`;
+  } else {
+    inner = `<div class="confirm-task"><span class="task-stages">${stagesHtml(false)}</span>${elapsedHtml(37)}</div>`;
+  }
+  $card('cardBefore').innerHTML = cardShell(inner);
+}
+
+// —— 右栏：本需求后 ——
+function progressBlock(seen) {
+  if (!seen.length) return "";
+  const pass = seen.filter((c) => c.ok).length, fail = seen.length - pass;
+  const rows = seen.slice(-8).map((c) =>
+    `<div class="tp-row ${c.ok ? 'pass' : 'fail'}"><span class="mark">${c.ok ? '✓' : '✗'}</span><span class="name">${esc(c.name)}</span></div>`).join('');
+  return `<div class="test-progress" aria-live="polite">
+    <div class="tp-count">测试用例：<span class="pass-n">通过 ${pass}</span> · <span class="fail-n">失败 ${fail}</span></div>
+    ${seen.length ? `<div class="tp-list">${rows}</div>` : '<div class="tp-empty">测试启动中，尚无用例输出…</div>'}
+  </div>`;
+}
+
+function summaryBlock(seen) {
+  const pass = seen.filter((c) => c.ok).length, fails = seen.filter((c) => !c.ok);
+  const failRows = fails.map((c) => `<div class="tp-row fail"><span class="mark">✗</span><span class="name">${esc(c.name)}</span></div>`).join('');
+  return `<div class="test-summary">
+    <div class="ts-line">用例汇总：共 ${seen.length} 个 · 通过 ${pass} · 失败 ${fails.length}</div>
+    ${failRows}
+  </div>`;
+}
+
+function renderAfter(state, seen, sec) {
+  seen = seen || [];
+  let inner = '';
+  if (state === 'skipped') {
+    inner = `<p class="verify-line ok">最近核验：通过</p>
+      <p class="reason">本单无涉及测试用例，测试复验按 skipped 跳过（REQ-20261110-002）——不渲染用例进度块，不显示假数据</p>`;
+  } else if (state === 'pass') {
+    inner = `<p class="verify-line ok">最近核验：通过</p>${summaryBlock(CASES.map((item) => ({ ...item, ok: true })))}
+      <details class="test-tail"><summary>测试输出（${RUN_CMD} 退出码 0）</summary><pre>ok 1 - 保存后重新打开仍为新值\nok 2 - 写入失败保留原数据和草稿\n# pass 8</pre></details>`;
+  } else if (state === 'fail') {
+    inner = `<p class="verify-line bad">最近核验：未通过——测试未通过（${RUN_CMD} 退出码 1）：提交后内容验证失败</p>${summaryBlock(CASES)}
+      <details class="test-tail"><summary>测试输出（${RUN_CMD} 退出码 1）</summary><pre>${esc(TAIL_FAIL)}</pre></details>`;
+  } else if (state === 'opaque') {
+    inner = `<div class="confirm-task"><span class="task-stages">${stagesHtml(false)}</span>${elapsedHtml(12)}</div>
+      <p class="verify-line bad" style="margin-top:8px">最近核验：未通过——测试未通过（${RUN_CMD} 退出码 1）：提交后内容验证失败</p>
+      <details class="test-tail"><summary>测试输出（${RUN_CMD} 退出码 1）</summary><pre>${esc(OPAQUE_LINES.join('\n'))}</pre></details>`;
+  } else {
+    inner = `<div class="confirm-task"><span class="task-stages">${stagesHtml(false)}</span>${elapsedHtml(sec == null ? 0 : sec)}
+      ${progressBlock(seen)}</div>`;
+  }
+  $card('cardAfter').innerHTML = cardShell(inner);
+}
+
+// —— 播放：running 状态逐条到达 ——
+function play() {
+  stopTimer();
+  renderBefore('running');
+  renderAfter('running', [], 0);
+  let i = 0, sec = 0;
+  timer = setInterval(() => {
+    sec += 1;
+    if (i < CASES.length && sec % 2 === 0) { i += 1; } // 每 2 秒出一个用例（模拟轮询节奏）
+    renderAfter('running', CASES.slice(0, i), sec);
+    renderBefore('running');
+    if (i >= CASES.length && sec >= CASES.length * 2 + 4) { stopTimer(); }
+  }, 1000);
+}
+function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+// —— 状态切换 ——
+document.querySelectorAll('.controls button[data-state]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    stopTimer();
+    document.querySelectorAll('.controls button[data-state]').forEach((b) => b.classList.remove('primary'));
+    btn.classList.add('primary');
+    const s = btn.dataset.state;
+    if (s === 'running') { play(); return; }
+    renderBefore(s);
+    renderAfter(s);
+  });
+});
+
+// —— 深浅色 ——
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.addEventListener('click', () => {
+  const root = document.documentElement;
+  const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  root.setAttribute('data-theme', next);
+});
+if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+  document.documentElement.setAttribute('data-theme', 'dark');
+}
+
+play(); // 初始即播放运行中演示
+</script>
+</body>
+</html>

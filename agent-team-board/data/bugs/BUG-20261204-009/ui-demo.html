@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文档右键「💬 讨论」菜单：缺陷现状 vs 修复后</title>
+<style>
+:root{color-scheme:dark;font:14px/1.6 system-ui,"PingFang SC",sans-serif;color:#e3e9f5;background:#0f141d}
+body{margin:0;min-height:100vh}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 16px;background:#161d29;border-bottom:1px solid #2b3547}
+.bar strong{font-size:15px}
+.bar label{display:inline-flex;gap:6px;align-items:center;color:#c9d3e4}
+select,button{font:inherit;color:inherit}
+select{background:#1c2431;border:1px solid #364257;border-radius:6px;padding:3px 6px}
+.hint{color:#8b97ad;font-size:12.5px}
+.layout{display:flex;gap:14px;padding:14px 16px;align-items:stretch}
+.drawer{flex:1;min-width:0;background:#151c27;border:1px solid #2f3a4e;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;height:calc(100vh - 120px);min-height:420px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid #253043}
+.head h1{font-size:15px;margin:0;font-weight:600}
+.tabs{display:flex;gap:4px;padding:8px 12px 0;border-bottom:1px solid #253043}
+.tab{appearance:none;border:1px solid transparent;border-bottom:none;background:none;color:#8b97ad;padding:6px 12px;border-radius:8px 8px 0 0;cursor:pointer}
+.tab:hover{color:#e3e9f5}
+.tab[aria-selected=true]{color:#e3e9f5;background:#1a2230;border-color:#2b3547}
+.info{padding:16px;color:#c9d3e4}
+.info dt{color:#8b97ad;font-size:12.5px;margin-top:10px}
+.info dd{margin:2px 0 0}
+.doc{flex:1;min-height:0;overflow:auto;padding:18px 22px;box-sizing:border-box}
+.doc p{margin:8px 0}
+.doc a{color:#8db7f6}
+.doc pre{background:#101722;border:1px solid #2b3547;border-radius:8px;padding:10px 12px;font:12.5px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;margin:10px 0}
+.doc ::selection{background:#2c4a77}
+.menu{position:fixed;z-index:300;min-width:120px;padding:4px;background:var(--panel,#1a2230);border:1px solid var(--border,#3b475d);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.menu[aria-hidden=true]{display:none}
+.mi{display:block;width:100%;padding:6px 10px;border:0;border-radius:6px;background:none;color:#e3e9f5;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.mi:hover{background:rgba(141,183,246,.16)}
+.mi:focus-visible{outline:2px solid #8db7f6;outline-offset:-2px}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#1f2c3d;color:#fff;padding:8px 14px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .15s;pointer-events:none;z-index:400;max-width:80vw}
+.toast.show{opacity:1}
+.toast.err{background:#c62b3a}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;z-index:350}
+.overlay[hidden]{display:none}
+.box{width:min(640px,92vw);background:#151c27;border:1px solid #2f3a4e;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden}
+.box h2{font-size:14px;margin:0;padding:12px 16px;border-bottom:1px solid #253043}
+.box textarea{display:block;width:100%;box-sizing:border-box;height:220px;background:#101722;color:#d7e0ef;border:0;padding:12px 16px;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+.box .foot{display:flex;justify-content:flex-end;padding:10px 16px;border-top:1px solid #253043}
+.btn{font-size:12.5px;padding:4px 12px;border:1px solid #3b475d;border-radius:6px;background:#1d2634;color:#c9d3e4;cursor:pointer}
+.btn.primary{background:#2c4a77;border-color:#3c5c8f;color:#fff}
+.clip{background:#101722;border:1px dashed #3b475d;border-radius:8px;padding:10px 12px;font:12px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#a9b7cd;min-height:64px}
+.clipbox{padding:0 16px 14px}
+.clipbox h3{font-size:12.5px;color:#8b97ad;margin:0 0 6px;font-weight:500}
+.consol{margin:0 16px 12px;padding:8px 12px;background:#2a1418;border:1px solid #7a2e3a;border-radius:8px;color:#ffb0ba;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap}
+.consol[hidden]{display:none}
+.note{margin:0 16px 12px;padding:8px 12px;background:#14231f;border:1px solid #2e5c48;border-radius:8px;color:#9fd8bd;font-size:12.5px}
+.note[hidden]{display:none}
+kbd{background:#1d2634;border:1px solid #3b475d;border-radius:4px;padding:0 5px;font-size:12px}
+</style>
+<div class="bar">
+  <strong>演示控制</strong>
+  <label>形态 <select id="mode"><option value="broken">缺陷现状</option><option value="fixed" selected>修复后</option></select></label>
+  <label>复制结果 <select id="outcome"><option value="ok" selected>成功</option><option value="fail">失败（模拟浏览器拒绝写剪贴板）</option></select></label>
+  <span class="hint">在右侧「说明」文档里选中文字后右键试试；<kbd>Esc</kbd>、点外部、滚动文档都能收起菜单</span>
+</div>
+<div class="layout">
+  <div class="drawer">
+    <div class="head"><h1>REQ-20261204-009 示例需求</h1><span class="hint">详情抽屉（演示样例）</span></div>
+    <div class="tabs" role="tablist">
+      <button class="tab" id="tabInfo" role="tab" aria-selected="false">基本信息</button>
+      <button class="tab" id="tabDoc" role="tab" aria-selected="true">说明</button>
+    </div>
+    <dl class="info" id="infoPane" hidden>
+      <dt>状态</dt><dd>submitted（待人工接受）</dd>
+      <dt>这里是非文档页签</dt><dd>在这个区域右键：不出现自定义菜单、不报错，浏览器原生菜单保留（EXPECT-04 页签失配放行）。</dd>
+    </dl>
+    <div class="doc" id="docView">
+      <p>这是说明文档的第一段。可以选中本段文字后右键，弹出「💬 讨论」菜单，复制一条带行号的文档引用。</p>
+      <p>第二段里有一个<a href="#" id="demoLink">演示链接（./ui-demo.html）</a>。修复后在链接上右键不放行自定义菜单、不报错，保留「复制链接 / 新标签打开」等原生能力；缺陷现状下这里同样会报 TypeError。</p>
+      <p>第三段下面是一段代码围栏，选中围栏里的代码行右键，引用行号应等于代码在源文件里的真实行号（第 7–8 行）：</p>
+      <pre id="fence">const menu = openMenu(x, y);
+menu.show();</pre>
+      <p>继续往下滚动可以验证：菜单打开时滚动文档区，菜单立即收起且不执行复制。</p>
+    </div>
+    <div class="consol" id="consoleBox" hidden></div>
+    <div class="note" id="noteBox" hidden></div>
+    <div class="clipbox">
+      <h3>剪贴板内容（模拟）</h3>
+      <div class="clip" id="clip">（空）</div>
+    </div>
+  </div>
+</div>
+<div class="menu" id="menu" role="menu" aria-hidden="true">
+  <button class="mi" id="miDiscuss" role="menuitem">💬 讨论</button>
+</div>
+<div class="toast" id="toast"></div>
+<div class="overlay" id="copyBox" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-label="手动复制讨论引用">
+    <h2>手动复制讨论引用</h2>
+    <textarea id="copyText" readonly></textarea>
+    <div class="foot"><button class="btn primary" id="copyClose">关闭</button></div>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const mode = $('mode'), outcome = $('outcome');
+const menu = $('menu'), toastEl = $('toast'), clipEl = $('clip');
+const consoleBox = $('consoleBox'), noteBox = $('noteBox'), docView = $('docView');
+let lastInfo = null, toastTimer = null;
+
+const REF_TEXT = [
+  '【文档讨论引用】',
+  'REQ-20261204-009 / README.md 第 5 行',
+  '文档：/demo/project/agent-team-board/data/requirements/REQ-20261204-009/README.md',
+  '原文：（取你选中的文字；未选中时引用落点块的行范围）',
+  '',
+  '【讨论要求】请在本轮及后续讨论中遵守：',
+  '1. 围绕上方引用（文档路径 + 源码行范围）展开讨论与修改。',
+  '2. 每轮回答中如需修改相关文件：修改完成后同轮同步执行 git commit，不留未提交改动。',
+  '3. commit message 须包含：条目单号（如 REQ-20261204-009）、本轮用户问题摘要、本轮回答（改动）摘要。',
+  '4. 每轮回答回显本轮 commit log 与 commit 号（短哈希即可）。',
+].join('\n') + '\n';
+
+function toast(msg, isErr) {
+  clearTimeout(toastTimer);
+  toastEl.textContent = msg;
+  toastEl.classList.toggle('err', !!isErr);
+  toastEl.classList.remove('show');
+  void toastEl.offsetWidth;
+  toastEl.classList.add('show');
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
+function showConsole(text) { consoleBox.textContent = text; consoleBox.hidden = false; noteBox.hidden = true; }
+function showNote(text) { noteBox.textContent = text; noteBox.hidden = false; consoleBox.hidden = true; }
+function clearFeedback() { consoleBox.hidden = true; noteBox.hidden = true; }
+
+// 行范围判定：有选区用所选行（演示里固定第 5 行 / 围栏第 7–8 行），否则落点块
+function refFor(target) {
+  const inFence = target && target.closest && target.closest('#fence');
+  const sel = window.getSelection();
+  const hasSel = sel && String(sel).trim();
+  const label = inFence ? '第 7–8 行' : '第 5 行';
+  const lines = [
+    '【文档讨论引用】',
+    `REQ-20261204-009 / README.md ${label}`,
+    '文档：/demo/project/agent-team-board/data/requirements/REQ-20261204-009/README.md',
+  ];
+  if (hasSel) lines.push('原文：', String(sel));
+  if (inFence) lines.splice(3, 0, '工作区：（示例未认领，此处省略；认领后引用会增加「工作区：」「工作区文档：」两行，且讨论要求换成工作区专用版一段话）');
+  if (inFence) {
+    lines.push('', '【讨论要求】以该工作区里的代码和文档为准。若上方引用来自看板目录，先在工作区文档核对对应段落；确认后的修改写回该工作区，由条目流程统一停放或收口。');
+  } else {
+    lines.push('', '【讨论要求】请在本轮及后续讨论中遵守：', '1. 围绕上方引用（文档路径 + 源码行范围）展开讨论与修改。', '2. 每轮回答中如需修改相关文件：修改完成后同轮同步执行 git commit，不留未提交改动。', '3. commit message 须包含：条目单号（如 REQ-20261204-009）、本轮用户问题摘要、本轮回答（改动）摘要。', '4. 每轮回答回显本轮 commit log 与 commit 号（短哈希即可）。');
+  }
+  return lines.join('\n') + '\n';
+}
+
+function closeMenu() { menu.setAttribute('aria-hidden', 'true'); }
+function openMenuAt(x, y) {
+  menu.setAttribute('aria-hidden', 'false');
+  menu.style.left = '0px'; menu.style.top = '0px';
+  const r = menu.getBoundingClientRect();
+  menu.style.left = (x + r.width > innerWidth ? Math.max(8, x - r.width) : x) + 'px';
+  menu.style.top = (y + r.height > innerHeight ? Math.max(8, y - r.height) : y) + 'px';
+}
+
+document.addEventListener('contextmenu', e => {
+  const inDoc = e.target.closest && e.target.closest('#docView');
+  const inInfo = e.target.closest && e.target.closest('#infoPane');
+  clearFeedback();
+  if (inInfo) { showNote('页签失配：放行浏览器原生菜单，无自定义菜单、无报错（EXPECT-04）。'); closeMenu(); return; }
+  if (!inDoc) { closeMenu(); return; }
+  if (e.target.closest('a, img')) {
+    if (mode.value === 'broken') {
+      showConsole('TypeError: f_applicationActions().app.docContextAvailable is not a function\n    at f_onDocCtxMenu (scripts/web/app.js:2970)\n——报错发生在 preventDefault 之前，原生菜单照常弹出，「💬 讨论」菜单消失。');
+    } else {
+      showNote('链接/图片：放行浏览器原生菜单（复制链接、新标签打开保留），无自定义菜单、无报错（EXPECT-04）。');
+    }
+    closeMenu(); return;
+  }
+  if (mode.value === 'broken') {
+    showConsole('TypeError: f_applicationActions().app.docContextAvailable is not a function\n    at f_onDocCtxMenu (scripts/web/app.js:2970)\n——右键判定函数已被 REQ-20261201-005 删除，处理函数在 preventDefault 之前中断：自定义菜单不出现，原生菜单反而弹出。');
+    closeMenu(); return;
+  }
+  e.preventDefault();
+  lastInfo = refFor(e.target);
+  openMenuAt(e.clientX, e.clientY);
+});
+
+$('miDiscuss').addEventListener('click', () => {
+  const info = lastInfo; closeMenu();
+  if (!info) return;
+  if (outcome.value === 'fail') {
+    toast('自动复制失败，请在弹出的文本框中手动复制', true);
+    $('copyText').value = info;
+    $('copyBox').hidden = false;
+    $('copyText').focus();
+    $('copyText').select();
+  } else {
+    clipEl.textContent = info;
+    toast('已复制 引用：README.md ' + info.split('\n')[1].split(' README.md ')[1]);
+  }
+});
+$('copyClose').addEventListener('click', () => { $('copyBox').hidden = true; });
+$('copyBox').addEventListener('click', e => { if (e.target === $('copyBox')) $('copyBox').hidden = true; });
+
+document.addEventListener('pointerdown', e => { if (!menu.contains(e.target)) closeMenu(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); $('copyBox').hidden = true; } });
+docView.addEventListener('scroll', closeMenu);
+window.addEventListener('resize', closeMenu);
+
+$('tabDoc').addEventListener('click', () => {
+  $('tabDoc').setAttribute('aria-selected', 'true'); $('tabInfo').setAttribute('aria-selected', 'false');
+  docView.hidden = false; $('infoPane').hidden = true; clearFeedback(); closeMenu();
+});
+$('tabInfo').addEventListener('click', () => {
+  $('tabInfo').setAttribute('aria-selected', 'true'); $('tabDoc').setAttribute('aria-selected', 'false');
+  docView.hidden = true; $('infoPane').hidden = false; clearFeedback(); closeMenu();
+});
+mode.addEventListener('change', () => { clearFeedback(); closeMenu(); toast(mode.value === 'fixed' ? '已切到「修复后」：右键出菜单、复制出引用、零报错' : '已切到「缺陷现状」：右键报 TypeError，菜单不出现'); });
+</script>

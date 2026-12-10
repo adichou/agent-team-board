@@ -1,46 +1,44 @@
 // REQ-20260906-003 执行账本（RunStore）—— Codex 自动派发存储层（与 REQ-20260906-002 共用 dispatch/ 规范）。
 // 目录（agent-team-board/runtime/dispatch/，应用数据本地留存，账本由受控函数维护）：
 //   settings.json          共用：批次/run 计数器 + codex 自动派发配置（不含任何密钥）
-//   policies.json          共用：条目依赖策略（deps schema，读写委托 batch.mjs，单一事实源）
 //   .locks/impl.lock       共用：项目实施互斥（core 层，Zcode/Codex/手工 claim 均检查）
 //   runs/<runId>/          每次执行：run.json + events.jsonl + stderr.log + final-message.md + prompt.md
 // 运行阶段属于执行账本，绝不写入条目 status.json。
 // 本模块创建的运行 executor 固定为 'codex-exec'；runId 含时分秒与随机后缀，与 Zcode 批次的
 // 计数器序列（run-YYYYMMDD-NNN）格式不同，互不冲突；扫描接口只认领本执行器的运行。
 
-import fs from 'node:fs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {
-  AtbError, writeJsonAtomic, resolveItemDir, readStatus,
-  acquireLock, releaseLock, readImplLockIfExists,
+  i_AtbError, i_writeJsonAtomic,
+  i_acquireLock, i_releaseLock, i_readImplLockIfExists,
 } from './core.mjs';
-import * as batch from './batch.mjs';
-import { normalizeModelSelection } from './codex-model-config.mjs';
+import { i_normalizeModelSelection } from './codex-model-config.mjs';
 
 // 账本运行阶段（batch-execution.md §5 状态与回执）
-export const RUN_PHASES = [
+const f_RUN_PHASES = [
   'reserved', 'starting', 'running',
   'reported', 'blocked', 'failed', 'interrupted', 'cleanup_pending', 'needs_attention',
 ];
 // 终态：不会再回到 running；cleanup_pending/needs_attention 仍占用项目（收尾待核对）
-export const TERMINAL_PHASES = ['reported', 'blocked', 'failed', 'interrupted'];
-export const isTerminalPhase = (p) => TERMINAL_PHASES.includes(p);
+const f_TERMINAL_PHASES = ['reported', 'blocked', 'failed', 'interrupted'];
+export const i_isTerminalPhase = (p) => f_TERMINAL_PHASES.includes(p);
 const MY_EXECUTOR = 'codex-exec';
 
-export function dispatchRoot(dataDir) {
+function f_dispatchRoot(dataDir) {
   return path.join(dataDir, 'runtime', 'dispatch');
 }
-export function runDir(dataDir, runId) {
-  if (!/^run-\d{8}-\d{6}-[0-9a-f]{4}$/.test(String(runId))) throw new AtbError(`非法 runId：${runId}`);
-  return path.join(dispatchRoot(dataDir), 'runs', runId);
+export function i_runDir(dataDir, runId) {
+  if (!/^run-\d{8}-\d{6}-[0-9a-f]{4}$/.test(String(runId))) throw new i_AtbError(`非法 runId：${runId}`);
+  return path.join(f_dispatchRoot(dataDir), 'runs', runId);
 }
 
-function ensureDir(dir) {
+function f_ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
-function readJson(file) {
+function f_readJson(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -53,7 +51,7 @@ function readJson(file) {
 const SECRET_KEY_RE = /(api[-_]?(key|token)|secret|password|credential|bearer)/i;
 const SETTING_RANGE = { timeoutMin: [5, 240], retries: [0, 3] };
 
-export function defaultSettings() {
+function f_defaultSettings() {
   return {
     version: 1,
     codex: {
@@ -72,118 +70,68 @@ export function defaultSettings() {
   };
 }
 
-export function loadSettings(dataDir) {
-  const saved = readJson(path.join(dispatchRoot(dataDir), 'settings.json'));
-  const def = defaultSettings();
+export function i_loadSettings(dataDir) {
+  const saved = f_readJson(path.join(f_dispatchRoot(dataDir), 'settings.json'));
+  const def = f_defaultSettings();
   if (!saved || typeof saved !== 'object') return def;
   return { ...def, ...saved, codex: { ...def.codex, ...(saved.codex || {}) } };
 }
 
-export function saveSettings(dataDir, patch) {
-  const cur = loadSettings(dataDir);
+export function i_saveSettings(dataDir, patch) {
+  const cur = i_loadSettings(dataDir);
   const next = { ...cur, ...(patch || {}) };
   next.codex = { ...cur.codex, ...((patch && patch.codex) || {}) };
   // 共用字段（REQ-20260906-002 batch 层）：批次/run 计数器缺失时补结构，绝不丢弃
   // （defaults.batchLimit 已随上限设置移除，REQ-20260908-019；存量 defaults 经展开原样保留）
   next.counters = cur.counters || { batch: 0, run: 0 };
-  for (const [k, v] of Object.entries(next.codex)) {
-    if (SECRET_KEY_RE.test(k)) throw new AtbError(`配置不接受敏感字段：${k}（不收集密钥，沿用本机登录）`);
+  for (const k of Object.keys(next.codex)) {
+    if (SECRET_KEY_RE.test(k)) throw new i_AtbError(`配置不接受敏感字段：${k}（不收集密钥，沿用本机登录）`);
   }
   for (const [k, [min, max]] of Object.entries(SETTING_RANGE)) {
     const v = next.codex[k];
     if (!Number.isInteger(v) || v < min || v > max) {
-      throw new AtbError(`${k} 必须是 ${min}～${max} 的整数（得到：${v}）`);
+      throw new i_AtbError(`${k} 必须是 ${min}～${max} 的整数（得到：${v}）`);
     }
   }
   for (const k of ['enabled', 'resumeAfterRestart']) {
     next.codex[k] = Boolean(next.codex[k]);
   }
-  if (typeof next.codex.allowNonGit !== 'boolean') throw new AtbError('allowNonGit 必须是布尔值');
+  if (typeof next.codex.allowNonGit !== 'boolean') throw new i_AtbError('allowNonGit 必须是布尔值');
   next.codex.cliPathExplicit = Boolean(next.codex.cliPathExplicit) || (patch && patch.codex && 'cliPath' in patch.codex);
   if (next.codex.cliPath != null && (typeof next.codex.cliPath !== 'string' || !next.codex.cliPath.trim())) {
-    throw new AtbError('cliPath 必须是非空字符串或 null');
+    throw new i_AtbError('cliPath 必须是非空字符串或 null');
   }
   // REQ-20260906-024：模型选择归一化校验（显式必须模型+强度成对；不接受敏感/未知字段）
-  const sel = normalizeModelSelection(next.codex.modelSelection == null ? { mode: 'inherit' } : next.codex.modelSelection);
-  if (!sel.ok) throw new AtbError(`modelSelection 非法：${sel.error}`);
+  const sel = i_normalizeModelSelection(next.codex.modelSelection == null ? { mode: 'inherit' } : next.codex.modelSelection);
+  if (!sel.ok) throw new i_AtbError(`modelSelection 非法：${sel.error}`);
   next.codex.modelSelection = sel.value;
   // 最近一次真实验证结果：只保留非敏感摘要字段（绑定模型/强度/指纹，配置变化后 UI 标注过期）
   if (next.codex.lastVerification != null) {
     const v = next.codex.lastVerification;
-    if (typeof v !== 'object' || Array.isArray(v)) throw new AtbError('lastVerification 必须是对象');
+    if (typeof v !== 'object' || Array.isArray(v)) throw new i_AtbError('lastVerification 必须是对象');
     const picked = {};
     for (const k of ['modelId', 'reasoningEffort', 'configFingerprint', 'ok', 'at', 'error', 'note']) {
       if (v[k] !== undefined) picked[k] = v[k];
     }
     for (const [k, val] of Object.entries(picked)) {
       if (SECRET_KEY_RE.test(k) || (typeof val === 'string' && val.length > 2000)) {
-        throw new AtbError(`lastVerification 不接受该字段/过长：${k}`);
+        throw new i_AtbError(`lastVerification 不接受该字段/过长：${k}`);
       }
     }
     next.codex.lastVerification = picked;
   }
   next.version = 1;
-  ensureDir(dispatchRoot(dataDir));
-  writeJsonAtomic(path.join(dispatchRoot(dataDir), 'settings.json'), next);
+  f_ensureDir(f_dispatchRoot(dataDir));
+  i_writeJsonAtomic(path.join(f_dispatchRoot(dataDir), 'settings.json'), next);
   return next;
 }
 
-// ---------- 依赖策略（共用 policies.json：deps schema，委托 batch.mjs 单一事实源） ----------
-
-export function loadPolicies(dataDir) {
-  return batch.readPolicies(dataDir);
-}
-
-export function loadItemPolicy(dataDir, itemId) {
-  return { dependsOn: batch.dependenciesOf(dataDir, itemId) };
-}
-
-// 保存条目依赖：先做本层语义校验（existsIds/自依赖），再走 batch.setDependencies 统一写盘（含环检测）
-export function saveItemPolicy(dataDir, itemId, dependsOn, { existsIds } = {}) {
-  resolveItemDir(dataDir, itemId); // 校验条目存在
-  if (!Array.isArray(dependsOn) || dependsOn.some((x) => typeof x !== 'string')) {
-    throw new AtbError('dependsOn 必须是条目编号数组');
-  }
-  const uniq = [...new Set(dependsOn)];
-  if (uniq.includes(itemId)) throw new AtbError(`条目不能自依赖：${itemId}`);
-  const known = existsIds || new Set(Object.keys(batch.readPolicies(dataDir).deps));
-  for (const id of uniq) {
-    if (!known.has(id)) throw new AtbError(`依赖编号不存在：${id}`);
-  }
-  const r = batch.setDependencies(dataDir, itemId, uniq);
-  if (!r.ok) throw new AtbError(r.errors.join('；'));
-  return { dependsOn: r.dependsOn };
-}
-
-// 依赖是否满足：statusOf(id) 回调返回条目状态；默认要求 done（人工验收完成）
-export function depsSatisfied(dataDir, itemId, statusOf) {
-  const { dependsOn } = loadItemPolicy(dataDir, itemId);
-  if (!dependsOn.length) return { ok: true, unsatisfied: [] };
-  const unsatisfied = dependsOn.filter((id) => statusOf(id) !== 'done');
-  return { ok: unsatisfied.length === 0, unsatisfied };
-}
-
-// ---------- 条目模型策略（REQ-20260906-024：本项指定 > 项目默认 > 继承；缺省 inherit） ----------
-
-export function loadItemModelSelection(dataDir, itemId) {
-  const p = batch.readPolicies(dataDir);
-  const sel = (p.items[itemId] || {}).modelSelection;
-  const n = normalizeModelSelection(sel == null ? { mode: 'inherit' } : sel);
-  return n.ok ? n.value : { mode: 'inherit' }; // 历史脏数据不致命：按继承处理并在预检暴露
-}
-
-export function saveItemModelSelection(dataDir, itemId, selection) {
-  resolveItemDir(dataDir, itemId); // 校验条目存在
-  const n = normalizeModelSelection(selection == null ? { mode: 'inherit' } : selection);
-  if (!n.ok) throw new AtbError(`modelSelection 非法：${n.error}`);
-  const r = batch.saveItemPolicyFields(dataDir, itemId, { modelSelection: n.value });
-  if (!r.ok) throw new AtbError(r.errors.join('；'));
-  return n.value;
-}
+// REQ-20261124-004：条目依赖与条目模型策略（policies.json 读写）已随详情页「批量执行设置」下线，
+// 自动派发选单不再检查依赖，运行模型只取项目设置 → 继承。
 
 // ---------- 运行记录 ----------
 
-function newRunId() {
+function f_newRunId() {
   const d = new Date();
   const p = (n, l = 2) => String(n).padStart(l, '0');
   return `run-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${crypto.randomBytes(2).toString('hex')}`;
@@ -191,25 +139,25 @@ function newRunId() {
 
 // 创建顺序号：扫描现有 runs 取最大 seq + 1，listRuns 按 seq 排序，
 // 避免同秒创建的多条记录因 runId 随机后缀导致顺序漂移
-function nextSeq(dataDir) {
-  const root = path.join(dispatchRoot(dataDir), 'runs');
+function f_nextSeq(dataDir) {
+  const root = path.join(f_dispatchRoot(dataDir), 'runs');
   let max = 0;
   if (fs.existsSync(root)) {
     for (const name of fs.readdirSync(root)) {
-      const r = readJson(path.join(root, name, 'run.json'));
+      const r = f_readJson(path.join(root, name, 'run.json'));
       if (r && Number.isInteger(r.seq) && r.seq > max) max = r.seq;
     }
   }
   return max + 1;
 }
 
-export function newRun(dataDir, { itemId, projectRoot, prompt, config = {}, batchId = null, modelSnapshot = null }) {
-  const runId = newRunId();
+export function i_newRun(dataDir, { itemId, projectRoot, prompt, config = {}, batchId = null, modelSnapshot = null }) {
+  const runId = f_newRunId();
   const now = new Date().toISOString();
   const run = {
     version: 1,
     runId,
-    seq: nextSeq(dataDir),
+    seq: f_nextSeq(dataDir),
     batchId,
     itemId,
     projectRoot,
@@ -235,57 +183,57 @@ export function newRun(dataDir, { itemId, projectRoot, prompt, config = {}, batc
     modelConfirmed: null, // 运行时返回的实际模型标识（M17）；未返回保持 null，如实展示
     supersedes: null,     // 主动切换模型产生的新尝试：{ runId, reason }
   };
-  const dir = runDir(dataDir, runId);
-  ensureDir(dir);
-  writeJsonAtomic(path.join(dir, 'run.json'), run);
+  const dir = i_runDir(dataDir, runId);
+  f_ensureDir(dir);
+  i_writeJsonAtomic(path.join(dir, 'run.json'), run);
   fs.writeFileSync(path.join(dir, 'events.jsonl'), '');
   fs.writeFileSync(path.join(dir, 'stderr.log'), '');
   fs.writeFileSync(path.join(dir, 'prompt.md'), run.prompt);
   return run;
 }
 
-export function getRun(dataDir, runId) {
-  const run = readJson(path.join(runDir(dataDir, runId), 'run.json'));
-  if (!run || run.runId !== runId) throw new AtbError(`找不到运行记录：${runId}`);
+export function i_getRun(dataDir, runId) {
+  const run = f_readJson(path.join(i_runDir(dataDir, runId), 'run.json'));
+  if (!run || run.runId !== runId) throw new i_AtbError(`找不到运行记录：${runId}`);
   return run;
 }
 
-export function updateRun(dataDir, runId, patch) {
-  const cur = getRun(dataDir, runId);
+export function i_updateRun(dataDir, runId, patch) {
+  const cur = i_getRun(dataDir, runId);
   const next = { ...cur, ...patch, runId, updatedAt: new Date().toISOString() };
-  if (patch.phase && !RUN_PHASES.includes(patch.phase)) {
-    throw new AtbError(`非法运行阶段：${patch.phase}（合法值：${RUN_PHASES.join(' | ')}）`);
+  if (patch.phase && !f_RUN_PHASES.includes(patch.phase)) {
+    throw new i_AtbError(`非法运行阶段：${patch.phase}（合法值：${f_RUN_PHASES.join(' | ')}）`);
   }
-  writeJsonAtomic(path.join(runDir(dataDir, runId), 'run.json'), next);
+  i_writeJsonAtomic(path.join(i_runDir(dataDir, runId), 'run.json'), next);
   return next;
 }
 
 // 本执行器的运行记录集合（同目录下还可能有 Zcode 批次的运行，按 executor 区分互不误读）
-function myRuns(dataDir) {
-  const root = path.join(dispatchRoot(dataDir), 'runs');
+function f_myRuns(dataDir) {
+  const root = path.join(f_dispatchRoot(dataDir), 'runs');
   if (!fs.existsSync(root)) return [];
   const out = [];
   for (const id of fs.readdirSync(root)) {
-    const r = readJson(path.join(root, id, 'run.json'));
+    const r = f_readJson(path.join(root, id, 'run.json'));
     if (r && r.executor === MY_EXECUTOR) out.push(r);
   }
   out.sort((a, b) => (b.seq || 0) - (a.seq || 0) || (b.createdAt || '').localeCompare(a.createdAt || ''));
   return out;
 }
 
-export function listRuns(dataDir, { limit = 20, offset = 0 } = {}) {
-  const all = myRuns(dataDir);
+export function i_listRuns(dataDir, { limit = 20, offset = 0 } = {}) {
+  const all = f_myRuns(dataDir);
   return { total: all.length, items: all.slice(offset, offset + limit) };
 }
 
 // 最近一次涉及条目的运行（条目详情「最近执行结果」入口用）
-export function lastRunForItem(dataDir, itemId) {
-  return myRuns(dataDir).find((r) => r.itemId === itemId) || null;
+export function i_lastRunForItem(dataDir, itemId) {
+  return f_myRuns(dataDir).find((r) => r.itemId === itemId) || null;
 }
 
 // 扫描非终态运行（崩溃恢复核对清单；cleanup_pending/needs_attention 也在此列——仍占用项目）
-export function listOpenRuns(dataDir) {
-  return myRuns(dataDir).filter((r) => !isTerminalPhase(r.phase));
+export function i_listOpenRuns(dataDir) {
+  return f_myRuns(dataDir).filter((r) => !i_isTerminalPhase(r.phase));
 }
 
 // ---------- 模型待处理记录（REQ-20260906-024：持久提示，重启/刷新后仍可找到） ----------
@@ -294,24 +242,24 @@ export function listOpenRuns(dataDir) {
 
 const PENDING_KINDS = ['config-unresolved', 'model-missing', 'model-denied', 'effort-unsupported', 'model-mismatch', 'provider-changed'];
 
-function pendingPath(dataDir) {
-  return path.join(dispatchRoot(dataDir), 'pending.json');
+function f_pendingPath(dataDir) {
+  return path.join(f_dispatchRoot(dataDir), 'pending.json');
 }
 
-function readPendingFile(dataDir) {
-  const saved = readJson(pendingPath(dataDir));
+function f_readPendingFile(dataDir) {
+  const saved = f_readJson(f_pendingPath(dataDir));
   return saved && typeof saved.items === 'object' ? saved : { version: 1, items: {} };
 }
 
-function writePendingFile(dataDir, pending) {
-  ensureDir(dispatchRoot(dataDir));
-  writeJsonAtomic(pendingPath(dataDir), pending);
+function f_writePendingFile(dataDir, pending) {
+  f_ensureDir(f_dispatchRoot(dataDir));
+  i_writeJsonAtomic(f_pendingPath(dataDir), pending);
 }
 
 // 登记/合并待处理：同 itemId + kind + configFingerprint 视为同一问题，只更新时间与摘要
-export function addModelPending(dataDir, { itemId, runId = null, kind, summary, logRef = null, configFingerprint = null }) {
-  if (!PENDING_KINDS.includes(kind)) throw new AtbError(`未知待处理分类：${kind}`);
-  const pending = readPendingFile(dataDir);
+export function i_addModelPending(dataDir, { itemId, runId = null, kind, summary, logRef = null, configFingerprint = null }) {
+  if (!PENDING_KINDS.includes(kind)) throw new i_AtbError(`未知待处理分类：${kind}`);
+  const pending = f_readPendingFile(dataDir);
   const now = new Date().toISOString();
   const dup = Object.values(pending.items).find((x) =>
     x.status === 'open' && x.itemId === itemId && x.kind === kind
@@ -321,7 +269,7 @@ export function addModelPending(dataDir, { itemId, runId = null, kind, summary, 
     dup.summary = String(summary || '').slice(0, 500) || dup.summary;
     if (runId) dup.runId = runId;
     if (logRef) dup.logRef = logRef;
-    writePendingFile(dataDir, pending);
+    f_writePendingFile(dataDir, pending);
     return dup;
   }
   const requestId = `pd-${now.replace(/[-:TZ.]/g, '').slice(0, 14)}-${crypto.randomBytes(2).toString('hex')}`;
@@ -333,12 +281,12 @@ export function addModelPending(dataDir, { itemId, runId = null, kind, summary, 
     status: 'open', createdAt: now, updatedAt: now,
   };
   pending.items[requestId] = rec;
-  writePendingFile(dataDir, pending);
+  f_writePendingFile(dataDir, pending);
   return rec;
 }
 
-export function listModelPending(dataDir, { onlyOpen = false } = {}) {
-  const pending = readPendingFile(dataDir);
+export function i_listModelPending(dataDir, { onlyOpen = false } = {}) {
+  const pending = f_readPendingFile(dataDir);
   let items = Object.values(pending.items);
   if (onlyOpen) items = items.filter((x) => x.status === 'open');
   items.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
@@ -346,8 +294,8 @@ export function listModelPending(dataDir, { onlyOpen = false } = {}) {
 }
 
 // 修复并执行成功后才更新处理状态（resume/retry 成功上报后调用）
-export function resolveModelPending(dataDir, { itemId = null, requestId = null } = {}) {
-  const pending = readPendingFile(dataDir);
+export function i_resolveModelPending(dataDir, { itemId = null, requestId = null } = {}) {
+  const pending = f_readPendingFile(dataDir);
   let n = 0;
   for (const rec of Object.values(pending.items)) {
     if (rec.status !== 'open') continue;
@@ -357,34 +305,30 @@ export function resolveModelPending(dataDir, { itemId = null, requestId = null }
     rec.resolvedAt = new Date().toISOString();
     n++;
   }
-  if (n) writePendingFile(dataDir, pending);
+  if (n) f_writePendingFile(dataDir, pending);
   return n;
 }
 
 
 // ---------- 日志追加与增量读取（字节偏移；不整载全量） ----------
 
-export function appendEvent(dataDir, runId, event) {
-  fs.appendFileSync(path.join(runDir(dataDir, runId), 'events.jsonl'), JSON.stringify(event) + '\n');
+export function i_appendEvent(dataDir, runId, event) {
+  fs.appendFileSync(path.join(i_runDir(dataDir, runId), 'events.jsonl'), JSON.stringify(event) + '\n');
 }
 
-export function appendStderr(dataDir, runId, chunk) {
-  fs.appendFileSync(path.join(runDir(dataDir, runId), 'stderr.log'), chunk);
-}
-
-export function writeFinalMessage(dataDir, runId, text) {
-  fs.writeFileSync(path.join(runDir(dataDir, runId), 'final-message.md'), String(text || ''));
+export function i_appendStderr(dataDir, runId, chunk) {
+  fs.appendFileSync(path.join(i_runDir(dataDir, runId), 'stderr.log'), chunk);
 }
 
 const LOG_FILES = { events: 'events.jsonl', stderr: 'stderr.log', final: 'final-message.md', prompt: 'prompt.md' };
 
-export function readLog(dataDir, runId, name, { offset = 0, limit = 256 * 1024 } = {}) {
+export function i_readLog(dataDir, runId, name, { offset = 0, limit = 256 * 1024 } = {}) {
   const file = LOG_FILES[name];
-  if (!file) throw new AtbError(`未知日志：${name}（可用：${Object.keys(LOG_FILES).join(' | ')}）`);
-  const abs = path.join(runDir(dataDir, runId), file);
+  if (!file) throw new i_AtbError(`未知日志：${name}（可用：${Object.keys(LOG_FILES).join(' | ')}）`);
+  const abs = path.join(i_runDir(dataDir, runId), file);
   const size = fs.existsSync(abs) ? fs.statSync(abs).size : 0;
   if (!Number.isInteger(offset) || offset < 0 || offset > size) {
-    throw new AtbError(`offset 非法（0～${size}）：${offset}`);
+    throw new i_AtbError(`offset 非法（0～${size}）：${offset}`);
   }
   const fd = fs.openSync(abs, 'r');
   try {
@@ -402,52 +346,45 @@ export function readLog(dataDir, runId, name, { offset = 0, limit = 256 * 1024 }
 // 语义与 REQ-20260906-002 批次层一致：无超时自动接管，异常走人工核对；
 // owner 必须与 worker 认领名（单号）一致，assertNoImplConflict 才会放行 worker 的 claim。
 
-function implLockPath(dataDir) {
+function f_implLockPath(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'impl.lock');
 }
 
 // 获取实施互斥：payload 至少含 owner（=worker 认领名单号）；被占返回 { ok:false, holder }，绝不自动接管
-export function acquireProjectLock(dataDir, owner, { pid = process.pid, kind = 'codex', itemId = null, runId = null } = {}) {
-  ensureDir(path.join(dataDir, 'runtime', '.locks'));
+export function i_acquireProjectLock(dataDir, owner, { pid = process.pid, kind = 'codex', itemId = null, runId = null } = {}) {
+  f_ensureDir(path.join(dataDir, 'runtime', '.locks'));
   const payload = { kind, owner, pid, itemId, runId, at: new Date().toISOString() };
   try {
-    acquireLock(implLockPath(dataDir), Infinity, payload);
+    i_acquireLock(f_implLockPath(dataDir), Infinity, payload);
     return { ok: true, holder: payload };
   } catch (e) {
-    if (!(e instanceof AtbError)) throw e;
-    return { ok: false, holder: readImplLockIfExists(dataDir) };
+    if (!(e instanceof i_AtbError)) throw e;
+    return { ok: false, holder: i_readImplLockIfExists(dataDir) };
   }
 }
 
 // 补记实施互斥的归属字段（runId 在预留成功后才知道）
-export function stampProjectLock(dataDir, extra) {
-  const cur = readImplLockIfExists(dataDir);
+export function i_stampProjectLock(dataDir, extra) {
+  const cur = i_readImplLockIfExists(dataDir);
   if (!cur) return false;
   try {
-    fs.writeFileSync(implLockPath(dataDir), JSON.stringify({ ...cur, ...extra, at: new Date().toISOString() }));
+    fs.writeFileSync(f_implLockPath(dataDir), JSON.stringify({ ...cur, ...extra, at: new Date().toISOString() }));
     return true;
   } catch {
     return false;
   }
 }
 
-// 触碰锁新鲜度（at 时间戳），证明持有者仍活着
-export function touchProjectLock(dataDir, owner) {
-  const holder = readImplLockIfExists(dataDir);
-  if (!holder || holder.owner !== owner) return false;
-  return stampProjectLock(dataDir, {});
-}
-
 // 仅当锁仍归属本次（owner 或 runId 匹配）才释放
-export function releaseProjectLock(dataDir, owner, runId = null) {
-  const holder = readImplLockIfExists(dataDir);
+export function i_releaseProjectLock(dataDir, owner, runId = null) {
+  const holder = i_readImplLockIfExists(dataDir);
   if (!holder) return false;
   const mine = (owner && holder.owner === owner) || (runId && holder.runId === runId);
   if (!mine) return false;
-  releaseLock(implLockPath(dataDir));
+  i_releaseLock(f_implLockPath(dataDir));
   return true;
 }
 
-export function readProjectLock(dataDir) {
-  return readImplLockIfExists(dataDir);
+export function i_readProjectLock(dataDir) {
+  return i_readImplLockIfExists(dataDir);
 }

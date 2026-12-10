@@ -1,7 +1,7 @@
 # 测试用例 — REQ-20260921-016 版本计划列表中的操作按钮优化
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
-> 用例落位：`scripts/tests/req-20260921-016.test.mjs`（T1~T8 + S1 静态契约）；
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/build/build-ver-card.test.mjs`——顶层旧测试 `req-20260921-016.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 > 既有回归适配：req-20260921-013 / bug-build-ver-card-acts-20260913-004 / bug-20260920-005 /
 > bug-build-ver-published-chip-20260917-001 / build-release-card-items-search-20260915-003 /
 > build-ui(N9a) / bug-build-merge-click-feedback-20260920-006 / product-release-ui(H1)。

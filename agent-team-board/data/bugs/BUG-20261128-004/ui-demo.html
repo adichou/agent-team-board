@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>BUG-20261128-004 界面演示 — 进入已计划时分析确认记录的处理</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#d9dde3; --text:#1f2933; --muted:#6b7785; --primary:#2563eb; --ok:#15803d; --bad:#b91c1c; --warn:#b45309; --chip:#eef1f5; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.6 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--text); background:var(--bg); }
+  header.top { padding:16px 24px; background:#fff; border-bottom:1px solid var(--line); }
+  header.top h1 { font-size:17px; margin:0 0 4px; }
+  header.top p { margin:0; color:var(--muted); }
+  .wrap { max-width:1100px; margin:20px auto; padding:0 24px; display:grid; grid-template-columns:340px 1fr; gap:20px; }
+  @media (max-width:860px){ .wrap{grid-template-columns:1fr;} }
+  section.panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  section.panel h2 { font-size:15px; margin:0 0 12px; }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .btn { border:1px solid var(--line); background:#fff; border-radius:7px; padding:6px 12px; cursor:pointer; font:inherit; }
+  .btn:hover { border-color:var(--primary); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .btn.primary { background:var(--primary); color:#fff; border-color:var(--primary); }
+  .btn.warn { color:var(--warn); }
+  .switch { display:inline-flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; }
+  .switch button { border:0; background:#fff; padding:6px 12px; cursor:pointer; font:inherit; }
+  .switch button[aria-pressed="true"] { background:var(--primary); color:#fff; }
+  .chip { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; background:var(--chip); border:1px solid var(--line); }
+  .chip.kind { background:#e0e7ff; border-color:#c7d2fe; }
+  .chip.analysis { background:var(--primary); border-color:var(--primary); color:#fff; }
+  .chip.state-waiting { color:var(--warn); border-color:#fcd34d; background:#fffbeb; }
+  .chip.state-confirmed { color:#1d4ed8; border-color:#93c5fd; background:#eff6ff; }
+  .chip.state-closed { color:var(--ok); border-color:#86efac; background:#f0fdf4; }
+  .muted { color:var(--muted); font-size:12px; }
+  .item { border:1px solid var(--line); border-radius:8px; padding:12px; background:#fafbfc; }
+  .item .title { font-weight:600; margin:4px 0; }
+  .lane { display:inline-block; padding:2px 8px; border-radius:6px; background:var(--chip); font-size:12px; }
+  .lane.planned { background:#dcfce7; color:var(--ok); }
+  .note { margin-top:10px; padding:10px 12px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe; }
+  .note.bad { background:#fef2f2; border-color:#fecaca; color:var(--bad); }
+  .note.ok { background:#f0fdf4; border-color:#bbf7d0; color:var(--ok); }
+  .hold-area { border:1px solid #fcd34d; background:#fffbeb; border-radius:10px; padding:12px 14px; }
+  .hold-area.hidden { display:none; }
+  .hold-area-head { font-weight:600; margin-bottom:10px; }
+  .confirm-card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-bottom:10px; }
+  .confirm-card.skeleton { color:transparent; background:linear-gradient(90deg,#eef1f5,#f8fafc,#eef1f5); background-size:200% 100%; animation:shine 1.1s linear infinite; user-select:none; }
+  @keyframes shine { to { background-position:-200% 0; } }
+  .confirm-card-head { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:baseline; }
+  .confirm-card-head > div { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .confirm-reason { margin:8px 0 4px; }
+  .qa { margin:4px 0 0; padding-left:12px; border-left:3px solid var(--line); }
+  .empty { padding:14px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:8px; }
+  .err { margin-top:10px; padding:10px 12px; border-radius:8px; background:#fef2f2; border:1px solid #fecaca; color:var(--bad); display:flex; gap:10px; align-items:center; }
+  .ledger { margin-top:12px; font-family:ui-monospace,Menlo,monospace; font-size:12px; background:#0f172a; color:#e2e8f0; border-radius:8px; padding:10px 12px; white-space:pre-wrap; }
+  .toast { margin-top:10px; padding:10px 12px; border-radius:8px; background:#0f172a; color:#fff; }
+  .toast.bad { background:var(--bad); }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>BUG-20261128-004 界面演示：条目进入已计划时，「待人工确认分析」的记录怎样处理</h1>
+  <p>左侧模拟看板详情页的需求与人工操作（下方深色条是页面的结果提示）；右侧是任务页顶部的「待人工确认」区域。切换「修复前 / 修复后」看同一步操作的两种结果。</p>
+  <p>修复后规则：问题<b>已作答并确认继续</b>的记录，随条目进入已计划而闭环、卡片消失；问题<b>还没作答</b>的记录会拦住「移入计划」，条目留在已接受，等人工先作答。</p>
+</header>
+<div class="wrap">
+  <section class="panel" aria-label="看板操作">
+    <h2>看板（人工操作）</h2>
+    <div class="row">
+      <span class="muted">实现状态</span>
+      <span class="switch" role="group" aria-label="修复前后对照">
+        <button id="modeBefore" type="button" aria-pressed="true">修复前</button>
+        <button id="modeAfter" type="button" aria-pressed="false">修复后</button>
+      </span>
+    </div>
+    <div class="item">
+      <div><span class="chip kind">需求</span> <span id="lane" class="lane">已接受</span></div>
+      <div class="title">REQ-20261001-001 登录页增加验证码</div>
+      <div class="muted">AI 分析提出问题后挂起，等待人工处理。</div>
+      <div class="muted" style="margin-top:6px">下一步</div>
+      <div class="row" style="margin:8px 0 0" id="stepButtons">
+        <button class="btn primary" id="btnAnswer" type="button">人工作答并「确认并继续」</button>
+        <button class="btn" id="btnSkip" type="button">清除作答（回到待确认）</button>
+      </div>
+      <div class="row" style="margin:8px 0 0">
+        <button class="btn warn" id="btnPlan" type="button" disabled>移入计划</button>
+        <button class="btn" id="btnReset" type="button">重置</button>
+        <button class="btn" id="btnLoad" type="button">模拟：加载中</button>
+        <button class="btn" id="btnFail" type="button">模拟：接口失败</button>
+      </div>
+    </div>
+    <div id="note" class="note">先点「作答并确认」，再点「移入计划」，观察右侧卡片是否消失。</div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <div class="ledger" id="ledger" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" aria-label="任务页">
+    <h2>任务页</h2>
+    <div id="holdArea" class="hold-area" aria-live="polite">
+      <div class="hold-area-head" id="holdHead"></div>
+      <div id="holdBody"></div>
+    </div>
+    <div id="empty" class="empty" hidden>暂无待人工确认</div>
+    <div id="err" class="err" hidden>
+      <span id="errText">待人工确认清单加载失败：网络异常</span>
+      <button class="btn" id="btnRetry" type="button">重试</button>
+    </div>
+    <div class="muted" style="margin-top:10px">真实页面约每 2 秒自动刷新一次；本演示在操作后立即刷新，并保留标题里的计数。</div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var ITEM = 'REQ-20261001-001';
+  var state;
+
+  function reset() {
+    state = {
+      lane: 'accepted',
+      answered: false,
+      loading: false,
+      failed: false,
+      rejected: false,
+      events: [{ kind: 'declared', text: '声明：需求歧义' }],
+    };
+  }
+
+  function afterMode() {
+    return document.getElementById('modeAfter').getAttribute('aria-pressed') === 'true';
+  }
+  // 分析确认记录当前状态（账本事实）。修复后：只有「已确认续跑」的记录会随条目进入已计划而闭环；
+  // 未作答的记录把条目拦在已接受，记录保持待人工确认。
+  function confirmState() {
+    if (state.lane !== 'planned') return state.answered ? 'confirmed' : 'waiting';
+    if (afterMode()) return 'closed-done';
+    return state.answered ? 'confirmed' : 'waiting';
+  }
+  var STATE_LABEL = { waiting: '待人工确认', confirmed: '已确认续跑', 'closed-done': '随完成闭环' };
+
+  function cardHtml(skeleton) {
+    var s = confirmState();
+    return '<article class="confirm-card' + (skeleton ? ' skeleton' : '') + '">' +
+      '<header class="confirm-card-head"><div>' +
+      '<span class="chip kind">AI 分析</span>' +
+      '<span class="chip analysis">待人工确认分析</span>' +
+      '<span class="cid">' + ITEM + '</span>' +
+      '<span class="confirm-title">登录页增加验证码</span>' +
+      '</div><span class="muted small">已等待 12 分钟</span></header>' +
+      '<p class="confirm-reason">原因：需求歧义</p>' +
+      '<div class="qa"><div><strong>q1</strong> 采用哪种方案？（必答）</div>' +
+      '<div>答复：' + (state.answered ? '采用方案 A（短信验证码）' : '<span class="muted">未作答</span>') + '</div></div>' +
+      '<p class="muted">状态：' + STATE_LABEL[s] + '</p>' +
+      '</article>';
+  }
+
+  function render() {
+    var lane = document.getElementById('lane');
+    lane.textContent = state.lane === 'planned' ? '已计划' : '已接受';
+    lane.className = 'lane' + (state.lane === 'planned' ? ' planned' : '');
+    document.getElementById('btnAnswer').disabled = state.answered || state.lane === 'planned';
+    document.getElementById('btnSkip').disabled = state.answered || state.lane === 'planned';
+    document.getElementById('btnPlan').disabled = state.lane === 'planned' || state.loading || state.failed;
+
+    var area = document.getElementById('holdArea');
+    var body = document.getElementById('holdBody');
+    var active = confirmState() !== 'closed-done';
+    document.getElementById('empty').hidden = !( !active && !state.loading && !state.failed );
+    document.getElementById('err').hidden = !state.failed;
+    if (state.failed) { area.classList.add('hidden'); }
+    else if (state.loading) {
+      area.classList.remove('hidden');
+      document.getElementById('holdHead').textContent = '⚠ 待人工确认（…）——加载中';
+      body.innerHTML = cardHtml(true) + cardHtml(true);
+    } else if (!active) { area.classList.add('hidden'); }
+    else {
+      area.classList.remove('hidden');
+      document.getElementById('holdHead').textContent = '⚠ 待人工确认（1）——阻塞队列，确认后才继续';
+      body.innerHTML = cardHtml(false);
+    }
+
+    var ev = state.events.map(function (e) { return '· ' + e.text; }).join('\n');
+    document.getElementById('ledger').textContent =
+      'runtime/confirms/confirms.json\n' + ITEM + '.state = "' + confirmState() + '"\n\n事件流\n' + ev;
+
+    var note = document.getElementById('note');
+    if (state.lane === 'planned') {
+      var after = confirmState() === 'closed-done';
+      note.className = 'note ' + (after ? 'ok' : 'bad');
+      note.textContent = after
+        ? '修复后：条目已是「已计划」，分析确认记录同步闭环（随完成闭环），卡片从待人工确认里消失。'
+        : '修复前（缺陷现象）：条目已是「已计划」，记录却停在「' + STATE_LABEL[confirmState()] + '」，卡片一直显示，面板持续提示。' +
+          (state.answered ? '' : '（未作答时更糟：分析队列会一直停在这条记录上）');
+    } else if (state.rejected) {
+      note.className = 'note' + (afterMode() && state.rejected ? ' bad' : '');
+      note.textContent = (afterMode() && state.rejected)
+        ? '修复后：被拒绝。条目仍是「已接受」，记录仍是「待人工确认」，没有产生任何附带变化；作答并确认继续后可再次移入计划。'
+        : state.answered
+        ? '已确认续跑。现在点「移入计划」，观察右侧卡片是否消失。'
+        : '问题未作答，记录仍是「待人工确认」。点「移入计划」看修复前后的差别：修复前直接排期并留下记录；修复后被拒绝，条目留在已接受。';
+    }
+  }
+
+  function showToast(text, bad) {
+    var el = document.getElementById('toast');
+    el.textContent = text;
+    el.className = 'toast' + (bad ? ' bad' : '');
+    el.hidden = false;
+  }
+
+  // 人工点「移入计划」（看板详情页按钮；终端 atb status <ID> planned 走同一处流转）
+  function plan() {
+    if (state.loading || state.failed || state.lane === 'planned') return;
+    if (afterMode() && !state.answered) {
+      // 修复后：未作答的分析记录阻止进入已计划，条目与记录都不变
+      state.rejected = true;
+      showToast(ITEM + ' 有待人工确认分析的问题尚未作答（1 项未答）：请先在「待人工确认」作答并确认继续，再移入已计划', true);
+      render();
+      return;
+    }
+    state.lane = 'planned';
+    state.events.push({ kind: 'status', text: '条目状态：已接受 → 已计划（人工置为已计划）' });
+    if (confirmState() === 'closed-done') state.events.push({ kind: 'closed-done', text: '闭环：条目进入已计划，分析确认随计划闭环' });
+    showToast('✓ ' + ITEM + ' 已移入计划', false);
+    render();
+  }
+
+  document.getElementById('btnAnswer').addEventListener('click', function () {
+    state.answered = true;
+    state.rejected = false;
+    state.events.push({ kind: 'answered', text: '作答：q1 = 采用方案 A' });
+    state.events.push({ kind: 'confirmed', text: '确认并继续（已确认续跑）' });
+    render();
+  });
+  document.getElementById('btnSkip').addEventListener('click', function () {
+    state.answered = false;
+    state.rejected = false;
+    document.getElementById('toast').hidden = true;
+    render();
+  });
+  document.getElementById('btnPlan').addEventListener('click', plan);
+  document.getElementById('btnReset').addEventListener('click', function () { reset(); render(); });
+  document.getElementById('btnLoad').addEventListener('click', function () {
+    state.loading = true; state.failed = false; render();
+    setTimeout(function () { state.loading = false; render(); }, 1200);
+  });
+  document.getElementById('btnFail').addEventListener('click', function () {
+    state.failed = true; state.loading = false;
+    document.getElementById('errText').textContent = '待人工确认清单加载失败：网络异常（500）';
+    render();
+  });
+  document.getElementById('btnRetry').addEventListener('click', function () {
+    state.failed = false; render();
+  });
+  document.getElementById('modeBefore').addEventListener('click', function () {
+    this.setAttribute('aria-pressed', 'true');
+    document.getElementById('modeAfter').setAttribute('aria-pressed', 'false');
+    render();
+  });
+  document.getElementById('modeAfter').addEventListener('click', function () {
+    this.setAttribute('aria-pressed', 'true');
+    document.getElementById('modeBefore').setAttribute('aria-pressed', 'false');
+    render();
+  });
+
+  reset();
+  render();
+})();
+</script>
+</body>
+</html>

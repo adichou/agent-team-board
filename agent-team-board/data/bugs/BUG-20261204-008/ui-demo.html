@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261204-008 待确认分析弹窗按钮区 — 缺陷与修复对照演示</title>
+<style>
+  /* 无外网依赖、无构建：全部内联。配色沿用看板主题的浅/深色变量（随系统切换，可手动覆盖）。 */
+  :root {
+    --bg: #f4f5f8; --panel: #ffffff; --border: #d9dee8; --text: #1c2433;
+    --muted: #6b7280; --primary: #2563eb; --info: #1d4ed8;
+    --shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161f; --panel: #1b2130; --border: #2c3446; --text: #e5e9f2;
+      --muted: #9aa3b5; --primary: #3b82f6; --info: #60a5fa;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+  }
+  html.force-light { --bg: #f4f5f8; --panel: #ffffff; --border: #d9dee8; --text: #1c2433; --muted: #6b7280; --primary: #2563eb; --info: #1d4ed8; --shadow: 0 1px 3px rgba(16, 24, 40, 0.08); }
+  html.force-dark { --bg: #12161f; --panel: #1b2130; --border: #2c3446; --text: #e5e9f2; --muted: #9aa3b5; --primary: #3b82f6; --info: #60a5fa; --shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 18px 48px; background: var(--bg); color: var(--text);
+         font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  .lede { color: var(--muted); margin: 0 0 18px; max-width: 780px; }
+  h2 { font-size: 14px; margin: 26px 0 10px; }
+
+  /* 控制条：切换缺陷/修复、面板宽度、界面语言、深浅色 */
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;
+              background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+              padding: 10px 14px; box-shadow: var(--shadow); max-width: 900px; }
+  .controls label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .controls select, .controls button { font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; }
+  .controls button { cursor: pointer; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+
+  /* 舞台：模拟挂起确认侧拉面板的内容区。桌面档净宽约 528px（560 面板 − 左右内距），
+     窄窗档约 460px（480 视口全屏面板 − 左右内距），与真实面板一致。 */
+  .stage-wrap { max-width: 900px; }
+  .stage { margin-top: 12px; background: rgba(127, 140, 170, 0.06); border: 1px solid var(--border);
+           border-radius: 12px; padding: 12px; transition: max-width 0.25s ease; }
+  .stage.desktop { max-width: 552px; }
+  .stage.narrow { max-width: 484px; }
+  .stage-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+
+  /* 面板内容区：尾区 = 对照说明文字 + 按钮行，结构对照看板 #confirmFormFoot 的渲染 */
+  .sheet { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--primary);
+           border-radius: 10px; box-shadow: var(--shadow); padding: 12px 14px; }
+  .sheet-title { font-weight: 600; font-size: 13.5px; margin: 0 0 6px; }
+  .q-line { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+  .guide { font-size: 12px; color: var(--muted); line-height: 1.6; margin: 10px 0 0;
+           overflow-wrap: anywhere; }
+
+  /* 按钮行：基础形态对照看板 .modal-foot（右对齐 flex + 10px 间距）与 .btn（13px、7px/14px 内距） */
+  .modal-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+  .modal-foot .btn { appearance: none; border: 1px solid var(--border); background: var(--panel);
+    color: var(--text); border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 550;
+    cursor: pointer; }
+  .modal-foot .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .modal-foot .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  /* 修复口径：整颗按钮允许换行排列 + 按钮文字锁单行 + 小号规格（站点 .btn.small：12px、4px/10px） */
+  .modal-foot.fixed { flex-wrap: wrap; row-gap: 8px; }
+  .modal-foot.fixed .btn { white-space: nowrap; padding: 4px 10px; font-size: 12px; }
+  .modal-foot.fixed .btn.primary { font-weight: 600; }
+
+  /* 状态反馈：点击按钮的演示 toast（说明既有交互不变，此处仅示意） */
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+           background: var(--panel); color: var(--text); border: 1px solid var(--border);
+           border-radius: 10px; padding: 8px 14px; box-shadow: var(--shadow);
+           font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; max-width: 86vw; }
+  .toast.show { opacity: 1; }
+
+  .legend { max-width: 900px; color: var(--muted); font-size: 13px; }
+  .legend b { color: var(--text); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+         background: rgba(127, 140, 170, 0.12); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+  <h1>BUG-20261204-008：待确认分析弹窗按钮区拥挤，按钮文字折行、字号偏大</h1>
+  <p class="lede">下面是「待人工确认分析」面板尾区的两种状态对照：可用控件切换「缺陷现状 / 修复后」「桌面 / 窄窗宽度」「中文 / 英文文案」。缺陷现状下六个按钮挤一行、文字在按钮内折成多行；修复后每个按钮文字单行、放不下时整颗按钮换行、字号变小。按钮可以点击，演示既有交互不变。</p>
+
+  <div class="controls">
+    <label>实现状态
+      <select id="mode">
+        <option value="bug">缺陷现状（通用按钮尺寸、不换行）</option>
+        <option value="fixed">修复后（文字单行、整颗换行、小号规格）</option>
+      </select>
+    </label>
+    <label>面板宽度
+      <select id="width">
+        <option value="desktop">桌面（内容区约 528px）</option>
+        <option value="narrow">窄窗（内容区约 460px）</option>
+      </select>
+    </label>
+    <label>界面语言
+      <select id="lang">
+        <option value="zh">中文</option>
+        <option value="en">英文（文案更长，问题更明显）</option>
+      </select>
+    </label>
+    <button type="button" id="themeBtn">深浅色</button>
+  </div>
+  <p class="hint">对照说明文字与按钮行为沿用看板现有文案；必答未答时「确认并继续」不禁用，点击后由前端拦截提示（与真实页面一致，这里以拦截反馈示意）。</p>
+
+  <div class="stage-wrap">
+    <div class="stage desktop" id="stage">
+      <p class="stage-label" id="stageLabel">模拟：桌面宽度面板内容区（净宽约 528px）</p>
+      <div class="sheet">
+        <p class="sheet-title" id="sheetTitle">挂起确认 · 待人工确认分析</p>
+        <p class="q-line" id="qLine">问题 2 项 · 已答 0 · 必答未答 1</p>
+        <p class="guide" id="guide"></p>
+        <div class="modal-foot" id="foot"></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>怎么读这张演示</h2>
+  <p class="legend">
+    <b>缺陷现状</b>：桌面宽度下六个按钮合计约 556px &gt; 528px，容器不许换行、按钮文字没锁单行，于是每颗按钮被压缩、文字折成两行（英文长文案折三到四行）；窄窗宽度更挤。<br>
+    <b>修复后</b>：按钮文字改小号规格（12px，小于通用 13px 基线）并锁定单行；一行放不下时整颗按钮换到下一行，右对齐与间距节奏不变。六个按钮的顺序、语义与点击行为都不变——必答未答时点击「确认并继续」给出拦截提示、确认不生效，不通过禁用按钮拦截。<br>
+    验收测量口径（对应红灯用例）：按钮内文字行盒数 = 1、按钮区与内容区无横向溢出、按钮计算字号 &lt; 通用基线 13px。
+  </p>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var f_TEXTS = {
+    zh: ['复制问题与背景', '加载答案', '关闭', '保持挂起', '保存草稿', '确认并继续'],
+    en: ['Copy questions and background', 'Load answers', 'Close', 'Keep suspended', 'Save draft', 'Confirm & continue'],
+  };
+  var f_GUIDES = {
+    zh: '保持挂起＝暂不处理，说明留档，队列保持暂停 · 保存草稿＝暂存作答，不确认不续跑 · 确认并继续＝答案回传当前条目继续分析，未决问题清零才处理下一条',
+    en: 'Keep suspended = defer with a note, queue stays paused · Save draft = store answers without confirming · Confirm & continue = send answers back to resume analysis',
+  };
+  var f_TOASTS = {
+    zh: { copy: '已复制问题和背景（演示）', load: '已加载 confirm-answers.md 的答复（演示）', close: '已关闭面板（演示）', keep: '已保持挂起（演示）', draft: '已保存草稿（演示）', go: '必答项未完成（缺 Q1）：完成作答后才能确认并继续（演示拦截，确认不生效）' },
+    en: { copy: 'Copied questions and background (demo)', load: 'Loaded answers from confirm-answers.md (demo)', close: 'Panel closed (demo)', keep: 'Kept suspended (demo)', draft: 'Draft saved (demo)', go: 'Required question unanswered (Q1): complete your answer before confirming (demo intercept, not confirmed)' },
+  };
+  var f_KEYS = ['copy', 'load', 'close', 'keep', 'draft', 'go'];
+
+  var f_mode = document.getElementById('mode');
+  var f_width = document.getElementById('width');
+  var f_lang = document.getElementById('lang');
+  var f_stage = document.getElementById('stage');
+  var f_stageLabel = document.getElementById('stageLabel');
+  var f_foot = document.getElementById('foot');
+  var f_guide = document.getElementById('guide');
+  var f_toast = document.getElementById('toast');
+  var f_toastTimer = null;
+
+  function f_render() {
+    var lang = f_lang.value;
+    f_stage.className = 'stage ' + f_width.value;
+    f_stageLabel.textContent = f_width.value === 'desktop'
+      ? '模拟：桌面宽度面板内容区（净宽约 528px）'
+      : '模拟：窄窗面板内容区（净宽约 460px）';
+    f_guide.textContent = f_GUIDES[lang];
+    f_foot.className = 'modal-foot' + (f_mode.value === 'fixed' ? ' fixed' : '');
+    f_foot.innerHTML = '';
+    f_TEXTS[lang].forEach(function (text, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn' + (i === 5 ? ' primary' : '');
+      // 必答未答：主按钮不禁用，点击后前端拦截提示（与真实页面既有行为一致）
+      b.textContent = text;
+      b.addEventListener('click', function () { f_showToast(f_TOASTS[lang][f_KEYS[i]]); });
+      f_foot.appendChild(b);
+    });
+  }
+
+  function f_showToast(msg) {
+    f_toast.textContent = msg;
+    f_toast.classList.add('show');
+    clearTimeout(f_toastTimer);
+    f_toastTimer = setTimeout(function () { f_toast.classList.remove('show'); }, 1800);
+  }
+
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    var el = document.documentElement;
+    var dark = el.classList.contains('force-dark');
+    el.classList.toggle('force-dark', !dark);
+    el.classList.toggle('force-light', dark);
+  });
+  f_mode.addEventListener('change', f_render);
+  f_width.addEventListener('change', f_render);
+  f_lang.addEventListener('change', f_render);
+  f_render();
+})();
+</script>
+</body>
+</html>
