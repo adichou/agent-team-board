@@ -51,8 +51,33 @@ ok 1 - SC-REQ-FLOW-08 待测试确认完成入口移除且接口拒绝完成
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-10T19:16:02.629Z · /Users/adichou/Documents/src/agent-team-board · 77113e179d30260193cd5c67f71d39d3746575bf · `node --test --test-name-pattern ^(?:SC-1-01 待测试条目列表与详情显示已合入未合入徽标|SC-2-01 已合入条目详情不渲染退回按钮且提供取消合入|SC-2-02 看板状态接口拒绝已合入条目退回|SC-3-01 取消合入弹窗展示三个原因选项|SC-3-02 确认取消合入创建回退单与复制单|SC-3-03 关闭取消合入弹窗不创建条目|SC-4-01 待测试条目详情不渲染确认完成按钮|SC-4-02 看板状态接口拒绝待测试条目完成)$ scripts/tests/ui/requirements/merge-state-req-20261210-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1-01 待测试条目列表与详情显示已合入未合入徽标
+ok 2 - SC-2-01 已合入条目详情不渲染退回按钮且提供取消合入
+ok 3 - SC-2-02 看板状态接口拒绝已合入条目退回
+ok 4 - SC-3-01 取消合入弹窗展示三个原因选项
+ok 5 - SC-3-02 确认取消合入创建回退单与复制单
+ok 6 - SC-3-03 关闭取消合入弹窗不创建条目
+ok 7 - SC-4-01 待测试条目详情不渲染确认完成按钮
+ok 8 - SC-4-02 看板状态接口拒绝待测试条目完成
+````
+
+- 2026-12-10T19:16:04.989Z · /Users/adichou/Documents/src/agent-team-board · 77113e179d30260193cd5c67f71d39d3746575bf · `node --test --test-name-pattern ^(?:SC-2-03 终端拒绝已合入条目退回|SC-4-03 终端拒绝待测试条目手工完成)$ scripts/tests/bin/tasks/merge-state-cli-req-20261210-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-2-03 终端拒绝已合入条目退回
+ok 2 - SC-4-03 终端拒绝待测试条目手工完成
+````
+
+- 2026-12-10T19:16:05.185Z · /Users/adichou/Documents/src/agent-team-board · 77113e179d30260193cd5c67f71d39d3746575bf · `node --test --test-name-pattern ^(?:SC-REQ-FLOW-08 待测试确认完成入口移除且接口拒绝完成)$ scripts/tests/ui/requirements/requirements-transitions.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-REQ-FLOW-08 待测试确认完成入口移除且接口拒绝完成
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-002/1796930073621-6ea9302c`。
