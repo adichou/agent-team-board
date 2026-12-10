@@ -45,10 +45,10 @@ test('bin 命令入口是可执行的 Shell 启动器', function test_bin命令�
 // 依赖一律是 npm 精确正式版本；本地开发链接用不写入清单与锁文件的 npm install --no-save
 // <本地目录> 完成（命令的安装行为属 npm 自身行为，已在工作区实测并记入条目背景实测第 4 条）。
 // package.json 是 JSON、写不了注释，约定与操作步骤统一登记在 npm 会忽略的顶层 "//" 字符串键里，
-// 登记条目一行一条，形如「devDependencies.atb-eslint-plugin=1.0.0」；其余行是给人看的说明。
+// 登记条目一行一条，形如「devDependencies.atb-eslint-plugin=<精确正式版本>」；其余行是给人看的说明。
 const DEP_GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const ECOSYSTEM_PACKAGES = ['atb-eslint-plugin', 'litenvi-node'];
-const REGISTERED_VERSION = '1.0.0'; // 本仓登记表（README SPEC-01）约定的精确正式版本；升级依赖时随登记表一起修订
+const REGISTERED_VERSION = '1.1.0'; // 本仓登记表（README SPEC-01）约定的精确正式版本；升级依赖时随登记表一起修订
 const LOCAL_SPEC = /^(?:file|link):/;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
 const REGISTRY_ENTRY = /^(\w+)\.([\w-]+)=(\S+)$/;
@@ -84,7 +84,7 @@ function f_realEntriesOf(manifest, name) {
 
 /** 场景：清单的生态依赖只有 npm 精确正式版本一种写法（dev 与 main 相同，本地链接不写入清单）。
  * 输入：【文件】仓库 package.json 四个依赖分组。
- * 预期：atb-eslint-plugin、litenvi-node 各在真实分组里恰有一处，写法等于登记表约定的 1.0.0，是纯 x.y.z 精确版本，不带 ^、~、dist-tag，也不是 file:/link: 本地写法。
+ * 预期：atb-eslint-plugin、litenvi-node 各在真实分组里恰有一处，写法等于登记表约定的版本（REGISTERED_VERSION），是纯 x.y.z 精确版本，不带 ^、~、dist-tag，也不是 file:/link: 本地写法。
  * 单号：REQ-20261106-003 */
 test('清单生态依赖只写 npm 精确正式版本', function testManifestEcosystemDependenciesUseNpmExactVersions() {
   // 输入：读取仓库真实 package.json 的依赖分组
@@ -143,8 +143,8 @@ test('清单登记键含五部分约定内容', function testManifestRegistryKey
   assert.match(note, /npm 会忽略本键/, '用途说明应写明 npm 会忽略本键');
   assert.match(note, /改依赖时同步维护本键/, '用途说明应写明改依赖时同步维护本键');
   // 预期 2：当前写法登记——含本仓登记表两行（逐字）
-  assert.match(note, /devDependencies\.atb-eslint-plugin=1\.0\.0/, '当前写法登记应含 devDependencies.atb-eslint-plugin=1.0.0');
-  assert.match(note, /dependencies\.litenvi-node=1\.0\.0/, '当前写法登记应含 dependencies.litenvi-node=1.0.0');
+  assert.match(note, new RegExp(`devDependencies\\.atb-eslint-plugin=${REGISTERED_VERSION.replaceAll('.', '\\.')}`), `当前写法登记应含 devDependencies.atb-eslint-plugin=${REGISTERED_VERSION}`);
+  assert.match(note, new RegExp(`dependencies\\.litenvi-node=${REGISTERED_VERSION.replaceAll('.', '\\.')}`), `当前写法登记应含 dependencies.litenvi-node=${REGISTERED_VERSION}`);
   // 预期 3：本地开发链接方法——含 SPEC-02 的 --no-save 命令
   assert.match(note, /npm install --no-save \.\.\/litenvi-node \.\.\/atb-eslint-plugin/, '本地开发链接方法应写明 npm install --no-save ../litenvi-node ../atb-eslint-plugin');
   // 预期 4：升级依赖版本的步骤——含核对版本、逐包重装与锁文件核对
