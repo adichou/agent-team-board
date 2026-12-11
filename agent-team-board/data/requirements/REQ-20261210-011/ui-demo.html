@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261210-011 AI 测试功能下线 · 交互演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --line: #d9dce1; --text: #24292f; --muted: #6a737d;
+    --accent: #0969da; --danger: #cf222e; --ok: #1a7f37; --chipbg: #eaeef2; --warnbg: #fff8c5;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: var(--muted); margin-bottom: 16px; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .toolbar b { font-weight: 600; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; background: var(--panel); padding: 5px 14px; cursor: pointer; font-size: 13px; color: var(--text); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .note { font-size: 12px; color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 18px; overflow: hidden; }
+  .card > h2 { font-size: 15px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fafbfc; }
+  .card .body { padding: 14px; }
+  /* 任务页签 mock */
+  .modes { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fafbfc; }
+  .modes .tab { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 13px; color: var(--text); }
+  .modes .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .modes .tab.off { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
+  .panel { padding: 14px; min-height: 210px; }
+  .panel h3 { font-size: 14px; margin-bottom: 8px; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .box { border: 1px dashed var(--line); border-radius: 6px; padding: 10px 12px; flex: 1 1 240px; background: #fafbfc; }
+  .btn { display: inline-block; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 4px 12px; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .btn[disabled] { opacity: .5; cursor: not-allowed; }
+  .queue-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; background: var(--panel); font-size: 13px; }
+  .ledger { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; background: #0d1117; color: #c9d1d9; border-radius: 6px; padding: 10px 12px; max-height: 150px; overflow: auto; }
+  .ledger .hit { color: #7ee787; }
+  .ledger .miss { color: #8b949e; }
+  /* 看板 mock */
+  .rail { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fafbfc; flex-wrap: wrap; }
+  .lanechip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 2px 12px; cursor: pointer; font-size: 13px; }
+  .lanechip.active { background: var(--chipbg); font-weight: 600; }
+  .iconbtn { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  .iconbtn svg { width: 15px; height: 15px; stroke: var(--text); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .sortfake { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; }
+  .items { padding: 12px; display: grid; gap: 8px; }
+  .item { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--panel); flex-wrap: wrap; }
+  .flag { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 10px; font-size: 12px; color: var(--muted); background: var(--panel); }
+  .flag.info { border-color: #9eb3d1; color: #0a4c8f; background: #ddf4ff; }
+  .flag.ok { border-color: #8bd0a0; color: #116329; background: #dafbe1; }
+  .empty { padding: 26px; text-align: center; color: var(--muted); }
+  /* 终端 mock */
+  .term { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; background: #0d1117; color: #e6edf3; border-radius: 6px; padding: 12px 14px; white-space: pre-wrap; }
+  .term .cmd { color: #7ee787; }
+  .term .errline { color: #ff7b72; }
+  .term .dim { color: #8b949e; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
+  .collabel { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>REQ-20261210-011 AI 测试功能下线 · 界面演示</h1>
+  <div class="sub">同一份演示数据的「下线前 / 下线后」对照。演示为固定场景，不连接真实看板；实现以 README 规格为准。</div>
+
+  <div class="toolbar">
+    <b>对照状态：</b>
+    <span class="seg" id="segState">
+      <button data-state="before" class="on">下线前（现状）</button>
+      <button data-state="after">下线后（本单）</button>
+    </span>
+    <b>语言：</b>
+    <span class="seg" id="segLang">
+      <button data-lang="zh" class="on">中文</button>
+      <button data-lang="en">English</button>
+    </span>
+    <span class="note" id="stateHint"></span>
+  </div>
+
+  <div class="card">
+    <h2 id="t1">① 任务页签：二级页签与「AI 测试」分区</h2>
+    <div class="modes" id="modes"></div>
+    <div class="panel" id="panel"></div>
+    <div class="body">
+      <div class="collabel" id="ledgerLabel">页面数据请求（演示：打开任务页签并停留 3 个轮询周期）</div>
+      <div class="ledger" id="ledger"></div>
+      <div class="note" id="ledgerNote" style="margin-top:6px;"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 id="t2">② 看板待测试档：快捷入口与条目徽标</h2>
+    <div class="rail" id="rail"></div>
+    <div class="items" id="items"></div>
+    <div class="body">
+      <div class="note" id="badgeNote"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 id="t3">③ CLI：atb test 整组下线（SC-3 示例）</h2>
+    <div class="body">
+      <div class="cols">
+        <div>
+          <div class="collabel" id="cBefore">下线前（现状）：领取可执行、有副作用</div>
+          <div class="term"><span class="cmd">$ atb test next --by qa-1</span>
+<span class="dim">✓ 已领取待测试条目 REQ-20261210-004（runId: run-…，owner: qa-1）</span>
+<span class="dim">  条目目录：…/data/requirements/REQ-20261210-004</span>
+<span class="dim">  条目工作区：…（在这里对照规格补用例、运行验证）</span>
+<span class="dim">  下一步：按 QA 指引补用例 → atb test done → 主会话 atb test check</span></div>
+        </div>
+        <div>
+          <div class="collabel" id="cAfter">下线后（本单）：给出下线说明并失败退出，零副作用</div>
+          <div class="term"><span class="cmd">$ atb test next --by qa-1</span>
+<span class="errline">✗ AI 测试功能已下线（REQ-20261210-011）：不再派发 AI 测试轮，atb test 全部子命令停用。</span>
+  <span class="dim">请改走人工测试：待测试条目（已上报）由人工测试后在看板确认完成；</span>
+  <span class="dim">存量运行记录 runtime/test/ 原样保留只读。退出码 1（演示值，以实现为准）。</span>
+<span class="dim">$ echo $?   →  1</span></div>
+        </div>
+      </div>
+      <div class="note" id="cliNote" style="margin-top:10px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var state = 'before'; // before | after
+  var lang = 'zh';      // zh | en
+  var mode = null;      // 当前页签（下线前可为 'test'，下线后无 test）
+
+  var T = {
+    zh: {
+      stateHint: { before: '当前演示：现状（六个页签、AI 测试分区可用）', after: '当前演示：下线后（五个页签、无任何 AI 测试入口与文案）' },
+      tabs: { refine: 'AI 分析', develop: 'AI 开发', test: 'AI 测试', summary: 'AI 总结', translate: 'AI 翻译', cron: '定时任务' },
+      tabsEn: { refine: 'AI analysis', develop: 'AI development', test: 'AI testing', summary: 'AI summary', translate: 'AI translation', cron: 'Scheduled tasks' },
+      panel: {
+        develop: ['AI 开发（既有面板示意）', '在途开发运行、队列与记录照常。下线 AI 测试不影响本分区。'],
+        test: ['AI 测试（REQ-20260908-024 面板示意）', '启动区：待测试队列预览 +「开始」。当前运行区块、运行记录、终止本轮。整块随本单下线。'],
+        other: ['（既有面板示意）', '该分区行为与现状一致，不在本单范围。']
+      },
+      startBtn: '▶ 开始', abortBtn: '终止本轮', perItem: '按条目发起', copyBtn: '复制调度提示词',
+      queueTitle: '待测试队列（最旧优先，预览 2 条）', queueItems: ['REQ-20261210-004 · 上报于 07:12', 'BUG-20261210-003 · 上报于 08:40'],
+      runTitle: '当前运行', runItem: 'REQ-20261210-002（run-20261211-…，owner qa-2）',
+      ledgerLabel: '页面数据请求（演示：打开任务页签并停留 3 个轮询周期）',
+      ledgerBefore: ['GET /api/batch/current      200', 'GET /api/test/current       200   ← AI 测试独立轮询', 'GET /api/test/current       200   ← AI 测试独立轮询', 'GET /api/test/current       200   ← AI 测试独立轮询'],
+      ledgerAfter: ['GET /api/batch/current      200', '（无任何 /api/test/* 请求——分区与轮询一并移除）'],
+      ledgerNote: { before: '现状：只要打开任务页签，AI 测试分区就独立轮询 /api/test/current。', after: 'SC-1：任务页签全程对 /api/test/* 零请求（五个接口随下线注销，SC-4 统一 404）。' },
+      t1: '① 任务页签：二级页签与「AI 测试」分区', t2: '② 看板待测试档：快捷入口与条目徽标', t3: '③ CLI：atb test 整组下线（SC-3 示例）',
+      cBefore: '下线前（现状）：领取可执行、有副作用', cAfter: '下线后（本单）：给出下线说明并失败退出，零副作用',
+      cliNote: 'SC-3：任意 atb test <子命令> 输出下线说明与迁移提示、退出码非 0，不产生认领锁 / 账本写入 / 状态变更；atb --help 不再含 atb test 命令组。',
+      lanes: { submitted: '待接受', accepted: '已接受（AI 分析）', planned: '已计划（AI 开发）', confirming: '待测试', done: '已完成' },
+      quickTitle: { accepted: '点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）', planned: '点击即创建 AI 开发任务并复制主调度提示词（不跳转任务页）' },
+      quickAria: { accepted: 'AI 分析', planned: 'AI 开发' },
+      quickTestTitle: '点击跳到任务页「AI 测试」分区：AI 测试给待测试条目只补用例，与勾选无关',
+      quickTestAria: 'AI 测试',
+      items: [
+        { id: 'REQ-20261210-004', title: '示例条目 A（AI 测试轮已领走在途）', badge: 'testing', badgeZh: '测试中', badgeEn: 'AI testing' },
+        { id: 'BUG-20261210-003', title: '示例条目 B（AI 测试轮已完成并合回）', badge: 'tested', badgeZh: '已测试', badgeEn: 'AI tested' },
+        { id: 'REQ-20261210-007', title: '示例条目 C（从未进入 AI 测试）', badge: null }
+      ],
+      plainFlag: '待测试', plainFlagEn: 'Awaiting test',
+      badgeNote: { before: '现状：runtime/test/runs/ 有历史运行记录时，待测试条目按账本显示「测试中 / 已测试」徽标（REQ-20261204-008）。', after: 'SC-2：历史运行记录原样保留（SC-5），但页面一律回到统一「待测试」标记——徽标随功能下线，账本存在不再驱动任何展示。' },
+      emptyConfirming: '（演示固定数据，与档位过滤无关）'
+    },
+    en: {
+      stateHint: { before: 'Demo: current state (6 tabs, AI testing section live)', after: 'Demo: after retirement (5 tabs, no AI testing entry or copy)' },
+      tabs: { refine: 'AI analysis', develop: 'AI development', test: 'AI testing', summary: 'AI summary', translate: 'AI translation', cron: 'Scheduled tests' },
+      tabsEn: null,
+      panel: {
+        develop: ['AI development (existing panel mock)', 'Runs, queue and records as today. Retiring AI testing does not touch this panel.'],
+        test: ['AI testing (REQ-20260908-024 panel mock)', 'Start area: queue preview + Start. Current runs, records, abort. This whole section is retired by this item.'],
+        other: ['(existing panel mock)', 'Behavior unchanged; out of scope for this item.']
+      },
+      startBtn: '▶ Start', abortBtn: 'Abort round', perItem: 'Start for item', copyBtn: 'Copy dispatch prompt',
+      queueTitle: 'Queue (oldest first, 2 shown)', queueItems: ['REQ-20261210-004 · reported 07:12', 'BUG-20261210-003 · reported 08:40'],
+      runTitle: 'Current runs', runItem: 'REQ-20261210-002 (run-20261211-…, owner qa-2)',
+      ledgerLabel: 'Page requests (demo: open tasks tab, 3 polling ticks)',
+      ledgerBefore: ['GET /api/batch/current      200', 'GET /api/test/current       200   ← AI testing poll', 'GET /api/test/current       200   ← AI testing poll', 'GET /api/test/current       200   ← AI testing poll'],
+      ledgerAfter: ['GET /api/batch/current      200', '(no /api/test/* request at all — section and its poll removed)'],
+      ledgerNote: { before: 'Today: opening the tasks tab makes the AI testing section poll /api/test/current on its own.', after: 'SC-1: zero /api/test/* requests while on the tasks tab (five endpoints unregistered, SC-4 unified 404).' },
+      t1: '① Tasks tab: sub-tabs and the AI testing section', t2: '② Board, awaiting-test lane: quick entry and badges', t3: '③ CLI: atb test group retired (SC-3 sample)',
+      cBefore: 'Before (today): claim works and has side effects', cAfter: 'After (this item): offline notice, non-zero exit, zero side effects',
+      cliNote: 'SC-3: any atb test <sub> prints the offline notice with a migration hint and exits non-zero; no claim lock, no ledger write, no status change; atb --help no longer lists the atb test group.',
+      lanes: { submitted: 'Submitted', accepted: 'Accepted (AI analysis)', planned: 'Planned (AI development)', confirming: 'Awaiting test', done: 'Done' },
+      quickTitle: { accepted: 'Create an AI analysis round and copy the dispatch prompt (no jump)', planned: 'Create an AI development round and copy the dispatch prompt (no jump)' },
+      quickAria: { accepted: 'AI analysis', planned: 'AI development' },
+      quickTestTitle: 'Jump to the AI testing section of the Tasks page: AI testing adds test cases only, independent of checkboxes',
+      quickTestAria: 'AI testing',
+      items: [
+        { id: 'REQ-20261210-004', title: 'Sample item A (AI testing run in progress)', badge: 'testing', badgeZh: '测试中', badgeEn: 'AI testing' },
+        { id: 'BUG-20261210-003', title: 'Sample item B (AI testing run finished & merged)', badge: 'tested', badgeZh: '已测试', badgeEn: 'AI tested' },
+        { id: 'REQ-20261210-007', title: 'Sample item C (never entered AI testing)', badge: null }
+      ],
+      plainFlag: '待测试', plainFlagEn: 'Awaiting test',
+      badgeNote: { before: 'Today: with run records under runtime/test/runs/, awaiting-test items show AI testing badges (REQ-20261204-008).', after: 'SC-2: historical run records stay on disk (SC-5), but the page always shows the plain awaiting-test flag — badges are gone with the feature.' },
+      emptyConfirming: '(fixed demo data, unrelated to lane filtering)'
+    }
+  };
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  function renderToolbar() {
+    var t = T[lang];
+    document.getElementById('stateHint').textContent = t.stateHint[state];
+    document.getElementById('t1').textContent = t.t1;
+    document.getElementById('t2').textContent = t.t2;
+    document.getElementById('t3').textContent = t.t3;
+    document.getElementById('cBefore').textContent = t.cBefore;
+    document.getElementById('cAfter').textContent = t.cAfter;
+    document.getElementById('cliNote').textContent = t.cliNote;
+    document.getElementById('ledgerLabel').textContent = t.ledgerLabel;
+    document.getElementById('ledgerNote').textContent = t.ledgerNote[state];
+    document.getElementById('badgeNote').textContent = t.badgeNote[state];
+  }
+
+  function renderTabs() {
+    var t = T[lang];
+    var order = ['refine', 'develop', 'test', 'summary', 'translate', 'cron'];
+    var box = document.getElementById('modes');
+    box.innerHTML = '';
+    if (state === 'after') order = order.filter(function (m) { return m !== 'test'; });
+    if (!mode || order.indexOf(mode) === -1) mode = state === 'before' ? 'test' : 'develop';
+    order.forEach(function (m) {
+      var b = document.createElement('button');
+      b.className = 'tab' + (m === mode ? ' active' : '');
+      b.textContent = (lang === 'zh' ? t.tabs : t.tabs)[m];
+      b.addEventListener('click', function () { mode = m; renderTabs(); renderPanel(); });
+      box.appendChild(b);
+    });
+  }
+
+  function renderPanel() {
+    var t = T[lang];
+    var el = document.getElementById('panel');
+    if (mode === 'test') {
+      el.innerHTML =
+        '<h3>' + esc(t.panel.test[0]) + '</h3>' +
+        '<div class="row">' +
+          '<div class="box"><b>' + esc(t.queueTitle) + '</b>' + t.queueItems.map(function (q) {
+            return '<div class="queue-item" style="margin-top:6px;"><span>' + esc(q) + '</span><button class="btn">' + esc(t.perItem) + '</button></div>';
+          }).join('') + '<div style="margin-top:8px;"><button class="btn primary">' + esc(t.startBtn) + '</button> <button class="btn">' + esc(t.copyBtn) + '</button></div></div>' +
+          '<div class="box"><b>' + esc(t.runTitle) + '</b><div class="queue-item" style="margin-top:6px;"><span>' + esc(t.runItem) + '</span><button class="btn danger">' + esc(t.abortBtn) + '</button></div></div>' +
+        '</div>';
+    } else {
+      var key = mode === 'develop' ? 'develop' : 'other';
+      el.innerHTML = '<h3>' + esc(t.panel[key][0]) + '</h3><p class="muted">' + esc(t.panel[key][1]) + '</p>';
+    }
+  }
+
+  function renderLedger() {
+    var t = T[lang];
+    var lines = state === 'before' ? t.ledgerBefore : t.ledgerAfter;
+    document.getElementById('ledger').innerHTML = lines.map(function (l) {
+      var hit = l.indexOf('/api/test/') === -1;
+      return '<div class="' + (hit ? 'hit' : 'miss') + '">' + esc(l) + '</div>';
+    }).join('');
+  }
+
+  function iconSvg(kind) {
+    if (kind === 'accepted') return '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8.3 1.5H4.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/><path d="M8.3 1.5v1.9a1.6 1.6 0 0 0 1.6 1.6h1.9"/><path d="M12.8 8.2 9.2 11.8l-.6 2 2-.6 3.6-3.6a1.13 1.13 0 0 0-1.4-1.4z"/></svg>';
+    if (kind === 'planned') return '<svg viewBox="0 0 16 16" aria-hidden="true"><polyline points="5.4 5.2 2.9 8 5.4 10.8"/><polyline points="10.6 5.2 13.1 8 10.6 10.8"/><path d="M9.3 3.5 6.7 12.5"/></svg>';
+    return '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h10"/><path d="M2.5 7h6"/><path d="M2.5 10.5h3"/><polyline points="6.9 10.6 9.2 12.9 13.6 8.3"/></svg>';
+  }
+
+  function renderRail() {
+    var t = T[lang];
+    var rail = document.getElementById('rail');
+    rail.innerHTML = '';
+    var chips = [['accepted', 'accepted'], ['planned', 'planned'], ['confirming', 'confirming']];
+    chips.forEach(function (pair) {
+      var lane = pair[1];
+      var c = document.createElement('button');
+      c.className = 'lanechip';
+      c.textContent = t.lanes[lane];
+      rail.appendChild(c);
+      if (lane === 'confirming' && state === 'before') {
+        var q = document.createElement('button');
+        q.className = 'iconbtn';
+        q.setAttribute('aria-label', t.quickTestAria);
+        q.title = t.quickTestTitle;
+        q.innerHTML = iconSvg('confirming');
+        rail.appendChild(q);
+      }
+    });
+    var sort = document.createElement('span');
+    sort.className = 'sortfake';
+    sort.textContent = '⇅';
+    rail.appendChild(sort);
+  }
+
+  function renderItems() {
+    var t = T[lang];
+    var box = document.getElementById('items');
+    box.innerHTML = '';
+    t.items.forEach(function (it) {
+      var div = document.createElement('div');
+      div.className = 'item';
+      var flagHtml;
+      if (state === 'before' && it.badge === 'testing') flagHtml = '<span class="flag info">' + esc(lang === 'zh' ? it.badgeZh : it.badgeEn) + '</span>';
+      else if (state === 'before' && it.badge === 'tested') flagHtml = '<span class="flag ok">' + esc(lang === 'zh' ? it.badgeZh : it.badgeEn) + '</span>';
+      else flagHtml = '<span class="flag">' + esc(lang === 'zh' ? t.plainFlag : t.plainFlagEn) + '</span>';
+      div.innerHTML = '<span><b>' + esc(it.id) + '</b> · ' + esc(it.title) + '</span><span>' + flagHtml + '</span>';
+      box.appendChild(div);
+    });
+    var note = document.createElement('div');
+    note.className = 'empty';
+    note.textContent = t.emptyConfirming;
+    box.appendChild(note);
+  }
+
+  function renderAll() {
+    renderToolbar();
+    renderTabs();
+    renderPanel();
+    renderLedger();
+    renderRail();
+    renderItems();
+  }
+
+  function wireSeg(id, attr, cb) {
+    var seg = document.getElementById(id);
+    seg.addEventListener('click', function (e) {
+      var btn = e.target.closest('button');
+      if (!btn) return;
+      seg.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === btn); });
+      cb(btn.getAttribute(attr));
+    });
+  }
+
+  wireSeg('segState', 'data-state', function (v) { state = v; mode = null; renderAll(); });
+  wireSeg('segLang', 'data-lang', function (v) { lang = v; renderAll(); });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
