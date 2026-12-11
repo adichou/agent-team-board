@@ -1,9 +1,9 @@
 // 设置域 action：任务设置、派发设置、CLI 命令清单与布局状态探测。
 // 两层形态：数据薄壳（fetch* / save* / fetchLayoutState）透传原始响应；
 // 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs）承接批量任务
-// 设置加载 / 保存收敛与布局检测收敛。官网配置委托独立 Controller，设置视图 DOM 与 toast 归 View。
+// 设置加载 / 保存收敛与布局检测收敛。REQ-20261210-006 起「官网配置」分区随页面下线移除，
+// 本域不再持有官网读取/保存接线（历史配置数据与后端接口不动）。
 import { i_fetchApi, i_fetchApiResponse } from './http.mjs';
-import { i_createHomepageRepoController } from './homepageRepo.mjs';
 
 const f_call = (components, pathname, opts = {}) =>
   i_fetchApiResponse(pathname, opts, components.state.project);
@@ -17,7 +17,8 @@ const f_fetchCliCommands = (components) => f_call(components, '/api/cli/commands
 const f_fetchLayoutState = (components, payload) => f_post(components, '/api/layout/state', payload);
 // 上架目标配置读写（REQ-20260929-004 起，服务端 /api/build-publish/config）：REQ-20261201-005
 // 整文件删除 release 域时把设置页分区共用的两个薄壳一并带走，设置页读取/保存悬空
-//（BUG-20261204-005 恢复）——由设置域自持，与 homepageRepo 共用同一接口与 i_fetchApi 通道。
+//（BUG-20261204-005 恢复）——由设置域自持。REQ-20261210-006 起官网配置分区下线，
+// 该接口的设置页读取只剩上架目标这一次。
 const f_fetchPublishConfig = (project) => i_fetchApi('/api/build-publish/config', {}, project);
 const f_savePublishConfig = (project, payload) =>
   i_fetchApi('/api/build-publish/config', { method: 'POST', body: payload ?? {} }, project);
@@ -86,8 +87,7 @@ async function f_refreshLayoutStateData(components, projectRoot) {
 
 // View 只提供输入、确认和展示能力；业务分支与请求收敛由 action 管理。
 function f_createSettingsInteractionActions(components) {
-  const { state, paintSettingsView, refreshGitState, refreshLayoutState, ensureTaskSettings, switchProject: i_switchProject, setView, openBuildRelease, homepageSettings, releaseTargetSettings, branchCoverageSettings, developmentTestingSettings } = components;
-  const homepageRepo = i_createHomepageRepoController(state, homepageSettings);
+  const { state, paintSettingsView, refreshGitState, refreshLayoutState, ensureTaskSettings, releaseTargetSettings, branchCoverageSettings, developmentTestingSettings } = components;
   // 状态默认值由 action 补齐，保留已有草稿和请求代号。
   const defaults = {
     release: { value: 'none', loaded: false, busy: false, error: null, message: '', ascConfigured: true, seq: 0 },
@@ -104,10 +104,6 @@ function f_createSettingsInteractionActions(components) {
   const dt = developmentTestingSettings || JSON.parse(JSON.stringify(defaults.developmentTesting));
   // （ESLint 规则选择动作域随 REQ-20261031-001 代码规范去配置化整体下线：
   //   规则以项目 eslint.config.mjs 接线为准，看板不再读取、保存或同步。）
-
-  function homepagePresentation() {
-    return homepageRepo.getStatus();
-  }
 
   // REQ-20261007-001（AM-03）：覆盖率开关展示模型——启用、忙态、读取/保存状态由 action 持有。
   function branchCoveragePolicyPresentation() {
@@ -132,17 +128,9 @@ function f_createSettingsInteractionActions(components) {
     const rt = releaseTargetSettings;
     return { rt, loading: !rt.loaded && !rt.error, disabled: !rt.loaded || rt.busy, credentialsMissing: rt.loaded && !rt.ascConfigured };
   }
-  function receivePublishSettings(source) {
-    homepageSettings.source = source;
-    setView('settings');
-  }
-  function loadHomepageSettings() {
-    return homepageRepo.load();
-  }
-
   async function loadReleaseTargetSettings() {
     const rt = releaseTargetSettings, seq = ++rt.seq;
-    rt.busy = false; // BUG-20261102-006：重读即解除展示忙态——旧项目在途保存不继承到新项目（对齐 homepageRepo 口径）
+    rt.busy = false; // BUG-20261102-006：重读即解除展示忙态——旧项目在途保存不继承到新项目（请求代号归属口径）
     rt.error = null;
     try {
       const r = await f_fetchPublishConfig(state.project);
@@ -271,9 +259,6 @@ function f_createSettingsInteractionActions(components) {
   }
 
   function updateReleaseTarget(value) { if (releaseTargetSettings.busy) return; releaseTargetSettings.value = value; releaseTargetSettings.message = '有未保存的更改'; }
-  function saveHomepageSettings(input) {
-    return homepageRepo.save(input);
-  }
   // BUG-20261102-006：忙态按 seq 归属释放——请求期间重读已换代（切项目 / 重开设置）时，
   // 迟到的旧保存不再无条件清除 busy，避免提前解除新项目自己的保存中状态。
   async function saveReleaseTargetSettings(value) {
@@ -291,21 +276,14 @@ function f_createSettingsInteractionActions(components) {
     } catch (e) { if (mine()) rt.error = `保存失败：${e.message}`; }
     finally { if (rt.seq === seq) { rt.busy = false; paintSettingsView(); } }
   }
-  async function returnToRelease() {
-    const source = homepageSettings.source;
-    if (!source) return;
-    if (state.project !== source.project) await i_switchProject(source.project);
-    setView('build');
-    await openBuildRelease(source.versionId);
-  }
   async function renderSettingsView() {
     // 阶段一（REQ-20260909-001）：先渲染加载骨架——任务设置区显示「正在加载任务设置」，
-    // 编辑与保存禁用，避免未加载完成就覆盖配置
+    // 编辑与保存禁用，避免未加载完成就覆盖配置。
+    // REQ-20261210-006：官网配置读取随页面下线移除，对本接口只保留上架目标这一次读取。
     state.tasks.loading = true;
     state.git.loading = true;
     state.layout = { loading: true, data: null, error: null, busy: false }; // REQ-20260916-007
     paintSettingsView();
-    const homepageLoad = loadHomepageSettings();
     const releaseTargetLoad = loadReleaseTargetSettings(); // REQ-20260929-004：上架目标分区并行加载
     const gitLoad = refreshGitState(); // REQ-20260911-009：Git 状态与任务设置并行加载
     const layoutLoad = refreshLayoutState(); // REQ-20260916-007：布局检测并行加载
@@ -314,7 +292,6 @@ function f_createSettingsInteractionActions(components) {
     await loadDispatchSettings(); // BUG-20260920-001：失败局部记录，不再中断整页渲染
     await ensureTaskSettings(true); // REQ-20260908-020：批量任务分区随设置视图实时读取（失败记录于 state.tasks.error）
     await gitLoad;
-    await homepageLoad;
     await releaseTargetLoad;
     await layoutLoad;
     await branchCoverageLoad;
@@ -323,7 +300,7 @@ function f_createSettingsInteractionActions(components) {
   }
 
   return {
-    homepagePresentation, releaseTargetPresentation, receivePublishSettings, updateReleaseTarget, saveHomepageSettings, saveReleaseTargetSettings, returnToRelease, renderSettingsView, loadHomepageSettings, loadReleaseTargetSettings, loadDispatchSettings,
+    releaseTargetPresentation, updateReleaseTarget, saveReleaseTargetSettings, renderSettingsView, loadReleaseTargetSettings, loadDispatchSettings,
     // REQ-20261007-001：项目覆盖率开关与开发测试规范（AM-01～03 / AM-09～11）
     branchCoveragePolicyPresentation, loadBranchCoveragePolicy, saveBranchCoveragePolicy,
     developmentTestingPresentation, loadDevelopmentTestingPolicy, updateDevelopmentTestingDraft, saveDevelopmentTestingPolicy, validateMockEnvironmentSelection,

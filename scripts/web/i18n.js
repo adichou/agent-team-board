@@ -197,7 +197,6 @@ const EN = {
   "设置分区": "Settings sections",
   "任务流程": "Task workflow",
   "上架目标": "Release target",
-  "官网配置": "Website configuration",
   "Git 工作流": "Git workflow",
   "数据布局": "Data layout",
   "启用内测与上架检查流程": "Enable TestFlight and App Store checks",
@@ -205,7 +204,7 @@ const EN = {
   "各目标的具体影响": "Impact of each target",
   "App Store：版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）。": "App Store: the release plan becomes six steps (TestFlight inserted after document merge); the release page gains an App Store section and the release check gains an ASC status item (passes only when live).",
   "不涉及：版本计划保持五步，发布页无上架区域，发布检查与现状一致。": "None: the release plan stays five steps, the release page has no App Store section and the release check is unchanged.",
-  "官网仓库同步机制说明": "Website repository sync mechanism",
+  // REQ-20261210-006：设置页「官网配置」分区下线，「官网配置」「官网仓库同步机制说明」词条随界面移除清理
   'README 背景待补充': 'README background needs more detail',
   'README 痛点待补充': 'README pain points need more detail',
   'README 规格待补充': 'README specifications need more detail',
@@ -1479,19 +1478,10 @@ const EN = {
   '未知错误': 'unknown error',
   '任务完成但未返回结论': 'Task finished without a conclusion',
   '确认任务仍在运行：进度见任务页卡片，完成后结论自动回填（本面板稍后自动刷新）': 'The confirmation task is still running: see the progress on the tasks-page card; the conclusion is filled in automatically when it finishes (this panel refreshes shortly)',
-  // BUG-20260916-001 设置页「官网仓库」全局共享配置区（静态文案）
-  '官网仓库': 'Website repository',
-  '所有项目全局共享。修改会影响所有项目后续预检，旧预检失效；历史运行目录快照保持原值。': 'Shared globally across all projects. Changes affect subsequent prechecks in every project and invalidate old ones; directory snapshots of past runs keep their original values.',
-  '官网仓库根目录': 'Website repository root directory',
-  '完整绝对路径': 'full absolute path',
-  // REQ-20260916-004 设置页「官网仓库」新架构文案（替代旧「产品子目录自动取项目名」）
-  '官网产品 id 映射（当前项目）': 'Website product id mapping (current project)',
-  '留空＝默认取项目目录名': 'Leave empty to default to the project directory name',
-  '站点为 Vite + Vue：产品需注册于官网仓库 src/data/apps.js，内容位于 content/&lt;产品id&gt;/ 中英成对；仓库须可访问并具有 main 分支。': 'The site is Vite + Vue: the product must be registered in the website repository’s src/data/apps.js, with paired zh/en content under content/&lt;product-id&gt;/; the repository must be accessible and have a main branch.',
-  '正在读取官网配置…': 'Loading website configuration…',
+  // REQ-20261210-006：设置页官网面板词条（「官网仓库」「官网仓库根目录」「官网产品 id 映射（当前项目）」
+  // 「正在读取官网配置…」「返回发布」及同步机制/保存提示句）随面板下线移除清理；「重新读取」保留
+  //（上架目标分区「重新读取」按钮共用）。
   '重新读取': 'Reload',
-  '返回发布': 'Back to release',
-  '已保存。旧预检已失效，请返回发布重新预检。': 'Saved. Previous prechecks are now stale — go back to the release tab and precheck again.',
   // BUG-20260916-002 任务记录「重新执行」blocked 续接：复制失败兜底与面板重试复制（静态文案）
   '已生成续接提示词，但复制失败：请在「记录」分区的续接提示词面板手动复制': 'Continue prompt generated, but copying failed: copy it manually from the continue-prompt panel in the "Records" pane',
   '已复制续接提示词；请在原项目会话粘贴发送': 'Continue prompt copied; paste and send it in an Agent session of the original project',
@@ -2689,8 +2679,8 @@ const EN_DYNAMIC = {
   'npm 发布结果待核对：仓库查询失败（◇）；请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: registry query failed ($1); query again later — nothing is re-submitted before confirmation',
   '失败阶段：◇': 'Failed stage: $1',
   '失败阶段：◇：◇': 'Failed stage: $1: $2',
-  // BUG-20260916-001 设置页官网配置读取/保存失败反馈（动态拼接）
-  '官网配置读取失败：◇': 'Failed to load the website configuration: $1',
+  // BUG-20260916-001 设置页读取/保存失败反馈（动态拼接）；官网配置读取失败句随
+  // REQ-20261210-006 官网面板下线移除清理，「保存失败：◇」保留（上架目标保存共用）
   '保存失败：◇': 'Save failed: $1',
   // BUG-20260916-002 任务记录「重新执行」blocked 续接：成功 toast 与面板标题（动态拼接）
   '✓ 已复制续接提示词（条目 ◇，沿用原认领身份 ◇）：请先确认旧子代理已停止，再到原项目会话粘贴发送': '✓ Continue prompt copied (item $1, original owner $2): confirm the old subagent has stopped first, then paste and send it in an Agent session of the original project',

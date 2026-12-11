@@ -248,7 +248,6 @@ function f_createAppActions(components) {
     showProjPanel,
     rememberNavigation,
     loadDoc,
-    loadHomepageSettings,
     loadReleaseTargetSettings,
     refreshCommitStatus,
     clearProjectPreviewView,
@@ -2026,7 +2025,7 @@ function f_createAppActions(components) {
     if (state.view === 'commands')
       window.pkg_ATBCommands?.enter(p);
     // BUG-20261026-002：停在设置视图时切项目，设置各分区按新项目重新装配——旧项目在途
-    // 读取的加载态不再滞留（官网保存按钮不永久禁用），开关/表单回新项目默认值
+    // 读取的加载态不再滞留（保存按钮不永久禁用），开关/表单回新项目默认值
     if (state.view === 'settings')
       renderSettingsView();
   }
@@ -2038,11 +2037,10 @@ function f_createAppActions(components) {
     await openDrawer(id);
     return loadDoc(name, true);
   }
+  // REQ-20261210-006：官网配置入口随设置页下线后，分区重试只剩上架目标的「重新读取」；
+  // kind 参数保留调用点形态（当前仅 'release'），重试统一走上架目标读取。
   async function retryConfiguration(kind, paint) {
-    if (kind === 'homepage')
-      await loadHomepageSettings();
-    else
-      await loadReleaseTargetSettings();
+    await loadReleaseTargetSettings();
     paint();
   }
   async function retryCommitStatus() {
