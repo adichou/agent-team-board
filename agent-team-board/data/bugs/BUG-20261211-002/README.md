@@ -1,4 +1,4 @@
-# BUG-20261211-002 beta 模式看板的项目下拉列表仍显示普通项目，列表未按运行模式过滤
+# BUG-20261211-002 beta 看板应能查看和使用所有项目（方便开发调试），当前选中普通项目页面空白；默认模式应只列出非 agent-team-board 项目
 
 - 状态：submitted（待人工接受）
 - 归属：独立 Bug（引入来源见 design.md）
@@ -6,16 +6,61 @@
 
 ## 现象
 
-问题现象：在源码启动的 beta 看板（端口 7777）里，顶栏项目下拉框列出了注册表中的全部项目（如 cam-media-man、atb-eslint-plugin、litenvi-node），而 beta 模式按规定只支持 agent-team-board 项目。选中普通项目后页面空白并报 400（实测 /api/board?project=… 返回「beta 模式仅支持 agent-team-board 项目」），即列表给出了点了必失败的选项。
+问题现象（分两部分，都是两种运行模式下「能看到、能用哪些项目」的范围问题）：
 
-原因：beta 与默认模式共用同一份项目注册表（~/.agent-team-board/projects.json）。/api/health 的 projects 字段在 scripts/server.mjs 中原样返回 f_loadRegistry().projects，没有按模式过滤。模式闸门 f_assertProjectAllowedByMode 只挂在导入、初始化和 ?project= 深链三个入口上。
+1. beta 模式（源码启动，端口 7777）：顶栏项目下拉框列出了注册表中的全部项目（如 cam-media-man、atb-eslint-plugin、litenvi-node），但选中任一普通项目后页面空白，接口返回 400「beta 模式仅支持 agent-team-board 项目」。实测 `/api/board?project=<atb-eslint-plugin 路径>` 返回该错误。也就是说列表里出现了点了打不开的项目。
+2. 默认模式（命令安装启动，端口 8888）：下拉框同样列出注册表中的全部项目，其中包含 agent-team-board 本体；而默认模式不允许导入和使用 agent-team-board 项目，选中后同样用不了。这一部分是按代码逻辑推断的，还没有在 8888 上实测。
 
-引入来源：REQ-20261206-002 的规格 SC-04 把「beta 模式项目仅限 agent-team-board」的入口限定为导入、初始化、深链，漏了「项目列表下发」这个入口；用例也只断言请求被拒，没有断言列表内容。且该用例使用只含允许项目的独立注册表，掩盖了共用注册表下的真实情况。
+原因：两种模式共用同一份项目注册表（`~/.agent-team-board/projects.json`）。`/api/health` 的 `projects` 字段在 `scripts/server.mjs` 中原样返回 `f_loadRegistry().projects`，没有按模式过滤。模式闸门 `f_assertProjectAllowedByMode` 挂在导入、初始化和 `?project=` 深链三个入口上：beta 模式拒绝普通项目，默认模式拒绝 agent-team-board 项目。
 
-预期行为：beta 模式下 /api/health 的 projects 只返回项目根 package.json 的 name 为 agent-team-board 的项目，下拉框不再出现普通项目；默认模式反向不列出 agent-team-board 项目（待人工确认是否纳入本单）。列表过滤不得改动注册表文件本身。需补用例：注册表同时含普通项目与 agent-team-board 项目时，两种模式的 /api/health projects 各自只含允许的项目。
+引入来源：REQ-20261206-002 把 beta 模式定义为「只支持 agent-team-board 项目」（规格 SC-04）。本次按人工决定调整这个定义，见下方「修复方向」。另外原条目的规格 SC-04 只列了导入、初始化、深链三个入口，没有覆盖列表下发，用例也只断言请求被拒，且用例使用只含允许项目的独立注册表，掩盖了共用注册表下的真实情况。
+
+复现步骤：
+
+beta 部分：
+1. 注册表中登记有普通项目和 agent-team-board 项目（两种模式共用注册表，日常使用后即为此状态）。
+2. 在源码工作区用 `node scripts/atb.mjs serve` 启动 beta 看板，浏览器打开 127.0.0.1:7777。
+3. 点击顶栏项目下拉框，选中任一普通项目。
+4. 页面空白，看板数据接口返回 400。
+
+默认模式部分：
+1. 用安装命令启动默认模式看板，浏览器打开 127.0.0.1:8888。
+2. 点击顶栏项目下拉框：列表中出现 agent-team-board。
+3. 选中它：无法使用。
+
+## 修复方向
+
+人工已确认（2026-12-11）：beta 模式可以看到所有项目，方便开发调试；普通（默认）模式只能看到非 agent-team-board 项目。
+追加（人工确认，2026-12-11）：beta 模式需要显示反馈功能，以便在开发调试中验证该功能。
+
+## 预期行为
+
+- **EXPECT-01 beta 模式可查看和使用所有项目**：beta 看板的项目下拉框列出注册表中的全部项目（普通项目与 agent-team-board 一并显示）；选中普通项目后页面正常显示其看板数据，不再返回「beta 模式仅支持 agent-team-board 项目」。带 `?project=` 指向普通项目的深链同样可正常打开。
+- **EXPECT-02 beta 模式对普通项目的操作与默认模式一致**：在 beta 看板里对普通项目能做的操作（导入、初始化、查看、代码检视、用例执行等）与默认模式相同，不因处于 beta 模式而被拒。
+- **EXPECT-03 默认模式只列出非 agent-team-board 项目**：默认模式看板 `/api/health` 的 `projects` 不包含项目根 `package.json` 的 `name` 为 `agent-team-board` 的项目，下拉框不出现 agent-team-board；导入、初始化、`?project=` 深链指向 agent-team-board 的现有拒绝行为与文案保持不变。
+- **EXPECT-04 列表为空时的表现**：默认模式过滤后列表为空时，下拉框为空态并给出引导，不报错、不崩溃；导入普通项目后刷新列表出现该项目。
+- **EXPECT-05 注册表不被改动**：默认模式的列表过滤只作用于下发结果，不增删注册表 `projects` 与 `removed` 的内容；beta 模式照常列出全部项目。
+- **EXPECT-06 beta 徽标提示与实际行为一致**：beta 徽标的悬停提示当前写「仅支持 agent-team-board 项目」，需改为与「可查看所有项目」相符的说法，中英文同步修改（`scripts/web/i18n.js`）。
+- **EXPECT-07 beta 模式显示反馈入口**：beta 看板里当前项目是普通项目时，顶栏显示反馈入口，可以打开面板、填写并提交反馈，流程与默认模式一致（REQ-20261126-002）。这样开发时不必切到默认模式就能验证反馈功能。实现要点：`scripts/web/app.js` 的 `f_renderFeedbackEntry` 目前用 `health.mode !== 'beta'` 在 beta 模式下一律隐藏入口，这个模式判断要去掉。当前项目是 agent-team-board 自身时，仍按 REQ-20261126-002 的 SC-02 不显示入口（项目自己的看板不给自己提反馈），调试反馈功能时切换到一个普通项目即可。
+
+## 连带影响（需人工知悉）
+
+- **推翻 REQ-20261206-002 的规格 SC-04**（「beta 模式项目仅限 agent-team-board」）：原来断言 beta 导入、初始化、深链拒绝普通项目的用例（`scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` 的 `testBetaOnlyAcceptsAtbProject`）将不再成立，需在分析阶段修订，并同步更新该条目 README、design.md 与 ui-demo 中的限制说明。
+- **beta 看板将对普通项目开放全部写操作**（任务、状态、收口合回等），与默认模式读写的是同一批项目数据。开发调试时在 beta 里对普通项目的操作会真实生效，这是「方便开发调试」的直接结果。
+- **推翻 REQ-20261126-002 的规格 SC-08**（「beta 模式不提供反馈渠道」）：该条当时是靠「beta 只有 agent-team-board 一个项目」间接保证的，本单放开 beta 的项目范围后这个前提不再成立。原条目中断言 beta 不显示反馈入口的用例需在分析阶段修订，并同步更新该条目 README、design.md 与 ui-demo 中的说明。
+- **beta 里提交的反馈会真实落单**：反馈会跨项目写进识别出的 agent-team-board 项目（也就是正在运行的这个源码检出）的看板数据，调试时提交的测试反馈需要在看板上自行删除。
+- 默认模式部分此前未实测，分析阶段先在 8888 上复现确认。
+
+## 需补用例
+
+beta 模式下注册表含普通项目时，下拉框列出全部项目，选中普通项目后看板数据正常返回，深链返回 200；默认模式下 `/api/health` 的 `projects` 不含 agent-team-board 项目、注册表文件前后不变、页面下拉框选项正确。用例前置数据必须混入另一类项目，不使用只含单类项目的干净注册表。
+
+反馈部分：beta 模式下选中普通项目时反馈入口可见、可提交，提交后条目落在 agent-team-board 项目的看板数据里；beta 模式下选中 agent-team-board 自身时入口不可见；默认模式的入口显隐行为不变。
 
 ## 复现步骤
 
-1.
+见上方「现象」中的复现步骤。
 
 ## 期望行为
+
+见上方「预期行为」。
