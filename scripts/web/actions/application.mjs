@@ -29,6 +29,7 @@ function f_createApplicationActions(ports) {
     renderBetaBadge, // REQ-20261206-002：beta 徽标随健康结论增删（View 渲染，action 透传 health）
     renderBetaTitle, // REQ-20261210-007：标签页标题 beta 字样随健康结论开合（View 渲染，action 透传 health）
     renderFeedbackEntry, // REQ-20261126-002：反馈入口随健康载荷显隐（View 渲染，action 透传 health）
+    showScheduledReleaseReminder, // REQ-20261210-013：定时发布提醒提示框（View 自绘弹层）
   } = ports;
   let newFormActionsInstance, itemInteractionActionsInstance, confirmInteractionActionsInstance, boardInteractionActionsInstance;
   function appActions() {
@@ -174,6 +175,15 @@ function f_createApplicationActions(ports) {
       renderGlobalView
     });
   }
+  // REQ-20261210-013 定时发布提醒：提示框展示与跳转发布模块归 View（ports 注入两个回调），
+  // 何时弹 / 是否已弹过的判定归定时发布域 action。
+  function scheduledReleaseInteractionActions() {
+    return window.ATBActions.scheduledRelease.createScheduledReleaseInteractionActions({
+      state,
+      showReminderDialog: (...args) => showScheduledReleaseReminder(...args),
+      gotoBuildRelease: (id) => appActions().openSearchBuildHit(id),
+    });
+  }
   function newFormActions() {
     if (!newFormActionsInstance) newFormActionsInstance = window.ATBActions.items.createNewFormActions({
       state,
@@ -268,6 +278,10 @@ function f_createApplicationActions(ports) {
       refreshCommitStatus: (...args) => refreshCommitStatus(...args),
       refreshGlobal: (...args) => taskInteractionActions().refreshGlobal(...args),
       refreshCronTasks: (...args) => refreshCronTasks(...args),
+      // REQ-20261210-013：轮询提醒经实例通道转发——scheduledRelease getter 挂在本工厂返回的实例上
+      //（window.ATBActions.application 是工厂对象，直接取 .scheduledRelease 恒 undefined），
+      // 与 SC-5 启动按钮路径同源，board 轮询侧经此回调调用 pollReminder。
+      pollScheduledReleaseReminder: (...args) => scheduledReleaseInteractionActions().pollReminder(...args),
       refreshHolds: (...args) => refreshHolds(...args),
       refreshReqDiscussions,
       refreshSummary: (...args) => appActions().refreshSummary(...args),
@@ -435,6 +449,7 @@ function f_createApplicationActions(ports) {
     get settings() { return settingsInteractionActions(); },
     get holds() { return holdInteractionActions(); },
     get tasks() { return taskInteractionActions(); },
+    get scheduledRelease() { return scheduledReleaseInteractionActions(); },
     get newForm() { return newFormActions(); },
     get items() { return itemInteractionActions(); },
     get confirms() { return confirmInteractionActions(); },

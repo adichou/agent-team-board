@@ -239,6 +239,7 @@ function f_createBoardInteractionActions(components) {
     refreshCommitStatus,
     refreshGlobal,
     refreshCronTasks,
+    pollScheduledReleaseReminder, // REQ-20261210-013：定时发布轮询提醒（经 application 实例通道转发）
     refreshHolds,
     refreshSummary,
     refreshTranslate,
@@ -367,6 +368,12 @@ function f_createBoardInteractionActions(components) {
       // REQ-20261030-001：定时任务随主轮询刷新（任务模块页 / 全局面板在途时拉取；签名剪枝；
       // 运行中提示、结果区、任务行徽标随数据变化重绘）
       if (b?.initialized && (state.view === 'runs' || state.global.open)) await refreshCronTasks?.();
+      // REQ-20261210-013：定时发布提醒随主轮询检测——看板外启动的 AI 分析 / AI 开发运行在途且
+      // 存在未发布定时发布计划时弹提醒（同一（计划, 运行）只弹一次的记录归定时发布域 action；
+      // 查询失败静默跳过，不阻塞轮询链）。经 components 回调走 application 实例通道——
+      // window.ATBActions.application 是工厂对象，其上无 scheduledRelease getter（getter 在
+      // createApplicationActions 返回的实例上），直接取恒 undefined 会被 optional chaining 静默跳过。
+      await pollScheduledReleaseReminder?.();
       // REQ-20260906-024：待处理记录随主轮询刷新（顶栏徽标 + 卡片标记 + Codex 面板待处理区）
       const pendingChanged = await refreshCodexPending();
       if (pendingChanged && state.batch.open && state.batch.mode === 'codex') renderBatchDrawer();

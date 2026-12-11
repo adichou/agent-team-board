@@ -2244,6 +2244,25 @@ const EN_CLI = {
   // 既有词条 BUG-20261126-004；复制文本本体是剪贴板内容，不属界面文案，不进词典）
   '复制反馈信息': 'Copy feedback info',
   '已复制，请粘贴发给 agent-team-board 开发者': 'Copied. Paste it and send it to the agent-team-board developers.',
+  // REQ-20261210-013 定时发布：设置页「定时发布」分区（左栏入口 / 面板标题 / 启用开关 / 周期
+  // 下拉 / 触发时刻固定说明 / 保存反馈）与「定时发布提醒」提示框（标题 / 建议 / 按钮）。
+  // 保存反馈句「保存失败：◇」与「重试」「保存中…」「有未保存的更改」「已加载设置」沿用既有词条。
+  '定时发布': 'Scheduled release',
+  '启用定时发布': 'Enable scheduled release',
+  '发布周期': 'Release interval',
+  '每 1 周': 'Every week',
+  '每 2 周': 'Every 2 weeks',
+  '每 3 周': 'Every 3 weeks',
+  '每 4 周': 'Every 4 weeks',
+  '每周六 09:00（看板所在机器当地时间）自动创建发布计划': 'A release plan is created automatically every Saturday 09:00 (local time of the machine running the board)',
+  '到点自动创建发布计划；存在未发布的定时发布计划时，AI 分析或 AI 开发执行前看板会提醒先完成发布。': 'A release plan is created automatically when due; while an unreleased scheduled release plan exists, the board reminds you to finish its release before AI analysis or AI development starts.',
+  '开启后到点（每周六 09:00）自动创建发布计划；关闭后不再自动创建，已有计划照常走发布流程。': 'When on, a release plan is created automatically when due (Saturdays 09:00); when off, nothing is created automatically and existing plans keep their normal release flow.',
+  '正在加载定时发布设置…': 'Loading scheduled release settings…',
+  '已保存': 'Saved',
+  '定时发布提醒': 'Scheduled release reminder',
+  '检测到定时发布计划尚未发布，建议先完成发布再继续。本次启动不受影响。': 'A scheduled release plan has not been released yet; consider finishing its release before continuing. This launch is not affected.',
+  '去发布': 'Go release',
+  '知道了': 'Got it',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -3197,6 +3216,10 @@ const EN_DYNAMIC = {
   '取消发布 · ◇': 'Cancel publish · $1',
   '确认后将创建两个待接受需求单：一个回退 ◇ 已发布的全部提交，一个复制原条目内容用于重新登记。': 'Confirming will create two submitted requirements: one to revert all commits $1 published, and one copying the original item\'s content for re-registration.',
   '✓ ◇ 已发起取消发布：回退需求 ◇、复制需求 ◇': '✓ $1 publish cancelled: revert requirement $2, copy requirement $3',
+  // REQ-20261210-013 定时发布：提醒提示框的计划行（◇ = 计划编号 / 计划名称）与设置面板
+  // 读取失败前缀（◇ = 服务端 / 网络失败原因，既有失败前缀词条口径）
+  '计划 ◇ · ◇': 'Plan $1 · $2',
+  '定时发布设置读取失败：◇': 'Failed to load scheduled release settings: $1',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------

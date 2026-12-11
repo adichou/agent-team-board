@@ -17,6 +17,7 @@ import { i_gitActions as git } from './git.mjs';
 import { i_dispatchActions as dispatch } from './dispatch.mjs';
 import { i_buildActions as build } from './build.mjs';
 import { i_commandsActions as commands } from './commands.mjs';
+import { i_scheduledReleaseActions as scheduledRelease } from './scheduled-release.mjs';
 
-window.ATBActions = { application, app, clipboard, project, board, items, holds, tasks, confirms, settings, git, dispatch, build, commands };
+window.ATBActions = { application, app, clipboard, project, board, items, holds, tasks, confirms, settings, git, dispatch, build, commands, scheduledRelease };
 window.dispatchEvent(new Event('atb:actions-ready'));

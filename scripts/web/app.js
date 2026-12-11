@@ -116,6 +116,7 @@ function f_applicationActions() {
     renderBetaBadge: (...args) => f_renderBetaBadge(...args), // REQ-20261206-002：beta 徽标随健康结论增删
     renderBetaTitle: (...args) => f_renderBetaTitle(...args), // REQ-20261210-007：标签页标题 beta 字样随健康结论开合
     renderFeedbackEntry: (...args) => f_renderFeedbackEntry(...args), // REQ-20261126-002：反馈入口随健康载荷显隐
+    showScheduledReleaseReminder: (...args) => f_showScheduledReleaseReminder(...args), // REQ-20261210-013：定时发布提醒提示框
     renderConfirmArea: (...args) => f_renderConfirmArea(...args),
     paintSettingsView: () => f_paintSettingsView(f_$('#settingsView')),
     hideBoard: () => f_$('#board').classList.add('hidden')
@@ -704,6 +705,75 @@ function f_uiConfirm({ title, message = '', lines = [], confirmText = '确定', 
     confirmActive = close;
     ok.focus(); // 打开即聚焦确认按钮，Enter/Escape 可达
   });
+}
+
+/* ---------- 定时发布提醒提示框（REQ-20261210-013，全局面板层） ---------- */
+
+// 「定时发布提醒」自绘弹层：存在未发布的定时发布计划时由任务启动按钮（AI 分析 / AI 开发的
+// 「开始」「启动新一轮」）与主轮询（检测在途运行）两条路径触发，何时弹由定时发布域 action
+// 判定（同一（计划, 运行）只弹一次的记录归 action）。提示框不阻塞任何任务执行：仅展示计划
+// 与建议，「去发布」跳转发布模块版本计划、「知道了」仅关闭；点遮罩 / Esc 同「知道了」。
+// 同一时刻至多一个提醒框——再次提醒先收旧框，不叠加。
+let f_scheduledReleaseReminderEl = null;
+
+function f_closeScheduledReleaseReminder() {
+  const cur = f_scheduledReleaseReminderEl;
+  if (!cur) return;
+  f_scheduledReleaseReminderEl = null;
+  window.removeEventListener('keydown', cur.onKey, true);
+  cur.overlay.remove();
+}
+
+function f_showScheduledReleaseReminder({ plan, onGoRelease } = {}) {
+  if (!plan || !plan.id) return;
+  f_closeScheduledReleaseReminder(); // 单例：重复提醒先收旧框
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-wrap confirm-wrap';
+  const box = document.createElement('div');
+  box.className = 'modal confirm-box';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', '定时发布提醒');
+  const head = document.createElement('div');
+  head.className = 'confirm-title';
+  head.textContent = '定时发布提醒';
+  box.appendChild(head);
+  const planLine = document.createElement('div');
+  planLine.className = 'confirm-message';
+  planLine.textContent = `计划 ${plan.id} · ${plan.name || ''}`;
+  box.appendChild(planLine);
+  const adviseLine = document.createElement('div');
+  adviseLine.className = 'confirm-message';
+  adviseLine.textContent = '检测到定时发布计划尚未发布，建议先完成发布再继续。本次启动不受影响。';
+  box.appendChild(adviseLine);
+  const actions = document.createElement('div');
+  actions.className = 'modal-foot';
+  const goRelease = document.createElement('button');
+  goRelease.type = 'button';
+  goRelease.className = 'btn primary';
+  goRelease.textContent = '去发布';
+  goRelease.addEventListener('click', () => {
+    f_closeScheduledReleaseReminder();
+    onGoRelease?.(); // 跳转发布模块版本计划（导航归定时发布域 action 回调，不影响任务执行）
+  });
+  const know = document.createElement('button');
+  know.type = 'button';
+  know.className = 'btn';
+  know.textContent = '知道了';
+  know.addEventListener('click', () => f_closeScheduledReleaseReminder());
+  actions.appendChild(goRelease);
+  actions.appendChild(know);
+  box.appendChild(actions);
+  overlay.appendChild(box);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) f_closeScheduledReleaseReminder(); });
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); f_closeScheduledReleaseReminder(); }
+  };
+  window.addEventListener('keydown', onKey, true);
+  f_scheduledReleaseReminderEl = { overlay, onKey };
+  document.body.appendChild(overlay);
+  window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: overlay })); // 弹层打开即派发打开事件（语言翻译层据此就地翻译弹层文案）
+  know.focus();
 }
 
 /* ---------- 解除清理记录确认框（BUG-20261204-004，人工专属操作的最后一步） ---------- */
@@ -6381,7 +6451,12 @@ function f_bindBatchDrawer() {
     b.addEventListener('click', () => f_activateTaskPane(b.dataset.taskScope, b.dataset.taskPane));
   }
   const nextBtn = drawer.querySelector('#batchNext');
-  if (nextBtn) nextBtn.addEventListener('click', () => f_applicationActions().tasks.createBatchAndCopy());
+  // REQ-20261210-013：启动前定时发布提醒（存在未发布定时发布计划即弹；fire-and-forget，
+  // 查询与弹窗不阻塞创建——任务照常创建与执行）
+  if (nextBtn) nextBtn.addEventListener('click', (...args) => {
+    f_applicationActions().scheduledRelease.remindOnLaunch();
+    return f_applicationActions().tasks.createBatchAndCopy(...args);
+  });
   const recopy = drawer.querySelector('#batchRecopy');
   if (recopy) recopy.addEventListener('click', () => f_applicationActions().tasks.copyBatchPrompt('已复制提示词；请在当前项目的 Agent 会话粘贴发送'));
   const resumeCopy = drawer.querySelector('#batchResumeCopy');
@@ -6414,9 +6489,16 @@ function f_bindBatchDrawer() {
     return f_applicationActions().app.recopyContinuation();
   });
   const rfCreate = drawer.querySelector('#refineCreate');
-  if (rfCreate) rfCreate.addEventListener('click', (...args) => f_applicationActions().tasks.createRefineBatchAndCopy(...args));
+  // REQ-20261210-013：启动前定时发布提醒（同 #batchNext——fire-and-forget，不阻塞创建）
+  if (rfCreate) rfCreate.addEventListener('click', (...args) => {
+    f_applicationActions().scheduledRelease.remindOnLaunch();
+    return f_applicationActions().tasks.createRefineBatchAndCopy(...args);
+  });
   const rfNext = drawer.querySelector('#refineNext');
-  if (rfNext) rfNext.addEventListener('click', (...args) => f_applicationActions().tasks.createRefineBatchAndCopy(...args)); // 复用同一创建流程
+  if (rfNext) rfNext.addEventListener('click', (...args) => {
+    f_applicationActions().scheduledRelease.remindOnLaunch(); // REQ-20261210-013：同上，启动前提醒
+    return f_applicationActions().tasks.createRefineBatchAndCopy(...args);
+  }); // 复用同一创建流程
   const rfPause = drawer.querySelector('#refinePause');
   if (rfPause) rfPause.addEventListener('click', (...args) => f_applicationActions().tasks.toggleRefinePause(...args));
   const rfAbort = drawer.querySelector('#refineAbort');
@@ -7008,7 +7090,8 @@ function f_gitWorktreeNoteHtml() {
 }
 
 // REQ-20261210-006：「官网配置」分区随页面下线移除（入口 / 面板 / 读取保存接线一并下线，
-// 历史配置数据与后端接口不动）；设置页收敛为四类分区。
+// 历史配置数据与后端接口不动）；REQ-20261210-013 起设置页为五类分区（任务流程 / 定时发布 /
+// 上架目标 / Git 工作流 / 数据布局）。
 
 function f_dispatchSettingsAreaHtml() {
   if (!state.codex.settingsError) return '';
@@ -7024,18 +7107,21 @@ function f_paintSettingsView(view) {
   // REQ-20261031-001：左栏分类 + 单屏面板——点按切换当前面板，不做长页锚点滚动；
   // 重绘（保存、重试、单选变更）保持用户所在面板不弹回；代码规范不再提供界面配置
   // （规则以项目 eslint.config.mjs 接线为准）。REQ-20261210-006：左栏收敛为四类分区。
+  // REQ-20261210-013：「定时发布」分区插在「任务流程」之后（第五类分区）。
   const currentPanel = view.querySelector('.settings-panel:not([hidden])')?.id;
   view.innerHTML = `
     <div class="drawer-body settings-body">
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="设置分区">
           <button type="button" class="settings-nav-item" data-panel="settings-flow">任务流程</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-schedule">定时发布</button>
           <button type="button" class="settings-nav-item" data-panel="settings-target">上架目标</button>
           <button type="button" class="settings-nav-item" data-panel="settings-git">Git 工作流</button>
           <button type="button" class="settings-nav-item" data-panel="settings-layout">数据布局</button>
         </nav>
         <div class="settings-panels">
           <section class="settings-panel" id="settings-flow" hidden>${f_dispatchSettingsAreaHtml()}${f_taskSettingsAreaHtml()}</section>
+          <section class="settings-panel" id="settings-schedule" hidden>${f_scheduledReleaseSettingsHtml()}</section>
           <section class="settings-panel" id="settings-target" hidden>${f_releaseTargetSettingsHtml()}</section>
           <section class="settings-panel" id="settings-git" hidden>${f_gitWorkflowAreaHtml()}</section>
           <section class="settings-panel" id="settings-layout" hidden>${f_layoutMigrationAreaHtml()}</section>
@@ -7065,6 +7151,51 @@ function f_bindSettingsNav(view) {
 }
 
 const releaseTargetSettings = {};
+
+// REQ-20261210-013 设置页「定时发布」面板（settings-schedule）：启用开关（默认开启）+ 发布周期
+// 下拉（每 1～4 周，默认每 1 周）+ 固定触发时刻说明（不可编辑）+ 底部「保存」与就近状态文字。
+// 读写走既有 /api/tasks/settings 通道（scheduledRelease 分区局部保存）；周期非法值页面控件无法
+// 表达（服务契约直发场景由服务端整体拒绝），保存失败时就近展示服务端原因、已填值保留可重试。
+// 加载 / 失败态沿「任务流程」面板既有形态：加载骨架 / 错误提示 + 重试按钮。
+function f_scheduledReleaseSettingsHtml() {
+  const tasks = state.tasks || {};
+  if (tasks.loading && tasks.settings == null) {
+    return `
+    <section class="cx-config scheduled-release-settings" aria-busy="true">
+      <p class="muted small">正在加载定时发布设置…</p>
+    </section>`;
+  }
+  if (tasks.settings == null) {
+    return `
+    <section class="cx-config scheduled-release-settings">
+      <div class="notice err">定时发布设置读取失败：${f_esc(tasks.error || '未知原因')} <button type="button" class="btn small" id="ssRetry">重试</button></div>
+    </section>`;
+  }
+  const sr = (tasks.settings && tasks.settings.scheduledRelease) || { enabled: true, intervalWeeks: 1 };
+  const option = (n) => `<option value="${n}"${Number(sr.intervalWeeks) === n ? ' selected' : ''}>每 ${n} 周</option>`;
+  return `
+    <section class="cx-config scheduled-release-settings" aria-label="定时发布">
+      <h3 style="margin:0 0 4px">定时发布</h3>
+      <p class="muted small" style="margin:2px 0 8px">到点自动创建发布计划；存在未发布的定时发布计划时，AI 分析或 AI 开发执行前看板会提醒先完成发布。</p>
+      <div class="ts-block">
+        <label class="field-inline">
+          <input type="checkbox" id="ssEnabled" aria-label="启用定时发布"${sr.enabled === true ? ' checked' : ''}> 启用定时发布
+        </label>
+        <p class="muted small" style="margin:2px 0 0">开启后到点（每周六 09:00）自动创建发布计划；关闭后不再自动创建，已有计划照常走发布流程。</p>
+        <label class="field" style="margin-top:8px">发布周期
+          <select id="ssWeeks" aria-label="发布周期">${f_SCHEDULE_RELEASE_WEEK_OPTIONS.map(option).join('')}</select>
+        </label>
+        <p class="muted small" style="margin:4px 0 0">触发时刻：每周六 09:00（看板所在机器当地时间）自动创建发布计划</p>
+      </div>
+      <div class="dep-toolbar">
+        <button type="button" class="btn primary" id="ssSave">保存</button>
+        <span class="muted small" id="ssStatus" role="status">已加载设置</span>
+      </div>
+    </section>`;
+}
+
+// 发布周期可选周数（与 task-settings 的 1～4 周口径同源；页面控件只提供合法值，最长 4 周）。
+const f_SCHEDULE_RELEASE_WEEK_OPTIONS = [1, 2, 3, 4];
 // REQ-20261210-009：上架目标增加 NPM。已配置 npm 发布（package.json 的 name + publishConfig.registry）
 // 时锁定为 NPM——顶部弱化信息条说明原因、其余两项禁用、保存仍可用；未配置项目选 NPM 出现代创建
 // 需求条目提示（在途「创建中…」/ 成功单号 / 失败原因三态反馈），不自动创建。
@@ -7186,6 +7317,32 @@ function f_bindSettingsView(view) {
     } finally {
       trtSave.disabled = false;
       trtSave.textContent = '保存';
+    }
+  });
+  // REQ-20261210-013 「定时发布」分区：编辑未保存提示 + 保存（scheduledRelease 分区局部提交，
+  // 服务端整体拒绝非法值时就近展示原因、已填值保留可修正重试）
+  const ssStatus = view.querySelector('#ssStatus'), ssSave = view.querySelector('#ssSave');
+  view.querySelector('#ssRetry')?.addEventListener('click', () => f_renderSettingsView());
+  for (const id of ['#ssEnabled', '#ssWeeks']) {
+    view.querySelector(id)?.addEventListener('change', () => { if (ssStatus) ssStatus.textContent = '有未保存的更改'; });
+  }
+  ssSave?.addEventListener('click', async () => {
+    const scheduledRelease = {
+      enabled: view.querySelector('#ssEnabled')?.checked === true,
+      intervalWeeks: Number(view.querySelector('#ssWeeks')?.value || 1),
+    };
+    ssSave.disabled = true;
+    ssSave.textContent = '保存中…';
+    try {
+      // 保存走设置域桥接 action（读改收敛归 action：POST /api/tasks/settings 的
+      // scheduledRelease 分区局部保存，服务端返回后收敛本地设置供重开面板回显）
+      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { scheduledRelease });
+      if (ssStatus) ssStatus.textContent = '已保存';
+    } catch (e) {
+      if (ssStatus) ssStatus.textContent = `保存失败：${e.message}`;
+    } finally {
+      ssSave.disabled = false;
+      ssSave.textContent = '保存';
     }
   });
   for (const [id, kind] of [['#lmRetry', 'layout'], ['#gwRetry', 'git']]) view.querySelector(id)?.addEventListener('click', () => f_applicationActions().app.retrySettingsSection(kind, paint));
