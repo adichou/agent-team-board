@@ -40,8 +40,22 @@ ok 10 - SC-10 英文界面截图文案同步
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T01:56:29.522Z · /Users/adichou/Documents/src/agent-team-board · b91bc0f6a2c6ce87b68df7fb95540323fa3dd982 · `node --test --test-name-pattern ^(?:SC-01 反馈面板提供截图添加区且随打开复位|SC-02 选择图片按序入列显示缩略图并支持移除|SC-03 粘贴图片自动命名入列|SC-04 带截图反馈附件按字节落盘并写入引用行|SC-05 Bug 反馈截图与自动日志共存|SC-06 反馈截图大图预览开关|SC-07 截图格式大小张数校验|SC-08 服务过旧拦截带截图提交并给自愈指引|SC-09 提交失败保留截图与输入重试不重复落单|SC-10 英文界面截图文案同步)$ scripts/tests/ui/requirements/feedback-shot-req-20261210-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 反馈面板提供截图添加区且随打开复位
+ok 2 - SC-02 选择图片按序入列显示缩略图并支持移除
+ok 3 - SC-03 粘贴图片自动命名入列
+ok 4 - SC-04 带截图反馈附件按字节落盘并写入引用行
+ok 5 - SC-05 Bug 反馈截图与自动日志共存
+ok 6 - SC-06 反馈截图大图预览开关
+ok 7 - SC-07 截图格式大小张数校验
+ok 8 - SC-08 服务过旧拦截带截图提交并给自愈指引
+ok 9 - SC-09 提交失败保留截图与输入重试不重复落单
+ok 10 - SC-10 英文界面截图文案同步
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-008/1796954092341-8604e7ff`。
