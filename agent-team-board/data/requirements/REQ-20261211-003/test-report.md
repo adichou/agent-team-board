@@ -32,8 +32,14 @@ ok 2 - SC-2 批量提交徽标用例整文件门禁：全部通过且目标用�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T22:49:46.188Z · /Users/adichou/Documents/src/agent-team-board · 7113f749661253f63fda758ca5d1b58f3b682939 · `node --test --test-name-pattern ^(?:SC-1 审核失败提示用例整文件门禁：全部通过且目标用例低于1500毫秒|SC-2 批量提交徽标用例整文件门禁：全部通过且目标用例低于1500毫秒)$ scripts/tests/ui/board/timer-real-wait-gate-req-20261211-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1 审核失败提示用例整文件门禁：全部通过且目标用例低于1500毫秒
+ok 2 - SC-2 批量提交徽标用例整文件门禁：全部通过且目标用例低于1500毫秒
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261211-003/1797029278474-bde0828d`。
