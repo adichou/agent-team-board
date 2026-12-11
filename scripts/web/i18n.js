@@ -34,50 +34,12 @@ const EN = {
   "停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止": "Stop dispatching further items; this round's records are kept; stop in-flight subagents in their own sessions",
   "✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送": "✓ Dispatch prompt copied; paste it into an Agent session of this project",
   '已计划队列（最旧优先）：◇——运行中新置计划的条目自动进入队列。开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空（复制成功 ≠ 执行中，登记运行后才算执行中）；提示词通用，可在任意一种 Agent 会话粘贴执行。': 'Planned queue (oldest first): $1 — items planned while running join automatically. Starting a round = copy the dispatch prompt and paste it into an Agent session; subagents keep claiming until the queue is empty (copied ≠ running; it counts as running only after the run is registered). The prompt is agent-agnostic and can run in any Agent session.',
-  // REQ-20260908-024 AI 测试 loop：任务页签「AI 测试」分区、待测试档入口、启动区 / 运行面板、记录逐条绿红、
-  // 终止确认框、读取失败说明，以及面板「开始」被服务端拒绝的两类原因（toast；带编号的拼接句见 EN_DYNAMIC）
-  "AI 测试": "AI testing",
-  "▶ AI 测试": "▶ AI testing",
-  "AI 测试 loop": "AI testing loop",
-  "点击跳到任务页「AI 测试」分区：AI 测试给待测试条目只补用例，与勾选无关": "Jump to the AI testing section of the Tasks page: AI testing adds test cases only for items awaiting test, independent of checkboxes",
-  "暂无待测试条目：条目开发上报后进入待测试队列": "No items awaiting test: items enter the queue once their development is reported",
-  "复制调度提示词并开始一轮（子代理以 QA 身份只补用例、不改业务实现）": "Copy the dispatch prompt and start a round (subagents act as QA: they add test cases only and never change business code)",
   "复制调度提示词，粘贴到任意 Agent 会话即可开始领取": "Copy the dispatch prompt and paste it into any Agent session to start claiming",
-  "AI 测试面板加载中…": "Loading the AI testing panel…",
-  "暂无待测试条目：开发上报后的条目会自动进入队列。": "No items awaiting test: items enter the queue automatically once their development is reported.",
-  "（空，等待条目开发上报）": "(empty, waiting for items to be reported)",
-  "可领": "Claimable",
-  "新用例": "New cases",
-  "绿": "Green",
-  "红": "Red",
-  "新增用例": "Cases added",
   "合回": "Merge",
   "流转": "Transition",
   "已合回": "Merged back",
-  "合回待补做": "Merge pending",
-  "无合回步骤": "No merge step",
-  "已退回已计划": "Returned to planned",
-  "停在待测试": "Stays in test",
-  "退回失败": "Return failed",
-  "等待子代理回执": "Waiting for the subagent's receipt",
-  "已用时长": "Time elapsed",
-  "等待合回补做": "Waiting for the merge to be completed",
-  "已开始一轮：等待调度会话领取": "Round started: waiting for the dispatcher session to claim",
-  "任务已人工终止：停止派发后续项；在途子代理请在对应子代理会话人工停止；之后可以再点「开始」开新一轮。": "Task aborted manually: no further items are dispatched; stop in-flight subagents in their own sessions. You can click \"Start\" again to begin a new round.",
-  "本轮待测试队列已处理完毕：可再点「开始」开新一轮（运行中新上报的条目会重新进入队列）。": "This round has drained the items-awaiting-test queue: click \"Start\" to begin a new round (items reported while the round was running re-enter the queue).",
-  "AI 测试只补用例、不改业务实现：新用例有红灯时，合回后条目自动退回「已计划」交 AI 开发修正；全绿则停在「待测试」等人工确认完成。": "AI testing adds test cases only and never changes business code: when a new case is red, the item automatically returns to Planned after the merge so AI development can fix it; when all are green it stays In test, waiting for a human to confirm completion.",
-  "终止 AI 测试任务？": "Abort AI testing task?",
-  "确认后停止派发后续项：不再领取下一项，本轮全部处理记录保留；在途测试不受影响（子代理仍可交回执，新用例照常核验、合回）。在途子代理需在对应 Agent 会话人工停止。之后可以再点「开始」开新一轮。": "After confirming, no further items are dispatched: the next item is no longer claimed and all records of this round are kept; the in-flight test is unaffected (the subagent can still submit its receipt, and its new cases are verified and merged as usual). Stop in-flight subagents manually in their own Agent sessions. You can click \"Start\" again afterwards to begin a new round.",
-  "当前没有待测试条目：条目开发上报（atb report）后进入待测试队列": "No items awaiting test: items enter the queue once their development is reported (atb report)",
-  "当前没有待测试条目：有条目的新用例已核验通过、合回等待定时测试结束后自动补做": "No items awaiting test: some items have verified new cases whose merge is waiting for the scheduled test run to end",
   // BUG-20261206-002：AI 开发被拒的裸原因（不带括号说明）；追加的拷贝结果句见 EN_DYNAMIC
   "已有进行中的任务：同一时间只有一轮执行": "Already running: only one round runs at a time",
-  "已有进行中的任务：同一时间只有一轮执行（在途运行未收尾：等待子代理交回执；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）": "Already running: only one round runs at a time (the in-flight run has not closed out: wait for the subagent's receipt; to continue this round in a new session click \"Copy dispatch prompt\"; to start over, click \"End this round\" first)",
-  "已有进行中的任务：同一时间只有一轮执行（本轮已开始、等待调度会话领取；要在新会话继续本轮请点「复制调度提示词」，要重新开一轮请先「终止本轮」）": "Already running: only one round runs at a time (the round has started and is waiting for the dispatcher session to claim; to continue it in a new session click \"Copy dispatch prompt\"; to start over, click \"End this round\" first)",
-  // REQ-20260908-024 规格 8 第 4 条：按条目发起（队列行入口按钮 / 悬停说明 / 复制失败提示）
-  "按条目发起": "Start for this item",
-  "为该条目发起 AI 测试：本轮只领取并测试该条目，该条收尾后本轮自动结束": "Start AI testing for this item: this round claims and tests only this item, and the round ends automatically once the item is finished",
-  "任务已发起，但复制失败：请到提示词分区选中提示词手动复制，或点「重新复制」（不会产生新任务）": "The task was started, but the copy failed: select and copy the prompt manually in the Prompt pane, or click \"Recopy\" (this does not create a new task)",
   // REQ-20261125-005 独立工作区：切换按钮 / 提示条 / 卡片标注 / 基本信息格 / 运行记录一格
   "复制给 Agent": "Copy for Agent",
   "同步目标分支时遇到 Git 内容冲突": "Git reported a content conflict while merging the target branch",
@@ -893,9 +855,6 @@ const EN = {
   '归属': 'Parent',
   '当前': 'Current',
   '当前执行': 'Current run',
-  // REQ-20261204-007 AI 测试面板「当前运行」区块：标题标签与没有在途运行时的空态说明
-  '当前运行': 'Current runs',
-  '没有在途运行：等待调度会话领取': 'No in-flight runs: waiting for the dispatcher session to claim',
   '当前条目': 'Current item',
   '当前目录路径': 'Current directory path',
   '当前筛选与搜索下没有匹配的任务。': 'No tasks match the current filter and search.',
@@ -1975,14 +1934,6 @@ const EN = {
   '断言失败（没问题）': 'failed (verified)',
   '不稳定（先通过后失败）': 'unstable (passed then failed)',
   '未真正执行（复跑轮次缺结果）': 'not actually run (missing from a rerun)',
-  // REQ-20261204-008 AI 测试上报状态：待测试档卡片徽标 / 详情头部与下属 Bug 行标记（「待测试」
-  // 沿用上方既有词条）与详情提示条三态；徽标悬停说明（title 属性）与提示条按中文原文静态精确翻译
-  '测试中': 'Testing',
-  '已测试': 'Tested',
-  '⚑ AI 测试进行中：AI 测试子代理正在对照规格补用例。': '⚑ AI testing in progress: the AI testing subagent is adding test cases against the spec.',
-  '⚑ AI 测试已完成，请人工测试并确认完成。': '⚑ AI testing finished: please test manually and confirm completion.',
-  'AI 测试进行中：AI 测试子代理正在对照规格补用例': 'AI testing in progress: the AI testing subagent is adding test cases against the spec',
-  'AI 测试已完成：等待人工测试并确认完成': 'AI testing finished: waiting for manual testing and completion confirmation',
   // REQ-20261210-002 待测试条目已合入 / 未合入：徽标（文案与悬停说明）、取消合入按钮与弹窗
   //（标题 / 说明 / 原因选项 / 按钮；带条目编号与两个新单号的拼接句见 EN_DYNAMIC）
   '已合入': 'Merged',
@@ -2294,27 +2245,6 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
-  // REQ-20260908-024 AI 测试 loop：带插值的句子（启动区队列预览 / 队列与不可领计数 / 面板读取失败原因 /
-  // 新增用例绿红计数 / 状态行开始时间 / 开一轮与终止的 toast / 队列已空且含不可领清单的服务端原因）
-  '待测试队列（按上报时间最旧优先）：◇——运行中新上报的条目自动进入队列。AI 测试以 QA 身份对待测试条目只补用例：对照规格补缺、头脑风暴补路径分支，红灯就是找到的问题。开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空（复制成功 ≠ 执行中，登记运行后才算执行中）。': 'Items awaiting test (oldest report first): $1 — items reported while the round is running join the queue automatically. AI testing acts as QA on items awaiting test and only adds test cases: it fills gaps against the spec and brainstorms missed paths and branches; a red case is a problem found. Starting a round = copy the dispatch prompt and paste it into an Agent session; subagents keep claiming until the queue is empty (copied ≠ running; it counts as running only after the run is registered).',
-  '待测试队列（可领 ◇ 项）': 'Items awaiting test ($1 claimable)',
-  '另有 ◇ 项暂不可领取': 'Another $1 item(s) not claimable yet',
-  'AI 测试面板读取失败：◇': 'Failed to load the AI testing panel: $1',
-  'AI 测试面板刷新失败：◇（显示的是上一次读取的结果）': 'AI testing panel refresh failed: $1 (showing the last successfully loaded result)',
-  '绿 ◇ / 红 ◇': 'Green $1 / Red $2',
-  '子代理模式（提示词通用，任意 Agent 会话可执行） · 开始 ◇': 'Subagent mode (agent-agnostic prompt; any Agent session can run it) · started $1',
-  '✓ AI 测试任务已创建、提示词已复制，请在当前项目的 Agent 会话粘贴发送（待测试候选 ◇；状态：待启动）': '✓ AI testing task created and prompt copied; paste it into an Agent session of the current project ($1 candidates awaiting test; status: prepared)',
-  '✓ 已终止 AI 测试任务：◇': '✓ AI testing task aborted: $1',
-  '当前没有待测试条目：暂不可领取——◇': 'No items awaiting test: not claimable yet — $1',
-  // REQ-20261204-007 AI 测试并行（上限 10）：核对提示随面板概况展示的动态拼接句（在途数 / 上限为插值；
-  // 「有 ◇ 个可领取…」为既有服务端句，此前缺英文词条，随本单一并补齐）
-  '在途运行未收尾（共 ◇ 个）：等待子代理交回执（atb test done / fail / release）后再核对': "In-flight run(s) have not closed out ($1 total): wait for the subagents' receipts (atb test done / fail / release), then check again",
-  '在途运行已满 ◇ 个：等待任一在途子代理交回执（atb test done / fail / release）释放名额后再核对': 'In-flight runs have reached the limit of $1: wait for any in-flight subagent to submit its receipt (atb test done / fail / release) and free a slot, then check again',
-  '在途 ◇ 个、未达上限 ◇：继续派发——执行 atb test next 领取下一条': '$1 run(s) in flight, below the limit of $2: keep dispatching — run atb test next to claim the next item',
-  '有 ◇ 个可领取的待测试条目：执行 atb test next 领取': '$1 claimable item(s) awaiting test: run atb test next to claim',
-  // REQ-20260908-024 规格 8 第 4 条：按条目发起（成功 toast / 服务端带编号与原因的拒绝提示）
-  '✓ 已按条目发起 AI 测试、提示词已复制，请在当前项目的 Agent 会话粘贴发送（本轮只领取并测试 ◇；该条收尾后本轮自动结束）': '✓ AI testing started for this item and prompt copied; paste it into an Agent session of the current project (this round claims and tests $1 only; the round ends automatically once the item is finished)',
-  '条目 ◇ 现在不能发起 AI 测试（◇）': 'AI testing cannot be started for item $1 right now ($2)',
   // BUG-20261129-008：重新复验确认框里带提交号的两行
   // REQ-20261206-001 强制收尾：确认框的身份行、字数、成功提示，与运行记录的人工收尾标注
   '条目：◇ · 运行：◇ · 占用者：◇': 'Item: $1 · Run: $2 · Owner: $3',

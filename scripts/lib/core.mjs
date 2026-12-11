@@ -1321,25 +1321,25 @@ export function i_resumeItemToPlanned(dataDir, id, { by, note = '' } = {}) {
   return st;
 }
 
-// REQ-20260908-024 AI 测试红灯退回已计划的系统专用通路：in-progress（已上报待测试）→ planned。
-// AI 测试 loop 的新用例里有红灯（QA 找到问题）且已合回来源分支后，由系统调用——与
+// 系统专用通路：已上报待测试（in-progress 且带完成标记）→ planned。由系统在合回后需要把条目
+// 送回已计划时调用（如任务面板强制收尾经 f_forceCloseoutItemToPlanned 复用）——与
 // i_resumeItemToPlanned 同一种做法：不经通用 setStatus 的 Agent 入口，Agent 仍不能把条目置为已计划
 // （atb status <ID> planned 的守卫拦截不变）。前置：条目必须是「待测试」（in-progress 且带上报标记）；
 // 待人工决策中、带未作答分析确认记录时拒绝（与人工退回已计划同口径，不得借退回绕过决策闭环）。
 // 清理与人工退回同口径：owner 清空、完成标记与测试报告标记清除、认领锁删除、手工实施占用释放、
 // history 留痕（by 记调用方给定的 system）。
-export function i_returnReportedItemToPlanned(dataDir, id, { by = 'system', note = '' } = {}) {
+function f_returnReportedItemToPlanned(dataDir, id, { by = 'system', note = '' } = {}) {
   const { dir } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
   if (st.status !== 'in-progress' || !st.agentCompletedAt) {
-    throw new i_AtbError(`${id} 不是待测试的条目（当前 ${st.status || '未知'}），不能按 AI 测试结果退回已计划`);
+    throw new i_AtbError(`${id} 不是待测试的条目（当前 ${st.status || '未知'}），不能按系统通路退回已计划`);
   }
   const hold = i_activeHoldOf(dataDir, id);
   if (hold) {
     const n = i_unansweredCount(hold);
     throw new i_AtbError(
       `${id} 待人工决策中（${n} 项未答，${hold.declaredBy || 'worker'} 声明）：` +
-      '请先在 Status Board「待人工确认」补齐决策并复工，不得借 AI 测试退回绕过决策闭环'
+      '请先在 Status Board「待人工确认」补齐决策并复工，不得借系统退回绕过决策闭环'
     );
   }
   const confirmRec = i_confirmOf(dataDir, id);
@@ -1357,7 +1357,7 @@ export function i_returnReportedItemToPlanned(dataDir, id, { by = 'system', note
   st.agentCompletedAt = null;
   st.lastReport = null;
   st.updatedAt = now;
-  f_pushHistory(st, from, 'planned', by, note || 'AI 测试发现红灯用例，系统退回已计划');
+  f_pushHistory(st, from, 'planned', by, note || '系统退回已计划');
   i_writeStatus(dir, st);
   i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
   f_releaseImplLockForManual(dataDir, id);
@@ -1414,12 +1414,12 @@ export function i_completeItemOnRelease(dataDir, id, { by = 'release', note = ''
 }
 
 // 私有：任务面板强制收尾时把条目送回已计划（REQ-20261206-001，经注册交给 batch 调用）。
-// 已上报的条目走 i_returnReportedItemToPlanned（同时清除上报标记），其余走 i_resumeItemToPlanned；
+// 已上报的条目走 f_returnReportedItemToPlanned（同时清除上报标记），其余走 i_resumeItemToPlanned；
 // 两条都是现成的系统专用通路：清空认领者、删除认领锁、history 留痕，不改 Agent 可用的流转表。
 function f_forceCloseoutItemToPlanned(dataDir, id, { by, note = '' } = {}) {
   const st = i_readStatus(i_resolveItemDir(dataDir, id).dir);
   return st.agentCompletedAt
-    ? i_returnReportedItemToPlanned(dataDir, id, { by, note })
+    ? f_returnReportedItemToPlanned(dataDir, id, { by, note })
     : i_resumeItemToPlanned(dataDir, id, { by, note });
 }
 

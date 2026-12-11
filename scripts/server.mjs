@@ -36,9 +36,6 @@ import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, 
 import { i_assertBetaRebuildable, i_assertPlanVersion, i_betaView, i_completeBeta, i_createBetaAdapter, i_fixBetaCapabilities, i_planVersionOf, i_recoverBeta, i_runBetaPush, i_runStorefront, i_storefrontView, i_syncWhatsNewFromChangelog } from './lib/beta-flow.mjs';
 import { i_layoutState, i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
 import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_resetRefineLoop, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
-// REQ-20260908-024 AI 测试 loop（待测试条目只补用例）：开一轮的准入、终止、核对、提示词、队列与运行记录
-// REQ-20261204-007：在途运行展示视图（面板「当前运行」列表，最多 10 个并行）
-import { i_abortTestLoop, i_activeTestRunViews, i_attachTestStates, i_checkTestLoop, i_listTestLoopRuns, i_startTestRound, i_testLoopPrompt, i_testQueueView } from './lib/test-store.mjs';
 import { i_createSummaryRun, i_finishSummaryRun, i_getSummaryRun, i_latestSummaryRun, i_summaryBrief, i_summaryMarksForVer, i_summaryRunView, i_unfinishedSummaryRuns } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
 import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latestTranslateRun, i_translateBrief, i_translateMarksForVer, i_translateRunView, i_unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
@@ -3523,87 +3520,6 @@ async function f_handleApi(req, res, u, pathname) {
     return f_sendJson(res, 200, { ...r });
   }
 
-  // ---------- AI 测试（REQ-20260908-024）：第三套实时 loop——Agent 以 QA 身份给待测试条目只补用例 ----------
-  // 待测试 = status 为 in-progress 且已上报（agentCompletedAt）；领取与回执走 atb test next / done / fail / release，
-  // 这里只有面板需要的五个接口（开一轮、终止本轮、调度提示词、当前轮、运行记录）。不进状态机、不占实施互斥。
-
-  if (req.method === 'POST' && pathname === '/api/test/create') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    // REQ-20260908-024 规格 8 第 4 条：body.itemId 非空 = 「按条目发起」——为指定条目开指定轮（同一时间
-    // 仍只有一轮执行；该条目此刻不可领时带编号与原因拒绝）；不带编号按原「开始」口径开整轮。
-    const itemId = typeof body?.itemId === 'string' && body.itemId.trim() ? body.itemId.trim() : null;
-    const started = i_startTestRound(dataDir, itemId ? { itemId } : {});
-    return f_sendJson(res, 200, {
-      ok: true,
-      created: true,
-      mode: 'subagent',
-      agent: 'subagent',
-      ...(itemId ? { itemId, specifiedRound: true } : {}),
-      counts: { candidates: i_checkTestLoop(dataDir).counts.remaining, ...(itemId ? { specifiedItemId: started.specifiedItemId } : {}) },
-      prompt: i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot: root, itemId })),
-    });
-  }
-
-  if (req.method === 'POST' && pathname === '/api/test/abort') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const r = i_abortTestLoop(dataDir);
-    return f_sendJson(res, 200, r);
-  }
-
-  if (req.method === 'GET' && pathname === '/api/test/prompt') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    // 提示词实时生成（领取即开一轮，无批次账本可读）
-    return f_sendJson(res, 200, { prompt: i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot: root })) });
-  }
-
-  if (req.method === 'GET' && pathname === '/api/test/current') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    // loop 视图：运行状态由运行账本、本轮状态与条目状态推导。尚未开始、或本轮已结束 / 已终止且没有任何
-    // 运行记录时回 batch: null（面板呈现启动区 = 未运行）
-    const check = i_checkTestLoop(dataDir);
-    const records = i_listTestLoopRuns(dataDir, { offset: 0, limit: 5 });
-    const { queue, skipped } = i_testQueueView(dataDir);
-    // REQ-20261204-007：在途运行以列表带出（标题 / 开始时间齐全，供「当前运行」区块逐行展示）；
-    // counts.active 是实际在途运行数（上限 10），不再恒为 0/1
-    const actives = i_activeTestRunViews(dataDir);
-    const counts = { ...check.counts, active: actives.length };
-    const idlePanel = !actives.length && records.total === 0 && !['running', 'merging'].includes(check.status);
-    if (idlePanel) return f_sendJson(res, 200, { batch: null, stats: { candidates: counts.remaining, total: counts.total }, queue, skipped });
-    const aborted = check.status === 'aborted';
-    return f_sendJson(res, 200, {
-      batch: {
-        mode: 'subagent',
-        status: check.status,
-        pauseRequested: false, // loop 没有暂停（终止后可再开始）
-        createdAt: check.startedAt || (records.records.length ? records.records[records.records.length - 1].at : null),
-        lastActivityAt: records.records.length ? records.records[0].at : null,
-        abortRequested: aborted,
-        aborted,
-        prompt: i_normalizePromptForDisplay(i_testLoopPrompt(dataDir, { projectRoot: root })),
-        startedAt: check.startedAt,
-        finishedAt: check.finishedAt,
-      },
-      current: actives,
-      counts,
-      records: records.records,
-      recordsTotal: records.total,
-      queue,
-      skipped,
-      nextAction: check.nextAction,
-      notice: check.notice ?? null,
-      stats: { candidates: counts.remaining, total: counts.total },
-    });
-  }
-
-  if (req.method === 'GET' && pathname === '/api/test/records') {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const offset = Math.max(0, Number(u.searchParams.get('offset') || 0) || 0);
-    const limit = Math.min(100, Math.max(1, Number(u.searchParams.get('limit') || 20) || 20));
-    const r = i_listTestLoopRuns(dataDir, { offset, limit });
-    return f_sendJson(res, 200, { ...r });
-  }
-
   // REQ-20261201-012：批次专属操作随批次机制取消
   if (req.method === 'POST' && (pathname === '/api/refine/pause' || pathname === '/api/refine/retry')) {
     throw new i_AtbError('批次机制已移除（REQ-20261201-012）：分析侧不再有「暂停 / 重新执行」——条目恢复可领状态后，下一次 refine next 自动领取');
@@ -3676,9 +3592,6 @@ async function f_handleApi(req, res, u, pathname) {
           };
         }
       }
-      // REQ-20261204-008：待测试条目按 AI 测试运行账本附加展示状态（testing / tested），与队列过滤
-      // 读同一份运行事实（test-store 既有跳过原因口径）；账本缺失或记录损坏按无标记降级，不阻断看板。
-      i_attachTestStates(dataDir, data.items);
       // REQ-20261210-002：待测试条目附加已合入 / 未合入判定（合回账本 phase=committed 留痕），
       // 列表卡片徽标随轮询刷新；没有待测试条目时不读账本（core 内零额外开销）。
       i_attachMergeStates(dataDir, data.items);
@@ -4222,9 +4135,6 @@ async function f_handleApi(req, res, u, pathname) {
       const rs = i_refineStateOf(dataDir, id);
       detail.refineState = rs || 'unrefined';
     }
-    // REQ-20261204-008：详情主体与下属 Bug 按同一份 AI 测试运行账本逐项附加展示状态
-    //（testing / tested；无标记不带字段，前端按「待测试」呈现），一次读账本避免逐条重复扫描。
-    i_attachTestStates(dataDir, [detail, ...(Array.isArray(detail.bugs) ? detail.bugs : [])]);
     // REQ-20261124-007：基本信息「AI 开发前的用例执行情况」——最近一次成功分析上报的用例核验
     // 结果（只读运行账本；查看不重跑测试、不改写账本；失败 / 取消轮次保持上一次成功记录，
     // 无证据返回 null 由前端按空态显示）

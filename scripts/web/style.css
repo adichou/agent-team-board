@@ -697,8 +697,8 @@ span.state { color: var(--sc); font-weight: 650; }
   flex: none;
 }
 /* REQ-20261210-002 已合入 / 未合入徽标：与 .flag 同款描边胶囊（未合入中性灰取 --muted，
-   已合入沿用 .flag.ok-flag 的完成绿配色）；类名独立（merge-flag），不占用既有 .flag——
-   既有用例按 .flag 定位 AI 测试状态徽标，混入新徽标会改变其断言对象。 */
+   已合入沿用完成绿配色，变量与 .flag.ok 同族）；类名独立（merge-flag），不占用既有 .flag——
+   既有用例按 .flag 定位「待测试」状态标记，混入新徽标会改变其断言对象。 */
 .merge-flag {
   margin-left: auto;
   font-size: 11px;
@@ -2226,14 +2226,6 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   border-top: 1px solid var(--border); padding-top: 10px; margin-top: 12px; font-size: 13px;
 }
 .task-stats b { font-weight: 600; margin-left: 4px; }
-/* REQ-20260908-024 AI 测试 loop：合回待补做的状态胶囊；本轮记录里逐条绿红的新增用例 */
-.chip.batch-st.s-merging { background: var(--info-bg); color: var(--info-text); }
-.qa-cases { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 160px; }
-.qa-case { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.qa-case .chip { flex: none; font-size: 11px; }
-.qa-case.qa-green .chip { background: var(--ok-bg); color: var(--ok-text); }
-.qa-case.qa-red .chip { background: rgba(220, 38, 38, 0.12); color: var(--warn); }
-.qa-case-name { font-size: 12px; overflow-wrap: anywhere; }
 .task-queue { margin-top: 14px; }
 .task-queue-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .task-queue-item {
@@ -4752,9 +4744,6 @@ dl.bld-beta-facts dd { margin: 0; }
 /* REQ-20261125-005 独立工作区：卡片标注、提示条、工作区路径与文档错误态（沿用既有 flag / notice 变量） */
 .wt-flag { cursor: pointer; }
 .flag.info-flag { background: var(--info-bg, rgba(59, 130, 246, 0.14)); color: var(--info-fg, #1d4ed8); border: 1px solid var(--info-border, rgba(59, 130, 246, 0.35)); }
-/* REQ-20261204-008 AI 测试「已测试」完成绿胶囊：复用既有 ok 变量（写法参照 .mkt-review-flag.ok），
-   边框随 currentColor 取完成绿，深浅色随系统。 */
-.flag.ok-flag { background: var(--ok-bg); color: var(--ok-text); }
 .wt-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 12px 0; }
 .wt-notice .wt-path { user-select: text; }
 .wt-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; user-select: text; }
