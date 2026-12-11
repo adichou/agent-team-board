@@ -621,6 +621,13 @@ const EN = {
   '将把整个项目工作区切换至 dev 分支。若 dev 不存在，将先创建再切换。仅本地操作，不 push。': 'Switches the whole project workspace to the dev branch. If dev does not exist yet, it is created first and then switched to. Local operations only, no push.',
   '切换至 dev': 'Switch to dev',
   '✓ 已切换至 dev 分支': '✓ Switched to the dev branch',
+  // REQ-20261210-010 Git 工作流面板「独立工作区（worktree）说明」折叠区：摘要行 + 四段正文
+  // （说明讲机制本身，正常仓库与非 git 仓库共用同一份；段落里的尖括号为正文事实词原文）
+  '独立工作区（worktree）说明': 'Separate workspace (worktree) notes',
+  '每张开发中的条目有独立工作区：认领时以 dev 最新提交为起点，在 <项目目录>-worktrees/<条目编号>/ 检出，工作分支为 atb/<条目编号>；开发改动只落工作区，看板主目录保持干净。': 'Each item in development has its own separate workspace: when claimed it is checked out at <project dir>-worktrees/<item id>/ from the latest commit on dev, with the working branch atb/<item id>; development changes stay in the workspace only and the board folder remains clean.',
+  '上报完成时改动整理成提交并快进合回 dev，合回后删除工作区。': 'When development is reported, the changes are gathered into commits and fast-forward merged back into dev; the workspace is removed after the merge.',
+  '无法正常收口或交回分析时，现场提交到书签分支 atb/parked/<条目编号>，工作区保留，复工后继续使用。': 'If close-out fails or the item is returned to analysis, the changes are committed as-is to the bookmark branch atb/parked/<item id> and the workspace is kept for resuming.',
+  '工作区登记在 runtime/workspaces/，仅本机留存，不推送远端；删除条目时会一并清理关联工作区。': 'Workspaces are registered in runtime/workspaces/, kept on this machine only and never pushed to a remote; deleting an item also cleans up its workspace.',
   '待接受': 'Pending',
   '已接受': 'Accepted',
   '已计划': 'Planned',
