@@ -144,13 +144,15 @@ test('testOtherColumnNotBlockedWhileOneReviewInFlight', async function testOther
 
 /**
  * 场景：审核失败时失败原因留在按钮旁且不随右上角提示消失，按钮恢复可点；清除故障后重试成功，失败说明清除、按钮转已审核。
- * 输入：【界面】打开审查弹窗并点击 README.md 栏「通过审核」；【服务端】注入一次审核请求失败（500 + 服务端错误文案），重试不再注入。
- * 预期：按钮旁出现失败说明（data-review-error 挂点）且含服务端错误原文；toast 自动隐藏后说明仍在；按钮恢复「通过审核」可点；重试成功后说明清除、按钮转「已审核」，账本恰 2 条。
- * 单号：BUG-20261207-008（EXPECT-03）。
+ * 输入：【界面】打开审查弹窗并点击 README.md 栏「通过审核」（REQ-20261211-003 SC-1 起经页面假时钟统一入口打开，
+ * 提示消失时刻由测试显式推进页面时间触发）；【服务端】注入一次审核请求失败（500 + 服务端错误文案），重试不再注入。
+ * 预期：按钮旁出现失败说明（data-review-error 挂点）且含服务端错误原文；推进超过提示停留时长后 toast 自动隐藏、说明仍在；按钮恢复「通过审核」可点；重试成功后说明清除、按钮转「已审核」，账本恰 2 条。
+ * 单号：BUG-20261207-008（EXPECT-03）；REQ-20261211-003（SC-1 时间控制改造，断言内容不变）。
  */
 test('testReviewFailureReasonStaysBesideButtonAndRetry', async function testReviewFailureReasonStaysBesideButtonAndRetry(t) {
-  // 输入：已合并版本 + 五份默认语言文档；打开审查弹窗
-  const f = await i_openDocuments(t);
+  // 输入：已合并版本 + 五份默认语言文档；打开审查弹窗（REQ-20261211-003 SC-1：pageClock 统一入口，
+  // 页面定时器由预装暂停时钟驱动，右上角提示的自动隐藏改由显式推进触发）
+  const f = await i_openDocuments(t, { pageClock: true });
   await f.page.locator('[data-pf-review]').click();
   const approve = f.page.locator('[data-review-approve="README.md"]');
   await expect(approve, 'testReviewFailureReasonStaysBesideButtonAndRetry：操作前基线按钮可点').toBeEnabled();
@@ -168,10 +170,17 @@ test('testReviewFailureReasonStaysBesideButtonAndRetry', async function testRevi
     () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明原文').toContainText(f_ERROR_TEXT),
     'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败说明应含服务端错误原文',
   );
-  // 预期 2（EXPECT-03）：失败说明不随右上角提示消失——toast 自动隐藏后说明仍在
+  // 预期 2（EXPECT-03）：失败说明不随右上角提示消失——推进前先断言基线（失败提示仍在显示），
+  // 再显式推进页面时钟超过提示停留时长（f_toast 默认停留 3200 毫秒；REQ-20261211-003 SC-1：
+  // toastTimer 由预装暂停时钟驱动，不再真实等待自动消失）
   await f_assertWait(
-    () => expect.poll(async () => (await f.page.locator('#toast').getAttribute('class')) || '', { timeout: 8_000, message: 'testReviewFailureReasonStaysBesideButtonAndRetry：失败 toast 应自动消失' }).toContain('hidden'),
-    'testReviewFailureReasonStaysBesideButtonAndRetry：失败 toast 应自动消失',
+    () => expect(f.page.locator('#toast'), 'testReviewFailureReasonStaysBesideButtonAndRetry：推进前基线失败提示仍在显示').not.toHaveClass(/hidden/),
+    'testReviewFailureReasonStaysBesideButtonAndRetry：推进前失败 toast 应仍在显示（基线）',
+  );
+  await f.page.clock.runFor(4_000); // 推进超过提示停留时长（3200 毫秒）：toastTimer 到期加 hidden
+  await f_assertWait(
+    () => expect(f.page.locator('#toast'), 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 失败 toast 自动隐藏').toHaveClass(/hidden/),
+    'testReviewFailureReasonStaysBesideButtonAndRetry：推进后失败 toast 应自动隐藏（class 含 hidden）',
   );
   await f_assertWait(
     () => expect(errNote, 'testReviewFailureReasonStaysBesideButtonAndRetry：EXPECT-03 toast 消失后说明仍在').toBeVisible(),

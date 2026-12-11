@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_openDevelop, i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item } from '../../lib/batch-util.mjs';
-import { i_openBoard } from '../../lib/lite-board.mjs';
+import { i_openBoard, i_advancePollUntil } from '../../lib/lite-board.mjs';
 import { i_lane, i_row } from '../../lib/req-selectors.mjs';
 
 /** 场景：任务模块无批量 Commit 面板与入口——模式页签不含 commit 模式，页面无「开始
@@ -59,17 +59,25 @@ test('SC-BATCH-COMMIT-02 全局面板无commit行且账本只读', async functio
 });
 
 /** 场景：已完成条目「未提交」徽标——提交状态取数走换源后的 /api/commit/item-status（空索引
- * 口径），行内直显「未提交」，不再请求已回退的批量 Commit 端点。 单号 REQ-20260911-009（来源 commit-rollback-20260911-010.test.mjs#R5、R10）。 单号 BUG-20260910-014（来源 commit-serve-20260910-014.test.mjs#S2）。 */
+ * 口径），行内直显「未提交」，不再请求已回退的批量 Commit 端点。REQ-20261211-003（SC-2）起
+ * 经页面假时钟统一入口打开，取提交状态请求的发出时刻由测试显式推进页面时间触发（断言内容不变）。
+ * 单号 REQ-20260911-009（来源 commit-rollback-20260911-010.test.mjs#R5、R10）。 单号 BUG-20260910-014（来源 commit-serve-20260910-014.test.mjs#S2）。 */
 test('SC-BATCH-COMMIT-03 已完成条目未提交徽标', async function test_SC_BATCH_COMMIT_03_已完成条目未提交徽标(t) {
-  // 输入：一个已完成条目（无账本、无关联提交），打开需求页并切已完成档
+  // 输入：一个已完成条目（无账本、无关联提交），打开需求页并切已完成档（REQ-20261211-003 SC-2：
+  // pageClock 统一入口，页面 2 秒轮询由预装暂停时钟驱动）
   const a = i_item(1, { status: 'done' });
-  const f = await i_openBoard(t, i_boardData({ items: [a] }));
+  const f = await i_openBoard(t, i_boardData({ items: [a], pageClock: true }));
   await i_lane(f, 'done');
   // 预期 1：行内直显「未提交」徽标（空索引＝全部未提交口径）
   const badge = i_row(f, a.id).locator('.commit-badge');
   await expect(badge, "行内直显「未提交」徽标（空索引＝全部未提交口径）：badge").toHaveText('未提交');
-  // 预期 2：提交状态经 /api/commit/item-status 换源取数
-  await expect.poll(() => f.requests('GET', '/api/commit/item-status').length, { message: '应经 item-status 取提交状态' }).toBeGreaterThan(0);
+  // 预期 2：提交状态经 /api/commit/item-status 换源取数——推进前先记请求计数基线（页面时钟尚未
+  // 推进新轮询周期，计数不因推进新增），再显式推进一个轮询周期（2000 毫秒）断言请求已发出
+  //（REQ-20261211-003 SC-2：不再真实等待 2 秒轮询；BUG-20261210-003：在途保护可能跳拍不补发，
+  // 沿「推进到观察到为止」口径推进）
+  const base = f.requests('GET', '/api/commit/item-status').length;
+  await i_advancePollUntil(f, () => f.requests('GET', '/api/commit/item-status').length > base, { message: '推进一个轮询周期后页面应发出取提交状态请求' });
+  await expect.poll(() => f.requests('GET', '/api/commit/item-status').length, { message: '应经 item-status 取提交状态' }).toBeGreaterThan(base);
   // 预期 3：不再请求已回退的批量 Commit 端点
   assert.equal(f.requests('GET', /\/api\/commit\/(current|records)/).length, 0, '不应请求已回退端点');
 });
