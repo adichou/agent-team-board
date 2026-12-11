@@ -2,92 +2,92 @@
 
 [中文](./README.md) | [English](./README_en.md)
 
-## Project Introduction
+## Introduction
 
-Agent Team Board (ATB) brings requirements, bugs, AI analysis and development, and release management together in one local board: humans plan and accept requirements, then start an AI queue so agents automatically pick up items for analysis, development, and Git commits. All requirement documents are managed with Git, leaving a complete, traceable record of the whole process.
+Agent Team Board (ATB) brings requirements, bugs, AI analysis and development, and version releases together in one local board: people plan and accept requirements, and start AI queues so AI agents automatically pick up items to analyze, develop, and commit to Git. All requirement documents are managed with Git, fully traceable end to end.
 
-#### Who It's For
+#### Who It Is For
 
-Anyone doing real development with AI agents. When you find that the work you shaped through conversation with an agent needs to become a formal process — registering requirements, scheduling, acceptance, record keeping, releasing — that's when this tool fits. It suits solo developers and small teams alike; the projects it manages can be in any language or domain. The board itself depends only on the local Node.js and Git on your machine, connects to no cloud service, and your data never leaves your machine.
+Anyone doing real development with AI agents. The moment you find that work "chatted out with an agent" needs to become a formal process — requirements to file, to schedule, to accept, to trace, to release — that is when to use it. It suits independent developers and small teams alike; the projects it manages are not limited by language or domain, and the board itself relies only on local Node.js and Git, connects to no cloud services, and your data never leaves your machine.
 
-The project is open source — questions, bug reports (Issues), code contributions (Pull Requests), and feature suggestions are all welcome.
+The project is open source; questions, bug reports (Issues), code contributions (Pull Requests), and new feature suggestions are all welcome.
 
-For first-time use, see the [Getting Started guide](./GUIDE_en.md). If you use an agent to develop this product, read [AGENTS.md](./AGENTS_en.md) first; to use this product to manage other projects, start with the [task management skill](./skills/agent-team-board/SKILL.md).
+For first-time use, see the [Getting Started Guide](./GUIDE_en.md). To develop this product with agents, read [AGENTS.md](./AGENTS_en.md) first; to manage other projects with this product, read the [task management skill](./skills/agent-team-board/SKILL.md) first.
 
-## Version
+## Release Notes
 
-The current version is 2.0.0. Its focus is making the "AI analysis → AI development → wrap-up and merge-back" chain more reliable:
+The current version is 2.0.1, focused on straightening out the stretch from "In test" to release completion:
 
-- **Isolated workspaces**: each entry under development is changed in its own code workspace; after reporting, the system verifies the work and merges it back to dev automatically, and if the merge fails the scene is preserved so no changes are lost.
-- **Protected test cases**: AI cannot get tests to pass by altering the cases; the correspondence between specs and cases, lint, and red-light results are all checked by the system.
-- **Scheduled tasks**: tests and mutation testing run automatically on schedule, and invalid cases automatically raise bugs.
-- **Enhanced entry details**: test cases can be run directly, and code review shows changes commit by commit.
-- **Apple beta testing and App Store release**: once the release target is set to App Store, pushing TestFlight internal builds and App Store readiness checks are supported.
+- **Merged means releasable**: items In test are marked "Merged" or "Not merged"; items whose code has been merged back to dev go straight into the release candidates, with no need to manually confirm each one as done.
+- **Release means done**: once a version is released successfully, its items are automatically marked Done. To back out, use "Cancel merge" or "Cancel publish"; the system creates new rollback and duplicate items.
+- **Two-step verification for npm publishing**: when your npm account has two-step verification enabled, you can complete web verification or enter a verification code in the board, and see npm's actual error message if verification fails.
+
+The previous version, 2.0.0, made "AI analysis → AI development → wrap-up and merge back" more reliable: each item is developed in an isolated workspace, test cases are protected, tests run on a schedule, code review is available from item details, plus support for Apple TestFlight and App Store submission.
 
 See the [Changelog](./CHANGELOG_en.md) for details.
 
 ## Getting Started
 
-This project was built for Vibe Coding, so you need to install a plugin in each agent to extend the agent's capabilities.
+This project is built for Vibe Coding, so you need to install the plugin in each agent host to extend the agent's capabilities.
 
 #### Install the Agent Plugin
 
-This project is also a plugin that can be loaded into an agent host, providing registration and development commands such as `/req`, `/bug`, `/dev`, and `/board`, a task management skill, and a PreToolUse hook guard that blocks unauthorized writes. The plugin manifests for ZCode, Codex, and Claude Code are `.zcode-plugin/plugin.json`, `.codex-plugin/plugin.json`, and `.claude-plugin/plugin.json` respectively (slash commands are provided for ZCode and Claude Code; on Codex it is used through skills and hooks).
+This project is itself a plugin that can be loaded into agent hosts, providing filing and development commands such as `/req`, `/bug`, `/dev`, and `/board`, a task management skill, and a PreToolUse hook guard that blocks unauthorized writes. The plugin manifests for ZCode, Codex, and Claude Code are `.zcode-plugin/plugin.json`, `.codex-plugin/plugin.json`, and `.claude-plugin/plugin.json` respectively (slash commands are provided for ZCode and Claude Code; Codex uses the plugin through skills and hooks).
 
-The CLI, the board, and the plugin files for the three hosts above ship in a single npm package: run `npm pack` in the release package directory to build the installer (`.tgz`), then run `npm install -g <installer path>` to install it; uninstall with `npm uninstall -g agent-team-board`. After installing, follow each host's plugin guide to enable the matching version of the plugin from the npm package installation location, and complete any hook trust step the host requires. After that, `atb` is available from any directory; run `atb init` in the root of the project you want to manage to hook it up, and you can then register requirements, develop, and view the board from your agent sessions with the commands above.
+The CLI, the board, and the plugin files for the three hosts above are delivered in the same npm package: run `npm pack` in the release package directory to build the installable archive (`.tgz`), then run `npm install -g <path to the tgz>` to install; to uninstall, run `npm uninstall -g agent-team-board`. After installation, follow each host's plugin guide to enable the plugin from the npm package install location, and complete the hook trust step required by the host. Afterwards, `atb` works in any directory; run `atb init` in the root of a managed project to finish onboarding, and you can then use the commands above in agent sessions to file requirements, develop, and view the board.
 
 #### Product Interface
 
 ![1790092127929](image/README/1790092127929_en.png)
 
-The current version is used mainly through the browser. Run the following command from the repository root to open `http://127.0.0.1:8888`.
+The current version is used mainly through a browser. Run the following command in the root directory to open `http://127.0.0.1:8888`.
 
 ```bash
 atb serve --open
 ```
 
-A single server can manage multiple local projects; add or switch projects in the board, and click "Initialize" for projects that have not been hooked up yet.
+One server can manage multiple local projects; add or switch projects in the board, and click "Initialize" for projects not yet onboarded. When you find an issue in a project you manage, use the "Feedback" button in the top bar to submit a requirement or bug to ATB; pasting or uploading screenshots is supported.
 
 #### A Complete Collaboration Cycle
 
 ```mermaid
 flowchart TB
     subgraph P1["① Requirement Creation"]
-        A["Human: create a requirement / bug<br/>fill in the description · optionally attach screenshots"]
+        A["Human: create requirement / bug<br/>fill in description · screenshots optional"]
     end
 
     subgraph P2["② Requirement Acceptance"]
-        B["Human: accept; the item enters the accepted queue"] --> C["AI analysis: paste the prompt into the agent session<br/>agents analyze in parallel, completing the spec, notes, and test cases<br/>board items come with interactive demos"]
+        B["Human: accept, entering the Accepted queue"] --> C["AI analysis: paste the prompt into an agent session<br/>agents analyze in parallel, completing specs, notes, and test cases<br/>board items come with an interactive demo"]
     end
 
     subgraph P3["③ Requirement Planning"]
-        E["Human: review the notes document and confirm"] --> F["Move into the planned queue (entry documents are committed automatically)"]
-        F --> G["Start AI development: paste the prompt into the agent session<br/>the main session dispatches subagents to handle the work"]
+        E["Human: review the notes document and confirm"] --> F["Move into the Planned queue (item documents committed automatically)"]
+        F --> G["Start AI development: paste the prompt into an agent session<br/>the main session dispatches subagents"]
     end
 
     subgraph P4["④ Requirement Development"]
-        H["Agent: claim → in an isolated workspace<br/>test → implement → report"] --> I["System: verify automatically and merge back to dev"]
-        I --> J["Pending test · self-test report viewable in details"]
-        J --> K["Human: test and confirm completion"]
-        H -.->|"needs a decision / merge-back failed"| HOLD["Board: items pending manual confirmation"]
-        HOLD -.->|"decision supplied · resume work"| H
+        H["Agent: claim → develop in an isolated workspace<br/>test → implement → report"] --> I["System: auto-verify and merge back to dev"]
+        I --> J["In test · marked Merged / Not merged<br/>self-test report visible in item details"]
+        H -.->|"needs decision / merge back failed"| HOLD["Items awaiting human confirmation on the board"]
+        HOLD -.->|"decisions supplied · work resumed"| H
     end
 
-    subgraph P5["⑤ Release"]
-        L["Human: create a version plan<br/>selecting completed entries and this release's commits"] --> M["Curated merge: the selected commits are merged into main"]
-        M --> N["Documentation: AI summary → human review<br/>→ AI translation → per-file review"]
-        N --> O["Docs merged into main<br/>Release: mark the version as released after confirmation<br/>(no automatic push; the remote release is done manually)"]
+    subgraph P5["⑤ Version Release"]
+        L["Human: create a version plan<br/>select merged items that are In test"] --> M["Selective merge: chosen commits are merged into main"]
+        M --> N["Documentation: AI summary → human review<br/>→ AI translation → file-by-file review"]
+        N --> O["Docs merged into main<br/>Release: after checks and confirmation, complete in order<br/>full test on main → push → mark Published → npm"]
+        O --> P["Items of this version automatically marked Done"]
     end
 
     A --> B
     C --> E
     G --> H
-    K --> L
+    J --> L
 ```
 
 ## Documentation
 
-[Getting Started guide](./GUIDE_en.md) · [Changelog](./CHANGELOG_en.md) · [Features](./FEATURES_en.md) · [Design](./DESIGN_en.md) · [AGENTS.md](./AGENTS_en.md)
+[Getting Started Guide](./GUIDE_en.md) · [Changelog](./CHANGELOG_en.md) · [Features](./FEATURES_en.md) · [Design](./DESIGN_en.md) · [AGENTS.md](./AGENTS_en.md)
 
 ## License
 
