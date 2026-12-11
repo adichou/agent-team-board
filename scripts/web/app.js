@@ -7065,20 +7065,39 @@ function f_bindSettingsNav(view) {
 }
 
 const releaseTargetSettings = {};
+// REQ-20261210-009：上架目标增加 NPM。已配置 npm 发布（package.json 的 name + publishConfig.registry）
+// 时锁定为 NPM——顶部弱化信息条说明原因、其余两项禁用、保存仍可用；未配置项目选 NPM 出现代创建
+// 需求条目提示（在途「创建中…」/ 成功单号 / 失败原因三态反馈），不自动创建。
 function f_releaseTargetSettingsHtml() {
-  const { rt, loading, disabled, credentialsMissing } = f_applicationActions().settings.releaseTargetPresentation();
+  const { rt, loading, disabled, credentialsMissing, locked } = f_applicationActions().settings.releaseTargetPresentation();
   const opt = (val, label, desc) => `
-      <label class="rt-opt"><input type="radio" name="releaseTarget" value="${val}"${rt.value === val ? ' checked' : ''}${disabled ? ' disabled' : ''}>
+      <label class="rt-opt"><input type="radio" name="releaseTarget" value="${val}"${rt.value === val ? ' checked' : ''}${disabled || (locked && val !== 'npm') ? ' disabled' : ''}>
         <span class="rt-opt-body"><strong>${label}</strong><span class="muted small">${desc}</span></span></label>`;
+  const npmPrompt = !locked && rt.value === 'npm' && !rt.npmPromptDismissed && !rt.createdId ? `
+    <div class="notice info rt-npm-create">
+      <p>当前项目 package.json 未配置 npm 发布，可以让看板代你创建一条需求条目来补齐配置。</p>
+      <div class="dep-toolbar">
+        <button type="button" class="btn primary" id="rtCreateReq"${rt.creating ? ' disabled' : ''}>${rt.creating ? '创建中…' : '创建需求条目'}</button>
+        <button type="button" class="btn" id="rtNpmLater"${rt.creating ? ' disabled' : ''}>暂不</button>
+      </div>
+    </div>` : '';
+  const npmCreateResult = rt.createdId ? `
+    <div class="notice ok">已创建需求条目 ${f_esc(rt.createdId)}，接受后进入看板流程。</div>` : '';
+  const npmCreateError = rt.createError ? `
+    <div class="notice warn">创建失败：${f_esc(rt.createError)}</div>` : '';
   return `<section class="cx-config release-target">
     ${loading ? '<p role="status">正在读取上架目标…</p>' : ''}
+    ${locked ? '<p class="muted small">已检测到 package.json 配置了 npm 发布：上架目标锁定为 NPM（移除该配置后可改选）。</p>' : ''}
     ${credentialsMissing ? '<p class="muted small">⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。</p>' : ''}
     <div class="rt-opts">
       ${opt('app-store', 'App Store', '启用内测与上架检查流程')}
+      ${opt('npm', 'NPM', '发布到 npm 仓库（按 package.json 的 npm 发布配置）')}
       ${opt('none', '不涉及', '保持五步版本计划（默认）')}
     </div>
+    ${npmPrompt}${npmCreateResult}${npmCreateError}
     <details class="settings-fold"><summary>各目标的具体影响</summary>
       <p class="muted small" style="margin:6px 0 0">App Store：版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）。</p>
+      <p class="muted small" style="margin:4px 0 0">NPM：上架目标记录为 npm；版本计划保持五步，npm 发布链路按 package.json 的 npm 发布配置启用。</p>
       <p class="muted small" style="margin:4px 0 0">不涉及：版本计划保持五步，发布页无上架区域，发布检查与现状一致。</p>
     </details>
     <div class="dep-toolbar">
@@ -7099,6 +7118,9 @@ function f_bindReleaseTargetSettings(view) {
   view.querySelector('#rtRetry')?.addEventListener('click', () => f_applicationActions().app.retryConfiguration('release', () => f_paintSettingsView(view)));
   view.querySelector('#rtSave')?.addEventListener('click', () => f_applicationActions().settings.saveReleaseTargetSettings(
     view.querySelector('input[name="releaseTarget"]:checked')?.value));
+  // REQ-20261210-009：代创建需求条目（创建 / 暂不）——反馈三态由分区模型驱动重绘。
+  view.querySelector('#rtCreateReq')?.addEventListener('click', () => f_applicationActions().settings.createNpmRequirement());
+  view.querySelector('#rtNpmLater')?.addEventListener('click', () => f_applicationActions().settings.dismissNpmPrompt());
 }
 
 function f_layoutMigrationAreaHtml() {

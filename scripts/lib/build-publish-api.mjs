@@ -3,6 +3,9 @@
 // REQ-20260929-004：config 接口支持按项目保存上架目标位置（releaseTargets 映射，仅
 // App Store / 不涉及，默认不涉及）并透出 ascConfigured（仅检测 ~/.appstoreconnect/config.json
 // 存在性，不读内容）——设置页「上架目标」分区读写共用本接口。
+// REQ-20261210-009：上架目标增加 NPM（releaseTargets 可落 npm）；GET / POST 响应附带
+// npmPublishConfigured（项目 package.json 是否已配置 npm 发布，REQ-20261127-003 口径），
+// 设置页据此默认选中 NPM 并锁定其他选项。
 import path from 'node:path';
 import { i_ascConfigured, i_directoryInfo, i_fingerprint, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_resolveProductId, i_saveConfig, i_saveProductId, i_saveReleaseTarget, i_saveWebAuthTimeout } from './build-publish-store.mjs';
 import { i_cancel, i_create, i_inputs, i_npmPublishConfigOf, i_npmReconcile, i_openDirectory, i_otpStateOf, i_plan, i_precheck, i_recover, i_refreeze, i_start, i_startNpmWebAuth, i_verifyNpmOtp } from './build-publish.mjs';
@@ -15,7 +18,10 @@ const f_attachOtp=(run)=>{if(run?.status!=='running')return run;const otp=i_otpS
 export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
  if(pathname==='/api/build-publish/config'){
   const current=i_readConfig();
-  if(method==='GET')return {config:current,projectProductId:i_resolveProductId(current,path.basename(root||'')),projectReleaseTarget:i_releaseTargetOf(current,path.basename(root||'')),ascConfigured:i_ascConfigured()};
+  // REQ-20261210-009：附带项目 npm 发布配置是否就绪（package.json 的 name + publishConfig.registry，
+  // 读取失败一律按未配置——REQ-20261127-003 既有口径）；设置页据此锁定 NPM 并优先于历史存储映射。
+  const npmConfigured=()=>!!root&&i_npmPublishConfigOf(root).configured===true;
+  if(method==='GET')return {config:current,projectProductId:i_resolveProductId(current,path.basename(root||'')),projectReleaseTarget:i_releaseTargetOf(current,path.basename(root||'')),ascConfigured:i_ascConfigured(),npmPublishConfigured:npmConfigured()};
   if(method==='POST'){
    let next=current;
    if(body.homepageRepoRoot!==undefined)next=i_saveConfig(body.homepageRepoRoot);
@@ -29,7 +35,7 @@ export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
    }
    // REQ-20261210-005（SC-8）：网页验证等待上限（毫秒），正整数，缺省 600000 由读取侧兜底。
    if(body.npmWebAuthTimeoutMs!==undefined)next=i_saveWebAuthTimeout(body.npmWebAuthTimeoutMs);
-   return {config:next,projectProductId:i_resolveProductId(next,path.basename(root||'')),projectReleaseTarget:i_releaseTargetOf(next,path.basename(root||'')),ascConfigured:i_ascConfigured()};
+   return {config:next,projectProductId:i_resolveProductId(next,path.basename(root||'')),projectReleaseTarget:i_releaseTargetOf(next,path.basename(root||'')),ascConfigured:i_ascConfigured(),npmPublishConfigured:npmConfigured()};
   }
  }
  if(!dataDir)throw new i_AtbError('请先初始化项目看板');
