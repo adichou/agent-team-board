@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261210-010 演示 — 设置「Git 工作流」独立工作区说明</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --line: #d9dee5; --text: #1f2733;
+    --muted: #64748b; --primary: #2563eb; --primary-dark: #1d4ed8;
+    --err-bg: #fef2f2; --err-line: #fca5a5; --err-text: #b91c1c; --ok: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.6;
+  }
+  .demo-banner {
+    max-width: 880px; margin: 0 auto 16px; padding: 8px 14px; border: 1px dashed var(--line);
+    border-radius: 8px; color: var(--muted); background: #fff;
+  }
+  .state-picker { max-width: 880px; margin: 0 auto 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .state-picker span { color: var(--muted); }
+  .state-picker button {
+    padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff;
+    cursor: pointer; font-size: 13px; color: var(--text);
+  }
+  .state-picker button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+  /* —— 设置抽屉形态（对齐看板设置页：左栏分类 + 单屏面板） —— */
+  .drawer {
+    max-width: 880px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); overflow: hidden;
+  }
+  .drawer-head {
+    padding: 12px 18px; border-bottom: 1px solid var(--line); font-weight: 600; display: flex;
+    justify-content: space-between; align-items: center;
+  }
+  .drawer-head .close { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .settings-layout { display: flex; min-height: 380px; }
+  .settings-nav {
+    width: 150px; border-right: 1px solid var(--line); padding: 12px 8px; display: flex;
+    flex-direction: column; gap: 4px; background: #fbfcfd;
+  }
+  .settings-nav-item {
+    text-align: left; padding: 8px 12px; border: none; background: none; border-radius: 6px;
+    cursor: pointer; font-size: 13.5px; color: var(--text);
+  }
+  .settings-nav-item[aria-current="true"] { background: #e8effc; color: var(--primary-dark); font-weight: 600; }
+  .settings-nav-item:disabled { color: var(--muted); cursor: default; }
+  .settings-panels { flex: 1; padding: 18px 22px; }
+  .settings-panel[hidden] { display: none; }
+
+  /* —— Git 工作流面板（对齐 .cx-config.git-workflow） —— */
+  .notice.err {
+    background: var(--err-bg); border: 1px solid var(--err-line); color: var(--err-text);
+    border-radius: 8px; padding: 10px 14px; margin: 0 0 12px; display: flex; gap: 10px; align-items: center;
+  }
+  .ts-block { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 12px; }
+  .ts-block p { margin: 0; }
+  .ts-block span { font-weight: 600; }
+  .dep-toolbar { display: flex; gap: 12px; align-items: center; margin: 0 0 12px; }
+  .btn {
+    padding: 6px 16px; border-radius: 6px; border: 1px solid var(--line); background: #fff;
+    cursor: pointer; font-size: 13.5px;
+  }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: var(--primary-dark); }
+  .btn.small { padding: 3px 10px; font-size: 12.5px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  .status-word.ok { color: var(--ok); }
+
+  /* —— 本单新增：独立工作区说明折叠区（复用 settings-fold 既有形态） —— */
+  details.settings-fold { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+  details.settings-fold summary {
+    cursor: pointer; font-size: 13.5px; color: var(--text); user-select: none; outline: none;
+  }
+  details.settings-fold summary:hover { color: var(--primary-dark); }
+  details.settings-fold[open] summary { font-weight: 600; margin-bottom: 4px; }
+  details.settings-fold p { margin: 6px 0; }
+  code {
+    background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 4px;
+    padding: 0 4px; font-size: 12px; font-family: ui-monospace, Menlo, monospace;
+  }
+  .fake-panel-note { margin: 14px 0 0; }
+</style>
+</head>
+<body>
+
+<div class="demo-banner">REQ-20261210-010 可交互演示（虚构数据，不连接服务）：演示设置「Git 工作流」面板新增的「独立工作区（worktree）说明」折叠区——可用下方按钮切换面板状态，观察各状态下说明区的出现与展开/收起交互。</div>
+
+<div class="state-picker" role="group" aria-label="演示状态切换">
+  <span>演示状态：</span>
+  <button type="button" data-state="ready" class="active">dev 就绪</button>
+  <button type="button" data-state="notrepo">非 git 仓库</button>
+  <button type="button" data-state="loading">加载中</button>
+  <button type="button" data-state="error">读取失败</button>
+</div>
+
+<div class="drawer">
+  <div class="drawer-head"><span>设置</span><span class="close">演示抽屉 · 不可关闭</span></div>
+  <div class="settings-layout">
+    <nav class="settings-nav" aria-label="设置分区">
+      <button type="button" class="settings-nav-item" aria-current="true">任务流程</button>
+      <button type="button" class="settings-nav-item">上架目标</button>
+      <button type="button" class="settings-nav-item">官网配置</button>
+      <button type="button" class="settings-nav-item" aria-current="true">Git 工作流</button>
+      <button type="button" class="settings-nav-item">数据布局</button>
+    </nav>
+    <div class="settings-panels">
+      <section class="settings-panel" id="settings-git" aria-live="polite"><!-- JS 渲染 --></section>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// 演示态：ready=git 仓库 dev 就绪；notrepo=非 git 仓库；loading=加载中；error=读取失败。
+var demoState = 'ready';
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+// 本单新增文案（与 README「界面设计」参考文案一致；实现时在 scripts/web/i18n.js 中英文同步）。
+var NOTE_SUMMARY = '独立工作区（worktree）说明';
+var NOTE_PARAS = [
+  '每张开发中的条目有独立工作区：认领时以 dev 最新提交为起点，在 <code>&lt;项目目录&gt;-worktrees/&lt;条目编号&gt;/</code> 检出，工作分支为 <code>atb/&lt;条目编号&gt;</code>；开发改动只落工作区，看板主目录保持干净。',
+  '上报完成时改动整理成提交并快进合回 dev，合回后删除工作区。',
+  '无法正常收口或交回分析时，现场提交到书签分支 <code>atb/parked/&lt;条目编号&gt;</code>，工作区保留，复工后继续使用。',
+  '工作区登记在 <code>runtime/workspaces/</code>，仅本机留存，不推送远端；删除条目时会一并清理关联工作区。'
+];
+
+// 说明折叠区：加载中/读取失败两个过渡态不渲染（SC-4），两个稳态都渲染（SC-1/SC-2），默认收起（SC-3）。
+function noteHtml() {
+  var paras = NOTE_PARAS.map(function (p) { return '<p class="muted small">' + p + '</p>'; }).join('');
+  return '<details class="settings-fold"><summary>' + esc(NOTE_SUMMARY) + '</summary>' + paras + '</details>';
+}
+
+function panelHtml(state) {
+  if (state === 'loading') {
+    return '<section class="cx-config git-workflow" aria-busy="true"><p class="muted small">正在获取 Git 状态…</p></section>';
+  }
+  if (state === 'error') {
+    return '<section class="cx-config git-workflow"><div class="notice err">Git 状态加载失败：Git 状态暂不可读（演示故障）'
+      + ' <button type="button" class="btn small" id="gwRetry">重试</button></div></section>';
+  }
+  if (state === 'notrepo') {
+    return '<section class="cx-config git-workflow">'
+      + '<p class="muted small" style="margin:0 0 2px">项目不是 git 仓库：请先在终端完成 git 初始化（新项目可经 atb init 自动初始化）。</p>'
+      + '<div class="ts-block"><p style="margin:2px 0 0">当前分支：—（不是 git 仓库） · dev 分支：<span>未创建</span></p></div>'
+      + '<div class="dep-toolbar"><button type="button" class="btn primary" id="gwInit" disabled>切换至 dev 分支</button>'
+      + '<span class="muted small" role="status"></span></div>'
+      + noteHtml() + '</section>';
+  }
+  return '<section class="cx-config git-workflow">'
+    + '<div class="ts-block"><p style="margin:2px 0 0">当前分支：<span>dev</span> · dev 分支：<span>已存在</span></p></div>'
+    + '<div class="dep-toolbar"><button type="button" class="btn" id="gwInit" disabled>已在 dev 分支</button>'
+    + '<span class="muted small" role="status"></span></div>'
+    + noteHtml() + '</section>';
+}
+
+function render() {
+  var host = document.getElementById('settings-git');
+  host.innerHTML = panelHtml(demoState);
+  var retry = document.getElementById('gwRetry');
+  // 演示「读取失败 → 点重试 → 恢复正常稳态」，对齐 SC-4：恢复后说明区默认收起。
+  if (retry) retry.addEventListener('click', function () { setState('ready'); });
+  document.querySelectorAll('.state-picker button').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.state === demoState);
+  });
+}
+
+function setState(next) { demoState = next; render(); }
+
+document.querySelectorAll('.state-picker button').forEach(function (b) {
+  b.addEventListener('click', function () { setState(b.dataset.state); });
+});
+render();
+</script>
+</body>
+</html>
