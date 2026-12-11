@@ -34,8 +34,16 @@ ok 4 - SC-4 读取失败不展示说明且重试后恢复
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T10:58:01.399Z · /Users/adichou/Documents/src/agent-team-board · 38f5bd2ed223210b15e2809831c28eba5c0833b4 · `node --test --test-name-pattern ^(?:SC-1 Git工作流面板展示独立工作区说明|SC-2 非git仓库项目说明区照常展示|SC-3 说明区默认收起且面板切换保持展开状态|SC-4 读取失败不展示说明且重试后恢复)$ scripts/tests/ui/setting/git-workflow-worktree-note-req-20261210-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1 Git工作流面板展示独立工作区说明
+ok 2 - SC-2 非git仓库项目说明区照常展示
+ok 3 - SC-3 说明区默认收起且面板切换保持展开状态
+ok 4 - SC-4 读取失败不展示说明且重试后恢复
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-010/1796986589256-f4930796`。
