@@ -37,8 +37,19 @@ ok 7 - SC-07 推送被拒时提示含末尾拒绝原因、不含开头进度噪�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T00:58:24.785Z · /Users/adichou/Documents/src/agent-team-board · 0593a58c560c6200907887298a9396801a649d06 · `node --test --test-name-pattern ^(?:SC-01 失败提示取末尾 EOTP 报错、不取开头文件清单|SC-02 超长报错行末尾截断并以省略号标注|SC-03 取不到错误行时退回 stderr 末尾内容|SC-04 运行记录保留开头片段与末尾完整报错行|SC-05 长清单加末尾 E403 仍按明确拒绝且提示含 E403|SC-06 长清单加末尾网络错误码按结果不明转对账|SC-07 推送被拒时提示含末尾拒绝原因、不含开头进度噪声)$ scripts/tests/ui/build/publish-npm-reason-bug-20261210-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 失败提示取末尾 EOTP 报错、不取开头文件清单
+ok 2 - SC-02 超长报错行末尾截断并以省略号标注
+ok 3 - SC-03 取不到错误行时退回 stderr 末尾内容
+ok 4 - SC-04 运行记录保留开头片段与末尾完整报错行
+ok 5 - SC-05 长清单加末尾 E403 仍按明确拒绝且提示含 E403
+ok 6 - SC-06 长清单加末尾网络错误码按结果不明转对账
+ok 7 - SC-07 推送被拒时提示含末尾拒绝原因、不含开头进度噪声
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261210-004/1796950609724-c2fdbbe7`。
