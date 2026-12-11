@@ -33,6 +33,9 @@ function f_releaseVersion(itemIds) {
 
 // 发布夹具：已合并版本 + 待测试条目 + main/dev 与测试远端；options.npm 时配置 npm 仓库、
 // options.remote 透传远端模拟（diverged 等）。返回 fixture（附 remote 句柄）。
+// 基线口径（BUG-20261210-006 修订）：条目文档随基线提交进 dev、runtime 被 .gitignore 忽略——
+// 对齐真实 dev：条目收口后条目目录在 dev 上是干净的，完成防呆（有残留则自动完成跳过）不因
+// 夹具简化而误命中。
 async function f_openPublish(t, { items = [], remote = {}, npm = false } = {}) {
   let handle;
   const itemIds = items.map(it => it.id);
@@ -43,9 +46,10 @@ async function f_openPublish(t, { items = [], remote = {}, npm = false } = {}) {
     handle = i_createPublishRemote(remote);
     t.after(i_installPublishRemote(handle));
     assert.equal(env.git.i_run(['init', '-b', 'main']).status, 0, '发布夹具应初始化实际 main 分支');
+    env.fs.writeTextFile(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
     const tracked = npm ? [...f_NAMES, 'package.json'] : f_NAMES;
-    assert.equal(env.git.i_run(['add', '--', ...tracked]).status, 0, '发布文档应实际暂存');
-    assert.equal(env.git.i_run(['commit', '-m', `feat: 发布条目 ${itemIds.join(' ')}`]).status, 0, '发布文档应实际提交');
+    assert.equal(env.git.i_run(['add', '--', ...tracked, '.gitignore', 'agent-team-board/data']).status, 0, '发布文档与条目文档应实际暂存');
+    assert.equal(env.git.i_run(['commit', '-m', `feat: 发布条目 ${itemIds.join(' ')}`]).status, 0, '发布文档与条目文档应实际提交');
     const hash = env.git.i_log()[0].hash;
     assert.equal(env.git.i_run(['branch', 'dev', hash]).status, 0, 'dev 应指向实际发布提交');
     assert.equal(env.git.i_run(['switch', 'dev']).status, 0, '发布夹具应在 dev 分支');
