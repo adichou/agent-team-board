@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261210-005 发布到 npm 两步验证 — 界面演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #d8dce3; --text: #1f2430; --muted: #6b7280;
+    --primary: #2563eb; --primary-dark: #1e50c0; --ok: #16a34a; --err: #dc2626;
+    --ok-bg: #ecfdf5; --err-bg: #fef2f2; --warn-bg: #fffbeb; --chip: #eef2f7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 13px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tabs button { padding: 6px 14px; border: 1px solid var(--line); background: var(--card);
+    border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .tabs button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .stage { max-width: 720px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(15,23,42,.06); }
+  .step { display: flex; align-items: baseline; gap: 8px; padding: 7px 0;
+    border-bottom: 1px dashed var(--line); font-size: 13px; }
+  .step:last-of-type { border-bottom: none; }
+  .step .k { color: var(--muted); width: 190px; flex: none; }
+  .st { font-size: 12px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .st-ok { background: var(--ok-bg); color: var(--ok); }
+  .st-skip { background: var(--chip); color: var(--muted); }
+  .st-fail { background: var(--err-bg); color: var(--err); }
+  .st-run { background: var(--warn-bg); color: #b45309; }
+  .panel { margin-top: 14px; border: 1px solid var(--line); border-left: 4px solid var(--warn-bg);
+    background: #fffdf5; border-radius: 8px; padding: 14px 16px; }
+  .panel h3 { margin: 0 0 6px; font-size: 14px; }
+  .panel .desc { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  .alert { background: var(--err-bg); color: var(--err); border-radius: 6px;
+    padding: 8px 10px; font-size: 12px; margin: 0 0 10px; white-space: pre-wrap; }
+  .alert.ok { background: var(--ok-bg); color: var(--ok); }
+  .btn { display: inline-block; padding: 7px 14px; border-radius: 6px; border: 1px solid transparent;
+    cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--primary); color: #fff; }
+  .btn.primary:hover { background: var(--primary-dark); }
+  .btn.ghost { background: transparent; border-color: var(--line); color: var(--text); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .divider { text-align: center; color: var(--muted); font-size: 12px; margin: 12px 0 8px; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .row input { flex: 1; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+  .wait { background: var(--warn-bg); border: 1px solid #fde68a; border-radius: 8px; padding: 12px 14px; margin-top: 10px; }
+  .wait .line { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .spin { width: 14px; height: 14px; border: 2px solid #d1d5db; border-top-color: #b45309;
+    border-radius: 50%; animation: r 1s linear infinite; flex: none; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  .url { font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; }
+  .url a { color: var(--primary); }
+  .note { color: var(--muted); font-size: 12px; margin-top: 12px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<h1>发布到 npm 的两步验证 — 界面演示</h1>
+<p class="sub">REQ-20261210-005 · 演示发布页签结果区的验证面板：网页验证（安全密钥）与验证器验证码两种方式，含等待态、错误态与成功态。数据为演示假数据。</p>
+
+<div class="tabs">
+  <button id="tab-1" class="on" onclick="show(1)">场景 1 · EOTP 后的验证面板</button>
+  <button id="tab-2" onclick="show(2)">场景 2 · 网页验证等待中</button>
+  <button id="tab-3" onclick="show(3)">场景 3 · 验证码错误反馈</button>
+  <button id="tab-4" onclick="show(4)">场景 4 · 验证成功</button>
+</div>
+
+<div class="stage" id="stage"></div>
+<p class="note">说明：网页验证由看板以终端方式执行 npm 发布并把验证网址呈现为链接；等待期间另一入口禁用；取消等待会终止 npm 进程并保留面板。验证网址与验证码不写入运行记录与日志。</p>
+
+<script>
+'use strict';
+const DEMO_URL = 'https://www.npmjs.com/auth/cli/otp-demo-9f2c';
+
+const STEPS = [
+  ['① main 全量测试', ['skip', '已跳过（未配置 test 脚本）']],
+  ['② 推送 main 到 origin', ['ok', '已完成（a1b2c3d4）']],
+  ['③ 推送 dev 到 origin', ['ok', '已完成（e5f6a7b8）']],
+  ['④ 版本计划置为已发布', ['ok', '已完成']],
+];
+let step5 = ['fail', '需要两步验证'];
+let alertText = 'npm error code EOTP\nnpm error This operation requires a one-time password from your authenticator.\nnpm error You can provide a one-time password by passing --otp=<code> to the command you ran.';
+let alertOk = false;
+let mode = 'panel';           // panel | waiting | success
+let codeValue = '';
+let toast = '';
+
+function stHtml(pair) {
+  const map = { ok: 'st-ok', skip: 'st-skip', fail: 'st-fail', run: 'st-run', done: 'st-ok' };
+  return `<span class="st ${map[pair[0]]}">${pair[1]}</span>`;
+}
+
+function stepsHtml() {
+  return STEPS.map(([k, v]) => `<div class="step"><span class="k">${k}</span>${stHtml(v)}</div>`).join('')
+    + `<div class="step"><span class="k">⑤ 发布到 npm</span>${stHtml(step5)}</div>`;
+}
+
+function panelHtml() {
+  if (mode === 'success') return '';
+  if (mode === 'waiting') return `
+    <div class="panel" data-rel-otp-panel>
+      <h3>npm 需要两步验证</h3>
+      <div class="wait">
+        <div class="line"><span class="spin"></span>等待你在浏览器完成验证…</div>
+        <div class="row" style="display:block">
+          <span class="note" style="margin:6px 0 2px">验证网址（点开或自行在浏览器打开，用安全密钥确认）：</span>
+          <div class="url" data-rel-otp-url><a href="${DEMO_URL}" target="_blank" rel="noopener">${DEMO_URL}</a></div>
+        </div>
+        <div class="row"><button class="btn ghost" data-rel-otp-cancel onclick="cancelWait()">取消等待</button></div>
+      </div>
+      <div class="divider">或输入验证器验证码（等待中禁用）</div>
+      <div class="row">
+        <input data-rel-otp-code placeholder="6 位验证码或恢复码" disabled>
+        <button class="btn primary" data-rel-otp-submit disabled>验证并继续上传</button>
+      </div>
+    </div>`;
+  return `
+    <div class="panel" data-rel-otp-panel>
+      <h3>npm 需要两步验证</h3>
+      <p class="desc">你的 npm 账号开启了两步验证，完成一次验证后上传会自动继续；已完成的步骤不会重做。</p>
+      ${alertText ? `<div class="alert${alertOk ? ' ok' : ''}" role="alert" data-rel-otp-error>${alertText}</div>` : ''}
+      <button class="btn primary" data-rel-otp-web onclick="startWebAuth()">用安全密钥完成验证（浏览器验证）</button>
+      <div class="divider">或输入验证器验证码</div>
+      <div class="row">
+        <input data-rel-otp-code placeholder="6 位验证码或恢复码" value="${codeValue}" oninput="codeValue=this.value">
+        <button class="btn primary" data-rel-otp-submit onclick="submitCode()">验证并继续上传</button>
+      </div>
+    </div>`;
+}
+
+function render() {
+  document.getElementById('stage').innerHTML = `
+    <div data-rel-ver="demo">${stepsHtml()}</div>
+    ${mode === 'success' ? '<div class="alert ok" role="status">✓ 发布成功（v2.0.1）：npm 上传完成，验证面板已收起。</div>' : panelHtml()}
+    ${toast ? `<div class="note" role="status">${toast}</div>` : ''}`;
+}
+
+function show(n) {
+  for (let i = 1; i <= 4; i++) document.getElementById('tab-' + i).classList.toggle('on', i === n);
+  toast = '';
+  if (n === 1) { mode = 'panel'; step5 = ['fail', '需要两步验证']; alertText = 'npm error code EOTP\nnpm error This operation requires a one-time password from your authenticator.\nnpm error You can provide a one-time password by passing --otp=<code> to the command you ran.'; alertOk = false; codeValue = ''; }
+  if (n === 2) { mode = 'waiting'; step5 = ['run', '进行中（等待验证）']; alertText = ''; }
+  if (n === 3) { mode = 'panel'; step5 = ['fail', '需要两步验证']; alertText = 'npm error code EOTP\nnpm error If you already provided a one-time password then it is likely that you either typoed it, or it timed out. Please try again.'; alertOk = false; codeValue = '000000'; }
+  if (n === 4) { mode = 'success'; step5 = ['done', `已完成（release-demo@2.0.1）`]; alertText = ''; }
+  render();
+}
+
+function startWebAuth() {
+  mode = 'waiting'; step5 = ['run', '进行中（等待验证）']; alertText = '';
+  toast = '演示：看板已以终端方式发起 npm 发布，等待你在浏览器完成验证；此刻动作清单第⑤步显示进行中。';
+  render();
+}
+
+function cancelWait() {
+  mode = 'panel'; step5 = ['fail', '需要两步验证'];
+  alertText = '已取消验证等待：npm 进程已终止，版本计划保持已发布；可重新发起验证或改用验证码。'; alertOk = false;
+  toast = '演示：取消后运行进入已取消终态，面板保留、可重新发起。';
+  render();
+}
+
+function submitCode() {
+  const value = (codeValue || '').trim();
+  if (!value) { alertText = '请输入验证码后再提交。'; alertOk = false; render(); return; }
+  if (value === '000000') { alertText = 'npm error code EOTP\nnpm error If you already provided a one-time password then it is likely that you either typoed it, or it timed out. Please try again.'; alertOk = false; toast = '演示：npm 如实报错，面板保留、输入可改可再提交。'; render(); return; }
+  mode = 'success'; step5 = ['done', '已完成（release-demo@2.0.1）']; alertText = ''; toast = '演示：npm publish 以 --otp=<验证码> 重跑 npm 步并成功。';
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
