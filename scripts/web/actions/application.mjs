@@ -2,7 +2,7 @@
 function f_createApplicationActions(ports) {
   const {
     state, projPanel, editSide, holdSide, confirmSide,
-    homepageSettings, releaseTargetSettings, VIEWS,
+    releaseTargetSettings, VIEWS,
     TASK_PANES, syncAcceptance, syncPlan, syncImpl, toast,
     renderHolds, renderBatchDrawer, refreshCronTasks, renderProjScanBar, renderProjPanelList, projNotice,
     shortProject, renderProjectSel, updateSearchPlaceholder, syncProjectUrl, initFileBoard,
@@ -118,7 +118,6 @@ function f_createApplicationActions(ports) {
       rememberNavigation,
       retryWorkspaceCleanup: (...args) => itemInteractionActions().retryWorkspaceCleanup(...args),
       loadDoc: (...args) => itemInteractionActions().loadDoc(...args),
-      loadHomepageSettings: (...args) => settingsInteractionActions().loadHomepageSettings(...args),
       loadReleaseTargetSettings: (...args) => settingsInteractionActions().loadReleaseTargetSettings(...args),
       refreshCommitStatus: (...args) => refreshCommitStatus(...args),
       clearProjectPreviewView,
@@ -135,7 +134,7 @@ function f_createApplicationActions(ports) {
       ensureTaskSettings: (...args) => appActions().ensureTaskSettings(...args),
       switchProject: (...args) => i_switchProject(...args),
       setView: (...args) => appActions().setView(...args),
-      homepageSettings, releaseTargetSettings,
+      releaseTargetSettings,
       paintSettingsView: paintSettingsView,
       openBuildRelease: (id) => appActions().openBuildRelease(id)
     });

@@ -9,7 +9,6 @@ function f_applicationActions() {
     editSide,
     holdSide,
     confirmSide,
-    homepageSettings,
     releaseTargetSettings,
     VIEWS,
     TASK_PANES,
@@ -7054,60 +7053,8 @@ function f_gitWorkflowAreaHtml() {
     </section>`;
 }
 
-const homepageSettings = {};
-window.addEventListener('atb:publish-settings', (event) => {
-  f_applicationActions().settings.receivePublishSettings(event.detail);
-});
-function f_homepageSettingsHtml() {
-  const { description, architectureDescription, rootDirectory, projectId, project, valuesVersion, loading, disabled, saveLabel, retryHidden, returnAvailable, message } = f_applicationActions().settings.homepagePresentation();
-  return `<section class="cx-config homepage" data-project="${f_esc(project)}" data-values-version="${valuesVersion}">
-    <p role="status" id="homepageLoading"${loading ? '' : ' hidden'}>正在读取官网配置…</p>
-    <label class="field">官网仓库根目录<input id="homepageRoot" value="${f_esc(rootDirectory)}" placeholder="完整绝对路径"${disabled ? ' disabled' : ''}></label>
-    <label class="field">官网产品 id 映射（当前项目）<input id="homepageProductId" value="${f_esc(projectId)}" placeholder="留空＝默认取项目目录名"${disabled ? ' disabled' : ''}></label>
-    <details class="settings-fold"><summary>官网仓库同步机制说明</summary>
-      <p class="muted small" style="margin:6px 0 0">${f_esc(description)}</p>
-      <p class="muted small" style="margin:4px 0 0">${f_esc(architectureDescription)}</p>
-    </details>
-    <div class="dep-toolbar">
-      <button type="button" class="btn primary" id="homepageSave"${disabled ? ' disabled' : ''}>${saveLabel}</button>
-      <button type="button" class="btn" id="homepageRetry"${retryHidden ? ' hidden' : ''}>重新读取</button>
-      ${returnAvailable ? '<button type="button" class="btn" id="homepageReturn">返回发布</button>' : ''}
-      <span role="status" id="homepageStatus" class="muted small">${f_esc(message)}</span>
-    </div></section>`;
-}
-function f_bindHomepageSettings(view) {
-  const section = view.querySelector('.homepage');
-  if (!section || section.dataset.bound) return;
-  section.dataset.bound = 'true';
-  view.querySelector('#homepageRetry').addEventListener('click', () => f_applicationActions().app.retryConfiguration('homepage', () => f_paintSettingsView(view)));
-  view.querySelector('#homepageSave').addEventListener('click', async () => {
-    const pending = f_applicationActions().settings.saveHomepageSettings({
-      rootDirectory: view.querySelector('#homepageRoot').value,
-      projectId: view.querySelector('#homepageProductId').value,
-    });
-    f_renderHomepageSettingsStatus(view);
-    await pending;
-    f_renderHomepageSettingsStatus(view);
-  });
-  view.querySelector('#homepageReturn')?.addEventListener('click', () => f_applicationActions().settings.returnToRelease());
-}
-function f_renderHomepageSettingsStatus(view) {
-  const data = f_applicationActions().settings.homepagePresentation();
-  const section = view.querySelector('.homepage');
-  if (section.dataset.project !== data.project) return;
-  if (section.dataset.valuesVersion !== String(data.valuesVersion)) {
-    view.querySelector('#homepageRoot').value = data.rootDirectory;
-    view.querySelector('#homepageProductId').value = data.projectId;
-    section.dataset.valuesVersion = String(data.valuesVersion);
-  }
-  view.querySelector('#homepageSave').disabled = data.disabled;
-  view.querySelector('#homepageSave').textContent = data.saveLabel;
-  view.querySelector('#homepageRoot').disabled = data.disabled;
-  view.querySelector('#homepageProductId').disabled = data.disabled;
-  view.querySelector('#homepageRetry').hidden = data.retryHidden;
-  view.querySelector('#homepageLoading').hidden = data.loadingHidden;
-  view.querySelector('#homepageStatus').textContent = data.message;
-}
+// REQ-20261210-006：「官网配置」分区随页面下线移除（入口 / 面板 / 读取保存接线一并下线，
+// 历史配置数据与后端接口不动）；设置页收敛为四类分区。
 
 function f_dispatchSettingsAreaHtml() {
   if (!state.codex.settingsError) return '';
@@ -7122,8 +7069,7 @@ function f_paintSettingsView(view) {
   // 保留输入框自身的内容；其他分区重绘时不建立或同步输入草稿。
   // REQ-20261031-001：左栏分类 + 单屏面板——点按切换当前面板，不做长页锚点滚动；
   // 重绘（保存、重试、单选变更）保持用户所在面板不弹回；代码规范不再提供界面配置
-  // （规则以项目 eslint.config.mjs 接线为准）。
-  const homepage = view.querySelector('.homepage');
+  // （规则以项目 eslint.config.mjs 接线为准）。REQ-20261210-006：左栏收敛为四类分区。
   const currentPanel = view.querySelector('.settings-panel:not([hidden])')?.id;
   view.innerHTML = `
     <div class="drawer-body settings-body">
@@ -7131,14 +7077,12 @@ function f_paintSettingsView(view) {
         <nav class="settings-nav" aria-label="设置分区">
           <button type="button" class="settings-nav-item" data-panel="settings-flow">任务流程</button>
           <button type="button" class="settings-nav-item" data-panel="settings-target">上架目标</button>
-          <button type="button" class="settings-nav-item" data-panel="settings-homepage">官网配置</button>
           <button type="button" class="settings-nav-item" data-panel="settings-git">Git 工作流</button>
           <button type="button" class="settings-nav-item" data-panel="settings-layout">数据布局</button>
         </nav>
         <div class="settings-panels">
           <section class="settings-panel" id="settings-flow" hidden>${f_dispatchSettingsAreaHtml()}${f_taskSettingsAreaHtml()}</section>
           <section class="settings-panel" id="settings-target" hidden>${f_releaseTargetSettingsHtml()}</section>
-          <section class="settings-panel" id="settings-homepage" hidden>${f_homepageSettingsHtml()}</section>
           <section class="settings-panel" id="settings-git" hidden>${f_gitWorkflowAreaHtml()}</section>
           <section class="settings-panel" id="settings-layout" hidden>${f_layoutMigrationAreaHtml()}</section>
         </div>
@@ -7150,13 +7094,8 @@ function f_paintSettingsView(view) {
     else btn.removeAttribute('aria-current');
   });
   view.querySelectorAll('.settings-panel').forEach((panel) => { panel.hidden = panel.id !== activeId; });
-  const nextHomepage = view.querySelector('.homepage');
-  if (homepage && homepage.dataset.project === nextHomepage.dataset.project
-      && homepage.dataset.valuesVersion === nextHomepage.dataset.valuesVersion) nextHomepage.replaceWith(homepage);
-  f_renderHomepageSettingsStatus(view);
   f_bindSettingsNav(view);
   f_bindSettingsView(view);
-  f_bindHomepageSettings(view);
   f_bindReleaseTargetSettings(view);
 }
 
