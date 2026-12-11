@@ -1583,7 +1583,12 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // BUG-20261201-008（根因 5）：失败用例解析与 TAP 汇总计数基于完整输出（内存内先解析再截断落盘），
   // 截断点之后的失败块同样进明细、进归属、进提单；截断只用于存储与展示，不改变登记口径。
   const countSource = truncated ? rawOutput : outputText;
-  const truncNote = `输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符），通过/失败总数未知`;
+  // BUG-20261211-001：计数改从完整输出解析后，截断说明按计数是否可得分两态——计数已知时只说
+  // 保存的是前段（界面上有真实计数，摘要再说「总数未知」会自相矛盾）；计数未知（完整输出也没
+  // 有汇总行）时如实带上「总数未知」。
+  const truncNoteOf = (countsKnown) => countsKnown
+    ? `输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符）`
+    : `输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符），通过/失败总数未知`;
   const code = testResult.code;
   const spawnError = testResult.spawnError;
 
@@ -1607,11 +1612,13 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     return;
   }
 
-  // TAP 汇总计数按保存范围解析：汇总行被截掉（保存范围内没有汇总行）时通过 / 失败总数未知
-  //（记 null，界面不显示臆造计数，BUG-20261201-003 / REQ-20261203-003 修订口径）；
-  // 失败明细与覆盖率 / 耗时统计仍基于完整输出（BUG-20261201-008）。
-  const passMatch = outputText.match(/^\s*#\s*pass\s+(\d+)/m);
-  const failMatch = outputText.match(/^\s*#\s*fail\s+(\d+)/m);
+  // TAP 汇总计数从完整输出解析（BUG-20261211-001）：汇总行在输出末尾，保存截断必然把它截掉，
+  // 从截断文本里找会让计数落空成 null（REQ-20261203-003 提交 f4de343d 曾把 BUG-20261201-008
+  // 改对的 countSource 回退成 outputText，回归由此引入）；完整输出也没有汇总行时仍匹配不到，
+  // 记 null、界面不显示臆造计数（BUG-20261201-003 护栏不变）。
+  // 失败明细与覆盖率 / 耗时统计同样基于完整输出（BUG-20261201-008）。
+  const passMatch = countSource.match(/^\s*#\s*pass\s+(\d+)/m);
+  const failMatch = countSource.match(/^\s*#\s*fail\s+(\d+)/m);
   // 保存范围内是否出现过 TAP 用例行：出现过说明测试已经执行（能到测试段说明 lint 段已通过），
   // 汇总行丢了只是数字未知
   const hasCaseLines = /^\s*(?:not )?ok\s+\d+\s+-/m.test(outputText);
@@ -1632,7 +1639,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // 输出被截断、保存范围内连用例行都没有（如 pretest 阶段的 lint 报错极多把后面挤出保存范围）：
   // lint 与测试各自的情况都无法判断——不得猜成「lint 失败、测试未运行」，如实说明并提 Bug（BUG-20261201-003）
   if (code !== 0 && (!passMatch || !failMatch) && truncated && !hasCaseLines) {
-    const detail = `${truncNote}，保存范围内没有任何用例结果`;
+    const detail = `${truncNoteOf(false)}，保存范围内没有任何用例结果`;
     run.exitCode = code;
     run.durationMs = durationMs;
     run.lint = { ok: null, error: `${detail}，无法判断 lint 与测试是否执行` }; // ok = null：未知，不是失败
@@ -1702,8 +1709,11 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   const extras = [f_coverageSummaryText(coverage), f_slowCasesSummaryText(slowCases)].filter(Boolean).join('；');
 
   if (code === 0) {
-    // 汇总行被截掉时不拿「通过 未知 · 失败 未知」当结果，改为说明输出已截断（BUG-20261201-003）
-    run.summary = truncated ? `npm test 通过；${truncNote}` : `npm test 通过（通过 ${rawPass ?? '未知'} · 失败 ${rawFail ?? '未知'}）`;
+    // 汇总行被截掉时不拿「通过 未知 · 失败 未知」当结果，改为说明输出已截断（BUG-20261201-003）；
+    // 计数已知（完整输出带汇总行）时只说截断，计数由界面计数行展示（BUG-20261211-001）
+    run.summary = truncated
+      ? `npm test 通过；${truncNoteOf(!!passMatch && !!failMatch)}`
+      : `npm test 通过（通过 ${rawPass ?? '未知'} · 失败 ${rawFail ?? '未知'}）`;
     // REQ-20261203-003 SPEC-01：运行成败只由全量阶段决定，不再执行变异测试阶段
     if (extras) run.summary = `${run.summary}；${extras}`;
     f_finishRun(dataDir, run.id, {
@@ -1772,7 +1782,8 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   run.summary = ok
     ? `npm test 退出码 ${code}，经重跑与预期红灯排除后无保留失败（通过 ${rawPass ?? '未知'} · 排除 ${excludedCount}）`
     : `npm test 失败（保留 ${kept.length} 条失败用例 · 排除 ${excludedCount} 条预期红灯）`;
-  if (truncated) run.summary += `；${truncNote}`; // 汇总行被截掉：保留数来自保存范围内的失败明细，总数如实说未知
+  // 计数已知（完整输出带汇总行）时只说截断，计数与保留数分开呈现；计数未知时如实说总数未知（BUG-20261211-001）
+  if (truncated) run.summary += `；${truncNoteOf(!!passMatch && !!failMatch)}`;
   if (rerun.output) run.summary += `；${rerun.output}`;
   if (extras) run.summary = `${run.summary}；${extras}`; // 耗时统计照常判定（SPEC-06），不因有失败用例而跳过
   // BUG-20261204-007：终态「耗时」＝整轮（全量 + 失败用例重跑 + 自动提 Bug）——重跑结束后重算并
