@@ -749,6 +749,9 @@ const EN = {
   '创建': 'Create',
   '创建中…': 'Creating…',
   '创建失败：看板服务版本过旧，提交会丢弃截图。请在终端运行 atb serve 自动重启过旧服务，然后重试': 'Create failed: the board service is outdated and submitting would drop screenshots. Run "atb serve" in a terminal to restart it, then retry',
+  // REQ-20261210-008 反馈面板带截图提交的旧服务拦截文案（面板错误行就地展示；中文含「版本过旧」
+  // 与「atb serve」指引，与新建表单同思路、反馈场景专属措辞）
+  '反馈未提交：看板服务版本过旧，提交会丢弃截图。请在终端运行 atb serve 自动重启过旧服务，然后重试': 'Feedback not submitted: the board service is outdated and submitting would drop screenshots. Run "atb serve" in a terminal to restart it, then retry',
   '创建并接受': 'Create & accept',
   '创建数据目录，需求与 Bug 随代码进 git。': 'Creates the data directory; requirements and bugs go into git with the code.',
   '初始化': 'Initialize',
@@ -916,6 +919,10 @@ const EN = {
   '或直接打开您使用的 Agent 客户端手动新建会话并粘贴提示词': 'or open your agent client directly, start a session manually and paste the prompt',
   '截图大图预览': 'Screenshot preview',
   '截图（可选）': 'Screenshots (optional)',
+  // REQ-20261210-008 反馈面板截图区：标题标签与反馈场景专属空态提示（上传 / 查看大图 / 双击
+  // 查看大图 / 格式与大小与张数校验文案沿用既有词条，不重复登记）
+  '截图': 'Screenshots',
+  '粘贴或选择图片，随反馈一并提交（png / jpg / webp 等，单张 ≤ 8MB）': 'Paste or choose images; they are submitted with the feedback (png / jpg / webp etc., ≤ 8MB each)',
   '所有项目的批量任务均已收尾': 'All batch tasks across projects have wrapped up',
   '到各项目的任务模块（「任务」页签）可启动新的 AI 开发 / AI 分析任务（AI 总结到发布模块「文档编写」页启动）；新任务登记运行后会自动出现在这里。': 'Open the Tasks module of each project (the "Tasks" tab) to start new AI development / AI analysis tasks (start AI summary from the "Docs writing" step in the release module); newly registered runs appear here automatically.',
   '打开文件': 'Open file',

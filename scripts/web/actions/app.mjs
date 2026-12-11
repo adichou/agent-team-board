@@ -1979,6 +1979,38 @@ function f_createAppActions(components) {
     const { shots, busy } = shotDraft();
     return { shots, busy, count: shots.length, pickDisabled: busy || shots.length >= window.ATBActions.items.SHOT_MAX_COUNT, pasteAllowed: !busy && type !== 'ask' };
   }
+  // REQ-20261210-008 反馈面板截图草稿：独立于新建表单草稿（state.newForm）——面板打开复位、
+  // 提交成功清空，两类草稿互不混入；校验复用 items 域 shotValidate（prepareShot 同一套）。
+  function feedbackShotDraft() {
+    return state.feedbackForm ||= { shots: [], busy: false };
+  }
+  function setFeedbackShotBusy(busy) {
+    feedbackShotDraft().busy = !!busy;
+  }
+  function resetFeedbackShotDraft() {
+    state.feedbackForm = { shots: [], busy: false };
+  }
+  function addFeedbackShot(shot) {
+    const draft = feedbackShotDraft();
+    if (draft.busy)
+      return { ok: false };
+    const result = prepareShot(shot, draft.shots.length);
+    if (result.error)
+      return { ok: false, error: result.error };
+    draft.shots.push(result.shot);
+    return { ok: true };
+  }
+  function removeFeedbackShot(i) {
+    const draft = feedbackShotDraft();
+    if (draft.busy)
+      return false;
+    draft.shots.splice(i, 1);
+    return true;
+  }
+  function feedbackShotControls() {
+    const { shots, busy } = feedbackShotDraft();
+    return { shots, busy, count: shots.length, pickDisabled: busy || shots.length >= window.ATBActions.items.SHOT_MAX_COUNT };
+  }
   function gitWorkflowModel() {
     const g = state.git, d = g.data || { isRepo: false, branch: null, devExists: false };
     return { g, d, onDev: d.isRepo && d.branch === 'dev' && d.devExists, switchDisabled: !d.isRepo || g.busy, notRepo: !d.isRepo };
@@ -2384,6 +2416,12 @@ function f_createAppActions(components) {
     addShot,
     removeShot,
     shotControls,
+    feedbackShotDraft,
+    setFeedbackShotBusy,
+    resetFeedbackShotDraft,
+    addFeedbackShot,
+    removeFeedbackShot,
+    feedbackShotControls,
     gitWorkflowModel,
     workspaceEntriesModel,
     boardCountHint,
