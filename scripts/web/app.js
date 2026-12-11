@@ -7180,7 +7180,23 @@ function f_gitWorkflowAreaHtml() {
         ${btn}
         <span class="muted small" id="gwStatus" role="status"></span>
       </div>
+      ${f_gitWorktreeNoteHtml()}
     </section>`;
+}
+
+// REQ-20261210-010 「Git 工作流」面板的独立工作区（worktree）静态说明：只在两个稳态（正常仓库 /
+// 非 git 仓库）随面板渲染，加载中 / 读取失败两个过渡态不渲染（SC-4）。纯静态文本，无加载、无保存、
+// 无失败态；唯一交互是 details 默认收起 / 点摘要展开（SC-3），面板切换只翻 hidden 不重建，
+// 展开状态天然保持。事实词（<项目目录>-worktrees/<条目编号>/ 等）是 README 规格固化的测试锚点，
+// 措辞调整不得丢失；尖括号写入 HTML 须经 f_esc 转义。
+function f_gitWorktreeNoteHtml() {
+  return `
+    <details class="settings-fold"><summary>独立工作区（worktree）说明</summary>
+      <p class="muted small" style="margin:6px 0 0">每张开发中的条目有独立工作区：认领时以 dev 最新提交为起点，在 ${f_esc('<项目目录>-worktrees/<条目编号>/')} 检出，工作分支为 ${f_esc('atb/<条目编号>')}；开发改动只落工作区，看板主目录保持干净。</p>
+      <p class="muted small" style="margin:4px 0 0">上报完成时改动整理成提交并快进合回 dev，合回后删除工作区。</p>
+      <p class="muted small" style="margin:4px 0 0">无法正常收口或交回分析时，现场提交到书签分支 ${f_esc('atb/parked/<条目编号>')}，工作区保留，复工后继续使用。</p>
+      <p class="muted small" style="margin:4px 0 0">工作区登记在 runtime/workspaces/，仅本机留存，不推送远端；删除条目时会一并清理关联工作区。</p>
+    </details>`;
 }
 
 // REQ-20261210-006：「官网配置」分区随页面下线移除（入口 / 面板 / 读取保存接线一并下线，
