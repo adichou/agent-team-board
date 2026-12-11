@@ -10,7 +10,7 @@
 
 1. **改前先登记**：改动本仓库任何源码（scripts/、commands/、skills/、hooks/、插件 manifest、根文档）前，必须先 `/req` 或 `/bug` 登记条目 → 人工在看板「接受」→ 人工「移入计划」→ `node scripts/atb.mjs claim <ID>` 认领（认领即产生认领锁，并为该条目检出独立工作区）。**例外：插件根第一层发布文档**（REQ-20260918-002 根 README.md；REQ-20260923-001 扩展）——根 `README.md` / `GUIDE.md` / `CHANGELOG.md` / `FEATURES.md` / `AGENTS.md` 等标准发布文档与发布看板文档编写页加入的自定义文档（版本记录 `v.customDocs` 清单内，如 `MIGRATION.md`；语言变体 `<KEY>_<lang>.md`、`LICENSE.md` 暂不在内）均为纯文档，用户与 Agent 无需认领锁即可直接更新，并可经 Bash 提交仅含这些文件、主题符合「类型: 描述 单号」提交规范（带条目编号）的改动。
 2. **源码受硬保护**：无有效认领锁时，PreToolUse 钩子（hooks/hooks.json → scripts/state-guard.mjs）会确定性拦截对源码的写入（REQ-20260901-003）。**特性分支例外（REQ-20261008-001）**：写目标所属的本仓库工作区在 dev / main 以外的明确本地分支（如 codex/tdd-mock）时，无认领锁也允许修改与新建源码（Write/Edit 与 Bash 同一口径，按写目标实际工作区实时判定分支；非 Git、detached HEAD 或判定失败仍拦截）；该例外只放宽源码写入的锁要求——runtime/status 直写、人工专属状态、Git 提交门禁与收口规则不变。dev / main 分支上不要尝试绕过锁；看板用户数据目录（agent-team-board/data/ 的条目 markdown）编辑不受限。
-3. **状态铁律**：绝不直写任何条目状态文件（`agent-team-board/runtime/status/*.json`）；绝不把条目置为 accepted / planned / done（仅限人工）；Agent 的常规状态操作只有 claim 与 report。
+3. **状态铁律**：绝不直写任何条目状态文件（`agent-team-board/runtime/status/*.json`）；绝不把条目置为 accepted / planned / done（仅限人工；REQ-20261210-003 起唯一的系统例外是发布成功那一刻由发布流程自动把版本计划内仍处待测试的条目置为已完成，条目历史留痕「发布成功自动完成」）；Agent 的常规状态操作只有 claim 与 report。
 
 ## TDD 与收口
 
