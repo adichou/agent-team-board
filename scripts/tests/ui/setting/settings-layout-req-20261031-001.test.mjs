@@ -1,31 +1,47 @@
 // 设置页左栏分类 + 单屏面板：导航切换、草稿保留、响应式与局部失败重试（REQ-20261031-001 单屏面板化）。
-// 代码规范已去配置化（规则以项目 eslint.config.mjs 接线为准），设置页不再提供规则面板。
+// 代码规范已去配置化（规则以项目 eslint.config.mjs 接线为准），设置页不再提供规则面板；
+// REQ-20261210-006 起「官网配置」入口随页面下线移除，左栏收敛为四类分区。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { i_openSettings } from '../../lib/setting_util.mjs';
 import { i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
-/** 场景：五个面板点按切换，跨面板切换保留未保存草稿且不保存。
- * 输入：【界面】编辑自动计划与官网草稿，在五个面板间往返定位。
- * 预期：五个分类均可切换且互不重叠；草稿保留；任务设置与官网配置保存接口均无请求。
- * 单号：REQ-20261031-001。 */
+/** 场景：四个面板点按切换，跨面板切换保留未保存草稿且不保存。
+ * 输入：【界面】编辑自动计划草稿并跨面板往返；再在上架目标面板选择 App Store 单选并跨面板往返。
+ * 预期：四个分类均可切换且互不重叠、无「官网配置」入口；点按切换保留自动计划草稿；单选草稿由模型承载，重绘与跨面板往返后仍保留；任务设置与上架目标保存接口均无请求。
+ * 单号：REQ-20261031-001；单号：REQ-20261210-006（「官网配置」入口随页面下线移除，面板数 5→4，官网草稿段改为上架目标单选；单选 change 触发整页重绘属上架目标分区既有交互（SC-3 禁改），自动计划草稿断言置于单选操作之前，重绘路径上只断言模型承载的单选草稿）。 */
 test('SC-SETTINGS-LAYOUT-01 面板切换保留未保存输入', async function testSettingsPanelSwitchKeepsDrafts(t) {
   const f = await i_openSettings(t);
+  // 等左栏分类导航渲染落定再清点
+  await f.page.waitForFunction(() => {
+    const nav = document.querySelector('nav[aria-label="设置分区"]');
+    return !!nav && nav.querySelectorAll('button').length > 0;
+  }, null, { timeout: 20_000 });
   const nav = f.page.getByRole('navigation', { name: '设置分区', exact: true });
-  await expect(nav.getByRole('button'), '五个设置面板均有分类入口').toHaveCount(5);
+  // 预期 1：恰好四个分类入口且无「官网配置」（REQ-20261210-006 页面下线）
+  assert.equal(await nav.getByRole('button').count(), 4, '四个设置面板均有分类入口（官网配置入口已下线）');
+  assert.equal(await nav.getByRole('button', { name: '官网配置', exact: true }).count(), 0, '设置页不应再有「官网配置」入口');
+  // 输入：编辑自动计划草稿，跨面板往返——点按切换只翻面板不重绘，DOM 草稿天然保留
   await f.page.locator('#tsAutoPlan').check();
-  await nav.getByRole('button', { name: '官网配置', exact: true }).click();
-  await f.page.locator('#homepageRoot').fill('/mock/unsaved-homepage');
+  await nav.getByRole('button', { name: '上架目标', exact: true }).click();
   await nav.getByRole('button', { name: '任务流程', exact: true }).click();
+  // 预期 2：面板点按切换不能丢弃自动计划草稿（断言先于单选操作：单选 change 触发的整页重绘会按模型重建任务面板，不在本规格路径上）
   await expect(f.page.locator('#tsAutoPlan'), '切换不能丢弃自动计划草稿').toBeChecked();
-  await nav.getByRole('button', { name: '官网配置', exact: true }).click();
-  await expect(f.page.locator('#homepageRoot'), '切换不能重置官网草稿').toHaveValue('/mock/unsaved-homepage');
-  for (const name of ['上架目标', 'Git 工作流', '数据布局']) {
+  // 输入：上架目标面板选择 App Store 单选——草稿由模型承载，change 触发整页重绘后按模型回显（重绘后仍可恢复）
+  await nav.getByRole('button', { name: '上架目标', exact: true }).click();
+  await f.page.locator('input[name="releaseTarget"][value="app-store"]').check();
+  // 输入：遍历其余面板
+  for (const name of ['Git 工作流', '数据布局']) {
     await nav.getByRole('button', { name, exact: true }).click();
     await expect(f.page.locator('.settings-panel:not([hidden]) .cx-config'), `${name}面板应展示内容`).toBeVisible();
   }
+  await nav.getByRole('button', { name: '上架目标', exact: true }).click();
+  // 预期 3：切换与单选重绘不能重置上架目标草稿（模型承载，重绘与跨面板往返后仍保留）
+  await expect(f.page.locator('input[name="releaseTarget"][value="app-store"]'), '切换不能重置上架目标草稿').toBeChecked();
+  // 预期 4：切换后其余面板保持隐藏
   await expect(f.page.locator('#settings-flow'), '切换后其余面板保持隐藏').toBeHidden();
+  // 预期 5：浏览与切换不产生保存请求（单选选择只更新本地模型，不落盘）
   for (const api of ['/api/tasks/settings', '/api/build-publish/config']) {
     assert.equal(f.requests('POST', api).length, 0, `${api}不能由面板切换触发保存`);
   }
@@ -78,12 +94,20 @@ test('SC-SETTINGS-LAYOUT-03 手机和平板布局可操作', async function test
   assert.equal(f.requests('POST', '/api/tasks/settings').length, 0, '浏览布局不能触发保存');
 });
 
-/** 场景：任务设置读取失败时局部报错，重试恢复且面板切换不受影响。
+/** 场景：任务设置读取失败时局部报错，重试恢复且面板切换不受影响；设置页无官网配置入口，其余分区互不拖累。
  * 输入：【网络】任务设置读取持续 503，重试前解除；【界面】重试后切换到数据布局面板。
- * 预期：任务流程面板显示局部错误，重试恢复表单；其余面板照常可切换，不产生保存请求。
- * 单号：REQ-20261031-001。 */
+ * 预期：设置页无「官网配置」入口（REQ-20261210-006 页面下线）；任务流程面板显示局部错误，重试恢复表单；
+ * 其余面板照常可切换，不产生保存请求。
+ * 单号：REQ-20261031-001；单号：REQ-20261210-006（官网入口存在性断言随页面下线加入，其余分区互不拖累口径）。 */
 test('SC-SETTINGS-LAYOUT-04 任务设置加载失败仍可重试与切换', async function testTaskSettingsFailureRetryAndSwitch(t) {
   const f = await i_openSettings(t, { faults: [{ method: 'GET', path: '/api/tasks/settings', status: 503, body: { error: '设置暂不可读' } }] });
+  // 预期 0：设置页无「官网配置」入口（REQ-20261210-006 页面下线；当前入口仍在，红灯）——其余分区互不拖累
+  await f.page.waitForFunction(() => {
+    const nav = document.querySelector('nav[aria-label="设置分区"]');
+    return !!nav && nav.querySelectorAll('button').length > 0;
+  }, null, { timeout: 20_000 });
+  assert.equal(await f.page.getByRole('navigation', { name: '设置分区', exact: true }).getByRole('button', { name: '官网配置', exact: true }).count(), 0,
+    'SC-SETTINGS-LAYOUT-04 任务设置加载失败仍可重试与切换：设置页不应再有官网配置入口');
   await expect(f.page.locator('#settings-flow'), '错误显示在任务流程面板').toContainText('设置暂不可读');
   f.clearFaults();
   await f.page.locator('#tsRetry').click();

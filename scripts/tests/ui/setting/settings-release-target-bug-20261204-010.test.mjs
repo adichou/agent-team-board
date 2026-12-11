@@ -34,14 +34,15 @@ function f_waitStatusText(f, fragment) {
 
 /** 场景：EXPECT-01 打开设置页「上架目标」面板须真实发出读取请求，回显配置文件当前项目值，保存入口可用。
  * 输入：【文件】配置文件当前项目目标为 App Store、无 ASC 凭据；【界面】打开设置页上架目标面板并刷新。
- * 预期：对该接口恰有两次 GET（官网配置 + 上架目标各自读取）；回显 App Store、ASC 凭据提示出现、保存可用；
- * 全程无「上架目标读取失败」与脚本错误文案；刷新后回显一致。单号：BUG-20261204-010。 */
+ * 预期：对该接口恰有一次 GET（上架目标读取；官网配置读取随 REQ-20261210-006 页面下线移除）；
+ * 回显 App Store、ASC 凭据提示出现、保存可用；全程无「上架目标读取失败」与脚本错误文案；刷新后回显一致。
+ * 单号：BUG-20261204-010；单号：REQ-20261210-006（读取次数预期 2→1）。 */
 test('SC-RT-01 上架目标面板真实读取并回显当前项目配置', async function test_SC_RT_01_上架目标面板真实读取并回显当前项目配置(t) {
   // 输入：【文件】判别种子配置；【界面】打开设置页并切入上架目标面板，等面板读取落定。
   const f = await i_openSettings(t, { seed(fs) { fs.writeFileSync(i_CONFIG_FILE, JSON.stringify(SEED_CONFIG)); }, panel: '上架目标' });
   await f_waitReleasePanelSettled(f);
-  // 预期 1：设置页对该接口恰好两次 GET——缺陷状态下上架目标分区的读取发不出（仅剩官网配置 1 次）
-  assert.equal(f.requests('GET', '/api/build-publish/config').length, 2, 'SC-RT-01 读取通道：官网配置与上架目标应各自发出一次 GET /api/build-publish/config');
+  // 预期 1：设置页对该接口恰好一次 GET——上架目标读取（当前官网面板仍多发一次，红灯）
+  assert.equal(f.requests('GET', '/api/build-publish/config').length, 1, 'SC-RT-01 读取通道：设置页应只发出上架目标的一次 GET /api/build-publish/config（官网配置读取已随页面下线移除）');
   // 预期 2：回显配置文件真实值 App Store（缺陷状态停留在默认「不涉及」且禁用）
   assert.equal(await f.page.locator('input[name="releaseTarget"][value="app-store"]').isChecked(), true, 'SC-RT-01 读取回显：单选应回显配置文件中当前项目的 App Store');
   // 预期 3：保存入口可用；凭据缺失提示随读取成功出现
@@ -149,13 +150,14 @@ const f_CONFIG = (f) => JSON.parse(f.environment.fs.readTextFile(i_CONFIG_FILE))
 
 /** 场景：EXPECT-01 空态——发布配置文件不存在时读取回默认「不涉及」，不报错、不产生写请求。
  * 输入：【文件】不播种发布配置文件；【界面】打开上架目标面板。
- * 预期：读取成功（该接口两次 GET）、回显不涉及、保存可用、无读取失败与脚本错误文案、零 POST。单号：BUG-20261204-010。 */
+ * 预期：读取成功（该接口一次 GET；官网配置读取随 REQ-20261210-006 页面下线移除）、回显不涉及、保存可用、
+ * 无读取失败与脚本错误文案、零 POST。单号：BUG-20261204-010；单号：REQ-20261210-006（读取次数预期 2→1）。 */
 test('SC-RT-04 无配置文件时读取回默认不涉及且不报错', async function test_SC_RT_04_无配置文件时读取回默认不涉及且不报错(t) {
   // 输入：【文件】不播种配置文件；【界面】打开上架目标面板，等读取落定
   const f = await i_openSettings(t, { panel: '上架目标' });
   await f_waitReleasePanelSettled(f);
-  // 预期 1：读取请求真实发出且成功落定——回显默认不涉及、保存可用
-  assert.equal(f.requests('GET', '/api/build-publish/config').length, 2, 'SC-RT-04 空态：设置页应对该接口发出两次 GET（官网配置 + 上架目标）');
+  // 预期 1：读取请求真实发出且成功落定——回显默认不涉及、保存可用（当前官网面板仍多发一次，红灯）
+  assert.equal(f.requests('GET', '/api/build-publish/config').length, 1, 'SC-RT-04 空态：设置页应对该接口发出上架目标的一次 GET（官网配置读取已随页面下线移除）');
   assert.equal(await f_RADIO(f.page, 'none').isChecked(), true, 'SC-RT-04 空态：无配置文件时应回显默认「不涉及」');
   assert.equal(await f.page.locator('#rtSave').isEnabled(), true, 'SC-RT-04 空态：读取成功后保存按钮应可用');
   // 预期 2：空态不是错误——不得出现读取失败、重新读取入口与脚本错误文案
@@ -169,8 +171,10 @@ test('SC-RT-04 无配置文件时读取回默认不涉及且不报错', async fu
 
 /** 场景：EXPECT-03 读取故障持续期间反复点「重新读取」——每次重试都真实重读并继续显示服务端原因，恢复后一次重试即回显。
  * 输入：【网络】该接口 GET 持续 503「目标不可读」；【界面】打开面板、点两次重新读取，清除故障后再点一次。
- * 预期：失败态文案恒为「上架目标读取失败：目标不可读」且无脚本错误；单选与保存禁用；每次重试恰增一次 GET；
- * 故障解除后重试回显配置文件真实值、保存恢复可用；全程零 POST、配置文件逐项不变。单号：BUG-20261204-010。 */
+ * 预期：失败态文案恒为「上架目标读取失败：目标不可读」且无脚本错误；单选与保存禁用；每次重试恰增一次 GET
+ *（打开设置页对该接口恰一次 GET；官网配置读取随 REQ-20261210-006 页面下线移除）；
+ * 故障解除后重试回显配置文件真实值、保存恢复可用；全程零 POST、配置文件逐项不变。
+ * 单号：BUG-20261204-010；单号：REQ-20261210-006（读取次数预期 2→1）。 */
 test('SC-RT-05 读取故障持续时反复重新读取保持失败态且解除后恢复', async function test_SC_RT_05_读取故障持续时反复重新读取保持失败态且解除后恢复(t) {
   // 输入：【文件】当前项目为 App Store 的判别种子；【网络】GET 持续 503；【界面】打开面板
   const f = await i_openSettings(t, { seed(fs) { fs.writeFileSync(i_CONFIG_FILE, JSON.stringify(SEED_CONFIG)); }, faults: [{ method: 'GET', path: '/api/build-publish/config', status: 503, body: { error: '目标不可读' } }], panel: '上架目标' });
@@ -185,21 +189,22 @@ test('SC-RT-05 读取故障持续时反复重新读取保持失败态且解除�
     assert.equal(await f_RADIO(f.page, 'app-store').isEnabled(), false, `SC-RT-05 ${step}：读取失败时单选应禁用`);
   };
   await f_assertFailedState('首次失败');
-  assert.equal(f.requests('GET', '/api/build-publish/config').length, 2, 'SC-RT-05 首次失败：设置页应对该接口发出两次 GET');
+  // 预期 2：打开设置页对该接口恰好一次 GET（当前官网读取仍在，红灯）
+  assert.equal(f.requests('GET', '/api/build-publish/config').length, 1, 'SC-RT-05 首次失败：设置页应对该接口只发出上架目标的一次 GET（官网配置读取已随页面下线移除）');
   // 输入：故障持续期间连点两次「重新读取」
   for (const round of [1, 2]) {
     await f.page.locator('#rtRetry').click();
-    await expect.poll(() => f.requests('GET', '/api/build-publish/config').length, { message: `SC-RT-05 第 ${round} 次重试：应补发一次读取` }).toBe(2 + round);
-    // 预期 2：每次重试真实重读一次，仍是同一服务端原因，不退化成脚本错误
-    assert.equal(f.requests('GET', '/api/build-publish/config').length, 2 + round, `SC-RT-05 第 ${round} 次重试：应恰好补发一次 GET`);
+    await expect.poll(() => f.requests('GET', '/api/build-publish/config').length, { message: `SC-RT-05 第 ${round} 次重试：应补发一次读取` }).toBe(1 + round);
+    // 预期 3：每次重试真实重读一次，仍是同一服务端原因，不退化成脚本错误
+    assert.equal(f.requests('GET', '/api/build-publish/config').length, 1 + round, `SC-RT-05 第 ${round} 次重试：应恰好补发一次 GET`);
     await f_assertFailedState(`第 ${round} 次重试`);
   }
   // 输入：故障解除后再点一次「重新读取」
   f.clearFaults();
   await f.page.locator('#rtRetry').click();
   await f_waitStatusLeaves(f, '目标不可读');
-  // 预期 3：恢复——回显配置文件真实值、保存可用、失败入口消失
-  assert.equal(f.requests('GET', '/api/build-publish/config').length, 5, 'SC-RT-05 恢复：故障解除后的重试应恰好补发一次 GET');
+  // 预期 4：恢复——回显配置文件真实值、保存可用、失败入口消失
+  assert.equal(f.requests('GET', '/api/build-publish/config').length, 4, 'SC-RT-05 恢复：故障解除后的重试应恰好补发一次 GET');
   assert.equal(await f_RADIO(f.page, 'app-store').isChecked(), true, 'SC-RT-05 恢复：重试成功后应回显配置文件中的 App Store');
   assert.equal(await f.page.locator('#rtSave').isEnabled(), true, 'SC-RT-05 恢复：重试成功后保存按钮应恢复可用');
   assert.equal(await f.page.locator('#rtRetry').count(), 0, 'SC-RT-05 恢复：读取成功后「重新读取」按钮应消失');
@@ -328,8 +333,9 @@ test('SC-RT-09 不改目标直接保存按当前值落盘且内容不变', async
 
 /** 场景：同一项目内离开设置页再回来会重新读取；较早那次读取迟到的失败回包不得覆盖新一轮读取成功的结果。
  * 输入：【网络】挂起首轮读取回包并改为 503「迟到的读取失败」；【界面】打开设置页 → 离开 → 重新进入（第二轮读取正常）→ 放行首轮回包。
- * 预期：重入后真实重读一次（共三次 GET）、回显配置文件的不涉及、保存可用；首轮迟到失败落定后仍无读取失败文案、
- * 「重新读取」不出现、保存可用；全程零 POST。单号：BUG-20261204-010。 */
+ * 预期：重入后真实重读一次（共两次 GET；每次打开设置一次，官网配置读取随 REQ-20261210-006 页面下线移除）、
+ * 回显配置文件的不涉及、保存可用；首轮迟到失败落定后仍无读取失败文案、「重新读取」不出现、保存可用；全程零 POST。
+ * 单号：BUG-20261204-010；单号：REQ-20261210-006（读取次数预期 4→2）。 */
 test('SC-RT-10 同项目重入设置后迟到的读取失败不覆盖新结果', async function test_SC_RT_10_同项目重入设置后迟到的读取失败不覆盖新结果(t) {
   // 输入：【文件】默认配置；【网络】首轮读取回包挂起并改为 503；【界面】打开设置页
   const gate = Promise.withResolvers();
@@ -341,13 +347,13 @@ test('SC-RT-10 同项目重入设置后迟到的读取失败不覆盖新结果',
     await f.page.locator('#settingsView').waitFor({ state: 'visible', timeout: 20_000 });
     await i_switchSettingsPanel(f.page, '上架目标');
     await f_waitReleasePanelSettled(f);
-    // 预期 1：新一轮读取成功
-    assert.equal(f.requests('GET', '/api/build-publish/config').length, 4, 'SC-RT-10 重入：重入设置页应再发出两次 GET（共四次）');
+    // 预期 1：新一轮读取成功（当前官网读取仍在，红灯）
+    assert.equal(f.requests('GET', '/api/build-publish/config').length, 2, 'SC-RT-10 重入：重入设置页应只新增上架目标的一次读取（共两次；官网配置读取已随页面下线移除）');
     assert.equal(await f_RADIO(f.page, 'none').isChecked(), true, 'SC-RT-10 重入：新一轮读取应回显配置文件的不涉及');
     assert.equal(await f.page.locator('#rtSave').isEnabled(), true, 'SC-RT-10 重入：新一轮读取成功后保存应可用');
     // 输入：放行首轮迟到回包，等账本记到回包
     gate.resolve();
-    await expect.poll(() => f.requests('GET', '/api/build-publish/config').filter(r => r.response).length, { message: 'SC-RT-10 迟到回包：首轮读取回包应已落账' }).toBe(4);
+    await expect.poll(() => f.requests('GET', '/api/build-publish/config').filter(r => r.response).length, { message: 'SC-RT-10 迟到回包：首轮读取回包应已落账' }).toBe(2);
     // 预期 2：迟到的失败不覆盖新结果
     const panelText = await f.page.locator('.release-target').textContent();
     assert.ok(!panelText.includes('上架目标读取失败'), `SC-RT-10 迟到隔离：迟到的失败回包不得覆盖已成功的读取，实际面板文案：${panelText}`);
