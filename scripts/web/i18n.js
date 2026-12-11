@@ -3244,6 +3244,7 @@ const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'CODE', 'PRE']);
 let lang = 'zh';
 let langFrom = 'auto';
 let baseTitle = null; // 初始（中文）文档标题，zh 模式还原用
+let titleBetaActive = false; // REQ-20261210-007：标签页标题 beta 字样开关（随健康结论，见 f_applyTitleBeta）
 
 function f_storage() {
   try { return globalThis.localStorage || null; } catch { return null; }
@@ -3425,17 +3426,35 @@ function f_translateTree(root, skip) {
 }
 
 // ---------- 浏览器侧接线（Node 测试环境自动跳过） ----------
+// REQ-20261210-007：标签页标题绘制唯一路径——基础标题按语言取词（zh 还原初值 / en 查词典），
+// 再按 beta 字样开关追加「 beta」。语言切换（paintLang）与健康结论同步（applyTitleBeta）
+// 都经它绘制，任何一侧覆写都不会洗掉另一侧刚写入的形态（SC-03：语言切换后标题仍保留 beta 字样）。
+function f_paintTitle() {
+  if (typeof document === 'undefined') return;
+  if (baseTitle == null) baseTitle = document.title;
+  const base = lang === 'en' ? (f_t(baseTitle) || baseTitle) : baseTitle;
+  document.title = titleBetaActive ? `${base} beta` : base;
+}
+
+// REQ-20261210-007：beta 模式标签页标题字样开关（健康重拉回调驱动，与健康徽标同一结论、同一通道）：
+// health.mode=beta 时标题呈「基础标题 beta」，default / 读取失败传 false 回退无 beta 形态
+// （模式未知不误标）。由 View 随健康结论派发 atb:beta-mode 事件驱动（f_init 接线，同
+// atb:overlay-open 先例——事件名与消费机制解耦，View 不引用翻译层）。幂等：同值不重绘；
+// 只改标题，不写存储、不改来源标记。
+function f_applyTitleBeta(active) {
+  const next = !!active;
+  if (titleBetaActive === next) return;
+  titleBetaActive = next;
+  f_paintTitle();
+}
+
 // paintLang：只做界面应用（DOM/标题/lang 属性/按钮态），不写存储、不改来源标记；
 // 初始自动检测（auto）与手动切换共用同一绘制路径
 function f_paintLang() {
   if (typeof document === 'undefined' || !document.body) return;
   if (baseTitle == null) baseTitle = document.title;
   document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
-  if (lang === 'en') {
-    document.title = f_t(baseTitle) || baseTitle;
-  } else {
-    document.title = baseTitle;
-  }
+  f_paintTitle();
   const btn = document.getElementById('btnLang');
   if (btn) {
     btn.textContent = lang === 'zh' ? 'EN' : '中';
@@ -3499,6 +3518,11 @@ function f_init() {
     window.addEventListener('atb:overlay-open', (e) => {
       const target = e.detail;
       if (target && target.nodeType === 1) f_translateTree(target);
+    });
+    // REQ-20261210-007：View 随健康重拉结论派发 atb:beta-mode（detail.beta 布尔）——
+    // mode=beta 时标签页标题附加 beta 字样，default / 读取失败回退无 beta 形态（与徽标同口径）。
+    window.addEventListener('atb:beta-mode', (e) => {
+      f_applyTitleBeta(!!(e.detail && e.detail.beta));
     });
   }
 }
