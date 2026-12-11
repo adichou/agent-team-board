@@ -3724,11 +3724,74 @@ function f_renderShots() {
   }
 }
 
+/* ---------- REQ-20261210-008 反馈面板截图区（与新建表单同口径：校验 / 缩略图 / 预览复用既有实现） ---------- */
+
+function f_fbShotError(msg) {
+  const i_el = f_$('#fbShotError');
+  if (!i_el) return;
+  i_el.textContent = msg || '';
+  i_el.classList.toggle('hidden', !msg);
+}
+
+// 就地校验 + 入列 + 重渲染（反馈草稿独立于新建表单，规则走同一套 addShot → shotValidate）
+function f_fbShotAddFile(shot) { const result = f_applicationActions().app.addFeedbackShot(shot); if (!result.ok) { if (result.error) f_fbShotError(result.error); return false; } f_fbShotError(''); f_fbRenderShots(); return true; }
+
+// 读文件为 dataURL 后入列（文件选择与粘贴共用；nameOverride 供粘贴自动命名 paste-<时间戳>.<后缀>）
+function f_fbAddShotFile(file, nameOverride) {
+  return new Promise((resolve) => {
+    const name = nameOverride || file.name;
+    const reader = new FileReader();
+    reader.onload = () => resolve(f_fbShotAddFile({ name, size: file.size, dataUrl: String(reader.result || '') }));
+    reader.onerror = () => {
+      f_fbShotError(`读取 ${name} 失败，请重试`);
+      resolve(false);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function f_fbShotRemove(i) { if (f_applicationActions().app.removeFeedbackShot(i)) f_fbRenderShots(); }
+
+// 反馈截图区渲染：结构、控件与样式与新建表单 renderShots 同款（.shot-item / .shot-view / .shot-x），
+// 数据源为反馈草稿；大图预览复用既有 #shotPreview 层（数据源由 f_shotPreviewShots 按面板切换）
+function f_fbRenderShots() {
+  const controls = f_applicationActions().app.feedbackShotControls();
+  const { shots, busy } = controls;
+  const count = f_$('#fbShotCount');
+  if (count) count.textContent = `${shots.length} / ${window.ATBActions.items.SHOT_MAX_COUNT}`;
+  const empty = f_$('#fbShotEmpty');
+  if (empty) empty.classList.toggle('hidden', shots.length > 0);
+  const list = f_$('#fbShotList');
+  if (!list) return;
+  list.classList.toggle('hidden', shots.length === 0);
+  list.innerHTML = shots.map((s, i) => `
+      <div class="shot-item" data-shot-i="${i}" title="${f_esc(s.name)} · 双击查看大图">
+        <img src="${s.dataUrl}" alt="${f_esc(s.name)}">
+        <span class="shot-meta">${f_esc(s.name)} · ${window.ATBActions.items.shotSizeText(s.size)}</span>
+        <button type="button" class="shot-view" data-shot-view="${i}" aria-label="查看大图 ${f_esc(s.name)}">查看大图</button>
+        <button type="button" class="shot-x" data-shot-i="${i}" aria-label="移除 ${f_esc(s.name)}"${busy ? ' disabled' : ''}>✕</button>
+      </div>`).join('');
+  const pick = f_$('#fbShotPick');
+  if (pick) pick.disabled = controls.pickDisabled; // 达上限 / 提交中禁用入口
+  for (const b of list.querySelectorAll('.shot-x')) {
+    b.addEventListener('click', () => f_fbShotRemove(Number(b.dataset.shotI)));
+  }
+  for (const item of list.querySelectorAll('.shot-item')) {
+    item.addEventListener('dblclick', (e) => {
+      if (e.target && e.target.closest && e.target.closest('.shot-x, .shot-view')) return;
+      f_shotPreviewShow(Number(item.dataset.shotI), item.querySelector('.shot-view'));
+    });
+  }
+  for (const b of list.querySelectorAll('.shot-view')) {
+    b.addEventListener('click', () => f_shotPreviewShow(Number(b.dataset.shotView), b));
+  }
+}
+
 /* ---------- REQ-20260910-017 新建表单截图双击放大预览 ---------- */
 
-// 只查看本次表单已添加的截图（appActions().shotDraft().shots 的 dataUrl），不创建条目、不新增附件、不改顺序；
+// 只查看本次表单已添加的截图（草稿 shots 的 dataUrl），不创建条目、不新增附件、不改顺序；
 // 预览层 #shotPreview 常驻 index.html，覆盖在新建侧拉面板之上（style.css z-index 35 > 25）。
-// idx：当前预览的 appActions().shotDraft().shots 下标；token：打开 / 关闭 / 重试时递增，使迟到的 load / error
+// idx：当前预览的草稿 shots 下标；token：打开 / 关闭 / 重试时递增，使迟到的 load / error
 // 回调失效（关闭或切换图片后不再被旧结果显示）；opener：触发入口（关闭后恢复焦点）。
 const shotPreview = { idx: -1, token: 0, opener: null };
 
@@ -3737,9 +3800,16 @@ function f_shotPreviewOpen() {
   return !!i_el && !i_el.classList.contains('hidden');
 }
 
+// REQ-20261210-008：预览数据源按当前打开的面板取——反馈面板打开时读反馈截图草稿，
+// 否则读新建表单草稿（两套草稿独立，预览层共用一套打开 / 关闭 / 重试逻辑）
+function f_shotPreviewShots() {
+  const app = f_applicationActions().app;
+  return f_$('#feedbackPanelWrap').classList.contains('hidden') ? app.shotDraft().shots : app.feedbackShotDraft().shots;
+}
+
 // 打开第 i 张：先渲染「图片加载中」（图片隐藏挂载，load 后显示），失败换失败态（重试仅重载）
 function f_shotPreviewShow(i, opener) {
-  const shot = f_applicationActions().app.shotDraft().shots[i];
+  const shot = f_shotPreviewShots()[i];
   const box = f_$('#shotPreview');
   if (!shot || !box) return;
   shotPreview.idx = i;
@@ -3887,6 +3957,7 @@ function f_setNewFormBusy(busy) {
 // REQ-20261126-002 反馈面板打开：表单复位（类型需求、标题/描述清空、必填提示与错误行收起）、
 // 目标项目条重绘、入口 aria-expanded 联动、焦点进标题框；派发 atb:overlay-open 让外置翻译层
 // 就地翻译弹层文案（与确认框同口径）。每次打开全量复位——上次会话的输入与错误不残留。
+// REQ-20261210-008：截图草稿同步复位（0 / 9 空态）并清理可能遗留的预览层（与新建面板同口径）。
 function f_openFeedbackPanel() {
   f_$('#fbType').value = 'requirement';
   f_$('#fbTitle').value = '';
@@ -3895,6 +3966,10 @@ function f_openFeedbackPanel() {
   const err = f_$('#fbErrorText');
   err.classList.add('hidden');
   err.textContent = '';
+  f_applicationActions().app.resetFeedbackShotDraft();
+  f_fbShotError('');
+  f_shotPreviewClose({ restoreFocus: false }); // 重开面板不遗留预览遮罩（沿新建面板先例）
+  f_fbRenderShots();
   f_syncFeedbackFields();
   const submit = f_$('#fbSubmit');
   submit.disabled = false;
@@ -3907,7 +3982,9 @@ function f_openFeedbackPanel() {
 }
 
 // 反馈面板关闭：Esc / ✕ / 取消同一出口；焦点返回入口按钮（沿新建面板先例）。
+// REQ-20261210-008：退出时同步清理预览遮罩（预览可能由反馈截图打开）。
 function f_closeFeedbackPanel({ focus = true } = {}) {
+  f_shotPreviewClose({ restoreFocus: false });
   f_$('#feedbackPanelWrap').classList.add('hidden');
   f_$('#btnFeedback')?.setAttribute('aria-expanded', 'false');
   if (focus) f_$('#btnFeedback')?.focus?.();
@@ -3922,10 +3999,14 @@ function f_syncFeedbackFields() {
 }
 
 // 提交反馈：标题为空前端拦截——必填提示可见、不发任何请求（SC-06）；提交中按钮禁用并显示
-//「提交中…」防重复提交；成功 toast 含新单号并关面板（表单随下次打开复位，当前项目列表不出现
-// 该条目——落单在 agent-team-board 项目）；失败错误行（role=alert）面板内展示服务端文案，
-// 已填标题与描述保留可重试（SC-05）。提交目标恒为 agent-team-board 项目，由服务端识别落单。
+//「提交中…」防重复提交（截图移除同步禁用防并发改动）；成功 toast 含新单号并关面板（截图草稿
+// 清空，当前项目列表不出现该条目——落单在 agent-team-board 项目）；失败错误行（role=alert）
+// 面板内展示文案，已填标题、描述与截图保留可重试（SC-05 / SC-09）。REQ-20261210-008：带截图
+// 提交前先探测服务能力（GET /api/feedback/capability），命中「未知接口」= 服务进程早于本功能
+// 上线、提交会静默丢截图 → 拦截（零创建请求）并给 atb serve 重启指引；不带截图的提交不做探测、
+// 照常提交（不受旧服务影响）。截图 { name, base64 } 随单一次提交，按添加顺序落盘目标条目。
 let f_feedbackBusy = false;
+const f_FB_SHOT_STALE_SERVICE_MSG = '反馈未提交：看板服务版本过旧，提交会丢弃截图。请在终端运行 atb serve 自动重启过旧服务，然后重试';
 async function f_submitFeedback(e) {
   e.preventDefault();
   if (f_feedbackBusy) return;
@@ -3942,13 +4023,25 @@ async function f_submitFeedback(e) {
     type: f_$('#fbType').value === 'bug' ? 'bug' : 'requirement',
     title,
     description: String(f_$('#fbDesc').value || '').trim(),
+    attachments: f_applicationActions().app.feedbackShotDraft().shots,
   };
   f_feedbackBusy = true;
+  f_applicationActions().app.setFeedbackShotBusy(true);
+  f_fbRenderShots(); // 提交中：移除按钮随忙态禁用（防截图在途被改导致请求与界面不一致）
   const submit = f_$('#fbSubmit');
   submit.disabled = true;
   submit.textContent = '提交中…';
   try {
+    if (payload.attachments.length) {
+      const supported = await window.ATBActions.items.feedbackShotSupport({ state: { project: state.project } });
+      if (!supported) {
+        err.textContent = f_FB_SHOT_STALE_SERVICE_MSG; // 拦截：零创建请求，输入与截图全保留可重试（SC-08）
+        err.classList.remove('hidden');
+        return;
+      }
+    }
     const r = await window.ATBActions.items.submitFeedbackItem({ state: { project: state.project } }, payload);
+    f_applicationActions().app.resetFeedbackShotDraft(); // 提交成功清空截图草稿（重开面板不残留）
     f_closeFeedbackPanel({ focus: false });
     f_toast(`已反馈到 agent-team-board：${r.id}`);
   } catch (error) {
@@ -3956,6 +4049,8 @@ async function f_submitFeedback(e) {
     err.classList.remove('hidden');
   } finally {
     f_feedbackBusy = false;
+    f_applicationActions().app.setFeedbackShotBusy(false);
+    f_fbRenderShots();
     submit.disabled = false;
     submit.textContent = '提交反馈';
   }
@@ -6677,7 +6772,29 @@ f_$('#fShotFile').addEventListener('change', async () => {
   input.value = ''; // 复位以允许再次选择同一文件
   for (const f of files) await f_addShotFile(f);
 });
+// REQ-20261210-008 反馈截图区：上传入口 / 文件多选 / 粘贴与新建表单同规则（同校验同上限，
+// 粘贴自动命名 paste-<时间戳>.<后缀>）；草稿独立（fbShot* 元素 + 反馈截图 actions）
+f_$('#fbShotPick').addEventListener('click', () => {
+  if (!f_applicationActions().app.feedbackShotControls().busy) f_$('#fbShotFile').click();
+});
+f_$('#fbShotFile').addEventListener('change', async () => {
+  const input = f_$('#fbShotFile');
+  const files = [...(input.files || [])];
+  input.value = ''; // 复位以允许再次选择同一文件
+  for (const f of files) await f_fbAddShotFile(f);
+});
 document.addEventListener('paste', (e) => {
+  // 反馈面板打开时粘贴图片入反馈截图草稿（同新建面板规则；纯文本粘贴不受影响）
+  if (!f_$('#feedbackPanelWrap').classList.contains('hidden')) {
+    const fbImages = f_applicationActions().app.clipboardImages(e.clipboardData?.items);
+    if (!fbImages.length) return;
+    e.preventDefault();
+    for (const it of fbImages) {
+      const file = it.getAsFile ? it.getAsFile() : null;
+      if (file) void f_fbAddShotFile(file, window.ATBActions.items.shotPasteName(file));
+    }
+    return;
+  }
   if (f_$('#modalWrap').classList.contains('hidden') || !f_applicationActions().app.shotControls(f_$('#fType').value).pasteAllowed) return;
   const items = f_applicationActions().app.clipboardImages(e.clipboardData?.items);
   if (!items.length) return; // 纯文本粘贴走默认行为（标题 / 描述输入不受影响）

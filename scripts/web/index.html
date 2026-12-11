@@ -370,6 +370,23 @@
         <label class="field">描述
           <textarea id="fbDesc" rows="4" placeholder="希望的效果、场景（可留空）"></textarea>
         </label>
+        <!-- REQ-20261210-008 反馈截图区：与「＋ 新建」表单截图区同款（.field 容器 / .shot-item 缩略图 /
+             role=alert 错误行），描述字段后、日志说明行（Bug）与错误行之前；需求与 Bug 类型均显示。
+             草稿独立于新建表单（fbShot* 前缀对齐 fShot*），随面板打开复位、提交成功清空 -->
+        <div class="field" id="fbShotRow">
+          <div class="shot-head">
+            <span>截图</span>
+            <span class="muted small" id="fbShotCount">0 / 9</span>
+            <button type="button" class="btn small" id="fbShotPick">上传图片</button>
+            <span class="muted small">或直接 ⌘V 粘贴</span>
+            <!-- 大图预览入口随缩略图渲染（见 app.js f_fbRenderShots），复用既有 #shotPreview 预览层 -->
+            <span class="muted small">双击查看大图</span>
+          </div>
+          <input type="file" id="fbShotFile" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/x-icon,image/bmp,image/avif" multiple hidden>
+          <div id="fbShotList" class="shot-list hidden"></div>
+          <p id="fbShotEmpty" class="muted small shot-empty">粘贴或选择图片，随反馈一并提交（png / jpg / webp 等，单张 ≤ 8MB）</p>
+          <p id="fbShotError" class="shot-error hidden" role="alert"></p>
+        </div>
         <!-- 日志说明行：仅 Bug 类型显示；无开关控件——日志自动附带、不可关闭 -->
         <p id="fbLogNote" class="muted small fb-log-note hidden">提交时自动附带看板服务日志与当前项目 perf 日志（末尾内容），无需手动粘贴</p>
         <!-- 失败错误行（role=alert）：面板内展示服务端错误文案，输入保留可重试 -->

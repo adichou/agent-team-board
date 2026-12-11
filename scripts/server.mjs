@@ -477,7 +477,18 @@ function f_submitFeedback({ root, body }) {
   const descBody = isBug
     ? `${description ? `${description}\n\n` : ''}日志附件：logs/${FEEDBACK_LOG_NAME}（看板服务日志与当前项目 perf 日志末尾内容，采集时间见附件头部）`
     : description;
-  const st = i_createItem(targetDataDir, { type, title, description: descBody, parent: null, by: 'board' });
+  // REQ-20261210-008：反馈截图随单透传——attachments 形态与 /api/new 一致（{ name, dataBase64 }），
+  // 校验（张数 / 白名单 / 8MB / 防穿越）、按字节落盘 attachments/ 与 README 引用行全部由
+  // i_createItem 既有逻辑完成；任一非法在占号前整单拒绝（400），不留半成品条目。
+  // 缺省 / 非数组按无截图处理（旧客户端与无截图提交行为不变，不产生 attachments 目录）。
+  const st = i_createItem(targetDataDir, {
+    type,
+    title,
+    description: descBody,
+    parent: null,
+    by: 'board',
+    attachments: Array.isArray(body.attachments) ? body.attachments : [],
+  });
   const { dir } = i_resolveItemDir(targetDataDir, st.id);
   if (isBug) {
     try {
@@ -3971,6 +3982,13 @@ async function f_handleApi(req, res, u, pathname) {
         ? { status: r.gitCommit.status, shortHash: r.gitCommit.shortHash, subject: r.gitCommit.commit.subject }
         : { status: r.gitCommit.status, reason: r.gitCommit.reason },
     });
+  }
+
+  // REQ-20261210-008 反馈截图能力探测：只读标记端点——本功能上线的服务返回成功载荷；服务进程
+  // 早于本功能上线时该路由未注册，请求落进统一「未知接口」404 兜底。前端带截图提交前据此预检
+  //（命中「未知接口」= 提交会静默丢图 → 拦截并给 atb serve 重启指引）；不带截图的提交不探测。
+  if (req.method === 'GET' && pathname === '/api/feedback/capability') {
+    return f_sendJson(res, 200, { ok: true, shots: true });
   }
 
   // REQ-20261126-002 SC-09 复制反馈信息的只读取文接口：接收与 /api/feedback 相同的表单（GET

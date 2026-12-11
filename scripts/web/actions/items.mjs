@@ -33,11 +33,14 @@ async function f_submitNewItem(components, payload, { accept = false } = {}) {
 
 // REQ-20261126-002 反馈渠道数据薄壳：POST /api/feedback 跨项目落单到 agent-team-board 项目
 //（?project= 仍绑定当前项目——Bug 日志采集的「当前项目」口径在服务端按它解析）。
+// REQ-20261210-008：截图 attachments 形态 { name, base64 }，与新建表单同一映射为服务端
+// dataBase64（按添加顺序一次提交）；无截图时数组为空，服务端按无附件处理。
 // 非 2xx 抛错由调用方承接（面板内展示错误、输入保留可重试；服务端整单拒绝不落任何条目）。
 // 返回 { id, type, status }（创建在目标项目的条目编号与状态）。
 async function f_submitFeedbackItem(components, payload) {
-  const { type, title, description } = payload;
-  return i_fetchApi('/api/feedback', { method: 'POST', body: { type, title, description } }, components.state.project);
+  const { type, title, description, attachments = [] } = payload;
+  const files = attachments.map((s) => ({ name: s.name, dataBase64: s.base64 }));
+  return i_fetchApi('/api/feedback', { method: 'POST', body: { type, title, description, attachments: files } }, components.state.project);
 }
 
 // REQ-20261126-002 SC-09 复制反馈信息只读薄壳：GET /api/feedback/text 取服务端整理好的复制
@@ -577,6 +580,28 @@ async function f_itemAttachmentSupport(components) {
   }
 }
 
+// ---------- 反馈截图能力预检（REQ-20261210-008 判定口径收归本域） ----------
+
+// 能力探针：GET /api/feedback/capability（本功能上线的服务返回成功；服务进程早于本功能上线时
+// 该路由未注册，落进统一「未知接口」404 兜底）。原始响应形态（不抛错），判定归 feedbackShotSupport。
+function f_probeFeedbackCapability(components) {
+  return i_fetchApiResponse('/api/feedback/capability', {}, components.state.project);
+}
+
+// 带截图反馈提交前的服务能力预检：探针命中「未知接口」= 服务进程早于反馈截图功能上线，
+// 提交会静默丢图 → false（View 拦截提交给 atb serve 自愈指引）；不指向条目附件探针——
+// 只靠条目附件探针会放过「支持条目附件但不支持反馈截图」的中间版本服务。
+// 保守放行口径与 f_itemAttachmentSupport 一致：2xx / 业务 4xx / 网络异常一律 true。
+async function f_feedbackShotSupport(components) {
+  try {
+    const r = await f_probeFeedbackCapability(components);
+    if (r.ok) return true;
+    return !(typeof r.body?.error === 'string' && r.body.error.startsWith('未知接口：'));
+  } catch {
+    return true; // 预检网络异常等：放行，不放大误伤面
+  }
+}
+
 // ---------- 条目列表状态查询 / 资格口径（读 components.state，无 DOM；View 留同名薄壳委托） ----------
 
 // 搜索叠加已随 REQ-20261207-002 取消：列表与各勾选池恒为全量（关键词命中只呈现在右侧
@@ -1108,4 +1133,4 @@ async function f_demoNavigation(href) {
 // REQ-20261125-005：抽屉文档重读的运行期引用（由 createItemInteractionActions 闭包挂接）
 let f_reloadDrawerDocRef = null;
 
-export const i_itemsActions = { submitNewItem: f_submitNewItem, submitFeedbackItem: f_submitFeedbackItem, fetchFeedbackText: f_fetchFeedbackText, ACTION_UNDO: f_ACTION_UNDO, undoTargetFor: f_undoTargetFor, STATE_LABEL: f_STATE_LABEL, ACTION_LABEL: f_ACTION_LABEL, postTransition: f_postTransition, acceptItems: f_acceptItems, moveToPlanItems: f_moveToPlanItems, removeFromPlanItems: f_removeFromPlanItems, rejectToSubmittedItems: f_rejectToSubmittedItems, loadItemDetail: f_loadItemDetail, loadDrawerItem: f_loadDrawerItem, deleteItemFlow: f_deleteItemFlow, deleteBusyOf: f_deleteBusyOf, renameItemTitle: f_renameItemTitle, editItemContent: f_editItemContent, loadItemDoc: f_loadItemDoc, reloadDrawerDoc: (...args) => f_reloadDrawerDocRef?.(...args), generateItemReport: f_generateItemReport, probeItemAttachmentRoute: f_probeItemAttachmentRoute, loadItemAttachment: f_loadItemAttachment, docDemoUrl: f_docDemoUrl, docAttachmentUrl: f_docAttachmentUrl, uiDemoEmbedUrl: f_uiDemoEmbedUrl, probeUiDemoEmbed: f_probeUiDemoEmbed, probeDemoLink: f_probeDemoLink, createNewFormActions: f_createNewFormActions, descHeadingOf: f_descHeadingOf, extractDocSection: f_extractDocSection, docKindOfLine: f_docKindOfLine, parseDocBlocks: f_parseDocBlocks, docBlockMatches: f_docBlockMatches, docSelLines: f_docSelLines, docRefPath: f_docRefPath, buildDocRef: f_buildDocRef, SHOT_MAX_COUNT: f_SHOT_MAX_COUNT, SHOT_MAX_BYTES: f_SHOT_MAX_BYTES, SHOT_IMAGE_EXT: f_SHOT_IMAGE_EXT, SHOT_MIME_EXT: f_SHOT_MIME_EXT, shotExtOf: f_shotExtOf, shotPasteName: f_shotPasteName, shotSizeText: f_shotSizeText, shotValidate: f_shotValidate, itemAttachmentSupport: f_itemAttachmentSupport, searchVisibleItems: f_searchVisibleItems, submittedItems: f_submittedItems, planCandidates: f_planCandidates, implCandidates: f_implCandidates, plannedQueue: f_plannedQueue, LANE_SELECTION: f_LANE_SELECTION, currentLaneSelection: f_currentLaneSelection, scopeIdsFor: f_scopeIdsFor, drawerNeighbors: f_drawerNeighbors, DOC_LABEL: f_DOC_LABEL, DRAWER_FIXED_DOC_TABS: f_DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS: f_DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC: f_STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES: f_LEGACY_TAB_ALIASES, normalizeDrawerTab: f_normalizeDrawerTab, backingDocOf: f_backingDocOf, drawerDocTabs: f_drawerDocTabs, drawerTabValid: f_drawerTabValid, searchItems: f_searchItems, createItemInteractionActions: f_createItemInteractionActions, refineBadgeInfo: f_refineBadgeInfo, docDemoName: f_docDemoName, docImageName: f_docImageName, demoNavigation: f_demoNavigation };
+export const i_itemsActions = { submitNewItem: f_submitNewItem, submitFeedbackItem: f_submitFeedbackItem, fetchFeedbackText: f_fetchFeedbackText, ACTION_UNDO: f_ACTION_UNDO, undoTargetFor: f_undoTargetFor, STATE_LABEL: f_STATE_LABEL, ACTION_LABEL: f_ACTION_LABEL, postTransition: f_postTransition, acceptItems: f_acceptItems, moveToPlanItems: f_moveToPlanItems, removeFromPlanItems: f_removeFromPlanItems, rejectToSubmittedItems: f_rejectToSubmittedItems, loadItemDetail: f_loadItemDetail, loadDrawerItem: f_loadDrawerItem, deleteItemFlow: f_deleteItemFlow, deleteBusyOf: f_deleteBusyOf, renameItemTitle: f_renameItemTitle, editItemContent: f_editItemContent, loadItemDoc: f_loadItemDoc, reloadDrawerDoc: (...args) => f_reloadDrawerDocRef?.(...args), generateItemReport: f_generateItemReport, probeItemAttachmentRoute: f_probeItemAttachmentRoute, loadItemAttachment: f_loadItemAttachment, docDemoUrl: f_docDemoUrl, docAttachmentUrl: f_docAttachmentUrl, uiDemoEmbedUrl: f_uiDemoEmbedUrl, probeUiDemoEmbed: f_probeUiDemoEmbed, probeDemoLink: f_probeDemoLink, createNewFormActions: f_createNewFormActions, descHeadingOf: f_descHeadingOf, extractDocSection: f_extractDocSection, docKindOfLine: f_docKindOfLine, parseDocBlocks: f_parseDocBlocks, docBlockMatches: f_docBlockMatches, docSelLines: f_docSelLines, docRefPath: f_docRefPath, buildDocRef: f_buildDocRef, SHOT_MAX_COUNT: f_SHOT_MAX_COUNT, SHOT_MAX_BYTES: f_SHOT_MAX_BYTES, SHOT_IMAGE_EXT: f_SHOT_IMAGE_EXT, SHOT_MIME_EXT: f_SHOT_MIME_EXT, shotExtOf: f_shotExtOf, shotPasteName: f_shotPasteName, shotSizeText: f_shotSizeText, shotValidate: f_shotValidate, itemAttachmentSupport: f_itemAttachmentSupport, probeFeedbackCapability: f_probeFeedbackCapability, feedbackShotSupport: f_feedbackShotSupport, searchVisibleItems: f_searchVisibleItems, submittedItems: f_submittedItems, planCandidates: f_planCandidates, implCandidates: f_implCandidates, plannedQueue: f_plannedQueue, LANE_SELECTION: f_LANE_SELECTION, currentLaneSelection: f_currentLaneSelection, scopeIdsFor: f_scopeIdsFor, drawerNeighbors: f_drawerNeighbors, DOC_LABEL: f_DOC_LABEL, DRAWER_FIXED_DOC_TABS: f_DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS: f_DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC: f_STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES: f_LEGACY_TAB_ALIASES, normalizeDrawerTab: f_normalizeDrawerTab, backingDocOf: f_backingDocOf, drawerDocTabs: f_drawerDocTabs, drawerTabValid: f_drawerTabValid, searchItems: f_searchItems, createItemInteractionActions: f_createItemInteractionActions, refineBadgeInfo: f_refineBadgeInfo, docDemoName: f_docDemoName, docImageName: f_docImageName, demoNavigation: f_demoNavigation };
