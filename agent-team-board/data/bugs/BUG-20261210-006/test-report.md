@@ -37,8 +37,19 @@ ok 1 - SC-02 看板目录有本单残留时发布成功自动完成跳过条目�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T01:41:28.120Z · /Users/adichou/Documents/src/agent-team-board · a218c90ea442c9fda4c5bac194980ada2cbdf96e · `node --test --test-name-pattern ^(?:SC-01 看板目录有本单残留时人工确认完成被拒绝并点名残留文件)$ scripts/tests/bin/agent/board-residue-on-done-bug-20261210-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 看板目录有本单残留时人工确认完成被拒绝并点名残留文件
+````
+
+- 2026-12-11T01:41:28.315Z · /Users/adichou/Documents/src/agent-team-board · a218c90ea442c9fda4c5bac194980ada2cbdf96e · `node --test --test-name-pattern ^(?:SC-02 看板目录有本单残留时发布成功自动完成跳过条目并留痕)$ scripts/tests/ui/build/board-residue-release-autodone-bug-20261210-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 看板目录有本单残留时发布成功自动完成跳过条目并留痕
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261210-006/1796953192941-ae92da24`。
