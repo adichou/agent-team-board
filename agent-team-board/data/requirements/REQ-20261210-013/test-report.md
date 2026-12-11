@@ -56,8 +56,38 @@ ok 3 - SC-SR-08 错过触发点不补跑
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T16:29:50.963Z · /Users/adichou/Documents/src/agent-team-board · 841945a4c4ca955bc005534e8e7db814005609bc · `node --test --test-name-pattern ^(?:SC-SR-01 设置页定时发布分区与默认配置|SC-SR-02 保存周期并持久化回显|SC-SR-03 非法周期整体拒绝)$ scripts/tests/ui/setting/scheduled-release-req-20261210-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SR-01 设置页定时发布分区与默认配置
+ok 2 - SC-SR-02 保存周期并持久化回显
+ok 3 - SC-SR-03 非法周期整体拒绝
+````
+
+- 2026-12-11T16:29:52.592Z · /Users/adichou/Documents/src/agent-team-board · 841945a4c4ca955bc005534e8e7db814005609bc · `node --test --test-name-pattern ^(?:SC-SR-04 到点自动创建发布计划|SC-SR-05 双周节奏只在偶数周触发)$ scripts/tests/ui/build/scheduled-release-auto-create-req-20261210-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SR-04 到点自动创建发布计划
+ok 2 - SC-SR-05 双周节奏只在偶数周触发
+````
+
+- 2026-12-11T16:29:53.399Z · /Users/adichou/Documents/src/agent-team-board · 841945a4c4ca955bc005534e8e7db814005609bc · `node --test --test-name-pattern ^(?:SC-SR-09 启动 AI 分析前弹提醒且不阻塞|SC-SR-10 在途运行检测提醒且不重复弹|SC-SR-11 提醒状态查询与发布后消失)$ scripts/tests/ui/tasks/scheduled-release-remind-req-20261210-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SR-09 启动 AI 分析前弹提醒且不阻塞
+ok 2 - SC-SR-10 在途运行检测提醒且不重复弹
+ok 3 - SC-SR-11 提醒状态查询与发布后消失
+````
+
+- 2026-12-11T16:29:54.986Z · /Users/adichou/Documents/src/agent-team-board · 841945a4c4ca955bc005534e8e7db814005609bc · `node --test --test-name-pattern ^(?:SC-SR-06 无候选条目不创建|SC-SR-07 已有未发布定时计划不重复创建|SC-SR-08 错过触发点不补跑)$ scripts/tests/ui/build/scheduled-release-skip-req-20261210-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SR-06 无候选条目不创建
+ok 2 - SC-SR-07 已有未发布定时计划不重复创建
+ok 3 - SC-SR-08 错过触发点不补跑
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-013/1797006487996-b475d874`。
