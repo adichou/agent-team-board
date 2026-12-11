@@ -110,11 +110,12 @@ test('SC-06 列表头不留双入口且筛选栏控件 DOM 顺序即纵排顺序
 
 /**
  * 场景：SC-07 无候选时 AI 快捷入口禁用并说明原因；非入口档隐藏；入口紧贴排序按钮正上方（SPEC-02）。
- * 输入：【文件】完善索引 runtime/refine/states.json 把唯一一条已接受条目标为已完善，无已计划、无待测试条目；
+ * 输入：【文件】完善索引 runtime/refine/states.json 把唯一一条已接受条目标为已完善，无已计划条目；
  * 依次切「已接受」「已计划」「待测试」「开发中」档观察入口。
- * 预期：三个入口档入口都可见、都在筛选栏内、都禁用，悬浮说明分别以「暂无可完善候选」「暂无已计划候选」
- * 「暂无待测试条目」开头；入口底边与排序按钮顶边之间没有其他可见控件（间距 ≤14px）；开发中档入口隐藏。
- * 单号：REQ-20261204-006。
+ * 预期：两个入口档入口都可见、都在筛选栏内、都禁用，悬浮说明分别以「暂无可完善候选」「暂无已计划候选」
+ * 开头；入口底边与排序按钮顶边之间没有其他可见控件（间距 ≤14px）；待测试档（REQ-20261210-011 起 AI
+ * 测试入口随功能下线取消）与开发中档入口隐藏。
+ * 单号：REQ-20261204-006。 单号：REQ-20261210-011（待测试档入口随 AI 测试下线取消，改按非入口档断言）。
  */
 test('SC-07 无候选时 AI 快捷入口禁用并保留原因说明、紧贴排序按钮上方', async function testQuickEntryDisabledWithReasonWhenNoCandidates(t) {
   const refined = i_item(1, { status: 'accepted' });
@@ -126,7 +127,6 @@ test('SC-07 无候选时 AI 快捷入口禁用并保留原因说明、紧贴排�
   const expected = [
     ['accepted', 'AI 分析', '暂无可完善候选'],
     ['planned', 'AI 开发', '暂无已计划候选'],
-    ['confirming', 'AI 测试', '暂无待测试条目'],
   ];
   for (const [lane, label, reason] of expected) {
     await i_lane(f, lane);
@@ -140,6 +140,9 @@ test('SC-07 无候选时 AI 快捷入口禁用并保留原因说明、紧贴排�
     assert.ok(sort.top - quick.bottom <= 14 && sort.top - quick.bottom >= -0.5,
       `${lane} 档：入口应紧贴排序按钮正上方（间距 ${(sort.top - quick.bottom).toFixed(1)}px 应在 0～14px）`);
   }
+  // 待测试档原是「AI 测试」入口档；REQ-20261210-011 AI 测试下线后与开发中档同为非入口档，入口整体隐藏
+  await i_lane(f, 'confirming');
+  assert.equal((await f_part(f.page, 'laneQuickEntry')).visible, false, '待测试档不再有 AI 快捷入口（REQ-20261210-011 下线），应隐藏而非留禁用死按钮');
   await i_lane(f, 'developing');
   assert.equal((await f_part(f.page, 'laneQuickEntry')).visible, false, '开发中档不是入口档，入口应隐藏而非留禁用死按钮');
 });

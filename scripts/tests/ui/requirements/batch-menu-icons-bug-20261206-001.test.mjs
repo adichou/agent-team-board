@@ -56,12 +56,14 @@ async function f_railFacts(page) {
 }
 
 /**
- * 场景：SC-01 AI 快捷入口按档图标化——三档下不再显示「▶ AI 分析 / ▶ AI 开发 / ▶ AI 测试」文字，
+ * 场景：SC-01 AI 快捷入口按档图标化——入口档下不再显示「▶ AI 分析 / ▶ AI 开发」文字，
  * 语义由读屏名称（aria-label）与悬浮提示承载；非入口档隐藏与可用性规则不变（EXPECT-01）。
+ * （待测试档原为「AI 测试」入口档，随 REQ-20261210-011 AI 测试功能下线取消，其隐藏断言由
+ * rail-actions-paths SC-07 与 ui/tasks/ai-testing-offline-req-20261210-011 承接。）
  * 输入：【界面】播种待接受 / 已接受 / 已计划 / 待测试各一条，依次切档观察入口。
- * 预期：待接受档无入口；三档入口可见文本为空、恰含一个内联 SVG、aria-label 分别为
- * 「AI 分析 / AI 开发 / AI 测试」、title 沿用既有长说明。
- * 单号：BUG-20261206-001。
+ * 预期：待接受、待测试档无入口；两个入口档可见文本为空、恰含一个内联 SVG、aria-label 分别为
+ * 「AI 分析 / AI 开发」、title 沿用既有长说明。
+ * 单号：BUG-20261206-001。 单号：REQ-20261210-011（待测试档入口随 AI 测试下线取消，移除该档图例）。
  */
 test('SC-01 AI 快捷入口按档图标化且读屏名称按档正确', async function testAiQuickEntryIsIconOnlyWithAriaLabelPerLane(t) {
   const items = [
@@ -75,7 +77,7 @@ test('SC-01 AI 快捷入口按档图标化且读屏名称按档正确', async fu
   // 待接受档：无入口（既有规则保持；入口存在但整体隐藏）
   let facts = await f_quickEntryFacts(f.page);
   assert.equal(facts.visible, false, '待接受档不应显示 AI 快捷入口（现状即隐藏，守护不回退）');
-  const lanes = [['accepted', 'AI 分析'], ['planned', 'AI 开发'], ['confirming', 'AI 测试']];
+  const lanes = [['accepted', 'AI 分析'], ['planned', 'AI 开发']];
   for (const [lane, label] of lanes) {
     await i_lane(f, lane);
     await expect(f.page.locator(i_SEL.laneQuickEntry), `${lane} 档 AI 快捷入口应可见`).toBeVisible();

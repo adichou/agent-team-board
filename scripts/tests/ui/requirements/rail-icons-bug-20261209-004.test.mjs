@@ -103,13 +103,14 @@ test('SC-01 批量操作触发按钮改用扳手线框图标', async function te
 
 /**
  * 场景：SC-02 AI 快捷入口图标随档位切换（EXPECT-02）——已接受档「文档 + 笔」、已计划档
- * 「尖括号 + 斜杆 </>」、待测试档「清单 + 勾」，三档图形两两不同；旧「圆圈 + 实心播放三角」
+ * 「尖括号 + 斜杆 </>」，两档图形不同；旧「圆圈 + 实心播放三角」
  * 退场（无 circle 形状、无实心部件）；读屏名称与悬停提示护栏保持。
+ * （待测试档「清单 + 勾」图标随 REQ-20261210-011 AI 测试下线取消：该档不再有快捷入口，改由
+ * ui/tasks/ai-testing-offline-req-20261210-011 与 rail-actions-paths SC-07 的隐藏断言守护。）
  * 输入：【界面】播种待接受 / 已接受 / 已计划 / 待测试各一条，依次切档实测按钮内图标。
- * 预期：三档规格统一且隐喻签名成立——分析档纯路径（≥2 条：文档主体高 ≥10、右下角斜笔）、
- * 开发档恰两折线加一斜杆（斜杆陡峭且自右上划向左下、折线分居中轴两侧）、测试档 ≥2 条横线
- * 加右下角三点大勾；三档 fingerprint 两两不同。
- * 单号：BUG-20261209-004。
+ * 预期：两档规格统一且隐喻签名成立——分析档纯路径（≥2 条：文档主体高 ≥10、右下角斜笔）、
+ * 开发档恰两折线加一斜杆（斜杆陡峭且自右上划向左下、折线分居中轴两侧）；两档 fingerprint 不同。
+ * 单号：BUG-20261209-004。 单号：REQ-20261210-011（待测试档入口随 AI 测试下线取消，移除该档图例）。
  */
 test('SC-02 AI 快捷入口图标随档位切换且各档隐喻正确', async function testLaneQuickEntryIconSwitchesPerLane(t) {
   const items = [
@@ -122,7 +123,7 @@ test('SC-02 AI 快捷入口图标随档位切换且各档隐喻正确', async fu
   await expect(f.page.locator(i_SEL.board), '需求列表区应可见').toBeVisible();
   const quick = f.page.locator(i_SEL.laneQuickEntry);
   const fingerprints = [];
-  for (const [lane, label] of [['accepted', 'AI 分析'], ['planned', 'AI 开发'], ['confirming', 'AI 测试']]) {
+  for (const [lane, label] of [['accepted', 'AI 分析'], ['planned', 'AI 开发']]) {
     await i_lane(f, lane);
     await expect(quick, `${lane} 档 AI 快捷入口应可见`).toBeVisible();
     await expect(quick, `${lane} 档读屏名称护栏`).toHaveAttribute('aria-label', label);
@@ -148,28 +149,20 @@ test('SC-02 AI 快捷入口图标随档位切换且各档隐喻正确', async fu
       assert.ok(slash.sx > slash.ex && slash.sy < slash.ey, `斜杆应自右上划向左下（实测起讫 ${slash.sx},${slash.sy} → ${slash.ex},${slash.ey}）`);
       const centers = polylines.map((p) => p.x + p.w / 2).sort((a, b) => a - b);
       assert.ok(centers[0] < 7 && centers[1] > 9, `两条尖括号折线应分居中轴两侧（实测中心 ${centers.map((c) => Math.round(c * 10) / 10).join(' / ')}）`);
-    } else {
-      // 清单 + 勾：≥2 条横线路径（高 ≤1）+ 右下角三点大勾（包围盒 ≥4.5×4.5、位于右下区域）
-      const lines = facts.shapes.filter((s) => s.tag === 'path' && s.h <= 1 && s.w >= 2.5);
-      assert.ok(lines.length >= 2, `AI 测试图标应含至少两条清单横线（现状「${facts.types}」）`);
-      const check = facts.shapes.find((s) => s.tag === 'polyline' && s.points === 3);
-      assert.ok(check, `AI 测试图标应含三点勾折线`);
-      assert.ok(check.w >= 4.5 && check.h >= 4.5, `勾应足够大（包围盒 ≥4.5×4.5；实测 ${check.w}x${check.h}）`);
-      assert.ok(check.x >= 6 && check.y >= 7, `勾应位于右下区域（实测包围盒 ${check.x},${check.y}）`);
     }
     fingerprints.push(`${lane}=${facts.fingerprint}`);
   }
-  assert.equal(new Set(fingerprints).size, 3, `三个档位的图标应两两不同（切档换图；实测 ${fingerprints.join(' / ')}）`);
+  assert.equal(new Set(fingerprints).size, 2, `两个入口档位的图标应两两不同（切档换图；实测 ${fingerprints.join(' / ')}）`);
 });
 
 /**
- * 场景：SC-03 四个筛选栏图标统一线框规格（EXPECT-03）——批量操作扳手与三个 AI 档位图标全部
+ * 场景：SC-03 筛选栏图标统一线框规格（EXPECT-03）——批量操作扳手与两个 AI 档位图标全部
  * 16×16、描边 1.6、圆角端点与折角、无实心填充；与排序按钮既有线框图标同规格（排序为基线对照，
  * 只读不改）。
- * 输入：【界面】同 SC-02 播种四档条目，逐档实测四个按钮内图标。
- * 预期：排序基线满足规格（护栏，现状即满足）；批量操作与三档 AI 入口全部满足同一规格——
- * 任一档 AI 入口现状为实心播放三角，本例在此红灯。
- * 单号：BUG-20261209-004。
+ * 输入：【界面】同 SC-02 播种四档条目，逐档实测按钮内图标。
+ * 预期：排序基线满足规格（护栏，现状即满足）；批量操作与两档 AI 入口全部满足同一规格。
+ * （待测试档 AI 入口随 REQ-20261210-011 AI 测试下线取消，不再在该档实测图标。）
+ * 单号：BUG-20261209-004。 单号：REQ-20261210-011（待测试档入口随 AI 测试下线取消）。
  */
 test('SC-03 四个筛选栏图标统一线框规格', async function testRailIconsShareUnifiedOutlineSpec(t) {
   const items = [
@@ -186,9 +179,9 @@ test('SC-03 四个筛选栏图标统一线框规格', async function testRailIco
   await i_lane(f, 'accepted');
   await expect(f.page.locator(i_SEL.batchMenuToggle), '已接受档批量操作触发按钮应可见').toBeVisible();
   f_assertOutlineSpec(await f_iconFacts(f.page, '#batchMenuToggle'), '批量操作图标');
-  // 三个档位的 AI 快捷入口逐一实测同一规格
+  // 两个入口档位的 AI 快捷入口逐一实测同一规格（待测试档入口随 REQ-20261210-011 AI 测试下线取消）
   const quick = f.page.locator(i_SEL.laneQuickEntry);
-  for (const [lane, label] of [['accepted', 'AI 分析'], ['planned', 'AI 开发'], ['confirming', 'AI 测试']]) {
+  for (const [lane, label] of [['accepted', 'AI 分析'], ['planned', 'AI 开发']]) {
     await i_lane(f, lane);
     await expect(quick, `${lane} 档 AI 快捷入口应可见`).toBeVisible();
     await expect(quick, `${lane} 档读屏名称护栏`).toHaveAttribute('aria-label', label);
