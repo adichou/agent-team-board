@@ -35,8 +35,17 @@ ok 5 - SC-05 重试时仓库查询失败转待核对且不重复上传
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T00:46:35.081Z · /Users/adichou/Documents/src/agent-team-board · 0f0420e2d1555687f99f02c72df2fbd9170872b6 · `node --test --test-name-pattern ^(?:SC-01 确定失败后提供查询版本入口且查到即收口不重复上传|SC-02 确定失败后查询失败转待核对并保留再次查询入口|SC-03 仓库已有该版本时重试先查询并直接收口不再上传|SC-04 仓库没有该版本时重试先查询再恰好上传一次|SC-05 重试时仓库查询失败转待核对且不重复上传)$ scripts/tests/ui/build/publish-reconcile-bug-20261210-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 确定失败后提供查询版本入口且查到即收口不重复上传
+ok 2 - SC-02 确定失败后查询失败转待核对并保留再次查询入口
+ok 3 - SC-03 仓库已有该版本时重试先查询并直接收口不再上传
+ok 4 - SC-04 仓库没有该版本时重试先查询再恰好上传一次
+ok 5 - SC-05 重试时仓库查询失败转待核对且不重复上传
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261210-005/1796949900360-513e3edf`。
