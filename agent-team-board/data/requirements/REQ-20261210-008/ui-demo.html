@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261210-008 反馈截图功能 交互演示</title>
+<!--
+  REQ-20261210-008 标准模式的反馈按钮要支持截图功能 — 可交互演示
+  单文件、内联 CSS/JS、无外网依赖、无构建步骤；浏览器直接打开即可操作。
+  演示范围（对应 README 规格 SC-01 ~ SC-10）：
+    · SC-01 反馈面板截图添加区（计数 0/9、上传按钮、空态提示、打开复位）
+    · SC-02 选择图片入列（缩略图 / 文件名 / 大小 / 计数 / 移除）
+    · SC-03 粘贴图片自动命名入列（真实 paste 事件）
+    · SC-04 提交成功（toast 模拟单号、面板关闭、重开复位）
+    · SC-05 Bug 日志说明行与截图区并存（演示共存形态）
+    · SC-06 双击 / 查看大图预览开关（✕ / Esc）
+    · SC-07 格式 / 大小 / 张数校验（错误行就地提示）
+    · SC-08 服务过旧拦截（演示控制区切换后提交给自愈指引）
+    · SC-09 提交失败保留截图与输入、重试成功
+    · SC-10 中英文案切换
+-->
+<style>
+  :root {
+    --bg: #f5f6f8; --panel-bg: #fff; --line: #d9dde3; --text: #1f2329; --muted: #6b7280;
+    --primary: #2563eb; --primary-dark: #1d4ed8; --danger: #dc2626; --info-bg: #eff6ff; --info-line: #bfdbfe;
+    --warn-bg: #fef3c7; --warn-line: #fcd34d; --ok: #16a34a; --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--text); background: var(--bg); }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 14px; color: var(--text); }
+  button:hover { border-color: var(--primary); color: var(--primary); }
+  button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  button.primary:hover { background: var(--primary-dark); color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.small { padding: 3px 10px; font-size: 12px; }
+  .icon-btn { border: none; background: none; font-size: 16px; padding: 4px 8px; color: var(--muted); }
+  /* ---- 顶栏 ---- */
+  .topbar { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: #fff; border-bottom: 1px solid var(--line); }
+  .brand { font-weight: 600; }
+  .top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .beta-badge { background: #111; color: #fff; font-size: 11px; border-radius: 10px; padding: 1px 8px; }
+  /* ---- 演示控制区 ---- */
+  .demo-ctrl { max-width: 860px; margin: 14px auto; padding: 10px 16px; background: #fffbeb; border: 1px dashed #f59e0b; border-radius: var(--radius); font-size: 13px; }
+  .demo-ctrl b { display: block; margin-bottom: 6px; }
+  .demo-ctrl label { margin-right: 14px; white-space: nowrap; }
+  .demo-ctrl .hint { color: var(--muted); margin-top: 6px; }
+  /* ---- 说明 ---- */
+  .demo-note { max-width: 860px; margin: 0 auto 14px; padding: 0 4px; color: var(--muted); font-size: 13px; }
+  /* ---- 侧拉面板 ---- */
+  .side-panel { position: fixed; top: 0; right: 0; height: 100%; width: 460px; max-width: 96vw; background: var(--panel-bg); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.08); display: flex; flex-direction: column; z-index: 25; }
+  .side-panel.hidden { display: none; }
+  .side-panel-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); }
+  .side-panel-head h3 { margin: 0; font-size: 16px; }
+  .side-panel-scope { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+  .side-panel-body { flex: 1; overflow-y: auto; padding: 14px 18px; }
+  /* ---- 目标项目条三态 ---- */
+  .proj-banner { display: flex; gap: 8px; align-items: center; margin: 0 18px; padding: 8px 12px; border-radius: 6px; background: var(--info-bg); border: 1px solid var(--info-line); font-size: 13px; }
+  .proj-banner.error { background: var(--warn-bg); border-color: var(--warn-line); }
+  .proj-banner .path { color: var(--muted); }
+  /* ---- 表单 ---- */
+  .field { display: block; margin-top: 12px; font-size: 13px; }
+  .field select, .field input, .field textarea { width: 100%; margin-top: 4px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .field textarea { resize: vertical; }
+  .title-hint { color: var(--danger); font-size: 12px; }
+  .log-note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+  .error-text { color: var(--danger); font-size: 12px; margin: 10px 0 0; min-height: 0; }
+  /* ---- 截图区（本单新增形态，与新建表单同款） ---- */
+  .shot-head { display: flex; align-items: center; gap: 10px; }
+  .shot-head .cap { font-size: 13px; }
+  .shot-count { color: var(--muted); font-size: 12px; }
+  .shot-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .shot-item { position: relative; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fafafa; }
+  .shot-item img { display: block; width: 100%; height: 74px; object-fit: cover; cursor: zoom-in; }
+  .shot-meta { display: block; font-size: 11px; color: var(--muted); padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shot-item .row { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 4px; }
+  .shot-empty { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  .shot-error { color: var(--danger); font-size: 12px; margin: 8px 0 0; }
+  /* ---- 底栏 ---- */
+  .modal-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
+  .foot-note { color: var(--muted); font-size: 12px; margin-right: auto; }
+  /* ---- 大图预览层 ---- */
+  .shot-preview { position: fixed; inset: 0; background: rgba(15,18,22,.82); z-index: 35; display: flex; flex-direction: column; }
+  .shot-preview.hidden { display: none; }
+  .shot-preview-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; color: #fff; }
+  .shot-preview-body { flex: 1; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 0 20px 20px; }
+  .shot-preview-body img { max-width: 100%; max-height: 100%; border-radius: 4px; background: #fff; }
+  .shot-preview-close { background: rgba(255,255,255,.15); border-color: transparent; color: #fff; }
+  /* ---- toast ---- */
+  .toast { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); background: #111827; color: #fff; padding: 9px 18px; border-radius: 8px; font-size: 13px; z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  .toast.hidden { display: none; }
+  .toast.err { background: var(--danger); }
+  .lang-en .zh { display: none; }
+  body:not(.lang-en) .en { display: none; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">Status Board <span class="beta-badge" id="betaBadge" style="display:none">beta</span></span>
+    <span class="muted" style="color:var(--muted);font-size:12px" id="projLabel">当前项目：/mock/我的App项目</span>
+    <div class="top-actions">
+      <button class="btn" id="btnFeedback">反馈</button>
+      <button class="btn" id="btnLang">English</button>
+    </div>
+  </div>
+
+  <!-- 演示控制区：切换环境与注入，验证各规格状态 -->
+  <div class="demo-ctrl">
+    <b>演示控制（模拟环境与故障，非产品界面）</b>
+    <label><input type="radio" name="mode" value="default" checked> 默认（标准）模式</label>
+    <label><input type="radio" name="mode" value="beta"> beta 模式（入口隐藏，SC-01 前置）</label>
+    <label><input type="checkbox" id="ctrlOldServer"> 服务过旧（截图提交被拦截，SC-08）</label>
+    <label><input type="checkbox" id="ctrlFailSubmit"> 注入提交失败（SC-09）</label>
+    <label><input type="checkbox" id="ctrlNoTarget" checked> 反馈目标可识别</label>
+    <div class="hint">提示：加图可点「上传图片」选图片文件，或直接复制图片后在本面板内 ⌘/Ctrl+V 粘贴（SC-03）；「注入超大 / 非法样本」按钮用于快速触发 SC-07 校验。</div>
+    <div style="margin-top:6px">
+      <button class="small" id="btnInjectBad">注入非法格式样本</button>
+      <button class="small" id="btnInjectLarge">注入超大图片样本</button>
+    </div>
+  </div>
+  <p class="demo-note">本页演示 REQ-20261210-008：反馈面板新增截图添加区（SC-01 ~ SC-10）。提交为模拟：成功生成形如 REQ-20261211-001 的模拟单号；「服务过旧」开启时带截图提交被拦截并给重启指引；「注入提交失败」开启时错误保留输入可重试。</p>
+
+  <!-- 反馈侧拉面板 -->
+  <div class="side-panel hidden" id="feedbackPanelWrap" role="dialog" aria-label="反馈到 agent-team-board">
+    <header class="side-panel-head">
+      <div>
+        <h3><span class="zh">反馈到 agent-team-board</span><span class="en">Feedback to agent-team-board</span></h3>
+        <p class="side-panel-scope"><span class="zh">条目将创建到 agent-team-board 项目，不影响当前项目看板</span><span class="en">Items are created in the agent-team-board project; the current board is untouched</span></p>
+      </div>
+      <button class="icon-btn" id="fbClose" title="关闭（Esc）">✕</button>
+    </header>
+    <div class="proj-banner" id="fbBanner" role="status"></div>
+    <div class="side-panel-body">
+      <form id="fbForm">
+        <label class="field"><span class="zh">类型</span><span class="en">Type</span>
+          <select id="fbType">
+            <option value="requirement"><span class="zh">需求（REQ）</span>需求（REQ）</option>
+            <option value="bug">Bug（BUG）</option>
+          </select>
+        </label>
+        <label class="field"><span class="zh">标题</span><span class="en">Title</span>
+          <input id="fbTitle" maxlength="120">
+          <span class="title-hint hidden" id="fbTitleHint" role="alert"><span class="zh">标题不能为空</span><span class="en">Title is required</span></span>
+        </label>
+        <label class="field"><span class="zh">描述</span><span class="en">Description</span>
+          <textarea id="fbDesc" rows="3"></textarea>
+        </label>
+        <!-- 截图添加区（本单新增，SC-01 ~ SC-03 / SC-07 载体） -->
+        <div class="field" id="fbShotRow">
+          <div class="shot-head">
+            <span class="cap"><span class="zh">截图</span><span class="en">Screenshots</span></span>
+            <span class="shot-count" id="fbShotCount">0 / 9</span>
+            <button type="button" class="small" id="fbShotPick"><span class="zh">上传图片</span><span class="en">Upload images</span></button>
+          </div>
+          <input type="file" id="fbShotFile" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/x-icon,image/bmp,image/avif" multiple hidden>
+          <ul class="shot-list hidden" id="fbShotList"></ul>
+          <p class="shot-empty" id="fbShotEmpty"><span class="zh">粘贴或选择图片，随反馈一并提交（png / jpg / webp 等，单张 ≤ 8MB）</span><span class="en">Paste or choose images to attach with your feedback (png / jpg / webp etc., ≤ 8MB each)</span></p>
+          <p class="shot-error hidden" id="fbShotError" role="alert"></p>
+        </div>
+        <p class="log-note hidden" id="fbLogNote"><span class="zh">提交时自动附带看板服务日志与当前项目 perf 日志（末尾内容），无需手动粘贴</span><span class="en">Board service log and current project perf log (tail) are attached automatically on submit — no need to paste them</span></p>
+        <p class="error-text hidden" id="fbErrorText" role="alert"></p>
+      </form>
+    </div>
+    <footer class="modal-foot">
+      <span class="foot-note"><span class="zh">提交到：agent-team-board</span><span class="en">Submit to: agent-team-board</span></span>
+      <button type="button" id="fbCancel"><span class="zh">取消</span><span class="en">Cancel</span></button>
+      <button type="button" class="primary" id="fbSubmit"><span class="zh">提交反馈</span><span class="en">Submit feedback</span></button>
+    </footer>
+  </div>
+
+  <!-- 大图预览层（复用新建表单同款形态） -->
+  <div class="shot-preview hidden" id="shotPreview" role="dialog" aria-modal="true">
+    <header class="shot-preview-head">
+      <strong id="shotPreviewName"></strong>
+      <button class="shot-preview-close" id="shotPreviewClose">✕ <span class="zh">关闭</span><span class="en">Close</span></button>
+    </header>
+    <div class="shot-preview-body"><img id="shotPreviewImg" alt=""></div>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+  /* ---------- 演示状态 ---------- */
+  var shots = [];        // { name, size, dataUrl }
+  var busy = false;      // 提交在途
+  var submitFailNext = false;
+  var MAX_COUNT = 9, MAX_BYTES = 8 * 1024 * 1024;
+  var EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'bmp', 'avif'];
+  var MIME_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/x-icon': 'ico', 'image/bmp': 'bmp', 'image/avif': 'avif' };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function sizeText(n) { return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB'; }
+  function extOf(name) { var m = /\.([a-z0-9]+)$/i.exec(String(name || '')); return m ? m[1].toLowerCase() : ''; }
+
+  var DEMO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#dbeafe"/><circle cx="60" cy="40" r="24" fill="#2563eb"/></svg>';
+
+  function toast(msg, isErr) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.toggle('err', !!isErr);
+    t.classList.remove('hidden');
+    clearTimeout(toast._h);
+    toast._h = setTimeout(function () { t.classList.add('hidden'); }, 2600);
+  }
+
+  /* ---------- 校验（与新建表单同口径，SC-07） ---------- */
+  function validate(name, size, count) {
+    if (EXT.indexOf(extOf(name)) < 0) return '仅支持 ' + EXT.join(' / ') + '：' + name;
+    if (size > MAX_BYTES) return '截图 ' + (size / 1024 / 1024).toFixed(1) + 'MB 超过 8MB 上限（' + name + '）';
+    if (count >= MAX_COUNT) return '截图最多 ' + MAX_COUNT + ' 张，已达上限';
+    return '';
+  }
+
+  /* ---------- 截图区渲染（SC-01 / SC-02） ---------- */
+  function renderShots() {
+    var list = $('fbShotList');
+    $('fbShotCount').textContent = shots.length + ' / ' + MAX_COUNT;
+    $('fbShotEmpty').classList.toggle('hidden', shots.length > 0);
+    list.classList.toggle('hidden', shots.length === 0);
+    list.innerHTML = shots.map(function (s, i) {
+      return '<li class="shot-item" data-i="' + i + '">' +
+        '<img src="' + s.dataUrl + '" alt="' + esc(s.name) + '" data-view="' + i + '">' +
+        '<span class="shot-meta" title="' + esc(s.name) + '">' + esc(s.name) + ' · ' + sizeText(s.size) + '</span>' +
+        '<span class="row">' +
+        '<button type="button" class="small" data-view="' + i + '" aria-label="查看大图 ' + esc(s.name) + '">查看大图</button>' +
+        '<button type="button" class="icon-btn" data-remove="' + i + '" aria-label="移除 ' + esc(s.name) + '"' + (busy ? ' disabled' : '') + '>✕</button>' +
+        '</span></li>';
+    }).join('');
+  }
+  function shotError(msg) {
+    var el = $('fbShotError');
+    el.textContent = msg || '';
+    el.classList.toggle('hidden', !msg);
+  }
+  function addShot(shot) {
+    var err = validate(shot.name, shot.size, shots.length);
+    if (err) { shotError(err); return false; }
+    shots.push(shot);
+    shotError('');
+    renderShots();
+    return true;
+  }
+  function addFiles(files) {
+    Array.prototype.forEach.call(files, function (file) {
+      var name = file.name || 'image.png';
+      var reader = new FileReader();
+      reader.onload = function () { addShot({ name: name, size: file.size, dataUrl: String(reader.result) }); };
+      reader.onerror = function () { shotError('读取 ' + name + ' 失败，请重试'); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /* ---------- 大图预览（SC-06） ---------- */
+  function previewShow(i) {
+    var s = shots[i];
+    if (!s) return;
+    $('shotPreviewName').textContent = s.name;
+    $('shotPreviewImg').src = s.dataUrl;
+    $('shotPreview').classList.remove('hidden');
+  }
+  function previewClose() { $('shotPreview').classList.add('hidden'); }
+
+  /* ---------- 目标项目条三态 ---------- */
+  function renderBanner() {
+    var b = $('fbBanner');
+    if ($('ctrlNoTarget').checked) {
+      b.className = 'proj-banner';
+      b.innerHTML = '<span>▣</span><div><span class="zh">提交目标：agent-team-board（/mock/atb-repo）</span><span class="en">Submit target: agent-team-board (/mock/atb-repo)</span></div>';
+    } else {
+      b.className = 'proj-banner error';
+      b.innerHTML = '<span>⚠</span><div><span class="zh">未找到 agent-team-board 项目：提交会被拒绝，请先在「管理项目」导入或初始化</span><span class="en">No agent-team-board project found: submission will be rejected; import or initialize the project under "Manage projects" first</span></div>';
+    }
+  }
+
+  /* ---------- 面板开合（SC-01 打开复位） ---------- */
+  function openPanel() {
+    $('fbTitle').value = '';
+    $('fbDesc').value = '';
+    $('fbTitleHint').classList.add('hidden');
+    $('fbErrorText').classList.add('hidden');
+    $('fbErrorText').textContent = '';
+    shots = [];            // 每次打开复位（SC-01）
+    shotError('');
+    renderShots();
+    syncType();
+    renderBanner();
+    $('feedbackPanelWrap').classList.remove('hidden');
+    $('fbTitle').focus();
+  }
+  function closePanel() { $('feedbackPanelWrap').classList.add('hidden'); previewClose(); }
+  function syncType() { $('fbLogNote').classList.toggle('hidden', $('fbType').value !== 'bug'); }
+
+  /* ---------- 提交（SC-04 / SC-08 / SC-09 模拟） ---------- */
+  function submit() {
+    if (busy) return;
+    var title = $('fbTitle').value.trim();
+    if (!title) { $('fbTitleHint').classList.remove('hidden'); return; }
+    $('fbTitleHint').classList.add('hidden');
+    if (shots.length && $('ctrlOldServer').checked) {   // SC-08 服务过旧拦截
+      var err = $('fbErrorText');
+      err.textContent = '反馈未提交：看板服务版本过旧，提交会丢弃截图。请在终端运行 atb serve 自动重启过旧服务，然后重试';
+      err.classList.remove('hidden');
+      return;
+    }
+    busy = true;
+    var btn = $('fbSubmit');
+    btn.disabled = true;
+    btn.innerHTML = busyText();
+    setTimeout(function () {
+      busy = false;
+      btn.disabled = false;
+      btn.innerHTML = '<span class="zh">提交反馈</span><span class="en">Submit feedback</span>';
+      if ($('ctrlNoTarget').checked) {
+        var idPrefix = $('fbType').value === 'bug' ? 'BUG' : 'REQ';
+        var id = idPrefix + '-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-001';
+        if ($('ctrlFailSubmit').checked) {              // SC-09 失败保留
+          var err2 = $('fbErrorText');
+          err2.textContent = '提交失败（演示注入）：服务端拒绝，输入与截图已保留，可重试';
+          err2.classList.remove('hidden');
+          return;
+        }
+        closePanel();
+        toast('已反馈到 agent-team-board：' + id + '（演示：截图随单落盘 attachments/，README 已写引用行）');
+      } else {
+        var err3 = $('fbErrorText');
+        err3.textContent = '未找到 agent-team-board 项目：请在「管理项目」导入或初始化 agent-team-board 项目后再提交反馈';
+        err3.classList.remove('hidden');
+      }
+    }, 700);
+  }
+  function busyText() { return document.body.classList.contains('lang-en') ? 'Submitting…' : '提交中…'; }
+
+  /* ---------- 事件接线 ---------- */
+  $('btnFeedback').addEventListener('click', openPanel);
+  $('fbClose').addEventListener('click', closePanel);
+  $('fbCancel').addEventListener('click', closePanel);
+  $('fbType').addEventListener('change', syncType);
+  $('fbShotPick').addEventListener('click', function () { $('fbShotFile').click(); });
+  $('fbShotFile').addEventListener('change', function (e) { addFiles(e.target.files); e.target.value = ''; });
+  $('fbShotList').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-view]');
+    if (t) { previewShow(Number(t.getAttribute('data-view'))); return; }
+    var r = e.target.closest('[data-remove]');
+    if (r && !busy) { shots.splice(Number(r.getAttribute('data-remove')), 1); renderShots(); }
+  });
+  $('fbShotList').addEventListener('dblclick', function (e) {
+    var item = e.target.closest('.shot-item');
+    if (item) previewShow(Number(item.getAttribute('data-i')));
+  });
+  // SC-03 粘贴：面板打开时监听粘贴图片（自动命名 paste-<时间戳>.<扩展名>）
+  document.addEventListener('paste', function (e) {
+    if ($('feedbackPanelWrap').classList.contains('hidden')) return;
+    var items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    var added = false;
+    Array.prototype.forEach.call(items, function (it) {
+      if (it.kind === 'file' && String(it.type).indexOf('image/') === 0) {
+        var file = it.getAsFile();
+        if (file) {
+          var ext = MIME_EXT[String(file.type).toLowerCase()] || 'png';
+          var stamped = { name: 'paste-' + Date.now() + '.' + ext, size: file.size, type: file.type, file: file };
+          var reader = new FileReader();
+          reader.onload = function () { addShot({ name: stamped.name, size: stamped.size, dataUrl: String(reader.result) }); };
+          reader.readAsDataURL(file);
+          added = true;
+        }
+      }
+    });
+    if (added) e.preventDefault();
+  });
+  $('shotPreviewClose').addEventListener('click', previewClose);
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!$('shotPreview').classList.contains('hidden')) { previewClose(); return; }
+    if (!$('feedbackPanelWrap').classList.contains('hidden')) closePanel();
+  });
+  $('fbSubmit').addEventListener('click', submit);
+  $('fbForm').addEventListener('submit', function (e) { e.preventDefault(); submit(); });
+
+  /* ---------- 演示控制 ---------- */
+  document.querySelectorAll('input[name=mode]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      var beta = document.querySelector('input[name=mode]:checked').value === 'beta';
+      $('btnFeedback').classList.toggle('hidden', beta);
+      $('betaBadge').style.display = beta ? '' : 'none';
+      $('projLabel').textContent = beta ? '当前项目：/mock/atb-repo（beta 模式仅支持 agent-team-board）' : '当前项目：/mock/我的App项目';
+      if (beta) closePanel();
+    });
+  });
+  $('ctrlNoTarget').addEventListener('change', function () {
+    if (!$('feedbackPanelWrap').classList.contains('hidden')) renderBanner();
+  });
+  $('btnInjectBad').addEventListener('click', function () {
+    if ($('feedbackPanelWrap').classList.contains('hidden')) openPanel();
+    addShot({ name: 'demo.svgx', size: 2048, dataUrl: 'data:image/svg+xml;utf8,' + encodeURIComponent(DEMO_SVG) });
+  });
+  $('btnInjectLarge').addEventListener('click', function () {
+    if ($('feedbackPanelWrap').classList.contains('hidden')) openPanel();
+    addShot({ name: 'huge.png', size: 8 * 1024 * 1024 + 512, dataUrl: 'data:image/svg+xml;utf8,' + encodeURIComponent(DEMO_SVG) });
+  });
+  $('btnLang').addEventListener('click', function () {
+    var en = document.body.classList.toggle('lang-en');
+    $('btnLang').textContent = en ? '中文' : 'English';
+    renderBanner();
+  });
+
+  renderShots();
+})();
+</script>
+</body>
+</html>
