@@ -45,8 +45,27 @@ ok 1 - 健康检查持续失败时 serve 应明确提示端口已有监听
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T12:17:35.119Z · /Users/adichou/Documents/src/agent-team-board · 2dbef1718b35843cfe113c8ce6525f1f5245b8e1 · `node --test --test-name-pattern ^(?:SC-REQ-20261211-001-01 serve 启动等待可虚拟驱动且轮询耗尽报错不变|SC-03 beta 模式缺省端口 7777|SC-BUG-20261204-005-01 缺省端口不继承启动环境里的 ATB_PORT)$ scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 beta 模式缺省端口 7777
+ok 2 - SC-BUG-20261204-005-01 缺省端口不继承启动环境里的 ATB_PORT
+ok 3 - SC-REQ-20261211-001-01 serve 启动等待可虚拟驱动且轮询耗尽报错不变
+````
+
+- 2026-12-11T12:18:00.569Z · /Users/adichou/Documents/src/agent-team-board · 2dbef1718b35843cfe113c8ce6525f1f5245b8e1 · `node --test --test-name-pattern ^(?:SC-BUG-20261209-003-02 命令模块下发serve仍为beta模式)$ scripts/tests/bin/tasks/serve-command-module-mode-bug-20261209-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261209-003-02 命令模块下发serve仍为beta模式
+````
+
+- 2026-12-11T12:18:08.997Z · /Users/adichou/Documents/src/agent-team-board · 2dbef1718b35843cfe113c8ce6525f1f5245b8e1 · `node --test --test-name-pattern ^(?:健康检查持续失败时 serve 应明确提示端口已有监听)$ scripts/tests/bin/tasks/serve-probe-recovery-bug-20261127-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 健康检查持续失败时 serve 应明确提示端口已有监听
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261211-001/1796991325446-bfd6564d`。
