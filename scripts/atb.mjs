@@ -14,6 +14,10 @@ const { spawn, spawnSync } = liteChildProcess;
 // 落在真实仓库根，冷启动失败也不会 process.exit 杀死宿主测试进程。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
+// REQ-20261211-001：serve 两处等待（启动轮询 25×200ms、探活复探 10×250ms，共用 f_sleepMs）的定时器
+// 改走 lite-timer 门面——未 mock 时原样转发原生定时器（线上行为不变），测试 t_mock 进虚拟时钟后
+// 等待可被「排空 → 推进 → 排空」虚拟驱动，不再真实等待 5 秒。
+import { setTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_returnItemToAnalysis, i_setStatus } from './lib/core.mjs';
@@ -2041,6 +2045,8 @@ async function f_confirmProbe(port, tries = 10, gapMs = 250) {
   return health;
 }
 
+// 等待统一走 lite-timer 的 setTimeout（REQ-20261211-001）：未 mock 原样转发原生定时器，线上不变；
+// 测试虚拟时钟下可被逐轮推进驱动（启动轮询与探活复探两处等待同用本函数）。
 const f_sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- BUG-20260907-017：看板服务版本过旧检测与自动重启 ----------
