@@ -21,6 +21,8 @@ import browser from 'litenvi-node/lite-browser.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
+// REQ-20261211-001：serve 等待的虚拟时钟驱动装配（进入虚拟时钟 + 「排空 → 推进 → 排空」逐轮驱动）
+import { i_mockServeClock, i_driveServeTicks } from '../../lib/serve-clock.mjs';
 
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI/守护子进程，os 供 bin/atb
 // Shell 包装器的 sh 解释执行。
@@ -265,23 +267,43 @@ test('SC-02 命令启动进入默认模式', async function testInstalledCommand
 });
 
 /**
- * 场景：两种启动方式都不带端口参数启动看板，观测各自传给看板守护进程的监听端口（ATB_PORT）。
+ * 场景：两种启动方式都不带端口参数启动看板，观测各自传给看板守护进程的监听端口（ATB_PORT）；
+ *       REQ-20261211-001 起 serve 的启动等待经 lite-timer 落在虚拟时钟上，按「排空 → 推进 200ms →
+ *       排空」逐轮驱动到退出，不再真实等待约 5 秒。
  * 输入：【文件】内存卷中的看板项目与独立注册表；【命令】先 node 源码入口 serve、后安装形态 atb serve；
- *       【观测】守护进程 spawn 账本（命中即不执行内置，缺省端口实际绑定成败不参与断言——真实端口
- *       可能被本机开发态看板占用）。
- * 预期：源码启动的守护进程监听端口为 7777，命令启动保持 8888。
- * 单号：REQ-20261206-002（SC-03）。
+ *       【时钟】lite-timer 虚拟时钟（收尾还原）；【观测】守护进程 spawn 账本（命中即不执行内置，缺省
+ *       端口实际绑定成败不参与断言——真实端口可能被本机开发态看板占用）。
+ * 预期：两次 serve 均在虚拟时钟逐轮推进后退出（等待不再挂在原生定时器上）；源码启动的守护进程监听
+ *       端口为 7777，命令启动保持 8888。
+ * 单号：REQ-20261206-002（SC-03）· REQ-20261211-001（SC-02，驱动方式修订）。
  */
 test('SC-03 beta 模式缺省端口 7777', async function testBetaDefaultPortIs7777(t) {
   const daemonPorts = f_watchDaemonPort(t);
   const betaRegistry = '/mock/req-20261206-002/registry-beta-03.json';
   f_seedBoardProject('/mock/beta-board', 'agent-team-board');
   f_seedRegistry(betaRegistry, ['/mock/beta-board']);
-  await f_betaServe('/mock/beta-board', betaRegistry, null);
-  const defaultRegistry = '/mock/req-20261206-002/registry-default-03.json';
-  f_seedBoardProject('/mock/project', 'plain-app');
-  f_seedRegistry(defaultRegistry, ['/mock/project']);
-  await f_defaultServe('/mock/project', defaultRegistry, null);
+  i_mockServeClock(t);
+  let betaSettled = false;
+  const betaServe = f_betaServe('/mock/beta-board', betaRegistry, null).finally(() => { betaSettled = true; });
+  try {
+    // REQ-20261211-001：等待经 lite-timer 落在虚拟时钟上，「排空 → 推进 200ms → 排空」逐轮驱动到退出
+    await i_driveServeTicks(200, 30, () => betaSettled);
+    // 预期 0（本单新行为）：serve 应在虚拟时钟逐轮推进后退出（等待仍挂原生定时器时推进无效，此断言红灯）
+    assert.ok(betaSettled, '源码启动 serve 应在虚拟时钟逐轮推进后退出（等待应挂在 lite-timer 上而非原生定时器）');
+    await betaServe;
+    const defaultRegistry = '/mock/req-20261206-002/registry-default-03.json';
+    f_seedBoardProject('/mock/project', 'plain-app');
+    f_seedRegistry(defaultRegistry, ['/mock/project']);
+    let defaultSettled = false;
+    const defaultServe = f_defaultServe('/mock/project', defaultRegistry, null).finally(() => { defaultSettled = true; });
+    await i_driveServeTicks(200, 30, () => defaultSettled);
+    assert.ok(defaultSettled, '命令启动 serve 应在虚拟时钟逐轮推进后退出（等待应挂在 lite-timer 上而非原生定时器）');
+    await defaultServe;
+  } finally {
+    // 驱动断言失败（等待仍挂在原生定时器）时兜底等挂起的 serve 真实退出，再交还时钟与世界，不泄漏到同文件其余用例
+    await Promise.race([Promise.allSettled([betaServe]), new Promise((resolve) => { setTimeout(resolve, 8000); })]);
+  }
+  // 预期 1：观测到两次看板守护进程启动，端口档不变（原断言保留）
   assert.equal(daemonPorts.length, 2, `应观测到两次看板守护进程启动，实际 ${daemonPorts.length} 次`);
   assert.equal(daemonPorts[0], '7777', `源码启动（beta 模式）缺省端口应为 7777，实际 ${daemonPorts[0]}`);
   assert.equal(daemonPorts[1], '8888', `命令启动（默认模式）缺省端口应保持 8888，实际 ${daemonPorts[1]}`);
@@ -384,17 +406,23 @@ test('SC-07 默认模式看板不显示 beta 徽标', async function testDefault
 
 /**
  * 场景：测试进程环境带着 ATB_PORT（如 beta 看板拉起的定时任务继承服务进程环境）时，两种启动方式
- *       不带端口参数 serve 的缺省端口与不带该变量的环境结果一致（BUG-20261204-005 EXPECT-06a/06b 防线）。
+ *       不带端口参数 serve 的缺省端口与不带该变量的环境结果一致（BUG-20261204-005 EXPECT-06a/06b 防线）；
+ *       REQ-20261211-001 起 serve 的启动等待经 lite-timer 落在虚拟时钟上，四次 serve 均按「排空 →
+ *       推进 200ms → 排空」逐轮驱动到退出，不再真实等待约 20 秒。
  * 输入：【环境】测试进程环境先后注入 ATB_PORT=7777、ATB_PORT=8888（收尾恢复原值）；【文件】内存卷中的
  *       看板项目与独立注册表；【命令】node 源码入口 serve 与安装形态 atb serve，均不带端口参数；
- *       【观测】守护进程 spawn 账本（命中即不执行内置，缺省端口实际绑定成败不参与断言）。
- * 预期：两种注入环境下源码启动（beta 模式）缺省端口仍为 7777、命令启动（默认模式）仍保持 8888——缺省
- *       端口只由启动方式决定，不继承环境里的 ATB_PORT；显式端口的生效性由 SC-01/SC-02 既有断言覆盖。
- * 单号：BUG-20261204-005（EXPECT-06a/06b）
+ *       【时钟】lite-timer 虚拟时钟（收尾还原）；【观测】守护进程 spawn 账本（命中即不执行内置，缺省
+ *       端口实际绑定成败不参与断言）。
+ * 预期：四次 serve 均在虚拟时钟逐轮推进后退出（等待不再挂在原生定时器上）；两种注入环境下源码启动
+ *       （beta 模式）缺省端口仍为 7777、命令启动（默认模式）仍保持 8888——缺省端口只由启动方式决定，
+ *       不继承环境里的 ATB_PORT；显式端口的生效性由 SC-01/SC-02 既有断言覆盖。
+ * 单号：BUG-20261204-005（EXPECT-06a/06b）· REQ-20261211-001（SC-02，驱动方式修订）。
  */
 test('SC-BUG-20261204-005-01 缺省端口不继承启动环境里的 ATB_PORT', async function testDefaultPortIgnoresInheritedAtbPortEnv(t) {
   const daemonPorts = f_watchDaemonPort(t);
   const savedPort = process.env.ATB_PORT;
+  i_mockServeClock(t);
+  const pendingServes = [];
   try {
     // 输入：先后注入 ATB_PORT=7777 与 ATB_PORT=8888，两种启动方式均不带端口参数 serve
     let servedCount = 0;
@@ -405,12 +433,24 @@ test('SC-BUG-20261204-005-01 缺省端口不继承启动环境里的 ATB_PORT', 
       const betaRegistry = `/mock/req-20261206-002/registry-beta-envport-${injected}.json`;
       f_seedBoardProject('/mock/beta-board', 'agent-team-board');
       f_seedRegistry(betaRegistry, ['/mock/beta-board']);
-      await f_betaServe('/mock/beta-board', betaRegistry, null);
+      let betaSettled = false;
+      const betaServe = f_betaServe('/mock/beta-board', betaRegistry, null).finally(() => { betaSettled = true; });
+      pendingServes.push(betaServe);
+      // REQ-20261211-001：「排空 → 推进 200ms → 排空」逐轮驱动到退出
+      await i_driveServeTicks(200, 30, () => betaSettled);
+      // 预期 1a（本单新行为）：serve 应在虚拟时钟逐轮推进后退出（等待仍挂原生定时器时推进无效，此断言红灯）
+      assert.ok(betaSettled, `注入 ATB_PORT=${injected} 时源码启动 serve 应在虚拟时钟逐轮推进后退出（等待应挂在 lite-timer 上而非原生定时器）`);
+      await betaServe;
       servedCount += 1;
       const defaultRegistry = `/mock/req-20261206-002/registry-default-envport-${injected}.json`;
       f_seedBoardProject('/mock/project', 'plain-app');
       f_seedRegistry(defaultRegistry, ['/mock/project']);
-      await f_defaultServe('/mock/project', defaultRegistry, null);
+      let defaultSettled = false;
+      const defaultServe = f_defaultServe('/mock/project', defaultRegistry, null).finally(() => { defaultSettled = true; });
+      pendingServes.push(defaultServe);
+      await i_driveServeTicks(200, 30, () => defaultSettled);
+      assert.ok(defaultSettled, `注入 ATB_PORT=${injected} 时命令启动 serve 应在虚拟时钟逐轮推进后退出（等待应挂在 lite-timer 上而非原生定时器）`);
+      await defaultServe;
       servedCount += 1;
       // 预期 2：源码启动（beta 模式）缺省端口不受注入环境影响，保持 7777
       assert.equal(daemonPorts[servedCount - 2], '7777', `注入 ATB_PORT=${injected} 时源码启动（beta 模式）缺省端口仍应为 7777，实际 ${daemonPorts[servedCount - 2]}`);
@@ -420,7 +460,45 @@ test('SC-BUG-20261204-005-01 缺省端口不继承启动环境里的 ATB_PORT', 
       assert.equal(daemonPorts.length, servedCount, `注入 ATB_PORT=${injected} 后应累计观测到 ${servedCount} 次看板守护进程启动，实际 ${daemonPorts.length} 次`);
     }
   } finally {
+    // 驱动断言失败（等待仍挂在原生定时器）时兜底等挂起的 serve 真实退出（四次最坏约 20 秒内收口），
+    // 再交还时钟与环境，不泄漏到同文件其余用例
+    await Promise.race([Promise.allSettled(pendingServes), new Promise((resolve) => { setTimeout(resolve, 25000); })]);
     if (savedPort === undefined) delete process.env.ATB_PORT;
     else process.env.ATB_PORT = savedPort;
   }
+});
+
+/**
+ * 场景：REQ-20261211-001——serve 的启动等待（轮询最多 25 轮 × 200ms）经 lite-timer 落在虚拟时钟上，
+ *       测试按「排空 → 推进 200ms → 排空」逐轮驱动到退出；轮询耗尽后的报错文案与退出码保持线上行为不变。
+ * 输入：【文件】内存卷中的看板项目与独立注册表；【命令】node 源码入口 serve（显式空闲端口，守护进程
+ *       spawn 被拦截记录、不真启动，健康检查必然持续失败）；【时钟】lite-timer 虚拟时钟（收尾还原）。
+ * 预期：serve 在虚拟时钟逐轮推进后退出（等待不再挂在原生定时器上）；退出码非 0，报错文案仍为
+ *       「服务启动失败」（轮询间隔、轮数、报错文案不变的线上行为面）；恰好观测到一次守护进程启动。
+ * 单号：REQ-20261211-001（SC-01）。
+ */
+test('SC-REQ-20261211-001-01 serve 启动等待可虚拟驱动且轮询耗尽报错不变', async function testServeWaitDrivableByVirtualClock(t) {
+  const daemonPorts = f_watchDaemonPort(t);
+  const registryFile = '/mock/req-20261211-001/registry-clock-01.json';
+  f_seedBoardProject('/mock/beta-board', 'agent-team-board');
+  f_seedRegistry(registryFile, ['/mock/beta-board']);
+  const port = await f_freePort();
+  i_mockServeClock(t);
+  let serveSettled = false;
+  const serve = f_betaServe('/mock/beta-board', registryFile, port).finally(() => { serveSettled = true; });
+  try {
+    // REQ-20261211-001：「排空 → 推进 200ms → 排空」逐轮驱动启动等待到退出
+    await i_driveServeTicks(200, 30, () => serveSettled);
+    // 预期 1：serve 应在虚拟时钟逐轮推进后退出（等待仍挂原生定时器时推进无效，此断言红灯）
+    assert.ok(serveSettled, 'serve 应在虚拟时钟逐轮推进后退出（等待应挂在 lite-timer 上而非原生定时器）');
+  } finally {
+    // 驱动断言失败（等待仍挂在原生定时器）时兜底等 serve 真实退出，再交还时钟与世界
+    await Promise.race([Promise.allSettled([serve]), new Promise((resolve) => { setTimeout(resolve, 8000); })]);
+  }
+  // 预期 2：轮询 25 轮耗尽后报「服务启动失败」且非 0 退出（线上行为不变面，断言驱动退出后的真实输出）
+  const outcome = await serve;
+  assert.notEqual(outcome.exitCode, 0, `轮询耗尽后 serve 应以非 0 退出：stdout=${outcome.stdout} stderr=${outcome.stderr}`);
+  assert.ok(String(outcome.stderr).includes('服务启动失败'), `报错文案应保持「服务启动失败」：stderr=${outcome.stderr}`);
+  // 预期 3：恰好一次守护进程启动被拦截记录（不真启动，健康检查持续失败是等待耗尽的成因）
+  assert.equal(daemonPorts.length, 1, `应恰好观测到一次守护进程启动，实际 ${daemonPorts.length} 次`);
 });
