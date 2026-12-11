@@ -98,7 +98,8 @@ function f_applyProjectList(components, list) {
 // 注册表重拉（带状态机）：loading 占位 → 就绪（ok/empty）或失败（error，选择器即重试入口）。
 // components 契约：renderProjectSel()（选择器重绘）、renderNewProjBanner(opts)（目标条同步）、
 // renderBetaBadge(health)（REQ-20261206-002 beta 徽标同步：health.mode=beta 渲染，default /
-// 读取失败移除——归 View 渲染，action 只透传健康载荷）。
+// 读取失败移除——归 View 渲染，action 只透传健康载荷）、renderBetaTitle(health)（REQ-20261210-007
+// 标签页标题 beta 字样同步：同一健康结论、同一回调点，mode=beta 附加字样，其余回退）。
 // 返回 /api/health 载荷（boot 提取 defaultProject 用）；失败返回 null（error 态已就地收敛）。
 async function f_refreshProjectRegistry(components) {
   const { state } = components;
@@ -113,6 +114,7 @@ async function f_refreshProjectRegistry(components) {
     state.projectsState = 'error';
   }
   components.renderBetaBadge?.(health); // 读取失败传 null：等同默认形态，徽标不渲染
+  components.renderBetaTitle?.(health); // REQ-20261210-007：读取失败传 null，标题回退无 beta 形态（与徽标同口径）
   components.renderFeedbackEntry?.(health); // REQ-20261126-002：反馈入口显隐与目标条随健康载荷同步（null 恒隐藏，不排除 beta）
   components.renderProjectSel?.();
   components.renderNewProjBanner?.();

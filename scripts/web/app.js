@@ -114,6 +114,7 @@ function f_applicationActions() {
     setSearchLoading: (...args) => f_setSearchLoading(...args),
     renderNewProjBanner: (...args) => f_renderNewProjBanner(...args),
     renderBetaBadge: (...args) => f_renderBetaBadge(...args), // REQ-20261206-002：beta 徽标随健康结论增删
+    renderBetaTitle: (...args) => f_renderBetaTitle(...args), // REQ-20261210-007：标签页标题 beta 字样随健康结论开合
     renderFeedbackEntry: (...args) => f_renderFeedbackEntry(...args), // REQ-20261126-002：反馈入口随健康载荷显隐
     renderConfirmArea: (...args) => f_renderConfirmArea(...args),
     paintSettingsView: () => f_paintSettingsView(f_$('#settingsView')),
@@ -157,6 +158,18 @@ function f_renderBetaBadge(health) {
     return;
   }
   if (badge) badge.remove();
+}
+
+// REQ-20261210-007 beta 标题字样：与健康徽标同一结论、同一通道（注册表重拉回调点）——
+// health.mode=beta 时标签页标题在基础标题后附加 beta 字样（中文「智能体团队看板 beta」、
+// 英文「Agent Team Board beta」），default / 健康读取失败（health=null）回退无 beta 形态
+// （模式未知不误标，与徽标移除同口径）。本文件不引用翻译机制（REQ-20260911-005 W1c 解耦
+// 口径）：随健康结论派发 atb:beta-mode 事件（同 atb:overlay-open 先例，事件名与消费方
+// 解耦），标题绘制在外置翻译层内与语言切换共用一条路径，语言覆写不洗掉字样；CustomEvent
+// 缺失（Node 测试环境导入）是显式预期分支：跳过派发，页面路径不受影响。
+function f_renderBetaTitle(health) {
+  if (typeof CustomEvent === 'undefined' || typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('atb:beta-mode', { detail: { beta: !!(health && health.mode === 'beta') } }));
 }
 
 /* ---------- REQ-20261126-002 默认模式反馈渠道：入口显隐、目标项目条三态、面板开合与提交 ---------- */
