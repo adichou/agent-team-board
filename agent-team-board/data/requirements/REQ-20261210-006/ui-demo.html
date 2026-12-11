@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261210-006 官网配置页面下线 · 交互演示</title>
+<style>
+  /* 演示用简化主题：沿用看板设置页的左栏分类 + 单屏面板骨架，非生产样式 */
+  :root {
+    --line: #d9dde3; --bg: #f5f6f8; --panel: #ffffff; --ink: #1f2430;
+    --muted: #6b7280; --accent: #2563eb; --danger: #b42318; --ok: #067647;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); background: var(--bg); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; line-height: 1.6; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .toolbar .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .toolbar button { border: 0; background: transparent; padding: 7px 14px; font-size: 13px; cursor: pointer; color: var(--ink); }
+  .toolbar .seg button.on { background: var(--accent); color: #fff; }
+  .hint { font-size: 12px; color: var(--muted); }
+  .settings { display: grid; grid-template-columns: 168px 1fr; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-height: 380px; }
+  nav.settings-nav { display: flex; flex-direction: column; gap: 6px; }
+  .nav-item { text-align: left; border: 1px solid transparent; background: transparent; padding: 9px 12px; border-radius: 8px; font-size: 14px; cursor: pointer; color: var(--ink); }
+  .nav-item[aria-current="true"] { background: #eef3ff; border-color: #c6d8ff; color: var(--accent); font-weight: 600; }
+  .nav-item.offline { color: var(--muted); text-decoration: line-through; cursor: not-allowed; opacity: .6; }
+  .panel { border: 1px solid var(--line); border-radius: 8px; padding: 16px; font-size: 14px; line-height: 1.7; background: #fff; }
+  .panel h3 { margin: 0 0 10px; font-size: 15px; }
+  .field { display: block; margin: 10px 0; font-size: 13px; color: var(--muted); }
+  .field input[type=text] { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+  .radio-line { display: flex; gap: 18px; margin: 10px 0; font-size: 14px; }
+  .radio-line label { display: flex; align-items: center; gap: 6px; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 7px 16px; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .status { font-size: 12px; color: var(--muted); margin-left: 10px; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--danger); }
+  .skeleton { color: var(--muted); font-size: 13px; padding: 6px 0; }
+  .notice { border: 1px solid #f2c1bb; background: #fef3f2; color: var(--danger); border-radius: 6px; padding: 8px 12px; font-size: 13px; margin: 10px 0; display: flex; gap: 10px; align-items: center; }
+  .fold { border: 1px dashed var(--line); border-radius: 6px; padding: 8px 12px; font-size: 13px; color: var(--muted); margin: 12px 0; }
+  .badge { display: inline-block; font-size: 12px; border-radius: 999px; padding: 2px 10px; margin-left: 8px; }
+  .badge.new { background: #e7f6ee; color: var(--ok); }
+  .badge.old { background: #fef3f2; color: var(--danger); }
+  .callout { border-left: 3px solid var(--accent); background: #eef3ff; padding: 10px 14px; font-size: 13px; line-height: 1.7; border-radius: 0 8px 8px 0; margin-top: 16px; }
+  .callout b { color: var(--accent); }
+  footer { margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>官网配置页面下线 · 交互演示 <span class="badge new" id="modeBadge">下线后（本单目标）</span></h1>
+  <p class="sub">REQ-20261210-006 · 演示设置页「官网配置」分区下线后的形态与状态反馈。数据为演示用固定场景，不连接真实看板。</p>
+
+  <div class="toolbar">
+    <span class="seg" id="modeSeg">
+      <button type="button" class="on" data-mode="after">下线后（目标）</button>
+      <button type="button" data-mode="before">下线前（现状对照）</button>
+    </span>
+    <span class="seg" id="langSeg">
+      <button type="button" class="on" data-lang="zh">中文</button>
+      <button type="button" data-lang="en">EN</button>
+    </span>
+    <span class="hint" id="modeHint">左栏只有四类分区，无任何官网入口与文案。</span>
+  </div>
+
+  <div class="settings">
+    <nav class="settings-nav" aria-label="设置分区" id="settingsNav"></nav>
+    <div id="panelHost"></div>
+  </div>
+
+  <div class="callout" id="callout">
+    <b>对照说明：</b><span id="calloutText">「官网配置」入口、面板、字段与错误文案整体移除；打开设置页只保留「上架目标」那一次配置读取；已配置的官网数据原样保留在配置文件中，本页不展示、不清理。</span>
+  </div>
+
+  <footer>
+    覆盖状态：任务流程正常态；上架目标正常 / 加载中 / 读取失败（重试恢复）——失败文案只落在该分区内；Git 工作流、数据布局正常态。下线前模式可对照旧「官网配置」面板（含根目录、产品 id 映射与保存按钮）。
+  </footer>
+</div>
+
+<script>
+'use strict';
+// ---------- 双语词条（演示用，中文原文为键，静态 EN，与生产 i18n 口径一致） ----------
+var DICT = {
+  '任务流程': 'Task workflow', '上架目标': 'Release target', 'Git 工作流': 'Git workflow',
+  '数据布局': 'Data layout', '官网配置': 'Website configuration',
+  '批量任务设置': 'Batch task settings', '完善完成后自动移入计划': 'Auto plan items after refine done',
+  '发布目标': 'Release target', '不涉及': 'None', 'App Store（启用内测与上架检查）': 'App Store (enables TestFlight & release checks)',
+  '保存': 'Save', '保存中…': 'Saving…', '已保存': 'Saved', '有未保存的更改': 'Unsaved changes',
+  '正在读取上架目标…': 'Loading release target…', '上架目标读取失败：配置暂不可读': 'Failed to load release target: config temporarily unreadable',
+  '重新读取': 'Retry', '未检测到 ASC 凭据（演示提示）': 'No ASC credentials detected (demo hint)',
+  'Git 工作流状态': 'Git workflow status', '当前分支：dev · dev 分支：已存在': 'Current branch: dev · dev branch: exists',
+  '数据布局检测': 'Data layout detection', '已是新布局：条目文档在 data/、状态在 runtime/。': 'Modern layout: item docs in data/, state in runtime.',
+  '官网仓库根目录': 'Website repository root directory', '官网产品 id 映射（当前项目）': 'Website product id mapping (current project)',
+  '官网仓库同步机制说明': 'Website repository sync mechanism',
+  '已保存。旧预检已失效，请返回发布重新预检。': 'Saved. Old pre-checks invalidated; return to release to re-run them.'
+};
+var LANG = 'zh';
+function t(s) { return LANG === 'en' ? (DICT[s] || s) : s; }
+
+var MODE = 'after'; // after=下线后（目标形态），before=下线前（现状对照）
+var ACTIVE = '任务流程';
+var TARGET_STATE = 'normal'; // normal / loading / error（上架目标分区状态演示）
+var TARGET_VALUE = 'none';
+var AUTO_PLAN = false;
+
+function navItems() {
+  var items = ['任务流程', '上架目标', 'Git 工作流', '数据布局'];
+  if (MODE === 'before') items.splice(2, 0, '官网配置');
+  return items;
+}
+
+function renderNav() {
+  var host = document.getElementById('settingsNav');
+  host.textContent = '';
+  navItems().forEach(function (name) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'nav-item';
+    b.setAttribute('data-panel', name);
+    if (MODE === 'before' && name === '官网配置') b.classList.add('offline');
+    if (name === ACTIVE && !(MODE === 'before' && name === '官网配置')) b.setAttribute('aria-current', 'true');
+    b.textContent = t(name);
+    b.addEventListener('click', function () {
+      if (MODE === 'before' && name === '官网配置') return; // 对照模式下也只演示入口存在
+      ACTIVE = name; render();
+    });
+    host.appendChild(b);
+  });
+}
+
+function el(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function panelTask() {
+  var p = el('section', 'panel');
+  p.appendChild(el('h3', null, t('批量任务设置')));
+  var line = el('label', 'radio-line');
+  var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = AUTO_PLAN;
+  cb.addEventListener('change', function () { AUTO_PLAN = cb.checked; paintStatus(p, t('有未保存的更改'), ''); });
+  line.appendChild(cb); line.appendChild(el('span', null, t('完善完成后自动移入计划')));
+  p.appendChild(line);
+  var bar = el('div'); bar.className = 'radio-line';
+  var save = el('button', 'btn primary', t('保存'));
+  save.addEventListener('click', function () { paintStatus(p, t('已保存'), 'ok'); });
+  bar.appendChild(save); p.appendChild(bar);
+  return p;
+}
+
+function paintStatus(p, text, cls) {
+  var s = p.querySelector('.status');
+  if (!s) { s = el('span', 'status'); p.querySelector('.radio-line:last-child').appendChild(s); }
+  s.textContent = text; s.className = 'status ' + (cls || '');
+}
+
+function panelTarget() {
+  var p = el('section', 'panel');
+  p.appendChild(el('h3', null, t('上架目标')));
+  if (TARGET_STATE === 'loading') { p.appendChild(el('p', 'skeleton', t('正在读取上架目标…'))); return p; }
+  if (TARGET_STATE === 'error') {
+    var n = el('div', 'notice'); n.appendChild(el('span', null, t('上架目标读取失败：配置暂不可读')));
+    var retry = el('button', 'btn', t('重新读取'));
+    retry.addEventListener('click', function () { TARGET_STATE = 'loading'; render(); setTimeout(function () { TARGET_STATE = 'normal'; render(); }, 600); });
+    n.appendChild(retry); p.appendChild(n);
+    return p;
+  }
+  var radios = el('div', 'radio-line');
+  [['none', t('不涉及')], ['app-store', t('App Store（启用内测与上架检查）')]].forEach(function (pair) {
+    var lab = el('label');
+    var r = document.createElement('input'); r.type = 'radio'; r.name = 'releaseTarget'; r.value = pair[0];
+    r.checked = TARGET_VALUE === pair[0];
+    r.addEventListener('change', function () { TARGET_VALUE = pair[0]; paintStatus(p, t('有未保存的更改'), ''); });
+    lab.appendChild(r); lab.appendChild(el('span', null, pair[1])); radios.appendChild(lab);
+  });
+  p.appendChild(radios);
+  p.appendChild(el('p', 'hint', t('未检测到 ASC 凭据（演示提示）')));
+  var bar = el('div'); bar.className = 'radio-line';
+  var save = el('button', 'btn primary', t('保存'));
+  save.addEventListener('click', function () { paintStatus(p, t('已保存'), 'ok'); });
+  bar.appendChild(save);
+  var st = el('span', 'status', ''); bar.appendChild(st);
+  p.appendChild(bar);
+  return p;
+}
+
+function panelGit() {
+  var p = el('section', 'panel');
+  p.appendChild(el('h3', null, t('Git 工作流状态')));
+  p.appendChild(el('p', null, t('当前分支：dev · dev 分支：已存在')));
+  return p;
+}
+
+function panelLayout() {
+  var p = el('section', 'panel');
+  p.appendChild(el('h3', null, t('数据布局检测')));
+  p.appendChild(el('p', null, t('已是新布局：条目文档在 data/、状态在 runtime/。')));
+  return p;
+}
+
+function panelHomepage() { // 仅「下线前」对照模式展示
+  var p = el('section', 'panel');
+  p.appendChild(el('h3', null, t('官网配置')));
+  var f1 = el('label', 'field', t('官网仓库根目录'));
+  var i1 = document.createElement('input'); i1.type = 'text'; i1.value = '/Users/adichou/Documents/src/app-homepage-repo'; f1.appendChild(i1);
+  var f2 = el('label', 'field', t('官网产品 id 映射（当前项目）'));
+  var i2 = document.createElement('input'); i2.type = 'text'; i2.value = 'agent-team-board'; f2.appendChild(i2);
+  p.appendChild(f1); p.appendChild(f2);
+  var fold = el('details', 'fold'); var sum = el('summary', null, t('官网仓库同步机制说明')); fold.appendChild(sum);
+  fold.appendChild(el('p', 'hint', 'Vite + Vue · src/data/apps.js · content/<产品id>/'));
+  p.appendChild(fold);
+  var bar = el('div'); bar.className = 'radio-line';
+  var save = el('button', 'btn primary', t('保存'));
+  save.addEventListener('click', function () { paintStatus(p, t('已保存。旧预检已失效，请返回发布重新预检。'), 'ok'); });
+  bar.appendChild(save); p.appendChild(bar);
+  var tag = el('p', 'hint', '◀ 旧版分区（本单下线对象）：配置值在当前产品内已无功能消费。');
+  p.appendChild(tag);
+  return p;
+}
+
+function render() {
+  renderNav();
+  var host = document.getElementById('panelHost');
+  host.textContent = '';
+  if (MODE === 'before' && ACTIVE === '官网配置') { host.appendChild(panelHomepage()); return; }
+  if (ACTIVE === '任务流程') host.appendChild(panelTask());
+  else if (ACTIVE === '上架目标') host.appendChild(panelTarget());
+  else if (ACTIVE === 'Git 工作流') host.appendChild(panelGit());
+  else host.appendChild(panelLayout());
+  // 对照模式下停在官网入口时也展示说明
+  document.getElementById('modeBadge').textContent = MODE === 'after' ? '下线后（本单目标）' : '下线前（现状对照）';
+  document.getElementById('modeBadge').className = 'badge ' + (MODE === 'after' ? 'new' : 'old');
+  document.getElementById('modeHint').textContent = MODE === 'after'
+    ? '左栏只有四类分区，无任何官网入口与文案。'
+    : '现状对照：左栏有五个入口；「官网配置」在当前产品内已无消费方（划线示意本单将其移除）。';
+  document.getElementById('calloutText').textContent = MODE === 'after'
+    ? '「官网配置」入口、面板、字段与错误文案整体移除；打开设置页只保留「上架目标」那一次配置读取；已配置的官网数据原样保留在配置文件中，本页不展示、不清理。'
+    : '旧版形态：设置页每次打开会为官网面板多发一次配置读取；保存提示指向已不存在的发布预检流程。';
+}
+
+document.getElementById('modeSeg').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  MODE = b.getAttribute('data-mode');
+  this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+  if (MODE === 'before' && ACTIVE === '官网配置') ACTIVE = '任务流程';
+  render();
+});
+document.getElementById('langSeg').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  LANG = b.getAttribute('data-lang');
+  this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+  render();
+});
+render();
+</script>
+</body>
+</html>
