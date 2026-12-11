@@ -259,20 +259,12 @@ function f_endConfirmContinue(prev, disabled) { const btn = f_$('#confirmContinu
 
 const f_$ = (s, i_el = document) => i_el.querySelector(s);
 
-// REQ-20261204-008：AI 测试状态徽标（卡片 / 详情头部 / 下属 Bug 行共用）——testing「测试中」信息蓝、
-// tested「已测试」完成绿，悬停说明三态文案；无 testState 返回空串（「待测试」由档位名表达，不占位）。
-function f_testStateBadgeHtml(it) {
-  if (it?.testState === 'testing') return '<span class="flag info-flag" title="AI 测试进行中：AI 测试子代理正在对照规格补用例">测试中</span>';
-  if (it?.testState === 'tested') return '<span class="flag ok-flag" title="AI 测试已完成：等待人工测试并确认完成">已测试</span>';
-  return '';
-}
-
-// 详情头部与下属 Bug 行的待测试标记三态（渲染出口不变）：testing / tested 换徽标文案与配色，
-// 无 testState 维持「待测试」（紫，沿用既有词条）。
+// 详情头部与下属 Bug 行的「待测试」标记（REQ-20261210-011：AI 测试徽标下线后统一默认样式，
+// 不再按运行账本换文案与配色）。
 function f_testFlagHtml(it) {
   const im = f_applicationActions().app.itemPresentation(it);
   if (!im.testFlag) return '';
-  return f_testStateBadgeHtml(it) || '<span class="flag">待测试</span>';
+  return '<span class="flag">待测试</span>';
 }
 
 // REQ-20261210-002：已合入 / 未合入徽标（列表卡片与详情「状态」行共用同一数据源 it.mergeState，
@@ -1762,7 +1754,6 @@ function f_reqRowEl(it) {
       ${it.hold ? `<span class="flag hold-flag" title="待人工决策：${it.hold.unanswered} 项未答；到列表下方「待人工确认」区补决策并复工">⚠ 等人工决策</span>` : ''}
       ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
       ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
-      ${f_testStateBadgeHtml(it)} <!-- REQ-20261204-008：AI 测试状态徽标（测试中 / 已测试；无标记不占位，待测试由档位名表达） -->
       ${f_mergeStateBadgeHtml(it)} <!-- REQ-20261210-002：待测试条目已合入 / 未合入徽标（随轮询刷新，与详情同一数据源） -->
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
       ${im.submitted && window.ATBActions.items.deleteBusyOf(it.id) ? `<span class="flag info-flag" data-delete-busy="${f_esc(it.id)}" title="删除请求进行中">删除中</span>` : ''}
@@ -2134,13 +2125,13 @@ function f_copyDispatchText(text) {
 
 // BUG-20261209-004：AI 快捷入口三档图标（16×16 视框内的图形内容，视框 / 描边 / 线框规格由
 // 按钮内既有 <svg> 属性承载，与排序等既有线框图标同规格）：已接受档（AI 分析）「文档 + 笔」、
-// 已计划档（AI 开发）「尖括号 + 斜杆 </>」、待测试档（AI 测试）「清单 + 勾」。
+// 已计划档（AI 开发）「尖括号 + 斜杆 </>」。待测试档的「清单 + 勾」随 AI 测试功能下线一并退场
+//（REQ-20261210-011：该档不再渲染快捷入口）。
 // 旧「圆圈 + 实心播放三角」写死图标退场。按钮内任一时刻恰一棵内联 SVG（BUG-20261206-001
 // 确认用例口径），因此按档整棵替换 SVG 子节点，不做多棵并存 hidden 切换。
 const LANE_QUICK_ICON_MARKUP = {
   accepted: '<path d="M8.3 1.5H4.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/><path d="M8.3 1.5v1.9a1.6 1.6 0 0 0 1.6 1.6h1.9"/><path d="M12.8 8.2 9.2 11.8l-.6 2 2-.6 3.6-3.6a1.13 1.13 0 0 0-1.4-1.4z"/>',
   planned: '<polyline points="5.4 5.2 2.9 8 5.4 10.8"/><polyline points="10.6 5.2 13.1 8 10.6 10.8"/><path d="M9.3 3.5 6.7 12.5"/>',
-  confirming: '<path d="M2.5 3.5h10"/><path d="M2.5 7h6"/><path d="M2.5 10.5h3"/><polyline points="6.9 10.6 9.2 12.9 13.6 8.3"/>',
 };
 
 // 只更新控件，不重建列表行，避免轮询打断焦点；新到条目不会继承全选。
@@ -3255,11 +3246,7 @@ function f_renderDrawer() {
           ? `<div class="analysis-test-row"><label>AI 开发前的用例执行情况</label><span class="analysis-test-value${it.analysisTestResult ? '' : ' muted'}">${f_analysisTestResultHtml(it.analysisTestResult)}</span></div>` : ''}
       </section>
       ${it.agentCompletedAt && !im.done // REQ-20260907-005：已完成界面去掉上报待确认提示
-        ? (it.testState === 'testing' // REQ-20261204-008：提示条三态（进行中信息蓝 / 已完成完成绿 / 无标记维持上报文案）
-          ? '<div class="notice info">⚑ AI 测试进行中：AI 测试子代理正在对照规格补用例。</div>'
-          : (it.testState === 'tested'
-            ? '<div class="notice ok">⚑ AI 测试已完成，请人工测试并确认完成。</div>'
-            : '<div class="notice ok">⚑ Agent 已上报完成，请人工测试。</div>'))
+        ? '<div class="notice ok">⚑ Agent 已上报完成，请人工测试。</div>' // REQ-20261210-011：AI 测试三态提示随功能下线，统一上报文案
         : ''}
       ${f_drawerActionsNoticeHtml(it)}
       <div class="drawer-actions">
@@ -4484,7 +4471,6 @@ function f_renderBatchDrawer() {
       <nav class="tabs batch-modes">
         <button class="tab ${mode === 'refine' ? 'active' : ''}" data-bmode="refine">AI 分析</button>
         <button class="tab ${mode === 'develop' ? 'active' : ''}" data-bmode="develop">AI 开发</button>
-        <button class="tab ${mode === 'test' ? 'active' : ''}" data-bmode="test">AI 测试</button>
         <button class="tab ${mode === 'summary' ? 'active' : ''}" data-bmode="summary">AI 总结</button>
         <button class="tab ${mode === 'translate' ? 'active' : ''}" data-bmode="translate">AI 翻译</button>
         <button class="tab ${mode === 'cron' ? 'active' : ''}" data-bmode="cron">定时任务</button>
@@ -4494,7 +4480,7 @@ function f_renderBatchDrawer() {
       <div class="drawer-body">
         <div id="confirmArea" class="confirm-area hidden" role="region" aria-label="待人工确认" aria-live="polite"></div>
         ${f_cronRunBannerHtml()}
-        ${mode === 'cron' ? f_renderCronPanel() : mode === 'refine' ? f_renderRefinePanel() : mode === 'test' ? f_renderTestPanel() : mode === 'summary' ? f_renderSummaryPanel() : mode === 'translate' ? f_renderTranslatePanel() : f_renderDevelopBody(q)}
+        ${mode === 'cron' ? f_renderCronPanel() : mode === 'refine' ? f_renderRefinePanel() : mode === 'summary' ? f_renderSummaryPanel() : mode === 'translate' ? f_renderTranslatePanel() : f_renderDevelopBody(q)}
       </div>`;
   f_renderConfirmArea(); // REQ-20260914-001：任务页置顶「待人工确认」挂起卡片
   f_bindBatchDrawer();
@@ -5067,169 +5053,6 @@ function f_renderRefinePanel() {
       </div>` : '<p class="muted small">暂无调度提示词。</p>',
     records: f_runAttemptsHtml(data.records, data.recordsTotal, 'refine'),
   });
-}
-
-/* ---------- REQ-20260908-024 AI 测试 loop 面板（任务页签「AI 测试」分区，布局与样式沿用 AI 开发分区） ---------- */
-
-// 私有：AI 测试的待测试队列分区——此刻可领取的条目（最旧优先，最近 2 条）与暂不可领取的条数说明。
-// REQ-20260908-024 规格 8 第 4 条：可领条目行带「按条目发起」入口——为该条目开指定轮并复制带编号的
-// 调度提示词（本轮只领取并测试该条目，该条收尾后本轮自动结束）；同一时间仍只有一轮执行（服务端准入）。
-function f_testQueueHtml(queue, skipped) {
-  // REQ-20261207-002：待测试队列不再随搜索收窄（命中只进右侧结果面板），恒显全量
-  const { items, total, recent } = f_applicationActions().app.pendingQueueModel(queue);
-  const rows = recent.map((x) => `
-    <li class="task-queue-item">
-      <span class="cid link" data-goto-item="${f_esc(x.id)}" role="button" title="查看条目">${f_esc(x.id)}</span>
-      <span class="dep-title" title="${f_esc(x.title || '')}">${f_esc(f_shortOwner(x.title || ''))}</span>
-      <span class="muted small">待测试</span>
-      <button type="button" class="btn" data-test-item-start="${f_esc(x.id)}" title="为该条目发起 AI 测试：本轮只领取并测试该条目，该条收尾后本轮自动结束">按条目发起</button>
-    </li>`).join('');
-  const skippedLines = (skipped || []).map((x) => `${x.id}：${x.reason}`).join('；');
-  return `
-    <section class="task-queue">
-      <div class="dep-toolbar">
-        <span class="muted small">待测试队列（可领 ${total} 项）</span>
-        <span class="muted small">最近 ${recent.length} 条 / 共 ${items.length} 条</span>
-      </div>
-      ${total
-        ? `<ul class="task-queue-list">${rows}</ul>${items.length > 2 ? '<p class="muted small" style="margin:2px 0 0">仅显示最近 2 条；其余条目仍在本轮处理范围内，实际领取顺序不变。</p>' : ''}`
-        : '<p class="muted small" style="margin:2px 0 0">暂无待测试条目：开发上报后的条目会自动进入队列。</p>'}
-      ${(skipped || []).length ? `<p class="muted small" style="margin:2px 0 0" title="${f_esc(skippedLines)}">另有 ${skipped.length} 项暂不可领取</p>` : ''}
-    </section>`;
-}
-
-// 私有：AI 测试的计数行——可领 / 已处理 / 异常 / 处理中，外加新用例的绿灯、红灯总条数。
-function f_testStatsLine({ remaining, done, abnormal, active, green, red }) {
-  return `
-    <div class="task-stats">
-      <span>可领 <b>${remaining}</b></span>
-      <span>已处理 <b>${done}</b></span>
-      <span>异常 <b>${abnormal}</b></span>
-      <span>处理中 <b>${active}</b></span>
-      <span>新用例 <b>绿 ${green} / 红 ${red}</b></span>
-    </div>`;
-}
-
-// 私有：AI 测试的「本轮记录」——每条运行列出新增用例及逐条绿红（红灯是 QA 找到的问题）、合回与流转结论。
-function f_testRecordsHtml(records, total) {
-  // REQ-20261207-002：AI 测试记录不再随搜索收窄（命中只进右侧结果面板），恒显全量
-  const { n, recent } = f_applicationActions().app.runAttemptsModel(records, total);
-  const rows = recent.map((r) => {
-    const cases = r.cases || [];
-    const caseLines = r.result === 'in-flight' && !cases.length
-      ? '<span class="muted small">等待子代理回执</span>'
-      : (cases.length
-        ? `<ul class="qa-cases">${cases.map((c) => `<li class="qa-case ${c.result === 'fail' ? 'qa-red' : 'qa-green'}"><span class="chip">${c.result === 'fail' ? '红' : '绿'}</span><span class="qa-case-name" title="${f_esc(c.detail || '')}">${f_esc(c.name)}</span></li>`).join('')}</ul>`
-        : '—');
-    return `
-    <tr data-test-run="${f_esc(r.runId)}">
-      <td>
-        <span class="chip kind-chip">${f_esc(window.ATBActions.tasks.itemKindLabel(r.itemId))}</span>
-        <span class="cid link" data-goto-item="${f_esc(r.itemId)}" role="button" title="查看条目">${f_esc(r.itemId)}</span>
-        <span class="small rec-title" title="${f_esc(r.title || '')}">${f_esc(f_shortOwner(r.title || ''))}</span>
-      </td>
-      <td>
-        <span class="chip rs-${f_esc(r.result)}">${f_esc(window.ATBActions.tasks.ATTEMPT_RESULT_LABEL[r.result] || r.result)}</span>
-        ${r.summary ? `<div class="muted small" title="${f_esc(r.summary)}">${f_esc(f_shortOwner(String(r.summary)))}</div>` : ''}
-        ${r.reason ? `<div class="muted small" title="${f_esc(r.reason)}">${f_esc(f_shortOwner(String(r.reason)))}</div>` : ''}
-        ${(r.issues || []).map((text) => `<div class="muted small" title="${f_esc(String(text))}">⚠ ${f_esc(f_shortOwner(String(text)))}</div>`).join('')}
-      </td>
-      <td>${caseLines}</td>
-      <td>${f_esc(window.ATBActions.tasks.testMergeLabel(r.merge))}</td>
-      <td>${r.result === 'done' ? f_esc(window.ATBActions.tasks.testTransitionLabel(r.transition)) : '—'}</td>
-      <td>第 ${f_applicationActions().app.attemptPresentation(r).attempt} 次</td>
-    </tr>`;
-  }).join('');
-  return `
-    <section class="task-records">
-      <div class="dep-toolbar">
-        <span class="muted small">本轮处理记录</span>
-        <span class="muted small">最近 ${recent.length} 条 / 共 ${n} 条</span>
-      </div>
-      <div class="attempt-table-wrap"><table class="attempt-table qa-records">
-        <thead><tr><th>需求 / Bug</th><th>执行状态</th><th>新增用例</th><th>合回</th><th>流转</th><th>次数</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="6" class="muted small">暂无执行记录</td></tr>'}</tbody>
-      </table></div>
-    </section>`;
-}
-
-// REQ-20260908-024 AI 测试 loop 面板。未运行（尚未开始，或本轮已结束 / 已终止且没有运行记录）时是与 AI 开发
-// 同款的启动区：开始、复制调度提示词与待测试队列；运行中按二级页签归组（概况 / 队列 / 提示词 / 记录）。
-// 数据随主轮询刷新（签名变化才重渲染）；首次读取未返回显示「加载中」，读取失败显示原因与「重试」——
-// 都不显示误导性的运行状态。读取失败前已有结果时保留上一次结果并提示刷新失败。
-function f_renderTestPanel() {
-  const store = state.test;
-  const data = store.data;
-  if (!data) {
-    return store.error
-      ? `<div class="notice warn" id="testReadError">AI 测试面板读取失败：${f_esc(store.error)}</div>
-         <div class="drawer-actions"><button type="button" class="btn" id="testRetry">重试</button></div>`
-      : '<p class="muted">AI 测试面板加载中…</p>';
-  }
-  const refreshError = store.error
-    ? `<div class="notice warn" id="testRefreshError">AI 测试面板刷新失败：${f_esc(store.error)}（显示的是上一次读取的结果）</div>`
-    : '';
-  if (!data.batch) {
-    const { queue, previewIds, overflow } = f_applicationActions().app.testStartModel(data);
-    return `
-      <section class="dev-start">
-        <h4 class="dev-loop">AI 测试 loop</h4>
-        <div class="cx-head-line">
-          <button type="button" class="btn primary" id="testStart" title="复制调度提示词并开始一轮（子代理以 QA 身份只补用例、不改业务实现）">开始</button>
-          <button type="button" class="btn" id="testCopyPrompt" title="复制调度提示词，粘贴到任意 Agent 会话即可开始领取">复制调度提示词</button>
-        </div>
-        <p class="muted small">待测试队列（按上报时间最旧优先）：${previewIds.length ? `${previewIds.map(f_esc).join('、')}${overflow ? ` ${overflow}` : ''}` : '（空，等待条目开发上报）'}——运行中新上报的条目自动进入队列。AI 测试以 QA 身份对待测试条目只补用例：对照规格补缺、头脑风暴补路径分支，红灯就是找到的问题。开始即开一轮：复制调度提示词并粘贴进 Agent 会话，子代理会一直领取到队列取空（复制成功 ≠ 执行中，登记运行后才算执行中）。</p>
-      </section>
-      ${refreshError}
-      ${f_testQueueHtml(data.queue || [], data.skipped || [])}`;
-  }
-  const m = f_applicationActions().app.testPanelModel(data);
-  // REQ-20261204-007：概况「当前条目」信息格改为「当前运行」区块——标题行写在途数 / 上限，每个在途
-  // 运行一行（条目编号链接、标题、子代理会话、开始时间、已用时长）；卡片样式沿用 AI 分析并行卡片。
-  const i_TEST_PARALLEL_LIMIT = window.ATBActions.app.TEST_PARALLEL_LIMIT;
-  const runCardsHtml = m.runs.map((r) => `
-      <div class="refine-run-card">
-        <span class="cid link" data-goto-item="${f_esc(r.itemId)}" role="button" title="点击跳转条目详情">${f_esc(r.itemId)}</span>
-        <span class="refine-run-title">${f_esc(f_shortOwner(r.title || ''))}</span>
-        <span class="kv">子代理会话 ${f_esc(r.owner)}</span>
-        <span class="kv">开始时间 ${f_fmtTime(r.at)}</span>
-        <span class="kv">已用时 ${f_fmtElapsed(r.at)}</span>
-      </div>`).join('');
-  const currentRunsHtml = `
-      <div class="refine-active-head">当前运行 <b>${m.runs.length}</b>/${i_TEST_PARALLEL_LIMIT}</div>
-      ${m.runs.length ? runCardsHtml : '<p class="muted small" style="margin:4px 0 0">没有在途运行：等待调度会话领取</p>'}
-      <section class="meta-grid">
-        <div><label>最后活动</label><span>${m.b.lastActivityAt ? f_fmtTime(m.b.lastActivityAt) : '—'}</span></div>
-      </section>`;
-  return `${refreshError}${f_taskPaneShell('test', state.test, {
-    overview: `
-      <h4 class="dev-loop">AI 测试 loop</h4>
-      <div class="batch-status-line">
-        <span class="chip batch-st ${m.aborted ? 's-aborted' : `s-${f_esc(m.b.status)}`}">${window.ATBActions.tasks.testStatusLabel(m.b.status)}</span>
-        <span class="muted small">${window.ATBActions.tasks.taskAgentModeText(m.b)} · 开始 ${f_fmtTime(m.b.startedAt || m.b.createdAt)}</span>
-      </div>
-      ${data.notice && !m.terminal ? `<div class="notice">${f_esc(data.notice)}</div>` : ''}
-      ${m.aborted ? '<div class="notice warn">任务已人工终止：停止派发后续项；在途子代理请在对应子代理会话人工停止；之后可以再点「开始」开新一轮。</div>' : ''}
-      ${m.finished ? '<div class="notice ok">本轮待测试队列已处理完毕：可再点「开始」开新一轮（运行中新上报的条目会重新进入队列）。</div>' : ''}
-      <div class="drawer-actions batch-actions">
-        <button type="button" class="btn primary" id="testStart" title="复制调度提示词并开始一轮（子代理以 QA 身份只补用例、不改业务实现）">开始</button>
-        <button type="button" class="btn" id="testCopyPrompt" title="复制调度提示词，粘贴到任意 Agent 会话即可开始领取">复制调度提示词</button>
-        ${!m.aborted ? '<button type="button" class="btn danger" id="testAbort" title="停止派发后续项；本轮记录保留；在途子代理需在对应会话人工停止">终止本轮</button>' : ''}
-      </div>
-      ${currentRunsHtml}
-      ${f_testStatsLine(m)}
-      <p class="muted small">AI 测试只补用例、不改业务实现：新用例有红灯时，合回后条目自动退回「已计划」交 AI 开发修正；全绿则停在「待测试」等人工确认完成。</p>`,
-    queue: f_testQueueHtml(data.queue || [], data.skipped || []),
-    prompt: m.b.prompt ? `
-      <div class="batch-prompt-block">
-        <div class="dep-toolbar">
-          <span class="muted small">主调度提示词（在本项目的 Agent 会话粘贴发送，提示词通用）：</span>
-          <button type="button" class="btn" id="testRecopy" title="重试复制不会创建新任务">重新复制</button>
-        </div>
-        <pre id="testPrompt" class="batch-prompt" tabindex="0">${f_esc(m.b.prompt)}</pre>
-      </div>` : '<p class="muted small">暂无调度提示词。</p>',
-    records: f_testRecordsHtml(data.records, data.recordsTotal),
-  })}`;
 }
 
 // AI 总结面板：进行中（进度条 + 当前文件 + 独立锁标注）/ 失败（原因 + 可重启指引）/
@@ -6607,21 +6430,6 @@ function f_bindBatchDrawer() {
   if (sumAbort) sumAbort.addEventListener('click', (...args) => f_applicationActions().tasks.abortSummaryTask(...args));
   const trAbort = drawer.querySelector('#translateAbort');
   if (trAbort) trAbort.addEventListener('click', (...args) => f_applicationActions().tasks.abortTranslateTask(...args));
-  // REQ-20260908-024：AI 测试面板——开始（开一轮 + 复制调度提示词）、单独复制 / 重新复制、终止本轮、读取失败后重试
-  const testStart = drawer.querySelector('#testStart');
-  if (testStart) testStart.addEventListener('click', () => f_applicationActions().tasks.createTestAndCopy());
-  // REQ-20260908-024 规格 8 第 4 条：队列行「按条目发起」——为指定条目开指定轮并复制带编号的调度提示词
-  for (const i_el of drawer.querySelectorAll('[data-test-item-start]')) {
-    i_el.addEventListener('click', () => f_applicationActions().tasks.createTestForItemAndCopy(i_el.dataset.testItemStart));
-  }
-  const testCopy = drawer.querySelector('#testCopyPrompt');
-  if (testCopy) testCopy.addEventListener('click', () => f_applicationActions().tasks.copyTestPrompt('✓ 已复制调度提示词；请在当前项目的 Agent 会话粘贴发送'));
-  const testRecopy = drawer.querySelector('#testRecopy');
-  if (testRecopy) testRecopy.addEventListener('click', () => f_applicationActions().tasks.copyTestPrompt('已复制提示词；请在当前项目的 Agent 会话粘贴发送'));
-  const testAbort = drawer.querySelector('#testAbort');
-  if (testAbort) testAbort.addEventListener('click', (...args) => f_applicationActions().tasks.abortTestTask(...args));
-  const testRetry = drawer.querySelector('#testRetry');
-  if (testRetry) testRetry.addEventListener('click', () => { state.test.error = null; f_applicationActions().app.refreshTest(); });
   // REQ-20261201-012（README 界面展示 · 读取失败）：AI 分析分区读取失败后的「重试」——清除失败原因并重读
   const refineRetry = drawer.querySelector('#refineRetry');
   if (refineRetry) refineRetry.addEventListener('click', () => { state.refine.error = null; f_applicationActions().app.refreshRefine(); });

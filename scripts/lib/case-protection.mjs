@@ -40,10 +40,10 @@ import { i_readWorktree } from './worktree.mjs';
 // test()/it() 的修饰形式（test.skip / test.todo 等）同样是已确认的用例（与检视报告同口径）
 const f_CASE_MODIFIERS = new Set(['skip', 'todo', 'only', 'concurrent']);
 
-// 内部：包内协作——测试脚本的用例清单（标题 + 用例调用原文）——test()/it() 或其修饰形式且首参为
+// 私有：测试脚本的用例清单（标题 + 用例调用原文）——test()/it() 或其修饰形式且首参为
 // 字符串字面量；先按模块语法解析，失败再按脚本语法（CommonJS 测试文件）；都失败 ok=false，调用方
-// 按「无法按用例区分」处理，不猜测、不拦截。AI 测试的只增用例核验（test-store）与已确认用例保护共用。
-export function i_casesOf(source) {
+// 按「无法按用例区分」处理，不猜测、不拦截。已确认用例保护自用（AI 测试只增用例核验随功能下线）。
+function f_casesOf(source) {
   const f_parse = (sourceType) => {
     try {
       const ast = f_espreeParse(source, { ecmaVersion: 'latest', sourceType });
@@ -83,12 +83,12 @@ function f_groupCases(cases) {
   return grouped;
 }
 
-// 内部：包内协作——用例级对照——按标题配对认领时与当前的用例：原文一致记配对抵消；标题相同但原文
+// 私有：用例级对照——按标题配对认领时与当前的用例：原文一致记配对抵消；标题相同但原文
 // 不同记修改；只在领取时存在的标题记删除（含整文件删除、用例改名时的原题）。返回 null 表示任一侧
-// 解析失败，无法按用例区分。atb report / 批量回执的已确认用例保护与 AI 测试的只增用例核验共用。
-export function i_caseDiff(beforeText, afterText) {
-  const before = i_casesOf(beforeText);
-  const after = afterText == null ? { ok: true, cases: [] } : i_casesOf(afterText);
+// 解析失败，无法按用例区分。atb report / 批量回执的已确认用例保护自用。
+function f_caseDiff(beforeText, afterText) {
+  const before = f_casesOf(beforeText);
+  const after = afterText == null ? { ok: true, cases: [] } : f_casesOf(afterText);
   if (!before.ok || !after.ok) return null;
   const beforeBy = f_groupCases(before.cases);
   const afterBy = f_groupCases(after.cases);
@@ -259,7 +259,7 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
         }
       }
     }
-    const diff = i_caseDiff(reference, after);
+    const diff = f_caseDiff(reference, after);
     if (!diff) {
       uncheckable.push(rel); // 解析失败：无法按用例区分，不猜测、不拦截
       continue;

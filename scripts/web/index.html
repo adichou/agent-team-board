@@ -111,11 +111,11 @@
            syncAcceptance 按当前档切换显隐与读屏名称；无候选/创建进行中禁用）；REQ-20261204-006 迁入筛选栏、
            紧贴排序按钮正上方；
            REQ-20260917-001：点击就地创建任务并复制主调度提示词，不再跳转任务页；
-           REQ-20260908-024：待测试档为 AI 测试入口，点击只跳转到任务页「AI 测试」分区；
+           REQ-20261210-011：待测试档不再渲染快捷入口（AI 测试功能下线，整体隐藏不留占位）；
            BUG-20261206-001：由「▶ + 文字」长按钮改图标按钮（图标盒与排序按钮同款），
-           语义由 aria-label（AI 分析 / AI 开发 / AI 测试）与 title（既有长说明）承载；
-           BUG-20261209-004：图标随档位切换——已接受「文档 + 笔」/ 已计划「尖括号 + 斜杆」/
-           待测试「清单 + 勾」，旧「圆圈 + 实心播放三角」退场。下方静态 SVG 为已接受档图标，
+           语义由 aria-label（AI 分析 / AI 开发）与 title（既有长说明）承载；
+           BUG-20261209-004：图标随档位切换——已接受「文档 + 笔」/ 已计划「尖括号 + 斜杆」，
+           旧「圆圈 + 实心播放三角」退场。下方静态 SVG 为已接受档图标，
            切档由 app.js f_syncAcceptance 整棵替换 SVG 内图形（按钮内恒一棵内联 SVG） -->
       <button type="button" id="laneQuickEntry" class="rail-toggle hidden" aria-label="AI 分析" title="点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8.3 1.5H4.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/><path d="M8.3 1.5v1.9a1.6 1.6 0 0 0 1.6 1.6h1.9"/><path d="M12.8 8.2 9.2 11.8l-.6 2 2-.6 3.6-3.6a1.13 1.13 0 0 0-1.4-1.4z"/></svg></button>
       <button type="button" id="reqSortToggle" class="sort-toggle" aria-expanded="false" aria-controls="reqSortMenu" aria-label="排序：最新更新" title="排序：最新更新">

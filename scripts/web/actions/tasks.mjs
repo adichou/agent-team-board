@@ -1,6 +1,6 @@
 // 任务模块域 action：批量开发轮与批量完善轮的全套能力（全局汇总 / 当前轮 / 提示词 /
 // 执行记录的读取，建轮、暂停恢复、终止、删除、重试、续接；候选清单与完善对账），
-// AI 测试 loop（REQ-20260908-024：待测试条目只补用例的第三套实时 loop）的当前轮收敛、开一轮、终止，
+// 批量开发与批量完善 loop 的当前轮收敛、开一轮、终止等数据薄壳与任务域纯规则（状态 / 结果 / 类型文案与计数口径）。
 // 以及发布文档 AI 总结 / 翻译收敛（任务模块子面板数据源，REQ-20260921-008 / -012）。
 // 两层形态：数据薄壳（fetch* / createBatchRun / createRefineRun / …）透传原始响应；
 // 业务 action（View–Action 契约，行为覆盖见 web-actions/batch-flow.mjs）承接当前轮收敛
@@ -40,14 +40,6 @@ const f_retryRefine = (components, payload) => f_post(components, '/api/refine/r
 // BUG-20261206-002：启动被拒的服务端原因前缀——「同一轮还没结束」（在途运行未收尾，或本轮已开始、
 // 等待调度会话领取）。只有这种拒绝才在提示后拷贝本轮提示词。
 const f_BUSY_ROUND_PREFIX = '已有进行中的任务：同一时间只有一轮执行';
-
-// ---------- AI 测试 loop（REQ-20260908-024）：数据薄壳 ----------
-
-const f_fetchTestCurrent = (components) => f_call(components, '/api/test/current');
-const f_fetchTestPrompt = (components) => f_call(components, '/api/test/prompt');
-const f_fetchTestRecords = (components) => f_call(components, '/api/test/records');
-const f_createTestRun = (components) => f_post(components, '/api/test/create');
-const f_abortTest = (components) => f_post(components, '/api/test/abort');
 
 // ---------- 任务模块散点通道（View 直调；fetchApi 语义：解析载荷 + 非 2xx 抛错） ----------
 
@@ -112,7 +104,7 @@ function f_abortDocsTranslateRun(components, runId) {
 // 批量开发当前轮收敛：GET → 载荷收敛进 state.batchData；签名（批次 / 当前项 / 计数 / 统计 /
 // 待处理 / 记录数 / 记录行）变化才驱动渲染回调。读取失败不抛给轮询：失败原因记入 state.batch.error、
 // 保留上一次结果，面板据此显示「读取失败」而不是空白或误导性的运行中（REQ-20261201-012，README
-// 界面展示 · 读取失败；与 f_refreshTestData 同一模式）；下一次读取成功清除错误。
+// 界面展示 · 读取失败）；下一次读取成功清除错误。
 async function f_refreshBatchData(components) {
   const { state } = components;
   let data;
@@ -173,7 +165,7 @@ async function f_forceCloseoutFlow(components, runId, reason) {
 // 批量完善当前轮收敛：并行拉当前轮与候选清单，拼装 data（current + candidates）收敛进
 // state.refine；签名（批次 / 计数 / 下一动作 / 统计 / 记录数 / 活跃轮 / 候选行 / 记录行）
 // 变化才驱动渲染回调。读取失败不抛给轮询：失败原因记入 state.refine.error、保留上一次结果
-// （REQ-20261201-012，README 界面展示 · 读取失败；与 f_refreshTestData 同一模式）；
+// （REQ-20261201-012，README 界面展示 · 读取失败）；
 // 下一次读取成功清除错误。
 async function f_refreshRefineData(components) {
   const { state } = components;
@@ -222,51 +214,6 @@ async function f_pauseRefineFlow(components, paused) {
 async function f_abortRefineFlow(components) {
   const { state } = components;
   return i_fetchApi('/api/refine/abort', { method: 'POST', body: {} }, state.project);
-}
-
-// AI 测试当前轮收敛：GET /api/test/current → 载荷收敛进 state.test；签名（本轮状态 / 当前项 / 计数 / 运行记录 /
-// 队列）变化才驱动渲染回调。读取失败不抛给轮询：失败原因记入 state.test.error、保留上一次结果，面板据此显示
-// 「读取失败」而不是空白或误导性的运行中；下一次读取成功清除错误。
-async function f_refreshTestData(components) {
-  const { state } = components;
-  const store = state.test;
-  let data;
-  try {
-    data = await i_fetchApi('/api/test/current', {}, state.project);
-  } catch (e) {
-    store.error = e.message;
-    components.renderBatchDrawer?.();
-    return { changed: true, data: store.data, error: store.error };
-  }
-  store.data = data;
-  store.error = null;
-  const sig = JSON.stringify({
-    b: data.batch, c: data.current, n: data.counts, s: data.stats, a: data.nextAction,
-    q: (data.queue || []).map((x) => x.id).join(),
-    k: (data.skipped || []).map((x) => x.id + x.reason).join(),
-    rt: data.recordsTotal,
-    // 记录行：结果、逐条绿红、合回与流转结论、工作区状态——任一变化都要重绘（合回补做后才会从「合回待补做」变「已合回」）
-    r: (data.records || []).map((x) => x.runId + x.result + x.attempt + (x.summary || '') + (x.reason || '')
-      + JSON.stringify([x.counts, x.merge, x.transition, x.cases]) + (x.worktree ? x.worktree.state : '')),
-  });
-  const changed = sig !== store.sig;
-  if (changed) store.sig = sig;
-  if (changed) components.renderBatchDrawer?.();
-  return { changed, data };
-}
-
-// AI 测试开一轮（开始 = 开一轮 + 复制调度提示词，复制归 View）。服务端两道准入都以 400 明确提示：
-// 队列已空（当前没有待测试条目）、本轮仍在进行（同一时间只有一轮执行）。
-// REQ-20260908-024 规格 8 第 4 条：itemId 非空 = 「按条目发起」——为该条目开指定轮，提示词带该条目编号。
-async function f_createTestFlow(components, itemId = null) {
-  const { state } = components;
-  return i_fetchApi('/api/test/create', { method: 'POST', body: itemId ? { itemId } : {} }, state.project);
-}
-
-// AI 测试终止本轮：停止派发后续项（在途运行不受影响，记录保留）。
-async function f_abortTestFlow(components) {
-  const { state } = components;
-  return i_fetchApi('/api/test/abort', { method: 'POST', body: {} }, state.project);
 }
 
 // ---------- 发布文档 AI 总结 / 翻译（任务模块子面板数据源，REQ-20260921-008 / -012） ----------
@@ -354,43 +301,6 @@ function f_autoPlanNoteOf(plan) {
     'transition-failed': '流转执行失败',
   }[reason] || reason || '未知原因';
   return `自动转入计划失败（${label}${plan.error ? `：${plan.error}` : ''}）：请人工移入计划`;
-}
-
-// ---------- AI 测试 loop 纯规则（运行状态 / 合回 / 流转 / 新增用例结论文案与计数口径；无状态） ----------
-
-// REQ-20260908-024：AI 测试本轮状态词表（面板状态 chip）。running = 有在途运行或本轮已开始等待领取；
-// merging = 新用例已核验、合回待补做；finished = 本轮取空结束；aborted = 本轮被人工终止。
-function f_testStatusLabel(s) {
-  const LABELS = { running: '执行中', merging: '合回待补做', finished: '已结束', aborted: '已终止' };
-  return LABELS[s] || s;
-}
-
-// REQ-20260908-024：运行记录里「合回」一格的结论词表（无合回步骤 = 非 Git 项目；未到合回一步显示「—」）。
-function f_testMergeLabel(merge) {
-  if (!merge) return '—';
-  const LABELS = { committed: '已合回', deferred: '合回待补做', failed: '合回失败', skipped: '无合回步骤' };
-  return LABELS[merge.status] || merge.status;
-}
-
-// REQ-20260908-024：运行记录里「流转」一格的结论词表（红灯退回已计划 / 全绿停在待测试）。
-function f_testTransitionLabel(transition) {
-  if (!transition) return '—';
-  const LABELS = { 'returned-to-planned': '已退回已计划', 'stayed-in-test': '停在待测试', failed: '退回失败' };
-  return LABELS[transition.status] || transition.status;
-}
-
-// REQ-20260908-024：面板计数口径。可领 = 此刻能领取的待测试条目；已处理 = 最新一次运行已核验（done）的条目；
-// 异常 = 最新一次运行交了失败回执；处理中 = 在途运行数；绿 / 红 = 全部运行里新用例的绿灯、红灯总条数。
-function f_testCountsParts(counts) {
-  const c = counts || {};
-  return {
-    remaining: c.remaining ?? 0,
-    done: c.done ?? 0,
-    abnormal: c.failed ?? 0,
-    active: c.active ?? 0,
-    green: c.greenCases ?? 0,
-    red: c.redCases ?? 0,
-  };
 }
 
 // ---------- 全局任务总览：类型 / 状态 / 计数口径（BUG-20260911-007 词表家族） ----------
@@ -549,7 +459,7 @@ const f_GLOBAL_STATUS_FILTERS = [
 
 // View 只提供输入、确认和展示能力；业务分支与请求收敛由 action 管理。
 function f_createTaskInteractionActions(components) {
-  const { requestSessionOpen, setQuickEntryBusy, syncAcceptance, state, toast, copyDispatchText, uiConfirm, refreshBatch, refreshRefine, refreshSummary, refreshTranslate, refreshTest, gotoRuns, renderGlobalView } = components;
+  const { requestSessionOpen, setQuickEntryBusy, syncAcceptance, state, toast, copyDispatchText, uiConfirm, refreshBatch, refreshRefine, refreshSummary, refreshTranslate, renderGlobalView } = components;
   async function retryRunFromRecord(runId, kind) {
     if (!runId) return;
     const isRefine = kind === 'refine';
@@ -628,11 +538,8 @@ function f_createTaskInteractionActions(components) {
   // BUG-20261206-002：启动被拒的原因是不是「同一轮还没结束」。按服务端原因的开头识别——
   // 队列已空等其他原因不走拷贝，保持只提示原因的现状。
   // 私有：启动被拒后取本轮调度提示词——与「复制调度提示词」按钮同一接口（不新建任务）。
-  // 都走会抛错的 i_fetchApi：非 2xx 抛出，交由「提示词获取失败」分支承接。
-  // BUG-20261206-003 起「复制调度提示词 / 重新复制」按钮也经 f_rejectedTestPrompt 取提示词
-  // （AI 测试分区复制路径不再走原始响应薄壳 fetchTestPrompt，见 copyTestPrompt 注释）。
+  // 走会抛错的薄壳：非 2xx 抛出，交由「提示词获取失败」分支承接。
   const f_rejectedDevelopPrompt = () => f_fetchDevelopPrompt(components);
-  const f_rejectedTestPrompt = () => i_fetchApi('/api/test/prompt', {}, state.project);
 
   function f_isBusyRoundRejection(e) {
     return typeof e?.message === 'string' && e.message.startsWith(f_BUSY_ROUND_PREFIX);
@@ -817,85 +724,6 @@ function f_createTaskInteractionActions(components) {
     }
   }
 
-  // REQ-20260908-024：AI 测试开一轮 = 开一轮 + 复制调度提示词（复制归 View）。队列已空 / 本轮仍在进行时
-  // 服务端 400 明确提示，面板保持原状（不开新一轮）。队列已空只提示原因；本轮仍在进行时
-  // 提示后直接拷贝本轮提示词（BUG-20261206-002）。
-  async function createTestAndCopy() {
-    try {
-      const res = await window.ATBActions.tasks.createTestFlow({ state });
-      const copied = await copyDispatchText(res.prompt);
-      if (copied) {
-        toast(`✓ AI 测试任务已创建、提示词已复制，请在当前项目的 Agent 会话粘贴发送（待测试候选 ${res.counts.candidates}；状态：待启动）`);
-      } else {
-        toast('任务已创建，但复制失败：请在下方选中提示词手动复制，或点「重新复制」（不会产生新任务）', true);
-      }
-      state.test.sig = '';
-      await refreshTest();
-    } catch (e) {
-      // BUG-20261206-002：同一轮还没结束被拒时，提示后直接拷贝本轮提示词
-      toast(await f_busyRoundFeedback(e, f_rejectedTestPrompt, '点'), true);
-    }
-  }
-
-  // REQ-20260908-024 规格 8 第 4 条：按条目发起 AI 测试 = 为指定条目开指定轮 + 复制带该条目编号的调度
-  // 提示词（复制归 View）。同一时间仍只有一轮执行、该条目此刻不可领时，服务端 400 带编号与原因明确提示，
-  // 面板保持原状（不开轮）。其中「同一轮还没结束」被拒时提示后直接拷贝本轮提示词（BUG-20261206-002）。
-  async function createTestForItemAndCopy(itemId) {
-    try {
-      const res = await window.ATBActions.tasks.createTestFlow({ state }, itemId);
-      const copied = await copyDispatchText(res.prompt);
-      if (copied) {
-        toast(`✓ 已按条目发起 AI 测试、提示词已复制，请在当前项目的 Agent 会话粘贴发送（本轮只领取并测试 ${itemId}；该条收尾后本轮自动结束）`);
-      } else {
-        toast('任务已发起，但复制失败：请到提示词分区选中提示词手动复制，或点「重新复制」（不会产生新任务）', true);
-      }
-      state.test.sig = '';
-      await refreshTest();
-    } catch (e) {
-      // BUG-20261206-002：同一轮还没结束被拒时，拷贝的是本轮通用提示词（指定条目的轮没有开出来）
-      toast(await f_busyRoundFeedback(e, f_rejectedTestPrompt, '点'), true);
-    }
-  }
-
-  // REQ-20260908-024：只复制 AI 测试调度提示词（不开一轮；本轮进行中要在新会话继续时用它）。
-  // BUG-20261206-003：取提示词改走会抛错、直接返回载荷的 f_rejectedTestPrompt（同一接口
-  // /api/test/prompt，与「开始」被拒后的拷贝同通道，对齐 AI 开发分区 copyBatchPrompt）——
-  // 原来走原始响应薄壳 fetchTestPrompt（返回 { status, body, … } 信封、不抛错）却按拆包
-  // 写法取 res.prompt，恒为 undefined：剪贴板被写成文字「undefined」还提示已复制。改后
-  // 接口失败由 catch 如实提示原因，不写剪贴板、不说已复制。
-  async function copyTestPrompt(okMsg) {
-    try {
-      const res = await f_rejectedTestPrompt();
-      const copied = await copyDispatchText(res.prompt);
-      if (copied) toast(`✓ ${okMsg}`);
-      else toast('复制失败：请手动选中提示词文本复制', true);
-    } catch (e) {
-      toast(e.message, true);
-    }
-  }
-
-  // REQ-20260908-024：终止本轮 AI 测试——二次确认（确认框归 View）后只写终止标记：停止派发后续项，
-  // 在途运行不受影响（子代理仍可交回执），之后可以再点「开始」开新一轮。
-  async function abortTestTask() {
-    const b = state.test.data?.batch;
-    if (!b) return;
-    const ok = await uiConfirm({
-      title: '终止 AI 测试任务？',
-      message: '确认后停止派发后续项：不再领取下一项，本轮全部处理记录保留；在途测试不受影响（子代理仍可交回执，新用例照常核验、合回）。在途子代理需在对应 Agent 会话人工停止。之后可以再点「开始」开新一轮。',
-      confirmText: '终止任务',
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      const r = await window.ATBActions.tasks.abortTestFlow({ state });
-      toast(`✓ 已终止 AI 测试任务：${r.notice || ''}`);
-      state.test.sig = '';
-      await refreshTest();
-    } catch (e) {
-      toast(e.message, true);
-    }
-  }
-
   async function refreshGlobal() {
     if (!state.global.open) return;
     if (!state.global.data) {
@@ -923,14 +751,6 @@ function f_createTaskInteractionActions(components) {
       let fetchErr = null;
       if (state.batch.mode === 'refine') {
         prompt = state.refine.data?.batch?.prompt || null;
-      } else if (state.batch.mode === 'test') {
-        // REQ-20260908-024：AI 测试分区带走本分区的调度提示词（不新建任务）
-        try {
-          const res = await window.ATBActions.tasks.fetchTestPrompt({ state });
-          prompt = res?.prompt || null;
-        } catch (e) {
-          fetchErr = e;
-        }
       } else {
         try {
           const res = await window.ATBActions.tasks.fetchDevelopPrompt({ state }); // 同「重新复制」：重复获取同一批次提示词，不新建批次
@@ -962,15 +782,14 @@ function f_createTaskInteractionActions(components) {
   }
 
   async function laneQuickCreate(disabled = false) {
-    // REQ-20260908-024：待测试档的「AI 测试」入口只跳转到任务页的 AI 测试分区（不就地开一轮）
-    if (state.reqFilter === 'confirming') { if (!disabled) gotoRuns('test'); return; }
+    // 待测试档无 AI 快捷入口（REQ-20261210-011 下线后整体隐藏）：入口只在已接受 / 已计划档可操作
     if (disabled || state.laneQuick.pending || !['accepted','planned'].includes(state.reqFilter)) return;
     state.laneQuick.pending = true; setQuickEntryBusy(true);
     try { if (state.reqFilter === 'accepted') await createRefineBatchAndCopy({ fromLane: true }); else await createBatchAndCopy({ fromLane: true }); }
     finally { state.laneQuick.pending = false; setQuickEntryBusy(false); syncAcceptance(); }
   }
-  return { copyPromptAndOpenSession, laneQuickCreate, retryRunFromRecord, createRefineBatchAndCopy, createBatchAndCopy, copyBatchPrompt, toggleRefinePause, toggleBatchPause, abortRefineTask, abortDevTask, forceCloseoutFlow: f_forceCloseoutFlow, abortSummaryTask, abortTranslateTask, createTestAndCopy, createTestForItemAndCopy, copyTestPrompt, abortTestTask, refreshGlobal };
+  return { copyPromptAndOpenSession, laneQuickCreate, retryRunFromRecord, createRefineBatchAndCopy, createBatchAndCopy, copyBatchPrompt, toggleRefinePause, toggleBatchPause, abortRefineTask, abortDevTask, forceCloseoutFlow: f_forceCloseoutFlow, abortSummaryTask, abortTranslateTask, refreshGlobal };
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_tasksActions = { fetchBatchGlobal: f_fetchBatchGlobal, fetchBatchCurrent: f_fetchBatchCurrent, fetchBatchPrompt: f_fetchBatchPrompt, fetchBatchRecords: f_fetchBatchRecords, createBatchRun: f_createBatchRun, pauseBatch: f_pauseBatch, retryBatch: f_retryBatch, continueBatch: f_continueBatch, abortBatch: f_abortBatch, deleteBatch: f_deleteBatch, fetchRefineCandidates: f_fetchRefineCandidates, fetchRefineCurrent: f_fetchRefineCurrent, fetchRefineRecords: f_fetchRefineRecords, createRefineRun: f_createRefineRun, pauseRefine: f_pauseRefine, abortRefine: f_abortRefine, retryRefine: f_retryRefine, resumeRefinePrompt: f_resumeRefinePrompt, createRefineForItems: f_createRefineForItems, continueBlockedBatch: f_continueBlockedBatch, retryRefineRun: f_retryRefineRun, retryDevelopRun: f_retryDevelopRun, fetchGlobalBatchOverview: f_fetchGlobalBatchOverview, fetchDevelopPrompt: f_fetchDevelopPrompt, fetchCronTasks: f_fetchCronTasks, fetchCronGlobal: f_fetchCronGlobal, fetchCronRunDetail: f_fetchCronRunDetail, createCronTask: f_createCronTask, updateCronTask: f_updateCronTask, deleteCronTask: f_deleteCronTask, abortCronRun: f_abortCronRun, triggerCronRun: f_triggerCronRun, abortDocsSummaryRun: f_abortDocsSummaryRun, abortDocsTranslateRun: f_abortDocsTranslateRun, refreshBatchData: f_refreshBatchData, createBatchFlow: f_createBatchFlow, pauseBatchFlow: f_pauseBatchFlow, abortBatchFlow: f_abortBatchFlow, refreshRefineData: f_refreshRefineData, createRefineBatchFlow: f_createRefineBatchFlow, pauseRefineFlow: f_pauseRefineFlow, abortRefineFlow: f_abortRefineFlow, fetchTestCurrent: f_fetchTestCurrent, fetchTestPrompt: f_fetchTestPrompt, fetchTestRecords: f_fetchTestRecords, createTestRun: f_createTestRun, abortTest: f_abortTest, refreshTestData: f_refreshTestData, createTestFlow: f_createTestFlow, abortTestFlow: f_abortTestFlow, testStatusLabel: f_testStatusLabel, testMergeLabel: f_testMergeLabel, testTransitionLabel: f_testTransitionLabel, testCountsParts: f_testCountsParts, refreshDocsSummaryData: f_refreshDocsSummaryData, refreshDocsTranslateData: f_refreshDocsTranslateData, batchStatusLabel: f_batchStatusLabel, taskAgentModeText: f_taskAgentModeText, RUN_RESULT_LABEL: f_RUN_RESULT_LABEL, REFINE_RESULT_LABEL: f_REFINE_RESULT_LABEL, itemKindLabel: f_itemKindLabel, autoPlanNoteOf: f_autoPlanNoteOf, GLOBAL_KIND_FILTERS: f_GLOBAL_KIND_FILTERS, GLOBAL_KIND_LABEL: f_GLOBAL_KIND_LABEL, GLOBAL_KIND_PREFIXES: f_GLOBAL_KIND_PREFIXES, globalTaskKind: f_globalTaskKind, globalTaskStatusKey: f_globalTaskStatusKey, globalCountsParts: f_globalCountsParts, globalTaskMatches: f_globalTaskMatches, globalSummaryText: f_globalSummaryText, cxModelInfo: f_cxModelInfo, ATTEMPT_RESULT_LABEL: f_ATTEMPT_RESULT_LABEL, WORKTREE_STATE_LABEL: f_WORKTREE_STATE_LABEL, CANCELLED_NOTE_LABEL: f_CANCELLED_NOTE_LABEL, runRecordRetryable: f_runRecordRetryable, GLOBAL_STATUS_FILTERS: f_GLOBAL_STATUS_FILTERS, createTaskInteractionActions: f_createTaskInteractionActions };
+export const i_tasksActions = { fetchBatchGlobal: f_fetchBatchGlobal, fetchBatchCurrent: f_fetchBatchCurrent, fetchBatchPrompt: f_fetchBatchPrompt, fetchBatchRecords: f_fetchBatchRecords, createBatchRun: f_createBatchRun, pauseBatch: f_pauseBatch, retryBatch: f_retryBatch, continueBatch: f_continueBatch, abortBatch: f_abortBatch, deleteBatch: f_deleteBatch, fetchRefineCandidates: f_fetchRefineCandidates, fetchRefineCurrent: f_fetchRefineCurrent, fetchRefineRecords: f_fetchRefineRecords, createRefineRun: f_createRefineRun, pauseRefine: f_pauseRefine, abortRefine: f_abortRefine, retryRefine: f_retryRefine, resumeRefinePrompt: f_resumeRefinePrompt, createRefineForItems: f_createRefineForItems, continueBlockedBatch: f_continueBlockedBatch, retryRefineRun: f_retryRefineRun, retryDevelopRun: f_retryDevelopRun, fetchGlobalBatchOverview: f_fetchGlobalBatchOverview, fetchDevelopPrompt: f_fetchDevelopPrompt, fetchCronTasks: f_fetchCronTasks, fetchCronGlobal: f_fetchCronGlobal, fetchCronRunDetail: f_fetchCronRunDetail, createCronTask: f_createCronTask, updateCronTask: f_updateCronTask, deleteCronTask: f_deleteCronTask, abortCronRun: f_abortCronRun, triggerCronRun: f_triggerCronRun, abortDocsSummaryRun: f_abortDocsSummaryRun, abortDocsTranslateRun: f_abortDocsTranslateRun, refreshBatchData: f_refreshBatchData, createBatchFlow: f_createBatchFlow, pauseBatchFlow: f_pauseBatchFlow, abortBatchFlow: f_abortBatchFlow, refreshRefineData: f_refreshRefineData, createRefineBatchFlow: f_createRefineBatchFlow, pauseRefineFlow: f_pauseRefineFlow, abortRefineFlow: f_abortRefineFlow, refreshDocsSummaryData: f_refreshDocsSummaryData, refreshDocsTranslateData: f_refreshDocsTranslateData, batchStatusLabel: f_batchStatusLabel, taskAgentModeText: f_taskAgentModeText, RUN_RESULT_LABEL: f_RUN_RESULT_LABEL, REFINE_RESULT_LABEL: f_REFINE_RESULT_LABEL, itemKindLabel: f_itemKindLabel, autoPlanNoteOf: f_autoPlanNoteOf, GLOBAL_KIND_FILTERS: f_GLOBAL_KIND_FILTERS, GLOBAL_KIND_LABEL: f_GLOBAL_KIND_LABEL, GLOBAL_KIND_PREFIXES: f_GLOBAL_KIND_PREFIXES, globalTaskKind: f_globalTaskKind, globalTaskStatusKey: f_globalTaskStatusKey, globalCountsParts: f_globalCountsParts, globalTaskMatches: f_globalTaskMatches, globalSummaryText: f_globalSummaryText, cxModelInfo: f_cxModelInfo, ATTEMPT_RESULT_LABEL: f_ATTEMPT_RESULT_LABEL, WORKTREE_STATE_LABEL: f_WORKTREE_STATE_LABEL, CANCELLED_NOTE_LABEL: f_CANCELLED_NOTE_LABEL, runRecordRetryable: f_runRecordRetryable, GLOBAL_STATUS_FILTERS: f_GLOBAL_STATUS_FILTERS, createTaskInteractionActions: f_createTaskInteractionActions };

@@ -1,7 +1,5 @@
 const f_SEARCH_DEBOUNCE_MS = 250;
 const f_REFINE_PARALLEL_LIMIT = 3;
-// REQ-20261204-007：AI 测试在途运行并行上限（与服务端 scripts/lib/test-store.mjs 的 i_TEST_PARALLEL_LIMIT 同值，改动时两边同步）
-const f_TEST_PARALLEL_LIMIT = 10;
 const CONFIRM_TASK_STAGES = {
   continue: [['verify', '核验'], ['supplement', '补交'], ['test', '测试'], ['restore', '恢复队列']],
   verify: [['verify', '核验'], ['test', '测试']],
@@ -87,15 +85,7 @@ function f_createState() {
           pane: 'overview', // 运行面板二级页签记忆（REQ-20260909-008；与 state.batch.pane 相互独立）
           data: null, // /api/refine/current + candidates 快照
           sig: '', // 渲染签名（轮询剪枝）
-          // REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：读取失败原因（口径与 state.test.error 一致）
-          error: null,
-      },
-      // REQ-20260908-024 AI 测试 loop 面板：二级页签记忆、/api/test/current 快照、渲染签名与读取失败原因
-      //（error 非空且 data 为空 = 首次读取失败；data 非空时保留上一次结果并提示刷新失败）
-      test: {
-          pane: 'overview',
-          data: null,
-          sig: '',
+          // REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：读取失败原因
           error: null,
       },
       summary: {
@@ -380,12 +370,8 @@ function f_createAppActions(components) {
       if (state.batch.mode === 'cron') {
         return;
       }
-      // REQ-20260908-024 AI 测试面板走独立数据源（/api/test/current）
-      if (state.batch.mode === 'test') {
-        await refreshTest();
-        return;
-      }
-      // 批量开发（develop；旧 'zcode' 入口已归一；REQ-20260911-010：'commit' 面板已回退）
+      // 批量开发（develop；旧 'zcode' 入口已归一；REQ-20260911-010：'commit' 面板已回退；
+      // REQ-20261210-011：AI 测试页签已下线，残留 'test' 模式同样在此归一为 develop）
       state.batch.mode = 'develop';
       // 委托 action：当前轮收敛（签名变化才重绘）；确认区随轮询刷新（独立于批次签名）
       await window.ATBActions.tasks.refreshBatchData(taskComponents());
@@ -410,12 +396,6 @@ function f_createAppActions(components) {
     catch (e) {
       toast(e.message, true);
     }
-  }
-  async function refreshTest() {
-    // REQ-20260908-024：收敛与读取失败处理都委托 action（失败不抛、不弹错误刷屏：原因进面板状态）；
-    // 确认区随轮询刷新（独立签名）
-    await window.ATBActions.tasks.refreshTestData(taskComponents());
-    await refreshConfirms();
   }
   async function refreshSummary() {
     try {
@@ -1423,24 +1403,6 @@ function f_createAppActions(components) {
     const stats = { done: counts.reported ?? 0, abnormal, active: rec ? 1 : 0, remaining: terminal ? 0 : counts.remaining ?? 0, total: counts.total ?? 0, extra: extraParts.length ? ` · ${extraParts.join(' · ')}` : '' };
     return { b, counts, rec, nextCandidates, terminal, batchDone, abnormal, extraParts, nextDisabled, nextTitle, currentLabel, stats };
   }
-  // REQ-20260908-024 AI 测试启动区（未运行）的派生口径：待测试队列预览（最旧优先，最多列 3 个编号）。
-  function testStartModel(data = state.test.data) {
-    const queue = (data?.queue || []).slice();
-    return { queue, previewIds: queue.slice(0, 3).map((x) => x.id), overflow: queue.length > 3 ? `等 ${queue.length} 项` : '' };
-  }
-  // REQ-20260908-024 AI 测试运行面板的派生口径：本轮阶段（已终止 / 取空结束 / 合回待补做 / 等待调度领取）、
-  // 计数（可领 / 已处理 / 异常 / 处理中 / 新用例绿红）与在途运行列表。
-  // REQ-20261204-007：runs 为全部在途运行（最多 10 个并行），处理中计数 = runs.length（不再恒 0/1）。
-  function testPanelModel(data = state.test.data) {
-    const b = data.batch;
-    const runs = Array.isArray(data.current) ? data.current : [];
-    const parts = window.ATBActions.tasks.testCountsParts({ ...(data.counts || {}), active: runs.length });
-    const aborted = b.aborted === true || b.status === 'aborted';
-    const finished = b.status === 'finished';
-    const merging = b.status === 'merging';
-    const waitingDispatch = b.status === 'running' && !runs.length;
-    return { b, runs, aborted, finished, merging, waitingDispatch, terminal: aborted || finished, ...parts };
-  }
   function globalTasksModel(projects, g, q) {
     const filtered = projects.map((p) => ({
       ...p,
@@ -1509,7 +1471,6 @@ function f_createAppActions(components) {
   function laneQuickModel(lane = state.reqFilter) {
     const refineCands = (state.board?.items || []).filter((it) => it.status === 'accepted' && it.refineState !== 'refined');
     const devCands = window.ATBActions.items.plannedQueue({ state });
-    const testCands = (state.board?.items || []).filter((it) => window.ATBActions.board.laneOf(it) === 'confirming');
     const conf = lane === 'accepted'
       ? {
         // BUG-20261206-001：入口改图标按钮，label 不再带「▶」前缀也不渲染为可见文字，
@@ -1528,16 +1489,8 @@ function f_createAppActions(components) {
             ? '点击即创建 AI 开发任务并复制主调度提示词（不跳转任务页）：范围为已计划队列（最旧优先），与勾选无关'
             : '暂无已计划候选：请先在看板接受条目并「移入计划」',
         }
-        // REQ-20260908-024：待测试档的「AI 测试」入口——只跳转到任务页的 AI 测试分区（不就地开一轮）
-        : lane === 'confirming'
-          ? {
-            label: 'AI 测试',
-            ok: testCands.length > 0,
-            title: testCands.length > 0
-              ? '点击跳到任务页「AI 测试」分区：AI 测试给待测试条目只补用例，与勾选无关'
-              : '暂无待测试条目：条目开发上报后进入待测试队列',
-          }
-          : null;
+        // 待测试档无 AI 快捷入口（REQ-20261210-011 下线后整体隐藏，不留灰置占位）
+        : null;
     return conf;
   }
   function holdCardModel(h) {
@@ -1644,7 +1597,7 @@ function f_createAppActions(components) {
   function selectTaskPane(scope, pane) {
     if (!TASK_PANES.some((p) => p.key === pane))
       pane = 'overview';
-    const store = scope === 'refine' ? state.refine : (scope === 'test' ? state.test : state.batch);
+    const store = scope === 'refine' ? state.refine : state.batch;
     store.pane = pane;
     window.ATBActions.board.saveViewSnapshot({ state });
     return pane;
@@ -1827,12 +1780,11 @@ function f_createAppActions(components) {
   function boardRenderSignature(items) {
     const commitParts = [state.commitStatus.error || '', items.filter((it) => it.status === 'done')
         .map((it) => [it.id, (state.commitStatus.map[it.id]?.commits || []).join(',')])];
-    // REQ-20261204-008：AI 测试状态徽标（testing / tested）随轮询更新——testState 进列表签名，
     // 领取 / 合回后卡片徽标在下一拍重绘（徽标是纯展示派生，不改动其他签名口径）。
     // BUG-20261204-004：工作区标注（独立工作区 / 已停放 / 已合回清理待处理）同理进签名——解除清理记录
     // 只写工作区记录、不动条目数据（updatedAt 不变），签名缺工作区字段时卡片会一直显示旧的「已合回」
     // 标注；标注同为纯展示派生，state + reason 摘要进签名即可在下一拍重绘。
-    const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : '', it.testState || '', it.worktree ? `${it.worktree.state || ''}:${it.worktree.reason || ''}` : ''])]);
+    const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : '', it.worktree ? `${it.worktree.state || ''}:${it.worktree.reason || ''}` : ''])]);
     return sig;
   }
   function i_apiUrl(pathname, project = state.project) {
@@ -2111,7 +2063,7 @@ function f_createAppActions(components) {
     return { sel, explicit, modelsOk, models, info, efforts: info ? info.efforts : [] };
   }
   // REQ-20261207-002：搜索结果面板的任务模块命中源——按当前任务页签取队列与执行记录
-  //（develop：实时待处理队列（无批次账本时为已计划条目）+ 开发轮记录；refine / test 同构）；
+  //（develop：实时待处理队列（无批次账本时为已计划条目）+ 开发轮记录；refine 同构）；
   // 面板自行按关键词匹配，队列与记录本体保持全量。
   function taskSearchHits() {
     const mode = state.batch?.mode;
@@ -2119,10 +2071,6 @@ function f_createAppActions(components) {
     if (mode === 'refine') {
       const d = state.refine.data;
       queue = d?.candidates || [];
-      records = d?.records || [];
-    } else if (mode === 'test') {
-      const d = state.test?.data;
-      queue = d?.queue || [];
       records = d?.records || [];
     } else {
       const d = state.batchData;
@@ -2283,7 +2231,6 @@ function f_createAppActions(components) {
     refreshRefine,
     refreshSummary,
     refreshTranslate,
-    refreshTest,
     refreshCodex,
     openRunDetail,
     switchRunLog,
@@ -2354,8 +2301,6 @@ function f_createAppActions(components) {
     codexCurrentModel,
     refinePanelModel,
     developPanelModel,
-    testStartModel,
-    testPanelModel,
     globalTasksModel,
     confirmScopeModel,
     pruneImplSelection,
@@ -2477,4 +2422,4 @@ function f_createAppActions(components) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_appActions = { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REFINE_PARALLEL_LIMIT: f_REFINE_PARALLEL_LIMIT, TEST_PARALLEL_LIMIT: f_TEST_PARALLEL_LIMIT, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions };
+export const i_appActions = { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REFINE_PARALLEL_LIMIT: f_REFINE_PARALLEL_LIMIT, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions };
