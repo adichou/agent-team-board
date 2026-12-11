@@ -32,8 +32,14 @@ ok 2 - 冻结时钟下重复开板仍完成且页面就绪
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T15:42:12.860Z · /Users/adichou/Documents/src/agent-team-board · 97a1feb1de70cf7fe2d12fd285d40e725874d4e2 · `node --test --test-name-pattern ^(?:冻结 lite-timer 时钟下首次开板完成且页面就绪|冻结时钟下重复开板仍完成且页面就绪)$ scripts/tests/ui/board/serve-boot-frozen-clock-bug-20261211-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 冻结 lite-timer 时钟下首次开板完成且页面就绪
+ok 2 - 冻结时钟下重复开板仍完成且页面就绪
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261211-008/1797003639763-f4cc5123`。
