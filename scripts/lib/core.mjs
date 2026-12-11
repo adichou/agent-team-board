@@ -31,7 +31,7 @@ import { i_committedItemIndex } from './commit-store.mjs';
 import { i_hasItemUiDemo } from './item-ui-demo.mjs';
 // REQ-20261125-005 独立工作区（git worktree）：认领创建/复用、上报同步 dev、详情视图
 // REQ-20261126-005：删除待接受条目前的工作区核对与清理
-import { i_checkWorktreeForDelete, i_cleanupWorktreeForDelete, i_ensureWorktreeForClaim, i_readWorktree, i_saveWorktreeScene, i_syncWorktreeToDev, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
+import { i_checkWorktreeForDelete, i_cleanupWorktreeForDelete, i_ensureWorktreeForClaim, i_readWorktree, i_saveWorktreeScene, i_strayBoardChangesOf, i_syncWorktreeToDev, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
 // BUG-20261124-002 删除条目时同步清理归属本条目的测试产物（盘点 / 预检 / 删除恢复）
 import { i_checkTestCleanupConflicts, i_planItemTestCleanup, i_removeOwnedTestFiles } from './item-delete-cleanup.mjs';
 import {
@@ -782,6 +782,19 @@ export function i_deleteItem(dataDir, id, { by, projectRoot = i_projectRootOfBoa
 
 // ---------- 状态流转 ----------
 
+// BUG-20261210-006 完成入口残留防呆（私有）：看板目录里本条目条目目录的未提交文档（含未
+// 跟踪文件）相对仓库根路径清单。判定口径与上报提醒一致（i_strayBoardChangesOf：git status
+// --porcelain -uall 只看本条目条目目录）；非 Git 项目或 Git 状态读取失败时无法判定，返回空
+// 跳过核对不拦（否则非 Git 项目永远无法完成条目）。
+function f_strayBoardResidueOf(dataDir, id) {
+  return i_strayBoardChangesOf(i_projectRootOfBoard(dataDir), id);
+}
+
+// 私有：残留文件提示片段——列出若干个并给总数（与上报提醒同口径）。
+function f_strayResidueNote(strays) {
+  return `${strays.slice(0, 5).join('、')}${strays.length > 5 ? ` 等 ${strays.length} 个` : ''}`;
+}
+
 export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = {}) {
   if (!i_STATES.includes(to)) throw new i_AtbError(`非法状态：${to}（合法值：${i_STATES.join(' | ')}）`);
   const { dir } = i_resolveItemDir(dataDir, id);
@@ -813,6 +826,20 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
       '完成由发布流程在发布成功后自动处理；如有问题请退回重新分析和开发' +
       '（退回已计划 / 退回已接受（交回分析）；已合入条目请用「取消合入」）'
     );
+  }
+  // BUG-20261210-006 完成入口残留防呆：置为完成之前核对看板目录里本条目条目目录的未提交
+  // 文档（含未跟踪文件）——收口提交只带走工作区改动，看板目录里的残留随完成静默变成无人
+  // 再提示的遗留（2026-12-10 核对：56 个文件、约 27 个已完成条目）。有残留时拒绝完成，拦截
+  // 在状态落盘之前——条目状态、history、认领锁零附带变化，残留文件原样保留。报错点名文件
+  // 并给处理指引（先收口提交或人工核对移除，再重试完成）。
+  if (st.status === 'in-progress' && to === 'done') {
+    const strays = f_strayBoardResidueOf(dataDir, id);
+    if (strays.length) {
+      throw new i_AtbError(
+        `${id} 看板目录里有本条目条目目录的未提交文档，不能确认完成：${f_strayResidueNote(strays)}。` +
+        '残留不会被任何收口提交带走，会长期留在看板目录；请先收口提交或人工核对移除后重试完成'
+      );
+    }
   }
   // REQ-20261210-002 已合入条目禁止退回（决定①）：退回与否以「是否真的合回 dev」为准——存在
   // phase=committed 的合回账本留痕即已合入，退回已计划 / 退回已接受均拒绝并指引「取消合入」
@@ -1358,6 +1385,17 @@ export function i_completeItemOnRelease(dataDir, id, { by = 'release', note = ''
     throw new i_AtbError(
       `${id} 待人工决策未闭环（${n} 项未答，${hold.declaredBy || 'worker'} 声明）：` +
       '发布自动完成按保守口径跳过，请先在 Status Board「待人工确认」处理该决策'
+    );
+  }
+  // BUG-20261210-006 完成入口残留防呆（发布自动完成与人工确认同口径）：看板目录里本条目
+  // 条目目录有未提交文档（含未跟踪文件）时抛错——调用方（发布自动完成）按保守口径只跳过
+  // 本条目并把报错原文留痕进 autoDone.skipped（点名残留文件），不阻塞发布、不回退已发布。
+  // 判定与跳过口径同 f_strayBoardResidueOf：非 Git 项目或 Git 状态读取失败时返回空不拦。
+  const strays = f_strayBoardResidueOf(dataDir, id);
+  if (strays.length) {
+    throw new i_AtbError(
+      `${id} 看板目录里有本条目条目目录的未提交文档：${f_strayResidueNote(strays)}。` +
+      '残留不会随完成提交带走，发布自动完成按保守口径跳过；请先收口提交或人工核对移除后重试完成'
     );
   }
   const from = st.status;
