@@ -7,6 +7,10 @@
 // lint 段失败且 lint 输出被截断（EXPECT-01 异常流程；REQ-20261209-001 两段编排修订：进程边界即
 // 结论，截断只影响保存与展示，不再有「无法判断」形态）。真正的 lint 失败仍由
 // cron-run-failure-req-20261030-001 的 SC-CR-05 验证，本文件不重复。
+// BUG-20261211-001 分析轮修订：通过/失败计数改为按完整输出的 TAP 汇总解析（截断只影响保存与展示），
+// SC-TR-01 / SC-TR-02 的计数断言由「记 null」修订为「记真实值」——BUG-20261201-008 修复（e24a2550）
+// 曾把两处匹配改到 countSource，REQ-20261203-003 提交（f4de343d）重构时回退成 outputText 引入本 Bug；
+// 修订依据见 BUG-20261211-001 的 test-cases.md 影响表。SC-TR-03（lint 段失败路径）不受影响。
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { after, test } from 'node:test';
@@ -131,12 +135,14 @@ const f_rerunFailTap = ['TAP version 13', ...f_failureBlock(1, 'SC-B-01 截断�
 /**
  * 场景：全量测试输出超过保存上限，保存范围内有两条失败用例但没有 TAP 汇总行，退出码 1。
  * 输入：【命令】npm 替身退出码 1、超过 12 万字符的输出；重跑仍失败；【时钟】推进到触发分钟。
- * 预期：账本如实记 lint 通过、测试已运行；摘要点明「输出过长已截断」并列出保留失败数，不写
- * 「lint 失败」「测试未运行」；两条失败进入明细并重跑两轮；自动提的是测试失败 Bug（含失败用例名、
- * 不含「测试未运行」）；运行不再执行变异测试（REQ-20261203-003 SPEC-01）；界面卡片不显示 lint 失败提示。
- * 单号 BUG-20261201-003（EXPECT-01）。
- * 当前红灯原因：代码把「无 TAP 汇总」当作 lint 失败，lint.ok=false、test.ran=false、摘要写
- * 「lint 失败，测试未运行」，摘要与账本没有变异测试内容（REQ-20261203-003 SPEC-01）。 */
+ * 预期：账本如实记 lint 通过、测试已运行；通过/失败计数取完整输出的 TAP 汇总（样例完整输出汇总
+ * # pass 0 / # fail 2，BUG-20261211-001：截断只影响保存与展示，计数不得落空成 null）；摘要点明
+ * 「输出过长已截断」并列出保留失败数，不写「lint 失败」「测试未运行」；两条失败进入明细并重跑两轮；
+ * 自动提的是测试失败 Bug（含失败用例名、不含「测试未运行」）；界面卡片显示真实计数「0 通过 / 2 失败」
+ * 且不显示 lint 失败提示。
+ * 单号 BUG-20261201-003（EXPECT-01）；计数断言依据 BUG-20261211-001（EXPECT-01/EXPECT-04）修订。
+ * 当前红灯原因：代码从截断后的 outputText 匹配汇总行（BUG-20261201-008 修复被 REQ-20261203-003
+ * 提交 f4de343d 回退），计数落空成 null、界面不显示计数，与修订后的计数断言冲突。 */
 test('SC-TR-01 输出截断且有失败用例时如实报告测试失败', async function testTruncatedOutputWithFailures(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -161,8 +167,9 @@ test('SC-TR-01 输出截断且有失败用例时如实报告测试失败', async
   assert.equal(run.lint.ok, true, `lint 实际通过，不得记为失败：${JSON.stringify(run.lint)}`);
   assert.equal(run.lint.error, '', 'lint 通过时不应附带所谓的 lint 错误原因');
   assert.equal(run.test.ran, true, '测试用例已执行，必须记为已运行');
-  assert.equal(run.test.pass, null, '汇总行被截掉时通过数记为未知（null），不得臆造');
-  assert.equal(run.test.fail, null, '汇总行被截掉时失败数记为未知（null），不得臆造');
+  // BUG-20261211-001：计数从完整输出的 TAP 汇总行解析（样例完整输出汇总 # pass 0 / # fail 2），
+  // 截断只影响保存与展示——不得因汇总行被截掉而落空成 null，也不得臆造成 0
+  assert.deepEqual([run.test.pass, run.test.fail], [0, 2], '通过/失败计数应取完整输出的 TAP 汇总（BUG-20261211-001），不得因截断落空');
   // 失败明细：两条都无法归属，保留并各重跑两轮
   assert.deepEqual(run.failures.map((x) => [x.name, x.excluded, x.rerunRounds]), [
     ['SC-B-01 截断输出里的第一条失败', false, 2],
@@ -199,16 +206,18 @@ test('SC-TR-01 输出截断且有失败用例时如实报告测试失败', async
   await expect(region.locator('.cron-lint-note'), 'lint 实际通过时卡片不显示 lint 失败提示').toHaveCount(0);
   await expect(region.locator('.cron-kept-failures'), '卡片列出保留的失败用例').toContainText('SC-B-01 截断输出里的第一条失败');
   await expect(region.locator('.cron-kept-failures'), '卡片列出保留的失败用例').toContainText('SC-B-02 截断输出里的第二条失败');
-  await expect(region.locator('.cron-counts'), '汇总行被截掉时不显示臆造的通过/失败计数').toHaveCount(0);
+  await expect(region.locator('.cron-counts'), '界面应显示完整输出解析出的真实计数（BUG-20261211-001）').toContainText('0 通过 / 2 失败');
 });
 
 /**
  * 场景：全量测试全部通过，但输出超过保存上限，退出码 0。
  * 输入：【命令】npm 替身退出码 0、超过 12 万字符的输出（汇总行在保存范围外）；【时钟】推进到触发分钟。
- * 预期：运行记 ok，lint 通过、测试已运行；摘要同样说明「输出过长已截断」，不显示「未知」计数
- * 冒充结果；不提 Bug；界面卡片显示截断说明且不显示 lint 失败提示。
- * 单号 BUG-20261201-003（EXPECT-01）。
- * 当前红灯原因：摘要只写「通过 未知 · 失败 未知」，没有任何输出被截断的说明。 */
+ * 预期：运行记 ok，lint 通过、测试已运行；通过/失败计数取完整输出的 TAP 汇总（40 / 0，
+ * BUG-20261211-001：不得落空成 null）；保存输出仍按上限截断为 120000 字符、摘要说明「输出过长已
+ * 截断」（BUG-20261211-001 EXPECT-03：截断只影响保存与展示）；不提 Bug；界面卡片显示真实计数
+ * 「40 通过 / 0 失败」与截断说明，不显示 lint 失败提示。
+ * 单号 BUG-20261201-003（EXPECT-01）；计数与保存截断断言依据 BUG-20261211-001（EXPECT-01/03）修订。
+ * 当前红灯原因：计数从截断后的 outputText 匹配落空成 null、界面不显示计数，与修订后的断言冲突。 */
 test('SC-TR-02 输出截断但全部通过时仍说明已截断', async function testTruncatedOutputAllPass(t) {
   await f_mockClock(t);
   const calls = [];
@@ -223,6 +232,10 @@ test('SC-TR-02 输出截断但全部通过时仍说明已截断', async function
   assert.equal(run.exitCode, 0, '退出码如实记录');
   assert.equal(run.lint.ok, true, 'lint 通过');
   assert.equal(run.test.ran, true, '测试已运行');
+  // BUG-20261211-001：计数取完整输出的 TAP 汇总（# pass 40 / # fail 0），不得因截断落空成 null；
+  // 保存输出仍按上限截断（截断只影响保存与展示，不改变保存口径）
+  assert.deepEqual([run.test.pass, run.test.fail], [40, 0], '通过/失败计数应取完整输出的 TAP 汇总（BUG-20261211-001），不得因截断落空');
+  assert.equal(run.test.output.length, 120_000, '保存输出仍按保存上限截断（BUG-20261211-001 EXPECT-03：解析改用完整输出不改保存口径）');
   assert.match(run.summary, /输出过长[^\n]*截断/, `摘要应说明输出过长已截断：${run.summary}`);
   assert.doesNotMatch(run.summary, /lint\s*失败|测试未运行/, `摘要不得写 lint 失败或测试未运行：${run.summary}`);
   assert.equal(f_bugDirs(f).length, 0, '全部通过不提 Bug');
@@ -230,7 +243,7 @@ test('SC-TR-02 输出截断但全部通过时仍说明已截断', async function
   const region = f.page.locator('[aria-label="定时测试结果"]');
   await expect(region.locator('.cron-run-summary-text'), '界面摘要应说明输出过长已截断').toContainText(/输出过长[\s\S]*截断/);
   await expect(region.locator('.cron-lint-note'), 'lint 实际通过时卡片不显示 lint 失败提示').toHaveCount(0);
-  await expect(region.locator('.cron-counts'), '汇总行被截掉时不显示臆造的通过/失败计数').toHaveCount(0);
+  await expect(region.locator('.cron-counts'), '界面应显示完整输出解析出的真实计数（BUG-20261211-001）').toContainText('40 通过 / 0 失败');
 });
 
 /**
