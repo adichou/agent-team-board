@@ -308,6 +308,47 @@ function f_normalizeTesting(saved) {
   return out;
 }
 
+// REQ-20261210-013 定时发布分区（scheduledRelease）：{ enabled: boolean, intervalWeeks: 1|2|3|4 }。
+// 缺省启用、每 1 周（存量用户从未保存过本分区按缺省处理——SC-1）；周期以周为维度、最长 4 周，
+// 触发时刻固定为每周六 09:00（看板所在机器当地时间），不作为配置项。
+const f_SCHEDULE_WEEKS = [1, 2, 3, 4];
+
+function f_defaultScheduledRelease() {
+  return { enabled: true, intervalWeeks: 1 };
+}
+
+// 宽松读归一：非法 / 缺失形态回落启用与每 1 周（与 agents / refine 读取口径一致）。
+function f_normalizeScheduledRelease(saved) {
+  const out = f_defaultScheduledRelease();
+  const s = saved && typeof saved.scheduledRelease === 'object' && !Array.isArray(saved.scheduledRelease)
+    ? saved.scheduledRelease
+    : null;
+  if (!s) return out;
+  if (typeof s.enabled === 'boolean') out.enabled = s.enabled;
+  if (f_SCHEDULE_WEEKS.includes(s.intervalWeeks)) out.intervalWeeks = s.intervalWeeks;
+  return out;
+}
+
+// scheduledRelease 保存（REQ-20261210-013）：子键可局部提交（缺省保値）；enabled 必须布尔、
+// intervalWeeks 必须是 1～4 的整数（周期以周为维度，最长 4 周）；非法值整体拒绝（不产生半截
+// 配置，既有分区不受影响——SC-11）。
+function f_applyScheduledReleasePatch(cur, patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new i_AtbError('scheduledRelease 必须是对象');
+  if (patch.enabled !== undefined) {
+    if (typeof patch.enabled !== 'boolean') {
+      throw new i_AtbError(`scheduledRelease.enabled 必须是布尔值（定时发布启用开关），得到：${JSON.stringify(patch.enabled)}`);
+    }
+    cur.scheduledRelease.enabled = patch.enabled;
+  }
+  if (patch.intervalWeeks !== undefined) {
+    const weeks = patch.intervalWeeks;
+    if (!Number.isInteger(weeks) || !f_SCHEDULE_WEEKS.includes(weeks)) {
+      throw new i_AtbError(`scheduledRelease.intervalWeeks 必须是 1～4 的整数周数（发布周期以周为维度，最长 4 周），得到：${JSON.stringify(weeks)}`);
+    }
+    cur.scheduledRelease.intervalWeeks = weeks;
+  }
+}
+
 // testing 保存（REQ-20261203-001）：子键可局部提交（缺省保値）；testDirs / swiftTargets 必须是
 // 字符串数组，其余字段必须是字符串（显式空串视为清除）；非法值整体拒绝（不产生半截配置）。
 function f_applyTestingPatch(cur, patchTesting) {
@@ -435,6 +476,9 @@ function f_defaultSettings() {
     // REQ-20261203-001：测试运行器分区默认形态（未配置时 testDirs / swiftTargets 为空、
     // Python 命令缺省 python3——复验与收口分组退回 scripts/tests/ 单前缀口径）
     testing: f_defaultTesting(),
+    // REQ-20261210-013：定时发布分区默认形态——启用、每 1 周（设置分区缺省按 enabled: true、
+    // intervalWeeks: 1 处理；触发时刻固定周六 09:00 当地时间，不作为配置项）
+    scheduledRelease: f_defaultScheduledRelease(),
   };
 }
 
@@ -487,6 +531,8 @@ export function i_loadTaskSettings(dataDir) {
   out.developmentTesting = f_normalizeDevelopmentTesting(saved);
   // REQ-20261203-001：testing 分区归一读（未知形态回默认；声明目录供收口分组与复验消费）
   out.testing = f_normalizeTesting(saved);
+  // REQ-20261210-013：定时发布分区归一读（未知形态回默认启用 / 每 1 周——SC-1 缺省口径）
+  out.scheduledRelease = f_normalizeScheduledRelease(saved);
   // 未知分区（如过渡期残留的 commit / eslint / litenvi，随 REQ-20261031-001 去配置化下线）
   // 按既有口径忽略：读取不透出、保存不写回
   return out;
@@ -512,6 +558,8 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
     developmentTesting: f_cloneDevelopmentTesting(cur.developmentTesting),
     // REQ-20261203-001：测试运行器分区随既有分区一并保値（合并保存不丢字段）
     testing: f_normalizeTesting({ testing: cur.testing }),
+    // REQ-20261210-013：定时发布分区随既有分区一并保値（合并保存不丢字段）
+    scheduledRelease: { ...cur.scheduledRelease },
   };
   if (patch.agents !== undefined) {
     if (!patch.agents || typeof patch.agents !== 'object') throw new i_AtbError('agents 必须是对象');
@@ -577,6 +625,8 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
   if (patch.developmentTesting !== undefined) f_applyDevelopmentTestingPatch(next, patch.developmentTesting);
   // REQ-20261203-001：testing 局部保存（缺省保値；非法整体拒绝见 f_applyTestingPatch）
   if (patch.testing !== undefined) f_applyTestingPatch(next, patch.testing);
+  // REQ-20261210-013：scheduledRelease 局部保存（缺省保値；非法整体拒绝见 f_applyScheduledReleasePatch）
+  if (patch.scheduledRelease !== undefined) f_applyScheduledReleasePatch(next, patch.scheduledRelease);
   fs.mkdirSync(path.dirname(f_taskSettingsPath(dataDir)), { recursive: true });
   i_writeJsonAtomic(f_taskSettingsPath(dataDir), next);
   return next;

@@ -69,6 +69,7 @@ import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
 // REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
 import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronRunDetailView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_killActiveCronChildren, i_readTaskConfig, i_triggerCronRun, i_updateCronTask } from './lib/cron-tasks.mjs';
+import { i_scheduledReleaseState, i_scheduledReleaseTick } from './lib/scheduled-release.mjs';
 import { i_startCodexExec, i_classifyFailure } from './lib/codex-adapter.mjs';
 import { i_checkCodexEnvironment } from './lib/codex-preflight.mjs';
 import {
@@ -3194,6 +3195,18 @@ async function f_handleApi(req, res, u, pathname) {
   }
   const dataDir = i_dataDirFrom(root);
 
+  // REQ-20261210-013 定时发布：到期检查挂在看板请求上（含轮询 GET）——路由处理前先跑一次
+  // 到点 / 错过判定。tick 幂等且轻量：未启用或同一触发分钟已处理时只读两份小文件 + 日期运算
+  // 即返回；到点才装配候选并创建（与「新建版本」同一数据层）。检查失败不阻塞本次请求
+  //（留警告，下个请求按同一判定重试）；错过不补跑的留痕语义在 scheduled-release 模块内。
+  if (dataDir) {
+    try {
+      i_scheduledReleaseTick({ projectRoot: root, dataDir });
+    } catch (e) {
+      console.warn(`定时发布到期检查失败（${root}）：`, e && e.message ? e.message : e);
+    }
+  }
+
   // ---------- REQ-20260920-004 命令模块：白名单下发（同一 CLI 入口，--dir 绑定当前项目） ----------
   // 安全边界（条目 README「安全与权限边界」）：
   // - 白名单下发：仅命令清单内命令可执行（cli-registry.validateRunRequest），未注册一律拒绝；
@@ -3363,8 +3376,18 @@ async function f_handleApi(req, res, u, pathname) {
       // REQ-20261203-001：测试运行器分区（声明测试目录 / Swift target / scheme / destination /
       // Python 命令）——省略时保留既有值，非法值由保存层整体拒绝
       testing: body.testing ?? undefined,
+      // REQ-20261210-013：定时发布分区（enabled + intervalWeeks 1～4 周）——省略时保留既有值，
+      // 非法值由保存层整体拒绝（不产生半截配置，既有分区不受影响——SC-11）
+      scheduledRelease: body.scheduledRelease ?? undefined,
     });
     return f_sendJson(res, 200, { ok: true, settings });
+  }
+
+  // REQ-20261210-013 提醒状态查询（只读，SC-7）：未发布定时发布计划的 pending / plan 与当前
+  // 在途的 AI 分析 / AI 开发运行 activeRun，供看板轮询侧提醒判定（SC-5 / SC-6 以该接口为准）。
+  if (req.method === 'GET' && pathname === '/api/scheduled-release/state') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    return f_sendJson(res, 200, i_scheduledReleaseState({ dataDir, projectRoot: root }));
   }
 
   if (req.method === 'GET' && pathname === '/api/batch/prompt') {
