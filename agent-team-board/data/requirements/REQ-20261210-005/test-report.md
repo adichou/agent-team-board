@@ -42,8 +42,24 @@ ok 12 - SC-5-02 错误验证码如实反馈不落盘且可再试
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T01:53:04.897Z · /Users/adichou/Documents/src/agent-team-board · 42446996559662a4aac8573f6cf9ce669fd1e2ca · `node --test --test-name-pattern ^(?:SC-1-01 EOTP 后呈现两步验证面板并保持已发布|SC-1-02 非规范 EOTP 形态不弹面板走既有失败横幅|SC-1-03 四〇一前缀规范句形态不弹面板并保留 stderr|SC-1-04 其他错误码含 one-time password 文案不弹面板|SC-2-01 验证码重试只重跑 npm 步并成功落盘|SC-3-01 网页验证呈现网址并自动完成上传|SC-4-01 验证网址不落盘且运行结束不再返回|SC-5-01 空验证码提交不发 npm 并提示|SC-5-02 错误验证码如实反馈不落盘且可再试|SC-6-01 网页验证无网址退出后提示改用验证码|SC-7-01 等待期间取消终止 npm 并取消运行|SC-8-01 等待超时结束并提示可重试)$ scripts/tests/ui/build/npm-otp-req-20261210-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1-01 EOTP 后呈现两步验证面板并保持已发布
+ok 2 - SC-1-02 非规范 EOTP 形态不弹面板走既有失败横幅
+ok 3 - SC-1-03 四〇一前缀规范句形态不弹面板并保留 stderr
+ok 4 - SC-1-04 其他错误码含 one-time password 文案不弹面板
+ok 5 - SC-2-01 验证码重试只重跑 npm 步并成功落盘
+ok 6 - SC-5-01 空验证码提交不发 npm 并提示
+ok 7 - SC-3-01 网页验证呈现网址并自动完成上传
+ok 8 - SC-4-01 验证网址不落盘且运行结束不再返回
+ok 9 - SC-6-01 网页验证无网址退出后提示改用验证码
+ok 10 - SC-7-01 等待期间取消终止 npm 并取消运行
+ok 11 - SC-8-01 等待超时结束并提示可重试
+ok 12 - SC-5-02 错误验证码如实反馈不落盘且可再试
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-005/1796953879576-d6848a5e`。
