@@ -58,8 +58,40 @@ ok 1 - SC-02 说明段落全部消失，命令一条不少，共 107 行
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T11:31:49.098Z · /Users/adichou/Documents/src/agent-team-board · 7defa774fa4726a965c1f7ec58f0318d205a3317 · `node --test --test-name-pattern ^(?:OFFLINE-01 任务页签收敛五个页签且零AI测试请求|OFFLINE-02 待测试档无快捷入口无徽标且历史账本保留|OFFLINE-03 服务端AI测试五接口统一404)$ scripts/tests/ui/tasks/ai-testing-offline-req-20261210-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - OFFLINE-01 任务页签收敛五个页签且零AI测试请求
+ok 2 - OFFLINE-02 待测试档无快捷入口无徽标且历史账本保留
+ok 3 - OFFLINE-03 服务端AI测试五接口统一404
+````
+
+- 2026-12-11T11:31:50.504Z · /Users/adichou/Documents/src/agent-team-board · 7defa774fa4726a965c1f7ec58f0318d205a3317 · `node --test --test-name-pattern ^(?:SC-BATCH-COMMIT-01 任务模块无批量Commit面板与入口)$ scripts/tests/ui/batch/batch-commit-retire.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BATCH-COMMIT-01 任务模块无批量Commit面板与入口
+````
+
+- 2026-12-11T11:31:51.397Z · /Users/adichou/Documents/src/agent-team-board · 7defa774fa4726a965c1f7ec58f0318d205a3317 · `node --test --test-name-pattern ^(?:SC-07 无候选时 AI 快捷入口禁用并保留原因说明、紧贴排序按钮上方)$ scripts/tests/ui/requirements/rail-actions-paths-req-20261204-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-07 无候选时 AI 快捷入口禁用并保留原因说明、紧贴排序按钮上方
+````
+
+- 2026-12-11T11:31:52.318Z · /Users/adichou/Documents/src/agent-team-board · 7defa774fa4726a965c1f7ec58f0318d205a3317 · `node --test --test-name-pattern ^(?:TEST-RETIRED-01 atb test next给出下线说明且零副作用|TEST-RETIRED-02 全部子命令一致给出下线说明)$ scripts/tests/bin/commands/atb-test-retire-req-20261210-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - TEST-RETIRED-01 atb test next给出下线说明且零副作用
+ok 2 - TEST-RETIRED-02 全部子命令一致给出下线说明
+````
+
+- 2026-12-11T11:31:52.528Z · /Users/adichou/Documents/src/agent-team-board · 7defa774fa4726a965c1f7ec58f0318d205a3317 · `node --test --test-name-pattern ^(?:SC-02 说明段落全部消失，命令一条不少，共 107 行)$ scripts/tests/bin/commands/help-no-item-ids-req-20261207-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 说明段落全部消失，命令一条不少，共 107 行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-011/1796988620962-7ee42ff5`。
