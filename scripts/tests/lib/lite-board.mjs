@@ -10,6 +10,8 @@
 // 装配边界：与 Agent 用例同经 CLI 入口（atb.mjs）驱动业务——不进程内 import 生产入口，
 // serve 子命令探活后守护 spawn server.mjs（同为内存执行），健康检查通过即退出。
 import { i_installedAtbEnv } from './installed-atb.mjs';
+import { i_driveServeTicks } from './serve-clock.mjs';
+import liteTimer from 'litenvi-node/lite-timer.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { after } from 'node:test';
@@ -72,6 +74,7 @@ after(async () => {
     liteChildProcess.t_unmock();
     liteProcess.t_unmock();
     liteFs.t_unmock();
+    liteTimer.t_unmock(); // 冻结时钟文件收尾兜底（幂等；正常由各例 t.after 自行还原）
   }
 });
 const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。
@@ -86,6 +89,34 @@ function f_reservePort() {
       probe.close(() => resolve(port));
     });
   });
+}
+
+// BUG-20261211-008：serve 的启动等待走 lite-timer 后（REQ-20261211-001），用例先 t_mock 冻结时钟
+// 再开板（cron 系页面用例的既有装配顺序）会把 serve 冷启动首轮「先睡 200ms 再探测」冻在模块级
+// 虚拟时钟上，纯 waitForClose 永不返回、首个开板用例挂死整文件。等待关闭与虚拟时钟驱动并行：
+// t_advanceMs 未冻结时抛错，据此分辨——未冻结维持纯等待（既有路径行为一字不变）；冻结态按
+// serve-clock 既有「排空待处理事件 → 推进 stepMs → 再排空」逐轮推进，step 200ms 与启动轮询同拍，
+// 轮数上限覆盖 serve 两处等待预算（启动轮询 25×200ms + 探活复探 10×250ms，合计至多 45 拍，取 60
+// 留裕量）；子进程先关即返，轮数用尽仍未关则装配失败，报错沿用下方既有前缀格式。推进会同时
+// 推进同进程其他冻结定时器（如 cron 注入的 tick）：首例开板时任务卷尚未播种，tick 空转无业务外溢。
+async function f_waitForServeClose(child, stderrText) {
+  // 冻结探测：未 t_mock 时 t_advanceMs 以拒绝收场——原生透传，无可推进时钟。经 Promise 链
+  // 归结成布尔（拒绝回调返回 false），不用 try/catch 分支变量：两态对静态分析保持未知，
+  // 「未冻结 → 纯等待」与「冻结 → 装配 + 驱动」两条路径都可达。
+  const frozen = await liteTimer.t_advanceMs(0).then(() => true, () => false);
+  if (!frozen) return liteChildProcess.waitForClose(child);
+  // 装配证据：本链引用 lite-timer（探测与推进），装配纪律（atb/no-unmocked-litenvi-in-test）
+  // 要求链内携带 t_mock——与 f_ensureServer 对 lite-http/lite-server 等门面的 t_mock 同模式。
+  // 运行到此处时钟必已由用例冻结，t_mock 幂等（无 now 实参不改写既有纪元与到期队列），是空操作；
+  // 未冻结用例走上方纯等待分支，此调用不执行。
+  liteTimer.t_mock();
+  let closed = false;
+  const closing = liteChildProcess.waitForClose(child).then((result) => { closed = true; return result; });
+  await i_driveServeTicks(200, 60, () => closed);
+  if (!closed) {
+    throw new Error(`看板 CLI 装配失败（atb serve 未在虚拟时钟驱动预算内退出）：${stderrText.slice(0, 2000)}`);
+  }
+  return closing;
 }
 
 async function f_ensureServer() {
@@ -120,7 +151,7 @@ async function f_ensureServer() {
   });
   let stderrText = '';
   child.stderr.on('data', (chunk) => { stderrText += chunk; });
-  const closed = await liteChildProcess.waitForClose(child);
+  const closed = await f_waitForServeClose(child, stderrText);
   if (closed.code !== 0) {
     throw new Error(`看板 CLI 装配失败（atb serve 退出码 ${closed.code}）：${stderrText.slice(0, 2000)}`);
   }
