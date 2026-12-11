@@ -62,8 +62,44 @@ ok 1 - SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T01:35:45.093Z · /Users/adichou/Documents/src/agent-team-board · 1bed913364ae2539cecda8ef7a69d75df4476e5f · `node --test --test-name-pattern ^(?:HP-OFFLINE-01 设置页四类分区且无官网入口|HP-OFFLINE-02 设置页不再读写官网配置且历史数据保留|HP-OFFLINE-03 读取失败只落上架目标分区且恢复零写入)$ scripts/tests/ui/setting/settings-homepage-offline-req-20261210-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - HP-OFFLINE-01 设置页四类分区且无官网入口
+ok 2 - HP-OFFLINE-02 设置页不再读写官网配置且历史数据保留
+ok 3 - HP-OFFLINE-03 读取失败只落上架目标分区且恢复零写入
+````
+
+- 2026-12-11T01:35:46.869Z · /Users/adichou/Documents/src/agent-team-board · 1bed913364ae2539cecda8ef7a69d75df4476e5f · `node --test --test-name-pattern ^(?:SC-SETTINGS-LAYOUT-01 面板切换保留未保存输入|SC-SETTINGS-LAYOUT-04 任务设置加载失败仍可重试与切换)$ scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SETTINGS-LAYOUT-01 面板切换保留未保存输入
+ok 2 - SC-SETTINGS-LAYOUT-04 任务设置加载失败仍可重试与切换
+````
+
+- 2026-12-11T01:35:48.352Z · /Users/adichou/Documents/src/agent-team-board · 1bed913364ae2539cecda8ef7a69d75df4476e5f · `node --test --test-name-pattern ^(?:SC-RT-01 上架目标面板真实读取并回显当前项目配置|SC-RT-04 无配置文件时读取回默认不涉及且不报错|SC-RT-05 读取故障持续时反复重新读取保持失败态且解除后恢复|SC-RT-10 同项目重入设置后迟到的读取失败不覆盖新结果)$ scripts/tests/ui/setting/settings-release-target-bug-20261204-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-RT-01 上架目标面板真实读取并回显当前项目配置
+ok 2 - SC-RT-04 无配置文件时读取回默认不涉及且不报错
+ok 3 - SC-RT-05 读取故障持续时反复重新读取保持失败态且解除后恢复
+ok 4 - SC-RT-10 同项目重入设置后迟到的读取失败不覆盖新结果
+````
+
+- 2026-12-11T01:35:50.556Z · /Users/adichou/Documents/src/agent-team-board · 1bed913364ae2539cecda8ef7a69d75df4476e5f · `node --test --test-name-pattern ^(?:SC-SETTING-17 配置加载资格与目标单飞|SC-SETTING-18 配置读取保存迟到成功与错误矩阵)$ scripts/tests/ui/setting/settings.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SETTING-17 配置加载资格与目标单飞
+ok 2 - SC-SETTING-18 配置读取保存迟到成功与错误矩阵
+````
+
+- 2026-12-11T01:35:53.737Z · /Users/adichou/Documents/src/agent-team-board · 1bed913364ae2539cecda8ef7a69d75df4476e5f · `node --test --test-name-pattern ^(?:SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑)$ scripts/tests/ui/setting/settings-target-project-isolation.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-006/1796952840275-fbf557ed`。
