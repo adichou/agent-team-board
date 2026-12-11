@@ -219,8 +219,16 @@ export async function i_npmReconcile(dataDir,root,id){
 }
 // 私有：npm 发布执行（第⑤步）——提交打包产物恰好一次；成功即本步成功；仓库明确拒绝时本步
 // 失败、版本保持已发布（SPEC-05-1）；响应丢失等结果不明交仓库对账（不重复提交，SPEC-05-2）。
-async function f_publishNpm(dataDir,root,id){
+// BUG-20261210-005（EXPECT-02）：重试（precheck，npm 一步此前已失败）时上传前先向同一仓库查询
+// 同一精确版本——查到即直接收口不再上传（人工已在外部发布的同一版本不重复提交）；确认不存在
+// 才上传；查询失败转「待核对」、不提交（沿用 SPEC-05-2：确认不存在才允许重新提交）。
+// 首次发布不预查，行为保持不变。
+async function f_publishNpm(dataDir,root,id,{precheck=false}={}){
  const run=i_readRun(dataDir,id),npm=run.npm;
+ if(precheck){
+  const checked=await f_npmReconcile(dataDir,root,id);
+  if(checked.status==='succeeded'||checked.npmPending)return {run:checked};
+ }
  const pub=await f_npmExec(root,['publish',npm.tarball,'--registry',npm.registry]);
  if(pub.status!==0&&!f_NPM_UNKNOWN_RE.test(pub.stderr)){
   const message=`npm 发布失败：${f_npmReason(pub.stderr)}`;
@@ -541,6 +549,8 @@ export async function i_start(dataDir,root,id,token){
  if(!['draft','failed','canceled'].includes(run.status))throw new i_AtbError('当前状态不可发布');
  // REQ-20261127-003（SPEC-04）：结果待核对的运行必须先查询仓库定论——确认前不再次提交。
  if(run.npmPending)throw new i_AtbError('npm 发布结果待核对：请先查询仓库确认版本状态，确认前不会再次提交');
+ // BUG-20261210-005（EXPECT-02）：npm 一步此前已失败的重试（首次发布不计）在上传前先查仓库。
+ const retryNpm=(Array.isArray(run.steps)?run.steps:[]).find((s)=>s.key==='npm')?.status==='failed';
  const p=await i_plan(dataDir,root,id);
  if(!token||token!==p.token)throw new i_AtbError('请先预览并确认当前发布计划');
  // await 后重新抢占，防两个同时通过新鲜度检查的启动重复执行。
@@ -608,7 +618,7 @@ export async function i_start(dataDir,root,id,token){
      if(ready.bldId)f_autoCompleteVersionItems(dataDir,ready);
     }else if(key==='npm'){
      if(!ready.npm?.registry)f_stepSkipped(dataDir,id,key,ready.npm?'本地版本包已生成，未配置 npm 仓库':'项目未配置 npm 仓库');
-     else await f_publishNpm(dataDir,root,id);
+     else await f_publishNpm(dataDir,root,id,{precheck:retryNpm});
     }
    }catch(e){f_stepFailed(dataDir,id,key,e.message);return {run:f_failRun(dataDir,id,e)};}
    if(key==='npm'&&ready.npm?.registry){
