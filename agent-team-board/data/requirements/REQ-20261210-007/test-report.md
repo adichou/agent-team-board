@@ -33,8 +33,15 @@ ok 3 - SC-04 健康结论读取失败标题回退、恢复后还原
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T01:47:44.601Z · /Users/adichou/Documents/src/agent-team-board · de364eebf57af147bd80d43f5b7d58150ba2b6e5 · `node --test --test-name-pattern ^(?:SC-01/SC-02 beta 看板标题带 beta 字样、默认看板标题不带 beta|SC-03 beta 看板语言切换后标题保留 beta 字样|SC-04 健康结论读取失败标题回退、恢复后还原)$ scripts/tests/bin/tasks/serve-beta-title-req-20261210-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01/SC-02 beta 看板标题带 beta 字样、默认看板标题不带 beta
+ok 2 - SC-03 beta 看板语言切换后标题保留 beta 字样
+ok 3 - SC-04 健康结论读取失败标题回退、恢复后还原
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261210-007/1796953570716-b0d9e152`。
