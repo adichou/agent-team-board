@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261210-005 发布页签 npm 失败收口 — 界面演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e2e5ea; --text: #24292f;
+    --muted: #6a737d; --primary: #1f6feb; --ok: #1a7f37; --err: #cf222e;
+    --warn: #9a6700; --chip: #eaeef2;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  header { padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header h1 { margin: 0 0 4px; font-size: 17px; }
+  header p { margin: 0; color: var(--muted); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 16px 20px 48px; }
+  .modes { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
+  .modes button { border: 1px solid var(--line); background: var(--card); padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .modes button.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .sim { background: var(--card); border: 1px dashed var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
+  .sim b { color: var(--text); font-weight: 600; }
+  .sim label { margin-right: 16px; cursor: pointer; }
+  .pane { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .ver-line { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .ver-line .name { font-weight: 600; font-size: 15px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--chip); color: var(--muted); }
+  .badge.ok { background: #dafbe1; color: var(--ok); }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .publish-main { margin-bottom: 14px; }
+  .publish-main .btn.primary { padding: 7px 20px; }
+  .steps { list-style: none; margin: 0 0 12px; padding: 0; }
+  .steps li { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; }
+  .steps .icon { width: 18px; text-align: center; flex: none; }
+  .steps .label { font-weight: 600; }
+  .steps .detail { color: var(--muted); font-size: 13px; }
+  .steps li[data-status="done"] .icon { color: var(--ok); }
+  .steps li[data-status="failed"] .icon { color: var(--err); }
+  .steps li[data-status="skipped"] .label, .steps li[data-status="skipped"] .detail { color: var(--muted); font-weight: 400; }
+  .alert { border-radius: 6px; padding: 9px 12px; margin: 10px 0 6px; font-size: 13px; }
+  .alert.err { background: #ffebe9; color: var(--err); }
+  .alert.pending { background: #fff8c5; color: var(--warn); }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 4px 0 10px; }
+  .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .toast { position: fixed; right: 20px; bottom: 20px; background: #24292f; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; max-width: 380px; }
+  .toast.show { display: block; }
+  .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; }
+  .modal-mask.open { display: flex; }
+  .modal { background: var(--card); border-radius: 10px; padding: 20px 22px; width: 420px; max-width: calc(100vw - 40px); }
+  .modal h3 { margin: 0 0 10px; font-size: 15px; }
+  .modal p { color: var(--muted); font-size: 13px; margin: 6px 0; }
+  .modal .row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+  .note { margin-top: 18px; padding: 12px 14px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.7; }
+  .note b { color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261210-005 · 发布页签 npm 失败后的「查询版本 / 重试」收口演示</h1>
+  <p>演示修复后发布页签失败区的布局、控件与状态反馈；左侧切换形态，上方选择模拟仓库状态后点按钮体验各分支。</p>
+</header>
+<div class="wrap">
+  <div class="modes" id="modes">
+    <button data-mode="fixed" class="active">修复后（本单目标）</button>
+    <button data-mode="before">修复前（缺陷对照）</button>
+    <button data-mode="pending">待核对（现状对照）</button>
+  </div>
+
+  <div class="sim">演示控制 — 模拟仓库对「查询 / 上传」的返回：
+    <label><input type="radio" name="repo" value="exists" checked> 仓库已有该版本（人工已在外部发布）</label>
+    <label><input type="radio" name="repo" value="missing"> 仓库没有该版本</label>
+    <label><input type="radio" name="repo" value="fail"> 查询失败（网络不可用）</label>
+  </div>
+
+  <div class="pane">
+    <div class="ver-line"><span class="name">v2.0.0</span><span class="badge ok">已发布</span><span class="badge">agent-team-board</span>
+      <span style="margin-left:auto"><button class="btn primary" disabled>已发布</button></span></div>
+    <ul class="steps" id="steps">
+      <li data-status="done"><span class="icon">✓</span><span class="label">main 全量测试</span><span class="detail">已跳过（上轮已通过）</span></li>
+      <li data-status="done"><span class="icon">✓</span><span class="label">推送 main 到 origin</span><span class="detail">已跳过（上轮已成功）</span></li>
+      <li data-status="done"><span class="icon">✓</span><span class="label">推送 dev 到 origin</span><span class="detail">已跳过（上轮已成功）</span></li>
+      <li data-status="done"><span class="icon">✓</span><span class="label">版本计划置为已发布</span><span class="detail">已跳过（上轮已完成）</span></li>
+      <li data-status="failed" id="stepNpm"><span class="icon">✕</span><span class="label">发布到 npm</span><span class="detail" id="npmDetail">npm 发布失败：401 Unauthorized - OTP required（需要一次性验证码）</span></li>
+    </ul>
+    <div id="failArea"></div>
+  </div>
+
+  <div class="note" id="note"></div>
+</div>
+
+<div class="modal-mask" id="mask">
+  <div class="modal">
+    <h3>确认发布（重试）</h3>
+    <p>重新检查已通过：release-demo@2.0.0 → https://registry.npmjs.org/。</p>
+    <p>重试只做失败及之后的动作：main 全量测试、推送与置为已发布不重做；上传前会先向仓库查询同一精确版本。</p>
+    <div class="row">
+      <button class="btn" id="mCancel">取消</button>
+      <button class="btn primary" id="mGo">确认发布</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const repoState = () => document.querySelector('input[name="repo"]:checked').value;
+let mode = 'fixed';
+let querying = false;
+
+const NOTES = {
+  fixed: '<b>修复后（EXPECT-01 / EXPECT-02）：</b>npm 一步确定失败（npmPending=false）时，失败区同时提供「重试」与「查询版本」。「查询版本」只读查询、查到即标「仓库已有该版本」并收口；「重试」走重新检查与二次确认，上传前先查询——查到即收口、不再上传，确认不存在才恰好上传一次，查询失败转「待核对」。任何路径都不重复提交。',
+  before: '<b>修复前（本 Bug）：</b>仓库明确拒绝后 npmPending=false，失败区只有「重试」，没有「查询版本」；点「重试」也不查仓库，直接再次 npm publish——同版本已存在时再次被拒，永远无法收口。切到「修复后」对照差异。',
+  pending: '<b>待核对（npmPending=true，现状对照）：</b>上传结果不明或对账查询失败时，现行实现已提供「查询版本」入口（REQ-20261127-003 SPEC-04）。本单把同样的收口能力补齐到「确定失败」形态。',
+};
+
+function toast(msg, isErr) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.background = isErr ? '#cf222e' : '#24292f';
+  t.classList.add('show');
+  clearTimeout(toast._h);
+  toast._h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+function setNpmStep(status, detail) {
+  const li = $('stepNpm');
+  li.dataset.status = status;
+  li.querySelector('.icon').textContent = status === 'done' ? '✓' : status === 'running' ? '…' : '✕';
+  $('npmDetail').textContent = detail;
+}
+
+function failArea(html) { $('failArea').innerHTML = html; }
+
+function render() {
+  $('note').innerHTML = NOTES[mode];
+  if (mode === 'before') {
+    failArea(`<div class="alert err">✕ npm 上传未完成：npm 发布失败：401 Unauthorized - OTP required（需要一次性验证码）</div>
+      <p class="hint">版本已是「已发布」（main、dev 已推送）。点「重试」只重新上传 npm（先重新检查、再次确认）。</p>
+      <div class="actions"><button class="btn primary" data-act="retry">重试</button><span class="hint" style="margin:0">没有「查询版本」入口——无法向仓库核对收口（缺陷）。</span></div>`);
+  } else if (mode === 'pending') {
+    failArea(`<div class="alert pending"><b>npm 发布结果待核对</b><span style="margin-left:8px">npm 发布结果待核对：仓库查询失败（EAI_AGAIN）；请稍后再次查询，确认前不会重复提交</span></div>
+      <p class="hint">版本已是「已发布」（main、dev 已推送）。查询确认版本已在仓库即完成；确认前不会重复上传。</p>
+      <div class="actions"><button class="btn primary" data-act="query">查询版本</button></div>`);
+  } else {
+    failArea(`<div class="alert err" id="failMsg">✕ npm 上传未完成：npm 发布失败：401 Unauthorized - OTP required（需要一次性验证码）</div>
+      <p class="hint">版本已是「已发布」（main、dev 已推送）。「查询版本」只查不传；「重试」重新检查确认后先查仓库再决定是否上传。</p>
+      <div class="actions"><button class="btn primary" data-act="retry">重试</button><button class="btn primary" data-act="query">查询版本</button></div>`);
+  }
+}
+
+function bindPaneActions() {
+  $('failArea').addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!act || querying) return;
+    if (act === 'query') doQuery();
+    if (act === 'retry') openConfirm();
+  });
+}
+
+function doQuery() {
+  if (querying) return;
+  querying = true;
+  toast('正在向仓库查询 release-demo@2.0.0 …');
+  setTimeout(() => {
+    querying = false;
+    const repo = repoState();
+    if (repo === 'exists') {
+      setNpmStep('done', '仓库已有该版本');
+      failArea('<p class="hint" style="color:var(--ok)">✓ 查询确认版本已在仓库，npm 一步已标为完成；未重复上传。</p>');
+      toast('✓ 已确认版本在仓库，版本计划已更新为「已发布」');
+    } else if (repo === 'missing') {
+      const hint = $('failArea').querySelector('.hint')?.outerHTML || '';
+      const actions = $('failArea').querySelector('.actions')?.outerHTML || '';
+      setNpmStep('failed', 'npm 发布失败：仓库确认该版本尚未发布（E404）：可修正后重试');
+      failArea('<div class="alert err">✕ npm 上传未完成：npm 发布失败：仓库确认该版本尚未发布（E404）：可修正后重试</div>' + hint + actions);
+      toast('仓库确认该版本尚未发布：可修正后重试', true);
+    } else {
+      mode = 'pending';
+      document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('active', b.dataset.mode === 'pending'));
+      setNpmStep('failed', 'npm 发布结果待核对：仓库查询失败（EAI_AGAIN）；请稍后再次查询，确认前不会重复提交');
+      render();
+      toast('查询失败：已转「结果待核对」，可再次查询；未重复上传', true);
+    }
+  }, 700);
+}
+
+function openConfirm() {
+  if ($('mask').classList.contains('open')) return;
+  $('mask').classList.add('open');
+}
+
+function closeConfirm() { $('mask').classList.remove('open'); }
+
+function doRetry() {
+  closeConfirm();
+  toast('重试：重新检查通过，先向仓库查询 release-demo@2.0.0 …');
+  setTimeout(() => {
+    const repo = repoState();
+    if (repo === 'exists') {
+      setNpmStep('done', '仓库已有该版本');
+      failArea('<p class="hint" style="color:var(--ok)">✓ 重试时查询发现仓库已有该版本：直接收口，未再次上传（EXPECT-02）。</p>');
+      toast('✓ 仓库已有该版本：已收口，未重复上传');
+    } else if (repo === 'missing') {
+      setNpmStep('running', '仓库确认没有该版本，正在上传 release-demo-2.0.0.tgz …');
+      setTimeout(() => {
+        setNpmStep('done', 'release-demo@2.0.0');
+        failArea('<p class="hint" style="color:var(--ok)">✓ 查询确认仓库没有该版本：恰好上传一次并成功。</p>');
+        toast('✓ 上传成功：release-demo@2.0.0');
+      }, 800);
+    } else {
+      mode = 'pending';
+      document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('active', b.dataset.mode === 'pending'));
+      setNpmStep('failed', 'npm 发布结果待核对：仓库查询失败（EAI_AGAIN）；请稍后再次查询，确认前不会重复提交');
+      render();
+      toast('重试时查询失败：已转「待核对」，未上传', true);
+    }
+  }, 700);
+}
+
+document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('#modes button').forEach((x) => x.classList.toggle('active', x === b));
+  setNpmStep('failed', 'npm 发布失败：401 Unauthorized - OTP required（需要一次性验证码）');
+  render();
+}));
+$('mCancel').addEventListener('click', closeConfirm);
+$('mGo').addEventListener('click', doRetry);
+$('mask').addEventListener('click', (e) => { if (e.target === $('mask')) closeConfirm(); });
+
+render();
+bindPaneActions();
+</script>
+</body>
+</html>
