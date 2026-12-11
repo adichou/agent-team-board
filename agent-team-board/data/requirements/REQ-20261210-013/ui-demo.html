@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261210-013 定时发布 · 交互演示</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --primary: #2563eb; --primary-weak: #dbeafe; --ok-bg: #ecfdf5; --ok-text: #047857;
+    --warn-bg: #fffbeb; --warn-text: #b45309; --err-bg: #fef2f2; --err-text: #b91c1c;
+    --shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 14px; }
+  button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  button.primary:disabled { opacity: 0.55; cursor: not-allowed; }
+  button:hover { filter: brightness(0.97); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+
+  header.demo-bar { background: var(--panel); border-bottom: 1px solid var(--border); padding: 10px 18px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  header.demo-bar b { font-size: 15px; }
+  .scene-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .scene-tabs button.on { background: var(--primary-weak); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  main { max-width: 980px; margin: 18px auto 60px; padding: 0 16px; }
+  section.scene { display: none; }
+  section.scene.on { display: block; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h3 { margin: 0 0 10px; font-size: 15px; }
+  .state-note { border-left: 3px solid var(--primary); background: var(--primary-weak); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+
+  /* —— 场景 1：设置面板 —— */
+  .settings-layout { display: flex; gap: 14px; }
+  .settings-nav { display: flex; flex-direction: column; gap: 4px; min-width: 128px; }
+  .settings-nav button { text-align: left; border: none; background: transparent; padding: 8px 12px; border-radius: 8px; color: var(--muted); }
+  .settings-nav button.on { background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  .settings-panel-box { flex: 1; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .field { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+  .field label { min-width: 96px; color: var(--muted); }
+  .switch { position: relative; width: 42px; height: 24px; border-radius: 12px; background: #cbd5e1; border: none; padding: 0; transition: background 0.15s; }
+  .switch.on { background: var(--primary); }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+  .switch.on::after { left: 21px; }
+  select { font: inherit; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+  .status-line { margin-left: 10px; }
+  .status-line.ok { color: var(--ok-text); }
+  .status-line.err { color: var(--err-text); }
+
+  /* —— 场景 2：到点自动创建 —— */
+  .week-line { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .week-line .day { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; min-width: 92px; text-align: center; }
+  .week-line .day.fire { border-color: var(--primary); background: var(--primary-weak); font-weight: 600; }
+  ul.plain { list-style: none; padding: 0; margin: 8px 0; }
+  ul.plain li { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .badge { font-size: 12px; border-radius: 6px; padding: 1px 8px; background: var(--ok-bg); color: var(--ok-text); }
+  .badge.manual { background: var(--warn-bg); color: var(--warn-text); }
+  .ledger { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; }
+
+  /* —— 场景 3：AI 启动前提醒 —— */
+  .launch-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .run-list li { justify-content: flex-start; gap: 12px; }
+  .modal-mask { position: fixed; inset: 0; background: rgba(9, 14, 22, 0.45); display: none; align-items: flex-start; justify-content: center; padding-top: 12vh; z-index: 50; }
+  .modal-mask.on { display: flex; }
+  .modal { background: var(--panel); border-radius: 12px; box-shadow: var(--shadow); width: min(440px, 92vw); padding: 18px 20px; }
+  .modal h4 { margin: 0 0 10px; font-size: 15px; }
+  .modal .foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 60; }
+  .toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="demo-bar">
+  <b>REQ-20261210-013 定时发布</b>
+  <span class="muted small">交互演示 · 数据为演示态，不代表真实看板</span>
+  <div class="scene-tabs" style="margin-left:auto">
+    <button class="on" data-scene="s1">① 设置面板</button>
+    <button data-scene="s2">② 到点自动创建</button>
+    <button data-scene="s3">③ AI 启动前提醒</button>
+  </div>
+</header>
+
+<main>
+  <!-- 场景 1：设置页「定时发布」面板 -->
+  <section class="scene on" id="s1">
+    <div class="state-note">设置页左栏新增「定时发布」分区（插在「任务流程」之后）；默认启用、每 1 周；触发时刻固定为周六 09:00 当地时间。保存成功就近反馈「已保存」，读取失败展示错误与重试。</div>
+    <div class="card">
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="设置分区">
+          <button>任务流程</button>
+          <button class="on">定时发布</button>
+          <button>上架目标</button>
+          <button>官网配置</button>
+          <button>Git 工作流</button>
+          <button>数据布局</button>
+        </nav>
+        <div class="settings-panel-box">
+          <h3>定时发布</h3>
+          <p class="muted small" style="margin-top:0">到点自动创建发布计划；存在未发布的定时发布计划时，AI 分析或 AI 开发执行前看板会提醒先完成发布。</p>
+          <div class="field">
+            <label>启用定时发布</label>
+            <button class="switch on" id="demoEnable" aria-label="启用定时发布" title="点击切换"></button>
+            <span class="muted small" id="enableText">已启用</span>
+          </div>
+          <div class="field">
+            <label>发布周期</label>
+            <select id="demoWeeks">
+              <option value="1" selected>每 1 周</option>
+              <option value="2">每 2 周</option>
+              <option value="3">每 3 周</option>
+              <option value="4">每 4 周</option>
+            </select>
+            <span class="muted small">最长 4 周</span>
+          </div>
+          <div class="field">
+            <label>触发时刻</label>
+            <span>每周六 09:00（看板所在机器当地时间）自动创建发布计划</span>
+          </div>
+          <div class="field">
+            <label></label>
+            <button class="primary" id="demoSave">保存</button>
+            <span class="status-line" id="demoSaveStatus">尚未修改</span>
+          </div>
+          <div class="field" id="demoLoadErr" style="display:none">
+            <label></label>
+            <span class="status-line err">设置读取失败：服务暂时不可用 <button class="small" id="demoRetry">重试</button></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>试试</h3>
+      <ul class="small muted" style="margin:0; padding-left:18px">
+        <li>切换启用开关或周期后点「保存」→ 就近显示「已保存」（演示态写入演示内存，不落真实设置）。</li>
+        <li>点「模拟保存失败」→ 展示服务端错误原因（非法值整体拒绝、不产生半截配置），已选值保留可修正重试。</li>
+        <li>点「模拟读取失败 / 重试」→ 面板错误态与恢复。</li>
+      </ul>
+      <div style="margin-top:10px"><button id="demoSaveFail">模拟保存失败</button> <button id="demoLoadFail">模拟读取失败</button></div>
+    </div>
+  </section>
+
+  <!-- 场景 2：到点自动创建发布计划 -->
+  <section class="scene" id="s2">
+    <div class="state-note">触发点 = 自锚点 2026-01-03 09:00（周六）起每 N 周的周六 09:00（当地时间）。到点自动创建发布计划：纳入全部候选条目、版本号自动分配、名称「定时发布 日期」、标识 by=scheduled-release；留痕写 runtime/scheduled-release/state.json。</div>
+    <div class="card">
+      <h3>时间推进（演示）</h3>
+      <div class="launch-row">
+        <span class="muted small">当前演示时刻：</span><b id="demoNow">2026-12-11 周五 08:00</b>
+        <button id="demoAdvance">推进到 2026-12-12 周六 09:00（到点）</button>
+        <button id="demoAdvance2">再推进一周（下一个周六，无触发）</button>
+      </div>
+      <div class="week-line" id="demoWeeksLine"></div>
+      <p class="small muted" id="demoCadence">周期 = 每 1 周：每个周六 09:00 都是触发点；改为每 2 周则隔一个周六触发（本演示固定每 1 周）。</p>
+    </div>
+    <div class="card">
+      <h3>版本计划（发布模块）</h3>
+      <ul class="plain" id="demoVersions">
+        <li><span>BLD-20261201-001 · 版本 20261201-1015</span><span class="badge manual">人工创建</span></li>
+      </ul>
+      <p class="small muted" id="demoCreateHint">推进到周六 09:00 后：候选区有「待测试中已合入」条目 → 自动创建「定时发布 2026-12-12」。</p>
+    </div>
+    <div class="card">
+      <h3>触发留痕 state.json（演示）</h3>
+      <div class="ledger" id="demoLedger">（尚无触发）</div>
+      <div style="margin-top:10px" class="launch-row">
+        <button id="demoNoCand">模拟「无候选条目」到点</button>
+        <button id="demoDup">模拟「已有未发布定时计划」到点</button>
+        <button id="demoMiss">模拟「服务停机错过」后恢复</button>
+      </div>
+      <p class="small muted" id="demoEdgeHint">三种情况都不创建新计划，只在留痕里记录跳过 / 错过原因。</p>
+    </div>
+  </section>
+
+  <!-- 场景 3：AI 启动前提醒 -->
+  <section class="scene" id="s3">
+    <div class="state-note">存在未发布的定时发布计划时：任务模块点「启动新一轮」（AI 分析 / AI 开发）→ 弹「定时发布提醒」；看板外启动的运行由轮询检测弹出，同一（计划, 运行）只弹一次。提示框不阻塞：任务照常创建，可随时关闭。</div>
+    <div class="card">
+      <h3>任务模块 · AI 分析 loop</h3>
+      <div class="launch-row">
+        <span class="muted small" id="demoPlanState">定时发布计划：BLD-20261212-001 · 定时发布 2026-12-12（未发布）</span>
+        <button id="demoTogglePlan">切换为「计划已发布」</button>
+      </div>
+      <div style="margin-top:12px" class="launch-row">
+        <button class="primary" id="demoLaunch">启动新一轮</button>
+        <span class="muted small">点击后：若存在未发布定时发布计划 → 先弹提醒（不阻塞）；任务照常创建。</span>
+      </div>
+      <ul class="plain run-list" id="demoRuns" style="margin-top:12px">
+        <li class="muted">（尚无运行）</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>试试</h3>
+      <ul class="small muted" style="margin:0; padding-left:18px">
+        <li>点「启动新一轮」→ 弹出提醒框；点「去发布」→ 关闭并模拟跳发布模块；点「知道了」/ 遮罩 / Esc → 仅关闭。运行列表里任务已照常登记。</li>
+        <li>再点一次「启动新一轮」→ 新运行会再次提醒（频繁提示）；同一次运行的轮询检测不重复弹（点「模拟看板外启动」体验一次）。</li>
+        <li>切到「计划已发布」后再启动 → 不再弹提醒。</li>
+      </ul>
+      <div style="margin-top:10px"><button id="demoExternalLaunch">模拟看板外启动（CLI 认领）</button></div>
+    </div>
+  </section>
+</main>
+
+<!-- 提醒提示框 -->
+<div class="modal-mask" id="demoRemindMask">
+  <div class="modal" role="dialog" aria-label="定时发布提醒">
+    <h4>定时发布提醒</h4>
+    <div id="remindPlanLine">计划 BLD-20261212-001 · 定时发布 2026-12-12</div>
+    <div class="muted small" style="margin-top:6px">检测到定时发布计划尚未发布，建议先完成发布再继续。本次启动不受影响。</div>
+    <div class="foot">
+      <button class="primary" id="remindGo">去发布</button>
+      <button id="remindOk">知道了</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="demoToast"></div>
+
+<script>
+'use strict';
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $('demoToast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('on'); }, 1800);
+  }
+  // 场景切换
+  var tabs = document.querySelectorAll('.scene-tabs button');
+  tabs.forEach(function (b) {
+    b.addEventListener('click', function () {
+      tabs.forEach(function (x) { x.classList.toggle('on', x === b); });
+      document.querySelectorAll('section.scene').forEach(function (s) { s.classList.toggle('on', s.id === b.dataset.scene); });
+    });
+  });
+
+  // —— 场景 1：设置面板 ——
+  var enableOn = true;
+  $('demoEnable').addEventListener('click', function () {
+    enableOn = !enableOn;
+    this.classList.toggle('on', enableOn);
+    $('enableText').textContent = enableOn ? '已启用' : '已停用';
+    markDirty();
+  });
+  $('demoWeeks').addEventListener('change', markDirty);
+  function markDirty() { var s = $('demoSaveStatus'); s.textContent = '尚未保存'; s.className = 'status-line'; }
+  $('demoSave').addEventListener('click', function () {
+    var s = $('demoSaveStatus');
+    s.textContent = '已保存（scheduledRelease: { enabled: ' + enableOn + ', intervalWeeks: ' + $('demoWeeks').value + ' }）';
+    s.className = 'status-line ok';
+    $('demoLoadErr').style.display = 'none';
+  });
+  $('demoSaveFail').addEventListener('click', function () {
+    var s = $('demoSaveStatus');
+    s.textContent = '保存失败：scheduledRelease.intervalWeeks 必须是 1～4 的整数（整体拒绝，不产生半截配置）';
+    s.className = 'status-line err';
+  });
+  $('demoLoadFail').addEventListener('click', function () { $('demoLoadErr').style.display = 'flex'; });
+  $('demoRetry').addEventListener('click', function () { $('demoLoadErr').style.display = 'none'; toast('已重新读取设置'); });
+
+  // —— 场景 2：到点自动创建 ——
+  var advanced = 0;
+  var versions = [{ id: 'BLD-20261201-001', name: '版本 20261201-1015', manual: true }];
+  function renderVersions() {
+    var ul = $('demoVersions');
+    ul.innerHTML = versions.map(function (v) {
+      return '<li><span>' + v.id + ' · ' + v.name + '</span><span class="badge' + (v.manual ? ' manual' : '') + '">' + (v.manual ? '人工创建' : '定时发布自动创建 · by=scheduled-release') + '</span></li>';
+    }).join('');
+  }
+  function renderLedger(text) { $('demoLedger').textContent = text; }
+  function renderWeekLine(fireIdx) {
+    var days = ['周五 12-11', '周六 12-12', '周日 12-13', '…', '周五 12-18', '周六 12-19'];
+    $('demoWeeksLine').innerHTML = days.map(function (d, i) {
+      return '<span class="day' + (i === fireIdx ? ' fire' : '') + '">' + d + (i === fireIdx ? '<br>09:00 触发' : '') + '</span>';
+    }).join('');
+  }
+  renderWeekLine(-1);
+  $('demoAdvance').addEventListener('click', function () {
+    if (advanced >= 1) { toast('已处于该时刻，可再推进一周'); return; }
+    advanced = 1;
+    $('demoNow').textContent = '2026-12-12 周六 09:00';
+    renderWeekLine(1);
+    versions.unshift({ id: 'BLD-20261212-001', name: '定时发布 2026-12-12', manual: false });
+    renderVersions();
+    renderLedger('{\n  "version": 1,\n  "lastTriggerAt": "2026-12-12T09:00:00+08:00",\n  "lastCreatedBld": "BLD-20261212-001"\n}');
+    $('demoCreateHint').textContent = '已自动创建 BLD-20261212-001：纳入候选条目（待测试中已合入）并自动关联提交，版本号自动分配。';
+    toast('到点：已自动创建发布计划 BLD-20261212-001');
+  });
+  $('demoAdvance2').addEventListener('click', function () {
+    $('demoNow').textContent = '2026-12-19 周六 09:00';
+    renderWeekLine(5);
+    var reason = advanced >= 1
+      ? '{\n  "version": 1,\n  "lastTriggerAt": "2026-12-19T09:00:00+08:00",\n  "lastSkip": { "at": "2026-12-19T09:00:00+08:00", "reason": "已有未发布的定时发布计划 BLD-20261212-001" }\n}'
+      : '{\n  "version": 1,\n  "lastTriggerAt": "2026-12-19T09:00:00+08:00",\n  "lastSkip": { "at": "2026-12-19T09:00:00+08:00", "reason": "无候选条目" }\n}';
+    renderLedger(reason);
+    toast('到点：不重复创建（留痕跳过）');
+  });
+  $('demoNoCand').addEventListener('click', function () {
+    renderLedger('{ "lastSkip": { "at": "…周六 09:00", "reason": "无候选条目" } }');
+    toast('无候选：不创建空计划，留痕跳过');
+  });
+  $('demoDup').addEventListener('click', function () {
+    renderLedger('{ "lastSkip": { "at": "…周六 09:00", "reason": "已有未发布的定时发布计划 BLD-20261212-001" } }');
+    toast('已有未发布定时计划：不重复创建');
+  });
+  $('demoMiss').addEventListener('click', function () {
+    renderLedger('{ "lastSkip": { "at": "…上周六 09:00（错过）", "reason": "服务未运行期间错过，跳过不补跑" } }');
+    toast('错过触发点：不补跑，等下一个触发点');
+  });
+
+  // —— 场景 3：AI 启动前提醒 ——
+  var planPending = true;
+  var runSeq = 0;
+  var remindedRuns = {};
+  function setPlanState() {
+    $('demoPlanState').textContent = planPending
+      ? '定时发布计划：BLD-20261212-001 · 定时发布 2026-12-12（未发布）'
+      : '定时发布计划：BLD-20261212-001（已发布 → 不再提醒）';
+  }
+  $('demoTogglePlan').addEventListener('click', function () {
+    planPending = !planPending;
+    setPlanState();
+    toast(planPending ? '计划恢复未发布状态' : '计划已发布：GET /api/scheduled-release/state → pending=false');
+  });
+  function addRun(label) {
+    runSeq += 1;
+    var ul = $('demoRuns');
+    if (runSeq === 1) ul.innerHTML = '';
+    var li = document.createElement('li');
+    li.innerHTML = '<span>运行 run-' + (202612110 + runSeq) + ' · ' + label + ' · <b>运行中（未阻塞）</b></span>';
+    ul.appendChild(li);
+    return 'run-' + (202612110 + runSeq);
+  }
+  function maybeRemind(runId, source) {
+    if (!planPending) return false;
+    var key = 'BLD-20261212-001:' + runId;
+    if (remindedRuns[key]) return false;
+    remindedRuns[key] = true;
+    $('remindPlanLine').textContent = '计划 BLD-20261212-001 · 定时发布 2026-12-12（来源：' + source + '）';
+    $('demoRemindMask').classList.add('on');
+    return true;
+  }
+  $('demoLaunch').addEventListener('click', function () {
+    var runId = addRun('AI 分析');
+    maybeRemind(runId, '启动新一轮点击');
+    if (!planPending) toast('任务已创建，无未发布定时计划 → 不弹提醒');
+  });
+  $('demoExternalLaunch').addEventListener('click', function () {
+    var runId = addRun('AI 开发（CLI 认领）');
+    var shown = maybeRemind(runId, '轮询检测在途运行');
+    if (!shown) toast('同一（计划, 运行）已提醒过 → 不重复弹');
+  });
+  function closeRemind() { $('demoRemindMask').classList.remove('on'); }
+  $('remindOk').addEventListener('click', closeRemind);
+  $('remindGo').addEventListener('click', function () { closeRemind(); toast('跳转发布模块版本计划（演示）'); });
+  $('demoRemindMask').addEventListener('click', function (e) { if (e.target === this) closeRemind(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeRemind(); });
+
+  setPlanState();
+  renderVersions();
+})();
+</script>
+</body>
+</html>
