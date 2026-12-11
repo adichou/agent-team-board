@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261211-001 演示：定时测试计数在输出截断时的显示</title>
+<style>
+  /* 沿用看板主题变量（浅色 + 深色跟随系统），演示页独立内联，无外网依赖 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --shadow: 0 1px 3px rgba(20,30,50,.08), 0 4px 14px rgba(20,30,50,.06);
+    --primary: #2563eb; --warn: #dc2626; --inprogress: #d97706;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #151d29; --text: #e5eaf2; --muted: #93a1b8; --border: #2a3648;
+      --shadow: 0 1px 3px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.3);
+      --primary: #5b8cf5; --warn: #f87171; --inprogress: #f0a44b;
+      --ok-bg: #052e1c; --ok-text: #6ee7b7; --info-bg: #12233f; --info-text: #93b4f8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header h1 { font-size: 18px; margin: 0 0 6px; }
+  header p { color: var(--muted); margin: 0 0 16px; max-width: 860px; }
+  .scenes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .scenes button { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--text); cursor: pointer; font-size: 13px; }
+  .scenes button:hover { border-color: var(--primary); }
+  .scenes button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .compare { grid-template-columns: 1fr; } }
+  .side { background: var(--panel); border-radius: 10px; box-shadow: var(--shadow);
+    border: 1px solid var(--border); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .side h2 { font-size: 14px; margin: 0; display: flex; align-items: center; gap: 8px; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+  .tag.bad { background: rgba(220,38,38,.1); color: var(--warn); }
+  .tag.good { background: var(--ok-bg); color: var(--ok-text); }
+  .tag.same { background: var(--info-bg); color: var(--info-text); }
+  .why { margin: 0; font-size: 12px; color: var(--muted); }
+  .why.bad { color: var(--warn); }
+  .why.good { color: var(--ok-text); }
+  /* 「定时测试结果」卡片：结构与 scripts/web/app.js 的全局面板一致 */
+  .card { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 6px; }
+  .card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .badge.fail { background: rgba(220,38,38,.1); color: var(--warn); }
+  .badge.unknown { background: rgba(102,116,140,.14); color: var(--muted); }
+  .meta { font-size: 12px; color: var(--muted); }
+  .summary-text { font-size: 13px; }
+  .counts { font-size: 13px; font-weight: 600; }
+  .counts.zero-bug { color: var(--warn); }
+  .counts.real { color: var(--text); }
+  .counts.none { color: var(--muted); font-weight: 400; font-style: italic; }
+  .kept { margin: 0; padding: 8px 10px; font-size: 12px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--panel); }
+  .kept b { display: block; margin-bottom: 4px; }
+  .kept ul { margin: 0; padding-left: 18px; }
+  /* 任务页最近一次卡片的一行文本 */
+  .last-run { border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+    padding: 8px 12px; font-size: 13px; }
+  .last-run .num-bad { color: var(--warn); font-weight: 700; }
+  .last-run .num-ok { font-weight: 600; }
+  /* 复制文本 */
+  pre.copy { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--panel); font: 12px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap; word-break: break-word; }
+  .mark { border-bottom: 2px dotted var(--warn); }
+  footer { margin-top: 18px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261211-001：定时测试输出过长时，通过 / 失败计数的显示对照</h1>
+  <p>全量测试输出超过保存上限 12 万字符时，保存的输出会截掉末尾的 TAP 汇总行（<code># pass</code> / <code># fail</code>）。
+     缺陷版本从截断后的文本里找这两个数字，找不到就落空、界面显示“0 通过 / 0 失败”；
+     修复后改从完整输出里找，计数永远与测试实际报告一致，截断说明照常保留。
+     下方每个场景可对照缺陷与修复后的三处呈现：结果卡片、任务页最近一次、复制文本。</p>
+</header>
+
+<div class="scenes" id="scenes" role="tablist" aria-label="场景切换">
+  <button data-scene="0" class="active">① 截断 · 全部通过（主缺陷场景）</button>
+  <button data-scene="1">② 截断 · 有失败用例</button>
+  <button data-scene="2">③ 未截断（不受影响）</button>
+  <button data-scene="3">④ 截断 · 完整输出也没有汇总行</button>
+</div>
+
+<div class="compare">
+  <section class="side" id="left">
+    <h2><span class="tag bad" id="leftTag">缺陷现象</span></h2>
+    <p class="why bad" id="leftWhy"></p>
+    <div id="leftBody"></div>
+  </section>
+  <section class="side" id="right">
+    <h2><span class="tag good" id="rightTag">修复后</span></h2>
+    <p class="why good" id="rightWhy"></p>
+    <div id="rightBody"></div>
+  </section>
+</div>
+
+<footer>
+  演示数据取自真实事故：2026-12-10「每天自动化测试」手动触发，实际约 2319 条用例全部通过，
+  保存输出正好 120 000 字符、止于第 1073 条用例，账本 pass / fail 为空，界面显示“0 通过 / 0 失败”。
+</footer>
+
+<script>
+'use strict';
+// 场景数据：summaryText 结果摘要；counts {pass, fail, known}；kept 保留失败；truncated 截断说明
+var SCENES = [
+  {
+    name: '输出截断 · 全部通过',
+    leftWhy: '完整输出 23 万字符，# pass / # fail 在末尾被截掉；缺陷版本从截断后的 12 万字符里找汇总行，找不到 → 账本 pass/fail 为空，计数被算成 0，误导“测试没跑”。',
+    rightWhy: '计数改从完整输出的汇总行解析：2319 通过 / 0 失败与测试实际报告一致；保存的输出仍截断在 12 万字符，摘要继续带截断说明，读的人知道总数且知道保存的是前段。',
+    left: {
+      badge: 'ok', badgeText: '通过', meta: '手动触发 · 耗时 11 分 32 秒',
+      summary: 'npm test 通过；输出过长已截断（保存前 120000 字符）',
+      counts: { known: true, pass: 0, fail: 0, bugStyle: true },
+      countsNone: false,
+      kept: null,
+      lastRun: '最近一次 2026-12-10 23:25：通过 · <span class="num-bad">0 通过 / 0 失败</span> · 耗时 11 分 32 秒',
+      copy: '结果：通过\n耗时：11 分 32 秒\n用例计数：<span class="mark">0 通过 / 0 失败</span>\n（账本 test.pass / test.fail 实际为空）'
+    },
+    right: {
+      badge: 'ok', badgeText: '通过', meta: '手动触发 · 耗时 11 分 32 秒',
+      summary: 'npm test 通过；输出过长已截断（保存前 120000 字符）',
+      counts: { known: true, pass: 2319, fail: 0 },
+      kept: null,
+      lastRun: '最近一次 2026-12-10 23:25：通过 · <span class="num-ok">2319 通过 / 0 失败</span> · 耗时 11 分 32 秒',
+      copy: '结果：通过\n耗时：11 分 32 秒\n用例计数：2319 通过 / 0 失败\n输出过长已截断（保存前 120000 字符）'
+    }
+  },
+  {
+    name: '输出截断 · 有失败用例',
+    leftWhy: '同样的问题：汇总行被截掉 → 计数显示 0/0；失败明细倒是准的（一直从完整输出解析）——同一张卡片上“0 通过 / 0 失败”和 2 条失败明细自相矛盾。',
+    rightWhy: '计数与明细各归各位：计数来自完整输出的汇总行，明细来自失败块解析，两者并存不再矛盾；失败重跑、自动提 Bug 等后续流程不受影响。',
+    left: {
+      badge: 'fail', badgeText: '失败', meta: '定时触发 · 耗时 12 分 04 秒',
+      summary: 'npm test 失败（保留 2 条失败用例）；输出过长已截断（保存前 120000 字符）',
+      counts: { known: true, pass: 0, fail: 0, bugStyle: true },
+      kept: ['SC-B-01 导出按钮在表单为空时仍可点击（orphan-case.test.mjs）', 'SC-B-02 保存后重读丢失备注字段（orphan-case.test.mjs）'],
+      lastRun: '最近一次 2026-12-11 02:00：失败 · <span class="num-bad">0 通过 / 0 失败</span> · 已排除 0 条 · 耗时 12 分 04 秒',
+      copy: '结果：失败\n耗时：12 分 04 秒\n用例计数：<span class="mark">0 通过 / 0 失败</span>\n保留失败：2 条\n（明细里有 2 条失败，计数却显示 0 失败）'
+    },
+    right: {
+      badge: 'fail', badgeText: '失败', meta: '定时触发 · 耗时 12 分 04 秒',
+      summary: 'npm test 失败（保留 2 条失败用例）；输出过长已截断（保存前 120000 字符）',
+      counts: { known: true, pass: 2317, fail: 2 },
+      kept: ['SC-B-01 导出按钮在表单为空时仍可点击（orphan-case.test.mjs）', 'SC-B-02 保存后重读丢失备注字段（orphan-case.test.mjs）'],
+      lastRun: '最近一次 2026-12-11 02:00：失败 · <span class="num-ok">2317 通过 / 2 失败</span> · 已排除 0 条 · 耗时 12 分 04 秒',
+      copy: '结果：失败\n耗时：12 分 04 秒\n用例计数：2317 通过 / 2 失败\n保留失败：2 条\n输出过长已截断（保存前 120000 字符）'
+    }
+  },
+  {
+    name: '输出未截断（不受影响）',
+    leftWhy: '输出不超过 12 万字符时汇总行完整保留，缺陷不触发——这一场景改动前后必须完全一致（回归护栏）。',
+    rightWhy: '修复只改“截断时从哪里找汇总行”；未截断时两个来源本就是同一段文本，行为零变化。',
+    left: {
+      badge: 'ok', badgeText: '通过', meta: '手动触发 · 耗时 2 分 18 秒',
+      summary: 'npm test 通过（通过 187 · 失败 0）',
+      counts: { known: true, pass: 187, fail: 0 },
+      kept: null,
+      lastRun: '最近一次 2026-12-11 09:30：通过 · <span class="num-ok">187 通过 / 0 失败</span> · 耗时 2 分 18 秒',
+      copy: '结果：通过\n耗时：2 分 18 秒\n用例计数：187 通过 / 0 失败'
+    },
+    right: {
+      badge: 'ok', badgeText: '通过', meta: '手动触发 · 耗时 2 分 18 秒',
+      summary: 'npm test 通过（通过 187 · 失败 0）',
+      counts: { known: true, pass: 187, fail: 0 },
+      kept: null,
+      lastRun: '最近一次 2026-12-11 09:30：通过 · <span class="num-ok">187 通过 / 0 失败</span> · 耗时 2 分 18 秒',
+      copy: '结果：通过\n耗时：2 分 18 秒\n用例计数：187 通过 / 0 失败'
+    }
+  },
+  {
+    name: '截断 · 完整输出也没有汇总行',
+    leftWhy: '完整输出里就没有汇总行（如测试进程中途被杀）：这个场景缺陷版本与修复版本行为相同——计数如实记未知，界面不显示臆造的 0（BUG-20261201-003 的既有约定，本单不改变它）。',
+    rightWhy: '“未知不冒充 0”的护栏保留：卡片不出现计数行；任务页与复制文本不出现臆造数字。修复只改“完整输出里有汇总行却去截断文本里找”这一处错位。',
+    left: {
+      badge: 'unknown', badgeText: '失败（计数未知）', meta: '定时触发 · 测试进程被终止',
+      summary: 'npm test 退出码 143；输出过长已截断（保存前 120000 字符）',
+      counts: { known: false },
+      kept: null,
+      lastRun: '最近一次 2026-12-11 04:00：失败 · 耗时 3 分 40 秒（无臆造计数）',
+      copy: '结果：失败\n耗时：3 分 40 秒\n（完整输出没有汇总行，计数未知，不显示 0）'
+    },
+    right: {
+      badge: 'unknown', badgeText: '失败（计数未知）', meta: '定时触发 · 测试进程被终止',
+      summary: 'npm test 退出码 143；输出过长已截断（保存前 120000 字符）',
+      counts: { known: false },
+      kept: null,
+      lastRun: '最近一次 2026-12-11 04:00：失败 · 耗时 3 分 40 秒（无臆造计数）',
+      copy: '结果：失败\n耗时：3 分 40 秒\n（完整输出没有汇总行，计数未知，不显示 0）'
+    }
+  }
+];
+
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+// 渲染一份数据（缺陷或修复后）为卡片 + 最近一次 + 复制文本
+function renderSide(d) {
+  var html = '';
+  html += '<div class="card">';
+  html += '<div class="card-head"><span class="badge ' + d.badge + '">' + esc(d.badgeText) + '</span>';
+  html += '<span class="meta">' + esc(d.meta) + '</span></div>';
+  html += '<div class="summary-text">摘要：' + esc(d.summary) + '</div>';
+  if (d.counts.known) {
+    var isBug = d.counts.bugStyle;
+    html += '<div class="counts ' + (isBug ? 'zero-bug' : 'real') + '">' + d.counts.pass + ' 通过 / ' + d.counts.fail + ' 失败';
+    html += isBug ? ' ← 账本计数为空，被算成 0' : '' ;
+    html += '</div>';
+  } else {
+    html += '<div class="counts none">（汇总行不存在，计数未知——不显示臆造计数）</div>';
+  }
+  if (d.kept) {
+    html += '<div class="kept"><b>保留失败用例（' + d.kept.length + ' 条，来自完整输出解析）</b><ul>';
+    d.kept.forEach(function (k) { html += '<li>' + esc(k) + '</li>'; });
+    html += '</ul></div>';
+  }
+  html += '</div>';
+  html += '<div class="last-run">' + d.lastRun + '</div>';
+  html += '<pre class="copy">复制文本：\n' + d.copy + '</pre>';
+  return html;
+}
+
+function sameNote() { return '<p class="why" style="margin:0">此场景缺陷与修复后表现一致（回归护栏：修复不得改变它）。</p>'; }
+
+function show(i) {
+  var s = SCENES[i];
+  var same = i >= 2;
+  document.getElementById('leftTag').textContent = same ? '现状（无缺陷）' : '缺陷现象（当前线上行为）';
+  document.getElementById('leftTag').className = 'tag ' + (same ? 'same' : 'bad');
+  document.getElementById('rightTag').textContent = same ? '修复后（应保持一致）' : '修复后';
+  document.getElementById('rightTag').className = 'tag ' + (same ? 'same' : 'good');
+  document.getElementById('leftWhy').textContent = s.leftWhy;
+  document.getElementById('rightWhy').textContent = s.rightWhy;
+  document.getElementById('leftBody').innerHTML = (same ? sameNote() : '') + renderSide(s.left);
+  document.getElementById('rightBody').innerHTML = (same ? sameNote() : '') + renderSide(s.right);
+  var btns = document.querySelectorAll('#scenes button');
+  for (var k = 0; k < btns.length; k++) btns[k].classList.toggle('active', Number(btns[k].dataset.scene) === i);
+}
+
+document.getElementById('scenes').addEventListener('click', function (e) {
+  var btn = e.target.closest('button');
+  if (btn) show(Number(btn.dataset.scene));
+});
+show(0);
+</script>
+</body>
+</html>
