@@ -58,6 +58,9 @@ function f_createBuildState() { return {
     releasePollTimer: null,
     // REQ-20261201-009 main 全量测试秒级刷新句柄（测试进行中 / 确认后启动在途时每秒读运行记录；离开发布步停止）
     mainTestTimer: null,
+    // REQ-20261210-005 网页验证等待的快速轮询句柄（100ms 一轮读运行记录取 otp.url；离开发布步 /
+    // 运行到终态即停止）
+    otpPollTimer: null,
     // 发布页签数据（以 verId 归属隔离；seq 丢弃切换版本 / 项目后迟到的旧响应）
     // phase: idle → loading → ready | error（BUG-20260928-012：运行记录不再上屏展示，
     // runs 仅驱动结果面板 / 按钮态与内部草稿复用）
@@ -99,6 +102,9 @@ const f_BUILD_RULES = Object.freeze({
   INFO_DESC_MAX: 4000,
   RELEASE_POLL_MS: 3000,
   MAIN_TEST_TICK_MS: 1000, // REQ-20261201-009：main 全量测试进行中的进度刷新间隔（已用时间逐秒走动）
+  // REQ-20261210-005 网页验证等待中的快速轮询间隔：验证网址要在等待上限内（可配置，测试可低至
+  // 200ms）呈现为链接，常规 3 秒发布轮询跟不上，等待期间单独用 100ms 快轮询读运行记录。
+  OTP_POLL_MS: 100,
   SUMMARY_POLL_MS: 15_000,
   BETA_POLL_MS: 5000,
   MERGE_PARTIAL_LABEL: '代码已并入 · 文档与翻译未合并',
@@ -138,6 +144,7 @@ function f_createBuildActions(components) {
     PUBLISHED_READ_ONLY = f_BUILD_RULES.PUBLISHED_READ_ONLY,
     RELEASE_POLL_MS = f_BUILD_RULES.RELEASE_POLL_MS,
     MAIN_TEST_TICK_MS = f_BUILD_RULES.MAIN_TEST_TICK_MS,
+    OTP_POLL_MS = f_BUILD_RULES.OTP_POLL_MS,
     SUMMARY_POLL_MS = f_BUILD_RULES.SUMMARY_POLL_MS,
     copyText,
     focusPlanError = () => {},
@@ -182,6 +189,7 @@ function f_createBuildActions(components) {
     stopSummaryTimer(); // REQ-20260921-008：旧版本 AI 总结进度轮询停止
     stopReleasePoll(); // BUG-20260928-012：旧版本发布执行轮询停止
     stopMainTestTick(); // REQ-20261201-009：旧版本全量测试进度刷新停止
+    stopOtpPoll(); // REQ-20261210-005：旧版本网页验证等待轮询停止
     resetItemsList();
   }
 
@@ -218,6 +226,7 @@ function f_createBuildActions(components) {
       });
       stopReleasePoll(); // BUG-20260928-012：切换项目停止旧项目发布执行轮询
       stopMainTestTick(); // REQ-20261201-009：切换项目停止旧项目全量测试进度刷新
+      stopOtpPoll(); // REQ-20261210-005：切换项目停止旧项目网页验证等待轮询
       render(); // 拉取前先呈现加载态
     }
     i_refreshWorkspaceApps(); // BUG-20260913-005：宿主探测预热（fire-and-forget，loaded 后为 no-op）
@@ -346,6 +355,7 @@ function f_createBuildActions(components) {
     stopSummaryTimer();
     stopReleasePoll(); // BUG-20260928-012：离开发布步停止执行轮询（返回由 render 自愈重启）
     stopMainTestTick(); // REQ-20261201-009：离开发布步停止全量测试进度刷新（返回由 render 自愈重启）
+    stopOtpPoll(); // REQ-20261210-005：离开发布步停止网页验证等待轮询
     stopBetaPoll(); // REQ-20260929-004：离开内测步停止内测轮询
     render();
     if (s === 'docs' || s === 'merge' || s === 'docmerge' || s === 'beta' || s === 'release') ensurePublishPlan();
@@ -986,6 +996,8 @@ function f_createBuildActions(components) {
       verId, seq: 0, phase: 'idle', error: null, runs: null, config: null,
       publishError: null,
       mainTestPending: null, // REQ-20261201-009：确认后启动请求在途、服务端尚未回运行记录时的占位（runId + 点击时间）
+      otpCode: null, // REQ-20261210-005：验证码输入草稿（重渲染回填防丢字，错误码可改可再提交）
+      otpHint: null, // REQ-20261210-005：面板内即时提示（空输入未发 npm 等），优先于 npm 错误原文展示
     };
   }
 
@@ -1042,6 +1054,7 @@ function f_createBuildActions(components) {
     const active = (rel?.runs || []).find((r) => ['running', 'prechecking'].includes(r.status));
     if (!rel || !v || rel.verId !== v.id || !active || state.step !== 'release' || !state.project) {
       stopReleasePoll();
+      stopOtpPoll();
       return;
     }
     try {
@@ -1049,11 +1062,66 @@ function f_createBuildActions(components) {
       const data = await r.json().catch(() => ({}));
       if (!r.ok) return; // 单轮失败静默，下轮再试
       if (state.rel !== rel) return; // 迟到响应：版本 / 项目已切换
-      if (['running', 'prechecking'].includes(data.run?.status)) return; // 仍在执行
+      if (['running', 'prechecking'].includes(data.run?.status)) {
+        // REQ-20261210-005：网页验证等待中验证网址随运行接口附带（otp.url）——有变化即重渲染，
+        // 链接在 npm 仍在等待时就可见（SC-3）。
+        const local = rel.runs.find((x) => x.id === active.id);
+        const otp = data.run?.otp || null;
+        if (local && JSON.stringify(local.otp || null) !== JSON.stringify(otp)) {
+          local.otp = otp;
+          render();
+        }
+        return; // 仍在执行
+      }
       stopReleasePoll();
+      stopOtpPoll();
       await ensureReleaseData(true);
       await refresh(); // 构建列表「已发布」标识随最新发布状态更新（单轮显式刷新，不额外轮询）
     } catch (error) { console.debug('build：发布状态轮询单轮失败，下轮再试', error); }
+  }
+
+  // REQ-20261210-005：网页验证等待的快速轮询——验证网址要在等待上限内呈现为链接（等待上限可经
+  // 发布配置注入，可低至数百毫秒），常规 3 秒发布轮询跟不上。100ms 一轮读运行记录合并 otp 字段，
+  // 运行到终态即停（终态刷新由 releasePoll / 动作完成回调兜底）。
+  function stopOtpPoll() {
+    if (state.otpPollTimer) { clearInterval(state.otpPollTimer); state.otpPollTimer = null; }
+  }
+
+  function ensureOtpPoll() {
+    if (state.otpPollTimer || typeof setInterval !== 'function') return;
+    if (state.step !== 'release' || !state.project) return;
+    const rel = state.rel;
+    if (!rel || rel.phase !== 'ready') return;
+    if (!(rel.runs || []).some((r) => ['running', 'prechecking'].includes(r.status) && r.otp)) return;
+    state.otpPollTimer = setInterval(() => { otpPoll(); }, OTP_POLL_MS);
+  }
+
+  async function otpPoll() {
+    const rel = state.rel;
+    const v = selVersion();
+    const active = (rel?.runs || []).find((r) => ['running', 'prechecking'].includes(r.status) && r.otp);
+    if (!rel || !v || rel.verId !== v.id || !active || state.step !== 'release' || !state.project) {
+      stopOtpPoll();
+      return;
+    }
+    try {
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(active.id)}?project=${encodeURIComponent(state.project)}`);
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) return; // 单轮失败静默，下轮再试
+      if (state.rel !== rel) return; // 迟到响应：版本 / 项目已切换
+      if (['running', 'prechecking'].includes(data.run?.status)) {
+        const local = rel.runs.find((x) => x.id === active.id);
+        const otp = data.run?.otp || null;
+        if (local && JSON.stringify(local.otp || null) !== JSON.stringify(otp)) {
+          local.otp = otp;
+          render();
+        }
+        return; // 仍在等待
+      }
+      stopOtpPoll();
+      stopReleasePoll();
+      await ensureReleaseData(true); // 运行到终态：按服务端记录刷新结果面板
+    } catch (error) { console.debug('build：网页验证轮询单轮失败，下轮再试', error); }
   }
 
   // REQ-20261201-009 main 全量测试进度刷新：测试进行中（或确认后启动请求在途、服务端记录尚未
@@ -1318,6 +1386,103 @@ function f_createBuildActions(components) {
       await refresh();
       render();
     }
+  }
+
+  // REQ-20261210-005：当前可发起两步验证的运行——npm 步骤带 otpRequired 标记且运行已停在
+  // 失败 / 已取消终态（验证执行中的运行不接受第二次发起）。
+  function otpTargetRun(rel) {
+    return (rel?.runs || []).find((r) => ['failed', 'canceled'].includes(r.status)
+      && (r.steps || []).some((s) => s.key === 'npm' && s.otpRequired)) || null;
+  }
+
+  // REQ-20261210-005（SC-3）：网页验证入口——乐观把运行置为进行中并切等待态（入口禁用），
+  // 服务端 POST 在等待结束后才返回；验证网址由快速轮询（otpPoll）从运行接口取回呈现。
+  async function doNpmWebAuth() {
+    const v = selVersion();
+    const rel = relOf(v);
+    const run = otpTargetRun(rel);
+    if (!run) return;
+    rel.otpHint = null;
+    run.otp = run.otp || {};
+    run.status = 'running';
+    const step = (run.steps || []).find((s) => s.key === 'npm');
+    if (step) { step.status = 'running'; step.error = null; }
+    render();
+    ensureReleasePoll();
+    ensureOtpPoll();
+    const project = state.project;
+    try {
+      const q = `?project=${encodeURIComponent(project)}`;
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(run.id)}/web-auth${q}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `网页验证启动失败（${r.status}）`);
+    } catch (e) {
+      toast(`✕ 网页验证未完成：${e.message}`, true);
+    }
+    await ensureReleaseData(true);
+    await refresh();
+    render();
+  }
+
+  // REQ-20261210-005（SC-2 / SC-5）：验证码提交——空输入不发 npm（面板内提示，SC-5-01）；
+  // 有码即以 --otp 只重跑 npm 步（服务端 POST 返回时已到终态）。
+  async function doNpmOtpSubmit(codeArg) {
+    const v = selVersion();
+    const rel = relOf(v);
+    const run = otpTargetRun(rel);
+    if (!run) return;
+    const code = String(codeArg ?? '').trim();
+    if (!code) {
+      rel.otpHint = '请输入验证码后再提交';
+      render();
+      return;
+    }
+    rel.otpHint = null;
+    const project = state.project;
+    try {
+      const q = `?project=${encodeURIComponent(project)}`;
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(run.id)}/verify-otp${q}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ otp: code }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `验证失败（${r.status}）`);
+    } catch (e) {
+      toast(`✕ 验证未完成：${e.message}`, true);
+    }
+    await ensureReleaseData(true);
+    await refresh();
+    render();
+  }
+
+  // REQ-20261210-005（SC-7）：取消等待——走既有运行取消动作；服务端终止 npm 进程并把运行置为
+  // 已取消，面板保留可重新发起。
+  async function doNpmWebAuthCancel() {
+    const v = selVersion();
+    const rel = relOf(v);
+    const run = (rel?.runs || []).find((r) => ['running', 'prechecking'].includes(r.status));
+    if (!run) return;
+    const project = state.project;
+    try {
+      const q = `?project=${encodeURIComponent(project)}`;
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(run.id)}/cancel${q}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `取消失败（${r.status}）`);
+    } catch (e) {
+      toast(`✕ 取消失败：${e.message}`, true);
+    }
+    await ensureReleaseData(true);
+    await refresh();
+    render();
   }
 
   function refreshReleasePane() {
@@ -3350,6 +3515,10 @@ function f_createBuildActions(components) {
     mainTestTarget,
     doPublishConfirm,
     doNpmQuery,
+    doNpmWebAuth,
+    doNpmOtpSubmit,
+    doNpmWebAuthCancel,
+    otpTargetRun,
     refreshReleasePane,
     defaultPf,
     ensurePublishPlan,

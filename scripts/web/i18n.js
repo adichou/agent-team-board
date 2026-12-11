@@ -565,6 +565,19 @@ const EN = {
   '查询确认版本已在仓库才标记已发布；确认前不会重复提交。': 'It is marked published only after the registry confirms the version exists; nothing is re-submitted before confirmation.',
   '✓ npm 包已发布，版本计划已更新为「已发布」': '✓ npm package published — the version plan is now "Published"',
   '✓ 已确认版本在仓库，版本计划已更新为「已发布」': '✓ Version confirmed in the registry — the version plan is now "Published"',
+  // REQ-20261210-005 npm 两步验证（EOTP 后的验证面板 / 网页验证等待态 / 验证码入口与提示；
+  // 带插值的拼接句见 EN_DYNAMIC）
+  'npm 需要两步验证': 'npm requires two-factor authentication',
+  '你的 npm 账号开启了两步验证，完成一次验证后上传会自动继续': 'Your npm account has two-factor authentication enabled; complete one verification and the upload continues automatically.',
+  '用安全密钥完成验证（浏览器验证）': 'Verify with security key (browser verification)',
+  '或输入验证器验证码': 'Or enter an authenticator code',
+  '6 位验证码或恢复码': '6-digit code or recovery code',
+  '验证并继续上传': 'Verify and continue upload',
+  '等待你在浏览器完成验证…': 'Waiting for you to finish verification in the browser…',
+  '验证网址：': 'Verification URL: ',
+  '取消等待': 'Cancel wait',
+  '请输入验证码后再提交': 'Enter the verification code before submitting',
+  '发布已取消：网页验证等待中被取消，已完成的步骤与「已发布」状态保持不变。': 'Release canceled: canceled while waiting for web verification. Completed steps and the "Published" status stay unchanged.',
   // REQ-20260929-002 二次确认弹窗发布计划区（步骤文案为服务端动态拼接，见 EN_DYNAMIC）
   '发布计划': 'Release plan',
   '当前版本未合并，请先完成合并入 main。': 'This version is not merged yet — merge into main first.',
@@ -2676,6 +2689,13 @@ const EN_DYNAMIC = {
   '推送 ◇ 到 origin 结果待核对：重推后仍超时或被中断。请到远端确认后再重试': 'Push $1 to origin — result pending verification: the retried push timed out or was interrupted again. Confirm on the remote, then retry',
   'main 全量测试失败：◇': 'Full test suite on main failed: $1',
   'npm 发布失败：◇': 'npm release failed: $1',
+  // REQ-20261210-005 npm 两步验证：EOTP 面板错误原文前缀与网页验证失败 / 超时 / 取消反馈（动态拼接，
+  // 插值槽内是 npm 原文，保持不译）
+  'npm 发布需要两步验证：◇': 'npm release requires two-factor authentication: $1',
+  '网页验证未完成：◇': 'Web verification did not complete: $1',
+  '网页验证未完成：◇。该账号可能仅支持验证器验证码，请改用验证码方式': 'Web verification did not complete: $1. This account may only support authenticator codes — use the code method instead',
+  '验证等待超时：可重试网页验证或改用验证码方式': 'Verification wait timed out: retry web verification or use the code method instead',
+  '网页验证已取消': 'Web verification canceled',
   'npm 发布结果待核对：仓库查询失败（◇）；请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: registry query failed ($1); query again later — nothing is re-submitted before confirmation',
   '失败阶段：◇': 'Failed stage: $1',
   '失败阶段：◇：◇': 'Failed stage: $1: $2',

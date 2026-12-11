@@ -4,11 +4,14 @@
 // App Store / 不涉及，默认不涉及）并透出 ascConfigured（仅检测 ~/.appstoreconnect/config.json
 // 存在性，不读内容）——设置页「上架目标」分区读写共用本接口。
 import path from 'node:path';
-import { i_ascConfigured, i_directoryInfo, i_fingerprint, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_resolveProductId, i_saveConfig, i_saveProductId, i_saveReleaseTarget } from './build-publish-store.mjs';
-import { i_cancel, i_create, i_inputs, i_npmPublishConfigOf, i_npmReconcile, i_openDirectory, i_plan, i_precheck, i_recover, i_refreeze, i_start } from './build-publish.mjs';
+import { i_ascConfigured, i_directoryInfo, i_fingerprint, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_resolveProductId, i_saveConfig, i_saveProductId, i_saveReleaseTarget, i_saveWebAuthTimeout } from './build-publish-store.mjs';
+import { i_cancel, i_create, i_inputs, i_npmPublishConfigOf, i_npmReconcile, i_openDirectory, i_otpStateOf, i_plan, i_precheck, i_recover, i_refreeze, i_start, i_startNpmWebAuth, i_verifyNpmOtp } from './build-publish.mjs';
 // REQ-20260929-002：已发布写守卫迁至 build-store（确认动作直接写版本计划发布态）。
 import { i_readVersion, i_assertUnpublished } from './build-store.mjs';
 import { i_AtbError } from './core.mjs';
+// REQ-20261210-005（SC-4）：网页验证等待中的运行附带内存里的验证网址（otp 字段——网址未解析出
+// 时为空对象）；运行结束 / 服务重启后不再附带，任何磁盘文件都不含网址。
+const f_attachOtp=(run)=>{if(run?.status!=='running')return run;const otp=i_otpStateOf(run.id);return otp?{...run,otp}:run;};
 export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
  if(pathname==='/api/build-publish/config'){
   const current=i_readConfig();
@@ -24,6 +27,8 @@ export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
     if(!root)throw new i_AtbError('缺少项目上下文，无法保存上架目标位置');
     next=i_saveReleaseTarget(path.basename(root),body.releaseTarget);
    }
+   // REQ-20261210-005（SC-8）：网页验证等待上限（毫秒），正整数，缺省 600000 由读取侧兜底。
+   if(body.npmWebAuthTimeoutMs!==undefined)next=i_saveWebAuthTimeout(body.npmWebAuthTimeoutMs);
    return {config:next,projectProductId:i_resolveProductId(next,path.basename(root||'')),projectReleaseTarget:i_releaseTargetOf(next,path.basename(root||'')),ascConfigured:i_ascConfigured()};
   }
  }
@@ -31,17 +36,18 @@ export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
  if(method==='GET'&&pathname==='/api/build-publish/state'){
   // REQ-20261127-003：附带项目 npm 发布配置（package.json publishConfig.registry）——前端
   // 据此为已配置项目显示「发布到 npm」入口。
-  i_recover(dataDir,root);return {runs:i_listRuns(dataDir),config:i_readConfig(),npm:i_npmPublishConfigOf(root)};
+  i_recover(dataDir,root);return {runs:i_listRuns(dataDir).map((r)=>f_attachOtp(r)),config:i_readConfig(),npm:i_npmPublishConfigOf(root)};
  }
  if(method==='POST'&&body.bldId)i_assertUnpublished(dataDir,body.bldId);
  if(method==='POST'&&pathname==='/api/build-publish/from-build')return {run:await i_create(dataDir,root,i_readVersion(dataDir,body.bldId),body.version)};
- const match=pathname.match(/^\/api\/build-publish\/run\/(BPUB-[a-f0-9-]{36})(?:\/([a-z]+))?$/);
+ const match=pathname.match(/^\/api\/build-publish\/run\/(BPUB-[a-f0-9-]{36})(?:\/([a-z-]+))?$/);
  if(!match)throw new i_AtbError('未知构建发布接口');
  const [,id,action]=match;
  if(method==='GET'&&!action){
-  i_recover(dataDir,root);const run=i_readRun(dataDir,id);
+  i_recover(dataDir,root);let run=i_readRun(dataDir,id);
   let current;try{current=await i_inputs(root,run);}catch(e){console.warn(`冻结输入读取失败（新鲜度核对按失配处理）：${e.message}`);} // current 保持未取到，指纹比对如实反映
   if(run.precheck?.ok&&i_fingerprint(current)!==run.precheck.fingerprint)run.precheck={...run.precheck,ok:false,stale:true};
+  run=f_attachOtp(run);
   return {run,logs:run.logs,directories:{webapp:i_directoryInfo(run,'webapp'),site:i_directoryInfo(run,'site')}};
  }
  if(method==='GET'&&action==='plan')return {plan:await i_plan(dataDir,root,id)};
@@ -52,6 +58,10 @@ export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
   if(action==='start'||action==='retry'){const {run}=await i_start(dataDir,root,id,body.token);return {run};}
   // REQ-20261127-003：结果待核对出口——只查询目标仓库是否已有该版本，不重新提交（SPEC-04）。
   if(action==='query')return {run:await i_npmReconcile(dataDir,root,id)};
+  // REQ-20261210-005：两步验证出口——验证器验证码重跑 npm 步（SC-2 / SC-5）与网页验证
+  //（SC-3 / SC-6 / SC-7 / SC-8）；等待期间的取消沿用既有 cancel 动作。
+  if(action==='verify-otp')return {run:await i_verifyNpmOtp(dataDir,root,id,body.otp)};
+  if(action==='web-auth')return {run:await i_startNpmWebAuth(dataDir,root,id)};
   if(action==='cancel')return {run:i_cancel(dataDir,id)};
   if(action==='open')return i_openDirectory(dataDir,id,body.target);
  }

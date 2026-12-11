@@ -67,6 +67,15 @@ export function i_saveReleaseTarget(projectName,target){
 export function i_ascConfigured(){
  try{return fs.existsSync(path.join(os.homedir(),'.appstoreconnect','config.json'));}catch{return false;}
 }
+// REQ-20261210-005 网页验证等待上限（npmWebAuthTimeoutMs，毫秒）：与 productIds / releaseTargets
+// 同仓的全局配置单值。正整数校验，非法值整体拒绝（不产生半截配置）；缺省 600000 不落盘，
+// 由读取侧（build-publish.f_webAuthTimeoutMs）兜底。
+export function i_saveWebAuthTimeout(value){
+ const ms=Number(value);
+ if(!Number.isInteger(ms)||ms<=0)throw new i_AtbError(`网页验证等待时长非法：需要正整数毫秒 npmWebAuthTimeoutMs（收到 ${value}）`);
+ const cfg={...i_readConfig(),npmWebAuthTimeoutMs:ms};
+ fs.mkdirSync(path.dirname(f_configFile()),{recursive:true});i_writeJsonAtomic(f_configFile(),cfg);return cfg;
+}
 const f_runsRoot=dataDir=>path.join(dataDir,'runtime','builds','publish-runs'); // REQ-20260916-007：应用数据
 function f_runDir(dataDir,id){if(!/^BPUB-[a-f0-9-]{36}$/.test(id))throw new i_AtbError('构建发布运行编号非法');return path.join(f_runsRoot(dataDir),id);}
 // 内部：发布运行目录绝对路径（REQ-20261127-003 npm 发布检查把打包产物快照落在此处，
