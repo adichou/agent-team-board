@@ -1543,10 +1543,16 @@ const ATBBuild = (() => {
       const errMsg = failedStep?.error || failedRun.error?.message || null;
       const stepsHtml = failedRun.steps?.length ? renderRelSteps(failedRun.steps) : '';
       if (npmOutcome) {
-        // REQ-20261201-010（SPEC-05-1）：版本保持已发布，只重发 npm
+        // REQ-20261201-010（SPEC-05-1）：版本保持已发布，只重发 npm。BUG-20261210-005（EXPECT-01）：
+        // 确定失败形态同样提供「查询版本」收口入口——人工已在外部发布同一版本时向仓库核对即可完成，
+        // 「重试」在上传前也会先查询仓库（EXPECT-02）；确认弹窗开着时查询入口由弹窗独占，不在面板重复渲染。
+        const flowOpenHere = state.releaseFlow?.verId === v.id;
         return pane(`${stepsHtml}<p class="meta err small" role="alert">✕ npm 上传未完成：${i_esc(String(errMsg || '未提供'))}</p>
-          <p class="muted small">版本已是「已发布」（main、dev 已推送）。点「重试」只重新上传 npm（先重新检查、再次确认）。</p>
-          <p><button type="button" class="btn small primary" data-rel-retry-publish="${i_esc(v.id)}">重试</button></p>`);
+          <p class="muted small">版本已是「已发布」（main、dev 已推送）。如果你已在终端手动发布过同一版本，点「查询版本」向仓库核对即可完成；两种入口都不会重复上传。</p>
+          <p><button type="button" class="btn small primary" data-rel-retry-publish="${i_esc(v.id)}">重试</button>
+          <span class="muted small">重新检查、再次确认后从 npm 一步继续，上传前会先查询仓库、已有该版本就直接完成。</span>
+          ${flowOpenHere ? '' : `<button type="button" class="btn small primary" data-rel-query="${i_esc(v.id)}">查询版本</button>
+          <span class="muted small">只查询不提交：仓库已有该版本即标记发布完成。</span>`}</p>`);
       }
       const failedStage = (failedRun.stages || []).find((s) => s.status === 'failed'); // 存量旧运行（有执行阶段）沿用失败阶段说明
       return pane(`${stepsHtml}<p class="meta err small" role="alert">✕ 发布失败：${i_esc(String(errMsg || failedStage?.error || '未提供'))}</p>

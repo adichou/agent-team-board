@@ -1280,9 +1280,14 @@ function f_createBuildActions(components) {
     const v = flow ? findVersion(flow.verId) : selVersion();
     if (!v) return;
     // REQ-20261201-010：结果面板的「查询版本」入口带的是版本号（data-rel-query），不是发布运行编号——
-    // 只认发布运行编号形态的入参，否则取待核对的运行（或当前弹窗的运行）
-    const pendingRun = (relOf(v)?.runs || []).find((r) => r.npmPending);
-    const runId = /^BPUB-/.test(String(runIdArg || '')) ? runIdArg : pendingRun?.id || flow?.runId;
+    // 只认发布运行编号形态的入参，否则取待核对的运行；BUG-20261210-005（EXPECT-01）：npm 一步确定
+    // 失败的运行同样可查询收口——取不到待核对运行时，取版本已置为已发布且以失败收尾的运行
+    //（与 build.js npmStepOutcome 同口径：released 步成功 + 运行 failed），或当前弹窗的运行。
+    const runs = relOf(v)?.runs || [];
+    const pendingRun = runs.find((r) => r.npmPending);
+    const failedNpmRun = pendingRun ? null : runs.find((r) => r.status === 'failed'
+      && (Array.isArray(r.steps) ? r.steps : []).find((s) => s.key === 'released')?.status === 'done');
+    const runId = /^BPUB-/.test(String(runIdArg || '')) ? runIdArg : pendingRun?.id || failedNpmRun?.id || flow?.runId;
     if (!runId) return;
     if (flow && flow.busy) return;
     const project = state.project;
