@@ -33,8 +33,15 @@ ok 3 - REQ-20261202-002 SC-03 测试代码直接用真实定时器推进场景�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T01:23:20.053Z · /Users/adichou/Documents/src/agent-team-board · c7e1808f826f95d9d58aee04fd17518a21db3f31 · `node --test --test-name-pattern ^(?:REQ-20261202-002 SC-01 经 i_openBoard 夹具调用 waitForTimeout 被报为 error|REQ-20261202-002 SC-03 测试代码直接用真实定时器推进场景被报为 error|REQ-20261202-002 SC-02 辅助函数内调用 waitForTimeout 被报为 error)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - REQ-20261202-002 SC-01 经 i_openBoard 夹具调用 waitForTimeout 被报为 error
+ok 2 - REQ-20261202-002 SC-02 辅助函数内调用 waitForTimeout 被报为 error
+ok 3 - REQ-20261202-002 SC-03 测试代码直接用真实定时器推进场景被报为 error
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261202-002/1796952102368-6ba5cf8f`。
