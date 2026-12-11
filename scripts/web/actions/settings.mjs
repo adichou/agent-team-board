@@ -90,7 +90,9 @@ function f_createSettingsInteractionActions(components) {
   const { state, paintSettingsView, refreshGitState, refreshLayoutState, ensureTaskSettings, releaseTargetSettings, branchCoverageSettings, developmentTestingSettings } = components;
   // 状态默认值由 action 补齐，保留已有草稿和请求代号。
   const defaults = {
-    release: { value: 'none', loaded: false, busy: false, error: null, message: '', ascConfigured: true, seq: 0 },
+    // REQ-20261210-009：npmConfigured（package.json 已配置 npm 发布，锁定 NPM）；代创建状态
+    // （creating / createError / createdId）与提示关闭标记（npmPromptDismissed）随分区模型持有。
+    release: { value: 'none', loaded: false, busy: false, error: null, message: '', ascConfigured: true, seq: 0, npmConfigured: false, creating: false, createError: null, createdId: null, npmPromptDismissed: false, createSeq: 0 },
     // REQ-20261007-001：项目分支覆盖率开关与开发测试规范（皮下 TDD / MEIT）两组独立模型
     branchCoverage: { enabled: false, loaded: false, busy: false, error: null, message: '', policyDoc: null, seq: 0 },
     developmentTesting: { subcutaneousTdd: false, meit: false, stack: 'node-js', library: { name: 'litenvi-node', source: 'local', location: '', revision: '' }, confirmed: false, validation: null, loaded: false, busy: false, error: null, message: '', policyDoc: null, seq: 0 },
@@ -126,8 +128,12 @@ function f_createSettingsInteractionActions(components) {
   }
   function releaseTargetPresentation() {
     const rt = releaseTargetSettings;
-    return { rt, loading: !rt.loaded && !rt.error, disabled: !rt.loaded || rt.busy, credentialsMissing: rt.loaded && !rt.ascConfigured };
+    // REQ-20261210-009：locked = 读取成功且 package.json 已配置 npm 发布——NPM 锁定态展示口径。
+    return { rt, loading: !rt.loaded && !rt.error, disabled: !rt.loaded || rt.busy, credentialsMissing: rt.loaded && !rt.ascConfigured, locked: rt.loaded && rt.npmConfigured === true };
   }
+  // REQ-20261210-009：npm 配置就绪优先于历史存储映射（SC-02）——已配置项目展示值恒为 npm，
+  // 存储值只在未配置时回显（保存后落 npm，刷新仍按 npm 展示）。
+  function displayTargetOf(r, npmConfigured) { return npmConfigured === true ? 'npm' : r.projectReleaseTarget; }
   async function loadReleaseTargetSettings() {
     const rt = releaseTargetSettings, seq = ++rt.seq;
     rt.busy = false; // BUG-20261102-006：重读即解除展示忙态——旧项目在途保存不继承到新项目（请求代号归属口径）
@@ -135,8 +141,12 @@ function f_createSettingsInteractionActions(components) {
     try {
       const r = await f_fetchPublishConfig(state.project);
       if (seq !== rt.seq) return;
-      rt.value = r.projectReleaseTarget;
+      rt.npmConfigured = r.npmPublishConfigured === true;
+      rt.value = displayTargetOf(r, rt.npmConfigured);
       rt.ascConfigured = !!r.ascConfigured;
+      // REQ-20261210-009：重读（切项目 / 重开设置）即重置代创建现场——旧项目的创建反馈与
+      // 提示关闭标记不继承到新项目（与 busy 同口径，请求代号归属）。
+      rt.creating = false; rt.createError = null; rt.createdId = null; rt.npmPromptDismissed = false;
       rt.loaded = true;
     } catch (e) { if (seq === rt.seq) rt.error = `上架目标读取失败：${e.message}`; }
   }
@@ -258,7 +268,14 @@ function f_createSettingsInteractionActions(components) {
     return `${okText}；项目规范同步失败`;
   }
 
-  function updateReleaseTarget(value) { if (releaseTargetSettings.busy) return; releaseTargetSettings.value = value; releaseTargetSettings.message = '有未保存的更改'; }
+  // REQ-20261210-009：锁定态只接受 NPM——已配置 npm 发布的项目不允许改选其他目标
+  // （界面单项已禁用，此处兜底防脚本直改）。
+  function updateReleaseTarget(value) {
+    const rt = releaseTargetSettings;
+    if (rt.busy) return;
+    if (rt.loaded && rt.npmConfigured === true && value !== 'npm') return;
+    rt.value = value; rt.message = '有未保存的更改';
+  }
   // BUG-20261102-006：忙态按 seq 归属释放——请求期间重读已换代（切项目 / 重开设置）时，
   // 迟到的旧保存不再无条件清除 busy，避免提前解除新项目自己的保存中状态。
   async function saveReleaseTargetSettings(value) {
@@ -271,10 +288,39 @@ function f_createSettingsInteractionActions(components) {
     try {
       const r = await f_savePublishConfig(project, { releaseTarget: rt.value });
       if (!mine()) return;
-      rt.value = r.projectReleaseTarget; rt.ascConfigured = !!r.ascConfigured;
+      rt.npmConfigured = r.npmPublishConfigured === true;
+      rt.value = displayTargetOf(r, rt.npmConfigured); rt.ascConfigured = !!r.ascConfigured;
       rt.message = '已保存。版本计划页签与发布检查按新目标即时生效。';
     } catch (e) { if (mine()) rt.error = `保存失败：${e.message}`; }
     finally { if (rt.seq === seq) { rt.busy = false; paintSettingsView(); } }
+  }
+  // REQ-20261210-009（SC-04～09）：未配置 npm 发布的项目选 NPM 后，代用户创建一条补齐
+  // npm 发布配置的需求条目（走看板既有公开创建通道 POST /api/new，与「新建需求」表单
+  // 同接口）；失败保现场可重试、在途禁用防重复、迟到结果按项目归属丢弃。
+  async function createNpmRequirement() {
+    const rt = releaseTargetSettings;
+    if (rt.creating) return;
+    const project = state.project, seq = ++rt.createSeq;
+    const mine = () => state.project === project && rt.createSeq === seq;
+    rt.creating = true; rt.createError = null; paintSettingsView();
+    try {
+      const r = await i_fetchApi('/api/new', { method: 'POST', body: {
+        type: 'req',
+        title: `补齐 npm 发布配置（上架目标选了 NPM：${project}）`,
+        description: '项目 package.json 尚未配置 npm 发布，设置页「上架目标」暂无法锁定 NPM。请参照 REQ-20261127-003 口径配置 package.json 的 name 与 publishConfig.registry；配置完成后上架目标会自动锁定为 NPM。',
+      } }, project);
+      if (!mine()) return;
+      rt.createdId = r.id; rt.npmPromptDismissed = false;
+      rt.message = `已创建需求条目 ${r.id}`;
+    } catch (e) { if (mine()) rt.createError = e.message; }
+    finally { if (rt.createSeq === seq) { rt.creating = false; paintSettingsView(); } }
+  }
+  // REQ-20261210-009（SC-07）：暂不创建——只收起提示，NPM 草稿保留（保存仍按 npm 落盘）。
+  function dismissNpmPrompt() {
+    const rt = releaseTargetSettings;
+    if (rt.creating) return;
+    rt.npmPromptDismissed = true;
+    paintSettingsView();
   }
   async function renderSettingsView() {
     // 阶段一（REQ-20260909-001）：先渲染加载骨架——任务设置区显示「正在加载任务设置」，
@@ -301,6 +347,8 @@ function f_createSettingsInteractionActions(components) {
 
   return {
     releaseTargetPresentation, updateReleaseTarget, saveReleaseTargetSettings, renderSettingsView, loadReleaseTargetSettings, loadDispatchSettings,
+    // REQ-20261210-009：未配置 npm 项目选 NPM 后的代创建需求条目引导。
+    createNpmRequirement, dismissNpmPrompt,
     // REQ-20261007-001：项目覆盖率开关与开发测试规范（AM-01～03 / AM-09～11）
     branchCoveragePolicyPresentation, loadBranchCoveragePolicy, saveBranchCoveragePolicy,
     developmentTestingPresentation, loadDevelopmentTestingPolicy, updateDevelopmentTestingDraft, saveDevelopmentTestingPolicy, validateMockEnvironmentSelection,

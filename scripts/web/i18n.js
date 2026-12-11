@@ -1779,6 +1779,15 @@ const EN = {
   '版本计划保持五步，发布页无上架区域、发布检查与现状一致（默认）': 'The version plan stays five steps; no store-setup area and publish checks unchanged (default)',
   '⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。': '⚠ No ASC credentials detected (~/.appstoreconnect/config.json): with the App Store target, configure them before beta and store release (credential contents never enter board data or logs).',
   '已保存。版本计划页签与发布检查按新目标即时生效。': 'Saved. Version plan tabs and publish checks take effect immediately per the new target.',
+  // REQ-20261210-009 上架目标增加 NPM：锁定信息条、NPM 选项描述、代创建需求条目提示与入口
+  //（创建 / 暂不 / 创建中）、折叠区 NPM 说明（带单号与原因的拼接句见 EN_DYNAMIC）
+  '已检测到 package.json 配置了 npm 发布：上架目标锁定为 NPM（移除该配置后可改选）。': 'npm publishing detected in package.json: the release target is locked to NPM (remove that configuration to choose again).',
+  '发布到 npm 仓库（按 package.json 的 npm 发布配置）': 'Publish to the npm registry (per the npm publish configuration in package.json)',
+  '当前项目 package.json 未配置 npm 发布，可以让看板代你创建一条需求条目来补齐配置。': "npm publishing is not configured in this project's package.json; the board can create a requirement item for you to complete the configuration.",
+  '创建需求条目': 'Create requirement item',
+  '暂不': 'Not now',
+  '创建中…': 'Creating…',
+  'NPM：上架目标记录为 npm；版本计划保持五步，npm 发布链路按 package.json 的 npm 发布配置启用。': 'NPM: the release target is recorded as npm; the version plan stays five steps and the npm release pipeline is enabled by the npm publish configuration in package.json.',
   '内测': 'Beta',
   '发布流程步骤': 'Release flow steps',
   '正在读取内测记录…': 'Loading beta record…',
@@ -3052,6 +3061,11 @@ const EN_DYNAMIC = {
   // REQ-20260929-004 Apple 系应用内测（TestFlight）与上架（ASC）：内测页签 / 上架区域 /
   // 设置「上架目标」分区的动态拼接句（错误反馈、完成时点、状态徽标说明、检查项说明等）
   '上架目标读取失败：◇': 'Failed to load the release target: $1',
+  // REQ-20261210-009 代创建需求条目：成功反馈（含单号）、失败反馈（含服务端原因）、
+  // 状态区成功提示（含单号）
+  '已创建需求条目 ◇，接受后进入看板流程。': 'Requirement item $1 created; it enters the board workflow once accepted.',
+  '创建失败：◇': 'Creation failed: $1',
+  '已创建需求条目 ◇': 'Requirement item $1 created',
   '内测记录读取失败：◇': 'Failed to load the beta record: $1',
   '内测完成确认（◇）': 'Beta completion confirmation ($1)',
   '完成于 ◇（本地时间）': 'Finished at $1 (local time)',

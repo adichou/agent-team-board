@@ -45,8 +45,10 @@ export function i_saveProductId(projectName,productId){
 // 存储与 productIds 同模式（全局共享配置内按项目目录名映射）；取值 none 不落盘（清除映射，
 // 回到默认），非法值整体拒绝（不产生半截配置）。「不涉及」时版本计划 / 发布检查行为与现状
 // 完全一致（零回归）。
-const f_RELEASE_TARGETS=['app-store','none'];
-const f_RELEASE_TARGET_LABEL={'app-store':'App Store',none:'不涉及'};
+// REQ-20261210-009：npm 加入合法目标（设置页 NPM 选项落盘）。版本计划 / 发布检查只在目标为
+// app-store 时走六步与 ASC 分支（消费方只判 ==='app-store'），npm 与 none 行为一致，五步现状不变。
+const f_RELEASE_TARGETS=['app-store','npm','none'];
+const f_RELEASE_TARGET_LABEL={'app-store':'App Store',npm:'NPM',none:'不涉及'};
 export function i_releaseTargetOf(config,projectName){
  const t=(config&&config.releaseTargets?config.releaseTargets[projectName]:null);
  return f_RELEASE_TARGETS.includes(t)?t:'none';
