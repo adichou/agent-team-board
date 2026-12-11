@@ -33,8 +33,15 @@ ok 3 - SC-03 工作区目录重建时起点提交更新为当次 dev 最新提�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T00:35:17.342Z · /Users/adichou/Documents/src/agent-team-board · 15634c5f989a4107366bf809e7834b8c9cb5530f · `node --test --test-name-pattern ^(?:SC-01 重新认领复用工作区时起点提交更新为当次 dev 最新提交|SC-02 重新认领后随 dev 删除的迟生用例文件不拦下回执|SC-03 工作区目录重建时起点提交更新为当次 dev 最新提交)$ scripts/tests/bin/agent/worktree-basecommit-reclaim-bug-20261210-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 重新认领复用工作区时起点提交更新为当次 dev 最新提交
+ok 2 - SC-02 重新认领后随 dev 删除的迟生用例文件不拦下回执
+ok 3 - SC-03 工作区目录重建时起点提交更新为当次 dev 最新提交
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261210-002/1796949222103-86800ed7`。
