@@ -419,6 +419,228 @@ test('SC-4.3 受管源码无 no-undef 豁免注释', function test_SC_4_3_受管
   assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
 });
 
+// ---------- REQ-20261202-002：测试里的真实等待与真实时钟依赖（经本仓真实配置的 ESLint 回归示例） ----------
+// 说明：本单 3 条红灯用例用 ESLint 官方入口按本仓真实配置检查「不落盘的探针测试文件」（lintText），
+// 断言违规写法所在的那一行被报为 error、此外没有别的诊断；合规的可控时钟与条件等待写法零诊断。
+// 探针是完整的测试文件形态（带用例注释、具名回调、经 i_openBoard 夹具进入看板），只在被检查的写法上不同。
+
+// 探针共用的导入与两条常用语句：入口链与真实页面用例一致（i_openBoard → atb serve → 看板首页）。
+const f_PROBE_IMPORTS = [
+  "import assert from 'node:assert/strict';",
+  "import { test } from 'node:test';",
+  "import { i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';",
+];
+const f_PROBE_OPEN = "  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'planned' })], timerMock: true }));";
+const f_PROBE_ASSERT = "  assert.equal(f.requests('GET', '/api/board').length > 0, true, '探针：列表请求应已发出');";
+
+// 私有：把语句拼成一份完整的探针测试文件（只在 lint 时存在，不落盘、不执行）。imports 是导入语句，
+// helpers 是用例外的语句（如辅助函数），body 是具名用例的函数体语句，callback 是具名用例的注册行。
+// 返回源码与行号表：lineOf(语句) 给出该语句在源码里的行号，供断言诊断落点；语句不在源码里时为 0。
+function f_probeTest({ imports = f_PROBE_IMPORTS, helpers = [], body, callback = "test('probe', async function testProbe(t) {" }) {
+  const lines = [
+    ...imports,
+    ...helpers,
+    '/**',
+    ' * 场景：探针用例，只在 lint 时存在，不落盘、不执行。',
+    ' * 输入：见用例体语句。',
+    ' * 预期：见用例体语句。',
+    ' * 单号：REQ-20261202-002',
+    ' */',
+    callback,
+    ...body,
+    '});',
+  ];
+  return { source: lines.join('\n'), lineOf: statement => lines.indexOf(statement) + 1 };
+}
+
+// 私有：经本仓真实配置检查一份探针测试文件，返回诊断摘要——错误数、警告数与逐条诊断的
+// [行号, 严重级]（1 = 警告，2 = 错误）。探针挂在 ui 分区的虚拟路径下，与真实页面用例同一套规则。
+async function f_lintProbeTest(source) {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const row = (await eslint.lintText(source, { filePath: path.join(f_REPO, 'scripts/tests/ui/tasks/sleep-clock-probe.test.mjs') }))[0];
+  return {
+    errorCount: row.errorCount,
+    warningCount: row.warningCount,
+    messages: row.messages.map(message => [message.line, message.severity]),
+  };
+}
+
+// 私有：本仓根配置里以 error 启用的睡眠 / 时钟类测试规则条数——证明行为核验以真实配置为依据。
+function f_sleepClockRuleCount() {
+  return config.filter(block => Object.entries(block.rules ?? {})
+    .some(([ruleId, value]) => /sleep|clock|timer/.test(ruleId) && f_ruleSeverity(value) === 2)).length;
+}
+
+/** 场景：经 i_openBoard 夹具对象调用 waitForTimeout（真实固定等待）时，本仓真实 ESLint 配置应把这一行
+ * 报为 error；同一条入口链下，可控时钟与条件等待写法零诊断，直接使用 Playwright Page 的固定等待照旧被报。
+ * 输入：【文件】三份不落盘的探针测试文件——合规写法（周期门面逐拍推进、页面假时钟快进、Node 虚拟时钟推进、
+ *       locator.waitFor / page.waitForResponse / page.waitForFunction / expect.poll 条件等待）；夹具固定等待
+ *       `await f.page.waitForTimeout(6500)`；直接 Playwright Page（经 chromium.launch() 取得）固定等待
+ *       `await page.waitForTimeout(6500)`。经 ESLint 官方入口按本仓真实配置检查。
+ * 预期：合规探针零诊断；夹具探针恰好 1 条 error，落在 waitForTimeout 所在行；直接 Page 探针在这一行
+ *       至少有 1 条 error、这一行之外没有诊断（按方法名的检查会与插件原有规则在同一行各报一次，属已知重叠）；
+ *       根配置里有以 error 启用的睡眠 / 时钟类规则。
+ * 单号：REQ-20261202-002（SPEC-03 回归示例；SPEC-02 真实等待禁令） */
+test('REQ-20261202-002 SC-01 经 i_openBoard 夹具调用 waitForTimeout 被报为 error', async function testFixtureWaitForTimeoutReported() {
+  // 输入：合规探针（基线）、夹具固定等待探针、直接 Page 固定等待探针
+  const compliant = f_probeTest({
+    imports: [...f_PROBE_IMPORTS, "import { expect } from '@playwright/test';", "import liteTimer from 'litenvi-node/lite-timer.mjs';"],
+    body: [
+      f_PROBE_OPEN,
+      '  await f.environment.timers.i_tickIntervals();',
+      '  await f.page.clock.fastForward(2100);',
+      "  await f.page.locator('#reqView').waitFor({ timeout: 10_000 });",
+      "  await f.page.waitForResponse(response => response.url().includes('/api/health'), { timeout: 10_000 });",
+      "  await f.page.waitForFunction(() => document.querySelector('#reqView') !== null, null, { timeout: 10_000 });",
+      "  await expect.poll(() => f.requests('GET', '/api/board').length, { timeout: 10_000, message: '探针：推进后应有一轮列表请求' }).toBeGreaterThan(0);",
+      '  liteTimer.t_mock({ now: 0 });',
+      '  t.after(() => liteTimer.t_unmock());',
+      '  await liteTimer.t_advanceMs(1000);',
+      f_PROBE_ASSERT,
+    ],
+  });
+  const fixtureWait = '  await f.page.waitForTimeout(6500);';
+  const viaFixture = f_probeTest({ body: [f_PROBE_OPEN, fixtureWait, f_PROBE_ASSERT] });
+  const pageWait = '  await page.waitForTimeout(6500);';
+  const viaPage = f_probeTest({
+    imports: [...f_PROBE_IMPORTS, "import { chromium } from '@playwright/test';"],
+    body: [
+      f_PROBE_OPEN,
+      '  const browser = await chromium.launch();',
+      '  const page = await browser.newPage();',
+      pageWait,
+      "  assert.equal(typeof page, 'object', '探针：页面应已打开');",
+      f_PROBE_ASSERT,
+    ],
+  });
+  // 预期 1（基线）：可控时钟与条件等待写法零诊断——规则加强后也不得误报这些写法
+  const compliantSummary = await f_lintProbeTest(compliant.source);
+  assert.deepEqual([compliantSummary.errorCount, compliantSummary.warningCount, compliantSummary.messages], [0, 0, []],
+    `可控时钟与条件等待写法不应有任何诊断（实际错误 ${compliantSummary.errorCount}、警告 ${compliantSummary.warningCount}：${JSON.stringify(compliantSummary.messages)}）`);
+  // 预期 2（不应发生的变化）：直接使用 Playwright Page 的固定等待照旧被报为 error，诊断全部落在 waitForTimeout 所在行
+  const pageSummary = await f_lintProbeTest(viaPage.source);
+  const pageWaitLine = viaPage.lineOf(pageWait);
+  const pageOnLine = pageSummary.messages.filter(([line]) => line === pageWaitLine);
+  const pageElsewhere = pageSummary.messages.filter(([line]) => line !== pageWaitLine);
+  assert.ok(pageOnLine.length >= 1 && pageOnLine.every(([, severity]) => severity === 2),
+    `直接 Page 固定等待应继续被报为 error 并落在 waitForTimeout 所在行（第 ${pageWaitLine} 行，实际 ${JSON.stringify(pageSummary.messages)}）`);
+  assert.deepEqual(pageElsewhere, [], `直接 Page 探针除固定等待那一行外不应有别的诊断（实际 ${JSON.stringify(pageElsewhere)}）`);
+  // 预期 3（红灯所在）：经夹具对象的固定等待同样恰好报 1 条 error，落在 waitForTimeout 所在行
+  const fixtureSummary = await f_lintProbeTest(viaFixture.source);
+  assert.deepEqual(fixtureSummary.messages, [[viaFixture.lineOf(fixtureWait), 2]],
+    `经 i_openBoard 夹具调用 waitForTimeout 应恰好报 1 条 error 并落在这一行（预期第 ${viaFixture.lineOf(fixtureWait)} 行，实际 ${JSON.stringify(fixtureSummary.messages)}）`);
+  // 配置证据：根配置里确有以 error 启动的睡眠 / 时钟类规则——以上行为核验以真实配置为依据
+  assert.ok(f_sleepClockRuleCount() > 0, '根配置应以 error 启用睡眠 / 时钟类测试规则（真实配置证据）');
+});
+
+/** 场景：辅助函数内部经夹具参数调用 waitForTimeout（真实固定等待）时，本仓真实 ESLint 配置应把辅助函数里
+ * 调用 waitForTimeout 的那一行报为 error；同一条入口链下，合规写法零诊断。
+ * 输入：【文件】两份不落盘的探针测试文件——辅助函数 `const f_waitPollRounds = (f, rounds) =>
+ *       f.page.waitForTimeout(2000 * rounds + 500);` 加用例里的 `await f_waitPollRounds(f, 3)`；以及合规写法
+ *       （周期门面逐拍推进 + expect.poll 条件等待）。
+ * 预期：合规探针零诊断；违规探针恰好 1 条 error，落在辅助函数里调用 waitForTimeout 的那一行（调用辅助函数
+ *       的那一行不重复报）；根配置里有以 error 启用的睡眠 / 时钟类规则。
+ * 单号：REQ-20261202-002（SPEC-03 回归示例；SPEC-02 真实等待禁令） */
+test('REQ-20261202-002 SC-02 辅助函数内调用 waitForTimeout 被报为 error', async function testHelperWaitForTimeoutReported() {
+  // 输入：合规探针（基线）与「辅助函数里固定等待」探针
+  const compliant = f_probeTest({
+    imports: [...f_PROBE_IMPORTS, "import { expect } from '@playwright/test';"],
+    body: [
+      f_PROBE_OPEN,
+      '  await f.environment.timers.i_tickIntervals();',
+      "  await expect.poll(() => f.requests('GET', '/api/board').length, { timeout: 10_000, message: '探针：推进后应有一轮列表请求' }).toBeGreaterThan(0);",
+      f_PROBE_ASSERT,
+    ],
+  });
+  const helperLine = 'const f_waitPollRounds = (f, rounds) => f.page.waitForTimeout(2000 * rounds + 500);';
+  const helperCall = '  await f_waitPollRounds(f, 3);';
+  const viaHelper = f_probeTest({ helpers: [helperLine], body: [f_PROBE_OPEN, helperCall, f_PROBE_ASSERT] });
+  // 预期 1（基线）：可控时钟与条件等待写法零诊断
+  const compliantSummary = await f_lintProbeTest(compliant.source);
+  assert.deepEqual([compliantSummary.errorCount, compliantSummary.warningCount, compliantSummary.messages], [0, 0, []],
+    `可控时钟与条件等待写法不应有任何诊断（实际错误 ${compliantSummary.errorCount}、警告 ${compliantSummary.warningCount}：${JSON.stringify(compliantSummary.messages)}）`);
+  // 预期 2（红灯所在）：恰好 1 条 error，落在辅助函数里调用 waitForTimeout 的那一行
+  const helperSummary = await f_lintProbeTest(viaHelper.source);
+  assert.deepEqual(helperSummary.messages, [[viaHelper.lineOf(helperLine), 2]],
+    `辅助函数内调用 waitForTimeout 应恰好报 1 条 error 并落在这一行（预期第 ${viaHelper.lineOf(helperLine)} 行，实际 ${JSON.stringify(helperSummary.messages)}；调用行在第 ${viaHelper.lineOf(helperCall)} 行）`);
+  // 配置证据：根配置里确有以 error 启动的睡眠 / 时钟类规则——以上行为核验以真实配置为依据
+  assert.ok(f_sleepClockRuleCount() > 0, '根配置应以 error 启用睡眠 / 时钟类测试规则（真实配置证据）');
+});
+
+/** 场景：测试代码直接用真实定时器安排场景步骤（500 毫秒后放行回包闸门）时，本仓真实 ESLint 配置应把
+ * 建立定时器的那一行报为 error；不靠真实定时器的等价写法、可控时钟门面提供的定时器、超时竞赛，以及
+ * 不涉及时间长短的让出与阻塞写法都不报。
+ * 输入：【文件】三份不落盘的探针测试文件——违规探针：用例体里 `const timer = setTimeout(() => gate.resolve(), 500);`
+ *       推迟放行 /api/board 的回包闸门；合规探针一：推进一拍、等被扣住的请求进账本、再由用例代码按顺序放行；
+ *       合规探针二：`liteTimer.setTimeout` 设置定时器、`Promise.race` 超时竞赛里的定时睡眠、`setImmediate`
+ *       让出一轮事件循环、`Atomics.wait` 同步阻塞。
+ * 预期：两份合规探针零诊断；违规探针恰好 1 条 error，落在建立真实定时器的那一行；根配置里有以 error
+ *       启用的睡眠 / 时钟类规则。
+ * 单号：REQ-20261202-002（SPEC-02 真实定时器禁令；SPEC-03 ESLint 检查） */
+test('REQ-20261202-002 SC-03 测试代码直接用真实定时器推进场景被报为 error', async function testRealTimerInTestReported() {
+  // 输入：合规探针一（只等可观察条件）、合规探针二（可控时钟门面定时器 / 超时竞赛 / 让出与阻塞）、真实定时器探针
+  const compliant = f_probeTest({
+    imports: [...f_PROBE_IMPORTS, "import { expect } from '@playwright/test';"],
+    body: [
+      f_PROBE_OPEN,
+      '  const gate = Promise.withResolvers();',
+      "  const remove = f.environment.http.injectFault({ method: 'GET', path: '/api/board', phase: 'response', wait: gate.promise });",
+      '  t.after(remove);',
+      '  const round = f.environment.timers.i_tickIntervals();',
+      "  await expect.poll(() => f.requests('GET', '/api/board').length, { timeout: 10_000, message: '探针：应有一轮列表请求被扣住' }).toBeGreaterThan(0);",
+      '  gate.resolve();',
+      '  await round;',
+      f_PROBE_ASSERT,
+    ],
+  });
+  const boundaries = f_probeTest({
+    imports: [...f_PROBE_IMPORTS, "import liteTimer from 'litenvi-node/lite-timer.mjs';"],
+    body: [
+      f_PROBE_OPEN,
+      // 可控时钟门面的定时器：先进入虚拟时钟，定时器只在推进时到期，收尾卸载
+      '  liteTimer.t_mock({ now: 0 });',
+      '  t.after(() => liteTimer.t_unmock());',
+      '  const gate = Promise.withResolvers();',
+      '  const handle = liteTimer.setTimeout(() => gate.resolve(), 500);',
+      '  t.after(() => liteTimer.clearTimeout(handle));',
+      '  await liteTimer.t_advanceMs(500);',
+      // 超时竞赛（Promise.race）里的定时睡眠：现状不报
+      '  await Promise.race([f.environment.timers.i_tickIntervals(), new Promise(resolve => setTimeout(resolve, 5000))]);',
+      // 不涉及时间长短的让出与同步阻塞：不属于本单要拦的写法
+      '  await new Promise(resolve => setImmediate(resolve));',
+      '  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);',
+      f_PROBE_ASSERT,
+    ],
+  });
+  const timerLine = '  const timer = setTimeout(() => gate.resolve(), 500);';
+  const viaTimer = f_probeTest({
+    body: [
+      f_PROBE_OPEN,
+      '  const gate = Promise.withResolvers();',
+      timerLine,
+      '  t.after(() => clearTimeout(timer));',
+      "  const remove = f.environment.http.injectFault({ method: 'GET', path: '/api/board', phase: 'response', wait: gate.promise });",
+      '  t.after(remove);',
+      '  await f.environment.timers.i_tickIntervals();',
+      '  await gate.promise;',
+      f_PROBE_ASSERT,
+    ],
+  });
+  // 预期 1（基线）：只等可观察条件的写法零诊断
+  const compliantSummary = await f_lintProbeTest(compliant.source);
+  assert.deepEqual([compliantSummary.errorCount, compliantSummary.warningCount, compliantSummary.messages], [0, 0, []],
+    `只等可观察条件的写法不应有任何诊断（实际错误 ${compliantSummary.errorCount}、警告 ${compliantSummary.warningCount}：${JSON.stringify(compliantSummary.messages)}）`);
+  // 预期 2（不应发生的变化）：可控时钟门面的定时器、超时竞赛、让出一轮事件循环与同步阻塞都不报
+  const boundarySummary = await f_lintProbeTest(boundaries.source);
+  assert.deepEqual([boundarySummary.errorCount, boundarySummary.warningCount, boundarySummary.messages], [0, 0, []],
+    `可控时钟门面定时器、超时竞赛、让出事件循环与同步阻塞不应有任何诊断（实际错误 ${boundarySummary.errorCount}、警告 ${boundarySummary.warningCount}：${JSON.stringify(boundarySummary.messages)}）`);
+  // 预期 3（红灯所在）：恰好 1 条 error，落在建立真实定时器的那一行
+  const timerSummary = await f_lintProbeTest(viaTimer.source);
+  assert.deepEqual(timerSummary.messages, [[viaTimer.lineOf(timerLine), 2]],
+    `测试代码直接用真实定时器推进场景应恰好报 1 条 error 并落在这一行（预期第 ${viaTimer.lineOf(timerLine)} 行，实际 ${JSON.stringify(timerSummary.messages)}）`);
+  // 配置证据：根配置里确有以 error 启用的睡眠 / 时钟类规则——以上行为核验以真实配置为依据
+  assert.ok(f_sleepClockRuleCount() > 0, '根配置应以 error 启用睡眠 / 时钟类测试规则（真实配置证据）');
+});
 // ---------- REQ-20261208-006：测试时间口径收紧的规则样例（应报错组为本轮新行为，当前红灯） ----------
 // 样例取自本轮真实踩到的写法：耗时用例的 500 毫秒真实定时器闸门（应报错）、直接安装/暂停
 // 页面时钟且暂停时刻与安装同刻的竞态写法（应报错）、lite-timer 与统一入口页面时钟用法
