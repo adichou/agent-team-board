@@ -26,7 +26,17 @@ const active=new Map();
 // REQ-20261201-010：命令被超时 / 信号打断（没有退出码）时抛出的错误带 unknown=true——推送
 // 一侧据此先查远端再决定按成功、重推还是「结果待核对」处理（SPEC-08）。
 const f_gitUnknown=(r)=>r.status===null||!!r.signal||['ETIMEDOUT','ESOCKETTIMEDOUT'].includes(String(r.error?.code||'')); // 超时 / 被信号打断：没有可信退出码
-const f_git=(root,...args)=>{const r=liteChildProcess.spawnSync('git', args,{cwd:root,encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024});if(r.status!==0)throw Object.assign(new i_AtbError(`git ${args[0]} 失败：${String(r.stderr||r.error||'').slice(0,1000)}`),{unknown:f_gitUnknown(r)});if(f_gitUnknown(r))throw Object.assign(new i_AtbError(`git ${args[0]} 结果不明：命令超时或被中断`),{unknown:true});return String(r.stdout||'').trim();};
+// BUG-20261210-004：失败原因摘要以「报错行」为准。npm publish 失败会先把几千字符的 Tarball
+// Contents 文件清单打到 stderr、git push 失败先打传输进度行（Enumerating / Writing objects 等），
+// 真实报错都排在末尾——旧实现从开头截断正好把报错丢掉，用户看到的是清单中段的两个半行（2.0.0
+// 发布现场即「npm notice 9.0kB …」）。提取口径：优先取命中报错前缀的行（npm 的 npm error 行；
+// git 的 error: / fatal: / hint: 与 ! 开头的远端拒绝标记），取不到报错行时退回 stderr 末尾内容；
+// 超长按现有 300 字摘要上限在末尾截断并以「…」标注（不在半行中间无声截断）；空输出沿用「未提供
+// 错误信息」兜底。git 末尾保留 4 行：报错块（拒绝行 / 原因行 / hint 提示）常有 3 行以上。
+const f_commandReason=(stderr,reErr,tailLines)=>{const lines=String(stderr||'').split('\n').map((l)=>l.trim()).filter(Boolean);const hits=lines.filter((l)=>reErr.test(l));const text=(hits.length?hits:lines.slice(-tailLines)).join('；')||'未提供错误信息';return text.length>300?`${text.slice(0,297)}…`:text;};
+const f_npmReason=(stderr)=>f_commandReason(stderr,/npm error/,2); // npm 报错行优先，取不到退回末两行
+const f_gitReason=(stderr)=>f_commandReason(stderr,/^(?:error|fatal|hint):|^! /,4); // git 拒绝块优先，取不到退回末四行
+const f_git=(root,...args)=>{const r=liteChildProcess.spawnSync('git', args,{cwd:root,encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024});if(r.status!==0)throw Object.assign(new i_AtbError(`git ${args[0]} 失败：${f_gitReason(String(r.stderr||r.error||''))}`),{unknown:f_gitUnknown(r)});if(f_gitUnknown(r))throw Object.assign(new i_AtbError(`git ${args[0]} 结果不明：命令超时或被中断`),{unknown:true});return String(r.stdout||'').trim();};
 // BUG-20260929-003：主分支名统一按 resolveMainBranch() 解析取用（REQ-20260916-005 的
 // main→master 回退，git-flow 同源）；解析为 null（空仓库等无基点）时回退 main——维持既有
 // rev-parse refs/heads/main 报错路径不变。覆盖冻结 mainSha、文档合并核验与条目包含性核验。
@@ -153,8 +163,6 @@ async function f_packToRunDir(dataDir,root,run){
 // REQ-20261127-003 结果不明识别（SPEC-04）：npm 超时 / 连接中断类错误代表响应未达、上传结果
 // 未知；其余（E403 禁止、EPUBLISHCONFLICT 冲突等）为仓库明确拒绝——保持未发布并展示原因（SPEC-03）。
 const f_NPM_UNKNOWN_RE=/ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|EAI_AGAIN|EPIPE|socket hang up|network/i;
-// 私有：npm 错误摘要（多行 stderr 取末两行，进度噪声不进界面）。
-const f_npmReason=(stderr)=>{const lines=String(stderr||'').split('\n').map((l)=>l.trim()).filter(Boolean);return (lines.slice(-2).join('；')||'未提供错误信息').slice(0,300);};
 // 私有：全量测试失败用例名列表（BUG-20261203-010 EXPECT-01：失败原因必须列出失败用例名，
 // 只报数量无法另单追踪）。最多列 5 个、超出以「等 N 个」收尾，整体截断到 300 字防刷屏。
 const f_failureNames=(failures)=>{
@@ -165,10 +173,12 @@ const f_failureNames=(failures)=>{
  return text.length>300?`${text.slice(0,297)}…`:text;
 };
 // 私有：执行 npm 命令（异步 execFile 门面，命令账本可观测）；非零回包不抛出，由调用方按
-// 明确失败 / 结果不明分派。
+// 明确失败 / 结果不明分派。BUG-20261210-004：失败回包不再从开头截断 stderr——npm publish 的
+// 真实报错排在输出末尾（前面是几千字符的文件清单），完整 stderr 供「明确拒绝 / 结果不明」判定
+//（f_NPM_UNKNOWN_RE）、提示摘要（f_npmReason）与失败运行记录留痕使用。
 async function f_npmExec(root,args){
  try{const r=await exec('npm',args,{cwd:root,encoding:'utf8',timeout:600000,maxBuffer:8*1024*1024});return {status:0,stdout:String(r.stdout||''),stderr:''};}
- catch(e){return {status:1,stdout:String(e.stdout||''),stderr:String(e.stderr||e.message||'').trim().slice(0,1000)};}
+ catch(e){return {status:1,stdout:String(e.stdout||''),stderr:String(e.stderr||e.message||'').trim()};}
 }
 // REQ-20261201-010（SPEC-06）：发布动作清单的五个步骤。键与界面 data-rel-step 一一对应；
 // status 取 pending / running / done / failed / skipped，detail 是成功或跳过时的说明，
@@ -231,9 +241,11 @@ async function f_publishNpm(dataDir,root,id,{precheck=false}={}){
  }
  const pub=await f_npmExec(root,['publish',npm.tarball,'--registry',npm.registry]);
  if(pub.status!==0&&!f_NPM_UNKNOWN_RE.test(pub.stderr)){
+  // BUG-20261210-004（EXPECT-02）：失败运行记录保留原始 stderr（开头清单片段 + 末尾完整报错行），
+  // 用户凭运行记录即可定位真实报错，不必另翻 ~/.npm/_logs/；页面提示仍取摘要（f_npmReason）。
   const message=`npm 发布失败：${f_npmReason(pub.stderr)}`;
   f_stepFailed(dataDir,id,'npm',message);
-  return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message};});
+  return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message,stderr:pub.stderr};});
  }
  if(pub.status===0){
   try{if(run.bldId)i_recordReleaseConfirm(dataDir,run.bldId,{runId:run.id});}
