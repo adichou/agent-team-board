@@ -29,6 +29,9 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
+// REQ-20261211-001：serve 等待的虚拟时钟驱动装配（进入虚拟时钟 + 「排空 → 推进 → 排空」逐轮驱动）
+import liteTimer from 'litenvi-node/lite-timer.mjs';
+import { i_mockServeClock, i_driveServeTicks } from '../../lib/serve-clock.mjs';
 
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI / 守护 / 命令模块子进程，
 // os 供 bin/atb 包装器的 sh 解释执行。
@@ -327,15 +330,19 @@ test('SC-BUG-20261209-003-01 命令模块下发命令使用服务同目录入口
 /**
  * 场景：beta 看板（源码入口、显式端口启动）经命令模块下发 serve：不带端口时按 beta 模式取缺省端口
  * 7777（拦截守护进程 spawn 直接观测其环境，端口不真绑），显式 --port 指向空闲端口时 serve 真实完成
- * 启动，模式始终为 beta（EXPECT-02）；调度配置的回执 CLI 路径与服务同目录入口一致（EXPECT-04 beta 侧）。
+ * 启动，模式始终为 beta（EXPECT-02）；调度配置的回执 CLI 路径与服务同目录入口一致（EXPECT-04 beta 侧）；
+ * REQ-20261211-001 起不带端口档的 serve 启动等待经 lite-timer 落在虚拟时钟上、逐轮驱动到退出，
+ * 不再真实等待约 5 秒，显式端口档保持真实落定。
  * 输入：【文件】内存卷中的 agent-team-board 项目与独立注册表；【命令】宿主终端工具以 node 源码入口
  *       serve（显式端口）起 beta 看板；【接口】命令模块两次下发 serve（一次不带端口、一次显式
- *       --port）与派发配置查询；【观测】守护进程 spawn 账本与真实空闲端口健康闸门。
- * 预期：不带端口的 serve 传给新守护进程 ATB_MODE=beta、ATB_PORT=7777（beta 缺省档，直接观察）；显式
- *       端口的 serve 传给新守护进程 ATB_MODE=beta、ATB_PORT=显式值；两次的守护进程入口都是服务同目录
- *       的 server.mjs，serve 子进程入口都是服务同目录 atb.mjs；显式端口档 serve 走完正常启动路径（探
- *       活通过、成功退出）；调度配置 atbCli 为源码入口绝对路径且文件真实存在。
- * 单号：BUG-20261209-003（EXPECT-02、EXPECT-04）。
+ *       --port）与派发配置查询；【时钟】不带端口档经 lite-timer 虚拟时钟（驱动后还原）；【观测】守护
+ *       进程 spawn 账本与真实空闲端口健康闸门。
+ * 预期：不带端口档的 serve 在虚拟时钟逐轮推进后退出（等待不再挂在原生定时器上），传给新守护进程
+ *       ATB_MODE=beta、ATB_PORT=7777（beta 缺省档，直接观察）；显式端口的 serve 传给新守护进程
+ *       ATB_MODE=beta、ATB_PORT=显式值；两次的守护进程入口都是服务同目录的 server.mjs，serve 子进程
+ *       入口都是服务同目录 atb.mjs；显式端口档 serve 走完正常启动路径（探活通过、成功退出）；调度
+ *       配置 atbCli 为源码入口绝对路径且文件真实存在。
+ * 单号：BUG-20261209-003（EXPECT-02、EXPECT-04）· REQ-20261211-001（SC-03，驱动方式修订）。
  */
 test('SC-BUG-20261209-003-02 命令模块下发serve仍为beta模式', async function testCommandServeStaysBeta(t) {
   const projectRoot = '/mock/atb-bug-20261209-003-beta-02';
@@ -354,10 +361,27 @@ test('SC-BUG-20261209-003-02 命令模块下发serve仍为beta模式', async fun
   assert.equal(ledger.daemonSpawns[0].env && ledger.daemonSpawns[0].env.ATB_MODE, 'beta', `看板守护进程环境 ATB_MODE 应为 beta：${JSON.stringify(ledger.daemonSpawns[0].env)}`);
   assert.equal(ledger.daemonSpawns[0].env && ledger.daemonSpawns[0].env.ATB_PORT, String(boardPort), `看板守护进程环境 ATB_PORT 应为显式端口：${JSON.stringify(ledger.daemonSpawns[0].env)}`);
   // 输入：命令模块不带端口下发 serve（拦截守护进程 spawn：端口不真绑、不起闸门，serve 探活失败后
-  // 自然退出，退出码不参与断言）
+  // 自然退出，退出码不参与断言）。REQ-20261211-001：该 serve 的启动等待经 lite-timer 落在虚拟时钟上，
+  // 按「排空 → 推进 200ms → 排空」逐轮驱动到退出；驱动结束后还原原生时钟——后续显式端口档仍按真实
+  // 时间经健康闸门应答落定，不受虚拟时钟影响（t_unmock 幂等，用例收尾的还原照常安全）。
   ledger.armDaemonIntercept(async () => {});
+  i_mockServeClock(t);
   const defaulted = await f_dispatchCli(boardPort, projectRoot, 'serve', []);
   assert.equal(defaulted.status, 200, `下发应被接受：${JSON.stringify(defaulted.json)}`);
+  assert.equal(ledger.dispatches.length, 1, '缺省端口下发应启动一个 serve 子进程');
+  let defaultedSettled = false;
+  const defaultedDone = Promise.resolve(ledger.dispatches[0].done);
+  defaultedDone.then(() => { defaultedSettled = true; }, () => { defaultedSettled = true; });
+  try {
+    // REQ-20261211-001：「排空 → 推进 200ms → 排空」逐轮驱动下发的 serve 启动等待到退出
+    await i_driveServeTicks(200, 30, () => defaultedSettled);
+    // 预期 2 前置（本单新行为）：serve 应在虚拟时钟逐轮推进后退出（等待仍挂原生定时器时推进无效，此断言红灯）
+    assert.ok(defaultedSettled, '缺省端口下发的 serve 应在虚拟时钟逐轮推进后退出（等待应挂在 lite-timer 上而非原生定时器）');
+  } finally {
+    // 驱动断言失败（等待仍挂在原生定时器）时兜底等下发的 serve 真实退出，再还原时钟
+    await Promise.race([defaultedDone.then(() => {}, () => {}), new Promise((resolve) => { setTimeout(resolve, 8000); })]);
+  }
+  liteTimer.t_unmock();
   const defaultedJob = await f_waitSettled(boardPort, projectRoot, ledger.dispatches[0].done);
   // 预期 2：不带端口的 serve 判定 beta 模式，缺省端口档 7777 直接观察（传给新守护进程的环境）
   assert.ok(defaultedJob && defaultedJob.running === false, `缺省端口下发应已落定：${JSON.stringify(defaultedJob)}`);
