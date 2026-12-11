@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261210-007 beta 模式网页标题演示</title>
+<style>
+  /* 全部样式内联，无外网依赖；配色对齐看板现有浅色主题与 REQ-20261206-002 演示页的手工近似值 */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2329; padding: 24px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .lead { color: #646a73; font-size: 13px; margin-bottom: 20px; line-height: 1.7; }
+  .demo-shell { background: #fff; border: 1px solid #e1e4e8; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  /* —— 模拟浏览器外壳：标签页条 —— */
+  .browser-chrome { background: #dee1e6; padding: 8px 12px 0; }
+  .tab-strip { display: flex; align-items: flex-end; gap: 6px; }
+  .tab { display: inline-flex; align-items: center; gap: 8px; max-width: 320px; padding: 8px 14px; border-radius: 8px 8px 0 0; background: #f1f3f4; color: #5f6368; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab.active { background: #fff; color: #1f2329; font-weight: 600; }
+  .tab .favicon { width: 12px; height: 12px; border-radius: 3px; background: #3370ff; flex: none; }
+  .tab .favicon.beta { background: #ff8800; }
+  .ghost-tab { display: inline-flex; align-items: center; gap: 8px; max-width: 220px; padding: 8px 14px; border-radius: 8px 8px 0 0; background: #f1f3f4; color: #9aa0a6; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* —— 看板顶栏复刻（header.topbar 的简化形态） —— */
+  .topbar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid #e1e4e8; background: #fff; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .logo-badge { display: inline-flex; align-items: center; gap: 4px; }
+  .logo { font-size: 20px; color: #3370ff; }
+  .poll { color: #34c724; font-size: 10px; }
+  .poll.off { color: #b42318; }
+  .brand-text { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-text h2 { font-size: 16px; font-weight: 600; white-space: nowrap; }
+  .beta-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: #ff8800; color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; cursor: help; user-select: none; }
+  .beta-badge.hidden-badge { display: none; }
+  .module-nav { display: flex; gap: 4px; margin-left: 8px; }
+  .view-tab { border: none; background: transparent; padding: 6px 12px; border-radius: 6px; font-size: 13px; color: #4e5969; cursor: default; }
+  .view-tab.active { background: #f2f3f5; color: #1f2329; font-weight: 600; }
+  .top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .btn { border: 1px solid #dcdfe4; background: #fff; color: #1f2329; border-radius: 6px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: #3370ff; border-color: #3370ff; color: #fff; }
+  /* —— 状态反馈区 —— */
+  .mode-strip { display: flex; gap: 24px; flex-wrap: wrap; padding: 12px 16px; background: #f7f8fa; border-bottom: 1px solid #e1e4e8; font-size: 13px; }
+  .mode-strip b { font-weight: 600; }
+  .kv { display: flex; gap: 6px; align-items: baseline; }
+  .kv .val { font-variant-numeric: tabular-nums; }
+  .kv .val.warn { color: #b42318; }
+  .demo-body { padding: 16px; display: grid; gap: 16px; }
+  .panel { border: 1px solid #e1e4e8; border-radius: 8px; padding: 14px; }
+  .panel h3 { font-size: 14px; margin-bottom: 8px; }
+  .panel p { font-size: 13px; color: #4e5969; line-height: 1.7; }
+  .switcher { display: flex; gap: 8px; flex-wrap: wrap; }
+  .switcher .btn[aria-pressed="true"] { background: #1f2329; border-color: #1f2329; color: #fff; }
+  .feedback { min-height: 38px; border-radius: 6px; padding: 8px 12px; font-size: 13px; line-height: 1.6; background: #f7f8fa; border: 1px solid #e1e4e8; }
+  .feedback.err { background: #feeeee; color: #b42318; border-color: #f5c2c0; }
+  .feedback.ok { background: #e8f7ee; color: #157347; border-color: #bfe8cf; }
+  code { background: #f2f3f5; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+  .note { font-size: 12px; color: #8a8f99; margin-top: 6px; line-height: 1.7; }
+</style>
+</head>
+<body>
+  <h1>beta 模式网页标题演示（REQ-20261210-007）</h1>
+  <p class="lead">本页模拟「浏览器外壳 + 看板顶栏」，演示本单要改的<b>标签页标题</b>如何随运行模式、界面语言与健康接口结论变化：beta 模式标题带 beta 字样，默认模式保持原标题；语言切换不丢字样；健康结论读取失败时回退、恢复后还原。所有交互在本页内模拟，不连接真实看板服务。</p>
+
+  <div class="demo-shell">
+    <!-- 模拟浏览器标签页条：活动标签的文字即本单要改的标签页标题 -->
+    <div class="browser-chrome">
+      <div class="tab-strip">
+        <span class="tab active" id="simTab"><span class="favicon" id="simFavicon"></span><span id="simTitle">智能体团队看板</span></span>
+        <span class="ghost-tab"><span class="favicon" style="background:#9aa0a6"></span><span id="ghostTitle">智能体团队看板</span></span>
+      </div>
+    </div>
+
+    <!-- 看板顶栏复刻：品牌区 + beta 徽标 + 模块页签 + 操作区 -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo-badge"><span class="logo">▦</span><span class="poll" id="pollDot">●</span></span>
+        <div class="brand-text">
+          <h2 id="brandTitle">智能体团队看板</h2>
+          <span id="betaBadge" class="beta-badge" title="beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目" tabindex="0">beta</span>
+        </div>
+      </div>
+      <nav class="module-nav">
+        <button type="button" class="view-tab active">需求</button>
+        <button type="button" class="view-tab">发布</button>
+        <button type="button" class="view-tab">任务</button>
+        <button type="button" class="view-tab">命令</button>
+        <button type="button" class="view-tab">设置</button>
+      </nav>
+      <div class="top-actions">
+        <button type="button" class="btn">管理项目</button>
+        <button type="button" class="btn">全局</button>
+        <button type="button" class="btn">＋ 新建</button>
+      </div>
+    </header>
+
+    <!-- 状态反馈条：随切换更新 -->
+    <div class="mode-strip">
+      <span class="kv"><b>运行模式：</b><span class="val" id="modeName">beta（源码启动）</span></span>
+      <span class="kv"><b>健康接口 mode：</b><span class="val" id="modeField">beta</span></span>
+      <span class="kv"><b>界面语言：</b><span class="val" id="langName">中文</span></span>
+      <span class="kv"><b>模拟标签页标题：</b><span class="val" id="titleEcho">智能体团队看板</span></span>
+    </div>
+
+    <div class="demo-body">
+      <section class="panel">
+        <h3>切换运行模式（模拟 atb serve 的启动方式）</h3>
+        <div class="switcher">
+          <button type="button" class="btn" id="btnBeta" aria-pressed="true">node scripts/atb.mjs serve（beta 模式）</button>
+          <button type="button" class="btn" id="btnDefault" aria-pressed="false">atb serve（默认模式）</button>
+        </div>
+        <p class="note" id="modeExplain">beta 模式：健康接口 mode=beta，标签页标题在基础标题后附加 beta 字样，顶栏同时显示既有 beta 徽标；默认模式：标题保持现状不加字样，徽标不渲染。</p>
+      </section>
+
+      <section class="panel">
+        <h3>切换界面语言（SC-03：语言切换不丢 beta 字样）</h3>
+        <div class="switcher">
+          <button type="button" class="btn" id="btnZh" aria-pressed="true">中文</button>
+          <button type="button" class="btn" id="btnEn" aria-pressed="false">English</button>
+        </div>
+        <p class="note" id="langExplain">真实页面上语言切换会整体覆写标题（中文「智能体团队看板」/ 英文「Agent Team Board」），本单要求覆写后 beta 字样仍保留：中文「智能体团队看板 beta」、英文「Agent Team Board beta」。</p>
+      </section>
+
+      <section class="panel">
+        <h3>健康接口故障开关（SC-04：读取失败回退、恢复还原）</h3>
+        <div class="switcher">
+          <button type="button" class="btn" id="btnHealthOk" aria-pressed="true">健康接口正常</button>
+          <button type="button" class="btn" id="btnHealthFail" aria-pressed="false">读取失败（/api/health 500）</button>
+        </div>
+        <p class="note" id="healthExplain">健康结论读取失败时模式未知：标题回退为无 beta 形态、徽标一并隐藏（与 REQ-20261206-002 徽标同口径），实时连接点变红；恢复后随下一次健康重拉还原。</p>
+      </section>
+
+      <section class="panel">
+        <h3>当前模拟状态</h3>
+        <div class="feedback" id="stateEcho" role="status" aria-live="polite"></div>
+        <p class="note">对照设计要点：① 标题与徽标共用健康结论、同步变化，不出现错位；② 只有 mode=beta 且读取成功才带 beta 字样；③ 标题在浏览器标签栏呈现，页面内部布局不变。</p>
+      </section>
+    </div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+  var state = { mode: 'beta', lang: 'zh', healthFail: false };
+  var el = function (id) { return document.getElementById(id); };
+  // 基础标题（中文原文为键；英文为翻译层产物）——与真实页面 scripts/web/index.html、scripts/web/i18n.js 同口径
+  var BASE_TITLE = { zh: '智能体团队看板', en: 'Agent Team Board' };
+  function render() {
+    var known = !state.healthFail;
+    var isBeta = known && state.mode === 'beta';
+    var base = BASE_TITLE[state.lang];
+    var title = isBeta ? base + ' beta' : base; // SC-04：失败即模式未知，回退无 beta 形态
+    // 模拟浏览器外壳：活动标签文字 = 标签页标题；beta 时标签页小图标同步换色便于对照
+    el('simTitle').textContent = title;
+    el('simFavicon').className = 'favicon' + (isBeta ? ' beta' : '');
+    // 幽灵标签演示「默认模式/失败态与别的看板重名」的痛点对照
+    el('ghostTitle').textContent = BASE_TITLE[state.lang];
+    // 页面顶栏：品牌区标题（页面内标题不变）与徽标随健康结论同步
+    el('brandTitle').textContent = base;
+    el('betaBadge').classList.toggle('hidden-badge', !isBeta);
+    el('pollDot').className = 'poll' + (known ? '' : ' off');
+    // 状态条
+    el('modeName').textContent = !known ? '未知（健康读取失败）' : (state.mode === 'beta' ? 'beta（源码启动）' : '默认（命令启动）');
+    el('modeField').textContent = !known ? '—' : (state.mode === 'beta' ? 'beta' : 'default');
+    el('modeField').className = 'val' + (!known ? ' warn' : '');
+    el('langName').textContent = state.lang === 'zh' ? '中文' : 'English';
+    el('titleEcho').textContent = title;
+    // 状态解读
+    var msg;
+    if (!known) {
+      msg = '健康接口读取失败：模式未知，标签页标题回退为「' + title + '」（不带 beta 字样），徽标隐藏；恢复后随下一次健康重拉还原。';
+    } else if (state.mode === 'beta') {
+      msg = 'beta 模式：标签页标题为「' + title + '」（基础标题后附加 beta 字样），顶栏徽标照常显示；语言' + (state.lang === 'zh' ? '中文' : '英文') + '下字样保留（SC-03）。';
+    } else {
+      msg = '默认模式：标签页标题保持「' + title + '」不加字样，与现状一致（SC-02）；徽标不渲染。';
+    }
+    var echo = el('stateEcho');
+    echo.textContent = msg;
+    echo.className = 'feedback' + (!known ? ' err' : (state.mode === 'beta' ? ' ok' : ''));
+    // 按钮按压态
+    el('btnBeta').setAttribute('aria-pressed', String(state.mode === 'beta'));
+    el('btnDefault').setAttribute('aria-pressed', String(state.mode === 'default'));
+    el('btnZh').setAttribute('aria-pressed', String(state.lang === 'zh'));
+    el('btnEn').setAttribute('aria-pressed', String(state.lang === 'en'));
+    el('btnHealthOk').setAttribute('aria-pressed', String(!state.healthFail));
+    el('btnHealthFail').setAttribute('aria-pressed', String(state.healthFail));
+  }
+  el('btnBeta').addEventListener('click', function () { state.mode = 'beta'; render(); });
+  el('btnDefault').addEventListener('click', function () { state.mode = 'default'; render(); });
+  el('btnZh').addEventListener('click', function () { state.lang = 'zh'; render(); });
+  el('btnEn').addEventListener('click', function () { state.lang = 'en'; render(); });
+  el('btnHealthOk').addEventListener('click', function () { state.healthFail = false; render(); });
+  el('btnHealthFail').addEventListener('click', function () { state.healthFail = true; render(); });
+  render();
+})();
+</script>
+</body>
+</html>
