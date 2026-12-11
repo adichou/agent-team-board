@@ -163,6 +163,31 @@ async function f_packToRunDir(dataDir,root,run){
 // REQ-20261127-003 结果不明识别（SPEC-04）：npm 超时 / 连接中断类错误代表响应未达、上传结果
 // 未知；其余（E403 禁止、EPUBLISHCONFLICT 冲突等）为仓库明确拒绝——保持未发布并展示原因（SPEC-03）。
 const f_NPM_UNKNOWN_RE=/ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|EAI_AGAIN|EPIPE|socket hang up|network/i;
+// 私有：去除 ANSI 转义序列（网页验证给 npm 套伪终端后 stdout 变终端，npm 会开启颜色输出）。
+const f_ANSI_RE=/\u001b\[[0-9;?]*[A-Za-z]/g;
+// REQ-20261210-005 两步验证识别：npm 对「需要一次性验证码」的 401 拒绝。属于仓库明确拒绝（不是
+// 结果不明），不转入「待核对」对账；失败时给 npm 步骤带 otpRequired 标记，发布页签据此呈现验证
+// 面板。验证码值与验证网址不落盘（SC-4）。
+// REQ-20261210-005（SC-1 共存轮收窄）：真实 npm 对一切 EOTP 失败输出规范化文案（error-message.js
+// 用固定文案替换原始消息）——「code EOTP 行 + 规范句」同时出现才认定两步验证；只有 EOTP 字样 /
+// one-time password 文案的输出不可能出自真实 npm，按既有明确失败路径呈现（与 BUG-20261210-004/005
+// 已确认用例共存）。
+const f_EOTP_CODE_RE=/^npm error code EOTP\b/m;
+const f_EOTP_SUMMARY_RE=/^npm error This operation requires a one-time password from your authenticator\./m;
+const f_isEotp=(stderr)=>{const s=String(stderr||'').replace(f_ANSI_RE,'');return f_EOTP_CODE_RE.test(s)&&f_EOTP_SUMMARY_RE.test(s);};
+// 私有：EOTP 错误摘要——取 npm error 行去前缀、去错误码行，保留完整原句。不沿用「末两行」
+// 截断口径：面板错误区需要完整展示「one-time password from your authenticator」与 --otp 指引句
+//（自行提取，不依赖失败原因截断的修复进度）。
+const f_eotpReason=(stderr)=>{const lines=String(stderr||'').replace(f_ANSI_RE,'').split('\n').map((l)=>l.trim()).filter((l)=>/^npm error/i.test(l)).map((l)=>l.replace(/^npm error/i,'').trim()).filter(Boolean).filter((l)=>!/^code\s/i.test(l));return (lines.join('；')||'npm 需要两步验证').slice(0,600);};
+// 私有：EOTP 拒绝收尾（REQ-20261210-005 SC-1）——npm 步骤失败并带 otpRequired 标记（持久化，
+// 重开页面面板仍在），运行保持失败终态、版本保持已发布，既有重试资格不变。
+function f_markEotp(dataDir,id,stderr){
+ const message=`npm 发布需要两步验证：${f_eotpReason(stderr)}`;
+ f_stepFailed(dataDir,id,'npm',message);
+ f_stepPatch(dataDir,id,'npm',{otpRequired:true});
+ return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message,kind:'eotp'};});
+}
+// f_npmReason 摘要函数已上移到文件头部 f_commandReason 处（BUG-20261210-004：npm 报错行优先）。
 // 私有：全量测试失败用例名列表（BUG-20261203-010 EXPECT-01：失败原因必须列出失败用例名，
 // 只报数量无法另单追踪）。最多列 5 个、超出以「等 N 个」收尾，整体截断到 300 字防刷屏。
 const f_failureNames=(failures)=>{
@@ -241,6 +266,9 @@ async function f_publishNpm(dataDir,root,id,{precheck=false}={}){
  }
  const pub=await f_npmExec(root,['publish',npm.tarball,'--registry',npm.registry]);
  if(pub.status!==0&&!f_NPM_UNKNOWN_RE.test(pub.stderr)){
+  // REQ-20261210-005（SC-1）：两步验证被拒——npm 步骤带 otpRequired 标记，发布页签呈现验证面板；
+  // 版本保持已发布、运行失败终态、既有重试资格不变。
+  if(f_isEotp(pub.stderr))return f_markEotp(dataDir,id,pub.stderr);
   // BUG-20261210-004（EXPECT-02）：失败运行记录保留原始 stderr（开头清单片段 + 末尾完整报错行），
   // 用户凭运行记录即可定位真实报错，不必另翻 ~/.npm/_logs/；页面提示仍取摘要（f_npmReason）。
   const message=`npm 发布失败：${f_npmReason(pub.stderr)}`;
@@ -255,6 +283,120 @@ async function f_publishNpm(dataDir,root,id,{precheck=false}={}){
  }
  console.warn('npm 发布响应不明（超时 / 中断），转入仓库对账');
  return f_npmReconcile(dataDir,root,id);
+}
+// 私有：两步验证重试的公共校验（REQ-20261210-005）——只在 npm 被 EOTP 拒绝后可用；产物沿用
+// 同一 tarball（不重新打包）、前四步不重做。校验失败抛错由路由按请求失败反馈。
+function f_otpTargetRun(dataDir,id){
+ f_assertIdle(dataDir,id);
+ const run=i_readRun(dataDir,id);
+ if(!run.npm?.registry)throw new i_AtbError('该发布未配置 npm 仓库，无需两步验证');
+ if(run.status==='succeeded')throw new i_AtbError('该版本已发布，无需再验证');
+ if(!(Array.isArray(run.steps)?run.steps:[]).some((s)=>s.key==='npm'&&s.otpRequired))throw new i_AtbError('本次发布不需要两步验证');
+ if(!run.npm.tarball||!fs.statSync(run.npm.tarball,{throwIfNoEntry:false})?.isFile())throw new i_AtbError('发布产物缺失：请重新预检并发布后再完成验证');
+ return run;
+}
+// 私有：验证执行前的运行复位（REQ-20261210-005 SC-2）——运行回到进行中、npm 步骤进行中，
+// 结束后进入终态；otpRequired 标记保留在步骤上。
+function f_otpRestart(dataDir,id){
+ i_updateRun(dataDir,id,r=>{r.status='running';r.error=null;r.npmPending=false;});
+ f_stepRunning(dataDir,id,'npm');
+ return i_readRun(dataDir,id);
+}
+// 内部：验证器验证码重试（REQ-20261210-005 SC-2 / SC-5）——以 `--otp=<验证码>` 只重跑 npm 步，
+// 不重新预检、不重新二次确认（本运行的确认在发布时已完成）。验证码只进 npm 命令行参数，不写
+// 运行记录（SC-4 同口径）；本地仅校验非空，格式由 npm 校验并如实反馈，可换码重试。
+export async function i_verifyNpmOtp(dataDir,root,id,otp){
+ const code=String(otp||'').trim();
+ if(!code)throw new i_AtbError('请输入验证码');
+ const run=f_otpTargetRun(dataDir,id);
+ const key=`${dataDir}:${id}`;active.set(key,true);
+ try{
+  f_otpRestart(dataDir,id);
+  const npm=i_readRun(dataDir,id).npm;
+  const pub=await f_npmExec(root,['publish',npm.tarball,'--registry',npm.registry,`--otp=${code}`]);
+  if(pub.status===0){
+   try{if(run.bldId)i_recordReleaseConfirm(dataDir,run.bldId,{runId:run.id});}
+   catch(e){console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`);return f_npmReconcile(dataDir,root,id);}
+   f_stepDone(dataDir,id,'npm',`${npm.name}@${npm.version}`);
+   return i_updateRun(dataDir,id,r=>{r.status='succeeded';r.error=null;});
+  }
+  if(f_isEotp(pub.stderr))return f_markEotp(dataDir,id,pub.stderr);
+  if(!f_NPM_UNKNOWN_RE.test(pub.stderr)){
+   const message=`npm 发布失败：${f_npmReason(pub.stderr)}`;
+   f_stepFailed(dataDir,id,'npm',message);
+   return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message};});
+  }
+  console.warn('npm 发布响应不明（超时 / 中断），转入仓库对账');
+  return f_npmReconcile(dataDir,root,id);
+ }finally{active.delete(key);}
+}
+// REQ-20261210-005 网页验证（SC-3 / SC-4 / SC-6 / SC-7 / SC-8）：经 macOS script 命令给 npm 套
+// 伪终端（stdin/stdout 均为终端时 npm 才会走网页验证），`--browser=false` 让 npm 只交出网址、
+// 不自行打开浏览器。执行经 lite-child_process 命令门面（命令账本可观测），不引入进程内 PTY 库。
+// 验证网址只保存在内存（f_webAuths），等待期间经状态 / 运行接口附带返回；运行结束、取消或服务
+// 重启即消失，任何磁盘文件（run.json、日志）都不含网址与验证码（SC-4 隐私边界）。
+const f_webAuths=new Map(); // 运行编号 → { child, timer, url, timedOut }
+// 内部：运行在途网页验证的状态（状态 / 运行接口在等待期间附带 otp 字段——网址未解析出时为
+// 空对象；不在等待返回 null，运行结束后不再附带）。
+export function i_otpStateOf(id){const st=f_webAuths.get(String(id));if(!st)return null;return {...(st.url?{url:st.url}:{})};}
+// 私有：从 npm 输出解析「Authenticate your account at:」之后的验证网址（容忍 ANSI 转义）。
+const f_authUrlOf=(text)=>{const m=String(text||'').replace(f_ANSI_RE,'').match(/Authenticate your account at:\s*\n?\s*(https?:\/\/\S+)/i);return m?m[1]:null;};
+// 私有：落盘用输出清洗——去 ANSI 并丢弃验证网址相关行（SC-4：网址不进运行记录与日志）。
+const f_sanitizedOutput=(text)=>String(text||'').replace(f_ANSI_RE,'').split('\n').filter((l)=>!/Authenticate your account at:|https?:\/\//i.test(l)).join('\n');
+// 私有：网页验证等待上限（毫秒）——发布配置 npmWebAuthTimeoutMs，缺省 600000（与 npm 步既有
+// 命令超时一致）。
+const f_webAuthTimeoutMs=()=>{let ms;try{ms=Number(i_readConfig().npmWebAuthTimeoutMs);}catch{ms=0;}return Number.isFinite(ms)&&ms>0?ms:600000;};
+// 内部：网页验证入口（REQ-20261210-005 SC-3）——以终端方式重新执行 npm 发布并等待用户在浏览器
+// 完成安全密钥验证。退出 0 即成功落盘（网页验证中的重试由 npm 内部完成，直接 npm 上传恰好一次）；
+// 被取消（信号）置为已取消、超时置为失败、非 0 退出如实反馈 npm 输出（没有给出网址时附「改用
+// 验证码」提示，SC-6）。等待期间可取消（SC-7），等待上限可配置（SC-8）。
+export async function i_startNpmWebAuth(dataDir,root,id){
+ const run=f_otpTargetRun(dataDir,id);
+ const key=`${dataDir}:${id}`;active.set(key,true);
+ try{
+  f_otpRestart(dataDir,id);
+  const npm=i_readRun(dataDir,id).npm;
+  const child=liteChildProcess.spawn('script',['-q','/dev/null','npm','publish',npm.tarball,'--registry',npm.registry,'--browser=false'],{cwd:root,encoding:'utf8'});
+  const st={child,timer:null,url:null,timedOut:false};
+  f_webAuths.set(id,st);
+  const finished=new Promise((resolve)=>{
+   let out='',err='';
+   child.stdout?.on('data',(chunk)=>{out+=chunk;st.url=f_authUrlOf(out)||st.url;});
+   child.stderr?.on('data',(chunk)=>{err+=chunk;});
+   child.once('error',(e)=>{err+=`\n${String(e?.message||e)}`;});
+   child.once('close',(code,signal)=>resolve({code,signal,out,err}));
+  });
+  st.timer=setTimeout(()=>{st.timedOut=true;try{child.kill('SIGTERM');}catch(e){console.warn(`网页验证超时终止进程失败：${e.message}`);}},f_webAuthTimeoutMs());
+  const {code,signal,out,err}=await finished;
+  clearTimeout(st.timer);
+  f_webAuths.delete(id);
+  const cur=i_readRun(dataDir,id);
+  if(cur.status!=='running')return cur; // 取消 / 服务恢复已给出定论：不改写终态
+  if(st.timedOut){ // SC-8：等待超时——须先于信号分支判定：超时路径 kill('SIGTERM') 后 close 同样带 signal，先判会误落已取消
+   const message='验证等待超时：可重试网页验证或改用验证码方式';
+   f_stepFailed(dataDir,id,'npm',message);
+   return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message,kind:'otp-timeout'};});
+  }
+  if(signal){ // 进程被终止（非超时的信号退出）：运行置为已取消；版本保持已发布（released 已完成，确认回退为无操作）
+   f_stepFailed(dataDir,id,'npm','网页验证已取消');
+   const canceled=i_updateRun(dataDir,id,r=>{r.status='canceled';});
+   f_rollbackConfirm(dataDir,canceled);
+   return canceled;
+  }
+  if(code===0){
+   try{if(run.bldId)i_recordReleaseConfirm(dataDir,run.bldId,{runId:run.id});}
+   catch(e){console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`);return f_npmReconcile(dataDir,root,id);}
+   f_stepDone(dataDir,id,'npm',`${npm.name}@${npm.version}`);
+   return i_updateRun(dataDir,id,r=>{r.status='succeeded';r.error=null;});
+  }
+  // 非 0 退出：npm 输出如实反馈（网址相关行不落盘）；没有给出验证网址（如仅支持验证器验证码的
+  // 经典 OTP 账号）时附改用验证码的提示（SC-6）。
+  const output=f_sanitizedOutput(`${out}\n${err}`).trim();
+  const reason=output?f_npmReason(output):'npm 未提供错误信息';
+  const message=st.url?`网页验证未完成：${reason}`:`网页验证未完成：${reason}。该账号可能仅支持验证器验证码，请改用验证码方式`;
+  f_stepFailed(dataDir,id,'npm',message);
+  return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message,kind:'web-auth'};});
+ }finally{active.delete(key);}
 }
 // REQ-20261201-009：动作清单第①步「main 全量测试」的真实执行（替代 REQ-20261201-010 落地时的
 // 简化口径）。有没有 test 脚本以 main 引用上的 package.json 为准：没有（含非 Node 项目）按已跳过
@@ -643,7 +785,21 @@ export async function i_start(dataDir,root,id,token){
   return {run:fin};
  }finally{active.delete(key);}
 }
-export function i_cancel(dataDir,id){const run=i_updateRun(dataDir,id,r=>{if(['running','prechecking'].includes(r.status))r.cancelRequested=true;else if(r.status!=='succeeded')r.status='canceled';});if(run.status==='canceled')f_rollbackConfirm(dataDir,run);return run;}
+export function i_cancel(dataDir,id){
+ // REQ-20261210-005（SC-7）网页验证等待中的取消：终止 npm 进程（进程收到 SIGTERM 结束）、运行
+ // 直接置为已取消；已发布的版本不回退（released 步已完成时确认回退为无操作），可从面板重新发起。
+ const web=f_webAuths.get(id);
+ if(web){
+  try{web.child.kill('SIGTERM');}catch(e){console.warn(`终止网页验证进程失败（继续取消流程）：${e.message}`);}
+  const run=i_updateRun(dataDir,id,r=>{if(r.status==='running')r.status='canceled';});
+  f_stepFailed(dataDir,id,'npm','网页验证已取消');
+  f_rollbackConfirm(dataDir,run);
+  return i_readRun(dataDir,id);
+ }
+ const run=i_updateRun(dataDir,id,r=>{if(['running','prechecking'].includes(r.status))r.cancelRequested=true;else if(r.status!=='succeeded')r.status='canceled';});
+ if(run.status==='canceled')f_rollbackConfirm(dataDir,run);
+ return run;
+}
 // REQ-20261201-010：服务中断恢复时，动作清单里「进行中」的那一步记为失败（不残留假结果）；
 // 已置为已发布而 npm 结果不明的运行保留已发布（确认锁不回退，见 build-store 的失败口径）。
 // REQ-20261201-009（SPEC-07）：中断发生在 main 全量测试中时，原因写固定文案、测试项回到未测试

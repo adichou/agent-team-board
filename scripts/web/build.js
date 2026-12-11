@@ -1014,6 +1014,20 @@ const ATBBuild = (() => {
     return buildActions().doNpmQuery(...arguments);
   }
 
+  // REQ-20261210-005 npm 两步验证出口：网页验证（终端方式重跑 npm 发布，等待期间呈现验证网址）
+  // 与验证器验证码提交（--otp 只重跑 npm 步）；等待期间的取消沿用既有运行取消动作。
+  async function doNpmWebAuth() {
+    return buildActions().doNpmWebAuth(...arguments);
+  }
+
+  async function doNpmOtpSubmit() {
+    return buildActions().doNpmOtpSubmit(...arguments);
+  }
+
+  async function doNpmWebAuthCancel() {
+    return buildActions().doNpmWebAuthCancel(...arguments);
+  }
+
   function refreshReleasePane() {
     return buildActions().refreshReleasePane(...arguments);
   }
@@ -1421,6 +1435,31 @@ const ATBBuild = (() => {
     return released?.status === 'done' && run.status === 'failed' ? npm : null;
   }
 
+  // REQ-20261210-005 两步验证面板（npm 步骤带 otpRequired 标记时呈现于动作清单下方）：说明文案
+  // + npm 的 EOTP 提示原文（错误区 role=alert）+ 两个入口（网页验证按钮 / 验证码输入与提交）。
+  // run.otp 存在时是网页验证等待态：两个入口禁用（不并发两条发布进程）、呈现「取消等待」与
+  // 验证网址链接（otp.url，新窗口打开 npm 验证页）。验证码输入草稿保存在 rel.otpCode（重渲染
+  // 回填防丢字，错误码可改可再提交）；面板内即时提示 rel.otpHint 优先于 npm 错误原文展示。
+  function renderOtpPanel(v, run, rel) {
+    const npmStep = (run.steps || []).find((s) => s.key === 'npm') || {};
+    const waiting = !!run.otp;
+    const errText = rel?.otpHint || npmStep.error || '';
+    const disabled = waiting ? ' disabled' : '';
+    const wait = waiting ? `<p class="small" data-rel-otp-wait>等待你在浏览器完成验证…</p>
+      ${run.otp?.url ? `<p class="small" data-rel-otp-url>验证网址：<a href="${i_esc(run.otp.url)}" target="_blank" rel="noopener">${i_esc(run.otp.url)}</a></p>` : ''}
+      <p><button type="button" class="btn small" data-rel-otp-cancel>取消等待</button></p>` : '';
+    return `<section class="bld-otp-panel" data-rel-otp-panel>
+      <h4>npm 需要两步验证</h4>
+      <p class="small">你的 npm 账号开启了两步验证，完成一次验证后上传会自动继续</p>
+      ${errText ? `<p class="meta err small" role="alert" data-rel-otp-error>${i_esc(errText)}</p>` : ''}
+      ${wait}
+      <p><button type="button" class="btn small primary" data-rel-otp-web${disabled}>用安全密钥完成验证（浏览器验证）</button></p>
+      <p class="muted small">或输入验证器验证码</p>
+      <p><input type="text" class="bld-otp-code" data-rel-otp-code placeholder="6 位验证码或恢复码"${disabled} value="${i_esc(rel?.otpCode || '')}" />
+        <button type="button" class="btn small" data-rel-otp-submit${disabled}>验证并继续上传</button></p>
+    </section>`;
+  }
+
   /* ---------- BUG-20260928-012 发布页签渲染（运行记录展示模块已删除：直线流程 + 结果面板） ---------- */
 
   // BUG-20260928-012：发布区收敛为唯一「发布」主按钮（BUG-20260928-002 口径保留）——点击
@@ -1524,9 +1563,12 @@ const ATBBuild = (() => {
     }
     if (runs.some((r) => ['running', 'prechecking'].includes(r.status)) || pending) {
       // REQ-20261201-010：执行中显示动作清单当前进度；REQ-20261201-009：main 全量测试进行中时
-      // 额外显示「正在测试 · 已用」一行（离开再回来按服务端运行记录重新渲染）
+      // 额外显示「正在测试 · 已用」一行（离开再回来按服务端运行记录重新渲染）。
+      // REQ-20261210-005：网页验证等待中（服务端在在途运行上附带 otp 字段）额外呈现等待态面板：
+      // 验证网址链接 + 取消等待，两个入口禁用（不并发两条发布进程）。
       const activeRun = runs.find((r) => ['running', 'prechecking'].includes(r.status)) || pending;
-      return pane(`${activeRun?.steps?.length ? renderRelSteps(activeRun.steps) : ''}${renderMainTest(activeRun, rel)}`);
+      const otpWait = activeRun && !pending && activeRun.otp;
+      return pane(`${activeRun?.steps?.length ? renderRelSteps(activeRun.steps) : ''}${renderMainTest(activeRun, rel)}${otpWait ? renderOtpPanel(v, activeRun, rel) : ''}`);
     }
     const failedRun = runs.find((r) => r.status === 'failed');
     const npmOutcome = npmStepOutcome(failedRun);
@@ -1543,6 +1585,11 @@ const ATBBuild = (() => {
       const errMsg = failedStep?.error || failedRun.error?.message || null;
       const stepsHtml = failedRun.steps?.length ? renderRelSteps(failedRun.steps) : '';
       if (npmOutcome) {
+        // REQ-20261210-005（SC-1）：npm 被 EOTP 拒绝——版本保持已发布，呈现两步验证面板
+        //（网页验证入口 + 验证码输入），错误区如实显示 npm 的提示原文（自行提取，重开页面仍在）。
+        if (npmOutcome.otpRequired) {
+          return pane(`${stepsHtml}${renderOtpPanel(v, failedRun, rel)}`);
+        }
         // REQ-20261201-010（SPEC-05-1）：版本保持已发布，只重发 npm。BUG-20261210-005（EXPECT-01）：
         // 确定失败形态同样提供「查询版本」收口入口——人工已在外部发布同一版本时向仓库核对即可完成，
         // 「重试」在上传前也会先查询仓库（EXPECT-02）；确认弹窗开着时查询入口由弹窗独占，不在面板重复渲染。
@@ -1560,6 +1607,15 @@ const ATBBuild = (() => {
         ${renderMainTest(failedRun, rel)}
         <p><button type="button" class="btn small primary" data-rel-retry-publish="${i_esc(v.id)}">重试</button>
           <span class="muted small">版本保持未发布。解决后点「重试」（重新检查 → 确认，不跳过确认），从失败的一步继续，已成功的动作不重做。</span></p>`);
+    }
+    // REQ-20261210-005（SC-7）：网页验证等待中被取消的运行——动作清单与验证面板如实保留，
+    // 可从面板重新发起验证（直接重跑 npm 步，不需要重新检查与确认）；已发布的版本不回退。
+    const canceledOtpRun = runs.find((r) => r.status === 'canceled'
+      && (r.steps || []).some((s) => s.key === 'npm' && s.otpRequired));
+    if (canceledOtpRun) {
+      return pane(`${canceledOtpRun.steps?.length ? renderRelSteps(canceledOtpRun.steps) : ''}
+        <p class="meta small" role="status">发布已取消：网页验证等待中被取消，已完成的步骤与「已发布」状态保持不变。</p>
+        ${renderOtpPanel(v, canceledOtpRun, rel)}`);
     }
     // REQ-20260929-002：不构建产品源码、不构建官网（行为保持不变）；REQ-20261201-010：确认后先跑
     // main 全量测试、推送 main 与 dev，都成功才置为已发布，再发布到 npm（已配置的项目）。
@@ -4099,6 +4155,23 @@ ${langsField}
     for (const i_el of view.querySelectorAll('[data-rel-query]')) {
       i_el.addEventListener('click', () => doNpmQuery(i_el.dataset.relQuery));
     }
+    // REQ-20261210-005 两步验证面板：网页验证入口 / 验证码提交（输入值随 rel.otpCode 回写防重渲染
+    // 丢字）/ 取消等待（既有运行取消动作）
+    for (const i_el of view.querySelectorAll('[data-rel-otp-web]')) {
+      i_el.addEventListener('click', () => doNpmWebAuth());
+    }
+    for (const i_el of view.querySelectorAll('[data-rel-otp-code]')) {
+      i_el.addEventListener('input', () => {
+        const relNow = relOf(selVersion() || {});
+        if (relNow) relNow.otpCode = i_el.value;
+      });
+    }
+    for (const i_el of view.querySelectorAll('[data-rel-otp-submit]')) {
+      i_el.addEventListener('click', () => doNpmOtpSubmit(i_el.closest('[data-rel-otp-panel]')?.querySelector('[data-rel-otp-code]')?.value));
+    }
+    for (const i_el of view.querySelectorAll('[data-rel-otp-cancel]')) {
+      i_el.addEventListener('click', () => doNpmWebAuthCancel());
+    }
     q('#bldPublishWrap')?.addEventListener('click', (e) => {
       if (e.target?.id === 'bldPublishWrap') closePublishFlow();
     });
@@ -4417,6 +4490,8 @@ ${langsField}
     // BUG-20260915-014：详情「正式发布」步接缝（运行记录展示模块已删除）；
     // REQ-20260920-003 更名 setDetailTab → setStep（五步流程）
     setStep, openReleaseTab, refreshReleasePane,
+    // REQ-20261210-005：npm 两步验证接缝（网页验证 / 验证码提交 / 取消等待）
+    doNpmWebAuth, doNpmOtpSubmit, doNpmWebAuthCancel,
     // REQ-20260920-003：发布流程接缝（推送 / 官网检测）；
     // REQ-20260921-008：文档编写页流水线接缝（刷新 / AI 总结 / 审查对话框 / 提交）；
     // REQ-20260921-012：AI 翻译接缝（BUG-20260926-002：整体审查完结接缝随阶段去除）
