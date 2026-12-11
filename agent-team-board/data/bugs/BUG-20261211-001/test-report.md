@@ -32,8 +32,14 @@ ok 2 - SC-TR-02 输出截断但全部通过时仍说明已截断
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-11T23:27:15.418Z · /Users/adichou/Documents/src/agent-team-board · a02027baecf91fb3ca15a30b4e33c676fd9255a2 · `node --test --test-name-pattern ^(?:SC-TR-02 输出截断但全部通过时仍说明已截断|SC-TR-01 输出截断且有失败用例时如实报告测试失败)$ scripts/tests/ui/tasks/cron-truncated-output-bug-20261201-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-TR-01 输出截断且有失败用例时如实报告测试失败
+ok 2 - SC-TR-02 输出截断但全部通过时仍说明已截断
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261211-001/1797031541884-8db7c827`。
