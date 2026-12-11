@@ -288,6 +288,9 @@ export function i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId }) {
       prev.state = 'active';
       prev.targetBranch = targetBranch;
       delete prev.reason;
+      // BUG-20261210-002：起点提交的语义是「最近一次认领时目标分支最新提交」——退回停放后
+      // 重新认领不再沿用首次认领的旧值；同步是否成功不影响起点（认领事实已发生）。
+      prev.baseCommit = targetTip;
       const prior = f_gitRaw(wtPath, ['rev-parse', 'HEAD']);
       const priorHead = prior.status === 0 ? prior.stdout.trim() : null;
       let syncConflicts = [];
@@ -339,7 +342,9 @@ export function i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId }) {
     state: 'active',
     reason: null,
     targetBranch,
-    baseCommit: prev?.baseCommit || targetTip,
+    // BUG-20261210-002：重建出的工作区内容本就来自 targetTip（工作分支缺失时建在 targetTip、
+    // 残留时已硬重置到 targetTip），起点直接取 targetTip，不再沿用旧记录值。
+    baseCommit: targetTip,
     createdAt: prev && prev.createdAt ? prev.createdAt : f_nowIso(),
   };
   let syncConflicts = [];
