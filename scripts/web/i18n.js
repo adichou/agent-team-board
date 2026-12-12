@@ -506,7 +506,7 @@ const EN = {
   '正在执行发布动作…': 'Running release actions…',
   // BUG-20261208-002：说明句删除「不构建产品源码、不构建官网仓库」，键随新文案同步；页面侧把
   // 「尚未发布。」拆为独立节点后，长句文本节点与本键精确匹配，英文界面才真正翻译（此前永不命中）。
-  '点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），前一步成功才做下一步；发布时间取置为已发布那一步的时点。': 'Click "Release": checks run first — any failure is reported clearly and publishing stops. After all checks pass and you confirm, the actions run in order: full test suite on main, push main and dev to origin, mark the version plan "Published", then publish to npm (skipped when npm is not configured). Each step starts only after the previous one succeeds. The release time is taken when the plan is marked "Published".',
+  '点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、写回版本号并提交、打包、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），前一步成功才做下一步；发布时间取置为已发布那一步的时点。': 'Click "Release": checks run first — any failure is reported clearly and publishing stops. After all checks pass and you confirm, the actions run in order: full test suite on main, write the version back and commit, pack, push main and dev to origin, mark the version plan "Published", then publish to npm (skipped when npm is not configured). Each step starts only after the previous one succeeds. The release time is taken when the plan is marked "Published".',
   '✕ 检查未通过，未进入发布': '✕ Checks failed — publishing not started',
   '✓ 检查已全部通过，请二次确认': '✓ All checks passed — confirm to publish',
   '✓ 发布已开始，执行结束后在本页显示结果': '✓ Release started — the result will appear here when it finishes',
@@ -2706,6 +2706,17 @@ const EN_DYNAMIC = {
   '推送 ◇ 到 origin': 'Push $1 to origin',
   '推送 dev 到 origin': 'Push dev to origin',
   '版本计划置为已发布': 'Mark version plan as published',
+  // REQ-20261212-005 发布动作清单新增两步（写回版本号并提交、打包）：步骤标签 / 跳过说明 / 说明文案
+  '写回版本号并提交': 'Write back the version and commit',
+  '打包': 'Pack',
+  '项目没有 package.json，不写回版本号': 'No package.json in the project — the version is not written back',
+  '项目没有 package.json，不打包': 'No package.json in the project — nothing is packed',
+  '◇ → ◇ · 已提交': '$1 → $2 · committed',
+  '已是 ◇，不改动': 'Already $1 — no change',
+  // REQ-20261212-005 确认窗发布计划：写回一行说明由看板提交，打包排在写回之后
+  '回写版本号到 ◇（◇ → ◇，由看板提交）': 'Write the version back to $1 ($2 → $3; committed by the board)',
+  '回写版本号到 ◇（已是 ◇，不改动）': 'Write the version back to $1 (already $2 — no change)',
+  '执行 npm pack 生成 ◇': 'Run npm pack to build $1',
   '项目未配置 test 脚本': 'No test script configured in the project',
   '项目未配置 npm 仓库': 'No npm registry configured in the project',
   '本地版本包已生成，未配置 npm 仓库': 'Local package built; no npm registry configured',
