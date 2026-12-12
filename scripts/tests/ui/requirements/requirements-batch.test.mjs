@@ -256,6 +256,8 @@ test('SC-REQ-BATCH-09 文件写入部分失败与精确重试', async function t
     assert.equal(f.environment.fs.readTextFile(file), before, '失败项状态和历史必须逐字不变');
     await expect(i_row(f, b.id).getByRole('checkbox'), "SC-REQ-BATCH-09 文件写入部分失败与精确重试：t_row(f, b.id).getByRole('checkbox')").toBeChecked();
   } finally { remove(); }
+  // 输入：等上一轮流转彻底收尾（刷新返回后菜单才收起，触发按钮回到未展开）再重新展开菜单
+  await expect(f.page.locator(i_SEL.batchMenuToggle), "SC-REQ-BATCH-09 上一轮流转应收尾（菜单收起）：f.page.locator(t_SEL.batchMenuToggle)").toHaveAttribute('aria-expanded', 'false');
   await i_openBatchMenu(f);
   await f.page.locator(i_SEL.acceptSelectedButton).click();
   await expect.poll(() => i_readState(f, b.id).status, { message: "SC-REQ-BATCH-09 文件写入部分失败与精确重试：() => t_readState(f, b.id).status" }).toBe('accepted');
