@@ -1,16 +1,17 @@
 // 设置页左栏分类 + 单屏面板：导航切换、草稿保留、响应式与局部失败重试（REQ-20261031-001 单屏面板化）。
 // 代码规范已去配置化（规则以项目 eslint.config.mjs 接线为准），设置页不再提供规则面板；
-// REQ-20261210-006 起「官网配置」入口随页面下线移除，左栏收敛为四类分区。
+// REQ-20261210-006 起「官网配置」入口随页面下线移除；REQ-20261210-013 起左栏为五类分区
+// （任务流程/定时发布/上架目标/Git 工作流/数据布局，计数断言随 BUG-20261212-002 由四修订为五）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { i_openSettings } from '../../lib/setting_util.mjs';
 import { i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
-/** 场景：四个面板点按切换，跨面板切换保留未保存草稿且不保存。
+/** 场景：面板点按切换，跨面板切换保留未保存草稿且不保存。
  * 输入：【界面】编辑自动计划草稿并跨面板往返；再在上架目标面板选择 App Store 单选并跨面板往返。
- * 预期：四个分类均可切换且互不重叠、无「官网配置」入口；点按切换保留自动计划草稿；单选草稿由模型承载，重绘与跨面板往返后仍保留；任务设置与上架目标保存接口均无请求。
- * 单号：REQ-20261031-001；单号：REQ-20261210-006（「官网配置」入口随页面下线移除，面板数 5→4，官网草稿段改为上架目标单选；单选 change 触发整页重绘属上架目标分区既有交互（SC-3 禁改），自动计划草稿断言置于单选操作之前，重绘路径上只断言模型承载的单选草稿）。 */
+ * 预期：左栏五个分类入口齐备且互不重叠、无「官网配置」入口；点按切换保留自动计划草稿；单选草稿由模型承载，重绘与跨面板往返后仍保留；任务设置与上架目标保存接口均无请求。
+ * 单号：REQ-20261031-001；单号：REQ-20261210-006（「官网配置」入口随页面下线移除，面板数 5→4，官网草稿段改为上架目标单选；单选 change 触发整页重绘属上架目标分区既有交互（SC-3 禁改），自动计划草稿断言置于单选操作之前，重绘路径上只断言模型承载的单选草稿）；单号：BUG-20261212-002（REQ-20261210-013 按确认规格在「任务流程」后新增「定时发布」第五分区，分区计数断言 4→5 属确认布局的如实更新，官网下线与其余断言原样保留）。 */
 test('SC-SETTINGS-LAYOUT-01 面板切换保留未保存输入', async function testSettingsPanelSwitchKeepsDrafts(t) {
   const f = await i_openSettings(t);
   // 等左栏分类导航渲染落定再清点
@@ -19,8 +20,8 @@ test('SC-SETTINGS-LAYOUT-01 面板切换保留未保存输入', async function t
     return !!nav && nav.querySelectorAll('button').length > 0;
   }, null, { timeout: 20_000 });
   const nav = f.page.getByRole('navigation', { name: '设置分区', exact: true });
-  // 预期 1：恰好四个分类入口且无「官网配置」（REQ-20261210-006 页面下线）
-  assert.equal(await nav.getByRole('button').count(), 4, '四个设置面板均有分类入口（官网配置入口已下线）');
+  // 预期 1：恰好五个分类入口且无「官网配置」（REQ-20261210-006 页面下线；REQ-20261210-013 新增定时发布分区，BUG-20261212-002 计数 4→5）
+  assert.equal(await nav.getByRole('button').count(), 5, '五个设置分区均有分类入口（官网配置入口已下线；定时发布为第五分区）');
   assert.equal(await nav.getByRole('button', { name: '官网配置', exact: true }).count(), 0, '设置页不应再有「官网配置」入口');
   // 输入：编辑自动计划草稿，跨面板往返——点按切换只翻面板不重绘，DOM 草稿天然保留
   await f.page.locator('#tsAutoPlan').check();
