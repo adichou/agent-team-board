@@ -25,7 +25,7 @@ import path from 'node:path';
 import { CronExpressionParser } from 'cron-parser';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_AtbError, i_createItem, i_setStatus } from './core.mjs';
-import { i_commitItemCreation } from './git-flow.mjs';
+import { i_commitItemCreation, i_commitPaths } from './git-flow.mjs';
 import { i_readHolds } from './hold-states.mjs';
 import { i_readConfirms } from './confirm-states.mjs';
 import { i_retryDeferredMergeBack } from './manual-closeout.mjs';
@@ -73,6 +73,21 @@ function f_runsFile(dataDir) {
   return path.join(f_cronDir(dataDir), 'runs.json');
 }
 
+// REQ-20261211-004 用例耗时例外：清单是用户数据（随项目进 Git，runtime/ 被 .gitignore 忽略所以
+// 不放 runtime）；sidecar reporter 与事件文件是运行产物（运行数据目录，不进 Git，每次运行前重写 /
+// 结束即删）。
+function f_slowExceptionsFile(dataDir) {
+  return path.join(dataDir, 'data', 'cron', 'slow-case-exceptions.json');
+}
+
+function f_sidecarReporterFile(dataDir) {
+  return path.join(f_cronDir(dataDir), 'slow-case-reporter.mjs');
+}
+
+function f_caseEventsFile(dataDir, runId) {
+  return path.join(f_cronDir(dataDir), `tmp-case-events-${runId}.jsonl`);
+}
+
 function f_writeJsonAtomic(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
@@ -97,6 +112,114 @@ function i_readTaskConfig(dataDir) {
 
 function f_saveTaskConfig(dataDir, cfg) {
   f_writeJsonAtomic(f_tasksFile(dataDir), cfg);
+}
+
+// ---------- 用例耗时例外清单（REQ-20261211-004 SPEC-02/05：登记 / 修改 / 撤销，每次变动留痕） ----------
+
+// 私有：读例外清单（缺失 / 损坏按空清单处理，不覆盖既有文件，与任务配置的保真口径一致）
+function f_readSlowExceptions(dataDir) {
+  const j = f_readJson(f_slowExceptionsFile(dataDir));
+  if (j && typeof j === 'object' && Array.isArray(j.exceptions)) return j.exceptions;
+  return [];
+}
+
+// 私有：例外清单保存 + Git 留痕（登记 / 修改 / 撤销共用）。保存本身成功即返回；留痕提交走
+// git-flow 既有 i_commitPaths 通道（pathspec 只圈清单文件、commit --only、只 commit 不 push、
+// 不切分支），主题含动作与用例标识。仿 i_commitItemDeletion 的「永不抛错」包装：非 git 仓库 /
+// 清单被 .gitignore 忽略 / 提交失败都不回滚清单保存，返回可读的「Git 留痕未完成」原因（SPEC-08）。
+function f_saveSlowExceptions({ projectRoot, dataDir, exceptions, action, entryLabel }) {
+  f_writeJsonAtomic(f_slowExceptionsFile(dataDir), { version: 1, exceptions });
+  try {
+    const gitProbe = liteChildProcess.spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: projectRoot, encoding: 'utf8', timeout: 10_000 });
+    if (gitProbe.status !== 0 || String(gitProbe.stdout || '').trim() !== 'true') {
+      return { traced: null, traceError: '非 git 仓库，无法留痕提交' };
+    }
+    const repoTop = liteChildProcess.spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: projectRoot, encoding: 'utf8', timeout: 10_000 });
+    if (repoTop.status !== 0) return { traced: null, traceError: '定位 git 仓库根失败，无法留痕提交' };
+    const rel = path.relative(fs.realpathSync(String(repoTop.stdout || '').trim()), f_slowExceptionsFile(dataDir)).split(path.sep).join('/');
+    if (!rel || rel === '..' || rel.startsWith('../')) {
+      return { traced: null, traceError: '清单文件不在当前 git 仓库内，无法留痕提交' };
+    }
+    const dirty = liteChildProcess.spawnSync('git', ['status', '--porcelain', '--', rel], { cwd: projectRoot, encoding: 'utf8', timeout: 10_000 });
+    if (!String(dirty.stdout || '').trim()) {
+      return { traced: null, traceError: '清单内容无变化，未产生留痕提交' };
+    }
+    const subject = `chore: 用例耗时例外${action} ${entryLabel}（${rel}）`;
+    const commit = i_commitPaths(projectRoot, [rel], subject);
+    return { traced: { hash: commit.hash, subject: commit.subject }, traceError: null };
+  } catch (e) {
+    return { traced: null, traceError: `Git 留痕未完成：${String(e && e.message ? e.message : e).slice(0, 160)}` };
+  }
+}
+
+// 内部：登记 / 修改的输入校验（REQ-20261211-004 SPEC-07）：上限换算成毫秒后必须是整数且严格
+// 大于 2000，理由必须非空；违规抛 AtbError（服务端统一错误处理映射为 400 与可读原因），清单
+// 保持不变。
+function f_validateSlowExceptionInput({ limitMs, reason }) {
+  const n = Number(limitMs);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 2000) return '上限必须大于 2 秒';
+  if (typeof reason !== 'string' || !reason.trim()) return '理由不能为空';
+  return null;
+}
+
+// 内部：例外清单视图（GET /api/cron-tasks/slow-case-exceptions 用；顺序即登记顺序）
+function i_slowCaseExceptionView(dataDir) {
+  return f_readSlowExceptions(dataDir);
+}
+
+// 内部：登记一条例外（SPEC-02）：登记人自动记入口标识 web，登记 / 更新时间系统记 ISO；
+// 同一用例（file + name 相同）已在清单时返回 duplicate 引导走修改，不创建重复条目（SPEC-08）；
+// 保存成功后产生一次 Git 留痕提交（留痕失败不回滚保存，SPEC-08）。
+function i_registerSlowCaseException({ projectRoot, dataDir, file, name, limitMs, reason }) {
+  const err = f_validateSlowExceptionInput({ limitMs, reason });
+  if (err) throw new i_AtbError(err);
+  if (typeof file !== 'string' || !file.trim() || typeof name !== 'string' || !name.trim()) {
+    throw new i_AtbError('用例名与文件路径不能为空');
+  }
+  const exceptions = f_readSlowExceptions(dataDir);
+  const fileNorm = file.trim();
+  const nameNorm = name.trim();
+  if (exceptions.some((x) => x && x.file === fileNorm && x.name === nameNorm)) {
+    return { ok: false, duplicate: true, error: '该用例已登记例外，可在例外清单中修改' };
+  }
+  const now = new Date().toISOString();
+  const entry = {
+    id: `sle-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    file: fileNorm,
+    name: nameNorm,
+    limitMs: Number(limitMs),
+    reason: reason.trim(),
+    createdBy: 'web',
+    createdAt: now,
+    updatedAt: now,
+  };
+  exceptions.push(entry);
+  const trace = f_saveSlowExceptions({ projectRoot, dataDir, exceptions, action: '登记', entryLabel: nameNorm });
+  return { ok: true, exception: entry, ...trace };
+}
+
+// 内部：修改上限 / 理由（SPEC-05）：条目必须存在；只更新这两项与 updatedAt，文件与用例名不变。
+function i_updateSlowCaseException({ projectRoot, dataDir, id, limitMs, reason }) {
+  const err = f_validateSlowExceptionInput({ limitMs, reason });
+  if (err) throw new i_AtbError(err);
+  const exceptions = f_readSlowExceptions(dataDir);
+  const entry = exceptions.find((x) => x && x.id === id);
+  if (!entry) throw new i_AtbError(`例外条目不存在或已被撤销：${id}`);
+  entry.limitMs = Number(limitMs);
+  entry.reason = String(reason).trim();
+  entry.updatedAt = new Date().toISOString();
+  const trace = f_saveSlowExceptions({ projectRoot, dataDir, exceptions, action: '修改', entryLabel: entry.name });
+  return { ok: true, exception: entry, ...trace };
+}
+
+// 内部：撤销登记（SPEC-05）：条目必须存在；撤销后该用例下一轮起回到按 2000 毫秒判定。
+function i_revokeSlowCaseException({ projectRoot, dataDir, id }) {
+  const exceptions = f_readSlowExceptions(dataDir);
+  const entry = exceptions.find((x) => x && x.id === id);
+  if (!entry) throw new i_AtbError(`例外条目不存在或已被撤销：${id}`);
+  const rest = exceptions.filter((x) => x !== entry);
+  const trace = f_saveSlowExceptions({ projectRoot, dataDir, exceptions: rest, action: '撤销', entryLabel: entry.name });
+  return { ok: true, exception: entry, ...trace };
 }
 
 // 私有：读取执行账本（runs / deferrals / skipped / trimmed；缺失字段按空态补齐）
@@ -300,6 +423,9 @@ function f_runView(run) {
     // REQ-20261203-003：分支覆盖率（未采集到为 null）与超 2 秒用例清单
     coverage: (run.coverage && Number.isFinite(Number(run.coverage.branch))) ? run.coverage : null,
     slowCases: Array.isArray(run.slowCases) ? run.slowCases : [],
+    // REQ-20261211-004 SPEC-04：本轮已登记例外且在合理耗时内的条目（界面「另有 M 条」展示；
+    // 随该轮账本落快照，历史轮读自身字段不重算）
+    slowExceptionsOk: Array.isArray(run.slowExceptionsOk) ? run.slowExceptionsOk : [],
     mutation: f_mutationView(run.mutation),
   };
   // REQ-20261204-001：阶段进度展示面与运行中的累计已用毫秒（已用毫秒随每次轮询变化，客户端
@@ -353,6 +479,8 @@ function i_cronTasksView(dataDir) {
   const newestFirst = f_runsNewestFirst(ledger.runs);
   return {
     ok: true,
+    // REQ-20261211-004 SPEC-05：例外清单条数（任务页「查看全部例外」入口计数）
+    slowExceptionCount: f_readSlowExceptions(dataDir).length,
     running: running
       ? {
         runId: running.id,
@@ -396,6 +524,8 @@ function i_cronGlobalView(projects) {
         root,
         name,
         taskCount: cfg.tasks.length,
+        // REQ-20261211-004 SPEC-05：例外清单条数（全局面板「查看全部例外」入口计数）
+        slowExceptionCount: f_readSlowExceptions(dataDir).length,
         latest,
         history: runsNewestFirst.slice(1, RUN_KEEP_LIMIT).map((r) => f_runView(r)),
         defer: deferNewer
@@ -690,6 +820,98 @@ function f_parseCaseDurations(text) {
   return out;
 }
 
+// ---------- 用例耗时的文件信息采集与例外判定（REQ-20261211-004 SPEC-01/03） ----------
+
+// 私有：sidecar reporter 模块源码（REQ-20261211-004 SPEC-01，约 20 行的 node:test 自定义
+// reporter）。默认导出 async generator，把 test:pass / test:fail 事件逐行输出 JSON
+//（file + name + nesting + durationMs），供耗时统计读取「文件 + 用例名 + 耗时」。每次运行前
+// 重写到 <dataDir>/runtime/cron/slow-case-reporter.mjs（运行数据目录，不进 Git）。
+function f_sidecarReporterSource() {
+  return [
+    '// REQ-20261211-004 用例耗时统计 sidecar reporter（运行前由 cron-tasks.mjs 重写，不进 Git）：',
+    '// node:test 自定义 reporter——test:pass / test:fail 事件逐行输出 JSON，供耗时统计读取文件信息。',
+    'export default async function* (stream) {',
+    '  for await (const event of stream) {',
+    "    if (event && (event.type === 'test:pass' || event.type === 'test:fail')) {",
+    '      const durationMs = Number(event.details && event.details.duration_ms);',
+    "      yield `${JSON.stringify({ file: event.file || '', name: event.name || '', nesting: Number(event.nesting) || 0, durationMs: Number.isFinite(durationMs) ? durationMs : null })}\\n`;",
+    '    }',
+    '  }',
+    '}',
+    '',
+  ].join('\n');
+}
+
+// 私有：读 sidecar 事件文件并解析成耗时清单（file 已归一为相对项目根的正斜杠相对路径）。
+// 文件缺失 / 损坏 / 没有有效条目返回 null——调用方回退现有 TAP 解析（SPEC-08 降级口径：
+// 告警照常但元素不带 file，运行成败不受影响）。没有有效 file 或 durationMs 的行跳过不计。
+function f_readSidecarDurations(eventsFile, projectRoot) {
+  let text = '';
+  try {
+    text = fs.readFileSync(eventsFile, 'utf8');
+  } catch {
+    return null;
+  }
+  const out = [];
+  for (const line of String(text || '').split('\n')) {
+    if (!line.trim()) continue;
+    let e = null;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue; // 残缺行跳过，不据此回退（事件文件整体缺失 / 为空才走回退口径）
+    }
+    const durationMs = Number(e && e.durationMs);
+    if (!e || typeof e.name !== 'string' || !e.name || !Number.isFinite(durationMs)) continue;
+    const file = typeof e.file === 'string' && e.file
+      ? path.relative(projectRoot, e.file).split(path.sep).join('/')
+      : '';
+    if (!file) continue;
+    out.push({ file, name: e.name, durationMs });
+  }
+  return out.length ? out : null;
+}
+
+// 私有：删除事件文件（运行结束即清，成功 / 失败 / 终止都清；文件不存在即预期终态，其余失败记录不阻断）
+function f_unlinkEventsFile(eventsFile) {
+  try {
+    fs.unlinkSync(eventsFile);
+  } catch (e) {
+    if (!e || e.code !== 'ENOENT') console.warn('清理 sidecar 事件文件失败（不阻断）：', e && e.message ? e.message : e);
+  }
+}
+
+// 私有：上限毫秒的秒值文案（整数秒不带小数：6000 → '6'；3500 → '3.5'；四舍五入到一位小数）
+function f_limitSecText(limitMs) {
+  const s = Number(limitMs) / 1000;
+  return String(Number.isInteger(s) ? s : Math.round(s * 10) / 10);
+}
+
+// 私有：例外判定纯函数（REQ-20261211-004 SPEC-03，便于黑盒测试与回归）。输入：本轮超 2 秒的
+// 用例清单（元素可带 file）+ 登记当时的例外清单；输出 { alerts, okList }——alerts 照常告警
+//（未登记原样保留；已登记但超过上限的带 exceptionLimitMs），okList 是已登记且未超上限的合理
+// 例外（{ file, name, durationMs, limitMs }）。匹配键 =「文件相对路径 + 用例名」精确相等；
+// 同一文件内同名用例共用同一条例外（无法再区分，等价合并——README SPEC-03 写明依据）；不同
+// 文件的同名用例互不影响；无 file 的元素（回退口径）无法匹配，照常告警；登记上限非法按未登记。
+function f_verdictSlowCases(slowCases, exceptions) {
+  const alerts = [];
+  const okList = [];
+  for (const c of slowCases || []) {
+    const hit = c && typeof c.file === 'string' && c.file
+      ? (exceptions || []).find((x) => x && x.file === c.file && x.name === c.name)
+      : null;
+    const limit = hit ? Number(hit.limitMs) : NaN;
+    if (hit && Number.isFinite(limit) && Number(c.durationMs) <= limit) {
+      okList.push({ file: c.file, name: c.name, durationMs: c.durationMs, limitMs: limit });
+    } else if (hit && Number.isFinite(limit)) {
+      alerts.push({ ...c, exceptionLimitMs: limit });
+    } else {
+      alerts.push({ ...c });
+    }
+  }
+  return { alerts, okList };
+}
+
 // 私有：覆盖率基准——「最近一次成功（status 为 ok）且采集到覆盖率」的运行；失败运行与
 // 未采集覆盖率的运行都跳过，按触发时间倒序向前找（REQ-20261203-003 人工作答 q2）。
 // 没有可比基准返回 null。
@@ -731,10 +953,13 @@ function f_coverageSummaryText(coverage) {
   return `分支覆盖率 ${f_coveragePct(coverage.branch)}%（基准 ${f_coveragePct(coverage.baseline.branch)}%，未下降）`;
 }
 
-// 私有：用例耗时摘要（REQ-20261203-003 SPEC-06）；全部不超 2 秒返回空串
+// 私有：用例耗时摘要（REQ-20261203-003 SPEC-06；REQ-20261211-004 SPEC-03 改「超过上限」口径：
+// N 只计真正告警条数——合理例外不进告警不计入；已登记例外超上限的行尾注明登记上限）；
+// 全部不超上限返回空串
 function f_slowCasesSummaryText(slowCases) {
   if (!slowCases || !slowCases.length) return '';
-  return `用例耗时告警：${slowCases.length} 条用例超过 2 秒：${slowCases.map((c) => `${c.name} · ${c.durationMs}ms`).join('、')}`;
+  const rows = slowCases.map((c) => `${c.name} · ${c.durationMs}ms${Number.isFinite(Number(c.exceptionLimitMs)) ? `（已登记例外，上限 ${f_limitSecText(c.exceptionLimitMs)} 秒）` : ''}`);
+  return `用例耗时告警：${slowCases.length} 条用例超过上限：${rows.join('、')}`;
 }
 
 // 私有：读全部条目状态（id + status；归属判定与预期红灯排除用）
@@ -1569,8 +1794,29 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
 
   // ── 第二段：npm run test:coverage（REQ-20261209-001 SPEC-01/03）。「全量测试」阶段的起止取自
   // 测试进程；覆盖率采集前提因此恢复——测试脚本带 Node 覆盖率参数，输出里才有覆盖率报告。
-  // TAP 解析、失败归属、失败重跑、覆盖率与耗时采集沿用既有逻辑，输入源变为本进程输出
-  const testResult = await f_spawnNpmSegment({ projectRoot, handle, args: ['run', 'test:coverage'] });
+  // TAP 解析、失败归属、失败重跑、覆盖率与耗时采集沿用既有逻辑，输入源变为本进程输出。
+  // REQ-20261211-004 SPEC-01：命令在原样执行 test:coverage 的基础上经 npm `--` 附加一路
+  // node:test sidecar reporter（显式保留 tap → stdout，stdout 输出与现状完全一致），从事件流
+  // 读取「文件 + 用例名 + 耗时」；reporter 模块写失败时跳过附加参数，事件文件拿不到时回退
+  // 现有 TAP 解析（SPEC-08 降级口径）——任何 sidecar 异常都不影响运行成败与告警本身。
+  const eventsFile = f_caseEventsFile(dataDir, run.id);
+  let sidecarArgs = null;
+  try {
+    fs.mkdirSync(f_cronDir(dataDir), { recursive: true });
+    fs.writeFileSync(f_sidecarReporterFile(dataDir), f_sidecarReporterSource());
+    sidecarArgs = [
+      '--test-reporter=tap', '--test-reporter-destination=stdout',
+      `--test-reporter=${f_sidecarReporterFile(dataDir)}`, `--test-reporter-destination=${eventsFile}`,
+    ];
+  } catch (e) {
+    // reporter 写不出来（SPEC-08 降级口径）：不带附加参数执行，耗时统计回退 TAP 解析；记录原因不阻断
+    console.warn('sidecar reporter 写入失败，本轮耗时统计回退 TAP 解析：', e && e.message ? e.message : e);
+  }
+  const testResult = await f_spawnNpmSegment({ projectRoot, handle, args: ['run', 'test:coverage', ...(sidecarArgs ? ['--', ...sidecarArgs] : [])] });
+  // REQ-20261211-004 SPEC-01：事件文件读完即删（终止路径由 i_abortCronRun 兜底清理，成功 / 失败
+  // 各分支都能走到这里）；缺失 / 为空时 sidecarDurations 为 null，耗时统计回退 TAP 解析
+  const sidecarDurations = f_readSidecarDurations(eventsFile, projectRoot);
+  f_unlinkEventsFile(eventsFile);
   if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
   // BUG-20261204-007：这里只是全量段结束时刻的耗时；后面还有失败重跑与自动提 Bug 的路径
   // 会在终态落账前按 startedAt 重算整轮（见各分支内的重算点），无重跑路径口径不变
@@ -1703,8 +1949,13 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
 
   // REQ-20261203-003 SPEC-03～06：首轮全量输出统一采集分支覆盖率与用例耗时
   //（重跑轮次是单独的 node --test 进程，不并入统计；测试没跑的分支不采集）。
+  // REQ-20261211-004 SPEC-01/03：耗时统计优先取 sidecar 事件文件（带用例所在文件的相对路径），
+  // 拿不到回退现有 TAP 解析（SPEC-08）；例外判定按登记当时的清单一次算完（SPEC-03/06：随本轮
+  // 账本落快照，登记 / 撤销只影响之后的新轮），告警集与合理例外集分开落账。
   const branchCoverage = f_parseBranchCoverage(countSource);
-  const slowCases = f_parseCaseDurations(countSource).filter((c) => Number.isFinite(c.durationMs) && c.durationMs > 2000);
+  const durations = sidecarDurations || f_parseCaseDurations(countSource);
+  const slowAll = durations.filter((c) => Number.isFinite(c.durationMs) && c.durationMs > 2000);
+  const { alerts: slowCases, okList: slowExceptionsOk } = f_verdictSlowCases(slowAll, f_readSlowExceptions(dataDir));
   const coverage = f_buildCoverage(f_readLedger(dataDir), run, branchCoverage);
   const extras = [f_coverageSummaryText(coverage), f_slowCasesSummaryText(slowCases)].filter(Boolean).join('；');
 
@@ -1731,6 +1982,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       rerun: { rounds: 0, passedOnRerun: [], output: '' },
       coverage,
       slowCases,
+      slowExceptionsOk,
       // 阶段结论（REQ-20261204-001 SPEC-05/10）：运行成功——静态检查与全量测试都记通过
       //（两段编排后两段耗时都取自各自进程窗口）；失败重跑无需重跑；汇总通过
       stages: {
@@ -1819,6 +2071,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     rerun: run.rerun,
     coverage,
     slowCases,
+    slowExceptionsOk,
     stages,
   });
 }
@@ -1984,6 +2237,7 @@ function i_abortCronRun(dataDir) {
   const handle = f_ACTIVE.get(dataDir);
   if (handle && handle.runId === running.id) handle.aborted = true;
   if (handle && handle.child) f_killCronChild(handle.child); // 子进程可能已自行退出（ESRCH 属预期终态），整组终止内部已兜底
+  f_unlinkEventsFile(f_caseEventsFile(dataDir, running.id)); // REQ-20261211-004：终止同样清掉 sidecar 事件文件（成功 / 失败 / 终止都清）
   const finishedAt = new Date().toISOString();
   const startedMs = Date.parse(running.startedAt || finishedAt);
   running.status = 'aborted';
@@ -2048,4 +2302,8 @@ export {
   i_killActiveCronChildren,
   i_triggerCronRun,
   i_cronIdleCatchUp,
+  i_slowCaseExceptionView,
+  i_registerSlowCaseException,
+  i_updateSlowCaseException,
+  i_revokeSlowCaseException,
 };
