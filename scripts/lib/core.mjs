@@ -650,6 +650,37 @@ export function i_renameItem(dataDir, id, { title, by } = {}) {
 // 描述节口径：需求 README「## 描述」、Bug README「## 现象」（与创建模板同一口径）。
 const DESC_HEADING = { requirement: '## 描述', bug: '## 现象' };
 
+// 模板尾节标题（与创建模板同源）：需求描述节后是「## 验收标准」；Bug 现象节后是「## 复现步骤」+「## 期望行为」。
+// BUG-20261211-007：说明正文自带二级标题（如「## 复现步骤」）时，按「标题行后第一个二级标题」判定节尾会把
+// 说明内部标题误当模板尾节，写回只覆盖半截、旧说明整体残留且每写一次叠一份。这里改为各尾节标题在文件中的
+// 最后一次出现、从最后一个尾节向前逐个锚定——说明内部的同名标题都位于模板尾节之前，不会误判；任一尾节
+// 缺失（非模板生成的手工 README）回退旧口径「第一个二级标题」，既有行为不变。
+const DESC_TAIL_HEADINGS = { requirement: ['## 验收标准'], bug: ['## 复现步骤', '## 期望行为'] };
+
+// 私有：定位描述节的真正节尾——模板尾节首行下标；尾节信息不全返回 -1，由调用方回退旧口径。
+function f_descriptionTailEnd(lines, i_start, type) {
+  const tails = DESC_TAIL_HEADINGS[type] || [];
+  let end = -1;
+  for (let k = tails.length - 1; k >= 0; k--) {
+    const limit = end === -1 ? lines.length : end;
+    let found = -1;
+    for (let i = limit - 1; i > i_start; i--) {
+      if (lines[i].trim() === tails[k]) { found = i; break; }
+    }
+    if (found === -1) return -1;
+    end = found;
+  }
+  return end;
+}
+
+// 私有：旧行为兜底——标题行后的第一个二级标题行下标；没有则到文件尾。
+function f_firstHeadingAfter(lines, i_start) {
+  for (let i = i_start + 1; i < lines.length; i++) {
+    if (/^##\s/.test(lines[i])) return i;
+  }
+  return lines.length;
+}
+
 // 读取 README 描述节当前原文（去首尾空行）；缺节 / 缺 README 返回 null，由调用方决定预填或报错。
 function f_readDescriptionSection(dir, type) {
   const heading = DESC_HEADING[type];
@@ -659,10 +690,8 @@ function f_readDescriptionSection(dir, type) {
   const lines = text.split('\n');
   const i_start = lines.findIndex((l) => l.trim() === heading);
   if (i_start === -1) return null;
-  let end = lines.length;
-  for (let i = i_start + 1; i < lines.length; i++) {
-    if (/^##\s/.test(lines[i])) { end = i; break; }
-  }
+  const tailEnd = f_descriptionTailEnd(lines, i_start, type);
+  const end = tailEnd !== -1 ? tailEnd : f_firstHeadingAfter(lines, i_start);
   return lines.slice(i_start + 1, end).join('\n').replace(/^\n+/, '').replace(/\n+$/, '');
 }
 
@@ -674,10 +703,8 @@ function f_writeDescriptionSection(dir, type, desc) {
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   const i_start = lines.findIndex((l) => l.trim() === heading);
   if (i_start === -1) throw new i_AtbError(`README.md 缺少「${heading}」节，无法写回描述（不做模糊写入）`);
-  let end = lines.length;
-  for (let i = i_start + 1; i < lines.length; i++) {
-    if (/^##\s/.test(lines[i])) { end = i; break; }
-  }
+  const tailEnd = f_descriptionTailEnd(lines, i_start, type);
+  const end = tailEnd !== -1 ? tailEnd : f_firstHeadingAfter(lines, i_start);
   const body = String(desc ?? '').trim() || '（待补充）';
   fs.writeFileSync(file, [...lines.slice(0, i_start + 1), '', body, '', ...lines.slice(end)].join('\n'));
 }
