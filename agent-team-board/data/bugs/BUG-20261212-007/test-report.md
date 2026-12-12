@@ -37,8 +37,19 @@ ok 7 - SC-07 当前轮接口读取失败期间横幅保留并在恢复后更新
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T19:19:00.903Z · /Users/adichou/Documents/src/agent-team-board · 969af36259135d035800f6698c76aa556429d92b · `node --test --test-name-pattern ^(?:SC-01 运行中进入 AI 分析页签时显示定时测试等待提示|SC-02 运行中进入 AI 开发页签时显示定时测试等待提示|SC-03 停留在 AI 分析页签期间定时测试开始时横幅自动出现|SC-04 停留在 AI 分析页签期间定时测试结束后横幅自动消失|SC-05 从定时任务页签切到 AI 开发页签后运行结束横幅会消失|SC-06 在 AI 分析页签横幅终止测试后横幅消失|SC-07 当前轮接口读取失败期间横幅保留并在恢复后更新)$ scripts/tests/ui/tasks/cron-ai-banner-bug-20261212-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 运行中进入 AI 分析页签时显示定时测试等待提示
+ok 2 - SC-02 运行中进入 AI 开发页签时显示定时测试等待提示
+ok 3 - SC-03 停留在 AI 分析页签期间定时测试开始时横幅自动出现
+ok 4 - SC-04 停留在 AI 分析页签期间定时测试结束后横幅自动消失
+ok 5 - SC-05 从定时任务页签切到 AI 开发页签后运行结束横幅会消失
+ok 6 - SC-06 在 AI 分析页签横幅终止测试后横幅消失
+ok 7 - SC-07 当前轮接口读取失败期间横幅保留并在恢复后更新
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261212-007/1797103038109-aac22708`。
