@@ -52,7 +52,9 @@ import {
   i_readAnalysisDocumentsAt,
   i_workingTreeSnapshot,
 } from './git-flow.mjs';
-import { i_verifySpecMapping } from './refine-spec-mapping.mjs';
+import { i_verifySpecMapping, i_readmeSpecIds } from './refine-spec-mapping.mjs';
+// REQ-20261211-006 SPEC-01/02/03：done 记完成前核验悬空待确认项清零、未覆盖范围用户结论与「做」转规格
+import { i_verifyPendingGate } from './refine-pending-gate.mjs';
 // REQ-20261125-005 独立工作区：带工作区的条目在停放的工作区里重新分析——分析目录指向
 // 工作区、领取时由系统发放该条目的认领锁（回执释放）、done 核验按工作区口径且不向 dev 提交。
 import { i_ensureWorktreeForClaim, i_parkWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
@@ -1075,6 +1077,35 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
         `${run.itemId} 待人工确认分析（第 ${waitingConfirm.round} 轮，${missing} 项必答未答）：` +
         '不得以文档生成或部分分析完成代替人工确认；请人工在看板作答并「确认并继续」后续跑，'
         + '或改用 refine fail 登记原因'
+      );
+    }
+    // REQ-20261211-006 SPEC-01/02/03：悬空待确认项必须清零、未覆盖范围必须有用户结论——扫描
+    // 条目文档（README.md、design.md、用例文档；带工作区条目按工作区条目目录口径）的「待人工
+    // 确认」与「未覆盖范围」登记项，凡悬空（待答复／缺结论字段／结论缺要素）、无结论或「做」
+    // 引用了规格清单之外的编号，一律拒绝完成；修正后用原 RUN-ID 重试即可。
+    const readItemDoc = (name) => {
+      try {
+        return fs.readFileSync(path.join(dir, name), 'utf8');
+      } catch {
+        return null; // 无此文档：按无登记项处理
+      }
+    };
+    const casesDocName = ['test-cases.md', 'testcase.md'].find((name) => fs.existsSync(path.join(dir, name))) || 'test-cases.md';
+    const pendingReadme = readItemDoc('README.md');
+    const pendingProblems = i_verifyPendingGate({
+      pendingDocs: [
+        { file: 'README.md', text: pendingReadme },
+        { file: 'design.md', text: readItemDoc('design.md') },
+        { file: casesDocName, text: readItemDoc(casesDocName) },
+      ],
+      casesDoc: { file: casesDocName, text: readItemDoc(casesDocName) },
+      readmeSpecIds: i_readmeSpecIds(pendingReadme),
+    });
+    if (pendingProblems.length) {
+      throw new i_AtbError(
+        `完成核验未通过（REQ-20261211-006 悬空待确认项／未覆盖范围结论，${pendingProblems.length} 项）：\n  - ${pendingProblems.join('\n  - ')}`
+        + '\n  待确认项三种出路：「已答复——<答复要点>；落实：<如何落实>」／「另立单——<新条目编号>」／「不处理——<原因>」；'
+        + '悬空项与无结论的未覆盖项请经 refine hold 声明问题由人工作答后回写结论（「做」的未覆盖项先在 README 规格清单落规格），再重试 refine done',
       );
     }
     // REQ-20260909-010：done 核验允许 accepted | planned——人工提前移入计划（planned）时完善结果

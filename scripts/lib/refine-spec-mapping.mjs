@@ -144,6 +144,12 @@ function f_noDedicatedCaseProblem(id, entry) {
     + '请在该规格条目内补「##### SC-数字 用例名」说明块，或写一行「豁免专用用例：理由」（全角冒号、理由非空）豁免';
 }
 
+// 内部：包内协作——README 规格清单的编号清单（保序；无编号规格时为空表）。除映射核验外，
+// REQ-20261211-006 SPEC-03 的「做」结论也用它核对引用的规格编号是否落在规格清单里。
+export function i_readmeSpecIds(readme) {
+  return f_readmeSpecItems(readme).map((item) => item.id);
+}
+
 // 内部：包内协作——refine done 上报的规格映射核验（REQ-20261201-001 SPEC-03）。readme 与
 // cases 分别是提交版本里 README.md 与用例文档的原文。返回 { ok, problems, itemCount, exempted }：
 // ok = 是否全部一致；problems 是逐条人话原因（含不一致的规格编号），由调用方并入退回信息；
