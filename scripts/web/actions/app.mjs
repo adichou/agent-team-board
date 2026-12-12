@@ -731,9 +731,15 @@ function f_createAppActions(components) {
     }
     if (!VIEWS.includes(v))
       v = 'status';
+    const prevView = state.view;
     state.view = v;
     state.batch.open = v === 'runs';
     paintView(v);
+    // REQ-20261211-009 SPEC-03：从其他模块切回需求模块时立即拉一次列表（不等下一个 2 秒节拍；
+    // 只拉列表本身，待人工确认 / 提交状态 / 徽标仍按各自节拍恢复）。boot 落位时 state.view 初值
+    // 即 status，不构成跨模块切换，不重复拉取（首轮数据由 boot 的 poll 承接）。
+    if (v === 'status' && prevView !== 'status')
+      boardInteractionActions().refreshBoardOnStatusEnter();
     if (v !== 'status')
       closeDrawer();
     if (v === 'commands')
@@ -1786,7 +1792,11 @@ function f_createAppActions(components) {
     return { laneTotal, doneCapped: state.reqFilter === 'done' && laneTotal > f_REQ_DONE_LIST_LIMIT, limit: f_REQ_DONE_LIST_LIMIT };
   }
   function boardRenderSignature(items) {
-    const commitParts = [state.commitStatus.error || '', items.filter((it) => it.status === 'done')
+    // REQ-20261211-009 SPEC-02：提交状态只在「已完成 / 待测试」两档拉取——徽标可见口径
+    // （itemPresentation.commitVisible：done，或 in-progress 且已上报）两档一致，签名同样按
+    // 两档取提交数据。只取 done 时，待测试档切档后立即拉取到数不改变签名，卡片「未提交」
+    // 标记不会随立即拉取消失（旧实现靠开机每轮拉取的数据已在缓存 + 切档本身改变签名掩盖）。
+    const commitParts = [state.commitStatus.error || '', items.filter((it) => it.status === 'done' || (it.status === 'in-progress' && !!it.agentCompletedAt))
         .map((it) => [it.id, (state.commitStatus.map[it.id]?.commits || []).join(',')])];
     // 领取 / 合回后卡片徽标在下一拍重绘（徽标是纯展示派生，不改动其他签名口径）。
     // BUG-20261204-004：工作区标注（独立工作区 / 已停放 / 已合回清理待处理）同理进签名——解除清理记录
@@ -2158,6 +2168,9 @@ function f_createAppActions(components) {
     const lane = window.ATBActions.board.setReqFilter({ state }, value);
     if (!lane) return;
     renderBoard();
+    // REQ-20261211-009 SPEC-02：切到「已完成 / 待测试」档时立即拉取提交状态，不等下一个
+    // 2 秒节拍，卡片「未提交」标记及时出现；离开两档不清空已拿到的数据（切回即走本入口）。
+    if (window.ATBActions.board.COMMIT_LANES.includes(lane)) void refreshCommitStatus();
     window.ATBActions.board.saveViewSnapshot({ state });
     return lane;
   }

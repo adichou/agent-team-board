@@ -2322,6 +2322,42 @@ function i_ensureCronLoop({ projectRoot, dataDir }) {
   return f_LOOPS.get(projectRoot);
 }
 
+// ---------- REQ-20261211-009 SPEC-03b：延后合回补做的服务端兜底定时器 ----------
+// 手工开发收口被延后的合回原有两个触发点：定时任务到期检查顺带补做（f_tickProjectJudge，
+// 但到期循环只在定时任务变更或服务启动已有任务时拉起——无任务的项目不运行）与看板轮询
+// 顺带补做（/api/board 处理内的异步触发）。REQ-20261211-009 SPEC-03 让主刷新离开需求模块
+// 完全停止后，页面停在发布 / 任务 / 命令 / 设置模块或非两档档位时不再发列表请求，这两个
+// 触发点都会消失，延后合回会被无限期搁置。这里为已初始化项目常驻一个按兜底节奏
+// （ATB_CRON_TICK_MS，与到期循环同源）自排的服务端定时器：补做检查与页面是否发请求无关；
+// 页面请求到来的顺带触发保留。补做的判定条件与执行内容不变（i_cronIdleCatchUp：定时测试
+// 运行中让路，不与定时运行重叠）。
+
+// 补做兜底定时器句柄：projectRoot → setTimeout 句柄。keep-first 语义：重复 ensure 幂等
+//（已有句柄不重排——固定兜底节奏没有「下一个到点」需要重算，与到期循环的先清后建不同）。
+const f_IDLE_LOOPS = new Map();
+
+// 内部：确保项目的延后合回补做定时器在跑（服务启动对注册表各已初始化项目触发；显式导入 /
+// 初始化 / 深链登记的项目经登记与看板请求入口同样触发）。到点执行 i_cronIdleCatchUp
+//（async，运行中让路的判定在函数内），完成后按兜底节奏自排下一次；失败只留一行警告，
+// 不中断节奏。定时器经 lite-timer 遮蔽绑定注入（与 i_ensureCronLoop 同口径），测试可控。
+function i_ensureIdleCatchUpLoop({ projectRoot, dataDir }) {
+  const existing = f_IDLE_LOOPS.get(projectRoot);
+  if (existing) return existing;
+  const tickMs = Math.max(50, Number(process.env.ATB_CRON_TICK_MS || 30_000) || 30_000);
+  const f_schedule = () => {
+    const timer = setTimeout(() => {
+      Promise.resolve(i_cronIdleCatchUp({ projectRoot, dataDir })).catch((e) => {
+        console.warn(`延后合回空闲补做失败（${projectRoot}）：`, e && e.message ? e.message : e);
+      });
+      f_schedule();
+    }, tickMs);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    f_IDLE_LOOPS.set(projectRoot, timer);
+  };
+  f_schedule();
+  return f_IDLE_LOOPS.get(projectRoot);
+}
+
 // 内部：看板手动触发，检查和写入运行记录在同一次同步调用内完成。
 function i_triggerCronRun({ projectRoot, dataDir, taskId }) {
   const task = i_readTaskConfig(dataDir).tasks.find((entry) => entry.id === taskId);
@@ -2406,6 +2442,7 @@ export {
   i_cronGlobalView,
   i_cronRunBlock,
   i_ensureCronLoop,
+  i_ensureIdleCatchUpLoop,
   i_abortCronRun,
   i_killActiveCronChildren,
   i_triggerCronRun,

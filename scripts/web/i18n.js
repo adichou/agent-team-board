@@ -1320,6 +1320,9 @@ const EN = {
   '需求 / Bug': 'Requirements / Bugs',
   '需求 / Bug 同一表单，按类型切换字段': 'One form for requirements and bugs; fields switch by type',
   '需求列表': 'Requirements list',
+  // REQ-20261211-009 SPEC-03：顶栏连接圆点悬停提示（非需求模块，主刷新停拍后的如实提示；
+  // 与上方「实时连接：每 2 秒自动刷新」同属 #pollState title 词条）
+  '需求列表刷新已暂停，回到需求模块后恢复': 'Requirements list refresh is paused; it resumes when you return to Requirements',
   '需求（REQ）': 'Requirement (REQ)',
   '需要改模型？以新配置重试本项': 'Need a different model? Retry this item with a new config',
   '需要重新验证（配置已变化，旧结果不适用）': 'Re-verification needed (config changed; old result no longer applies)',
