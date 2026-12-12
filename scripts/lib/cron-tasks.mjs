@@ -533,29 +533,41 @@ function i_cronRunDetailView(dataDir, taskId, runId) {
   return f_runView(run);
 }
 
+// 私有：从运行账本组装「运行中」视图（与 /api/cron-tasks 的 running 同形；无运行返回 null）。
+// 阶段进度与已用毫秒口径与 f_runView 一致（REQ-20261204-001）。
+function f_runningRunView(ledger) {
+  const running = (ledger.runs || []).find((r) => r && r.status === 'running') || null;
+  if (!running) return null;
+  return {
+    runId: running.id,
+    taskId: running.taskId,
+    taskName: running.taskName || '',
+    trigger: running.trigger ?? '',
+    startedAt: running.startedAt ?? null,
+    status: 'running',
+    stages: f_stagesView(running),
+    ...(Number.isFinite(Date.parse(running.startedAt || '')) ? { elapsedMs: Math.max(0, Date.now() - Date.parse(running.startedAt)) } : {}),
+  };
+}
+
+// 内部：运行中定时测试的只读视图（无运行返回 null）。BUG-20261212-007 方案 C：/api/batch/current
+// 与 /api/refine/current 用同一组装向 AI 分析 / AI 开发页签横幅提供运行状态——页签不再经
+// /api/cron-tasks 取横幅数据（BUG-20261212-006 的「定时任务接口零新增」口径不变）。
+function i_cronRunningView(dataDir) {
+  return f_runningRunView(f_readLedger(dataDir));
+}
+
 // 内部：任务列表视图（含项目级运行中指示与最近一次运行展示面）
 function i_cronTasksView(dataDir) {
   const cfg = i_readTaskConfig(dataDir);
   const ledger = f_readLedger(dataDir);
-  const running = ledger.runs.find((r) => r && r.status === 'running') || null;
+  const running = f_runningRunView(ledger);
   const newestFirst = f_runsNewestFirst(ledger.runs);
   return {
     ok: true,
     // REQ-20261211-004 SPEC-05：例外清单条数（任务页「查看全部例外」入口计数）
     slowExceptionCount: f_readSlowExceptions(dataDir).length,
-    running: running
-      ? {
-        runId: running.id,
-        taskId: running.taskId,
-        taskName: running.taskName || '',
-        trigger: running.trigger ?? '',
-        startedAt: running.startedAt ?? null,
-        // REQ-20261204-001：任务模块运行中的阶段进度与同一份已用毫秒口径（与 f_runView 一致）
-        status: 'running',
-        stages: f_stagesView(running),
-        ...(Number.isFinite(Date.parse(running.startedAt || '')) ? { elapsedMs: Math.max(0, Date.now() - Date.parse(running.startedAt)) } : {}),
-      }
-      : null,
+    running,
     tasks: cfg.tasks.map((t) => {
       const taskRuns = newestFirst.filter((r) => r && r.taskId === t.id);
       return {
@@ -2438,6 +2450,7 @@ export {
   i_updateCronTask,
   i_deleteCronTask,
   i_cronTasksView,
+  i_cronRunningView,
   i_cronRunDetailView,
   i_cronGlobalView,
   i_cronRunBlock,

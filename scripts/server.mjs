@@ -73,7 +73,7 @@ import { i_assertProjectAllowedByMode, i_isAtbProjectRoot, i_loadProjectRegistry
 import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
 // REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
-import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronRunDetailView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_ensureIdleCatchUpLoop, i_killActiveCronChildren, i_readTaskConfig, i_registerSlowCaseException, i_revokeSlowCaseException, i_slowCaseExceptionView, i_triggerCronRun, i_updateCronTask, i_updateSlowCaseException } from './lib/cron-tasks.mjs';
+import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronRunDetailView, i_cronRunningView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_ensureIdleCatchUpLoop, i_killActiveCronChildren, i_readTaskConfig, i_registerSlowCaseException, i_revokeSlowCaseException, i_slowCaseExceptionView, i_triggerCronRun, i_updateCronTask, i_updateSlowCaseException } from './lib/cron-tasks.mjs';
 import { i_scheduledReleaseState, i_scheduledReleaseTick } from './lib/scheduled-release.mjs';
 import { i_startCodexExec, i_classifyFailure } from './lib/codex-adapter.mjs';
 import { i_checkCodexEnvironment } from './lib/codex-preflight.mjs';
@@ -3443,8 +3443,12 @@ async function f_handleApi(req, res, u, pathname) {
     // REQ-20261201-012：loop 视图——运行状态只由运行账本与条目状态推导，不再读批次账本
     const check = i_checkLoop(dataDir);
     const loopIdle = !check.current && check.counts.reported + check.counts.blocked + check.counts.failed + check.counts.returned === 0;
+    // BUG-20261212-007 方案 C：顶层 cronRun 随响应携带定时测试运行状态（与 /api/cron-tasks 的
+    // running 同形，无运行时为 null）——AI 开发页签横幅据它显示 / 消失，不再请求定时任务接口；
+    // 「没有当前轮」的精简响应同样携带（横幅取数走本接口，不区分有无当前轮）。
+    const cronRun = i_cronRunningView(dataDir);
     if (loopIdle) {
-      return f_sendJson(res, 200, { batch: null, stats: { candidates: check.counts.remaining } });
+      return f_sendJson(res, 200, { batch: null, stats: { candidates: check.counts.remaining }, cronRun });
     }
     let current = null;
     if (check.current) {
@@ -3486,6 +3490,7 @@ async function f_handleApi(req, res, u, pathname) {
       pending,
       nextAction: check.nextAction,
       notice: check.notice || null,
+      cronRun,
     });
   }
 
@@ -3548,7 +3553,11 @@ async function f_handleApi(req, res, u, pathname) {
     const stats = { candidates: i_refineCandidates(dataDir).length };
     const check = i_checkRefineLoop(dataDir);
     const loopIdle = (!check.currents || !check.currents.length) && check.counts.done + check.counts.failed + check.counts.interrupted === 0;
-    if (loopIdle) return f_sendJson(res, 200, { batch: null, stats });
+    // BUG-20261212-007 方案 C：顶层 cronRun 随响应携带定时测试运行状态（与 /api/cron-tasks 的
+    // running 同形，无运行时为 null）——AI 分析页签横幅据它显示 / 消失，不再请求定时任务接口；
+    // 「没有当前轮」的精简响应同样携带（横幅取数走本接口，不区分有无当前轮）。
+    const cronRun = i_cronRunningView(dataDir);
+    if (loopIdle) return f_sendJson(res, 200, { batch: null, stats, cronRun });
     const actives = (check.currents || []).map((a) => {
       let title = '';
       try { title = i_readStatus(i_resolveItemDir(dataDir, a.itemId).dir).title; } catch { title = ''; }
@@ -3574,6 +3583,7 @@ async function f_handleApi(req, res, u, pathname) {
       nextAction: check.nextAction,
       notice: check.notice ?? null,
       stats,
+      cronRun,
     });
   }
 

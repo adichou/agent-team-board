@@ -120,12 +120,18 @@ async function f_refreshBatchData(components) {
   try {
     data = await i_fetchApi('/api/batch/current', {}, state.project);
   } catch (e) {
+    // 读取失败保留上一次数据（含 state.batchCronRun——横幅保留上一次内容，BUG-20261212-007 SC-07）
     state.batch.error = e.message;
     components.renderBatchDrawer?.();
     return { changed: true, data: state.batchData, error: state.batch.error };
   }
   state.batch.error = null;
   state.batchData = data;
+  // BUG-20261212-007 方案 C：横幅数据随当前轮接口收敛进页面状态。不进签名——运行状态变化只
+  // 就地同步横幅节点（components.syncCronBanner），不整板重建面板（BUG-20261204-005 口径），
+  // 运行期间 elapsedMs 变化也因此不触发重绘。
+  state.batchCronRun = data.cronRun ?? null;
+  components.syncCronBanner?.();
   const sig = JSON.stringify({
     b: data.batch, c: data.current, n: data.counts, s: data.stats,
     p: data.pending, rt: data.recordsTotal,
@@ -185,6 +191,7 @@ async function f_refreshRefineData(components) {
       i_fetchApi('/api/refine/candidates', {}, state.project),
     ]);
   } catch (e) {
+    // 读取失败保留上一次数据（含 state.batchCronRun——横幅保留上一次内容，BUG-20261212-007 SC-07）
     state.refine.error = e.message;
     components.renderBatchDrawer?.();
     return { changed: true, data: state.refine.data, error: state.refine.error };
@@ -192,6 +199,11 @@ async function f_refreshRefineData(components) {
   state.refine.error = null;
   const data = { ...cur, candidates: cands.candidates || [] };
   state.refine.data = data;
+  // BUG-20261212-007 方案 C：横幅数据随当前轮接口收敛进页面状态。不进签名——运行状态变化只
+  // 就地同步横幅节点（components.syncCronBanner），不整板重建面板（BUG-20261204-005 口径），
+  // 运行期间 elapsedMs 变化也因此不触发重绘。
+  state.batchCronRun = data.cronRun ?? null;
+  components.syncCronBanner?.();
   const sig = JSON.stringify({
     b: data.batch, c: data.counts, n: data.nextAction, t: data.stats, rt: data.recordsTotal,
     a: (data.activeRuns || []).map((x) => x.runId + x.itemId + x.owner + x.phase),

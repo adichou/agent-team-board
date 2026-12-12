@@ -19,6 +19,7 @@ function f_applicationActions() {
     renderHolds: (...args) => f_renderHolds(...args),
     renderBatchDrawer: (...args) => f_renderBatchDrawer(...args),
     refreshCronTasks: (...args) => f_refreshCronTasks(...args), // BUG-20261212-006：任务页签 / 轻量节拍进入定时任务页签的取数入口
+    syncCronBanner: (...args) => f_syncCronBanner(...args), // BUG-20261212-007：当前轮数据收敛后就地同步 AI 页签横幅
     renderProjScanBar: (...args) => f_renderProjScanBar(...args),
     renderProjPanelList: (...args) => f_renderProjPanelList(...args),
     projNotice: (...args) => f_projNotice(...args),
@@ -5541,8 +5542,12 @@ function f_cronManualBadge(run) {
 }
 
 // AI 分析 / AI 开发面板顶部的「定时测试运行中」提示（SPEC-07 界面提示；仅这两个页签显示）
+// BUG-20261212-007 方案 C：横幅读页签自己接口（/api/refine/current、/api/batch/current）带回的
+// cronRun——进入页签的取数与停留期间的轻量刷新都把它收敛进 state.batchCronRun。不再读
+// state.cronTasks.running：停在 AI 页签时不请求定时任务接口（BUG-20261212-006 口径），
+// 也不会把「定时任务」页签留下的过期「运行中」画出来（运行状态以页签自己的最新取数为准）。
 function f_cronRunBannerHtml() {
-  const running = state.cronTasks && state.cronTasks.running;
+  const running = state.batchCronRun;
   const mode = state.batch.mode;
   if (!running || (mode !== 'refine' && mode !== 'develop')) return '';
   return `
@@ -5553,9 +5558,9 @@ function f_cronRunBannerHtml() {
 }
 
 // 定时运行横幅就地同步（BUG-20261204-005 SC-DISPATCH-17）：横幅只在 AI 分析 / AI 开发子面板
-// 出现，定时数据变化时仅替换横幅节点并重绑终止按钮，不整板重建面板——整板重建会把子面板内
-// 未保存的输入草稿与焦点一并抹掉，违背轮询「签名无变化不重建面板、不覆盖尚未保存输入」的口径。
-// 其余子面板（定时任务页签之外）无 cron 数据消费，本函数为无操作。
+// 出现，定时测试运行状态（当前轮接口的 cronRun，BUG-20261212-007 方案 C）变化时仅替换横幅节点
+// 并重绑终止按钮，不整板重建面板——整板重建会把子面板内未保存的输入草稿与焦点一并抹掉，违背
+// 轮询「签名无变化不重建面板、不覆盖尚未保存输入」的口径。其余子面板无横幅消费，本函数为无操作。
 function f_syncCronBanner() {
   const body = f_$('#batchDrawer')?.querySelector('.drawer-body');
   if (!body) return;
@@ -6449,7 +6454,8 @@ function f_cronRunDetailHtml(run, withBugLinks) {
 }
 
 // 主轮询刷新口（board.mjs poll → application.mjs → 本函数）：任务页 / 全局面板在途时拉取；
-// 数据签名变化才重绘对应视图。定时测试由运行转结束（或反向）时重绘 AI 面板提示。
+// 数据签名变化才重绘对应视图。BUG-20261212-007 起 AI 页签横幅不读这份数据（改由当前轮接口的
+// cronRun 驱动），本函数只服务定时任务页签与全局面板。
 async function f_refreshCronTasks() {
   const wantTasks = state.view === 'runs';
   const wantGlobal = !!state.global.open;
@@ -6488,10 +6494,10 @@ async function f_refreshCronTasks() {
   if (tasksChanged && state.view === 'runs') {
     // BUG-20261204-005 SC-DISPATCH-17 + BUG-20261205-002：定时任务数据的到达与变化只重绘消费
     // 它的区域——cron 页签只重绘定时任务面板分区（首轮到达同样只落在该分区，不在 cron 页签
-    // 时分区不存在就不重绘）；其余子面板只有顶部横幅消费运行状态，就地同步横幅即可——整板
-    // 重建会抹掉面板内未保存输入（如派发页时限草稿）与焦点，违背轮询收敛「不重建面板」口径。
+    // 时分区不存在就不重绘）。BUG-20261212-007 起 AI 页签横幅不再消费这份数据（改读当前轮
+    // 接口的 cronRun，由 refreshBatchData / refreshRefineData 收敛后就地同步），整板重建面板
+    // 会抹掉未保存输入（如派发页时限草稿）与焦点，违背轮询收敛「不重建面板」口径。
     if (state.batch.mode === 'cron') f_renderCronPanelRegion();
-    else f_syncCronBanner();
   }
   if (state.view === 'runs' || state.global.open) f_patchCronStageElapsed(); // 已用毫秒变化只更新时间文字（SPEC-02，REQ-20261204-001）
 }
@@ -6701,9 +6707,15 @@ async function f_cronFormSave() {
   }
 }
 
-// 人工终止（SPEC-08）：终止前二次确认；确认后账本记「已人工终止」，等待中的任务即可开始
+// 人工终止（SPEC-08）：终止前二次确认；确认后账本记「已人工终止」，等待中的任务即可开始。
+// BUG-20261212-007：运行中任务按入口取数——AI 分析 / AI 开发页签横幅读页签自己接口收敛的
+// state.batchCronRun，「定时任务」页签仍读 /api/cron-tasks 收敛的 state.cronTasks.running；
+// 终止后按当前页签自己的数据链刷新（app.refreshBatch 按模式分派），横幅 / 面板随之更新，
+// 停在 AI 页签时不新增定时任务接口请求。
 async function f_cronAbortConfirm() {
-  const running = state.cronTasks?.running;
+  const mode = state.batch.mode;
+  const fromBanner = mode === 'refine' || mode === 'develop';
+  const running = fromBanner ? state.batchCronRun : state.cronTasks?.running;
   const ok = await f_uiConfirm({
     title: '确认终止本次定时测试？',
     message: `终止后本次运行记为「已人工终止」（${running ? running.taskName || '定时任务' : '定时任务'}），等待中的新任务即可开始。`,
@@ -6714,7 +6726,8 @@ async function f_cronAbortConfirm() {
   if (!ok) return;
   try {
     if (running) await window.ATBActions.tasks.abortCronRun({ state }, running.taskId || running.runId);
-    await f_refreshCronTasks({ force: true });
+    if (fromBanner) await f_applicationActions().app.refreshBatch();
+    else await f_refreshCronTasks();
   } catch (e) { f_toast(e.message, true); }
 }
 
