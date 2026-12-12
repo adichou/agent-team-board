@@ -52,6 +52,9 @@ const EN = {
   "工作区目录无效": "Invalid workspace folder",
   "独立工作区": "Separate workspace",
   "已停放": "Parked",
+  // BUG-20261212-001：详情抽屉停放提示条的纯标题句（原因读不到时只显示它）；带原因的整句
+  // 是数据插值，见 EN_DYNAMIC
+  "工作区已停放": "Workspace parked",
   "已合回，清理待处理": "Merged; cleanup pending",
   "重试清理": "Retry cleanup",
   "已合回，收口待处理": "Merged; verification pending",
@@ -2329,6 +2332,8 @@ const EN_DYNAMIC = {
   '项目已被移出项目列表：◇，请到「管理项目」重新导入': 'This project has been removed from the project list: $1 — re-import it under "Manage projects"',
   // BUG-20261204-004：解除清理记录后卡片标注 / 提示条原因里的动态拼接句（解除原因原样透传）
   '清理记录已解除：◇': 'Pending cleanup released: $1',
+  // BUG-20261212-001：详情抽屉停放提示条带原因的整句（交回原因等用户数据原样透传不翻译）
+  '工作区已停放：◇': 'Workspace parked: $1',
   '当前显示工作区里的在途内容，尚未合回 ◇': 'Showing in-progress content from the workspace; not merged into $1 yet',
   '查看该条目独立工作区里的在途内容，尚未合回 ◇': "View the in-progress content of this item's separate workspace; not merged into $1 yet",
   // REQ-20261107-001 测试用例引用块：服务端错误插值 / 运行退出结果插值

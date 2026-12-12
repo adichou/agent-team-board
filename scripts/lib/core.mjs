@@ -1724,6 +1724,24 @@ export function i_boardData(cwd) {
   };
 }
 
+// BUG-20261212-001：判定「这次交回分析是否已被重新进计划处理过」。三个交回通道（atb
+// return-analysis、运行回执 returned、待测试条目人工退回已接受）写进状态历史的备注文字并不
+// 相同，不按备注文字判断；三者的工作区原因都以「交回分析：」开头，状态流转都是
+// 开发中 → 已接受。据此判定：工作区原因是交回分析，且状态历史里最近一次 开发中 → 已接受
+// 之后又出现过进入「已计划」的记录，且条目当前不在开发中，视为已重新进过计划——卡片标注
+// 届时只显示「已停放」。状态历史缺失或读不到时按「没重新进过」处理：宁可多显示原因，也不
+// 把还在等分析的原因藏掉。
+function f_returnReplanned(item, rec) {
+  if (!item || !rec || rec.state !== 'parked' || item.status === 'in-progress') return false;
+  if (!String(rec.reason || '').startsWith('交回分析：')) return false;
+  const history = Array.isArray(item.history) ? item.history : [];
+  let lastReturn = -1;
+  for (let index = 0; index < history.length; index++) {
+    if (history[index]?.from === 'in-progress' && history[index]?.to === 'accepted') lastReturn = index;
+  }
+  return lastReturn >= 0 && history.slice(lastReturn + 1).some((step) => step?.to === 'planned');
+}
+
 // REQ-20261125-005：看板列表附工作区摘要（卡片标注与详情切换的数据源）。没有记录的条目
 // worktree 为 null；目录已失效（合回删除 / 残留）同样如实给出 valid=false。
 function f_attachWorktreeSummaries(dataDir, items) {
@@ -1753,6 +1771,9 @@ function f_attachWorktreeSummaries(dataDir, items) {
         // 与认领守卫（有没有清理记录）和详情视图 i_worktreeView 同一口径。
         state: rec.cleanup ? 'cleanup-pending' : (rec.state || 'active'),
         reason: rec.reason || null,
+        // BUG-20261212-001：这次交回分析之后是否又进过计划——服务端按状态历史算好的结论随
+        // 摘要下发，卡片渲染不读状态历史（REQ-20261211-009 起列表接口不带整段历史）。
+        returnReplanned: f_returnReplanned(it, rec),
         bookmark: rec.bookmark || null,
         syncConflictAt: rec.syncConflict?.at || null,
         valid: i_worktreeView(dataDir, it.id).valid,
