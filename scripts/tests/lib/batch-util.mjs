@@ -44,8 +44,17 @@ export function i_seedRun(fs, patch = {}) {
 // 打开任务模块「AI 开发」子面板（默认）或指定模式。
 // 页面时钟经 i_openBoard 的 pageClock 统一入口装配（REQ-20261208-006）；轮询由用例推进触发。
 // 面板数据仍经真实 /api/batch/current 读取，保留 checkBatch 的实际收尾与快照语义。
-async function f_openTask(t, { mode = 'develop', ...options } = {}) {
-  const f = await i_openBoard(t, options);
+async function f_openTask(t, { mode = 'develop', seed, ...options } = {}) {
+  const f = await i_openBoard(t, { ...options, seed(fs) {
+    // REQ-20261212-001：开发并发度缺省为 3（并发模式：上报不再当场合回、在途不再互斥）。经本脚手架打开
+    // 「AI 开发」面板的既有用例验证的都是并发度 = 1 的现行流程，这里把样例项目显式固定为 1，
+    // 用例断言不受缺省值变化影响；验证并发模式本身的用例自带样例世界，不经本入口。
+    if (mode === 'develop') {
+      fs.mkdirSync(`${i_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
+      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, counters: { batch: 0, run: 0 }, codex: { devConcurrency: 1 } }));
+    }
+    if (seed) seed(fs);
+  } });
   // 共享上下文不挂 init 脚本：页面装载后直写浏览快照，再带 view 参数重进（历史派发用例同法，
   // 该批用例已随 REQ-20261209-003 淘汰删除）
   await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)), [`atb.viewstate:${i_PROJECT_ROOT}`, { v: 1, view: 'runs', batchMode: mode }]);

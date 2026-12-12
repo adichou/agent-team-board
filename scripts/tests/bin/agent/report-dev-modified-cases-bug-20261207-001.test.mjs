@@ -100,6 +100,13 @@ function f_installSyncNodeStub() {
 }
 
 // 私有：创建 Git 看板和两份认领时已有的样本测试。退货用例只作为对照输入（不登记）。
+// 私有：把样例项目的开发并发度固定为 1（REQ-20261212-001 起缺省为 3：并发模式下上报不再当场合回、
+// 在途也不再互斥）。本文件验证的是并发度 = 1 的现行收口流程，显式固定后不受缺省值影响。
+function f_pinDevConcurrency() {
+  fs.mkdirSync(`${f_BOARD}/runtime/dispatch`, { recursive: true });
+  fs.writeFileSync(`${f_BOARD}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, counters: { batch: 0, run: 0 }, codex: { devConcurrency: 1 } }));
+}
+
 function f_world(t, refs) {
   fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
   child.t_mock();
@@ -107,6 +114,7 @@ function f_world(t, refs) {
   t_installGit();
   f_installSyncNodeStub();
   t.after(() => { child.t_unmock(); fs.t_unmock(); });
+  f_pinDevConcurrency();
   i_seedLedgerItem(f_ROOT, { id: f_ID, type: 'bug', title: '同步 dev 带入的用例改动被算成本单修改' });
   fs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify({ name: 'test-report-dev-modified', type: 'module', bin: { atb: 'scripts/atb.mjs' } }));
   fs.writeFileSync(`${f_ROOT}/${f_ITEM}/README.md`, `# ${f_ID} 同步 dev 带入的用例改动被算成本单修改\n\n## 问题现象\n\n认领后 dev 上别的条目改了测试文件，同步进工作区后上报被已确认用例保护误拦。\n\n## 复现步骤\n\n认领、dev 改用例、工作区同步 dev、上报或交回执。\n\n## 预期行为\n\n只来自同步的改动不算本单修改，本单真实改动仍被拦，目标分支读不到时拦下并写明原因。\n`);

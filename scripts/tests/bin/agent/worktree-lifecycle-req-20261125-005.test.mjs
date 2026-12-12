@@ -120,6 +120,9 @@ function f_world(t, { items = [f_item(f_ID_A)], files = {}, git: withGit = true,
   }
   fs.writeFileSync(`${f_ROOT}/package.json`, `${JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', bin: { atb: 'scripts/atb.mjs' } }, null, 2)}\n`);
   // 项目自己的依赖目录：工作区的 node_modules 应链接到它（SPEC-01）。
+  // REQ-20261212-001：开发并发度缺省为 3（并发模式，上报不再当场合回）；本文件验证的是并发度 = 1 的
+  // 现行单在途流程（REQ-20261201-012 / REQ-20261125-005），样例项目显式固定为 1，缺省值变化不影响这些用例。
+  f_write(f_ROOT, 'agent-team-board/runtime/dispatch/settings.json', JSON.stringify({ version: 1, counters: { batch: 0, run: 0 }, codex: { devConcurrency: 1 } }));
   f_write(f_ROOT, 'node_modules/.keep', '');
   for (const it of items) {
     f_write(f_ROOT, `${f_itemRel(it.id)}/README.md`, it.readme);

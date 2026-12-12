@@ -66,6 +66,9 @@ function f_world(t) {
     fs.mkdirSync(`${f_BOARD}/${dir}`, { recursive: true });
   }
   fs.writeFileSync(`${f_ROOT}/package.json`, `${JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', bin: { atb: 'scripts/atb.mjs' } }, null, 2)}\n`);
+  // REQ-20261212-001：开发并发度缺省为 3（并发模式，上报不再当场合回）；本文件验证的是并发度 = 1 的
+  // 现行单在途流程（REQ-20261201-012 / REQ-20261125-005），样例项目显式固定为 1，缺省值变化不影响这些用例。
+  f_write(f_ROOT, 'agent-team-board/runtime/dispatch/settings.json', JSON.stringify({ version: 1, counters: { batch: 0, run: 0 }, codex: { devConcurrency: 1 } }));
   f_write(f_ROOT, 'node_modules/.keep', '');
   f_seedItem(f_ID_A, '最早的一条', 'planned', '2026-12-01T00:00:01.000Z');
   f_seedItem(f_ID_B, '第二条', 'planned', '2026-12-01T00:00:02.000Z');
