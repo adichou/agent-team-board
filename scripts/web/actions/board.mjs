@@ -114,12 +114,13 @@ function f_loadBoard(components) {
 
 // 拉取看板并同步到组件状态：签名比较（generatedAt 除外）决定是否驱动渲染回调。
 // components 契约（界面组件引用）：
-//   state          状态容器（project / reqSort / board / boardJson / drawer）
+//   state          状态容器（project / reqSort / board / boardJson / drawer / projectRemoved）
 //   onConnection?(online) 连接状态展示回调（action 不访问元素）
 //   renderBoard()  View 渲染回调（数据变化时由 action 驱动）
 //   onNewItem?(board)   新条目基线登记回调（可选）
 //   refreshDrawer?()    详情抽屉刷新回调（可选，仅抽屉打开时驱动）
-// 返回 { changed, board } | { stale: true }（项目已切换）| { offline: true }（请求失败）。
+// 返回 { changed, board } | { stale: true }（项目已切换）| { offline: true }（请求失败）
+//   | { projectRemoved: true }（当前深链项目已被移出，BUG-20261211-003）。
 async function f_fetchBoard(components) {
   const { state } = components;
   const project = state.project;
@@ -127,9 +128,13 @@ async function f_fetchBoard(components) {
     const board = await f_loadBoard(components);
     if (state.project !== project) return { stale: true };
     components.onConnection?.(true);
+    // BUG-20261211-003：被拒后恢复读取（重新导入 / 刷新重试成功）即清移出态并强制重渲染，
+    // 提示卡退场、条目列表恢复——不依赖签名变化（移出期间 boardJson 未更新，正常也会判变更）。
+    const wasRemoved = state.projectRemoved === true;
     const signature = JSON.stringify(board, (key, value) => (key === 'generatedAt' ? undefined : value));
-    const changed = signature !== state.boardJson;
+    const changed = signature !== state.boardJson || wasRemoved;
     if (changed) {
+      state.projectRemoved = false;
       state.board = board;
       state.boardJson = signature;
       if (components.onNewItem) components.onNewItem(board);
@@ -137,8 +142,16 @@ async function f_fetchBoard(components) {
       if (state.drawer?.id && components.refreshDrawer) components.refreshDrawer();
     }
     return { changed, board };
-  } catch {
+  } catch (e) {
     if (state.project !== project) return { stale: true };
+    // BUG-20261211-003：已移出项目统一拒绝（400 + projectRemoved 标记，文案兜底按「移出」判断）——
+    // 服务可达，连接点保持在线；置移出态并渲染提示卡，不按离线处理、不弹错误 toast。
+    if (e?.projectRemoved === true || /移出/.test(String(e?.message || ''))) {
+      state.projectRemoved = true;
+      components.onConnection?.(true);
+      components.renderBoard?.();
+      return { projectRemoved: true };
+    }
     components.onConnection?.(false);
     return { offline: true };
   }
@@ -352,6 +365,9 @@ function f_createBoardInteractionActions(components) {
         refreshDrawer,
       });
       if (result.offline || result.stale) return;
+      // BUG-20261211-003：移出态轮询静默收敛——提示卡已呈现，本轮不再下发其余轮询链请求
+      //（下游接口对已移出项目同样拒绝，继续下发只会得到一串失败）。
+      if (result.projectRemoved) return;
       const b = result.board;
       // 批量开发抽屉随主轮询刷新（签名无变化不重渲染）
       if (state.batch.open && state.batch.mode === 'summary') await refreshSummary(); // REQ-20260921-008：AI 总结面板

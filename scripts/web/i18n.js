@@ -1116,6 +1116,10 @@ const EN = {
   '暂无项目': 'No projects',
   '暂无项目。使用上方表单初始化或导入项目。': 'No projects. Use the form above to initialize or import one.',
   '暂无项目：打开「管理项目」初始化或导入': 'No projects: open "Manage projects" to initialize or import',
+  // BUG-20261211-003 已移出项目提示卡：标题 / 说明 / 刷新重试按钮（「管理项目」沿用既有词条）
+  '该项目已被移出项目列表': 'This project has been removed from the project list',
+  '当前链接指向的项目已被移出项目列表，条目数据仍保留在磁盘；到「管理项目」重新导入即可恢复，条目与状态和移出前一致。': 'The project this link points to has been removed from the project list; item data is still kept on disk. Re-import it under "Manage projects" to restore — items and statuses come back exactly as before the removal.',
+  '刷新重试': 'Refresh and retry',
   // BUG-20260921-011 项目选择器四态占位（加载中 / 失败重试入口 / 加载提示）
   '加载项目中…': 'Loading projects…',
   '正在加载项目列表…': 'Loading project list…',
@@ -2281,6 +2285,8 @@ const EN_DYNAMIC = {
   '人工强制收尾 · ◇ · ◇': 'Manually closed out · $1 · $2',
   '原合回提交：◇': 'Merged commit: $1',
   '本次验证的提交：◇': 'Commit to verify: $1',
+  // BUG-20261211-003 已移出项目统一拒绝：服务端错误插值（项目根路径），toast / 错误条直接展示
+  '项目已被移出项目列表：◇，请到「管理项目」重新导入': 'This project has been removed from the project list: $1 — re-import it under "Manage projects"',
   // BUG-20261204-004：解除清理记录后卡片标注 / 提示条原因里的动态拼接句（解除原因原样透传）
   '清理记录已解除：◇': 'Pending cleanup released: $1',
   '当前显示工作区里的在途内容，尚未合回 ◇': 'Showing in-progress content from the workspace; not merged into $1 yet',

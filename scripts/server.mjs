@@ -65,6 +65,9 @@ import { i_EXCLUDED_PREFIXES, i_validateRunRequest, i_visibleGroups } from './li
 import { i_handleTestingApiRoutes } from './lib/testing-routes.mjs';
 import { i_handleCaseApiRoutes } from './lib/case-routes.mjs';
 import { i_handleDemoEmbedApiRoutes } from './lib/demo-embed-routes.mjs';
+// BUG-20261211-003 项目深链解析收敛：注册表基础读写与 ?project= 唯一判定收进共享模块，
+// server.mjs 宽口径与三个严口径路由模块不再各判各的（已移出项目统一拒绝）
+import { i_assertProjectAllowedByMode, i_loadProjectRegistry, i_registerProject as i_registerProjectBase, i_removedProjects, i_resolveProjectDeepLink, i_saveProjectRegistry, i_setProjectResolveMode } from './lib/project-resolve.mjs';
 import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
 // REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
@@ -87,7 +90,8 @@ const SERVER_STARTED_AT = new Date().toISOString(); // BUG-20260907-017：health
 const SERVER_PID = process.pid; // 实例身份在启动时固定，与 startedAt 配对，不随请求执行上下文改变。
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const ATB_CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'atb.mjs'); // 看板服务下发给 Agent 的提示词中的统一回执 CLI（绝对路径）
-const REGISTRY_PATH = process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
+// BUG-20261211-003：注册表路径随 lib/project-resolve.mjs 逐请求解析（原模块加载期常量退场，
+// 与三个路由模块共用同一份 i_projectRegistryPath 口径）
 // REQ-20261126-002 反馈渠道：看板服务日志路径——serve 守护 spawn 经 ATB_SERVICE_LOG 传入
 // （--log 指定值或缺省 /tmp/agent-team-board.log），直接启动 server.mjs 的少见路径用同一缺省值。
 const SERVICE_LOG_PATH = process.env.ATB_SERVICE_LOG || '/tmp/agent-team-board.log';
@@ -105,6 +109,10 @@ const SERVER_MODE = (() => {
     return 'default';
   }
 })();
+
+// BUG-20261211-003：模式结论装配期注入 lib/project-resolve——?project= 深链、/api/register、
+// /api/init 的模式闸门与宽口径共用同一份结论（路由模块不按各自模块路径重复判定）。
+i_setProjectResolveMode(SERVER_MODE);
 
 // REQ-20260908-004：回退 CI Board 的端口持久化，端口恢复 ATB_PORT 环境变量 > 模式缺省值
 //（REQ-20261206-002：beta 7777 / default 8888——serve 经 ATB_PORT 显式传入守护进程，此处
@@ -192,20 +200,13 @@ function f_apiGuardReason(req) {
 
 // ---------- 项目注册表（已知项目列表，供前端切换器使用） ----------
 
+// 注册表读写委托 lib/project-resolve.mjs（BUG-20261211-003：路径逐请求解析，与三个路由模块同源）
 function f_loadRegistry() {
-  let j = null;
-  try {
-    j = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
-  } catch {
-    j = null; // 注册表缺失或损坏：按空注册表处理（首次运行自愈）
-  }
-  if (j && Array.isArray(j.projects)) return j;
-  return { version: 1, projects: [] };
+  return i_loadProjectRegistry();
 }
 
 function f_saveRegistry(reg) {
-  fs.mkdirSync(path.dirname(REGISTRY_PATH), { recursive: true });
-  fs.writeFileSync(REGISTRY_PATH, JSON.stringify(reg, null, 2) + '\n');
+  i_saveProjectRegistry(reg);
 }
 
 function f_realPath(p) {
@@ -278,29 +279,16 @@ function f_resolveProjectRemovePath(raw) {
 }
 
 // REQ-20260910-005：removed 记录被用户显式移出的真实路径——只用于两处闸门：
-// ① resolveProject 隐式登记跳过（轮询/过期深链不得把已移出项目悄悄注册回来）；
+// ① 深链解析拒绝（BUG-20261211-003 收敛后由 lib/project-resolve 唯一判定，已移出项目一律拒绝）；
 // ② defaultProjectRoot 空表播种跳过（启动目录自身被移出时不再自动播种）。
 // 显式入口（导入 register / 初始化 init）是用户意图，成功时从 removed 清除（重新导入语义）。
 function f_removedProjects(reg) {
-  return Array.isArray(reg.removed) ? reg.removed : [];
+  return i_removedProjects(reg);
 }
 
+// 登记委托 lib/project-resolve.mjs（同一份去重追加 + explicit 清除 removed 语义）
 function f_registerProject(root, opts = {}) {
-  const reg = f_loadRegistry();
-  const removed = new Set(f_removedProjects(reg));
-  let changed = false;
-  if (!reg.projects.includes(root)) {
-    reg.projects.push(root);
-    changed = true;
-  }
-  if (opts.explicit && removed.has(root)) {
-    removed.delete(root);
-    changed = true;
-  }
-  if (!changed) return;
-  if (removed.size) reg.removed = [...removed];
-  else delete reg.removed;
-  f_saveRegistry(reg);
+  i_registerProjectBase(root, opts);
 }
 
 // REQ-20260910-005 移出：仅改注册表（projects → removed），不触碰磁盘项目数据、
@@ -327,28 +315,14 @@ function f_defaultProjectRoot() {
 // agent-team-board 项目 = 项目根 package.json 的 name 字段为 agent-team-board（源码检出即满足）；
 // package.json 缺失 / 不可读 / 解析失败一律按普通项目处理。判定失败极端情况按默认模式兜底，
 // 不拒启动（模式本身在启动时已兜底为 default，此处仅按结论分流）。
+// BUG-20261211-003：判定实现（含目录判定与模式结论）收进 lib/project-resolve.mjs，
+// ?project= 深链与显式导入（/api/register、/api/init）共用一份口径。
 
-// 私有：目录是否为 agent-team-board 项目（只读 package.json 的 name 字段判定）。
-function f_isAtbProjectRoot(root) {
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    return pkg && pkg.name === 'agent-team-board';
-  } catch {
-    return false;
-  }
-}
-
-// 私有：导入类入口（/api/register、/api/init、?project= 深链）按模式分流——
+// 私有：导入类入口（/api/register、/api/init）按模式分流——
 // beta 模式仅支持 agent-team-board 项目；默认模式不收 agent-team-board 项目（普通项目不受影响）。
 // 抛 i_AtbError → 统一 400 错误回包，调用方保证被拒请求不写注册表、不创建目录数据。
 function f_assertProjectAllowedByMode(abs, raw) {
-  const isAtb = f_isAtbProjectRoot(abs);
-  if (SERVER_MODE === 'beta' && !isAtb) {
-    throw new i_AtbError(`beta 模式仅支持 agent-team-board 项目：${raw || abs} 不是 agent-team-board 项目（项目根 package.json 的 name 字段须为 agent-team-board）`);
-  }
-  if (SERVER_MODE !== 'beta' && isAtb) {
-    throw new i_AtbError(`默认模式不支持导入 agent-team-board 项目：${raw || abs} 是 agent-team-board 本体，请在源码工作区以 node scripts/atb.mjs serve 启动 beta 看板开发本仓库`);
-  }
+  i_assertProjectAllowedByMode(abs, raw);
 }
 
 // ---------- REQ-20261126-002 默认模式反馈渠道（识别 / 采集 / 跨项目落单） ----------
@@ -597,28 +571,15 @@ function f_shortProjectDirName(root) {
 }
 
 
-// 解析 ?project= 参数：必须绝对路径且目录存在；首次命中即登记。
-// REQ-20260910-005：已移出项目跳过隐式登记（数据仍可读——过期深链按现状展示，
-// 但不得无提示恢复注册；重新加入走管理面板的导入/初始化显式入口）。
+// 解析 ?project= 参数：无参走默认项目（注册表第一项，空表按启动目录播种，回播闸门保留）；
+// 显式深链统一走 lib/project-resolve.mjs 唯一判定（BUG-20261211-003：目录存在 → 模式闸门 →
+// removed 清单统一拒绝（projectRemoved 标记，文案含「移出」「重新导入」，不再「过期深链按
+// 现状展示」）；清单外目录按既有口径隐式登记后放行——登记机制被既有下发流程用例锁定，保留；
+// 重新加入走管理面板的导入/初始化显式入口，重新导入语义：清除 removed 标记）。
 function f_resolveProject(u) {
   const raw = u.searchParams.get('project');
   if (!raw) return { root: f_defaultProjectRoot(), explicit: false };
-  if (typeof raw !== 'string' || !path.isAbsolute(raw)) {
-    throw new i_AtbError(`project 必须是项目根的绝对路径，得到：${raw}`);
-  }
-  const root = f_realPath(path.resolve(raw));
-  let st = null;
-  try {
-    st = fs.statSync(root);
-  } catch { st = null; } // 目录不存在或不可读：走下方统一报错
-  if (!st || !st.isDirectory()) {
-    throw new i_AtbError(`项目目录不存在：${raw}`);
-  }
-  // REQ-20261206-002：深链显式指向的项目同样过模式闸门（beta 看板 ?project= 指向非
-  // agent-team-board 项目一律 400）；被拒请求不发生隐式登记（不把被限项目写回注册表）。
-  f_assertProjectAllowedByMode(root, raw);
-  if (!f_removedProjects(f_loadRegistry()).includes(root)) f_registerProject(root);
-  return { root, explicit: true };
+  return { root: i_resolveProjectDeepLink(raw, { registerUnknown: true }), explicit: true };
 }
 
 // ---------- 请求体 ----------
@@ -4317,7 +4278,10 @@ const server = liteServer.createServer(i_withBrowserVendorResource((req, res) =>
   // 请求上下文：处理链路上同步命令的 kind:"cmd" 记录携带本请求 ID（无请求上下文时为 null）。
   Promise.resolve(perfRequestId ? i_runInRequest(perfRequestId, f_dispatch) : f_dispatch())
     .catch((e) => {
-      f_sendJson(res, e instanceof i_AtbError ? 400 : 500, { error: e.message });
+      // BUG-20261211-003：已移出项目拒绝回包附加 projectRemoved 标记（前端提示卡识别依据）
+      const payload = { error: e.message };
+      if (e && e.projectRemoved === true) payload.projectRemoved = true;
+      f_sendJson(res, e instanceof i_AtbError ? 400 : 500, payload);
     });
 }));
 
