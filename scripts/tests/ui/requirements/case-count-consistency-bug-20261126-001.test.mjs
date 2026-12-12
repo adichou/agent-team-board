@@ -62,6 +62,16 @@ function f_commitExtraTest(fixture, itemId) {
   assert.equal(result.status, 0, `关联提交应成功：${result.stderr || result.stdout}`);
 }
 
+// 私有：第二笔关联提交（修改 extra.test.mjs）——REQ-20261211-008 免检口径下，单笔全新增会触发
+// 「测试用例变更 · OK」替换计数；补一笔修改让分类不满足免检条件，页面继续显示文件计数，本单要
+// 守的「文件口径 + 登记口径」展示才仍可观测。
+function f_reviseExtraTest(fixture, itemId) {
+  fixture.environment.fs.writeTextFile(`${f_PROJECT_ROOT}/${f_EXTRA_TEST_FILE}`, f_EXTRA_SOURCE.replace('assert.ok(true);', 'assert.equal(1, 1);'));
+  fixture.environment.git.i_run(['add', f_EXTRA_TEST_FILE]);
+  const result = fixture.environment.git.i_run(['commit', '-m', `feat: 复核检视素材 ${itemId}`]);
+  assert.equal(result.status, 0, `复核提交应成功：${result.stderr || result.stdout}`);
+}
+
 // 私有：从检视报告 md 解析 dev-changes-json 界面数据围栏（独立读取落盘工件，不依赖页面渲染）。
 function f_devChangesPayload(fixture, item) {
   const content = fixture.environment.fs.readTextFile(`${f_itemDirectory(item)}/dev-changes.md`);
@@ -217,12 +227,12 @@ async function f_rowTitles(row) {
  * 场景：test-cases.md 没有任何登记引用——落盘的检视报告写明「无法统计」及原因；页面「测试用例变更」
  * 一行在缺开发基线时不再显示文件计数数字、改说明「缺少开发基线，无法统计」，用例总数取不到则整体
  * 省略用例段（BUG-20261203-009，人工确认口径）。
- * 输入：【文件】test-cases.md 无 code-ref-js 块；【Git】feat 提交（主题含单号）新增 extra.test.mjs（1 例）；
- * 【界面】点「代码检视」。
- * 预期：页面「测试用例变更」一行显示「缺少开发基线，无法统计」，不出示任何形式的用例数与文件计数
- * 数字；落盘检视报告仍写明「用例总数：无法统计」及原因（数据层不动）。
+ * 输入：【文件】test-cases.md 无 code-ref-js 块；【Git】两笔 feat 提交（主题含单号）先新增后修改
+ * extra.test.mjs——两笔触达使分类不满足 REQ-20261211-008 免检条件、文件计数仍展示；【界面】点「代码检视」。
+ * 预期：页面「测试用例变更」一行显示「文件新增 1 · 修改 1 · 删除 0」，不出示任何形式的用例数；
+ * 落盘检视报告仍写明「用例总数：无法统计」及原因（数据层不动）。
  * 单号：BUG-20261126-001（EXPECT-02 说明位置按 BUG-20261202-033 修订为落盘报告；行措辞按
- * BUG-20261203-009 EXPECT-02 / EXPECT-03 修订）。 */
+ * BUG-20261203-009 EXPECT-02 / EXPECT-03 修订；夹具按 REQ-20261211-008 SPEC-02 修订）。 */
 test('SC-05 无登记引用时页面在原位置说明原因', async function test_SC_05_无登记引用时页面在原位置说明原因(t) {
   const casesMd = ['# 测试用例', '', '本条目用例尚未登记引用。', ''].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-26T00:00:00.000Z', docs: { 'test-cases.md': casesMd } });
@@ -230,6 +240,7 @@ test('SC-05 无登记引用时页面在原位置说明原因', async function te
     fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   } });
   f_commitExtraTest(f, a.id);
+  f_reviseExtraTest(f, a.id);
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
   // 基线：生成前没有检视报告，页面上也没有「测试用例变更」一行
@@ -243,9 +254,10 @@ test('SC-05 无登记引用时页面在原位置说明原因', async function te
   await expect(row, '代码检视完成后页面应渲染「测试用例变更」一行').toBeVisible({ timeout: 20000 });
 
   // 预期 1（BUG-20261202-033、BUG-20261203-009 修订）：缺基线时不显示文件计数数字、说明原因；
-  // 登记用例总数取不到（无登记引用），用例段整体省略。
+  // 登记用例总数取不到（无登记引用），用例段整体省略。REQ-20261211-008 修订：夹具两笔触达
+  // 不满足免检条件，文件计数展示保留。
   const text = await row.innerText();
-  assert.match(text, /^测试用例变更\s*·\s*文件新增 1 · 修改 0 · 删除 0\s*详情$/, `页面行应说明缺少开发基线且省略用例段，实际：\n${text}`);
+  assert.match(text, /^测试用例变更\s*·\s*文件新增 1 · 修改 1 · 删除 0\s*详情$/, `页面行应省略用例段并保留文件计数，实际：\n${text}`);
   assert.doesNotMatch(text, /（按文件）|用例总数|已登记用例共|缺少开发基线|无法准确区分|AI 开发后变更/, `页面「测试用例变更」一行不得再出示用例数、文件计数数字或口径说明：\n${text}`);
   // 预期 2：行上不再带口径悬停说明（说明位置收敛到落盘报告）
   const titles = await f_rowTitles(row);
@@ -260,12 +272,13 @@ test('SC-05 无登记引用时页面在原位置说明原因', async function te
  * 场景：登记引用里有 2 个指向不存在的方法（ghostCase、missingCase）——落盘的两份报告都已注明；
  * 页面「测试用例变更」一行在缺开发基线时说明「缺少开发基线，无法统计」并显示登记用例总数 1（只计
  * 可解析的 passCase），不显示文件计数数字或失效引用说明（BUG-20261202-033、BUG-20261203-009）。
- * 输入：【文件】demo.test.mjs（2 例）；test-cases.md 登记 passCase + ghostCase + missingCase；【Git】feat 提交
- * 触达 extra.test.mjs（1 例）；【命令】覆盖率命令返回整份文件 TAP（2 例全过）；【界面】点「代码检视」。
- * 预期：页面「测试用例变更」一行显示「缺少开发基线，无法统计 · 已登记用例共 1 条」，不出示文件计数
- * 数字与失效引用说明；落盘检视报告与页面覆盖率区块仍注明失效引用（ghostCase、missingCase）。
+ * 输入：【文件】demo.test.mjs（2 例）；test-cases.md 登记 passCase + ghostCase + missingCase；【Git】两笔
+ * feat 提交（主题含单号）先新增后修改 extra.test.mjs——两笔触达使分类不满足 REQ-20261211-008
+ * 免检条件、文件计数仍展示；【命令】覆盖率命令返回整份文件 TAP（2 例全过）；【界面】点「代码检视」。
+ * 预期：页面「测试用例变更」一行显示「文件新增 1 · 修改 1 · 删除 0 · 已登记用例共 1 条」，不出示
+ * 失效引用说明；落盘检视报告与页面覆盖率区块仍注明失效引用（ghostCase、missingCase）。
  * 单号：BUG-20261126-001（EXPECT-02 说明位置按 BUG-20261202-033 修订为落盘报告与覆盖率区块；行措辞
- * 按 BUG-20261203-009 EXPECT-02 修订）。 */
+ * 按 BUG-20261203-009 EXPECT-02 修订；夹具按 REQ-20261211-008 SPEC-02 修订）。 */
 test('SC-06 失效登记引用时页面注明个数与方法名', async function test_SC_06_失效登记引用时页面注明个数与方法名(t) {
   const casesMd = ['# 测试用例', '', '登记口径素材：passCase 有效，ghostCase 与 missingCase 指向不存在的方法。', '', f_refBlock('passCase'), '', f_refBlock('ghostCase'), '', f_refBlock('missingCase')].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-26T00:00:00.000Z', docs: { 'test-cases.md': casesMd } });
@@ -274,6 +287,7 @@ test('SC-06 失效登记引用时页面注明个数与方法名', async function
     fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   }, coverage: { status: 0, stderr: '', stdout: f_coverageStdout({ tapRows: ['ok 1 - 通过用例α', 'ok 2 - 失败用例β'], tests: 2, pass: 2, fail: 0 }) } });
   f_commitExtraTest(f, a.id);
+  f_reviseExtraTest(f, a.id);
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
   // 基线：登记引用共 3 个，其中 2 个指向不存在的方法
@@ -289,8 +303,8 @@ test('SC-06 失效登记引用时页面注明个数与方法名', async function
 
   const text = await row.innerText();
   // 预期 1（BUG-20261202-033、BUG-20261203-009 修订）：缺基线时说明原因并显示登记用例总数 1，
-  // 不出示文件计数数字与失效引用说明
-  assert.match(text, /^测试用例变更\s*·\s*文件新增 1 · 修改 0 · 删除 0\s*·\s*已登记用例共 1 条\s*详情$/, `页面行应说明缺少开发基线并显示登记用例总数 1，实际：\n${text}`);
+  // 不出示失效引用说明。REQ-20261211-008 修订：夹具两笔触达不满足免检条件，文件计数展示保留。
+  assert.match(text, /^测试用例变更\s*·\s*文件新增 1 · 修改 1 · 删除 0\s*·\s*已登记用例共 1 条\s*详情$/, `页面行应保留文件计数并显示登记用例总数 1，实际：\n${text}`);
   assert.doesNotMatch(text, /（按文件）|用例总数|缺少开发基线|登记引用无法解析|无法准确区分|AI 开发后变更/, `页面行不得再出示文件计数数字或失效引用说明：\n${text}`);
   // 预期 2：行上不再带失效引用的悬停说明
   const titles = await f_rowTitles(row);

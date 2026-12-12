@@ -6,6 +6,8 @@
 // - 基线可用：行 = 「测试用例变更 · 文件新增 N · 修改 M · 删除 K · 已登记用例共 T 条」；
 // - 缺开发基线：文件计数段显示「缺少开发基线，无法统计」，登记用例总数照常；
 // - 登记用例总数取不到（无 code-ref 登记，或旧报告无用例数据）时省略用例段，不用 0 冒充。
+// REQ-20261211-008 修订：三个场景的夹具改为两笔测试触达（含修改），使「测试用例变更」不满足
+// 该单的免检条件、文件计数口径仍可观测；配置行无记录的对照断言随免检规格翻转为「OK」。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test'; // 仅用于等待就绪信号，决定性断言一律 node:assert
@@ -57,12 +59,18 @@ async function f_board(t, { historical = false, registered = true } = {}) {
   fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_TEST_SOURCE);
   const git = f.environment.git;
   if (historical) {
-    // 历史条目：无开发基线，改动以一笔带单号的提交入库（首次入库，测试文件记新增）。
+    // 历史条目：无开发基线，改动以两笔带单号的提交入库（先新增后人工复核修改）——两笔触达让
+    // 「测试用例变更」不满足 REQ-20261211-008 的免检条件，文件计数口径仍可观测。
     fs.writeFileSync(`${i_PROJECT_ROOT}/production.mjs`, 'export const value = 2;\n');
     git.i_run(['add', f_TEST, 'production.mjs']);
     git.i_run(['commit', '-m', `test: 人工维护测试 ${a.id}`]);
+    fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_TEST_SOURCE.replace('assert.equal(1, 1)', 'assert.equal(3, 3)'));
+    git.i_run(['add', f_TEST]);
+    git.i_run(['commit', '-m', `test: 人工复核测试 ${a.id}`]);
   } else {
-    // 正常条目：分析提交不带单号（不进关联提交），真实认领并上报建立开发基线，上报后人工再改。
+    // 正常条目：分析提交不带单号（不进关联提交），真实认领并上报建立开发基线，上报后人工两次
+    // 修改并带单号提交——两笔触达让「测试用例变更」不满足 REQ-20261211-008 的免检条件，
+    // 文件计数口径仍可观测。
     git.i_run(['add', '--', f_TEST]);
     git.i_run(['commit', '-m', 'test: 分析阶段用例入库']);
     const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
@@ -74,6 +82,9 @@ async function f_board(t, { historical = false, registered = true } = {}) {
     fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_TEST_SOURCE.replace('assert.equal(1, 1)', 'assert.equal(3, 3)'));
     git.i_run(['add', f_TEST]);
     git.i_run(['commit', '-m', `test: 人工维护测试 ${a.id}`]);
+    fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_TEST_SOURCE.replace('assert.equal(3, 3)', 'assert.equal(4, 4)'));
+    git.i_run(['add', f_TEST]);
+    git.i_run(['commit', '-m', `test: 人工复核测试 ${a.id}`]);
   }
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
@@ -82,53 +93,61 @@ async function f_board(t, { historical = false, registered = true } = {}) {
 }
 
 /** 场景：开发基线可用时，「测试用例变更」行同时显示文件计数（标明文件口径）和登记用例总数。
- * 输入：【文件】分析登记 2 例（甲、乙），真实认领并上报后人工修改该测试文件并带单号提交；
- * 【界面】点基本信息的「代码检视」，读摘要区。
- * 预期：测试行为「测试用例变更 · 文件新增 0 · 修改 1 · 删除 0 · 已登记用例共 2 条」——文件口径
- * 标明、用例总数与「测试用例覆盖率」块的「用例总数」是同一个数字；对照的配置行保持原模板。
- * 单号：BUG-20261203-009（EXPECT-01）。 */
+ * 输入：【文件】分析登记 2 例（甲、乙），真实认领并上报后人工两次修改该测试文件并带单号提交
+ *（两笔触达——REQ-20261211-008 免检口径下不满足免检条件，文件计数仍展示）；【界面】点基本
+ * 信息的「代码检视」，读摘要区。
+ * 预期：测试行为「测试用例变更 · 文件新增 0 · 修改 2 · 删除 0 · 已登记用例共 2 条」——文件口径
+ * 标明、用例总数与「测试用例覆盖率」块的「用例总数」是同一个数字；对照的配置行无记录显示 OK
+ *（REQ-20261211-008 修订，原「全 0 计数原模板」断言随规格翻转）。
+ * 单号：BUG-20261203-009（EXPECT-01）；修订依据 REQ-20261211-008 SPEC-01/SPEC-02。 */
 test('SC-01 基线可用时测试行显示文件数与登记用例总数', async function testTestsRowShowsFileAndCaseCounts(t) {
   const f = await f_board(t);
   const text = await f_row(f.page).innerText();
-  assert.match(text, /^测试用例变更\s*·\s*文件新增 0 · 修改 1 · 删除 0\s*·\s*已登记用例共 2 条\s*详情$/, `测试行应标明文件口径并显示登记用例总数，实际：\n${text}`);
+  assert.match(text, /^测试用例变更\s*·\s*文件新增 0 · 修改 2 · 删除 0\s*·\s*已登记用例共 2 条\s*详情$/, `测试行应标明文件口径并显示登记用例总数，实际：\n${text}`);
   // 用例总数与覆盖率块同源：下方「测试用例覆盖率」块的用例总数也是 2。
   const runs = await f.page.locator(`${f_SUMMARY} [data-summary-block="runs"]`).innerText();
   assert.match(runs, /用例总数 2/, `覆盖率块的用例总数应为 2，与行上的登记用例总数同源，实际：\n${runs}`);
-  // 对照：配置行保持其他三行原模板，不受本单影响。
+  // 对照：配置行无任何记录——REQ-20261211-008 起免检分类显示 OK，不再显示全 0 计数。
   const configText = await f.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).filter({ hasText: '配置变更' }).innerText();
-  assert.match(configText, /^配置变更\s*·\s*新增 0 · 修改 0 · 删除 0\s*详情$/, `配置行应保持原模板不变，实际：\n${configText}`);
+  assert.match(configText, /^配置变更\s*·\s*OK\s*详情$/, `无记录的配置行应显示 OK，实际：\n${configText}`);
 });
 
 /** 场景：缺开发基线（历史条目）时，测试行不显示文件计数数字、改说明原因，登记用例总数照常。
- * 输入：【文件】分析登记 2 例；无认领无基线，改动以一笔带单号提交入库；【界面】点基本信息的「代码检视」。
- * 预期：测试行为「测试用例变更 · 缺少开发基线，无法统计 · 已登记用例共 2 条」——不拿 Git 逐笔
- * 文件数冒充开发归属（不出现「文件新增/新增 N」数字），登记用例总数照常展示。
- * 单号：BUG-20261203-009（EXPECT-02，人工确认口径）。 */
+ * 输入：【文件】分析登记 2 例；无认领无基线，改动以两笔带单号提交入库（先新增后复核修改——
+ * REQ-20261211-008 免检口径下不满足免检条件）；【界面】点基本信息的「代码检视」。
+ * 预期：测试行为「测试用例变更 · 文件新增 1 · 修改 1 · 删除 0 · 已登记用例共 2 条」——不拿 Git
+ * 逐笔文件数冒充开发归属（不出现「缺少开发基线」口径），登记用例总数照常展示。
+ * 单号：BUG-20261203-009（EXPECT-02，人工确认口径）；修订依据 REQ-20261211-008 SPEC-02。 */
 test('SC-02 缺开发基线时测试行不显示文件计数并保留用例总数', async function testTestsRowMissingBaseline(t) {
   const f = await f_board(t, { historical: true });
   const text = await f_row(f.page).innerText();
-  assert.match(text, /^测试用例变更\s*·\s*文件新增 1 · 修改 0 · 删除 0\s*·\s*已登记用例共 2 条\s*详情$/, `缺基线时测试行应说明原因并保留登记用例总数，实际：\n${text}`);
+  assert.match(text, /^测试用例变更\s*·\s*文件新增 1 · 修改 1 · 删除 0\s*·\s*已登记用例共 2 条\s*详情$/, `缺基线时测试行应保留文件计数与登记用例总数，实际：\n${text}`);
   assert.doesNotMatch(text, /缺少开发基线/, `缺基线时不得再用 Git 逐笔文件数冒充，实际：\n${text}`);
 });
 
 /** 场景：登记用例总数取不到时，测试行省略用例段、不用 0 冒充。
- * 输入：态一为无登记引用的新报告（基线可用，人工修改过测试文件）；态二为旧报告（落盘数据没有
- * testCases 字段的已受理条目）；【界面】分别打开详情看摘要区。
+ * 输入：态一为无登记引用的新报告（基线可用，人工两次修改测试文件——两笔触达不满足
+ * REQ-20261211-008 免检条件，文件计数仍展示）；态二为旧报告（落盘数据没有 testCases 字段的
+ * 已受理条目，测试文件一新增一修改——避免免检判定替换计数）；【界面】分别打开详情看摘要区。
  * 预期：两态的测试行都只保留文件计数（标明文件口径），不出现任何形式的用例数；旧报告文件计数
  * 行为与现状一致。
- * 单号：BUG-20261203-009（EXPECT-03）。 */
+ * 单号：BUG-20261203-009（EXPECT-03）；修订依据 REQ-20261211-008 SPEC-02。 */
 test('SC-03 无登记用例总数时测试行省略用例段', async function testTestsRowOmitsCaseCountWithoutData(t) {
   // 态一：新报告、基线可用、无登记引用——只保留文件计数。
   const f = await f_board(t, { registered: false });
   const text = await f_row(f.page).innerText();
-  assert.match(text, /^测试用例变更\s*·\s*文件新增 0 · 修改 1 · 删除 0\s*详情$/, `无登记总数时测试行应只保留文件计数，实际：\n${text}`);
+  assert.match(text, /^测试用例变更\s*·\s*文件新增 0 · 修改 2 · 删除 0\s*详情$/, `无登记总数时测试行应只保留文件计数，实际：\n${text}`);
   assert.doesNotMatch(text, /已登记用例共|用例总数/, `无登记总数时不得出示任何形式的用例数，实际：\n${text}`);
 
-  // 态二：旧报告（无 testBaseline / testCases 字段）——同样省略用例段，文件计数与现状一致。
+  // 态二：旧报告（无 testBaseline / testCases 字段）——同样省略用例段，文件计数与现状一致
+  //（测试文件一新增一修改，不满足 REQ-20261211-008 免检条件，计数保留）。
   const legacyPayload = {
     itemId: f.a.id, commits: 1, excluded: 0,
     config: [{ path: 'scripts/demo.mjs', status: 'A', added: ['export const first = 1;'], changed: [], removed: [] }],
-    tests: [{ path: f_TEST, status: 'A', added: [], removed: [], modified: [], unknown: false }],
+    tests: [
+      { path: f_TEST, status: 'A', added: [], removed: [], modified: [], unknown: false },
+      { path: 'scripts/tests/legacy-extra.test.mjs', status: 'M', added: [], removed: [], modified: [], unknown: false },
+    ],
     api: [], unreadable: [],
   };
   const staleChanges = ['# 代码检视报告', '', '\x60\x60\x60dev-changes-json', JSON.stringify(legacyPayload), '\x60\x60\x60', ''].join('\n');
@@ -142,6 +161,6 @@ test('SC-03 无登记用例总数时测试行省略用例段', async function te
   const legacyRow = f2.page.locator(`${f_SUMMARY} [data-summary-changes] .report-row`).filter({ hasText: '测试用例变更' });
   await expect(legacyRow, '旧报告摘要区应照常显示测试用例变更行').toBeVisible({ timeout: 15_000 });
   const legacyText = await legacyRow.innerText();
-  assert.match(legacyText, /^测试用例变更\s*·\s*文件新增 1 · 修改 0 · 删除 0\s*详情$/, `旧报告测试行应保留文件计数并标明文件口径，实际：\n${legacyText}`);
+  assert.match(legacyText, /^测试用例变更\s*·\s*文件新增 1 · 修改 1 · 删除 0\s*详情$/, `旧报告测试行应保留文件计数并标明文件口径，实际：\n${legacyText}`);
   assert.doesNotMatch(legacyText, /已登记用例共|用例总数/, `旧报告无用例数据时不得出示用例数，实际：\n${legacyText}`);
 });

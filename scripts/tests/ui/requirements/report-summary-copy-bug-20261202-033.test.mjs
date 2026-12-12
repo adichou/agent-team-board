@@ -2,6 +2,8 @@
 // 与其他三行同模板（不再追加（按文件）、用例总数、AI 开发后变更等口径段）；「测试用例变更」详情
 // 弹层顶部不再显示 AI 开发口径说明。测试行的行上措辞已被 BUG-20261203-009 修订（标明文件口径并
 // 显示登记用例总数；缺基线时改说明原因），SC-02 / SC-03 按新措辞断言，其余口径段收敛照旧。
+// REQ-20261211-008 修订：夹具改为两笔测试触达（含修改）使「测试用例变更」不满足免检条件、文件
+// 计数仍可观测；配置行无记录的对照断言随免检规格翻转为「OK」。
 // 真实页面黑盒：虚拟 Agent 执行真实 CLI 认领与上报，开发改动
 // 在真实内存 Git 里提交，再从条目详情基本信息点「代码检视」；只在 Node 测试命令边界供应 TAP，不替换
 // 报告生成业务。落盘报告（dev-changes.md）保留完整口径说明（数据层不动），本单只收敛界面展示。
@@ -74,12 +76,17 @@ async function f_board(t, { historical = false } = {}) {
   fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_TEST_SOURCE);
   const git = f.environment.git;
   if (historical) {
-    // 历史条目：无开发基线，改动以一笔带单号的提交入库（首次入库，测试文件记新增）。
+    // 历史条目：无开发基线，改动以两笔带单号的提交入库（先新增后复核修改）——两笔触达让
+    // 「测试用例变更」不满足 REQ-20261211-008 的免检条件，文件计数口径仍可观测。
     fs.writeFileSync(`${i_PROJECT_ROOT}/production.mjs`, 'export const value = 2;\n');
     git.i_run(['add', f_TEST, 'production.mjs']);
     git.i_run(['commit', '-m', `test: 人工维护测试 ${a.id}`]);
+    fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_TEST_SOURCE.replace('assert.equal(1, 1)', 'assert.equal(3, 3)'));
+    git.i_run(['add', f_TEST]);
+    git.i_run(['commit', '-m', `test: 人工复核测试 ${a.id}`]);
   } else {
-    // 正常条目：分析提交不带单号（不进关联提交），真实认领并上报建立开发基线，上报后人工再改。
+    // 正常条目：分析提交不带单号（不进关联提交），真实认领并上报建立开发基线，上报后人工两次
+    // 修改并带单号提交（两笔触达——REQ-20261211-008 免检口径下文件计数仍展示）。
     git.i_run(['add', '--', f_TEST]);
     git.i_run(['commit', '-m', 'test: 分析阶段用例入库']);
     const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
@@ -91,6 +98,9 @@ async function f_board(t, { historical = false } = {}) {
     fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_TEST_SOURCE.replace('assert.equal(1, 1)', 'assert.equal(3, 3)'));
     git.i_run(['add', f_TEST]);
     git.i_run(['commit', '-m', `test: 人工维护测试 ${a.id}`]);
+    fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_TEST_SOURCE.replace('assert.equal(3, 3)', 'assert.equal(4, 4)'));
+    git.i_run(['add', f_TEST]);
+    git.i_run(['commit', '-m', `test: 人工复核测试 ${a.id}`]);
   }
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
@@ -152,18 +162,22 @@ test('SC-01 摘要区不再重复提供代码检视按钮', async function testS
 });
 
 /** 场景：开发基线可用时，「测试用例变更」行标明文件口径并显示登记用例总数（BUG-20261203-009 修订）。
- * 输入：【文件】分析 2 例登记（甲、乙）；真实认领并上报后人工修改甲所在测试文件并带单号提交；
- * 【界面】点基本信息的「代码检视」，留在基本信息看摘要区。
- * 预期：测试行为「测试用例变更 · 文件新增 0 · 修改 1 · 删除 0 · 已登记用例共 2 条」——文件口径
+ * 输入：【文件】分析 2 例登记（甲、乙）；真实认领并上报后人工两次修改甲所在测试文件并带单号
+ * 提交（两笔触达——REQ-20261211-008 免检口径下文件计数仍展示）；【界面】点基本信息的「代码
+ * 检视」，留在基本信息看摘要区。
+ * 预期：测试行为「测试用例变更 · 文件新增 0 · 修改 2 · 删除 0 · 已登记用例共 2 条」——文件口径
  * 标明、登记用例总数与覆盖率块同源，不再追加（按文件）、AI 开发后变更等口径段；对照的配置行
- * 保持同模板；落盘报告仍保留用例口径数据（数据层不动）。
- * 单号：BUG-20261202-033（EXPECT-02）；行措辞按 BUG-20261203-009（EXPECT-01，人工确认）修订。 */
+ * 无记录显示 OK（REQ-20261211-008 SPEC-01 修订，原「全 0 计数同模板」断言随规格翻转）；落盘
+ * 报告仍保留用例口径数据（数据层不动）。
+ * 单号：BUG-20261202-033（EXPECT-02）；行措辞按 BUG-20261203-009（EXPECT-01，人工确认）修订，
+ * 配置行对照按 REQ-20261211-008 修订。 */
 test('SC-02 测试行描述与其他三行同模板', async function testTestsRowTemplateUniform(t) {
   const f = await f_board(t);
   const testsText = await f_row(f.page, '测试用例变更').innerText();
-  assert.match(testsText, /^测试用例变更\s*·\s*文件新增 0 · 修改 1 · 删除 0\s*·\s*已登记用例共 2 条\s*详情$/, `测试行应标明文件口径并显示登记用例总数（BUG-20261203-009），实际：\n${testsText}`);
+  assert.match(testsText, /^测试用例变更\s*·\s*文件新增 0 · 修改 2 · 删除 0\s*·\s*已登记用例共 2 条\s*详情$/, `测试行应标明文件口径并显示登记用例总数（BUG-20261203-009），实际：\n${testsText}`);
   assert.doesNotMatch(testsText, /（按文件）|AI 开发后变更|无法准确区分/, `测试行不得再追加 033 已收敛的口径段：\n${testsText}`);
-  f_assertUniformRow(await f_row(f.page, '配置变更').innerText(), '配置变更', '新增 0 · 修改 0 · 删除 0', '配置行应保持同模板（对照）');
+  // 对照：配置行无任何记录——REQ-20261211-008 起免检分类显示 OK；OK 行不带任何口径段。
+  f_assertUniformRow(await f_row(f.page, '配置变更').innerText(), '配置变更', 'OK', '无记录的配置行应显示 OK 且不带口径段（REQ-20261211-008 修订）');
   // 数据层不动：落盘报告与界面数据围栏仍保留用例口径数据（用例总数按登记口径为 2）。
   const content = f.environment.fs.readTextFile(f.reportPath);
   const payload = JSON.parse(/```dev-changes-json\s*\n([\s\S]*?)```/.exec(content)[1]);
@@ -173,15 +187,17 @@ test('SC-02 测试行描述与其他三行同模板', async function testTestsRo
 
 /** 场景：历史条目缺失开发基线时，「测试用例变更」行不显示文件计数数字、说明原因，登记用例总数照常
  * （BUG-20261203-009 修订：缺基线时不再拿 Git 逐笔文件数冒充）。
- * 输入：【文件】分析 2 例登记；无认领无基线，改动以一笔带单号提交入库；【界面】点基本信息的「代码检视」。
- * 预期：测试行为「测试用例变更 · 缺少开发基线，无法统计 · 已登记用例共 2 条」；行上不再出现
+ * 输入：【文件】分析 2 例登记；无认领无基线，改动以两笔带单号提交入库（先新增后复核修改——
+ * REQ-20261211-008 免检口径下不满足免检条件）；【界面】点基本信息的「代码检视」。
+ * 预期：测试行为「测试用例变更 · 文件新增 1 · 修改 1 · 删除 0 · 已登记用例共 2 条」；行上不再出现
  * 无法准确区分、AI 开发后变更说明；落盘报告仍保留统计口径说明（数据层不动）。
- * 单号：BUG-20261202-033（EXPECT-02）；行措辞按 BUG-20261203-009（EXPECT-02，人工确认）修订。 */
+ * 单号：BUG-20261202-033（EXPECT-02）；行措辞按 BUG-20261203-009（EXPECT-02，人工确认）修订，
+ * 夹具按 REQ-20261211-008 修订。 */
 test('SC-03 历史条目测试行不再出现无法准确区分说明', async function testTestsRowHistoricalNoAiScope(t) {
   const f = await f_board(t, { historical: true });
   const testsText = await f_row(f.page, '测试用例变更').innerText();
-  assert.match(testsText, /^测试用例变更\s*·\s*文件新增 1 · 修改 0 · 删除 0\s*·\s*已登记用例共 2 条\s*详情$/, `历史条目测试行应说明缺基线并保留登记用例总数（BUG-20261203-009），实际：\n${testsText}`);
-  assert.doesNotMatch(testsText, /缺少开发基线|AI 开发后变更|无法准确区分/, `历史条目测试行不得再显示文件计数数字或 033 已收敛的口径段：\n${testsText}`);
+  assert.match(testsText, /^测试用例变更\s*·\s*文件新增 1 · 修改 1 · 删除 0\s*·\s*已登记用例共 2 条\s*详情$/, `历史条目测试行应保留文件计数与登记用例总数（BUG-20261203-009），实际：\n${testsText}`);
+  assert.doesNotMatch(testsText, /缺少开发基线|AI 开发后变更|无法准确区分/, `历史条目测试行不得再显示缺基线口径或 033 已收敛的口径段：\n${testsText}`);
   // 数据层不动：落盘报告仍如实交代统计口径。
   assert.doesNotMatch(f.environment.fs.readTextFile(f.reportPath), /统计口径：无法准确区分 AI 开发后变更/, '落盘报告不再记录基线口径说明');
 });
@@ -197,7 +213,8 @@ test('SC-04 测试详情弹层顶部不再显示 AI 开发口径说明', async f
   const dialogText = await dialog.innerText();
   assert.doesNotMatch(dialogText, /无法准确区分|AI 开发后变更/, `详情弹层顶部不得再显示 AI 开发口径说明：\n${dialogText}`);
   assert.equal(await dialog.locator('.case-tips-split-left [data-split-file]').count() > 0, true, '弹层左栏应照常列出逐笔变更文件（内容不受影响）');
-  // 右栏只列「测试用例变更」分类下的文件：这一笔提交里属于该分类的是首次入库的测试文件（production.mjs 归「配置变更」，不在此栏）。
+  // 右栏只列「测试用例变更」分类下的文件：默认选中第一笔有文件的提交，其测试文件差异含「分析用例甲」
+  //（夹具两笔测试触达为 REQ-20261211-008 免检口径修订；production.mjs 属生产代码，不在此栏）。
   const rightText = await dialog.locator('.case-tips-split-right').innerText();
   assert.match(rightText, /分析用例甲/, '弹层右栏应照常显示这一笔里测试文件的代码差异（内容不受影响）');
   assert.doesNotMatch(rightText, /export const value = 2;/, '右栏不应混入其它分类文件的差异');
