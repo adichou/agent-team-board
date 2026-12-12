@@ -126,7 +126,7 @@ test('SC-CR-01 空闲时到期触发执行npm test并落账本', async function 
   // REQ-20261208-006 调度推进压缩到单次事件轮次后，lint 段 close 到测试段 spawn 晚一个事件轮——
   // 等两段都已拉起再断言序列（同 SC-CR-03 的装配等待口径，REQ-20261209-001）
   await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 test:coverage 段应已拉起（装配等待）' }).toBe(2);
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], `定时运行应按两段编排先 npm run lint 再 npm run test:coverage（REQ-20261209-001 修订，不再执行 npm test；实际 ${JSON.stringify(calls)}）`);
+  f_assertTwoSegmentCalls(calls, `定时运行应按两段编排先 npm run lint 再 npm run test:coverage（REQ-20261209-001 修订，不再执行 npm test；实际 ${JSON.stringify(calls)}）`);
   // 独立持久化事实：执行账本（账本行先以 running 出现，运行终态经命令替身 close 事件派发、晚于
   // 行出现一个真实事件轮次——REQ-20261208-006 调度推进压缩到单次事件轮次后需对状态本身轮询观察，
   // 探针实测状态序列 running -> ok；预期值不变）
@@ -228,7 +228,7 @@ test('SC-CR-03 定时运行期间领取等待跑完恢复', async function test_
   await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '到期应启动运行' }).toBe(1);
   assert.equal(f_runs(f)[0].status, 'running', '挂起中的运行应保持 running 记录');
   await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 lint 段应已即时通过、test:coverage 段应已拉起并被闸门挂起（装配等待，REQ-20261209-001）' }).toBe(2);
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '挂起中的应是 test:coverage 段，lint 段已先行通过（REQ-20261209-001 两段编排）');
+  f_assertTwoSegmentCalls(calls, '挂起中的应是 test:coverage 段，lint 段已先行通过（REQ-20261209-001 两段编排）');
   // 输入：运行期间发起领取
   const claim1 = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'tester']);
   assert.notEqual(claim1.code, 0, `定时测试运行中领取应不派发（非零退出）：${claim1.stdout} ${claim1.stderr}`);
@@ -414,7 +414,7 @@ test('SC-MANUAL-01 手工归因不阻塞定时任务', async function testManual
   assert.equal(f_runs(f).length, 1, '已结束条目的手工归因不应挡住定时任务');
   // REQ-20261208-006 调度推进压缩后测试段晚一个事件轮拉起——等两段都已拉起再断言序列（同 SC-CR-03 口径）
   await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 test:coverage 段应已拉起（装配等待）' }).toBe(2);
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '到点应执行两段编排各一次（REQ-20261209-001 修订）');
+  f_assertTwoSegmentCalls(calls, '到点应执行两段编排各一次（REQ-20261209-001 修订）');
   assert.deepEqual(f_readJson(f, f_RUNS_FILE).deferrals, [], '不应为手工归因新增延后记录');
 });
 
@@ -459,7 +459,7 @@ test('SC-MANUAL-02 已延后的任务自动恢复', async function testCronRetri
   assert.equal(f_readJson(f, f_TASKS_FILE).tasks[0].pendingRetry ?? null, null, '启动后应清除待重试标记');
   // REQ-20261208-006 调度推进压缩后测试段晚一个事件轮拉起——等两段都已拉起再断言序列（同 SC-CR-03 口径）
   await expect.poll(() => calls.length, { timeout: 15_000, message: '两段编排下 test:coverage 段应已拉起（装配等待）' }).toBe(2);
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '重试应执行两段编排各一次（REQ-20261209-001 修订）');
+  f_assertTwoSegmentCalls(calls, '重试应执行两段编排各一次（REQ-20261209-001 修订）');
 });
 
 /**
@@ -495,3 +495,22 @@ test('SC-MANUAL-03 真实运行仍触发延后', async function testCronPointsTo
   assert.match(deferral.reason, /REQ-20261001-002.*run-real/, '延后原因应指向真实的批次开发运行');
   assert.equal(Date.parse(deferral.nextAttemptAt), f_FIRST_DUE + 3_600_000, '下次应在一小时后尝试');
 });
+
+// REQ-20261211-004 SPEC-01 影响修订：test:coverage 段经 npm `--` 附加一路 node:test sidecar
+// reporter（tap→stdout 保留，stdout 输出与既有口径一致），所以本文件对 npm 替身 calls 的
+// 两段编排断言改为结构化形态：段序列（lint / test:coverage 交替）与段名钉死不变；附加的
+// 4 个参数按形态断言——前两个固定（tap→stdout），reporter 模块与事件文件是运行产物
+//（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
+//（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
+function f_assertTwoSegmentCalls(calls, message) {
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
+  const expectedPairs = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
+  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
+    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
+    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  }
+}

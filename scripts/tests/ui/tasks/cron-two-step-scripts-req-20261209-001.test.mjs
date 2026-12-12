@@ -139,7 +139,7 @@ test('SC-2S-03 从 test:coverage 输出采集 all files 分支覆盖率并恢复
   await f_clickRunNow(f);
   await expect.poll(() => f_latestRun(f)?.status, { timeout: 10_000, message: '等待运行结束（装配等待）' }).toBe('ok');
   // 预期 1：实际执行的是两段脚本命令，不是 npm test
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], `应按序执行 lint 与 test:coverage：${JSON.stringify(calls)}`);
+  f_assertTwoSegmentCalls(calls, `应按序执行 lint 与 test:coverage：${JSON.stringify(calls)}`);
   // 预期 2：coverage.branch 取「all files」行的分支列 76.25，保留两位小数
   const run = f_latestRun(f);
   assert.equal(run.coverage?.branch, 76.25, `分支覆盖率应取 all files 行的 76.25：${JSON.stringify(run.coverage)}`);
@@ -170,7 +170,7 @@ test('SC-2S-04 输出没有覆盖率报告时摘要如实写未采集', async fu
   await f_clickRunNow(f);
   await expect.poll(() => f_latestRun(f)?.status, { timeout: 10_000, message: '等待运行结束（装配等待）' }).toBe('ok');
   // 预期 1：命令是两段脚本命令；测试通过了，但覆盖率未采集
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], `应按序执行 lint 与 test:coverage：${JSON.stringify(calls)}`);
+  f_assertTwoSegmentCalls(calls, `应按序执行 lint 与 test:coverage：${JSON.stringify(calls)}`);
   const run = f_latestRun(f);
   assert.equal(run.coverage ?? null, null, `输出没有覆盖率报告时不得编造覆盖率：${JSON.stringify(run.coverage)}`);
   // 预期 2：摘要如实写「本次未采集到分支覆盖率」
@@ -228,7 +228,7 @@ test('SC-2S-05 没有 lint 脚本时记失败提 Bug 且补齐后恢复', async 
   await expect.poll(() => f_runs(f).length, { timeout: 10_000, message: '等待第三轮产生新记录（装配等待）' }).toBe(3);
   await expect.poll(() => f_latestRun(f)?.status, { timeout: 10_000, message: '等待第三轮落终态（装配等待）' }).toBe('ok');
   // 预期 4：下一轮按两段顺序正常执行并通过；不再提示未配置
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], `补齐脚本后应按两段顺序执行：${JSON.stringify(calls)}`);
+  f_assertTwoSegmentCalls(calls, `补齐脚本后应按两段顺序执行：${JSON.stringify(calls)}`);
   assert.doesNotMatch(f_latestRun(f).summary, /未配置/, `补齐脚本后不应再提示未配置：${f_latestRun(f).summary}`);
 });
 
@@ -297,3 +297,22 @@ test('SC-2S-08 两个脚本都缺失时两个提示都出现且只提一个 Bug'
   assert.equal(f_bugCount(f), 1, `两脚本缺失只应提 1 条 Bug：${f_bugCount(f)}`);
   assert.deepEqual(run.bugIds ?? [], f.environment.fs.listDir(`${i_BOARD_ROOT}/data/bugs`).filter((name) => name.startsWith('BUG-')), '账本应关联这唯一的自动 Bug');
 });
+
+// REQ-20261211-004 SPEC-01 影响修订：test:coverage 段经 npm `--` 附加一路 node:test sidecar
+// reporter（tap→stdout 保留，stdout 输出与既有口径一致），所以本文件对 npm 替身 calls 的
+// 两段编排断言改为结构化形态：段序列（lint / test:coverage 交替）与段名钉死不变；附加的
+// 4 个参数按形态断言——前两个固定（tap→stdout），reporter 模块与事件文件是运行产物
+//（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
+//（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
+function f_assertTwoSegmentCalls(calls, message) {
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
+  const expectedPairs = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
+  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
+    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
+    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  }
+}

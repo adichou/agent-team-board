@@ -55,6 +55,20 @@ function f_setupNpmSequence(fs, outputs) {
       if (argv[0] === 'run' && argv[1] === 'lint') { proc.emit('exit', 0, null); proc.emit('close', 0, null); return; } // REQ-20261209-001 两段编排：lint 段即时通过，序列只按测试段消耗
       const item = outputs[Math.min(index, outputs.length - 1)];
       index += 1;
+      // REQ-20261211-004 SPEC-01：按收到的 --test-reporter-destination 参数把 node:test 事件流
+      //（test:pass 行，带绝对 file 与 durationMs）写成 JSONL 事件文件（item.events 提供时）
+      const destinations = [];
+      for (let i = 0; i < argv.length; i++) {
+        if (argv[i] === '--test-reporter-destination') destinations.push(argv[i + 1]);
+        else if (String(argv[i]).startsWith('--test-reporter-destination=')) destinations.push(String(argv[i]).slice('--test-reporter-destination='.length));
+      }
+      const eventsFile = destinations.find((d) => d && d !== 'stdout');
+      if (eventsFile && Array.isArray(item.events)) {
+        const jsonl = item.events.map((e) => JSON.stringify({
+          type: 'test:pass', name: e.name, file: `${i_PROJECT_ROOT}/${e.file}`, nesting: e.nesting ?? 0, durationMs: e.durationMs,
+        })).join('\n') + '\n';
+        (fs.writeTextFile ?? fs.writeFileSync.bind(fs))(eventsFile, jsonl);
+      }
       if (item.stdout) proc.stdout.write(item.stdout);
       proc.emit('exit', item.exitCode ?? 0, null);
       proc.emit('close', item.exitCode ?? 0, null);
@@ -226,13 +240,16 @@ test('QA-CV-10 基准带多余小数位时按两位小数比较不算下降', as
  * 第二次运行虽然失败，仍如实记录 coverage（含与 80 的比较结论）与 slowCases，摘要同时带覆盖率说明和
  * 耗时告警，界面摘要卡显示这两项；但失败运行不作基准——第三次运行的基准取第一次（80.00），
  * 写「较基准 80.00% 下降 1.00%，告警」。
- * 单号 REQ-20261203-003（SPEC-04 / SPEC-06 头脑风暴：真实失败运行的记录、展示与基准跳过）。 */
+ * 单号 REQ-20261203-003（SPEC-04 / SPEC-06 头脑风暴：真实失败运行的记录、展示与基准跳过）；
+ * 修订 REQ-20261211-004（SPEC-01 slowCases 带 file、SPEC-03 首行「超过上限」——本轮按新规格修订
+ * 后为红灯：代码不附加 sidecar 参数、slowCases 不带 file，首行文案仍为「超过 2 秒」）。 */
 test('QA-CV-11 失败运行照常记录展示覆盖率与耗时但不作基准', async function testCronFailedRunRecordsStatsButNotBaseline(t) {
   await f_mockClock(t);
   const failingName = 'QA-OK-06 重跑仍失败的用例';
   const f = await i_openBoard(t, { setup({ fs }) {
     f_setupNpmSequence(fs, [
-      { exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-05 第一次用例', 10)], columns: ['80.00', '80.00', '80.00'] }) },
+      { exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-05 第一次用例', 10)], columns: ['80.00', '80.00', '80.00'] }),
+        events: [{ file: 'scripts/tests/qa/first.test.mjs', name: 'QA-OK-05 第一次用例', durationMs: 10 }] },
       { exitCode: 1, stdout: f_tap({
         cases: [
           f_case('QA-OK-07 失败轮里的慢用例', 2600),
@@ -240,8 +257,13 @@ test('QA-CV-11 失败运行照常记录展示覆盖率与耗时但不作基准',
         ],
         failCount: 1,
         columns: ['60.00', '60.00', '60.00'],
-      }) },
-      { exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-08 第三次用例', 10)], columns: ['79.00', '79.00', '79.00'] }) },
+      }),
+        events: [
+          { file: 'scripts/tests/qa/slow.test.mjs', name: 'QA-OK-07 失败轮里的慢用例', durationMs: 2600 },
+          { file: 'scripts/tests/qa/fail.test.mjs', name: failingName, durationMs: 50 },
+        ] },
+      { exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-08 第三次用例', 10)], columns: ['79.00', '79.00', '79.00'] }),
+        events: [{ file: 'scripts/tests/qa/third.test.mjs', name: 'QA-OK-08 第三次用例', durationMs: 10 }] },
     ]);
     f_setupNodeRerun(`TAP version 13\nnot ok 1 - ${failingName}\n  ---\n  location: './scripts/tests/ui/tasks/qa-fail.test.mjs:1:1'\n  message: 重跑仍失败\n  ...\n1..1\n# pass 0\n# fail 1\n`, 1);
   } });
@@ -253,10 +275,10 @@ test('QA-CV-11 失败运行照常记录展示覆盖率与耗时但不作基准',
   assert.equal(failed.status, 'failed', `重跑仍失败时运行应落失败终态：${failed.summary}`);
   assert.deepEqual(failed.coverage, { branch: 60, baseline: { runId: first.id, branch: 80 }, alert: true },
     `失败运行也应如实记录本次覆盖率与比较结论：${JSON.stringify(failed.coverage)}`);
-  assert.deepEqual(failed.slowCases, [{ name: 'QA-OK-07 失败轮里的慢用例', durationMs: 2600 }],
-    `失败运行也应统计首轮耗时：${JSON.stringify(failed.slowCases)}`);
+  assert.deepEqual(failed.slowCases, [{ file: 'scripts/tests/qa/slow.test.mjs', name: 'QA-OK-07 失败轮里的慢用例', durationMs: 2600 }],
+    `失败运行也应统计首轮耗时且带文件：${JSON.stringify(failed.slowCases)}`);
   assert.match(failed.summary, /分支覆盖率 60\.00%（较基准 80\.00% 下降 20\.00%，告警）/m, `失败运行摘要应带覆盖率告警：${failed.summary}`);
-  assert.match(failed.summary, /用例耗时告警：1 条用例超过 2 秒/, `失败运行摘要应带耗时告警：${failed.summary}`);
+  assert.match(failed.summary, /用例耗时告警：1 条用例超过上限/, `失败运行摘要应带耗时告警：${failed.summary}`);
   const region = await f_openGlobalRegion(f);
   const coverageAlert = region.locator('.cron-coverage-alert');
   await expect(coverageAlert, '失败态下摘要卡仍应显示覆盖率告警').toBeVisible();
@@ -300,38 +322,47 @@ test('QA-DU-07 嵌套在套件里的用例超 2 秒同样告警', async function
 /**
  * 场景：连续两轮全量通过（无覆盖率），每轮两条用例耗时分别为 2000.5ms（刚超过 2 秒）与 5000ms；
  * 第二轮只为把第一轮推进历史列表（展开入口在历史行上）。
- * 输入：【命令】npm 替身退出码 0、两条超时用例的 TAP；【时钟】逐次推进到触发分钟。
- * 预期（SPEC-06 / 界面设计）：slowCases 按输出顺序列出两条；摘要写「用例耗时告警：2 条用例超过 2 秒」
- * 并逐条点名；摘要卡显示耗时告警首行（2 条）；展开「查看输出」后逐条列出「用例名 · 耗时ms」。
- * 单号 REQ-20261203-003（SPEC-06 头脑风暴：刚超过边界与多条告警的计数与逐条展示）。 */
+ * 输入：【命令】npm 替身退出码 0、两条超时用例的 TAP；【命令】sidecar 事件文件带三条用例的文件与
+ * 耗时（REQ-20261211-004 SPEC-01）；【时钟】逐次推进到触发分钟。
+ * 预期（SPEC-06 / 界面设计）：slowCases 按输出顺序列出两条（带文件）；摘要写「用例耗时告警：2 条
+ * 用例超过上限」并逐条点名；摘要卡显示耗时告警首行（2 条）；展开「查看输出」后逐条列出
+ * 「用例名 · 耗时ms」（行内含登记入口，按包含断言）。
+ * 单号 REQ-20261203-003（SPEC-06 头脑风暴：刚超过边界与多条告警的计数与逐条展示）；修订
+ * REQ-20261211-004（SPEC-01 slowCases 带 file、SPEC-03 首行「超过上限」、告警行含登记入口——
+ * 本轮按新规格修订后为红灯）。 */
 test('QA-DU-08 刚超过 2 秒与多条超时用例逐条告警', async function testCronSlowCaseJustOverAndMultiple(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
+    const events = [
+      { file: 'scripts/tests/qa/edge.test.mjs', name: 'QA-OK-12 刚超边界用例', durationMs: 2000.5 },
+      { file: 'scripts/tests/qa/quick.test.mjs', name: 'QA-OK-13 快用例', durationMs: 40 },
+      { file: 'scripts/tests/qa/very-slow.test.mjs', name: 'QA-OK-14 很慢用例', durationMs: 5000 },
+    ];
     f_setupNpmSequence(fs, [{ exitCode: 0, stdout: f_tap({
       cases: [f_case('QA-OK-12 刚超边界用例', 2000.5), f_case('QA-OK-13 快用例', 40), f_case('QA-OK-14 很慢用例', 5000)],
-    }) }]);
+    }), events }]);
   } });
   await f_ensureTask(f);
   const run = await f_runOnce(f, ['ok']);
   // 再跑一轮同样的输出：让前一轮落进历史列表（「查看输出」展开入口在历史行上）
   await f_runOnce(f, ['ok']);
   assert.deepEqual(run.slowCases, [
-    { name: 'QA-OK-12 刚超边界用例', durationMs: 2000.5 },
-    { name: 'QA-OK-14 很慢用例', durationMs: 5000 },
-  ], `超过 2 秒的用例应按输出顺序逐条列出：${JSON.stringify(run.slowCases)}`);
-  assert.match(run.summary, /用例耗时告警：2 条用例超过 2 秒/, `摘要应给出告警条数：${run.summary}`);
+    { file: 'scripts/tests/qa/edge.test.mjs', name: 'QA-OK-12 刚超边界用例', durationMs: 2000.5 },
+    { file: 'scripts/tests/qa/very-slow.test.mjs', name: 'QA-OK-14 很慢用例', durationMs: 5000 },
+  ], `超过 2 秒的用例应按输出顺序逐条列出且带文件：${JSON.stringify(run.slowCases)}`);
+  assert.match(run.summary, /用例耗时告警：2 条用例超过上限/, `摘要应给出告警条数：${run.summary}`);
   assert.match(run.summary, /QA-OK-12 刚超边界用例 · 2000\.5ms/, `摘要应点名刚超边界的用例：${run.summary}`);
   assert.match(run.summary, /QA-OK-14 很慢用例 · 5000ms/, `摘要应点名列出的第二条用例：${run.summary}`);
   const region = await f_openGlobalRegion(f);
   const head = region.locator('.cron-slow-cases-alert .cron-slow-cases-head');
-  await expect(head, '摘要卡应显示耗时告警首行').toContainText('用例耗时告警：2 条用例超过 2 秒');
+  await expect(head, '摘要卡应显示耗时告警首行').toContainText('用例耗时告警：2 条用例超过上限');
   await region.locator(`[data-cron-expand="${run.id}"]`).click();
   const detail = region.locator('.cron-run-detail').first();
   await expect(detail, '运行的展开应出现').toBeVisible();
   const lines = detail.locator('.cron-slow-cases-alert .cron-slow-case');
   await expect(lines, '展开后应逐条列出两条超时用例').toHaveCount(2);
-  await expect(lines.nth(0), '第一条应列出刚超边界的用例与耗时').toHaveText('QA-OK-12 刚超边界用例 · 2000.5ms');
-  await expect(lines.nth(1), '第二条应列出很慢的用例与耗时').toHaveText('QA-OK-14 很慢用例 · 5000ms');
+  await expect(lines.nth(0), '第一条应列出刚超边界的用例与耗时').toContainText('QA-OK-12 刚超边界用例 · 2000.5ms');
+  await expect(lines.nth(1), '第二条应列出很慢的用例与耗时').toContainText('QA-OK-14 很慢用例 · 5000ms');
 });
 
 /**
@@ -341,7 +372,8 @@ test('QA-DU-08 刚超过 2 秒与多条超时用例逐条告警', async function
  * 预期（界面设计「历史运行展开明细中同样展示覆盖率行与耗时告警块（数据取自各运行自身的账本字段）」）：
  * 展开该历史运行后，明细里有覆盖率告警行（含 75.50%、80.00%）与耗时告警块（首行 1 条 +
  * 逐条「用例名 · 耗时ms」），内容与账本一致。
- * 单号 REQ-20261203-003（界面设计头脑风暴：历史展开里的覆盖率行与耗时告警块）。 */
+ * 单号 REQ-20261203-003（界面设计头脑风暴：历史展开里的覆盖率行与耗时告警块）；修订
+ * REQ-20261211-004（SPEC-03 首行文案「超过 2 秒」→「超过上限」——本轮按新规格修订后为红灯）。 */
 test('QA-UI-01 历史运行展开里展示覆盖率行与耗时告警块', async function testCronHistoryDetailShowsStats(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
@@ -368,6 +400,7 @@ test('QA-UI-01 历史运行展开里展示覆盖率行与耗时告警块', async
   await expect(coverageAlert, '覆盖率告警行应写明下降幅度').toContainText('下降 4.50%');
   const slow = detail.locator('.cron-slow-cases-alert');
   await expect(slow, '历史展开应有耗时告警块').toBeVisible();
-  await expect(slow.locator('.cron-slow-cases-head'), '耗时告警首行应给出条数').toHaveText('用例耗时告警：1 条用例超过 2 秒');
+  assert.equal(await slow.locator('.cron-slow-cases-head').innerText(), '用例耗时告警：1 条用例超过上限', `历史展开首行应为「超过上限」：${await slow.locator('.cron-slow-cases-head').innerText()}`);
+  // 种子历史数据不带 file（旧账本兼容口径）：告警行不渲染登记入口，行文本保持「用例名 · 耗时ms」
   await expect(slow.locator('.cron-slow-case'), '耗时告警块应逐条列出用例与耗时').toHaveText('旧慢用例 · 2450.5ms');
 });

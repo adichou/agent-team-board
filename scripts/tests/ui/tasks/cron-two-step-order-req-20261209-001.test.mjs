@@ -162,7 +162,7 @@ test('SC-2S-01 先执行 npm run lint 通过后再执行 npm run test:coverage',
   f_finishNpm(gateLint.shift(), '', 0);
   await expect.poll(() => calls.length, { timeout: 10_000, message: '等待第二个 npm 调用（装配等待）' }).toBe(2);
   // 预期 2：lint 通过后才开始 npm run test:coverage；静态检查阶段起止取自 lint 进程（5 秒）
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], `两进程应按序各执行一次且不含 npm test：${JSON.stringify(calls)}`);
+  f_assertTwoSegmentCalls(calls, `两进程应按序各执行一次且不含 npm test：${JSON.stringify(calls)}`);
   await expect.poll(() => f_stage(f, 'test')?.status, { timeout: 10_000, message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
   assert.equal(f_stage(f, 'lint')?.status, 'passed', 'lint 退出码 0 后静态检查应记通过');
   assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(5_000), '静态检查结束时间应为 lint 进程结束时刻');
@@ -256,7 +256,7 @@ test('SC-2S-06 运行中阶段进度跟随两个进程切换', async function te
   // 输入：释放 lint——测试进程启动并被闸门挂住；刷新后重读
   f_finishNpm(gateLint.shift(), '', 0);
   await expect.poll(() => calls.length, { timeout: 10_000, message: '等待第二个 npm 调用（装配等待）' }).toBe(2);
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], `lint 通过后应启动测试进程：${JSON.stringify(calls)}`);
+  f_assertTwoSegmentCalls(calls, `lint 通过后应启动测试进程：${JSON.stringify(calls)}`);
   await expect.poll(() => f_stage(f, 'test')?.status, { timeout: 10_000, message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
   await f_refresh(f);
   // 预期 2：测试进程运行期间——静态检查通过（8 秒），全量测试进行中
@@ -274,3 +274,22 @@ test('SC-2S-06 运行中阶段进度跟随两个进程切换', async function te
   assert.ok(lintText && lintText.includes('通过'), `结束后静态检查行应显示通过：${lintText}`);
   assert.ok(testText && testText.includes('全量测试') && testText.includes('通过'), `结束后全量测试行应显示通过：${testText}`);
 });
+
+// REQ-20261211-004 SPEC-01 影响修订：test:coverage 段经 npm `--` 附加一路 node:test sidecar
+// reporter（tap→stdout 保留，stdout 输出与既有口径一致），所以本文件对 npm 替身 calls 的
+// 两段编排断言改为结构化形态：段序列（lint / test:coverage 交替）与段名钉死不变；附加的
+// 4 个参数按形态断言——前两个固定（tap→stdout），reporter 模块与事件文件是运行产物
+//（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
+//（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
+function f_assertTwoSegmentCalls(calls, message) {
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
+  const expectedPairs = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
+  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
+    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
+    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  }
+}

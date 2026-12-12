@@ -265,7 +265,7 @@ test('SC-01 失败运行的第四行呈现整轮结论而不是步骤失败', as
   // 独立最终事实：账本 stages.summary 与整轮结果一致记 failed，自动提 Bug 的既有行为不变
   assert.equal(f_stage(f, 'summary')?.status, 'failed', '账本 stages.summary 应与整轮结果一致记 failed（数据口径不变）');
   assert.equal(f_bugCount(f), 1, '既有行为不变：保留失败仍自动提一条 Bug');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排：先 npm run lint 通过，再 npm run test:coverage（REQ-20261209-001 修订，不再执行 npm test）');
+  f_assertTwoSegmentCalls(calls, '两段编排：先 npm run lint 通过，再 npm run test:coverage（REQ-20261209-001 修订，不再执行 npm test）');
   await f_refresh(f);
   // 预期 1：任务模块最近一次卡的第四行是「本轮结论 · 失败」的结论行，上方有分隔线
   const runsRow = await f_stageRowText(f_runsStages(f), 'summary');
@@ -436,3 +436,22 @@ test('SC-05 已终止与未得出结论的结论行呈现', async function testA
   assert.ok(early && early.includes('本轮结论') && early.includes('未执行'), `更早终止的结论行应显示「本轮结论 未执行」：${early}`);
   assert.ok(!early.includes('未得出结论') && !early.includes('汇总结果'), `更早终止的结论行不应出现旧规格词「未得出结论」或旧行名「汇总结果」：${early}`);
 });
+
+// REQ-20261211-004 SPEC-01 影响修订：test:coverage 段经 npm `--` 附加一路 node:test sidecar
+// reporter（tap→stdout 保留，stdout 输出与既有口径一致），所以本文件对 npm 替身 calls 的
+// 两段编排断言改为结构化形态：段序列（lint / test:coverage 交替）与段名钉死不变；附加的
+// 4 个参数按形态断言——前两个固定（tap→stdout），reporter 模块与事件文件是运行产物
+//（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
+//（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
+function f_assertTwoSegmentCalls(calls, message) {
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
+  const expectedPairs = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
+  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
+    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
+    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  }
+}
