@@ -1055,6 +1055,9 @@ const EN = {
   '换有权限身份执行：人工在终端补交本单文件后回看板「重新核验」识别人工补交闭环，或修正 .git 权限（ACL）后再操作，不要反复重试': 'Run as an identity with write access: have a human commit the files of this item in a terminal, then use "Re-verify" on the board to close the loop as a manual commit, or fix the .git permissions (ACL) first — do not retry repeatedly',
   'git 残留锁（上次 git 进程异常退出遗留，重试无效）': 'Stale git lock left behind by a git process that exited abnormally (retrying will not help)',
   '「确认并继续」会在核实无活动 git 进程后自动清理残留锁并重试补交（处置留痕），也可人工删除 .git/index.lock 后再确认': '"Confirm & continue" clears the stale lock automatically after verifying no active git process holds it and retries the supplement commit (with an audit trail); you can also delete .git/index.lock manually before confirming',
+  // BUG-20261212-011 挂起原因归类新增非常规文件类：误提交的依赖软链接挡住合回（重试无效，需先处置）
+  '工作分支混入了非常规文件（ATB 依赖软链接 node_modules），挡住合回': 'A non-regular file (the ATB node_modules symlink) ended up in the work branch and blocks merge-back',
+  '需先处置再重试：在条目工作区执行 git rm node_modules 移除误提交的软链接并提交，然后回看板点「重新核验」或「确认并继续」重试合回；依赖由工作区上级目录的链接解析': 'Handle it before retrying: run git rm node_modules in the item worktree to remove the mistakenly committed symlink and commit, then use "Re-verify" or "Confirm & continue" on the board to retry merge-back; dependencies resolve through the link one level above the worktree',
   'AI 分析：对已接受条目批量补全文档——需求补 README（描述 + 验收标准；涉及 UI 需含界面展示），Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须提供可交互 ui-demo.html 演示）。派子代理只补文档：条目保持已接受、不写业务源码、未知事实标「待确认」。': 'AI analysis: completes documents of accepted items in bulk — READMEs for requirements (description + acceptance criteria; UI items need an interface demo) and symptoms/repro/expected behavior/acceptance for bugs (UI bugs also need an interactive ui-demo.html). Subagents only touch documents: items stay accepted, business source is untouched, unknown facts are marked "to confirm".',
   // REQ-20260922-004：AI 分析并行子代理（在途 ≤3）——概况区在途卡片文案
   '在途子代理': 'Active subagents',
