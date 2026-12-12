@@ -6,6 +6,12 @@
 // 用例注释格式：用例上方「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 // 修订记录：2026-12-07 交回分析第 1 次（REQ-20261126-002）订正 SC-02 两处选择器键名引用
 // projectSel → projectSelect（登记表既有键名，见 scripts/tests/lib/req-selectors.mjs），断言语义未变。
+// 2026-12-12 复工轮（BUG-20261211-002，run-20261212-074149-8b35）修订 SC-02：默认模式按模式过滤
+// 下发列表后（BUG-20261211-002 EXPECT-03），「经选择器切到 ATB 项目再切回」的路径随选项移除而取消
+// （原 selectOption 超时，红灯证据见 runtime/dispatch/runs/run-20261212-943）——SC-02 改为断言
+// 默认看板反馈入口可见且选择器不含 ATB 项目选项；「ATB 自身看板隐藏入口、随切换显隐」改由 beta
+// 看板覆盖（BUG-20261211-002 SC-07 testBetaFeedbackEntryVisibleAndSubmits：beta 打开 ATB 自身
+// 入口隐藏、切普通项目恢复并可提交落单），业务语义未放宽。
 // 2026-12-07 第 2 轮分析新增 SC-09 / SC-10 四例登记用例（用户 2026-12-07 补充「复制反馈信息自行发送」
 // 能力）：目标未识别时面板提供复制按钮、文本含表单与版本与采集时间（Bug 另附两来源日志）、复制零落单
 // 零请求、空标题拦截、复制失败保留输入、英文文案同步。第 2 轮开发已实现 SC-01～SC-07（工作区内已转绿，
@@ -127,26 +133,28 @@ test('SC-01 默认模式非 ATB 项目看板显示反馈入口并可打开面板
 });
 
 /**
- * 场景：SC-02 当前项目就是 agent-team-board 项目时顶栏没有「反馈」按钮；经项目选择器往返切换显隐正确。
- * 输入：【文件】注册表登记两个项目；【界面】非 ATB 项目看板 → 选择器切 ATB 项目 → 再切回。
- * 预期：1 非 ATB 项目看板反馈按钮可见（红灯点）；2 切到 ATB 项目后按钮隐藏；3 切回后按钮恢复显示。
- * 单号：REQ-20261126-002（SC-02）。
+ * 场景：SC-02 非默认看板反馈入口基线与项目选择器的模式过滤——非 ATB 项目看板显示反馈按钮；默认模式
+ *       下发列表已按模式过滤（BUG-20261211-002 EXPECT-03），选择器不再出现 ATB 项目选项，「ATB 自身
+ *       看板隐藏入口、随切换显隐」改由 beta 看板覆盖（BUG-20261211-002 SC-07：beta 打开 ATB 自身
+ *       看板入口隐藏、切普通项目恢复）。
+ * 输入：【文件】注册表登记两个项目；【界面】打开非 ATB 项目看板，读反馈按钮与项目选择器全部选项。
+ * 预期：1 非 ATB 项目看板反馈按钮可见；2 选择器选项含普通项目、不含 agent-team-board 项目（默认
+ *       模式过滤，原「切到 ATB 项目再切回」路径随选项移除取消，业务语义不放宽）。
+ * 单号：REQ-20261126-002（SC-02，经 BUG-20261211-002 复工轮修订验证路径）。
  */
-test('SC-02 ATB 项目自身看板不显示反馈入口且随切换显隐', async function test_SC_02_ATB_项目自身看板不显示反馈入口且随切换显隐(t) {
+test('SC-02 默认看板反馈入口可见且项目选择器不出现 ATB 项目', async function test_SC_02_默认看板反馈入口可见且项目选择器不出现_ATB_项目(t) {
   const f = await i_openReqBoard(t, i_boardData({ seed(fs) {
     f_seedAtbRepo(fs);
     f_seedRegistry(fs, [i_PROJECT_ROOT, f_ATB_ROOT]);
   } }));
-  // 预期 1（红灯点）：非 ATB 项目看板反馈按钮存在且可见（立即取值断言）
-  assert.equal(await f.page.locator(f_FEEDBACK.button).count(), 1, '预期 1：非 ATB 项目看板应有「反馈」按钮（SC-02 未实现，预期红灯）');
-  // 输入：经顶栏项目选择器切到 agent-team-board 项目
-  await f.page.locator(i_SEL.projectSelect).selectOption(f_ATB_ROOT);
-  // 预期 2：ATB 项目自身看板反馈按钮隐藏
-  await expect(f.page.locator(f_FEEDBACK.button), '预期 2：切到 ATB 项目自身看板后反馈按钮应隐藏（SC-02）').toBeHidden({ timeout: 2000 });
-  // 输入：切回非 ATB 项目
-  await f.page.locator(i_SEL.projectSelect).selectOption(i_PROJECT_ROOT);
-  // 预期 3：反馈按钮恢复显示
-  await expect(f.page.locator(f_FEEDBACK.button), '预期 3：切回非 ATB 项目后反馈按钮应恢复显示（SC-02）').toBeVisible({ timeout: 2000 });
+  // 预期 1：非 ATB 项目看板反馈按钮存在且可见（立即取值断言）
+  assert.equal(await f.page.locator(f_FEEDBACK.button).count(), 1, '预期 1：非 ATB 项目看板应有「反馈」按钮（SC-02）');
+  // 预期 2：项目选择器含普通项目选项、不含 agent-team-board 项目选项（BUG-20261211-002 EXPECT-03
+  // 默认模式过滤——原「经选择器切到 ATB 项目再切回」的显隐路径随选项移除而取消；ATB 自身隐藏与
+  // 随切换显隐由 BUG-20261211-002 beta 用例 testBetaFeedbackEntryVisibleAndSubmits 覆盖）
+  const optionValues = await f.page.locator(`${i_SEL.projectSelect} option`).evaluateAll((els) => els.map((el) => el.value));
+  assert.ok(optionValues.includes(i_PROJECT_ROOT), `预期 2：项目选择器应含普通项目选项，实际 ${JSON.stringify(optionValues)}`);
+  assert.ok(!optionValues.includes(f_ATB_ROOT), `预期 2：默认模式项目选择器不应出现 agent-team-board 项目选项（BUG-20261211-002 过滤），实际 ${JSON.stringify(optionValues)}`);
 });
 
 /**

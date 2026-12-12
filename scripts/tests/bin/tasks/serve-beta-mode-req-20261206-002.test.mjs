@@ -1,6 +1,7 @@
 // REQ-20261206-002 beta/默认双模式：源码启动进入 beta 模式、命令启动进入默认模式，beta 缺省
-// 端口 7777，beta 看板项目仅限 agent-team-board，默认模式拒绝导入 agent-team-board 项目，
-// beta 看板左上角显示 beta 徽标、默认看板不显示。
+// 端口 7777，beta 看板可查看和使用所有项目（BUG-20261211-002 起，原「仅限 agent-team-board」
+// 的限制已由该单推翻），默认模式拒绝导入 agent-team-board 项目，beta 看板左上角显示 beta 徽标、
+// 默认看板不显示。
 // 入口口径：源码启动用宿主终端直接以 node 运行真实源码入口 scripts/atb.mjs serve（模拟开发者在
 // 检出工作区起服务）；命令启动经 package.json 声明的 atb 命令（bin/atb 包装器 → npm 安装产物）
 // 运行——安装形态源码根建在真实临时目录的 node_modules 路径之下，包装器解析出的入口物理路径
@@ -310,29 +311,44 @@ test('SC-03 beta 模式缺省端口 7777', async function testBetaDefaultPortIs7
 });
 
 /**
- * 场景：beta 看板对普通项目执行导入、初始化与 ?project= 深链读取，对 agent-team-board 项目执行导入。
- * 输入：【文件】内存卷中的 agent-team-board 项目 /mock/beta-board、普通项目 /mock/plain-project 与独立注册表；【接口】显式端口的 beta 看板。
- * 预期：普通项目的导入/初始化/深链一律 400 且错误信息说明 beta 模式仅支持 agent-team-board 项目；agent-team-board 项目导入 200。
- * 单号：REQ-20261206-002（SC-04）。
+ * 场景：beta 看板对普通项目执行导入、初始化与 ?project= 深链读取，对 agent-team-board 项目执行导入
+ *       （BUG-20261211-002 起普通项目对 beta 开放，原「仅限 agent-team-board」拒绝行为废止）。
+ * 输入：【文件】内存卷中的 agent-team-board 项目 /mock/beta-board（含看板骨架）、仅带 package.json 的
+ *       普通项目 /mock/plain-project（初始化入口真实建数据）与独立注册表（初始只登记 agent-team-board
+ *       项目）；【接口】显式端口的 beta 看板。
+ * 预期：普通项目的导入/初始化/深链一律 200 且与默认模式一致（不再返回「beta 模式仅支持
+ *       agent-team-board 项目」）；agent-team-board 项目导入 200；导入后健康接口 projects 同时含两项目。
+ * 单号：REQ-20261206-002（SC-04，经 BUG-20261211-002 修订断言方向）。
  */
-test('SC-04 beta 模式项目仅限 agent-team-board', async function testBetaOnlyAcceptsAtbProject(t) {
+test('SC-04 beta 模式开放普通项目', async function testBetaAcceptsPlainProjects(t) {
   const projectRoot = '/mock/beta-board';
   const registryFile = '/mock/req-20261206-002/registry-beta-04.json';
   f_seedBoardProject(projectRoot, 'agent-team-board');
-  f_seedBoardProject('/mock/plain-project', 'plain-app');
+  // 输入：普通项目只带 package.json——初始化入口按真实路径建看板数据，不预置骨架
+  liteFs.mkdirSync('/mock/plain-project', { recursive: true });
+  liteFs.writeFileSync('/mock/plain-project/package.json', JSON.stringify({ name: 'plain-app', version: '1.0.0', private: true }));
   f_seedRegistry(registryFile, [projectRoot]);
   const port = await f_freePort();
   const serve = await f_betaServe(projectRoot, registryFile, port);
   assert.equal(serve.exitCode, 0, `beta 看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}`);
-  const denied = await f_api(port, 'POST', '/api/register', { path: '/mock/plain-project' });
-  assert.equal(denied.status, 400, `beta 导入普通项目应返回 400：${JSON.stringify(denied.json)}`);
-  assert.match((denied.json && denied.json.error) || '', /仅支持 agent-team-board/, `拒绝信息应说明 beta 模式仅支持 agent-team-board 项目：${denied.text}`);
+  // 预期 1：beta 导入普通项目成功（红灯点：当前实现仍拒绝，返回 400）
+  const plain = await f_api(port, 'POST', '/api/register', { path: '/mock/plain-project' });
+  assert.equal(plain.status, 200, `beta 导入普通项目应返回 200：${JSON.stringify(plain.json)}`);
+  // 预期 2：beta 导入 agent-team-board 项目保持成功
   const allowed = await f_api(port, 'POST', '/api/register', { path: '/mock/beta-board' });
-  assert.equal(allowed.status, 200, `beta 导入 agent-team-board 项目应成功：${JSON.stringify(allowed.json)}`);
-  const initDenied = await f_api(port, 'POST', '/api/init', { path: '/mock/plain-project' });
-  assert.equal(initDenied.status, 400, `beta 初始化普通项目应返回 400：${JSON.stringify(initDenied.json)}`);
+  assert.equal(allowed.status, 200, `beta 导入 agent-team-board 项目应返回 200：${JSON.stringify(allowed.json)}`);
+  // 预期 3：beta 初始化普通项目成功
+  const init = await f_api(port, 'POST', '/api/init', { path: '/mock/plain-project' });
+  assert.equal(init.status, 200, `beta 初始化普通项目应返回 200：${JSON.stringify(init.json)}`);
+  // 预期 4：beta 深链读取普通项目看板数据成功且归属正确（红灯点：当前实现返回 400）
   const deepLink = await f_api(port, 'GET', `/api/board?project=${encodeURIComponent('/mock/plain-project')}`);
-  assert.equal(deepLink.status, 400, `beta 看板 ?project= 指向普通项目应返回 400：${JSON.stringify(deepLink.json)}`);
+  assert.equal(deepLink.status, 200, `beta 看板 ?project= 指向普通项目应返回 200：${JSON.stringify(deepLink.json)}`);
+  assert.equal(deepLink.json && deepLink.json.projectRoot, '/mock/plain-project', `看板数据应归属普通项目：${JSON.stringify(deepLink.json)}`);
+  assert.equal(deepLink.json && deepLink.json.initialized, true, `普通项目看板应已初始化：${JSON.stringify(deepLink.json)}`);
+  // 预期 5：导入后健康接口 projects 同时含两类项目（列表不再按模式隐藏普通项目）
+  const health = await f_health(port);
+  assert.ok(health.ok, `健康接口应可访问：${health.error || health.status || ''}`);
+  assert.deepEqual(health.json && health.json.projects, ['/mock/beta-board', '/mock/plain-project'], `健康接口应列出全部项目：${JSON.stringify(health.json)}`);
 });
 
 /**
