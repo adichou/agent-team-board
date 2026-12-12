@@ -1,6 +1,8 @@
 // REQ-20261030-001 定时任务能力（任务模块「定时任务」页签的服务端执行面）：
 // 任务 CRUD 与持久化（runtime/cron/tasks.json）、cron 到期判定与触发、执行账本
-//（runtime/cron/runs.json：运行记录 / 延后留痕 / 错过跳过留痕 / 裁剪留痕）、空闲判定与
+//（runtime/cron/runs.json：运行记录 / 延后留痕 / 错过跳过留痕 / 裁剪留痕）、到期检查逐次
+// 留痕（BUG-20261211-005：runtime/cron/ticks.log JSON 行，只追加、超约 1MB 保留最近约一半；
+// 2026-12-12 人工确认载体与裁剪口径）、空闲判定与
 // 按小时延后（SPEC-07）、受控执行与失败用例重跑（SPEC-10）、预期红灯归属排除
 //（SPEC-06）、失败自动提 Bug 与去重追加（SPEC-09）、人工终止（SPEC-08）、运行期间领取
 // 互斥（atb claim 经 i_cronRunBlock 查询账本，跨进程可用）。
@@ -37,6 +39,11 @@ import { i_parkWorktreeForReturnToAccepted } from './worktree.mjs';
 const RUN_KEEP_LIMIT = 50;
 const DEFERRAL_KEEP_LIMIT = 100;
 const SKIPPED_KEEP_LIMIT = 100;
+// 到期检查留痕文件的裁剪阈值（BUG-20261211-005 EXPECT-02，2026-12-12 人工确认）：独立 JSON 行
+// 文件 runtime/cron/ticks.log（与 tasks.json/runs.json 同目录、按项目隔离、只追加、不进界面
+// 数据面），超过约 1MB 裁剪一次、保留最近约一半完整记录——保证能回答「最后一次检查是什么
+// 时候」与近期触发的判定结果，且不无限增长。
+const TICK_LOG_MAX_BYTES = 1_000_000;
 // 延后重试节奏（SPEC-07）：存在在途时按小时顺延，直到能启动为止。
 const RETRY_DELAY_MS = 60 * 60 * 1000;
 // 手工 /dev 认领在途的认领锁新鲜度阈值（REQ-20261201-011 MD-1）：与 core.mjs 的
@@ -58,6 +65,11 @@ const f_ACTIVE = new Map();
 // 到期循环句柄：projectRoot → interval 句柄。ensure 时先清旧再建新（测试进程内多次
 // 装配世界时，旧句柄随旧时钟丢弃，重建保证当前世界的节奏生效）。
 const f_LOOPS = new Map();
+// BUG-20261211-005 EXPECT-01：本进程内本模块的加载时刻（≈看板服务进程的启动时刻，与到期判定
+// 同用一条 Date 时钟线）。错过跳过写原因时拿它和触发分钟比较：加载时刻晚于触发分钟结束，说明
+// 服务进程在触发分钟内还没启动（重启后补判的形态）；否则进程从加载起持续存活到现在（正在执行
+// 本次检查的就是它），触发分钟内服务在运行、只是没在那一分钟内检查到。
+const f_PROCESS_START_MS = Date.now();
 
 // ---------- 文件读写（原子写入：先写临时文件再改名，避免写一半损坏） ----------
 
@@ -71,6 +83,12 @@ function f_tasksFile(dataDir) {
 
 function f_runsFile(dataDir) {
   return path.join(f_cronDir(dataDir), 'runs.json');
+}
+
+// BUG-20261211-005 EXPECT-02：到期检查留痕文件（JSON 行，只追加；载体与裁剪口径见
+// TICK_LOG_MAX_BYTES 处注释，2026-12-12 人工确认）。
+function f_ticksFile(dataDir) {
+  return path.join(f_cronDir(dataDir), 'ticks.log');
 }
 
 // REQ-20261211-004 用例耗时例外：清单是用户数据（随项目进 Git，runtime/ 被 .gitignore 忽略所以
@@ -261,6 +279,50 @@ function f_trimLedger(ledger) {
   while (ledger.skipped.length > SKIPPED_KEEP_LIMIT) ledger.skipped.shift();
   if (trimmedAny) ledger.trimmed.lastTrimmedAt = new Date().toISOString();
   return ledger;
+}
+
+// ---------- 到期检查逐次留痕（BUG-20261211-005 EXPECT-02） ----------
+// 每次到期检查（判定「有没有任务到点」的那一步）无论结果如何都追加一行 JSON 记录：检查发生的
+// 时刻（at）与判定结果（verdict：no-task 没有任务到点 / running-yield 运行中让路 / started
+// 启动运行 / deferred 延后 / skipped 跳过 / error 检查自身抛错），涉及具体任务时带 taskId /
+// taskName / triggerAt（被判定的触发时刻），延后与跳过带原因，延后带下次尝试时刻，检查抛错
+// 带错误信息。记录只追加，不改写既有运行账本与任务配置；本文件不进界面数据面，供出事后排查
+// 「服务最后一次做到期检查是什么时候」「某次触发在哪次检查里被判成什么」。
+
+// 私有：追加一行到期检查留痕并按需裁剪（尽力而为：留痕自身失败不得拖慢或打断到期检查——
+// EXPECT-03；失败记录到服务终端后放弃本行，下一次检查再试）。
+function f_appendTickLog(dataDir, fields) {
+  try {
+    const file = f_ticksFile(dataDir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, JSON.stringify({ at: new Date().toISOString(), ...fields }) + '\n');
+    f_trimTickLog(file);
+  } catch (e) {
+    console.warn(`定时任务留痕写入失败（不影响到期检查，下次检查再试）：`, e && e.message ? e.message : e);
+  }
+}
+
+// 私有：留痕文件裁剪（人工确认口径：超过约 1MB 时保留最近约一半完整记录，不无限增长）。
+// 只在超限时重写；重写先落临时文件再改名，避免写一半损坏。
+function f_trimTickLog(file) {
+  let size = 0;
+  try {
+    size = fs.statSync(file).size;
+  } catch {
+    return; // 文件不在场：无从裁剪
+  }
+  if (size <= TICK_LOG_MAX_BYTES) return;
+  let lines = [];
+  try {
+    lines = fs.readFileSync(file, 'utf8').split('\n').filter((line) => line.trim());
+  } catch {
+    return; // 读取失败：本轮放弃裁剪，下次追加超限再试
+  }
+  const keep = lines.slice(Math.floor(lines.length / 2)); // 最近约一半（完整行）
+  if (!keep.length) return;
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, keep.join('\n') + '\n');
+  fs.renameSync(tmp, file);
 }
 
 // ---------- cron 解析（cron-parser，本地时区；SPEC-01） ----------
@@ -2088,21 +2150,52 @@ function f_deferTask({ ledger, cfg, task, atIso, reason, nextAttemptAt }) {
   ledger.__dirty = true;
 }
 
-// 私有：单项目到期检查（每 tick 一次；同一分钟不重复触发；创建/启用分钟不回溯）。
+// 私有：错过跳过的原因文案（BUG-20261211-005 EXPECT-01）：按本进程加载时刻与触发分钟结束时刻
+// 的先后如实区分「服务启动前已错过」与「服务在运行但没在那一分钟内检查到」；加载时刻取不到时
+// 写中性表述。不再一概写「服务未运行期间错过」——服务在运行、检查没赶上的情形下那句话与事实
+// 相悖，误导排查方向。跳过不补跑的判定本身不变。
+function f_skipMissedReason(startedMs, minuteEndMs) {
+  if (!Number.isFinite(startedMs)) return '超过触发分钟才检查到，跳过不补跑';
+  return startedMs > minuteEndMs ? '服务启动前已错过，跳过不补跑' : '服务运行中未在触发分钟内检查到，跳过不补跑';
+}
+
+// 私有：单项目到期检查外壳（BUG-20261211-005 EXPECT-02）：判定本体见 f_tickProjectJudge；
+// 本壳只负责「检查自身抛错也要留一行（带错误信息）再按原样上抛」——循环既有的 console.warn
+// 通道不变，不能因为出错就没有记录。
+async function f_tickProject({ projectRoot, dataDir }) {
+  try {
+    await f_tickProjectJudge({ projectRoot, dataDir });
+  } catch (e) {
+    f_appendTickLog(dataDir, { verdict: 'error', error: String(e && e.message ? e.message : e).slice(0, ERROR_MAX_CHARS) });
+    throw e;
+  }
+}
+
+// 私有：单项目到期判定（每 tick 一次；同一分钟不重复触发；创建/启用分钟不回溯）。每个判定
+// 结果经 f_appendTickLog 留一行（BUG-20261211-005 EXPECT-02）。
 // REQ-20261201-011 MD-4：无运行中的定时测试时，先补做延后的合回再判定任务启动——补做先于
 // 下一次定时运行、两边不重叠。
-async function f_tickProject({ projectRoot, dataDir }) {
+async function f_tickProjectJudge({ projectRoot, dataDir }) {
   const ledger = f_readLedger(dataDir);
-  if (ledger.runs.some((r) => r && r.status === 'running')) return; // 已有运行：本 tick 不再判定（也不补做）
+  const running = ledger.runs.find((r) => r && r.status === 'running');
+  if (running) {
+    // 已有运行：本 tick 不再判定（也不补做）——留一行「运行中让路」，带运行 id 供对照。
+    f_appendTickLog(dataDir, { verdict: 'running-yield', ...(running.id ? { runId: running.id } : {}) });
+    return;
+  }
   // BUG-20261210-001：补做改走异步合回后须等待完成——保证「补做先于下一次定时运行、两边不重叠」。
   await f_catchUpMergeBacks({ projectRoot, dataDir });
   const cfg = i_readTaskConfig(dataDir);
   const tasks = cfg.tasks.filter((t) => t && t.enabled !== false);
-  if (!tasks.length) return;
+  if (!tasks.length) {
+    f_appendTickLog(dataDir, { verdict: 'no-task' }); // 没有启用任务（含配置不可读）：本次检查没有任务到点
+    return;
+  }
   const nowMs = Date.now();
   const currentMinute = Math.floor(nowMs / 60000) * 60000;
   delete cfg.__dirty;
   delete ledger.__dirty;
+  let judged = false; // 本轮是否产生过逐任务判定（跳过 / 延后 / 启动）；否则整轮按「没有任务到点」留痕
   for (const task of tasks) {
     const pr = task.pendingRetry || null;
     if (pr && nowMs < Date.parse(pr.nextAttemptAt)) continue; // 到下次尝试时间前不产生新的触发判定
@@ -2116,13 +2209,22 @@ async function f_tickProject({ projectRoot, dataDir }) {
       const actMinute = Number.isFinite(actMs) ? Math.floor(actMs / 60000) * 60000 : 0;
       if (handledMs != null ? candidateMs <= handledMs : candidateMs <= actMinute) continue;
       if (candidateMs !== currentMinute) {
-        // 触发分钟已过而当前不在该分钟内：属错过（服务未运行 / 未轮询到该分钟）——
-        // 跳过并留痕、不补跑（SPEC-04）；该分钟之后等下一个 cron 触发点。
-        ledger.skipped.push({ at: new Date(candidateMs).toISOString(), taskId: task.id, taskName: task.name, reason: '服务未运行期间错过，跳过不补跑' });
+        // 触发分钟已过而当前不在该分钟内：属错过——跳过并留痕、不补跑（SPEC-04）；该分钟之后
+        // 等下一个 cron 触发点。原因按实际情形写准（BUG-20261211-005 EXPECT-01），不再一概
+        // 写「服务未运行期间错过」。
+        const skipReason = f_skipMissedReason(f_PROCESS_START_MS, candidateMs + 60_000);
+        ledger.skipped.push({
+          at: new Date(candidateMs).toISOString(),
+          taskId: task.id,
+          taskName: task.name,
+          reason: skipReason,
+        });
         while (ledger.skipped.length > SKIPPED_KEEP_LIMIT) ledger.skipped.shift();
+        f_appendTickLog(dataDir, { verdict: 'skipped', taskId: task.id, taskName: task.name, triggerAt: new Date(candidateMs).toISOString(), reason: skipReason });
         task.lastHandledAt = new Date(candidateMs).toISOString();
         cfg.__dirty = true;
         ledger.__dirty = true;
+        judged = true;
         continue;
       }
     }
@@ -2130,7 +2232,10 @@ async function f_tickProject({ projectRoot, dataDir }) {
     const atIso = pr ? triggerIso : new Date(candidateMs).toISOString();
     if (blocker) {
       const baseMs = pr ? Date.parse(pr.nextAttemptAt) : candidateMs;
-      f_deferTask({ ledger, cfg, task, atIso, reason: blocker.reason, nextAttemptAt: new Date(baseMs + RETRY_DELAY_MS).toISOString() });
+      const nextAttemptAt = new Date(baseMs + RETRY_DELAY_MS).toISOString();
+      f_deferTask({ ledger, cfg, task, atIso, reason: blocker.reason, nextAttemptAt });
+      f_appendTickLog(dataDir, { verdict: 'deferred', taskId: task.id, taskName: task.name, triggerAt: atIso, reason: blocker.reason, nextAttemptAt });
+      judged = true;
       continue;
     }
     // 空闲 → 启动（待重试场景以本次尝试时刻为触发时间；常规场景以 cron 触发分钟为准）
@@ -2139,8 +2244,11 @@ async function f_tickProject({ projectRoot, dataDir }) {
     cfg.__dirty = true;
     if (ledger.__dirty) f_saveLedger(dataDir, ledger);
     if (cfg.__dirty) f_saveTaskConfig(dataDir, cfg);
-    return f_startRun({ projectRoot, dataDir, task, triggerAt: atIso })?.completion;
+    const started = f_startRun({ projectRoot, dataDir, task, triggerAt: atIso });
+    f_appendTickLog(dataDir, { verdict: 'started', taskId: task.id, taskName: task.name, triggerAt: atIso, ...(started && started.runId ? { runId: started.runId } : {}) });
+    return started?.completion;
   }
+  if (!judged) f_appendTickLog(dataDir, { verdict: 'no-task' }); // 有任务但没有到点判定产生
   if (ledger.__dirty) f_saveLedger(dataDir, ledger);
   if (cfg.__dirty) f_saveTaskConfig(dataDir, cfg);
 }
