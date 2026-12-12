@@ -73,7 +73,7 @@ import { i_assertProjectAllowedByMode, i_isAtbProjectRoot, i_loadProjectRegistry
 import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
 // REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
-import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronRunDetailView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_killActiveCronChildren, i_readTaskConfig, i_registerSlowCaseException, i_revokeSlowCaseException, i_slowCaseExceptionView, i_triggerCronRun, i_updateCronTask, i_updateSlowCaseException } from './lib/cron-tasks.mjs';
+import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronRunDetailView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_ensureIdleCatchUpLoop, i_killActiveCronChildren, i_readTaskConfig, i_registerSlowCaseException, i_revokeSlowCaseException, i_slowCaseExceptionView, i_triggerCronRun, i_updateCronTask, i_updateSlowCaseException } from './lib/cron-tasks.mjs';
 import { i_scheduledReleaseState, i_scheduledReleaseTick } from './lib/scheduled-release.mjs';
 import { i_startCodexExec, i_classifyFailure } from './lib/codex-adapter.mjs';
 import { i_checkCodexEnvironment } from './lib/codex-preflight.mjs';
@@ -296,6 +296,13 @@ function f_removedProjects(reg) {
 // 登记委托 lib/project-resolve.mjs（同一份去重追加 + explicit 清除 removed 语义）
 function f_registerProject(root, opts = {}) {
   i_registerProjectBase(root, opts);
+  // REQ-20261211-009 SPEC-03b：登记时即为已初始化项目常驻延后合回补做定时器（导入 / 初始化 /
+  // 播种统一入口；幂等 ensure，未初始化项目 dataDir 为空跳过）。主刷新离开需求模块停止后，
+  // 补做检查不能只靠看板轮询顺带触发。
+  try {
+    const dd = i_dataDirFrom(root);
+    if (dd) i_ensureIdleCatchUpLoop({ projectRoot: root, dataDir: dd });
+  } catch (e) { console.warn(`延后合回补做定时器登记失败（${root}）：${e.message}`); }
 }
 
 // REQ-20260910-005 移出：仅改注册表（projects → removed），不触碰磁盘项目数据、
@@ -3601,6 +3608,9 @@ async function f_handleApi(req, res, u, pathname) {
   }
   if (req.method === 'GET' && pathname === '/api/board') {
     const data = i_boardData(root);
+    // REQ-20261211-009 SPEC-03b：深链登记等未经 f_registerProject 的项目首次看板请求也把
+    // 服务端补做定时器补齐（幂等 ensure，已在跑则原样返回）。
+    if (dataDir) i_ensureIdleCatchUpLoop({ projectRoot: root, dataDir });
     // REQ-20260913-003：去批次概念——「已入批次」（batchEntry）不再下发（与 /api/board 同口径）。
     if (dataDir) {
       // REQ-20261201-011 MD-4：看板轮询即一次空闲检查——定时测试结束后延后的合回在此补做。
@@ -3653,6 +3663,15 @@ async function f_handleApi(req, res, u, pathname) {
       // REQ-20261210-002：待测试条目附加已合入 / 未合入判定（合回账本 phase=committed 留痕），
       // 列表卡片徽标随轮询刷新；没有待测试条目时不读账本（core 内零额外开销）。
       i_attachMergeStates(dataDir, data.items);
+    }
+    // REQ-20261211-009 SPEC-01：列表接口只下发卡片用到的字段——每个条目剥离 history 与
+    // lastReport（列表页代码不读这两个字段，条目越多它们占载荷的比例越高；本仓库 795 条目
+    // 实测占 80%）。完整历史与最近报告仍经详情接口 /api/item/<单号> 取到（详情抽屉显示与
+    // 瘦身前一致）；「看板尚未初始化」「没有登记任何项目」两种空载荷 items 为空数组不受影响。
+    // 排序只用时间与单号字段，瘦身不改变排序结果。
+    for (const it of data.items) {
+      delete it.history;
+      delete it.lastReport;
     }
     // 列表排序下沉服务端：?sort=<core.BOARD_SORTS 枚举>；缺省或非法值保持原有顺序（向后兼容）
     const sort = u.searchParams.get('sort') || '';
@@ -4379,6 +4398,13 @@ function f_onListening() {
         i_ensureCronLoop({ projectRoot: p, dataDir: dd });
       }
     } catch (e) { console.error(`  定时任务恢复失败（${p}）：${e.message}`); }
+    // REQ-20261211-009 SPEC-03b：延后合回的空闲补做不依赖页面请求——服务启动即为每个已
+    // 初始化项目常驻服务端补做定时器（无定时任务的项目到期循环不拉起；主刷新离开需求模块
+    // 完全停止后，看板轮询顺带触发也不再可靠）。幂等 ensure；失败不影响其余启动步骤。
+    try {
+      const dd = i_dataDirFrom(p);
+      if (dd) i_ensureIdleCatchUpLoop({ projectRoot: p, dataDir: dd });
+    } catch (e) { console.error(`  延后合回补做定时器启动失败（${p}）：${e.message}`); }
     // BUG-20260915-008：核验/确认异步任务的恢复核对——遗留 running 标记 interrupted 并留痕；
     // BUG-20261023-001：恢复前核对任务归属实例是否仍存活（pid + 启动时间），共享注册表的
     // 其他实例（含测试服务）启动时不得把存活实例的任务误判为「服务重启中断」。

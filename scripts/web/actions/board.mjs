@@ -27,6 +27,10 @@ const f_REQ_FILTERS = f_LANES.map((lane) => ({ key: lane, label: f_LANE_LABEL[la
 // 默认筛选档（BUG-20261102-001 起切换项目隔离重置共用真源）：与 REQ_FILTERS 首档同源
 // （「待接受」；app.mjs createState 初值同此口径）。
 export const i_REQ_FILTER_DEFAULT = f_LANES[0];
+// REQ-20261211-009 SPEC-02：提交状态只在用得到的档位拉取——「已完成」「待测试」两档的卡片
+// 要显示「未提交」标记；其余档位（待接受 / 已接受 / 已计划 / 开发中）不拉。档位点击的立即
+// 拉取（app.mjs changeRequirementFilter）与本表同源判断。
+const f_COMMIT_LANES = ['done', 'confirming'];
 function f_laneOf(it) {
   if (it.status === 'in-progress') return it.agentCompletedAt ? 'confirming' : 'developing';
   return it.status;
@@ -265,24 +269,36 @@ function f_createBoardInteractionActions(components) {
   } = components;
 
   // 主轮询计时器归业务生命周期管理；重复启动与停止均幂等。
-  // BUG-20261202-003：周期触发的轮询带在途保护——上一轮（列表及其后的待确认 / 提交状态 / 待处理
+  // BUG-20261202-003：周期触发的轮询带在途保护——上一轮（列表及其后的待确认 / 提交状态
   // 等串行请求）没结束前跳过本次触发，接口变慢时请求不再每 2 秒叠加一层。
   // REQ-20261208-006：轮询用页面原生 setInterval 注册——界面测试的时间统一由 Playwright
   // page.clock（统一入口预装）控制，lite-browser-timer 门面在 ATB 退役，页面代码不再导入它。
+  // REQ-20261211-009 SPEC-03 / SPEC-03a：主刷新链与顶栏徽标拆成两条独立节拍——离开需求
+  // 模块时主刷新完全停拍（tickPoll 按当前模块短路，切走瞬间在途的一轮照常落地、不再续轮），
+  // 徽标在任何模块都按自己的 2 秒节拍继续；startPolling 同时启动两条节拍，stopPolling 同时
+  // 停止（离开页面场景，两条都不再触发）。
   let pollTimer = null;
+  let pendingTimer = null;
   let polling = false;
+  let pendingPolling = false;
   function startPolling() {
     if (pollTimer === null) pollTimer = setInterval(tickPoll, 2000);
+    if (pendingTimer === null) pendingTimer = setInterval(tickPendingBadge, 2000);
   }
   function tickPoll() {
+    if (state.view !== 'status') return; // SPEC-03：非需求模块主刷新完全停止，本拍不产生任何主链请求
     if (polling) return; // 在途：本次触发跳过，下一拍再看
     polling = true;
     return poll().finally(() => { polling = false; }); // 返回本轮 promise：推进方（测试门面）可等到刷新结束
   }
+  function tickPendingBadge() {
+    if (pendingPolling) return; // 徽标请求的在途保护，与主刷新链互不牵制
+    pendingPolling = true;
+    return pollPendingBadge().finally(() => { pendingPolling = false; });
+  }
   function stopPolling() {
-    if (pollTimer === null) return;
-    clearInterval(pollTimer);
-    pollTimer = null;
+    if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; }
+    if (pendingTimer !== null) { clearInterval(pendingTimer); pendingTimer = null; }
   }
 
   function clearSearch() {
@@ -373,12 +389,14 @@ function f_createBoardInteractionActions(components) {
       if (state.batch.open && state.batch.mode === 'summary') await refreshSummary(); // REQ-20260921-008：AI 总结面板
       if (state.batch.open && state.batch.mode === 'translate') await refreshTranslate(); // REQ-20260921-012：AI 翻译面板
       else if (state.batch.open) await refreshBatch();
-      // REQ-20260911-007：待人工确认聚合区随主轮询刷新（独立请求；失败保留上次数据并显示错误条 + 重试）
+      // REQ-202611-007：待人工确认聚合区随主轮询刷新（独立请求；失败保留上次数据并显示错误条 + 重试）
       if (b?.initialized) await refreshHolds();
-      // BUG-20260910-014（REQ-20260911-010 换源保留）：已完成条目提交状态随主轮询刷新
+      // BUG-20260910-014（REQ-20260911-010 换源保留）：提交状态随主轮询刷新
       // （独立请求 /api/commit/item-status，源为 REQ-20260911-009 索引；失败保留上次数据并
-      // 提示重试，不伪装成未提交）；仅初始化项目拉取
-      if (b?.initialized) await refreshCommitStatus();
+      // 提示重试，不伪装成未提交）。REQ-20261211-009 SPEC-02：只在用得到的档位拉取——
+      // 「已完成 / 待测试」两档的卡片才有「未提交」标记，其余档位不请求；切到两档的立即
+      // 拉取在 changeRequirementFilter（app.mjs），离开两档不清空已拿到的数据。
+      if (b?.initialized && f_COMMIT_LANES.includes(state.reqFilter)) await refreshCommitStatus();
       // BUG-20260910-004：全局任务面板随主轮询刷新（面板打开才拉取；内部签名剪枝；新任务出现 / 收尾移出自动反映）
       if (state.global.open) await refreshGlobal();
       // REQ-20261030-001：定时任务随主轮询刷新（任务模块页 / 全局面板在途时拉取；签名剪枝；
@@ -390,13 +408,41 @@ function f_createBoardInteractionActions(components) {
       // window.ATBActions.application 是工厂对象，其上无 scheduledRelease getter（getter 在
       // createApplicationActions 返回的实例上），直接取恒 undefined 会被 optional chaining 静默跳过。
       await pollScheduledReleaseReminder?.();
-      // REQ-20260906-024：待处理记录随主轮询刷新（顶栏徽标 + 卡片标记 + Codex 面板待处理区）
-      const pendingChanged = await refreshCodexPending();
-      if (pendingChanged && state.batch.open && state.batch.mode === 'codex') renderBatchDrawer();
     } catch {
       if (state.project !== project) return;
       markConnection(false);
     }
+  }
+
+  // REQ-20261211-009 SPEC-03a：顶栏「模型配置待处理」徽标的独立刷新通道——从主刷新链拆出
+  // （原 poll 链尾请求），单独每 2 秒一拍、任何模块都不停；主刷新被挂起 / 停拍时它照常走。
+  // 圆点跟随实际进行的刷新：需求模块由主刷新链驱动（这里不动它，不抢离线判定的口径），
+  // 其他模块由本通道驱动（成功点亮，失败由下一次拍自然接手；请求失败本身静默，与拆分前
+  // 「徽标保持上次状态」的口径一致）。
+  async function pollPendingBadge() {
+    const project = state.project;
+    try {
+      const pendingChanged = await refreshCodexPending();
+      if (state.project !== project) return;
+      if (state.view !== 'status') markConnection(true);
+      if (pendingChanged && state.batch.open && state.batch.mode === 'codex') renderBatchDrawer();
+    } catch {
+      if (state.project === project && state.view !== 'status') markConnection(false);
+    }
+  }
+
+  // REQ-20261211-009 SPEC-03：从其他模块切回需求模块时立即拉一次列表——只拉看板列表本身
+  //（fetchBoard 自带签名比对 / 渲染 / 连接标记 / 项目切换防串与离线降级），待人工确认、
+  // 提交状态与徽标仍按各自节拍恢复；拉取返回前列表继续显示离开前的数据（无空白、无加载提示）。
+  // 失败由 f_fetchBoard 按既有离线口径处理（圆点空心，下一拍重试）。
+  function refreshBoardOnStatusEnter() {
+    return window.ATBActions.board.fetchBoard({
+      state,
+      onConnection: markConnection,
+      renderBoard,
+      onNewItem: detectNewItem,
+      refreshDrawer,
+    });
   }
 
   async function applyViewSnapshot(snap) {
@@ -439,11 +485,11 @@ function f_createBoardInteractionActions(components) {
     return { view: VIEWS.includes(snap.view) || snap.view === 'global' ? snap.view : 'status', search: !!searchQ };
   }
 
-  return { applyViewSnapshot, clearSearch, runSearch, poll, startPolling, stopPolling };
+  return { applyViewSnapshot, clearSearch, runSearch, poll, startPolling, stopPolling, pollPendingBadge, refreshBoardOnStatusEnter };
 }
 
 // 模块搜索与输入展示共用去空白口径。
 function f_normalizeSearchQuery(value) { return String(value || '').trim(); }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_boardActions = { LANES: f_LANES, LANE_LABEL: f_LANE_LABEL, LANE_HINT: f_LANE_HINT, REQ_FILTERS: f_REQ_FILTERS, REQ_FILTER_DEFAULT: i_REQ_FILTER_DEFAULT, laneOf: f_laneOf, filterBoardItems: f_filterBoardItems, laneCounts: f_laneCounts, setReqFilter: f_setReqFilter, reqFilterValid: f_reqFilterValid, snapshotSearchQ: f_snapshotSearchQ, REQ_SORTS: f_REQ_SORTS, REQ_SORT_DEFAULT: f_REQ_SORT_DEFAULT, isReqSortKey: f_isReqSortKey, setReqSort: f_setReqSort, loadReqSort: f_loadReqSort, loadBoard: f_loadBoard, fetchBoard: f_fetchBoard, registerItemBaseline: f_registerItemBaseline, VIEW_SNAPSHOT_VERSION: f_VIEW_SNAPSHOT_VERSION, viewSnapshotStorageKey: f_viewSnapshotStorageKey, readViewSnapshot: f_readViewSnapshot, writeViewSnapshot: f_writeViewSnapshot, saveViewSnapshot: i_saveViewSnapshot, buildViewSnapshot: f_buildViewSnapshot, createBoardInteractionActions: f_createBoardInteractionActions, normalizeSearchQuery: f_normalizeSearchQuery };
+export const i_boardActions = { LANES: f_LANES, LANE_LABEL: f_LANE_LABEL, LANE_HINT: f_LANE_HINT, REQ_FILTERS: f_REQ_FILTERS, REQ_FILTER_DEFAULT: i_REQ_FILTER_DEFAULT, COMMIT_LANES: f_COMMIT_LANES, laneOf: f_laneOf, filterBoardItems: f_filterBoardItems, laneCounts: f_laneCounts, setReqFilter: f_setReqFilter, reqFilterValid: f_reqFilterValid, snapshotSearchQ: f_snapshotSearchQ, REQ_SORTS: f_REQ_SORTS, REQ_SORT_DEFAULT: f_REQ_SORT_DEFAULT, isReqSortKey: f_isReqSortKey, setReqSort: f_setReqSort, loadReqSort: f_loadReqSort, loadBoard: f_loadBoard, fetchBoard: f_fetchBoard, registerItemBaseline: f_registerItemBaseline, VIEW_SNAPSHOT_VERSION: f_VIEW_SNAPSHOT_VERSION, viewSnapshotStorageKey: f_viewSnapshotStorageKey, readViewSnapshot: f_readViewSnapshot, writeViewSnapshot: f_writeViewSnapshot, saveViewSnapshot: i_saveViewSnapshot, buildViewSnapshot: f_buildViewSnapshot, createBoardInteractionActions: f_createBoardInteractionActions, normalizeSearchQuery: f_normalizeSearchQuery };

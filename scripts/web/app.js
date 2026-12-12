@@ -137,7 +137,11 @@ function f_readEditInput() { return { title: f_$('#eTitle').value || '', desc: S
 function f_focusEditTitle() { f_$('#eTitle').focus(); }
 function f_readSearchQuery() { return f_$('#searchInput')?.value || ''; }
 function f_setSearchLoading(loading) { f_$('#searchInput')?.closest('.search-dock')?.classList.toggle('loading', loading); }
-function f_markConnection(online) { const i_el = f_$('#pollState'); if (!i_el) return; i_el.textContent = online ? '●' : '○'; i_el.title = online ? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'; i_el.classList.toggle('off', !online); }
+// REQ-20261211-009 SPEC-03：连接圆点的悬停提示按当前所在模块如实提示——需求模块主刷新每
+// 2 秒一轮，提示「实时连接：每 2 秒自动刷新」；其他模块主刷新已完全停止（仅顶栏徽标独立
+// 刷新，SPEC-03a），提示「需求列表刷新已暂停，回到需求模块后恢复」。离线提示不变。文案以
+// 中文原文写入 title，翻译与语言切换由外置翻译层接管（本文件不引用翻译机制，W1c 口径）。
+function f_markConnection(online) { const i_el = f_$('#pollState'); if (!i_el) return; i_el.textContent = online ? '●' : '○'; i_el.title = online ? (state.view === 'status' ? '实时连接：每 2 秒自动刷新' : '需求列表刷新已暂停，回到需求模块后恢复') : '服务离线：数据停止刷新'; i_el.classList.toggle('off', !online); }
 
 // REQ-20261206-002 beta 徽标：仅健康接口 mode=beta 时在顶栏品牌区（.brand）标题旁渲染 pill
 // 形态标识，default 或健康读取失败（health=null）时移除——默认形态与无徽标的历史页面完全一致。
