@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261212-001 界面演示：已停放 · 交回分析 标注</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --text:#1f2329; --muted:#8a9099; --line:#e5e6eb; --orange:#d97706; --orange-bg:#fff7ed; --blue:#2563eb; --blue-bg:#eff6ff; --red:#dc2626; --red-bg:#fef2f2; --green:#15803d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#15171a; --card:#1f2226; --text:#e6e8eb; --muted:#8f959e; --line:#34383f; --orange:#fbbf24; --orange-bg:#3a2a0c; --blue:#7ab7ff; --blue-bg:#0f2238; --red:#f87171; --red-bg:#3a1414; --green:#4ade80; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:16px 20px 4px; }
+  h1 { font-size:17px; margin:0 0 4px; }
+  .lead { margin:0; color:var(--muted); }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:12px 20px; }
+  .controls .group { display:flex; flex-wrap:wrap; gap:6px; padding:4px 6px; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+  .controls span.label { color:var(--muted); margin-right:2px; align-self:center; }
+  button.chip { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:6px; padding:4px 10px; cursor:pointer; font-size:13px; }
+  button.chip[aria-pressed="true"] { background:var(--blue); border-color:var(--blue); color:#fff; }
+  button.chip.fix-on[aria-pressed="true"] { background:var(--green); border-color:var(--green); }
+  .stage { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; padding:0 20px 24px; }
+  @media (max-width:900px) { .stage { grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; min-width:0; }
+  .panel h2 { font-size:14px; margin:0 0 8px; }
+  .sub { color:var(--muted); font-size:12px; margin:0 0 8px; }
+  .req-row { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
+  .card-top { display:flex; align-items:center; gap:8px; min-width:0; }
+  .item-id { font-family:ui-monospace,Menlo,monospace; font-size:13px; flex-shrink:0; }
+  .flag { border-radius:10px; padding:1px 8px; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:0 1000 auto; min-width:0; }
+  .flag.clickable { cursor:pointer; }
+  .hold-flag { color:var(--orange); background:var(--orange-bg); }
+  .info-flag { color:var(--blue); background:var(--blue-bg); }
+  .confirm-flag { color:var(--red); background:var(--red-bg); }
+  .card-title { margin:4px 0 2px; font-weight:600; }
+  .refine-tag { color:var(--muted); font-size:12px; }
+  .drawer { border:1px solid var(--line); border-radius:8px; min-height:150px; }
+  .drawer-head { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); }
+  .notice { margin:8px 12px; padding:8px 10px; border-radius:6px; font-size:13px; }
+  .notice.info { background:var(--blue-bg); color:var(--blue); }
+  .notice.warn { background:var(--orange-bg); color:var(--orange); }
+  .mono { font-family:ui-monospace,Menlo,monospace; font-size:12px; word-break:break-all; }
+  .empty { color:var(--muted); margin:12px; }
+  .status-line { min-height:22px; font-size:13px; }
+  .status-line.fail { color:var(--red); }
+  .status-line.ok { color:var(--green); }
+  details { margin:0 20px 24px; }
+  summary { cursor:pointer; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261212-001 界面演示：卡片「已停放 · 交回分析」标注</h1>
+  <p class="lead">左边是现在的样子（修复前），右边是修复后应该有的样子。切换下面的场景，对照卡片标注、悬停提示和详情抽屉。</p>
+</header>
+
+<div class="controls" role="group" aria-label="场景切换">
+  <div class="group">
+    <span class="label">条目情况</span>
+    <button class="chip" data-scene="just-returned" aria-pressed="false">刚交回分析（未重新进计划）</button>
+    <button class="chip" data-scene="replanned" aria-pressed="true">已重新进计划</button>
+    <button class="chip" data-scene="moved-out" aria-pressed="false">重新进计划后被移出</button>
+    <button class="chip" data-scene="blocked" aria-pressed="false">受阻停放（其他原因）</button>
+    <button class="chip" data-scene="merge-failed" aria-pressed="false">合回失败（其他状态）</button>
+    <button class="chip" data-scene="second-return" aria-pressed="false">再次交回分析（未再进计划）</button>
+  </div>
+  <div class="group">
+    <span class="label">详情状态</span>
+    <button class="chip" data-detail="closed" aria-pressed="true">未打开详情</button>
+    <button class="chip" data-detail="open" aria-pressed="false">点标注打开详情</button>
+    <button class="chip" data-detail="loading" aria-pressed="false">详情加载中</button>
+    <button class="chip" data-detail="failed" aria-pressed="false">详情读取失败</button>
+    <button class="chip" data-detail="no-reason" aria-pressed="false">原因读不到</button>
+  </div>
+  <div class="group">
+    <span class="label">语言</span>
+    <button class="chip" data-lang="zh" aria-pressed="true">中文</button>
+    <button class="chip" data-lang="en" aria-pressed="false">English</button>
+  </div>
+</div>
+
+<main class="stage">
+  <section class="panel" aria-label="修复前">
+    <h2>修复前（现状）</h2>
+    <p class="sub" id="beforeNote"></p>
+    <div id="before"></div>
+  </section>
+  <section class="panel" aria-label="修复后">
+    <h2>修复后（预期）</h2>
+    <p class="sub" id="afterNote"></p>
+    <div id="after"></div>
+  </section>
+</main>
+
+<details>
+  <summary>怎么读这个演示</summary>
+  <ul>
+    <li>「已重新进计划」是本单要修的场景：修复前标注仍带「交回分析：…」，修复后只剩「已停放」；悬停提示两边都保留完整原因。</li>
+    <li>「刚交回分析」「受阻停放」「合回失败」「再次交回分析」是不该变的情况：两边标注逐字一致。</li>
+    <li>详情抽屉：修复前停放的工作区没有任何原因显示；修复后多一条橙色提示「工作区已停放：<原因>」。</li>
+    <li>英文：只有修复后单独显示的「已停放」会变成「Parked」；带原因的标注目前整段不翻译，本单不改。</li>
+  </ul>
+</details>
+
+<script>
+(function () {
+  'use strict';
+
+  var REASON = '交回分析：SC-01 断言与规格不符：预期写成了保存后返回值，应核对落盘结果';
+  var PATH = '/Users/me/src/project-worktrees/REQ-20261211-003';
+  var ITEM = 'REQ-20261211-003';
+
+  // 场景：kind 决定标注怎么算；title 是说明；parked 表示工作区是否停放；returned 表示原因是不是交回分析；
+  // replanned 表示交回之后是否又进过计划；state 是工作区状态；reason 是工作区记录里的原因。
+  var SCENES = {
+    'just-returned': { kind: 'return', parked: true, returned: true, replanned: false, reason: REASON,
+      zh: ['刚交回分析，条目在「已接受」档等重新分析。', '标注带「交回分析：…」，提示这件事还在进行。'],
+      en: ['Just returned for analysis; the item waits in "Accepted".', 'The flag keeps the return reason to show it is still in progress.'] },
+    'replanned': { kind: 'return', parked: true, returned: true, replanned: true, reason: REASON,
+      zh: ['分析已重跑，条目重新进入「已计划」档。', '标注仍带「交回分析：…」，看起来像还卡在等分析——这就是缺陷。'],
+      en: ['Analysis was rerun; the item is back in "Planned".', 'The flag still shows the return reason, as if it were still waiting — this is the bug.'] },
+    'moved-out': { kind: 'return', parked: true, returned: true, replanned: true, reason: REASON,
+      zh: ['重新进计划后又被人工移出计划，条目回到「已接受」档。', '交回已经被重新分析处理过，标注不应再带交回原因。'],
+      en: ['After replanning a human moved the item out, back to "Accepted".', 'The return was already handled; the flag should not keep its reason.'] },
+    'blocked': { kind: 'other', parked: true, returned: false, replanned: true, reason: '等待人工决策：需要账号在真机上执行登录联调，请提供测试账号后复工',
+      zh: ['因受阻停放，条目被人工退回已计划。', '不是交回分析，标注照旧带原因。'],
+      en: ['Parked because it was blocked; moved back to planned.', 'Not a return for analysis: the flag keeps its reason as before.'] },
+    'merge-failed': { kind: 'merge', parked: false, state: 'merge-failed', reason: '合回失败：dev 分支存在内容冲突，请在工作区解决后重试收口',
+      zh: ['合回失败，条目在「待测试」档。', '与本单无关，标注不变。'],
+      en: ['Merge failed; the item is in "To test".', 'Unrelated to this bug: the flag is unchanged.'] },
+    'second-return': { kind: 'return', parked: true, returned: true, replanned: false, reason: '交回分析：第二次交回：SC-02 预期漏了失败分支',
+      zh: ['重新进计划后再次认领、再次交回分析，还没再进计划。', '只看最近一次交回：标注带这一次的原因。'],
+      en: ['Returned again after replanning, not replanned since.', 'Only the latest return counts: the flag shows the latest reason.'] },
+  };
+
+  var T = {
+    zh: { parked: '已停放', mergeFailed: '合回失败', workspace: '独立工作区', path: '工作区路径', parkedTitle: '已停放', none: '（无原因）',
+      refineUnrefined: '未完善', openDrawer: '点卡片标注打开详情', close: '关闭', retry: '重试',
+      loading: '详情加载中…', failed: '详情读取失败', notice: '工作区已停放', emptyDrawer: '详情抽屉没有打开' },
+    en: { parked: 'Parked', mergeFailed: 'Merge failed', workspace: 'Separate workspace', path: 'Workspace path', parkedTitle: 'Parked', none: '(no reason)',
+      refineUnrefined: 'Not refined', openDrawer: 'Click the card flag to open details', close: 'Close', retry: 'Retry',
+      loading: 'Loading details…', failed: 'Failed to load details', notice: 'Workspace parked', emptyDrawer: 'The details drawer is not open' },
+  };
+
+  var state = { scene: 'replanned', detail: 'closed', lang: 'zh' };
+
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  // 私有：算出一个场景下的标注（文字与悬停提示）。fixed 为 true 表示按修复后的规则。
+  function flagOf(scene, lang, fixed) {
+    var t = T[lang];
+    if (!scene.parked) {
+      var mergeLabel = lang === 'en' ? t.mergeFailed : ('合回失败 · ' + scene.reason.replace(/^合回失败：/, ''));
+      return { label: mergeLabel, title: scene.reason + '；' + t.path + '：' + PATH, cls: 'confirm-flag', clickable: true };
+    }
+    // 规则：原因是交回分析，且交回之后又进过计划（replanned）→ 修复后只显示状态词。
+    var hideReason = fixed && scene.returned && scene.replanned;
+    // 现状的翻译规则：整段文字精确匹配词条才翻译；带了原因就对不上。
+    var label = hideReason ? t.parked : (t.parkedTitle + (scene.reason ? ' · ' + scene.reason : ''));
+    var title = t.parkedTitle + '：' + (scene.reason || t.none) + '；' + t.path + '：' + PATH;
+    return { label: label, title: title, cls: 'hold-flag', clickable: true };
+  }
+
+  function cardHtml(scene, lang, fixed) {
+    var t = T[lang];
+    var flag = flagOf(scene, lang, fixed);
+    return '<div class="req-row">'
+      + '<div class="card-top"><span class="item-id">' + ITEM + '</span>'
+      + '<span class="flag ' + flag.cls + ' clickable" title="' + esc(flag.title) + '">' + esc(flag.label) + '</span></div>'
+      + '<div class="card-title">定时测试等待闸门的页面用例补充</div>'
+      + '<div class="refine-tag">' + esc(t.refineUnrefined) + '</div>'
+      + '</div>';
+  }
+
+  // 私有：详情抽屉。修复后停放的工作区多一条提示；加载中 / 失败 / 原因读不到三种状态两边一致处理。
+  function drawerHtml(scene, lang, fixed) {
+    var t = T[lang];
+    var head = '<div class="drawer-head"><span class="item-id">' + ITEM + '</span><span class="refine-tag">' + esc(t.parked) + '</span></div>';
+    if (state.detail === 'closed') return '<div class="drawer">' + head + '<p class="empty">' + esc(t.emptyDrawer) + '</p></div>';
+    if (state.detail === 'loading') return '<div class="drawer">' + head + '<p class="empty">' + esc(t.loading) + '</p></div>';
+    if (state.detail === 'failed') return '<div class="drawer">' + head + '<div class="notice warn">' + esc(t.failed)
+      + ' <button class="chip" data-retry>' + esc(t.retry) + '</button></div></div>';
+    if (!scene.parked) return '<div class="drawer">' + head + '<p class="empty">' + esc(t.mergeFailed) + '</p></div>';
+    var reason = state.detail === 'no-reason' ? '' : scene.reason;
+    var showParkedNotice = fixed;
+    var body = showParkedNotice
+      ? '<div class="notice warn">' + esc(t.notice) + (reason ? '：' + esc(reason) : '')
+        + '<div class="mono">' + esc(PATH) + '</div></div>'
+      : '<p class="empty">' + (lang === 'en' ? 'No parked reason is shown here today.' : '现状：停放的工作区在这里不显示任何原因。') + '</p>';
+    return '<div class="drawer">' + head + body + '</div>';
+  }
+
+  function render() {
+    var scene = SCENES[state.scene];
+    var notes = scene[state.lang === 'en' ? 'en' : 'zh'];
+    var before = document.getElementById('before');
+    var after = document.getElementById('after');
+    before.innerHTML = cardHtml(scene, state.lang, false) + drawerHtml(scene, state.lang, false);
+    after.innerHTML = cardHtml(scene, state.lang, true) + drawerHtml(scene, state.lang, true);
+    document.getElementById('beforeNote').textContent = notes[0] + notes[1];
+    document.getElementById('afterNote').textContent = state.lang === 'en'
+      ? 'After the fix: ' + notes[1]
+      : '修复后：' + (scene.returned && scene.parked ? '规则是「交回分析之后又进过计划」就只显示状态词，其余照旧。' : '与本单无关的情况，保持原样。');
+    document.querySelectorAll('button.chip[data-scene]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-scene') === state.scene));
+    });
+    document.querySelectorAll('button.chip[data-detail]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-detail') === state.detail));
+    });
+    document.querySelectorAll('button.chip[data-lang]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-lang') === state.lang));
+    });
+    document.documentElement.lang = state.lang === 'en' ? 'en' : 'zh-CN';
+  }
+
+  document.addEventListener('click', function (event) {
+    var target = event.target.closest('button.chip');
+    if (!target) return;
+    if (target.hasAttribute('data-retry')) { state.detail = 'open'; render(); return; }
+    if (target.hasAttribute('data-scene')) state.scene = target.getAttribute('data-scene');
+    else if (target.hasAttribute('data-detail')) state.detail = target.getAttribute('data-detail');
+    else if (target.hasAttribute('data-lang')) state.lang = target.getAttribute('data-lang');
+    render();
+  });
+
+  // 点卡片标注：切换详情打开 / 关闭（与真实看板一致：点标注直接打开详情）。
+  document.querySelector('.stage').addEventListener('click', function (event) {
+    if (!event.target.closest('.flag.clickable')) return;
+    state.detail = state.detail === 'closed' ? 'open' : 'closed';
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
