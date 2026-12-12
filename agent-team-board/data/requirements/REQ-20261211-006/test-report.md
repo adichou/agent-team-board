@@ -35,8 +35,17 @@ ok 5 - SC-05 做结论引用不存在的规格被拒
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T01:56:22.487Z · /Users/adichou/Documents/src/agent-team-board · 30dce4470a5e3db71ebd74f2d787e587714ae40c · `node --test --test-name-pattern ^(?:SC-01 悬空待确认项完成被拒|SC-02 待确认项缺结论字段完成被拒|SC-03 另立单缺编号完成被拒|SC-04 未覆盖范围缺结论只点名缺结论项|SC-05 做结论引用不存在的规格被拒)$ scripts/tests/bin/tasks/refine-pending-gate-req-20261211-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 悬空待确认项完成被拒
+ok 2 - SC-02 待确认项缺结论字段完成被拒
+ok 3 - SC-03 另立单缺编号完成被拒
+ok 4 - SC-04 未覆盖范围缺结论只点名缺结论项
+ok 5 - SC-05 做结论引用不存在的规格被拒
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261211-006/1797040488272-4b571572`。
