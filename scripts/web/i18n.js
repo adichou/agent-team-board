@@ -610,7 +610,7 @@ const EN = {
   'Agent 开发中（未上报）': 'Agent in progress (not reported)',
   'CLI 入口': 'CLI entry',
   'CLI 路径': 'CLI path',
-  'Codex 后台自动派发（REQ-20260906-003）：每项直接启动独立 codex exec 会话，事件与错误日志落盘、进程受管回收，结果在看板查看。': 'Codex background auto-dispatch (REQ-20260906-003): each item starts an isolated codex exec session; events and error logs are persisted, processes are reaped, and results are viewed on the board.',
+  'Codex 后台自动派发：每项直接启动独立 codex exec 会话，事件与错误日志落盘、进程受管回收，结果在看板查看。': 'Codex background auto-dispatch: each item starts an isolated codex exec session; events and error logs are persisted, processes are reaped, and results are viewed on the board.',
     'Electron 壳': 'Electron shell',
   'Profile 文件': 'Profile file',
   'package.json 等根级文件': 'Root-level files such as package.json',
@@ -3089,7 +3089,7 @@ const EN_DYNAMIC = {
   '第 ◇ 行': 'Line $1',
   '第 ◇–◇ 行': 'Lines $1–$2',
   '等 ◇ 项': 'and $1 more',
-  '简报类型字段缺失或未知（◇），已按账本标识前缀◇。常驻看板服务的路由在启动时固化而静态前端实时读盘，服务进程可能旧于前端：请重启看板服务（atb serve / npm run app）后刷新；若重启后仍出现请按 BUG-20260911-007 反馈': 'The kind field is missing or unknown ($1); the ledger-ID prefix was used$2. The resident board service fixes its routes at startup while the static frontend reads from disk live, so the service process may be older than the frontend: restart the board service (atb serve / npm run app) and reload; if it persists, report it as BUG-20260911-007',
+  '简报类型字段缺失或未知（◇），已按账本标识前缀◇。常驻看板服务的路由在启动时固化而静态前端实时读盘，服务进程可能旧于前端：请重启看板服务（atb serve / npm run app）后刷新；若重启后仍出现请在看板登记 Bug 反馈': 'The kind field is missing or unknown ($1); the ledger-ID prefix was used$2. The resident board service fixes its routes at startup while the static frontend reads from disk live, so the service process may be older than the frontend: restart the board service (atb serve / npm run app) and reload; if it persists, file a bug on the board',
   '编辑 ◇': 'Edit $1',
   '自动转入计划失败（◇◇）：请人工移入计划': 'Auto-planning failed ($1$2): plan the item manually',
   '读取 ◇ 失败，请重试': 'Failed to read $1; retry',
@@ -3325,10 +3325,10 @@ const ALLOWLIST = {
   // 不作为词典键直译。具体标签均有精确 EN_DYNAMIC 词条（已确认完成 / 已接受 / 已移出计划 /
   // 已驳回接受（退回待接受））；原泛化兜底键 '✓ ◇ 已◇' 因反向模式
   // 无英文锚点会自匹配中文提示叠字而移除，新增未收录标签按「未命中保持原文」降级。
-  '✓ ◇ 已◇': 'toast 动态模板源码形态（label 动态），具体标签各有精确词条；泛化兜底键因反向自匹配叠字移除（BUG-20260912-004）',
+  '✓ ◇ 已◇': 'toast 动态模板源码形态（label 动态），具体标签各有精确词条；泛化兜底键因反向自匹配叠字移除',
   // BUG-20260924-001：app.js 判定迁移失败是否为真实冲突的后端错误标记（lib/migrate-layout.mjs
   // 抛出 AtbError 的前缀），非界面展示文案；展示层词条见 EN_DYNAMIC「失败：◇（真实冲突：…）」
-  '迁移冲突：': '后端迁移冲突错误标记（startsWith 判定用逻辑键），非界面展示文案（BUG-20260924-001）',
+  '迁移冲突：': '后端迁移冲突错误标记（startsWith 判定用逻辑键），非界面展示文案',
 };
 
 // ---------- 运行时 ----------

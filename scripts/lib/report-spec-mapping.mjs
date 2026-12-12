@@ -57,7 +57,7 @@ function f_verdict({ verdict, place }) {
     lines.push('README 无编号规格，未做规格映射核对。');
   } else {
     kind = 'blocked';
-    lines.push(`规格映射核验未通过（REQ-20261201-003，${place}），已拦下上报：`);
+    lines.push(`规格映射核验未通过（${place}），已拦下上报：`);
     for (const problem of verdict.problems) lines.push(`  ${problem}`);
     if (exempted.length) lines.push(`  已豁免专用用例：${exempted.join('、')}。`);
     lines.push('请以 README 规格为准补齐用例文档后重新上报。');

@@ -1237,9 +1237,8 @@ const COMMIT_SCOPE_HINT =
   '看板项目内 Agent 提交通道：①AI 开发到待测试由系统自动提交（run receipt 核验通过后执行，不经 Agent）；' +
   '②文档讨论轮可提交条目目录用户数据（agent-team-board/data/{requirements,bugs}/<条目ID>/ 内，' +
   '命令带 pathspec 且提交主题含条目编号 REQ-/BUG-）；③插件根第一层发布文档可提交（README/CHANGELOG/' +
-  'FEATURES/AGENTS 与 v.customDocs 清单内自定义文档，及发布文档正文引用的本地图片——BUG-20260927-001，' +
-  'pathspec 全为豁免文档或被引用图片，主题须符合「类型: 描述 单号」提交规范，REQ-20260918-002 / ' +
-  'REQ-20260923-001）；④其余场景请人工在终端执行 git commit。' +
+  'FEATURES/AGENTS 与 v.customDocs 清单内自定义文档，及发布文档正文引用的本地图片，' +
+  'pathspec 全为豁免文档或被引用图片，主题须符合「类型: 描述 单号」提交规范）；④其余场景请人工在终端执行 git commit。' +
   '源码、runtime 应用数据、status.json、无 pathspec 裸提交与 --amend 等不可静态核验形态不在此列。';
 
 // 从 cwd 向上找看板板根（agent-team-board/，REQ-20260916-007 新布局）；无看板 = 非看板项目，不管辖

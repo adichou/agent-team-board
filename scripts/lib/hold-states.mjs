@@ -158,7 +158,7 @@ export function i_renderDecisionsDoc(dataDir, itemId, title) {
   const parts = [
     `# 人工决策记录 — ${itemId} ${title || ''}`,
     '',
-    '> 由 atb hold 机制维护（REQ-20260911-007）：worker 声明待人工决策 → 人工补决策 → 复工 / 闭环全程留痕（BUG-20260918-003 起属应用数据，落 runtime 不进 git）。请勿手改。',
+    '> 由 atb hold 机制维护：worker 声明待人工决策 → 人工补决策 → 复工 / 闭环全程留痕（属应用数据，落 runtime 不进 git）。请勿手改。',
     '',
   ];
   if (cur) parts.push(f_roundSection(cur, { current: true }));

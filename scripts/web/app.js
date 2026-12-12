@@ -1722,7 +1722,7 @@ function f_searchPanelRemoteHtml(s) {
     // 条目 / 文档桶无命中：文件桶仍可能有命中（仅后端保留、页面不展示，REQ-20261031-004）——
     // 如实提示文件命中数，不冒充「未找到」
     const fileNote = files.length
-      ? `<p class="hits-note">另有 ${files.length} 条项目文件命中：文件桶仅后端保留（REQ-20261031-004），页面不展示，可缩小关键词。</p>`
+      ? `<p class="hits-note">另有 ${files.length} 条项目文件命中：文件桶仅后端保留，页面不展示，可缩小关键词。</p>`
       : '';
     return truncNote + (fileNote || '<p class="hits-note">未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。</p>');
   }
@@ -4379,7 +4379,7 @@ function f_globalTaskRowHtml(task) {
   const cnt = window.ATBActions.tasks.globalCountsParts(task);
   const cur = task.current;
   const kindWarn = inferred
-    ? `<span class="flag" title="${f_esc(`简报类型字段缺失或未知（${rawLabel}），已按账本标识前缀${unknown ? '未能识别类型，按「未知类型」兜底展示（仅在「全部类型」筛选下可见）' : `推断为${kindLabel}`}。常驻看板服务的路由在启动时固化而静态前端实时读盘，服务进程可能旧于前端：请重启看板服务（atb serve / npm run app）后刷新；若重启后仍出现请按 BUG-20260911-007 反馈`)}">${unknown ? '类型未知' : '类型推断'}</span>`
+    ? `<span class="flag" title="${f_esc(`简报类型字段缺失或未知（${rawLabel}），已按账本标识前缀${unknown ? '未能识别类型，按「未知类型」兜底展示（仅在「全部类型」筛选下可见）' : `推断为${kindLabel}`}。常驻看板服务的路由在启动时固化而静态前端实时读盘，服务进程可能旧于前端：请重启看板服务（atb serve / npm run app）后刷新；若重启后仍出现请在看板登记 Bug 反馈`)}">${unknown ? '类型未知' : '类型推断'}</span>`
     : '';
   const sumCurFilePart = task.currentFile ? ` · 当前文件 ${f_esc(task.currentFile)}` : '';
   const sumMid = documentTask // REQ-20260921-012：AI 翻译行同 summary 口径（版本号 + 进度 + 当前文件）
@@ -4758,7 +4758,7 @@ function f_renderCodexPanel(q = '') {
   const cur = st.current;
   return `
     <section>
-      <p class="muted small" style="margin:0 0 6px">Codex 后台自动派发（REQ-20260906-003）：每项直接启动独立 codex exec 会话，事件与错误日志落盘、进程受管回收，结果在看板查看。</p>
+      <p class="muted small" style="margin:0 0 6px">Codex 后台自动派发：每项直接启动独立 codex exec 会话，事件与错误日志落盘、进程受管回收，结果在看板查看。</p>
       <div class="cx-head-line">
         <label class="switch-line" title="开启后看板服务串行取单：每项后台启动独立 codex exec 会话；关闭只停止领取新项，当前项继续">
           <input type="checkbox" id="cxToggle" ${st.enabled ? 'checked' : ''}>

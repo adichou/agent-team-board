@@ -16,7 +16,7 @@
 
 ## 单号怎么填
 
-- 用例归属某个看板条目时，`单号：` 填实际编号，例如 `REQ-20261201-001` 或 `BUG-20261128-003`；
+- 用例归属某个看板条目时，`单号：` 填实际编号，格式为 `REQ-YYYYMMDD-NNN` 或 `BUG-YYYYMMDD-NNN`；
 - 无归属条目的用例（如第三方库的行为验证、示例演示）单号可省略，但「场景：」「输入：」「预期：」三要素仍须标注齐全。
 
 ## node:test 示例（Node）
@@ -29,7 +29,7 @@ import assert from 'node:assert/strict';
  * 场景：购物车加入商品后总价实时更新（从公开 API 入口验证）。
  * 输入：空购物车，加入单价 10 元的商品 2 件。
  * 预期：总价为 20 元；重新读取后购物车仍保留这 2 件。
- * 单号：REQ-20261201-001
+ * 单号：REQ-YYYYMMDD-NNN
  */
 test('加入商品后总价更新且重新读取一致', function testCartTotalUpdates(t) {
   // 输入：空购物车加入 2 件单价 10 元的商品
@@ -55,7 +55,7 @@ import Testing
 /// 场景：购物车加入商品后总价实时更新。
 /// 输入：空购物车，加入单价 10 元的商品 2 件。
 /// 预期：总价为 20 元；重新读取后购物车仍保留这 2 件。
-/// 单号：REQ-20261201-001
+/// 单号：REQ-YYYYMMDD-NNN
 @Test func cartTotalUpdatesAfterAddingItems() {
     // 输入：空购物车加入 2 件单价 10 元的商品
     let cart = Cart().adding(item: Item(price: 10), quantity: 2)

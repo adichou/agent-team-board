@@ -271,7 +271,7 @@ async function f_main() {
   if (cmd === 'init') {
     const dir = i_initData(cwd);
     console.log(`✓ 已初始化看板数据目录：${dir}`);
-    console.log('  Git 工作流已就绪：当前分支 dev（REQ-20260911-009：开发在 dev 分支进行，到待测试自动提交；仅本地操作不 push）');
+    console.log('  Git 工作流已就绪：当前分支 dev（开发在 dev 分支进行，到待测试自动提交；仅本地操作不 push）');
     console.log('  下一步：atb new req "需求标题"');
     return;
   }
@@ -657,7 +657,7 @@ async function f_main() {
 
   if (cmd === 'batch') {
     f_die(
-      '批次机制已移除（REQ-20261201-012）：不再创建/暂停/删除批次，领取即开一轮实时 loop。\n' +
+      '批次机制已移除：不再创建/暂停/删除批次，领取即开一轮实时 loop。\n' +
       '  请改用：atb loop check（调度核对）· atb loop next（领取一项）· atb loop abort（终止本轮）· atb loop prompt（调度提示词）；\n' +
       '  回执与收尾不变：atb run receipt / release / autocommit。\n' +
       '  存量批次账本原样保留只读，不再作为调度依据。'
@@ -688,7 +688,7 @@ async function f_main() {
 
   if (cmd === 'test') {
     f_die(
-      'AI 测试功能已下线（REQ-20261210-011）：atb test 命令组不再使用，待测试条目由人工测试并在看板确认完成。\n' +
+      'AI 测试功能已下线：atb test 命令组不再使用，待测试条目由人工测试并在看板确认完成。\n' +
       '  存量运行记录（runtime/test/）原样保留只读，不再作为调度依据。'
     );
   }
@@ -862,20 +862,20 @@ const REFINE_USAGE = `用法：
                                                核验通过后系统提交本单文档与登记用例，提交完成才记完善成功）
   atb refine fail <RUN-ID> --reason <短句>      失败回执
   atb refine hold <RUN-ID> --reason <短句> (--question <问题>)... [--background <背景>]
-                                               声明分析挂起（REQ-20260914-001：待人工确认分析，只挂起当前条目、队列继续）
+                                               声明分析挂起（待人工确认分析，只挂起当前条目、队列继续）
   atb refine release <RUN-ID> [--reason 短句]   释放未回执的预留
   atb refine check                              主调度最小核对（≤2KiB；在途列表 + nextAction：continue=可补派）
   atb refine abort                              终止本轮分析（停止派发后续项；在途需人工停止）
 
-完善口径（REQ-20260908-015 / REQ-20260908-021 / BUG-20260908-017）：需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、
+完善口径：需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、
 交互行为、状态反馈与界面展示——条目目录内可交互 html 演示 ui-demo.html，README 界面展示节链接
 ./ui-demo.html 并保留文字说明，单文件、内联 CSS/JS、无外网依赖、无构建步骤、浏览器直接打开可交互；
 ASCII 线框仅作可选补充）；design/test-cases 留待开发阶段；Bug 补现象/复现步骤/
 期望行为/验收说明——涉及 UI 的 Bug 同样须提供界面展示（界面展示节链接 ./ui-demo.html + 条目目录内
-可交互 html 演示，建议对照展示缺陷现象与期望修复后状态）。REQ-20260908-020：完善面向已接受（accepted）单，条目保持已接受；
-REQ-20260909-010：开启「完善完成后自动转入计划」（设置 → 批量任务）时，done 回执核验通过后由系统自动把条目
+可交互 html 演示，建议对照展示缺陷现象与期望修复后状态）。完善面向已接受（accepted）单，条目保持已接受；
+开启「完善完成后自动转入计划」（设置 → 批量任务）时，done 回执核验通过后由系统自动把条目
 accepted → planned（回显「已自动转入计划」，属预期系统行为，Agent 不得据此暂停；Agent 自身仍不得改条目状态）；
-REQ-20260909-011：仅子代理模式（提示词单一通用版，任意 Agent 会话可执行，不再按执行 Agent 分叉）`;
+仅子代理模式（提示词单一通用版，任意 Agent 会话可执行，不再按执行 Agent 分叉）`;
 
 async function f_refineCmd(rest) {
   const [sub, ...subRest] = rest;
@@ -884,7 +884,7 @@ async function f_refineCmd(rest) {
 
   if (sub === 'create') {
     f_die(
-      '批次机制已移除（REQ-20261201-012）：AI 分析是一轮实时 loop，直接领取即开新一轮，无需创建。\n' +
+      '批次机制已移除：AI 分析是一轮实时 loop，直接领取即开新一轮，无需创建。\n' +
       '  请改用：atb refine next（领取一项）· atb refine check（调度核对）· atb refine abort（终止本轮）；\n' +
       '  回执与释放不变：atb refine done / fail / hold / release。'
     );
@@ -1034,7 +1034,7 @@ async function f_refineCmd(rest) {
 
   if (sub === 'summary' || sub === 'pause' || sub === 'records') {
     f_die(
-      `批次机制已移除（REQ-20261201-012）：refine ${sub} 不再使用。\n` +
+      `批次机制已移除：refine ${sub} 不再使用。\n` +
       '  请改用：atb refine check（调度核对与计数）· atb refine next（领取）· atb refine abort（终止本轮）；\n' +
       '  执行记录请在 Status Board 任务页「AI 分析 loop」分区查看。'
     );
@@ -1055,7 +1055,7 @@ const SUMMARY_USAGE = `用法：
   atb summary fail <RUN-ID> --reason <短句>     中断回执（残留「正在总结」回退，不悬挂）
   atb summary show [RUN-ID]                     进度视图（x/4、当前文件、锁占用；缺省最新 run）
 
-口径：文档编写两阶段（REQ-20260921-012；BUG-20260926-002 起第三阶段去除）的阶段一
+口径：文档编写两阶段的阶段一
 「默认语言先行」——只总结默认语言（语言集首语言）四个发布文档；剩余语言文档由阶段二
 「AI 翻译」（atb translate）产出；人工审查与 Git 提交在看板「文档编写」页执行。`;
 
@@ -1155,7 +1155,7 @@ const TRANSLATE_USAGE = `用法：
   atb translate fail <RUN-ID> --reason <短句>   中断回执（残留「正在翻译」回退，不悬挂）
   atb translate show [RUN-ID]                   进度视图（x/N、当前文件、锁占用；缺省最新 run）
 
-口径：文档编写两阶段（REQ-20260921-012；BUG-20260926-002 起第三阶段去除）的阶段二
+口径：文档编写两阶段的阶段二
 「AI 翻译与审查」——以已审核的默认语言文档为唯一翻译基准，逐文件产出剩余语言（语言集其余
 语言）文档；人工审查与 Git 提交在看板「文档编写」页执行。`;
 
@@ -1276,8 +1276,7 @@ const DOCS_CHECK_USAGE = `用法：
   atb docscheck fail <RUN-ID> --reason <短句>    中断回执（残留「核查中」回落，不悬挂）
   atb docscheck show [RUN-ID]                    结果视图（pass/fail/pending、问题清单；缺省最新 run）
 
-口径：文档编写自动核对之一（REQ-20260924-001；BUG-20260926-002 起随第三阶段去除重新挂靠）
-——默认语言（语言集首语言）发布文档的错别字与语言习惯行文规范核查；校对只读不改文档，
+口径：文档编写自动核对之一——默认语言（语言集首语言）发布文档的错别字与语言习惯行文规范核查；校对只读不改文档，
 问题清单供人工在校对建议栏逐条复核；剩余语言
 文档由 AI 翻译产出、人工审查，人工审核 / 完结 / Git 提交仍在看板「文档编写」页执行。`;
 
@@ -1378,7 +1377,7 @@ const SKILLS_CHECK_USAGE = `用法：
   atb skillscheck fail <RUN-ID> --reason <短句>   中断回执（看板显示原因并提供重试入口）
   atb skillscheck show [RUN-ID]                   结果视图（清单 / 建议 / 决断 / 锁占用；缺省最新 run）
 
-口径：文档与翻译的独立一轮（REQ-20261201-007）——以人工已审核的默认语言发布文档为口径，只读
+口径：文档与翻译的独立一轮——以人工已审核的默认语言发布文档为口径，只读
 核对项目根 skills/ 下含 SKILL.md 的技能目录与 skills/references/ 共用文档里的全部 .md；只读核对：不修改、不保存、不提交
 任何技能文档。建议经看板人工逐条接受 / 拒绝后，由看板在「文档合并」时校验原文、写盘并单独提交。`;
 
@@ -1575,16 +1574,14 @@ const COMMIT_USAGE = `用法：
   atb commit log <ITEM-ID>                     查该单全部提交（hash+消息；账本与 git 历史合并）
   atb commit which <HASH|消息文本>             从提交反查条目（消息含单号 REQ-/BUG-）
 
-口径：只读查询，不执行任何 git 写操作。人工触发的批量 commit（REQ-20260910-013）已随
-REQ-20260911-010 回退下线；本地提交唯一路径为开发完成到待测试的自动提交（REQ-20260911-009，
-失败可 atb run autocommit <RUN-ID> 重试）。`;
+口径：只读查询，不执行任何 git 写操作。人工触发的批量 commit 已回退下线；本地提交唯一路径为开发完成到待测试的自动提交（失败可 atb run autocommit <RUN-ID> 重试）。`;
 
 // 已回退的批量 commit 旧子命令：统一明确提示，不留半可用状态
 const ROLLED_BACK_COMMIT_SUBS = new Set(['create', 'next', 'done', 'fail', 'release', 'check', 'summary', 'records', 'pause', 'abort', 'status', 'runs']);
 
 function f_commitRolledBackDie(sub) {
-  f_die(`批量 commit 已回退（REQ-20260911-010）：atb commit ${sub} 属人工触发的批量提交流程，已整体下线。\n`
-    + '本地 git 提交唯一路径：开发完成到待测试由系统自动提交（REQ-20260911-009；失败可 atb run autocommit <RUN-ID> 重试）。\n'
+  f_die(`批量 commit 已回退：atb commit ${sub} 属人工触发的批量提交流程，已整体下线。\n`
+    + '本地 git 提交唯一路径：开发完成到待测试由系统自动提交（失败可 atb run autocommit <RUN-ID> 重试）。\n'
     + '本命令组仅保留索引查询（log / which）。不产生任何 git 操作。\n\n'
     + COMMIT_USAGE);
 }
@@ -1873,7 +1870,7 @@ const BATCH_USAGE = `用法：
   atb loop fulltest --result pass|fail --summary "摘要"   合回后全量测试留痕（留痕后 loop 回空闲）
   atb run receipt <RUN-ID> --result reported --report-ref <文件>  上报回执（--report-ref 必填）
   atb run receipt <RUN-ID> --result blocked|failed --reason <短句>  阻塞/失败回执（--reason 必填）
-  atb run receipt <RUN-ID> --result returned --reason <短句>  交回分析回执（REQ-20261125-005：条目退回已接受并停放工作区）
+  atb run receipt <RUN-ID> --result returned --reason <短句>  交回分析回执（条目退回已接受并停放工作区）
   atb run release <RUN-ID> [--reason 短句]  释放未认领的预留
   atb run autocommit <RUN-ID>  重试到待测试自动提交（幂等；仅 reported 运行可重试）`;
 
