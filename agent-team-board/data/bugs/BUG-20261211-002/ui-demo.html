@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261211-002 项目范围与反馈入口（ui-demo）</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #d9dde3; --text: #24292f; --muted: #6a737d;
+    --brand: #1f6feb; --brand-weak: #eaf2ff; --ok: #1a7f37; --ok-weak: #e6f4ea;
+    --warn: #b35900; --warn-weak: #fff3e0; --err: #cf222e; --err-weak: #ffebe9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 20px; margin: 8px 0 4px; }
+  .sub { color: var(--muted); margin-bottom: 16px; }
+  .demo-head { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .tab { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); cursor: pointer; }
+  .tab.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; }
+  /* —— 看板顶栏复刻 —— */
+  .topbar { display: flex; align-items: center; gap: 12px; background: #1c2128; color: #e6e8eb; padding: 10px 14px; border-radius: 8px 8px 0 0; flex-wrap: wrap; }
+  .brand { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .beta-badge { background: var(--warn); color: #fff; font-size: 11px; padding: 1px 7px; border-radius: 8px; cursor: help; }
+  .topbar select { padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--text); max-width: 280px; }
+  .topbar select:disabled { background: #f0f2f4; color: var(--muted); }
+  .btn { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); cursor: pointer; color: var(--text); }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.hidden { display: none; }
+  .board-body { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; background: var(--card); padding: 14px 16px; min-height: 120px; }
+  .lane-cap { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .item-row { border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; background: #fbfcfd; }
+  .item-row .id { font-family: ui-monospace, monospace; color: var(--brand); margin-right: 8px; }
+  .empty-card { border: 1px dashed var(--line); border-radius: 8px; text-align: center; padding: 22px 12px; background: #fbfcfd; }
+  .empty-card h3 { margin: 0 0 6px; font-size: 15px; }
+  .empty-card p { color: var(--muted); margin: 0 0 12px; }
+  /* —— 状态反馈条 —— */
+  .note { border-radius: 6px; padding: 8px 12px; margin-top: 10px; font-size: 13px; }
+  .note.ok { background: var(--ok-weak); color: var(--ok); }
+  .note.err { background: var(--err-weak); color: var(--err); }
+  .note.info { background: var(--brand-weak); color: #09459c; }
+  /* —— 反馈面板示意 —— */
+  .panel-mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; }
+  .panel-mask.open { display: block; }
+  .panel { position: fixed; top: 0; right: -380px; width: 360px; height: 100%; background: var(--card); box-shadow: -4px 0 16px rgba(0,0,0,.15); transition: right .2s; padding: 16px; overflow: auto; }
+  .panel.open { right: 0; }
+  .panel h3 { margin: 0 0 4px; font-size: 16px; }
+  .panel .cap { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .proj-banner { display: flex; gap: 10px; background: var(--brand-weak); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; align-items: flex-start; }
+  .proj-banner .cap2 { font-size: 12px; color: var(--muted); }
+  .proj-banner .name { font-weight: 600; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 13px; margin-bottom: 4px; }
+  .field select, .field input, .field textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .hint { color: var(--err); font-size: 12px; margin-top: 2px; display: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f0f2f4; }
+  .scene-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  code { background: #f0f2f4; border-radius: 4px; padding: 0 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BUG-20261211-002 项目范围与反馈入口</h1>
+  <div class="sub">beta 看板应能查看和使用所有项目（方便开发调试）；默认模式只列出非 agent-team-board 项目。本页复刻看板顶栏与空态区，交互均为示意。</div>
+
+  <div class="demo-head">
+    <button class="tab on" id="tabBeta" onclick="setMode('beta')">源码启动（beta，端口 7777）</button>
+    <button class="tab" id="tabDefault" onclick="setMode('default')">命令启动（默认，端口 8888）</button>
+    <span id="registryNote" class="note info" style="margin:0"></span>
+  </div>
+
+  <!-- 看板顶栏复刻 -->
+  <div class="card" style="padding:0; overflow:hidden">
+    <div class="topbar">
+      <span class="brand">ATB 看板<span id="betaBadge" class="beta-badge" title="beta 模式：源码启动的 ATB 开发看板，可查看和使用所有项目">beta</span></span>
+      <select id="projectSel" onchange="onSelectProject()"></select>
+      <button class="btn" id="btnFeedback" onclick="openFeedback()">反馈</button>
+      <span style="color:#9aa4af;font-size:12px">悬停 beta 徽标查看提示；切换下拉框项目查看表现</span>
+    </div>
+    <div class="board-body" id="boardBody"></div>
+  </div>
+
+  <!-- 默认模式场景开关 -->
+  <div class="card" id="defaultScenes" style="display:none">
+    <h2>默认模式场景</h2>
+    <div class="scene-row">
+      <button class="btn" id="sceneMixed" onclick="setRegistry('mixed')">注册表混有两类项目</button>
+      <button class="btn" id="sceneAtbOnly" onclick="setRegistry('atbOnly')">注册表只含 agent-team-board（过滤后为空）</button>
+      <button class="btn" onclick="showImportDenied()">模拟导入 agent-team-board（验证拒绝文案不变）</button>
+    </div>
+    <div id="importFeedback"></div>
+  </div>
+
+  <!-- 修复前后对照 -->
+  <div class="card">
+    <h2>修复前后对照</h2>
+    <table>
+      <tr><th>入口</th><th>修复前（本 Bug）</th><th>修复后（本页演示）</th></tr>
+      <tr>
+        <td>beta 下拉框 / 选中普通项目</td>
+        <td>列表列出全部项目，但选中普通项目后页面空白，<code>/api/board</code> 返回 400「beta 模式仅支持 agent-team-board 项目」</td>
+        <td>列表列出全部项目，选中普通项目正常显示其看板数据；深链同样可打开</td>
+      </tr>
+      <tr>
+        <td>默认模式列表下发</td>
+        <td><code>/api/health</code> 的 <code>projects</code> 原样包含 agent-team-board，下拉框出现但选中不可用</td>
+        <td><code>projects</code> 与 <code>defaultProject</code> 均不含 agent-team-board，下拉框不出现；导入 / 初始化 / 深链拒绝文案保持不变</td>
+      </tr>
+      <tr>
+        <td>默认模式过滤后为空</td>
+        <td>列表仍有 agent-team-board，选中后加载失败</td>
+        <td>下拉框「暂无项目」禁用占位 + 「暂无项目」引导卡；导入普通项目后恢复</td>
+      </tr>
+      <tr>
+        <td>beta 徽标悬停提示</td>
+        <td>「…仅支持 agent-team-board 项目」（与实际行为不符）</td>
+        <td>「beta 模式：源码启动的 ATB 开发看板，可查看和使用所有项目」（中英文同步）</td>
+      </tr>
+      <tr>
+        <td>beta 反馈入口</td>
+        <td>beta 模式下一律隐藏，无法在开发调试中验证反馈功能</td>
+        <td>当前项目为普通项目时显示、可提交落单；当前项目为 agent-team-board 自身时仍隐藏（默认模式行为不变）</td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- 反馈面板示意（沿用 REQ-20261126-002 形态） -->
+<div class="panel-mask" id="panelMask" onclick="closeFeedback()"></div>
+<div class="panel" id="feedbackPanel" role="dialog" aria-label="反馈面板示意">
+  <h3>反馈到 agent-team-board</h3>
+  <div class="cap">从当前项目向 agent-team-board 项目反馈需求 / Bug（示意面板，与生产面板形态一致）</div>
+  <div class="proj-banner">
+    <span>▣</span>
+    <div><div class="cap2">将反馈提交到项目</div><div class="name">提交目标：agent-team-board</div></div>
+  </div>
+  <div class="field"><label>类型</label><select><option>需求</option><option>Bug</option></select></div>
+  <div class="field"><label>标题（必填）</label><input id="fbTitle" placeholder="一句话说明问题或期望"><div class="hint" id="fbHint">标题必填</div></div>
+  <div class="field"><label>描述</label><textarea rows="3" placeholder="补充复现步骤或期望行为"></textarea></div>
+  <button class="btn primary" onclick="submitFeedback()">提交反馈</button>
+  <button class="btn" style="margin-left:8px" onclick="closeFeedback()">关闭</button>
+  <div id="fbResult"></div>
+</div>
+
+<script>
+  // 注册表演示数据：两类项目混存（与真实共用注册表场景一致）
+  var ATB = '/Users/adichou/Documents/src/agent-team-board';
+  var PLAIN = [
+    { path: '/Users/adichou/Documents/src/cam-media-man', name: 'cam-media-man', seeded: true },
+    { path: '/Users/adichou/Documents/src/atb-eslint-plugin', name: 'atb-eslint-plugin', seeded: true },
+    { path: '/Users/adichou/Documents/src/litenvi-node', name: 'litenvi-node', seeded: false },
+  ];
+  var state = { mode: 'beta', registry: 'mixed', project: ATB };
+
+  function shortName(p) { return p.split('/').pop(); }
+
+  function setMode(mode) {
+    state.mode = mode;
+    document.getElementById('tabBeta').classList.toggle('on', mode === 'beta');
+    document.getElementById('tabDefault').classList.toggle('on', mode === 'default');
+    document.getElementById('defaultScenes').style.display = mode === 'default' ? '' : 'none';
+    document.getElementById('betaBadge').style.display = mode === 'beta' ? '' : 'none';
+    document.getElementById('registryNote').textContent = mode === 'beta'
+      ? 'beta 模式：注册表全部项目直接下发（普通项目与 agent-team-board 一并显示）'
+      : '默认模式：下发前过滤掉 agent-team-board 项目（注册表文件本身不改动）';
+    render();
+  }
+
+  function setRegistry(kind) {
+    state.registry = kind;
+    state.project = null;
+    render();
+  }
+
+  function visibleProjects() {
+    // 示意服务端下发口径：beta 全列；默认模式过滤 name === 'agent-team-board' 的项目
+    if (state.mode === 'beta') return [ATB].concat(PLAIN.map(function (p) { return p.path; }));
+    if (state.registry === 'atbOnly') return [];
+    return PLAIN.map(function (p) { return p.path; });
+  }
+
+  function render() {
+    var sel = document.getElementById('projectSel');
+    var body = document.getElementById('boardBody');
+    var list = visibleProjects();
+    sel.innerHTML = '';
+    if (!list.length) {
+      // 既有空态形态：禁用占位 + 悬浮提示（与生产 f_renderProjectSel 的「暂无项目」分支一致）
+      var o = document.createElement('option');
+      o.textContent = '暂无项目';
+      sel.appendChild(o);
+      sel.disabled = true;
+      sel.title = '暂无项目：打开「管理项目」初始化或导入';
+      body.innerHTML = '<div class="empty-card"><h3>暂无项目</h3>' +
+        '<p>初始化一个项目目录，或导入已有看板数据的项目；移出过的项目可随时重新导入。</p>' +
+        '<button class="btn primary" onclick="importPlain()">管理项目（导入普通项目后恢复）</button></div>';
+      return;
+    }
+    sel.disabled = false;
+    sel.title = '切换项目看板';
+    list.forEach(function (p) {
+      var o = document.createElement('option');
+      o.value = p;
+      o.textContent = shortName(p);
+      o.title = p;
+      o.selected = p === state.project;
+      sel.appendChild(o);
+    });
+    renderBoard();
+  }
+
+  function renderBoard() {
+    var body = document.getElementById('boardBody');
+    var fb = document.getElementById('btnFeedback');
+    var isAtb = state.project === ATB;
+    // EXPECT-07：当前项目是 agent-team-board 自身时不显示反馈入口（两种模式同口径）
+    fb.classList.toggle('hidden', isAtb);
+    if (isAtb) {
+      body.innerHTML = '<div class="lane-cap">agent-team-board 的看板（本仓库自身，反馈入口按既有口径隐藏——项目自己的看板不给自己提反馈）</div>' +
+        itemRow('REQ-20261206-002', 'beta/默认双模式', '已发布') +
+        itemRow('REQ-20261126-002', '默认模式反馈渠道', '已完成') +
+        itemRow('BUG-20261211-002', 'beta 看板项目范围与反馈入口', 'submitted');
+      return;
+    }
+    var cur = PLAIN.filter(function (p) { return p.path === state.project; })[0];
+    if (!cur) return;
+    if (!cur.seeded) {
+      // 未初始化普通项目：与默认模式一致的初始化引导卡（不报错、不空白）
+      body.innerHTML = '<div class="empty-card"><h3>当前项目尚未初始化看板</h3>' +
+        '<p>将在项目根 agent-team-board/ 创建数据目录：条目文档在 data/ 随代码进 git，运行数据在 runtime/ 本地留存不提交。</p>' +
+        '<button class="btn primary">初始化</button></div>';
+      return;
+    }
+    body.innerHTML = '<div class="lane-cap">' + shortName(cur.path) + ' 的看板（beta 模式下正常显示——数据示意）</div>' +
+      itemRow('REQ-20261201-001', '规格与用例逐项对应', 'planned') +
+      itemRow('BUG-20261128-004', '确认弹窗在计划态关闭', 'done');
+  }
+
+  function itemRow(id, title, status) {
+    return '<div class="item-row"><span class="id">' + id + '</span>' + title +
+      '<span style="float:right;color:var(--muted)">' + status + '</span></div>';
+  }
+
+  function onSelectProject() {
+    var v = document.getElementById('projectSel').value;
+    if (!v) return;
+    state.project = v;
+    renderBoard();
+  }
+
+  function importPlain() {
+    // 演示「导入普通项目后列表恢复」：向注册表演示数据追加一个普通项目
+    PLAIN.push({ path: '/Users/adichou/Documents/src/new-plain-app', name: 'new-plain-app', seeded: true });
+    state.registry = 'mixed';
+    state.project = '/Users/adichou/Documents/src/new-plain-app';
+    render();
+  }
+
+  function showImportDenied() {
+    // EXPECT-03 伴随约束：拒绝行为与文案保持不变（生产文案原样示意）
+    var box = document.getElementById('importFeedback');
+    box.innerHTML = '<div class="note err">POST /api/register 400——默认模式不支持导入 agent-team-board 项目：' + ATB +
+      ' 是 agent-team-board 本体，请在源码工作区以 node scripts/atb.mjs serve 启动 beta 看板开发本仓库</div>';
+  }
+
+  function openFeedback() { document.getElementById('panelMask').classList.add('open'); document.getElementById('feedbackPanel').classList.add('open'); }
+  function closeFeedback() { document.getElementById('panelMask').classList.remove('open'); document.getElementById('feedbackPanel').classList.remove('open'); }
+  function submitFeedback() {
+    var t = document.getElementById('fbTitle');
+    var hint = document.getElementById('fbHint');
+    var box = document.getElementById('fbResult');
+    if (!t.value.trim()) { hint.style.display = 'block'; box.innerHTML = ''; return; }
+    hint.style.display = 'none';
+    box.innerHTML = '<div class="note ok">已创建 REQ-20261211-001「' + t.value.replace(/</g, '&lt;') +
+      '」，条目落在 agent-team-board 项目的看板数据（beta 模式提交与默认模式一致）</div>';
+    t.value = '';
+  }
+
+  setMode('beta');
+</script>
+</body>
+</html>
