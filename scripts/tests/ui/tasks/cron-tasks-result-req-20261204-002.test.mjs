@@ -205,11 +205,14 @@ test('SC-02 最近一次摘要常显且查看输出就地展开明细', async fu
   await f_openCronTab(f, f_seededRow(f));
   const region = f_region(f, 'ct-seed-1');
   assert.equal(await region.count(), 1, '任务卡片应有最近一次运行的运行结果区（当前未实现）');
-  // 预期 1：摘要各行（数据与账本一致；用例计数为重跑与排除后的口径）
+  // 预期 1：摘要各行（数据与账本一致；用例计数为重跑与排除后的口径）。
+  // REQ-20261211-004 SPEC-03 修订：耗时告警首行文案统一为「超过上限」，且渲染层按该轮
+  // slowCases 数据生成首行（种子 summary 文字不再透传该行）——断言语义不变：摘要仍须
+  // 显示耗时告警行且条数为 2（种子 slowCases 两条告警）。
   const summary = await f_text(region);
   const expectedLines = [
     '手动触发', '耗时 12m3s', '311 通过 / 2 失败', '已排除 2 条未开发条目的预期红灯',
-    '分支覆盖率 52.42%（暂无比较基准）', '用例耗时告警：2 条用例超过 2 秒', '保留失败用例 2 条',
+    '分支覆盖率 52.42%（暂无比较基准）', '用例耗时告警：2 条用例超过上限', '保留失败用例 2 条',
     '关联 Bug 2 条：BUG-20261120-001、BUG-20261120-002', 'npm test 失败（保留 2 条失败用例 · 排除 2 条预期红灯）',
   ];
   for (const line of expectedLines) assert.equal(summary.includes(line), true, `最近一次摘要应包含「${line}」：${summary}`);

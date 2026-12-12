@@ -37,7 +37,19 @@ const f_EPOCH = Date.parse('2026-12-03T10:00:30.000Z');
 const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
 const f_runs = (f) => (f.environment.fs.exists(f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);
 
-// npm 用户命令替身：返回受控输出与退出码（命令边界替身，不替换解析/比较/告警逻辑）
+// npm 用户命令替身：返回受控输出与退出码（命令边界替身，不替换解析/比较/告警逻辑）。
+// 修订（REQ-20261211-004 SPEC-01）：按收到的 --test-reporter-destination 参数把 node:test 事件流
+//（test:pass 行，带绝对 file 与 durationMs）写成 JSONL 事件文件（options.events 提供，模拟
+// sidecar reporter 的真实输出；缺省不写，即回退口径）。
+function f_argValueList(argv, name) {
+  const out = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === name) { out.push(argv[i + 1]); i += 1; }
+    else if (String(argv[i]).startsWith(`${name}=`)) out.push(String(argv[i]).slice(name.length + 1));
+  }
+  return out;
+}
+
 function f_setupNpm(options) {
   (options.fs.writeTextFile ?? options.fs.writeFileSync.bind(options.fs))('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
   mgr.t_defineUserCommand('npm', {
@@ -50,6 +62,13 @@ function f_setupNpm(options) {
         proc.emit('exit', lint.exitCode ?? 0, null);
         proc.emit('close', lint.exitCode ?? 0, null);
         return;
+      }
+      const eventsFile = f_argValueList(argv, '--test-reporter-destination').find((d) => d && d !== 'stdout');
+      if (eventsFile && Array.isArray(options.events)) {
+        const jsonl = options.events.map((e) => JSON.stringify({
+          type: 'test:pass', name: e.name, file: `${i_PROJECT_ROOT}/${e.file}`, nesting: 0, durationMs: e.durationMs,
+        })).join('\n') + '\n';
+        (options.fs.writeTextFile ?? options.fs.writeFileSync.bind(options.fs))(eventsFile, jsonl);
       }
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode ?? 0, null);
@@ -152,7 +171,7 @@ test('SC-CV-01 首次运行采集覆盖率并说明暂无比较基准', async fu
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 30_000, message: '运行应落入通过终态' }).toBe('ok');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '全量命令改为 test:coverage（REQ-20261209-001 修订：先 lint 后 test:coverage 各一次）');
+  f_assertTwoSegmentCalls(calls, '全量命令改为 test:coverage（REQ-20261209-001 修订：先 lint 后 test:coverage 各一次）');
   const run = f_runs(f)[0];
   assert.equal(run.coverage?.branch, 76.25, `账本应记录本次分支覆盖率：${JSON.stringify(run.coverage)}`);
   assert.equal(run.coverage?.baseline, null, '没有历史可比运行时基准为空');
@@ -275,27 +294,32 @@ test('SC-CV-05 未采集到覆盖率时如实说明', async function testCronCov
 
 /**
  * 场景：全量通过，两条用例的执行耗时分别为 2450.5ms 与 300.5ms（输出含覆盖率，无历史基准）。
- * 输入：【命令】npm 替身退出码 0、含 duration_ms 的 TAP。
- * 预期：账本 slowCases 恰含超 2 秒的那条（名称与 2450.5ms）；摘要含「用例耗时告警：1 条用例超过 2 秒」
- * 并点名用例；界面摘要卡以告警样式列出该用例与耗时。
- * 单号 REQ-20261203-003（SPEC-06 正常）。
- * 当前红灯原因：代码不解析用例耗时，没有 slowCases、摘要与界面都没有耗时告警。 */
+ * 输入：【命令】npm 替身退出码 0、含 duration_ms 的 TAP；【命令】sidecar 事件文件带两条用例的
+ * 文件与耗时（REQ-20261211-004 SPEC-01）。
+ * 预期：账本 slowCases 恰含超 2 秒的那条（文件、名称与 2450.5ms）；摘要含「用例耗时告警：1 条用例
+ * 超过上限」并点名用例；界面摘要卡以告警样式列出该用例与耗时。
+ * 单号 REQ-20261203-003（SPEC-06 正常）；修订 REQ-20261211-004（SPEC-01 slowCases 带 file、
+ * SPEC-03 首行「超过上限」——登记时该断言未执行到，本轮按新规格修订后为红灯）。
+ * 当前红灯原因：代码不附加 sidecar 参数、slowCases 不带 file，首行文案仍为「超过 2 秒」。 */
 test('SC-DU-01 用例超过 2 秒时告警', async function testCronSlowCaseAlert(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
     f_setupNpm({ fs, exitCode: 0, stdout: f_passOutput({
       cases: [f_case('SC-OK-06 慢用例', 2450.5), f_case('SC-OK-07 快用例', 300.5)],
       coverage: '76.25',
-    }) });
+    }), events: [
+      { file: 'scripts/tests/dur/slow.test.mjs', name: 'SC-OK-06 慢用例', durationMs: 2450.5 },
+      { file: 'scripts/tests/dur/fast.test.mjs', name: 'SC-OK-07 快用例', durationMs: 300.5 },
+    ] });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 30_000, message: '运行应落入通过终态' }).toBe('ok');
   const run = f_runs(f)[0];
-  assert.deepEqual(run.slowCases, [{ name: 'SC-OK-06 慢用例', durationMs: 2450.5 }],
-    `账本应只列超 2 秒的用例：${JSON.stringify(run.slowCases)}`);
-  assert.match(run.summary, /用例耗时告警：1 条用例超过 2 秒/m, `摘要应说明耗时告警：${run.summary}`);
+  assert.deepEqual(run.slowCases, [{ file: 'scripts/tests/dur/slow.test.mjs', name: 'SC-OK-06 慢用例', durationMs: 2450.5 }],
+    `账本应只列超 2 秒的用例且带所在文件：${JSON.stringify(run.slowCases)}`);
+  assert.match(run.summary, /用例耗时告警：1 条用例超过上限/m, `摘要应说明耗时告警：${run.summary}`);
   assert.match(run.summary, /SC-OK-06 慢用例/, `摘要应点名超时用例：${run.summary}`);
   assert.match(run.summary, /2450\.5ms/, `摘要应给出耗时数值：${run.summary}`);
   const region = await f_openGlobalRegion(f);
@@ -495,12 +519,14 @@ test('SC-DU-03 恰好 2000ms 不算超时', async function testCronSlowCaseExact
 /**
  * 场景：首轮全量有一条通过用例耗时 2600ms，另有一条失败用例（不带耗时）；失败用例经重跑
  * 通过后整体终态 ok。
- * 输入：【命令】npm 替身退出码 1、首轮 TAP 含 ok 慢用例与 not ok 用例；node 替身（重跑轮）
- * 返回该失败用例通过的 TAP。
- * 预期：重跑通过不抹掉首轮耗时统计：slowCases 仍含首轮慢用例（2600ms），摘要同时含
- * 「经重跑与预期红灯排除后无保留失败」与「用例耗时告警：1 条用例超过 2 秒」——重跑轮次不重复计。
- * 单号 REQ-20261203-003（SPEC-06 头脑风暴：失败重跑路径照常统计）。
- * 当前红灯原因：无耗时统计口径（SC-DU-01 同源缺口）。 */
+ * 输入：【命令】npm 替身退出码 1、首轮 TAP 含 ok 慢用例与 not ok 用例；【命令】sidecar 事件文件
+ * 带首轮两条用例的文件与耗时（REQ-20261211-004 SPEC-01）；node 替身（重跑轮）返回该失败用例
+ * 通过的 TAP。
+ * 预期：重跑通过不抹掉首轮耗时统计：slowCases 仍含首轮慢用例（文件与 2600ms），摘要同时含
+ * 「经重跑与预期红灯排除后无保留失败」与「用例耗时告警：1 条用例超过上限」——重跑轮次不重复计。
+ * 单号 REQ-20261203-003（SPEC-06 头脑风暴：失败重跑路径照常统计）；修订 REQ-20261211-004
+ *（SPEC-01 slowCases 带 file、SPEC-03 首行「超过上限」——本轮按新规格修订后为红灯）。
+ * 当前红灯原因：代码不附加 sidecar 参数、slowCases 不带 file，首行文案仍为「超过 2 秒」。 */
 test('SC-DU-04 失败重跑通过后仍按首轮统计耗时', async function testCronSlowCaseWithRerunPass(t) {
   await f_mockClock(t);
   const nodeCalls = [];
@@ -510,7 +536,10 @@ test('SC-DU-04 失败重跑通过后仍按首轮统计耗时', async function te
         f_case('SC-OK-16 首轮慢用例', 2600),
         f_failCase('SC-OK-17 首轮失败用例', { location: './scripts/tests/ui/tasks/x.test.mjs:1:1', message: '断言失败' }),
       ],
-    }) });
+    }), events: [
+      { file: 'scripts/tests/rerun/slow.test.mjs', name: 'SC-OK-16 首轮慢用例', durationMs: 2600 },
+      { file: 'scripts/tests/rerun/flaky.test.mjs', name: 'SC-OK-17 首轮失败用例', durationMs: 40 },
+    ] });
     f_setupNodeRerun({ calls: nodeCalls, stdout: 'TAP version 13\nok 1 - SC-OK-17 首轮失败用例\n1..1\n# pass 1\n# fail 0\n' });
   } });
   const created = await f_createTask(f);
@@ -520,19 +549,20 @@ test('SC-DU-04 失败重跑通过后仍按首轮统计耗时', async function te
   const run = f_runs(f)[0];
   assert.match(run.summary, /经重跑与预期红灯排除后无保留失败/, `失败用例应经重跑转通过：${run.summary}`);
   assert.ok(nodeCalls.length > 0, '失败用例应经 node --test 重跑');
-  assert.deepEqual(run.slowCases, [{ name: 'SC-OK-16 首轮慢用例', durationMs: 2600 }],
-    `重跑通过后仍应按首轮输出统计耗时：${JSON.stringify(run.slowCases)}`);
-  assert.match(run.summary, /用例耗时告警：1 条用例超过 2 秒/, `摘要应保留首轮耗时告警：${run.summary}`);
+  assert.deepEqual(run.slowCases, [{ file: 'scripts/tests/rerun/slow.test.mjs', name: 'SC-OK-16 首轮慢用例', durationMs: 2600 }],
+    `重跑通过后仍应按首轮输出统计耗时且带文件：${JSON.stringify(run.slowCases)}`);
+  assert.match(run.summary, /用例耗时告警：1 条用例超过上限/, `摘要应保留首轮耗时告警：${run.summary}`);
 });
 
 /**
  * 场景：首轮全量失败的用例自身耗时 3000ms（not ok 块带 duration_ms），重跑通过后终态 ok。
- * 输入：【命令】npm 替身退出码 1、首轮 TAP 的 not ok 块带 duration_ms: 3000；node 替身返回通过。
+ * 输入：【命令】npm 替身退出码 1、首轮 TAP 的 not ok 块带 duration_ms: 3000；【命令】sidecar
+ * 事件文件带两条用例的文件与耗时（REQ-20261211-004 SPEC-01）；node 替身返回通过。
  * 预期（按规格「解析每条用例的执行毫秒数」「有任一用例严格大于 2000ms」）：slowCases 应含该
  * 失败慢用例并告警——失败用例同样是「用例」，不因 not ok 形态被排除。
- * 单号 REQ-20261203-003（SPEC-06 头脑风暴：not ok 用例的耗时是否计入）。
- * 当前红灯原因（预期红灯＝发现的问题）：实现 f_parseCaseDurations 只匹配 ok 行，
- * not ok 用例的耗时被漏掉，超时失败用例不触发告警。 */
+ * 单号 REQ-20261203-003（SPEC-06 头脑风暴：not ok 用例的耗时是否计入）；修订 REQ-20261211-004
+ *（SPEC-01 slowCases 带 file、SPEC-03 首行「超过上限」——本轮按新规格修订后为红灯）。
+ * 当前红灯原因：代码不附加 sidecar 参数、slowCases 不带 file，首行文案仍为「超过 2 秒」。 */
 test('SC-DU-05 失败用例自身超时也应计入耗时告警', async function testCronSlowCaseIncludesFailingCase(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
@@ -541,7 +571,10 @@ test('SC-DU-05 失败用例自身超时也应计入耗时告警', async function
         f_case('SC-OK-18 通过用例', 30),
         f_failCase('SC-OK-19 失败且慢的用例', { location: './scripts/tests/ui/tasks/y.test.mjs:1:1', message: '断言失败', durationMs: 3000 }),
       ],
-    }) });
+    }), events: [
+      { file: 'scripts/tests/fail/slow-fail.test.mjs', name: 'SC-OK-19 失败且慢的用例', durationMs: 3000 },
+      { file: 'scripts/tests/fail/quick.test.mjs', name: 'SC-OK-18 通过用例', durationMs: 30 },
+    ] });
     f_setupNodeRerun({ stdout: 'TAP version 13\nok 1 - SC-OK-19 失败且慢的用例\n1..1\n# pass 1\n# fail 0\n' });
   } });
   const created = await f_createTask(f);
@@ -549,9 +582,9 @@ test('SC-DU-05 失败用例自身超时也应计入耗时告警', async function
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 30_000, message: '重跑通过后运行应落通过终态' }).toBe('ok');
   const run = f_runs(f)[0];
-  assert.deepEqual(run.slowCases, [{ name: 'SC-OK-19 失败且慢的用例', durationMs: 3000 }],
-    `not ok 用例超 2 秒也应进耗时告警（按规格每条用例都统计）：${JSON.stringify(run.slowCases)}`);
-  assert.match(run.summary, /用例耗时告警：1 条用例超过 2 秒/, `摘要应点名失败慢用例：${run.summary}`);
+  assert.deepEqual(run.slowCases, [{ file: 'scripts/tests/fail/slow-fail.test.mjs', name: 'SC-OK-19 失败且慢的用例', durationMs: 3000 }],
+    `not ok 用例超 2 秒也应进耗时告警且带文件（按规格每条用例都统计）：${JSON.stringify(run.slowCases)}`);
+  assert.match(run.summary, /用例耗时告警：1 条用例超过上限/, `摘要应点名失败慢用例：${run.summary}`);
 });
 
 /**
@@ -601,3 +634,22 @@ test('SC-MU-03 历史 mutation 账本字段不被改写', async function testCro
     `历史运行 mutation 字段应与种子逐字一致、不被改写：${JSON.stringify(seedRun.mutation)}`);
   assert.equal(seedRun.mutation.results.length, 1, '不追加新结论（逐用例记录条数不变）');
 });
+
+// REQ-20261211-004 SPEC-01 影响修订：test:coverage 段经 npm `--` 附加一路 node:test sidecar
+// reporter（tap→stdout 保留，stdout 输出与既有口径一致），所以本文件对 npm 替身 calls 的
+// 两段编排断言改为结构化形态：段序列（lint / test:coverage 交替）与段名钉死不变；附加的
+// 4 个参数按形态断言——前两个固定（tap→stdout），reporter 模块与事件文件是运行产物
+//（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
+//（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
+function f_assertTwoSegmentCalls(calls, message) {
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
+  const expectedPairs = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
+  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
+    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
+    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  }
+}

@@ -304,7 +304,7 @@ test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_
   assert.equal(run.failures.length, 0, '转通过的用例不留在最终失败中');
   assert.equal(f_bugDirs(f).length, 0, '转通过后不提 Bug');
   assert.equal(reruns.length, 1, '恰执行一次重跑');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '全量含 lint 只执行一轮两段编排（REQ-20261209-001 修订）');
+  f_assertTwoSegmentCalls(calls, '全量含 lint 只执行一轮两段编排（REQ-20261209-001 修订）');
   assert.ok(reruns[0].includes('--test-name-pattern') && reruns[0].includes('/mock/project/scripts/tests/orphan-case.test.mjs'), '重跑限定用例名和实际失败文件');
   await f.page.locator('#btnGlobal').click();
   await expect(f.page.locator('[aria-label="定时测试结果"]').getByText(/1 通过 \/ 0 失败/), '展示按重跑折算的计数').toBeVisible();
@@ -437,7 +437,7 @@ test('SC-CR-13 同文件已转通过的用例不进入第二轮', async function
   await liteTimer.t_advanceMs(61_000);
   await expect.poll(() => f_runs(f)[0]?.status, { message: '重跑完成后保存用例仍失败，应落入失败终态' }).toBe('failed');
 
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '全量只执行一轮两段编排（REQ-20261209-001 修订）');
+  f_assertTwoSegmentCalls(calls, '全量只执行一轮两段编排（REQ-20261209-001 修订）');
   assert.equal(reruns.length, 2, '持续失败的用例共有两轮重跑机会');
   const firstPattern = new RegExp(reruns[0][reruns[0].indexOf('--test-name-pattern') + 1]);
   assert.equal(firstPattern.test(f_RECOVERED) && firstPattern.test(f_PERSISTENT), true, '第一轮包含同文件的两条失败用例');
@@ -528,3 +528,22 @@ test('SC-CR-15 重跑期间终止后丢弃迟到结果', async function testAbor
   // REQ-20261204-002：页面级精确文本会同时命中任务行与运行结果区，这里只核对任务行
   await expect(f.page.locator('#runsView [data-task-id]').getByText('已人工终止', { exact: true }), '任务行应继续显示本次运行已人工终止').toBeVisible();
 });
+
+// REQ-20261211-004 SPEC-01 影响修订：test:coverage 段经 npm `--` 附加一路 node:test sidecar
+// reporter（tap→stdout 保留，stdout 输出与既有口径一致），所以本文件对 npm 替身 calls 的
+// 两段编排断言改为结构化形态：段序列（lint / test:coverage 交替）与段名钉死不变；附加的
+// 4 个参数按形态断言——前两个固定（tap→stdout），reporter 模块与事件文件是运行产物
+//（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
+//（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
+function f_assertTwoSegmentCalls(calls, message) {
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
+  const expectedPairs = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
+  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
+    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
+    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  }
+}

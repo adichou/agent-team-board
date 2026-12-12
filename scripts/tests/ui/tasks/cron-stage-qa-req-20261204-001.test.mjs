@@ -267,7 +267,7 @@ test('SC-14 lint进程结束时判定全量测试开始（进程边界）', asyn
   await expect.poll(() => f_runs(f)[0]?.status, { message: '等待运行结束（装配等待）' }).toBe('ok');
   assert.equal(f_stage(f, 'test')?.status, 'passed', '全量测试成功应记通过');
   assert.equal(f_stage(f, 'lint')?.durationMs, 20_000, '结束后静态检查耗时保留为 20 秒');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
+  f_assertTwoSegmentCalls(calls, '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });
 
 /**
@@ -366,7 +366,7 @@ test('SC-16 退出码非0但无保留失败时重跑记无需重跑且汇总通�
   assert.ok(view.summary.includes('通过'), `汇总结果行应显示通过：${view.summary}`);
   // 不变：既有行为
   assert.equal(f_bugCount(f), 0, '既有行为不变：没有保留失败不自动提 Bug');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
+  f_assertTwoSegmentCalls(calls, '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });
 
 /**
@@ -428,7 +428,7 @@ test('SC-17 全量测试阶段人工终止时该阶段记为已终止', async fu
   assert.equal(f_stage(f, 'test')?.status, 'aborted', '迟到的成功结果不得把已终止的全量测试改为通过');
   assert.equal(f_stage(f, 'test')?.durationMs, 20_000, '已终止阶段的耗时保持在终止时刻');
   assert.equal(f_stage(f, 'summary')?.status, 'not-run', '迟到的结果不得把未执行的汇总结果改为通过');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '终止发生在测试段进行中，两段进程均已启动；终止后不得再派生新进程（REQ-20261209-001 两段编排修订）');
+  f_assertTwoSegmentCalls(calls, '终止发生在测试段进行中，两段进程均已启动；终止后不得再派生新进程（REQ-20261209-001 两段编排修订）');
 });
 
 /**
@@ -478,7 +478,7 @@ test('SC-18 失败重跑阶段显示已用并在结束后保留耗时', async fu
   assert.ok(done.rerun.includes('重跑后通过') && done.rerun.includes('1 分 10 秒') && !done.rerun.includes('已用') && !done.rerun.includes('轮'), `结束后失败重跑行应显示重跑后通过与 1 分 10 秒：${done.rerun}`);
   assert.ok(done.summary.includes('通过'), `汇总结果行应显示通过：${done.summary}`);
   assert.equal(rerun.calls.length, 1, '重跑命令恰一次');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
+  f_assertTwoSegmentCalls(calls, '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });
 
 /**
@@ -664,7 +664,7 @@ test('SC-22 英文下小时级已用时间随刷新更新且不残留汉字', as
   const global = await f_stageTexts(f_globalStages(f));
   assert.ok(global.whole && global.test, `英文下全局弹窗应显示阶段列表：${JSON.stringify(global)}`);
   assert.equal(global.whole, later.whole, '英文下两个入口的阶段进度文字应一致');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
+  f_assertTwoSegmentCalls(calls, '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });
 
 /**
@@ -703,7 +703,7 @@ test('SC-23 npm启动失败时按未进入全量测试记阶段结论', async fu
   assert.ok(view.test.includes('未执行') && view.rerun.includes('未执行'), `全量测试与失败重跑行应显示未执行：${JSON.stringify(view)}`);
   assert.ok(view.summary.includes('失败'), `汇总结果行应显示失败：${view.summary}`);
   assert.ok(!view.whole.includes('等待中') && !view.whole.includes('进行中'), `运行结束后不应有等待中或进行中：${view.whole}`);
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订）');
+  f_assertTwoSegmentCalls(calls, '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订）');
 });
 
 /**
@@ -753,7 +753,7 @@ test('SC-24 结束态第四行显示本轮结论并以分隔线区别于阶段�
   assert.equal(f_stage(f, 'summary')?.status, 'failed', `本轮结论应与运行结果一致记失败：${JSON.stringify(f_runs(f)[0].stages)}`);
   assert.equal(f_bugCount(f), 1, '既有行为不变：保留失败仍自动提一条 Bug');
   assert.equal(rerun.calls.length, 2, '一个文件两轮重跑，重跑命令恰两次');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
+  f_assertTwoSegmentCalls(calls, '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
   // 预期 1：全局弹窗第四行行名为「本轮结论」，不再是「汇总结果」
   await f_openGlobal(f);
   const view = await f_stageTexts(f_globalStages(f));
@@ -816,5 +816,24 @@ test('SC-25 英文下第四行为Final result切回中文恢复本轮结论', as
   const chinese = await f_stageTexts(f_globalStages(f));
   assert.ok(chinese.summary && chinese.summary.includes('本轮结论') && chinese.summary.includes('通过'), `切回中文后第四行应恢复「本轮结论 · 通过」：${chinese.summary}`);
   assert.ok(!chinese.whole.includes('Final result'), `切回中文后不应残留英文行名：${chinese.whole}`);
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
+  f_assertTwoSegmentCalls(calls, '两段编排先 lint 后 test:coverage 各一次（REQ-20261209-001 修订，不再执行 npm test）');
 });
+
+// REQ-20261211-004 SPEC-01 影响修订：test:coverage 段经 npm `--` 附加一路 node:test sidecar
+// reporter（tap→stdout 保留，stdout 输出与既有口径一致），所以本文件对 npm 替身 calls 的
+// 两段编排断言改为结构化形态：段序列（lint / test:coverage 交替）与段名钉死不变；附加的
+// 4 个参数按形态断言——前两个固定（tap→stdout），reporter 模块与事件文件是运行产物
+//（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
+//（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
+function f_assertTwoSegmentCalls(calls, message) {
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
+  const expectedPairs = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
+  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
+    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
+    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  }
+}

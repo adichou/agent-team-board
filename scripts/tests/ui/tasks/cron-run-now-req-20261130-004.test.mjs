@@ -150,7 +150,7 @@ test('SC-MR-01 空闲时立即运行直接提交并落账', async function testM
   assert.equal(run.triggerAt, new Date(f_EPOCH).toISOString(), `triggerAt 应为受理时刻：${run.triggerAt}`);
   assert.equal(run.exitCode, 0, '退出码应如实记录');
   assert.equal(run.test.pass, 3, '用例计数应取 TAP 汇总');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '手动运行应按两段编排各执行一次（REQ-20261209-001 修订，不再执行 npm test）');
+  f_assertTwoSegmentCalls(calls, '手动运行应按两段编排各执行一次（REQ-20261209-001 修订，不再执行 npm test）');
   assert.equal(f_runPosts(f), 1, '点击一次只应发出一次触发请求');
   assert.equal(await f.page.getByRole('dialog').count(), 0, '运行结束前后都不应出现对话框');
   // 界面：行内说明标明手动触发
@@ -199,7 +199,7 @@ test('SC-MR-02 手动运行不改变下一次cron触发', async function testMan
   assert.equal(scheduled.triggerAt, new Date(f_FIRST_DUE).toISOString(), '到点运行的触发时间应为 cron 分钟');
   assert.equal('trigger' in scheduled, false, '到点触发的运行不应带 trigger 字段');
   assert.equal(new Set(snapshot.map((r) => r.id)).size, 2, '两条记录应是不同的运行');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage'], ['run', 'lint'], ['run', 'test:coverage']], '手动一次、到点一次，各执行两段编排（REQ-20261209-001 修订）');
+  f_assertTwoSegmentCalls(calls, '手动一次、到点一次，各执行两段编排（REQ-20261209-001 修订）');
 });
 
 /**
@@ -223,7 +223,7 @@ test('SC-MR-03 停用任务立即运行后保持停用', async function testManu
   await button.click();
   await expect.poll(() => f_runs(f)[0]?.status, { message: '停用任务的手动运行应完成' }).toBe('ok');
   assert.equal(f_runs(f)[0].trigger, 'manual', '停用任务的手动运行同样标记手动触发');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '应执行两段编排各一次（REQ-20261209-001 修订）');
+  f_assertTwoSegmentCalls(calls, '应执行两段编排各一次（REQ-20261209-001 修订）');
   assert.equal(f_readJson(f, f_TASKS_FILE).tasks[0].enabled, false, '运行后配置里的启停状态应保持停用');
   await expect(row, '运行后行徽标仍应为已停用').toContainText('已停用');
   await expect(row, '停用任务运行后也应看到手动触发的结果说明').toContainText('手动触发');
@@ -258,7 +258,7 @@ test('SC-MR-04 手动运行失败后复用重跑流程', async function testManu
   assert.equal(run.rerun.rounds, 1, '失败用例应被重跑一轮');
   assert.deepEqual(run.rerun.passedOnRerun.map((x) => x.name), ['SC-B-01 偶发失败用例'], '重跑后转通过的用例应记入账本');
   assert.equal(reruns.length, 1, '只应重跑一轮');
-  assert.deepEqual(calls, [['run', 'lint'], ['run', 'test:coverage']], '全量只跑一轮两段编排（REQ-20261209-001 修订）');
+  f_assertTwoSegmentCalls(calls, '全量只跑一轮两段编排（REQ-20261209-001 修订）');
 });
 
 /**
@@ -453,3 +453,22 @@ test('SC-MR-10 任务不存在时触发返回400', async function testTriggerUnk
   assert.equal(f_exists(f, f_RUNS_FILE), false, '不应启动运行');
   assert.equal(calls.length, 0, '不应调用 npm');
 });
+
+// REQ-20261211-004 SPEC-01 影响修订：test:coverage 段经 npm `--` 附加一路 node:test sidecar
+// reporter（tap→stdout 保留，stdout 输出与既有口径一致），所以本文件对 npm 替身 calls 的
+// 两段编排断言改为结构化形态：段序列（lint / test:coverage 交替）与段名钉死不变；附加的
+// 4 个参数按形态断言——前两个固定（tap→stdout），reporter 模块与事件文件是运行产物
+//（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
+//（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
+function f_assertTwoSegmentCalls(calls, message) {
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
+  const expectedPairs = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
+  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
+    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
+    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  }
+}
