@@ -42,8 +42,24 @@ ok 2 - SC-6-01 去掉开关需求单合回后移除登记
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T02:16:21.040Z · /Users/adichou/Documents/src/agent-team-board · ae0081b942a9352770a9cedcf75f96c9e358161a · `node --test --test-name-pattern ^(?:SC-1-01 已合入需求详情显示增加特性开关按钮|SC-2-01 点击按钮创建特性开关需求单|SC-4-01 创建面板显示特性开关提示区与清单|SC-4-02 登记损坏时面板失败态不阻断创建|SC-5-01 勾选开关创建去掉特性开关需求单)$ scripts/tests/ui/requirements/feature-flag-req-20261211-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1-01 已合入需求详情显示增加特性开关按钮
+ok 2 - SC-2-01 点击按钮创建特性开关需求单
+ok 3 - SC-4-01 创建面板显示特性开关提示区与清单
+ok 4 - SC-5-01 勾选开关创建去掉特性开关需求单
+ok 5 - SC-4-02 登记损坏时面板失败态不阻断创建
+````
+
+- 2026-12-12T02:16:23.346Z · /Users/adichou/Documents/src/agent-team-board · ae0081b942a9352770a9cedcf75f96c9e358161a · `node --test --test-name-pattern ^(?:SC-3-01 特性开关需求单合回后自动登记|SC-6-01 去掉开关需求单合回后移除登记)$ scripts/tests/ui/requirements/feature-flag-ledger-req-20261211-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-3-01 特性开关需求单合回后自动登记
+ok 2 - SC-6-01 去掉开关需求单合回后移除登记
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261211-007/1797041681957-b5ad1227`。
