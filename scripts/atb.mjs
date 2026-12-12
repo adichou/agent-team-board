@@ -24,7 +24,7 @@ import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFro
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
-import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
+import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit, i_loopMergeback, i_loopFulltest } from './lib/batch.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_releaseRefineRun } from './lib/refine-store.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
@@ -117,6 +117,8 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb loop check                              主调度最小核对（当前项/计数/nextAction，≤2KiB）
   atb loop prompt [--json]                    输出主调度提示词（复制到 Agent 会话开一轮）
   atb loop abort                              终止本轮（停止派发后续项；在途需人工停止）
+  atb loop mergeback [--by 会话]             串行合回子代理：逐条合回待合回条目（并发 > 1 时上报延迟合回）
+  atb loop fulltest --result pass|fail --summary "摘要"   合回后全量测试留痕（留痕后 loop 回空闲）
   atb run receipt <RUN-ID> --result reported --report-ref 文件
                                                上报回执（reported 必带 --report-ref：条目 test-report 相对引用）
   atb run receipt <RUN-ID> --result blocked|failed --reason 短句
@@ -1867,6 +1869,8 @@ const BATCH_USAGE = `用法：
   atb loop check                       主调度最小核对（≤2KiB）
   atb loop prompt [--json]             输出主调度提示词（复制到 Agent 会话开一轮）
   atb loop abort                       终止本轮（停止派发后续项；在途需人工停止）
+  atb loop mergeback [--by 会话]             串行合回子代理：逐条合回待合回条目（并发 > 1 时上报延迟合回）
+  atb loop fulltest --result pass|fail --summary "摘要"   合回后全量测试留痕（留痕后 loop 回空闲）
   atb run receipt <RUN-ID> --result reported --report-ref <文件>  上报回执（--report-ref 必填）
   atb run receipt <RUN-ID> --result blocked|failed --reason <短句>  阻塞/失败回执（--reason 必填）
   atb run receipt <RUN-ID> --result returned --reason <短句>  交回分析回执（REQ-20261125-005：条目退回已接受并停放工作区）
@@ -1909,7 +1913,7 @@ async function f_loopCmd(rest) {
         : {
           aborted: '任务已终止：不再派发后续项',
           finished: '本轮队列已处理完毕（实时队列已取空）',
-          busy: '当前执行未收尾：先核对旧子 Agent 是否结束，不得创建第二个实施任务',
+          busy: '当前不可领取：按下方说明处理（在途执行未收尾 / 并发已满 / 串行合回或全量测试未完成）',
           blocked: '剩余条目暂不可实施（不派空 worker）',
         }[r.stop] || r.stop;
       console.log(`= 未派发：${explain}`);
@@ -1925,10 +1929,13 @@ async function f_loopCmd(rest) {
   if (sub === 'check') {
     const r = i_checkLoop(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    const cur = r.current ? `${r.current.itemId}（${r.current.runId}，owner ${r.current.owner}，${r.current.phase}）` : '—';
     console.log(`AI 开发 loop [${r.status}]  nextAction: ${r.nextAction}`);
-    console.log(`  当前执行：${cur}`);
-    console.log(`  计数：总计 ${r.counts.total} · 已上报 ${r.counts.reported} · 受阻 ${r.counts.blocked} · 失败 ${r.counts.failed} · 待处理 ${r.counts.remaining}`);
+    console.log(`  在途执行：${r.currents && r.currents.length ? r.currents.map((c) => `${c.itemId}（${c.runId}，owner ${c.owner}，${c.phase}）`).join('；') : '—'}`);
+    console.log(`  计数：总计 ${r.counts.total} · 已上报 ${r.counts.reported} · 受阻 ${r.counts.blocked} · 失败 ${r.counts.failed} · 待处理 ${r.counts.remaining} · 待合回 ${r.counts.pendingMerge} · 合回失败 ${r.counts.mergeFailed}`);
+    if (r.mergeQueue && r.mergeQueue.length) {
+      console.log('  合回清单：');
+      for (const e of r.mergeQueue) console.log(`    · ${e.itemId}（${e.runId}，owner ${e.owner}）${e.state}${e.reason ? `：${e.reason}` : ''}`);
+    }
     if (r.notice) console.log(`  ${r.notice}`);
     return;
   }
@@ -1940,6 +1947,33 @@ async function f_loopCmd(rest) {
     console.log('  -----');
     for (const line of prompt.split('\n')) console.log(`  ${line}`);
     console.log('  -----');
+    return;
+  }
+
+  // REQ-20261212-001 SPEC-06：合回子代理入口——逐条串行合回待合回条目，一条失败不阻塞后续
+  if (sub === 'mergeback') {
+    const { opts } = f_parseOpts(subRest, new Set(['by']));
+    const r = await i_loopMergeback(dataDir, { owner: opts.by || undefined });
+    if (r.stop) {
+      if (jsonOut) { console.log(JSON.stringify(r)); return; }
+      console.log(`= 未开始合回：${r.stop === 'fulltest' ? '合回已完成，待全量测试' : '等待在途清零且无活跃分析'}`);
+      console.log(`  ${r.notice}`);
+      return;
+    }
+    if (jsonOut) { console.log(JSON.stringify(r)); return; }
+    console.log(`✓ 串行合回已处理完：成功 ${r.merged} 条 · 失败 ${r.failed} 条`);
+    for (const e of r.results) console.log(`  · ${e.itemId}（${e.runId}）${e.state === 'merged' ? '已合回' : `合回失败：${e.reason}`}`);
+    console.log(`  ${r.notice}`);
+    return;
+  }
+
+  // REQ-20261212-001 SPEC-07：合回后全量测试留痕
+  if (sub === 'fulltest') {
+    const { opts } = f_parseOpts(subRest, new Set(['result', 'summary', 'by']));
+    const r = i_loopFulltest(dataDir, { result: opts.result || null, summary: opts.summary || '', by: opts.by || undefined });
+    if (jsonOut) { console.log(JSON.stringify(r)); return; }
+    console.log(`✓ 全量测试结果已留痕（${r.result}）：${r.summary}`);
+    console.log(`  ${r.notice}`);
     return;
   }
 

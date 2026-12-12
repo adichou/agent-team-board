@@ -49,7 +49,8 @@ function f_readJson(file) {
 // ---------- 设置（自动派发配置；禁止任何密钥类字段） ----------
 
 const SECRET_KEY_RE = /(api[-_]?(key|token)|secret|password|credential|bearer)/i;
-const SETTING_RANGE = { timeoutMin: [5, 240], retries: [0, 3] };
+// REQ-20261212-001：devConcurrency = 同一项目开发 loop 同时在途的开发子代理上限（1～3，缺省 3）
+const SETTING_RANGE = { timeoutMin: [5, 240], retries: [0, 3], devConcurrency: [1, 3] };
 
 function f_defaultSettings() {
   return {
@@ -59,6 +60,7 @@ function f_defaultSettings() {
       cliPath: null,             // 探测结果；null = 未探测到
       cliPathExplicit: false,    // 用户是否手动指定过
       timeoutMin: 60,            // 单项时限（分钟）
+      devConcurrency: 3,         // 开发并发度（REQ-20261212-001）：同时在途的开发子代理上限
       retries: 2,                // 网络自动重试次数上限
       resumeAfterRestart: false, // 重启后自动继续（默认关）
       allowNonGit: false,        // 非 Git 项目兼容必须由用户明确开启，不改变沙箱或审批
