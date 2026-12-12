@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261211-009 看板刷新分层加载演示</title>
+<style>
+  /* 全部样式内联，无外网依赖。配色对齐看板轻量主题：中性灰 + 绿色在线点 + 琥珀徽标。 */
+  :root {
+    --ink: #1f2430; --sub: #5b6472; --line: #d8dde5; --bg: #f5f7fa; --card: #ffffff;
+    --ok: #1a9e6c; --warn: #b96a00; --accent: #2b6cb0; --chipbg: #eef2f7;
+    --req: #2b6cb0; --hold: #7c5cbf; --commit: #b96a00; --pending: #c2410c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 18px; }
+  h1 { font-size: 17px; margin: 0 0 6px; }
+  h1 .id { color: var(--sub); font-weight: 500; font-size: 13px; }
+  .lede { font-size: 13px; color: var(--sub); line-height: 1.7; margin: 0; max-width: 960px; }
+
+  /* 模式与语言切换条 */
+  .switches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 18px 0; }
+  .switch-group { display: flex; align-items: center; gap: 6px; }
+  .switch-group .label { font-size: 12px; color: var(--sub); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+  .seg button { border: 0; background: transparent; padding: 6px 14px; font-size: 13px; cursor: pointer; color: var(--sub); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+  /* 模拟看板顶栏：圆点、模块页签、徽标 */
+  .board-bar { margin: 12px 18px 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px 10px 0 0; padding: 8px 14px; display: flex; align-items: center; gap: 14px; }
+  .logo-wrap { position: relative; width: 30px; height: 30px; }
+  .logo { position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(135deg, #2b6cb0, #1a9e6c); }
+  .poll { position: absolute; top: -4px; right: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--ok); border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(26,158,108,.25); cursor: help; }
+  .poll.paused-hint { background: var(--warn); box-shadow: 0 0 0 2px rgba(185,106,0,.25); }
+  .tabs { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+  .tabs button { border: 0; background: transparent; padding: 7px 14px; border-radius: 8px; font-size: 14px; cursor: pointer; color: var(--sub); }
+  .tabs button.on { background: var(--chipbg); color: var(--ink); font-weight: 600; }
+  .badge { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #fff2e2; color: var(--pending); border: 1px solid #f3c9a8; }
+  .badge.hidden { visibility: hidden; }
+
+  /* 档位条（仅需求模块） */
+  .lane-bar { margin: 0 18px; background: var(--card); border: 1px solid var(--line); border-top: 0; padding: 8px 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .lane-bar button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; color: var(--sub); }
+  .lane-bar button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .lane-note { font-size: 12px; color: var(--sub); align-self: center; margin-left: 6px; }
+
+  /* 主体两栏：请求活动 / 状态解读 */
+  main { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; margin: 12px 18px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; }
+  .panel .hint { font-size: 12px; color: var(--sub); margin: 0 0 8px; line-height: 1.6; }
+  #activity { max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .tick { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; background: #fbfcfe; }
+  .tick .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .tick .no { font-weight: 700; color: var(--accent); }
+  .tick .kind { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--sub); }
+  .tick .kind.instant { background: #e8f1fb; border-color: #bcd4ee; color: var(--accent); }
+  .tick .reqs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .req { font-size: 12px; padding: 2px 9px; border-radius: 6px; color: #fff; }
+  .req.none { color: var(--sub); background: var(--chipbg); border: 1px dashed var(--line); }
+  .req.r-board { background: var(--req); } .req.r-holds { background: var(--hold); }
+  .req.r-commit { background: var(--commit); } .req.r-pending { background: var(--pending); }
+  .req .path { opacity: .85; font-family: ui-monospace, Menlo, monospace; font-size: 11px; margin-left: 4px; }
+
+  .status-block { margin-bottom: 12px; }
+  .status-block .big { font-size: 15px; font-weight: 600; margin: 4px 0; line-height: 1.5; }
+  .status-block .tip { font-size: 13px; color: var(--sub); line-height: 1.7; }
+  table.cmp { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.cmp th, table.cmp td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; line-height: 1.6; }
+  table.cmp th { background: var(--chipbg); font-weight: 600; }
+  .btn-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .btn-row button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; color: var(--ink); }
+  .btn-row button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  footer { margin: 0 18px 20px; font-size: 12px; color: var(--sub); line-height: 1.8; }
+  footer code { background: var(--chipbg); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>看板刷新分层加载演示 <span class="id">REQ-20261211-009</span></h1>
+  <p class="lede" id="lede">左侧模拟看板顶栏可以点击：切模块、切档位。下方「请求活动」按每 2 秒一拍记录这一拍实际发出的请求（颜色即请求类型），顶栏圆点的悬停提示文字随之变化。用「现状 / 本单期望」切换对照缺陷与修复后状态；语言切换查看两语文案。</p>
+</header>
+
+<div class="switches">
+  <div class="switch-group">
+    <span class="label" data-i18n="modeLabel">对照模式</span>
+    <div class="seg" id="modeSeg">
+      <button id="modeCurrent" class="on" data-i18n="modeCurrent">现状（缺陷）</button>
+      <button id="modeExpected" data-i18n="modeExpected">本单期望</button>
+    </div>
+  </div>
+  <div class="switch-group">
+    <span class="label" data-i18n="langLabel">语言</span>
+    <div class="seg" id="langSeg">
+      <button id="langZh" class="on">中文</button>
+      <button id="langEn">English</button>
+    </div>
+  </div>
+</div>
+
+<!-- 模拟看板顶栏 -->
+<div class="board-bar">
+  <div class="logo-wrap">
+    <div class="logo"></div>
+    <div class="poll" id="poll" title=""></div>
+  </div>
+  <div class="tabs" id="tabs">
+    <button data-view="status" class="on" data-i18n="tabStatus">需求</button>
+    <button data-view="build" data-i18n="tabBuild">发布</button>
+    <button data-view="runs" data-i18n="tabRuns">任务</button>
+    <button data-view="commands" data-i18n="tabCommands">命令</button>
+    <button data-view="settings" data-i18n="tabSettings">设置</button>
+  </div>
+  <div class="badge" id="cxBadge" data-i18n-title="badgeTitle" title="有人工待处理的模型配置问题，点此查看">待处理 1</div>
+</div>
+
+<!-- 档位条：仅需求模块可见 -->
+<div class="lane-bar" id="laneBar">
+  <button data-lane="submitted" class="on" data-i18n="laneSubmitted">待接受</button>
+  <button data-lane="accepted" data-i18n="laneAccepted">已接受</button>
+  <button data-lane="planned" data-i18n="lanePlanned">已计划</button>
+  <button data-lane="developing" data-i18n="laneDeveloping">开发中</button>
+  <button data-lane="confirming" data-i18n="laneConfirming">待测试</button>
+  <button data-lane="done" data-i18n="laneDone">已完成</button>
+  <span class="lane-note" id="laneNote"></span>
+</div>
+
+<main>
+  <section class="panel">
+    <h2 data-i18n="activityTitle">请求活动（每 2 秒一拍）</h2>
+    <p class="hint" id="activityHint"></p>
+    <div class="btn-row" style="margin:0 0 8px;">
+      <button id="pauseBtn" data-i18n="pause">暂停</button>
+      <button id="clearBtn" data-i18n="clear">清空记录</button>
+    </div>
+    <div id="activity"></div>
+  </section>
+
+  <section>
+    <div class="panel status-block">
+      <h2 data-i18n="stateTitle">当前状态解读</h2>
+      <div class="big" id="stateBig"></div>
+      <div class="tip" id="stateTip"></div>
+    </div>
+    <div class="panel">
+      <h2 data-i18n="cmpTitle">对照表</h2>
+      <table class="cmp">
+        <thead><tr><th data-i18n="cmpColPoint">观察点</th><th data-i18n="cmpColNow">现状</th><th data-i18n="cmpColExp">本单期望</th></tr></thead>
+        <tbody>
+          <tr>
+            <td data-i18n="cmpRow1a">停在其他模块时</td>
+            <td data-i18n="cmpRow1Now">列表、待人工确认、提交状态仍每 2 秒一次</td>
+            <td data-i18n="cmpRow1Exp">全部停止，仅徽标每 2 秒一次（SPEC-03 / SPEC-03a）</td>
+          </tr>
+          <tr>
+            <td data-i18n="cmpRow2a">非「已完成 / 待测试」档</td>
+            <td data-i18n="cmpRow2Now">提交状态每 2 秒一次</td>
+            <td data-i18n="cmpRow2Exp">不请求；两档保持每 2 秒一次（SPEC-02）</td>
+          </tr>
+          <tr>
+            <td data-i18n="cmpRow3a">圆点提示（其他模块）</td>
+            <td data-i18n="cmpRow3Now">仍显示「实时连接：每 2 秒自动刷新」</td>
+            <td data-i18n="cmpRow3Exp">显示「需求列表刷新已暂停，回到需求模块后恢复」（SPEC-03）</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="btn-row">
+        <button id="pendingBtn" data-i18n="pendingToggle">模拟：出现 / 清除一条待处理记录</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div data-i18n="footNote1">本页为条目 <code>REQ-20261211-009</code> 的界面演示：纯前端模拟，不连接任何服务；「请求」仅是演示记录，不代表真实网络。</div>
+  <div data-i18n="footNote2">圆点提示的期望文案与现状文案都会按当前语言显示——实现阶段要求两份文案都在 <code>scripts/web/i18n.js</code> 登记词条（BUG-20260912-001 中英文同步口径）。</div>
+  <div data-i18n="footNote3">「到点晚了几分钟要不要补跑」不在本单范围；本页不演示补跑行为。</div>
+</footer>
+
+<script>
+'use strict';
+// ---------- 词典（中文为键，英文为翻译；与看板 i18n 同思路） ----------
+const DICT = {
+  lede: '左侧模拟看板顶栏可以点击：切模块、切档位。下方「请求活动」按每 2 秒一拍记录这一拍实际发出的请求（颜色即请求类型），顶栏圆点的悬停提示文字随之变化。用「现状 / 本单期望」切换对照缺陷与修复后状态；语言切换查看两语文案。',
+  modeLabel: '对照模式', langLabel: '语言',
+  modeCurrent: '现状（缺陷）', modeExpected: '本单期望',
+  tabStatus: '需求', tabBuild: '发布', tabRuns: '任务', tabCommands: '命令', tabSettings: '设置',
+  laneSubmitted: '待接受', laneAccepted: '已接受', lanePlanned: '已计划', laneDeveloping: '开发中', laneConfirming: '待测试', laneDone: '已完成',
+  badgeTitle: '有人工待处理的模型配置问题，点此查看',
+  activityTitle: '请求活动（每 2 秒一拍）',
+  activityHintCurrent: '现状：无论停在哪个模块，列表 / 待人工确认 / 提交状态都随节拍继续；提交状态不看档位。',
+  activityHintExpected: '期望：离开需求模块后主刷新停止，仅徽标继续；回到需求模块立即拉一次（记录里标「切回立即拉取」）；提交状态只在「已完成 / 待测试」两档随节拍发出。',
+  pause: '暂停', resume: '继续', clear: '清空记录',
+  stateTitle: '当前状态解读',
+  cmpTitle: '对照表', cmpColPoint: '观察点', cmpColNow: '现状', cmpColExp: '本单期望',
+  cmpRow1a: '停在其他模块时', cmpRow1Now: '列表、待人工确认、提交状态仍每 2 秒一次', cmpRow1Exp: '全部停止，仅徽标每 2 秒一次（SPEC-03 / SPEC-03a）',
+  cmpRow2a: '非「已完成 / 待测试」档', cmpRow2Now: '提交状态每 2 秒一次', cmpRow2Exp: '不请求；两档保持每 2 秒一次（SPEC-02）',
+  cmpRow3a: '圆点提示（其他模块）', cmpRow3Now: '仍显示「实时连接：每 2 秒自动刷新」', cmpRow3Exp: '显示「需求列表刷新已暂停，回到需求模块后恢复」（SPEC-03）',
+  pendingToggle: '模拟：出现 / 清除一条待处理记录',
+  footNote1: '本页为条目 REQ-20261211-009 的界面演示：纯前端模拟，不连接任何服务；「请求」仅是演示记录，不代表真实网络。',
+  footNote2: '圆点提示的期望文案与现状文案都会按当前语言显示——实现阶段要求两份文案都在 scripts/web/i18n.js 登记词条（BUG-20260912-001 中英文同步口径）。',
+  footNote3: '「到点晚了几分钟要不要补跑」不在本单范围；本页不演示补跑行为。',
+  tickLabel: '第', tickUnit: '拍',
+  kindBeat: '节拍', kindInstant: '切回立即拉取',
+  reqBoard: '看板列表', reqHolds: '待人工确认', reqCommit: '提交状态', reqPending: '待处理徽标',
+  reqNoneExpectedStatus: '（这一拍没有提交状态请求：当前档位不需要）',
+  stateOnReq: '在需求模块：主刷新每 2 秒一轮。',
+  stateOnReqTwoLanes: '当前档位是「已完成 / 待测试」：提交状态随节拍一起拉。',
+  stateOnReqOtherLanes: '当前档位不是「已完成 / 待测试」：期望下不拉提交状态（现状仍拉）。',
+  stateOffCurrent: '停在其他模块：现状下主刷新没有停——列表、待人工确认、提交状态仍在每 2 秒消耗。',
+  stateOffExpected: '停在其他模块：主刷新已完全停止；徽标每 2 秒独立刷新；回到需求模块会立即拉一次。',
+  tipDotCurrent: '圆点提示固定为「实时连接：每 2 秒自动刷新」——即使主刷新在其他模块已经名存实亡。',
+  tipDotExpectedOff: '圆点提示如实显示「需求列表刷新已暂停，回到需求模块后恢复」（悬停圆点可见）。',
+  tipDotExpectedOn: '圆点提示为「实时连接：每 2 秒自动刷新」。',
+  badgeOn: '徽标显示「待处理 1」：它的数据每 2 秒独立刷新，任何模块都不停（SPEC-03a）。',
+  badgeOff: '当前没有待处理记录：徽标隐藏，但它的请求仍每 2 秒一次（SPEC-03a）。',
+  dotTitleOnZh: '实时连接：每 2 秒自动刷新',
+  dotTitleOffZh: '需求列表刷新已暂停，回到需求模块后恢复',
+  dotTitleOnEn: 'Live connection: auto-refreshes every 2s',
+  dotTitleOffEn: 'Requirements list refresh paused; resumes when you return to Requirements',
+  pausedNote: '记录已暂停：切换模块 / 档位仍会更新状态解读，但不会新增请求记录。',
+};
+
+// ---------- 状态 ----------
+const state = {
+  mode: 'current',      // current=现状缺陷；expected=本单期望
+  lang: 'zh',
+  view: 'status',       // 模拟的当前模块
+  lane: 'submitted',    // 需求模块当前档位
+  paused: false,
+  tick: 0,
+  pendingCount: 1,      // 模拟的待处理记录数
+};
+
+const $ = (id) => document.getElementById(id);
+const t = (key) => (state.lang === 'en' && DICT[key]) ? DICT[key] : (DICT[key] || key);
+
+// ---------- 文案渲染 ----------
+function applyLang() {
+  document.documentElement.lang = state.lang === 'en' ? 'en' : 'zh-CN';
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+  $('lede').textContent = t('lede');
+  $('modeCurrent').textContent = t('modeCurrent');
+  $('modeExpected').textContent = t('modeExpected');
+  $('activityHint').textContent = t(state.mode === 'current' ? 'activityHintCurrent' : 'activityHintExpected');
+  $('pauseBtn').textContent = state.paused ? t('resume') : t('pause');
+  renderStatus();
+}
+
+// ---------- 每拍应该发哪些请求 ----------
+function beatRequests({ instant = false } = {}) {
+  const onReq = state.view === 'status';
+  const reqs = [];
+  if (state.mode === 'current') {
+    // 现状：不分模块、不分档位，主刷新链照旧（切回也没有立即拉取，等下一拍）
+    reqs.push('board', 'holds', 'commit', 'pending');
+  } else if (state.view === 'status') {
+    reqs.push('board', 'holds'); // 切回立即拉取时也只拉主刷新链，不等 2 秒节拍
+    if (state.lane === 'done' || state.lane === 'confirming') reqs.push('commit');
+    if (!instant) reqs.push('pending'); // 徽标是独立的 2 秒节拍，不随切回立即拉
+  } else {
+    reqs.push('pending'); // 其他模块：仅徽标继续
+  }
+  return reqs;
+}
+
+const REQ_LABEL = { board: 'reqBoard', holds: 'reqHolds', commit: 'reqCommit', pending: 'reqPending' };
+const REQ_PATH = { board: '/api/board', holds: '/api/holds', commit: '/api/commit/item-status', pending: '/api/dispatch/pending' };
+
+function addTickRecord({ instant = false } = {}) {
+  state.tick += 1;
+  const reqs = beatRequests({ instant });
+  const box = $('activity');
+  const row = document.createElement('div');
+  row.className = 'tick';
+  const head = document.createElement('div');
+  head.className = 'head';
+  const no = document.createElement('span');
+  no.className = 'no';
+  no.textContent = `${t('tickLabel')} ${state.tick} ${t('tickUnit')}`;
+  const kind = document.createElement('span');
+  kind.className = 'kind' + (instant ? ' instant' : '');
+  kind.textContent = instant ? t('kindInstant') : t('kindBeat');
+  head.append(no, kind);
+  const reqsBox = document.createElement('div');
+  reqsBox.className = 'reqs';
+  for (const key of reqs) {
+    const chip = document.createElement('span');
+    chip.className = `req r-${key}`;
+    chip.textContent = t(REQ_LABEL[key]);
+    const path = document.createElement('span');
+    path.className = 'path';
+    path.textContent = REQ_PATH[key];
+    chip.append(path);
+    reqsBox.append(chip);
+  }
+  if (state.mode === 'expected' && state.view === 'status' && !(state.lane === 'done' || state.lane === 'confirming') && !instant) {
+    const none = document.createElement('span');
+    none.className = 'req none';
+    none.textContent = t('reqNoneExpectedStatus');
+    reqsBox.append(none);
+  }
+  row.append(head, reqsBox);
+  box.append(row);
+  box.scrollTop = box.scrollHeight;
+}
+
+// ---------- 状态解读与圆点提示 ----------
+function dotTitle() {
+  const off = state.mode === 'expected' && state.view !== 'status';
+  if (state.lang === 'en') return off ? DICT.dotTitleOffEn : DICT.dotTitleOnEn;
+  return off ? DICT.dotTitleOffZh : DICT.dotTitleOnZh;
+}
+
+function renderStatus() {
+  const poll = $('poll');
+  poll.title = dotTitle();
+  poll.classList.toggle('paused-hint', state.mode === 'expected' && state.view !== 'status');
+  const badge = $('cxBadge');
+  badge.classList.toggle('hidden', state.pendingCount === 0);
+  badge.textContent = state.lang === 'en' ? `Pending ${state.pendingCount}` : `待处理 ${state.pendingCount}`;
+
+  const onReq = state.view === 'status';
+  const lines = [];
+  if (onReq) {
+    lines.push(t('stateOnReq'));
+    lines.push(state.lane === 'done' || state.lane === 'confirming' ? t('stateOnReqTwoLanes')
+      : (state.mode === 'expected' ? t('stateOnReqOtherLanes') : t('stateOnReqOtherLanes')));
+    lines.push(t('tipDotExpectedOn'));
+  } else if (state.mode === 'current') {
+    lines.push(t('stateOffCurrent'));
+    lines.push(t('tipDotCurrent'));
+  } else {
+    lines.push(t('stateOffExpected'));
+    lines.push(t('tipDotExpectedOff'));
+  }
+  lines.push(state.pendingCount > 0 ? t('badgeOn') : t('badgeOff'));
+  if (state.paused) lines.push(t('pausedNote'));
+  $('stateBig').textContent = onReq ? t('tabStatus') : (state.lang === 'en' ? tabEn(state.view) : tabZh(state.view));
+  $('stateTip').innerHTML = lines.map((s) => `· ${s}`).join('<br>');
+}
+
+function tabZh(view) { return { build: '发布', runs: '任务', commands: '命令', settings: '设置' }[view] || view; }
+function tabEn(view) { return { build: 'Build', runs: 'Tasks', commands: 'Commands', settings: 'Settings' }[view] || view; }
+
+// ---------- 交互 ----------
+function setMode(mode) {
+  state.mode = mode;
+  $('modeCurrent').classList.toggle('on', mode === 'current');
+  $('modeExpected').classList.toggle('on', mode === 'expected');
+  $('activityHint').textContent = t(mode === 'current' ? 'activityHintCurrent' : 'activityHintExpected');
+  renderStatus();
+}
+function setView(view) {
+  const wasReq = state.view === 'status';
+  state.view = view;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+  $('laneBar').style.display = view === 'status' ? 'flex' : 'none';
+  // 期望模式下从其他模块切回需求模块：立即拉一次（不等 2 秒节拍）
+  if (state.mode === 'expected' && view === 'status' && !wasReq && !state.paused) addTickRecord({ instant: true });
+  renderStatus();
+}
+function setLane(lane) {
+  state.lane = lane;
+  document.querySelectorAll('#laneBar button[data-lane]').forEach((b) => b.classList.toggle('on', b.dataset.lane === lane));
+  renderStatus();
+}
+
+$('modeCurrent').addEventListener('click', () => setMode('current'));
+$('modeExpected').addEventListener('click', () => setMode('expected'));
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view); });
+$('laneBar').addEventListener('click', (e) => { const b = e.target.closest('button[data-lane]'); if (b) setLane(b.dataset.lane); });
+$('langZh').addEventListener('click', () => { state.lang = 'zh'; $('langZh').classList.add('on'); $('langEn').classList.remove('on'); applyLang(); });
+$('langEn').addEventListener('click', () => { state.lang = 'en'; $('langEn').classList.add('on'); $('langZh').classList.remove('on'); applyLang(); });
+$('pauseBtn').addEventListener('click', () => { state.paused = !state.paused; $('pauseBtn').textContent = state.paused ? t('resume') : t('pause'); renderStatus(); });
+$('clearBtn').addEventListener('click', () => { $('activity').innerHTML = ''; state.tick = 0; });
+$('pendingBtn').addEventListener('click', () => { state.pendingCount = state.pendingCount > 0 ? 0 : 1; renderStatus(); });
+
+// ---------- 2 秒节拍（模拟看板主刷新节奏） ----------
+setInterval(() => { if (!state.paused) addTickRecord(); }, 2000);
+applyLang();
+addTickRecord();
+</script>
+</body>
+</html>
