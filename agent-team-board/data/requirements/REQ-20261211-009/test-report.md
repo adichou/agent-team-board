@@ -52,8 +52,34 @@ ok 1 - testDeferredMergeBackCaughtUpByServerTimerWithoutPageRequests
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T05:55:42.172Z · /Users/adichou/Documents/src/agent-team-board · 4311520ab8295f3f0790a439870a70d626d8baa1 · `node --test --test-name-pattern ^(?:testBoardListPayloadExcludesHistoryAndLastReport)$ scripts/tests/ui/requirements/board-slim-payload-req-20261211-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - testBoardListPayloadExcludesHistoryAndLastReport
+````
+
+- 2026-12-12T05:55:42.976Z · /Users/adichou/Documents/src/agent-team-board · 4311520ab8295f3f0790a439870a70d626d8baa1 · `node --test --test-name-pattern ^(?:testCommitStatusNotPolledOutsideDoneLanes|testSwitchingToDoneLaneFetchesCommitStatusImmediately)$ scripts/tests/ui/requirements/commit-poll-by-lane-req-20261211-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - testCommitStatusNotPolledOutsideDoneLanes
+ok 2 - testSwitchingToDoneLaneFetchesCommitStatusImmediately
+````
+
+- 2026-12-12T05:55:44.486Z · /Users/adichou/Documents/src/agent-team-board · 4311520ab8295f3f0790a439870a70d626d8baa1 · `node --test --test-name-pattern ^(?:testLeavingRequirementsStopsMainRefreshChain|testReturningToRequirementsFetchesImmediately|testPendingBadgeKeepsItsOwnBeatWhileBoardHeld)$ scripts/tests/ui/board/view-poll-stop-req-20261211-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - testLeavingRequirementsStopsMainRefreshChain
+ok 2 - testReturningToRequirementsFetchesImmediately
+ok 3 - testPendingBadgeKeepsItsOwnBeatWhileBoardHeld
+````
+
+- 2026-12-12T05:55:46.376Z · /Users/adichou/Documents/src/agent-team-board · 4311520ab8295f3f0790a439870a70d626d8baa1 · `node --test --test-name-pattern ^(?:testDeferredMergeBackCaughtUpByServerTimerWithoutPageRequests)$ scripts/tests/bin/tasks/deferred-mergeback-server-timer-req-20261211-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - testDeferredMergeBackCaughtUpByServerTimerWithoutPageRequests
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261211-009/1797054849624-d404dc05`。
