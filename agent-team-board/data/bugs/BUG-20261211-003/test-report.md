@@ -36,8 +36,18 @@ ok 6 - SC-06 默认项目正常且深链拒绝不回播
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T00:59:47.507Z · /Users/adichou/Documents/src/agent-team-board · 9ac777dfc3a9637f92dc315b9df5174224b02493 · `node --test --test-name-pattern ^(?:SC-01 宽口径数据接口对已移出项目拒绝|SC-02 严口径接口拒绝且文案统一|SC-03 深链提示卡替代半可用看板|SC-04 重新导入后刷新恢复|SC-05 宽严口径拒绝行为一致|SC-06 默认项目正常且深链拒绝不回播)$ scripts/tests/ui/project/deep-link-removed-bug-20261211-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 宽口径数据接口对已移出项目拒绝
+ok 2 - SC-02 严口径接口拒绝且文案统一
+ok 3 - SC-03 深链提示卡替代半可用看板
+ok 4 - SC-04 重新导入后刷新恢复
+ok 5 - SC-05 宽严口径拒绝行为一致
+ok 6 - SC-06 默认项目正常且深链拒绝不回播
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261211-003/1797037091642-23accc7b`。
