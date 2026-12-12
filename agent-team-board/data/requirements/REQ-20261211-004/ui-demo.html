@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261211-004 用例耗时例外 — 可交互演示</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --warn: #dc2626; --primary: #2563eb; --ok: #16a34a;
+    --shadow: 0 1px 3px rgba(20,30,50,.08), 0 4px 14px rgba(20,30,50,.06);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 860px; margin: 24px auto 60px; padding: 0 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 0 0 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 14px 16px; margin-bottom: 16px; }
+  .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--warn); }
+  .task-name { font-weight: 600; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .btn { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.danger { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .btn.link { border: none; background: none; color: var(--primary); padding: 0 2px; text-decoration: underline; }
+  .btn[disabled] { opacity: .55; cursor: not-allowed; }
+  .slow-cases { border: 1px solid #fecaca; background: rgba(220,38,38,.05); border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
+  .slow-head { color: var(--warn); font-weight: 600; margin-bottom: 6px; }
+  .slow-line { display: flex; align-items: center; gap: 8px; padding: 2px 0; flex-wrap: wrap; }
+  .slow-name { color: var(--warn); }
+  .slow-tag { color: var(--warn); font-size: 12px; }
+  .slow-line .btn { font-size: 12px; padding: 1px 10px; }
+  .ok-line { color: var(--muted); font-size: 13px; margin-top: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ok-detail { margin: 6px 0 0 14px; font-size: 13px; color: var(--muted); }
+  .ok-detail div { padding: 1px 0; }
+  .modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none;
+    align-items: flex-start; justify-content: center; padding: 8vh 16px; z-index: 30; }
+  .modal-mask.open { display: flex; }
+  .modal { background: var(--panel); border-radius: 12px; box-shadow: var(--shadow);
+    width: 620px; max-width: 100%; padding: 18px 20px; max-height: 80vh; overflow: auto; }
+  .modal h3 { margin: 0 0 12px; font-size: 16px; }
+  .row { display: grid; grid-template-columns: 64px 1fr; gap: 10px; margin-bottom: 12px; align-items: start; }
+  .row label { color: var(--muted); font-size: 13px; padding-top: 5px; }
+  .ro { background: #f6f8fb; border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: 13px; }
+  .ro small { color: var(--muted); display: block; word-break: break-all; }
+  input[type=text], input[type=number], textarea { font: inherit; width: 100%;
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  textarea { min-height: 64px; resize: vertical; }
+  .field-tip { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  .field-err { color: var(--warn); font-size: 12px; margin-top: 3px; display: none; }
+  .field-err.show { display: block; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+  .save-note { color: var(--warn); font-size: 12px; margin-right: auto; }
+  .ex-row { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+  .ex-row .name { font-weight: 600; }
+  .ex-row .meta-line { color: var(--muted); font-size: 12px; word-break: break-all; }
+  .ex-row .acts { display: flex; gap: 8px; margin-top: 4px; }
+  .toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
+    background: #1b2434; color: #fff; border-radius: 8px; padding: 8px 16px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 40; max-width: 80vw; }
+  .toast.show { opacity: 1; }
+  .lang { float: right; }
+  .empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>REQ-20261211-004 用例耗时例外 — 可交互演示
+    <button class="btn lang" id="langBtn">EN</button></h1>
+  <p class="hint">模拟定时任务页签「最近一次运行」结果区。可完整体验：登记例外（预填与校验）、超限例外标注、「另有 M 条」展开、清单查看 / 修改 / 撤销。数据为演示用假数据，保存只改本页内存。</p>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="badge" data-i18n="failBadge">失败</span>
+      <span class="task-name">夜间全量测试</span>
+      <span class="meta" data-i18n="meta">手动触发 08:03 · 耗时 12m3s · 311 通过 / 2 失败</span>
+    </div>
+    <div class="slow-cases" id="slowBox"></div>
+    <div class="ok-line" id="okLine"></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="editMask">
+  <div class="modal">
+    <h3 id="editTitle" data-i18n="regTitle">登记耗时例外</h3>
+    <div class="row"><label data-i18n="fCase">用例</label>
+      <div class="ro"><span id="caseName"></span><small id="caseFile"></small></div></div>
+    <div class="row"><label data-i18n="fLimit">上限</label>
+      <div>
+        <input type="number" id="limitInput" step="0.1" min="0">
+        <span> 秒</span>
+        <div class="field-tip" id="limitTip"></div>
+        <div class="field-err" id="limitErr"></div>
+      </div></div>
+    <div class="row"><label data-i18n="fReason">理由</label>
+      <div><textarea id="reasonInput" placeholder="例如：流程需要 49 次点击，单独运行 3.8 秒"></textarea>
+        <div class="field-err" id="reasonErr"></div></div></div>
+    <div class="modal-foot">
+      <span class="save-note" id="saveNote"></span>
+      <button class="btn" id="cancelBtn" data-i18n="cancel">取消</button>
+      <button class="btn primary" id="saveBtn" data-i18n="save">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="listMask">
+  <div class="modal">
+    <h3 id="listTitle" data-i18n="listTitle">用例耗时例外</h3>
+    <div id="listBody"></div>
+    <div class="modal-foot"><button class="btn" id="listClose" data-i18n="close">关闭</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// 演示假数据：告警行来自「最近一轮」运行；其中 testReviewFailure 已登记例外且超限。
+// exceptions 模拟清单文件 agent-team-board/data/cron/slow-case-exceptions.json。
+const alerts = [
+  { file: 'scripts/tests/ui/build/build-skills-doc.test.mjs', name: 'SC-SKILL-02 技能核对提示词与启动门禁', durationMs: 4600, exceptionLimitMs: null },
+  { file: 'scripts/tests/bin/cmd-entry.test.mjs', name: 'SC-CMD-01 命令目录搜索与清除', durationMs: 3100, exceptionLimitMs: null },
+  { file: 'scripts/tests/lib/review-failure.test.mjs', name: 'testReviewFailureKeepsEvidence', durationMs: 5300, exceptionLimitMs: 4000 },
+];
+const inLimitOk = [
+  { file: 'scripts/tests/ui/build/build-skills-doc.test.mjs', name: 'SC-SKILL-02 技能核对提示词与启动门禁', durationMs: 4600, limitMs: 6000 },
+  { file: 'scripts/tests/bin/cmd-entry.test.mjs', name: 'SC-CMD-01 命令目录搜索与清除', durationMs: 3100, limitMs: 4000 },
+];
+const exceptions = [
+  { id: 'sle-1', file: 'scripts/tests/lib/review-failure.test.mjs', name: 'testReviewFailureKeepsEvidence', limitMs: 4000, reason: '用例按设计等待评审超时窗口', createdBy: 'web', createdAt: '2026-12-10T22:10:00Z' },
+  { id: 'sle-2', file: 'scripts/tests/ui/build/build-skills-doc.test.mjs', name: 'SC-SKILL-02 技能核对提示词与启动门禁', limitMs: 6000, reason: '流程需要 49 次点击，单独运行 3.8 秒', createdBy: 'web', createdAt: '2026-12-10T22:12:00Z' },
+  { id: 'sle-3', file: 'scripts/tests/bin/cmd-entry.test.mjs', name: 'SC-CMD-01 命令目录搜索与清除', limitMs: 4000, reason: '命令全量枚举依赖真实注册表', createdBy: 'web', createdAt: '2026-12-10T22:15:00Z' },
+];
+let lang = 'zh';
+let okExpanded = false;
+const T = {
+  zh: {
+    failBadge: '失败', meta: '手动触发 08:03 · 耗时 12m3s · 311 通过 / 2 失败',
+    head: (n) => `用例耗时告警：${n} 条用例超过上限`, register: '登记为例外',
+    tag: (s) => `（已登记例外，上限 ${s} 秒）`,
+    okLine: (m) => `另有 ${m} 条已登记例外在合理耗时内`, expand: '展开', collapse: '收起',
+    listAll: (k) => `查看全部例外（${k} 条）`, regTitle: '登记耗时例外', editTitle: '修改耗时例外',
+    fCase: '用例', fLimit: '上限', fReason: '理由',
+    limitTip: (cur) => `预填：本次耗时 ${(cur / 1000).toFixed(1)} 秒 + 3 秒，须大于 2 秒`,
+    cancel: '取消', save: '保存', close: '关闭',
+    limitErr: '上限必须大于 2 秒', reasonErr: '理由不能为空',
+    listTitle: (k) => `用例耗时例外（${k} 条）`, empty: '还没有登记任何用例耗时例外',
+    modify: '修改', remove: '撤销', confirmTitle: '撤销耗时例外',
+    confirmText: '撤销后该用例将回到 2 秒判定上限，确认撤销？', confirm: '确认撤销',
+    savedGitFail: '清单已保存，Git 留痕未完成：演示环境无 git 仓库',
+    saved: '已保存并留痕提交', removed: '已撤销并留痕提交', dup: '该用例已登记例外，请在清单中修改',
+  },
+  en: {
+    failBadge: 'Failed', meta: 'Manual trigger 08:03 · took 12m3s · 311 passed / 2 failed',
+    head: (n) => `Slow-case alert: ${n} case(s) over the limit`, register: 'Register exception',
+    tag: (s) => ` (registered exception, limit ${s}s)`,
+    okLine: (m) => `${m} registered exception(s) within their limits`, expand: 'Expand', collapse: 'Collapse',
+    listAll: (k) => `View all exceptions (${k})`, regTitle: 'Register slow-case exception', editTitle: 'Edit slow-case exception',
+    fCase: 'Case', fLimit: 'Limit', fReason: 'Reason',
+    limitTip: (cur) => `Prefilled: this run ${(cur / 1000).toFixed(1)}s + 3s, must be greater than 2s`,
+    cancel: 'Cancel', save: 'Save', close: 'Close',
+    limitErr: 'The limit must be greater than 2 seconds', reasonErr: 'The reason cannot be empty',
+    listTitle: (k) => `Slow-case exceptions (${k})`, empty: 'No slow-case exceptions registered yet',
+    modify: 'Edit', remove: 'Revoke', confirmTitle: 'Revoke slow-case exception',
+    confirmText: 'After revoking, this case goes back to the 2-second limit. Revoke?', confirm: 'Revoke',
+    savedGitFail: 'Saved, but Git trace failed: no git repository in the demo',
+    saved: 'Saved with a trace commit', removed: 'Revoked with a trace commit', dup: 'Already registered; edit it in the list',
+  },
+};
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const $ = (id) => document.getElementById(id);
+const t = (key, ...args) => T[lang][key](...args);
+
+function render() {
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const k = el.getAttribute('data-i18n');
+    const v = T[lang][k];
+    el.textContent = typeof v === 'function' ? v() : v;
+  });
+  $('langBtn').textContent = lang === 'zh' ? 'EN' : '中文';
+  const box = $('slowBox');
+  box.innerHTML = `<div class="slow-head">${esc(t('head', alerts.length))}</div>` + alerts.map((c, i) => `
+    <div class="slow-line">
+      <span class="slow-name">${esc(c.name)} · ${c.durationMs}ms</span>
+      ${c.exceptionLimitMs != null ? `<span class="slow-tag">${esc(t('tag', (c.exceptionLimitMs / 1000).toFixed(0)))}</span>` : ''}
+      <button class="btn" data-reg="${i}" title="${esc(lang === 'zh' ? '登记耗时例外' : 'Register slow-case exception')}">${esc(t('register'))}</button>
+    </div>`).join('');
+  box.querySelectorAll('[data-reg]').forEach((b) => b.addEventListener('click', () => openEdit(alerts[Number(b.dataset.reg)], null)));
+  const ok = $('okLine');
+  ok.innerHTML = inLimitOk.length ? `
+    <span>${esc(t('okLine', inLimitOk.length))}</span>
+    <button class="btn link" id="okToggle">${esc(t(okExpanded ? 'collapse' : 'expand'))}</button>
+    <button class="btn link" id="listOpen">${esc(t('listAll', exceptions.length))}</button>
+    ${okExpanded ? `<div class="ok-detail">${inLimitOk.map((c) => `<div>${esc(c.name)} · ${c.durationMs}ms（${esc(t('tag', (c.limitMs / 1000).toFixed(0)))}）</div>`).join('')}</div>` : ''}` : '';
+  const toggle = $('okToggle');
+  if (toggle) toggle.addEventListener('click', () => { okExpanded = !okExpanded; render(); });
+  const lo = $('listOpen');
+  if (lo) lo.addEventListener('click', openList);
+}
+
+let editing = null; // { target, existing }
+function openEdit(target, existing) {
+  const dup = !existing && exceptions.find((e) => e.file === target.file && e.name === target.name);
+  if (dup) { openEdit(target, dup); toast(t('dup')); return; }
+  editing = { target, existing };
+  $('editTitle').textContent = existing ? t('editTitle') : t('regTitle');
+  $('caseName').textContent = target.name;
+  $('caseFile').textContent = target.file;
+  $('limitInput').value = existing ? (existing.limitMs / 1000).toFixed(1) : ((target.durationMs + 3000) / 1000).toFixed(1);
+  $('limitTip').textContent = t('limitTip', target.durationMs);
+  $('reasonInput').value = existing ? existing.reason : '';
+  $('limitErr').className = 'field-err'; $('reasonErr').className = 'field-err';
+  $('saveNote').textContent = ''; $('saveBtn').disabled = false; $('cancelBtn').disabled = false;
+  $('editMask').classList.add('open');
+}
+$('cancelBtn').addEventListener('click', () => $('editMask').classList.remove('open'));
+$('saveBtn').addEventListener('click', () => {
+  const limitMs = Math.round(Number($('limitInput').value) * 1000);
+  const reason = $('reasonInput').value.trim();
+  let bad = false;
+  $('limitErr').textContent = t('limitErr');
+  $('reasonErr').textContent = t('reasonErr');
+  $('limitErr').className = 'field-err' + (!Number.isFinite(limitMs) || limitMs <= 2000 ? ' show' : '');
+  $('reasonErr').className = 'field-err' + (!reason ? ' show' : '');
+  bad = $('limitErr').classList.contains('show') || $('reasonErr').classList.contains('show');
+  if (bad) return;
+  $('saveBtn').disabled = true; $('cancelBtn').disabled = true;
+  setTimeout(() => { // 模拟保存 + Git 留痕
+    $('saveBtn').disabled = false; $('cancelBtn').disabled = false;
+    if (editing.existing) {
+      editing.existing.limitMs = limitMs; editing.existing.reason = reason;
+      const a = alerts.find((c) => c.file === editing.existing.file && c.name === editing.existing.name);
+      if (a) a.exceptionLimitMs = limitMs;
+      const o = inLimitOk.find((c) => c.file === editing.existing.file && c.name === editing.existing.name);
+      if (o) o.limitMs = limitMs;
+      toast(t('saved'));
+    } else {
+      exceptions.push({ id: `sle-${Date.now()}`, file: editing.target.file, name: editing.target.name, limitMs, reason, createdBy: 'web', createdAt: new Date().toISOString() });
+      toast(t('savedGitFail')); // 演示环境无 git 仓库 → 展示留痕未完成的异常反馈
+    }
+    $('editMask').classList.remove('open');
+    render();
+  }, 300);
+});
+
+function openList() {
+  $('listTitle').textContent = t('listTitle', exceptions.length);
+  const body = $('listBody');
+  body.innerHTML = exceptions.length ? exceptions.map((e) => `
+    <div class="ex-row">
+      <div class="name">${esc(e.name)}</div>
+      <div class="meta-line">${esc(e.file)}</div>
+      <div class="meta-line">${esc(t('fLimit'))}: ${(e.limitMs / 1000).toFixed(1)}s · ${esc(e.reason)} · ${esc(e.createdBy)} · ${esc(e.createdAt)}</div>
+      <div class="acts">
+        <button class="btn" data-edit="${e.id}">${esc(t('modify'))}</button>
+        <button class="btn danger" data-del="${e.id}">${esc(t('remove'))}</button>
+      </div>
+    </div>`).join('') : `<p class="empty">${esc(t('empty'))}</p>`;
+  body.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+    const e = exceptions.find((x) => x.id === b.dataset.edit);
+    $('listMask').classList.remove('open');
+    openEdit({ file: e.file, name: e.name, durationMs: e.limitMs - 3000 }, e);
+  }));
+  body.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+    const e = exceptions.find((x) => x.id === b.dataset.del);
+    if (confirm(t('confirmText'))) {
+      exceptions.splice(exceptions.indexOf(e), 1);
+      const a = alerts.find((c) => c.file === e.file && c.name === e.name);
+      if (a) a.exceptionLimitMs = null;
+      render(); openList(); toast(t('removed'));
+    }
+  }));
+  $('listMask').classList.add('open');
+}
+$('listClose').addEventListener('click', () => $('listMask').classList.remove('open'));
+[$('editMask'), $('listMask')].forEach((m) => m.addEventListener('click', (ev) => { if (ev.target === m) m.classList.remove('open'); }));
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+$('langBtn').addEventListener('click', () => { lang = lang === 'zh' ? 'en' : 'zh'; render(); });
+render();
+</script>
+</body>
+</html>
