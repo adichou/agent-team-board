@@ -134,6 +134,15 @@ function f_classifySuspendReason(text, lockProbe, staleLockCleared) {
       hint: '查看失败用例和完整输出，修复后重新核验。',
     };
   }
+  // BUG-20261212-011 误提交的依赖软链接挡住合回：合回前验证对「不是常规文件」的路径
+  // 直接抛错（scripts/lib/worktree.mjs），必须先在工作区移除该软链接再重试，反复重试无效。
+  if (/不是可安全回带的常规文件/u.test(raw)) {
+    return {
+      kind: 'non-regular-file',
+      cause: '工作分支混入了非常规文件（ATB 依赖软链接 node_modules），挡住合回',
+      hint: '需先处置再重试：在条目工作区执行 git rm node_modules 移除误提交的软链接并提交，然后回看板点「重新核验」或「确认并继续」重试合回；依赖由工作区上级目录的链接解析',
+    };
+  }
   if (/permission denied/i.test(raw)) {
     return {
       kind: 'permission',

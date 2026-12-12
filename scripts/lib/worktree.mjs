@@ -323,12 +323,16 @@ export function i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId }) {
   if (branchExists) {
     f_gitOk(wtPath, ['reset', '--hard', targetTip], '工作分支重置到目标分支最新提交');
   }
-  // 依赖链接：工作区的 node_modules 指向看板目录的那一份（SPEC-01）。安装依赖会穿透
-  // 链接改到看板目录的那一份——这是用户确认的做法（design.md「安装依赖会穿透链接」）。
+  // 依赖链接：链接建在工作区存放根（工作区上一级）并指向看板目录的那一份（SPEC-01，
+  // BUG-20261212-011 起移出工作区）。项目 .gitignore 的 node_modules/ 规则只匹配目录、
+  // 不匹配软链接，建在工作区里的链接会以未跟踪形态被「上报前保存现场」收进分支、卡住
+  // 合回；放到存放根后工作区内不再出现这个路径，Git 看不到它，依赖解析沿父目录逐级
+  // 向上仍命中同一份。幂等：链接已存在则跳过；同一仓库的多个工作区共用同一份。
   const linkTarget = path.join(root, 'node_modules');
-  const linkPath = path.join(wtPath, 'node_modules');
+  const linkPath = path.join(f_worktreeRootOf(root), 'node_modules');
   if (fs.existsSync(linkTarget) && !fs.existsSync(linkPath)) {
     try {
+      fs.mkdirSync(path.dirname(linkPath), { recursive: true });
       fs.symlinkSync(linkTarget, linkPath, 'dir');
     } catch (e) {
       console.warn(`工作区 node_modules 链接失败（不阻断认领）：${e.message}`); // 依赖解析可走绝对路径

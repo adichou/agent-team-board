@@ -3960,16 +3960,20 @@ dl.bld-beta-facts dd { margin: 0; }
 .confirm-classify.k-unknown .cls-mark,
 .confirm-classify.k-unknown .cls-cause { color: var(--warn); }
 /* BUG-20261013-001 权限/身份类与残留锁（重试无效、需处置）：与原因未知同一红色警示配色，
-   和瞬时可重试的琥珀条在颜色上区分 */
+   和瞬时可重试的琥珀条在颜色上区分；BUG-20261212-011 非常规文件类（误提交的依赖软链接
+   挡住合回）同属「需先处置再重试」一组 */
 .confirm-classify.k-case-failed,
 .confirm-classify.k-permission,
-.confirm-classify.k-stale-lock { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+.confirm-classify.k-stale-lock,
+.confirm-classify.k-non-regular-file { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
 .confirm-classify.k-case-failed .cls-mark,
 .confirm-classify.k-case-failed .cls-cause,
 .confirm-classify.k-permission .cls-mark,
 .confirm-classify.k-permission .cls-cause,
 .confirm-classify.k-stale-lock .cls-mark,
-.confirm-classify.k-stale-lock .cls-cause { color: var(--warn); }
+.confirm-classify.k-stale-lock .cls-cause,
+.confirm-classify.k-non-regular-file .cls-mark,
+.confirm-classify.k-non-regular-file .cls-cause { color: var(--warn); }
 .confirm-reason-full {
   border: 1px solid var(--border);
   border-radius: 8px;
