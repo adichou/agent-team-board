@@ -22,7 +22,9 @@ const f_reviewed = Object.fromEntries(Object.entries(f_files).map(([name, hash])
 const f_version = { ...i_VERSION, version: '1.2.3', name: '发布版', status: 'merged', items: [{ itemId: 'REQ-20261008-001', commits: ['01'.repeat(20)] }], review: { files: f_reviewed }, docs: { commitHash: '01'.repeat(20), files: f_files, scopeFp: 'test-scope', scopeStale: false } };
 // 步骤键与界面 data-rel-step 一一对应
 const f_registry = 'https://registry.example.test/';
-const f_STEPS = ['main-test', 'push-main', 'push-dev', 'released', 'npm'];
+// REQ-20261212-005：main 全量测试之后新增「写回版本号并提交」（writeback）「打包」（pack）两步；
+// 项目没有 package.json 时两步与 npm 一样按已跳过展示，有 package.json 时照常执行。
+const f_STEPS = ['main-test', 'writeback', 'pack', 'push-main', 'push-dev', 'released', 'npm'];
 
 // 远端模拟（环境边界）：见 scripts/tests/lib/publish-remote.mjs——内存 Git 没有传输能力，挂不了
 // 真正的本地裸仓库，所以用「git 命令」边界上的极简远端代替（i_createPublishRemote 建句柄、
@@ -121,8 +123,11 @@ test('SC-01 发布按顺序推送 main 和 dev 后才置为已发布', async fun
   assert.equal(f.remote.refs.dev, f.heads.dev, '远端 dev 应为本地 dev 提交');
   // 预期 4：版本记录已置为已发布
   assert.ok(f_versionRecord(f).release?.confirmedAt, '推送成功后版本记录应有发布确认');
-  // 预期 5：步骤清单逐项状态——未配置 test 脚本与 npm 的两步已跳过，其余成功
-  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'skipped', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'skipped' }, '步骤状态应逐项反映实际结果');
+  // 预期 5：步骤清单逐项状态——未配置 test 脚本、没有 package.json（写回并提交、打包）与未配置 npm 的步骤已跳过，其余成功
+  const keys = f.page.locator('[data-rel-ver] li[data-rel-step]');
+  await keys.first().waitFor({ state: 'visible' });
+  assert.deepEqual(await keys.evaluateAll(list => list.map(li => li.dataset.relStep)), f_STEPS, '动作清单应按顺序显示七步（含写回并提交、打包）');
+  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'skipped', writeback: 'skipped', pack: 'skipped', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'skipped' }, '步骤状态应逐项反映实际结果');
   // 预期 6：全程不触发官网构建类请求
   assert.equal(f.environment.http.requests.filter(r => /site|homepage/.test(r.path) && r.method === 'POST').length, 0, '发布不触发官网构建类请求');
 });
@@ -137,7 +142,7 @@ test('SC-02 远端 main 有新提交时拒绝推送并可重试', async function
   assert.deepEqual(f_pushedBranches(f), ['main'], 'main 被拒后不得推送 dev');
   // 预期 2：发布页签显示远端拒绝的原因
   assert.match(await f_failureReason(f, "SC-02 远端 main 有新提交时拒绝推送并可重试：f.page.locator('[data-rel-ver] [role=\"alert\"]')"), /fetch first/, '推送被拒时应显示远端拒绝的原因');
-  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'skipped', 'push-main': 'failed', 'push-dev': 'pending', released: 'pending', npm: 'skipped' }, '失败步骤之后的步骤应未执行');
+  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'skipped', writeback: 'skipped', pack: 'skipped', 'push-main': 'failed', 'push-dev': 'pending', released: 'pending', npm: 'skipped' }, '失败步骤之后的步骤应未执行');
   // 输入：解决远端分歧后重试（重新检查并确认）
   f.remote.diverged.clear();
   f.remote.refs.main = f.heads.main;
@@ -238,7 +243,11 @@ test('SC-08 main 全量测试失败后不推送', async function testMainTestFai
   assert.deepEqual(f_pushedBranches(f), [], '测试失败后不得推送');
   // 预期 1b：发布失败并显示测试失败
   assert.match(await f_failureReason(f, "SC-08 main 全量测试失败后不推送：f.page.locator('[data-rel-ver] [role=\"alert\"]')"), /示例用例/, '测试失败时应显示失败用例');
-  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'failed', 'push-main': 'pending', 'push-dev': 'pending', released: 'pending', npm: 'skipped' }, '测试失败后其余步骤应未执行');
+  // 预期 1c（REQ-20261212-005）：动作清单七步里，写回并提交、打包排在 main 全量测试之后且都未开始
+  const keys = f.page.locator('[data-rel-ver] li[data-rel-step]');
+  await keys.first().waitFor({ state: 'visible' });
+  assert.deepEqual(await keys.evaluateAll(list => list.map(li => li.dataset.relStep)), f_STEPS, '测试失败后动作清单应显示七步（含写回并提交、打包）');
+  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'failed', writeback: 'pending', pack: 'pending', 'push-main': 'pending', 'push-dev': 'pending', released: 'pending', npm: 'skipped' }, '测试失败后其余步骤应未执行');
 });
 
 /** 场景：main 全量测试失败且有多个失败用例时，失败原因用「、」连接逐个列出全部失败用例名（BUG-20261203-010
@@ -258,7 +267,7 @@ test('SC-15 全量测试失败原因逐个列出多个失败用例名', async fu
   // 预期 2：失败原因逐个列出三个用例名，用「、」连接
   assert.match(await f_failureReason(f, "SC-15 全量测试失败原因逐个列出多个失败用例名：f.page.locator('[data-rel-ver] [role=\"alert\"]')"), /示例用例甲、示例用例乙、示例用例丙/, '多个失败用例名应逐个列出并用「、」连接');
   // 预期 3：main-test 失败，其余步骤未执行
-  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'failed', 'push-main': 'pending', 'push-dev': 'pending', released: 'pending', npm: 'skipped' }, '测试失败后其余步骤应未执行');
+  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'failed', writeback: 'pending', pack: 'pending', 'push-main': 'pending', 'push-dev': 'pending', released: 'pending', npm: 'skipped' }, '测试失败后其余步骤应未执行');
 });
 
 /** 场景：main 全量测试失败且失败用例超过 5 个时，失败原因列出前 5 个用例名并以「等 N 个」收尾（不无限刷屏，
@@ -320,7 +329,7 @@ test('SC-09 置为已发布后才上传 npm', async function testNpmUploadHappen
   assert.equal(f_npmCalls('publish').length, 1, '确认后恰好一次 npm 上传');
   assert.deepEqual(releasedAtUpload, [true], 'npm 上传时版本必须已置为已发布');
   // 预期 3：上传成功后 npm 一步显示成功，主按钮为「已发布」
-  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'skipped', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'done' }, 'npm 成功时各步状态');
+  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'skipped', writeback: 'done', pack: 'done', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'done' }, 'npm 成功时各步状态');
   await expect(f.page.locator('[data-rel-publish]'), "SC-09 置为已发布后才上传 npm：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
 });
 
@@ -343,7 +352,7 @@ test('SC-10 npm 上传失败保留已发布且重试只发 npm', async function 
   assert.equal(await f.page.locator('#bldPublishWrap').count(), 0, 'npm 失败后弹窗应关闭，结果在发布页签显示');
   assert.match(await f_failureReason(f, "SC-10 npm 上传失败保留已发布且重试只发 npm：f.page.locator('[data-rel-ver] [role=\"alert\"]')"), /仓库拒绝上传/, 'npm 失败应显示原因');
   await expect(f.page.locator('[data-rel-publish]'), "SC-10 npm 上传失败保留已发布且重试只发 npm：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
-  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'skipped', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'failed' }, '只有 npm 一步失败');
+  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'skipped', writeback: 'done', pack: 'done', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'failed' }, '只有 npm 一步失败');
   // 输入：点「重试」并再次确认
   await f_retry(f);
   // 预期 3：只再上传 npm，没有再推送，发布完成
@@ -369,7 +378,7 @@ test('SC-12 main 全量测试通过后继续发布', async function testMainTest
   await expect(f.page.locator('[data-rel-publish]'), "SC-12 main 全量测试通过后继续发布：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
   assert.deepEqual(f_pushedBranches(f), ['main', 'dev'], '测试通过后应依次推送 main 与 dev');
   // 预期 3：main 全量测试一步显示成功而不是已跳过
-  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'done', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'skipped' }, '测试通过时 main 全量测试一步应显示成功');
+  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'done', writeback: 'done', pack: 'done', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'skipped' }, '测试通过时 main 全量测试一步应显示成功');
   // 预期 4：版本置为已发布
   assert.ok(f_versionRecord(f).release?.confirmedAt, '测试通过后版本应置为已发布');
 });
