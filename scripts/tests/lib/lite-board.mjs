@@ -194,10 +194,12 @@ function f_seedApi() {
   };
 }
 
-// 用例面 fs 适配：memfs 风格（原 fixture.environment.fs 的既有口径，readItems 等使用）
+// 用例面 fs 适配：memfs 风格（原 fixture.environment.fs 的既有口径，readItems 等使用）；
+// readdirSync 透传 options（含 recursive，REQ-20261211-010 技能目录整体读取用）。
 function f_envFs() {
   return {
     listDir: (p) => liteFs.readdirSync(p),
+    readdirSync: (p, options) => liteFs.readdirSync(p, options),
     readTextFile: (p) => liteFs.readFileSync(p, 'utf8'),
     writeTextFile: (p, text) => { liteFs.mkdirSync(path.dirname(p), { recursive: true }); liteFs.writeFileSync(p, text); },
     exists: (p) => { try { liteFs.statSync(p); return true; } catch { return false; } },

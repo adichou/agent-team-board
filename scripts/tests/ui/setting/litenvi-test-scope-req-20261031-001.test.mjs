@@ -28,13 +28,28 @@ async function f_createRefine(f) {
   assert.equal(created.status, 200, `任务页开出分析一轮应成功：${JSON.stringify(created.json)}`);
   return created.json;
 }
-// 私有：打包技能说明的路径（REQ-20261201-012 后目标合同由提示词与技能承载，不再看执行规范快照）。
-const f_devSkillPath = () => fileURLToPath(new URL('../../../../skills/litenvi-dev/SKILL.md', import.meta.url));
+// 私有：开发技能说明的目录（REQ-20261201-012 后目标合同由提示词与技能承载，不再看执行规范快照；
+// REQ-20261211-010 技能重组后开发技能改名为 atb-dev 并分文件，登记与验证合同按目录整体核对）。
+const f_devSkillDir = () => fileURLToPath(new URL('../../../../skills/atb-dev/', import.meta.url));
+// 分析技能目录（真实仓库，经内存卷排除透传读取）。
+const f_refineSkillDir = () => fileURLToPath(new URL('../../../../skills/atb-refine/', import.meta.url));
+/** 输入：拼接指定技能目录全部 .md 正文。 */
+function f_skillDirText(f, root) {
+  return f.environment.fs.readdirSync(root, { recursive: true })
+    .map((name) => String(name).split('\\').join('/'))
+    .filter((name) => name.toLowerCase().endsWith('.md'))
+    .sort()
+    .map((name) => f.environment.fs.readTextFile(`${root}${name}`))
+    .join('\n');
+}
+/** 输入：拼接 atb-dev 技能目录全部 .md 正文。 */
 
 /**
- * 场景：清单引入 litenvi-node 后，开发主调度和领取规范明确对应的测试范围。
+ * 场景：清单引入 litenvi-node 后，开发主调度和交付技能明确对应的测试范围。
  * 输入：【文件】Node 项目与一条 planned 需求；【文件】分别未引入、引入 litenvi-node；【Agent】创建和领取开发任务。
- * 预期：引入后明确无需运行全量用例，同时保留 lint 与本单测试要求；未引入不增加全量豁免。
+ * 预期：引入后交付给执行者的技能文件写明无需全量、保留 lint 与本单测试要求，主调度给出 atb-dev
+ * 技能文件路径；未引入不增加全量豁免（REQ-20261031-001；修订依据 REQ-20261211-010 SPEC-16：
+ * 范围策略文字移入 atb-dev/v2.md，提示词只保留判定结果与技能文件路径）。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-SCOPE-01 引入后明确无需运行全量用例', async function testLitenviExplicitTestScope(t) {
@@ -44,12 +59,12 @@ test('SC-LITENVI-SCOPE-01 引入后明确无需运行全量用例', async functi
     const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
     const batch = await f_createDev(f);
     await agent.json(['loop', 'next', '--by', 'litenvi-test-scope']);
-    const skill = f.environment.fs.readTextFile(f_devSkillPath());
 
     // 预期 1：交付给执行者的文本遵循同一范围（项目级策略在主调度提示词；技能说明始终写明
     // litenvi 场景的范围约定，故只在引入分支核对其内容一致）。
     if (enabled) {
-      assert.match(batch.prompt, /只运行 lint 静态扫描和本需求或 Bug 所涉及的测试用例，无需运行全量用例/, '引入后的主调度应明确无需全量，仅运行 lint 和本单测试');
+      const skill = f_skillDirText(f, f_devSkillDir());
+      assert.ok(batch.prompt.includes('atb-dev/v2.md'), '引入后的主调度应给出 atb-dev/v2.md 技能文件路径');
       assert.match(skill, /lint 静态扫描.*本需求或 Bug 所涉及的测试用例.*无需运行全量用例/, '引入后的开发技能说明应明确无需全量，仅运行 lint 和本单测试');
     } else {
       assert.doesNotMatch(batch.prompt, /无需运行全量用例/, '未引入时主调度不能获得全量测试豁免');
@@ -58,9 +73,10 @@ test('SC-LITENVI-SCOPE-01 引入后明确无需运行全量用例', async functi
 });
 
 /**
- * 场景：引入 litenvi 后，AI 分析领取规格变更需求时收到受影响用例说明与直接修订要求。
+ * 场景：引入 litenvi 后，AI 分析的交付技能写明受影响用例说明与直接修订要求。
  * 输入：【文件】引入 litenvi-node 的 Node 项目与一条 accepted 需求；【Agent】创建并领取分析任务。
- * 预期：主调度与领取指令要求先在用例文档说明影响，再直接修改受影响用例。
+ * 预期：交付技能（atb-refine/v2.md）要求先在用例文档说明影响、再直接修改受影响用例；主调度与
+ * 领取指令给出 atb-refine 技能文件路径（REQ-20261031-001；修订依据 REQ-20261211-010 SPEC-16）。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-SCOPE-02 分析说明规格影响并直接修改用例', async function testAnalysisRevisesAffectedCases(t) {
@@ -70,13 +86,16 @@ test('SC-LITENVI-SCOPE-02 分析说明规格影响并直接修改用例', async 
   const batch = await f_createRefine(f);
   const run = await agent.json(['refine', 'next', '--by', 'analysis-case-impact']);
 
-  // 预期 1：两个执行入口均明确记录受影响用例及变更依据。
-  assert.match(batch.prompt, /规格影响.*用例.*test-cases\.md.*用例编号.*影响.*修订原因/, '分析主调度应要求在用例文档逐项说明规格影响与修订依据');
-  assert.match(run.testingInstructions, /规格影响.*用例.*test-cases\.md.*用例编号.*影响.*修订原因/, '分析领取结果应包含同一影响说明要求');
+  // 输入：交付给分析执行者的技能文件（atb-refine 目录整体）。
+  const skillText = f_skillDirText(f, f_refineSkillDir());
+
+  // 预期 1：主调度与领取指令给出 atb-refine 技能文件路径，影响说明要求在技能文件里。
+  assert.ok(batch.prompt.includes('atb-refine/v2.md'), '分析主调度应给出 atb-refine/v2.md 技能文件路径');
+  assert.ok(run.testingInstructions.includes('atb-refine/v2.md'), '分析领取结果应携带同一技能文件路径');
+  assert.match(skillText, /规格影响.*用例.*test-cases\.md.*用例编号.*影响.*修订原因/, '分析技能应要求在用例文档逐项说明规格影响与修订依据');
 
   // 预期 2：影响说明后直接修订用例，不将实际修改推到开发阶段。
-  assert.match(batch.prompt, /随后直接修改受影响的可执行用例/, '分析主调度应要求直接修改受影响的可执行用例');
-  assert.match(run.testingInstructions, /随后直接修改受影响的可执行用例/, '分析执行者应实际修订用例，不能只写说明');
+  assert.match(skillText, /随后直接修改受影响的可执行用例/, '分析技能应要求直接修改受影响的可执行用例');
 });
 
 /**
@@ -91,25 +110,25 @@ test('SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通�
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   const batch = await f_createDev(f);
   await agent.json(['loop', 'next', '--by', 'development-integrity']);
-  const spec = f.environment.fs.readTextFile(f_devSkillPath());
+  const spec = f_skillDirText(f, f_devSkillDir());
 
-  // 预期 1：为通过而篡改用例或 lint 规则的路径被明确禁止。
-  assert.match(batch.prompt, /绝对不允许通过删减或修改用例.*让用例通过/, '开发主调度应明确禁止删改用例换取通过');
+  // 预期 1：主调度给出 atb-dev 技能文件路径；禁止篡改用例或 lint 规则的约束在技能文件里。
+  assert.ok(batch.prompt.includes('atb-dev/v2.md'), '开发主调度应给出 atb-dev/v2.md 技能文件路径');
   assert.match(spec, /绝对不允许通过删减或修改用例.*让用例通过/, '开发执行规范应明确禁止删改用例换取通过');
-  assert.match(batch.prompt, /绝对不允许通过修改.*lint 规则.*让 lint 通过/, '开发主调度应明确禁止调整 lint 规则换取通过');
   assert.match(spec, /绝对不允许通过修改.*lint 规则.*让 lint 通过/, '开发执行规范应明确禁止调整 lint 规则换取通过');
 
-  // 预期 2：用例问题归分析修订，开发不再被指示自行补齐或删改已确认用例（项目级策略在主调度提示词；
-  // 技能与提示词均不得残留自行改用例、改规则的旧要求）。
-  assert.match(batch.prompt, /用例缺失.*先(?:返回|交回) AI 分析阶段.*用例修订.*继续开发/, '用例缺失或规格不一致应先返回分析修订后再开发');
-  assert.doesNotMatch(batch.prompt + spec, /缺失或不完整的用例先补齐并跑红/, '交付给开发的文本不能残留自行补齐用例的旧要求');
-  assert.doesNotMatch(batch.prompt + spec, /test-cases\.md 补用例跑红|先补用例跑红/, '引入后的开发指引不能继续指示开发执行者修改用例');
+  // 预期 2：用例问题归分析修订，交付文本不得残留自行补齐或删改已确认用例的旧要求。
+  assert.match(spec, /用例缺失.*先(?:返回|交回) AI 分析阶段.*用例修订.*继续开发/, '用例缺失或规格不一致应先返回分析修订后再开发');
+  assert.doesNotMatch(spec, /缺失或不完整的用例先补齐并跑红/, '交付给开发的文本不能残留自行补齐用例的旧要求');
+  assert.doesNotMatch(spec, /test-cases\.md 补用例跑红|先补用例跑红/, '引入后的开发指引不能继续指示开发执行者修改用例');
 });
 
 /**
- * 场景：引入 litenvi 后，两阶段任务指向可直接读取的各自技能文件；未引入保持原提示词。
+ * 场景：引入 litenvi 后，两阶段任务指向可直接读取的各自技能文件；未引入给 v1 路径。
  * 输入：【文件】Node 项目、accepted 需求和 planned Bug；【文件】分别未引入、引入 litenvi-node；【Agent】创建并领取两阶段任务。
- * 预期：分析引用 litenvi-refine，开发引用 litenvi-dev，路径来自当前插件且文件可读；未引入不新增技能指令。
+ * 预期：分析引用 atb-refine，开发引用 atb-dev（入口 SKILL.md 与 v2 / tech 文件路径，路径来自当前
+ * 插件且文件可读）；未引入给 v1 文件路径、不出现 litenvi 依赖要求（REQ-20261031-001；
+ * 修订依据 REQ-20261211-010 SPEC-01/04/09/16：技能改名、提示词只给判定结果与文件路径）。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async function testLitenviPhaseSkillEntrypoints(t) {
@@ -121,45 +140,50 @@ test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async functi
     const analysisRun = await agent.json(['refine', 'next', '--by', 'skill-analysis']);
     const development = await f_createDev(f);
     const developmentRun = await agent.json(['loop', 'next', '--by', 'skill-development']);
-    const spec = f.environment.fs.readTextFile(f_devSkillPath());
-    const refinePath = fileURLToPath(new URL('../../../../skills/litenvi-refine/SKILL.md', import.meta.url));
-    const devPath = fileURLToPath(new URL('../../../../skills/litenvi-dev/SKILL.md', import.meta.url));
+    const spec = f_skillDirText(f, f_devSkillDir());
+    const refinePath = fileURLToPath(new URL('../../../../skills/atb-refine/SKILL.md', import.meta.url));
+    const devPath = fileURLToPath(new URL('../../../../skills/atb-dev/SKILL.md', import.meta.url));
 
     // 预期 1：技能路由属于实际阶段，主调度给执行者的路径可读取（loop 世界 worker 会话拿到的
     // 就是主调度粘贴的提示词；分析领取指令同样携带同一技能路径）。
     if (enabled) {
-      assert.ok(analysis.prompt.includes(`litenvi-refine skill：${refinePath}`), '分析主调度应给出当前插件的 refine 技能路径');
-      assert.ok(analysisRun.testingInstructions.includes(`litenvi-refine skill：${refinePath}`), '分析领取指令应携带相同 refine 技能路径');
-      assert.ok(development.prompt.includes(`litenvi-dev skill：${devPath}`), '开发主调度应给出当前插件的 dev 技能路径');
+      assert.ok(analysis.prompt.includes(refinePath) && analysis.prompt.includes('atb-refine/v2.md'), '分析主调度应给出当前插件的 atb-refine 入口与 v2 技能路径');
+      assert.ok(analysisRun.testingInstructions.includes(refinePath), '分析领取指令应携带相同 atb-refine 技能路径');
+      assert.ok(development.prompt.includes(devPath) && development.prompt.includes('atb-dev/v2.md'), '开发主调度应给出当前插件的 atb-dev 入口与 v2 技能路径');
       assert.doesNotThrow(() => f.environment.fs.readTextFile(refinePath), undefined, '分析提示词引用的技能文件必须可读取');
       assert.doesNotThrow(() => f.environment.fs.readTextFile(devPath), undefined, '开发提示词引用的技能文件必须可读取');
     } else {
-      assert.doesNotMatch(analysis.prompt, /litenvi-refine skill：/, '未引入时分析不能新增 litenvi 技能要求');
-      assert.doesNotMatch(development.prompt, /litenvi-dev skill：/, '未引入时开发不能新增 litenvi 技能要求');
+      assert.ok(development.prompt.includes('atb-dev/v1.md'), '未引入时开发提示词应给 atb-dev/v1.md 路径');
+      assert.ok(analysisRun.testingInstructions.includes('atb-refine/v1.md'), '未引入时分析领取指令应给 atb-refine/v1.md 路径');
+      assert.doesNotMatch(development.prompt, /引入 litenvi-node/, '未引入时开发不能新增 litenvi 依赖要求');
+      assert.doesNotMatch(development.prompt + analysisRun.testingInstructions, /skills\/(?:atb-refine|atb-dev)\/v2\.md/, '未引入时不给 v2 技能路径');
     }
   }
 });
 
 /**
- * 场景：litenvi 分析任务按背景、痛点、规格顺序完善，并对缺失用户信息发起引导。
+ * 场景：分析任务按背景、痛点、规格顺序完善，并对缺失用户信息发起引导。
  * 输入：【文件】引入 litenvi-node 的 Node 项目与 accepted 需求；【Agent】创建和领取分析任务。
- * 预期：两个入口要求引导补充、正常流程先于异常流程、提供界面设计，再按规格维度统计和分组用例。
+ * 预期：主调度与领取指令给出 atb-refine 技能文件路径，三段式与用例组织要求在交付技能文件里
+ * （REQ-20261031-001；修订依据 REQ-20261211-010 SPEC-16：策略文字移入技能文件）。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-SCOPE-05 分析三段式及规格到用例的顺序', async function testStructuredAnalysisInstructions(t) {
-  // 输入：清单引入 litenvi 后读取实际交付的分析指令。
+  // 输入：清单引入 litenvi 后读取实际交付的分析指令与技能文件。
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })], seed: f_seedNodeProject(true) }));
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   const batch = await f_createRefine(f);
   const run = await agent.json(['refine', 'next', '--by', 'structured-analysis']);
+  const skillText = f_skillDirText(f, f_refineSkillDir());
 
-  // 预期 1：主调度与领取要求明确相同的文档和引导顺序。
-  assert.match(batch.prompt, /背景 → 痛点 → 规格/, '主调度应明确三段式分析顺序');
-  assert.match(run.testingInstructions, /背景 → 痛点 → 规格/, '分析执行者应收到同一三段式要求');
-  assert.match(run.testingInstructions, /用户输入.*不足.*引导.*refine hold/, '背景或痛点不足应通过现有引导通道补充用户信息');
-  assert.match(batch.prompt, /先正常流程，后异常流程/, '规格必须先正常流程、后异常流程');
-  assert.match(run.testingInstructions, /涉及界面调整.*界面设计.*ui-demo\.html/, '涉及界面调整应要求设计与可交互演示');
-  assert.match(run.testingInstructions, /先写用例统计，再按规格维度分组.*用例/, '用例文档必须先统计、再按规格维度组织用例');
+  // 预期 1：主调度与领取指令给出 atb-refine 技能文件路径；三段式与用例组织要求在交付技能文件里。
+  assert.ok(batch.prompt.includes('atb-refine/v2.md'), '分析主调度应给出 atb-refine/v2.md 技能文件路径');
+  assert.ok(run.testingInstructions.includes('atb-refine/v2.md'), '分析执行者领取指令应携带同一技能文件路径');
+  assert.match(skillText, /背景 → 痛点 → 规格/, '分析技能应明确三段式分析顺序');
+  assert.match(skillText, /用户输入.*不足.*引导.*refine hold/, '背景或痛点不足应通过现有引导通道补充用户信息');
+  assert.match(skillText, /先正常流程，后异常流程/, '规格必须先正常流程、后异常流程');
+  assert.match(skillText, /涉及界面调整.*界面设计.*ui-demo\.html/, '涉及界面调整应要求设计与可交互演示');
+  assert.match(skillText, /先写用例统计，再按规格维度分组.*用例/, '用例文档必须先统计、再按规格维度组织用例');
 });
 
 /**

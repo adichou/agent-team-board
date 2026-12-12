@@ -1,8 +1,9 @@
-// 覆盖面：交付给 Agent 的分析技能文件（skills/litenvi-refine/SKILL.md）中四道固定检查的守护
+// 覆盖面：交付给 Agent 的分析技能文件（skills/atb-refine/SKILL.md）中四道固定检查的守护
 //（REQ-20261211-005）：写规格或预期行为前列全影响通道、写用例前按控件列用例清单、造测试数据用真实形状、
 // Bug 根因分析调用链，以及「所有条目分析时的固定步骤」定位与「名字相近接口不做专项检查」边界说明。
 // 这些用例只读取技能原文并断言文字要求，不驱动任何 atb 命令，所以放在 config 分区
-//（按技能目录名命名的约定守护文件，写法与同目录 litenvi-dev.test.mjs 一致）。
+//（按技能目录名命名的约定守护文件，写法与同目录 atb-dev.test.mjs 一致；REQ-20261211-010
+// 技能改名后守护文件与读取路径随迁移更新，四道检查正文仍在分析技能入口 SKILL.md，断言不变）。
 // 读取经 litenvi-node 的 lite-fs 门面并完成 t_mock 装配（排除仓库根透传真实技能文件，内存卷不遮蔽），用后清理。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import fs from 'litenvi-node/lite-fs.mjs';
 
 const REAL_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const SKILL_URL = new URL('../../../skills/litenvi-refine/SKILL.md', import.meta.url);
+const SKILL_URL = new URL('../../../skills/atb-refine/SKILL.md', import.meta.url);
 
 // 私有：装配 lite-fs 门面并读取真实分析技能原文；只做装配与读取，断言留在各用例。
 function f_readRefineSkill(t) {
@@ -21,7 +22,7 @@ function f_readRefineSkill(t) {
 
 /**
  * 场景：SC-01 检查分析技能把「列全影响通道」定为写规格或预期行为前的固定步骤（从交付技能原文验证）。
- * 输入：仓库真实交付的 skills/litenvi-refine/SKILL.md 原文。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 原文。
  * 预期：技能写明该步骤发生在写规格或预期行为之前、要求先列影响面，且每个通道要么有规格或预期行为对应、要么写进 test-cases.md 的「未覆盖范围」。
  * 单号：REQ-20261211-005
  */
@@ -43,7 +44,7 @@ test('SC-01 分析技能要求写规格或预期行为前先列全影响通道',
 
 /**
  * 场景：SC-02 检查分析技能含影响通道的两个核对动作（从交付技能原文验证）。
- * 输入：仓库真实交付的 skills/litenvi-refine/SKILL.md 原文。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 原文。
  * 预期：规格标题和正文范围不一致时回头核对；涉及共用存储时在规格里点名，并说明各使用场景下读到什么。
  * 单号：REQ-20261211-005
  */
@@ -63,7 +64,7 @@ test('SC-02 分析技能要求核对规格标题正文范围并点名共用存�
 
 /**
  * 场景：SC-03 检查分析技能把「按控件列用例清单」定为写用例前的固定步骤（从交付技能原文验证）。
- * 输入：仓库真实交付的 skills/litenvi-refine/SKILL.md 原文。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 原文。
  * 预期：新增或改动的每个可点击控件至少有一条「点击后检查独立结果」的用例，「按钮可见」不算数。
  * 单号：REQ-20261211-005
  */
@@ -84,7 +85,7 @@ test('SC-03 分析技能要求每个可点击控件有点击后检查独立结�
 
 /**
  * 场景：SC-04 检查分析技能含按控件列清单的两个补充动作（从交付技能原文验证）。
- * 输入：仓库真实交付的 skills/litenvi-refine/SKILL.md 原文。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 原文。
  * 预期：照搬兄弟功能实现的部分按兄弟功能用例清单逐条核对；「复制 / 保存 / 导出」类操作的用例要包含取不到内容的情况，断言不出现成功提示。
  * 单号：REQ-20261211-005
  */
@@ -106,7 +107,7 @@ test('SC-04 分析技能要求兄弟功能清单核对与复制保存导出取�
 
 /**
  * 场景：SC-05 检查分析技能把「测试数据用真实形状」定为造测试数据时的固定步骤（从交付技能原文验证）。
- * 输入：仓库真实交付的 skills/litenvi-refine/SKILL.md 原文。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 原文。
  * 预期：「从工具输出提取信息」的逻辑，测试数据要有真实形状——噪声在前、关键信息在后、长度超过截断阈值，以真实样本为准。
  * 单号：REQ-20261211-005
  */
@@ -129,7 +130,7 @@ test('SC-05 分析技能要求工具输出提取类测试数据用真实形状',
 
 /**
  * 场景：SC-06 检查分析技能要求隔离类用例的前置数据刻意混入应该被隔离的对象（从交付技能原文验证）。
- * 输入：仓库真实交付的 skills/litenvi-refine/SKILL.md 原文。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 原文。
  * 预期：技能写明隔离类用例的前置数据要刻意混入应该被隔离的对象。
  * 单号：REQ-20261211-005
  */
@@ -147,7 +148,7 @@ test('SC-06 分析技能要求隔离类用例前置数据混入应被隔离的�
 
 /**
  * 场景：SC-07 检查分析技能把「调用链分析」定为 Bug 条目定位根因时的固定步骤（从交付技能原文验证）。
- * 输入：仓库真实交付的 skills/litenvi-refine/SKILL.md 原文。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 原文。
  * 预期：把涉及函数的上下文调用链分析清楚；发现其他使用点有问题或写法有误时和用户确认三选一——本单修、单独登记、写明不修的原因。
  * 单号：REQ-20261211-005
  */
@@ -168,7 +169,7 @@ test('SC-07 分析技能要求 Bug 根因分析调用链并对其他使用点问
 
 /**
  * 场景：SC-08 检查分析技能把四道检查定位为所有条目分析时的固定步骤（从交付技能原文验证）。
- * 输入：仓库真实交付的 skills/litenvi-refine/SKILL.md 原文。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 原文。
  * 预期：四道检查作为所有条目分析时的固定步骤写入：步骤一至三适用于所有条目（不限需求或 Bug，不限限制类、隔离类），步骤四适用于 Bug 条目。
  * 单号：REQ-20261211-005
  */
@@ -187,7 +188,7 @@ test('SC-08 分析技能把四道检查定位为所有条目分析时的固定�
 
 /**
  * 场景：SC-09 检查分析技能写明「名字相近但行为不同的接口不做专项检查」的边界（从交付技能原文验证）。
- * 输入：仓库真实交付的 skills/litenvi-refine/SKILL.md 原文。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 原文。
  * 预期：技能写明这一明确不做决定——名字相近但行为不同的接口不做专项检查，防止误分析、误报太多。
  * 单号：REQ-20261211-005
  */

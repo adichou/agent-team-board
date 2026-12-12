@@ -33,6 +33,24 @@ const f_DOC_REL = `agent-team-board/data/requirements/${f_ID}`;
 const f_STATUS = `${f_BOARD}/runtime/status/${f_ID}.json`;
 const f_LOCK = `${f_BOARD}/runtime/.locks/${f_ID}.lock`;
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
+// REQ-20261211-010 技能重组：开发技能改名为 atb-dev 并按 SKILL/core/v1/v2/tech 分文件，规格映射
+// 合同分散在多份文档——按技能目录整体拼接核对（真源随插件分发，进包由 pack 用例验证）。
+function f_packSkillText(dirName) {
+  let names = [];
+  try {
+    names = fs.readdirSync(path.join(f_REPOSITORY, 'skills', dirName), { recursive: true });
+  } catch {
+    return '';
+  }
+  return names
+    .map((name) => String(name).split(path.sep).join('/'))
+    .filter((name) => name.toLowerCase().endsWith('.md'))
+    .sort()
+    .map((name) => {
+      try { return fs.readFileSync(path.join(f_REPOSITORY, 'skills', dirName, name), 'utf8'); } catch { return ''; }
+    })
+    .join('\n');
+}
 const f_FILE = 'scripts/tests/bin/tasks/sample-req-20261201-095.test.mjs';
 
 // 样本测试文件的导入区：样本用例经真实 CLI 帮助命令取得退出码后断言。
@@ -464,21 +482,21 @@ test('SC-08 试运行列出映射问题且不产生任何副作用', async funct
 
 /**
  * 场景：SC-09 开发指引说明上报会核对规格映射，经真实 CLI 创建、领取开发任务并读取交付技能。
- * 输入：【文件】已计划条目；【命令】atb batch create、batch next，读取执行规范文件与 litenvi-dev 技能。
- * 预期：主调度提示词、开发执行规范与 litenvi-dev 技能都写明：开发上报会核对规格映射，不通过会列出编号，补齐后重新上报；开发阶段新增或修改 README 规格同样要有用例对应。
+ * 输入：【文件】已计划条目；【命令】atb batch create、batch next，读取执行规范文件与 atb-dev 技能。
+ * 预期：主调度提示词、开发执行规范与 atb-dev 技能都写明：开发上报会核对规格映射，不通过会列出编号，补齐后重新上报；开发阶段新增或修改 README 规格同样要有用例对应。
  * 单号：REQ-20261201-003。
  */
 test('SC-09 开发指引说明上报会核对规格映射', async function testDevGuidanceDescribesReportMappingCheck(t) {
-  // 输入：SPEC-07，读取真实 batch create 的提示词、batch next 返回的执行规范文件与 litenvi-dev 技能。
+  // 输入：SPEC-07，读取真实 batch create 的提示词、batch next 返回的执行规范文件与 atb-dev 技能（REQ-20261211-010 技能重组后按 atb-dev 目录整体核对）。
   const { agent } = f_world(t);
   // REQ-20261201-012：调度提示词入口为 atb loop prompt（映射合同在提示词的 litenvi 指引里）。
   const promptResult = await agent.run(['loop', 'prompt', '--json']);
   assert.equal(promptResult.code, 0, `读取开发调度提示词应成功：${promptResult.err}`);
   const prompt = JSON.parse(promptResult.out).prompt;
-  const skill = fs.readFileSync(path.join(f_REPOSITORY, 'skills/litenvi-dev/SKILL.md'), 'utf8');
+  const skill = f_packSkillText('atb-dev');
 
   // 预期：真正交付给开发执行者的文字都说明上报核对规格映射及补齐重报的办法。
-  for (const [name, text] of [['开发调度提示词', prompt], ['litenvi-dev 技能', skill]]) {
+  for (const [name, text] of [['开发调度提示词', prompt], ['atb-dev 技能', skill]]) {
     assert.match(text, /上报[\s\S]{0,80}规格映射/, `${name}应说明开发上报会核对规格映射`);
     assert.match(text, /补齐[\s\S]{0,60}重新上报/, `${name}应说明补齐后重新上报`);
     assert.match(text, /(新增|修改)[\s\S]{0,30}README[\s\S]{0,20}规格|README[\s\S]{0,20}规格[\s\S]{0,40}(新增|修改)/, `${name}应说明开发阶段新增或修改 README 规格同样要有用例对应`);
