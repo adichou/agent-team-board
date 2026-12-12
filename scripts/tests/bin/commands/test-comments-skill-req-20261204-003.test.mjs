@@ -10,11 +10,13 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_resetHookWorld, i_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';
 import { i_packAtbSnapshot } from '../../lib/npm-atb-snapshot.mjs';
 
-const f_DOC = 'skills/litenvi-refine/references/test-comments.md';
+// REQ-20261211-010 技能重组：通用规范迁至 skills/references/test-comments.md；主技能改名为
+// atb-req，分析技能改名为 atb-refine，本体测试规范随主技能迁至 skills/atb-req/atb-test-writing.md。
+const f_DOC = 'skills/references/test-comments.md';
 const f_TITLE = '# 测试用例注释通用规范';
-const f_MAIN_SKILL = 'skills/agent-team-board/SKILL.md';
-const f_REFINE_SKILL = 'skills/litenvi-refine/SKILL.md';
-const f_ATB_SPEC = 'skills/agent-team-board/atb-test-writing.md';
+const f_MAIN_SKILL = 'skills/atb-req/SKILL.md';
+const f_REFINE_SKILL = 'skills/atb-refine/SKILL.md';
+const f_ATB_SPEC = 'skills/atb-req/atb-test-writing.md';
 
 // 私有：取文档里的站内相对链接（去掉锚点，排除外网地址），供用例逐个判断是否有效。
 function f_relativeLinks(text) {
@@ -41,7 +43,7 @@ function f_pack(t) {
 /**
  * 场景：SC-01 模拟 npm pack 生成分发包，检查通用注释规范的收录与真源唯一。
  * 输入：【文件】真实项目根与发布清单；【命令】模拟 npm pack。
- * 预期：包内包含 skills/litenvi-refine/references/test-comments.md 且标题正确；包内含该标题正文的 .md 只有这一份。
+ * 预期：包内包含 skills/references/test-comments.md 且标题正确；包内含该标题正文的 .md 只有这一份。
  * 单号：REQ-20261204-003
  */
 test('SC-01 分发包收录通用注释规范文档且真源唯一', function testGenericDocShippedOnce(t) {
@@ -115,7 +117,7 @@ test('SC-03 通用规范提供 node:test 与 Swift @Test 双语言示例', funct
 /**
  * 场景：SC-04 读取三份入口文档的站内相对链接，检查都落到同一份通用规范。
  * 输入：【文件】真实项目根；【命令】模拟 npm pack。
- * 预期：主技能 SKILL.md、litenvi-refine SKILL.md、atb-test-writing.md 都有解析到 test-comments.md 的站内链接，落点正文标题正确。
+ * 预期：主技能（atb-req）SKILL.md、分析技能（atb-refine）SKILL.md、atb-test-writing.md 都有解析到 references/test-comments.md 的站内链接，落点正文标题正确（路径随 REQ-20261211-010 技能重组更新）。
  * 单号：REQ-20261204-003
  */
 test('SC-04 三个入口文档链接到同一份通用规范', function testEntriesLinkSameGenericDoc(t) {
@@ -160,7 +162,7 @@ test('SC-05 四份文档的站内链接在分发包内全部有效', function te
 });
 
 /**
- * 场景：SC-06 读取本体测试规范与通用规范，检查抽取后本体专属要求仍保留且新增通用规范入口。
+ * 场景：SC-06 读取本体测试规范与通用规范，检查抽取后本体专属要求仍保留且新增通用规范入口（REQ-20261211-010 后通用设计原则进一步抽至 references/test-writing.md，本体规范只留专属要求，本条仅守护注释规范链接与专属要求）。
  * 输入：【文件】真实项目根；【命令】模拟 npm pack。
  * 预期：atb-test-writing.md 保留 no-missing-test-comment、no-invalid-test-assertions、code-ref 语法、具名回调与单号要求，并有链接指向通用规范。
  * 单号：REQ-20261204-003

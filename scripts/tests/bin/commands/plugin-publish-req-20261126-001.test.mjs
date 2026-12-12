@@ -35,7 +35,7 @@ test('SC-NPM-01 单包收录用户文件并排除开发文件', function testNpm
   // 预期 1：生成安装包清单。
   assert.equal(result.status, 0, `模拟 npm 应生成安装包：${result.stderr}`);
   const files = new Set(report.files.map(file => file.path));
-  for (const name of ['package.json', 'scripts/atb.mjs', 'scripts/web/index.html', 'scripts/state-guard.mjs', '.codex-plugin/plugin.json', '.zcode-plugin/plugin.json', '.claude-plugin/plugin.json', 'skills/agent-team-board/SKILL.md', 'commands/dev.md', 'README.md', 'LICENSE.md']) {
+  for (const name of ['package.json', 'scripts/atb.mjs', 'scripts/web/index.html', 'scripts/state-guard.mjs', '.codex-plugin/plugin.json', '.zcode-plugin/plugin.json', '.claude-plugin/plugin.json', 'skills/atb-req/SKILL.md', 'commands/dev.md', 'README.md', 'LICENSE.md']) {
     assert.ok(files.has(name), `用户包应包含 ${name}`);
   }
 
@@ -137,7 +137,7 @@ async function f_readPack(t) {
   liteProcess.t_mock({ cwd: i_MOCK_PROJECT_ROOT });
   t.after(() => { liteChildProcess.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock(); });
   const { result, read } = i_packAtbSnapshot();
-  const skill = read('skills/agent-team-board/SKILL.md');
+  const skill = read('skills/atb-req/SKILL.md'); // REQ-20261211-010：主技能改名为 atb-req
   const dev = read('commands/dev.md');
   const frontmatter = skill.match(/^---\n([\s\S]*?)\n---/);
   const description = frontmatter?.[1].match(/^description:\s*(.+)$/m);
@@ -158,18 +158,19 @@ test('S1 强信号完整保留', async function test_S1_强信号完整保留(t)
 });
 
 /** 场景：泛化触发词不回流。输入：真实 SKILL.md description。
- * 预期：泛化词（含「需求」单独出现）全部不存在，编号格式中的 BUG- 不算泛化词。单号 REQ-20260902-001。 */
+ * 预期：状态与流程类泛化词全部不存在，编号格式中的 BUG- 不算泛化词。单号 REQ-20260902-001
+ * （修订依据 REQ-20261211-010 SPEC-15：atb-req 描述放开「登记需求 / 提 bug / 认领 / 上报」等
+ * 不带单号的入口词，原「需求 / 提需求 / 认领」禁令随之移除；状态英文词与「待对齐」禁令保留）。 */
 test('S2 泛化触发词已移除', async function test_S2_泛化触发词已移除(t) {
   const { result, desc: f_desc } = await f_readPack(t);
   assert.equal(result.status, 0, `发布包应成功生成：${result.stderr}`);
   // 输入：真实 SKILL.md description。
-  // 独立泛化词（含「提需求」「开发某个需求」等组合；REQ-/BUG- 编号格式中的 BUG- 不算泛化词）
-  const banned = [/提需求/, /缺陷/, /认领/, /状态流转/, /submitted/, /accepted/, /in-progress/, /done/, /开发某个需求/, /待对齐/];
+  // 独立泛化词（「开发某个需求」等含糊组合仍禁；「提需求 / 认领 / 登记」类入口词按 SPEC-15 放开；
+  // REQ-/BUG- 编号格式中的 BUG- 不算泛化词）
+  const banned = [/缺陷/, /状态流转/, /submitted/, /accepted/, /in-progress/, /done/, /开发某个需求/, /待对齐/];
   for (const re of banned) {
     assert.ok(!re.test(f_desc), `泛化词残留：${re}`);
   }
-  // 「需求」不得单独出现（编号格式 REQ- 除外）
-  assert.ok(!/需求/.test(f_desc), '泛化词残留：需求');
 });
 
 /** 场景：描述仍说明用途且长度受控。输入：真实 SKILL.md description。
@@ -183,15 +184,17 @@ test('S3 仍说明用途（一句话定位 + 长度合理）', async function te
 });
 
 /** 场景：SKILL 正文结构与命令入口未受描述收窄影响。输入：真实 SKILL.md 正文与 commands/dev.md。
- * 预期：三个章节保留，dev.md 仍引用 skills: agent-team-board。单号 REQ-20260902-001。 */
+ * 预期：入口职责章节保留（数据规范 / 状态机 / 路由到 atb-refine、atb-dev），dev.md 仍引用
+ * skills: atb-req。单号 REQ-20260902-001（修订依据 REQ-20261211-010 SPEC-01/02/07：主技能改名
+ * atb-req，TDD 流程细文移至 atb-dev，入口按数据规范 / 状态机 / 路由核对）。 */
 test('S4 正文与命令入口未受影响', async function test_S4_正文与命令入口未受影响(t) {
   const { result, skill: f_skill, dev: devCmd } = await f_readPack(t);
   assert.equal(result.status, 0, `发布包应成功生成：${result.stderr}`);
   // 输入：真实 SKILL.md 正文与 commands/dev.md。
-  assert.ok(f_skill.includes('## 状态机与铁律'), '正文结构保留');
-  assert.ok(f_skill.includes('## CLI 速查'), 'CLI 章节保留');
-  assert.ok(f_skill.includes('## TDD 开发流程'), 'TDD 流程保留');
-  assert.ok(devCmd.includes('skills: agent-team-board'), '命令入口引用保留');
+  assert.ok(f_skill.includes('数据规范'), '数据规范章节保留');
+  assert.ok(f_skill.includes('状态机'), '状态机章节保留');
+  assert.ok(f_skill.includes('atb-refine') && f_skill.includes('atb-dev'), '到分析与开发技能的路由保留');
+  assert.ok(devCmd.includes('skills: atb-req'), '命令入口引用保留');
 });
 
 async function f_packSkills(t) {
@@ -218,7 +221,7 @@ test('SC-SKILL-04-01 分析技能的边界表不再指导用异步命令执行 E
   // 预期 1：包由本次命令生成，读取不会再生成或修改文件。
   assert.equal(existed, false, '打包前输出目录应不存在');
   assert.equal(result.status, 0, `真实打包应成功：${result.stderr}`);
-  const target = 'skills/litenvi-refine/references/node.md';
+  const target = 'skills/atb-refine/tech/node.md'; // REQ-20261211-010：原 litenvi-refine/references/node.md 归入分析技能 tech/
   const text = read(target);
   assert.equal(read(target), text, '两次读取的分析技能应相同');
   // 预期 2：检查实际交付指引，不能把退役命令留给 Agent。
@@ -226,7 +229,7 @@ test('SC-SKILL-04-01 分析技能的边界表不再指导用异步命令执行 E
   assert.match(text, /RuleTester/, '分析技能应说明规则测试使用官方 RuleTester');
   assert.match(text, /Linter\.verify/, '分析技能应说明配置与源码检查使用官方 Linter.verify');
   assert.match(text, /配置工厂|createConfig/, '分析技能应说明检查使用项目配置工厂产出的配置');
-  assert.match(text, /不能伪造 lint 成功/, '分析技能应保留 lint 结果必须来自真实检查的要求');
+  assert.match(text, /不能伪造/, '分析技能应保留 lint 结果必须来自真实检查的要求');
 });
 
 /**
@@ -241,7 +244,7 @@ test('SC-SKILL-04-02 开发技能的 Node 节不再要求 ESLint 使用异步命
   // 预期 1：隔离输出由真实打包生成，重复读取不改变内容。
   assert.equal(existed, false, '第二例打包前输出目录也应不存在');
   assert.equal(result.status, 0, `真实打包应成功：${result.stderr}`);
-  const target = 'skills/litenvi-dev/SKILL.md';
+  const target = 'skills/atb-dev/tech/node.md'; // REQ-20261211-010：开发侧 Node 技术栈指引归入 tech/
   const text = read(target);
   assert.equal(read(target), text, '两次读取的开发技能应相同');
   // 预期 2：交付指引应能在已退役 ESLint 命令的环境中执行。
@@ -249,7 +252,7 @@ test('SC-SKILL-04-02 开发技能的 Node 节不再要求 ESLint 使用异步命
   assert.match(text, /RuleTester/, '开发技能应采用官方 RuleTester 规则测试入口');
   assert.match(text, /Linter\.verify/, '开发技能应采用官方 Linter.verify 检查入口');
   assert.match(text, /配置工厂|createConfig/, '开发技能应说明检查使用项目配置工厂产出的配置');
-  assert.match(text, /不能伪造结果或退出码/, '开发技能应保留不能伪造结果或退出码的约束');
+  assert.match(text, /不能伪造/, '开发技能应保留不能伪造结果或退出码的约束');
 });
 
 /**

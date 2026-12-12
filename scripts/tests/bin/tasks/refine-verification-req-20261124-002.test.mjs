@@ -23,6 +23,24 @@ const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'REQ-20261008-001';
 const f_DOC = `${f_BOARD}/data/requirements/${f_ID}`;
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
+// REQ-20261211-010 技能重组：分析技能改名为 atb-refine 并按 SKILL/core/v1/v2/tech 分文件，核验合同
+// 分散在多份文档——按技能目录整体拼接核对（真源随插件分发，进包由 pack 用例验证）。
+function f_packSkillText(dirName) {
+  let names = [];
+  try {
+    names = fs.readdirSync(path.join(f_REPOSITORY, 'skills', dirName), { recursive: true });
+  } catch {
+    return '';
+  }
+  return names
+    .map((name) => String(name).split(path.sep).join('/'))
+    .filter((name) => name.toLowerCase().endsWith('.md'))
+    .sort()
+    .map((name) => {
+      try { return fs.readFileSync(path.join(f_REPOSITORY, 'skills', dirName, name), 'utf8'); } catch { return ''; }
+    })
+    .join('\n');
+}
 const f_FILE = 'scripts/tests/bin/tasks/sample.test.mjs';
 const f_SOURCE = `import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -649,15 +667,16 @@ test('SC-23 核验拒绝后原运行可重试', async function testRetrySameRun(
 });
 /**
  * 场景：SC-24 分发技能同步核验合同。
- * 输入：【文件】仓库内随插件分发的 skills/litenvi-refine/SKILL.md（atb pack 已随 REQ-20261126-001
+ * 输入：【文件】仓库内随插件分发的 skills/atb-refine/ 目录（原 skills/litenvi-refine/SKILL.md，
+ * REQ-20261211-010 技能重组后改名并分文件，按目录整体核对；atb pack 已随 REQ-20261126-001
  * SPEC-05 删除，分发改由 npm 包收录 skills/ 目录）；真实 CLI 领取一次完善运行作为入口。
- * 预期：交付的 litenvi-refine 技能包含只登记红灯、声明参数和技能行为要求。
- * 单号：REQ-20261124-002；改写依据 BUG-20261201-003。
+ * 预期：交付的 atb-refine 技能包含只登记红灯、声明参数和技能行为要求。
+ * 单号：REQ-20261124-002；改写依据 BUG-20261201-003；修订依据 REQ-20261211-010 SPEC-01/SPEC-10。
  */
 test('SC-24 分发技能同步核验合同', async function testPackedSkillContract(t) {
   // 输入：真实 CLI 领取一次完善运行（入口），再读取仓库内随插件分发的技能说明。
   await f_setup(t);
-  const skill = fs.readFileSync(`${f_REPOSITORY}skills/litenvi-refine/SKILL.md`, 'utf8');
+  const skill = f_packSkillText('atb-refine');
   // 预期：用户实际获得的技能说明完整。
   assert.match(skill, /code-ref-js/, '分发技能必须规定引用块');
   assert.match(skill, /--no-red-tests/, '分发技能应说明无红灯声明参数');

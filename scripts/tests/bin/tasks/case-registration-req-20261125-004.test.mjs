@@ -28,6 +28,24 @@ const f_STATUS = `${f_BOARD}/runtime/status/${f_ID}.json`;
 const f_LOCK = `${f_BOARD}/runtime/.locks/${f_ID}.lock`;
 const f_BASELINE = `${f_BOARD}/runtime/dispatch/baseline/items/${f_ID}.json`;
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
+// REQ-20261211-010 技能重组：分析与开发技能改名为 atb-refine / atb-dev 并按 SKILL/core/v1/v2/tech
+// 分文件，登记合同分散在多份文档——按技能目录整体拼接核对（真源随插件分发，进包由 pack 用例验证）。
+function f_packSkillText(dirName) {
+  let names = [];
+  try {
+    names = fs.readdirSync(path.join(f_REPOSITORY, 'skills', dirName), { recursive: true });
+  } catch {
+    return '';
+  }
+  return names
+    .map((name) => String(name).split(path.sep).join('/'))
+    .filter((name) => name.toLowerCase().endsWith('.md'))
+    .sort()
+    .map((name) => {
+      try { return fs.readFileSync(path.join(f_REPOSITORY, 'skills', dirName, name), 'utf8'); } catch { return ''; }
+    })
+    .join('\n');
+}
 const f_FILE = 'scripts/tests/bin/tasks/sample.test.mjs';
 const f_EXTRA_FILE = 'scripts/tests/bin/tasks/extra.test.mjs';
 const f_OTHER_FILE = 'scripts/tests/bin/tasks/extra-req-20261008-099.test.mjs';
@@ -421,8 +439,8 @@ test('SC-08 再次分析只修订文档时没有新增用例也能完成', async
 /**
  * 场景：SC-09 完善指引说明领取前已有登记不再要求红灯，经真实 CLI 创建、领取完善任务并读取交付技能。
  * 输入：【文件】已接受条目；【命令】atb refine create、refine next；读取项目技能。
- * 预期：调度提示词、领取指令与打包的 litenvi-refine 技能都说明该口径，并保留只登记红灯与护栏不登记的要求。
- * 单号：REQ-20261125-004。
+ * 预期：调度提示词、领取指令与打包的 atb-refine 技能都说明该口径，并保留只登记红灯与护栏不登记的要求。
+ * 单号：REQ-20261125-004（修订依据 REQ-20261211-010 SPEC-01/SPEC-10：技能改名并分文件，按目录整体核对）。
  */
 test('SC-09 完善指引说明领取前已有登记不再要求红灯', async function testRefineGuidanceDescribesExistingRegistrationRule(t) {
   // 输入：SPEC-05，读取真实 create / next 的输出与对应交付技能。
@@ -432,7 +450,7 @@ test('SC-09 完善指引说明领取前已有登记不再要求红灯', async fu
   const next = await agent.run(['refine', 'next', '--by', 'refine-guidance', '--json']);
   assert.equal(next.code, 0, `领取完善任务应成功：${next.err}`);
   const instructions = JSON.parse(next.out).testingInstructions;
-  const skill = fs.readFileSync(path.join(f_REPOSITORY, 'skills/litenvi-refine/SKILL.md'), 'utf8');
+  const skill = f_packSkillText('atb-refine');
 
   // 预期 1：实际交付给执行者的文字都说明领取前已有登记不再要求红灯。
   for (const [name, text] of [['领取指引', instructions], ['打包技能', skill]]) {
@@ -445,9 +463,10 @@ test('SC-09 完善指引说明领取前已有登记不再要求红灯', async fu
 
 /**
  * 场景：SC-10 开发指引要求新增用例登记到用例文档，经真实 CLI 读取开发调度提示词与打包技能。
- * 输入：【文件】已计划条目；【命令】atb loop prompt，读取打包的 litenvi-dev 技能。
+ * 输入：【文件】已计划条目；【命令】atb loop prompt，读取打包的 atb-dev 技能。
  * 预期：开发调度提示词与打包技能都要求开发新增用例登记 code-ref-js 引用块，并说明上报时会检查。
- * 单号：REQ-20261125-004（执行规范不再随批快照登记合同，指引改由提示词与技能承载，见 REQ-20261201-012）。
+ * 单号：REQ-20261125-004（执行规范不再随批快照登记合同，指引改由提示词与技能承载，见 REQ-20261201-012；
+ * 修订依据 REQ-20261211-010 SPEC-01/SPEC-10：技能改名并分文件，按 atb-dev 目录整体核对）。
  */
 test('SC-10 开发指引要求新增用例登记到用例文档', async function testDevGuidanceRequiresRegisteringNewCases(t) {
   // 输入：SPEC-01，读取真实 loop prompt 的提示词与随插件分发的开发技能。
@@ -456,7 +475,7 @@ test('SC-10 开发指引要求新增用例登记到用例文档', async function
   const promptResult = await agent.run(['loop', 'prompt', '--json']);
   assert.equal(promptResult.code, 0, `读取开发调度提示词应成功：${promptResult.err}`);
   const prompt = JSON.parse(promptResult.out).prompt;
-  const skill = fs.readFileSync(path.join(f_REPOSITORY, 'skills/litenvi-dev/SKILL.md'), 'utf8');
+  const skill = f_packSkillText('atb-dev');
 
   // 预期：两处真正交付给开发执行者的文字都写明登记要求和上报检查。
   for (const [name, text] of [['开发调度提示词', prompt], ['打包技能', skill]]) {

@@ -37,8 +37,9 @@ const f_swiftManifest = '// swift-tools-version: 6.0\n'
 /**
  * 场景：litenvi 引入状态由项目清单推导，dependencies 与 devDependencies 等效。
  * 输入：【文件】三个内存世界——dependencies 声明、devDependencies 声明、未声明 litenvi-node；【Agent】创建分析任务。
- * 预期：两种声明形态均注入 litenvi 策略并要求引入 litenvi-node；未声明时不注入任何 litenvi 指令。
- * 单号：REQ-20261031-001。
+ * 预期：两种声明形态均给出判定结果与 atb-refine 的 v2 / tech 文件路径（策略文字不再内联进提示词，
+ * REQ-20261211-010 SPEC-16）；未声明时给 atb-refine/v1.md 路径、不出现引入 litenvi 依赖的要求。
+ * 单号：REQ-20261031-001（修订依据 REQ-20261211-010 SPEC-01/04/09/16）。
  */
 test('SC-LITENVI-01 清单依赖推导引入状态', async function testLitenviManifestDerivation(t) {
   const cases = [
@@ -52,12 +53,15 @@ test('SC-LITENVI-01 清单依赖推导引入状态', async function testLitenviM
       fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, manifest);
     } }));
     const analysis = await f_createRefine(f);
-    // 预期 1：声明即开启——策略注入且指明 Node 库；未声明即关闭——提示词不出现 litenvi。
+    // 预期 1：声明即开启——给出判定与 atb-refine 的 v2 / tech 路径；未声明——给 v1 路径、无依赖要求。
     if (expected) {
-      assert.match(analysis.prompt, /litenvi 项目测试策略（项目清单已引入 litenvi 依赖）/, `${label} 应视为已引入并注入策略`);
-      assert.match(analysis.prompt, /引入 litenvi-node/, `${label} 应要求引入 Node 库`);
+      assert.ok(analysis.prompt.includes('skills/atb-refine/SKILL.md'), `${label} 应视为已引入并给出 atb-refine 入口路径`);
+      assert.ok(analysis.prompt.includes('atb-refine/v2.md'), `${label} 应给出 atb-refine/v2.md 路径`);
+      assert.ok(analysis.prompt.includes('tech/node.md'), `${label} 应给出技术栈文件 tech/node.md 路径`);
+      assert.doesNotMatch(analysis.prompt, /业务通过 lite 门面访问环境/, `${label} 提示词不应再内联策略文字（移入技能文件）`);
     } else {
-      assert.doesNotMatch(analysis.prompt, /litenvi/, `${label} 未引入时提示词不出现 litenvi`);
+      assert.ok(analysis.prompt.includes('atb-refine/v1.md'), `${label} 未引入时应给出 atb-refine/v1.md 路径`);
+      assert.doesNotMatch(analysis.prompt, /引入 litenvi-node/, `${label} 未引入时提示词不要求引入 litenvi-node`);
     }
   }
 });
@@ -65,7 +69,9 @@ test('SC-LITENVI-01 清单依赖推导引入状态', async function testLitenviM
 /**
  * 场景：Node 项目引入 litenvi-node 后，Agent 领取需求分析与 Bug 开发任务。
  * 输入：【文件】package.json（dependencies 声明 litenvi-node）、一条 accepted 需求、一条 planned Bug；【Agent】创建两类任务并领取。
- * 预期：分析要求引入 litenvi-node 并编写可执行 Blackbox 用例；开发以 lint 和本单用例通过为目标；子代理规范包含同一要求。
+ * 预期：分析给出 atb-refine 的 v2 / tech 路径（Blackbox 用例要求移入技能文件）；开发给出 atb-dev 的
+ * v2 / tech 路径，技能文件以 lint 和本单用例通过为目标并使用 litenvi-node（REQ-20261031-001；
+ * 修订依据 REQ-20261211-010 SPEC-04/16：提示词只留判定结果、技术栈与技能文件路径）。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-02 Node 分析与开发提示词贯通', async function testNodeLitenviWorkflow(t) {
@@ -79,17 +85,24 @@ test('SC-LITENVI-02 Node 分析与开发提示词贯通', async function testNod
   const development = await f_createDev(f);
   const developmentRun = await f_agent.json(['loop', 'next', '--by', 'litenvi-development']);
 
-  // 预期 1：主调度与领取后的分析要求一致，不再限制为只改 markdown。
-  assert.match(analysis.prompt, /litenvi-node/, 'Node 分析应明确引入 litenvi-node');
-  assert.match(analysis.prompt, /可执行.*Blackbox/, '分析应编写可执行 Blackbox 测试');
+  // 预期 1：主调度与领取后的分析指令都给出 atb-refine 的入口与 v2 / tech 路径，不再内联策略文字。
+  assert.ok(analysis.prompt.includes('skills/atb-refine/SKILL.md') && analysis.prompt.includes('atb-refine/v2.md'), '分析主调度应给出 atb-refine 入口与 v2 路径');
+  assert.ok(analysis.prompt.includes('tech/node.md'), '分析主调度应给出 tech/node.md 路径');
+  assert.ok(analysisRun.testingInstructions.includes('atb-refine/v2.md'), '分析子代理领取结果应携带同一技能路径');
   assert.doesNotMatch(analysis.prompt, /需求只补 README|design\/test-cases 留待开发阶段|只编辑条目目录下 markdown/, '引入后不应残留仅补文档的限制');
-  assert.match(analysisRun.testingInstructions, /litenvi-node/, '分析子代理领取结果应携带测试要求');
 
-  // 预期 2：开发主调度与交付给开发执行者的技能说明都有 lint 和本单测试目标
-  //（REQ-20261201-012 后目标合同由提示词的 litenvi 指引与 litenvi-dev 技能承载，执行规范快照不再重复）。
-  assert.match(development.prompt, /lint 静态扫描.*本需求或 Bug.*测试用例.*通过/, '开发主调度应明确 lint 与本单测试通过目标');
-  const skill = f.environment.fs.readTextFile(`${f_REPO_ROOT}skills/litenvi-dev/SKILL.md`);
-  assert.match(skill, /lint 静态扫描.*本需求或 Bug.*测试用例.*通过/, '交付给开发执行者的技能说明应包含目标');
+  // 预期 2：开发主调度给出 atb-dev 的入口与 v2 / tech 路径；交付给开发执行者的技能说明有 lint 和
+  // 本单测试目标（REQ-20261201-012 后目标合同由提示词与技能承载；REQ-20261211-010 后按 atb-dev
+  // 目录整体核对，策略文字在 v2 与 tech 文件里）。
+  assert.ok(development.prompt.includes('skills/atb-dev/SKILL.md') && development.prompt.includes('atb-dev/v2.md'), '开发主调度应给出 atb-dev 入口与 v2 路径');
+  assert.ok(development.prompt.includes('tech/node.md'), '开发主调度应给出 tech/node.md 路径');
+  const skill = f.environment.fs.readdirSync(`${f_REPO_ROOT}skills/atb-dev`, { recursive: true })
+    .map((name) => String(name).split('\\').join('/'))
+    .filter((name) => name.toLowerCase().endsWith('.md'))
+    .sort()
+    .map((name) => f.environment.fs.readTextFile(`${f_REPO_ROOT}skills/atb-dev/${name}`))
+    .join('\n');
+  assert.match(skill, /lint 静态扫描.*本需求或 Bug.*测试用例.*通过|lint.*关联.*用例/, '交付给开发执行者的技能说明应包含 lint 与本单用例目标');
   assert.match(skill, /litenvi-node/, '开发技能说明应使用对应的 Node 环境库');
   assert.equal(analysisRun.type, 'requirement', '分析应领取需求');
   assert.equal(developmentRun.itemId, bugId, '开发应领取本单独立 Bug');
@@ -112,13 +125,15 @@ test('SC-LITENVI-03 Swift 清单声明与无清单项目', async function testLi
       }
     } }));
     const analysis = await f_createRefine(f);
-    // 预期 1：Swift 清单声明决定实际依赖，不写死开发机路径。
+    // 预期 1：Swift 清单声明决定实际依赖，不写死开发机路径（策略文字移入 tech/swift.md，
+    // 提示词给判定与技术栈文件路径——REQ-20261211-010 SPEC-04/12/16）。
     if (marker) {
-      assert.match(analysis.prompt, /litenvi-swift/, `${marker} 应选择 litenvi-swift`);
-      assert.match(analysis.prompt, /SwiftPM/, `${marker} 应按 SwiftPM 引入依赖`);
+      assert.ok(analysis.prompt.includes('tech/swift.md'), `${marker} 应选择 Swift 技术栈并给出 tech/swift.md 路径`);
+      assert.ok(analysis.prompt.includes('atb-refine/v2.md'), `${marker} 应给出 atb-refine/v2.md 路径`);
       assert.doesNotMatch(analysis.prompt, /引入 litenvi-node/, `${marker} 不应要求引入 Node 库`);
     } else {
-      assert.doesNotMatch(analysis.prompt, /litenvi/, '无清单项目不注入 litenvi 指令');
+      assert.ok(analysis.prompt.includes('atb-refine/v1.md'), '无清单项目按 v1 处理并给出 atb-refine/v1.md 路径');
+      assert.doesNotMatch(analysis.prompt, /引入 litenvi-(?:node|swift)/, '无清单项目不注入 litenvi 依赖要求');
     }
     assert.doesNotMatch(analysis.prompt, /\/Users\/adichou\/Documents\/src\/litenvi-/, '项目提示词不能写死本机库绝对路径');
   }
@@ -138,8 +153,10 @@ test('SC-LITENVI-04 未引入时保持原提示词并指向项目配置', async 
     } }));
     const analysis = await f_createRefine(f);
     const development = await f_createDev(f);
-    // 预期 1：未引入时不注入 litenvi 要求，保留原分析文档范围。
-    assert.doesNotMatch(analysis.prompt + development.prompt, /litenvi/, '未引入时两类提示词都不出现 litenvi');
+    // 预期 1：未引入时不注入 litenvi 依赖要求，保留原分析文档范围，并给出 v1 技能文件路径
+    //（REQ-20261211-010 SPEC-09：未引入项目也能按 v1 路径读到完整做法）。
+    assert.ok(analysis.prompt.includes('atb-refine/v1.md') && development.prompt.includes('atb-dev/v1.md'), '未引入时两类提示词都应给 v1 技能文件路径');
+    assert.doesNotMatch(analysis.prompt + development.prompt, /引入 litenvi-(?:node|swift)/, '未引入时两类提示词都不要求引入 litenvi 依赖');
     assert.match(analysis.prompt, /需求只补 README/, '未引入时保留原分析文档完善要求');
     if (withManifest) {
       // 预期 2：JS 项目在未引入时仅注入规范指路行，规则事实以项目 eslint.config.mjs 为准。
@@ -161,17 +178,20 @@ test('SC-LITENVI-04 未引入时保持原提示词并指向项目配置', async 
 /**
  * 场景：包含 Node 与 Swift 的混合项目启动分析。
  * 输入：【文件】package.json 声明 litenvi-node、Package.swift 声明 litenvi-swift 和一条 accepted 需求；【Agent】创建分析任务。
- * 预期：两个栈都获得对应依赖指令，不将 Node 工具清单误判为整个项目的唯一技术栈。
+ * 预期：两个技术栈的文件路径都给出（tech/node.md 与 tech/swift.md），不将 Node 工具清单误判为
+ * 整个项目的唯一技术栈（REQ-20261031-001；修订依据 REQ-20261211-010 SPEC-04/16：依赖指令移入
+ * tech 文件，提示词只给判定结果、技术栈与技能文件路径）。
  * 单号：REQ-20261031-001。
  */
-test('SC-LITENVI-06 混合技术栈分别引入对应依赖', async function testLitenviMixedStacks(t) {
+test('SC-LITENVI-06 混合技术栈分别给出对应路径', async function testLitenviMixedStacks(t) {
   // 输入：同时具有两个技术栈清单的项目。
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })], seed(fs) {
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ 'litenvi-node': '^1.0.0' }));
     fs.writeFileSync(`${i_PROJECT_ROOT}/Package.swift`, f_swiftManifest);
   } }));
   const analysis = await f_createRefine(f);
-  // 预期 1：保留两个技术栈的依赖要求。
-  assert.match(analysis.prompt, /Node.js：引入 litenvi-node/, 'Node 部分应使用 litenvi-node');
-  assert.match(analysis.prompt, /Swift：通过 SwiftPM.*引入 litenvi-swift/, 'Swift 部分应使用 litenvi-swift');
+  // 预期 1：两个技术栈的技能文件路径都给出。
+  assert.ok(analysis.prompt.includes('tech/node.md'), '混合项目应给出 tech/node.md 路径');
+  assert.ok(analysis.prompt.includes('tech/swift.md'), '混合项目应给出 tech/swift.md 路径');
+  assert.ok(analysis.prompt.includes('atb-refine/v2.md'), '混合项目应给出 atb-refine/v2.md 路径');
 });
