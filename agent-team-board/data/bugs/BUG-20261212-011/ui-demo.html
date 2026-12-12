@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261212-011 待人工确认提交面板 · 依赖软链接失败归类演示</title>
+<style>
+  /* 配色与看板脚本 scripts/web/style.css 的面板一致（浅色为默认，深色随系统），全部内联、无外网依赖 */
+  :root {
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --text: #1b2434;
+    --muted: #66748c;
+    --border: #e2e7ef;
+    --inprogress: #d97706;
+    --warn: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b;
+      --panel: #161d29;
+      --text: #e5eaf3;
+      --muted: #8b98ad;
+      --border: #263041;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lede { color: var(--muted); margin: 0 0 16px; }
+  .switch { margin: 0 0 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .switch button {
+    font: inherit; padding: 6px 14px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer;
+  }
+  .switch button[aria-pressed="true"] { border-color: var(--inprogress); color: var(--inprogress); font-weight: 600; }
+  .card {
+    max-width: 760px; margin: 0 0 20px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  }
+  .card h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); margin-left: 8px; }
+  .reason-title { font-weight: 600; margin: 0 0 8px; overflow-wrap: anywhere; }
+  /* 归类条：结构与看板 .confirm-classify 一致 */
+  .confirm-classify {
+    margin: 0 0 10px; padding: 6px 10px;
+    border: 1px solid var(--inprogress); border-radius: 8px;
+    background: color-mix(in srgb, var(--inprogress) 10%, var(--panel));
+    display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline;
+    font-size: 12.5px;
+  }
+  .confirm-classify .cls-mark { color: var(--inprogress); font-weight: 700; }
+  .confirm-classify .cls-cause { color: var(--inprogress); font-weight: 600; }
+  .confirm-classify .cls-hint { flex-basis: 100%; color: var(--text); }
+  /* 需处置类（不可仅靠重试恢复）：红色警示，与看板 k-case-failed / k-permission / k-stale-lock 同约定 */
+  .confirm-classify.k-non-regular-file,
+  .confirm-classify.k-case-failed,
+  .confirm-classify.k-stale-lock { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+  .confirm-classify.k-non-regular-file .cls-mark,
+  .confirm-classify.k-non-regular-file .cls-cause,
+  .confirm-classify.k-case-failed .cls-mark,
+  .confirm-classify.k-case-failed .cls-cause,
+  .confirm-classify.k-stale-lock .cls-mark,
+  .confirm-classify.k-stale-lock .cls-cause { color: var(--warn); }
+  /* 未知（修复前的现状对照） */
+  .confirm-classify.k-unknown { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+  .confirm-classify.k-unknown .cls-mark,
+  .confirm-classify.k-unknown .cls-cause { color: var(--warn); }
+  /* 完整原因折叠块：结构与看板 .confirm-err-full 一致 */
+  .confirm-err-full { border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, #7f7f7f 12%, var(--panel)); }
+  .confirm-err-full summary { padding: 4px 8px; cursor: pointer; font-size: 12px; color: var(--muted); user-select: none; }
+  .confirm-err-full pre {
+    margin: 0; max-height: 220px; overflow: auto;
+    border-top: 1px solid var(--border); border-radius: 0 0 8px 8px;
+    padding: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-all;
+  }
+  .foot { max-width: 760px; color: var(--muted); font-size: 12.5px; }
+  code { background: color-mix(in srgb, #7f7f7f 18%, var(--panel)); border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <h1>待人工确认提交 · 依赖软链接合回失败的归类（BUG-20261212-011）</h1>
+  <p class="lede">工作分支被 <code>git add -A</code> 收进了 ATB 依赖软链接 node_modules，合回报「不是可安全回带的常规文件」。本页演示修复后面板的归类与恢复指引，以及修复前（原因未知）的对照。</p>
+
+  <div class="switch" role="group" aria-label="切换修复前后的演示形态">
+    <button type="button" id="btnAfter" aria-pressed="true">修复后（EXPECT-05 目标形态）</button>
+    <button type="button" id="btnBefore" aria-pressed="false">修复前（现状对照）</button>
+  </div>
+
+  <section class="card" id="cardAfter">
+    <h2>待人工确认提交 · BUG-20261212-011<span class="tag">修复后目标形态</span></h2>
+    <p class="reason-title">挂起原因：合回失败：不是可安全回带的常规文件：…/proj-worktrees/BUG-20261212-011/node_modules</p>
+    <p class="confirm-classify k-non-regular-file" data-demo="target">
+      <span class="cls-mark" aria-hidden="true">⚠ </span>
+      <span class="cls-cause">工作分支混入了非常规文件（ATB 依赖软链接 node_modules），挡住合回</span>
+      <span class="cls-hint">需先处置再重试：在条目工作区执行 <code>git rm node_modules</code> 移除误提交的软链接并提交，然后回看板点「重新核验」或「确认并继续」重试合回；依赖由工作区上级目录的链接解析（本单 EXPECT-01/02 修复后）。</span>
+    </p>
+    <details class="confirm-err-full">
+      <summary>完整原因（可复制）</summary>
+      <pre>合回失败：不是可安全回带的常规文件：/private/var/folders/atb-deps-link/proj-worktrees/BUG-20261212-011/node_modules</pre>
+    </details>
+  </section>
+
+  <section class="card hidden" id="cardBefore">
+    <h2>待人工确认提交 · BUG-20261212-011<span class="tag">修复前现状（对照，不应再出现）</span></h2>
+    <p class="reason-title">挂起原因：合回失败：不是可安全回带的常规文件：…/proj-worktrees/BUG-20261212-011/node_modules</p>
+    <p class="confirm-classify k-unknown">
+      <span class="cls-mark" aria-hidden="true">⚠ </span>
+      <span class="cls-cause">原因未知（未匹配已知失败归类）</span>
+      <span class="cls-hint">展开完整原始输出结合现场判断，再选择重新核验 / 确认并继续 / 保持挂起</span>
+    </p>
+    <details class="confirm-err-full">
+      <summary>完整原因（可复制）</summary>
+      <pre>合回失败：不是可安全回带的常规文件：/private/var/folders/atb-deps-link/proj-worktrees/BUG-20261212-011/node_modules</pre>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>既有归类对照（样式一致性：需处置类同为红色警示）</h2>
+    <p class="confirm-classify k-case-failed">
+      <span class="cls-mark" aria-hidden="true">⚠ </span>
+      <span class="cls-cause">关联用例未通过</span>
+      <span class="cls-hint">查看失败用例和完整输出，修复后重新核验。</span>
+    </p>
+    <p class="confirm-classify k-stale-lock">
+      <span class="cls-mark" aria-hidden="true">⚠ </span>
+      <span class="cls-cause">git 残留锁（上次 git 进程异常退出遗留，重试无效）</span>
+      <span class="cls-hint">「确认并继续」会在核实无活动 git 进程后自动清理残留锁并重试补交。</span>
+    </p>
+  </section>
+
+  <p class="foot">
+    演示说明：归类条结构（⚠ + 结论 + 指引）、完整原因折叠块、配色约定均沿用看板既有面板组件；
+    新增类别 <code>k-non-regular-file</code> 归入「需处置」红色警示组（与权限/残留锁一致），区别于「索引锁」等瞬时可重试的琥珀条。
+    状态覆盖：默认态（上方卡片）、展开态（点开「完整原因」）、修复前对照（切换按钮）。本页内联 CSS/JS，无外网依赖、无构建步骤。
+  </p>
+
+  <script>
+    // 纯交互演示：切换修复前后的归类形态，不涉及任何数据请求
+    (function () {
+      var btnAfter = document.getElementById('btnAfter');
+      var btnBefore = document.getElementById('btnBefore');
+      var cardAfter = document.getElementById('cardAfter');
+      var cardBefore = document.getElementById('cardBefore');
+      function show(which) {
+        var after = which === 'after';
+        cardAfter.classList.toggle('hidden', !after);
+        cardBefore.classList.toggle('hidden', after);
+        btnAfter.setAttribute('aria-pressed', String(after));
+        btnBefore.setAttribute('aria-pressed', String(!after));
+      }
+      btnAfter.addEventListener('click', function () { show('after'); });
+      btnBefore.addEventListener('click', function () { show('before'); });
+    })();
+  </script>
+</body>
+</html>
