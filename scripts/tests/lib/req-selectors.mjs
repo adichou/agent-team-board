@@ -181,12 +181,41 @@ export async function i_openSearch(fixture) {
 
 /** 展开批量操作二级菜单（BUG-20261206-001）：菜单收起时先点筛选栏的「批量操作」图标展开；
  * 已展开则不重复点击。点击菜单项（全选 / 全不选 / 流转项）前必须先调用本入口。
- * 触发按钮缺失（本单行为未实现）时用短超时快速失败，不让红灯拖满默认超时。 */
+ * 触发按钮缺失（本单行为未实现）时用短超时快速失败，不让红灯拖满默认超时。
+ * BUG-20261211-006：上一轮批量流转的收尾（看板刷新返回后会收起菜单）可能恰好卡在读状态与断言之间——
+ * 读到「已展开」没点，紧接着菜单被收起。断言失败且触发按钮已是「未展开」时再点一次重新断言，最多 3 次；
+ * 菜单收起是一轮流转的最后一步，之后再点开不会被迟到的收起关掉，重试是安全的。 */
 export async function i_openBatchMenu(fixture) {
   const toggle = fixture.page.locator(i_SEL.batchMenuToggle);
-  const expanded = await toggle.getAttribute('aria-expanded', { timeout: 1_000 });
-  if (expanded !== 'true') await toggle.click({ timeout: 5_000 });
-  await expect(fixture.page.locator(i_SEL.batchMenu), '检查当前操作结果：批量操作菜单应可见').toBeVisible({ timeout: 5_000 });
+  const menu = fixture.page.locator(i_SEL.batchMenu);
+  for (let attempt = 1; ; attempt++) {
+    const expanded = await toggle.getAttribute('aria-expanded', { timeout: 1_000 });
+    if (expanded !== 'true') await toggle.click({ timeout: 5_000 });
+    try {
+      await expect(menu, '检查当前操作结果：批量操作菜单应可见').toBeVisible({ timeout: 5_000 });
+      return;
+    } catch (error) {
+      const reopened = await toggle.getAttribute('aria-expanded', { timeout: 1_000 }) === 'true';
+      if (attempt >= 3 || reopened) throw error;
+    }
+  }
+}
+
+/** 点击批量操作菜单里的一项（BUG-20261211-006）。菜单当前是展开的才能调用；timeout 是单次点击
+ * 等待可点的上限（毫秒）。点击没发出去且菜单已被收起时（上一轮流转在等待期间收尾），重新展开菜单
+ * 再点一次；仍失败如实报错。只在菜单隐藏时重试：按钮因为没有勾选而禁用时菜单是开着的，照常报错。
+ * Playwright 点击禁用按钮时不会发出点击，只是一直等待；菜单收起后点击以超时结束、点击事件从未派发，
+ * 所以「点击失败」等价于「没点上」，重试不会多发请求。 */
+export async function i_clickBatchItem(fixture, selector, { timeout = 10_000 } = {}) {
+  const item = fixture.page.locator(selector);
+  try {
+    await item.click({ timeout });
+    return;
+  } catch (error) {
+    if (await fixture.page.locator(i_SEL.batchMenu).isVisible()) throw error;
+  }
+  await i_openBatchMenu(fixture);
+  await item.click({ timeout });
 }
 
 /** 在搜索框里输入关键词（REQ-20261124-001）：工具条收起时先展开，再输入；回车与断言留在用例里。 */
