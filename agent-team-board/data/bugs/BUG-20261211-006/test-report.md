@@ -37,8 +37,19 @@ ok 1 - SC-REQ-BATCH-09 文件写入部分失败与精确重试
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T05:59:29.282Z · /Users/adichou/Documents/src/agent-team-board · 850d9cb59e09e9839b45068b168e7dcf7cd9bd67 · `node --test --test-name-pattern ^(?:SC-01 流转收尾收起菜单后点菜单项能自动恢复)$ scripts/tests/ui/requirements/batch-menu-recovery-bug-20261211-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 流转收尾收起菜单后点菜单项能自动恢复
+````
+
+- 2026-12-12T05:59:40.454Z · /Users/adichou/Documents/src/agent-team-board · 850d9cb59e09e9839b45068b168e7dcf7cd9bd67 · `node --test --test-name-pattern ^(?:SC-REQ-BATCH-09 文件写入部分失败与精确重试)$ scripts/tests/ui/requirements/requirements-batch.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-REQ-BATCH-09 文件写入部分失败与精确重试
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261211-006/1797055069049-62a290d0`。
