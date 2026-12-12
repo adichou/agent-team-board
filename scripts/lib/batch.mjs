@@ -5,7 +5,9 @@
 // 全部 JSON 经本模块原子写入；Agent 不手写。条目业务状态仍走 core.claim/report 状态机。
 
 import fs from 'litenvi-node/lite-fs.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import {
   i_AtbError,
@@ -320,8 +322,9 @@ function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, develop
     'nextAction=continue 时启动下一个新子代理；stop 时结束；',
     ...(devConcurrency > 1 ? [
       'nextAction=mergeback 时启动一个合回子代理（只做合回）：在项目根执行 atb loop mergeback，逐条串行合回待合回条目（单条失败不阻塞后续，失败原因看输出）。',
-      '合回完成后 nextAction=fulltest：由同一个合回子代理在项目根运行一次全量测试（npm test）；红灯能直接修复的就地修复并复跑相关用例，需要人工确认或重新分析的登记 Bug，不把已合入 dev 的条目退回；',
-      '最后用 atb loop fulltest --result pass|fail --summary "摘要" 留痕，loop 回到空闲后继续核对。',
+      '合回完成后由 ATB 自身在项目根发起一次全量测试（npm test）并留痕真实结果，无需子代理运行 npm test；启动失败或进程中断时重新执行 atb loop mergeback 可重试发起。',
+      '合回完成后 nextAction=fulltest：核对 loop check 的 fulltest 字段（真实结果、被测提交、日志路径）；真实通过时用 atb loop fulltest --result pass --summary "摘要" 留痕归档；真实失败时红灯能直接修复的就地修复并经 atb loop fulltest --rerun 复测（ATB 重新发起并留新结果），需要人工确认或重新分析的登记 Bug，不把已合入 dev 的条目退回；',
+      '留痕申报必须与真实结果一致（不一致会被拒绝），归档后 loop 回到空闲再继续核对。',
     ] : []),
     'needs_attention 时说明简短原因和记录入口，等待人工处理。',
     '不要重复读取全队列、完整报告，不逐项输出长总结，不高频轮询。',
@@ -1010,9 +1013,11 @@ export function i_loopAbort(dataDir) {
 function f_loopReset(dataDir) {
   const st = f_readLoopState(dataDir);
   if (!st.aborted && !st.startedAt) return { ok: true, changed: false };
-  // REQ-20261212-001：上一轮的全量测试记录跨轮保留；被人工终止时停在合回 / 待全量相位的那一轮随之作废
-  const { phase, mergebackFinishedAt, ...rest } = st;
+  // REQ-20261212-001：上一轮的全量测试归档记录跨轮保留；被人工终止时停在合回 / 待全量相位的那一轮
+  // 随之作废（BUG-20261212-010：该轮的运行记录一并清除，避免新一轮被旧结果挡住发起）
+  const { phase, mergebackFinishedAt, fulltestRun, ...rest } = st;
   void mergebackFinishedAt;
+  void fulltestRun;
   f_saveLoopState(dataDir, { ...rest, ...(phase && !st.aborted ? { phase } : {}), version: 1, aborted: false, startedAt: f_nowIso() });
   return { ok: true, changed: true };
 }
@@ -1333,9 +1338,10 @@ export function i_checkLoop(dataDir) {
       nextAction = 'stop';
       notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
     } else if (loop.phase === 'fulltest') {
-      // SPEC-07：待合回清单处理完毕，等合回子代理跑一次全量测试并留痕
+      // SPEC-07 + BUG-20261212-010：待合回清单处理完毕后 ATB 已自动发起全量测试并留真实结果，
+      // 剩下的是红灯处置与按真实结果留痕归档；启动失败 / 中断时重新 mergeback 可重试发起。
       nextAction = 'fulltest';
-      notice = '合回已完成，待全量测试：在项目根运行 npm test 并处置红灯后，用 atb loop fulltest --result pass|fail --summary "摘要" 留痕；留痕后可开新一轮';
+      notice = f_fulltestNotice(loop.fulltestRun || { status: null });
     } else if (mergeRuns.length) {
       // SPEC-05：有待合回时，等在途清零且无活跃分析才触发串行合回
       const refine = f_activeRefineRuns(dataDir);
@@ -1373,6 +1379,8 @@ export function i_checkLoop(dataDir) {
     current: current ? view(current) : null,
     counts: f_loopCounts(dataDir),
     nextAction,
+    // BUG-20261212-010：本轮全量测试的运行状态留痕（真实结果 / 被测提交 / 日志路径），归档后清空
+    ...(loop.fulltestRun ? { fulltest: f_fulltestView(loop.fulltestRun) } : {}),
     // mergeQueue：有待合回，或处于合回 / 待全量测试相位时给出
     ...(mergeRunsOut.some((r) => r.merge.state === 'pending') || ['mergeback', 'fulltest'].includes(loop.phase)
       ? { mergeQueue: f_mergeQueueView(dataDir) }
@@ -1411,10 +1419,123 @@ async function f_mergebackOne(dataDir, run) {
   }
 }
 
+// ---------- BUG-20261212-010：合回后由 ATB 自动发起全量测试并留痕真实结果 ----------
+
+// 私有：npm test 全量测试默认时限 30 分钟（与发布 main 全量测试同口径）；输出上限与留尾一致。
+const f_EXEC_FULLTEST = promisify(liteChildProcess.execFile);
+const f_FULLTEST_TIMEOUT_MS = 1_800_000;
+const f_FULLTEST_MAX_BYTES = 64 * 1024 * 1024;
+
+// 私有：在项目根执行 npm test——启动失败（spawn 错误，如命令不存在）与非零退出分开返回；
+// 非零退出 / 超时按真实退出结果处理（超时视为失败），不抛错。
+async function f_npmTest(cwd) {
+  try {
+    const r = await f_EXEC_FULLTEST('npm', ['test'], { cwd, encoding: 'utf8', timeout: f_FULLTEST_TIMEOUT_MS, maxBuffer: f_FULLTEST_MAX_BYTES });
+    return { status: 0, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') };
+  } catch (e) {
+    if (typeof e?.code === 'string') {
+      return { startFailed: true, reason: `npm test 进程无法启动（${e.code}）：${String(e?.message || '').slice(0, 160)}` };
+    }
+    return {
+      status: typeof e?.code === 'number' ? e.code : 1,
+      stdout: String(e?.stdout || ''),
+      stderr: String(e?.stderr || e?.message || ''),
+    };
+  }
+}
+
+// 私有：读被测提交——合回后 dev 工作区（项目根）的 HEAD；读不到时留空，不阻塞留痕。
+function f_devHeadCommit(projectRoot) {
+  try {
+    const r = liteChildProcess.spawnSync('git', ['rev-parse', 'HEAD'], { cwd: projectRoot, encoding: 'utf8', timeout: 60_000, maxBuffer: 1024 * 1024 });
+    return r.status === 0 ? String(r.stdout || '').trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+// 私有：全量测试日志落盘（runtime/dispatch/ 下，原文含输出尾部不设截断——账本与 check 响应只留路径）。
+// 返回相对项目根的路径，便于跨机留痕查看。
+function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr }) {
+  const endedAt = f_nowIso();
+  const file = path.join(f_dispatchDir(dataDir), `fulltest-${endedAt.replace(/[:.]/g, '-')}.log`);
+  const head = [
+    `命令：npm test（ATB 自动发起，BUG-20261212-010）`,
+    `开始：${startedAt} · 结束：${endedAt}`,
+    `被测提交：${commit || '未知（dev HEAD 读取失败）'}`,
+    `工作目录：${i_projectRootOfBoard(dataDir)}`,
+    '',
+  ].join('\n');
+  fs.writeFileSync(file, `${head}${stdout}\n${stderr}`);
+  return path.relative(i_projectRootOfBoard(dataDir), file);
+}
+
+// 私有：发起一轮全量测试并等待结束，真实结果写 loop.fulltestRun。同一轮已有运行中记录或已完成
+// 结果时不再发起（运行中窗口防重复发起靠先写记录后执行；进程内由 await 串行天然不重复）；
+// force=true（--rerun 显式复测）无视既有记录强制重新发起，新结果取代旧结果。
+// 启动失败记 start-failed 与原因（相位保持 fulltest，重新 mergeback 可重试）；正常结束按真实
+// 退出码记 passed / failed，日志原文落 runtime/dispatch/ 下。返回留痕记录。
+async function f_runRoundFullTest(dataDir, { force = false } = {}) {
+  const existing = f_readLoopState(dataDir).fulltestRun;
+  if (!force && existing && ['running', 'passed', 'failed'].includes(existing.status)) return existing;
+  const projectRoot = i_projectRootOfBoard(dataDir);
+  const startedAt = f_nowIso();
+  const commit = f_devHeadCommit(projectRoot);
+  const running = { status: 'running', commit, startedAt };
+  f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: running });
+  const r = await f_npmTest(projectRoot);
+  if (r.startFailed) {
+    const record = { ...running, status: 'start-failed', endedAt: f_nowIso(), reason: String(r.reason || '').slice(0, f_REASON_MAX_CHARS) };
+    f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
+    return record;
+  }
+  const logPath = f_writeFullTestLog(dataDir, { commit, startedAt, stdout: r.stdout, stderr: r.stderr });
+  const record = {
+    ...running,
+    status: r.status === 0 ? 'passed' : 'failed',
+    endedAt: f_nowIso(),
+    logPath,
+    ...(r.status === 0 ? {} : { reason: `npm test 退出码 ${r.status}` }),
+  };
+  f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
+  return record;
+}
+
+// 私有：全量测试留痕记录的核对响应视图（≤2KiB 口径：只留状态、被测提交、原因摘要与日志路径）。
+function f_fulltestView(record) {
+  return {
+    status: record.status,
+    ...(record.commit ? { commit: record.commit } : {}),
+    ...(record.reason ? { reason: i_clipReasonKeepEnds(record.reason, 120) } : {}),
+    ...(record.logPath ? { logPath: record.logPath } : {}),
+    ...(record.startedAt ? { startedAt: record.startedAt } : {}),
+  };
+}
+
+// 私有：全量测试留痕状态的人话说明（mergeback 返回与 check notice 共用口径）。
+function f_fulltestNotice(record) {
+  const status = record ? record.status : null;
+  if (status === 'start-failed') {
+    return `全量测试启动失败（${record.reason}）：本轮保持待全量测试，合回清单未归档；重新执行 atb loop mergeback 可重试启动`;
+  }
+  if (status === 'failed') {
+    return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实失败：红灯能直接修复的就地修复后经 atb loop fulltest --rerun 复测，需要人工确认或重新分析的登记 Bug；处置后按真实结果用 atb loop fulltest --result pass|fail --summary "摘要" 留痕归档`;
+  }
+  if (status === 'passed') {
+    return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实通过：用 atb loop fulltest --result pass --summary "摘要" 留痕归档，loop 回空闲后可开新一轮`;
+  }
+  if (status === 'running') {
+    return '全量测试已由 ATB 发起、运行中：等待测试结束后按真实结果处置；进程中断时重新执行 atb loop mergeback 可重试发起';
+  }
+  return '待合回条目已逐条处理完：ATB 将在项目根自动发起一次全量测试并留痕真实结果（重新执行 atb loop mergeback 可触发）';
+}
+
 // REQ-20261212-001 SPEC-06：串行合回入口（合回子代理执行）。在途清零且无活跃分析才开始
 //（否则按 stop 返回等待原因，不改动账本）；开始后把 loop 置为合回相位（实施信号量被合回
 // 占用，新的开发领取被拒），逐条处理待合回清单——一条失败不阻塞后续，失败原因留痕在
-// 运行账本（run.merge）与 loop 合回清单。全部处理完后进入待全量测试相位。
+// 运行账本（run.merge）与 loop 合回清单。
+// BUG-20261212-010：待合回清单处理完毕即由 ATB 自身在项目根发起一次全量测试并等待结束
+//（不再要求合回子代理自己跑 npm test），真实结果留痕在 loop.fulltestRun。
 export async function i_loopMergeback(dataDir, { owner = null } = {}) {
   owner = owner || i_actor();
   f_ensureDispatch(dataDir);
@@ -1424,7 +1545,11 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
   try {
     const loop = f_readLoopState(dataDir);
     if (loop.phase === 'fulltest') {
-      return { stop: 'fulltest', notice: '合回已完成，待全量测试：请运行 npm test 并用 atb loop fulltest 留痕' };
+      // BUG-20261212-010：同一轮已有完成的真实测试结果时不再发起（重复 / 恢复调度原样返回）；
+      // 无已完成结果（未发起、启动失败或中断残留）时继续走合回路径重试发起。
+      if (loop.fulltestRun && ['passed', 'failed'].includes(loop.fulltestRun.status)) {
+        return { stop: 'fulltest', notice: '合回已完成，本轮全量测试已由 ATB 发起并留有真实结果：用 atb loop check 查看 fulltest 字段，处置后用 atb loop fulltest --result pass|fail --summary "摘要" 留痕归档' };
+      }
     }
     const actives = f_loopActiveRuns(dataDir);
     if (actives.length) {
@@ -1457,23 +1582,33 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
   } finally {
     f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), phase: 'fulltest', mergebackFinishedAt: f_nowIso() });
   }
+  // BUG-20261212-010：合回结束即由 ATB 在项目根（合回后的 dev 版本）发起一次全量测试并等待结束，
+  // 真实退出结果 / 被测提交 / 日志路径留痕在 loop.fulltestRun；启动失败保留待全量测试相位。
+  const fulltest = await f_runRoundFullTest(dataDir);
   return {
     ok: true,
     phase: 'fulltest',
     merged: results.filter((r) => r.state === 'merged').length,
     failed: results.filter((r) => r.state === 'failed').length,
     results: results.map((r) => ({ runId: r.runId, itemId: r.itemId, state: r.state, ...(r.reason ? { reason: r.reason } : {}) })),
-    notice: '待合回条目已逐条处理完：请在项目根运行一次全量测试（npm test），处置红灯后用 atb loop fulltest --result pass|fail --summary "摘要" 留痕',
+    ...(fulltest ? { fulltest: f_fulltestView(fulltest) } : {}),
+    notice: f_fulltestNotice(fulltest),
   };
 }
 
-// REQ-20261212-001 SPEC-07：合回后全量测试留痕。结果（pass / fail）与摘要写进 loop 账本，
-// 本轮合回清单随之归档（计数清零），loop 回 idle、可开新一轮。
-export function i_loopFulltest(dataDir, { result = null, summary = '', by = null } = {}) {
+// REQ-20261212-001 SPEC-07 + BUG-20261212-010：合回后全量测试留痕。--rerun 是显式复测入口——
+// 由 ATB 在项目根重新发起一次 npm test 并留真实结果（新结果取代旧结果）；不带 --rerun 是处置
+// 完毕后的归档留痕——必须有已完成的真实测试结果支撑，且申报 result 与最近一次真实结果一致，
+// 否则拒绝（不合回清单归档、不回空闲）。归档后合回清单计数清零，loop 回 idle、可开新一轮。
+export async function i_loopFulltest(dataDir, { result = null, summary = '', by = null, rerun = false } = {}) {
   f_ensureDispatch(dataDir);
   const loop = f_readLoopState(dataDir);
   if (loop.phase !== 'fulltest') {
     throw new i_AtbError('当前不在「待全量测试」相位：全量测试留痕只在串行合回（atb loop mergeback）处理完待合回条目之后记录');
+  }
+  if (rerun) {
+    const record = await f_runRoundFullTest(dataDir, { force: true });
+    return { ok: true, rerun: true, fulltest: f_fulltestView(record), notice: f_fulltestNotice(record) };
   }
   if (result !== 'pass' && result !== 'fail') {
     throw new i_AtbError('fulltest 的 --result 必须是 pass 或 fail');
@@ -1483,16 +1618,28 @@ export function i_loopFulltest(dataDir, { result = null, summary = '', by = null
   if ([...text].length > f_REASON_MAX_CHARS) {
     throw new i_AtbError(`summary 超过 ${f_REASON_MAX_CHARS} 字：请缩短摘要，完整输出写入 agent-team-board/runtime/dispatch/ 后引用`);
   }
+  // BUG-20261212-010：放行门槛升级为「有真实结果且申报一致」——未执行、运行中、启动失败或申报
+  // 与真实结果不一致时拒绝留痕，不合回清单归档、loop 不回空闲、新一轮不能开启。
+  const real = loop.fulltestRun;
+  if (!real || !['passed', 'failed'].includes(real.status)) {
+    throw new i_AtbError(`该轮还没有已完成的真实全量测试结果（当前状态：${real ? real.status : '未发起'}）：留痕必须有 ATB 真实发起并结束的测试结果支撑；重新执行 atb loop mergeback 可触发或重试发起`);
+  }
+  const realResult = real.status === 'passed' ? 'pass' : 'fail';
+  if (result !== realResult) {
+    throw new i_AtbError(`申报结果（${result}）与该轮最近一次真实全量测试结果（${realResult}）不一致：实跑${realResult === 'fail' ? '失败' : '通过'}不能申报为${result === 'pass' ? '通过' : '失败'}；红灯请修复后经 atb loop fulltest --rerun 复测，再按真实结果留痕`);
+  }
   for (const run of f_mergeRuns(dataDir)) {
     run.merge = { ...run.merge, closed: true, closedAt: f_nowIso() };
     f_saveRun(dataDir, run);
   }
-  // 合回相位与完成时间随留痕一并收起，账本只留本轮全量测试记录
-  const { phase, mergebackFinishedAt, ...rest } = loop;
+  // 合回相位、完成时间与本轮运行记录随留痕一并收起，账本只留本轮全量测试归档记录
+  //（含被测提交与日志路径，供上一轮结果回看；新一轮发起时写入新的 fulltestRun）
+  const { phase, mergebackFinishedAt, fulltestRun, ...rest } = loop;
   void phase;
   void mergebackFinishedAt;
-  f_saveLoopState(dataDir, { ...rest, fulltest: { result, summary: text, at: f_nowIso(), by: by || i_actor() } });
-  return { ok: true, result, summary: text, notice: '全量测试结果已留痕：loop 回到空闲，可开新一轮' };
+  void fulltestRun;
+  f_saveLoopState(dataDir, { ...rest, fulltest: { result, summary: text, at: f_nowIso(), by: by || i_actor(), ...(real.commit ? { commit: real.commit } : {}), ...(real.logPath ? { logPath: real.logPath } : {}) } });
+  return { ok: true, result, summary: text, notice: '全量测试结果已按真实结果留痕归档：loop 回到空闲，可开新一轮' };
 }
 
 // loop 调度提示词（SPEC-07）：只含核对入口与启动下一项两个动作及必要纪律，不含批次编号。
