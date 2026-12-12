@@ -2,7 +2,8 @@
 // mergeback 编排触发、分析互斥等待、逐条串行合回失败不阻塞、全量测试留痕相位。
 // 业务真实执行：atb CLI 经 mock agent 在内存 Git 世界跑真实认领 / 上报 / 回执 / 编排；
 // 环境边界走 litenvi-node 门面（lite-fs 内存卷 + lite-child_process + lite-cmd-git 真 Git），
-// npm 边界只装配 lint 成功（本单用例不触发全量测试边界）。
+// npm 边界装配 lint 成功与合回后 ATB 自动发起的 npm test 成功（BUG-20261212-010 起合回完成即由
+// ATB 发起一次全量测试，SC-05 / SC-06 的合回路径会触发该边界，按通过装配不影响本单断言）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -19,12 +20,14 @@ import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 
-// 私有：仅承接收口合回验证的 npm run lint（成功）；本单不触发全量测试边界。
+// 私有：承接收口合回验证的 npm run lint（成功）与合回后 ATB 自动发起的 npm test（通过，
+// BUG-20261212-010 起合回路径触发）；其余 npm 参数按未装配失败。
 function f_lintCommand() {
   mgr.t_defineUserCommand('npm', {
     i_runSync(argv) {
       if (argv[0] === 'run' && argv[1] === 'lint') return { status: 0, stdout: '', stderr: '' };
-      return { status: 1, stdout: '', stderr: '样例世界只装配了 npm run lint\n' };
+      if (argv[0] === 'test') return { status: 0, stdout: '# tests 4\n# pass 4\n# fail 0\n', stderr: '' };
+      return { status: 1, stdout: '', stderr: '样例世界只装配了 npm run lint 与 npm test\n' };
     },
   });
 }
