@@ -4,7 +4,7 @@ function f_createApplicationActions(ports) {
     state, projPanel, editSide, holdSide, confirmSide,
     releaseTargetSettings, VIEWS,
     TASK_PANES, syncAcceptance, syncPlan, syncImpl, toast,
-    renderHolds, renderBatchDrawer, refreshCronTasks, renderProjScanBar, renderProjPanelList, projNotice,
+    renderHolds, renderBatchDrawer, refreshCronTasks, syncCronBanner, renderProjScanBar, renderProjPanelList, projNotice,
     shortProject, renderProjectSel, updateSearchPlaceholder, syncProjectUrl, initFileBoard,
     renderSettingsView, renderBoard, closeDocCtxMenu, renderDrawerEmpty, setEditBusy,
     restoreEditFocus, renderConfirmForm, setConfirmPanelView, showProjTarget, focusProjPath,
@@ -323,7 +323,8 @@ function f_createApplicationActions(ports) {
     };
   }
   function taskComponents() {
-    return { state, renderBatchDrawer };
+    // BUG-20261212-007：syncCronBanner 供当前轮数据收敛后就地同步 AI 页签横幅（不整板重建面板）
+    return { state, renderBatchDrawer, syncCronBanner };
   }
   function confirmComponents() {
     return { state, renderConfirmArea };
