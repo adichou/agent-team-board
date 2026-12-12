@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261212-009 界面演示：用户可见文字不含看板单号</title>
+<style>
+  /* 全部样式内联；配色用 CSS 变量，跟随系统深浅色。 */
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --ink: #1f2329; --muted: #6b7280;
+    --line: #e3e6ea; --accent: #2563eb; --ok: #15803d; --ok-bg: #ecfdf3;
+    --warn: #b45309; --warn-bg: #fffbeb; --flag-bg: #fef3c7; --flag-ink: #92400e;
+    --term-bg: #101418; --term-ink: #d7dde3; --term-dim: #8a939c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171a; --card: #1d2126; --ink: #e8eaed; --muted: #9aa3ad;
+      --line: #2c3138; --accent: #5b9bff; --ok: #4ade80; --ok-bg: #12291c;
+      --warn: #fbbf24; --warn-bg: #2d2410; --flag-bg: #3a2f10; --flag-ink: #fcd34d;
+      --term-bg: #0b0e11; --term-ink: #d7dde3; --term-dim: #78828c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.65 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 21px; margin: 0 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  .lead code { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+
+  /* 全局状态切换 */
+  .toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 6px; }
+  .toggle button { border: 0; background: var(--card); color: var(--muted); padding: 8px 16px; cursor: pointer; font-size: 14px; }
+  .toggle button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .state-note { font-size: 13px; color: var(--muted); margin: 0 0 22px; }
+
+  /* 页签 */
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tabs button { border: 1px solid var(--line); background: var(--card); color: var(--ink);
+                 border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: 14px; }
+  .tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  section.panel { display: none; }
+  section.panel.active { display: block; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 4px; }
+  .card .where { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+
+  /* 模拟界面形态 */
+  .muted-small { color: var(--muted); font-size: 13px; margin: 0 0 6px; }
+  .switch-line { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+  .switch-line input { width: 16px; height: 16px; }
+  .concurrency { color: var(--muted); font-size: 13px; margin-left: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; }
+  .flag { display: inline-block; background: var(--flag-bg); color: var(--flag-ink);
+          border-radius: 999px; padding: 1px 10px; font-size: 12px; cursor: help; }
+  .cid { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  .form-row { margin-top: 10px; }
+  .form-row label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .form-row textarea { width: 100%; min-height: 96px; border: 1px solid var(--line); border-radius: 8px;
+                       background: var(--bg); color: var(--ink); padding: 10px; font: 13px/1.6 ui-monospace, Menlo, monospace; }
+
+  /* 终端样式 */
+  .term { background: var(--term-bg); color: var(--term-ink); border-radius: 10px; padding: 14px 16px;
+          font: 12.5px/1.7 ui-monospace, Menlo, Consolas, monospace; overflow-x: auto; white-space: pre; }
+  .term .dim { color: var(--term-dim); }
+  .term .hit { color: #f87171; font-weight: 600; }
+  .term .fine { color: #4ade80; }
+
+  /* 对照说明 */
+  .verdict { border-radius: 8px; padding: 10px 14px; font-size: 13.5px; margin-top: 12px; }
+  .verdict.bad { background: var(--warn-bg); color: var(--warn); }
+  .verdict.good { background: var(--ok-bg); color: var(--ok); }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BUG-20261212-009 界面演示</h1>
+  <p class="lead">面向使用者和 Agent 的可见文字不应夹看板单号（形如 <code>REQ-20260906-003</code>）。本页演示四处受影响入口的
+     <b>缺陷现状</b>与<b>期望修复后</b>对照；修后文字为演示稿参考写法，最终措辞以开发实现为准。</p>
+
+  <div class="toggle" role="group" aria-label="状态切换">
+    <button id="btnBefore" aria-pressed="true">缺陷现状</button>
+    <button id="btnAfter" aria-pressed="false">期望修复后</button>
+  </div>
+  <p class="state-note" id="stateNote">正在展示缺陷现状：文字里夹着看板单号，使用者与 Agent 无法据此行动。</p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="p1">① 自动派发说明</button>
+    <button role="tab" aria-selected="false" data-tab="p2">② 简报类型异常提示</button>
+    <button role="tab" aria-selected="false" data-tab="p3">③ 代创建需求描述</button>
+    <button role="tab" aria-selected="false" data-tab="p4">④ 命令行帮助与报错</button>
+  </div>
+
+  <!-- ① 自动派发分区说明 -->
+  <section class="panel active" id="p1">
+    <div class="card">
+      <h2>任务页 · Codex 后台自动派发分区</h2>
+      <p class="where">位置：分区标题下的弱化小字说明（scripts/web/i18n.js 词条，中英各一处）。交互与版式不变，只换文字。</p>
+      <p class="muted-small" id="dispatchNote">Codex 后台自动派发（REQ-20260906-003）：每项直接启动独立 codex exec 会话，事件与错误日志落盘、进程受管回收，结果在看板查看。</p>
+      <label class="switch-line"><input type="checkbox" checked> 自动派发</label>
+      <span class="concurrency">项目并发 1 · 全服务并发 1</span>
+      <div class="verdict bad" id="v1">现状问题：括号里的单号是这张说明自己的变更出处，使用者无法查看，对理解与使用没有任何帮助。</div>
+      <p class="hint">对照：修后仍是一句完整说明（每项独立会话、日志落盘、结果看板查看），只是去掉出处括注。</p>
+    </div>
+  </section>
+
+  <!-- ② 简报类型异常提示（悬停提示） -->
+  <section class="panel" id="p2">
+    <div class="card">
+      <h2>任务列表行 · 类型异常旗标</h2>
+      <p class="where">位置：任务行内「类型未知」旗标的悬停提示（异常态才出现；scripts/web/i18n.js 动态词条，中英各一处）。把鼠标悬停在旗标上查看完整提示。</p>
+      <div class="row">
+        <span class="cid">REFINE-20261212-001</span>
+        <span>AI 分析 loop · 运行中</span>
+        <span class="flag" id="kindFlag" tabindex="0">类型未知</span>
+      </div>
+      <div class="verdict bad" id="v2">现状问题：提示末尾让用户「按 BUG-20260911-007 反馈」——用户既查不到这张单，也不知道反馈到哪里。</div>
+      <p class="hint">对照：修后完整保留原因（服务路由启动时固化、前端实时读盘）、处理办法（重启看板服务后刷新）与反馈指引（不依赖单号就能执行的表述）。</p>
+    </div>
+  </section>
+
+  <!-- ③ 代创建需求描述 -->
+  <section class="panel" id="p3">
+    <div class="card">
+      <h2>设置页 · 上架目标「创建需求条目」的描述正文</h2>
+      <p class="where">位置：设置页代创建的需求条目，描述进入看板条目详情（scripts/web/actions/settings.mjs）。下面是创建出的条目描述正文。</p>
+      <div class="form-row">
+        <label>需求描述（创建请求正文）</label>
+        <textarea id="descBox" readonly>项目 package.json 尚未配置 npm 发布，设置页「上架目标」暂无法锁定 NPM。请参照 REQ-20261127-003 口径配置 package.json 的 name 与 publishConfig.registry；配置完成后上架目标会自动锁定为 NPM。</textarea>
+      </div>
+      <div class="verdict bad" id="v3">现状问题：「参照某单口径」要求用户去查一张他查不到的单；其实要配什么一句话就能写清。</div>
+      <p class="hint">对照：修后直接写出要求本身（配置 package.json 的 name 与 publishConfig.registry）与配好后的结果（上架目标自动锁定为 NPM），指引含义不丢失。</p>
+    </div>
+  </section>
+
+  <!-- ④ 命令行帮助与报错 -->
+  <section class="panel" id="p4">
+    <div class="card">
+      <h2>命令行 · 子命令用法与报错</h2>
+      <p class="where">位置：atb 各子命令的用法说明与报错输出（主用法已在此前版本清理，本单清理子命令层）。点击下方按钮真实切换示例输出。</p>
+      <div class="tabs" style="margin-bottom:10px">
+        <button id="btnRefine" aria-pressed="true">atb refine（用法）</button>
+        <button id="btnCommit" aria-pressed="false">atb commit which（报错）</button>
+      </div>
+      <div class="term" id="termBox"></div>
+      <div class="verdict bad" id="v4">现状问题：帮助与报错里夹单号——Agent 会误以为要翻这些条目，用户无法查询。</div>
+      <p class="hint">对照：修后同样内容去掉单号，仍说清每条规则怎么做、报错后怎么改（退出码与条款不变）。</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var before = true;
+
+  // 四处入口的「现状 / 修后」文字对照（修后为演示稿参考写法）。
+  var TEXT = {
+    dispatch: {
+      bad: 'Codex 后台自动派发（REQ-20260906-003）：每项直接启动独立 codex exec 会话，事件与错误日志落盘、进程受管回收，结果在看板查看。',
+      good: 'Codex 后台自动派发：每项直接启动独立 codex exec 会话，事件与错误日志落盘、进程受管回收，结果在看板查看。'
+    },
+    flagTitle: {
+      bad: '简报类型字段缺失或未知（◇），已按账本标识前缀◇。常驻看板服务的路由在启动时固化而静态前端实时读盘，服务进程可能旧于前端：请重启看板服务（atb serve / npm run app）后刷新；若重启后仍出现请按 BUG-20260911-007 反馈',
+      good: '简报类型字段缺失或未知（◇），已按账本标识前缀◇。常驻看板服务的路由在启动时固化而静态前端实时读盘，服务进程可能旧于前端：请重启看板服务（atb serve / npm run app）后刷新；若重启后仍出现，请在看板项目仓库提交问题反馈并附上启动日志'
+    },
+    desc: {
+      bad: '项目 package.json 尚未配置 npm 发布，设置页「上架目标」暂无法锁定 NPM。请参照 REQ-20261127-003 口径配置 package.json 的 name 与 publishConfig.registry；配置完成后上架目标会自动锁定为 NPM。',
+      good: '项目 package.json 尚未配置 npm 发布，设置页「上架目标」暂无法锁定 NPM。请配置 package.json 的 name 与 publishConfig.registry；配置完成后上架目标会自动锁定为 NPM。'
+    }
+  };
+
+  var TERM = {
+    refine: {
+      bad: 'atb refine hold <RUN-ID> --reason <短句> (--question <问题>)... [--background <背景>]\n' +
+           '                                               声明分析挂起（REQ-20260914-001：待人工确认分析，只挂起当前条目、队列继续）\n\n' +
+           '完善口径（REQ-20260908-015 / REQ-20260908-021 / BUG-20260908-017）：需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、\n' +
+           '交互行为、状态反馈与界面展示——条目目录内可交互 html 演示 ui-demo.html，README 界面展示节链接\n' +
+           './ui-demo.html 并保留文字说明，单文件、内联 CSS/JS、无外网依赖、无构建步骤、浏览器直接打开可交互）；…',
+      good: 'atb refine hold <RUN-ID> --reason <短句> (--question <问题>)... [--background <背景>]\n' +
+            '                                               声明分析挂起：待人工确认分析，只挂起当前条目、队列继续\n\n' +
+            '完善口径：需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——\n' +
+            '条目目录内可交互 html 演示 ui-demo.html，README 界面展示节链接 ./ui-demo.html 并保留文字说明，\n' +
+            '单文件、内联 CSS/JS、无外网依赖、无构建步骤、浏览器直接打开可交互）；…'
+    },
+    commit: {
+      bad: '$ atb commit which\n' +
+           '✗ 批量 commit 已回退（REQ-20260911-010）：atb commit which 属人工触发的批量提交流程，已整体下线。\n' +
+           '  本地 git 提交唯一路径：开发完成到待测试由系统自动提交（REQ-20260911-009；失败可 atb run autocommit <RUN-ID> 重试）。',
+      good: '$ atb commit which\n' +
+            '✗ 批量 commit 已回退：atb commit which 属人工触发的批量提交流程，已整体下线。\n' +
+            '  本地 git 提交唯一路径：开发完成到待测试由系统自动提交（失败可 atb run autocommit <RUN-ID> 重试）。'
+    }
+  };
+
+  var HIT_RE = /\b(?:REQ|BUG)-\d{8}-\d{3}\b/g;
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  // 现状视图给单号标红，让问题一目了然；修后视图原样展示。
+  function termHtml(text) {
+    var safe = esc(text);
+    return before ? safe.replace(HIT_RE, function (m) { return '<span class="hit">' + m + '</span>'; }) : safe;
+  }
+
+  function paint() {
+    // 文字内容
+    document.getElementById('dispatchNote').textContent = before ? TEXT.dispatch.bad : TEXT.dispatch.good;
+    var flag = document.getElementById('kindFlag');
+    flag.title = (before ? TEXT.flagTitle.bad : TEXT.flagTitle.good)
+      .replace('（◇）', '（unknown）').replace('标识前缀◇', '标识前缀，未能识别类型');
+    document.getElementById('descBox').value = before ? TEXT.desc.bad : TEXT.desc.good;
+    // 终端示例（保持当前选中的那条）
+    var showRefine = document.getElementById('btnRefine').getAttribute('aria-pressed') === 'true';
+    var pair = showRefine ? TERM.refine : TERM.commit;
+    document.getElementById('termBox').innerHTML = termHtml(before ? pair.bad : pair.good);
+    // 对照结论与全局提示
+    var good = !before;
+    document.getElementById('stateNote').textContent = good
+      ? '正在展示期望修复后：同样的说明、指引与报错，全部不含看板单号（绿色为达标要点）。'
+      : '正在展示缺陷现状：文字里夹着看板单号，使用者与 Agent 无法据此行动。';
+    [['v1', '现状问题：括号里的单号是这张说明自己的变更出处，使用者无法查看，对理解与使用没有任何帮助。',
+           '修复后：同一句完整说明，不再带出处单号；交互、版式与并发说明不变。'],
+     ['v2', '现状问题：提示末尾让用户「按 BUG-20260911-007 反馈」——用户既查不到这张单，也不知道反馈到哪里。',
+           '修复后：原因与处理办法逐句保留，反馈指引改为不依赖单号就能执行的表述（悬停旗标可查看完整提示）。'],
+     ['v3', '现状问题：「参照某单口径」要求用户去查一张他查不到的单；其实要配什么一句话就能写清。',
+           '修复后：直接写出要配置的字段与配好后的结果，指引含义不丢失。'],
+     ['v4', '现状问题：帮助与报错里夹单号——Agent 会误以为要翻这些条目，用户无法查询。',
+           '修复后：同样内容去掉单号，仍说清每条规则怎么做、报错后怎么改（退出码与条款不变）。']
+    ].forEach(function (pair2) {
+      var el = document.getElementById(pair2[0]);
+      el.textContent = good ? pair2[2] : pair2[1];
+      el.className = 'verdict ' + (good ? 'good' : 'bad');
+    });
+    document.getElementById('btnBefore').setAttribute('aria-pressed', String(before));
+    document.getElementById('btnAfter').setAttribute('aria-pressed', String(!before));
+  }
+
+  // 全局状态切换
+  document.getElementById('btnBefore').addEventListener('click', function () { before = true; paint(); });
+  document.getElementById('btnAfter').addEventListener('click', function () { before = false; paint(); });
+
+  // 页签切换
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs [role="tab"]'), function (btn) {
+    btn.addEventListener('click', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.tabs [role="tab"]'), function (b) {
+        b.setAttribute('aria-selected', String(b === btn));
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('section.panel'), function (p) {
+        p.classList.toggle('active', p.id === btn.getAttribute('data-tab'));
+      });
+    });
+  });
+
+  // 终端示例切换
+  function wireTerm(btnId, otherId, isRefine) {
+    document.getElementById(btnId).addEventListener('click', function () {
+      document.getElementById(btnId).setAttribute('aria-pressed', 'true');
+      document.getElementById(otherId).setAttribute('aria-pressed', 'false');
+      var pair = isRefine ? TERM.refine : TERM.commit;
+      document.getElementById('termBox').innerHTML = termHtml(before ? pair.bad : pair.good);
+    });
+  }
+  wireTerm('btnRefine', 'btnCommit', true);
+  wireTerm('btnCommit', 'btnRefine', false);
+
+  paint();
+})();
+</script>
+</body>
+</html>
