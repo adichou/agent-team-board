@@ -191,9 +191,12 @@ test('SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可�
   assert.match(await f_text(f.page.locator('#reportSummary [data-summary-block="changes"]')), new RegExp(`无法读取 ${third}`), '摘要行下方应标明读不到的提交');
 
   // 预期 8：没有文件的分类仍保留「详情」，点开显示「本分类无变更」（BUG-20261202-005）。
-  for (const [category, label] of [['配置变更', /新增 0 · 修改 0 · 删除 0/], ['需求说明文档变更', /无变更/]]) {
+  // REQ-20261211-008 修订：配置变更行无记录显示 OK（不再全 0 计数）；需求说明文档行不参与
+  // OK 判定，维持「无变更」。
+  for (const [category, label] of [['配置变更', /·\s*OK\s*详情/], ['需求说明文档变更', /无变更/]]) {
     const row = f_row(f, category);
-    assert.match(await f_text(row), label, `${category}行计数应为空`);
+    assert.match(await f_text(row), label, `${category}行应显示空态结论（配置行 OK / 文档行无变更）`);
+    if (category === '配置变更') assert.doesNotMatch(await f_text(row), /新增 0/, '无记录的配置行不得再显示全 0 计数');
     assert.equal(await row.locator('[data-summary-tips]').count(), 1, `${category}行应保留「详情」按钮`);
     const empty = await f_openTips(f, category);
     assert.match(await f_text(empty.left), /本分类无变更/, `${category}弹层应显示「本分类无变更」`);
