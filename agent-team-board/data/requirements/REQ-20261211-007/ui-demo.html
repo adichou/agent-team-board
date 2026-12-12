@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261211-007 界面演示 — 需求特性开关管理</title>
+<style>
+  :root {
+    --bg: #f6f7fa; --panel: #ffffff; --text: #24292f; --muted: #6b7280;
+    --border: #d7dbe3; --accent: #3b7dd8; --danger: #c4372f; --ok: #1a7f4b;
+    --ok-soft: rgba(26, 127, 75, 0.12); --danger-soft: rgba(196, 55, 47, 0.1);
+    --warn-soft: rgba(190, 130, 20, 0.12); --warn: #9a6a12;
+    --overlay: rgba(20, 30, 50, 0.45); --shadow: 0 6px 24px rgba(20, 30, 50, 0.18);
+  }
+  html.dark {
+    --bg: #16181d; --panel: #1f2229; --text: #e8eaee; --muted: #9aa2af;
+    --border: #3a3f4a; --accent: #6ea8f0; --danger: #e5776f; --ok: #58c48c;
+    --ok-soft: rgba(88, 196, 140, 0.16); --danger-soft: rgba(229, 119, 111, 0.16);
+    --warn-soft: rgba(222, 168, 70, 0.16); --warn: #dfb566;
+    --overlay: rgba(0, 0, 0, 0.6); --shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; padding: 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 14px; max-width: 980px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar button { font: inherit; }
+  .toolbar .spacer { flex: 1; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.warn { color: var(--warn); }
+  .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .layout { display: grid; grid-template-columns: 480px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+  .card-head { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+  .card-head h2 { font-size: 15px; margin: 0; }
+  .card-body { padding: 14px 16px; }
+  .status-line { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .chip { border-radius: 99px; padding: 1px 10px; font-size: 12px; border: 1px solid var(--border); color: var(--muted); }
+  .chip.merged { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
+  .chip.submitted { color: var(--accent); border-color: var(--accent); }
+  .meta { display: grid; grid-template-columns: 96px 1fr; gap: 4px 10px; margin: 0 0 12px; font-size: 13px; }
+  .meta label { color: var(--muted); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--border); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .notice { border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
+  .notice.ok { background: var(--ok-soft); color: var(--ok); }
+  .notice.bad { background: var(--danger-soft); color: var(--danger); }
+  .toast-wrap { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; flex-direction: column; gap: 8px; }
+  .toast { background: var(--ok); color: #fff; border-radius: 8px; padding: 8px 16px; box-shadow: var(--shadow); opacity: 0; transition: opacity 0.2s; max-width: 560px; }
+  .toast.bad { background: var(--danger); }
+  .toast.show { opacity: 1; }
+  .flagbox { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; }
+  .flagbox h3 { margin: 0 0 4px; font-size: 14px; }
+  .flagbox .hint { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+  .flag-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px dashed var(--border); }
+  .flag-row:first-of-type { border-top: none; }
+  .flag-row input[type="checkbox"] { margin-top: 3px; }
+  .flag-row .who { flex: 1; min-width: 0; }
+  .flag-row .title { font-weight: 600; }
+  .flag-row .ids { color: var(--muted); font-size: 12px; }
+  .flag-empty { color: var(--muted); padding: 6px 0; }
+  .flag-loading { color: var(--muted); padding: 6px 0; }
+  .flag-error { color: var(--danger); background: var(--danger-soft); border-radius: 8px; padding: 8px 12px; }
+  .candidate { display: flex; gap: 10px; align-items: center; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; background: var(--bg); }
+  .candidate input { margin-top: 0; }
+  .newlist { margin-top: 6px; }
+  .newlist .item { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; background: var(--bg); }
+  .newlist .item .t { font-weight: 600; font-size: 13px; }
+  .newlist .item .d { color: var(--muted); font-size: 12px; white-space: pre-wrap; }
+  .field label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .field input { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+  details { margin-top: 12px; color: var(--muted); }
+  summary { cursor: pointer; }
+  ul { padding-left: 20px; margin: 6px 0; }
+  code { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>REQ-20261211-007 界面演示 — 需求特性开关管理</h1>
+  <p class="lead">
+    本页演示两个新增界面：<b>① 已合入需求单详情抽屉的「增加特性开关」按钮</b>（点击创建一条「为原需求增加特性开关」的需求单，含实验室特性免责声明要求）；
+    <b>② 创建版本计划面板的「特性开关」提示区</b>（展示现有开关、勾选后一键创建「去掉特性开关」需求单，可忽略不阻断）。
+    用顶部按钮切换提示区的四种状态（正常 / 空 / 加载 / 失败）；失败与空态均不阻断版本计划创建。
+  </p>
+  <div class="toolbar">
+    <span class="muted small">提示区状态：</span>
+    <button class="btn on" id="stNormal" onclick="setFlagState('normal')">正常（有开关）</button>
+    <button class="btn" id="stEmpty" onclick="setFlagState('empty')">空（无开关）</button>
+    <button class="btn" id="stLoading" onclick="setFlagState('loading')">加载中</button>
+    <button class="btn" id="stError" onclick="setFlagState('error')">读取失败</button>
+    <span class="spacer"></span>
+    <button class="btn" id="btnDark" onclick="toggleDark()">切换深浅色</button>
+    <button class="btn" id="btnFailMode" onclick="toggleFailMode(this)">模拟创建失败：关</button>
+  </div>
+
+  <div class="layout">
+    <!-- ① 详情抽屉：已合入需求单 + 增加特性开关按钮 -->
+    <div class="card">
+      <div class="card-head"><h2>① 需求详情 — 基本信息（已合入）</h2></div>
+      <div class="card-body">
+        <div class="status-line">
+          <span class="chip">REQ-20261001-001</span>
+          <span class="chip merged" title="开发改动已合回 dev；如需放弃本次合入请用『取消合入』">已合入</span>
+        </div>
+        <div class="meta">
+          <label>标题</label><span>看板数据导出为 PDF 报表</span>
+          <label>状态</label><span>开发中（待人工确认完成）</span>
+          <label>说明</label><span class="muted small">该需求合回 dev 后体验仍不理想，暂不满足正式发布要求，想继续打磨——为此增加特性开关。</span>
+        </div>
+        <div class="actions">
+          <button class="btn warn" title="放弃本次合入：新提一个回退该条目全部提交的需求单，并新建一个复制原条目内容的需求单">取消合入</button>
+          <button class="btn primary" id="btnAddFlag" onclick="addFlag(this)" title="为本需求创建一条「增加特性开关」需求单：开关默认关闭、用户自行启用内测、启用时提示实验室特性免责声明">增加特性开关</button>
+        </div>
+        <div class="field" style="margin-top:12px">
+          <label>待接受需求单（点击按钮后新创建）</label>
+          <div class="newlist" id="flagNewList"><div class="flag-empty">（还没有新创建的需求单）</div></div>
+        </div>
+        <details><summary>创建出的需求单长什么样（SC-2 描述模板）</summary>
+          <ul>
+            <li>标题：<code>为 REQ-20261001-001 增加特性开关：看板数据导出为 PDF 报表</code></li>
+            <li>描述第一段：本单为 REQ-20261001-001「看板数据导出为 PDF 报表」增加特性开关（Feature Flag）配置。</li>
+            <li>描述第二段：开关默认关闭；用户在应用内自行启用进行内测；启用时告知用户该特性是实验室特性，不承诺长期演进；配置方式按目标应用形态设计（例如 iOS 应用是设置页面、命令行应用是开关参数等），由开发按应用形态确认。</li>
+          </ul>
+        </details>
+      </div>
+    </div>
+
+    <!-- ② 创建版本计划面板：特性开关提示区 -->
+    <div class="card">
+      <div class="card-head"><h2>② 创建版本计划面板 — 特性开关提示区</h2></div>
+      <div class="card-body">
+        <div id="flagNotice"></div>
+        <div class="field">
+          <label>发布候选（待测试中已合入）</label>
+          <div class="candidate"><input type="checkbox" checked disabled><span>看板数据导出为 PDF 报表 <span class="muted small">REQ-20261001-001 · 已合入</span></span></div>
+          <div class="candidate"><input type="checkbox" checked disabled><span>深色模式适配 <span class="muted small">REQ-20261001-002 · 已合入</span></span></div>
+        </div>
+        <div class="field">
+          <label>版本名称</label>
+          <input value="2.1.0 内测打磨版" disabled>
+        </div>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn primary" onclick="toast('演示：版本计划已创建（提示区不影响正常创建）', false)">创建版本计划</button>
+        </div>
+        <div class="newlist" id="removeNewList"></div>
+        <details><summary>交互说明（SC-4 / SC-5）</summary>
+          <ul>
+            <li>正常：提示区展示每条开关（原始需求编号与标题、对应需求条目编号、加入时间），默认不勾选；未勾选时「创建去掉开关需求」禁用。</li>
+            <li>勾选后点「创建去掉开关需求」：立即创建一条待接受需求单，描述逐条引用被去掉开关的原需求编号与对应需求条目编号；成功后清空勾选。</li>
+            <li>空态：没有特性开关时不显示提示区，直接进入候选与版本信息填写。</li>
+            <li>加载：登记文件读取中显示「特性开关加载中…」。</li>
+            <li>失败：登记文件损坏时显示「特性开关清单读取失败：&lt;原因&gt;」，版本计划创建不受影响。</li>
+            <li>用户可以完全忽略提示区，直接点「创建版本计划」。</li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+  var f_flags = [
+    { sourceReq: 'REQ-20261001-001', sourceTitle: '看板数据导出为 PDF 报表', flagReq: 'REQ-20261201-001', addedAt: '2026-12-01T09:30:00.000Z' },
+    { sourceReq: 'REQ-20261001-002', sourceTitle: '深色模式适配', flagReq: 'REQ-20261202-001', addedAt: '2026-12-03T14:00:00.000Z' }
+  ];
+  var f_state = 'normal';
+  var f_failMode = false;
+  var f_flagSeq = 20261211;
+  var f_removeSeq = 20261211;
+
+  function f_esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function f_fmtDate(iso) {
+    var d = new Date(iso);
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+
+  function toast(msg, bad) {
+    var wrap = document.getElementById('toastWrap');
+    var el = document.createElement('div');
+    el.className = 'toast show' + (bad ? ' bad' : '');
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(function () { el.classList.remove('show'); }, 2600);
+    setTimeout(function () { el.remove(); }, 3000);
+  }
+
+  function toggleDark() { document.documentElement.classList.toggle('dark'); }
+
+  function toggleFailMode(btn) {
+    f_failMode = !f_failMode;
+    btn.textContent = '模拟创建失败：' + (f_failMode ? '开' : '关');
+    btn.classList.toggle('on', f_failMode);
+  }
+
+  function setFlagState(state) {
+    f_state = state;
+    ['Normal', 'Empty', 'Loading', 'Error'].forEach(function (k) {
+      document.getElementById('st' + k).classList.toggle('on', k.toLowerCase() === state);
+    });
+    renderFlagNotice();
+  }
+
+  // 特性开关提示区渲染：正常 / 加载 / 失败 / 空态（空态不显示提示区）
+  function renderFlagNotice() {
+    var box = document.getElementById('flagNotice');
+    if (f_state === 'empty' || !f_flags.length) { box.innerHTML = ''; return; }
+    if (f_state === 'loading') {
+      box.innerHTML = '<div class="flagbox"><h3>特性开关</h3><div class="flag-loading">特性开关加载中…</div></div>';
+      return;
+    }
+    if (f_state === 'error') {
+      box.innerHTML = '<div class="flagbox"><h3>特性开关</h3><div class="flag-error">特性开关清单读取失败：登记文件不是合法 JSON（feature-flags.json 解析错误）。修复登记文件后重试；版本计划创建不受影响。</div></div>';
+      return;
+    }
+    var rows = f_flags.map(function (flag, i) {
+      return '<label class="flag-row">'
+        + '<input type="checkbox" data-flag-check data-flag-index="' + i + '">'
+        + '<span class="who"><span class="title">' + f_esc(flag.sourceTitle) + '</span>'
+        + '<span class="ids">原始需求：' + f_esc(flag.sourceReq) + ' · 对应需求条目：' + f_esc(flag.flagReq) + ' · 加入时间：' + f_fmtDate(flag.addedAt) + '</span></span>'
+        + '</label>';
+    }).join('');
+    box.innerHTML = '<div class="flagbox">'
+      + '<h3>特性开关</h3>'
+      + '<p class="hint">以下需求的特性开关已加入 dev：确认哪些开关可以去掉，勾选后创建去掉开关的需求；不需要时可直接忽略，正常创建版本计划。</p>'
+      + rows
+      + '<div class="actions" style="border-top:none;padding-top:8px"><button class="btn" id="btnRemoveFlag" onclick="removeFlag(this)" disabled>创建去掉开关需求</button></div>'
+      + '</div>';
+    box.querySelectorAll('[data-flag-check]').forEach(function (cb) {
+      cb.addEventListener('change', syncRemoveButton);
+    });
+  }
+
+  function f_pickedFlags() {
+    var picks = [];
+    document.querySelectorAll('#flagNotice [data-flag-check]').forEach(function (cb) {
+      if (cb.checked) picks.push(f_flags[Number(cb.dataset.flagIndex)]);
+    });
+    return picks;
+  }
+  function syncRemoveButton() {
+    var btn = document.getElementById('btnRemoveFlag');
+    if (btn) btn.disabled = f_pickedFlags().length === 0;
+  }
+
+  // SC-2：点击「增加特性开关」→ 忙碌态防重复 → 创建一条特性开关需求单
+  function addFlag(btn) {
+    if (btn.disabled) return;
+    if (f_failMode) { toast('✕ 创建失败：服务端错误（演示故障注入），按钮已恢复，可重试', true); return; }
+    btn.disabled = true;
+    btn.textContent = '创建中…';
+    setTimeout(function () {
+      f_flagSeq += 1;
+      var id = 'REQ-' + f_flagSeq + '-001';
+      var src = { id: 'REQ-20261001-001', title: '看板数据导出为 PDF 报表' };
+      var el = document.createElement('div');
+      el.className = 'item';
+      el.innerHTML = '<div class="t">' + f_esc(id) + ' 为 ' + f_esc(src.id) + ' 增加特性开关：' + f_esc(src.title) + '</div>'
+        + '<div class="d">本单为 ' + f_esc(src.id) + '「' + f_esc(src.title) + '」增加特性开关（Feature Flag）配置。\\n开关默认关闭；用户在应用内自行启用进行内测；启用时告知用户该特性是实验室特性，不承诺长期演进；配置方式按目标应用形态设计（例如 iOS 应用是设置页面、命令行应用是开关参数等），由开发按应用形态确认。</div>';
+      var list = document.getElementById('flagNewList');
+      if (list.querySelector('.flag-empty')) list.innerHTML = '';
+      list.appendChild(el);
+      toast('✓ 已创建特性开关需求单 ' + id);
+      btn.disabled = false;
+      btn.textContent = '增加特性开关';
+    }, 600);
+  }
+
+  // SC-5：勾选开关 → 创建「去掉特性开关」需求单
+  function removeFlag(btn) {
+    var picks = f_pickedFlags();
+    if (!picks.length) return;
+    if (f_failMode) { toast('✕ 创建失败：服务端错误（演示故障注入），勾选已保留，可重试', true); return; }
+    btn.disabled = true;
+    btn.textContent = '创建中…';
+    setTimeout(function () {
+      f_removeSeq += 1;
+      var id = 'REQ-' + f_removeSeq + '-002';
+      var lines = picks.map(function (flag) {
+        return '- 原始需求 ' + flag.sourceReq + '「' + flag.sourceTitle + '」（对应需求条目 ' + flag.flagReq + '）';
+      }).join('\\n');
+      var list = document.getElementById('removeNewList');
+      var el = document.createElement('div');
+      el.className = 'item';
+      el.innerHTML = '<div class="t">' + f_esc(id) + ' 去掉所选特性开关</div><div class="d">本单去掉以下特性开关：\\n' + f_esc(lines) + '</div>';
+      list.innerHTML = '';
+      list.appendChild(el);
+      toast('✓ 已创建去掉开关需求单 ' + id + '（去掉 ' + picks.length + ' 条开关）');
+      document.querySelectorAll('#flagNotice [data-flag-check]').forEach(function (cb) { cb.checked = false; });
+      btn.disabled = true;
+      btn.textContent = '创建去掉开关需求';
+    }, 600);
+  }
+
+  renderFlagNotice();
+</script>
+</body>
+</html>
