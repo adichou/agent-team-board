@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261211-003 已移出项目提示卡 · 交互演示</title>
+<style>
+  :root { --bg:#f6f8fa; --card:#fff; --line:#d0d7de; --text:#1f2328; --muted:#57606a; --accent:#0969da; --warn:#9a6700; --warnbg:#fff8c5; --ok:#1a7f37; --okbg:#dafbe1; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --warn:#d29922; --warnbg:#282104; --ok:#3fb950; --okbg:#0f2e1a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.7 -apple-system,'PingFang SC','Segoe UI',sans-serif; color:var(--text); background:var(--bg); }
+  header { padding:20px 28px 8px; }
+  header h1 { margin:0 0 6px; font-size:19px; }
+  header p { margin:0; color:var(--muted); }
+  .stage-wrap { padding:12px 28px 28px; }
+  .scene-tabs { display:flex; gap:8px; margin:0 0 14px; flex-wrap:wrap; }
+  .scene-tabs button { font:inherit; padding:7px 14px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); cursor:pointer; }
+  .scene-tabs button.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+  /* —— 模拟看板页 —— */
+  .board-mock { border:1px solid var(--line); border-radius:12px; background:var(--card); overflow:hidden; }
+  .topbar { display:flex; align-items:center; gap:12px; padding:10px 18px; border-bottom:1px solid var(--line); }
+  .topbar .brand { font-weight:600; }
+  .topbar .dot { margin-left:auto; font-size:12px; color:var(--muted); }
+  .topbar .dot.off { color:#cf222e; }
+  select { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); }
+  .lane { padding:16px 18px 22px; min-height:300px; }
+  .lane h3 { margin:0 0 12px; font-size:13px; color:var(--muted); font-weight:600; }
+  .item-row { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; margin-bottom:8px; background:var(--bg); }
+  .badge { font-size:12px; padding:1px 8px; border-radius:99px; background:var(--warnbg); color:var(--warn); white-space:nowrap; }
+  .item-row .gen-btn { margin-left:auto; font:inherit; font-size:13px; padding:4px 10px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
+  /* —— 提示卡（修复后新态）—— */
+  .empty-card { max-width:520px; margin:48px auto; text-align:center; padding:30px 34px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .empty-card h2 { margin:0 0 10px; font-size:17px; }
+  .empty-card p { margin:0 0 18px; color:var(--muted); }
+  .btn { font:inherit; padding:7px 16px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn + .btn { margin-left:8px; }
+  /* —— 管理面板 —— */
+  .modal-mask { position:fixed; inset:0; background:rgba(0,0,0,.4); display:flex; align-items:center; justify-content:center; z-index:9; }
+  .modal { width:520px; max-width:92vw; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px 22px; }
+  .modal h3 { margin:0 0 14px; font-size:16px; }
+  .modal label { display:block; margin:0 0 6px; color:var(--muted); font-size:13px; }
+  .modal input { width:100%; font:inherit; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
+  .modal .row { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  .notice { margin-top:12px; padding:8px 12px; border-radius:8px; font-size:13px; display:none; }
+  .notice.ok { display:block; background:var(--okbg); color:var(--ok); }
+  /* —— 说明与对照 —— */
+  .notes { margin-top:16px; border:1px dashed var(--line); border-radius:10px; padding:14px 18px; color:var(--muted); }
+  .notes b { color:var(--text); }
+  .notes code { background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:0 5px; font-size:12.5px; }
+  .callout { margin-top:10px; padding:8px 12px; border-radius:8px; font-size:13px; }
+  .callout.bad { background:#ffebe9; color:#cf222e; }
+  @media (prefers-color-scheme: dark) { .callout.bad { background:#3d1214; color:#f85149; } }
+  .callout.good { background:var(--okbg); color:var(--ok); }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261211-003 · 已移出项目深链的提示与恢复</h1>
+  <p>演示三个状态：修复前「半可用」对照 → 修复后「已移出提示卡」→ 重新导入后的「恢复态」。提示卡与按钮样式即实现契约（<code>#projectRemovedCard</code> / <code>#btnProjReimport</code>）。</p>
+</header>
+
+<div class="stage-wrap">
+  <div class="scene-tabs" role="tablist">
+    <button id="tabBefore" onclick="showScene('before')">① 修复前：半可用（对照）</button>
+    <button id="tabRemoved" onclick="showScene('removed')" class="active">② 修复后：提示卡</button>
+    <button id="tabRestored" onclick="showScene('restored')">③ 重新导入后：恢复态</button>
+  </div>
+
+  <div class="board-mock">
+    <div class="topbar">
+      <span class="brand">Status Board</span>
+      <select id="projSel" aria-label="项目选择器">
+        <option selected>/mock/project（已移出，深链打开）</option>
+      </select>
+      <span class="dot" id="connDot">●</span>
+    </div>
+
+    <!-- 场景①：修复前——条目照常显示，点代码检视报「项目未注册」 -->
+    <div class="lane" id="sceneBefore">
+      <h3>需求列表（宽口径接口照常返回——问题所在）</h3>
+      <div class="item-row">
+        <span>REQ-20261210-002 官网配置页面下线</span>
+        <span class="badge">待测试</span>
+        <button class="gen-btn" onclick="beforeToast()">代码检视</button>
+      </div>
+      <div class="item-row">
+        <span>REQ-20261210-005 发布到 npm 支持一次性验证码</span>
+        <span class="badge">待测试</span>
+        <button class="gen-btn" onclick="beforeToast()">代码检视</button>
+      </div>
+      <div class="callout bad" id="beforeErr" style="display:none">生成失败：项目未注册：/mock/project —— 页面看起来正常，操作却被拒，用户看不出原因。</div>
+      <div class="notes">
+        <b>缺陷点：</b>看板数据接口走宽口径放行，代码检视走严口径拒绝；页面没有任何「项目已被移出」的提示。
+        这就是本单要消除的「半可用」状态。
+      </div>
+    </div>
+
+    <!-- 场景②：修复后——提示卡 + 管理项目入口 -->
+    <div class="lane" id="sceneRemoved" hidden>
+      <h3>需求列表（接口统一拒绝，不渲染条目）</h3>
+      <div class="empty-card" id="projectRemovedCard" role="alert">
+        <h2>该项目已被移出项目列表</h2>
+        <p>深链指向的项目 <b>/mock/project</b> 已被移出。条目数据仍保留在磁盘上，到「管理项目」重新导入即可恢复看板。</p>
+        <button class="btn primary" id="btnProjReimport" onclick="openManage()">管理项目</button>
+        <button class="btn" onclick="retryPull()">刷新重试</button>
+        <div class="callout good" style="margin-top:14px">服务端响应：<code>400 { error: "项目已被移出项目列表：/mock/project，请到「管理项目」重新导入", projectRemoved: true }</code></div>
+      </div>
+      <div class="notes">
+        <b>交互：</b>「管理项目」打开面板并预填路径（导入模式）；「刷新重试」重新拉取当前项目（重新导入后不刷新也能恢复）。
+        顶栏与项目选择器保持可用，可随时切到其他项目；连接圆点按离线口径显示，不弹错误 toast。
+      </div>
+    </div>
+
+    <!-- 场景③：恢复态 -->
+    <div class="lane" id="sceneRestored" hidden>
+      <h3>需求列表（重新导入后与移出前一致）</h3>
+      <div class="item-row">
+        <span>REQ-20261210-002 官网配置页面下线</span>
+        <span class="badge">待测试</span>
+        <button class="gen-btn" onclick="restoredToast()">代码检视</button>
+      </div>
+      <div class="item-row">
+        <span>REQ-20261210-005 发布到 npm 支持一次性验证码</span>
+        <span class="badge">待测试</span>
+        <button class="gen-btn" onclick="restoredToast()">代码检视</button>
+      </div>
+      <div class="callout good" id="restoredOk">已重新导入 /mock/project：注册表 projects 恢复包含该项目、removed 不再记录；提示卡消失，代码检视恢复正常。</div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <b>状态一览</b>：正常态 = 提示卡显示、条目不渲染、轮询静默重试；恢复态 = 管理面板导入成功后面板关闭并自动切到该项目（或刷新页面）→ 提示卡消失、条目恢复；异常态 = 深链被拒期间连接圆点离线显示、无错误 toast 轰炸。
+    新增文案需在 <code>scripts/web/i18n.js</code> 同步中英两语言。
+  </div>
+</div>
+
+<!-- 管理项目面板（演示导入路径） -->
+<div class="modal-mask" id="manageMask" hidden>
+  <div class="modal" role="dialog" aria-label="管理项目">
+    <h3>管理项目</h3>
+    <label for="projPath">导入项目（已预填当前深链路径）</label>
+    <input id="projPath" value="/mock/project" readonly>
+    <div class="notice ok" id="importOk">✓ 已重新导入 /mock/project（removed 标记清除）</div>
+    <div class="row">
+      <button class="btn" onclick="closeManage()">关闭</button>
+      <button class="btn primary" id="btnDoImport" onclick="doImport()">导入项目</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  function showScene(name) {
+    for (const [key, id] of [['before','sceneBefore'], ['removed','sceneRemoved'], ['restored','sceneRestored']]) {
+      document.getElementById(id).hidden = key !== name;
+    }
+    for (const [key, id] of [['before','tabBefore'], ['removed','tabRemoved'], ['restored','tabRestored']]) {
+      document.getElementById(id).classList.toggle('active', key === name);
+    }
+    const dot = document.getElementById('connDot');
+    dot.textContent = name === 'restored' ? '●' : '○';
+    dot.classList.toggle('off', name !== 'restored');
+  }
+  function beforeToast() { document.getElementById('beforeErr').style.display = 'block'; }
+  function restoredToast() { document.getElementById('restoredOk').textContent = '✓ 代码检视报告已生成（用例统计 + 覆盖率 + 代码变更）。'; }
+  function openManage() { document.getElementById('manageMask').hidden = false; document.getElementById('importOk').classList.remove('ok'); }
+  function closeManage() { document.getElementById('manageMask').hidden = true; }
+  function doImport() {
+    document.getElementById('importOk').classList.add('ok');
+    setTimeout(() => {
+      closeManage();
+      showScene('restored');
+      const sel = document.getElementById('projSel');
+      sel.innerHTML = '<option selected>/mock/project（已重新导入）</option>';
+    }, 600);
+  }
+  function retryPull() { showScene('removed'); /* 演示中保持提示态；真实实现里重新导入后此路径恢复看板 */ }
+</script>
+</body>
+</html>
