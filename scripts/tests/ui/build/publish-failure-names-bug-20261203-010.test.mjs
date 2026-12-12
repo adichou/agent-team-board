@@ -16,8 +16,9 @@ const f_names = ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'READM
 const f_files = Object.fromEntries(f_names.map(name => [name, createHash('sha256').update(`# ${name}\n`).digest('hex')]));
 const f_reviewed = Object.fromEntries(Object.entries(f_files).map(([name, hash]) => [name, { hash, at: '2026-10-08T04:00:00.000Z' }]));
 const f_version = { ...i_VERSION, version: '1.2.3', name: '发布版', status: 'merged', items: [{ itemId: 'REQ-20261008-001', commits: ['01'.repeat(20)] }], review: { files: f_reviewed }, docs: { commitHash: '01'.repeat(20), files: f_files, scopeFp: 'test-scope', scopeStale: false } };
-const f_STEPS = ['main-test', 'push-main', 'push-dev', 'released', 'npm'];
-const f_FAILED_STEPS = { 'main-test': 'failed', 'push-main': 'pending', 'push-dev': 'pending', released: 'pending', npm: 'skipped' };
+// REQ-20261212-005：main 全量测试之后新增「写回版本号并提交」（writeback）「打包」（pack）两步
+const f_STEPS = ['main-test', 'writeback', 'pack', 'push-main', 'push-dev', 'released', 'npm'];
+const f_FAILED_STEPS = { 'main-test': 'failed', writeback: 'pending', pack: 'pending', 'push-main': 'pending', 'push-dev': 'pending', released: 'pending', npm: 'skipped' };
 
 // 私有：装配「已合并版本 + 九份已审核文档 + 带 test 脚本的 package.json + main/dev 同指向」，进入发布步骤；
 // 远端用环境边界上的模拟。口径与 publish-push-req-20261201-010.test.mjs 的发布夹具一致。
@@ -182,5 +183,5 @@ test('SC-23 测试失败后重试通过则发布完成', async function testRetr
   assert.ok(f_versionRecord(f).release?.confirmedAt, '重试通过后版本记录应有发布确认');
   // 预期 2：旧的失败提示不再显示，步骤清单全部成功
   await expect(f.page.locator('[data-rel-ver] [role="alert"]'), '发布完成后不应残留失败提示').toHaveCount(0);
-  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'done', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'skipped' }, '重试通过后步骤状态应全部成功');
+  assert.deepEqual(await f_stepStatuses(f), { 'main-test': 'done', writeback: 'done', pack: 'done', 'push-main': 'done', 'push-dev': 'done', released: 'done', npm: 'skipped' }, '重试通过后步骤状态应全部成功');
 });

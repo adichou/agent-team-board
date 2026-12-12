@@ -151,7 +151,8 @@ test('SC-02 取消确认不改文件不打包', async function testCancelKeepsVe
 /**
  * 场景：本地项目二次确认后回写版本号、生成安装包并置为已发布。
  * 输入：【文件】release-demo，package.json 与 package-lock.json（含 packages[""]）版本 1.2.2；发行号 1.2.3。【界面】检查通过后点击「确认发布」。
- * 预期：版本文件改为 1.2.3 且其他内容不变，运行目录生成 release-demo-1.2.3.tgz，不上传，版本计划已发布，结果区显示产物路径，不产生 Git 提交。
+ * 预期：版本文件改为 1.2.3 且其他内容不变，运行目录生成 release-demo-1.2.3.tgz，不上传，版本计划已发布，结果区显示产物路径；
+ * REQ-20261212-005 起写回由看板自己提交——恰好一个提交、只含两个版本文件、仍在 dev 分支。
  * 单号：REQ-20261201-004
  */
 test('SC-03 本地项目确认后回写并打包', async function testLocalConfirmWritesAndPacks(t) {
@@ -185,8 +186,10 @@ test('SC-03 本地项目确认后回写并打包', async function testLocalConfi
   assert.ok(f_versionRecord(f).release?.confirmedAt, '版本计划应落盘已发布');
   const pane = await f.page.locator('[data-rel-ver]').innerText();
   assert.ok(pane.includes(`${f_runsRoot}/${run.id}/release-demo-1.2.3.tgz`), `发布结果区应显示产物路径（实际：${pane}）`);
-  // 预期 5：不产生 Git 提交，分支不变。
-  assert.equal(f.environment.git.i_log().length, commitsBefore, '回写版本号不得自动提交 Git');
+  // 预期 5：REQ-20261212-005——写回由看板提交为恰好一个提交，只含两个版本文件；分支不变。
+  const commits = f.environment.git.i_log();
+  assert.equal(commits.length, commitsBefore + 1, '写回版本号应恰好产生一个提交');
+  assert.deepEqual(commits.at(-1).paths.slice().sort(), ['package-lock.json', 'package.json'], '版本号提交应只包含 package.json 与 package-lock.json');
   assert.equal(f.environment.git.i_run(['branch', '--show-current']).stdout.trim(), 'dev', '发布后应仍在 dev 分支');
 });
 
