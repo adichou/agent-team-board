@@ -26,6 +26,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_waitForServeClose } from '../../lib/serve-clock.mjs';
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）
 t_installNodeCommands();
 t_installOsCommands();
@@ -193,7 +194,9 @@ async function f_openBoard(t, { firstRoundTAP = f_TAP_FIRST_ROUND, firstRoundExi
   const cli = liteChildProcess.spawn('atb', ['serve'], { cwd: f_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json', ATB_SHUTDOWN_FORCE_MS: '300' }) });
   let stderr = '';
   cli.stderr.on('data', (chunk) => { stderr += chunk; });
-  const started = await liteChildProcess.waitForClose(cli);
+  // BUG-20261211-009：装配先 t_mock 冻结时钟再 spawn，serve 冷启动等待走 lite-timer 后裸等永不返回，
+  // 换共享驱动等待（冻结态逐拍推进，未冻结维持裸等，既有不冻结路径行为不变）。
+  const started = await i_waitForServeClose(cli, () => stderr);
   const health = await f_request(port, 'GET', '/api/health');
   assert.deepEqual(started, { code: 0, signal: null }, `atb serve 应启动成功并退出：${stderr}`);
   assert.equal(health.status, 200, '看板健康接口应可用');
