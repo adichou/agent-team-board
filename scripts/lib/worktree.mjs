@@ -37,6 +37,8 @@ import {
 } from './worktree-verification.mjs';
 import { i_commitPaths } from './git-flow.mjs';
 import { i_declaredTestDirs, i_isTestPath, i_validateCommitSubject } from './commit-store.mjs';
+// REQ-20261211-007 需求特性开关：合回时自动登记 / 移除登记（识别条目 README 的机器标记行）
+import { i_appendFeatureFlag, i_featureFlagMarkOf, i_readFeatureFlagRegistry, i_removeFeatureFlags, i_writeFeatureFlagRegistry } from './feature-flags.mjs';
 
 // 已存在的旧版记录创建于 dev，缺少目标字段时保持原交付目标。
 const LEGACY_TARGET = 'dev';
@@ -732,6 +734,46 @@ function f_writeMergeLedger(dataDir, { itemId, title, commits, runId }) {
     autoForRun: runId || null,
   });
   return ledgerRunId;
+}
+
+// REQ-20261211-007 特性开关登记：识别本单条目 README 的机器标记行（创建需求单时写入描述），
+// 把登记文件（agent-team-board/data/requirements/feature-flags.json）的新增 / 移除落成工作
+// 分支上的一笔提交——随后随快进进 dev（提交主题带本单单号，收口规范同口径）。普通条目无
+// 标记行时不做任何事、返回 null。抛错由调用方承接（README 异常流程：登记失败不阻断合回
+// 主流程，错误在收口输出可见，重复合回按幂等口径补登记）。重试场景（上一轮合回在快进前
+// 失败）的软重置会撤销上一笔登记提交，本函数按幂等口径重新计算并重提，不产生重复记录或
+// 空提交。
+// 私有：只在本文件使用。
+function f_syncFeatureFlagRegistry(worktreePath, dataDir, itemRel, itemId) {
+  let readme;
+  try {
+    readme = fs.readFileSync(path.join(worktreePath, itemRel, 'README.md'), 'utf8');
+  } catch {
+    return null; // 条目 README 读不到（异常目录）：按非特性开关单处理
+  }
+  const mark = i_featureFlagMarkOf(readme);
+  if (!mark) return null;
+  const wtBoardDir = path.join(worktreePath, 'agent-team-board');
+  const registry = i_readFeatureFlagRegistry(wtBoardDir);
+  if (registry.state === 'broken') throw new i_AtbError(`登记文件损坏，无法登记：${registry.reason}`);
+  const flags = registry.flags;
+  let changed = false;
+  if (mark.kind === 'add') {
+    let sourceTitle = '';
+    try {
+      sourceTitle = i_readStatus(i_resolveItemDir(dataDir, mark.sourceReq).dir).title || '';
+    } catch { sourceTitle = ''; } // 原单不可读（已删/损坏）：标题留空，登记仍按编号成立
+    changed = i_appendFeatureFlag(flags, { sourceReq: mark.sourceReq, sourceTitle, flagReq: itemId, addedAt: f_nowIso() });
+    if (!changed) return null; // 幂等：同一需求单重复合回不产生重复记录
+  } else {
+    changed = i_removeFeatureFlags(flags, mark.removals.map((r) => r.flagReq));
+    if (!changed) return null; // 待移除记录不存在时如实跳过（README SC-6 异常流程）
+  }
+  i_writeFeatureFlagRegistry(wtBoardDir, flags);
+  const subject = mark.kind === 'add' ? `chore: 登记特性开关 ${itemId}` : `chore: 移除特性开关登记 ${itemId}`;
+  const invalid = i_validateCommitSubject(subject, itemId);
+  if (invalid) throw new i_AtbError(`特性开关登记提交消息不合规：${invalid}`);
+  return i_commitPaths(worktreePath, ['agent-team-board/data/requirements/feature-flags.json'], subject);
 }
 
 // 私有：文件指纹用于核对回带内容和识别等待期间新增的修改。
@@ -1530,6 +1572,15 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
         String(e).slice(0, 4000),
       );
     }
+    // REQ-20261211-007：特性开关登记——识别条目 README 的机器标记行，在工作分支落一笔登记 /
+    // 移除登记提交（随快进进 dev，计入 landedCommits 如实记账）。失败不阻断合回主流程
+    //（README 异常流程），错误经控制台输出可见；重复合回按幂等口径不产生重复记录。
+    try {
+      const flagCommit = f_syncFeatureFlagRegistry(rec.path, dataDir, itemRel, itemId);
+      if (flagCommit) commits.push(flagCommit);
+    } catch (e) {
+      console.error(`特性开关登记失败（不阻断合回）：${f_clip(String(e && e.message ? e.message : e), 200)}`);
+    }
     // BUG-20261203-006 兜底闸：整理提交完成后，工作区里不允许再有提交计划之外的未提交改动——
     // 有即说明本单改动没被分组提交清单覆盖（如清单遗漏的业务实现文件）。此时若继续快进，
     // 实现会留在工作区而 dev 复验必败且无指向原因。按人工决策 q1 的排除口径，两类按归还规则
@@ -1747,6 +1798,15 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
         `合回失败：整理提交时 Git 写入失败：${f_clip(String(e && e.message ? e.message : e), 120)}；故障排除后重试合回（已进 dev 的提交不会重复）`,
         String(e).slice(0, 4000),
       );
+    }
+    // REQ-20261211-007：特性开关登记——识别条目 README 的机器标记行，在工作分支落一笔登记 /
+    // 移除登记提交（随快进进 dev，计入 landedCommits 如实记账）。失败不阻断合回主流程
+    //（README 异常流程），错误经控制台输出可见；重复合回按幂等口径不产生重复记录。
+    try {
+      const flagCommit = f_syncFeatureFlagRegistry(rec.path, dataDir, itemRel, itemId);
+      if (flagCommit) commits.push(flagCommit);
+    } catch (e) {
+      console.error(`特性开关登记失败（不阻断合回）：${f_clip(String(e && e.message ? e.message : e), 200)}`);
     }
     // BUG-20261203-006 兜底闸：整理提交完成后，工作区里不允许再有提交计划之外的未提交改动——
     // 有即说明本单改动没被分组提交清单覆盖（如清单遗漏的业务实现文件）。此时若继续快进，

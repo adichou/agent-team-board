@@ -1990,6 +1990,15 @@ const EN = {
   '取消发布：新提一个回退该条目已发布提交的需求单，并新建一个复制原条目内容的需求单': 'Cancel publish: file a new requirement to revert all of this item\'s published commits, and create another requirement copying the original item\'s content',
   '确认取消发布': 'Confirm cancel publish',
   '原条目保持已完成不变。': 'The original item stays completed.',
+  // REQ-20261211-007 需求特性开关：详情抽屉「增加特性开关」按钮（悬停说明）、创建版本计划面板
+  //「特性开关」提示区（标题 / 提示语 / 加载态 / 去掉按钮；带编号的 toast 与失败前缀、提示行
+  // 的对应需求条目拼接句见 EN_DYNAMIC；提示行内原始需求编号与标题是用户数据不翻译）
+  '增加特性开关': 'Add feature flag',
+  '为该需求创建一个「增加特性开关」需求单：开关默认关闭，用户在应用内自行启用进行内测，启用时提示实验室特性（不承诺长期演进）': 'Create a "feature flag" requirement for this item: the flag defaults to off, users enable it themselves in the app for beta testing, and enabling it shows a lab-feature notice (no long-term evolution promised)',
+  '特性开关': 'Feature flags',
+  '以下需求的特性开关已加入 dev：确认哪些开关可以去掉，勾选后创建去掉开关的需求；不需要时可直接忽略，正常创建版本计划。': 'The following items have feature flags merged into dev: pick which flags can be removed and create a removal request; you can safely ignore this and create the version plan as usual.',
+  '特性开关加载中…': 'Loading feature flags…',
+  '创建去掉开关需求': 'Create removal request',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -3257,6 +3266,13 @@ const EN_DYNAMIC = {
   '取消发布 · ◇': 'Cancel publish · $1',
   '确认后将创建两个待接受需求单：一个回退 ◇ 已发布的全部提交，一个复制原条目内容用于重新登记。': 'Confirming will create two submitted requirements: one to revert all commits $1 published, and one copying the original item\'s content for re-registration.',
   '✓ ◇ 已发起取消发布：回退需求 ◇、复制需求 ◇': '✓ $1 publish cancelled: revert requirement $2, copy requirement $3',
+  // REQ-20261211-007 需求特性开关：创建成功 toast（◇ = 新单编号）、提示区读取失败前缀
+  //（◇ = 服务端 / 解析失败原因）与提示行的对应需求条目拼接句（◇ = 对应需求条目编号 / 加入日期；
+  // 行内原始需求编号与标题是用户数据不翻译，单独成文本节点）
+  '✓ 已创建特性开关需求单 ◇': '✓ Created feature flag requirement $1',
+  '✓ 已创建去掉开关需求单 ◇': '✓ Created flag removal requirement $1',
+  '特性开关清单读取失败：◇': 'Failed to load the feature flag list: $1',
+  '（对应需求条目 ◇ · 加入 ◇）': '(flag item $1 · added $2)',
   // REQ-20261210-013 定时发布：提醒提示框的计划行（◇ = 计划编号 / 计划名称）与设置面板
   // 读取失败前缀（◇ = 服务端 / 网络失败原因，既有失败前缀词条口径）
   '计划 ◇ · ◇': 'Plan $1 · $2',

@@ -31,6 +31,52 @@ async function f_submitNewItem(components, payload, { accept = false } = {}) {
   return { kind: 'item', item, accepted: !!accept };
 }
 
+// REQ-20261211-007 SC-2：一键创建「增加特性开关」需求单（submitted）——标题含原需求编号
+//（超条目标题上限 120 字时截断）；描述含原需求编号与标题、开关默认关闭、用户自行启用内测、
+// 启用时实验室特性免责声明（不承诺长期演进）、按目标应用形态设计配置方式，末尾机器标记行
+//（合回自动登记的唯一判定依据）。浏览器只能加载 scripts/web 下的模块，标记行格式在此与
+// scripts/lib/feature-flags.mjs（服务端解析侧）各持一份；格式一致性由 SC-3/SC-6 全链用例
+//（页面创建 → 真实 CLI 合回 → 登记）端到端保证。返回 /api/new 的创建结果（含新单 id）；
+// 非 2xx 抛错由调用方承接（toast 透出错误、按钮恢复可重试）。
+function f_createFeatureFlagItem(components, sourceId, sourceTitle) {
+  const fullTitle = `为 ${sourceId} 增加特性开关：${sourceTitle || ''}`.trim();
+  const chars = Array.from(fullTitle);
+  const title = chars.length > 120 ? chars.slice(0, 120).join('') : fullTitle;
+  const description = [
+    `本单为 ${sourceId}「${sourceTitle || ''}」增加特性开关（Feature Flag）配置。`,
+    '',
+    '要求：开关默认关闭；用户在应用内自行启用进行内测；启用时告知用户该特性是实验室特性，不承诺长期演进；配置方式按目标应用形态设计（例如 iOS 应用是设置页面、命令行应用是开关参数等），由开发按应用形态确认。',
+    '',
+    `<!-- atb:feature-flag source=${sourceId} -->`,
+  ].join('\n');
+  return i_fetchApi('/api/new', {
+    method: 'POST',
+    body: { type: 'req', title, description },
+  }, components.state.project);
+}
+
+// REQ-20261211-007 SC-5：一键创建「去掉特性开关」需求单（submitted）——描述逐条引用被去掉
+// 开关的原始需求编号与对应需求条目编号；末尾机器标记行供合回移除登记（格式与 scripts/lib/
+// feature-flags.mjs 各持一份，SC-6 全链用例保证一致）。removals 形态与登记记录同构
+//（{ sourceReq, sourceTitle, flagReq }）。返回 /api/new 的创建结果；非 2xx 抛错由调用方承接
+//（勾选保留、可重试）。
+function f_removeFeatureFlagItems(components, removals) {
+  const lines = ['本单去掉以下特性开关：', ''];
+  for (const r of removals) {
+    lines.push(`- 原始需求 ${r.sourceReq}${r.sourceTitle ? `「${r.sourceTitle}」` : ''}（对应需求条目 ${r.flagReq}）`);
+  }
+  lines.push('');
+  lines.push(`<!-- atb:feature-flag-remove ${removals.map((r) => `source=${r.sourceReq} flag=${r.flagReq}`).join('; ')} -->`);
+  const picked = removals.map((r) => r.sourceReq).join('、');
+  const fullTitle = removals.length === 1 ? `去掉特性开关：${removals[0].sourceReq}` : `去掉特性开关（${removals.length} 项）：${picked}`;
+  const chars = Array.from(fullTitle);
+  const title = chars.length > 120 ? chars.slice(0, 120).join('') : fullTitle;
+  return i_fetchApi('/api/new', {
+    method: 'POST',
+    body: { type: 'req', title, description: lines.join('\n') },
+  }, components.state.project);
+}
+
 // REQ-20261126-002 反馈渠道数据薄壳：POST /api/feedback 跨项目落单到 agent-team-board 项目
 //（?project= 仍绑定当前项目——Bug 日志采集的「当前项目」口径在服务端按它解析）。
 // REQ-20261210-008：截图 attachments 形态 { name, base64 }，与新建表单同一映射为服务端
@@ -1104,7 +1150,9 @@ function f_createItemInteractionActions(components) {
     showUiDemoFailed(res.body && typeof res.body.error === 'string' ? res.body.error : `${res.status} ${res.statusText}`);
   }
 
-  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, releaseWorktreeCleanup, cancelMerge, cancelPublish, fetchWorktreeView, fetchCleanupTask, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
+  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, releaseWorktreeCleanup, cancelMerge, cancelPublish, fetchWorktreeView, fetchCleanupTask, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction,
+    // REQ-20261211-007 SC-2：一键创建特性开关需求单（闭包形态转发到导出面的 f_createFeatureFlagItem）
+    createFeatureFlagItem: (id, title) => f_createFeatureFlagItem({ state }, id, title) };
 }
 
 // 完善徽标的三态与存量缺字段回退口径。
@@ -1133,4 +1181,4 @@ async function f_demoNavigation(href) {
 // REQ-20261125-005：抽屉文档重读的运行期引用（由 createItemInteractionActions 闭包挂接）
 let f_reloadDrawerDocRef = null;
 
-export const i_itemsActions = { submitNewItem: f_submitNewItem, submitFeedbackItem: f_submitFeedbackItem, fetchFeedbackText: f_fetchFeedbackText, ACTION_UNDO: f_ACTION_UNDO, undoTargetFor: f_undoTargetFor, STATE_LABEL: f_STATE_LABEL, ACTION_LABEL: f_ACTION_LABEL, postTransition: f_postTransition, acceptItems: f_acceptItems, moveToPlanItems: f_moveToPlanItems, removeFromPlanItems: f_removeFromPlanItems, rejectToSubmittedItems: f_rejectToSubmittedItems, loadItemDetail: f_loadItemDetail, loadDrawerItem: f_loadDrawerItem, deleteItemFlow: f_deleteItemFlow, deleteBusyOf: f_deleteBusyOf, renameItemTitle: f_renameItemTitle, editItemContent: f_editItemContent, loadItemDoc: f_loadItemDoc, reloadDrawerDoc: (...args) => f_reloadDrawerDocRef?.(...args), generateItemReport: f_generateItemReport, probeItemAttachmentRoute: f_probeItemAttachmentRoute, loadItemAttachment: f_loadItemAttachment, docDemoUrl: f_docDemoUrl, docAttachmentUrl: f_docAttachmentUrl, uiDemoEmbedUrl: f_uiDemoEmbedUrl, probeUiDemoEmbed: f_probeUiDemoEmbed, probeDemoLink: f_probeDemoLink, createNewFormActions: f_createNewFormActions, descHeadingOf: f_descHeadingOf, extractDocSection: f_extractDocSection, docKindOfLine: f_docKindOfLine, parseDocBlocks: f_parseDocBlocks, docBlockMatches: f_docBlockMatches, docSelLines: f_docSelLines, docRefPath: f_docRefPath, buildDocRef: f_buildDocRef, SHOT_MAX_COUNT: f_SHOT_MAX_COUNT, SHOT_MAX_BYTES: f_SHOT_MAX_BYTES, SHOT_IMAGE_EXT: f_SHOT_IMAGE_EXT, SHOT_MIME_EXT: f_SHOT_MIME_EXT, shotExtOf: f_shotExtOf, shotPasteName: f_shotPasteName, shotSizeText: f_shotSizeText, shotValidate: f_shotValidate, itemAttachmentSupport: f_itemAttachmentSupport, probeFeedbackCapability: f_probeFeedbackCapability, feedbackShotSupport: f_feedbackShotSupport, searchVisibleItems: f_searchVisibleItems, submittedItems: f_submittedItems, planCandidates: f_planCandidates, implCandidates: f_implCandidates, plannedQueue: f_plannedQueue, LANE_SELECTION: f_LANE_SELECTION, currentLaneSelection: f_currentLaneSelection, scopeIdsFor: f_scopeIdsFor, drawerNeighbors: f_drawerNeighbors, DOC_LABEL: f_DOC_LABEL, DRAWER_FIXED_DOC_TABS: f_DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS: f_DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC: f_STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES: f_LEGACY_TAB_ALIASES, normalizeDrawerTab: f_normalizeDrawerTab, backingDocOf: f_backingDocOf, drawerDocTabs: f_drawerDocTabs, drawerTabValid: f_drawerTabValid, searchItems: f_searchItems, createItemInteractionActions: f_createItemInteractionActions, refineBadgeInfo: f_refineBadgeInfo, docDemoName: f_docDemoName, docImageName: f_docImageName, demoNavigation: f_demoNavigation };
+export const i_itemsActions = { submitNewItem: f_submitNewItem, submitFeedbackItem: f_submitFeedbackItem, fetchFeedbackText: f_fetchFeedbackText, createFeatureFlagItem: f_createFeatureFlagItem, removeFeatureFlagItems: f_removeFeatureFlagItems, ACTION_UNDO: f_ACTION_UNDO, undoTargetFor: f_undoTargetFor, STATE_LABEL: f_STATE_LABEL, ACTION_LABEL: f_ACTION_LABEL, postTransition: f_postTransition, acceptItems: f_acceptItems, moveToPlanItems: f_moveToPlanItems, removeFromPlanItems: f_removeFromPlanItems, rejectToSubmittedItems: f_rejectToSubmittedItems, loadItemDetail: f_loadItemDetail, loadDrawerItem: f_loadDrawerItem, deleteItemFlow: f_deleteItemFlow, deleteBusyOf: f_deleteBusyOf, renameItemTitle: f_renameItemTitle, editItemContent: f_editItemContent, loadItemDoc: f_loadItemDoc, reloadDrawerDoc: (...args) => f_reloadDrawerDocRef?.(...args), generateItemReport: f_generateItemReport, probeItemAttachmentRoute: f_probeItemAttachmentRoute, loadItemAttachment: f_loadItemAttachment, docDemoUrl: f_docDemoUrl, docAttachmentUrl: f_docAttachmentUrl, uiDemoEmbedUrl: f_uiDemoEmbedUrl, probeUiDemoEmbed: f_probeUiDemoEmbed, probeDemoLink: f_probeDemoLink, createNewFormActions: f_createNewFormActions, descHeadingOf: f_descHeadingOf, extractDocSection: f_extractDocSection, docKindOfLine: f_docKindOfLine, parseDocBlocks: f_parseDocBlocks, docBlockMatches: f_docBlockMatches, docSelLines: f_docSelLines, docRefPath: f_docRefPath, buildDocRef: f_buildDocRef, SHOT_MAX_COUNT: f_SHOT_MAX_COUNT, SHOT_MAX_BYTES: f_SHOT_MAX_BYTES, SHOT_IMAGE_EXT: f_SHOT_IMAGE_EXT, SHOT_MIME_EXT: f_SHOT_MIME_EXT, shotExtOf: f_shotExtOf, shotPasteName: f_shotPasteName, shotSizeText: f_shotSizeText, shotValidate: f_shotValidate, itemAttachmentSupport: f_itemAttachmentSupport, probeFeedbackCapability: f_probeFeedbackCapability, feedbackShotSupport: f_feedbackShotSupport, searchVisibleItems: f_searchVisibleItems, submittedItems: f_submittedItems, planCandidates: f_planCandidates, implCandidates: f_implCandidates, plannedQueue: f_plannedQueue, LANE_SELECTION: f_LANE_SELECTION, currentLaneSelection: f_currentLaneSelection, scopeIdsFor: f_scopeIdsFor, drawerNeighbors: f_drawerNeighbors, DOC_LABEL: f_DOC_LABEL, DRAWER_FIXED_DOC_TABS: f_DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS: f_DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC: f_STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES: f_LEGACY_TAB_ALIASES, normalizeDrawerTab: f_normalizeDrawerTab, backingDocOf: f_backingDocOf, drawerDocTabs: f_drawerDocTabs, drawerTabValid: f_drawerTabValid, searchItems: f_searchItems, createItemInteractionActions: f_createItemInteractionActions, refineBadgeInfo: f_refineBadgeInfo, docDemoName: f_docDemoName, docImageName: f_docImageName, demoNavigation: f_demoNavigation };

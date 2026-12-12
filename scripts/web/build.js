@@ -662,6 +662,15 @@ const ATBBuild = (() => {
     return buildActions().toggleBroadHits(...arguments);
   }
 
+  // REQ-20261211-007 SC-5：特性开关勾选状态集合（驱动去掉按钮可用态）与一键创建去掉单。
+  function toggleFlagPick(flagReq, on) {
+    return buildActions().toggleFlagPick(...arguments);
+  }
+
+  async function createRemoveFlagItem() {
+    return buildActions().createRemoveFlagItem(...arguments);
+  }
+
   async function submitCreate() {
     return buildActions().submitCreate(...arguments);
   }
@@ -2113,6 +2122,31 @@ const ATBBuild = (() => {
     }).join('');
   }
 
+  // REQ-20261211-007 SC-4：创建版本计划面板的「特性开关」提示区（候选列表上方）。四态：
+  // 加载（null）／正常（清单逐条展示原始需求编号与标题、对应需求条目编号、加入时间，每条
+  // 默认不勾选的勾选框）／空（登记无开关不显示）／失败（红色 muted 文案「读取失败：<原因>」）。
+  // 提示语写明可忽略、不阻断创建版本计划；「创建去掉开关需求」未勾选时禁用（SC-5）。
+  // 加入时间按浏览器本地时区显示到日（i_fmtTime 惯例）；数据仅展示，翻译层不动编号与时间。
+  function f_flagNoticeHtml(p) {
+    if (!p.flags) {
+      return `<div class="bld-flag-notice" data-flag-notice><span class="muted small">特性开关加载中…</span></div>`;
+    }
+    if (p.flags.error) {
+      return `<div class="bld-flag-notice" data-flag-notice><p class="rel-form-err">特性开关清单读取失败：${i_esc(p.flags.error)}</p></div>`;
+    }
+    const list = p.flags.list || [];
+    if (!list.length) return ''; // 空态：登记无开关或文件缺失时不显示提示区
+    return `<div class="bld-flag-notice" data-flag-notice>
+      <div class="bld-flag-head"><strong>特性开关</strong></div>
+      <p class="muted small bld-flag-tip">以下需求的特性开关已加入 dev：确认哪些开关可以去掉，勾选后创建去掉开关的需求；不需要时可直接忽略，正常创建版本计划。</p>
+      ${list.map((row) => `<label class="check bld-flag-row">
+        <input type="checkbox" data-flag-check value="${i_esc(row.flagReq)}"${p.flagPicked.has(row.flagReq) ? ' checked' : ''}>
+        <span class="bld-flag-title" title="${i_esc(`${row.sourceReq} ${row.sourceTitle || ''}（对应需求条目 ${row.flagReq}）`)}">${i_esc(row.sourceReq)} ${i_esc(row.sourceTitle || '')}<span>（对应需求条目 ${i_esc(row.flagReq)} · 加入 ${i_esc((i_fmtTime(row.addedAt) || '—').slice(0, 10))}）</span></span>
+      </label>`).join('')}
+      <div class="bld-flag-foot"><button type="button" class="btn" data-flag-remove${p.flagBusy || p.flagPicked.size === 0 ? ' disabled' : ''}>${p.flagBusy ? '创建中…' : '创建去掉开关需求'}</button></div>
+    </div>`;
+  }
+
   function renderPanel(p, title, scope, footId, footLabel) {
     if (!p) return '';
     return `
@@ -2124,6 +2158,7 @@ const ATBBuild = (() => {
         </header>
         <div class="rel-panel-body">
           ${p.loadError ? `<p class="rel-form-err" role="alert">${i_esc(p.loadError)} <button type="button" class="btn small" id="bldPanelRetry">重试</button></p>` : ''}
+          ${p === state.createPanel ? f_flagNoticeHtml(p) : ''}
           <!-- BUG-20260922-006：版本名称 / 版本号输入框上移至面板 body 顶部（候选清单之前），
             done 条目多时不再被长清单挤到折叠线下；候选加载中也可先行填写（版本号已预填建议值）。 -->
           ${p === state.createPanel ? `<label class="field">版本名称（留空自动命名「版本 YYYYMMDD-HHMM」）
@@ -4073,6 +4108,12 @@ ${langsField}
     for (const i_el of view.querySelectorAll('[data-pick]')) {
       i_el.addEventListener('change', () => pickItem(i_el.dataset.pick, i_el.dataset.item, i_el.checked));
     }
+    // REQ-20261211-007 SC-5：特性开关提示区——勾选状态集合驱动（含去掉按钮可用态），点击
+    // 「创建去掉开关需求」一键创建去掉单（未勾选时按钮已禁用，双保险再校验一次）。
+    for (const i_el of view.querySelectorAll('[data-flag-check]')) {
+      i_el.addEventListener('change', () => toggleFlagPick(i_el.value, i_el.checked));
+    }
+    q('#buildView [data-flag-remove]')?.addEventListener('click', () => createRemoveFlagItem());
     // REQ-20260927-002：宽口径命中折叠行展开 / 收起（只读；关联提交不再有逐个选择控件，
     // 旧 [data-panel] commit 下拉 change 绑定随之移除）
     for (const i_el of view.querySelectorAll('[data-broad-toggle]')) {
