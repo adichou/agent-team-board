@@ -52,8 +52,34 @@ ok 2 - SC-08 main 全量测试失败后不推送
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T12:02:38.353Z · /Users/adichou/Documents/src/agent-team-board · eae13594a1ff2a63cff7737c2da8f1bc65c92546 · `node --test --test-name-pattern ^(?:SC-01 测试通过后按新顺序发布且动作清单按新顺序显示|SC-03 测试通过后写回版本号并只提交两个版本文件|SC-04 版本号提交进入 main 且推送后两个分支版本一致|SC-05 版本号已一致时不改动文件也不产生空提交|SC-06 打包在写回并提交之后且包内版本是新版本|SC-10 确认窗的发布计划按新顺序排列|SC-02 测试失败时版本号与仓库都不动|SC-07 写回失败停在写回并提交且排除故障后可重试|SC-08 重试不重复提交版本号也不重复打包)$ scripts/tests/ui/build/publish-writeback-order-req-20261212-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 测试通过后按新顺序发布且动作清单按新顺序显示
+ok 2 - SC-02 测试失败时版本号与仓库都不动
+ok 3 - SC-03 测试通过后写回版本号并只提交两个版本文件
+ok 4 - SC-04 版本号提交进入 main 且推送后两个分支版本一致
+ok 5 - SC-05 版本号已一致时不改动文件也不产生空提交
+ok 6 - SC-06 打包在写回并提交之后且包内版本是新版本
+ok 7 - SC-07 写回失败停在写回并提交且排除故障后可重试
+ok 8 - SC-08 重试不重复提交版本号也不重复打包
+ok 9 - SC-10 确认窗的发布计划按新顺序排列
+````
+
+- 2026-12-12T12:02:44.303Z · /Users/adichou/Documents/src/agent-team-board · eae13594a1ff2a63cff7737c2da8f1bc65c92546 · `node --test --test-name-pattern ^(?:SC-03 本地项目确认后回写并打包)$ scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 本地项目确认后回写并打包
+````
+
+- 2026-12-12T12:02:45.518Z · /Users/adichou/Documents/src/agent-team-board · eae13594a1ff2a63cff7737c2da8f1bc65c92546 · `node --test --test-name-pattern ^(?:SC-01 发布按顺序推送 main 和 dev 后才置为已发布|SC-08 main 全量测试失败后不推送)$ scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 发布按顺序推送 main 和 dev 后才置为已发布
+ok 2 - SC-08 main 全量测试失败后不推送
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261212-005/1797076854836-3add165d`。
