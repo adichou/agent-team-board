@@ -44,7 +44,7 @@ ok 12 - SC-13 技能核对检测覆盖 references 目录
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-12T06:01:31.712Z · /Users/adichou/Documents/src/agent-team-board · 7759efc2d36c7360cc6f69d0b3ce579b2d3a0030 · `node --test --test-name-pattern ^(?:SC-01 三技能改名并同步引用|SC-02 目录结构与技术栈文件就位|SC-12 提示词按判定给技能文件路径|SC-03 atb-req 承载流程规则与入口路由|SC-06 通用技能预留扩展指引|SC-04 v1V2Core 按模式分文件|SC-05 references 条件表述与测试规范抽取|SC-07 描述覆盖入口说法|SC-08 过时表述按现状修正|SC-09 批量文档分态且去除旧口径|SC-10 清理悬空软链接与兼容句|SC-13 技能核对检测覆盖 references 目录)$ scripts/tests/bin/agent/skill-reorg-req-20261211-010.test.mjs` · 失败（退出码 1）
+- 2026-12-12T06:02:15.457Z · /Users/adichou/Documents/src/agent-team-board · 7759efc2d36c7360cc6f69d0b3ce579b2d3a0030 · `node --test --test-name-pattern ^(?:SC-01 三技能改名并同步引用|SC-02 目录结构与技术栈文件就位|SC-12 提示词按判定给技能文件路径|SC-03 atb-req 承载流程规则与入口路由|SC-06 通用技能预留扩展指引|SC-04 v1V2Core 按模式分文件|SC-05 references 条件表述与测试规范抽取|SC-07 描述覆盖入口说法|SC-08 过时表述按现状修正|SC-09 批量文档分态且去除旧口径|SC-10 清理悬空软链接与兼容句|SC-13 技能核对检测覆盖 references 目录)$ scripts/tests/bin/agent/skill-reorg-req-20261211-010.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 三技能改名并同步引用
@@ -54,14 +54,12 @@ ok 4 - SC-04 v1V2Core 按模式分文件
 ok 5 - SC-05 references 条件表述与测试规范抽取
 ok 6 - SC-06 通用技能预留扩展指引
 ok 7 - SC-07 描述覆盖入口说法
-not ok 8 - SC-08 过时表述按现状修正
+ok 8 - SC-08 过时表述按现状修正
 ok 9 - SC-09 批量文档分态且去除旧口径
 ok 10 - SC-10 清理悬空软链接与兼容句
 ok 11 - SC-12 提示词按判定给技能文件路径
 ok 12 - SC-13 技能核对检测覆盖 references 目录
 ````
 
-
-已合回，复验失败：关联用例未通过（1 条）：SC-08 过时表述按现状修正；'AGENTS.md 应指向 skills/atb-req/SKILL.md'
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261211-010/1797055202488-d00a0077`。
