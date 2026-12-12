@@ -9,7 +9,7 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { execFile } = liteChildProcess;
 import { promisify } from 'node:util';
 import { i_AtbError, i_completeItemOnRelease, i_listItems } from './core.mjs';
-import { i_MAIN_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
+import { i_commitPaths, i_MAIN_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
 import { i_createRun, i_directoryInfo, i_fingerprint, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_runDir, i_updateRun } from './build-publish-store.mjs';
 import { i_occupiedItemMap, i_readVersion, i_recordReleaseConfirm, i_rollbackReleaseConfirm } from './build-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_evaluateDocsFlow, i_evaluateDocsState } from './publish-flow.mjs';
@@ -135,7 +135,10 @@ function f_writeBackVersions(root,release){
   try{lockText=fs.readFileSync(lockFile,'utf8');}catch(e){throw new i_AtbError(`无法读取 package-lock.json：${e.message}`);}
   lockNew=f_replaceVersionIn(lockText,[['version'],['packages','','version']],release);
  }
- try{fs.writeFileSync(pkgFile,pkgNew);}catch(e){throw new i_AtbError(`无法写入 package.json：${e.message}`);}
+ // REQ-20261212-005：内容没变（版本已一致）时不写文件——mtime 与字节都保持原样
+ if(pkgNew!==pkgText){
+  try{fs.writeFileSync(pkgFile,pkgNew);}catch(e){throw new i_AtbError(`无法写入 package.json：${e.message}`);}
+ }
  if(lockNew!==null&&lockNew!==lockText){
   try{fs.writeFileSync(lockFile,lockNew);}
   catch(e){
@@ -205,11 +208,72 @@ async function f_npmExec(root,args){
  try{const r=await exec('npm',args,{cwd:root,encoding:'utf8',timeout:600000,maxBuffer:8*1024*1024});return {status:0,stdout:String(r.stdout||''),stderr:''};}
  catch(e){return {status:1,stdout:String(e.stdout||''),stderr:String(e.stderr||e.message||'').trim()};}
 }
-// REQ-20261201-010（SPEC-06）：发布动作清单的五个步骤。键与界面 data-rel-step 一一对应；
+// REQ-20261201-010（SPEC-06）：发布动作清单的步骤。键与界面 data-rel-step 一一对应；
 // status 取 pending / running / done / failed / skipped，detail 是成功或跳过时的说明，
 // error 是失败原因。清单记在运行记录里：重试时已成功 / 已跳过的步骤不重做（SPEC-07）。
-const f_STEP_KEYS=['main-test','push-main','push-dev','released','npm'];
-const f_STEP_LABELS=(mainBranch)=>({'main-test':'main 全量测试','push-main':`推送 ${mainBranch} 到 origin`,'push-dev':'推送 dev 到 origin','released':'版本计划置为已发布','npm':'发布到 npm'});
+// REQ-20261212-005：清单由五步扩为七步——main 全量测试之后插入「写回版本号并提交」（writeback）
+// 与「打包」（pack）。写回挪到测试通过之后：测试失败时版本文件一个字节都不动，看板目录不留
+// 未提交改动；通过后才在看板目录（dev）写回并提交、把同一版本号提交进 main，再用提交后的文件打包。
+const f_STEP_KEYS=['main-test','writeback','pack','push-main','push-dev','released','npm'];
+const f_STEP_LABELS=(mainBranch)=>({'main-test':'main 全量测试',writeback:'写回版本号并提交',pack:'打包','push-main':`推送 ${mainBranch} 到 origin`,'push-dev':'推送 dev 到 origin','released':'版本计划置为已发布','npm':'发布到 npm'});
+// REQ-20261212-005：没有 package.json 的项目，写回并提交、打包两步按跳过展示的说明
+const f_SKIP_WRITEBACK='项目没有 package.json，不写回版本号';
+const f_SKIP_PACK='项目没有 package.json，不打包';
+// 私有：两个版本文件相对 HEAD 是否有未提交改动（有才需要提交；版本已一致时不产生空提交）
+function f_versionFilesDirty(root){
+ const files=['package.json'].concat(f_hasLockFile(root)?['package-lock.json']:[]);
+ return !!f_git(root,'status','--porcelain','--',...files);
+}
+// REQ-20261212-005 私有：在给定检出目录里把版本号写回并提交（恰好一个提交、只含两个版本文件）。
+// 写回沿用 f_writeBackVersions（只替换 version，规则不变）。版本已一致（两个文件相对 HEAD 没有
+// 差异）时不改动、不提交，返回 null；有差异时提交，返回提交号。
+function f_writeBackAndCommit(root,release,subject){
+ f_writeBackVersions(root,release);
+ if(!f_versionFilesDirty(root))return null;
+ return i_commitPaths(root,['package.json'].concat(f_hasLockFile(root)?['package-lock.json']:[]),subject).hash;
+}
+// REQ-20261212-005 私有：版本号提交进 main（方案 A）。main 的历史由版本计划逐条重放形成，
+// dev 上的提交不能直接合并进来（会带入无关提交），所以在 main 的临时工作树里对 main 上的两个
+// 版本文件做同样的写回并提交——main 恰好新增一个只改版本号的提交，主题与 dev 上保持一致。
+// 全程不切换看板目录所在的分支，结束后清理工作树。main 上的版本号已是发行号（或 main 上没有
+// 清单）时不提交，返回 null。
+function f_writeBackToMain(root,run,mainBranch,subject){
+ const release=run.version;
+ const shown=(file)=>{
+  const r=liteChildProcess.spawnSync('git',['show',`refs/heads/${mainBranch}:${file}`],{cwd:root,encoding:'utf8',timeout:60000});
+  if(r.status!==0)return null;
+  try{return JSON.parse(String(r.stdout||''));}catch(e){throw new i_AtbError(`main 分支 ${file} 解析失败：${String(e.message||e).slice(0,200)}`);}
+ };
+ const pkg=shown('package.json');
+ if(!pkg)return null;
+ const mainLock=shown('package-lock.json');
+ const lockCurrent=!mainLock||[mainLock.version,mainLock.packages?.['']?.version].every((v)=>typeof v!=='string'||v===release);
+ if(pkg.version===release&&lockCurrent)return null;
+ // 工作树放在项目目录之外：与 main 全量测试的隔离目录同一父目录（.atb-main-test/<项目名>），结束后一并清理
+ const worktree=path.join(path.dirname(root),'.atb-main-test',path.basename(root),`version-${run.bldId||run.id||Date.now()}`);
+ const added=liteChildProcess.spawnSync('git',['worktree','add',worktree,mainBranch],{cwd:root,encoding:'utf8',timeout:180000});
+ if(added.status!==0)throw new i_AtbError(`创建 main 版本号工作树失败：${f_gitReason(String(added.stderr||added.error||''))}`);
+ try{return f_writeBackAndCommit(worktree,release,subject);}
+ finally{
+  const notes=i_removeWorktree(root,worktree);
+  if(notes.length)console.warn(`main 版本号工作树清理有问题（不改变提交结果）：${notes.join('；')}`);
+ }
+}
+// REQ-20261212-005 私有：动作清单②「写回版本号并提交」——先在看板目录（dev）写回并提交，再把
+// 版本号提交进 main。返回给界面看的说明（版本变化 / 已一致）。任一环节出错都归为写回失败
+//（kind: writeback）：不打包、不推送，这一步记为失败并写明原因；排除故障后重试时，已提交的一侧
+// 版本已一致、不会重复提交，只补另一侧。
+async function f_writeBackStep(root,run){
+ const subject=`chore: 写回版本号 ${run.version} ${run.bldId}`;
+ let devCommitted=false,mainCommitted=false;
+ try{
+  devCommitted=!!f_writeBackAndCommit(root,run.version,subject);
+  mainCommitted=!!f_writeBackToMain(root,run,f_mainBranchOf(root),subject);
+ }catch(e){
+  throw Object.assign(new i_AtbError(`回写版本号失败：${String(e.message||e).replace(/^回写版本号失败：/,'')}`),{kind:'writeback'});
+ }
+ return devCommitted||mainCommitted?`${run.npm.current} → ${run.version} · 已提交`:`已是 ${run.version}，不改动`;
+}
 // 私有：更新运行记录里某一步的状态（清单不存在或没有该步时不做任何事）。
 function f_stepPatch(dataDir,id,key,patch){
  return i_updateRun(dataDir,id,r=>{const s=Array.isArray(r.steps)?r.steps.find(x=>x.key===key):null;if(s)Object.assign(s,patch);});
@@ -630,29 +694,28 @@ export async function i_plan(dataDir,root,id,opts={}){
  if(!run.precheck?.ok||run.precheck.fingerprint!==i_fingerprint(current))throw new i_AtbError('预检未通过或已失效，请重新预检');
  // REQ-20260929-002：发布计划收敛为 1 条——确认后仅更新版本计划状态（原 3 条：原子推送
  // master/dev、构建 Web App 并本机回验、官网仓库 npm install / npm run build 并回验，全删）。
- // REQ-20261201-010 起把推送加回来（人工确认保留推送、不构建官网）：发布计划按执行顺序列出
- // main 全量测试 → 推送主干 → 推送 dev → 置为已发布 → 发布到 npm。
- // REQ-20260929-004：目标为 App Store 时追加 1 条上架状态说明行（二次确认弹窗与发布计划
- // 呈现上架状态说明；检测结果以预检「ASC 上架状态」项为准，本行只做口径说明不重复检测）。
  const releaseTarget=f_resolveTargetOf(root,opts.releaseTarget);
  const mainBranch=run.frozen?.mainBranch||f_mainBranchOf(root);
+ // REQ-20261201-010 起把推送加回来（人工确认保留推送、不构建官网）。
+ // REQ-20261212-005：发布计划按动作清单的新顺序列出——main 全量测试 → 写回版本号并提交 → 打包 →
+ // 推送主干 → 推送 dev → 置为已发布 → 发布到 npm。写回排在测试通过之后，并由看板提交（只含两个
+ // 版本文件，主题带发行号与版本计划编号），同一版本号提交也进 main。REQ-20261127-003：带仓库的
+ // 项目再上传这次生成的包（SPEC-07）——计划明示文件、产物与仓库。
  const steps=[
   `运行 main 全量测试（项目配置了 test 脚本时执行，通过后才继续）`,
+ ];
+ if(run.npm){
+  const npm=run.npm,files=npm.hasLock?'package.json 和 package-lock.json':'package.json';
+  steps.push(npm.current===npm.version?`回写版本号到 ${files}（已是 ${npm.version}，不改动）`:`回写版本号到 ${files}（${npm.current} → ${npm.version}，由看板提交）`);
+  steps.push(`执行 npm pack 生成 ${npm.filename}`);
+ }
+ steps.push(
   `推送本地 ${mainBranch} 到 origin（普通推送，不强制；远端有新提交时会被拒绝并停止）`,
   `推送本地 dev 到 origin（普通推送，不强制；远端有新提交时会被拒绝并停止）`,
   `将版本计划 ${run.bldName||run.bldId} 状态更新为「已发布」（v${run.version}；发布时间取这一步完成的时点，不构建官网仓库）`,
- ];
+ );
  if(releaseTarget==='app-store')steps.push('上架状态说明：上架目标为 App Store，发布检测已确认 ASC 上架成功（已上线 / Ready for Sale；上架信息随发布结果保留在版本计划）');
- // REQ-20261201-004：有 package.json 的项目先回写版本号、再打包（SPEC-03）；REQ-20261127-003：
- // 带仓库的项目再上传这次生成的包（SPEC-07）——计划明示文件、产物与仓库。REQ-20261201-010：
- // 回写与打包在动作清单开始前完成（只做一次），上传排在「置为已发布」之后。
- if(run.npm){
-  const npm=run.npm,files=npm.hasLock?'package.json 和 package-lock.json':'package.json';
-  steps.unshift(`执行 npm pack 生成 ${npm.filename}`);
-  steps.unshift(npm.current===npm.version?`回写版本号到 ${files}（已是 ${npm.version}，不改动）`:`回写版本号到 ${files}（${npm.current} → ${npm.version}）`);
-  if(npm.registry)steps.push(`将包 ${npm.name}@${npm.version}（${npm.filename}）发布到 npm 仓库 ${npm.registry}`);
-  else steps.push('生成本地版本包（未配置 npm 仓库，不上传）');
- }
+ if(run.npm)steps.push(run.npm.registry?`将包 ${run.npm.name}@${run.npm.version}（${run.npm.filename}）发布到 npm 仓库 ${run.npm.registry}`:'生成本地版本包（未配置 npm 仓库，不上传）');
  // REQ-20261201-009：main 上配置了 test 脚本时，确认后先跑全量测试——只透出「是否配置」，供确认弹窗
  // 与发布页在确认后立刻显示进行中状态；检查清单本身不列这一项（SPEC-01 触发时机在确认之后）。
  let mainTestConfigured=false;
@@ -710,35 +773,22 @@ export async function i_start(dataDir,root,id,token){
  // await 后重新抢占，防两个同时通过新鲜度检查的启动重复执行。
  f_assertIdle(dataDir,id);const key=`${dataDir}:${id}`;active.set(key,true);
  try{
-  // REQ-20261201-010（SPEC-06 / 07）：动作清单随运行记录持久化——首次发布五步都是「未开始」；
+  // REQ-20261201-010（SPEC-06 / 07）：动作清单随运行记录持久化——首次发布各步都是「未开始」；
   // 重试时已成功 / 已跳过的步骤原样保留，其余（上次失败或没轮到的）回到「未开始」。
   // REQ-20261201-009：重试同时清掉上一轮 mainTest 结果，页面不残留旧状态。
   i_updateRun(dataDir,id,r=>{
    r.status='running';r.cancelRequested=false;r.error=null;r.mainTest=null;
    const labels=f_STEP_LABELS(f_mainBranchOf(root));
    r.steps=f_STEP_KEYS.map((key)=>{const prev=Array.isArray(r.steps)?r.steps.find(s=>s.key===key):null;return prev&&['done','skipped'].includes(prev.status)?prev:{key,label:labels[key],status:'pending',detail:null,error:null,at:null};});
-   // 项目没有 package.json（未配置 npm）：npm 一步一开始就是「已跳过」（SPEC-10），不随前面的失败停在「未开始」；
+   const skip=(key,detail)=>{const at=r.steps.findIndex(s=>s.key===key);if(at>=0)r.steps[at]={key,label:labels[key],status:'skipped',detail,error:null,at:null};};
+   // REQ-20261212-005：项目没有 package.json 时，写回并提交、打包两步与「发布到 npm」一样按跳过展示
+   if(!r.npm){skip('writeback',f_SKIP_WRITEBACK);skip('pack',f_SKIP_PACK);}
    // 没有 publishConfig.registry 的本地版本包项目（REQ-20261201-004）不上传，npm 一步同样按已跳过展示
-   if(!r.npm?.registry)r.steps[r.steps.length-1]={key:'npm',label:labels.npm,status:'skipped',detail:r.npm?'本地版本包已生成，未配置 npm 仓库':'项目未配置 npm 仓库',error:null,at:null};
+   if(!r.npm?.registry)skip('npm',r.npm?'本地版本包已生成，未配置 npm 仓库':'项目未配置 npm 仓库');
   });
-  // REQ-20261201-004：有 package.json 的项目确认后先回写版本号（SPEC-04）、再打包并核对产物
-  //（SPEC-05）。回写失败：不打包、不上传、文件保持原样；打包 / 核对失败：不上传、已回写的
-  // 版本号保留。两种失败都把运行置为失败并带原因（kind 供界面区分提示）。重试时产物仍在
-  // 就不重复回写打包（REQ-20261201-010：重试只做失败及之后的动作）。
-  if(run.npm){
-   const packedBefore=i_readRun(dataDir,id).npm?.tarball;
-   if(!(packedBefore&&fs.statSync(packedBefore,{throwIfNoEntry:false})?.isFile())){
-    try{i_updateRun(dataDir,id,r=>{r.npm={...r.npm,hasLock:f_hasLockFile(root)};});f_writeBackVersions(root,run.version);}
-    catch(e){return {run:i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:`回写版本号失败：${e.message}`,kind:'writeback'};})};}
-    let packed;
-    try{packed=await f_packToRunDir(dataDir,root,i_readRun(dataDir,id));}
-    catch(e){return {run:i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:e.message,kind:e.kind||'pack'};})};}
-    i_updateRun(dataDir,id,r=>{r.npm=packed;});
-   }
-  }
   const ready=i_readRun(dataDir,id);
-  // REQ-20261201-010（SPEC-01）：五个动作串行执行，前一步成功才做下一步；任一步失败即停，
-  // 后面的动作都不执行。已成功 / 已跳过的步骤（重试）直接越过。
+  // REQ-20261201-010（SPEC-01）：动作串行执行，前一步成功才做下一步；任一步失败即停，
+  // 后面的动作都不执行。REQ-20261212-005：写回并提交、打包成为清单里的两步，排在 main 全量测试之后。已成功 / 已跳过的步骤（重试）直接越过。
   for(const key of f_STEP_KEYS){
    // REQ-20261210-003：重试时已成功 / 已跳过的步骤直接越过；越过「版本计划置为已发布」
    // 一步时补做条目自动完成（上轮已发布但自动完成未落地的残差，与 SC-3 同口径、幂等）。
@@ -748,7 +798,16 @@ export async function i_start(dataDir,root,id,token){
    }
    f_stepRunning(dataDir,id,key);
    try{
-    if(key==='main-test'){
+    if(key==='writeback'){
+     // REQ-20261212-005：main 全量测试通过后才写回版本号并提交（dev 与 main 各一个版本号提交）。
+     const detail=await f_writeBackStep(root,ready);
+     f_stepDone(dataDir,id,key,detail);
+    }else if(key==='pack'){
+     // REQ-20261212-005：用提交后的文件打包并核对产物；产物信息记回运行记录供上传使用。
+     const packed=await f_packToRunDir(dataDir,root,ready);
+     i_updateRun(dataDir,id,r=>{r.npm=packed;});
+     f_stepDone(dataDir,id,key,packed.filename);
+    }else if(key==='main-test'){
      // REQ-20261201-009：真实执行——在 main 的隔离工作树里装依赖并跑全量测试（f_mainTestStep），
      // 通过 / 跳过才继续；失败 / 超时 / 作废到此停止（返回的运行已是 failed 终态）。
      const stopped=await f_mainTestStep(dataDir,root,ready);
@@ -774,7 +833,9 @@ export async function i_start(dataDir,root,id,token){
      if(!ready.npm?.registry)f_stepSkipped(dataDir,id,key,ready.npm?'本地版本包已生成，未配置 npm 仓库':'项目未配置 npm 仓库');
      else await f_publishNpm(dataDir,root,id,{precheck:retryNpm});
     }
-   }catch(e){f_stepFailed(dataDir,id,key,e.message);return {run:f_failRun(dataDir,id,e)};}
+    // REQ-20261212-005：写回 / 打包失败的 kind（writeback / pack / verify）显式带进运行记录——界面据此
+    // 在弹窗里给出处理办法；其余步骤的失败沿用原口径（只带原因）。
+    }catch(e){f_stepFailed(dataDir,id,key,e.message);return {run:f_failRun(dataDir,id,e,e?.kind?{kind:e.kind}:undefined)};}
    if(key==='npm'&&ready.npm?.registry){
     const fin=i_readRun(dataDir,id);
     return {run:fin};

@@ -1367,7 +1367,7 @@ const ATBBuild = (() => {
     } else if (flow.phase === 'publishing') {
       // REQ-20261127-003（SPEC-02）：发布中显示进度并禁止重复提交（取消与确认均禁用）。
       // REQ-20261201-004：本地模式提示「正在回写版本号并生成本地版本包…」，带仓库沿用 npm 文案。
-      // REQ-20261201-010：弹窗里同时列出五个发布动作（执行期间不可中断；逐行结果在结束后的发布页签）。
+      // REQ-20261201-010：弹窗里同时列出发布动作清单（执行期间不可中断；逐行结果在结束后的发布页签）。
       const localPack = !!flow.npm && !flow.npm.registry;
       title = localPack ? `生成本地版本包（${v.id}）` : flow.npm ? `发布到 npm（${v.id}）` : `发布（${v.id}）`;
       const actions = flow.planActions || [];
@@ -1419,8 +1419,8 @@ const ATBBuild = (() => {
       </div>`;
   }
 
-  // REQ-20261201-010（SPEC-06）发布动作清单：五个动作各占一行，带一个状态。每行标记 data-rel-step
-  //（main-test / push-main / push-dev / released / npm）与 data-status（pending / running / done /
+  // REQ-20261201-010（SPEC-06）发布动作清单：每个动作占一行，带一个状态。每行标记 data-rel-step
+  //（main-test / writeback / pack / push-main / push-dev / released / npm）与 data-status（pending / running / done /
   // failed / skipped）；失败行写明原因，成功行写时间与说明。发布页签与执行中的弹窗共用。
   const REL_STEP_ICON = { pending: '○', running: '…', done: '✓', failed: '✗', skipped: '－' };
   function renderRelSteps(steps) {
@@ -1627,11 +1627,11 @@ const ATBBuild = (() => {
         ${renderOtpPanel(v, canceledOtpRun, rel)}`);
     }
     // REQ-20260929-002：不构建产品源码、不构建官网（行为保持不变）；REQ-20261201-010：确认后先跑
-    // main 全量测试、推送 main 与 dev，都成功才置为已发布，再发布到 npm（已配置的项目）。
+    // main 全量测试、写回版本号并提交、打包、推送 main 与 dev，都成功才置为已发布，再发布到 npm（已配置的项目）。
     // BUG-20261208-002：说明文案删除「不构建产品源码、不构建官网仓库」；「尚未发布。」与未合并提示
     // 各自独立成节点，流程长句独占一个文本节点，与 i18n.js 词典键精确匹配——此前整段一个文本节点、
     // 词典键只有长句，精确匹配永不命中，英文界面该段从未翻译。
-    return pane(`<p class="muted small"><span>尚未发布。</span>点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），前一步成功才做下一步；发布时间取置为已发布那一步的时点。${!buildActions().versionControls(v).merged ? '<span>当前版本未合并，请先完成合并入 main。</span>' : ''}</p>`);
+    return pane(`<p class="muted small"><span>尚未发布。</span>点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、写回版本号并提交、打包、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），前一步成功才做下一步；发布时间取置为已发布那一步的时点。${!buildActions().versionControls(v).merged ? '<span>当前版本未合并，请先完成合并入 main。</span>' : ''}</p>`);
   }
 
   /* ---------- REQ-20260929-004 内测页签与发布页上架区域（App Store 目标） ---------- */
