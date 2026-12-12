@@ -46,6 +46,9 @@ import {
   i_dataDirFrom,
   i_ensureRuntimeIgnore,
   i_implAttentionError,
+  i_devConcurrency,
+  i_implSlotOf,
+  i_listImplSlots,
   i_listItems,
   // 本文件自用：看板初始化写 config.json、编号生成取当日日期段。REQ-20261201-012 去掉批次概念时，
   // 经下方再导出块取用它的 refine-store 与再导出行一并删除，本导入曾跟着被误删（new / init 报未定义）。
@@ -195,10 +198,19 @@ export function i_initData(cwd, { onGitWorkflowError = null } = {}) {
 // .locks/impl.lock 在「预留 → 认领 → 实施 → 收尾核对」期间持有；无超时自动接管，异常走人工核对。
 
 // 手工/普通认领前检查：批次/Codex/他人手工正在实施时不允许再认领本项目条目（锁属主本人放行）
-function f_assertNoImplConflict(dataDir, owner) {
+function f_assertNoImplConflict(dataDir, owner, id) {
   const impl = i_readImplLockIfExists(dataDir);
+  if (impl?.attention) throw i_implAttentionError(impl); // 失败待核对：属主本人也不放行（BUG-20260906-003）
+  // REQ-20261212-001：并发度 > 1 时 loop 预留不占单一实施锁而占并发位——预留到本条目名下的属主认领放行
+  if (f_hasLoopSlot(dataDir, id, owner)) return;
+  // REQ-20261212-001：并发模式下 AI 开发 loop 的在途子代理占着并发位时，其他认领同样不得并行开工
+  if (!impl && i_devConcurrency(dataDir) > 1 && i_listImplSlots(dataDir).length) {
+    throw new i_AtbError(
+      `项目实施互斥中：AI 开发 loop 有 ${i_listImplSlots(dataDir).length} 个子代理在途；` +
+      '请等在途子代理回执后再认领本项目条目'
+    );
+  }
   if (!impl) return;
-  if (impl.attention) throw i_implAttentionError(impl); // 失败待核对：属主本人也不放行（BUG-20260906-003）
   if (impl.owner && impl.owner === owner) return;
   const who = impl.kind === 'batch' ? `批量批次 ${impl.batchId || ''}`
     : impl.kind === 'codex' ? 'Codex 自动派发'
@@ -216,9 +228,17 @@ function f_implLockPathOf(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'impl.lock');
 }
 
+// 私有（REQ-20261212-001）：并发度 > 1 时，该属主是否已为这条条目预留了开发并发位。
+function f_hasLoopSlot(dataDir, id, owner) {
+  if (i_devConcurrency(dataDir) <= 1) return false;
+  return Boolean(i_implSlotOf(dataDir, id, owner));
+}
+
 // 手工认领占用实施互斥：同 owner 同条目幂等（含批次/Codex 属主续认，不覆盖其归属）；
 // 同 owner 异条目拒绝——同一时间本项目只能有一个实施任务；异 owner 由 assertNoImplConflict 先行拦截。
 function f_acquireImplLockForClaim(dataDir, id, owner, now) {
+  // REQ-20261212-001：loop 预留已占并发位的运行，认领不再占用单一实施锁（并发位随回执释放）
+  if (f_hasLoopSlot(dataDir, id, owner)) return;
   try {
     i_acquireLock(f_implLockPathOf(dataDir), Infinity, { kind: 'manual', itemId: id, owner, at: now });
     return;
@@ -1244,7 +1264,7 @@ export function i_claim(dataDir, id, owner) {
     throw new i_AtbError(`${id} 已被 ${st.owner} 认领；请用 atb list 另选任务`);
   }
   // 项目实施互斥（REQ-20260906-002）：批次/Codex 派发/他人手工正在实施时拒绝认领（锁属主本人放行）
-  f_assertNoImplConflict(dataDir, owner);
+  f_assertNoImplConflict(dataDir, owner, id);
   const now = new Date().toISOString();
   if (st.status === 'accepted' || st.status === 'planned') {
     // 认领即实施（REQ-20260903-001 单阶段回退）；planned 与 accepted 同等对待

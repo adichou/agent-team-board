@@ -21,6 +21,13 @@ import {
   i_readImplLockIfExists,
   i_assertNoImplAttention,
   i_projectRootOfBoard,
+  // REQ-20261212-001：开发并发（实施互斥的计数信号量）
+  i_devConcurrency,
+  i_acquireImplSlot,
+  i_listImplSlots,
+  i_releaseImplSlots,
+  i_implAttentionError,
+  i_stampImplSlot,
 } from './core-base.mjs';
 import { i_FOLLOW_SESSION_PROMPT_LINE } from './task-settings.mjs';
 import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
@@ -32,7 +39,7 @@ import { i_checkReportSpecMapping } from './report-spec-mapping.mjs';
 // REQ-20261125-001 已确认用例保护：reported 回执在自动提交前核对认领基线（与 atb report 同一判定）
 import { i_checkConfirmedCases } from './case-protection.mjs';
 import { i_commitIncompleteReason, i_declareCommitConfirm, i_resolveConfirmAfterMerge } from './confirm-store.mjs';
-import { i_waitingDevelopConfirms, i_waitingConfirmNotice, i_clipReasonKeepEnds } from './confirm-states.mjs';
+import { i_waitingAnalyzeConfirms, i_waitingDevelopConfirms, i_waitingConfirmNotice, i_clipReasonKeepEnds } from './confirm-states.mjs';
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
 // core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
 import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
@@ -288,7 +295,7 @@ function f_batchState(dataDir, batch) {
   counts.remaining = candidates.filter((id) => !finalByItem.has(id) || retryItems.has(id)).length;
   return { runs, finalByItem, retryItems, currentRun, counts };
 }
-function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, developer = null, agent = null, modelSource = null, model = null, level = null, atbPath = ATB_PATH }) {
+function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, developer = null, agent = null, modelSource = null, model = null, level = null, atbPath = ATB_PATH, devConcurrency = 1 }) {
   void batchId; // REQ-20260913-003：调度不依赖批次标识，参数仅作兼容
   void agent; // REQ-20260909-011：执行端无关，参数仅作兼容
   void developer; // REQ-20260910-027：开发人员已移除，参数仅作兼容
@@ -301,12 +308,21 @@ function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, develop
     '每轮新启动一个子代理，按执行规范领取当前队列中最早的一个可实施条目，认领、实施、测试并上报。',
     '实时取单：每完成一项，立即核对并从当前已计划队列（最旧优先）领取下一项；运行中新移入计划的条目立即可领取，无需任何并入操作；实时队列取空即本轮结束。',
     '每个子代理只做一项；子代理会话命名统一为：<条目编号>（与主调度会话区分）。',
-    '同一时间只运行一个；不要让子代理再派发子代理。',
+    // REQ-20261212-001：并发度 = 1 保持「同一时间只运行一个」；> 1 按并发度同时在途，合回由合回子代理串行做
+    ...(devConcurrency > 1 ? [
+      `同一项目至多 ${devConcurrency} 个开发子代理同时在途（领取返回「并发已满」时等在途子代理回执后再领取）；不要让子代理再派发子代理。`,
+      '并发期间子代理上报只登记待合回，不直接合回 dev；dev 的合回统一由合回子代理串行执行，其他子代理不要自行 git commit 或合回。',
+    ] : ['同一时间只运行一个；不要让子代理再派发子代理。']),
     '只传项目根与规范路径，不复制本会话的历史实施记录。',
     '',
     '完整需求、代码、测试日志、报告均由子代理按需读取或落盘。',
     '主会话只接收规定的短回执，并调用最小核对入口（命令见运行参数）。',
     'nextAction=continue 时启动下一个新子代理；stop 时结束；',
+    ...(devConcurrency > 1 ? [
+      'nextAction=mergeback 时启动一个合回子代理（只做合回）：在项目根执行 atb loop mergeback，逐条串行合回待合回条目（单条失败不阻塞后续，失败原因看输出）。',
+      '合回完成后 nextAction=fulltest：由同一个合回子代理在项目根运行一次全量测试（npm test）；红灯能直接修复的就地修复并复跑相关用例，需要人工确认或重新分析的登记 Bug，不把已合入 dev 的条目退回；',
+      '最后用 atb loop fulltest --result pass|fail --summary "摘要" 留痕，loop 回到空闲后继续核对。',
+    ] : []),
     'needs_attention 时说明简短原因和记录入口，等待人工处理。',
     '不要重复读取全队列、完整报告，不逐项输出长总结，不高频轮询。',
     '收尾只给本轮计数和异常入口。不得代替人工接受需求或确认完成。',
@@ -326,13 +342,40 @@ function f_implLockPath(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'impl.lock');
 }
 
+// 私有：占用实施互斥（REQ-20261212-001）。并发度 = 1 沿用现行流程——整轮持有单一 impl.lock；
+// 并发度 > 1 改占一个「并发位」（至多 N 个在途）。返回占用句柄；并发已满或别的实施入口
+//（手工 /dev 认领、Codex 派发）持有单一实施锁时返回 full=true 与持有者清单，不抛错。
 function f_acquireImplLock(dataDir, payload) {
   i_assertNoImplAttention(dataDir); // 失败待核对期间其他批次同样不得开工（BUG-20260906-003）
-  i_acquireLock(f_implLockPath(dataDir), Infinity, payload); // Infinity：不因过期自动接管
+  const limit = i_devConcurrency(dataDir);
+  if (limit <= 1) {
+    i_acquireLock(f_implLockPath(dataDir), Infinity, payload); // Infinity：不因过期自动接管
+    return { concurrent: false, token: null, full: false };
+  }
+  const impl = i_readImplLockIfExists(dataDir);
+  if (impl) return { concurrent: true, token: null, full: true, holders: [impl] };
+  const { slot, holders } = i_acquireImplSlot(dataDir, { owner: payload.owner, limit });
+  if (!slot) return { concurrent: true, token: null, full: true, holders };
+  return { concurrent: true, token: slot.token, full: false };
+}
+
+// 私有：并发已满的占用说明（在途 N / 并发度 N + 持有者）。
+function f_implFullNotice(dataDir, holders) {
+  const who = holders
+    .map((h) => `${h.runId || '（未登记运行编号）'}（${h.itemId || '条目'}，owner ${h.owner || '未知'}）`)
+    .join('、');
+  return `并发已满（在途 ${holders.length}/并发度 ${i_devConcurrency(dataDir)}）：${who}。` +
+    (i_readImplLockIfExists(dataDir)
+      ? '项目实施互斥被其他实施入口占用，请先到 Status Board「AI 开发」核对执行状态'
+      : '等待任一在途子代理回执后再领取');
 }
 
 // 预留成功后补写锁内容（runId/itemId），供 claim 冲突提示指明在实施哪一条
-function f_stampImplLock(dataDir, extra) {
+function f_stampImplLock(dataDir, extra, token = null) {
+  if (token) { // 并发模式：补写到本次占用的并发位（认领时据此放行属主本人）
+    i_stampImplSlot(dataDir, token, extra);
+    return;
+  }
   try {
     const cur = i_readImplLockIfExists(dataDir) || {};
     fs.writeFileSync(f_implLockPath(dataDir), JSON.stringify({ ...cur, ...extra }));
@@ -344,13 +387,28 @@ function f_stampImplLock(dataDir, extra) {
 // 失败待核对占用（BUG-20260906-003）：本运行的失败无法确认工作区可继续时，
 // 不释放实施互斥，改为在锁上标记 attention（项目暂停），其他入口一律被拒；
 // 人工在批次上恢复（暂停→恢复）后由 pauseBatch 解除。
+// REQ-20261212-001：并发模式下该运行占的是并发位——把并发位的归属写到单一实施锁并标 attention
+//（所有实施入口照旧按 impl.lock 的 attention 拒绝），再释放它的并发位。
 function f_holdImplAttention(dataDir, run, reason) {
+  const attention = { attention: true, attentionReason: reason, attentionAt: f_nowIso() };
+  if (run.slotToken) {
+    const slot = i_listImplSlots(dataDir).find((s) => s.token === run.slotToken);
+    if (!slot) return;
+    try {
+      fs.writeFileSync(f_implLockPath(dataDir), JSON.stringify({
+        kind: slot.kind, owner: slot.owner, runId: slot.runId, itemId: slot.itemId, at: slot.at, ...attention,
+      }));
+    } catch (error) {
+      console.error(`实施互斥 attention 标记写入失败（项目暂停可能未生效，请人工核对实施锁）：${error.message}`); // 安全标记写失败不抛错（不改变返回面），但必须显式留痕
+      return;
+    }
+    i_releaseImplSlots(dataDir, (s) => s.token === run.slotToken);
+    return;
+  }
   const lock = i_readImplLockIfExists(dataDir);
   if (lock && (lock.runId === run.runId || lock.owner === run.owner)) {
     try {
-      fs.writeFileSync(f_implLockPath(dataDir), JSON.stringify({
-        ...lock, attention: true, attentionReason: reason, attentionAt: f_nowIso(),
-      }));
+      fs.writeFileSync(f_implLockPath(dataDir), JSON.stringify({ ...lock, ...attention }));
     } catch (error) {
       console.error(`实施互斥 attention 标记写入失败（项目暂停可能未生效，请人工核对实施锁）：${error.message}`); // 安全标记写失败不抛错（不改变返回面），但必须显式留痕
     }
@@ -358,14 +416,22 @@ function f_holdImplAttention(dataDir, run, reason) {
 }
 
 // REQ-20260914-001 提交不完整挂起占用（attentionKind='confirm'）：旧版「待人工确认提交」会把项目
-// 实施占用标成待核对、挡住后续所有领取。REQ-20261129-001 起挂起只针对该条目的收口，不再写这种
+// 实施占用标成待核对、挡住后续领取。REQ-20261129-001 起挂起只针对该条目的收口，不再写这种
 // 占用（收尾照常释放实施锁）；这里只保留对存量占用标记的识别与解除（resumeAfterConfirm /
-// pauseBatch），升级前留下的挂起确认后照旧恢复。
+// pauseBatch）。REQ-20261212-001：谓词同时作用于单一实施锁与并发位。
 function f_releaseImplLockIf(dataDir, pred) {
   const lock = i_readImplLockIfExists(dataDir);
   if (lock && pred(lock)) {
     try { fs.unlinkSync(f_implLockPath(dataDir)); } catch (error) { if (error.code !== 'ENOENT') console.warn(`实施锁释放失败（忽略）：${error.message}`); } // 已不存在视为已释放
   }
+  i_releaseImplSlots(dataDir, pred);
+}
+
+// 私有（REQ-20261212-001）：这条运行自己的占用是否满足谓词——并发模式只认自己的并发位
+//（同一主会话派发的多次运行 owner 相同，不能按 owner 一概匹配）。
+function f_ownLockPred(run) {
+  if (run && run.slotToken) return (l) => l.token === run.slotToken;
+  return (l) => l.runId === run.runId || l.owner === run.owner;
 }
 
 // ---------- 领取与核对（worker 入口） ----------
@@ -408,7 +474,7 @@ export function i_releaseReservation(dataDir, runId, { reason = '' } = {}) {
     }
     f_saveBatch(dataDir, batch);
   }
-  f_releaseImplLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+  f_releaseImplLockIf(dataDir, f_ownLockPred(run));
   return { ok: true, runId, itemId: run.itemId };
 }
 // 内部：包内协作——人工在任务面板强制收尾一条在途运行（REQ-20261206-001）。
@@ -438,7 +504,7 @@ export async function i_forceCloseoutRun(dataDir, runId, { reason = '', by = nul
   } else {
     i_releaseReservation(dataDir, runId, { reason: text });
   }
-  f_releaseImplLockIf(dataDir, (l) => l.runId === runId || (l.runId == null && l.owner === run.owner));
+  f_releaseImplLockIf(dataDir, run.slotToken ? f_ownLockPred(run) : (l) => l.runId === runId || (l.runId == null && l.owner === run.owner));
   const closed = f_getRun(dataDir, runId);
   closed.manualCloseout = { by: actor, at: f_nowIso(), reason: text, source: 'task-panel' };
   f_saveRun(dataDir, closed);
@@ -506,6 +572,69 @@ function f_blockedReasonDocContradiction(dataDir, run, reason) {
   return null;
 }
 
+// 私有（REQ-20261212-001）：reported 回执的核对——证据关联、已确认用例保护、用例登记、规格映射。
+// 回执当时与串行合回当时（loop mergeback）各核对一次，同一判定；不通过即抛错拦下。
+async function f_verifyReportedRun(dataDir, run, receipt) {
+  const flowProjectRoot = f_runProjectRoot(dataDir, run);
+  const st = i_readStatus(i_resolveItemDir(dataDir, run.itemId).dir);
+  if (st.status !== 'in-progress') {
+    throw new i_AtbError(`证据不符：${run.itemId} 当前是 ${st.status}（应为 in-progress，即本运行认领后上报）`);
+  }
+  if (st.owner !== run.owner) {
+    throw new i_AtbError(`证据不符：条目 owner 是 ${st.owner}，与运行 owner ${run.owner} 不一致`);
+  }
+  const rep = st.lastReport;
+  if (!rep || rep.runId !== run.runId) {
+    throw new i_AtbError('证据不符：本次上报未关联该 runId（atb report 需带 --run；旧报告不能当作本次完成）');
+  }
+  if (String(rep.at).localeCompare(String(run.createdAt)) < 0) {
+    throw new i_AtbError('证据不符：report 时间早于本次运行创建时间，旧报告不能通过核对');
+  }
+  const itemAbs = i_resolveItemDir(dataDir, run.itemId).dir;
+  // REQ-20261125-005：工作区条目的测试报告写在工作区里的条目目录（report 时落盘），
+  // reportRef 核对按同一相对路径解析到工作区；没有工作区时保持看板目录口径。
+  const wtRecord = i_readWorktree(dataDir, run.itemId);
+  // reportRef 相对条目目录解析（工作区条目即工作区里的条目目录）
+  const refItemAbs = wtRecord
+    ? path.join(wtRecord.path, path.relative(flowProjectRoot, itemAbs))
+    : itemAbs;
+  const refAbs = path.resolve(refItemAbs, receipt.reportRef);
+  if (!(refAbs + path.sep).startsWith(refItemAbs + path.sep) || !fs.existsSync(refAbs)) {
+    throw new i_AtbError(`reportRef 不在条目目录内或不存在：${receipt.reportRef}`);
+  }
+  // REQ-20261125-001：回执在自动提交之前核对已确认用例——防住「上报之后、交回执之前又改了
+  // 已确认用例」的情况，用例改动不得随收口提交入库。拦下时运行不记 reported、不自动提交、
+  // 保留已提出的上报记录和工作区，恢复原用例后可用同一运行编号重新交回执；确需改动旧用例，
+  // 交回 AI 分析阶段修订。检查先于用例登记检查：整文件删除的现场不进登记检查的逐文件读取。
+  const confirmed = i_checkConfirmedCases({ dataDir, itemId: run.itemId });
+  if (confirmed.kind === 'blocked') {
+    throw new i_AtbError(`已确认用例检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${confirmed.lines.join('\n')}\n请将用例恢复到认领时的版本后，用原来的运行重新交回执。`);
+  }
+  if (confirmed.kind === 'unverified') receipt.confirmedCases = { checked: false, note: confirmed.lines[0] };
+  // BUG-20261129-002：随目标分支同步被别的条目删除的测试文件不算本单删除，随回执如实注明，
+  // 让主会话与人工看到这份文件没有按已确认用例对照。
+  if (confirmed.kind === 'pass' && confirmed.targetDeleted?.length) {
+    receipt.confirmedCases = { checked: true, targetDeleted: confirmed.targetDeleted.slice(), note: confirmed.lines[1] };
+  }
+  // REQ-20261125-004：回执在自动提交之前再查一次用例登记——防住「上报之后、交回执之前又加了
+  // 未登记用例」的情况，未登记的用例不得随收口提交入库。拦下时运行不记 reported、不自动提交；
+  // 未引入 litenvi-node 或没有可用基线时不拦截（skip / unverified，与 atb report 同一判定）。
+  const registration = i_checkCaseRegistration({ dataDir, itemId: run.itemId });
+  if (registration.kind === 'blocked') {
+    throw new i_AtbError(`用例登记检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${registration.lines.join('\n')}\n请在条目用例文档补登记后，用原来的运行重新交回执。`);
+  }
+  // REQ-20261201-003 SPEC-01/SPEC-03-4/SPEC-04-2：回执在自动提交之前再核对一次规格映射——防住
+  // 「上报之后、交回执之前又改坏了规格与用例的对应」的情况。与 atb report 同一判定：带工作区的
+  // 条目先把本轮条目文档提交到条目分支再从该提交核对。拦下时运行不记 reported、不自动提交，
+  // 已写入的测试报告原样保留；补齐后用同一运行重新交回执。
+  const specMapping = await i_checkReportSpecMapping({ dataDir, itemId: run.itemId });
+  if (specMapping.kind === 'blocked') {
+    throw new i_AtbError(`${specMapping.lines.join('\n')}\n已拦下回执（运行不记 reported、不自动提交）：补齐后用原来的运行重新交回执。`);
+  }
+  receipt.specMapping = { checked: specMapping.kind === 'pass', itemCount: specMapping.itemCount, note: specMapping.lines[0] };
+  return flowProjectRoot;
+}
+
 // 内部：包内协作——运行回执收尾（reported / blocked / failed）。异步：reported 回执在自动提交前
 // 把本轮条目文档提交到条目分支再核对规格映射（REQ-20261201-003），调用方须 await。
 export async function i_finishRun(dataDir, runId, { result, reason = '', reportRef = null, safeToContinue = null } = {}) {
@@ -540,64 +669,7 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
 
   const flowProjectRoot = f_runProjectRoot(dataDir, run);
   // 证据核对（Z10）：reported 必须能关联本次 runId/owner/条目与新的上报时间
-  if (result === 'reported') {
-    const st = i_readStatus(i_resolveItemDir(dataDir, run.itemId).dir);
-    if (st.status !== 'in-progress') {
-      throw new i_AtbError(`证据不符：${run.itemId} 当前是 ${st.status}（应为 in-progress，即本运行认领后上报）`);
-    }
-    if (st.owner !== run.owner) {
-      throw new i_AtbError(`证据不符：条目 owner 是 ${st.owner}，与运行 owner ${run.owner} 不一致`);
-    }
-    const rep = st.lastReport;
-    if (!rep || rep.runId !== run.runId) {
-      throw new i_AtbError('证据不符：本次上报未关联该 runId（atb report 需带 --run；旧报告不能当作本次完成）');
-    }
-    if (String(rep.at).localeCompare(String(run.createdAt)) < 0) {
-      throw new i_AtbError('证据不符：report 时间早于本次运行创建时间，旧报告不能通过核对');
-    }
-    const itemAbs = i_resolveItemDir(dataDir, run.itemId).dir;
-    // REQ-20261125-005：工作区条目的测试报告写在工作区里的条目目录（report 时落盘），
-    // reportRef 核对按同一相对路径解析到工作区；没有工作区时保持看板目录口径。
-    const wtRecord = i_readWorktree(dataDir, run.itemId);
-    // reportRef 相对条目目录解析（工作区条目即工作区里的条目目录）
-    const refItemAbs = wtRecord
-      ? path.join(wtRecord.path, path.relative(flowProjectRoot, itemAbs))
-      : itemAbs;
-    const refAbs = path.resolve(refItemAbs, reportRef);
-    if (!(refAbs + path.sep).startsWith(refItemAbs + path.sep) || !fs.existsSync(refAbs)) {
-      throw new i_AtbError(`reportRef 不在条目目录内或不存在：${reportRef}`);
-    }
-    // REQ-20261125-001：回执在自动提交之前核对已确认用例——防住「上报之后、交回执之前又改了
-    // 已确认用例」的情况，用例改动不得随收口提交入库。拦下时运行不记 reported、不自动提交、
-    // 保留已提出的上报记录和工作区，恢复原用例后可用同一运行编号重新交回执；确需改动旧用例，
-    // 交回 AI 分析阶段修订。检查先于用例登记检查：整文件删除的现场不进登记检查的逐文件读取。
-    const confirmed = i_checkConfirmedCases({ dataDir, itemId: run.itemId });
-    if (confirmed.kind === 'blocked') {
-      throw new i_AtbError(`已确认用例检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${confirmed.lines.join('\n')}\n请将用例恢复到认领时的版本后，用原来的运行重新交回执。`);
-    }
-    if (confirmed.kind === 'unverified') receipt.confirmedCases = { checked: false, note: confirmed.lines[0] };
-    // BUG-20261129-002：随目标分支同步被别的条目删除的测试文件不算本单删除，随回执如实注明，
-    // 让主会话与人工看到这份文件没有按已确认用例对照。
-    if (confirmed.kind === 'pass' && confirmed.targetDeleted?.length) {
-      receipt.confirmedCases = { checked: true, targetDeleted: confirmed.targetDeleted.slice(), note: confirmed.lines[1] };
-    }
-    // REQ-20261125-004：回执在自动提交之前再查一次用例登记——防住「上报之后、交回执之前又加了
-    // 未登记用例」的情况，未登记的用例不得随收口提交入库。拦下时运行不记 reported、不自动提交；
-    // 未引入 litenvi-node 或没有可用基线时不拦截（skip / unverified，与 atb report 同一判定）。
-    const registration = i_checkCaseRegistration({ dataDir, itemId: run.itemId });
-    if (registration.kind === 'blocked') {
-      throw new i_AtbError(`用例登记检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${registration.lines.join('\n')}\n请在条目用例文档补登记后，用原来的运行重新交回执。`);
-    }
-    // REQ-20261201-003 SPEC-01/SPEC-03-4/SPEC-04-2：回执在自动提交之前再核对一次规格映射——防住
-    // 「上报之后、交回执之前又改坏了规格与用例的对应」的情况。与 atb report 同一判定：带工作区的
-    // 条目先把本轮条目文档提交到条目分支再从该提交核对。拦下时运行不记 reported、不自动提交，
-    // 已写入的测试报告原样保留；补齐后用同一运行重新交回执。
-    const specMapping = await i_checkReportSpecMapping({ dataDir, itemId: run.itemId });
-    if (specMapping.kind === 'blocked') {
-      throw new i_AtbError(`${specMapping.lines.join('\n')}\n已拦下回执（运行不记 reported、不自动提交）：补齐后用原来的运行重新交回执。`);
-    }
-    receipt.specMapping = { checked: specMapping.kind === 'pass', itemCount: specMapping.itemCount, note: specMapping.lines[0] };
-  }
+  if (result === 'reported') await f_verifyReportedRun(dataDir, run, receipt);
 
   // REQ-20260911-009 到待测试自动 commit：回执核验通过即把本单改动按现行分组规范提交
   // （doc/test/业务，消息「类型: 描述 单号」，只 commit 不 push）。在批量批次内执行，
@@ -605,12 +677,19 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
   // 自动提交失败不阻断回执：改动保留在工作区，可 atb run autocommit <RUN-ID> 重试。
   let autoCommit = null;
   let suspendReason = null; // REQ-20260914-001：提交不完整 → 挂起当前条目并暂停队列
+  // REQ-20261212-001 SPEC-03/04：并发度 = 1 保持「上报即合回」；> 1 上报只登记待合回
+  const deferMerge = result === 'reported' && i_devConcurrency(dataDir) > 1;
   if (result === 'reported') {
     // REQ-20261125-005：工作区条目的收口 = 合回 dev（前置检查 → 整理分组提交 → 只快进 →
     // 根目录发布文档带回看板目录 → 删除工作区）。失败时工作区保留并记「合回失败」，经下方
     // suspendReason 通道声明待人工确认；没有工作区的运行保留既有快照归因。
     const wtRecord = i_readWorktree(dataDir, run.itemId);
-    if (wtRecord) {
+    if (deferMerge) {
+      // REQ-20261212-001 SPEC-04：并发度 > 1 时上报不内联合回——运行只标「已上报待合回」，
+      // 工作区现场原样保留，等在途清零且无活跃分析后由 atb loop mergeback 串行合回。
+      autoCommit = { status: 'deferred', commits: [], reason: '并发模式下延迟合回：在途清零后由 atb loop mergeback 串行合回' };
+      if (wtRecord) run.worktree = { path: wtRecord.path, state: wtRecord.state };
+    } else if (wtRecord) {
       const merged = i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
       autoCommit = {
         status: merged.status,
@@ -661,6 +740,8 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
   run.safeToContinue = result === 'reported' ? null : safe;
   run.finishedAt = f_nowIso();
   if (autoCommit) run.autoCommit = autoCommit;
+  // REQ-20261212-001：待合回标记（loop 合回清单的观测面；mergeback 逐条更新为 merged / failed）
+  if (deferMerge) run.merge = { state: 'pending', deferredAt: f_nowIso() };
   // REQ-20261125-005：受阻 / 失败 / 交回分析回执停放工作区（改动提交到书签分支，现场保留，
   // SPEC-04）；书签失败不阻断回执，如实随回执说明（SPEC-04 异常）。交回分析同时把条目
   // 退回「已接受」（历史留痕带原因、释放认领锁、完善状态置未完善），运行记录结果为 returned。
@@ -699,9 +780,9 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
         suspendReason = `${i_clipReasonKeepEnds(suspendReason, 120)}；挂起登记失败：${String(e.message || e).slice(0, 60)}`;
         console.warn(`提交挂起声明失败（回执照常落账）：${e.message}`);
       }
-      f_releaseImplLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+      f_releaseImplLockIf(dataDir, f_ownLockPred(run));
     } else if (result === 'reported' || result === 'returned' || safe) {
-      f_releaseImplLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+      f_releaseImplLockIf(dataDir, f_ownLockPred(run));
     } else {
       // 环境级失败：不释放项目实施占用（暂停项目），直到人工核对（面板恢复解除）
       f_holdImplAttention(dataDir, run, reason);
@@ -929,7 +1010,10 @@ export function i_loopAbort(dataDir) {
 function f_loopReset(dataDir) {
   const st = f_readLoopState(dataDir);
   if (!st.aborted && !st.startedAt) return { ok: true, changed: false };
-  f_saveLoopState(dataDir, { version: 1, aborted: false, startedAt: f_nowIso() });
+  // REQ-20261212-001：上一轮的全量测试记录跨轮保留；被人工终止时停在合回 / 待全量相位的那一轮随之作废
+  const { phase, mergebackFinishedAt, ...rest } = st;
+  void mergebackFinishedAt;
+  f_saveLoopState(dataDir, { ...rest, ...(phase && !st.aborted ? { phase } : {}), version: 1, aborted: false, startedAt: f_nowIso() });
   return { ok: true, changed: true };
 }
 
@@ -943,8 +1027,14 @@ export function i_loopStart(dataDir) {
   const st = f_readLoopState(dataDir);
   const check = i_checkLoop(dataDir);
   const remaining = check.counts?.remaining ?? 0;
-  if (!st.aborted && (check.current || (st.startedAt && remaining > 0))) {
+  if (!st.aborted && (check.currents?.length || (st.startedAt && remaining > 0))) {
     throw new i_AtbError('已有进行中的任务：同一时间只有一轮执行');
+  }
+  // REQ-20261212-001：上一轮串行合回后的全量测试还没留痕时不开新一轮（新改动会混进这一轮的全量结果）
+  if (!st.aborted && ['mergeback', 'fulltest'].includes(st.phase)) {
+    throw new i_AtbError(st.phase === 'mergeback'
+      ? '上一轮的串行合回尚未结束：请先由合回子代理执行 atb loop mergeback，再开新一轮'
+      : '上一轮合回后的全量测试尚未记录：请先在项目根运行 npm test 并用 atb loop fulltest --result pass|fail --summary "摘要" 留痕，再开新一轮');
   }
   if (!check.current && remaining === 0) {
     throw new i_AtbError('当前没有可领条目：请先在看板接受条目并「移入计划」（仅已计划且未被认领的条目进入实时队列）');
@@ -964,15 +1054,78 @@ function f_loopRuns(dataDir) {
 }
 
 // 私有：loop 在途运行（未收尾且非中断/出局）。
+function f_loopActiveRuns(dataDir) {
+  return f_loopRuns(dataDir).filter((r) =>
+    !f_FINAL_RUN_PHASES.has(r.phase) && r.phase !== 'interrupted' && r.phase !== 'skipped');
+}
+
+// 私有：loop 在途运行里最早的一条（并发度 = 1 的现行口径；面板单运行视图同此）。
 function f_loopActiveRun(dataDir) {
-  return f_loopRuns(dataDir).find((r) =>
-    !f_FINAL_RUN_PHASES.has(r.phase) && r.phase !== 'interrupted' && r.phase !== 'skipped') || null;
+  return f_loopActiveRuns(dataDir)[0] || null;
+}
+
+// 私有（REQ-20261212-001 SPEC-08）：运行在观测面的相位。loop 运行的账本相位自预留起一直是
+// reserved，是否已认领看条目归属——已认领的呈现为 running，未认领的保留 reserved（卡单待核对）。
+function f_runViewPhase(dataDir, run) {
+  if (run.phase !== 'reserved') return run.phase;
+  return f_runClaimedItem(dataDir, run) ? 'running' : 'reserved';
+}
+
+// 私有（REQ-20261212-001 SPEC-08 ②）：需要人工核对的异常运行——账本停在收尾未完成的相位，
+// 或失败回执且无法确认工作区可继续（项目暂停）。
+function f_loopAbnormalRuns(dataDir) {
+  return f_loopRuns(dataDir).filter((r) =>
+    ['cleanup_pending', 'needs_attention'].includes(r.phase) || (r.phase === 'failed' && r.safeToContinue === false));
+}
+
+// 私有（REQ-20261212-001）：本轮待合回 / 已合回 / 合回失败的运行（并发模式上报延迟合回的运行）。
+// 全量测试留痕时这些运行记 closed，不再进合回清单与计数。
+function f_mergeRuns(dataDir) {
+  return f_loopRuns(dataDir)
+    .filter((r) => r.phase === 'reported' && r.merge && !r.merge.closed)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+
+// 私有（REQ-20261212-001 SPEC-05）：是否有活跃的 AI 分析运行——runtime/refine/runs/ 下存在
+// 未到终态的分析运行（等人工确认分析的条目不算活跃：它的子代理已交回执离场）。
+function f_activeRefineRuns(dataDir) {
+  const dir = path.join(dataDir, 'runtime', 'refine', 'runs');
+  if (!fs.existsSync(dir)) return [];
+  const done = new Set(['done', 'failed', 'skipped', 'interrupted', 'blocked', 'returned']);
+  const held = new Set(i_waitingAnalyzeConfirms(dataDir).map((c) => c.itemId));
+  return fs.readdirSync(dir)
+    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
+    .filter((r) => r && r.runId && !done.has(r.phase) && !held.has(r.itemId))
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+
+// 私有（REQ-20261212-001）：合回清单条目（runId + 条目号 + owner + 状态 + 失败原因）。
+function f_mergeQueueView(dataDir) {
+  return f_mergeRuns(dataDir).slice(0, 20).map((r) => ({
+    runId: r.runId, itemId: r.itemId, owner: r.owner, state: r.merge.state,
+    ...(r.merge.state === 'failed' && r.merge.reason ? { reason: r.merge.reason } : {}),
+  }));
+}
+
+// 私有（REQ-20261212-001）：运行清单的一行文字（编号、条目、属主、观测相位）。
+function f_runsLine(dataDir, runs) {
+  return runs
+    .map((r) => `${r.runId}（${r.itemId}，owner ${r.owner}，${f_runViewPhase(dataDir, r)}）`)
+    .join('、');
 }
 
 // 私有：loop 计数（面板/核对展示用；队列只看条目状态，终态计数仅作留痕汇总）。
 function f_loopCounts(dataDir) {
   const runs = f_loopRuns(dataDir);
-  const counts = { total: 0, reported: 0, blocked: 0, failed: 0, returned: 0, remaining: 0 };
+  // REQ-20261212-001 SPEC-08：pendingMerge 待合回数、mergeFailed 合回失败数（并发模式延迟合回的运行）
+  const counts = {
+    total: 0, reported: 0, blocked: 0, failed: 0, returned: 0, remaining: 0,
+    pendingMerge: 0, mergeFailed: 0,
+  };
+  for (const r of f_mergeRuns(dataDir)) {
+    if (r.merge.state === 'pending') counts.pendingMerge++;
+    else if (r.merge.state === 'failed') counts.mergeFailed++;
+  }
   const finalByItem = new Map();
   for (const r of runs) {
     if (f_FINAL_OR_SKIP(r.phase) && !finalByItem.has(r.itemId)) finalByItem.set(r.itemId, r);
@@ -1001,8 +1154,42 @@ export function i_loopNext(dataDir, { owner = null } = {}) {
   // 在途保护（SPEC-01-3 / SC-03）：已有未收尾运行时不重复派发同一条目；同项目串行
   //（实施互斥照旧生效），在途未收尾时不派新项——还有可领条目时提示等待回执，
   // 没有可领条目时按取空收尾（stop finished），不再像批次那样抛错中断。
+  // REQ-20261212-001 SPEC-01/02/03：并发度 = 1 保持现行串行互斥；> 1 为计数信号量——
+  // 至多 N 个开发子代理同时在途，第 N+1 个领取被拒并说明并发已满。
+  const concurrent = i_devConcurrency(dataDir) > 1;
+  // REQ-20261212-001：同一会话同一时刻只认领一个条目——并发下该属主已有在途运行时，再次领取
+  // 原样返回它已有的预留（中断后重试不会多占一条、多占一个并发位）。
+  const own = concurrent ? f_loopActiveRuns(dataDir).find((r) => r.owner === owner) : null;
+  if (own) {
+    const ownDir = i_resolveItemDir(dataDir, own.itemId).dir;
+    const ownRec = i_readWorktree(dataDir, own.itemId);
+    const ownItemDir = ownRec && i_worktreeView(dataDir, own.itemId)?.valid
+      ? i_worktreeItemDirOf(i_projectRootOfBoard(dataDir), ownRec.path, ownDir)
+      : ownDir;
+    return {
+      runId: own.runId,
+      itemId: own.itemId,
+      title: i_readStatus(ownDir).title,
+      itemDir: ownItemDir,
+      docs: i_orderedDocs(ownItemDir),
+      workerSpec: path.join(f_dispatchDir(dataDir), 'worker-spec.md'),
+      owner,
+      resumed: true,
+      ...(ownRec ? { worktree: { path: ownRec.path, targetBranch: ownRec.targetBranch } } : {}),
+    };
+  }
   const active = f_loopActiveRun(dataDir);
-  if (active) {
+  if (concurrent && ['mergeback', 'fulltest'].includes(loop.phase)) {
+    // SPEC-05/07：串行合回与随后的全量测试期间实施信号量被合回占用，不派新项
+    return {
+      stop: 'busy',
+      counts: f_loopCounts(dataDir),
+      notice: loop.phase === 'mergeback'
+        ? '串行合回进行中：合回子代理正在逐条合回待合回条目，结束后先记录全量测试再领取新项'
+        : '合回后的全量测试尚未记录：请在项目根运行 npm test，并用 atb loop fulltest --result pass|fail --summary "摘要" 留痕后再领取新项',
+    };
+  }
+  if (active && (!concurrent || f_loopCounts(dataDir).remaining === 0)) {
     const counts0 = f_loopCounts(dataDir);
     if (counts0.remaining > 0) {
       return {
@@ -1014,12 +1201,18 @@ export function i_loopNext(dataDir, { owner = null } = {}) {
     return { stop: 'finished', counts: counts0 };
   }
   // 项目实施互斥：预留 → 认领 → 实施 → 收尾核对 全程持有（与批次 next 同口径）
-  f_acquireImplLock(dataDir, { kind: 'loop', owner, at: f_nowIso() });
+  const holder = f_acquireImplLock(dataDir, { kind: 'loop', owner, at: f_nowIso() });
+  if (holder.full) {
+    return { stop: 'busy', counts: f_loopCounts(dataDir), notice: f_implFullNotice(dataDir, holder.holders) };
+  }
   // REQ-20261129-001 沿用：挂着「待人工确认提交」的条目在确认闭环前不派发
   const confirmItemIds = new Set(i_waitingDevelopConfirms(dataDir).map((c) => c.itemId));
+  // REQ-20261212-001：并发下已有在途运行预留（尚未认领）的条目不再派给第二个子代理
+  const reservedItemIds = new Set(f_loopActiveRuns(dataDir).map((r) => r.itemId));
   const projectRoot = i_projectRootOfBoard(dataDir);
   for (const item of i_candidateItems(dataDir)) {
     if (confirmItemIds.has(item.id)) continue;
+    if (reservedItemIds.has(item.id)) continue;
     let st = null;
     try {
       st = i_readStatus(i_resolveItemDir(dataDir, item.id).dir);
@@ -1045,8 +1238,10 @@ export function i_loopNext(dataDir, { owner = null } = {}) {
     fs.mkdirSync(path.dirname(f_runPath(dataDir, runId)), { recursive: true });
     // REQ-20260911-009：预留即拍工作区快照（与批次 next 同口径）
     run.treeSnapshot = i_workingTreeSnapshot(projectRoot);
+    // REQ-20261212-001：并发模式下记住自己占的并发位，收尾只释放这一位
+    if (holder.token) run.slotToken = holder.token;
     f_saveRun(dataDir, run);
-    f_stampImplLock(dataDir, { runId, itemId: item.id });
+    f_stampImplLock(dataDir, { runId, itemId: item.id }, holder.token);
     const boardDir = i_resolveItemDir(dataDir, item.id).dir;
     const worktree = i_predictWorktree(projectRoot, item.id);
     // BUG-20261201-007：条目已有有效工作区时，条目目录与文档清单改取工作区里的
@@ -1067,7 +1262,7 @@ export function i_loopNext(dataDir, { owner = null } = {}) {
   // 无可实施候选：释放互斥并按 stop 收尾（不派空 worker）
   const counts = f_loopCounts(dataDir);
   const waiting = i_waitingDevelopConfirms(dataDir);
-  f_releaseImplLockIf(dataDir, () => true);
+  f_releaseImplLockIf(dataDir, holder.token ? (l) => l.token === holder.token : () => true);
   if (waiting.length) {
     return {
       stop: 'confirm',
@@ -1079,40 +1274,109 @@ export function i_loopNext(dataDir, { owner = null } = {}) {
   return { stop: 'finished', counts };
 }
 
-// loop 最小核对（主调度入口）：nextAction（continue/stop/needs_attention）+ 当前执行 + 计数，≤2 KiB。
+// loop 最小核对（主调度入口）：nextAction（continue/stop/needs_attention/mergeback/fulltest）
+// + 在途运行 + 计数 + 合回清单，≤2 KiB。
+// REQ-20261212-001：并发度 = 1 保持现行口径（任何在途运行都需人工核对）；并发度 > 1 时正常在途
+//（running / 已上报待合回）不触发 needs_attention，由 currents 呈现，只有未认领的预留运行与
+// 异常相位才待核对；在途清零、无活跃分析且有待合回时给出 mergeback，合回完成后进入 fulltest。
 export function i_checkLoop(dataDir) {
   f_ensureDispatch(dataDir);
   const loop = f_readLoopState(dataDir);
-  const current = f_loopActiveRun(dataDir);
+  const concurrent = i_devConcurrency(dataDir) > 1;
+  const actives = f_loopActiveRuns(dataDir);
+  const current = actives[0] || null;
+  const view = (r) => ({ runId: r.runId, itemId: r.itemId, owner: r.owner, phase: f_runViewPhase(dataDir, r), at: r.createdAt });
   let nextAction = 'continue';
   let notice = '';
-  if (current) {
-    nextAction = 'needs_attention';
-    // REQ-20261206-001：提示保留原文，后面带上这条运行的两条命令行收尾写法（另可在任务面板「强制收尾」）
-    notice = `当前执行未收尾（${current.runId} ${current.itemId} owner ${current.owner}），执行状态待核对`
-      + `；可在任务面板「强制收尾」，或命令行收尾：未认领时 atb run release ${current.runId}；`
-      + `已认领时 atb run receipt ${current.runId} --result failed --reason "原因"`;
-  } else if (loop.aborted) {
-    nextAction = 'stop';
-    notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
+  let status = loop.aborted ? 'aborted' : (current ? 'running' : 'idle');
+  if (!concurrent) {
+    if (current) {
+      nextAction = 'needs_attention';
+      // REQ-20261206-001：提示保留原文，后面带上这条运行的两条命令行收尾写法（另可在任务面板「强制收尾」）
+      notice = `当前执行未收尾（${current.runId} ${current.itemId} owner ${current.owner}），执行状态待核对`
+        + `；可在任务面板「强制收尾」，或命令行收尾：未认领时 atb run release ${current.runId}；`
+        + `已认领时 atb run receipt ${current.runId} --result failed --reason "原因"`;
+    } else if (loop.aborted) {
+      nextAction = 'stop';
+      notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
+    } else {
+      const counts = f_loopCounts(dataDir);
+      if (counts.remaining === 0) {
+        nextAction = 'stop';
+        const waiting = i_waitingDevelopConfirms(dataDir);
+        notice = waiting.length
+          ? i_waitingConfirmNotice('待人工确认提交', waiting, '请到 Status Board 任务页「待人工确认」核对差异并确认后继续')
+          : '本轮队列已处理完毕：实时队列已取空，可启动新一轮';
+      }
+    }
   } else {
+    // SPEC-08：needs_attention 只保留两处——未认领的预留运行、异常运行 / 项目暂停
+    const reserved = actives.filter((r) => f_runViewPhase(dataDir, r) === 'reserved');
+    const abnormal = f_loopAbnormalRuns(dataDir);
+    const paused = i_readImplLockIfExists(dataDir);
+    const mergeRuns = f_mergeRuns(dataDir);
     const counts = f_loopCounts(dataDir);
-    if (counts.remaining === 0) {
+    //（升级前遗留的「提交挂起」占用与现行 check 一样不算待核对，交给挂起确认闭环自己呈现）
+    if (reserved.length || abnormal.length || (paused?.attention && paused.attentionKind !== 'confirm')) {
+      nextAction = 'needs_attention';
+      const first = reserved[0];
+      // REQ-20261206-001：未认领在途的提示保留原文与两条命令行收尾写法（另可在任务面板「强制收尾」）
+      notice = first
+        ? `当前执行未收尾（${first.runId} ${first.itemId} owner ${first.owner}），执行状态待核对`
+          + `；可在任务面板「强制收尾」，或命令行收尾：未认领时 atb run release ${first.runId}；`
+          + `已认领时 atb run receipt ${first.runId} --result failed --reason "原因"`
+          + (reserved.length > 1 ? `；另有 ${reserved.length - 1} 条未认领预留运行` : '')
+        : paused?.attention && paused.attentionKind !== 'confirm'
+          ? i_implAttentionError(paused).message
+          : `运行 ${f_runsLine(dataDir, abnormal)} 处于收尾未完成的异常相位，执行状态待核对；请到任务面板核对，或命令行收尾：atb run receipt <RUN-ID> --result failed --reason "原因"`;
+    } else if (loop.aborted) {
+      nextAction = 'stop';
+      notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
+    } else if (loop.phase === 'fulltest') {
+      // SPEC-07：待合回清单处理完毕，等合回子代理跑一次全量测试并留痕
+      nextAction = 'fulltest';
+      notice = '合回已完成，待全量测试：在项目根运行 npm test 并处置红灯后，用 atb loop fulltest --result pass|fail --summary "摘要" 留痕；留痕后可开新一轮';
+    } else if (mergeRuns.length) {
+      // SPEC-05：有待合回时，等在途清零且无活跃分析才触发串行合回
+      const refine = f_activeRefineRuns(dataDir);
+      if (actives.length) {
+        notice = `有待合回 ${mergeRuns.length} 条，在途未清（${f_runsLine(dataDir, actives)}）：等待在途子代理全部回执后触发串行合回`;
+      } else if (refine.length) {
+        notice = `有待合回 ${mergeRuns.length} 条，AI 分析活跃（${f_runsLine(dataDir, refine)}）：等待分析运行结束后触发串行合回`;
+      } else {
+        nextAction = 'mergeback';
+        notice = `在途已清、无活跃分析：启动合回子代理执行 atb loop mergeback，串行合回 ${mergeRuns.length} 条待合回条目`;
+      }
+    } else if (counts.remaining === 0) {
       nextAction = 'stop';
       const waiting = i_waitingDevelopConfirms(dataDir);
       notice = waiting.length
         ? i_waitingConfirmNotice('待人工确认提交', waiting, '请到 Status Board 任务页「待人工确认」核对差异并确认后继续')
-        : '本轮队列已处理完毕：实时队列已取空，可启动新一轮';
+        : (loop.fulltest
+          ? `上一轮合回后的全量测试已记录（${loop.fulltest.result}）：${loop.fulltest.summary}。本轮队列已处理完毕，可开新一轮`
+          : '本轮队列已处理完毕：实时队列已取空，可启动新一轮');
+    } else if (actives.length) {
+      notice = `在途 ${actives.length}/并发度 ${i_devConcurrency(dataDir)}（${f_runsLine(dataDir, actives)}）：在途未满时可继续领取`;
+    }
+    if (!loop.aborted) {
+      status = loop.phase === 'fulltest' ? 'fulltest'
+        : nextAction === 'mergeback' ? 'mergeback'
+          : (actives.length ? 'running' : 'idle');
     }
   }
+  const mergeRunsOut = f_mergeRuns(dataDir);
   const payload = {
     version: 1,
-    status: loop.aborted ? 'aborted' : (current ? 'running' : 'idle'),
-    current: current
-      ? { runId: current.runId, itemId: current.itemId, owner: current.owner, phase: current.phase, at: current.createdAt }
-      : null,
+    status,
+    // SPEC-08：currents 为在途运行列表；current 保留为首项（兼容面板与既有用例）
+    currents: actives.map(view),
+    current: current ? view(current) : null,
     counts: f_loopCounts(dataDir),
     nextAction,
+    // mergeQueue：有待合回，或处于合回 / 待全量测试相位时给出
+    ...(mergeRunsOut.some((r) => r.merge.state === 'pending') || ['mergeback', 'fulltest'].includes(loop.phase)
+      ? { mergeQueue: f_mergeQueueView(dataDir) }
+      : {}),
     notice: notice || undefined,
   };
   const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
@@ -1122,12 +1386,121 @@ export function i_checkLoop(dataDir) {
   return payload;
 }
 
+// 私有（REQ-20261212-001）：串行合回逐条处理——与上报即合回同一条收口合回路径。先按回执口径
+// 再核对一次（证据、已确认用例、用例登记、规格映射），再合回 dev；合回没完成时与现行上报
+// 一样声明「待人工确认提交」。返回 { state: 'merged' | 'failed', reason?, commits }，不抛错。
+async function f_mergebackOne(dataDir, run) {
+  try {
+    await f_verifyReportedRun(dataDir, run, f_buildReceipt(run, { result: 'reported', reportRef: run.reportRef }));
+    const { autoCommit } = i_retryAutoCommit(dataDir, run.runId);
+    const fresh = f_getRun(dataDir, run.runId);
+    if (autoCommit.status === 'committed') {
+      return { state: 'merged', commits: autoCommit.commits, worktree: fresh.worktree || null };
+    }
+    const suspendReason = i_commitIncompleteReason(autoCommit);
+    if (suspendReason) {
+      try {
+        i_declareCommitConfirm(dataDir, { run: fresh, batch: null, autoCommit, projectRoot: f_runProjectRoot(dataDir, fresh) });
+      } catch (e) {
+        console.warn(`合回失败后的挂起声明失败（不影响留痕）：${e.message}`);
+      }
+    }
+    return { state: 'failed', reason: autoCommit.reason || suspendReason || '合回未完成', worktree: fresh.worktree || null };
+  } catch (e) {
+    return { state: 'failed', reason: String(e && e.message ? e.message : e).slice(0, f_REASON_MAX_CHARS) };
+  }
+}
+
+// REQ-20261212-001 SPEC-06：串行合回入口（合回子代理执行）。在途清零且无活跃分析才开始
+//（否则按 stop 返回等待原因，不改动账本）；开始后把 loop 置为合回相位（实施信号量被合回
+// 占用，新的开发领取被拒），逐条处理待合回清单——一条失败不阻塞后续，失败原因留痕在
+// 运行账本（run.merge）与 loop 合回清单。全部处理完后进入待全量测试相位。
+export async function i_loopMergeback(dataDir, { owner = null } = {}) {
+  owner = owner || i_actor();
+  f_ensureDispatch(dataDir);
+  i_assertNoImplAttention(dataDir);
+  const lockPath = path.join(dataDir, 'runtime', '.locks', 'impl-sem.lock');
+  i_acquireLock(lockPath, DISPATCH_LOCK_STALE_MS, { pid: process.pid, at: f_nowIso() });
+  try {
+    const loop = f_readLoopState(dataDir);
+    if (loop.phase === 'fulltest') {
+      return { stop: 'fulltest', notice: '合回已完成，待全量测试：请运行 npm test 并用 atb loop fulltest 留痕' };
+    }
+    const actives = f_loopActiveRuns(dataDir);
+    if (actives.length) {
+      return { stop: 'busy', notice: `在途未清（${f_runsLine(dataDir, actives)}）：等待在途子代理全部回执后再合回` };
+    }
+    const refine = f_activeRefineRuns(dataDir);
+    if (refine.length) {
+      return { stop: 'busy', notice: `AI 分析活跃（${f_runsLine(dataDir, refine)}）：等待分析运行结束后再合回` };
+    }
+    f_saveLoopState(dataDir, { ...loop, phase: 'mergeback', mergeback: { by: owner, at: f_nowIso() } });
+  } finally {
+    i_releaseLock(lockPath);
+  }
+  const results = [];
+  try {
+    for (const run of f_mergeRuns(dataDir).filter((r) => r.merge.state === 'pending')) {
+      const outcome = await f_mergebackOne(dataDir, run);
+      results.push({ runId: run.runId, itemId: run.itemId, owner: run.owner, ...outcome });
+      const fresh = f_getRun(dataDir, run.runId);
+      fresh.merge = {
+        ...fresh.merge,
+        state: outcome.state,
+        at: f_nowIso(),
+        ...(outcome.reason ? { reason: outcome.reason } : {}),
+        ...(outcome.commits ? { commits: outcome.commits.map((c) => c.hash) } : {}),
+      };
+      if (outcome.worktree) fresh.worktree = outcome.worktree;
+      f_saveRun(dataDir, fresh);
+    }
+  } finally {
+    f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), phase: 'fulltest', mergebackFinishedAt: f_nowIso() });
+  }
+  return {
+    ok: true,
+    phase: 'fulltest',
+    merged: results.filter((r) => r.state === 'merged').length,
+    failed: results.filter((r) => r.state === 'failed').length,
+    results: results.map((r) => ({ runId: r.runId, itemId: r.itemId, state: r.state, ...(r.reason ? { reason: r.reason } : {}) })),
+    notice: '待合回条目已逐条处理完：请在项目根运行一次全量测试（npm test），处置红灯后用 atb loop fulltest --result pass|fail --summary "摘要" 留痕',
+  };
+}
+
+// REQ-20261212-001 SPEC-07：合回后全量测试留痕。结果（pass / fail）与摘要写进 loop 账本，
+// 本轮合回清单随之归档（计数清零），loop 回 idle、可开新一轮。
+export function i_loopFulltest(dataDir, { result = null, summary = '', by = null } = {}) {
+  f_ensureDispatch(dataDir);
+  const loop = f_readLoopState(dataDir);
+  if (loop.phase !== 'fulltest') {
+    throw new i_AtbError('当前不在「待全量测试」相位：全量测试留痕只在串行合回（atb loop mergeback）处理完待合回条目之后记录');
+  }
+  if (result !== 'pass' && result !== 'fail') {
+    throw new i_AtbError('fulltest 的 --result 必须是 pass 或 fail');
+  }
+  const text = String(summary || '').trim();
+  if (!text) throw new i_AtbError('fulltest 必须携带 --summary（全量测试结果摘要，如通过项数、红灯处置情况）');
+  if ([...text].length > f_REASON_MAX_CHARS) {
+    throw new i_AtbError(`summary 超过 ${f_REASON_MAX_CHARS} 字：请缩短摘要，完整输出写入 agent-team-board/runtime/dispatch/ 后引用`);
+  }
+  for (const run of f_mergeRuns(dataDir)) {
+    run.merge = { ...run.merge, closed: true, closedAt: f_nowIso() };
+    f_saveRun(dataDir, run);
+  }
+  // 合回相位与完成时间随留痕一并收起，账本只留本轮全量测试记录
+  const { phase, mergebackFinishedAt, ...rest } = loop;
+  void phase;
+  void mergebackFinishedAt;
+  f_saveLoopState(dataDir, { ...rest, fulltest: { result, summary: text, at: f_nowIso(), by: by || i_actor() } });
+  return { ok: true, result, summary: text, notice: '全量测试结果已留痕：loop 回到空闲，可开新一轮' };
+}
+
 // loop 调度提示词（SPEC-07）：只含核对入口与启动下一项两个动作及必要纪律，不含批次编号。
 export function i_loopPrompt(dataDir, { projectRoot = null, modelSource = 'follow' } = {}) {
   f_ensureDispatch(dataDir);
   const root = projectRoot || i_projectRootOfBoard(dataDir);
   const workerSpecPath = path.join(f_dispatchDir(dataDir), 'worker-spec.md');
-  return f_generatePrompt({ projectRoot: root, workerSpecPath, modelSource });
+  return f_generatePrompt({ projectRoot: root, workerSpecPath, modelSource, devConcurrency: i_devConcurrency(dataDir) });
 }
 
 // loop 运行记录分页（面板「本轮记录」读取；无批次维度，全量 loop 运行倒序）。

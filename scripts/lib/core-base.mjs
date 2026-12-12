@@ -177,6 +177,116 @@ export function i_implAttentionError(impl) {
     '请先到 Status Board「AI 开发」核对遗留改动，再通过 暂停→恢复 解除项目占用'
   );
 }
+// ---------- 开发并发（REQ-20261212-001）：实施互斥的计数信号量 ----------
+// 并发度 > 1 时，单一 impl.lock 换成「并发位」：每个在途开发运行在 runtime/.locks/impl-slots/
+// 下各占一个文件，位数为并发上限。并发位与 impl.lock 共用同一套归属字段（kind / owner /
+// runId / itemId），释放与 attention 判定按同一谓词处理两者。并发位登记与容量判断在
+// impl-sem.lock 这把短锁内完成，两个领取同时到达时不会一起挤进最后一个名额。
+const f_DEV_PARALLEL_LIMIT = 3;
+const f_IMPL_SEM_STALE_MS = 30_000;
+// 未写运行编号的并发位：领取进程若在登记后崩溃，超过这个时长按失效清理
+const f_IMPL_SLOT_UNSTAMPED_TTL_MS = 60_000;
+const f_implSlotsDir = (dataDir) => path.join(dataDir, 'runtime', '.locks', 'impl-slots');
+const f_implSemLockPath = (dataDir) => path.join(dataDir, 'runtime', '.locks', 'impl-sem.lock');
+// 内部：读派发设置里的开发并发度；未设置、超出 1～3 或读取失败时取上限（缺省 3）。
+export function i_devConcurrency(dataDir) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'runtime', 'dispatch', 'settings.json'), 'utf8'));
+    const value = saved && saved.codex ? saved.codex.devConcurrency : null;
+    return Number.isInteger(value) && value >= 1 && value <= f_DEV_PARALLEL_LIMIT ? value : f_DEV_PARALLEL_LIMIT;
+  } catch {
+    return f_DEV_PARALLEL_LIMIT;
+  }
+}
+// 私有：全部并发位（含已失效待清理的）。
+function f_readImplSlots(dataDir) {
+  const dir = f_implSlotsDir(dataDir);
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.endsWith('.lock')) continue;
+    try {
+      const slot = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      if (slot && typeof slot === 'object') out.push(slot);
+    } catch {
+      continue; // 写入中途被读到：按不存在处理，下一次读取自愈
+    }
+  }
+  return out.sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+}
+const f_RUN_DONE_PHASES = new Set(['reported', 'blocked', 'failed', 'returned', 'interrupted', 'skipped']);
+// 私有：运行是否仍在途——运行账本（runtime/dispatch/runs/<运行编号>/run.json）存在且未到终态
+//（已回执 reported / blocked / failed / returned、已中断、已出局都不算在途）。
+function f_runInFlight(dataDir, runId) {
+  try {
+    const run = JSON.parse(fs.readFileSync(path.join(dataDir, 'runtime', 'dispatch', 'runs', runId, 'run.json'), 'utf8'));
+    return Boolean(run && run.runId) && !f_RUN_DONE_PHASES.has(run.phase);
+  } catch {
+    return false;
+  }
+}
+// 有效并发位：已登记运行编号的按运行记录是否在途判定；未登记的只在其后立即写入的宽限期内有效。
+export function i_listImplSlots(dataDir) {
+  const now = Date.now();
+  return f_readImplSlots(dataDir).filter((slot) => (slot.runId
+    ? f_runInFlight(dataDir, slot.runId)
+    : now - Date.parse(slot.createdAt || '') < f_IMPL_SLOT_UNSTAMPED_TTL_MS));
+}
+// 私有：写一个并发位。
+function f_writeImplSlot(dataDir, slot) {
+  fs.mkdirSync(f_implSlotsDir(dataDir), { recursive: true });
+  fs.writeFileSync(path.join(f_implSlotsDir(dataDir), `${slot.token}.lock`), JSON.stringify(slot));
+}
+// 占用一个并发位：容量未满时登记并返回该位，已满返回 null（holders 为当前在途清单）。
+// 只在并发度 > 1 时调用；并发度 = 1 沿用单一 impl.lock。
+export function i_acquireImplSlot(dataDir, { owner, limit }) {
+  i_acquireLock(f_implSemLockPath(dataDir), f_IMPL_SEM_STALE_MS, { pid: process.pid, at: new Date().toISOString() });
+  try {
+    // 失效的并发位（运行已收尾或登记后崩溃）在占用时顺手清掉，不占名额
+    const live = i_listImplSlots(dataDir);
+    const liveTokens = new Set(live.map((slot) => slot.token));
+    for (const slot of f_readImplSlots(dataDir)) {
+      if (liveTokens.has(slot.token)) continue;
+      try {
+        fs.unlinkSync(path.join(f_implSlotsDir(dataDir), `${slot.token}.lock`));
+      } catch (error) {
+        if (error.code !== 'ENOENT') console.warn(`失效并发位清理失败（忽略）：${error.message}`);
+      }
+    }
+    if (live.length >= limit) return { slot: null, holders: live };
+    const now = new Date().toISOString();
+    const slot = { kind: 'loop', owner, at: now, createdAt: now, token: crypto.randomBytes(8).toString('hex') };
+    f_writeImplSlot(dataDir, slot);
+    return { slot, holders: live };
+  } finally {
+    i_releaseLock(f_implSemLockPath(dataDir));
+  }
+}
+// 内部：给并发位补写运行归属（预留成功后调用，认领时据此放行属主本人）。
+export function i_stampImplSlot(dataDir, token, extra) {
+  const file = path.join(f_implSlotsDir(dataDir), `${token}.lock`);
+  try {
+    const cur = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ ...cur, ...extra }));
+  } catch (error) {
+    console.warn(`并发位补写失败（忽略）：${error.message}`); // 只影响冲突提示详略，不影响互斥
+  }
+}
+// 条目是否有一条属于该属主的并发位（loop 预留后属主认领时据此跳过单一实施锁）。
+export function i_implSlotOf(dataDir, itemId, owner) {
+  return i_listImplSlots(dataDir).find((s) => s.owner === owner && s.itemId === itemId) || null;
+}
+// 按谓词释放并发位。
+export function i_releaseImplSlots(dataDir, pred) {
+  for (const slot of f_readImplSlots(dataDir)) {
+    if (!pred(slot)) continue;
+    try {
+      fs.unlinkSync(path.join(f_implSlotsDir(dataDir), `${slot.token}.lock`));
+    } catch (error) {
+      if (error.code !== 'ENOENT') console.warn(`并发位释放失败（忽略）：${error.message}`); // 已不存在视为已释放
+    }
+  }
+}
 // 供各实施入口（批次 next 等）在占用实施互斥前检查：attention 期间一律拒绝
 export function i_assertNoImplAttention(dataDir) {
   const impl = i_readImplLockIfExists(dataDir);
