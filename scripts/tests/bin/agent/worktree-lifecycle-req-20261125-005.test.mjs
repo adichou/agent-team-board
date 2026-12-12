@@ -119,7 +119,7 @@ function f_world(t, { items = [f_item(f_ID_A)], files = {}, git: withGit = true,
     fs.mkdirSync(`${f_BOARD}/${dir}`, { recursive: true });
   }
   fs.writeFileSync(`${f_ROOT}/package.json`, `${JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', bin: { atb: 'scripts/atb.mjs' } }, null, 2)}\n`);
-  // 项目自己的依赖目录：工作区的 node_modules 应链接到它（SPEC-01）。
+  // 项目自己的依赖目录：工作区上一级的依赖链接应指向它（SPEC-01，BUG-20261212-011 起链接在工作区上一级）。
   // REQ-20261212-001：开发并发度缺省为 3（并发模式，上报不再当场合回）；本文件验证的是并发度 = 1 的
   // 现行单在途流程（REQ-20261201-012 / REQ-20261125-005），样例项目显式固定为 1，缺省值变化不影响这些用例。
   f_write(f_ROOT, 'agent-team-board/runtime/dispatch/settings.json', JSON.stringify({ version: 1, counters: { batch: 0, run: 0 }, codex: { devConcurrency: 1 } }));
@@ -154,8 +154,8 @@ function f_world(t, { items = [f_item(f_ID_A)], files = {}, git: withGit = true,
 /**
  * 场景：SC-01 认领即创建独立工作区。
  * 输入：【Git】dev 上有一笔基线提交、看板目录干净；【命令】atb claim、atb show。
- * 预期：工作区出现在看板目录之外、目录名是条目编号，起点是 dev 最新提交，node_modules 链接到看板目录的那一份；看板目录的 Git 状态不变。
- * 单号：REQ-20261125-005。
+ * 预期：工作区出现在看板目录之外、目录名是条目编号，起点是 dev 最新提交，依赖链接建在工作区上一级（工作区存放根）并指向看板目录的那一份，工作区内不再出现 node_modules；看板目录的 Git 状态不变。
+ * 单号：REQ-20261125-005（预期 4 口径随 BUG-20261212-011 修订：链接移出工作区）。
  */
 test('SC-01 认领即创建独立工作区', async function testClaimCreatesSeparateWorktree(t) {
   const { agent, git } = f_world(t);
@@ -177,10 +177,14 @@ test('SC-01 认领即创建独立工作区', async function testClaimCreatesSepa
   // 预期 3：是本仓库的工作区，起点是认领前的 dev 提交
   assert.equal(path.resolve(f_gitAt(wt, ['rev-parse', '--show-toplevel']).stdout.trim()), path.resolve(wt), '工作区应是本仓库的一个 git worktree');
   assert.equal(f_gitAt(wt, ['rev-parse', 'HEAD']).stdout.trim(), devBefore, '工作区起点应是认领前的 dev 提交');
-  // 预期 4：依赖链接指向看板目录的那一份
-  const linked = path.join(wt, 'node_modules');
-  assert.equal(fs.lstatSync(linked).isSymbolicLink(), true, '工作区的 node_modules 应是链接');
-  assert.equal(fs.realpathSync(linked), fs.realpathSync(path.join(f_ROOT, 'node_modules')), '工作区的 node_modules 应指向看板目录的那一份');
+  // 预期 4：依赖链接建在工作区上一级（工作区存放根）并指向看板目录的那一份；工作区内不再
+  //         出现 node_modules（BUG-20261212-011：node_modules/ 忽略规则不匹配软链接，工作区
+  //         内的链接会以未跟踪形态被「上报前保存现场」收进分支、卡住合回）
+  const linked = path.join(path.dirname(wt), 'node_modules');
+  assert.equal(fs.existsSync(linked), true, '工作区上一级应有 ATB 依赖链接');
+  assert.equal(fs.lstatSync(linked).isSymbolicLink(), true, '工作区上一级的 node_modules 应是链接');
+  assert.equal(fs.realpathSync(linked), fs.realpathSync(path.join(f_ROOT, 'node_modules')), '工作区上一级的 node_modules 应指向看板目录的那一份');
+  assert.equal(fs.existsSync(path.join(wt, 'node_modules')), false, '工作区内不应再出现 ATB 依赖链接');
   // 预期 5：看板目录的 Git 状态与认领前逐字相同
   assert.equal(git.i_run(['status', '--porcelain']).stdout, statusBefore, '认领不得改变看板目录的 Git 状态');
 });
