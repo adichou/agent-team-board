@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261211-008 检视报告摘要逐项 OK 与用例执行情况 — 现状 / 期望对照</title>
+<style>
+  /* 内联样式，无外网依赖。配色沿用看板既有口径：新增绿、修改橙、删除红、muted 灰。 */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #24292f; }
+  header { padding: 16px 24px 8px; }
+  header h1 { font-size: 18px; margin: 0 0 4px; }
+  header p { font-size: 13px; color: #57606a; margin: 0; }
+  .scenes { padding: 12px 24px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .scenes button { border: 1px solid #d0d7de; background: #fff; border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .scenes button.active { background: #0969da; border-color: #0969da; color: #fff; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 24px 24px; }
+  @media (max-width: 900px) { .compare { grid-template-columns: 1fr; } }
+  .panel { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; }
+  .panel > h2 { font-size: 14px; margin: 0; padding: 10px 16px; border-bottom: 1px solid #d0d7de; }
+  .panel.now > h2 { background: #fff8cd; }
+  .panel.next > h2 { background: #dafbe1; }
+  .panel .note { font-size: 12px; color: #57606a; padding: 8px 16px 0; }
+  .block { margin: 12px 16px 16px; border: 1px solid #d8dee4; border-radius: 6px; }
+  .block-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid #d8dee4; }
+  .block-head h3 { font-size: 13px; margin: 0; }
+  .block-body { padding: 8px 12px 12px; }
+  .report-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px; border-bottom: 1px dashed #eaeef2; font-size: 13px; }
+  .report-row:last-child { border-bottom: none; }
+  .report-row .muted { color: #57606a; }
+  .report-row .ok { color: #1a7f37; font-weight: 600; }
+  .btn { border: 1px solid #d0d7de; background: #f6f8fa; border-radius: 4px; font-size: 12px; padding: 2px 8px; cursor: pointer; }
+  .exec-line { font-size: 13px; margin: 0 0 8px; padding: 6px 8px; border-radius: 4px; }
+  .exec-line.ok { background: #dafbe1; color: #1a7f37; font-weight: 600; }
+  .exec-line.issues { background: #ffebe9; color: #cf222e; }
+  .stats-line { font-size: 13px; color: #57606a; margin: 0; }
+  .miss { font-size: 12px; color: #cf222e; margin: 6px 0 0; }
+  .legend { padding: 0 24px 20px; font-size: 12px; color: #57606a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>REQ-20261211-008 代码检视报告摘要：逐项 OK 与用例执行情况（现状 / 期望对照）</h1>
+  <p>左侧为现状（缺陷）：空分类与有变更分类显示同样的计数，覆盖率块没有执行结论。右侧为期望（修复后）：免检分类显示 OK、全通过显示执行情况 OK。点上方按钮切换场景，两栏联动。</p>
+</header>
+<div class="scenes" id="scenes"></div>
+<div class="compare">
+  <section class="panel now">
+    <h2>现状（缺陷）</h2>
+    <p class="note">四行摘要一律显示计数；覆盖率块只有统计数字，没有一句话结论。</p>
+    <div id="nowBody"></div>
+  </section>
+  <section class="panel next">
+    <h2>期望（修复后）</h2>
+    <p class="note">免检分类显示「OK」；用例全部通过时覆盖率块顶部显示「用例执行情况：OK」。有变更 / 未全过的分类维持计数、如实显示问题。</p>
+    <div id="nextBody"></div>
+  </section>
+</div>
+<p class="legend">说明：「详情」按钮在两种形态下都保留（点开看逐笔变更，空分类显示「本分类无变更」，本演示不展开弹层）；「需求说明文档变更」行不参与 OK 判定；执行情况状态行仅在用例统计可解析且用例总数大于 0 时显示。</p>
+<script>
+'use strict';
+// 场景数据：config / api 为 'empty' 或计数；tests 描述逐笔触达（commits 笔数与各笔文件状态）与登记用例数；
+// stats 为覆盖率报告的用例统计（absent 表示缺席用例数）。
+const SCENARIOS = [
+  {
+    id: 'clean', label: '场景一：全部无变更，用例全通过',
+    config: { a: 0, m: 0, d: 0 }, api: { a: 0, m: 0, d: 0 },
+    tests: { commits: 1, statuses: ['A'], registered: 2 },
+    stats: { total: 2, pass: 2, fail: 0, skip: 0, cancel: 0, absent: 0 },
+  },
+  {
+    id: 'single', label: '场景二：测试只有一笔合入（一次合入记录）',
+    config: { a: 0, m: 0, d: 0 }, api: { a: 0, m: 0, d: 0 },
+    tests: { commits: 1, statuses: ['M'], registered: 2 },
+    stats: { total: 2, pass: 2, fail: 0, skip: 0, cancel: 0, absent: 0 },
+  },
+  {
+    id: 'allnew', label: '场景三：测试多笔但都是新增文件',
+    config: { a: 0, m: 0, d: 0 }, api: { a: 0, m: 0, d: 0 },
+    tests: { commits: 2, statuses: ['A', 'A'], registered: 2 },
+    stats: { total: 2, pass: 1, skip: 1, fail: 0, cancel: 0, absent: 0 },
+  },
+  {
+    id: 'modified', label: '场景四：测试多笔且含修改，配置有变更',
+    config: { a: 0, m: 1, d: 0 }, api: { a: 0, m: 0, d: 0 },
+    tests: { commits: 2, statuses: ['A', 'M'], registered: 2 },
+    stats: { total: 2, pass: 2, fail: 0, skip: 0, cancel: 0, absent: 0 },
+  },
+  {
+    id: 'broken', label: '场景五：接口有变更，用例有失败',
+    config: { a: 0, m: 0, d: 0 }, api: { a: 1, m: 0, d: 0 },
+    tests: { commits: 2, statuses: ['A', 'M'], registered: 2 },
+    stats: { total: 2, pass: 1, fail: 1, skip: 0, cancel: 0, absent: 0 },
+  },
+];
+
+const LABELS = { A: '新增', M: '修改', D: '删除' };
+
+function countsText(c) {
+  return `新增 ${c.a} · 修改 ${c.m} · 删除 ${c.d}`;
+}
+function isEmpty(c) {
+  return c.a === 0 && c.m === 0 && c.d === 0;
+}
+// 期望口径：测试行免检 = 只有一笔提交（一次合入）或所有触达文件都是新增或分类为空。
+function testsOkExpected(tests) {
+  if (!tests.statuses.length) return true;
+  if (tests.commits === 1) return true;
+  return tests.statuses.every((s) => s === 'A');
+}
+// 期望口径：执行情况状态行。返回 { cls, text } 或 null（统计不可判定）。
+function execLine(stats) {
+  if (!stats || !stats.total) return null;
+  const parts = [];
+  if (stats.fail) parts.push(`失败 ${stats.fail}`);
+  if (stats.cancel) parts.push(`取消 ${stats.cancel}`);
+  if (stats.absent) parts.push(`缺席 ${stats.absent} 例`);
+  if (!parts.length) {
+    return { cls: 'ok', text: stats.skip
+      ? `用例执行情况：OK（通过 ${stats.pass} · 跳过 ${stats.skip}）`
+      : `用例执行情况：OK（通过 ${stats.pass}）` };
+  }
+  parts.push(`通过 ${stats.pass}`);
+  return { cls: 'issues', text: `用例执行情况：${parts.join(' · ')}` };
+}
+
+function rowHtml(label, segments) {
+  // segments：计数文字数组；含 'OK' 时 OK 段以绿色突出，其余段沿用 muted。
+  const countHtml = segments
+    .map((seg) => (seg === 'OK' ? '<span class="ok">OK</span>' : `<span class="muted">${seg}</span>`))
+    .join('<span class="muted"> · </span>');
+  return `<div class="report-row"><span>${label} <span class="muted">·</span> ${countHtml}</span><button class="btn" type="button">详情</button></div>`;
+}
+function testsCountOf(tests) {
+  return `文件新增 ${tests.statuses.filter((x) => x === 'A').length} · 修改 ${tests.statuses.filter((x) => x === 'M').length} · 删除 ${tests.statuses.filter((x) => x === 'D').length}`;
+}
+function statsLineOf(stats) {
+  const parts = [`用例总数 ${stats.total}`, `通过 ${stats.pass}`, `失败 ${stats.fail}`];
+  if (stats.skip) parts.push(`跳过 ${stats.skip}`);
+  if (stats.cancel) parts.push(`取消 ${stats.cancel}`);
+  return parts.join(' · ');
+}
+
+// 现状渲染：一律计数，docs 空显示「无变更」，无执行情况行。
+function renderNow(s) {
+  const testsSegments = [testsCountOf(s.tests)];
+  if (s.tests.registered) testsSegments.push(`已登记用例共 ${s.tests.registered} 条`);
+  return `<div class="block"><div class="block-head"><h3>关键代码变更</h3></div><div class="block-body">
+    ${rowHtml('配置变更', [countsText(s.config)])}
+    ${rowHtml('测试用例变更', testsSegments)}
+    ${rowHtml('公开接口变更', [countsText(s.api)])}
+    ${rowHtml('需求说明文档变更', ['无变更'])}
+  </div></div>
+  <div class="block"><div class="block-head"><h3>测试用例覆盖率</h3><button class="btn" type="button">复制</button></div><div class="block-body">
+    <p class="stats-line">${statsLineOf(s.stats)}</p>
+    <p class="miss">（是否全部通过要自己读统计数字确认${s.stats.fail ? '；有失败用例也要自己发现' : ''}）</p>
+  </div></div>`;
+}
+
+// 期望渲染：免检分类显示 OK；覆盖率块顶部加执行情况状态行。
+function renderNext(s) {
+  const testsSegments = testsOkExpected(s.tests) ? ['OK'] : [testsCountOf(s.tests)];
+  if (s.tests.registered) testsSegments.push(`已登记用例共 ${s.tests.registered} 条`);
+  const exec = execLine(s.stats);
+  const execHtml = exec ? `<p class="exec-line ${exec.cls}">${exec.text}</p>` : '';
+  return `<div class="block"><div class="block-head"><h3>关键代码变更</h3></div><div class="block-body">
+    ${rowHtml('配置变更', isEmpty(s.config) ? ['OK'] : [countsText(s.config)])}
+    ${rowHtml('测试用例变更', testsSegments)}
+    ${rowHtml('公开接口变更', isEmpty(s.api) ? ['OK'] : [countsText(s.api)])}
+    ${rowHtml('需求说明文档变更', ['无变更'])}
+  </div></div>
+  <div class="block"><div class="block-head"><h3>测试用例覆盖率</h3><button class="btn" type="button">复制</button></div><div class="block-body">
+    ${execHtml}
+    <p class="stats-line">${statsLineOf(s.stats)}</p>
+    ${s.stats.fail ? '<p class="miss">状态行直接给结论，不用自己拼数字。</p>' : ''}
+  </div></div>`;
+}
+
+let active = SCENARIOS[0].id;
+function paint() {
+  const s = SCENARIOS.find((x) => x.id === active);
+  document.getElementById('nowBody').innerHTML = renderNow(s);
+  document.getElementById('nextBody').innerHTML = renderNext(s);
+  document.querySelectorAll('#scenes button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.id === active);
+  });
+}
+const sceneHost = document.getElementById('scenes');
+for (const s of SCENARIOS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = s.label;
+  b.dataset.id = s.id;
+  b.addEventListener('click', () => { active = s.id; paint(); });
+  sceneHost.appendChild(b);
+}
+paint();
+</script>
+</body>
+</html>
