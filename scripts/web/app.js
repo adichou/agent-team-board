@@ -7930,8 +7930,66 @@ const f_REPORT_MARKS = { meta: 'data-report-meta', block: 'data-report-block', u
 const f_SUMMARY_MARKS = { meta: 'data-summary-meta', block: 'data-summary-block', unreadable: 'data-summary-unreadable', changesHost: 'data-summary-changes', runsHost: 'data-summary-runs', tips: 'data-summary-tips', copy: 'data-summary-copy', viewUncovered: 'data-summary-view-uncovered' };
 
 // 私有：覆盖率报告的展示层渲染（页签与摘要区逐行一致——同一函数）。只做展示层转换，md 工件不改。
+// REQ-20261211-008 用例执行情况状态行（私有，纯函数）：解析覆盖率报告原文的「用例统计」节，
+// 产出一条执行结论，供覆盖率块正文最上方显示。state：'ok' = 通过 ≥ 1 且失败 / 取消为 0 且无
+// 登记用例缺席注记（跳过只附注、不阻断 OK）；'issues' = 存在失败 / 取消 / 缺席，按出现顺序
+// 拼段并以「通过 N」收尾；'unknown' = 用例总数为 0（没有可判定的登记用例）或统计节解析不到，
+// 此时调用方不显示状态行、不用 OK 冒充。统计节格式由 case-coverage.mjs 的 f_reportText 落盘
+// 确定（取消 / 跳过行仅非零时出现；缺席注记为「登记用例未在运行输出中匹配到结果行」开头的
+// 普通段落，名单在句末「。」前，超 5 例以「等 N 例」收尾）；旧格式 / 手写报告解析不到按
+// unknown 处理，不阻塞覆盖率块其余内容渲染。
+function f_caseRunStatusOf(reportText) {
+  const whole = String(reportText || '');
+  const head = /^## 用例统计\s*$/m.exec(whole);
+  if (!head) return { state: 'unknown' };
+  const rest = whole.slice(head.index + head[0].length);
+  const next = /^\s*## /m.exec(rest);
+  const section = next ? rest.slice(0, next.index) : rest;
+  const f_num = (label) => {
+    const m = new RegExp(`^- ${label}：(\\d+)\\s*$`, 'm').exec(section);
+    return m ? Number(m[1]) : null;
+  };
+  const total = f_num('用例总数');
+  const pass = f_num('通过');
+  const fail = f_num('失败');
+  if (total == null || total <= 0 || pass == null || fail == null) return { state: 'unknown' };
+  const cancelled = f_num('取消') ?? 0;
+  const skipped = f_num('跳过') ?? 0;
+  // 缺席数从注记名单解析：以「等 N 例」收尾直接取数，否则按顿号分段计数；解析不出（格式
+  // 不合既定格式）不硬猜，按 unknown 处理，宁可少显示结论也不用错数字。
+  const absentLine = /^登记用例未在运行输出中匹配到结果行.*：(.+?)。\s*$/m.exec(section);
+  let absent = 0;
+  if (absentLine) {
+    const bySuffix = /等 (\d+) 例$/.exec(absentLine[1]);
+    const names = absentLine[1].replace(/等 \d+ 例$/, '').trim();
+    const count = bySuffix ? Number(bySuffix[1]) : (names ? names.split('、').length : 0);
+    if (!count) return { state: 'unknown' };
+    absent = count;
+  }
+  if (pass >= 1 && !fail && !cancelled && !absent) {
+    return { state: 'ok', text: `用例执行情况：OK（通过 ${pass}${skipped ? ` · 跳过 ${skipped}` : ''}）` };
+  }
+  const segs = [];
+  if (fail) segs.push(`失败 ${fail}`);
+  if (cancelled) segs.push(`取消 ${cancelled}`);
+  if (absent) segs.push(`缺席 ${absent} 例`);
+  segs.push(`通过 ${pass}`);
+  return { state: 'issues', text: `用例执行情况：${segs.join(' · ')}` };
+}
+
 function f_renderCoverageMarkdown(root, marks, restoreScroll, target, text) {
   target.innerHTML = f_renderMd(text);
+  // REQ-20261211-008 用例执行情况状态行（用户口径）：覆盖率块正文最上方、统计行之前给一条
+  // 一句话结论——全通过（可有跳过）显示 OK，有失败 / 取消 / 缺席按段如实显示；统计数据取
+  // 不到时不插行、不用 OK 冒充。独立结论段（report-exec-line 标记，非列表折叠的 report-line，
+  // 二级标题同样被移除后它就是正文首段），md 工件不动。
+  const runStatus = f_caseRunStatusOf(text);
+  if (runStatus.state !== 'unknown') {
+    const line = document.createElement('p');
+    line.className = 'report-exec-line';
+    line.textContent = runStatus.text;
+    target.prepend(line);
+  }
   // 二级标题「用例统计」「覆盖率」不在页签展示（用户口径）：块标题已表意、统计项自带
   // 标签。仅展示层去掉——md 工件保留这两个标题以自成文档（文字与 case-coverage.mjs 的
   // f_reportText 小节名一致）；「标准错误输出」标题保留。
@@ -8604,19 +8662,39 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     // 新报告摘要行计数取逐笔数据（每笔提交里的每个文件各算一次），与弹层文件行状态标记同源；
     // 旧报告沿用聚合计数（公开接口行按接口数）
     const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs'].map((k) => [k, f_timelineSplit(k).items])) : null;
+    // REQ-20261211-008 逐项免检结论（用户口径）：分类没有需要检视的内容时行内计数段显示「OK」，
+    // 有内容时维持计数——只替换计数文字，详情按钮与弹层数据不动（SPEC-06）。判定分数据形态：
+    // 新报告（timeline）按逐笔触达记录，旧报告按聚合 payload。配置 / 公开接口看该分类是否完全
+    // 无记录（配置含 package.json 依赖增删，接口旧报告按新增 / 修改 / 删除计数口径）；测试满足
+    // 任一免检条件——触达测试文件的提交只有 1 笔（一次合入记录）、触达文件全部新增、分类无
+    // 记录；旧报告无逐笔数据，仅按聚合文件状态判「全部新增」。
+    const f_configOk = () => (timeline ? perCommit.config.length === 0 : configItems.length === 0);
+    const f_apiOk = () => (timeline ? perCommit.api.length === 0
+      : !f_apiCount(payload.api, 'added') && !f_apiCount(payload.api, 'changed') && !f_apiDelCount(payload.api));
+    const f_testsOk = () => {
+      if (timeline) {
+        if (!perCommit.tests.length) return true;
+        if (new Set(perCommit.tests.map((x) => x.commitShort)).size === 1) return true;
+        return perCommit.tests.every((x) => (x.status || 'M') === 'A');
+      }
+      const list = payload.tests || [];
+      return !list.length || list.every((x) => (x.status || 'M') === 'A');
+    };
     // REQ-20261208-004：测试行不再做开发基线对照——文件计数沿用逐笔/聚合同源口径（每笔提交
     // 里的每个文件各算一次），前缀「文件」标明口径；登记用例总数可靠（落盘 testCases.total 非
     // null，与覆盖率块「用例总数」同一次读取）时追加「已登记用例共 T 条」，取不到时省略、不用
     // 0 冒充；不再出现「缺少开发基线，无法统计」（BUG-20261203-009 的文件口径措辞保留）。
+    // REQ-20261211-008：满足免检条件时文件计数段换成「OK」，已登记用例总数段（有数据时）照常保留。
     const f_testsSummary = (p) => {
-      const fileCounts = `文件${timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(p.tests)}`;
       const total = p.testCases && p.testCases.total;
+      if (f_testsOk()) return total != null ? `OK · 已登记用例共 ${total} 条` : 'OK';
+      const fileCounts = `文件${timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(p.tests)}`;
       return total != null ? `${fileCounts} · 已登记用例共 ${total} 条` : fileCounts;
     };
     const rows = [
-      { ...f_cat('配置变更', timeline ? f_statusSummary(perCommit.config) : f_statusSummary(configItems), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
+      { ...f_cat('配置变更', f_configOk() ? 'OK' : (timeline ? f_statusSummary(perCommit.config) : f_statusSummary(configItems)), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
       { ...f_cat('测试用例变更', f_testsSummary(payload), []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), notices: f_testsNotices(payload) },
-      { ...f_cat('公开接口变更', timeline ? f_statusSummary(perCommit.api) : `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_splitOf('api', f_apiSplit(payload.api)) },
+      { ...f_cat('公开接口变更', f_apiOk() ? 'OK' : (timeline ? f_statusSummary(perCommit.api) : `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`), [], null, f_apiNotice(payload.api)), split: f_splitOf('api', f_apiSplit(payload.api)) },
       // 需求说明文档变更（REQ-20261201-002 第四分类）：条目 README 等规格文档的逐笔变更；
       // 旧报告无 docs 数据不补空行
       ...(!timeline ? [] : [{ ...f_cat('需求说明文档变更', perCommit.docs.length ? f_statusSummary(perCommit.docs) : '无变更', []), split: f_timelineSplit('docs') }]),

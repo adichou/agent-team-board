@@ -138,6 +138,9 @@ const EN = {
   // 空分类与无文件提交的唯一空态文字、根目录文件的目录名
   '代码变更（相对上一笔）': 'Code changes (relative to the previous commit)',
   '无变更': 'No changes',
+  // REQ-20261211-008 代码检视摘要逐项 OK：分类免检 / 无记录时行内计数段换成「OK」（英文与中文
+  // 同形，登记用例段等带数字的拼接句见 EN_DYNAMIC）
+  '· OK': '· OK',
   // BUG-20261202-005 EXPECT-09/10：变更明细弹层按分类列出有文件的提交；分类下没有提交的空态与英文译文
   '本分类无变更': 'No changes in this category',
   // BUG-20261202-032 EXPECT-03：变更明细弹层多笔提交时的排序方向标注
@@ -2356,6 +2359,19 @@ const EN_DYNAMIC = {
   // 摘要行 muted 文本带前导「· 」，键随文本节点全文收录
   '· 文件新增 ◇ · 修改 ◇ · 删除 ◇ · 已登记用例共 ◇ 条': '· $1 file added · $2 modified · $3 removed · $4 registered test cases',
   '· 文件新增 ◇ · 修改 ◇ · 删除 ◇': '· $1 file added · $2 modified · $3 removed',
+  // REQ-20261211-008 代码检视摘要逐项 OK：免检「测试用例变更」行保留登记用例段；「测试用例覆盖率」
+  // 块顶部的用例执行情况状态行——全通过（可有跳过）显示 OK，有失败 / 取消 / 缺席时按段如实拼、
+  // 以「通过 N」收尾（数字为插值；跳过仅在 OK 态附注）
+  '· OK · 已登记用例共 ◇ 条': '· OK · $1 registered test cases',
+  '用例执行情况：OK（通过 ◇）': 'Case execution: OK ($1 passed)',
+  '用例执行情况：OK（通过 ◇ · 跳过 ◇）': 'Case execution: OK ($1 passed · $2 skipped)',
+  '用例执行情况：失败 ◇ · 通过 ◇': 'Case execution: $1 failed · $2 passed',
+  '用例执行情况：取消 ◇ · 通过 ◇': 'Case execution: $1 cancelled · $2 passed',
+  '用例执行情况：缺席 ◇ 例 · 通过 ◇': 'Case execution: $1 absent · $2 passed',
+  '用例执行情况：失败 ◇ · 取消 ◇ · 通过 ◇': 'Case execution: $1 failed · $2 cancelled · $3 passed',
+  '用例执行情况：失败 ◇ · 缺席 ◇ 例 · 通过 ◇': 'Case execution: $1 failed · $2 absent · $3 passed',
+  '用例执行情况：取消 ◇ · 缺席 ◇ 例 · 通过 ◇': 'Case execution: $1 cancelled · $2 absent · $3 passed',
+  '用例执行情况：失败 ◇ · 取消 ◇ · 缺席 ◇ 例 · 通过 ◇': 'Case execution: $1 failed · $2 cancelled · $3 absent · $4 passed',
   // REQ-20261107-001 运行全部：批量进度 / 失败导航计数 / 全部通过汇总（动态拼接）
   '运行全部进行中：◇/◇': 'Running all: $1/$2',
   '失败 ◇': 'Failed $1',
