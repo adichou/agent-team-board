@@ -30,7 +30,7 @@ const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
 const f_TASK_NAME = '每天自动化测试';
 const f_T0 = '2026-12-04T09:30:05.000Z'; // 本轮运行开始的虚拟时刻
-const f_AT = (ms) => new Date(Date.parse(f_T0) + ms).toISOString();
+const f_AT = (ms, from = f_T0) => new Date(Date.parse(from) + ms).toISOString(); // 缺省自冻结纪元起算；BUG-20261211-010 起首例受理锚点可传入
 const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', '# tests 2', '# pass 2', '# fail 0', ''].join('\n');
 // npm 为 test 脚本打印的标题行（进入全量测试阶段的判定标志之一）
 const f_TEST_BANNER = '\n> demo-project@1.0.0 test\n> node --test\n\n';
@@ -192,7 +192,9 @@ async function f_openGlobal(f) {
  * 结束后四个阶段的结论与耗时齐全，npm 仍只执行一条 test；两个入口同一时刻的四行阶段进度文字
  * 一致，已用时间随时钟推进递增（秒 → 小时级），结束后「开始 · 已用」一行消失、各阶段可回看。
  * 单号：REQ-20261204-001（SPEC-01 / SPEC-02 / SPEC-03 / SPEC-04 / SPEC-05）。
- * 当前红灯原因：运行账本没有 stages 字段，两个入口都没有阶段列表，账本状态断言失败。 */
+ * BUG-20261211-010 修订：BUG-20261211-008 修复使开板装配在冻结时钟下按驱动预算推进共享虚拟
+ * 时钟，本文件首个开板用例的受理时刻不再是 f_T0；绝对时刻断言改为「受理锚点 + 受控推进量」
+ * 口径（锚点取账本受理时刻，推进量仍为测试控制的推进值），阶段窗口与界面回看语义不变。 */
 test('SC-01 运行中显示当前阶段与已用时间并随执行推进', async function testRunningStageProgressInBothEntries(t) {
   await f_mockClock(t);
   const calls = [];
@@ -207,14 +209,18 @@ test('SC-01 运行中显示当前阶段与已用时间并随执行推进', async
   // 输入：任务行点「立即运行」
   await f_startRun(f);
   assert.deepEqual(calls, [['run', 'lint']], 'lint 进程应先行且测试进程未启动（REQ-20261209-001 两段编排）');
+  // 受理时刻锚点（BUG-20261211-010 修订）：开板装配推进共享虚拟时钟后受理时刻不早于冻结纪元，
+  // 阶段起止以此为基准按受控推进量推算
+  const runStart = f_runs(f)[0].startedAt;
+  assert.ok(Date.parse(runStart) >= Date.parse(f_T0), `受理时刻应不早于冻结纪元：${runStart}`);
   // 预期 1：运行一开始账本即记静态检查进行中，其余三个阶段等待中
   assert.equal(f_stage(f, 'lint')?.status, 'running', `运行开始账本应记静态检查进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
-  assert.equal(f_stage(f, 'lint')?.startedAt, f_T0, '静态检查开始时间应为运行开始时刻');
+  assert.equal(f_stage(f, 'lint')?.startedAt, runStart, '静态检查开始时间应为本轮受理时刻');
   assert.equal(f_stage(f, 'test')?.status, 'pending', '全量测试尚未开始应记等待中');
   assert.equal(f_stage(f, 'rerun')?.status, 'pending', '失败重跑尚未开始应记等待中');
   assert.equal(f_stage(f, 'summary')?.status, 'pending', '汇总结果尚未开始应记等待中');
   // 预期 2：任务模块运行结果区显示阶段列表——静态检查进行中，其余等待中，上方一行开始时间与累计已用
-  const startText = await f_clockText(f, f_T0);
+  const startText = await f_clockText(f, runStart);
   assert.notEqual(await f_text(f_runsStages(f)), null, '运行中任务模块应显示阶段列表');
   assert.equal(await f.page.locator('#runsView [data-cron-stages] [data-stage]').count(), 4, '阶段列表应固定四行');
   let runs = await f_stageTexts(f_runsStages(f));
@@ -246,13 +252,13 @@ test('SC-01 运行中显示当前阶段与已用时间并随执行推进', async
   // 预期 5：静态检查结束记通过、耗时 38 秒；全量测试记进行中，开始于第 38 秒
   assert.equal(f_stage(f, 'lint')?.status, 'passed', `标题行出现后静态检查应记通过：${JSON.stringify(f_stage(f, 'lint'))}`);
   assert.equal(f_stage(f, 'lint')?.durationMs, 38_000, '静态检查耗时应为进入全量测试前的 38 秒');
-  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(38_000), '静态检查结束时间应为标题行出现的时刻');
-  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(38_000), '全量测试开始时间应为标题行出现的时刻');
+  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(38_000, runStart), '静态检查结束时间应为受理后第 38 秒（lint 进程结束时刻）');
+  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(38_000, runStart), '全量测试开始时间应为测试进程启动时刻（lint 进程边界）');
   // 输入：推进 1 小时 02 分 50 秒并刷新
   await liteTimer.t_advanceMs(3_770_000);
   await f_refresh(f);
   // 预期 6：两个入口都显示静态检查通过（38 秒）、全量测试进行中（已用 1 小时 02 分），累计已用 1 小时 03 分
-  const testStartText = await f_clockText(f, f_AT(38_000));
+  const testStartText = await f_clockText(f, f_AT(38_000, runStart));
   for (const [entry, block] of [['全局弹窗', f_globalStages(f)], ['任务模块', f_runsStages(f)]]) {
     const view = await f_stageTexts(block);
     assert.ok(view.whole && view.lint && view.test && view.rerun, `${entry}：应显示完整四行的阶段列表：${JSON.stringify(view)}`);
@@ -268,7 +274,7 @@ test('SC-01 运行中显示当前阶段与已用时间并随执行推进', async
   assert.equal(f_stage(f, 'lint')?.status, 'passed', '结束后静态检查应记通过');
   assert.equal(f_stage(f, 'lint')?.durationMs, 38_000, '结束后静态检查耗时保留为 38 秒');
   assert.equal(f_stage(f, 'test')?.status, 'passed', '全量测试成功应记通过');
-  assert.equal(f_stage(f, 'test')?.finishedAt, f_AT(3_808_000), '全量测试结束时间应为释放时刻');
+  assert.equal(f_stage(f, 'test')?.finishedAt, f_AT(3_808_000, runStart), '全量测试结束时间应为受理后第 38 秒 + 1 小时 02 分 50 秒（测试进程释放时刻）');
   assert.equal(f_stage(f, 'test')?.durationMs, 3_770_000, '全量测试耗时应为 1 小时 02 分 50 秒');
   assert.equal(f_stage(f, 'rerun')?.status, 'not-needed', '没有需要重跑的失败用例时失败重跑记无需重跑');
   assert.equal(f_stage(f, 'summary')?.status, 'passed', '汇总结果应与运行结果一致记通过');
