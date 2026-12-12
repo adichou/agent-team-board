@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import fs from 'litenvi-node/lite-fs.mjs';
 
 const REAL_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -257,3 +258,80 @@ test('SC-04 生态依赖锁形态与清单写法一致', function testEcosystemL
       assert.equal(linkNode.version, spec, `发布态下锁内 ${name} 版本应与清单一致`);
     }
   }});
+
+// BUG-20261212-009 打包进插件的 skills 文档不应出现需求/Bug 单号：发布清单决定的 skills 目录
+// （files 整体携带 skills/ 并排除三个 -ext 目录）逐文件扫描，全文不得出现完整单号。清单读取
+// 经 lite-fs 门面（排除仓库根透传真实文件）；-ext 目录属项目自身技能，按分界规则允许单号。
+
+// 私有：从发布清单推导实际打包的 skills 目录——files 声明 skills/ 并以 !skills/<目录> 排除项目自身技能。
+function f_packagedSkillDirs(manifest) {
+  const excludes = manifest.files
+    .filter((entry) => entry.startsWith('!skills/'))
+    .map((entry) => entry.slice('!skills/'.length));
+  const root = path.join(REAL_ROOT, 'skills');
+  return fs.readdirSync(root)
+    .filter((name) => !excludes.includes(name))
+    .filter((name) => fs.statSync(path.join(root, name)).isDirectory())
+    .sort();
+}
+
+// 私有：递归收集目录下全部文件（相对 skills/ 的路径），供逐文件扫描。
+function f_walkSkillFiles(dir, prefix = '') {
+  const files = [];
+  for (const name of fs.readdirSync(dir).sort()) {
+    const full = path.join(dir, name);
+    const rel = prefix ? `${prefix}/${name}` : name;
+    if (fs.statSync(full).isDirectory()) files.push(...f_walkSkillFiles(full, rel));
+    else files.push(rel);
+  }
+  return files;
+}
+
+// 私有：找出一篇文本里所有条目编号命中的行，返回「行号：命中编号」清单；无命中返回空数组。
+// 只认完整编号（REQ-/BUG- + 8 位日期 + 3 位序号），不误伤 <REQ-ID>、REQ-/BUG- 等占位写法。
+function f_skillIdHits(text) {
+  const hits = [];
+  for (const [index, line] of String(text ?? '').split('\n').entries()) {
+    const found = line.match(/\b(?:REQ|BUG)-\d{8}-\d{3}\b/g);
+    if (found) hits.push(`第${index + 1}行 ${found.join('、')}：${line.trim().slice(0, 60)}`);
+  }
+  return hits;
+}
+
+/**
+ * 场景：发布清单实际打包的 skills 文档逐文件扫描，全文不出现需求/Bug 单号（清单与文档真实读取）。
+ * 输入：【文件】仓库 package.json 的 files 发布清单与 skills/ 下全部文件；扫描范围按清单推导
+ *       （排除 -ext 目录），清单的 skills 携带与排除声明先按字段断言。
+ * 预期：清单恰携带四个 skills 目录（atb-dev / atb-refine / atb-req / references）且排除三个 -ext；
+ *       每个打包文件都搜不到完整单号；扫描覆盖全部打包文件（范围不足即装配失败）。
+ * 单号：BUG-20261212-009
+ */
+test('SC-PACK-01 打包 skills 文档全文无单号且扫描覆盖发布清单', function test_打包skills文档全文无单号且扫描覆盖发布清单() {
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  try {
+    // 输入：发布清单与 skills/ 目录真实内容
+    const manifest = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+
+    // 预期 1：清单声明 skills/ 整体携带并排除三个 -ext 目录（打包范围的事实源）
+    assert.ok(manifest.files.includes('skills'), '预期 1：发布清单应整体携带 skills/ 目录');
+    for (const ext of ['atb-req-ext', 'atb-refine-ext', 'atb-dev-ext']) {
+      assert.ok(manifest.files.includes(`!skills/${ext}`), `预期 1：发布清单应排除项目自身技能 skills/${ext}`);
+    }
+    assert.deepEqual(f_packagedSkillDirs(manifest), ['atb-dev', 'atb-refine', 'atb-req', 'references'],
+      '预期 1：按清单推导应恰打包四个 skills 目录');
+
+    // 预期 2：逐文件扫描，任何打包文件都不得出现完整单号（登记时 66 处命中，修复后应清零）
+    const failures = [];
+    let scanned = 0;
+    for (const name of f_packagedSkillDirs(manifest)) {
+      const dir = path.join(REAL_ROOT, 'skills', name);
+      for (const rel of f_walkSkillFiles(dir)) {
+        scanned += 1;
+        const hits = f_skillIdHits(fs.readFileSync(path.join(dir, rel), 'utf8'));
+        if (hits.length) failures.push(`skills/${name}/${rel}：\n  ${hits.join('\n  ')}`);
+      }
+    }
+    assert.ok(scanned >= 22, `预期 2 前置：扫描应覆盖打包清单的全部 skills 文件（登记时为 22 个），实际 ${scanned} 个`);
+    assert.deepEqual(failures, [], `预期 2：打包 skills 文档不应出现完整单号，命中 ${failures.length} 个文件：\n${failures.join('\n')}`);
+  } finally { fs.t_unmock(); }
+});
