@@ -46,8 +46,18 @@ ok 6 - SC-06 失败经复测后按真实结果归档放行
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T20:03:02.150Z · /Users/adichou/Documents/src/agent-team-board · 3dec04ae35ac95a566d51b8b9794209f6fdea973 · `node --test --test-name-pattern ^(?:SC-01 合回完成后 ATB 自动在项目根发起一次全量测试|SC-02 启动失败留痕待处理保留且重试可启动|SC-03 真实退出结果被测提交与日志留痕可查|SC-04 申报与真实结果不一致时手填留痕被拒|SC-05 重复核对与恢复调度不重复启动同一轮测试|SC-06 失败经复测后按真实结果归档放行)$ scripts/tests/bin/tasks/dev-loop-fulltest-bug-20261212-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 合回完成后 ATB 自动在项目根发起一次全量测试
+ok 2 - SC-02 启动失败留痕待处理保留且重试可启动
+ok 3 - SC-03 真实退出结果被测提交与日志留痕可查
+ok 4 - SC-04 申报与真实结果不一致时手填留痕被拒
+ok 5 - SC-05 重复核对与恢复调度不重复启动同一轮测试
+ok 6 - SC-06 失败经复测后按真实结果归档放行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261212-010/1797105691177-cb3f3005`。
