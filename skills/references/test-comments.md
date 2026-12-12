@@ -2,7 +2,7 @@
 
 先说结论：每个测试用例的定义上方，紧邻写一段方法级多行注释，标注「场景：」「输入：」「预期：」「单号：」四要素；用例体内再用所用语言的行注释标出本次输入，并在每组断言前标出「预期 1：」「预期 2：」等逐项预期。这样做的目的，是让人和 AI 读用例时不用猜——打开一个用例就知道它验证什么场景、喂了什么输入、按哪几条预期逐项断言、归属哪个需求或 Bug。
 
-本规范是通用约定，适用于 ATB 管理的任何语言的仓库（Node、Swift 等），示例只依赖语言自身与对应测试框架。ATB 本体自身开发另遵循《ATB 测试用例编写规范》（[atb-test-writing.md](../../agent-team-board/atb-test-writing.md)），那里的测试命名、code-ref 源码引用语法与 ESLint 检查是本体专属要求，不在本文复制；其他仓库采用本文即可，不引入那些本体专属要求。
+本规范是通用约定，适用于任何语言的仓库（Node、Swift 等），示例只依赖语言自身与对应测试框架。ATB 本体自身开发另遵循《ATB 测试用例编写规范》（[atb-test-writing.md](../atb-req/atb-test-writing.md)），那里的测试命名、code-ref 源码引用语法与 ESLint 检查是本体专属要求，不在本文复制；其他仓库采用本文即可，不引入那些本体专属要求。
 
 ## 写在哪、写什么
 
@@ -68,9 +68,10 @@ import Testing
 }
 ```
 
-Swift 项目的测试环境装配（SwiftPM product、scheme 与测试运行方式）另见 [Swift 分析装配](swift.md)，本文只约定注释写法。
+Swift 项目的测试环境装配（SwiftPM product、scheme 与测试运行方式）另见 [Swift 技术栈装配](../atb-refine/tech/swift.md)，本文只约定注释写法。
 
 ## 相关参考
 
 - 用例文件放哪个目录、从哪个入口跑：[Node 测试入口与分区](test-entry.md)。
+- 断言怎么写、等待怎么等：[测试写作通用参考](test-writing.md)。
 - 文档与断言说明的行文要求：[通俗文档指引](plain-language.md)。

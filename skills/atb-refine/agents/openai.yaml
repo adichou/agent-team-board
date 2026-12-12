@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI 分析（需求 / Bug）"
+  short_description: "需求与 Bug 分析、黑盒用例设计与红灯登记，按 litenvi 引入状态分 v1 / v2"
+  default_prompt: "使用 $atb-refine 按条目类型完善说明：需求写背景、痛点、规格并按规格分组用例，Bug 写问题现象、复现步骤、预期行为并按预期行为分组用例；项目已引入 litenvi 时读 v2.md 登记红灯用例并核查能力缺口，未引入时读 v1.md 只补条目文档。"

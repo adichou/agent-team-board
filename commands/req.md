@@ -1,10 +1,10 @@
 ---
 description: 创建一条新需求（REQ）
 argument-hint: <需求描述>
-skills: agent-team-board
+skills: atb-req
 ---
 
-按 `agent-team-board` skill 的数据规范，为下面的描述创建需求：
+按 [atb-req](../skills/atb-req/SKILL.md) skill 的数据规范，为下面的描述创建需求：
 
 $ARGUMENTS
 

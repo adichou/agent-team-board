@@ -72,7 +72,9 @@ const f_RESULTS = ['reported', 'blocked', 'failed', 'returned'];
 
 const DISPATCH_LOCK_STALE_MS = 30_000;
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const WORKER_SPEC_SRC = path.join(pluginRoot, 'skills', 'agent-team-board', 'worker-spec.md');
+// REQ-20261211-010：批量真源合并为 skills/atb-req/batch.md（原 worker-spec.md 与 batch-execution.md）；
+// 快照目标路径 runtime/dispatch/worker-spec.md 与刷新行为不变。
+const WORKER_SPEC_SRC = path.join(pluginRoot, 'skills', 'atb-req', 'batch.md');
 const ATB_PATH = path.join(pluginRoot, 'scripts', 'atb.mjs');
 
 const f_readJson = (file) => {
@@ -308,6 +310,8 @@ function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, develop
     'needs_attention 时说明简短原因和记录入口，等待人工处理。',
     '不要重复读取全队列、完整报告，不逐项输出长总结，不高频轮询。',
     '收尾只给本轮计数和异常入口。不得代替人工接受需求或确认完成。',
+    // REQ-20261211-010 SPEC-17：批量路线必须确定读到 atb-req 的流程与收尾规则。
+    '流程与收尾：需求管理流程、数据规范与状态机见 skills/atb-req/SKILL.md，上报后的收尾规则见 skills/atb-req/closeout.md（与执行规范同目录随插件分发）。',
   ];
   const params = [
     '运行参数（随项目与任务变化，命令占位符以本区实际值为准）：',

@@ -9,7 +9,7 @@
 //     模块 settings/policies/dispatches.json、README.md、板内 .gitignore 等）→ runtime/
 //     （被跟踪者先 git rm -r --cached，本地保留）；
 //   · skills 目标：docs/agent-team-board/batch-execution.md 由调用方决定（本仓迁移时迁
-//     skills/agent-team-board/ 并重写；通用项目内该文件归 runtime 共享文档）。
+//     skills/atb-req/ 并重写；通用项目内该文件归 runtime 共享文档）。
 // 约束：幂等可重试（已完成步骤天然 no-op）、失败如实报告不损坏数据、迁移前后条目清单
 // （ID/状态/标题）一致、不自动 commit（变更留工作区，随收口提交）。
 
@@ -216,11 +216,11 @@ export function i_migrateLayout(cwd, { skillsDir = null } = {}) {
   }
   const root = st.projectRoot;
   const legacyDir = st.legacyDir;
-  // 插件源码仓库特例（2026-09-17 人工确认）：batch-execution.md 迁 skills/agent-team-board/
+  // 插件源码仓库特例（2026-09-17 人工确认）：batch-execution.md 迁 skills/atb-req/
   // 并按用户数据整理（机制文档属用户数据）；其他项目该文件归 runtime 共享文档。
-  // 自动探测：根下存在 skills/agent-team-board/SKILL.md（本产品仓库标记）。
+  // 自动探测：根下存在 skills/atb-req/SKILL.md（本产品仓库标记，REQ-20261211-010 随技能改名更新）。
   if (!skillsDir) {
-    const own = path.join(root, 'skills', 'agent-team-board');
+    const own = path.join(root, 'skills', 'atb-req');
     if (fs.existsSync(path.join(own, 'SKILL.md'))) skillsDir = own;
   }
   const board = path.join(root, i_BOARD_REL_DIR);
@@ -240,7 +240,7 @@ export function i_migrateLayout(cwd, { skillsDir = null } = {}) {
 
   for (const name of fs.readdirSync(legacyDir).sort()) {
     const src = path.join(legacyDir, name);
-    // 批量任务详解（2026-09-17 人工确认）：本仓库迁 skills/agent-team-board/ 并重写；
+    // 批量任务详解（2026-09-17 人工确认）：本仓库迁 skills/atb-req/ 并重写；
     // skillsDir 显式给出时按用户数据处理
     if (name === 'batch-execution.md' && skillsDir) {
       fs.mkdirSync(skillsDir, { recursive: true });

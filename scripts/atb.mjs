@@ -1377,7 +1377,7 @@ const SKILLS_CHECK_USAGE = `用法：
   atb skillscheck show [RUN-ID]                   结果视图（清单 / 建议 / 决断 / 锁占用；缺省最新 run）
 
 口径：文档与翻译的独立一轮（REQ-20261201-007）——以人工已审核的默认语言发布文档为口径，只读
-核对项目根 skills/ 下每个含 SKILL.md 的技能目录里的全部 .md；只读核对：不修改、不保存、不提交
+核对项目根 skills/ 下含 SKILL.md 的技能目录与 skills/references/ 共用文档里的全部 .md；只读核对：不修改、不保存、不提交
 任何技能文档。建议经看板人工逐条接受 / 拒绝后，由看板在「文档合并」时校验原文、写盘并单独提交。`;
 
 async function f_skillsCheckCmd(rest) {

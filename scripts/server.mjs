@@ -3059,10 +3059,10 @@ async function f_handleApi(req, res, u, pathname) {
   if (req.method === 'POST' && pathname === '/api/migrate') {
     const body = JSON.parse((await f_readBody(req)) || '{}');
     const abs = f_resolveProjectPath(body.path);
-    // 本仓库特例：batch-execution.md 迁 skills/agent-team-board/（2026-09-17 人工确认，
-    // 机制文档属用户数据）；其他项目该文件归 runtime 共享文档
+    // 本仓库特例：batch-execution.md 迁 skills/atb-req/（2026-09-17 人工确认，
+    // 机制文档属用户数据；REQ-20261211-010 随技能改名更新目标目录）；其他项目该文件归 runtime 共享文档
     const skillsTarget = path.basename(abs) === 'agent-team-board'
-      ? path.join(abs, 'skills', 'agent-team-board')
+      ? path.join(abs, 'skills', 'atb-req')
       : null;
     const r = migrateLayout__migrateLayout(abs, { skillsDir: skillsTarget });
     if (r.changed) {

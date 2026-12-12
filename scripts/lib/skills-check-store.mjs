@@ -50,8 +50,11 @@ function f_collectMarkdown(root, dir, relDir, out) {
 }
 
 // 私有：检测清单。只认项目根 skills/；其直接子目录含 SKILL.md 才算一个技能，该目录下所有 .md
-//（递归）都算它的配套文档；skills/ 根下散落的 .md、没有 SKILL.md 的目录、非 .md 文件都不算。
-// 返回 [{ file, skill }]：技能按名字母序，技能内文档按路径字母序。没有技能时返回空数组。
+//（递归）都算它的配套文档；skills/references/ 下的共用文档没有 SKILL.md，也计入检测清单
+//（REQ-20261211-010 SPEC-21，按现行流程核对、回执、合并）；skills/ 根下散落的 .md、其余没有
+// SKILL.md 的目录、非 .md 文件都不算。
+// 返回 [{ file, skill }]：条目按名字母序（技能名或 references），同目录内文档按路径字母序。
+// 没有可检测文档时返回空数组。
 export function i_detectSkillDocs(root) {
   const skillsRoot = path.join(String(root || ''), f_SKILLS_DIR);
   let names = [];
@@ -60,18 +63,18 @@ export function i_detectSkillDocs(root) {
   } catch {
     return [];
   }
-  const skills = names
+  const dirs = names
     .filter((ent) => ent.isDirectory() && !ent.name.startsWith('.'))
     .map((ent) => ent.name)
-    .filter((name) => {
+    .filter((name) => name === 'references' || (() => {
       try { return fs.statSync(path.join(skillsRoot, name, 'SKILL.md')).isFile(); } catch { return false; }
-    })
+    })())
     .sort(f_byCode);
   const docs = [];
-  for (const skill of skills) {
+  for (const dir of dirs) {
     const files = [];
-    f_collectMarkdown(root, path.join(skillsRoot, skill), `${f_SKILLS_DIR}/${skill}`, files);
-    for (const file of files.sort(f_byCode)) docs.push({ file, skill });
+    f_collectMarkdown(root, path.join(skillsRoot, dir), `${f_SKILLS_DIR}/${dir}`, files);
+    for (const file of files.sort(f_byCode)) docs.push({ file, skill: dir });
   }
   return docs;
 }
@@ -148,7 +151,7 @@ export function i_startSkillsCheck(root, dataDir, { v, owner, flowEval, atbPath 
   if (!/^BLD-\d{8}-\d{3,}$/.test(id)) throw new i_AtbError(`版本计划号非法：${id || '（空）'}（形如 BLD-YYYYMMDD-NNN）`);
   if (v.status === 'merging') throw new i_AtbError('版本合并中，暂不可启动 AI 技能核对');
   const docs = i_detectSkillDocs(root);
-  if (!docs.length) throw new i_AtbError('未检测到技能文档：项目根 skills/ 下没有含 SKILL.md 的技能目录，无需核对');
+  if (!docs.length) throw new i_AtbError('未检测到技能文档：项目根 skills/ 下没有含 SKILL.md 的技能目录，也没有 skills/references/ 共用文档，无需核对');
   const defFiles = (flowEval?.defaultFiles || []).filter((f) => !f.single);
   const reviewed = defFiles.filter((f) => f.state === 'reviewed').map((f) => f.file);
   const missing = defFiles.filter((f) => f.state !== 'reviewed');
