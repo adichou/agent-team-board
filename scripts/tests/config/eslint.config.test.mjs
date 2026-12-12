@@ -185,6 +185,14 @@ test('SC-3.2 清理过的文件零悬空引用', async function test_SC_3_2_清�
   assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
 });
 
+// 私有：只放行根配置自有的逐文件 globals 声明，带规则或通配范围的块仍参加工厂比较。
+function f_isFileGlobalsBlock(block) {
+  return Object.keys(block).length === 2 && block.files?.length > 0
+    && block.files.every(file => /^scripts\/tests\/[^*?{}\[\]]+\.mjs$/.test(file))
+    && Object.keys(block.languageOptions ?? {}).length === 1
+    && Object.keys(block.languageOptions.globals ?? {}).length > 0;
+}
+
 /** 场景：SC-4.1 未定义名字检查由插件工厂统一提供，ATB 不自带 no-undef 分片——根配置产出的
  * 配置数组在移除内部库边界块（REQ-20261210-001 显式追加的 atb/no-business-imports-in-lib 接线块）
  * 后，与「同选项直接调工厂」的产出一致（no-undef 分片与页面内部名字声明仍不得自带），工厂产出
@@ -196,8 +204,8 @@ test('SC-3.2 清理过的文件零悬空引用', async function test_SC_3_2_清�
  * 内部库边界块，no-undef 保障不放宽——修订依据见该条目 test-cases.md 用例影响表） */
 test('SC-4.1 no-undef 接线来自插件工厂且 ATB 无自有分片', async function test_SC_4_1_no_undef接线来自插件工厂且ATB无自有分片() {
   const factoryOutput = createFactoryConfig({ ...f_FACTORY_OPTIONS });
-  const rest = config.filter(block => !block.rules?.['atb/no-business-imports-in-lib']);
-  assert.deepEqual(rest, factoryOutput, '根配置移除内部库边界块后应与插件工厂产出完全一致（ATB 不得自带 no-undef 分片或页面内部名字声明）');
+  const rest = config.filter(block => !block.rules?.['atb/no-business-imports-in-lib'] && !f_isFileGlobalsBlock(block));
+  assert.deepEqual(rest, factoryOutput, '移除内部库边界和文件级 globals 后应与工厂产出完全一致');
   const eslint = new ESLint({ cwd: f_REPO });
   for (const file of ['scripts/atb.mjs', 'scripts/lib/core.mjs', 'scripts/web/app.js', 'scripts/tests/config/eslint.config.test.mjs']) {
     const effective = await eslint.calculateConfigForFile(file);
@@ -876,9 +884,27 @@ test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担
   assert.equal(boundaryBlocks.length, 1, '根配置应恰好追加一个内部库边界块');
   assert.deepEqual(boundaryBlocks[0]?.rules, { 'atb/no-business-imports-in-lib': 'error' }, '边界块不得夹带其他规则改动');
   // 预期 2：其余配置与工厂产出完全一致；公共工厂单独产出不含该规则
-  assert.deepEqual(config.filter(block => !block.rules?.['atb/no-business-imports-in-lib']), factoryOutput, '移除边界块后根配置应与其余工厂产出完全一致（现有环境与其余规则配置保留）');
+  assert.deepEqual(config.filter(block => !block.rules?.['atb/no-business-imports-in-lib'] && !f_isFileGlobalsBlock(block)), factoryOutput, '移除内部库边界和文件级 globals 后应与工厂产出完全一致');
   assert.ok(factoryOutput.every(block => !block.rules?.['atb/no-business-imports-in-lib']), '公共工厂单独产出不应启用内部库导入边界（边界由项目自行接线）');
   // 预期 3：库外文件不受该规则管辖
   const outsideHits = outsideRow.messages.filter(message => message.ruleId === 'atb/no-business-imports-in-lib');
   assert.deepEqual(outsideHits.map(message => `${message.line}:${message.message}`), [], '库外文件的本地导入不应被内部库边界规则管辖');
+});
+
+/** 场景：文件级浏览器全局只在指定文件可用。
+ * 输入：实际使用 document 的设置测试路径、配置测试路径及未定义名字探针。
+ * 预期：指定文件保留 Node 全局并放行 document，未声明名字仍以 error 报告。
+ * 单号：REQ-20261213-001 */
+test('REQ-20261213-001 文件级浏览器全局', async function test_文件级浏览器全局() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  const file = 'scripts/tests/ui/setting/settings.test.mjs';
+  const [matched] = await eslint.lintText('void process; void document; void documment;', { filePath: path.join(f_REPO, file) });
+  const [other] = await eslint.lintText('void document;', { filePath: path.join(f_REPO, 'scripts/tests/config/eslint.config.test.mjs') });
+  // 预期：显式声明只补实际需要的名字，未定义检查仍生效。
+  assert.deepEqual(matched.messages.filter(message => message.ruleId === 'no-undef').map(message => [message.message, message.severity]),
+    [["'documment' is not defined.", 2]], '目标文件只报告拼错的名字');
+  assert.deepEqual(other.messages.filter(message => message.ruleId === 'no-undef').map(message => [message.message, message.severity]),
+    [["'document' is not defined.", 2]], '其他测试仍检查浏览器全局');
+  assert.ok(config.some(block => f_isFileGlobalsBlock(block) && block.files.includes(file) && block.languageOptions.globals.document === 'readonly'),
+    '根配置须为该文件显式声明 document');
 });
