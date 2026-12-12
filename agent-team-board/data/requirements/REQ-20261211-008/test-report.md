@@ -36,8 +36,18 @@ ok 6 - SC-06 登记用例缺席运行结果时状态行显示缺席计数
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T03:10:51.510Z · /Users/adichou/Documents/src/agent-team-board · 5b5cb7e5c5f6c92c6ff2b758c9f2bbf14d616929 · `node --test --test-name-pattern ^(?:SC-01 免检分类显示 OK 且文档行与详情入口维持现状|SC-02 测试行两笔全新增提交显示 OK 并保留登记用例段|SC-03 全部用例通过时覆盖率块显示执行情况 OK|SC-04 存在跳过用例时执行情况 OK 附跳过数|SC-05 存在失败用例时状态行如实显示且不出现 OK|SC-06 登记用例缺席运行结果时状态行显示缺席计数)$ scripts/tests/ui/requirements/report-summary-ok-marks-req-20261211-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 免检分类显示 OK 且文档行与详情入口维持现状
+ok 2 - SC-02 测试行两笔全新增提交显示 OK 并保留登记用例段
+ok 3 - SC-03 全部用例通过时覆盖率块显示执行情况 OK
+ok 4 - SC-04 存在跳过用例时执行情况 OK 附跳过数
+ok 5 - SC-05 存在失败用例时状态行如实显示且不出现 OK
+ok 6 - SC-06 登记用例缺席运行结果时状态行显示缺席计数
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261211-008/1797044934763-4b77ea22`。
