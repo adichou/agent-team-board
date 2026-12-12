@@ -10,15 +10,14 @@
 // （/api/eslint/settings 随 REQ-20261031-001 代码规范去配置化下线，路由整体移除）
 // 未匹配路径返回 false 放行给 handleApi。
 import fs from 'litenvi-node/lite-fs.mjs';
-import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { i_AtbError, i_dataDirFrom } from './core.mjs';
+// BUG-20261211-003：?project= 解析收敛到 lib/project-resolve 唯一判定（已移出项目统一拒绝）
+import { i_resolveProjectDeepLink } from './project-resolve.mjs';
 import { i_saveTaskSettings, i_loadTaskSettings } from './task-settings.mjs';
 import { i_validateDevelopmentTestingSelection } from './development-testing.mjs';
 import { i_syncTestingPolicy } from './testing-policy.mjs';
 import { i_loadItemTestEvidence, i_testCasesPresentation, i_loadItemCoverageEvidence, i_coveragePresentation, i_itemEvidenceDir } from './testing-evidence.mjs';
-
-const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
 function f_sendJson(res, code, obj) {
   const text = JSON.stringify(obj);
@@ -41,19 +40,13 @@ function f_readJsonBody(req) {
   });
 }
 
-// 已注册项目解析：?project= 必须与注册表条目一致（不隐式登记）；返回 {root, dataDir} 或抛 AtbError。
+// 已注册项目解析（BUG-20261211-003 收敛）：?project= 统一经 lib/project-resolve 唯一判定
+//（绝对路径 / 目录存在 / 模式闸门 / 已移出统一拒绝 / 未注册拒绝，不再各判各的），
+// 再补本路由特有的数据目录解析；返回 {root, dataDir} 或抛 AtbError。
 function f_resolveRegisteredProject(u) {
   const raw = u.searchParams.get('project');
   if (!raw) throw new i_AtbError('缺少 project 参数');
-  let registry;
-  try {
-    registry = JSON.parse(fs.readFileSync(f_REGISTRY_PATH(), 'utf8'));
-  } catch {
-    throw new i_AtbError('项目注册表不可读');
-  }
-  const projects = Array.isArray(registry.projects) ? registry.projects : [];
-  if (!projects.includes(raw)) throw new i_AtbError(`项目未注册：${raw}`);
-  const root = fs.realpathSync(raw);
+  const root = i_resolveProjectDeepLink(raw);
   const dataDir = i_dataDirFrom(root);
   if (!dataDir) throw new i_AtbError(`未找到 agent-team-board，请先初始化项目：${root}`);
   return { root, dataDir };

@@ -47,6 +47,9 @@ function f_createState() {
       // REQ-20260916-007 数据布局（旧 docs/agent-team-board/ → agent-team-board/{data,runtime} 迁移入口）
       layout: { loading: false, data: null, error: null, busy: false },
       project: null, // 当前展示项目的根绝对路径
+      // BUG-20261211-003：当前深链项目已被移出项目列表（服务端统一拒绝 + projectRemoved 标记）——
+      // 主轮询置位，需求区空态容器渲染提示卡；切换项目 / 恢复读取后清位
+      projectRemoved: false,
       // REQ-20260910-002：深链宿主探测；BUG-20260910-005 补 probing/failed 状态机
       // （undefined=未知；loaded=探测完成；probing=探测进行中；failed=探测通道失败——不等于未安装）
       workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: false },

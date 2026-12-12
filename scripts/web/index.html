@@ -134,6 +134,9 @@
         <p>初始化一个项目目录，或导入已有看板数据的项目；移出过的项目可随时重新导入。</p>
         <button id="btnOpenProjManage" class="btn primary" type="button">管理项目</button>
       </div>
+      <!-- BUG-20261211-003：已移出项目提示卡 #projectRemovedCard 按移出态由 app.js syncEmptyCards
+           动态挂载/移除（恢复后元素从 DOM 退场）——深链指向注册表 removed 清单中的项目时替代
+           半可用看板，入口按钮引导到「管理项目」重新导入，刷新重试就近恢复 -->
     </section>
     <div class="req-split">
       <section id="board" class="req-list-wrap hidden" aria-label="需求列表">

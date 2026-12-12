@@ -127,6 +127,7 @@ async function f_refreshProjectRegistry(components) {
 async function f_resetToNoProject(components) {
   const { state } = components;
   state.project = null;
+  state.projectRemoved = false; // BUG-20261211-003：无项目空态不是移出态，提示卡随切换退场
   if (!state.projects.length) state.projectsState = 'empty';
   components.forgetProjectChoice?.();
   state.board = { noProject: true, initialized: false, dataDir: null, projectRoot: null, items: [] };
@@ -187,6 +188,7 @@ async function f_switchProject(components, next) {
   // 已在途复制时旧回包迟到释放不得提前解锁」的竞态；其余 confirms 字段沿用既有切换行为
   state.confirms = { ...state.confirms, resume: new Map(), resumeBusy: false };
   state.board = null;
+  state.projectRemoved = false; // BUG-20261211-003：移出态按项目隔离重置（新项目不受旧深链影响）
   components.hideBoard?.();
   state.listSig = '';
   components.rememberProject?.(next);

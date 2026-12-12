@@ -24,11 +24,15 @@ function f_apiOpts(opts = {}) {
 
 // 非 2xx 抛错文案口径（fetchApi 与原始响应收敛共用）：服务端 error 文案优先；
 // 常驻服务版本过旧导致的「未知接口」404 附加自愈指引（BUG-20260907-017）。
+// projectRemoved 标记（BUG-20261211-003）随 Error 透传：当前深链项目已被移出项目列表，
+// 主轮询据此渲染提示卡而不是按离线处理。
 export function i_apiError(status, statusText, body) {
   if (typeof body?.error === 'string' && body.error.startsWith('未知接口：')) {
     return new Error(`${body.error}。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后刷新页面`);
   }
-  return new Error(body?.error || `${status} ${statusText}`);
+  const err = new Error(body?.error || `${status} ${statusText}`);
+  if (body?.projectRemoved === true) err.projectRemoved = true;
+  return err;
 }
 
 export async function i_fetchApi(pathname, opts = {}, project) {

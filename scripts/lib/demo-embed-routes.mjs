@@ -10,13 +10,12 @@
 // 给人读 HTML 错误页；fetch 预检形态（Accept */* 等）给 JSON {error}，作为前端失败态与重试
 // 数据源。均只读项目内文件，不写任何条目状态。
 import fs from 'litenvi-node/lite-fs.mjs';
-import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { i_resolveItemDir } from './core.mjs';
+// BUG-20261211-003：?project= 解析收敛到 lib/project-resolve 唯一判定（已移出项目统一拒绝）
+import { i_resolveProjectDeepLink } from './project-resolve.mjs';
 // BUG-20261126-007：?source=worktree 读工作区条目目录里的演示（详情页「切换到工作区」视图）
 import { i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
-
-const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
 // 与既有 /demo/ 端点同口径的文件名白名单与大小上限（本模块副本常量：不触碰 server.mjs 既有代码，
 // 其套件内源码 SHA 自证口径不受影响）
@@ -123,7 +122,8 @@ function f_sendDemoErrorPage(res, code, message) {
 }
 
 // 错误响应双形态分派：Accept 含 text/html（iframe 直接导航）给人读页，其余给 JSON {error}。
-function f_respondError(res, code, message, asHtml) {
+// projectRemoved（BUG-20261211-003）：已移出项目拒绝时 JSON 形态附加标记，前端提示卡据此识别。
+function f_respondError(res, code, message, asHtml, projectRemoved = false) {
   if (asHtml) {
     f_sendDemoErrorPage(res, code, message);
     return;
@@ -133,23 +133,14 @@ function f_respondError(res, code, message, asHtml) {
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-store',
   });
-  res.end(JSON.stringify({ error: message }));
+  res.end(JSON.stringify(projectRemoved ? { error: message, projectRemoved: true } : { error: message }));
 }
 
-// 已注册项目解析（与 case-routes 同口径，独立实现不改其既有函数）：?project= 必须与注册表
-// 条目一致；返回 realpath 后的项目根，失败抛错（统一落 catch-all 双形态回包）。
+// 已注册项目解析（BUG-20261211-003 收敛）：与 case-routes / testing-routes / server.mjs 宽口径
+// 共用 lib/project-resolve 唯一判定（已移出项目统一拒绝）；返回 realpath 后的项目根，失败抛错
+//（统一落 catch-all 双形态回包）。
 function f_resolveProjectRoot(u) {
-  const raw = u.searchParams.get('project');
-  if (!raw) throw new Error('缺少 project 参数');
-  let registry;
-  try {
-    registry = JSON.parse(fs.readFileSync(f_REGISTRY_PATH(), 'utf8'));
-  } catch {
-    throw new Error('项目注册表不可读');
-  }
-  const projects = Array.isArray(registry.projects) ? registry.projects : [];
-  if (!projects.includes(raw)) throw new Error(`项目未注册：${raw}`);
-  return fs.realpathSync(raw);
+  return i_resolveProjectDeepLink(u.searchParams.get('project'));
 }
 
 // 路由入口：命中 /api/item/:id/demo-embed/:name 且 GET 才处理（返回 true），其余放行（false）。
@@ -233,7 +224,8 @@ export function i_handleDemoEmbedApiRoutes(req, res, u, pathname) {
     res.end(body);
     return true;
   } catch (e) {
-    f_respondError(res, 400, e instanceof Error ? e.message : String(e), asHtml);
+    // BUG-20261211-003：已移出项目拒绝随错误透传 projectRemoved 标记（fetch 预检 JSON 形态）
+    f_respondError(res, 400, e instanceof Error ? e.message : String(e), asHtml, e?.projectRemoved === true);
     return true;
   }
 }

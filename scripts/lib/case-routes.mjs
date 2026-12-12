@@ -6,20 +6,18 @@
 //   POST /api/testing/case-run（JSON body {path, method}）     —— JS 单用例真实运行结果
 //   POST /api/testing/case-coverage（JSON body {item}）        —— 内置覆盖率报告生成并留痕提交
 //     （运行范围由服务端按条目 test-cases.md 的 code-ref-js 引用解析）
-// 项目解析口径与 testing-routes 一致（注册表校验 + realpath 归一）但独立实现，不改动
-// REQ-20261007-001 既有函数（其套件内源码 SHA 自证不受影响）。
+// 项目解析口径与 testing-routes 一致：BUG-20261211-003 起统一经 lib/project-resolve 唯一判定
+//（原独立副本的「只认 projects 清单」严口径退场，已移出项目与宽口径同文案拒绝）。
 import fs from 'litenvi-node/lite-fs.mjs';
-import os from 'litenvi-node/lite-os.mjs';
-import path from 'node:path';
 import { i_dataDirFrom, i_resolveItemDir } from './core.mjs';
+// BUG-20261211-003：?project= 解析收敛到 lib/project-resolve 唯一判定（已移出项目统一拒绝）
+import { i_resolveProjectDeepLink } from './project-resolve.mjs';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_runCase } from './case-run.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_runCoverage } from './case-coverage.mjs';
 import { i_runDevChanges } from './case-dev-changes.mjs';
 import { i_worktreeView } from './worktree.mjs';
-
-const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
 // 私有：项目声明的 Python 运行命令（任务设置 testing.pythonCommand；设置不可读回缺省 python3）。
 function f_projectPythonCommand(root) {
@@ -53,19 +51,11 @@ function f_readJsonBody(req) {
   });
 }
 
-// 已注册项目解析：?project= 必须与注册表条目一致；返回 realpath 后的项目根，失败抛错。
+// 已注册项目解析（BUG-20261211-003 收敛）：?project= 统一经 lib/project-resolve 唯一判定
+//（绝对路径 / 目录存在 / 模式闸门 / 已移出统一拒绝 / 未注册拒绝），返回 realpath 后的项目根；
+// 失败抛错由本模块 catch-all 统一回 400（projectRemoved 标记随错误透传给前端）。
 function f_resolveProject(u) {
-  const raw = u.searchParams.get('project');
-  if (!raw) throw new Error('缺少 project 参数');
-  let registry;
-  try {
-    registry = JSON.parse(fs.readFileSync(f_REGISTRY_PATH(), 'utf8'));
-  } catch {
-    throw new Error('项目注册表不可读');
-  }
-  const projects = Array.isArray(registry.projects) ? registry.projects : [];
-  if (!projects.includes(raw)) throw new Error(`项目未注册：${raw}`);
-  return fs.realpathSync(raw);
+  return i_resolveProjectDeepLink(u.searchParams.get('project'));
 }
 
 // 私有：用例预览与执行共用数据源。工作区只按已注册项目和条目记录解析。
@@ -161,7 +151,10 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
     }
     return false;
   } catch (e) {
-    f_sendJson(res, 400, { error: f_errorText(e) });
+    // BUG-20261211-003：已移出项目拒绝回包附加 projectRemoved 标记（前端提示卡识别依据）
+    const payload = { error: f_errorText(e) };
+    if (e && e.projectRemoved === true) payload.projectRemoved = true;
+    f_sendJson(res, 400, payload);
     return true;
   }
 }

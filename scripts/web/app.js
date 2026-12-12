@@ -1901,23 +1901,57 @@ function f_reqRowEl(it) {
   return i_el;
 }
 
+// BUG-20261211-003：已移出项目提示卡的动态挂载/移除与按钮接线——恢复（重新导入 / 刷新重试
+// 成功）后元素从 DOM 退场（不只是隐藏），文案随挂载经运行时翻译层观察器即时翻译
+function f_bindProjectRemovedCard() {
+  // 入口按钮：打开管理项目面板并进入导入模式、预填当前深链项目
+  f_$('#btnProjReimport')?.addEventListener('click', () => {
+    f_$('#projMode').value = 'import';
+    f_$('#projPath').value = state.project || '';
+    f_applicationActions().app.projectPreviewInput(f_$('#projMode').value);
+    f_openProjPanel();
+  });
+  // 刷新重试：重新拉取当前项目数据（另一窗口重新导入后不刷新页面即可就近恢复）
+  f_$('#btnProjRetry')?.addEventListener('click', () => f_applicationActions().app.refreshAfterTransition());
+}
+
 function f_syncEmptyCards() {
   const noProject = !!state.board?.noProject;
-  f_$('#initCard')?.classList.toggle('hidden', noProject);
-  f_$('#noProjectCard')?.classList.toggle('hidden', !noProject);
+  const removed = !!state.projectRemoved; // BUG-20261211-003：已移出项目提示卡与空态双卡互斥（同容器三选一）
+  f_$('#initCard')?.classList.toggle('hidden', noProject || removed);
+  f_$('#noProjectCard')?.classList.toggle('hidden', !noProject || removed);
+  const container = f_$('#emptyState');
+  if (!container) return;
+  const existing = container.querySelector('#projectRemovedCard');
+  if (removed && !existing) {
+    container.insertAdjacentHTML('beforeend', `
+      <div class="empty-card" id="projectRemovedCard">
+        <h2>该项目已被移出项目列表</h2>
+        <p>当前链接指向的项目已被移出项目列表，条目数据仍保留在磁盘；到「管理项目」重新导入即可恢复，条目与状态和移出前一致。</p>
+        <button id="btnProjReimport" class="btn primary" type="button">管理项目</button>
+        <button id="btnProjRetry" class="btn" type="button">刷新重试</button>
+      </div>`);
+    f_bindProjectRemovedCard();
+  } else if (!removed && existing) {
+    existing.remove();
+  }
 }
 
 function f_renderBoard() {
   const b = state.board;
-  f_$('#dataDir').textContent = b.noProject ? '暂无项目：打开「管理项目」初始化或导入' : '';
+  // BUG-20261211-003：当前深链项目已被移出——空态容器显示提示卡，列表区不渲染条目（半可用收敛）；
+  // 移出态下看板载荷不可得（数据接口统一拒绝），按「未初始化」同口径收敛空态显示。
+  const removed = !!state.projectRemoved;
+  const initialized = !removed && !!b && !!b.initialized;
+  f_$('#dataDir').textContent = b?.noProject ? '暂无项目：打开「管理项目」初始化或导入' : '';
   const showStatus = state.view === 'status';
-  f_$('#board').classList.toggle('hidden', !showStatus || !b.initialized);
-  f_$('#emptyState').classList.toggle('hidden', !showStatus || b.initialized);
-  f_syncEmptyCards(); // 未初始化与无项目共用空态容器，按载荷切换卡片
-  f_$('#filterBar')?.classList.toggle('hidden', !showStatus || !b.initialized); // BUG-20260907-016 恢复第四行筛选条
+  f_$('#board').classList.toggle('hidden', !showStatus || !initialized);
+  f_$('#emptyState').classList.toggle('hidden', !showStatus || initialized);
+  f_syncEmptyCards(); // 未初始化 / 无项目 / 已移出共用空态容器，按状态切换卡片
+  f_$('#filterBar')?.classList.toggle('hidden', !showStatus || !initialized); // BUG-20260907-016 恢复第四行筛选条
   f_syncReqSortEntry(); // REQ-20261124-001：排序图标提示与菜单选中项随看板数据同步（入口显隐随整栏）
   f_renderHolds(); // REQ-20260911-007：待人工确认聚合区随看板渲染（未初始化 / 非需求模块隐藏）
-  if (!b.initialized) return;
+  if (!initialized) return;
 
   f_renderFilterBar(); // BUG-20260907-016：五档 chips 带计数，随轮询刷新
   const items = f_applicationActions().app.visibleItems();
@@ -6743,6 +6777,7 @@ f_$('#btnProjManage').addEventListener('click', f_openProjPanel);
 f_$('#btnGlobal')?.addEventListener('click', f_openGlobalPanel);
 f_bindGlobalPanelOnce();
 f_$('#btnOpenProjManage')?.addEventListener('click', f_openProjPanel);
+// BUG-20261211-003：提示卡按钮接线随卡片动态挂载（f_bindProjectRemovedCard，见 syncEmptyCards）
 f_$('#projClose').addEventListener('click', (...args) => f_applicationActions().app.closeProjectPanel(...args));
 f_$('#projCancel').addEventListener('click', (...args) => f_applicationActions().app.closeProjectPanel(...args));
 f_$('#projForm').addEventListener('submit', f_submitProjForm);
