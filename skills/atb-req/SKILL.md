@@ -79,7 +79,7 @@ submitted ──人工──▶ accepted ──人工──▶ planned ──Age
 - **开发新增的用例必须登记**（REQ-20261125-004）：开发阶段每新增一个用例，必须同步在该条目 test-cases.md 对应用例说明处补登记 code-ref-js 引用块并更新用例统计；上报（`atb report` 与批量 `run receipt`）会检查登记，发现未登记的开发新增用例会拦下并列出清单，补登记后重新上报即可。
 - **规格与用例逐项对应**（REQ-20261201-003）：README 规格清单按编号列出，用例文档按同一编号与完整规格文字逐项映射，每项规格至少一个用例引用和自己的「##### SC-数字」用例说明块；上报会核对规格映射，对不上会拦下并逐条列出原因，以 README 为准补齐后重新上报（`atb report --dry-run` 可先试运行）。
 - **验证范围按是否引入 litenvi 分态**：项目清单声明了 litenvi-node / litenvi-swift（v2）时，分析产出红灯用例并登记、开发只跑 lint 与本单关联用例；未声明（v1）时分析只补条目文档、开发先补用例跑红、验证按项目原有要求（要求全量则全量）。分态判定与应读文件由看板提示词直接给出；自己发起时按 [atb-refine](../atb-refine/SKILL.md) 与 [atb-dev](../atb-dev/SKILL.md) 的路由。
-- 引用块语法（code-ref）与用例文档结构见 [atb-refine/core.md](../atb-refine/core.md)；在本仓库（ATB 本体）写测试时另读 [ATB 测试用例编写规范](./atb-test-writing.md)，测试注释通用写法见 [测试用例注释通用规范](../references/test-comments.md)。
+- 引用块语法（code-ref）与用例文档结构见 [atb-refine/core.md](../atb-refine/core.md)；测试注释通用写法见 [测试用例注释通用规范](../references/test-comments.md)。
 
 ## CLI 速查
 
