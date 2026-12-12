@@ -58,3 +58,59 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 - 留痕写入不能拖慢到期检查，否则自己就会造成错过触发分钟。
 - 旧版留痕（已有的「服务未运行期间错过」记录）不改写，保留原样作为历史。
 - 实例中「旧进程的检查循环为什么没工作」不在本条范围内；本条修好后若再出现，可凭新留痕定位。
+
+## 开发阶段细化（run-20261212-951，2026-12-12）
+
+### EXPECT-01 已实现（随本单收口交人工确认）
+
+- 判定依据：`scripts/lib/cron-tasks.mjs` 新增模块级常量 `f_PROCESS_START_MS`——本进程内本模块的
+  加载时刻（≈看板服务进程的启动时刻），与到期判定同用一条 Date 时钟线，真实服务与虚拟时钟测试
+  下都自洽；跳过分支经新增私有函数 `f_skipMissedReason` 按它与触发分钟结束时刻的先后写原因：
+  - 加载时刻晚于触发分钟结束 → 「服务启动前已错过，跳过不补跑」（重启后补判形态，如实反映启动
+    前已错过）；
+  - 否则进程从加载起持续存活到现在（执行本次检查的就是它）→ 「服务运行中未在触发分钟内检查到，
+    跳过不补跑」（背景实例即此形态：服务在运行、检查没赶上）；
+  - 加载时刻取不到（防御分支，正常取不到不会发生）→ 「超过触发分钟才检查到，跳过不补跑」（中性
+    表述）。
+- 文案只落在执行账本 `runtime/cron/runs.json` 的 `skipped.reason`，页面本就不展示 skipped，不涉及
+  界面文案与 i18n 同步；旧留痕不改写；跳过不补跑、`lastHandledAt` 推进等行为不变。
+- 验证：SC-01 转绿（`node --test scripts/tests/ui/tasks/cron-skip-reason-bug-20261211-005.test.mjs`，
+  登记红灯失败于预期 2，实现后 1/1 通过）；护栏用例照常通过（`cron-run-trigger-req-20261030-001`
+  10/10、`cron-tick-idle-req-20261208-006` 1/1）；`npm run lint` 0 错 0 警。
+- 同款问题扩散登记：`scripts/lib/scheduled-release.mjs` 的定时发布提醒错过留痕有一模一样的固定
+  文案（`i_scheduledReleaseTick` 的错过分支），不在本单规格范围，已另立 BUG-20261212-005（待人工
+  接受）。
+
+### EXPECT-02 待人工决策（已按 README「待确认」声明 hold）
+
+- 留痕载体与裁剪口径需人工确认。开发建议：新增独立 JSON 行文件 `runtime/cron/ticks.log`（与
+  `tasks.json`/`runs.json` 同目录、按项目隔离），每次到期检查追加一行（时刻、任务与触发时刻、判定
+  结果，出错带错误信息），只追加、不进界面数据面；超过约 1MB 轮转一次、保留最近约一半。备选：
+  复用 `runtime/logs/perf.log` 新增记录类（与请求/卡顿同一时间线，但 perf.log 现无上限且已在
+  17MB 量级，会加速膨胀）；或写进执行账本 `runs.json`（进界面数据面，2 秒轮询整包读取与原子重写
+  有写放大代价）。
+- 「是否随本单在定时任务页展示跳过原因」同批确认：建议本单不做页面展示，EXPECT-01 可观察判定以
+  账本 `reason` 字段为准（与已登记用例 SC-01 口径一致）；确认后随实现登记用例并跑绿，再收口上报。
+
+### EXPECT-02 已实现（run-20261212-953，2026-12-12；方案经人工确认后随实现落地）
+
+- 人工确认结论（runtime/holds/decisions/BUG-20261211-005.md，2026-12-12 02:34）：载体采用独立
+  JSON Lines 文件 `runtime/cron/ticks.log`（与 `tasks.json`/`runs.json` 同目录、按项目隔离、追加
+  写入、不进界面数据面）；文件超过约 1MB 裁剪、保留最近约一半完整记录；本单不做页面展示。
+- 实现（`scripts/lib/cron-tasks.mjs`）：新增 `f_ticksFile` / `f_appendTickLog` / `f_trimTickLog`
+  与常量 `TICK_LOG_MAX_BYTES`（1MB）；`f_tickProject` 改为薄外壳（检查自身抛错先留一行
+  `verdict: error` 带错误信息再按原样上抛，循环既有 console.warn 通道不变），判定本体移入
+  `f_tickProjectJudge`，每个判定结果留一行：`no-task`（没有启用任务或无到点判定）、
+  `running-yield`（运行中让路，带 runId）、`started`（启动运行，带任务与触发时刻、runId）、
+  `deferred`（延后，带原因与下次尝试时刻）、`skipped`（跳过，带与账本同源的原因）。每行固定带
+  `at`（检查发生时刻）与 `verdict`；留痕写入失败记服务终端告警后放弃本行，不拖慢、不打断到期
+  检查（EXPECT-03）。裁剪在每次追加后探测，超 1MB 才重写（临时文件 + 改名，保留 `Math.floor`
+  之后的最近一半完整行），不进界面数据面；旧留痕与账本不改写。
+- 判定行为不变：跳过不补跑、`lastHandledAt` 推进、延后顺延一小时、运行中让路等逻辑原样保留；
+  留痕只是旁路记录。
+- 验证：SC-02…SC-06 随实现编写并跑绿（`node --test
+  scripts/tests/ui/tasks/cron-tick-log-bug-20261211-005.test.mjs`，5/5）；SC-01 照常通过；护栏
+  用例照常通过（`cron-run-trigger-req-20261030-001` 10/10、`cron-tick-idle-req-20261208-006`
+  通过、`cron-manual-dev-defer-req-20261201-011` 通过）；`scripts/tests/ui/tasks/` 全部 cron
+  用例 197 条实跑 189 过 8 未过——8 条经改动前后（HEAD 对照）确认与本单无关（2 条并行跑资源
+  竞争单跑通过、6 条为分支既有失败），详见 `test-report.md`；`npm run lint` 0 错 0 警。
