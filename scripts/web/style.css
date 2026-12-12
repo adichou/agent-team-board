@@ -4799,3 +4799,30 @@ dl.bld-beta-facts dd { margin: 0; }
   min-width: 0;
 }
 .cron-slow-case { overflow-wrap: anywhere; }
+/* REQ-20261211-004 用例耗时例外：告警行例外标注与登记按钮、合理例外区（非告警样式，灰字）、
+   展开明细、清单管理入口与登记 / 修改 / 清单弹窗（复用 .modal-wrap / .modal 基础样式）。 */
+.cron-slow-case { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.cron-slow-case .cron-slow-exc-tag { flex: none; }
+.cron-slow-exc-hint { color: var(--muted); font-size: 12px; }
+.cron-slow-exceptions-ok { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px; font-size: 12px; min-width: 0; }
+.cron-slow-exceptions-ok-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; color: var(--muted); }
+.cron-slow-exceptions-ok-line .btn.small { padding: 1px 8px; }
+.cron-slow-case.cron-slow-exception-ok { color: var(--muted); font-size: 12px; }
+.cron-slow-exceptions-ok-detail { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 0 10px; color: var(--muted); }
+.cron-slow-exceptions-ok-item { overflow-wrap: anywhere; }
+.cron-slow-exc-toolbar { margin-top: 6px; }
+.slow-exc-modal { width: min(560px, 92vw); max-height: min(80vh, 640px); overflow: auto; }
+.slow-exc-title { margin: 0 0 4px; font-size: 15px; }
+.slow-exc-field { display: flex; gap: 10px; margin: 10px 0; align-items: flex-start; }
+.slow-exc-label { flex: none; width: 42px; padding-top: 6px; }
+.slow-exc-ctl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.slow-exc-ro { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.slow-exc-name { font-weight: 600; overflow-wrap: anywhere; }
+.slow-exc-file { overflow-wrap: anywhere; }
+.slow-exc-limit-line { display: flex; align-items: baseline; gap: 6px; }
+.slow-exc-limit-line input { width: 90px; }
+.slow-exc-err, .slow-exc-save-error { color: var(--warn); font-size: 12px; }
+.slow-exc-list-body { display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
+.slow-exc-row { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
+.slow-exc-row .slow-exc-name { font-weight: 600; }
+.slow-exc-row .slow-exc-actions { margin-top: 4px; }

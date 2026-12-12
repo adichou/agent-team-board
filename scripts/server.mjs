@@ -71,7 +71,7 @@ import { i_assertProjectAllowedByMode, i_loadProjectRegistry, i_registerProject 
 import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
 // REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
-import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronRunDetailView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_killActiveCronChildren, i_readTaskConfig, i_triggerCronRun, i_updateCronTask } from './lib/cron-tasks.mjs';
+import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronRunDetailView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_killActiveCronChildren, i_readTaskConfig, i_registerSlowCaseException, i_revokeSlowCaseException, i_slowCaseExceptionView, i_triggerCronRun, i_updateCronTask, i_updateSlowCaseException } from './lib/cron-tasks.mjs';
 import { i_scheduledReleaseState, i_scheduledReleaseTick } from './lib/scheduled-release.mjs';
 import { i_startCodexExec, i_classifyFailure } from './lib/codex-adapter.mjs';
 import { i_checkCodexEnvironment } from './lib/codex-preflight.mjs';
@@ -2882,6 +2882,33 @@ async function f_handleCronApi(req, res, u, pathname, root, dataDir) {
   if (cronRunMatch) {
     const run = i_cronRunDetailView(dataDir, decodeURIComponent(cronRunMatch[1]), decodeURIComponent(cronRunMatch[2]));
     return f_sendJson(res, 200, { ok: true, run });
+  }
+  // REQ-20261211-004 用例耗时例外清单 API（须在下方按任务 id 的通配路由之前匹配）：
+  // GET 清单视图；POST 登记（重复登记返回 409 与引导提示，不创建重复条目）；PUT 修改上限 / 理由；
+  // DELETE 撤销。校验失败（AtbError）经统一错误处理返回 400 与可读原因，清单保持不变（SPEC-07）；
+  // 登记 / 修改 / 撤销成功保存清单后各产生一次 Git 留痕提交，留痕失败不回滚保存（traced /
+  // traceError 随响应下发，界面提示「Git 留痕未完成」，SPEC-05/08）。
+  const slowExcMatch = pathname.match(/^\/api\/cron-tasks\/slow-case-exceptions(?:\/([^/]+))?$/);
+  if (slowExcMatch) {
+    const excId = slowExcMatch[1] ? decodeURIComponent(slowExcMatch[1]) : null;
+    if (req.method === 'GET' && !excId) {
+      return f_sendJson(res, 200, { ok: true, exceptions: i_slowCaseExceptionView(dataDir) });
+    }
+    if (req.method === 'POST' && !excId) {
+      const body = JSON.parse((await f_readBody(req)) || '{}');
+      const r = i_registerSlowCaseException({ projectRoot: root, dataDir, file: body.file, name: body.name, limitMs: body.limitMs, reason: body.reason });
+      return f_sendJson(res, r.duplicate ? 409 : 200, r);
+    }
+    if (req.method === 'PUT' && excId) {
+      const body = JSON.parse((await f_readBody(req)) || '{}');
+      const r = i_updateSlowCaseException({ projectRoot: root, dataDir, id: excId, limitMs: body.limitMs, reason: body.reason });
+      return f_sendJson(res, 200, r);
+    }
+    if (req.method === 'DELETE' && excId) {
+      const r = i_revokeSlowCaseException({ projectRoot: root, dataDir, id: excId });
+      return f_sendJson(res, 200, r);
+    }
+    return f_sendJson(res, 404, { error: `未知接口：${req.method} ${pathname}` });
   }
   if (req.method === 'POST' && pathname === '/api/cron-tasks') {
     const body = JSON.parse((await f_readBody(req)) || '{}');

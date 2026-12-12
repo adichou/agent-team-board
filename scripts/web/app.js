@@ -5513,12 +5513,17 @@ function f_syncCronBanner() {
   body.querySelector('#cronAbortTest')?.addEventListener('click', () => f_cronAbortConfirm());
 }
 
-// 定时任务页签面板：项目行 + 新建入口 + 表单 + 任务列表（每行：名称 / cron / 启停 / 徽标 / 操作）
+// 定时任务页签面板：项目行 + 「查看全部例外」入口 + 新建入口 + 表单 + 任务列表（每行：名称 / cron / 启停 / 徽标 / 操作）
 function f_renderCronPanel() {
   const data = state.cronTasks;
+  // REQ-20261211-004 SPEC-05：定时任务页签同样提供「查看全部例外（K 条）」清单管理入口（K=0 不显示）
+  const excBtn = data && data.slowExceptionCount
+    ? `<button type="button" class="btn small" data-cron-slow-exc-list="${f_esc(state.project || '')}">查看全部例外（${Number(data.slowExceptionCount)} 条）</button>`
+    : '';
   const head = `
     <div class="dep-toolbar cron-toolbar">
       <p class="cron-project-line muted small">项目 ${f_esc(state.project || '')}</p>
+      ${excBtn}
       <button type="button" class="btn primary" id="cronCreate">新建定时任务</button>
     </div>`;
   const form = cronFormOpen ? f_cronFormHtml() : '';
@@ -5543,7 +5548,7 @@ function f_renderCronPanel() {
     ${form}
     ${runningNote}
     ${list}
-    <p class="muted small">任务类型固定为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，不接受自定义命令。<br>全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。<br>全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过 2 秒也告警；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。<br>什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。<br>运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。</p>
+    <p class="muted small">任务类型固定为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，不接受自定义命令。<br>全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。<br>全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过上限也告警——未登记例外的用例上限为 2 秒，已登记例外（耗时告警块上可登记）的用例按登记的上限判定；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。<br>什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。<br>运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。</p>
   </section>`;
 }
 
@@ -5900,27 +5905,76 @@ function f_cronCoverageHtml(run) {
   return `<div class="muted small cron-coverage-note">分支覆盖率 ${pct(c.branch)}%（${tail}）</div>`;
 }
 
-// REQ-20261203-003 用例耗时告警块：首行「用例耗时告警：N 条用例超过 2 秒」，逐条列出
-// 「用例名 · 耗时 ms」；无超时用例不显示该块。
+// REQ-20261203-003 用例耗时告警块（REQ-20261211-004 升级）：首行「用例耗时告警：N 条用例超过
+// 上限」（N 只计真正告警条数，合理例外不进告警不计入），逐条「用例名 · 耗时 ms」；该行带文件
+// 信息时行尾加「登记为例外」按钮（回退口径无文件的行不显示，SPEC-08），已登记例外超上限的行尾
+// 加文字标注「（已登记例外，上限 X 秒）」。块下为合理例外区（SPEC-04）：「另有 M 条已登记例外在
+// 合理耗时内 [展开]」非告警行——收起态逐条列出「用例名 · 耗时 ms（上限 X 秒）」并常显登记入口
+// 与「已登记可在清单中修改」提示（SC-05：提示无需展开即可见）；展开态换成明细列表
+// （.cron-slow-exceptions-ok-detail，行不带告警样式类名）。M 为 0 时整区不显示；两类都为空时
+// 整个块不显示。历史运行展开读同一渲染（数据只读自该轮账本快照，SPEC-06）。
 function f_cronSlowCasesHtml(run) {
   const cases = Array.isArray(run && run.slowCases) ? run.slowCases : [];
-  if (!cases.length) return '';
-  const lines = cases.map((c) => `<div class="cron-slow-case">${f_esc(`${c.name || ''} · ${c.durationMs}ms`)}</div>`).join('');
-  return `<div class="cron-slow-cases-alert"><div class="cron-slow-cases-head">${f_esc(f_cronSlowCasesHeadText(cases))}</div>${lines}</div>`;
+  const okList = Array.isArray(run && run.slowExceptionsOk) ? run.slowExceptionsOk : [];
+  if (!cases.length && !okList.length) return '';
+  const alertBlock = cases.length
+    ? `<div class="cron-slow-cases-alert"><div class="cron-slow-cases-head">${f_esc(f_cronSlowCasesHeadText(cases.length))}</div>${cases.map((c) => f_cronSlowCaseLineHtml(c)).join('')}</div>`
+    : '';
+  return `${alertBlock}${f_cronSlowExceptionsOkHtml(run, okList)}`;
 }
 
 // 私有：耗时告警首行文字（全局面板与任务页结果区共用一份说法；带数字整句独占文本节点，
-// 外置翻译层按整节点匹配词条）
-function f_cronSlowCasesHeadText(cases) {
-  return `用例耗时告警：${cases.length} 条用例超过 2 秒`;
+// 外置翻译层按整节点匹配词条）。REQ-20261211-004 SPEC-03：N 只计真正告警的条数
+function f_cronSlowCasesHeadText(count) {
+  return `用例耗时告警：${count} 条用例超过上限`;
+}
+
+// 私有：登记上限毫秒的展示秒值（整数秒不带小数：4000 → '4'；3500 → '3.5'；一位小数四舍五入），
+// 告警标注、合理例外明细与预填共用一份口径（与账本摘要 f_limitSecText 同式）
+function f_cronLimitSecText(limitMs) {
+  const s = Number(limitMs) / 1000;
+  return String(Number.isInteger(s) ? s : Math.round(s * 10) / 10);
+}
+
+// 私有：耗时告警行（REQ-20261211-004）：「用例名 · 耗时 ms」文本节点独占（翻译层按整节点匹配），
+// 行尾依次为例外标注（超限已登记时）与「登记为例外」按钮（带文件信息才显示，按钮悬停提示
+// 「登记耗时例外」；payload 经 data 属性带回本轮文件 / 用例名 / 耗时供登记预填）
+function f_cronSlowCaseLineHtml(c) {
+  const tag = Number.isFinite(Number(c && c.exceptionLimitMs))
+    ? `<span class="cron-slow-exc-tag">（已登记例外，上限 ${f_esc(f_cronLimitSecText(c.exceptionLimitMs))} 秒）</span>`
+    : '';
+  return `<div class="cron-slow-case"><span class="cron-slow-case-text">${f_esc(`${(c && c.name) || ''} · ${c && c.durationMs}ms`)}</span>${tag}${f_cronSlowExcRegisterBtnHtml(c)}</div>`;
+}
+
+// 私有：「登记为例外」按钮（REQ-20261211-004 SPEC-02 / SPEC-08）：行元素带文件信息才显示；
+// 回退口径（无文件）的行不显示登记入口
+function f_cronSlowExcRegisterBtnHtml(c) {
+  if (!c || typeof c.file !== 'string' || !c.file) return '';
+  const payload = JSON.stringify({ file: c.file, name: c.name || '', durationMs: c.durationMs });
+  return `<button type="button" class="btn small cron-slow-exc-register" data-slow-exc-register="${f_esc(payload)}" title="登记耗时例外">登记为例外</button>`;
+}
+
+// 「另有 M 条已登记例外在合理耗时内」展开态：按运行 id 记忆，轮询重绘后原样恢复
+const cronSlowOkExpanded = new Set();
+
+// 私有：合理例外区（REQ-20261211-004 SPEC-04）：M 行非告警样式（灰字），展开 / 收起切换
+// 收起态条目行（带登记入口与已登记提示）与明细列表两种呈现
+function f_cronSlowExceptionsOkHtml(run, okList) {
+  if (!okList || !okList.length) return '';
+  const open = cronSlowOkExpanded.has(String(run && run.id));
+  const mLine = `<div class="cron-slow-exceptions-ok-line"><span class="cron-slow-exceptions-ok-count">另有 ${okList.length} 条已登记例外在合理耗时内</span><button type="button" class="btn small cron-slow-exc-toggle" data-slow-exc-toggle="${f_esc(String(run && run.id))}">${open ? '收起' : '展开'}</button></div>`;
+  const body = open
+    ? `<div class="cron-slow-exceptions-ok-detail">${okList.map((c) => `<div class="cron-slow-exceptions-ok-item">${f_esc(`${(c && c.name) || ''} · ${c && c.durationMs}ms（上限 ${f_esc(f_cronLimitSecText(c && c.limitMs))} 秒）`)}</div>`).join('')}</div>`
+    : okList.map((c) => `<div class="cron-slow-case cron-slow-exception-ok"><span class="cron-slow-case-text">${f_esc(`${(c && c.name) || ''} · ${c && c.durationMs}ms（上限 ${f_esc(f_cronLimitSecText(c && c.limitMs))} 秒）`)}</span><span class="cron-slow-exc-hint">该用例已登记例外，可在例外清单中修改</span>${f_cronSlowExcRegisterBtnHtml({ file: c && c.file, name: c && c.name, durationMs: c && c.durationMs })}</div>`).join('');
+  return `<div class="cron-slow-exceptions-ok">${mLine}${body}</div>`;
 }
 
 // 私有：耗时告警首行块（REQ-20261204-002 最近一次摘要专用）：摘要保持紧凑，只显示首行，
-// 逐条「用例名 · 耗时 ms」明细在「查看输出」展开的完整块里（SPEC-01）
+// 逐条「用例名 · 耗时 ms」明细与合理例外区在「查看输出」展开的完整块里（SPEC-01）
 function f_cronSlowCasesHeadHtml(run) {
   const cases = Array.isArray(run && run.slowCases) ? run.slowCases : [];
   if (!cases.length) return '';
-  return `<div class="cron-slow-cases-alert"><div class="cron-slow-cases-head">${f_esc(f_cronSlowCasesHeadText(cases))}</div></div>`;
+  return `<div class="cron-slow-cases-alert"><div class="cron-slow-cases-head">${f_esc(f_cronSlowCasesHeadText(cases.length))}</div></div>`;
 }
 
 // 私有：任务页「关联 Bug」行（SPEC-04）——每个编号是可点击、可用键盘操作（tabindex=0，
@@ -5959,6 +6013,269 @@ async function f_cronCopyAction(text, btn) {
     }
   } else {
     f_uiCopyBox('复制失败，请手动复制（已全选）', text, '待复制的测试结果与输出');
+  }
+}
+
+/* ---------- REQ-20261211-004 用例耗时例外：登记 / 修改弹窗、清单管理与撤销 ---------- */
+// 服务端契约：GET / POST / PUT / DELETE /api/cron-tasks/slow-case-exceptions（?project= 同域）。
+// 校验失败（400）与重复登记（409）都抛带服务端可读原因的 Error；登记 / 修改 / 撤销成功的响应带
+// traced（留痕提交）或 traceError（留痕未完成原因，如目标项目非 git 仓库——清单保存本身不回滚）。
+
+// 打开中的清单弹窗刷新口：登记 / 修改 / 撤销成功后原地重拉清单（弹窗不关、列表即时刷新）
+let cronSlowExcListRefresh = null;
+
+// 私有：登记入口点击（告警行 / 合理例外行共用）。先查清单：该用例（文件 + 用例名）已登记时提示
+// 已登记并引导走修改，不打开重复的登记弹窗（SPEC-08）；清单读取失败不阻断，由保存时的服务端
+// 校验兜底。project 取所在项目分区（全局面板按项目分组可操作非当前项目的清单），缺省用当前项目。
+async function f_slowCaseRegisterClick(project, target) {
+  try {
+    const r = await window.ATBActions.tasks.fetchSlowCaseExceptions({ state }, project);
+    const dup = ((r && Array.isArray(r.exceptions)) ? r.exceptions : []).find((x) => x && x.file === target.file && x.name === target.name);
+    if (dup) { f_toast('该用例已登记例外，可在例外清单中修改'); return; }
+  } catch (e) {
+    // 清单读取失败：继续打开登记弹窗（服务端保存时同样校验兜底），记录原因便于排查
+    console.warn('读取用例耗时例外清单失败，继续打开登记弹窗：', e && e.message ? e.message : e);
+  }
+  f_openSlowCaseExceptionDialog({ mode: 'register', project, target });
+}
+
+// 私有：登记 / 修改弹窗（SPEC-02 / SPEC-05 / SPEC-07）。register 模式带入告警行的文件、用例名与
+// 本轮耗时（只读展示，不允许换用例），上限预填「本轮耗时 + 3 秒」换算秒、保留一位小数（建议值
+// 可改）；edit 模式（复用同一弹窗）预填清单现值。保存先做与 API 同口径的本地校验：上限换算毫秒
+// 须为整数且严格大于 2000、理由非空——违规行内红字（「上限必须大于 2 秒」「理由不能为空」）、
+// 弹窗不关闭、已填内容保留；服务端 400 / 409 的可读原因同样显示在弹窗内。保存成功关闭弹窗、
+// toast 反馈（留痕未完成时说明原因不阻断）、刷新结果区与打开中的清单弹窗。
+function f_openSlowCaseExceptionDialog({ mode, project, target, entry }) {
+  const isEdit = mode === 'edit';
+  const file = isEdit ? entry.file : target.file;
+  const name = isEdit ? entry.name : target.name;
+  const durationMs = isEdit ? null : Number(target && target.durationMs);
+  const prefillSec = isEdit ? f_cronLimitSecText(entry.limitMs) : String(Math.round((durationMs + 3000) / 100) / 10);
+  const close = () => {
+    window.removeEventListener('keydown', onKey, true);
+    overlay.remove();
+  };
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-wrap slow-exc-wrap';
+  const box = document.createElement('div');
+  box.className = 'modal slow-exc-modal';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  const title = document.createElement('h3');
+  title.className = 'slow-exc-title';
+  title.textContent = isEdit ? '修改耗时例外' : '登记耗时例外';
+  box.appendChild(title);
+  // 用例行：用例名与文件相对路径，只读文本（修改时同样只读）
+  const caseRow = document.createElement('div');
+  caseRow.className = 'slow-exc-field';
+  caseRow.innerHTML = '<label class="slow-exc-label">用例</label><div class="slow-exc-ro"><div class="slow-exc-name"></div><div class="slow-exc-file muted small"></div></div>';
+  caseRow.querySelector('.slow-exc-name').textContent = name;
+  caseRow.querySelector('.slow-exc-file').textContent = file;
+  box.appendChild(caseRow);
+  // 上限行：数字输入（秒，允许一位小数）+ 预填说明 + 校验红字
+  const limitRow = document.createElement('div');
+  limitRow.className = 'slow-exc-field';
+  limitRow.innerHTML = '<label class="slow-exc-label" for="slowExcLimit">上限</label><div class="slow-exc-ctl"><div class="slow-exc-limit-line"><input id="slowExcLimit" type="number" step="0.1" min="0"><span class="slow-exc-unit">秒</span></div><div class="muted small slow-exc-tip"></div><div class="slow-exc-err" role="alert" hidden></div></div>';
+  const limitInput = limitRow.querySelector('input');
+  limitInput.value = prefillSec;
+  const limitTip = limitRow.querySelector('.slow-exc-tip');
+  if (!isEdit && Number.isFinite(durationMs)) limitTip.textContent = `预填：本次耗时 ${(durationMs / 1000).toFixed(1)} 秒 + 3 秒，须大于 2 秒`;
+  const limitErr = limitRow.querySelector('.slow-exc-err');
+  box.appendChild(limitRow);
+  // 理由行：多行文本框，必填
+  const reasonRow = document.createElement('div');
+  reasonRow.className = 'slow-exc-field';
+  reasonRow.innerHTML = '<label class="slow-exc-label" for="slowExcReason">理由</label><div class="slow-exc-ctl"><textarea id="slowExcReason" rows="3" placeholder="例如：流程需要 49 次点击，单独运行 3.8 秒"></textarea><div class="slow-exc-err" role="alert" hidden></div></div>';
+  const reasonInput = reasonRow.querySelector('textarea');
+  if (isEdit) reasonInput.value = String(entry.reason || '');
+  const reasonErr = reasonRow.querySelector('.slow-exc-err');
+  box.appendChild(reasonRow);
+  // 服务端原因行（不映射到具体字段时显示在这里）与按钮行
+  const saveErr = document.createElement('div');
+  saveErr.className = 'slow-exc-save-error';
+  saveErr.setAttribute('role', 'alert');
+  saveErr.hidden = true;
+  box.appendChild(saveErr);
+  const foot = document.createElement('div');
+  foot.className = 'modal-foot';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'btn';
+  cancelBtn.textContent = '取消';
+  cancelBtn.addEventListener('click', () => close());
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.className = 'btn primary';
+  saveBtn.textContent = '保存';
+  saveBtn.addEventListener('click', async () => {
+    limitErr.hidden = true; reasonErr.hidden = true; saveErr.hidden = true;
+    // 本地校验（与 API 同口径）：输入秒数最多三位小数（毫秒整数），换算后严格大于 2000；理由非空
+    const secRaw = String(limitInput.value).trim();
+    const decimals = secRaw.includes('.') ? secRaw.split('.')[1].length : 0;
+    const secNum = Number(secRaw);
+    const limitMs = Number.isFinite(secNum) && decimals <= 3 ? Math.round(secNum * 1000) : NaN;
+    let bad = false;
+    if (!Number.isFinite(limitMs) || limitMs <= 2000) {
+      limitErr.textContent = '上限必须大于 2 秒';
+      limitErr.hidden = false;
+      bad = true;
+    }
+    const reason = reasonInput.value.trim();
+    if (!reason) {
+      reasonErr.textContent = '理由不能为空';
+      reasonErr.hidden = false;
+      bad = true;
+    }
+    if (bad) return;
+    saveBtn.disabled = true; cancelBtn.disabled = true; // 保存中两按钮禁用
+    try {
+      const acts = window.ATBActions.tasks;
+      const r = isEdit
+        ? await acts.updateSlowCaseException({ state }, entry.id, { limitMs, reason }, project)
+        : await acts.registerSlowCaseException({ state }, { file, name, limitMs, reason }, project);
+      close();
+      if (r && r.traceError) f_toast(`清单已保存，Git 留痕未完成：${r.traceError}`, false, null, { stayMs: 8000 });
+      else f_toast(isEdit ? '已修改并留痕提交' : '已登记并留痕提交');
+      if (cronSlowExcListRefresh) cronSlowExcListRefresh(); // 清单弹窗开着时原地刷新
+      f_refreshCronTasks({ force: true }); // 结果区刷新（清单入口计数等）
+    } catch (e) {
+      saveBtn.disabled = false; cancelBtn.disabled = false;
+      const msg = String(e && e.message ? e.message : e);
+      if (msg.includes('上限')) { limitErr.textContent = msg; limitErr.hidden = false; }
+      else if (msg.includes('理由')) { reasonErr.textContent = msg; reasonErr.hidden = false; }
+      else { saveErr.textContent = msg; saveErr.hidden = false; }
+    }
+  });
+  foot.append(cancelBtn, saveBtn);
+  box.appendChild(foot);
+  overlay.appendChild(box);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  document.body.appendChild(overlay);
+  window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: overlay })); // 弹层打开即翻译（语言层据此就地翻译弹层文案）
+  window.addEventListener('keydown', onKey, true);
+  limitInput.focus();
+}
+
+// 私有：例外清单管理弹窗（SPEC-05）：标题「用例耗时例外（K 条）」，每条可见文件、用例名、上限、
+// 理由与登记时间，行尾「修改」「撤销」；撤销走确认框（撤销后该用例下一轮起回到 2 秒判定）。
+// 打开期间登记 / 修改 / 撤销成功后原地重拉（cronSlowExcListRefresh）。
+function f_openSlowCaseExceptionListDialog(project) {
+  const close = () => {
+    if (cronSlowExcListRefresh === refresh) cronSlowExcListRefresh = null;
+    window.removeEventListener('keydown', onKey, true);
+    overlay.remove();
+  };
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-wrap slow-exc-wrap';
+  const box = document.createElement('div');
+  box.className = 'modal slow-exc-modal slow-exc-list-modal';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  const title = document.createElement('h3');
+  title.className = 'slow-exc-title';
+  title.textContent = '用例耗时例外';
+  box.appendChild(title);
+  const body = document.createElement('div');
+  body.className = 'slow-exc-list-body';
+  body.innerHTML = '<p class="muted small slow-exc-loading">清单加载中…</p>';
+  box.appendChild(body);
+  const foot = document.createElement('div');
+  foot.className = 'modal-foot';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'btn';
+  closeBtn.textContent = '关闭';
+  closeBtn.addEventListener('click', () => close());
+  foot.appendChild(closeBtn);
+  box.appendChild(foot);
+  overlay.appendChild(box);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  document.body.appendChild(overlay);
+  window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: overlay }));
+  window.addEventListener('keydown', onKey, true);
+  // 撤销登记：确认框（沿用 f_uiConfirm）→ DELETE → toast + 清单原地刷新 + 结果区刷新
+  const revoke = async (entry) => {
+    const ok = await f_uiConfirm({
+      title: '撤销耗时例外',
+      message: '撤销后该用例将回到 2 秒判定上限，确认撤销？',
+      confirmText: '确认撤销',
+      cancelText: '取消',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const r = await window.ATBActions.tasks.revokeSlowCaseException({ state }, entry.id, project);
+      if (r && r.traceError) f_toast(`清单已保存，Git 留痕未完成：${r.traceError}`, false, null, { stayMs: 8000 });
+      else f_toast('已撤销并留痕提交');
+      if (cronSlowExcListRefresh) cronSlowExcListRefresh();
+      f_refreshCronTasks({ force: true });
+    } catch (e) { f_toast(e.message, true); }
+  };
+  const refresh = async () => {
+    try {
+      const r = await window.ATBActions.tasks.fetchSlowCaseExceptions({ state }, project);
+      const exceptions = (r && Array.isArray(r.exceptions)) ? r.exceptions : [];
+      title.textContent = `用例耗时例外（${exceptions.length} 条）`;
+      if (!exceptions.length) {
+        body.innerHTML = '<p class="muted small slow-exc-empty">还没有登记任何用例耗时例外</p>';
+        return;
+      }
+      body.innerHTML = '';
+      for (const entry of exceptions) {
+        const row = document.createElement('div');
+        row.className = 'slow-exc-row';
+        row.innerHTML = `
+          <div class="slow-exc-file muted small"></div>
+          <div class="slow-exc-name"></div>
+          <div class="slow-exc-meta muted small"></div>
+          <div class="slow-exc-reason muted small"></div>
+          <div class="slow-exc-actions dep-toolbar"><button type="button" class="btn" data-act="edit">修改</button><button type="button" class="btn danger" data-act="revoke">撤销</button></div>`;
+        row.querySelector('.slow-exc-file').textContent = entry.file;
+        row.querySelector('.slow-exc-name').textContent = entry.name;
+        row.querySelector('.slow-exc-meta').textContent = `上限 ${f_cronLimitSecText(entry.limitMs)} 秒 · 登记时间 ${f_cronTime(entry.createdAt)}`;
+        row.querySelector('.slow-exc-reason').textContent = `理由：${String(entry.reason || '')}`;
+        row.querySelector('[data-act="edit"]').addEventListener('click', () => f_openSlowCaseExceptionDialog({ mode: 'edit', project, entry }));
+        row.querySelector('[data-act="revoke"]').addEventListener('click', () => revoke(entry));
+        body.appendChild(row);
+      }
+    } catch (e) {
+      body.innerHTML = '';
+      const errNote = document.createElement('div');
+      errNote.className = 'notice warn';
+      errNote.textContent = `清单读取失败：${String(e && e.message ? e.message : e)}`;
+      body.appendChild(errNote);
+    }
+  };
+  cronSlowExcListRefresh = refresh;
+  return refresh();
+}
+
+// 私有：用例耗时例外交互绑定（全局面板结果区与任务页 cron 页签共用）：合理例外展开 / 收起、
+// 告警行与合理例外行的「登记为例外」、项目区「查看全部例外（K 条）」入口
+function f_bindSlowCaseExceptionActions(scope) {
+  for (const i_el of scope.querySelectorAll('[data-slow-exc-toggle]')) {
+    i_el.addEventListener('click', () => {
+      const id = i_el.dataset.slowExcToggle;
+      if (cronSlowOkExpanded.has(id)) cronSlowOkExpanded.delete(id);
+      else cronSlowOkExpanded.add(id);
+      if (state.global.open) f_renderCronRegion();
+      else f_renderBatchDrawer();
+    });
+  }
+  for (const i_el of scope.querySelectorAll('[data-slow-exc-register]')) {
+    i_el.addEventListener('click', () => {
+      let target = null;
+      try { target = JSON.parse(i_el.dataset.slowExcRegister); } catch { target = null; }
+      if (!target || !target.file || !target.name) return;
+      const section = i_el.closest('[data-cron-project]');
+      const project = (section && section.dataset.cronProject) || state.project || '';
+      return f_slowCaseRegisterClick(project, target);
+    });
+  }
+  for (const i_el of scope.querySelectorAll('[data-cron-slow-exc-list]')) {
+    i_el.addEventListener('click', () => f_openSlowCaseExceptionListDialog(i_el.dataset.cronSlowExcList || state.project || ''));
   }
 }
 
@@ -6014,6 +6331,10 @@ function f_cronProjectHtml(p) {
   const history = (p.history || []).length
     ? `<div class="cron-history">${p.history.map((run) => f_cronHistoryRowHtml(run)).join('')}</div>`
     : (r ? '<p class="muted small cron-history-empty">没有更早的运行记录</p>' : '');
+  // REQ-20261211-004 SPEC-05：「查看全部例外（K 条）」清单管理入口（每项目一个；K=0 不显示）
+  const excToolbar = p.slowExceptionCount
+    ? `<div class="cron-slow-exc-toolbar"><button type="button" class="btn small" data-cron-slow-exc-list="${f_esc(p.root)}">查看全部例外（${Number(p.slowExceptionCount)} 条）</button></div>`
+    : '';
   return `
     <section class="cron-project" data-cron-project="${f_esc(p.root)}">
       <header class="cron-project-head">
@@ -6023,6 +6344,7 @@ function f_cronProjectHtml(p) {
       ${deferLine}
       ${card}
       ${history}
+      ${excToolbar}
     </section>`;
 }
 
@@ -6179,6 +6501,7 @@ function f_bindCronPanel(drawer) {
   for (const i_el of drawer.querySelectorAll('[data-cron-result-retry]')) {
     i_el.addEventListener('click', () => f_cronRetryRunDetail(i_el.dataset.cronResultRetry));
   }
+  f_bindSlowCaseExceptionActions(drawer); // REQ-20261211-004：例外登记 / 清单入口 / 合理例外展开
   // SPEC-04：结果区里的 Bug 编号链接支持键盘操作——聚焦后回车 / 空格等同点击（点击沿用
   // f_bindBatchDrawer 里既有的 [data-goto-item] 绑定；其它位置的条目链接本单不动）
   for (const i_el of drawer.querySelectorAll('.cron-bug-link')) {
@@ -6362,6 +6685,7 @@ function f_bindCronRegion(host) {
       f_renderCronRegion();
     });
   }
+  f_bindSlowCaseExceptionActions(host); // REQ-20261211-004：例外登记 / 清单入口 / 合理例外展开
 }
 
 async function f_laneQuickCreate() {

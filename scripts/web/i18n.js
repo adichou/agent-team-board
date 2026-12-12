@@ -1085,7 +1085,7 @@ const EN = {
   '搜索当前模块': 'Search this module',
   '搜项目 / 条目编号…': 'Search projects / item IDs…',
   '摘要': 'Summary',
-  '撤销': 'Undo',
+  '撤销': 'Revoke', // REQ-20261211-004：唯一消费方是用例耗时例外清单的撤销按钮（原 Undo 词条无在用节点，随本单改准）
   '操作': 'Actions',
   '收尾待核对': 'Cleanup pending review',
   '放大查看': 'View enlarged',
@@ -1929,9 +1929,33 @@ const EN = {
   // REQ-20261209-001：任务类型描述改为两段编排（先 lint 后带覆盖率的全量测试）
   '任务类型固定为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，不接受自定义命令。': 'The task type is fixed to "lint first (npm run lint), then run the coverage-enabled full test suite (npm run test:coverage)"; custom commands are not accepted.',
   '全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。': 'The full run lints first, then runs all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are not treated as problems.',
-  '全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过 2 秒也告警；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。': 'The full run also tracks branch coverage and per-case durations: branch coverage is compared with the most recent successful full run of the same project that collected coverage, and an alert is raised when it drops; a case that takes longer than 2 seconds also raises an alert; when there is no comparable baseline or this run collected no coverage, the panel says so plainly and it is not treated as a problem.',
+  // REQ-20261211-004 SPEC-09：页脚功能说明第三条改写为反映例外机制的准确说法（判定规则变化）
+  '全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过上限也告警——未登记例外的用例上限为 2 秒，已登记例外（耗时告警块上可登记）的用例按登记的上限判定；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。': 'The full run also tracks branch coverage and per-case durations: branch coverage is compared with the most recent successful full run of the same project that collected coverage, and an alert is raised when it drops; a case that takes longer than its limit also raises an alert — the limit is 2 seconds for cases without a registered exception, and cases with a registered exception (register on the slow-case alert block) are judged by the registered limit; when there is no comparable baseline or this run collected no coverage, the panel says so plainly and it is not treated as a problem.',
   '什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。': 'When a Bug is filed automatically: when lint fails, or when a case still fails after the reruns. The same case is not filed twice; new records are appended to the earlier Bug that is still open.',
   '运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。': 'How the run result is decided: the run counts as failed when lint fails or there are retained failures; mutation test records from earlier runs stay available read-only.',
+  // REQ-20261211-004 SPEC-09 用例耗时例外：登记入口与按钮、登记 / 修改弹窗、清单管理弹窗、撤销
+  // 确认框与校验提示（带数字 / 耗时 / 清单条数 / 服务端原因的拼接句见下方 EN_DYNAMIC 的同名区块）
+  '登记为例外': 'Register exception',
+  '登记耗时例外': 'Register slow-case exception',
+  '修改耗时例外': 'Edit slow-case exception',
+  '该用例已登记例外，可在例外清单中修改': 'Already registered; edit it in the exceptions list',
+  '展开': 'Expand',
+  '收起': 'Collapse',
+  '用例': 'Case',
+  '上限': 'Limit',
+  '秒': 's',
+  '理由': 'Reason',
+  '例如：流程需要 49 次点击，单独运行 3.8 秒': 'e.g. the flow needs 49 clicks and takes 3.8s on its own',
+  '上限必须大于 2 秒': 'The limit must be greater than 2 seconds',
+  '理由不能为空': 'The reason cannot be empty',
+  '还没有登记任何用例耗时例外': 'No slow-case exceptions registered yet',
+  '撤销耗时例外': 'Revoke slow-case exception',
+  '撤销后该用例将回到 2 秒判定上限，确认撤销？': 'After revoking, this case goes back to the 2-second limit. Revoke?',
+  '确认撤销': 'Revoke',
+  '已登记并留痕提交': 'Registered with a trace commit',
+  '已修改并留痕提交': 'Saved with a trace commit',
+  '已撤销并留痕提交': 'Revoked with a trace commit',
+  '清单加载中…': 'Loading exceptions…',
   // BUG-20261130-001 定时任务空状态提示：行内代码 npm test 把段落切成前后两截文本，分别登记
   // REQ-20261203-003 SPEC-07：后半截改讲覆盖率与耗时统计
   '定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍': 'Scheduled tasks run',
@@ -3179,8 +3203,18 @@ const EN_DYNAMIC = {
   '分支覆盖率 ◇%（暂无比较基准）': 'Branch coverage $1% (no comparable baseline yet)',
   '分支覆盖率 ◇%（基准 ◇%，未下降）': 'Branch coverage $1% (baseline $2%, not dropped)',
   '分支覆盖率 ◇%，较基准 ◇% 下降 ◇%，告警': 'Branch coverage $1%, down $3% from baseline $2%, alert',
-  '用例耗时告警：◇ 条用例超过 2 秒': 'Slow-case alert: $1 case(s) took longer than 2 seconds',
+  // REQ-20261211-004 用例耗时例外：首行改「超过上限」口径（N 只计真正告警条数）、例外标注、
+  // 合理例外说明 / 明细、清单入口与登记弹窗预填说明（带数字 / 耗时 / 原因的拼接句）
+  '用例耗时告警：◇ 条用例超过上限': 'Slow-case alert: $1 case(s) over the limit',
   '◇ · ◇ms': '$1 · $2ms',
+  '◇ · ◇ms（上限 ◇ 秒）': '$1 · $2ms (limit $3s)',
+  '（已登记例外，上限 ◇ 秒）': ' (registered exception, limit $1s)',
+  '另有 ◇ 条已登记例外在合理耗时内': '$1 registered exception(s) within their limits',
+  '查看全部例外（◇ 条）': 'View all exceptions ($1)',
+  '用例耗时例外（◇ 条）': 'Slow-case exceptions ($1)',
+  '预填：本次耗时 ◇ 秒 + 3 秒，须大于 2 秒': 'Prefilled: this run $1s + 3s, must be greater than 2s',
+  '清单已保存，Git 留痕未完成：◇': 'Saved, but Git tracing failed: $1',
+  '上限 ◇ 秒 · 登记时间 ◇': 'Limit $1s · registered at $2',
   // REQ-20261127-001 变异测试：带数字 / 名称 / 路径的拼接句（◇ = 插值占位，$1..$n 取值）
   '变异测试：核验 ◇ 条 · 断言失败 ◇ 条（没问题）': 'Mutation checks: $1 verified · $2 assertion failed (no problem)',
   '断言成功 ◇ 条（有问题）': '$1 passed (suspect)',
