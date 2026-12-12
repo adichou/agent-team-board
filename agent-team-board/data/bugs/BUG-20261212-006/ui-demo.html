@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261212-006 任务页签与全局面板的取数和轻量刷新 演示</title>
+<style>
+  /* 全部样式内联，无外网依赖。配色对齐看板轻量主题。 */
+  :root {
+    --ink: #1f2430; --sub: #5b6472; --line: #d8dde5; --bg: #f5f7fa; --card: #ffffff;
+    --ok: #1a9e6c; --warn: #b96a00; --warnbg: #fff4e5; --warnline: #f0c89a; --err: #c0392b;
+    --accent: #2b6cb0; --chipbg: #eef2f7; --board: #2b6cb0; --hold: #7c5cbf; --commit: #b96a00; --pending: #c2410c; --cron: #0e7490;
+    --mono: "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--ink); background: var(--bg); font-size: 14px; line-height: 1.6; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 12px 18px; }
+  h1 { font-size: 17px; margin: 0 0 6px; }
+  h1 .id { color: var(--sub); font-weight: 500; font-size: 13px; margin-right: 8px; }
+  .lede { font-size: 13px; color: var(--sub); margin: 0; max-width: 980px; }
+
+  /* 模式与数据切换条 */
+  .switches { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 12px 18px 0; }
+  .switch-group { display: flex; align-items: center; gap: 6px; }
+  .switch-group .label { font-size: 12px; color: var(--sub); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+  .seg button { border: 0; background: transparent; padding: 6px 14px; font-size: 13px; cursor: pointer; color: var(--sub); font-family: inherit; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .seg button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; color: var(--ink); font-family: inherit; }
+  .btn:hover { border-color: #b9c3d0; }
+
+  /* 模拟看板顶栏：模块页签 + 全局按钮 */
+  .board-bar { margin: 12px 18px 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px 10px 0 0; padding: 8px 14px; display: flex; align-items: center; gap: 14px; }
+  .brand { font-weight: 700; font-size: 14px; color: var(--accent); }
+  .tabs { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+  .tabs button { border: 0; background: transparent; padding: 7px 14px; border-radius: 8px; font-size: 14px; cursor: pointer; color: var(--sub); font-family: inherit; }
+  .tabs button.on { background: var(--chipbg); color: var(--ink); font-weight: 600; }
+  .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .badge { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #fff2e2; color: var(--pending); border: 1px solid #f3c9a8; }
+  .badge.off { visibility: hidden; }
+
+  /* 模块内容区 */
+  .view { margin: 0 18px; background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; min-height: 300px; padding: 14px; }
+  .req-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 900px) { .req-cards { grid-template-columns: repeat(2, 1fr); } }
+  .lane { border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-height: 160px; background: #fbfcfe; }
+  .lane h3 { font-size: 13px; margin: 0 0 6px; color: var(--sub); font-weight: 600; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 12px; margin-bottom: 6px; }
+  .placeholder { color: var(--sub); font-size: 13px; padding: 110px 0; text-align: center; }
+
+  /* 任务模块：模式页签 + 面板 */
+  .mode-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+  .mode-tabs button { border: 1px solid transparent; background: transparent; padding: 6px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; color: var(--sub); font-family: inherit; }
+  .mode-tabs button.on { background: var(--chipbg); border-color: var(--line); color: var(--ink); font-weight: 600; }
+  .mode-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .cron-panel { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .cron-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .cron-project { font-size: 12px; color: var(--sub); margin: 0; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.small { padding: 3px 10px; font-size: 12px; }
+  .cron-task-list { display: flex; flex-direction: column; gap: 8px; }
+  .cron-row { display: grid; grid-template-columns: 1fr 150px 90px 1fr; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fbfcfe; font-size: 13px; }
+  @media (max-width: 900px) { .cron-row { grid-template-columns: 1fr 1fr; } }
+  .cron-row code { font-family: var(--mono); font-size: 12px; color: var(--cron); }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--sub); white-space: nowrap; }
+  .chip.on { color: var(--ok); border-color: #b5dfcd; background: #eaf7f1; }
+  .chip.last-ok { color: var(--ok); background: #eaf7f1; border-color: #b5dfcd; }
+  .chip.last-fail { color: var(--err); background: #fdeeec; border-color: #f0b9b3; }
+  .state-line { font-size: 13px; color: var(--sub); padding: 28px 0; text-align: center; }
+  .notice { border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .notice.warn { background: var(--warnbg); border: 1px solid var(--warnline); color: var(--warn); }
+  .empty-card { border: 1px dashed var(--line); border-radius: 8px; padding: 16px; text-align: center; }
+  .empty-card h3 { margin: 0 0 6px; font-size: 14px; }
+  .empty-card p { margin: 0; font-size: 12px; color: var(--sub); }
+  .other-pane { font-size: 13px; color: var(--sub); padding: 60px 0; text-align: center; }
+  /* 全局面板：顶栏「全局」按钮打开的同侧浮层 */
+  #globalPanel { margin: 12px 18px 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  #globalPanel.hidden { display: none; }
+  #globalPanel h3 { font-size: 14px; margin: 0 0 8px; }
+  #globalPanel .ghead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .g-line { font-size: 13px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; background: #fbfcfe; }
+  #globalPanel .state-line { padding: 18px 0; }
+
+  /* 下方两栏：请求活动 / 当前解读 */
+  main { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; margin: 12px 18px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; }
+  .panel .hint { font-size: 12px; color: var(--sub); margin: 0 0 8px; }
+  .panel .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  #activity { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+  .tick { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: #fbfcfe; }
+  .tick .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .tick .src { font-weight: 600; color: var(--accent); }
+  .tick .reqs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .req { font-family: var(--mono); font-size: 11px; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); color: var(--sub); background: #fff; }
+  .req.main-board { color: var(--board); border-color: #bcd4ee; }
+  .req.main-hold { color: var(--hold); border-color: #d6cbee; }
+  .req.badge-req { color: var(--pending); border-color: #f3c9a8; }
+  .req.cron-req { color: var(--cron); border-color: #bfe3ec; background: #f0fafc; }
+  .req.pane-req { color: var(--ok); border-color: #b5dfcd; }
+  .req.main-board.stopped, .req.main-hold.stopped { color: #9aa3af; border-style: dashed; background: transparent; }
+  .tick .note { color: var(--sub); margin-top: 2px; }
+  #verdict { font-size: 13px; }
+  #verdict p { margin: 0 0 8px; }
+  #verdict .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; margin-right: 4px; }
+  .tag.red { background: #fdeeec; color: var(--err); border: 1px solid #f0b9b3; }
+  .tag.green { background: #eaf7f1; color: var(--ok); border: 1px solid #b5dfcd; }
+  .tag.amber { background: var(--warnbg); color: var(--warn); border: 1px solid var(--warnline); }
+  .pending-note { font-size: 12px; color: var(--sub); border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="id">BUG-20261212-006</span>任务页签与全局面板：进入即加载、停留时轻量刷新</h1>
+  <p class="lede">看板离开需求模块后，每 2 秒的主刷新会停（REQ-20261211-009）。问题：定时任务页签的数据原来只靠主刷新带出来，页签自己进入时不取数，进去后一直「加载中」；AI 类页签和「全局」面板则是进入时取一次、停留期间不再更新。修复后：进入即取数，停留期间当前页签（或开着的全局面板）每 2 秒自己轻量刷新一次，主刷新照旧暂停。本页可切换「现状 / 修复后」，点模块页签、任务页签、「全局」按钮和「推进一拍」，对比两种版本的表现。</p>
+</header>
+
+<div class="switches">
+  <div class="switch-group"><span class="label">版本</span>
+    <div class="seg" role="group" aria-label="版本">
+      <button type="button" id="modeOld" aria-pressed="false">现状（有缺陷）</button>
+      <button type="button" id="modeNew" class="on" aria-pressed="true">修复后</button>
+    </div>
+  </div>
+  <div class="switch-group"><span class="label">定时任务接口</span>
+    <div class="seg" role="group" aria-label="接口结果">
+      <button type="button" id="resOk" class="on" aria-pressed="true">正常返回</button>
+      <button type="button" id="resEmpty" aria-pressed="false">没有任务</button>
+      <button type="button" id="resFail" aria-pressed="false">读取失败</button>
+    </div>
+  </div>
+</div>
+
+<div class="board-bar">
+  <span class="brand">ATB</span>
+  <nav class="tabs" aria-label="模块">
+    <button type="button" class="view-tab on" data-view="status">需求</button>
+    <button type="button" class="view-tab" data-view="build">发布</button>
+    <button type="button" class="view-tab" data-view="runs">任务</button>
+    <button type="button" class="view-tab" data-view="settings">设置</button>
+  </nav>
+  <span class="badge off" id="pendingBadge">模型配置待处理 2</span>
+  <button type="button" class="btn" id="btnGlobal" aria-haspopup="dialog" aria-expanded="false">全局</button>
+</div>
+
+<div id="globalPanel" class="hidden" role="dialog" aria-label="全局任务">
+  <div class="ghead"><h3>全部项目的任务</h3><button type="button" class="btn small" id="globalClose">关闭</button></div>
+  <div id="globalBody"></div>
+</div>
+<section class="view" id="view" aria-live="polite"></section>
+
+<main>
+  <div class="panel">
+    <h2>请求活动</h2>
+    <p class="hint">每次操作后页面发出的请求。虚线的是已暂停的主刷新链；「推进一拍」模拟等 2 秒到下一个刷新节拍。停在定时任务页签时切换上方「定时任务接口」，再推进一拍，可以看到页面不用重新进入就自己变化（修复后）。</p>
+    <div class="actions">
+      <button type="button" class="btn" id="beat">推进一拍（2 秒）</button>
+      <button type="button" class="btn" id="reloadPage">浏览器刷新（Cmd+R）</button>
+      <button type="button" class="btn" id="clear">清空记录</button>
+    </div>
+    <div id="activity"></div>
+  </div>
+  <div class="panel">
+    <h2>当前解读</h2>
+    <div id="verdict"></div>
+    <div class="pending-note">已定口径（2026-12-12 人工答复）：停留期间当前页签每 2 秒轻量刷新，主刷新链照旧暂停；失败提示改为「重新进入页签后重试」；浏览器刷新后回到「定时任务」页签。不在本单：定时发布提醒在非需求模块的检测（单独登记）。</div>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var TASKS = [
+    { id: 'ct-1', name: '夜间全量测试', cron: '30 2 * * *', enabled: true, last: 'ok', lastText: '今天 02:30 通过' },
+    { id: 'ct-2', name: '工作日午间覆盖率', cron: '0 12 * * 1-5', enabled: false, last: 'fail', lastText: '昨天 12:00 失败' }
+  ];
+  var MODES = [
+    { key: 'refine', label: 'AI 分析' },
+    { key: 'develop', label: 'AI 开发' },
+    { key: 'summary', label: 'AI 总结' },
+    { key: 'translate', label: 'AI 翻译' },
+    { key: 'cron', label: '定时任务' }
+  ];
+  var VIEWS = { status: '需求', build: '发布', runs: '任务', settings: '设置' };
+
+  // 状态
+  var state = {
+    fixed: true,        // 修复后 / 现状
+    result: 'ok',       // ok | empty | fail：定时任务接口这一次的返回
+    view: 'status',     // 当前模块
+    mode: 'refine',     // 任务模块内停留的模式页签
+    cron: 'idle',       // idle（没取过）| loading | ok | empty | error
+    cronData: null,
+    visitedCron: false, // 本次停留任务模块期间是否进过定时任务页签
+    beatNo: 0,
+    seq: 0,
+    globalOpen: false,
+    global: 'idle'      // idle | loading | ok | error：全局面板数据
+  };
+  var pendingTimers = [];
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+
+  // 请求活动：一组请求 + 一句说明
+  function log(source, reqs, note) {
+    state.seq += 1;
+    var box = $('activity');
+    var tick = document.createElement('div');
+    tick.className = 'tick';
+    tick.innerHTML = '<div class="head"><span>#' + state.seq + '</span><span class="src">' + esc(source) + '</span></div>'
+      + '<div class="reqs">' + reqs.map(function (r) {
+        return '<span class="req ' + r.cls + '">' + esc(r.text) + '</span>';
+      }).join('') + '</div>'
+      + (note ? '<div class="note">' + esc(note) + '</div>' : '');
+    box.insertBefore(tick, box.firstChild);
+  }
+  var MAIN = function (stopped) {
+    return [
+      { text: 'GET /api/board', cls: 'main-board' + (stopped ? ' stopped' : '') },
+      { text: 'GET /api/holds', cls: 'main-hold' + (stopped ? ' stopped' : '') }
+    ];
+  };
+  var BADGE = { text: 'GET /api/dispatch/pending', cls: 'badge-req' };
+  var CRON = { text: 'GET /api/cron-tasks', cls: 'cron-req' };
+  var PANE = function (name) { return { text: 'GET /api/' + name, cls: 'pane-req' }; };
+
+  // 定时任务取数：发请求 → 稍后返回
+  function loadCron(source) {
+    state.cron = 'loading';
+    log(source, [CRON], '进入定时任务页签：页签自己取一次数据');
+    var result = state.result;
+    var timer = setTimeout(function () {
+      pendingTimers = pendingTimers.filter(function (x) { return x !== timer; });
+      if (state.cron !== 'loading') return;
+      state.cron = result === 'ok' ? 'ok' : result === 'empty' ? 'empty' : 'error';
+      state.cronData = result === 'ok' ? TASKS.map(function (t) { return Object.assign({}, t); }) : null;
+      log('定时任务接口返回', [CRON], result === 'ok' ? '返回 2 条任务' : result === 'empty' ? '返回 0 条任务' : '500：定时任务暂时不可用');
+      render();
+    }, 450);
+    pendingTimers.push(timer);
+  }
+
+  function enterCron(source) {
+    state.visitedCron = true;
+    if (state.fixed) { loadCron(source); return; }
+    // 现状：页签进入不取数；主刷新又已停，只能停在「加载中」
+    state.cron = 'loading';
+    render();
+  }
+
+  // ---------- 渲染 ----------
+  function renderTabs() {
+    Array.prototype.forEach.call(document.querySelectorAll('.view-tab'), function (b) {
+      b.classList.toggle('on', b.dataset.view === state.view);
+    });
+  }
+
+  function render() {
+    renderTabs();
+    var v = $('view');
+    if (state.view !== 'runs') {
+      $('pendingBadge').classList.toggle('off', false);
+      if (state.view === 'status') {
+        v.innerHTML = '<div class="req-cards">'
+          + ['待接受', '已接受', '已计划', '开发中'].map(function (lane, i) {
+            return '<div class="lane"><h3>' + lane + '</h3>' + (i < 2 ? '<div class="card">REQ-20261212-00' + (i + 1) + ' 示例条目</div>' : '') + '</div>';
+          }).join('') + '</div>';
+      } else {
+        v.innerHTML = '<p class="placeholder">' + VIEWS[state.view] + '模块（与本问题无关，略）</p>';
+      }
+      renderVerdict();
+      return;
+    }
+    $('pendingBadge').classList.toggle('off', true);
+    var tabs = MODES.map(function (m) {
+      return '<button type="button" class="mode-tab" data-mode="' + m.key + '" aria-pressed="' + (m.key === state.mode) + '">' + m.label + '</button>';
+    }).join('');
+    var body = state.mode === 'cron' ? cronHtml() : '<p class="other-pane">' + MODES.filter(function (m) { return m.key === state.mode; })[0].label + '面板（与定时任务取数无关，略）</p>';
+    v.innerHTML = '<nav class="mode-tabs" aria-label="任务模块页签">' + tabs + '</nav>' + body;
+    Array.prototype.forEach.call(v.querySelectorAll('.mode-tab'), function (b) {
+      b.classList.toggle('on', b.dataset.mode === state.mode);
+    });
+    renderVerdict();
+  }
+
+  function cronHtml() {
+    var head = '<div class="cron-toolbar"><p class="cron-project">项目 /demo/project</p><button type="button" class="btn primary">新建定时任务</button></div>';
+    var body;
+    if (!state.visitedCron) {
+      body = '<p class="state-line">定时任务加载中…</p>';
+    } else if (state.cron === 'loading' || state.cron === 'idle') {
+      body = '<p class="state-line" id="cronLoading">定时任务加载中…</p>';
+    } else if (state.cron === 'error') {
+      body = '<div class="notice warn" role="alert">定时任务读取失败：定时任务暂时不可用（500）' + (state.fixed ? '（重新进入页签后重试）' : '（随轮询自动重试）') + '</div>';
+    } else if (state.cron === 'empty' || !state.cronData.length) {
+      body = '<div class="empty"><div class="empty-card"><h3>还没有定时任务</h3><p>定时任务按 cron 表达式到点自动在服务端跑一遍测试。</p></div></div>';
+    } else {
+      body = '<div class="cron-task-list">' + state.cronData.map(function (t) {
+        return '<div class="cron-row" data-task-id="' + t.id + '">'
+          + '<span>' + esc(t.name) + '</span>'
+          + '<code>' + esc(t.cron) + '</code>'
+          + '<span class="chip' + (t.enabled ? ' on' : '') + '">' + (t.enabled ? '已启用' : '已停用') + '</span>'
+          + '<span class="chip last-' + t.last + '">' + esc(t.lastText) + '</span>'
+          + '</div>';
+      }).join('') + '</div>';
+    }
+    return '<section class="cron-panel"><h3 style="font-size:14px;margin:0 0 10px">定时任务</h3>' + head + body + '</section>';
+  }
+
+  function renderGlobal() {
+    var g = state.global;
+    $('globalPanel').classList.toggle('hidden', !state.globalOpen);
+    $('btnGlobal').setAttribute('aria-expanded', state.globalOpen ? 'true' : 'false');
+    if (!state.globalOpen) return;
+    var html = '<div class="g-line"><strong>跨项目总览</strong>（GET /api/batch/global）</div>';
+    if (g === 'idle' || g === 'loading') html += '<p class="state-line">全局任务加载中…</p>';
+    else html += '<div class="g-line">' + (state.fixed ? '3 个项目 · AI 开发 2 轮在途 · AI 分析 1 轮在途' : '3 个项目 · AI 开发 2 轮在途（停留在打开时的数据）') + '</div>';
+    html += '<div class="g-line"><strong>定时测试结果</strong>（GET /api/cron/global）</div>';
+    if (g === 'idle' || g === 'loading') html += '';
+    else html += '<div class="g-line">' + (state.fixed ? '夜间全量测试：运行中，已 3 分 12 秒' : '夜间全量测试：运行中（耗时不再更新）') + '</div>';
+    $('globalBody').innerHTML = html;
+  }
+
+  // 全局面板取数：打开时取一次；修复后停留期间每拍自己刷新
+  function loadGlobal(source, note) {
+    state.global = 'loading';
+    log(source, [PANE('batch/global'), PANE('cron/global')], note);
+    var timer = setTimeout(function () {
+      pendingTimers = pendingTimers.filter(function (x) { return x !== timer; });
+      if (state.global !== 'loading') return;
+      state.global = 'ok';
+      log('全局接口返回', [PANE('batch/global'), PANE('cron/global')], '返回跨项目总览与定时测试结果');
+      renderGlobal();
+      renderVerdict();
+    }, 300);
+    pendingTimers.push(timer);
+  }
+
+  function renderVerdict() {
+    renderGlobal();
+    var box = $('verdict');
+    var html = '<p><span class="tag ' + (state.fixed ? 'green' : 'red') + '">' + (state.fixed ? '修复后' : '现状') + '</span>停在「' + VIEWS[state.view] + '」模块'
+      + (state.view === 'runs' ? ' · ' + MODES.filter(function (m) { return m.key === state.mode; })[0].label + '页签' : '') + '</p>';
+    if (state.globalOpen && state.view !== 'status') {
+      html += '<p><span class="tag ' + (state.fixed ? 'green' : 'red') + '">全局面板开着</span>' + (state.fixed ? '停留期间每 2 秒刷新面板自己的数据。' : '现状：打开时取一次，之后不再更新。') + '</p>';
+    }
+    if (state.view === 'status') {
+      html += '<p>需求模块：主刷新每 2 秒一次。顶栏徽标在任何模块都照常刷新。</p>';
+    } else {
+      html += '<p>主刷新链（列表、待人工决策）<strong>已暂停</strong>' + (state.fixed ? '' : '；定时任务页签的取数只挂在它上面') + '。</p>';
+    }
+    if (state.view === 'runs' && state.mode === 'cron') {
+      if (state.cron === 'loading' || state.cron === 'idle') {
+        html += '<p><span class="tag ' + (state.fixed ? 'amber' : 'red') + '">加载中</span>' + (state.fixed ? '刚进入，数据还没回来；稍等片刻。' : '现状缺陷：页签进入不取数，主刷新又停了，会一直停在这里。') + '</p>';
+      } else if (state.cron === 'error') {
+        html += '<p><span class="tag amber">读取失败</span>如实显示失败原因，不显示「还没有定时任务」。修复后：接口恢复后下一拍自动恢复，重新进入页签也能立即重试。</p>';
+      } else if (state.cron === 'empty' || !state.cronData.length) {
+        html += '<p><span class="tag green">空状态</span>接口正常返回，但项目里没有任务——显示引导，不报错。</p>';
+      } else {
+        html += '<p><span class="tag green">正常</span>进入页签即显示 ' + state.cronData.length + ' 条任务，主刷新链没有恢复。修复后停留期间每 2 秒自己刷新一次。</p>';
+      }
+    } else if (state.view === 'runs') {
+      html += '<p>AI 类页签：进入时取一次。' + (state.fixed ? '修复后停留期间每 2 秒刷新当前页签自己的数据（当前轮、记录、待人工确认）。' : '现状：停留期间不再更新，Agent 领取 / 上报后的变化要重新进入才看得到。') + '也可以点「定时任务」页签。</p>';
+    } else if (state.view === 'status' && !state.fixed && state.visitedCron) {
+      html += '<p>切到「任务」看看：现状下回到需求模块后主刷新恢复，定时任务数据会随主刷新带到。</p>';
+    }
+    box.innerHTML = html;
+  }
+
+  // ---------- 交互 ----------
+  Array.prototype.forEach.call(document.querySelectorAll('.view-tab'), function (b) {
+    b.addEventListener('click', function () {
+      var next = b.dataset.view;
+      var prev = state.view;
+      if (next === prev) return;
+      state.view = next;
+      if (next === 'status') {
+        log('切回需求模块', [{ text: 'GET /api/board', cls: 'main-board' }], '切回立即拉一次列表，随后每 2 秒一次');
+        state.visitedCron = false;
+      } else if (next === 'runs') {
+        // 进入任务模块：面板骨架先渲染，再按停留的页签取数
+        if (state.mode === 'cron') {
+          state.visitedCron = true;
+          if (state.fixed) loadCron('进入任务模块');
+          else { state.cron = 'loading'; log('进入任务模块（停在定时任务页签）', [], '现状：这个页签进入时不发任何取数请求'); }
+        } else {
+          log('进入任务模块', [PANE(state.mode === 'refine' ? 'refine/current' : state.mode === 'develop' ? 'batch/current' : state.mode + '/current')], 'AI 类页签：进入时自己取一次');
+        }
+        state.visitedCron = state.mode === 'cron';
+      } else {
+        log('进入' + VIEWS[next] + '模块', [PANE(next === 'build' ? 'build/versions' : 'settings')], '其他模块：进入时自己加载');
+      }
+      render();
+    });
+  });
+
+  $('view').addEventListener('click', function (ev) {
+    var tab = ev.target.closest('.mode-tab');
+    if (!tab) return;
+    var mode = tab.dataset.mode;
+    if (mode === state.mode) {
+      if (mode === 'cron') enterCron('再点一次当前页签');
+      return;
+    }
+    state.mode = mode;
+    if (mode === 'cron') enterCron('点「定时任务」页签');
+    else log('切到「' + MODES.filter(function (m) { return m.key === mode; })[0].label + '」页签', [PANE('batch/current')], 'AI 类页签：进入时自己取一次');
+    render();
+  });
+
+  $('beat').addEventListener('click', function () {
+    state.beatNo += 1;
+    if (state.view === 'status') {
+      var reqs = MAIN(false).concat([BADGE]);
+      var note = '主刷新一轮：列表 → 待人工决策；徽标独立节拍';
+      if (!state.fixed && state.visitedCron) {
+        reqs.push(CRON);
+        note = '主刷新一轮，链尾顺带拉定时任务';
+      }
+      log('第 ' + state.beatNo + ' 拍', reqs, note);
+    } else {
+      var light = [];
+      var lightNote = '主刷新链不在需求模块，本拍不请求；只有徽标';
+      if (state.fixed && state.view === 'runs') {
+        // 轻量刷新：只刷新当前页签自己的数据
+        light = state.mode === 'cron' ? [CRON] : state.mode === 'refine' ? [PANE('refine/current'), PANE('refine/candidates'), PANE('confirms')]
+          : state.mode === 'develop' ? [PANE('batch/current'), PANE('confirms')] : [PANE(state.mode + '/current')];
+        lightNote = '轻量刷新：只刷新当前页签（' + MODES.filter(function (m) { return m.key === state.mode; })[0].label + '）自己的数据，主刷新链不请求';
+      } else if (state.fixed && state.globalOpen) {
+        light = [PANE('batch/global'), PANE('cron/global')];
+        lightNote = '轻量刷新：只刷新开着的全局面板自己的数据，主刷新链不请求';
+      }
+      log('第 ' + state.beatNo + ' 拍', MAIN(true).concat([BADGE], light), lightNote);
+    }
+    if (state.view === 'status' && !state.fixed && state.visitedCron) {
+      // 现状：主刷新链尾把定时任务数据带回来
+      state.cron = state.result === 'fail' ? 'error' : state.result === 'empty' ? 'empty' : 'ok';
+      state.cronData = state.result === 'ok' ? TASKS : null;
+    }
+    // 修复后：停留期间的轻量刷新让页面自己反映接口变化，不用重新进入
+    if (state.fixed && state.view === 'runs' && state.mode === 'cron' && state.visitedCron && state.cron !== 'loading') {
+      state.cron = state.result === 'ok' ? 'ok' : state.result === 'empty' ? 'empty' : 'error';
+      state.cronData = state.result === 'ok' ? TASKS.map(function (t) { return Object.assign({}, t); }) : null;
+    }
+    render();
+  });
+
+  $('btnGlobal').addEventListener('click', function () {
+    state.globalOpen = true;
+    loadGlobal('点顶栏「全局」', state.view === 'status' ? '需求模块：面板随主刷新刷新' : '面板打开即取一次');
+    render();
+  });
+  $('globalClose').addEventListener('click', function () {
+    state.globalOpen = false;
+    log('关闭全局面板', [], '面板关闭后不再刷新它的数据');
+    render();
+  });
+
+  // 浏览器刷新：模拟 Cmd+R——页面按浏览快照恢复到刷新前的模块与页签
+  $('reloadPage').addEventListener('click', function () {
+    var wasView = state.view;
+    var wasMode = state.mode;
+    var wasOpen = state.globalOpen;
+    state.globalOpen = false; state.global = 'idle';
+    state.cron = 'idle'; state.cronData = null; state.visitedCron = false;
+    // 修复后：快照记住定时任务页签；现状：快照不接受该模式，落到任务模块默认页签（AI 分析）
+    state.view = wasView === 'status' ? 'status' : wasView;
+    state.mode = wasMode === 'cron' && !state.fixed ? 'refine' : wasMode;
+    log('浏览器刷新', MAIN(wasView !== 'status'), state.mode === 'cron' && wasMode === 'cron'
+      ? '快照恢复：回到「定时任务」页签，随即取一次数据'
+      : wasMode === 'cron' ? '现状：快照不接受定时任务模式，落到任务模块默认页签「AI 分析」' : '快照恢复：回到刷新前的模块与页签');
+    if (wasView !== 'status' && state.view === 'runs') {
+      state.visitedCron = state.mode === 'cron';
+      if (state.mode === 'cron' && state.fixed) loadCron('快照恢复后进入定时任务页签');
+      else if (state.mode !== 'cron') log('恢复 ' + MODES.filter(function (m) { return m.key === state.mode; })[0].label + '页签', [PANE('batch/current')], '进入时取一次');
+    } else if (wasView === 'status') {
+      log('首轮加载', MAIN(false), '需求模块首轮主刷新');
+    }
+    if (wasOpen && wasView !== 'status') log('面板是临时层', [], '刷新后不自动打开全局面板，重开恢复筛选与搜索词');
+    render();
+  });
+
+  $('clear').addEventListener('click', function () { $('activity').innerHTML = ''; state.seq = 0; });
+
+  function setSeg(group, onId, ids, apply) {
+    ids.forEach(function (id) {
+      var b = $(id);
+      b.classList.toggle('on', id === onId);
+      b.setAttribute('aria-pressed', id === onId ? 'true' : 'false');
+    });
+    apply();
+    // 停在定时任务页签时切换接口结果：不离开页面，下一拍由轻量刷新反映变化
+    if (group === 'res' && state.fixed && state.view === 'runs' && state.mode === 'cron' && state.visitedCron) {
+      log('服务端状态变化', [], '定时任务接口下一次返回：' + (state.result === 'ok' ? '正常' : state.result === 'empty' ? '没有任务' : '读取失败') + '；点「推进一拍」看页面自己变化');
+      render();
+      return;
+    }
+    state.globalOpen = false; state.global = 'idle';
+    // 切版本或接口结果后回到初始画面，方便从头走一遍
+    pendingTimers.forEach(clearTimeout);
+    pendingTimers = [];
+    state.view = 'status'; state.mode = 'refine'; state.cron = 'idle'; state.cronData = null; state.visitedCron = false;
+    log('重新开始', [], '点顶栏「任务」，再点「定时任务」页签');
+    render();
+  }
+  $('modeOld').addEventListener('click', function () { setSeg('mode', 'modeOld', ['modeOld', 'modeNew'], function () { state.fixed = false; }); });
+  $('modeNew').addEventListener('click', function () { setSeg('mode', 'modeNew', ['modeOld', 'modeNew'], function () { state.fixed = true; }); });
+  $('resOk').addEventListener('click', function () { setSeg('res', 'resOk', ['resOk', 'resEmpty', 'resFail'], function () { state.result = 'ok'; }); });
+  $('resEmpty').addEventListener('click', function () { setSeg('res', 'resEmpty', ['resOk', 'resEmpty', 'resFail'], function () { state.result = 'empty'; }); });
+  $('resFail').addEventListener('click', function () { setSeg('res', 'resFail', ['resOk', 'resEmpty', 'resFail'], function () { state.result = 'fail'; }); });
+
+  render();
+})();
+</script>
+</body>
+</html>
