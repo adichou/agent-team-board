@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261211-006 界面演示 · 待人工确认面板（悬空项逐项作答）</title>
+<style>
+  /* 配色沿用看板主题变量（scripts/web/style.css）：浅色 / 深色跟随系统 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --confirming: #7c3aed;
+    --warn: #dc2626; --ok-bg: #ecfdf5; --ok-text: #047857;
+    --info-bg: #eff6ff; --info-text: #1d4ed8; --pending-bg: #fff4df;
+    --shadow: 0 1px 3px rgba(20,30,50,.08), 0 4px 14px rgba(20,30,50,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad;
+      --border: #263041; --primary: #3b82f6; --confirming: #a78bfa;
+      --warn: #f87171; --ok-bg: #0d2a1e; --ok-text: #4ade80;
+      --info-bg: #12233f; --info-text: #93c5fd; --pending-bg: #2d2410;
+      --shadow: 0 1px 3px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .demo-wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+  .demo-head { margin-bottom: 14px; }
+  .demo-head h1 { font-size: 17px; margin: 0 0 4px; }
+  .demo-head p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .demo-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px; align-items: center; }
+  .demo-toolbar span { color: var(--muted); font-size: 12.5px; margin-right: 2px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); overflow: hidden; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .panel-head .title { font-weight: 600; font-size: 14.5px; }
+  .chip { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px;
+    background: var(--pending-bg); color: var(--confirming); white-space: nowrap; }
+  .chip.resolved { background: var(--ok-bg); color: var(--ok-text); }
+  .panel-body { padding: 14px 16px 16px; }
+  .counts { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+  .background-line { background: var(--info-bg); color: var(--info-text); border-radius: 8px;
+    padding: 8px 12px; font-size: 13px; margin: 0 0 12px; }
+  fieldset.q { border: 1px solid var(--border); border-radius: 8px; margin: 0 0 12px; padding: 10px 12px 12px; }
+  fieldset.q.answered { border-color: var(--ok-text); }
+  legend { font-weight: 600; font-size: 13.5px; padding: 0 6px; }
+  legend .mark { color: var(--muted); margin-right: 4px; }
+  fieldset.q.answered legend .mark { color: var(--ok-text); }
+  legend .req { color: var(--warn); font-size: 12px; font-weight: 400; margin-left: 6px; }
+  .q-text { margin: 2px 0 8px; font-size: 13px; }
+  .opt { display: flex; gap: 8px; align-items: baseline; padding: 4px 2px; cursor: pointer; border-radius: 6px; }
+  .opt:hover { background: var(--bg); }
+  .opt small { color: var(--muted); }
+  .opt em.rec { color: var(--primary); font-style: normal; font-size: 12px; }
+  textarea.note { width: 100%; margin-top: 6px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text); padding: 6px 8px; font: inherit; resize: vertical; }
+  .field-note { display: block; margin-top: 12px; color: var(--muted); font-size: 12.5px; }
+  .field-note textarea { width: 100%; margin-top: 4px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text); padding: 6px 8px; font: inherit; resize: vertical; }
+  .panel-msg { min-height: 20px; margin: 10px 0 2px; font-size: 13px; }
+  .panel-msg.err { color: var(--warn); }
+  .panel-msg.ok { color: var(--ok-text); }
+  .panel-foot { padding: 10px 16px 14px; border-top: 1px solid var(--border); }
+  .guide { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+  .foot-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 6px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { opacity: .9; color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  /* 空态 / 加载态 */
+  .empty-box, .loading-box { text-align: center; padding: 42px 16px; color: var(--muted); }
+  .empty-box .icon { font-size: 30px; margin-bottom: 8px; }
+  .loading-box .spin { display: inline-block; width: 22px; height: 22px; border-radius: 50%;
+    border: 3px solid var(--border); border-top-color: var(--primary); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .state-tip { margin: 10px 2px 0; color: var(--muted); font-size: 12.5px; }
+  /* toast */
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    box-shadow: var(--shadow); border-radius: 8px; padding: 8px 16px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 86vw; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="demo-wrap">
+  <div class="demo-head">
+    <h1>待人工确认面板 · 悬空项逐项作答（REQ-20261211-006 界面演示）</h1>
+    <p>复用现有「待人工确认」面板：Agent 把悬空的待确认项（PEND）与未覆盖范围（UC）声明为确认问题，用户逐项作答。本页为静态演示，数据不落盘、不发请求。</p>
+  </div>
+
+  <div class="demo-toolbar" id="demoToolbar">
+    <span>演示状态切换：</span>
+    <button type="button" class="btn" data-state="normal">正常态（逐项作答）</button>
+    <button type="button" class="btn" data-state="empty">空态（无待确认事项）</button>
+    <button type="button" class="btn" data-state="loading">加载态（拉取确认详情）</button>
+    <button type="button" class="btn" data-state="loading-fail">加载失败（可重试）</button>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <span class="title">待人工确认 · 第 1 轮</span>
+      <span class="chip" id="stateChip">等待作答</span>
+    </div>
+    <div class="panel-body" id="panelBody">
+      <p class="background-line" id="backgroundLine">背景：分析发现 1 处同根因关联缺陷与 1 项未覆盖范围，需要你逐项拍板；答案将回传条目继续分析。</p>
+      <p class="counts" id="countsLine">问题 3 项 · 已答 0 · 必答未答 3</p>
+
+      <fieldset class="q" id="q1">
+        <legend><span class="mark">○</span>q1 · PEND-01：同根因关联缺陷是否一并修复？<span class="req">必答</span></legend>
+        <div class="q-text">「去新建会话」入口在 AI 测试模式下取不到提示词，与本单缺陷同根因。三种出路：</div>
+        <label class="opt"><input type="radio" name="cq-q1" value="已答复并落实：随本单一并修复">
+          <span>已答复并落实——随本单一并修复 <em class="rec">（推荐）</em><small>——同根因，随本单修复成本最低</small></span></label>
+        <label class="opt"><input type="radio" name="cq-q1" value="另立单：登记新条目排期修复">
+          <span>另立单——登记新条目排期修复<small>——本单范围保持最小</small></span></label>
+        <label class="opt"><input type="radio" name="cq-q1" value="不处理">
+          <span>不处理——保留问题并写明原因</span></label>
+        <textarea class="note" rows="2" data-cq="q1" placeholder="选择方案，可在此补充意见"></textarea>
+      </fieldset>
+
+      <fieldset class="q" id="q2">
+        <legend><span class="mark">○</span>q2 · PEND-02：发现的小问题是否另立单处理？<span class="req">必答</span></legend>
+        <div class="q-text">分析中发现「加载答案」按钮在窄屏下换行拥挤，与本单目标无关。处理方式：</div>
+        <label class="opt"><input type="radio" name="cq-q2" value="另立单：登记界面小问题单">
+          <span>另立单——登记界面小问题单 <em class="rec">（推荐）</em><small>——与本单无关，单独排期</small></span></label>
+        <label class="opt"><input type="radio" name="cq-q2" value="不处理">
+          <span>不处理——保留问题并写明原因</span></label>
+        <textarea class="note" rows="2" data-cq="q2" placeholder="选择方案，可在此补充意见"></textarea>
+      </fieldset>
+
+      <fieldset class="q" id="q3">
+        <legend><span class="mark">○</span>q3 · UC-01：未覆盖范围「项目列表随看板下发」做还是不做？<span class="req">必答</span></legend>
+        <div class="q-text">本单未覆盖「项目列表随看板下发」能力。给出结论后：做——转成规格并配用例；不做——保留在未覆盖范围并写明原因。</div>
+        <label class="opt"><input type="radio" name="cq-q3" value="做：转成规格">
+          <span>做——转成规格<small>——在补充意见里写明转入的规格编号（转 SPEC-xx）</small></span></label>
+        <label class="opt"><input type="radio" name="cq-q3" value="不做">
+          <span>不做——保留在未覆盖范围 <em class="rec">（推荐）</em><small>——当前看板形态暂不需要</small></span></label>
+        <textarea class="note" rows="2" data-cq="q3" placeholder="做：注明转入规格编号（如 转 SPEC-05）；不做：写明原因"></textarea>
+      </fieldset>
+
+      <label class="field-note">处理说明（保持挂起时记录）
+        <textarea rows="2" placeholder="可留空"></textarea>
+      </label>
+      <p class="panel-msg" id="panelMsg"></p>
+    </div>
+    <div class="panel-foot" id="panelFoot">
+      <p class="guide">保存草稿＝暂存作答，不确认不续跑 · 确认并继续＝答案回传当前条目继续分析，未决问题清零才处理下一条</p>
+      <div class="foot-row">
+        <button type="button" class="btn" id="copyBtn">复制问题与背景</button>
+        <button type="button" class="btn" id="loadBtn">加载答案</button>
+        <button type="button" class="btn" id="failBtn">模拟服务失败</button>
+        <button type="button" class="btn" id="keepBtn">保持挂起</button>
+        <button type="button" class="btn" id="draftBtn">保存草稿</button>
+        <button type="button" class="btn primary" id="continueBtn">确认并继续</button>
+      </div>
+    </div>
+  </div>
+  <p class="state-tip" id="stateTip">当前演示：正常态。逐项作答后「保存草稿」暂存；必答齐全后「确认并继续」成功。点「确认并继续」但有空题可看到失败态拦截；「模拟服务失败」演示请求失败时已填内容保留。</p>
+</div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var QUESTIONS = [
+    { id: 'q1', pend: 'PEND-01', text: '同根因关联缺陷是否一并修复？', required: true },
+    { id: 'q2', pend: 'PEND-02', text: '发现的小问题是否另立单处理？', required: true },
+    { id: 'q3', pend: 'UC-01', text: '未覆盖范围「项目列表随看板下发」做还是不做？', required: true }
+  ];
+  var DEMO_ANSWERS = {
+    q1: '已答复并落实：随本单一并修复',
+    q2: '另立单：登记界面小问题单',
+    q3: '不做：当前看板形态暂不需要下发能力，保留在未覆盖范围'
+  };
+  var panel = document.getElementById('panelBody');
+  var msg = document.getElementById('panelMsg');
+  var toast = document.getElementById('toast');
+  var chip = document.getElementById('stateChip');
+  var tip = document.getElementById('stateTip');
+  var toastTimer = null;
+
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2400);
+  }
+  function say(text, kind) {
+    msg.textContent = text || '';
+    msg.className = 'panel-msg' + (kind ? ' ' + kind : '');
+  }
+  function answeredOf(q) {
+    var picked = document.querySelector('input[name="cq-' + q.id + '"]:checked');
+    var note = document.querySelector('[data-cq="' + q.id + '"]');
+    return (picked && picked.value) || (note && note.value.trim()) || '';
+  }
+  function refresh() {
+    var answered = 0, missing = [];
+    QUESTIONS.forEach(function (q) {
+      var box = document.getElementById(q.id);
+      var has = Boolean(answeredOf(q));
+      box.classList.toggle('answered', has);
+      box.querySelector('.mark').textContent = has ? '✓' : '○';
+      if (has) answered++; else missing.push(q.id);
+    });
+    document.getElementById('countsLine').textContent =
+      '问题 ' + QUESTIONS.length + ' 项 · 已答 ' + answered + ' · 必答未答 ' + missing.length;
+    return missing;
+  }
+  panel.addEventListener('change', function () { refresh(); say(''); });
+  panel.addEventListener('input', function () { refresh(); });
+
+  document.getElementById('draftBtn').addEventListener('click', function () {
+    var missing = refresh();
+    if (missing.length) say('草稿已保存（缺 ' + missing.join('、') + '）：保存草稿不解除阻塞');
+    else say('草稿已保存：必答已齐，可「确认并继续」', 'ok');
+  });
+  document.getElementById('continueBtn').addEventListener('click', function () {
+    var missing = refresh();
+    if (missing.length) {
+      say('必答项未完成（缺 ' + missing.join('、') + '）：完成作答后才能确认并继续', 'err');
+      return;
+    }
+    chip.textContent = '已确认续跑';
+    chip.classList.add('resolved');
+    QUESTIONS.forEach(function (q) {
+      var box = document.getElementById(q.id);
+      box.classList.add('answered');
+      box.querySelector('.mark').textContent = '✓';
+      box.querySelectorAll('input,textarea').forEach(function (el) { el.disabled = true; });
+    });
+    ['continueBtn', 'draftBtn', 'loadBtn', 'failBtn'].forEach(function (id) {
+      document.getElementById(id).disabled = true;
+    });
+    say('确认成功：答案将回传条目继续分析，悬空项已清零', 'ok');
+    showToast('已确认续跑：答案回传 REQ-20261211-006 继续分析');
+  });
+  document.getElementById('keepBtn').addEventListener('click', function () {
+    showToast('已保持挂起：作答留档，队列保持暂停，稍后再来');
+  });
+  document.getElementById('failBtn').addEventListener('click', function () {
+    say('确认失败：服务暂时不可用（模拟），已保留你的作答内容，可直接重试', 'err');
+  });
+  document.getElementById('loadBtn').addEventListener('click', function () {
+    QUESTIONS.forEach(function (q) {
+      var radio = document.querySelector('input[name="cq-' + q.id + '"][value="' + DEMO_ANSWERS[q.id].split('：')[0] + '：' + DEMO_ANSWERS[q.id].split('：')[1] + '"]');
+      if (radio) radio.checked = true;
+      var note = document.querySelector('[data-cq="' + q.id + '"]');
+      if (note && !note.value) note.value = '（演示答复）按选项作答';
+    });
+    refresh();
+    showToast('已从问题文件加载 3 项答复，保存草稿或确认并继续后生效');
+  });
+  document.getElementById('copyBtn').addEventListener('click', function () {
+    var lines = ['待人工确认 · 第 1 轮', '背景：分析发现 1 处同根因关联缺陷与 1 项未覆盖范围。'];
+    QUESTIONS.forEach(function (q) {
+      lines.push(q.id + ' · ' + q.pend + '：' + q.text + '　当前答复：' + (answeredOf(q) || '（未答）'));
+    });
+    var text = lines.join('\n');
+    var done = function () { showToast('已复制标题、背景、问题和当前答复，可贴给 Agent 分析'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done);
+    else done();
+  });
+
+  /* 状态切换：正常 / 空 / 加载 / 加载失败 */
+  var toolbar = document.getElementById('demoToolbar');
+  function setToolbarActive(state) {
+    toolbar.querySelectorAll('button').forEach(function (b) {
+      b.classList.toggle('primary', b.getAttribute('data-state') === state);
+    });
+  }
+  function renderNormal() {
+    chip.textContent = '等待作答';
+    chip.classList.remove('resolved');
+    tip.textContent = '当前演示：正常态。逐项作答后「保存草稿」暂存；必答齐全后「确认并继续」成功。点「确认并继续」但有空题可看到失败态拦截；「模拟服务失败」演示请求失败时已填内容保留。';
+    panel.style.display = '';
+    document.getElementById('panelFoot').style.display = '';
+    panel.innerHTML = panel.dataset.normalHtml;
+    ['q1', 'q2', 'q3'].forEach(function (id) {
+      var box = document.getElementById(id);
+      if (!box) return;
+      box.querySelectorAll('input,textarea').forEach(function (el) { el.disabled = false; });
+    });
+    ['continueBtn', 'draftBtn', 'loadBtn', 'failBtn'].forEach(function (id) {
+      document.getElementById(id).disabled = false;
+    });
+    chip.classList.remove('resolved'); chip.textContent = '等待作答';
+    say(''); refresh();
+  }
+  function renderEmpty() {
+    chip.textContent = '无待确认事项';
+    chip.classList.remove('resolved');
+    tip.textContent = '当前演示：空态。条目没有悬空待确认项、未覆盖范围也无缺结论项时，确认列表不出现该条目，refine done 照常完成、不增加作答负担。';
+    panel.style.display = '';
+    document.getElementById('panelFoot').style.display = 'none';
+    panel.innerHTML = '<div class="empty-box"><div class="icon">✅</div>没有待人工确认的分析<br><small>文档无「结论：待答复」登记项，未覆盖范围均有用户结论，完成回执照常通过。</small></div>';
+    say('');
+  }
+  function renderLoading(fail) {
+    chip.textContent = fail ? '加载失败' : '加载中…';
+    chip.classList.remove('resolved');
+    tip.textContent = fail
+      ? '当前演示：加载失败态。拉取确认详情失败时给出原因与重试入口，不静默空白。'
+      : '当前演示：加载态。打开面板拉取确认详情时显示加载中。';
+    panel.style.display = '';
+    document.getElementById('panelFoot').style.display = 'none';
+    if (fail) {
+      panel.innerHTML = '<div class="empty-box"><div class="icon">⚠️</div>确认详情加载失败：服务暂时不可用<br><small>已保留面板上次内容，可点击重试。</small><div style="margin-top:12px"><button type="button" class="btn primary" id="retryBtn">重试</button></div></div>';
+      document.getElementById('retryBtn').addEventListener('click', function () {
+        renderLoading(false);
+        setTimeout(function () { renderNormal(); showToast('已重新加载确认详情'); }, 900);
+      });
+    } else {
+      panel.innerHTML = '<div class="loading-box"><span class="spin"></span><br><br>正在加载确认详情…</div>';
+    }
+    say('');
+  }
+  panel.dataset.normalHtml = panel.innerHTML;
+  toolbar.addEventListener('click', function (e) {
+    var state = e.target.getAttribute('data-state');
+    if (!state) return;
+    setToolbarActive(state);
+    if (state === 'normal') renderNormal();
+    else if (state === 'empty') renderEmpty();
+    else if (state === 'loading') renderLoading(false);
+    else if (state === 'loading-fail') renderLoading(true);
+  });
+  refresh();
+})();
+</script>
+</body>
+</html>
