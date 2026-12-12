@@ -18,7 +18,7 @@ function f_applicationActions() {
     toast: (...args) => f_toast(...args),
     renderHolds: (...args) => f_renderHolds(...args),
     renderBatchDrawer: (...args) => f_renderBatchDrawer(...args),
-    refreshCronTasks: (...args) => f_refreshCronTasks(...args),
+    refreshCronTasks: (...args) => f_refreshCronTasks(...args), // BUG-20261212-006：任务页签 / 轻量节拍进入定时任务页签的取数入口
     renderProjScanBar: (...args) => f_renderProjScanBar(...args),
     renderProjPanelList: (...args) => f_renderProjPanelList(...args),
     projNotice: (...args) => f_projNotice(...args),
@@ -5570,7 +5570,7 @@ function f_renderCronPanel() {
   }
   const tasks = data.tasks || [];
   if (data.error) {
-    return `<section class="cron-panel">${head}${form}<div class="notice warn">定时任务读取失败：${f_esc(data.error)}（随轮询自动重试）</div></section>`;
+    return `<section class="cron-panel">${head}${form}<div class="notice warn">定时任务读取失败：${f_esc(data.error)}（随自动刷新重试，也可重新进入页签后重试）</div></section>`;
   }
   const rows = tasks.map((t) => f_cronTaskGroupHtml(t)).join('');
   const list = tasks.length

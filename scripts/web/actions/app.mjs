@@ -231,6 +231,7 @@ function f_createAppActions(components) {
     clearSearch,
     syncSearchClearBtn,
     refreshGlobal,
+    refreshCronTasks,
     renderGlobalView,
     showGlobalPanel,
     hideGlobalPanel,
@@ -368,9 +369,13 @@ function f_createAppActions(components) {
         await refreshRefine();
         return;
       }
-      // REQ-20261030-001 定时任务面板：数据由轮询的 refreshCronTasks 刷新（board.mjs），
-      // 不走批量数据链——不可像旧入口归一那样把模式强写回 develop（会顶掉 cron 页签）
+      // REQ-20261030-001 定时任务面板：数据经 refreshCronTasks 拉取（签名剪枝），不走批量数据链
+      // ——不可像旧入口归一那样把模式强写回 develop（会顶掉 cron 页签）。
+      // BUG-20261212-006：进入页签（点页签 / 离开再回来 / 刷新恢复）与停留期间的轻量节拍
+      // 都走到这里，必须自己取数——主刷新链离开需求模块后已停拍（REQ-20261211-009 SPEC-03），
+      // 不再替本页签兜底；读取失败由面板自己的失败提示呈现，不弹 toast。
       if (state.batch.mode === 'cron') {
+        await refreshCronTasks();
         return;
       }
       // 批量开发（develop；旧 'zcode' 入口已归一；REQ-20260911-010：'commit' 面板已回退；
