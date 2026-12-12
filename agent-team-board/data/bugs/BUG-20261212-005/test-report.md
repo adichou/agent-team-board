@@ -31,8 +31,13 @@ ok 1 - 服务运行中错过定时发布触发点时留痕原因不断言服务�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T07:10:29.163Z · /Users/adichou/Documents/src/agent-team-board · e11c8252aaaeae7f794034fa9e58497bf2ce4de5 · `node --test --test-name-pattern ^(?:服务运行中错过定时发布触发点时留痕原因不断言服务未运行)$ scripts/tests/ui/build/scheduled-release-skip-reason-bug-20261212-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 服务运行中错过定时发布触发点时留痕原因不断言服务未运行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261212-005/1797059225245-494cfe78`。
