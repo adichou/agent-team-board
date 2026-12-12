@@ -96,6 +96,13 @@ function f_installSyncNodeStub() {
 }
 
 // 私有：创建 Git 看板和两份认领时已有的样本测试。样本用例只作为上报检查的输入。
+// 私有：把样例项目的开发并发度固定为 1（REQ-20261212-001 起缺省为 3：并发模式下上报不再当场合回）。
+// 本文件验证的是并发度 = 1 的现行收口流程，显式固定后不受缺省值影响。
+function f_pinDevConcurrency() {
+  fs.mkdirSync(`${f_BOARD}/runtime/dispatch`, { recursive: true });
+  fs.writeFileSync(`${f_BOARD}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, counters: { batch: 0, run: 0 }, codex: { devConcurrency: 1 } }));
+}
+
 function f_world(t) {
   fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
   child.t_mock();
@@ -103,6 +110,7 @@ function f_world(t) {
   t_installGit();
   f_installSyncNodeStub();
   t.after(() => { child.t_unmock(); fs.t_unmock(); });
+  f_pinDevConcurrency();
   i_seedLedgerItem(f_ROOT, { id: f_ID, title: '库存验收' });
   fs.mkdirSync(`${f_BOARD}/runtime/tasks`, { recursive: true });
   fs.writeFileSync(`${f_BOARD}/runtime/tasks/settings.json`, JSON.stringify({ refine: { autoPlanAfterDone: true } }));

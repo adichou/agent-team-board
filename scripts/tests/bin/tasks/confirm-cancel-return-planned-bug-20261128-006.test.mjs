@@ -104,12 +104,22 @@ function f_mountWorld() {
 }
 
 // 私有：新建一个内存卷项目——项目根先在卷内建好（atb init 需要项目根存在），再经 CLI 入口初始化
+// 私有：把样例项目的开发并发度固定为 1（REQ-20261212-001 起缺省为 3：并发模式下在途不再互斥）。
+// 本文件验证挂起记录作废与队列派发，在途互斥的护栏只在并发度 = 1 下成立，显式固定后不受缺省值影响。
+function f_pinDevConcurrency(p) {
+  const dir = path.join(p.dataDir, 'runtime', 'dispatch');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ version: 1, counters: { batch: 0, run: 0 }, codex: { devConcurrency: 1 } }));
+}
+
 async function f_mkProject() {
   f_mountWorld();
   const root = path.join('/mock', 'atb-bug-20261128-006', `p${++f_projectSeq}`);
   fs.mkdirSync(root, { recursive: true });
   await f_atb({ root }, ['init']);
-  return { root, dataDir: path.join(root, 'agent-team-board') };
+  const project = { root, dataDir: path.join(root, 'agent-team-board') };
+  f_pinDevConcurrency(project);
+  return project;
 }
 
 // 建条目并一路人工置为已计划（与看板「接受 → 移入计划」等价）
