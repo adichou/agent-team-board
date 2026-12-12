@@ -35,8 +35,17 @@ ok 5 - SC-09 英文界面下重新进计划的停放条目标注为 Parked
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T18:17:18.445Z · /Users/adichou/Documents/src/agent-team-board · 61965d56d3de75652877da923a8ce5a68eb2a6b0 · `node --test --test-name-pattern ^(?:SC-01 交回分析后重新进入计划，卡片只标注「已停放」|SC-02 条目移入计划后无需重载，轮询后卡片即显示「已停放」|SC-03 重新进计划后被移出计划，卡片仍只标注「已停放」|SC-05 重新进计划后详情抽屉仍能看到完整交回原因|SC-09 英文界面下重新进计划的停放条目标注为 Parked)$ scripts/tests/ui/requirements/parked-return-flag-bug-20261212-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 交回分析后重新进入计划，卡片只标注「已停放」
+ok 2 - SC-02 条目移入计划后无需重载，轮询后卡片即显示「已停放」
+ok 3 - SC-03 重新进计划后被移出计划，卡片仍只标注「已停放」
+ok 4 - SC-05 重新进计划后详情抽屉仍能看到完整交回原因
+ok 5 - SC-09 英文界面下重新进计划的停放条目标注为 Parked
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261212-001/1797099342742-e8a27d45`。
