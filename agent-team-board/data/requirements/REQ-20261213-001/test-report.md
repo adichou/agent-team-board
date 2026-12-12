@@ -31,8 +31,13 @@ ok 1 - REQ-20261213-001 文件级浏览器全局
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T17:36:34.609Z · /Users/adichou/Documents/src/agent-team-board · 2584ffe3ba15be23188b6c35c56760051dacc353 · `node --test --test-name-pattern ^(?:REQ-20261213-001 文件级浏览器全局)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - REQ-20261213-001 文件级浏览器全局
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261213-001/1797096900695-5a0c10f1`。
