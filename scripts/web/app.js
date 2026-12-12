@@ -303,6 +303,12 @@ const state = window.ATBActions?.app?.createState() || {};
 //   invalid        —— 目录存在但不再是有效工作区：提示 + 路径，仍可切回
 // 收口待处理且 dev 已在合回提交之后前进（修复已入库）时，多一个「在当前 dev 上重新复验」入口
 //（BUG-20261129-008）；目标分支没有被任何目录检出时拿不到当前提交，按钮置灰并说明原因。
+// BUG-20261212-001：详情抽屉停放提示条的覆盖面——交回分析停放的条目（工作区原因以
+// 「交回分析：」开头，三个交回通道同形）。其余停放沿用现状，见 f_wtNoticeHtml 内注释。
+function f_wtParkedNoticeApplies(it) {
+  return it.worktree?.state === 'parked' && String(it.worktree.reason || '').startsWith('交回分析：');
+}
+
 function f_wtNoticeHtml(it) {
   if (it.worktree?.state === 'cleanup-pending') {
     const title = it.worktree.verificationPending ? '已合回，收口待处理' : '已合回，清理待处理';
@@ -339,6 +345,18 @@ function f_wtNoticeHtml(it) {
       );
     }
     return standard();
+  }
+  // BUG-20261212-001：交回分析停放的工作区在详情顶部提示条说明「已停放」并给出完整交回原因
+  // ——此前这类停放打开详情没有任何位置显示原因，交回原因只能在卡片悬停提示里看到（README
+  // EXPECT-02）。受阻、失败、「清理记录已解除」等其余停放沿用现状（REQ-20261125-005 SC-37
+  // 已确认停放工作区打开详情显示在途内容提示条；BUG-20261204-004 SC-11 已确认解除后详情
+  // 不再有任何提示条），不新增停放提示。橙色警示条沿用现有提示条样式；原因是用户或 Agent
+  // 写的数据原样显示不翻译（带原因的整句进动态词条，纯标题句进静态词条）；原因读不到
+  // 时只显示标题句、不留空白行；目录已失效仍显示（原因来自工作区记录，不依赖目录存在）。
+  if (f_wtParkedNoticeApplies(it)) {
+    const reason = String(it.worktree.reason || '');
+    const wtPath = String(it.worktree.path || '');
+    return `<div class="notice warn wt-notice" data-wt-notice="parked">工作区已停放${reason ? `：${f_esc(reason)}` : ''}${wtPath ? `<div class="wt-path mono small">${f_esc(wtPath)}</div>` : ''}</div>`;
   }
   const notice = f_wtDrawerState.notice;
   if (!notice || f_wtDrawerState.id !== it.id) return '';
@@ -1819,10 +1837,15 @@ function f_wtFlagHtml(it) {
   const hoverPath = `工作区路径：${String(w.path || '')}`;
   if (w.state === 'parked') {
     const reason = String(w.reason || '');
+    // BUG-20261212-001：交回分析后条目重新进过计划（服务端按状态历史算好的 returnReplanned）
+    // 时，这次交回已被重新分析处理过，标注只显示「已停放」、不再带「交回分析：<原因>」——
+    // 之后被移出计划也保持；刚交回、受阻、失败等其余停放照旧带原因。完整原因仍在悬停提示
+    // 与详情抽屉的停放提示条里，工作区记录本身不改写。
+    const replanned = w.returnReplanned === true;
     // 原因全文进入 DOM 文本：视觉截断交给 .wt-flag 的 CSS 收缩省略（BUG-20261126-008），
     // 完整原因与工作区路径仍在悬停提示里。此前 JS 侧再截 17 字会把「清理记录已解除：<原因>」
     // 截到看不到解除原因（BUG-20261204-004 第二轮，SC-27）。
-    return `<span class="flag hold-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(`已停放：${reason || '（无原因）'}；${hoverPath}`)}" data-wt-open="${idAttr}">已停放${reason ? ` · ${f_esc(reason)}` : ''}</span>`;
+    return `<span class="flag hold-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(`已停放：${reason || '（无原因）'}；${hoverPath}`)}" data-wt-open="${idAttr}">已停放${reason && !replanned ? ` · ${f_esc(reason)}` : ''}</span>`;
   }
   if (w.state === 'cleanup-pending') {
     return `<span class="flag confirm-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(w.reason || '')}">已合回，清理待处理</span>`;
@@ -3345,8 +3368,9 @@ function f_renderDrawer() {
   const wtViewing = f_wtDrawerState.source === 'worktree';
   // BUG-20261126-004：有效工作区的完整路径只展示一处——顶部提示条（active）已显示路径时
   // 基本信息不再重复；目录已删除、失效或等待清理时不占「工作区」字段，也不提供复制入口。
+  // BUG-20261212-001：交回分析停放的提示条同样带完整路径，这类条目的路径固定在提示条展示。
   const wtInfoPath = f_wtUsablePath(it);
-  const wtPathAtTop = f_wtDrawerState.id === it.id && f_wtDrawerState.notice === 'active';
+  const wtPathAtTop = f_wtDrawerState.id === it.id && (f_wtDrawerState.notice === 'active' || f_wtParkedNoticeApplies(it));
   f_applicationActions().app.normalizeDrawerTab(state.drawer.tab);
   const tab = state.drawer.tab;
   drawer.innerHTML = `
