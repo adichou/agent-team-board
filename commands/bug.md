@@ -1,10 +1,10 @@
 ---
 description: 报告并登记一个新 Bug（BUG）
 argument-hint: <Bug 描述>
-skills: agent-team-board
+skills: atb-req
 ---
 
-按 `agent-team-board` skill 的数据规范登记 Bug，Bug 描述取自用户本条输入
+按 [atb-req](../skills/atb-req/SKILL.md) skill 的数据规范登记 Bug，Bug 描述取自用户本条输入
 （`/bug` 后的参数；未给出则先向用户询问，不要自行编造）：
 
 步骤：
@@ -17,4 +17,4 @@ skills: agent-team-board
 > 引入来源**不在登记阶段填写**——登记时缺陷通常尚未定位。创建时生成的 design.md 已带「引入来源（源单）」节，
 > 可暂空或写「未定位（排查过程：…）」。归因在修复阶段（`/dev`）完成：在 Bug README 开头头部元信息区补写
 > `- 引入来源：REQ-… / BUG-… / 未定位（排查过程：…）` 行（「创建」行之前、第一屏即见），详述写入 design.md
-> 「引入来源（源单）」节，并遵守 ID 核验与「未定位须附排查过程」规则（见 /dev 流程与 skill 数据规范）。
+> 「引入来源（源单）」节，并遵守 ID 核验与「未定位须附排查过程」规则（见 /dev 流程与 atb-req skill 数据规范）。

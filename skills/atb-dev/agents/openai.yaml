@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI 开发（需求 / Bug）"
+  short_description: "按确认规格开发与修复 Bug，保持 UI 样式一致，按 litenvi 引入状态分 v1 / v2 验证"
+  default_prompt: "使用 $atb-dev 的通用要求实现当前需求或修复 Bug：保持 UI 样式一致、验证标准不变和文档易读；项目已引入 litenvi 时读 v2.md 只跑 lint 与本单关联用例，未引入时读 v1.md 先补用例跑红。"

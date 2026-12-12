@@ -1,10 +1,10 @@
-# Swift 分析装配
+# Swift 技术栈装配（分析侧）
 
 读取项目 Package.swift 或 Xcode 包依赖、实际 scheme/test plan 和当前 `litenvi-swift` README/Tutorial。若环境有 `ut-swift` skill，编写测试前先读；关键边界如下，不依赖另一台开发机的安装路径。
 
 ## 依赖与测试目标
 
-- 通过 SwiftPM 引入真实 `litenvi-swift`，沿用已锁定来源或核验新版本。按实际需要将 `FileSystem`、`CommandProvider`、`TaskLauncher`、`ViewInspectorMgr` 等 product 链接到正确 target，不臆造已删除的 product。
+- 通过 SwiftPM 引入真实 `litenvi-swift`：优先复用项目已声明的依赖；没有时核验可用的本地项目来源或其公开仓库地址，更新 Package.swift 依赖声明与 Package.resolved，按实际需要将 `FileSystem`、`CommandProvider`、`TaskLauncher`、`ViewInspectorMgr` 等 product 链接到正确 target，不臆造已删除的 product，不复制库源码，不写死另一台开发机的路径。依赖来源必须在目标项目可解析，解析失败如实报告。
 - 非 UI 业务测试优先用不依赖宿主 App 的测试 target。SwiftUI ViewInspector 行为测试在同进程中触发控件事件，不需要为此启动真实 App 窗口。
 - 从实际 scheme 和 test plan 确认用例归属；不要按文件名猜 scheme。记录可复现的测试过滤命令，混合项目分别列 Node 和 Swift 的范围。
 
