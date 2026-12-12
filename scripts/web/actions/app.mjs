@@ -1156,6 +1156,11 @@ function f_createAppActions(components) {
     state.project = bootActions.resolveInitialProject(urlParams, h);
     renderProjectSel(); // 数据（或失败态）一到即渲染，不排队等首轮 poll 与快照恢复
     window.ATBActions.project.rememberProjectChoice(state.project);
+    // BUG-20261211-002：反馈入口显隐按「当前项目是否 ATB 项目」判定，而首帧注册表重拉发生在
+    // 项目定位之前（state.project 尚未就绪，atbRoots 判定拿不到当前项目）——深链直开 ATB 项目
+    // 自身时入口会先错误显示。项目落定后按同一健康载荷补一次显隐刷新；项目切换链路本就随
+    // 注册表重拉刷新，不受影响。
+    projectComponents().renderFeedbackEntry(h);
     // REQ-20260907-004：深链兼容五个模块；无旧深链默认进入需求列表。
     // BUG-20260910-004：旧 view=global 深链仍有效——经 setView 收敛为打开全局任务面板（不切换模块）。
     // REQ-20260910-001：显式深链是用户意图，模块级优先于刷新快照（快照只补模块内浏览状态），

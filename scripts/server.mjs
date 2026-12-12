@@ -67,7 +67,7 @@ import { i_handleCaseApiRoutes } from './lib/case-routes.mjs';
 import { i_handleDemoEmbedApiRoutes } from './lib/demo-embed-routes.mjs';
 // BUG-20261211-003 项目深链解析收敛：注册表基础读写与 ?project= 唯一判定收进共享模块，
 // server.mjs 宽口径与三个严口径路由模块不再各判各的（已移出项目统一拒绝）
-import { i_assertProjectAllowedByMode, i_loadProjectRegistry, i_registerProject as i_registerProjectBase, i_removedProjects, i_resolveProjectDeepLink, i_saveProjectRegistry, i_setProjectResolveMode } from './lib/project-resolve.mjs';
+import { i_assertProjectAllowedByMode, i_isAtbProjectRoot, i_loadProjectRegistry, i_registerProject as i_registerProjectBase, i_removedProjects, i_resolveProjectDeepLink, i_saveProjectRegistry, i_setProjectRegistryPath, i_setProjectResolveMode } from './lib/project-resolve.mjs';
 import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
 // REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
@@ -91,7 +91,9 @@ const SERVER_PID = process.pid; // 实例身份在启动时固定，与 startedA
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const ATB_CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'atb.mjs'); // 看板服务下发给 Agent 的提示词中的统一回执 CLI（绝对路径）
 // BUG-20261211-003：注册表路径随 lib/project-resolve.mjs 逐请求解析（原模块加载期常量退场，
-// 与三个路由模块共用同一份 i_projectRegistryPath 口径）
+// 与三个路由模块共用同一份 i_projectRegistryPath 口径；BUG-20261211-002 复工合并：本文件装配
+// 期把入口 env 的 ATB_REGISTRY 注入 lib 作请求期回退——spawn 出的看板请求期读不到入口 env，
+// 详见 lib 同名注释）
 // REQ-20261126-002 反馈渠道：看板服务日志路径——serve 守护 spawn 经 ATB_SERVICE_LOG 传入
 // （--log 指定值或缺省 /tmp/agent-team-board.log），直接启动 server.mjs 的少见路径用同一缺省值。
 const SERVICE_LOG_PATH = process.env.ATB_SERVICE_LOG || '/tmp/agent-team-board.log';
@@ -113,6 +115,9 @@ const SERVER_MODE = (() => {
 // BUG-20261211-003：模式结论装配期注入 lib/project-resolve——?project= 深链、/api/register、
 // /api/init 的模式闸门与宽口径共用同一份结论（路由模块不按各自模块路径重复判定）。
 i_setProjectResolveMode(SERVER_MODE);
+// BUG-20261211-002 复工合并：注册表路径装配期注入 lib/project-resolve（入口加载期 spawn env
+// 可见、请求期 handler 读不到——与模式结论同一装配口径；每个服务实例注入自己的 ATB_REGISTRY）。
+i_setProjectRegistryPath(process.env.ATB_REGISTRY);
 
 // REQ-20260908-004：回退 CI Board 的端口持久化，端口恢复 ATB_PORT 环境变量 > 模式缺省值
 //（REQ-20261206-002：beta 7777 / default 8888——serve 经 ATB_PORT 显式传入守护进程，此处
@@ -302,24 +307,47 @@ function f_unregisterProject(root) {
   f_saveRegistry(reg);
 }
 
+// BUG-20261211-002：默认项目解析与下发列表同一口径——默认模式跳过 agent-team-board 项目
+// （过滤只作用于解析结果，不读写注册表文件）；beta 模式原样取第一个。注册表非空但全部被
+// 模式过滤时返回 null（不回播启动目录、不写注册表，交由无项目空态通道承接）；注册表为空
+// 的播种路径沿用既有行为，启动目录不满足模式口径时同样保持空态。
 function f_defaultProjectRoot() {
   const reg = f_loadRegistry();
-  if (reg.projects.length) return reg.projects[0];
+  const visible = f_visibleProjectsByMode();
+  if (visible.length) return visible[0];
+  if (reg.projects.length) return null;
   const seeded = f_realPath(path.resolve(cwd));
   if (f_removedProjects(reg).includes(seeded)) return null; // 启动目录已被用户移出：保持空态，不回播
+  if (SERVER_MODE !== 'beta' && f_isAtbProjectRoot(seeded)) return null; // 默认模式启动目录是 agent-team-board 本体：保持空态
   f_registerProject(seeded);
   return seeded;
 }
 
-// ---------- REQ-20261206-002 模式项目闸门 ----------
+// ---------- REQ-20261206-002 模式项目闸门（BUG-20261211-002 调整 beta 项目范围） ----------
 // agent-team-board 项目 = 项目根 package.json 的 name 字段为 agent-team-board（源码检出即满足）；
 // package.json 缺失 / 不可读 / 解析失败一律按普通项目处理。判定失败极端情况按默认模式兜底，
 // 不拒启动（模式本身在启动时已兜底为 default，此处仅按结论分流）。
 // BUG-20261211-003：判定实现（含目录判定与模式结论）收进 lib/project-resolve.mjs，
 // ?project= 深链与显式导入（/api/register、/api/init）共用一份口径。
 
-// 私有：导入类入口（/api/register、/api/init）按模式分流——
-// beta 模式仅支持 agent-team-board 项目；默认模式不收 agent-team-board 项目（普通项目不受影响）。
+// 私有：目录是否为 agent-team-board 项目（BUG-20261211-003：判定收进 lib/project-resolve.mjs，
+// 本文件薄代理保持既有调用点不变）。
+function f_isAtbProjectRoot(root) {
+  return i_isAtbProjectRoot(root);
+}
+
+// 私有：下发列表按模式过滤（BUG-20261211-002）——beta 模式可查看和使用所有项目，原样全列；
+// 默认模式不含 agent-team-board 项目。只作用于下发结果（/api/health 的 projects 与默认项目
+// 解析），不增删注册表文件 projects 与 removed，切换回 beta 后全部项目照常列出。
+function f_visibleProjectsByMode() {
+  const projects = f_loadRegistry().projects;
+  if (SERVER_MODE === 'beta') return projects;
+  return projects.filter((root) => !f_isAtbProjectRoot(root));
+}
+
+// 私有：导入类入口（/api/register、/api/init、?project= 深链）按模式分流——判定与模式结论
+// 均收进 lib/project-resolve.mjs 唯一实现（BUG-20261211-003），beta 项目范围放开与默认模式
+// 拒绝 agent-team-board 项目的语义（BUG-20261211-002）在 lib 同一闸门生效。
 // 抛 i_AtbError → 统一 400 错误回包，调用方保证被拒请求不写注册表、不创建目录数据。
 function f_assertProjectAllowedByMode(abs, raw) {
   i_assertProjectAllowedByMode(abs, raw);
@@ -579,6 +607,9 @@ function f_shortProjectDirName(root) {
 function f_resolveProject(u) {
   const raw = u.searchParams.get('project');
   if (!raw) return { root: f_defaultProjectRoot(), explicit: false };
+  // REQ-20261206-002：深链显式指向的项目同样过模式闸门（默认模式 ?project= 指向
+  // agent-team-board 项目一律 400；beta 项目范围放开后普通项目放行——BUG-20261211-002，
+  // 闸门与 removed 拒绝、隐式登记均走 lib/project-resolve.mjs 唯一判定——BUG-20261211-003）。
   return { root: i_resolveProjectDeepLink(raw, { registerUnknown: true }), explicit: true };
 }
 
@@ -2967,7 +2998,9 @@ async function f_handleApi(req, res, u, pathname) {
         const roots = f_feedbackTargetRoots();
         return { target: roots.length ? { root: roots[0], name: 'agent-team-board' } : null, atbRoots: roots };
       })(),
-      projects: f_loadRegistry().projects,
+      // BUG-20261211-002：下发列表与默认项目按模式同口径——默认模式过滤 agent-team-board
+      // 项目（defaultProject 同口径，被过滤空时为 null）；beta 模式全列所有项目。
+      projects: f_visibleProjectsByMode(),
       defaultProject: f_defaultProjectRoot(),
     });
   }
@@ -3136,8 +3169,8 @@ async function f_handleApi(req, res, u, pathname) {
   if (req.method === 'POST' && pathname === '/api/register') {
     const body = JSON.parse((await f_readBody(req)) || '{}');
     const abs = f_resolveProjectPath(body.path);
-    // REQ-20261206-002：模式项目闸门（beta 仅收 agent-team-board 项目 / 默认模式拒绝导入
-    // agent-team-board 项目），先于看板数据检查——被限项目不进入后续任何登记路径
+    // REQ-20261206-002：模式项目闸门（beta 项目范围放开 / 默认模式拒绝导入 agent-team-board
+    // 项目——BUG-20261211-002），先于看板数据检查——被限项目不进入后续任何登记路径
     f_assertProjectAllowedByMode(abs, body.path);
     // 导入语义（REQ-20260910-005）：要求目录已有看板数据；未初始化明确提示改用初始化
     if (body.requireInitialized && !i_dataDirFrom(abs)) {
@@ -3152,8 +3185,8 @@ async function f_handleApi(req, res, u, pathname) {
     const body = JSON.parse((await f_readBody(req)) || '{}');
     const raw = typeof body.path === 'string' && body.path ? body.path : u.searchParams.get('project');
     const abs = f_resolveProjectPath(raw);
-    // REQ-20261206-002：模式项目闸门先于建数据——beta 看板对普通项目的初始化一律 400，
-    // 不创建目录数据、不写注册表
+    // REQ-20261206-002：模式项目闸门先于建数据——默认模式对 agent-team-board 项目的初始化
+    // 一律 400，不创建目录数据、不写注册表（beta 项目范围放开后普通项目放行——BUG-20261211-002）
     f_assertProjectAllowedByMode(abs, raw);
     const dir = i_initData(abs); // 已有数据（含向上解析到仓库根/上级）→ AtbError，不覆盖
     // 部分完成兜底：数据已落盘但登记失败时，明确告知已完成的步骤并指引用导入恢复（禁止重复覆盖数据）

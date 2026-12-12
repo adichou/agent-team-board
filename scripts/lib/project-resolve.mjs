@@ -23,9 +23,23 @@ import { i_AtbError } from './core.mjs';
 // 模式判定与 server.mjs 同源（ATB_MODE 有效值优先，缺失按本模块入口路径自判，失败兜底 default）
 import { i_isValidMode, i_launchModeOf, i_MODE_ENV } from './launch-mode.mjs';
 
-// 私有：注册表路径逐请求解析（与生产 REGISTRY_PATH 同源；测试假主目录下落到同一份文件）
+// 私有：注册表路径逐请求解析（与生产 REGISTRY_PATH 同源；测试假主目录下落到同一份文件）。
+// ATB_REGISTRY 取值三级：请求期进程环境优先（lite 世界进程内装配的看板经宿主环境逐请求
+// 切换注册表——req-ui-demo-embed-routes 用例口径）；回退 server.mjs 装配期注入的环境值
+//（i_setProjectRegistryPath——lite 世界 spawn 出的看板只在入口模块静态导入阶段合并 spawn
+// env，请求期 handler 跑在宿主上下文读不到该值；BUG-20261211-002 复工合并回归修复：显式
+// ATB_REGISTRY 起的看板请求期两级都空时误落默认主目录路径，空表播种 cwd 污染下发列表。
+// 按入口注入而非本模块加载期固化：安装形态经软链共享本模块，模块级常量会被首个守护固化、
+// 串到后续守护）；两级都空再落默认主目录。生产进程 env 恒定，三级与旧行为完全一致。
+let f_registryPathFromEntry = null;
+
+// 内部：server.mjs 装配注入注册表路径（入口模块加载期从 spawn env 固化，每个服务实例一份）。
+export function i_setProjectRegistryPath(p) {
+  f_registryPathFromEntry = typeof p === 'string' && p ? p : null;
+}
+
 function f_projectRegistryPath() {
-  return process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
+  return process.env.ATB_REGISTRY || f_registryPathFromEntry || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 }
 
 // 内部：注册表装载（宽容口径）——缺失或损坏按空注册表处理（首启自愈，读取失败不拖垮整板）
@@ -95,23 +109,28 @@ function f_fallbackMode() {
   }
 }
 
+// 内部：目录是否为 agent-team-board 项目（只读项目根 package.json 的 name 字段判定）。
+// package.json 缺失 / 不可读 / 解析失败一律按普通项目处理（既有口径）。BUG-20261211-002：
+// 模式项目闸门与默认模式下发列表过滤共用本判定，避免两处口径漂移。
+export function i_isAtbProjectRoot(root) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    return !!(pkg && pkg.name === 'agent-team-board');
+  } catch {
+    return false;
+  }
+}
+
 // 私有：模式项目闸门（REQ-20261206-002 口径，server.mjs 与三个路由模块经本判定共用）——
-// beta 模式仅支持 agent-team-board 项目；默认模式不收 agent-team-board 本体（普通项目不受影响）。
+// BUG-20261211-002 调整 beta 项目范围：beta 模式可查看和使用所有项目（普通项目与
+// agent-team-board 一律放行，便于开发调试），原「beta 仅支持 agent-team-board 项目」的拒绝
+// 取消；默认模式不收 agent-team-board 本体（普通项目不受影响，拒绝行为与文案不变）。
 // 抛 i_AtbError → 统一 400；被拒请求不写注册表、不创建目录数据。
 export function i_assertProjectAllowedByMode(abs, raw) {
-  let isAtb = false;
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(abs, 'package.json'), 'utf8'));
-    isAtb = !!(pkg && pkg.name === 'agent-team-board');
-  } catch {
-    isAtb = false; // package.json 缺失 / 不可读 / 解析失败：按普通项目处理（既有口径）
-  }
+  const isAtb = i_isAtbProjectRoot(abs);
   // 模式结论优先取 server.mjs 装配时注入的权威值（与宽口径历史行为完全同源）；未注入
   //（极端路径）再按环境变量 / 入口自判兜底。
   const mode = f_modeFromEntry ?? f_fallbackMode();
-  if (mode === 'beta' && !isAtb) {
-    throw new i_AtbError(`beta 模式仅支持 agent-team-board 项目：${raw || abs} 不是 agent-team-board 项目（项目根 package.json 的 name 字段须为 agent-team-board）`);
-  }
   if (mode !== 'beta' && isAtb) {
     throw new i_AtbError(`默认模式不支持导入 agent-team-board 项目：${raw || abs} 是 agent-team-board 本体，请在源码工作区以 node scripts/atb.mjs serve 启动 beta 看板开发本仓库`);
   }
