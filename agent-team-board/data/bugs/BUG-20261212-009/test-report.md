@@ -83,8 +83,65 @@ ok 1 - SC-SETTING-21 界面词典中英双侧全文无单号
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T19:56:45.746Z · /Users/adichou/Documents/src/agent-team-board · 1a6a6cef95d2248bcde741506dc608a09e22b6c8 · `node --test --test-name-pattern ^(?:SC-PACK-01 打包 skills 文档全文无单号且扫描覆盖发布清单)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-PACK-01 打包 skills 文档全文无单号且扫描覆盖发布清单
+````
+
+- 2026-12-12T19:56:45.842Z · /Users/adichou/Documents/src/agent-team-board · 1a6a6cef95d2248bcde741506dc608a09e22b6c8 · `node --test --test-name-pattern ^(?:SC-01 分析提示词除环境路径外全文没有条目编号且条款完整|SC-02 开发执行者提示词除条目号与环境路径外全文没有单号且步骤完整)$ scripts/tests/ui/tasks/subagent-prompt-no-item-ids-bug-20261212-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 分析提示词除环境路径外全文没有条目编号且条款完整
+ok 2 - SC-02 开发执行者提示词除条目号与环境路径外全文没有单号且步骤完整
+````
+
+- 2026-12-12T19:56:47.067Z · /Users/adichou/Documents/src/agent-team-board · 1a6a6cef95d2248bcde741506dc608a09e22b6c8 · `node --test --test-name-pattern ^(?:SC-01 规格映射退回提示除条目号外全文没有单号且指明修法|SC-02 悬空待确认退回提示除条目号外全文没有单号且列出出路)$ scripts/tests/bin/tasks/refine-done-reject-no-item-ids-bug-20261212-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 规格映射退回提示除条目号外全文没有单号且指明修法
+ok 2 - SC-02 悬空待确认退回提示除条目号外全文没有单号且列出出路
+````
+
+- 2026-12-12T19:56:47.397Z · /Users/adichou/Documents/src/agent-team-board · 1a6a6cef95d2248bcde741506dc608a09e22b6c8 · `node --test --test-name-pattern ^(?:SC-01 上报映射退回反馈除条目号外全文没有单号且指引完整)$ scripts/tests/bin/tasks/report-mapping-feedback-no-item-ids-bug-20261212-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 上报映射退回反馈除条目号外全文没有单号且指引完整
+````
+
+- 2026-12-12T19:56:47.672Z · /Users/adichou/Documents/src/agent-team-board · 1a6a6cef95d2248bcde741506dc608a09e22b6c8 · `node --test --test-name-pattern ^(?:SC-01 Git 提交拦截说明全文没有条目编号且通道指引完整)$ scripts/tests/bin/agent/commit-guard-hint-no-item-ids-bug-20261212-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 Git 提交拦截说明全文没有条目编号且通道指引完整
+````
+
+- 2026-12-12T19:56:47.790Z · /Users/adichou/Documents/src/agent-team-board · 1a6a6cef95d2248bcde741506dc608a09e22b6c8 · `node --test --test-name-pattern ^(?:SC-01 atb refine 子命令用法全文没有条目编号|SC-02 子命令迁移提示报错与初始化输出全文没有条目编号)$ scripts/tests/bin/commands/cli-copy-no-item-ids-bug-20261212-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 atb refine 子命令用法全文没有条目编号
+ok 2 - SC-02 子命令迁移提示报错与初始化输出全文没有条目编号
+````
+
+- 2026-12-12T19:56:48.036Z · /Users/adichou/Documents/src/agent-team-board · 1a6a6cef95d2248bcde741506dc608a09e22b6c8 · `node --test --test-name-pattern ^(?:SC-01 设置页代创建需求描述全文没有条目编号且指引完整)$ scripts/tests/ui/setting/npm-create-desc-no-item-ids-bug-20261212-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 设置页代创建需求描述全文没有条目编号且指引完整
+````
+
+- 2026-12-12T19:56:49.163Z · /Users/adichou/Documents/src/agent-team-board · 1a6a6cef95d2248bcde741506dc608a09e22b6c8 · `node --test --test-name-pattern ^(?:SC-01 决策账本头部说明除条目号外全文没有单号|SC-02 确认账本头部说明除条目号外全文没有单号)$ scripts/tests/bin/tasks/ledger-header-no-item-ids-bug-20261212-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 决策账本头部说明除条目号外全文没有单号
+ok 2 - SC-02 确认账本头部说明除条目号外全文没有单号
+````
+
+- 2026-12-12T19:56:49.355Z · /Users/adichou/Documents/src/agent-team-board · 1a6a6cef95d2248bcde741506dc608a09e22b6c8 · `node --test --test-name-pattern ^(?:SC-SETTING-21 界面词典中英双侧全文无单号)$ scripts/tests/ui/setting/i18n-toast.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SETTING-21 界面词典中英双侧全文无单号
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261212-009/1797105310230-51da5b2f`。
