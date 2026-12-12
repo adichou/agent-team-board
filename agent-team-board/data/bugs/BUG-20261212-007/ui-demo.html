@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261212-007 AI 分析 / AI 开发页签的「定时测试运行中」横幅 演示</title>
+<style>
+  /* 全部样式内联，无外网依赖。配色对齐看板轻量主题，样式写法沿用 BUG-20261212-006 的演示。 */
+  :root {
+    --ink: #1f2430; --sub: #5b6472; --line: #d8dde5; --bg: #f5f7fa; --card: #ffffff;
+    --ok: #1a9e6c; --warn: #b96a00; --warnbg: #fff4e5; --warnline: #f0c89a; --err: #c0392b;
+    --accent: #2b6cb0; --chipbg: #eef2f7; --cron: #0e7490; --pending: #c2410c; --board: #2b6cb0; --hold: #7c5cbf;
+    --mono: "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--ink); background: var(--bg); font-size: 14px; line-height: 1.6; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 12px 18px; }
+  h1 { font-size: 17px; margin: 0 0 6px; }
+  h1 .id { color: var(--sub); font-weight: 500; font-size: 13px; margin-right: 8px; }
+  .lede { font-size: 13px; color: var(--sub); margin: 0; max-width: 980px; }
+
+  /* 切换条：版本 / 定时测试 / 当前轮接口 */
+  .switches { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 12px 18px 0; }
+  .switch-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .switch-group .label { font-size: 12px; color: var(--sub); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+  .seg button { border: 0; background: transparent; padding: 6px 14px; font-size: 13px; cursor: pointer; color: var(--sub); font-family: inherit; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .seg button.on.danger { background: var(--err); }
+  .seg button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; color: var(--ink); font-family: inherit; }
+  .btn:hover { border-color: #b9c3d0; }
+  .btn:disabled { cursor: not-allowed; opacity: 0.5; }
+  .btn.danger { background: var(--err); border-color: var(--err); color: #fff; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.small { padding: 3px 10px; font-size: 12px; }
+
+  /* 模拟看板：顶栏模块页签 */
+  .board-bar { margin: 12px 18px 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px 10px 0 0; padding: 8px 14px; display: flex; align-items: center; gap: 14px; }
+  .brand { font-weight: 700; font-size: 14px; color: var(--accent); }
+  .tabs { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+  .tabs button { border: 0; background: transparent; padding: 7px 14px; border-radius: 8px; font-size: 14px; cursor: pointer; color: var(--sub); font-family: inherit; }
+  .tabs button.on { background: var(--chipbg); color: var(--ink); font-weight: 600; }
+  .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .view { margin: 0 18px; background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; min-height: 320px; padding: 14px; }
+  .placeholder { color: var(--sub); font-size: 13px; padding: 120px 0; text-align: center; }
+
+  /* 任务模块：模式页签 + 面板 */
+  .mode-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+  .mode-tabs button { border: 1px solid transparent; background: transparent; padding: 6px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; color: var(--sub); font-family: inherit; }
+  .mode-tabs button.on { background: var(--chipbg); border-color: var(--line); color: var(--ink); font-weight: 600; }
+  .mode-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .pane { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .pane h3 { font-size: 13px; margin: 0 0 6px; color: var(--sub); font-weight: 600; }
+  .state-line { font-size: 13px; color: var(--sub); }
+  .cron-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fbfcfe; font-size: 13px; }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--sub); white-space: nowrap; }
+  .chip.running { color: var(--warn); background: var(--warnbg); border-color: var(--warnline); }
+  .chip.ok { color: var(--ok); background: #eaf7f1; border-color: #b5dfcd; }
+  .chip.aborted { color: var(--err); background: #fdeeec; border-color: #f0b9b3; }
+
+  /* 「定时测试运行中」横幅：沿用看板 .notice.warn.cron-run-banner 的形态 */
+  .cron-run-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--warnbg); border: 1px solid var(--warnline); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-bottom: 10px; }
+  .cron-run-banner.stale { outline: 2px dashed var(--err); outline-offset: 2px; }
+  .cron-run-banner.stale::after { content: "过期数据：运行已结束"; color: var(--err); font-size: 12px; flex-basis: 100%; }
+  #toast { min-height: 22px; font-size: 12px; color: var(--err); margin-bottom: 6px; }
+  #toast:empty { display: none; }
+
+  /* 下方两栏：请求活动 / 当前解读 */
+  main { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; margin: 12px 18px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; }
+  .panel .hint { font-size: 12px; color: var(--sub); margin: 0 0 8px; }
+  .panel .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  #activity { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+  .tick { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: #fbfcfe; }
+  .tick .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .tick .src { font-weight: 600; color: var(--accent); }
+  .tick .reqs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .req { font-family: var(--mono); font-size: 11px; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); color: var(--sub); background: #fff; }
+  .req.cron-req { color: var(--cron); border-color: #bfe3ec; background: #f0fafc; }
+  .req.pane-req { color: var(--ok); border-color: #b5dfcd; }
+  .req.pane-req.failed { color: var(--err); border-color: #f0b9b3; background: #fdeeec; }
+  .req.main-board.stopped, .req.main-hold.stopped { color: #9aa3af; border-style: dashed; background: transparent; }
+  .tick .note { color: var(--sub); margin-top: 2px; }
+  #verdict { font-size: 13px; }
+  #verdict p { margin: 0 0 8px; }
+  #verdict .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; margin-right: 4px; }
+  .tag.red { background: #fdeeec; color: var(--err); border: 1px solid #f0b9b3; }
+  .tag.green { background: #eaf7f1; color: var(--ok); border: 1px solid #b5dfcd; }
+  .tag.amber { background: var(--warnbg); color: var(--warn); border: 1px solid var(--warnline); }
+  dl { margin: 0; font-size: 13px; display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; }
+  dt { color: var(--sub); }
+  dd { margin: 0; font-family: var(--mono); font-size: 12px; }
+  dialog { border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; width: min(420px, 90vw); color: var(--ink); }
+  dialog::backdrop { background: rgba(31, 36, 48, 0.35); }
+  dialog h2 { font-size: 15px; margin: 0 0 8px; }
+  dialog p { font-size: 13px; color: var(--sub); margin: 0 0 14px; }
+  dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="id">BUG-20261212-007</span>AI 分析 / AI 开发页签的「定时测试运行中」横幅</h1>
+  <p class="lede">定时测试运行期间，停在任务模块的「AI 分析」或「AI 开发」页签本应看到一条琥珀色横幅（领取暂缓、等待定时测试结束）和「终止测试」按钮。现状：看板离开需求模块后不再请求定时任务数据，横幅不出现；如果之前在「定时任务」页签看到过运行中，切过来还会留一条过期的「运行中」，跑完也不消失。修复后：横幅的数据随这两个页签自己的 2 秒轻量刷新更新（取自 /api/batch/current 与 /api/refine/current 的响应），不新增定时任务接口请求。本页可切换「现状 / 修复后」对比。</p>
+</header>
+
+<div class="switches">
+  <div class="switch-group"><span class="label">版本</span>
+    <div class="seg" role="group" aria-label="版本">
+      <button type="button" id="modeOld" aria-pressed="false">现状（有缺陷）</button>
+      <button type="button" id="modeNew" class="on" aria-pressed="true">修复后</button>
+    </div>
+  </div>
+  <div class="switch-group"><span class="label">定时测试</span>
+    <button type="button" class="btn" id="startRun">到点开始运行</button>
+    <button type="button" class="btn" id="finishRun" disabled>跑完（通过）</button>
+  </div>
+  <div class="switch-group"><span class="label">当前轮接口</span>
+    <div class="seg" role="group" aria-label="当前轮接口结果">
+      <button type="button" id="apiOk" class="on" aria-pressed="true">正常返回</button>
+      <button type="button" id="apiFail" aria-pressed="false">读取失败（500）</button>
+    </div>
+  </div>
+</div>
+
+<div class="board-bar">
+  <span class="brand">ATB</span>
+  <nav class="tabs" aria-label="模块">
+    <button type="button" class="view-tab on" data-view="status">需求</button>
+    <button type="button" class="view-tab" data-view="build">发布</button>
+    <button type="button" class="view-tab" data-view="runs">任务</button>
+    <button type="button" class="view-tab" data-view="settings">设置</button>
+  </nav>
+</div>
+
+<div class="view" id="viewBody">
+  <div class="placeholder" id="viewPlaceholder">需求模块（与本单无关）。点顶栏「任务」进入任务模块。</div>
+  <div id="runsView" hidden>
+    <nav class="mode-tabs" aria-label="任务模块页签">
+      <button type="button" class="on" data-bmode="refine">AI 分析</button>
+      <button type="button" data-bmode="develop">AI 开发</button>
+      <button type="button" data-bmode="summary">AI 总结</button>
+      <button type="button" data-bmode="translate">AI 翻译</button>
+      <button type="button" data-bmode="cron">定时任务</button>
+    </nav>
+    <div id="toast" role="status"></div>
+    <div id="bannerSlot"></div>
+    <div class="pane" id="paneBody"></div>
+  </div>
+</div>
+
+<main>
+  <section class="panel">
+    <h2>操作与请求活动</h2>
+    <p class="hint">「推进一拍」模拟停在任务模块不动时过去的 2 秒。虚线的是已暂停的主刷新链（停在任务模块时不发出）。</p>
+    <div class="actions">
+      <button type="button" class="btn primary" id="beat">推进一拍（2 秒）</button>
+      <button type="button" class="btn small" id="clearLog">清空记录</button>
+    </div>
+    <div id="activity" aria-live="polite"></div>
+  </section>
+  <section class="panel">
+    <h2>当前解读</h2>
+    <p class="hint">下方数据是演示用的模拟值，说明两种版本各自从哪里取横幅数据。</p>
+    <div id="verdict"></div>
+    <hr>
+    <dl>
+      <dt>定时测试实际状态</dt><dd id="factRun"></dd>
+      <dt>横幅显示依据</dt><dd id="factBanner"></dd>
+      <dt>内存里的定时任务数据</dt><dd id="factMemory"></dd>
+    </dl>
+  </section>
+</main>
+
+<dialog id="abortDialog" aria-labelledby="abortTitle">
+  <h2 id="abortTitle">确认终止本次定时测试？</h2>
+  <p id="abortMessage"></p>
+  <div class="row">
+    <button type="button" class="btn" id="abortCancel">取消</button>
+    <button type="button" class="btn danger" id="abortOk">终止</button>
+  </div>
+</dialog>
+
+<script>
+  // 演示状态（全部为模拟数据）
+  const state = {
+    fixed: true,            // true = 修复后；false = 现状
+    view: 'status',         // 顶栏模块
+    mode: 'refine',         // 任务模块页签
+    run: null,              // null = 没有运行；{ taskName, startedAt, last }
+    apiFail: false,         // 当前轮接口是否读取失败
+    memory: { running: null, last: '通过（上次）' }, // 现状：页面内存里的定时任务数据，只在停在「定时任务」页签时更新
+    beat: 0,
+  };
+  const TASK = '夜间全量测试';
+  const $ = (id) => document.getElementById(id);
+  const panePaths = {
+    refine: ['/api/refine/current', '/api/refine/candidates', '/api/confirms'],
+    develop: ['/api/batch/current', '/api/confirms'],
+    summary: ['/api/build/docs-summary/current'],
+    translate: ['/api/build/docs-translate/current'],
+    cron: ['/api/cron-tasks'],
+  };
+  const modeNames = { refine: 'AI 分析', develop: 'AI 开发', summary: 'AI 总结', translate: 'AI 翻译', cron: '定时任务' };
+
+  // 横幅该不该显示：修复后直接看实际运行状态；现状只看内存里的旧数据
+  function bannerModel() {
+    const onAiTab = state.view === 'runs' && (state.mode === 'refine' || state.mode === 'develop');
+    if (!onAiTab) return null;
+    if (state.fixed) return state.run ? { stale: false } : null;
+    return state.memory.running ? { stale: !state.run } : null;
+  }
+
+  // 每次取数时页面内存怎么更新
+  function fetchData() {
+    if (state.fixed) {
+      // 修复后：AI 页签自己的接口响应里带运行状态；读取失败时保留上一次的数据（这里等价于不更新）
+      if (!state.apiFail) state.memory.running = !!state.run;
+    } else if (state.view === 'runs' && state.mode === 'cron') {
+      // 现状：只有停在「定时任务」页签的取数才更新内存里的运行状态
+      state.memory.running = !!state.run;
+      state.memory.last = state.run ? '运行中' : state.memory.last;
+    }
+  }
+
+  function render() {
+    // 顶栏模块
+    document.querySelectorAll('.view-tab').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+    const inRuns = state.view === 'runs';
+    $('viewPlaceholder').hidden = inRuns;
+    $('runsView').hidden = !inRuns;
+    if (!inRuns) return;
+    // 页签
+    document.querySelectorAll('.mode-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.bmode === state.mode));
+    // 横幅
+    const model = bannerModel();
+    $('bannerSlot').innerHTML = model ? `
+      <div class="notice warn cron-run-banner${model.stale ? ' stale' : ''}" role="status">
+        <span>定时测试运行中：${TASK}（${state.fixed || state.run ? state.run.startedAt : '10:01'} 开始）——领取暂缓，跑完后自动继续。状态：等待定时测试结束（跑完后自动继续领取）。</span>
+        <button type="button" class="btn small danger" id="cronAbortTest">终止测试</button>
+      </div>` : '';
+    const abort = $('cronAbortTest');
+    if (abort) abort.addEventListener('click', openAbort);
+    // 面板正文
+    const body = $('paneBody');
+    if (state.mode === 'cron') {
+      const chip = state.run ? '<span class="chip running">运行中</span>' : (state.memory.last.startsWith('已人工终止') ? '<span class="chip aborted">已人工终止</span>' : '<span class="chip ok">' + state.memory.last + '</span>');
+      body.innerHTML = '<h3>定时任务</h3><div class="cron-row"><span>' + TASK + ' <code>* * * * *</code></span>' + chip + '</div>';
+    } else {
+      body.innerHTML = '<h3>' + modeNames[state.mode] + '</h3><p class="state-line">当前轮：空闲（没有进行中的' + modeNames[state.mode] + '运行）</p>';
+    }
+    // 当前解读
+    $('factRun').textContent = state.run ? '运行中（' + state.run.startedAt + ' 开始）' : state.memory.last;
+    $('factBanner').textContent = model ? (model.stale ? '内存里的旧数据（已过期）' : '运行中') : '不显示';
+    $('factMemory').textContent = state.memory.running ? 'running = 运行中' : 'running = 空';
+    const v = $('verdict');
+    if (state.view !== 'runs') v.innerHTML = '<p><span class="tag amber">提示</span>请点顶栏「任务」进入任务模块。</p>';
+    else if (state.mode === 'summary' || state.mode === 'translate') v.innerHTML = '<p><span class="tag amber">不在范围</span>横幅本来就只在 AI 分析 / AI 开发页签显示。</p>';
+    else if (state.mode === 'cron') v.innerHTML = '<p><span class="tag green">正常</span>定时任务页签自己每拍请求 /api/cron-tasks，运行状态是最新的。接着点「AI 开发」页签看横幅。</p>';
+    else if (model && model.stale) v.innerHTML = '<p><span class="tag red">缺陷</span>定时测试实际状态是「' + (state.run ? '运行中' : state.memory.last) + '」，页面却显示运行中——这是停在定时任务页签时留下的旧数据，跑完也不会消失，除非回到定时任务页签。</p>';
+    else if (state.run && !model) v.innerHTML = '<p><span class="tag red">缺陷</span>定时测试正在运行，但停在' + modeNames[state.mode] + '页签看不到任何提示，也没有「终止测试」入口（本单主现象）。</p>';
+    else if (state.run) v.innerHTML = '<p><span class="tag green">正常</span>运行中：横幅与「终止测试」按钮显示，数据来自' + (state.mode === 'refine' ? '/api/refine/current' : '/api/batch/current') + '的响应。</p>';
+    else v.innerHTML = '<p><span class="tag green">正常</span>没有定时测试在运行，不显示横幅。</p>';
+    // 操作按钮可用性
+    $('startRun').disabled = !!state.run;
+    $('finishRun').disabled = !state.run;
+  }
+
+  function log(title, paths, note, failed) {
+    const box = $('activity');
+    const el = document.createElement('div');
+    el.className = 'tick';
+    el.innerHTML = '<div class="head"><span class="src">' + title + '</span><span>' + (state.fixed ? '修复后' : '现状') + ' · 停在' + (state.view === 'runs' ? modeNames[state.mode] : '需求模块') + '</span></div>'
+      + '<div class="reqs"><span class="req main-board stopped">/api/board（已停）</span><span class="req main-hold stopped">/api/holds（已停）</span>'
+      + paths.map((p) => '<span class="req ' + (p === '/api/cron-tasks' ? 'cron-req' : 'pane-req' + (failed ? ' failed' : '')) + '">' + p + '</span>').join('')
+      + '</div>' + (note ? '<div class="note">' + note + '</div>' : '');
+    box.prepend(el);
+  }
+
+  function toast(text) { $('toast').textContent = text; }
+
+  // 一拍轻量刷新：只取当前页签自己的数据
+  function beat() {
+    state.beat += 1;
+    if (state.view !== 'runs') { log('推进一拍 #' + state.beat, [], '停在需求模块：主刷新链照常（与本单无关，演示里不列）。'); return; }
+    const paths = panePaths[state.mode];
+    const failed = state.apiFail && (state.mode === 'refine' || state.mode === 'develop');
+    fetchData();
+    if (failed) toast((state.mode === 'refine' ? '/api/refine/current' : '/api/batch/current') + ' 读取失败（演示：服务返回 500）');
+    else toast('');
+    log('推进一拍 #' + state.beat, paths, failed ? '当前轮接口读取失败：页面提示错误，保留上一次的内容。' : '', failed);
+    render();
+  }
+
+  function openAbort() {
+    $('abortMessage').textContent = '终止后本次运行记为「已人工终止」（' + TASK + '），等待中的新任务即可开始。';
+    $('abortDialog').showModal();
+  }
+
+  // ---- 事件绑定 ----
+  $('modeOld').addEventListener('click', () => { state.fixed = false; syncMode(); });
+  $('modeNew').addEventListener('click', () => { state.fixed = true; syncMode(); });
+  function syncMode() {
+    $('modeOld').classList.toggle('on', !state.fixed); $('modeOld').setAttribute('aria-pressed', String(!state.fixed));
+    $('modeNew').classList.toggle('on', state.fixed); $('modeNew').setAttribute('aria-pressed', String(state.fixed));
+    render();
+  }
+  $('apiOk').addEventListener('click', () => { state.apiFail = false; $('apiOk').classList.add('on'); $('apiFail').classList.remove('on'); $('apiOk').setAttribute('aria-pressed', 'true'); $('apiFail').setAttribute('aria-pressed', 'false'); });
+  $('apiFail').addEventListener('click', () => { state.apiFail = true; $('apiFail').classList.add('on'); $('apiOk').classList.remove('on'); $('apiFail').setAttribute('aria-pressed', 'true'); $('apiOk').setAttribute('aria-pressed', 'false'); });
+  $('startRun').addEventListener('click', () => {
+    if (state.run) return;
+    state.run = { taskName: TASK, startedAt: '10:01' };
+    log('定时测试到点', [], '服务端开始运行 ' + TASK + '（不是页面请求）。页面要等下一拍取数才会知道。');
+    render();
+  });
+  $('finishRun').addEventListener('click', () => {
+    if (!state.run) return;
+    state.run = null; state.memory.last = '通过';
+    log('定时测试跑完', [], '服务端运行结束（不是页面请求）。页面要等下一拍取数才会知道。');
+    render();
+  });
+  $('beat').addEventListener('click', beat);
+  $('clearLog').addEventListener('click', () => { $('activity').innerHTML = ''; });
+  document.querySelectorAll('.view-tab').forEach((b) => b.addEventListener('click', () => {
+    state.view = b.dataset.view;
+    if (state.view === 'runs') { fetchData(); log('进入任务模块', panePaths[state.mode], '进入时取一次当前页签的数据。'); }
+    render();
+  }));
+  document.querySelectorAll('.mode-tabs button').forEach((b) => b.addEventListener('click', () => {
+    state.mode = b.dataset.bmode;
+    fetchData();
+    log('切到「' + modeNames[state.mode] + '」页签', panePaths[state.mode], '切换页签时取一次该页签的数据。');
+    render();
+  }));
+  $('abortCancel').addEventListener('click', () => $('abortDialog').close());
+  $('abortOk').addEventListener('click', () => {
+    $('abortDialog').close();
+    if (bannerModel() && bannerModel().stale) { toast('终止失败：本次运行已经结束（演示）。'); return; }
+    state.run = null; state.memory.last = '已人工终止';
+    if (state.fixed) state.memory.running = false;
+    log('点「终止测试」并确认', ['POST /api/cron-tasks/…/abort'], '本次运行记为「已人工终止」，横幅随即消失。');
+    render();
+  });
+
+  render();
+</script>
+</body>
+</html>
