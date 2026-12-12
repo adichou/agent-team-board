@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261212-005 界面展示：main 全量测试通过后再写回并提交版本号</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f9; --panel:#fff; --text:#1f2328; --muted:#656d76; --border:#d0d7de; --ok:#1a7f37; --info:#0969da; --warn:#cf222e; --skip:#8c959f; --bar:#eaeef2; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --panel:#161b22; --text:#e6edf3; --muted:#8d96a0; --border:#30363d; --ok:#3fb950; --info:#58a6ff; --warn:#f85149; --skip:#8c959f; --bar:#21262d; } }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:20px; background:var(--bg); color:var(--text); font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif; }
+  h1 { font-size:18px; margin:0 0 4px; } h2 { font-size:15px; margin:0 0 8px; }
+  .lead { color:var(--muted); margin:0 0 16px; max-width:900px; }
+  .layout { display:grid; grid-template-columns:minmax(300px,1.3fr) minmax(260px,1fr); gap:16px; align-items:start; }
+  @media (max-width:760px) { .layout { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  button { font:inherit; padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text); cursor:pointer; }
+  button.primary { background:var(--info); border-color:var(--info); color:#fff; font-weight:600; padding:8px 22px; font-size:15px; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .card { border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .card h2 { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  .steps { list-style:none; margin:8px 0 0; padding:0; display:flex; flex-direction:column; gap:4px; font-size:13px; }
+  .steps li { display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; color:var(--text); }
+  .steps .icon { display:inline-block; width:1.2em; text-align:center; color:var(--skip); }
+  .steps li[data-status="pending"] { color:var(--muted); }
+  .steps li[data-status="running"] { color:var(--info); font-weight:600; } .steps li[data-status="running"] .icon { color:var(--info); }
+  .steps li[data-status="done"] .icon { color:var(--ok); }
+  .steps li[data-status="failed"] { color:var(--warn); } .steps li[data-status="failed"] .icon { color:var(--warn); }
+  .steps .small { color:var(--muted); font-size:12px; }
+  .alert { margin-top:10px; padding:8px 10px; border-radius:8px; border:1px solid var(--warn); color:var(--warn); }
+  .note { margin-top:10px; padding:8px 10px; border-radius:8px; border:1px solid var(--border); color:var(--muted); }
+  dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:13px; }
+  dt { color:var(--muted); } dd { margin:0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .changed { color:var(--info); font-weight:600; }
+  table { border-collapse:collapse; width:100%; font-size:13px; margin-top:8px; }
+  th,td { border:1px solid var(--border); padding:4px 8px; text-align:left; }
+  .old td:nth-child(2), .old th:nth-child(2) { color:var(--muted); text-decoration:line-through; }
+  .tabs { display:flex; gap:6px; margin:18px 0 8px; }
+  .tabs button[aria-selected="true"] { border-color:var(--info); color:var(--info); font-weight:600; }
+  [hidden] { display:none !important; }
+  fieldset { border:1px solid var(--border); border-radius:10px; margin:12px 0 0; padding:10px 14px; }
+  legend { font-size:13px; color:var(--muted); padding:0 6px; }
+  label { margin-right:14px; font-size:13px; }
+</style>
+</head>
+<body>
+<h1>发布 2.0.1（BLD-20261211-001）</h1>
+<p class="lead">REQ-20261212-005 界面展示。演示发布页签的「动作清单」：改后共七步，版本号在 main 全量测试通过之后才写回并提交。选一种情形再点「发布」，每推进一步，右侧同步显示仓库里的真实变化。</p>
+
+<div class="layout">
+  <section class="panel">
+    <div class="actions">
+      <button class="primary" id="publish">发布</button>
+      <button id="step" disabled>推进一步</button>
+      <button id="runAll" disabled>一路执行到底</button>
+      <button id="reset">重置</button>
+    </div>
+    <fieldset>
+      <legend>情形</legend>
+      <label><input type="radio" name="scene" value="pass" checked> main 全量测试通过</label>
+      <label><input type="radio" name="scene" value="testFail"> main 全量测试失败</label>
+      <label><input type="radio" name="scene" value="writeFail"> 测试通过，写回版本号失败</label>
+      <label><input type="radio" name="scene" value="noPkg"> 项目没有 package.json</label>
+    </fieldset>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabNew" aria-selected="true">改后（本单）</button>
+      <button role="tab" id="tabOld" aria-selected="false">改前（现状，对照）</button>
+    </div>
+
+    <div class="card" id="paneNew" role="tabpanel" aria-labelledby="tabNew">
+      <h2>动作清单 <span class="small" id="headlineNew"></span></h2>
+      <ul class="steps" id="stepsNew"></ul>
+      <div class="alert" id="alertNew" hidden></div>
+      <div class="note">第②步「写回版本号并提交」里含两件事：在 dev 写回并提交，再把这一个提交带进 main。第①步没通过时，后面的步骤一个都不做，版本号和仓库都不动。</div>
+    </div>
+
+    <div class="card" id="paneOld" role="tabpanel" aria-labelledby="tabOld" hidden>
+      <h2>动作清单 <span class="small" id="headlineOld"></span></h2>
+      <ul class="steps" id="stepsOld"></ul>
+      <div class="alert" id="alertOld" hidden></div>
+      <div class="note">现状：写回版本号和打包不在清单里，发生在清单开始之前。所以 main 全量测试失败时，版本号已经被改了，却没有提交——这就是本单要解决的问题（见右侧仓库状态）。</div>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <h2>仓库状态</h2>
+    <dl>
+      <dt>package.json 版本</dt><dd id="pkg">2.0.0（已提交）</dd>
+      <dt>看板目录未提交改动</dt><dd id="dirty">无</dd>
+      <dt>dev 新增提交</dt><dd id="dev">无</dd>
+      <dt>main 新增提交</dt><dd id="main">无</dd>
+      <dt>安装包</dt><dd id="tarball">无</dd>
+      <dt>远端 main / dev</dt><dd id="remote">未推送</dd>
+      <dt>版本计划</dt><dd id="released">未发布</dd>
+    </dl>
+
+    <h2 style="margin-top:16px">动作顺序对照</h2>
+    <table>
+      <thead><tr><th>改前</th><th>改后</th></tr></thead>
+      <tbody>
+        <tr class="old"><td>（清单之前）写回版本号、打包</td><td>① main 全量测试</td></tr>
+        <tr class="old"><td>① main 全量测试</td><td>② 写回版本号并提交</td></tr>
+        <tr class="old"><td>② 推送 main</td><td>③ 打包</td></tr>
+        <tr class="old"><td>③ 推送 dev</td><td>④ 推送 main</td></tr>
+        <tr class="old"><td>④ 版本计划置为已发布</td><td>⑤ 推送 dev</td></tr>
+        <tr class="old"><td>⑤ 发布到 npm</td><td>⑥ 版本计划置为已发布</td></tr>
+        <tr class="old"><td>—</td><td>⑦ 发布到 npm</td></tr>
+      </tbody>
+    </table>
+  </aside>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var RELEASE = '2.0.1', OLD = '2.0.0';
+  var NEW_STEPS = ['main-test', 'writeback', 'pack', 'push-main', 'push-dev', 'released', 'npm'];
+  var OLD_STEPS = ['main-test', 'push-main', 'push-dev', 'released', 'npm'];
+  var LABEL = {
+    'main-test': 'main 全量测试', writeback: '写回版本号并提交', pack: '打包',
+    'push-main': '推送 main 到 origin', 'push-dev': '推送 dev 到 origin', released: '版本计划置为已发布', npm: '发布到 npm'
+  };
+  var ICON = { pending: '○', running: '…', done: '✓', failed: '✗', skipped: '－' };
+  var PENDING_TEXT = { 'main-test': '等待确认', writeback: '等待前一步完成', pack: '等待前一步完成', 'push-main': '等待前一步完成', 'push-dev': '等待前一步完成', released: '等待前一步完成', npm: '等待前一步完成' };
+
+  var state;
+  function reset() {
+    var scene = document.querySelector('input[name="scene"]:checked').value;
+    state = {
+      scene: scene,
+      newMode: state ? state.newMode : true,
+      // 清单按当前页签（改后七步 / 改前五步）生成；改后清单里，没有 package.json 时写回、打包与 npm 一样一开始就是跳过
+      steps: (state && !state.newMode ? OLD_STEPS : NEW_STEPS).map(function (key) {
+        var skipped = state && !state.newMode ? key === 'npm' : scene === 'noPkg' && (key === 'writeback' || key === 'pack' || key === 'npm');
+        return { key: key, label: LABEL[key], status: skipped ? 'skipped' : 'pending', text: skipped ? skipText(key) : PENDING_TEXT[key] };
+      }),
+      index: 0,
+      started: false,
+      finished: false,
+      repo: { pkg: scene === 'noPkg' ? '（项目没有 package.json）' : OLD + '（已提交）', dirty: false, devCommit: false, mainCommit: false, tarball: false, pushed: false, released: false, npm: false }
+    };
+    render();
+  }
+  function skipText(key) {
+    return key === 'npm' ? '项目未配置 npm 仓库' : '项目没有 package.json，无需' + (key === 'pack' ? '打包' : '写回版本号');
+  }
+  function find(key) { return state.steps.filter(function (s) { return s.key === key; })[0]; }
+
+  // 每推进一步：把当前步置为进行中并给出结果，同时更新仓库状态
+  function advance() {
+    // 已到清单末尾：无事可做（已跳过的行不占推进次数）
+    while (state.steps[state.index] && state.steps[state.index].status === 'skipped') state.index += 1;
+    var st = state.steps[state.index];
+    if (!st) return;
+    st.status = 'running'; st.text = '进行中…'; render();
+    st.at = new Date().toLocaleTimeString();
+    st.status = 'done'; st.text = '';
+    var repo = state.repo;
+    if (st.key === 'main-test') {
+      if (state.scene === 'testFail') { st.status = 'failed'; st.text = '失败 · main 全量测试失败 1 个用例：SC-REQ-BATCH-09'; fail('main 全量测试失败：1 个用例：SC-REQ-BATCH-09。版本号未被改动，看板目录没有发布流程留下的未提交文件。'); }
+      else st.text = '通过 · 412 个用例 · 耗时 3m20s';
+    } else if (st.key === 'writeback') {
+      if (state.scene === 'writeFail') { st.status = 'failed'; st.text = '写回版本号失败：无法写入 package.json：EACCES'; fail('写回版本号失败：无法写入 package.json：EACCES。排除故障后可重新发布。'); }
+      else { repo.pkg = RELEASE + '（已提交）'; repo.devCommit = true; repo.mainCommit = true; st.text = OLD + ' → ' + RELEASE + ' · 已提交 dev 与 main'; }
+    } else if (st.key === 'pack') {
+      repo.tarball = true; st.text = '生成 agent-team-board-' + RELEASE + '.tgz（包内版本 ' + RELEASE + '）';
+    } else if (st.key === 'push-main' || st.key === 'push-dev') {
+      repo.pushed = true; st.text = '已推送';
+    } else if (st.key === 'released') {
+      repo.released = true; st.text = '已置为已发布';
+    } else if (st.key === 'npm') {
+      repo.npm = true; st.text = '已发布到 npm';
+    }
+    state.index += 1;
+    if (st.status === 'failed') state.finished = true;
+    render();
+  }
+
+  function fail(message) { state.error = message; }
+  function render() {
+    var isOld = !state.newMode;
+    document.getElementById('paneNew').hidden = isOld;
+    document.getElementById('paneOld').hidden = !isOld;
+    document.getElementById('tabNew').setAttribute('aria-selected', String(!isOld));
+    document.getElementById('tabOld').setAttribute('aria-selected', String(isOld));
+    var list = document.getElementById(isOld ? 'stepsOld' : 'stepsNew');
+    list.innerHTML = '';
+    state.steps.forEach(function (s, i) {
+      var li = document.createElement('li');
+      li.setAttribute('data-status', s.status);
+      var icon = document.createElement('span'); icon.className = 'icon'; icon.setAttribute('aria-hidden', 'true'); icon.textContent = ICON[s.status];
+      var name = document.createElement('strong'); name.textContent = (i + 1) + ' ' + s.label;
+      li.appendChild(icon); li.appendChild(document.createTextNode(' ')); li.appendChild(name);
+      var text = s.status === 'pending' ? '等待前一步完成' : s.status === 'running' ? '进行中…' : (s.text || '');
+      if (s.status === 'done' && s.at) text = s.at + ' · ' + text;
+      if (s.status === 'failed' && !text) text = '失败';
+      if (text) { var span = document.createElement('span'); span.className = 'small muted'; span.textContent = text; li.appendChild(span); }
+      list.appendChild(li);
+    });
+    var alert = document.getElementById(isOld ? 'alertOld' : 'alertNew');
+    if (state.error) { alert.hidden = false; alert.textContent = state.error; } else { alert.hidden = true; alert.textContent = ''; }
+    var repo = state.repo;
+    set('pkg', repo.pkg, repo.pkg !== OLD + '（已提交）');
+    set('dirty', repo.dirty ? 'package.json、package-lock.json（版本号已被改成 ' + RELEASE + '，未提交）' : '无', repo.dirty);
+    set('dev', repo.devCommit ? '1 个（只含两个版本文件）' : '无', repo.devCommit);
+    set('main', repo.mainCommit ? '1 个（只含两个版本文件）' : '无', repo.mainCommit);
+    set('tarball', repo.tarball ? 'agent-team-board-' + RELEASE + '.tgz' : '无', repo.tarball);
+    set('remote', repo.pushed ? (state.scene === 'testFail' ? '未推送' : '已推送 main、dev') : '未推送', repo.pushed);
+    set('released', repo.released ? '已发布' : '未发布', repo.released);
+    var headline = document.getElementById(isOld ? 'headlineOld' : 'headlineNew');
+    headline.textContent = state.started ? (state.finished ? '（已结束）' : '（进行中…）') : '';
+    document.getElementById('step').disabled = !state.started || state.finished;
+    document.getElementById('runAll').disabled = !state.started || state.finished;
+  }
+  function set(id, value, changed) {
+    var el = document.getElementById(id);
+    el.textContent = value;
+    el.className = changed ? 'changed' : '';
+  }
+
+  // 「发布」：模拟「检查 → 二次确认 → 确认发布」。改前模式下，确认后先在清单之外写回版本号并打包
+  document.getElementById('publish').addEventListener('click', function () {
+    if (state.started) return;
+    state.started = true;
+    // 改前的顺序：确认后先在清单之外写回版本号并打包（只改文件、不提交），清单才开始
+    if (!state.newMode && state.scene !== 'noPkg') {
+      state.repo.pkg = RELEASE + '（未提交）';
+      state.repo.dirty = true;
+      state.repo.tarball = true;
+    }
+    render();
+  });
+  document.getElementById('step').addEventListener('click', advance);
+  document.getElementById('runAll').addEventListener('click', function () { while (state.started && !state.finished && state.index < state.steps.length) advance(); });
+  document.getElementById('reset').addEventListener('click', reset);
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="scene"]'), function (input) { input.addEventListener('change', reset); });
+  // 切换对照页签：回到该页签的初始清单，仓库状态一并复位
+  document.getElementById('tabNew').addEventListener('click', function () { state.newMode = true; reset(); });
+  document.getElementById('tabOld').addEventListener('click', function () { state.newMode = false; reset(); });
+  reset();
+})();
+</script>
+</body>
+</html>
