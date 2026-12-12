@@ -18,9 +18,12 @@ test('SC-01 打开详情无查询，展开关联提交', async function testComm
   const commits = f.environment.git.i_log();
   const hash = commits[0]?.hash;
   assert.ok(hash, '内存仓库须有一条关联提交');
-  await expect.poll(() => f.requests('GET', f_commitPath).at(-1)?.serverResponse?.status, { message: '列表先完成首轮提交状态查询' }).toBe(200);
-  await i_pausePageClock(t, f); // REQ-20261208-006：时钟经统一入口安装并暂停，随例恢复
+  // SPEC-02（REQ-20261211-009）：提交状态只在已完成 / 待测试两档拉取，默认「待接受」档不拉取
+  // ——先切到已完成档（切档立即拉取一次）再等首轮提交状态查询回 200；原「默认档等首轮查询」
+  // 与 SPEC-02 冲突（等不到），其余断言保持
   await i_lane(f, 'done');
+  await expect.poll(() => f.requests('GET', f_commitPath).at(-1)?.serverResponse?.status, { message: '切到已完成档先完成首轮提交状态查询' }).toBe(200);
+  await i_pausePageClock(t, f); // REQ-20261208-006：时钟经统一入口安装并暂停，随例恢复
   const beforeOpen = f.requests('GET', f_commitPath).length;
   await i_openItem(f, item.id);
   const drawer = f.page.locator(i_SEL.drawer);

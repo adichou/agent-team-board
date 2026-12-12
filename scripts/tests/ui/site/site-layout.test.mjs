@@ -8,8 +8,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
-import { i_row, i_openItem, i_SEL, i_installPageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-006：统一入口随本单加入
+import { i_openBoard, i_boardData, i_item, i_waitPollSettled } from '../../lib/lite-board.mjs'; // i_waitPollSettled 随 REQ-20261211-009 修订加入（切档请求落定后再读基线）
+import { i_row, i_openItem, i_SEL, i_pausePageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-006：统一入口随本单加入
 
 const f_styleOf = (page, selector, properties) => page.locator(selector).first().evaluate(
   (el, props) => Object.fromEntries(props.map(p => [p, getComputedStyle(el)[p]])), properties);
@@ -120,33 +120,74 @@ test('SC-SITE-02 窄屏单列列表与详情覆盖抽屉', async function test_S
 });
 
 /**
- * 场景：正式应用重入模块后主轮询只有一条节拍，离开页面后不再读取；装载无业务写入。
- * 输入：【文件】REQ-20261001-001；【界面】重载后受控浏览器时钟，往返命令/需求三次，每次推进2秒，最后离开页面。
- * 预期：每轮board、holds、commit/item-status、dispatch/pending各读一次；列表可用且零POST；离开后无迟到轮询。
- * 单号：REQ-20261031-004；来源application-composition.mjs两例及view-boundary-migration.mjs#boardPolling。
+ * 场景：正式应用重入模块后主轮询只有一条节拍；离开需求模块后主刷新停止、仅徽标独立续拍；
+ * 切回需求模块立即拉取一次列表（且只拉列表）；离开页面后不再读取；装载无业务写入。
+ * 输入：【文件】REQ-20261001-001（已完成档：提交状态两档之一，随轮询每 2 秒读取）；【界面】
+ * 页面时钟安装并冻结（本单 view-poll-stop 用例同口径），重载后轮询注册在冻结时钟下，
+ * runFor 逐拍推进：切到命令模块停留一拍、切回需求模块立即拉取、再推进一个节拍，重复两轮，
+ * 最后离开页面。
+ * 预期：需求模块节拍轮 board、holds、commit/item-status、dispatch/pending 各读一次；命令模块
+ * enter 的一次性 /api/board 探测（dev 既有 commands.mjs refreshBoardState：读 initialized，
+ * 不属于要停的 2 秒主刷新链）不计入主刷新链断言——读基线前先等它落定，停留期间断言主刷新链
+ * 零增量、仅 dispatch/pending 恰读一次；切回当下恰多一次列表拉取、其余链不动；零 POST；离开
+ * 页面后无迟到轮询。冻结时钟下 expect.poll 的真实等待窗口内不会有节拍请求，全部断言不依赖
+ * 真实时间窗口。
+ * 单号：REQ-20261031-004（应用重入单轮询与离开页面停止，来源application-composition.mjs两例及
+ * view-boundary-migration.mjs#boardPolling）；REQ-20261211-009（修订依据：SPEC-02 提交状态只在
+ * 已完成/待测试两档拉取——播种条目改已完成档；SPEC-03 离开需求模块停止主刷新、切回立即拉取；
+ * SPEC-03a 徽标独立 2 秒节拍。修订前口径「往返后每轮四链各读一次」与新规格不符。修订版二：
+ * 首版修订把命令模块 enter 的一次性 /api/board 探测误计入「离开后应停止」的断言，实得 board
+ * 多 1——该探测是 dev 既有行为，经开发交回分析确认不属于主刷新链，改为读基线前先等探测落定、
+ * 停留期间断言零增量；同时「切回当下其余链不动」原依赖「保持流动」时钟下等待窗口恰好不跨节拍
+ * 的时序巧合（实测 poll 等待跨过下一拍，实得 [2,2,2]），装配改为冻结时钟 + runFor（本单
+ * view-poll-stop 同口径），断言确定性成立）。
  */
 test('SC-SITE-03 应用重入保持单轮询与离开停止', async function test_SC_SITE_03_应用重入保持单轮询与离开停止(t) {
-  // 输入：【文件】REQ-20261001-001；【界面】重载后受控浏览器时钟，往返命令/需求三次，每次推进2秒，最后离开页面。
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
-  await i_installPageClock(t, f); // REQ-20261208-006：统一入口安装保持流动的页面时钟（reload 后轮询注册在假时钟下，fastForward 可确定性触发）
+  // 输入：【文件】REQ-20261001-001（已完成档）；【界面】页面时钟安装并冻结，重载后往返命令/需求两轮，最后离开页面。
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'done' })] }));
+  await i_pausePageClock(t, f); // REQ-20261208-006：统一入口安装并冻结页面时钟（reload 后轮询注册在冻结时钟下，runFor 逐拍确定性推进）
   try {
     await f.page.reload();
+    // 已完成档看已完成条目：默认档是待接受，先切到「已完成」档再断言列表可见
+    await f.page.locator('#filterBar [data-filter="done"]').click();
     await expect(f.page.locator(i_SEL.reqRows), "SC-SITE-03 应用重入保持单轮询与离开停止：f.page.locator(t_SEL.reqRows)").toHaveCount(1);
+    await i_waitPollSettled(f); // 切档触发的请求全部落定后再读基线
     const paths = ['/api/board', '/api/holds', '/api/commit/item-status', '/api/dispatch/pending'];
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 2; round++) {
+      // —— 切到命令模块：主刷新链停止，仅徽标按独立 2 秒节拍读取（REQ-20261211-009 SPEC-03 / SPEC-03a）。
+      // 命令模块 enter 自带一次性 /api/board 探测（dev 既有 commands.mjs refreshBoardState，读
+      // initialized，不属于要停的主刷新链）——读基线前先等这次探测落定，停留期间只断言零增量
+      const probeBase = f.requests('GET', paths[0]).length;
       await f.page.getByRole('button', { name: '命令', exact: true }).click();
+      await expect.poll(() => f.requests('GET', paths[0]).length, { message: '命令模块 enter 的一次性看板探测应先落定（dev 既有行为，不计入主刷新链断言）' }).toBe(probeBase + 1);
+      await i_waitPollSettled(f); // 探测回包落定后再读基线，避免在途请求混淆计数
+      const offBefore = paths.map(path => f.requests('GET', path).length);
+      await f.page.clock.runFor(2_000);
+      await expect.poll(() => f.requests('GET', paths[3]).length, { message: '徽标在命令模块按独立节拍每 2 秒读取' }).toBe(offBefore[3] + 1);
+      await i_waitPollSettled(f);
+      assert.deepEqual(paths.slice(0, 3).map(path => f.requests('GET', path).length), offBefore.slice(0, 3),
+        '离开需求模块后看板列表 / 待人工确认 / 提交状态请求应停止（REQ-20261211-009 SPEC-03）');
+      // —— 切回需求模块：立即拉取一次列表，且只拉列表（REQ-20261211-009 SPEC-03）。冻结时钟下
+      // 切回动作同步发出的请求就是全部增量，基线在点击前读取，断言确定性成立
+      const beforeReturn = paths.map(path => f.requests('GET', path).length);
       await f.page.locator('[data-view="status"]').first().click();
       await expect(f.page.locator(i_SEL.reqRows), "SC-SITE-03 应用重入保持单轮询与离开停止：f.page.locator(t_SEL.reqRows)").toHaveCount(1);
-      const before = paths.map(path => f.requests('GET', path).length);
-      await f.page.clock.fastForward(2_000);
+      await expect.poll(() => f.requests('GET', paths[0]).length, { message: '切回需求模块应立即拉取一次列表' }).toBe(beforeReturn[0] + 1);
+      await i_waitPollSettled(f);
+      const afterReturn = paths.map(path => f.requests('GET', path).length);
+      assert.deepEqual(afterReturn, beforeReturn.map((count, index) => index === 0 ? count + 1 : count),
+        '切回当下只立即拉取列表，待人工确认 / 提交状态 / 徽标仍按各自节拍（REQ-20261211-009 SPEC-03）');
+      // —— 恢复节拍：一个轮询周期内四条链各恰读一次（切回立即拉取已计入基线）
+      await f.page.clock.runFor(2_000);
+      await i_waitPollSettled(f);
       for (const [index, path] of paths.entries()) {
-        await expect.poll(() => f.requests('GET', path).length, { message: `${path}每轮只读一次` }).toBe(before[index] + 1);
+        await expect.poll(() => f.requests('GET', path).length, { message: `${path}每轮只读一次` }).toBe(afterReturn[index] + 1);
       }
     }
     assert.equal(f.requests('POST', /./).length, 0, '装载和模块重入不得自动执行业务写入');
     await f.page.goto('about:blank');
     const stopped = paths.map(path => f.requests('GET', path).length);
-    await f.page.clock.fastForward(6_000);
+    await f.page.clock.runFor(6_000);
     assert.deepEqual(paths.map(path => f.requests('GET', path).length), stopped, '离开页面后不能继续原页面轮询');
   } finally { await f.page.goto('about:blank'); }
 });
