@@ -53,8 +53,35 @@ ok 2 - SC-BUG-20261211-002-04 默认看板过滤后空态引导与导入恢复
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T01:25:32.051Z · /Users/adichou/Documents/src/agent-team-board · 89c32a5941990fe3bfd6361b2f5069eca54e6cde · `node --test --test-name-pattern ^(?:SC-BUG-20261211-002-01 beta 看板普通项目全程可用|SC-BUG-20261211-002-02 默认看板只下发非 agent-team-board 项目且不动注册表)$ scripts/tests/bin/tasks/serve-project-scope-bug-20261211-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261211-002-01 beta 看板普通项目全程可用
+ok 2 - SC-BUG-20261211-002-02 默认看板只下发非 agent-team-board 项目且不动注册表
+````
+
+- 2026-12-12T01:25:32.660Z · /Users/adichou/Documents/src/agent-team-board · 89c32a5941990fe3bfd6361b2f5069eca54e6cde · `node --test --test-name-pattern ^(?:SC-BUG-20261211-002-05 beta 看板深链直开普通项目正常渲染|SC-BUG-20261211-002-06 beta 徽标悬停提示与语言同步|SC-BUG-20261211-002-07 beta 反馈入口显隐与提交落单)$ scripts/tests/bin/tasks/beta-board-ui-bug-20261211-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261211-002-05 beta 看板深链直开普通项目正常渲染
+ok 2 - SC-BUG-20261211-002-06 beta 徽标悬停提示与语言同步
+ok 3 - SC-BUG-20261211-002-07 beta 反馈入口显隐与提交落单
+````
+
+- 2026-12-12T01:25:34.448Z · /Users/adichou/Documents/src/agent-team-board · 89c32a5941990fe3bfd6361b2f5069eca54e6cde · `node --test --test-name-pattern ^(?:SC-04 beta 模式开放普通项目)$ scripts/tests/bin/tasks/serve-beta-mode-req-20261206-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 beta 模式开放普通项目
+````
+
+- 2026-12-12T01:25:35.028Z · /Users/adichou/Documents/src/agent-team-board · 89c32a5941990fe3bfd6361b2f5069eca54e6cde · `node --test --test-name-pattern ^(?:SC-BUG-20261211-002-03 默认看板下拉框不出现 agent-team-board 项目|SC-BUG-20261211-002-04 默认看板过滤后空态引导与导入恢复)$ scripts/tests/ui/tasks/project-scope-ui-bug-20261211-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261211-002-03 默认看板下拉框不出现 agent-team-board 项目
+ok 2 - SC-BUG-20261211-002-04 默认看板过滤后空态引导与导入恢复
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261211-002/1797038630727-cbd3eaa0`。
