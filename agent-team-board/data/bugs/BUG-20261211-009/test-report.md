@@ -32,8 +32,14 @@ ok 2 - 冻结时钟下重复调用 serve 复用现有实例即时退出
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T06:38:15.748Z · /Users/adichou/Documents/src/agent-team-board · 03f73086cebf98d70b8197e572fc1bf3c175e045 · `node --test --test-name-pattern ^(?:冻结时钟下 bin 装配冷启动 serve 完成且 CLI 正常退出|冻结时钟下重复调用 serve 复用现有实例即时退出)$ scripts/tests/bin/tasks/serve-boot-frozen-clock-bug-20261211-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 冻结时钟下 bin 装配冷启动 serve 完成且 CLI 正常退出
+ok 2 - 冻结时钟下重复调用 serve 复用现有实例即时退出
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261211-009/1797057400324-294e16a2`。
