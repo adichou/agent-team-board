@@ -41,8 +41,23 @@ ok 5 - 留痕文件超限裁剪保留最近约一半
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T03:03:50.848Z · /Users/adichou/Documents/src/agent-team-board · 424f134b1d06770cb96e1c539d47aedd4d9c9496 · `node --test --test-name-pattern ^(?:服务运行中错过触发分钟时跳过留痕不断言服务未运行)$ scripts/tests/ui/tasks/cron-skip-reason-bug-20261211-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 服务运行中错过触发分钟时跳过留痕不断言服务未运行
+````
+
+- 2026-12-12T03:03:52.093Z · /Users/adichou/Documents/src/agent-team-board · 424f134b1d06770cb96e1c539d47aedd4d9c9496 · `node --test --test-name-pattern ^(?:启动运行的到期检查留一行且记录只追加|没有任务到点与错过跳过的检查各留一行|延后判定留一行并带下次尝试时刻|检查自身抛错也留一行且循环继续|留痕文件超限裁剪保留最近约一半)$ scripts/tests/ui/tasks/cron-tick-log-bug-20261211-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 启动运行的到期检查留一行且记录只追加
+ok 2 - 没有任务到点与错过跳过的检查各留一行
+ok 3 - 延后判定留一行并带下次尝试时刻
+ok 4 - 检查自身抛错也留一行且循环继续
+ok 5 - 留痕文件超限裁剪保留最近约一半
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261211-005/1797044511129-636c7fa2`。
