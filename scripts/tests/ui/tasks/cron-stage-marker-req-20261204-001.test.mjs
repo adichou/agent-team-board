@@ -28,7 +28,7 @@ const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
 const f_TASK_NAME = '每天自动化测试';
 const f_T0 = '2026-12-04T09:30:05.000Z'; // 本轮运行开始的虚拟时刻
-const f_AT = (ms) => new Date(Date.parse(f_T0) + ms).toISOString();
+const f_AT = (ms, from = f_T0) => new Date(Date.parse(from) + ms).toISOString(); // 缺省自冻结纪元起算；BUG-20261211-010 起首例受理锚点可传入
 const f_TAP_REST = ['ok 1 - a', '# tests 1', '# pass 1', '# fail 0', ''].join('\n');
 // 没有 npm 脚本标题行、也没有 TAP 起始行的成功输出（非 TAP 测试运行器的形态）
 const f_PLAIN_OK = 'Start running tests\n1 passing\nDone\n';
@@ -136,7 +136,9 @@ async function f_openGlobal(f) {
  * 预期：lint 进程结束前账本记静态检查进行中；lint 进程结束后记静态检查通过（12 秒）、全量测试
  * 进行中（开始于第 12 秒）；界面显示静态检查通过 12 秒、全量测试进行中；结束后全量测试记通过。
  * 单号：REQ-20261204-001（SPEC-10）；修订依据 REQ-20261209-001（SPEC-01）。
- * 当前红灯原因：账本没有 stages 字段，运行开始的静态检查状态断言失败。 */
+ * BUG-20261211-010 修订：BUG-20261211-008 修复使开板装配在冻结时钟下按驱动预算推进共享虚拟
+ * 时钟，本文件首个开板用例的受理时刻不再是 f_T0；绝对时刻断言改为「受理锚点 + 受控推进量」
+ * 口径（锚点取账本受理时刻，推进量仍为测试控制的 12 秒），进程窗口语义不变。 */
 test('SC-08 npm静默时全量测试在lint进程结束后开始（进程边界）', async function testSilentNpmStartsTestStageOnProcessBoundary(t) {
   await f_mockClock(t);
   const calls = [];
@@ -148,6 +150,10 @@ test('SC-08 npm静默时全量测试在lint进程结束后开始（进程边界�
   // 输入：任务行点「立即运行」，推进 12 秒
   await f_openCronTab(f);
   await f_startRun(f);
+  // 受理时刻锚点（BUG-20261211-010 修订）：开板装配推进共享虚拟时钟后受理时刻不早于冻结纪元，
+  // 阶段起止以此为基准按受控推进量推算
+  const runStart = f_runs(f)[0].startedAt;
+  assert.ok(Date.parse(runStart) >= Date.parse(f_T0), `受理时刻应不早于冻结纪元：${runStart}`);
   assert.deepEqual(calls, [['run', 'lint']], 'lint 进程应先行且测试进程未启动（REQ-20261209-001 两段编排）');
   await liteTimer.t_advanceMs(12_000);
   assert.equal(f_stage(f, 'lint')?.status, 'running', `lint 进程结束前应处于静态检查进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
@@ -158,8 +164,8 @@ test('SC-08 npm静默时全量测试在lint进程结束后开始（进程边界�
   // 预期 1：静态检查通过、耗时 12 秒；全量测试进行中，开始于第 12 秒
   assert.equal(f_stage(f, 'lint')?.status, 'passed', `lint 进程结束后静态检查应记通过：${JSON.stringify(f_stage(f, 'lint'))}`);
   assert.equal(f_stage(f, 'lint')?.durationMs, 12_000, '静态检查耗时应为 lint 进程结束前的 12 秒');
-  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(12_000), '静态检查结束时间应为 lint 进程结束时刻');
-  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(12_000), '全量测试开始时间应为测试进程启动时刻');
+  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(12_000, runStart), '静态检查结束时间应为受理后第 12 秒（lint 进程结束时刻）');
+  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(12_000, runStart), '全量测试开始时间应为测试进程启动时刻（lint 进程边界）');
   // 预期 2：界面同步显示
   await f_openGlobal(f);
   const running = await f_stageTexts(f_globalStages(f));

@@ -120,10 +120,12 @@ const f_taskRow = (f, name) => f.page.locator('#runsView [data-task-id]').filter
  * 场景：空闲时在任务行点「立即运行」——直接提交（无二次确认），服务端立刻启动一次运行，
  * 账本新增一条带 trigger: "manual" 的记录并跑到终态，行内说明标明手动触发。
  * 输入：【命令】npm 替身成功；【界面】任务行「立即运行：<任务名>」；【接口】POST /api/cron-tasks/<id>/run。
- * 预期：不出现对话框；接口恰一次；账本一条 ok 记录且 trigger 为 manual、triggerAt 为受理时刻；
- * 行内说明含「手动触发」；npm 恰执行一次 ['test']。
+ * 预期：不出现对话框；接口恰一次；账本一条 ok 记录且 trigger 为 manual、triggerAt 记受理时刻；
+ * 行内说明含「手动触发」；npm 按两段编排执行 lint 与 test:coverage 各一次。
  * 单号 REQ-20261130-004（SPEC-01 / SPEC-04 / SPEC-05）。
- * 当前红灯原因：任务行没有「立即运行」按钮，接口也不存在，按钮定位断言失败。 */
+ * BUG-20261211-010 修订：BUG-20261211-008 修复使开板装配在冻结时钟下按驱动预算推进共享虚拟
+ * 时钟至 serve 就绪，受理时刻不再是冻结纪元 f_EPOCH；「triggerAt 记受理时刻」改用点击时的
+ * 受控时钟读数断言（时钟冻结期间点击前后不走针，受理恰发生在该时刻）。 */
 test('SC-MR-01 空闲时立即运行直接提交并落账', async function testManualRunStartsWhenIdle(t) {
   await f_mockClock(t);
   const calls = [];
@@ -140,6 +142,11 @@ test('SC-MR-01 空闲时立即运行直接提交并落账', async function testM
   await expect(row, '任务行应出现并完成渲染').toContainText('30 2 * * *');
   assert.equal(await button.count(), 1, '任务行应有「立即运行」按钮（SPEC-01 未实现）');
   await button.click();
+  // 受理时刻锚点（BUG-20261211-010 修订）：开板装配在冻结时钟下按驱动预算推进了共享虚拟时钟，
+  // 受理时刻不再是 f_EPOCH；时钟冻结期间点击前后不走针，点击时的受控时钟读数即受理时刻。
+  const nowAtClick = new Date(liteTimer.now()).toISOString();
+  // 受理锚点护栏（BUG-20261211-010 修订）：开板装配只应把共享虚拟时钟向前推进，锚点不得早于冻结纪元
+  assert.ok(Date.parse(nowAtClick) >= f_EPOCH, `受理时刻应不早于冻结纪元：${nowAtClick}`);
   // 无二次确认对话框
   assert.equal(await f.page.getByRole('dialog').count(), 0, '立即运行不应弹二次确认对话框');
   await expect.poll(() => f_runs(f).length, { message: '受理后应立刻落运行中记录' }).toBe(1);
@@ -147,7 +154,7 @@ test('SC-MR-01 空闲时立即运行直接提交并落账', async function testM
   // 独立持久化事实：账本记录标记手动触发
   const run = f_runs(f)[0];
   assert.equal(run.trigger, 'manual', '手动运行的账本记录应标 trigger: manual');
-  assert.equal(run.triggerAt, new Date(f_EPOCH).toISOString(), `triggerAt 应为受理时刻：${run.triggerAt}`);
+  assert.equal(run.triggerAt, nowAtClick, `triggerAt 应记受理时刻（点击时的受控时钟读数 ${nowAtClick}）：${run.triggerAt}`);
   assert.equal(run.exitCode, 0, '退出码应如实记录');
   assert.equal(run.test.pass, 3, '用例计数应取 TAP 汇总');
   f_assertTwoSegmentCalls(calls, '手动运行应按两段编排各执行一次（REQ-20261209-001 修订，不再执行 npm test）');

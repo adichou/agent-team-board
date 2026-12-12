@@ -28,7 +28,7 @@ const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
 const f_TASK_NAME = '每天自动化测试';
 const f_T0 = '2026-12-09T09:30:05.000Z'; // 本轮运行开始的虚拟时刻
-const f_AT = (ms) => new Date(Date.parse(f_T0) + ms).toISOString();
+const f_AT = (ms, from = f_T0) => new Date(Date.parse(from) + ms).toISOString(); // 缺省自冻结纪元起算；BUG-20261211-010 起首例受理锚点可传入
 const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', '# tests 2', '# pass 2', '# fail 0', ''].join('\n');
 // ESLint 风格的 lint 失败输出：含 error 行（错误摘要的取材），无 TAP 用例行
 const f_LINT_FAIL = [
@@ -139,7 +139,9 @@ const f_row = (block, stage) => block.locator(`[data-stage="${stage}"]`);
  * 恰两次调用、不含 npm test；「静态检查」阶段起止取自 lint 进程（耗时 5 秒），「全量测试」阶段起止
  * 取自测试进程（耗时 7 秒）；测试输出进入账本（通过 2 失败 0），运行记通过。
  * 单号：REQ-20261209-001（SPEC-01）。
- * 当前红灯原因：定时任务仍执行单条 npm test，首次调用是 ['test']，两段命令断言失败。 */
+ * BUG-20261211-010 修订：BUG-20261211-008 修复使开板装配在冻结时钟下按驱动预算推进共享虚拟
+ * 时钟，本文件首个开板用例的受理时刻不再是 f_T0；绝对时刻断言改为「受理锚点 + 受控推进量」
+ * 口径（锚点取账本受理时刻，推进量仍为测试控制的 5 秒 / 7 秒），两进程窗口语义不变。 */
 test('SC-2S-01 先执行 npm run lint 通过后再执行 npm run test:coverage', async function testTwoStepRunsLintThenCoverage(t) {
   await f_mockClock(t);
   const calls = [];
@@ -152,10 +154,14 @@ test('SC-2S-01 先执行 npm run lint 通过后再执行 npm run test:coverage',
   // 输入：任务行点「立即运行」——lint 进程被闸门挂住
   await f_clickRunNowGated(f);
   await expect.poll(() => calls.length, { timeout: 10_000, message: '等待第一个 npm 调用（装配等待）' }).toBe(1);
+  // 受理时刻锚点（BUG-20261211-010 修订）：开板装配推进共享虚拟时钟后受理时刻不早于冻结纪元，
+  // 阶段起止以此为基准按受控推进量推算
+  const runStart = f_runs(f)[0].startedAt;
+  assert.ok(Date.parse(runStart) >= Date.parse(f_T0), `受理时刻应不早于冻结纪元：${runStart}`);
   // 预期 1：第一个进程是 npm run lint，且阶段账本记静态检查进行中、其余三段等待中
   assert.deepEqual(calls, [['run', 'lint']], `第一个进程应为 npm run lint：${JSON.stringify(calls)}`);
   assert.equal(f_stage(f, 'lint')?.status, 'running', `lint 进程运行期间静态检查应记进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
-  assert.equal(f_stage(f, 'lint')?.startedAt, f_T0, '静态检查开始时间应为运行开始时刻');
+  assert.equal(f_stage(f, 'lint')?.startedAt, runStart, '静态检查开始时间应为本轮受理时刻');
   assert.equal(f_stage(f, 'test')?.status, 'pending', '测试进程未启动前全量测试应记等待中');
   // 输入：推进 5 秒释放 lint（退出码 0）——test:coverage 进程被闸门挂住
   await liteTimer.t_advanceMs(5_000);
@@ -165,16 +171,16 @@ test('SC-2S-01 先执行 npm run lint 通过后再执行 npm run test:coverage',
   f_assertTwoSegmentCalls(calls, `两进程应按序各执行一次且不含 npm test：${JSON.stringify(calls)}`);
   await expect.poll(() => f_stage(f, 'test')?.status, { timeout: 10_000, message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
   assert.equal(f_stage(f, 'lint')?.status, 'passed', 'lint 退出码 0 后静态检查应记通过');
-  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(5_000), '静态检查结束时间应为 lint 进程结束时刻');
+  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(5_000, runStart), '静态检查结束时间应为受理后第 5 秒（lint 进程结束时刻）');
   assert.equal(f_stage(f, 'lint')?.durationMs, 5_000, '静态检查耗时取自 lint 进程窗口（5 秒）');
-  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(5_000), '全量测试开始时间应为测试进程启动时刻');
+  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(5_000, runStart), '全量测试开始时间应为测试进程启动时刻（lint 进程边界）');
   // 输入：再推进 7 秒，以通过的 TAP 释放测试进程
   await liteTimer.t_advanceMs(7_000);
   f_finishNpm(gateTest.shift(), f_TAP_OK, 0);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 10_000, message: '等待运行结束（装配等待）' }).toBe('ok');
   // 预期 3：全量测试阶段起止取自测试进程（7 秒）；测试输出进入账本；全程恰两次调用
   assert.equal(f_stage(f, 'test')?.status, 'passed', '测试进程退出码 0 后全量测试应记通过');
-  assert.equal(f_stage(f, 'test')?.finishedAt, f_AT(12_000), '全量测试结束时间应为测试进程结束时刻');
+  assert.equal(f_stage(f, 'test')?.finishedAt, f_AT(12_000, runStart), '全量测试结束时间应为受理后第 12 秒（测试进程结束时刻）');
   assert.equal(f_stage(f, 'test')?.durationMs, 7_000, '全量测试耗时取自测试进程窗口（7 秒）');
   assert.equal(f_runs(f)[0].test?.ran, true, '测试段应记为已运行');
   assert.equal(f_runs(f)[0].test?.pass, 2, '通过数应取自测试进程的 TAP 输出');
