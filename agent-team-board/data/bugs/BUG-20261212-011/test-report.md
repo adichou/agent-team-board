@@ -37,8 +37,19 @@ ok 1 - SC-05 依赖软链接合回失败时面板归类给出恢复步骤
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T20:39:24.101Z · /Users/adichou/Documents/src/agent-team-board · df86264405b8b6d480fef42b24f30ba9403b8e48 · `node --test --test-name-pattern ^(?:SC-01 认领创建的依赖链接位于工作区上一级，工作区内不再出现 node_modules)$ scripts/tests/bin/agent/worktree-deps-link-bug-20261212-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 认领创建的依赖链接位于工作区上一级，工作区内不再出现 node_modules
+````
+
+- 2026-12-12T20:39:24.286Z · /Users/adichou/Documents/src/agent-team-board · df86264405b8b6d480fef42b24f30ba9403b8e48 · `node --test --test-name-pattern ^(?:SC-05 依赖软链接合回失败时面板归类给出恢复步骤)$ scripts/tests/ui/tasks/confirm-nonregular-file-bug-20261212-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-05 依赖软链接合回失败时面板归类给出恢复步骤
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261212-011/1797107866343-a1c0594a`。
