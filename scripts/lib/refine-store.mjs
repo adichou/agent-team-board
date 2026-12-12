@@ -440,7 +440,7 @@ function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, ag
     '3. 回执：atb refine done <RUN-ID> --summary "<补全要点>"（须真实改过文档）；',
     '   无法完善用 atb refine fail <RUN-ID> --reason "<短句>"；认领冲突用 atb refine release。',
     '   遇到必须人工确认的问题用 atb refine hold <RUN-ID> --reason "<短句>" --question "<问题>"：',
-    '   声明后只挂起当前条目（不占并行名额、不再领取它），队列继续领取后面的条目；人工在看板作答并确认后，该条目优先续跑、答案随续跑回传（REQ-20260914-001、REQ-20261129-001）。',
+    '   声明后只挂起当前条目（不占并行名额、不再领取它），队列继续领取后面的条目；人工在看板作答并确认后，该条目优先续跑、答案随续跑回传。',
     i_REFINE_DEMO_PERMIT_LINE,
     '4. 主会话核对：atb refine check --dir <项目根>',
     '   nextAction=continue 时在途不足 3 且队列有余，补派下一个子代理；needs_attention 时等待在途子代理回执后再核对；stop 时结束。主会话只接收规定的短回执，不复制子代理的完整文档内容。',
@@ -988,7 +988,7 @@ export function i_refineCommitResultText(commit) {
 function f_rejectSpecMapping(problems, place, exempted = []) {
   const exemptNote = exempted.length ? `已豁免专用用例：${exempted.join('、')}。` : '';
   throw new i_AtbError(
-    `规格映射核验未通过（REQ-20261201-001 SPEC-03，${place}）：${problems.join('；')}。${exemptNote}` +
+    `规格映射核验未通过（${place}）：${problems.join('；')}。${exemptNote}` +
     '请以提交版 README 的规格清单为准修订用例文档——逐项列出同编号条目与完整规格文字，每项至少一个 code-ref-js 用例引用，'
     + '并在该规格条目内写「##### SC-数字」用例说明块（确无必要的写一行「豁免专用用例：理由」豁免）；' +
     '修好后用原 RUN-ID 重新执行 refine done，ATB 从新提交复核',
@@ -1103,7 +1103,7 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
     });
     if (pendingProblems.length) {
       throw new i_AtbError(
-        `完成核验未通过（REQ-20261211-006 悬空待确认项／未覆盖范围结论，${pendingProblems.length} 项）：\n  - ${pendingProblems.join('\n  - ')}`
+        `完成核验未通过（悬空待确认项／未覆盖范围结论，${pendingProblems.length} 项）：\n  - ${pendingProblems.join('\n  - ')}`
         + '\n  待确认项三种出路：「已答复——<答复要点>；落实：<如何落实>」／「另立单——<新条目编号>」／「不处理——<原因>」；'
         + '悬空项与无结论的未覆盖项请经 refine hold 声明问题由人工作答后回写结论（「做」的未覆盖项先在 README 规格清单落规格），再重试 refine done',
       );

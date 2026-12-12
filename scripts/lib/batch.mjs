@@ -934,7 +934,7 @@ export function i_resumeAfterConfirm(dataDir, batchId) {
       ok: true,
       batchId,
       alreadyTerminal: true,
-      notice: '批次账本已随批次机制取消（REQ-20261201-012）：按已收尾处理，仅解除旧版待核对占用',
+      notice: '批次账本已随批次机制取消：按已收尾处理，仅解除旧版待核对占用',
     };
   }
   const batch = legacyBatch;

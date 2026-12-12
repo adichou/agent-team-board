@@ -1218,7 +1218,7 @@ export function i_autoCommitForRun({ dataDir, projectRoot, run }) {
           run, itemId, title, commits: [], excluded, pendingManual, heldGroups,
           ...(ignoredDocs.length ? { ignoredDocs } : {}),
           ...(!pendingManual.length
-            ? { summaryNote: '收口跳过：仅根目录文档改动（REQ-20260923-002 不随收口提交，保留在工作区走人工/发布文档流程）' }
+            ? { summaryNote: '收口跳过：仅根目录文档改动（不随收口提交，保留在工作区走人工/发布文档流程）' }
             : {}),
         });
       }
@@ -1326,7 +1326,7 @@ function f_manualPendingReason(pendingManual, heldGroups) {
 // REQ-20260923-002 根第一层文档差异被忽略的原因短句（≤200 字）：committed 时为随行说明，
 // 仅根文档改动时为 skipped 原因——均如实注明「不随收口提交、保留在工作区走人工/发布文档流程」。
 function f_docsIgnoredReason(ignoredDocs) {
-  return `根目录文档 ${ignoredDocs.length} 个路径按 REQ-20260923-002 不随收口提交，已保留在工作区，由人工/发布文档流程处理`;
+  return `根目录文档 ${ignoredDocs.length} 个路径按约定不随收口提交，已保留在工作区，由人工/发布文档流程处理`;
 }
 
 // 自动提交账本：写入 commits/runs/（runId 采用 commit 账本形态），phase=committed 供
@@ -1538,7 +1538,7 @@ export function i_supplementCommitForRun({ dataDir, projectRoot, run, include = 
     }
     f_writeAutoCommitLedger(dataDir, {
       run, itemId, title, commits, excluded: scope.excluded, pendingManual: [], heldGroups: null,
-      summaryNote: summaryNote || '人工确认补交（REQ-20260914-001：确认归属后授权整文件提交；BUG-20260915-003：按显式归属范围）',
+      summaryNote: summaryNote || '人工确认补交（确认归属后授权整文件提交；按显式归属范围）',
     });
     return { status: 'committed', commits, excluded: scope.excluded, reason: null };
   } catch (e) {

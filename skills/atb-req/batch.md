@@ -24,11 +24,11 @@
    - 成功：`$ATB report <itemId> --framework <框架> --summary "<要点>" --by <同上> --run <runId>`，
      然后 `$ATB run receipt <runId> --result reported --report-ref test-report.md`。
    - 阻塞（依赖/信息缺失，可继续其他项）：`$ATB run receipt <runId> --result blocked --reason "<短句>"`。
-   - 交回分析（REQ-20261125-005，怀疑已确认的用例本身写错）：`$ATB run receipt <runId> --result returned --reason "<怀疑哪个用例、为什么，≤200 字>"`。
+   - 交回分析（怀疑已确认的用例本身写错）：`$ATB run receipt <runId> --result returned --reason "<怀疑哪个用例、为什么，≤200 字>"`。
      条目会退回「已接受」重新走 AI 分析，工作区停放保留现场。重新分析按 refine next 返回的 worktree.path 阅读代码、修订用例和验证，文档使用 itemDir。工作区失效时先恢复；不要改用 blocked/failed 代替。
    - git 项目认领后，本单改动只写在认领输出给出的「工作区：<路径>」目录里（`atb show <ID> --json` 的 `worktree.path`）；
      看板目录保持干净。收口（reported 回执）由系统把工作区改动合回该条目认领时的来源分支；受阻/失败/交回分析时系统自动停放工作区。
-   - **需人工决策的阻塞**（REQ-20260911-007，范围/口径确认、方案取舍、账号或真机操作、排除项批准等）：
+   - **需人工决策的阻塞**（范围/口径确认、方案取舍、账号或真机操作、排除项批准等）：
      先 `$ATB hold declare <itemId> (--question "决策问题")… [--reason "短句"] [--run <runId>] --by <同上>`
      声明并附问题清单，再交 blocked 回执（`--reason "待人工决策（已声明）"`）。人工在 Status Board
      「待人工确认」区补决策并复工后，条目回已计划队列被重新取单；声明与作答全程留痕于 runtime/holds/decisions/<ID>.md（应用数据）。
@@ -53,7 +53,7 @@
 
 | 对比项 | Zcode 批量开发 | Codex 自动派发 |
 | --- | --- | --- |
-| 用户启动动作 | 需求页点「▶ AI 开发」复制主调度提示词（atb loop prompt），在 Zcode 新会话中发送 | 入口已隐藏（REQ-20260908-020）：存量项目若仍开着自动派发，由服务按已计划队列继续取单；运行模型只取项目级设置 |
+| 用户启动动作 | 需求页点「▶ AI 开发」复制主调度提示词（atb loop prompt），在 Zcode 新会话中发送 | 入口已隐藏：存量项目若仍开着自动派发，由服务按已计划队列继续取单；运行模型只取项目级设置 |
 | 调度者 | Zcode 主会话（只派发与收短回执） | 看板后台服务（普通进程，无调度聊天上下文） |
 | 执行单位 | 每项一个全新子 Agent（模型档位跟随主会话） | 每项一个新的 `codex exec --json` 会话 |
 | 工作记录 | 条目文档 + 批次执行账本；子 Agent 返回短回执 | 条目文档 + 执行事件 + 日志 + 最终回复 |
@@ -62,7 +62,7 @@
 
 ### 2. 共同业务规则
 
-1. 需求与 Bug 状态机：`submitted → accepted → planned → in-progress → done`。只有人能接受与置计划；Agent 经 `atb claim` / `atb report` 认领与上报，不直接写条目状态文件（`runtime/status/<ID>.json`，直写被钩子拦截）。待测试条目由版本发布流程在发布成功那一刻自动完成（REQ-20261210-003），没有人工确认完成的入口。
+1. 需求与 Bug 状态机：`submitted → accepted → planned → in-progress → done`。只有人能接受与置计划；Agent 经 `atb claim` / `atb report` 认领与上报，不直接写条目状态文件（`runtime/status/<ID>.json`，直写被钩子拦截）。待测试条目由版本发布流程在发布成功那一刻自动完成，没有人工确认完成的入口。
 2. 只从 `planned` 队列取新工作，创建时间最旧优先（Bug 与需求同序）。accepted 不自动派发，需人工「移入计划」。父子归属不自动等同执行依赖。
 3. 每个项目同一时间只允许一个实施任务：Zcode 批次、Codex 派发与手工 `atb claim` 共用实施互斥锁（`runtime/.locks/impl.lock`）。
 4. `report` 后即释放实施占用可派下一项；条目进入待测试等待验收，等待验收不占并发名额。
@@ -83,7 +83,7 @@
 
 ### 4. Codex 自动派发流程
 
-> 入口已隐藏（REQ-20260908-020）：任务模块现有 AI 分析 / AI 开发 / AI 测试 / AI 总结 / AI 翻译 / 定时任务页签，不能再从「开发启动」选择 codex 开启自动派发。下面说明的是机制本身，供存量项目里仍开着的自动派发核对行为；运行模型只取项目级设置（「沿用本机配置 / 指定模型」），条目级的本项模型与依赖设置已下线（REQ-20261124-004）。
+> 入口已隐藏：任务模块现有 AI 分析 / AI 开发 / AI 测试 / AI 总结 / AI 翻译 / 定时任务页签，不能再从「开发启动」选择 codex 开启自动派发。下面说明的是机制本身，供存量项目里仍开着的自动派发核对行为；运行模型只取项目级设置（「沿用本机配置 / 指定模型」），条目级的本项模型与依赖设置已下线。
 
 1. 「批量开发 → Codex 自动派发」先完成运行环境检查（CLI、模型配置、登录、项目读写与所需工具）。默认关闭，不因置计划擅自启动。
 2. 用户「开发启动」（codex）后，服务串行从已计划队列取单（最旧优先），用 CLI 路径 + 参数数组 + 明确工作目录启动 `codex exec --json`；不经 `open` / Terminal / AppleScript / `.command`。
@@ -98,7 +98,7 @@
 
 #### 存储与标识
 
-执行账本在 `agent-team-board/runtime/dispatch/`：`settings.json`、`batches/<batchId>/`、`runs/<runId>/`（应用数据，不进版本控制）。条目依赖与本项模型已下线（REQ-20261124-004）：旧的 `policies.json` 在派发目录初始化时删除，不再读写。批次、执行尝试、条目分别使用 `batchId`、`runId`、REQ/BUG 编号，三者不混用。
+执行账本在 `agent-team-board/runtime/dispatch/`：`settings.json`、`batches/<batchId>/`、`runs/<runId>/`（应用数据，不进版本控制）。条目依赖与本项模型已下线：旧的 `policies.json` 在派发目录初始化时删除，不再读写。批次、执行尝试、条目分别使用 `batchId`、`runId`、REQ/BUG 编号，三者不混用。
 
 执行占用使用原子获取的项目锁与条目认领锁（`runtime/.locks/`）。执行记录至少含：项目真实路径、执行器、条目编号、owner、尝试次数、批次、时间、会话 ID、运行阶段、取消请求、报告引用与恢复原因；Codex 另存进程归属信息。条目文档（`data/` 下 README/design/test-cases/test-report）继续作为可审阅用户数据随 git 提交。
 
@@ -106,7 +106,7 @@
 
 #### 依赖与互斥
 
-条目之间不再有可配置的执行依赖（REQ-20261124-004）：领取顺序只看已计划队列的创建时间，前置条目没验收不会挡住后面的条目；需要先后顺序时，人工按顺序「移入计划」。人工文档里写了未结构化的前置关系时 worker 上报阻塞，不自行忽略。
+条目之间不再有可配置的执行依赖：领取顺序只看已计划队列的创建时间，前置条目没验收不会挡住后面的条目；需要先后顺序时，人工按顺序「移入计划」。人工文档里写了未结构化的前置关系时 worker 上报阻塞，不自行忽略。
 
 一个项目只运行一个调度模式（Zcode 实时 loop 或 Codex 派发），冲突显示持有者与当前项，不静默抢占。手工实施同样过 `atb claim` 互斥检查；已有 `in-progress` 且无有效上报的未知执行先核对再放行。
 
@@ -128,14 +128,14 @@ blocked 回执适用于「依赖 / 信息缺失，可继续其他项」；「必
 
 - **声明**：worker `atb hold declare <ID> (--question 决策问题)… [--reason 短句] [--run RUN-ID]` 附问题清单，随后仍交 blocked 回执。声明落 `runtime/holds/`（执行账本），条目保持 in-progress。
 - **呈现**：Status Board「⚠ 待人工确认（N）」持久聚合区（不随批次结束消失）；CLI `atb hold list` / `atb hold show`。
-- **决策**：人工在聚合区补决策或终端 `atb hold answer`；作答留痕写 `runtime/holds/decisions/<ID>.md`（BUG-20260918-003 起属应用数据，不进 git）。作答为人工专属，Agent 调用被守卫拦截。
+- **决策**：人工在聚合区补决策或终端 `atb hold answer`；作答留痕写 `runtime/holds/decisions/<ID>.md`（属应用数据，不进 git）。作答为人工专属，Agent 调用被守卫拦截。
 - **复工**：决策齐备后人工 `atb hold resume <ID>` —— 条目经专用通路 in-progress → planned（清 owner、释放锁、history 留痕），回到已计划队列重新取单。
 - **防呆**：待决期间 `atb claim` 一律拒绝（含原 owner）；确认完成遇未答项默认拦截，人工显式越过（`--force` / 网页二次确认）留痕闭环。
 - **作废与多轮**：`atb hold cancel` 作废当前声明（条目状态不变）；复工 / 作废后再声明开新一轮，旧轮归档于 runtime 决策留痕。
 
 #### 挂起确认承接（confirm）
 
-自动提交不完整（分组失败 / 待人工路径）时项目级挂起：账本 `runtime/confirms/`，确认留痕 `runtime/confirms/confirmations/<ID>.md`（BUG-20260918-003 起属应用数据，不进 git）；Status Board 任务页「待人工确认」核对差异后「确认并继续」（核验 + 补交 + 测试通过后自动恢复队列）。核验 / 作答 / 确认并继续为人工专属；`atb confirm list|show` 只读呈现。
+自动提交不完整（分组失败 / 待人工路径）时项目级挂起：账本 `runtime/confirms/`，确认留痕 `runtime/confirms/confirmations/<ID>.md`（属应用数据，不进 git）；Status Board 任务页「待人工确认」核对差异后「确认并继续」（核验 + 补交 + 测试通过后自动恢复队列）。核验 / 作答 / 确认并继续为人工专属；`atb confirm list|show` 只读呈现。
 
 ### 6. Zcode 调度提示词模板
 

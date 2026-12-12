@@ -859,7 +859,7 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
     }
     throw new i_AtbError(
       `非法流转：${st.status} → ${to}。` +
-      `合法路径 submitted → accepted → planned → in-progress → done；人工可回退：accepted → submitted、planned → accepted（移出计划）、in-progress → planned（退回已计划）、in-progress → accepted（待测试直退已接受，REQ-20261204-005）。` +
+      `合法路径 submitted → accepted → planned → in-progress → done；人工可回退：accepted → submitted、planned → accepted（移出计划）、in-progress → planned（退回已计划）、in-progress → accepted（待测试直退已接受）。` +
       `其中 accepted / planned / done 只能由人工在 Status Board 或终端执行。`
     );
   }

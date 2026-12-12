@@ -307,7 +307,7 @@ function f_createSettingsInteractionActions(components) {
       const r = await i_fetchApi('/api/new', { method: 'POST', body: {
         type: 'req',
         title: `补齐 npm 发布配置（上架目标选了 NPM：${project}）`,
-        description: '项目 package.json 尚未配置 npm 发布，设置页「上架目标」暂无法锁定 NPM。请参照 REQ-20261127-003 口径配置 package.json 的 name 与 publishConfig.registry；配置完成后上架目标会自动锁定为 NPM。',
+        description: '项目 package.json 尚未配置 npm 发布，设置页「上架目标」暂无法锁定 NPM。请配置 package.json 的 name 与 publishConfig.registry；配置完成后上架目标会自动锁定为 NPM。',
       } }, project);
       if (!mine()) return;
       rt.createdId = r.id; rt.npmPromptDismissed = false;

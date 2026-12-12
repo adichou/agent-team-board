@@ -3496,7 +3496,7 @@ async function f_handleApi(req, res, u, pathname) {
 
   // REQ-20261201-012：批次专属操作随批次机制取消——条目恢复可领状态后自动出现在实时队列
   if (req.method === 'POST' && (pathname === '/api/batch/retry' || pathname === '/api/batch/continue' || pathname === '/api/batch/pause' || pathname === '/api/batch/delete')) {
-    throw new i_AtbError('批次机制已移除（REQ-20261201-012）：「重新执行 / 续接 / 暂停 / 删除批次」不再使用——条目恢复已计划且未认领后，下一次 loop next 自动领取');
+    throw new i_AtbError('批次机制已移除：「重新执行 / 续接 / 暂停 / 删除批次」不再使用——条目恢复已计划且未认领后，下一次 loop next 自动领取');
   }
 
   if (req.method === 'GET' && pathname === '/api/batch/records') {
@@ -3597,7 +3597,7 @@ async function f_handleApi(req, res, u, pathname) {
 
   // REQ-20261201-012：批次专属操作随批次机制取消
   if (req.method === 'POST' && (pathname === '/api/refine/pause' || pathname === '/api/refine/retry')) {
-    throw new i_AtbError('批次机制已移除（REQ-20261201-012）：分析侧不再有「暂停 / 重新执行」——条目恢复可领状态后，下一次 refine next 自动领取');
+    throw new i_AtbError('批次机制已移除：分析侧不再有「暂停 / 重新执行」——条目恢复可领状态后，下一次 refine next 自动领取');
   }
 
   // ---------- 已完成条目提交状态（BUG-20260910-014 保留部分；REQ-20260911-010 换源） ----------

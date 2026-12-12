@@ -34,6 +34,13 @@ export function createConfig() {
       languageOptions: { globals: { DataTransfer: 'readonly', document: 'readonly' } },
     },
     {
+      // BUG-20261212-009：上架目标代创建用例的等待回调在页面内执行，实际使用 document。
+      files: [
+        'scripts/tests/ui/setting/npm-create-desc-no-item-ids-bug-20261212-009.test.mjs',
+      ],
+      languageOptions: { globals: { document: 'readonly' } },
+    },
+    {
       files: [
         'scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs',
       ],

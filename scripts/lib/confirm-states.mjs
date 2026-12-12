@@ -389,7 +389,7 @@ export function i_renderConfirmDoc(dataDir, itemId, title) {
   const parts = [
     `# 人工确认记录 — ${itemId} ${title || ''}`,
     '',
-    '> 由 atb 挂起确认机制维护（REQ-20260914-001）：自动提交不完整 / 分析问题挂起 → 人工核对与确认 → 恢复闭环全程留痕（BUG-20260918-003 起属应用数据，落 runtime 不进 git）。请勿手改。',
+    '> 由 atb 挂起确认机制维护：自动提交不完整 / 分析问题挂起 → 人工核对与确认 → 恢复闭环全程留痕（属应用数据，落 runtime 不进 git）。请勿手改。',
     '',
   ];
   if (cur) parts.push(f_roundSection(cur, { current: true }));
