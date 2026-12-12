@@ -1,4 +1,7 @@
 // 业务初始值由 action 持有，经典脚本在桥就绪后补齐空容器。
+// REQ-20261211-007 SC-5：去掉开关需求单创建复用 items 域动作（包内协作，桥接前聚合）。
+import { i_itemsActions } from './items.mjs';
+
 function f_createBuildState() { return {
     project: null,
     phase: 'loading', // loading | ready | error
@@ -21,7 +24,9 @@ function f_createBuildState() { return {
     // REQ-20260921-014 概况页签显式编辑态 { id, name, description, error, busy }——按版本
     // id 归属（切换版本 / 步骤 / 项目即清空回展示态，不把未保存草稿静默写入）
     planEdit: null,
-    createPanel: null,   // { candidates, picked:Set, broadOpen:Set, name, totalCandidates, busy, error, loadError }
+    createPanel: null,   // { candidates, picked:Set, broadOpen:Set, name, totalCandidates, busy, error, loadError, flags, flagPicked:Set, flagBusy }
+                         // REQ-20261211-007：flags 为特性开关提示区装载态（null=加载中 / { list } 正常 /
+                         // { error } 失败态）；flagPicked 为勾选集合，flagBusy 创建去掉单期间防重复。
     addPanel: null,      // { verId, candidates, picked:Set, broadOpen:Set, totalCandidates, busy, error, loadError }
     //（totalCandidates：候选接口占用过滤前的「待测试中已合入」条目总数，用于空态区分
     // 「无待测试已合入条目」与「候选条目均已被版本占用」——BUG-20260914-004、
@@ -569,8 +574,12 @@ function f_createBuildActions(components) {
   async function openCreatePanel() {
     // REQ-20260927-002：关联提交整组自动关联——勾选即关联该条目全部自动口径提交（候选行
     // commitMeta 直读），无逐个提交默认选中逻辑（旧 commits[it.itemId] = it.commits[0] 移除）。
-    state.createPanel = { candidates: null, picked: new Set(), broadOpen: new Set(), name: '', version: suggestNextVersion(), totalCandidates: null, busy: false, error: null, loadError: null };
+    // REQ-20261211-007：特性开关提示区状态随面板打开异步装载（flags: null = 加载中；
+    // { list } 正常清单 / { error } 读取失败态，空清单不显示提示区）；flagPicked 勾选集合，
+    // flagBusy 创建去掉单期间防重复。
+    state.createPanel = { candidates: null, picked: new Set(), broadOpen: new Set(), name: '', version: suggestNextVersion(), totalCandidates: null, busy: false, error: null, loadError: null, flags: null, flagPicked: new Set(), flagBusy: false };
     render();
+    loadFeatureFlags(); // 异步并行：清单读取失败只影响提示区失败态，不阻断候选装载与版本创建
     try {
       const r = await api('/candidates');
       const data = await r.json();
@@ -582,6 +591,57 @@ function f_createBuildActions(components) {
       state.createPanel.loadError = e.message;
     }
     render();
+  }
+
+  // REQ-20261211-007 SC-4：读特性开关登记清单（GET /api/build/feature-flags）。文件缺失服务端
+  // 回空清单（面板空态不显示提示区）；损坏回 200 + error（提示区失败态文案，不阻断面板）。
+  async function loadFeatureFlags() {
+    const p = state.createPanel;
+    if (!p) return;
+    try {
+      const r = await api('/feature-flags');
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
+      if (state.createPanel !== p) return; // 面板已关闭 / 重开：迟到响应丢弃
+      p.flags = data.error ? { error: data.error } : { list: data.flags || [] };
+    } catch (e) {
+      if (state.createPanel !== p) return;
+      p.flags = { error: e.message };
+    }
+    render();
+  }
+
+  // REQ-20261211-007 SC-5：勾选 / 取消勾选一条开关（状态集合驱动视图，与 pickItem 同模式；
+  // 版本名称 / 版本号草稿经 updateCreateDraft 实时同步，重绘不丢输入）。
+  function toggleFlagPick(flagReq, on) {
+    const p = state.createPanel;
+    if (!p) return;
+    if (on) p.flagPicked.add(flagReq); else p.flagPicked.delete(flagReq);
+    render();
+  }
+
+  // REQ-20261211-007 SC-5：勾选开关一键创建「去掉特性开关」需求单（submitted）。描述逐条引用
+  // 被去掉开关的原始需求编号与对应需求条目编号（拼装在 items 域动作 removeFeatureFlagItems）；
+  // 成功 toast 写明新单编号并清空勾选（可再次创建）；失败 toast 透出错误、勾选保留可重试；
+  // 未勾选任何开关时按钮禁用（渲染层 disabled 属性 + 此处入参校验双保险）。
+  async function createRemoveFlagItem() {
+    const p = state.createPanel;
+    if (!p || p.flagBusy || p.flagPicked.size === 0) return;
+    const removals = (p.flags?.list || []).filter((row) => p.flagPicked.has(row.flagReq));
+    if (!removals.length) return;
+    p.flagBusy = true;
+    render();
+    try {
+      const created = await i_itemsActions.removeFeatureFlagItems({ state }, removals);
+      p.flagBusy = false;
+      p.flagPicked = new Set(); // 成功后清空勾选，可再次创建
+      render();
+      toast(`✓ 已创建去掉开关需求单 ${created.id}`);
+    } catch (e) {
+      p.flagBusy = false;
+      render(); // 勾选保留，可重试
+      toast(String(e && e.message ? e.message : e), true);
+    }
   }
 
   function pickItem(panelKey, itemId, on) {
@@ -3485,6 +3545,8 @@ function f_createBuildActions(components) {
     openCreatePanel,
     pickItem,
     pickAll,
+    toggleFlagPick,
+    createRemoveFlagItem,
     toggleBroadHits,
     submitCreate,
     findVersion,

@@ -990,6 +990,30 @@ function f_openCancelSourceModal(cfg) {
   });
 }
 
+// REQ-20261211-007：「增加特性开关」创建中的条目编号（模块级单值——同一时刻只允许一个创建
+// 在途；抽屉随轮询重建时按钮按此渲染禁用态，忙态期间重复点击不产生重复请求与重复条目）。
+let f_flagAddPending = null;
+
+// REQ-20261211-007 SC-2：详情抽屉点「增加特性开关」——为已合入需求单一键创建特性开关需求单
+//（submitted；标题与描述在 action 层拼装，见 actions/items.mjs f_createFeatureFlagItem）。
+// 成功 toast 写明新单编号并刷新看板（待接受档可见新单，原需求单状态与内容不变）；
+// 失败 toast 透出错误且按钮恢复可用，可重试。
+async function f_createFeatureFlagItem(it) {
+  if (f_flagAddPending) return; // 忙态防重复点击
+  f_flagAddPending = it.id;
+  f_renderDrawer(); // 按钮即时转禁用（创建中…）
+  try {
+    const created = await f_applicationActions().items.createFeatureFlagItem(it.id, it.title);
+    f_toast(`✓ 已创建特性开关需求单 ${created.id}`);
+    await f_applicationActions().app.refreshAfterTransition(); // 看板待接受档出现新单
+  } catch (e) {
+    f_toast(String(e && e.message ? e.message : e), true);
+  } finally {
+    f_flagAddPending = null;
+    f_renderDrawer(); // 按钮恢复可用（轮询重建与手动恢复双口径一致）
+  }
+}
+
 // 取消合入弹窗（REQ-20261210-002）：已合入待测试条目放弃本次合入。
 function f_openCancelMergeModal(it) {
   return f_openCancelSourceModal({
@@ -3262,7 +3286,12 @@ function f_drawerActionsButtonHtml(it) {
       // 服务端接口同口径拦截退回）；未合入条目保留两个退回入口（REQ-20261204-005 现状不变）。
       if (im.testFlag) {
         if (it.mergeState === 'merged') {
-          return `<button class="btn danger" data-cancel-merge title="放弃本次合入：新提一个回退该条目全部提交的需求单，并新建一个复制原条目内容的需求单">取消合入</button>`;
+          // REQ-20261211-007：已合入需求单在「取消合入」右侧追加「增加特性开关」——为原需求
+          // 一键创建特性开关需求单（开关默认关闭、用户自行启用内测、启用时实验室特性免责）。
+          // 忙态（创建中）随抽屉重建保持禁用，防重复创建；Bug 单 / 未合入 / 非待测试不进本分支。
+          const flagBusy = f_flagAddPending === it.id;
+          return `<button class="btn danger" data-cancel-merge title="放弃本次合入：新提一个回退该条目全部提交的需求单，并新建一个复制原条目内容的需求单">取消合入</button>
+          <button class="btn" data-flag-add${flagBusy ? ' disabled title="创建中…"' : ' title="为该需求创建一个「增加特性开关」需求单：开关默认关闭，用户在应用内自行启用进行内测，启用时提示实验室特性（不承诺长期演进）"'}>增加特性开关</button>`;
         }
         return `<button class="btn warn" data-act="planned" data-label="退回已计划"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已计划</button>
         <button class="btn warn" data-act="accepted" data-label="退回已接受（交回分析）" data-return-accepted="1"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已接受（交回分析）</button>`;
@@ -3405,6 +3434,9 @@ function f_renderDrawer() {
   }
   for (const b of drawer.querySelectorAll('[data-cancel-merge]')) {
     b.addEventListener('click', () => f_openCancelMergeModal(it)); // REQ-20261210-002：取消合入弹窗
+  }
+  for (const b of drawer.querySelectorAll('[data-flag-add]')) {
+    b.addEventListener('click', () => f_createFeatureFlagItem(it)); // REQ-20261211-007：一键创建特性开关需求单
   }
   for (const b of drawer.querySelectorAll('[data-cancel-publish]')) {
     b.addEventListener('click', () => f_openCancelPublishModal(it)); // REQ-20261210-012：取消发布弹窗

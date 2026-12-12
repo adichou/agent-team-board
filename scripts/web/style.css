@@ -3420,6 +3420,13 @@ dl.bld-beta-facts dd { margin: 0; }
 .bld-src-fallback { background: rgba(217, 119, 6, 0.12); color: var(--inprogress); }
 .bld-broad { display: flex; flex-direction: column; gap: 4px; }
 .bld-broad .bld-broad-toggle { align-self: flex-start; }
+/* REQ-20261211-007：创建版本计划面板的「特性开关」提示区（候选列表上方；加载 / 失败态不阻断
+   面板，容器沿 .bld-assoc 的虚线区块形态） */
+.bld-flag-notice { display: flex; flex-direction: column; gap: 6px; border: 1px dashed var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+.bld-flag-notice .bld-flag-tip { margin: 0; }
+.bld-flag-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.bld-flag-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bld-flag-foot { display: flex; justify-content: flex-end; }
 /* 回填弹窗两段式 */
 .bld-prompt-box, .bld-answer-box { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .bld-prompt-box textarea, .bld-answer-box textarea {

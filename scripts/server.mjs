@@ -25,6 +25,8 @@ import { i_parkWorktreeForReturnToAccepted, i_releaseWorktreeCleanup, i_retryWor
 import { i_AtbError, i_attachMergeStates, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_cancelMerge, i_cancelPublish, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 // REQ-20261126-002 反馈渠道：整单不落回滚时按条目目录反查状态文件（基础层公开接口，与 core 同源）
 import { i_statusFileOfItemDir } from './lib/core-base.mjs';
+// REQ-20261211-007 需求特性开关：登记清单只读接口（版本计划创建面板提示区数据源）
+import { i_readFeatureFlagRegistry } from './lib/feature-flags.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_itemMergedIntoDev, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
@@ -1237,6 +1239,9 @@ const refineRunners = new Map(); // 项目根 → runner
 //                                    REQ-20260927-002：每条附 commitMeta（账本核验 ∪ 主题
 //                                    末尾单号严格归属，自动关联集）与 broadCommits（宽口径
 //                                    命中），均按 git 历史旧→新排序，供前端整组自动关联）
+//   GET  /api/build/feature-flags     REQ-20261211-007 特性开关登记清单（只读）：登记文件缺失按
+//                                    空清单（{ flags: [] }）；损坏返回 200 + { error }（面板
+//                                    失败态，不阻断版本计划创建）
 //   GET  /api/build/branches          分支列表：current / local[] / remote[]（origin/xxx 短名）
 //   GET  /api/build/branch-log        指定分支提交记录（BUG-20260914-009 分页：?limit= 默认 50 上限 500、
 //                                    ?offset= 偏移默认 0；返回 hash/short/subject/author/date + total 总数；
@@ -1365,6 +1370,15 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         };
       });
     return f_sendJson(res, 200, { items, totalCandidates: inScope.length });
+  }
+  // REQ-20261211-007（SC-4）：特性开关登记清单只读接口——版本计划创建面板的提示区数据源。
+  // 文件缺失按空清单（面板空态不显示提示区）；文件损坏不当作接口故障（200 + error 字段，
+  // 面板显示失败态且不阻断版本计划创建，README SC-4 异常流程口径）。
+  if (req.method === 'GET' && pathname === '/api/build/feature-flags') {
+    const board = requireBoard();
+    const registry = i_readFeatureFlagRegistry(board);
+    if (registry.state === 'broken') return f_sendJson(res, 200, { error: registry.reason });
+    return f_sendJson(res, 200, { flags: registry.flags });
   }
   if (req.method === 'GET' && pathname === '/api/build/branches') {
     return f_sendJson(res, 200, i_listBranches(root));
