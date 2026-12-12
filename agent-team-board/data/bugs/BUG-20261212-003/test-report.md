@@ -21,7 +21,7 @@
 
 ## 合回前验证
 
-- 2026-12-12T18:29:16.436Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261212-003 · f36f5b7dce22e496f621c23e86be1532a19aed87 · `npm run lint` · 通过（退出码 0）
+- 2026-12-12T18:34:35.636Z · /Users/adichou/Documents/src/agent-team-board-worktrees/BUG-20261212-003 · a0f1ba71ec2a66495576a85b454ab05894e038bb · `npm run lint` · 通过（退出码 0）
 
 ## 合回后复验
 
@@ -29,4 +29,4 @@
 
 关联用例尚未运行。
 
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261212-003/1797100156384-6948e169`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261212-003/1797100475592-48f8d9f3`。
