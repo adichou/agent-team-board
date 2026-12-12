@@ -1,15 +1,8 @@
 // agent-team-board 的 ESLint 入口：接入 atb-eslint-plugin 公共工厂（仓库布局契约 v2）——
 // 布局事实全部走默认（项目内全域受管，测试 scripts/tests、共享代码 scripts/lib、依赖
 // node_modules、八层内置忽略），规则按模板逐条启用。
-// REQ-20261208-005：未定义名字检查（no-undef）与其运行环境全局声明由插件工厂默认提供——
-// scripts/web 按 browserDir 声明浏览器全局，其余受管 JS 声明 Node 全局，测试目录在 Node
-// 全局外叠加浏览器全局（uiTest 启用时自动生效）。本文件不再自带任何 no-undef 分片或页面
-// 内部名字声明（由 scripts/tests/config/eslint.config.test.mjs 的 SC-4.1 守护）。
-// REQ-20261210-001：公共工厂 1.1.0 起不再默认启用内部库导入边界（libDir 参数仅作旧调用
-// 兼容，边界由项目自行配置），本文件在工厂产出之外追加唯一一个接线块，对 scripts/lib 以
-// error 显式启用 atb/no-business-imports-in-lib，继续拦截库内导入库外本地模块；追加形态
-// 依插件 README「使用公共配置时直接追加规则块」，libDir 走默认 scripts/lib，不夹带其他
-// 规则改动（由同文件的 SC-01 / SC-05 守护）。
+// scripts/web 由公共工厂声明浏览器全局，其余受管 JS 默认使用 Node 全局。
+// REQ-20261213-001：仅为执行浏览器回调的测试文件补充实际使用的全局名字。
 // 导出的 createConfig() 供内存夹具装配同一套配置。
 import { createConfig as createLayoutConfig } from 'atb-eslint-plugin/config.mjs';
 
@@ -32,6 +25,125 @@ export function createConfig() {
     {
       files: ['scripts/lib/**/*.{js,mjs,cjs}'],
       rules: { 'atb/no-business-imports-in-lib': 'error' },
+    },
+    {
+      files: [
+        'scripts/tests/ui/requirements/feedback-shot-req-20261210-008.test.mjs',
+        'scripts/tests/ui/requirements/requirements-create.test.mjs',
+      ],
+      languageOptions: { globals: { DataTransfer: 'readonly', document: 'readonly' } },
+    },
+    {
+      files: [
+        'scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009-qa.test.mjs',
+      ],
+      languageOptions: { globals: { MouseEvent: 'readonly', NodeFilter: 'readonly', document: 'readonly', requestAnimationFrame: 'readonly', window: 'readonly' } },
+    },
+    {
+      files: [
+        'scripts/tests/ui/requirements/retire-batch-settings-req-20261124-004.test.mjs',
+        'scripts/tests/ui/tasks/confirms.test.mjs',
+      ],
+      languageOptions: { globals: { Node: 'readonly', document: 'readonly' } },
+    },
+    {
+      files: [
+        'scripts/tests/bin/tasks/beta-board-ui-bug-20261211-002.test.mjs',
+        'scripts/tests/lib/lite-board.mjs',
+        'scripts/tests/lib/req-selectors.mjs',
+        'scripts/tests/ui/board/serve-boot-frozen-clock-bug-20261211-008.test.mjs',
+        'scripts/tests/ui/build/build-layout-req-20261207-004.test.mjs',
+        'scripts/tests/ui/project/project-init.test.mjs',
+        'scripts/tests/ui/requirements/batch-menu-icons-bug-20261206-001.test.mjs',
+        'scripts/tests/ui/requirements/copy-item-info-bug-20261126-009.test.mjs',
+        'scripts/tests/ui/requirements/detail-copy-icon-req-20261124-003.test.mjs',
+        'scripts/tests/ui/requirements/dev-changes-copy-icon-bug-20261203-002.test.mjs',
+        'scripts/tests/ui/requirements/feedback-channel-req-20261126-002.test.mjs',
+        'scripts/tests/ui/requirements/parked-flag-layout-bug-20261126-008.test.mjs',
+        'scripts/tests/ui/requirements/rail-actions-paths-req-20261204-006.test.mjs',
+        'scripts/tests/ui/requirements/worktree-drawer-req-20261125-005.test.mjs',
+        'scripts/tests/ui/setting/i18n-toast.test.mjs',
+        'scripts/tests/ui/setting/settings-homepage-offline-req-20261210-006.test.mjs',
+        'scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs',
+        'scripts/tests/ui/setting/settings-release-target-bug-20261204-010.test.mjs',
+        'scripts/tests/ui/setting/settings-release-target-npm-req-20261210-009.test.mjs',
+        'scripts/tests/ui/setting/settings-target-project-isolation.test.mjs',
+        'scripts/tests/ui/site/site-i18n-bug-20261205-004.test.mjs',
+        'scripts/tests/ui/site/site-i18n.test.mjs',
+        'scripts/tests/ui/tasks/confirm-copy-questions-req-20261128-002.test.mjs',
+        'scripts/tests/ui/tasks/cron-stage-view-req-20261204-001.test.mjs',
+        'scripts/tests/ui/tasks/project-scope-ui-bug-20261211-002.test.mjs',
+      ],
+      languageOptions: { globals: { document: 'readonly' } },
+    },
+    {
+      files: [
+        'scripts/tests/ui/requirements/rail-icons-bug-20261209-004.test.mjs',
+        'scripts/tests/ui/requirements/req-row-actions.test.mjs',
+        'scripts/tests/ui/requirements/req-ui-demo-ai-blockers.test.mjs',
+        'scripts/tests/ui/requirements/req-ui-demo.test.mjs',
+        'scripts/tests/ui/site/layout-req-20261124-001.test.mjs',
+        'scripts/tests/ui/site/search-icon-bug-20261128-009.test.mjs',
+        'scripts/tests/ui/site/site-layout.test.mjs',
+        'scripts/tests/ui/site/site-poll-badge.test.mjs',
+        'scripts/tests/ui/tasks/confirm-foot-layout-branch-bug-20261204-008.test.mjs',
+        'scripts/tests/ui/tasks/confirm-foot-layout-bug-20261204-008.test.mjs',
+      ],
+      languageOptions: { globals: { document: 'readonly', getComputedStyle: 'readonly' } },
+    },
+    {
+      files: [
+        'scripts/tests/ui/requirements/dev-changes-tips-bug-20261202-005.test.mjs',
+        'scripts/tests/ui/requirements/doc-ctx-menu-bug-20261204-009.test.mjs',
+        'scripts/tests/ui/requirements/requirements-detail.test.mjs',
+      ],
+      languageOptions: { globals: { document: 'readonly', getComputedStyle: 'readonly', window: 'readonly' } },
+    },
+    {
+      files: [
+        'scripts/tests/ui/build/release-desc-bug-20261208-002.test.mjs',
+        'scripts/tests/ui/setting/settings.test.mjs',
+        // 配置回归用 lintText 模拟此文件，探针的浏览器回调使用 document。
+        'scripts/tests/ui/tasks/sleep-clock-probe.test.mjs',
+        'scripts/tests/ui/tasks/confirm-task-progress-i18n-bug-20261124-003.test.mjs',
+      ],
+      languageOptions: { globals: { document: 'readonly', requestAnimationFrame: 'readonly' } },
+    },
+    {
+      files: [
+        'scripts/tests/ui/requirements/drawer-tabs-row.test.mjs',
+        'scripts/tests/ui/requirements/pending-highlight-req-20261124-005.test.mjs',
+        'scripts/tests/ui/requirements/requirements-list.test.mjs',
+        'scripts/tests/ui/site/disabled-controls.test.mjs',
+        'scripts/tests/ui/tasks/cron-stage-qa-req-20261204-001.test.mjs',
+        'scripts/tests/ui/tasks/cron-stage-verdict-bug-20261207-003.test.mjs',
+      ],
+      languageOptions: { globals: { getComputedStyle: 'readonly' } },
+    },
+    {
+      files: [
+        'scripts/tests/ui/tasks/board-confirm-ledger-bug-20261202-002.test.mjs',
+        'scripts/tests/ui/tasks/confirms-legacy-cache-bug-20261207-005.test.mjs',
+      ],
+      languageOptions: { globals: { location: 'readonly' } },
+    },
+    {
+      files: [
+        'scripts/tests/ui/project/project.test.mjs',
+        'scripts/tests/ui/requirements/uncovered-source-req-20261124-006.test.mjs',
+        'scripts/tests/ui/tasks/cron-tab-load-bug-20261212-006.test.mjs',
+        'scripts/tests/ui/tasks/cron-tasks-result-link-i18n-req-20261204-002.test.mjs',
+        'scripts/tests/ui/tasks/cron-tasks-result-req-20261204-002.test.mjs',
+      ],
+      languageOptions: { globals: { requestAnimationFrame: 'readonly' } },
+    },
+    {
+      files: [
+        'scripts/tests/ui/requirements/requirements-document-rules.test.mjs',
+        'scripts/tests/ui/site/board-isolation-bug-20261117-001.test.mjs',
+        'scripts/tests/ui/tasks/perf-cmd-log-bug-20261203-005.test.mjs',
+      ],
+      languageOptions: { globals: { window: 'readonly' } },
     },
   ];
 }
