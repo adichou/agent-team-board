@@ -2,7 +2,9 @@
 // 触发口径（README SC-3 / SC-4）：自固定锚点 2026-01-03 09:00（周六，看板服务所在机器当地时间）
 // 起每 N 周的周六 09:00 一个触发点（N = 设置的周期周数 1～4）；锚点固定，服务重启与设置修改都不
 // 改变节奏，只由周期 N 决定稀疏。「到点 / 错过」与定时测试任务同口径——检查时刻落在触发分钟内即
-// 到点；触发分钟已过而检查不在该分钟内（服务未运行 / 未轮询到）即错过，错过不补跑（SC-10）。
+// 到点；触发分钟已过而检查不在该分钟内即错过，错过不补跑（SC-10）。错过跳过的原因按本进程加载
+// 时刻与触发分钟先后写准（BUG-20261212-005，同 BUG-20261211-005 口径）：启动前错过 / 运行中未
+// 检查到 / 中性表述三态，不断言「服务未运行」。
 // 存储：触发留痕 <板根>/runtime/scheduled-release/state.json（缺失 / 损坏按空态处理，不覆盖既有
 // 文件；原子写同 cron 账本）；设置分区 runtime/tasks/settings.json 的 scheduledRelease
 // { enabled, intervalWeeks }（归一读与保存校验在 task-settings.mjs，缺省启用、每 1 周）。
@@ -20,6 +22,13 @@ import { i_AtbError, i_listItems, i_writeJsonAtomic } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_TARGET_BRANCH, i_createVersion, i_isReleased, i_listVersions, i_occupiedItemMap } from './build-store.mjs';
 import { i_autoAssociationIndex, i_itemMergedIntoDev, i_resolveMainBranch } from './git-flow.mjs';
+
+// BUG-20261212-005（同 cron-tasks.mjs 的 BUG-20261211-005 口径）：本进程内本模块的加载时刻
+// （≈看板服务进程的启动时刻，与到期判定同用一条 Date 时钟线，litenvi 虚拟时钟遮蔽下同样自洽）。
+// 错过跳过写原因时拿它和触发分钟比较：加载时刻晚于触发分钟结束，说明服务进程在触发分钟内还没
+// 启动（重启后补判的形态）；否则进程从加载起持续存活到现在（正在执行本次检查的就是它），触发
+// 分钟内服务在运行、只是没在那一分钟内检查到。
+const f_PROCESS_START_MS = Date.now();
 
 // 私有：自锚点起每 weeks 周一个触发点（周六 09:00 当地时间，锚点固定为 2026-01-03 09:00:00——
 // 本地日历构造，不随虚拟 / 真实时钟变化）；返回最近一个不晚于 nowMs 的触发点毫秒，now 早于锚点
@@ -182,6 +191,15 @@ function f_releaseConfig(dataDir) {
 
 // ---------- 到期检查（看板请求接线）与提醒状态查询 ----------
 
+// 私有：错过跳过留痕原因（BUG-20261212-005，口径同 cron-tasks.mjs 的 BUG-20261211-005 修复）。
+// 加载时刻晚于触发分钟结束 = 重启后补判，写「服务启动前已错过」；否则本次检查来自已启动且持续
+// 存活的服务进程，写「服务运行中未在触发分钟内检查到」；加载时刻取不到（防御分支，正常不发生）
+// 写中性表述。任何形态都不断言「服务未运行」——检查时刻晚于触发分钟本身证明不了服务当时没运行。
+function f_skipMissedReason(startedMs, minuteEndMs) {
+  if (!Number.isFinite(startedMs)) return '超过触发分钟才检查到，跳过不补跑';
+  return startedMs > minuteEndMs ? '服务启动前已错过，跳过不补跑' : '服务运行中未在触发分钟内检查到，跳过不补跑';
+}
+
 // 内部：包内协作（server 每个请求路由处理前调用一次）——到期判定与留痕同一次同步完成（与
 // i_triggerCronRun 同风格）。幂等且轻量：未启用或没有新触发点时只读两份小文件 + 日期运算即返回；
 // 到点 / 错过才装配候选或写留痕（同一触发分钟已处理即不再进入创建分支）。任何失败以 AtbError
@@ -207,7 +225,7 @@ function i_scheduledReleaseTick({ projectRoot, dataDir }) {
       lastTriggerAt: state.lastTriggerAt,
       lastHandledMinute: latestIso,
       lastCreatedBld: state.lastCreatedBld,
-      lastSkip: { at: new Date(nowMs).toISOString(), reason: `错过触发点（${latestIso}），服务未运行期间错过，跳过不补跑` },
+      lastSkip: { at: new Date(nowMs).toISOString(), reason: `错过触发点（${latestIso}），${f_skipMissedReason(f_PROCESS_START_MS, latest + 60_000)}` },
     });
     return { handled: true, skipped: '错过触发点不补跑' };
   }
