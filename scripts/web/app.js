@@ -153,7 +153,7 @@ function f_renderBetaBadge(health) {
       badge.id = 'betaBadge';
       badge.className = 'beta-badge';
       badge.textContent = 'beta';
-      badge.title = 'beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目';
+      badge.title = 'beta 模式：源码启动的 ATB 开发看板，可查看和使用所有项目';
       brand.appendChild(badge);
     }
     return;
@@ -176,19 +176,21 @@ function f_renderBetaTitle(health) {
 /* ---------- REQ-20261126-002 默认模式反馈渠道：入口显隐、目标项目条三态、面板开合与提交 ---------- */
 
 // 健康载荷留存的反馈目标信息（renderFeedbackEntry 随每次注册表重拉刷新；反馈面板目标条按它
-// 渲染，打开面板不单独请求）。health=null（读取失败）时置 null——无法排除 beta 模式，入口恒隐藏。
+// 渲染，打开面板不单独请求）。health=null（读取失败）时置 null——无法排除「当前项目是 ATB
+// 项目」，入口按保守口径隐藏。
 let f_feedbackHealth = null;
 
-// 反馈入口显隐：默认模式（health.mode 非 beta）且当前项目不是满足识别标准的 agent-team-board
-// 项目（health.feedback.atbRoots 不含 state.project）时显示；beta 模式、ATB 项目自身看板与健康
-// 读取失败一律隐藏（SC-02 / SC-08）。显示不依赖反馈目标是否可识别（target=null 照常显示，
+// 反馈入口显隐（BUG-20261211-002：不再区分运行模式）：当前项目不是满足识别标准的
+// agent-team-board 项目（health.feedback.atbRoots 不含 state.project）时显示——beta 模式同样
+// 显示，方便开发调试中验证反馈功能；ATB 项目自身看板（无论模式）与健康读取失败一律隐藏
+// （REQ-20261126-002 SC-02）。显示不依赖反馈目标是否可识别（target=null 照常显示，
 // 提交时由服务端校验并给恢复指引，SC-05）。面板开着时同步重绘目标条（切项目不关面板也跟随）。
 function f_renderFeedbackEntry(health) {
   f_feedbackHealth = health && health.feedback ? health.feedback : null;
   const btn = document.getElementById('btnFeedback');
   if (!btn) return;
   const atbRoots = f_feedbackHealth ? (Array.isArray(f_feedbackHealth.atbRoots) ? f_feedbackHealth.atbRoots : []) : [];
-  const visible = !!f_feedbackHealth && health.mode !== 'beta' && !atbRoots.includes(state.project);
+  const visible = !!f_feedbackHealth && !atbRoots.includes(state.project);
   btn.classList.toggle('hidden', !visible);
   if (!visible) btn.setAttribute('aria-expanded', 'false');
   if (!f_$('#feedbackPanelWrap').classList.contains('hidden')) f_renderFeedbackBanner();

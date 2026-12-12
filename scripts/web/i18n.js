@@ -2248,7 +2248,8 @@ const EN_CLI = {
   '点击基本信息「代码检视」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告': 'Click Code review in Basic info to run the test files referenced by the test-cases tab and generate the coverage report',
   // REQ-20261206-002 beta 徽标悬停提示（title 属性；徽标文本 beta 为产品标识不翻译，
   // 仅提示文案双语）。app.js 以中文原文写入 title，运行时翻译层按本词条精确替换。
-  'beta 模式：源码启动的 ATB 开发看板，仅支持 agent-team-board 项目': 'Beta mode: ATB development board launched from source; only the agent-team-board project is supported',
+  // BUG-20261211-002：beta 项目范围放开为「可查看和使用所有项目」，中英文同步更新。
+  'beta 模式：源码启动的 ATB 开发看板，可查看和使用所有项目': 'Beta mode: ATB development board launched from source; view and use all projects',
   // REQ-20261126-002 默认模式反馈渠道：顶栏入口（含悬停说明）、右侧反馈面板（标题 / 副标题 /
   // 关闭按钮 / 目标项目条三态 / 字段 / Bug 日志说明行 / 底栏注 / 提交与必填提示），以及服务端
   // 反馈拒绝文案（错误行走面板内 role=alert 展示）。带路径 / 单号 / 原因的拼接句见 EN_DYNAMIC。
