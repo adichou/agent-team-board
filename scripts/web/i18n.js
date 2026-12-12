@@ -3198,6 +3198,8 @@ const EN_DYNAMIC = {
   '无法立即运行：◇。请稍后重试。': 'Could not run now: $1. Try again later.',
   '定时测试运行中：◇': 'Scheduled test running: $1',
   '定时任务不存在：◇': 'Scheduled task not found: $1',
+  // BUG-20261212-006：页签读取失败提示（◇ = 服务端原因，属数据不翻译）
+  '定时任务读取失败：◇（随自动刷新重试，也可重新进入页签后重试）': 'Failed to load scheduled tasks: $1 (retried on auto refresh; you can also re-enter the tab to retry)',
   '手动触发 · 最近一次 ◇：◇': 'Manual run · Last run $1: $2',
   '确认删除定时任务「◇」？': 'Delete scheduled task "$1"?',
   '删除后不再触发；已产生的运行记录保留在账本里。': 'It will never trigger again; existing run records stay in the ledger.',

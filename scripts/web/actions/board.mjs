@@ -281,12 +281,34 @@ function f_createBoardInteractionActions(components) {
   let pendingTimer = null;
   let polling = false;
   let pendingPolling = false;
+  let lightStartedAt = 0;
   function startPolling() {
     if (pollTimer === null) pollTimer = setInterval(tickPoll, 2000);
     if (pendingTimer === null) pendingTimer = setInterval(tickPendingBadge, 2000);
   }
+  // BUG-20261212-006（人工口径 A 轻量刷新）：停在非需求模块时，同一个 2 秒节拍改为只刷新
+  // 「当前页签 / 开着的全局面板自己的数据」——主刷新链（看板列表 / 待人工决策 / 提交状态）
+  // 照旧完全停拍，本拍不产生任何主链请求。各面板自带签名剪枝，数据没变化不重绘。
+  // 与主刷新链分开设在途保护：上一拍的页签请求满一个节拍（2 秒）仍未返回时跳过本拍，接口
+  // 变慢时请求不叠加；正常速度下（上一拍早已返回）每拍照常刷新。
+  async function lightPoll() {
+    if (state.view === 'runs') {
+      // 与主刷新链在任务模块内的面板分派同一口径（poll 内同序）
+      if (state.batch.mode === 'summary') await refreshSummary();
+      else if (state.batch.mode === 'translate') await refreshTranslate();
+      else await refreshBatch();
+    }
+    if (state.global.open) {
+      await refreshGlobal();
+      await refreshCronTasks?.();
+    }
+  }
   function tickPoll() {
-    if (state.view !== 'status') return; // SPEC-03：非需求模块主刷新完全停止，本拍不产生任何主链请求
+    if (state.view !== 'status') { // SPEC-03：非需求模块主刷新完全停止，本拍不产生任何主链请求
+      if (lightStartedAt && Date.now() - lightStartedAt < 2000) return; // 在途且未满一个节拍：本拍跳过
+      lightStartedAt = Date.now();
+      return lightPoll().finally(() => { lightStartedAt = 0; });
+    }
     if (polling) return; // 在途：本次触发跳过，下一拍再看
     polling = true;
     return poll().finally(() => { polling = false; }); // 返回本轮 promise：推进方（测试门面）可等到刷新结束
@@ -388,7 +410,8 @@ function f_createBoardInteractionActions(components) {
       // 批量开发抽屉随主轮询刷新（签名无变化不重渲染）
       if (state.batch.open && state.batch.mode === 'summary') await refreshSummary(); // REQ-20260921-008：AI 总结面板
       if (state.batch.open && state.batch.mode === 'translate') await refreshTranslate(); // REQ-20260921-012：AI 翻译面板
-      else if (state.batch.open) await refreshBatch();
+      // BUG-20261212-006：定时任务页签的数据在链尾由 refreshCronTasks 统一拉取，这里不重复请求
+      else if (state.batch.open && state.batch.mode !== 'cron') await refreshBatch();
       // REQ-202611-007：待人工确认聚合区随主轮询刷新（独立请求；失败保留上次数据并显示错误条 + 重试）
       if (b?.initialized) await refreshHolds();
       // BUG-20260910-014（REQ-20260911-010 换源保留）：提交状态随主轮询刷新
@@ -459,7 +482,8 @@ function f_createBoardInteractionActions(components) {
     }
     // REQ-20260911-010：批量 Commit 面板已回退——batchMode 不再接受 'commit'（存量快照静默忽略）
     // REQ-20261210-011：AI 测试页签已下线——快照里的存量 'test' 模式不再接受，恢复后按归一口径落 AI 开发
-    if (['refine', 'develop', 'codex', 'summary', 'translate'].includes(snap.batchMode)) state.batch.mode = snap.batchMode; // codex 为存量深链保留；summary 为 REQ-20260921-008 AI 总结；translate 为 REQ-20260921-012 AI 翻译
+    // BUG-20261212-006：加入 cron——停在「定时任务」页签刷新页面后回到该页签并立即取数
+    if (['refine', 'develop', 'codex', 'summary', 'translate', 'cron'].includes(snap.batchMode)) state.batch.mode = snap.batchMode; // codex 为存量深链保留；summary 为 REQ-20260921-008 AI 总结；translate 为 REQ-20260921-012 AI 翻译
     if (TASK_PANES.some((p) => p.key === snap.batchPane)) state.batch.pane = snap.batchPane;
     if (TASK_PANES.some((p) => p.key === snap.refinePane)) state.refine.pane = snap.refinePane;
     // REQ-20260910-003：全局总览筛选档恢复（非法值回落「全部」）

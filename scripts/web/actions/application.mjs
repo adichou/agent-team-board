@@ -109,6 +109,7 @@ function f_createApplicationActions(ports) {
       clearSearch: (...args) => boardInteractionActions().clearSearch(...args),
       syncSearchClearBtn,
       refreshGlobal: (...args) => taskInteractionActions().refreshGlobal(...args),
+      refreshCronTasks: (...args) => refreshCronTasks(...args), // BUG-20261212-006：定时任务页签自己取数的入口
       renderGlobalView,
       showGlobalPanel,
       hideGlobalPanel,
