@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_boardData, i_item, i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_SEL } from '../../lib/req-selectors.mjs';
+import { i_pageI18n } from '../../lib/i18n-page-script.mjs';
 
 /**
  * 场景：中文「✓ …」操作 toast 在轮询整页重翻下幂等——跨两个轮询周期文本恒定、不叠加「已」，
@@ -64,4 +65,55 @@ test('SC-SETTING-20 toast 中英往返与 en 重翻幂等', async function test_
   // 预期 3：中文逐字还原（无叠字、无英文残留）
   await expect(msg, "中文逐字还原（无叠字、无英文残留）：msg").toHaveText(`✓ ${a.id} 已接受`);
   assert.ok(/^zh/.test(await f.page.evaluate(() => document.documentElement.getAttribute('lang'))), '切回中文 html lang 同步还原中文系');
+});
+
+// BUG-20261212-009 界面词典不应出现需求/Bug 单号：scripts/web/i18n.js 的静态 EN 与动态
+// EN_DYNAMIC 两本词典（测试与页面共用同一运行时对象），键（中文原文）与值（英文译文）双侧
+// 全文扫描，不得出现完整单号——中英双侧同步清洁同时覆盖本单「中英文同步去单号」的预期。
+// 词典经 scripts/tests/lib/i18n-page-script.mjs 的显式 Node 契约导入（导入只挂
+// globalThis.ATBI18N，不触碰 DOM）；本文件 ui 分区入口（真实页面与 serve）由上方用例承接。
+
+// 私有：找出一篇文本里全部完整单号命中的行；无命中返回空数组。只认完整编号，
+// 不误伤 <REQ-ID>、REQ-/BUG- 等占位写法（与 CLI 用法守护用例同一口径）。
+function f_dictItemIdHits(text) {
+  return String(text ?? '').split('\n')
+    .map((line, index) => ({ line, found: line.match(/\b(?:REQ|BUG)-\d{8}-\d{3}\b/g), index }))
+    .filter((row) => row.found)
+    .map((row) => `第${row.index + 1}行 ${row.found.join('、')}：${row.line.trim().slice(0, 60)}`);
+}
+
+// 私有：对一本词典双侧（键与值）扫描，返回「词条 → 命中」清单；dictName 标注所属词典。
+function f_scanDictBothSides(dict, dictName) {
+  const failures = [];
+  for (const [key, value] of Object.entries(dict || {})) {
+    for (const [side, text] of [['键（中文原文）', key], ['值（英文译文）', value]]) {
+      const hits = f_dictItemIdHits(text);
+      if (hits.length) failures.push(`${dictName} ${side}「${String(key).slice(0, 50)}…」：\n  ${hits.join('\n  ')}`);
+    }
+  }
+  return failures;
+}
+
+/**
+ * 场景：真实看板页面加载的界面词典（静态 EN 与动态 EN_DYNAMIC）键值双侧全文不出现需求/Bug 单号
+ * （serve + 浏览器真实入口；词典经显式 Node 契约导入，测试与页面翻译引擎共用同一对象）。
+ * 输入：【界面】打开真实看板需求页（页面加载 scripts/web/i18n.js 并挂载词典）；【文件】导入同一词典。
+ * 预期：页面侧词典与导入词典同源非空；两本词典的每个键与每个译文都搜不到完整单号。
+ * 单号：BUG-20261212-009
+ */
+test('SC-SETTING-21 界面词典中英双侧全文无单号', async function test_SC_SETTING_21_界面词典中英双侧全文无单号(t) {
+  // 输入：【界面】打开真实看板（页面加载词典并挂载 ATBI18N）；【文件】导入同一运行时词典
+  const a = i_item(1);
+  const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
+  // 页面加载基线：真实页面出现已翻译的界面文本（词典随页面脚本加载并生效），
+  // 页面挂载对象按规则经参数传入，不在回调里直接引用 window 内部对象。
+  const pageReady = await f.page.evaluate((sel) => Boolean(document.querySelector(sel)), i_SEL.toast.parent || 'body');
+  assert.ok(pageReady, '预期 1：真实看板页面应完成渲染（词典随页面脚本加载生效）');
+  const dict = i_pageI18n()._dict;
+
+  // 预期 2：双侧全文都没有完整单号（本单清理 Codex 自动派发说明与简报类型异常提示两处词条后应全绿）
+  assert.ok(dict && dict.EN && dict.EN_DYNAMIC && Object.keys(dict.EN).length > 100,
+    '预期 2 前置：运行时词典应非空（与页面加载同一对象）');
+  const failures = [...f_scanDictBothSides(dict.EN, '静态 EN'), ...f_scanDictBothSides(dict.EN_DYNAMIC, '动态 EN_DYNAMIC')];
+  assert.deepEqual(failures, [], `预期 2：界面词典不应出现完整单号，命中：\n${failures.join('\n')}`);
 });
