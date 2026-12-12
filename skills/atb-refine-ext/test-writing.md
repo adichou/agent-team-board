@@ -1,19 +1,18 @@
-# ATB 测试用例编写规范
+# ATB 测试约定（本体专属）
 
-面向在本仓库（agent-team-board 本体）编写 `scripts/tests/` 测试用例的 Agent 与人。核心思想：**完整生产代码 + 假环境边界**——不截断源码、不替换业务函数、不 monkey-patch 宿主进程；页面用例跑真实页面与生产前后端（真实 loopback socket + 共享真实浏览器），假世界只落在门面边界。
+面向在 agent-team-board 本体仓库编写 `scripts/tests/` 测试用例的 Agent 与人。核心思想：**完整生产代码 + 假环境边界**——不截断源码、不替换业务函数、不 monkey-patch 宿主进程；页面用例跑真实页面与生产前后端（真实 loopback socket + 共享真实浏览器），假世界只落在门面边界。
 
-> 本文是 ATB 自身开发的专属测试规范（唯一真源，随插件与 npm 包分发）；入口见主技能 [SKILL.md](./SKILL.md) 的「TDD 开发流程」与「用例登记与上报核对」节。测试设计与断言的**通用**原则已抽为 [测试写作通用参考](../references/test-writing.md)，注释四要素的通用写法见 [测试用例注释通用规范](../references/test-comments.md)——ATB 管理的其他仓库用那两份；ATB 本体仍按本文执行，单号必填、不随通用文档「无归属可省略」放宽。行文通俗要求见 [通俗文档指引](../references/plain-language.md)，与通用文档一致，本文不重复。
+> 本文是本仓库扩展技能（atb-refine-ext）的项目专属约定，随仓库进 Git、不随插件与 npm 包分发。测试设计的通用原则见 [测试写作通用参考](../references/test-writing.md)，注释四要素见 [测试用例注释通用规范](../references/test-comments.md)，入口条件见 [Node 测试入口与分区](../references/test-entry.md)——本仓库同样执行，本文不重复；ATB 本体额外要求「单号必填」，不随通用文档「无归属可省略」放宽。行文通俗要求见 [通俗文档指引](../references/plain-language.md)。用例文档结构与 code-ref 引用语法见 [atb-refine 的 core](../atb-refine/core.md)。
 
-所有新建、修改和自动生成的文档都要通俗易懂，不只限于用例和报告；按 [通俗文档指引](../references/plain-language.md) 先说明要验证什么、怎样操作、结果及影响，再附必要的定位信息和证据；保留真实命令、原始数据与规定格式，不能只堆术语、编号或日志。
+所有新建、修改和自动生成的文档都要通俗易懂；按 [通俗文档指引](../references/plain-language.md) 先说明要验证什么、怎样操作、结果及影响，再附必要的定位信息和证据；保留真实命令、原始数据与规定格式，不能只堆术语、编号或日志。
 
-## 流程铁律
+## 验证与证据口径
 
-- 改 `scripts/` 前先登记条目并认领（dev/main 受 state-guard 拦截；非 dev/main 特性分支免锁，REQ-20261008-001）。完成后 `atb report` 收口：不手工 commit、不 push、不置 done；收尾细则见主技能 [收尾规则](./closeout.md)。
-- TDD：先写用例跑红，再实现跑绿。**验证范围以仓库根的 `AGENTS.md` 与项目当前设置为准**（REQ-20261130-003）：开启 litenvi 的项目运行 lint 静态扫描与本单涉及的用例，无需全量；未开启的项目按仓库规则全量 `npm test` 通过。本规范不再自带一套流程规定，避免与仓库规则失同步。
-- 证据口径：过程证据固化为**测试断言 + 用例执行退出码**——开启 litenvi 时为 lint 退出码与本单关联用例退出码，关闭时为全量 `npm test` 退出码（范围按上一条口径）；覆盖率统一以 `npm run test:coverage`（`node --test --experimental-test-coverage`）内置报告为准，仅作报告参考、不设强制门槛，未实测不得宣称覆盖率数字；过程输出仅留存本地临时目录调试。
+- 改 `scripts/` 前先登记条目并认领（dev/main 受 state-guard 拦截；非 dev/main 特性分支免锁，REQ-20261008-001）。完成后 `atb report` 收口：不手工 commit、不 push、不置 done。
+- 证据口径：过程证据固化为**测试断言 + 用例执行退出码**——开启 litenvi 时为 lint 退出码与本单关联用例退出码，关闭时为全量 `npm test` 退出码；覆盖率统一以 `npm run test:coverage`（`node --test --experimental-test-coverage`）内置报告为准，仅作报告参考、不设强制门槛，未实测不得宣称覆盖率数字；过程输出仅留存本地临时目录调试。
 - 单跑用例：`node --test scripts/tests/<area>/<用例名>.test.mjs`。单号日期段按本机时区当日动态计算，不依赖固定时区。
 
-## ATB 本体的测试与静态检查分工
+## 测试与静态检查的分工（本仓库落地口径）
 
 测试只测**用户可见的业务规格**、ESLint 承载架构约束这条通用分工见 [测试写作通用参考](../references/test-writing.md) 与 [Node 测试入口与分区](../references/test-entry.md)；本节只写本仓库的落地口径：
 
@@ -25,19 +24,19 @@
 - **访问级别**：方法与对象的 f_/i_/t_ 分级、注释一致性与越界禁止，按 [访问级别与接口边界参考](../references/access-levels.md) 执行；本仓库启用其中的 `atb/no-wrong-access-level` 与 `atb/no-out-of-level-access`，测试对被测生产模块只能访问公开接口和 `t_`。
 - **规则自身的测试属于行为验证**：开发 ESLint 规则时，可以输入合规／违规代码片段，断言规则是否报告及报告内容；不能以此为由在业务测试中恢复生产源码形态检查。
 
-## 自研逻辑与第三方依赖的测试边界（ATB 落地口径）
+## 自研逻辑与第三方依赖的测试边界（本仓库口径）
 
 - **ATB 自研逻辑必须真实执行**：CLI、服务端、页面、自研插件及其辅助模块的环境依赖显式使用 lite 组件；用例经既定公共入口驱动完整生产逻辑。不能因为代码经虚拟 Node 启动，就继续使用原生 fs 并要求框架透明接管，也不能 Mock 自研业务函数或预置关键业务步骤的最终结果。
 - **按环境依赖选择第三方边界**：纯逻辑且不依赖文件、网络、数据库等外部环境的第三方库可以直接引入并真实执行，无需强制建立代理；有外部环境依赖的库需要在 ATB 等实际消费项目建立薄代理进行隔离，业务代码调用代理的公共接口，代理生产默认调用真实库，测试通过对薄代理打桩完成。桩通过测试专用的 `t_mock/t_unmock` 等接口按实际契约设置响应、错误和适用的等待场景，不替换自研业务逻辑，不向 litenvi-node 加入业务专用模拟。
 - **分别验证业务行为和代理接线**：纯逻辑第三方库在业务测试中真实执行，验证本项目对实际结果的处理；依赖外部环境的库在业务测试中通过代理桩验证本项目对各种响应的处理，代理的消费侧集成核对真实包加载、配置、接口接线及必要的真实返回。自研 ESLint 规则仍用合法／违规输入验证自身逻辑；第三方规则按实际环境依赖选择直接执行或代理隔离。
-- **不为第三方内部行为扩大测试环境**：不增加“npm 插件内部 `node:fs` 必须被自动转换为 lite-fs”这类要求，也不为此 monkey-patch 宿主内置模块、同步替换 ESM 导出或重写整条第三方依赖链。需要验证自研插件内部 I/O 时，直接修改插件使用 lite 组件；访问权限和禁止业务直调的既有规则仍然适用。
+- **不为第三方内部行为扩大测试环境**：不增加「npm 插件内部 `node:fs` 必须被自动转换为 lite-fs」这类要求，也不为此 monkey-patch 宿主内置模块、同步替换 ESM 导出或重写整条第三方依赖链。需要验证自研插件内部 I/O 时，直接修改插件使用 lite 组件；访问权限和禁止业务直调的既有规则仍然适用。
 - **命令自身的契约继续验证**：虚拟 Node 的命令启动、参数、输入输出、退出和信号，以及 lite 门面、配置加载和规则装配的公共行为，仍是应验证的环境能力。不要把撤销不适用的第三方内部隔离用例，扩大成删除这些有效断言。
 - **外部命令输出可以在命令边界模拟**：页面验证 ATB 如何消费 `node --test` 的结果时，可使用 `mgr.command('node').t_onRun` 提供原始 TAP、标准错误、退出码或覆盖率表，并用 Promise 闸门控制运行中状态。ATB 的命令构造、输出解析、报告保存、Git 留痕和页面展示必须真实执行；不预置 ATB API 的最终响应，也不能用该钩子跳过被测 ATB CLI。源码展示示例放入内存卷，无需真实 ESM 临时目录。此类用例不能声称实际执行了 Node 测试或测得覆盖率；Node 执行能力由 litenvi-node 的命令测试验证。
 - **分发产物可以在命令边界生成**：验证「包里有什么文件、包内文档可读」时，经子进程执行的 `npm pack` / `npm install` 是 bin 分区认可的真实入口（`atb/no-undeclared-entry-in-test` 已认可，REQ-20261130-003），配合 `scripts/tests/lib/npm-atb-snapshot.mjs` 的模拟 npm 快照夹具对包文件清单与包内文档断言；npm 自身的发布行为不在常规入口覆盖范围内。
 
-## 环境准备（litenvi-node 与 atb-eslint-plugin 依赖）
+## 依赖登记（环境准备）
 
-- `litenvi-node` 与 `atb-eslint-plugin` 按依赖方式经 npm 引入，写法以 `package.json` 头部「//」登记为准：开发态用 `file:../<包名>` 本地链接，发布态用精确正式版本（当前 litenvi-node 为 0.1.0）；两种写法的切换按登记说明执行（依赖包先于使用方发布、`--save-exact` 精确安装、核对锁文件无本地链接）。
+- `litenvi-node` 与 `atb-eslint-plugin` 按依赖方式经 npm 引入，写法以 `package.json` 头部「//」登记为准：开发态用 `file:../<包名>` 本地链接，发布态用精确正式版本；两种写法的切换按登记说明执行（依赖包先于使用方发布、`--save-exact` 精确安装、核对锁文件无本地链接）。
 - `npm install`（本仓库）即可完成依赖接入；node_modules 里的包由 npm 按锁文件装配。不要复制库源码进仓库，也不要写死某台开发机的绝对路径；来源必须在本机可解析，安装失败如实报告，不能以文字说明代替依赖接入。
 
 ## 用例文件与运行
@@ -48,23 +47,23 @@
 
 入口条件统一见 [Node 测试入口与分区](../references/test-entry.md)。`no-undeclared-entry-in-test` 按每个测试文件检查，并追踪已调用的 helper。ATB 的 UI 装配经 `atb serve` 启动、导航到 `127.0.0.1:{port}/`；export 用例须导入清单公开面，读取源码或文档不能替代公开 API。分析先记录用例影响，开发不得补一个无关入口来消除报错。
 
-## 用例文档引用块（code-ref）与登记
+## 用例文档引用块（code-ref）的本体口径
 
-用例文档的整体结构（两部分结构、分组、统计）与 code-ref 引用语法的完整定义收在 [atb-refine/core.md](../atb-refine/core.md)；ATB 本体在此只补两条专属口径：
+用例文档的整体结构（两部分结构、分组、统计）与 code-ref 引用语法的完整定义收在 [atb-refine 的 core](../atb-refine/core.md)；本仓库在此只补两条专属口径：
 
 - 引用块围栏语言标识采用 `code-ref-<language>` 形式（本仓库 JS 用例统一写 `code-ref-js`），块内 JSON 给 `path` 与 `method`；渲染器从围栏标识提取语言，方法移位无需修改引用，方法改名或迁移文件时同步更新对应字段。
-- 本体 `scripts/tests/` 的用例 `单号：` 必填——不随通用注释规范「无归属可省略」放宽；护栏用例不登记、不写进条目用例（登记与上报核对口径见主技能 [SKILL.md](./SKILL.md)）。
+- 本体 `scripts/tests/` 的用例 `单号：` 必填——不随通用注释规范「无归属可省略」放宽；护栏用例不登记、不写进条目用例（登记与上报核对口径见通用技能 [atb-req](../atb-req/SKILL.md) 的「用例登记与上报核对」节）。
 
 ## 测试骨架（litenvi-node lite 门面）
 
-- `litenvi-node`（独立仓库，按 npm 清单引入，当前正式版 0.1.0）：跨项目通用假世界门面——lite-fs 内存卷、lite-http / lite-server 服务与故障观测面、lite-child_process 虚拟子进程分派、lite-process 虚拟 cwd、lite-cmd-* 命令集、lite-browser 共享真实浏览器、lite-ai-agent 宿主实例。零业务语义，禁止往里加业务逻辑。
+- `litenvi-node`（独立仓库，按 npm 清单引入）：跨项目通用假世界门面——lite-fs 内存卷、lite-http / lite-server 服务与故障观测面、lite-child_process 虚拟子进程分派、lite-process 虚拟 cwd、lite-cmd-* 命令集、lite-browser 共享真实浏览器、lite-ai-agent 宿主实例。零业务语义，禁止往里加业务逻辑。
 - `scripts/tests/lib/lite-board.mjs`（页面用例骨架）：`i_openBoard(t, options)` 逐例装配——先退出旧应用页面，在同源且无应用脚本的页面清空 localStorage/sessionStorage，再复位数据卷 + 视口复位 + 种子（`options.seed`，node:fs 风格写入）+ git 沙盒（`options.gitChanges`）+ 故障注入（`options.faults`；`phase: 'response'` 走 lite-server，传输层走 lite-http）+ 共享页 goto，等 `#reqView` 与首轮轮询落定后返回 fixture（`page` / `context` / `environment.fs` / `environment.http.injectFault` / `environment.git` / `environment.timers` / `requests(method, target)` 请求账本）。`PROJECT_ROOT = /mock/project`，`BOARD_ROOT = /mock/project/agent-team-board`；真实仓库根是黑名单排除——页面壳静态资源（scripts/web）与代码 mtime 探测走真实盘，业务数据全落内存卷。派发等非默认视图：在 openBoard 基础上写 sessionStorage 浏览快照后带 view 参数重进（对齐 `tasks/dispatch.test.mjs` 的 `openDispatch`）。
 - `scripts/tests/lib/mock-agent.mjs`（Agent 与人工终端模拟，REQ-20261130-002 起的现行装配）：
   - `i_createMockAgent({ projectRoot, cliSource, protocol = 'zcode', hooks, env })`：经 litenvi-node 的 `initAdapter` 创建**独立宿主实例**，钩子配置在创建时传入、工具内部触发钩子。它提供两层能力：① 命令执行——Agent 经宿主终端工具发起命令（ZCode 协议用 `Bash`，Codex 协议用 `exec_command` / `write_stdin` / `apply_patch`），虚拟子进程完整执行 `scripts/atb.mjs`，零真实 OS 进程、数据操作全在已装配的内存世界；② 文件与补丁工具（ZCode 的 `Read` / `Write` / `Edit`、Codex 的 `apply_patch`）发起工具调用时按真实 `hooks/hooks.json` 的 matcher 调起 `state-guard.mjs`，退出码 2 = 拦截、0 = 放行——钩子拒绝与工具自身失败是两类结果，用例分别断言，不得混为「命令失败」。副作用落卷、可独立观测；宿主会话生命周期由夹具管理，逐例重建不串场。宿主协议本夹具不校验：未登记的协议原样交给 `initAdapter`，由 litenvi-node 在创建宿主时报错。
   - `i_createHumanTerminal({ projectRoot, cliSource })`：模拟**人在终端**操作（接受、置计划等人工专属动作），不经过钩子——与「真实环境里 Agent 做不了这些操作」一致。
 - 收口：骨架在根级 `after` 里关共享浏览器与 lite-server socket（双常驻句柄不关，测试进程不退、被按预算强杀判失败）；命令钩子与进程状态逐例用 `t.after` 复位（`atb/no-unreset-onRun-hooks-in-test`、`atb/no-unrestored-process-state-in-test` 强制）。用例间隔离 = 卷复位 + 存储清空 + 重新 goto，不得依赖上一例残留。
 
-## 本仓库的设计铁律（ATB 专属部分）
+## 本仓库的设计铁律（专属部分）
 
 等待、断言、否定断言与过渡态等**通用**设计原则见 [测试写作通用参考](../references/test-writing.md)；本节只列本仓库装配与入口的专属要求：
 
@@ -75,7 +74,7 @@
 - **独立事实源**：不只信 HTTP 响应与页面回显；用 `environment.fs` 落盘、`environment.git` 与 `fixture.requests` 互相印证。
 - 断言的具名回调、四要素注释、带诊断消息、断言写在用例内、helper 不断言、先断言基线等规则按 [测试写作通用参考](../references/test-writing.md) 执行；本体补充口径只有一条：`单号：` 必填。
 
-## 用例骨架
+## 用例骨架示例
 
 以下示例放在 `scripts/tests/ui/requirements/`，共享模块从 `../../lib/` 导入。
 
