@@ -36,8 +36,18 @@ ok 6 - SC-06 全量留痕后 loop 回 idle
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-12T10:00:27.956Z · /Users/adichou/Documents/src/agent-team-board · 86a84059298efc5bbacf666b4589eafc449792e2 · `node --test --test-name-pattern ^(?:SC-01 并发度缺省三时三个子代理同时在途且第四个被拒|SC-02 并发大于一时上报只标待合回不合回|SC-03 在途清零有待合回时编排给出 mergeback|SC-04 活跃分析时合回等待并说明原因|SC-05 串行合回失败不阻塞并进入待全量相位|SC-06 全量留痕后 loop 回 idle)$ scripts/tests/bin/tasks/dev-loop-concurrency-req-20261212-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 并发度缺省三时三个子代理同时在途且第四个被拒
+ok 2 - SC-02 并发大于一时上报只标待合回不合回
+ok 3 - SC-03 在途清零有待合回时编排给出 mergeback
+ok 4 - SC-04 活跃分析时合回等待并说明原因
+ok 5 - SC-05 串行合回失败不阻塞并进入待全量相位
+ok 6 - SC-06 全量留痕后 loop 回 idle
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261212-001/1797069537011-bfd97d92`。
