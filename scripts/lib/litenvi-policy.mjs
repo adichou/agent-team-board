@@ -16,19 +16,26 @@ function f_detectStacks(projectRoot) {
   return stacks;
 }
 
-// 内部：项目是否已引入 litenvi 依赖——Node 以 package.json 的 dependencies/devDependencies
-// 声明 litenvi-node / litenvi-swift 为准；Swift 以 Package.swift 声明 litenvi-swift 为准。
+// 私有：SwiftPM 的 Package 初始化以 name 开头，依赖可用名称、仓库地址或本地路径声明。
+function f_swiftManifestUsesLitenvi(source) {
+  const manifest = source.replace(/("(?:[^"\\]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (match, literal) => literal ?? ' ');
+  return /\bPackage\s*\(\s*name\s*:\s*"litenvi-swift"/.test(manifest)
+    || /\.package\s*\(\s*(?:name|url|path|id)\s*:\s*"(?:[^"]*[/:])?litenvi-swift(?:\.git)?\/?"/.test(manifest);
+}
+
+// 内部：项目声明 litenvi 依赖，或清单名称表明项目就是对应的 litenvi 库时，启用 v2。
 // 清单缺失或损坏一律视为未引入（不抛错，沿策略层的宽松读口径）。
 export function i_litenviEnabledFromManifest(projectRoot) {
   try {
     const packageFile = path.join(projectRoot, 'package.json');
     if (fs.existsSync(packageFile)) {
       const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
+      if (manifest.name === 'litenvi-node') return true;
       const deps = { ...manifest.dependencies, ...manifest.devDependencies };
       if (Object.hasOwn(deps, 'litenvi-node') || Object.hasOwn(deps, 'litenvi-swift')) return true;
     }
     const swiftFile = path.join(projectRoot, 'Package.swift');
-    if (fs.existsSync(swiftFile) && fs.readFileSync(swiftFile, 'utf8').includes('litenvi-swift')) return true;
+    if (fs.existsSync(swiftFile) && f_swiftManifestUsesLitenvi(fs.readFileSync(swiftFile, 'utf8'))) return true;
   } catch {
     return false; // 清单读取/解析失败：按未引入处理，不在提示词装配层放大故障
   }
@@ -63,7 +70,7 @@ export function i_litenviInstructions(projectRoot, phase) {
   if (stacks.includes('node')) techPaths.push(f_skillFile(skill, 'tech/node.md'));
   if (stacks.includes('swift')) techPaths.push(f_skillFile(skill, 'tech/swift.md'));
   const lines = [
-    `litenvi 引入判定：项目清单已声明 litenvi 依赖（v2 模式${stacks.length ? `；技术栈：${stacks.map(s => (s === 'node' ? 'Node.js' : 'Swift')).join(' + ')}` : ''}）。`,
+    `litenvi 引入判定：项目清单符合启用条件（v2 模式${stacks.length ? `；技术栈：${stacks.map(s => (s === 'node' ? 'Node.js' : 'Swift')).join(' + ')}` : ''}）。`,
     `执行前必须阅读并应用 ${skill} 技能：入口 ${entryPath}，已引入 litenvi 的做法见 ${v2Path}${techPaths.length ? `；技术栈文件 ${techPaths.join(' 与 ')}` : ''}。主调度须把这些路径传给每个执行者；宿主未索引技能时直接读取上述文件，不能因未出现在技能列表中而跳过。`,
   ];
   if (!stacks.length) lines.push('未识别到支持的 Node.js 或 Swift 技术栈：按技能文件完成分析与开发，不在本项目自行安装依赖；明确报告原因并请求确认，不编造库、安装结果或测试结果。');
