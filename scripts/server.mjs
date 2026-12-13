@@ -2230,121 +2230,16 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
   // POST /api/build/docs/commit {id}：提交文档到 Git（pathspec 限定语言集内文档，不夹带业务
   // 源码；无变化不空提交——BUG-20260926-004 起范围过期恢复时在既有提交记录上重固化入账；
   // 成功返回 hash 并固化范围快照；失败保留内容可重试）。
-  // REQ-20260921-008 前置：① 语言集内全部文件「已审核」（BUG-20260926-002 起不再叠加
-  // 整体审查完结条件；BUG-20260926-004 起「已审核」含审核基于当前范围的时点校验——本端点
-  // 以提交时点复算结果为准，审核过程中范围再变则拦截并如实提示重新核对）；② 当前分支必须
-  // 是 dev（assertOnDev，不在 dev 阻止并提示自行切换——沿用发布模块「不自动切分支」口径）。
-  if (req.method === 'POST' && pathname === '/api/build/docs/commit') {
-    return runPost(async (body) => {
-      const board = requireBoard();
-      const v = i_readVersion(board, body.id);
-      if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，暂不可提交文档');
-      if (!v.items.length) throw new i_AtbError('版本暂无关联条目：请先关联条目再编写并提交文档');
-      const flowEval = docsFlowOf(board, v);
-      if (!flowEval.canCommit) {
-        if (flowEval.baselineShift.length) {
-          throw new i_AtbError(`默认语言文档已更新（基准变更）：${flowEval.baselineShift.join('、')} 需重新 AI 翻译并审核后再提交`);
-        }
-        const detail = flowEval.missing
-          .map((m) => `${m.file}（${i_DOCS_FLOW_LABEL[m.state] || m.state}）`)
-          .join('、');
-        // BUG-20260926-004：scopeStale 时如实附范围变化上下文——审核可恢复（重新逐文件通过
-        // 审核即生效），不再是「提示路径走不通」的死循环文案
-        const staleTail = flowEval.scopeStale
-          ? `；发布范围已变化（${v.docs?.staleReason || '条目或提交变化'}），既有审核已失效，请重新逐文件核对后再提交`
-          : '';
-        throw new i_AtbError(`文档未全部通过审查（${flowEval.reviewedCount}/${flowEval.files.length} 已审核）：${detail || '无文件'}；请在「审查」中逐文件通过审核后再提交${staleTail}`);
-      }
-      i_assertOnDev(root);
-      // REQ-20260921-010：提交范围按语言集展开（4 类 × N），pathspec 限定不夹带业务源码；
-      // REQ-20260922-003：自定义文档随清单进入 pathspec 与范围指纹。
-      const langs = i_docLangsOf(v);
-      const customDocs = i_customDocsOf(v);
-      // REQ-20261201-008：带教程计划 GUIDE.md 随清单进入提交 pathspec 与范围指纹
-      const guide = i_hasGuideOf(v);
-      const docFiles = i_publishDocFiles(langs, customDocs, guide).map((f) => f.file);
-      const r = i_commitPublishDocs(root, { message: `docs: 发布文档 ${v.id}`, files: docFiles });
-      if (r.noop) {
-        // BUG-20260926-004 范围过期恢复路径：文档内容与最近一次文档提交一致（无新 git 提交
-        // 可造）但发布范围已变化（scopeStale）时，「重新提交」语义为重确认——复用既有
-        // commitHash、按提交时点磁盘内容重固化文档记录（刷新 scopeFp / committedAt，清除
-        // scopeStale / staleReason / scopeChangedAt），不制造空提交；无既有文档记录时维持
-        // 原 noop 口径（无变化不入账）。
-        let version = i_readVersion(board, body.id);
-        if (version.docs?.commitHash) {
-          const hashes = {};
-          for (const f of r.files) {
-            const text = docReadFile(f);
-            if (text != null) hashes[f] = crypto.createHash('sha256').update(text).digest('hex');
-          }
-          const scopeFp = i_publishScopeFingerprint(version.items, docReadFile, langs, customDocs, guide);
-          version = i_recordDocsCommit(board, body.id, { commitHash: version.docs.commitHash, files: hashes, scopeFp });
-        }
-        return f_sendJson(res, 200, { ok: true, noop: true, files: r.files, version });
-      }
-      const scopeFp = i_publishScopeFingerprint(v.items, docReadFile, langs, customDocs, guide);
-      const version = i_recordDocsCommit(board, body.id, { commitHash: r.commitHash, files: r.hashes, scopeFp });
-      return f_sendJson(res, 200, { ok: true, commitHash: r.commitHash, files: r.files, version });
-    });
-  }
-
-  // REQ-20260926-002 POST /api/build/docs/merge {id}：文档合并（第四步）——审核通过的发布
-  // 文档提交（dev 上 docs: 提交，直接关联 BLD 计划号）cherry-pick 重放合入 main，证据经
-  // build-store.recordDocsMerge 落账到 v.docsMerge（提交 / 重放提交 / main 头 / 重放明细，
-  // history 累积、replays 按 original 去重）。前置：文档已提交且基于当前范围（evaluateDocsState
-  // overall=committed）；重试幂等——既有重放证据显示该文档提交已在 main 时 alreadyIncluded
-  // 直接返回，不重复执行；合并失败保留已完成结果可重试。
-  if (req.method === 'POST' && pathname === '/api/build/docs/merge') {
-    return runPost((body) => {
-      const board = requireBoard();
-      const v = i_readVersion(board, body.id);
-      if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，暂不可合并文档');
-      if (i_isReleased(v, board)) throw new i_BuildConflictError('已正式发布，范围锁定（如需调整请新建版本）');
-      if (!v.docs || !v.docs.commitHash) throw new i_AtbError('发布文档尚未提交：请先完成「文档与翻译」并提交文档，再执行文档合并');
-      const docsEval = i_evaluateDocsState(v, docReadFile);
-      if (docsEval.overall !== 'committed') {
-        throw new i_AtbError(`文档未就绪，暂不可合并：${docsEval.reasons[0] || '请先提交最新文档'}`);
-      }
-      // REQ-20261201-007 技能核对门禁：项目有技能文档时，未核对 / 核对进行中（或中断）/ 还有未决断
-      // 建议一律不合并（与页面按钮禁用原因同文案）；没有技能文档的项目不设这道门禁。
-      const skillsGate = i_skillsMergeGate(root, board, v.id);
-      if (skillsGate) throw new i_AtbError(skillsGate);
-      const skillsCommit = i_applyAcceptedSkills(root, board, v);
-      const r = i_mergeDocsCommitIntoMain(root, {
-        versionId: v.id,
-        commitHash: v.docs.commitHash,
-        replays: (v.docsMerge && v.docsMerge.replays) || [],
-        // 文档白名单（语言集 + 自定义文档展开；REQ-20261201-008 起带教程计划含 GUIDE）：
-        // 兜底重放按其从文档提交树中检出内容，防止把 dev 上的业务文件带进 main
-        docFiles: i_publishDocFiles(i_docLangsOf(v), i_customDocsOf(v), i_hasGuideOf(v)).map((f) => f.file),
-        // REQ-20261201-007：技能文档提交（dev 上单独一笔）随文档提交一起重放进 main
-        extraCommits: skillsCommit ? [{ hash: skillsCommit.commitHash, files: skillsCommit.files, label: '技能文档' }] : [],
-      });
-      if (r.alreadyIncluded) {
-        // 幂等：该文档提交（或其重放提交）已在 main——补一次落账容错（历史记录缺失时回填）
-        let version = v;
-        if (!v.docsMerge || !v.docsMerge.commitHash) {
-          version = i_recordDocsMerge(board, v.id, { commitHash: r.commitHash, replayedHash: r.replayedHash, replays: r.replays });
-        }
-        return f_sendJson(res, 200, { ok: true, alreadyIncluded: true, version });
-      }
-      const version = i_recordDocsMerge(board, v.id, {
-        commitHash: r.commitHash,
-        replayedHash: r.replayedHash,
-        mainSha: r.mainSha,
-        replays: r.replays,
-      });
-      return f_sendJson(res, 200, { ok: true, version });
-    });
-  }
-
-  // REQ-20261201-007 应用已接受的技能文档建议（文档合并时执行）：先逐条校验每条已接受建议的
-  // 原文片段在当前磁盘文件里恰好出现一次——任何一条对不上就整批停下，把这些建议标为「过期」
-  // 并提示重新核对，不写任何文件、不产生提交；全部通过才在 dev 上写盘并单独提交一笔
-  //「docs: 技能文档 <计划号>」（被拒绝 / 未决断的建议不应用，不在建议范围内的文件不动）。
-  // 同一轮核对已应用过（v.docsSkills.runId 相同）则不重复应用，只把既有提交交给合并重放。
-  // 返回 { commitHash, files } 或 null（没有需要应用的改动）。前置：当前分支必须是 dev。
-  function i_applyAcceptedSkills(root, board, v) {
+  // REQ-20261208-002 SPEC-01/02/03：应用已接受的技能文档建议——文档提交与文档合并两个入口
+  // 共用同一个函数（不写两份）。先逐条校验每条已接受建议的原文片段在当前磁盘文件里恰好出现
+  // 一次——任何一条对不上就整批停下，把这些建议标为「过期」并提示重新核对，不写任何文件、
+  // 不产生提交；全部通过才在 dev 上写盘并单独提交一笔「docs: 技能文档 <计划号>」（被拒绝 /
+  // 未决断的建议不应用，不在建议范围内的文件不动）。同一轮核对已应用过（v.docsSkills.runId
+  // 相同）则不重复应用，只把既有提交交给合并重放（SPEC-04）。返回 { commitHash, files } 或
+  // null（没有需要应用的改动）；validateOnly=true 时只做校验（stale 同样标过期并抛错），不写
+  // 盘不提交——文档提交入口用它在发布文档提交之前完成校验（SPEC-02：校验不过连发布文档一起
+  // 拦下，不产生半完成状态）。前置：当前分支必须是 dev（写盘前 assertOnDev）。
+  function i_applyAcceptedSkills(root, board, v, { validateOnly = false } = {}) {
     const run = i_latestSkillsCheckRun(board, v.id);
     if (!run || run.phase !== 'done') return null;
     const applied = v.docsSkills || null;
@@ -2390,12 +2285,143 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     if (staleKeys.length) {
       i_markSkillsStale(board, run.runId, staleKeys);
       const files = [...new Set(staleKeys.map((k) => k.split('|')[0]))].join('、');
-      throw new i_AtbError(`原文已变化：${files} 的技能文档在核对后被改过（原文片段找不到或出现不止一次），已暂停合并、未改写任何文件；请重新核对 AI 技能核对后再合并`);
+      throw new i_AtbError(`原文已变化：${files} 的技能文档在核对后被改过（原文片段找不到或出现不止一次），已暂停应用、未改写任何文件；请重新核对 AI 技能核对后再提交或合并`);
     }
+    if (validateOnly) return null;
     const committed = i_commitSkillDocs(root, { message: `docs: 技能文档 ${v.id}`, changes });
     if (committed.noop) return null;
     i_recordDocsSkillsCommit(board, v.id, { commitHash: committed.commitHash, runId: run.runId, files: committed.files });
     return { commitHash: committed.commitHash, files: committed.files };
+  }
+
+  // POST /api/build/docs/commit {id}：提交文档到 Git（pathspec 限定语言集内文档，不夹带业务
+  // 源码；无变化不空提交——BUG-20260926-004 起范围过期恢复时在既有提交记录上重固化入账；
+  // 成功返回 hash 并固化范围快照；失败保留内容可重试）。
+  // REQ-20260921-008 前置：① 语言集内全部文件「已审核」（BUG-20260926-002 起不再叠加
+  // 整体审查完结条件；BUG-20260926-004 起「已审核」含审核基于当前范围的时点校验——本端点
+  // 以提交时点复算结果为准，审核过程中范围再变则拦截并如实提示重新核对）；② 当前分支必须
+  // 是 dev（assertOnDev，不在 dev 阻止并提示自行切换——沿用发布模块「不自动切分支」口径）。
+  // REQ-20261208-002 SPEC-01：已接受且未应用的技能文档建议随同一操作落地——先校验（不过走
+  // SPEC-02 整批停下，发布文档也不提交），发布文档提交之后再写盘并单独提交技能文档（相邻两
+  // 笔、发布在前）；返回带 skillsCommit（技能文档提交信息）。边界：技能核对没做 / 进行中 /
+  // 中断 / 还有待决断建议时不拦、不应用（发布文档照常提交，技能文档由合并兜底应用，SPEC-03）。
+  if (req.method === 'POST' && pathname === '/api/build/docs/commit') {
+    return runPost(async (body) => {
+      const board = requireBoard();
+      const v = i_readVersion(board, body.id);
+      if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，暂不可提交文档');
+      if (!v.items.length) throw new i_AtbError('版本暂无关联条目：请先关联条目再编写并提交文档');
+      const flowEval = docsFlowOf(board, v);
+      if (!flowEval.canCommit) {
+        if (flowEval.baselineShift.length) {
+          throw new i_AtbError(`默认语言文档已更新（基准变更）：${flowEval.baselineShift.join('、')} 需重新 AI 翻译并审核后再提交`);
+        }
+        const detail = flowEval.missing
+          .map((m) => `${m.file}（${i_DOCS_FLOW_LABEL[m.state] || m.state}）`)
+          .join('、');
+        // BUG-20260926-004：scopeStale 时如实附范围变化上下文——审核可恢复（重新逐文件通过
+        // 审核即生效），不再是「提示路径走不通」的死循环文案
+        const staleTail = flowEval.scopeStale
+          ? `；发布范围已变化（${v.docs?.staleReason || '条目或提交变化'}），既有审核已失效，请重新逐文件核对后再提交`
+          : '';
+        throw new i_AtbError(`文档未全部通过审查（${flowEval.reviewedCount}/${flowEval.files.length} 已审核）：${detail || '无文件'}；请在「审查」中逐文件通过审核后再提交${staleTail}`);
+      }
+      i_assertOnDev(root);
+      // REQ-20261208-002 SPEC-01 边界：技能核对没做 / 进行中 / 中断 / 还有待决断建议时——不拦、
+      // 不应用（发布文档照常提交，技能文档由 SPEC-03 兜底在合并时应用，合并的技能核对门禁不变）。
+      // 只有「最新一轮已收尾、全部决断、还有已接受建议」时才随本次提交校验并应用。
+      const skcRun = i_latestSkillsCheckRun(board, v.id);
+      const skcApplicable = !!(skcRun && skcRun.phase === 'done') && i_skillsCheckView(skcRun).pending === 0;
+      // SPEC-01 / SPEC-02：校验在发布文档提交之前——任一已接受建议的原文对不上就整批停下
+      //（i_applyAcceptedSkills 标过期并抛「原文已变化」，发布文档与技能文档都不提交）；
+      // 全部通过（含本轮已应用过、validateOnly 直接放行）才继续。同一轮已应用过时不重复校验。
+      if (skcApplicable) i_applyAcceptedSkills(root, board, v, { validateOnly: true });
+      // REQ-20260921-010：提交范围按语言集展开（4 类 × N），pathspec 限定不夹带业务源码；
+      // REQ-20260922-003：自定义文档随清单进入 pathspec 与范围指纹。
+      const langs = i_docLangsOf(v);
+      const customDocs = i_customDocsOf(v);
+      // REQ-20261201-008：带教程计划 GUIDE.md 随清单进入提交 pathspec 与范围指纹
+      const guide = i_hasGuideOf(v);
+      const docFiles = i_publishDocFiles(langs, customDocs, guide).map((f) => f.file);
+      const r = i_commitPublishDocs(root, { message: `docs: 发布文档 ${v.id}`, files: docFiles });
+      // SPEC-01：发布文档落地后紧接应用技能文档（写盘 + dev 单独提交，两笔先后相邻、发布在
+      // 前）；本轮已应用过（SPEC-04）或无可应用建议时返回既有提交 / null，不重复应用。
+      const skillsCommit = skcApplicable ? i_applyAcceptedSkills(root, board, v) : null;
+      if (r.noop) {
+        // BUG-20260926-004 范围过期恢复路径：文档内容与最近一次文档提交一致（无新 git 提交
+        // 可造）但发布范围已变化（scopeStale）时，「重新提交」语义为重确认——复用既有
+        // commitHash、按提交时点磁盘内容重固化文档记录（刷新 scopeFp / committedAt，清除
+        // scopeStale / staleReason / scopeChangedAt），不制造空提交；无既有文档记录时维持
+        // 原 noop 口径（无变化不入账）。
+        let version = i_readVersion(board, body.id);
+        if (version.docs?.commitHash) {
+          const hashes = {};
+          for (const f of r.files) {
+            const text = docReadFile(f);
+            if (text != null) hashes[f] = crypto.createHash('sha256').update(text).digest('hex');
+          }
+          const scopeFp = i_publishScopeFingerprint(version.items, docReadFile, langs, customDocs, guide);
+          version = i_recordDocsCommit(board, body.id, { commitHash: version.docs.commitHash, files: hashes, scopeFp });
+        }
+        // REQ-20261208-002 SPEC-05：重新提交（发布文档无变化 → 空操作）同样应用本轮技能文档
+        return f_sendJson(res, 200, { ok: true, noop: true, files: r.files, version, skillsCommit });
+      }
+      const scopeFp = i_publishScopeFingerprint(v.items, docReadFile, langs, customDocs, guide);
+      const version = i_recordDocsCommit(board, body.id, { commitHash: r.commitHash, files: r.hashes, scopeFp });
+      return f_sendJson(res, 200, { ok: true, commitHash: r.commitHash, files: r.files, version, skillsCommit });
+    });
+  }
+
+  // REQ-20260926-002 POST /api/build/docs/merge {id}：文档合并（第四步）——审核通过的发布
+  // 文档提交（dev 上 docs: 提交，直接关联 BLD 计划号）cherry-pick 重放合入 main，证据经
+  // build-store.recordDocsMerge 落账到 v.docsMerge（提交 / 重放提交 / main 头 / 重放明细，
+  // history 累积、replays 按 original 去重）。前置：文档已提交且基于当前范围（evaluateDocsState
+  // overall=committed）；重试幂等——既有重放证据显示该文档提交已在 main 时 alreadyIncluded
+  // 直接返回，不重复执行；合并失败保留已完成结果可重试。
+  if (req.method === 'POST' && pathname === '/api/build/docs/merge') {
+    return runPost((body) => {
+      const board = requireBoard();
+      const v = i_readVersion(board, body.id);
+      if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，暂不可合并文档');
+      if (i_isReleased(v, board)) throw new i_BuildConflictError('已正式发布，范围锁定（如需调整请新建版本）');
+      if (!v.docs || !v.docs.commitHash) throw new i_AtbError('发布文档尚未提交：请先完成「文档与翻译」并提交文档，再执行文档合并');
+      const docsEval = i_evaluateDocsState(v, docReadFile);
+      if (docsEval.overall !== 'committed') {
+        throw new i_AtbError(`文档未就绪，暂不可合并：${docsEval.reasons[0] || '请先提交最新文档'}`);
+      }
+      // REQ-20261201-007 技能核对门禁：项目有技能文档时，未核对 / 核对进行中（或中断）/ 还有未决断
+      // 建议一律不合并（与页面按钮禁用原因同文案）；没有技能文档的项目不设这道门禁。
+      const skillsGate = i_skillsMergeGate(root, board, v.id);
+      if (skillsGate) throw new i_AtbError(skillsGate);
+      // REQ-20261208-002 SPEC-03 兜底：提交时还没有可应用建议（或核对后于提交才收尾）的轮次，
+      // 合并时照旧先应用（与改动前行为一致）；已在提交时应用过的轮次返回既有提交、不重复应用。
+      const skillsCommit = i_applyAcceptedSkills(root, board, v);
+      const r = i_mergeDocsCommitIntoMain(root, {
+        versionId: v.id,
+        commitHash: v.docs.commitHash,
+        replays: (v.docsMerge && v.docsMerge.replays) || [],
+        // 文档白名单（语言集 + 自定义文档展开；REQ-20261201-008 起带教程计划含 GUIDE）：
+        // 兜底重放按其从文档提交树中检出内容，防止把 dev 上的业务文件带进 main
+        docFiles: i_publishDocFiles(i_docLangsOf(v), i_customDocsOf(v), i_hasGuideOf(v)).map((f) => f.file),
+        // REQ-20261201-007：技能文档提交（dev 上单独一笔）随文档提交一起重放进 main
+        extraCommits: skillsCommit ? [{ hash: skillsCommit.commitHash, files: skillsCommit.files, label: '技能文档' }] : [],
+      });
+      if (r.alreadyIncluded) {
+        // 幂等：该文档提交（或其重放提交）已在 main——补一次落账容错（历史记录缺失时回填）
+        let version = v;
+        if (!v.docsMerge || !v.docsMerge.commitHash) {
+          version = i_recordDocsMerge(board, v.id, { commitHash: r.commitHash, replayedHash: r.replayedHash, replays: r.replays });
+        }
+        return f_sendJson(res, 200, { ok: true, alreadyIncluded: true, version });
+      }
+      const version = i_recordDocsMerge(board, v.id, {
+        commitHash: r.commitHash,
+        replayedHash: r.replayedHash,
+        mainSha: r.mainSha,
+        replays: r.replays,
+      });
+      return f_sendJson(res, 200, { ok: true, version });
+    });
   }
 
   // REQ-20261201-007 AI 技能核对启动（独立一轮，独立锁 skillscheck.lock）：门禁 = 非 merging +

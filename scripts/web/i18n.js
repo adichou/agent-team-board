@@ -2170,7 +2170,14 @@ const EN_CLI = {
   '尚未核对：点击「AI 技能核对」复制提示词并交给 AI Agent，结果自动回显到本区': 'Not checked yet: click "AI skill check" to copy the prompt and hand it to the AI agent; results appear here automatically',
   '修改前（原文片段）': 'Before (original snippet)',
   '修改后（替换文字）': 'After (replacement text)',
-  '原文片段在核对后已变化：合并已暂停，请重新核对。': 'The original snippet changed after the check: merging is paused, please re-run the check.',
+  // REQ-20261208-002 SPEC-06/07：应用时机从「文档合并」改到「点「提交」」——技能块说明行、按钮
+  // 悬浮提示、状态章「已应用」与过期说明同步改口径并登记中英词条（文件路径、技能名、提交主题、短号不翻译）
+  '已接受的建议将在点「提交」时写入文件并提交': 'Accepted suggestions are written to the files and committed when you click "Commit"',
+  '记录为接受：点「提交」时校验原文片段恰好出现一次后写入并提交（现在不改文件）': 'Record as accepted: when you click "Commit", the original snippet is verified to appear exactly once, then written and committed (files are not changed now)',
+  '把剩余未决断的建议全部记为接受（不改变磁盘文件，应用发生在点「提交」时）': 'Mark all unresolved suggestions as accepted (disk files unchanged; they are applied when you click "Commit")',
+  '复制 AI 技能核对提示词：以已审核的发布文档为口径，只读核对技能及配套文档；建议回执到本区，逐条接受或拒绝后在点「提交」时应用': 'Copy the AI skill check prompt: proofread the skills and companion docs read-only against the approved release docs; findings report back here — accept or reject each, and they are applied when you click "Commit"',
+  '已应用': 'Applied',
+  '原文片段在核对后已变化：提交已暂停，请重新核对。': 'The original snippet changed after the check: committing is paused, please re-run the check.',
   // REQ-20261201-006 API 接口文档块：标题 / 检测摘要 / 空态 / 按钮与状态文案（scripts/tests 路径、atb apidocs 命令为标识不翻译）
   'API 接口文档': 'API reference docs',
   '检测到接口文档': 'API docs detected',
@@ -2488,6 +2495,9 @@ const EN_DYNAMIC = {
   '已提交到本地 dev 分支（◇）：满足「合并入 main」前置': 'Committed to the local dev branch ($1): merge-into-main prerequisite met',
   '已提交到本地 dev 分支（◇；范围：◇）': 'Committed to the local dev branch ($1; scope: $2)',
   '已提交到本地 dev 分支（hash ◇，仅语言集内文档 pathspec）：满足「合并入 main」前置。': 'Committed to the local dev branch (hash $1, docs in the language set via pathspec only): merge-into-main prerequisite met.',
+  // REQ-20261208-002 SPEC-01/07：提交成功提示带技能文档应用短号（◇ = 文档提交短号 / 技能文档提交短号）
+  '✓ 文档已提交到本地 dev 分支（◇）；技能文档已应用（◇）': '✓ Docs committed to the local dev branch ($1); skill docs applied ($2)',
+  '文档无变化，未空提交；技能文档已应用（◇）': 'No doc changes, no empty commit; skill docs applied ($1)',
   // REQ-20260921-010 语言集：副标题计数 / 刷新计数 / 校验错误 / 应用反馈（动态拼接）
   '已刷新：◇ 个文件已同步为磁盘最新内容': 'Refreshed: $1 files are synced with the latest disk content',
   '存在空的语言项（连续逗号）：第 ◇ 项为空': 'Empty language entry (consecutive commas): entry $1 is empty',
