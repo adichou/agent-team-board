@@ -38,8 +38,20 @@ ok 2 - SC-05 references 条件表述与测试规范抽取
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T08:59:44.663Z · /Users/adichou/Documents/src/agent-team-board · e14a1b1fe8e6b939ccb3d3f494cf28777772f849 · `node --test --test-name-pattern ^(?:TEST-RETIRED-01 atb test next给出下线说明且零副作用)$ scripts/tests/bin/commands/atb-test-retire-req-20261210-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - TEST-RETIRED-01 atb test next给出下线说明且零副作用
+````
+
+- 2026-12-13T08:59:45.018Z · /Users/adichou/Documents/src/agent-team-board · e14a1b1fe8e6b939ccb3d3f494cf28777772f849 · `node --test --test-name-pattern ^(?:SC-02 目录结构与技术栈文件就位|SC-05 references 条件表述与测试规范抽取)$ scripts/tests/bin/agent/skill-reorg-req-20261211-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 目录结构与技术栈文件就位
+ok 2 - SC-05 references 条件表述与测试规范抽取
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261213-002/1797152175792-81c4135d`。
