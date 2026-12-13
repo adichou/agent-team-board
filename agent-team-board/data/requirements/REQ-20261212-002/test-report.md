@@ -35,8 +35,17 @@ ok 5 - SC-TASK-RAIL-05 窄屏左栏保留且内容贴边
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T12:45:19.118Z · /Users/adichou/Documents/src/agent-team-board · 253db69df68a99de082c709c4e444cbbb45314f1 · `node --test --test-name-pattern ^(?:SC-TASK-RAIL-01 左缘竖向导航结构与原头部行退场|SC-TASK-RAIL-02 左缘导航切换与快照记忆|SC-TASK-RAIL-03 内容区取消居中上限占满剩余宽度|SC-TASK-RAIL-04 会话入口随迁内容区顶部且行为不变|SC-TASK-RAIL-05 窄屏左栏保留且内容贴边)$ scripts/tests/ui/tasks/tasks-rail-layout-req-20261212-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-TASK-RAIL-01 左缘竖向导航结构与原头部行退场
+ok 2 - SC-TASK-RAIL-02 左缘导航切换与快照记忆
+ok 3 - SC-TASK-RAIL-03 内容区取消居中上限占满剩余宽度
+ok 4 - SC-TASK-RAIL-04 会话入口随迁内容区顶部且行为不变
+ok 5 - SC-TASK-RAIL-05 窄屏左栏保留且内容贴边
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261212-002/1797165619128-cd175b1a`。
