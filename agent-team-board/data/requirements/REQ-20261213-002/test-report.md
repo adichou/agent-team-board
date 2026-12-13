@@ -32,8 +32,14 @@ ok 2 - SC-02 名称带相同前缀的 Swift 包仍用 v1
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T06:01:31.225Z · /Users/adichou/Documents/src/agent-team-board · 3662874ad11195a3e3019940415c1aa9bc918692 · `node --test --test-name-pattern ^(?:SC-01 Node 库自身收到 v2 指引|SC-02 名称带相同前缀的 Swift 包仍用 v1)$ scripts/tests/bin/agent/litenvi-self-project-req-20261213-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 Node 库自身收到 v2 指引
+ok 2 - SC-02 名称带相同前缀的 Swift 包仍用 v1
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261213-002/1797141471874-2bfa8c0e`。
