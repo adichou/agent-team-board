@@ -870,6 +870,19 @@ export function i_saveMergeDeps(dataDir, id, deps = []) {
   return f_writeVersion(dataDir, v);
 }
 
+// REQ-20261213-004 合并基线落账：merge.baselineMainSha = 合并开始前的 main 头（小写 40 位
+// 提交号）。发布自动检查「依赖版本是否存在」以这个头上的 package.json 与 main 现清单比较，
+// 只确认新增 / 版本变化的依赖。第一次合并开始时记录；之后的合并（重试 / merged 版本补入
+// 条目的增量合并）不覆盖——重试时 main 可能已带着前一次合进去的一部分提交，重记会把这部分
+// 带进来的依赖当成「基线就有」而逃过检查。已有基线或提交号形态无效时原样返回（不写文件）。
+export function i_saveMergeBaseline(dataDir, id, sha) {
+  const next = String(sha || '').trim().toLowerCase();
+  const v = i_readVersion(dataDir, id);
+  if (!/^[0-9a-f]{40}$/.test(next) || v.merge?.baselineMainSha) return v;
+  v.merge = { ...(v.merge || {}), baselineMainSha: next };
+  return f_writeVersion(dataDir, v);
+}
+
 // 项目根推断（readFile 缺省口径的兜底）：dataDir 形如 <root>/agent-team-board，取上一级。
 function f_projectRootGuess(dataDir) {
   try {

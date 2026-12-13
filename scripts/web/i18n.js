@@ -546,6 +546,12 @@ const EN = {
   '取消等待': 'Cancel wait',
   '请输入验证码后再提交': 'Enter the verification code before submitting',
   '发布已取消：网页验证等待中被取消，已完成的步骤与「已发布」状态保持不变。': 'Release canceled: canceled while waiting for web verification. Completed steps and the "Published" status stay unchanged.',
+  // REQ-20261213-004 发布检查新检查项「依赖版本是否存在」：检查行名称与无插值明细；带计数 /
+  // 依赖清单 / npm 报错摘要的拼接句见 EN_DYNAMIC 同编号区块
+  '依赖版本是否存在': 'Dependency versions on npm',
+  '无 package.json（非 Node 项目），未检测依赖': 'No package.json (not a Node project); dependencies not checked',
+  '依赖声明无变化，未查询仓库': 'No dependency changes; registry not queried',
+  '未找到合并前基线，已检查全部依赖': 'No pre-merge baseline found; checked all dependencies',
   // REQ-20260929-002 二次确认弹窗发布计划区（步骤文案为服务端动态拼接，见 EN_DYNAMIC）
   '发布计划': 'Release plan',
   '当前版本未合并，请先完成合并入 main。': 'This version is not merged yet — merge into main first.',
@@ -2757,6 +2763,17 @@ const EN_DYNAMIC = {
   'npm 发布结果待核对：仓库查询失败（◇）；请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: registry query failed ($1); query again later — nothing is re-submitted before confirmation',
   '失败阶段：◇': 'Failed stage: $1',
   '失败阶段：◇：◇': 'Failed stage: $1: $2',
+  // REQ-20261213-004 发布检查新检查项「依赖版本是否存在」的明细拼接句：确认计数 / 未校验清单 /
+  // 找不到点名与处理指引 / 无法确认与报错摘要；无基线说明与其余段的全部组合形态逐条登记（明细
+  // 是单个文本节点，全文匹配才替换；依赖清单与 npm 报错摘要为数据插值，原样透传不译）
+  '◇ 个变更依赖均已在 npm 仓库确认': '$1 changed dependencies confirmed on the npm registry',
+  '◇ 个依赖未校验（仅支持精确版本号与 ^、~ 范围）：◇': '$1 dependency specs not verified (only exact versions and ^/~ ranges are queryable): $2',
+  '◇ 个变更依赖均已在 npm 仓库确认；◇ 个依赖未校验（仅支持精确版本号与 ^、~ 范围）：◇': '$1 changed dependencies confirmed on the npm registry; $2 dependency specs not verified (only exact versions and ^/~ ranges are queryable): $3',
+  '未找到合并前基线，已检查全部依赖；◇ 个变更依赖均已在 npm 仓库确认': 'No pre-merge baseline found; checked all dependencies: $1 changed dependencies confirmed on the npm registry',
+  '未找到合并前基线，已检查全部依赖；◇ 个依赖未校验（仅支持精确版本号与 ^、~ 范围）：◇': 'No pre-merge baseline found; checked all dependencies: $1 dependency specs not verified (only exact versions and ^/~ ranges are queryable): $2',
+  '未找到合并前基线，已检查全部依赖；◇ 个变更依赖均已在 npm 仓库确认；◇ 个依赖未校验（仅支持精确版本号与 ^、~ 范围）：◇': 'No pre-merge baseline found; checked all dependencies: $1 changed dependencies confirmed on the npm registry; $2 dependency specs not verified (only exact versions and ^/~ ranges are queryable): $3',
+  '◇ 个变更依赖在 npm 仓库找不到：◇。处理：① 在开发分支把版本改成 npm 上已发布的版本并提交（提交主题末尾带条目编号）；② 到版本计划「选择条目与提交」重新添加相关条目（已在版本里的先移出再加）；③ 重新合并后回到发布页重新检查。若该版本刚刚发布，可能是仓库镜像尚未同步，可稍后重新检查': '$1 changed dependencies not found on the npm registry: $2. To fix: (1) on the dev branch, change the version to one published on npm and commit (subject ending with the item ID); (2) re-add the related items in the version plan under "Select items & commits" (remove them from the version first, then add again); (3) merge again and re-run the check on the release page. If this version was just published, the registry mirror may not have synced yet — re-run the check later',
+  '无法确认 ◇ 个变更依赖是否存在（◇）；请稍后重新检查': 'Unable to confirm whether $1 changed dependencies exist ($2); re-run the check later',
   // BUG-20260916-001 设置页读取/保存失败反馈（动态拼接）；官网配置读取失败句随
   // REQ-20261210-006 官网面板下线移除清理，「保存失败：◇」保留（上架目标保存共用）
   '保存失败：◇': 'Save failed: $1',
