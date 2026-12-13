@@ -42,8 +42,24 @@ ok 4 - SC-04 用例编号落空完成被拒
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T12:49:50.221Z · /Users/adichou/Documents/src/agent-team-board · bed2280f370ee01da25034223053c9adec318069 · `node --test --test-name-pattern ^(?:SC-10 分析技能步骤一要求两个方向盘点路径并记录来源与用户可见结果|SC-11 分析技能要求按路径推导场景并写明单列标准与共用规则口径|SC-12 分析技能写明场景登记写法与文档追踪要求)$ scripts/tests/config/atb-refine.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-10 分析技能步骤一要求两个方向盘点路径并记录来源与用户可见结果
+ok 2 - SC-11 分析技能要求按路径推导场景并写明单列标准与共用规则口径
+ok 3 - SC-12 分析技能写明场景登记写法与文档追踪要求
+````
+
+- 2026-12-13T12:49:50.445Z · /Users/adichou/Documents/src/agent-team-board · bed2280f370ee01da25034223053c9adec318069 · `node --test --test-name-pattern ^(?:SC-01 对应引用缺规格完成被拒|SC-02 场景缺闭合标记完成被拒|SC-03 处置引用落空完成被拒|SC-04 用例编号落空完成被拒)$ scripts/tests/bin/tasks/refine-scenario-gate-req-20261212-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 对应引用缺规格完成被拒
+ok 2 - SC-02 场景缺闭合标记完成被拒
+ok 3 - SC-03 处置引用落空完成被拒
+ok 4 - SC-04 用例编号落空完成被拒
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261212-003/1797165927521-8bf8ed5c`。
