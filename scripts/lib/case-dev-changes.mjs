@@ -387,6 +387,17 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     }
     if (f_isItemDoc(p)) { groups.docs.push(rec); continue; } // 需求说明文档（README 等，SPEC-03）
     if (itemRel && p.startsWith(`${itemRel}/`)) continue; // 条目目录其余文件（看板数据）不入代码变更
+    // REQ-20261213-005：JSON / YAML / TOML 配置（任意目录，小写后缀）归入配置变更——根
+    // package.json / package-lock.json 已在前按依赖明细处理不落此分支；测试路径与看板数据
+    // 保持既有优先级（不在本分支重复归类）
+    if (/\.(json|yaml|yml|toml)$/.test(p)) {
+      groups.config.push(rec);
+      configDetails.set(p, f_configLineChanges(
+        existedBefore ? f_fileAt(root, baselineParent, p) : null,
+        existsAfter ? f_fileAt(root, newest, p) : null,
+      ));
+      continue;
+    }
     if (f_isProduction(p)) {
       const beforeExports = f_publicExports(existedBefore ? f_fileAt(root, baselineParent, p) : null);
       const afterExports = f_publicExports(existsAfter ? f_fileAt(root, newest, p) : null);
@@ -475,6 +486,13 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         continue;
       }
       if (itemRel && p.startsWith(`${itemRel}/`)) continue; // 条目目录其余文件（看板数据）
+      // REQ-20261213-005：JSON / YAML / TOML 配置（任意目录，小写后缀）按普通配置入逐笔清单
+      //（该笔相对父版本的行级差异）——看板数据目录已排除，根 package.json / package-lock.json
+      // 已在前按依赖特殊项处理不落此分支
+      if (/\.(json|yaml|yml|toml)$/.test(p)) {
+        entry.config.push({ path: p, status: file.status, lines });
+        continue;
+      }
       if (f_isProduction(p)) {
         const beforeExports = f_publicExports(before);
         const afterExports = f_publicExports(after);
