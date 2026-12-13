@@ -469,7 +469,7 @@ test('SC-BUILD-FLOW-16 共享祖先分类去重与读取不变', async function 
 
 /** 场景：创建面板版本名称 / 版本号输入框位于面板顶部——候选加载态之前、候选清单与全选栏
  * 之前，各只渲染一次；候选请求挂起（正在读取条目）时两框仍可填写，放行后候选行出现在两框
- * 之下。候选种子按 REQ-20261210-003 口径改为待测试已合入条目。 单号 REQ-20261210-003（候选口径修订）。 单号 BUG-20260922-006（来源 bug-20260922-006.test.mjs）。 */
+ * 之下。候选种子按 REQ-20261210-003 口径改为待测试已合入条目。 单号 REQ-20261210-003（候选口径修订）。 单号 BUG-20260922-006（来源 bug-20260922-006.test.mjs）。 单号 BUG-20261214-001（候选加载中先等特性开关清单读回再操作，避开面板整块重绘瞬间）。 */
 test('SC-BUILD-FLOW-17 创建面板输入框位于候选之前', async function test_SC_BUILD_FLOW_17_创建面板输入框位于候选之前(t) {
   // 输入：一条待测试已合入需求（REQ-20261210-003 候选口径，dev 上有归属提交）；候选请求闸门挂起后打开创建面板
   const gate = Promise.withResolvers();
@@ -483,6 +483,8 @@ test('SC-BUILD-FLOW-17 创建面板输入框位于候选之前', async function 
   await f.page.locator('#bldNewBtn').click();
   // 预期 1：候选加载态在途，两输入框已渲染且可填写
   await expect(f.page.locator('#buildView'), "候选加载态在途，两输入框已渲染且可填写：f.page.locator('#buildView')").toContainText('正在读取条目');
+  // 等特性开关清单读回再操作：清单读回会让面板整块重绘一次（与候选加载无关），读数与输入不能落在重绘瞬间
+  await f.page.locator('#buildView [data-flag-notice]', { hasText: '特性开关加载中' }).waitFor({ state: 'detached' });
   const nameBox = await f.page.locator('#bldNewName').boundingBox();
   const verBox = await f.page.locator('#bldNewVersion').boundingBox();
   assert.ok(nameBox && verBox, '候选加载中两输入框应已渲染');
