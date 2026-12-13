@@ -3,6 +3,9 @@
 // 依赖分组均被拒绝（main 无部分合入）、既有污染的合并拦截、替换正式版本并在页面重新关联条目后
 // 重试的闭环、拒绝信息与报警明细的完整替换指引，以及发布检查对 main 清单本地依赖的自动发现
 //（干净清单与无 package.json 项目不受影响）。
+// REQ-202613-004 给发布预检新增「依赖版本是否存在」检查后，带正式版本的清单会触发 npm 查询：
+// 相关用例按本仓装配约定对 npm view 打桩（BUG-20261213-008——lite 模拟仓库为空仓时回 E404，
+// 既有用例写作时预检尚无该检查项，补桩保持「干净 main 放行」原语义，不触网）。
 // 断言保留在用例本体；helper 只做装配、操作与读取，返回独立观测事实。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
@@ -11,6 +14,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 
 import { i_openBuild, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
 import { i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
@@ -104,6 +108,21 @@ async function f_openMergeFixture(t, { mainManifest, mutateDev }) {
     },
   });
   return { f, itemId: target.id, commit, baselineSha: f_git(['rev-parse', 'refs/heads/main']), baselineManifest: f_mainManifest() };
+}
+
+// 装配：npm view 打桩（BUG-20261213-008）——按「包名@版本声明」键回给定结果；未命中键一律回
+// E404。发布预检的「依赖版本是否存在」检查（REQ-202613-004）走 lite-cmd-node 的内存模拟仓库，
+// 空仓对任何查询回 E404；本文件用例只关心「main 本地依赖」项，正式版本的 npm 存在性由
+// dep-versions-req-20261213-004.test.mjs 专门验证，这里打桩使清单依赖确认存在、检查不受影响。
+// 返回解除函数经 t.after 还原，不把桩泄漏给后续用例。
+function f_stubNpmView(t, responses) {
+  const npm = mgr.command('npm');
+  t.after(() => npm.t_onRun(null));
+  npm.t_onRun(call => {
+    if (call.argv[0] !== 'view') return undefined;
+    const hit = responses[call.argv[1]];
+    return hit || { status: 1, stdout: '', stderr: `npm error code E404\nnpm error Not Found: ${call.argv[1]}\n` };
+  });
 }
 
 // 装配：发布检查夹具——九份发布文档（可含 package.json 变体）真实提交进 main，dev 可追加联调提交。
@@ -374,12 +393,15 @@ test('发布检查发现 main 本地依赖并不放行', async function testPrec
 });
 
 /** 场景：main 清单干净，dev 工作区保留 file: 联调依赖（不合入），用户执行发布检查。
- * 输入：【文件】main 干净清单；【Git】dev 提交带本地依赖；【界面】点击发布执行检查。
+ * 输入：【文件】main 干净清单；【Git】dev 提交带本地依赖；【npm】view 打桩 eslint@9.39.4
+ * 存在（REQ-202613-004 预检会查询正式版本依赖，模拟仓库空仓回 E404，BUG-20261213-008 补桩）；
+ * 【界面】点击发布执行检查。
  * 预期：「main 本地依赖」项通过；进入等待人工确认（零发布）；main 清单保持无本地协议。
  * 单号：REQ-20261116-003。 */
 test('发布检查对干净 main 放行且不受 dev 联调影响', async function testPrecheckPassesCleanMainWhileDevKeepsLocalDepForIntegration(t) {
   const mainManifest = { name: '联调示例', version: '0.1.0', private: true, devDependencies: { eslint: '9.39.4' } };
   const f = await f_openPublishFixture(t, { mainManifest, devKeepsLocalDep: true });
+  f_stubNpmView(t, { 'eslint@9.39.4': { status: 0, stdout: '9.39.4\n', stderr: '' } });
   const observed = await f_runPublishCheck(f);
   const row = observed.rows.find(candidate => candidate.includes('main 本地依赖'));
   // 预期 1：检查项存在且通过——dev 联调形态不影响发布检查。
