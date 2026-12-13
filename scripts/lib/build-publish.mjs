@@ -7,6 +7,10 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { execFile } = liteChildProcess;
+// REQ-20261214-002：网页验证等待上限的定时器（i_startNpmWebAuth 内 setTimeout/clearTimeout）改走
+// lite-timer 门面——未 mock 时原样转发原生定时器（线上行为不变），测试 t_mock 冻结 Node 时钟后
+// 等待上限只在测试推进时到时，SC-8-01 不再依赖真实时间竞速。
+import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import { promisify } from 'node:util';
 import { i_AtbError, i_completeItemOnRelease, i_listItems } from './core.mjs';
 import { i_commitPaths, i_MAIN_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
