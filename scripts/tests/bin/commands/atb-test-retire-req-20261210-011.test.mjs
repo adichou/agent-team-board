@@ -65,7 +65,7 @@ function f_readOrNull(file) {
  * 场景：SC-3 / SC-7 旧调度提示词的领取命令执行——Agent 经宿主终端执行完整 atb 命令（SC-7：已分发
  * 在外的旧调度提示词，其领取命令即本命令）。
  * 输入：待测试队列非空（一条待测试条目）+ 历史运行账本（一条已完结运行、loop 状态文件），执行 atb test next --by qa-1。
- * 预期：失败退出且输出「已下线」说明与人工测试迁移提示（带本单编号）；条目状态、历史运行记录、
+ * 预期：失败退出且输出「已下线」说明与人工测试迁移提示（全文无条目编号）；条目状态、历史运行记录、
  *       loop 状态文件字节不变，无新增运行目录、无认领锁。
  * 单号：REQ-20261210-011。
  */
@@ -83,7 +83,7 @@ test('TEST-RETIRED-01 atb test next给出下线说明且零副作用', async fun
   const output = `${result.out}\n${result.err}`;
   assert.ok(output.includes('已下线'), `输出应包含「已下线」下线说明（实际输出：${output.slice(0, 400)}）`);
   assert.ok(output.includes('人工测试') || output.includes('人工'), '迁移提示应写明待测试条目改走人工测试');
-  assert.ok(output.includes('REQ-20261210-011'), '下线说明应带本单编号便于追溯');
+  assert.doesNotMatch(output, /(?:REQ|BUG)-\d{8}-\d+/, '下线说明全文不应出现条目编号');
   // 预期 3：零副作用——条目状态文件、历史运行记录、loop 状态文件全部字节不变，无新增运行目录与认领锁
   assert.equal(f_readOrNull(f_STATUS_FILE), statusBefore, '条目状态文件必须字节不变（下线命令不得改状态）');
   assert.equal(f_readOrNull(`${f_RUNS_DIR}/run-20261211-010000-0a01/run.json`), runBefore, '历史运行记录必须字节不变');
