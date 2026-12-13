@@ -2,14 +2,51 @@
 
 - 状态：submitted（待人工接受）
 - 归属：独立 Bug（引入来源见 design.md）
+- 引入来源：REQ-202613-004（发布预检新增「依赖版本是否存在」检查项；既有用例写作时预检尚无该检查项，未装配 npm 查询边界）
 - 创建：2026-12-13T13:53:13.234Z
 
-## 现象
+## 问题现象
 
-dev d608cd92（合回 BUG-20261212-004 与 REQ-202613-004 后）全量测试及单独复跑均稳定失败：scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs 的「发布检查对干净 main 放行且不受 dev 联调影响」（15 例 1 败），报「依赖版本是否存在：1 个变更依赖在 npm 仓库找不到：devDependencies/eslint（9.39.4）」；上一轮 5f727854 全量该用例通过。事实：eslint@9.39.4 在 npm 真实存在（本机 shell 与 npm exec 上下文 npm view 均返回 9.39.4，registry 为 http://registry.npm.taobao.org/），但测试进程内该查询返回 E404 形态错误被 REQ-202613-004 实现按「版本不存在」拦截（build-publish.mjs f_npmView 在 lite 测试世界项目根执行、既有用例只 mock git 未 mock npm 查询）。定性：REQ-202613-004 新增的网络查询检查项改变了发布预检行为，与既有用例「干净 main 放行、环境无网络查询」假设冲突；具体 E404 来源（npm_config_* 注入、镜像同步状态、lite 环境下 execFile 行为）待分析定位。候选引入来源：REQ-20261213-004。日志：agent-team-board/runtime/dispatch/fulltest-2026-12-13T13-50-04-582Z.log
+dev d608cd92（合回 BUG-20261212-004 与 REQ-202613-004 后）全量测试及单独复跑均稳定失败：`scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs` 15 例 1 败，失败例「发布检查对干净 main 放行且不受 dev 联调影响」（单号 REQ-20261116-003）断言「干净 main 应检查通过进入二次确认」，实际弹窗为「检查未通过」，检查行显示：
+
+> ✕ 依赖版本是否存在：1 个变更依赖在 npm 仓库找不到：devDependencies/eslint（9.39.4）。处理：① …
+
+同弹窗的「main 本地依赖」行仍为 ✓——该用例自己要验证的守护没有被破坏，被破坏的是「发布预检不做 npm 查询」这条旧环境假设。上一轮 5f727854 全量该用例通过，说明失败由本轮合回引入。
+
+E404 来源已定位（探针实验核实，详见 design.md「根因分析」）：测试世界里的 `npm` 是 litenvi-node lite-cmd-node 的内存命令，`npm view` 查询的是随当前内存卷隔离的模拟 npm 仓库——该仓库在本用例世界里为空仓，任何查询都回 `npm error code E404 / npm error 找不到版本 <包名>@<版本>`。查询全程不触网，与本机 registry 配置（含 `npm_config_*` 注入、registry.npm.taobao.org 镜像同步状态）无关；宿主 shell 能查到 eslint@9.39.4 真实存在这一事实与本案失败无因果关系。空仓 E404 的 stderr 命中 REQ-202613-004 实现的判定正则 `/E404|NOT_FOUND/i`，被按「版本不存在」拦截——这是其已确认规格内行为（SPEC-04），不是实现缺陷。另有装配放大因素：该用例夹具版本记录没有 `merge.baselineMainSha`，REQ-202613-004 读不到基线时按「main 全部依赖确认」回退，唯一的 main 依赖 eslint@9.39.4 因此被列入查询。
+
+日志：agent-team-board/runtime/dispatch/fulltest-2026-12-13T13-50-04-582Z.log（归属处置见同目录 disposition）。
 
 ## 复现步骤
 
-1.
+1. 准备环境：dev 分支含 REQ-202613-004 合回提交（d608cd92 及之后）；项目依赖已安装（node_modules 就绪）。
+2. 执行关联用例：`node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs`（或 `npm test` 全量）。
+3. 观察结果：第 9 例「发布检查对干净 main 放行且不受 dev 联调影响」失败（failureType: testCodeFailure，断言 `干净 main 应检查通过进入二次确认` 实际得到「检查未通过」弹窗，含上引「依赖版本是否存在 ✕」检查行）；其余 14 例通过。单独复跑稳定复现（15 例 1 败）。
 
 ## 期望行为
+
+### EXPECT-01 既有用例在新检查项下保持原语义通过
+
+「发布检查对干净 main 放行且不受 dev 联调影响」在 REQ-202613-004 检查项存在的世界里仍验证原语义并整体通过：「main 本地依赖」检查项 ✓（干净 main 放行、dev 联调 file: 依赖不影响）；main 清单正式版本依赖（eslint@9.39.4）的 npm 存在性查询受控——测试侧对 `npm view` 打桩回存在，「依赖版本是否存在」检查项 ✓；弹窗「检查已全部通过」进入二次确认，零发布；main 清单保持无本地协议。
+
+验收：`node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs` 15 例全绿；原用例的场景、输入与断言不变，仅补环境装配（打桩）；`npx eslint` 该文件 0 错误 0 警告。
+
+### EXPECT-02 生产行为不变，护栏不被弱化
+
+REQ-202613-004 的实现不因本回归调整：查不到版本按「版本不存在」拦截并点名依赖（SPEC-04）、查询失败或超时按「无法确认」拦截（SPEC-05）维持原口径。修复只发生在测试装配侧，不改业务源码。
+
+验收：`scripts/lib/build-publish.mjs`、`scripts/lib/build-dep-versions.mjs` 无改动；`node --test scripts/tests/ui/build/dep-versions-req-20261213-004.test.mjs` 保持全绿。
+
+### EXPECT-03 装配约定留痕，同类用例不再踩坑
+
+「测试世界 `npm view` 查内存模拟仓库、空仓回 E404；涉及正式版本依赖的发布预检用例必须对 `npm view` 打桩」这一约定，登记在被修订测试文件的头部注释与本条目 test-cases.md，后续新增此类用例时有据可查。
+
+验收：被修订文件头注释含装配说明；本条目 test-cases.md「用例统计」说明核查范围与修订原因。
+
+### 界面设计（涉及界面时）
+
+本 Bug 不改任何界面：发布检查弹窗（「发布二次确认 / 检查未通过」两态，检查行 `ul.bld-rel-checks` 以 ✓/✕ 前缀 + 加粗检查项名 + 灰色明细呈现）保持 REQ-202613-004 交付的原样。演示页复刻该弹窗三种状态帮助评审对照：① 回归现场（空仓 E404 被判「版本不存在」→ 检查未通过）；② 修复后（用例打桩确认存在 → 检查通过进二次确认）；③ 护栏不弱化（版本真实不存在 → 正确拦截）。「main 本地依赖」行在三种状态下都为 ✓，直观呈现「守护未破坏、只是装配缺口」的定位。
+
+#### 界面展示
+
+可交互演示：[./ui-demo.html](./ui-demo.html)（浏览器直接打开；顶部选场景、点「开始检查」看弹窗状态）。

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>BUG-20261213-008 发布检查弹窗演示</title>
+<style>
+body{margin:0;background:#f5f6f8;color:#202735;font:16px system-ui}
+header{background:white;padding:1rem;border-bottom:1px solid #dce1e8}
+main{max-width:42rem;margin:2rem auto;padding:1.5rem;background:white;border:1px solid #dce1e8;border-radius:12px}
+button,select{font:inherit;padding:.5rem .8rem}
+button{background:#235ab8;color:white;border:0;border-radius:6px;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+button.btn-plain{background:#e6e9ef;color:#202735}
+label.field{display:block;margin:.6rem 0}
+.relay{background:#f5f6f8;border:1px dashed #c9d2e0;border-radius:8px;padding:1rem;margin-top:1rem}
+/* 发布检查弹窗（仿 scripts/web/build.js renderPublishConfirm 的 rel-modal 结构） */
+.rel-modal-wrap{position:fixed;inset:0;background:rgba(20,28,40,.45);display:flex;align-items:center;justify-content:center;padding:1rem}
+.rel-modal{background:white;border-radius:12px;max-width:38rem;width:100%;padding:1.2rem 1.4rem;box-shadow:0 12px 40px rgba(20,28,40,.25)}
+.rel-modal h3{margin:.1rem 0 .8rem}
+.bld-rel-checks{list-style:none;margin:0 0 .8rem;padding:0}
+.bld-rel-checks li{padding:.45rem 0;border-bottom:1px solid #eef1f5;line-height:1.45}
+.bld-rel-checks li.bld-check-fail{color:#a1260d}
+.bld-rel-checks li .muted{color:#6b7686;margin-left:.4rem;font-size:.9em;display:inline}
+.muted.small{color:#6b7686;font-size:.9em}
+.rel-form-err{color:#a1260d;font-weight:600}
+.modal-foot{display:flex;gap:.6rem;justify-content:flex-end;margin-top:.6rem}
+.note{color:#6b7686;font-size:.9em;margin:.4rem 0 0}
+</style>
+<header><strong>Agent Team Board</strong> · 发布检查弹窗 · BUG-20261213-008 演示（界面复刻，数据为演示值）</header>
+<main>
+  <p>发布预检的「依赖版本是否存在」检查项（REQ-202613-004）在测试世界里查的是 litenvi 内存模拟 npm 仓库：空仓对任何查询回 E404。选一个场景点「开始检查」，看弹窗三种状态。</p>
+  <label class="field">场景
+    <select id="mode">
+      <option value="regression">① 回归现场：既有用例未打桩（修复前，模拟仓库空仓 E404 被当「版本不存在」）</option>
+      <option value="fixed">② 修复后：用例补 npm view 打桩（eslint@9.39.4 确认存在，检查通过进二次确认）</option>
+      <option value="real-missing">③ 护栏不弱化：版本在真实仓库确实不存在（E404 拦截，与①形态相同但属正确拦截）</option>
+    </select>
+  </label>
+  <p><button id="go" type="button">开始检查</button> <button id="close" type="button" class="btn-plain" hidden>关闭弹窗</button></p>
+  <p class="note" id="note">三种场景的「main 本地依赖」行都是 ✓——既有用例要验证的守护没有被破坏，被破坏的只是「发布预检不做 npm 查询」这条旧环境假设（修复 = 测试补装配，不改实现）。</p>
+  <div class="relay" id="stage"></div>
+</main>
+<script>
+const stage = document.querySelector('#stage');
+const go = document.querySelector('#go');
+const closeBtn = document.querySelector('#close');
+const mode = document.querySelector('#mode');
+const DEP_ROW = { ok: true, label: 'main 本地依赖', detail: 'main 清单四分组无 file:/link: 本地依赖' };
+const DOC_ROW = { ok: true, label: '发布文档', detail: '九份发布文档齐备' };
+const ITEM_ROW = { ok: true, label: '挑选条目', detail: '1 个条目提交已合入 main' };
+const PKG_ROW = { ok: true, label: '本地版本包', detail: '联调示例 0.1.0 → 1.2.3' };
+const MISS_ROW = { ok: false, label: '依赖版本是否存在', detail: '1 个变更依赖在 npm 仓库找不到：devDependencies/eslint（9.39.4）。处理：① 在开发分支把版本改成 npm 上已发布的版本并提交（提交主题末尾带条目编号）；② 到版本计划「选择条目与提交」重新添加相关条目（已在版本里的先移出再加）；③ 重新合并后回到发布页重新检查。若该版本刚刚发布，可能是仓库镜像尚未同步，可稍后重新检查' };
+const PASS_ROW = { ok: true, label: '依赖版本是否存在', detail: '未找到合并前基线，已检查全部依赖：1 个变更依赖均已在 npm 仓库确认' };
+const SCENARIOS = {
+  regression: { title: '检查未通过', note: '修复前：测试世界模拟仓库为空仓，npm view eslint@9.39.4 回 E404，被按「版本不存在」拦截——既有断言「检查已全部通过」失败。', rows: [DOC_ROW, ITEM_ROW, DEP_ROW, MISS_ROW, PKG_ROW], foot: 'back' },
+  fixed: { title: '发布二次确认（v1.2.3）', note: '修复后：用例补打桩，eslint@9.39.4 在测试世界确认存在，全部检查通过进入二次确认；确认前零发布。', rows: [DOC_ROW, ITEM_ROW, DEP_ROW, PASS_ROW, PKG_ROW], foot: 'confirm', plan: '版本号回写：package.json 0.1.0 → 1.2.3；package-lock.json 同步更新' },
+  'real-missing': { title: '检查未通过', note: '护栏原样：版本在真实仓库确实不存在时同样拦住发布——这正是本单裁决不改 REQ-202613-004 实现的原因（①的 E404 只是测试空仓仿真，③是这条护栏要抓的真问题）。', rows: [DOC_ROW, ITEM_ROW, DEP_ROW, MISS_ROW, PKG_ROW], foot: 'back' },
+};
+const row = c => `<li class="${c.ok ? '' : 'bld-check-fail'}">${c.ok ? '✓' : '✕'} <strong>${c.label}</strong><span class="muted small">${c.detail}</span></li>`;
+function render(scen) {
+  const footer = scen.foot === 'confirm'
+    ? `<footer class="modal-foot"><button type="button" class="btn-plain btn">返回</button><button type="button" class="btn primary">确认发布</button></footer>`
+    : `<footer class="modal-foot"><button type="button" class="btn-plain btn">返回</button></footer>`;
+  stage.innerHTML = `<div class="rel-modal-wrap" role="dialog" aria-label="${scen.title}"><div class="rel-modal">
+      <h3>${scen.title}</h3>
+      <ul class="bld-rel-checks">${scen.rows.map(row).join('')}</ul>
+      ${scen.plan ? `<p class="muted small">${scen.plan}</p>` : ''}
+      <p class="small">存在不通过项，本次不进入发布；请处理后重新点击「发布」。</p>
+      ${footer}</div></div>`;
+}
+go.onclick = () => {
+  go.disabled = true;
+  stage.innerHTML = '<div class="rel-modal-wrap" role="dialog" aria-label="发布前检查"><div class="rel-modal"><h3>发布前检查</h3><p class="muted" role="status">正在按检查规则检查…</p></div></div>';
+  setTimeout(() => {
+    go.disabled = false;
+    closeBtn.hidden = false;
+    render(SCENARIOS[mode.value]);
+  }, 500);
+};
+closeBtn.onclick = () => { stage.innerHTML = ''; closeBtn.hidden = true; };
+mode.onchange = () => { stage.innerHTML = ''; closeBtn.hidden = true; };
+</script>
+</html>
