@@ -65,8 +65,11 @@ test('SC-LITENVI-BUGDOC-01 Bug三段正文保留信息与界面演示门槛', as
 /**
  * 场景：分析任务将需求规格与 Bug 预期行为作为各自的说明和用例组织依据。
  * 输入：【文件】Node 项目和已接受 Bug；【文件】清单分别未引入、引入 litenvi-node；【Agent】创建并领取分析任务。
- * 预期：两种模式均指示 Bug 三段格式；引入时主调度与执行者明确需求按规格、Bug 按预期行为分组。
- * 单号：REQ-20261031-001。
+ * 预期：两种模式均指示 Bug 三段格式；引入时主调度给出 atb-refine 技能文件路径，不再内联用例分组
+ * 依据（分组依据在技能文件里）。
+ * 单号：REQ-20261031-001；BUG-20261212-008 修订：REQ-20261211-010 SPEC-16 把「需求按规格维度分组、
+ * Bug 按预期行为分组」的策略文字移入技能文件，提示词只留判定结果与技能路径，原「应含分组依据」
+ * 断言随新规格改写。
  */
 test('SC-LITENVI-BUGDOC-02 分析指令区分需求规格与Bug预期行为', async function testBugAnalysisInstructions(t) {
   // 输入：清单实际引入状态驱动提示词装配并生成分析任务。
@@ -88,9 +91,12 @@ test('SC-LITENVI-BUGDOC-02 分析指令区分需求规格与Bug预期行为', as
     assert.match(batch.prompt, /Bug.*问题现象.*复现步骤.*预期行为/, '分析主调度应要求 Bug 使用问题现象、复现步骤、预期行为');
     assert.doesNotMatch(batch.prompt, /Bug 补现象\/复现步骤\/期望行为\/验收说明/, '新任务不能继续强制 Bug 使用旧四节模板');
     if (enabled) {
-      // 预期 2：开启时执行者获得和主调度一致的用例分组依据。
-      assert.match(batch.prompt, /需求.*按规格维度分组.*Bug.*按预期行为分组/, '分析主调度应区分需求与 Bug 的用例分组依据');
-      assert.match(run.testingInstructions, /需求.*按规格维度分组.*Bug.*按预期行为分组/, '分析执行者应按 Bug 预期行为组织测试用例');
+      // 预期 2：开启时主调度与执行者拿到 atb-refine 技能文件路径，分组依据由技能文件带出、不在提示词内联
+      //（REQ-20261211-010 SPEC-16）。
+      assert.match(batch.prompt, /skills\/atb-refine\/SKILL\.md/, '分析主调度应给出 atb-refine 技能入口路径');
+      assert.doesNotMatch(batch.prompt, /按规格维度分组.*按预期行为分组/, '分析主调度不应再内联用例分组依据（已移入技能文件）');
+      assert.match(run.testingInstructions, /skills\/atb-refine\/SKILL\.md/, '分析执行者应拿到 atb-refine 技能入口路径');
+      assert.match(run.testingInstructions, /已引入.*v2/, '分析执行者应被指引阅读 v2 做法文件');
     }
   }
 });

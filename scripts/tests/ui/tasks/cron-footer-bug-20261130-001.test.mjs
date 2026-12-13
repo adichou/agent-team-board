@@ -16,17 +16,19 @@ const f_T0 = '2026-11-20T08:00:00.000Z';
 // BUG-20261201-004 起定稿为五行（每行一个话题，段间换行）。
 // REQ-20261203-003 SPEC-07 修订：去掉变异测试两步描述，第三行改为覆盖率与耗时统计口径，
 // 第四行提 Bug 条件去掉跑绿，第五行补历史变异记录只读保留。
+// REQ-20261211-004 修订：第三行的耗时告警口径改为「超过上限」并写明可登记例外（中英文同步）；
+// 本文件的定稿文字随迁（BUG-20261212-008：该单改了页面文字但漏改这两条旧用例的期望）。
 const f_FOOTER_ZH = [
   '任务类型固定为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，不接受自定义命令。', // REQ-20261209-001 修订
   '全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。',
-  '全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过 2 秒也告警；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。',
+  '全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过上限也告警——未登记例外的用例上限为 2 秒，已登记例外（耗时告警块上可登记）的用例按登记的上限判定；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。', // REQ-20261211-004 修订（BUG-20261212-008 随迁）
   '什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。',
   '运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。',
 ].join('\n');
 const f_FOOTER_EN = [
   'The task type is fixed to "lint first (npm run lint), then run the coverage-enabled full test suite (npm run test:coverage)"; custom commands are not accepted.', // REQ-20261209-001
   'The full run lints first, then runs all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are not treated as problems.',
-  'The full run also tracks branch coverage and per-case durations: branch coverage is compared with the most recent successful full run of the same project that collected coverage, and an alert is raised when it drops; a case that takes longer than 2 seconds also raises an alert; when there is no comparable baseline or this run collected no coverage, the panel says so plainly and it is not treated as a problem.',
+  'The full run also tracks branch coverage and per-case durations: branch coverage is compared with the most recent successful full run of the same project that collected coverage, and an alert is raised when it drops; a case that takes longer than its limit also raises an alert — the limit is 2 seconds for cases without a registered exception, and cases with a registered exception (register on the slow-case alert block) are judged by the registered limit; when there is no comparable baseline or this run collected no coverage, the panel says so plainly and it is not treated as a problem.', // REQ-20261211-004 修订（BUG-20261212-008 随迁）
   'When a Bug is filed automatically: when lint fails, or when a case still fails after the reruns. The same case is not filed twice; new records are appended to the earlier Bug that is still open.',
   'How the run result is decided: the run counts as failed when lint fails or there are retained failures; mutation test records from earlier runs stay available read-only.',
 ].join('\n');
@@ -65,7 +67,7 @@ function f_seedOneTask(fs) {
  * 输入：【界面】顶栏「任务」→「定时任务」页签（中文，无任务数据）。
  * 预期：底部灰色说明段分五行，与定稿中文逐字一致（含两步、提 Bug 条件、运行结果口径）。
  * 修订（BUG-20261201-004）：定稿文字更新为五行版，改用 innerText 取含换行的可见文本。
- * 单号：BUG-20261130-001（EXPECT-01）。
+ * 单号：BUG-20261130-001（EXPECT-01）；BUG-20261212-008（定稿第三行随 REQ-20261211-004 随迁）。
  * 当前红灯原因（BUG-20261201-004）：底部说明仍是一整段旧文字，提 Bug 条件没单独讲清，五行逐字比对失败。 */
 test('SC-CRONFOOT-01 空列表时底部说明写清全量测试与覆盖率耗时统计', async function testCronFooterZhListsTwoSteps(t) {
   const f = await i_openBoard(t, {});
@@ -82,7 +84,7 @@ test('SC-CRONFOOT-01 空列表时底部说明写清全量测试与覆盖率耗�
  * 输入：【文件】一条启用的定时任务；【界面】中文打开 → 进入「定时任务」页签 → 点顶栏语言按钮切英文。
  * 预期：说明段变为五行定稿英文（含 mutation checks 与提 Bug 条件），也不残留中文。
  * 修订（BUG-20261201-004）：定稿文字更新为五行版，改用 innerText 取含换行的可见文本。
- * 单号：BUG-20261130-001（EXPECT-02）。
+ * 单号：BUG-20261130-001（EXPECT-02）；BUG-20261212-008（定稿第三行随 REQ-20261211-004 随迁）。
  * 当前红灯原因（BUG-20261201-004）：英文词条仍是一整段旧说明，五行逐字比对失败。 */
 test('SC-CRONFOOT-02 切换英文后底部说明同步更新', async function testCronFooterEnFollowsLanguage(t) {
   const f = await i_openBoard(t, { seed: f_seedOneTask });

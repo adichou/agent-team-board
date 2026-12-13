@@ -102,9 +102,11 @@ test('SC-01 三技能改名并同步引用', async function testThreeSkillsRenam
 /** 场景：SC-02 skills/ 目录按目标结构重组（含 tech/ 与 references/）。
  * 输入：【命令】真实 atb help；【文件】仓库 skills/ 目录。
  * 预期：atb-refine 与 atb-dev 各有 SKILL.md、core.md、v1.md、v2.md 和 tech/node.md、tech/swift.md；
- * atb-req 有 SKILL.md、closeout.md、batch.md、atb-test-writing.md；skills/references/ 下有五份共用
- * 文档且不收单技能技术栈文档。
- * 单号：REQ-20261211-010。
+ * atb-req 有 SKILL.md、closeout.md、batch.md；ATB 专属测试要求在扩展目录 skills/atb-refine-ext/
+ * test-writing.md（REQ-20261211-011 起迁出插件包，不再放回 atb-req）；skills/references/ 下有五份
+ * 共用文档且不收单技能技术栈文档。
+ * 单号：REQ-20261211-010；BUG-20261212-008 修订：atb-test-writing.md 的位置按 REQ-20261211-011 迁出后的
+ * 结构断言。
  */
 test('SC-02 目录结构与技术栈文件就位', async function testSkillDirectoryStructureWithTechFiles(t) {
   // 输入：真实入口 + 目标结构清单（README「目标目录结构」节）。
@@ -112,7 +114,7 @@ test('SC-02 目录结构与技术栈文件就位', async function testSkillDirec
   const pairs = [
     ['atb-refine', ['SKILL.md', 'core.md', 'v1.md', 'v2.md', 'tech/node.md', 'tech/swift.md']],
     ['atb-dev', ['SKILL.md', 'core.md', 'v1.md', 'v2.md', 'tech/node.md', 'tech/swift.md']],
-    ['atb-req', ['SKILL.md', 'closeout.md', 'batch.md', 'atb-test-writing.md']],
+    ['atb-req', ['SKILL.md', 'closeout.md', 'batch.md']],
   ];
   // 预期 1：三个技能目录内的目标文件齐全。
   for (const [dir, files] of pairs) {
@@ -124,7 +126,11 @@ test('SC-02 目录结构与技术栈文件就位', async function testSkillDirec
   for (const doc of ['plain-language.md', 'test-comments.md', 'test-entry.md', 'access-levels.md', 'test-writing.md']) {
     assert.ok(f_exists(`skills/references/${doc}`), `skills/references/${doc} 应存在`);
   }
-  // 预期 3：旧 references 里的单技能技术栈文档不在 references/ 重复（内容归各技能 tech/）。
+  // 预期 3：ATB 专属测试要求落在扩展目录，不再留在插件包内的 atb-req（REQ-20261211-011 迁出）。
+  assert.ok(f_exists('skills/atb-refine-ext/SKILL.md'), 'skills/atb-refine-ext/SKILL.md 应存在');
+  assert.ok(f_exists('skills/atb-refine-ext/test-writing.md'), 'skills/atb-refine-ext/test-writing.md 应存在（ATB 专属测试要求）');
+  assert.equal(f_exists('skills/atb-req/atb-test-writing.md'), false, 'skills/atb-req/atb-test-writing.md 已迁出插件包，不应存在');
+  // 预期 4：旧 references 里的单技能技术栈文档不在 references/ 重复（内容归各技能 tech/）。
   assert.equal(f_exists('skills/references/node.md'), false, 'references/ 不应收单技能的 node.md');
   assert.equal(f_exists('skills/references/swift.md'), false, 'references/ 不应收单技能的 swift.md');
 });
@@ -211,11 +217,11 @@ test('SC-04 v1V2Core 按模式分文件', async function testV1V2CoreSplitByMode
 });
 
 /** 场景：SC-05 references 条件化表述与 test-writing.md 抽取共用。
- * 输入：【命令】真实 atb help；【文件】skills/references/、skills/atb-req/atb-test-writing.md、
+ * 输入：【命令】真实 atb help；【文件】skills/references/、skills/atb-refine-ext/test-writing.md、
  * skills/atb-refine 与 atb-dev 目录。
  * 预期：access-levels / test-entry 按「项目启用对应规则时」表述、不写「ATB 的口径」；test-writing.md
- * 收通用测试设计原则与断言规则且被两个方法技能链接；atb-test-writing.md 只留 ATB 专属要求。
- * 单号：REQ-20261211-010。
+ * 收通用测试设计原则与断言规则且被两个方法技能链接；扩展目录的 test-writing.md 只留 ATB 专属要求。
+ * 单号：REQ-20261211-010；BUG-20261212-008 修订：ATB 专属测试要求到迁出后的位置读取。
  */
 test('SC-05 references 条件表述与测试规范抽取', async function testReferencesConditionalWordingAndTestWriting(t) {
   // 输入：真实入口 + 共用参考文档。
@@ -239,9 +245,9 @@ test('SC-05 references 条件表述与测试规范抽取', async function testRe
     const text = f_skillText(`skills/${dir}`);
     assert.match(text, /references\/test-writing\.md/, `${dir} 技能应链接 references/test-writing.md`);
   }
-  // 预期 4：atb-test-writing.md 只剩 ATB 专属内容，不再重复通用原则。
-  const spec = f_read('skills/atb-req/atb-test-writing.md');
-  assert.ok(spec, 'skills/atb-req/atb-test-writing.md 应存在（暂留）');
+  // 预期 4：扩展目录的 test-writing.md 只剩 ATB 专属内容，不再重复通用原则。
+  const spec = f_read('skills/atb-refine-ext/test-writing.md');
+  assert.ok(spec, 'skills/atb-refine-ext/test-writing.md 应存在（ATB 专属测试要求，REQ-20261211-011 迁入）');
   assert.match(spec, /no-missing-test-comment/, 'atb-test-writing.md 应保留 ATB 专属 ESLint 要求');
   assert.doesNotMatch(spec, /过渡态先让它稳定/, 'atb-test-writing.md 不应再重复通用测试设计原则');
   assert.doesNotMatch(spec, /等可观察条件/, 'atb-test-writing.md 不应再重复「等可观察条件再断言」通用原则');

@@ -418,6 +418,8 @@ test('SC-07 已有报告时摘要区无重复按钮，从基本信息重新生�
  * 预期：生成前摘要区显示旧报告；重新生成后留在基本信息，摘要区换成新报告，旧文件名不再出现。
  * 单号：REQ-20261124-004（SPEC-06-4）；BUG-20261202-005 修订：「代码检视」页签已去掉，
  * 原「与页签逐行一致」随页签取消；生成后不再切到页签。
+ * BUG-20261212-008 修订：REQ-20261211-008 起分类没有需要检视的内容时计数段显示「OK」，真实生成的
+ * 新报告「配置变更」行是「OK」而不是「新增 0」；区分新旧报告的观测量随新规格改为「新增 1 → OK」。
  */
 test('SC-08 重新生成后摘要区同步更新', async function testSummaryFollowsRegeneration(t) {
   // 输入：待测试条目带旧报告，打开详情
@@ -427,7 +429,8 @@ test('SC-08 重新生成后摘要区同步更新', async function testSummaryFol
   await expect(summaryRowsBefore.first(), '摘要区应先显示旧报告').toBeVisible({ timeout: 15_000 });
   assert.equal(await summaryRowsBefore.count() > 0, true, '生成前基本信息应在原「批量执行设置」位置显示旧报告摘要');
   // 旧报告的「配置变更」行是新增 1（过期配置文件.mjs）；本项目没有任何配置文件变更，真实生成的新报告
-  // 该行为新增 0。行文字只含类别与计数，所以用这一行的计数区分新旧报告。
+  // 按 REQ-20261211-008 在该行显示「OK」（分类没有需要检视的内容）。行文字只含类别与计数段，所以用
+  // 这一行区分新旧报告。
   const staleRows = await f_rowTexts(f, `${f_SUMMARY} [data-summary-changes] .report-row`);
   assert.equal(staleRows.some(row => row.startsWith('配置变更 · 新增 1')), true, `基线：生成前摘要区显示的是旧报告（配置变更新增 1），实际：${staleRows.join(' / ')}`);
 
@@ -444,6 +447,8 @@ test('SC-08 重新生成后摘要区同步更新', async function testSummaryFol
   await expect(summaryRowsBefore.first(), '重新生成后摘要区仍应显示报告').toBeVisible({ timeout: 15_000 });
   // 预期 1：重新生成后摘要区换成新报告
   const summaryRows = await f_rowTexts(f, `${f_SUMMARY} [data-summary-changes] .report-row`);
-  assert.equal(summaryRows.some(row => row.startsWith('配置变更 · 新增 0')), true, `重新生成后摘要区应换成新报告（配置变更新增 0），实际：${summaryRows.join(' / ')}`);
+  // 预期 1 续：新报告没有配置变更，该行计数段显示「OK」（REQ-20261211-008），不再出现旧报告的「新增 1」
+  assert.equal(summaryRows.some(row => row.startsWith('配置变更 · OK')), true, `重新生成后摘要区应换成新报告（配置变更行为 OK），实际：${summaryRows.join(' / ')}`);
+  assert.equal(summaryRows.some(row => row.startsWith('配置变更 · 新增 1')), false, `重新生成后摘要区不应残留旧报告的配置变更行，实际：${summaryRows.join(' / ')}`);
   assert.equal(JSON.stringify(summaryRows) === JSON.stringify(staleRows), false, `重新生成后摘要区应换成新报告，实际仍为：${summaryRows.join(' / ')}`);
 });
