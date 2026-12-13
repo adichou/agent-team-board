@@ -1772,26 +1772,53 @@ span.state { color: var(--sc); font-weight: 650; }
   overflow-y: auto;
   padding: 14px 18px 28px;
 }
+/* REQ-20261212-002：取消 980px 居中上限（margin: 0 auto 随之移除）——面板占满任务模块除左缘
+   导航外的剩余宽度，宽屏不再两侧留白；卡片视觉（背景 / 边框 / 阴影）保持不变。
+   布局改「左缘竖向导航 + 右侧内容」两列：左缘竖栏 nav.batch-rail + 右侧内容列 .drawer-body */
 .runs-view .batch-drawer,
 .batch-drawer {
   position: static;
   width: auto;
-  max-width: 980px;
-  margin: 0 auto;
   background: var(--panel);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: stretch;
 }
-/* BUG-20260909-014：批量抽屉头部整行移除 .batch-head（路径 + ✕ 关闭按钮，原两端布局类随之消亡），
-   头部只剩一级页签——收紧通用 .drawer-head 内边距并去掉页签上外边距，页签直接贴近面板顶部
-   （详情抽屉 #drawer 的 .drawer-head 不受作用域影响）；12px 顶部对齐 .page-head 节奏 */
-.batch-drawer .drawer-head { padding: 12px 18px 0; }
-.batch-modes { margin-top: 0; }
-/* BUG-20260910-005：头部「去新建 XX 会话」文字超链接——与一级页签同行（留出间距、可换行），
-   下划线链接样式与页签胶囊明显区分；禁用态置灰并保留可见解释（未检测到） */
-.batch-drawer .drawer-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+/* REQ-20261212-002：左缘竖向导航——宽 64px、内边距对齐需求模块筛选栏（上下 14px、左右 10px），
+   五入口竖排、文字自上而下直排（复用 .filter-bar .filter-chip 的竖排写法，见上方该规则）；
+   形态沿用需求 / 发布模块左缘 chips 主题：同边框、圆角 10px、选中 viewrail-accent 高亮与浅底，
+   字号 12.5px；导航栏沿用 tabs batch-modes 类名（既有打开等待与页签枚举契约），margin 归零贴合面板 */
+.batch-rail {
+  flex: none;
+  width: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 10px;
+}
+.batch-rail .tab {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  min-height: 76px;
+  padding: 10px 5px;
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+.batch-rail .tab.active { color: var(--viewrail-accent); border-color: var(--viewrail-accent); background: var(--viewrail-accent-soft); }
+.batch-drawer .drawer-body { flex: 1; min-width: 0; }
+/* REQ-20261212-002：「去新建 XX 会话」工具行随迁内容区顶部——右对齐（BUG-20260910-005 引入的
+   文字超链接，原在头部行内），位于待人工确认区、定时任务横幅之后、子面板内容之前；
+   下划线链接样式与左缘 chips 明显区分；禁用态置灰并保留可见解释（未检测到） */
+.batch-tools { display: flex; justify-content: flex-end; }
 .ws-entry { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; }
 .ws-entry-link { color: var(--primary); text-decoration: underline; cursor: pointer; }
 .ws-entry-link:hover { opacity: 0.85; }
@@ -1905,7 +1932,8 @@ span.state { color: var(--sc); font-weight: 650; }
 .dep-error { color: var(--warn); font-size: 12px; }
 
 @media (max-width: 720px) {
-  .batch-drawer { max-width: none; border: none; }
+  /* REQ-20261212-002：窄屏面板贴边占满（宽屏 980px 上限已取消，这里沿用窄屏去边框口径）；左缘导航保留 */
+  .batch-drawer { border: none; }
   .dep-title { max-width: 40vw; }
 }
 

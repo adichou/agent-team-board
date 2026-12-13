@@ -675,6 +675,8 @@ const EN = {
   '任务已收尾：待完善队列已清空（条目保持已接受）。': 'Task wrapped up: the refine queue is empty (items stay accepted).',
   '任务已收尾：本轮待处理队列已清空。': 'Task wrapped up: this round\'s pending queue is empty.',
   '任务已终止': 'Task aborted',
+  // REQ-20261212-002 布局迁移：任务模块左缘竖向导航（aria-label），口径对齐 REQ-20261207-004 的「发布模块导航」
+  '任务模块导航': 'Task module navigation',
   '任务面板': 'Task panel',
   '会话 ID': 'Session ID',
   '会话数据': 'Session data',
