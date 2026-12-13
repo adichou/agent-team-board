@@ -1,6 +1,7 @@
 // 开发确认核验/确认异步任务（Status Board「任务」模块确认面板）浏览器功能用例：真实页面与
 // 生产前后端，环境边界使用 litenvi-node（lite 链）。覆盖面：POST 核验立即返回任务句柄
-//（accepted + 超时上限 + 开始时间）、测试运行期间看板接口照常响应、任务阶段推进到 test、
+//（accepted + 超时上限 + 开始时间）、测试运行期间页面照常活动（活跃信号为确认任务状态查询，
+// BUG-20261213-006）、任务阶段推进到 test、
 // 完成后核验结论落账；运行中页面互斥（重新核验按钮禁用、单任务不重复）、完成后互斥解除可
 // 再次核验。
 // 挂起说明（BUG-20261027-002 更正）：本文件头注曾把「运行中重复触发的 409 API 面」挂起，
@@ -55,13 +56,14 @@ const f_lastTask = (f) => {
 
 /**
  * 场景：核验异步任务闭环——POST 核验立即返回任务句柄（不等测试跑完），任务带超时上限与
- * 开始时间；测试运行期间看板接口照常响应（不整页冻结）；任务阶段推进到 test；测试放行后
+ * 开始时间；测试运行期间页面照常活动（不整页冻结）；任务阶段推进到 test；测试放行后
  * 完成，核验结论落账（verify.ok / 测试结论回填）。
  * 输入：【文件】开发确认种子 + 可通过测试脚本；【命令】用户级 npm 命令经闸门停在运行态；
  * 【界面】点「重新核验」。
- * 预期：accepted 句柄 + 运行态任务；运行中 /api/board 200；阶段到 test；放行后 done 且
- * 记录 verify.ok=true、状态保持挂起。
- * 单号 REQ-20261031-004；单号 BUG-20260915-008（来源 bug-async-verify-20260915-008.test.mjs#S1、A1 异步面）。 */
+ * 预期：accepted 句柄 + 运行态任务；运行中任务状态查询照常推进且 200；阶段到 test；放行后
+ * done 且记录 verify.ok=true、状态保持挂起。
+ * 单号 REQ-20261031-004；单号 BUG-20260915-008（来源 bug-async-verify-20260915-008.test.mjs#S1、A1 异步面）；
+ * 单号 BUG-20261213-006（活跃信号随 REQ-20261211-009 刷新规则修订：/api/board → 确认任务状态查询）。 */
 test('SC-TASK-VERIFY-01 核验异步任务闭环', async function test_SC_TASK_VERIFY_01_核验异步任务闭环(t) {
   const gate = Promise.withResolvers();
   const f = await i_openConfirmation(t, 'develop', {
@@ -85,9 +87,13 @@ test('SC-TASK-VERIFY-01 核验异步任务闭环', async function test_SC_TASK_V
   assert.equal(handle.task.status, 'running', '核验异步任务闭环');
   assert.equal(handle.task.timeoutMs, 3_600_000, '任务应携带超时上限（与批次执行同口径 60 分钟）');
   assert.ok(Date.parse(handle.task.startedAt), '任务应携带开始时间');
-  // 预期 2：测试运行期间（闸门未放行）看板接口照常响应——不出现整页冻结
-  await expect.poll(() => f.requests('GET', '/api/board').length, { timeout: 10_000 , message: "测试运行期间（闸门未放行）看板接口照常响应——不出现整页冻结：() => f.requests('GET', '/api/board').length"}).toBeGreaterThan(0);
-  assert.equal(f.requests('GET', '/api/board').at(-1).serverResponse.status, 200, '测试运行期间看板接口应正常响应');
+  // 预期 2：测试运行期间（闸门未放行）页面照常活动——不出现整页冻结。观察信号用页面在任务
+  // 运行期间自动发起的核验任务状态查询（观察循环每秒轮询 GET /api/confirms/<编号>/task，
+  // 端点读任务态不经测试闸门）——REQ-20261211-009 SPEC-03 后任务模块不再有看板列表轮询，
+  // /api/board 不再可当活跃信号（BUG-20261213-006）；等待只数已拿到回包的请求
+  const taskReads = () => f.requests('GET', f_TASK).filter((r) => r.response !== undefined).length;
+  await expect.poll(taskReads, { timeout: 10_000 , message: "测试运行期间（闸门未放行）页面照常活动——核验任务状态查询应持续推进，不出现整页冻结：() => taskReads()"}).toBeGreaterThan(0);
+  assert.equal(f.requests('GET', f_TASK).filter((r) => r.response !== undefined).at(-1).serverResponse.status, 200, '测试运行期间核验任务状态查询应正常响应');
   // 预期 3：任务阶段推进到 test（核验阶段已过，测试在闸门处等待）
   await expect.poll(() => f_lastTask(f)?.stage, { timeout: 15_000 , message: "任务阶段推进到 test（核验阶段已过，测试在闸门处等待）：() => f_lastTask(f)?.stage"}).toBe('test');
   assert.equal(f_lastTask(f).status, 'running', '核验异步任务闭环');

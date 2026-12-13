@@ -323,9 +323,11 @@ test('SC-BUILD-FLOW-12 构建页签快照恢复', async function testBuildTabSna
 
 /**
  * 场景：构建页轮询随进出收敛——重复进入不叠加读取（无重复轮询爆发），离开页面后读取停增。
- * 输入：【界面】进出构建页两次记录 /state 读取基线；停留 2.5s 后切回需求页再等 2.5s。
+ * 输入：【界面】进出构建页两次记录 /state 读取基线；停留两个轮询周期后切回需求页再推进两个周期。
  * 预期：停留期间读取按轮询节奏有限增长（无叠加爆发）；离开后读取计数不再增加。
- * 单号 REQ-20261031-004（来源 build-lifecycle-completion.mjs#repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll 可观察段）。
+ * 计时信号：顶栏徽标的独立节拍请求 /api/dispatch/pending（REQ-20261211-009 SPEC-03a：徽标在
+ * 任何模块都每 2 秒一拍）——BUG-20261213-006 起发布模块主刷新停拍，/api/board 不再可当计时器。
+ * 单号 REQ-20261031-004（来源 build-lifecycle-completion.mjs#repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll 可观察段）；单号 BUG-20261213-006（计时信号随 REQ-20261211-009 刷新规则修订）。
  */
 test('SC-BUILD-FLOW-13 轮询随进出收敛', async function test_SC_BUILD_FLOW_13_轮询随进出收敛(t) {
   // REQ-20261208-006（SPEC-05）：预装暂停页面时钟驱动轮询——推进触发轮询后断言，不再真实等待 2 秒以上
@@ -335,26 +337,26 @@ test('SC-BUILD-FLOW-13 轮询随进出收敛', async function test_SC_BUILD_FLOW
   await f.page.reload();
   await expect(f.page.locator('#buildView'), "SC-BUILD-FLOW-13 轮询随进出收敛：f.page.locator('#buildView')").toBeVisible();
   const base = reads();
-  // 预期 1：空闲停留不产生叠加轮询——以全局 /api/board 的轮询推进为可观察时钟（推进到第 1 拍、
-  // 第 2 拍各被观察到为止；在途保护合并掉的拍不产生读取），build/state 增量仍 ≤ 3
+  // 预期 1：空闲停留不产生叠加轮询——以徽标独立节拍 /api/dispatch/pending 的推进为可观察时钟
+  //（推进到第 1 拍、第 2 拍各被观察到为止；在途保护合并掉的拍不产生读取），build/state 增量仍 ≤ 3
   //（BUG-20261210-003：推进一次后这一拍可能被在途保护跳过且不补发，改用「推进到观察到为止」）
-  const boardPolls = () => f.requests('GET', '/api/board').length;
-  const basePolls = boardPolls();
-  await i_advancePollUntil(f, () => boardPolls() >= basePolls + 1, { message: '空闲停留期间全局轮询应推进第 1 拍' });
-  await i_advancePollUntil(f, () => boardPolls() >= basePolls + 2, { message: '空闲停留期间全局轮询应推进第 2 拍' });
+  const badgePolls = () => f.requests('GET', '/api/dispatch/pending').length;
+  const basePolls = badgePolls();
+  await i_advancePollUntil(f, () => badgePolls() >= basePolls + 1, { message: '空闲停留期间徽标节拍应推进第 1 拍' });
+  await i_advancePollUntil(f, () => badgePolls() >= basePolls + 2, { message: '空闲停留期间徽标节拍应推进第 2 拍' });
   assert.ok(reads() - base <= 3, `空闲停留不得叠加轮询读取，实得 +${reads() - base}`);
   // 输入：再重进一次（每次进入恰一次进入读取，不重复叠加）
   await f.page.reload();
-  await expect(f.page.locator('#buildView'), "空闲停留不产生叠加轮询——以全局 /api/board 两个轮询周期为可观察时钟，build/state 增量仍 ≤ 3：f.page.locator('#buildView')").toBeVisible();
-  await expect.poll(() => reads(), { message: "空闲停留不产生叠加轮询——以全局 /api/board 两个轮询周期为可观察时钟，build/state 增量仍 ≤ 3：() => reads()" }).toBeGreaterThan(base);
-  // 输入：切回需求页（离开构建模块；全局轮询照常，逐轮推进观察）
+  await expect(f.page.locator('#buildView'), "空闲停留不产生叠加轮询——以徽标独立节拍两个轮询周期为可观察时钟，build/state 增量仍 ≤ 3：f.page.locator('#buildView')").toBeVisible();
+  await expect.poll(() => reads(), { message: "空闲停留不产生叠加轮询——以徽标独立节拍两个轮询周期为可观察时钟，build/state 增量仍 ≤ 3：() => reads()" }).toBeGreaterThan(base);
+  // 输入：切回需求页（离开构建模块；徽标节拍在任何模块都继续，逐轮推进观察）
   await f.page.locator('[data-view="status"]').first().click();
-  // 预期 2：离开后读取停增——以全局 /api/board 轮询推进为可观察时钟（推进到观察到为止）
-  const boardPollsAfterLeave = () => f.requests('GET', '/api/board').length;
-  await i_advancePollUntil(f, () => boardPollsAfterLeave() > basePolls, { message: '离开构建页后全局轮询应继续推进' });
-  const pollsMid = boardPollsAfterLeave();
+  // 预期 2：离开后读取停增——以徽标独立节拍推进为可观察时钟（推进到观察到为止）
+  const badgePollsAfterLeave = () => f.requests('GET', '/api/dispatch/pending').length;
+  await i_advancePollUntil(f, () => badgePollsAfterLeave() > basePolls, { message: '离开构建页后徽标节拍应继续推进' });
+  const pollsMid = badgePollsAfterLeave();
   const afterLeave = reads();
-  await i_advancePollUntil(f, () => boardPollsAfterLeave() > pollsMid, { message: '离开构建页后全局轮询应继续推进下一拍' });
+  await i_advancePollUntil(f, () => badgePollsAfterLeave() > pollsMid, { message: '离开构建页后徽标节拍应继续推进下一拍' });
   assert.equal(reads(), afterLeave, '离开构建页后不得继续读取构建状态');
 });
 
