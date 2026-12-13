@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261213-006 行覆盖率统计 交互演示</title>
+<style>
+  :root {
+    --ink: #1f2328; --muted: #656d76; --line: #d0d7de; --bg: #f6f8fa; --card: #ffffff;
+    --alert-ink: #8a1f1f; --alert-bg: #ffebe9; --alert-line: #f1b8b3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); background: var(--bg); }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .switch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .switch button { padding: 7px 14px; font-size: 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); cursor: pointer; }
+  .switch button.on { background: #0969da; border-color: #0969da; color: #fff; }
+  .panel { max-width: 760px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 8px; font-weight: 600; }
+  .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
+  .badge { background: #1a7f37; color: #fff; border-radius: 10px; padding: 1px 10px; font-size: 12px; }
+  .task-name { font-weight: 600; }
+  .summary-text { font-size: 13px; color: var(--muted); margin-bottom: 8px; word-break: break-all; }
+  .cov-note { color: var(--muted); font-size: 12px; padding: 2px 0; }
+  .cov-alert { color: var(--alert-ink); background: var(--alert-bg); border: 1px solid var(--alert-line); border-radius: 6px; padding: 4px 8px; font-size: 12px; margin: 2px 0; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.7; }
+  .muted-small { color: var(--muted); font-size: 12px; }
+  .divider { border-top: 1px dashed var(--line); margin: 10px 0; }
+</style>
+</head>
+<body>
+<h1>REQ-20261213-006 定时任务行覆盖率统计</h1>
+<div class="sub">「全局」面板 → 「定时测试结果」摘要卡的演示：切换状态查看行覆盖率行与分支覆盖率行的文案、样式与摘要句。</div>
+
+<div class="switch" role="group" aria-label="状态切换">
+  <button type="button" data-sc="ok" class="on">未下降</button>
+  <button type="button" data-sc="drop">行覆盖下降</button>
+  <button type="button" data-sc="no-base">暂无基准</button>
+  <button type="button" data-sc="none">未采集</button>
+</div>
+
+<div class="panel">
+  <div class="card">
+    <h2>最近一次运行摘要卡</h2>
+    <div class="head">
+      <span class="badge">通过</span>
+      <span class="task-name">夜间全量测试</span>
+      <span class="muted-small">触发 02:30 · 耗时 1 分 12 秒</span>
+    </div>
+    <div class="head">
+      <span class="muted-small">38 通过 / 0 失败</span>
+    </div>
+    <div id="covRows"></div>
+    <div id="summaryText" class="summary-text"></div>
+  </div>
+
+  <div class="card">
+    <h2>面板底部说明（第三行，SPEC-05 定稿）</h2>
+    <p class="hint">任务类型固定为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，不接受自定义命令。<br>全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。<br>全量测试同时统计分支覆盖率、行覆盖率与用例执行耗时：分支覆盖率与行覆盖率各自和本项目最近一次成功且采集到该指标的全量测试比较，比它低就告警；有用例执行超过上限也告警——未登记例外的用例上限为 2 秒，已登记例外（耗时告警块上可登记）的用例按登记的上限判定；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。<br>什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。<br>运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。</p>
+  </div>
+
+  <div class="card">
+    <h2>说明</h2>
+    <p class="hint">行覆盖率行（<code>.cron-coverage-line-note</code> / <code>.cron-coverage-line-alert</code>）显示在分支覆盖率行之后，样式分别与分支覆盖率的说明行 / 告警行一致；行覆盖率未采集到时不显示该行（切到「未采集」状态查看）。比较口径与分支覆盖率一致：按指标各自与「最近一次成功且采集到该指标」的运行比较，严格下降才告警。</p>
+  </div>
+</div>
+
+<script>
+  var SCENARIOS = {
+    'ok': {
+      rows: [
+        { cls: 'cov-note', text: '分支覆盖率 80.00%（基准 80.00%，未下降）' },
+        { cls: 'cov-note', text: '行覆盖率 75.00%（基准 75.00%，未下降）' }
+      ],
+      summary: 'npm test 通过（通过 38 · 失败 0）；分支覆盖率 80.00%（基准 80.00%，未下降）、行覆盖率 75.00%（基准 75.00%，未下降）'
+    },
+    'drop': {
+      rows: [
+        { cls: 'cov-note', text: '分支覆盖率 80.00%（基准 80.00%，未下降）' },
+        { cls: 'cov-alert', text: '行覆盖率 70.00%，较基准 75.00% 下降 5.00%，告警' }
+      ],
+      summary: 'npm test 通过（通过 38 · 失败 0）；分支覆盖率 80.00%（基准 80.00%，未下降）、行覆盖率 70.00%（较基准 75.00% 下降 5.00%，告警）'
+    },
+    'no-base': {
+      rows: [
+        { cls: 'cov-note', text: '分支覆盖率 80.00%（暂无比较基准）' },
+        { cls: 'cov-note', text: '行覆盖率 75.00%（暂无比较基准）' }
+      ],
+      summary: 'npm test 通过（通过 38 · 失败 0）；分支覆盖率 80.00%（暂无比较基准）、行覆盖率 75.00%（暂无比较基准）'
+    },
+    'none': {
+      rows: [],
+      summary: 'npm test 通过（通过 38 · 失败 0）；本次未采集到分支覆盖率'
+    }
+  };
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function render(key) {
+    var sc = SCENARIOS[key];
+    var host = document.getElementById('covRows');
+    host.innerHTML = sc.rows.map(function (r) {
+      return '<div class="' + r.cls + '">' + esc(r.text) + '</div>';
+    }).join('');
+    document.getElementById('summaryText').textContent = sc.summary;
+    var buttons = document.querySelectorAll('.switch button');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].className = buttons[i].getAttribute('data-sc') === key ? 'on' : '';
+    }
+  }
+
+  var buttons = document.querySelectorAll('.switch button');
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].addEventListener('click', function () { render(this.getAttribute('data-sc')); });
+  }
+  render('ok');
+</script>
+</body>
+</html>
