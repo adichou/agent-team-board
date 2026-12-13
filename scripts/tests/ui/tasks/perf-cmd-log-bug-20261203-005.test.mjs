@@ -37,19 +37,22 @@ async function f_pollAssert(condition, message, timeoutMs = 10_000) {
 }
 
 /**
- * 场景：阈值调 0 后打开看板（首屏提交状态查询在服务端同步执行 git log 扫描，
+ * 场景：阈值调 0 后打开看板，切到「待测试」档触发提交状态查询（服务端同步执行 git log 扫描，
  * /api/commit/item-status → itemCommitStatusIndex → spawnSync('git', …)），
  * 同步命令记录进 perf.log，携带命令、耗时与请求 ID。
- * 输入：【环境】ATB_PERF_THRESHOLD_MS=0（模块加载期已写入）；【页面】打开看板并等首屏提交状态查询返回。
+ * 输入：【环境】ATB_PERF_THRESHOLD_MS=0（模块加载期已写入）；【页面】打开看板后点击「待测试」
+ *       档位（REQ-20261211-009 SPEC-02：只有「已完成 / 待测试」两档拉取提交状态，切到两档立即
+ *       拉取一次——BUG-20261213-006 起用例条目与档位从「待接受」换到「待测试」）。
  * 预期：perf.log 出现 kind=cmd 记录：命令串以 git 开头、耗时有界（非负数字）、
  *       请求 ID 非空（该命令发生在处理提交状态查询请求期间）。
- * 单号：BUG-20261203-005（EXPECT-02）。
+ * 单号：BUG-20261203-005（EXPECT-02）；单号 BUG-20261213-006（触发档位随 REQ-20261211-009 修订）。
  */
 test('testSyncCommandLoggedWithCommandDurationAndRequestId', async function testSyncCommandLoggedWithCommandDurationAndRequestId(t) {
-  // 输入：一条已提交条目，看板打开（首屏即发起 /api/commit/item-status 查询）
-  const item = i_item(1, { status: 'submitted' });
+  // 输入：一条「待测试」档条目，看板打开后切到「待测试」档（切档立即发起 /api/commit/item-status 查询）
+  const item = i_item(1, { status: 'confirming' });
   const f = await i_openReqBoard(t, i_boardData({ items: [item] }));
-  await expect.poll(() => f.requests('GET', '/api/commit/item-status').length, { timeout: 10_000, message: '首屏应发起提交状态查询' }).toBeGreaterThan(0);
+  await i_lane(f, 'confirming');
+  await expect.poll(() => f.requests('GET', '/api/commit/item-status').length, { timeout: 10_000, message: '切到「待测试」档应发起提交状态查询' }).toBeGreaterThan(0);
   // 预期 1（EXPECT-02）：同步命令写进诊断日志
   await f_pollAssert(() => Promise.resolve((f_readPerfRecords(f) || []).some((r) => r.kind === 'cmd')),
     '同步命令应写 kind=cmd 记录（perf.log 应已创建并含命令记录）');
