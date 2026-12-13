@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>全量测试失败的界面对照</title>
+<style>
+body { font: 1rem/1.6 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+select { font: inherit; }
+article { border: 1px solid #888; border-radius: .5rem; padding: 0 1rem; margin: 1rem 0; }
+article p:first-of-type { color: #8a1f1f; }
+article p:last-of-type { color: #555; }
+</style>
+<h1>全量测试失败的界面对照</h1>
+<p>台账口径：最新一次全量（提交 14bb8d2b）剩 17 项失败；第二次运行多出的 9 项未复现，按运行波动归档。这里按模块看原始现象、复测动作和最新状态。</p>
+<label for="page">查看模块</label>
+<select id="page">
+  <option value="build">发布页</option>
+  <option value="requirements">需求页</option>
+  <option value="tasks">任务页</option>
+</select>
+<section aria-live="polite">
+<article id="build"><p>原始结果：空闲时未在等待窗口观察到全局轮询（SC-BUILD-FLOW-13）；发布文档用例的子测试成功，但单独复跑计时超过 5 秒预算。</p><p>复测动作：进出发布页并核对请求；若超时，单独记录首个缺失请求；仅耗时超标时单跑记录耗时。</p><p>最新状态：SC-BUILD-FLOW-13 仍失败，待按根因拆分；慢用例门禁第三次运行未复现，按计时波动归档。</p></article>
+<article id="requirements" hidden><p>原始结果：重新生成后仍看到旧预期不接受的摘要（SC-08）；浏览器资源所在测试文件异常退出。</p><p>复测动作：重新生成并核对摘要是否对应新结果；浏览器异常退出单独记录并核对资源准备情况。</p><p>最新状态：SC-08 仍失败，待拆分核对文案契约；文件退出已拆 BUG-20261213-005 跟踪；第二次运行的搜索失败提示用例未复现。</p></article>
+<article id="tasks" hidden><p>原始结果：任务页说明和告警文字与断言不同（SC-CRONFOOT-01/02、SC-QA-02），另有运行结果布局（SC-01）、到期检查空转、异步任务闭环（SC-TASK-VERIFY-01）和分析领取指引（SC-LITENVI-BUGDOC-02 等）失败。</p><p>复测动作：切换语言、查看告警和任务结果，再从相应入口验证请求、调度次数与领取信息。</p><p>最新状态：上述各项在最新一次全量中仍失败，均待按根因拆分；归属逐项记录在 design.md 分类台账。</p></article>
+</section>
+<script>
+document.querySelector('#page').addEventListener('change', event => {
+  for (const article of document.querySelectorAll('article')) {
+    article.hidden = article.id !== event.target.value;
+  }
+});
+</script>
