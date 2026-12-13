@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261212-004 默认模式项目列表回现与启动落位（ui-demo）</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #d9dde3; --text: #24292f; --muted: #6a737d;
+    --brand: #1f6feb; --brand-weak: #eaf2ff; --ok: #1a7f37; --ok-weak: #e6f4ea;
+    --warn: #b35900; --warn-weak: #fff3e0; --err: #cf222e; --err-weak: #ffebe9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 20px; margin: 8px 0 4px; }
+  h3 { font-size: 15px; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin-bottom: 16px; }
+  .demo-head { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .tab { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); cursor: pointer; }
+  .tab.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+  .scene-cap { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+  /* —— 看板顶栏复刻 —— */
+  .topbar { display: flex; align-items: center; gap: 12px; background: #1c2128; color: #e6e8eb; padding: 10px 14px; border-radius: 8px 8px 0 0; flex-wrap: wrap; }
+  .brand { font-weight: 600; }
+  .topbar select { padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--text); max-width: 300px; }
+  .topbar select:disabled { background: #f0f2f4; color: var(--muted); }
+  .btn { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); cursor: pointer; color: var(--text); }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.warn { color: var(--err); border-color: #f0c1c0; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .board-body { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; background: var(--card); padding: 14px 16px; min-height: 110px; }
+  .item-row { border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; background: #fbfcfd; }
+  .item-row .id { font-family: ui-monospace, monospace; color: var(--brand); margin-right: 8px; }
+  .err-row { border: 1px solid #f0c1c0; border-left: 3px solid var(--err); border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; background: var(--err-weak); color: var(--err); font-size: 13px; }
+  .empty-card { border: 1px dashed var(--line); border-radius: 8px; text-align: center; padding: 22px 12px; background: #fbfcfd; }
+  .empty-card p { color: var(--muted); margin: 0 0 12px; }
+  /* —— 状态反馈条 —— */
+  .note { border-radius: 6px; padding: 8px 12px; margin-top: 10px; font-size: 13px; }
+  .note.ok { background: var(--ok-weak); color: var(--ok); }
+  .note.err { background: var(--err-weak); color: var(--err); }
+  .note.info { background: var(--brand-weak); color: #09459c; }
+  .note.warn { background: var(--warn-weak); color: var(--warn); }
+  /* —— 管理项目面板复刻 —— */
+  .panel-mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 5; }
+  .panel-mask.open { display: block; }
+  .panel { position: fixed; top: 0; right: -400px; width: 380px; height: 100%; background: var(--card); box-shadow: -4px 0 16px rgba(0,0,0,.15); transition: right .2s; padding: 16px; overflow: auto; z-index: 6; }
+  .panel.open { right: 0; }
+  .panel .cap { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .proj-row { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
+  .proj-row.atb { border-color: #f0c1c0; background: var(--err-weak); }
+  .proj-row.cur .name::after { content: "当前"; background: var(--brand-weak); color: var(--brand); font-size: 11px; border-radius: 6px; padding: 0 6px; margin-left: 8px; }
+  .proj-row .name { font-weight: 600; }
+  .proj-row .path { color: var(--muted); font-size: 12px; word-break: break-all; }
+  .proj-row .acts { margin-top: 6px; display: flex; gap: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f0f2f4; }
+  code { background: #f0f2f4; border-radius: 4px; padding: 0 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BUG-20261212-004 默认模式项目列表回现与启动落位</h1>
+  <div class="sub">标准（默认）模式下，管理操作后项目列表回现 agent-team-board、切换后界面大面积报错、记忆残留使报错跨刷新持续。本页复刻默认看板顶栏、管理项目面板与启动定位三个场景，交互均为示意。用页首开关切换「修复前（现状） / 修复后（预期）」对照。</div>
+
+  <div class="demo-head">
+    <button class="tab on" id="tabBefore" onclick="setFix('before')">修复前（现状）</button>
+    <button class="tab" id="tabAfter" onclick="setFix('after')">修复后（预期）</button>
+    <span class="note info" style="margin:0">前置：注册表同时登记普通项目与 agent-team-board 项目（beta 看板开发调试后即为此状态）；本页演示默认看板（端口 8888）。</span>
+  </div>
+
+  <!-- 场景一：管理操作后列表回现、切换报错 -->
+  <div class="card" style="padding:0; overflow:hidden">
+    <div class="topbar">
+      <span class="brand">ATB 看板</span>
+      <select id="sel1"></select>
+      <button class="btn" onclick="openPanel()">管理项目</button>
+    </div>
+    <div class="board-body">
+      <div class="scene-cap">场景一：在「管理项目」移出普通项目 notes-app（非当前项目）后，观察顶栏下拉框、面板列表与切换行为。下方区域模拟看板数据区。</div>
+      <div id="board1"></div>
+      <div id="note1"></div>
+    </div>
+  </div>
+
+  <!-- 场景二：启动定位记忆残留 -->
+  <div class="card">
+    <h3>场景二：打开默认看板首页（不带深链），「上次选择」记忆指向 agent-team-board 项目</h3>
+    <div class="scene-cap">记忆来源：场景一落位时写入（或旧版本残留）。点「模拟打开首页」看启动定位结果。</div>
+    <button class="btn primary" onclick="bootHome()">模拟打开首页</button>
+    <button class="btn" onclick="resetScene2()">重置本场景</button>
+    <div id="bootState" class="note info" style="display:none"></div>
+    <div id="board2" style="margin-top:10px"></div>
+    <div id="note2"></div>
+  </div>
+
+  <!-- 对照说明 -->
+  <div class="card">
+    <h3>修复前后对照</h3>
+    <table>
+      <tr><th>环节</th><th>修复前（现状）</th><th>修复后（预期）</th></tr>
+      <tr><td>管理接口下发列表</td><td><code>/api/register</code>、<code>/api/init</code>、<code>/api/project/remove</code>、<code>/api/project/remove-missing</code> 响应 <code>projects</code> 与 <code>/api/project/scan</code> 的 <code>rows</code> / <code>defaultProject</code> 原样返回注册表全量（含 agent-team-board）</td><td>五个管理接口的下发结果与 <code>/api/health</code> 同口径：不含 agent-team-board 项目；普通项目操作不受影响；注册表文件不改动（EXPECT-01）</td></tr>
+      <tr><td>移出普通项目后</td><td>前端把未过滤响应写回切换器与管理面板：agent-team-board 项目「回现」</td><td>下拉框与管理面板只列普通项目，agent-team-board 不回现（EXPECT-02）</td></tr>
+      <tr><td>切换到 agent-team-board</td><td>落位成功，看板数据等请求全部 400「默认模式不支持导入 agent-team-board 项目…」，界面大面积报错</td><td>列表中不存在该项目，无「切过去」入口；空态沿用既有「暂无项目」占位与引导卡</td></tr>
+      <tr><td>刷新 / 下次打开</td><td>「上次选择」记忆已写回 agent-team-board，启动定位优先取记忆且不校验：打开即落位被拒项目，报错持续</td><td>启动定位校验记忆值：不属于当前模式可见列表时回退服务端默认项目（无则空态），记忆更新为回退值，页面正常加载（EXPECT-03）</td></tr>
+      <tr><td>beta 模式</td><td colspan="2">两侧一致：照常全列所有项目（含 agent-team-board），注册表读写不变（EXPECT-04）；显式深链 / 导入 / 初始化指向 agent-team-board 在默认模式仍按既有口径 400 拒绝并给出明确文案</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- 管理项目面板复刻 -->
+<div class="panel-mask" id="mask" onclick="closePanel()"></div>
+<div class="panel" id="panel">
+  <h3>管理项目</h3>
+  <div class="cap">初始化、导入或移出项目。列表与顶栏下拉框同源。</div>
+  <div id="projRows"></div>
+  <div style="margin-top:12px; text-align:right"><button class="btn" onclick="closePanel()">关闭</button></div>
+</div>
+
+<script>
+  // 演示数据：注册表混存三类项目（与真实场景同构；A 为当前项目，B 待移出，ATB 为泄漏项）。
+  var PLAIN_A = '/Users/demo/src/cam-media-man';
+  var PLAIN_B = '/Users/demo/src/notes-app';
+  var ATB = '/Users/adichou/Documents/src/agent-team-board';
+  var short = (p) => p.split('/').filter(Boolean).pop();
+  var fix = 'before';           // before=修复前（现状） / after=修复后（预期）
+  var removed = { B: false };   // 场景一：notes-app 是否已移出
+  var switchedToAtb = false;    // 场景一：是否已切换到 agent-team-board
+  var booted = false;           // 场景二：是否已模拟打开首页
+
+  function setFix(v) {
+    fix = v;
+    document.getElementById('tabBefore').classList.toggle('on', v === 'before');
+    document.getElementById('tabAfter').classList.toggle('on', v === 'after');
+    resetAll();
+  }
+  function resetAll() { removed.B = false; switchedToAtb = false; booted = false; render(); }
+  function resetScene2() { booted = false; renderScene2(); }
+
+  // 下发列表口径：修复前——管理操作后返回注册表全量（回现 ATB）；修复后——与 /api/health 同口径过滤。
+  function visibleProjectsAfterManagementOps() {
+    var registry = [PLAIN_A, PLAIN_B, ATB].filter((p) => !(removed.B && p === PLAIN_B));
+    if (fix === 'before') return registry;                        // 现状：原样全量
+    return registry.filter((p) => p !== ATB);                     // 预期：默认模式过滤 ATB
+  }
+
+  function render() { renderScene1(); renderScene2(); renderPanel(); }
+
+  // —— 场景一 ——
+  function renderScene1() {
+    var list = visibleProjectsAfterManagementOps();
+    var current = switchedToAtb ? ATB : PLAIN_A; // 修复前点「切换 ATB」才落位；修复后无该选项
+    var sel = document.getElementById('sel1');
+    sel.innerHTML = '';
+    list.forEach((p) => {
+      var o = document.createElement('option');
+      o.value = p; o.textContent = short(p); o.selected = p === current;
+      sel.appendChild(o);
+    });
+    if (!list.length) {
+      var o = document.createElement('option'); o.textContent = '暂无项目'; sel.appendChild(o); sel.disabled = true;
+    } else sel.disabled = false;
+
+    var board = document.getElementById('board1');
+    var note = document.getElementById('note1');
+    if (switchedToAtb) {
+      // 修复前：切到 ATB 后数据请求被模式闸门逐个 400，界面大面积报错
+      board.innerHTML = ['看板数据 /api/board', '需求搜索 /api/search', '任务面板 /api/dispatch/pending', '提交状态 /api/commits/status']
+        .map((api) => '<div class="err-row">✕ ' + api + ' → 400「默认模式不支持导入 agent-team-board 项目：' + ATB + ' 是 agent-team-board 本体…」</div>').join('');
+      note.className = 'note err';
+      note.innerHTML = '已落位 agent-team-board 项目：所有看板数据请求被模式闸门拒绝，界面大面积报错。'
+        + (fix === 'before' ? '落位同时写入「上次选择」记忆 → 刷新后仍报错（见场景二）。' : '（修复后列表中不存在该选项，此状态不可达——本按钮仅用于对照演示。）');
+    } else if (removed.B) {
+      board.innerHTML = '<div class="item-row"><span class="id">REQ-20261201-001</span>示例条目（cam-media-man 看板正常渲染）</div>';
+      if (fix === 'before') {
+        note.className = 'note warn';
+        note.textContent = '移出成功，但下拉框与管理面板「回现」了 agent-team-board 项目——它不在 /api/health 列表里，却经管理接口响应写回了前端列表。';
+      } else {
+        note.className = 'note ok';
+        note.textContent = '移出成功：下拉框与管理面板只列普通项目，agent-team-board 不回现（服务端下发已过滤，注册表文件不动）。';
+      }
+    } else {
+      board.innerHTML = '<div class="item-row"><span class="id">REQ-20261201-001</span>示例条目（cam-media-man 看板正常渲染）</div>';
+      note.className = 'note info';
+      note.textContent = '基线：当前项目 cam-media-man 正常。请点「管理项目」移出 notes-app。';
+    }
+    renderPanel();
+  }
+
+  // —— 管理项目面板 ——
+  function openPanel() { document.getElementById('panel').classList.add('open'); document.getElementById('mask').classList.add('open'); renderPanel(); }
+  function closePanel() { document.getElementById('panel').classList.remove('open'); document.getElementById('mask').classList.remove('open'); }
+  function renderPanel() {
+    var list = visibleProjectsAfterManagementOps();
+    var current = switchedToAtb ? ATB : PLAIN_A;
+    var html = list.map((p) => {
+      var cls = 'proj-row' + (p === ATB ? ' atb' : '') + (p === current ? ' cur' : '');
+      var acts = '<button class="btn" onclick="doSwitch(\'' + p + '\')">切换</button>'
+        + (p === PLAIN_B ? '<button class="btn warn" onclick="doRemove()">移出</button>' : '');
+      return '<div class="' + cls + '"><div class="name">' + short(p) + '</div><div class="path">' + p + '</div><div class="acts">' + acts + '</div></div>';
+    }).join('');
+    document.getElementById('projRows').innerHTML = list.length ? html : '<div class="note warn" style="margin:0">暂无项目。使用表单初始化或导入项目。</div>';
+  }
+  function doRemove() { removed.B = true; renderScene1(); }
+  function doSwitch(p) {
+    if (p === ATB) { switchedToAtb = true; renderScene1(); closePanel(); }
+  }
+
+  // —— 场景二：启动定位 ——
+  function bootHome() {
+    booted = true; renderScene2();
+  }
+  function renderScene2() {
+    var st = document.getElementById('bootState');
+    var board = document.getElementById('board2');
+    var note = document.getElementById('note2');
+    if (!booted) {
+      st.style.display = 'none'; board.innerHTML = ''; note.className = 'note info';
+      note.textContent = '记忆（localStorage atb.project）当前指向：' + ATB + '。点「模拟打开首页」看启动定位。';
+      return;
+    }
+    st.style.display = 'block';
+    if (fix === 'before') {
+      st.className = 'note err';
+      st.textContent = '启动定位：URL 无深链 → 取「上次选择」记忆（不校验）→ 落位 agent-team-board 项目；记忆原样写回。';
+      board.innerHTML = ['看板数据 /api/board', '需求搜索 /api/search']
+        .map((api) => '<div class="err-row">✕ ' + api + ' → 400「默认模式不支持导入 agent-team-board 项目…」</div>').join('');
+      note.className = 'note err';
+      note.textContent = '页面一打开就进入大面积报错态；刷新后依旧（记忆仍指向被拒项目）。';
+    } else {
+      st.className = 'note ok';
+      st.textContent = '启动定位：URL 无深链 → 记忆值不在当前模式可见列表 → 校验回退服务端默认项目 cam-media-man；记忆更新为回退值。';
+      board.innerHTML = '<div class="item-row"><span class="id">REQ-20261201-001</span>示例条目（cam-media-man 看板正常渲染）</div>';
+      note.className = 'note ok';
+      note.textContent = '页面正常加载：看板数据请求全部指向回退后的项目，无指向 agent-team-board 的请求与 400 报错；下次启动不再反复落位。';
+    }
+  }
+
+  render();
+</script>
+</body>
+</html>
