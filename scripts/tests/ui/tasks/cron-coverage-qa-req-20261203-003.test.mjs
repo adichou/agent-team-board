@@ -207,7 +207,8 @@ test('QA-CV-09 分支覆盖率 0% 与 100% 边界照常记录并可作基准', a
   assert.equal(first.coverage?.branch, 0, `0% 应作为有效数值落账，不能当成未采集：${JSON.stringify(first.coverage)}`);
   assert.match(first.summary, /分支覆盖率 0\.00%（暂无比较基准）/m, `摘要应如实显示 0%：${first.summary}`);
   const second = await f_runOnce(f, ['ok']);
-  assert.deepEqual(second.coverage, { branch: 100, baseline: { runId: first.id, branch: 0 }, alert: false },
+  // 修订（REQ-20261213-006）：coverage 增加行覆盖率字段（line / lineBaseline / lineAlert），整体断言随新账本口径补行覆盖率字段
+  assert.deepEqual(second.coverage, { branch: 100, line: 100, baseline: { runId: first.id, branch: 0 }, alert: false, lineBaseline: { runId: first.id, line: 0 }, lineAlert: false },
     `第二次应以第一次（0%）为基准且不算下降：${JSON.stringify(second.coverage)}`);
   assert.match(second.summary, /分支覆盖率 100\.00%（基准 0\.00%，未下降）/m, `摘要应说明未下降：${second.summary}`);
 });
@@ -273,7 +274,8 @@ test('QA-CV-11 失败运行照常记录展示覆盖率与耗时但不作基准',
 
   const failed = await f_runOnce(f, ['failed']);
   assert.equal(failed.status, 'failed', `重跑仍失败时运行应落失败终态：${failed.summary}`);
-  assert.deepEqual(failed.coverage, { branch: 60, baseline: { runId: first.id, branch: 80 }, alert: true },
+  // 修订（REQ-20261213-006）：coverage 增加行覆盖率字段，整体断言随新账本口径补行覆盖率字段（失败轮行覆盖 60 同样较基准 80 下降）
+  assert.deepEqual(failed.coverage, { branch: 60, line: 60, baseline: { runId: first.id, branch: 80 }, alert: true, lineBaseline: { runId: first.id, line: 80 }, lineAlert: true },
     `失败运行也应如实记录本次覆盖率与比较结论：${JSON.stringify(failed.coverage)}`);
   assert.deepEqual(failed.slowCases, [{ file: 'scripts/tests/qa/slow.test.mjs', name: 'QA-OK-07 失败轮里的慢用例', durationMs: 2600 }],
     `失败运行也应统计首轮耗时且带文件：${JSON.stringify(failed.slowCases)}`);
@@ -287,7 +289,8 @@ test('QA-CV-11 失败运行照常记录展示覆盖率与耗时但不作基准',
   await expect(region.locator('.cron-slow-cases-alert'), '失败态下摘要卡仍应显示耗时告警').toBeVisible();
 
   const third = await f_runOnce(f, ['ok']);
-  assert.deepEqual(third.coverage, { branch: 79, baseline: { runId: first.id, branch: 80 }, alert: true },
+  // 修订（REQ-20261213-006）：coverage 增加行覆盖率字段，整体断言随新账本口径补行覆盖率字段（第三次行覆盖 79 同样较基准 80 下降）
+  assert.deepEqual(third.coverage, { branch: 79, line: 79, baseline: { runId: first.id, branch: 80 }, alert: true, lineBaseline: { runId: first.id, line: 80 }, lineAlert: true },
     `失败运行不作基准，第三次应以第一次（80.00）为基准：${JSON.stringify(third.coverage)}`);
   assert.match(third.summary, /较基准 80\.00% 下降 1\.00%，告警/m, `摘要应写明基准 80.00：${third.summary}`);
 });
