@@ -40,8 +40,22 @@ ok 2 - SC-BUG-20261212-004-05 记忆指向 agent-team-board 项目时启动回�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T13:21:39.117Z · /Users/adichou/Documents/src/agent-team-board · 0e4b4dea9522ede5318681d7c7bfa0a1c0ef3350 · `node --test --test-name-pattern ^(?:SC-BUG-20261212-004-01 导入与初始化响应不含 agent-team-board 项目|SC-BUG-20261212-004-02 移出与批量移出响应不含 agent-team-board 项目|SC-BUG-20261212-004-03 扫描 rows 与 defaultProject 不含 agent-team-board 项目)$ scripts/tests/bin/tasks/serve-project-scope-bug-20261212-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261212-004-01 导入与初始化响应不含 agent-team-board 项目
+ok 2 - SC-BUG-20261212-004-02 移出与批量移出响应不含 agent-team-board 项目
+ok 3 - SC-BUG-20261212-004-03 扫描 rows 与 defaultProject 不含 agent-team-board 项目
+````
+
+- 2026-12-13T13:21:40.177Z · /Users/adichou/Documents/src/agent-team-board · 0e4b4dea9522ede5318681d7c7bfa0a1c0ef3350 · `node --test --test-name-pattern ^(?:SC-BUG-20261212-004-04 移出普通项目后列表不回现 agent-team-board 项目|SC-BUG-20261212-004-05 记忆指向 agent-team-board 项目时启动回退默认项目)$ scripts/tests/ui/tasks/project-scope-ui-bug-20261212-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261212-004-04 移出普通项目后列表不回现 agent-team-board 项目
+ok 2 - SC-BUG-20261212-004-05 记忆指向 agent-team-board 项目时启动回退默认项目
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261212-004/1797167800192-3efc04f9`。
