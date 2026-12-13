@@ -118,7 +118,7 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb loop prompt [--json]                    输出主调度提示词（复制到 Agent 会话开一轮）
   atb loop abort                              终止本轮（停止派发后续项；在途需人工停止）
   atb loop mergeback [--by 会话]             串行合回子代理：逐条合回待合回条目（并发 > 1 时上报延迟合回）
-  atb loop fulltest --rerun                   显式复测：ATB 在项目根重新发起全量测试并留真实结果（BUG-20261212-010）
+  atb loop fulltest --rerun                   显式复测：ATB 在项目根重新发起全量测试并留真实结果
   atb loop fulltest --result pass|fail --summary "摘要"   合回后全量测试按真实结果留痕归档（申报须与真实结果一致；留痕后 loop 回空闲）
   atb run receipt <RUN-ID> --result reported --report-ref 文件
                                                上报回执（reported 必带 --report-ref：条目 test-report 相对引用）
@@ -1868,7 +1868,7 @@ const BATCH_USAGE = `用法：
   atb loop prompt [--json]             输出主调度提示词（复制到 Agent 会话开一轮）
   atb loop abort                       终止本轮（停止派发后续项；在途需人工停止）
   atb loop mergeback [--by 会话]             串行合回子代理：逐条合回待合回条目（并发 > 1 时上报延迟合回）
-  atb loop fulltest --rerun                   显式复测：ATB 在项目根重新发起全量测试并留真实结果（BUG-20261212-010）
+  atb loop fulltest --rerun                   显式复测：ATB 在项目根重新发起全量测试并留真实结果
   atb loop fulltest --result pass|fail --summary "摘要"   合回后全量测试按真实结果留痕归档（申报须与真实结果一致；留痕后 loop 回空闲）
   atb run receipt <RUN-ID> --result reported --report-ref <文件>  上报回执（--report-ref 必填）
   atb run receipt <RUN-ID> --result blocked|failed --reason <短句>  阻塞/失败回执（--reason 必填）
