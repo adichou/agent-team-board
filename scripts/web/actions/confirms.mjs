@@ -123,6 +123,17 @@ async function f_loadDiff(components, id, path) {
   return { diff: r.diff || '' };
 }
 
+// BUG-20261212-012 归类条点名路径的展示长度上限：超出保留末段、前面以 … 省略
+//（完整路径以折叠区原始输出为准）。
+const CLASSIFY_PATH_MAX_CHARS = 120;
+
+// 私有：长路径展示截断——保留末段、前面以 … 省略（完整路径以归类条下方的完整原始输出为准，
+// BUG-20261212-012）。
+function f_shortPathTail(p, max = CLASSIFY_PATH_MAX_CHARS) {
+  const s = String(p || '');
+  return s.length <= max ? s : `…${s.slice(-max)}`;
+}
+
 // 挂起原因归类：把（历史上可能被截断过的）git 机器输出翻译成「人话结论 + 处理指引」。
 // 只做建议，不自动重试、不代替人工确认；未知错误如实归「原因未知，附原始输出」，不编造原因。
 function f_classifySuspendReason(text, lockProbe, staleLockCleared) {
@@ -136,11 +147,11 @@ function f_classifySuspendReason(text, lockProbe, staleLockCleared) {
   }
   // BUG-20261212-011 误提交的依赖软链接挡住合回：合回前验证对「不是常规文件」的路径
   // 直接抛错（scripts/lib/worktree.mjs），必须先在工作区移除该软链接再重试，反复重试无效。
-  if (/不是可安全回带的常规文件/u.test(raw)) {
+  if (/不是可安全回带的常规文件：[\s\S]*[\\/]node_modules\s*$/u.test(raw)) {
     return {
       kind: 'non-regular-file',
       cause: '工作分支混入了非常规文件（ATB 依赖软链接 node_modules），挡住合回',
-      hint: '需先处置再重试：在条目工作区执行 git rm node_modules 移除误提交的软链接并提交，然后回看板点「重新核验」或「确认并继续」重试合回；依赖由工作区上级目录的链接解析',
+      hint: '直接重试无效：在条目工作区执行 git rm node_modules 移除误提交的软链接并提交，然后回看板点「重新核验」或「确认并继续」重试合回；依赖由工作区上级目录的链接解析',
     };
   }
   if (/permission denied/i.test(raw)) {
@@ -162,6 +173,17 @@ function f_classifySuspendReason(text, lockProbe, staleLockCleared) {
       kind: 'index-lock',
       cause: 'git 索引被并发进程占用（瞬时冲突，可重试）',
       hint: '「重新核验」或「确认并继续」即可重试补交',
+    };
+  }
+  // BUG-20261212-012 非常规文件：合回对软链接 / 目录取内容指纹失败（无法按内容核对与带回，
+  // 重试无效，需人工处置）。点名具体路径便于定位；软链接/目录本身是确认面板读不到的 Git 原因
+  // 数据，归类条只做展示翻译，不改写工作区记录与 CLI 输出的原文。
+  const nonRegular = /不是可安全回带的常规文件：(.+)$/m.exec(raw);
+  if (nonRegular) {
+    return {
+      kind: 'non-regular-file',
+      cause: `工作区存在无法按内容回带的非常规文件（软链接/目录）：${f_shortPathTail(nonRegular[1].trim())}`,
+      hint: '请人工移除该软链接/目录，或改为普通文件并提交后重新核验；直接重试无效。',
     };
   }
   return {

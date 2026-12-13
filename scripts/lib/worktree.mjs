@@ -613,36 +613,42 @@ function f_porcelainPathsOf(wtPath) {
   return paths;
 }
 
-// 汇总工作区相对 dev 的全部改动路径：未提交改动（porcelain）+ 工作分支上的草稿提交
-//（base..HEAD 里非合并提交的路径）。书签停放过的现场以草稿提交形态存在，必须计入。
-// base 缺省为目标分支提交。
-// 列提交文件时关掉改名识别（--no-renames）：真实 git 对改名只列新路径，旧路径的删除会因此
+// 汇总工作区相对 dev 的全部改动路径：未提交改动（porcelain）+ 工作分支 HEAD 相对目标分支的
+// 最终差异（base 与 HEAD 两棵树比较的结果）。合回盘点只关心「合回后真正会落到 dev 上的差异」：
+// 中间提交里加过、后来又被移除的路径最终差异为空，不再进入名单——这类路径留在磁盘上的软链接 /
+// 目录形态不能卡住合回（BUG-20261212-012）。书签停放过的现场以草稿提交形态存在，其内容变化都
+// 体现在最终差异里，不会漏。base 缺省为目标分支提交。
+// 列差异时关掉改名识别（--no-renames）：真实 git 对改名只列新路径，旧路径的删除会因此
 // 漏出改动清单（BUG-20261202-006）；关掉后改名一律列成「旧路径 + 新路径」两行。
 function f_changedPathsOf(wtPath, target, base = target) {
   const paths = f_porcelainPathsOf(wtPath);
-  for (const p of f_branchChangePathsOf(wtPath, base)) paths.add(p);
+  for (const p of f_branchDiffPathsOf(wtPath, base)) paths.add(p);
   return [...paths];
 }
 
-// 私有：工作分支草稿提交触及的路径（base..HEAD，--no-renames，见 f_changedPathsOf 说明）。
-function f_branchChangePathsOf(wtPath, base) {
+// 私有：工作分支 HEAD 相对 base 的最终差异路径（git diff --name-only --no-renames <base> HEAD，
+// 见 f_changedPathsOf 说明）。不按提交历史逐个列出：历史名单会把「加过又移除」的路径也收进来，
+// 而它们已不在最终差异里（BUG-20261212-012）。
+function f_branchDiffPathsOf(wtPath, base) {
   const paths = new Set();
-  const log = f_gitRaw(wtPath, ['log', '--format=%H', '--name-only', '--no-renames', `${base}..HEAD`]);
-  if (log.status === 0) {
-    for (const line of String(log.stdout || '').split('\n')) {
+  const diff = f_gitRaw(wtPath, ['diff', '--name-only', '--no-renames', `${base}`, 'HEAD']);
+  if (diff.status === 0) {
+    for (const line of String(diff.stdout || '').split('\n')) {
       const t = line.trim();
-      if (t && !/^[0-9a-f]{40}$/.test(t)) paths.add(t);
+      if (t) paths.add(t);
     }
   }
   return paths;
 }
 
-// 私有：合回整理提交的分组依据 = 上报时未提交改动快照 + 工作分支草稿提交触及的路径
-//（regroupBase..HEAD）。不再读取软重置前后工作区的临时未提交形态：现场收编到快进之间
-// 新出现的文件不属于已核验内容，不能混进提交计划，由整理提交后的兜底闸拦截（BUG-20261203-006）。
+// 私有：合回整理提交的分组依据 = 上报时未提交改动快照 + 工作分支 HEAD 相对 regroupBase 的
+// 最终差异（同 f_changedPathsOf 口径，BUG-20261212-012）。不再读取软重置前后工作区的临时未提交
+// 形态：现场收编到快进之间新出现的文件不属于已核验内容，不能混进提交计划，由整理提交后的
+// 兜底闸拦截（BUG-20261203-006）。最终差异里已不存在的路径没有任何可提交内容，不进计划——
+// 否则按路径点名 git add 会被 .gitignore 拒绝、合回改以「整理提交时 Git 写入失败」卡住。
 function f_reportedChangeSet(wtPath, base, reportedDirty) {
   const paths = new Set(reportedDirty);
-  for (const p of f_branchChangePathsOf(wtPath, base)) paths.add(p);
+  for (const p of f_branchDiffPathsOf(wtPath, base)) paths.add(p);
   return paths;
 }
 
