@@ -908,3 +908,39 @@ test('REQ-20261213-001 文件级浏览器全局', async function test_文件级�
   assert.ok(config.some(block => f_isFileGlobalsBlock(block) && block.files.includes(file) && block.languageOptions.globals.document === 'readonly'),
     '根配置须为该文件显式声明 document');
 });
+
+// ---------- BUG-20261214-002：dev 已提交的 project-scope-ui-bug-20261212-004 测试文件缺 document 全局声明（本轮新行为，当前红灯） ----------
+// BUG-20261212-004 的测试提交 ee88776d 向 dev 带入的 UI 用例文件在页面回调（waitForFunction /
+// evaluate，浏览器内执行）里使用 document，但既未在根配置登记逐文件 globals、文件内也没有
+// /* global */ 声明——干净检出 npm run lint（eslint . --max-warnings 0）报 115:16 no-undef error。
+// 本组用例经 ESLint 官方入口按仓库真实配置对本单涉事文件做真实检查：补声明（配置登记或文件级
+// 声明均可，取舍见条目 design.md）后应零诊断，且 no-undef 检查能力不变弱。
+
+/** 场景：SC-01 本单涉事测试文件经真实引擎检查零诊断且 no-undef 检查不变弱——
+ * BUG-20261212-004 提交 ee88776d 带入的文件在页面回调里使用 document 却无任何全局声明，
+ * 干净检出 npm run lint 报 115:16 no-undef error（BUG-20261214-002 EXPECT-01）。
+ * 输入：【文件】scripts/tests/ui/tasks/project-scope-ui-bug-20261212-004.test.mjs（dev 提交
+ *       ee88776d 原样文件）；经 ESLint 官方入口按仓库真实配置 lintFiles 真实检查该文件，
+ *       并计算该文件的生效配置。
+ * 预期：1 该文件错误数 0、警告数 0、诊断列表为空（EXPECT-01；当前缺声明报 no-undef，红灯）；
+ *       2 该文件生效配置的 no-undef 仍为 error 级（数值 2；EXPECT-02 伴随：不得以关闭规则或
+ *       缩小范围换通过）。
+ * 单号：BUG-20261214-002 */
+test('BUG-20261214-002 SC-01 涉事测试文件 lint 零诊断且检查不变弱', async function testSubmittedUiTestFileLintsClean() {
+  const eslint = new ESLint({ cwd: f_REPO });
+  // 输入：对涉事文件的真实引擎检查（与 npm run lint 对该文件同一引擎、同一配置）
+  const [row] = await eslint.lintFiles(['scripts/tests/ui/tasks/project-scope-ui-bug-20261212-004.test.mjs']);
+  const summary = row.messages.map(message => `${message.ruleId}:${message.line} ${message.message}`);
+  // 预期 1：零错误零警告、诊断列表为空（当前缺 document 声明报 no-undef error，红灯）
+  assert.deepEqual(
+    [row.errorCount, row.warningCount, summary],
+    [0, 0, []],
+    `涉事文件应零诊断（当前 ${JSON.stringify(summary)}；补全局声明后转绿）`,
+  );
+  // 预期 2（伴随，EXPECT-02）：生效配置 no-undef 仍为 error——不以关闭规则换通过
+  const effective = await eslint.calculateConfigForFile('scripts/tests/ui/tasks/project-scope-ui-bug-20261212-004.test.mjs');
+  assert.equal(f_ruleSeverity(effective.rules['no-undef']), 2, '涉事文件生效配置应保持 no-undef error（检查不得变弱）');
+  // 配置读取证据：根配置真实产出以 error 接线 no-undef（根配置真实读取证据）
+  const wired = config.find(item => item.rules?.['no-undef']);
+  assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
