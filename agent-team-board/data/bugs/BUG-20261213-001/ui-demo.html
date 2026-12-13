@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>开发确认面板演示</title>
+<style>
+:root{font:16px system-ui;color:#172337;background:#f4f6fa}body{max-width:980px;margin:auto;padding:24px}header,article,dialog{background:white;border:1px solid #d6dce7;border-radius:12px;padding:18px}header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}article{margin-top:16px}dialog{margin:12px 12px 12px auto;min-height:45%;width:min(340px,80vw)}dialog::backdrop{background:#15274448}button,select{font:inherit;border:1px solid #9eacc4;border-radius:8px;padding:8px 12px;background:#fff;color:inherit}button.primary{background:#1558ae;color:#fff}button:disabled{opacity:.55}p{line-height:1.5}#feedback{color:#a12525}
+</style>
+<header><strong>任务 · 待人工确认</strong><label>演示场景 <select id="scenario"><option value="late">关闭后迟到成功</option><option value="normal">面板保留时成功</option><option value="failed">确认失败</option><option value="empty">列表为空</option></select></label></header>
+<article><p id="entry">开发任务等待确认</p><button id="open">打开确认面板</button></article>
+<p id="toast" role="status"></p>
+<button id="late" hidden>放行迟到响应</button>
+<dialog id="panel" aria-labelledby="title"><h2 id="title">开发确认</h2><p>核对后可恢复开发队列。</p><p id="feedback" role="status"></p><button class="primary" id="submit">确认并继续</button> <button id="close">关闭</button><p id="outcome" hidden><button id="finish">放行响应</button></p></dialog>
+<script>
+const byId = id => document.getElementById(id);
+const scenario = byId('scenario');
+const panel = byId('panel');
+let waiting = false;
+function reset() {
+  panel.close();
+  waiting = false;
+  byId('entry').textContent = scenario.value === 'empty' ? '暂无待确认任务' : '开发任务等待确认';
+  byId('open').hidden = scenario.value === 'empty';
+  byId('late').hidden = true;
+  byId('outcome').hidden = true;
+  byId('submit').disabled = false;
+  byId('feedback').textContent = '';
+  byId('toast').textContent = '';
+}
+function complete() {
+  if (!waiting) return;
+  waiting = false;
+  byId('outcome').hidden = true;
+  byId('late').hidden = true;
+  byId('submit').disabled = false;
+  if (scenario.value === 'failed') {
+    if (panel.open) byId('feedback').textContent = '确认失败，可重试。';
+    return;
+  }
+  byId('entry').textContent = '暂无待确认任务';
+  byId('open').hidden = true;
+  if (panel.open) {
+    byId('feedback').textContent = '已确认恢复';
+    byId('submit').disabled = true;
+    byId('toast').textContent = '已确认恢复，队列继续';
+  }
+}
+scenario.addEventListener('change', reset);
+byId('open').onclick = () => panel.showModal();
+byId('close').onclick = () => panel.close();
+byId('submit').onclick = () => {
+  waiting = true;
+  byId('submit').disabled = true;
+  byId('feedback').textContent = scenario.value === 'late' ? '正在核验提交与测试… 请先按 Esc 或关闭。' : '正在核验提交与测试…';
+  byId('outcome').hidden = scenario.value === 'late';
+};
+panel.addEventListener('close', () => { byId('late').hidden = !waiting; });
+byId('finish').onclick = complete;
+byId('late').onclick = complete;
+</script>
+</html>
