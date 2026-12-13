@@ -4626,29 +4626,27 @@ function f_renderBatchDrawer() {
   // REQ-20260908-020：任务模块收敛为「批量完善 / 批量开发」两类子面板；
   // REQ-20260911-010：「批量 Commit」页签与面板随人工批量提交流程回退移除（无禁用态残留）；
   // Codex 后台自动派发入口隐藏（面板代码与 'codex' 渲染分支保留给存量执行记录深链，不再提供入口）。
-  // BUG-20260908-009：头部不再渲染「任务」模块大标题（模块归属由导航 Tab + 第三行副标题承担）。
   // REQ-20260908-026：无进行中任务时才渲染启动区（有批次由运行面板承接）。
-  // BUG-20260909-002：头部「任务设置」入口删除，设置统一走主导航「设置」页签。
-  // BUG-20260909-014：头部整行移除 .batch-head——项目路径与顶栏 #dataDir 重复、「✕」关闭按钮
-  // 与第二行导航「需求」页签重复；头部只剩一级页签并收紧间距，离开模块统一走导航页签。
-  // BUG-20260910-005：页签旁补「去新建 Zcode / Codex 会话」文字超链接（newSessionLinksHtml，
-  // 两类面板共用，与页签样式区分），原提示词分区底部工作区按钮迁走不再重复。
+  // REQ-20261212-002：布局改「左缘竖向导航 + 右侧内容」两列（对齐需求模块左缘档位栏与发布模块
+  // 左缘导航）——五个子模块入口迁左缘竖栏 nav.batch-rail（沿用 tabs batch-modes 类名与入口 .tab
+  // 类名、data-bmode 属性与文字不变，保住既有页签绑定、面板打开等待与页签枚举断言的契约选择器；
+  // codex 存量深链打开时内容区照常渲染 Codex 面板，左缘导航无高亮项）；原顶部头部行 .drawer-head
+  // （横排页签 + 会话链接）退场；「去新建 Zcode / Codex 会话」链接组（BUG-20260910-005 引入）
+  // 随迁内容区顶部右对齐工具行，位于待人工确认区、定时任务横幅之后、子面板内容之前。
   drawer.innerHTML = `
-    <header class="drawer-head">
-      <nav class="tabs batch-modes">
-        <button class="tab ${mode === 'refine' ? 'active' : ''}" data-bmode="refine">AI 分析</button>
-        <button class="tab ${mode === 'develop' ? 'active' : ''}" data-bmode="develop">AI 开发</button>
-        <button class="tab ${mode === 'summary' ? 'active' : ''}" data-bmode="summary">AI 总结</button>
-        <button class="tab ${mode === 'translate' ? 'active' : ''}" data-bmode="translate">AI 翻译</button>
-        <button class="tab ${mode === 'cron' ? 'active' : ''}" data-bmode="cron">定时任务</button>
-      </nav>
-      <div class="ws-entry">${f_newSessionLinksHtml()}</div>
-    </header>
-      <div class="drawer-body">
-        <div id="confirmArea" class="confirm-area hidden" role="region" aria-label="待人工确认" aria-live="polite"></div>
-        ${f_cronRunBannerHtml()}
-        ${mode === 'cron' ? f_renderCronPanel() : mode === 'refine' ? f_renderRefinePanel() : mode === 'summary' ? f_renderSummaryPanel() : mode === 'translate' ? f_renderTranslatePanel() : f_renderDevelopBody(q)}
-      </div>`;
+    <nav class="tabs batch-modes batch-rail" aria-label="任务模块导航">
+      <button class="tab ${mode === 'refine' ? 'active' : ''}" data-bmode="refine">AI 分析</button>
+      <button class="tab ${mode === 'develop' ? 'active' : ''}" data-bmode="develop">AI 开发</button>
+      <button class="tab ${mode === 'summary' ? 'active' : ''}" data-bmode="summary">AI 总结</button>
+      <button class="tab ${mode === 'translate' ? 'active' : ''}" data-bmode="translate">AI 翻译</button>
+      <button class="tab ${mode === 'cron' ? 'active' : ''}" data-bmode="cron">定时任务</button>
+    </nav>
+    <div class="drawer-body">
+      <div id="confirmArea" class="confirm-area hidden" role="region" aria-label="待人工确认" aria-live="polite"></div>
+      ${f_cronRunBannerHtml()}
+      <div class="batch-tools"><div class="ws-entry">${f_newSessionLinksHtml()}</div></div>
+      ${mode === 'cron' ? f_renderCronPanel() : mode === 'refine' ? f_renderRefinePanel() : mode === 'summary' ? f_renderSummaryPanel() : mode === 'translate' ? f_renderTranslatePanel() : f_renderDevelopBody(q)}
+    </div>`;
   f_renderConfirmArea(); // REQ-20260914-001：任务页置顶「待人工确认」挂起卡片
   f_bindBatchDrawer();
   f_bindDevStart(drawer); // REQ-20260908-010：统一开发启动入口（执行 Agent zcode / codex，仅子代理模式）
