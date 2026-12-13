@@ -31,8 +31,13 @@ ok 1 - BUG-20261214-002 SC-01 涉事测试文件 lint 零诊断且检查不变�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T23:25:45.609Z · /Users/adichou/Documents/src/agent-team-board · 3074bce2277cce775aa83c9495985d3be4df8127 · `node --test --test-name-pattern ^(?:BUG-20261214-002 SC-01 涉事测试文件 lint 零诊断且检查不变弱)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - BUG-20261214-002 SC-01 涉事测试文件 lint 零诊断且检查不变弱
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261214-002/1797204245248-42eafa80`。
