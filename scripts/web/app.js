@@ -8804,10 +8804,10 @@ function f_openDevChangesTips(row) {
       const f_fileButton = (i) => {
         const it = items[i];
         const status = it.status || 'M';
-        // 文件行只显示文件名（完整路径见悬停提示与右栏头部）；data-split-file 为完整文件路径，同一
-        // 文件可在多笔提交下各出现一次，按所属提交容器区分；data-split-index 为它在条目平铺清单里
-        // 的序号，右栏据此取条目
-        const name = it.label.slice(it.label.lastIndexOf('/') + 1);
+        // 文件行显示完整路径（REQ-20261213-005：逐笔清单的路径在行文字里可见，子目录文件不再
+        // 只显示文件名；根目录文件与原文件名形态一致）——同一文件可在多笔提交下各出现一次，
+        // 按所属提交容器区分；data-split-index 为它在条目平铺清单里的序号，右栏据此取条目
+        const name = it.label;
         return `<button type="button" class="case-tips-file" data-split-file="${f_esc(it.label)}" data-split-index="${i}" data-split-status="${status}" title="${f_esc(it.label)}"><span class="case-tips-file-head"><span class="case-tips-file-name">${f_esc(name)}</span><span class="case-tips-count ${f_statusTone[status]}">${f_statusText[status]}</span></span><span class="case-tips-file-sub muted">${it.subHtml || ''}</span></button>`;
       };
       const f_dirGroups = (idx) => {
