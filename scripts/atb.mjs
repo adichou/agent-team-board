@@ -26,6 +26,7 @@ import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit, i_loopMergeback, i_loopFulltest } from './lib/batch.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_releaseRefineRun } from './lib/refine-store.mjs';
+import { i_litenviEnabledFromManifest } from './lib/litenvi-policy.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
@@ -928,12 +929,20 @@ async function f_refineCmd(rest) {
     if (r.testingInstructions) console.log(r.testingInstructions);
     // REQ-20260908-015 / REQ-20260908-021 / BUG-20260908-017：完善口径收敛——需求只补 README（涉及 UI 界面展示须为
     // 可交互 html 演示：条目目录 ui-demo.html + README 界面展示节链接），design/test-cases 留待开发阶段；
-    // 涉及 UI 的 Bug 同样须界面展示（演示建议对照缺陷现象与期望修复后状态）
-    const target = r.testingInstructions
-      ? '补全文档、引入对应 litenvi 依赖并编写可执行的 Blackbox 测试用例'
-      : r.type === 'requirement'
-      ? '需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）'
+    // 涉及 UI 的 Bug 同样须界面展示（演示建议对照缺陷现象与期望修复后状态）。
+    // BUG-20261212-008：REQ-20261211-010 后 v1 / v2 项目都带技能路径说明，原来的三元分支让所有项目
+    // 都走通用版，把按条目类型的文档范围与界面演示要求盖掉了——现在两样都给：文档范围按条目类型必给
+    // （v2 的需求口径与 i_applyLitenviPrompt 的提示词改写一致），仅 v2 前置 litenvi 通用要求
+    // （v1 不引入 litenvi 依赖，不能照搬那句）；技能路径说明照旧在上方单独打印。
+    const litenviOn = i_litenviEnabledFromManifest(i_projectRootOfBoard(dataDir));
+    const docScope = r.type === 'requirement'
+      ? (litenviOn
+        ? '需求补 README 与测试用例（背景、痛点、规格，含可验证验收条件；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）'
+        : '需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）')
       : 'Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）';
+    const target = litenviOn
+      ? `补全文档、引入对应 litenvi 依赖并编写可执行的 Blackbox 测试用例——${docScope}`
+      : docScope;
     const carry = r.continuation && r.continuation.questions.some((q) => (q.answer || '').trim())
       ? '。本次是续跑：上面已带出人工作答，按作答继续，已答的问题不要再问，只对确实没答过的问题重新挂起'
       : '';

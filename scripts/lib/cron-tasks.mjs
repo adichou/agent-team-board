@@ -1665,7 +1665,16 @@ function f_startRun({ projectRoot, dataDir, task, triggerAt, trigger }) {
   ledger0.runs.push(run);
   f_trimLedger(ledger0);
   f_saveLedger(dataDir, ledger0);
-  return { runId: run.id, completion: f_executeRun({ projectRoot, dataDir, task, run }) };
+  return {
+    runId: run.id,
+    // BUG-20261212-008：运行收尾（正常结束 / 人工终止后的迟到回调 / 启动失败都经此 Promise
+    // 落定）即确保延后合回补做定时器与待补做事项一致——定时测试运行中收口的延后标记由这次
+    // 补做拾取，运行一结束就补做，不再依赖之后正好有看板请求（主刷新停止后页面可能不再发
+    // 列表请求）。finally 不改写原 Promise 的落定结果与拒绝。
+    completion: Promise.resolve(f_executeRun({ projectRoot, dataDir, task, run })).finally(() => {
+      i_ensureIdleCatchUpLoop({ projectRoot, dataDir });
+    }),
+  };
 }
 
 // 私有：读项目 package.json 的 scripts 配置（REQ-20261209-001 SPEC-04/05）。文件缺失或损坏
@@ -2339,29 +2348,47 @@ function i_ensureCronLoop({ projectRoot, dataDir }) {
 // 但到期循环只在定时任务变更或服务启动已有任务时拉起——无任务的项目不运行）与看板轮询
 // 顺带补做（/api/board 处理内的异步触发）。REQ-20261211-009 SPEC-03 让主刷新离开需求模块
 // 完全停止后，页面停在发布 / 任务 / 命令 / 设置模块或非两档档位时不再发列表请求，这两个
-// 触发点都会消失，延后合回会被无限期搁置。这里为已初始化项目常驻一个按兜底节奏
-// （ATB_CRON_TICK_MS，与到期循环同源）自排的服务端定时器：补做检查与页面是否发请求无关；
-// 页面请求到来的顺带触发保留。补做的判定条件与执行内容不变（i_cronIdleCatchUp：定时测试
-// 运行中让路，不与定时运行重叠）。
+// 触发点都会消失，延后合回会被无限期搁置。这里为已初始化项目提供按兜底节奏
+// （ATB_CRON_TICK_MS，与到期循环同源）调度的服务端定时器。BUG-20261212-008（人工确认口径）：
+// 定时器只在「有待补做的延后合回」时才排——没有待补做事项时不安排（服务空闲期间不再每
+// 30 秒空转一次），补做完成、已没有待补做事项后停表不再自排；拉起时机除服务启动、项目
+// 登记、看板列表请求外，还有定时测试运行收尾（f_startRun 的 completion 收尾钩子）——
+// 延后标记只会在定时测试运行中写入，运行一结束就拉起补做，不再依赖之后正好有看板请求。
+// 补做的判定条件与执行内容不变（i_cronIdleCatchUp：定时测试运行中让路，不与定时运行重叠）。
 
-// 补做兜底定时器句柄：projectRoot → setTimeout 句柄。keep-first 语义：重复 ensure 幂等
-//（已有句柄不重排——固定兜底节奏没有「下一个到点」需要重算，与到期循环的先清后建不同）。
+// 补做兜底定时器句柄：projectRoot → setTimeout 句柄。句柄存在即代表「有待补做事项、定时器
+// 在按兜底节奏补做」；没有待补做事项时表内无句柄。
 const f_IDLE_LOOPS = new Map();
 
-// 内部：确保项目的延后合回补做定时器在跑（服务启动对注册表各已初始化项目触发；显式导入 /
-// 初始化 / 深链登记的项目经登记与看板请求入口同样触发）。到点执行 i_cronIdleCatchUp
-//（async，运行中让路的判定在函数内），完成后按兜底节奏自排下一次；失败只留一行警告，
-// 不中断节奏。定时器经 lite-timer 遮蔽绑定注入（与 i_ensureCronLoop 同口径），测试可控。
+// 内部：确保项目的延后合回补做定时器与待补做事项一致（服务启动对注册表各已初始化项目触发；
+// 显式导入 / 初始化 / 深链登记的项目经登记与看板请求入口同样触发；定时运行收尾经 completion
+// 钩子触发）。没有待补做的延后合回：不排定时器，已在跑的立即停表；有：按兜底节奏调度，到点
+// 执行 i_cronIdleCatchUp（async，运行中让路的判定在函数内），本轮落定后还有待补做事项才续排
+// 下一轮，否则停表；失败只留一行警告，不中断节奏。定时器经 lite-timer 遮蔽绑定注入
+//（与 i_ensureCronLoop 同口径），测试可控。
 function i_ensureIdleCatchUpLoop({ projectRoot, dataDir }) {
   const existing = f_IDLE_LOOPS.get(projectRoot);
+  if (!f_scanDeferredMergeBacks(dataDir).length) {
+    if (existing) {
+      clearTimeout(existing);
+      f_IDLE_LOOPS.delete(projectRoot);
+    }
+    return null;
+  }
   if (existing) return existing;
   const tickMs = Math.max(50, Number(process.env.ATB_CRON_TICK_MS || 30_000) || 30_000);
   const f_schedule = () => {
     const timer = setTimeout(() => {
-      Promise.resolve(i_cronIdleCatchUp({ projectRoot, dataDir })).catch((e) => {
-        console.warn(`延后合回空闲补做失败（${projectRoot}）：`, e && e.message ? e.message : e);
-      });
-      f_schedule();
+      Promise.resolve(i_cronIdleCatchUp({ projectRoot, dataDir }))
+        .catch((e) => {
+          console.warn(`延后合回空闲补做失败（${projectRoot}）：`, e && e.message ? e.message : e);
+        })
+        .then(() => {
+          // 本轮补做落定后再判定：还有待补做事项（补做失败留待下轮重试、或收口又被延后）才
+          // 续排下一轮；已清空则停表删除句柄，不再按兜底节奏空转
+          if (f_scanDeferredMergeBacks(dataDir).length) f_schedule();
+          else f_IDLE_LOOPS.delete(projectRoot);
+        });
     }, tickMs);
     if (timer && typeof timer.unref === 'function') timer.unref();
     f_IDLE_LOOPS.set(projectRoot, timer);
