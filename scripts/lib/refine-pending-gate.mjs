@@ -159,3 +159,13 @@ export function i_verifyPendingGate({ pendingDocs = [], casesDoc = null, readmeS
   }
   return problems;
 }
+
+// 内部：包内协作——节扫描与登记项解析的同一口径供场景核验复用（refine-scenario-gate.mjs，
+// REQ-20261212-003）。只导出既有私有实现，不改变本模块的核验行为与登记口径。
+export function i_keywordSections(text, keyword) {
+  return f_keywordSections(text, keyword);
+}
+
+export function i_registeredItems(lines, idPrefix) {
+  return f_registeredItems(lines, idPrefix);
+}
