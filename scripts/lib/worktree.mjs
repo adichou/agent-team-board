@@ -577,6 +577,30 @@ export function i_saveWorktreeScene({ dataDir, projectRoot, itemId }) {
 // 仓库根第一层文档判定（与 git-flow 收口同口径）：相对仓库根无目录分隔且 .md 结尾。
 const f_isRootLevelDoc = (p) => String(p || '') !== '' && !p.includes('/') && p.toLowerCase().endsWith('.md');
 
+// REQ-20261213-003：条目 README 的根目录文档登记标记——独占一行、行首允许空白的
+// <!-- atb:root-docs 路径… -->（路径为相对仓库根的根目录 Markdown 文件名，空格分隔）；
+// 正文里嵌在句子中写的同形片段不是整行，不算登记。读工作区里的条目 README（合回时
+// 工作区已同步 dev，以最新内容为准）。README 缺失、无法读取或标记行残缺按未登记处理
+// （返回空集），收口不因此失败。集合只做「整名匹配」，登记项里带目录分隔等非根第一层
+// 形态的名字永远不会命中 f_isRootLevelDoc 的路径，天然按未登记处理（SPEC-02）。
+function f_registeredRootDocsOf(worktreePath, itemRel) {
+  let readme;
+  try {
+    readme = fs.readFileSync(path.join(worktreePath, itemRel, 'README.md'), 'utf8');
+  } catch {
+    return new Set();
+  }
+  const registered = new Set();
+  for (const line of String(readme || '').split('\n')) {
+    const m = /^\s*<!--\s*atb:root-docs\s+(.*\S)\s*-->\s*$/.exec(line);
+    if (!m) continue;
+    for (const name of m[1].split(/\s+/)) {
+      if (name) registered.add(name);
+    }
+  }
+  return registered;
+}
+
 // 条目目录归属（相对仓库根）：agent-team-board/data/{requirements,bugs}/<ID>/ 前缀。
 // confirmations.md / decisions.md 是应用数据留痕（已迁 runtime），其删除/变更归板级共享
 // ——与 git-flow 收口归属同口径（出库迁移随执行迁移的单收口提交，不因原路径在他条目目录被排除）。
@@ -688,11 +712,17 @@ function f_keptItemDocCommits(wtPath, target, itemRel, subject) {
 // 分组（与收口规范一致）：根第一层发布文档带回看板目录不提交；看板数据路径（含本单条目
 // 目录）→ doc；scripts/tests/ 或项目声明 testDirs（REQ-20261203-001，与确认复验同口径）→
 // test；其余 → 业务组。别的条目目录里的改动不卷入本单提交，原样带回看板目录保持未提交（不丢失）。
-function f_groupChangedPaths(projectRoot, itemId, paths) {
+// REQ-20261213-003：条目 README 登记标记（f_registeredRootDocsOf）列出的根第一层 Markdown
+// 改动不再带回，改入 doc 组随收口提交；未登记的根文档照旧带回（SPEC-02 登记为唯一开关）。
+function f_groupChangedPaths(projectRoot, itemId, paths, registeredRootDocs = new Set()) {
   const testDirs = i_declaredTestDirs(projectRoot);
   const groups = { doc: [], test: [], biz: [], rootDocs: [], returned: [] };
   for (const p of paths) {
-    if (f_isRootLevelDoc(p)) { groups.rootDocs.push(p); continue; }
+    if (f_isRootLevelDoc(p)) {
+      if (registeredRootDocs.has(p)) { groups.doc.push(p); continue; } // REQ-20261213-003：登记文档随收口提交
+      groups.rootDocs.push(p);
+      continue;
+    }
     if (p.startsWith('agent-team-board/') || p.startsWith('docs/agent-team-board/')) {
       const owner = f_owningItemIdOf(p);
       if (owner && owner !== itemId) { groups.returned.push(p); continue; }
@@ -1532,7 +1562,9 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     const keptDocCommits = f_keptItemDocCommits(rec.path, targetTip, itemRel, `doc: ${title} ${itemId}`);
     const regroupBase = keptDocCommits.length ? keptDocCommits.at(-1).hash : targetTip;
     const changed = f_reportedChangeSet(rec.path, regroupBase, reportedDirty);
-    const groups = f_groupChangedPaths(root, itemId, changed);
+    // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
+    //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
+    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel));
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
     checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);
@@ -1759,7 +1791,9 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     const keptDocCommits = f_keptItemDocCommits(rec.path, targetTip, itemRel, `doc: ${title} ${itemId}`);
     const regroupBase = keptDocCommits.length ? keptDocCommits.at(-1).hash : targetTip;
     const changed = f_reportedChangeSet(rec.path, regroupBase, reportedDirty);
-    const groups = f_groupChangedPaths(root, itemId, changed);
+    // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
+    //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
+    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel));
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
     checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);
