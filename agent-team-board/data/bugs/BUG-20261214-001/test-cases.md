@@ -12,7 +12,7 @@
 
 | 用例编号与名称 | 实际文件/方法 | 对应预期行为 | 受影响输入、预期或副作用 | 修订动作及原因 | 本轮执行命令 |
 | --- | --- | --- | --- | --- | --- |
-| SC-BUILD-FLOW-17 创建面板输入框位于候选之前 | `scripts/tests/ui/build/build-workflows.test.mjs` · `test_SC_BUILD_FLOW_17_创建面板输入框位于候选之前` | EXPECT-01、EXPECT-02 | 输入、预期、断言都不变。受影响的只有操作时机：面板打开后约 20 毫秒会被特性开关清单的重绘整块重建一次，原来立刻量位置、填值会落在重绘瞬间 | 修改（多一步纯等待，2026-12-14 登记，待分析阶段在本单工作区落地）：确认面板已渲染后，先等提示区的加载占位消失再操作 | `node --test --test-name-pattern '^SC-BUILD-FLOW-17 创建面板输入框位于候选之前$' scripts/tests/ui/build/build-workflows.test.mjs` |
+| SC-BUILD-FLOW-17 创建面板输入框位于候选之前 | `scripts/tests/ui/build/build-workflows.test.mjs` · `test_SC_BUILD_FLOW_17_创建面板输入框位于候选之前` | EXPECT-01、EXPECT-02 | 输入、预期、断言都不变。受影响的只有操作时机：面板打开后约 20 毫秒会被特性开关清单的重绘整块重建一次，原来立刻量位置、填值会落在重绘瞬间 | 修改（多一步纯等待，2026-12-14 已在本单工作区落地）：确认面板已渲染后，先等提示区的加载占位消失再操作 | `node --test --test-name-pattern '^SC-BUILD-FLOW-17 创建面板输入框位于候选之前$' scripts/tests/ui/build/build-workflows.test.mjs` |
 
 ### 修订内容
 
@@ -34,15 +34,31 @@
 - **等待本身**：提示区三种结果下都能正常结束——空清单（提示区消失）、两条开关（提示区保留并显示清单）、登记文件损坏（提示区保留并显示失败提示）。
 - **lint**：带改法的完整文件用仓库自己的配置检查通过：`npx eslint scripts/tests/ui/build/build-workflows.test.mjs --max-warnings 0`，0 错误 0 警告。
 
+### 本单工作区落地与实测（2026-12-14，分支 `atb/BUG-20261214-001`，基线 dev `9f285821`）
+
+上面「修订内容」的两行等待已原样落入 `scripts/tests/ui/build/build-workflows.test.mjs`（「预期 1」第一行断言之后），用例说明注释末尾按仓库规定追加了本单单号；git diff 确认除此之外其余每一行（含全部断言）逐字未动。以下结果全部在本单工作区、链接环境（见下方环境说明）实测：
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 连续单跑 60 次 | `for i in $(seq 1 60); do node --test --test-name-pattern '^SC-BUILD-FLOW-17 创建面板输入框位于候选之前$' scripts/tests/ui/build/build-workflows.test.mjs >/dev/null 2>&1 \|\| echo "第 $i 次失败"; done` | 60 次 0 失败（修订前同条件 60 次失败 8 到 14 次） |
+| 整文件运行 | `node --test scripts/tests/ui/build/build-workflows.test.mjs` | 21 条全过 |
+| 护栏 1 | `node --test scripts/tests/ui/requirements/feature-flag-req-20261211-007.test.mjs` | 6 条全过 |
+| 护栏 2 | `node --test scripts/tests/ui/requirements/feature-flag-ledger-req-20261211-007.test.mjs` | 2 条全过 |
+| lint | `npx eslint scripts/tests/ui/build/build-workflows.test.mjs --max-warnings 0` | 0 错误 0 警告 |
+
+**环境说明（开发者需要知道）**：工作区首次验证时按清单裸装依赖（npm 发布版 `litenvi-node` 1.1.0），护栏 2 的两条用例（真实 CLI 收口合回链路）等待 15 秒后登记文件未出现而失败；同样的文件在主仓 dev 上通过，差异只在主仓 `node_modules` 按仓库登记的本地开发链接（package.json「//」键的约定）指向本地 `litenvi-node` 1.2.0 工作副本。在工作区执行 `npm install --no-save ../litenvi-node ../atb-eslint-plugin`（清单与锁文件无改动）后护栏 2 通过。上表结果取自链接环境；开发阶段请沿用主仓的标准链接环境跑本单用例。
+
+**修订后的 diff 形状**：功能上只多一条纯等待（带一行说明注释）；注释单号追加是文档性改动。EXPECT-02 的「只多这两行」即指这两行，断言逐字保留。
+
 ### 同类写法的其他使用点
 
 打开「新建版本」面板的测试文件共 8 个。静态核对结果：只有 SC-BUILD-FLOW-17 在候选还在加载时就量位置、填值，其余都先等候选加载完成或使用自动重试的等待。12-12 之后的 5 次全量运行里没有其他打开面板的用例失败。没有对其余用例逐个做压力复跑。详见 design.md 根因分析第 8 点。
 
-### 待分析阶段完成
+### 待分析阶段完成情况
 
-1. 在本单工作区落地上面的修订（两行等待，加说明注释里的本单编号）。
-2. 在本档「已有实测」之后补记本单工作区的执行结果：用例循环 60 次、整文件运行、两个护栏文件、lint。
-3. 用 `refine done --no-red-tests --reason` 声明没有红灯用例，交人工核对后人工移入计划。
+1. 在本单工作区落地上面的修订——已完成（见「本单工作区落地与实测」）。
+2. 补记本单工作区的执行结果——已完成（见「本单工作区落地与实测」表格与环境说明）。
+3. `refine done --no-red-tests --reason` 声明没有红灯用例——2026-12-14 已随分析回执提交，交人工核对后人工移入计划。
 
 ### 未覆盖范围
 
@@ -66,7 +82,7 @@
 - 预期：占位消失后，两个输入框都有位置；填入的值保留；候选行在两个输入框之下；两个输入框在全选栏之前；两个输入框全局各只渲染一次。
 - 独立观测：页面元素的屏幕位置（`boundingBox()`）、输入框的值、候选行数量。
 - 实际文件/方法：`scripts/tests/ui/build/build-workflows.test.mjs` · `test_SC_BUILD_FLOW_17_创建面板输入框位于候选之前`。
-- 状态：改法已在仓库外的副本上实测通过，待分析阶段在本单工作区落地并复测。
+- 状态：已在本单工作区落地并复测通过（2026-12-14，见「本单工作区落地与实测」）。
 
 ### EXPECT-02 用例的验证目的和断言不减弱
 
