@@ -46,8 +46,28 @@ ok 9 - 无 package.json 项目通过并如实标注未检测
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T13:26:06.944Z · /Users/adichou/Documents/src/agent-team-board · 2fa55e1b936a4c5a2d215cc623a2b8335f98b296 · `node --test --test-name-pattern ^(?:第一次合并开始时把合并前 main 头记入版本记录|之后的合并不覆盖已记录的合并前基线)$ scripts/tests/ui/build/dep-baseline-req-20261213-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 第一次合并开始时把合并前 main 头记入版本记录
+ok 2 - 之后的合并不覆盖已记录的合并前基线
+````
+
+- 2026-12-13T13:26:10.128Z · /Users/adichou/Documents/src/agent-team-board · 2fa55e1b936a4c5a2d215cc623a2b8335f98b296 · `node --test --test-name-pattern ^(?:不可校验声明形态不查询并如实列出未校验|file 声明由既有本地依赖检查负责且新检查项不重复报告|读不到合并前基线时按全部依赖确认并说明|只对新增与版本变化的依赖在项目根发起查询|变更依赖全部存在时通过并写明确认个数|依赖无变化时通过且不查询仓库|版本不存在时点名依赖并拦住发布|查询失败按无法确认拦住发布|无 package\.json 项目通过并如实标注未检测)$ scripts/tests/ui/build/dep-versions-req-20261213-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 不可校验声明形态不查询并如实列出未校验
+ok 2 - file 声明由既有本地依赖检查负责且新检查项不重复报告
+ok 3 - 读不到合并前基线时按全部依赖确认并说明
+ok 4 - 只对新增与版本变化的依赖在项目根发起查询
+ok 5 - 变更依赖全部存在时通过并写明确认个数
+ok 6 - 依赖无变化时通过且不查询仓库
+ok 7 - 版本不存在时点名依赖并拦住发布
+ok 8 - 查询失败按无法确认拦住发布
+ok 9 - 无 package.json 项目通过并如实标注未检测
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261213-004/1797168106273-b3859c89`。
