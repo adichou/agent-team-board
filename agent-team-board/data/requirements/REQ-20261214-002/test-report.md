@@ -31,8 +31,13 @@ ok 1 - SC-8-01 等待超时结束并提示可重试
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T23:37:01.412Z · /Users/adichou/Documents/src/agent-team-board · 53eb1562f11deab0bb4b193b30992269f5d1fe5a · `node --test --test-name-pattern ^(?:SC-8-01 等待超时结束并提示可重试)$ scripts/tests/ui/build/npm-otp-req-20261210-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-8-01 等待超时结束并提示可重试
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261214-002/1797204900751-7ea6a0b0`。
