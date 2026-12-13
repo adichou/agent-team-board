@@ -39,8 +39,21 @@ ok 2 - LC-03 行覆盖率与基准持平不算下降
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T18:30:58.742Z · /Users/adichou/Documents/src/agent-team-board · c5f818518244808b87f89d6a541de9085b9668de · `node --test --test-name-pattern ^(?:LC-01 首次运行采集行覆盖率并追加摘要句|LC-04 任务页说明文字补行覆盖率)$ scripts/tests/ui/tasks/cron-line-collect-req-20261213-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - LC-01 首次运行采集行覆盖率并追加摘要句
+ok 2 - LC-04 任务页说明文字补行覆盖率
+````
+
+- 2026-12-13T18:30:59.926Z · /Users/adichou/Documents/src/agent-team-board · c5f818518244808b87f89d6a541de9085b9668de · `node --test --test-name-pattern ^(?:LC-02 行覆盖率低于基准时告警且与分支结论互不影响|LC-03 行覆盖率与基准持平不算下降)$ scripts/tests/ui/tasks/cron-line-baseline-req-20261213-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - LC-02 行覆盖率低于基准时告警且与分支结论互不影响
+ok 2 - LC-03 行覆盖率与基准持平不算下降
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261213-006/1797186555750-c36a2f42`。
