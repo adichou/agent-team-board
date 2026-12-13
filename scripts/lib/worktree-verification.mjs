@@ -6,6 +6,13 @@ import { i_resolveCaseRef } from './case-source.mjs';
 import { i_writeJsonAtomic } from './core-base.mjs';
 
 const GIT_TIMEOUT_MS = 60_000;
+// 合回验证命令的缺省时限（BUG-20261213-004）：固定 300 秒会误杀能完成但耗时较长的项目 lint
+//（BUG-20261213-002 / BUG-20261212-008 现场实测），验证类命令（lint、登记用例）提到 30 分钟，
+// 与发布 main 全量测试、开发 loop 合回后全量测试同口径；依赖安装单独 10 分钟，与发布链路安装
+// 时限同口径。验证时限仅本文件使用（两体缺省同取此值）；安装时限导出给 worktree.mjs 两处
+// 依赖安装调用点，同步（spawnSync）与异步（spawn）两条执行面必须取同一来源。
+const VERIFY_TIMEOUT_MS = 1_800_000; // 验证类命令缺省时限（30 分钟）
+export const i_INSTALL_TIMEOUT_MS = 600_000; // 内部：依赖安装缺省时限（10 分钟）
 const REPORT = 'test-report.md';
 const BEFORE = '## 合回前验证';
 const AFTER = '## 合回后复验';
@@ -102,12 +109,15 @@ export function i_deletedCaseFilesReason(itemId, target, deleted, limit = Infini
   return head + [...listed, first].filter(Boolean).join('；') + (extra > 0 ? `；另 ${extra} 条` : '') + `；${guide}`;
 }
 
-// 内部：执行外部命令并记录退出码、目录、输出和被验证的提交。
-export function i_closeoutCommand(logDir, step, root, revision, command, args) {
+// 内部：执行外部命令并记录退出码、目录、输出和被验证的提交。timeoutMs 缺省为验证类命令时限
+//（BUG-20261213-004）；依赖安装经调用方传 i_INSTALL_TIMEOUT_MS。超时形态（timedOut：spawnSync
+// 超时以 SIGTERM 杀进程并回 error.code = 'ETIMEDOUT'，无正常退出码）与实际时限随返回值带出、
+// 供超时结论构造使用；记录文件保持两体一致的基准字段，不随本单扩列。
+export function i_closeoutCommand(logDir, step, root, revision, command, args, { timeoutMs = VERIFY_TIMEOUT_MS } = {}) {
   const at = new Date().toISOString();
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  const result = child.spawnSync(command, args, { cwd: root, encoding: 'utf8', env, timeout: 300_000, maxBuffer: 16 * 1024 * 1024 });
+  const result = child.spawnSync(command, args, { cwd: root, encoding: 'utf8', env, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
   const entry = {
     step, at, root, revision, command, args,
     exitCode: result.status, stdout: result.stdout || '', stderr: result.stderr || '',
@@ -115,7 +125,8 @@ export function i_closeoutCommand(logDir, step, root, revision, command, args) {
   };
   fs.mkdirSync(logDir, { recursive: true });
   i_writeJsonAtomic(path.join(logDir, `${String(fs.readdirSync(logDir).length + 1).padStart(4, '0')}.json`), entry);
-  return { ...entry, stdout: entry.stdout.slice(0, 12_000), stderr: entry.stderr.slice(0, 12_000) };
+  const timedOut = result.status === null && result.error?.code === 'ETIMEDOUT';
+  return { ...entry, timedOut, timeoutMs, stdout: entry.stdout.slice(0, 12_000), stderr: entry.stderr.slice(0, 12_000) };
 }
 
 // 私有：将测试名按字面量传给 Node，避免重复名称以外的匹配。
@@ -149,13 +160,15 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
 
 // 内部：i_closeoutCommand 的异步版本（BUG-20261202-007）——用 spawn 在后台跑外部命令，期间事件
 // 循环不被阻塞，看板服务照常处理其它请求。记录文件与返回值口径与同步版一致：同一批字段写入
-// <logDir>/NNNN.json，stdout / stderr 截断后随结果返回。超时上限与同步版相同（300 秒）。
-function f_closeoutCommandAsync(logDir, step, root, revision, command, args) {
+// <logDir>/NNNN.json，stdout / stderr 截断后随结果返回。时限缺省与同步版同源（BUG-20261213-004）；
+// spawn 超时不发 error 事件，以 SIGTERM 关闭、无正常退出码，timedOut（随返回值，不落记录文件）
+// 标记同一超时形态，供超时结论构造使用。
+function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { timeoutMs = VERIFY_TIMEOUT_MS } = {}) {
   return new Promise((resolve) => {
     const at = new Date().toISOString();
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
-    const proc = child.spawn(command, args, { cwd: root, env, timeout: 300_000 });
+    const proc = child.spawn(command, args, { cwd: root, env, timeout: timeoutMs });
     const out = [];
     const errOut = [];
     let error = null;
@@ -174,7 +187,7 @@ function f_closeoutCommandAsync(logDir, step, root, revision, command, args) {
       };
       fs.mkdirSync(logDir, { recursive: true });
       i_writeJsonAtomic(path.join(logDir, `${String(fs.readdirSync(logDir).length + 1).padStart(4, '0')}.json`), entry);
-      resolve({ ...entry, stdout: entry.stdout.slice(0, 12_000), stderr: entry.stderr.slice(0, 12_000) });
+      resolve({ ...entry, timedOut: exitCode === null && signal !== null, timeoutMs, stdout: entry.stdout.slice(0, 12_000), stderr: entry.stderr.slice(0, 12_000) });
     });
   });
 }
@@ -238,6 +251,20 @@ function f_caseSummary(failures, limit) {
   return summary;
 }
 
+// 私有：时限的口语数值（结论写明等待上限，分钟或秒）。
+function f_limitText(ms) {
+  return ms % 60_000 === 0 ? `${ms / 60_000} 分钟` : `${ms / 1000} 秒`;
+}
+
+// 私有：超时被杀条目的失败结论——点名命令全名、阶段、时限与执行目录（BUG-20261213-004）。
+// 同步与异步两条执行面共用同一构造（经 i_closeoutFailure）；非超时形态返回 null。
+function f_timeoutVerdict(entry) {
+  if (!entry?.timedOut) return null;
+  const command = [entry.command, ...entry.args].join(' ');
+  return `命令「${command}」在「${entry.step}」阶段超过 ${f_limitText(entry.timeoutMs)} 时限被终止；`
+    + `执行目录：${entry.root}；现场已保留，可经 atb run autocommit / atb loop mergeback / 看板确认并继续重试`;
+}
+
 // 内部：短原因优先保留用例，完整原因另附标准错误输出。任何用例红灯都算合回前验证失败。
 export function i_closeoutFailure(entries, limit = Infinity) {
   const failed = entries.filter(entry => entry.exitCode !== 0);
@@ -249,6 +276,8 @@ export function i_closeoutFailure(entries, limit = Infinity) {
     return limit === Infinity && extra ? `${summary}\n附：${extra}` : summary;
   }
   const [first] = failed;
+  const verdict = f_timeoutVerdict(first);
+  if (verdict) return verdict;
   return [first.error, first.stderr.trim(), first.stdout.trim(), `退出码 ${first.exitCode ?? '无'}`].find(Boolean);
 }
 

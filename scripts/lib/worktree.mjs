@@ -31,6 +31,7 @@ import {
   i_deletedCaseFilesReason,
   i_closeoutFailure,
   i_hasCloseoutLint,
+  i_INSTALL_TIMEOUT_MS,
   i_runCloseoutChecks,
   i_runCloseoutChecksAsync,
   i_writeCloseoutReport,
@@ -963,7 +964,7 @@ async function f_verifyMergedWorktreeAsync(dataDir, root, rec, { atCurrent = fal
   }
   let failure = null;
   if (verification.installRequired && verification.install?.exitCode !== 0) {
-    verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, selected || mergedTip, 'npm', ['install']);
+    verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, selected || mergedTip, 'npm', ['install'], { timeoutMs: i_INSTALL_TIMEOUT_MS });
     f_unchanged('安装');
     f_saveWorktree(dataDir, rec);
     const error = i_closeoutFailure([verification.install]);
@@ -1073,7 +1074,7 @@ function f_verifyMergedWorktree(dataDir, root, rec, { atCurrent = false } = {}) 
   }
   let failure = null;
   if (verification.installRequired && verification.install?.exitCode !== 0) {
-    verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, selected || mergedTip, 'npm', ['install']);
+    verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, selected || mergedTip, 'npm', ['install'], { timeoutMs: i_INSTALL_TIMEOUT_MS });
     f_unchanged('安装');
     f_saveWorktree(dataDir, rec);
     const error = i_closeoutFailure([verification.install]);
