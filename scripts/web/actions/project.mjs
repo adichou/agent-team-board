@@ -358,7 +358,18 @@ async function f_removeMissingDirectories(components, paths) {
 function f_loadProjectChoice() { try { return localStorage.getItem('atb.project'); } catch { return null; } }
 function f_rememberProjectChoice(project) { try { if (project) localStorage.setItem('atb.project', project); else localStorage.removeItem('atb.project'); } catch (error) { console.debug('project：启动项目记忆失败（存储不可用），忽略', error); } }
 function f_createProjectBootActions({ views = ['status','oncall','build','runs','files','marketing','release','commands','settings'] } = {}) {
-  function resolveInitialProject(query, health) { return query.get('project') || f_loadProjectChoice() || health?.defaultProject || null; }
+  // BUG-20261212-004：URL 深链是显式意图，不做可见列表校验（服务端模式闸门按既有口径 400 拒绝）；
+  // 「上次选择」记忆按当次健康载荷的可见列表（health.projects，默认模式已过滤）校验——记忆项不在
+  // 列表（历史残留 / 修复前遗留的被拒项目）时回退服务端默认项目，落位后写回的记忆即回退值，被拒
+  // 项目的报错不再跨刷新持续。健康载荷缺失（拉取失败）时无从校验，沿用既有回退链。
+  function resolveInitialProject(query, health) {
+    const deepLink = query.get('project');
+    if (deepLink) return deepLink;
+    const remembered = f_loadProjectChoice();
+    const visible = Array.isArray(health?.projects) ? health.projects : null;
+    if (remembered && (visible === null || visible.includes(remembered))) return remembered;
+    return health?.defaultProject || null;
+  }
   function resolveInitialView(query, restored = {}) {
     const view = query.get('view');
     if (view === 'global' || (views.includes(view) && view !== 'status')) return view;
