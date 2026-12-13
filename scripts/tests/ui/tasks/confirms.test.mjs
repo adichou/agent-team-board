@@ -411,7 +411,7 @@ test('SC-CONFIRM-13 归属未选全拦截与 include 载荷', async function tes
  * 输入：【文件】开发确认（无归属待确认路径；项目未配置测试脚本——服务端按声明文件范围核验后
  * 真实补交恢复）。【界面】确认响应被闸门挂起期间 Esc 关闭面板，再放行迟到成功响应。
  * 预期：记录真实 resolved；全程不出现「已确认恢复」toast（迟到成功不得发布到已关闭面板）。
- * 单号 REQ-20261031-004（来源 confirm-lifecycle-migration.mjs#closingDuringRealTaskReadDoesNotPublishLateSuccess）。
+ * 单号：BUG-20261213-001、REQ-20261031-004（来源 confirm-lifecycle-migration.mjs#closingDuringRealTaskReadDoesNotPublishLateSuccess）。
  */
 test('SC-CONFIRM-14 关闭后迟到成功不发布', async function test_SC_CONFIRM_14_关闭后迟到成功不发布(t) {
   // 输入：开发确认（无归属待确认路径）；项目未配置测试脚本（服务端按声明文件范围核验）；
@@ -438,12 +438,10 @@ test('SC-CONFIRM-14 关闭后迟到成功不发布', async function test_SC_CONF
     await expect.poll(() => f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/continue`).filter(r => r.response).length, { message: "SC-CONFIRM-14 关闭后迟到成功不发布：() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).filter(r => r.response).length" }).toBe(1);
     // 预期 1：服务端真实恢复（记录 resolved）——迟到成功确已发生
     await expect.poll(() => i_confirmRecord(f).state, { message: "服务端真实恢复（记录 resolved）——迟到成功确已发生：() => t_confirmRecord(f).state" }).toBe('resolved');
-    // 预期 2：迟到成功不向已关闭面板发布「已确认恢复」toast——面板已关，确认端点轮询停增，
-    // 观察时钟改用全局 /api/board 轮询（页面处理响应与 toast 的周期仍在推进）
-    const boardPolls = () => f.requests('GET', '/api/board').length;
-    const pollsBeforeToast = boardPolls();
-    await expect.poll(boardPolls, { timeout: 10_000 , message: "迟到成功不向已关闭面板发布「已确认恢复」toast——面板已关，确认端点轮询停增，：boardPolls"}).toBeGreaterThan(pollsBeforeToast);
-    await expect(f.page.locator('#toast'), "迟到成功不向已关闭面板发布「已确认恢复」toast——面板已关，确认端点轮询停增，：f.page.locator('#toast')").not.toContainText('已确认恢复');
+    // 预期 2：任务模块处理确认列表的恢复结果后，迟到成功仍不发布提示。
+    await expect(f.page.locator(`[data-confirm-panel="${i_CONFIRM_ID}"]`), '确认列表应移除已恢复的待确认项').toHaveCount(0);
+    await expect(f.page.locator('#confirmForm'), '迟到成功不得重新打开确认面板').toBeHidden();
+    await expect(f.page.locator('#toast'), '迟到成功不得向已关闭的确认面板发布成功提示').not.toContainText('已确认恢复');
   } finally { gate.resolve(); }
 });
 
