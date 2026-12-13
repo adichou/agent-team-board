@@ -1057,7 +1057,7 @@ const EN = {
   '「确认并继续」会在核实无活动 git 进程后自动清理残留锁并重试补交（处置留痕），也可人工删除 .git/index.lock 后再确认': '"Confirm & continue" clears the stale lock automatically after verifying no active git process holds it and retries the supplement commit (with an audit trail); you can also delete .git/index.lock manually before confirming',
   // BUG-20261212-011 挂起原因归类新增非常规文件类：误提交的依赖软链接挡住合回（重试无效，需先处置）
   '工作分支混入了非常规文件（ATB 依赖软链接 node_modules），挡住合回': 'A non-regular file (the ATB node_modules symlink) ended up in the work branch and blocks merge-back',
-  '需先处置再重试：在条目工作区执行 git rm node_modules 移除误提交的软链接并提交，然后回看板点「重新核验」或「确认并继续」重试合回；依赖由工作区上级目录的链接解析': 'Handle it before retrying: run git rm node_modules in the item worktree to remove the mistakenly committed symlink and commit, then use "Re-verify" or "Confirm & continue" on the board to retry merge-back; dependencies resolve through the link one level above the worktree',
+  '直接重试无效：在条目工作区执行 git rm node_modules 移除误提交的软链接并提交，然后回看板点「重新核验」或「确认并继续」重试合回；依赖由工作区上级目录的链接解析': 'Retrying as-is will not help: run git rm node_modules in the item worktree to remove the mistakenly committed symlink and commit, then use "Re-verify" or "Confirm & continue" on the board to retry merge-back; dependencies resolve through the link one level above the worktree',
   'AI 分析：对已接受条目批量补全文档——需求补 README（描述 + 验收标准；涉及 UI 需含界面展示），Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须提供可交互 ui-demo.html 演示）。派子代理只补文档：条目保持已接受、不写业务源码、未知事实标「待确认」。': 'AI analysis: completes documents of accepted items in bulk — READMEs for requirements (description + acceptance criteria; UI items need an interface demo) and symptoms/repro/expected behavior/acceptance for bugs (UI bugs also need an interactive ui-demo.html). Subagents only touch documents: items stay accepted, business source is untouched, unknown facts are marked "to confirm".',
   // REQ-20260922-004：AI 分析并行子代理（在途 ≤3）——概况区在途卡片文案
   '在途子代理': 'Active subagents',
@@ -2011,6 +2011,9 @@ const EN = {
   '以下需求的特性开关已加入 dev：确认哪些开关可以去掉，勾选后创建去掉开关的需求；不需要时可直接忽略，正常创建版本计划。': 'The following items have feature flags merged into dev: pick which flags can be removed and create a removal request; you can safely ignore this and create the version plan as usual.',
   '特性开关加载中…': 'Loading feature flags…',
   '创建去掉开关需求': 'Create removal request',
+  // BUG-20261212-012 确认面板挂起原因归类「非常规文件」类：处理指引（静态整句）；带路径插值的
+  // 归类结论整句见 EN_DYNAMIC（路径是 Git 原因数据，不翻译）
+  '请人工移除该软链接/目录，或改为普通文件并提交后重新核验；直接重试无效。': 'Have a human remove the symlink/directory, or commit it as a regular file, then re-verify; retrying as-is will not help.',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -2323,6 +2326,9 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  // BUG-20261212-012 确认面板挂起原因归类「非常规文件」类：带路径插值的归类结论整句
+  //（路径是 Git 原因数据，原样透传不翻译；处理指引的静态整句见上方 EN 词典）
+  '工作区存在无法按内容回带的非常规文件（软链接/目录）：◇': 'Workspace contains a non-regular file (symlink/directory) that cannot be carried back by content: $1',
   // BUG-20261129-008：重新复验确认框里带提交号的两行
   // REQ-20261206-001 强制收尾：确认框的身份行、字数、成功提示，与运行记录的人工收尾标注
   '条目：◇ · 运行：◇ · 占用者：◇': 'Item: $1 · Run: $2 · Owner: $3',
