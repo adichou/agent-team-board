@@ -1950,7 +1950,8 @@ const EN = {
   '任务类型固定为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，不接受自定义命令。': 'The task type is fixed to "lint first (npm run lint), then run the coverage-enabled full test suite (npm run test:coverage)"; custom commands are not accepted.',
   '全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。': 'The full run lints first, then runs all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are not treated as problems.',
   // REQ-20261211-004 SPEC-09：页脚功能说明第三条改写为反映例外机制的准确说法（判定规则变化）
-  '全量测试同时统计分支覆盖率与用例执行耗时：分支覆盖率与本项目最近一次成功且采集到覆盖率的全量测试比较，比它低就告警；有用例执行超过上限也告警——未登记例外的用例上限为 2 秒，已登记例外（耗时告警块上可登记）的用例按登记的上限判定；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。': 'The full run also tracks branch coverage and per-case durations: branch coverage is compared with the most recent successful full run of the same project that collected coverage, and an alert is raised when it drops; a case that takes longer than its limit also raises an alert — the limit is 2 seconds for cases without a registered exception, and cases with a registered exception (register on the slow-case alert block) are judged by the registered limit; when there is no comparable baseline or this run collected no coverage, the panel says so plainly and it is not treated as a problem.',
+  // REQ-20261213-006 SPEC-05：第三条补行覆盖率口径（两指标各自比较、任一下降告警；词条键随中文原文变化）
+  '全量测试同时统计分支覆盖率、行覆盖率与用例执行耗时：分支覆盖率与行覆盖率各自和本项目最近一次成功且采集到该指标的全量测试比较，比它低就告警；有用例执行超过上限也告警——未登记例外的用例上限为 2 秒，已登记例外（耗时告警块上可登记）的用例按登记的上限判定；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。': 'The full run also tracks branch coverage, line coverage and per-case durations: branch coverage and line coverage are each compared with the most recent successful full run of the same project that collected that metric, and an alert is raised when either drops; a case that takes longer than its limit also raises an alert — the limit is 2 seconds for cases without a registered exception, and cases with a registered exception (register on the slow-case alert block) are judged by the registered limit; when there is no comparable baseline or this run collected no coverage, the panel says so plainly and it is not treated as a problem.',
   '什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。': 'When a Bug is filed automatically: when lint fails, or when a case still fails after the reruns. The same case is not filed twice; new records are appended to the earlier Bug that is still open.',
   '运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。': 'How the run result is decided: the run counts as failed when lint fails or there are retained failures; mutation test records from earlier runs stay available read-only.',
   // REQ-20261211-004 SPEC-09 用例耗时例外：登记入口与按钮、登记 / 修改弹窗、清单管理弹窗、撤销
@@ -1978,8 +1979,9 @@ const EN = {
   '清单加载中…': 'Loading exceptions…',
   // BUG-20261130-001 定时任务空状态提示：行内代码 npm test 把段落切成前后两截文本，分别登记
   // REQ-20261203-003 SPEC-07：后半截改讲覆盖率与耗时统计
+  // REQ-20261213-006 SPEC-05：后半截补行覆盖率口径（词条键随中文原文变化）
   '定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍': 'Scheduled tasks run',
-  '（先 lint 再全部测试文件），同时统计分支覆盖率与用例执行耗时，覆盖率下降或有用例超过 2 秒就告警。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。': ' (lint first, then all test files) automatically on the server at the cron schedule (minute hour day month weekday), and also track branch coverage and per-case durations, alerting when coverage drops or a case takes over 2 seconds. Results appear under "Scheduled test results" in the Global panel. Click "New scheduled task" to create the first one.',
+  '（先 lint 再全部测试文件），同时统计分支覆盖率、行覆盖率与用例执行耗时，任一覆盖率下降或有用例超过 2 秒就告警。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。': ' (lint first, then all test files) automatically on the server at the cron schedule (minute hour day month weekday), and also track branch coverage, line coverage and per-case durations, alerting when either coverage drops or a case takes over 2 seconds. Results appear under "Scheduled test results" in the Global panel. Click "New scheduled task" to create the first one.',
   'cron 表达式为五段式「分 时 日 月 周」，按看板服务所在机器的本地时区解释；如': 'A cron expression has five fields "minute hour day month weekday", interpreted in the board server\'s local timezone; e.g.',
   '表示每天 02:30。': 'means 02:30 every day.',
   // REQ-20261127-001 变异测试：固定小节标题（带数字的拼接句见 EN_DYNAMIC）
@@ -3278,6 +3280,10 @@ const EN_DYNAMIC = {
   '分支覆盖率 ◇%（暂无比较基准）': 'Branch coverage $1% (no comparable baseline yet)',
   '分支覆盖率 ◇%（基准 ◇%，未下降）': 'Branch coverage $1% (baseline $2%, not dropped)',
   '分支覆盖率 ◇%，较基准 ◇% 下降 ◇%，告警': 'Branch coverage $1%, down $3% from baseline $2%, alert',
+  // REQ-20261213-006 SPEC-04 行覆盖率行：句式与分支覆盖率一致，界面词条中英文同步
+  '行覆盖率 ◇%（暂无比较基准）': 'Line coverage $1% (no comparable baseline yet)',
+  '行覆盖率 ◇%（基准 ◇%，未下降）': 'Line coverage $1% (baseline $2%, not dropped)',
+  '行覆盖率 ◇%，较基准 ◇% 下降 ◇%，告警': 'Line coverage $1%, down $3% from baseline $2%, alert',
   // REQ-20261211-004 用例耗时例外：首行改「超过上限」口径（N 只计真正告警条数）、例外标注、
   // 合理例外说明 / 明细、清单入口与登记弹窗预填说明（带数字 / 耗时 / 原因的拼接句）
   '用例耗时告警：◇ 条用例超过上限': 'Slow-case alert: $1 case(s) over the limit',
