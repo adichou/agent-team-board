@@ -1,7 +1,7 @@
 // 需求详情抽屉页签行收进单号行（REQ-20261107-002）浏览器功能用例：真实页面与生产前后端，lite 链。
 // 覆盖面：页签 nav 移入 .card-top（编号右方、关闭按钮保持最右）、页签集合/顺序/条件显隐与切换
-// 交互不回归、窄屏换行无横向滚动、头部通用样式作用域隔离（任务面板头部不受影响）、可达性
-// （tablist 语义与焦点顺序）、f_renderDrawer 全形态渲染矩阵。
+// 交互不回归、窄屏换行无横向滚动、通用样式作用域隔离（任务模块头部行按 REQ-20261212-002 SPEC-01
+// 退场、条目详情页签行不外溢任务模块）、可达性（tablist 语义与焦点顺序）、f_renderDrawer 全形态渲染矩阵。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -127,11 +127,14 @@ test('SC-REQ-TABSROW-04 窄屏页签换行与关闭可达', async function test_
   await expect(f.page.locator(i_SEL.drawerTitle), "关闭仍生效：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
 });
 
-/** 场景：头部通用样式作用域隔离——#drawer 内页签行按新样式渲染（padding 0、无自带底边线、
- * 可伸展），任务面板头部（.batch-drawer .drawer-head，共用 .drawer-head 通用样式）内边距与
- * 一级页签结构不变。单号 REQ-20261107-002。 */
+/** 场景：通用样式作用域隔离（BUG-20261213-007 按已确认规格修订为等价断言）——#drawer 单号行内
+ * 页签行按作用域新样式渲染（padding 0、无自带底边线、可伸展）；任务模块批量抽屉按
+ * REQ-20261212-002 SPEC-01 新结构渲染：原顶部头部行 .drawer-head（横排页签 + 会话链接，连同其
+ * 12px 专属内边距规则）退场，接替结构左缘竖向导航 nav.batch-rail 在位且五入口齐备，
+ * #batchDrawer 内无条目详情页签行 .drawer-tabs 混入——REQ-20261107-002 的作用域隔离护栏意图
+ * （#drawer 专属页签行样式不外溢任务模块）保留。单号 REQ-20261107-002。 */
 test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async function test_SC_REQ_TABSROW_05_通用头部样式作用域隔离(t) {
-  // 输入：一个条目（打开详情核对新样式）+ 任务模块（核对 .batch-drawer 头部）
+  // 输入：一个条目（打开详情核对新样式）+ 任务模块（核对新壳与头部行退场断言）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
   // 预期 1：#drawer 单号行内页签行——padding 0、无自带底边线（新样式只作用于条目详情抽屉）
@@ -143,13 +146,16 @@ test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async function test_
   // 输入：切到任务模块并打开批量抽屉
   await f.page.locator(i_SEL.drawerCloseButton).click();
   await f.page.locator('#navRuns, [data-view="runs"], [data-nav="runs"]').first().click();
-  const batchHead = f.page.locator('#batchDrawer .drawer-head');
-  await expect(batchHead, "#drawer 单号行内页签行——padding 0、无自带底边线（新样式只作用于条目详情抽屉）：batchHead").toBeVisible();
-  // 预期 2：任务面板头部内边距保持 12px（.batch-drawer 专属规则未受 #drawer 作用域影响）
-  const batchPt = await batchHead.evaluate(el => getComputedStyle(el).paddingTop);
-  assert.equal(batchPt, '12px', `任务面板头部内边距应保持不变：${batchPt}`);
-  // 预期 3：任务面板头部无条目详情页签行混入
-  await expect(batchHead.locator('.drawer-tabs'), "任务面板头部无条目详情页签行混入：batchHead.locator('.drawer-tabs')").toHaveCount(0);
+  // 预期 2：左缘竖向导航在位（旧头部行的接替结构，作用域护栏的前提）——nav.batch-rail 可见、五入口齐备
+  const rail = f.page.locator('#batchDrawer nav.batch-rail');
+  await expect(rail, '任务模块左缘竖向导航 nav.batch-rail 应渲染可见').toBeVisible();
+  const modes = await rail.locator('[data-bmode]').evaluateAll(els => els.map(el => el.dataset.bmode));
+  assert.deepEqual([...modes].sort(), ['cron', 'develop', 'refine', 'summary', 'translate'],
+    `左缘导航五入口 data-bmode 应齐备（实得 ${modes.join(' → ')}）`);
+  // 预期 3：原顶部头部行 .drawer-head 不再渲染（REQ-20261212-002 SPEC-01 退场，12px 专属内边距规则随结构一并移除）
+  await expect(f.page.locator('#batchDrawer .drawer-head'), '原头部行 .drawer-head 不应再渲染').toHaveCount(0);
+  // 预期 4：#batchDrawer 无条目详情页签行 .drawer-tabs 混入（REQ-20261107-002 作用域隔离护栏保留）
+  await expect(f.page.locator('#batchDrawer .drawer-tabs'), '条目详情页签行不应混入任务模块').toHaveCount(0);
 });
 
 /** 场景：可达性不回归——nav 仍为 role=tablist、页签 role=tab + aria-selected；焦点顺序单号行内
