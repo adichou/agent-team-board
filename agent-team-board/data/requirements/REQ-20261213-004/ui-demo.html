@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261213-004 依赖版本存在性检查 — 界面演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #d8dce3; --text: #1f2430; --muted: #6b7280;
+    --primary: #2563eb; --primary-dark: #1e50c0; --ok: #16a34a; --err: #dc2626;
+    --err-bg: #fef2f2; --chip: #eef2f7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 13px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tabs button { padding: 6px 14px; border: 1px solid var(--line); background: var(--card);
+    border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .tabs button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .modal-wrap { position: relative; max-width: 760px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px;
+    box-shadow: 0 2px 8px rgba(15,23,42,.08); }
+  .modal-wrap h3 { margin: 0 0 12px; font-size: 16px; }
+  .rel-modal-body { font-size: 13px; }
+  .bld-rel-checks { list-style: none; margin: 0 0 12px; padding: 0; }
+  .bld-rel-checks li { padding: 7px 10px; border-radius: 6px; margin-bottom: 4px;
+    display: flex; flex-direction: column; gap: 2px; background: #fafbfc; }
+  .bld-rel-checks li.bld-check-fail { background: var(--err-bg); }
+  .bld-rel-checks .mark { font-weight: 600; margin-right: 6px; }
+  .bld-rel-checks .ok-mark { color: var(--ok); }
+  .bld-rel-checks .bad-mark { color: var(--err); }
+  .bld-rel-checks strong { font-size: 13px; }
+  .bld-rel-checks .muted { color: var(--muted); font-size: 12px; white-space: pre-wrap; }
+  .bld-rel-checks .muted .mono { font-family: ui-monospace, Menlo, monospace; }
+  .small { font-size: 12px; color: var(--muted); }
+  .status-line { margin: 0 0 10px; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;
+    padding-top: 12px; border-top: 1px solid var(--line); }
+  .btn { padding: 7px 16px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--card); cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { background: var(--primary-dark); }
+  .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 14px; max-width: 760px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<h1>发布自动检查新增「依赖版本是否存在」— 界面演示</h1>
+<p class="sub">REQ-20261213-004 · 演示发布检查弹窗里新增的一行在六种状态下的样子：检查中、确认 N 个依赖后通过、依赖无变化通过、版本不存在拦住发布、无法确认拦住发布、无 package.json 如实标注。弹窗其余部分（既有检查项、底部按钮）与现状一致。数据为演示假数据。</p>
+
+<div class="tabs">
+  <button id="tab-1" class="on" onclick="show(1)">场景 1 · 检查中</button>
+  <button id="tab-2" onclick="show(2)">场景 2 · 变更依赖已确认，通过</button>
+  <button id="tab-3" onclick="show(3)">场景 3 · 依赖无变化，通过</button>
+  <button id="tab-4" onclick="show(4)">场景 4 · 版本不存在，拦住</button>
+  <button id="tab-5" onclick="show(5)">场景 5 · 无法确认，拦住</button>
+  <button id="tab-6" onclick="show(6)">场景 6 · 无 package.json，通过</button>
+</div>
+
+<div class="modal-wrap">
+  <div id="stage"></div>
+</div>
+<p class="note">说明：新增一行固定出现在既有「main 本地依赖」一行之后，名称为「依赖版本是否存在」，随「发布」点击一起执行；不通过时弹窗标题为「检查未通过」、底部只有「返回」，通过时进入既有的二次确认，绝不自动发布。检查只读，可反复重新检查；合并这一步不访问 npm。</p>
+
+<script>
+'use strict';
+function row(mark, name, detail, fail) {
+  return `<li${fail ? ' class="bld-check-fail"' : ''}>` +
+    `<div><span class="mark ${mark === '✓' ? 'ok-mark' : 'bad-mark'}">${mark}</span><strong>${name}</strong></div>` +
+    (detail ? `<div class="muted">${detail}</div>` : '') +
+    `</li>`;
+}
+function foot(buttons) {
+  return `<footer class="modal-foot">${buttons}</footer>`;
+}
+const CANCEL = '<button type="button" class="btn">取消</button>';
+const CONFIRM = '<button type="button" class="btn primary">确认发布</button>';
+const BACK = '<button type="button" class="btn">返回</button>';
+const DISABLED = '<button type="button" class="btn primary" disabled>发布检查中…</button>';
+
+const SCENES = {
+  1: () => `<h3>发布前检查</h3>
+    <div class="rel-modal-body"><p class="status-line small" role="status">正在按检查规则检查…</p></div>
+    ${foot(CANCEL + DISABLED)}`,
+  2: () => `<h3>发布二次确认（BLD-20261213-004）</h3>
+    <div class="rel-modal-body">
+    <ul class="bld-rel-checks">
+      ${row('✓', '发布文档')}
+      ${row('✓', '挑选条目')}
+      ${row('✓', 'main 本地依赖', 'main 清单四分组无 file:/link: 本地依赖')}
+      ${row('✓', '依赖版本是否存在', '2 个变更依赖均已在 npm 仓库确认')}
+    </ul>
+    <p>检查已全部通过。即将发布版本 v2.0.1。</p>
+    </div>
+    ${foot(CANCEL + CONFIRM)}`,
+  3: () => `<h3>发布二次确认（BLD-20261213-004）</h3>
+    <div class="rel-modal-body">
+    <ul class="bld-rel-checks">
+      ${row('✓', '发布文档')}
+      ${row('✓', '挑选条目')}
+      ${row('✓', 'main 本地依赖', 'main 清单四分组无 file:/link: 本地依赖')}
+      ${row('✓', '依赖版本是否存在', '依赖声明无变化，未查询仓库')}
+    </ul>
+    <p>检查已全部通过。即将发布版本 v2.0.1。</p>
+    </div>
+    ${foot(CANCEL + CONFIRM)}`,
+  4: () => `<h3>检查未通过</h3>
+    <div class="rel-modal-body">
+    <ul class="bld-rel-checks">
+      ${row('✓', '发布文档')}
+      ${row('✓', '挑选条目')}
+      ${row('✓', 'main 本地依赖', 'main 清单四分组无 file:/link: 本地依赖')}
+      ${row('✕', '依赖版本是否存在',
+        '1 个变更依赖在 npm 仓库找不到：\ndevDependencies/litenvi-node（9.9.9）\n' +
+        '处理：① 在开发分支把版本改成 npm 上已发布的版本并提交（主题末尾带条目编号）；' +
+        '② 到版本计划「选择条目与提交」重新添加相关条目（已在版本里的先移出再加）；' +
+        '③ 重新合并后回到发布页重新检查。\n' +
+        '（若该版本刚刚发布，可能是仓库镜像还没同步，可稍后重新检查）', true)}
+    </ul>
+    <p class="small">存在不通过项，本次不进入发布；请处理后重新点击「发布」。</p>
+    </div>
+    ${foot(BACK)}`,
+  5: () => `<h3>检查未通过</h3>
+    <div class="rel-modal-body">
+    <ul class="bld-rel-checks">
+      ${row('✓', '发布文档')}
+      ${row('✓', '挑选条目')}
+      ${row('✓', 'main 本地依赖', 'main 清单四分组无 file:/link: 本地依赖')}
+      ${row('✕', '依赖版本是否存在',
+        '无法确认 1 个变更依赖是否存在（npm error network ECONNREFUSED 查询仓库失败）；请稍后重新检查', true)}
+    </ul>
+    <p class="small">存在不通过项，本次不进入发布；请处理后重新点击「发布」。</p>
+    </div>
+    ${foot(BACK)}`,
+  6: () => `<h3>发布二次确认（BLD-20261213-004）</h3>
+    <div class="rel-modal-body">
+    <ul class="bld-rel-checks">
+      ${row('✓', '发布文档')}
+      ${row('✓', '挑选条目')}
+      ${row('✓', 'main 本地依赖', '无 package.json（非 Node 项目），未检测清单依赖')}
+      ${row('✓', '依赖版本是否存在', '无 package.json（非 Node 项目），未检测依赖')}
+    </ul>
+    <p>检查已全部通过。即将发布版本 v2.0.1。</p>
+    </div>
+    ${foot(CANCEL + CONFIRM)}`,
+};
+
+function show(n) {
+  for (let i = 1; i <= 6; i++) {
+    document.getElementById(`tab-${i}`).classList.toggle('on', i === n);
+  }
+  document.getElementById('stage').innerHTML = SCENES[n]();
+}
+show(1);
+</script>
+</body>
+</html>
