@@ -2,7 +2,9 @@
 // 环境边界使用 litenvi-node（lite 链）。npm 仓库行为在「npm 命令」边界模拟（mgr.command('npm')
 // 钩子 + t_after 复位，错误输出按真实 npm 的 EOTP 形态——条目 README 实测结论 1）；网页验证的
 // 「终端内 npm 发布」在 OS 命令 script 边界模拟（mgr.t_defineUserCommand 注册用户级命令：流式
-// 输出 + 信号观察 + 闸门控制完成时机，输出形态按条目 README 实测结论 3/4）。用例注释格式：
+// 输出 + 信号观察 + 闸门控制完成时机，输出形态按条目 README 实测结论 3/4）。SC-8-01 的两处计时
+// 由测试时钟控制（REQ-20261214-002）：页面侧经统一入口暂停 page.clock，Node 侧 lite-timer 冻结
+// ——等待上限定时器在产品侧接 lite-timer（SPEC-01）后才受冻结约束。用例注释格式：
 // 用例上方「场景/输入/预期/单号」四要素；用例体内「输入：」标记操作，断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -10,9 +12,11 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import liteTimer from 'litenvi-node/lite-timer.mjs';
 
 import { i_openBuild, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_pausePageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-006：页面时钟统一入口
 import { i_createPublishRemote, i_installPublishRemote } from '../../lib/publish-remote.mjs';
 
 const f_registry = 'https://registry.example.test/';
@@ -480,23 +484,36 @@ test('SC-7-01 等待期间取消终止 npm 并取消运行', async function test
 });
 
 /**
- * 场景：网页验证等待超时——等待上限可经发布配置注入（npmWebAuthTimeoutMs），到时看板结束等待
- * 并终止 npm 进程，运行失败且提示可重试或改用验证码；面板保留。
- * 输入：【接口】POST /api/build-publish/config 配置 npmWebAuthTimeoutMs=200；【界面】点击网页验证；
- * 【边界】script 用户命令一直挂起（模拟用户始终未完成验证）。
- * 预期：约 200ms 后 npm 进程被终止、运行落盘失败且原因含「超时」、面板保留 otpRequired 标记、
- * 直接 npm 发布调用仍为 1 次。
- * 单号：REQ-20261210-005（SC-8）。
+ * 场景：网页验证等待超时——等待上限可经发布配置注入（npmWebAuthTimeoutMs），两处计时都由测试
+ * 时钟控制（REQ-20261214-002）：页面轮询只随页面时钟推进发出（REQ-20261208-006 统一入口），
+ * 等待上限只随 Node 虚拟时钟推进到时（lite-timer 门面；产品侧一行导入接线由开发按 SPEC-01 落地）。
+ * 到上限时看板结束等待并终止 npm 进程，运行失败且提示可重试或改用验证码；面板保留。
+ * 输入：【接口】POST /api/build-publish/config 配置 npmWebAuthTimeoutMs=30000（取值远大于页面
+ * 轮询与断言的真实耗时上限：接线前原生定时器在用例窗口内不可能到时，红绿判定不依赖真实时间
+ * 竞速；时钟驱动下该值不影响行为）；【界面】暂停页面时钟、冻结 Node 时钟后点击网页验证，推进
+ * 页面时钟 100 毫秒触发第一次轮询；【边界】script 用户命令一直挂起（模拟用户始终未完成验证）。
+ * 预期：推进页面时钟后验证网址呈现（超时前处于等待态）；推进 Node 时钟到等待上限后 npm 进程
+ * 被终止、运行落盘失败且原因含「超时」、面板保留 otpRequired 标记、直接 npm 发布调用仍为 1 次。
+ * 单号：REQ-20261214-002（SPEC-01 / SPEC-02）；原 REQ-20261210-005 SC-8 的断言逐条保留。
  */
 test('SC-8-01 等待超时结束并提示可重试', async function testWebAuthWaitTimeoutFailsRunWithRetryHint(t) {
   const { f, publishes, panel } = await f_openEotpPanel(t, () => ({ status: 1, stdout: '', stderr: f_EOTP_STDERR }));
-  const config = await f.environment.http.request('POST', `/api/build-publish/config?project=${encodeURIComponent(i_PROJECT_ROOT)}`, { npmWebAuthTimeoutMs: 200 });
+  const config = await f.environment.http.request('POST', `/api/build-publish/config?project=${encodeURIComponent(i_PROJECT_ROOT)}`, { npmWebAuthTimeoutMs: 30_000 });
   assert.equal(config.status, 200, '发布配置接口应接受 npmWebAuthTimeoutMs');
   const web = f_installScriptNpm(t, { exitCode: 0, hang: true });
   const runId = f_runId(f);
+  await i_pausePageClock(t, f); // REQ-20261208-006：页面时钟经统一入口安装并暂停，轮询只随推进发出，随例恢复
+  liteTimer.t_mock(); // Node 时钟冻结：等待上限只在推进时到时（REQ-20261214-002 SPEC-01 接线后生效）
+  t.after(() => liteTimer.t_unmock()); // 收尾还原（SPEC-03）：不把冻结时钟泄漏给同进程其他用例
   await panel.locator('[data-rel-otp-web]').click();
+  await f.page.clock.runFor(100); // 推进页面时钟一个轮询间隔（OTP_POLL_MS）：触发第一次轮询
   await expect(f.page.locator('[data-rel-otp-url]'), '超时前应处于等待态（呈现验证网址）').toBeVisible({ timeout: 15000 });
-  // 预期 1：到时后 npm 进程被终止、运行落盘失败且原因含「超时」
+  // 预期 1：推进 Node 时钟到等待上限后 npm 进程被终止。接线判据：等待上限已由 lite-timer 管理、
+  // 推进即到时终止（信号在 kill 内同步送达）；接线前定时器是原生的，推进不产生任何效果，
+  // 本断言即红灯（ERR_ASSERTION）。
+  await liteTimer.t_advanceMs(30_000);
+  assert.equal(web.terminated, 'SIGTERM', '推进 Node 时钟到等待上限后 npm 应被终止（等待上限应由 lite-timer 管理）');
+  // 原有断言逐条保留（时钟驱动下条件在推进返回时已成立，poll 即刻通过）
   await expect.poll(() => web.terminated, { timeout: 10000, message: '超时应终止网页验证的 npm 进程' }).toEqual('SIGTERM');
   await expect.poll(() => { try { const run = f_runJson(f, runId); return `${run.status}|${run.error?.message || ''}`; } catch { return null; } }, { timeout: 10000, message: '超时后运行应落盘失败并带超时说明' }).toMatch(/^failed\|.*超时/);
   // 预期 2：面板保留（otpRequired 标记仍在），可重试或改用验证码；无重复提交
