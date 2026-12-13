@@ -49,8 +49,10 @@ export function i_closeoutManualReport({ dataDir, projectRoot, itemId, cronRun =
     // REQ-20261201-011 MD-4 定时测试运行中收口不合回：上报照常完成（报告已写、条目进入待
     // 测试、认领锁已释放），合回延后——dev 分支不前进、工作区目录与未提交改动原样保留，
     // 待补做标记落在 manual 运行记录（mergeBackDeferred），定时测试结束后的空闲检查自动补做
-    //（cron 到期检查 / 看板轮询经 i_retryDeferredMergeBack，无需人工干预）。标记与工作区事实
-    // 仅在 manual 运行记录存在时落账（无记录属异常残留，补做无从登记，不伪造）。
+    //（定时运行收尾拉起的补做定时器 / cron 到期检查 / 看板轮询经 i_retryDeferredMergeBack，
+    // 无需人工干预；BUG-20261212-008 起没有待补做事项时不排补做定时器，标记写入后的补做由
+    // 运行收尾钩子拉起）。标记与工作区事实仅在 manual 运行记录存在时落账（无记录属异常残留，
+    // 补做无从登记，不伪造）。
     if (cronRun) {
       const deferReason = `定时测试运行中，合回延后（${cronRun.taskName ? `任务「${cronRun.taskName}」` : '定时测试'}结束后自动补做）`;
       const autoCommit = { status: 'deferred', commits: [], reason: deferReason };
@@ -136,9 +138,9 @@ export function i_closeoutManualReport({ dataDir, projectRoot, itemId, cronRun =
 // 无延后标记或已挂起待人工确认 → 不重试（恢复走确认闭环）；工作区记录已不存在 → 标记视为
 // 残留直接清除；补做成功 → 清除标记（合回成功本就删除工作区记录）；补做失败 → 清除标记并
 // 走既有「合回失败→待人工确认提交」挂起，人工处理后经确认闭环重试合回。
-// BUG-20261210-001：改 async 并走 i_mergeBackAsync——本函数由看板服务的空闲补做（/api/board
-// 轮询与 cron 到期检查）在事件循环上调用，合回前验证（lint 与登记用例）须 spawn 后台执行，
-// 不得阻塞看板服务。
+// BUG-20261210-001：改 async 并走 i_mergeBackAsync——本函数由看板服务的空闲补做（定时运行
+// 收尾拉起的补做定时器、/api/board 轮询与 cron 到期检查）在事件循环上调用，合回前验证
+//（lint 与登记用例）须 spawn 后台执行，不得阻塞看板服务。
 export async function i_retryDeferredMergeBack({ dataDir, projectRoot, itemId }) {
   const run = i_readManualRun(dataDir, itemId);
   if (!run || !run.mergeBackDeferred) return { retried: false };
