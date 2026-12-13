@@ -219,7 +219,7 @@ test('SC-QA-01 lint失败与计数未知及空摘要的运行记录不显示占�
  * 输入：【文件】ASCII 任务名的两条任务（第一条两轮运行，第二条只有一轮 lint 失败）；
  * 【界面】切英文 → 展开最近一次输出 → 展开历史并点开更早一轮。
  * 预期：各行按 README 的英文写法显示，结果区可见文字与读屏名称不残留汉字；lint 错误、用例名等账本数据原样。
- * 单号：REQ-20261204-002（SPEC-08）。
+ * 单号：REQ-20261204-002（SPEC-08）；BUG-20261212-008（耗时告警英文随 REQ-20261211-004 随迁）。
  * 结果：AI 测试补路径分支用例（2026-12-06）。 */
 test('SC-QA-02 英文下lint失败排除计数覆盖率与耗时告警都不残留中文', async function testEnglishCopyForLintExcludedCoverageAndSlowCases(t) {
   const f = await i_openBoard(t, { pageClock: true, seed: f_seedEnglish });
@@ -235,7 +235,7 @@ test('SC-QA-02 英文下lint失败排除计数覆盖率与耗时告警都不残�
     '3 passed / 1 failed',
     '1 expected red lights of not-yet-developed items excluded',
     'Branch coverage 50.00%, down 2.00% from baseline 52.00%, alert',
-    'Slow-case alert: 1 case(s) took longer than 2 seconds',
+    'Slow-case alert: 1 case(s) over the limit', // REQ-20261211-004：耗时告警改按上限与登记例外表述
   ]) {
     assert.equal(latestText.includes(line), true, `英文下最近一次摘要应包含「${line}」：${latestText}`);
   }

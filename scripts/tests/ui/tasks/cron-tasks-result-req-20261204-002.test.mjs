@@ -15,8 +15,9 @@ const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
 const f_T0 = '2026-12-01T00:00:00.000Z';
 // 读取某一轮明细的请求路径（README SPEC-02：/api/cron-tasks/<任务id>/runs/<运行id>）
 const f_DETAIL_PATH = /^\/api\/cron-tasks\/[^/]+\/runs\/[^/]+$/;
-// 当前页签集合（REQ-20260908-024 已并入「AI 测试」，本单不为运行结果新开页签）
-const f_TABS_ZH = ['AI 分析', 'AI 开发', 'AI 测试', 'AI 总结', 'AI 翻译', '定时任务'];
+// 当前页签集合（REQ-20260908-024 已并入「AI 测试」，本单不为运行结果新开页签；REQ-20261210-011
+// AI 测试功能下线后「AI 测试」页签随之移除，页签为五个——BUG-20261212-008 随迁）
+const f_TABS_ZH = ['AI 分析', 'AI 开发', 'AI 总结', 'AI 翻译', '定时任务'];
 // 一段超过 60 个字符的摘要首句（用来核对历史行的首句截断）
 const f_LONG_HEAD = `npm test 失败（${'长'.repeat(70)}）`;
 
@@ -160,10 +161,10 @@ const f_detailRequests = (f) => f.requests('GET', f_DETAIL_PATH);
 /**
  * 场景：进入任务模块「定时任务」页签，查看运行结果区的位置——任务卡片之下、底部说明之上，页签数量不变。
  * 输入：【文件】一条启用的定时任务 + 一条已通过的运行；【界面】顶栏「任务」→「定时任务」页签。
- * 预期：页签仍是既有的六个（含「AI 测试」）；任务卡片下方出现这条任务的运行结果区（data-cron-result=任务 id），
+ * 预期：页签仍是既有的五个（「AI 测试」页签已随 REQ-20261210-011 下线移除）；任务卡片下方出现这条任务的运行结果区（data-cron-result=任务 id），
  * 垂直位置在卡片与底部说明之间，读屏名称为「运行结果：<任务名>」；底部说明仍是页签里唯一一段直接挂在面板下的
  * 灰色说明。
- * 单号：REQ-20261204-002（SPEC-06）。
+ * 单号：REQ-20261204-002（SPEC-06）；BUG-20261212-008（页签集合随 AI 测试下线随迁）。
  * 结果：实现前红灯（登记时已实测）；实现后跑绿（2026-12-05 实测）。 */
 test('SC-01 运行结果区位于任务卡片与底部说明之间且不新开页签', async function testResultRegionSitsBetweenTaskCardAndFooter(t) {
   const f = await i_openBoard(t, { seed(fs) {
@@ -175,9 +176,9 @@ test('SC-01 运行结果区位于任务卡片与底部说明之间且不新开�
   const card = f_seededRow(f);
   const footer = f_footer(f);
   const region = f_region(f, 'ct-seed-1');
-  // 预期 1：页签仍是既有的六个（含「AI 测试」），没有为运行结果新开页签
+  // 预期 1：页签仍是既有的五个（「AI 测试」已下线），没有为运行结果新开页签
   const tabs = await f.page.locator('#runsView [data-bmode]').evaluateAll((nodes) => nodes.map((node) => node.textContent.trim()));
-  assert.deepEqual(tabs, f_TABS_ZH, `页签应仍是既有的六个，不为运行结果新开页签：${JSON.stringify(tabs)}`);
+  assert.deepEqual(tabs, f_TABS_ZH, `页签应仍是既有的五个，不为运行结果新开页签：${JSON.stringify(tabs)}`);
   // 预期 2：任务卡片下方出现这条任务的运行结果区
   assert.equal(await region.count(), 1, '任务卡片下方应有这条任务的运行结果区（data-cron-result=任务 id；当前未实现）');
   // 预期 3：位置——结果区在任务卡片之下、底部说明之上
