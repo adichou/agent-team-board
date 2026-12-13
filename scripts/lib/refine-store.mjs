@@ -52,9 +52,11 @@ import {
   i_readAnalysisDocumentsAt,
   i_workingTreeSnapshot,
 } from './git-flow.mjs';
-import { i_verifySpecMapping, i_readmeSpecIds } from './refine-spec-mapping.mjs';
+import { i_verifySpecMapping, i_readmeSpecIds, i_caseSpecScIds } from './refine-spec-mapping.mjs';
 // REQ-20261211-006 SPEC-01/02/03：done 记完成前核验悬空待确认项清零、未覆盖范围用户结论与「做」转规格
 import { i_verifyPendingGate } from './refine-pending-gate.mjs';
+// REQ-20261212-003 SPEC-04：done 记完成前核验「场景登记」登记项的闭合标记与引用、处置目标存在性
+import { i_verifyScenarioGate } from './refine-scenario-gate.mjs';
 // REQ-20261125-005 独立工作区：带工作区的条目在停放的工作区里重新分析——分析目录指向
 // 工作区、领取时由系统发放该条目的认领锁（回执释放）、done 核验按工作区口径且不向 dev 提交。
 import { i_ensureWorktreeForClaim, i_parkWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
@@ -1106,6 +1108,23 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
         `完成核验未通过（悬空待确认项／未覆盖范围结论，${pendingProblems.length} 项）：\n  - ${pendingProblems.join('\n  - ')}`
         + '\n  待确认项三种出路：「已答复——<答复要点>；落实：<如何落实>」／「另立单——<新条目编号>」／「不处理——<原因>」；'
         + '悬空项与无结论的未覆盖项请经 refine hold 声明问题由人工作答后回写结论（「做」的未覆盖项先在 README 规格清单落规格），再重试 refine done',
+      );
+    }
+    // REQ-20261212-003 SPEC-04：场景登记核验与悬空项核验并列叠加——用例文档「场景登记」节有
+    // SCEN 登记项时，逐项校验闭合标记（对应／处置）与引用目标存在性：对应引用的 SPEC 编号须在
+    // README 规格清单、SC 编号须是对应规格条目内的用例说明块，处置引用的 UC 编号须在「未覆盖
+    // 范围」节有登记；编号重复一并点名。无登记项不新增输入要求；修正后用原 RUN-ID 重试。
+    const scenarioCasesDoc = readItemDoc(casesDocName);
+    const scenarioProblems = i_verifyScenarioGate({
+      casesDoc: { file: casesDocName, text: scenarioCasesDoc },
+      readmeSpecIds: i_readmeSpecIds(pendingReadme),
+      caseScIds: i_caseSpecScIds(scenarioCasesDoc),
+    });
+    if (scenarioProblems.length) {
+      throw new i_AtbError(
+        `完成核验未通过（场景登记引用与处置，${scenarioProblems.length} 项）：\n  - ${scenarioProblems.join('\n  - ')}`
+        + '\n  场景每项以「（对应：SPEC-xx SC-xx）」对应到规格与用例，或以「（处置：UC-xx）」交接到未覆盖范围登记项；'
+        + '引用的编号先在 README 规格清单、对应规格条目（##### SC-数字 用例说明块）或「未覆盖范围」节落实，再重试 refine done',
       );
     }
     // REQ-20260909-010：done 核验允许 accepted | planned——人工提前移入计划（planned）时完善结果

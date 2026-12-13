@@ -21,6 +21,8 @@ const CODE_REF_FENCE_RE = /^\s*```code-ref-js\s*$/;
 const FENCE_RE = /^\s*```/;
 // 用例说明块：`##### SC-数字` 开头的五级标题（SC- 后紧跟数字，后面可带用例名）——REQ-20260916-008。
 const SC_CASE_HEADING_RE = /^SC-\d/;
+// 用例说明块标题里的编号（SC-数字，标题其余文字是用例名）——REQ-20261212-003 场景核验按编号核对。
+const SC_CASE_ID_RE = /^(SC-\d+)/;
 // 显式豁免行：以「豁免专用用例：」开头（全角冒号），冒号后写非空理由——REQ-20260916-008。
 const EXEMPT_LINE_RE = /^豁免专用用例：(.+)$/;
 
@@ -79,10 +81,11 @@ function f_validExemptLine(line) {
 }
 
 // 私有：用例文档的规格条目——`### <编号> ...` 三级标题开条目，保序返回
-// [{ id, text, refs, refEntries, scBlocks, exempt }]：text = 标题编号后的文字 + 条目正文（到下一个
+// [{ id, text, refs, refEntries, scBlocks, scBlockIds, exempt }]：text = 标题编号后的文字 + 条目正文（到下一个
 // 标题为止；围栏内是代码不算文字）；refs = 条目范围内（含 #### 子用例小节，到下一个 ≤ 三级标题
 // 为止）code-ref-js 引用围栏的个数；refEntries = 各引用围栏解析出的登记内容（不可解析为 null）；
-// scBlocks = 条目范围内 `##### SC-数字` 用例说明块的个数；exempt = 条目内是否写了有效豁免行
+// scBlocks = 条目范围内 `##### SC-数字` 用例说明块的个数；scBlockIds = 各说明块的编号清单
+//（保序，REQ-20261212-003 场景核验按编号核对引用）；exempt = 条目内是否写了有效豁免行
 //（最多认一行，多条取第一条）。标题不带编号的不算规格条目。
 function f_caseSpecEntries(text) {
   const entries = [];
@@ -116,12 +119,16 @@ function f_caseSpecEntries(text) {
       const level = heading[1].length;
       if (level <= 3) {
         const spec = level === 3 ? f_parseSpecId(heading[2]) : null;
-        current = spec ? { id: spec.id, text: spec.text, refs: 0, refEntries: [], scBlocks: 0, exempt: false } : null;
+        current = spec ? { id: spec.id, text: spec.text, refs: 0, refEntries: [], scBlocks: 0, scBlockIds: [], exempt: false } : null;
         textOpen = Boolean(spec); // 新规格条目从标题后开始收正文
         if (spec) entries.push(current);
       } else if (current) {
         textOpen = false; // #### 子用例小节：正文不再收，引用仍归当前规格条目
-        if (level === 5 && SC_CASE_HEADING_RE.test(heading[2])) current.scBlocks += 1;
+        if (level === 5 && SC_CASE_HEADING_RE.test(heading[2])) {
+          current.scBlocks += 1;
+          const idMatch = SC_CASE_ID_RE.exec(heading[2].trim());
+          if (idMatch) current.scBlockIds.push(idMatch[1]);
+        }
       }
       continue;
     }
@@ -148,6 +155,17 @@ function f_noDedicatedCaseProblem(id, entry) {
 // REQ-20261211-006 SPEC-03 的「做」结论也用它核对引用的规格编号是否落在规格清单里。
 export function i_readmeSpecIds(readme) {
   return f_readmeSpecItems(readme).map((item) => item.id);
+}
+
+// 内部：包内协作——用例文档各规格条目内的 SC 用例说明块编号清单（按规格编号归组为 Map，
+// 条目内与跨条目都保序去重）。REQ-20261212-003 场景核验「对应」引用的 SC 编号核对用——
+// 沿用既有条目解析记录编号清单，不另造第二套解析。
+export function i_caseSpecScIds(cases) {
+  const byId = new Map();
+  for (const entry of f_caseSpecEntries(cases)) {
+    byId.set(entry.id, [...new Set([...(byId.get(entry.id) || []), ...entry.scBlockIds])]);
+  }
+  return byId;
 }
 
 // 内部：包内协作——refine done 上报的规格映射核验（REQ-20261201-001 SPEC-03）。readme 与
