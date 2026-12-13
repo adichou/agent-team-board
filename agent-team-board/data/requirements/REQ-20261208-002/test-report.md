@@ -43,8 +43,25 @@ ok 4 - SC-REQ-20261208-002-04 技能块新文案英文模式无中文残留
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T18:36:16.697Z · /Users/adichou/Documents/src/agent-team-board · 9c491e67f5c1e722f8d4fb1a0aace25d3a605ad1 · `node --test --test-name-pattern ^(?:SC-SKILL-06 提交时应用已接受的技能文档修改|SC-SKILL-11 缺失类建议提交时按位置插入或追加|SC-SKILL-07 原文已变化时提交整体暂停|SC-SKILL-10 原文片段出现多次时提交整体暂停)$ scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SKILL-06 提交时应用已接受的技能文档修改
+ok 2 - SC-SKILL-07 原文已变化时提交整体暂停
+ok 3 - SC-SKILL-10 原文片段出现多次时提交整体暂停
+ok 4 - SC-SKILL-11 缺失类建议提交时按位置插入或追加
+````
+
+- 2026-12-13T18:36:26.307Z · /Users/adichou/Documents/src/agent-team-board · 9c491e67f5c1e722f8d4fb1a0aace25d3a605ad1 · `node --test --test-name-pattern ^(?:SC-REQ-20261208-002-01 已应用轮次重新提交与合并不重复应用|SC-REQ-20261208-002-02 新一轮已接受建议随重新提交应用|SC-REQ-20261208-002-03 提交前后技能块反馈与应用状态|SC-REQ-20261208-002-04 技能块新文案英文模式无中文残留)$ scripts/tests/ui/build/build-skills-commit-docs-req-20261208-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-REQ-20261208-002-01 已应用轮次重新提交与合并不重复应用
+ok 2 - SC-REQ-20261208-002-02 新一轮已接受建议随重新提交应用
+ok 3 - SC-REQ-20261208-002-03 提交前后技能块反馈与应用状态
+ok 4 - SC-REQ-20261208-002-04 技能块新文案英文模式无中文残留
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261208-002/1797186860557-7be6fca2`。
