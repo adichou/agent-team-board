@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261213-007 界面演示 — 任务模块批量抽屉：修订前 / 修订后对照</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --border: #d9dde3; --text: #1e2430; --muted: #6b7280;
+    --primary: #2563eb; --accent: #7c3aed; --accent-soft: #f3ecfe; --chip-border: #cfd6e0;
+    --bad: #dc2626; --bad-soft: #fdecec; --good: #059669; --good-soft: #e7f6f0;
+    --note-bg: #fffbeb; --note-border: #f2d488;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c; --panel: #1d2129; --border: #333a46; --text: #e5e9f0; --muted: #98a2b3;
+      --primary: #6ea8fe; --accent: #b79cf7; --accent-soft: #2c2540; --chip-border: #3d4654;
+      --bad: #f87171; --bad-soft: #3a1d1d; --good: #34d399; --good-soft: #14342a;
+      --note-bg: #2d2a1d; --note-border: #6b5c2e;
+    }
+  }
+  body.light { --bg:#f5f6f8; --panel:#fff; --border:#d9dde3; --text:#1e2430; --muted:#6b7280; --primary:#2563eb; --accent:#7c3aed; --accent-soft:#f3ecfe; --chip-border:#cfd6e0; --bad:#dc2626; --bad-soft:#fdecec; --good:#059669; --good-soft:#e7f6f0; --note-bg:#fffbeb; --note-border:#f2d488; }
+  body.dark { --bg:#14171c; --panel:#1d2129; --border:#333a46; --text:#e5e9f0; --muted:#98a2b3; --primary:#6ea8fe; --accent:#b79cf7; --accent-soft:#2c2540; --chip-border:#3d4654; --bad:#f87171; --bad-soft:#3a1d1d; --good:#34d399; --good-soft:#14342a; --note-bg:#2d2a1d; --note-border:#6b5c2e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+  .toolbar button { font: inherit; padding: 7px 16px; border-radius: 8px; border: 1px solid var(--chip-border); background: var(--panel); color: var(--text); cursor: pointer; }
+  .toolbar button.on { border-color: var(--primary); color: var(--primary); font-weight: 600; background: var(--panel); }
+  .legend { font-size: 12.5px; color: var(--muted); }
+  .legend b.bad { color: var(--bad); } .legend b.good { color: var(--good); }
+
+  .board-mock { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); overflow: hidden; }
+  .viewbar { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 13px; }
+  .viewbar .cur { color: var(--primary); font-weight: 600; }
+  .stage { padding: 20px; min-height: 380px; }
+
+  /* —— 修订前：旧头部行结构（f_renderBatchDrawer 旧渲染，触发本 Bug 的形态） —— */
+  .old-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 12px 18px; border-bottom: 1px solid var(--border); position: relative; }
+  .old-head .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .old-head .tab { padding: 5px 12px; border: 1px solid var(--chip-border); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .old-head .tab.on { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+  .old-head .ws { margin-left: auto; font-size: 12.5px; }
+  .old-head .ws a { color: var(--primary); }
+  .drawer-body-old { padding: 16px 18px; color: var(--muted); }
+
+  /* —— 修订后：左缘竖向导航 + 右侧内容（REQ-20261212-002 SPEC-01 新结构，护栏新断言对象） —— */
+  .new-shell { display: flex; align-items: stretch; min-height: 320px; }
+  .batch-rail { flex: none; width: 64px; display: flex; flex-direction: column; gap: 8px; padding: 14px 10px; border-right: 1px solid var(--border); }
+  .batch-rail .tab { writing-mode: vertical-rl; text-orientation: mixed; min-height: 76px; padding: 10px 5px; border: 1px solid var(--chip-border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .batch-rail .tab.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .new-content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .batch-tools { display: flex; justify-content: flex-end; padding: 10px 16px; border-bottom: 1px dashed var(--border); font-size: 12.5px; }
+  .batch-tools a { color: var(--primary); }
+  .drawer-body-new { padding: 16px 18px; color: var(--muted); flex: 1; }
+
+  /* —— 条目详情抽屉小样（预期 1 的断言对象，另一模块） —— */
+  .drawer-sample { margin-top: 18px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .drawer-sample .cap { padding: 8px 14px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--border); background: var(--bg); }
+  .card-top { display: flex; align-items: center; gap: 8px; padding: 12px 16px; flex-wrap: wrap; }
+  .cid { font-family: ui-monospace, monospace; font-size: 12.5px; border: 1px solid var(--chip-border); border-radius: 6px; padding: 2px 8px; }
+  .card-top .dtabs { display: flex; gap: 6px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; padding: 0; border-bottom: none; }
+  .card-top .dtab { padding: 4px 10px; border: 1px solid var(--chip-border); border-radius: 999px; font-size: 12px; color: var(--text); }
+  .card-top .dtab.on { color: var(--primary); border-color: var(--primary); }
+  .card-top .x { margin-left: auto; color: var(--muted); }
+  .drawer-sample h3 { margin: 4px 0 0; padding: 0 16px 10px; font-size: 15px; }
+
+  /* —— 断言标注 —— */
+  .callout { margin: 14px 0 0; padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.7; border: 1px solid; }
+  .callout.bad { color: var(--bad); background: var(--bad-soft); border-color: var(--bad); }
+  .callout.good { color: var(--good); background: var(--good-soft); border-color: var(--good); }
+  .callout code { font-family: ui-monospace, monospace; font-size: 12px; }
+  ol.asserts { margin: 10px 0 0; padding-left: 22px; }
+  .pin { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 4px; padding: 0 5px; margin-right: 6px; vertical-align: 1px; }
+  .pin.bad { background: var(--bad); color: #fff; } .pin.good { background: var(--good); color: #fff; }
+  .footnote { margin-top: 18px; color: var(--muted); font-size: 12.5px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <h1>BUG-20261213-007 界面演示</h1>
+  <p class="sub">任务模块批量抽屉：修订前（旧头部行——触发本 Bug 的结构）与 修订后（左缘导航新结构——护栏新断言对象）对照。本单不改界面，修订后形态即 REQ-20261212-002 已确认并合入的设计。</p>
+
+  <div class="toolbar">
+    <button id="btnOld" class="on" type="button">修订前（旧头部行）</button>
+    <button id="btnNew" type="button">修订后（左缘导航）</button>
+    <button id="btnTheme" type="button" title="切换深浅色">◐ 深浅色</button>
+    <span class="legend">标注：<b class="bad">红 = 旧护栏断言落点（现已失效）</b> · <b class="good">绿 = 修订后等价断言落点</b></span>
+  </div>
+
+  <div class="board-mock">
+    <div class="viewbar"><span>需求</span><span>构建</span><span class="cur">任务</span><span style="margin-left:auto">设置</span></div>
+
+    <!-- 修订前 -->
+    <div id="paneOld" class="stage">
+      <div style="border:1px solid var(--border); border-radius:10px; max-width:860px;">
+        <div class="old-head">
+          <span style="font-size:12.5px;color:var(--muted)">批量抽屉</span>
+          <div class="tabs">
+            <button class="tab on" type="button">AI 分析</button>
+            <button class="tab" type="button">AI 开发</button>
+            <button class="tab" type="button">AI 总结</button>
+            <button class="tab" type="button">AI 翻译</button>
+            <button class="tab" type="button">定时任务</button>
+          </div>
+          <div class="ws">去新建 <a href="javascript:void 0">Zcode 会话</a> · <a href="javascript:void 0">Codex 会话</a></div>
+        </div>
+        <div class="drawer-body-old">子面板内容（概况 / 队列 / 提示词 / 记录 ……）</div>
+      </div>
+      <div class="callout bad"><span class="pin bad">旧断言</span>旧护栏 SC-REQ-TABSROW-05 在此断言：<code>#batchDrawer .drawer-head</code> 可见且 <code>paddingTop: 12px</code>、其内无 <code>.drawer-tabs</code>。REQ-20261212-002 按已确认规格 SPEC-01 将该头部行退场（连同 <code>.batch-drawer .drawer-head { padding: 12px 18px 0 }</code> 专属规则一并删除）后，元素不再存在——断言等不到元素即失败，这就是本 Bug 的失败点（Error: element(s) not found）。</div>
+    </div>
+
+    <!-- 修订后 -->
+    <div id="paneNew" class="stage hidden">
+      <div style="border:1px solid var(--border); border-radius:10px; max-width:860px;">
+        <div class="new-shell">
+          <nav class="batch-rail" aria-label="任务模块导航">
+            <button class="tab on" type="button" data-m>AI 分析</button>
+            <button class="tab" type="button" data-m>AI 开发</button>
+            <button class="tab" type="button" data-m>AI 总结</button>
+            <button class="tab" type="button" data-m>AI 翻译</button>
+            <button class="tab" type="button" data-m>定时任务</button>
+          </nav>
+          <div class="new-content">
+            <div class="batch-tools">去新建 <a href="javascript:void 0">Zcode 会话</a> · <a href="javascript:void 0">Codex 会话</a>（内容区顶部右对齐工具行）</div>
+            <div class="drawer-body-new">子面板内容（启动区 / 运行面板 / 二级页签 ……）——此区域自上而下不再有任何 <code style="font-family:ui-monospace,monospace">.drawer-head</code></div>
+          </div>
+        </div>
+      </div>
+      <div class="callout good"><span class="pin good">①</span><span class="pin good">②</span>修订后预期 2/3：<code>#batchDrawer nav.batch-rail</code> 可见、五入口 data-bmode（refine / develop / summary / translate / cron）齐备——旧头部行的接替结构在位，隔离护栏不空转（点左侧入口可切换高亮观察竖排形态）。</div>
+      <div class="callout good"><span class="pin good">③</span>修订后预期 3：整个 <code>#batchDrawer</code> 内 <code>.drawer-head</code> count 0——退场断言（对应 SPEC-01），防旧结构回潮。</div>
+      <div class="callout good"><span class="pin good">④</span>修订后预期 4：<code>#batchDrawer</code> 内无 <code>.drawer-tabs</code> 混入——原「头部行无页签混入」的隔离意图按新壳等价保留且更严（检查范围扩到整个任务面板）。</div>
+
+      <div class="drawer-sample">
+        <div class="cap">对照：条目详情抽屉 #drawer（另一模块，结构未变）——修订后预期 1 的断言对象</div>
+        <div class="card-top">
+          <span class="cid">REQ-2026xxxx-001</span>
+          <div class="dtabs" style="padding:0;border-bottom:none;">
+            <span class="dtab on">基本信息</span><span class="dtab">说明</span><span class="dtab">设计</span><span class="dtab">测试用例</span>
+          </div>
+          <span class="x">✕</span>
+        </div>
+        <h3>条目标题（位置不变，仍在单号行之下）</h3>
+      </div>
+      <div class="callout good"><span class="pin good">①</span>修订后预期 1（保留不变）：<code>#drawer .card-top .drawer-tabs</code> 按作用域新样式渲染——padding 0、无自带底边线、flex-grow 1（上样页签行紧随编号、无行内边距、伸展到关闭按钮之前）。REQ-20261107-002 的作用域隔离意图在新结构下继续成立。</div>
+    </div>
+  </div>
+
+  <p class="footnote">说明：本页为结构示意（帮助人工核对修订后护栏断言的落点），非产品代码；真实界面与断言以 <code>scripts/web/app.js</code> 的 f_renderBatchDrawer、<code>scripts/web/style.css</code> 与修订后的 <code>scripts/tests/ui/requirements/drawer-tabs-row.test.mjs</code> 为准。</p>
+
+<script>
+  (function () {
+    var btnOld = document.getElementById('btnOld'), btnNew = document.getElementById('btnNew');
+    var paneOld = document.getElementById('paneOld'), paneNew = document.getElementById('paneNew');
+    function show(old) {
+      paneOld.classList.toggle('hidden', !old);
+      paneNew.classList.toggle('hidden', old);
+      btnOld.classList.toggle('on', old);
+      btnNew.classList.toggle('on', !old);
+    }
+    btnOld.addEventListener('click', function () { show(true); });
+    btnNew.addEventListener('click', function () { show(false); });
+    // 左缘入口点击切换高亮（观察竖排形态与选中配色）
+    document.querySelectorAll('.batch-rail .tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        document.querySelectorAll('.batch-rail .tab').forEach(function (t) { t.classList.remove('on'); });
+        tab.classList.add('on');
+      });
+    });
+    // 深浅色：默认跟随系统，点击按钮在手动浅色 / 手动深色间切换
+    var themeBtn = document.getElementById('btnTheme');
+    themeBtn.addEventListener('click', function () {
+      var body = document.body;
+      if (body.classList.contains('light')) { body.classList.remove('light'); body.classList.add('dark'); }
+      else if (body.classList.contains('dark')) { body.classList.remove('dark'); }
+      else { body.classList.add('light'); }
+    });
+  })();
+</script>
+</body>
+</html>
