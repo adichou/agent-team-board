@@ -35,8 +35,17 @@ ok 5 - SC-05 主工作区同文档改动使收口失败，处理后重试完成�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T09:31:32.941Z · /Users/adichou/Documents/src/agent-team-board · 5e391ab5ca5be9fde313b438dc45563b976b8340 · `node --test --test-name-pattern ^(?:SC-01 登记文档与源码一起随收口提交进 dev|SC-02 仅改登记文档时收口照常并提交文档|SC-03 未登记路径与带目录分隔的登记项不受登记影响|SC-04 同步自 dev 的文档内容不计入本单文档提交|SC-05 主工作区同文档改动使收口失败，处理后重试完成文档提交)$ scripts/tests/bin/agent/root-doc-closeout-req-20261213-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 登记文档与源码一起随收口提交进 dev
+ok 2 - SC-02 仅改登记文档时收口照常并提交文档
+ok 3 - SC-03 未登记路径与带目录分隔的登记项不受登记影响
+ok 4 - SC-04 同步自 dev 的文档内容不计入本单文档提交
+ok 5 - SC-05 主工作区同文档改动使收口失败，处理后重试完成文档提交
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261213-003/1797154086673-d3418b23`。
