@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261213-005 检视报告配置变更演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e3e6ea; --text: #24292f; --muted: #6a737d;
+    --accent: #1f6feb; --add: #1a7f37; --del: #cf222e; --warn: #9a6700;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .scenario { margin-bottom: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .scenario button { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+  .scenario button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; max-width: 860px; }
+  .block-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+  .report-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; font-size: 13px; }
+  .report-row .label b { font-weight: 600; }
+  .count { color: var(--muted); margin-left: 6px; }
+  .count .add { color: var(--add); } .count .del { color: var(--del); }
+  .btn { border: 1px solid var(--line); background: #fafbfc; border-radius: 5px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+  .note .fix { color: var(--add); }
+  /* 弹层 */
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(9, 14, 20, 0.45); z-index: 10; }
+  .overlay.open { display: block; }
+  .dialog { position: fixed; z-index: 11; top: 8vh; left: 50%; transform: translateX(-50%); width: min(860px, 92vw); max-height: 80vh; background: var(--card); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,0.25); display: none; flex-direction: column; }
+  .dialog.open { display: flex; }
+  .dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .dialog-head h2 { font-size: 15px; }
+  .dialog-head .close { border: none; background: none; font-size: 18px; cursor: pointer; color: var(--muted); }
+  .split { display: grid; grid-template-columns: 1fr 1.4fr; gap: 0; overflow: hidden; flex: 1; min-height: 0; }
+  .split-left { border-right: 1px solid var(--line); overflow: auto; max-height: 62vh; padding: 10px 12px; }
+  .split-right { overflow: auto; max-height: 62vh; padding: 10px 14px; }
+  .commit-block { margin-bottom: 10px; }
+  .commit-block .commit-head { font-size: 12px; color: var(--muted); margin: 6px 0 6px; }
+  .commit-block .commit-head code { background: #f0f2f4; border-radius: 4px; padding: 1px 5px; margin-right: 6px; }
+  .group-title { font-size: 12px; font-weight: 600; margin: 8px 0 4px; color: var(--text); }
+  .file-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px; font-size: 12px; cursor: pointer; border: 1px solid transparent; }
+  .file-item:hover { background: #f6f8fa; }
+  .file-item.active { background: #eaf2ff; border-color: #b6d4ff; }
+  .file-item .path { word-break: break-all; }
+  .badge { flex: none; font-size: 11px; border-radius: 4px; padding: 1px 6px; }
+  .badge.A { background: #dafbe1; color: var(--add); }
+  .badge.M { background: #fff8c5; color: var(--warn); }
+  .badge.D { background: #ffebe9; color: var(--del); }
+  .diff .plus { color: var(--add); }
+  .diff .minus { color: var(--del); }
+  .diff .row { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 1px 0 1px 14px; text-indent: -14px; white-space: pre-wrap; word-break: break-all; }
+  .empty { color: var(--muted); font-size: 12px; padding: 8px; }
+  code.inline { background: #f0f2f4; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>REQ-20261213-005 检视报告：JSON / YAML / TOML 纳入配置变更</h1>
+  <p class="sub">演示条目详情「代码检视」摘要区与「详情」弹层。切换「现状 / 期望」对照同一份提交：四笔工具链配置文件（.json / .yaml / .yml / .toml）改动在配置变更分类中的呈现。</p>
+
+  <div class="scenario" id="scenarioBar">
+    <span style="font-size:13px;color:var(--muted)">形态：</span>
+    <button id="btnBefore" type="button">现状（四类文件不进配置变更）</button>
+    <button id="btnAfter" type="button" class="active">期望（修复后）</button>
+  </div>
+
+  <div class="card">
+    <div class="block-title">关键代码变更（摘要区）</div>
+    <div class="report-row"><span class="label"><b>配置变更</b><span class="count" id="configCount"></span></span><button class="btn" id="configTips" type="button">详情</button></div>
+    <div class="report-row"><span class="label"><b>测试用例变更</b><span class="count">OK</span></span><button class="btn" type="button">详情</button></div>
+    <div class="report-row"><span class="label"><b>公开接口变更</b><span class="count">OK</span></span><button class="btn" type="button">详情</button></div>
+    <div class="report-row"><span class="label"><b>需求说明文档变更</b><span class="count">无变更</span></span><button class="btn" type="button">详情</button></div>
+    <p class="note" id="explain"></p>
+  </div>
+
+  <div class="overlay" id="overlay"></div>
+  <div class="dialog" id="dialog" role="dialog" aria-label="配置变更详情">
+    <div class="dialog-head"><h2>配置变更</h2><button class="close" id="dialogClose" type="button" aria-label="关闭">✕</button></div>
+    <div class="split">
+      <div class="split-left" id="splitLeft"></div>
+      <div class="split-right" id="splitRight"></div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+  // 夹具：一笔关联提交（feat: 纳入工具链配置 REQ-20261213-005）触达四个新扩展名配置文件
+  // 与一个既有 *.config.* 文件。行级差异与真实提交一致（新增文件展示新增行）。
+  var commits = [
+    {
+      short: 'a1b2c3d',
+      subject: 'feat: 纳入工具链配置 REQ-20261213-005',
+      files: [
+        { path: 'config/app-settings.json', status: 'A',
+          rows: [
+            { k: 'add', t: '{' }, { k: 'add', t: '  "theme": "dark",' }, { k: 'add', t: '  "telemetry": false,' },
+            { k: 'add', t: '  "features": { "reviewBoard": true }' }, { k: 'add', t: '}' }] },
+        { path: 'deploy/ci.yaml', status: 'A',
+          rows: [
+            { k: 'add', t: '# 持续集成流水线' }, { k: 'add', t: 'stages:' }, { k: 'add', t: '  - lint' },
+            { k: 'add', t: '  - test' }, { k: 'add', t: 'nodes: 2' }] },
+        { path: 'deploy/pipeline.yml', status: 'A',
+          rows: [
+            { k: 'add', t: 'trigger:' }, { k: 'add', t: '  branches:' }, { k: 'add', t: '    include:' },
+            { k: 'add', t: '      - main' }, { k: 'add', t: 'pool: default' }] },
+        { path: 'build/Cargo.toml', status: 'A',
+          rows: [
+            { k: 'add', t: '[package]' }, { k: 'add', t: 'name = "review-board"' }, { k: 'add', t: 'version = "0.2.0"' },
+            { k: 'add', t: '' }, { k: 'add', t: '[dependencies]' }, { k: 'add', t: 'serde = "1"' }] },
+        { path: 'eslint.config.mjs', status: 'M',
+          rows: [
+            { k: 'del', t: "    'no-unused-vars': 'warn'," }, { k: 'add', t: "    'no-unused-vars': 'error'," }] },
+      ],
+    },
+  ];
+  // 现状：四个新扩展名文件落在「其它代码变更」，配置变更只剩既有识别的 eslint.config.mjs
+  var state = {
+    before: { counts: '新增 0 · 修改 1 · 删除 0', files: [commits[0].files[4]], explain: '现状：config/app-settings.json、deploy/ci.yaml、deploy/pipeline.yml、build/Cargo.toml 被当成「其它代码变更」，不进任何检视分类——配置变更里只剩 eslint.config.mjs，评审看不到工具链配置的改动。' },
+    after: { counts: '新增 4 · 修改 1 · 删除 0', files: commits[0].files, explain: '期望：四个新扩展名文件按「新增文件」进配置变更，摘要计数与详情弹层都能看到，行级差异与实际提交一致；既有 *.config.* 识别与 package.json 依赖检查不受影响。' },
+  };
+  var mode = 'after';
+  var activeFile = null;
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  var STATUS_LABEL = { A: '新增文件', M: '修改文件', D: '删除文件' };
+
+  function renderSummary() {
+    var s = state[mode];
+    document.getElementById('configCount').innerHTML =
+      '· 新增 <span class="add">' + (mode === 'after' ? 4 : 0) + '</span> · 修改 1 · 删除 0';
+    document.getElementById('btnBefore').className = mode === 'before' ? 'active' : '';
+    document.getElementById('btnAfter').className = mode === 'after' ? 'active' : '';
+    document.getElementById('explain').textContent = s.explain;
+  }
+
+  function renderLeft() {
+    var s = state[mode];
+    var html = '<div class="commit-block"><div class="commit-head"><code>' + commits[0].short +
+      '</code>' + esc(commits[0].subject) + '（按提交时间从旧到新排列）</div>';
+    ['A', 'M', 'D'].forEach(function (st) {
+      var group = s.files.filter(function (f) { return f.status === st; });
+      if (!group.length) return;
+      html += '<div class="group-title">' + STATUS_LABEL[st] + '（' + group.length + '）</div>';
+      group.forEach(function (f) {
+        var plus = f.rows.filter(function (r) { return r.k === 'add'; }).length;
+        var minus = f.rows.filter(function (r) { return r.k === 'del'; }).length;
+        html += '<div class="file-item' + (activeFile && activeFile.path === f.path ? ' active' : '') +
+          '" data-path="' + esc(f.path) + '"><span class="path">' + esc(f.path) +
+          '</span><span><span class="plus">+' + plus + '</span> <span class="minus">−' + minus + '</span> <span class="badge ' + st + '">' + STATUS_LABEL[st] + '</span></span></div>';
+      });
+    });
+    html += '</div>';
+    document.getElementById('splitLeft').innerHTML = html;
+    var items = document.querySelectorAll('.file-item');
+    for (var i = 0; i < items.length; i++) {
+      items[i].addEventListener('click', function () { pick(this.getAttribute('data-path')); });
+    }
+  }
+
+  function renderRight() {
+    var f = activeFile;
+    var box = document.getElementById('splitRight');
+    if (!f) { box.innerHTML = '<div class="empty">左栏选择文件查看该笔的行级差异</div>'; return; }
+    var html = '<div style="font-size:12px;color:var(--muted);margin-bottom:8px"><code class="inline">' +
+      esc(f.path) + '</code> ' + STATUS_LABEL[f.status] + ' · ' + commits[0].short + '（该笔相对父版本）</div><div class="diff">';
+    f.rows.forEach(function (r) {
+      html += '<div class="row ' + (r.k === 'add' ? 'plus' : 'minus') + '">' + (r.k === 'add' ? '+ ' : '− ') + esc(r.t) + '</div>';
+    });
+    html += '</div>';
+    box.innerHTML = html;
+  }
+
+  function pick(path) {
+    var s = state[mode];
+    for (var i = 0; i < s.files.length; i++) if (s.files[i].path === path) activeFile = s.files[i];
+    renderLeft();
+    renderRight();
+  }
+
+  function openDialog() {
+    activeFile = state[mode].files[0] || null;
+    renderLeft();
+    renderRight();
+    document.getElementById('overlay').className = 'overlay open';
+    document.getElementById('dialog').className = 'dialog open';
+  }
+  function closeDialog() {
+    document.getElementById('overlay').className = 'overlay';
+    document.getElementById('dialog').className = 'dialog';
+  }
+
+  document.getElementById('configTips').addEventListener('click', openDialog);
+  document.getElementById('dialogClose').addEventListener('click', closeDialog);
+  document.getElementById('overlay').addEventListener('click', closeDialog);
+  document.getElementById('btnBefore').addEventListener('click', function () { mode = 'before'; renderSummary(); closeDialog(); });
+  document.getElementById('btnAfter').addEventListener('click', function () { mode = 'after'; renderSummary(); closeDialog(); });
+
+  renderSummary();
+})();
+</script>
+</body>
+</html>
