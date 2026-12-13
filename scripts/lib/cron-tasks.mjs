@@ -482,8 +482,11 @@ function f_runView(run) {
     // 据此展示「自动退回未完成」行；退回成功或未尝试为 null，界面不显示该行
     bugReturnError: run.bugReturnError || null,
     rerunRounds: (run.rerun && Number.isFinite(Number(run.rerun.rounds))) ? Number(run.rerun.rounds) : 0,
-    // REQ-20261203-003：分支覆盖率（未采集到为 null）与超 2 秒用例清单
-    coverage: (run.coverage && Number.isFinite(Number(run.coverage.branch))) ? run.coverage : null,
+    // REQ-20261203-003：分支覆盖率与超 2 秒用例清单；REQ-20261213-006：任一覆盖率指标采集到即透传，
+    // 界面按各自字段渲染（缺值指标不显示行）
+    coverage: (run.coverage
+      && (Number.isFinite(Number(run.coverage.branch)) || Number.isFinite(Number(run.coverage.line))))
+      ? run.coverage : null,
     slowCases: Array.isArray(run.slowCases) ? run.slowCases : [],
     // REQ-20261211-004 SPEC-04：本轮已登记例外且在合理耗时内的条目（界面「另有 M 条」展示；
     // 随该轮账本落快照，历史轮读自身字段不重算）
@@ -847,9 +850,19 @@ function f_stripQuotes(s) {
 // ---------- 分支覆盖率与用例耗时（REQ-20261203-003 SPEC-03～SPEC-06） ----------
 
 // 私有：从全量测试输出末尾的 node 覆盖率报告解析整卷「all files」行的分支覆盖率百分比
-//（保留两位小数；表列为 文件 | 行% | 分支% | 函数%）。没有覆盖率报告或解析不出返回 null。
+//（保留两位小数；表列为 文件 | 行% | 分支% | 函数%，分支取第二列）。没有覆盖率报告或解析不出返回 null。
 function f_parseBranchCoverage(text) {
   const m = String(text || '').match(/^#\s+all files\s*\|[^|\n]*\|\s*([0-9]+(?:\.[0-9]+)?)/m);
+  if (!m) return null;
+  const v = Number(m[1]);
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+}
+
+// 私有：同一「all files」行解析整卷行覆盖率百分比（REQ-20261213-006 SPEC-01；取第一列，
+// 保留两位小数，与分支覆盖率各自独立解析）。没有覆盖率报告或该列解析不出返回 null，
+// 不影响分支覆盖率的采集。
+function f_parseLineCoverage(text) {
+  const m = String(text || '').match(/^#\s+all files\s*\|\s*([0-9]+(?:\.[0-9]+)?)/m);
   if (!m) return null;
   const v = Number(m[1]);
   return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
@@ -986,27 +999,43 @@ function f_verdictSlowCases(slowCases, exceptions) {
   return { alerts, okList };
 }
 
-// 私有：覆盖率基准——「最近一次成功（status 为 ok）且采集到覆盖率」的运行；失败运行与
-// 未采集覆盖率的运行都跳过，按触发时间倒序向前找（REQ-20261203-003 人工作答 q2）。
-// 没有可比基准返回 null。
-function f_findCoverageBaseline(runs, runId) {
+// 私有：覆盖率基准（按指标独立选取，REQ-20261213-006 SPEC-03）——「最近一次成功（status 为 ok）
+// 且采集到该指标」的运行；失败运行与未采集该指标的运行都跳过，按触发时间倒序向前找
+//（REQ-20261203-003 人工作答 q2）。metric 取 'branch' / 'line'；没有可比基准返回 null。
+function f_findCoverageBaseline(runs, runId, metric) {
   const candidates = (runs || [])
     .filter((r) => r && r.id !== runId && r.status === 'ok'
-      && r.coverage && Number.isFinite(Number(r.coverage.branch)))
+      && r.coverage && Number.isFinite(Number(r.coverage[metric])))
     .sort((a, b) =>
       String(b.triggerAt || b.startedAt || '').localeCompare(String(a.triggerAt || a.startedAt || '')));
   const base = candidates[0] || null;
-  return base ? { runId: base.id, branch: Number(base.coverage.branch) } : null;
+  return base ? { runId: base.id, [metric]: Number(base.coverage[metric]) } : null;
 }
 
 // 私有：本次运行的覆盖率记录（保留两位比较；严格低于基准才判下降告警，相等不算下降）。
-// 未采集到覆盖率返回 null（该运行此后也不会成为其他运行的比较基准）。
-function f_buildCoverage(ledger, run, branch) {
-  if (branch == null) return null;
-  const b = Math.round(Number(branch) * 100) / 100;
-  const baseline = f_findCoverageBaseline(ledger.runs, run.id);
-  const alert = !!baseline && b < Math.round(Number(baseline.branch) * 100) / 100;
-  return { branch: b, baseline, alert };
+// 分支与行两个指标各自独立解析、独立比较、互不影响（REQ-20261213-006 SPEC-01/03）：
+// 哪个指标采集到了就记哪个指标的值与比较结论，两列都解析不出返回 null
+//（该运行此后也不会成为其他运行的比较基准）。
+function f_buildCoverage(ledger, run, branch, line) {
+  if (branch == null && line == null) return null;
+  const coverage = {};
+  if (branch != null) {
+    const b = Math.round(Number(branch) * 100) / 100;
+    const baseline = f_findCoverageBaseline(ledger.runs, run.id, 'branch');
+    const alert = !!baseline && b < Math.round(Number(baseline.branch) * 100) / 100;
+    coverage.branch = b;
+    coverage.baseline = baseline;
+    coverage.alert = alert;
+  }
+  if (line != null) {
+    const l = Math.round(Number(line) * 100) / 100;
+    const lineBaseline = f_findCoverageBaseline(ledger.runs, run.id, 'line');
+    const lineAlert = !!lineBaseline && l < Math.round(Number(lineBaseline.line) * 100) / 100;
+    coverage.line = l;
+    coverage.lineBaseline = lineBaseline;
+    coverage.lineAlert = lineAlert;
+  }
+  return coverage;
 }
 
 // 私有：百分比展示（固定两位小数，如 76.25 / 80.00）
@@ -1014,17 +1043,31 @@ function f_coveragePct(v) {
   return Number(v).toFixed(2);
 }
 
-// 私有：覆盖率摘要一句话（拼进运行 summary 与界面口径一致）：
+// 私有：单指标覆盖率句子（分支 / 行共用同一句式，REQ-20261213-006 SPEC-02）：
 // 有基准且下降 → 「较基准 ◇% 下降 ◇%，告警」；有基准未下降 → 「基准 ◇%，未下降」；
-// 无基准 → 「暂无比较基准」；未采集到 → 「本次未采集到分支覆盖率」。
+// 无基准 → 「暂无比较基准」。
+function f_coverageMetricSentence(label, value, baselineValue, hasBaseline, alert) {
+  if (!hasBaseline) return `${label} ${f_coveragePct(value)}%（暂无比较基准）`;
+  if (alert) {
+    const drop = Math.round((Number(baselineValue) - Number(value)) * 100) / 100;
+    return `${label} ${f_coveragePct(value)}%（较基准 ${f_coveragePct(baselineValue)}% 下降 ${f_coveragePct(drop)}%，告警）`;
+  }
+  return `${label} ${f_coveragePct(value)}%（基准 ${f_coveragePct(baselineValue)}%，未下降）`;
+}
+
+// 私有：覆盖率摘要（拼进运行 summary 与界面口径一致；REQ-20261213-006 SPEC-02）：采集到
+// 行覆盖率时在分支覆盖率句之后用「、」连接追加行覆盖率句，句式与分支覆盖率一致；
+// 未采集到覆盖率报告时摘要保持「本次未采集到分支覆盖率」不变。
 function f_coverageSummaryText(coverage) {
   if (!coverage) return '本次未采集到分支覆盖率';
-  if (!coverage.baseline) return `分支覆盖率 ${f_coveragePct(coverage.branch)}%（暂无比较基准）`;
-  if (coverage.alert) {
-    const drop = Math.round((Number(coverage.baseline.branch) - Number(coverage.branch)) * 100) / 100;
-    return `分支覆盖率 ${f_coveragePct(coverage.branch)}%（较基准 ${f_coveragePct(coverage.baseline.branch)}% 下降 ${f_coveragePct(drop)}%，告警）`;
+  const parts = [];
+  if (Number.isFinite(Number(coverage.branch))) {
+    parts.push(f_coverageMetricSentence('分支覆盖率', coverage.branch, coverage.baseline && coverage.baseline.branch, !!coverage.baseline, !!coverage.alert));
   }
-  return `分支覆盖率 ${f_coveragePct(coverage.branch)}%（基准 ${f_coveragePct(coverage.baseline.branch)}%，未下降）`;
+  if (Number.isFinite(Number(coverage.line))) {
+    parts.push(f_coverageMetricSentence('行覆盖率', coverage.line, coverage.lineBaseline && coverage.lineBaseline.line, !!coverage.lineBaseline, !!coverage.lineAlert));
+  }
+  return parts.length ? parts.join('、') : '本次未采集到分支覆盖率';
 }
 
 // 私有：用例耗时摘要（REQ-20261203-003 SPEC-06；REQ-20261211-004 SPEC-03 改「超过上限」口径：
@@ -2036,10 +2079,11 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // 拿不到回退现有 TAP 解析（SPEC-08）；例外判定按登记当时的清单一次算完（SPEC-03/06：随本轮
   // 账本落快照，登记 / 撤销只影响之后的新轮），告警集与合理例外集分开落账。
   const branchCoverage = f_parseBranchCoverage(countSource);
+  const lineCoverage = f_parseLineCoverage(countSource); // REQ-20261213-006 SPEC-01：行覆盖列独立解析，与分支互不影响
   const durations = sidecarDurations || f_parseCaseDurations(countSource);
   const slowAll = durations.filter((c) => Number.isFinite(c.durationMs) && c.durationMs > 2000);
   const { alerts: slowCases, okList: slowExceptionsOk } = f_verdictSlowCases(slowAll, f_readSlowExceptions(dataDir));
-  const coverage = f_buildCoverage(f_readLedger(dataDir), run, branchCoverage);
+  const coverage = f_buildCoverage(f_readLedger(dataDir), run, branchCoverage, lineCoverage);
   const extras = [f_coverageSummaryText(coverage), f_slowCasesSummaryText(slowCases)].filter(Boolean).join('；');
 
   if (code === 0) {
