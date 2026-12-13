@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261212-002 任务模块布局演示</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --accent: #4f46e5; --accent-soft: rgba(79,70,229,.1);
+    --shadow: 0 1px 3px rgba(20,30,50,.08), 0 4px 14px rgba(20,30,50,.06);
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98b0;
+      --border: #2a3446; --accent-soft: rgba(129,140,248,.14);
+      --ok-bg: #10261d; --ok-text: #4ade80; --info-bg: #14243d; --info-text: #93c5fd;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .topbar { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .topbar h1 { font-size: 15px; margin: 0; }
+  .topbar .tip { color: var(--muted); font-size: 12px; }
+  .runs-view { display: flex; gap: 0; padding: 14px 18px 28px; min-height: calc(100vh - 54px); }
+  /* 左缘竖向导航：对齐需求/发布模块左缘栏（宽约 64px，chips 竖排直排） */
+  .batch-rail {
+    flex: none; width: 64px; display: flex; flex-direction: column; align-items: stretch;
+    gap: 8px; padding: 14px 10px 20px;
+  }
+  .batch-rail button {
+    appearance: none; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 550;
+    color: var(--muted); background: transparent; border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 5px; min-height: 76px;
+    writing-mode: vertical-rl; text-orientation: mixed;
+    display: flex; align-items: center; gap: 4px;
+    transition: border-color .18s ease, color .18s ease, background-color .18s ease;
+  }
+  .batch-rail button:hover { color: var(--text); border-color: var(--muted); }
+  .batch-rail button.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  /* 内容列：全宽卡片（取消 980px 居中上限），内部自上而下：工具行 → 子面板 */
+  .batch-drawer {
+    flex: 1; min-width: 0; display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 12px 18px 26px;
+  }
+  .ws-row { display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12.5px; padding-bottom: 8px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+  .ws-link { color: var(--primary); text-decoration: underline; cursor: pointer; }
+  .panel-title { margin: 2px 0 10px; font-size: 14px; }
+  .notice { border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
+  .notice.info { background: var(--info-bg); color: var(--info-text); }
+  .notice.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .batch-stats { color: var(--muted); margin: 0 0 10px; }
+  .batch-stats b { color: var(--text); }
+  .btn { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.danger { color: #dc2626; border-color: #dc2626; }
+  .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+  /* 二级页签（概况/队列/提示词/记录） */
+  .subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+  .subtabs button { font: inherit; font-size: 12.5px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; }
+  .subtabs button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 18px; margin: 0 0 12px; }
+  .meta-grid label { display: block; color: var(--muted); font-size: 12px; }
+  .status-line { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+  .chip { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: rgba(217,119,6,.14); color: #d97706; font-weight: 600; }
+  pre.prompt { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 220px; overflow: auto; }
+  .queue { list-style: none; margin: 0; padding: 0; }
+  .queue li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px dashed var(--border); font-size: 13px; }
+  .queue li:first-child { border-top: 0; }
+  .cid { color: var(--primary); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .hidden { display: none !important; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+  /* 窄屏：左栏保留、内容贴边占满 */
+  @media (max-width: 720px) {
+    .runs-view { padding: 10px 0 20px; }
+    .batch-drawer { border-left: 0; border-right: 0; border-radius: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <h1>智能体团队看板 · 任务模块（演示）</h1>
+  <span class="tip">REQ-20261212-002 布局演示：左缘竖向导航 + 全宽内容，对齐需求 / 发布模块</span>
+</header>
+
+<main class="runs-view">
+  <!-- SPEC-01：左缘竖向导航，五入口竖排直排，data-bmode 保留 -->
+  <nav class="tabs batch-modes batch-rail" aria-label="任务模块导航">
+    <button type="button" class="tab active" data-bmode="refine">AI 分析</button>
+    <button type="button" class="tab" data-bmode="develop">AI 开发</button>
+    <button type="button" class="tab" data-bmode="summary">AI 总结</button>
+    <button type="button" class="tab" data-bmode="translate">AI 翻译</button>
+    <button type="button" class="tab" data-bmode="cron">定时任务</button>
+  </nav>
+
+  <!-- SPEC-02：内容列全宽卡片（无 980px 居中上限）；SPEC-03：会话链接在内容区顶部右对齐 -->
+  <aside class="batch-drawer" aria-label="任务面板">
+    <div class="ws-row">
+      <a class="ws-link" href="#">去新建 Zcode 会话</a>
+      <a class="ws-link" href="#">去新建 Codex 会话</a>
+    </div>
+
+    <!-- AI 分析（启动态示例） -->
+    <section data-panel="refine">
+      <h4 class="panel-title">AI 分析 loop</h4>
+      <p class="batch-stats">候选：已接受未完善 <b>3</b> 项（每轮实时读取，含本轮新接受的单）</p>
+      <div class="toolbar">
+        <button type="button" class="btn primary" id="refineStart">开始</button>
+        <span class="muted">启动 = 创建任务并复制主调度提示词；条目保持已接受。</span>
+      </div>
+      <ul class="queue">
+        <li><span class="cid">REQ-20261212-002</span><span class="muted">任务模块布局按照需求、发布模块的布局优化</span><span class="muted">待完善</span></li>
+        <li><span class="cid">REQ-20261211-009</span><span class="muted">示例条目标题甲</span><span class="muted">待完善</span></li>
+      </ul>
+    </section>
+
+    <!-- AI 开发（运行态示例，含二级页签） -->
+    <section data-panel="develop" class="hidden">
+      <nav class="subtabs" role="tablist" aria-label="任务分区">
+        <button type="button" class="active" data-pane="overview">概况</button>
+        <button type="button" data-pane="queue">队列</button>
+        <button type="button" data-pane="prompt">提示词</button>
+        <button type="button" data-pane="records">记录</button>
+      </nav>
+      <div data-subpane="overview">
+        <h4 class="panel-title">AI 开发 loop</h4>
+        <div class="status-line"><span class="chip">运行中</span><span class="muted">执行 Agent zcode · 创建 2026-12-13 19:40</span></div>
+        <div class="meta-grid">
+          <div><label>当前条目</label><span class="cid">REQ-20261211-008</span></div>
+          <div><label>子代理会话</label><span>zcode-dev-loop</span></div>
+          <div><label>耗时</label><span>已用时 3 分钟</span></div>
+          <div><label>最后活动</label><span>2026-12-13 19:52</span></div>
+        </div>
+        <div class="toolbar"><button type="button" class="btn danger">终止本轮</button></div>
+        <p class="muted">内容区变宽后：概况信息一行排开，不再像 980px 窄栏那样频繁换行。</p>
+      </div>
+      <div data-subpane="queue" class="hidden">
+        <ul class="queue">
+          <li><span class="cid">REQ-20261210-013</span><span class="muted">示例条目标题乙</span><span>待开发</span></li>
+          <li><span class="cid">BUG-20261210-004</span><span class="muted">示例缺陷标题丙</span><span>待开发</span></li>
+        </ul>
+      </div>
+      <div data-subpane="prompt" class="hidden">
+        <div class="toolbar">
+          <span class="muted">主调度提示词（在本项目的 Agent 会话粘贴发送）：</span>
+          <button type="button" class="btn" id="copyPrompt">复制提示词</button>
+        </div>
+        <pre class="prompt">你是当前项目的 AI 开发调度员，只负责派发与接收短回执。
+每轮新启动一个子代理，按执行规范领取当前队列中最早的一个可实施条目……
+（演示文本）</pre>
+      </div>
+      <div data-subpane="records" class="hidden">
+        <ul class="queue">
+          <li><span class="chip" style="background:rgba(22,163,74,.14);color:#16a34a">已上报</span><span class="cid">REQ-20261210-005</span><span class="muted">run-20261213-1901… · 1 次尝试</span></li>
+          <li><span class="chip" style="background:rgba(100,116,139,.16);color:#64748b">等待中</span><span class="cid">REQ-20261210-013</span><span class="muted">run-20261213-1922…</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- AI 总结（空态示例） -->
+    <section data-panel="summary" class="hidden">
+      <h4 class="panel-title">AI 总结</h4>
+      <div class="notice info">暂无进行中的 AI 总结任务（空态）——到发布模块「文档编写」页点击「AI 总结」启动。</div>
+      <p class="muted">面板内容与现状一致，仅随内容区变宽。</p>
+    </section>
+
+    <!-- AI 翻译（空态示例） -->
+    <section data-panel="translate" class="hidden">
+      <h4 class="panel-title">AI 翻译</h4>
+      <div class="notice info">暂无进行中的 AI 翻译任务（空态）。</div>
+    </section>
+
+    <!-- 定时任务（空态示例） -->
+    <section data-panel="cron" class="hidden">
+      <div class="toolbar">
+        <span class="muted">项目 /mock/project</span>
+        <button type="button" class="btn primary">新建定时任务</button>
+      </div>
+      <div class="notice info">还没有定时任务：定时任务按 cron 表达式到点自动在服务端跑测试并统计覆盖率。（演示空态）</div>
+    </section>
+  </aside>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  // 左缘导航切换：五入口高亮 + 内容面板切换（演示 setBatchMode 的界面部分，不发请求）
+  const rail = document.querySelector('.batch-rail');
+  const panels = document.querySelectorAll('[data-panel]');
+  rail.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-bmode]');
+    if (!btn) return;
+    for (const b of rail.querySelectorAll('[data-bmode]')) b.classList.toggle('active', b === btn);
+    for (const p of panels) p.classList.toggle('hidden', p.dataset.panel !== btn.dataset.bmode);
+  });
+  // AI 开发二级页签切换（演示概况/队列/提示词/记录记忆形态）
+  const subtabs = document.querySelector('.subtabs');
+  subtabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pane]');
+    if (!btn) return;
+    for (const b of subtabs.querySelectorAll('[data-pane]')) b.classList.toggle('active', b === btn);
+    for (const p of document.querySelectorAll('[data-subpane]')) p.classList.toggle('hidden', p.dataset.subpane !== btn.dataset.pane);
+  });
+  // 复制反馈（演示既有 toast 形态）
+  function toast(text) {
+    const el = document.getElementById('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+  document.getElementById('copyPrompt').addEventListener('click', () => toast('已复制提示词；请在当前项目的 Agent 会话粘贴发送'));
+  document.getElementById('refineStart').addEventListener('click', () => toast('已复制主调度提示词（演示）'));
+</script>
+</body>
+</html>
