@@ -5,6 +5,12 @@
 // 覆盖面：检测清单（含「无技能」空态与非技能目录排除）、核对提示词与门禁、回执与清单展示、人工确认持久化、
 // 不进总结 / 翻译、文档合并门禁、合并时应用改动并入库、原文变化时暂停。用例注释格式：用例上方「场景 / 输入 / 预期」；
 // 断言按「预期 1/2/…」逐条注释。
+// 修订（2026-12-14，REQ-20261208-002 授权）：已接受技能建议的应用触发点由「文档合并」改到「文档提交」——
+// 点 ⑤ 提交时发布文档提交在前、技能文档提交紧随其后（相邻两笔），「文档合并」只把两笔提交重放进 main；
+// 校验不过时整个提交失败（发布文档也不提交，REQ-20261208-002 接受时确认的默认做法第 1 条）；
+// 提交不受技能核对门禁限制。SC-SKILL-06 / 07 / 10 / 11 的触发点改为提交（方法名不变，本单 test-cases.md
+// 登记修订依据）；SC-SKILL-05 补「提交不受门禁限制」护栏断言；SC-SKILL-09 / 12 验证的是保留的门禁与
+// 兜底路径（不在 dev 合并被拦、核对门禁），随 SPEC-03 保留不动。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -386,6 +392,11 @@ test('SC-SKILL-05 文档合并前的技能核对门禁', async function test_SC_
   assert.match(await mergeBtn.getAttribute('title'), /还有 1 条建议待确认/, `禁用原因应带待确认条数（实际：${await mergeBtn.getAttribute('title')}）`);
   const refusedPending = await f.environment.http.request('POST', '/api/build/docs/merge', { id: 'BLD-20261008-001' });
   assert.equal(refusedPending.status, 400, `还有待确认建议时合并接口应返回 400（实际：${JSON.stringify(refusedPending)}）`);
+  // 预期 3b（REQ-20261208-002 SPEC-01-1 护栏）：提交不受技能核对门禁限制——还有待确认建议时提交接口照常可用（200），
+  // 且不应用技能文档（待确认建议不是已接受建议）
+  const commitDuringPending = await f.environment.http.request('POST', '/api/build/docs/commit', { id: 'BLD-20261008-001' });
+  assert.equal(commitDuringPending.status, 200, `还有待确认建议时文档提交不应被拦（实际 ${commitDuringPending.status}：${JSON.stringify(commitDuringPending.json)}）`);
+  assert.equal(f_git(['log', 'dev', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 0, '有待确认建议时提交不应应用技能文档');
   // 输入：回到文档与翻译，拒绝这条建议
   await f.page.locator('[data-step="docs"]').click();
   await expect(f.page.locator('#bldDocLangs'), "回到文档与翻译：#bldDocLangs").toBeAttached();
@@ -405,16 +416,21 @@ test('SC-SKILL-05 文档合并前的技能核对门禁', async function test_SC_
 });
 
 /**
- * 场景：文档合并时由看板校验原文并应用已接受的建议，单独提交后随发布文档一起合入本地 main；被拒绝的建议与其他文件不动；重试不重复提交。
- * 输入：【Git】main 基线、当前 dev；【Agent】回执两条（SKILL.md 一条、other 一条）并收尾；【界面】接受第一条、拒绝第二条；点「文档合并入 main」；再点一次「重新执行文档合并」。
- * 预期：提示合并成功；dev 上多一笔「docs: 技能文档 <计划号>」提交；main 头两笔为技能文档提交与发布文档提交；main 里 SKILL.md 已替换、other 的 SKILL.md 与散落 README 未变；重试不新增提交。
- * 单号：REQ-20261201-007 SPEC-06、SPEC-06-3。
+ * 场景：已接受建议的技能文档在「文档提交」时应用——点 ⑤ 提交先产生发布文档提交、紧接单独产生技能文档提交（相邻两笔），
+ * 文件当场写入；被拒绝的建议与范围外文件不动；之后的「文档合并」只把两笔提交重放进 main，不再改写技能文档、不新增技能文档提交；
+ * 发布文档先提交、核对后收尾的旧顺序仍由合并兜底应用（REQ-20261208-002 SPEC-01 / SPEC-03）。
+ * 输入：【Git】main 基线、当前 dev；【Agent】回执两条（SKILL.md 一条、other 一条）并收尾；【界面】接受第一条、拒绝第二条、点 ⑤ 提交；
+ * 进「文档合并」执行并重试；另一个世界先提交后核对再合并（兜底）。
+ * 预期：提交后 dev 头两笔依次为技能文档提交与发布文档提交；SKILL.md 已替换、other 与散落 README 未变；合并前 main 仍是基线；
+ * 合并后 main 头两笔为两笔提交的重放且内容与 dev 一致；重试不新增提交；兜底世界合并时先产生技能文档提交再重放。
+ * 单号：REQ-20261208-002 SPEC-01、SPEC-03。
  */
-test('SC-SKILL-06 文档合并时应用已接受的技能文档修改', async function test_SC_SKILL_06_文档合并时应用已接受的技能文档修改(t) {
-  // 输入：有技能、可合并的世界；文档审核并提交；Agent 回执两条并收尾
+test('SC-SKILL-06 提交时应用已接受的技能文档修改', async function test_SC_SKILL_06_文档合并时应用已接受的技能文档修改(t) {
+  // ---- 世界 A：提交时应用（REQ-20261208-002 新流程） ----
+  // 输入：有技能、可合并的世界；文档全部审核后 Agent 回执两条并收尾
   const f = await f_openMergeable(t);
   const otherBefore = f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_OTHER}`);
-  await f_commitDocs(f);
+  await f_approve(f, f_DEFAULT_FILES);
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   const { runId } = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
   await agent.call(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '过时', '--at', '## 安装', '--orig', f_ORIG, '--new', 'npm i demo', '--note', '安装命令已改名']);
@@ -427,68 +443,103 @@ test('SC-SKILL-06 文档合并时应用已接受的技能文档修改', async fu
   await expect.poll(() => f_pending(f.page), { message: "接受后待处理计数：() => f_pending(f.page)" }).toContain('待处理 1 项');
   await f.page.locator(`[data-skc-reject="${f_OTHER}|0"]`).click();
   await expect.poll(() => f_pending(f.page), { message: "拒绝后待处理计数：() => f_pending(f.page)" }).toContain('待处理 0 项');
-  // 预期 1：确认只是决断，合并前磁盘上的技能文档还没有被改
-  assert.ok(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`).includes(f_ORIG), '合并前不应改写技能文档');
-  // 输入：进入文档合并并执行
+  // 预期 1：决断只是记录，提交前磁盘上的技能文档还没有被改
+  assert.ok(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`).includes(f_ORIG), '提交前不应改写技能文档');
+  // 输入：点 ⑤ 提交（发布文档与技能文档一起落地）
+  await expect(f.page.locator('[data-pf-commit]'), "全部审核后提交按钮就位：[data-pf-commit]").not.toHaveAttribute('aria-disabled', 'true');
+  await f.page.locator('[data-pf-commit]').click();
+  await expect(f.page.locator('#toast'), "提交完成提示：#toast").toContainText('文档已提交');
+  // 预期 2：dev 头两笔相邻提交——发布文档在前、技能文档紧随其后
+  assert.deepEqual(f_git(['log', 'dev', '-2', '--format=%s']).split('\n'), [`docs: 技能文档 ${i_VERSION.id}`, `docs: 发布文档 ${i_VERSION.id}`], '提交后 dev 头两笔应为技能文档提交与发布文档提交（相邻、发布在前）');
+  // 预期 3：接受的 SKILL.md 已替换；被拒绝的 other 与范围外的散落 README 未动
+  const devSkill = f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`);
+  assert.ok(devSkill.includes('npm i demo') && !devSkill.includes(f_ORIG), `提交后 dev 工作区的 SKILL.md 应已替换（实际：${devSkill}）`);
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_OTHER}`), otherBefore, '被拒绝的建议不应改动 other 的 SKILL.md');
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/skills/README.md`), '# 技能目录说明\n', '不在建议范围内的技能目录文件不应变化（期望值与 seed 写入内容全等，含尾换行）');
+  // 预期 4：合并前 main 仍是基线，没有新提交
+  assert.equal(f_git(['log', 'main', '-1', '--format=%s']), '基线', '合并前 main 不应产生新提交');
+  // 输入：进入文档合并并执行（只重放，不再应用）
   await f.page.locator('[data-step="docmerge"]').click();
   await expect(f.page.locator('[data-docs-merge]'), "文档合并按钮就位：[data-docs-merge]").toBeAttached();
   await f.page.locator('[data-docs-merge]').click();
   await expect(f.page.locator('#toast'), "合并完成提示：#toast").toContainText('文档已合并入 main');
-  // 预期 2：dev 上多一笔技能文档提交，主题带计划号
-  assert.equal(f_git(['log', 'dev', '-1', '--format=%s']), `docs: 技能文档 ${i_VERSION.id}`, 'dev 头应为技能文档提交');
-  // 预期 3：main 头两笔依次是技能文档提交与发布文档提交
-  assert.deepEqual(f_git(['log', 'main', '-2', '--format=%s']).split('\n'), [`docs: 技能文档 ${i_VERSION.id}`, `docs: 发布文档 ${i_VERSION.id}`], 'main 头两笔应为技能文档提交与发布文档提交');
-  // 预期 4：main 里 SKILL.md 的原文已替换；被拒绝的 other 与散落 README 未变
+  // 预期 5：main 头两笔为两笔提交的重放；main 内容与 dev 一致
+  assert.deepEqual(f_git(['log', 'main', '-2', '--format=%s']).split('\n'), [`docs: 技能文档 ${i_VERSION.id}`, `docs: 发布文档 ${i_VERSION.id}`], 'main 头两笔应为技能文档提交与发布文档提交的重放');
   const mainSkill = f_git(['show', `main:${f_MAIN}`]);
   assert.ok(mainSkill.includes('npm i demo') && !mainSkill.includes(f_ORIG), `main 里的 SKILL.md 应已替换（实际：${mainSkill}）`);
-  assert.equal(f_git(['show', `main:${f_OTHER}`]), otherBefore.trim(), '被拒绝的建议不应改动 other 的 SKILL.md');
-  assert.equal(f_git(['show', 'main:skills/README.md']), '# 技能目录说明', '不在建议范围内的技能目录文件不应变化');
-  // 预期 5：工作区（dev）上的 SKILL.md 同步更新
-  assert.ok(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`).includes('npm i demo'), '合并后 dev 工作区的 SKILL.md 应已更新');
+  assert.equal(f_git(['show', `main:${f_OTHER}`]), otherBefore.trim(), '被拒绝的建议不应改动 main 里 other 的 SKILL.md');
+  assert.equal(f_git(['show', 'main:skills/README.md']), '# 技能目录说明', '不在建议范围内的文件在 main 也不应变化');
   // 输入：重进文档合并，重试一次（幂等）
   await f_reenter(f, i_VERSION.id, 'docmerge');
   await f.page.locator('[data-docs-merge]').click();
   await expect(f.page.locator('#toast'), "重试合并提示：#toast").toContainText('不重复执行');
-  // 预期 6：重试不新增技能文档提交
-  assert.equal(f_git(['log', 'main', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 1, '重试不应重复产生技能文档提交');
+  // 预期 6：合并与其重试都不新增技能文档提交
+  assert.equal(f_git(['log', 'dev', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 1, '合并不应在 dev 新增技能文档提交');
+  assert.equal(f_git(['log', 'main', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 1, '合并重试不应重复产生技能文档提交');
+
+  // ---- 世界 B：发布文档先提交、核对后收尾——合并兜底应用（REQ-20261208-002 SPEC-03，行为与改动前一致） ----
+  const late = await f_openMergeable(t);
+  await f_commitDocs(late);
+  const lateAgent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+  const lateRun = await lateAgent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
+  await lateAgent.call(['skillscheck', 'issue', lateRun.runId, '--file', f_MAIN, '--type', '过时', '--at', '## 安装', '--orig', f_ORIG, '--new', 'npm i demo']);
+  await lateAgent.call(['skillscheck', 'done', lateRun.runId, '--summary', '发现 1 处问题']);
+  await f_reenter(late, i_VERSION.id, 'docs');
+  await late.page.locator(`[data-skc-accept="${f_MAIN}|0"]`).click();
+  await expect.poll(() => f_pending(late.page), { message: "兜底世界接受后待处理计数：() => f_pending(late.page)" }).toContain('待处理 0 项');
+  // 预期 7：提交发生在核对收尾之前——此时 dev 只有发布文档提交、没有技能文档提交
+  assert.equal(f_git(['log', 'dev', '-1', '--format=%s']), `docs: 发布文档 ${i_VERSION.id}`, '兜底世界提交时 dev 头应为发布文档提交');
+  assert.equal(f_git(['log', 'dev', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 0, '兜底世界提交时不应有技能文档提交');
+  await late.page.locator('[data-step="docmerge"]').click();
+  await expect(late.page.locator('[data-docs-merge]'), "兜底世界文档合并按钮就位：[data-docs-merge]").toBeAttached();
+  await late.page.locator('[data-docs-merge]').click();
+  await expect(late.page.locator('#toast'), "兜底世界合并完成提示：#toast").toContainText('文档已合并入 main');
+  // 预期 8：合并时先应用——dev 头为技能文档提交，main 头两笔为重放，SKILL.md 已替换
+  assert.equal(f_git(['log', 'dev', '-1', '--format=%s']), `docs: 技能文档 ${i_VERSION.id}`, '兜底世界合并应在 dev 产生技能文档提交');
+  assert.deepEqual(f_git(['log', 'main', '-2', '--format=%s']).split('\n'), [`docs: 技能文档 ${i_VERSION.id}`, `docs: 发布文档 ${i_VERSION.id}`], '兜底世界 main 头两笔应为技能文档提交与发布文档提交');
+  assert.ok(f_git(['show', `main:${f_MAIN}`]).includes('npm i demo'), '兜底世界 main 里的 SKILL.md 应已替换');
 });
 
 /**
- * 场景：核对之后技能文档被人改过，原文片段对不上——合并暂停，不写任何文件、不产生提交，建议标为过期并提示重新核对。
- * 输入：【Agent】回执一条并收尾；【文件】人工改写 SKILL.md 使原文片段消失；【界面】接受该建议；点「文档合并入 main」。
- * 预期：合并失败提示含「原文已变化」与目标文件；SKILL.md 保持人工修改后的内容；dev / main 没有技能文档提交；建议卡状态「过期」。
- * 单号：REQ-20261201-007 SPEC-06-1。
+ * 场景：已接受建议的原文在提交时对不上——「提交」整体失败：发布文档也不提交、技能文档不写不提交，
+ * 建议标为过期并提示重新核对，处理后可重新提交（REQ-20261208-002 SPEC-02；默认做法第 1 条：不产生半完成状态）。
+ * 输入：【Agent】回执一条；【文件】人工改写 SKILL.md 使原文片段消失；【Agent】收尾；【界面】接受该建议后点 ⑤ 提交。
+ * 预期：提交失败提示含「原文已变化」、目标文件与「重新核对」；SKILL.md 保持人工修改后的内容；
+ * dev 上既没有发布文档提交也没有技能文档提交；建议卡状态「过期」。
+ * 单号：REQ-20261208-002 SPEC-02。
  */
-test('SC-SKILL-07 原文已变化时暂停应用', async function test_SC_SKILL_07_原文已变化时暂停应用(t) {
-  // 输入：有技能、可合并的世界；文档审核并提交；Agent 回执一条并收尾
+test('SC-SKILL-07 原文已变化时提交整体暂停', async function test_SC_SKILL_07_原文已变化时暂停应用(t) {
+  // 输入：有技能、可合并的世界；文档全部审核；Agent 回执一条
   const f = await f_openMergeable(t);
-  await f_commitDocs(f);
+  await f_approve(f, f_DEFAULT_FILES);
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   const { runId } = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
   await agent.call(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '过时', '--at', '## 安装', '--orig', f_ORIG, '--new', 'npm i demo']);
-  await agent.call(['skillscheck', 'done', runId, '--summary', '发现 1 处问题']);
-  // 输入：人工在外部把 SKILL.md 改掉（原文片段不复存在）
+  // 输入：人工在外部把 SKILL.md 改掉（原文片段不复存在），核对随后收尾
   const edited = `# demo 技能\n\n## 安装\n\nnpm install @demo/cli\n`;
   f.environment.fs.writeTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`, edited);
+  await agent.call(['skillscheck', 'done', runId, '--summary', '发现 1 处问题']);
   await f_reenter(f, i_VERSION.id, 'docs');
   assert.equal(await f_cards(f.page).count(), 1, '应显示一条建议');
   await f.page.locator(`[data-skc-accept="${f_MAIN}|0"]`).click();
   await expect.poll(() => f_pending(f.page), { message: "接受后待处理计数：() => f_pending(f.page)" }).toContain('待处理 0 项');
-  // 输入：执行文档合并
-  await f.page.locator('[data-step="docmerge"]').click();
-  await expect(f.page.locator('[data-docs-merge]'), "文档合并按钮就位：[data-docs-merge]").toBeAttached();
-  await f.page.locator('[data-docs-merge]').click();
-  await expect(f.page.locator('#toast'), "合并失败提示：#toast").toContainText('原文已变化');
-  // 预期 1：提示点名目标文件并要求重新核对
-  assert.match(await f.page.locator('#toast').innerText(), new RegExp(f_MAIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '暂停提示应点名原文变化的文件');
-  assert.match(await f.page.locator('#toast').innerText(), /重新核对/, '暂停提示应要求重新核对');
-  // 预期 2：文件保持人工修改后的内容，dev / main 都没有技能文档提交
+  // 输入：点 ⑤ 提交
+  await expect(f.page.locator('[data-pf-commit]'), "提交按钮就位：[data-pf-commit]").not.toHaveAttribute('aria-disabled', 'true');
+  await f.page.locator('[data-pf-commit]').click();
+  await expect(f.page.locator('#toast'), "提交结果提示：#toast").toBeVisible();
+  const toastText = await f.page.locator('#toast').innerText();
+  // 预期 1：整体失败——提示含「原文已变化」、点名文件并要求重新核对
+  assert.ok(toastText.includes('原文已变化'), `原文校验失败时提交应整体失败并提示原文已变化（实际提示：${toastText}）`);
+  assert.ok(toastText.includes(f_MAIN), `暂停提示应点名原文变化的文件（实际提示：${toastText}）`);
+  assert.match(toastText, /重新核对/, `暂停提示应要求重新核对（实际提示：${toastText}）`);
+  // 预期 2：发布文档也不提交（默认做法第 1 条：校验不过连发布文档一起拦下）
+  assert.equal(f_git(['log', 'dev', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 发布文档')).length, 0, '技能校验失败时发布文档也不应提交');
+  // 预期 3：文件保持人工修改后的内容，dev / main 都没有技能文档提交
   assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`), edited, '原文变化时不应覆盖人工修改');
   assert.equal(f_git(['log', 'dev', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 0, '暂停时 dev 不应有技能文档提交');
   assert.equal(f_git(['log', 'main', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 0, '暂停时 main 不应有技能文档提交');
-  // 预期 3：建议卡标为过期
-  await f.page.locator('[data-step="docs"]').click();
-  await expect(f.page.locator('#bldDocLangs'), "回到文档与翻译：#bldDocLangs").toBeAttached();
+  // 预期 4：建议卡标为过期
+  await f_reenter(f, i_VERSION.id, 'docs');
   assert.match(await f_cards(f.page).nth(0).innerText(), /过期/, '原文变化的建议应标为过期');
 });
 
@@ -593,18 +644,21 @@ test('SC-SKILL-09 中断门禁与重试新一轮不带入旧决断', async funct
 });
 
 /**
- * 场景：原文片段在文件里出现不止一次时无法定位替换处——合并整批暂停，不写任何文件、不产生提交，建议标为过期。
- * 输入：【文件】把 SKILL.md 改成原文出现两次；【Agent】回执一条该原文的过时建议并收尾；【界面】接受后点「文档合并入 main」。
- * 预期：提示含「原文已变化」、目标文件与「重新核对」；SKILL.md 保持两处原文不被改写；dev / main 无技能文档提交；建议卡「过期」。
- * 单号：REQ-20261201-007 SPEC-06-1（原文出现多次补分支）。
+ * 场景：原文片段在文件里出现不止一次时无法定位替换处——「提交」整批停下（REQ-20261208-002 SPEC-02）：
+ * 发布文档也不提交、不写任何文件、不产生提交，建议标为过期。
+ * 输入：【文件】把 SKILL.md 改成原文出现两次；【界面】全部审核；【Agent】回执一条该原文的过时建议并收尾；
+ * 【界面】接受后点 ⑤ 提交。
+ * 预期：提示含「原文已变化」、目标文件与「重新核对」；SKILL.md 保持两处原文不被改写；dev 无发布文档与技能文档提交；
+ * main 无技能文档提交；建议卡「过期」。
+ * 单号：REQ-20261208-002 SPEC-02（原文出现多次补分支）。
  */
-test('SC-SKILL-10 原文片段出现多次时暂停应用', async function test_SC_SKILL_10_原文片段出现多次时暂停应用(t) {
-  // 输入：可合并世界；先人工把 SKILL.md 改成原文出现两次，再提交发布文档
+test('SC-SKILL-10 原文片段出现多次时提交整体暂停', async function test_SC_SKILL_10_原文片段出现多次时暂停应用(t) {
+  // 输入：可合并世界；先人工把 SKILL.md 改成原文出现两次
   const f = await f_openMergeable(t);
   const edited = `# demo 技能\n\n## 安装\n\n${f_ORIG}\n\n## 校验\n\n${f_ORIG}\n`;
   f.environment.fs.writeTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`, edited);
-  await f_commitDocs(f);
-  // 输入：Agent 回执一条以该原文为片段的建议并收尾
+  // 输入：全部审核；Agent 回执一条以该原文为片段的建议并收尾
+  await f_approve(f, f_DEFAULT_FILES);
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   const { runId } = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
   await agent.call(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '过时', '--at', '## 安装', '--orig', f_ORIG, '--new', 'npm i demo']);
@@ -612,63 +666,72 @@ test('SC-SKILL-10 原文片段出现多次时暂停应用', async function test_
   await f_reenter(f, i_VERSION.id, 'docs');
   await f.page.locator(`[data-skc-accept="${f_MAIN}|0"]`).click();
   await expect.poll(() => f_pending(f.page), { message: "接受后待处理计数：() => f_pending(f.page)" }).toContain('待处理 0 项');
-  // 输入：执行文档合并
-  await f.page.locator('[data-step="docmerge"]').click();
-  await expect(f.page.locator('[data-docs-merge]'), "文档合并按钮就位：[data-docs-merge]").toBeAttached();
-  await f.page.locator('[data-docs-merge]').click();
-  await expect(f.page.locator('#toast'), "合并暂停提示：#toast").toContainText('原文已变化');
-  // 预期 1：提示点名目标文件并要求重新核对
-  assert.match(await f.page.locator('#toast').innerText(), new RegExp(f_MAIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '暂停提示应点名原文出现多次的文件');
-  assert.match(await f.page.locator('#toast').innerText(), /重新核对/, '暂停提示应要求重新核对');
-  // 预期 2：两处原文都保持原样，dev / main 都没有技能文档提交
+  // 输入：点 ⑤ 提交
+  await expect(f.page.locator('[data-pf-commit]'), "提交按钮就位：[data-pf-commit]").not.toHaveAttribute('aria-disabled', 'true');
+  await f.page.locator('[data-pf-commit]').click();
+  await expect(f.page.locator('#toast'), "提交结果提示：#toast").toBeVisible();
+  const toastText = await f.page.locator('#toast').innerText();
+  // 预期 1：整批停下——提示含「原文已变化」、点名文件并要求重新核对
+  assert.ok(toastText.includes('原文已变化'), `原文出现多次时提交应整批停下并提示原文已变化（实际提示：${toastText}）`);
+  assert.ok(toastText.includes(f_MAIN), `暂停提示应点名原文出现多次的文件（实际提示：${toastText}）`);
+  assert.match(toastText, /重新核对/, `暂停提示应要求重新核对（实际提示：${toastText}）`);
+  // 预期 2：两处原文都保持原样，dev 没有发布文档与技能文档提交，main 没有技能文档提交
   assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`), edited, '原文出现多次时不应改写文件');
+  assert.equal(f_git(['log', 'dev', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 发布文档')).length, 0, '技能校验失败时发布文档也不应提交');
   assert.equal(f_git(['log', 'dev', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 0, '暂停时 dev 不应有技能文档提交');
   assert.equal(f_git(['log', 'main', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 0, '暂停时 main 不应有技能文档提交');
   // 预期 3：建议卡标为过期
-  await f.page.locator('[data-step="docs"]').click();
-  await expect(f.page.locator('#bldDocLangs'), "回到文档与翻译：#bldDocLangs").toBeAttached();
+  await f_reenter(f, i_VERSION.id, 'docs');
   assert.match(await f_cards(f.page).nth(0).innerText(), /过期/, '原文出现多次的建议应标为过期');
 });
 
 /**
- * 场景：缺失类建议在合并时落盘——--at 指定的行恰好出现一次时插入其后；--at 为空时追加到文末。
- * 输入：【Agent】回执两条缺失建议（一条 --at「## 上报」、一条 --at 为空）并收尾；【界面】全部采纳后点「文档合并入 main」。
- * 预期：合并成功；dev 工作区与 main 里的 SKILL.md 在「## 上报」行后插入第一条替换文字、文末追加第二条；
- * 原有过时写法不受影响；dev / main 各有一笔「docs: 技能文档 <计划号>」提交且 main 头两笔顺序正确。
- * 单号：REQ-20261201-007 SPEC-06（缺失类建议落盘补分支）。
+ * 场景：缺失类建议在「文档提交」时落盘——--at 指定的行恰好出现一次时插入其后；--at 为空时追加到文末；
+ * 随后的「文档合并」只重放，不再改写（REQ-20261208-002 SPEC-01 缺失类分支）。
+ * 输入：【界面】全部审核；【Agent】回执两条缺失建议（一条 --at「## 上报」、一条 --at 为空）并收尾；
+ * 【界面】全部采纳后点 ⑤ 提交；进「文档合并」执行。
+ * 预期：提交后 dev 工作区与 dev 头两笔提交就位（技能文档在前一笔是发布文档）；合并后 main 与 dev 内容一致、
+ * 头两笔为重放；合并不新增技能文档提交。
+ * 单号：REQ-20261208-002 SPEC-01（缺失类建议落盘补分支）。
  */
-test('SC-SKILL-11 缺失类建议合并时按位置插入或追加', async function test_SC_SKILL_11_缺失类建议合并时按位置插入或追加(t) {
-  // 输入：可合并世界；文档提交；Agent 回执两条缺失建议（一条带位置、一条不带）并收尾
+test('SC-SKILL-11 缺失类建议提交时按位置插入或追加', async function test_SC_SKILL_11_缺失类建议合并时按位置插入或追加(t) {
+  // 输入：可合并世界；全部审核；Agent 回执两条缺失建议（一条带位置、一条不带）并收尾
   const f = await f_openMergeable(t);
-  await f_commitDocs(f);
+  await f_approve(f, f_DEFAULT_FILES);
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   const { runId } = await agent.json(['skillscheck', 'start', '--id', i_VERSION.id]);
   await agent.call(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '缺失', '--at', '## 上报', '--orig', '', '--new', '运行 atb report 回执进度。', '--note', '本版新增上报说明']);
   await agent.call(['skillscheck', 'issue', runId, '--file', f_MAIN, '--type', '缺失', '--at', '', '--orig', '', '--new', '文末补充：联系看板管理员。']);
   await agent.call(['skillscheck', 'done', runId, '--summary', '发现 2 处缺失']);
   await f_reenter(f, i_VERSION.id, 'docs');
-  // 输入：全部采纳后执行文档合并
+  // 输入：全部采纳后点 ⑤ 提交
   await f.page.locator('[data-skc-accept-all]').click();
   await expect.poll(() => f_pending(f.page), { message: "全部采纳后待处理计数：() => f_pending(f.page)" }).toContain('待处理 0 项');
+  await expect(f.page.locator('[data-pf-commit]'), "提交按钮就位：[data-pf-commit]").not.toHaveAttribute('aria-disabled', 'true');
+  await f.page.locator('[data-pf-commit]').click();
+  await expect(f.page.locator('#toast'), "提交完成提示：#toast").toContainText('文档已提交');
+  // 预期 1：dev 工作区文件——「## 上报」行后插入第一条；原文「npm install demo」不受影响；第二条追加到文末
+  const expected = `# demo 技能\n\n## 安装\n\n${f_ORIG}\n\n## 上报\n运行 atb report 回执进度。\n文末补充：联系看板管理员。\n`;
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`), expected, '缺失类建议应在提交时按 --at 插入其后、--at 为空追加文末');
+  // 预期 2：dev 头两笔为技能文档提交与发布文档提交（相邻、发布在前）
+  assert.deepEqual(f_git(['log', 'dev', '-2', '--format=%s']).split('\n'), [`docs: 技能文档 ${i_VERSION.id}`, `docs: 发布文档 ${i_VERSION.id}`], '提交后 dev 头两笔应为技能文档提交与发布文档提交');
+  // 输入：执行文档合并（只重放）
   await f.page.locator('[data-step="docmerge"]').click();
   await expect(f.page.locator('[data-docs-merge]'), "文档合并按钮就位：[data-docs-merge]").toBeAttached();
   await f.page.locator('[data-docs-merge]').click();
   await expect(f.page.locator('#toast'), "合并完成提示：#toast").toContainText('文档已合并入 main');
-  // 预期 1：dev 工作区文件——「## 上报」行后插入第一条；原文「npm install demo」不受影响；第二条追加到文末
-  const expected = `# demo 技能\n\n## 安装\n\n${f_ORIG}\n\n## 上报\n运行 atb report 回执进度。\n文末补充：联系看板管理员。\n`;
-  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_MAIN}`), expected, '缺失类建议应按 --at 插入其后、--at 为空追加文末');
-  // 预期 2：main 里的文件与 dev 工作区一致
+  // 预期 3：main 里的文件与 dev 工作区一致，头两笔为重放；合并不在 dev 新增技能文档提交
   assert.equal(f_git(['show', `main:${f_MAIN}`]), expected.trim(), 'main 里的 SKILL.md 应带同样的插入与追加结果');
-  // 预期 3：dev 头为技能文档提交，main 头两笔为技能文档提交与发布文档提交
-  assert.equal(f_git(['log', 'dev', '-1', '--format=%s']), `docs: 技能文档 ${i_VERSION.id}`, 'dev 头应为技能文档提交');
-  assert.deepEqual(f_git(['log', 'main', '-2', '--format=%s']).split('\n'), [`docs: 技能文档 ${i_VERSION.id}`, `docs: 发布文档 ${i_VERSION.id}`], 'main 头两笔应为技能文档提交与发布文档提交');
+  assert.deepEqual(f_git(['log', 'main', '-2', '--format=%s']).split('\n'), [`docs: 技能文档 ${i_VERSION.id}`, `docs: 发布文档 ${i_VERSION.id}`], 'main 头两笔应为技能文档提交与发布文档提交的重放');
+  assert.equal(f_git(['log', 'dev', '--format=%s']).split('\n').filter((s) => s.startsWith('docs: 技能文档')).length, 1, '合并不应在 dev 新增技能文档提交');
 });
 
 /**
  * 场景：有已接受建议但当前分支不是 dev——合并在写任何文件前被拦下，提示切回 dev 且不自动切分支。
  * 输入：【Git】文档提交后把当前分支切到 feature-x；【界面】接受一条建议后点「文档合并入 main」。
  * 预期：提示含「不在 dev」并点名当前分支；SKILL.md 保持原文；dev / main 都没有技能文档提交（无部分落盘，可切回 dev 重试）。
- * 单号：REQ-20261201-007 SPEC-06-4。
+ * 单号：REQ-20261201-007 SPEC-06-4；REQ-20261208-002 完善轮核对：本例提交发生在核对收尾之前，合并走的是
+ * 保留的兜底应用路径（REQ-20261208-002 SPEC-03），不在 dev 分支的拦截继续成立，用例保留不动。
  */
 test('SC-SKILL-12 不在 dev 分支时合并被拦', async function test_SC_SKILL_12_不在dev分支时合并被拦(t) {
   // 输入：可合并世界；文档提交；Agent 回执一条并收尾；人工接受
