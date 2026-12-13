@@ -2579,6 +2579,11 @@ ${langsField}
     const skcHeadHtml = skc.hasSkills
       ? `<div class="bld-skills-head"><span class="bld-skills-title">技能及配套文档 · 共 ${skcSkillsCount} 个技能 · ${skc.docs.length} 份文档</span>${skcCheckBtn}</div>`
       : `<div class="bld-skills-head"><span class="bld-skills-title">技能及配套文档</span></div>`;
+    // REQ-20261208-002 SPEC-06：应用说明行（有技能文档时常驻显示）——如实告知应用时机已从
+    //「文档合并」改到「点「提交」」，提交前即可见
+    const skcApplyNoteHtml = skc.hasSkills
+      ? '<p class="muted small bld-skills-apply-note" role="note">已接受的建议将在点「提交」时写入文件并提交</p>'
+      : '';
     // 运行状态行：进行中（已回执 N 条）/ 已完成 / 中断（原因 + 重试）；「待处理 N 项」在有核对运行时常驻
     const skcStatusHtml = (() => {
       if (!skcRun || !skcPhase) return skc.hasSkills ? '<p class="muted small bld-skc-status" role="status">尚未核对：点击「AI 技能核对」复制提示词并交给 AI Agent，结果自动回显到本区</p>' : '';
@@ -2597,6 +2602,18 @@ ${langsField}
       const label = state === 'accepted' ? '已接受' : state === 'rejected' ? '已拒绝' : state === 'stale' ? '过期' : '待处理';
       return `<span class="st ${cls} bld-skc-state" title="${label}"><i class="st-ico" aria-hidden="true">${state === 'accepted' ? '✔' : state ? '●' : '◐'}</i>${label}</span>`;
     };
+    // REQ-20261208-002 SPEC-06：提交成功后「已接受」升级为「已应用」（绿色 ✔，与「已接受」同色
+    // 系）并追加技能文档提交短号（8 位等宽）；判定 = 这条已接受建议属于当前已应用的核对轮次
+    //（plan.version.docsSkills.runId 与最新一轮 runId 相同）。新一轮未应用的建议仍显示「已接受」。
+    const skcApplied = pf.plan?.version?.docsSkills || null;
+    const skcAppliedChip = (x) => {
+      const appliedNow = skcApplied && skcApplied.commitHash
+        && skcRun && skcApplied.runId === skcRun.runId
+        && x.decision === 'accepted';
+      if (!appliedNow) return null;
+      const hash = String(skcApplied.commitHash).slice(0, 8);
+      return `<span class="st st-ok bld-skc-state" title="已应用"><i class="st-ico" aria-hidden="true">✔</i>已应用 <code data-i18n-skip>${i_esc(hash)}</code></span>`;
+    };
     // 建议卡：类型章 / 位置 / 目标文件 / 状态章 + 说明 + 修改前后差异（默认展开，可折叠）+ 接受 / 拒绝
     const skcIssues = (skcRun?.issues || []);
     const skcCardsHtml = skcIssues.map((x) => {
@@ -2605,7 +2622,7 @@ ${langsField}
       const busy = pf.skcBusy ? ' disabled' : '';
       const acts = dec ? '' : `
               <div class="bld-skc-acts">
-                <button type="button" class="btn small primary" data-skc-accept="${i_esc(key)}"${skcPhase === 'done' ? busy : ' disabled'} title="记录为接受：文档合并时校验原文片段恰好出现一次后替换写入并提交（现在不改文件）">接受</button>
+                <button type="button" class="btn small primary" data-skc-accept="${i_esc(key)}"${skcPhase === 'done' ? busy : ' disabled'} title="记录为接受：点「提交」时校验原文片段恰好出现一次后写入并提交（现在不改文件）">接受</button>
                 <button type="button" class="btn small" data-skc-reject="${i_esc(key)}"${skcPhase === 'done' ? busy : ' disabled'} title="记录为拒绝：技能文档保持原样">拒绝</button>
               </div>`;
       const diffHtml = x.orig || x.new
@@ -2623,16 +2640,16 @@ ${langsField}
                 <span class="bld-skc-type bld-skc-type-${x.type === '缺失' ? 'missing' : 'outdated'}">${i_esc(x.type)}</span>
                 <span class="bld-skc-at" data-i18n-skip>${i_esc(x.at || '（无位置）')}</span>
                 <code class="bld-skc-file" data-i18n-skip>${i_esc(x.file)}</code>
-                ${skcStateChip(dec)}
+                ${skcAppliedChip(x) || skcStateChip(dec)}
               </div>
               ${x.note ? `<p class="bld-skc-note" data-i18n-skip>${i_esc(x.note)}</p>` : ''}
               ${diffHtml}
-              ${dec === 'stale' ? '<p class="muted small" role="note">原文片段在核对后已变化：合并已暂停，请重新核对。</p>' : ''}
+              ${dec === 'stale' ? '<p class="muted small" role="note">原文片段在核对后已变化：提交已暂停，请重新核对。</p>' : ''}
               ${acts}
             </li>`;
     }).join('');
     const skcBodyHtml = skcIssues.length
-      ? `<ul class="bld-skc-list">${skcCardsHtml}</ul>${skcPhase === 'done' && skc.pending > 0 ? '<p class="bld-skc-foot"><button type="button" class="btn small" data-skc-accept-all title="把剩余未决断的建议全部记为接受（不改变磁盘文件，应用发生在文档合并时）">全部采纳建议</button></p>' : ''}`
+      ? `<ul class="bld-skc-list">${skcCardsHtml}</ul>${skcPhase === 'done' && skc.pending > 0 ? '<p class="bld-skc-foot"><button type="button" class="btn small" data-skc-accept-all title="把剩余未决断的建议全部记为接受（不改变磁盘文件，应用发生在点「提交」时）">全部采纳建议</button></p>' : ''}`
       : '';
     const skcPromptBox = pf.skillsPrompt
       ? `<details class="bld-docs-prompt-box">
@@ -2644,6 +2661,7 @@ ${langsField}
     const skillsBlockHtml = `
         <section class="bld-docs-skills" aria-label="技能及配套文档">
           ${skcHeadHtml}
+          ${skcApplyNoteHtml}
           ${skcRowsHtml}
           ${skcStatusHtml}
           ${skcPromptBox}

@@ -1940,7 +1940,7 @@ function f_createBuildActions(components) {
     const phase = check?.phase || null;
     const missing = plan ? normalizeFlowEval(plan).defaultFiles.filter((f) => !f.single && f.state !== 'reviewed') : [];
     let disabled = false;
-    let reason = '复制 AI 技能核对提示词：以已审核的发布文档为口径，只读核对技能及配套文档；建议回执到本区，逐条接受或拒绝后在「文档合并」时应用';
+    let reason = '复制 AI 技能核对提示词：以已审核的发布文档为口径，只读核对技能及配套文档；建议回执到本区，逐条接受或拒绝后在点「提交」时应用';
     if (phase === 'running') {
       disabled = true;
       reason = 'AI 技能核对进行中：提示词已交给 AI Agent，建议经 atb skillscheck 逐条回执，本页自动刷新';
@@ -1998,7 +1998,7 @@ function f_createBuildActions(components) {
   }
 
   // 建议决断（接受 / 拒绝单条；all=true 为「全部采纳建议」）：只记录决断，不改磁盘文件
-  //（应用发生在文档合并时）；成功后用服务端视图整体替换（计数 / 状态章 / 行状态同步）。
+  //（应用发生在点「提交」时，REQ-20261208-002）；成功后用服务端视图整体替换（计数 / 状态章 / 行状态同步）。
   async function decideSkillsSuggestion(file, idx, decision, all = false) {
     if (blockPublished(selVersion())) return;
     const v = selVersion();
@@ -2319,7 +2319,9 @@ function f_createBuildActions(components) {
     if (!pf || pf.busy || !state.project || pf.phase !== 'ready') return;
     // aria-disabled 按钮（HTML disabled 不派发 click）：点击给真实缺口反馈
     const flowEval = normalizeFlowEval(pf.plan || {});
-    if (pf.plan?.docs?.overall === 'committed' && pf.plan?.docs?.commitHash) {
+    // REQ-20261208-002 SPEC-05：发布文档已提交但最新一轮核对还有未应用的已接受建议时不再短路
+    //（重新提交应用这一轮）；已应用轮次（SPEC-04）维持既有短路提示
+    if (pf.plan?.docs?.overall === 'committed' && pf.plan?.docs?.commitHash && !skillsApplyPending(pf.plan)) {
       toast(`已提交到本地 dev 分支（${short(pf.plan.docs.commitHash)}）：满足「合并入 main」前置`);
       return;
     }
@@ -2343,10 +2345,14 @@ function f_createBuildActions(components) {
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error || `提交失败（${r.status}）`);
+      // REQ-20261208-002 SPEC-01/06：提交成功提示仍含「文档已提交」，带技能文档应用的提交短号
+      const skcShort = data.skillsCommit?.commitHash ? String(data.skillsCommit.commitHash).slice(0, 8) : null;
       pf.commitMsg = data.noop
-        ? '文档没有变化，未制造空提交'
-        : `已提交到本地 dev 分支（${String(data.commitHash || '').slice(0, 12)}；范围：${(data.files || []).join('、')}）`;
-      toast(data.noop ? '文档无变化，未空提交' : `✓ 文档已提交到本地 dev 分支（${String(data.commitHash || '').slice(0, 8)}）`);
+        ? `文档没有变化，未制造空提交${skcShort ? `；技能文档已应用（${skcShort}）` : ''}`
+        : `已提交到本地 dev 分支（${String(data.commitHash || '').slice(0, 12)}；范围：${(data.files || []).join('、')}）${skcShort ? `；技能文档已应用（${skcShort}）` : ''}`;
+      toast(data.noop
+        ? `文档无变化，未空提交${skcShort ? `；技能文档已应用（${skcShort}）` : ''}`
+        : `✓ 文档已提交到本地 dev 分支（${String(data.commitHash || '').slice(0, 8)}）${skcShort ? `；技能文档已应用（${skcShort}）` : ''}`);
       await Promise.all([ensurePublishPlan(true), refresh()]);
     } catch (e) {
       pf.commitMsg = `提交失败：${e.message}（内容已保留，可重试）`;
@@ -3391,11 +3397,24 @@ function f_createBuildActions(components) {
     else reason=`AI 翻译未解锁：默认语言尚缺 ${gap.length} 个文件审核（\n${gap.map((m,i)=>`${m.file}（${DOCS_FLOW_LABEL[m.state]||m.state}）${i<gap.length-1?'、':''}`).join('\n')}\n）`;
     return {ready:true,running:false,can,reason,label};
   }
+  // REQ-20261208-002 SPEC-05（纯函数）：最新一轮技能核对已收尾、决断齐、还有已接受建议，且这一轮
+  // 尚未应用（无 docsSkills 记录，或 docsSkills.runId 不是这一轮）→ true。此时发布文档虽已提交，
+  // 「提交」按钮仍保持可点（重新提交应用这一轮），不进入「⑤ 已提交 ✓」终态。
+  function skillsApplyPending(plan) {
+    const c = plan?.skillsCheck || null;
+    if (!c || c.phase !== 'done') return false;
+    const applied = plan?.version?.docsSkills || null;
+    if (applied && applied.commitHash && applied.runId === c.runId) return false;
+    return (c.issues || []).some((x) => x.decision === 'accepted');
+  }
   function commitControls(pf) {
     if(!pf?.plan)return {ready:false};const flow=normalizeFlowEval(pf.plan),committed=pf.plan.docs?.overall==='committed'&&pf.plan.docs?.commitHash,missing=flow.missing||[],ok=flow.canCommit===true;
     // BUG-20261208-001：缺口清单改多行拼接（同 translationControls——首行前缀 + 逐文件一行，
     // 每行独立整词命中，收尾无括号与原句一致）
-    return {ready:true,committed,busy:pf.busy,ok,reason:ok?'把语言集内文档与 LICENSE.md 提交到本地 dev 分支（pathspec 限定，不夹带业务源码）':`还需 ${missing.length} 个文件通过审查：\n${missing.map((m,i)=>`${m.file}（${DOCS_FLOW_LABEL[m.state]||m.state}）${i<missing.length-1?'、':''}`).join('\n')}`};
+    // REQ-20261208-002 SPEC-05：发布文档已提交但最新一轮核对还有未应用的已接受建议 → 不按
+    // 「已提交」终态处理（重新提交应用这一轮；SPEC-04 已应用轮次回到终态禁用）
+    const committedFinal = committed && !skillsApplyPending(pf.plan);
+    return {ready:true,committed:committedFinal,busy:pf.busy,ok,reason:ok?'把语言集内文档与 LICENSE.md 提交到本地 dev 分支（pathspec 限定，不夹带业务源码）':`还需 ${missing.length} 个文件通过审查：\n${missing.map((m,i)=>`${m.file}（${DOCS_FLOW_LABEL[m.state]||m.state}）${i<missing.length-1?'、':''}`).join('\n')}`};
   }
   // REQ-20261127-003：npm 发布项目（package.json 配置 publishConfig.registry）主按钮显示
   //「发布到 npm」；结果待核对（超时后查询未确认）时禁用发布并就近说明——确认前不重复提交。
