@@ -32,8 +32,14 @@ ok 2 - SC-02 超时限终止的结论点名命令/工作区/阶段/时限且现�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T09:19:28.749Z · /Users/adichou/Documents/src/agent-team-board · 788d3891ec3edd0abb34c2a39f2cc61bef4d00eb · `node --test --test-name-pattern ^(?:SC-01 超过固定 300 秒上限的 lint 正常完成并继续合回|SC-02 超时限终止的结论点名命令/工作区/阶段/时限且现场可重试)$ scripts/tests/ui/tasks/closeout-timeout-bug-20261213-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 超过固定 300 秒上限的 lint 正常完成并继续合回
+ok 2 - SC-02 超时限终止的结论点名命令/工作区/阶段/时限且现场可重试
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261213-004/1797153371752-47dd72e6`。
