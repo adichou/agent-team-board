@@ -56,8 +56,38 @@ ok 1 - SC-2S-09 真实执行两个脚本读到大于 0 的分支覆盖率
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-13T08:45:32.369Z · /Users/adichou/Documents/src/agent-team-board · f695107ecb7dd3d69a0bd074ca7ccb6d0891ae2c · `node --test --test-name-pattern ^(?:界面缺陷必须补演示才可完成|页面接受需求后才能启动分析并由 Agent 领取)$ scripts/tests/ui/tasks/refine-agent.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 界面缺陷必须补演示才可完成
+ok 2 - 页面接受需求后才能启动分析并由 Agent 领取
+````
+
+- 2026-12-13T08:45:35.661Z · /Users/adichou/Documents/src/agent-team-board · f695107ecb7dd3d69a0bd074ca7ccb6d0891ae2c · `node --test --test-name-pattern ^(?:SC-08 过时表述按现状修正)$ scripts/tests/bin/agent/skill-reorg-req-20261211-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-08 过时表述按现状修正
+````
+
+- 2026-12-13T08:45:36.030Z · /Users/adichou/Documents/src/agent-team-board · f695107ecb7dd3d69a0bd074ca7ccb6d0891ae2c · `node --test --test-name-pattern ^(?:拨快一小时到期检查触发降到个位数且任务照常启动)$ scripts/tests/ui/tasks/cron-tick-idle-req-20261208-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 拨快一小时到期检查触发降到个位数且任务照常启动
+````
+
+- 2026-12-13T08:45:37.518Z · /Users/adichou/Documents/src/agent-team-board · f695107ecb7dd3d69a0bd074ca7ccb6d0891ae2c · `node --test --test-name-pattern ^(?:延后合回补做完成后补做定时器不再按固定节奏空转)$ scripts/tests/ui/tasks/cron-idle-catchup-stop-bug-20261212-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 延后合回补做完成后补做定时器不再按固定节奏空转
+````
+
+- 2026-12-13T08:45:39.072Z · /Users/adichou/Documents/src/agent-team-board · f695107ecb7dd3d69a0bd074ca7ccb6d0891ae2c · `node --test --test-name-pattern ^(?:SC-2S-09 真实执行两个脚本读到大于 0 的分支覆盖率)$ scripts/tests/bin/tasks/cron-real-two-step-req-20261209-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-2S-09 真实执行两个脚本读到大于 0 的分支覆盖率
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261212-008/1797151309740-66bfe87a`。
