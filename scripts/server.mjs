@@ -30,7 +30,7 @@ import { i_readFeatureFlagRegistry } from './lib/feature-flags.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_itemMergedIntoDev, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
-import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeDeps, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
+import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeBaseline, i_saveMergeDeps, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
 import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_docsMergeManaged, i_findMislabeledCommits, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
@@ -1507,6 +1507,17 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       // 前置校验（只读，不改版本状态：主分支缺失 / 提交缺失在此明确报 400）
       i_precheckMerge(root, v.items);
       i_beginMerge(board, v.id, { baseBranch: i_listBranches(root).current });
+      // REQ-20261213-004：第一次合并开始时把合并前的 main 头记进版本记录 merge.baselineMainSha
+      //（发布自动检查「依赖版本是否存在」的比较基线）。字段已存在则不覆盖——重试与 merged
+      // 版本补入条目的增量合并都保持第一次的基线（重试时 main 可能已带着前一次合进去的一部分
+      // 提交，重记会把这部分带进来的依赖当成「基线就有」而逃过检查）。落账失败不阻塞合并
+      //（发布检查按「无基线」口径回退确认 main 全部依赖）。
+      try {
+        const head = liteChildProcess.spawnSync('git', ['rev-parse', '--verify', `refs/heads/${i_resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
+        if (head.status === 0) i_saveMergeBaseline(board, v.id, head.stdout);
+      } catch (e) {
+        console.warn(`合并基线落账失败（不阻塞合并，发布检查按无基线口径处理）：${e.message}`);
+      }
       let version;
       try {
         // REQ-20260920-003 隔离合并：cherry-pick 重放只发布所选提交自身变更，不夹带未选祖先；

@@ -17,6 +17,7 @@ import { i_createBetaAdapter } from './beta-flow.mjs';
 import { i_summaryMarksForVer } from './docs-summary-store.mjs';
 import { i_translateMarksForVer } from './docs-translate-store.mjs';
 import { i_scanLocalDeps, i_localDepsMessage } from './build-local-deps.mjs';
+import { i_changedDeps, i_specKind, i_depPassMessage, i_depMissingMessage, i_depUnverifiableMessage } from './build-dep-versions.mjs';
 import { i_removeWorktree, i_runMainTest } from './build-main-test.mjs';
 import { i_ensureMainTestBug } from './cron-tasks.mjs';
 const exec=promisify(execFile);
@@ -50,6 +51,51 @@ function f_mainManifestOf(root){
  const r=liteChildProcess.spawnSync('git',['show',`${f_mainRef(root)}:package.json`],{cwd:root,encoding:'utf8',timeout:60000});
  if(r.status!==0)return null;
  try{return JSON.parse(String(r.stdout||''));}catch(e){throw new i_AtbError(`main 分支 package.json 解析失败：${String(e.message||e).slice(0,200)}`);}
+}
+// REQ-20261213-004 私有：按提交号读 main 历史（合并前基线）上的 package.json。读不到（提交
+// 被改写 / 基线无清单等）或解析失败一律返回 null，由调用方按「无基线」口径回退确认 main 全部
+// 依赖——回退的检查范围只多不少，安全侧不是放行。
+function f_manifestAt(root,sha){
+ const r=liteChildProcess.spawnSync('git',['show',`${String(sha).toLowerCase()}:package.json`],{cwd:root,encoding:'utf8',timeout:60000});
+ if(r.status!==0)return null;
+ try{return JSON.parse(String(r.stdout||''));}catch{return null;}
+}
+// REQ-20261213-004 私有：确认一个依赖版本在 npm 仓库存在——在项目根执行 `npm view <包名>@<版本声明>
+// version`（SPEC-02），沿用项目自身的 npm 仓库配置（与安装依赖同源，命令里不指定 --registry）。
+// 每次查询超时默认 30 秒（SPEC-02），超时按「无法确认」处理。非零回包不抛出，由调用方按
+// 「版本不存在 / 无法确认」分派（与 f_npmExec 同模式，命令账本可观测）。
+const f_NPM_VIEW_TIMEOUT_MS=30000;
+async function f_npmView(root,name,spec){
+ try{const r=await exec('npm',['view',`${name}@${spec}`,'version'],{cwd:root,encoding:'utf8',timeout:f_NPM_VIEW_TIMEOUT_MS,maxBuffer:1024*1024});return {status:0,stdout:String(r.stdout||''),stderr:''};}
+ catch(e){return {status:1,stdout:String(e.stdout||''),stderr:String(e.stderr||e.message||'').trim()};}
+}
+// REQ-20261213-004 私有：发布检查项「依赖版本是否存在」——只读：把 main 现清单与版本记录里
+// 记的合并前 main 头（merge.baselineMainSha）上的清单对比，凡新增或改过版本声明的依赖逐个
+// npm view 确认；只被移除的依赖不查；没有变化不查（明细写明未查询仓库，全程不访问网络）。
+// 基线读不到（功能上线前的旧版本计划、提交不可读等）按 main 全部依赖确认并在明细说明；
+// file:/link: 交给既有「main 本地依赖」检查项不重复报告；git 地址、workspace:、npm: 别名、
+// latest 等形态列入「未校验」不查询。npm 明确答复找不到该版本（E404 / NOT_FOUND）按 SPEC-04
+// 抛错（点名依赖并给处理指引）；其余失败与超时按 SPEC-05 抛错（无法确认，带报错摘要）；通过
+// 返回明细文案。检查不写任何引用与文件，也不读取发布计划。
+async function f_checkDepVersions(dataDir,root,run){
+ const manifest=f_mainManifestOf(root);
+ if(!manifest)return '无 package.json（非 Node 项目），未检测依赖';
+ let baseline=null;
+ try{
+  const sha=String(i_readVersion(dataDir,run.bldId)?.merge?.baselineMainSha||'');
+  if(/^[0-9a-f]{40}$/.test(sha))baseline=f_manifestAt(root,sha);
+ }catch{baseline=null;} // 版本记录缺失（旧发布运行等）：按无基线口径回退
+ const hasBaseline=!!baseline;
+ const changed=i_changedDeps(manifest,hasBaseline?baseline:{});
+ const unchecked=changed.filter((d)=>i_specKind(d.spec)==='unchecked');
+ const queryable=changed.filter((d)=>i_specKind(d.spec)==='queryable'); // local（file:/link:）不查不列，既有检查项负责
+ if(!queryable.length)return i_depPassMessage({hasBaseline,confirmedCount:0,unchecked});
+ const results=await Promise.all(queryable.map(async(d)=>({...d,...(await f_npmView(root,d.name,d.spec))})));
+ const missing=results.filter((r)=>r.status!==0&&/E404|NOT_FOUND/i.test(r.stderr));
+ const unverifiable=results.filter((r)=>r.status!==0&&!/E404|NOT_FOUND/i.test(r.stderr)).map((r)=>({...r,reason:f_npmReason(r.stderr)}));
+ if(missing.length)throw new i_AtbError(i_depMissingMessage(missing));
+ if(unverifiable.length)throw new i_AtbError(i_depUnverifiableMessage(unverifiable));
+ return i_depPassMessage({hasBaseline,confirmedCount:results.length,unchecked});
 }
 // REQ-20261127-003 npm 发布项目识别（SPEC-01）：项目根 package.json 配置 publishConfig.registry
 // 才启用 npm 发布；缺清单 / 未配置 / 读取失败一律按未配置处理——发布行为与现状完全一致（零回归）。
@@ -657,6 +703,14 @@ export async function i_precheck(dataDir,root,id,opts={}){
     checks.push(found.length?{label:'main 本地依赖',ok:false,detail:i_localDepsMessage(found)}:{label:'main 本地依赖',ok:true,detail:'main 清单四分组无 file:/link: 本地依赖'});
    }
   }catch(e){checks.push({label:'main 本地依赖',ok:false,detail:e.message});}
+  // REQ-20261213-004：依赖版本是否存在检查——凡新增或改过版本声明的依赖，逐个到 npm 仓库
+  // 确认这个版本存在（只在发布自动检查里做，合并这一步仍不访问 npm）。找不到时点名包名与
+  // 版本声明并给处理指引；网络不通、仓库报错或超时按「无法确认」拦住发布，可稍后重新检查。
+  // 检查只读：不改动 main 引用、package.json 和锁文件，也不读取发布计划。
+  try{
+   const detail=await f_checkDepVersions(dataDir,root,run);
+   checks.push({label:'依赖版本是否存在',ok:true,detail});
+  }catch(e){checks.push({label:'依赖版本是否存在',ok:false,detail:e.message});}
   if(releaseTarget==='app-store'){
    const adapter=opts.adapter||i_createBetaAdapter();
    await check('ASC 上架状态',()=>f_assertStorefrontLive(dataDir,run,adapter));
