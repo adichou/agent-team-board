@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261208-002 界面演示 — 技能文档改为「文档提交」时应用</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --line: #d9dee5; --text: #1f2430; --muted: #6b7480;
+    --ok: #1a7f37; --ok-bg: #e6f4ea; --warn: #9a6700; --warn-bg: #fff8c5;
+    --bad: #cf222e; --bad-bg: #ffebe9; --blue: #0969da; --blue-bg: #ddf4ff; --mute-bg: #eef0f3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .layout { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px; flex: 1 1 460px; min-width: 420px; }
+  .panel h2 { font-size: 15px; margin: 0 0 12px; }
+  .scenes { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+  .scenes button { border: 1px solid var(--line); background: #fff; border-radius: 6px;
+    padding: 5px 10px; cursor: pointer; font: inherit; }
+  .scenes button.on { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .sk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 8px; }
+  .sk-title { font-weight: 600; }
+  .apply-note { color: var(--muted); font-size: 12.5px; margin: 4px 0 10px; }
+  .sk-rows { list-style: none; margin: 0 0 10px; padding: 0; }
+  .sk-rows li { display: flex; gap: 10px; padding: 3px 0; font-size: 13px; }
+  .sk-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; flex: 1; }
+  .sk-skill { color: var(--muted); width: 90px; }
+  .st { font-size: 12px; border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+  .st-run { background: var(--blue-bg); color: var(--blue); }
+  .st-ok { background: var(--ok-bg); color: var(--ok); }
+  .st-mute { background: var(--mute-bg); color: var(--muted); }
+  .st-wait { background: var(--warn-bg); color: var(--warn); }
+  .skc-status { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; font-size: 13px; }
+  .skc-count { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 1px 8px; font-size: 12px; }
+  .skc-count.zero { background: var(--ok-bg); color: var(--ok); }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .type { font-size: 12px; border-radius: 4px; padding: 1px 6px; }
+  .type-outdated { background: var(--warn-bg); color: var(--warn); }
+  .type-missing { background: var(--blue-bg); color: var(--blue); }
+  .at { color: var(--muted); font-size: 12.5px; }
+  .file { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .note-p { margin: 6px 0 0; color: var(--text); }
+  .diff { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .diff pre { flex: 1 1 180px; margin: 0; background: #fafbfc; border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 8px; font-size: 12px; white-space: pre-wrap; }
+  .del { color: var(--bad); text-decoration: line-through; }
+  .ins { color: var(--ok); text-decoration: none; }
+  .acts { margin-top: 8px; display: flex; gap: 8px; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 12px;
+    cursor: pointer; font: inherit; }
+  .btn.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .foot { margin-top: 4px; }
+  .commit-row { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line);
+    padding-top: 12px; margin-top: 12px; flex-wrap: wrap; }
+  .hint { color: var(--muted); font-size: 12.5px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; max-width: 480px; border-radius: 8px;
+    padding: 10px 14px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; }
+  .toast.info { background: #1f6feb; color: #fff; }
+  .toast.err { background: var(--bad); color: #fff; }
+  .gitlog { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    background: #fafbfc; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+    margin-top: 10px; white-space: pre-wrap; }
+  .empty { color: var(--muted); padding: 12px 0; }
+  .gate { color: var(--warn); background: var(--warn-bg); border-radius: 6px; padding: 6px 10px;
+    font-size: 13px; margin: 8px 0; }
+</style>
+</head>
+<body>
+<h1>REQ-20261208-002 界面演示</h1>
+<p class="sub">已接受的技能文档建议改为在「文档提交」时应用并提交。左为「文档与翻译」页技能块，右为「文档合并」页；点上方场景按钮切换四种状态，建议卡按钮可点，提交 / 合并按钮走模拟流程。</p>
+
+<div class="scenes" id="scenes">
+  <button data-scene="normal" class="on">① 正常提交</button>
+  <button data-scene="stale">② 原文已变化</button>
+  <button data-scene="applied">③ 已应用后（不重复提交）</button>
+  <button data-scene="noskill">④ 无技能空态</button>
+</div>
+
+<div class="layout">
+  <div class="panel" id="docsPane">
+    <h2>发布 · 文档与翻译（第 ③ 步）</h2>
+    <div id="skillsBlock"></div>
+    <div class="commit-row">
+      <button class="btn primary" id="commitBtn">⑤ 提交</button>
+      <span class="hint">点「提交」：发布文档与技能文档一起落地（dev 上两笔相邻提交）</span>
+    </div>
+    <div class="gitlog" id="devLog">dev 分支提交（模拟）：
+┄ 尚无文档提交</div>
+  </div>
+
+  <div class="panel" id="mergePane">
+    <h2>发布 · 文档合并（第 ④ 步）</h2>
+    <p class="hint" id="mergeDesc">把审核通过的发布文档提交 cherry-pick 重放进 main：文档单独提交、直接关联版本计划 BLD-20261207-002，合入结果落账到本版本计划（重放证据可追溯）。</p>
+    <p class="hint" id="mergeEvidence" style="display:none"></p>
+    <div class="commit-row">
+      <button class="btn primary" id="mergeBtn">文档合并入 main</button>
+      <span class="hint">已合入的文档提交重试不重复执行；失败保留已完成结果，可重试。</span>
+    </div>
+    <div class="gitlog" id="mainLog">main 分支提交（模拟）：
+┄ 尚无合入</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const SKILLS = [
+  { file: 'skills/demo-skill/SKILL.md', skill: 'demo-skill' },
+  { file: 'skills/demo-skill/examples/run.md', skill: 'demo-skill' },
+  { file: 'skills/demo-skill/references/guide.md', skill: 'demo-skill' },
+  { file: 'skills/other/SKILL.md', skill: 'other' },
+];
+let state = null;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const chip = (label, cls) => `<span class="st ${cls}">${esc(label)}</span>`;
+const chipHtml = (c) => {
+  if (!c) return chip('待处理', 'st-run');
+  if (c === 'accepted') return chip('已接受', 'st-ok');
+  if (c === 'rejected') return chip('已拒绝', 'st-mute');
+  if (c === 'stale') return chip('过期', 'st-wait');
+  if (c && c.startsWith('applied:')) return chip(`已应用 ${c.slice(8)}`, 'st-ok');
+  return esc(c);
+};
+function toast(msg, isErr) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = `toast ${isErr ? 'err' : 'info'}`;
+  t.style.display = 'block';
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.style.display = 'none'; }, 4200);
+}
+function issue(file, at, type, orig, replacement, note) {
+  return { file, at, type, orig, replacement, note, decision: null };
+}
+const ISSUES = [
+  issue('skills/demo-skill/SKILL.md', '## 安装', '过时', 'npm install demo', 'npm i demo', '安装命令已改名'),
+  issue('skills/demo-skill/SKILL.md', '## 上报', '缺失', '', '运行 atb report 回执进度。', '本版新增上报说明'),
+  issue('skills/demo-skill/references/guide.md', '第 3 行', '过时', '旧步骤', '新步骤', '与新版指南对齐'),
+];
+const SCENES = {
+  normal: () => ({ hasSkills: true, issues: ISSUES.map((x) => ({ ...x })), skillsCommit: null, publishCommit: null }),
+  stale: () => ({ hasSkills: true, issues: ISSUES.map((x) => ({ ...x })), staleAt: 'skills/demo-skill/SKILL.md', skillsCommit: null, publishCommit: null }),
+  applied: () => ({ hasSkills: true, issues: ISSUES.map((x) => ({ ...x, decision: 'applied:1a2b3c4d' })), skillsCommit: '1a2b3c4d', publishCommit: 'e5f6a7b8', committed: true }),
+  noskill: () => ({ hasSkills: false, issues: [], skillsCommit: null, publishCommit: null }),
+};
+function pendingOf(s) { return s.issues.filter((x) => !x.decision).length; }
+function renderSkills() {
+  const b = $('#skillsBlock');
+  if (!state.hasSkills) {
+    b.innerHTML = '<div class="sk-head"><span class="sk-title">技能及配套文档</span></div><p class="empty">未检测到技能文档</p>';
+    return;
+  }
+  const pend = pendingOf(state);
+  const rows = SKILLS.map((d) => {
+    const mine = state.issues.filter((x) => x.file === d.file);
+    let label = '未核对';
+    if (state.issues.length) {
+      if (!mine.length) label = '无问题';
+      else if (mine.every((x) => x.decision)) label = `已处理 ${mine.length} 处`;
+      else label = `有 ${mine.filter((x) => !x.decision).length} 处待确认`;
+    }
+    return `<li><span class="sk-path">${esc(d.file)}</span><span class="sk-skill">${esc(d.skill)}</span>${chip(label, label.startsWith('已处理') || label === '无问题' ? 'st-ok' : label === '未核对' ? 'st-mute' : 'st-run')}</li>`;
+  }).join('');
+  const cards = state.issues.map((x, i) => {
+    const dec = x.decision;
+    const acts = dec ? '' : `<div class="acts">
+      <button class="btn primary" data-acc="${i}" title="记录为接受：点「提交」时校验原文片段恰好出现一次后写入并提交（现在不改文件）">接受</button>
+      <button class="btn" data-rej="${i}" title="记录为拒绝：技能文档保持原样">拒绝</button></div>`;
+    const orig = x.orig || '（无：在下方位置插入）';
+    return `<div class="card">
+      <div class="card-head"><span class="type type-${x.type === '缺失' ? 'missing' : 'outdated'}">${esc(x.type)}</span>
+        <span class="at">${esc(x.at || '（无位置）')}</span><code class="file">${esc(x.file)}</code>${chipHtml(dec)}</div>
+      <p class="note-p">${esc(x.note || '')}</p>
+      <div class="diff"><pre><del>${esc(orig)}</del></pre><pre><ins>${esc(x.replacement)}</ins></pre></div>
+      ${acts}</div>`;
+  }).join('');
+  const acceptAll = state.issues.length && pend > 0 ? '<div class="foot"><button class="btn" data-all="1" title="把剩余未决断的建议全部记为接受（不改变磁盘文件，应用发生在点「提交」时）">全部采纳建议</button></div>' : '';
+  b.innerHTML = `
+    <div class="sk-head"><span class="sk-title">技能及配套文档 · 共 2 个技能 · 4 份文档</span>
+      <button class="btn" title="复制 AI 技能核对提示词：以已审核的发布文档为口径，只读核对技能及配套文档；建议回执到本区，逐条接受或拒绝后在点「提交」时应用">AI 技能核对</button></div>
+    <p class="apply-note">已接受的建议将在点「提交」时写入文件并提交</p>
+    <ul class="sk-rows">${rows}</ul>
+    <div class="skc-status"><span>AI 技能核对已完成：发现 ${state.issues.length} 处问题</span><span class="skc-count ${pend ? '' : 'zero'}">待处理 ${pend} 项</span></div>
+    ${cards}${acceptAll}`;
+  for (const el of b.querySelectorAll('[data-acc]')) el.onclick = () => { state.issues[+el.dataset.acc].decision = 'accepted'; render(); };
+  for (const el of b.querySelectorAll('[data-rej]')) el.onclick = () => { state.issues[+el.dataset.rej].decision = 'rejected'; render(); };
+  const all = b.querySelector('[data-all]');
+  if (all) all.onclick = () => { for (const x of state.issues) if (!x.decision) x.decision = 'accepted'; render(); };
+}
+function renderGitLogs() {
+  const dev = ['dev 分支提交（模拟）：'];
+  if (state.skillsCommit) dev.push(`${state.skillsCommit}  docs: 技能文档 BLD-20261207-002`);
+  if (state.publishCommit) dev.push(`${state.publishCommit}  docs: 发布文档 BLD-20261207-002`);
+  if (!state.publishCommit && !state.skillsCommit) dev.push('┄ 尚无文档提交');
+  $('#devLog').textContent = dev.join('\n');
+  const main = ['main 分支提交（模拟）：'];
+  if (state.merged) {
+    main.push(`${state.skillsCommit || '—'}  docs: 技能文档 BLD-20261207-002（重放）`);
+    main.push(`${state.publishCommit || '—'}  docs: 发布文档 BLD-20261207-002（重放）`);
+  } else main.push('┄ 尚无合入');
+  $('#mainLog').textContent = main.join('\n');
+}
+function renderMergePane() {
+  const evidence = $('#mergeEvidence');
+  if (state.merged) {
+    evidence.style.display = '';
+    evidence.textContent = `已合并入 main：重放提交 9c0d1e2f · main 头 4d5e6f70（合并时间 刚刚）；重放证据 2 条。`;
+    $('#mergeBtn').textContent = '重新执行文档合并（幂等）';
+  } else {
+    evidence.style.display = 'none';
+    $('#mergeBtn').textContent = '文档合并入 main';
+  }
+}
+function render() {
+  renderSkills();
+  renderGitLogs();
+  renderMergePane();
+  const btn = $('#commitBtn');
+  // 按钮模型（REQ-20261208-002 SPEC-05）：发布文档已提交且没有未应用的已接受建议 →「已提交 ✓」禁用；
+  // 有未应用的已接受建议（新一轮核对）→ 保持「提交」可点
+  const hasUnapplied = state.issues.some((x) => x.decision === 'accepted');
+  const committedSettled = !!state.publishCommit && !hasUnapplied;
+  btn.disabled = state.busy || committedSettled;
+  btn.title = committedSettled ? `已提交到本地 dev 分支（${state.publishCommit || ''}）` : '';
+  btn.textContent = state.busy ? '提交中…' : committedSettled ? '⑤ 已提交 ✓' : '⑤ 提交';
+}
+function fakeHash() { return Math.random().toString(16).slice(2, 10); }
+$('#commitBtn').onclick = () => {
+  if (state.busy || !state.hasSkills) return;
+  state.busy = true; render();
+  setTimeout(() => {
+    state.busy = false;
+    // 场景 ②：原文已变化 → 整批停下，发布文档也不提交
+    if (state.staleAt) {
+      toast(`✕ 文档提交失败：原文已变化：${state.staleAt} 的技能文档在核对后被改过（原文片段找不到或出现不止一次），已暂停提交、未改写任何文件；请重新核对 AI 技能核对后再提交`, true);
+      for (const x of state.issues) if (x.decision === 'accepted' && x.file === state.staleAt) x.decision = 'stale';
+      render();
+      return;
+    }
+    // 场景 ①：发布文档提交在前，技能文档提交紧随其后
+    state.publishCommit = fakeHash();
+    state.skillsCommit = fakeHash();
+    state.committed = true;
+    for (const x of state.issues) if (x.decision === 'accepted') x.decision = `applied:${state.skillsCommit}`;
+    toast(`✓ 文档已提交到本地 dev 分支（${state.publishCommit}）；技能文档已应用（${state.skillsCommit}）`);
+    render();
+  }, 500);
+};
+$('#mergeBtn').onclick = () => {
+  if (!state.publishCommit) { toast('✕ 发布文档尚未提交：请先在「文档与翻译」步提交', true); return; }
+  if (pendingOf(state) > 0 && state.hasSkills) { toast('✕ 技能文档核对还有建议待确认：逐条接受或拒绝后再合并', true); return; }
+  if (state.merged) { toast('该文档提交已在 main：不重复执行'); return; }
+  state.merged = true;
+  toast('✓ 文档已合并入 main');
+  render();
+};
+for (const b of document.querySelectorAll('#scenes button')) {
+  b.onclick = () => {
+    for (const x of document.querySelectorAll('#scenes button')) x.classList.toggle('on', x === b);
+    state = SCENES[b.dataset.scene]();
+    render();
+  };
+}
+state = SCENES.normal();
+render();
+</script>
+</body>
+</html>
