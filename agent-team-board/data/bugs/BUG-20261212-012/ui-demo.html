@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261212-012 界面演示 — 确认面板挂起原因归类（非常规文件）</title>
+<style>
+  /* 演示用主题变量取自 scripts/web/style.css 的现行值，仅内联、无外部依赖 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --inprogress: #d97706; --warn: #dc2626;
+    --bg-inset: rgba(127, 127, 127, 0.12);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin: 0 0 16px; }
+  .switcher { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+  .switcher button { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .switcher button.on { border-color: var(--inprogress); color: var(--inprogress); font-weight: 600; }
+  /* 确认面板卡片骨架（示意）：只复刻「挂起原因分层」块所在的局部版式 */
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; max-width: 720px; }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; }
+  .panel .row { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+  /* ---- 以下为现行 .confirm-reason-layered / .confirm-classify 的真实样式（style.css 3943 行起） ---- */
+  .confirm-reason-layered { display: grid; gap: 4px; margin: 0; }
+  .confirm-classify { margin: 0; padding: 6px 10px; border: 1px solid var(--inprogress); border-radius: 8px;
+    background: color-mix(in srgb, var(--inprogress) 10%, var(--panel)); display: flex; flex-wrap: wrap;
+    gap: 2px 8px; align-items: baseline; font-size: 12.5px; }
+  .confirm-classify .cls-mark { color: var(--inprogress); font-weight: 700; }
+  .confirm-classify .cls-cause { color: var(--inprogress); font-weight: 600; }
+  .confirm-classify .cls-hint { flex-basis: 100%; color: var(--text); }
+  .confirm-classify.k-unknown { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+  .confirm-classify.k-unknown .cls-mark,
+  .confirm-classify.k-unknown .cls-cause { color: var(--warn); }
+  /* 「重试无效、需处置」红色警示族：现行 k-case-failed / k-permission / k-stale-lock 同款，
+     本单新增 k-non-regular-file 并入该组 */
+  .confirm-classify.k-non-regular-file { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+  .confirm-classify.k-non-regular-file .cls-mark,
+  .confirm-classify.k-non-regular-file .cls-cause { color: var(--warn); }
+  .confirm-reason-full { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-inset); }
+  .confirm-reason-full summary { padding: 4px 8px; cursor: pointer; font-size: 12px; color: var(--muted); user-select: none; }
+  .confirm-reason-full pre { margin: 0; max-height: 220px; overflow: auto; border-top: 1px solid var(--border);
+    border-radius: 0 0 8px 8px; padding: 8px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .state-note { margin: 14px 0 0; padding: 8px 10px; border-left: 3px solid var(--border);
+    color: var(--muted); font-size: 12.5px; }
+  code { background: var(--bg-inset); border-radius: 4px; padding: 0 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>BUG-20261212-012 界面演示：确认面板挂起原因归类</h1>
+  <p class="sub">改动点只有一个：归类结论条新增「非常规文件」一类（红色警示族）。布局、折叠完整输出与面板其余部分都不变。点击下方按钮切换状态对照。</p>
+
+  <div class="switcher" role="tablist">
+    <button id="btn-fixed" class="on" role="tab">修复后 · 已知归类（本单目标）</button>
+    <button id="btn-abnormal" role="tab">异常态 · 名单里确有非常规文件</button>
+    <button id="btn-before" role="tab">修复前对照 · 原因未知</button>
+  </div>
+
+  <div class="panel">
+    <h2>待人工确认提交 — REQ-20261212-001（示例条目）</h2>
+    <p class="row">合回重试失败，原因分层如下；处理按钮（重新核验 / 确认并继续 / 保持挂起）不受本单影响，略。</p>
+    <div class="confirm-reason-layered" id="reason-layered">
+      <!-- 归类结论条由下方脚本按状态填充，结构与 app.js f_confirmClassifyBarHtml 输出一致 -->
+      <p class="confirm-classify" id="classify-bar"><span class="cls-mark" aria-hidden="true">⚠ </span><span class="cls-cause"></span><span class="cls-hint"></span></p>
+      <details class="confirm-reason-full" open>
+        <summary>完整原始输出（212 字符，不截断）</summary>
+        <pre id="reason-full"></pre>
+      </details>
+    </div>
+    <p class="state-note" id="state-note"></p>
+  </div>
+
+<script>
+  var f_STATES = {
+    fixed: {
+      kind: 'k-non-regular-file',
+      cause: '工作区存在无法按内容回带的非常规文件（软链接/目录）：…/agent-team-board-worktrees/REQ-20261212-001/node_modules',
+      hint: '请人工移除该软链接/目录，或改为普通文件并提交后重新核验；直接重试无效。',
+      full: '合回重试失败：合回失败：不是可安全回带的常规文件：/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261212-001/node_modules',
+      note: '修复后：合回失败原因里出现「不是可安全回带的常规文件：<路径>」时，归类条归入已知类别——红色警示（重试无效需处置）、点名路径、给出处理指引；同屏不再出现「原因未知」。'
+    },
+    abnormal: {
+      kind: 'k-non-regular-file',
+      cause: '工作区存在无法按内容回带的非常规文件（软链接/目录）：…/REQ-20261212-001/vendor-link',
+      hint: '请人工移除该软链接/目录，或改为普通文件并提交后重新核验；直接重试无效。',
+      full: '合回重试失败：合回失败：不是可安全回带的常规文件：/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261212-001/vendor-link',
+      note: '异常态：修复主体生效后，若名单（最终差异 + 未提交改动）里确实存在软链接/目录，合回仍失败（不能悄悄放过），但归类条同样按已知类别说明路径与处理办法。污染分支（加过又移除）合回成功时根本不会出现本条。'
+    },
+    before: {
+      kind: 'k-unknown',
+      cause: '原因未知（未匹配已知失败归类）',
+      hint: '展开完整原始输出结合现场判断，再选择重新核验 / 确认并继续 / 保持挂起',
+      full: '合回重试失败：合回失败：不是可安全回带的常规文件：/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261212-001/node_modules',
+      note: '修复前对照：同一失败只显示「原因未知」，要人自己展开原始输出找路径——本单修复后此形态不得再出现于该场景。'
+    }
+  };
+  var f_bar = document.getElementById('classify-bar');
+  function f_show(key) {
+    var s = f_STATES[key];
+    f_bar.className = 'confirm-classify ' + s.kind;
+    f_bar.querySelector('.cls-cause').textContent = s.cause;
+    f_bar.querySelector('.cls-hint').textContent = s.hint;
+    document.getElementById('reason-full').textContent = s.full;
+    document.getElementById('state-note').textContent = s.note;
+    for (var b of document.querySelectorAll('.switcher button')) {
+      b.classList.toggle('on', b.id === 'btn-' + key);
+    }
+  }
+  document.getElementById('btn-fixed').addEventListener('click', function () { f_show('fixed'); });
+  document.getElementById('btn-abnormal').addEventListener('click', function () { f_show('abnormal'); });
+  document.getElementById('btn-before').addEventListener('click', function () { f_show('before'); });
+  f_show('fixed');
+</script>
+</body>
+</html>
