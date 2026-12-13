@@ -3115,14 +3115,19 @@ async function f_handleApi(req, res, u, pathname) {
     const abs = f_resolveProjectRemovePath(body.path);
     f_unregisterProject(abs); // 不在列表中 → AtbError → 400；只改注册表，不触碰磁盘与任务
     const def = f_defaultProjectRoot(); // 先解析默认（可能重播种），再取一致快照
-    return f_sendJson(res, 200, { ok: true, removed: abs, projects: f_loadRegistry().projects, defaultProject: def });
+    // BUG-20261212-004：响应 projects 与 /api/health 同口径（默认模式过滤 agent-team-board 项目），
+    // 只作用于下发结果、不写注册表——否则前端写回后列表「回现」被过滤项目。
+    return f_sendJson(res, 200, { ok: true, removed: abs, projects: f_visibleProjectsByMode(), defaultProject: def });
   }
 
   // REQ-20260910-010 目录存在性检测（只读）：逐项分类 + 汇总计数。
   // 不写注册表、不播种默认项目、不解析 ?project=（注册表级接口，空态下也可用）。
   if (req.method === 'POST' && pathname === '/api/project/scan') {
-    const reg = f_loadRegistry();
-    const rows = reg.projects.map((root) => ({ path: root, ...f_classifyProjectRoot(root) }));
+    // BUG-20261212-004：扫描下发与 /api/health 同一口径——rows 只映射可见项目（默认模式不含
+    // agent-team-board 项目），summary 随可见口径计数；defaultProject 取可见列表首项，纯读取
+    // （不触发空表播种，保持检测只读），注册表文件不读写。
+    const visible = f_visibleProjectsByMode();
+    const rows = visible.map((root) => ({ path: root, ...f_classifyProjectRoot(root) }));
     const summary = {
       total: rows.length,
       missing: rows.filter((r) => r.state === 'missing').length,
@@ -3132,7 +3137,7 @@ async function f_handleApi(req, res, u, pathname) {
       ok: true,
       projects: rows,
       summary,
-      defaultProject: reg.projects[0] ?? null, // 纯读取（不触发空表播种，保持检测只读）
+      defaultProject: visible[0] ?? null, // 纯读取（不触发空表播种，保持检测只读），与 /api/health 同口径
     });
   }
 
@@ -3182,7 +3187,7 @@ async function f_handleApi(req, res, u, pathname) {
       removed,
       skipped,
       failed,
-      projects: f_loadRegistry().projects,
+      projects: f_visibleProjectsByMode(), // BUG-20261212-004：下发与 /api/health 同口径，只作用于响应、不写注册表
       defaultProject: def,
     });
   }
@@ -3198,7 +3203,9 @@ async function f_handleApi(req, res, u, pathname) {
       throw new i_AtbError(`该目录没有看板数据（${i_DATA_REL_DIR}）：如需新建请用「初始化项目」；若数据在上级目录，请导入对应项目根`);
     }
     f_registerProject(abs, { explicit: true }); // 显式导入：清除 removed 标记（重新导入语义）
-    return f_sendJson(res, 200, { ok: true, root: abs, projects: f_loadRegistry().projects });
+    // BUG-20261212-004：响应 projects 与 /api/health 同口径（默认模式过滤 agent-team-board 项目），
+    // 只作用于下发结果、不写注册表——前端把该列表写回切换器与管理面板共用状态。
+    return f_sendJson(res, 200, { ok: true, root: abs, projects: f_visibleProjectsByMode() });
   }
 
   if (req.method === 'POST' && pathname === '/api/init') {
@@ -3216,7 +3223,8 @@ async function f_handleApi(req, res, u, pathname) {
     } catch (e) {
       throw new i_AtbError(`初始化已完成（${dir}），但加入项目列表失败：${e && e.message ? e.message : '未知原因'}；请在「管理项目」中改用「导入项目」恢复`);
     }
-    return f_sendJson(res, 200, { ok: true, dataDir: dir, root: abs, projects: f_loadRegistry().projects });
+    // BUG-20261212-004：响应 projects 与 /api/health 同口径（同 /api/register，只作用于下发结果）。
+    return f_sendJson(res, 200, { ok: true, dataDir: dir, root: abs, projects: f_visibleProjectsByMode() });
   }
 
   const { root } = f_resolveProject(u);
