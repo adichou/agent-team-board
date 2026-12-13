@@ -80,6 +80,8 @@ export function createConfig() {
         'scripts/tests/ui/tasks/confirm-copy-questions-req-20261128-002.test.mjs',
         'scripts/tests/ui/tasks/cron-stage-view-req-20261204-001.test.mjs',
         'scripts/tests/ui/tasks/project-scope-ui-bug-20261211-002.test.mjs',
+        // BUG-20261214-002：等待回调在页面内执行，实际使用 document（装配同构上方 20261211-002 文件）。
+        'scripts/tests/ui/tasks/project-scope-ui-bug-20261212-004.test.mjs',
       ],
       languageOptions: { globals: { document: 'readonly' } },
     },
