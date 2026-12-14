@@ -32,6 +32,10 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 // 解析行为与实现不变。
 import { i_parseTapFailures, i_stripQuotes } from './tap-parse.mjs';
 import { i_AtbError, i_createItem, i_setStatus } from './core.mjs';
+// BUG-20261214-005：自动 Bug「已合入 dev」判定复用 commit-store 的 i_committedItemIndex
+//（与 core.mjs f_isItemMerged 同一数据源），定时任务与发布前 main 全量测试两条提单通路
+// 共用同一判定，不另造第二套
+import { i_committedItemIndex } from './commit-store.mjs';
 import { i_commitItemCreation, i_commitPaths } from './git-flow.mjs';
 import { i_readHolds } from './hold-states.mjs';
 import { i_readConfirms } from './confirm-states.mjs';
@@ -1270,7 +1274,11 @@ function f_readItemReadme(dataDir, type, id) {
   }
 }
 
-// 私有：找可承接追加的自动 Bug（未 done 且 README 含自动登记标记与同一失败现场标识）
+// 私有：找可承接追加的自动 Bug（未 done、未合入 dev，README 含自动登记标记与同一失败现场标识）。
+// BUG-20261214-005 两处收窄：① 已合入 dev（合并账本有归属该单、phase=committed 留痕）的单不承接
+// 追加——直接跳过，调用方找不到可承接单时新建待接受单，天然满足「不写入、不尝试退回、直接新建」；
+// ② 同一失败只认 README「- 失败用例：」行登记的用例名——结果摘要与耗时告警清单等非失败记录里
+// 出现的用例名不算命中（整份 README includes 会把上一轮超时清单里的名字误判为失败过）
 function f_findOpenAutoBug(dataDir, { failures, lintError, truncated }) {
   let states = [];
   try {
@@ -1280,8 +1288,10 @@ function f_findOpenAutoBug(dataDir, { failures, lintError, truncated }) {
   } catch {
     return null;
   }
+  const mergedIndex = i_committedItemIndex(dataDir);
   for (const st of states) {
     if (st.status === 'done') continue;
+    if (mergedIndex.has(st.id)) continue; // 已合入 dev 的单不承接（见上，统一判定）
     const readme = f_readItemReadme(dataDir, 'bug', st.id);
     if (!readme.includes(f_AUTO_BUG_MARKER)) continue;
     if (truncated) {
@@ -1292,7 +1302,10 @@ function f_findOpenAutoBug(dataDir, { failures, lintError, truncated }) {
       if (readme.includes('测试未运行')) return st;
       continue;
     }
-    if ((failures || []).some((f) => f.name && readme.includes(f.name))) return st;
+    const registeredFailures = new Set(
+      Array.from(readme.matchAll(/^- 失败用例：(.+)$/gm), (m) => m[1].trim()),
+    );
+    if ((failures || []).some((f) => f.name && registeredFailures.has(f.name.trim()))) return st;
   }
   return null;
 }
@@ -1466,13 +1479,17 @@ function f_mainTestFailureLines({ failures, timeout }) {
 }
 
 // 内部：包内协作（build-publish 发布流程调用）——为发布前 main 全量测试失败创建或追加自动 Bug。
-// 同版本已有未完成（非 done）的此类 Bug 时只追加一条失败记录，否则新建待接受的 Bug 并留痕提交；
+// 同版本已有未完成且未合入 dev（非 done、无 phase=committed 合回留痕，BUG-20261214-005）的此类
+// Bug 时只追加一条失败记录，否则新建待接受的 Bug 并留痕提交；
 // 失败路径如实返回原因，不抛错（发布运行仍按失败收尾，不因提 Bug 失败改判）。
 export function i_ensureMainTestBug({ dataDir, projectRoot, version, runId, failures = [], timeout = false }) {
   try {
     const versionKey = `${f_MAIN_TEST_VERSION_KEY}v${version}`;
+    // BUG-20261214-005：已合入 dev（合并账本有归属该单、phase=committed 留痕）的同版本 Bug 不再
+    // 承接追加——跳过（与定时任务通路统一收口），找不到可承接单时走下方新建待接受单
+    const mergedIndex = i_committedItemIndex(dataDir);
     const existing = f_listItemStates(dataDir)
-      .filter((st) => st.type === 'bug' && st.status !== 'done')
+      .filter((st) => st.type === 'bug' && st.status !== 'done' && !mergedIndex.has(st.id))
       .find((st) => {
         const readme = f_readItemReadme(dataDir, 'bug', st.id);
         return readme.includes(f_MAIN_TEST_BUG_MARKER) && readme.includes(versionKey);
