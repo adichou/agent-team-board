@@ -5,6 +5,8 @@
 // 写法与同目录 package.test.mjs 一致。
 // REQ-20261211-010：开发技能改名为 atb-dev 并按 SKILL/core/v1/v2/tech 分文件——入口 SKILL.md
 // 断言路由（读 v2 与 tech），登记合同断言在 v2.md（双文件读取，见条目用例影响表）。
+// REQ-20261214-006 追加 SC-12：开发阶段对新增界面用例做稳定性复核（单跑循环多次 + 与相邻同族
+// 测试文件并行跑一次，结果写进测试报告），断言落在 v2.md（分析阶段登记的红灯守护，待本单开发转绿）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -32,5 +34,32 @@ test('SC-11 打包的开发技能要求新增用例登记', function testPackedD
     assert.match(v2, /新增[\s\S]{0,12}用例[\s\S]{0,60}test-cases\.md/, '分发技能应要求开发新增用例登记到 test-cases.md');
     assert.match(v2, /code-ref-js/, '分发技能应要求用 code-ref-js 引用块登记');
     assert.match(v2, /上报[\s\S]{0,40}(检查|拦下|未登记)/, '分发技能应说明上报时会检查用例登记');
+  } finally { fs.t_unmock(); }
+});
+
+/** 场景：SC-12 开发技能要求新增界面用例做稳定性复核，读取实际交付的技能入口与 v2 文件。
+ * 输入：【文件】真实开发技能内容（仓库 skills/atb-dev/SKILL.md 与 skills/atb-dev/v2.md）。
+ * 预期：入口路由到 v2.md；v2.md 写明开发阶段对新增界面用例做稳定性复核——单跑循环多次全部通过、
+ * 并与相邻同族测试文件并行跑一次，复核结果写进测试报告。
+ * 单号：REQ-20261214-006。 */
+test('SC-12 开发技能要求新增界面用例做稳定性复核', function testDevSkillRequiresUiCaseStabilityRecheck() {
+  // 输入：读取仓库的真实交付技能原文。技能进入安装包由单包交付用例验证。
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  try {
+    const skill = fs.readFileSync(new URL('../../../skills/atb-dev/SKILL.md', import.meta.url), 'utf8');
+    const v2 = fs.readFileSync(new URL('../../../skills/atb-dev/v2.md', import.meta.url), 'utf8');
+
+    // 预期 1：入口按模式路由到 v2 文件（SC-11 已断言登记合同的路由，这里补本单新要求的同一落位）。
+    assert.match(skill, /v2\.md/, '入口应路由到 v2 文件');
+
+    // 预期 2：v2 写明开发阶段对新增界面用例做稳定性复核。
+    assert.match(v2, /新增[\s\S]{0,20}界面用例[\s\S]{0,40}稳定性复核/, '分发技能应要求对新增界面用例做稳定性复核');
+
+    // 预期 3：复核动作——单跑循环多次全部通过，并与相邻同族测试文件并行跑一次。
+    assert.match(v2, /单跑循环多次/, '分发技能应写明单跑循环多次');
+    assert.match(v2, /相邻同族测试文件[\s\S]{0,20}并行/, '分发技能应写明与相邻同族测试文件并行跑一次');
+
+    // 预期 4：复核结果（两种跑法的通过情况）写进测试报告。
+    assert.match(v2, /复核结果[\s\S]{0,30}写进测试报告/, '分发技能应写明复核结果写进测试报告');
   } finally { fs.t_unmock(); }
 });
