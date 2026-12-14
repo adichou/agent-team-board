@@ -21,6 +21,11 @@ export function createConfig() {
       // 不混 Node 全局；no-undef 检查由工厂默认启用（error）。
       browserDir: 'scripts/web',
     }),
+    // REQ-20261214-014：atb-eslint-plugin 1.2.0 新增的 bin 覆盖守护暂不启用。它要求用例命名为
+    // <入口名>-<后缀>-tests.mjs 且经静态调用图确认调用入口；本仓库 bin 用例按
+    // <前缀>-<单号>.test.mjs 命名、经命令名 atb 启动，没有用例能匹配，启用即恒报错。
+    // 规则改为接受本仓库口径后再恢复（atb-eslint-plugin 侧另行登记）。
+    { rules: { 'atb/no-missing-bin-tests': 'off' } },
     // REQ-20261210-001：内部库导入边界由项目显式接线（公共配置不承担）。
     {
       files: ['scripts/lib/**/*.{js,mjs,cjs}'],
