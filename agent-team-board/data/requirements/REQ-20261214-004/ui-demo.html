@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261214-004 设置模块提供 ATB V1/V2 模式开关 · 交互演示</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --primary: #2563eb; --primary-weak: #dbeafe; --ok-bg: #ecfdf5; --ok-text: #047857;
+    --warn-bg: #fffbeb; --warn-text: #b45309; --err-bg: #fef2f2; --err-text: #b91c1c;
+    --shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 14px; }
+  button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  button:hover:not(:disabled) { filter: brightness(0.97); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+
+  header.demo-bar { background: var(--panel); border-bottom: 1px solid var(--border); padding: 10px 18px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  header.demo-bar b { font-size: 15px; }
+  .scene-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .scene-tabs button.on { background: var(--primary-weak); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  main { max-width: 980px; margin: 18px auto 60px; padding: 0 16px; }
+  section.scene { display: none; }
+  section.scene.on { display: block; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h3 { margin: 0 0 10px; font-size: 15px; }
+  .state-note { border-left: 3px solid var(--primary); background: var(--primary-weak); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+
+  /* —— 设置面板形态（与看板设置页同构） —— */
+  .settings-layout { display: flex; gap: 14px; align-items: stretch; }
+  .settings-nav { display: flex; flex-direction: column; gap: 4px; min-width: 128px; }
+  .settings-nav button { text-align: left; border: none; background: transparent; padding: 8px 12px; border-radius: 8px; color: var(--muted); }
+  .settings-nav button.on { background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  .settings-panels { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+  .cx-config { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .cx-config h3 { margin: 0 0 4px; font-size: 15px; }
+  .mode-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin: 8px 0; cursor: pointer; }
+  .mode-opt:hover { border-color: var(--primary); }
+  .mode-opt input { margin-top: 3px; }
+  .mode-opt b { font-size: 13.5px; }
+  .mode-opt .desc { display: block; color: var(--muted); font-size: 12.5px; }
+  .effective { border-radius: 8px; padding: 6px 10px; margin: 10px 0 2px; background: var(--bg); border: 1px dashed var(--border); font-size: 13px; }
+  .effective.v2 { background: var(--ok-bg); border-color: var(--ok-text); color: var(--ok-text); }
+  .effective.v1 { background: var(--warn-bg); border-color: var(--warn-text); color: var(--warn-text); }
+  details.settings-fold { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
+  details.settings-fold summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+  details.settings-fold p { margin: 8px 0 2px; font-size: 13px; }
+  .dep-toolbar { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+  .status { color: var(--muted); font-size: 12.5px; }
+  .status.ok { color: var(--ok-text); }
+  .status.err { color: var(--err-text); }
+  .notice { border-radius: 8px; padding: 8px 12px; margin-top: 10px; font-size: 13px; display: none; }
+  .notice.on { display: block; }
+  .notice.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .notice.warn { background: var(--warn-bg); color: var(--warn-text); }
+  .notice.err { background: var(--err-bg); color: var(--err-text); }
+  .req-card { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 10px 12px; margin-top: 10px; font-size: 13px; display: none; }
+  .req-card.on { display: block; }
+  .req-card .ttl { font-weight: 600; }
+  ul.plain { list-style: none; padding: 0; margin: 8px 0; }
+  ul.plain li { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; }
+  code { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header class="demo-bar">
+  <b>REQ-20261214-004 设置模块提供 ATB V1/V2 模式开关</b>
+  <span class="muted small">交互演示 · 数据为演示态，不代表真实看板</span>
+  <div class="scene-tabs" style="margin-left:auto">
+    <button class="on" data-scene="s1">① 无依赖项目切 V2</button>
+    <button data-scene="s2">② 已依赖项目切 V1</button>
+    <button data-scene="s3">③ 创建失败与重试</button>
+    <button data-scene="s4">④ 模式说明</button>
+  </div>
+</header>
+
+<main>
+  <!-- 公共面板骨架：左栏分类 + 单屏面板（演示中固定在「任务流程」） -->
+  <template id="panel-template">
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="设置分区">
+        <button type="button" class="on">任务流程</button>
+        <button type="button">定时发布</button>
+        <button type="button">上架目标</button>
+        <button type="button">Git 工作流</button>
+        <button type="button">数据布局</button>
+      </nav>
+      <div class="settings-panels">
+        <section class="cx-config">
+          <h3>批量任务</h3>
+          <p class="muted small">（既有分区，演示省略）完善完成后自动转入计划等批量任务设置。</p>
+        </section>
+        <section class="cx-config">
+          <h3>测试运行器</h3>
+          <p class="muted small">（既有分区，演示省略）自动推断不出测试位置时，按此处声明执行。</p>
+        </section>
+        <!-- 本单新增：V1 / V2 模式分区（插在「测试运行器」之后） -->
+        <section class="cx-config litenvi-mode-settings" aria-label="V1/V2 模式">
+          <h3>V1 / V2 模式</h3>
+          <p class="muted small" style="margin:2px 0 8px">AI 分析与 AI 开发按所选模式工作；默认跟随项目依赖，也可在此人工指定。</p>
+          <label class="mode-opt"><input type="radio" name="litenviMode" value="follow">
+            <span><b>跟随项目依赖（默认）</b><span class="desc">项目清单声明 litenvi 依赖时自动用 V2，未声明时自动用 V1</span></span></label>
+          <label class="mode-opt"><input type="radio" name="litenviMode" value="v1">
+            <span><b>V1（仅文档完善）</b><span class="desc">AI 分析只补条目文档；开发先补用例跑红再实现；不要求 litenvi 依赖</span></span></label>
+          <label class="mode-opt"><input type="radio" name="litenviMode" value="v2">
+            <span><b>V2（litenvi 测试驱动）</b><span class="desc">AI 分析产出可执行红灯用例，开发按已确认用例实现；要求项目已引入 litenvi 家族依赖</span></span></label>
+          <div class="effective" id="lvEffective">当前生效：—</div>
+          <details class="settings-fold">
+            <summary>V1 / V2 模式说明</summary>
+            <p><b>V1（仅文档完善）</b>：AI 分析只补条目文档（需求按背景、痛点、规格完善，涉及 UI 另出界面演示），AI 开发先补用例跑红再实现；不要求项目引入任何 litenvi 依赖，适合暂不写可执行测试的项目。</p>
+            <p><b>V2（litenvi 测试驱动）</b>：AI 分析直接产出可执行红灯用例并逐条登记，AI 开发按已确认用例实现，验证以 lint 静态扫描加本单关联用例为准；要求项目已引入对应技术栈的 litenvi 家族依赖与 lint 规则库——Node 为 <code>litenvi-node</code> 与 <code>atb-eslint-plugin</code>（npm 安装），Swift 为 <code>litenvi-swift</code>（SwiftPM）。</p>
+            <p><b>切换影响</b>：从 V1 切到 V2 时，看板自动创建「引入 litenvi 测试基建」需求条目（写明按 npm 最新正式版本添加依赖）；从 V2 切回 V1 时自动创建「移除 litenvi 测试基建」需求条目。生效模式与项目清单一致时不会重复创建。</p>
+          </details>
+          <div class="dep-toolbar">
+            <button type="button" class="primary" id="lvSave">保存</button>
+            <span class="status" id="lvStatus" role="status">已加载设置</span>
+          </div>
+          <div class="notice ok" id="lvCreated"></div>
+          <div class="notice err" id="lvError">创建失败：演示注入的失败原因 <button type="button" id="lvRetry">重试创建</button></div>
+          <div class="req-card" id="lvReqCard">
+            <span class="ttl" id="lvReqTitle"></span>
+            <p class="muted small" id="lvReqDesc" style="margin:4px 0 0"></p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </template>
+
+  <!-- 场景 ①：无依赖项目切 V2 → 自动创建「引入」代办 -->
+  <section class="scene on" id="s1">
+    <div class="card">
+      <h3>① 无依赖项目：默认跟随依赖（V1），人工切 V2 后自动创建引入代办</h3>
+      <div class="state-note">模拟项目 <code>package.json</code> 只有普通依赖（未声明 litenvi-node）→ 打开面板时生效标注 <b>V1（按项目依赖推导）</b>。选择 V2 并保存：模式落盘 + 自动创建一条「引入 litenvi 测试基建」需求条目（写明 litenvi-node 与 atb-eslint-plugin 按 npm 最新正式版本引入）。</div>
+      <div id="panel1"></div>
+      <ul class="plain">
+        <li><b>演示步骤</b>：点选「V2（litenvi 测试驱动）」→ 状态区出现「有未保存的更改」→ 点「保存」→ 状态区「已保存」+ 绿色反馈「已创建需求条目 REQ-20261214-101」+ 代办内容卡片。</li>
+        <li><b>注意</b>：生效模式与清单一致时（如已声明依赖的项目再选 V2）保存不会重复创建。</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 场景 ②：已依赖项目切 V1 → 自动创建「移除」代办 -->
+  <section class="scene" id="s2">
+    <div class="card">
+      <h3>② 已依赖项目：默认跟随依赖（V2），人工切 V1 后自动创建移除代办</h3>
+      <div class="state-note">模拟项目已声明 <code>litenvi-node</code> → 打开面板时生效标注 <b>V2（按项目依赖推导）</b>。选择 V1 并保存：模式落盘 + 自动创建一条「移除 litenvi 测试基建」需求条目。</div>
+      <div id="panel2"></div>
+      <ul class="plain">
+        <li><b>演示步骤</b>：点选「V1（仅文档完善）」→ 点「保存」→ 反馈「已创建需求条目 REQ-20261214-102」。</li>
+        <li><b>改回跟随</b>：选择「跟随项目依赖（默认）」保存后清除人工指定，生效模式回到按清单推导（本演示项目为 V2）。</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 场景 ③：创建失败与重试 -->
+  <section class="scene" id="s3">
+    <div class="card">
+      <h3>③ 代办创建失败：模式不回滚，展示原因可重试</h3>
+      <div class="state-note">模拟创建通道返回失败（如网络或校验失败）：保存本身成功（模式已落盘），分区内红色反馈「创建失败：<原因>」并出现「重试创建」按钮；点击重试后按上次判定再次创建。</div>
+      <div id="panel3"></div>
+      <ul class="plain">
+        <li><b>演示步骤</b>：点选 V2 → 点「保存」→ 出现红色「创建失败」与「重试创建」→ 点「重试创建」→ 转为绿色成功反馈。</li>
+        <li><b>口径</b>：打开设置页或读取设置不会创建任何条目，代办只在保存时判定。</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 场景 ④：模式说明展开 -->
+  <section class="scene" id="s4">
+    <div class="card">
+      <h3>④ 「V1 / V2 模式说明」折叠内容（展开查看）</h3>
+      <div class="state-note">分区内的折叠说明把两种模式的原理、差异与要求约束讲清楚，是设置页上唯一的模式科普入口。</div>
+      <div id="panel4"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var SCENES = [
+    { id: 's1', panel: 'panel1', deps: false, error: false, effective: 'V1（按项目依赖推导）' },
+    { id: 's2', panel: 'panel2', deps: true, error: false, effective: 'V2（按项目依赖推导）' },
+    { id: 's3', panel: 'panel3', deps: false, error: true, effective: 'V1（按项目依赖推导）' },
+    { id: 's4', panel: 'panel4', deps: false, error: false, effective: 'V1（按项目依赖推导）' },
+  ];
+  var REQ_NO = { s1: 'REQ-20261214-101', s2: 'REQ-20261214-102', s3: 'REQ-20261214-103' };
+  var DRAFTS = {
+    add: {
+      title: '引入 litenvi 测试基建（V2 模式）',
+      desc: '项目已切换到 V2（litenvi 测试驱动）模式，但清单尚未声明 litenvi 家族依赖。请按技术栈把依赖加到项目清单：Node 栈为 litenvi-node 与 atb-eslint-plugin（npm 最新正式版本），Swift 栈为 litenvi-swift（SwiftPM）；安装完成后按 V2 模式跑通一次分析验证。',
+      remove: false,
+    },
+    remove: {
+      title: '移除 litenvi 测试基建（回到 V1 模式）',
+      desc: '项目已切换回 V1（仅文档完善）模式，清单中仍声明 litenvi 家族依赖。请按技术栈移除相关依赖（Node 栈为 litenvi-node 与 atb-eslint-plugin，Swift 栈为 litenvi-swift），保留项目原有其他依赖与配置。',
+      remove: true,
+    },
+  };
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // 装配四个面板实例（同一模板，各自独立状态）。
+  SCENES.forEach(function (scene) {
+    var root = $('#' + scene.panel);
+    root.appendChild($('#panel-template').content.cloneNode(true));
+    var section = $('.litenvi-mode-settings', root);
+    var radios = root.querySelectorAll('input[name="litenviMode"]');
+    var effective = $('#lvEffective', section);
+    var status = $('#lvStatus', section);
+    var created = $('#lvCreated', section);
+    var failed = $('#lvError', section);
+    var card = $('#lvReqCard', section);
+    var draft = null;
+
+    function currentMode() {
+      var checked = root.querySelector('input[name="litenviMode"]:checked');
+      return checked ? checked.value : 'follow';
+    }
+    function paintEffective() {
+      var mode = currentMode();
+      var text;
+      if (mode === 'follow') text = '当前生效：' + scene.effective;
+      else text = '当前生效：' + (mode === 'v2' ? 'V2' : 'V1') + '（人工指定）';
+      effective.textContent = text;
+      effective.className = 'effective ' + (text.indexOf('V2') >= 0 ? 'v2' : 'v1');
+    }
+    function judge() {
+      // 方向判定（演示口径）：生效 V2 且清单未声明 → add；生效 V1 且清单已声明 → remove；否则无代办。
+      var mode = currentMode();
+      if (mode === 'v2' && !scene.deps) return 'add';
+      if (mode === 'v1' && scene.deps) return 'remove';
+      return null;
+    }
+    function showDraft(key) {
+      var d = DRAFTS[key];
+      $('#lvReqTitle', section).textContent = '已创建需求条目 ' + REQ_NO[scene.id] + ' · ' + d.title;
+      $('#lvReqDesc', section).textContent = d.desc;
+      card.className = 'req-card on';
+    }
+    radios.forEach(function (input) {
+      input.addEventListener('change', function () {
+        if (status.textContent.indexOf('已保存') >= 0 || status.textContent.indexOf('已加载') >= 0) status.textContent = '有未保存的更改';
+        status.className = 'status';
+        paintEffective();
+      });
+    });
+    $('#lvSave', section).addEventListener('click', function () {
+      created.className = 'notice ok';
+      failed.className = 'notice err';
+      var need = judge();
+      if (scene.error) {
+        // 模拟创建通道失败：模式已保存（状态已保存），代办创建失败、可重试。
+        status.textContent = '已保存';
+        status.className = 'status ok';
+        failed.className = 'notice err on';
+        draft = need;
+        return;
+      }
+      status.textContent = '已保存';
+      status.className = 'status ok';
+      if (need) { created.className = 'notice ok on'; created.textContent = '已创建需求条目 ' + REQ_NO[scene.id]; showDraft(need); }
+      else { created.textContent = '已保存；生效模式与项目清单一致，无需创建代办。'; created.className = 'notice ok on'; }
+    });
+    $('#lvRetry', section).addEventListener('click', function () {
+      failed.className = 'notice err';
+      if (!draft) return;
+      created.className = 'notice ok on';
+      created.textContent = '已创建需求条目 ' + REQ_NO[scene.id];
+      showDraft(draft);
+    });
+    paintEffective();
+    if (scene.id === 's4') $('.settings-fold', section).open = true;
+  });
+
+  // 场景页签切换。
+  document.querySelectorAll('.scene-tabs button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.scene-tabs button').forEach(function (b) { b.classList.toggle('on', b === btn); });
+      document.querySelectorAll('section.scene').forEach(function (s) { s.classList.toggle('on', s.id === btn.dataset.scene); });
+    });
+  });
+})();
+</script>
+</body>
+</html>
