@@ -378,14 +378,19 @@ function f_taskView(task) {
   };
 }
 
+// 内部（REQ-20261214-003）：创建 / 设置脚本两条入口共用的校验链（名称非空、cron 合法、
+// 时区可选合法）——保证 setup-scripts 与直接创建完全同一口径，不复制校验逻辑
+function i_validateCronTaskInput({ name, cron, timezone }) {
+  const title = String(name ?? '').trim();
+  if (!title) throw new i_AtbError('任务名称不能为空');
+  return { title, cron: f_validateCron(cron), timezone: f_validateTimezone(timezone) };
+}
+
 // 内部：创建定时任务（名称与 cron 必填；非法整单拒绝、不落盘——SPEC-01 异常。
 // timezone 可选：IANA 时区名，变异测试的昨日窗口按它取日界（REQ-20261127-001）；
 // 缺省按看板服务所在机器的本地时区）
 function i_createCronTask(dataDir, { name, cron, enabled = true, timezone = null }) {
-  const title = String(name ?? '').trim();
-  if (!title) throw new i_AtbError('任务名称不能为空');
-  const expr = f_validateCron(cron);
-  const tz = f_validateTimezone(timezone);
+  const { title, cron: expr, timezone: tz } = i_validateCronTaskInput({ name, cron, timezone });
   const cfg = i_readTaskConfig(dataDir);
   const now = new Date().toISOString();
   const task = {
@@ -1732,6 +1737,86 @@ function f_readPackageScripts(projectRoot) {
   }
 }
 
+// ---------- REQ-20261214-003 创建时脚本检测与自动设置 ----------
+// 创建定时任务（POST /api/cron-tasks）时按运行时同口径检测项目 package.json 的 lint 与
+// test:coverage 脚本：缺脚本不落任务，先返回缺失清单，用户确认后由 setup-scripts 入口补写
+// 缺失键并完成创建（SPEC-02 / SPEC-03）。判定复用上面的 f_readPackageScripts（与运行阶段
+// REQ-20261209-001 同一读取与「已配置 = 键存在且值为非空字符串」口径，不复制判定逻辑）。
+
+// SPEC-03 默认命令（待人工确认；README SPEC-03 与确认框文案同源，调整时三处一起改）：
+// 取 Node 生态通用形态——lint 用 eslint 裸命令，test:coverage 用 Node 内置 test runner 的
+// 覆盖率参数；对齐 agent-team-board 自身脚本形态（带警告阈值 / 本仓测试目录 glob）对外部
+// 项目不适用。确认框逐行展示将写入的命令，用户点确认即视为接受所见内容
+const CRON_SCRIPT_DEFAULTS = [
+  { key: 'lint', command: 'eslint .', purpose: '静态检查' },
+  { key: 'test:coverage', command: 'node --test --experimental-test-coverage', purpose: '覆盖率测试' },
+];
+
+// 私有：按运行时判定口径找出缺失脚本。键不存在、值非字符串或空白即缺失；package.json 缺失
+// 或损坏时两个脚本都按缺失计且 pkgAvailable=false
+function f_missingCronScripts(projectRoot) {
+  const scripts = f_readPackageScripts(projectRoot);
+  const pkgAvailable = scripts !== null;
+  const missing = CRON_SCRIPT_DEFAULTS
+    .filter((d) => {
+      const value = pkgAvailable ? scripts[d.key] : null;
+      return !(typeof value === 'string' && value.trim());
+    })
+    .map((d) => ({ ...d }));
+  return { pkgAvailable, missing };
+}
+
+// 内部（SPEC-02 / SPEC-08）：创建入口的脚本检测结果——server.mjs 的 POST /api/cron-tasks 在
+// 名称 / cron / 时区校验通过后调用；缺失时返回 409 与该结构（missingScripts 每项带
+// key / command / purpose），package.json 不可读时另带 pkgUnavailable 标记
+function i_cronTaskScriptGaps(projectRoot) {
+  const { pkgAvailable, missing } = f_missingCronScripts(projectRoot);
+  return {
+    pkgAvailable,
+    missingScripts: missing,
+    ...(pkgAvailable ? {} : { pkgUnavailable: true }),
+  };
+}
+
+// 内部（SPEC-03 / SPEC-06 / SPEC-07）：确认设置后补写缺失脚本并创建任务。与直接创建走完全
+// 相同的校验链；缺失集合按服务端实时检测结果取（不信任客户端上送），脚本已齐全时不写文件
+// 直接创建；package.json 缺失或损坏时拒绝（新建整个文件或修复损坏文件超出自动设置范围，
+// SPEC-07）。写入保真：读原文 → JSON.parse → 只对缺失键赋默认命令 → 2 空格缩进 + 末尾换行
+// 写回，既有字段内容与键序原样保留（SPEC-03）；写入失败抛 AtbError（含系统错误码），任务
+// 不创建、文件不落半截（SPEC-06），用户可重试
+function i_setupCronTaskScriptsAndCreate({ projectRoot, dataDir, name, cron, enabled = true, timezone = null }) {
+  const input = i_validateCronTaskInput({ name, cron, timezone });
+  const { pkgAvailable, missing } = f_missingCronScripts(projectRoot);
+  if (!pkgAvailable) throw new i_AtbError('无法读取项目 package.json（文件缺失或损坏），无法自动添加脚本');
+  const pkgFile = path.join(projectRoot, 'package.json');
+  const addedScripts = [];
+  if (missing.length) {
+    let pkg;
+    try {
+      pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
+    } catch {
+      throw new i_AtbError('无法读取项目 package.json（文件缺失或损坏），无法自动添加脚本');
+    }
+    // 检测与写入之间文件被改坏（或 scripts 段不再是对象）的竞态兜底：按不可读拒绝，绝不写
+    if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)
+      || !pkg.scripts || typeof pkg.scripts !== 'object' || Array.isArray(pkg.scripts)) {
+      throw new i_AtbError('无法读取项目 package.json（文件缺失或损坏），无法自动添加脚本');
+    }
+    for (const item of missing) {
+      pkg.scripts[item.key] = item.command;
+      addedScripts.push(item.key);
+    }
+    try {
+      fs.writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`);
+    } catch (e) {
+      // SPEC-06：可读失败原因带系统错误码（前端显示「脚本设置失败：<原因>」），任务不创建
+      throw new i_AtbError(`写入 package.json 失败：${e && e.code ? `${e.code}: ` : ''}${e && e.message ? e.message : e}`);
+    }
+  }
+  const task = i_createCronTask(dataDir, { name: input.title, cron: input.cron, enabled, timezone: input.timezone });
+  return { task, addedScripts };
+}
+
 // 私有：spawn 一段 npm 进程并等它结束（REQ-20261209-001 两段编排：lint 段与测试段共用同一受控
 // 形态，不再执行单条 npm test）。独立进程组启动（BUG-20261204-006）：人工终止 / 服务关停按负号
 // pid 整组投递，npm 再拉起的下层进程一并结束、不留孤儿；handle.child 随两段推进先后指向当前
@@ -2518,6 +2603,9 @@ function i_killActiveCronChildren() {
 export {
   i_readTaskConfig,
   i_createCronTask,
+  i_validateCronTaskInput,
+  i_cronTaskScriptGaps,
+  i_setupCronTaskScriptsAndCreate,
   i_updateCronTask,
   i_deleteCronTask,
   i_cronTasksView,
