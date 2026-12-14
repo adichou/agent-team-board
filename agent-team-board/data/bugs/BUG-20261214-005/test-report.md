@@ -38,8 +38,20 @@ ok 1 - SC-03 已合入同版本发布前main测试Bug不承接追加并新建
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-14T07:06:20.437Z · /Users/adichou/Documents/src/agent-team-board · d3abba6804ae607002614d423fe014e121b93f25 · `node --test --test-name-pattern ^(?:SC-02 已合入旧单真复发不写入不退回并新建Bug|SC-01 摘要清单里的用例名不命中去重应新建Bug)$ scripts/tests/ui/tasks/cron-auto-bug-dedup-bug-20261214-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 摘要清单里的用例名不命中去重应新建Bug
+ok 2 - SC-02 已合入旧单真复发不写入不退回并新建Bug
+````
+
+- 2026-12-14T07:06:21.838Z · /Users/adichou/Documents/src/agent-team-board · d3abba6804ae607002614d423fe014e121b93f25 · `node --test --test-name-pattern ^(?:SC-03 已合入同版本发布前main测试Bug不承接追加并新建)$ scripts/tests/ui/build/main-test-bug-merged-bug-20261214-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 已合入同版本发布前main测试Bug不承接追加并新建
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261214-005/1797231848942-5602406b`。
