@@ -358,13 +358,14 @@ test('SC-CS-08 直调创建接口缺脚本时被拒并返回缺失详情', async
 
 /**
  * 场景：同一表单重复确认（双击窗口）不重复写脚本、不重复创建任务（SPEC-03 防重）。
- * 输入：【文件】package.json 缺 lint；【界面】保存出现提示区后连续两次点击确认按钮（第二次
- * 用 force 跳过 enabled 检查：按钮处于提交中禁用态时事件不派发，若实现未禁用则会产生第二个
- * 请求）。
+ * 输入：【文件】package.json 缺 lint；【界面】保存出现提示区后，在页面内同一段脚本里对同一个
+ * 确认按钮引用同步连点两次（BUG-20261214-004 修订注入方式：两次点击之间无驱动往返、无事件
+ * 循环间隙，第二次点击必然落在「请求已发出、尚未返回」窗口内，结果不随机器负载变化）。
  * 预期：确认前任务不创建；确认后任务配置里恰创建一条任务；scripts.lint 值正确（写入只补一次）；
  * 界面最终展示一条任务行。
  * 单号：REQ-20261214-003（SPEC-03）。
- * 当前红灯原因：保存不检测直接创建成功，预期 1 的「确认前任务不创建」断言失败。 */
+ * 单号：BUG-20261214-004（双击改为页面内同脚本同步连点：原先两次驱动点击的间隙在全量负载下
+ * 被拉长到请求返回、面板重绘移除按钮之后，第二次点击落空并超时；同段脚本连点从根上消除间隙）。 */
 test('SC-CS-09 重复确认不重复写脚本不重复建任务', async function testRepeatedConfirmCreatesOnce(t) {
   const f = await i_openBoard(t, { setup({ fs }) {
     f_seedPackage(fs, { lint: null, 'test:coverage': f_COV_DEFAULT });
@@ -375,11 +376,13 @@ test('SC-CS-09 重复确认不重复写脚本不重复建任务', async function
   await f_waitResponse(f, 'POST', '/api/cron-tasks');
   // 预期 1（本单新行为）：确认前任务不创建
   assert.deepEqual(f_taskNames(f), [], `缺脚本时保存不得创建任务：${JSON.stringify(f_taskNames(f))}`);
-  // 输入：双击窗口——第一次正常点击，第二次 force（禁用态不派发事件；若实现未禁用按钮，第二次
-  // 点击会产生第二个请求，预期 2 的「恰一条任务」会暴露它）
+  // 输入：双击窗口——页面内同一段脚本对同一按钮引用同步连点两次（同段脚本从头跑到尾期间页面
+  // 不能被别的事情打断：第一次点击让处理函数同步跑到等待请求处停下——标记已置、按钮已禁用、
+  // 请求刚发出；第二次点击紧接着执行，必然落在「请求已发出、尚未返回」窗口。禁用按钮不派发
+  // click 事件，靠它拦下第二次点击；若实现未禁用按钮，第二次点击会产生第二个请求，预期 2 的
+  // 「恰一条任务」会暴露它，「正在提交」标记这层守卫也会拦）
   await f_setupConfirmButton(f).waitFor({ state: 'visible', timeout: 10_000 });
-  await f_setupConfirmButton(f).click({ timeout: 10_000 });
-  await f_setupConfirmButton(f).click({ force: true, timeout: 10_000 });
+  await f_setupConfirmButton(f).evaluate((button) => { button.click(); button.click(); });
   // 预期 2：任务恰创建一条
   await expect.poll(() => f_taskNames(f), { timeout: 10_000, message: '等待创建落定' }).toEqual(['夜间全量测试']);
   // 预期 3：脚本只补一次，值正确、无重复键
