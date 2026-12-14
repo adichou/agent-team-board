@@ -6,6 +6,8 @@
 // 技能改名后守护文件与读取路径随迁移更新，四道检查正文仍在分析技能入口 SKILL.md，断言不变）。
 // REQ-20261212-003 追加 SC-10～SC-12：步骤一按「用户入口 + 受影响对象」两个方向盘点路径、按路径
 // 推导关键场景，以及场景登记写法与文档追踪要求（分析阶段登记的红灯守护，待本单开发转绿）。
+// REQ-20261214-006 追加 SC-13：改动接口或校验入口时按入口反查全部调用它的测试文件、清单留档、
+// 不能只改已经看到的那个——断言落在 v2.md「影响既有用例」一节，双文件读取（写法与 atb-dev.test.mjs 一致）。
 // 读取经 litenvi-node 的 lite-fs 门面并完成 t_mock 装配（排除仓库根透传真实技能文件，内存卷不遮蔽），用后清理。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -20,6 +22,14 @@ function f_readRefineSkill(t) {
   fs.t_mock({ exclude: [REAL_ROOT] });
   t.after(() => { fs.t_unmock(); });
   return fs.readFileSync(SKILL_URL, 'utf8');
+}
+
+// 私有：装配 lite-fs 门面并读取做法正文 v2.md（REQ-20261214-006 起与入口 SKILL.md 双文件读取，
+// t_mock 幂等、t_unmock 空闲时为空操作，同一用例内先后调用两个读取 helper 安全）；只做装配与读取。
+function f_readRefineV2(t) {
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  t.after(() => { fs.t_unmock(); });
+  return fs.readFileSync(new URL('../../../skills/atb-refine/v2.md', import.meta.url), 'utf8');
 }
 
 /**
@@ -284,4 +294,30 @@ test('SC-12 分析技能写明场景登记写法与文档追踪要求', function
   // 预期 3：场景登记与既有「待人工确认」「未覆盖范围」登记约定衔接，不另造第二套登记。
   assert.match(skill, /待人工确认/, '分析技能应写明场景登记与待人工确认登记约定衔接');
   assert.match(skill, /未覆盖范围/, '分析技能应写明场景登记与未覆盖范围登记约定衔接');
+});
+
+/**
+ * 场景：SC-13 检查分析技能 v2 要求改动入口时反查全部调用它的测试文件、清单留档且修订做全（从交付技能原文验证）。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 入口与 v2.md「影响既有用例」一节原文。
+ * 预期：入口把做法路由到 v2.md；v2.md 写明按被改动的入口反查全部调用它的测试文件，逐个列出
+ * 文件、用例、是否受影响的清单并留档在条目用例文档，受影响的全部修订，不能只改已经看到的那个。
+ * 单号：REQ-20261214-006
+ */
+test('SC-13 分析技能要求改动入口时反查全部调用它的测试文件并留档清单', function testRefineSkillRequiresReverseLookupOfCallerTests(t) {
+  // 输入：真实交付的分析技能入口与 v2 原文。
+  const skill = f_readRefineSkill(t);
+  const v2 = f_readRefineV2(t);
+
+  // 预期 1：入口路由到 v2 文件（做法正文分文件时读者能被路由到位）。
+  assert.match(skill, /v2\.md/, '分析技能入口应路由到 v2 文件');
+
+  // 预期 2：按被改动的入口反查全部调用它的测试文件。
+  assert.match(v2, /反查[\s\S]{0,60}全部[\s\S]{0,60}调用它的测试文件/, '分析技能应要求按被改动的入口反查全部调用它的测试文件');
+
+  // 预期 3：清单三要素与留档——逐个列出文件、用例、是否受影响，清单留档在条目用例文档。
+  assert.match(v2, /文件[\s\S]{0,20}用例[\s\S]{0,20}是否受影响/, '分析技能应要求清单逐个列出文件、用例、是否受影响');
+  assert.match(v2, /留档/, '分析技能应要求清单留档');
+
+  // 预期 4：受影响的用例全部修订，不能只改已经看到的那个文件。
+  assert.match(v2, /不能只改已经看到的/, '分析技能应写明不能只改已经看到的那个文件');
 });
