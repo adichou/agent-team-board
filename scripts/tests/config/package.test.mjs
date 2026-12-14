@@ -49,7 +49,7 @@ test('bin 命令入口是可执行的 Shell 启动器', function test_bin命令�
 // 登记条目一行一条，形如「devDependencies.atb-eslint-plugin=<精确正式版本>」；其余行是给人看的说明。
 const DEP_GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const ECOSYSTEM_PACKAGES = ['atb-eslint-plugin', 'litenvi-node'];
-const REGISTERED_VERSION = '1.1.0'; // 本仓登记表（README SPEC-01）约定的精确正式版本；升级依赖时随登记表一起修订
+const REGISTERED_VERSION = '1.2.0'; // 本仓登记表约定的精确正式版本（package.json「//」键）；REQ-20261214-014 升级依赖时随登记表一起修订
 const LOCAL_SPEC = /^(?:file|link):/;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
 const REGISTRY_ENTRY = /^(\w+)\.([\w-]+)=(\S+)$/;

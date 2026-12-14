@@ -193,19 +193,34 @@ function f_isFileGlobalsBlock(block) {
     && Object.keys(block.languageOptions.globals ?? {}).length > 0;
 }
 
+// 私有：只放行根配置自有的关规则块（REQ-20261214-014 关闭 atb/no-missing-bin-tests：
+// 该规则与本仓库 bin 用例的命名、启动方式不符，规则改口径前暂不启用；块形态由本文件
+// 末尾 REQ-20261214-014 一节守护）。带其他规则或 files 范围的块仍参加工厂比较。
+function f_isBinGuardOffBlock(block) {
+  return Object.keys(block).length === 1 && Object.keys(block.rules ?? {}).length === 1
+    && block.rules['atb/no-missing-bin-tests'] === 'off';
+}
+
+// 私有：根配置里允许的自有追加以外的块（参加工厂比较的部分）。
+function f_ownAdditionsRemoved() {
+  return config.filter(block => !block.rules?.['atb/no-business-imports-in-lib']
+    && !f_isFileGlobalsBlock(block) && !f_isBinGuardOffBlock(block));
+}
+
 /** 场景：SC-4.1 未定义名字检查由插件工厂统一提供，ATB 不自带 no-undef 分片——根配置产出的
  * 配置数组在移除内部库边界块（REQ-20261210-001 显式追加的 atb/no-business-imports-in-lib 接线块）
- * 后，与「同选项直接调工厂」的产出一致（no-undef 分片与页面内部名字声明仍不得自带），工厂产出
- * 对四类受管目录全部给出 no-undef error。
+ * 与 bin 覆盖守护关规则块（REQ-20261214-014）后，与「同选项直接调工厂」的产出一致（no-undef
+ * 分片与页面内部名字声明仍不得自带），工厂产出对四类受管目录全部给出 no-undef error。
  * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组；同选项的插件工厂产出。
- * 预期：移除内部库边界块后两者深度相等（ATB 除该块外零自有追加）；scripts 根目录脚本、
- * scripts/lib、scripts/web、scripts/tests 的生效配置均为 no-undef error。
+ * 预期：移除内部库边界块与 bin 守护关规则块后两者深度相等（ATB 除这两块外零自有追加）；
+ * scripts 根目录脚本、scripts/lib、scripts/web、scripts/tests 的生效配置均为 no-undef error。
  * 单号：REQ-20261208-005（deepEqual 口径经 REQ-20261210-001 修订：唯一允许的自有追加是
- * 内部库边界块，no-undef 保障不放宽——修订依据见该条目 test-cases.md 用例影响表） */
+ * 内部库边界块，no-undef 保障不放宽——修订依据见该条目 test-cases.md 用例影响表；
+ * 再经 REQ-20261214-014 修订：另允许 bin 覆盖守护的关规则块，其形态单独守护） */
 test('SC-4.1 no-undef 接线来自插件工厂且 ATB 无自有分片', async function test_SC_4_1_no_undef接线来自插件工厂且ATB无自有分片() {
   const factoryOutput = createFactoryConfig({ ...f_FACTORY_OPTIONS });
-  const rest = config.filter(block => !block.rules?.['atb/no-business-imports-in-lib'] && !f_isFileGlobalsBlock(block));
-  assert.deepEqual(rest, factoryOutput, '移除内部库边界和文件级 globals 后应与工厂产出完全一致');
+  const rest = f_ownAdditionsRemoved();
+  assert.deepEqual(rest, factoryOutput, '移除内部库边界、bin 守护关规则块和文件级 globals 后应与工厂产出完全一致');
   const eslint = new ESLint({ cwd: f_REPO });
   for (const file of ['scripts/atb.mjs', 'scripts/lib/core.mjs', 'scripts/web/app.js', 'scripts/tests/config/eslint.config.test.mjs']) {
     const effective = await eslint.calculateConfigForFile(file);
@@ -873,7 +888,8 @@ test('REQ-20261210-001 SC-04 接线不误报库内合法导入且环境保留', 
  * 预期 1：根配置产出含该规则的块恰好一个，且该块规则表只有该规则（其余规则配置零改动）。
  * 预期 2：移除该块后其余配置与工厂产出深度相等；工厂产出不含该规则（公共配置不承担）。
  * 预期 3：库外文件探针零 atb/no-business-imports-in-lib 诊断（规则只管 scripts/lib）。
- * 单号：REQ-20261210-001 */
+ * 单号：REQ-20261210-001（预期 2 的比较口径经 REQ-20261214-014 修订：bin 覆盖守护的关规则块
+ * 同属自有追加，比较前一并移除，该块形态由本文件 REQ-20261214-014 一节守护） */
 test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担', async function test_SC_05_接线是唯一自有追加且公共配置不承担() {
   const eslint = new ESLint({ cwd: f_REPO });
   // 输入：根配置产出、同选项工厂产出、库外文件探针
@@ -884,7 +900,7 @@ test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担
   assert.equal(boundaryBlocks.length, 1, '根配置应恰好追加一个内部库边界块');
   assert.deepEqual(boundaryBlocks[0]?.rules, { 'atb/no-business-imports-in-lib': 'error' }, '边界块不得夹带其他规则改动');
   // 预期 2：其余配置与工厂产出完全一致；公共工厂单独产出不含该规则
-  assert.deepEqual(config.filter(block => !block.rules?.['atb/no-business-imports-in-lib'] && !f_isFileGlobalsBlock(block)), factoryOutput, '移除内部库边界和文件级 globals 后应与工厂产出完全一致');
+  assert.deepEqual(f_ownAdditionsRemoved(), factoryOutput, '移除内部库边界、bin 守护关规则块和文件级 globals 后应与工厂产出完全一致');
   assert.ok(factoryOutput.every(block => !block.rules?.['atb/no-business-imports-in-lib']), '公共工厂单独产出不应启用内部库导入边界（边界由项目自行接线）');
   // 预期 3：库外文件不受该规则管辖
   const outsideHits = outsideRow.messages.filter(message => message.ruleId === 'atb/no-business-imports-in-lib');
@@ -943,4 +959,39 @@ test('BUG-20261214-002 SC-01 涉事测试文件 lint 零诊断且检查不变弱
   // 配置读取证据：根配置真实产出以 error 接线 no-undef（根配置真实读取证据）
   const wired = config.find(item => item.rules?.['no-undef']);
   assert.equal(wired?.rules['no-undef'], 'error', '本仓库产出的配置应以 error 接线 no-undef（根配置真实读取证据）');
+});
+
+// ---------- REQ-20261214-014：atb-eslint-plugin 1.2.0 的 bin 覆盖守护暂不启用 ----------
+// 该规则要求 bin 用例命名为 <入口名>-<后缀>-tests.mjs 并经静态调用图确认调用入口；本仓库 bin
+// 用例按 <前缀>-<单号>.test.mjs 命名、经命令名 atb 启动，没有用例满足，启用即恒报错。
+// 规则改为接受本仓库口径（atb-eslint-plugin 侧 REQ-20261214-003）后删除关规则块，本节随之退役。
+
+/** 场景：SC-01 根配置显式关闭 bin 覆盖守护，且只关这一条。
+ * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组；同选项直接调用公共工厂的产出。
+ * 预期 1：关该规则的块恰好一个，规则表只有该规则、值为 off，块不带 files 范围（全仓一致）。
+ * 预期 2：移除该块后根配置里其他提到该规则的块与工厂产出逐个相同（未夹带改动）。
+ * 现状红灯原因（删除关规则块时）：零块，断言 1 失败。
+ * 单号：REQ-20261214-014 */
+test('REQ-20261214-014 SC-01 根配置恰好用一个块关闭 bin 覆盖守护', function test_SC_01_根配置恰好用一个块关闭bin覆盖守护() {
+  const rule = 'atb/no-missing-bin-tests';
+  const blocks = config.filter(f_isBinGuardOffBlock);
+  assert.equal(blocks.length, 1, '根配置应恰好有一个块关闭 atb/no-missing-bin-tests');
+  assert.deepEqual(blocks[0].rules, { [rule]: 'off' }, '关规则块的规则表应只有 atb/no-missing-bin-tests 且值为 off');
+  // 预期 2：根配置里其他提到该规则的块，与公共工厂产出的逐个相同（未夹带改动）
+  const factoryMentions = createFactoryConfig({ ...f_FACTORY_OPTIONS }).filter(block => rule in (block.rules ?? {}));
+  const ownMentions = config.filter(block => !f_isBinGuardOffBlock(block) && rule in (block.rules ?? {}));
+  assert.deepEqual(ownMentions, factoryMentions, '除关规则块外，根配置提到该规则的块应与工厂产出一致');
+});
+
+/** 场景：SC-02 关闭在真实引擎的生效配置里成立。
+ * 输入：【文件】仓库 eslint.config.mjs；真实 ESLint 引擎计算根配置文件自身的生效配置。
+ * 预期：根配置数组里关该规则的块取值为 off（静态读取）；真实 ESLint 引擎计算根配置文件自身的
+ * 生效配置中该规则严重级为 0（引擎可能附带规则选项，经 f_ruleSeverity 换算）——两处互相印证。
+ * 现状红灯原因（删除关规则块时）：零关规则块；工厂默认启用，生效严重级为 2。
+ * 单号：REQ-20261214-014 */
+test('REQ-20261214-014 SC-02 生效配置中 bin 覆盖守护为 off', async function test_SC_02_生效配置中bin覆盖守护为off() {
+  assert.deepEqual(config.filter(f_isBinGuardOffBlock).map(block => block.rules['atb/no-missing-bin-tests']), ['off'], '根配置读取结果应恰有一个关闭 atb/no-missing-bin-tests 的块');
+  const eslint = new ESLint({ cwd: f_REPO });
+  const effective = await eslint.calculateConfigForFile('eslint.config.mjs');
+  assert.equal(f_ruleSeverity(effective.rules['atb/no-missing-bin-tests']), 0, 'eslint.config.mjs 的生效配置应关闭 atb/no-missing-bin-tests');
 });
