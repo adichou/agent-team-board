@@ -1,0 +1,156 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>发布前检查的全量测试命令检测 · 界面演示（REQ-20261214-005）</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#233047;font:15px/1.7 system-ui,sans-serif}main{max-width:820px;margin:32px auto;padding:20px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}h1{font-size:22px;margin:4px 0}small,p,li{color:#5a6b85}section{background:#fff;border:1px solid #dce2ec;border-radius:14px;padding:20px;margin:16px 0}select,button{font:inherit;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:inherit}button{cursor:pointer}button.primary{background:#5364d9;color:#fff;border-color:#5364d9}button:disabled{opacity:.5;cursor:default}
+.modal-wrap{position:fixed;inset:0;background:rgba(35,48,71,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:#fff;border-radius:12px;max-width:560px;width:100%;padding:20px 22px;box-shadow:0 12px 40px rgba(20,30,60,.25);max-height:86vh;overflow:auto}
+.modal h3{margin:0 0 12px;font-size:17px}
+.checks{list-style:none;margin:0 0 12px;padding:0}
+.checks li{padding:5px 0;border-top:1px dashed #eef1f6;font-size:14px}
+.checks li:first-child{border-top:none}
+.checks li strong{margin:0 4px}
+.checks li .muted{display:block;color:#64748b;font-size:13px;margin-left:18px}
+.checks li.adv{color:#8a6d1f}
+.checks li.fail{color:#b42318}
+.plan{border:1px solid #e2e8f2;border-radius:10px;padding:10px 14px;margin:10px 0}
+.plan strong{font-size:14px;color:#3555b5}
+.plan ol{margin:6px 0 2px;padding-left:22px;font-size:14px}
+.foot{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+.okline{background:#e8f6ee;border:1px solid #b7e2c8;color:#1a7f37;border-radius:8px;padding:8px 12px;font-size:14px;margin:10px 0}
+.errline{background:#fdecec;border:1px solid #f2b8b5;color:#b42318;border-radius:8px;padding:8px 12px;font-size:14px;margin:10px 0}
+.pkg{font-family:ui-monospace,monospace;font-size:12.5px;background:#1e2430;color:#d6e2f0;border-radius:8px;padding:10px 12px;white-space:pre-wrap}
+@media(max-width:560px){main{margin:0;padding:12px}section{padding:14px}}
+</style><main>
+<header>
+  <div><small>构建发布 · 版本发布步 · 发布前检查弹窗 · 界面演示</small><h1>发布前提前检测全量测试命令</h1></div>
+  <label>main 清单形态 <select id="scenario">
+    <option value="configured">正常：scripts.test 已配置（SPEC-01 ✓）</option>
+    <option value="missing">提醒：未配置 test 脚本（SPEC-02 △ 不阻塞）</option>
+    <option value="none">正常：无 package.json，非 Node 项目（SPEC-03 ✓）</option>
+    <option value="broken">异常：main 清单损坏（SPEC-04 ✕ 拦截）</option>
+  </select></label>
+</header>
+<p>本页演示 REQ-20261214-005 落地后「发布前检查」清单里新增的「main 全量测试」检查项：用户点「确认发布」之前就能看到这个项目发布时会不会真的跑 <code>npm test</code>——已配置显示 ✓，未配置以 △ 提醒并给出补配指引（不拦发布），非 Node 项目按不适用 ✓，清单损坏则 ✕ 拦下发布。数据为页面内存中的示例，不读真实项目；确认发布之后的测试执行行为不在本演示范围（REQ-20261201-009）。</p>
+
+<section>
+  <h2 style="font-size:17px;margin-top:0">发布前检查（演示弹窗）</h2>
+  <div class="modal-wrap" style="position:static;background:none;padding:0">
+    <div class="modal" style="max-width:none;box-shadow:none;border:1px solid #dce2ec">
+      <h3 id="dlgTitle">发布二次确认（BLD-20261008-001）</h3>
+      <div id="dlgBody"></div>
+      <div class="foot">
+        <button id="cancelBtn">取消</button>
+        <button id="goBtn" class="primary">确认发布</button>
+      </div>
+    </div>
+  </div>
+  <div class="errline" id="note" hidden></div>
+</section>
+
+<section>
+  <h2 style="font-size:17px">当前模拟的 main 分支 package.json</h2>
+  <div class="pkg" id="pkgView"></div>
+  <p style="font-size:13px;color:#64748b">检测读的是 main 引用上的清单（发布全量测试也执行这份），dev 工作区的联调配置不影响检测结果；检测只读，本单不代写脚本、不自动改配置。</p>
+</section>
+
+<section>
+  <h2 style="font-size:17px">各状态要看什么</h2>
+  <ul>
+    <li><b>已配置（✓）</b>：「main 全量测试」行通过，明细写明发布时将先执行全量测试；检查全部通过、可确认发布（SPEC-01）。</li>
+    <li><b>未配置（△ 不阻塞）</b>：行前缀是提醒 △ 而非 ✓，明细写明「发布时将跳过 main 全量测试」并给出补配指引（配置 scripts.test 并合入 main 后重新检查）；检查整体仍通过、可确认发布——是否补配由维护者自行决定（SPEC-02）。</li>
+    <li><b>无 package.json（✓ 不适用）</b>：非 Node 项目没有 npm test，明细写明发布不执行全量测试，按普通通过处理而非提醒（SPEC-03）。</li>
+    <li><b>清单损坏（✕ 拦截）</b>：明细如实写明解析失败原因，弹窗变为「检查未通过」——不进入二次确认、不发发布启动请求；修复 main 上的清单后重新点「发布」即可（SPEC-04）。</li>
+    <li><b>确认发布之后</b>：main 全量测试的执行、失败提 Bug 与跳过注记均为 REQ-20261201-009 既有行为，本单不改（SPEC-06，演示页不含）。</li>
+  </ul>
+</section>
+
+<script>
+const SCENARIOS = {
+  configured: {
+    pkg: '{\n  "name": "release-demo",\n  "version": "1.2.3",\n  "private": true,\n  "scripts": {\n    "test": "node --test \\"tests/**/*.test.mjs\\""\n  }\n}',
+    failed: false,
+    extraRow: { cls: '', mark: '✓', detail: '已配置 test 脚本，发布时将先执行 main 全量测试' },
+  },
+  missing: {
+    pkg: '{\n  "name": "release-demo",\n  "version": "1.2.3",\n  "private": true,\n  "scripts": {\n    "lint": "eslint ."\n  }\n}',
+    failed: false,
+    extraRow: { cls: 'adv', mark: '△', detail: '未配置 test 脚本，发布时将跳过 main 全量测试；如需发布前跑全量测试，请在 package.json 的 scripts 里配置 test 并合入 main 后重新检查' },
+  },
+  none: {
+    pkg: '（main 上没有 package.json：非 Node 项目）',
+    failed: false,
+    extraRow: { cls: '', mark: '✓', detail: '无 package.json（非 Node 项目），发布不执行全量测试' },
+  },
+  broken: {
+    pkg: '{ "name": "broken", scripts: { ',
+    failed: true,
+    extraRow: { cls: 'fail', mark: '✕', detail: 'main 分支 package.json 解析失败：Expected double-quoted property name in JSON at position 20 (line 1 column 21)' },
+  },
+};
+const BASE_ROWS = [
+  { cls: '', mark: '✓', label: '发布文档', detail: '语言集内全部已审核并已提交' },
+  { cls: '', mark: '✓', label: '挑选条目', detail: '1 个条目的关联提交都在 main 历史中' },
+  { cls: '', mark: '✓', label: 'main 本地依赖', detail: 'main 清单四分组无 file:/link: 本地依赖' },
+];
+function rowHtml(r) {
+  return `<li class="${r.cls}">${r.mark} <strong>${r.label}</strong><span class="muted">${r.detail}</span></li>`;
+}
+function render(key) {
+  const s = SCENARIOS[key];
+  document.getElementById('pkgView').textContent = s.pkg;
+  const rows = [...BASE_ROWS];
+  // 「main 全量测试」行紧跟「main 本地依赖」之后（两者读同一份 main 清单）。
+  rows.splice(3, 0, { cls: s.extraRow.cls, mark: s.extraRow.mark, label: 'main 全量测试', detail: s.extraRow.detail });
+  let after = [
+    { cls: '', mark: '✓', label: '依赖版本是否存在', detail: key === 'none' ? '无 package.json（非 Node 项目），未检测依赖' : '未找到合并前基线，已检查全部依赖' },
+    { cls: '', mark: '✓', label: '本地版本包', detail: 'release-demo 1.2.3 → 1.2.3' },
+  ];
+  if (key === 'broken') {
+    const why = 'main 分支 package.json 解析失败：Expected double-quoted property name in JSON at position 20 (line 1 column 21)';
+    after = [
+      { cls: 'fail', mark: '✕', label: 'main 本地依赖', detail: why },
+      { cls: 'fail', mark: '✕', label: '依赖版本是否存在', detail: why },
+      { cls: 'fail', mark: '✕', label: '本地版本包', detail: `无法读取项目 package.json：Expected double-quoted property name in JSON at position 20 (line 1 column 21)` },
+    ];
+  }
+  const all = [...rows, ...after];
+  const title = document.getElementById('dlgTitle');
+  const go = document.getElementById('goBtn');
+  const note = document.getElementById('note');
+  note.hidden = true;
+  if (s.failed) {
+    title.textContent = '检查未通过';
+    document.getElementById('dlgBody').innerHTML = `<ul class="checks">${all.map(rowHtml).join('')}</ul>
+      <p class="small" style="color:#5a6b85;font-size:13px">存在不通过项，本次不进入发布；请处理后重新点击「发布」。</p>`;
+    go.hidden = true;
+    note.hidden = false;
+    note.textContent = '演示：「确认发布」按钮在检查未通过时不出现，不会发出发布启动请求；修复 main 清单后重新检查。';
+    go.style.display = 'none';
+  } else {
+    title.textContent = '发布二次确认（BLD-20261008-001）';
+    document.getElementById('dlgBody').innerHTML = `<ul class="checks">${all.map(rowHtml).join('')}</ul>
+      <div class="okline">检查已全部通过。即将发布版本 v1.2.3。</div>
+      <div class="plan"><strong>发布计划</strong><ol>
+        <li>运行 main 全量测试（项目配置了 test 脚本时执行，通过后才继续）</li>
+        <li>回写版本号到 package.json（已是 1.2.3，不改动）</li>
+        <li>推送本地 main 到 origin（普通推送，不强制）</li>
+        <li>推送本地 dev 到 origin（普通推送，不强制）</li>
+        <li>将版本计划状态更新为「已发布」（v1.2.3）</li>
+        <li>生成本地版本包（未配置 npm 仓库，不上传）</li>
+      </ol></div>`;
+    go.hidden = false;
+    go.style.display = '';
+  }
+}
+document.getElementById('scenario').addEventListener('change', e => render(e.target.value));
+document.getElementById('goBtn').addEventListener('click', () => {
+  const note = document.getElementById('note');
+  note.hidden = false;
+  note.textContent = '演示到此为止：真实看板在确认后才执行发布动作清单（先跑 main 全量测试），本页不模拟执行。';
+});
+document.getElementById('cancelBtn').addEventListener('click', () => {
+  const note = document.getElementById('note');
+  note.hidden = false;
+  note.textContent = '演示：取消关闭弹窗，不做任何修改；可重新选择 main 清单形态再次体验。';
+});
+render('configured');
+</script>
+</main>
