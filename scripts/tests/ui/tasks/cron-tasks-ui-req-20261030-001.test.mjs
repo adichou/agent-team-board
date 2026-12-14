@@ -18,6 +18,13 @@ const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
 const f_exists = (f, p) => f.environment.fs.exists(p);
 const f_taskConfig = (f) => (f_exists(f, f_TASKS_FILE) ? f_readJson(f, f_TASKS_FILE) : { tasks: [] });
 
+// BUG-20261214-003 影响修订：REQ-20261214-003 起创建接口在落任务前按运行时同口径检测项目
+// package.json 的 lint 与 test:coverage 脚本，缺脚本返回 409 拒绝创建——经表单创建任务的用例
+// 先种子齐全的两脚本（环境装配口径对齐 REQ-20261209-001 同族用例）。
+function f_seedProjectPackage(f) {
+  f.environment.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } }));
+}
+
 // 任务模块入口：顶栏「任务」页签 → #runsView（页签行在 batchDrawer 头部）
 async function f_openTasks(f) {
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
@@ -49,6 +56,7 @@ function f_seedOneTask(fs) {
  * 当前红灯原因：任务模块尚无「定时任务」页签（定时任务分区整体未实现），页签数量断言失败。 */
 test('SC-CT-01 定时任务页签创建任务并持久化重启恢复', async function test_SC_CT_01_定时任务页签创建任务并持久化重启恢复(t) {
   const f = await i_openBoard(t, {});
+  f_seedProjectPackage(f); // BUG-20261214-003 影响修订：创建检测要求项目预置 lint 与 test:coverage 脚本
   await f_openTasks(f);
   // 基线（当前红灯点）：任务模块应有「定时任务」页签
   const cronTab = f.page.locator('#runsView [data-bmode="cron"]');
@@ -263,6 +271,7 @@ function f_seedHistory(fs, deferrals = []) {
 /** 场景：SC-CT-04 任务列表显示所属项目；输入新建任务并切换页签；预期项目路径始终一致、配置仍归当前项目。 单号：REQ-20261030-001 */
 test('SC-CT-04 页签任务列表标明所属项目', async function test_SC_CT_04_页签任务列表标明所属项目(t) {
   const f = await i_openBoard(t, {});
+  f_seedProjectPackage(f); // BUG-20261214-003 影响修订：创建检测要求项目预置 lint 与 test:coverage 脚本
   await f_openTasks(f);
   const tab = f.page.locator('[data-bmode="cron"]');
   assert.equal(await tab.count(), 1, '应提供定时任务页签');

@@ -574,7 +574,9 @@ test('SC-14 全部已登记时试运行通过且不上报', async function testD
  * 场景：SC-15 未引入 litenvi-node 的项目试运行提示不检查，从 Agent CLI 试运行上报。
  * 输入：【Git】清单未声明 litenvi-node 的项目；【命令】atb claim 后新增一个未登记用例，再 atb report --dry-run。
  * 预期：退出码 0 并提示本项目不做用例登记检查；不写报告、不改状态。
- * 单号：REQ-20261125-004。
+ * 单号：REQ-20261125-004（BUG-20261214-003 影响修订：REQ-20261214-004 起按生效模式装配——清单
+ *       未声明 litenvi-node 即生效 V1，试运行提示为「本项目 litenvi 生效模式为 V1，不做用例登记检查」，
+ *       断言同步该文案，不再匹配旧的清单前提文案）。
  */
 test('SC-15 未引入 litenvi-node 的项目试运行提示不检查', async function testDryRunSkipsProjectsWithoutLitenvi(t) {
   // 输入：SPEC-06，项目清单没有 litenvi-node，开发新增用例后试运行。
@@ -587,9 +589,9 @@ test('SC-15 未引入 litenvi-node 的项目试运行提示不检查', async fun
   const statusBefore = f_statusText();
   const dry = await agent.run(['report', f_ID, '--dry-run']);
 
-  // 预期 1：未引入 litenvi-node 时不做检查，如实提示。
+  // 预期 1：未引入 litenvi-node 时不做检查，如实提示（REQ-20261214-004 起按生效模式 V1 口径提示）。
   assert.equal(dry.code, 0, `未引入 litenvi-node 时试运行应成功：${dry.err}`);
-  assert.match(dry.err + dry.out, /litenvi-node/, '应提示检查以项目引入 litenvi-node 为前提');
+  assert.match(dry.err + dry.out, /litenvi 生效模式为 V1，不做用例登记检查/, '应提示生效模式为 V1 不做用例登记检查');
   // 预期 2：试运行不上报。
   assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '试运行不得在看板目录写报告');
   assert.equal(fs.existsSync(`${f_worktreeDoc(worktree.path)}/test-report.md`), false, '试运行不得在工作区写报告');

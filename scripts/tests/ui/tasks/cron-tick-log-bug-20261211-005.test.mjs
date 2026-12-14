@@ -61,10 +61,17 @@ function f_tickLines(f) {
   return f.environment.fs.readTextFile(f_TICKS_FILE).split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
 }
 
+// 私有：种子项目 package.json 的 lint 与 test:coverage 脚本。BUG-20261214-003 影响修订：
+// REQ-20261214-003 起创建接口在落任务前按运行时同口径检测项目脚本配置，缺脚本返回 409 拒绝
+// 创建——不启动运行的场景也须先过创建检测；种子口径与 REQ-20261209-001 两段编排同族用例一致。
+function f_seedProjectPackage(fs) {
+  fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } }));
+}
+
 // 私有：npm 用户命令替身——记录每次 argv 并按给定 TAP 立即退出（命令边界替身，不替换调度与
 // 执行逻辑）。REQ-20261209-001 两段编排：lint 段即时通过、测试段输出成功 TAP。
 function f_setupNpm(fs, calls) {
-  fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
+  f_seedProjectPackage(fs); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
   mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
@@ -159,7 +166,7 @@ test('没有任务到点与错过跳过的检查各留一行', async function te
   // 无需 npm 替身）
   liteTimer.t_mock({ now: f_EPOCH });
   t.after(() => { liteTimer.t_unmock(); });
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], setup({ fs }) { f_seedProjectPackage(fs); } }));
   const created = await f_createTask(f, 17);
   assert.ok(created.status === 200 || created.status === 201, `创建任务接口应成功：${created.status}`);
   const configBefore = JSON.parse(f.environment.fs.readTextFile(f_TASKS_FILE));
@@ -215,6 +222,7 @@ test('延后判定留一行并带下次尝试时刻', async function testTickLog
   liteTimer.t_mock({ now: f_EPOCH });
   t.after(() => { liteTimer.t_unmock(); });
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], setup({ fs }) {
+    f_seedProjectPackage(fs); // BUG-20261214-003 影响修订：创建检测要求项目预置 lint 与 test:coverage 脚本
     fs.writeTextFile(`${i_BOARD_ROOT}/runtime/refine/runs/run-20261008-120000-0202/run.json`, JSON.stringify({ runId: 'run-20261008-120000-0202', itemId: 'REQ-20261008-001', phase: 'claimed', executor: 'zcode-dev-batch' }));
   } }));
   const created = await f_createTask(f, 7);
@@ -259,7 +267,7 @@ test('检查自身抛错也留一行且循环继续', async function testTickLog
   // 输入：虚拟时钟纪元固定；看板打开并创建到点任务；随后把账本路径预置为目录（写账本必失败）
   liteTimer.t_mock({ now: f_EPOCH });
   t.after(() => { liteTimer.t_unmock(); });
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], setup({ fs }) { f_seedProjectPackage(fs); } }));
   const created = await f_createTask(f, 7);
   assert.ok(created.status === 200 || created.status === 201, `创建任务接口应成功：${created.status}`);
   const firstDueMs = f_nextMinuteSlot(7, f_EPOCH);
