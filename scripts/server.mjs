@@ -73,7 +73,7 @@ import { i_assertProjectAllowedByMode, i_isAtbProjectRoot, i_loadProjectRegistry
 import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
 // REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
-import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronRunDetailView, i_cronRunningView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_ensureIdleCatchUpLoop, i_killActiveCronChildren, i_readTaskConfig, i_registerSlowCaseException, i_revokeSlowCaseException, i_slowCaseExceptionView, i_triggerCronRun, i_updateCronTask, i_updateSlowCaseException } from './lib/cron-tasks.mjs';
+import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronIdleCatchUp, i_cronRunDetailView, i_cronRunningView, i_cronTaskScriptGaps, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_ensureIdleCatchUpLoop, i_killActiveCronChildren, i_readTaskConfig, i_registerSlowCaseException, i_revokeSlowCaseException, i_setupCronTaskScriptsAndCreate, i_slowCaseExceptionView, i_triggerCronRun, i_updateCronTask, i_updateSlowCaseException, i_validateCronTaskInput } from './lib/cron-tasks.mjs';
 import { i_scheduledReleaseState, i_scheduledReleaseTick } from './lib/scheduled-release.mjs';
 import { i_startCodexExec, i_classifyFailure } from './lib/codex-adapter.mjs';
 import { i_checkCodexEnvironment } from './lib/codex-preflight.mjs';
@@ -3001,9 +3001,33 @@ async function f_handleCronApi(req, res, u, pathname, root, dataDir) {
   }
   if (req.method === 'POST' && pathname === '/api/cron-tasks') {
     const body = JSON.parse((await f_readBody(req)) || '{}');
-    // timezone 可选（IANA 名称）：变异测试的昨日窗口按任务时区取日界（REQ-20261127-001）
+    // timezone 可选（IANA 名称）：变异测试的昨日窗口按任务时区取日界（REQ-20261127-001）。
+    // REQ-20261214-003 SPEC-02 / SPEC-08：名称 / cron / 时区校验通过后按运行时同口径检测项目
+    // 脚本——缺脚本不落任务，返回 409 与缺失详情（missingScripts 每项 key/command/purpose；
+    // package.json 缺失或损坏时 pkgAvailable=false 并带 pkgUnavailable 标记），等用户确认后走
+    // setup-scripts 补写；脚本齐全照旧创建（SPEC-01 既有行为不变）。检测在服务端创建入口，
+    // 绕过界面直调同样被拦（SPEC-08）
+    i_validateCronTaskInput(body);
+    const gaps = i_cronTaskScriptGaps(root);
+    if (gaps.missingScripts.length) {
+      return f_sendJson(res, 409, {
+        error: gaps.pkgAvailable
+          ? '项目缺少定时测试需要的 npm 脚本（lint 与 test:coverage），确认后可自动添加'
+          : '无法读取项目 package.json（文件缺失或损坏），无法自动添加脚本',
+        ...gaps,
+      });
+    }
     const task = i_createCronTask(dataDir, { name: body.name, cron: body.cron, enabled: body.enabled, timezone: body.timezone });
     return f_sendJson(res, 201, { ok: true, task });
+  }
+  // REQ-20261214-003 SPEC-03：确认后补写缺失脚本并创建任务（body 与创建相同；缺失集合按服务端
+  // 实时检测结果取，不信任客户端上送）。写入失败（AtbError → 400，含系统错误码）不创建任务、
+  // 文件保持原样，可重试；成功 201 返回 { ok, task, addedScripts }——addedScripts 为本次实际
+  // 写入的键，可为空数组（脚本已齐全时直接创建）。须在下方按任务 id 的通配路由之前匹配
+  if (req.method === 'POST' && pathname === '/api/cron-tasks/setup-scripts') {
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const r = i_setupCronTaskScriptsAndCreate({ projectRoot: root, dataDir, name: body.name, cron: body.cron, enabled: body.enabled, timezone: body.timezone });
+    return f_sendJson(res, 201, { ok: true, task: r.task, addedScripts: r.addedScripts });
   }
   const cronTaskMatch = pathname.match(/^\/api\/cron-tasks\/([^/]+)(\/(?:abort|run))?$/);
   if (cronTaskMatch) {

@@ -5326,6 +5326,12 @@ let cronGlobalSig = '';      // 全局聚合载荷签名（无变化不重绘结
 let cronFormOpen = false;    // 新建 / 编辑表单显示态（保存成功或取消后关闭）
 let cronFormEditId = null;   // 编辑中的任务 id（null = 新建）
 let cronFormError = '';      // 表单校验错误（服务端 400 可读原因，即时显示、不清空已填内容）
+// REQ-20261214-003「脚本设置」提示区（SPEC-02）：新建保存被 409 拒（缺脚本 / package.json 不可读）
+// 时由服务端响应装载，确认 / 取消 / 表单关闭即清空；cronSetupPending 防双击重复确认（禁用窗口内
+// 不再发第二个请求）；cronScriptNotice 是创建成功后的一次性「请检查并提交 package.json」提醒
+let cronSetupState = null;   // null 或 { pkgAvailable: boolean, missingScripts: [{key,command,purpose}] }
+let cronSetupPending = false;
+let cronScriptNotice = '';
 const f_cronRunRequests = new Map(); // 按项目及任务保留提交状态与拒绝提示
 const cronExpanded = new Set(); // 已展开「查看输出」的历史运行 id（全局面板）
 // REQ-20261204-002 运行结果区的页面状态：展开以运行 id 为键（最近一次与历史行同键空间），
@@ -5606,12 +5612,17 @@ function f_renderCronPanel() {
   const runningNote = data.running
     ? `<p class="muted small cron-running-note">运行中：${f_esc(data.running.taskName || '定时任务')}（${f_esc(f_cronTime(data.running.startedAt))} 开始）。</p>`
     : '';
+  // REQ-20261214-003 SPEC-03：脚本写入成功后的一次性提醒（只列实际添加的键；渲染一次即清标志，
+  // 无写入时不出现）。放在任务列表上方，提醒用户自行检查并提交 package.json（看板不代做 Git 提交）
+  const scriptNotice = cronScriptNotice ? `<div class="notice ok cron-script-notice" role="status">${f_esc(cronScriptNotice)}</div>` : '';
+  cronScriptNotice = '';
   // REQ-20261204-001 的运行阶段进度随 REQ-20261204-002 落地：阶段块移入对应任务「运行结果」区
   // 的最近一次卡片内（两单 README 的分工口径），面板级不再单独渲染
   return `<section class="cron-panel">
     ${head}
     ${form}
     ${runningNote}
+    ${scriptNotice}
     ${list}
     <p class="muted small">任务类型固定为「先静态检查（npm run lint），再跑带覆盖率的全量测试（npm run test:coverage）」，不接受自定义命令。<br>全量测试先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。<br>全量测试同时统计分支覆盖率、行覆盖率与用例执行耗时：分支覆盖率与行覆盖率各自和本项目最近一次成功且采集到该指标的全量测试比较，比它低就告警；有用例执行超过上限也告警——未登记例外的用例上限为 2 秒，已登记例外（耗时告警块上可登记）的用例按登记的上限判定；没有可比基准或本次未采集到覆盖率时如实说明，不算问题。<br>什么情况会自动提 Bug：lint 失败，或有失败用例重跑后仍失败。同一用例不会重复提，会追加到之前未完成的 Bug 上。<br>运行结果怎么算：lint 失败或有保留失败，这次运行记为失败；之前运行的变异测试记录仍只读保留，可随时查看。</p>
   </section>`;
@@ -5631,12 +5642,40 @@ function f_cronFormHtml() {
         </label>
       </div>
       <div class="cron-form-error" role="alert" ${cronFormError ? '' : 'hidden'}>${f_esc(cronFormError)}</div>
+      ${f_cronScriptSetupHtml()}
       <div class="dep-toolbar">
         <button type="button" class="btn primary" id="cronFormSave">保存</button>
         <button type="button" class="btn" id="cronFormCancel">取消</button>
       </div>
       <p class="muted small">cron 表达式为五段式「分 时 日 月 周」，按看板服务所在机器的本地时区解释；如 <code>30 2 * * *</code> 表示每天 02:30。</p>
     </form>`;
+}
+
+// REQ-20261214-003「脚本设置」提示区（SPEC-02 / SPEC-07）：新建保存被 409 拒后按服务端缺失
+// 清单逐行列出脚本名、用途与将写入的命令；package.json 缺失或损坏时不提供确认写入按钮（新建
+// 整个文件或修复损坏文件超出自动设置范围），只提示用户先准备好文件。确认进行中按钮显示
+// 提交中并禁用（aria-label 固定为按钮名，双击窗口内第二次点击落在禁用按钮上不派发事件，
+// 且定位器按可访问名仍能找到按钮）
+function f_cronScriptSetupHtml() {
+  if (!cronSetupState) return '';
+  if (cronSetupState.pkgAvailable === false) {
+    return `<div class="notice warn cron-script-setup" role="alert">
+      <p>无法读取项目 package.json（文件缺失或损坏），无法自动添加脚本。请先在项目根准备好 package.json 再试。</p>
+      <div class="dep-toolbar"><button type="button" class="btn" id="cronScriptSetupCancel">暂不设置</button></div>
+    </div>`;
+  }
+  const rows = (cronSetupState.missingScripts || [])
+    .map((m) => `<li>${f_esc(`${m.key}（${m.purpose}）：将写入 ${m.command}`)}</li>`)
+    .join('');
+  return `<div class="notice cron-script-setup">
+    <p class="cron-script-setup-title">项目缺少定时测试需要的 npm 脚本</p>
+    <ul class="cron-script-setup-list">${rows}</ul>
+    <p class="muted small cron-script-setup-note">确认后将修改项目根 package.json（只添加缺失脚本，不动其他配置）；该文件请自行检查并提交。</p>
+    <div class="dep-toolbar">
+      <button type="button" class="btn primary" id="cronScriptSetupConfirm" aria-label="添加脚本并创建任务" ${cronSetupPending ? 'disabled' : ''}>${cronSetupPending ? '提交中…' : '添加脚本并创建任务'}</button>
+      <button type="button" class="btn" id="cronScriptSetupCancel" ${cronSetupPending ? 'disabled' : ''}>暂不设置</button>
+    </div>
+  </div>`;
 }
 
 // 延后中的任务行说明（哪次到点未启动、在途来源、下次尝试与累计次数；已停用时整行不渲染）
@@ -6524,6 +6563,11 @@ function f_bindCronPanel(drawer) {
   if (cancel) cancel.addEventListener('click', () => { cronFormOpen = false; cronFormEditId = null; cronFormError = ''; f_renderBatchDrawer(); });
   const save = drawer.querySelector('#cronFormSave');
   if (save) save.addEventListener('click', () => f_cronFormSave());
+  // REQ-20261214-003：「脚本设置」提示区的确认（补写缺失脚本并创建）/ 取消（不写不建）
+  const setupConfirm = drawer.querySelector('#cronScriptSetupConfirm');
+  if (setupConfirm) setupConfirm.addEventListener('click', () => f_cronSetupConfirm());
+  const setupCancel = drawer.querySelector('#cronScriptSetupCancel');
+  if (setupCancel) setupCancel.addEventListener('click', () => f_cronSetupCancel());
   for (const i_el of drawer.querySelectorAll('[data-cron-toggle]')) {
     i_el.addEventListener('click', async () => {
       const t = (state.cronTasks?.tasks || []).find((x) => x.id === i_el.dataset.cronToggle);
@@ -6701,7 +6745,10 @@ async function f_submitCronRun(id) {
   if (state.project === project && state.view === 'runs') f_renderBatchDrawer();
 }
 
-// 保存（新建 / 编辑）：失败在表单即时显示服务端可读原因，不关闭表单、不清空已填内容
+// 保存（新建 / 编辑）：失败在表单即时显示服务端可读原因，不关闭表单、不清空已填内容。
+// REQ-20261214-003 SPEC-02：新建走原始响应通道——被 409 拒（缺脚本 / package.json 不可读）时
+// 装载「脚本设置」提示区状态并重绘定时任务分区（草稿保留），任务不创建，等用户确认（SPEC-03）
+// 或取消（SPEC-04）；其他非 2xx 沿用既有错误行
 async function f_cronFormSave() {
   const nameInput = document.querySelector('#cronFormName');
   const cronInput = document.querySelector('#cronFormCron');
@@ -6709,7 +6756,17 @@ async function f_cronFormSave() {
   const cron = cronInput ? cronInput.value.trim() : '';
   try {
     if (cronFormEditId) await window.ATBActions.tasks.updateCronTask({ state }, cronFormEditId, { name, cron });
-    else await window.ATBActions.tasks.createCronTask({ state }, { name, cron, enabled: true });
+    else {
+      const res = await window.ATBActions.tasks.createCronTaskRaw({ state }, { name, cron, enabled: true });
+      if (!res.ok && res.status === 409 && Array.isArray(res.body?.missingScripts)) {
+        cronSetupState = { pkgAvailable: res.body.pkgAvailable !== false, missingScripts: res.body.missingScripts };
+        cronFormError = '';
+        f_renderCronPanelRegion();
+        return;
+      }
+      if (!res.ok) throw new Error(res.body?.error || `${res.status} ${res.statusText}`);
+      cronSetupState = null;
+    }
     cronFormOpen = false;
     cronFormEditId = null;
     cronFormError = '';
@@ -6720,6 +6777,53 @@ async function f_cronFormSave() {
     if (errEl) { errEl.textContent = e.message; errEl.hidden = false; }
     else f_renderBatchDrawer();
   }
+}
+
+// REQ-20261214-003 SPEC-03 / SPEC-06：确认后调 setup-scripts 补写缺失脚本并自动创建任务。
+// pending 先就地改按钮（禁用 + 提交中…），不重绘面板——双击窗口内第二次点击落在禁用按钮上
+// 不派发事件、重绘也会让定位器找不到原按钮，二者都靠就地补丁避免重复写脚本 / 重复创建；
+// 成功关表单刷新列表（addedScripts 非空时挂一次性提交提醒）；失败保留提示区、错误行显示
+// 含错误码的可读原因，按钮恢复可重试
+async function f_cronSetupConfirm() {
+  if (cronSetupPending) return;
+  cronSetupPending = true;
+  const btn = document.querySelector('#cronScriptSetupConfirm');
+  if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
+  const nameInput = document.querySelector('#cronFormName');
+  const cronInput = document.querySelector('#cronFormCron');
+  const payload = {
+    name: nameInput ? nameInput.value.trim() : '',
+    cron: cronInput ? cronInput.value.trim() : '',
+    enabled: true,
+  };
+  try {
+    const d = await window.ATBActions.tasks.setupCronTaskScripts({ state }, payload);
+    cronFormOpen = false;
+    cronFormEditId = null;
+    cronFormError = '';
+    cronSetupState = null;
+    cronSetupPending = false;
+    if (Array.isArray(d.addedScripts) && d.addedScripts.length) {
+      cronScriptNotice = `已在 package.json 中添加 ${d.addedScripts.join('、')} 脚本，请检查并提交该文件`;
+    }
+    await f_refreshCronTasks({ force: true });
+  } catch (e) {
+    cronSetupPending = false;
+    cronFormError = `脚本设置失败：${e.message}`;
+    if (f_$('#batchDrawer')?.querySelector('.drawer-body .cron-panel')) f_renderCronPanelRegion();
+    else f_renderBatchDrawer();
+  }
+}
+
+// REQ-20261214-003 SPEC-04：取消不写不建——就地摘除提示区（重绘会把正在填写的名称 / cron
+// 草稿清掉，与保存失败路径同一「不重绘」口径），表单保持打开、已填内容原样保留
+function f_cronSetupCancel() {
+  cronSetupState = null;
+  cronSetupPending = false;
+  cronFormError = '';
+  const region = document.querySelector('#runsView .cron-script-setup');
+  if (region) region.remove();
+  else f_renderBatchDrawer();
 }
 
 // 人工终止（SPEC-08）：终止前二次确认；确认后账本记「已人工终止」，等待中的任务即可开始。

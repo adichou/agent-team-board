@@ -1940,6 +1940,14 @@ const EN = {
   '没有更早的运行记录': 'No earlier run records',
   '还没有定时任务': 'No scheduled tasks yet',
   '保留失败：': 'Kept failures: ',
+  // REQ-20261214-003 创建定时任务的「脚本设置」提示区：标题 / 按钮 / 尾注 / package.json 不可读
+  // 提示（缺失行与成功提醒等带脚本名、命令、原因的拼接句见下方 EN_DYNAMIC 的同名区块；
+  // 「提交中…」沿用既有词条）
+  '项目缺少定时测试需要的 npm 脚本': 'Project is missing npm scripts needed by scheduled tests',
+  '添加脚本并创建任务': 'Add scripts and create task',
+  '暂不设置': 'Not now',
+  '确认后将修改项目根 package.json（只添加缺失脚本，不动其他配置）；该文件请自行检查并提交。': 'Confirming will modify the project root package.json (only adding the missing scripts, touching nothing else); please review and commit that file yourself.',
+  '无法读取项目 package.json（文件缺失或损坏），无法自动添加脚本。请先在项目根准备好 package.json 再试。': 'Cannot read the project package.json (file missing or corrupted), so the scripts cannot be added automatically. Prepare a package.json at the project root first and try again.',
   // REQ-20261204-002 任务模块运行结果区：新增按钮词条（展开后「查看输出」变为「收起输出」；
   // 带数字 / 名称的句子与读屏名称见 EN_DYNAMIC）
   '收起输出': 'Hide output',
@@ -3231,6 +3239,11 @@ const EN_DYNAMIC = {
   '版本号保持版本计划值不变（◇）；旧构建在 ASC 后台保留，构建历史会留痕。': 'The version number stays at the version-plan value ($1); the old build is kept in ASC and remains in the build history.',
   '✕ 重新上传启动失败：◇': '✕ Failed to start the re-upload: $1',
   // REQ-20261030-001 定时任务：带数字 / 名称 / 路径 / 时间的拼接句（◇ = 插值占位，$1..$n 取值）
+  // REQ-20261214-003 创建定时任务的「脚本设置」提示区：缺失行（脚本名（用途）：将写入 命令）、
+  // 写入成功后的一次性提交提醒、确认失败的错误行（reason 为服务端可读文案，含系统错误码）
+  '◇（◇）：将写入 ◇': '$1 ($2): will write $3',
+  '已在 package.json 中添加 ◇ 脚本，请检查并提交该文件': 'Added $1 to package.json; please review and commit the file.',
+  '脚本设置失败：◇': 'Script setup failed: $1',
   '项目 ◇': 'Project $1',
   '定时测试运行中：◇（◇ 开始）——领取暂缓，跑完后自动继续。状态：等待定时测试结束（跑完后自动继续领取）。': 'Scheduled test running: $1 (started $2) — claiming is paused and will resume automatically when it finishes. Status: waiting for the scheduled test to finish (claiming resumes automatically afterwards).',
   '定时任务加载中…': 'Loading scheduled tasks…',
