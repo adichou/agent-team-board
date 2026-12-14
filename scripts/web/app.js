@@ -7555,7 +7555,43 @@ function f_taskSettingsAreaHtml() {
     </section>`;
   }
   const ts = state.tasks.settings;
-  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml();
+  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_litenviModeSettingsHtml();
+}
+
+// REQ-20261214-004 「V1 / V2 模式」分区块（任务流程面板，「测试运行器」之后）：三个模式单选
+// （跟随项目依赖 / V1 / V2）+「当前生效：」标注（模式与来源）+「V1 / V2 模式说明」折叠 +
+// 保存按钮与状态文字。读取取任务设置 litenvi 分区（enabled=人工指定值；mode / source 由服务端
+// 按清单推导现算）；单选选中态按人工指定值回显，从未人工指定（null）时选中「跟随项目依赖」。
+function f_litenviModeSettingsHtml() {
+  const lit = (state.tasks.settings && state.tasks.settings.litenvi) || {};
+  const current = lit.enabled === true ? 'v2' : lit.enabled === false ? 'v1' : 'follow';
+  const effectiveLabel = lit.mode
+    ? `当前生效：${lit.mode === 'v2' ? 'V2' : 'V1'}（${lit.source === 'manual' ? '人工指定' : '按项目依赖推导'}）`
+    : '当前生效：—';
+  const opt = (value, label, desc) => `
+      <label class="field-inline"><input type="radio" name="litenviMode" value="${value}"${current === value ? ' checked' : ''}> ${label}</label>
+      <p class="muted small" style="margin:0 0 4px 24px">${desc}</p>`;
+  return `
+    <section class="cx-config litenvi-mode-settings" aria-label="V1/V2 模式">
+      <h3 style="margin:0 0 4px">V1 / V2 模式</h3>
+      <p class="muted small" style="margin:2px 0 8px">AI 分析与 AI 开发按所选模式工作。</p>
+      <div class="ts-block">
+        ${opt('follow', '跟随项目依赖（默认）', '项目清单声明 litenvi 依赖时自动用 V2，未声明时自动用 V1。')}
+        ${opt('v1', 'V1（仅文档完善）', 'AI 分析只补条目文档；开发先补用例跑红再实现；不要求 litenvi 依赖。')}
+        ${opt('v2', 'V2（litenvi 测试驱动）', 'AI 分析产出可执行红灯用例，开发按已确认用例实现；要求项目已引入 litenvi 家族依赖。')}
+        <p class="muted small" id="lvEffective" style="margin:6px 0 0">${f_esc(effectiveLabel)}</p>
+      </div>
+      <details class="settings-fold"><summary>V1 / V2 模式说明</summary>
+        <p class="muted small" style="margin:6px 0 0">V1（仅文档完善）的原理：AI 分析只补条目文档，不写可执行用例；AI 开发先补用例跑红再实现。不要求项目引入任何 litenvi 依赖。</p>
+        <p class="muted small" style="margin:4px 0 0">V2（litenvi 测试驱动）的原理：AI 分析直接产出可执行红灯用例，AI 开发按已确认用例实现，验证以 lint 静态扫描加本单关联用例为准；要求项目已引入对应技术栈的 litenvi 家族依赖与 lint 规则库（Node 为 litenvi-node 与 atb-eslint-plugin，经 npm 安装；Swift 为 litenvi-swift，经 SwiftPM 引入）。未识别到 Node / Swift 技术栈的项目不在看板内自行安装依赖，按技能文件指引处理并明确报告。</p>
+        <p class="muted small" style="margin:4px 0 0">切换影响：保存所选模式后，若生效模式与项目清单不一致，ATB 会自动创建一条需求条目，跟进补齐或移除对应的依赖；一致时不创建。代办的自动创建若没有成功，不影响已保存的模式，可在分区内重试。</p>
+      </details>
+      <div class="dep-toolbar">
+        <button type="button" class="btn primary" id="lvSave">保存</button>
+        <span class="muted small" id="lvStatus" role="status">已加载设置</span>
+      </div>
+      <div id="lvCreate" class="muted small" style="margin:4px 0 0" role="status" hidden></div>
+    </section>`;
 }
 
 // REQ-20261203-001 「测试运行器」分区块（与批量任务分区并列）：项目声明的测试目录、可选的
@@ -7896,6 +7932,69 @@ function f_bindSettingsView(view) {
     } finally {
       ssSave.disabled = false;
       ssSave.textContent = '保存';
+    }
+  });
+  // REQ-20261214-004 「V1 / V2 模式」分区：编辑未保存提示 + 保存（litenvi 分区局部提交）+
+  // 代办自动创建——保存响应带出 litenviResult（needsRequirement=add/remove）时按服务端草稿经
+  // 既有公开创建通道（POST /api/new，与「新建需求」表单同接口）自动创建需求条目；成功就地显示
+  // 「已创建需求条目 <单号>」，失败显示「创建失败：<原因>」与「重试创建」按钮（按上次判定再次
+  // 发起）。创建失败不回滚已保存的模式（模式在保存请求里已落盘）；生效模式与清单一致时
+  // needsRequirement 为 null、零创建。
+  const lvStatus = view.querySelector('#lvStatus'), lvSave = view.querySelector('#lvSave');
+  const lvCreate = view.querySelector('#lvCreate');
+  let lvLastDraft = null; // 上次保存判定出的代办草稿（重试创建按它再次发起）
+  for (const radio of view.querySelectorAll('input[name="litenviMode"]')) {
+    radio.addEventListener('change', () => { if (lvStatus) lvStatus.textContent = '有未保存的更改'; });
+  }
+  // 私有：按草稿创建代办需求条目并就地把结果写进 lvCreate（成功单号 / 失败原因与重试入口）。
+  const f_createLitenviRequirement = async () => {
+    if (!lvCreate || !lvLastDraft) return;
+    lvCreate.hidden = false;
+    lvCreate.textContent = '创建中…';
+    try {
+      const r = await window.ATBActions.items.submitNewItem({ state }, {
+        type: 'req',
+        title: lvLastDraft.title,
+        description: lvLastDraft.description,
+      });
+      lvCreate.textContent = `已创建需求条目 ${r.item.id}`;
+    } catch (e) {
+      lvCreate.textContent = `创建失败：${e.message} `;
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.id = 'lvRetry';
+      retry.className = 'btn small';
+      retry.textContent = '重试创建';
+      lvCreate.appendChild(retry);
+    }
+  };
+  lvCreate?.addEventListener('click', (e) => {
+    if (!e.target.closest('#lvRetry')) return;
+    void f_createLitenviRequirement();
+  });
+  lvSave?.addEventListener('click', async () => {
+    const mode = view.querySelector('input[name="litenviMode"]:checked')?.value || 'follow';
+    const enabled = mode === 'v2' ? true : mode === 'v1' ? false : null;
+    lvSave.disabled = true;
+    lvSave.textContent = '保存中…';
+    try {
+      // 保存走设置域桥接 action（POST /api/tasks/settings 的 litenvi 分区局部保存，服务端返回
+      // 后收敛本地设置）；保存成功即反馈「已保存」，代办创建反馈单独就地展示。
+      const r = await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { litenvi: { enabled } });
+      if (lvStatus) lvStatus.textContent = '已保存';
+      const result = r && r.litenviResult;
+      lvLastDraft = result && result.needsRequirement && result.requirementDraft ? result.requirementDraft : null;
+      if (lvCreate && !lvLastDraft) {
+        lvCreate.hidden = true;
+        lvCreate.textContent = '';
+      } else {
+        await f_createLitenviRequirement();
+      }
+    } catch (e) {
+      if (lvStatus) lvStatus.textContent = `保存失败：${e.message}`;
+    } finally {
+      lvSave.disabled = false;
+      lvSave.textContent = '保存';
     }
   });
   for (const [id, kind] of [['#lmRetry', 'layout'], ['#gwRetry', 'git']]) view.querySelector(id)?.addEventListener('click', () => f_applicationActions().app.retrySettingsSection(kind, paint));

@@ -1,10 +1,13 @@
 // 项目级 litenvi 提示词策略：模式与技术栈判定只有一处，提示词只给判定结果、技术栈与技能文件路径
 //（REQ-20261211-010 SPEC-04/16——策略文字移入技能的 v1/v2 与 tech/ 文件，提示词与技能不重复）。
-// 是否引入以项目清单实际声明推导（REQ-20261031-001 起不再提供看板界面开关）：
-// Node 看 package.json、Swift 看 Package.swift；依赖解析、安装与测试由后续 AI 任务在目标项目中执行。
+// 生效模式 = 人工指定值（任务设置 litenvi 分区，REQ-20261214-004）优先，未人工指定回落项目清单
+// 实际声明推导（REQ-20261031-001 起清单是缺省事实源）：Node 看 package.json、Swift 看 Package.swift；
+// 依赖解析、安装与测试由后续 AI 任务在目标项目中执行。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { i_BOARD_REL_DIR } from './core-base.mjs';
+import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_jsRuleInstructions } from './eslint-policy.mjs';
 
 // 私有：从项目根的清单识别支持的技术栈，混合项目保留两个栈。
@@ -23,9 +26,11 @@ function f_swiftManifestUsesLitenvi(source) {
     || /\.package\s*\(\s*(?:name|url|path|id)\s*:\s*"(?:[^"]*[/:])?litenvi-swift(?:\.git)?\/?"/.test(manifest);
 }
 
-// 内部：项目声明 litenvi 依赖，或清单名称表明项目就是对应的 litenvi 库时，启用 v2。
+// 私有：项目声明 litenvi 依赖，或清单名称表明项目就是对应的 litenvi 库时，启用 v2。
 // 清单缺失或损坏一律视为未引入（不抛错，沿策略层的宽松读口径）。
-export function i_litenviEnabledFromManifest(projectRoot) {
+// REQ-20261214-004 起本判定只服务「生效模式」解析（i_effectiveLitenviEnabled）与代办方向判定，
+// 不再单独导出（此前各调用点统一改走生效模式判定）。
+function f_litenviEnabledFromManifest(projectRoot) {
   try {
     const packageFile = path.join(projectRoot, 'package.json');
     if (fs.existsSync(packageFile)) {
@@ -42,6 +47,64 @@ export function i_litenviEnabledFromManifest(projectRoot) {
   return false;
 }
 
+// ---------- 生效模式与代办判定（REQ-20261214-004 设置模块提供 ATB V1/V2 模式开关） ----------
+
+// 私有：读任务设置里的人工指定值（true=V2 / false=V1 / null=未人工指定）。任务设置缺失或
+// 损坏时 i_loadTaskSettings 按默认值处理（enabled=null），不在此放大故障。
+function f_taskLitenviEnabled(projectRoot) {
+  return i_loadTaskSettings(path.join(projectRoot, i_BOARD_REL_DIR)).litenvi.enabled;
+}
+
+// 内部：当前生效的 litenvi 模式开关——人工指定值（任务设置 litenvi 分区 enabled）优先，
+// 未人工指定（null / 未传）回落清单推导。提示词装配、领取工作区与回执门槛统一走本判定，
+// 人工指定后无需等待清单变化，下一次创建的分析 / 开发任务即按新生效模式装配。
+// manualEnabled 显式传值时以传入值为准（保存响应等已知人工值、不想再读设置的场合）。
+export function i_effectiveLitenviEnabled(projectRoot, manualEnabled) {
+  const manual = manualEnabled === undefined ? f_taskLitenviEnabled(projectRoot) : manualEnabled;
+  if (manual === true || manual === false) return manual;
+  return f_litenviEnabledFromManifest(projectRoot);
+}
+
+// 内部：API 展示分区（GET / POST /api/tasks/settings 的 settings.litenvi）——enabled 是人工指定
+// 值（null=跟随依赖），mode 是当前生效模式（v1/v2），source 标注生效值来源（manifest=按项目
+// 依赖推导 / manual=人工指定）。存储分区只持久化 enabled；mode / source 由清单现算、不落盘。
+export function i_litenviPartitionView(projectRoot, manualEnabled) {
+  const manual = manualEnabled === true || manualEnabled === false ? manualEnabled : null;
+  const mode = i_effectiveLitenviEnabled(projectRoot, manual) ? 'v2' : 'v1';
+  return { enabled: manual, mode, source: manual === null ? 'manifest' : 'manual' };
+}
+
+// 内部：方向判定与代办需求草稿（保存人工指定值后调用；打开设置页 / 读取设置不调用）——
+// 以「保存后的生效模式」对照「清单实际」：生效 V2 而清单未声明 = 需引入代办（add）；生效 V1
+// 而清单仍声明 = 需移除代办（remove）；一致 = 无代办（null，零创建）。草稿按检测到的技术栈
+// 写明涉及的依赖：Node 栈为 litenvi-node 与 atb-eslint-plugin（npm 最新正式版本）、Swift 栈为
+// litenvi-swift（SwiftPM 引入），混合栈两者都写明。
+export function i_litenviRequirementResult(projectRoot, manualEnabled) {
+  const effective = i_effectiveLitenviEnabled(projectRoot, manualEnabled);
+  const declared = f_litenviEnabledFromManifest(projectRoot);
+  if (effective === declared) return null;
+  const stacks = f_detectStacks(projectRoot);
+  const nodeLine = stacks.includes('node')
+    ? (effective
+      ? 'Node.js 栈：在 package.json 中按 npm 最新正式版本引入 litenvi-node（litenvi Node 测试门面）与 atb-eslint-plugin（ATB lint 规则库）。'
+      : 'Node.js 栈：从 package.json 移除 litenvi-node 与 atb-eslint-plugin。')
+    : '';
+  const swiftLine = stacks.includes('swift')
+    ? (effective
+      ? 'Swift 栈：在 Package.swift 中以 SwiftPM 引入 litenvi-swift（litenvi Swift 测试门面）。'
+      : 'Swift 栈：从 Package.swift 移除 litenvi-swift 的 SwiftPM 声明。')
+    : '';
+  const stackLines = [nodeLine, swiftLine].filter(Boolean).join('')
+    || (effective
+      ? '未识别到 Node.js 或 Swift 技术栈：请按 ATB 技能文件指引补齐对应依赖，不在看板内自行安装。'
+      : '未识别到 Node.js 或 Swift 技术栈：请按 ATB 技能文件指引核对依赖清单。');
+  const title = effective ? '引入 litenvi 测试基建' : '移除 litenvi 测试基建';
+  const description = effective
+    ? `项目已在看板把 ATB 工作模式人工指定为 V2（litenvi 测试驱动），但项目清单还没有声明对应的依赖，AI 分析与 AI 开发暂无法按 V2 运行。请按技术栈补齐依赖：${stackLines}装好后本项目即按 V2 模式工作。`
+    : `项目已在看板把 ATB 工作模式人工指定为 V1（仅文档完善），项目清单里仍声明着 litenvi 相关依赖。请按技术栈移除依赖：${stackLines}移除后本项目按 V1 模式工作。`;
+  return { needsRequirement: effective ? 'add' : 'remove', requirementDraft: { title, description } };
+}
+
 // 私有：技能文件在插件内的真实路径（skills/<skill>/<rel>，rel 缺省为入口 SKILL.md）。
 function f_skillFile(skill, rel = 'SKILL.md') {
   return fileURLToPath(new URL(`../../skills/${skill}/${rel}`, import.meta.url));
@@ -50,27 +113,30 @@ function f_skillFile(skill, rel = 'SKILL.md') {
 // 内部：包内协作——主调度、领取结果与单项执行者共用的阶段要求：判定结果 + 技术栈 + 应读技能
 // 文件路径，另附上报/登记的机器核验合同与 JS 规则指引（后者独立于 litenvi 引入状态）。
 // phase：refine = AI 分析，develop = AI 开发（其余阶段按开发侧处理）。
+// 判定按「生效模式」（REQ-20261214-004）：人工指定值优先，未人工指定回落清单推导。
 export function i_litenviInstructions(projectRoot, phase) {
   const refine = phase === 'refine';
   const skill = refine ? 'atb-refine' : 'atb-dev';
   const entryPath = f_skillFile(skill);
-  if (!projectRoot || !i_litenviEnabledFromManifest(projectRoot)) {
-    // 未引入（v1）：给入口与 v1 路径，不要求任何 litenvi 依赖，不给 v2 / tech 路径。
+  const manual = !projectRoot ? null : f_taskLitenviEnabled(projectRoot);
+  const manualOn = manual === true || manual === false;
+  if (!projectRoot || !i_effectiveLitenviEnabled(projectRoot)) {
+    // 未启用（v1）：给入口与 v1 路径，不要求任何 litenvi 依赖，不给 v2 / tech 路径。
     const v1Path = f_skillFile(skill, 'v1.md');
     return [
-      `litenvi 引入判定：项目清单未声明 litenvi 依赖（v1 模式）。`,
+      `litenvi 引入判定：${manualOn ? '人工指定关闭 litenvi' : '项目清单未声明 litenvi 依赖'}（v1 模式）。`,
       `执行前阅读 ${skill} 技能：入口 ${entryPath}；未引入 litenvi 的做法见 ${v1Path}（分析方法 / 开发方法在其 core.md，技术栈文件不适用于本模式）。本模式不引入任何 litenvi 依赖，也不读取 v2 文件。`,
       ...i_jsRuleInstructions(projectRoot),
     ];
   }
-  // 已引入（v2）：给入口、v2 与对应技术栈文件路径。
+  // 已启用（v2）：给入口、v2 与对应技术栈文件路径。
   const stacks = f_detectStacks(projectRoot);
   const v2Path = f_skillFile(skill, 'v2.md');
   const techPaths = [];
   if (stacks.includes('node')) techPaths.push(f_skillFile(skill, 'tech/node.md'));
   if (stacks.includes('swift')) techPaths.push(f_skillFile(skill, 'tech/swift.md'));
   const lines = [
-    `litenvi 引入判定：项目清单符合启用条件（v2 模式${stacks.length ? `；技术栈：${stacks.map(s => (s === 'node' ? 'Node.js' : 'Swift')).join(' + ')}` : ''}）。`,
+    `litenvi 引入判定：${manualOn ? '人工指定启用 litenvi' : '项目清单符合启用条件'}（v2 模式${stacks.length ? `；技术栈：${stacks.map(s => (s === 'node' ? 'Node.js' : 'Swift')).join(' + ')}` : ''}）。`,
     `执行前必须阅读并应用 ${skill} 技能：入口 ${entryPath}，已引入 litenvi 的做法见 ${v2Path}${techPaths.length ? `；技术栈文件 ${techPaths.join(' 与 ')}` : ''}。主调度须把这些路径传给每个执行者；宿主未索引技能时直接读取上述文件，不能因未出现在技能列表中而跳过。`,
   ];
   if (!stacks.length) lines.push('未识别到支持的 Node.js 或 Swift 技术栈：按技能文件完成分析与开发，不在本项目自行安装依赖；明确报告原因并请求确认，不编造库、安装结果或测试结果。');
@@ -83,12 +149,13 @@ export function i_litenviInstructions(projectRoot, phase) {
   return [...lines, ...i_jsRuleInstructions(projectRoot)];
 }
 
-// 内部：附加项目阶段规则；只有项目清单已引入 litenvi 时改写测试流程，已冻结快照保持原样。
+// 内部：附加项目阶段规则；只有 litenvi 生效（V2）时改写测试流程，已冻结快照保持原样。
+// 改写分支按「生效模式」判定（人工指定优先，REQ-20261214-004），与 i_litenviInstructions 同口径。
 export function i_applyLitenviPrompt(prompt, projectRoot, phase, instructions = null) {
   const lines = instructions ?? i_litenviInstructions(projectRoot, phase);
   if (!lines.length) return prompt;
   if (prompt.includes('JS 项目规范（任务创建时快照）：')) return prompt;
-  if (!i_litenviEnabledFromManifest(projectRoot)) return `${prompt}\n\n${lines.join('\n')}`;
+  if (!i_effectiveLitenviEnabled(projectRoot)) return `${prompt}\n\n${lines.join('\n')}`;
   let next = prompt;
   if (phase === 'refine') {
     next = next.replaceAll('需求只补 README：', '需求补 README 与测试用例：')

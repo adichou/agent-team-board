@@ -32,7 +32,7 @@ import {
   i_stampImplSlot,
 } from './core-base.mjs';
 import { i_FOLLOW_SESSION_PROMPT_LINE } from './task-settings.mjs';
-import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
+import { i_applyLitenviPrompt, i_effectiveLitenviEnabled } from './litenvi-policy.mjs';
 import { i_autoCommitForRun, i_workingTreeSnapshot } from './git-flow.mjs';
 // REQ-20261125-004 用例登记检查：reported 回执在自动提交前再查一次（与 atb report 同一判定）
 import { i_checkCaseRegistration } from './case-registration.mjs';
@@ -622,7 +622,7 @@ async function f_verifyReportedRun(dataDir, run, receipt) {
   // REQ-20261125-004：回执在自动提交之前再查一次用例登记——防住「上报之后、交回执之前又加了
   // 未登记用例」的情况，未登记的用例不得随收口提交入库。拦下时运行不记 reported、不自动提交；
   // 未引入 litenvi-node 或没有可用基线时不拦截（skip / unverified，与 atb report 同一判定）。
-  const registration = i_checkCaseRegistration({ dataDir, itemId: run.itemId });
+  const registration = i_checkCaseRegistration({ dataDir, itemId: run.itemId, litenviEnabled: i_effectiveLitenviEnabled(i_projectRootOfBoard(dataDir)) });
   if (registration.kind === 'blocked') {
     throw new i_AtbError(`用例登记检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${registration.lines.join('\n')}\n请在条目用例文档补登记后，用原来的运行重新交回执。`);
   }

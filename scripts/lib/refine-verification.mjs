@@ -125,15 +125,20 @@ function f_checkRed(result, file, names) {
   if (result.code !== 1) throw new Error(`无法核验 ${file}：断言失败与执行退出码不一致`);
 }
 
-// 内部：新增门槛仅对引入 litenvi-node 的项目生效，声明与实际核验均不修改账本。
+// 内部：新增门槛仅对 litenvi 生效（V2）的项目执行，声明与实际核验均不修改账本。
+// litenviEnabled（REQ-20261214-004）：调用方传入的「生效模式」——true=V2 照常核验、false=V1
+// 跳过红灯核验、null/缺省回落清单推导（清单声明 litenvi-node 才核验，行为不变）。
 // existingRefs（REQ-20261125-004 SPEC-05）：领取时已有的引用块原文清单——原文逐字一致的引用块
 // 属「领取时已有的登记」，不再要求红灯、不执行、也不对其文件跑 lint；本轮新登记的引用块照旧
 // 要求真实执行的有效断言红灯。声明与引用块冲突、无引用块等行为不变。
-export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, reason = '', existingRefs = [] }) {
+export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, reason = '', existingRefs = [], litenviEnabled = null }) {
   const manifestFile = path.join(root, 'package.json');
   if (!fs.existsSync(manifestFile)) return {};
-  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-  if (!Object.hasOwn({ ...manifest.dependencies, ...manifest.devDependencies }, 'litenvi-node')) return {};
+  if (litenviEnabled === false) return {}; // 生效 V1：不作红灯核验（SPEC-05）
+  if (litenviEnabled !== true) {
+    const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+    if (!Object.hasOwn({ ...manifest.dependencies, ...manifest.devDependencies }, 'litenvi-node')) return {};
+  }
   const casesFile = ['test-cases.md', 'testcase.md'].map(name => path.join(itemDir, name)).find(file => fs.existsSync(file));
   const text = casesFile ? fs.readFileSync(casesFile, 'utf8') : '';
   const blocks = [...text.matchAll(/```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g)];
