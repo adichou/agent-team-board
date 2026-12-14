@@ -43,8 +43,25 @@ ok 3 - SC-08 重跑进行中 loop check 带轮次与文件进度
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-14T06:28:48.468Z · /Users/adichou/Documents/src/agent-team-board · 5350b78101a93093048008d4c09b99e6a370eca9 · `node --test --test-name-pattern ^(?:SC-01 重跑转通过后发布成功且重跑留痕可见|SC-02 重跑两轮仍失败按失败口径提 Bug 并更新为最新错误|SC-03 重跑未取得结果按仍失败并保留首轮错误|SC-04 重跑进度页面可见且重跑期间 main 变更作废发布|SC-05 总预算在重跑期间耗尽按超时收尾且重跑整组终止)$ scripts/tests/ui/build/main-test-rerun-req-20261214-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 重跑转通过后发布成功且重跑留痕可见
+ok 2 - SC-02 重跑两轮仍失败按失败口径提 Bug 并更新为最新错误
+ok 3 - SC-03 重跑未取得结果按仍失败并保留首轮错误
+ok 4 - SC-04 重跑进度页面可见且重跑期间 main 变更作废发布
+ok 5 - SC-05 总预算在重跑期间耗尽按超时收尾且重跑整组终止
+````
+
+- 2026-12-14T06:28:57.057Z · /Users/adichou/Documents/src/agent-team-board · 5350b78101a93093048008d4c09b99e6a370eca9 · `node --test --test-name-pattern ^(?:SC-06 重跑转通过后 fulltest 按通过留痕且带重跑留痕|SC-07 重跑两轮仍失败按失败留痕并写明轮次|SC-08 重跑进行中 loop check 带轮次与文件进度)$ scripts/tests/bin/tasks/dev-loop-fulltest-rerun-req-20261214-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06 重跑转通过后 fulltest 按通过留痕且带重跑留痕
+ok 2 - SC-07 重跑两轮仍失败按失败留痕并写明轮次
+ok 3 - SC-08 重跑进行中 loop check 带轮次与文件进度
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261214-007/1797229620491-d6821269`。
