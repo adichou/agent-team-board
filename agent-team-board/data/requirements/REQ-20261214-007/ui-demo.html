@@ -1,0 +1,78 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>全量测试失败用例重跑 · 界面演示（REQ-20261214-007）</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#233047;font:15px/1.7 system-ui,sans-serif}main{max-width:860px;margin:32px auto;padding:20px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}h1{font-size:22px;margin:4px 0}small,p,li{color:#5a6b85}section{background:#fff;border:1px solid #dce2ec;border-radius:14px;padding:20px;margin:16px 0}select,button{font:inherit;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:inherit}button{cursor:pointer}
+.mt-row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:14.5px;padding:6px 0}
+.mt-row .mark{font-weight:700}
+.mt-row strong{margin-right:4px}
+.muted{color:#64748b;font-size:13px}
+.mt-detail{border:1px solid #e2e8f2;border-radius:10px;padding:8px 12px;margin:6px 0 2px;font-size:13.5px}
+.mt-detail ul{list-style:none;margin:0;padding:0}
+.mt-detail li{padding:4px 0;border-top:1px dashed #eef1f6;display:flex;justify-content:space-between;gap:12px}
+.mt-detail li:first-child{border-top:none}
+.mt-note{color:#8a6d1f;font-size:13px;margin:4px 0 0}
+.tag{display:inline-block;background:#eef2ff;color:#3555b5;border-radius:6px;padding:1px 8px;font-size:12.5px;margin-left:8px}
+.checkbody{font-family:ui-monospace,SFMono-Regular,monospace;font-size:12.5px;background:#1e2430;color:#d6e2f0;border-radius:8px;padding:10px 12px;white-space:pre-wrap}
+.spinning{display:inline-block;animation:spin 1.2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.legend li{margin:4px 0}
+@media(max-width:560px){main{margin:0;padding:12px}section{padding:14px}}
+</style><main>
+<header>
+  <div><small>构建发布 · 版本发布步 · main 全量测试结果行 · 界面演示</small><h1>全量测试失败用例重跑</h1></div>
+  <label>结果形态 <select id="scenario">
+    <option value="rerunning">进行中：正在重跑 · 第 1 轮 · 文件 1/2（SPEC-07）</option>
+    <option value="passed-on-rerun">通过：重跑 1 轮后 1 个用例转通过（SPEC-03 / SPEC-06）</option>
+    <option value="failed-after-rerun">失败：重跑 2 轮后仍失败（SPEC-04 / SPEC-05）</option>
+  </select></label>
+</header>
+<p>本页演示 REQ-20261214-007 落地后，发布页签「main 全量测试」结果行的三种新形态：重跑进行中的轮次与文件进度、重跑转通过的逐用例留痕（用例名、轮次、首轮错误——不冒充首轮通过）、两轮后仍失败的注记与「未取得结果」诊断。数据为页面内存中的示例，不读真实项目；开发侧同口径信息经 <code>atb loop check</code> 查看（演示页底部附对照），定时任务侧已有重跑、不在本单范围。</p>
+
+<section>
+  <h2 style="font-size:17px;margin-top:0">main 全量测试（发布页签结果行演示）</h2>
+  <div id="mtView"></div>
+</section>
+
+<section>
+  <h2 style="font-size:17px">开发侧对照：atb loop check 的 fulltest 字段</h2>
+  <p style="font-size:13.5px;margin-top:0">开发合回后的全量测试走同一套重跑核心，信息经 <code>atb loop check</code> 查看无界面；下面是与左侧形态对应的 <code>--json</code> 片段（rerun 子对象：进行中是进度，结束是轮次、转通过名单与注记；完整首轮错误在日志原文里）。</p>
+  <div class="checkbody" id="cliView"></div>
+</section>
+
+<section>
+  <h2 style="font-size:17px">各形态要看什么</h2>
+  <ul class="legend">
+    <li><b>进行中重跑</b>：行内从「正在测试 · 已用」切换为「正在重跑 · 第 N 轮 · 文件 i/总数」，说明首轮已跑完、正在只重跑失败的用例（SPEC-07）。</li>
+    <li><b>重跑后通过</b>：通过行追加「重跑 N 轮后 M 个用例转通过」，逐用例明细写清用例名、第几轮转通过、首轮错误摘要——负载敏感用例由此现形、可单独治理，且不会被悄悄当成首轮就通过（SPEC-03 / SPEC-06）。</li>
+    <li><b>重跑后仍失败</b>：失败行注记「重跑 N 轮后仍失败 K 个用例」；某轮取不到结果（子进程启动失败、被终止、输出里没有该用例的结果）时附「第 r 轮重跑未取得结果」与诊断，相关用例按仍失败、保留首轮错误（SPEC-04 / SPEC-05）。失败详情沿用既有文件分组形态，仍失败用例显示最新错误信息。</li>
+  </ul>
+</section>
+
+<script>
+const CASE_A = 'SC-R01 负载敏感用例';
+const CASE_B = 'SC-R02 仍失败用例';
+const SCENARIOS = {
+  rerunning: {
+    mt: `<div class="mt-row"><span class="mark spinning">…</span> <strong>main 全量测试</strong> <span>正在重跑 · 第 1 轮 · 文件 1/2</span> <span class="muted">（只重跑失败的用例；通过后才继续发布）</span></div>`,
+    cli: `fulltest: {\n  status: 'running',\n  commit: '3f9c2ab…',\n  rerun: { round: 1, fileIndex: 1, fileCount: 2 }\n}`,
+  },
+  'passed-on-rerun': {
+    mt: `<div class="mt-row"><span class="mark" style="color:#1a7f37">✓</span> <strong>main 全量测试</strong> <span>通过 · 12 个用例 · 耗时 21m12s；重跑 1 轮后 1 个用例转通过</span></div>
+<div class="mt-detail"><ul><li><span>${CASE_A}</span><span class="muted">tests/release.test.mjs · 第 1 轮转通过 · 首轮错误：Expected values to be strictly equal（断言差异 1 ↔ 2）</span></li></ul></div>
+<p class="muted" style="font-size:13px">发布继续执行后续动作（写回版本号、打包、推送等）；这条留痕说明该用例单跑可通过、全量偶发失败，可单独治理。</p>`,
+    cli: `fulltest: {\n  status: 'passed',\n  commit: '3f9c2ab…',\n  logPath: 'agent-team-board/runtime/dispatch/fulltest-….log',\n  rerun: {\n    rounds: 1,\n    passedOnRerun: [{ name: '${CASE_A}', round: 1 }],\n    notes: []\n  }\n}`,
+  },
+  'failed-after-rerun': {
+    mt: `<div class="mt-row"><span class="mark" style="color:#b42318">✕</span> <strong>main 全量测试</strong> <span>失败 1 个用例 · 已提 BUG-20261214-010</span> <button type="button">收起失败详情</button><span class="tag">重跑 2 轮后仍失败 1 个用例</span></div>
+<div class="mt-detail"><ul><li><span>tests/bug.test.mjs</span><ul><li><span>${CASE_B}</span><span class="muted">第二轮重跑错误：Expected values to be strictly equal（最新一次错误信息）</span></li></ul></li></ul></div>
+<p class="mt-note">第 1 轮重跑未取得结果：重跑 2 组，启动失败 1，退出码非 0 1，空输出 0；首组输出「node: internal/process…」（诊断示例）</p>`,
+    cli: `fulltest: {\n  status: 'failed',\n  reason: 'npm test 退出码 1',\n  logPath: 'agent-team-board/runtime/dispatch/fulltest-….log',\n  rerun: {\n    rounds: 2,\n    passedOnRerun: [],\n    notes: ['第 1 轮重跑未取得结果：相关用例按仍失败处理（诊断：…）']\n  }\n}\nnotice: 待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实失败（重跑 2 轮后仍失败 1 个用例）：…`,
+  },
+};
+function render(key) {
+  const s = SCENARIOS[key];
+  document.getElementById('mtView').innerHTML = s.mt;
+  document.getElementById('cliView').textContent = s.cli;
+}
+document.getElementById('scenario').addEventListener('change', (e) => render(e.target.value));
+render('rerunning');
+</script>
+</main>
