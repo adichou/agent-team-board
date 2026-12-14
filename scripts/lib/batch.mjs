@@ -42,6 +42,10 @@ import { i_checkReportSpecMapping } from './report-spec-mapping.mjs';
 import { i_checkConfirmedCases } from './case-protection.mjs';
 import { i_commitIncompleteReason, i_declareCommitConfirm, i_resolveConfirmAfterMerge } from './confirm-store.mjs';
 import { i_waitingAnalyzeConfirms, i_waitingDevelopConfirms, i_waitingConfirmNotice, i_clipReasonKeepEnds } from './confirm-states.mjs';
+// 合回后全量测试的失败用例重跑：TAP 解析与重跑核心与发版侧共用同一实现（重跑口径与定时任务
+// 一致）。两者都是叶子模块（不回引 core / batch），batch 经它们接入不构成依赖循环。
+import { i_rerunTestFailures } from './test-rerun.mjs';
+import { i_parseTapFailures } from './tap-parse.mjs';
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
 // core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
 import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
@@ -1474,7 +1478,11 @@ function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr }) {
 // 结果时不再发起（运行中窗口防重复发起靠先写记录后执行；进程内由 await 串行天然不重复）；
 // force=true（--rerun 显式复测）无视既有记录强制重新发起，新结果取代旧结果。
 // 启动失败记 start-failed 与原因（相位保持 fulltest，重新 mergeback 可重试）；正常结束按真实
-// 退出码记 passed / failed，日志原文落 runtime/dispatch/ 下。返回留痕记录。
+// 退出码记 passed / failed，日志原文落 runtime/dispatch/ 下。首轮失败且解析出带文件位置的失败
+// 用例时，按文件分组在项目根重跑失败用例（与发版侧 main 全量测试共用同一重跑核心，口径与定时
+// 任务一致：最多两轮、只重跑失败用例、30 分钟总时限的剩余预算内执行）——两轮内全部转通过整轮
+// 按通过留痕，两轮后仍有失败按失败留痕；重跑轮次、转通过名单与注记随 fulltestRun 留痕
+//（rerun 子对象），重跑期间进度先落账再执行（loop check 可见轮次与文件进度）。
 async function f_runRoundFullTest(dataDir, { force = false } = {}) {
   const existing = f_readLoopState(dataDir).fulltestRun;
   if (!force && existing && ['running', 'passed', 'failed'].includes(existing.status)) return existing;
@@ -1483,6 +1491,7 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
   const commit = f_devHeadCommit(projectRoot);
   const running = { status: 'running', commit, startedAt };
   f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: running });
+  const firstStartedMs = Date.now();
   const r = await f_npmTest(projectRoot);
   if (r.startFailed) {
     const record = { ...running, status: 'start-failed', endedAt: f_nowIso(), reason: String(r.reason || '').slice(0, f_REASON_MAX_CHARS) };
@@ -1490,42 +1499,124 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
     return record;
   }
   const logPath = f_writeFullTestLog(dataDir, { commit, startedAt, stdout: r.stdout, stderr: r.stderr });
+  if (r.status === 0) {
+    const record = { ...running, status: 'passed', endedAt: f_nowIso(), logPath };
+    f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
+    return record;
+  }
+  // 首轮失败：解析失败用例并发起失败用例重跑（清单为空或全都没有文件位置时不发起，按首轮失败留痕）
+  const failures = i_parseTapFailures(`${r.stdout}\n${r.stderr}`);
+  let rerun = null;
+  if (failures.length && failures.some((f) => f && f.file)) {
+    rerun = await i_rerunTestFailures({
+      projectRoot,
+      failures,
+      budgetLeftMs: f_FULLTEST_TIMEOUT_MS - (Date.now() - firstStartedMs),
+      onProgress: (progress) => {
+        // 先落账再执行：重跑进行中 loop check 即可读到轮次与文件进度
+        const st = f_readLoopState(dataDir);
+        if (st.fulltestRun && st.fulltestRun.status === 'running') {
+          f_saveLoopState(dataDir, { ...st, fulltestRun: { ...st.fulltestRun, rerun: progress } });
+        }
+      },
+    });
+    f_appendRerunLog(projectRoot, logPath, rerun, failures);
+  }
+  const passed = !failures.length; // 重跑转通过后清单为空：整轮按通过处理
+  const rerunTrace = rerun
+    ? { rounds: rerun.rounds, passedOnRerun: rerun.passedOnRerun, notes: rerun.notes, stillFailed: failures.length }
+    : null;
   const record = {
     ...running,
-    status: r.status === 0 ? 'passed' : 'failed',
+    status: passed ? 'passed' : 'failed',
     endedAt: f_nowIso(),
     logPath,
-    ...(r.status === 0 ? {} : { reason: `npm test 退出码 ${r.status}` }),
+    ...(rerunTrace ? { rerun: rerunTrace } : {}),
+    ...(passed ? {} : { reason: `npm test 退出码 ${r.status}` }),
   };
   f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
   return record;
 }
 
-// 私有：全量测试留痕记录的核对响应视图（≤2KiB 口径：只留状态、被测提交、原因摘要与日志路径）。
+// 私有：把重跑结论摘要追加到全量测试日志尾部（轮次、逐个转通过用例的首轮错误、未取得结果
+// 注记），供从日志原文排查负载敏感用例；追加失败不改变测试结果。
+function f_appendRerunLog(projectRoot, logPath, rerun, stillFailed) {
+  try {
+    const lines = [
+      '',
+      `---- 失败用例重跑（${rerun.rounds} 轮，转通过 ${rerun.passedOnRerun.length} 个，仍失败 ${stillFailed.length} 个）----`,
+      ...rerun.passedOnRerun.map((c) => `转通过：${c.name}（${c.file}）· 第 ${c.round} 轮 · 首轮错误：${String(c.firstMessage || '').split('\n')[0]}`),
+      ...rerun.notes.map((n) => `注记：${n}`),
+      '',
+    ];
+    fs.appendFileSync(path.join(projectRoot, logPath), lines.join('\n'));
+  } catch (e) {
+    console.warn(`全量测试重跑摘要追加日志失败（不改变留痕结果）：${e && e.message ? e.message : e}`);
+  }
+}
+
+// 私有：全量测试留痕记录的重跑视图（≤2KiB 口径：运行中只留轮次与文件进度原样；结束后轮次、
+// 转通过名单只留用例名与轮次、注记截断——完整首轮错误信息在日志原文里）。
+function f_rerunView(rerun, status) {
+  if (!rerun || typeof rerun !== 'object') return null;
+  if (status === 'running' && Number.isFinite(Number(rerun.round))) {
+    return { round: Number(rerun.round), fileIndex: Number(rerun.fileIndex), fileCount: Number(rerun.fileCount) };
+  }
+  if (!Array.isArray(rerun.passedOnRerun)) return null;
+  return {
+    rounds: Number(rerun.rounds) || 0,
+    passedOnRerun: rerun.passedOnRerun.map((c) => ({ name: String(c && c.name || ''), round: Number(c && c.round) || 0 })),
+    notes: (rerun.notes || []).map((n) => i_clipReasonKeepEnds(String(n || ''), 120)),
+  };
+}
+
+// 私有：全量测试留痕记录的核对响应视图（≤2KiB 口径：只留状态、被测提交、原因摘要、日志路径
+// 与重跑信息——重跑经 f_rerunView 截断）。
 function f_fulltestView(record) {
+  const rerun = f_rerunView(record.rerun, record.status);
   return {
     status: record.status,
     ...(record.commit ? { commit: record.commit } : {}),
     ...(record.reason ? { reason: i_clipReasonKeepEnds(record.reason, 120) } : {}),
     ...(record.logPath ? { logPath: record.logPath } : {}),
     ...(record.startedAt ? { startedAt: record.startedAt } : {}),
+    ...(rerun ? { rerun } : {}),
   };
+}
+
+// 私有：重跑信息的人话尾巴（mergeback 返回与 check notice 共用口径）：运行中带轮次 / 文件进度，
+// 结束后写明转通过数量或仍失败数量（无重跑返回空串）。
+function f_rerunNoticeTail(record) {
+  const rerun = record && record.rerun;
+  if (!rerun || typeof rerun !== 'object') return '';
+  if (record.status === 'running' && Number.isFinite(Number(rerun.round))) {
+    return `；正在重跑 · 第 ${rerun.round} 轮 · 文件 ${rerun.fileIndex}/${rerun.fileCount}`;
+  }
+  if (!Array.isArray(rerun.passedOnRerun)) return '';
+  if (record.status === 'passed' && rerun.passedOnRerun.length) {
+    return `；重跑 ${rerun.rounds} 轮后 ${rerun.passedOnRerun.length} 个用例转通过`;
+  }
+  if (record.status === 'failed' && Number(rerun.rounds) > 0) {
+    return `；重跑 ${rerun.rounds} 轮后仍失败 ${Number(rerun.stillFailed) || 0} 个用例`;
+  }
+  return '';
 }
 
 // 私有：全量测试留痕状态的人话说明（mergeback 返回与 check notice 共用口径）。
 function f_fulltestNotice(record) {
   const status = record ? record.status : null;
+  const rerunTail = f_rerunNoticeTail(record);
   if (status === 'start-failed') {
     return `全量测试启动失败（${record.reason}）：本轮保持待全量测试，合回清单未归档；重新执行 atb loop mergeback 可重试启动`;
   }
   if (status === 'failed') {
-    return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实失败：红灯能直接修复的就地修复后经 atb loop fulltest --rerun 复测，需要人工确认或重新分析的登记 Bug；处置后按真实结果用 atb loop fulltest --result pass|fail --summary "摘要" 留痕归档`;
+    return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实失败${rerunTail}：红灯能直接修复的就地修复后经 atb loop fulltest --rerun 复测，需要人工确认或重新分析的登记 Bug；处置后按真实结果用 atb loop fulltest --result pass|fail --summary "摘要" 留痕归档`;
   }
   if (status === 'passed') {
-    return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实通过：用 atb loop fulltest --result pass --summary "摘要" 留痕归档，loop 回空闲后可开新一轮`;
+    return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实通过${rerunTail}：用 atb loop fulltest --result pass --summary "摘要" 留痕归档，loop 回空闲后可开新一轮`;
   }
   if (status === 'running') {
-    return '全量测试已由 ATB 发起、运行中：等待测试结束后按真实结果处置；进程中断时重新执行 atb loop mergeback 可重试发起';
+    return `全量测试已由 ATB 发起、运行中${rerunTail}：等待测试结束后按真实结果处置；进程中断时重新执行 atb loop mergeback 可重试发起`;
   }
   return '待合回条目已逐条处理完：ATB 将在项目根自动发起一次全量测试并留痕真实结果（重新执行 atb loop mergeback 可触发）';
 }
