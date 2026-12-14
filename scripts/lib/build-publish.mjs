@@ -707,6 +707,23 @@ export async function i_precheck(dataDir,root,id,opts={}){
     checks.push(found.length?{label:'main 本地依赖',ok:false,detail:i_localDepsMessage(found)}:{label:'main 本地依赖',ok:true,detail:'main 清单四分组无 file:/link: 本地依赖'});
    }
   }catch(e){checks.push({label:'main 本地依赖',ok:false,detail:e.message});}
+  // REQ-20261214-005：main 全量测试检查——发布前把「发布时会不会真的跑 npm test」提前亮出来：
+  // 读 main 引用上的清单（复用 f_mainManifestOf，与执行步 build-main-test 同一读取形态），按
+  // scripts.test 是否配置（键存在且值为非空字符串，与执行步跳过判定同口径）分三态：已配置 ✓、
+  // 未配置 △ 提醒（不阻塞——跳过语义是 REQ-20261201-009 已确认行为，检查环节不加拦截，明细附
+  // 补配指引）、无清单 ✓（非 Node 项目本来就没有 npm test，按不适用通过）；清单损坏按 ✕ 不
+  // 通过拦住发布（与「main 本地依赖」各自自含报告，安全侧不静默放行）。检测只读：不写
+  // package.json、不执行 npm 命令、不建 main 隔离工作树、不改动 main 引用。
+  try{
+   const manifest=f_mainManifestOf(root);
+   if(!manifest)checks.push({label:'main 全量测试',ok:true,detail:'无 package.json（非 Node 项目），发布不执行全量测试'});
+   else{
+    const configured=typeof manifest.scripts?.test==='string'&&manifest.scripts.test.trim();
+    checks.push(configured
+     ?{label:'main 全量测试',ok:true,detail:'已配置 test 脚本，发布时将先执行 main 全量测试'}
+     :{label:'main 全量测试',ok:true,advisory:true,detail:'未配置 test 脚本，发布时将跳过 main 全量测试；如需发布前跑全量测试，请在 package.json 的 scripts 里配置 test 并合入 main 后重新检查'});
+   }
+  }catch(e){checks.push({label:'main 全量测试',ok:false,detail:e.message});}
   // REQ-20261213-004：依赖版本是否存在检查——凡新增或改过版本声明的依赖，逐个到 npm 仓库
   // 确认这个版本存在（只在发布自动检查里做，合并这一步仍不访问 npm）。找不到时点名包名与
   // 版本声明并给处理指引；网络不通、仓库报错或超时按「无法确认」拦住发布，可稍后重新检查。
