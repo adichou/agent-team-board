@@ -53,8 +53,35 @@ ok 3 - SC-13 无依赖项目指定V2后分析领取创建工作区
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-14T00:34:45.500Z · /Users/adichou/Documents/src/agent-team-board · db1ca4c1a1ac3de7d70bb9757a54a9f983609053 · `node --test --test-name-pattern ^(?:SC-01 模式默认按项目依赖推导并随读取带出|SC-02 任务流程面板渲染模式分区说明与生效标注|SC-03 保存人工指定V2落盘并刷新回显|SC-04 非法litenvi载荷整体拒绝不落半截配置|SC-05 人工指定后改回跟随依赖恢复清单推导)$ scripts/tests/ui/setting/litenvi-mode-settings-req-20261214-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 模式默认按项目依赖推导并随读取带出
+ok 2 - SC-02 任务流程面板渲染模式分区说明与生效标注
+ok 3 - SC-03 保存人工指定V2落盘并刷新回显
+ok 4 - SC-04 非法litenvi载荷整体拒绝不落半截配置
+ok 5 - SC-05 人工指定后改回跟随依赖恢复清单推导
+````
+
+- 2026-12-14T00:34:48.135Z · /Users/adichou/Documents/src/agent-team-board · db1ca4c1a1ac3de7d70bb9757a54a9f983609053 · `node --test --test-name-pattern ^(?:SC-06 无依赖项目切V2自动创建引入代办|SC-07 有依赖项目切V1自动创建移除代办|SC-08 一致时保存不创建且打开页面零创建|SC-09 代办创建失败反馈原因且模式已保存可重试|SC-10 混合技术栈项目的引入代办判定覆盖两栈)$ scripts/tests/ui/setting/litenvi-mode-requirement-req-20261214-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06 无依赖项目切V2自动创建引入代办
+ok 2 - SC-07 有依赖项目切V1自动创建移除代办
+ok 3 - SC-08 一致时保存不创建且打开页面零创建
+ok 4 - SC-09 代办创建失败反馈原因且模式已保存可重试
+ok 5 - SC-10 混合技术栈项目的引入代办判定覆盖两栈
+````
+
+- 2026-12-14T00:34:51.107Z · /Users/adichou/Documents/src/agent-team-board · db1ca4c1a1ac3de7d70bb9757a54a9f983609053 · `node --test --test-name-pattern ^(?:SC-11 无依赖项目指定V2后分析提示词按v2装配|SC-12 有依赖项目指定V1后分析提示词按v1装配|SC-13 无依赖项目指定V2后分析领取创建工作区)$ scripts/tests/ui/setting/litenvi-mode-prompt-req-20261214-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-11 无依赖项目指定V2后分析提示词按v2装配
+ok 2 - SC-12 有依赖项目指定V1后分析提示词按v1装配
+ok 3 - SC-13 无依赖项目指定V2后分析领取创建工作区
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261214-004/1797208364529-da82e97e`。
