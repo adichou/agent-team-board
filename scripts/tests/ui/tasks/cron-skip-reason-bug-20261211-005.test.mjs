@@ -77,6 +77,9 @@ test('服务运行中错过触发分钟时跳过留痕不断言服务未运行',
   liteTimer.t_mock({ now: f_EPOCH });
   t.after(() => { liteTimer.t_unmock(); });
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
+  // REQ-20261214-003 影响修订：创建接口启动前检测项目脚本配置，种子补齐全的 lint 与
+  // test:coverage（与本文件其余断言无关，环境装配口径对齐 REQ-20261209-001 同族用例）
+  f.environment.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } }));
   const created = await f.environment.http.request('POST', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`, { name: '夜间全量测试', cron: '17 * * * *', enabled: true });
   assert.equal(created.status, 201, `创建任务接口应成功：${created.status}`);
   const configBefore = JSON.parse(f.environment.fs.readTextFile(f_TASKS_FILE));
