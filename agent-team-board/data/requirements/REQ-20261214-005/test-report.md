@@ -34,8 +34,16 @@ ok 4 - SC-04 main 清单损坏时检查项不通过并拦截发布
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-14T01:13:49.355Z · /Users/adichou/Documents/src/agent-team-board · ce9cc5c68da6afb6d7695b32ed7daaf77579dfb6 · `node --test --test-name-pattern ^(?:SC-01 已配置 test 脚本时检查项通过且不阻塞发布|SC-02 未配置 test 脚本时检查项以提醒列明且不阻塞发布|SC-03 无 package\.json 时检查项按不适用通过且不阻塞发布|SC-04 main 清单损坏时检查项不通过并拦截发布)$ scripts/tests/ui/build/main-test-precheck-req-20261214-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 已配置 test 脚本时检查项通过且不阻塞发布
+ok 2 - SC-02 未配置 test 脚本时检查项以提醒列明且不阻塞发布
+ok 3 - SC-03 无 package.json 时检查项按不适用通过且不阻塞发布
+ok 4 - SC-04 main 清单损坏时检查项不通过并拦截发布
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261214-005/1797210722996-df5f7d6b`。
