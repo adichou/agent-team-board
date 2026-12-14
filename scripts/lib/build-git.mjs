@@ -668,7 +668,9 @@ function f_probeContentIncluded(root, commit, targetBranch) {
 // 条目目录内的文件（不论扩展名）与 skipExtra 判定为真的托管文件，不再按「扩展名是 .md」
 // 一律跳过——技能文档、命令说明等不是条目文档的 Markdown 按普通文件参与三方核对照常进
 // main（原口径把它们悄悄丢下，后续提交再改这些文件时因 main 缺内容报冲突，预演 2.0.0 停在
-// f7611d0c）。实现先清理冲突现场，再按三方内容逐路径
+// f7611d0c）。BUG-20261215-005 起 skipExtra 由调用方按「豁免文件」传入：提交删除的托管文件
+// 与 main=提交基线的托管改动不跳过，参与三方核对（删除照常落盘或真实冲突，改动照常应用）。
+// 实现先清理冲突现场，再按三方内容逐路径
 // 核对（target === base 才应用 change；target === change 视为 main 已含该改动；其余视为真实
 // 代码冲突），git add / git rm 落盘后 git commit 复刻 cherry-pick -x 的提交形态（消息带溯源
 // 行），不依赖 cherry-pick --continue（litenvi 内存 Git 冲突时无进行中状态模型），真实 Git 与
@@ -895,6 +897,14 @@ export function i_docsMergeManaged(root, { docsCommitHash, skillsCommitHash = nu
 // 已托管的文件（托管文件不是冲突）。留痕：全部提交均纯托管的条目由 i_finishMerge 记
 // mergedVia='docs-merge' + mergeBasis；混合提交的重放证据行附 docsManaged: true。依据提交须
 // 是 main 祖先才生效（main 回退后失效文件降级照常比对，从严不静默丢改动）。
+// BUG-20261215-005 托管豁免前提（EXPECT-01 / EXPECT-02）：豁免逐文件只适用于「main 当前内容
+// 与该提交基线不同」的托管文件——main 与基线一致说明文档合并没有携入超出该提交基线的新内容，
+// 不存在「以文档合并为准」的依据（晚于文档合并落笔的纯托管提交照常重放落盘，不再记假已包含）；
+// 提交删除（含改名迁出的删除半边）的托管文件一律不豁免——保留 main 版本即复活提交明确要移除
+// 的路径，删除按未托管文件参与三方核对：main=基线 → 删除干净落盘（合入证据为真实重放行），
+// main 已改出基线 → 真实冲突点名旧路径文件、合并停在失败待重试交人工。三条消费路径共同收敛：
+// 纯托管短路候选、成功后恢复清单、定向重放 skipExtra 与冲突清单过滤都以 f_managedExemptOf
+// 为准；BUG-20261209-007 的既有场景（main 相对提交基线确有文档合并演进）全部照旧豁免。
 export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [], knownItems = null, langs, customDocs, mislabeled = null, occupiedItems = null, docsManaged = null } = {}) {
   const baseBranch = i_precheckMerge(root, items);
   const targetBranch = i_resolveMainBranch(root) || 'main';
@@ -948,6 +958,19 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
     if (!managedBasisAncestry.has(basis)) managedBasisAncestry.set(basis, f_isAncestorOf(cwd, basis, targetBranch));
     return managedBasisAncestry.get(basis) ? basis : null;
   };
+  // BUG-20261215-005 托管豁免逐文件判据：file 归文档合并管理（依据有效）且「main 当前内容与
+  // 该提交父提交（基线）中该文件内容不同」且「提交未删除该文件」三者同时成立才豁免。main 与
+  // 基线一致 → 文档合并对该文件没有携入超出基线的新内容，改动照常重放落盘（EXPECT-02）；提交
+  // 删除 → 保留 main 版本即复活提交明确要移除的路径，删除参与三方核对（EXPECT-01）。内容读取
+  // 以调用时点的 HEAD 为准——各消费点都在 cherry-pick 之前取值（冲突定向重放在 --abort 清理
+  // 现场后，HEAD 同为重放前状态），口径一致；父提交解析失败（根提交等）从严不豁免。
+  const f_managedExemptOf = (commit, parent, file) => {
+    if (!parent || !f_managedBasisOf(file)) return false;
+    const base = f_showFile(cwd, parent, file);
+    const change = f_showFile(cwd, commit, file);
+    if (change === null) return false; // 提交树中已无此文件（删除）；两版都读不到也从严不豁免
+    return f_showFile(cwd, 'HEAD', file) !== base;
+  };
   const enqueued = new Set(uniqueCommits);
   const selectedSet = new Set(uniqueCommits);
   const queue = uniqueCommits.map((c) => ({ commit: c, dep: false }));
@@ -988,8 +1011,13 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
       // alreadyIncluded + via='docs-merge' + 依据；合入证据行（merge.replays）同源落账——
       // 「文档部分以文档合并为准」。文件清单读不到（diff-tree 失败 / merge 提交空清单）按
       // 不托管处理，走既有路径。
+      // BUG-20261215-005：managedFiles 收敛为「豁免文件」——只收 main 已相对该提交基线演进且
+      // 提交未删除的托管文件（f_managedExemptOf）；提交删除的托管文件与 main=基线的托管改动
+      // 按未托管文件参与三方核对（前者 main=基线干净落盘 / main 已改真实冲突，后者照常应用），
+      // 全部变更文件不再豁免的提交走正常重放，不再短路记假已包含（EXPECT-01 / EXPECT-02）。
       const commitFiles = managedDocs ? f_changedFilesOf(cwd, commit) : null;
-      const managedFiles = (commitFiles || []).filter((f) => f_managedBasisOf(f));
+      const commitParent = commitFiles && commitFiles.length ? ((f_parentsOf(cwd, commit) || [])[0] || null) : null;
+      const managedFiles = (commitFiles || []).filter((f) => f_managedExemptOf(commit, commitParent, f));
       if (commitFiles && commitFiles.length && managedFiles.length === commitFiles.length) {
         const basis = f_managedBasisOf(managedFiles[0]);
         outcome.set(commit, { ok: true, alreadyIncluded: true, via: 'docs-merge', basis });
@@ -1002,6 +1030,8 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         let replayed = String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
         // BUG-20261209-007（EXPECT-01）混合提交重放成功：把托管文件恢复为合并前 main 版本并
         // amend——文档部分以文档合并为准（重放提交只保留代码部分），留痕 docsManaged。
+        // BUG-20261215-005：恢复清单同为豁免文件（managedFiles）——提交删除的托管文件不恢复
+        //（删除照常落盘，不再复活旧路径），main=基线的托管改动不恢复（重放落盘的改动保留）。
         let docsSkipped = false;
         if (managedFiles.length) {
           const restore = f_gitRaw(cwd, ['checkout', mainHeadBefore, '--', ...managedFiles]);
@@ -1042,13 +1072,16 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
       const subject = String(f_gitRaw(root, ['log', '-1', '--format=%s', commit]).stdout || '').trim();
       const entryItem = orderedPairs.find((p) => p.commit === commit)?.itemId || '';
       // BUG-20261209-007（EXPECT-01 / EXPECT-03）混合提交冲突：文档部分以文档合并为准（定向
-      // 重放跳过托管文件、保留 main 版本），代码部分三方核对照常重放——代码核对不上仍按真实
-      // 冲突报错（只有代码部分冲突才算冲突）。定向重放成功 → 记成功 + 重放证据行附
-      // docsManaged 留痕；无代码可应用（全部已含 / 全托管）→ 按已包含留痕（via='docs-merge'，
-      // EXPECT-03「内容已被更新版本取代」形态由托管覆盖）；代码真实冲突 → 已托管的文件从冲突
-      // 清单剔除（托管文件不是冲突）后落回既有冲突处理。
+      // 重放跳过豁免的托管文件、保留 main 版本），代码部分三方核对照常重放——代码核对不上仍按
+      // 真实冲突报错（只有代码部分冲突才算冲突）。定向重放成功 → 记成功 + 重放证据行附
+      // docsManaged 留痕；无代码可应用（全部已含 / 全托管豁免）→ 按已包含留痕（via='docs-merge'，
+      // EXPECT-03「内容已被更新版本取代」形态由托管覆盖）；代码真实冲突 → 豁免文件从冲突清单
+      // 剔除（托管文件不是冲突）后落回既有冲突处理。
+      // BUG-20261215-005：skipExtra 与冲突清单过滤都以豁免文件（managedFiles）为准——提交删除
+      // 的托管文件与 main=基线的托管改动不跳过（前者参与三方核对：main=基线干净删除、main 已改
+      // 真实冲突点名旧路径；后者照常应用落盘），删除不再被「保留 main 版本」吞掉。
       if (managedFiles.length) {
-        const docReplay = f_replaySkippingDocs(cwd, commit, (f) => !!f_managedBasisOf(f));
+        const docReplay = f_replaySkippingDocs(cwd, commit, (f) => managedFiles.includes(f));
         if (docReplay.status === 'ok') {
           outcome.set(commit, { ok: true, docsSkipped: true });
           replayRows.push({ itemId: entry.dep ? 'dep' : (orderedPairs.find((p) => p.commit === commit)?.itemId || ''), original: commit, replayed: docReplay.replayed, docsManaged: true });
@@ -1063,7 +1096,7 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
           continue;
         }
         for (let ci = conflictFiles.length - 1; ci >= 0; ci--) {
-          if (f_managedBasisOf(conflictFiles[ci])) conflictFiles.splice(ci, 1);
+          if (managedFiles.includes(conflictFiles[ci])) conflictFiles.splice(ci, 1);
         }
       }
       // BUG-20261208-004 误标注记（EXPECT-04）：误标提交重放失败时报错写明误标历史与本次原因。
