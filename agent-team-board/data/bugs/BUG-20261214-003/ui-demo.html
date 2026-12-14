@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261214-003 界面演示 — 创建定时任务两条反馈路径对照</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --warn: #dc2626;
+    --ok-bg: #e7f6ec; --ok-text: #166534; --info-bg: #e8f0fe; --info-text: #1e40af;
+    --warn-bg: #fdeaea; --warn-text: #991b1b;
+    --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 19px; margin: 6px 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 16px; margin: 14px 0; }
+  .preset { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .preset label { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 13px; }
+  .preset input { accent-color: var(--primary); }
+  .preset label.on { border-color: var(--primary); background: var(--info-bg); color: var(--info-text); }
+  .tabbar { display: flex; gap: 4px; border-bottom: 2px solid var(--border); margin-bottom: 12px; flex-wrap: wrap; }
+  .tab { padding: 6px 12px; font-size: 13px; color: var(--muted); border-radius: 8px 8px 0 0; }
+  .tab.active { color: var(--primary); font-weight: 600; box-shadow: inset 0 -2px 0 var(--primary); }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
+  .proj { color: var(--muted); font-size: 12.5px; }
+  .btn { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { color: #fff; opacity: .92; }
+  .btn.primary:disabled { opacity: .6; cursor: default; }
+  .btn[hidden] { display: none; }
+  .form { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 10px 0; background: #fbfcfe; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; max-width: 420px; }
+  .field span { font-size: 12.5px; color: var(--muted); }
+  .field input { font: inherit; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); }
+  .form-actions { display: flex; gap: 10px; margin-top: 10px; }
+  .notice { border-radius: 9px; padding: 9px 12px; font-size: 12.5px; margin: 10px 0; }
+  .notice.warn { background: var(--warn-bg); color: var(--warn-text); }
+  .notice.info { background: var(--info-bg); color: var(--info-text); }
+  .notice.warn[hidden], .notice.info[hidden] { display: none; }
+  .setup-title { font-weight: 600; margin: 2px 0 6px; }
+  .setup-list { margin: 4px 0 8px; padding-left: 20px; }
+  .setup-note { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+  .dep-toolbar { display: flex; gap: 10px; }
+  .tasks { margin-top: 6px; }
+  .task-row { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; margin: 8px 0; }
+  .task-name { font-weight: 600; }
+  .task-cron { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--muted); background: #f1f4f9; padding: 2px 8px; border-radius: 6px; }
+  .badge { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--ok-bg); color: var(--ok-text); }
+  .empty { color: var(--muted); font-size: 13px; border: 1px dashed var(--border); border-radius: 10px; padding: 14px; text-align: center; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+  .obs { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: #0f172a; color: #d7e2f2; border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; word-break: break-all; min-height: 120px; margin: 6px 0 0; }
+  .obs-title { font-size: 12.5px; color: var(--muted); margin: 10px 0 2px; }
+  .foot { color: var(--muted); font-size: 12px; margin-top: 18px; }
+  code { background: #f1f4f9; border-radius: 5px; padding: 1px 5px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>创建定时任务的两条反馈路径（BUG-20261214-003 对照演示）</h1>
+  <div class="sub">
+    左侧选择项目前置：缺陷现象是「项目没有预置 lint / test:coverage 脚本」时保存被 409 拒绝（REQ-20261214-003 既有拦截行为，本 Bug 不改变它）；
+    修复后状态是「用例 fixture 预置两脚本」后保存照旧成功——这正是本单给 6 例既有用例补的种子。
+    文案与结构取自生产界面（scripts/web/app.js 表单与脚本设置提示区），纯静态模拟、不发任何请求。
+  </div>
+
+  <div class="card">
+    <div class="preset" id="preset">
+      <b style="font-size:13px;">项目前置：</b>
+      <label class="on"><input type="radio" name="pre" value="missing" checked> 缺少脚本（缺陷现象：创建 409）</label>
+      <label><input type="radio" name="pre" value="seeded"> 预置脚本（修复后：创建成功）</label>
+      <label><input type="radio" name="pre" value="unavailable"> package.json 不可读（409 另一形态）</label>
+      <button type="button" class="btn" id="reset" style="margin-left:auto;">重置演示</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="tabbar" aria-label="任务模块页签">
+      <span class="tab">AI 分析</span><span class="tab">AI 开发</span><span class="tab">AI 总结</span><span class="tab">AI 翻译</span><span class="tab active">定时任务</span>
+    </div>
+    <div class="toolbar">
+      <span class="proj">项目 /mock/project（内存卷）</span>
+      <button type="button" class="btn primary" id="cronCreate">新建定时任务</button>
+    </div>
+
+    <div class="form" id="cronForm" hidden>
+      <div class="field"><span>任务名称</span><input id="name" type="text" value="夜间全量测试" autocomplete="off"></div>
+      <div class="field"><span>cron 表达式</span><input id="cron" type="text" value="30 2 * * *" placeholder="如 30 2 * * *（分 时 日 月 周）" autocomplete="off"></div>
+      <div class="notice warn" id="formError" role="alert" hidden></div>
+      <div class="notice info" id="setupBox" hidden>
+        <div class="setup-title">项目缺少定时测试需要的 npm 脚本</div>
+        <ul class="setup-list" id="setupList"></ul>
+        <div class="setup-note">确认后将修改项目根 package.json（只添加缺失脚本，不动其他配置）；该文件请自行检查并提交。</div>
+        <div class="dep-toolbar">
+          <button type="button" class="btn primary" id="setupConfirm" aria-label="添加脚本并创建任务">添加脚本并创建任务</button>
+          <button type="button" class="btn" id="setupCancel">暂不设置</button>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn primary" id="save">保存</button>
+        <button type="button" class="btn" id="cancel">取消</button>
+      </div>
+    </div>
+
+    <div class="tasks" id="taskList">
+      <div class="empty">还没有定时任务。定时任务按 cron 表达式到点自动在服务端跑 lint 与全部测试，结果在顶栏「全局」面板查看。点「新建定时任务」创建第一条。</div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="obs-title">接口观测 — POST /api/cron-tasks（响应原文口径）</div>
+      <div class="obs" id="apiOut">（尚未保存）</div>
+    </div>
+    <div class="card">
+      <div class="obs-title">独立落盘观测 — runtime/cron/tasks.json（内存卷直读）</div>
+      <div class="obs" id="fileOut">（文件不存在）</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="obs-title">项目 package.json 现状（创建检测的读取对象）</div>
+    <div class="obs" id="pkgOut"></div>
+  </div>
+
+  <div class="foot">
+    本演示对照 BUG-20261214-003 的缺陷现象与修复后状态：缺脚本时保存被 409 拒、出现「脚本设置」提示区、任务不落盘（点「添加脚本并创建任务」可模拟 REQ-20261214-003 的确认补写流程）；预置脚本后保存成功、任务行出现并落盘。本 Bug 的修复不改变任何界面元素，只让既有用例的 fixture 与断言跟上上述既有行为。
+  </div>
+</div>
+
+<script>
+  var state = { pre: 'missing', seeded: false, formOpen: false, task: null, pending: false };
+  var DEFAULTS = [
+    { key: 'lint', purpose: '静态检查', command: 'eslint .' },
+    { key: 'test:coverage', purpose: '覆盖率测试', command: 'node --test --experimental-test-coverage' }
+  ];
+  function pkgJson() {
+    var scripts = { help: 'node scripts/atb.mjs --help' };
+    if (state.seeded || state.pre === 'seeded') { scripts.lint = 'eslint .'; scripts['test:coverage'] = 'node --test --experimental-test-coverage'; }
+    return { name: 'demo-project', version: '1.0.0', scripts: scripts };
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function renderPkg() {
+    document.getElementById('pkgOut').textContent = JSON.stringify(pkgJson(), null, 2);
+  }
+  function renderTasks() {
+    var box = document.getElementById('taskList');
+    if (!state.task) {
+      box.innerHTML = '<div class="empty">还没有定时任务。定时任务按 cron 表达式到点自动在服务端跑 lint 与全部测试，结果在顶栏「全局」面板查看。点「新建定时任务」创建第一条。</div>';
+      return;
+    }
+    box.innerHTML = '<div class="task-row"><span class="task-name">' + esc(state.task.name) + '</span>' +
+      '<code class="task-cron">' + esc(state.task.cron) + '</code><span class="badge">未运行</span>' +
+      '<span style="margin-left:auto;" class="badge">启用</span></div>';
+  }
+  function renderFile() {
+    var out = document.getElementById('fileOut');
+    out.textContent = state.task
+      ? JSON.stringify({ version: 1, tasks: [state.task] }, null, 2)
+      : '（文件不存在）';
+  }
+  function renderForm() {
+    document.getElementById('cronForm').hidden = !state.formOpen;
+    document.getElementById('cronCreate').disabled = state.formOpen;
+  }
+  function missingList() {
+    var pkg = pkgJson();
+    return DEFAULTS.filter(function (d) { var v = pkg.scripts[d.key]; return !(typeof v === 'string' && v.trim()); });
+  }
+  function renderSetupBox() {
+    var box = document.getElementById('setupBox');
+    var err = document.getElementById('formError');
+    var missing = missingList();
+    if (state.pre === 'unavailable') {
+      err.hidden = true;
+      box.hidden = false;
+      box.className = 'notice warn';
+      box.innerHTML = '<div class="setup-title">无法读取项目 package.json（文件缺失或损坏），无法自动添加脚本。请先在项目根准备好 package.json 再试。</div>' +
+        '<div class="dep-toolbar"><button type="button" class="btn" id="setupCancel2">暂不设置</button></div>';
+      document.getElementById('setupCancel2').onclick = cancelSetup;
+      return;
+    }
+    if (!missing.length) { box.hidden = true; box.innerHTML = ''; return; }
+    err.hidden = true;
+    box.hidden = false;
+    box.className = 'notice info';
+    box.innerHTML = '<div class="setup-title">项目缺少定时测试需要的 npm 脚本</div>' +
+      '<ul class="setup-list">' + missing.map(function (m) { return '<li>' + esc(m.key + '（' + m.purpose + '）：将写入 ' + m.command) + '</li>'; }).join('') + '</ul>' +
+      '<div class="setup-note">确认后将修改项目根 package.json（只添加缺失脚本，不动其他配置）；该文件请自行检查并提交。</div>' +
+      '<div class="dep-toolbar"><button type="button" class="btn primary" id="setupConfirm" aria-label="添加脚本并创建任务"' + (state.pending ? ' disabled' : '') + '>' + (state.pending ? '提交中…' : '添加脚本并创建任务') + '</button>' +
+      '<button type="button" class="btn" id="setupCancel"' + (state.pending ? ' disabled' : '') + '>暂不设置</button></div>';
+    document.getElementById('setupConfirm').onclick = confirmSetup;
+    document.getElementById('setupCancel').onclick = cancelSetup;
+  }
+  function apiText(status, body) {
+    return 'HTTP ' + status + '\n' + JSON.stringify(body, null, 2);
+  }
+  function save() {
+    var name = document.getElementById('name').value.trim();
+    var cron = document.getElementById('cron').value.trim();
+    if (!name) { var e = document.getElementById('formError'); e.textContent = '请填写任务名称'; e.hidden = false; return; }
+    if (!/^\S+\s+\S+\s+\S+\s+\S+\s+\S+$/.test(cron)) { var e2 = document.getElementById('formError'); e2.textContent = 'cron 表达式无效：需要 5 段（分 时 日 月 周）'; e2.hidden = false; return; }
+    var missing = missingList();
+    if (state.pre === 'unavailable') {
+      state.pending = false;
+      document.getElementById('apiOut').textContent = apiText(409, { error: '无法读取项目 package.json（文件缺失或损坏），无法自动添加脚本', pkgAvailable: false, pkgUnavailable: true, missingScripts: DEFAULTS });
+      renderSetupBox();
+      return;
+    }
+    if (missing.length) {
+      document.getElementById('apiOut').textContent = apiText(409, {
+        error: '项目缺少定时测试需要的 npm 脚本（lint 与 test:coverage），确认后可自动添加',
+        pkgAvailable: true, missingScripts: missing
+      });
+      renderSetupBox();
+      renderFile();
+      return;
+    }
+    createTask(false);
+  }
+  function createTask(added) {
+    var task = { id: 'ct-demo-' + Date.now().toString(36), name: document.getElementById('name').value.trim(), cron: document.getElementById('cron').value.trim(), enabled: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), lastHandledAt: null };
+    state.task = task;
+    state.formOpen = false;
+    document.getElementById('apiOut').textContent = added
+      ? 'POST /api/cron-tasks/setup-scripts（确认后补写并创建）\n' + apiText(201, { ok: true, task: task, addedScripts: added })
+      : apiText(201, { ok: true, task: task });
+    renderForm(); renderTasks(); renderFile(); renderPkg();
+    var box = document.getElementById('setupBox'); box.hidden = true; box.innerHTML = '';
+  }
+  function confirmSetup() {
+    var missing = missingList();
+    state.pending = true; renderSetupBox();
+    setTimeout(function () {
+      state.seeded = true;
+      state.pre = 'seeded'; syncPreset();
+      state.pending = false;
+      createTask(missing.map(function (m) { return m.key; }));
+    }, 400);
+  }
+  function cancelSetup() {
+    var box = document.getElementById('setupBox'); box.hidden = true; box.innerHTML = '';
+    document.getElementById('apiOut').textContent += '\n\n（用户点「暂不设置」：不写脚本、不创建任务，表单保留已填内容）';
+  }
+  function syncPreset() {
+    var labels = document.querySelectorAll('#preset label');
+    labels.forEach(function (l) { l.classList.toggle('on', l.querySelector('input').value === state.pre); });
+    if (state.pre === 'missing') state.seeded = false;
+    if (state.pre === 'seeded') state.seeded = true;
+    renderPkg();
+  }
+  document.querySelectorAll('#preset input').forEach(function (r) {
+    r.addEventListener('change', function () { state.pre = r.value; syncPreset(); resetAll(true); });
+  });
+  document.getElementById('cronCreate').addEventListener('click', function () { state.formOpen = true; renderForm(); });
+  document.getElementById('save').addEventListener('click', save);
+  document.getElementById('cancel').addEventListener('click', function () { state.formOpen = false; renderForm(); });
+  document.getElementById('reset').addEventListener('click', function () { resetAll(false); });
+  function resetAll(keepPre) {
+    state.task = null; state.formOpen = false; state.pending = false;
+    if (!keepPre) { state.pre = 'missing'; document.querySelector('#preset input[value="missing"]').checked = true; }
+    if (state.pre !== 'seeded') state.seeded = false;
+    syncPreset();
+    document.getElementById('apiOut').textContent = '（尚未保存）';
+    document.getElementById('name').value = '夜间全量测试';
+    document.getElementById('cron').value = '30 2 * * *';
+    document.getElementById('setupBox').hidden = true; document.getElementById('setupBox').innerHTML = '';
+    document.getElementById('formError').hidden = true;
+    renderForm(); renderTasks(); renderFile();
+  }
+  syncPreset(); renderTasks(); renderFile(); renderPkg();
+</script>
+</body>
+</html>
