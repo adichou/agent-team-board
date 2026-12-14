@@ -11,7 +11,7 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import { i_verifyRefineTests } from './refine-verification.mjs';
-import { i_applyLitenviPrompt, i_litenviEnabledFromManifest, i_litenviInstructions } from './litenvi-policy.mjs';
+import { i_applyLitenviPrompt, i_effectiveLitenviEnabled, i_litenviInstructions } from './litenvi-policy.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -1158,6 +1158,9 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
       itemDir: dir,
       noRedTests,
       reason,
+      // REQ-20261214-004：红灯门槛按「生效模式」装配——人工指定 V1 时不作红灯核验，
+      // 人工指定 V2 时照常核验（未人工指定回落清单推导，行为不变）
+      litenviEnabled: i_effectiveLitenviEnabled(i_projectRootOfBoard(dataDir)),
       // REQ-20261125-004 SPEC-05：领取时已有的引用块（原文一致）不再要求红灯、不执行、不 lint
       existingRefs: Array.isArray(run.existingCaseRefs) ? run.existingCaseRefs : [],
     });
@@ -1559,11 +1562,13 @@ export function i_nextRefineItemLoop(dataDir, { owner = null } = {}) {
       }
       if (st.status !== 'accepted') continue; // 已流转：自然出局
       // 可写测试代码的分析在领取时就取得条目工作区（与批次版同口径）
+      // REQ-20261214-004：是否按 V2 装配（领取即建工作区）按「生效模式」判定——人工指定值
+      // 优先，未人工指定回落清单推导
       const projectRoot = i_projectRootOfBoard(dataDir);
       let wtRecord = i_readWorktree(dataDir, cand.id);
       let worktreeDir = null;
       if (wtRecord && !i_worktreeView(dataDir, cand.id)?.valid) continue; // 工作区失效：跳过
-      if (wtRecord || i_litenviEnabledFromManifest(projectRoot)) {
+      if (wtRecord || i_effectiveLitenviEnabled(projectRoot)) {
         const lockFile = path.join(dataDir, 'runtime', '.locks', `${cand.id}.lock`);
         try {
           i_acquireLock(lockFile, f_REFINE_ITEM_LOCK_STALE_MS, { owner: `refine:${owner}`, at: f_nowIso() });

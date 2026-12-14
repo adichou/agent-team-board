@@ -8,6 +8,7 @@
 //     models:  { refine: { zcode: { source, model, level }, codex: { source, model, level } },
 //                develop: { zcode: { source, model, level }, codex: { source, model, level } } },
 //     refine:  { autoPlanAfterDone: false } }                               // 完善流转开关
+//     litenvi: { enabled: true|false|null }                                 // V1/V2 模式人工指定值（REQ-20261214-004；null=跟随项目依赖）
 // level 缺省值（仅为手动档缺省建议，可改）：完善工作流高智能档（补需求/单说明），开发工作流一般智能档。
 
 import fs from 'litenvi-node/lite-fs.mjs';
@@ -329,6 +330,35 @@ function f_normalizeScheduledRelease(saved) {
   return out;
 }
 
+// REQ-20261214-004 litenvi 模式分区（V1 / V2 模式开关）：{ enabled: boolean|null }。
+// enabled 是人工指定值：true=V2（litenvi 测试驱动）、false=V1（仅文档完善）、null=跟随项目依赖
+//（清单推导，从未人工指定也是 null）。只持久化 enabled；当前生效模式（mode）与来源（source）
+// 由清单推导现算（见 litenvi-policy 的分区视图），不落盘。
+function f_defaultLitenvi() {
+  return { enabled: null };
+}
+
+// 宽松读归一：只认严格布尔；null / 缺失 / 非法形态一律回落「跟随项目依赖」（null）。
+function f_normalizeLitenvi(saved) {
+  const out = f_defaultLitenvi();
+  const lit = saved && typeof saved.litenvi === 'object' && !Array.isArray(saved.litenvi) ? saved.litenvi : null;
+  if (lit && (lit.enabled === true || lit.enabled === false)) out.enabled = lit.enabled;
+  return out;
+}
+
+// litenvi 保存（REQ-20261214-004）：分区缺省时保値；enabled 必须是布尔或 null（null=清除人工
+// 指定、回到跟随依赖），其他值整体拒绝（不产生半截配置，其他分区不受影响）。
+function f_applyLitenviPatch(cur, patchLitenvi) {
+  if (!patchLitenvi || typeof patchLitenvi !== 'object' || Array.isArray(patchLitenvi)) {
+    throw new i_AtbError('litenvi 必须是对象（{ enabled: true|false|null }）');
+  }
+  if (patchLitenvi.enabled === undefined) return; // 分区缺省：保値
+  if (patchLitenvi.enabled !== null && typeof patchLitenvi.enabled !== 'boolean') {
+    throw new i_AtbError(`litenvi.enabled 必须是布尔值或 null（true=V2、false=V1、null=跟随项目依赖），得到：${JSON.stringify(patchLitenvi.enabled)}`);
+  }
+  cur.litenvi = { enabled: patchLitenvi.enabled };
+}
+
 // scheduledRelease 保存（REQ-20261210-013）：子键可局部提交（缺省保値）；enabled 必须布尔、
 // intervalWeeks 必须是 1～4 的整数（周期以周为维度，最长 4 周）；非法值整体拒绝（不产生半截
 // 配置，既有分区不受影响——SC-11）。
@@ -479,6 +509,8 @@ function f_defaultSettings() {
     // REQ-20261210-013：定时发布分区默认形态——启用、每 1 周（设置分区缺省按 enabled: true、
     // intervalWeeks: 1 处理；触发时刻固定周六 09:00 当地时间，不作为配置项）
     scheduledRelease: f_defaultScheduledRelease(),
+    // REQ-20261214-004：V1 / V2 模式分区默认形态——从未人工指定（null=跟随项目依赖推导）
+    litenvi: f_defaultLitenvi(),
   };
 }
 
@@ -533,7 +565,11 @@ export function i_loadTaskSettings(dataDir) {
   out.testing = f_normalizeTesting(saved);
   // REQ-20261210-013：定时发布分区归一读（未知形态回默认启用 / 每 1 周——SC-1 缺省口径）
   out.scheduledRelease = f_normalizeScheduledRelease(saved);
-  // 未知分区（如过渡期残留的 commit / eslint / litenvi，随 REQ-20261031-001 去配置化下线）
+  // REQ-20261214-004：V1 / V2 模式分区归一读（人工指定值；null / 非法形态回「跟随项目依赖」。
+  // 注意：这里的 litenvi 是本单新语义——只存人工指定值 enabled，与 REQ-20261031-001 时代
+  // 按清单推导的旧 litenvi 开关无关；mode / source 由清单推导在 API 层现算，不落盘）
+  out.litenvi = f_normalizeLitenvi(saved);
+  // 未知分区（如过渡期残留的 commit / eslint，随 REQ-20261031-001 去配置化下线）
   // 按既有口径忽略：读取不透出、保存不写回
   return out;
 }
@@ -560,6 +596,8 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
     testing: f_normalizeTesting({ testing: cur.testing }),
     // REQ-20261210-013：定时发布分区随既有分区一并保値（合并保存不丢字段）
     scheduledRelease: { ...cur.scheduledRelease },
+    // REQ-20261214-004：V1 / V2 模式分区随既有分区一并保値（合并保存不丢字段）
+    litenvi: { ...cur.litenvi },
   };
   if (patch.agents !== undefined) {
     if (!patch.agents || typeof patch.agents !== 'object') throw new i_AtbError('agents 必须是对象');
@@ -627,6 +665,9 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
   if (patch.testing !== undefined) f_applyTestingPatch(next, patch.testing);
   // REQ-20261210-013：scheduledRelease 局部保存（缺省保値；非法整体拒绝见 f_applyScheduledReleasePatch）
   if (patch.scheduledRelease !== undefined) f_applyScheduledReleasePatch(next, patch.scheduledRelease);
+  // REQ-20261214-004：litenvi（V1 / V2 模式人工指定值）局部保存（分区缺省保値；
+  // enabled 非布尔且非 null 时整体拒绝，见 f_applyLitenviPatch）
+  if (patch.litenvi !== undefined) f_applyLitenviPatch(next, patch.litenvi);
   fs.mkdirSync(path.dirname(f_taskSettingsPath(dataDir)), { recursive: true });
   i_writeJsonAtomic(f_taskSettingsPath(dataDir), next);
   return next;

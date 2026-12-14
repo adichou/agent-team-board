@@ -190,7 +190,9 @@ function f_itemTestFiles(root, itemId) {
 //                 SPEC-06 无基线口径附条目专属测试文件里的未登记用例清单；
 //   · pass        检查通过（开发新增用例均已登记，或没有开发新增用例）；
 //   · blocked     有未登记的开发新增用例，上报/回执应拦下，lines 为逐条清单与处理办法。
-export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false }) {
+// litenviEnabled（REQ-20261214-004）：调用方传入的「生效模式」——true=V2 照常检查、false=V1
+// 跳过（不要求引入 litenvi 依赖）、null/缺省回落清单推导（声明 litenvi-node 才检查，行为不变）。
+export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, litenviEnabled = null }) {
   const { dir } = i_resolveItemDir(dataDir, itemId);
   const projectRoot = i_projectRootOfBoard(dataDir);
   // REQ-20261125-005：工作区条目的开发改动（含用例文档登记）都在工作区里，检查以工作区为
@@ -199,7 +201,10 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false }) {
   const wtValid = Boolean(wt?.path && !wt.cleanup && fs.existsSync(path.join(wt.path, '.git')));
   const root = wtValid ? wt.path : projectRoot;
   const itemDir = wtValid ? i_worktreeItemDirOf(projectRoot, wt.path, dir) : dir;
-  if (!f_litenviNodeEnabled(root)) {
+  if (litenviEnabled === false) {
+    return { kind: 'skip', lines: ['= 本项目 litenvi 生效模式为 V1，不做用例登记检查。'] };
+  }
+  if (litenviEnabled !== true && !f_litenviNodeEnabled(root)) {
     return { kind: 'skip', lines: ['= 本项目清单未声明 litenvi-node，不做用例登记检查。'] };
   }
   const blocks = f_caseRefBlocks(itemDir);

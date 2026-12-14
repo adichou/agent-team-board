@@ -26,7 +26,7 @@ import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit, i_loopMergeback, i_loopFulltest } from './lib/batch.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_releaseRefineRun } from './lib/refine-store.mjs';
-import { i_litenviEnabledFromManifest } from './lib/litenvi-policy.mjs';
+import { i_effectiveLitenviEnabled } from './lib/litenvi-policy.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
@@ -578,7 +578,7 @@ async function f_main() {
     // REQ-20261125-004：用例登记检查（写报告、改状态之前）——开发新增的用例必须以 code-ref-js
     // 引用块登记进条目用例文档，发现未登记的用例时拦下上报、逐条列出，补登记后重新上报；
     // 未引入 litenvi-node 或没有可用基线时不拦截（未校验时注明原因，不显示成检查通过）。
-    const registration = i_checkCaseRegistration({ dataDir, itemId: pos[0], dryRun: opts['dry-run'] === true });
+    const registration = i_checkCaseRegistration({ dataDir, itemId: pos[0], dryRun: opts['dry-run'] === true, litenviEnabled: i_effectiveLitenviEnabled(i_projectRootOfBoard(dataDir)) });
     if (opts['dry-run']) {
       // SPEC-06 只读试运行：只输出判定结果，不做任何上报动作（不写报告、不改状态、不动认领锁、不提交），
       // 条目处于任何状态都可执行，用于排查已经开发完的存量条目。
@@ -934,7 +934,7 @@ async function f_refineCmd(rest) {
     // 都走通用版，把按条目类型的文档范围与界面演示要求盖掉了——现在两样都给：文档范围按条目类型必给
     // （v2 的需求口径与 i_applyLitenviPrompt 的提示词改写一致），仅 v2 前置 litenvi 通用要求
     // （v1 不引入 litenvi 依赖，不能照搬那句）；技能路径说明照旧在上方单独打印。
-    const litenviOn = i_litenviEnabledFromManifest(i_projectRootOfBoard(dataDir));
+    const litenviOn = i_effectiveLitenviEnabled(i_projectRootOfBoard(dataDir));
     const docScope = r.type === 'requirement'
       ? (litenviOn
         ? '需求补 README 与测试用例（背景、痛点、规格，含可验证验收条件；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）'

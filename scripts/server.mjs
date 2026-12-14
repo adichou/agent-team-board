@@ -60,6 +60,8 @@ import { i_recoverAbandonedConfirmTask, i_recoverConfirmTasks } from './lib/conf
 // BUG-20261202-007 收口复验异步任务账本（worktree-cleanup 后台任务的账本、互斥恢复与重启收场）
 import { i_cleanupTaskOf, i_recoverAbandonedCleanupTask, i_recoverCleanupTasks, i_saveCleanupTask } from './lib/cleanup-tasks.mjs';
 import { i_loadTaskSettings, i_normalizePromptForDisplay, i_saveTaskSettings } from './lib/task-settings.mjs';
+// REQ-20261214-004 V1/V2 模式分区：展示分区（enabled/mode/source）与保存后的代办方向判定
+import { i_litenviPartitionView, i_litenviRequirementResult } from './lib/litenvi-policy.mjs';
 // REQ-20260920-004 命令模块：命令注册表（白名单唯一事实源，测试校验与 atb.mjs 命令面同步）
 import { i_EXCLUDED_PREFIXES, i_validateRunRequest, i_visibleGroups } from './lib/cli-registry.mjs';
 // REQ-20261007-001 开发测试规范 API：独立模块路由（createServer 回调在跨站防护后优先分派；
@@ -3473,15 +3475,20 @@ async function f_handleApi(req, res, u, pathname) {
   // REQ-20260908-020 批量任务设置：Agent 展示 + 「任务类型 × Agent」四路子代理模型/智能档位
   if (req.method === 'GET' && pathname === '/api/tasks/settings') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    return f_sendJson(res, 200, { settings: i_loadTaskSettings(dataDir) });
+    const settings = i_loadTaskSettings(dataDir);
+    // REQ-20261214-004：读取带出 V1/V2 模式分区——人工指定值 enabled 之外补当前生效模式 mode
+    // 与来源 source（清单推导现算，不落盘）；读取不产生任何代办创建
+    return f_sendJson(res, 200, {
+      settings: { ...settings, litenvi: i_litenviPartitionView(root, settings.litenvi.enabled) },
+    });
   }
   if (req.method === 'POST' && pathname === '/api/tasks/settings') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await f_readBody(req)) || '{}');
     // REQ-20260909-011：agents / models 键保留但忽略（兼容旧客户端不报错，不落盘——按 Agent 的
-    // 配置已随设置精简移除）；保存完善流转开关，省略的分区保留既有值。litenvi 开关已随
-    // REQ-20261031-001 去配置化下线（改按项目清单 package.json / Package.swift 推导），
-    // 旧客户端传入的 litenvi 键由保存层忽略，不再落盘。
+    // 配置已随设置精简移除）；保存完善流转开关，省略的分区保留既有值。litenvi 分区自
+    // REQ-20261214-004 起承载 V1/V2 模式人工指定值（enabled：true=V2、false=V1、null=跟随项目
+    // 依赖）——省略时保留既有值，enabled 非布尔且非 null 时由保存层整体拒绝（不产生半截配置）。
     const settings = i_saveTaskSettings(dataDir, {
       refine: body.refine ?? undefined,
       // REQ-20261203-001：测试运行器分区（声明测试目录 / Swift target / scheme / destination /
@@ -3490,8 +3497,19 @@ async function f_handleApi(req, res, u, pathname) {
       // REQ-20261210-013：定时发布分区（enabled + intervalWeeks 1～4 周）——省略时保留既有值，
       // 非法值由保存层整体拒绝（不产生半截配置，既有分区不受影响——SC-11）
       scheduledRelease: body.scheduledRelease ?? undefined,
+      // REQ-20261214-004：V1/V2 模式人工指定值——省略时保留既有值，非法值整体拒绝
+      litenvi: body.litenvi ?? undefined,
     });
-    return f_sendJson(res, 200, { ok: true, settings });
+    // REQ-20261214-004：代办只在「保存了模式」时判定——本次请求携带 litenvi 分区才按保存后的
+    // 生效模式对照清单实际做方向判定（需要引入 add / 移除 remove 时带出草稿，看板前端经既有
+    // 公开通通道 POST /api/new 自动创建；一致时 needsRequirement 为 null、零创建）；其余分区
+    // 的保存不附带代办判定（打开设置页或读取设置也不产生任何创建）
+    const litenviSaved = body.litenvi !== undefined && body.litenvi !== null;
+    return f_sendJson(res, 200, {
+      ok: true,
+      settings: { ...settings, litenvi: i_litenviPartitionView(root, settings.litenvi.enabled) },
+      ...(litenviSaved ? { litenviResult: i_litenviRequirementResult(root, settings.litenvi.enabled) } : {}),
+    });
   }
 
   // REQ-20261210-013 提醒状态查询（只读，SC-7）：未发布定时发布计划的 pending / plan 与当前

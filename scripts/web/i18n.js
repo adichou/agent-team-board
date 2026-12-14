@@ -2341,6 +2341,28 @@ const EN_CLI = {
   '检测到定时发布计划尚未发布，建议先完成发布再继续。本次启动不受影响。': 'A scheduled release plan has not been released yet; consider finishing its release before continuing. This launch is not affected.',
   '去发布': 'Go release',
   '知道了': 'Got it',
+  // REQ-20261214-004 设置页「任务流程」面板「V1 / V2 模式」分区（三个单选 / 生效标注 /
+  // 模式说明折叠 / 保存与状态反馈 / 代办创建反馈）。保存反馈「保存失败：◇」与「保存」「保存中…」
+  // 「已加载设置」「有未保存的更改」「已保存」「创建中…」「重试」「创建失败：◇」
+  // 「已创建需求条目 ◇」沿用既有词条。
+  'V1 / V2 模式': 'V1 / V2 modes',
+  'AI 分析与 AI 开发按所选模式工作。': 'AI analysis and AI development work in the selected mode.',
+  '跟随项目依赖（默认）': 'Follow project dependencies (default)',
+  '项目清单声明 litenvi 依赖时自动用 V2，未声明时自动用 V1。': 'Uses V2 automatically when the project manifest declares litenvi dependencies, V1 otherwise.',
+  'V1（仅文档完善）': 'V1 (docs only)',
+  'AI 分析只补条目文档；开发先补用例跑红再实现；不要求 litenvi 依赖。': 'AI analysis only fills in item docs; development writes failing tests first and then implements; no litenvi dependencies required.',
+  'V2（litenvi 测试驱动）': 'V2 (litenvi test-driven)',
+  'AI 分析产出可执行红灯用例，开发按已确认用例实现；要求项目已引入 litenvi 家族依赖。': 'AI analysis produces executable failing tests and development implements against the confirmed cases; requires the project to declare litenvi family dependencies.',
+  '当前生效：V1（按项目依赖推导）': 'Effective now: V1 (derived from project dependencies)',
+  '当前生效：V2（按项目依赖推导）': 'Effective now: V2 (derived from project dependencies)',
+  '当前生效：V1（人工指定）': 'Effective now: V1 (manually set)',
+  '当前生效：V2（人工指定）': 'Effective now: V2 (manually set)',
+  '当前生效：—': 'Effective now: —',
+  'V1 / V2 模式说明': 'V1 / V2 mode details',
+  'V1（仅文档完善）的原理：AI 分析只补条目文档，不写可执行用例；AI 开发先补用例跑红再实现。不要求项目引入任何 litenvi 依赖。': 'How V1 (docs only) works: AI analysis only fills in item docs without executable tests; AI development writes failing tests first and then implements. No litenvi dependencies are required.',
+  'V2（litenvi 测试驱动）的原理：AI 分析直接产出可执行红灯用例，AI 开发按已确认用例实现，验证以 lint 静态扫描加本单关联用例为准；要求项目已引入对应技术栈的 litenvi 家族依赖与 lint 规则库（Node 为 litenvi-node 与 atb-eslint-plugin，经 npm 安装；Swift 为 litenvi-swift，经 SwiftPM 引入）。未识别到 Node / Swift 技术栈的项目不在看板内自行安装依赖，按技能文件指引处理并明确报告。': 'How V2 (litenvi test-driven) works: AI analysis directly produces executable failing tests and AI development implements against the confirmed cases, verified by lint static scanning plus the item-related tests; requires the project to declare the litenvi family dependency and lint rule library for its stack (Node: litenvi-node and atb-eslint-plugin via npm; Swift: litenvi-swift via SwiftPM). Projects without a recognized Node / Swift stack do not install dependencies inside the board; follow the skill-file guidance and report explicitly.',
+  '切换影响：保存所选模式后，若生效模式与项目清单不一致，ATB 会自动创建一条需求条目，跟进补齐或移除对应的依赖；一致时不创建。代办的自动创建若没有成功，不影响已保存的模式，可在分区内重试。': 'Switching impact: after saving the selected mode, if the effective mode differs from the project manifest, the board automatically creates a requirement item to add or remove the corresponding dependencies; no item is created when they already agree. If the automatic creation does not succeed, the saved mode is kept; retry within the section.',
+  '重试创建': 'Retry creation',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
