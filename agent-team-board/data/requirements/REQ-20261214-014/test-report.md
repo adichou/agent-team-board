@@ -32,8 +32,14 @@ ok 2 - REQ-20261214-014 SC-02 生效配置中 bin 覆盖守护为 off
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-14T16:22:54.395Z · /Users/adichou/Documents/src/agent-team-board · 63b1aebc11251978a587643dec3732e6ce92dc5d · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-14T16:22:55.127Z · /Users/adichou/Documents/src/agent-team-board · 63b1aebc11251978a587643dec3732e6ce92dc5d · `node --test --test-name-pattern ^(?:REQ-20261214-014 SC-01 根配置恰好用一个块关闭 bin 覆盖守护|REQ-20261214-014 SC-02 生效配置中 bin 覆盖守护为 off)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - REQ-20261214-014 SC-01 根配置恰好用一个块关闭 bin 覆盖守护
+ok 2 - REQ-20261214-014 SC-02 生效配置中 bin 覆盖守护为 off
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261214-014/1797265265704-96eb2013`。
