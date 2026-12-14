@@ -10,6 +10,7 @@
 
 ## 复现步骤
 
-1.
+1. 第二次全量测试复现证据（REQ-20261214-005 合回后，被测提交 2138e455a，日志 agent-team-board/runtime/dispatch/fulltest-2026-12-14T01-22-02-431Z.log）：2304 例中 8 失败——6 例确定性失败再次全部复现（cron-tick-log 3 例 409、cron-tasks-ui SC-CT-01/04、case-registration SC-15）；两例偶发也第二次复现（SC-CS-09「重复确认不重复写脚本不重复建任务」全量下按钮超时，scheduled-release 1113「服务运行中错过定时发布触发点时留痕原因」serve 装配失败）。两例偶发在单文件复跑中均绿（cron-create-script-setup 单跑两遍 11/11、scheduled-release 单跑通过），属于全量环境下的状态/时序敏感问题，修复 6 例确定性回归时建议一并排查其全量稳定性。
+2.
 
 ## 期望行为
