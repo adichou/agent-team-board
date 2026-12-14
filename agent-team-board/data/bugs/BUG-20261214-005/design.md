@@ -7,21 +7,41 @@
 - 引入来源：REQ-20261030-001 —— 定时任务能力里的「失败自动提 Bug 与去重追加」（规格 SPEC-09）。去重判据自那时起就是「失败用例名出现在旧单 README 中」，没有限定在失败记录范围内。
 - 引入来源：REQ-20261207-001 —— 「追加失败记录后自动把该 Bug 退回已接受」。它把「追加」和「退回」串成了先追加、后退回的顺序，追加前没有判断目标单是否还能承接。在它之前，已合入的单同样会被追加，只是没有退回这一步和对应的受阻提示。
 
-两个来源编号均已用 `atb list` 核验存在。以上是基于代码阅读（`scripts/lib/cron-tasks.mjs` 的 `f_findOpenAutoBug`、`f_appendBugRecord`、`f_returnAppendedBugToAccepted`、`f_ensureAutoBug`）得出的判断，登记时未做代码改动验证。
+两个来源编号均已用 `atb list` 核验存在。以上判断已在 2026-12-14 的分析轮（BUG-20261214-005 refine）按工作区代码逐行核验，见下节。
 
-## 根因分析
+## 根因分析（已按代码核验）
 
 对应代码在 `scripts/lib/cron-tasks.mjs`：
 
-1. `f_findOpenAutoBug`（去重查找）：遍历所有非 done 的 Bug，只要 README 含自动登记标记，就执行 `readme.includes(f.name)`。README 里的「结果摘要」行带耗时告警清单，用例名在那里出现也算命中。
-2. `f_ensureAutoBug`（创建或追加）：查到 `existing` 后立即 `f_appendBugRecord` 写文件，之后才调用 `f_returnAppendedBugToAccepted`；后者对已合入的单调用 `i_setStatus(…, 'accepted')` 被状态铁律拦截，错误原样返回写进运行记录的 `bugReturnError`，追加内容不会撤回。
+1. `f_findOpenAutoBug`（去重查找，约 1341–1365 行）：遍历 `runtime/status/` 下所有 Bug 状态，**只跳过 done，不看其他状态**；README 含自动登记标记（`f_AUTO_BUG_MARKER`）后，用整份 README 全文做 `readme.includes(f.name)`。新建 Bug 正文自带「- 结果摘要：」行（`f_ensureAutoBug` 的 `runLine`，约 1452 行），其中「用例耗时告警：N 条用例超过上限：…」清单（`f_slowCasesSummaryText`，约 1078 行）列着上一轮运行里所有超时用例名——用例名出现在这份清单里就会被误判为「失败过」。
+2. `f_ensureAutoBug`（创建或追加，约 1417–1520 行）：查到 `existing` 后**先** `f_appendBugRecord` 写文件（约 1438 行），**后**才调用 `f_returnAppendedBugToAccepted`（约 1441 行）；后者对已计划 / 开发中的单调用 `i_setStatus(…, 'accepted')`。已合入的单被 `core.mjs` 的合回防呆（约 894 行：`in-progress → accepted` 且 `f_isItemMerged` 为真时抛「已合入 dev，不能退回」）拦下，错误原样返回写进运行记录的 `bugReturnError`，**已写入的追加内容不会撤回**。
+3. 「已合入」的判定事实：`f_isItemMerged`（`core.mjs` 约 1109 行）= `runtime/commits/runs/<runId>/run.json` 里存在归属该条目、`phase=committed` 的合回账本记录；与「是否上报过」解耦。看板侧同口径经 `i_attachMergeStates` 在列表 / 详情接口下发 `mergeState` 字段。
 
-## 方案
+## 规格冲突已确认：承接状态集按人工答复定为选项 B（2026-12-14）
 
-由开发阶段补充。登记时确认的要求（见 README 期望行为）：
+本单登记稿的 EXPECT-01 写「已计划、开发中……都不承接追加」，与已完成需求 **REQ-20261207-001**（人工决策后发布）的 SPEC-01 / SPEC-02 冲突——那条需求要求已计划、开发中（已上报）的自动 Bug 命中去重时照常追加并自动退回已接受，其已登记用例 SC-RET-01 / 02（追加后退回）、SC-RET-05 / 06（未上报受阻落账与展示）都以「已计划 / 开发中可承接追加」为前提。已通过 refine hold 提请人工二选一，**人工答复：选项 B（保持 REQ-20261207-001 现状）**。
 
-- 承接追加的目标单状态限定为待接受（submitted）与已接受（accepted），其余状态不承接，直接新建。
-- 去重比对范围收窄到旧单中明确的失败用例记录，结果摘要与耗时告警清单不参与命中。
+按确认结果落定：
+
+- 已计划 / 开发中（未合入 dev）仍承接追加并自动退回已接受——REQ-20261207-001 的行为与用例（SC-RET-01～09）**无需修订**；待接受 / 已接受承接不动的护栏（SC-RET-03 / 04）同样保持。
+- 本单只新增一条排除：**待测试且已合入 dev（`f_isItemMerged` 判定）的单不承接追加、不尝试退回，直接新建待接受单**（README EXPECT-01 第三分支与 EXPECT-02，红灯用例 SC-02）。
+- 登记稿里「已计划、开发中不承接」的写法作废；上一轮已登记的 SC-01 / SC-02 两条红灯用例在 A / B 两种口径下预期一致，继续有效，本轮随续跑重新核验红灯。
+
+## 发布前 main 全量测试通路是否同口径（设计风险项的结论）
+
+`i_ensureMainTestBug`（`cron-tasks.mjs` 约 1538–1586 行，REQ-20261201-009 / REQ-20261207-001 SPEC-06）与定时任务共用 `f_appendBugRecord` 与 `f_returnAppendedBugToAccepted`，但去重键不同：它按「- 版本：v…」行匹配同版本未完成 Bug，**不用失败用例名比对**，所以 EXPECT-03 的「摘要清单误命中」问题在该通路不存在。而「已合入的单是否承接追加」与追加先后顺序问题两条通路同构（同一版本 Bug 已合入后再失败同样会先追加、后退回受阻）——承接状态集已按人工确认（选项 B）定案，状态限定按 REQ-20261207-001 SPEC-06 的先例两条通路一并适用：本单把它落为 README 的 EXPECT-05，并已登记发布通路的红灯用例 SC-03（`scripts/tests/ui/build/main-test-bug-merged-bug-20261214-005.test.mjs`）；开发阶段在实现处统一收口，不另造第二套判定。
+
+## 方案（开发阶段实施记录，2026-12-14）
+
+改动集中在 `scripts/lib/cron-tasks.mjs`，两条提单通路统一收口，不另造第二套判定：
+
+1. **已合入不承接（EXPECT-01 / 02 / 05）**：新增对 `commit-store.mjs` `i_committedItemIndex` 的导入（与 `core.mjs` `f_isItemMerged` 同一数据源），在两处「找可承接旧单」的入口统一排除已合入的单——定时任务的 `f_findOpenAutoBug` 在遍历候选时跳过合并账本里有归属该单、`phase=committed` 留痕的单；发布前 main 全量测试的 `i_ensureMainTestBug` 在同版本候选过滤里加同一排除。跳过后调用方找不到可承接单，自然走既有「新建待接受 Bug」分支，天然满足「不写入、不尝试退回、直接新建」——`f_ensureAutoBug` / `i_ensureMainTestBug` 的追加与退回顺序（REQ-20261207-001 行为）一行未动，未合入的已计划 / 开发中单仍照常承接追加并自动退回已接受。
+2. **去重收窄（EXPECT-03）**：`f_findOpenAutoBug` 的失败用例比对从「整份 README 全文 includes」改为「先按行提取 README 里所有 `- 失败用例：` 登记行的用例名（去首尾空白）组成集合，再用例名精确匹配集合」。结果摘要、耗时告警清单等非失败记录里出现的名字不再命中；登记行是精确整行匹配，也顺带排除了名字前缀相仿的误命中。
+3. **不动既有拦截**：「已合入 dev，不能退回」的合回防呆（`core.mjs`）保持原样——它仍守护真实的人工退回操作；本单只是让自动提单不再走到这步。
+
+**回归约束核验**：REQ-20261207-001 的 SC-RET-01～09（`cron-auto-bug-return-req-20261207-001.test.mjs` 与 `main-test-bug-return-req-20261207-001.test.mjs`，共 9 条）在本单改动后全部保持绿——其种子正文本就是 `- 失败用例：` 登记行形态（发布路径为标记 + 版本行）且未播种合并账本留痕，两处收窄都不触及。
+
+**开源选型**：本单为纯逻辑修复，未引入任何开源库（无需 licenses.md）。
 
 **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
 （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
@@ -33,6 +53,6 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 
 ## 风险与边界
 
-- 发布前 main 全量测试的自动提单（`f_ensureAutoBug` 之外的发布通路）是否同口径处理，开发时需要确认并明确写出结论。
-- 已计划 / 开发中的单不再承接追加后，同一失败复发时会另开新单，人工需要自行合并处理——这是本次要求的状态限定带来的结果。
+- 发布前 main 全量测试的自动提单同口径处理：已按确认结果落为本单规格（README EXPECT-05）并登记红灯用例 SC-03，结论见上文「发布前 main 全量测试通路是否同口径」——去重键不同、摘要误命中不存在；状态限定两条通路一并适用，开发时在实现处统一收口。
+- 口径 B 下 REQ-20261207-001 的规格与用例不动，但本单两处收窄（去重只认「- 失败用例：」行、已合入不承接）合回后，其既有用例必须保持全绿：SC-RET 系列种子正文本来就是「- 失败用例：」行（发布路径为标记 + 版本行）形态、且都没有播种合并账本留痕，理论不受影响；这一回归约束已写进 test-cases.md 的用例影响。
 - 本单不处理 BUG-20261213-006 里曾被写入的那段追加记录，它已由人工清除。
