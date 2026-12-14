@@ -1490,31 +1490,51 @@ const ATBBuild = (() => {
     return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m${sec % 60}s`;
   }
 
+  // 失败用例重跑：转通过留痕里的首轮错误摘要——取首行、超长截断加「…」（完整原文在发布记录与日志里）
+  function fmtFirstError(message) {
+    const head = String(message || '').split('\n')[0].trim() || '（未提供错误信息）';
+    return head.length > 160 ? `${head.slice(0, 160)}…` : head;
+  }
+
   // REQ-20261201-009：「main 全量测试」一行（SPEC-03～08）——按运行记录里的 mainTest 渲染：
-  // 进行中（正在测试 · 已用）/ 通过（用例数与耗时）/ 已跳过 / 失败（用例数与 Bug 编号 + 失败详情）/
-  // 测试超时 / main 变化作废 / 服务重启中断。失败详情按测试文件分组、默认展开，可点按钮收起。
+  // 进行中（正在测试 · 已用；重跑进行中改显示「正在重跑 · 第 N 轮 · 文件 i/总数」）/ 通过（用例数
+  // 与耗时；重跑转通过时追加重跑轮次与逐用例留痕）/ 已跳过 / 失败（用例数与 Bug 编号 + 失败详情；
+  // 重跑过时注记轮次与仍失败数量、未取得结果注记）/ 测试超时 / main 变化作废 / 服务重启中断。
+  // 失败详情按测试文件分组、默认展开，可点按钮收起。
   function renderMainTest(run, rel) {
     const mt = run?.mainTest;
     if (!mt) return '';
     const row = (mark, text, extra = '') => `<p class="small bld-main-test">${mark ? `<span class="bld-mt-mark">${mark}</span> ` : ''}<strong>main 全量测试</strong>${text ? ` <span>${i_esc(text)}</span>` : ''}${extra}</p>`;
+    const rerunNotes = Array.isArray(mt.rerun?.notes) ? mt.rerun.notes.map((n) => `<p class="muted small">${i_esc(String(n || ''))}</p>`).join('') : '';
     if (mt.phase === 'testing') {
+      if (mt.rerun && Number.isFinite(Number(mt.rerun.round))) {
+        return row('…', `正在重跑 · 第 ${mt.rerun.round} 轮 · 文件 ${mt.rerun.fileIndex}/${mt.rerun.fileCount}`, '<span class="muted small">（通过后才继续发布）</span>');
+      }
       return row('…', `正在测试 · 已用 ${fmtElapsed(Date.now() - Date.parse(mt.startedAt || Date.now()))}`, '<span class="muted small">（通过后才继续发布）</span>');
     }
     const bugs = (mt.bugIds || []).join('、');
     if (mt.status === 'passed') {
+      const rerunList = (mt.rerun && Array.isArray(mt.rerun.passedOnRerun)) ? mt.rerun.passedOnRerun : [];
+      if (Number(mt.rerun?.rounds) > 0 && rerunList.length) {
+        // 重跑转通过：通过行追加重跑轮次，下方逐用例留痕（用例名 · 轮次 · 首轮错误），默认展开；
+        // 转通过的用例不当作首轮就通过（首轮错误随留痕展示）
+        const text = `通过 · ${mt.tests ?? '—'} 个用例 · 耗时 ${fmtElapsed(mt.durationMs)}；重跑 ${mt.rerun.rounds} 轮后 ${rerunList.length} 个用例转通过`;
+        const detail = `<div class="bld-mt-failures">${rerunList.map((c) => `<div class="bld-mt-file"><ul><li><span>${i_esc(`${c.name || '（未提供用例名）'} · 第 ${c.round} 轮转通过 · 首轮错误：${fmtFirstError(c.firstMessage)}`)}</span></li></ul></div>`).join('')}</div>`;
+        return `${row('✓', text)}${detail}`;
+      }
       return row('✓', `通过 · ${mt.tests ?? '—'} 个用例 · 耗时 ${fmtElapsed(mt.durationMs)}`);
     }
     if (mt.status === 'skipped') {
       return row('–', `已跳过 · ${mt.reason || '项目未配置 test 脚本，未做全量测试'}`);
     }
     if (mt.status === 'voided') {
-      return `${row('✕', 'main 在测试期间有新提交，本次发布作废')}<p class="muted small">这不是测试失败，不提 Bug；请重新点击「发布」重新发布。</p>`;
+      return `${row('✕', 'main 在测试期间有新提交，本次发布作废')}${rerunNotes}<p class="muted small">这不是测试失败，不提 Bug；请重新点击「发布」重新发布。</p>`;
     }
     if (mt.status === 'interrupted') {
       return row('✕', '服务重启，main 全量测试中断，请重新发布');
     }
     if (mt.status === 'timeout') {
-      return `${row('✕', `测试超时未完成 · 已提 ${bugs || 'Bug 失败'}`)}<p class="muted small">全量测试超过时限被终止，没有拿到用例结果；处理后重新点击「发布」。</p>`;
+      return `${row('✕', `测试超时未完成 · 已提 ${bugs || 'Bug 失败'}`)}${rerunNotes}<p class="muted small">全量测试超过时限被终止，没有拿到用例结果；处理后重新点击「发布」。</p>`;
     }
     if (mt.status === 'failed') {
       const failures = mt.failures || [];
@@ -1527,7 +1547,8 @@ const ATBBuild = (() => {
       const collapsed = !!rel?.mainTestCollapsed;
       const detail = collapsed ? '' : `<div class="bld-mt-failures">${[...byFile].map(([file, list]) => `<div class="bld-mt-file"><code>${i_esc(file)}</code><ul>${list.map((f) => `<li><span>${i_esc(f.name || '（未提供用例名）')}</span><span class="muted">${i_esc(f.message || '（未提供错误原因）')}</span></li>`).join('')}</ul></div>`).join('')}</div>`;
       const bugNote = bugs ? `已提 ${bugs}` : mt.bugError ? `自动提 Bug 失败：${mt.bugError}` : '未提 Bug';
-      return `${row('✕', `失败 ${failures.length} 个用例 · ${bugNote}`, `<button type="button" class="btn small" data-rel-mt-toggle>${collapsed ? '查看失败详情' : '收起失败详情'}</button>`)}${detail}`;
+      const rerunTail = Number(mt.rerun?.rounds) > 0 ? `；重跑 ${mt.rerun.rounds} 轮后仍失败 ${failures.length} 个用例` : '';
+      return `${row('✕', `失败 ${failures.length} 个用例 · ${bugNote}${rerunTail}`, `<button type="button" class="btn small" data-rel-mt-toggle>${collapsed ? '查看失败详情' : '收起失败详情'}</button>`)}${rerunNotes}${detail}`;
     }
     return '';
   }

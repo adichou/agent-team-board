@@ -10,7 +10,9 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { promisify } from 'node:util';
 import { i_AtbError } from './core.mjs';
 import { i_MAIN_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
-import { i_parseTapFailures } from './cron-tasks.mjs';
+// TAP 解析与失败用例重跑核心（发版侧与开发侧合回后全量测试共用，重跑口径与定时任务一致）
+import { i_parseTapFailures } from './tap-parse.mjs';
+import { i_rerunTestFailures } from './test-rerun.mjs';
 const f_exec = promisify(liteChildProcess.execFile);
 // 私有：全量测试默认时限 30 分钟（发布配置 mainTestTimeoutMs 缺省时的取值）
 const f_MAIN_TEST_TIMEOUT_DEFAULT = 1800000;
@@ -116,7 +118,30 @@ export async function i_runMainTest({ root, runId, version, timeoutMs, onProgres
     // 测试与发布之间 main 不能变（SPEC-06）：即使通过也作废，这不是测试失败
     if (f_git(root, 'rev-parse', ref) !== mainSha) return { ...base, status: 'voided' };
     if (test.timedOut) return { ...base, status: 'timeout', failures: [] };
-    if (test.status !== 0) return { ...base, status: 'failed', failures: i_parseTapFailures(`${test.stdout}\n${test.stderr}`) };
+    if (test.status !== 0) {
+      const failures = i_parseTapFailures(`${test.stdout}\n${test.stderr}`);
+      if (!failures.length) return { ...base, status: 'failed', failures };
+      // 失败用例重跑（与定时任务同口径，最多两轮、只重跑失败用例）：仍在首轮这份隔离工作树里
+      // 执行，只用本次全量测试总时限的剩余预算；进度经 onProgress 落账（页面 main 全量测试行
+      // 显示「正在重跑 · 第 N 轮 · 文件 i/总数」）。重跑时间计入总耗时（SPEC-09）。
+      const rerunStartedMs = Date.now();
+      const rerun = await i_rerunTestFailures({
+        projectRoot: worktree,
+        failures,
+        budgetLeftMs: timeout - (rerunStartedMs - startedMs),
+        onProgress: (progress) => onProgress({ startedAt, worktree, mainSha, rerun: progress }),
+      });
+      const durationMs = (summary.durationMs ?? (rerunStartedMs - startedMs)) + rerun.elapsedMs;
+      const endedAfterRerun = new Date().toISOString();
+      const rerunTrace = { rounds: rerun.rounds, passedOnRerun: rerun.passedOnRerun, notes: rerun.notes };
+      // 重跑全部结束后再复核一次 main（作废窗口覆盖重跑）：期间 main 有新提交同样作废、不提 Bug
+      if (f_git(root, 'rev-parse', ref) !== mainSha) return { ...base, endedAt: endedAfterRerun, durationMs, status: 'voided', rerun: rerunTrace };
+      // 剩余预算在重跑期间耗尽：按既有超时口径收尾（相关用例按未取得结果处理，保留首轮错误）
+      if (rerun.budgetExhausted) return { ...base, endedAt: endedAfterRerun, durationMs, status: 'timeout', failures, rerun: rerunTrace };
+      // 两轮内全部失败用例转通过：本次全量测试按通过处理；两轮后仍有失败：按失败口径收尾
+      if (!failures.length) return { ...base, endedAt: endedAfterRerun, durationMs, status: 'passed', failures: [], rerun: rerunTrace };
+      return { ...base, endedAt: endedAfterRerun, durationMs, status: 'failed', failures, rerun: rerunTrace };
+    }
     return { ...base, status: 'passed', failures: [] };
   } finally {
     // 无论通过、失败、作废还是异常都清理，不残留

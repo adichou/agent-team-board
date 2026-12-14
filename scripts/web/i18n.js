@@ -2736,6 +2736,15 @@ const EN_DYNAMIC = {
   'main 全量测试失败 ◇ 个用例': 'Main full test failed — $1 cases',
   'main 全量测试超时未完成': 'Main full test timed out',
   'main 全量测试未能执行：◇': 'Main full test could not run: $1',
+  // 失败用例重跑：进行中进度 / 通过行追加重跑轮次 / 逐用例转通过留痕（用例名与首轮错误为数据插值）/
+  // 失败行追加重跑轮次与仍失败数量 / 未取得结果注记（诊断文本为数据插值）
+  '正在重跑 · 第 ◇ 轮 · 文件 ◇/◇': 'Rerunning · round $1 · file $2/$3',
+  '通过 · ◇ 个用例 · 耗时 ◇；重跑 ◇ 轮后 ◇ 个用例转通过': 'Passed · $1 cases · $2; $4 case(s) turned green after $3 rerun round(s)',
+  '◇ · 第 ◇ 轮转通过 · 首轮错误：◇': '$1 turned green on rerun round $2; first-run error: $3',
+  '失败 ◇ 个用例 · 已提 ◇；重跑 ◇ 轮后仍失败 ◇ 个用例': 'Failed · $1 cases · bug $2 filed; $4 case(s) still failing after $3 rerun round(s)',
+  '失败 ◇ 个用例 · 自动提 Bug 失败：◇；重跑 ◇ 轮后仍失败 ◇ 个用例': 'Failed · $1 cases · filing the bug failed: $2; $4 case(s) still failing after $3 rerun round(s)',
+  '失败 ◇ 个用例 · 未提 Bug；重跑 ◇ 轮后仍失败 ◇ 个用例': 'Failed · $1 cases · no bug filed; $4 case(s) still failing after $3 rerun round(s)',
+  '第 ◇ 轮重跑未取得结果：相关用例按仍失败处理（诊断：◇）': 'Rerun round $1 got no result: affected cases stay failed (diagnosis: $2)',
   // REQ-20261201-004 版本号回写与本地版本包：检查项 / 确认窗回写计划与产物 / 进度 / 失败出口 / 成功提示
   '本地版本包': 'Local package',
   '本地版本包：': 'Local package: ',
