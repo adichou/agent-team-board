@@ -44,8 +44,26 @@ ok 1 - SC-12 开发技能要求新增界面用例做稳定性复核
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-14T05:55:30.311Z · /Users/adichou/Documents/src/agent-team-board · 882673af776e2a60044c4abbe5635b375a8d3d6f · `node --test --test-name-pattern ^(?:SC-13 分析技能要求改动入口时反查全部调用它的测试文件并留档清单)$ scripts/tests/config/atb-refine.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-13 分析技能要求改动入口时反查全部调用它的测试文件并留档清单
+````
+
+- 2026-12-14T05:55:30.405Z · /Users/adichou/Documents/src/agent-team-board · 882673af776e2a60044c4abbe5635b375a8d3d6f · `node --test --test-name-pattern ^(?:SC-01 通用测试写作参考写明文案断言纪律|SC-02 通用测试写作参考写明单用例耗时约束)$ scripts/tests/bin/commands/test-writing-skill-req-20261214-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 通用测试写作参考写明文案断言纪律
+ok 2 - SC-02 通用测试写作参考写明单用例耗时约束
+````
+
+- 2026-12-14T05:55:32.140Z · /Users/adichou/Documents/src/agent-team-board · 882673af776e2a60044c4abbe5635b375a8d3d6f · `node --test --test-name-pattern ^(?:SC-12 开发技能要求新增界面用例做稳定性复核)$ scripts/tests/config/atb-dev.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-12 开发技能要求新增界面用例做稳定性复核
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261214-006/1797227632626-5dfbe3aa`。
