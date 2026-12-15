@@ -22,6 +22,9 @@ atb 的技能正文（atb-req、atb-refine、atb-dev 和 5 份参考文档）写
    - 当前项目是 atb（按 package.json 的 name 为 agent-team-board 判断）：把根目录 skills/ 下的全部文件复制到 runtime/skills/；
    - 不是 atb：先把 atb 安装目录里的 skills/ 复制到 runtime/skills/，再把项目根目录的 skills/ 复制到 runtime/skills/（没有就跳过）。
    复制后所有项目的 runtime/skills/ 结构相同：通用技能和 references 在前，项目自己的扩展技能在后。
+   同名文件的处理：
+   - atb 项目：根目录 skills/ 就是通用技能的源码，同一个文件只有一份，不存在覆盖问题；
+   - 非 atb 项目：项目根目录 skills/ 里与 atb 安装目录同名的文件不允许覆盖，以 atb 安装程序的文件为准。第二步复制时跳过这些同名文件，保留第一步复制来的版本，并在命令输出里列出被跳过的文件，提示项目根目录下的同名文件不会生效。
 4. 每次都刷新，runtime/skills/ 不进 git。atb 仓库没有特殊处理：改了源码，下一次执行上述命令就同步。
 5. 宿主插件里注册的技能改成壳，放在 plugin/skills/，插件清单的 skills 指向它。壳保留 name 和 description，正文只写「读取 agent-team-board/runtime/skills/<技能名>/SKILL.md 并执行」；文件不存在时提示先执行 atb init。包内 skills/ 保留完整正文不动，作为非 atb 项目的复制来源。
 6. 通用技能里「检查项目根下是否存在 skills/atb-xxx-ext/SKILL.md」的扩展指引，改为检查 runtime/skills/ 下的同名目录。扩展技能里指向通用技能和参考文档的相对链接不用改，复制后在 runtime/skills/ 里仍是同级关系。
@@ -37,11 +40,10 @@ atb 的技能正文（atb-req、atb-refine、atb-dev 和 5 份参考文档）写
 
 ### 三、守护用例
 
-13. 覆盖：atb 项目和其他项目两种复制路径；复制后 runtime/skills/ 结构正确；重复执行后旧文件被替换；壳文件只含指引；第 10 项的章节引用检查。
+13. 覆盖：atb 项目和其他项目两种复制路径；复制后 runtime/skills/ 结构正确；重复执行后旧文件被替换；非 atb 项目的同名文件不覆盖、输出里列出被跳过的文件；壳文件只含指引；第 10 项的章节引用检查。
 
 ## 未覆盖范围
 
-- 项目根目录 skills/ 与通用技能同名的文件，按第 3 项的复制顺序会被项目文件覆盖；是否允许、要不要提示，本单不展开。
 - 各 lint 规则文案的具体改法在 atb-eslint-plugin、atb-swift-lint 实现，本单只约定格式和对应关系。
 - 方法体内的「// 输入：」「// 预期 N：」标注不在本单范围。
 
