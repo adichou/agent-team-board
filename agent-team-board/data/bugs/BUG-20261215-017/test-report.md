@@ -33,8 +33,15 @@ ok 3 - SC-03 解析不出名字时退化为仅方法名不返回依赖名
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-15T10:05:03.949Z · /Users/adichou/Documents/src/agent-team-board · 642c01626cc70f1a69d5b92de5f1b77ac20bcdc7 · `node --test --test-name-pattern ^(?:SC-01 多行声明的目标名取自己的 name 不取依赖 product 名|SC-02 合回路径目标名同样取声明名|SC-03 解析不出名字时退化为仅方法名不返回依赖名)$ scripts/tests/bin/tasks/swift-manifest-bug-20261215-017.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 多行声明的目标名取自己的 name 不取依赖 product 名
+ok 2 - SC-02 合回路径目标名同样取声明名
+ok 3 - SC-03 解析不出名字时退化为仅方法名不返回依赖名
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-017/1797329002019-795a50e3`。
