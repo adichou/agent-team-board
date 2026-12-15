@@ -31,8 +31,13 @@ ok 1 - 测试语境的 UI 不触发界面要求，提示写明不涉及界面改
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-15T23:59:32.103Z · /Users/adichou/Documents/src/agent-team-board · be738d9d09322b3d4fcabd5ff156ab09a6200b3d · `node --test --test-name-pattern ^(?:测试语境的 UI 不触发界面要求，提示写明不涉及界面改动)$ scripts/tests/ui/tasks/refine-ui-keyword-bug-20261215-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 测试语境的 UI 不触发界面要求，提示写明不涉及界面改动
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-003/1797379061371-184d276c`。
