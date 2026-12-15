@@ -189,6 +189,21 @@ function f_bodyMeaningful(lines, { bareNumbering = false } = {}) {
 // BUG-20260910-011：增补「边框」（BUG-20260910-010 实测漏报词，与 按钮/输入框 同级的界面词）。
 const UI_KEYWORDS = ['界面', 'UI', '页面', '弹窗', '面板', '按钮', '输入框', '布局', '拖拽', '抽屉', '顶栏', '边框'];
 
+// BUG-20261215-003：测试语境的「UI」不算界面关键词。本仓测试目录 scripts/tests/ui（口语「UI 分区」）
+// 让测试类条目高频出现「UI」，这些写法描述的是测试分区与目录，不是界面改动；关键词匹配前先剔除
+// 两类测试语境（词表本身不动，REQ-20260908-015 的大写匹配定案与既有断言保持有效），剔除后其余
+// 关键词照常全量匹配，「UI」脱离测试语境照常命中（如「页面 UI 文字重叠」）。两类语境：
+// 1) 路径形态：路径串中以 ui 为路径段（大小写不敏感），如 scripts/tests/ui、tests/ui/tasks/foo.test.mjs——
+//    只处理含路径分隔符的路径串，段界按 / 或 \ 精确匹配 ui 段，不动 build 等段内子串；
+// 2) 指称形态：「UI」后紧跟 分区/用例/目录/测试（中间允许空白），如「UI 分区」「UI 用例」。
+// 取舍见本单 design.md「风险与边界」：「UI 测试」按测试语境放行属定向漏报（演示缺席可由人工核对补回），
+// 代价低于误报（不涉及界面的条目被打回、阻塞回执，BUG-20261215-001 的实际受害形态）。
+function f_stripTestContextUi(text) {
+  return text
+    .replace(/[A-Za-z0-9._\-]*(?:[/\\][A-Za-z0-9._\-]+)+/g, (m) => m.replace(/(^|[/\\])ui(?=[/\\]|$)/gi, '$1'))
+    .replace(/UI\s*(分区|用例|目录|测试)/g, '$1');
+}
+
 // REQ-20260908-021：ui-demo.html 状态——missing=缺失；placeholder=空/仅注释占位；ok=有实质内容
 function f_uiDemoState(dir) {
   let raw = null;
@@ -208,11 +223,14 @@ function f_uiDemoReasons(secs, probeText, dir) {
   const reasons = [];
   const demo = f_findSection(secs, '界面展示');
   const demoText = demo === undefined ? '' : demo.join('');
-  const isUiItem = UI_KEYWORDS.some((k) => probeText.includes(k))
+  // BUG-20261215-003：匹配前剔除测试语境的「UI」（见 stripTestContextUi 注释），两条调用通道
+  // （领取缺失原因、done 三查门槛）共用本函数，一处剔除同时生效。
+  const probe = f_stripTestContextUi(probeText);
+  const isUiItem = UI_KEYWORDS.some((k) => probe.includes(k))
     || demoText.includes(UI_DEMO_FILE); // 节内自行链接演示文件亦视为 UI 单
   const declaredNonUi = demo !== undefined && demoText.includes('不涉及界面改动');
   if (demo === undefined) {
-    if (UI_KEYWORDS.some((k) => probeText.includes(k))) reasons.push('涉及 UI 需界面展示');
+    if (UI_KEYWORDS.some((k) => probe.includes(k))) reasons.push('涉及 UI 需界面展示');
   } else if (!f_bodyMeaningful(demo)) {
     reasons.push('界面展示待补充');
   } else if (isUiItem && !declaredNonUi) {
@@ -1146,7 +1164,9 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
       throw new i_AtbError(
         `完善完整性核验未通过（UI 演示三查）：${uiGateReasons.join('、')}` +
         '——请补齐界面展示节（正文链接 ./ui-demo.html）并在条目目录创建 ui-demo.html 可交互演示后重试，' +
-        '或改用 refine fail 登记原因',
+        '或改用 refine fail 登记原因；' +
+        // BUG-20261215-003：保护写法写进拒绝信息，用户按提示即可自助放行，无需读源码找写法
+        '如条目实际不涉及界面改动，可在界面展示节写明「不涉及界面改动」放行',
       );
     }
     // REQ-20261125-005：带工作区的条目，核验（引用解析、lint、红灯）都在工作区里进行；

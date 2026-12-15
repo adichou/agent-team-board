@@ -939,7 +939,8 @@ async function f_refineCmd(rest) {
       ? (litenviOn
         ? '需求补 README 与测试用例（背景、痛点、规格，含可验证验收条件；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）'
         : '需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）')
-      : 'Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）';
+      // BUG-20261215-003：指引行写明「不涉及界面改动」保护写法，被启发式误判的条目按提示即可自助放行
+      : 'Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html；如条目实际不涉及界面改动，可在界面展示节写明「不涉及界面改动」放行）';
     const target = litenviOn
       ? `补全文档、引入对应 litenvi 依赖并编写可执行的 Blackbox 测试用例——${docScope}`
       : docScope;
