@@ -1618,7 +1618,16 @@ const ATBBuild = (() => {
         // REQ-20261210-005（SC-1）：npm 被 EOTP 拒绝——版本保持已发布，呈现两步验证面板
         //（网页验证入口 + 验证码输入），错误区如实显示 npm 的提示原文（自行提取，重开页面仍在）。
         if (npmOutcome.otpRequired) {
-          return pane(`${stepsHtml}${renderOtpPanel(v, failedRun, rel)}`);
+          // BUG-20261215-011（EXPECT-01 / 02）：面板形态同样提供「重试」与「查询版本」兜底入口——
+          // 两个验证出口都走不通时，可在终端手动发布同一版本后点「查询版本」收口，或经完整
+          // 检查与确认重试；确认弹窗开着时查询入口由弹窗独占，不在面板重复渲染（flowOpenHere）。
+          const flowOpenHere = state.releaseFlow?.verId === v.id;
+          return pane(`${stepsHtml}${renderOtpPanel(v, failedRun, rel)}
+          <p class="muted small">验证无法完成时的兜底：可在终端手动发布同一版本后点「查询版本」收口</p>
+          <p><button type="button" class="btn small" data-rel-retry-publish="${i_esc(v.id)}">重试</button>
+          <span class="muted small">重新检查、再次确认后从 npm 一步继续，上传前会先查询仓库、已有该版本就直接完成。</span>
+          ${flowOpenHere ? '' : `<button type="button" class="btn small" data-rel-query="${i_esc(v.id)}">查询版本</button>
+          <span class="muted small">只查询不提交：仓库已有该版本即标记发布完成。</span>`}</p>`);
         }
         // REQ-20261201-010（SPEC-05-1）：版本保持已发布，只重发 npm。BUG-20261210-005（EXPECT-01）：
         // 确定失败形态同样提供「查询版本」收口入口——人工已在外部发布同一版本时向仓库核对即可完成，

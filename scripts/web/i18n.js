@@ -546,6 +546,9 @@ const EN = {
   '取消等待': 'Cancel wait',
   '请输入验证码后再提交': 'Enter the verification code before submitting',
   '发布已取消：网页验证等待中被取消，已完成的步骤与「已发布」状态保持不变。': 'Release canceled: canceled while waiting for web verification. Completed steps and the "Published" status stay unchanged.',
+  // BUG-20261215-011 两步验证面板下方兜底操作区的灰字引语（「重试」「查询版本」按钮与两条
+  // 说明文字沿用普通失败形态既有文案，不另立词条）
+  '验证无法完成时的兜底：可在终端手动发布同一版本后点「查询版本」收口': 'Fallback when verification cannot be completed: publish the same version from a terminal, then click "Query version" to reconcile',
   // REQ-20261213-004 发布检查新检查项「依赖版本是否存在」：检查行名称与无插值明细；带计数 /
   // 依赖清单 / npm 报错摘要的拼接句见 EN_DYNAMIC 同编号区块
   '依赖版本是否存在': 'Dependency versions on npm',
