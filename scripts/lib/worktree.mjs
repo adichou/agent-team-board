@@ -37,7 +37,7 @@ import {
   i_writeCloseoutReport,
 } from './worktree-verification.mjs';
 import { i_commitPaths } from './git-flow.mjs';
-import { i_declaredTestDirs, i_isTestPath, i_validateCommitSubject } from './commit-store.mjs';
+import { i_declaredSwiftTargets, i_declaredTestDirs, i_isTestPath, i_validateCommitSubject } from './commit-store.mjs';
 // REQ-20261211-007 需求特性开关：合回时自动登记 / 移除登记（识别条目 README 的机器标记行）
 import { i_appendFeatureFlag, i_featureFlagMarkOf, i_readFeatureFlagRegistry, i_removeFeatureFlags, i_writeFeatureFlagRegistry } from './feature-flags.mjs';
 
@@ -1006,9 +1006,9 @@ async function f_verifyMergedWorktreeAsync(dataDir, root, rec, { atCurrent = fal
     if (deleted.length) failure = `已合回，${i_deletedCaseFilesReason(rec.itemId, target, deleted, REASON_MAX_CHARS - '已合回，'.length)}`;
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
-    const cases = i_closeoutCases(checkout, itemDir);
+    const cases = i_closeoutCases(checkout, itemDir, { testDirs: i_declaredTestDirs(root), swiftTargets: i_declaredSwiftTargets(root) });
     let recheck;
-    try { recheck = await i_runCloseoutChecksAsync(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected), onStage, testDirs: i_declaredTestDirs(root) }); }
+    try { recheck = await i_runCloseoutChecksAsync(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected), onStage }); }
     catch (error) {
       if (!selected) throw error;
       // 重新复验时登记用例跑不起来：如实记为本次复验未完成，原结果与现场保留。
@@ -1116,9 +1116,9 @@ function f_verifyMergedWorktree(dataDir, root, rec, { atCurrent = false } = {}) 
     if (deleted.length) failure = `已合回，${i_deletedCaseFilesReason(rec.itemId, target, deleted, REASON_MAX_CHARS - '已合回，'.length)}`;
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
-    const cases = i_closeoutCases(checkout, itemDir);
+    const cases = i_closeoutCases(checkout, itemDir, { testDirs: i_declaredTestDirs(root), swiftTargets: i_declaredSwiftTargets(root) });
     let recheck;
-    try { recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected), testDirs: i_declaredTestDirs(root) }); }
+    try { recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected) }); }
     catch (error) {
       if (!selected) throw error;
       // 重新复验时登记用例跑不起来：如实记为本次复验未完成，原结果与现场保留。
@@ -1533,12 +1533,12 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       if (deleted.length) {
         return f_fail(i_deletedCaseFilesReason(itemId, target, deleted, REASON_MAX_CHARS), i_deletedCaseFilesReason(itemId, target, deleted));
       }
-      const cases = i_closeoutCases(rec.path, itemDir);
+      const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_declaredTestDirs(root), swiftTargets: i_declaredSwiftTargets(root) });
       verification = null;
       if (cases.size || i_hasCloseoutLint(rec.path)) {
         const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
         const inputs = f_verificationInput(rec.path, targetTip);
-        const before = i_runCloseoutChecks(logDir, '合回前验证', rec.path, revision, cases, { testDirs: i_declaredTestDirs(root) });
+        const before = i_runCloseoutChecks(logDir, '合回前验证', rec.path, revision, cases);
         if (inputs !== f_verificationInput(rec.path, targetTip)) {
           if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
           continue;
@@ -1770,12 +1770,12 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       if (deleted.length) {
         return f_fail(i_deletedCaseFilesReason(itemId, target, deleted, REASON_MAX_CHARS), i_deletedCaseFilesReason(itemId, target, deleted));
       }
-      const cases = i_closeoutCases(rec.path, itemDir);
+      const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_declaredTestDirs(root), swiftTargets: i_declaredSwiftTargets(root) });
       verification = null;
       if (cases.size || i_hasCloseoutLint(rec.path)) {
         const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
         const inputs = f_verificationInput(rec.path, targetTip);
-        const before = await i_runCloseoutChecksAsync(logDir, '合回前验证', rec.path, revision, cases, { onStage, testDirs: i_declaredTestDirs(root) });
+        const before = await i_runCloseoutChecksAsync(logDir, '合回前验证', rec.path, revision, cases, { onStage });
         if (inputs !== f_verificationInput(rec.path, targetTip)) {
           if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
           continue;

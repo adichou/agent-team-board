@@ -1165,6 +1165,8 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
       existingRefs: Array.isArray(run.existingCaseRefs) ? run.existingCaseRefs : [],
       // REQ-20261215-002：Swift 用例的测试目标推导按任务设置声明的测试目录
       testDirs: i_loadTaskSettings(dataDir).testing.testDirs,
+      // BUG-20261215-015：Package.swift 推导不出测试 target 时，目标名取任务设置 swiftTargets 声明
+      swiftTargets: i_loadTaskSettings(dataDir).testing.swiftTargets,
     });
     // 私有流程：异步核验 / 系统提交期间若运行已结束或条目被人工移走，不得用旧快照覆盖新状态——
     // 核验后与系统提交的每个等待点之后都要复核（BUG-20261125-001：提交在途时被释放的运行，

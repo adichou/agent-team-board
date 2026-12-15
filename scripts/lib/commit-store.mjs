@@ -50,6 +50,18 @@ export function i_declaredTestDirs(projectRoot) {
   }
 }
 
+// 内部：包内协作——读取项目任务设置 testing 分区声明的 Swift 测试 target 名（BUG-20261215-015：
+// Package.swift 推导不出登记文件所属测试 target 时，合回验证的目标名来源；解析不出时返回空数组）。
+export function i_declaredSwiftTargets(projectRoot) {
+  try {
+    const dataDir = i_dataDirFrom(projectRoot);
+    if (!dataDir) return [];
+    return i_loadTaskSettings(dataDir).testing.swiftTargets;
+  } catch {
+    return [];
+  }
+}
+
 const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));

@@ -4,7 +4,7 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_writeJsonAtomic } from './core-base.mjs';
-import { i_swiftFilterExpr, i_swiftCaseExecuted, i_swiftTestTargetOf } from './swift-cases.mjs';
+import { i_swiftFilterArg, i_swiftCaseExecuted, i_swiftTestTargetOf } from './swift-cases.mjs';
 
 const GIT_TIMEOUT_MS = 60_000;
 // 合回验证命令的缺省时限（BUG-20261213-004）：固定 300 秒会误杀能完成但耗时较长的项目 lint
@@ -31,7 +31,9 @@ function f_caseRefs(itemDir) {
 // 内部：收集已登记的关联用例（REQ-20261215-002）：JS 引用解析为「文件 + 用例名」（files，
 // 同一文件内按实际用例名筛选）；Swift 引用解析为「测试目标 + 方法」（swift，key → { file,
 // target, methods }，推导不出目标的按文件分组）。size 为两组总数，供调用方判断有没有用例可跑。
-export function i_closeoutCases(root, itemDir) {
+// testDirs / swiftTargets（BUG-20261215-015）：任务设置 testing 分区声明，供 Swift 测试目标
+// 推导——root 的 Package.swift 声明优先，推导不出再取 swiftTargets 声明，仍不行沿既有缺省约定。
+export function i_closeoutCases(root, itemDir, { testDirs = [], swiftTargets = [] } = {}) {
   const files = new Map();
   const swift = new Map();
   for (const ref of f_caseRefs(itemDir)) {
@@ -47,7 +49,7 @@ export function i_closeoutCases(root, itemDir) {
       files.get(ref.path).add(result.caseName);
     } else {
       if (!result.ok) throw new Error(`无法运行关联用例 ${ref.path} / ${ref.method}：${result.error}`);
-      const target = i_swiftTestTargetOf(ref.path);
+      const target = i_swiftTestTargetOf(ref.path, { root, testDirs, swiftTargets });
       const key = target || ref.path;
       if (!swift.has(key)) swift.set(key, { file: ref.path, target, methods: new Set() });
       swift.get(key).methods.add(ref.method);
@@ -73,8 +75,9 @@ function f_zeroMatchEntry(logDir, step, root, revision, expr, missing, ran) {
 
 // 私有：swift test 输出的空匹配判定（REQ-20261215-002 SPEC-02-3，同步 / 异步两体共用）：
 // 退出码 0 但输出里没有登记方法的执行记录时返回失败结论条目（不按退出码放行），否则返回 null。
-function f_swiftZeroMatch(logDir, step, root, revision, group, expr, entry) {
-  const missing = [...group.methods].filter((method) => !i_swiftCaseExecuted(`${entry.stdout}\n${entry.stderr}`, method));
+// methods 为本条命令承载的登记方法（BUG-20261215-015 起每条命令对应一个方法）。
+function f_swiftZeroMatch(logDir, step, root, revision, methods, expr, entry) {
+  const missing = methods.filter((method) => !i_swiftCaseExecuted(`${entry.stdout}\n${entry.stderr}`, method));
   return entry.exitCode === 0 && missing.length ? f_zeroMatchEntry(logDir, step, root, revision, expr, missing, entry) : null;
 }
 
@@ -180,8 +183,10 @@ export function i_hasCloseoutLint(root) {
 // 内部：运行合回前的项目 lint，以及各指定文件里已登记的关联用例（Node 用例 node --test、
 // Swift 用例 swift test --filter，REQ-20261215-002）。
 // withLint：合回后复验默认不跑 lint；人工选定当前 dev 版本重新复验时传 true，与关联用例一起重跑
-//（BUG-20261129-008）。testDirs：任务设置 testing.testDirs 声明的测试目录（Swift 测试目标推导）。
-export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withLint = false, testDirs = [] } = {}) {
+//（BUG-20261129-008）。Swift 目标名与过滤实参在 i_closeoutCases 收集时已定（BUG-20261215-015）：
+// 每个登记方法一条 swift test 命令、一条「目标.方法」字面量实参；退出码 0 但输出无该方法执行
+// 记录仍判零匹配失败（口径不变）。
+export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withLint = false } = {}) {
   const results = [];
   if ((step === '合回前验证' || withLint) && i_hasCloseoutLint(root)) {
     const lint = i_closeoutCommand(logDir, step, root, revision, 'npm', ['run', 'lint']);
@@ -193,11 +198,13 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
     results.push(i_closeoutCommand(logDir, step, root, revision, 'node', ['--test', '--test-name-pattern', pattern, file]));
   }
   for (const group of cases.swift.values()) {
-    const expr = i_swiftFilterExpr(group.target, [...group.methods]);
-    const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', ['test', '--filter', expr]);
-    results.push(entry);
-    const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, group, expr, entry);
-    if (zeroMatch) results.push(zeroMatch);
+    for (const method of group.methods) {
+      const filter = i_swiftFilterArg(group.target, method);
+      const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', ['test', '--filter', filter]);
+      results.push(entry);
+      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry);
+      if (zeroMatch) results.push(zeroMatch);
+    }
   }
   return results;
 }
@@ -238,8 +245,9 @@ function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { t
 
 // 内部：i_runCloseoutChecks 的异步版本（BUG-20261202-007）——命令改走 spawn 后台执行，阶段经
 // onStage 上报（'lint' / 'test'，进度落任务账本供页面轮询）；判定顺序与记录口径与同步版一致
-//（含 Swift 用例的 swift test --filter 与空匹配核对，REQ-20261215-002）。
-export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cases, { withLint = false, onStage, testDirs = [] } = {}) {
+//（含 Swift 用例的 swift test --filter 与空匹配核对，REQ-20261215-002；过滤实参逐方法字面量，
+// BUG-20261215-015）。
+export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cases, { withLint = false, onStage } = {}) {
   const results = [];
   if ((step === '合回前验证' || withLint) && i_hasCloseoutLint(root)) {
     onStage?.('lint');
@@ -253,11 +261,13 @@ export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cas
     results.push(await f_closeoutCommandAsync(logDir, step, root, revision, 'node', ['--test', '--test-name-pattern', pattern, file]));
   }
   for (const group of cases.swift.values()) {
-    const expr = i_swiftFilterExpr(group.target, [...group.methods]);
-    const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', ['test', '--filter', expr]);
-    results.push(entry);
-    const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, group, expr, entry);
-    if (zeroMatch) results.push(zeroMatch);
+    for (const method of group.methods) {
+      const filter = i_swiftFilterArg(group.target, method);
+      const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', ['test', '--filter', filter]);
+      results.push(entry);
+      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry);
+      if (zeroMatch) results.push(zeroMatch);
+    }
   }
   return results;
 }

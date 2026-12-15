@@ -1,14 +1,15 @@
 // 完善回执的测试门槛：引用先解析，真实 lint 后运行，全部核验成功才允许调用方落完成账本。
 // REQ-20261215-002 起识别 code-ref-js 与 code-ref-swift 两种围栏：JS 引用按 ESLint + node --test
-// 核验有效断言红灯；Swift 引用按 Swift 运行器（swift test --filter，以测试目标限定）真实执行并
-// 要求有效断言红灯，不做 ESLint——多语言并存按各自语言逐条校验，任一侧错误整次核验拒绝。
+// 核验有效断言红灯；Swift 引用按 Swift 运行器（swift test --filter，过滤实参为「目标.方法」
+// 字面量，BUG-20261215-015）真实执行并要求有效断言红灯，不做 ESLint——多语言并存按各自语言
+// 逐条校验，任一侧错误整次核验拒绝。
 import fs from 'litenvi-node/lite-fs.mjs';
 import childProcess from 'litenvi-node/lite-child_process.mjs';
 import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { i_resolveCaseRef } from './case-source.mjs';
-import { i_swiftFilterExpr, i_swiftTestTargetOf } from './swift-cases.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';
 
 const f_TIMEOUT_MS = 60_000;
 const f_REF_EXAMPLE = '```code-ref-js\n{"path":"scripts/tests/bin/example.test.mjs","method":"testExample"}\n```\nSwift 用例：```code-ref-swift\n{"path":"Tests/DemoTests/DemoTests.swift","method":"testExample"}\n```';
@@ -174,12 +175,13 @@ function f_checkSwiftRed(result, label, methods) {
   if (result.code !== 1) throw new Error(`无法核验 ${label}：断言失败与执行退出码不一致`);
 }
 
-// 私有：Swift 引用按测试目标分组（REQ-20261215-002 SPEC-02-2）——每个目标一条 swift test
-// --filter 命令，推导不出目标的按文件分组（过滤表达式退化为仅方法名）。
-function f_groupSwiftByTarget(swift, testDirs) {
+// 私有：Swift 引用按测试目标分组（REQ-20261215-002 SPEC-02-2；BUG-20261215-015 修目标名推导）——
+// 同一目标的方法归一组，推导不出目标的按文件分组（过滤实参退化为仅方法名）。目标名推导顺序：
+// Package.swift 声明的测试 target → 任务设置 testing.swiftTargets 声明 → 既有缺省约定。
+function f_groupSwiftByTarget(swift, { root, testDirs, swiftTargets }) {
   const groups = new Map();
   for (const ref of swift.values()) {
-    const target = i_swiftTestTargetOf(ref.file, testDirs);
+    const target = i_swiftTestTargetOf(ref.file, { root, testDirs, swiftTargets });
     const key = target || ref.file;
     if (!groups.has(key)) groups.set(key, { target, file: ref.file, methods: [] });
     groups.get(key).methods.push(ref.method);
@@ -196,7 +198,9 @@ function f_groupSwiftByTarget(swift, testDirs) {
 // 要求真实执行的有效断言红灯。声明与引用块冲突、无引用块等行为不变。
 // testDirs（REQ-20261215-002）：任务设置 testing.testDirs 声明的测试目录，供 Swift 用例的测试
 // 目标推导；缺省按 SwiftPM 的 Tests/ 目录约定。
-export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, reason = '', existingRefs = [], litenviEnabled = null, testDirs = [] }) {
+// swiftTargets（BUG-20261215-015）：任务设置 testing.swiftTargets 声明的测试 target 名——
+// Package.swift 推导不出登记文件所属测试 target 时作为目标名来源。
+export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, reason = '', existingRefs = [], litenviEnabled = null, testDirs = [], swiftTargets = [] }) {
   if (litenviEnabled === false) return {}; // 生效 V1：不作红灯核验（SPEC-05）
   if (litenviEnabled !== true) {
     const manifestFile = path.join(root, 'package.json');
@@ -231,12 +235,15 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
     total += names.size;
   }
   // Swift 引用按 Swift 运行器核验（REQ-20261215-002 SPEC-01-2）：真实执行 swift test --filter
-  // 并要求有效断言红灯，不做 ESLint；每个测试目标一条命令，过滤表达式以测试目标限定。
-  for (const group of f_groupSwiftByTarget(swift, testDirs)) {
-    const expr = i_swiftFilterExpr(group.target, group.methods);
+  // 并要求有效断言红灯，不做 ESLint；过滤实参按真实测试 ID 形态逐方法构造（BUG-20261215-015：
+  // 字面量「目标.方法」，每个登记方法一条实参一条命令，不合并成带锚点的正则表达式）。
+  for (const group of f_groupSwiftByTarget(swift, { root, testDirs, swiftTargets })) {
     const label = group.target ? `Swift 测试目标 ${group.target}（${group.file}）` : group.file;
-    const result = await f_execute(root, ['test', '--filter', expr], label, 'swift');
-    f_checkSwiftRed(result, label, group.methods);
+    for (const method of group.methods) {
+      const filter = i_swiftFilterArg(group.target, method);
+      const result = await f_execute(root, ['test', '--filter', filter], label, 'swift');
+      f_checkSwiftRed(result, label, [method]);
+    }
     total += group.methods.length;
   }
   // REQ-20261124-007：把本轮实际执行的用例数与预期红灯数随核验结论返回，由调用方随运行账本
