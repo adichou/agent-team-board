@@ -1008,7 +1008,7 @@ async function f_verifyMergedWorktreeAsync(dataDir, root, rec, { atCurrent = fal
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
     const cases = i_closeoutCases(checkout, itemDir);
     let recheck;
-    try { recheck = await i_runCloseoutChecksAsync(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected), onStage }); }
+    try { recheck = await i_runCloseoutChecksAsync(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected), onStage, testDirs: i_declaredTestDirs(root) }); }
     catch (error) {
       if (!selected) throw error;
       // 重新复验时登记用例跑不起来：如实记为本次复验未完成，原结果与现场保留。
@@ -1118,7 +1118,7 @@ function f_verifyMergedWorktree(dataDir, root, rec, { atCurrent = false } = {}) 
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
     const cases = i_closeoutCases(checkout, itemDir);
     let recheck;
-    try { recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected) }); }
+    try { recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected), testDirs: i_declaredTestDirs(root) }); }
     catch (error) {
       if (!selected) throw error;
       // 重新复验时登记用例跑不起来：如实记为本次复验未完成，原结果与现场保留。
@@ -1538,7 +1538,7 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       if (cases.size || i_hasCloseoutLint(rec.path)) {
         const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
         const inputs = f_verificationInput(rec.path, targetTip);
-        const before = i_runCloseoutChecks(logDir, '合回前验证', rec.path, revision, cases);
+        const before = i_runCloseoutChecks(logDir, '合回前验证', rec.path, revision, cases, { testDirs: i_declaredTestDirs(root) });
         if (inputs !== f_verificationInput(rec.path, targetTip)) {
           if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
           continue;
@@ -1562,6 +1562,14 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     const keptDocCommits = f_keptItemDocCommits(rec.path, targetTip, itemRel, `doc: ${title} ${itemId}`);
     const regroupBase = keptDocCommits.length ? keptDocCommits.at(-1).hash : targetTip;
     const changed = f_reportedChangeSet(rec.path, regroupBase, reportedDirty);
+    // 合回前验证生成的验证记录随 doc 组入库（REQ-20261215-002）：验证节由 i_writeCloseoutReport
+    // 在本函数验证环节写入 test-report.md——它是系统产出的验证记录，不是本单实现，不属于
+    // BUG-20261203-006「现场保存之后才出现」的排除对象；此前它不在改动差集里，必被下方兜底闸
+    // 拦下（验证真实运行的条目合回必失败）。与合回后复验报告的留痕提交（f_commitCloseoutReport）
+    // 同口径：只补条目目录内当前有差异的验证报告。
+    for (const rel of [`${itemRel}/test-report.md`]) {
+      if (String(f_gitRaw(rec.path, ['status', '--porcelain', '-uall', '--', rel]).stdout || '').trim()) changed.add(rel);
+    }
     // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
     //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
     const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel));
@@ -1767,7 +1775,7 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       if (cases.size || i_hasCloseoutLint(rec.path)) {
         const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
         const inputs = f_verificationInput(rec.path, targetTip);
-        const before = await i_runCloseoutChecksAsync(logDir, '合回前验证', rec.path, revision, cases, { onStage });
+        const before = await i_runCloseoutChecksAsync(logDir, '合回前验证', rec.path, revision, cases, { onStage, testDirs: i_declaredTestDirs(root) });
         if (inputs !== f_verificationInput(rec.path, targetTip)) {
           if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
           continue;
@@ -1791,6 +1799,14 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     const keptDocCommits = f_keptItemDocCommits(rec.path, targetTip, itemRel, `doc: ${title} ${itemId}`);
     const regroupBase = keptDocCommits.length ? keptDocCommits.at(-1).hash : targetTip;
     const changed = f_reportedChangeSet(rec.path, regroupBase, reportedDirty);
+    // 合回前验证生成的验证记录随 doc 组入库（REQ-20261215-002）：验证节由 i_writeCloseoutReport
+    // 在本函数验证环节写入 test-report.md——它是系统产出的验证记录，不是本单实现，不属于
+    // BUG-20261203-006「现场保存之后才出现」的排除对象；此前它不在改动差集里，必被下方兜底闸
+    // 拦下（验证真实运行的条目合回必失败）。与合回后复验报告的留痕提交（f_commitCloseoutReport）
+    // 同口径：只补条目目录内当前有差异的验证报告。
+    for (const rel of [`${itemRel}/test-report.md`]) {
+      if (String(f_gitRaw(rec.path, ['status', '--porcelain', '-uall', '--', rel]).stdout || '').trim()) changed.add(rel);
+    }
     // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
     //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
     const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel));

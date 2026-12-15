@@ -86,6 +86,31 @@ export function i_resolveRegisteredCases({ root, refs }) {
   return { cases, invalid };
 }
 
+// 内部：包内协作——Swift 测试文件里的用例方法名清单（登记检查用，REQ-20261215-002）：
+// 注释与字符串掩码后扫描 func 声明；方法名以 test 开头（XCTest 与 Swift Testing 惯例），
+// 或紧邻上一非空行以 @Test 属性开头。辅助方法不列为用例；同一方法只出现一次。
+export function i_swiftTestMethods(source) {
+  const masked = f_maskStructure(String(source ?? ''), [], 'swift');
+  const lines = masked.split('\n');
+  const methods = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /\bfunc\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/.exec(lines[i]);
+    if (!m) continue;
+    const name = m[1];
+    let isTest = /^test/.test(name);
+    if (!isTest) {
+      for (let j = i - 1; j >= 0 && i - j <= 4; j--) {
+        const prev = lines[j].trim();
+        if (!prev) continue;
+        if (prev.startsWith('@Test')) isTest = true;
+        break;
+      }
+    }
+    if (isTest && !methods.includes(name)) methods.push(name);
+  }
+  return methods;
+}
+
 // ---------- JS（espree AST） ----------
 
 function f_resolveJs(source, method) {

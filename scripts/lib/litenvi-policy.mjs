@@ -141,10 +141,10 @@ export function i_litenviInstructions(projectRoot, phase) {
   ];
   if (!stacks.length) lines.push('未识别到支持的 Node.js 或 Swift 技术栈：按技能文件完成分析与开发，不在本项目自行安装依赖；明确报告原因并请求确认，不编造库、安装结果或测试结果。');
   if (refine) lines.push(
-    '分析上报核验合同（细则见技能文件）：分析只登记本单新行为的红灯用例，每例用 code-ref-js 引用块（path、method）登记且回调具名，护栏用例不登记；skills、commands、hooks 的内容属于可测行为，不能因纯文档而免测；领取时已有的引用块（与领取记录逐字一致）不再要求红灯，本轮新登记的照旧要求 lint 通过与有效断言红灯；确实无红灯用例用 --no-red-tests --reason 声明原因。',
+    '分析上报核验合同（细则见技能文件）：分析只登记本单新行为的红灯用例，每例用 code-ref-js / code-ref-swift 引用块（path、method）登记，JS 用例回调具名，Swift 方法无需 Node 注册形态；护栏用例不登记；skills、commands、hooks 的内容属于可测行为，不能因纯文档而免测；领取时已有的引用块（与领取记录逐字一致）不再要求红灯，本轮新登记的照旧要求核验通过与有效断言红灯（JS 另要求 lint 通过）；确实无红灯用例用 --no-red-tests --reason 声明原因。',
   );
   else lines.push(
-    '开发上报核验合同（细则见技能文件）：目标为 lint 静态扫描与本单关联用例通过；开发阶段每新增一个用例，必须同步登记到条目 test-cases.md（code-ref-js 引用块、回调具名）并更新用例统计；上报（atb report 与 run receipt）会检查登记并核对规格映射，未登记或对不上会被拦下并列出清单，补齐后重新上报；开发阶段新增或修改 README 规格的，同样要有同编号用例对应。不允许删改用例或调整 lint 规则换取通过，用例问题交回分析。',
+    '开发上报核验合同（细则见技能文件）：目标为 lint 静态扫描与本单关联用例通过；开发阶段每新增一个用例，必须同步登记到条目 test-cases.md（code-ref-js / code-ref-swift 引用块，JS 回调具名）并更新用例统计；上报（atb report 与 run receipt）会检查登记并核对规格映射，未登记或对不上会被拦下并列出清单，补齐后重新上报；开发阶段新增或修改 README 规格的，同样要有同编号用例对应。不允许删改用例或调整 lint 规则换取通过，用例问题交回分析。',
   );
   return [...lines, ...i_jsRuleInstructions(projectRoot)];
 }

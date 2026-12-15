@@ -1,16 +1,21 @@
 // 完善回执的测试门槛：引用先解析，真实 lint 后运行，全部核验成功才允许调用方落完成账本。
+// REQ-20261215-002 起识别 code-ref-js 与 code-ref-swift 两种围栏：JS 引用按 ESLint + node --test
+// 核验有效断言红灯；Swift 引用按 Swift 运行器（swift test --filter，以测试目标限定）真实执行并
+// 要求有效断言红灯，不做 ESLint——多语言并存按各自语言逐条校验，任一侧错误整次核验拒绝。
 import fs from 'litenvi-node/lite-fs.mjs';
 import childProcess from 'litenvi-node/lite-child_process.mjs';
 import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { i_resolveCaseRef } from './case-source.mjs';
+import { i_swiftFilterExpr, i_swiftTestTargetOf } from './swift-cases.mjs';
 
 const f_TIMEOUT_MS = 60_000;
-const f_REF_EXAMPLE = '```code-ref-js\n{"path":"scripts/tests/bin/example.test.mjs","method":"testExample"}\n```';
+const f_REF_EXAMPLE = '```code-ref-js\n{"path":"scripts/tests/bin/example.test.mjs","method":"testExample"}\n```\nSwift 用例：```code-ref-swift\n{"path":"Tests/DemoTests/DemoTests.swift","method":"testExample"}\n```';
 
-// 私有：命令超时、启动错误和信号均显式结算，终止后忽略迟到输出。
-function f_execute(root, args, file) {
+// 私有：命令超时、启动错误和信号均显式结算，终止后忽略迟到输出。command 缺省 node，
+// Swift 用例核验传 swift（REQ-20261215-002）。
+function f_execute(root, args, file, command = 'node') {
   return new Promise((resolve, reject) => {
     let child, timer, settled = false, stdout = '', stderr = '';
     const finish = (error, result) => {
@@ -21,7 +26,7 @@ function f_execute(root, args, file) {
     };
     try {
       const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'NODE_TEST_CONTEXT'));
-      child = childProcess.spawn('node', args, { cwd: root, env });
+      child = childProcess.spawn(command, args, { cwd: root, env });
       timer = setTimeout(() => {
         finish(new Error(`无法核验：${file} 运行超时（60 秒）`));
         child.kill('SIGKILL');
@@ -34,15 +39,22 @@ function f_execute(root, args, file) {
   });
 }
 
-// 私有：解析一个引用块（JSON 对象、项目内相对路径、解析到唯一具名测试）；不合法时抛错，错误信息
-// 带块序号。解析成功返回 { file（项目根相对路径）, filename（绝对路径）, method, caseName }。
-function f_resolveBlock(root, block, index) {
+// 私有：引用块的登记 JSON（path / method）解析；不合法时抛错，错误信息带块序号。
+function f_parseRefJson(block, index) {
   const where = `引用块 ${index + 1}：`;
   let ref;
   try {
-    ref = JSON.parse(block[1]);
+    ref = JSON.parse(block.body);
   } catch { throw new Error(`${where}引用 JSON 无法解析`); }
   if (!ref || typeof ref !== 'object' || Array.isArray(ref)) throw new Error(`${where}引用 JSON 必须是对象`);
+  return ref;
+}
+
+// 私有：解析一个 JS 引用块（JSON 对象、项目内相对路径、解析到唯一具名测试）；不合法时抛错，
+// 错误信息带块序号。解析成功返回 { file（项目根相对路径）, filename（绝对路径）, method, caseName }。
+function f_resolveBlock(root, block, index) {
+  const where = `引用块 ${index + 1}：`;
+  const ref = f_parseRefJson(block, index);
   try {
     if (typeof ref.path === 'string' && path.isAbsolute(ref.path)) throw new Error('测试文件必须使用项目内相对路径');
     const resolved = i_resolveCaseRef({ root, path: ref.path, method: ref.method, lang: 'js' });
@@ -54,21 +66,43 @@ function f_resolveBlock(root, block, index) {
   } catch (error) { throw new Error(`${where}${error.message}`); }
 }
 
-// 私有：每个引用必须解析到唯一具名测试，收集所有错误后一次反馈。existingRaw 为领取时已有的
-// 引用块原文（REQ-20261125-004 SPEC-05）：全部引用块照旧解析（解析不了的照旧拒绝），但只有
-// 本轮新登记的引用块进入 lint 与执行集合——领取时已有的用例不执行、不 lint。
+// 私有：解析一个 Swift 引用块（REQ-20261215-002 SPEC-01-2）：引用解析到「文件 + 唯一方法」即可，
+// Swift 方法无需 Node test()/it() 注册形态。返回 { file, filename, method }。
+function f_resolveSwiftBlock(root, block, index) {
+  const where = `引用块 ${index + 1}：`;
+  const ref = f_parseRefJson(block, index);
+  try {
+    if (typeof ref.path === 'string' && path.isAbsolute(ref.path)) throw new Error('测试文件必须使用项目内相对路径');
+    const resolved = i_resolveCaseRef({ root, path: ref.path, method: ref.method, lang: 'swift' });
+    if (!resolved.ok) throw new Error(resolved.error);
+    const filename = path.resolve(root, ref.path);
+    if (!fs.realpathSync(filename).startsWith(fs.realpathSync(root) + path.sep)) throw new Error('测试文件真实路径越出项目根');
+    return { file: ref.path, filename, method: ref.method };
+  } catch (error) { throw new Error(`${where}${error.message}`); }
+}
+
+// 私有：每个引用按围栏语言解析后收集所有错误一次反馈。existingRaw 为领取时已有的引用块原文
+//（REQ-20261125-004 SPEC-05）：全部引用块照旧解析（解析不了的照旧拒绝），但只有本轮新登记的
+// 引用块进入核验集合——领取时已有的用例不执行、不 lint。返回 { files, swift }：files 是 JS 引用
+// 按文件归组的用例名集合（filename → Set）；swift 是 Swift 引用清单（file\u0000method 去重）。
 function f_references(root, blocks, existingRaw = new Set()) {
-  const files = new Map(), errors = [];
+  const files = new Map(), swift = new Map(), errors = [];
   blocks.forEach((block, index) => {
     try {
-      const ref = f_resolveBlock(root, block, index);
-      if (existingRaw.has(block[1])) return; // 领取时已有的登记：只解析不核验
-      if (!files.has(ref.filename)) files.set(ref.filename, new Set());
-      files.get(ref.filename).add(ref.caseName);
+      if (existingRaw.has(block.body)) return; // 领取时已有的登记：只解析不核验
+      if (block.lang === 'swift') {
+        const ref = f_resolveSwiftBlock(root, block, index);
+        const key = `${ref.file}\u0000${ref.method}`;
+        if (!swift.has(key)) swift.set(key, ref);
+      } else {
+        const ref = f_resolveBlock(root, block, index);
+        if (!files.has(ref.filename)) files.set(ref.filename, new Set());
+        files.get(ref.filename).add(ref.caseName);
+      }
     } catch (error) { errors.push(error.message); }
   });
   if (errors.length) throw new Error(`测试引用核验未通过：\n${errors.join('\n')}`);
-  return files;
+  return { files, swift };
 }
 
 // 私有：用项目安装的 ESLint CLI 检查所有引用文件，诊断本身也必须可解析且无遗漏。
@@ -125,45 +159,85 @@ function f_checkRed(result, file, names) {
   if (result.code !== 1) throw new Error(`无法核验 ${file}：断言失败与执行退出码不一致`);
 }
 
+// 私有：Swift 用例的有效断言红灯判定（REQ-20261215-002 SPEC-01-2）——输出里要有登记方法的
+// ✘ 执行记录（✔ 记录、零匹配与编译失败都不算红灯），退出码与断言失败一致。
+function f_checkSwiftRed(result, label, methods) {
+  if (![0, 1].includes(result.code)) {
+    throw new Error(`无法核验 ${label}：swift test 执行异常（退出码 ${result.code}）${result.stderr} ${result.stdout.slice(-2000)}`);
+  }
+  const output = `${result.stdout}\n${result.stderr}`;
+  for (const name of methods) {
+    const line = output.split('\n').find((row) => /^\s*[✔✘]\s+/.test(row) && row.includes(name));
+    if (!line) throw new Error(`无法核验 ${label}：swift test 输出中没有用例「${name}」的执行记录（可能零匹配或编译失败）`);
+    if (!/^\s*✘/.test(line)) throw new Error(`${label}：用例「${name}」为绿灯；分析只登记新行为红灯，护栏用例不登记`);
+  }
+  if (result.code !== 1) throw new Error(`无法核验 ${label}：断言失败与执行退出码不一致`);
+}
+
+// 私有：Swift 引用按测试目标分组（REQ-20261215-002 SPEC-02-2）——每个目标一条 swift test
+// --filter 命令，推导不出目标的按文件分组（过滤表达式退化为仅方法名）。
+function f_groupSwiftByTarget(swift, testDirs) {
+  const groups = new Map();
+  for (const ref of swift.values()) {
+    const target = i_swiftTestTargetOf(ref.file, testDirs);
+    const key = target || ref.file;
+    if (!groups.has(key)) groups.set(key, { target, file: ref.file, methods: [] });
+    groups.get(key).methods.push(ref.method);
+  }
+  return [...groups.values()];
+}
+
 // 内部：新增门槛仅对 litenvi 生效（V2）的项目执行，声明与实际核验均不修改账本。
 // litenviEnabled（REQ-20261214-004）：调用方传入的「生效模式」——true=V2 照常核验、false=V1
-// 跳过红灯核验、null/缺省回落清单推导（清单声明 litenvi-node 才核验，行为不变）。
+// 跳过红灯核验、null/缺省回落清单推导（清单声明 litenvi-node 才核验，行为不变）。生效模式为
+// true 时不再要求 package.json（REQ-20261215-002：SwiftPM 项目按 Package.swift 生效，核验照常）。
 // existingRefs（REQ-20261125-004 SPEC-05）：领取时已有的引用块原文清单——原文逐字一致的引用块
 // 属「领取时已有的登记」，不再要求红灯、不执行、也不对其文件跑 lint；本轮新登记的引用块照旧
 // 要求真实执行的有效断言红灯。声明与引用块冲突、无引用块等行为不变。
-export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, reason = '', existingRefs = [], litenviEnabled = null }) {
-  const manifestFile = path.join(root, 'package.json');
-  if (!fs.existsSync(manifestFile)) return {};
+// testDirs（REQ-20261215-002）：任务设置 testing.testDirs 声明的测试目录，供 Swift 用例的测试
+// 目标推导；缺省按 SwiftPM 的 Tests/ 目录约定。
+export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, reason = '', existingRefs = [], litenviEnabled = null, testDirs = [] }) {
   if (litenviEnabled === false) return {}; // 生效 V1：不作红灯核验（SPEC-05）
   if (litenviEnabled !== true) {
+    const manifestFile = path.join(root, 'package.json');
+    if (!fs.existsSync(manifestFile)) return {};
     const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
     if (!Object.hasOwn({ ...manifest.dependencies, ...manifest.devDependencies }, 'litenvi-node')) return {};
   }
   const casesFile = ['test-cases.md', 'testcase.md'].map(name => path.join(itemDir, name)).find(file => fs.existsSync(file));
   const text = casesFile ? fs.readFileSync(casesFile, 'utf8') : '';
-  const blocks = [...text.matchAll(/```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g)];
+  const blocks = [...text.matchAll(/```code-ref-(js|swift)[ \t]*\r?\n([\s\S]*?)```/g)].map(([, lang, body]) => ({ lang: lang || 'js', body }));
   if (noRedTests) {
     reason = String(reason).trim();
     if (!reason) throw new Error('--no-red-tests 声明必须携带非空 --reason 原因');
     if ([...reason].length > 200) throw new Error('无红灯声明 reason 超过 200 字，请精简原因');
-    if (blocks.length) throw new Error('--no-red-tests 声明与已有 code-ref-js 引用冲突：请去掉声明按常规核验');
+    if (blocks.length) throw new Error('--no-red-tests 声明与已有 code-ref-js / code-ref-swift 引用冲突：请去掉声明按常规核验');
     return { noRedTests: true, reason };
   }
-  if (!blocks.length) throw new Error(`test-cases.md 缺少 code-ref-js 引用块，请逐例登记，例如：\n${f_REF_EXAMPLE}`);
+  if (!blocks.length) throw new Error(`test-cases.md 缺少 code-ref-js / code-ref-swift 引用块，请逐例登记，例如：\n${f_REF_EXAMPLE}`);
   const existingRaw = new Set(Array.isArray(existingRefs) ? existingRefs.filter(item => typeof item === 'string') : []);
-  const files = f_references(root, blocks, existingRaw);
-  if (!files.size) {
+  const { files, swift } = f_references(root, blocks, existingRaw);
+  if (!files.size && !swift.size) {
     // 领取时已有的登记全部原样保留、本轮没有新增登记：只修订文档的再次分析无需执行测试，
     // 也不对领取时已登记的文件跑 lint；已执行的用例数为 0（如实随账本落盘，REQ-20261124-007）。
     return { analysisTests: { executed: 0, expectedRed: 0 } };
   }
-  await f_lint(root, files);
+  if (files.size) await f_lint(root, files);
   let total = 0;
   for (const [file, names] of files) {
     const pattern = `^(?:${[...names].map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`;
     const result = await f_execute(root, ['--test', '--test-name-pattern', pattern, file], file);
     f_checkRed(result, file, names);
     total += names.size;
+  }
+  // Swift 引用按 Swift 运行器核验（REQ-20261215-002 SPEC-01-2）：真实执行 swift test --filter
+  // 并要求有效断言红灯，不做 ESLint；每个测试目标一条命令，过滤表达式以测试目标限定。
+  for (const group of f_groupSwiftByTarget(swift, testDirs)) {
+    const expr = i_swiftFilterExpr(group.target, group.methods);
+    const label = group.target ? `Swift 测试目标 ${group.target}（${group.file}）` : group.file;
+    const result = await f_execute(root, ['test', '--filter', expr], label, 'swift');
+    f_checkSwiftRed(result, label, group.methods);
+    total += group.methods.length;
   }
   // REQ-20261124-007：把本轮实际执行的用例数与预期红灯数随核验结论返回，由调用方随运行账本
   // 落盘（基本信息「AI 开发前的用例执行情况」的数据源）；门槛语义不变——登记的用例必须全部红灯。

@@ -564,10 +564,10 @@ function f_saveRefineRun(dataDir, run) {
   i_writeJsonAtomic(path.join(f_refineRunDir(dataDir, run.runId), 'run.json'), run);
 }
 
-// REQ-20261125-004 SPEC-05：条目用例文档（test-cases.md，存量名 testcase.md）里 code-ref-js
-// 引用块的原文清单——领取时记入运行记录，回执核验只对「本轮新登记」（原文不在清单里）的引用块
-// 要求红灯；原文逐字一致即领取时已有，不执行、不 lint。围栏正则与 refine-verification 一致，
-// 保证原文比对逐字相同。
+// REQ-20261125-004 SPEC-05：条目用例文档（test-cases.md，存量名 testcase.md）里 code-ref-js /
+// code-ref-swift 引用块的原文清单（REQ-20261215-002 起含 Swift 块）——领取时记入运行记录，回执
+// 核验只对「本轮新登记」（原文不在清单里）的引用块要求红灯；原文逐字一致即领取时已有，不执行、
+// 不 lint。围栏正则与 refine-verification 一致，保证原文比对逐字相同。
 function f_caseRefBlockTexts(docDir) {
   let text = '';
   for (const name of ['test-cases.md', 'testcase.md']) {
@@ -578,7 +578,7 @@ function f_caseRefBlockTexts(docDir) {
       text = ''; // 无此文档：尝试存量文件名
     }
   }
-  return [...text.matchAll(/```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
+  return [...text.matchAll(/```code-ref-(?:js|swift)[ \t]*\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
 }
 
 // REQ-20261125-004 SPEC-05 续接规则：条目上一次完善运行没有完成（挂起续跑、重新执行、释放、
@@ -1163,6 +1163,8 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
       litenviEnabled: i_effectiveLitenviEnabled(i_projectRootOfBoard(dataDir)),
       // REQ-20261125-004 SPEC-05：领取时已有的引用块（原文一致）不再要求红灯、不执行、不 lint
       existingRefs: Array.isArray(run.existingCaseRefs) ? run.existingCaseRefs : [],
+      // REQ-20261215-002：Swift 用例的测试目标推导按任务设置声明的测试目录
+      testDirs: i_loadTaskSettings(dataDir).testing.testDirs,
     });
     // 私有流程：异步核验 / 系统提交期间若运行已结束或条目被人工移走，不得用旧快照覆盖新状态——
     // 核验后与系统提交的每个等待点之后都要复核（BUG-20261125-001：提交在途时被释放的运行，

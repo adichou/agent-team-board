@@ -1425,20 +1425,45 @@ async function f_mergebackOne(dataDir, run) {
 
 // ---------- BUG-20261212-010：合回后由 ATB 自动发起全量测试并留痕真实结果 ----------
 
-// 私有：npm test 全量测试默认时限 30 分钟（与发布 main 全量测试同口径）；输出上限与留尾一致。
+// 私有：全量测试默认时限 30 分钟（与发布 main 全量测试同口径）；输出上限与留尾一致。
 const f_EXEC_FULLTEST = promisify(liteChildProcess.execFile);
 const f_FULLTEST_TIMEOUT_MS = 1_800_000;
 const f_FULLTEST_MAX_BYTES = 64 * 1024 * 1024;
 
-// 私有：在项目根执行 npm test——启动失败（spawn 错误，如命令不存在）与非零退出分开返回；
-// 非零退出 / 超时按真实退出结果处理（超时视为失败），不抛错。
-async function f_npmTest(cwd) {
+// 私有：Package.swift 是否声明 atb-lintest 命令插件（REQ-20261215-002 SPEC-03-1）：按清单静态
+// 识别——注释剥离后清单里出现 atb-lintest 字样（插件 verb 或产品名声明）即认定。清单读不到按
+// 无插件处理（普通 Swift 包走 swift test）。
+function f_swiftManifestHasLintest(projectRoot) {
   try {
-    const r = await f_EXEC_FULLTEST('npm', ['test'], { cwd, encoding: 'utf8', timeout: f_FULLTEST_TIMEOUT_MS, maxBuffer: f_FULLTEST_MAX_BYTES });
+    const source = fs.readFileSync(path.join(projectRoot, 'Package.swift'), 'utf8');
+    return /atb-lintest/.test(source.replace(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, ' '));
+  } catch {
+    return false;
+  }
+}
+
+// 私有：全量验证命令选择（REQ-20261215-002 SPEC-03）：项目根有 Package.swift 的 SwiftPM 项目
+// 用 swift 命令——声明 atb-lintest 插件的用 swift package --disable-sandbox atb-lintest，普通
+// Swift 包用 swift test；其余项目沿用 npm test（Node 项目行为不变）。
+function f_fulltestCommandOf(projectRoot) {
+  if (fs.existsSync(path.join(projectRoot, 'Package.swift'))) {
+    return f_swiftManifestHasLintest(projectRoot)
+      ? { command: 'swift', args: ['package', '--disable-sandbox', 'atb-lintest'], label: 'swift package --disable-sandbox atb-lintest' }
+      : { command: 'swift', args: ['test'], label: 'swift test' };
+  }
+  return { command: 'npm', args: ['test'], label: 'npm test' };
+}
+
+// 私有：在项目根执行全量测试命令（命令按技术栈选择，REQ-20261215-002）——启动失败（spawn
+// 错误，如命令不存在）与非零退出分开返回；非零退出 / 超时按真实退出结果处理（超时视为失败），
+// 不抛错。
+async function f_runFullTestCommand(cwd, cmd) {
+  try {
+    const r = await f_EXEC_FULLTEST(cmd.command, cmd.args, { cwd, encoding: 'utf8', timeout: f_FULLTEST_TIMEOUT_MS, maxBuffer: f_FULLTEST_MAX_BYTES });
     return { status: 0, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') };
   } catch (e) {
     if (typeof e?.code === 'string') {
-      return { startFailed: true, reason: `npm test 进程无法启动（${e.code}）：${String(e?.message || '').slice(0, 160)}` };
+      return { startFailed: true, reason: `${cmd.label} 进程无法启动（${e.code}）：${String(e?.message || '').slice(0, 160)}` };
     }
     return {
       status: typeof e?.code === 'number' ? e.code : 1,
@@ -1459,12 +1484,13 @@ function f_devHeadCommit(projectRoot) {
 }
 
 // 私有：全量测试日志落盘（runtime/dispatch/ 下，原文含输出尾部不设截断——账本与 check 响应只留路径）。
-// 返回相对项目根的路径，便于跨机留痕查看。
-function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr }) {
+// 返回相对项目根的路径，便于跨机留痕查看。label 为本次实际执行的全量测试命令（REQ-20261215-002 起
+// 按技术栈选择，如 npm test / swift test / swift package --disable-sandbox atb-lintest）。
+function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr, label }) {
   const endedAt = f_nowIso();
   const file = path.join(f_dispatchDir(dataDir), `fulltest-${endedAt.replace(/[:.]/g, '-')}.log`);
   const head = [
-    `命令：npm test（ATB 自动发起，BUG-20261212-010）`,
+    `命令：${label}（ATB 自动发起，BUG-20261212-010）`,
     `开始：${startedAt} · 结束：${endedAt}`,
     `被测提交：${commit || '未知（dev HEAD 读取失败）'}`,
     `工作目录：${i_projectRootOfBoard(dataDir)}`,
@@ -1492,20 +1518,22 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
   const running = { status: 'running', commit, startedAt };
   f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: running });
   const firstStartedMs = Date.now();
-  const r = await f_npmTest(projectRoot);
+  const cmd = f_fulltestCommandOf(projectRoot);
+  const r = await f_runFullTestCommand(projectRoot, cmd);
   if (r.startFailed) {
     const record = { ...running, status: 'start-failed', endedAt: f_nowIso(), reason: String(r.reason || '').slice(0, f_REASON_MAX_CHARS) };
     f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
     return record;
   }
-  const logPath = f_writeFullTestLog(dataDir, { commit, startedAt, stdout: r.stdout, stderr: r.stderr });
+  const logPath = f_writeFullTestLog(dataDir, { commit, startedAt, stdout: r.stdout, stderr: r.stderr, label: cmd.label });
   if (r.status === 0) {
     const record = { ...running, status: 'passed', endedAt: f_nowIso(), logPath };
     f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
     return record;
   }
-  // 首轮失败：解析失败用例并发起失败用例重跑（清单为空或全都没有文件位置时不发起，按首轮失败留痕）
-  const failures = i_parseTapFailures(`${r.stdout}\n${r.stderr}`);
+  // 首轮失败：解析失败用例并发起失败用例重跑（清单为空或全都没有文件位置时不发起，按首轮失败留痕；
+  // 失败用例重跑按 node --test 的 TAP 输出解析，swift 命令的输出不是 TAP，不发起重跑——REQ-20261215-002）
+  const failures = cmd.command === 'npm' ? i_parseTapFailures(`${r.stdout}\n${r.stderr}`) : [];
   let rerun = null;
   if (failures.length && failures.some((f) => f && f.file)) {
     rerun = await i_rerunTestFailures({
@@ -1522,7 +1550,9 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
     });
     f_appendRerunLog(projectRoot, logPath, rerun, failures);
   }
-  const passed = !failures.length; // 重跑转通过后清单为空：整轮按通过处理
+  // 重跑转通过后清单为空：整轮按通过处理；swift 命令的输出不解析 TAP，按真实退出码留痕
+  //（REQ-20261215-002：失败不得凭「无失败用例清单」伪装成通过）
+  const passed = cmd.command === 'npm' ? !failures.length : r.status === 0;
   const rerunTrace = rerun
     ? { rounds: rerun.rounds, passedOnRerun: rerun.passedOnRerun, notes: rerun.notes, stillFailed: failures.length }
     : null;
@@ -1532,7 +1562,7 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
     endedAt: f_nowIso(),
     logPath,
     ...(rerunTrace ? { rerun: rerunTrace } : {}),
-    ...(passed ? {} : { reason: `npm test 退出码 ${r.status}` }),
+    ...(passed ? {} : { reason: `${cmd.label} 退出码 ${r.status}` }),
   };
   f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
   return record;

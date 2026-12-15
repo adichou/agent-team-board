@@ -2,46 +2,64 @@
 // 条目 test-cases.md（存量名 testcase.md 沿用），否则「测试用例」页签看不到、跑不了。本模块
 // 提供 atb report、批量 run receipt（reported）与 atb report --dry-run 共用的同一判定，避免
 // 三处口径走样。判定边界（README SPEC-03/04/06）：
-//   · 只看 scripts/tests/ 下**现在有未提交改动**的 JS 测试文件（与开发收口提交范围对齐）；
-//     文件名带**其他**条目编号的专属文件不属本单，不检查；不带编号或多条目共用的文件属于本单。
+//   · 只看**现在有未提交改动**的测试文件：Node 项目看 scripts/tests/ 下的 JS 文件；SwiftPM
+//     项目（REQ-20261215-002）看 testing.testDirs 声明目录与 Tests/ 约定目录下的 .swift 文件
+//     （与开发收口提交范围对齐）；文件名带**其他**条目编号的专属文件不属本单，不检查；
+//     不带编号或多条目共用的文件属于本单。
 //   · 「开发新增的用例」= 对照开发开始基线（test-baseline.mjs，认领时留存的测试文件内容），
-//     现在有、基线里没有的用例（按 test()/it() 字符串标题对比，与代码检视报告同口径）；
-//     开发开始时不存在的文件，其中用例全部算开发新增。
-//   · 「已登记」= 条目用例文档里的 code-ref-js 引用块经 case-source 解析到「文件 + 用例名」
-//     的具名用例；只用普通文字写「文件 · 方法」不算登记，定位不到的引用块也不算。
-//   · 未引入 litenvi-node 或没有可用基线时系统判断不了，不拦截，如实注明「未校验」，不把
-//     没检查显示成检查通过。--dry-run 另提供无基线条目的只读排查：列出条目专属测试文件里
-//     所有未登记用例并说明无法判断来源。检查只读文件与账本，不写任何状态、不提交。
+//     现在有、基线里没有的用例（JS 按 test()/it() 字符串标题对比，与代码检视报告同口径；
+//     Swift 按方法名对比——基线留存范围是 scripts/tests，工作区新增或改动的 Swift 测试文件
+//     里的方法全部对照登记清单，宁可多拦不漏放）；开发开始时不存在的文件，其中用例全部算
+//     开发新增。
+//   · 「已登记」= 条目用例文档里的 code-ref-js / code-ref-swift 引用块（REQ-20261215-002）经
+//     case-source 解析：「文件 + 用例名」的具名 JS 用例，或「文件 + 方法」的 Swift 方法；
+//     只用普通文字写「文件 · 方法」不算登记，定位不到的引用块也不算。
+//   · 未引入 litenvi（litenvi-node / litenvi-swift，REQ-20261215-002 起含 Swift 清单声明）或
+//     没有可用基线时系统判断不了，不拦截，如实注明「未校验」，不把没检查显示成检查通过。
+//     --dry-run 另提供无基线条目的只读排查：列出条目专属测试文件里所有未登记用例并说明无法
+//     判断来源。检查只读文件与账本，不写任何状态、不提交。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { parse as f_espreeParse } from 'espree';
 import { i_projectRootOfBoard, i_resolveItemDir } from './core-base.mjs';
+import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_isTestFilePath, i_loadTestBaseline } from './test-baseline.mjs';
-import { i_resolveCaseRef } from './case-source.mjs';
+import { i_resolveCaseRef, i_swiftTestMethods } from './case-source.mjs';
+import { i_isSwiftTestFilePath } from './swift-cases.mjs';
 import { i_workingTreeSnapshot } from './git-flow.mjs';
 import { i_readWorktree, i_worktreeItemDirOf } from './worktree.mjs';
 
 // test()/it() 的修饰形式（test.skip / test.todo 等）同样是已登记的用例（与检视报告同口径）
 const f_CASE_MODIFIERS = new Set(['skip', 'todo', 'only', 'concurrent']);
 const f_JS_RE = /\.(mjs|cjs|js)$/i;
+const f_SWIFT_RE = /\.swift$/i;
 // 文件名里的条目编号标记（AGENTS.md 约定 <前缀>-<单号小写>.test.mjs）
 const f_ITEM_ID_RE = /-(req|bug)-(\d{8}-\d{3,})\./g;
-// 用例文档里 code-ref-js 围栏（与 refine-verification 同一正则，保证原文比对逐字一致）
-const f_REF_BLOCK_RE = /```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g;
+// 用例文档里 code-ref-js / code-ref-swift 围栏（与 refine-verification 同一正则，保证原文比对逐字一致）
+const f_REF_BLOCK_RE = /```code-ref-(js|swift)[ \t]*\r?\n([\s\S]*?)```/g;
 
 function f_normRel(p) {
   return String(p || '').replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
-// 私有：项目清单 dependencies/devDependencies 是否声明 litenvi-node（本检查的适用前提，
-// SPEC-03/SPEC-06：只认 litenvi-node，Swift 项目的清单声明不适用）。
-function f_litenviNodeEnabled(projectRoot) {
+// 私有：项目清单是否声明 litenvi（本检查的适用前提，REQ-20261215-002 起含 SwiftPM 项目）：
+// package.json 声明 litenvi-node，或 Package.swift 声明 litenvi-swift（注释剥离后清单里出现
+// litenvi-swift 依赖或包名即认定）。清单缺失或损坏按未引入处理，不在检查层放大故障。
+function f_litenviEnabled(projectRoot) {
+  let nodeDeclared = false;
   try {
     const manifest = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
     const deps = { ...manifest.dependencies, ...manifest.devDependencies };
-    return Object.hasOwn(deps, 'litenvi-node');
+    nodeDeclared = Object.hasOwn(deps, 'litenvi-node');
   } catch (error) {
-    return false; // 清单缺失或损坏：按未引入处理，不在检查层放大故障
+    nodeDeclared = false; // package.json 缺失或损坏：按未声明处理，继续看 Package.swift
+  }
+  if (nodeDeclared) return true;
+  try {
+    const source = fs.readFileSync(path.join(projectRoot, 'Package.swift'), 'utf8');
+    return /litenvi-swift/.test(source.replace(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, ' '));
+  } catch (error) {
+    return false; // Package.swift 缺失或损坏：按未引入处理，不在检查层放大故障
   }
 }
 
@@ -59,20 +77,21 @@ function f_casesDocText(itemDir) {
   return text;
 }
 
-// 私有：条目用例文档里的 code-ref-js 引用块清单（保序）：raw 为围栏内原文（供领取时记录与
-// 本轮新登记比对），path / method 为 JSON 字段（供登记定位）；JSON 损坏或字段缺失的块按
-// 引用错误处理——它登记不了任何用例，只回传可解析的部分。
+// 私有：条目用例文档里的 code-ref-js / code-ref-swift 引用块清单（保序）：raw 为围栏内原文
+//（供领取时记录与本轮新登记比对），lang 为围栏语言，path / method 为 JSON 字段（供登记定位）；
+// JSON 损坏或字段缺失的块按引用错误处理——它登记不了任何用例，只回传可解析的部分。
 function f_caseRefBlocks(itemDir) {
   const blocks = [];
   for (const m of f_casesDocText(itemDir).matchAll(f_REF_BLOCK_RE)) {
     let ref = null;
     try {
-      ref = JSON.parse(m[1]);
+      ref = JSON.parse(m[2]);
     } catch (error) {
       ref = null;
     }
     blocks.push({
-      raw: m[1],
+      raw: m[2],
+      lang: m[1] === 'swift' ? 'swift' : 'js',
       path: ref && typeof ref === 'object' && !Array.isArray(ref) && typeof ref.path === 'string' ? ref.path : null,
       method: ref && typeof ref === 'object' && !Array.isArray(ref) && typeof ref.method === 'string' ? ref.method : null,
     });
@@ -126,23 +145,30 @@ function f_inScope(p, itemId) {
   return ![...lower.matchAll(f_ITEM_ID_RE)].length; // 其余：通用文件在范围内，带别的编号不在
 }
 
-// 私有：登记集合——引用块经 i_resolveCaseRef 解析到「文件 + 用例名」的具名用例键；定位失败
-// （文件缺失、方法写错、回调匿名）的引用块登记不了任何用例，对应用例仍算未登记（SPEC-03）。
+// 私有：登记集合——引用块按围栏语言经 i_resolveCaseRef 解析为登记键（REQ-20261215-002）：
+// JS 引用解析到「文件 + 用例名」的具名用例；Swift 引用解析到「文件 + 方法」即可（Swift 方法
+// 无需 Node test()/it() 注册形态）。定位失败（文件缺失、方法写错、回调匿名、扩展名与语言不符）
+// 的引用块登记不了任何用例，对应用例仍算未登记（SPEC-03）。
 function f_registeredKeys(root, blocks) {
   const keys = new Set();
   for (const block of blocks) {
     if (!block.path?.trim() || !block.method?.trim()) continue;
-    const resolved = i_resolveCaseRef({ root, path: block.path, method: block.method, lang: 'js' });
-    if (resolved.ok && resolved.runnable && resolved.caseName) keys.add(`${f_normRel(block.path)}\u0000${resolved.caseName}`);
+    const resolved = i_resolveCaseRef({ root, path: block.path, method: block.method, lang: block.lang });
+    if (!resolved.ok) continue;
+    if (block.lang === 'swift') keys.add(`${f_normRel(block.path)}\u0000${block.method}`);
+    else if (resolved.runnable && resolved.caseName) keys.add(`${f_normRel(block.path)}\u0000${resolved.caseName}`);
   }
   return keys;
 }
 
-// 私有：一行用例清单文案——列文件、用例名与回调方法名；回调没有具名方法时注明无法登记。
+// 私有：一行用例清单文案——列文件、用例名与回调方法名；Swift 用例列方法名；JS 回调没有具名
+// 方法时注明无法登记。
 function f_caseLine(entry) {
-  const method = entry.method
-    ? `回调 \`${entry.method}\``
-    : '回调没有具名方法，无法登记，请先给回调起名';
+  const method = entry.swiftMethod
+    ? `方法 \`${entry.method}\``
+    : (entry.method
+      ? `回调 \`${entry.method}\``
+      : '回调没有具名方法，无法登记，请先给回调起名');
   return `- 用例「${entry.title}」 \`${entry.path}\` · ${method}`;
 }
 
@@ -152,7 +178,7 @@ function f_blockedText(unregistered) {
   return [
     `用例登记检查未通过：发现 ${unregistered.length} 个未登记的开发新增用例，已拦下上报。`,
     ...unregistered.map(f_caseLine),
-    '请在条目 test-cases.md 对应用例说明处用 code-ref-js 引用块（path、method）登记，并同步更新文档开头的用例统计，然后重新上报。',
+    '请在条目 test-cases.md 对应用例说明处用 code-ref-js / code-ref-swift 引用块（path、method）登记，并同步更新文档开头的用例统计，然后重新上报。',
     '注意：如果列出的文件不属于本单（例如其他条目留在工作区的改动），不要登记到本单，先处理那边的改动。',
   ].join('\n');
 }
@@ -185,13 +211,13 @@ function f_itemTestFiles(root, itemId) {
 // 内部：包内协作——用例登记检查的统一判定，三个调用点（atb report、批量 run receipt、
 // atb report --dry-run）共用。只读文件与账本，不改条目状态、不动认领锁、不提交；条目不存在
 // 时按现有「找不到条目」错误抛出。返回 { kind, lines }：
-//   · skip        未引入 litenvi-node，本检查不适用（dry-run 提示，上报路径静默照旧）；
+//   · skip        未引入 litenvi（litenvi-node / litenvi-swift），本检查不适用（dry-run 提示，上报路径静默照旧）；
 //   · unverified  没有可用的开发开始基线，不拦截；lines 附「未校验」原因；dry-run 时按
 //                 SPEC-06 无基线口径附条目专属测试文件里的未登记用例清单；
 //   · pass        检查通过（开发新增用例均已登记，或没有开发新增用例）；
 //   · blocked     有未登记的开发新增用例，上报/回执应拦下，lines 为逐条清单与处理办法。
 // litenviEnabled（REQ-20261214-004）：调用方传入的「生效模式」——true=V2 照常检查、false=V1
-// 跳过（不要求引入 litenvi 依赖）、null/缺省回落清单推导（声明 litenvi-node 才检查，行为不变）。
+// 跳过（不要求引入 litenvi 依赖）、null/缺省回落清单推导（声明 litenvi-node / litenvi-swift 才检查）。
 export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, litenviEnabled = null }) {
   const { dir } = i_resolveItemDir(dataDir, itemId);
   const projectRoot = i_projectRootOfBoard(dataDir);
@@ -204,10 +230,12 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, liten
   if (litenviEnabled === false) {
     return { kind: 'skip', lines: ['= 本项目 litenvi 生效模式为 V1，不做用例登记检查。'] };
   }
-  if (litenviEnabled !== true && !f_litenviNodeEnabled(root)) {
-    return { kind: 'skip', lines: ['= 本项目清单未声明 litenvi-node，不做用例登记检查。'] };
+  if (litenviEnabled !== true && !f_litenviEnabled(root)) {
+    return { kind: 'skip', lines: ['= 本项目清单未声明 litenvi（litenvi-node / litenvi-swift），不做用例登记检查。'] };
   }
   const blocks = f_caseRefBlocks(itemDir);
+  // REQ-20261215-002：Swift 测试目录按任务设置 testing.testDirs 声明（缺省回落 Tests/ 约定）
+  const testDirs = i_loadTaskSettings(dataDir).testing.testDirs;
   const baseline = i_loadTestBaseline({ dataDir, itemId });
   if (baseline.state !== 'ok') {
     // SPEC-04 / SPEC-06 无基线：判断不了哪些是开发新增的用例——上报路径只注明未校验；
@@ -230,14 +258,16 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, liten
     }
     return { kind: unregistered.length ? 'blocked' : 'unverified', lines };
   }
-  // SPEC-03：只看现有未提交改动的测试文件；基线原文先读齐，留存失败的条目（内容对象丢失、权限等）
-  // 任何一份出现即整体按基线缺失处理（与开发代码变更报告同口径），不让缺失内容混成「开发前不存在」。
+  // SPEC-03：只看现有未提交改动的测试文件（JS 看 scripts/tests/，Swift 看测试目录，REQ-20261215-002）；
+  // 基线原文先读齐，留存失败的条目（内容对象丢失、权限等）任何一份出现即整体按基线缺失处理
+  //（与开发代码变更报告同口径），不让缺失内容混成「开发前不存在」。基线留存范围是 scripts/tests
+  //（test-baseline.mjs 口径），不在清单里的路径（如 Swift 测试文件）按「认领时无此文件」对照。
   // 「留存时不存在」的条目（BUG-20261129-001，如认领时就暂存删除的文件）不算失败：读取返回
   // 「开发开始时无此文件」，工作区里该文件也不存在时没有用例可登记，下面逐文件读取时跳过。
   const snapshot = i_workingTreeSnapshot(root);
   const dirtyTestFiles = snapshot
     ? Object.keys(snapshot.entries)
-      .filter((p) => i_isTestFilePath(p) && f_JS_RE.test(p) && f_inScope(p, itemId))
+      .filter((p) => ((i_isTestFilePath(p) && f_JS_RE.test(p)) || (f_SWIFT_RE.test(p) && i_isSwiftTestFilePath(p, testDirs))) && f_inScope(p, itemId))
       .sort()
     : [];
   for (const rel of dirtyTestFiles) baseline.contentOf(rel);
@@ -252,6 +282,13 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, liten
     if (!fs.existsSync(path.join(root, rel))) continue;
     const before = baseline.contentOf(rel); // 开发开始时无此文件返回 null：其中用例全部算开发新增
     const after = fs.readFileSync(path.join(root, rel), 'utf8');
+    // Swift 测试文件按方法名对照登记清单（code-ref-swift 的 method 字段）
+    if (f_SWIFT_RE.test(rel)) {
+      for (const method of i_swiftTestMethods(after)) {
+        added.push({ path: rel, title: method, method, swiftMethod: true, registered: registered.has(`${rel}\u0000${method}`) });
+      }
+      continue;
+    }
     const beforeTitles = new Set((before == null ? { ok: true, cases: [] } : f_casesOf(before)).cases.map((c) => c.title));
     const parsed = f_casesOf(after);
     if (!parsed.ok) continue; // 解析失败：无法按用例区分，不猜测、不拦截
