@@ -35,8 +35,17 @@ ok 5 - SC-05 重试弹窗独占查询入口且取消后面板形态入口恢复
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-15T06:46:42.750Z · /Users/adichou/Documents/src/agent-team-board · 1d19d3c37867fd8dc9d7ed08ff06db96039791ec · `node --test --test-name-pattern ^(?:SC-01 面板形态提供查询版本入口且查到即收口不重复上传|SC-02 面板形态查询失败转待核对并保留再次查询入口|SC-03 面板形态查询确认不存在时面板保留且标记不丢|SC-04 面板形态重试先查询并直接收口不再上传|SC-05 重试弹窗独占查询入口且取消后面板形态入口恢复)$ scripts/tests/ui/build/publish-otp-reconcile-bug-20261215-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 面板形态提供查询版本入口且查到即收口不重复上传
+ok 2 - SC-02 面板形态查询失败转待核对并保留再次查询入口
+ok 3 - SC-03 面板形态查询确认不存在时面板保留且标记不丢
+ok 4 - SC-04 面板形态重试先查询并直接收口不再上传
+ok 5 - SC-05 重试弹窗独占查询入口且取消后面板形态入口恢复
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-011/1797317092669-7313abba`。
