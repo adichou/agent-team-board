@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261215-011 两步验证面板形态的兜底入口 — 界面演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e2e5ea; --text: #24292f;
+    --muted: #6a737d; --primary: #1f6feb; --ok: #1a7f37; --err: #cf222e;
+    --warn: #9a6700; --chip: #eaeef2;
+  }
+  html[data-theme="dark"] {
+    --bg: #0d1117; --card: #161b22; --line: #30363d; --text: #e6edf3;
+    --muted: #8b949e; --primary: #388bfd; --ok: #3fb950; --err: #f85149;
+    --warn: #d29922; --chip: #21262d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  header { padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--card); display: flex; align-items: flex-start; gap: 12px; }
+  header h1 { margin: 0 0 4px; font-size: 17px; }
+  header p { margin: 0; color: var(--muted); }
+  header .spacer { margin-left: auto; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 16px 20px 48px; }
+  .modes { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
+  .modes button { border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .modes button.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .sim { background: var(--card); border: 1px dashed var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
+  .sim b { color: var(--text); font-weight: 600; }
+  .sim label { margin-right: 16px; cursor: pointer; }
+  .pane { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .ver-line { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .ver-line .name { font-weight: 600; font-size: 15px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--chip); color: var(--muted); }
+  .badge.ok { background: #dafbe1; color: var(--ok); }
+  html[data-theme="dark"] .badge.ok { background: rgba(63,185,80,.18); }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .publish-main { margin-bottom: 14px; }
+  .publish-main .btn.primary { padding: 7px 20px; }
+  .steps { list-style: none; margin: 0 0 12px; padding: 0; }
+  .steps li { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; }
+  .steps .icon { width: 18px; text-align: center; flex: none; }
+  .steps .label { font-weight: 600; }
+  .steps .detail { color: var(--muted); font-size: 13px; }
+  .steps li[data-status="done"] .icon { color: var(--ok); }
+  .steps li[data-status="failed"] .icon { color: var(--err); }
+  .otp-panel { border: 1px solid var(--line); border-left: 3px solid var(--primary); border-radius: 8px; padding: 12px 16px; margin: 12px 0; background: var(--card); }
+  .otp-panel h4 { margin: 0 0 6px; font-size: 14px; }
+  .otp-panel .err { color: var(--err); margin: 6px 0; font-size: 13px; }
+  .otp-panel input { border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 6px; padding: 6px 10px; font-size: 13px; width: 200px; }
+  .fallback-hint { color: var(--muted); font-size: 12.5px; margin: 10px 0 6px; }
+  .actions { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-top: 4px; }
+  .actions .hint { color: var(--muted); font-size: 12.5px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; background: #24292f; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; max-width: 420px; z-index: 30; }
+  html[data-theme="dark"] .toast { background: #e6edf3; color: #0d1117; }
+  .toast.show { display: block; }
+  .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; z-index: 20; }
+  .modal-mask.open { display: flex; }
+  .modal { background: var(--card); border-radius: 10px; padding: 20px 22px; width: 440px; max-width: calc(100vw - 40px); }
+  .modal h3 { margin: 0 0 10px; font-size: 15px; }
+  .modal p { color: var(--muted); font-size: 13px; margin: 6px 0; }
+  .modal .row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+  .note { margin-top: 18px; padding: 12px 14px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.7; }
+  .note b { color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>BUG-20261215-011 · 两步验证面板形态的「查询版本 / 重试」兜底入口演示</h1>
+    <p>对照修复前（面板下无入口，两个验证出口都走不通就没有出路）与修复后（面板下有兜底操作区）；点面板内与面板下的按钮体验各分支反馈。</p>
+  </div>
+  <div class="spacer"><button class="btn" id="themeBtn">切换深浅色</button></div>
+</header>
+<div class="wrap">
+  <div class="modes" id="modes">
+    <button data-mode="before">修复前（缺陷对照）</button>
+    <button data-mode="fixed" class="active">修复后（本单目标）</button>
+  </div>
+
+  <div class="sim">演示控制 — 模拟仓库对「查询 / 上传」的返回（等同你在终端手动发布后的仓库状态）：
+    <label><input type="radio" name="repo" value="exists" checked> 仓库已有该版本</label>
+    <label><input type="radio" name="repo" value="missing"> 仓库没有该版本</label>
+    <label><input type="radio" name="repo" value="fail"> 查询失败（网络不可用）</label>
+  </div>
+
+  <div class="pane">
+    <div class="ver-line"><span class="name">v2.0.1</span><span class="badge ok">已发布</span><span class="badge">agent-team-board</span>
+      <span style="margin-left:auto"><button class="btn primary" disabled>已发布</button></span></div>
+    <ul class="steps">
+      <li data-status="done"><span class="icon">✓</span><span class="label">main 全量测试</span><span class="detail">已跳过（上轮已通过）</span></li>
+      <li data-status="done"><span class="icon">✓</span><span class="label">写回版本号并提交</span><span class="detail">已跳过（上轮已成功）</span></li>
+      <li data-status="done"><span class="icon">✓</span><span class="label">打包</span><span class="detail">已跳过（上轮已成功）</span></li>
+      <li data-status="done"><span class="icon">✓</span><span class="label">推送 main 到 origin</span><span class="detail">已跳过（上轮已成功）</span></li>
+      <li data-status="done"><span class="icon">✓</span><span class="label">推送 dev 到 origin</span><span class="detail">已跳过（上轮已成功）</span></li>
+      <li data-status="done"><span class="icon">✓</span><span class="label">版本计划置为已发布</span><span class="detail">已跳过（上轮已完成）</span></li>
+      <li data-status="failed" id="stepNpm"><span class="icon">✕</span><span class="label">发布到 npm</span><span class="detail" id="npmDetail">npm 发布需要两步验证：This operation requires a one-time password from your authenticator.</span></li>
+    </ul>
+
+    <section class="otp-panel" id="otpPanel">
+      <h4>npm 需要两步验证</h4>
+      <p style="margin:4px 0;color:var(--muted);font-size:13px">你的 npm 账号开启了两步验证，完成一次验证后上传会自动继续</p>
+      <p class="err" id="otpError" role="alert"></p>
+      <p><button class="btn primary" id="otpWeb" style="width:auto">用安全密钥完成验证（浏览器验证）</button></p>
+      <p style="margin:6px 0;color:var(--muted);font-size:12.5px">或输入验证器验证码</p>
+      <p><input type="text" id="otpCode" placeholder="6 位验证码或恢复码">
+        <button class="btn" id="otpSubmit">验证并继续上传</button></p>
+    </section>
+
+    <div id="failArea"></div>
+  </div>
+
+  <div class="note" id="note"></div>
+</div>
+
+<div class="modal-mask" id="mask">
+  <div class="modal">
+    <h3>确认发布（重试）</h3>
+    <p>重新检查已通过：agent-team-board@2.0.1 → https://registry.npmjs.org/。</p>
+    <p>重试只做失败及之后的动作：main 全量测试、写回、打包、推送与置为已发布不重做；上传前会先向仓库查询同一精确版本，已有该版本就直接完成。</p>
+    <div class="row">
+      <button class="btn" id="mCancel">取消</button>
+      <button class="btn primary" id="mGo">确认发布</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const repoState = () => document.querySelector('input[name="repo"]:checked').value;
+let mode = 'fixed';
+let busy = null; // 在途互斥：null | 'webauth' | 'code' | 'query' | 'retry'
+let modalOpen = false;
+
+const NOTES = {
+  before: '<b>修复前（本 Bug）：</b>npm 一步带 otpRequired 失败后，页签只剩动作清单 + 两步验证面板——面板下方没有「查询版本」也没有「重试」（普通失败形态同位置有两个按钮）。两个验证出口都走不通时（如浏览器验证因 BUG-20261215-010 不可用、又暂不输验证码），没有任何出路：在终端手动发布同一版本后无法向仓库核对收口，也无法重新走发布流程。',
+  fixed: '<b>修复后（EXPECT-01 / 02 / 03）：</b>面板下方新增与普通失败形态同构的兜底操作区——「重试」与「查询版本」。「查询版本」只查不传：查到即标「仓库已有该版本」并收口、查询失败转「待核对」、确认不存在面板原样保留；「重试」走重新检查与二次确认，上传前先查仓库、查到即收口不再上传。四个入口互斥：任一在途状态下其余入口禁用，确认弹窗打开期间查询入口由弹窗独占。',
+};
+
+function toast(msg, isErr) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.background = isErr ? 'var(--err)' : '';
+  t.classList.add('show');
+  clearTimeout(toast._h);
+  toast._h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+function setBusy(next) {
+  busy = next;
+  const inFlight = busy !== null;
+  // EXPECT-03：四个入口（网页验证 / 验证码提交 / 查询 / 重试）在任一在途状态下全部禁用
+  $('otpWeb').disabled = inFlight;
+  $('otpSubmit').disabled = inFlight;
+  $('otpCode').disabled = inFlight;
+  document.querySelectorAll('[data-act]').forEach((b) => { b.disabled = inFlight; });
+}
+
+function setNpmStep(status, detail) {
+  const li = $('stepNpm');
+  li.dataset.status = status;
+  li.querySelector('.icon').textContent = status === 'done' ? '✓' : status === 'running' ? '…' : '✕';
+  $('npmDetail').textContent = detail;
+}
+
+function resetToPanel() {
+  setNpmStep('failed', 'npm 发布需要两步验证：This operation requires a one-time password from your authenticator.');
+  $('otpError').textContent = '';
+  $('otpCode').value = '';
+  render();
+}
+
+function render() {
+  $('note').innerHTML = NOTES[mode];
+  if (mode === 'before') {
+    $('failArea').innerHTML = '<p class="fallback-hint">面板下方没有「重试」和「查询版本」——普通失败形态同位置的两个按钮在这里缺失（缺陷）。两个验证出口都不可用时没有任何出路。</p>';
+  } else {
+    $('failArea').innerHTML =
+      '<p class="fallback-hint">验证无法完成时的兜底：可在终端手动发布同一版本后点「查询版本」收口</p>' +
+      '<div class="actions">' +
+      '<span><button class="btn" data-act="retry">重试</button> <span class="hint">重新检查、再次确认后从 npm 一步继续，上传前会先查询仓库、已有该版本就直接完成。</span></span>' +
+      '<span><button class="btn" data-act="query">查询版本</button> <span class="hint">只查询不提交：仓库已有该版本即标记发布完成。</span></span>' +
+      '</div>';
+  }
+}
+
+// 查询的三个结果分支（EXPECT-01）：查到收口 / 查询失败转待核对 / 确认不存在面板保留
+function applyQueryResult(repo) {
+  setBusy(null);
+  if (repo === 'exists') {
+    setNpmStep('done', '仓库已有该版本');
+    $('otpPanel').style.display = 'none';
+    $('failArea').innerHTML = '<p style="color:var(--ok);margin:8px 0">✓ 查询确认版本已在仓库，npm 一步已标为完成；未重复上传。版本计划已更新为「已发布」。</p>';
+    toast('✓ 已确认版本在仓库，版本计划已更新为「已发布」');
+  } else if (repo === 'fail') {
+    setNpmStep('failed', 'npm 发布结果待核对：仓库查询失败（EAI_AGAIN）；请稍后再次查询，确认前不会重复提交');
+    $('failArea').innerHTML =
+      '<p class="fallback-hint" style="color:var(--warn)">npm 发布结果待核对：仓库查询失败（EAI_AGAIN）；请稍后再次查询，确认前不会重复提交</p>' +
+      '<div class="actions"><span><button class="btn" data-act="query">查询版本</button> <span class="hint">只查询不提交：仓库已有该版本即标记发布完成。</span></span></div>';
+    toast('查询失败：已转「结果待核对」，可再次查询；未重复上传', true);
+  } else {
+    setNpmStep('failed', 'npm 发布失败：仓库确认该版本尚未发布（E404）：可修正后重试');
+    $('otpError').textContent = 'npm 发布失败：仓库确认该版本尚未发布（E404）：可修正后重试';
+    toast('仓库确认该版本尚未发布：面板保留，可继续验证后上传', true);
+    render();
+  }
+}
+
+function doQuery() {
+  if (busy) return;
+  setBusy('query');
+  toast('正在向仓库查询 agent-team-board@2.0.1 …（只查询不提交）');
+  setTimeout(() => applyQueryResult(repoState()), 700);
+}
+
+function openConfirm() {
+  if (busy || modalOpen) return;
+  modalOpen = true;
+  $('mask').classList.add('open');
+  render(); // 确认弹窗打开期间查询入口由弹窗独占：面板不重复渲染「查询版本」
+  $('failArea').querySelector('[data-act="query"]')?.closest('span')?.remove();
+}
+
+function closeConfirm() {
+  modalOpen = false;
+  $('mask').classList.remove('open');
+  render(); // 取消确认后兜底入口恢复（EXPECT-03：在途结束后入口恢复可用）
+}
+
+function doRetry() {
+  closeConfirm();
+  setBusy('retry');
+  toast('重试：重新检查通过，先向仓库查询 agent-team-board@2.0.1 …');
+  setTimeout(() => {
+    const repo = repoState();
+    setBusy(null);
+    if (repo === 'exists') {
+      setNpmStep('done', '仓库已有该版本');
+      $('otpPanel').style.display = 'none';
+      $('failArea').innerHTML = '<p style="color:var(--ok);margin:8px 0">✓ 重试时查询发现仓库已有该版本：直接收口，未再次上传（EXPECT-02）。</p>';
+      toast('✓ 仓库已有该版本：已收口，未重复上传');
+    } else if (repo === 'fail') {
+      applyQueryResult('fail');
+      toast('重试时查询失败：已转「待核对」，未上传', true);
+    } else {
+      setNpmStep('running', '仓库确认没有该版本，正在上传 agent-team-board-2.0.1.tgz …');
+      toast('仓库没有该版本：恰好上传一次…');
+      setTimeout(() => {
+        setNpmStep('done', 'agent-team-board@2.0.1');
+        $('otpPanel').style.display = 'none';
+        $('failArea').innerHTML = '<p style="color:var(--ok);margin:8px 0">✓ 查询确认仓库没有该版本：恰好上传一次并成功。</p>';
+        toast('✓ 上传成功：agent-team-board@2.0.1');
+      }, 800);
+    }
+  }, 700);
+}
+
+$('failArea').addEventListener('click', (e) => {
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (!act || busy) return;
+  if (act === 'query') doQuery();
+  if (act === 'retry') openConfirm();
+});
+$('mCancel').addEventListener('click', () => { if (!busy) { closeConfirm(); toast('已取消确认：回到面板形态，运行状态不变'); } });
+$('mGo').addEventListener('click', doRetry);
+$('mask').addEventListener('click', (e) => { if (e.target === $('mask') && !busy) closeConfirm(); });
+
+// 面板内两个验证出口：浏览器验证演示不可用场景（BUG-20261215-010）；验证码 123456 可走通
+$('otpWeb').addEventListener('click', () => {
+  if (busy) return;
+  setBusy('webauth');
+  $('otpError').textContent = '正在等待你在浏览器完成验证…（演示：该出口因 BUG-20261215-010 不可用）';
+  setTimeout(() => {
+    setBusy(null);
+    $('otpError').textContent = '浏览器验证失败：npm 未给出验证网址即退出（BUG-20261215-010）。面板保留，可改走验证码或使用面板下方兜底入口。';
+    toast('浏览器验证失败：修复后面板下方仍有兜底入口可用', true);
+  }, 700);
+});
+$('otpSubmit').addEventListener('click', () => {
+  if (busy) return;
+  const code = $('otpCode').value.trim();
+  if (!code) { $('otpError').textContent = '请输入验证器验证码后再提交'; return; }
+  setBusy('code');
+  toast('正在以 --otp 重跑 npm 上传…');
+  setTimeout(() => {
+    setBusy(null);
+    if (code === '123456') {
+      setNpmStep('done', 'agent-team-board@2.0.1');
+      $('otpPanel').style.display = 'none';
+      $('failArea').innerHTML = '<p style="color:var(--ok);margin:8px 0">✓ 验证成功，上传完成（验证码路径不受本 Bug 影响）。</p>';
+      toast('✓ npm 包已发布，版本计划已更新为「已发布」');
+    } else {
+      $('otpError').textContent = 'npm 发布需要两步验证：验证码不正确或已过期，请重试';
+      $('otpCode').value = code;
+      toast('验证码被拒：面板保留可改再提交', true);
+    }
+  }, 700);
+});
+
+document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('#modes button').forEach((x) => x.classList.toggle('active', x === b));
+  $('otpPanel').style.display = '';
+  resetToPanel();
+}));
+$('themeBtn').addEventListener('click', () => {
+  const html = document.documentElement;
+  html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+render();
+</script>
+</body>
+</html>

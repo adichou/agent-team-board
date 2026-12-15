@@ -26,7 +26,7 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 未使用开源库的条目不创建该文件。
 
 - **渲染层**：面板分支在 `renderOtpPanel` 之后追加与普通失败分支同构的操作区（「重试」+ 说明、「查询版本」+ 说明），沿用既有 `data-rel-retry-publish` / `data-rel-query` 属性，事件绑定与 `doNpmQuery` 的运行解析逻辑不变；确认弹窗开着时查询入口不重复渲染（沿用 `flowOpenHere`）。
-- **`doNpmQuery` 的运行解析**（scripts/web/actions/build.mjs）：需核对它取「released 步成功且以失败收尾」的运行时是否对 `otpRequired` 运行同样命中——登记时读到的描述是按 npm 一步失败口径解析，预计无需改，开发阶段以用例确认。
+- **`doNpmQuery` 的运行解析**（scripts/web/actions/build.mjs）：需核对它取「released 步成功且以失败收尾」的运行时是否对 `otpRequired` 运行同样命中——登记时读到的描述是按 npm 一步失败口径解析，预计无需改，开发阶段以用例确认。**完善阶段已核实（2026-12-15）**：`doNpmQuery` 的 `failedNpmRun` 解析条件是「运行 `status === 'failed'` 且 `released` 步 `done`」，不看 `otpRequired`——面板形态的运行同样命中，入口事件绑定（`view.querySelectorAll('[data-rel-query]')` / `'[data-rel-retry-publish]'`）也是全 view 扫描、与按钮所在分支无关；后端 `i_npmReconcile` 只要求运行空闲、配置了 npm 仓库、尚未成功，同样不拦 `otpRequired`。缺口确认纯在 `renderReleasePane` 的面板分支渲染；查询确认不存在（E404）时 `f_stepFailed` 只改失败说明、不清 `otpRequired` 标记，面板保留的口径也由既有落盘行为保证。
 - **在途互斥**：四个入口的禁用沿用现有状态判定（验证等待中 / 验证码提交中 / 查询中 / 流程进行中），把新增的两个按钮纳入同一禁用集合。
 - **不引入开源库**：纯渲染层改动，无新依赖。
 
