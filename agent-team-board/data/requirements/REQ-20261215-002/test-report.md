@@ -39,8 +39,21 @@ ok 9 - SC-09 普通 Swift 包全量验证选 swift test
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-15T07:49:42.820Z · /Users/adichou/Documents/src/agent-team-board · a8ee73c02504ac9d69128217d7816bcc12b62477 · `node --test --test-name-pattern ^(?:SC-01 分析上报识别 code-ref-swift 并按 Swift 语言核验|SC-04 未登记的 Swift 用例拦下开发上报|SC-02 多语言并存时 Swift 引用按各自语言校验|SC-03 扩展名与语言不符时分析上报被拒|SC-05 合回验证按目标过滤运行登记的 Swift 用例|SC-06 Swift 用例编译与断言失败的原因可定位|SC-07 空匹配不按退出码放行|SC-08 atb-lintest 包全量验证选 swift package 并真实留痕|SC-09 普通 Swift 包全量验证选 swift test)$ scripts/tests/bin/tasks/swift-stack-req-20261215-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 分析上报识别 code-ref-swift 并按 Swift 语言核验
+ok 2 - SC-02 多语言并存时 Swift 引用按各自语言校验
+ok 3 - SC-03 扩展名与语言不符时分析上报被拒
+ok 4 - SC-04 未登记的 Swift 用例拦下开发上报
+ok 5 - SC-05 合回验证按目标过滤运行登记的 Swift 用例
+ok 6 - SC-06 Swift 用例编译与断言失败的原因可定位
+ok 7 - SC-07 空匹配不按退出码放行
+ok 8 - SC-08 atb-lintest 包全量验证选 swift package 并真实留痕
+ok 9 - SC-09 普通 Swift 包全量验证选 swift test
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261215-002/1797320880672-cdf11735`。
