@@ -1,4 +1,6 @@
-// REQ-20261215-002 起 Swift 关联用例的运行装配；BUG-20261215-015 修复目标名推导与过滤实参构造。
+// REQ-20261215-002 起 Swift 关联用例的运行装配；BUG-20261215-015 修复目标名推导与过滤实参构造；
+// BUG-20261215-017 修复清单标签提取——只认实参位置的 name: / path:，多行声明与嵌套 .product(name:)
+// 不再把依赖名当成 target 名。
 // code-ref-swift 引用块登记的是「测试文件 + 方法」，运行时据此构造 swift test --filter 命令：
 //   · 测试目标名推导顺序——① Package.swift 声明的测试 target：登记文件位于其声明 path 目录
 //     （未写 path 时按 SwiftPM 缺省约定 Tests/<target 名>）含其全部子目录内时，取该 target 的
@@ -17,11 +19,36 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 
+// 私有：在实参文本里取某个标签的字符串值（name: "X" / path: "Tests"）。只认「实参位置」的标签——
+// 文本开头，或顶层逗号之后（嵌套括号内的逗号不算）；依赖数组里嵌套调用的 `name:`（如
+// .product(name: "Yams")）不在实参位置，取不到。这是 BUG-20261215-017 的缺陷修复点：旧正则
+// /(?:^|[,(]\s*)name:…/ 的 ^ 没有 m 标志，多行声明里 name: 前是换行加缩进匹配不上，正则继续向后
+// 命中嵌套 .product(name: "Yams")，目标名被解析成依赖名 Yams，swift test --filter Yams.方法 零匹配。
+// 扫描跳过字符串字面量；标签实参解析不出（如首实参省略 name: 标签）返回 null，由调用方按
+// 「推导不出」既有口径退化，不猜名字（BUG-20261215-017 EXPECT-03）。
+function f_labeledArgValue(body, label) {
+  const re = new RegExp(`^${label}:\\s*"((?:[^"\\\\]|\\\\.)*)"`);
+  let depth = 0, argStart = true;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === '"') { i++; while (i < body.length && body[i] !== '"') { if (body[i] === '\\') i++; i++; } argStart = false; continue; }
+    if (ch === '(' || ch === '[' || ch === '{') { depth++; argStart = false; continue; }
+    if (ch === ')' || ch === ']' || ch === '}') { depth--; argStart = false; continue; }
+    if (ch === ',' && depth === 0) { argStart = true; continue; }
+    if (depth === 0 && argStart && !/\s/.test(ch)) {
+      const hit = re.exec(body.slice(i));
+      if (hit) return hit[1];
+      argStart = false;
+    }
+  }
+  return null;
+}
+
 // 私有：读 Package.swift 里声明的测试 target 清单（[{ name, path }]）。逐个 `.testTarget(` 取
-// 括号平衡的实参文本（扫描时跳过字符串字面量），再提取 name / path 字符串值；未写 path 时按
-// SwiftPM 缺省约定取 Tests/<name>。文件不存在或内容不可读时返回空数组——目标推导继续走任务
-// 设置声明与缺省约定。Package.swift 是 Swift 源码，这里只识别 `.testTarget(name: "…"
-// [, path: "…"])` 声明形态，不做完整语法解析。
+// 括号平衡的实参文本（扫描时跳过字符串字面量），再在实参位置提取 name / path 字符串值（单行与
+// 多行声明一致，见 f_labeledArgValue）；未写 path 时按 SwiftPM 缺省约定取 Tests/<name>。文件不存在
+// 或内容不可读时返回空数组——目标推导继续走任务设置声明与缺省约定。Package.swift 是 Swift 源码，
+// 这里只识别 `.testTarget(name: "…" [, path: "…"])` 声明形态，不做完整语法解析。
 function f_manifestTestTargets(root) {
   if (!root) return [];
   let text;
@@ -39,9 +66,9 @@ function f_manifestTestTargets(root) {
     }
     if (end < 0) continue;
     const body = text.slice(open + 1, end);
-    const name = /(?:^|[,(]\s*)name:\s*"((?:[^"\\]|\\.)*)"/.exec(body)?.[1];
+    const name = f_labeledArgValue(body, 'name');
     if (!name) continue;
-    const declaredPath = /(?:^|[,(]\s*)path:\s*"((?:[^"\\]|\\.)*)"/.exec(body)?.[1];
+    const declaredPath = f_labeledArgValue(body, 'path');
     const targetPath = String(declaredPath ?? `Tests/${name}`).replace(/\\/g, '/').replace(/\/+$/, '');
     targets.push({ name, path: targetPath });
   }
