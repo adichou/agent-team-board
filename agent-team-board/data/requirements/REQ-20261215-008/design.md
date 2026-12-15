@@ -1,4 +1,4 @@
-# 设计 — REQ-20261215-008 插件瘦身：技能只留壳，正文随 atb init 复制到项目 agent-team-board/runtime/skills
+# 设计 — REQ-20261215-008 技能统一从 runtime/skills 读取并复制到项目，参考文档的要求进技能主干、检查文案和守护用例
 
 > 由 Agent 在 /dev 开发前补充，人可随时批注。
 
