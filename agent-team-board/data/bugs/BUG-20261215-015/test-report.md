@@ -34,8 +34,16 @@ ok 4 - SC-04 合回路径登记方法全部入参且字面量过滤
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-15T09:21:21.318Z · /Users/adichou/Documents/src/agent-team-board · 392e638da00f6978756dcef1ab0fc067575b84e4 · `node --test --test-name-pattern ^(?:SC-01 分析核验按 Package\.swift 目标生成字面量过滤|SC-02 swiftTargets 声明作为目标名来源|SC-03 登记方法全部入参且同名方法不混淆|SC-04 合回路径登记方法全部入参且字面量过滤)$ scripts/tests/bin/tasks/swift-filter-bug-20261215-015.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 分析核验按 Package.swift 目标生成字面量过滤
+ok 2 - SC-02 swiftTargets 声明作为目标名来源
+ok 3 - SC-03 登记方法全部入参且同名方法不混淆
+ok 4 - SC-04 合回路径登记方法全部入参且字面量过滤
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-015/1797326381245-f207203f`。
