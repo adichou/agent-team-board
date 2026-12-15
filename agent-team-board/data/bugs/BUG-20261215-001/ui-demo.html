@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261215-001 界面对照演示 — 收口合回误报 vs 修复后</title>
+<style>
+  /* 主题变量沿用看板 scripts/web/style.css 的取值，深浅色随系统并可手动切换 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --shadow: 0 1px 3px rgba(20,30,50,.08), 0 4px 14px rgba(20,30,50,.06);
+    --inprogress: #d97706; --done: #16a34a; --warn: #dc2626;
+    --ok-bg: #ecfdf5; --ok-text: #047857;
+    --info-bg: #eff6ff; --info-text: #1d4ed8;
+    --pending-bg: #fff4df;
+    --inset: rgba(127,127,127,.12);
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad;
+    --border: #263041; --shadow: 0 1px 3px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35);
+    --inprogress: #fbbf24; --done: #4ade80; --warn: #f87171;
+    --ok-bg: #052e1c; --ok-text: #6ee7b7;
+    --info-bg: #0b1d3a; --info-text: #93c5fd;
+    --pending-bg: #352d21;
+    --inset: rgba(127,127,127,.18);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  button { font: inherit; cursor: pointer; }
+
+  /* 顶栏：标题 + 环境切换 + 深浅切换 */
+  header {
+    padding: 14px 18px 10px; border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: var(--panel); z-index: 5;
+  }
+  header h1 { margin: 0 0 4px; font-size: 16px; }
+  header .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted); padding: 6px 12px;
+  }
+  .seg button[aria-pressed="true"] { background: var(--info-bg); color: var(--info-text); font-weight: 600; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .toolbar .spacer { flex: 1; }
+  .ghost {
+    border: 1px solid var(--border); background: transparent; color: var(--muted);
+    border-radius: 8px; padding: 6px 12px;
+  }
+
+  main { max-width: 980px; margin: 0 auto; padding: 18px; display: grid; gap: 16px; }
+  .hintbar {
+    border: 1px dashed var(--border); border-radius: 8px; padding: 8px 12px;
+    color: var(--muted); font-size: 12.5px;
+  }
+
+  /* 派发任务卡：dev 全量测试结果行 */
+  .dispatch {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 12px 14px;
+  }
+  .dispatch .row1 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .dispatch h2 { margin: 0; font-size: 14px; }
+  .chip { border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+  .chip.st-failed { background: var(--warn); color: #fff; }
+  .chip.st-ok { background: var(--ok-bg); color: var(--ok-text); }
+  .chip.st-run { background: var(--info-bg); color: var(--info-text); }
+  .spin {
+    width: 12px; height: 12px; border-radius: 50%; display: inline-block; vertical-align: -2px;
+    border: 2px solid var(--info-text); border-top-color: transparent;
+    animation: rot .8s linear infinite; margin-right: 6px;
+  }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  .dispatch .counts { margin: 8px 0 2px; }
+  .dispatch ul.fails { margin: 6px 0 6px 18px; padding: 0; color: var(--muted); font-size: 12.5px; }
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px;
+    background: var(--inset); border-radius: 6px; padding: 2px 6px; word-break: break-all;
+  }
+  .dispatch .actions { margin-top: 8px; display: flex; gap: 8px; align-items: center; }
+  .btn {
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 5px 12px;
+  }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .rerun-note { color: var(--muted); font-size: 12.5px; }
+
+  /* 看板列与条目卡（沿用 .req-row 的面板观感与 .flag/.wt-flag 的标注语言） */
+  .lane-title { font-size: 13px; font-weight: 600; color: var(--muted); margin: 2px 0 8px; }
+  .req-row {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 10px 12px; cursor: pointer;
+    transition: transform .06s ease;
+  }
+  .req-row:hover { transform: translateY(-1px); }
+  .card-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .item-id { font-weight: 700; font-size: 13px; }
+  .chip-bug { background: #e11d48; color: #fff; border-radius: 4px; font-size: 11px; padding: 1px 6px; }
+  :root[data-theme="dark"] .chip-bug { background: #fb7185; color: #1b2434; }
+  .flag { border-radius: 4px; padding: 1px 8px; font-size: 12px; max-width: 100%; }
+  .flag.confirm-flag { background: var(--warn); color: #fff; }
+  .flag.ok-flag { background: var(--ok-bg); color: var(--ok-text); }
+  .wt-flag { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-title { margin: 8px 0 2px; font-weight: 600; }
+  .card-meta { color: var(--muted); font-size: 12.5px; }
+
+  /* 详情抽屉 */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(10,14,22,.45); opacity: 0;
+    pointer-events: none; transition: opacity .15s ease; z-index: 8;
+  }
+  .overlay.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; height: 100%; width: min(460px, 94vw);
+    background: var(--panel); border-left: 1px solid var(--border);
+    box-shadow: -6px 0 24px rgba(0,0,0,.18); transform: translateX(102%);
+    transition: transform .18s ease; z-index: 9; display: flex; flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer .d-head {
+    display: flex; align-items: center; gap: 8px; padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .drawer .d-head h2 { margin: 0; font-size: 14px; flex: 1; }
+  .drawer .d-body { padding: 14px; overflow: auto; display: grid; gap: 12px; }
+  .notice { border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .notice.bad { background: var(--pending-bg); color: var(--warn); border: 1px solid var(--warn); }
+  .notice.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .notice.info { background: var(--info-bg); color: var(--info-text); }
+  .notice .n-title { font-weight: 700; display: block; margin-bottom: 4px; }
+  .files { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .files th, .files td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; word-break: break-all; }
+  .explain {
+    background: var(--pending-bg); border: 1px solid var(--inprogress);
+    border-radius: 8px; padding: 10px 12px; font-size: 12.5px;
+  }
+  .explain code, .why-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px;
+    background: var(--inset); border-radius: 4px; padding: 1px 4px; word-break: break-all;
+  }
+  .d-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+  .d-row .mono { flex: 1; }
+
+  /* toast 反馈 */
+  #toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(8px);
+    background: #1b2434; color: #fff; border-radius: 8px; padding: 8px 16px;
+    font-size: 13px; opacity: 0; pointer-events: none; transition: all .18s ease; z-index: 20;
+    max-width: 80vw;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  footer { max-width: 980px; margin: 0 auto; padding: 0 18px 24px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261215-001 界面对照演示 — 收口合回误报 vs 修复后</h1>
+  <div class="sub">
+    看板界面在「看板目录滞留安装 litenvi-node 1.1.0」与「升级 1.2.0（REQ-20261214-014）」两种环境下的呈现对照。
+    界面代码零修改：缺陷环境下既有界面如实渲染了被污染的数据，修复后同一界面呈现正常流转。
+  </div>
+  <div class="toolbar">
+    <span style="color:var(--muted);font-size:12.5px">环境：</span>
+    <div class="seg" role="group" aria-label="环境切换">
+      <button type="button" id="envBad" aria-pressed="true">缺陷环境 · litenvi-node 1.1.0</button>
+      <button type="button" id="envGood" aria-pressed="false">修复后 · litenvi-node 1.2.0</button>
+    </div>
+    <span class="spacer"></span>
+    <button type="button" class="ghost" id="themeBtn" title="切换深浅色外观">外观：跟随系统</button>
+  </div>
+</header>
+
+<main>
+  <div class="hintbar" id="hintBar">点击下方条目卡片或工作区标注，打开详情抽屉查看失败原因与处置指引；悬停标注可看完整原因。</div>
+
+  <!-- 表面 3：派发/任务视图的 dev 全量测试结果 -->
+  <section class="dispatch" aria-label="派发任务：dev 全量测试">
+    <div class="row1">
+      <h2>dev 全量测试（看板目录运行）</h2>
+      <span class="chip" id="fulltestChip">—</span>
+    </div>
+    <div class="counts" id="fulltestCounts">—</div>
+    <ul class="fails" id="fulltestFails"></ul>
+    <div>日志：<span class="mono" id="fulltestLog">—</span></div>
+    <div class="actions">
+      <button type="button" class="btn" id="rerunBtn">重跑全量测试</button>
+      <span class="rerun-note" id="rerunNote"></span>
+    </div>
+  </section>
+
+  <!-- 表面 1：看板卡片的工作区状态标注 -->
+  <section aria-label="看板卡片">
+    <div class="lane-title">待测试</div>
+    <article class="req-row" id="card" tabindex="0" role="button"
+             aria-label="打开条目详情抽屉">
+      <div class="card-top">
+        <span class="item-id">REQ-20261215-099</span>
+        <span class="chip-bug">BUG 示例</span>
+        <span id="wtFlagSlot"><!-- 工作区标注，由脚本按环境渲染 --></span>
+      </div>
+      <div class="card-title">某条目收口合回（演示用示例条目）</div>
+      <div class="card-meta">Agent 在独立工作区登记用例与测试后上报收口，合回 dev 时进行改动盘点与分组提交。报错中点名的文件为复现输出原文。</div>
+    </article>
+  </section>
+</main>
+
+<footer>
+  本页为 BUG-20261215-001 的界面展示演示，数据取自登记时的生产日志与对照实验记录；真实界面见仓库
+  scripts/web/app.js 的工作区标注（f_wtFlagHtml）与详情抽屉，深浅色取值沿用 scripts/web/style.css 主题变量。
+</footer>
+
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <div class="d-head">
+    <h2 id="dTitle">条目详情 — REQ-20261215-099（示例）</h2>
+    <button type="button" class="ghost" id="drawerClose" aria-label="关闭详情抽屉">关闭</button>
+  </div>
+  <div class="d-body">
+    <!-- 表面 2：工作区提示条（失败/已合回两态） -->
+    <div id="noticeSlot"></div>
+
+    <!-- 缺陷环境独有：误报特征说明 -->
+    <div class="explain" id="whySlot" hidden>
+      <strong>为什么这是误报：</strong>
+      报错点名的两个文件其实<b>已经在工作分支的提交里</b>。收口盘点依赖
+      <span class="why-code">git diff --name-only --no-renames &lt;dev的SHA&gt; HEAD</span>
+      把分支提交里的改动并入提交计划；litenvi-node 1.1.0 的虚拟 Git 对这条命令
+      <b>静默返回空结果（退出码 0）</b>，这些改动被当成「提交计划外的遗留」拦下合回。
+      升级 1.2.0（新增两棵提交树的逐路径比较）后，同一收口成功。
+    </div>
+
+    <table class="files" id="filesTable" hidden>
+      <thead><tr><th>报错点名的「遗留」路径</th><th>真实状态</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">agent-team-board/data/bugs/BUG-20261008-001/test-cases.md</td><td>已在工作分支提交里（doc 组）</td></tr>
+        <tr><td class="mono">scripts/tests/bin/example.test.mjs</td><td>已在工作分支提交里（test 组）</td></tr>
+      </tbody>
+    </table>
+
+    <div class="d-row">
+      <span>工作区路径：</span>
+      <span class="mono" id="wtPath">—</span>
+      <button type="button" class="btn" id="copyPath">复制完整路径</button>
+    </div>
+  </div>
+</aside>
+
+<div id="toast" role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+  var WT_PATH = '/mock/project/agent-team-board-worktrees/REQ-20261215-099';
+  var REASON_BAD = '合回失败：整理提交后工作区仍有未提交改动（agent-team-board/data/bugs/BUG-20261008-001/test-cases.md、scripts/tests/bin/example.test.mjs）；这些改动不在本次提交计划里，请核对后重试。';
+  var state = { env: 'bad', reruns: 0, theme: 'auto' };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function showToast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+  }
+
+  /* 环境切换：同一界面在数据被污染前后的呈现 */
+  function render() {
+    var bad = state.env === 'bad';
+    $('envBad').setAttribute('aria-pressed', String(bad));
+    $('envGood').setAttribute('aria-pressed', String(!bad));
+
+    // 表面 1：卡片工作区标注。缺陷环境＝红色「合回失败 · 原因摘要」，悬停带完整原因与路径；
+    // 修复后＝「已合回，清理待处理」，清理完成后标注消失，这里以正常态标注示意。
+    $('wtFlagSlot').innerHTML = bad
+      ? '<span class="flag confirm-flag wt-flag" id="wtFlag" title="' + escapeAttr('合回失败：' + REASON_BAD + '；工作区路径：' + WT_PATH) + '">合回失败 · 整理提交后工作区仍有未提交改动…</span>'
+      : '<span class="flag ok-flag wt-flag" id="wtFlag" title="' + escapeAttr('已合回，清理待处理；工作区路径：' + WT_PATH) + '">已合回，清理待处理</span>';
+    $('wtFlag').addEventListener('click', function (e) { e.stopPropagation(); openDrawer(); });
+
+    // 表面 3：派发全量测试结果行（失败 140 为登记时生产日志的真实计数）
+    var chip = $('fulltestChip'), counts = $('fulltestCounts'), fails = $('fulltestFails'), log = $('fulltestLog');
+    if (bad) {
+      chip.className = 'chip st-failed'; chip.textContent = '失败';
+      counts.textContent = '共 2319 例 · 失败 140（重跑 2 轮结果相同）';
+      fails.hidden = false;
+      fails.innerHTML = '<li>worktree-lifecycle-req-20261125-005（49 例）</li>'
+        + '<li>worktree-cleanup-release-bug-20261204-004（bin 19 例 + ui 8 例）</li>'
+        + '<li>worktree-reverify、dev-loop-fulltest、root-doc-closeout、report-closeout、autocommit-manual 等</li>';
+      log.textContent = 'agent-team-board/runtime/dispatch/fulltest-2026-12-14T16-05-30-791Z.log';
+    } else {
+      chip.className = 'chip st-ok'; chip.textContent = '全部通过';
+      counts.textContent = '共 2319 例 · 0 失败（看板目录依赖已按清单升级为 litenvi-node 1.2.0）';
+      fails.hidden = true; fails.innerHTML = '';
+      log.textContent = 'agent-team-board/runtime/dispatch/（升级后当轮日志，全部通过）';
+    }
+
+    // 抽屉内容跟随环境
+    renderDrawer();
+    $('rerunNote').textContent = state.reruns > 0
+      ? '已重跑 ' + state.reruns + ' 轮，结果相同（与登记时「重跑 2 轮结果相同」一致）' : '';
+  }
+
+  function renderDrawer() {
+    var bad = state.env === 'bad';
+    // 表面 2：详情抽屉工作区提示条
+    $('noticeSlot').innerHTML = bad
+      ? '<div class="notice bad"><span class="n-title">合回失败</span>'
+        + escapeHtml('整理提交后工作区仍有未提交改动；这些改动不在本次提交计划里，请核对后重试。')
+        + '</div>'
+      : '<div class="notice ok"><span class="n-title">已合回，清理待处理</span>'
+        + '提交计划完整覆盖了工作分支上的本单改动，dev 已合入；可发起清理，或稍后由系统空闲补做。'
+        + '<div style="margin-top:8px"><button type="button" class="btn" id="retryClean">重试清理</button></div></div>';
+    var retry = $('retryClean');
+    if (retry) retry.addEventListener('click', function () { showToast('已发起清理（演示环境，仅示意入口）'); });
+    $('whySlot').hidden = !bad;
+    $('filesTable').hidden = !bad;
+    $('wtPath').textContent = WT_PATH;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function escapeAttr(s) { return escapeHtml(s); }
+
+  /* 详情抽屉开合 */
+  function openDrawer() {
+    $('drawer').classList.add('open');
+    $('overlay').classList.add('open');
+    $('hintBar').textContent = state.env === 'bad'
+      ? '抽屉里红色提示条即登记时的误报现场：点名的「遗留改动」其实已在分支提交里。'
+      : '抽屉里绿色提示条为修复后的正常流转：合回成功，仅待清理。';
+  }
+  function closeDrawer() {
+    $('drawer').classList.remove('open');
+    $('overlay').classList.remove('open');
+    $('hintBar').textContent = '点击下方条目卡片或工作区标注，打开详情抽屉查看失败原因与处置指引；悬停标注可看完整原因。';
+  }
+
+  /* 重跑全量测试：演示「重跑 2 轮结果相同」的加载与结果反馈 */
+  var rerunning = false;
+  $('rerunBtn').addEventListener('click', function () {
+    if (rerunning) return;
+    rerunning = true;
+    var btn = $('rerunBtn'), chip = $('fulltestChip'), note = $('rerunNote');
+    btn.disabled = true;
+    chip.className = 'chip st-run';
+    chip.innerHTML = '<span class="spin"></span>运行中…';
+    note.textContent = '正在看板目录重新运行全量测试…';
+    // 演示页面用一次性定时器模拟测试运行耗时；结果与当前环境一致（缺陷环境重跑仍失败 140）
+    setTimeout(function () {
+      rerunning = false;
+      btn.disabled = false;
+      state.reruns += 1;
+      render();
+    }, 900);
+  });
+
+  /* 复制工作区路径：取不到剪贴板权限时如实反馈「复制失败」，不提示成功 */
+  $('copyPath').addEventListener('click', function () {
+    var done = function (ok) { showToast(ok ? '已复制' : '复制失败'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(WT_PATH).then(function () { done(true); }, function () { done(false); });
+    } else { done(false); }
+  });
+
+  $('card').addEventListener('click', openDrawer);
+  $('card').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDrawer(); }
+  });
+  $('drawerClose').addEventListener('click', closeDrawer);
+  $('overlay').addEventListener('click', closeDrawer);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
+
+  $('envBad').addEventListener('click', function () { state.env = 'bad'; render(); });
+  $('envGood').addEventListener('click', function () { state.env = 'good'; render(); });
+
+  /* 深浅色：默认跟随系统，可手动覆盖 */
+  var mql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function applyTheme() {
+    var dark = state.theme === 'dark' || (state.theme === 'auto' && mql && mql.matches);
+    if (dark) { document.documentElement.setAttribute('data-theme', 'dark'); }
+    else { document.documentElement.removeAttribute('data-theme'); }
+    $('themeBtn').textContent = '外观：' + (state.theme === 'auto' ? '跟随系统' : state.theme === 'dark' ? '深色' : '浅色');
+  }
+  $('themeBtn').addEventListener('click', function () {
+    state.theme = state.theme === 'auto' ? 'dark' : state.theme === 'dark' ? 'light' : 'auto';
+    applyTheme();
+  });
+  if (mql && mql.addEventListener) mql.addEventListener('change', function () { if (state.theme === 'auto') applyTheme(); });
+
+  applyTheme();
+  render();
+  closeDrawer();
+})();
+</script>
+</body>
+</html>
