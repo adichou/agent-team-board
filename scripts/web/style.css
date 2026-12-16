@@ -4946,3 +4946,47 @@ dl.bld-beta-facts dd { margin: 0; }
 .slow-exc-row { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
 .slow-exc-row .slow-exc-name { font-weight: 600; }
 .slow-exc-row .slow-exc-actions { margin-top: 4px; }
+
+/* ---------- REQ-20261216-018 清单对比：技术栈默认规则 + 手动补充（添加文件面板 / 补充标记） ---------- */
+/* 页首行：说明文案在左，「添加文件」按钮在右；识别提示（SPEC-08 / 解析失败）为弱化警示条 */
+.bld-diff-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.bld-diff-head p { margin: 0; min-width: 0; }
+.bld-diff-head .btn { flex: none; }
+.bld-diff-hint, .bld-diff-notice {
+  margin: 0; font-size: 12.5px; color: var(--inprogress);
+  border-left: 3px solid var(--warn, #d97706); padding-left: 8px; overflow-wrap: anywhere;
+}
+/* 分组标题行（016 折叠头 + 018 分组旁「＋」）：加号绝对定位在折叠头右侧，不改变 016 的
+   分组头 DOM（data-diff-grp 仍是 .bld-diff-grp 的直接子元素，折叠状态读父元素不受影响）；
+   变更行：文件按钮在左，补充标记 / 移出按钮在右（只挂在手动补充的行上——SPEC-07） */
+.bld-diff-grp { position: relative; }
+.bld-diff-grp .bld-diff-grp-h { padding-right: 30px; }
+.bld-diff-addgroup {
+  position: absolute; right: 2px; top: 4px; z-index: 1;
+  border: 0; background: none; color: var(--muted); cursor: pointer;
+  padding: 4px 6px; font-size: 14px; line-height: 1;
+}
+.bld-diff-addgroup:hover { color: var(--primary); }
+.bld-diff-filerow { display: flex; align-items: center; gap: 6px; min-width: 0; padding-right: 8px; }
+.bld-diff-filerow .bld-diff-file { flex: 1 1 auto; width: auto; min-width: 0; }
+.bld-diff-manual {
+  flex: none; padding: 0 6px; border-radius: 999px; font-size: 11px; white-space: nowrap;
+  background: var(--info-bg, #eff6ff); color: var(--info-text, #1d4ed8);
+}
+.bld-diff-remove { flex: none; }
+/* 添加文件面板：分类单选一行、候选勾选列表限高滚动、手填输入、历史列表与操作按钮 */
+.bld-diff-add-panel {
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 8px; font-size: 13.5px;
+}
+.bld-diff-add-panel h4 { margin: 0; }
+.bld-diff-add-cats { display: flex; flex-wrap: wrap; gap: 12px; }
+.bld-diff-add-cat { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.bld-diff-add-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.bld-diff-add-file { display: flex; align-items: center; gap: 6px; font-size: 12.5px; min-width: 0; }
+.bld-diff-add-file code { overflow-wrap: anywhere; }
+.bld-diff-add-history { display: flex; flex-direction: column; gap: 2px; }
+.bld-diff-add-history p { margin: 0; }
+.bld-diff-add-histrow { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
+.bld-diff-add-histrow code { overflow-wrap: anywhere; }
+.bld-diff-add-acts { display: flex; justify-content: flex-end; gap: 8px; }

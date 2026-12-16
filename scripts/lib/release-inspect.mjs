@@ -2,12 +2,17 @@
 // 清单对比（SPEC-17 / SPEC-18）：以 main 为基准，列出 dev 相对 main「新增 / 修改 / 删除」里
 // 要随本次构建发布的文件，按 配置变更 / 公开接口变更 / 产品文档变更 三类分组返回；内部实现、
 // 开发用测试与工具脚本不列入（对外接口没变的源码改动不是发布前检视重点）。
+// REQ-20261216-018：三类识别规则改为「技术栈默认规则读项目配置 + 用户手动补充」——默认规则按
+// 项目清单文件（package.json / Package.swift）现读现判，不再写死某仓库的路径表；用户在清单
+// 对比页面补充的路径按项目落盘（runtime/builds/release-diff-declares.json），跨版本沿用，
+// 分类以用户指定的为准。识别不到清单文件时如实提示（SPEC-08），清单解析失败时该栈默认规则
+// 整体不生效并提示，不中断页面。
 // 变更记录引用（SPEC-05 / SPEC-06）：按版本号从项目根 CHANGELOG.md（英文读 CHANGELOG_en.md）
 // 取该版本标题到下一个版本标题之间的一段，只读引用、不做任何改写。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-import { i_AtbError } from './core.mjs';
+import { i_AtbError, i_writeJsonAtomic } from './core.mjs';
 import { i_readVersion } from './build-store.mjs';
 
 // 私有：只读 git 命令（失败抛 AtbError 带报错摘要；调用方对失败给明确检查不通过）。
@@ -22,62 +27,340 @@ function f_refExists(root, ref) {
   return liteChildProcess.spawnSync('git', ['rev-parse', '--verify', '--quiet', ref], { cwd: root, encoding: 'utf8' }).status === 0;
 }
 
-/* ---------- 清单对比（SPEC-17 / SPEC-18） ---------- */
+/* ---------- 清单对比（SPEC-17 / SPEC-18；REQ-20261216-018 识别规则） ---------- */
 
-// 私有：配置变更——项目配置类文件：根清单与锁文件、插件清单（各宿主）、宿主钩子配置。
-const f_isConfigPath = (p) => [
-  'package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.mcp.json', 'hooks/hooks.json',
-  '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json', '.zcode-plugin/plugin.json',
-  '.codex-plugin/plugin.json',
-].includes(p);
+// 私有：现行七类根目录文档名（README / GUIDE / FEATURES / CHANGELOG / AGENTS / DESIGN /
+// LICENSE 及其语言变体）。只作 JS 项目产品文档的兜底回退之一（REQ-20261216-018 SPEC-03）。
+const f_isSevenDocName = (p) => /^(README|GUIDE|FEATURES|CHANGELOG|AGENTS|DESIGN|LICENSE)(?:_[A-Za-z]{2,5}(?:-[A-Za-z]{2,4})?)?\.md$/.test(p);
 
-// 私有：公开接口变更——对外暴露的接口有变化的文件：命令入口（commands/）、CLI 入口脚本、
-// 根目录接口文档（API*.md）。内部实现的改动不归此类、也不列入对比。
-const f_isApiPath = (p) => p.startsWith('commands/') || p === 'scripts/atb.mjs' || /^API[^/]*\.md$/i.test(p);
+// 私有：路径归一（去掉前导 ./ 与首尾空白；清单里写的是仓库根相对路径）。
+const f_normRel = (v) => String(v || '').trim().replace(/^\.\//, '').replace(/\/+$/, '');
 
-// 私有：产品文档变更——根目录发布文档（README / GUIDE / FEATURES / CHANGELOG / AGENTS /
-// DESIGN / LICENSE 及其语言变体）与 SKILL 文档（根目录 skills/ 与随插件分发的 plugin/skills/
-// 下随包发布的说明）。
-const f_isDocsPath = (p) => /^(README|GUIDE|FEATURES|CHANGELOG|AGENTS|DESIGN|LICENSE)(?:_[A-Za-z]{2,5}(?:-[A-Za-z]{2,4})?)?\.md$/.test(p)
-  || p.startsWith('skills/')
-  || p.startsWith('plugin/skills/');
+// 私有：读项目配置文件文本（缺失返回 null；读取异常也按缺失处理——异常流程由调用方细分）。
+function f_readTextSafe(file) {
+  try { return fs.readFileSync(file, 'utf8'); } catch { return null; }
+}
 
-// 私有：单路径归类；三类都不命中返回 null（不列入对比）。
-function f_classifyPath(p) {
-  if (f_isConfigPath(p)) return 'config';
-  if (f_isApiPath(p)) return 'api';
-  if (f_isDocsPath(p)) return 'docs';
+// 私有：Swift 源文本的轻量健全性检查（无 Swift 解析器，只做两件可靠的事）：
+// ① Package.swift 必有 swift-tools-version 声明，缺失即视为「语法异常 / 不是清单」；
+// ② 字符串与注释以外的括号（() {} []）必须配对，明显截断 / 乱写会被拦下。
+// 命中任一即认为解析失败 → 该栈默认规则整体不生效（REQ-20261216-018 异常流程）。
+function f_swiftLooksBroken(text) {
+  if (!/swift-tools-version/.test(text)) return true;
+  let depth = { '(': 0, '{': 0, '[': 0 };
+  let inStr = false; let inLine = false; let inBlock = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]; const next = text[i + 1];
+    if (inLine) { if (ch === '\n') inLine = false; continue; }
+    if (inBlock > 0) { if (ch === '/' && next === '*') { inBlock++; i++; } else if (ch === '*' && next === '/') { inBlock--; i++; } continue; }
+    if (inStr) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '/' && next === '/') { inLine = true; i++; continue; }
+    if (ch === '/' && next === '*') { inBlock = 1; i++; continue; }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === '(' || ch === '{' || ch === '[') depth[ch]++;
+    if (ch === ')' && --depth['('] < 0) return true;
+    if (ch === '}' && --depth['{'] < 0) return true;
+    if (ch === ']' && --depth['['] < 0) return true;
+  }
+  return inStr || inBlock > 0 || depth['('] !== 0 || depth['{'] !== 0 || depth['['] !== 0;
+}
+
+// 私有：截取 Swift 调用的实参文本（起始括号到配对右括号；字符串字面量内的括号不参与配对）。
+// keyword 为正则片段；调用方用非标识符边界（(?:^|[^A-Za-z0-9_])）防止误匹配长名字里的子串。
+function f_swiftCallArgs(text, keyword) {
+  const out = [];
+  const re = new RegExp(`(?:^|[^A-Za-z0-9_])(${keyword})\\s*\\(`, 'g');
+  let m;
+  while ((m = re.exec(text))) {
+    let i = m.index + m[0].length;
+    const start = i;
+    let depth = 1; let inStr = false;
+    while (i < text.length && depth > 0) {
+      const ch = text[i];
+      if (inStr) { if (ch === '\\') i++; else if (ch === '"') inStr = false; }
+      else if (ch === '"') inStr = true;
+      else if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      i++;
+    }
+    if (depth === 0) out.push(text.slice(start, i - 1));
+    re.lastIndex = i;
+  }
+  return out;
+}
+
+// 私有：递归收集 Package.swift（根与子目录都算，深度 ≤ 3；SPM 允许一个仓库里放多个包，
+// REQ-20261216-018 SPEC-02 的多栈并存示例即「根目录 package.json + 子目录 Package.swift」）。
+const f_SWIFT_SKIP_DIRS = new Set(['node_modules', '.git', '.build']);
+function f_findSwiftManifests(root) {
+  const found = [];
+  const f_walk = (dir, depth) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.isFile() && e.name === 'Package.swift') { found.push(path.join(dir, 'Package.swift')); continue; }
+      if (!e.isDirectory() || f_SWIFT_SKIP_DIRS.has(e.name) || depth >= 3) continue;
+      f_walk(path.join(dir, e.name), depth + 1);
+    }
+  };
+  f_walk(root, 0);
+  return found;
+}
+
+// 私有：JS / TS 项目默认规则（REQ-20261216-018 SPEC-03）。package.json 存在才生效；
+// JSON 解析失败 → 该栈默认规则整体不生效并给出提示（异常流程），不中断页面。
+//   公开接口：bin、main、exports 指向的入口文件；
+//   配置：package.json 本身、四种锁文件、eslint.config.*、.mcp.json、.prettierrc*、tsconfig.json；
+//   产品文档：files 里的 Markdown 条目优先；没有 files 或其中没有文档时，回退 npm 默认
+//   （README* / CHANGELOG* / LICENSE*）与现行七类文档名。
+function f_jsRules(root, notices) {
+  const text = f_readTextSafe(path.join(root, 'package.json'));
+  if (text === null) return { exists: false, rules: [] };
+  let pkg = null;
+  try { pkg = JSON.parse(text); } catch { pkg = null; }
+  if (pkg === null || typeof pkg !== 'object') {
+    notices.push('读取 package.json 失败，默认规则未应用。');
+    return { exists: true, rules: [] };
+  }
+  const configExact = new Set([
+    'package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock',
+    '.mcp.json', 'tsconfig.json',
+  ]);
+  const apiExact = new Set();
+  const f_addEntry = (v) => { const s = f_normRel(v); if (s) apiExact.add(s); };
+  if (typeof pkg.main === 'string') f_addEntry(pkg.main);
+  if (typeof pkg.bin === 'string') f_addEntry(pkg.bin);
+  else if (pkg.bin && typeof pkg.bin === 'object') for (const v of Object.values(pkg.bin)) f_addEntry(v);
+  const f_collectExports = (node) => {
+    if (typeof node === 'string') { f_addEntry(node); return; }
+    if (node && typeof node === 'object') for (const v of Object.values(node)) f_collectExports(v);
+  };
+  if (pkg.exports != null) f_collectExports(pkg.exports);
+  // 产品文档：files 里的 .md 条目（负向排除 ! 开头条目跳过）；目录 / 通配条目不展开，
+  // 随包文档目录里的具体文件由用户在页面上补充（README 线框中的 docs/guide/index.md 即此用法）。
+  const docsExact = new Set();
+  if (Array.isArray(pkg.files)) {
+    for (const entry of pkg.files) {
+      if (typeof entry !== 'string' || entry.startsWith('!')) continue;
+      const rel = f_normRel(entry);
+      if (/\.md$/i.test(rel)) docsExact.add(rel);
+    }
+  }
+  const docsMatchers = docsExact.size
+    ? [(p) => docsExact.has(p)]
+    : [(p) => /^(README|CHANGELOG|LICENSE)[^/]*$/i.test(p), f_isSevenDocName];
+  return {
+    exists: true,
+    rules: [
+      { kind: 'config', match: (p) => configExact.has(p) || /^eslint\.config\.[a-z]+$/i.test(p) || /^\.prettierrc(\.[a-z0-9]+)?$/i.test(p) },
+      { kind: 'api', match: (p) => apiExact.has(p) },
+      { kind: 'docs', match: (p) => docsMatchers.some((f) => f(p)) },
+    ],
+  };
+}
+
+// 私有：SwiftPM 项目默认规则（REQ-20261216-018 SPEC-04）。每个 Package.swift（根与子目录）
+// 各出一套规则，路径带各自包目录前缀；清单文本解析失败 → 该清单默认规则整体不生效并提示。
+//   公开接口：executableTarget 的目录、.product 里 library 对应的 target 目录（目录即前缀，
+//   目录下的改动都算公开接口变更）；
+//   配置：Package.swift、Package.resolved；清单声明了 atb-lintest 依赖时再加 .atb-lintest.yml、
+//   .swiftlint.yml；
+//   产品文档：README.md、CHANGELOG.md、LICENSE*。
+function f_swiftRulesFor(manifestFile, root, notices) {
+  const text = f_readTextSafe(manifestFile);
+  if (text === null) return [];
+  if (f_swiftLooksBroken(text)) {
+    notices.push('读取 Package.swift 失败，默认规则未应用。');
+    return [];
+  }
+  const prefix = f_normRel(path.relative(root, path.dirname(manifestFile)).replace(/\\/g, '/'));
+  const f_rel = (p) => (prefix ? `${prefix}/${p}` : p);
+  // 目标目录：executableTarget / target 声明；显式 path 优先，缺省 Sources/<name>（SwiftPM 约定）。
+  const f_argName = (args) => /(?:^|[{,\s])name\s*:\s*"([^"]+)"/.exec(args)?.[1];
+  const targetDirs = new Map();
+  for (const args of [...f_swiftCallArgs(text, 'executableTarget'), ...f_swiftCallArgs(text, 'target')]) {
+    const name = f_argName(args);
+    if (!name) continue;
+    const explicit = /(?:^|[{,\s])path\s*:\s*"([^"]+)"/.exec(args)?.[1];
+    targetDirs.set(name, f_normRel(explicit || `Sources/${name}`));
+  }
+  // 库产品的 target 目录（.executable 产品的目标本身就是可执行入口，不在「库产品对应目录」内）。
+  // 目录统一带包目录前缀（f_rel）——子目录清单的目标目录落在 <包目录>/Sources/<name>。
+  const apiDirs = new Set();
+  for (const args of f_swiftCallArgs(text, 'executableTarget')) {
+    const name = f_argName(args);
+    if (name) apiDirs.add(f_rel(targetDirs.get(name) || f_normRel(`Sources/${name}`)));
+  }
+  for (const args of f_swiftCallArgs(text, '\\.product')) {
+    if (/type\s*:\s*\.executable/.test(args)) continue;
+    const tm = /targets\s*:\s*\[([^\]]*)\]/.exec(args);
+    if (!tm) continue;
+    for (const t of tm[1].matchAll(/"([^"]+)"/g)) {
+      const dir = targetDirs.get(t[1]);
+      if (dir) apiDirs.add(f_rel(dir));
+    }
+  }
+  const configExact = new Set([f_rel('Package.swift')]);
+  // Package.resolved 只在文件真实存在时计入（existsSync 对缺失返回 false，不抛错）。
+  if (fs.existsSync(path.join(path.dirname(manifestFile), 'Package.resolved'))) configExact.add(f_rel('Package.resolved'));
+  if (/atb-lintest/.test(text)) { configExact.add(f_rel('.atb-lintest.yml')); configExact.add(f_rel('.swiftlint.yml')); }
+  return [
+    { kind: 'config', match: (p) => configExact.has(p) },
+    { kind: 'api', match: (p) => [...apiDirs].some((d) => p === d || p.startsWith(`${d}/`)) },
+    { kind: 'docs', match: (p) => p === f_rel('README.md') || p === f_rel('CHANGELOG.md') || new RegExp(`^${(f_rel('LICENSE') || 'LICENSE').replace(/[.*+?${}()|[\]\\]/g, '\\$&')}[^/]*$`).test(p) },
+  ];
+}
+
+// 私有：技术栈默认规则汇总（REQ-20261216-018 SPEC-01 ～ SPEC-04）。返回
+// { rules, stack }：rules 为按 config → api → docs 依序尝试的匹配器数组；stack 描述
+// 识别结果（js / swift 是否存在清单、是否识别到技术栈、解析失败提示、未识别提示）。
+function f_stackRules(root) {
+  const notices = [];
+  const rules = [];
+  const js = f_jsRules(root, notices);
+  if (js.exists) rules.push(...js.rules);
+  const swiftManifests = f_findSwiftManifests(root);
+  for (const manifest of swiftManifests) rules.push(...f_swiftRulesFor(manifest, root, notices));
+  const recognized = js.exists || swiftManifests.length > 0;
+  const stack = {
+    js: js.exists,
+    swift: swiftManifests.length > 0,
+    recognized,
+    notices,
+    hint: recognized ? null : '未识别到项目配置文件，三类只列出你手动添加的文件。',
+  };
+  return { rules, stack };
+}
+
+// 私有：单路径归类（REQ-20261216-018 SPEC-01）：手动补充优先（分类以用户指定的为准），
+// 其后技术栈默认规则 config → api → docs 依序匹配；全不命中返回 null（不列入对比）。
+function f_classifyPath(p, rules, declares) {
+  const manual = declares?.[p]?.category;
+  if (manual) return manual;
+  for (const r of rules) if (r.match(p)) return r.kind;
   return null;
 }
 
 // 内部：清单对比主体。以 mainRef 为基准、devRef 为目标，直接比较两个分支指向的提交树：
 // 只在 dev 有 → 新增（A）、只在 main 有 → 删除（D）、两边都有且内容不同 → 修改（M）。
-// 返回 { groups: { config, api, docs } }，每组行 { path, status } 按路径排序；非 git /
-// 引用缺失按三组全空返回（界面显示「无变更」，不虚构差异）。
-function f_releaseDiff(root, { mainRef = 'refs/heads/main', devRef = 'refs/heads/dev' } = {}) {
+// 返回 { groups: { config, api, docs }, extra, stack }：extra 为三类都没归进去的变更文件
+// （「添加文件」面板的勾选候选），每组行 { path, status } 按路径排序；非 git / 引用缺失按
+// 三组全空返回（界面显示「无变更」，不虚构差异）。
+function f_releaseDiff(root, { mainRef = 'refs/heads/main', devRef = 'refs/heads/dev', declares = {} } = {}) {
   const empty = { config: [], api: [], docs: [] };
-  if (!f_refExists(root, mainRef) || !f_refExists(root, devRef)) return { groups: empty };
+  if (!f_refExists(root, mainRef) || !f_refExists(root, devRef)) return { groups: empty, extra: [], stack: { js: false, swift: false, recognized: false, notices: [], hint: null } };
   // 变更路径集合：git diff --name-only --no-renames <main> <dev>（lite 与真实 git 同支持）
   const changed = f_git(root, 'diff', '--name-only', '--no-renames', mainRef, devRef)
     .split('\n').map((s) => s.trim()).filter(Boolean);
   const mainTree = new Set(f_git(root, 'ls-tree', '--name-only', '-r', mainRef).split('\n').map((s) => s.trim()).filter(Boolean));
   const devTree = new Set(f_git(root, 'ls-tree', '--name-only', '-r', devRef).split('\n').map((s) => s.trim()).filter(Boolean));
+  const { rules, stack } = f_stackRules(root);
   const groups = { config: [], api: [], docs: [] };
+  const extra = [];
   for (const p of changed) {
-    const kind = f_classifyPath(p);
-    if (!kind) continue; // 内部实现 / 开发用测试 / 工具脚本：不列入（SPEC-17 / SPEC-18）
+    const kind = f_classifyPath(p, rules, declares);
     const status = !mainTree.has(p) && devTree.has(p) ? 'A' : mainTree.has(p) && !devTree.has(p) ? 'D' : 'M';
+    if (!kind) { extra.push({ path: p, status }); continue; } // 内部实现 / 工具脚本：不列入，留在「添加文件」候选里
     groups[kind].push({ path: p, status });
   }
   for (const key of Object.keys(groups)) groups[key].sort((a, b) => a.path.localeCompare(b.path));
-  return { groups };
+  extra.sort((a, b) => a.path.localeCompare(b.path));
+  return { groups, extra, stack };
 }
 
-// 内部：按版本计划编号取清单对比（GET /api/build/release-diff 的数据层）。
+/* ---------- 手动补充声明（REQ-20261216-018 SPEC-05 ～ SPEC-07） ---------- */
+
+// 补充声明按项目落盘（runtime 不进 git，本地留存）：<dataDir>/runtime/builds/release-diff-declares.json。
+// 形态 { updatedAt, files: { "<仓库根相对路径>": { category, addedAt } } }；不绑定版本计划——
+// 任一版本里添加的文件在之后的版本里都默认带上（SPEC-06），页面上移出才失效。
+const f_declaresFile = (dataDir) => path.join(dataDir, 'runtime', 'builds', 'release-diff-declares.json');
+const f_DECLARE_CATEGORIES = ['config', 'api', 'docs'];
+
+// 私有：读补充声明映射（文件缺失 / 损坏按空清单，不阻塞清单对比；下次保存整体覆盖重建）。
+function f_readDeclares(dataDir) {
+  let text;
+  try { text = fs.readFileSync(f_declaresFile(dataDir), 'utf8'); } catch { return {}; }
+  let parsed = null;
+  try { parsed = JSON.parse(text); } catch { return {}; }
+  const files = parsed && typeof parsed === 'object' ? parsed.files : null;
+  if (!files || typeof files !== 'object') return {};
+  const out = {};
+  for (const [p, v] of Object.entries(files)) {
+    if (typeof p !== 'string' || !p) continue;
+    if (!f_DECLARE_CATEGORIES.includes(v?.category)) continue;
+    out[p] = { category: v.category, addedAt: v.addedAt || null };
+  }
+  return out;
+}
+
+// 私有：原子写补充声明。
+function f_writeDeclares(dataDir, files) {
+  fs.mkdirSync(path.dirname(f_declaresFile(dataDir)), { recursive: true });
+  i_writeJsonAtomic(f_declaresFile(dataDir), { updatedAt: new Date().toISOString(), files });
+}
+
+// 私有：补充路径校验——只收仓库根相对路径；绝对路径（/ 或盘符开头）与含 .. 段的填写拒绝
+//（REQ-20261216-018 异常流程），返回归一后的路径。
+function f_validateRelPath(raw) {
+  const s = f_normRel(String(raw || '')).replace(/\\/g, '/');
+  if (!s) throw new i_AtbError('路径不能为空');
+  if (s.startsWith('/') || /^[A-Za-z]:/.test(s) || s.split('/').includes('..')) {
+    throw new i_AtbError(`只能填仓库根相对路径：${s}`);
+  }
+  return s;
+}
+
+// 私有：路径当前是否存在于仓库工作树（面板历史行据此显示「仓库中暂无此路径」）。
+function f_pathExists(root, p) {
+  try { return fs.existsSync(path.join(root, p)); } catch { return false; }
+}
+
+// 私有：补充清单列表（[{ path, category, exists }]，按路径排序）。exists=false 表示
+// 手填的路径当前不在仓库里——允许添加（可能是后续版本才出现的文件）。
+function f_declareList(dataDir, root) {
+  return Object.entries(f_readDeclares(dataDir))
+    .map(([p, v]) => ({ path: p, category: v.category, exists: f_pathExists(root, p) }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+// 内部：添加补充声明（SPEC-05）。对已在某一类里的文件重新添加到另一类等于改分类；
+// paths 为空 / 分类不合法 / 路径不合法直接报错（400），不落盘。
+export function i_declareFiles(dataDir, root, paths, category) {
+  if (!f_DECLARE_CATEGORIES.includes(category)) throw new i_AtbError(`分类不合法：${category || '（空）'}`);
+  const list = [...new Set((Array.isArray(paths) ? paths : []).map(f_validateRelPath).filter(Boolean))];
+  if (!list.length) throw new i_AtbError('至少勾选一个文件或手填一个路径');
+  const files = f_readDeclares(dataDir);
+  const now = new Date().toISOString();
+  for (const p of list) files[p] = { category, addedAt: now };
+  f_writeDeclares(dataDir, files);
+  return { files: f_declareList(dataDir, root) };
+}
+
+// 内部：移出补充声明（SPEC-07）：从补充清单删除后回到默认规则归类（通常不再列出）。
+// 清单里不存在的路径原样忽略，保持幂等。
+export function i_undeclareFiles(dataDir, root, paths) {
+  const files = f_readDeclares(dataDir);
+  for (const raw of (Array.isArray(paths) ? paths : [])) {
+    const p = String(raw || '').trim();
+    if (p) delete files[p];
+  }
+  f_writeDeclares(dataDir, files);
+  return { files: f_declareList(dataDir, root) };
+}
+
+// 内部：按版本计划编号取清单对比（GET /api/build/release-diff 的数据层）。返回
+// { groups, extra, stack, manual }：manual 为手动补充清单（前端据此显示「补充」标记与
+// 「仓库中暂无此路径」提示）。
 export function i_releaseDiffOfVersion(dataDir, root, id) {
   const v = i_readVersion(dataDir, id);
   const target = v.targetBranch ? `refs/heads/${v.targetBranch}` : 'refs/heads/main';
-  return f_releaseDiff(root, { mainRef: target, devRef: 'refs/heads/dev' });
+  const out = f_releaseDiff(root, { mainRef: target, devRef: 'refs/heads/dev', declares: f_readDeclares(dataDir) });
+  out.manual = f_declareList(dataDir, root);
+  return out;
 }
 
 // 内部：单文件行内差异（SPEC-17「点开可以看具体内容差异」）：git diff 以 main 为基准取该

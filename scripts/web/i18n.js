@@ -2458,6 +2458,32 @@ const EN_CLI = {
   '网页验证': 'Web verification',
   '提交验证码': 'Submit code',
   'npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交），或完成两步验证后重试。': 'npm upload is incomplete: query whether the registry already has this version (query only, never re-submit), or complete two-factor verification and retry.',
+  // REQ-20261216-018 清单对比识别规则改为「技术栈默认规则读项目配置 + 手动补充」：添加文件
+  // 面板、补充标记与移出、识别不到技术栈 / 清单解析失败的如实提示（带插值的整句见 EN_DYNAMIC）
+  '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点开一行在面板内看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。': 'Based on main, lists files to ship with this build among added / modified / deleted between dev and main; internal implementation and dev-only tests are excluded. Click a row to see its content diff. The three categories are recognized from project config (package.json / Package.swift); you can also add files manually.',
+  '把默认规则没认出来的文件手动归到某一类；补充跨版本沿用': 'Manually categorize files the default rules miss; manual entries are kept across versions',
+  '添加文件': 'Add files',
+  '添加文件到清单': 'Add files to the manifest',
+  '归入分类': 'Category',
+  '本次有变更但未归类的文件': 'Changed files not yet categorized',
+  '本次变更的文件都已归类': 'All changed files are already categorized',
+  '没有列出的文件可以手填路径（仓库根相对路径，多个用逗号或换行分隔）': 'Files not listed can be typed in (repo-root relative paths; separate multiple entries with commas or line breaks)',
+  '已添加（跨版本沿用）：': 'Added (kept across versions):',
+  '仓库中暂无此路径': 'Not in the repository yet',
+  '添加过的文件在之后的版本里都会带上；在清单里点「移出」才删除。同一文件默认规则和手动补充都命中时，按补充时指定的分类展示。': 'Files added here are carried into later versions too; only clicking Remove in the list deletes an entry. When a file matches both the default rules and a manual entry, the category chosen at add time wins.',
+  '添加中…': 'Adding…',
+  '把文件补充到这一类': 'Add a file to this category',
+  '补充': 'Manual',
+  '移出': 'Remove',
+  '从补充清单移出，回到默认规则归类（通常不再列出）': 'Remove from the manual list; falls back to default rules (usually disappears from the list)',
+  '未识别到项目配置文件，三类只列出你手动添加的文件。': 'No project config file recognized; the three categories only list files you added manually.',
+  '读取 Package.swift 失败，默认规则未应用。': 'Failed to read Package.swift; default rules are not applied.',
+  '读取 package.json 失败，默认规则未应用。': 'Failed to read package.json; default rules are not applied.',
+  '请先勾选文件或手填至少一个路径': 'Pick a file or type at least one path first',
+  '路径不能为空': 'Path is empty',
+  '至少勾选一个文件或手填一个路径': 'Pick a file or type at least one path',
+  '✓ 已添加到清单对比，添加的文件在之后的版本里也会带上': '✓ Added to the manifest diff; these files will be carried into later versions too',
+  '✓ 已移出补充清单，该文件回到默认规则归类': '✓ Removed from the manual list; the file falls back to the default rules',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -3523,6 +3549,12 @@ const EN_DYNAMIC = {
   // 读取失败前缀（◇ = 服务端 / 网络失败原因，既有失败前缀词条口径）
   '计划 ◇ · ◇': 'Plan $1 · $2',
   '定时发布设置读取失败：◇': 'Failed to load scheduled release settings: $1',
+  // REQ-20261216-018 清单对比手动补充：补充标记悬停文案（◇ = 所属分类，取既有分组标题词条）、
+  // 服务端补充校验报错（◇ = 用户填写 / 指定的路径与分类原文）与移出失败 toast 前缀
+  '手动添加 · ◇': 'Manually added · $1',
+  '只能填仓库根相对路径：◇': 'Repo-root relative paths only: $1',
+  '分类不合法：◇': 'Invalid category: $1',
+  '✕ 移出失败：◇': '✕ Failed to remove: $1',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------

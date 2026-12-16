@@ -38,9 +38,11 @@ function f_createBuildState() { return {
   // 发布页签数据（以 verId 归属隔离）：{ verId, seq, phase, error, runs, config }
   rel: null,
   // 变更记录 / 清单对比缓存（以 verId 归属）：{ verId, phase, error, section | groups,
-  //   fileOpen, fileText, filePhase, fileError, collapsed, expanded }
+  //   extra, manual, stack, panel, fileOpen, fileText, filePhase, fileError, collapsed, expanded }
   // REQ-20261216-016：collapsed 是左栏分组折叠表（分组键 → true 折叠）；expanded 是右栏
   // 语义差异里已就地展开的折叠段 id 集合（Set），换文件重置。
+  // REQ-20261216-018：extra 是未归类候选（「添加文件」面板勾选清单）、manual 是补充清单、
+  // stack 是技术栈识别结果；panel 是「添加文件」面板状态。
   changelog: null,
   diff: null,
   rendered: false, pendingRestore: null,
@@ -348,13 +350,14 @@ function f_createBuildActions(components) {
     render();
   }
 
-  /* ---------- 清单对比（SPEC-17 / SPEC-18；REQ-20261216-016 左列表右详情） ---------- */
+  /* ---------- 清单对比（SPEC-17 / SPEC-18；REQ-20261216-016 左列表右详情；
+     REQ-20261216-018 识别规则与手动补充） ---------- */
 
-  async function ensureReleaseDiff() {
+  async function ensureReleaseDiff(force = false) {
     const v = selVersion();
     if (!v) return;
-    if (state.diff && state.diff.verId === v.id && state.diff.phase !== 'error') return;
-    const cache = { verId: v.id, phase: 'loading', error: null, groups: null, fileOpen: null, fileText: null, filePhase: 'idle', fileError: null, collapsed: {}, expanded: new Set() };
+    if (!force && state.diff && state.diff.verId === v.id && state.diff.phase !== 'error') return;
+    const cache = { verId: v.id, phase: 'loading', error: null, groups: null, extra: [], manual: [], stack: null, panel: null, fileOpen: null, fileText: null, filePhase: 'idle', fileError: null, collapsed: {}, expanded: new Set() };
     state.diff = cache;
     render();
     try {
@@ -363,6 +366,9 @@ function f_createBuildActions(components) {
       if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
       if (state.diff !== cache) return;
       cache.groups = data.groups || { config: [], api: [], docs: [] };
+      cache.extra = Array.isArray(data.extra) ? data.extra : [];
+      cache.manual = Array.isArray(data.manual) ? data.manual : [];
+      cache.stack = data.stack || null;
       cache.phase = 'idle';
     } catch (e) {
       if (state.diff !== cache) return;
@@ -428,6 +434,87 @@ function f_createBuildActions(components) {
     if (!(d.expanded instanceof Set)) d.expanded = new Set();
     d.expanded.add(String(segId));
     render();
+  }
+
+  /* ---------- 清单对比手动补充（REQ-20261216-018 SPEC-05 ～ SPEC-07） ---------- */
+
+  // 「添加文件」面板状态挂在 diff 缓存上（切版本随缓存整体失效）：{ category, checked, manual, error, busy }。
+  const f_DIFF_CATEGORIES = ['config', 'api', 'docs'];
+  // 打开面板：页签右上「添加文件」不预选（落 config），分组旁「＋」预选该组（SPEC-05）。
+  function openDiffAddPanel(category = '') {
+    const d = state.diff;
+    if (!d) return;
+    d.panel = { category: f_DIFF_CATEGORIES.includes(category) ? category : 'config', checked: {}, manual: '', error: null, busy: false };
+    render();
+  }
+  function closeDiffAddPanel() {
+    const d = state.diff;
+    if (!d) return;
+    d.panel = null;
+    render();
+  }
+  // 勾选 / 取消勾选未归类文件候选。
+  function toggleDiffAddFile(path, checked) {
+    const p = state.diff?.panel;
+    if (!p) return;
+    if (checked) p.checked[String(path)] = true;
+    else delete p.checked[String(path)];
+    render();
+  }
+  // 切换目标分类（单选钮）。不整帧重绘，避免打断点选节奏。
+  function updateDiffAddCategory(category) {
+    const p = state.diff?.panel;
+    if (!p || !f_DIFF_CATEGORIES.includes(category)) return;
+    p.category = category;
+  }
+  // 手填路径输入（逗号 / 换行分隔多个）。只存值不重绘，保持输入焦点。
+  function updateDiffAddManual(text) {
+    const p = state.diff?.panel;
+    if (!p) return;
+    p.manual = String(text ?? '');
+  }
+  // 提交添加：勾选 + 手填合并成路径清单；成功后关面板并强制刷新清单对比（补充按项目
+  // 落盘、跨版本沿用，当前与之后的版本立即生效——SPEC-06）。
+  async function submitDiffAdd() {
+    const d = state.diff;
+    const p = d?.panel;
+    if (!p || p.busy) return;
+    const manualPaths = p.manual.split(/[\n,，]/).map((s) => s.trim()).filter(Boolean);
+    const paths = [...Object.keys(p.checked), ...manualPaths];
+    if (!paths.length) {
+      p.error = '请先勾选文件或手填至少一个路径';
+      render();
+      return;
+    }
+    p.busy = true;
+    p.error = null;
+    render();
+    try {
+      const r = await post('/release-diff/declare', { paths, category: p.category });
+      if (!r.ok) throw new Error(await errOf(r, '添加失败'));
+      d.panel = null;
+      toast('✓ 已添加到清单对比，添加的文件在之后的版本里也会带上');
+      await ensureReleaseDiff(true);
+    } catch (e) {
+      if (state.diff !== d) return;
+      p.busy = false;
+      p.error = e.message;
+    }
+    render();
+  }
+  // 行上「移出」：从补充清单删除，回到默认规则归类（通常不再列出）；列表随后强制刷新。
+  async function removeDiffDeclare(path) {
+    const d = state.diff;
+    if (!d) return;
+    try {
+      const r = await post('/release-diff/undeclare', { paths: [String(path || '')] });
+      if (!r.ok) throw new Error(await errOf(r, '移出失败'));
+      toast('✓ 已移出补充清单，该文件回到默认规则归类');
+    } catch (e) {
+      toast(`✕ 移出失败：${e.message}`, true);
+      return;
+    }
+    await ensureReleaseDiff(true);
   }
 
   /* ---------- 发布页签（十三步动作清单） ---------- */
@@ -909,6 +996,8 @@ function f_createBuildActions(components) {
     openDeleteConfirm, doDelete, closeConfirmation,
     // 变更记录 / 清单对比
     ensureChangelog, ensureReleaseDiff, selectDiffFile, retryDiffFile, toggleDiffGroup, expandDiffSegment,
+    openDiffAddPanel, closeDiffAddPanel, toggleDiffAddFile, updateDiffAddCategory,
+    updateDiffAddManual, submitDiffAdd, removeDiffDeclare,
     // 发布
     defaultRel, relOf, ensureReleaseData, refreshReleasePane,
     stopReleasePoll, ensureReleasePoll, releasePoll, doPublishStart, doPublishRetry, doPublishCancel,

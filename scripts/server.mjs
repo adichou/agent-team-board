@@ -36,7 +36,7 @@ import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCus
 import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
 // REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
 import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedScope, i_sweepVersionStability } from './lib/release-stability.mjs';
-import { i_changelogSection, i_releaseDiffFileText, i_releaseDiffOfVersion } from './lib/release-inspect.mjs';
+import { i_changelogSection, i_declareFiles, i_releaseDiffFileText, i_releaseDiffOfVersion, i_undeclareFiles } from './lib/release-inspect.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
@@ -1257,7 +1257,13 @@ const refineRunners = new Map(); // 项目根 → runner
 //                                    CHANGELOG_en.md）对应段；没有该版本号段返回 missing:true
 //   GET  /api/build/release-diff      REQ-20261215-004（SPEC-17 / SPEC-18）：?id= 版本计划编号；
 //                                    以 main 为基准列 dev 相对 main 的发布文件对比，按
-//                                    配置变更 / 公开接口变更 / 产品文档变更三类分组
+//                                    配置变更 / 公开接口变更 / 产品文档变更三类分组；
+//                                    REQ-20261216-018：三类识别改为技术栈默认规则（读项目
+//                                    package.json / Package.swift）+ 手动补充，另返回
+//                                    extra（未归类变更文件）/ manual（补充清单）/ stack（识别
+//                                    结果与提示）；可选 &path= 取单文件行内差异
+//   POST /api/build/release-diff/declare    REQ-20261216-018：补充 / 改分类（{ paths, category }）
+//   POST /api/build/release-diff/undeclare  REQ-20261216-018：移出补充清单（{ paths }）
 //   GET  /api/build/feature-flags     REQ-20261211-007 特性开关登记清单（只读）：登记文件缺失按
 //                                    空清单（{ flags: [] }）；损坏返回 200 + { error }（面板
 //                                    失败态，不阻断版本计划创建）
@@ -1436,6 +1442,23 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       return f_sendJson(res, 200, { path: filePath, text: i_releaseDiffFileText(root, { mainRef, devRef: 'refs/heads/dev', path: filePath }) });
     }
     return f_sendJson(res, 200, i_releaseDiffOfVersion(board, root, id));
+  }
+
+  // REQ-20261216-018（SPEC-05 ～ SPEC-07）：清单对比手动补充声明——按项目落盘、跨版本沿用。
+  //   POST /api/build/release-diff/declare    { paths: [...], category } 添加 / 改分类
+  //   POST /api/build/release-diff/undeclare  { paths: [...] } 移出补充清单
+  // 路径只收仓库根相对（绝对 / 含 .. 拒绝 400）；补充清单不绑定版本计划，与已发布校验无关。
+  if (req.method === 'POST' && pathname === '/api/build/release-diff/declare') {
+    return runPost((body) => {
+      const board = requireBoard();
+      return f_sendJson(res, 200, i_declareFiles(board, root, Array.isArray(body.paths) ? body.paths : [], String(body.category || '')));
+    });
+  }
+  if (req.method === 'POST' && pathname === '/api/build/release-diff/undeclare') {
+    return runPost((body) => {
+      const board = requireBoard();
+      return f_sendJson(res, 200, i_undeclareFiles(board, root, Array.isArray(body.paths) ? body.paths : []));
+    });
   }
 
   // REQ-20260913-004 删除版本：POST + JSON 范式（对齐 /api/batch/delete）。透传数据层结果与

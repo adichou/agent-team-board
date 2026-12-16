@@ -543,15 +543,20 @@ const ATBBuild = (() => {
       </div>`;
   }
 
-  /* ---------- ②清单对比页签（SPEC-17 / SPEC-18；REQ-20261216-016 左文件列表 + 右差异详情） ---------- */
+  /* ---------- ②清单对比页签（SPEC-17 / SPEC-18；REQ-20261216-016 左文件列表 + 右差异详情；
+     REQ-20261216-018 技术栈识别规则与手动补充） ---------- */
+
+  // REQ-20261216-018：手动补充行的「补充」标记悬停文案（手动添加 · 所属分类）与补充清单索引。
+  const diffCatTitle = (key) => (DIFF_GROUPS.find(([k]) => k === key) || [])[1] || String(key || '');
+  const f_manualMapOf = (d) => new Map((d?.manual || []).map((x) => [x.path, x]));
 
   // 变更类型只由徽标（A / M / D 字母）表达，不再跟行内「新增 / 修改 / 删除」文字重复；
-  // 文字仅供徽标的 aria-label 与 title 使用。
+  // 文字仅供徽标的 aria-label 与 title 使用。（REQ-20261216-016）
   function diffBadge(status) {
     return `<span class="bld-diff-badge ${i_esc(status || '')}" aria-label="${i_esc(DIFF_STATUS_LABEL[status] || status || '')}">${i_esc(status || '')}</span>`;
   }
 
-  // 路径拆两段：目录部分（含末尾斜杠）淡色、文件名正常前景色。
+  // 路径拆两段：目录部分（含末尾斜杠）淡色、文件名正常前景色。（REQ-20261216-016）
   function diffPathHtml(path) {
     const s = String(path || '');
     const i = s.lastIndexOf('/');
@@ -559,23 +564,36 @@ const ATBBuild = (() => {
     return `${dir ? `<span class="bld-diff-dir">${i_esc(dir)}</span>` : ''}${i_esc(s.slice(i + 1))}`;
   }
 
-  // 左栏一个分组：可折叠的分组头（标题 + 数量）+ 文件按钮列表；空分组显示「无变更」。
+  // 左栏一个分组（REQ-20261216-016 布局 + REQ-20261216-018 手动补充）：可折叠的分组头
+  // （标题 + 数量 + 分组旁「＋」补充入口，SPEC-05）+ 文件按钮列表；手动补充的行带「补充」
+  // 标记与「移出」按钮，默认规则命中的不标记、也不能在这里移除（SPEC-07）；空分组显示「无变更」。
   function diffGroupBlock(d, key, title, rows) {
     const open = !(d.collapsed && d.collapsed[key]);
+    const manualMap = f_manualMapOf(d);
     const list = !(rows || []).length
       ? '<p class="bld-diff-grp-empty">无变更</p>'
-      : rows.map((row) => `
-        <button type="button" class="bld-diff-file" data-diff-file="${i_esc(row.path)}" aria-selected="${d.fileOpen === row.path ? 'true' : 'false'}" title="点选在右侧查看该文件的差异（${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}）">
-          ${diffBadge(row.status)}
-          <span class="bld-diff-path">${diffPathHtml(row.path)}</span>
-        </button>`).join('');
+      : rows.map((row) => {
+        // 手动补充的行带「补充」标记（悬停显示 手动添加 · 所属分类）与「移出」按钮。
+        const manual = manualMap.get(row.path);
+        const manualBits = manual ? `
+            <span class="bld-diff-manual" title="手动添加 · ${i_esc(diffCatTitle(manual.category))}">补充</span>
+            <button type="button" class="bld-diff-remove" data-diff-remove="${i_esc(row.path)}" title="从补充清单移出，回到默认规则归类（通常不再列出）">移出</button>` : '';
+        return `
+          <div class="bld-diff-filerow">
+            <button type="button" class="bld-diff-file" data-diff-file="${i_esc(row.path)}" aria-selected="${d.fileOpen === row.path ? 'true' : 'false'}" title="点选在右侧查看该文件的差异（${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}）">
+              ${diffBadge(row.status)}
+              <span class="bld-diff-path">${diffPathHtml(row.path)}</span>
+            </button>${manualBits}
+          </div>`;
+      }).join('');
     return `<div class="bld-diff-grp" aria-expanded="${open ? 'true' : 'false'}">
       <button type="button" class="bld-diff-grp-h" data-diff-grp="${i_esc(key)}" aria-expanded="${open ? 'true' : 'false'}" title="折叠 / 展开该分组">${DIFF_CHEV_SVG}<span>${i_esc(title)}</span><span class="bld-diff-cnt">（${(rows || []).length}）</span></button>
+      <button type="button" class="bld-diff-addgroup" data-diff-addgroup="${i_esc(key)}" title="把文件补充到这一类">＋</button>
       ${open ? `<div class="bld-diff-grp-body">${list}</div>` : ''}
     </div>`;
   }
 
-  // 在三类分组里找文件行（右栏头部要复用它的状态徽标）。
+  // 在三类分组里找文件行（右栏头部要复用它的状态徽标）。（REQ-20261216-016）
   function diffFindRow(d, path) {
     const g = d.groups || {};
     for (const [key] of DIFF_GROUPS) {
@@ -585,9 +603,42 @@ const ATBBuild = (() => {
     return null;
   }
 
+  // 「添加文件」面板（REQ-20261216-018 SPEC-05）：选分类 → 勾选本次有变更但未归类的文件 /
+  // 手填路径 → 添加；补充按项目保存、跨版本沿用，历史列表里不在仓库的路径如实标注。
+  function renderDiffAddPanel(d) {
+    const p = d.panel;
+    if (!p) return '';
+    const unclassified = d.extra || [];
+    const checkboxList = unclassified.length
+      ? unclassified.map((row) => `
+          <label class="bld-diff-add-file"><input type="checkbox" data-diff-add-file="${i_esc(row.path)}"${p.checked[row.path] ? ' checked' : ''}><code>${i_esc(row.path)}</code><span class="muted small">${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}</span></label>`).join('')
+      : '<p class="muted small">本次变更的文件都已归类</p>';
+    const history = (d.manual || []).length
+      ? `<div class="bld-diff-add-history"><p class="muted small">已添加（跨版本沿用）：</p>${d.manual.map((x) => `
+          <div class="bld-diff-add-histrow"><code>${i_esc(x.path)}</code><span class="muted small">${i_esc(diffCatTitle(x.category))}${x.exists ? '' : ' · 仓库中暂无此路径'}</span></div>`).join('')}</div>`
+      : '';
+    return `<section class="bld-diff-add-panel" role="group" aria-label="添加文件到清单">
+      <h4>添加文件到清单</h4>
+      <div class="bld-diff-add-cats" role="radiogroup" aria-label="归入分类">
+        ${DIFF_GROUPS.map(([key, title]) => `<label class="bld-diff-add-cat"><input type="radio" name="bldDiffAddCat" value="${i_esc(key)}"${p.category === key ? ' checked' : ''}>${i_esc(title)}</label>`).join('')}
+      </div>
+      <p class="muted small">本次有变更但未归类的文件</p>
+      <div class="bld-diff-add-list">${checkboxList}</div>
+      <label class="field">没有列出的文件可以手填路径（仓库根相对路径，多个用逗号或换行分隔）
+        <input id="bldDiffAddManual" value="${i_esc(p.manual)}" placeholder="如 docs/guide/index.md" autocomplete="off"></label>
+      ${history}
+      <p class="muted small">添加过的文件在之后的版本里都会带上；在清单里点「移出」才删除。同一文件默认规则和手动补充都命中时，按补充时指定的分类展示。</p>
+      ${p.error ? `<p class="rel-form-err" role="alert">${i_esc(p.error)}</p>` : ''}
+      <div class="bld-diff-add-acts">
+        <button type="button" class="btn small quiet" data-diff-add-cancel>取消</button>
+        <button type="button" class="btn small primary" data-diff-add-go${p.busy ? ' disabled' : ''}>${p.busy ? '添加中…' : '添加'}</button>
+      </div>
+    </section>`;
+  }
+
   // 右栏差异详情：未选文件显示提示；读取中显示骨架；读取失败显示错误与「重试」；
   // 读取成功接 scripts/web/diff-view.js 语义渲染（带行号、增删行着色、字符级高亮、
-  // 长段上下文折叠），不再是 git diff 原文。diff-view 缺失时降级纯文本 pre。
+  // 长段上下文折叠），不再是 git diff 原文。diff-view 缺失时降级纯文本 pre。（REQ-20261216-016）
   function renderDiffDetail(d) {
     if (!d.fileOpen) {
       return `<div class="bld-diff-dd-empty">${DIFF_EMPTY_ICON_SVG}<strong>选择左侧文件查看差异</strong><span>点一个文件，这里显示它相对 main 的具体改动</span></div>`;
@@ -613,6 +664,7 @@ const ATBBuild = (() => {
   }
 
   // 头部 +N / −N 统计：按解析后的行模型数新增 / 删除行；无增删（纯改动型文件等）不显示。
+  // （REQ-20261216-016）
   function diffDetailStats(d) {
     const dv = window.ATBDiffView;
     if (!dv || typeof dv.parseDiff !== 'function' || d.filePhase !== 'idle') return '';
@@ -635,12 +687,22 @@ const ATBBuild = (() => {
     else if (d.phase === 'error') body = `<p class="rel-form-err" role="alert">清单对比读取失败：${i_esc(d.error || '')} <button type="button" class="btn small" data-diff-retry>重试</button></p>`;
     else {
       const g = d.groups || {};
+      const stack = d.stack || {};
+      // REQ-20261216-018 SPEC-08 与异常流程：识别不到技术栈 / 清单解析失败时如实提示，
+      // 不静默显示「无变更」。
+      const hint = stack.hint ? `<p class="bld-diff-hint" role="status">! ${i_esc(stack.hint)}</p>` : '';
+      const notices = (stack.notices || []).map((n) => `<p class="bld-diff-notice" role="note">! ${i_esc(n)}</p>`).join('');
       body = `
-        <p class="muted small">以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。</p>
+        <div class="bld-diff-head">
+          <p class="muted small">以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。</p>
+          <button type="button" class="btn small" data-diff-addopen title="把默认规则没认出来的文件手动归到某一类；补充跨版本沿用">添加文件</button>
+        </div>
+        ${hint}${notices}
         <div class="bld-diff-split">
           <nav class="bld-diff-list" aria-label="发布文件清单">${DIFF_GROUPS.map(([key, title]) => diffGroupBlock(d, key, title, g[key] || [])).join('')}</nav>
           <div class="bld-diff-detail">${renderDiffDetail(d)}</div>
-        </div>`;
+        </div>
+        ${renderDiffAddPanel(d)}`;
     }
     return `<div class="bld-diff-pane">${body}</div>`;
   }
@@ -1127,6 +1189,32 @@ const ATBBuild = (() => {
     q('[data-diff-retry-file]')?.addEventListener('click', () => buildActions().retryDiffFile());
     for (const i_el of view.querySelectorAll('[data-dv-unfold]')) {
       i_el.addEventListener('click', () => buildActions().expandDiffSegment(i_el.dataset.dvUnfold));
+    }
+    // 清单对比手动补充（REQ-20261216-018 SPEC-05 ～ SPEC-07）：页签右上「添加文件」/
+    // 分组旁「＋」/ 面板内勾选与手填 / 行上「移出」。
+    q('[data-diff-addopen]')?.addEventListener('click', () => buildActions().openDiffAddPanel(''));
+    for (const i_el of view.querySelectorAll('[data-diff-addgroup]')) {
+      i_el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        buildActions().openDiffAddPanel(i_el.dataset.diffAddgroup);
+      });
+    }
+    for (const i_el of view.querySelectorAll('[data-diff-add-file]')) {
+      i_el.addEventListener('change', () => buildActions().toggleDiffAddFile(i_el.dataset.diffAddFile, i_el.checked));
+    }
+    for (const i_el of view.querySelectorAll('[name="bldDiffAddCat"]')) {
+      i_el.addEventListener('change', () => buildActions().updateDiffAddCategory(i_el.value));
+    }
+    const diffAddManual = q('#bldDiffAddManual');
+    diffAddManual?.addEventListener('input', function () { buildActions().updateDiffAddManual(this.value); });
+    diffAddManual?.addEventListener('keydown', (e) => { if (e.key === 'Enter') buildActions().submitDiffAdd(); });
+    q('[data-diff-add-cancel]')?.addEventListener('click', () => buildActions().closeDiffAddPanel());
+    q('[data-diff-add-go]')?.addEventListener('click', () => buildActions().submitDiffAdd());
+    for (const i_el of view.querySelectorAll('[data-diff-remove]')) {
+      i_el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        buildActions().removeDiffDeclare(i_el.dataset.diffRemove);
+      });
     }
     // 需求和 Bug：点开条目详情（需求模块抽屉）。
     // REQ-20261216-015：走 app.js 顶层全局 f_applicationActions（看板其他条目编号入口同一通路）——
