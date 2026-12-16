@@ -1,0 +1,264 @@
+// REQ-20261215-004 版本稳定性与发布检查需求（服务端事实源）。
+// 稳定性口径（README SPEC-08）：看板存在「已接受（含完善中）、已计划、开发中（含已上报未合入）」
+// 的需求或 Bug 即「版本未稳定」；待接受、已合入、已完成不计入。判定由条目状态变化驱动
+//（SPEC-10：网页状态流转、新建条目、新建版本计划、服务启动后首次读取），结果落盘
+// version.json 的 stability 字段；界面只读落盘结果，不做专门轮询。
+// 每次重新判定发现版本「从不稳定变为稳定」（含创建时就稳定），自动创建一条普通待接受需求
+//「<版本号> 发布检查第 X 次」（SPEC-11 / SPEC-12）；第 2 次起只依据上一条发布检查需求创建
+// 之后新建的 Bug（SPEC-14），说明里留痕第几次、依据清单、文档清单与 MIT 缺省协议
+//（SPEC-13 / SPEC-15 / SPEC-16）。
+// 本模块同时提供一键发布「dev 是干净的」检查（SPEC-19 第 4 步）：未稳定条件 + 在途 AI
+// 分析 / AI 开发任务（在途口径与 scheduled-release.f_activeAgentRun 同源：refine 未终态、
+// dispatch 未终态非 manual、manual 预留佐新鲜认领锁）。
+import fs from 'litenvi-node/lite-fs.mjs';
+import path from 'node:path';
+import { i_AtbError, i_createItem, i_listItems } from './core.mjs';
+import { i_isReleased, i_listVersions, i_mutateVersion, i_readVersion } from './build-store.mjs';
+import { i_autoAssociationIndex, i_commitItemCreation, i_itemMergedIntoDev } from './git-flow.mjs';
+
+/* ---------- 版本范围（SPEC-03 / SPEC-24：未发布版本自动为当前已合入条目） ---------- */
+
+// 内部：当前已合入条目清单：关联提交（自动关联集）已全部合回 dev，且条目处于「已合入」形态
+// ——状态 merged（REQ-20261215-003 起合回即置独立状态），或存量 / 种子数据的旧形态
+//（开发中且已上报；本需求 README 依赖节口径：REQ-20261215-003 未上线前沿用该判定，上线后
+// 旧形态只来自尚未迁移的存量数据，两者同时接受保证过渡期一致）。每条带编号、标题与全部
+// 关联提交（旧→新）。返回 [{ itemId, title, commits }]——创建版本计划、发布运行冻结与
+// 「需求和 Bug」页签共用。
+export function i_mergedScope(dataDir, root) {
+  const merged = i_itemMergedIntoDev(dataDir, root);
+  const assoc = i_autoAssociationIndex(dataDir, root);
+  return i_listItems(dataDir)
+    .filter((it) => it && merged.get(it.id) === true
+      && (it.status === 'merged' || (it.status === 'in-progress' && it.agentCompletedAt)))
+    .map((it) => {
+      const a = assoc.get(it.id);
+      return {
+        itemId: it.id,
+        title: it.title || '',
+        commits: ((a && Array.isArray(a.auto) ? a.auto.map((x) => x.hash) : [])).filter(Boolean),
+      };
+    });
+}
+
+/* ---------- 稳定性判定（SPEC-08 / SPEC-10） ---------- */
+
+// 私有：判定当前看板的未稳定原因。返回 { stable, reasons }——reasons 为进行中条目编号清单
+//（含在途形态说明），空即稳定。已合入（待测试且关联提交已合回 dev）与待接受、已完成不计入。
+function f_unstableReasons(dataDir, root) {
+  const merged = i_itemMergedIntoDev(dataDir, root);
+  const reasons = [];
+  for (const it of i_listItems(dataDir)) {
+    if (!it || !it.status) continue;
+    if (it.status === 'accepted' || it.status === 'planned') {
+      reasons.push(`${it.id}（${it.status === 'accepted' ? '已接受' : '已计划'}）`);
+      continue;
+    }
+    if (it.status === 'in-progress' && !(it.agentCompletedAt && merged.get(it.id) === true)) {
+      reasons.push(`${it.id}（开发中${it.agentCompletedAt ? '已上报未合入' : ''}）`);
+    }
+  }
+  return { stable: reasons.length === 0, reasons };
+}
+
+// 私有：从看板清单统计某版本号下已有的发布检查需求最大序号（标题形如
+//「<版本号> 发布检查第 X 次」）；没有返回 0。
+function f_lastCheckSeq(dataDir, version) {
+  const re = new RegExp(`^${String(version).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} 发布检查第 (\\d+) 次$`);
+  let max = 0;
+  for (const it of i_listItems(dataDir)) {
+    const m = re.exec(String(it?.title || ''));
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return max;
+}
+
+// 私有：发布检查需求说明（SPEC-13 / SPEC-14 / SPEC-15 / SPEC-16 留痕要素全在正文）。
+// first 为真依据当前已合入条目；否则依据上一条发布检查需求之后新建的 Bug。
+function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIso }) {
+  const basis = first
+    ? `依据当前已合入条目（${basisRows.length} 个）：${basisRows.length ? basisRows.map((r) => `${r.itemId}${r.title ? `（${r.title}）` : ''}`).join('、') : '（当前没有已合入条目）'}`
+    : `依据上一条发布检查（${sinceIso || '时间未知'}）之后新建的 Bug（${basisRows.length} 个）：${basisRows.length ? basisRows.map((r) => `${r.itemId}${r.title ? `（${r.title}）` : ''}`).join('、') : '本次之后没有新建 Bug，按无新增缺陷复查'}`;
+  return [
+    '本需求由看板在版本从不稳定变为稳定时自动创建，是发布前的例行检查：人工接受后交 AI 开发按说明执行，处理结论写进本需求的 test-report.md，便于人工核对。',
+    '',
+    `## 发布检查（第 ${seq} 次）`,
+    '',
+    `- 版本计划：${bldId} · ${version}`,
+    `- 本次是第 ${seq} 次发布检查。`,
+    `- ${basis}`,
+    '',
+    '### 一、把版本号写入 dev 并提交',
+    '',
+    `- 把版本号 ${version} 写入项目里所有带版本字段的位置（package.json、package-lock.json、存在的插件清单等），并提交到 dev 分支。`,
+    '',
+    '### 二、逐份核对发布文档是否需要优化',
+    '',
+    '- 逐份核对以下发布文档是否需要随本版内容优化（不存在的自动创建）：README.md、GUIDE.md、CHANGELOG.md、FEATURES.md、AGENTS.md、DESIGN.md、LICENSE.md 及其语言变体。',
+    `- CHANGELOG.md 需要有版本 ${version} 对应的变更记录段落。`,
+    '- LICENSE.md 不存在时，默认按 MIT 协议准备。',
+    '- 需要优化的文档随本需求的 AI 开发完成修改，并完成各语言翻译；翻译沿用「文档与翻译」页签的翻译流程。',
+    '',
+    '### 三、处理结论留痕',
+    '',
+    '- 开发完成后在本需求 test-report.md 写明：本次是第几次、依据了哪些条目或 Bug、每份文档的处理结论。',
+  ].join('\n');
+}
+
+// 私有：收集第二次及以后的依据 Bug（SPEC-14）：创建时间晚于上一条发布检查需求创建时点的
+// Bug 单（按条目创建时间判断）。first 为真时返回当前已合入条目（SPEC-13）。
+function f_checkBasisRows(dataDir, root, { first, sinceIso }) {
+  if (first) return i_mergedScope(dataDir, root);
+  return i_listItems(dataDir)
+    .filter((it) => it && it.type === 'bug' && it.createdAt && (!sinceIso || String(it.createdAt) > String(sinceIso)))
+    .map((it) => ({ itemId: it.id, title: it.title || '' }));
+}
+
+// 私有：创建发布检查需求（普通待接受需求）并把创建事实记进版本计划 checkReqs 留痕。
+// 任何一步失败抛 AtbError（调用方兜住留警告，不影响条目状态变化本身）。
+function f_createCheckRequirement(dataDir, root, v, seq) {
+  const prev = Array.isArray(v.checkReqs) ? v.checkReqs[v.checkReqs.length - 1] : null;
+  const first = seq === 1;
+  const basisRows = f_checkBasisRows(dataDir, root, { first, sinceIso: prev?.at || null });
+  const description = f_checkRequirementText({
+    version: v.version, bldId: v.id, seq, first, basisRows, sinceIso: prev?.at || null,
+  });
+  const st = i_createItem(dataDir, {
+    type: 'requirement',
+    title: `${v.version} 发布检查第 ${seq} 次`,
+    description,
+    by: 'release-check',
+  });
+  // 创建即留痕提交（与 /api/new 同通道口径；失败不阻断需求创建本身）
+  try {
+    const folder = 'requirements';
+    const itemDir = path.join(dataDir, 'data', folder, st.id);
+    i_commitItemCreation({ projectRoot: root, itemId: st.id, itemDir });
+  } catch (error) {
+    console.warn(`发布检查需求创建留痕提交失败（不阻断）：${error && error.message ? error.message : error}`);
+  }
+  i_mutateVersion(dataDir, v.id, (cur) => {
+    cur.checkReqs = [...(Array.isArray(cur.checkReqs) ? cur.checkReqs : []), {
+      seq, itemId: st.id, basis: first ? 'merged-items' : 'new-bugs', at: st.createdAt,
+    }];
+  });
+  return st;
+}
+
+// 内部：对单个版本计划重新判定稳定性并落盘（SPEC-10）。判定触发面由调用方保证：网页条目
+// 状态流转、新建条目、新建版本计划、服务启动后首次读取。返回更新后的版本记录（未发布才判定）。
+// 落盘形态 version.json stability = { stable, reasons, at }。从不稳定变为稳定（含创建时就
+// 稳定的首次观察）自动创建下一条发布检查需求（SPEC-11 / SPEC-12）。
+export function i_evaluateVersionStability(dataDir, root, versionOrId, { atCreate = false } = {}) {
+  const v = typeof versionOrId === 'string' ? i_readVersion(dataDir, versionOrId) : versionOrId;
+  if (!v || i_isReleased(v, dataDir)) return v; // 已发布版本不再判定（状态已固化 items.json）
+  const prevStable = v.stability && typeof v.stability.stable === 'boolean' ? v.stability.stable : null;
+  const { stable, reasons } = f_unstableReasons(dataDir, root);
+  const next = i_mutateVersion(dataDir, v.id, (cur) => {
+    cur.stability = { stable, reasons, at: new Date().toISOString() };
+  });
+  if (stable && (atCreate || prevStable === false)) {
+    const seq = f_lastCheckSeq(dataDir, next.version) + 1;
+    f_createCheckRequirement(dataDir, root, next, seq);
+  }
+  return next;
+}
+
+// 内部：首次读取兜底（服务启动后版本计划尚无 stability 落盘时按创建即观察口径补判定，
+// 稳定同样触发第 1 次发布检查需求——与「版本计划创建时就已稳定」同一口径）。
+export function i_backfillVersionStability(dataDir, root, v) {
+  if (!v || v.stability) return v;
+  return i_evaluateVersionStability(dataDir, root, v, { atCreate: true });
+}
+
+// 内部：对全部未发布版本计划重新判定（条目状态变化事件 / 新建版本计划 / 定时发布创建后调用）。
+// 单个版本失败不阻断其余版本（留警告）。返回处理数。
+export function i_sweepVersionStability(dataDir, root) {
+  let n = 0;
+  for (const v of i_listVersions(dataDir)) {
+    try {
+      if (i_isReleased(v, dataDir)) continue;
+      i_evaluateVersionStability(dataDir, root, v);
+      n += 1;
+    } catch (error) {
+      console.warn(`版本 ${v && v.id} 稳定性判定失败（不阻断其余版本）：${error && error.message ? error.message : error}`);
+    }
+  }
+  return n;
+}
+
+/* ---------- 在途任务与「dev 是干净的」检查（SPEC-19 第 4 步） ---------- */
+
+// 私有：读运行账本目录里的全部 run.json（目录缺失按空处理；与 scheduled-release 同款只读探测）。
+function f_readRunDirEntries(dir) {
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const name of names) {
+    let rec = null;
+    try { rec = JSON.parse(fs.readFileSync(path.join(dir, name, 'run.json'), 'utf8')); } catch { rec = null; }
+    if (rec) out.push(rec);
+  }
+  return out;
+}
+
+// 私有：认领锁是否新鲜（与 scheduled-release 同款阈值 24 小时；手工 AI 开发的预留记录需新鲜锁佐证）。
+const f_CLAIM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
+function f_claimLockFresh(dataDir, itemId) {
+  if (!itemId) return false;
+  let stat = null;
+  try {
+    stat = fs.statSync(path.join(dataDir, 'runtime', '.locks', `${itemId}.lock`));
+  } catch {
+    return false;
+  }
+  const ageMs = Date.now() - stat.mtimeMs;
+  return Number.isFinite(ageMs) && ageMs < f_CLAIM_LOCK_STALE_MS;
+}
+
+// 私有：当前在途的 AI 分析 / AI 开发任务清单（口径与 scheduled-release.f_activeAgentRun 同源）。
+// 返回 [{ kind: 'refine'|'develop', runId, at }]；kind 用于检查不通过时的点名说明。
+function f_inFlightTasks(dataDir) {
+  const inFlight = [];
+  for (const r of f_readRunDirEntries(path.join(dataDir, 'runtime', 'refine', 'runs'))) {
+    if (!['done', 'failed', 'skipped', 'interrupted'].includes(r.phase)) {
+      inFlight.push({ kind: 'refine', runId: r.runId || null, at: r.startedAt || r.createdAt || '' });
+    }
+  }
+  const manualReserved = [];
+  for (const r of f_readRunDirEntries(path.join(dataDir, 'runtime', 'dispatch', 'runs'))) {
+    if (r.executor === 'manual') {
+      if (r.phase === 'reserved' && r.itemId) manualReserved.push(r);
+      continue;
+    }
+    if (!['reported', 'blocked', 'failed', 'interrupted', 'skipped', 'returned'].includes(r.phase)) {
+      inFlight.push({ kind: 'develop', runId: r.runId || null, at: r.startedAt || r.createdAt || '' });
+    }
+  }
+  for (const r of manualReserved) {
+    if (f_claimLockFresh(dataDir, r.itemId)) {
+      inFlight.push({ kind: 'develop', runId: r.runId || null, at: r.startedAt || r.createdAt || '' });
+    }
+  }
+  inFlight.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  return inFlight;
+}
+
+// 内部：「dev 是干净的」检查（一键发布第 4 步与合并前复核共用，SPEC-19 / SPEC-21）：
+// 没有已接受 / 已计划 / 开发中（含已上报未合入）条目，也没有在途 AI 分析 / AI 开发任务。
+// 发布检查需求自身（待接受）不计入。通过返回说明文案；不通过抛 AtbError 并点名条目或任务。
+export function i_assertDevClean(dataDir, root) {
+  const { reasons } = f_unstableReasons(dataDir, root);
+  const tasks = f_inFlightTasks(dataDir);
+  const blockers = [
+    ...reasons.map((r) => `条目 ${r}`),
+    ...tasks.map((t) => `在途${t.kind === 'refine' ? 'AI 分析' : 'AI 开发'}任务 ${t.runId || '（编号未知）'}`),
+  ];
+  if (blockers.length) {
+    throw new i_AtbError(`dev 不干净，暂不能发布（${blockers.length} 项）：${blockers.join('；')}`);
+  }
+  return '无进行中条目与在途 AI 任务';
+}

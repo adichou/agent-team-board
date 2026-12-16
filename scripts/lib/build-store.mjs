@@ -67,10 +67,8 @@ function f_nextVersionId(dataDir) {
   return `BLD-${today}-${f_pad(max + 1, 3)}`;
 }
 
-function f_defaultName() {
-  const d = new Date();
-  return `版本 ${d.getFullYear()}${f_pad(d.getMonth() + 1, 2)}${f_pad(d.getDate(), 2)}-${f_pad(d.getHours(), 2)}${f_pad(d.getMinutes(), 2)}`;
-}
+// REQ-20261215-004：版本名称随 SPEC-01 取消——旧缺省命名（版本 YYYYMMDD-HHMM）一并退役，
+// 新建版本计划 name 落空串，页签与详情统一显示「计划编号 · 版本号」。
 
 // 归一化 + 校验条目（itemId 格式 / commit 形态 / 去重）。title 可选（看板带入展示用）。
 // BUG-20260921-015：一条目可关联多个提交——入参支持 commit（单提交，向后兼容）或
@@ -226,14 +224,18 @@ function f_resolveVersionNumber(dataDir, version) {
 
 export function i_createVersion(dataDir, { name, items, targetBranch = i_TARGET_BRANCH, version = null, by = 'board' } = {}) {
   const info = f_validateInfo({ name: name ?? '', description: '' });
-  const normalized = f_normalizeItems(items);
+  // REQ-20261215-004（SPEC-01 / SPEC-03）：版本计划按版本号创建——名称不再填写（缺省空串，
+  // 页签显示「计划编号 · 版本号」）；条目清单不再人工选择，items 可缺省（未发布版本的范围
+  // 自动为当前已合入条目，由调用方装配传入；传空清单同样合法）。定时发布等存量调用继续
+  // 传清单时校验口径不变（编号格式 / 提交形态 / 去重 / 跨版本占用）。
+  const normalized = Array.isArray(items) && items.length ? f_normalizeItems(items) : [];
   // BUG-20260914-004：先校验占用再分配编号，被拒绝的创建不占当日序列
   f_assertNotOccupied(dataDir, normalized.map((x) => x.itemId));
   const v = {
     schema: 1,
     id: f_nextVersionId(dataDir),
     version: f_resolveVersionNumber(dataDir, version),
-    name: info.name || f_defaultName(),
+    name: info.name || '',
     description: '',
     status: 'draft',
     targetBranch: String(targetBranch || i_TARGET_BRANCH),
@@ -251,14 +253,6 @@ export function i_createVersion(dataDir, { name, items, targetBranch = i_TARGET_
   return f_writeVersion(dataDir, v);
 }
 
-function f_assertEditableStatus(v, { allowMergingInfo = false } = {}) {
-  if (v.status === 'merging' && !allowMergingInfo) {
-    throw new i_BuildConflictError('版本合并中，暂不可修改');
-  }
-}
-
-// BUG-20260928-005 正式发布判定换基准：以「发布按钮 + 二次确认」发起的一键发布链路
-//（build-publish.start，release.confirmedAt 落账）为锁定时点；推送（release.pushedAt，
 // 含动作一 push / 发布管线 sync-source 原子推送）只是推送事实，不构成正式发布、不锁定范围。
 // BUG-20260928-015 读取侧兜底：确认对应的发布运行（confirmedRunId）以失败 / 取消终态结束
 // 时（取消 ≠ 发布成功），该确认不再构成正式发布——存量「已确认但发布失败」计划据此恢复
@@ -328,184 +322,6 @@ export function i_assertUnpublished(dataDir, bldId) {
   if (bldId && f_listPublishRuns(dataDir).some((r) => r.status === 'succeeded' && r.bldId === bldId)) throw new i_AtbError(f_PUBLISHED_READ_ONLY);
 }
 
-// 条目增删锁：合并中禁用增删；发布确认（正式发布）才锁定——merged（含已推送未确认）
-// 允许补关联条目 / 换 commit（随后重开合并只补未合并条目）。
-function f_assertItemsEditable(dataDir, v) {
-  i_assertUnpublished(dataDir, v.id);
-  if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，条目不可增删');
-  if (i_isReleased(v, dataDir)) throw new i_BuildConflictError('版本已正式发布，条目已锁定（如需调整请新建版本）');
-}
-
-export function i_saveInfo(dataDir, id, { name, description, by = 'board' } = {}) {
-  const v = i_readVersion(dataDir, id);
-  i_assertUnpublished(dataDir, v.id);
-  f_assertEditableStatus(v);
-  const info = f_validateInfo({ name: name ?? v.name, description: description ?? v.description });
-  if (!info.name) throw new i_AtbError('版本名称不能为空');
-  v.name = info.name;
-  v.description = info.description;
-  v.by = by;
-  return f_writeVersion(dataDir, v);
-}
-
-export function i_addItems(dataDir, id, items, { by = 'board' } = {}) {
-  const v = i_readVersion(dataDir, id);
-  f_assertItemsEditable(dataDir, v);
-  const have = new Set(v.items.map((x) => x.itemId));
-  const add = f_normalizeItems(items, have);
-  // BUG-20260914-004：跨版本重复纳入兜底（排除本版本自身，本版本内重复由 normalizeItems 报既有口径）
-  f_assertNotOccupied(dataDir, add.map((x) => x.itemId), id);
-  v.items.push(...add);
-  v.by = by;
-  // REQ-20260920-003：新增条目 → 发布范围变化，旧文档提交标识失效（需重新核对）
-  f_markDocsScopeStale(dataDir, v, `新增关联条目：${add.map((x) => x.itemId).join('、')}`);
-  return v;
-}
-
-export function i_removeItems(dataDir, id, itemIds, { by = 'board' } = {}) {
-  const v = i_readVersion(dataDir, id);
-  f_assertItemsEditable(dataDir, v);
-  const ids = (Array.isArray(itemIds) ? itemIds : []).map(String);
-  if (!ids.length) throw new i_AtbError('未指定要移出的条目');
-  const set = new Set(ids);
-  const removed = v.items.filter((x) => set.has(x.itemId));
-  if (!removed.length) throw new i_AtbError('所选条目均不在本版本中');
-  // REQ-20260926-002 已合入事实不可静默抹除：提交已合并入 main 的条目不可移出——
-  // main 上的重放提交不回滚，计划内合入记录（mergedAt / 重放证据）保持可追溯；显式报错非静默。
-  const mergedHits = removed.filter((x) => x.mergedAt);
-  if (mergedHits.length) {
-    throw new i_BuildConflictError(`条目 ${mergedHits.map((x) => x.itemId).join('、')} 已合并入 main，不可移出（已合入事实保留在计划中；如需调整请新建版本）`);
-  }
-  const keep = v.items.filter((x) => !set.has(x.itemId));
-  v.items = keep; // 允许清空（draft/failed 态）：移出后可重新添加，合并确认按当前清单生成
-  v.by = by;
-  // REQ-20260920-003：移出条目 → 发布范围变化，旧文档提交标识失效（需重新核对）
-  f_markDocsScopeStale(dataDir, v, `移出关联条目：${removed.map((x) => x.itemId).join('、')}`);
-  return v;
-}
-
-// 换选条目 commit（BUG-20260920-005：合并中与推送完成后锁定，merged 未推送仍可修正关联）。
-// BUG-20260921-015：换选 = 整体替换该条目的提交集合（单提交语义，与旧口径一致）；补齐
-// 多提交场景走 appendItemCommits（保留原有关联追加）。
-export function i_setItemCommit(dataDir, id, itemId, commit, { by = 'board' } = {}) {
-  const v = i_readVersion(dataDir, id);
-  f_assertItemsEditable(dataDir, v);
-  const it = v.items.find((x) => x.itemId === String(itemId || ''));
-  if (!it) throw new i_AtbError(`${itemId} 不在本版本中`);
-  // REQ-20260926-002 已合入事实不可静默抹除：已合并条目更换提交关联会把 mergedAt 一并复位，
-  // 使「已合入 main」在计划内显示为未发生——改为显式拦截；追加新提交走 appendItemCommits。
-  if (it.mergedAt) {
-    throw new i_BuildConflictError(`条目 ${it.itemId} 已合并入 main，不可更换提交关联（追加新提交请用「补入提交」；如需调整请新建版本）`);
-  }
-  const h = String(commit || '').trim().toLowerCase();
-  if (!HASH_RE.test(h)) throw new i_AtbError(`${itemId} 缺少有效的关联 commit（40 位提交号）`);
-  const prev = it.commit;
-  it.commit = h;
-  it.commits = [h];
-  it.mergedAt = null;
-  it.mergeError = null;
-  v.by = by;
-  // REQ-20260920-003：更换 commit → 发布范围变化，旧文档提交标识失效（需重新核对）
-  if (prev !== h) f_markDocsScopeStale(dataDir, v, `条目 ${it.itemId} 更换了关联提交`);
-  return v;
-}
-
-// BUG-20260921-015 补入条目其余依赖提交：additions = [{ itemId, commits: [hash…] }]，仅适用
-// 已在本版本的条目（新条目走 addItems）。保留条目原有关联与顺序，追加未持有的提交（按
-// hash 去重，幂等）；实际补入时该条目需重新合并（mergedAt / mergeError 复位）；发布范围
-// 变化联动 markDocsScopeStale（文档需重新核对 / 提交）。锁定口径与 addItems 一致。
-
-
-export function i_beginMerge(dataDir, id, { baseBranch = null, by = 'board' } = {}) {
-  const v = i_readVersion(dataDir, id);
-  // merged（含已推送未确认）允许为补入条目重开合并（增量：只补未合并条目，已并入提交
-  // 幂等记成功）；merging 维持锁定；发布确认（正式发布）后锁定。
-  if (v.status === 'merging') {
-    throw new i_BuildConflictError(`当前状态（${i_VERSION_STATUS_LABEL[v.status] || v.status}）不可合并（合并进行中）`);
-  }
-  if (i_isReleased(v, dataDir)) {
-    throw new i_BuildConflictError('版本已正式发布，不可再合并（如需调整请新建版本）');
-  }
-  if (!['draft', 'failed', 'merged'].includes(v.status)) {
-    throw new i_BuildConflictError(`当前状态（${i_VERSION_STATUS_LABEL[v.status] || v.status}）不可合并`);
-  }
-  v.status = 'merging';
-  v.merge.startedAt = f_nowIso();
-  v.merge.error = null;
-  v.merge.baseBranch = baseBranch;
-  v.by = by;
-  return f_writeVersion(dataDir, v);
-}
-
-// 逐条目结果落盘：全成功 → merged；任一失败 → failed（成功条目保持已合并，重试只补未合并）。
-// BUG-20260921-015：results 按（itemId, commit）逐提交一行——同一条目多行结果聚合判定：
-// 任一行失败即条目失败（保留首个失败原因），全部成功才记条目已合并；无结果的条目保持
-// 原状（重试新增 / 中止未覆盖）。
-// REQ-20260915-002：可选 mainSha 记录合并完成后的 main 分支头（新计划作为冻结证据；
-// 旧计划无此字段时按「候选 + 额外提交」口径展示，不用时间戳或登记时 tip 代替冻结证据）。
-// BUG-20261208-003：条目内全部提交都按「已包含」处理（结果行 via='content'）时，条目记
-// mergedVia='content' 与判定依据 mergeBasis（依据提交短号去重聚合；依据未定位到为空串，
-// UI 展示判定事实）；混合（部分真重放 / 幂等跳过 / 失败）不记并清除旧标记，沿用普通合入展示。
-// BUG-20261209-007：条目内全部提交都按「文档合并托管」处理（结果行 via='docs-merge'）时，
-// 条目记 mergedVia='docs-merge' 与依据 mergeBasis（文档部分以文档合并为准的留痕，同构聚合）；
-// 判定依据的收集口径同时覆盖两种来源标记。
-// BUG-20261215-006：可选 warnings 入参（字符串数组）——本次合并产生的警告（如「请手工核对」
-// 类提示、失败分支的错误文本）随本次落账一并写进版本记录顶层字段 mergeWarnings 并持久化，
-// 成功与失败分支共用同一落账入口（不再出现「先落盘、后改内存」被重放落账重读覆盖丢失）；
-// 按本次结果整组替换（无警告落空数组），重新合并不残留上一次的旧警告。缺省 [] 保持旧调用
-// 形态兼容；存量版本记录无该字段按「无警告」读取，不需要迁移。
-export function i_finishMerge(dataDir, id, { results = [], mainSha = null, warnings = [], by = 'board' } = {}) {
-  const v = i_readVersion(dataDir, id);
-  if (v.status !== 'merging') throw new i_BuildConflictError('版本不在合并中，无法写入合并结果');
-  const byItem = new Map();
-  for (const r of Array.isArray(results) ? results : []) {
-    const key = String(r.itemId);
-    const prev = byItem.get(key);
-    byItem.set(key, {
-      ok: (prev ? prev.ok : true) && r.ok === true,
-      error: (prev && prev.error) || (r.ok === true ? null : String(r.error || '合并失败')),
-      contentOnly: (prev ? prev.contentOnly : true) && r.via === 'content',
-      docsOnly: (prev ? prev.docsOnly : true) && r.via === 'docs-merge',
-      bases: [...(prev?.bases || []), ...((r.via === 'content' || r.via === 'docs-merge') && r.basis ? [String(r.basis).toLowerCase()] : [])],
-    });
-  }
-  for (const it of v.items) {
-    // 空提交条目无重放动作，合并步骤直接完成。
-    const r = byItem.get(it.itemId) || (!f_commitsOf(it).length ? { ok: true } : null);
-    if (!r) continue; // 未覆盖到的条目（如重试新增）保持原状
-    if (r.ok) {
-      it.mergedAt = it.mergedAt || f_nowIso();
-      it.mergeError = null;
-      if (r.contentOnly) {
-        it.mergedVia = 'content';
-        it.mergeBasis = [...new Set(r.bases || [])].map((h) => h.slice(0, 12)).join('、');
-      } else if (r.docsOnly) {
-        it.mergedVia = 'docs-merge';
-        it.mergeBasis = [...new Set(r.bases || [])].map((h) => h.slice(0, 12)).join('、');
-      } else {
-        delete it.mergedVia;
-        delete it.mergeBasis;
-      }
-    } else {
-      it.mergedAt = null;
-      it.mergeError = r.error;
-    }
-  }
-  const allOk = v.items.every((x) => x.mergedAt);
-  v.status = allOk ? 'merged' : 'failed';
-  v.merge.finishedAt = f_nowIso();
-  if (allOk && mainSha && /^[0-9a-f]{40}$/i.test(String(mainSha))) v.merge.mainSha = String(mainSha).toLowerCase();
-  const failedItems = v.items.filter((x) => x.mergeError);
-  v.merge.error = allOk ? null : failedItems.map((x) => `${x.itemId}：${x.mergeError}`).join('；').slice(0, 400);
-  // BUG-20261215-006：警告随本次结果整组替换落盘（顶层字符串数组）——与状态、结果同一次
-  // f_writeVersion 持久化，重放证据 / 依赖纳入的后续落账读改写时自然保留，不再覆盖丢失。
-  v.mergeWarnings = (Array.isArray(warnings) ? warnings : [])
-    .map((w) => String(w || '').trim())
-    .filter(Boolean);
-  v.by = by;
-  return f_writeVersion(dataDir, v);
-}
-
 // 服务重启恢复：merging → failed（不自动重跑；对齐 release recoverInterrupted 口径）。返回处理数。
 export function i_recoverMerging(dataDir) {
   let n = 0;
@@ -564,21 +380,6 @@ export function i_recordDocsCommit(dataDir, id, { commitHash, files, scopeFp } =
     committedAt: f_nowIso(),
   };
   v.by = 'board';
-  return f_writeVersion(dataDir, v);
-}
-
-// 范围变化（增删条目 / 换 commit）后失效旧提交标识：标记 scopeStale 并说明来源；保留已写
-// 内容与提交记录（不得拿旧已提交标识为新范围放行合并）。始终落盘（调用方返回 v）。
-// BUG-20260926-004：落盘本次范围变化时点 scopeChangedAt（重复触发刷新为最近一次，以落盘
-// 时点为准）——求值侧据此判定审核记录是否基于当前范围（审核时点晚于该时点即视为重新核对
-// 生效），把「范围变化后需重新核对」从「重新核对动作无效」的死锁（本单缺陷）收敛为可恢复
-// 的过程性校验；scopeStale 标记与 staleReason 溯源语义不变。
-function f_markDocsScopeStale(dataDir, v, reason) {
-  if (v.docs?.commitHash) {
-    v.docs.scopeStale = true;
-    v.docs.staleReason = String(reason || '发布范围已变化').slice(0, 200);
-    v.docs.scopeChangedAt = f_nowIso();
-  }
   return f_writeVersion(dataDir, v);
 }
 
@@ -824,72 +625,6 @@ export function i_recordSiteScan(dataDir, id, scan) {
     },
   };
   v.by = 'board';
-  return f_writeVersion(dataDir, v);
-}
-
-// 重放证据落账：merge.replays = [{ itemId, original, replayed }]（隔离合并以 cherry-pick
-// 重放提交进 main，原始 commit 不再是 main 祖先；发布包含性检验据此认可重放提交）。
-// BUG-20261208-003：可选来源标记 via='content'——「内容已包含」的合入证据（无重放提交，
-// replayed 指向把内容带进 main 的依据提交），发布包含性检验对来源透明照常消费；缺省 =
-// 真重放。重试分批执行时按 original 去重合并累积（不覆盖丢失此前批次的证据）。
-// BUG-20261209-007：可选 docsManaged 标记——混合提交（代码部分真重放 + 文档部分按文档合并
-// 托管跳过）的重放行留痕「文档部分以文档合并为准」；行本身是重放提交（replayed 指向它）。
-export function i_saveMergeReplays(dataDir, id, replays = []) {
-  const v = i_readVersion(dataDir, id);
-  const prev = new Map((v.merge?.replays || []).map((r) => [r.original, r]));
-  for (const r of Array.isArray(replays) ? replays : []) {
-    if (!r.itemId || !r.original || !r.replayed) continue;
-    const row = {
-      itemId: String(r.itemId),
-      original: String(r.original).toLowerCase(),
-      replayed: String(r.replayed).toLowerCase(),
-    };
-    if (r.via) row.via = String(r.via);
-    if (r.docsManaged) row.docsManaged = true;
-    prev.set(row.original, row);
-  }
-  v.merge = { ...(v.merge || {}), replays: [...prev.values()] };
-  v.by = 'board';
-  return f_writeVersion(dataDir, v);
-}
-
-// REQ-20261208-003 依赖纳入留账：merge.depsIncluded = [{ hash, subject, origin, ticket?,
-// dependedBy, includedAt }]——合并执行中自动纳入的无条目归属提交（origin = deleted-item
-// 附 ticket / no-ticket），hash 与 dependedBy（依赖它的所选提交）为小写提交号，includedAt
-// 为纳入时间。与 i_saveMergeReplays 同构：按 hash 去重合并累积，不覆盖丢失此前批次的记录；
-// 记录随版本文件持久化（刷新或重开页面后仍可查）。
-export function i_saveMergeDeps(dataDir, id, deps = []) {
-  const v = i_readVersion(dataDir, id);
-  const prev = new Map((v.merge?.depsIncluded || []).map((d) => [d.hash, d]));
-  for (const d of Array.isArray(deps) ? deps : []) {
-    if (!d || !d.hash || !d.dependedBy) continue;
-    const row = {
-      hash: String(d.hash).toLowerCase(),
-      subject: String(d.subject || ''),
-      origin: String(d.origin || ''),
-    };
-    if (d.ticket) row.ticket = String(d.ticket);
-    // BUG-20261209-006：已发布条目行（origin='released-item'）附原版本编号（P 所属的旧版本计划）。
-    if (d.releasedIn) row.releasedIn = String(d.releasedIn);
-    row.dependedBy = String(d.dependedBy).toLowerCase();
-    row.includedAt = String(d.includedAt || f_nowIso());
-    prev.set(row.hash, row);
-  }
-  v.merge = { ...(v.merge || {}), depsIncluded: [...prev.values()] };
-  v.by = 'board';
-  return f_writeVersion(dataDir, v);
-}
-
-// REQ-20261213-004 合并基线落账：merge.baselineMainSha = 合并开始前的 main 头（小写 40 位
-// 提交号）。发布自动检查「依赖版本是否存在」以这个头上的 package.json 与 main 现清单比较，
-// 只确认新增 / 版本变化的依赖。第一次合并开始时记录；之后的合并（重试 / merged 版本补入
-// 条目的增量合并）不覆盖——重试时 main 可能已带着前一次合进去的一部分提交，重记会把这部分
-// 带进来的依赖当成「基线就有」而逃过检查。已有基线或提交号形态无效时原样返回（不写文件）。
-export function i_saveMergeBaseline(dataDir, id, sha) {
-  const next = String(sha || '').trim().toLowerCase();
-  const v = i_readVersion(dataDir, id);
-  if (!/^[0-9a-f]{40}$/.test(next) || v.merge?.baselineMainSha) return v;
-  v.merge = { ...(v.merge || {}), baselineMainSha: next };
   return f_writeVersion(dataDir, v);
 }
 
