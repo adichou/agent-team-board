@@ -1,6 +1,6 @@
 # Swift 技术栈装配（分析侧）
 
-读取项目 Package.swift 或 Xcode 包依赖、实际 scheme/test plan 和当前 `litenvi-swift` README/Tutorial。若环境有 `ut-swift` skill，编写测试前先读；关键边界如下，不依赖另一台开发机的安装路径。
+读取项目 Package.swift 或 Xcode 包依赖、实际 scheme/test plan 和当前 `litenvi-swift` README/Tutorial。关键边界如下，不依赖另一台开发机的安装路径。
 
 ## 依赖与测试目标
 
