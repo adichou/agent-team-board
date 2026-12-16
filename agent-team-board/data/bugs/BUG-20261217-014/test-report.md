@@ -34,8 +34,16 @@ ok 4 - SC-04 全量已留痕的重入同样须点名未合回条目
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T23:59:52.175Z · /Users/adichou/Documents/src/agent-team-board · 3e92373297143cddda9d1067d507004cd24e723f · `node --test --test-name-pattern ^(?:SC-01 重跑合回须点名未合回条目与处理入口|SC-04 全量已留痕的重入同样须点名未合回条目|SC-02 未合回在场时相位与 notice 不给处理完印象|SC-03 重跑输出的未合回条数与 check 计数一致)$ scripts/tests/bin/tasks/mergeback-rerun-failed-bug-20261217-014.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 重跑合回须点名未合回条目与处理入口
+ok 2 - SC-02 未合回在场时相位与 notice 不给处理完印象
+ok 3 - SC-03 重跑输出的未合回条数与 check 计数一致
+ok 4 - SC-04 全量已留痕的重入同样须点名未合回条目
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-014/1797465503021-2753d274`。
