@@ -33,8 +33,15 @@ ok 3 - SC-03 批量回执通道收口中文名路径提交成功
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T23:56:51.626Z · /Users/adichou/Documents/src/agent-team-board · fc947701591095fbc7d47028fe2c5922b53040a0 · `node --test --test-name-pattern ^(?:SC-01 已提交草稿的中文名路径收口提交成功|SC-02 上报时未提交的中文名现场文件收口提交成功|SC-03 批量回执通道收口中文名路径提交成功)$ scripts/tests/bin/agent/mergeback-nonascii-pathspec-bug-20261217-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 已提交草稿的中文名路径收口提交成功
+ok 2 - SC-02 上报时未提交的中文名现场文件收口提交成功
+ok 3 - SC-03 批量回执通道收口中文名路径提交成功
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-012/1797465323082-87bbeb20`。
