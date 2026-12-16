@@ -62,6 +62,6 @@ ok 12 - SC-12 指南引用的源码路径与函数名真实存在
 ````
 
 
-已合回，复验失败：关联用例未通过（1 条）：SC-10 AGENTS.md 对照表有指南入口链接；'技术栈对照表处应链接技术栈接入指南'
+已合回，复验未完成：复验期间 dev 已前进（本次选定 ae45bf01600ef2783fcecb0d8a57e1a35d50c123，现为 f565d7adf270a7cf240b3d6b97e2890f8b98b326），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-002/1797423757148-3974fbfd`。
