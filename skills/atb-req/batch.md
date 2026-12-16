@@ -62,7 +62,7 @@
 
 ### 2. 共同业务规则
 
-1. 需求与 Bug 状态机：submitted → accepted → planned → in-progress → merged → done。只有人能接受与置计划；Agent 经 `atb claim` / `atb report` 认领与上报，不直接写条目状态文件（`runtime/status/<ID>.json`，直写被钩子拦截）。代码合回 dev 时系统自动把条目置为已合入（merged，REQ-20261215-003），已合入条目由版本发布流程在发布成功那一刻自动完成，没有人工确认完成的入口。
+1. 需求与 Bug 状态机：submitted → accepted → planned → in-progress → merged → done。只有人能接受与置计划；Agent 经 `atb claim` / `atb report` 认领与上报，不直接写条目状态文件（`runtime/status/<ID>.json`，直写被钩子拦截）。代码合回 dev 时系统自动把条目置为已合入（merged），已合入条目由版本发布流程在发布成功那一刻自动完成，没有人工确认完成的入口。
 2. 只从 `planned` 队列取新工作，创建时间最旧优先（Bug 与需求同序）。accepted 不自动派发，需人工「移入计划」。父子归属不自动等同执行依赖。
 3. 每个项目同一时间只允许一个实施任务：Zcode 批次、Codex 派发与手工 `atb claim` 共用实施互斥锁（`runtime/.locks/impl.lock`）。
 4. `report` 后即释放实施占用可派下一项；条目合回 dev 后等待随版本发布（已合入状态），等待发布不占并发名额。

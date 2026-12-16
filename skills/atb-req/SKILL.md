@@ -51,7 +51,7 @@ description: Agent Team Board（atb）需求管理技能：用 /req 登记需求
 submitted ──人工──▶ accepted ──人工──▶ planned ──Agent claim──▶ in-progress ──合回落账（系统自动）──▶ merged ──发布成功（系统自动）──▶ done
    ▲                                    │                          │
    └──────────────── 不存在此路径 ───────┼──────────────────────────┘
-                                        │            merged（已合入，REQ-20261215-003）：代码合回 dev 的那一刻由系统
+                                        │            merged（已合入）：代码合回 dev 的那一刻由系统
                                         │            自动置入，历史留痕「代码合回 dev，自动置为已合入」；没有任何退回边，
                                         │            放弃合入用「取消合入」；done（已合入条目随版本发布成功，由系统
                                         │            自动置为已完成；已完成不可驳回，回退用「取消发布」）
@@ -61,11 +61,11 @@ submitted ──人工──▶ accepted ──人工──▶ planned ──Age
 **Agent 必须遵守（PreToolUse 钩子会确定性拦截，不要尝试绕过）：**
 
 1. **绝不**用 Write/Edit 直接写任何 `agent-team-board/runtime/status/**.json`（条目实时状态）——会被拦截。状态只能通过 `$ATB` 子命令变更。
-2. **绝不**把条目置为 `accepted`、`planned` 或 `done`（包括 `$ATB status <ID> …`、curl 调 Status Board 的 `/api/item/*/status`）。这三个状态**仅限人工**（planned = 已计划排期）；`merged`（已合入）更严——**系统专属**，人工与 Agent 都不能直接置：只有系统在合回落账成功或存量迁移时自动置入（REQ-20261215-003）。仅有的系统出口：合回落账那一刻把开发中条目自动置为已合入，版本发布成功那一刻由发布流程自动把版本计划内已合入条目置为 done，它们不是 Agent 或人工可执行的操作。
+2. **绝不**把条目置为 `accepted`、`planned` 或 `done`（包括 `$ATB status <ID> …`、curl 调 Status Board 的 `/api/item/*/status`）。这三个状态**仅限人工**（planned = 已计划排期）；`merged`（已合入）更严——**系统专属**，人工与 Agent 都不能直接置：只有系统在合回落账成功或存量迁移时自动置入。仅有的系统出口：合回落账那一刻把开发中条目自动置为已合入，版本发布成功那一刻由发布流程自动把版本计划内已合入条目置为 done，它们不是 Agent 或人工可执行的操作。
 3. 常规开发的状态操作为 claim/report/return-analysis；用户明确授权单项例外开发时，另见 [收尾规则](./closeout.md) 的状态收尾边界：
    - `$ATB return-analysis <ID> --reason "怀疑哪个用例、为什么"`——开发中怀疑已确认的用例本身写错时交回分析：原因必填 ≤200 字，条目由系统退回「已接受」重新排进分析队列，工作区停放保留现场；不得用 `atb status <ID> accepted` 等人工操作代替。
    - `$ATB claim <ID>`——认领（accepted/planned → in-progress，O_EXCL 原子锁防并行冲突），认领即实施；
-   - `$ATB report <ID> --summary "…"`——写 test-report.md，上报后条目仍是开发中；代码合回 dev（上报收口成功）那一刻系统自动把它置为已合入（merged，REQ-20261215-003）。已合入条目不能退回已计划或已接受，要放弃本次合入用看板「取消合入」；未合入的开发中条目可退回重新分析和开发。
+   - `$ATB report <ID> --summary "…"`——写 test-report.md，上报后条目仍是开发中；代码合回 dev（上报收口成功）那一刻系统自动把它置为已合入（merged）。已合入条目不能退回已计划或已接受，要放弃本次合入用看板「取消合入」；未合入的开发中条目可退回重新分析和开发。
 4. 开发过程中可以并且应该**直接编辑条目下的 markdown**（README/design/test-cases），这是人的阅读界面，不经过状态机。实施要点写入 design.md 作为实施记录。
 5. **需求质量前置**：涉及 UI 的需求必须在 README 描述里讲清界面布局、交互行为与状态反馈，并提供「界面展示」。两阶段口径：**创建**阶段（/req）README 内嵌 ASCII 线框 / 结构示意即可，人工接受前直观看到界面形态；**完善**阶段（refine 批次）界面展示须升级为条目目录内可交互 `ui-demo.html` 演示（README 链接并保留文字说明，浏览器直接打开可交互）——接受即视为设计认可，Agent 直接按描述实施，不再有方案对齐环节。
 6. **插件源码受认领锁保护**：无有效认领锁时 Write/Edit/Bash 改动本插件源码（scripts/commands/skills/hooks/manifest 等）会被钩子拦截——改码前必须先在看板登记并 claim；锁有效期内方可修改，看板用户数据目录（`agent-team-board/data/`）markdown 不受限。**特性分支例外**：写目标所属的插件工作区在 dev/main 以外的明确本地分支（如 codex/tdd-mock）时，无认领锁也可修改与新建插件源码（Write/Edit 与 Bash 同一口径，分支按写目标实际工作区实时判定，非 Git / detached HEAD / 判定失败不豁免）；该例外仅放宽源码写入的锁要求——runtime/status 直写、人工专属状态、git 提交门禁与收口规则不变。
