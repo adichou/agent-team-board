@@ -34,8 +34,16 @@ ok 4 - SC-04 差异读取失败显示错误与重试恢复
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T12:28:15.864Z · /Users/adichou/Documents/src/agent-team-board · 8957ce32367bf7c3ce60b066f2bc970864a362c2 · `node --test --test-name-pattern ^(?:SC-02 点选文件右栏语义渲染差异|SC-01 左列表右详情布局、徽标去行内文字与目录淡色|SC-03 分组折叠与切换选中文件|SC-04 差异读取失败显示错误与重试恢复)$ scripts/tests/ui/build/release-diff-layout-req-20261216-016.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 左列表右详情布局、徽标去行内文字与目录淡色
+ok 2 - SC-02 点选文件右栏语义渲染差异
+ok 3 - SC-03 分组折叠与切换选中文件
+ok 4 - SC-04 差异读取失败显示错误与重试恢复
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-016/1797423977580-7adbd743`。
