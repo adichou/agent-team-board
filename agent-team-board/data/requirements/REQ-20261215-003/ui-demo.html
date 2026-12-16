@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261215-003 「已合入」独立状态 · 界面演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --border: #d9dee5; --text: #1f2430; --muted: #6b7280;
+    --dev: #b45309; --dev-bg: #fef3c7; --merged: #047857; --merged-bg: #d1fae5;
+    --done: #4338ca; --done-bg: #e0e7ff; --info: #1d4ed8; --danger: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 20px 24px 12px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.6; max-width: 960px; }
+  .toolbar { padding: 0 24px 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button.act { border: 1px solid var(--border); background: var(--card); border-radius: 6px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+  button.act:hover { border-color: var(--info); color: var(--info); }
+  button.act:disabled { opacity: .45; cursor: not-allowed; color: var(--muted); }
+  .lang { margin-left: auto; font-size: 13px; }
+  .lang button { border: none; background: none; cursor: pointer; color: var(--muted); padding: 4px 6px; font-size: 13px; }
+  .lang button.on { color: var(--info); font-weight: 600; border-bottom: 2px solid var(--info); }
+  .stateline { margin: 0 24px 14px; padding: 10px 14px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; font-size: 13px; color: var(--muted); }
+  .stateline code { background: #eef1f5; border-radius: 4px; padding: 1px 5px; }
+  .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 0 24px 24px; }
+  @media (max-width: 900px) { .board { grid-template-columns: 1fr; } }
+  .lane { background: var(--card); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; min-height: 300px; }
+  .lane-head { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+  .count { background: #eef1f5; border-radius: 10px; padding: 0 8px; font-size: 12px; color: var(--muted); }
+  .lane-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; cursor: pointer; background: var(--card); }
+  .card:hover { border-color: var(--info); }
+  .card.picked { outline: 2px solid var(--info); }
+  .card-top { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .flag { font-size: 11px; border-radius: 4px; padding: 1px 6px; }
+  .flag.info { background: #dbeafe; color: var(--info); }
+  .flag.warn { background: #ffedd5; color: #c2410c; }
+  .card-title { font-size: 14px; margin: 6px 0; font-weight: 600; }
+  .card-meta { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
+  .state { font-size: 12px; border-radius: 4px; padding: 1px 8px; font-weight: 600; }
+  .state.s-in-progress { background: var(--dev-bg); color: var(--dev); }
+  .state.s-merged { background: var(--merged-bg); color: var(--merged); }
+  .state.s-done { background: var(--done-bg); color: var(--done); }
+  .empty { color: var(--muted); font-size: 12px; text-align: center; padding: 18px 0; }
+  .drawer-mask { position: fixed; inset: 0; background: rgba(15, 23, 42, .35); display: none; }
+  .drawer { position: fixed; top: 0; right: -420px; width: 400px; max-width: 92vw; height: 100%; background: var(--card); box-shadow: -8px 0 24px rgba(0,0,0,.15); transition: right .2s; display: flex; flex-direction: column; }
+  .drawer.open { right: 0; }
+  .drawer-head { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .drawer-head h3 { margin: 0; font-size: 15px; }
+  .drawer-body { padding: 14px 16px; overflow: auto; flex: 1; }
+  .meta { display: grid; grid-template-columns: 88px 1fr; gap: 8px 10px; font-size: 13px; margin-bottom: 14px; }
+  .meta label { color: var(--muted); }
+  .drawer-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .drawer-actions .act { font-size: 12px; padding: 6px 10px; }
+  .drawer-actions .danger { color: var(--danger); border-color: #fca5a5; }
+  .notice { margin-top: 12px; font-size: 12px; border-radius: 6px; padding: 8px 10px; }
+  .notice.warn { background: #fef3c7; color: #92400e; }
+  .notice.ok { background: var(--merged-bg); color: var(--merged); }
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #111827; color: #fff; border-radius: 8px; padding: 10px 16px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .25s; max-width: 80vw; }
+  #toast.show { opacity: 1; }
+  footer { padding: 0 24px 28px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<header>
+  <h1 data-i18n="title">REQ-20261215-003 「已合入」成为独立状态 · 界面演示</h1>
+  <p class="sub" data-i18n="sub">
+    本页演示新的看板分栏与状态行为：状态机变为「待接受 → 已接受 → 已计划 → 开发中 → 已合入 → 已完成」，
+    「待测试」栏取消，已上报未合回的条目显示为「开发中」。点击卡片查看详情操作区；用下方按钮模拟三个关键流转。
+  </p>
+</header>
+
+<div class="toolbar">
+  <button class="act" id="btnMerge" data-i18n="btnMerge">▶ 模拟合回落账（REQ-B 合回 dev）</button>
+  <button class="act" id="btnRelease" data-i18n="btnRelease">⇪ 模拟版本发布成功</button>
+  <button class="act" id="btnForbid" data-i18n="btnForbid">✋ 模拟人工 / Agent 置为已合入（应被拒绝）</button>
+  <span class="lang">
+    <button id="langZh" class="on">中文</button>
+    <button id="langEn">English</button>
+  </span>
+</div>
+
+<div class="stateline">
+  <span data-i18n="stateline">状态机主干：</span>
+  <code>submitted → accepted → planned → in-progress → <b>merged</b> → done</code>
+</div>
+
+<div class="board">
+  <div class="lane" id="lane-developing">
+    <div class="lane-head"><span data-i18n="laneDev">开发中</span> <span class="count" id="count-developing">0</span></div>
+    <div class="lane-body" id="body-developing"></div>
+  </div>
+  <div class="lane" id="lane-merged">
+    <div class="lane-head"><span data-i18n="laneMerged">已合入</span> <span class="count" id="count-merged">0</span></div>
+    <div class="lane-body" id="body-merged"></div>
+  </div>
+  <div class="lane" id="lane-done">
+    <div class="lane-head"><span data-i18n="laneDone">已完成</span> <span class="count" id="count-done">0</span></div>
+    <div class="lane-body" id="body-done"></div>
+  </div>
+</div>
+
+<footer>
+  <p data-i18n="foot1">演示要点：① REQ-B 合回落账后从「开发中」移入「已合入」，历史留痕「代码合回 dev，自动置为已合入」；② 版本发布成功后，已合入条目自动变为「已完成」（非已合入条目跳过）；③ 已合入是系统专属状态——命令、状态接口与 Agent 调用一律被拒，详情里也不提供任何置为已合入的按钮。</p>
+  <p data-i18n="foot2">本页为纯静态演示（内联样式与脚本、无外部依赖），只表达 REQ-20261215-003 确认的界面设计，不代表实现已完成。</p>
+</footer>
+
+<div class="drawer-mask" id="mask"></div>
+<div class="drawer" id="drawer"></div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var I18N = {
+    zh: {
+      title: 'REQ-20261215-003 「已合入」成为独立状态 · 界面演示',
+      sub: '本页演示新的看板分栏与状态行为：状态机变为「待接受 → 已接受 → 已计划 → 开发中 → 已合入 → 已完成」，「待测试」栏取消，已上报未合回的条目显示为「开发中」。点击卡片查看详情操作区；用下方按钮模拟三个关键流转。',
+      laneDev: '开发中', laneMerged: '已合入', laneDone: '已完成',
+      stateline: '状态机主干：',
+      btnMerge: '▶ 模拟合回落账（REQ-B 合回 dev）',
+      btnRelease: '⇪ 模拟版本发布成功',
+      btnForbid: '✋ 模拟人工 / Agent 置为已合入（应被拒绝）',
+      type: '类型', state: '状态', owner: '认领者', lastReport: '最近报告', commit: '提交状态',
+      requirement: '需求', developing: '开发中', merged: '已合入', done: '已完成',
+      worker: 'worker-a', none: '—',
+      cancelMerge: '取消合入', release: '解除清理记录', reportGen: '代码检视（测试报告）',
+      returnPlanned: '↩ 退回已计划', returnAccepted: '↩ 退回已接受（交回分析）',
+      cleanupPending: '已合回，清理待处理', reported: '已上报',
+      toastMerged: 'REQ-B 代码合回 dev，自动置为已合入（历史已留痕）',
+      toastRelease: '发布成功：已合入条目自动置为已完成，留痕「发布成功自动完成」',
+      toastReleaseNone: '发布成功：当前没有已合入条目，无可流转条目',
+      toastForbid: '已拒绝：已合入由系统在合回落账或存量迁移时自动置入，人工与 Agent 不能直接置',
+      toastReturn: '（演示）退回入口仅在开发中条目可用；已合入条目被拒并指引「取消合入」',
+      toastCancelMerge: '（演示）取消合入将新建回退单与复制单，本演示不实际创建',
+      toastCleanup: '（演示）解除清理记录需人工确认，本演示不实际解除',
+      emptyMerged: '暂无已合入条目', emptyDone: '暂无已完成条目', emptyDev: '暂无开发中条目',
+      foot1: '演示要点：① REQ-B 合回落账后从「开发中」移入「已合入」，历史留痕「代码合回 dev，自动置为已合入」；② 版本发布成功后，已合入条目自动变为「已完成」（非已合入条目跳过）；③ 已合入是系统专属状态——命令、状态接口与 Agent 调用一律被拒，详情里也不提供任何置为已合入的按钮。',
+      foot2: '本页为纯静态演示（内联样式与脚本、无外部依赖），只表达 REQ-20261215-003 确认的界面设计，不代表实现已完成。',
+    },
+    en: {
+      title: 'REQ-20261215-003 "Merged" as a real status · UI demo',
+      sub: 'This page demonstrates the new board lanes and status behavior: the state machine becomes submitted → accepted → planned → Developing → Merged → Done; the "In test" lane is removed, and reported-but-not-merged items show as Developing. Click a card for its detail actions; use the buttons below to simulate three key transitions.',
+      laneDev: 'Developing', laneMerged: 'Merged', laneDone: 'Done',
+      stateline: 'State machine mainline: ',
+      btnMerge: '▶ Simulate merge-back committed (REQ-B into dev)',
+      btnRelease: '⇪ Simulate release success',
+      btnForbid: '✋ Simulate human / Agent setting Merged (should be rejected)',
+      type: 'Type', state: 'Status', owner: 'Owner', lastReport: 'Last report', commit: 'Commits',
+      requirement: 'Requirement', developing: 'Developing', merged: 'Merged', done: 'Done',
+      worker: 'worker-a', none: '—',
+      cancelMerge: 'Cancel Merge', release: 'Release cleanup record', reportGen: 'Review (test report)',
+      returnPlanned: '↩ Back to Planned', returnAccepted: '↩ Back to Accepted (re-analysis)',
+      cleanupPending: 'Merged, cleanup pending', reported: 'Reported',
+      toastMerged: 'REQ-B merged back to dev; status auto-set to Merged (history recorded)',
+      toastRelease: 'Release succeeded: Merged items auto-completed ("auto-completed on release")',
+      toastReleaseNone: 'Release succeeded: no Merged items to complete',
+      toastForbid: 'Rejected: Merged is set by the system on merge-back or migration; humans and Agents cannot set it directly',
+      toastReturn: '(demo) return actions exist only on Developing items; Merged items are rejected and pointed to Cancel Merge',
+      toastCancelMerge: '(demo) Cancel Merge would create a revert entry and a copy entry; nothing is created here',
+      toastCleanup: '(demo) releasing a cleanup record needs human confirmation; nothing is released here',
+      emptyMerged: 'No Merged items', emptyDone: 'No Done items', emptyDev: 'No Developing items',
+      foot1: 'Demo points: 1) REQ-B moves from Developing to Merged when the merge-back lands, with history "auto-set to Merged"; 2) after a successful release, Merged items auto-complete (others are skipped); 3) Merged is system-only — CLI, status API and Agent calls are all rejected, and no button can set it.',
+      foot2: 'This page is a static demo (inline styles and scripts, no external dependencies); it expresses the confirmed UI design of REQ-20261215-003, not a finished implementation.',
+    },
+  };
+  var lang = 'zh';
+  var t = function (key) { return I18N[lang][key] || I18N.zh[key] || key; };
+
+  // 演示条目（状态字段与产品内部标识一致：in-progress / merged / done）
+  var items = [
+    { id: 'REQ-A', title: '导出报表的分页设置', status: 'in-progress', reported: false, owner: 'worker-a' },
+    { id: 'REQ-B', title: 'PDF 报表导出与列选择', status: 'in-progress', reported: true, owner: 'worker-b', reportAt: '2026-12-15 09:00' },
+    { id: 'REQ-C', title: '看板数据导出为 PDF 报表', status: 'merged', reported: true, owner: 'worker-c', reportAt: '2026-12-15 10:00' },
+    { id: 'REQ-D', title: '看板深色模式适配', status: 'merged', reported: true, owner: 'worker-d', reportAt: '2026-12-15 10:30', cleanupPending: true },
+    { id: 'REQ-E', title: 'Web App 打包与官网回验', status: 'done', reported: true, owner: 'worker-e', reportAt: '2026-12-14 18:00' },
+  ];
+  var picked = null;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function cardHtml(it) {
+    var flags = '';
+    if (it.reported && it.status !== 'merged' && it.status !== 'done') flags += ' <span class="flag info">' + esc(t('reported')) + '</span>';
+    if (it.cleanupPending) flags += ' <span class="flag warn">' + esc(t('cleanupPending')) + '</span>';
+    return '<div class="card" data-id="' + it.id + '">'
+      + '<div class="card-top"><span>' + esc(it.id) + '</span>' + flags + '</div>'
+      + '<div class="card-title">' + esc(it.title) + '</div>'
+      + '<div class="card-meta"><span class="state s-' + it.status + '">' + esc(t(it.status)) + '</span>'
+      + '<span>👤 ' + esc(it.owner || t('none')) + '</span></div>'
+      + '</div>';
+  }
+
+  function render() {
+    var lanes = { 'in-progress': [], merged: [], done: [] };
+    var emptyKeys = { 'in-progress': 'emptyDev', merged: 'emptyMerged', done: 'emptyDone' };
+    // 状态值 → 档位键：开发中档的 DOM 键是 developing（与产品新分栏一致），状态值仍是 in-progress
+    var laneKeys = { 'in-progress': 'developing', merged: 'merged', done: 'done' };
+    items.forEach(function (it) { lanes[it.status].push(it); });
+    Object.keys(lanes).forEach(function (status) {
+      var laneKey = laneKeys[status];
+      var body = document.getElementById('body-' + laneKey);
+      body.innerHTML = lanes[status].length
+        ? lanes[status].map(cardHtml).join('')
+        : '<div class="empty">' + esc(t(emptyKeys[status])) + '</div>';
+      document.getElementById('count-' + laneKey).textContent = String(lanes[status].length);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.card'), function (el) {
+      el.addEventListener('click', function () { openDrawer(el.dataset.id); });
+      if (picked === el.dataset.id) el.classList.add('picked');
+    });
+    var btnMerge = document.getElementById('btnMerge');
+    var b = items.filter(function (it) { return it.id === 'REQ-B'; })[0];
+    btnMerge.disabled = !b || b.status !== 'in-progress';
+  }
+
+  function actionsHtml(it) {
+    if (it.status === 'in-progress') {
+      var buttons = '<button class="act" data-demo="return">' + esc(t('returnPlanned')) + '</button>';
+      if (it.reported) buttons += ' <button class="act" data-demo="return">' + esc(t('returnAccepted')) + '</button>';
+      return buttons;
+    }
+    if (it.status === 'merged') {
+      var html = '<button class="act" data-demo="report">' + esc(t('reportGen')) + '</button>';
+      html += ' <button class="act danger" data-demo="cancelMerge">' + esc(t('cancelMerge')) + '</button>';
+      if (it.cleanupPending) html += ' <button class="act" data-demo="cleanup">' + esc(t('release')) + '</button>';
+      return html;
+    }
+    return '<span style="color:var(--muted);font-size:12px">—</span>';
+  }
+
+  function openDrawer(id) {
+    picked = id;
+    var it = items.filter(function (x) { return x.id === id; })[0];
+    var drawer = document.getElementById('drawer');
+    drawer.innerHTML = '<div class="drawer-head"><h3>' + esc(it.id) + ' ' + esc(it.title) + '</h3>'
+      + '<button class="act" id="drawerClose">✕</button></div>'
+      + '<div class="drawer-body"><div class="meta">'
+      + '<label>' + esc(t('type')) + '</label><span>' + esc(t('requirement')) + '</span>'
+      + '<label>' + esc(t('state')) + '</label><span class="state s-' + it.status + '">' + esc(t(it.status)) + '</span>'
+      + '<label>' + esc(t('owner')) + '</label><span>' + esc(it.owner || t('none')) + '</span>'
+      + '<label>' + esc(t('lastReport')) + '</label><span>' + esc(it.reportAt || t('none')) + '</span>'
+      + '<label>' + esc(t('commit')) + '</label><span>' + esc(it.status === 'in-progress' && !it.reported ? t('none') : 'a1b2c3d（dev）') + '</span>'
+      + '</div>'
+      + (it.cleanupPending ? '<div class="notice warn">' + esc(t('cleanupPending')) + '</div>' : '')
+      + (it.status === 'merged' ? '<div class="notice ok">' + esc(lang === 'zh' ? '代码已合回 dev，等待随版本发布；只能随发布自动完成或取消合入。' : 'Merged back to dev; completes automatically with a release, or is given up via Cancel Merge.') + '</div>' : '')
+      + '<div class="drawer-actions">' + actionsHtml(it) + '</div>'
+      + '</div>';
+    drawer.classList.add('open');
+    document.getElementById('mask').style.display = 'block';
+    document.getElementById('drawerClose').addEventListener('click', closeDrawer);
+    Array.prototype.forEach.call(drawer.querySelectorAll('[data-demo]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var demo = btn.dataset.demo.split(' ')[0];
+        if (demo === 'return') toast(t('toastReturn'));
+        if (demo === 'cancelMerge') toast(t('toastCancelMerge'));
+        if (demo === 'cleanup') toast(t('toastCleanup'));
+        if (demo === 'report') toast(lang === 'zh' ? '（演示）代码检视会生成测试报告' : '(demo) review generates a test report');
+      });
+    });
+    render();
+  }
+
+  function closeDrawer() {
+    picked = null;
+    document.getElementById('drawer').classList.remove('open');
+    document.getElementById('mask').style.display = 'none';
+    render();
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 3200);
+  }
+
+  // 模拟合回落账：REQ-B 开发中 → 已合入（SPEC-01 / SPEC-10）
+  document.getElementById('btnMerge').addEventListener('click', function () {
+    var b = items.filter(function (it) { return it.id === 'REQ-B'; })[0];
+    if (!b || b.status !== 'in-progress') return;
+    b.status = 'merged';
+    toast(t('toastMerged'));
+    render();
+  });
+
+  // 模拟发布成功：已合入 → 已完成（SPEC-07）；非已合入条目跳过
+  document.getElementById('btnRelease').addEventListener('click', function () {
+    var mergedItems = items.filter(function (it) { return it.status === 'merged'; });
+    mergedItems.forEach(function (it) { it.status = 'done'; });
+    toast(mergedItems.length ? t('toastRelease') : t('toastReleaseNone'));
+    render();
+  });
+
+  // 模拟人工 / Agent 置为已合入：一律拒绝（SPEC-02 / SPEC-17）
+  document.getElementById('btnForbid').addEventListener('click', function () {
+    toast(t('toastForbid'));
+  });
+
+  document.getElementById('mask').addEventListener('click', closeDrawer);
+
+  // 中英文切换（SPEC-14：新增文案两语言同步）
+  function applyLang() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (el) {
+      el.textContent = t(el.dataset.i18n);
+    });
+    document.getElementById('langZh').className = lang === 'zh' ? 'on' : '';
+    document.getElementById('langEn').className = lang === 'en' ? 'on' : '';
+    if (picked) { var id = picked; closeDrawer(); openDrawer(id); } else render();
+  }
+  document.getElementById('langZh').addEventListener('click', function () { lang = 'zh'; applyLang(); });
+  document.getElementById('langEn').addEventListener('click', function () { lang = 'en'; applyLang(); });
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -10,13 +10,13 @@
 
 1. **改前先登记**：改动本仓库任何源码（scripts/、commands/、skills/、hooks/、插件 manifest、根文档）前，必须先 `/req` 或 `/bug` 登记条目 → 人工在看板「接受」→ 人工「移入计划」→ `node scripts/atb.mjs claim <ID>` 认领（认领即产生认领锁，并为该条目检出独立工作区）。**例外：插件根第一层发布文档**（REQ-20260918-002 根 README.md；REQ-20260923-001 扩展）——根 `README.md` / `GUIDE.md` / `CHANGELOG.md` / `FEATURES.md` / `AGENTS.md` 等标准发布文档与发布看板文档编写页加入的自定义文档（版本记录 `v.customDocs` 清单内，如 `MIGRATION.md`；语言变体 `<KEY>_<lang>.md`、`LICENSE.md` 暂不在内）均为纯文档，用户与 Agent 无需认领锁即可直接更新，并可经 Bash 提交仅含这些文件、主题符合「类型: 描述 单号」提交规范（带条目编号）的改动。
 2. **源码受硬保护**：无有效认领锁时，PreToolUse 钩子（hooks/hooks.json → scripts/state-guard.mjs）会确定性拦截对源码的写入（REQ-20260901-003）。**特性分支例外（REQ-20261008-001）**：写目标所属的本仓库工作区在 dev / main 以外的明确本地分支（如 codex/tdd-mock）时，无认领锁也允许修改与新建源码（Write/Edit 与 Bash 同一口径，按写目标实际工作区实时判定分支；非 Git、detached HEAD 或判定失败仍拦截）；该例外只放宽源码写入的锁要求——runtime/status 直写、人工专属状态、Git 提交门禁与收口规则不变。dev / main 分支上不要尝试绕过锁；看板用户数据目录（agent-team-board/data/ 的条目 markdown）编辑不受限。
-3. **状态铁律**：绝不直写任何条目状态文件（`agent-team-board/runtime/status/*.json`）；绝不把条目置为 accepted / planned / done。done 自 2.0.1 起没有人工入口：待测试条目由发布流程在版本计划置为已发布那一刻自动完成（REQ-20261210-003 是唯一例外，条目历史留痕「发布成功自动完成」），Agent 用 `atb status <ID> done` 或状态接口把待测试置为 done 会被系统拒绝。Agent 的常规状态操作只有 claim 与 report。已合入（代码已合回 dev）的待测试条目不能退回已计划 / 已接受，已完成条目不能驳回完成；需要放弃时由人工在看板点「取消合入」或「取消发布」（新建回退单与复制单，REQ-20261210-002 / REQ-20261210-012），不要替人工作出这类决定。
+3. **状态铁律**：绝不直写任何条目状态文件（`agent-team-board/runtime/status/*.json`）；绝不把条目置为 accepted / planned / done；merged（已合入）是系统专属状态，人工与 Agent 都不能直接置（REQ-20261215-003）。状态机主干为 submitted → accepted → planned → in-progress → merged → done：代码合回 dev（合回落账成功）那一刻系统自动把开发中条目置为已合入（merged，历史留痕「代码合回 dev，自动置为已合入」）；done 没有人工入口：已合入条目由发布流程在版本计划置为已发布那一刻自动完成（REQ-20261210-003，条目历史留痕「发布成功自动完成」），Agent 用 `atb status <ID> done`、`atb status <ID> merged` 或状态接口做这类流转会被系统拒绝。Agent 的常规状态操作只有 claim 与 report。已合入条目不能退回已计划 / 已接受 / 开发中，已完成条目不能驳回完成；需要放弃时由人工在看板点「取消合入」或「取消发布」（新建回退单与复制单，REQ-20261210-002 / REQ-20261210-012），不要替人工作出这类决定。
 
 ## 本仓库的开发与收口约定
 
 - **TDD 与收口的流程规则**（先写用例跑红、用例不能迁就实现、覆盖率口径、过程证据不归档、测试时间可控、report 自动收口提交、受阻走 hold、用例有误走 `atb return-analysis` 交回分析）统一见 [agent-team-board/runtime/skills/atb-req/SKILL.md](./agent-team-board/runtime/skills/atb-req/SKILL.md) 与 [agent-team-board/runtime/skills/atb-req/closeout.md](./agent-team-board/runtime/skills/atb-req/closeout.md)，分析方法与开发方法的分态（是否引入 litenvi）见 [agent-team-board/runtime/skills/atb-refine](./agent-team-board/runtime/skills/atb-refine/SKILL.md) 与 [agent-team-board/runtime/skills/atb-dev](./agent-team-board/runtime/skills/atb-dev/SKILL.md)。本仓库现为 Node 项目、已引入 litenvi-node：AI 开发跑 `npm run lint` 加本单关联用例，不必跑全量；写 ATB 本体测试时另读 [agent-team-board/runtime/skills/atb-refine-ext/test-writing.md](./agent-team-board/runtime/skills/atb-refine-ext/test-writing.md)。
 - **在独立工作区里开发（REQ-20261125-005）**：认领后系统在 `<仓库上级目录>/<仓库名>-worktrees/<条目编号>/` 检出本单的独立工作区（工作分支 `atb/<条目编号>`），认领输出给出该路径——本单的源码、测试与条目文档都写在工作区里，不要写进看板目录；误写进看板目录的源码会被守卫拦截，遗留文件在上报时提示。
-- **开发收口不要手工 git commit**（收口提交由系统自动完成，不经 Agent Bash）、**不要自动 push**、**不要把条目置为 done**；report 后用 `atb show <ID> --json` 与 `atb commit log <ID>` 核验待测试状态与提交 hash。**根第一层文档**（根目录 `.md`，含 README/AGENTS/CHANGELOG/FEATURES/DESIGN 与语言变体、LICENSE.md 等）不随收口提交、不触发暂扣（REQ-20260923-002）——差异保留在工作区，由人工/发布文档流程处理。
+- **开发收口不要手工 git commit**（收口提交由系统自动完成，不经 Agent Bash）、**不要自动 push**、**不要把条目置为 done**；report 后用 `atb show <ID> --json` 与 `atb commit log <ID>` 核验已合入状态与提交 hash（上报后代码合回 dev，条目自动进入已合入）。**根第一层文档**（根目录 `.md`，含 README/AGENTS/CHANGELOG/FEATURES/DESIGN 与语言变体、LICENSE.md 等）不随收口提交、不触发暂扣（REQ-20260923-002）——差异保留在工作区，由人工/发布文档流程处理。
 
    **当前技术栈对照表**（本仓库现为 Node.js；换用或新增其他语言时，只改这张表，规则不动）：
 
@@ -44,7 +44,7 @@
 | 全量测试 | `npm test`（= `node --test scripts/tests/**/*.test.mjs`，递归发现全部用例） |
 | 单个测试 | `node --test scripts/tests/<area>/<name>.test.mjs` |
 | 覆盖率报告 | `npm run test:coverage`（`node --test --experimental-test-coverage`，内置报告仅参考，不设门槛） |
-| 直写条目状态文件 / 置人工状态被拦 | 改用 atb 子命令；接受 / 置计划请人工操作；待测试置为 done 没有人工入口（随发布自动完成），已合入条目不能退回、已完成条目不能驳回，回退由人工点「取消合入」/「取消发布」 |
+| 直写条目状态文件 / 置人工与系统专属状态被拦 | 改用 atb 子命令；接受 / 置计划请人工操作；置为 merged / done 都没有人工或 Agent 入口（分别随合回落账与发布自动完成），已合入条目不能退回、已完成条目不能驳回，回退由人工点「取消合入」/「取消发布」 |
 | 无认领锁改源码被拦 | 先登记 → 人工接受并移入计划 → `atb claim` 认领后再改；根第一层发布文档（README / GUIDE / CHANGELOG / FEATURES / AGENTS 与 `v.customDocs` 清单内自定义文档）无锁可直接改（REQ-20260918-002 / REQ-20260923-001）；写目标工作区在非 dev/main 明确本地分支（如 codex/tdd-mock）时源码写入免锁（REQ-20261008-001，分支按写目标实时判定，非 Git / detached HEAD / 判定失败不豁免） |
 | Bash 里 git commit 被拦 | 开发收口：`atb report` 后系统自动收口提交（提交源码、测试与条目文档；根目录文档不随收口提交、不触发暂扣——REQ-20260923-002，留在工作区走发布文档口径），无需手工提交。文档讨论轮放行口径（REQ-20260917-002）：仅含 `agent-team-board/data/{requirements,bugs}/<条目ID>/` 条目目录用户数据 + 命令带 pathspec + 提交主题含条目编号（`doc: … REQ-/BUG-…`）三者同时满足才放行。发布文档放行口径（REQ-20260918-002 / REQ-20260923-001）：pathspec 全为根第一层豁免发布文档 + 主题行「类型: 描述 单号」合规；无 pathspec 裸提交、范围含源码 / runtime 应用数据 / status.json、主题无单号、`--amend` 等不可静态核验形态仍拦 |
 
@@ -53,7 +53,7 @@
 - 条目说明、设计、用例和报告保存在 `agent-team-board/data/`，随 Git 管理（条目创建与删除由系统同步提交留痕——REQ-20260927-001 / REQ-20260923-004）；状态、锁、设置、确认留痕和执行账本保存在 `agent-team-board/runtime/`，仅本地留存，不作为发布文档提交。
 - 编写发布材料时，以版本计划关联提交及其实际代码为依据。版本计划只把所选提交逐条合入主分支，dev 上未入选的提交不属于该版本；需求文字、当前 dev 分支功能和文档提交本身都不能单独证明功能已进入该版本，已回退或入口隐藏的能力须按实际状态描述。版本计划可含暂无关联提交的已完成条目（REQ-20260929-001）——此类条目按纳入范围如实描述，不虚构提交链接。
 - 发布 README 链接同语言 CHANGELOG、FEATURES 与 GUIDE；GUIDE 是上手教程，按「安装 → 第一次使用 → 常见任务」组织，只写本版实际合入的功能；AGENTS 只写适用协作规则。完成文档不代表已验收、已合并或已发布，不擅自执行推送和部署。发布由人工在看板发起：自动检查 → 二次确认 → 按动作清单执行（main 全量测试 → 推送 main 与 dev → 版本计划置为已发布 → 发布到 npm；有 `package.json` 的项目先写回版本号并打包），已成功的步骤在重试时不重做。Agent 不替人点击发布，也不自行执行远端推送与 npm 上传。
-- 发布候选是「待测试中已合入」的条目（REQ-20261210-003）：待测试条目没有人工入口置为完成，代码合回 dev 即进入候选，发布成功后自动完成。
+- 发布候选是已合入（merged）的条目（REQ-20261215-003）：代码合回 dev 即自动置为已合入并进入候选，已合入条目没有人工入口置为完成，发布成功后自动完成。
 - 发布文档按两阶段推进（REQ-20260921-012；BUG-20260926-002 起不再设整体审查完结确认）：默认语言发布文档（README、GUIDE、CHANGELOG、FEATURES、AGENTS 与版本设计文档 DESIGN.md）先 AI 总结并逐文件人工审核；其余语言经 AI 翻译后逐文件审查；语言集内全部文件审核通过后文档编写步骤才完结、提交才解锁。
 
 ## 文档地图
