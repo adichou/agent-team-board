@@ -41,8 +41,23 @@ ok 2 - SC-02 版本计划编号不存在返回 400
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T20:03:14.282Z · /Users/adichou/Documents/src/agent-team-board · 26e3570f5411231032c94b3ba725c3c6f978056c · `node --test --test-name-pattern ^(?:SC-01 点击复制分析提示词入剪贴板并出现成功反馈|SC-02 三类全空时按钮禁用并说明原因|SC-03 复制失败不出成功提示并可重试|SC-04 已发布版本按钮随只读锁禁用)$ scripts/tests/ui/build/release-diff-prompt-ui-req-20261216-017.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 点击复制分析提示词入剪贴板并出现成功反馈
+ok 2 - SC-02 三类全空时按钮禁用并说明原因
+ok 3 - SC-03 复制失败不出成功提示并可重试
+ok 4 - SC-04 已发布版本按钮随只读锁禁用
+````
+
+- 2026-12-16T20:03:16.608Z · /Users/adichou/Documents/src/agent-team-board · 26e3570f5411231032c94b3ba725c3c6f978056c · `node --test --test-name-pattern ^(?:SC-01 提示词按版本计划生成且包含六要素|SC-02 版本计划编号不存在返回 400)$ scripts/tests/ui/build/release-diff-prompt-req-20261216-017.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 提示词按版本计划生成且包含六要素
+ok 2 - SC-02 版本计划编号不存在返回 400
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-017/1797451304379-02672d50`。
