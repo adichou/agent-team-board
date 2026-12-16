@@ -26,6 +26,15 @@
 // 本单未译残留——SC-09 按护栏豁免口径转为「已翻译」守护断言（预期 2/3 改整面板自动等待断言），
 // 不再作为红灯登记用例（test-cases.md EXPECT-08 节留豁免说明）；SC-10 的 title 断言改为
 // 「先等 title 属性出现（pf 装配完成）再断言无中文」的自动等待形式，消除与装配的竞态。
+// 修订（2026-12-16 分析，BUG-20261216-002）：SC-07 原绿锚点「④ AI 翻译」按钮在文档步 loading
+// 态即渲染（操作条恒渲染）且文本已有词条，锚点在 pf 数据就绪前就通过；随后 fetch 返回触发
+// ready 整树重建（中文模板），i18n 管线经 MutationObserver + setTimeout(0) 异步重翻（i18n.js
+// f_scheduleTranslate），重建与重翻之间露出中文窗口——紧跟其后的一次性读取（f_assertNoCjk）
+// 落在窗口内就读到中文，并行跑（同族三文件各带 serve + 浏览器，事件循环争用推迟重翻定时器）
+// 偶发 1/6 红灯（run-20261216-1083）。修订：锚点改用 ready 态才渲染的提交门禁行
+//（.bld-docs-gate）自身的自动等待断言——翻译管线单趟同步整树重翻，门禁行已译即本渲染整树
+// 重翻已落地，其后各项一次性读取不再与重翻竞态；原六项断言全部保留（锚点升级为更强的
+// 自动等待形式，无删减）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -255,8 +264,12 @@ test('SC-BUG-20261208-001-07 英文模式文档与翻译步组合句无残留中
   await f_selectVersion(f, f_DRAFT);
   await f_toEnglish(f.page);
   await f.page.locator('[data-step="docs"]').click();
-  // 预期 1（绿锚点）：「④ AI 翻译」按钮文本（词典既有词条）完成翻译，文档步面板翻译管线已应用
-  await expect(f.page.locator('[data-pf-translate]'), 'SC-07 锚点：AI 翻译按钮文本应随词典翻译').toHaveText(f_NO_CJK);
+  // 预期 1（绿锚点兼门禁行断言）：提交门禁缺口行（.bld-docs-gate，仅 pf 数据就绪后渲染）
+  // 整行随词典翻译无中文。BUG-20261216-002 修订：原锚点「④ AI 翻译」按钮在 loading 态即
+  // 渲染且已有词条，锚点会在数据就绪前通过，其后 ready 重渲染与异步重翻（setTimeout(0)）
+  // 之间的中文窗口被紧跟的一次性读取踩中（并行跑偶发红灯）。改锚 ready 态才出现的门禁行
+  // 自身：翻译管线单趟同步整树重翻，门禁行已译即本渲染整树重翻已落地。
+  await expect(f.page.locator('.bld-docs-gate'), 'SC-07 锚点：提交门禁缺口行应渲染完成并整行随词典翻译').toHaveText(f_NO_CJK);
   // 预期 2：提交门禁缺口行整行无中文残段（句式前半已有词条，缺陷现状「尚缺」清单里
   // 「README.md（未总结）、…」状态词残留）
   await f_assertNoCjk(f.page.locator('.bld-docs-gate'), null, 'BUG-20261208-001 SC-07：提交门禁缺口行应整行显示英文');
