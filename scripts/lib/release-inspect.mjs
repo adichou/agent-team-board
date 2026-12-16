@@ -24,10 +24,11 @@ function f_refExists(root, ref) {
 
 /* ---------- 清单对比（SPEC-17 / SPEC-18） ---------- */
 
-// 私有：配置变更——项目配置类文件：根清单与锁文件、插件清单、宿主钩子配置。
+// 私有：配置变更——项目配置类文件：根清单与锁文件、插件清单（各宿主）、宿主钩子配置。
 const f_isConfigPath = (p) => [
   'package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.mcp.json', 'hooks/hooks.json',
   '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json', '.zcode-plugin/plugin.json',
+  '.codex-plugin/plugin.json',
 ].includes(p);
 
 // 私有：公开接口变更——对外暴露的接口有变化的文件：命令入口（commands/）、CLI 入口脚本、
@@ -35,9 +36,11 @@ const f_isConfigPath = (p) => [
 const f_isApiPath = (p) => p.startsWith('commands/') || p === 'scripts/atb.mjs' || /^API[^/]*\.md$/i.test(p);
 
 // 私有：产品文档变更——根目录发布文档（README / GUIDE / FEATURES / CHANGELOG / AGENTS /
-// DESIGN / LICENSE 及其语言变体）与 SKILL 文档（skills/ 下随包发布的说明）。
+// DESIGN / LICENSE 及其语言变体）与 SKILL 文档（根目录 skills/ 与随插件分发的 plugin/skills/
+// 下随包发布的说明）。
 const f_isDocsPath = (p) => /^(README|GUIDE|FEATURES|CHANGELOG|AGENTS|DESIGN|LICENSE)(?:_[A-Za-z]{2,5}(?:-[A-Za-z]{2,4})?)?\.md$/.test(p)
-  || p.startsWith('skills/');
+  || p.startsWith('skills/')
+  || p.startsWith('plugin/skills/');
 
 // 私有：单路径归类；三类都不命中返回 null（不列入对比）。
 function f_classifyPath(p) {
