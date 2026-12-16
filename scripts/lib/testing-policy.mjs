@@ -66,6 +66,16 @@ function f_buildTestingPolicyDoc(settings, meta = {}) {
     lines.push('  - 门禁按 covered === total 实际计数判定，不按四舍五入显示值；报告缺失 / 过期 / 未知时拒绝完成');
   }
   lines.push('');
+  lines.push('## 测试运行器：TypeScript 用例（.ts，REQ-20261216-009）');
+  lines.push('');
+  lines.push('- 发现范围：项目约定测试目录 scripts/tests/ 与任务设置「测试运行器 → 测试目录」声明目录下的 .ts 测试文件；具名 test()/it() 用例可用 code-ref-js 引用块登记、在看板定位展示与运行。测试目录只决定发现范围，不改变运行器选择');
+  lines.push('- 运行器默认推断：项目清单（package.json 的 dependencies 或 devDependencies）声明 tsx 时，.ts 用例按 `node --import tsx --test` 执行（单条运行带 --test-name-pattern 精确匹配，执行目录为项目根）');
+  lines.push('- 显式配置：任务设置「测试运行器」分区的「TypeScript 测试命令」字段（testing.tsTestCommand，如 `node --import tsx --test`）优先于清单推断；留空保存即清除声明、跟随推断');
+  lines.push('- 缺 tsx 的排查：显式声明与清单推断都不可用时，.ts 用例按「无法运行」处理——单条运行明确报错、关联复验与确认复验据实记录失败原因（都点名 tsx 与受影响文件，不执行命令，看板不代项目安装依赖）。排查步骤：核对 package.json 是否声明 tsx（dependencies / devDependencies）；未声明时在项目内自行安装（如 npm install tsx --save-dev），或在任务设置显式声明可用的 TypeScript 测试命令');
+  lines.push('- 全量与按文件的区别：全量 npm test 按项目 scripts.test 脚本原样执行（依赖项目自带工具链）；看板按文件执行只针对登记用例（单条运行精确选中一条用例，关联复验 / 确认复验按文件分组），命令形态见上');
+  lines.push('- 实际支持范围（如实记录）：单条运行支持 .ts 具名用例；关联复验（合回前验证 / 合回后复验 / 失败重跑）与确认复验支持 .ts；覆盖率报告暂不支持 .ts 用例的运行与统计');
+  lines.push('- 技术栈接入指南（如何接入一门新语言）对 TypeScript 的执行链路衔接本节与 REQ-20261216-009');
+  lines.push('');
   lines.push('## 始终有效的既有规则（不随开关解除）');
   lines.push('');
   lines.push('- 测试冻结与全量测试通过门禁持续执行；本项目更严格的人工规则继续有效');

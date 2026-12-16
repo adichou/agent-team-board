@@ -282,11 +282,14 @@ const f_cloneDevelopmentTesting = (dt) => JSON.parse(JSON.stringify(dt));
 //   testing: { testDirs: ['Tests/AppTests', ...],          // 测试目录（仓库根相对路径，收口分组与复验范围共用）
 //              swiftTargets: ['AppTests', ...],            // Swift 测试 target（数组）
 //              scheme: '', destination: '', pythonCommand: 'python3' }
-const TESTING_FIELD_MAX = { scheme: 120, destination: 200, pythonCommand: 120 };
+// REQ-20261216-009：tsTestCommand（TypeScript 测试命令，字符串，如 `node --import tsx --test`）——
+// .ts 用例运行器的显式声明，优先于清单推断（package.json 声明 tsx → 默认形态）；留空 = 清除声明、
+// 跟随推断。
+const TESTING_FIELD_MAX = { scheme: 120, destination: 200, pythonCommand: 120, tsTestCommand: 200 };
 const TESTING_LIST_MAX = 50;
 
 function f_defaultTesting() {
-  return { testDirs: [], swiftTargets: [], scheme: '', destination: '', pythonCommand: 'python3' };
+  return { testDirs: [], swiftTargets: [], scheme: '', destination: '', pythonCommand: 'python3', tsTestCommand: '' };
 }
 
 // 列表字段归一：只保留非空字符串并去首尾空白，截断到上限。

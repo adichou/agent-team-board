@@ -3,15 +3,20 @@
 // 紧邻方法级注释；不执行、不导入目标模块。定位方式：
 //   - JS：espree AST（函数声明 / 类方法与字段 / 对象方法与函数值属性 / 变量绑定函数 /
 //     test()/it() 具名回调注册——注册形态返回实际用例名并标记可运行）；
+//   - TypeScript（REQ-20261216-009）：官方 typescript 解析器 AST（依赖引入，License Apache-2.0，
+//     见条目 licenses.md），定位形态与 JS 一致（含 .ts 文件里 test()/it() 具名回调注册——
+//     interface / 类型标注 / import type 等 TS 语法不再报解析失败）；引用块仍用 code-ref-js
+//     围栏（lang 'js'），按扩展名 .ts 分派到 TS 解析；
 //   - Java / Swift：注释与字符串感知的结构掩码扫描 + 括号深度配对（无白名单内 npm 解析器可用，
 //     自研结构扫描；Swift 块注释支持嵌套、三引号字符串按整体跳过）。
 // 目标必须唯一：0 个报「未找到方法」、多个报「方法不唯一」，不任取第一处；歧义与缺失只影响
 // 当前引用块（调用方按块展示错误），不抛异常。
 import { parse as espreeParse } from 'espree';
+import ts from 'typescript';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 
-const LANG_EXTS = { js: ['.js', '.mjs', '.cjs'], java: ['.java'], swift: ['.swift'] };
+const LANG_EXTS = { js: ['.js', '.mjs', '.cjs', '.ts'], java: ['.java'], swift: ['.swift'] };
 const MAX_BYTES = 2 * 1024 * 1024;
 
 // 方法引用解析主入口。恒返回结果对象（ok + 载荷 / ok:false + error），不抛异常。
@@ -34,7 +39,9 @@ export function i_resolveCaseRef({ root, path: rel, method, lang }) {
   }
   const ext = path.extname(abs).toLowerCase();
   if (!LANG_EXTS[lang].includes(ext)) return { ok: false, error: `扩展名与语言不符：${rel}（${lang}）` };
-  const parsed = lang === 'js' ? f_resolveJs(source, method) : f_resolveStructured(source, method, lang);
+  const parsed = lang === 'js'
+    ? (ext === '.ts' ? f_resolveTs(source, method) : f_resolveJs(source, method))
+    : f_resolveStructured(source, method, lang);
   if (parsed.error) return { ok: false, error: parsed.error };
   const comment = f_adjacentComment(source, parsed.comments, parsed.start);
   const methodText = source.slice(parsed.start, parsed.end);
@@ -270,6 +277,106 @@ function f_firstLine(text) {
   const s = String(text ?? '');
   const cut = s.indexOf('\n');
   return cut === -1 ? s : s.slice(0, cut);
+}
+
+// ---------- TypeScript（官方 typescript 解析器 AST，REQ-20261216-009） ----------
+
+// 内部：包内协作——TypeScript 测试文件里的具名用例清单（登记检查用，与 f_casesOf 同一口径）：
+// test()/it() 及其修饰形式（test.skip / test.todo）且首参为字符串字面量；回调具名时带回方法名。
+// 解析失败（真实 TS 语法错误）返回 ok:false，调用方按「无法按用例区分」处理，不猜测、不拦截。
+export function i_tsTestCases(source) {
+  const sf = ts.createSourceFile('case.ts', String(source ?? ''), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  if ((sf.parseDiagnostics || []).length) return { ok: false, cases: [] };
+  const cases = [];
+  const f_visit = (node) => {
+    if (ts.isCallExpression(node) && f_tsIsTestCallee(node.expression)) {
+      const first = node.arguments[0];
+      if (first && ts.isStringLiteralLike(first) && first.text.trim()) {
+        const callback = node.arguments.find((a) => ts.isFunctionExpression(a));
+        cases.push({ title: first.text, method: callback && callback.name ? callback.name.text : null });
+      }
+    }
+    ts.forEachChild(node, f_visit);
+  };
+  f_visit(sf);
+  return { ok: true, cases };
+}
+
+// 私有：test()/it() 调用形态判定（与 JS 侧同口径：直接调用 + skip / todo 修饰形式）。
+function f_tsIsTestCallee(expression) {
+  if (ts.isIdentifier(expression)) return expression.text === 'test' || expression.text === 'it';
+  if (ts.isPropertyAccessExpression(expression)) {
+    return ts.isIdentifier(expression.expression) && ['test', 'it'].includes(expression.expression.text)
+      && ['skip', 'todo'].includes(expression.name.text);
+  }
+  return false;
+}
+
+// 私有：声明名取文本（标识符与字符串 / 数字字面量名；计算属性名与私有名不参与匹配，
+// 与 JS 侧 f_keyName 口径一致）。
+function f_tsNameText(name) {
+  if (!name) return null;
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) return name.text;
+  return null;
+}
+
+// 私有：名字命中的声明形态归类（与 JS 侧 f_resolveJs 的 found kinds 一致）：函数声明 / 类方法
+// 与访问器 → 'decl'；类属性 / 对象属性带函数值 → 'prop'；变量绑定函数 → 'var'。其余返回 null。
+function f_tsDeclKind(node, method) {
+  if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)
+    || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node))
+    && !ts.isComputedPropertyName(node.name)
+    && f_tsNameText(node.name) === method) return 'decl';
+  if ((ts.isPropertyDeclaration(node) || ts.isPropertyAssignment(node))
+    && !ts.isComputedPropertyName(node.name)
+    && f_tsNameText(node.name) === method
+    && node.initializer && (ts.isFunctionExpression(node.initializer) || ts.isArrowFunction(node.initializer))) return 'prop';
+  if (ts.isVariableDeclaration(node)
+    && f_tsNameText(node.name) === method
+    && node.initializer && (ts.isFunctionExpression(node.initializer) || ts.isArrowFunction(node.initializer))) return 'var';
+  return null;
+}
+
+// 私有：TypeScript 方法源码解析（i_resolveCaseRef 的 .ts 分派）。解析形态与定位语义同
+// f_resolveJs：唯一命中；test()/it() 注册形态返回首参字符串用例名并标记可运行；返回
+// start / end 偏移与可见注释（紧邻注释提取共用），解析失败与未命中 / 不唯一返回 error。
+function f_resolveTs(source, method) {
+  const sf = ts.createSourceFile('case.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const diagnostics = sf.parseDiagnostics || [];
+  if (diagnostics.length) {
+    return { error: `源码解析失败：${f_firstLine(ts.flattenDiagnosticMessageText(diagnostics[0].messageText, '\n'))}` };
+  }
+  const comments = [];
+  const seen = new Set();
+  const f_collect = (node) => {
+    for (const range of ts.getLeadingCommentRanges(sf.text, node.getFullStart()) ?? []) {
+      if (!seen.has(range.pos)) { seen.add(range.pos); comments.push({ start: range.pos, end: range.end }); }
+    }
+    for (const range of ts.getTrailingCommentRanges(sf.text, node.end) ?? []) {
+      if (!seen.has(range.pos)) { seen.add(range.pos); comments.push({ start: range.pos, end: range.end }); }
+    }
+  };
+  const found = [];
+  const f_visit = (node) => {
+    f_collect(node);
+    if (ts.isCallExpression(node) && f_tsIsTestCallee(node.expression)) {
+      const callback = node.arguments.find((a) => ts.isFunctionExpression(a) && a.name && a.name.text === method);
+      if (callback) found.push({ node, kind: 'test' });
+    }
+    const kind = f_tsDeclKind(node, method);
+    if (kind) found.push({ node, kind });
+    ts.forEachChild(node, f_visit);
+  };
+  f_visit(sf);
+  if (!found.length) return { error: `未找到方法：${method}` };
+  if (found.length > 1) return { error: `方法不唯一：${method}（${found.length} 处）` };
+  const { node, kind } = found[0];
+  const i_start = node.getStart(sf);
+  let end = node.end;
+  if (kind === 'test' && source[end] === ';') end += 1;
+  const first = kind === 'test' ? node.arguments[0] : null;
+  const caseName = first && ts.isStringLiteralLike(first) && first.text.trim() ? first.text : null;
+  return { start: i_start, end, comments, caseName, runnable: caseName != null };
 }
 
 // ---------- Java / Swift（结构掩码扫描） ----------

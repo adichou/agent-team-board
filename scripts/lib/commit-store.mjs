@@ -62,6 +62,20 @@ export function i_declaredSwiftTargets(projectRoot) {
   }
 }
 
+// 内部：包内协作——读取项目任务设置 testing 分区声明的 TypeScript 测试命令（REQ-20261216-009：
+// 合回验证与确认复验的 TS 运行器显式声明来源，优先于清单推断；解析不出或设置不可读时返回空串
+// ——跟随清单推断）。与合回验证的 testDirs / swiftTargets 同一读取口径。
+export function i_declaredTsTestCommand(projectRoot) {
+  try {
+    const dataDir = i_dataDirFrom(projectRoot);
+    if (!dataDir) return '';
+    const cmd = i_loadTaskSettings(dataDir).testing.tsTestCommand;
+    return typeof cmd === 'string' ? cmd.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
 const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));

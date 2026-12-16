@@ -47,6 +47,19 @@ function f_projectSwiftTesting(root) {
   }
 }
 
+// 私有：项目声明的 TypeScript 测试命令（任务设置 testing.tsTestCommand，REQ-20261216-009；
+// 单条运行入口与合回验证 / 确认复验同一读取口径；设置不可读回空串——跟随清单推断）。
+function f_projectTsTestCommand(root) {
+  try {
+    const dataDir = i_dataDirFrom(root);
+    if (!dataDir) return '';
+    const cmd = i_loadTaskSettings(dataDir).testing.tsTestCommand;
+    return typeof cmd === 'string' ? cmd.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
 function f_sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(obj));
@@ -119,9 +132,11 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
         path: body.path,
         method: body.method,
         // REQ-20261203-001：显式「运行整个文件」操作按文件类型选运行器；Python 命令取项目声明；
-        // Swift 目标推导声明取任务设置 testing 分区（BUG-20261215-018）
+        // Swift 目标推导声明取任务设置 testing 分区（BUG-20261215-018）；REQ-20261216-009：
+        // TypeScript 运行器声明取任务设置 testing 分区（单跑与合回验证 / 确认复验同源）
         wholeFile: body.wholeFile === true,
         pythonCommand: f_projectPythonCommand(root),
+        tsTestCommand: f_projectTsTestCommand(root),
         ...f_projectSwiftTesting(root),
       });
       if (!result.ok) {

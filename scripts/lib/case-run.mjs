@@ -9,6 +9,7 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef, i_swiftTestMethods } from './case-source.mjs';
 import { i_swiftCaseExecuted, i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';
+import { i_tsTestRunnerOf } from './ts-cases.mjs';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
@@ -37,9 +38,12 @@ function f_unescapeTapName(text) {
 // JS 口径，精确运行严格优于整文件）。Swift 用例（BUG-20261215-018）复用合回验证既有装配：
 // 单跑先经引用解析定位方法（失败不执行命令），按目标推导与字面量实参执行 swift test --filter；
 // 整文件跑按文件枚举全部测试方法逐方法一条命令。
-// 运行当前用例。返回 ok:true 的结构化结果（passed 判定、退出结果、输出与命令），或 ok:false
-//（目标解析失败 / 方法无法对应 Node 用例——此时不执行任何命令）。deps 供测试注入替身
-//（testDirs / swiftTargets 为任务设置 testing 分区声明，供 Swift 目标推导）。
+// REQ-20261216-009 TypeScript 用例（.ts）：经引用解析定位具名用例（解析装配与 JS 同源），
+// 运行器按 ts-cases 的唯一装配推导——任务设置显式声明（deps.tsTestCommand）优先，清单声明
+// tsx 时按默认形态 `node --import tsx --test` 执行（保留 --test-name-pattern 过滤参数，项目根
+// 执行，TAP 判定口径不变）；缺加载器时按「无法运行」明确报错（点名 tsx 与受影响文件）、不执行
+// 任何命令；整文件跑同运行器不带过滤参数。deps 供测试注入替身（testDirs / swiftTargets /
+// tsTestCommand 为任务设置 testing 分区声明，供 Swift 目标推导与 TS 运行器装配）。
 export async function i_runCase({ root, path: rel, method, wholeFile = false }, deps = {}) {
   const spawnFn = deps.spawn || ((...args) => liteChildProcess.spawn(...args));
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -66,8 +70,25 @@ export async function i_runCase({ root, path: rel, method, wholeFile = false }, 
     return { ok: false, phase: 'runnable', error: '方法无法对应到 Node 测试用例（缺少具名 test()/it() 注册）' };
   }
   const pattern = `^${f_escapeRegExp(resolved.caseName)}$`;
-  const command = `node --test --test-name-pattern ${pattern} ${abs}`;
-  return await new Promise((resolve) => {
+  if (ext === '.ts') {
+    const runner = i_tsTestRunnerOf(root, { tsTestCommand: deps.tsTestCommand });
+    if (!runner.available) {
+      return { ok: false, phase: 'loader', error: `${runner.error}。受影响文件：${rel}` };
+    }
+    const baseArgs = wholeFile ? [...runner.args] : [...runner.args, '--test-name-pattern', pattern];
+    return f_spawnNodeTest({ root, command: runner.command, baseArgs, target: abs, caseName: wholeFile ? method : resolved.caseName, pattern: wholeFile ? null : pattern, timeoutMs, timers, spawnFn, started });
+  }
+  return f_spawnNodeTest({ root, command: 'node', baseArgs: ['--test', '--test-name-pattern', pattern], target: abs, caseName: resolved.caseName, pattern, timeoutMs, timers, spawnFn, started });
+}
+
+// 私有：node --test 精确单用例执行（JS 与 TS 共用同一执行与 TAP 判定装配）：baseArgs 承载
+// 运行器形态差异（JS 为 --test --test-name-pattern；TS 前置加载器实参），argv 直传不经 shell，
+// cwd 为项目根；通过判定 = 退出码 0 且 stdout 顶层 TAP 存在名称精确相等的 ok 行、无 SKIP/TODO
+// 指令（wholeFile 整文件形态没有单用例匹配语义，按退出码据实判定）。
+function f_spawnNodeTest({ root, command, baseArgs, target, caseName, pattern, timeoutMs, timers, spawnFn, started }) {
+  const args = [...baseArgs, target];
+  const commandText = [command, ...args].join(' ');
+  return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -77,9 +98,9 @@ export async function i_runCase({ root, path: rel, method, wholeFile = false }, 
     let done = false;
     let child;
     try {
-      child = spawnFn('node', ['--test', '--test-name-pattern', pattern, abs], { cwd: root, env: f_childEnv() });
+      child = spawnFn(command, args, { cwd: root, env: f_childEnv() });
     } catch (e) {
-      resolve(f_result({ passed: false, caseName: resolved.caseName, pattern, command, started, spawnError: f_errText(e) }));
+      resolve(f_result({ passed: false, caseName, pattern, command: commandText, started, spawnError: f_errText(e) }));
       return;
     }
     const timer = timers.set(() => {
@@ -91,8 +112,8 @@ export async function i_runCase({ root, path: rel, method, wholeFile = false }, 
       if (done) return;
       done = true;
       timers.clear(timer);
-      const passed = exitCode === 0 && spawnError == null && !timedOut && f_tapPassed(stdout, resolved.caseName);
-      resolve(f_result({ passed, exitCode, signal, caseName: resolved.caseName, pattern, command, stdout, stderr, started, timedOut, spawnError }));
+      const passed = exitCode === 0 && spawnError == null && !timedOut && (pattern == null || f_tapPassed(stdout, caseName));
+      resolve(f_result({ passed, exitCode, signal, caseName, pattern, command: commandText, stdout, stderr, started, timedOut, spawnError }));
     };
     if (child.stdout && typeof child.stdout.on === 'function') child.stdout.on('data', (c) => { stdout += String(c); });
     if (child.stderr && typeof child.stderr.on === 'function') child.stderr.on('data', (c) => { stderr += String(c); });

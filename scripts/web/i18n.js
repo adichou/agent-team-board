@@ -862,6 +862,9 @@ const EN = {
   'scheme（可选）': 'Scheme (optional)',
   'destination（可选）': 'Destination (optional)',
   'Python 命令': 'Python command',
+  // REQ-20261216-009 测试运行器分区新增 TypeScript 测试命令字段与推断说明
+  'TypeScript 测试命令（可选）': 'TypeScript test command (optional)',
+  '留空按项目清单推断（声明 tsx 时为 node --import tsx --test）；缺 tsx 时用例按无法运行处理并提示排查': 'Leave empty to infer from the project manifest (node --import tsx --test when tsx is declared); without tsx, TypeScript cases are reported as not runnable with troubleshooting hints',
   '已保存测试运行器设置': 'Test runner settings saved',
   '运行整个文件': 'Run whole file',
   '已取消，项目列表未变更。': 'Cancelled; the project list is unchanged.',

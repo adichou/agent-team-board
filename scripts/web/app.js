@@ -7661,7 +7661,8 @@ function f_litenviModeSettingsHtml() {
 }
 
 // REQ-20261203-001 「测试运行器」分区块（与批量任务分区并列）：项目声明的测试目录、可选的
-// Swift target / scheme / destination 与 Python 命令。自动推断不出测试位置时复验按此声明执行；
+// Swift target / scheme / destination 与 Python 命令；REQ-20261216-009 起另有可选的 TypeScript
+// 测试命令（留空跟随项目清单 tsx 推断）。自动推断不出测试位置时复验按此声明执行；
 // 字段值取任务设置 testing 分区（服务端恒回归一形态，缺省 Python 命令为 python3）。
 function f_testRunnerSettingsHtml() {
   const t = (state.tasks.settings && state.tasks.settings.testing) || {};
@@ -7686,6 +7687,10 @@ function f_testRunnerSettingsHtml() {
       </label>
       <label class="field">Python 命令
         <input id="trtPython" value="${val('pythonCommand', 'python3')}" placeholder="python3" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">TypeScript 测试命令（可选）
+        <input id="trtTsTestCommand" value="${val('tsTestCommand')}" placeholder="node --import tsx --test" autocomplete="off" spellcheck="false">
+        <span class="muted small">留空按项目清单推断（声明 tsx 时为 node --import tsx --test）；缺 tsx 时用例按无法运行处理并提示排查</span>
       </label>
       <div class="dep-toolbar">
         <button type="button" class="btn primary" id="trtSave">保存</button>
@@ -7959,7 +7964,7 @@ function f_bindSettingsView(view) {
     (text) => { if (tsStatus) tsStatus.textContent = text; }, (busy) => { tsSave.disabled = busy; tsSave.textContent = busy ? '保存中…' : '保存'; }));
   // REQ-20261203-001 「测试运行器」分区：编辑未保存提示 + 保存（testing 分区局部提交，失败保留输入可重试）
   const trtStatus = view.querySelector('#trtStatus'), trtSave = view.querySelector('#trtSave');
-  for (const id of ['#trtDirs', '#trtSwiftTargets', '#trtScheme', '#trtDestination', '#trtPython']) {
+  for (const id of ['#trtDirs', '#trtSwiftTargets', '#trtScheme', '#trtDestination', '#trtPython', '#trtTsTestCommand']) {
     view.querySelector(id)?.addEventListener('input', () => { if (trtStatus) trtStatus.textContent = '有未保存的更改'; });
   }
   trtSave?.addEventListener('click', async () => {
@@ -7969,6 +7974,8 @@ function f_bindSettingsView(view) {
       scheme: (view.querySelector('#trtScheme')?.value || '').trim(),
       destination: (view.querySelector('#trtDestination')?.value || '').trim(),
       pythonCommand: (view.querySelector('#trtPython')?.value || '').trim() || 'python3',
+      // REQ-20261216-009：TypeScript 测试命令（可选），留空保存即清除声明、跟随清单推断
+      tsTestCommand: (view.querySelector('#trtTsTestCommand')?.value || '').trim(),
     };
     trtSave.disabled = true;
     trtSave.textContent = '保存中…';

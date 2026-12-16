@@ -2,12 +2,13 @@
 // 条目 test-cases.md（存量名 testcase.md 沿用），否则「测试用例」页签看不到、跑不了。本模块
 // 提供 atb report、批量 run receipt（reported）与 atb report --dry-run 共用的同一判定，避免
 // 三处口径走样。判定边界（README SPEC-03/04/06）：
-//   · 只看**现在有未提交改动**的测试文件：Node 项目看 scripts/tests/ 下的 JS 文件；SwiftPM
-//     项目（REQ-20261215-002）看 testing.testDirs 声明目录与 Tests/ 约定目录下的 .swift 文件
-//     （与开发收口提交范围对齐）；文件名带**其他**条目编号的专属文件不属本单，不检查；
-//     不带编号或多条目共用的文件属于本单。
+//   · 只看**现在有未提交改动**的测试文件：Node 项目看 scripts/tests/ 下的 JS 文件与 .ts 文件
+//     （REQ-20261216-009：TypeScript 测试文件，scripts/tests/ 与 testing.testDirs 声明目录，
+//     解析装配与登记引用同一事实源）；SwiftPM 项目（REQ-20261215-002）看 testing.testDirs
+//     声明目录与 Tests/ 约定目录下的 .swift 文件（与开发收口提交范围对齐）；文件名带**其他**
+//     条目编号的专属文件不属本单，不检查；不带编号或多条目共用的文件属于本单。
 //   · 「开发新增的用例」= 对照开发开始基线（test-baseline.mjs，认领时留存的测试文件内容），
-//     现在有、基线里没有的用例（JS 按 test()/it() 字符串标题对比，与代码检视报告同口径；
+//     现在有、基线里没有的用例（JS 与 TS 按 test()/it() 字符串标题对比，与代码检视报告同口径；
 //     Swift 按方法名对比——基线留存范围是 scripts/tests，工作区新增或改动的 Swift 测试文件
 //     里的方法全部对照登记清单，宁可多拦不漏放）；开发开始时不存在的文件，其中用例全部算
 //     开发新增。
@@ -24,8 +25,9 @@ import { parse as f_espreeParse } from 'espree';
 import { i_projectRootOfBoard, i_resolveItemDir } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_isTestFilePath, i_loadTestBaseline } from './test-baseline.mjs';
-import { i_resolveCaseRef, i_swiftTestMethods } from './case-source.mjs';
+import { i_resolveCaseRef, i_swiftTestMethods, i_tsTestCases } from './case-source.mjs';
 import { i_isSwiftTestFilePath } from './swift-cases.mjs';
+import { i_isTsTestFilePath } from './ts-cases.mjs';
 import { i_workingTreeSnapshot } from './git-flow.mjs';
 import { i_readWorktree, i_worktreeItemDirOf } from './worktree.mjs';
 
@@ -33,6 +35,7 @@ import { i_readWorktree, i_worktreeItemDirOf } from './worktree.mjs';
 const f_CASE_MODIFIERS = new Set(['skip', 'todo', 'only', 'concurrent']);
 const f_JS_RE = /\.(mjs|cjs|js)$/i;
 const f_SWIFT_RE = /\.swift$/i;
+const f_TS_RE = /\.ts$/i;
 // 文件名里的条目编号标记（AGENTS.md 约定 <前缀>-<单号小写>.test.mjs）
 const f_ITEM_ID_RE = /-(req|bug)-(\d{8}-\d{3,})\./g;
 // 用例文档里 code-ref-js / code-ref-swift 围栏（与 refine-verification 同一正则，保证原文比对逐字一致）
@@ -185,6 +188,7 @@ function f_blockedText(unregistered) {
 
 // 私有：工作区（或项目根）scripts/tests/ 下带本条目编号的现存测试文件——无基线排查（SPEC-06）
 // 的检查范围：无基线时分不出开发新增，只能按条目专属文件列出可疑用例，由人决定是否补登记。
+// REQ-20261216-009：TypeScript 测试文件（.ts）同样纳入（发现范围与登记解析同一口径）。
 function f_itemTestFiles(root, itemId) {
   const testRoot = path.join(root, 'scripts', 'tests');
   const files = [];
@@ -198,7 +202,7 @@ function f_itemTestFiles(root, itemId) {
     for (const entry of entries) {
       const abs = path.join(dir, entry.name);
       if (entry.isDirectory()) f_walk(abs);
-      else if (entry.isFile() && f_JS_RE.test(entry.name)) {
+      else if (entry.isFile() && (f_JS_RE.test(entry.name) || f_TS_RE.test(entry.name))) {
         const rel = f_normRel(path.relative(root, abs));
         if (rel.toLowerCase().includes(`-${String(itemId).toLowerCase()}.`)) files.push(rel);
       }
@@ -206,6 +210,13 @@ function f_itemTestFiles(root, itemId) {
   };
   f_walk(testRoot);
   return files.sort();
+}
+
+// 私有：测试脚本用例清单按语言分派（REQ-20261216-009）：.ts 走 TypeScript 解析
+//（i_tsTestCases，具名回调形态与 f_casesOf 同口径），其余 JS 走 espree。解析失败统一返回
+// ok:false，调用方按「无法按用例区分」处理，不猜测、不拦截。
+function f_casesOfPath(rel, source) {
+  return f_TS_RE.test(rel) ? i_tsTestCases(source) : f_casesOf(source);
 }
 
 // 内部：包内协作——用例登记检查的统一判定，三个调用点（atb report、批量 run receipt、
@@ -245,7 +256,7 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, liten
     const registered = f_registeredKeys(root, blocks);
     const unregistered = [];
     for (const rel of f_itemTestFiles(root, itemId)) {
-      const parsed = f_casesOf(fs.readFileSync(path.join(root, rel), 'utf8'));
+      const parsed = f_casesOfPath(rel, fs.readFileSync(path.join(root, rel), 'utf8'));
       if (!parsed.ok) continue; // 解析失败：无法按用例区分，不猜测
       for (const c of parsed.cases) {
         if (!registered.has(`${rel}\u0000${c.title}`)) unregistered.push({ path: rel, title: c.title, method: c.method });
@@ -267,7 +278,9 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, liten
   const snapshot = i_workingTreeSnapshot(root);
   const dirtyTestFiles = snapshot
     ? Object.keys(snapshot.entries)
-      .filter((p) => ((i_isTestFilePath(p) && f_JS_RE.test(p)) || (f_SWIFT_RE.test(p) && i_isSwiftTestFilePath(p, testDirs))) && f_inScope(p, itemId))
+      .filter((p) => ((i_isTestFilePath(p) && (f_JS_RE.test(p) || f_TS_RE.test(p)))
+        || (f_SWIFT_RE.test(p) && i_isSwiftTestFilePath(p, testDirs))
+        || (f_TS_RE.test(p) && i_isTsTestFilePath(p, testDirs))) && f_inScope(p, itemId))
       .sort()
     : [];
   for (const rel of dirtyTestFiles) baseline.contentOf(rel);
@@ -289,8 +302,8 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, liten
       }
       continue;
     }
-    const beforeTitles = new Set((before == null ? { ok: true, cases: [] } : f_casesOf(before)).cases.map((c) => c.title));
-    const parsed = f_casesOf(after);
+    const beforeTitles = new Set((before == null ? { ok: true, cases: [] } : f_casesOfPath(rel, before)).cases.map((c) => c.title));
+    const parsed = f_casesOfPath(rel, after);
     if (!parsed.ok) continue; // 解析失败：无法按用例区分，不猜测、不拦截
     for (const c of parsed.cases) {
       if (!beforeTitles.has(c.title)) added.push({ path: rel, title: c.title, method: c.method, registered: registered.has(`${rel}\u0000${c.title}`) });

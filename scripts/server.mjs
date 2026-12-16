@@ -2606,8 +2606,10 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
         // REQ-20261110-002：只跑本单涉及用例——确认闭环现算的测试文件列表经 testFiles 透传
         // （执行器按文件类型分组选运行器；无涉及用例时执行器自行 skipped）
         testFiles,
-        // REQ-20261203-001：Python 运行命令取项目任务设置声明（缺省 python3）
+        // REQ-20261203-001：Python 运行命令取项目任务设置声明（缺省 python3）；
+        // REQ-20261216-009：TypeScript 测试命令取项目任务设置声明（留空跟随清单 tsx 推断）
         pythonCommand: i_loadTaskSettings(dataDir).testing.pythonCommand,
+        tsTestCommand: i_loadTaskSettings(dataDir).testing.tsTestCommand,
       });
       const onStage = (stage) => touch({ stage });
       let r;

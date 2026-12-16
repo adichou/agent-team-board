@@ -29,6 +29,7 @@ import { i_clearStaleIndexLock, i_isIndexLockConflict, i_probeIndexLock } from '
 import { i_mergeBackAsync, i_readWorktree } from './worktree.mjs';
 import { i_declaredTestDirs, i_isTestPath } from './commit-store.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
+import { i_tsTestRunnerOf } from './ts-cases.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 import {
   i_readConfirms, i_confirmOf, i_activeConfirmOf, i_saveConfirmRecord, i_archiveConfirmRecord,
@@ -290,16 +291,21 @@ function f_createTestCaseTracker(onTestCase) {
 // testing.testDirs 声明目录）内的 `.mjs`/`.js`/`.cjs` 直连 `node --test <文件…>`（现状不变）；
 // `.py` 用声明的 Python 命令逐文件执行（默认 python3）；`.swift` 在 SwiftPM 工程
 //（根目录有 Package.swift 且可从路径推断 Tests/<目标名>）用 `swift test --filter <目标>`，
-// 推断不出时按「跳过并说明」处理。测试范围外的本单涉及文件（如 .sh 脚本、文档）不执行、
+// 推断不出时按「跳过并说明」处理。REQ-20261216-009：`.ts` 文件按 ts-cases 唯一装配推导
+// TypeScript 运行器（tsTestCommand 显式声明优先、清单声明 tsx 按默认形态），整组一条
+// `<命令> <加载器实参> --test <文件…>` 在项目根执行，用例进度沿用 TAP 识别；缺加载器时
+// 按无法运行据实记录（原因点名 tsx 与受影响文件），不静默跳过、不伪装通过。
+// 测试范围外的本单涉及文件（如 .sh 脚本、文档）不执行、
 // 以 skippedFiles 列出文件与原因（不判失败、也不隐瞒）；没有任何可运行组时整单按 skipped
 // 跳过（原因口径不变）。各组依序执行，每组记录实际命令；任一组失败即停，结果对象的
 // cmd / exitCode / ok / tail / skipped 结构对调用方保持兼容，组级明细在 groups / skippedFiles。
-export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn, onTestCase, testFiles, pythonCommand = 'python3' } = {}) {
+export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn, onTestCase, testFiles, pythonCommand = 'python3', tsTestCommand = '' } = {}) {
   const files = [...new Set((Array.isArray(testFiles) ? testFiles : []).filter((file) => typeof file === 'string' && file))];
   const py = typeof pythonCommand === 'string' && pythonCommand.trim() ? pythonCommand.trim() : 'python3';
-  const { js, pyFiles, swiftFiles, skipped } = f_groupRunnerFiles(projectRoot, files);
+  const { js, tsFiles, tsRunner, pyFiles, swiftFiles, skipped } = f_groupRunnerFiles(projectRoot, files, tsTestCommand);
   const runs = [];
   if (js.length) runs.push({ runner: 'node', command: 'node', argv: ['--test', ...js], cmd: `node --test ${js.join(' ')}` });
+  for (const item of f_tsRuns(tsFiles, tsRunner)) runs.push(item);
   for (const file of pyFiles) runs.push({ runner: py, command: py, argv: [file], cmd: `${py} ${file}` });
   for (const item of f_swiftRuns(projectRoot, swiftFiles, skipped)) runs.push(item);
   if (!runs.length) {
@@ -338,12 +344,15 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
   })();
 }
 
-// 内部：包内协作——本单涉及文件按运行器分组（REQ-20261203-001）。测试范围（i_isTestPath：
-// scripts/tests/ 前缀或项目声明 testDirs）内按扩展名分 node / python / swift 三组；范围外的
-// 文件（文档、.sh 脚本等）不执行，逐个带原因记入 skipped。
-function f_groupRunnerFiles(projectRoot, files) {
+// 内部：包内协作——本单涉及文件按运行器分组（REQ-20261203-001；REQ-20261216-009 起 .ts 单列）。
+// 测试范围（i_isTestPath：scripts/tests/ 前缀或项目声明 testDirs）内按扩展名分 node /
+// typescript / python / swift 四组；.ts 组的运行器按 ts-cases 唯一装配推导（显式声明优先，
+// 清单 tsx 推断次之），推导不可用时该组文件逐个以「无法运行」原因记入 skipped（点名 tsx 与
+// 文件），不产生命令组；范围外的文件（文档、.sh 脚本等）不执行，逐个带原因记入 skipped。
+function f_groupRunnerFiles(projectRoot, files, tsTestCommand = '') {
   const testDirs = i_declaredTestDirs(projectRoot);
   const js = [];
+  const tsFiles = [];
   const pyFiles = [];
   const swiftFiles = [];
   const skipped = [];
@@ -354,11 +363,29 @@ function f_groupRunnerFiles(projectRoot, files) {
     }
     const ext = path.extname(p).toLowerCase();
     if (['.js', '.mjs', '.cjs'].includes(ext)) js.push(p);
+    else if (ext === '.ts') tsFiles.push(p);
     else if (ext === '.py') pyFiles.push(p);
     else if (ext === '.swift') swiftFiles.push(p);
     else skipped.push({ path: p, reason: `跳过：测试范围内的 ${ext || '无扩展名'} 文件没有对应运行器` });
   }
-  return { js, pyFiles, swiftFiles, skipped };
+  let tsRunner = null;
+  if (tsFiles.length) {
+    tsRunner = i_tsTestRunnerOf(projectRoot, { tsTestCommand });
+    if (!tsRunner.available) {
+      for (const p of tsFiles) skipped.push({ path: p, reason: `无法运行：${tsRunner.error}。受影响文件：${p}` });
+      tsRunner = null;
+      tsFiles.length = 0;
+    }
+  }
+  return { js, tsFiles, tsRunner, pyFiles, swiftFiles, skipped };
+}
+
+// 私有：TypeScript 用例组的运行命令（REQ-20261216-009）：整组一条
+// `<命令> <加载器实参> --test <文件…>`，与 JS 组的多文件单命令形态同构，执行目录为项目根。
+function f_tsRuns(tsFiles, tsRunner) {
+  if (!tsFiles.length || !tsRunner) return [];
+  const argv = [...tsRunner.args, ...tsFiles];
+  return [{ runner: tsRunner.command, command: tsRunner.command, argv, cmd: `${tsRunner.command} ${argv.join(' ')}` }];
 }
 
 // 内部：包内协作——Swift 用例的运行命令（REQ-20261203-001）。SwiftPM 工程（根目录有
