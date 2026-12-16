@@ -1029,10 +1029,13 @@ const ATBBuild = (() => {
   }
 
   // 已发布只读锁（保留发布续跑豁免：查询 / 验证 / 重试发布入口不受锁限制）。
+  // 只列已发布版本自身作用域内的写操作控件；「＋ 新建版本」全局通道（#bldNewBtn /
+  // #bldCreateBtn / #bldNewVersion）不在任何版本卡片内，是全局操作，选中已发布版本时
+  // 必须保持可用，不得列入本清单（BUG-20261216-016）。
   // REQ-20261216-015：「详情」（[data-goto-item]）是查看入口，不进本写锁清单——已发布版本仍可点开条目详情。
   const PUBLISHED_READ_ONLY = '已发布，版本计划仅可查看；如需调整请新建版本';
   const VERSION_WRITE_CONTROLS = [
-    '#bldEditInfo', '[data-ver-delete]', '#bldDeleteGo', '#bldNewBtn', '#bldCreateBtn', '#bldNewVersion',
+    '#bldEditInfo', '[data-ver-delete]', '#bldDeleteGo',
     '[data-rel-start]', '[data-diff-file]', '[data-diff-retry]',
   ].join(',');
   function controlVersion(i_el) {
