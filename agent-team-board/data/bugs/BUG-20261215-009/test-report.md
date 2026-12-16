@@ -39,8 +39,21 @@ ok 9 - SC-09 登录命令失败如实展示报错并提示终端登录
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:10:21.874Z · /Users/adichou/Documents/src/agent-team-board · cdeb11ccb476279629cb5f8d2a4f8fda60702665 · `node --test --test-name-pattern ^(?:SC-01 已登录时检查通过且确认窗展示账号名|SC-02 未登录时自动检查拦住发布并给出登录入口|SC-03 登录态查询未能确认时标注结果且不阻断确认|SC-04 失效token的404被拒定性为凭证失效并给出登录入口|SC-05 未登录的ENEEDAUTH被拒同样定性为凭证失效|SC-06 登录npm面板展示网址登录成功展示账号且网址不落盘|SC-07 登录成功后重试只补npm一步并发布成功|SC-08 登录等待中取消回到失败终态且可再次登录|SC-09 登录命令失败如实展示报错并提示终端登录)$ scripts/tests/ui/build/publish-npm-auth-bug-20261215-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 未登录时自动检查拦住发布并给出登录入口
+ok 2 - SC-01 已登录时检查通过且确认窗展示账号名
+ok 3 - SC-03 登录态查询未能确认时标注结果且不阻断确认
+ok 4 - SC-04 失效token的404被拒定性为凭证失效并给出登录入口
+ok 5 - SC-05 未登录的ENEEDAUTH被拒同样定性为凭证失效
+ok 6 - SC-06 登录npm面板展示网址登录成功展示账号且网址不落盘
+ok 7 - SC-07 登录成功后重试只补npm一步并发布成功
+ok 8 - SC-08 登录等待中取消回到失败终态且可再次登录
+ok 9 - SC-09 登录命令失败如实展示报错并提示终端登录
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-009/1797379707444-9a7d5406`。
