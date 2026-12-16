@@ -47,8 +47,29 @@ ok 6 - SC-11 SwiftPM 调试开关走 swift package 联调
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T18:27:25.476Z · /Users/adichou/Documents/src/agent-team-board · 261a9209beec334e744cad319e3e0871a5bed380 · `node --test --test-name-pattern ^(?:SC-01 设置页出现依赖库调试分区与默认形态|SC-02 保存父目录落盘 depDebug 分区并回显|SC-04 服务契约拒绝非法 depDebug 分区且不落盘|SC-05 读取缺省与损坏形态回退默认|SC-03 依赖清单识别展示与开关可用性|SC-12 页面开关打开与关闭调试模式)$ scripts/tests/ui/setting/dep-debug-settings-req-20261216-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 设置页出现依赖库调试分区与默认形态
+ok 2 - SC-02 保存父目录落盘 depDebug 分区并回显
+ok 3 - SC-03 依赖清单识别展示与开关可用性
+ok 4 - SC-04 服务契约拒绝非法 depDebug 分区且不落盘
+ok 5 - SC-05 读取缺省与损坏形态回退默认
+ok 6 - SC-12 页面开关打开与关闭调试模式
+````
+
+- 2026-12-16T18:27:28.017Z · /Users/adichou/Documents/src/agent-team-board · 261a9209beec334e744cad319e3e0871a5bed380 · `node --test --test-name-pattern ^(?:SC-06 atb deps list 输出清单与调试状态|SC-10 deps list 识别 SwiftPM 与 xcode 边界|SC-07 atb deps debug --on 打开调试并落盘|SC-09 打开失败不置位且未声明库被拒|SC-08 atb deps debug --off 关闭恢复 npm 版本|SC-11 SwiftPM 调试开关走 swift package 联调)$ scripts/tests/bin/tasks/dep-debug-cli-req-20261216-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06 atb deps list 输出清单与调试状态
+ok 2 - SC-07 atb deps debug --on 打开调试并落盘
+ok 3 - SC-08 atb deps debug --off 关闭恢复 npm 版本
+ok 4 - SC-09 打开失败不置位且未声明库被拒
+ok 5 - SC-10 deps list 识别 SwiftPM 与 xcode 边界
+ok 6 - SC-11 SwiftPM 调试开关走 swift package 联调
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-004/1797445558474-cd1b24c3`。
