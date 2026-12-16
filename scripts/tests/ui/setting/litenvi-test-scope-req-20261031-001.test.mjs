@@ -126,9 +126,10 @@ test('SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通�
 /**
  * 场景：引入 litenvi 后，两阶段任务指向可直接读取的各自技能文件；未引入给 v1 路径。
  * 输入：【文件】Node 项目、accepted 需求和 planned Bug；【文件】分别未引入、引入 litenvi-node；【Agent】创建并领取两阶段任务。
- * 预期：分析引用 atb-refine，开发引用 atb-dev（入口 SKILL.md 与 v2 / tech 文件路径，路径来自当前
- * 插件且文件可读）；未引入给 v1 文件路径、不出现 litenvi 依赖要求（REQ-20261031-001；
- * 修订依据 REQ-20261211-010 SPEC-01/04/09/16：技能改名、提示词只给判定结果与文件路径）。
+ * 预期：分析引用 atb-refine，开发引用 atb-dev（入口 SKILL.md 与 v2 / tech 文件路径，路径指向项目
+ * agent-team-board/runtime/skills/ 且文件可读）；未引入给 v1 文件路径、不出现 litenvi 依赖要求
+ * （REQ-20261031-001；修订依据 REQ-20261211-010 SPEC-01/04/09/16：技能改名、提示词只给判定结果
+ * 与文件路径；REQ-20261215-008 SPEC-01：技能路径统一指向项目 runtime/skills，领取与 serve 先刷新）。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async function testLitenviPhaseSkillEntrypoints(t) {
@@ -141,17 +142,18 @@ test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async functi
     const development = await f_createDev(f);
     const developmentRun = await agent.json(['loop', 'next', '--by', 'skill-development']);
     const spec = f_skillDirText(f, f_devSkillDir());
-    const refinePath = fileURLToPath(new URL('../../../../skills/atb-refine/SKILL.md', import.meta.url));
-    const devPath = fileURLToPath(new URL('../../../../skills/atb-dev/SKILL.md', import.meta.url));
+    // REQ-20261215-008：提示词路径统一为项目内 runtime 路径；可读性核对同一路径在项目里真实落盘。
+    const refinePath = 'agent-team-board/runtime/skills/atb-refine/SKILL.md';
+    const devPath = 'agent-team-board/runtime/skills/atb-dev/SKILL.md';
 
     // 预期 1：技能路由属于实际阶段，主调度给执行者的路径可读取（loop 世界 worker 会话拿到的
     // 就是主调度粘贴的提示词；分析领取指令同样携带同一技能路径）。
     if (enabled) {
-      assert.ok(analysis.prompt.includes(refinePath) && analysis.prompt.includes('atb-refine/v2.md'), '分析主调度应给出当前插件的 atb-refine 入口与 v2 技能路径');
+      assert.ok(analysis.prompt.includes(refinePath) && analysis.prompt.includes('atb-refine/v2.md'), '分析主调度应给出项目 runtime 的 atb-refine 入口与 v2 技能路径');
       assert.ok(analysisRun.testingInstructions.includes(refinePath), '分析领取指令应携带相同 atb-refine 技能路径');
-      assert.ok(development.prompt.includes(devPath) && development.prompt.includes('atb-dev/v2.md'), '开发主调度应给出当前插件的 atb-dev 入口与 v2 技能路径');
-      assert.doesNotThrow(() => f.environment.fs.readTextFile(refinePath), undefined, '分析提示词引用的技能文件必须可读取');
-      assert.doesNotThrow(() => f.environment.fs.readTextFile(devPath), undefined, '开发提示词引用的技能文件必须可读取');
+      assert.ok(development.prompt.includes(devPath) && development.prompt.includes('atb-dev/v2.md'), '开发主调度应给出项目 runtime 的 atb-dev 入口与 v2 技能路径');
+      assert.doesNotThrow(() => f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${refinePath}`), undefined, '分析提示词引用的技能文件必须可读取');
+      assert.doesNotThrow(() => f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${devPath}`), undefined, '开发提示词引用的技能文件必须可读取');
     } else {
       assert.ok(development.prompt.includes('atb-dev/v1.md'), '未引入时开发提示词应给 atb-dev/v1.md 路径');
       assert.ok(analysisRun.testingInstructions.includes('atb-refine/v1.md'), '未引入时分析领取指令应给 atb-refine/v1.md 路径');
