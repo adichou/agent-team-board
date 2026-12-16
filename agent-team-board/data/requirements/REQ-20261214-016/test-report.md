@@ -35,8 +35,17 @@ ok 5 - 护栏：文档无差异时认领不产生空提交
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:01:15.806Z · /Users/adichou/Documents/src/agent-team-board · d4a1ac02ac63f5a7f4e7c77f4beb8e46ec620f4a · `node --test --test-name-pattern ^(?:SC-1 首认先把条目文档提交到 dev 再创建工作区|SC-4 续认同样先把条目文档提交到 dev|SC-2 复用工作区时同步最新文档并保留已有成果|SC-3 文档提交失败停止认领并保留现场可重试|护栏：文档无差异时认领不产生空提交)$ scripts/tests/bin/agent/claim-docs-commit-req-20261214-016.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1 首认先把条目文档提交到 dev 再创建工作区
+ok 2 - SC-2 复用工作区时同步最新文档并保留已有成果
+ok 3 - SC-3 文档提交失败停止认领并保留现场可重试
+ok 4 - SC-4 续认同样先把条目文档提交到 dev
+ok 5 - 护栏：文档无差异时认领不产生空提交
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261214-016/1797379175036-ab099bca`。
