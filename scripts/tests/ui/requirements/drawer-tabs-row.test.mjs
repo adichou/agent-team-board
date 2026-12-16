@@ -227,7 +227,7 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
   await i_lane(f, 'developing');
   await i_openItem(f, devQuiet.id); // 开发中未上报（提交状态不出现）
   await f.page.locator(i_SEL.drawerCloseButton).click();
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, devReq.id); // 开发中 + 待测试旗标 + 报告覆盖率 null + 提交状态
   await f.page.locator(i_SEL.drawerCloseButton).click();
   await i_openItem(f, bugChild.id); // Bug 单：非需求分支

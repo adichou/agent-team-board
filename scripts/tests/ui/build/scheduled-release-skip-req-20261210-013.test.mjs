@@ -177,7 +177,8 @@ test('SC-SR-08 错过触发点不补跑', async function testScheduledReleaseMis
   liteTimer.t_mock({ now: new Date(2026, 11, 14, 8, 0, 0, 0).getTime() });
   t.after(() => { liteTimer.t_unmock(); });
   const epochMs = new Date(2026, 11, 14, 8, 0, 0, 0).getTime();
-  const candidate = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-12-10T08:00:00.000Z' });
+  // REQ-20261215-003：候选口径为「已合入」独立状态
+  const candidate = i_item(1, { status: 'merged', agentCompletedAt: '2026-12-10T08:00:00.000Z' });
   const f = await i_openBoard(t, i_boardData({ items: [candidate], setup: f_seedCandidateSetup(candidate) }));
   f_seedReleaseSettings(f.environment.fs, 1, epochMs, 2); // 基线退到 12-05：12-12 触发点处于「错过」窗口
 

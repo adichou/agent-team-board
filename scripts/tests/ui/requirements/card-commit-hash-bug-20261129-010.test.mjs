@@ -48,13 +48,13 @@ function f_commitFile(environment, file, subject) {
 }
 
 /**
- * 场景：SC-01 待测试档的需求卡片名下有多条关联提交时，卡片不再出现提交号（用户截图场景：同一单号下有 doc / feat / test 等多条提交，短号排满卡片首行）。
- * 输入：【文件 / Git】条目 REQ-20261001-001 处于待测试（开发中且 Agent 已上报），内存仓库里有三条主题带该单号的真实提交；【界面】等提交状态取回后切到「待测试」档看该条目卡片。
+ * 场景：SC-01 已合入档的需求卡片名下有多条关联提交时，卡片不再出现提交号（用户截图场景：同一单号下有 doc / feat / test 等多条提交，短号排满卡片首行）。
+ * 输入：【文件 / Git】条目 REQ-20261001-001 已合入（status merged，REQ-20261215-003；提交状态徽标可见面与提交号隐藏契约随新状态等价搬迁），内存仓库里有三条主题带该单号的真实提交；【界面】等提交状态取回后切到「已合入」档看该条目卡片。
  * 预期：卡片显示单号、标题与认领者，但没有任何提交号；服务端提交索引仍列出这三条提交，Git 历史不变、没有产生写请求。
  * 单号：BUG-20261129-010。
  */
-test('SC-01 待测试档需求卡片不再出现提交号（多条关联提交）', async function testPendingTestCardHidesCommitHashes(t) {
-  const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-10-07T10:00:00Z', owner: 'codex-worker' });
+test('SC-01 已合入档需求卡片不再出现提交号（多条关联提交）', async function testPendingTestCardHidesCommitHashes(t) {
+  const a = i_item(1, { status: 'merged', agentCompletedAt: '2026-10-07T10:00:00Z', owner: 'codex-worker' });
   let hashes = [];
   const f = await i_openReqBoard(t, i_boardData({ git: false, items: [a], setup(environment) {
     assert.equal(environment.git.i_run(['init', '-b', 'main']).status, 0, '应能初始化内存仓库');
@@ -65,9 +65,9 @@ test('SC-01 待测试档需求卡片不再出现提交号（多条关联提交�
     }
     hashes = environment.git.i_log().map((commit) => commit.hash);
   } }));
-  // 输入：先等首轮主轮询把提交状态取回，再切到「待测试」档（切档会按最新提交状态重绘列表）
+  // 输入：先等首轮主轮询把提交状态取回，再切到「已合入」档（切档会按最新提交状态重绘列表）
   await f_waitFinishedPolls(f, 1);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'merged');
   assert.equal(hashes.length, 3, '前置数据应有三条真实提交');
   // 独立事实：服务端提交索引确实列出了这三条提交（数据都在，只是卡片不该展示）
   const indexed = await f.environment.http.request('GET', '/api/commit/item-status');
@@ -75,7 +75,7 @@ test('SC-01 待测试档需求卡片不再出现提交号（多条关联提交�
   assert.deepEqual([...indexed.json.statuses[a.id].commits].sort(), [...hashes].sort(), '提交索引应包含该条目的三条真实提交');
   const row = i_row(f, a.id);
   // 基线：卡片其余信息照常显示
-  await expect(row, '待测试档应显示该条目的卡片').toContainText(a.title);
+  await expect(row, '已合入档应显示该条目的卡片').toContainText(a.title);
   await expect(row, '卡片应显示单号').toContainText(a.id);
   await expect(row, '卡片应显示认领者').toContainText('codex-worker');
   // 等列表按取回的提交状态重绘完成，再判定

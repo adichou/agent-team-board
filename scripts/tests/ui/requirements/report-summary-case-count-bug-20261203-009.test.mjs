@@ -47,7 +47,7 @@ async function f_generateFromInfo(page) {
 // 私有：装配看板与条目。historical=true 时为历史条目（无认领、无开发开始基线），改动以带单号的
 // 一次提交入库；否则走真实认领 + 上报（建立开发基线），上报后再人工改测试文件并带单号提交。
 // registered=false 时 test-cases.md 不带 code-ref-js 登记引用（登记用例总数取不到）。
-async function f_board(t, { historical = false, registered = true } = {}) {
+async function f_board(t, { historical = false, registered = true, lane = 'developing' } = {}) {
   const refs = registered ? ['caseAlpha', 'caseBeta'].map(method => `\x60\x60\x60code-ref-js\n${JSON.stringify({ path: f_TEST, method })}\n\x60\x60\x60`).join('\n') : '# 测试用例（无登记引用）\n';
   const a = i_item(1, { status: historical ? 'in-progress' : 'planned', agentCompletedAt: historical ? '2026-12-01T00:00:00.000Z' : null, docs: { 'test-cases.md': refs } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a], seed(volume) {
@@ -86,7 +86,10 @@ async function f_board(t, { historical = false, registered = true } = {}) {
     git.i_run(['add', f_TEST]);
     git.i_run(['commit', '-m', `test: 人工复核测试 ${a.id}`]);
   }
-  await i_lane(f, 'confirming');
+  // 档位随分栏调整搬迁（REQ-20261215-003）：登记用例存在时收口验证在命令边界上不可执行
+  //（合回挂起，条目保持开发中，看开发中档）；无登记引用时收口无需跑用例，合回落账成功、
+  // 条目自动置为已合入（merged 档，由调用方按现场传入 lane）。
+  await i_lane(f, lane);
   await i_openItem(f, a.id);
   await f_generateFromInfo(f.page);
   return { ...f, a };
@@ -133,8 +136,9 @@ test('SC-02 缺开发基线时测试行不显示文件计数并保留用例总�
  * 行为与现状一致。
  * 单号：BUG-20261203-009（EXPECT-03）；修订依据 REQ-20261211-008 SPEC-02。 */
 test('SC-03 无登记用例总数时测试行省略用例段', async function testTestsRowOmitsCaseCountWithoutData(t) {
-  // 态一：新报告、基线可用、无登记引用——只保留文件计数。
-  const f = await f_board(t, { registered: false });
+  // 态一：新报告、基线可用、无登记引用——只保留文件计数。（无登记引用时收口验证无需跑用例，
+  // 合回落账成功、条目自动置为已合入——REQ-20261215-003——打开已合入档。）
+  const f = await f_board(t, { registered: false, lane: 'merged' });
   const text = await f_row(f.page).innerText();
   assert.match(text, /^测试用例变更\s*·\s*文件新增 0 · 修改 2 · 删除 0\s*详情$/, `无登记总数时测试行应只保留文件计数，实际：\n${text}`);
   assert.doesNotMatch(text, /已登记用例共|用例总数/, `无登记总数时不得出示任何形式的用例数，实际：\n${text}`);

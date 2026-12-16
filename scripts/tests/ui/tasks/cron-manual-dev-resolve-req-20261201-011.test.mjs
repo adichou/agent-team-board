@@ -112,7 +112,7 @@ test('SC-MD-02 上报收尾后定时任务可启动', async function test_SC_MD_
   const report = await f_spawnAtb(['report', 'REQ-20261001-001', '--framework', 'node:test', '--summary', '完成', '--by', 'md-dev']);
   assert.equal(report.code, 0, `上报应成功：${report.stdout} ${report.stderr}`);
   const state = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
-  assert.equal(state.status, 'in-progress', '上报后条目保持开发中（待人工确认完成）');
+  assert.equal(state.status, 'merged', '上报收口合回落账后条目自动置为已合入（REQ-20261215-003）');
   assert.ok(state.agentCompletedAt, '上报应标记待人工确认完成');
   assert.equal(f_exists(f, f_LOCK_FILE), false, '上报应释放认领锁');
   // 下一个待重试时间（11:01）：已收尾 → 空闲即启动

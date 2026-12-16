@@ -11,7 +11,7 @@ import { expect } from '@playwright/test';
 import { i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
 import { i_openBatchMenu, i_row, i_SEL } from '../../lib/req-selectors.mjs';
 
-// 一个档位各一条条目：待接受 / 已接受 / 已计划；开发中 = 进行中未上报；待测试 = 进行中已上报；已完成
+// 一个档位各一条条目：待接受 / 已接受 / 已计划；开发中 = 进行中未上报；已合入 = merged（REQ-20261215-003）；已完成
 function f_sixItems() {
   const at = '2026-10-02T08:00:00.000Z';
   return [
@@ -19,7 +19,7 @@ function f_sixItems() {
     i_item(2, { status: 'accepted' }),
     i_item(3, { status: 'planned' }),
     i_item(4, { status: 'in-progress' }),
-    i_item(5, { status: 'in-progress', agentCompletedAt: at }),
+    i_item(5, { status: 'merged', agentCompletedAt: at }),
     i_item(6, { status: 'done' }),
   ];
 }
@@ -38,19 +38,19 @@ test('SC-BUG-004-02 六档筛选档往返逐档还原', async function test_SixF
   // 输入：六个档位各一条条目，中文打开
   const f = await i_openBoard(t, i_boardData({ items: f_sixItems() }));
   // 预期 1：初始中文——六档顺序、档名、计数
-  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 1', '已计划 1', '开发中 1', '待测试 1', '已完成 1'],
-    'BUG-20261205-004 SC-02：初始中文六档文案');
+  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 1', '已计划 1', '开发中 1', '已合入 1', '已完成 1'],
+    'BUG-20261205-004 SC-02：初始中文六档文案（REQ-20261215-003 第六档为已合入）');
   // 输入：切英文
   await f.page.locator('#btnLang').click();
   // 预期 2：英文六档
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-02：应切到英文').toHaveText('中');
-  assert.deepEqual(await f_chipTexts(f.page), ['Pending 1', 'Accepted 1', 'Planned 1', 'Developing 1', 'In test 1', 'Done 1'],
-    'BUG-20261205-004 SC-02：英文六档文案');
+  assert.deepEqual(await f_chipTexts(f.page), ['Pending 1', 'Accepted 1', 'Planned 1', 'Developing 1', 'Merged 1', 'Done 1'],
+    'BUG-20261205-004 SC-02：英文六档文案（REQ-20261215-003 第六档为已合入）');
   // 输入：切回中文
   await f.page.locator('#btnLang').click();
   // 预期 3：六档全部恢复中文原文，计数不变
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-02：应切回中文').toHaveText('EN');
-  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 1', '已计划 1', '开发中 1', '待测试 1', '已完成 1'],
+  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 1', '已计划 1', '开发中 1', '已合入 1', '已完成 1'],
     'BUG-20261205-004 SC-02：切回中文后六档应逐档还原');
 });
 
@@ -85,7 +85,7 @@ test('SC-BUG-004-04 英文态重渲染筛选条后切回仍还原', async functi
   await f.page.locator('#btnLang').click();
   // 预期 1：英文两档
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-04：应切到英文').toHaveText('中');
-  assert.deepEqual(await f_chipTexts(f.page), ['Pending 1', 'Accepted 1', 'Planned 0', 'Developing 0', 'In test 0', 'Done 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['Pending 1', 'Accepted 1', 'Planned 0', 'Developing 0', 'Merged 0', 'Done 0'],
     'BUG-20261205-004 SC-04：英文筛选档');
   // 输入：英文态点「已接受」档——筛选条整块重写
   await f.page.locator('#filterBar .filter-chip[data-filter="accepted"]').click();
@@ -95,7 +95,7 @@ test('SC-BUG-004-04 英文态重渲染筛选条后切回仍还原', async functi
   await f.page.locator('#btnLang').click();
   // 预期 3：重渲染过的筛选条逐档还原，选中档保持
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-04：应切回中文').toHaveText('EN');
-  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 1', '已计划 0', '开发中 0', '待测试 0', '已完成 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 1', '已计划 0', '开发中 0', '已合入 0', '已完成 0'],
     'BUG-20261205-004 SC-04：英文态重渲染后切回中文应逐档还原');
   assert.equal(await f_activeChip(f.page), 'accepted', 'BUG-20261205-004 SC-04：往返不应改变选中档');
 });
@@ -115,7 +115,7 @@ test('SC-BUG-004-05 英文态刷新后切回中文仍还原', async function tes
   await f.page.locator('#btnLang').click();
   // 预期 2：筛选档恢复「待接受 1」
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-05：应切回中文').toHaveText('EN');
-  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '待测试 0', '已完成 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '已合入 0', '已完成 0'],
     'BUG-20261205-004 SC-05：英文态刷新后切回中文筛选档应还原');
 });
 
@@ -129,7 +129,7 @@ test('SC-BUG-004-06 往返后刷新中文筛选档正确', async function test_R
   await f.page.locator('#reqView').waitFor({ timeout: 10_000 });
   // 预期 1：刷新后中文，筛选档「待接受 1」
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-06：刷新后应保持中文').toHaveText('EN');
-  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '待测试 0', '已完成 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '已合入 0', '已完成 0'],
     'BUG-20261205-004 SC-06：往返后刷新中文筛选档');
 });
 
@@ -138,19 +138,19 @@ test('SC-BUG-004-07 空看板筛选档往返还原', async function test_EmptyBo
   // 输入：空看板，中文打开
   const f = await i_openBoard(t, i_boardData());
   // 预期 1：初始中文六档计数 0
-  assert.deepEqual(await f_chipTexts(f.page), ['待接受 0', '已接受 0', '已计划 0', '开发中 0', '待测试 0', '已完成 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['待接受 0', '已接受 0', '已计划 0', '开发中 0', '已合入 0', '已完成 0'],
     'BUG-20261205-004 SC-07：空看板初始中文');
   // 输入：切英文
   await f.page.locator('#btnLang').click();
   // 预期 2：英文
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-07：应切到英文').toHaveText('中');
-  assert.deepEqual(await f_chipTexts(f.page), ['Pending 0', 'Accepted 0', 'Planned 0', 'Developing 0', 'In test 0', 'Done 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['Pending 0', 'Accepted 0', 'Planned 0', 'Developing 0', 'Merged 0', 'Done 0'],
     'BUG-20261205-004 SC-07：空看板英文');
   // 输入：切回中文
   await f.page.locator('#btnLang').click();
   // 预期 3：还原
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-07：应切回中文').toHaveText('EN');
-  assert.deepEqual(await f_chipTexts(f.page), ['待接受 0', '已接受 0', '已计划 0', '开发中 0', '待测试 0', '已完成 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['待接受 0', '已接受 0', '已计划 0', '开发中 0', '已合入 0', '已完成 0'],
     'BUG-20261205-004 SC-07：空看板切回中文应还原');
 });
 
@@ -170,7 +170,7 @@ test('SC-BUG-004-08 语言按钮连点两下停在中文', async function test_D
   assert.equal(await f.page.evaluate(() => document.documentElement.getAttribute('lang')), 'zh-CN',
     'BUG-20261205-004 SC-08：连点两下后 html lang 应为 zh-CN');
   // 预期 2：筛选档是「待接受 1」
-  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '待测试 0', '已完成 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '已合入 0', '已完成 0'],
     'BUG-20261205-004 SC-08：连点两下后筛选档');
 });
 
@@ -199,7 +199,7 @@ test('SC-BUG-004-12 往返不改动条目标题', async function test_RoundTripK
   // 预期 2：标题原样、筛选档还原
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-12：应回到中文').toHaveText('EN');
   assert.equal((await f.page.locator('#reqList').textContent()).includes(it.title), true, 'BUG-20261205-004 SC-12：往返后标题');
-  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '待测试 0', '已完成 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '已合入 0', '已完成 0'],
     'BUG-20261205-004 SC-12：往返后筛选档');
 });
 
@@ -216,14 +216,14 @@ test('SC-BUG-004-13 读取失败恢复后的筛选档往返', async function tes
   await f.page.locator('#btnLang').click();
   await expect(f.page.locator('#filterBar .filter-chip').first(), 'BUG-20261205-004 SC-13：恢复后英文筛选档').toHaveText('Pending 1');
   // 预期 2：恢复后英文筛选档与在线标记
-  assert.deepEqual(await f_chipTexts(f.page), ['Pending 1', 'Accepted 0', 'Planned 0', 'Developing 0', 'In test 0', 'Done 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['Pending 1', 'Accepted 0', 'Planned 0', 'Developing 0', 'Merged 0', 'Done 0'],
     'BUG-20261205-004 SC-13：恢复后英文筛选档');
   assert.doesNotMatch(await f.page.locator(i_SEL.pollState).getAttribute('class'), /off/, 'BUG-20261205-004 SC-13：恢复后应回到在线');
   // 输入：切回中文
   await f.page.locator('#btnLang').click();
   // 预期 3：筛选档「待接受 1」
   await expect(f.page.locator('#btnLang'), 'BUG-20261205-004 SC-13：应切回中文').toHaveText('EN');
-  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '待测试 0', '已完成 0'],
+  assert.deepEqual(await f_chipTexts(f.page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '已合入 0', '已完成 0'],
     'BUG-20261205-004 SC-13：恢复并切回中文后筛选档应还原');
 });
 

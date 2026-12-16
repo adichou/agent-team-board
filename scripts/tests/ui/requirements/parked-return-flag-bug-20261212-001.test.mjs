@@ -236,7 +236,7 @@ test('SC-08 合回失败的标注保持现状', async function testMergeFailedFl
   f.environment.git.i_run(['switch', 'dev']);
   const shown = await f_mockAgent.json(['show', a.id]);
   assert.equal(shown.worktree?.state, 'merge-failed', '上报时看板目录不在 dev 应记录合回失败');
-  await f_reloadAtLane(f, 'confirming');
+  await f_reloadAtLane(f, 'developing');
   // 预期：合回失败标注照常带原因
   const view = await f_flagView(f, a.id, '合回失败的条目应有工作区标注');
   assert.ok(view.text.startsWith('合回失败 · '), `合回失败标注应保持现状（实际：${view.text}）`);

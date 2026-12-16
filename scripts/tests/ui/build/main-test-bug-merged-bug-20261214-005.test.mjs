@@ -174,11 +174,13 @@ async function f_confirmAndWait(f) {
 test('SC-03 已合入同版本发布前main测试Bug不承接追加并新建', async function testMergedMainTestBugNotAppendedAndNewBugFiled(t) {
   const f = await f_openPublish(t);
   f_scriptNpm(t);
-  // 基线：播种的合并账本留痕被系统按「已合入」识别；留存旧单正文用于逐字比对
+  // 基线：播种的合并账本留痕被系统按「已合入」识别——REQ-20261215-003 起已合入是独立状态，
+  // 看板轮询即把「开发中 + 已上报 + 合回账本」的存量条目迁移为 merged（mergeState 徽标字段随
+  // 徽标取消一并下线，观测面换成状态本身）；留存旧单正文用于逐字比对
   const board = await f.environment.http.request('GET', `/api/board?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
   assert.equal(board.status, 200, `看板列表接口应可用：HTTP ${board.status}`);
   const seeded = (board.json?.items || []).find((it) => it.id === f_BUG_ID);
-  assert.equal(seeded?.mergeState, 'merged', `基线：播种的合并账本应被系统判为已合入：${JSON.stringify(seeded && seeded.mergeState)}`);
+  assert.equal(seeded?.status, 'merged', `基线：播种的合并账本应被系统判为已合入：${JSON.stringify(seeded && seeded.status)}`);
   const seed = f_bugReadme(f);
   await f_confirmAndWait(f);
 
@@ -196,7 +198,7 @@ test('SC-03 已合入同版本发布前main测试Bug不承接追加并新建', a
   // 预期 4：旧单零变化（README 逐字一致；状态、上报标记、认领者、认领锁不动）
   assert.equal(f_bugReadme(f), seed, '已合入旧单 README 不得被写入追加记录（应与运行前逐字一致）');
   const st = f_bugState(f);
-  assert.equal(st.status, 'in-progress', `已合入旧单状态不得变动：${st.status}`);
+  assert.equal(st.status, 'merged', `已合入旧单状态不得变动（保持已合入，REQ-20261215-003）：${st.status}`);
   assert.equal(st.owner, 'worker-a', '认领者不得清空');
   assert.ok(st.agentCompletedAt, '上报标记不得清除');
   assert.ok(f.environment.fs.exists(f_LOCK), '认领锁不得删除');

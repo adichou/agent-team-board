@@ -87,7 +87,7 @@ async function f_readVersions(f) {
  * 条目（自动关联 dev 提交）的版本计划，名称「定时发布 日期」、by=scheduled-release、留痕落盘。
  * 实现前红灯：没有任何自动创建逻辑，版本清单与留痕均不出现（断言红灯）。
  * 输入：【时钟】lite-timer mock 于 2026-12-11（周五）08:00 当地时间，注入模块遮蔽绑定；
- *       【数据】周期=每 1 周（上一触发点已留痕处理）、一条待测试已合入候选（dev 归属提交）；
+ *       【数据】周期=每 1 周（上一触发点已留痕处理）、一条已合入候选（dev 归属提交）；
  *       【操作】推进到下一触发点周六 09:00:30 并经版本清单接口触发检查。
  * 预期 1：版本清单出现恰一个 by=scheduled-release 的计划，版本号 0.1.0（自动分配）、
  *         名称「定时发布 2026-12-12」。
@@ -100,7 +100,8 @@ test('SC-SR-04 到点自动创建发布计划', async function testScheduledRele
   liteTimer.t_unmock();
   liteTimer.t_mock({ now: new Date(2026, 11, 11, 8, 0, 0, 0).getTime() });
   t.after(() => { liteTimer.t_unmock(); });
-  const candidate = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-12-10T08:00:00.000Z' });
+  // REQ-20261215-003：候选口径为「已合入」独立状态
+  const candidate = i_item(1, { status: 'merged', agentCompletedAt: '2026-12-10T08:00:00.000Z' });
   const epochMs = new Date(2026, 11, 11, 8, 0, 0, 0).getTime();
   const f = await i_openBoard(t, i_boardData({ items: [candidate], setup: f_seedCandidateSetup(candidate) }));
   f_seedReleaseSettings(f.environment.fs, 1, epochMs);

@@ -433,7 +433,7 @@ test('SC-37 卡片按工作区状态标注「已停放」「合回失败」，�
   await expect(flagB, '停放的标注应带上回执里的原因').toContainText('等待口径确认');
   assert.equal((await flagB.getAttribute('title'))?.includes(runB.worktree.path), true, '停放标注的悬停提示应有工作区路径');
   // 输入：切到「待测试」档读丙的标注（丙已上报，合回失败）
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   // 预期 2：丙标注合回失败
   await expect(f.page.locator(`[data-wt-flag="${c.id}"]`), '合回失败的条目应标注合回失败').toContainText('合回失败');
   // 输入：切到「已计划」档读丁的卡片

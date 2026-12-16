@@ -66,7 +66,7 @@ async function f_claim(t) {
 
 // 私有：上报后的后续提交进入主仓关联提交；从基本信息页点「代码检视」生成报告并等待摘要区出现。
 async function f_review(f) {
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, f.a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   // BUG-20261202-005 EXPECT-12：「代码检视」页签已取消，报告生成后留在基本信息、摘要区就地重读

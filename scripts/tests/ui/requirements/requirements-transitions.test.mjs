@@ -145,7 +145,7 @@ test('SC-REQ-FLOW-07 待测试退回已计划', async function test_SC_REQ_FLOW_
   // 85，即「已上报」形态），待测试档开详情
   const a = i_item(1, { status: 'in-progress', owner: 'codex', agentCompletedAt: '2026-10-07T10:00:00.000Z', lastReport: { at: '2026-10-07T10:00:00.000Z', coverage: 85 } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 输入：点「退回已计划」
   await f.page.locator(i_drawerAct('planned')).click();
@@ -167,7 +167,7 @@ test('SC-REQ-FLOW-08 待测试确认完成入口移除且接口拒绝完成', as
   // 输入：一个待测试条目 REQ-20261001-001（已上报形态，同 FLOW-07），待测试档开详情
   const a = i_item(1, { status: 'in-progress', owner: 'codex', agentCompletedAt: '2026-10-07T10:00:00.000Z', lastReport: { at: '2026-10-07T10:00:00.000Z', coverage: 85 } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 预期 1：操作区无确认完成按钮（按钮隐藏只是拦截的一部分）
   assert.equal(await f.page.locator(i_drawerAct('done')).count(), 0, '待测试条目不应渲染确认完成按钮（REQ-20261210-002 决定⑤）');
@@ -333,8 +333,8 @@ test('SC-REQ-FLOW-17 存量待对齐条目移出主流程', async function test_
   const legacy = i_item(1, { status: 'pending-alignment', owner: 'legacy-session' });
   const fresh = i_item(2);
   const f = await i_openReqBoard(t, i_boardData({ items: [legacy, fresh] }));
-  // 预期 1：六档均不渲染存量待对齐条目（主流程无进入边、无该档）
-  for (const l of ['submitted', 'accepted', 'planned', 'developing', 'confirming', 'done']) {
+  // 预期 1：六档均不渲染存量待对齐条目（主流程无进入边、无该档；REQ-20261215-003 起第六档为已合入）
+  for (const l of ['submitted', 'accepted', 'planned', 'developing', 'merged', 'done']) {
     await i_lane(f, l);
     await expect(i_row(f, legacy.id), "六档均不渲染存量待对齐条目（主流程无进入边、无该档）：t_row(f, legacy.id)").toHaveCount(0);
   }

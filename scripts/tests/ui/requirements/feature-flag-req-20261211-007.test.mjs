@@ -54,13 +54,14 @@ function f_seedFlagRegistry(fs, flags) {
 }
 
 // 私有：装配一条已合入需求单（PDF 导出）并打开其详情抽屉。
+// REQ-20261215-003：「已合入」成为独立状态（status merged）——种子按状态本身播种，条目在已合入档。
 async function f_openMergedDrawer(t) {
-  const a = i_item(1, { title: '看板数据导出为 PDF 报表', status: 'in-progress', agentCompletedAt: f_T0, description: f_ORIG_DESC });
+  const a = i_item(1, { title: '看板数据导出为 PDF 报表', status: 'merged', agentCompletedAt: f_T0, description: f_ORIG_DESC });
   const f = await i_openReqBoard(t, i_boardData({
     items: [a],
     seed(fs) { f_seedMergeLedger(fs, a.id, a.title); },
   }));
-  await i_lane(f, 'confirming'); // 待测试条目在确认档，先切档再开抽屉
+  await i_lane(f, 'merged'); // 已合入条目在已合入档，先切档再开抽屉
   await i_openItem(f, a.id);
   return { a, f };
 }
@@ -68,7 +69,7 @@ async function f_openMergedDrawer(t) {
 // 私有：装配发布视图并打开「创建版本计划」面板（现有入口「＋ 新建版本」#bldNewBtn）。
 async function f_openCreatePanelWithFlags(t, flags) {
   const f = await i_openBuild(t, {
-    items: [i_item(1, { title: '看板数据导出为 PDF 报表', status: 'in-progress', agentCompletedAt: f_T0 })],
+    items: [i_item(1, { title: '看板数据导出为 PDF 报表', status: 'merged', agentCompletedAt: f_T0 })],
     seed(fs) {
       f_seedMergeLedger(fs, 'REQ-20261001-001', '看板数据导出为 PDF 报表');
       f_seedFlagRegistry(fs, flags);
@@ -160,9 +161,9 @@ test('SC-2-01 点击按钮创建特性开关需求单', async function testAddFl
   assert.ok(readme.includes('实验室特性'), '描述应写明实验室特性免责声明要求（REQ-20261211-007 SC-2）');
   assert.ok(readme.includes('不承诺长期演进'), '描述应写明不承诺长期演进（REQ-20261211-007 SC-2）');
 
-  // 预期 4：原需求单状态与内容不变
+  // 预期 4：原需求单状态与内容不变（REQ-20261215-003 起已合入为独立状态，保持 merged）
   const after = i_readItems(f).find((it) => it.id === a.id);
-  assert.equal(after.status, 'in-progress', '原需求单状态应保持开发中不变（REQ-20261211-007 SC-2）');
+  assert.equal(after.status, 'merged', '原需求单状态应保持已合入不变（REQ-20261211-007 SC-2）');
   assert.equal(after.title, a.title, '原需求单标题应不变（REQ-20261211-007 SC-2）');
 });
 
@@ -264,7 +265,7 @@ test('SC-5-01 勾选开关创建去掉特性开关需求单', async function tes
  */
 test('SC-4-02 登记损坏时面板失败态不阻断创建', async function testBrokenRegistryShowsErrorAndKeepsPanelUsable(t) {
   const f = await i_openBuild(t, {
-    items: [i_item(1, { title: '看板数据导出为 PDF 报表', status: 'in-progress', agentCompletedAt: f_T0 })],
+    items: [i_item(1, { title: '看板数据导出为 PDF 报表', status: 'merged', agentCompletedAt: f_T0 })],
     seed(fs) {
       f_seedMergeLedger(fs, 'REQ-20261001-001', '看板数据导出为 PDF 报表');
       f_seedFlagRegistry(fs, []);
@@ -301,7 +302,7 @@ test('SC-1-02 护栏 未合入条目与Bug单不显示增加特性开关按钮',
   const unmerged = i_item(1, { title: '未合入示例', status: 'in-progress', agentCompletedAt: f_T0, description: '看板深色模式适配的描述内容。' });
   const bug = i_item(2, { id: 'BUG-20261001-001', type: 'bug', title: '导出按钮偶发无响应', status: 'in-progress', agentCompletedAt: f_T0, description: 'Bug 现象描述。' });
   const f = await i_openReqBoard(t, i_boardData({ items: [unmerged, bug] }));
-  await i_lane(f, 'confirming'); // 待测试条目在确认档，先切档再开抽屉
+  await i_lane(f, 'developing'); // 待测试条目在确认档，先切档再开抽屉
 
   // 预期 1：未合入条目详情不显示「增加特性开关」按钮
   await i_openItem(f, unmerged.id);

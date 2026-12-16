@@ -127,14 +127,15 @@ async function f_claimAndMergeBack(f, id) {
   return { claim, report };
 }
 
-// 私有：装配「原需求已合入」的页面世界（含 npm 替身与 git），打开确认档与详情抽屉。
+// 私有：装配「原需求已合入」的页面世界（含 npm 替身与 git），打开详情抽屉。
+// REQ-20261215-003：已合入为独立状态（status merged），条目在已合入档。
 async function f_openMergedDrawer(t, orig) {
   const f = await i_openReqBoard(t, i_boardData({
     items: [orig],
     setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK }); },
     seed(fs) { f_seedMergeLedger(fs, orig.id, orig.title); },
   }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'merged');
   await i_openItem(f, orig.id);
   return f;
 }
@@ -142,7 +143,7 @@ async function f_openMergedDrawer(t, orig) {
 // 私有：装配发布视图并打开「创建版本计划」面板（现有入口「＋ 新建版本」#bldNewBtn）。
 async function f_openCreatePanel(t, flags) {
   const f = await i_openBuild(t, {
-    items: [i_item(1, { title: '看板数据导出为 PDF 报表', status: 'in-progress', agentCompletedAt: f_T0 })],
+    items: [i_item(1, { title: '看板数据导出为 PDF 报表', status: 'merged', agentCompletedAt: f_T0 })],
     setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK }); },
     seed(fs) {
       f_seedMergeLedger(fs, 'REQ-20261001-001', '看板数据导出为 PDF 报表');
@@ -168,7 +169,7 @@ function f_findFlag(registry, flagReq) {
  * 单号：REQ-20261211-007。
  */
 test('SC-3-01 特性开关需求单合回后自动登记', async function testFlagItemMergeBackRegistersFlag(t) {
-  const orig = i_item(1, { title: '看板数据导出为 PDF 报表', status: 'in-progress', agentCompletedAt: f_T0, description: '支持把看板数据导出为 PDF 报表。' });
+  const orig = i_item(1, { title: '看板数据导出为 PDF 报表', status: 'merged', agentCompletedAt: f_T0, description: '支持把看板数据导出为 PDF 报表。' });
   const f = await f_openMergedDrawer(t, orig);
 
   // 输入：页面点击「增加特性开关」创建特性开关需求单（真实页面入口）
@@ -210,9 +211,9 @@ test('SC-3-01 特性开关需求单合回后自动登记', async function testFl
   const devFile = f.environment.git.i_run(['show', `dev:agent-team-board/data/requirements/feature-flags.json`]).stdout;
   assert.ok(devFile.includes(flagItem.id), 'dev 分支的登记文件应包含特性开关需求单编号（REQ-20261211-007 SC-3）');
 
-  // 预期 3：原需求单状态不变（登记是合回的附带动作，不改原单）
+  // 预期 3：原需求单状态不变（登记是合回的附带动作，不改原单；REQ-20261215-003 起保持已合入独立状态）
   const origAfter = i_readItems(f).find((it) => it.id === orig.id);
-  assert.equal(origAfter.status, 'in-progress', '原需求单应保持已合入待测试状态不变（REQ-20261211-007 SC-3）');
+  assert.equal(origAfter.status, 'merged', '原需求单应保持已合入状态不变（REQ-20261211-007 SC-3）');
 });
 
 /**

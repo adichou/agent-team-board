@@ -78,7 +78,7 @@ function f_payload(f) {
 
 // 私有：待确认泳道打开条目并点基本信息「代码检视」，等生成结束（按钮恢复可用）。
 async function f_generate(f) {
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, f.a.id);
   const button = f.page.locator('#drawer [data-report-gen]');
   await button.click();
@@ -338,7 +338,7 @@ test('SC-BUG-005-06 去掉代码检视页签且生成后留在基本信息就地
   // 输入：打开条目，读页签序列。
   const f = await f_claim(t);
   f_commit(f, `feat: 新增开发接口 ${f.a.id}`, { [f_DEV_LIB]: f_DEV_LIB_SOURCE });
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, f.a.id);
 
   // 预期 1：页签序列里没有「代码检视」。
@@ -399,7 +399,7 @@ test('SC-BUG-005-08 无报告时隐藏摘要区且只点按钮才生成', async 
   // 输入：打开尚无报告的条目，等报告文件读取结束。
   const f = await f_claim(t);
   f_commit(f, `test: 新增开发用例 ${f.a.id}`, { [f_DEV_TEST]: f_DEV_FIRST });
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   const changesPath = `${i_itemDirectory(f.a)}/dev-changes.md`;
   const settled = f.page.waitForResponse(response => response.url().includes('dev-changes.md'));
   await i_openItem(f, f.a.id);
@@ -457,7 +457,7 @@ test('SC-BUG-005-09 只有覆盖率报告时摘要区仍显示', async function 
     '', '## 覆盖率', '', '```text', '# file | uncovered lines', '# scripts/demo.mjs | 2', '```', ''].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-12-01T00:00:00.000Z', docs: { 'coverage-report.md': report } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   const changesSettled = f.page.waitForResponse(response => response.url().includes('dev-changes.md'));
   const coverageSettled = f.page.waitForResponse(response => response.url().includes('coverage-report.md'));
   await i_openItem(f, a.id);

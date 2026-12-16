@@ -508,25 +508,25 @@ test('SC-06 解除不绕过待人工确认提交', async function testReleaseDoe
   const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false });
   const { worktree } = scene;
   const confirmState = () => f_readJson(f_confirmFile).items?.[f_ID]?.state;
-  // 操作前基线：条目停在待测试，带等待中的提交挂起
+  // 操作前基线：合回落账后条目为已合入（REQ-20261215-003），带等待中的提交挂起
   assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
   assert.equal(confirmState(), 'waiting', '前置：上报复验失败后应有等待中的提交挂起');
 
-  // 输入：条目仍是待测试时人工解除清理记录
+  // 输入：人工解除清理记录
   const released = await f_releaseByHuman();
 
-  // 预期 1：解除成功，只动工作区记录
+  // 预期 1：解除成功，只动工作区记录（条目保持已合入，REQ-20261215-003）
   assert.equal(released.code, 0, `人工应能解除清理记录：${released.out}${released.err}`);
   assert.equal(f_recordOrNull()?.cleanup, undefined, '解除后清理记录应消失');
-  assert.equal(f_state(f_ID).status, 'in-progress', '解除不应改变条目状态');
+  assert.equal(f_state(f_ID).status, 'merged', '解除不应改变条目状态（保持已合入，REQ-20261215-003）');
   assert.equal(confirmState(), 'waiting', '解除不得代人工处理待人工确认提交');
 
   // 输入：原认领人再次认领
   const blocked = await agent.run(['claim', f_ID, '--by', 'w1']);
 
-  // 预期 2：仍被待人工确认提交拦住
+  // 预期 2：仍被拦住（REQ-20261215-003：已合入条目认领被拒——先于提交挂起检查，拦截口径更强）
   assert.notEqual(blocked.code, 0, `提交挂起未处理前不得再次认领：${blocked.out}${blocked.err}`);
-  assert.match(blocked.out + blocked.err, /待人工确认提交/, `应指向待人工确认提交：${blocked.out}${blocked.err}`);
+  assert.match(blocked.out + blocked.err, /已合入|待人工确认提交/, `应说明已合入或指向待人工确认提交：${blocked.out}${blocked.err}`);
 
   // 输入：条目回到已计划后原认领人再认领——人工退回已计划被 REQ-20261210-002 拦截（条目已合入，
   // 决定① SC-2），由夹具按人工退回的清理口径构造，等待中的提交挂起按退回作废口径一并作废
@@ -656,11 +656,12 @@ test('SC-09 认领被拒与复验失败的提示都指向解除入口', async fu
 });
 
 /**
- * 场景：SC-10 已合回待清理的工作区不再被停放：触发停放的入口对它不产生停放提交，状态与原因不变。
- * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的根目录草稿）；持有人 atb hold declare（会触发停放）。
- * 预期：声明成功；工作区记录仍是已合回待处理、原因仍是复验失败；工作区当前提交仍等于清理记录登记的提交；
- *       根目录草稿仍是未提交形态；没有建立书签分支；atb show --json 仍显示 cleanup-pending。
- * 单号：BUG-20261204-004（EXPECT-06）。
+ * 场景：SC-10 已合回待清理的工作区不被停放弄乱：对已合入条目，触发停放的入口（hold declare）
+ * 按 REQ-20261215-003 SPEC-13 整体拒绝，工作区记录原样保留。
+ * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的根目录草稿）；持有人 atb hold declare。
+ * 预期：声明被拒并说明条目已合入；工作区记录仍是已合回待处理、原因仍是复验失败；工作区当前提交仍等于
+ *       清理记录登记的提交；根目录草稿仍是未提交形态；没有建立书签分支；atb show --json 仍显示 cleanup-pending。
+ * 单号：BUG-20261204-004（EXPECT-06；声明拒绝口径随 REQ-20261215-003）。
  */
 test('SC-10 已合回待清理的工作区不再被停放', async function testParkLeavesMergedWorktreeUntouched(t) {
   const { agent, git } = f_world(t);
@@ -675,15 +676,16 @@ test('SC-10 已合回待清理的工作区不再被停放', async function testP
   assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '前置：上报后工作区当前提交应等于整理后的提交');
   assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /DRAFT-NOTES\.md/, '前置：根目录草稿应以未提交形态留在工作区');
 
-  // 输入：持有人声明待人工决策（该入口会停放工作区）
+  // 输入：持有人声明待人工决策（REQ-20261215-003 SPEC-13：已合入条目该入口整体拒绝）
   const declared = await agent.run(['hold', 'declare', f_ID, '--question', '复验失败的修复是否重新开发', '--reason', '修复不在 dev 上', '--by', 'w1']);
-  assert.equal(declared.code, 0, `前置：声明待人工决策本身应成功：${declared.out}${declared.err}`);
+  assert.notEqual(declared.code, 0, `已合入条目的暂停声明应被拒绝：${declared.out}${declared.err}`);
+  assert.match(declared.out + declared.err, /已合入/, '拒绝文案应说明条目已合入');
 
-  // 预期 1：工作区未被停放——状态、原因、当前提交、草稿形态都不变，也没有书签
+  // 预期 1：工作区未被触碰——状态、原因、当前提交、草稿形态都不变，也没有书签
   const after = f_recordOrNull();
   assert.equal(after?.state, 'cleanup-pending', '已合回待清理的工作区不应被改成已停放');
   assert.equal(after?.reason, before?.reason, '已合回待清理的工作区原因应保持为复验失败原因');
-  assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '停放不得在工作分支上追加提交');
+  assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '被拒的声明不得在工作分支上追加提交');
   assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /DRAFT-NOTES\.md/, '根目录草稿应仍是未提交形态');
   assert.equal(after?.bookmark, before?.bookmark, '已合回待清理的工作区不应建立书签分支');
   // 预期 2：产品接口仍按「已合回待处理」呈现
@@ -1016,7 +1018,7 @@ test('SC-22 旧版已停放记录可经命令行解除并重新认领', async fu
  *       草稿仍是未提交形态；没有建立书签分支。
  * 单号：BUG-20261204-004（EXPECT-06）。
  */
-test('SC-23 交回分析不停放已合回待清理的工作区', async function testReturnToAnalysisLeavesMergedWorktreeUntouched(t) {
+test('SC-23 已合入条目交回分析被拒不触碰已合回待清理的工作区', async function testReturnToAnalysisLeavesMergedWorktreeUntouched(t) {
   const { agent, git } = f_world(t);
   const calls = [];
   const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false, rootDraft: true });
@@ -1025,16 +1027,17 @@ test('SC-23 交回分析不停放已合回待清理的工作区', async function
   const workTip = before?.cleanup?.workTip;
   assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
 
-  // 输入：持有人交回分析（该入口会停放工作区）
+  // 输入：持有人交回分析（REQ-20261215-003 SPEC-13：已合入条目该入口整体拒绝）
   const returned = await agent.run(['return-analysis', f_ID, '--reason', '怀疑登记用例的断言写错', '--by', 'w1']);
 
-  // 预期：交回分析成功；工作区未被停放
-  assert.equal(returned.code, 0, `前置：交回分析本身应成功：${returned.out}${returned.err}`);
-  assert.equal(f_state(f_ID).status, 'accepted', '交回分析后条目应回到已接受');
+  // 预期：交回分析被拒并说明条目已合入；工作区未被触碰
+  assert.notEqual(returned.code, 0, `已合入条目的交回分析应被拒绝：${returned.out}${returned.err}`);
+  assert.match(returned.out + returned.err, /已合入/, '拒绝文案应说明条目已合入');
+  assert.equal(f_state(f_ID).status, 'merged', '条目应保持已合入（REQ-20261215-003）');
   const after = f_recordOrNull();
   assert.equal(after?.state, 'cleanup-pending', '已合回待清理的工作区不应被改成已停放');
   assert.equal(after?.reason, before?.reason, '原因应保持为复验失败原因');
-  assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '交回分析不得在工作分支上追加提交');
+  assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '被拒的交回分析不得在工作分支上追加提交');
   assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /DRAFT-NOTES\.md/, '根目录草稿应仍是未提交形态');
   assert.equal(after?.bookmark, before?.bookmark, '已合回待清理的工作区不应建立书签分支');
 });

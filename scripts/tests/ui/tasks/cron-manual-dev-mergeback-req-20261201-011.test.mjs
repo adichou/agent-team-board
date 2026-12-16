@@ -160,6 +160,9 @@ test('SC-MD-05 定时测试运行中收口不合回结束后自动补做', async
   assert.notEqual(devAfter, devBefore, '补做合回后 dev 应前进');
   assert.match(f.environment.git.i_run(['show', 'dev:src/feat.js']).stdout, /export const feat = 1;/, '补做合回后 dev 应包含本单改动');
   const stateAfter = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${f_ITEM}.json`));
-  assert.equal(stateAfter.status, 'in-progress', '补做合回不改变条目状态（仍待人工确认完成）');
+  // REQ-20261215-003：补做合回落账成功那一刻，条目自动从开发中置为已合入（历史留痕）
+  assert.equal(stateAfter.status, 'merged', '补做合回落账后条目应自动置为已合入（REQ-20261215-003）');
+  const lastNote = String(((stateAfter.history || []).slice(-1)[0] || {}).note || '');
+  assert.match(lastNote, /代码合回 dev，自动置为已合入/, '历史应留痕自动置为已合入');
   assert.equal(calls.length, 0, '延后与补做全程不应执行定时 npm test');
 });

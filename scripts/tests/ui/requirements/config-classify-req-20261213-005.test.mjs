@@ -65,7 +65,7 @@ async function f_generate(page) {
 
 // 私有：打开条目并生成检视报告（确认待测试档位 → 点开条目 → 生成）。
 async function f_review(f, item) {
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, item.id);
   await f_generate(f.page);
 }

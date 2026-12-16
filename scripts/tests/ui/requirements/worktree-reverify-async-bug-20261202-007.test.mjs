@@ -112,7 +112,7 @@ function f_commitFixOnDev(f, name = 'src/fix.js') {
 
 // 私有：打开条目详情提示条并点「在当前 dev 上重新复验」→ 确认框「开始复验」。
 async function f_startReverify(f, id) {
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'merged'); // REQ-20261215-003：上报收口合回落账后条目自动置为已合入，在已合入档
   await i_openItem(f, id);
   const notice = f.page.locator('#drawer .wt-notice');
   await notice.waitFor({ state: 'visible' });
@@ -186,10 +186,10 @@ test('SC-04 进行中提示条显示阶段并在刷新后保持、阶段推进�
   assert.equal(await notice.getByRole('button', { name: '在当前 dev 上重新复验' }).count(), 0, '进行中不得出现可点的复验按钮');
   assert.equal(await notice.getByRole('button', { name: '重试收口' }).count(), 0, '进行中「重试收口」应同样互斥隐藏');
   assert.equal(await notice.getByRole('button', { name: '解除清理记录' }).count(), 0, '进行中「解除清理记录」应同样互斥隐藏（BUG-20261204-004）');
-  // 输入：刷新页面后重新打开详情
+  // 输入：刷新页面后重新打开详情（REQ-20261215-003：条目已合入，在已合入档）
   await f.page.reload();
   await f.page.locator('#reqView').waitFor({ timeout: 10_000 });
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'merged');
   await i_openItem(f, a.id);
   const reloaded = f.page.locator('#drawer .wt-notice');
   await expect(reloaded, '刷新后提示条仍应显示进行中（进度来自服务端账本）', '应显示「重新复验中」').toContainText('重新复验中');
@@ -382,7 +382,7 @@ test('SC-12 复验进行中服务重启不记通过且条目仍可复验', async
   t.after(() => other.close());
   await other.goto(`http://127.0.0.1:${port}/?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
   await other.locator('#reqView').waitFor({ timeout: 10_000 });
-  await other.locator('#filterBar [data-filter="confirming"]').click();
+  await other.locator('#filterBar [data-filter="merged"]').click(); // REQ-20261215-003：条目已合入，在已合入档
   await other.locator(`#reqList .req-row[data-id="${a.id}"]`).click();
   await other.locator('#drawer .wt-notice').waitFor({ state: 'visible' });
   const otherNotice = other.locator('#drawer .wt-notice');
@@ -440,7 +440,7 @@ test('SC-13 中断后再次复验可完整走完', async function testReverifyAf
   t.after(() => other.close());
   await other.goto(`http://127.0.0.1:${port}/?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
   await other.locator('#reqView').waitFor({ timeout: 10_000 });
-  await other.locator('#filterBar [data-filter="confirming"]').click();
+  await other.locator('#filterBar [data-filter="merged"]').click(); // REQ-20261215-003：条目已合入，在已合入档
   await other.locator(`#reqList .req-row[data-id="${a.id}"]`).click();
   const otherNotice = other.locator('#drawer .wt-notice');
   await otherNotice.waitFor({ state: 'visible' });

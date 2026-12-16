@@ -53,7 +53,7 @@ async function f_prepare(t, { changed = true, historical = false, finalSource = 
     devGit.i_run(['add', f_TEST, 'production.mjs']);
     devGit.i_run(['commit', '-m', `test: 人工维护测试 ${a.id}`]);
   }
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });

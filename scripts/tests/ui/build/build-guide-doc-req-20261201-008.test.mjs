@@ -28,9 +28,10 @@ async function f_promptText(box) {
 }
 
 // 待测试条目种子（开发中且已上报）；REQ-20261210-003 起候选口径要求其关联提交已合回 dev
-const f_awaiting = (number, overrides = {}) => i_item(number, { status: 'in-progress', agentCompletedAt: '2026-10-01T08:00:00.000Z', ...overrides });
+// REQ-20261215-003：候选口径为「已合入」独立状态——种子按 merged 播种
+const f_awaiting = (number, overrides = {}) => i_item(number, { status: 'merged', agentCompletedAt: '2026-10-01T08:00:00.000Z', ...overrides });
 
-/** 输入：一个待测试已合入需求（候选口径见 REQ-20261210-003，helper 落 dev 归属提交；调用方自带
+/** 输入：一个已合入需求（候选口径见 REQ-20261210-003，helper 落 dev 归属提交；调用方自带
  * setup 时先执行调用方装配再落归属提交）、尚无版本计划。经发布页「＋ 新建版本」真实表单创建
  * 版本（带一个关联需求），选中后进入「文档与翻译」步骤，等首行 README.md 就位。返回 { f, id }；
  * id 为新计划的计划号。 */

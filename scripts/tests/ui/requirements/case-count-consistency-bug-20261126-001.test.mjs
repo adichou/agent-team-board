@@ -94,7 +94,7 @@ test('SC-01 覆盖率统计只计登记用例', async function test_SC_01_覆盖
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
     fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   }, coverage: { status: 1, stderr: '', stdout: f_coverageStdout({ tapRows: ['ok 1 - 通过用例α', 'not ok 2 - 失败用例β'], tests: 2, pass: 1, fail: 1 }) } });
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
@@ -132,7 +132,7 @@ test('SC-02 检视用例总数只计登记用例', async function test_SC_02_检
     fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   }, coverage: { status: 0, stderr: '', stdout: f_coverageStdout({ tapRows: ['ok 1 - 通过用例α', 'ok 2 - 失败用例β'], tests: 2, pass: 2, fail: 0 }) } });
   f_commitExtraTest(f, a.id);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
@@ -164,7 +164,7 @@ test('SC-03 失效登记引用不计入总数并注明', async function test_SC_
     fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   }, coverage: { status: 0, stderr: '', stdout: f_coverageStdout({ tapRows: ['ok 1 - 通过用例α', 'ok 2 - 失败用例β'], tests: 2, pass: 2, fail: 0 }) } });
   f_commitExtraTest(f, a.id);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
@@ -199,7 +199,7 @@ test('SC-04 无登记引用时说明原因不出示其他口径数字', async fu
     fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   } });
   f_commitExtraTest(f, a.id);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   // 覆盖率因无登记引用拒绝生成（既有行为），检视报告照常生成——以留痕提交为完成信号
@@ -241,7 +241,7 @@ test('SC-05 无登记引用时页面在原位置说明原因', async function te
   } });
   f_commitExtraTest(f, a.id);
   f_reviseExtraTest(f, a.id);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 基线：生成前没有检视报告，页面上也没有「测试用例变更」一行
   assert.equal(f.environment.fs.exists(`${f_itemDirectory(a)}/dev-changes.md`), false, '生成前不应已有检视报告');
@@ -288,7 +288,7 @@ test('SC-06 失效登记引用时页面注明个数与方法名', async function
   }, coverage: { status: 0, stderr: '', stdout: f_coverageStdout({ tapRows: ['ok 1 - 通过用例α', 'ok 2 - 失败用例β'], tests: 2, pass: 2, fail: 0 }) } });
   f_commitExtraTest(f, a.id);
   f_reviseExtraTest(f, a.id);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 基线：登记引用共 3 个，其中 2 个指向不存在的方法
   assert.equal(f.environment.fs.exists(`${f_PROJECT_ROOT}/scripts/tests/demo.test.mjs`), true, '夹具测试文件应已就位');

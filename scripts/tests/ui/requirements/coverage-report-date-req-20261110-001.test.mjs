@@ -123,7 +123,7 @@ test('SC-01 覆盖率报告不再带执行日期', async function testCoverageRe
   f_freezeClockAt(t, '2026-11-24T17:30:00.000Z'); // 东八区本地 2026-11-25 01:30（UTC 仍为 11-24）
   const reportPath = `${f_itemDirectory(a)}/coverage-report.md`;
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 操作：基本信息「代码检视」按钮一键生成——完成后留在基本信息（BUG-20261202-005：代码检视页签已去掉）
   await f.page.locator(i_drawerTab('info')).click();
@@ -179,7 +179,7 @@ test('SC-02 命令失败的报告同样不带执行日期', async function testF
   f_freezeClockAt(t, '2026-11-24T18:00:00.000Z'); // 东八区本地 2026-11-25 02:00
   const reportPath = `${f_itemDirectory(a)}/coverage-report.md`;
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 操作：仍从基本信息「代码检视」按钮生成
   await f.page.locator(i_drawerTab('info')).click();
@@ -225,7 +225,7 @@ test('SC-03 跨日重复生成内容不变且不再重新留痕', async function
   };
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
   assert.equal(f_coverageCommits().length, 0, '生成前不应有覆盖率留痕提交');
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 第一轮（本地 2026-11-25 17:00）：报告不带执行日期并留痕一次
   await f_generate();
@@ -278,7 +278,7 @@ test('SC-04 无覆盖率表的报告同样不带执行日期', async function te
   f_freezeClockAt(t, '2026-11-24T18:00:00.000Z');
   const reportPath = `${f_itemDirectory(a)}/coverage-report.md`;
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator(i_drawerTab('info')).click();
   await f.page.locator('#drawer [data-report-gen]').click();

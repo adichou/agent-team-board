@@ -65,7 +65,7 @@ test('SC-08 看板详情经「在当前 dev 上重新复验」选定当前提交
   assert.notEqual(current, mergedTip, '前置：修复提交后当前提交应不同于合回提交');
 
   // 输入：切到「待确认」，打开条目详情，读提示条
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'merged'); // REQ-20261215-003：上报收口合回落账后条目自动置为已合入，在已合入档
   await i_openItem(f, a.id);
   const notice = f.page.locator('#drawer .wt-notice');
   await notice.waitFor({ state: 'visible' });

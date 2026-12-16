@@ -195,7 +195,7 @@ test('SC-BUG-20261202-006-01 改名随保存现场提交后收口同时提交新
   assert.equal(git.i_run(['rev-parse', '--verify', '--quiet', `refs/heads/${worktree.branch}`]).status, 1, '收口应删除条目工作分支');
   // 预期 6：条目仍是开发中并已标记待测试
   const state = f_state();
-  assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');
+  assert.equal(state.status, 'merged', '上报收口合回落账后条目自动置为已合入（REQ-20261215-003）');
   assert.equal(typeof state.agentCompletedAt, 'string', '上报后应写入 agentCompletedAt');
 });
 
@@ -236,7 +236,7 @@ test('SC-BUG-20261202-006-02 现场保存失败改名留在暂存区时收口仍
   assert.equal(shown, null, `收口完成后不应再有工作区记录：${JSON.stringify(shown)}`);
   // 预期 5：条目仍是开发中并已标记待测试
   const state = f_state();
-  assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');
+  assert.equal(state.status, 'merged', '上报收口合回落账后条目自动置为已合入（REQ-20261215-003）');
   assert.equal(typeof state.agentCompletedAt, 'string', '上报后应写入 agentCompletedAt');
 });
 

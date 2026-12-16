@@ -223,16 +223,17 @@ test('SC-02 已合入旧单真复发不写入不退回并新建Bug', async funct
       f_setupRerun(t, () => ({ status: 1, stdout: f_TAP_FAIL(f_CASE_MERGED, '期望保存后可重读，实际读取为空（复发）'), stderr: '' }));
     },
   }));
-  // 基线：旧单是待测试（开发中 + 上报标记）+ 认领锁 + 合回留痕；列表接口按「已合入」识别
+  // 基线：旧单按「开发中 + 上报标记 + 合回留痕」播种；看板轮询即触发存量迁移——REQ-20261215-003
+  // 起已合入是独立状态（merged），mergeState 徽标字段随徽标取消一并下线，观测面换成状态本身
   const before = f_bugStateOf(f, f_OLD_ID);
-  assert.equal(before.status, 'in-progress', '基线：旧单应处于开发中');
-  assert.ok(before.agentCompletedAt, '基线：旧单应带上报标记（待测试）');
+  assert.equal(before.status, 'merged', '基线：旧单应被存量迁移置为已合入（打开看板即触发迁移，REQ-20261215-003）');
+  assert.ok(before.agentCompletedAt, '基线：旧单应带上报标记');
   assert.ok(f.environment.fs.exists(f_LOCK), '基线：认领锁应存在');
   assert.ok(f.environment.fs.exists(`${f_COMMITS_RUNS_DIR}/run-seed-merge-902/run.json`), '基线：合回账本留痕应存在');
   const board = await f.environment.http.request('GET', `/api/board?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
   assert.equal(board.status, 200, `看板列表接口应可用：HTTP ${board.status}`);
   const seeded = (board.json?.items || []).find((it) => it.id === f_OLD_ID);
-  assert.equal(seeded?.mergeState, 'merged', `基线：播种的合并账本应被系统判为已合入：${JSON.stringify(seeded && seeded.mergeState)}`);
+  assert.equal(seeded?.status, 'merged', `基线：播种的合并账本应被系统迁移为已合入：${JSON.stringify(seeded && seeded.status)}`);
 
   const run = await f_runOnceToFailed(t, f);
 
@@ -246,7 +247,7 @@ test('SC-02 已合入旧单真复发不写入不退回并新建Bug', async funct
   // 预期 3：旧单零变化（README 逐字一致；状态、上报标记、认领锁不动）
   assert.equal(f_readBugReadme(f, f_OLD_ID), f_seed, '已合入旧单 README 不得被写入追加记录（应与运行前逐字一致）');
   const st = f_bugStateOf(f, f_OLD_ID);
-  assert.equal(st.status, 'in-progress', `已合入旧单状态不得变动：${st.status}`);
+  assert.equal(st.status, 'merged', `已合入旧单状态不得变动（保持已合入，REQ-20261215-003）：${st.status}`);
   assert.equal(st.owner, 'worker-a', '认领者不得清空');
   assert.ok(st.agentCompletedAt, '上报标记不得清除');
   assert.ok(f.environment.fs.exists(f_LOCK), '认领锁不得删除');

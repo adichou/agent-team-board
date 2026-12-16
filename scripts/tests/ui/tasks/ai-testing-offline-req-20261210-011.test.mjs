@@ -77,13 +77,14 @@ test('OFFLINE-01 任务页签收敛五个页签且零AI测试请求', async func
 });
 
 /**
- * 场景：SC-2 / SC-5 / SC-6 待测试档收敛——从看板待测试档切档与条目详情真实入口观察展示。
- * 输入：三条待测试条目，播种两条历史 AI 测试运行记录（在途 / 已合回）与一条损坏 run.json。
- * 预期：待测试档无 AI 快捷入口、列表与详情无「测试中 / 已测试」徽标且详情回到统一「待测试」标记，
- *       损坏账本不拖累加载；全程历史账本文件字节不变、无新增运行目录。
- * 单号：REQ-20261210-011。
+ * 场景：SC-2 / SC-5 / SC-6 已上报条目展示收敛——从看板开发中档切档与条目详情真实入口观察展示。
+ * 输入：三条已上报条目，播种两条历史 AI 测试运行记录（在途 / 已合回）与一条损坏 run.json。
+ * 预期：开发中档无 AI 快捷入口、列表与详情无「测试中 / 已测试」徽标；REQ-20261215-003 已确认口径
+ *       「待测试」整体退出、不另加专门标记——详情状态按开发中显示（原「统一待测试标记」断言随
+ *       口径改写），损坏账本不拖累加载；全程历史账本文件字节不变、无新增运行目录。
+ * 单号：REQ-20261210-011（展示口径随 REQ-20261215-003 SPEC-14 改写）。
  */
-test('OFFLINE-02 待测试档无快捷入口无徽标且历史账本保留', async function testOfflineAwaitingLaneHasNoQuickEntryAndNoBadges(t) {
+test('OFFLINE-02 开发中档无快捷入口无徽标且历史账本保留', async function testOfflineAwaitingLaneHasNoQuickEntryAndNoBadges(t) {
   const reportedA = '2026-12-11T01:00:00.000Z';
   const reportedB = '2026-12-11T02:00:00.000Z';
   const itemA = f_reported('REQ-20261001-101', '待测试条目 A（历史运行在途）', 1);
@@ -102,7 +103,7 @@ test('OFFLINE-02 待测试档无快捷入口无徽标且历史账本保留', asy
   }));
   const loopBefore = f.environment.fs.exists(`${f_TEST_DIR}/loop.json`) ? f.environment.fs.readTextFile(`${f_TEST_DIR}/loop.json`) : null;
   // 基线：看板已加载（待测试条目行可见）——账本含损坏文件时页面照常渲染（SC-6 降级基线）
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await expect(i_row(f, itemA.id), '待测试档条目行应可见（账本损坏不拖累看板）').toBeVisible();
   // 预期 1：列表无「测试中 / 已测试」徽标——历史账本存在也不再驱动任何展示
   assert.equal(await f.page.getByText('测试中', { exact: true }).count(), 0, '列表不应再出现「测试中」徽标（历史账本保留也不显示）');
@@ -117,10 +118,12 @@ test('OFFLINE-02 待测试档无快捷入口无徽标且历史账本保留', asy
     quickHiddenObserved = false; // 到时仍未隐藏：由下方断言给出结论和诊断
   }
   assert.equal(quickHiddenObserved, true, '待测试档不应显示 AI 快捷入口（REQ-20261210-011 下线后整体隐藏，现状可见）');
-  // 预期 3：详情回到统一「待测试」标记——详情头部有「待测试」、无 AI 徽标文案、无错误提示
+  // 预期 3：详情按开发中展示（REQ-20261215-003 已确认口径：待测试整体退出、不另加专门标记）
+  // ——状态显示「开发中」，无 AI 徽标文案，也不再有「待测试」标记
   await i_openItem(f, itemA.id);
   const drawer = f.page.locator('#drawer');
-  await expect(drawer.getByText('待测试', { exact: true }).first(), '详情头部应回到统一「待测试」标记').toBeVisible();
+  await expect(drawer.locator('.meta-grid .state').first(), '详情状态应显示「开发中」').toHaveText('开发中');
+  assert.equal(await drawer.getByText('待测试', { exact: true }).count(), 0, '详情不应再出现「待测试」标记（REQ-20261215-003 口径）');
   assert.equal(await drawer.getByText('测试中', { exact: true }).count(), 0, '详情不应再出现「测试中」徽标');
   // 预期 4（SC-5 / SC-6）：操作全程历史账本字节不变——两条 run.json 原样、损坏文件原样、无新增运行目录
   assert.equal(f.environment.fs.readTextFile(`${f_RUNS_DIR}/run-20261211-010000-0a01/run.json`), runARaw, '历史在途运行记录必须字节不变');

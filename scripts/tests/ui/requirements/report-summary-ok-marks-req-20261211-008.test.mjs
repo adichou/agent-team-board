@@ -79,7 +79,7 @@ test('SC-01 免检分类显示 OK 且文档行与详情入口维持现状', asyn
     volume.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'fixture', type: 'module' }));
   } }));
   f_commit(f, `test: 新增分析用例 ${a.id}`, { 'scripts/tests/only.test.mjs': 'import { test } from "node:test";\ntest("唯一用例", function onlyCase() {});\n' });
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f_generate(f.page);
 
@@ -136,7 +136,7 @@ test('SC-02 测试行两笔全新增提交显示 OK 并保留登记用例段', a
   f_commit(f, `test: 新增登记用例 ${a.id}`, { [f_REG_TEST]: f_ANALYSIS_SOURCE });
   f_commit(f, `test: 追加全新增测试 ${a.id}`, { 'scripts/tests/extra.test.mjs': 'import { test } from "node:test";\ntest("追加用例", function extraCase() {});\n' });
   f_commit(f, `chore: 调整 lint 规则 ${a.id}`, { 'eslint.config.mjs': 'export default [{ rules: { eqeqeq: "error" } }];\n' });
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f_generate(f.page);
 
@@ -172,7 +172,7 @@ test('SC-03 全部用例通过时覆盖率块显示执行情况 OK', async funct
   } }));
   f_stubCoverage(t, 'TAP version 13\nok 1 - 分析用例甲\nok 2 - 分析用例乙\n# tests 2\n# pass 2\n# fail 0\n');
   fs.writeFileSync(`${i_PROJECT_ROOT}/${f_ANALYSIS_TEST}`, f_ANALYSIS_SOURCE);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f_generate(f.page);
 
@@ -199,7 +199,7 @@ test('SC-04 存在跳过用例时执行情况 OK 附跳过数', async function t
   } }));
   f_stubCoverage(t, 'TAP version 13\nok 1 - 分析用例甲\nok 2 - 分析用例乙 # SKIP 暂缓执行\n# tests 2\n# pass 1\n# skip 1\n# fail 0\n');
   fs.writeFileSync(`${i_PROJECT_ROOT}/${f_ANALYSIS_TEST}`, f_ANALYSIS_SOURCE);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f_generate(f.page);
 
@@ -226,7 +226,7 @@ test('SC-05 存在失败用例时状态行如实显示且不出现 OK', async fu
   } }));
   f_stubCoverage(t, 'TAP version 13\nok 1 - 分析用例甲\nnot ok 2 - 分析用例乙\n# tests 2\n# pass 1\n# fail 1\n', 1);
   fs.writeFileSync(`${i_PROJECT_ROOT}/${f_ANALYSIS_TEST}`, f_ANALYSIS_SOURCE);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f_generate(f.page);
 
@@ -255,7 +255,7 @@ test('SC-06 登记用例缺席运行结果时状态行显示缺席计数', async
   } }));
   f_stubCoverage(t, 'TAP version 13\nok 1 - 分析用例甲\n# tests 1\n# pass 1\n# fail 0\n');
   fs.writeFileSync(`${i_PROJECT_ROOT}/${f_ANALYSIS_TEST}`, f_ANALYSIS_SOURCE);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f_generate(f.page);
 
@@ -284,7 +284,7 @@ test('护栏 测试多笔且含修改时维持文件计数', async function test
   } }));
   f_commit(f, `test: 新增护栏用例 ${a.id}`, { 'scripts/tests/guard.test.mjs': 'import { test } from "node:test";\ntest("护栏用例", function guardCase() {});\n' });
   f_commit(f, `test: 修改护栏用例 ${a.id}`, { 'scripts/tests/guard.test.mjs': 'import { test } from "node:test";\ntest("护栏用例", function guardCase() { assert.equal(1, 1); });\n' });
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f_generate(f.page);
 
@@ -311,7 +311,7 @@ test('护栏 接口有记录时维持计数', async function testApiRowKeepsCoun
     volume.writeFileSync(`${i_PROJECT_ROOT}/index.mjs`, 'export const base = 1;\n');
   } }));
   f_commit(f, `feat: 新增公开接口 ${a.id}`, { 'index.mjs': 'export const base = 1;\nexport function publicNew() {}\n' });
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f_generate(f.page);
 

@@ -428,13 +428,15 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
     '```',
     '',
   ].join('\n');
-  const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': covMd } });
+  // REQ-20261215-003：提交状态轮询触发抽屉重建的现场随分栏口径搬迁——提交状态在已完成 /
+  // 已合入档拉取（已合入为独立状态 merged），条目按已合入播种并打开已合入档。
+  const a = i_item(1, { status: 'merged', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': covMd } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed(fs) {
     f_seedFixture(fs);
     fs.writeFileSync(`${f_PROJECT_ROOT}/docs/notes.md`, '板外零散笔记\n');
   }, gitChanges: ['?? docs/notes.md'] }));
   const gate = f_executionGate(t, f.commandOutputs);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'merged');
   // 等摘要区读取报告文件结束，再判断它显示与否
   const summarySettled = f.page.waitForResponse(response => response.url().includes('dev-changes.md'));
   await i_openItem(f, a.id);
@@ -592,7 +594,7 @@ test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', a
   ].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': md } });
   const f = await f_openReqBoard(t, baseBoardData({ items: [a], projectRoot: f_ATTR_ROOT, sourceDirectories: [f_ATTR_SOURCE_DIRECTORY] }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   const ruleAbs = path.join(f_ATTR_ROOT, ruleFixture);
   const ruleOld = f.environment.fs.readTextFile(ruleAbs);
@@ -644,7 +646,7 @@ test('SC-CASES-TAB-08 本单范围不限提交条数并按净新增代码行计�
   const covMd = ['# 测试用例', '', '```code-ref-js', JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'passCase' }, null, 2), '```', ''].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': covMd } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 输入：早期源码提交（上方空行 + 注释行 + 3 行代码）；先加后删的 churnProbe；52 条板外文档提交
   const demoPath = path.join(f_PROJECT_ROOT, f_DEMO_TEST_FILE);
@@ -703,7 +705,7 @@ test('SC-CASES-TAB-09 大文件净新增行精确计算', async function testCov
   const covMd = ['# 测试用例', '', '```code-ref-js', JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'passCase' }, null, 2), '```', ''].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': covMd } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 输入：2100 行每行唯一的大文件入基线；条目提交改首行、中部插入、改末行
   const bigPath = path.join(f_PROJECT_ROOT, bigRel);

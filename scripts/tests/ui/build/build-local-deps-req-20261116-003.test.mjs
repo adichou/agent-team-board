@@ -83,10 +83,11 @@ async function f_runPublishCheck(f) {
 // 装配：合并夹具——main 基线含给定清单与功能文件，dev 经 mutateDev 产生条目提交（主题末尾带
 // 条目编号，版本计划据此自动关联），并把该提交登记为版本计划里该条目的关联提交；返回条目
 // 编号、首段提交、main 头与清单基线，供用例本体断言「无部分合入」与重试前的关联基线。
-// 条目状态为待测试已上报（REQ-20261210-003 候选口径——「添加条目」面板重选时按待测试已合入
+// 条目状态为已合入（REQ-20261215-003 候选口径——「添加条目」面板重选时按已合入
 // 过滤；该条目提交本就在 dev，不影响既有合并断言）。
 async function f_openMergeFixture(t, { mainManifest, mutateDev }) {
-  const target = i_item(31, { status: 'in-progress', agentCompletedAt: '2026-10-01T08:00:00.000Z' });
+  // REQ-20261215-003：候选口径为「已合入」独立状态
+  const target = i_item(31, { status: 'merged', agentCompletedAt: '2026-10-01T08:00:00.000Z' });
   let commit = '';
   const f = await i_openBuild(t, {
     git: false,

@@ -56,7 +56,7 @@ test('SC-PER-COMMIT-01 保留临时测试及分析与混合提交', async functi
   assert.equal(new Set([added, changed, pure, mixed]).size, 4, '夹具应真实创建四笔独立提交');
   assert.equal(git.i_isCommitted(file), false, '最终提交树应已删除临时测试');
 
-  await i_lane(fixture, 'confirming');
+  await i_lane(fixture, 'developing'); // REQ-20261215-003：已上报未合入条目在开发中档（原待测试档取消）
   await i_openItem(fixture, item.id);
   await fixture.page.locator('#drawer [data-report-gen]').click();
   await expect(fixture.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });
@@ -103,7 +103,7 @@ test('SC-PER-COMMIT-02 无法读取一笔时保留其余记录', async function 
   });
   t.after(() => command.t_onRun(null));
 
-  await i_lane(fixture, 'confirming');
+  await i_lane(fixture, 'developing'); // REQ-20261215-003：已上报未合入条目在开发中档（原待测试档取消）
   await i_openItem(fixture, item.id);
   await fixture.page.locator('#drawer [data-report-gen]').click();
   await expect(fixture.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });

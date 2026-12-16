@@ -7,8 +7,8 @@
 // 服务端面断言服务返回给页面的契约：状态码、JSON 字段、落盘账本。用例注释格式：用例上方
 // 一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 // 单号：REQ-20261031-004；来源 scripts/tests/build-service-contract-req-20261031-004.test.mjs。
-// 候选口径修订（REQ-20261210-003）：版本纳入范围改为「待测试中已合入」条目——STORE-01…07 的
-// 种子条目相应改为待测试已合入（dev 上有主题归属提交），已完成 / 未合入条目进入拒绝矩阵。
+// 候选口径修订（REQ-20261210-003）：版本纳入范围改为「已合入」条目——STORE-01…07 的
+// 种子条目相应改为已合入（dev 上有主题归属提交），已完成 / 未合入条目进入拒绝矩阵。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { i_openBoard, i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
@@ -25,7 +25,8 @@ function f_patchVersionFile(f, id, patch) {
 
 // 待测试条目种子（开发中且已上报）；REQ-20261210-003 起候选口径要求其关联提交已合回 dev，
 // 经 f_itemCommit 落主题归属提交
-const f_awaiting = (number, overrides = {}) => i_item(number, { status: 'in-progress', agentCompletedAt: '2026-10-01T08:00:00.000Z', ...overrides });
+// REQ-20261215-003：候选口径为「已合入」独立状态——种子按 merged 播种
+const f_awaiting = (number, overrides = {}) => i_item(number, { status: 'merged', agentCompletedAt: '2026-10-01T08:00:00.000Z', ...overrides });
 
 // 经真实 git 执行面为条目落一个归属提交（主题含单号，当前分支 dev，即「已合入」）并返回 40 位提交号
 function f_itemCommit(f, itemId) {
@@ -93,7 +94,7 @@ test('SC-BUILD-API-02 静态 build.js 资源获取', async function test_SC_BUIL
 
 /** 场景：版本创建契约——合法创建的编号/状态/目标分支/默认名称形态与校验拒绝矩阵逐项 400
  *（空条目、条目重复、commit 非法、名称超长、看板不存在条目）。候选口径修订见 REQ-20261210-003：
- * 合法创建为待测试已合入条目；已完成、未合入条目列入拒绝矩阵。
+ * 合法创建为已合入条目；已完成、未合入条目列入拒绝矩阵。
  * 单号 REQ-20261210-003（候选口径修订）。 单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-STORE-01 创建契约与校验拒绝', async function test_SC_BUILD_STORE_01_创建契约与校验拒绝(t) {
   // 输入：播种待测试条目（001 已合入有归属提交、002 未合入无提交）与已完成条目（003），
@@ -133,7 +134,7 @@ test('SC-BUILD-STORE-01 创建契约与校验拒绝', async function test_SC_BUI
  * merging 态增删被拒、发布确认态增删 409 并说明正式发布。
  * 单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-STORE-02 条目增删与状态锁', async function test_SC_BUILD_STORE_02_条目增删与状态锁(t) {
-  // 输入：播种三条待测试已合入条目（REQ-20261210-003 候选口径，各有 dev 归属提交）
+  // 输入：播种三条已合入条目（REQ-20261210-003 候选口径，各有 dev 归属提交）
   const items = [f_awaiting(1), f_awaiting(2), f_awaiting(3)];
   const f = await i_openBoard(t, { ...i_boardData({ items }) });
   const http = f.environment.http;
@@ -173,7 +174,7 @@ test('SC-BUILD-STORE-02 条目增删与状态锁', async function test_SC_BUILD_
 /** 场景：版本信息编辑状态矩阵——draft 编辑落盘且 commit 关联保留、merging 拒绝编辑、
  * merged 仍可改信息。单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-STORE-03 信息编辑状态矩阵', async function test_SC_BUILD_STORE_03_信息编辑状态矩阵(t) {
-  // 输入：待测试已合入条目（REQ-20261210-003 候选口径，dev 上有归属提交）
+  // 输入：已合入条目（REQ-20261210-003 候选口径，dev 上有归属提交）
   const a = f_awaiting(1);
   const f = await i_openBoard(t, { ...i_boardData({ items: [a] }) });
   const http = f.environment.http;
@@ -202,7 +203,7 @@ test('SC-BUILD-STORE-03 信息编辑状态矩阵', async function test_SC_BUILD_
 /** 场景：非法合并流转与发布确认锁定——merging 重复合并被拒（不重复进入合并）、
  * 发布确认后合并 409 并说明正式发布。单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-STORE-04 非法合并流转与发布确认锁定', async function test_SC_BUILD_STORE_04_非法合并流转与发布确认锁定(t) {
-  // 输入：两条待测试已合入条目（REQ-20261210-003 候选口径，各有 dev 归属提交）
+  // 输入：两条已合入条目（REQ-20261210-003 候选口径，各有 dev 归属提交）
   const items = [f_awaiting(1), f_awaiting(2)];
   const f = await i_openBoard(t, { ...i_boardData({ items }) });
   const http = f.environment.http;
@@ -230,7 +231,7 @@ test('SC-BUILD-STORE-04 非法合并流转与发布确认锁定', async function
  * failed（说明重启/中断）、恢复落盘且重复读取不重复处理。
  * 单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-STORE-05 列表倒序与 merging 惰性恢复', async function test_SC_BUILD_STORE_05_列表倒序与_merging_惰性恢复(t) {
-  // 输入：两条待测试已合入条目（REQ-20261210-003 候选口径，各有 dev 归属提交）
+  // 输入：两条已合入条目（REQ-20261210-003 候选口径，各有 dev 归属提交）
   const items = [f_awaiting(1), f_awaiting(2)];
   const f = await i_openBoard(t, { ...i_boardData({ items }) });
   const http = f.environment.http;
@@ -260,7 +261,7 @@ test('SC-BUILD-STORE-05 列表倒序与 merging 惰性恢复', async function te
  * 保留、failed（重启恢复后）可删、merged 可删。
  * 单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-STORE-06 版本删除状态矩阵', async function test_SC_BUILD_STORE_06_版本删除状态矩阵(t) {
-  // 输入：三条待测试已合入条目（REQ-20261210-003 候选口径，各有 dev 归属提交）
+  // 输入：三条已合入条目（REQ-20261210-003 候选口径，各有 dev 归属提交）
   const items = [f_awaiting(1), f_awaiting(2), f_awaiting(3)];
   const f = await i_openBoard(t, { ...i_boardData({ items }) });
   const http = f.environment.http;

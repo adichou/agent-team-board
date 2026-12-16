@@ -134,7 +134,7 @@ test('SC-SITE-02 窄屏单列列表与详情覆盖抽屉', async function test_S
  * 真实时间窗口。
  * 单号：REQ-20261031-004（应用重入单轮询与离开页面停止，来源application-composition.mjs两例及
  * view-boundary-migration.mjs#boardPolling）；REQ-20261211-009（修订依据：SPEC-02 提交状态只在
- * 已完成/待测试两档拉取——播种条目改已完成档；SPEC-03 离开需求模块停止主刷新、切回立即拉取；
+ * 已完成/已合入两档拉取（REQ-20261215-003）——播种条目改已完成档；SPEC-03 离开需求模块停止主刷新、切回立即拉取；
  * SPEC-03a 徽标独立 2 秒节拍。修订前口径「往返后每轮四链各读一次」与新规格不符。修订版二：
  * 首版修订把命令模块 enter 的一次性 /api/board 探测误计入「离开后应停止」的断言，实得 board
  * 多 1——该探测是 dev 既有行为，经开发交回分析确认不属于主刷新链，改为读基线前先等探测落定、
@@ -291,7 +291,7 @@ test('SC-SITE-06 需求纵向筛选栏', async function test_SC_SITE_06_需求�
   // 预期 2：六档齐全（chip 文本含计数后缀，剥掉后比对档位），栏纵向排列、档文字竖直
   const chipLabels = (await f.page.locator('#filterBar .filter-chip').allTextContents())
     .map(text => text.replace(/\s*\d+\s*$/, '').trim());
-  assert.deepEqual(chipLabels, ['待接受', '已接受', '已计划', '开发中', '待测试', '已完成'], '六档筛选应齐全');
+  assert.deepEqual(chipLabels, ['待接受', '已接受', '已计划', '开发中', '已合入', '已完成'], '六档筛选应齐全（REQ-20261215-003 第六档为已合入）');
   assert.equal((await f_styleOf(f.page, '#filterBar', ['flexDirection'])).flexDirection, 'column',
     '筛选栏应纵向排列');
   assert.equal((await f_styleOf(f.page, '#filterBar .filter-chip', ['writingMode'])).writingMode, 'vertical-rl',

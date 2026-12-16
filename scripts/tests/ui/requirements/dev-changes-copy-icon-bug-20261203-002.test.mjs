@@ -112,7 +112,7 @@ async function f_review(t) {
   git.i_run(['add', '--', readme]);
   git.i_run(['commit', '-m', `doc: 开发补充说明 ${a.id}`]);
   const reportPath = `${i_itemDirectory(a)}/dev-changes.md`;
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   await expect(f.page.locator('#drawer [data-report-gen]'), '生成结束后基本信息按钮应恢复可用').toBeEnabled({ timeout: 30000 });

@@ -102,7 +102,7 @@ async function f_board(t, { historical = false } = {}) {
     git.i_run(['add', f_TEST]);
     git.i_run(['commit', '-m', `test: 人工复核测试 ${a.id}`]);
   }
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f_generateFromInfo(f.page);
   return { ...f, a, reportPath: `${i_itemDirectory(a)}/dev-changes.md` };
@@ -124,7 +124,7 @@ test('SC-01 摘要区不再重复提供代码检视按钮', async function testS
     volume.writeFileSync(`${i_PROJECT_ROOT}/scripts/demo.mjs`, f_SOURCE);
   } }));
   f_stubTestCommand(t);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, pendingItem.id);
   const infoButton = f.page.locator('#drawer [data-report-gen]');
   await expect(infoButton, '待测试条目基本信息应保留「代码检视」按钮').toBeVisible();

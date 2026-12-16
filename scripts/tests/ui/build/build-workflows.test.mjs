@@ -12,15 +12,15 @@ import { i_openBuild, i_VERSION, i_versionFile } from '../../lib/lite-build-util
 import { i_advancePollUntil, i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_pausePageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-006：页面时钟统一入口
 
-// 待测试条目种子（开发中且已上报）；REQ-20261210-003 起候选口径要求其关联提交已合回 dev，
-// 由各用例在装配期落归属提交（主题含单号）
-const f_awaiting = (number, overrides = {}) => i_item(number, { status: 'in-progress', agentCompletedAt: '2026-10-01T08:00:00.000Z', ...overrides });
+// 候选条目种子；REQ-20261210-003 起候选口径要求其关联提交已合回 dev，由各用例在装配期落归属
+// 提交（主题含单号）；REQ-20261215-003 起候选口径为「已合入」独立状态——种子按 merged 播种
+const f_awaiting = (number, overrides = {}) => i_item(number, { status: 'merged', agentCompletedAt: '2026-10-01T08:00:00.000Z', ...overrides });
 
-/** 场景：创建面板只列未占用「待测试中已合入」条目，支持全选全不选；勾选不创建版本；候选行原生
+/** 场景：创建面板只列未占用「已合入」条目，支持全选全不选；勾选不创建版本；候选行原生
  * tips 只显示标题；无候选空态口径只出现一次；「＋ 新建版本」在页签工具行可用。候选口径自
- * BUG-20260913-001 的「仅已完成」修订为 REQ-20261210-003 的「待测试中已合入」。 单号 REQ-20261210-003（候选口径修订）。 单号 REQ-20261025-001（来源 build-workflows-migration.mjs#candidateEligibilityAndAllSelection）。 单号 BUG-20260914-004（来源 bug-build-candidate-occupied-20260914-004.test.mjs）。 单号 BUG-20260914-002（来源 bug-build-pick-all-render-20260914-002.test.mjs）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 单号 BUG-20260913-002（来源 bug-build-candidate-tips-title-20260913-002.test.mjs）。 单号 BUG-20260914-008（来源 bug-build-scope-dup-empty-20260914-008.test.mjs）。 单号 REQ-20260915-003（来源 build-release-card-items-search-20260915-003.test.mjs）。 */
+ * BUG-20260913-001 的「仅已完成」修订为 REQ-20261210-003 的「已合入」，再随 REQ-20261215-003 改为「已合入」独立状态。 单号 REQ-20261210-003（候选口径修订）。 单号 REQ-20261025-001（来源 build-workflows-migration.mjs#candidateEligibilityAndAllSelection）。 单号 BUG-20260914-004（来源 bug-build-candidate-occupied-20260914-004.test.mjs）。 单号 BUG-20260914-002（来源 bug-build-pick-all-render-20260914-002.test.mjs）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 单号 BUG-20260913-002（来源 bug-build-candidate-tips-title-20260913-002.test.mjs）。 单号 BUG-20260914-008（来源 bug-build-scope-dup-empty-20260914-008.test.mjs）。 单号 REQ-20260915-003（来源 build-release-card-items-search-20260915-003.test.mjs）。 */
 test('SC-BUILD-FLOW-01 候选资格与全选全不选', async function test_SC_BUILD_FLOW_01_候选资格与全选全不选(t) {
-  // 输入：四条需求——001 待测试已合入但已被版本占用、002 待测试已合入、003 已完成、004 待测试未合入（无归属提交）；打开新建版本面板
+  // 输入：四条需求——001 已合入但已被版本占用、002 已合入、003 已完成、004 已合入状态但无归属提交（两种口径下都不进候选）；打开新建版本面板
   const items = [f_awaiting(1), f_awaiting(2), i_item(3, { status: 'done' }), f_awaiting(4)];
   const f = await i_openBuild(t, { ...i_boardData({ items }), versions: [{ ...i_VERSION, items: [{ itemId: items[0].id, commits: [] }] }], async setup(env) {
     env.fs.writeTextFile(`${i_PROJECT_ROOT}/feature-1.txt`, '需求一已合回 dev\n');
@@ -31,7 +31,7 @@ test('SC-BUILD-FLOW-01 候选资格与全选全不选', async function test_SC_B
     assert.equal(env.git.i_run(['commit', '-m', `feat: 需求二实现 ${items[1].id}`]).status, 0, '需求二归属提交应落在 dev');
   } });
   await f.page.locator('#bldNewBtn').click();
-  // 预期 1：仅 002 可选（001 被占用、003 已完成、004 未合入都不进候选）
+  // 预期 1：仅 002 可选（001 被占用、003 已完成、004 无归属提交都不进候选）
   await expect(f.page.locator('[data-pick="createPanel"]'), "仅 002 可选：f.page.locator('[data-pick=\"createPanel\"]')").toHaveCount(1);
   await expect(f.page.locator(`[data-pick="createPanel"][data-item="${items[1].id}"]`), "仅 002 可选：f.page.locator(`[data-pick=\"createPanel\"][data-item=\"${items[1].id}\"]`)").toBeVisible();
   // 输入：全选后全不选
@@ -44,12 +44,12 @@ test('SC-BUILD-FLOW-01 候选资格与全选全不选', async function test_SC_B
   // 预期 2b：候选行原生 tips 只显示标题（不含单号，与版本详情正文条目行口径一致）
   const tips = await f.page.locator(`label.check:has([data-pick="createPanel"][data-item="${items[1].id}"]) .bld-cand-title`).getAttribute('title');
   assert.equal(tips, items[1].title, `候选行 tips 应只显示标题，实得：${tips}`);
-  // 预期 2c：无待测试已合入条目看板打开创建面板——空态口径「暂无待测试中已合入的条目」只出现一次
+  // 预期 2c：无已合入条目看板打开创建面板——空态口径「暂无已合入的条目」只出现一次（REQ-20261215-003）
   const f2 = await i_openBuild(t, { ...i_boardData({ items: [i_item(9, { status: 'in-progress' })] }), versions: [] });
   await f2.page.locator('#bldNewBtn').click();
-  await expect(f2.page.locator('.bld-cand-empty'), "无待测试已合入条目看板打开创建面板——空态口径「暂无待测试中已合入的条目」只出现一次：f2.page.locator('.bld-cand-empty')").toContainText('暂无待测试中已合入的条目');
+  await expect(f2.page.locator('.bld-cand-empty'), "无已合入条目看板打开创建面板——空态口径「暂无已合入的条目」只出现一次：f2.page.locator('.bld-cand-empty')").toContainText('暂无已合入的条目');
   const emptyText = await f2.page.locator('#buildView').innerText();
-  assert.equal(emptyText.split('暂无待测试中已合入的条目').length - 1, 1, '空态口径不得重复出现');
+  assert.equal(emptyText.split('暂无已合入的条目').length - 1, 1, '空态口径不得重复出现');
 });
 
 /** 场景：没有勾选条目时创建被拦截——明确提示、零创建请求。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#emptySelectionDoesNotCreate）。 */
@@ -65,10 +65,10 @@ test('SC-BUILD-FLOW-02 空选择不创建版本', async function test_SC_BUILD_F
   assert.equal(f.requests('POST', '/api/build/version').length, 0, '空选择不能发送创建');
 });
 
-/** 场景：待测试已合入需求整组纳入新版本（自动关联其 dev 提交）；服务端落盘、刷新不重复创建。
+/** 场景：已合入需求整组纳入新版本（自动关联其 dev 提交）；服务端落盘、刷新不重复创建。
  * 候选口径修订见 REQ-20261210-003（原为无关联提交的已完成需求）。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#creationAssociatesWholeCommitGroup）。 */
 test('SC-BUILD-FLOW-03 创建版本与刷新', async function test_SC_BUILD_FLOW_03_创建版本与刷新(t) {
-  // 输入：一个待测试已合入需求（无版本，dev 上有归属提交）；新建面板填名称/版本号并勾选需求后创建
+  // 输入：一个已合入需求（无版本，dev 上有归属提交）；新建面板填名称/版本号并勾选需求后创建
   const a = f_awaiting(1);
   const f = await i_openBuild(t, { ...i_boardData({ items: [a] }), versions: [], async setup(env) {
     env.fs.writeTextFile(`${i_PROJECT_ROOT}/feature.txt`, '需求一已合回 dev\n');
@@ -88,7 +88,7 @@ test('SC-BUILD-FLOW-03 创建版本与刷新', async function test_SC_BUILD_FLOW
   const body = JSON.parse(calls[0].body);
   assert.equal(body.name, '新版本', '请求名称应来自真实表单');
   const mergedHash = f.environment.git.i_log()[0].hash;
-  assert.deepEqual(body.items, [{ itemId: a.id, commits: [mergedHash] }], '待测试已合入需求应整组关联其 dev 归属提交');
+  assert.deepEqual(body.items, [{ itemId: a.id, commits: [mergedHash] }], '已合入需求应整组关联其 dev 归属提交');
   // 预期 2：真实版本文件落盘
   const created = calls[0].serverResponse.json.version;
   assert.equal(JSON.parse(f.environment.fs.readTextFile(i_versionFile(created.id))).name, '新版本', '真实版本文件应落盘');
@@ -160,7 +160,7 @@ test('SC-BUILD-FLOW-06 版本读取失败重试', async function test_SC_BUILD_F
 
 /** 场景：新版本自动纳入所选条目的全部提交（整组关联，无需手选）。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#creationAssociatesWholeCommitGroup）。 单号 BUG-20260921-015（来源 bug-20260921-015.test.mjs）。 单号 REQ-20260927-002（来源 req-20260927-002.test.mjs）。 */
 test('SC-BUILD-FLOW-07 整组自动关联全部提交', async function test_SC_BUILD_FLOW_07_整组自动关联全部提交(t) {
-  // 输入：一个待测试已合入需求（REQ-20261210-003 候选口径）；两条主题均含该需求编号的提交，登记 dev 分支
+  // 输入：一个已合入需求（REQ-20261210-003 候选口径）；两条主题均含该需求编号的提交，登记 dev 分支
   const a = f_awaiting(1);
   const f = await i_openBuild(t, { ...i_boardData({ items: [a] }), versions: [], async setup(environment) {
     i_commitFixtureChange(environment, ['commit', '--only', '-m', `feat: 第一组 ${a.id}`, '--', '.gitignore']);
@@ -189,7 +189,7 @@ test('SC-BUILD-FLOW-07 整组自动关联全部提交', async function test_SC_B
  * 条目由服务端整组自动关联其全部提交。候选口径修订见 REQ-20261210-003（未占用候选为待测试
  * 已合入条目）。 单号 REQ-20261210-003（候选口径修订）。 单号 REQ-20261025-001（来源 build-workflows-migration.mjs#addCandidatesExcludeEveryVersionOccupancy）。 单号 BUG-20260921-015（来源 bug-20260921-015.test.mjs）。 单号 BUG-20260914-004（来源 bug-build-candidate-occupied-20260914-004.test.mjs）。 单号 REQ-20260927-002（来源 req-20260927-002.test.mjs）。 */
 test('SC-BUILD-FLOW-08 添加条目排除跨版本占用', async function test_SC_BUILD_FLOW_08_添加条目排除跨版本占用(t) {
-  // 输入：001 在当前版本、002 在另一版本、003 待测试已合入未占用（dev 上有其提交）、004 待测试未合入；
+  // 输入：001 在当前版本、002 在另一版本、003 已合入未占用（dev 上有其提交）、004 待测试未合入；
   // 当前版本点添加条目
   const items = [i_item(1, { status: 'done' }), i_item(2, { status: 'done' }), f_awaiting(3), f_awaiting(4)];
   const other = { ...i_VERSION, id: 'BLD-20261008-002', items: [{ itemId: items[1].id, commits: [] }] };
@@ -205,10 +205,10 @@ test('SC-BUILD-FLOW-08 添加条目排除跨版本占用', async function test_S
   // 输入：勾选 003 并确认
   await f.page.locator(`[data-pick="addPanel"][data-item="${items[2].id}"]`).check();
   await f.page.locator('#bldAddSubmit').click();
-  // 预期 2：载荷只含未占用的待测试已合入条目，payload 携带其整组自动关联提交（REQ-20260927-002
+  // 预期 2：载荷只含未占用的已合入条目，payload 携带其整组自动关联提交（REQ-20260927-002
   // 口径：整组 commits 数组随条目上送）
-  await expect(f.page.locator('#bldAddSubmit'), "载荷只含未占用的待测试已合入条目，payload 携带其整组自动关联提交（REQ-20260927-002：f.page.locator('#bldAddSubmit')").toHaveCount(0);
-  assert.deepEqual(JSON.parse(f.requests('POST', '/api/build/version/items')[0].body), { id: i_VERSION.id, action: 'add', items: [{ itemId: items[2].id, commits: [candidateHash] }] }, '添加只提交未占用的待测试已合入条目');
+  await expect(f.page.locator('#bldAddSubmit'), "载荷只含未占用的已合入条目，payload 携带其整组自动关联提交（REQ-20260927-002：f.page.locator('#bldAddSubmit')").toHaveCount(0);
+  assert.deepEqual(JSON.parse(f.requests('POST', '/api/build/version/items')[0].body), { id: i_VERSION.id, action: 'add', items: [{ itemId: items[2].id, commits: [candidateHash] }] }, '添加只提交未占用的已合入条目');
   // 预期 3：当前版本真实追加，且服务端整组自动关联候选条目的全部提交
   const stored = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
   assert.deepEqual(stored.items.map(x => x.itemId), [items[0].id, items[2].id], '当前版本应真实追加关联');
@@ -217,9 +217,9 @@ test('SC-BUILD-FLOW-08 添加条目排除跨版本占用', async function test_S
 });
 
 /** 场景：创建在途禁用提交、只发一次请求；放行后生成一个版本并保留首次名称。候选种子按
- * REQ-20261210-003 口径改为待测试已合入条目。 单号 REQ-20261210-003（候选口径修订）。 单号 REQ-20261025-001（来源 build-workflows-migration.mjs#creationIsSingleFlight）。 */
+ * REQ-20261210-003 口径改为已合入条目。 单号 REQ-20261210-003（候选口径修订）。 单号 REQ-20261025-001（来源 build-workflows-migration.mjs#creationIsSingleFlight）。 */
 test('SC-BUILD-FLOW-09 创建在途禁止重复提交', async function test_SC_BUILD_FLOW_09_创建在途禁止重复提交(t) {
-  // 输入：一条待测试已合入需求（dev 上有归属提交）；创建响应被闸门挂起
+  // 输入：一条已合入需求（dev 上有归属提交）；创建响应被闸门挂起
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   const a = f_awaiting(1);
@@ -469,9 +469,9 @@ test('SC-BUILD-FLOW-16 共享祖先分类去重与读取不变', async function 
 
 /** 场景：创建面板版本名称 / 版本号输入框位于面板顶部——候选加载态之前、候选清单与全选栏
  * 之前，各只渲染一次；候选请求挂起（正在读取条目）时两框仍可填写，放行后候选行出现在两框
- * 之下。候选种子按 REQ-20261210-003 口径改为待测试已合入条目。 单号 REQ-20261210-003（候选口径修订）。 单号 BUG-20260922-006（来源 bug-20260922-006.test.mjs）。 单号 BUG-20261214-001（候选加载中先等特性开关清单读回再操作，避开面板整块重绘瞬间）。 */
+ * 之下。候选种子按 REQ-20261210-003 口径改为已合入条目。 单号 REQ-20261210-003（候选口径修订）。 单号 BUG-20260922-006（来源 bug-20260922-006.test.mjs）。 单号 BUG-20261214-001（候选加载中先等特性开关清单读回再操作，避开面板整块重绘瞬间）。 */
 test('SC-BUILD-FLOW-17 创建面板输入框位于候选之前', async function test_SC_BUILD_FLOW_17_创建面板输入框位于候选之前(t) {
-  // 输入：一条待测试已合入需求（REQ-20261210-003 候选口径，dev 上有归属提交）；候选请求闸门挂起后打开创建面板
+  // 输入：一条已合入需求（REQ-20261210-003 候选口径，dev 上有归属提交）；候选请求闸门挂起后打开创建面板
   const gate = Promise.withResolvers();
   const a = f_awaiting(1);
   const f = await i_openBuild(t, { ...i_boardData({ items: [a] }), versions: [], faults: [{ method: 'GET', path: '/api/build/candidates', phase: 'response', wait: gate.promise, once: true }], async setup(env) {
@@ -528,7 +528,7 @@ test('SC-BUILD-FLOW-18 共享提交单行说明呈现', async function test_SC_B
 });
 
 /** 场景：无关联提交的待测试条目视为未合入、不进候选（REQ-20261210-003 候选口径修订——原
- * REQ-20260929-001「无提交条目仍可纳入版本」的前提随「待测试中已合入」收窄失效；候选必有
+ * REQ-20260929-001「无提交条目仍可纳入版本」的前提随「已合入」收窄失效；候选必有
  * 已合入提交，「暂无关联提交（仍可纳入版本）」提示不再出现）。
  * 单号 REQ-20261210-003（候选口径修订，原 REQ-20260929-001 前提失效）。 */
 test('SC-BUILD-FLOW-19 无提交待测试条目未合入不进候选', async function test_SC_BUILD_FLOW_19_无提交条目未合入不进候选(t) {

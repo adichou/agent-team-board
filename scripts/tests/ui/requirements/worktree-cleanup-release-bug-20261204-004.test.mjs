@@ -55,7 +55,7 @@ async function f_reachPending(t, f, a, calls) {
 
 // 私有：打开「待确认」档里该条目的详情，返回提示条定位器。
 async function f_openPendingDetail(f, a) {
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'merged'); // REQ-20261215-003：上报收口合回落账后条目自动置为已合入，在已合入档
   await i_openItem(f, a.id);
   const notice = f.page.locator('#drawer .wt-notice');
   await notice.waitFor({ state: 'visible' });

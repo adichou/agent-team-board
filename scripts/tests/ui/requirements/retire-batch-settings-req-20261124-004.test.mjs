@@ -345,7 +345,7 @@ async function f_openPendingTestItem(t, { withStaleReports = false } = {}) {
     '# all files                | 90.00  | 80.00    | 70.00   |',
     '# end of coverage report', '',
   ].join('\n'), stderr: '' };
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, item.id);
   return { ...f, item, outputs };
 }

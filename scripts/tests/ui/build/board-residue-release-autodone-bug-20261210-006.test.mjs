@@ -16,8 +16,8 @@ import { i_createPublishRemote, i_installPublishRemote } from '../../lib/publish
 const f_NAMES = ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'README_en.md', 'CHANGELOG_en.md', 'FEATURES_en.md', 'AGENTS_en.md', 'LICENSE.md'];
 const f_FILES = Object.fromEntries(f_NAMES.map(name => [name, createHash('sha256').update(`# ${name}\n`).digest('hex')]));
 const f_REVIEWED = Object.fromEntries(Object.entries(f_FILES).map(([name, hash]) => [name, { hash, at: '2026-10-08T04:00:00.000Z' }]));
-// 待测试条目（开发中且已上报 = agentCompletedAt 已置）；无关联提交时由用例自行落归属提交
-const f_awaiting = (overrides = {}) => i_item(1, { status: 'in-progress', agentCompletedAt: '2026-10-01T08:00:00.000Z', ...overrides });
+// 已合入条目（REQ-20261215-003：发布自动完成只认 merged 状态）；无关联提交时由用例自行落归属提交
+const f_awaiting = (overrides = {}) => i_item(1, { status: 'merged', agentCompletedAt: '2026-10-01T08:00:00.000Z', ...overrides });
 
 // 已合并发布版版本计划：九份文档已审核、条目提交占位（装配时替换为真实 main 提交）
 function f_releaseVersion(itemIds) {
@@ -85,7 +85,7 @@ test('SC-02 看板目录有本单残留时发布成功自动完成跳过条目�
   const item = f_awaiting();
   const f = await f_openPublish(t, { items: [item] });
   // 预期 1：基线——发布前条目处于待测试
-  assert.equal(i_readState(f, item.id).status, 'in-progress', '发布前条目应处于待测试');
+  assert.equal(i_readState(f, item.id).status, 'merged', '发布前条目应处于已合入（REQ-20261215-003）');
   // 输入：在看板目录条目目录写一份未提交文档（复验后人工补记、子代理误写的残留形态）
   const residueRel = `agent-team-board/data/requirements/${item.id}/notes.md`;
   const residueText = '复验后的人工补记，未随收口提交\n';
@@ -98,7 +98,7 @@ test('SC-02 看板目录有本单残留时发布成功自动完成跳过条目�
   assert.ok(record.release?.confirmedAt, '版本计划应落账发布确认（release.confirmedAt）');
   // 预期 3：自动完成跳过本条目（独立事实：状态文件 + 历史无完成记录 + 运行账本留痕）
   const state = i_readState(f, item.id);
-  assert.equal(state.status, 'in-progress', `有残留时发布自动完成应跳过条目（当前实现静默完成）：${state.status}`);
+  assert.equal(state.status, 'merged', `有残留时发布自动完成应跳过条目（保持已合入，不流转）：${state.status}`);
   assert.equal((state.history || []).some((event) => event.to === 'done'), false, '历史不应出现完成记录');
   const skipped = (run?.autoDone?.skipped || []).find((entry) => entry.itemId === item.id);
   assert.ok(skipped, `发布运行账本应留痕跳过本条目：${JSON.stringify(run?.autoDone || {})}`);

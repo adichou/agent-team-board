@@ -38,8 +38,9 @@ async function f_runMerge(f) {
 // 条目提交（主题末尾带条目编号，版本计划据此自动关联）并登记为版本计划关联提交。候选条目两名：
 // firstItem 进入版本计划，secondItem 供 merged 版本补入条目后重开合并（SC-02 用）。
 async function f_openMergeFixture(t, { mainManifest, mutateDev }) {
-  const firstItem = i_item(41, { status: 'in-progress', agentCompletedAt: '2026-12-13T00:00:00.000Z' });
-  const secondItem = i_item(42, { status: 'in-progress', agentCompletedAt: '2026-12-13T00:00:00.000Z' });
+  // REQ-20261215-003：版本候选/纳入口径为「已合入」独立状态——种子按 merged 播种
+  const firstItem = i_item(41, { status: 'merged', agentCompletedAt: '2026-12-13T00:00:00.000Z' });
+  const secondItem = i_item(42, { status: 'merged', agentCompletedAt: '2026-12-13T00:00:00.000Z' });
   let commit = '';
   const f = await i_openBuild(t, {
     git: false,

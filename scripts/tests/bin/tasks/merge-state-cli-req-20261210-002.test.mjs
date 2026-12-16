@@ -5,6 +5,8 @@
 // 由 f_mountWorld 逐例显式 t_mock，atb 经内存卷里装好的命令由虚拟子进程异步执行（零真实 OS
 // 进程、零真实磁盘写入）；「已合入」现场按合回账本形状播种（runtime/commits/runs/<runId>/run
 // .json，phase=committed，只写初始条件），退回与完成之后的状态变化全部由真实 atb status 命令产生。
+// REQ-20261215-003 修订：「已合入」成为独立状态（merged）后，SC-2 的种子从「开发中 + 已上报 +
+// 合回账本」推算形态改为 merged 状态条目本身（拒绝口径按状态判定）；SC-4 的未合入条目契约不变。
 import assert from 'node:assert/strict';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
@@ -89,11 +91,12 @@ async function f_mkPlannedItem(p, title) {
   return id;
 }
 
-// 初始状态播种：把已计划条目直接写成「待测试」（开发中 + 上报标记 + 认领者 + 认领锁），只写初始条件
-function f_seedReported(p, id) {
+// 初始状态播种：把已计划条目直接写成指定状态（in-progress = 待测试 / merged = 已合入，
+// REQ-20261215-003），带认领者、上报标记与认领锁（与上报后的现场一致），只写初始条件
+function f_seedStatus(p, id, status) {
   const file = f_statusFile(p, id);
   const st = f_readJson(file);
-  st.status = 'in-progress';
+  st.status = status;
   st.owner = 'worker-a';
   st.agentCompletedAt = f_T0;
   st.lastReport = { at: f_T0, coverage: null, framework: 'node:test', summary: '本单用例全绿', runId: null };
@@ -132,29 +135,31 @@ function f_cleanup() {
 }
 
 /**
- * 场景：SC-2 终端拒绝已合入条目退回（README SC-2 终端侧；与看板按钮、状态接口同口径）。
- * 输入：条目处于待测试且已合入（带合回账本 phase=committed）；人工执行 atb status <ID> planned
+ * 场景：SC-2 终端拒绝已合入条目退回（README SC-2 终端侧；与看板按钮、状态接口同口径；
+ * REQ-20261215-003 修订后种子为 merged 状态条目本身，拒绝口径按状态判定）。
+ * 输入：条目已合入（merged 状态 + 合回账本 phase=committed）；人工执行 atb status <ID> planned
  * 与 atb status <ID> accepted。
  * 预期：两个命令都失败（非 0 退出），错误说明条目已合入 dev、不能退回并指引「取消合入」；
- * 条目保持待测试原状（状态、上报标记、认领者、认领锁都不变）。
+ * 条目保持已合入原状（状态、上报标记、认领者、认领锁都不变）。
  * 单号：REQ-20261210-002。
  */
 test('SC-2-03 终端拒绝已合入条目退回', async function testCliRejectsReturnForMergedItem() {
   const p = await f_mkProject();
   try {
     const a = await f_mkPlannedItem(p, '已合入示例');
-    f_seedReported(p, a);
+    f_seedStatus(p, a, 'merged');
     f_seedMergeLedger(p, a, '已合入示例');
-    // 基线：待测试 + 合回留痕就绪
+    // 基线：已合入 + 合回留痕就绪
     const before = f_statusOf(p, a);
-    assert.equal(before.status, 'in-progress', '基线：应为开发中（待测试）');
-    assert.ok(before.agentCompletedAt, '基线：应带上报标记（待测试）');
+    assert.equal(before.status, 'merged', '基线：应为已合入');
+    assert.ok(before.agentCompletedAt, '基线：应带上报标记（上报信息保留）');
 
     // 输入：人工执行两个退回命令
     const rPlanned = await f_atbFail(p, ['status', a, 'planned']);
     const rAccepted = await f_atbFail(p, ['status', a, 'accepted']);
 
-    // 预期 1：两个命令都失败（当前实现放行，行为未实现时这里是断言红灯）
+    // 预期 1：两个命令都失败（当前实现对 merged 形态按「非法流转」拒绝，文案没有已合入指引，
+    // 这里断言红灯）
     assert.notEqual(rPlanned.status, 0, `已合入条目退回已计划应被拒绝：${rPlanned.stdout}${rPlanned.stderr}`);
     assert.notEqual(rAccepted.status, 0, `已合入条目退回已接受应被拒绝：${rAccepted.stdout}${rAccepted.stderr}`);
 
@@ -165,7 +170,7 @@ test('SC-2-03 终端拒绝已合入条目退回', async function testCliRejectsR
 
     // 预期 3：被拒后条目原状（独立观测：runtime 状态文件与认领锁）
     const st = f_statusOf(p, a);
-    assert.equal(st.status, 'in-progress', '被拒后条目应保持开发中（待测试）');
+    assert.equal(st.status, 'merged', '被拒后条目应保持已合入');
     assert.ok(st.agentCompletedAt, '被拒后上报标记应原样保留');
     assert.equal(st.owner, 'worker-a', '被拒后认领者应原样保留');
     assert.ok(fs.existsSync(f_claimLockFile(p, a)), '被拒后认领锁应原样保留');
@@ -186,7 +191,7 @@ test('SC-4-03 终端拒绝待测试条目手工完成', async function testCliRe
   const p = await f_mkProject();
   try {
     const a = await f_mkPlannedItem(p, '未合入示例');
-    f_seedReported(p, a);
+    f_seedStatus(p, a, 'in-progress');
     // 基线：待测试且未合入（runtime/commits/runs 无本条目留痕）
     const before = f_statusOf(p, a);
     assert.equal(before.status, 'in-progress', '基线：应为开发中（待测试）');
