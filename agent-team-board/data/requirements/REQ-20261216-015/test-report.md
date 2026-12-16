@@ -33,8 +33,15 @@ ok 3 - SC-03 已删除条目的详情提示找不到且抽屉保持关闭
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T18:34:41.417Z · /Users/adichou/Documents/src/agent-team-board · c77579d56bed447a8a7e4c0f4e27561a5cee8a4a · `node --test --test-name-pattern ^(?:SC-01 未发布版本点详情打开条目详情抽屉|SC-02 已发布版本详情不被只读锁禁用且点击打开详情|SC-03 已删除条目的详情提示找不到且抽屉保持关闭)$ scripts/tests/ui/build/release-items-detail-req-20261216-015.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 未发布版本点详情打开条目详情抽屉
+ok 2 - SC-02 已发布版本详情不被只读锁禁用且点击打开详情
+ok 3 - SC-03 已删除条目的详情提示找不到且抽屉保持关闭
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-015/1797445994570-97c69b92`。
