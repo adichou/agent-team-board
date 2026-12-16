@@ -32,8 +32,14 @@ ok 2 - SC-02 技术栈接入指南全文不含 ut-swift 字样
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T23:55:19.842Z · /Users/adichou/Documents/src/agent-team-board · 483a560d3fdfd6ea99f5b8e8c23b7fc49ab2e819 · `node --test --test-name-pattern ^(?:SC-01 技术栈接入指南全文不含完整条目单号|SC-02 技术栈接入指南全文不含 ut-swift 字样)$ scripts/tests/bin/commands/stack-support-doc-packaging-bug-20261217-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 技术栈接入指南全文不含完整条目单号
+ok 2 - SC-02 技术栈接入指南全文不含 ut-swift 字样
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-006/1797465231795-ab19dc93`。
