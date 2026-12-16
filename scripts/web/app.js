@@ -8902,11 +8902,34 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
         copyLines: rowsOut.map(f_copyLineOf),
       };
     });
+    // 产品文档变更逐笔条目（REQ-20261215-005 第五分类，与需求说明文档变更同构）：文件行显示
+    // 完整路径与状态标记，右栏为该笔相对父版本的行级差异；复制标题带【产品文档变更】前缀
+    const f_productDocsTimelineItems = () => f_touches('productDocs').map((d) => {
+      const plus = d.lines.added.length + d.lines.addedOmitted;
+      const minus = d.lines.removed.length + d.lines.removedOmitted;
+      const rowsOut = d.lines.hunks ? f_hunkRows(d.lines.hunks, d.lines) : [
+        ...d.lines.added.map((l) => ({ kind: 'add', text: l })),
+        ...d.lines.removed.map((l) => ({ kind: 'del', text: l })),
+        ...(d.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${d.lines.addedOmitted} 行省略）` }] : []),
+        ...(d.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${d.lines.removedOmitted} 行省略）` }] : []),
+      ];
+      return {
+        label: d.path,
+        status: d.status,
+        commitShort: d.commitShort,
+        commitSubject: d.commitSubject,
+        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）`,
+        rows: rowsOut,
+        emptyNote: '（无行级变更）',
+        copyTitle: `【产品文档变更】${d.path} · ${d.commitShort} （+${plus} −${minus}）`,
+        copyLines: rowsOut.map(f_copyLineOf),
+      };
+    });
     // 私有：某分类的逐笔数据——commits 按从旧到新列出本单每一笔提交（该笔在此分类下没有文件也
     // 列出，展开后显示「无变更」），items 为全部文件条目的平铺清单（文件按钮的 data-split-file
     // 即其在 items 中的序号，右栏按序号取条目）。
     const f_timelineSplit = (kind) => {
-      const items = kind === 'config' ? f_configTimelineItems() : kind === 'tests' ? f_testsTimelineItems() : kind === 'api' ? f_apiTimelineItems() : f_docsTimelineItems();
+      const items = kind === 'config' ? f_configTimelineItems() : kind === 'tests' ? f_testsTimelineItems() : kind === 'api' ? f_apiTimelineItems() : kind === 'productDocs' ? f_productDocsTimelineItems() : f_docsTimelineItems();
       // BUG-20261202-005 EXPECT-05：只列当前分类下有文件的提交——没有文件的提交不再出现在
       // 弹层时间线里（不再有展开后写「无变更」的提交行），计算公式（后端分类）不变
       const allCommits = timeline.map((c) => ({ short: c.short, subject: c.subject, idx: [] }));
@@ -8920,7 +8943,7 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     const f_splitOf = (kind, legacy) => (!timeline ? legacy : f_timelineSplit(kind));
     // 新报告摘要行计数取逐笔数据（每笔提交里的每个文件各算一次），与弹层文件行状态标记同源；
     // 旧报告沿用聚合计数（公开接口行按接口数）
-    const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs'].map((k) => [k, f_timelineSplit(k).items])) : null;
+    const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs', 'productDocs'].map((k) => [k, f_timelineSplit(k).items])) : null;
     // REQ-20261211-008 逐项免检结论（用户口径）：分类没有需要检视的内容时行内计数段显示「OK」，
     // 有内容时维持计数——只替换计数文字，详情按钮与弹层数据不动（SPEC-06）。判定分数据形态：
     // 新报告（timeline）按逐笔触达记录，旧报告按聚合 payload。配置 / 公开接口看该分类是否完全
@@ -8957,6 +8980,10 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
       // 需求说明文档变更（REQ-20261201-002 第四分类）：条目 README 等规格文档的逐笔变更；
       // 旧报告无 docs 数据不补空行
       ...(!timeline ? [] : [{ ...f_cat('需求说明文档变更', perCommit.docs.length ? f_statusSummary(perCommit.docs) : '无变更', []), split: f_timelineSplit('docs') }]),
+      // 产品文档变更（REQ-20261215-005 第五分类）：仓库根第一层 .md 与 skills/ 下 .md 的逐笔
+      // 变更；空分类计数段显示「无变更」（文档类口径，同需求说明文档变更行，不用 OK 冒充）；
+      // 旧报告（无 timeline 逐笔数据）不显示本行
+      ...(!timeline ? [] : [{ ...f_cat('产品文档变更', perCommit.productDocs.length ? f_statusSummary(perCommit.productDocs) : '无变更', []), split: f_timelineSplit('productDocs') }]),
     ];
     // 无法读取的提交（REQ-20261201-002 SPEC-06）：摘要行下方如实标明编号与主题，其余提交仍可检视
     const unreadableHtml = (payload.unreadable || []).map((u) => `<p class="muted" ${marks.unreadable}>无法读取 ${f_esc(u.short)} ${f_esc(u.subject)}：这一笔的变更内容缺失，其余提交仍可检视。</p>`).join('');

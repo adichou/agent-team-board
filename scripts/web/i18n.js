@@ -121,6 +121,8 @@ const EN = {
   "公开接口变更": "Public interface changes",
   // REQ-20261201-002 代码检视按提交逐笔：第四分类需求说明文档变更（条目 README 等规格文档）
   "需求说明文档变更": "Requirement doc changes",
+  // REQ-20261215-005 代码检视第五分类产品文档变更（仓库根第一层 .md 与 skills/ 下 .md）
+  "产品文档变更": "Product doc changes",
   "详情": "Details",
   "变更明细": "Change details",
   "个文件": " file(s)",

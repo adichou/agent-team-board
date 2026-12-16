@@ -1,6 +1,7 @@
 // REQ-20261031-001 测试报告第二块「AI 开发代码变更」生成：按条目单号枚举关联提交，
 // 变更文件按用途归档：配置变更（含依赖引入）、测试用例变更、需求说明文档变更（条目 README
-// 等规格文档）、公开接口变更（生产文件公开导出面 espree 对比 + package.json 入口字段）。
+// 等规格文档）、公开接口变更（生产文件公开导出面 espree 对比 + package.json 入口字段）、
+// 产品文档变更（REQ-20261215-005：仓库根目录第一层 .md 与 skills/ 目录下 .md）。
 // REQ-20261201-002 起改为按提交逐笔检视：关联提交从旧到新展示，每笔与父版本比较，同一文件
 // 跨提交反复修改时每笔分别保留；不再按 doc 前缀整类排除分析/文档轮——只要触达四类文件就按
 // 原编号入报告；条目报告工件（dev-changes / coverage-report / test-report.md）是留痕文件，
@@ -259,10 +260,18 @@ function f_isProduction(p) {
   return /^[^/]+\.mjs$/.test(p);
 }
 
+// 私有：产品文档判定（REQ-20261215-005 第五分类）——仓库根目录第一层的 .md 文件与 skills/
+// 目录下任意层级的 .md 文件（后缀大小写不敏感，与需求说明文档分类的 .md 判定同口径）。
+// 条目目录与看板数据目录的路径带子级且不以 skills/ 开头，不会命中；hooks/ 下的 .md 与配置类
+// 扩展名由调用方按既有配置分支先行归类，不落本判定（SPEC-03 边界：排在既有配置分支之后）。
+function f_isProductDoc(p) {
+  return /^[^/]+\.md$/i.test(p) || /^skills\/.+\.md$/i.test(p);
+}
+
 // 外部：生成条目开发代码变更报告——枚举关联提交（排除 doc 组分析/文档轮），分类归档
-// 配置变更 / 依赖引入 / 测试用例变更 / 公开接口变更 / 其它代码变更，写条目目录
-// dev-changes.md 并留痕提交。永不抛错：非仓库按 skipped 返回；单文件导出面解析失败按
-// 空集处理。deps.commit 供测试替身接管留痕提交。
+// 配置变更 / 依赖引入 / 测试用例变更 / 公开接口变更 / 需求说明文档变更 / 产品文档变更 /
+// 其它代码变更，写条目目录 dev-changes.md 并留痕提交。永不抛错：非仓库按 skipped 返回；
+// 单文件导出面解析失败按空集处理。deps.commit 供测试替身接管留痕提交。
 export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   const top = f_repoTop(root);
   if (!top) return { status: 'skipped', reason: '非 git 仓库，无法生成开发代码变更报告', reportFile: f_REPORT_NAME };
@@ -318,7 +327,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   // 公开接口与依赖明细（净变化口径）：对比「条目首触前」与「最后触达后」的公开导出面与
   // 清单——条目内中间演化（如无前缀 → i_ 的政策改名）相互抵消，只报告本单净增减；
   // package.json 入口字段（bin/exports/main）单独登记。
-  const groups = { config: [], deps: [], tests: [], api: [], docs: [], other: [] };
+  const groups = { config: [], deps: [], tests: [], api: [], docs: [], productDocs: [], other: [] };
   const apiList = [], depDetails = [], entryFields = [], testsList = [], configDetails = new Map();
   for (const rec of byPath.values()) {
     const p = rec.path;
@@ -398,6 +407,10 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       ));
       continue;
     }
+    // REQ-20261215-005：产品文档变更（第五分类，SPEC-01）——根第一层 .md 与 skills/ 下 .md 的
+    // 新增、修改、删除都归入本分类；排在既有配置分支之后（与配置扩展名无重叠，边界见
+    // f_isProductDoc 注释）
+    if (f_isProductDoc(p)) { groups.productDocs.push(rec); continue; }
     if (f_isProduction(p)) {
       const beforeExports = f_publicExports(existedBefore ? f_fileAt(root, baselineParent, p) : null);
       const afterExports = f_publicExports(existsAfter ? f_fileAt(root, newest, p) : null);
@@ -442,7 +455,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     const parentHash = f_parentOf(root, c.hash);
     const commitManifestEntries = f_manifestEntryPaths(root, c.hash);
     const commitEntries = f_entryPaths(root, c.hash);
-    const entry = { short: c.short, subject: c.subject, config: [], tests: [], api: [], docs: [], entryFields: [] };
+    const entry = { short: c.short, subject: c.subject, config: [], tests: [], api: [], docs: [], productDocs: [], entryFields: [] };
     for (const file of c.files) {
       const p = file.path;
       const before = file.existedBefore ? f_fileAt(root, parentHash, p) : null;
@@ -491,6 +504,12 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       // 已在前按依赖特殊项处理不落此分支
       if (/\.(json|yaml|yml|toml)$/.test(p)) {
         entry.config.push({ path: p, status: file.status, lines });
+        continue;
+      }
+      // REQ-20261215-005：产品文档（根第一层 .md 与 skills/ 下 .md）入逐笔清单，带该笔相对
+      // 父版本的行级差异（与需求说明文档逐笔条目同构，SPEC-02）
+      if (f_isProductDoc(p)) {
+        entry.productDocs.push({ path: p, status: file.status, lines });
         continue;
       }
       if (f_isProduction(p)) {
@@ -712,8 +731,8 @@ function f_configLineChanges(oldText, newText) {
 
 // 私有：界面弹层数据（dev-changes-json 围栏，随 md 落盘）——前端测试报告第二块据此渲染
 // 聚合摘要行与「详情」弹提示框；结构与 md 各节一一对应。
-// timeline（REQ-20261201-002）：逐笔检视清单（旧 → 新）——每笔提交 × 四类文件触达（config/
-// tests/api/docs，各带该笔相对父版本的差异），前端弹层按提交从旧到新组织；unreadable 为读取
+// timeline（REQ-20261201-002）：逐笔检视清单（旧 → 新）——每笔提交 × 五类文件触达（config/
+// tests/api/docs/productDocs，各带该笔相对父版本的差异），前端弹层按提交从旧到新组织；unreadable 为读取
 // 失败的提交清单（编号 + 主题），页面在摘要行下方如实标明。
 // configDetails：配置文件的行级变更（路径 → { added, removed, omitted }），供旧报告弹层显示。
 // 用户口径：其它代码变更与纯留痕排除提交不出现在检视报告（摘要行、md 小节、payload 均不产出；
@@ -741,6 +760,8 @@ function f_payloadOf({ itemId, commits, excluded, unreadable = [], timeline = []
     }),
     api: apiList.map((x) => ({ path: x.path, status: x.status, external: x.external === true, added: x.added, changed: x.changed, removed: x.removed, removedFile: x.removedFile === true })),
     docs: groups.docs.map((r) => ({ path: r.path, status: r.status })),
+    // REQ-20261215-005：产品文档汇总清单（路径 + 净状态），供页面与后续核对使用
+    productDocs: groups.productDocs.map((r) => ({ path: r.path, status: r.status })),
     entryFields,
     testCases,
   };
@@ -778,7 +799,8 @@ function f_reportText({ included, unreadable, excluded, groups, payload, mergedF
   lines.push('');
   lines.push(`- 关联提交：${included.length + excluded + unreadable.length} 条（其中纯报告留痕 ${excluded} 条不计入本报告）`);
   for (const u of unreadable) lines.push(`- 无法读取的提交：${u.short} ${u.subject}（这一笔的变更内容缺失，其余提交正常检视）`);
-  lines.push(`- 开发变更文件：${groups.config.length + groups.deps.length + groups.tests.length + groups.api.length + groups.docs.length + groups.other.length} 个`);
+  // REQ-20261215-005：产品文档计入开发变更文件总数（迁移自「其它代码变更」仅计数口径，总数不变）
+  lines.push(`- 开发变更文件：${groups.config.length + groups.deps.length + groups.tests.length + groups.api.length + groups.docs.length + groups.productDocs.length + groups.other.length} 个`);
   lines.push('');
   // 配置变更小节并入依赖明细（用户口径：依赖变更合并到配置变更，package.json 也是配置文件）
   lines.push('## 配置变更');
@@ -856,6 +878,20 @@ function f_reportText({ included, unreadable, excluded, groups, payload, mergedF
     if (parts.length) { lines.push(`- ${entry.short} ${entry.subject}`, ...parts); docsShown = true; }
   }
   if (!docsShown) lines.push('- 本轮无');
+  // REQ-20261215-005：产品文档变更小节——紧跟需求说明文档变更小节之后，逐笔列出提交短号、
+  // 主题、文件路径（状态）与实际差异行，与需求说明文档变更小节同构；无记录时「本轮无」
+  lines.push('## 产品文档变更');
+  lines.push('');
+  let productDocsShown = false;
+  for (const entry of timeline) {
+    const parts = [];
+    for (const d of entry.productDocs || []) {
+      parts.push(`  - \`${d.path}\`（${f_STATUS_LABELS[d.status] || '变更文件'}）：行 ${f_plusMinus(d.lines)}`);
+      parts.push(...f_mdDiffLines(d.lines, '    '));
+    }
+    if (parts.length) { lines.push(`- ${entry.short} ${entry.subject}`, ...parts); productDocsShown = true; }
+  }
+  if (!productDocsShown) lines.push('- 本轮无');
   if (mergedFiles?.length) {
     lines.push('', '## 本次合回的文件', '');
     for (const file of mergedFiles) lines.push(`- \`${file}\``);
