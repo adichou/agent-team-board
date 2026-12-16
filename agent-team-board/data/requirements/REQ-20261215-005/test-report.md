@@ -34,8 +34,16 @@ ok 4 - SC-04 无产品文档提交时摘要行显示无变更
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:17:42.945Z · /Users/adichou/Documents/src/agent-team-board · c4cef2e332c16bdfa76fa399b3e6ad61ed14b5a3 · `node --test --test-name-pattern ^(?:SC-01 根目录文档与 SKILL 文档新增进产品文档变更|SC-02 根目录文档修改与 SKILL 文档删除同进产品文档变更|SC-03 分类边界：既有归属不变且子目录文档不进产品文档|SC-04 无产品文档提交时摘要行显示无变更)$ scripts/tests/ui/requirements/product-docs-req-20261215-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 根目录文档与 SKILL 文档新增进产品文档变更
+ok 2 - SC-02 根目录文档修改与 SKILL 文档删除同进产品文档变更
+ok 3 - SC-03 分类边界：既有归属不变且子目录文档不进产品文档
+ok 4 - SC-04 无产品文档提交时摘要行显示无变更
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261215-005/1797380153591-308f426b`。
