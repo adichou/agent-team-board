@@ -92,6 +92,7 @@ export function createConfig() {
     },
     {
       files: [
+        'scripts/tests/ui/build/release-diff-layout-req-20261216-016.test.mjs',
         'scripts/tests/ui/requirements/rail-icons-bug-20261209-004.test.mjs',
         'scripts/tests/ui/requirements/req-row-actions.test.mjs',
         'scripts/tests/ui/requirements/req-ui-demo-ai-blockers.test.mjs',

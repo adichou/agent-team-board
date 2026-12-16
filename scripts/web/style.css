@@ -4058,6 +4058,80 @@ dl.bld-beta-facts dd { margin: 0; }
 .dv-notice { padding: 3px 8px; color: var(--warn); background: var(--info-bg); }
 .dv-cell-empty { display: block; }
 
+/* ===== REQ-20261216-016 清单对比：左文件列表 + 右差异详情分栏 =====
+   左栏按容器宽度约 24%（限制 200px ～ 320px），其余给右栏；文件按钮只带 A / M / D 徽标
+   （不再跟行内「新增 / 修改 / 删除」文字），路径目录部分淡色、文件名正常前景色；右栏差异
+   由 diff-view.js 语义渲染，行级样式复用上方 dv-* 一组。窄屏上下堆叠。 */
+.bld-diff-split {
+  display: grid;
+  grid-template-columns: minmax(0, clamp(200px, 24%, 320px)) minmax(0, 1fr);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 360px;
+}
+.bld-diff-list { min-width: 0; border-right: 1px solid var(--border); overflow: auto; max-height: 640px; padding: 6px 0; background: var(--panel); }
+.bld-diff-grp-h {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0;
+  border: 0; background: none; padding: 8px 10px 4px 12px; cursor: pointer;
+  text-align: left; font-weight: 600; font-size: 13px; color: var(--text);
+}
+.bld-diff-grp-h:hover { color: var(--primary); }
+.bld-diff-grp-h:focus-visible, .bld-diff-file:focus-visible, .bld-diff-retry:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.bld-diff-chev { color: var(--muted); flex: none; transition: transform 0.15s ease; }
+.bld-diff-grp[aria-expanded="false"] .bld-diff-chev { transform: rotate(-90deg); }
+.bld-diff-cnt { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.bld-diff-grp-body { padding: 2px 0 6px; }
+.bld-diff-grp-empty { color: var(--muted); font-size: 12px; margin: 2px 12px 6px 38px; }
+.bld-diff-file {
+  position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0;
+  border: 0; background: none; text-align: left; padding: 6px 8px 6px 12px; cursor: pointer; color: var(--text);
+}
+.bld-diff-file:hover { background: var(--viewrail-accent-soft); }
+.bld-diff-file[aria-selected="true"] { background: var(--viewrail-accent-soft); }
+.bld-diff-file[aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--viewrail-accent); }
+.bld-diff-badge {
+  flex: none; width: 20px; height: 20px; border-radius: 5px; display: inline-grid; place-items: center;
+  font: 600 12px/1 var(--mono, ui-monospace, Menlo, Consolas, monospace);
+}
+.bld-diff-badge.A { color: var(--done); background: var(--dv-add-bg); }
+.bld-diff-badge.M { color: var(--inprogress); background: rgba(217, 119, 6, 0.14); }
+.bld-diff-badge.D { color: var(--warn); background: var(--dv-del-bg); }
+.bld-diff-path {
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace); font-size: 12.5px;
+  color: var(--text); overflow-wrap: anywhere; line-height: 1.4; min-width: 0;
+}
+.bld-diff-dir { color: var(--muted); }
+.bld-diff-detail { display: flex; flex-direction: column; min-width: 0; background: var(--panel); }
+.bld-diff-dd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.bld-diff-dd-path { font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace); font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
+.bld-diff-dd-stat { margin-left: auto; font: 12px/1 var(--mono, ui-monospace, Menlo, Consolas, monospace); display: inline-flex; gap: 8px; flex: none; font-variant-numeric: tabular-nums; }
+.bld-diff-stat-add { color: var(--done); }
+.bld-diff-stat-del { color: var(--warn); }
+.bld-diff-dd-body {
+  flex: 1; overflow: auto; max-height: 600px; padding: 4px 0;
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace); font-size: 12px; line-height: 1.6;
+}
+.bld-diff-dd-none { margin: 14px; }
+.bld-diff-plain { margin: 0; padding: 10px 14px; white-space: pre; }
+.bld-diff-dd-empty { flex: 1; display: grid; place-content: center; text-align: center; color: var(--muted); gap: 8px; padding: 24px; }
+.bld-diff-dd-empty svg { color: var(--muted); opacity: 0.7; justify-self: center; }
+.bld-diff-dd-empty strong { color: var(--text); font-weight: 500; }
+.bld-diff-skel { margin: 16px 14px; display: grid; gap: 10px; }
+.bld-diff-skel i {
+  display: block; height: 12px; border-radius: 4px;
+  background: linear-gradient(90deg, var(--border) 25%, var(--viewrail-accent-soft) 50%, var(--border) 75%);
+  background-size: 200% 100%; animation: bld-diff-sk 1.1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .bld-diff-skel i { animation: none; } .bld-diff-chev { transition: none; } }
+@keyframes bld-diff-sk { to { background-position: -200% 0; } }
+.bld-diff-dd-err { margin: 16px 14px; padding: 10px 12px; border-radius: 8px; background: var(--dv-del-bg); color: var(--warn); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bld-diff-retry { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 3px 12px; cursor: pointer; color: var(--text); }
+@media (max-width: 760px) {
+  .bld-diff-split { grid-template-columns: minmax(0, 1fr); }
+  .bld-diff-list { max-height: 260px; border-right: 0; border-bottom: 1px solid var(--border); }
+}
+
 /* ---------- REQ-20260920-003 发布五步流程：文档编写 / 合并 / 正式发布步 ---------- */
 /* 五步导航复用 .rel-tabs/.rel-tab；步内容纵向分节，节间留白，窄屏自然纵向堆叠 */
 .bld-docs-pane, .bld-merge-pane, .bld-release-pane { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }

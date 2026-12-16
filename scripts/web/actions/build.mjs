@@ -37,7 +37,10 @@ function f_createBuildState() { return {
   remoteSynced: false, lastSync: null,
   // 发布页签数据（以 verId 归属隔离）：{ verId, seq, phase, error, runs, config }
   rel: null,
-  // 变更记录 / 清单对比缓存（以 verId 归属）：{ verId, phase, error, section | groups, fileText, fileOpen }
+  // 变更记录 / 清单对比缓存（以 verId 归属）：{ verId, phase, error, section | groups,
+  //   fileOpen, fileText, filePhase, fileError, collapsed, expanded }
+  // REQ-20261216-016：collapsed 是左栏分组折叠表（分组键 → true 折叠）；expanded 是右栏
+  // 语义差异里已就地展开的折叠段 id 集合（Set），换文件重置。
   changelog: null,
   diff: null,
   rendered: false, pendingRestore: null,
@@ -345,13 +348,13 @@ function f_createBuildActions(components) {
     render();
   }
 
-  /* ---------- 清单对比（SPEC-17 / SPEC-18） ---------- */
+  /* ---------- 清单对比（SPEC-17 / SPEC-18；REQ-20261216-016 左列表右详情） ---------- */
 
   async function ensureReleaseDiff() {
     const v = selVersion();
     if (!v) return;
     if (state.diff && state.diff.verId === v.id && state.diff.phase !== 'error') return;
-    const cache = { verId: v.id, phase: 'loading', error: null, groups: null, fileOpen: null, fileText: null, filePhase: 'idle', fileError: null };
+    const cache = { verId: v.id, phase: 'loading', error: null, groups: null, fileOpen: null, fileText: null, filePhase: 'idle', fileError: null, collapsed: {}, expanded: new Set() };
     state.diff = cache;
     render();
     try {
@@ -368,21 +371,34 @@ function f_createBuildActions(components) {
     }
     render();
   }
-  // 点开一行在面板内看具体内容差异（不用弹层）；再点收起。
-  async function toggleDiffFile(path) {
+  // REQ-20261216-016：点选左栏文件，右栏加载并渲染该文件的差异详情（选中保持，再点不收起；
+  // 未选中时右栏显示提示）。换文件重置折叠段展开状态。
+  async function selectDiffFile(path) {
     const d = state.diff;
-    if (!d) return;
-    if (d.fileOpen === path) {
-      d.fileOpen = null;
-      d.fileText = null;
-      render();
-      return;
-    }
+    if (!d || d.fileOpen === path) return;
     d.fileOpen = path;
     d.fileText = null;
     d.filePhase = 'loading';
     d.fileError = null;
+    d.expanded = new Set();
     render();
+    await loadDiffFile(path);
+  }
+  // 右栏差异读取失败后的「重试」：按当前选中文件重新读取。
+  async function retryDiffFile() {
+    const d = state.diff;
+    if (!d || !d.fileOpen) return;
+    d.fileText = null;
+    d.filePhase = 'loading';
+    d.fileError = null;
+    d.expanded = new Set();
+    render();
+    await loadDiffFile(d.fileOpen);
+  }
+  // 内部：按路径读取单文件差异（selectDiffFile 与 retryDiffFile 共用；版本或选中已变时丢弃回包）。
+  async function loadDiffFile(path) {
+    const d = state.diff;
+    if (!d) return;
     try {
       const r = await api(`/release-diff?id=${encodeURIComponent(d.verId)}&path=${encodeURIComponent(path)}`);
       const data = await r.json();
@@ -395,6 +411,22 @@ function f_createBuildActions(components) {
       d.filePhase = 'error';
       d.fileError = e.message;
     }
+    render();
+  }
+  // 左栏分组折叠 / 展开（纯界面状态，随版本切换重置）。
+  function toggleDiffGroup(key) {
+    const d = state.diff;
+    if (!d) return;
+    d.collapsed = d.collapsed || {};
+    d.collapsed[key] = !d.collapsed[key];
+    render();
+  }
+  // 右栏语义差异的折叠段就地展开（diff-view 渲染出的 data-dv-unfold 按钮）；不重置其余折叠段。
+  function expandDiffSegment(segId) {
+    const d = state.diff;
+    if (!d) return;
+    if (!(d.expanded instanceof Set)) d.expanded = new Set();
+    d.expanded.add(String(segId));
     render();
   }
 
@@ -876,7 +908,7 @@ function f_createBuildActions(components) {
     openCreatePanel, closeCreatePanel, updateCreateDraft, submitCreate, suggestNextVersion,
     openDeleteConfirm, doDelete, closeConfirmation,
     // 变更记录 / 清单对比
-    ensureChangelog, ensureReleaseDiff, toggleDiffFile,
+    ensureChangelog, ensureReleaseDiff, selectDiffFile, retryDiffFile, toggleDiffGroup, expandDiffSegment,
     // 发布
     defaultRel, relOf, ensureReleaseData, refreshReleasePane,
     stopReleasePoll, ensureReleasePoll, releasePoll, doPublishStart, doPublishRetry, doPublishCancel,

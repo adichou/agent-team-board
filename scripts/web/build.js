@@ -5,7 +5,9 @@
 //     SPEC-01）；「＋ 新建版本」只填版本号（不再填名称、不再手选条目，范围自动为当前已合入条目）。
 //   - 版本计划内为四个页签（SPEC-04）：①基本信息（创建时间 / 版本计划状态 / 版本稳定性 +
 //     从 CHANGELOG 引用的变更记录，找不到版本号显示「变更记录尚未生成」）②清单对比（以 main
-//     为基准，按 配置变更 / 公开接口变更 / 产品文档变更 三类分组，行内差异不用弹层）③发布
+//     为基准，按 配置变更 / 公开接口变更 / 产品文档变更 三类分组；REQ-20261216-016 起为
+//     左文件列表 + 右差异详情分栏：点左栏文件右栏用 diff-view.js 语义渲染该文件差异，
+//     文件名正常前景色、目录淡色，行内不再重复「新增 / 修改 / 删除」文字）③发布
 //     （点「发布」直接执行十三步动作清单，失败即停、从失败步重试，无预检与二次确认弹窗）
 //     ④需求和 Bug（未发布版本自动列当前已合入条目，已发布版本读 items.json 固化结果）。
 //   - 「分支浏览」内容区沿用既有口径：左分支列表（当前 / 本地 / 远端分组）+ 右提交记录（拓扑图）。
@@ -63,6 +65,9 @@ const ATBBuild = (() => {
   // 清单对比三类分组标题（SPEC-18）与变更类型标记。
   const DIFF_GROUPS = [['config', '配置变更'], ['api', '公开接口变更'], ['docs', '产品文档变更']];
   const DIFF_STATUS_LABEL = { A: '新增', M: '修改', D: '删除' };
+  // REQ-20261216-016 清单对比左列表右详情布局的固定小图标：分组头折叠箭头与右栏空态文件图标。
+  const DIFF_CHEV_SVG = '<svg class="bld-diff-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const DIFF_EMPTY_ICON_SVG = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
 
   const state = window.ATBActions?.build?.createBuildState() || {};
 
@@ -514,30 +519,89 @@ const ATBBuild = (() => {
       </div>`;
   }
 
-  /* ---------- ②清单对比页签（SPEC-17 / SPEC-18） ---------- */
+  /* ---------- ②清单对比页签（SPEC-17 / SPEC-18；REQ-20261216-016 左文件列表 + 右差异详情） ---------- */
 
-  function diffGroupBlock(v, key, title, rows) {
-    const body = !(rows || []).length
-      ? '<p class="muted small">无变更</p>'
-      : rows.map((row) => {
-        const open = state.diff?.fileOpen === row.path;
-        let detailHtml = '';
-        if (open) {
-          const d = state.diff;
-          if (d.filePhase === 'loading') detailHtml = '<p class="muted small" role="status">正在读取差异…</p>';
-          else if (d.filePhase === 'error') detailHtml = `<p class="rel-form-err" role="alert">差异读取失败：${i_esc(d.fileError || '')}</p>`;
-          else detailHtml = `<pre class="bld-diff-text">${i_esc(d.fileText || '（无内容差异）')}</pre>`;
-        }
-        return `<div class="bld-diff-row-wrap">
-          <button type="button" class="bld-diff-row" data-diff-file="${i_esc(row.path)}" aria-expanded="${open ? 'true' : 'false'}" title="点开在面板内查看具体内容差异">
-            <span class="bld-diff-status ds-${i_esc(row.status)}">${i_esc(row.status || '')}</span>
-            <code class="bld-diff-path">${i_esc(row.path)}</code>
-            <span class="muted small">${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}</span>
-          </button>
-          ${detailHtml ? `<div class="bld-diff-detail"${open ? '' : ' hidden'}>${detailHtml}</div>` : ''}
-        </div>`;
-      }).join('');
-    return `<section class="bld-diff-group"><h4>${i_esc(title)}（${(rows || []).length}）</h4>${body}</section>`;
+  // 变更类型只由徽标（A / M / D 字母）表达，不再跟行内「新增 / 修改 / 删除」文字重复；
+  // 文字仅供徽标的 aria-label 与 title 使用。
+  function diffBadge(status) {
+    return `<span class="bld-diff-badge ${i_esc(status || '')}" aria-label="${i_esc(DIFF_STATUS_LABEL[status] || status || '')}">${i_esc(status || '')}</span>`;
+  }
+
+  // 路径拆两段：目录部分（含末尾斜杠）淡色、文件名正常前景色。
+  function diffPathHtml(path) {
+    const s = String(path || '');
+    const i = s.lastIndexOf('/');
+    const dir = i < 0 ? '' : s.slice(0, i + 1);
+    return `${dir ? `<span class="bld-diff-dir">${i_esc(dir)}</span>` : ''}${i_esc(s.slice(i + 1))}`;
+  }
+
+  // 左栏一个分组：可折叠的分组头（标题 + 数量）+ 文件按钮列表；空分组显示「无变更」。
+  function diffGroupBlock(d, key, title, rows) {
+    const open = !(d.collapsed && d.collapsed[key]);
+    const list = !(rows || []).length
+      ? '<p class="bld-diff-grp-empty">无变更</p>'
+      : rows.map((row) => `
+        <button type="button" class="bld-diff-file" data-diff-file="${i_esc(row.path)}" aria-selected="${d.fileOpen === row.path ? 'true' : 'false'}" title="点选在右侧查看该文件的差异（${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}）">
+          ${diffBadge(row.status)}
+          <span class="bld-diff-path">${diffPathHtml(row.path)}</span>
+        </button>`).join('');
+    return `<div class="bld-diff-grp" aria-expanded="${open ? 'true' : 'false'}">
+      <button type="button" class="bld-diff-grp-h" data-diff-grp="${i_esc(key)}" aria-expanded="${open ? 'true' : 'false'}" title="折叠 / 展开该分组">${DIFF_CHEV_SVG}<span>${i_esc(title)}</span><span class="bld-diff-cnt">（${(rows || []).length}）</span></button>
+      ${open ? `<div class="bld-diff-grp-body">${list}</div>` : ''}
+    </div>`;
+  }
+
+  // 在三类分组里找文件行（右栏头部要复用它的状态徽标）。
+  function diffFindRow(d, path) {
+    const g = d.groups || {};
+    for (const [key] of DIFF_GROUPS) {
+      const hit = (g[key] || []).find((row) => row.path === path);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  // 右栏差异详情：未选文件显示提示；读取中显示骨架；读取失败显示错误与「重试」；
+  // 读取成功接 scripts/web/diff-view.js 语义渲染（带行号、增删行着色、字符级高亮、
+  // 长段上下文折叠），不再是 git diff 原文。diff-view 缺失时降级纯文本 pre。
+  function renderDiffDetail(d) {
+    if (!d.fileOpen) {
+      return `<div class="bld-diff-dd-empty">${DIFF_EMPTY_ICON_SVG}<strong>选择左侧文件查看差异</strong><span>点一个文件，这里显示它相对 main 的具体改动</span></div>`;
+    }
+    const row = diffFindRow(d, d.fileOpen);
+    const head = `<div class="bld-diff-dd-head">${diffBadge(row?.status)}<span class="bld-diff-dd-path">${i_esc(d.fileOpen)}</span>${diffDetailStats(d)}</div>`;
+    if (d.filePhase === 'loading') {
+      return `${head}<div class="bld-diff-dd-body"><div class="bld-diff-skel" role="status" aria-label="正在读取差异…"><i style="width:55%"></i><i style="width:82%"></i><i style="width:40%"></i><i style="width:68%"></i><i style="width:74%"></i><i style="width:30%"></i></div></div>`;
+    }
+    if (d.filePhase === 'error') {
+      return `${head}<div class="bld-diff-dd-body"><div class="bld-diff-dd-err" role="alert"><span>差异读取失败：${i_esc(d.fileError || '')}</span><button type="button" class="bld-diff-retry" data-diff-retry-file>重试</button></div></div>`;
+    }
+    const dv = window.ATBDiffView;
+    if (!dv || typeof dv.parseDiff !== 'function' || typeof dv.renderUnified !== 'function') {
+      return `${head}<div class="bld-diff-dd-body"><pre class="bld-diff-plain">${i_esc(d.fileText || '（无内容差异）')}</pre></div>`;
+    }
+    const model = dv.parseDiff(d.fileText || '');
+    if (model.kind === 'empty') {
+      return `${head}<div class="bld-diff-dd-body"><p class="muted small bld-diff-dd-none">（无内容差异）</p></div>`;
+    }
+    const expanded = d.expanded instanceof Set ? d.expanded : new Set();
+    return `${head}<div class="bld-diff-dd-body">${dv.renderUnified(model, expanded)}</div>`;
+  }
+
+  // 头部 +N / −N 统计：按解析后的行模型数新增 / 删除行；无增删（纯改动型文件等）不显示。
+  function diffDetailStats(d) {
+    const dv = window.ATBDiffView;
+    if (!dv || typeof dv.parseDiff !== 'function' || d.filePhase !== 'idle') return '';
+    const rows = dv.parseDiff(d.fileText || '').rows || [];
+    let add = 0;
+    let del = 0;
+    for (const r of rows) {
+      if (r.type === 'add') add += 1;
+      else if (r.type === 'del') del += 1;
+    }
+    return (add || del)
+      ? `<span class="bld-diff-dd-stat"><span class="bld-diff-stat-add">+${add}</span><span class="bld-diff-stat-del">−${del}</span></span>`
+      : '';
   }
 
   function renderDiffPane(v) {
@@ -548,8 +612,11 @@ const ATBBuild = (() => {
     else {
       const g = d.groups || {};
       body = `
-        <p class="muted small">以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点开一行在面板内看具体内容差异。</p>
-        ${DIFF_GROUPS.map(([key, title]) => diffGroupBlock(v, key, title, g[key] || [])).join('')}`;
+        <p class="muted small">以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。</p>
+        <div class="bld-diff-split">
+          <nav class="bld-diff-list" aria-label="发布文件清单">${DIFF_GROUPS.map(([key, title]) => diffGroupBlock(d, key, title, g[key] || [])).join('')}</nav>
+          <div class="bld-diff-detail">${renderDiffDetail(d)}</div>
+        </div>`;
     }
     return `<div class="bld-diff-pane">${body}</div>`;
   }
@@ -1014,11 +1081,19 @@ const ATBBuild = (() => {
       if (state.deleteBusy || e.target !== e.currentTarget) return;
       buildActions().closeConfirmation('delete');
     });
-    // 清单对比：点开一行看行内差异（再点收起）
+    // 清单对比（REQ-20261216-016）：点选左栏文件在右栏看差异（选中保持不收起）；分组头
+    // 折叠 / 展开；右栏读取失败「重试」重读当前文件；语义差异的折叠段就地展开。
     for (const i_el of view.querySelectorAll('[data-diff-file]')) {
-      i_el.addEventListener('click', () => buildActions().toggleDiffFile(i_el.dataset.diffFile));
+      i_el.addEventListener('click', () => buildActions().selectDiffFile(i_el.dataset.diffFile));
+    }
+    for (const i_el of view.querySelectorAll('[data-diff-grp]')) {
+      i_el.addEventListener('click', () => buildActions().toggleDiffGroup(i_el.dataset.diffGrp));
     }
     q('[data-diff-retry]')?.addEventListener('click', () => buildActions().ensureReleaseDiff(true).catch(() => {}));
+    q('[data-diff-retry-file]')?.addEventListener('click', () => buildActions().retryDiffFile());
+    for (const i_el of view.querySelectorAll('[data-dv-unfold]')) {
+      i_el.addEventListener('click', () => buildActions().expandDiffSegment(i_el.dataset.dvUnfold));
+    }
     // 需求和 Bug：点开条目详情（需求模块抽屉）
     for (const i_el of view.querySelectorAll('[data-goto-item]')) {
       i_el.addEventListener('click', () => {

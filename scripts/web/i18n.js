@@ -2412,6 +2412,14 @@ const EN_CLI = {
   '只填版本号；版本范围自动为当前所有已合入的条目，不需要手选': 'Fill in the version number only; the scope is automatically all currently merged items — no manual picking',
   '版本号就是之后写进项目、填充各处版本字段的文本；发布检查需求会把它写入 dev 并核对。': 'The version number is the exact text later written into the project version fields; the release-check requirement writes it into dev and verifies it.',
   '正在加载清单对比…': 'Loading manifest diff…',
+  // REQ-20261216-016 清单对比左列表右详情布局：空态提示、文件行悬停说明、分组头折叠说明、
+  // 无内容差异注记与顶部说明句（带错误信息插值的拼接句见 EN_DYNAMIC）
+  '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。': 'Baseline is main: lists files that dev adds / modifies / deletes relative to main and that ship with this build; internal implementation and dev-only tests are excluded. Click a file on the left to see its diff on the right.',
+  '选择左侧文件查看差异': 'Select a file on the left to view its diff',
+  '点一个文件，这里显示它相对 main 的具体改动': 'Click a file to see its changes relative to main here',
+  '折叠 / 展开该分组': 'Collapse / expand this group',
+  '（无内容差异）': '(no content diff)',
+  '发布文件清单': 'Release file list',
   '正在加载发布数据…': 'Loading release data…',
   '启动中…': 'Starting…',
   '点「发布」直接开始执行十三步动作清单；不该发布的版本由前四步检查拦住（失败即停）': 'Click Publish to run the 13-step checklist right away; unsuitable versions are stopped by the first four checks (fail fast)',
@@ -3010,6 +3018,9 @@ const EN_DYNAMIC = {
   '解除挂起失败：◇（可重试）': 'Failed to lift suspension: $1 (retryable)',
   '保持挂起说明：◇': 'Keep-suspended note: $1',
   '差异读取失败：◇': 'Failed to load diff: $1',
+  // REQ-20261216-016 清单对比整页读取失败与文件行悬停说明（◇ = 服务端错误原因 / 变更类型）
+  '清单对比读取失败：◇': 'Manifest diff failed to load: $1',
+  '点选在右侧查看该文件的差异（◇）': "Select to view this file's diff on the right ($1)",
   '已保持挂起 ◇': 'Kept suspended $1',
   '已确认恢复：◇，核验通过，队列已恢复；条目验收仍走「确认完成」': 'Confirmed & resumed: $1, verification passed, queue resumed; item acceptance still goes through "Confirm done"',
   '补交 ◇ 组提交': 'supplemented $1 commit(s)',
