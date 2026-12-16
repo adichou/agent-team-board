@@ -4,6 +4,10 @@
 // 失败清单），不碰版本计划状态，也不提 Bug——这两件事由调用方（build-publish.i_start）做。
 // 全程不 checkout / switch 用户工作区的分支；git 走 lite-child_process 门面（测试可换内存实现），
 // npm 走异步 execFile 门面（命令账本可观测）。
+// REQ-20261216-012 SPEC-08：main 隔离工作树里实际检出 Package.swift 的 SwiftPM 项目按该工作
+// 树的清单判定 Swift 执行模式并执行对应的全量命令（V1 swift test、V2 swift package
+// --disable-sandbox atb-lintest），无需 npm 依赖安装；判定模式与注明随结果带出作证据。非
+// SwiftPM 项目维持 package.json test 脚本路径不变。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
@@ -13,6 +17,8 @@ import { i_MAIN_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
 // TAP 解析与失败用例重跑核心（发版侧与开发侧合回后全量测试共用，重跑口径与定时任务一致）
 import { i_parseTapFailures } from './tap-parse.mjs';
 import { i_rerunTestFailures } from './test-rerun.mjs';
+// Swift 执行模式判定与全量命令构造（受检目录 = main 隔离工作树实际检出的清单）
+import { i_swiftModeOf, i_swiftFullCommandOf } from './swift-mode.mjs';
 const f_exec = promisify(liteChildProcess.execFile);
 // 私有：全量测试默认时限 30 分钟（发布配置 mainTestTimeoutMs 缺省时的取值）
 const f_MAIN_TEST_TIMEOUT_DEFAULT = 1800000;
@@ -37,6 +43,11 @@ function f_mainManifest(root, ref) {
   if (r.status !== 0) return null;
   try { return JSON.parse(String(r.stdout || '')); } catch (e) { throw new i_AtbError(`main 分支 package.json 解析失败：${String(e.message || e).slice(0, 200)}`); }
 }
+// 私有（REQ-20261216-012 SPEC-08）：main 引用上是否检出 Package.swift（只看查得到查不到）——
+// 有即 SwiftPM 项目，走隔离工作树实际清单判定的 Swift 通路（不要求 package.json test 脚本）。
+function f_mainHasSwiftManifest(root, ref) {
+  return liteChildProcess.spawnSync('git', ['show', `${ref}:Package.swift`], { cwd: root, encoding: 'utf8', timeout: 60000 }).status === 0;
+}
 // 私有：隔离工作树目录——项目目录之外：项目上级目录下的隐藏目录 .atb-main-test/<项目名>/<运行编号>
 //（不以项目路径为前缀，不会被项目内的 lint / git 状态扫到；按发布运行编号区分，重名不冲突）
 const f_worktreeDir = (root, runId) => path.join(path.dirname(root), '.atb-main-test', path.basename(root), runId);
@@ -60,8 +71,13 @@ function f_tapSummary(text) {
 }
 // 私有：执行 npm 命令，非零退出不抛出（由调用方按阶段分派）；返回退出码与输出
 async function f_npm(cwd, args, timeout) {
+  return f_execCommand('npm', args, cwd, timeout);
+}
+// 私有（REQ-20261216-012 SPEC-08）：执行任意外部命令，非零退出不抛出（由调用方按阶段分派）；
+// 返回退出码与输出。npm 与 swift 全量命令共用同一执行与超时形态。
+async function f_execCommand(command, args, cwd, timeout) {
   try {
-    const r = await f_exec('npm', args, { cwd, encoding: 'utf8', timeout, maxBuffer: f_OUTPUT_MAX_BYTES });
+    const r = await f_exec(command, args, { cwd, encoding: 'utf8', timeout, maxBuffer: f_OUTPUT_MAX_BYTES });
     return { timedOut: false, status: 0, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') };
   } catch (e) {
     return { timedOut: !!(e?.killed || e?.signal || e?.code === 'ETIMEDOUT'), status: typeof e?.code === 'number' ? e.code : 1, stdout: String(e?.stdout || ''), stderr: String(e?.stderr || e?.message || '') };
@@ -87,10 +103,14 @@ export function i_removeWorktree(root, worktree) {
 // onProgress 在测试开始前回调一次（调用方据此把「测试中」写进运行记录，页面可见进度）。
 // 返回 status：skipped（main 无清单或无 test 脚本）/ passed / failed / timeout / voided（测试期间
 // main 有新提交）。环境错误（建工作树、安装依赖失败等）抛 i_AtbError，由调用方把运行置为失败。
+// REQ-20261216-012 SPEC-08：main 引用上检出 Package.swift 的项目走 Swift 通路——按隔离工作树
+// 实际检出的清单判定模式（i_swiftModeOf）执行对应全量命令，不做 npm 依赖安装；结果带 mode /
+// command（与 modeNote，清单无法解析时注明）作判定与执行证据。非 SwiftPM 项目维持 npm test 路径。
 export async function i_runMainTest({ root, runId, version, timeoutMs, onProgress = () => {} }) {
   const ref = f_mainRef(root);
-  const manifest = f_mainManifest(root, ref);
-  if (!manifest || typeof manifest.scripts?.test !== 'string' || !manifest.scripts.test.trim()) {
+  const hasSwiftManifest = f_mainHasSwiftManifest(root, ref);
+  const manifest = hasSwiftManifest ? null : f_mainManifest(root, ref);
+  if (!hasSwiftManifest && (!manifest || typeof manifest.scripts?.test !== 'string' || !manifest.scripts.test.trim())) {
     return { status: 'skipped', reason: '项目未配置 test 脚本，未做全量测试', mainSha: null, worktree: null };
   }
   const mainSha = f_git(root, 'rev-parse', ref);
@@ -104,6 +124,30 @@ export async function i_runMainTest({ root, runId, version, timeoutMs, onProgres
   // 用提交号加 --detach 检出（--detach 放在末尾，目标目录紧跟 add）：用户工作区本身停在 main 时，按分支名检出会被 git 拒绝
   f_git(root, 'worktree', 'add', worktree, mainSha, '--detach');
   try {
+    // REQ-20261216-012 SPEC-08：按该工作树实际检出的 Package.swift 判定模式并执行全量命令；
+    // 判定在实际受检目录（隔离工作树）进行，模式与注明随结果带出。
+    const swift = i_swiftModeOf(worktree);
+    if (swift.swiftpm) {
+      const cmd = i_swiftFullCommandOf(swift.mode);
+      const startedAt = new Date().toISOString();
+      const startedMs = Date.now();
+      onProgress({ startedAt, worktree, mainSha });
+      const test = await f_execCommand('swift', cmd.args, worktree, timeout);
+      const endedAt = new Date().toISOString();
+      const base = {
+        startedAt, endedAt, worktree, mainSha, tests: null,
+        durationMs: Date.now() - startedMs,
+        outputTail: `${test.stdout}\n${test.stderr}`.slice(-f_OUTPUT_TAIL_CHARS),
+        mode: swift.mode,
+        command: cmd.label,
+        ...(swift.note ? { modeNote: swift.note } : {}),
+      };
+      // 测试与发布之间 main 不能变（SPEC-06）：即使通过也作废，这不是测试失败
+      if (f_git(root, 'rev-parse', ref) !== mainSha) return { ...base, status: 'voided' };
+      if (test.timedOut) return { ...base, status: 'timeout', failures: [] };
+      if (test.status !== 0) return { ...base, status: 'failed', failures: [] };
+      return { ...base, status: 'passed', failures: [] };
+    }
     // 有 lock 文件用 npm ci（严格按锁文件装），否则 npm install；安装失败按环境错误抛出
     const install = await f_npm(worktree, [fs.existsSync(path.join(worktree, 'package-lock.json')) ? 'ci' : 'install', '--no-audit', '--no-fund'], f_INSTALL_TIMEOUT_MS);
     if (install.timedOut) throw new i_AtbError('main 隔离目录安装依赖超时（10 分钟），未执行全量测试');

@@ -31,6 +31,9 @@ import { i_declaredTestDirs, i_isTestPath } from './commit-store.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_tsTestRunnerOf } from './ts-cases.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
+// REQ-20261216-012 SPEC-04：待人工确认的重新核验按受检目录的 Swift 执行模式路由运行器——
+// V1 `swift test --filter 目标`，V2 `swift package --disable-sandbox atb-lintest --filter 目标`。
+import { i_swiftModeOf, i_swiftRangeArgsOf } from './swift-mode.mjs';
 import {
   i_readConfirms, i_confirmOf, i_activeConfirmOf, i_saveConfirmRecord, i_archiveConfirmRecord,
   i_renderConfirmDoc, i_unansweredRequired, i_answeredCount, i_questionsVersionOf,
@@ -389,14 +392,16 @@ function f_tsRuns(tsFiles, tsRunner) {
 }
 
 // 内部：包内协作——Swift 用例的运行命令（REQ-20261203-001）。SwiftPM 工程（根目录有
-// Package.swift）按路径推断 Tests/<目标名>，逐目标 `swift test --filter <目标>`；推断不出
-// 目标、或非 SwiftPM 工程（Xcode 工程需 scheme / destination，真实工程验证见条目 README
-// 「开发阶段补充验证与人工核对维度」）时按「跳过并说明」处理，不冒充执行。
+// Package.swift）按路径推断 Tests/<目标名>，逐目标经受检目录模式路由的范围入口执行
+//（REQ-20261216-012 SPEC-04：V1 `swift test --filter <目标>`、V2 `swift package
+// --disable-sandbox atb-lintest --filter <目标>`）；推断不出目标、或非 SwiftPM 工程（Xcode
+// 工程需 scheme / destination，真实工程验证见条目 README「开发阶段补充验证与人工核对维度」）
+// 时按「跳过并说明」处理，不冒充执行。
 function f_swiftRuns(projectRoot, swiftFiles, skipped) {
   const runs = [];
   if (!swiftFiles.length) return runs;
-  const isSwiftPM = fs.existsSync(path.join(projectRoot, 'Package.swift'));
-  if (!isSwiftPM) {
+  const swift = i_swiftModeOf(projectRoot);
+  if (!swift.swiftpm) {
     for (const p of swiftFiles) skipped.push({ path: p, reason: '跳过：Swift 用例需要 Xcode 工程 scheme / destination 或 SwiftPM 包才能运行' });
     return runs;
   }
@@ -409,7 +414,8 @@ function f_swiftRuns(projectRoot, swiftFiles, skipped) {
     byTarget.get(target).push(p);
   }
   for (const [target] of byTarget) {
-    runs.push({ runner: 'swift', command: 'swift', argv: ['test', '--filter', target], cmd: `swift test --filter ${target}` });
+    const argv = i_swiftRangeArgsOf(swift.mode, target);
+    runs.push({ runner: 'swift', command: 'swift', argv, cmd: ['swift', ...argv].join(' ') });
   }
   return runs;
 }

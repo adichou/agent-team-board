@@ -8,7 +8,11 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef, i_swiftTestMethods } from './case-source.mjs';
-import { i_swiftCaseExecuted, i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';
+// REQ-20261216-012 SPEC-03：条目测试卡的单方法运行与「运行整个文件」按受检目录的 Swift 执行
+// 模式路由——V1 `swift test --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest
+// --filter 目标.方法`（逐方法一条命令、通过判定与执行记录核对口径两种模式一致）。
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './swift-mode.mjs';
 import { i_tsTestRunnerOf } from './ts-cases.mjs';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -168,10 +172,12 @@ function f_runWholeFile({ root, abs, command, args, timeoutMs, timers, spawnFn, 
 // 命令形态）：单跑先经 i_resolveCaseRef(lang:'swift') 定位方法（定位失败按既有错误口径返回、
 // 不执行任何命令），再按 i_swiftTestTargetOf 推导测试目标（Package.swift 声明 → 任务设置
 // swiftTargets → testDirs → Tests/ 缺省约定）、i_swiftFilterArg 构造「目标.方法」字面量实参
-//（不加锚点、不转义正则），spawn('swift', ['test', '--filter', 实参], { cwd: 项目根 })；passed
-// 判定 = 退出码 0 且 i_swiftCaseExecuted 确认输出中有该方法 ✔/✘ 执行记录（零匹配不假通过）。
+//（不加锚点、不转义正则），按受检目录模式路由逐方法范围入口（REQ-20261216-012 SPEC-03：V1
+// swift test --filter、V2 swift package --disable-sandbox atb-lintest --filter，cwd 为项目根）；
+// passed 判定 = 退出码 0 且 i_swiftCaseExecuted 确认输出中有该方法 ✔/✘ 执行记录（零匹配不假
+// 通过，两种模式同一口径）。
 // 整文件跑（wholeFile）沿用「运行整个文件」不依赖方法解析的既有口径，先 i_swiftTestMethods
-// 枚举文件内全部测试方法（登记检查同一识别口径），逐方法一条 swift test（与合回验证「每个
+// 枚举文件内全部测试方法（登记检查同一识别口径），逐方法一条范围命令（与合回验证「每个
 // 登记方法一条命令」同形态），全部通过才判通过；枚举不到方法时返回明确提示、不执行命令。
 // 任一方法失败整体判失败（其余方法继续执行）；超时或 swift 启动失败（无工具链）按不通过
 // 如实返回并终止剩余方法，不伪装通过。
@@ -189,9 +195,13 @@ async function f_runSwiftCase({ root, rel, abs, method, wholeFile, timeoutMs, ti
     if (!resolved.ok) return { ok: false, phase: 'resolve', error: resolved.error };
   }
   const target = i_swiftTestTargetOf(rel, { root, testDirs, swiftTargets });
+  // 运行器按受检目录（root）的清单判定 Swift 执行模式（REQ-20261216-012 SPEC-03）；非 SwiftPM
+  // 目录沿 V1 形态（既有行为）。
+  const swiftMode = i_swiftModeOf(root);
+  const mode = swiftMode.swiftpm ? swiftMode.mode : 'v1';
   const runs = [];
   for (const name of methods) {
-    const run = await f_spawnSwiftFilter({ root, method: name, filter: i_swiftFilterArg(target, name), timeoutMs, timers, spawnFn, started });
+    const run = await f_spawnSwiftFilter({ root, method: name, filter: i_swiftFilterArg(target, name), mode, timeoutMs, timers, spawnFn, started });
     runs.push(run);
     if (run.timedOut || run.spawnError != null) break; // 超时 / 启动失败：终止剩余方法，按不通过收口
   }
@@ -211,11 +221,12 @@ async function f_runSwiftCase({ root, rel, abs, method, wholeFile, timeoutMs, ti
   });
 }
 
-// 私有：单条 swift test --filter 的执行与据实判定（同步等待单条命令收口）。返回 passed、退出
-// 结果与输出；命令形态 swift test --filter <字面量>，cwd 为项目根，与合回验证同源。
-function f_spawnSwiftFilter({ root, method, filter, timeoutMs, timers, spawnFn, started }) {
-  const args = ['test', '--filter', filter];
-  const command = ['swift', ...args].join(' ');
+// 私有：单条 swift 范围执行的运行与据实判定（同步等待单条命令收口）。返回 passed、退出
+// 结果与输出；命令形态按模式路由（REQ-20261216-012 SPEC-03）：V1 swift test --filter <字面量>、
+// V2 swift package --disable-sandbox atb-lintest --filter <字面量>，cwd 为项目根，与合回验证同源。
+function f_spawnSwiftFilter({ root, method, filter, mode, timeoutMs, timers, spawnFn, started }) {
+  const args = i_swiftRangeArgsOf(mode, filter);
+  const command = i_swiftLabel(args);
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
@@ -240,8 +251,9 @@ function f_spawnSwiftFilter({ root, method, filter, timeoutMs, timers, spawnFn, 
       if (done) return;
       done = true;
       timers.clear(timer);
-      // 零匹配不假通过（REQ-20261215-002 SPEC-02-3 同口径）：退出码 0 但输出无该方法执行记录仍判失败
-      const executed = i_swiftCaseExecuted(`${stdout}\n${stderr}`, method);
+      // 零匹配不假通过（REQ-20261215-002 SPEC-02-3 同口径）：退出码 0 但输出无该方法执行记录仍判
+      // 失败（V2 插件范围执行的已执行证据口径见 i_swiftRangeExecuted）
+      const executed = i_swiftRangeExecuted(`${stdout}\n${stderr}`, method, mode);
       resolve({ passed: exitCode === 0 && spawnError == null && !timedOut && executed, exitCode, signal, command, stdout, stderr, timedOut, spawnError });
     };
     if (child.stdout && typeof child.stdout.on === 'function') child.stdout.on('data', (c) => { stdout += String(c); });

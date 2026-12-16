@@ -52,6 +52,10 @@ import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 // BUG-20261215-004 依赖一致性防御预检：项目根实装依赖与锁文件不一致时，发起全量测试与合回前拦下。
 // 叶子模块（不回引 core / batch），接入不构成依赖循环。
 import { i_DEPS_CONSISTENCY_PREFIX, i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
+// REQ-20261216-012 Swift V1/V2 执行模式判定与命令构造、✘ 用例行解析：批次全量验证与失败显式
+// 重跑按受检目录模式路由。叶子模块（只引 lite-fs / node:path / swift-cases），不构成依赖循环。
+import { i_swiftModeOf, i_swiftFullCommandOf, i_swiftLabel, i_parseSwiftFailures, i_swiftRangeTargetOf, i_swiftRangeExecuted } from './swift-mode.mjs';
+
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
 // core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
 import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
@@ -1498,28 +1502,18 @@ const f_EXEC_FULLTEST = promisify(liteChildProcess.execFile);
 const f_FULLTEST_TIMEOUT_MS = 1_800_000;
 const f_FULLTEST_MAX_BYTES = 64 * 1024 * 1024;
 
-// 私有：Package.swift 是否声明 atb-lintest 命令插件（REQ-20261215-002 SPEC-03-1）：按清单静态
-// 识别——注释剥离后清单里出现 atb-lintest 字样（插件 verb 或产品名声明）即认定。清单读不到按
-// 无插件处理（普通 Swift 包走 swift test）。
-function f_swiftManifestHasLintest(projectRoot) {
-  try {
-    const source = fs.readFileSync(path.join(projectRoot, 'Package.swift'), 'utf8');
-    return /atb-lintest/.test(source.replace(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, ' '));
-  } catch {
-    return false;
-  }
-}
-
-// 私有：全量验证命令选择（REQ-20261215-002 SPEC-03）：项目根有 Package.swift 的 SwiftPM 项目
-// 用 swift 命令——声明 atb-lintest 插件的用 swift package --disable-sandbox atb-lintest，普通
-// Swift 包用 swift test；其余项目沿用 npm test（Node 项目行为不变）。
+// 私有：全量验证命令选择（REQ-20261215-002 SPEC-03；REQ-20261216-012 SPEC-01 起判定统一收口）：
+// 项目根有 Package.swift 的 SwiftPM 项目按受检目录的清单判定 Swift 执行模式——litenvi-swift 依赖
+// 与 atb-lintest 插件两依赖齐备判 V2（swift package --disable-sandbox atb-lintest），其余（含清单
+// 无法读取或解析，判定 note 随结果带出供验证记录注明）判 V1（swift test）；非 SwiftPM 项目沿用
+// npm test（Node 项目行为不变）。返回值带 swift 判定结果，供调用方把模式与注明写进留痕。
 function f_fulltestCommandOf(projectRoot) {
-  if (fs.existsSync(path.join(projectRoot, 'Package.swift'))) {
-    return f_swiftManifestHasLintest(projectRoot)
-      ? { command: 'swift', args: ['package', '--disable-sandbox', 'atb-lintest'], label: 'swift package --disable-sandbox atb-lintest' }
-      : { command: 'swift', args: ['test'], label: 'swift test' };
+  const swift = i_swiftModeOf(projectRoot);
+  if (swift.swiftpm) {
+    const cmd = i_swiftFullCommandOf(swift.mode);
+    return { command: 'swift', args: cmd.args, label: cmd.label, swift };
   }
-  return { command: 'npm', args: ['test'], label: 'npm test' };
+  return { command: 'npm', args: ['test'], label: 'npm test', swift };
 }
 
 // 私有：在项目根执行全量测试命令（命令按技术栈选择，REQ-20261215-002）——启动失败（spawn
@@ -1554,7 +1548,9 @@ function f_devHeadCommit(projectRoot) {
 // 私有：全量测试日志落盘（runtime/dispatch/ 下，原文含输出尾部不设截断——账本与 check 响应只留路径）。
 // 返回相对项目根的路径，便于跨机留痕查看。label 为本次实际执行的全量测试命令（REQ-20261215-002 起
 // 按技术栈选择，如 npm test / swift test / swift package --disable-sandbox atb-lintest）。
-function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr, label }) {
+// modeNote（REQ-20261216-012）：Swift 执行模式判定的注明（清单无法读取或解析时按 V1 执行的原因），
+// 写进日志头供验证记录回查；无注明时不输出该行。
+function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr, label, modeNote }) {
   const endedAt = f_nowIso();
   const file = path.join(f_dispatchDir(dataDir), `fulltest-${endedAt.replace(/[:.]/g, '-')}.log`);
   const head = [
@@ -1562,6 +1558,7 @@ function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr, label 
     `开始：${startedAt} · 结束：${endedAt}`,
     `被测提交：${commit || '未知（dev HEAD 读取失败）'}`,
     `工作目录：${i_projectRootOfBoard(dataDir)}`,
+    ...(modeNote ? [`模式判定：${modeNote}`] : []),
     '',
   ].join('\n');
   fs.writeFileSync(file, `${head}${stdout}\n${stderr}`);
@@ -1577,13 +1574,19 @@ function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr, label 
 // 任务一致：最多两轮、只重跑失败用例、30 分钟总时限的剩余预算内执行）——两轮内全部转通过整轮
 // 按通过留痕，两轮后仍有失败按失败留痕；重跑轮次、转通过名单与注记随 fulltestRun 留痕
 //（rerun 子对象），重跑期间进度先落账再执行（loop check 可见轮次与文件进度）。
+// REQ-20261216-012 SPEC-01 / SPEC-06：SwiftPM 项目按受检目录模式执行全量命令；模式判定注明
+//（清单无法读取或解析）随日志与留痕记录带出。首轮 swift 全量失败时解析输出中的 ✘ 用例行得到
+// 失败方法清单随留痕记录（swiftFailures）；显式重跑（--rerun）对每个失败方法经所用模式的范围
+// 入口逐方法执行（README SPEC-06 命令形态），重跑轮次、逐方法命令与结果记入留痕与日志，全部
+// 转通过整轮按通过留痕、仍失败按真实退出码留痕失败（f_rerunSwiftMethods）。
 async function f_runRoundFullTest(dataDir, { force = false } = {}) {
   const existing = f_readLoopState(dataDir).fulltestRun;
   if (!force && existing && ['running', 'passed', 'failed'].includes(existing.status)) return existing;
   const projectRoot = i_projectRootOfBoard(dataDir);
   // BUG-20261215-004：发起项目根全量测试前先核对依赖一致性——实装版本与锁文件声明不一致（含未
   // 安装）时不拉起测试进程，按既有 start-failed 口径留痕原因（点名包、两个版本与修复命令）；
-  // 一致或项目无清单 / 无锁文件时静默放行（EXPECT-04 / EXPECT-05）。
+  // 一致或项目无清单 / 无锁文件时静默放行（EXPECT-04 / EXPECT-05）。SwiftPM 项目无 npm 清单时
+  // 判定一致，静默放行。
   const deps = i_depsConsistencyOf(projectRoot);
   if (!deps.ok) {
     const reason = i_depsConsistencyMessage(deps.problems);
@@ -1595,22 +1598,31 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
   const commit = f_devHeadCommit(projectRoot);
   const running = { status: 'running', commit, startedAt };
   f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: running });
+  // REQ-20261216-012 SPEC-06：Swift 项目的显式重跑不经全量命令——对上一轮留痕的失败方法逐方法
+  // 经所用模式的范围入口执行（真实重跑，不重复拉起刚失败过的全量）。
+  const swift = i_swiftModeOf(projectRoot);
+  if (swift.swiftpm && force && existing && existing.status === 'failed' && Array.isArray(existing.swiftFailures) && existing.swiftFailures.length) {
+    return await f_rerunSwiftMethods(dataDir, { projectRoot, running, mode: swift.mode, methods: existing.swiftFailures, prevLogPath: existing.logPath || null });
+  }
   const firstStartedMs = Date.now();
   const cmd = f_fulltestCommandOf(projectRoot);
+  const modeNote = cmd.swift && cmd.swift.note ? cmd.swift.note : null;
   const r = await f_runFullTestCommand(projectRoot, cmd);
   if (r.startFailed) {
     const record = { ...running, status: 'start-failed', endedAt: f_nowIso(), reason: String(r.reason || '').slice(0, f_REASON_MAX_CHARS) };
     f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
     return record;
   }
-  const logPath = f_writeFullTestLog(dataDir, { commit, startedAt, stdout: r.stdout, stderr: r.stderr, label: cmd.label });
+  const logPath = f_writeFullTestLog(dataDir, { commit, startedAt, stdout: r.stdout, stderr: r.stderr, label: cmd.label, modeNote });
   if (r.status === 0) {
-    const record = { ...running, status: 'passed', endedAt: f_nowIso(), logPath };
+    const record = { ...running, status: 'passed', endedAt: f_nowIso(), logPath, ...(modeNote ? { modeNote } : {}) };
     f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
     return record;
   }
-  // 首轮失败：解析失败用例并发起失败用例重跑（清单为空或全都没有文件位置时不发起，按首轮失败留痕；
-  // 失败用例重跑按 node --test 的 TAP 输出解析，swift 命令的输出不是 TAP，不发起重跑——REQ-20261215-002）
+  // 首轮失败：Node 项目解析 TAP 失败用例并发起失败用例重跑（清单为空或全都没有文件位置时不发起，
+  // 按首轮失败留痕）；Swift 项目解析 ✘ 用例行得到失败方法清单随留痕记录，逐方法重跑在显式
+  // --rerun 时发起（SPEC-06），首轮按真实失败留痕。
+  const swiftMethods = cmd.command === 'swift' ? i_parseSwiftFailures(`${r.stdout}\n${r.stderr}`) : [];
   const failures = cmd.command === 'npm' ? i_parseTapFailures(`${r.stdout}\n${r.stderr}`) : [];
   let rerun = null;
   if (failures.length && failures.some((f) => f && f.file)) {
@@ -1658,10 +1670,83 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
     endedAt: f_nowIso(),
     logPath,
     ...(rerunTrace ? { rerun: rerunTrace } : {}),
+    ...(modeNote ? { modeNote } : {}),
+    ...(swiftMethods.length ? { swiftFailures: swiftMethods } : {}),
     ...(bugRegistration && bugRegistration.bugIds.length ? { bugIds: bugRegistration.bugIds } : {}),
     ...(bugRegistration && bugRegistration.error ? { bugError: bugRegistration.error } : {}),
     ...(bugRegistration && bugRegistration.returnError ? { bugReturnError: bugRegistration.returnError } : {}),
     ...(passed ? {} : { reason: `${cmd.label} 退出码 ${r.status}` }),
+  };
+  f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
+  return record;
+}
+
+// 私有（REQ-20261216-012 SPEC-06）：Swift 项目全量失败后的显式重跑——对上一轮留痕的失败方法
+// 逐方法经所用模式的范围入口执行（V1 `swift test --filter 目标.方法`、V2 `swift package
+// --disable-sandbox atb-lintest --filter 目标.方法`，目标推导不出时实参退化为仅方法名）。最多
+// 两轮、只重跑仍失败的方法；判定不只看退出码——输出无该方法 ✔/✘ 执行记录仍判失败（零匹配
+// 不假通过，与合回验证同口径）。重跑轮次、逐方法命令与结果追加进上一轮全量日志（无上一轮日志
+// 时新建），随留痕记录 rerun 子对象留痕；全部转通过整轮按通过留痕，仍失败按真实退出码留痕失败。
+async function f_rerunSwiftMethods(dataDir, { projectRoot, running, mode, methods, prevLogPath }) {
+  const prefix = i_swiftFullCommandOf(mode).args; // 所用模式的全量形态（后接 --filter 构成范围入口）
+  const target = i_swiftRangeTargetOf(projectRoot);
+  const passedOnRerun = [];
+  const commandLines = [];
+  const notes = [];
+  let pending = [...methods];
+  let rounds = 0;
+  let lastExitCode = null;
+  const maxRounds = 2;
+  while (rounds < maxRounds && pending.length) {
+    rounds += 1;
+    const stillFailed = [];
+    for (const method of pending) {
+      const filter = target ? `${target}.${method}` : method;
+      const args = [...prefix, '--filter', filter];
+      const label = i_swiftLabel(args);
+      const r = await f_runFullTestCommand(projectRoot, { command: 'swift', args, label });
+      commandLines.push(label);
+      lastExitCode = r.startFailed ? null : r.status;
+      const executed = i_swiftRangeExecuted(`${r.stdout}\n${r.stderr}`, method, mode);
+      if (!r.startFailed && r.status === 0 && executed) {
+        passedOnRerun.push({ name: filter, round: rounds });
+      } else {
+        stillFailed.push(method);
+        notes.push(r.startFailed
+          ? `${label} 进程无法启动：${String(r.reason || '').slice(0, 120)}`
+          : `${label} 退出码 ${r.status}${executed ? '' : '（输出无该方法的执行记录，零匹配）'}`);
+      }
+    }
+    pending = stillFailed;
+  }
+  const stillFailedCount = pending.length;
+  const summaryLines = [
+    '',
+    `---- Swift 失败方法重跑（显式 --rerun，${rounds} 轮，转通过 ${passedOnRerun.length} 个，仍失败 ${stillFailedCount} 个）----`,
+    ...passedOnRerun.map((c) => `转通过：${c.name} · 第 ${c.round} 轮`),
+    ...commandLines.map((line) => `重跑命令：${line}`),
+    ...notes.map((n) => `注记：${n}`),
+    '',
+  ];
+  // 重跑结论追加进上一轮全量日志；上一轮日志缺失（异常清理）时新建一份重跑日志，逐方法命令与
+  // 结果仍有原文可查。
+  let logPath = prevLogPath;
+  try {
+    if (logPath) fs.appendFileSync(path.join(projectRoot, logPath), summaryLines.join('\n'));
+    else {
+      logPath = f_writeFullTestLog(dataDir, { commit: running.commit, startedAt: running.startedAt, stdout: summaryLines.join('\n'), stderr: '', label: 'swift 失败方法重跑（逐方法范围执行）', modeNote: null });
+    }
+  } catch (e) {
+    console.warn(`Swift 重跑摘要追加日志失败（不改变留痕结果）：${e && e.message ? e.message : e}`);
+  }
+  const passed = stillFailedCount === 0;
+  const record = {
+    ...running,
+    status: passed ? 'passed' : 'failed',
+    endedAt: f_nowIso(),
+    logPath,
+    rerun: { rounds, passedOnRerun, notes: notes.map((n) => i_clipReasonKeepEnds(n, 160)), stillFailed: stillFailedCount },
+    ...(passed ? {} : { reason: `失败方法重跑 ${rounds} 轮后仍失败 ${stillFailedCount} 个（${i_swiftLabel([...prefix, '--filter'])}… 最后退出码 ${lastExitCode ?? '无'}）` }),
   };
   f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
   return record;
@@ -1700,7 +1785,7 @@ function f_rerunView(rerun, status) {
 }
 
 // 私有：全量测试留痕记录的核对响应视图（≤2KiB 口径：只留状态、被测提交、原因摘要、日志路径
-// 与重跑信息——重跑经 f_rerunView 截断）。
+// 与重跑信息——重跑经 f_rerunView 截断；modeNote 为 Swift 模式判定的注明，REQ-20261216-012）。
 function f_fulltestView(record) {
   const rerun = f_rerunView(record.rerun, record.status);
   return {
@@ -1709,6 +1794,8 @@ function f_fulltestView(record) {
     ...(record.reason ? { reason: i_clipReasonKeepEnds(record.reason, 120) } : {}),
     ...(record.logPath ? { logPath: record.logPath } : {}),
     ...(record.startedAt ? { startedAt: record.startedAt } : {}),
+    ...(record.modeNote ? { modeNote: i_clipReasonKeepEnds(record.modeNote, 160) } : {}),
+    ...(Array.isArray(record.swiftFailures) && record.swiftFailures.length ? { swiftFailures: record.swiftFailures.slice(0, 8) } : {}),
     ...(rerun ? { rerun } : {}),
     // REQ-20261215-001 SPEC-04：本轮为重跑转通过用例登记 / 追加的 Bug 单号与失败原因，经
     // loop check 的 fulltest 字段直接可读（无登记时不出字段，与既有留痕形态兼容）

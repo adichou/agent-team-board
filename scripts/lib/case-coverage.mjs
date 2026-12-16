@@ -19,47 +19,54 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i_commitCoverageReport } from './git-flow.mjs';
-import { i_codeRefJsBlocks, i_resolveRegisteredCases } from './case-source.mjs';
+import { i_codeRefJsBlocks, i_resolveCaseRef, i_resolveRegisteredCases } from './case-source.mjs';
+import { i_swiftCaseExecuted } from './swift-cases.mjs';
+// REQ-20261216-012 SPEC-09：条目覆盖率接入 Swift——code-ref-swift 引用与 code-ref-js 一样参与
+// 运行范围定位；SwiftPM 条目（根目录有 Package.swift）按受检模式发起覆盖率命令（V1 swift test
+// --enable-code-coverage 后经 xcrun xccov 读同轮 .xcresult 产物、V2 swift package --disable-sandbox
+// atb-lintest --enable-code-coverage 取插件覆盖率输出），产物缺失或不可解析以可定位错误结束。
+import { i_swiftModeOf, i_swiftCoverageArgsOf, i_swiftLabel } from './swift-mode.mjs';
 
 const DEFAULT_TIMEOUT_MS = 600_000; // 覆盖率运行整个测试文件，超时上限高于单用例（case-run 120s）
 const MAX_FILES = 50;
+// Swift 覆盖率报告的保存上限（REQ-20261216-012）：覆盖率输出原文与标准错误各自的截断阈值——
+// 截断只影响保存与展示，判定在完整输出上完成（与定时任务同口径）。
+const COVERAGE_SAVED_MAX_CHARS = 120_000;
+const OUTPUT_LIMIT_CHARS = 20_000;
 
 const f_COVERAGE_REPORT_NAME = 'coverage-report.md';
 
-// SwiftPM 项目的覆盖率跳过说明报告正文（BUG-20261215-019）：覆盖率报告目前仅支持 Node.js
-// 项目（运行范围 = test-cases.md 的 code-ref-js 登记引用经 node --test 内置覆盖率机制生成），
-// Swift 项目暂无对应生成通道——说明报告如实告知「暂不支持」，不伪造覆盖率数字或 OK 标记
-//（真覆盖率属新能力建设，见条目 UC-02）。报告为报告工件（中文，与 dev-changes.md 同口径），
-// 内容确定（无时间戳），重复生成内容一致走留痕提交跳过路径；不设一级标题（块头已有
-// 「测试用例覆盖率」，与数据报告的无标题口径一致）。
-function f_swiftSkipNotice() {
-  return [
-    '覆盖率报告暂不支持 Swift 项目（覆盖率报告目前仅支持 Node.js 项目）。',
-    '',
-    '覆盖率报告的运行范围取自条目 test-cases.md 的 code-ref-js 登记引用，经 node --test 内置覆盖率机制整体运行生成；本项目为 SwiftPM 项目（项目根有 Package.swift），用例按登记规范以 code-ref-swift 引用卡登记，暂无对应的覆盖率生成通道。',
-    '',
-    '本项目的测试验证经全量验证命令与单用例运行入口执行，用例执行结果见全量验证与用例页签，不在本报告重复呈现。',
-    '',
-  ].join('\n');
-}
-
-// 从条目 test-cases.md 提取 code-ref-js 围栏引用（解析委托 i_codeRefJsBlocks），返回
-// { refs, files }：refs 保序全量引用（登记解析用），files 为按文件去重的运行范围。
+// 从条目用例文档提取围栏引用，返回 { refs, files }：refs 保序全量引用（含 lang，登记解析用），
+// files 为按文件去重的运行范围。code-ref-js 与 code-ref-swift 都参与（REQ-20261216-012 SPEC-09）；
 // 缺文档或无有效引用时报错（路由层 400）。
 function f_coverageRefsFromCasesDoc(itemDir) {
-  let text = '';
-  try {
-    text = fs.readFileSync(path.join(itemDir, 'test-cases.md'), 'utf8');
-  } catch {
-    throw new Error('条目缺少 test-cases.md，无法确定覆盖率运行范围');
+  let filename = null;
+  for (const name of ['test-cases.md', 'testcase.md']) {
+    const file = path.join(itemDir, name);
+    if (fs.existsSync(file)) { filename = file; break; }
   }
-  const refs = i_codeRefJsBlocks(text);
+  if (!filename) throw new Error('条目缺少 test-cases.md，无法确定覆盖率运行范围');
+  const text = fs.readFileSync(filename, 'utf8');
+  const refs = [
+    ...i_codeRefJsBlocks(text).map((ref) => ({ ...ref, lang: 'js' })),
+    ...[...text.matchAll(/```code-ref-swift[ \t]*\r?\n([\s\S]*?)```/g)].map((m) => {
+      try {
+        const ref = JSON.parse(m[1]);
+        if (ref && typeof ref === 'object' && !Array.isArray(ref) && typeof ref.path === 'string' && ref.path.trim()) {
+          return { path: ref.path, method: typeof ref.method === 'string' ? ref.method : '', lang: 'swift' };
+        }
+        return null; // 块结构不合法：整块丢弃（显式预期失败，与 i_codeRefJsBlocks 同口径）
+      } catch {
+        return null; // 引用 JSON 无法解析：整块丢弃（显式预期失败，与 i_codeRefJsBlocks 同口径）
+      }
+    }).filter(Boolean),
+  ];
   const files = [];
   for (const ref of refs) {
     if (files.includes(ref.path)) continue;
     files.push(ref.path);
   }
-  if (!files.length) throw new Error('test-cases.md 中没有 code-ref-js 引用，无法确定覆盖率运行范围');
+  if (!files.length) throw new Error('test-cases.md 中没有 code-ref-js / code-ref-swift 引用，无法确定覆盖率运行范围');
   return { refs, files };
 }
 
@@ -100,29 +107,25 @@ function f_coverageExcludeArgs() {
   return excludes;
 }
 
-// 运行涉及的测试文件并生成、提交覆盖率报告。运行范围 = 条目 test-cases.md 的 code-ref-js
-// 引用（服务端解析，保序去重后逐一经 resolve 校验落在项目根内）；输入非法（缺文档 / 无引用 /
-// 越界 / 超上限）直接抛错（路由层 400），命令执行失败 / 超时 / 启动失败不抛错——结果如实
-// 写入报告。deps 供测试注入替身。
+// 运行涉及的测试文件并生成、提交覆盖率报告。运行范围 = 条目用例文档的 code-ref-js /
+// code-ref-swift 引用（服务端解析，保序去重后逐一经 resolve 校验落在项目根内）；输入非法
+//（缺文档 / 无引用 / 越界 / 超上限）直接抛错（路由层 400），命令执行失败 / 超时 / 启动失败
+// 不抛错——结果如实写入报告。deps 供测试注入替身。
+// REQ-20261216-012 SPEC-09：根目录有 Package.swift 的 SwiftPM 条目走 Swift 覆盖率通路
+//（f_runSwiftCoverage），Node 路径行为不变。
 export async function i_runCoverage({ root, itemDir, itemId }, deps = {}) {
   const spawnFn = deps.spawn || ((...args) => liteChildProcess.spawn(...args));
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const timers = deps.timers || { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) };
-  // BUG-20261215-019：SwiftPM 项目（项目根有 Package.swift，与全量验证命令选择 REQ-20261215-002、
-  // 检视分类 BUG-20261215-020 同一判定口径）暂不支持覆盖率报告——不读引用、不解析、不发起任何
-  // 命令，落盘「暂不支持」说明报告（经既有 i_commitCoverageReport 留痕通道）并返回跳过状态
-  //（与 i_runDevChanges 非 git 场景的 skipped 同形态）；Node 项目路径零改动。
-  if (fs.existsSync(path.join(root, 'Package.swift'))) {
-    fs.writeFileSync(path.join(itemDir, f_COVERAGE_REPORT_NAME), f_swiftSkipNotice(), 'utf8');
-    const commit = i_commitCoverageReport({ projectRoot: root, itemId, itemDir, fileName: f_COVERAGE_REPORT_NAME });
-    return {
-      status: 'skipped',
-      reason: '覆盖率报告暂不支持 Swift 项目（覆盖率报告目前仅支持 Node.js 项目）',
-      reportFile: f_COVERAGE_REPORT_NAME,
-      commit,
-    };
-  }
+  // REQ-20261216-012 整合说明：BUG-20261215-019 曾在此放「SwiftPM 项目暂不支持覆盖率」的
+  // 跳过分支；SPEC-09 的真实 Swift 覆盖率通路（下方 f_runSwiftCoverage）落地后该跳过行为整体
+  // 取代移除——SwiftPM 条目不再跳过，按受检模式发起覆盖率命令，产物缺失或不可解析以可定位
+  // 错误结束（README「取代说明」、test-cases.md SC-13 / SC-14）。
   const { refs, files } = f_coverageRefsFromCasesDoc(itemDir);
+  const swift = i_swiftModeOf(root);
+  if (swift.swiftpm) {
+    return await f_runSwiftCoverage({ root, itemDir, itemId, refs, files, mode: swift.mode, spawnFn, timeoutMs, timers });
+  }
   // 登记口径用例（BUG-20261126-001）：运行前按当前工作区源码解析登记引用——解析不到具名
   // 用例的引用进 invalid（报告注明、不计入用例统计），与检视报告用例总数同一解析。
   const registrations = i_resolveRegisteredCases({ root, refs });
@@ -131,7 +134,29 @@ export async function i_runCoverage({ root, itemDir, itemId }, deps = {}) {
   const args = ['--test', '--experimental-test-coverage', ...f_coverageExcludeArgs(), ...abs];
   const command = `node ${args.join(' ')}`;
   const started = Date.now();
-  const run = await new Promise((resolve) => {
+  const run = await f_spawnCaptured(spawnFn, 'node', args, root, timeoutMs, timers);
+  const i_report = f_reportText({ run, root, itemId, registrations });
+  fs.writeFileSync(path.join(itemDir, f_COVERAGE_REPORT_NAME), i_report, 'utf8');
+  const commit = i_commitCoverageReport({ projectRoot: root, itemId, itemDir, fileName: f_COVERAGE_REPORT_NAME });
+  return {
+    ok: true,
+    exitCode: run.exitCode,
+    timedOut: run.timedOut,
+    spawnError: run.spawnError,
+    durationMs: Date.now() - started,
+    files: checkedFiles,
+    command,
+    reportFile: f_COVERAGE_REPORT_NAME,
+    stdout: run.stdout,
+    stderr: run.stderr,
+    commit,
+  };
+}
+
+// 私有：覆盖率命令的受控执行与输出捕获（Node 路径与 Swift 路径共用同一形态）：超时按同口径
+// 终止并如实标记，启动失败与实际退出结果分开返回，不抛错（由调用方按各自口径收口）。
+async function f_spawnCaptured(spawnFn, command, args, cwd, timeoutMs, timers) {
+  return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -141,7 +166,7 @@ export async function i_runCoverage({ root, itemDir, itemId }, deps = {}) {
     let done = false;
     let child;
     try {
-      child = spawnFn('node', args, { cwd: root, env: f_childEnv() });
+      child = spawnFn(command, args, { cwd, env: f_childEnv() });
     } catch (e) {
       resolve({ exitCode: null, signal: null, stdout: '', stderr: '', timedOut: false, spawnError: f_errText(e) });
       return;
@@ -162,8 +187,174 @@ export async function i_runCoverage({ root, itemDir, itemId }, deps = {}) {
     child.on('error', (e) => { spawnError = f_errText(e); finish(); });
     child.on('close', (code, sig) => { exitCode = code; signal = sig; finish(); });
   });
-  const i_report = f_reportText({ run, root, itemId, registrations });
-  fs.writeFileSync(path.join(itemDir, f_COVERAGE_REPORT_NAME), i_report, 'utf8');
+}
+
+// 私有（REQ-20261216-012 SPEC-09）：.build 下最新的 .xcresult 覆盖率产物发现（递归、按修改
+// 时间取最新——「同一轮产物」口径）。目录不存在或没有产物返回 null（调用方以可定位错误结束）。
+function f_newestXcresult(buildDir) {
+  let best = null;
+  let bestMs = -1;
+  const walk = (dir) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (!entry.isDirectory()) {
+        if (entry.name.endsWith('.xcresult')) {
+          let ms = 0;
+          try { ms = fs.statSync(full).mtimeMs; } catch { ms = 0; }
+          if (ms >= bestMs) { bestMs = ms; best = full; }
+        }
+        continue;
+      }
+      if (entry.name.endsWith('.xcresult')) {
+        let ms = 0;
+        try { ms = fs.statSync(full).mtimeMs; } catch { ms = 0; }
+        if (ms >= bestMs) { bestMs = ms; best = full; }
+      } else walk(full);
+    }
+  };
+  walk(buildDir);
+  return best;
+}
+
+// 私有（REQ-20261216-012 SPEC-09）：Swift 引用解析为登记口径用例（与检视报告同一解析入口）——
+// 每个 code-ref-swift 引用解析到「文件 + 方法」即计入 cases（Swift 方法无需 Node 具名注册），
+// 解析不到连同原因记入 invalid；code-ref-js 引用在 SwiftPM 条目如实注明不参与本轮覆盖率
+//（Swift 通路不执行 Node 覆盖率），不计入统计也不算错误。
+function f_swiftRegistrations(root, refs) {
+  const cases = [];
+  const invalid = [];
+  const jsSkipped = [];
+  const seen = new Set();
+  for (const ref of Array.isArray(refs) ? refs : []) {
+    const key = `${ref.path}\u0000${ref.method}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (ref.lang !== 'swift') { jsSkipped.push(ref.path); continue; }
+    if (!ref.method) { invalid.push({ path: ref.path, method: ref.method, error: '引用缺少 method 字段' }); continue; }
+    const resolved = i_resolveCaseRef({ root, path: ref.path, method: ref.method, lang: 'swift' });
+    if (resolved.ok) cases.push({ path: ref.path, method: ref.method, caseName: ref.method });
+    else invalid.push({ path: ref.path, method: ref.method, error: resolved.error });
+  }
+  return { cases, invalid, jsSkipped };
+}
+
+// 私有（REQ-20261216-012 SPEC-09）：登记口径用例统计——每个登记方法对号覆盖率命令输出里的
+// ✔/✘ 执行记录（与 case-run / 合回验证同一识别口径）：✔ 计通过、✘ 计失败、输出无记录计缺席
+//（未运行或无输出，不冒充通过或失败）。
+function f_swiftCaseStats(stdout, registrations) {
+  const stats = { total: registrations.cases.length, pass: 0, fail: 0, absent: [] };
+  for (const c of registrations.cases) {
+    if (i_swiftCaseExecuted(stdout, c.method)) {
+      const ok = String(stdout ?? '').split('\n').some((line) => /^\s*✔\s+/.test(line) && line.includes(c.method));
+      if (ok) stats.pass += 1;
+      else stats.fail += 1;
+    } else {
+      stats.absent.push(c.method);
+    }
+  }
+  return stats;
+}
+
+// 私有（REQ-20261216-012 SPEC-09）：Swift 覆盖率报告正文——记录真实执行命令、模式判定、测试
+// 范围、用例统计与覆盖率结果（V1 xccov 表 / V2 插件覆盖率输出，原文保留为证据）；失效登记引用
+// 与缺席用例如实注明。节序对齐 Node 报告（用例统计 → 覆盖率 → 标准错误输出），节前附执行信息。
+function f_swiftReportText({ command, mode, root, registrations, stats, coverageText, stderr, truncated }) {
+  const scopeLines = [];
+  const seenFiles = new Set();
+  for (const c of registrations.cases) {
+    if (!seenFiles.has(c.path)) { seenFiles.add(c.path); scopeLines.push(`- \`${c.path}\`：${c.method}`); }
+    else scopeLines.push(`- 同上文件：${c.method}`);
+  }
+  const notes = [];
+  for (const ref of registrations.invalid) {
+    notes.push(`无法解析的登记引用：\`${ref.path}\` 的 ${ref.method}（${ref.error}）——不计入用例统计。`);
+  }
+  for (const rel of registrations.jsSkipped) {
+    notes.push(`JS 引用 \`${rel}\` 不参与本轮覆盖率：SwiftPM 条目按 Swift 通路执行，Node 覆盖率未运行。`);
+  }
+  if (stats.absent.length) {
+    notes.push(`登记用例未在运行输出中匹配到执行记录（未运行或无输出，不计通过/失败）：${stats.absent.slice(0, 5).join('、')}${stats.absent.length > 5 ? ` 等 ${stats.absent.length} 例` : ''}。`);
+  }
+  if (truncated) notes.push(`覆盖率命令输出过长已截断（保存前 ${OUTPUT_LIMIT_CHARS} 字符）。`);
+  return [
+    '## 执行信息',
+    '',
+    `- 执行命令：\`${command}\``,
+    `- 执行模式：Swift ${mode === 'v2' ? 'V2（litenvi-swift 依赖与 atb-lintest 插件齐备）' : 'V1'}`,
+    `- 受检路径：\`${root}\``,
+    '',
+    '## 测试范围',
+    '',
+    '统计口径：按条目用例文档登记引用逐用例统计（未登记的用例不计入）。',
+    '',
+    ...(scopeLines.length ? scopeLines : ['-（无有效登记引用）']),
+    '',
+    '## 用例统计',
+    '',
+    `- 用例总数：${stats.total}`,
+    `- 通过：${stats.pass}`,
+    `- 失败：${stats.fail}`,
+    ...(notes.length ? ['', ...notes] : []),
+    '',
+    '## 覆盖率',
+    '',
+    '````text',
+    coverageText || '（无覆盖率输出）',
+    '````',
+    '',
+    '## 标准错误输出',
+    '',
+    '````text',
+    stderr || '（无）',
+    '````',
+    '',
+  ].join('\n');
+}
+
+// 私有（REQ-20261216-012 SPEC-09）：SwiftPM 条目的覆盖率通路——按受检模式发起覆盖率命令
+//（V1 `swift test --enable-code-coverage` / V2 `swift package --disable-sandbox atb-lintest
+// --enable-code-coverage`，均在项目根执行）；V1 从同一轮产物（.build 下最新 .xcresult，经
+// `xcrun xccov view --report` 读取）取得覆盖率数据，V2 直接取插件覆盖率输出。产物缺失或覆盖
+// 率数据无法解析时以可定位错误结束（错误注明受检路径与原因），不生成通过记录（不写
+// coverage-report.md、不留痕提交）；命令非零退出同按可定位错误结束。成功时报告写回条目目录
+// 并按既有通道留痕提交。
+async function f_runSwiftCoverage({ root, itemDir, itemId, refs, files, mode, spawnFn, timeoutMs, timers }) {
+  const started = Date.now();
+  const registrations = f_swiftRegistrations(root, refs);
+  const checkedFiles = f_uniqueWithinRoot(root, files);
+  const args = i_swiftCoverageArgsOf(mode);
+  const command = i_swiftLabel(args);
+  const run = await f_spawnCaptured(spawnFn, 'swift', args, root, timeoutMs, timers);
+  if (run.spawnError) throw new Error(`${command} 启动失败（受检路径 ${root}）：${run.spawnError}`);
+  if (run.timedOut) throw new Error(`${command} 超时被终止，未取得有效覆盖率（受检路径 ${root}）`);
+  if (run.exitCode !== 0) {
+    throw new Error(`${command} 退出码 ${run.exitCode}，未取得有效覆盖率（受检路径 ${root}）；标准错误尾部：${String(run.stderr || '').trim().slice(-400) || '（无输出）'}`);
+  }
+  let coverageText = '';
+  if (mode === 'v2') {
+    // V2：覆盖率数据来自插件覆盖率输出（真实参数契约以实际插件版本为准，见条目 design.md）
+    coverageText = String(run.stdout || '');
+    if (!coverageText.trim()) throw new Error(`覆盖率数据无法解析：插件覆盖率输出为空（命令 ${command}，受检路径 ${root}）`);
+  } else {
+    // V1：从同一轮产物读取——.build 下最新 .xcresult 经 xcrun xccov view --report
+    const artifact = f_newestXcresult(path.join(root, '.build'));
+    if (!artifact) {
+      throw new Error(`覆盖率产物缺失：在 ${path.join(root, '.build')} 下未发现 .xcresult 产物（受检路径 ${root}）；请确认本轮 ${command} 已生成覆盖率产物`);
+    }
+    const cov = await f_spawnCaptured(spawnFn, 'xcrun', ['xccov', 'view', '--report', artifact], root, timeoutMs, timers);
+    if (cov.spawnError || cov.exitCode !== 0 || !String(cov.stdout || '').trim()) {
+      const reason = cov.spawnError ? `启动失败（${cov.spawnError}）` : `退出码 ${cov.exitCode}${String(cov.stdout || '').trim() ? '' : '，输出为空'}`;
+      throw new Error(`覆盖率产物读取失败：xcrun xccov view --report ${artifact} ${reason}（受检路径 ${root}）`);
+    }
+    coverageText = String(cov.stdout || '');
+  }
+  const stats = f_swiftCaseStats(run.stdout, registrations);
+  const truncated = coverageText.length > COVERAGE_SAVED_MAX_CHARS;
+  const savedCoverage = truncated ? coverageText.slice(0, COVERAGE_SAVED_MAX_CHARS) : coverageText;
+  const report = f_swiftReportText({ command, mode, root, registrations, stats, coverageText: savedCoverage, stderr: String(run.stderr || '').slice(0, OUTPUT_LIMIT_CHARS), truncated });
+  fs.writeFileSync(path.join(itemDir, f_COVERAGE_REPORT_NAME), report, 'utf8');
   const commit = i_commitCoverageReport({ projectRoot: root, itemId, itemDir, fileName: f_COVERAGE_REPORT_NAME });
   return {
     ok: true,
@@ -173,8 +364,9 @@ export async function i_runCoverage({ root, itemDir, itemId }, deps = {}) {
     durationMs: Date.now() - started,
     files: checkedFiles,
     command,
+    mode,
     reportFile: f_COVERAGE_REPORT_NAME,
-    stdout: run.stdout,
+    stdout: coverageText,
     stderr: run.stderr,
     commit,
   };

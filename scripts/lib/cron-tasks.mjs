@@ -48,6 +48,13 @@ import { i_parkWorktreeForReturnToAccepted } from './worktree.mjs';
 // REQ-20261215-001：重跑转通过的用例自动提 Bug（与失败类 f_ensureAutoBug 并行的共通通路；
 // 叶子模块不回引本模块，与合回通路共用同一实现）
 import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
+// REQ-20261216-012 SPEC-07：SwiftPM 项目（项目根有 Package.swift）的定时测试不再要求 npm 的
+// lint / test:coverage 脚本——按受检项目根的清单判定 Swift 执行模式后发起 swift 命令（V1 先
+// swift build 静态检查、通过后 swift test --enable-code-coverage；V2 直接 swift package
+// --disable-sandbox atb-lintest --enable-code-coverage），失败解析支持 swift 的 ✘ 用例行。
+// 叶子模块（只引 lite-fs / node:path / swift-cases），接入不构成依赖循环。
+import { i_swiftModeOf, i_swiftCoverageArgsOf, i_swiftRangeArgsOf, i_swiftLabel, i_parseSwiftFailures } from './swift-mode.mjs';
+import { i_swiftCaseExecuted } from './swift-cases.mjs';
 
 // 账本保留上限（SPEC-03，2026-11-25 人工确认）：runs 最近 50 条、deferrals 最近 100 条，
 // 按项目计（每个项目各一个账本文件，文件内所有任务共用）；超限裁最旧、运行中的记录不裁。
@@ -1366,12 +1373,12 @@ function f_returnAppendedBugToAccepted({ dataDir, projectRoot, bugId, runId }) {
 // 陈述「lint 失败 + 被截断 + 已保存的错误摘要」，不写「测试未运行」，不拿报错片段当 lint 原因；
 // truncated：测试段输出被截断且看不到任何用例结果时的说明文字（BUG-20261201-003）——这时既不是
 // 测试失败也不是 lint 失败，正文只陈述「被截断、无法判断」
-function f_ensureAutoBug({ dataDir, projectRoot, task, run, failures, lintError, truncated, lintTruncated, missingNotes }) {
+function f_ensureAutoBug({ dataDir, projectRoot, task, run, failures, lintError, truncated, lintTruncated, missingNotes, lintLabel = 'npm run lint' }) {
   const blockedLine = missingNotes
     ? (missingNotes.some((n) => n.includes('未配置 lint 脚本'))
       ? '- 测试未运行：脚本配置缺失，静态检查与测试阶段都没有执行，不能视为全部通过。'
       : '- 测试未运行：项目未配置 test:coverage 脚本，测试阶段没有执行，不能视为全部通过。')
-    : '- 测试未运行：lint 进程（npm run lint）失败，测试阶段没有执行，不能视为全部通过。';
+    : `- 测试未运行：lint 进程（${lintLabel}）失败，测试阶段没有执行，不能视为全部通过。`;
   const truncKeyText = lintTruncated || truncated; // 两种截断共用同一去重识别键（输出截断：）
   try {
     const existing = f_findOpenAutoBug(dataDir, { failures, lintError, truncated: truncKeyText });
@@ -1757,8 +1764,14 @@ function f_missingCronScripts(projectRoot) {
 
 // 内部（SPEC-02 / SPEC-08）：创建入口的脚本检测结果——server.mjs 的 POST /api/cron-tasks 在
 // 名称 / cron / 时区校验通过后调用；缺失时返回 409 与该结构（missingScripts 每项带
-// key / command / purpose），package.json 不可读时另带 pkgUnavailable 标记
+// key / command / purpose），package.json 不可读时另带 pkgUnavailable 标记。
+// REQ-20261216-012 SPEC-07：项目根有 Package.swift 的 SwiftPM 项目不再要求 npm 的 lint /
+// test:coverage 脚本（运行时按受检清单判定模式后发起 swift 命令），缺脚本清单恒为空、直接可创建；
+// swiftPackage 标记供调用方知悉走的是 Swift 通路。
 function i_cronTaskScriptGaps(projectRoot) {
+  if (fs.existsSync(path.join(projectRoot, 'Package.swift'))) {
+    return { pkgAvailable: f_readPackageScripts(projectRoot) !== null, missingScripts: [], swiftPackage: true };
+  }
   const { pkgAvailable, missing } = f_missingCronScripts(projectRoot);
   return {
     pkgAvailable,
@@ -1806,16 +1819,17 @@ function i_setupCronTaskScriptsAndCreate({ projectRoot, dataDir, name, cron, ena
   return { task, addedScripts };
 }
 
-// 私有：spawn 一段 npm 进程并等它结束（REQ-20261209-001 两段编排：lint 段与测试段共用同一受控
-// 形态，不再执行单条 npm test）。独立进程组启动（BUG-20261204-006）：人工终止 / 服务关停按负号
-// pid 整组投递，npm 再拉起的下层进程一并结束、不留孤儿；handle.child 随两段推进先后指向当前
-// 子进程。输出由 stdout/stderr 汇聚返回，保存截断由调用方按 OUTPUT_MAX_CHARS 处理
-async function f_spawnNpmSegment({ projectRoot, handle, args }) {
+// 私有：spawn 一段外部命令进程并等它结束（REQ-20261209-001 两段编排：lint 段与测试段共用同一
+// 受控形态，不再执行单条 npm test；REQ-20261216-012 SPEC-07 起 Swift 项目传 command 'swift'，
+// Node 项目沿用 'npm'）。独立进程组启动（BUG-20261204-006）：人工终止 / 服务关停按负号
+// pid 整组投递，npm / swift 再拉起的下层进程一并结束、不留孤儿；handle.child 随两段推进先后指向
+// 当前子进程。输出由 stdout/stderr 汇聚返回，保存截断由调用方按 OUTPUT_MAX_CHARS 处理。
+async function f_spawnSegment({ projectRoot, handle, command = 'npm', args }) {
   let output = '';
   const onOutputChunk = (c) => { output += c; };
   let closeInfo = null;
   try {
-    const child = liteChildProcess.spawn('npm', args, {
+    const child = liteChildProcess.spawn(command, args, {
       cwd: projectRoot,
       detached: process.platform !== 'win32',
     });
@@ -1835,6 +1849,301 @@ async function f_spawnNpmSegment({ projectRoot, handle, args }) {
   return { code: closeInfo ? closeInfo.code : -1, spawnError: closeInfo ? closeInfo.spawnError : null, output };
 }
 
+// 私有：单条 swift 命令的重跑执行（REQ-20261216-012 SPEC-07 失败重跑解析的执行侧）：等命令收口
+// 或超时（超时整组终止、按未取得结果返回 null，与 f_runNodeTest 同口径）。返回 { code, output }。
+async function f_runSwiftCommand({ projectRoot, handle, args }) {
+  let child;
+  try {
+    child = liteChildProcess.spawn('swift', args, {
+      cwd: projectRoot,
+      detached: process.platform !== 'win32',
+    });
+  } catch (error) {
+    return { code: null, output: '', error: f_spawnErrorText(error) };
+  }
+  handle.child = child;
+  let out = '';
+  child.stdout?.on('data', (c) => { out += c; });
+  child.stderr?.on('data', (c) => { out += c; });
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const done = (v) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      handle.child = null;
+      resolve(v);
+    };
+    child.on('error', (err) => done({ code: null, output: String(out), error: f_spawnErrorText(err) }));
+    child.on('close', (code) => done({ code, output: String(out).slice(0, OUTPUT_MAX_CHARS) }));
+    timer = setTimeout(() => {
+      f_killCronChild(child);
+      done(null);
+    }, RERUN_TIMEOUT_MS);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+  });
+}
+
+// 私有：Swift 失败方法的重跑（REQ-20261216-012 SPEC-07：重跑解析支持 swift 的 ✘ 用例行）——
+// 对每个失败方法经所用模式的范围入口逐方法执行（V1 swift test --filter、V2 swift package
+// --disable-sandbox atb-lintest --filter），最多两轮、只重跑仍失败的方法；判定不只看退出码，
+// 输出无该方法 ✔/✘ 执行记录仍判失败（零匹配不假通过）。轮次与逐方法进度经 handle 即时落账到
+// stages.rerun（SPEC-04 同口径）。就地修改 failures（转通过者移除），返回重跑记录。
+async function f_rerunSwiftFailures({ projectRoot, mode, failures, handle }) {
+  const prefix = i_swiftRangeArgsOf(mode, 'x').slice(0, -2); // 所用模式的全量形态（后接 --filter）
+  const passedOnRerun = [];
+  const notes = [];
+  let rounds = 0;
+  const stages = handle.stages || null;
+  const writeRerunProgress = (round, methodIndex, methodCount) => {
+    if (!stages || !handle.dataDir) return;
+    const nowIso = new Date().toISOString();
+    const startedAt = (stages.rerun && stages.rerun.startedAt) || nowIso;
+    stages.rerun = { status: 'running', startedAt, finishedAt: null, durationMs: null, round, fileIndex: methodIndex, fileCount: methodCount };
+    f_writeStages(handle.dataDir, handle.runId, stages);
+  };
+  for (const f of failures) if (!f.firstMessage) f.firstMessage = f.message;
+  while (rounds < RERUN_MAX_ROUNDS && failures.length) {
+    rounds += 1;
+    const stillFailed = [];
+    let index = 0;
+    for (const f of [...failures]) {
+      index += 1;
+      writeRerunProgress(rounds, index, failures.length);
+      const args = [...prefix, '--filter', f.name];
+      const res = await f_runSwiftCommand({ projectRoot, handle, args });
+      if (handle.aborted) return null;
+      const executed = res ? i_swiftCaseExecuted(res.output || '', f.name) : false;
+      if (res && res.code === 0 && executed && !res.error) {
+        passedOnRerun.push({ name: f.name, file: f.file || '', firstMessage: f.firstMessage || f.message, round: rounds });
+        continue;
+      }
+      if (!res) notes.push(`第 ${rounds} 轮重跑未取得结果：${f.name} 按仍失败处理`);
+      else if (!executed) notes.push(`${i_swiftLabel(args)} 输出无该方法的执行记录（零匹配），按仍失败处理`);
+      f.rerunRounds = rounds;
+      stillFailed.push(f);
+    }
+    failures.length = 0;
+    failures.push(...stillFailed);
+  }
+  return { rounds, passedOnRerun, output: notes.join('；').slice(0, ERROR_MAX_CHARS) };
+}
+
+// 私有（REQ-20261216-012 SPEC-07）：SwiftPM 项目的定时测试链路——项目根有 Package.swift，不再
+// 要求 npm 的 lint / test:coverage 脚本，按受检项目根判定的 Swift 执行模式发起 swift 命令：
+//   · V1：先 `swift build` 做静态检查（「静态检查」阶段），通过后 `swift test --enable-code-coverage`
+//     采集覆盖率（「全量测试」阶段）；
+//   · V2：直接 `swift package --disable-sandbox atb-lintest --enable-code-coverage` 一次完成检查
+//     与覆盖率测试——单进程无法拆出独立的静态检查段，「静态检查」阶段如实记 not-run，说明随
+//     摘要带出，不伪造该段结论。
+// 阶段结论、退出码与输出按既有定时任务口径落账留痕：启动失败按失败落账不提 Bug；swift build /
+// 插件命令失败按既有 lint 失败口径记失败并自动提 Bug；测试段失败解析 swift 的 ✘ 用例行、归属
+// 判定与预期红灯排除后走失败方法重跑，收尾按真实结果与既有口径提 Bug。终止后迟到回调不改写终态。
+async function f_executeSwiftRun({ projectRoot, dataDir, task, run, handle, stages, mode, modeNote, startedMs }) {
+  const modeHead = modeNote ? `${modeNote}；` : '';
+  // ── 静态检查段（仅 V1 有独立进程：swift build；V2 由插件命令一次完成，不伪造独立结论）
+  if (mode === 'v1') {
+    const build = await f_spawnSegment({ projectRoot, handle, command: 'swift', args: ['build'] });
+    if (handle.aborted) return;
+    let durationMs = Date.now() - startedMs;
+    if (build.spawnError) {
+      const msg = String(build.spawnError && build.spawnError.message ? build.spawnError.message : build.spawnError).slice(0, ERROR_MAX_CHARS);
+      const nowIso = new Date().toISOString();
+      stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt: nowIso, durationMs };
+      stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+      stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+      stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
+      f_finishRun(dataDir, run.id, {
+        status: 'failed', finishedAt: nowIso, exitCode: build.code, durationMs,
+        lint: { ok: false, error: `swift build 启动失败：${msg}` },
+        test: { ran: false, pass: null, fail: null, output: '' },
+        summary: `swift build 启动失败，测试未运行：${msg}`,
+        stages,
+        bugError: null,
+      });
+      return;
+    }
+    if (build.code !== 0) {
+      const raw = String(build.output);
+      const lintError = f_lintErrorSummary(raw);
+      const finishedAt = new Date().toISOString();
+      run.exitCode = build.code;
+      run.durationMs = durationMs;
+      run.lint = { ok: false, error: lintError };
+      run.test = { ran: false, pass: null, fail: null, output: raw.slice(0, OUTPUT_MAX_CHARS) };
+      run.summary = `${modeHead}swift build 失败，测试未运行：${lintError}`;
+      durationMs = Date.now() - startedMs;
+      run.durationMs = durationMs;
+      const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError, lintLabel: 'swift build' });
+      stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt, durationMs };
+      stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+      stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+      stages.summary = { status: 'failed', startedAt: finishedAt, finishedAt, durationMs: 0 };
+      f_finishRun(dataDir, run.id, {
+        status: 'failed', finishedAt, exitCode: build.code, durationMs,
+        lint: run.lint, test: run.test, summary: run.summary,
+        failures: [], excludedCount: 0,
+        bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
+        stages,
+      });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const buildStartMs = Date.parse(stages.lint.startedAt || nowIso);
+    stages.lint = { status: 'passed', startedAt: stages.lint.startedAt, finishedAt: nowIso, durationMs: Number.isFinite(buildStartMs) ? Math.max(0, Date.parse(nowIso) - buildStartMs) : null };
+    run.lint = { ok: true, error: '' };
+  } else {
+    // V2：静态检查由插件命令一次完成，无独立进程段——不伪造该段结论（摘要已带判定注明）
+    stages.lint = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+  }
+
+  // ── 全量测试段（覆盖率命令按模式路由；阶段分界按进程边界，与 REQ-20261209-001 同口径）
+  const testArgs = i_swiftCoverageArgsOf(mode);
+  const testLabel = i_swiftLabel(testArgs);
+  {
+    const nowIso = new Date().toISOString();
+    stages.test = { status: 'running', startedAt: nowIso, finishedAt: null, durationMs: null };
+    f_writeStages(dataDir, run.id, stages);
+  }
+  const testResult = await f_spawnSegment({ projectRoot, handle, command: 'swift', args: testArgs });
+  if (handle.aborted) return;
+  let durationMs = Date.now() - startedMs;
+  const rawOutput = String(testResult.output);
+  const truncated = rawOutput.length > OUTPUT_MAX_CHARS;
+  const outputText = rawOutput.slice(0, OUTPUT_MAX_CHARS);
+  const code = testResult.code;
+  const spawnError = testResult.spawnError;
+  const finishedAt = new Date().toISOString();
+  const concludeTestStage = (status) => {
+    const startMs = Date.parse(stages.test.startedAt || finishedAt);
+    return { status, startedAt: stages.test.startedAt, finishedAt, durationMs: Number.isFinite(startMs) ? Math.max(0, Date.parse(finishedAt) - startMs) : null };
+  };
+
+  if (spawnError) {
+    const msg = String(spawnError && spawnError.message ? spawnError.message : spawnError).slice(0, ERROR_MAX_CHARS);
+    stages.lint = { ...stages.lint };
+    stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: finishedAt, finishedAt, durationMs: 0 };
+    f_finishRun(dataDir, run.id, {
+      status: 'failed', finishedAt, exitCode: code, durationMs,
+      lint: run.lint || null,
+      test: { ran: false, pass: null, fail: null, output: outputText },
+      summary: `${testLabel} 启动失败，测试未运行：${msg}`,
+      stages,
+      bugError: null,
+    });
+    return;
+  }
+
+  if (code === 0) {
+    run.exitCode = code;
+    run.durationMs = durationMs;
+    run.test = { ran: true, pass: null, fail: null, output: outputText };
+    run.summary = `${modeHead}${testLabel} 通过${truncated ? `；输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符）` : ''}`;
+    f_finishRun(dataDir, run.id, {
+      status: 'ok',
+      finishedAt,
+      exitCode: code,
+      durationMs,
+      lint: run.lint,
+      test: run.test,
+      summary: run.summary,
+      failures: [],
+      excludedCount: 0,
+      bugIds: [],
+      bugError: null,
+      rerun: { rounds: 0, passedOnRerun: [], output: '' },
+      coverage: null,
+      slowCases: [],
+      slowExceptionsOk: [],
+      stages: {
+        lint: { ...stages.lint },
+        test: concludeTestStage('passed'),
+        rerun: { status: 'not-needed', startedAt: null, finishedAt: null, durationMs: null },
+        summary: { status: 'passed', startedAt: finishedAt, finishedAt, durationMs: 0 },
+      },
+    });
+    return;
+  }
+
+  // 测试段失败：解析 swift 的 ✘ 用例行 → 归属判定与预期红灯排除 → 失败方法重跑（逐方法范围
+  // 入口，最多两轮）→ 按既有口径自动提 Bug / 转通过提 Bug。
+  stages.lint = { ...stages.lint };
+  stages.test = concludeTestStage('had-failures');
+  const items = f_listItemStates(dataDir);
+  const methodIndex = f_buildTestMethodIndex(dataDir, items);
+  const failures = i_parseSwiftFailures(rawOutput).map((name) => ({ name, file: '', message: '', itemId: null, itemStatus: null, excluded: false, excludeReason: '', rerunRounds: 0 }));
+  for (const f of failures) f_attributeFailure(f, items, methodIndex);
+  const kept = failures.filter((f) => !f.excluded);
+  const rerunExecuted = kept.length > 0;
+  const rerun = rerunExecuted ? await f_rerunSwiftFailures({ projectRoot, mode, failures: kept, handle }) : { rounds: 0, passedOnRerun: [], output: '' };
+  if (handle.aborted) return;
+  if (rerunExecuted) {
+    const rerunEndIso = new Date().toISOString();
+    const rerunStartMs = Date.parse(stages.rerun.startedAt || rerunEndIso);
+    stages.rerun = {
+      ...stages.rerun,
+      status: kept.length === 0 ? 'passed-after-rerun' : 'failures-remain',
+      startedAt: stages.rerun.startedAt || rerunEndIso,
+      finishedAt: rerunEndIso,
+      durationMs: Number.isFinite(rerunStartMs) ? Math.max(0, Date.parse(rerunEndIso) - rerunStartMs) : null,
+    };
+  } else {
+    stages.rerun = { status: 'not-needed', startedAt: null, finishedAt: null, durationMs: null };
+  }
+  const summaryStartIso = new Date().toISOString();
+  stages.summary = { status: 'running', startedAt: summaryStartIso, finishedAt: null, durationMs: null };
+  f_writeStages(dataDir, run.id, stages);
+  run.rerun = { rounds: rerun.rounds, passedOnRerun: rerun.passedOnRerun, output: rerun.output };
+  const excludedCount = failures.filter((f) => f.excluded).length;
+  run.failures = [...failures.filter((f) => f.excluded), ...kept];
+  run.excludedCount = excludedCount;
+  const ok = kept.length === 0;
+  run.summary = ok
+    ? `${modeHead}${testLabel} 退出码 ${code}，经重跑与预期红灯排除后无保留失败（排除 ${excludedCount}）`
+    : `${modeHead}${testLabel} 失败（保留 ${kept.length} 条失败用例 · 排除 ${excludedCount} 条预期红灯）`;
+  if (truncated) run.summary += `；输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符）`;
+  if (rerun.output) run.summary += `；${rerun.output}`;
+  durationMs = Date.now() - startedMs;
+  run.exitCode = code;
+  run.durationMs = durationMs;
+  const bug = ok
+    ? ((run.rerun.passedOnRerun || []).length
+      ? f_ensureRerunPassBug({ dataDir, projectRoot, task, run, testedCommit: f_projectHeadCommit(projectRoot) })
+      : { bugIds: [], error: null, returnError: null })
+    : f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: kept, lintError: '', lintLabel: testLabel });
+  const summaryEndIso = new Date().toISOString();
+  durationMs = Date.now() - startedMs;
+  run.durationMs = durationMs;
+  stages.summary = {
+    status: ok ? 'passed' : 'failed',
+    startedAt: summaryStartIso,
+    finishedAt: summaryEndIso,
+    durationMs: Math.max(0, Date.parse(summaryEndIso) - Date.parse(summaryStartIso)),
+  };
+  f_finishRun(dataDir, run.id, {
+    status: ok ? 'ok' : 'failed',
+    finishedAt: summaryEndIso,
+    exitCode: code,
+    durationMs,
+    lint: run.lint,
+    test: { ran: true, pass: null, fail: kept.length ? kept.length : null, output: outputText },
+    summary: run.summary,
+    failures: run.failures,
+    excludedCount,
+    bugIds: bug.bugIds || [],
+    bugError: bug.error || null,
+    bugReturnError: bug.returnError || null,
+    rerun: run.rerun,
+    coverage: null,
+    slowCases: [],
+    slowExceptionsOk: [],
+    stages,
+  });
+}
+
 async function f_executeRun({ projectRoot, dataDir, task, run }) {
   const startedMs = Date.now();
   const handle = { runId: run.id, child: null, aborted: false };
@@ -1844,6 +2153,14 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   const stages = run.stages || f_initialStages(run.startedAt);
   handle.stages = stages;
   handle.dataDir = dataDir;
+
+  // REQ-20261216-012 SPEC-07：项目根有 Package.swift 的 SwiftPM 项目走 Swift 通路——不再要求
+  // npm 的 lint / test:coverage 脚本，按受检项目根的清单判定 Swift 执行模式后发起 swift 命令，
+  // 阶段结论、退出码与输出按既有定时任务口径落账留痕（见 f_executeSwiftRun）。
+  const swift = i_swiftModeOf(projectRoot);
+  if (swift.swiftpm) {
+    return await f_executeSwiftRun({ projectRoot, dataDir, task, run, handle, stages, mode: swift.mode, modeNote: swift.note, startedMs });
+  }
 
   // REQ-20261209-001 SPEC-04/05：启动前检查项目自身的 lint 与 test:coverage 脚本配置。缺哪个脚本
   // 就按对应规格记失败并自动提 Bug（与 lint 失败同一个 Bug 规则，不重复提单），不回退 npm test——
@@ -1907,7 +2224,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   }
 
   // ── 第一段：npm run lint（REQ-20261209-001 SPEC-01/02）。「静态检查」阶段的起止取自 lint 进程
-  const lintResult = await f_spawnNpmSegment({ projectRoot, handle, args: ['run', 'lint'] });
+  const lintResult = await f_spawnSegment({ projectRoot, handle, command: 'npm', args: ['run', 'lint'] });
   if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
   // BUG-20261204-007 口径：这里只是当前段结束时刻的耗时；后面提 Bug 等路径会在终态落账前重算整轮
   let durationMs = Date.now() - startedMs;
@@ -2040,7 +2357,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // REQ-20261215-001：被测提交在测试段发起前捕获（发起全量测试时项目根的 HEAD）；提单留痕
   // 提交发生在收尾，会把 HEAD 推进，不能届时再读
   const testedCommit = f_projectHeadCommit(projectRoot);
-  const testResult = await f_spawnNpmSegment({ projectRoot, handle, args: ['run', 'test:coverage', ...(sidecarArgs ? ['--', ...sidecarArgs] : [])] });
+  const testResult = await f_spawnSegment({ projectRoot, handle, command: 'npm', args: ['run', 'test:coverage', ...(sidecarArgs ? ['--', ...sidecarArgs] : [])] });
   // REQ-20261211-004 SPEC-01：事件文件读完即删（终止路径由 i_abortCronRun 兜底清理，成功 / 失败
   // 各分支都能走到这里）；缺失 / 为空时 sidecarDurations 为 null，耗时统计回退 TAP 解析
   const sidecarDurations = f_readSidecarDurations(eventsFile, projectRoot);

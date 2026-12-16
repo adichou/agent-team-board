@@ -75,6 +75,12 @@ function f_manifestTestTargets(root) {
   return targets;
 }
 
+// 内部：包内协作——Package.swift 声明的测试 target 清单（[{ name, path }]）对外读取口
+//（REQ-20261216-012 起 swift-mode 的失败方法重跑目标推导共用同一清单读取，不复制解析逻辑）。
+export function i_swiftManifestTestTargets(root) {
+  return f_manifestTestTargets(root);
+}
+
 // 内部：包内协作——从测试文件路径推导 Swift 测试目标名；推导不出返回 null（按文件分组，
 // 过滤实参退化为仅方法名）。opts.root 为含 Package.swift 的项目根（读声明的测试 target）；
 // opts.testDirs / opts.swiftTargets 为任务设置 testing 分区的声明值（仓库根相对路径 / target 名）。

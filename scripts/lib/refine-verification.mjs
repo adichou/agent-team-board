@@ -10,6 +10,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';
+// REQ-20261216-012 SPEC-02：完善红灯核验按受检目录的 Swift 执行模式路由——V1 `swift test
+// --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest --filter 目标.方法`。
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel } from './swift-mode.mjs';
 
 const f_TIMEOUT_MS = 60_000;
 const f_REF_EXAMPLE = '```code-ref-js\n{"path":"scripts/tests/bin/example.test.mjs","method":"testExample"}\n```\nSwift 用例：```code-ref-swift\n{"path":"Tests/DemoTests/DemoTests.swift","method":"testExample"}\n```';
@@ -161,18 +164,20 @@ function f_checkRed(result, file, names) {
 }
 
 // 私有：Swift 用例的有效断言红灯判定（REQ-20261215-002 SPEC-01-2）——输出里要有登记方法的
-// ✘ 执行记录（✔ 记录、零匹配与编译失败都不算红灯），退出码与断言失败一致。
-function f_checkSwiftRed(result, label, methods) {
+// ✘ 执行记录（✔ 记录、零匹配与编译失败都不算红灯），退出码与断言失败一致。commandText 为本次
+// 实际执行的范围入口命令文本（REQ-20261216-012 SPEC-02：诊断注明所用命令与参数，插件拒绝范围
+// 参数等能力缺失可定位到入口；受检目录随 label 带出）。
+function f_checkSwiftRed(result, label, methods, commandText) {
   if (![0, 1].includes(result.code)) {
-    throw new Error(`无法核验 ${label}：swift test 执行异常（退出码 ${result.code}）${result.stderr} ${result.stdout.slice(-2000)}`);
+    throw new Error(`无法核验 ${label}：${commandText} 执行异常（退出码 ${result.code}）${result.stderr} ${result.stdout.slice(-2000)}`);
   }
   const output = `${result.stdout}\n${result.stderr}`;
   for (const name of methods) {
     const line = output.split('\n').find((row) => /^\s*[✔✘]\s+/.test(row) && row.includes(name));
-    if (!line) throw new Error(`无法核验 ${label}：swift test 输出中没有用例「${name}」的执行记录（可能零匹配或编译失败）`);
+    if (!line) throw new Error(`无法核验 ${label}：${commandText} 输出中没有用例「${name}」的执行记录（可能零匹配或编译失败）${result.stderr.slice(-2000)}`);
     if (!/^\s*✘/.test(line)) throw new Error(`${label}：用例「${name}」为绿灯；分析只登记新行为红灯，护栏用例不登记`);
   }
-  if (result.code !== 1) throw new Error(`无法核验 ${label}：断言失败与执行退出码不一致`);
+  if (result.code !== 1) throw new Error(`无法核验 ${label}：断言失败与执行退出码不一致（${commandText}）`);
 }
 
 // 私有：Swift 引用按测试目标分组（REQ-20261215-002 SPEC-02-2；BUG-20261215-015 修目标名推导）——
@@ -234,15 +239,20 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
     f_checkRed(result, file, names);
     total += names.size;
   }
-  // Swift 引用按 Swift 运行器核验（REQ-20261215-002 SPEC-01-2）：真实执行 swift test --filter
-  // 并要求有效断言红灯，不做 ESLint；过滤实参按真实测试 ID 形态逐方法构造（BUG-20261215-015：
-  // 字面量「目标.方法」，每个登记方法一条实参一条命令，不合并成带锚点的正则表达式）。
+  // Swift 引用按 Swift 运行器核验（REQ-20261215-002 SPEC-01-2）：真实执行逐方法范围入口并要求
+  // 有效断言红灯，不做 ESLint；过滤实参按真实测试 ID 形态逐方法构造（BUG-20261215-015：字面量
+  // 「目标.方法」，每个登记方法一条实参一条命令，不合并成带锚点的正则表达式）。运行器按受检
+  // 目录（root）的清单判定 Swift 执行模式（REQ-20261216-012 SPEC-02）：V1 swift test --filter、
+  // V2 swift package --disable-sandbox atb-lintest --filter；非 SwiftPM 目录沿 V1 形态（既有行为）。
+  const swiftMode = i_swiftModeOf(root);
+  const runMode = swiftMode.swiftpm ? swiftMode.mode : 'v1';
   for (const group of f_groupSwiftByTarget(swift, { root, testDirs, swiftTargets })) {
     const label = group.target ? `Swift 测试目标 ${group.target}（${group.file}）` : group.file;
     for (const method of group.methods) {
       const filter = i_swiftFilterArg(group.target, method);
-      const result = await f_execute(root, ['test', '--filter', filter], label, 'swift');
-      f_checkSwiftRed(result, label, [method]);
+      const args = i_swiftRangeArgsOf(runMode, filter);
+      const result = await f_execute(root, args, label, 'swift');
+      f_checkSwiftRed(result, label, [method], i_swiftLabel(args));
     }
     total += group.methods.length;
   }

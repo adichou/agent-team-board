@@ -4,7 +4,11 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_writeJsonAtomic } from './core-base.mjs';
-import { i_swiftFilterArg, i_swiftCaseExecuted, i_swiftTestTargetOf } from './swift-cases.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';
+// REQ-20261216-012 SPEC-05：合回前验证与合回后复验按实际受检工作区（root）的清单判定 Swift
+// 执行模式——逐方法范围入口 V1 `swift test --filter 目标.方法`、V2 `swift package
+// --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './swift-mode.mjs';
 import { i_tsTestRunnerOf } from './ts-cases.mjs';
 
 const GIT_TIMEOUT_MS = 60_000;
@@ -75,14 +79,16 @@ export function i_closeoutCases(root, itemDir, { testDirs = [], swiftTargets = [
   return { files, tsFiles, tsRunner, swift, size: files.size + tsFiles.size + swift.size };
 }
 
-// 私有：swift test 空匹配的失败结论条目（REQ-20261215-002 SPEC-02-3）：退出码 0 但输出里没有
-// 登记方法的执行记录时不得按退出码放行——补记一条失败结论（随命令账本落盘），原因点名登记方法。
-function f_zeroMatchEntry(logDir, step, root, revision, expr, missing, ran) {
+// 私有：swift 范围执行空匹配的失败结论条目（REQ-20261215-002 SPEC-02-3）：退出码 0 但输出里没有
+// 登记方法的执行记录时不得按退出码放行——补记一条失败结论（随命令账本落盘），原因点名登记方法
+// 与本次实际执行的命令（REQ-20261216-012：命令按受检目录模式路由，账本如实记录所用形态）。
+function f_zeroMatchEntry(logDir, step, root, revision, expr, missing, ran, args) {
+  const commandText = i_swiftLabel(args);
   const entry = {
     step, at: new Date().toISOString(), root, revision,
-    command: 'swift', args: ['test', '--filter', expr],
+    command: 'swift', args: [...args],
     exitCode: 1, stdout: '',
-    stderr: `swift test --filter ${expr} 零匹配：登记方法 ${missing.join('、')} 未在输出中确认执行（命令退出码 ${ran.exitCode}）；请核对测试目标与方法名登记`,
+    stderr: `${commandText} 零匹配：登记方法 ${missing.join('、')} 未在输出中确认执行（命令退出码 ${ran.exitCode}）；请核对测试目标与方法名登记`,
     error: null,
   };
   fs.mkdirSync(logDir, { recursive: true });
@@ -90,12 +96,14 @@ function f_zeroMatchEntry(logDir, step, root, revision, expr, missing, ran) {
   return entry;
 }
 
-// 私有：swift test 输出的空匹配判定（REQ-20261215-002 SPEC-02-3，同步 / 异步两体共用）：
+// 私有：swift 范围执行输出的空匹配判定（REQ-20261215-002 SPEC-02-3，同步 / 异步两体共用）：
 // 退出码 0 但输出里没有登记方法的执行记录时返回失败结论条目（不按退出码放行），否则返回 null。
-// methods 为本条命令承载的登记方法（BUG-20261215-015 起每条命令对应一个方法）。
-function f_swiftZeroMatch(logDir, step, root, revision, methods, expr, entry) {
-  const missing = methods.filter((method) => !i_swiftCaseExecuted(`${entry.stdout}\n${entry.stderr}`, method));
-  return entry.exitCode === 0 && missing.length ? f_zeroMatchEntry(logDir, step, root, revision, expr, missing, entry) : null;
+// methods 为本条命令承载的登记方法（BUG-20261215-015 起每条命令对应一个方法）；args 为本次
+// 实际执行的实参（REQ-20261216-012 起按模式路由，结论与账本记录所用命令形态）；mode 供 V2
+// 插件范围执行的已执行证据口径（i_swiftRangeExecuted：无方法级记录时认正数轮次汇总）。
+function f_swiftZeroMatch(logDir, step, root, revision, methods, expr, entry, args, mode) {
+  const missing = methods.filter((method) => !i_swiftRangeExecuted(`${entry.stdout}\n${entry.stderr}`, method, mode));
+  return entry.exitCode === 0 && missing.length ? f_zeroMatchEntry(logDir, step, root, revision, expr, missing, entry, args) : null;
 }
 
 // 私有：只读 Git 查询（不抢锁），返回退出码与输出。
@@ -199,13 +207,14 @@ export function i_hasCloseoutLint(root) {
 
 // 内部：运行合回前的项目 lint，以及各指定文件里已登记的关联用例（Node 用例 node --test、
 // TypeScript 用例按收集时推导的运行器执行（REQ-20261216-009，与单条运行同一命令形态：
-// 加载器实参 + --test --test-name-pattern，项目根执行）、Swift 用例 swift test --filter，
-// REQ-20261215-002）。
+// 加载器实参 + --test --test-name-pattern，项目根执行）、Swift 用例按受检工作区模式路由的
+// 逐方法范围入口（REQ-20261215-002 / REQ-20261216-012 SPEC-05）。
 // withLint：合回后复验默认不跑 lint；人工选定当前 dev 版本重新复验时传 true，与关联用例一起重跑
 //（BUG-20261129-008）。Swift 目标名与过滤实参在 i_closeoutCases 收集时已定（BUG-20261215-015）：
-// 每个登记方法一条 swift test 命令、一条「目标.方法」字面量实参；退出码 0 但输出无该方法执行
-// 记录仍判零匹配失败（口径不变）。TS 运行器同样在收集时已定（tsRunner）：推导不可用的登记
-// .ts 用例在收集时即失败，不会进入本函数。
+// 每个登记方法一条 swift 范围命令、一条「目标.方法」字面量实参；退出码 0 但输出无该方法执行
+// 记录仍判零匹配失败（口径不变）。命令形态按 root 的 Package.swift 判定模式：V1 swift test
+// --filter、V2 swift package --disable-sandbox atb-lintest --filter；非 SwiftPM 目录沿 V1 形态。
+// TS 运行器同样在收集时已定（tsRunner）：推导不可用的登记 .ts 用例在收集时即失败，不会进入本函数。
 export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withLint = false } = {}) {
   const results = [];
   if ((step === '合回前验证' || withLint) && i_hasCloseoutLint(root)) {
@@ -213,6 +222,8 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
     results.push(lint);
     if (lint.exitCode !== 0) return results;
   }
+  const swift = i_swiftModeOf(root);
+  const swiftMode = swift.swiftpm ? swift.mode : 'v1';
   for (const [file, names] of cases.files) {
     const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
     results.push(i_closeoutCommand(logDir, step, root, revision, 'node', ['--test', '--test-name-pattern', pattern, file]));
@@ -225,9 +236,10 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
   for (const group of cases.swift.values()) {
     for (const method of group.methods) {
       const filter = i_swiftFilterArg(group.target, method);
-      const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', ['test', '--filter', filter]);
+      const args = i_swiftRangeArgsOf(swiftMode, filter);
+      const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', args);
       results.push(entry);
-      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry);
+      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode);
       if (zeroMatch) results.push(zeroMatch);
     }
   }
@@ -270,8 +282,8 @@ function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { t
 
 // 内部：i_runCloseoutChecks 的异步版本（BUG-20261202-007）——命令改走 spawn 后台执行，阶段经
 // onStage 上报（'lint' / 'test'，进度落任务账本供页面轮询）；判定顺序与记录口径与同步版一致
-//（含 Swift 用例的 swift test --filter 与空匹配核对，REQ-20261215-002；过滤实参逐方法字面量，
-// BUG-20261215-015）。
+//（含 Swift 用例按受检工作区模式路由的范围命令与空匹配核对，REQ-20261215-002 /
+// REQ-20261216-012 SPEC-05；过滤实参逐方法字面量，BUG-20261215-015）。
 export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cases, { withLint = false, onStage } = {}) {
   const results = [];
   if ((step === '合回前验证' || withLint) && i_hasCloseoutLint(root)) {
@@ -281,6 +293,8 @@ export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cas
     if (lint.exitCode !== 0) return results;
   }
   onStage?.('test');
+  const swift = i_swiftModeOf(root);
+  const swiftMode = swift.swiftpm ? swift.mode : 'v1';
   for (const [file, names] of cases.files) {
     const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
     results.push(await f_closeoutCommandAsync(logDir, step, root, revision, 'node', ['--test', '--test-name-pattern', pattern, file]));
@@ -293,9 +307,10 @@ export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cas
   for (const group of cases.swift.values()) {
     for (const method of group.methods) {
       const filter = i_swiftFilterArg(group.target, method);
-      const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', ['test', '--filter', filter]);
+      const args = i_swiftRangeArgsOf(swiftMode, filter);
+      const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', args);
       results.push(entry);
-      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry);
+      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode);
       if (zeroMatch) results.push(zeroMatch);
     }
   }
