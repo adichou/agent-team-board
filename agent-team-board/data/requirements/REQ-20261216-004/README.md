@@ -7,7 +7,7 @@
 
 1、根据项目 pacakge 依赖文件中列出当前依赖的三方库，支持配置一个统一的三方库父目录，根据三方库名逐个自动识别开发目录。
 2、每个有开发目录的三方库支持调试模式开关，默认关闭，手动打开，也提供接口给 Agent 自动打开和关闭。
-3、当前仅支持 js、ts 和 swift 技术栈。js和 ts 的调试模式采用 npm install --no-save 方案指定三方库本地开发目录，swift 采用swift package edit 临时联调
+3、当前仅支持 js、ts 和 swift 技术栈。js和 ts 的调试模式采用 npm install --no-save 方案指定三方库本地开发目录，swiftPM 采用swift package edit 临时联调，xcode 项目暂不支持
 
 ## 验收标准
 
