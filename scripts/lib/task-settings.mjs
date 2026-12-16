@@ -240,10 +240,18 @@ export function i_normalizePromptForDisplay(prompt, { autoPlan = null } = {}) {
       .split('本批').join('本轮')
       .split('\n');
   }
-  // BUG-20260910-008：完善约束段按开关分态归一（其余规则之上最后套用；对现行生成输出幂等）
+  // BUG-20260910-008：完善约束段按开关分态归一（其余规则之上最后套用；对现行生成输出幂等）。
+  // REQ-20261216-011 SPEC-06：调度员 ON 段首行（i_REFINE_SCHEDULER_AUTO_PLAN_LINES[0]）与 worker
+  // OFF 约束行文本完全相同，「先展开调度员段、再按 worker OFF 单行规则命中」会把同一段展开两遍
+  //（约束段 5 行膨胀成 9 行、混入 worker 口径「你（完善子代理）的 refine done…」）。改为
+  // 「先把手头 ON 段折叠回 OFF、再按命中形态各展开一次」：生成层新输出（autoPlan 开启时已含
+  // 调度员 ON 段）与冻结账本（OFF / ON 两形态）对本分支均幂等；worker OFF 冻结账本的既有归一
+  // 用途不变（worker 单行展开只在折叠后无调度员段文本时命中）。
   if (autoPlan === true) {
-    out = f_replaceLineSeq(out, [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE], i_REFINE_SCHEDULER_AUTO_PLAN_LINES);
+    out = f_replaceLineSeq(out, i_REFINE_SCHEDULER_AUTO_PLAN_LINES, [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE]);
+    out = f_replaceLineSeq(out, f_REFINE_WORKER_AUTO_PLAN_LINES, [f_REFINE_WORKER_KEEP_ACCEPTED_LINE]);
     out = f_replaceLineSeq(out, [f_REFINE_WORKER_KEEP_ACCEPTED_LINE], f_REFINE_WORKER_AUTO_PLAN_LINES);
+    out = f_replaceLineSeq(out, [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE], i_REFINE_SCHEDULER_AUTO_PLAN_LINES);
   } else if (autoPlan === false) {
     out = f_replaceLineSeq(out, i_REFINE_SCHEDULER_AUTO_PLAN_LINES, [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE]);
     out = f_replaceLineSeq(out, f_REFINE_WORKER_AUTO_PLAN_LINES, [f_REFINE_WORKER_KEEP_ACCEPTED_LINE]);
