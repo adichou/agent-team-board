@@ -345,10 +345,12 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   // package.json 入口字段（bin/exports/main）单独登记。
   const groups = { config: [], deps: [], tests: [], api: [], docs: [], productDocs: [], other: [] };
   const apiList = [], depDetails = [], entryFields = [], testsList = [], configDetails = new Map();
-  // REQ-20261216-019（SPEC-02）：变更行数汇总——统计范围与概览「开发变更文件」同一清单（进任
-  // 一分类的文件），逐文件按净差异配对口径累加；随界面载荷下发并写入落盘概览（SPEC-03）。
-  // 配置 / 测试 / 其它代码三类聚合层已有净差异结果直接复用；依赖清单、公开接口、需求说明与
-  // 产品文档补算（与逐文件行级差异同一基线：条目首触的父版本 → 最后触达）。
+  // REQ-20261216-019（SPEC-02）：变更行数汇总——BUG-20261217-002 收窄为源代码口径：只累加
+  // 源代码文件（公开接口变更与其它代码变更两类，即生产源码）的净差异行数；依赖清单、配置
+  // 文件、测试代码、需求说明文档、产品文档的行数一律不计入（分类清单与逐笔明细照旧呈现，
+  // 概览「开发变更文件」总数仍数全部分类文件）。随界面载荷下发并写入落盘概览（SPEC-03）。
+  // 其它代码聚合层已有净差异结果直接复用；公开接口补算（与逐文件行级差异同一基线：条目
+  // 首触的父版本 → 最后触达）。
   const lineStats = { added: 0, modified: 0, deleted: 0 };
   const f_accLineStats = (lines) => {
     const s = f_lineStatsOf(lines);
@@ -372,7 +374,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
 
     if (p === 'package.json' || p === 'package-lock.json') {
       groups.deps.push(rec);
-      f_accLineStats(f_netLinesOf(p, baselineParent, existedBefore, newest, existsAfter)); // REQ-20261216-019：依赖清单文件计入行数
+      // BUG-20261217-002：依赖清单行数不计入变更行数（非源代码）
       if (p === 'package.json') {
         for (const d of f_dependencyDiff(root, existedBefore ? baselineParent : null, newest)) {
           if (depDetails.some((x) => x.name === d.name && x.section === d.section && x.action === d.action)) continue;
@@ -400,7 +402,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         existsAfter ? f_fileAt(root, newest, p) : null,
       );
       configDetails.set(p, cfgLines);
-      f_accLineStats(cfgLines); // REQ-20261216-019：配置文件计入行数（复用同一净差异）
+      // BUG-20261217-002：配置文件行数不计入变更行数（非源代码）
       continue;
     }
     if (f_isTestPath(p)) {
@@ -423,7 +425,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         if (added.length || removed.length || hasLines) {
           groups.tests.push(rec);
           testsList.push({ path: p, status: rec.status, added, removed, lines });
-          f_accLineStats(lines); // REQ-20261216-019：入统计的测试文件计入行数（复用同一净差异）
+          // BUG-20261217-002：测试代码行数不计入变更行数（非源代码）
         }
         continue;
       }
@@ -438,20 +440,20 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         if (added.length || removed.length || hasLines) {
           groups.tests.push(rec);
           testsList.push({ path: p, status: rec.status, added, removed, lines });
-          f_accLineStats(lines); // REQ-20261216-019：入统计的测试文件计入行数（复用同一净差异）
+          // BUG-20261217-002：测试代码行数不计入变更行数（非源代码）
         }
         continue;
       }
       if (hasLines) {
         groups.tests.push(rec);
         testsList.push({ path: p, status: rec.status, added: [], removed: [], lines });
-        f_accLineStats(lines); // REQ-20261216-019：入统计的测试文件计入行数（复用同一净差异）
+        // BUG-20261217-002：测试代码行数不计入变更行数（非源代码）
       }
       continue;
     }
     if (f_isItemDoc(p)) { // 需求说明文档（README 等，SPEC-03）
       groups.docs.push(rec);
-      f_accLineStats(f_netLinesOf(p, baselineParent, existedBefore, newest, existsAfter)); // REQ-20261216-019：需求说明文档计入行数
+      // BUG-20261217-002：需求说明文档行数不计入变更行数（非源代码）
       continue;
     }
     if (itemRel && p.startsWith(`${itemRel}/`)) continue; // 条目目录其余文件（看板数据）不入代码变更
@@ -465,7 +467,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         existsAfter ? f_fileAt(root, newest, p) : null,
       );
       configDetails.set(p, cfgLines);
-      f_accLineStats(cfgLines); // REQ-20261216-019：配置文件计入行数（复用同一净差异）
+      // BUG-20261217-002：JSON / YAML / TOML 配置行数不计入变更行数（非源代码）
       continue;
     }
     // REQ-20261215-005：产品文档变更（第五分类，SPEC-01）——根第一层 .md 与 skills/ 下 .md 的
@@ -473,7 +475,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     // f_isProductDoc 注释）
     if (f_isProductDoc(p)) {
       groups.productDocs.push(rec);
-      f_accLineStats(f_netLinesOf(p, baselineParent, existedBefore, newest, existsAfter)); // REQ-20261216-019：产品文档计入行数
+      // BUG-20261217-002：产品文档行数不计入变更行数（非源代码）
       continue;
     }
     if (f_isProduction(p, isSwiftPM)) {
