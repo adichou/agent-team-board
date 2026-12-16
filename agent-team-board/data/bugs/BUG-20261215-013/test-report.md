@@ -31,8 +31,13 @@ ok 1 - SC-NPM-02 包入口存在且各清单版本一致
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:15:50.243Z · /Users/adichou/Documents/src/agent-team-board · 36357b973d43042409f4b9f0c391fe99c9d5058f · `node --test --test-name-pattern ^(?:SC-NPM-02 包入口存在且各清单版本一致)$ scripts/tests/bin/commands/plugin-publish-req-20261126-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-NPM-02 包入口存在且各清单版本一致
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-013/1797380046683-2ce1acdb`。
