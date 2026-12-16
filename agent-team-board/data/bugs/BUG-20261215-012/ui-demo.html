@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261215-012 界面演示：写回版本号覆盖插件清单</title>
+<style>
+  /* 沿用看板主题色（scripts/web/style.css），内联、无外网依赖 */
+  :root {
+    --panel: #ffffff; --bg: #f5f6f8; --border: #e2e5ea; --text: #1f2430; --muted: #66748c;
+    --primary: #2563eb; --ok-bg: #ecfdf5; --ok-text: #047857; --adv: #d97706; --warn: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .scene-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .scene-btn { border: 1px solid var(--border); background: var(--panel); border-radius: 8px; padding: 6px 14px; cursor: pointer; font-size: 13px; color: var(--text); }
+  .scene-btn.on { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .layout { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; }
+  /* 动作清单：与发布页签 bld-rel-steps 同形态 */
+  ul.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  ul.steps li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .ico { display: inline-block; width: 1.2em; text-align: center; color: var(--muted); }
+  li[data-status="done"] .ico { color: var(--ok-text); }
+  li .label { font-weight: 600; }
+  li .note { color: var(--muted); font-size: 12.5px; }
+  .note .unupdated { color: var(--adv); }
+  /* 自动检查结果区：✓ 通过、△ 提醒，与 bld-rel-checks 同形态 */
+  ul.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  ul.checks .adv { color: var(--adv); }
+  ul.checks .ok-mark { color: var(--ok-text); }
+  ul.checks .detail { color: var(--muted); font-size: 12.5px; }
+  /* 文件状态表 */
+  table.files { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.files th, table.files td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; }
+  table.files th { background: var(--bg); color: var(--muted); font-weight: 600; }
+  td.same { color: var(--ok-text); } td.lag { color: var(--warn); font-weight: 600; }
+  .tip { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+</style>
+</head>
+<body>
+  <h1>发布写回版本号覆盖插件清单 plugin.json</h1>
+  <p class="sub">BUG-20261215-012 界面对照演示：发行号 2.0.1，写回前包与清单均为 2.0.0。切换场景查看「写回版本号并提交」步骤说明与自动检查提醒行的两种形态。</p>
+
+  <div class="scene-bar" role="tablist" aria-label="场景切换">
+    <button class="scene-btn on" id="btnA" role="tab" aria-selected="true">场景 A：三份清单全部更新</button>
+    <button class="scene-btn" id="btnB" role="tab" aria-selected="false">场景 B：两份清单未更新（附注列明）</button>
+    <button class="scene-btn" id="btnC" role="tab" aria-selected="false">场景 C：存量不一致时自动检查提醒</button>
+  </div>
+
+  <div class="layout">
+    <div class="card">
+      <h2 id="leftTitle">发布页签 · 动作清单（发布完成后）</h2>
+      <ul class="steps" id="steps">
+        <li data-status="done"><span class="ico">✓</span><span class="label">main 全量测试</span><span class="note">14:02:11 · 512 个用例全部通过</span></li>
+        <li data-status="done" id="wbRow"><span class="ico">✓</span><span class="label">写回版本号并提交</span><span class="note" id="wbNote">14:03:05 · 2.0.0 → 2.0.1 · 已提交</span></li>
+        <li data-status="done"><span class="ico">✓</span><span class="label">打包</span><span class="note">14:03:40 · agent-team-board-2.0.1.tgz</span></li>
+        <li data-status="done"><span class="ico">✓</span><span class="label">推送 main 到 origin</span><span class="note">14:03:52</span></li>
+        <li data-status="done"><span class="ico">✓</span><span class="label">推送 dev 到 origin</span><span class="note">14:04:01</span></li>
+        <li data-status="done"><span class="ico">✓</span><span class="label">版本计划置为已发布</span><span class="note">14:04:03</span></li>
+        <li data-status="done"><span class="ico">✓</span><span class="label">发布到 npm</span><span class="note">14:05:18</span></li>
+      </ul>
+      <div id="checkArea" style="display:none">
+        <h2 style="margin-top:14px">发布弹窗 · 自动检查结果（点击「发布」后）</h2>
+        <ul class="checks">
+          <li><span class="ok-mark">✓</span> <strong>发布文档</strong><span class="detail">五份默认语言文档均已审核并提交</span></li>
+          <li><span class="ok-mark">✓</span> <strong>挑选条目</strong><span class="detail">版本计划内条目均已合入 main</span></li>
+          <li><span class="ok-mark">✓</span> <strong>npm 发布</strong><span class="detail">agent-team-board 2.0.1 → 2.0.2 → https://registry.npmjs.org/</span></li>
+          <li class="adv-item"><span class="adv">△</span> <strong>插件清单版本</strong><span class="detail" id="advDetail">插件清单版本与 package.json 不一致：.zcode-plugin/plugin.json 2.0.0 ≠ 2.0.1、.claude-plugin/plugin.json 2.0.0 ≠ 2.0.1、.codex-plugin/plugin.json 2.0.0 ≠ 2.0.1（不阻塞本次发布，确认后写回会一并对齐）</span></li>
+        </ul>
+        <p class="tip">提醒行（△）只是提醒：检查仍全部通过、可正常确认发布；写回会在确认后把清单一并对齐。</p>
+      </div>
+      <p class="tip" id="leftTip">三份插件清单与包版本一起写回为 2.0.1，一个提交只含版本文件。</p>
+    </div>
+
+    <div class="card">
+      <h2 id="rightTitle">仓库文件状态（写回提交后）</h2>
+      <table class="files" id="filesTable">
+        <thead><tr><th>文件</th><th>写回前</th><th>写回后</th><th>结果</th></tr></thead>
+        <tbody id="filesBody"></tbody>
+      </table>
+      <p class="tip" id="rightTip">package.json、package-lock.json 与三份 plugin.json 的 version 在同一提交内更新；清单其他内容与格式逐字节保留。</p>
+    </div>
+  </div>
+
+<script>
+  // 场景数据：B 场景复刻本单现场（两份清单损坏 / 缺字段被跳过并列明），C 场景复刻存量 2.0.1 现场
+  var SCENES = {
+    A: {
+      rows: [
+        ['package.json', '2.0.0', '2.0.1'],
+        ['package-lock.json', '2.0.0', '2.0.1'],
+        ['.zcode-plugin/plugin.json', '2.0.0', '2.0.1'],
+        ['.claude-plugin/plugin.json', '2.0.0', '2.0.1'],
+        ['.codex-plugin/plugin.json', '2.0.0', '2.0.1'],
+      ],
+      note: '14:03:05 · 2.0.0 → 2.0.1 · 已提交',
+      unupdated: null,
+      check: false,
+      leftTip: '三份插件清单与包版本一起写回为 2.0.1，一个提交只含版本文件。',
+      rightTip: 'package.json、package-lock.json 与三份 plugin.json 的 version 在同一提交内更新；清单其他内容与格式逐字节保留。',
+    },
+    B: {
+      rows: [
+        ['package.json', '2.0.0', '2.0.1'],
+        ['package-lock.json', '2.0.0', '2.0.1'],
+        ['.zcode-plugin/plugin.json', '2.0.0', '2.0.1'],
+        ['.claude-plugin/plugin.json（缺 version 字段）', '—', '不变'],
+        ['.codex-plugin/plugin.json（不是合法 JSON）', '—', '不变'],
+      ],
+      note: '14:03:05 · 2.0.0 → 2.0.1 · 已提交；未更新的清单：.claude-plugin/plugin.json（没有 version 字段）、.codex-plugin/plugin.json（不是合法 JSON）',
+      unupdated: true,
+      check: false,
+      leftTip: '发布不因清单问题失败：能更新的照常更新，动不了的清单原样保留，并在步骤说明里逐个列明路径与原因。',
+      rightTip: '两份异常清单逐字节不变、不新增字段；写回提交只含 package.json、lock 与能更新的 .zcode-plugin/plugin.json。',
+    },
+    C: {
+      rows: [
+        ['package.json', '2.0.1', '（尚未再次发布）'],
+        ['.zcode-plugin/plugin.json', '2.0.0', '（尚未再次发布）'],
+        ['.claude-plugin/plugin.json', '2.0.0', '（尚未再次发布）'],
+        ['.codex-plugin/plugin.json', '2.0.0', '（尚未再次发布）'],
+      ],
+      note: null,
+      unupdated: null,
+      check: true,
+      leftTip: '存量现场：包已发到 2.0.1 而清单停在 2.0.0。自动检查提前提醒，不阻断；确认发布后写回一并对齐。',
+      rightTip: '检查阶段只读不动文件；对齐发生在下一次发布的写回提交里。',
+    },
+  };
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+  function show(key) {
+    var s = SCENES[key];
+    var body = document.getElementById('filesBody');
+    body.innerHTML = s.rows.map(function (r) {
+      var cls = r[2] === '不变' ? 'lag' : (r[2] === r[1] ? '' : 'same');
+      return '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td class="' + cls + '">' + esc(r[2]) + '</td></tr>';
+    }).join('');
+    var wbRow = document.getElementById('wbRow');
+    var note = document.getElementById('wbNote');
+    if (s.note) {
+      wbRow.style.display = '';
+      if (s.unupdated) note.innerHTML = esc('14:03:05 · 2.0.0 → 2.0.1 · 已提交') + '<span class="unupdated">' + esc('；未更新的清单：.claude-plugin/plugin.json（没有 version 字段）、.codex-plugin/plugin.json（不是合法 JSON）') + '</span>';
+      else note.textContent = s.note;
+    } else {
+      wbRow.style.display = 'none';
+    }
+    document.getElementById('checkArea').style.display = s.check ? '' : 'none';
+    document.getElementById('leftTip').textContent = s.leftTip;
+    document.getElementById('rightTip').textContent = s.rightTip;
+    ['A', 'B', 'C'].forEach(function (k) {
+      var btn = document.getElementById('btn' + k);
+      var on = k === key;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+  document.getElementById('btnA').addEventListener('click', function () { show('A'); });
+  document.getElementById('btnB').addEventListener('click', function () { show('B'); });
+  document.getElementById('btnC').addEventListener('click', function () { show('C'); });
+  show('A');
+</script>
+</body>
+</html>
