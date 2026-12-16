@@ -13,7 +13,6 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_item, i_openReqBoard, i_boardData, i_readItems } from '../../lib/lite-board.mjs';
-import { i_openBuild } from '../../lib/lite-build-util.mjs';
 import { i_lane, i_openItem } from '../../lib/req-selectors.mjs';
 
 const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));
@@ -80,12 +79,6 @@ function f_seedMergeLedger(fs, id, title) {
   }, null, 2) + '\n');
 }
 
-// 私有：播种特性开关登记文件（README 登记文件口径），供「去掉开关」链路使用。
-function f_seedFlagRegistry(fs, flags) {
-  fs.mkdirSync(`${i_BOARD_ROOT}/data/requirements`, { recursive: true });
-  fs.writeFileSync(f_FLAG_FILE, JSON.stringify({ version: 1, flags }, null, 2) + '\n');
-}
-
 // 私有：读登记文件内容（文件缺失返回 null，交给用例断言）。
 function f_readRegistry(f) {
   try {
@@ -140,24 +133,13 @@ async function f_openMergedDrawer(t, orig) {
   return f;
 }
 
-// 私有：装配发布视图并打开「创建版本计划」面板（现有入口「＋ 新建版本」#bldNewBtn）。
-async function f_openCreatePanel(t, flags) {
-  const f = await i_openBuild(t, {
-    items: [i_item(1, { title: '看板数据导出为 PDF 报表', status: 'merged', agentCompletedAt: f_T0 })],
-    setup({ fs }) { f_setupNpm({ fs, stdout: f_TAP_OK }); },
-    seed(fs) {
-      f_seedMergeLedger(fs, 'REQ-20261001-001', '看板数据导出为 PDF 报表');
-      f_seedFlagRegistry(fs, flags);
-    },
-  });
-  await f.page.locator('#bldNewBtn').click();
-  return f;
-}
-
 // 私有：从登记文件中按对应需求条目编号定位记录。
 function f_findFlag(registry, flagReq) {
   return (registry?.flags || []).find((row) => row.flagReq === flagReq) || null;
 }
+
+// REQ-20261215-004 淘汰说明：SC-6-01 的入口「创建面板勾选开关生成去掉单」随该单 SPEC-03（候选面板整体删除）
+// 删除，登记落账机制与 SC-3-01 保留；去掉单的创建入口缺失随该单留痕待人工决定是否补回。
 
 /**
  * 场景：SC-3 特性开关需求单收口合回 dev 后自动登记并入 Git（README SC-3 正常流程）。
@@ -216,57 +198,4 @@ test('SC-3-01 特性开关需求单合回后自动登记', async function testFl
   assert.equal(origAfter.status, 'merged', '原需求单应保持已合入状态不变（REQ-20261211-007 SC-3）');
 });
 
-/**
- * 场景：SC-6 去掉开关需求单收口合回 dev 后移除登记记录（README SC-6 正常流程）。
- * 输入：【文件】登记文件两条开关记录（A、B）；【界面】创建版本计划面板勾选 A、点「创建去掉
- * 开关需求」创建去掉单；【命令】人工 status 流转 → CLI claim（建工作区、写改动）→ CLI report
- * 收口合回；npm 替身成功。
- * 预期：合回完成后登记文件移除 A 的记录、保留 B；dev 分支的登记文件同步不含 A；未被移除的
- * 其余内容保持不变。
- * 单号：REQ-20261211-007。
- */
-test('SC-6-01 去掉开关需求单合回后移除登记', async function testRemoveFlagItemMergeBackDropsRegistryRow(t) {
-  const flagA = { sourceReq: 'REQ-20261001-001', sourceTitle: '看板数据导出为 PDF 报表', flagReq: 'REQ-20261201-001', addedAt: '2026-12-01T09:30:00.000Z' };
-  const flagB = { sourceReq: 'REQ-20261001-002', sourceTitle: '深色模式适配', flagReq: 'REQ-20261202-001', addedAt: '2026-12-03T14:00:00.000Z' };
-  const f = await f_openCreatePanel(t, [flagA, flagB]);
 
-  // 输入：勾选第一条开关并创建去掉单（真实页面入口）
-  const notice = f.page.locator('#buildView [data-flag-notice]');
-  const removeBtn = f.page.locator('#buildView [data-flag-remove]');
-  assert.equal(
-    await f_eventually(async () => (await notice.count()) === 1),
-    true,
-    '创建面板应呈现特性开关提示区（REQ-20261211-007 SC-6；提示区未实现时红灯在此）',
-  );
-  await notice.locator('[data-flag-check]').first().check();
-  await removeBtn.click();
-  assert.equal(
-    await f_eventually(async () => i_readItems(f).some((it) => it.status === 'submitted' && it.id !== 'REQ-20261001-001')),
-    true,
-    '点击后应新增一条去掉开关需求单（REQ-20261211-007 SC-6）',
-  );
-  const removeItem = i_readItems(f).find((it) => it.status === 'submitted' && it.id !== 'REQ-20261001-001');
-  assert.ok(removeItem, '去掉开关需求单应存在');
-
-  // 输入：人工接受、移入计划；认领（建工作区）→ 写改动 → 收口上报合回
-  await f_humanPlanItem(removeItem.id);
-  await f_claimAndMergeBack(f, removeItem.id);
-
-  // 预期 1：登记文件移除 A 的记录、保留 B（行为未实现时这里是断言红灯）
-  assert.equal(
-    await f_eventually(() => {
-      const registry = f_readRegistry(f);
-      return !!registry && !f_findFlag(registry, flagA.flagReq) && !!f_findFlag(registry, flagB.flagReq);
-    }),
-    true,
-    `合回后登记文件应移除 ${flagA.flagReq} 的记录并保留 ${flagB.flagReq}（REQ-20261211-007 SC-6）`,
-  );
-  const registry = f_readRegistry(f);
-  assert.equal((registry.flags || []).length, 1, '移除后登记应恰好剩余一条记录（REQ-20261211-007 SC-6）');
-  assert.equal(f_findFlag(registry, flagB.flagReq).sourceReq, flagB.sourceReq, '保留记录的内容应不变（REQ-20261211-007 SC-6）');
-
-  // 预期 2：dev 分支的登记文件同步不含被移除记录、仍含保留记录
-  const devFile = f.environment.git.i_run(['show', `dev:agent-team-board/data/requirements/feature-flags.json`]).stdout;
-  assert.ok(!devFile.includes(flagA.flagReq), 'dev 分支的登记文件不应再包含被移除开关（REQ-20261211-007 SC-6）');
-  assert.ok(devFile.includes(flagB.flagReq), 'dev 分支的登记文件应仍包含保留开关（REQ-20261211-007 SC-6）');
-});

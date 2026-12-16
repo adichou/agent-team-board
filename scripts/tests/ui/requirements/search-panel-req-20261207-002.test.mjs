@@ -9,13 +9,15 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 
 import { i_openReqBoard, i_openBoard, i_boardData, i_item, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
-import { i_openBuild } from '../../lib/lite-build-util.mjs';
 import { i_search, i_SEL, i_row, i_panelText, i_waitPanelRow } from '../../lib/req-selectors.mjs';
 
 const f_ZEBRA = 'ZEBRA-CROSSING';
 
 // 命中行数据收集：面板内条目命中单号列表
 const f_panelItemIds = (f) => f.page.locator('#searchPanel .hit-row.item').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
+
+// REQ-20261215-004 淘汰说明：SP-05 按版本名称「v1.0」断言命中——该单 SPEC-01 起版本计划以「编号 · 版本号」
+// 为标识、不再有名称字段（versionMatches 改为按编号 / 版本号 / 关联条目匹配），名称命中断言随名称字段淘汰。
 
 /** 场景：需求模块输入关键词回车后右侧搜索结果面板打开（关键词与范围回显），模块列表不再就地收窄、
  * 顶部搜索反馈条移除。 单号：REQ-20261207-002（SC-01 / SC-02）。 */
@@ -124,31 +126,7 @@ test('SP-04 关闭清空联动与全局面板互斥', async function test_SP_04_
   await expect(f.page.locator(i_SEL.reqRows), 'Esc 清词后列表应保持全量两行').toHaveCount(2);
 });
 
-/** 场景：发布模块搜索——版本命中进面板「版本 N」组，版本列表不收窄，不发搜索请求。
- * 版本卡片已随 REQ-20261207-004 改为顶部版本页签，「不收窄」断言落在页签行（SPEC-02 / SPEC-04）。
- * 单号：REQ-20261207-002（SC-01 / SC-02 / SC-03）。 */
-test('SP-05 发布模块版本命中进面板且卡片不收窄', async function test_SP_05_发布模块版本命中进面板且卡片不收窄(t) {
-  // 输入：三个版本（v1.0 / v2.0 / v3.0）进入发布页
-  const versions = [
-    { id: 'BLD-20261008-001', name: 'v1.0', description: '一', status: 'draft', items: [] },
-    { id: 'BLD-20261008-002', name: 'v2.0', description: '二', status: 'draft', items: [] },
-    { id: 'BLD-20261008-003', name: 'v3.0', description: '三', status: 'draft', items: [] },
-  ];
-  const f = await i_openBuild(t, { versions });
-  // 输入：搜「v1.0」回车
-  await i_search(f, 'v1.0');
-  await f.page.locator(i_SEL.searchInput).press('Enter');
-  // 预期 1：面板打开，「版本 1」组恰一条命中（BLD-20261008-001；面板缺失时先由 assert 判定红灯）
-  const panelText5 = await i_panelText(f);
-  assert.ok(panelText5.includes('版本 1'), `发布搜索后结果面板应打开且版本子组计数正确（实得：${panelText5.slice(0, 120)}）`);
-  await expect(f.page.locator(i_SEL.searchPanelBody), '版本子组头应显示命中数').toContainText('版本 1');
-  const verIds = await f.page.locator('#searchPanel .hit-row.version').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
-  assert.deepEqual(verIds, ['BLD-20261008-001'], '版本命中应恰为 v1.0');
-  // 预期 2：版本页签行保持三枚不收窄（SC-02；REQ-20261207-004 起卡片改页签，页签行数据源始终全量）
-  await expect(f.page.locator('.bld-ver-tab[data-ver-id]'), '版本页签应保持全量三枚').toHaveCount(3);
-  // 预期 3：发布搜索为前端过滤，不发 /api/search
-  assert.equal(f.requests('GET', '/api/search').length, 0, '发布搜索不应发 /api/search');
-});
+
 
 /** 场景：任务模块搜索——队列/记录命中进面板「队列 N」「记录 N」组，点击任务行打开对应条目详情，
  * 任务面板队列与记录不再就地过滤。 单号：REQ-20261207-002（SC-03 / SC-04 / SC-02）。 */
