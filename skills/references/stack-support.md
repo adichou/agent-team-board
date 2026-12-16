@@ -6,7 +6,7 @@
 - **想让看板能真实执行该语言的测试**（确认复验、合回验证），要小规模改源码（第②层）。
 - **想走完整的 V2 测试闭环**（红灯核验、用例登记、规格映射、合回验证、全量验证），需要完整接入清单，而且前提是这门语言有 litenvi 实现——目前只有 Node（litenvi-node）和 Swift（litenvi-swift）（第③层）。
 
-本文随技术栈接入条目复核更新：**每接入一门语言，须同步更新第二、四、五节与整改清单**。文中引用的文件名、函数名与行为描述以撰写时的 dev 源码为准（REQ-20261216-002 逐项核对）；发现文档与源码不一致时按源码现状写，差异属于源码问题的另登记 Bug，不在文档条目里顺手改源码。
+本文随技术栈接入条目复核更新（逐项核对记录与来源单号见仓库侧条目文档，不随本指南分发）：**每接入一门语言，须同步更新第二、四、五节与整改清单**。文中引用的文件名、函数名与行为描述以撰写时的 dev 源码为准；发现文档与源码不一致时按源码现状写，差异属于源码问题的另登记 Bug，不在文档条目里顺手改源码。
 
 几个术语（后文反复用到）：
 
@@ -64,7 +64,7 @@ V1 / V2 的判定在 `scripts/lib/litenvi-policy.mjs`：人工指定值（任务
 | `scripts/lib/batch.mjs` | 全量命令选择 `f_fulltestCommandOf`：有 `Package.swift` 的 SwiftPM 项目走 swift 命令（清单声明 atb-lintest 插件的用 `swift package --disable-sandbox atb-lintest`，普通包用 `swift test`），**其余项目一律 `npm test`**——Java / Go 项目会直接报错。失败重跑只对 npm 命令的 TAP 输出发起，swift 命令的输出不是 TAP、不重跑。增栈要扩命令选择表与输出解析 |
 | `scripts/lib/confirm-store.mjs` | 用例行识别有四种：node:test 的 TAP（`ok N - 名称`）、Python unittest（`用例名 ... ok`）、xcodebuild（`Test Case '…' passed`）、swift test（`✔ / ✘ 用例名`）。运行器分组见第②层。增栈要加本语言的结果行识别，否则进度恒为 0、失败没有用例名 |
 | `scripts/lib/task-settings.mjs` | `testing` 分区字段：`testDirs`（测试目录）、`swiftTargets`（Swift 测试 target）、`scheme` / `destination`（为 xcodebuild 预留，目前**没有任何读取方**）、`pythonCommand`。皮下 TDD / MEIT 的技术栈白名单 `MEIT_STACKS` 只有 `'node-js'`，其他栈开启时报错拒绝。增栈时补声明字段、扩白名单 |
-| `scripts/web/i18n.js` | 新语言带来的界面文案（运行器名、报错提示等）必须中英双语同步（根 `AGENTS.md` 质量基线；BUG-20260912-001） |
+| `scripts/web/i18n.js` | 新语言带来的界面文案（运行器名、报错提示等）必须中英双语同步（根 `AGENTS.md` 质量基线的中英同步要求，由一次界面文案只改了一侧语言的缺陷确立，单号见仓库侧条目文档） |
 | 关联：基线与用例保护 | 基线留存 `scripts/lib/test-baseline.mjs` 只留 `scripts/tests/`；已确认用例保护 `scripts/lib/case-protection.mjs` 只解析 JS 的 `test()/it()`。不扩的话，新语言已确认用例**不受保护**（改了也不拦），这是静默不保护，接入时要一并考虑 |
 
 ## 三、覆盖率运行：目前只有 Node 一种实现
@@ -98,7 +98,7 @@ TS 项目有 `package.json`，技术栈探测、lint、全量、定时测试、�
 - 看板单条运行：`.ts` 落 JS 分支，报「扩展名与语言不符」。
 - 覆盖率入口报错（范围里的 `.ts` 解析不了）。
 
-全量链路可用：项目把 `test` 脚本写成 `node --import tsx --test` 即可（tsx 是项目本地依赖，负责加载 TypeScript），TAP 输出能被失败重跑解析。TypeScript 执行链路的接入（发现、登记、单条运行、关联复验的 `.ts` 分支与 tsx 加载）由 [REQ-20261216-009](../../agent-team-board/data/requirements/REQ-20261216-009/README.md) 跟踪。
+全量链路可用：项目把 `test` 脚本写成 `node --import tsx --test` 即可（tsx 是项目本地依赖，负责加载 TypeScript），TAP 输出能被失败重跑解析。TypeScript 执行链路的接入（发现、登记、单条运行、关联复验的 `.ts` 分支与 tsx 加载）由后续条目跟踪（跟踪单号见仓库侧条目文档，不随本指南分发）。
 
 **用 TypeScript 说明测试目录与运行器的区别**（以 idiom-defense 为例）：任务设置里的测试目录（如 `tests`）只声明**文件范围**——哪些文件算「本单涉及的测试」，不选择运行器。当前关联复验没有 `.ts` 运行分支（`code-ref-js` 指向 `.ts` 在收集阶段就报「无法运行关联用例……扩展名与语言不符」）；看板单用例执行也没有自动加载 `tsx`。调用 `npm test` 的全量流程可以使用项目脚本中的 `node --import tsx --test`。TS 各环节支持状态：
 
@@ -130,11 +130,11 @@ SwiftPM 项目已接入第②层与大半第③层：红灯核验（`swift test 
 - **全量失败重跑**：只对 npm 命令的 TAP 输出发起，swift 命令失败不重跑、失败明细没有用例名。
 - **仅有 Xcode 工程且没有 SwiftPM 清单的项目**：确认复验中 Swift 用例按「跳过并说明」处理（需要 scheme / destination，暂无实现），可能整单跳过。
 
-Swift 全链路（模式判定、七类场景统一、覆盖率接入）由 [REQ-20261216-012](../../agent-team-board/data/requirements/REQ-20261216-012/README.md) 跟踪。
+Swift 全链路（模式判定、七类场景统一、覆盖率接入）由后续条目跟踪（跟踪单号见仓库侧条目文档，不随本指南分发）。
 
 ## 五、ATB 测试场景清单（Swift 现状）
 
-以下为当前源码仓库对 Swift（SwiftPM）的执行逻辑；部署版行为取决于实际运行的版本。统一各场景的 Swift 执行与覆盖率由 REQ-20261216-012 跟踪。
+以下为当前源码仓库对 Swift（SwiftPM）的执行逻辑；部署版行为取决于实际运行的版本。统一各场景的 Swift 执行与覆盖率由 Swift 全链路的后续跟踪条目推进。
 
 | 场景 | 触发与范围 | 当前 SwiftPM 执行方式 |
 | --- | --- | --- |
@@ -150,9 +150,9 @@ Swift 全链路（模式判定、七类场景统一、覆盖率接入）由 [REQ
 
 ## 六、Swift 接入踩过的坑（新语言照着避）
 
-1. **先用真实工具链核对命令语义**（BUG-20261215-015）：Swift 接入时按想象把 `--filter` 实参构造成带 `^…$` 锚点的正则、目标与方法用斜杠连接；真实工具链按**字面子串**匹配，真实测试 ID 形如 `目标.方法()`（点号连接、带括号），构造出的表达式零匹配（退出码还是 0），靠零匹配检测才拦住。教训：新语言的测试命令参数，先在真实项目上手工跑通再写推导逻辑。
-2. **清单解析别用宽正则**（BUG-20261215-017）：从 `Package.swift` 提取测试 target 名的正则 `^` 没有 `m` 标志、匹配失败后继续向后命中，把依赖声明 `.product(name: "Yams")` 里的名字当成了目标名；修复夹具只写一行声明，没暴露多行与嵌套。教训：解析清单文件用带边界的结构扫描（现行 `f_manifestTestTargets` 按括号深度配对、字符串感知），夹具要覆盖多行声明与嵌套同名文本。
-3. **技能里别引用没随插件分发的技能**（BUG-20261215-016）：`tech/swift.md` 曾引用作者机器上的个人技能 `ut-swift`，插件发布包里没有它，其他用户的 Agent 被引向不存在的文件。教训：技能与文档只引用随插件分发的内容（`package.json` `files` 清单内的路径），环境里「有则先读」的软引用要写清失效时的行为。
+1. **先用真实工具链核对命令语义**：Swift 接入时按想象把 `--filter` 实参构造成带 `^…$` 锚点的正则、目标与方法用斜杠连接；真实工具链按**字面子串**匹配，真实测试 ID 形如 `目标.方法()`（点号连接、带括号），构造出的表达式零匹配（退出码还是 0），靠零匹配检测才拦住。教训：新语言的测试命令参数，先在真实项目上手工跑通再写推导逻辑。
+2. **清单解析别用宽正则**：从 `Package.swift` 提取测试 target 名的正则 `^` 没有 `m` 标志、匹配失败后继续向后命中，把依赖声明 `.product(name: "Yams")` 里的名字当成了目标名；修复夹具只写一行声明，没暴露多行与嵌套。教训：解析清单文件用带边界的结构扫描（现行 `f_manifestTestTargets` 按括号深度配对、字符串感知），夹具要覆盖多行声明与嵌套同名文本。
+3. **技能里别引用没随插件分发的技能**：某版 `tech/swift.md` 曾引用作者机器上一门未随插件分发的个人技能，插件发布包里没有它，其他用户的 Agent 被引向不存在的文件。教训：技能与文档只引用随插件分发的内容（`package.json` `files` 清单内的路径），环境里「有则先读」的软引用要写清失效时的行为。
 
 ## 七、流程约束
 
@@ -163,7 +163,7 @@ Swift 全链路（模式判定、七类场景统一、覆盖率接入）由 [REQ
 
 ## 八、发布流程按技术栈的差异
 
-先说结论：发布动作清单的**十三个步骤顺序对所有项目一样**，但每一步「实际做什么」是按「JS（Node）项目 + dev/main 双分支 + 文档平铺在仓库根」这一种形态写死的；换成 TS、Swift、Java 等项目，多数步骤会静默跳过或直接报错。逐项依据（文件、写死内容、影响、整改方向）见条目整改清单 [stack-remediation.md](../../agent-team-board/data/requirements/REQ-20261216-002/stack-remediation.md)——接入时须逐项与源码复核，清单有遗漏就补进清单。
+先说结论：发布动作清单的**十三个步骤顺序对所有项目一样**，但每一步「实际做什么」是按「JS（Node）项目 + dev/main 双分支 + 文档平铺在仓库根」这一种形态写死的；换成 TS、Swift、Java 等项目，多数步骤会静默跳过或直接报错。逐项依据（文件、写死内容、影响、整改方向）见条目整改清单 `stack-remediation.md`（随技术栈接入条目归档在仓库侧，不随本指南分发）——接入时须逐项与源码复核，清单有遗漏就补进清单。
 
 下表按 JS / TS / Swift / Java 写明每一步的可用情况（「跳过」= 步骤标记跳过继续走，「报错」= 发布在此步失败停下）：
 
@@ -187,7 +187,7 @@ Swift 全链路（模式判定、七类场景统一、覆盖率接入）由 [REQ
 
 ## 九、相关条目与文档
 
-- 整改清单（源码写死假设逐项列表）：[stack-remediation.md](../../agent-team-board/data/requirements/REQ-20261216-002/stack-remediation.md)
-- 后续跟踪条目：[REQ-20261216-009](../../agent-team-board/data/requirements/REQ-20261216-009/README.md)（TypeScript 执行链路）、[REQ-20261216-012](../../agent-team-board/data/requirements/REQ-20261216-012/README.md)（Swift 全链路统一）
-- 经验来源：BUG-20261215-015（--filter 命令语义）、BUG-20261215-017（清单解析宽正则）、BUG-20261215-016（技能引用未分发）
+- 整改清单（源码写死假设逐项列表）：条目整改清单 `stack-remediation.md`，随技术栈接入条目归档在仓库侧，不随本指南分发
+- 后续跟踪条目：TypeScript 执行链路、Swift 全链路统一——分别由后续条目跟踪，单号见仓库侧条目文档
+- 经验来源：三条已修复的接入期缺陷（--filter 命令语义、清单解析宽正则、技能引用未分发），单号见仓库侧条目文档
 - 现有技术栈文件：`skills/atb-refine/tech/node.md`、`skills/atb-refine/tech/swift.md`、`skills/atb-dev/tech/node.md`、`skills/atb-dev/tech/swift.md`
