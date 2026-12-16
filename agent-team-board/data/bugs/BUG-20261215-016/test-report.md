@@ -33,8 +33,15 @@ ok 3 - SC-03 发布包不含 ut-swift 引用
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:19:36.754Z · /Users/adichou/Documents/src/agent-team-board · 5e5eb5622cce119393f2fb266d5f55bb54607b27 · `node --test --test-name-pattern ^(?:SC-01 两份 Swift 技术栈指引不含 ut-swift 字样|SC-02 保留内容完整且引用与保留内容不同句|SC-03 发布包不含 ut-swift 引用)$ scripts/tests/bin/agent/swift-tech-refs-bug-20261215-016.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 两份 Swift 技术栈指引不含 ut-swift 字样
+ok 2 - SC-02 保留内容完整且引用与保留内容不同句
+ok 3 - SC-03 发布包不含 ut-swift 引用
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-016/1797380267181-0ac14ade`。
