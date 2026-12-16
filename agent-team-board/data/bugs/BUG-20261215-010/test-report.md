@@ -32,8 +32,14 @@ ok 2 - SC-2-01 script 启动失败给出明确提示不误报账号不支持
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:12:13.885Z · /Users/adichou/Documents/src/agent-team-board · ad58493a865876981663565651d7eb2b7779a413 · `node --test --test-name-pattern ^(?:SC-1-01 网页验证冒烟 script 启动交出网址并自动完成上传|SC-2-01 script 启动失败给出明确提示不误报账号不支持)$ scripts/tests/ui/build/npm-otp-web-auth-bug-20261215-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1-01 网页验证冒烟 script 启动交出网址并自动完成上传
+ok 2 - SC-2-01 script 启动失败给出明确提示不误报账号不支持
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-010/1797379829773-11963482`。
