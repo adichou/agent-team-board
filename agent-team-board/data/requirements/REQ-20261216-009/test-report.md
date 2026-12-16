@@ -41,8 +41,23 @@ ok 1 - SC-03 合回前验证对登记 TS 用例按一致运行器执行
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-16T12:50:50.990Z · /Users/adichou/Documents/src/agent-team-board · b50c7b29cdac70a29802533bc821ed5b98cbb849 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-16T12:50:51.617Z · /Users/adichou/Documents/src/agent-team-board · b50c7b29cdac70a29802533bc821ed5b98cbb849 · `node --test --test-name-pattern ^(?:SC-01 TS 引用卡定位并展示源码切片|SC-02 TS 单条运行按默认推断带 tsx 执行|SC-04 确认复验对 TS 文件消费声明命令并识别进度|SC-05 TypeScript 测试命令声明保存后原样读回|SC-06 缺 tsx 加载器时明确报错且不执行命令)$ scripts/tests/ui/requirements/ts-cases-req-20261216-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 TS 引用卡定位并展示源码切片
+ok 2 - SC-02 TS 单条运行按默认推断带 tsx 执行
+ok 3 - SC-05 TypeScript 测试命令声明保存后原样读回
+ok 4 - SC-04 确认复验对 TS 文件消费声明命令并识别进度
+ok 5 - SC-06 缺 tsx 加载器时明确报错且不执行命令
+````
+
+- 2026-12-16T12:50:55.792Z · /Users/adichou/Documents/src/agent-team-board · b50c7b29cdac70a29802533bc821ed5b98cbb849 · `node --test --test-name-pattern ^(?:SC-03 合回前验证对登记 TS 用例按一致运行器执行)$ scripts/tests/bin/tasks/ts-closeout-req-20261216-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 合回前验证对登记 TS 用例按一致运行器执行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-009/1797425341310-6d98a500`。
