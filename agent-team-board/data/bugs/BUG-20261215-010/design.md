@@ -45,3 +45,30 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 3. **Linux 的 `script`。** 实现 `stdio` 改法对 Linux 的 util-linux `script` 同样安全（它从不依赖 stdin），但本单只承诺 macOS 实测，Linux 不做额外验证。
 4. **文案判定依据。** 「npm 是否被启动」以输出里是否出现 npm 标识为准，是启发式；拿不准时退回现行文案（如实透出输出），不做更强的推断。
 5. **当前运行中的看板服务**来自 REQ-20261214-007 的条目工作区（`agent-team-board-worktrees/REQ-20261214-007/scripts/server.mjs`，2026-12-14 启动）。本单修复合入后需重启服务才生效。
+
+## 实施记录（开发阶段补，dev-12 / run-20261215-1055）
+
+按方案落地，无范围变更：
+
+1. **spawn 不接管 stdin**（`scripts/lib/build-publish.mjs` `i_startNpmWebAuth`）：`spawn('script', …)` 显式指定 `stdio: ['ignore', 'pipe', 'pipe']`，并注明根因（Node 默认 pipe 在 macOS 是 Unix 套接字对；网页验证期间 npm 不从看板接收输入，`--browser=false` 时只打印网址）。
+2. **文案分流**：新增私有判定 `f_scriptStartupFailed`（输出里没有任何 npm 标识且 stderr 以 `script:` 报错行开头才成立，启发式、拿不准退回现行文案）；非 0 退出且无网址时先走该分支，提示「无法启动终端包装命令 script：<script 的报错行>。请在终端执行 npm publish 完成验证，或在下方输入验证器验证码」（`kind` 仍为 `web-auth`，`otpRequired` 保留、验证码入口可用）；「npm 已启动但没有网址」保持现行「该账号可能仅支持验证器验证码」提示（SC-6-01 既有用例零修改通过）。
+3. **i18n**（`scripts/web/i18n.js` EN_DYNAMIC）：按中英文同步规则登记新句英文动态条目（插值槽内是 script 报错行，保持不译）。
+4. **未引入新的开源库**：仍用系统 `script`（与选型一致）。
+
+验证结果（全部实际执行）：
+
+- lint：`npm run lint` 0 错误 0 警告。
+- 本单用例：`node --test scripts/tests/ui/build/npm-otp-web-auth-bug-20261215-010.test.mjs` 2/2 绿（分析阶段红灯转绿）。
+- 关联回归：REQ-20261210-005 12/12 绿、BUG-20261215-011 5/5 绿、i18n（BUG-20260912-001）10/10 绿。
+- 稳定性复核（v2 界面用例口径）：本单文件单跑循环 10 遍全部通过；与相邻同族两文件并行 19/19 通过。
+- **真实 `script` 实测（design 风险 2 的 OS 层部分，本机 macOS 27.0.1 26A434）**：Node 原生 spawn 复现——默认 pipe 下 `script -q /dev/null echo …` 输出 `script: tcgetattr/ioctl: Operation not supported on socket` 退出 1（与 README 现象逐字一致）；`stdio: ['ignore','pipe','pipe']` 下退出 0、命令正常执行。根因与修法在真实 macOS `script` 上均成立。
+- **真实账号端到端（UC-03）未验证**：需真实 npm 账号与浏览器安全密钥操作，属人工验证项——已在测试报告「未验证」区分；验证时需先按风险 5 重启看板服务取合入后代码。
+
+### 复工复验（dev-j1 / run-20261216-1087）
+
+上一轮（dev-12）上报后被人工退回已计划（撤单重排），本轮复工复用原工作区，与 dev 重新同步（合并提交 c92eefa5，dev 侧为纯文档提交）后全量复验，实现零改动：
+
+- lint：`npm run lint` 0 错误 0 警告。
+- 本单用例：`node --test scripts/tests/ui/build/npm-otp-web-auth-bug-20261215-010.test.mjs` 2/2 绿。
+- 关联回归：REQ-20261210-005 12/12 绿、BUG-20261215-011 5/5 绿、i18n（BUG-20260912-001）10/10 绿。
+- 稳定性复核：本单文件单跑循环 10 遍全部通过；与相邻同族两文件并行 19/19 通过。
