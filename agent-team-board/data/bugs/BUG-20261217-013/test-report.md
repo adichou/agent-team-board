@@ -32,8 +32,14 @@ ok 2 - SC-02 失败留痕写真实失败且fail申报可归档
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T23:58:21.106Z · /Users/adichou/Documents/src/agent-team-board · 3fc2f33d834bd7b10678897c3c6df34a98af1a11 · `node --test --test-name-pattern ^(?:SC-01 无TAP输出的非0退出按失败留痕|SC-02 失败留痕写真实失败且fail申报可归档)$ scripts/tests/bin/tasks/dev-loop-fulltest-pretest-fail-bug-20261217-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 无TAP输出的非0退出按失败留痕
+ok 2 - SC-02 失败留痕写真实失败且fail申报可归档
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-013/1797465413477-65c07f69`。
