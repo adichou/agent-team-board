@@ -62,12 +62,17 @@ const f_SWIFT_LITENVI = [
   ')',
 ].join('\n');
 
-// 声明 atb-lintest 命令插件的包清单（atb-swift-lint 的真实形态）。
+// 声明 atb-lintest 命令插件的包清单（atb-swift-lint 的真实形态）。REQ-20261216-012 起全量验证的
+// V2 判定要求 litenvi-swift 与 atb-lintest 两依赖齐备，故夹具同时声明 litenvi-swift 依赖，
+// 使该用例在新判定下仍验证「V2 包全量验证执行 swift package --disable-sandbox atb-lintest」。
 const f_SWIFT_LINTEST = [
   '// swift-tools-version: 6.0',
   'import PackageDescription',
   'let package = Package(',
   '    name: "DemoSwift",',
+  '    dependencies: [',
+  '        .package(url: "https://example.com/litenvi/litenvi-swift.git", from: "1.0.0")',
+  '    ],',
   '    products: [',
   '        .plugin(name: "ATBLintest", targets: ["ATBLintest"])',
   '    ],',
