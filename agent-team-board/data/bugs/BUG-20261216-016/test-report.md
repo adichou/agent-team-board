@@ -33,8 +33,15 @@ ok 3 - SC-03 已发布版本选中时按建议版本号直接创建成功
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T19:00:35.638Z · /Users/adichou/Documents/src/agent-team-board · 24588ab809fd8918801882359439584070264c22 · `node --test --test-name-pattern ^(?:SC-01 已发布版本选中时新建版本按钮可点且面板可打开|SC-02 已发布版本选中时面板输入生效且回车可直接创建|SC-03 已发布版本选中时按建议版本号直接创建成功)$ scripts/tests/ui/build/build-new-version-usable-bug-20261216-016.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 已发布版本选中时新建版本按钮可点且面板可打开
+ok 2 - SC-02 已发布版本选中时面板输入生效且回车可直接创建
+ok 3 - SC-03 已发布版本选中时按建议版本号直接创建成功
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261216-016/1797447549570-465d317d`。
