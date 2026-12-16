@@ -123,6 +123,15 @@ function f_readManifest(root){
 }
 // 私有：项目根是否存在 package-lock.json（存在时回写同步更新，不存在不新建）。
 const f_hasLockFile=(root)=>!!fs.statSync(f_lockFile(root),{throwIfNoEntry:false})?.isFile();
+// BUG-20261215-012：插件清单（各宿主 plugin.json）——发布写回版本号时与 npm 包一起对齐，
+// 否则包升版后宿主市场仍按清单旧版本判断「没有新版」。路径固定为三份标准位置，不做可配置
+// 列表（本单范围边界）；清单不存在（多数用 ATB 管理的项目）自然不参与。
+const f_PLUGIN_MANIFESTS=['.zcode-plugin/plugin.json','.claude-plugin/plugin.json','.codex-plugin/plugin.json'];
+// 私有：项目根里实际存在的插件清单（相对路径，保序）。
+const f_existingManifests=(root)=>f_PLUGIN_MANIFESTS.filter((p)=>!!fs.statSync(path.join(root,p),{throwIfNoEntry:false})?.isFile());
+// 私有：本次发布要写回的「版本文件」全集——package.json、lock（存在时）与存在的插件清单。
+// 写回、脏检查、提交 pathspec 与 main 写回四处共用同一清单，避免再次漏项。
+const f_versionFilePaths=(root)=>['package.json'].concat(f_hasLockFile(root)?['package-lock.json']:[]).concat(f_existingManifests(root));
 // 私有：npm 产物文件名「<包名>-<版本>.tgz」；scoped 包名去掉 @ 并把 / 换成 -（SPEC-03）。
 const f_tarballName=(name,version)=>`${String(name).replace(/^@/,'').replace(/\//g,'-')}-${version}.tgz`;
 // 私有：版本检查项（SPEC-02/08/09）——只读：校验发行号形式、清单可用且有包名与版本；带仓库的
@@ -172,9 +181,14 @@ function f_replaceVersionIn(text,paths,version){
  for(const h of hits)out=out.slice(0,h.start)+JSON.stringify(version)+out.slice(h.end);
  return out;
 }
-// 私有：确认后回写版本号（SPEC-04 / 11 / 14）。顺序：两个文件先读入内存算出新内容（读失败
-// 时还没写任何东西）→ 写 package.json → 写 lock；lock 写失败时把 package.json 恢复原文。
-// 版本已一致时新内容等于原文，写入不改变文件内容。没有 lock 文件不新建。
+// 私有：确认后回写版本号（SPEC-04 / 11 / 14）。顺序：全部版本文件先读入内存算出新内容（任何
+// 一份读失败时还没写任何东西）→ 逐个写入；任一文件写失败时把本次已写过的文件恢复原文（恢复
+// 也失败时在错误里说明，请手工检查）。版本已一致时新内容等于原文，写入不改变文件内容；没有
+// lock 文件不新建。
+// BUG-20261215-012：插件清单与 npm 包同一写回口径——存在的清单逐份读入（读取失败与 package.json
+// 同口径：整体失败、一个文件都不写，错误点名清单路径）；清单不是合法 JSON 或缺 version 字段时
+// 跳过该清单（不改、不新增字段，不因清单问题让写回失败），以 skipped 返回给调用方在步骤说明
+// 列明「未更新的清单」；健康清单只精确替换 version 字段，其他内容与格式原样保留。
 function f_writeBackVersions(root,release){
  const pkgFile=f_manifestFile(root),lockFile=f_lockFile(root);
  let pkgText;try{pkgText=fs.readFileSync(pkgFile,'utf8');}catch(e){throw new i_AtbError(`无法读取 package.json：${e.message}`);}
@@ -185,19 +199,30 @@ function f_writeBackVersions(root,release){
   try{lockText=fs.readFileSync(lockFile,'utf8');}catch(e){throw new i_AtbError(`无法读取 package-lock.json：${e.message}`);}
   lockNew=f_replaceVersionIn(lockText,[['version'],['packages','','version']],release);
  }
- // REQ-20261212-005：内容没变（版本已一致）时不写文件——mtime 与字节都保持原样
- if(pkgNew!==pkgText){
-  try{fs.writeFileSync(pkgFile,pkgNew);}catch(e){throw new i_AtbError(`无法写入 package.json：${e.message}`);}
- }
- if(lockNew!==null&&lockNew!==lockText){
-  try{fs.writeFileSync(lockFile,lockNew);}
+ const skipped=[];
+ const manifests=f_existingManifests(root).map((rel)=>{
+  let text;try{text=fs.readFileSync(path.join(root,rel),'utf8');}catch(e){throw new i_AtbError(`无法读取插件清单 ${rel}：${e.message}`);}
+  let parsed;try{parsed=JSON.parse(text);}catch{skipped.push({path:rel,reason:'不是合法 JSON'});return null;}
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||typeof parsed.version!=='string'){skipped.push({path:rel,reason:'缺少 version 字段'});return null;}
+  return {rel,text,newText:f_replaceVersionIn(text,[['version']],release)};
+ }).filter(Boolean);
+ // REQ-20261212-005：内容没变（版本已一致）时不写文件——mtime 与字节都保持原样。
+ // BUG-20261215-012：写失败时恢复本次已写过的文件（与既有「lock 写失败恢复 package.json」同口径，
+//  推广到插件清单）。
+ const written=[];
+ const writeOne=(file,content,original,label)=>{
+  try{fs.writeFileSync(file,content);}
   catch(e){
-   let restored=true;
-   if(pkgNew!==pkgText){try{fs.writeFileSync(pkgFile,pkgText);}catch{restored=false;}}
-   throw new i_AtbError(`无法写入 package-lock.json：${e.message}${restored?'':'（package.json 已改为新版本号但恢复失败，请手工检查）'}`);
+   let ok=true;
+   for(const w of written){try{fs.writeFileSync(w.file,w.text);}catch{ok=false;}}
+   throw new i_AtbError(`无法写入 ${label}：${e.message}${written.length&&!ok?'（已写过的文件恢复失败，请手工检查）':''}`);
   }
- }
- return {pkgFile,lockFile,hasLock};
+  written.push({file,text:original});
+ };
+ if(pkgNew!==pkgText)writeOne(pkgFile,pkgNew,pkgText,'package.json');
+ if(lockNew!==null&&lockNew!==lockText)writeOne(lockFile,lockNew,lockText,'package-lock.json');
+ for(const m of manifests)if(m.newText!==m.text)writeOne(path.join(root,m.rel),m.newText,m.text,`插件清单 ${m.rel}`);
+ return {pkgFile,lockFile,hasLock,skipped};
 }
 // 私有：确认后打包（SPEC-05 / 12 / 13）——在项目根 npm pack 到发布运行目录，并核对返回的
 // 包名 / 版本 / 文件名与产物文件。非零退出或核对失败均抛错（kind: pack / verify），由调用方把
@@ -290,24 +315,28 @@ const f_STEP_LABELS=(mainBranch)=>({'main-test':'main 全量测试',writeback:'�
 // REQ-20261212-005：没有 package.json 的项目，写回并提交、打包两步按跳过展示的说明
 const f_SKIP_WRITEBACK='项目没有 package.json，不写回版本号';
 const f_SKIP_PACK='项目没有 package.json，不打包';
-// 私有：两个版本文件相对 HEAD 是否有未提交改动（有才需要提交；版本已一致时不产生空提交）
+// 私有：版本文件（package.json、lock、存在的插件清单）相对 HEAD 是否有未提交改动（有才需要
+// 提交；版本已一致时不产生空提交）。
 function f_versionFilesDirty(root){
- const files=['package.json'].concat(f_hasLockFile(root)?['package-lock.json']:[]);
- return !!f_git(root,'status','--porcelain','--',...files);
+ return !!f_git(root,'status','--porcelain','--',...f_versionFilePaths(root));
 }
-// REQ-20261212-005 私有：在给定检出目录里把版本号写回并提交（恰好一个提交、只含两个版本文件）。
-// 写回沿用 f_writeBackVersions（只替换 version，规则不变）。版本已一致（两个文件相对 HEAD 没有
-// 差异）时不改动、不提交，返回 null；有差异时提交，返回提交号。
+// REQ-20261212-005 私有：在给定检出目录里把版本号写回并提交（恰好一个提交、只含版本文件）。
+// 写回沿用 f_writeBackVersions（只替换 version，规则不变）；BUG-20261215-012 起提交范围共用
+// f_versionFilePaths——含存在的插件清单（异常清单未被改动，不会进入提交）。版本已一致（版本
+// 文件相对 HEAD 没有差异）时不改动、不提交，committed 为 null；有差异时提交，committed 为提交
+// 号。两种情况都返回 skipped（写回跳过的异常清单，供步骤说明列明）。
 function f_writeBackAndCommit(root,release,subject){
- f_writeBackVersions(root,release);
- if(!f_versionFilesDirty(root))return null;
- return i_commitPaths(root,['package.json'].concat(f_hasLockFile(root)?['package-lock.json']:[]),subject).hash;
+ const {skipped}=f_writeBackVersions(root,release);
+ if(!f_versionFilesDirty(root))return {committed:null,skipped};
+ return {committed:i_commitPaths(root,f_versionFilePaths(root),subject).hash,skipped};
 }
 // REQ-20261212-005 私有：版本号提交进 main（方案 A）。main 的历史由版本计划逐条重放形成，
-// dev 上的提交不能直接合并进来（会带入无关提交），所以在 main 的临时工作树里对 main 上的两个
-// 版本文件做同样的写回并提交——main 恰好新增一个只改版本号的提交，主题与 dev 上保持一致。
-// 全程不切换看板目录所在的分支，结束后清理工作树。main 上的版本号已是发行号（或 main 上没有
-// 清单）时不提交，返回 null。
+// dev 上的提交不能直接合并进来（会带入无关提交），所以在 main 的临时工作树里对 main 上的版本
+// 文件做同样的写回并提交——main 恰好新增一个只改版本号的提交，主题与 dev 上保持一致。
+// 全程不切换看板目录所在的分支，结束后清理工作树。
+// BUG-20261215-012：main 上的插件清单同一口径——main 与包都已是发行号（且 main 上的清单没有
+// 「版本落后」待改）时不提交，committed 为 null；main 上存在的清单在工作树里走同一写回（异常
+// 清单同样跳过），skipped 一并返回。main 上没有 package.json 时整步跳过（现状）。
 function f_writeBackToMain(root,run,mainBranch,subject){
  const release=run.version;
  const shown=(file)=>{
@@ -316,10 +345,21 @@ function f_writeBackToMain(root,run,mainBranch,subject){
   try{return JSON.parse(String(r.stdout||''));}catch(e){throw new i_AtbError(`main 分支 ${file} 解析失败：${String(e.message||e).slice(0,200)}`);}
  };
  const pkg=shown('package.json');
- if(!pkg)return null;
+ if(!pkg)return {committed:null,skipped:[]};
  const mainLock=shown('package-lock.json');
  const lockCurrent=!mainLock||[mainLock.version,mainLock.packages?.['']?.version].every((v)=>typeof v!=='string'||v===release);
- if(pkg.version===release&&lockCurrent)return null;
+ // main 上的清单版本是否落后（写回可改）——损坏（不是合法 JSON）或缺 version 字段的清单与写回
+ // 侧的跳过口径一致：不算「需改动」，留给写回跳过并列明；main 上没有的清单不参与。
+ const shownManifest=(file)=>{
+  const r=liteChildProcess.spawnSync('git',['show',`refs/heads/${mainBranch}:${file}`],{cwd:root,encoding:'utf8',timeout:60000});
+  if(r.status!==0)return null;
+  try{return JSON.parse(String(r.stdout||''));}catch{return undefined;} // undefined＝损坏清单
+ };
+ const manifestStale=f_PLUGIN_MANIFESTS.some((rel)=>{
+  const m=shownManifest(rel);
+  return !!m&&typeof m==='object'&&!Array.isArray(m)&&typeof m.version==='string'&&m.version!==release;
+ });
+ if(pkg.version===release&&lockCurrent&&!manifestStale)return {committed:null,skipped:[]};
  // 工作树放在项目目录之外：与 main 全量测试的隔离目录同一父目录（.atb-main-test/<项目名>），结束后一并清理
  const worktree=path.join(path.dirname(root),'.atb-main-test',path.basename(root),`version-${run.bldId||run.id||Date.now()}`);
  const added=liteChildProcess.spawnSync('git',['worktree','add',worktree,mainBranch],{cwd:root,encoding:'utf8',timeout:180000});
@@ -334,16 +374,24 @@ function f_writeBackToMain(root,run,mainBranch,subject){
 // 版本号提交进 main。返回给界面看的说明（版本变化 / 已一致）。任一环节出错都归为写回失败
 //（kind: writeback）：不打包、不推送，这一步记为失败并写明原因；排除故障后重试时，已提交的一侧
 // 版本已一致、不会重复提交，只补另一侧。
+// BUG-20261215-012：清单不是合法 JSON 或缺 version 字段时跳过并在说明里列明——dev 与 main 两侧
+// 的跳过清单合并去重（同一路径只列一次），附在说明末尾：「；未更新的清单：<路径>（原因）…」。
 async function f_writeBackStep(root,run){
  const subject=`chore: 写回版本号 ${run.version} ${run.bldId}`;
- let devCommitted=false,mainCommitted=false;
+ let devCommitted=false,mainCommitted=false,skipped=[];
  try{
-  devCommitted=!!f_writeBackAndCommit(root,run.version,subject);
-  mainCommitted=!!f_writeBackToMain(root,run,f_mainBranchOf(root),subject);
+  const dev=f_writeBackAndCommit(root,run.version,subject);
+  devCommitted=!!dev.committed;
+  const main=f_writeBackToMain(root,run,f_mainBranchOf(root),subject);
+  mainCommitted=!!main.committed;
+  const seen=new Map();
+  for(const s of [...dev.skipped,...main.skipped])if(!seen.has(s.path))seen.set(s.path,s.reason);
+  skipped=[...seen].map(([path,reason])=>({path,reason}));
  }catch(e){
   throw Object.assign(new i_AtbError(`回写版本号失败：${String(e.message||e).replace(/^回写版本号失败：/,'')}`),{kind:'writeback'});
  }
- return devCommitted||mainCommitted?`${run.npm.current} → ${run.version} · 已提交`:`已是 ${run.version}，不改动`;
+ const notes=skipped.length?`；未更新的清单：${skipped.map((s)=>`${s.path}（${s.reason}）`).join('、')}`:'';
+ return devCommitted||mainCommitted?`${run.npm.current} → ${run.version} · 已提交${notes}`:`已是 ${run.version}，不改动${notes}`;
 }
 // 私有：更新运行记录里某一步的状态（清单不存在或没有该步时不做任何事）。
 function f_stepPatch(dataDir,id,key,patch){
@@ -766,6 +814,19 @@ function f_unpickedDoneItems(dataDir){
   return i_listItems(dataDir).filter((i)=>i.status==='done'&&!occupied.has(i.id)).map((i)=>i.id);
  }catch{return[];}
 }
+// BUG-20261215-012 私有：插件清单里 version 与包版本不一致的清单（只读，供发布自动检查提醒）。
+// 清单损坏、缺 version 字段或读取失败不列入——这类清单由写回步骤跳过并列明，这里只报告
+// 「版本落后」形态；任何读取问题都不让检查失败（提醒不阻塞，宁可漏提不误拦）。
+function f_manifestVersionMismatches(root,pkgVersion){
+ const rows=[];
+ for(const rel of f_existingManifests(root)){
+  let parsed=null;
+  try{parsed=JSON.parse(fs.readFileSync(path.join(root,rel),'utf8'));}catch{continue;}
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||typeof parsed.version!=='string')continue;
+  if(parsed.version!==pkgVersion)rows.push({path:rel,version:parsed.version});
+ }
+ return rows;
+}
 // REQ-20260929-004 上架目标 / ASC 适配器缺省解析：precheck / plan 的可选 opts 注入（测试
 // 用模拟适配器）；生产缺省按全局配置按项目读取（releaseTargetOf），适配器用真实实现
 //（外部系统隔离）。目标为「不涉及」时输出与现状完全一致（零回归）。
@@ -855,7 +916,16 @@ export async function i_precheck(dataDir,root,id,opts={}){
   // 结果记入运行记录供确认窗展示回写计划。不通过列为失败项，修正后可重试。
   const label=fs.existsSync(f_manifestFile(root))?(f_npmConfigOf(root)?'npm 发布':'本地版本包'):null;
   if(label){
-   try{npmInfo=f_checkVersionItem(root,run);checks.push({label,ok:true,detail:`${npmInfo.name} ${npmInfo.current} → ${npmInfo.version}${npmInfo.registry?` → ${npmInfo.registry}`:''}`});}
+   try{
+    npmInfo=f_checkVersionItem(root,run);
+    checks.push({label,ok:true,detail:`${npmInfo.name} ${npmInfo.current} → ${npmInfo.version}${npmInfo.registry?` → ${npmInfo.registry}`:''}`});
+    // BUG-20261215-012：插件清单版本提醒（非阻断）——包已发新版而清单落后的存量形态（如包
+    // 2.0.1、清单 2.0.0）在此列明，用户可在下一次发布时由「写回版本号并提交」自动对齐。放在
+    // 版本检查项通过之后：package.json 缺失或损坏时该项已另行报告，不再重复提醒。只读：不改
+    // 文件、不执行命令；清单损坏或缺 version 字段不在此提醒（写回步骤会跳过并列明）。
+    const mismatched=f_manifestVersionMismatches(root,npmInfo.current);
+    if(mismatched.length)checks.push({label:'插件清单版本',ok:true,advisory:true,detail:`插件清单版本与 package.json 不一致：${mismatched.map((m)=>`${m.path} ${m.version} ≠ ${npmInfo.current}`).join('、')}（不阻塞发布；下一次发布的「写回版本号并提交」会把存在的清单一并对齐）`});
+   }
    catch(e){checks.push({label,ok:false,detail:e.message});}
   }
   // BUG-20261215-009（EXPECT-01）：发布前检查 npm 登录态（只配置了 npm 仓库的项目）——未登录
