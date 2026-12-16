@@ -40,8 +40,22 @@ ok 1 - SC-04 健康结论读取失败标题回退、恢复后还原
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T18:31:41.089Z · /Users/adichou/Documents/src/agent-team-board · 4343a8399c65a56ffaa575bf3f99a6afb273fdba · `node --test --test-name-pattern ^(?:SC-01 beta 看板标题为「ATB · 项目名 beta」且不含旧品牌字样|SC-02 切换项目后标题项目名段同步更新|SC-03 中英文切换后标题不变且保留 beta 字样|SC-04 无选中项目标题为「ATB beta」且静态首页标题为「ATB」)$ scripts/tests/bin/tasks/serve-project-title-req-20261216-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 beta 看板标题为「ATB · 项目名 beta」且不含旧品牌字样
+ok 2 - SC-02 切换项目后标题项目名段同步更新
+ok 3 - SC-03 中英文切换后标题不变且保留 beta 字样
+ok 4 - SC-04 无选中项目标题为「ATB beta」且静态首页标题为「ATB」
+````
+
+- 2026-12-16T18:31:43.750Z · /Users/adichou/Documents/src/agent-team-board · 4343a8399c65a56ffaa575bf3f99a6afb273fdba · `node --test --test-name-pattern ^(?:SC-04 健康结论读取失败标题回退、恢复后还原)$ scripts/tests/bin/tasks/serve-beta-title-req-20261210-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 健康结论读取失败标题回退、恢复后还原
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-010/1797445811233-204649f0`。
