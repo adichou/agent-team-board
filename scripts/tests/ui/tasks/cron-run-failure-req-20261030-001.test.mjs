@@ -281,7 +281,7 @@ test('SC-CR-06 同一用例再次失败追加不重复提单', async function te
   assert.match(readme, new RegExp(f_MSG_2.slice(0, 12)), '第二轮失败记录应追加到同一 Bug');
 });
 
-/** 场景：SC-CR-08 首轮失败第一次重跑通过；输入失败 TAP 后成功 TAP；预期同次运行通过、无 Bug、不再重跑。 单号：REQ-20261030-001 */
+/** 场景：SC-CR-08 首轮失败第一次重跑通过；输入失败 TAP 后成功 TAP；预期同次运行通过、自动登记 1 条转通过 Bug（REQ-20261215-001 修订，原「无 Bug」口径随该单规格废止）、不再重跑。 单号：REQ-20261030-001 */
 test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_08_首轮失败重跑后通过算通过(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -302,7 +302,11 @@ test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_
   assert.equal(run.rerun.passedOnRerun[0].round, 1, '记录通过轮次');
   assert.equal(run.rerun.passedOnRerun[0].firstMessage, f_MSG_1, '保留首轮失败原因');
   assert.equal(run.failures.length, 0, '转通过的用例不留在最终失败中');
-  assert.equal(f_bugDirs(f).length, 0, '转通过后不提 Bug');
+  // REQ-20261215-001 修订：重跑转通过也是真实偶发失败，整轮按通过处理的同时自动登记待接受 Bug
+  //（原断言「转通过后不提 Bug」与该单 SPEC-01 冲突，随其实现转绿）
+  const rerunPassBugs = f_bugDirs(f);
+  assert.equal(rerunPassBugs.length, 1, `重跑转通过后应自动登记 1 条 Bug（REQ-20261215-001）：${rerunPassBugs.join(',')}`);
+  assert.match(f.environment.fs.readTextFile(`${f_BUGS_DIR}/${rerunPassBugs[0]}/README.md`), /SC-B-01/, 'Bug 应记录转通过的用例名');
   assert.equal(reruns.length, 1, '恰执行一次重跑');
   f_assertTwoSegmentCalls(calls, '全量含 lint 只执行一轮两段编排（REQ-20261209-001 修订）');
   assert.ok(reruns[0].includes('--test-name-pattern') && reruns[0].includes('/mock/project/scripts/tests/orphan-case.test.mjs'), '重跑限定用例名和实际失败文件');
