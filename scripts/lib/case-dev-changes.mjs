@@ -30,7 +30,7 @@ import { parse as f_espreeParse } from 'espree';
 import { structuredPatch as f_jsdiffPatch } from 'diff';
 import { i_commitCoverageReport } from './git-flow.mjs';
 import { i_isTestFilePath } from './test-baseline.mjs';
-import { i_codeRefJsBlocks, i_resolveRegisteredCases } from './case-source.mjs';
+import { i_codeRefJsBlocks, i_resolveRegisteredCases, i_swiftPublicDeclarations, i_swiftTestMethods } from './case-source.mjs';
 
 const f_REPORT_NAME = 'dev-changes.md';
 const f_COMMIT_LIMIT = 200;
@@ -253,9 +253,17 @@ function f_manifestDepsOf(text) {
   return out;
 }
 
-// 私有：生产代码判定——scripts/ 与 hooks/ 与 bin/ 与根级 .mjs/.cjs，排除测试与看板数据目录。
-function f_isProduction(p) {
+// 私有：SwiftPM 项目的 Swift 源码路径——Sources/ 目录下的 .swift（BUG-20261215-020）。
+function f_isSwiftSourcePath(p) {
+  return p.startsWith('Sources/') && /\.swift$/.test(p);
+}
+
+// 私有：生产代码判定——scripts/ 与 hooks/ 与 bin/ 与根级 .mjs/.cjs，排除测试与看板数据目录；
+// SwiftPM 项目（项目根有 Package.swift，BUG-20261215-020）下 Sources/ 目录的 .swift 亦为
+// 生产代码，公开接口面按 Swift public 声明扫描。
+function f_isProduction(p, isSwiftPM) {
   if (i_isTestFilePath(p) || p.startsWith('agent-team-board/')) return false;
+  if (isSwiftPM && f_isSwiftSourcePath(p)) return true;
   if (p.startsWith('scripts/') || p.startsWith('hooks/') || p.startsWith('bin/')) return /\.(mjs|cjs|js)$/.test(p);
   return /^[^/]+\.mjs$/.test(p);
 }
@@ -314,9 +322,17 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     }
   }
 
+  // BUG-20261215-020：技术栈判定与全量验证命令选择同一口径（REQ-20261215-002 的
+  // f_fullTestCommand）——项目根有 Package.swift 即 SwiftPM 项目，检视分类补 Swift 形态；
+  // 非 SwiftPM 项目全部判定走原路径，行为不变。
+  const isSwiftPM = fs.existsSync(path.join(root, 'Package.swift'));
+
   // REQ-20261208-004：不再读取开发基线、不再区分「基线可用 / 基线缺失」——测试文件一律按关联
   // 提交逐笔口径统计（每笔与父版本比较），条目关联范围里未进提交的临时改动不进报告。
-  const f_isTestPath = (p) => i_isTestFilePath(p) || Boolean(itemRel && p.startsWith(`${itemRel}/`) && /\/(test-cases|testcase)\.md$/.test(p));
+  // BUG-20261215-020：SwiftPM 项目下 Tests/ 目录的 .swift 为测试文件（SwiftPM 惯例目录）。
+  const f_isTestPath = (p) => i_isTestFilePath(p)
+    || Boolean(itemRel && p.startsWith(`${itemRel}/`) && /\/(test-cases|testcase)\.md$/.test(p))
+    || (isSwiftPM && p.startsWith('Tests/') && /\.swift$/.test(p));
 
   // 外部接口定义：入口集合文件本身（用户口径：入口即接口面，不做 import 传递链分析）——
   // 公开接口弹层对入口之外模块的导出与 t_ 测试专用导出显著提示；无关联提交时不判定（不提示）。
@@ -356,7 +372,11 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       }
       continue;
     }
-    if (p === 'eslint.config.mjs' || p === '.gitignore' || p.startsWith('hooks/') || /(^|\/)[^/]*\.config\.(mjs|js|cjs)$/.test(p)) {
+    // BUG-20261215-020：SwiftPM 清单 Package.swift 与依赖锁 Package.resolved 归配置变更
+    //（普通配置口径：净状态 + 行级差异，聚合与逐笔一致；不做依赖区块解析——Swift 清单是
+    // Swift 源码，行级差异已能看清依赖增删）
+    if (p === 'eslint.config.mjs' || p === '.gitignore' || p.startsWith('hooks/') || /(^|\/)[^/]*\.config\.(mjs|js|cjs)$/.test(p)
+      || (isSwiftPM && (p === 'Package.swift' || p === 'Package.resolved'))) {
       groups.config.push(rec);
       // 配置变更内容（弹层用）：行级多重集对比「条目首触前」与「最后触达后」两个版本
       configDetails.set(p, f_configLineChanges(
@@ -388,6 +408,20 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         }
         continue;
       }
+      // BUG-20261215-020：Swift 测试文件用例级净增减按 i_swiftTestMethods 同一口径
+      //（test 前缀方法或紧邻 @Test 属性标注）；无可识别用例变化但有行级差异的文件仍入
+      // 分类（不因识别不出用例被静默丢弃）
+      if (isSwiftPM && /\.swift$/.test(p)) {
+        const beforeMethods = i_swiftTestMethods(existedBefore ? f_fileAt(root, baselineParent, p) : null);
+        const afterMethods = i_swiftTestMethods(existsAfter ? f_fileAt(root, newest, p) : null);
+        const added = afterMethods.filter((n) => !beforeMethods.includes(n));
+        const removed = beforeMethods.filter((n) => !afterMethods.includes(n));
+        if (added.length || removed.length || hasLines) {
+          groups.tests.push(rec);
+          testsList.push({ path: p, status: rec.status, added, removed, lines });
+        }
+        continue;
+      }
       if (hasLines) {
         groups.tests.push(rec);
         testsList.push({ path: p, status: rec.status, added: [], removed: [], lines });
@@ -411,16 +445,21 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     // 新增、修改、删除都归入本分类；排在既有配置分支之后（与配置扩展名无重叠，边界见
     // f_isProductDoc 注释）
     if (f_isProductDoc(p)) { groups.productDocs.push(rec); continue; }
-    if (f_isProduction(p)) {
-      const beforeExports = f_publicExports(existedBefore ? f_fileAt(root, baselineParent, p) : null);
-      const afterExports = f_publicExports(existsAfter ? f_fileAt(root, newest, p) : null);
+    if (f_isProduction(p, isSwiftPM)) {
+      // BUG-20261215-020：Swift 源码公开声明面按 public 声明扫描（掩码扫描，与 JS 导出面
+      // 同为 名 → 片段 映射）；SwiftPM 项目没有 package.json 入口面，修改/删除接口不受
+      // 清单入口列举限制（public 声明即模块对外接口面），external 警示判定自然为否
+      const isSwiftSource = isSwiftPM && f_isSwiftSourcePath(p);
+      const f_exportsOf = isSwiftSource ? i_swiftPublicDeclarations : f_publicExports;
+      const beforeExports = f_exportsOf(existedBefore ? f_fileAt(root, baselineParent, p) : null);
+      const afterExports = f_exportsOf(existsAfter ? f_fileAt(root, newest, p) : null);
       const added = [...afterExports.keys()].filter((n) => !beforeExports.has(n));
       // 同名导出声明片段不同 = 实现/签名修改（中间演化改回则片段一致，净口径下相互抵消）
       const changedAll = [...afterExports.keys()].filter((n) => beforeExports.has(n) && beforeExports.get(n) !== afterExports.get(n));
       const removedAll = [...beforeExports.keys()].filter((n) => !afterExports.has(n));
       // 修改/删除接口仅列举 package.json 入口文件（bin/exports/main）中的变更——入口外生产
       // 文件的同名实现调整属包内收敛；新增接口覆盖全部生产代码（用户口径）
-      const inManifest = manifestEntries ? manifestEntries.has(p) : true;
+      const inManifest = isSwiftSource || (manifestEntries ? manifestEntries.has(p) : true);
       const changed = inManifest ? changedAll : [];
       const removed = inManifest ? removedAll : [];
       if (added.length || removed.length || changed.length) {
@@ -480,7 +519,8 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         }
         continue;
       }
-      if (p === 'eslint.config.mjs' || p === '.gitignore' || p.startsWith('hooks/') || /(^|\/)[^/]*\.config\.(mjs|js|cjs)$/.test(p)) {
+      if (p === 'eslint.config.mjs' || p === '.gitignore' || p.startsWith('hooks/') || /(^|\/)[^/]*\.config\.(mjs|js|cjs)$/.test(p)
+        || (isSwiftPM && (p === 'Package.swift' || p === 'Package.resolved'))) {
         entry.config.push({ path: p, status: file.status, lines });
         continue;
       }
@@ -489,6 +529,16 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         if (f_JS_RE.test(p)) {
           const change = f_caseChanges(before, after);
           entry.tests.push({ path: p, status: file.status, added: change.added, removed: change.removed, modified: change.modified, unchanged: change.unchanged, harness: change.harness, unknown: change.unknown, lines });
+        } else if (isSwiftPM && /\.swift$/.test(p)) {
+          // BUG-20261215-020：Swift 测试文件该笔相对父版本的用例级净增减（i_swiftTestMethods
+          // 同一口径），无可识别用例变化的文件仍按行级差异入清单
+          const beforeMethods = i_swiftTestMethods(before);
+          const afterMethods = i_swiftTestMethods(after);
+          entry.tests.push({
+            path: p, status: file.status, lines,
+            added: afterMethods.filter((n) => !beforeMethods.includes(n)),
+            removed: beforeMethods.filter((n) => !afterMethods.includes(n)),
+          });
         } else {
           entry.tests.push({ path: p, status: file.status, added: [], removed: [], lines });
         }
@@ -512,15 +562,19 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         entry.productDocs.push({ path: p, status: file.status, lines });
         continue;
       }
-      if (f_isProduction(p)) {
-        const beforeExports = f_publicExports(before);
-        const afterExports = f_publicExports(after);
+      if (f_isProduction(p, isSwiftPM)) {
+        // BUG-20261215-020：Swift 源码按 public 声明面扫描；SwiftPM 无清单入口面，修改/删除
+        // 接口不受清单入口列举限制，external 按该笔时点的入口集合判定（自然为否）
+        const isSwiftSource = isSwiftPM && f_isSwiftSourcePath(p);
+        const f_exportsOf = isSwiftSource ? i_swiftPublicDeclarations : f_publicExports;
+        const beforeExports = f_exportsOf(before);
+        const afterExports = f_exportsOf(after);
         const added = [...afterExports.keys()].filter((n) => !beforeExports.has(n));
         const changedAll = [...afterExports.keys()].filter((n) => beforeExports.has(n) && beforeExports.get(n) !== afterExports.get(n));
         const removedAll = [...beforeExports.keys()].filter((n) => !afterExports.has(n));
         // 修改/删除接口仅列举 package.json 入口文件中的变更（该笔提交时点的清单）；新增接口
         // 覆盖全部生产代码；external 按该笔时点的入口集合判定 ⚠ 标注
-        const inManifest = commitManifestEntries.has(p);
+        const inManifest = isSwiftSource || commitManifestEntries.has(p);
         const changed = inManifest ? changedAll : [];
         const removed = inManifest ? removedAll : [];
         if (added.length || removed.length || changed.length) {

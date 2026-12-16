@@ -111,6 +111,87 @@ export function i_swiftTestMethods(source) {
   return methods;
 }
 
+// Swift 声明关键字（public 之后的定位目标）；class / operator 可兼作修饰符
+//（class func / class var / operator func），由 f_swiftDeclAt 向后看一位消歧。
+const f_SWIFT_DECL_KEYWORDS = new Set(['func', 'init', 'deinit', 'subscript', 'operator', 'struct', 'class', 'enum', 'protocol', 'actor', 'extension', 'typealias', 'associatedtype', 'var', 'let']);
+const f_SWIFT_DECL_WORD_RE = /\b(?:func|init|deinit|subscript|struct|class|enum|protocol|actor|extension|typealias|associatedtype|var|let|operator)\b/g;
+
+// 内部：public 声明起点解析——在 public 所在行内跳过修饰符记号（private(set) 等括号组一并
+// 跳过）定位声明关键字与名字；class / operator 后随声明关键字时按修饰符处理。无名字可取
+//（如操作符声明）返回 null。返回 { name, bodyOpen }：bodyOpen 为声明体开括号下标（带体声明），
+// 无体声明（存储属性等）为 -1。
+function f_swiftDeclAt(text, publicStart, lineEnd) {
+  const words = [];
+  let i = publicStart + 'public'.length;
+  const line = text.slice(0, lineEnd);
+  while (i < lineEnd) {
+    while (i < lineEnd && /\s/.test(text[i])) i++;
+    if (i >= lineEnd) break;
+    if (text[i] === '(') {
+      const close = f_matchPair(line, i, '(', ')');
+      if (close === -1) break;
+      i = close + 1;
+      continue;
+    }
+    const w = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(text.slice(i, lineEnd));
+    if (!w) break;
+    words.push({ w: w[0], at: i });
+    i += w[0].length;
+  }
+  const k = words.findIndex((x) => f_SWIFT_DECL_KEYWORDS.has(x.w));
+  if (k === -1) return null;
+  let ki = k;
+  while (ki + 1 < words.length && (words[ki].w === 'class' || words[ki].w === 'operator') && f_SWIFT_DECL_KEYWORDS.has(words[ki + 1].w)) ki++;
+  const keyword = words[ki].w;
+  let name = null;
+  let nameAt = -1;
+  if (keyword === 'init' || keyword === 'deinit' || keyword === 'subscript') {
+    name = keyword;
+    nameAt = words[ki].at;
+  } else {
+    const next = words[ki + 1];
+    if (next && !f_SWIFT_DECL_KEYWORDS.has(next.w)) { name = next.w; nameAt = next.at; }
+  }
+  if (!name) return null;
+  // 带体声明：签名区自名字后按 f_skipSignature 白名单字符走到 `{`（以下一个声明关键字为界，
+  // 协议方法等无体声明不会吞并后续声明的花括号体）；走不到 `{` 按无体声明处理（片段截到行尾）。
+  const sigFrom = nameAt + name.length;
+  f_SWIFT_DECL_WORD_RE.lastIndex = sigFrom;
+  const nextDecl = f_SWIFT_DECL_WORD_RE.exec(text);
+  const limit = nextDecl ? nextDecl.index : text.length;
+  const bodyOpen = f_skipSignature(text.slice(0, limit), sigFrom, true);
+  return { name, bodyOpen };
+}
+
+// 内部：包内协作——Swift 源码的 public 声明面（检视报告公开接口对比用，BUG-20261215-020）：
+// 注释与字符串掩码后扫 public 声明（类型与成员声明逐个计入），返回声明名 → 声明片段的映射。
+// 片段自 public 起到声明体闭花括号（带体声明），无体声明截到所在行尾——同名声明前后片段
+// 对比判定「修改」，口径与 JS 导出面一致（掩码等长，片段下标在原文对齐）；同一名字只保
+// 第一处（重载与 JS 导出名同口径）。扫描异常按空声明面处理（显式预期失败，不阻塞调用方）。
+export function i_swiftPublicDeclarations(source) {
+  const out = new Map();
+  try {
+    const text = f_maskStructure(String(source ?? ''), [], 'swift');
+    const re = /\bpublic\b/g;
+    for (let m = re.exec(text); m; m = re.exec(text)) {
+      const lineEndRaw = text.indexOf('\n', m.index);
+      const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
+      const decl = f_swiftDeclAt(text, m.index, lineEnd);
+      if (!decl) continue;
+      let end = -1;
+      if (decl.bodyOpen !== -1) {
+        const bodyClose = f_matchPair(text, decl.bodyOpen, '{', '}');
+        if (bodyClose !== -1) end = bodyClose + 1;
+      }
+      if (end === -1) end = lineEnd;
+      if (!out.has(decl.name)) out.set(decl.name, text.slice(m.index, end));
+    }
+  } catch (error) {
+    out.clear(); // 显式预期失败：内容异常按空声明面处理，不阻塞报告生成
+  }
+  return out;
+}
+
 // ---------- JS（espree AST） ----------
 
 function f_resolveJs(source, method) {
