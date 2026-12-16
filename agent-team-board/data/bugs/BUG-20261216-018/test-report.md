@@ -33,8 +33,15 @@ ok 3 - SC-03 公开接口变更列入根目录 API-bin 文档
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T12:26:14.546Z · /Users/adichou/Documents/src/agent-team-board · 6cba6b474e16c024bd6d0dc6ec6693eb761fce93 · `node --test --test-name-pattern ^(?:SC-01 配置变更列入 \.codex-plugin 插件清单|SC-02 产品文档变更列入 plugin/skills 与根 skills 技能文档|SC-03 公开接口变更列入根目录 API-bin 文档)$ scripts/tests/ui/build/release-diff-bug-20261216-018.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 配置变更列入 .codex-plugin 插件清单
+ok 2 - SC-02 产品文档变更列入 plugin/skills 与根 skills 技能文档
+ok 3 - SC-03 公开接口变更列入根目录 API-bin 文档
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261216-018/1797423864221-2d610596`。
