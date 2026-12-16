@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261215-006 界面演示 — 版本详情的合并警告展示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e2e5ea; --text: #24292f;
+    --muted: #6a737d; --warn-bg: #fff8e1; --warn-line: #e6c56b; --warn-text: #7a5b00;
+    --ok: #1a7f37; --err: #cf222e; --accent: #0969da;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .switcher { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .switcher button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 13px; }
+  .switcher button.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; max-width: 760px; }
+  .ver-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .ver-head strong { font-size: 15px; }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.merged { color: var(--ok); border-color: var(--ok); }
+  .badge.failed { color: var(--err); border-color: var(--err); }
+  .pane-title { font-weight: 600; margin: 14px 0 8px; }
+  .bld-iso-note { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-text); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+  .bld-iso-note.error { background: #fff1f0; border-color: #eb9a9a; color: var(--err); }
+  .merge-warnings { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 6px; padding: 10px 12px; margin: 10px 0 4px; }
+  .merge-warnings .mw-title { font-weight: 600; color: var(--warn-text); margin-bottom: 6px; }
+  .merge-warnings ul { margin: 0; padding-left: 18px; }
+  .merge-warnings li { color: var(--warn-text); word-break: break-all; }
+  .done-line { color: var(--muted); margin: 10px 0 0; }
+  .done-line code { background: #eff1f3; border-radius: 4px; padding: 1px 5px; }
+  .btn { display: inline-block; padding: 6px 16px; border-radius: 6px; border: none; background: var(--accent); color: #fff; font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <h1>版本详情的合并警告展示（BUG-20261215-006）</h1>
+  <p class="sub">修复后：合并过程产生的「请手工核对」类警告持久化到版本记录，并在版本详情「挑选合并」步面板只读展示；无警告不渲染区块，重新合并后整组替换、不残留旧警告。点下方按钮切换状态对照。</p>
+
+  <div class="switcher" role="tablist" aria-label="状态切换">
+    <button id="btnWarn" class="active" onclick="show('warn')">已合并 + 有警告</button>
+    <button id="btnClean" onclick="show('clean')">已合并 + 无警告</button>
+    <button id="btnFail" onclick="show('fail')">合并失败 + 有警告</button>
+  </div>
+
+  <div class="card">
+    <div class="ver-head"><strong>BLD-20261215-001 · 版本 20261215-10:24</strong><span id="verBadge" class="badge merged">已合并</span></div>
+
+    <div class="pane-title">挑选合并</div>
+    <p style="margin:0 0 8px;"><span class="btn" aria-disabled="false">挑选合并到 main</span>
+      <span class="hint" style="display:inline;">把所选提交按 hash 去重、按拓扑顺序 cherry-pick 进 main；冲突会展示具体提交、文件和原因，已合入提交不重复执行。</span></p>
+
+    <!-- 失败提示行（仅失败状态显示） -->
+    <div id="failLine" class="bld-iso-note error hidden" role="alert">⚠ 合并失败：BUG-20261215-006：隔离合并冲突（CONFLICT (content)）：web/app.js（提交 a1b2c3d4 主题：feat: 示例改动）——可重试，只补未合并条目</div>
+
+    <!-- EXPECT-04 核心区块：合并警告（有警告状态显示；无警告不渲染） -->
+    <div id="warnBlock" class="merge-warnings" role="alert">
+      <div class="mw-title">⚠ 合并警告</div>
+      <ul id="warnList">
+        <li>提交 e5f6a7b8 的托管文档恢复提交失败（注入失败：托管恢复提交被拦截），文档部分保留了重放版本：请手工核对</li>
+        <li>临时隔离合并工作树清理失败（mock 清理失败），可忽略或手动 git worktree prune</li>
+      </ul>
+    </div>
+
+    <p id="doneLine" class="done-line">合并完成：主分支头 <code>9c8d7e6f5a4b</code>；重放证据 2 条。</p>
+    <p class="hint">警告来自持久化的版本记录（runtime/builds/versions/&lt;版本号&gt;/version.json 的 mergeWarnings），刷新、重开页面后仍可查；重新合并时按本次结果整组替换，无警告即清空（EXPECT-01/02/03）。</p>
+  </div>
+
+<script>
+  function show(kind) {
+    for (const id of ['btnWarn', 'btnClean', 'btnFail']) document.getElementById(id).classList.remove('active');
+    const badge = document.getElementById('verBadge');
+    const warn = document.getElementById('warnBlock');
+    const fail = document.getElementById('failLine');
+    const done = document.getElementById('doneLine');
+    if (kind === 'warn') {
+      document.getElementById('btnWarn').classList.add('active');
+      badge.textContent = '已合并'; badge.className = 'badge merged';
+      warn.classList.remove('hidden'); fail.classList.add('hidden'); done.classList.remove('hidden');
+    } else if (kind === 'clean') {
+      document.getElementById('btnClean').classList.add('active');
+      badge.textContent = '已合并'; badge.className = 'badge merged';
+      warn.classList.add('hidden'); fail.classList.add('hidden'); done.classList.remove('hidden');
+      done.textContent = '合并完成：主分支头 9c8d7e6f5a4b；重放证据 2 条。（本次无警告：不渲染警告区块，旧警告不残留）';
+    } else {
+      document.getElementById('btnFail').classList.add('active');
+      badge.textContent = '失败（可重试）'; badge.className = 'badge failed';
+      warn.classList.remove('hidden'); fail.classList.remove('hidden'); done.classList.add('hidden');
+    }
+  }
+</script>
+</body>
+</html>
