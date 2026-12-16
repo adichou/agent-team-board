@@ -34,8 +34,16 @@ ok 4 - SC-04 已发布版本的重试与条目跳转可用
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T20:07:43.291Z · /Users/adichou/Documents/src/agent-team-board · 9affd2d0007ae9d3775c5a47e345162bb9aea304 · `node --test --test-name-pattern ^(?:SC-01 已发布版本选中时新建版本可点可建|SC-03 已发布版本的清单对比行可点开看差异|SC-04 已发布版本的重试与条目跳转可用|SC-02 已发布版本的删除与发布保持锁定)$ scripts/tests/ui/build/build-published-lock-bug-20261216-020.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 已发布版本选中时新建版本可点可建
+ok 2 - SC-02 已发布版本的删除与发布保持锁定
+ok 3 - SC-03 已发布版本的清单对比行可点开看差异
+ok 4 - SC-04 已发布版本的重试与条目跳转可用
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261216-020/1797451576184-377db91b`。
