@@ -76,9 +76,23 @@ const GIT_READONLY_SUBCOMMANDS = new Set([
   'diff-tree',
 ]);
 
+// BUG-20261217-012：列路径的读取命令（status --porcelain / diff --name-only / log --name-only）
+// 统一加 -c core.quotepath=false——真实 git 在默认 core.quotepath（未设置）下会把含非 ASCII
+// 字符的路径输出成「双引号 + 八进制转义」的假路径，快照解析只去引号不还原转义，快照键与
+// 磁盘路径对不上会让内容哈希基线静默缺失、自动提交归因失效。该临时配置让 git 直接输出原始
+// 字符路径，只改输出显示形态，不改仓库内容与行为，对已设置该配置的仓库同样成立（临时配置
+// 优先于仓库配置）。其余读取与写命令保持原形态（含路径的输出才需要）。与 worktree.mjs 的
+// 同名注入同一口径。
+const f_listsPaths = (args) => {
+  const cmd = String(args[0] || '');
+  return (cmd === 'status' && args.includes('--porcelain'))
+    || (cmd === 'diff' && args.includes('--name-only'))
+    || (cmd === 'log' && args.includes('--name-only'));
+};
+
 function f_gitRaw(root, args) {
   const argv = GIT_READONLY_SUBCOMMANDS.has(String(args[0] || ''))
-    ? ['--no-optional-locks', ...args]
+    ? ['--no-optional-locks', ...(f_listsPaths(args) ? ['-c', 'core.quotepath=false'] : []), ...args]
     : args;
   return liteChildProcess.spawnSync('git', argv, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
 }

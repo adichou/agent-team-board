@@ -68,9 +68,22 @@ const GIT_READONLY_SUBCOMMANDS = new Set([
   'diff-tree', 'branch', 'worktree', 'switch',
 ]);
 
+// BUG-20261217-012：列路径的读取命令（status --porcelain / diff --name-only / log --name-only）
+// 统一加 -c core.quotepath=false——真实 git 在默认 core.quotepath（未设置）下会把含非 ASCII
+// 字符的路径输出成「双引号 + 八进制转义」的假路径，解析只去引号不还原转义，假 pathspec 让
+// 收口提交匹配不到任何文件。该临时配置让 git 直接输出原始字符路径，只改输出显示形态，不改
+// 仓库内容与行为，对已设置该配置的仓库同样成立（临时配置优先于仓库配置）。其余读取与写
+// 命令保持原形态（含路径的输出才需要）。
+const f_listsPaths = (args) => {
+  const cmd = String(args[0] || '');
+  return (cmd === 'status' && args.includes('--porcelain'))
+    || (cmd === 'diff' && args.includes('--name-only'))
+    || (cmd === 'log' && args.includes('--name-only'));
+};
+
 function f_gitRaw(root, args) {
   const argv = GIT_READONLY_SUBCOMMANDS.has(String(args[0] || ''))
-    ? ['--no-optional-locks', ...args]
+    ? ['--no-optional-locks', ...(f_listsPaths(args) ? ['-c', 'core.quotepath=false'] : []), ...args]
     : args;
   return liteChildProcess.spawnSync('git', argv, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
 }
@@ -1415,8 +1428,9 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
         }
         const status = f_gitOk(rec.path, ['status', '--porcelain', '-uall'], '核对工作区改动').trimEnd();
         const copied = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
-        for (const line of status.split('\n').filter(Boolean)) {
-          const rel = line.slice(3);
+        // 路径解析与改动集合同口径（f_porcelainLinePaths，BUG-20261217-012）：中文名路径不再
+        // 因转义形态对不上而被误报「工作区存在未交付的改动」卡住清理。
+        for (const rel of status.split('\n').filter(Boolean).flatMap(f_porcelainLinePaths)) {
           if (!copied.has(rel) || f_cleanupFileHash(path.join(rec.path, rel)) !== copied.get(rel)
               || f_cleanupFileHash(path.join(root, rel)) !== copied.get(rel)) {
             throw new i_AtbError(`工作区存在未交付的改动：${rel}`);
@@ -1490,8 +1504,9 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
         }
         const status = f_gitOk(rec.path, ['status', '--porcelain', '-uall'], '核对工作区改动').trimEnd();
         const copied = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
-        for (const line of status.split('\n').filter(Boolean)) {
-          const rel = line.slice(3);
+        // 路径解析与改动集合同口径（f_porcelainLinePaths，BUG-20261217-012）：中文名路径不再
+        // 因转义形态对不上而被误报「工作区存在未交付的改动」卡住清理。
+        for (const rel of status.split('\n').filter(Boolean).flatMap(f_porcelainLinePaths)) {
           if (!copied.has(rel) || f_cleanupFileHash(path.join(rec.path, rel)) !== copied.get(rel)
               || f_cleanupFileHash(path.join(root, rel)) !== copied.get(rel)) {
             throw new i_AtbError(`工作区存在未交付的改动：${rel}`);
@@ -2071,8 +2086,8 @@ export function i_mainRepoStrayOf(projectRoot) {
     const out = String(f_gitRaw(root, ['status', '--porcelain', '-uall']).stdout || '');
     return out.split('\n')
       .filter(Boolean)
-      .map((line) => line.slice(3).trim().replace(/^"|"$/g, ''))
-      .filter((rel) => rel !== '' && !ITEM_DIR_PATH_RE.test(rel));
+      .flatMap(f_porcelainLinePaths) // 路径解析与改动集合同口径（BUG-20261217-012）
+      .filter((rel) => !ITEM_DIR_PATH_RE.test(rel));
   } catch {
     return [];
   }
@@ -2087,7 +2102,7 @@ export function i_strayBoardChangesOf(projectRoot, itemId) {
     const repoTop = f_gitOk(root, ['rev-parse', '--show-toplevel'], '定位仓库根').trim();
     const rel = path.relative(repoTop, fs.realpathSync(dir)).split(path.sep).join('/');
     const out = String(f_gitRaw(root, ['status', '--porcelain', '-uall', '--', rel]).stdout || '');
-    return out.split('\n').map((line) => line.slice(3).trim()).filter(Boolean);
+    return out.split('\n').filter(Boolean).flatMap(f_porcelainLinePaths); // 同口径解析（BUG-20261217-012）
   } catch {
     return [];
   }
