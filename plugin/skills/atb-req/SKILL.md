@@ -1,6 +1,6 @@
 ---
 name: atb-req
-description: Agent Team Board（atb）需求管理技能：用 /req 登记需求、/bug 提 bug、/dev 认领需求或 Bug 并开发上报、/board 打开 Status Board 看板时使用；提及 atb、agent-team-board、REQ-/BUG- 单号、「已计划」「待测试」，或让 AI 分析、AI 开发领取看板任务时也用它。
+description: Agent Team Board（atb）需求管理技能：用 /req 登记需求、/bug 提 bug、/dev 认领需求或 Bug 并开发上报、/board 打开 Status Board 看板时使用；提及 atb、agent-team-board、REQ-/BUG- 单号、「已计划」「已合入」，或让 AI 分析、AI 开发领取看板任务时也用它。
 ---
 
 这是宿主插件注册的壳入口：技能正文统一放在项目的看板运行时目录里，随 atb 命令刷新，插件包内不重复维护正文。
