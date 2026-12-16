@@ -488,20 +488,34 @@ export function i_otpStateOf(id){const st=f_webAuths.get(String(id));if(!st)retu
 const f_authUrlOf=(text)=>{const m=String(text||'').replace(f_ANSI_RE,'').match(/Authenticate your account at:\s*\n?\s*(https?:\/\/\S+)/i);return m?m[1]:null;};
 // 私有：落盘用输出清洗——去 ANSI 并丢弃验证网址相关行（SC-4：网址不进运行记录与日志）。
 const f_sanitizedOutput=(text)=>String(text||'').replace(f_ANSI_RE,'').split('\n').filter((l)=>!/Authenticate your account at:|https?:\/\//i.test(l)).join('\n');
+// 私有：script 自身启动失败判定（BUG-20261215-010）——终端包装命令没把 npm 启动起来就退出：
+// stderr 以 script 的报错行开头，且输出里没有任何 npm 标识。与「npm 已启动但没有网址」（账号
+// 确实不支持网页验证）分流，避免把包装命令故障误报成账号不支持。判定是启发式：输出含 npm 字样
+// 即视为 npm 已启动、退回现行文案（SC-6），不做更强的推断。
+const f_scriptStartupFailed=(out,err)=>{
+ if(/\bnpm\b/i.test(f_sanitizedOutput(`${out}\n${err}`)))return false;
+ return /^script:/im.test(String(err||'').replace(f_ANSI_RE,''));
+};
 // 私有：网页验证等待上限（毫秒）——发布配置 npmWebAuthTimeoutMs，缺省 600000（与 npm 步既有
 // 命令超时一致）。
 const f_webAuthTimeoutMs=()=>{let ms;try{ms=Number(i_readConfig().npmWebAuthTimeoutMs);}catch{ms=0;}return Number.isFinite(ms)&&ms>0?ms:600000;};
 // 内部：网页验证入口（REQ-20261210-005 SC-3）——以终端方式重新执行 npm 发布并等待用户在浏览器
 // 完成安全密钥验证。退出 0 即成功落盘（网页验证中的重试由 npm 内部完成，直接 npm 上传恰好一次）；
-// 被取消（信号）置为已取消、超时置为失败、非 0 退出如实反馈 npm 输出（没有给出网址时附「改用
-// 验证码」提示，SC-6）。等待期间可取消（SC-7），等待上限可配置（SC-8）。
+// 被取消（信号）置为已取消、超时置为失败、非 0 退出如实反馈 npm 输出：script 自身没启动 npm 就
+// 退出时按「终端包装命令启动失败」明确提示（BUG-20261215-010），npm 已启动但没有网址时附「改用
+// 验证码」提示（SC-6）。等待期间可取消（SC-7），等待上限可配置（SC-8）。
 export async function i_startNpmWebAuth(dataDir,root,id){
  const run=f_otpTargetRun(dataDir,id);
  const key=`${dataDir}:${id}`;active.set(key,true);
  try{
   f_otpRestart(dataDir,id);
   const npm=i_readRun(dataDir,id).npm;
-  const child=liteChildProcess.spawn('script',['-q','/dev/null','npm','publish',npm.tarball,'--registry',npm.registry,'--browser=false'],{cwd:root,encoding:'utf8'});
+  // BUG-20261215-010：script 的标准输入必须不接管（stdio[0]='ignore'）——Node 默认 stdio 走管道，
+  // libuv 在 macOS 上以 Unix 套接字对实现，macOS 27 的 script 对套接字 stdin 启动即报
+  // 「tcgetattr/ioctl」退出，npm 根本没被启动。网页验证期间 npm 不从看板接收任何输入
+  // （--browser=false 时 npm 只打印网址、没有回车读取），stdin 接 /dev/null 不影响功能；
+  // stdout/stderr 仍由看板读取。看板服务自身 stdin 是终端、/dev/null 还是套接字从此不再影响 script 启动。
+  const child=liteChildProcess.spawn('script',['-q','/dev/null','npm','publish',npm.tarball,'--registry',npm.registry,'--browser=false'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']});
   const st={child,timer:null,url:null,timedOut:false};
   f_webAuths.set(id,st);
   const finished=new Promise((resolve)=>{
@@ -534,9 +548,17 @@ export async function i_startNpmWebAuth(dataDir,root,id){
    f_stepDone(dataDir,id,'npm',`${npm.name}@${npm.version}`);
    return i_updateRun(dataDir,id,r=>{r.status='succeeded';r.error=null;});
   }
-  // 非 0 退出：npm 输出如实反馈（网址相关行不落盘）；没有给出验证网址（如仅支持验证器验证码的
-  // 经典 OTP 账号）时附改用验证码的提示（SC-6）。
+  // 非 0 退出：npm 输出如实反馈（网址相关行不落盘）。没有给出验证网址时先分流「script 自身
+  // 启动失败」（BUG-20261215-010：包装命令没启动 npm 就退出——此时 npm 根本没被运行，与账号
+  // 能力无关），给出明确提示与终端替代做法，验证码入口保持可用；其余（npm 已启动但没有网址，
+  // 如仅支持验证器验证码的经典 OTP 账号）保持附改用验证码的提示（SC-6）。
   const output=f_sanitizedOutput(`${out}\n${err}`).trim();
+  if(!st.url&&f_scriptStartupFailed(out,err)){
+   const wrapper=f_commandReason(String(err||'').replace(f_ANSI_RE,''),/^script:/,2);
+   const message=`无法启动终端包装命令 script：${wrapper}。请在终端执行 npm publish 完成验证，或在下方输入验证器验证码`;
+   f_stepFailed(dataDir,id,'npm',message);
+   return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message,kind:'web-auth'};});
+  }
   const reason=output?f_npmReason(output):'npm 未提供错误信息';
   const message=st.url?`网页验证未完成：${reason}`:`网页验证未完成：${reason}。该账号可能仅支持验证器验证码，请改用验证码方式`;
   f_stepFailed(dataDir,id,'npm',message);

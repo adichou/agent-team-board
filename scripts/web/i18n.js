@@ -2837,6 +2837,8 @@ const EN_DYNAMIC = {
   'npm 发布需要两步验证：◇': 'npm release requires two-factor authentication: $1',
   '网页验证未完成：◇': 'Web verification did not complete: $1',
   '网页验证未完成：◇。该账号可能仅支持验证器验证码，请改用验证码方式': 'Web verification did not complete: $1. This account may only support authenticator codes — use the code method instead',
+  // BUG-20261215-010：script 自身启动失败（npm 未被启动）的明确提示——插值槽内是 script 的报错行，保持不译
+  '无法启动终端包装命令 script：◇。请在终端执行 npm publish 完成验证，或在下方输入验证器验证码': 'Cannot start the terminal wrapper command script: $1. Run npm publish in a terminal to complete verification, or enter an authenticator code below',
   '验证等待超时：可重试网页验证或改用验证码方式': 'Verification wait timed out: retry web verification or use the code method instead',
   '网页验证已取消': 'Web verification canceled',
   'npm 发布结果待核对：仓库查询失败（◇）；请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: registry query failed ($1); query again later — nothing is re-submitted before confirmation',
