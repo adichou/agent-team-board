@@ -46,6 +46,9 @@ import { i_waitingAnalyzeConfirms, i_waitingDevelopConfirms, i_waitingConfirmNot
 // 一致）。两者都是叶子模块（不回引 core / batch），batch 经它们接入不构成依赖循环。
 import { i_rerunTestFailures } from './test-rerun.mjs';
 import { i_parseTapFailures } from './tap-parse.mjs';
+// BUG-20261215-004 依赖一致性防御预检：项目根实装依赖与锁文件不一致时，发起全量测试与合回前拦下。
+// 叶子模块（不回引 core / batch），接入不构成依赖循环。
+import { i_DEPS_CONSISTENCY_PREFIX, i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
 // core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
 import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
@@ -1513,6 +1516,16 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
   const existing = f_readLoopState(dataDir).fulltestRun;
   if (!force && existing && ['running', 'passed', 'failed'].includes(existing.status)) return existing;
   const projectRoot = i_projectRootOfBoard(dataDir);
+  // BUG-20261215-004：发起项目根全量测试前先核对依赖一致性——实装版本与锁文件声明不一致（含未
+  // 安装）时不拉起测试进程，按既有 start-failed 口径留痕原因（点名包、两个版本与修复命令）；
+  // 一致或项目无清单 / 无锁文件时静默放行（EXPECT-04 / EXPECT-05）。
+  const deps = i_depsConsistencyOf(projectRoot);
+  if (!deps.ok) {
+    const reason = i_depsConsistencyMessage(deps.problems);
+    const record = { status: 'start-failed', startedAt: f_nowIso(), endedAt: f_nowIso(), reason: reason.slice(0, f_REASON_MAX_CHARS) };
+    f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
+    return record;
+  }
   const startedAt = f_nowIso();
   const commit = f_devHeadCommit(projectRoot);
   const running = { status: 'running', commit, startedAt };
@@ -1729,6 +1742,11 @@ export async function i_loopFulltest(dataDir, { result = null, summary = '', by 
   }
   if (rerun) {
     const record = await f_runRoundFullTest(dataDir, { force: true });
+    // BUG-20261215-004：复测被依赖一致性核对拦下时（测试进程未发起），CLI 以失败结束并点名
+    // 四要素；留痕已按 start-failed + reason 记入 loop 状态（loop check 可见）。
+    if (record.status === 'start-failed' && String(record.reason || '').startsWith(i_DEPS_CONSISTENCY_PREFIX)) {
+      throw new i_AtbError(record.reason);
+    }
     return { ok: true, rerun: true, fulltest: f_fulltestView(record), notice: f_fulltestNotice(record) };
   }
   if (result !== 'pass' && result !== 'fail') {

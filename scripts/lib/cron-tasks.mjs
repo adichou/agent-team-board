@@ -40,6 +40,9 @@ import { i_commitItemCreation, i_commitPaths } from './git-flow.mjs';
 import { i_readHolds } from './hold-states.mjs';
 import { i_readConfirms } from './confirm-states.mjs';
 import { i_retryDeferredMergeBack } from './manual-closeout.mjs';
+// BUG-20261215-004 依赖一致性防御预检：定时全量测试在项目根拉起 npm 前核对实装依赖与锁文件。
+// 叶子模块（不回引本模块），接入不构成依赖循环。
+import { i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
 // REQ-20261207-001：追加失败记录自动退回已接受后，开发中的工作区按既有「退回已接受」通道停放
 import { i_parkWorktreeForReturnToAccepted } from './worktree.mjs';
 
@@ -1838,6 +1841,31 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       failures: [], excludedCount: 0,
       bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
       stages,
+    });
+    return;
+  }
+
+  // ── BUG-20261215-004：lint 段执行前先核对项目根依赖一致性——实装版本与锁文件声明不一致
+  // （含未安装）时不拉起任何 npm 进程，按环境级启动失败口径落账（不自动提 Bug），提示点名
+  // 包、两个版本与修复命令；一致或项目无清单 / 无锁文件时静默放行（EXPECT-04 / EXPECT-05）。
+  const deps = i_depsConsistencyOf(projectRoot);
+  if (!deps.ok) {
+    const msg = i_depsConsistencyMessage(deps.problems);
+    const nowIso = new Date().toISOString();
+    const durationMs = Date.now() - startedMs; // 本分支无进程：耗时即核对落账前实际墙钟
+    run.exitCode = null;
+    run.durationMs = durationMs;
+    run.lint = { ok: false, error: msg };
+    run.test = { ran: false, pass: null, fail: null, output: '' };
+    run.summary = msg;
+    stages.lint = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+    stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
+    f_finishRun(dataDir, run.id, {
+      status: 'failed', finishedAt: nowIso, exitCode: null, durationMs,
+      lint: run.lint, test: run.test, summary: run.summary,
+      failures: [], excludedCount: 0, stages, bugError: null,
     });
     return;
   }

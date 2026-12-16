@@ -40,6 +40,9 @@ import { i_commitPaths } from './git-flow.mjs';
 import { i_declaredSwiftTargets, i_declaredTestDirs, i_isTestPath, i_validateCommitSubject } from './commit-store.mjs';
 // REQ-20261211-007 需求特性开关：合回时自动登记 / 移除登记（识别条目 README 的机器标记行）
 import { i_appendFeatureFlag, i_featureFlagMarkOf, i_readFeatureFlagRegistry, i_removeFeatureFlags, i_writeFeatureFlagRegistry } from './feature-flags.mjs';
+// BUG-20261215-004 依赖一致性防御预检：进入合回流程前核对项目根实装依赖与锁文件声明。
+// 叶子模块（不回引本模块），接入不构成依赖循环。
+import { i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
 
 // 已存在的旧版记录创建于 dev，缺少目标字段时保持原交付目标。
 const LEGACY_TARGET = 'dev';
@@ -1485,6 +1488,16 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     if (!rec || !f_isValidWorktreeDir(root, rec)) {
       return f_fail('工作区不存在或已失效，无法合回');
     }
+    // BUG-20261215-004：对将真正执行的合回动作，先核对项目根依赖一致性——实装版本与锁文件声明
+    // 不一致（含未安装）时不合回、不动工作区，按合回失败口径留痕点名提示（包、两个版本与修复
+    // 命令）；一致或项目无清单 / 无锁文件时静默放行（EXPECT-04 / EXPECT-05）。核对放在清理续做
+    // （rec.cleanup）分支之后：该分支是合回已完成后驱动依赖安装 / 复验的续做路径，安装本身就是
+    // 对齐实装与锁文件的手段，前置核对会造成「等安装修好才放行、放行才安装」的死锁（SC-09 形态）。
+    const deps = i_depsConsistencyOf(root);
+    if (!deps.ok) {
+      const reason = i_depsConsistencyMessage(deps.problems);
+      return f_fail(reason, reason);
+    }
     const target = rec.targetBranch || LEGACY_TARGET;
     const ref = `refs/heads/${target}`;
     const checkout = f_targetCheckout(root, target);
@@ -1721,6 +1734,13 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     if (rec?.cleanup) return await f_retryWorktreeCleanupAsync({ dataDir, projectRoot: root, itemId, onStage });
     if (!rec || !f_isValidWorktreeDir(root, rec)) {
       return f_fail('工作区不存在或已失效，无法合回');
+    }
+    // BUG-20261215-004：异步孪生对将真正执行的合回动作同样先核对项目根依赖一致性（与同步版
+    // 同一检查、同一口径、同一位置——清理续做分支之后，避免依赖安装续做被前置核对死锁）。
+    const deps = i_depsConsistencyOf(root);
+    if (!deps.ok) {
+      const reason = i_depsConsistencyMessage(deps.problems);
+      return f_fail(reason, reason);
     }
     const target = rec.targetBranch || LEGACY_TARGET;
     const ref = `refs/heads/${target}`;
