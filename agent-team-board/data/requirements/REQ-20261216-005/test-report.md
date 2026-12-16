@@ -47,8 +47,16 @@ ok 4 - SC-04 设置页V2说明写明Swift栈lint规则库
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T12:30:14.701Z · /Users/adichou/Documents/src/agent-team-board · 2251d663fbb1ba0b8d9d948eb7dd20259a54dc03 · `node --test --test-name-pattern ^(?:SC-01 Swift项目切V2引入代办写明atbSwiftLint|SC-02 Swift项目切V1移除代办写明atbSwiftLint|SC-03 混合栈保存V2草稿四件依赖齐全|SC-04 设置页V2说明写明Swift栈lint规则库)$ scripts/tests/ui/setting/swift-lint-draft-req-20261216-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 Swift项目切V2引入代办写明atbSwiftLint
+ok 2 - SC-02 Swift项目切V1移除代办写明atbSwiftLint
+ok 3 - SC-03 混合栈保存V2草稿四件依赖齐全
+ok 4 - SC-04 设置页V2说明写明Swift栈lint规则库
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-005/1797424100380-a12590d3`。
