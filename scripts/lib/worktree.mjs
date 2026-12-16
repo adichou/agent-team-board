@@ -580,6 +580,13 @@ export function i_saveWorktreeScene({ dataDir, projectRoot, itemId }) {
 // 仓库根第一层文档判定（与 git-flow 收口同口径）：相对仓库根无目录分隔且 .md 结尾。
 const f_isRootLevelDoc = (p) => String(p || '') !== '' && !p.includes('/') && p.toLowerCase().endsWith('.md');
 
+// REQ-20261216-001：产品文档名单——仓库根第一层七类标准键（README/GUIDE/FEATURES/CHANGELOG/
+// AGENTS/DESIGN/LICENSE）及其下划线语言变体 <KEY>_<lang>.md（下划线 + 2–3 字母语言码，KEY 恒
+// 为大写；点号命名如 README.en.md 不是语言变体）。与守卫 scripts/state-guard.mjs 的产品文档
+// 豁免同一份形态（SPEC-01）。
+const f_isProductRootDocName = (p) =>
+  /^(?:README|GUIDE|FEATURES|CHANGELOG|AGENTS|DESIGN|LICENSE)(?:_[A-Za-z]{2,3})?\.md$/.test(String(p || ''));
+
 // REQ-20261213-003：条目 README 的根目录文档登记标记——独占一行、行首允许空白的
 // <!-- atb:root-docs 路径… -->（路径为相对仓库根的根目录 Markdown 文件名，空格分隔）；
 // 正文里嵌在句子中写的同形片段不是整行，不算登记。读工作区里的条目 README（合回时
@@ -712,17 +719,59 @@ function f_keptItemDocCommits(wtPath, target, itemRel, subject) {
   return kept;
 }
 
+// REQ-20261216-001（SPEC-04 / SPEC-05）：区分「Agent 已提交」与「上报时仍未提交」的根第一层
+// 文档路径。上报时（i_report）系统先把工作区未提交改动收编为「chore: 上报前保存现场」提交，
+// 到合回时这些路径已在工作分支上——不能据此认定是 Agent 的合规提交。判定口径：改动范围
+//（regroupBase..HEAD 最终差异）里、上报时快照（reportedDirty）外的根文档，只有出现在非现场
+// 保存提交（Agent 按 SPEC-03 合规提交的过程提交等）里的才算「已提交」，其中产品文档随 doc
+// 组进 dev（提交即视同已登记）；只出现在现场保存提交里的照旧按登记标记决定去留
+//（REQ-20261213-003 既有行为，SPEC-05）。
+function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed }) {
+  const sceneSubject = `chore: 上报前保存现场 ${itemId}`;
+  const commits = []; // 解析期间 [0] 是当前（最新）提交；解析完按时间升序
+  const log = f_gitRaw(wtPath, ['log', '--format=%s%x00', '--name-only', '--no-renames', `${base}..HEAD`]);
+  if (log.status === 0) {
+    for (const line of String(log.stdout || '').split('\n')) {
+      if (!line.includes('\0')) {
+        const t = line.trim();
+        if (t && commits.length) commits[0].paths.push(t);
+        continue;
+      }
+      const [subject] = line.split('\0');
+      commits.unshift({ subject, paths: [] });
+    }
+  }
+  const sceneOnly = new Set();
+  const workPaths = new Set();
+  for (const commit of commits) {
+    const target = commit.subject === sceneSubject ? sceneOnly : workPaths;
+    for (const p of commit.paths) target.add(p);
+  }
+  const dirty = new Set(reportedDirty);
+  const committed = new Set();
+  for (const p of changed) {
+    if (!f_isRootLevelDoc(p) || dirty.has(p)) continue;
+    if (sceneOnly.has(p) && !workPaths.has(p)) continue; // 仅现场保存提交：上报时仍未提交，照旧按登记标记
+    committed.add(p);
+  }
+  return committed;
+}
+
 // 分组（与收口规范一致）：根第一层发布文档带回看板目录不提交；看板数据路径（含本单条目
 // 目录）→ doc；scripts/tests/ 或项目声明 testDirs（REQ-20261203-001，与确认复验同口径）→
 // test；其余 → 业务组。别的条目目录里的改动不卷入本单提交，原样带回看板目录保持未提交（不丢失）。
 // REQ-20261213-003：条目 README 登记标记（f_registeredRootDocsOf）列出的根第一层 Markdown
 // 改动不再带回，改入 doc 组随收口提交；未登记的根文档照旧带回（SPEC-02 登记为唯一开关）。
-function f_groupChangedPaths(projectRoot, itemId, paths, registeredRootDocs = new Set()) {
+// REQ-20261216-001：工作分支上已提交的产品文档（SPEC-01 名单）随收口 doc 组自动进 dev
+//（SPEC-04，提交即视同已登记、不需要预先手写登记标记）；上报时仍未提交的产品文档照旧按
+// 登记标记决定（SPEC-05），非产品文档的根第一层文档照旧不随收口提交。
+function f_groupChangedPaths(projectRoot, itemId, paths, registeredRootDocs = new Set(), committedRootDocs = new Set()) {
   const testDirs = i_declaredTestDirs(projectRoot);
   const groups = { doc: [], test: [], biz: [], rootDocs: [], returned: [] };
   for (const p of paths) {
     if (f_isRootLevelDoc(p)) {
       if (registeredRootDocs.has(p)) { groups.doc.push(p); continue; } // REQ-20261213-003：登记文档随收口提交
+      if (f_isProductRootDocName(p) && committedRootDocs.has(p)) { groups.doc.push(p); continue; } // REQ-20261216-001：已提交产品文档随收口进 dev
       groups.rootDocs.push(p);
       continue;
     }
@@ -1585,7 +1634,10 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     }
     // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
     //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
-    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel));
+    // REQ-20261216-001：工作分支上已提交的产品文档（最终差异里有、上报时未提交快照里没有）
+    // 一并随 doc 组进 dev（提交即视同已登记，SPEC-04）。
+    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel),
+      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }));
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
     checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);
@@ -1829,7 +1881,10 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     }
     // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
     //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
-    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel));
+    // REQ-20261216-001：工作分支上已提交的产品文档（最终差异里有、上报时未提交快照里没有）
+    // 一并随 doc 组进 dev（提交即视同已登记，SPEC-04）。
+    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel),
+      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }));
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
     checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);

@@ -96,6 +96,12 @@ const CLAIM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 // LICENSE.md（单文件类，保留名不可能进 customDocs）与不在清单内的文件不豁免。文件名
 // 大小写敏感（customDocsOf 归一为大写 KEY，publishDocFiles 恒输出大写文件名；小写变体
 // 不匹配不豁免，与既有 README 口径一致）。
+// REQ-20261216-001：产品文档全集并入豁免——七类标准键（README / GUIDE / FEATURES / CHANGELOG /
+// AGENTS / DESIGN / LICENSE）及其语言变体 <KEY>_<lang>.md（下划线 + 2–3 字母语言码，KEY 恒为
+// 大写、文件名大小写敏感）整体按「根第一层纯文档」放行：主仓与独立工作区内无锁可改，主仓
+// 提交通道②同口径扩展到全集；GUIDE 形态只是其既有子集。既有保守边界不变：点号命名
+// （README.en.md 等）不是语言变体，与不在清单内的根第一层文件（如自建 NOTES.md）照旧按
+// 受保护源码处理（SPEC-07）。
 // BUG-20260927-001：豁免发布文档正文引用的仓库内本地图片与文档同为纯资源——写入侧无锁
 // 可改（realpathAncestralHitsPluginRoot 内按「被引用图片集合」判定）、提交侧可随文档一并
 // 入库（pathspecIsReferencedRootDocImage），集合按文档正文静态解析，不入源码 / 看板目录。
@@ -124,9 +130,14 @@ function f_exemptRootDocNames() {
 // 豁免精确到插件根第一层的文档单文件名（REQ-20260923-001 规则 5）；
 // REQ-20261201-008：GUIDE 教程的语言变体 GUIDE_<lang>.md（2–3 字母缩写，与保留名后缀
 // 形态同构）一并豁免——带教程计划的翻译轮要写这些文件。
+// REQ-20261216-001：产品文档全集（七类标准键及其语言变体 <KEY>_<lang>.md，SPEC-01 名单）
+// 整体并入同一豁免——修改侧主仓与工作区无锁可改、提交侧主仓通道②同口径扩展；GUIDE 形态
+// 只是产品文档名单的既有子集，判定合一。
+const PRODUCT_ROOT_DOC_RE = /^(?:README|GUIDE|FEATURES|CHANGELOG|AGENTS|DESIGN|LICENSE)(?:_[A-Za-z]{2,3})?\.md$/;
+
 function f_isExemptRootDocName(name) {
   return typeof name === 'string'
-    && (f_exemptRootDocNames().has(name) || /^GUIDE(?:_[A-Za-z]{2,3})?\.md$/.test(name));
+    && (f_exemptRootDocNames().has(name) || PRODUCT_ROOT_DOC_RE.test(name));
 }
 
 // 归一路径为「插件根内绝对路径 + 相对 posix 路径」：目标已存在直接 realpath；目标不存在
@@ -181,7 +192,8 @@ function f_pluginSourceHitAbsOf(absPath) {
   // 看板数据目录豁免（docs/ 历史前缀 + agent-team-board/ 板根，REQ-20260916-007）
   if (relPosix === 'docs' || relPosix.startsWith('docs/')
     || relPosix === 'agent-team-board' || relPosix.startsWith('agent-team-board/')) return null;
-  // 插件根第一层豁免发布文档（REQ-20260918-002 / REQ-20260923-001），豁免精确到单文件
+  // 插件根第一层豁免发布文档（REQ-20260918-002 / REQ-20260923-001）与产品文档全集
+  // （REQ-20261216-001，f_isExemptRootDocName 判定合一），豁免精确到单文件
   if (relPosix.split('/').length === 1 && f_isExemptRootDocName(relPosix)) return null;
   // BUG-20260927-001：发布文档正文引用的本地图片与文档同为纯资源，无锁写入放行
   if (f_isReferencedRootDocImageRel(relPosix)) return null;
@@ -219,14 +231,15 @@ function f_localImageRefsOf(text) {
 
 // 引用 → 插件根内相对 posix 路径；不是本地图片引用（带 scheme、//、/、# 开头、逃逸插件根、
 // 非图片扩展名、落点在受保护源码目录 / 看板目录）返回 null。
-function f_localImageRefRel(rawRef) {
+// REQ-20261216-001：解析基准可换为独立工作区根（工作区产品文档引用图片同口径），缺省插件根。
+function f_localImageRefRel(rawRef, root = PLUGIN_ROOT) {
   let ref = String(rawRef || '').trim();
   if (!ref) return null;
   try { ref = decodeURIComponent(ref); } catch { ref = String(rawRef || '').trim(); } // 含非法 % 序列：保持未解码原文继续判定
   if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) return null; // https: / data: / mailto: 等带 scheme
   if (ref.startsWith('//') || ref.startsWith('/') || ref.startsWith('#')) return null;
-  const relPosix = path.relative(PLUGIN_ROOT, path.resolve(PLUGIN_ROOT, ref)).split(path.sep).join('/');
-  if (!relPosix || relPosix === '..' || relPosix.startsWith('../')) return null; // 逃逸插件根
+  const relPosix = path.relative(root, path.resolve(root, ref)).split(path.sep).join('/');
+  if (!relPosix || relPosix === '..' || relPosix.startsWith('../')) return null; // 逃逸基准根
   if (!IMAGE_EXT_RE.test(relPosix)) return null; // 仅图片扩展名
   const top = relPosix.split('/')[0];
   if (PROTECTED_DIRS.includes(top) || top === 'agent-team-board') return null; // 源码 / 看板数据不入集合
@@ -237,7 +250,18 @@ let referencedImagesCache = null;
 function f_referencedImageRelSet() {
   if (referencedImagesCache) return referencedImagesCache;
   const rels = new Set();
-  for (const name of f_exemptRootDocNames()) {
+  // REQ-20261216-001：扫描名单跟随产品文档全集——静态豁免名单（标准键 + customDocs）之外，
+  // 把插件根第一层形态命中的产品文档（DESIGN / LICENSE / 各语言变体，变体不做静态枚举、
+  // 按实际存在的文件扫描）一并纳入，文档引用图片通道随名单扩容自动生效。
+  const names = new Set(f_exemptRootDocNames());
+  let rootEntries = [];
+  try {
+    rootEntries = fs.readdirSync(PLUGIN_ROOT, { withFileTypes: true });
+  } catch { rootEntries = []; } // 根目录不可读：按既有静态名单扫描（显式预期失败流程）
+  for (const entry of rootEntries) {
+    if (entry.isFile() && PRODUCT_ROOT_DOC_RE.test(entry.name)) names.add(entry.name);
+  }
+  for (const name of names) {
     let text = '';
     try {
       if (!fs.statSync(path.join(PLUGIN_ROOT, name)).isFile()) continue;
@@ -469,7 +493,7 @@ function f_worktreeSourceHit(hit, absPath) {
   if (rel === 'agent-team-board' || rel.startsWith('agent-team-board/')) return false; // 看板数据（工作区内为条目目录镜像）
   if (rel === 'docs' || rel.startsWith('docs/')) return false;
   const segs = rel.split('/');
-  if (segs.length === 1 && f_isExemptRootDocName(segs[0])) return false; // 根第一层豁免发布文档
+  if (segs.length === 1 && f_isExemptRootDocName(segs[0])) return false; // 根第一层豁免发布文档与产品文档全集（REQ-20261216-001）
   if (f_isReferencedRootDocImageRel(rel)) return false;
   return true;
 }
@@ -1093,6 +1117,74 @@ function f_pathspecIsReferencedRootDocImage(spec, baseDir) {
   return f_isReferencedRootDocImage(path.resolve(baseDir, spec));
 }
 
+// ---------- REQ-20261216-001：独立工作区内的产品文档合规提交通道（SPEC-03 / SPEC-06） ----------
+// 条目独立开发工作区（.git 指针指向本仓库 .git/worktrees/、目录名即条目编号）里，根目录产品
+// 文档改动此前没有任何放行通道（pathspec 归一落点不在插件根，主仓通道②不命中）。新通道按
+// git --only 语义放行（pathspec 限定提交，预先 git add 的其他文件不进该提交，无夹带面），
+// 四条件同时满足：①pathspec 全为该工作区第一层产品文档（SPEC-01 名单）或其正文引用的本地
+// 图片；②提交主题行符合「类型: 描述 单号」提交规范（复用 validateCommitSubject）；③该工作
+// 区所属条目持有未过期认领锁；④命令带 pathspec、无 -a/--amend/-F 等不可静态核验形态
+// （parseCommitArgs 已拦）。工作分支上已提交的产品文档改动随后随收口 doc 组进 dev
+//（lib/worktree.mjs，提交即视同已登记，SPEC-04）。
+
+// 工作区内产品文档正文引用的本地图片集合（相对工作区根）。引用解析与插件根同口径（f_localImageRefRel
+// 换基准根）：仅相对引用、图片扩展名、不入源码 / 看板目录，落点限工作区内。按工作区根缓存；
+// 每次工具调用都是新守卫进程，不跨调用复用旧结果。
+const worktreeDocImageCache = new Map();
+function f_worktreeReferencedImageRelSetOf(wtRoot) {
+  if (worktreeDocImageCache.has(wtRoot)) return worktreeDocImageCache.get(wtRoot);
+  const rels = new Set();
+  let entries = [];
+  try {
+    entries = fs.readdirSync(wtRoot, { withFileTypes: true });
+  } catch { entries = []; } // 工作区不可读：按空集合处理，图片通道落空、文档通道不受影响（显式预期失败流程）
+  for (const entry of entries) {
+    if (!entry.isFile() || !PRODUCT_ROOT_DOC_RE.test(entry.name)) continue;
+    let text = '';
+    try { text = fs.readFileSync(path.join(wtRoot, entry.name), 'utf8'); } catch { continue; } // 单个文档缺失 / 损坏不影响其余
+    for (const raw of f_localImageRefsOf(text)) {
+      const rel = f_localImageRefRel(raw, wtRoot);
+      if (rel) rels.add(rel);
+    }
+  }
+  worktreeDocImageCache.set(wtRoot, rels);
+  return rels;
+}
+
+// SPEC-03 条件①：pathspec 归一后是否为该工作区第一层产品文档或其正文引用的本地图片。
+// 静态口径与主仓通道同一预检（magic 前缀 / glob 元字符直接不过）；子目录路径与逃逸工作区
+//（../ 前缀）不算——产品文档只认工作区第一层（SPEC-06 非第一层路径拦）。
+function f_pathspecIsWorktreeProductDoc(spec, baseDir, hit) {
+  if (!f_pathspecPassesStaticChecks(spec)) return false;
+  let rel;
+  try {
+    rel = path.relative(hit.wtRoot, path.resolve(baseDir, spec)).split(path.sep).join('/');
+  } catch { return false; }
+  if (!rel || rel === '..' || rel.startsWith('../')) return false;
+  const segs = rel.split('/');
+  if (segs.length !== 1) return false; // 仅工作区第一层
+  if (PRODUCT_ROOT_DOC_RE.test(segs[0])) return true;
+  return f_worktreeReferencedImageRelSetOf(hit.wtRoot).has(rel);
+}
+
+// SPEC-03 条件③ / SPEC-06：工作区产品文档提交须持「该工作区所属条目」的未过期认领锁。
+// 返回 null = 锁在效；否则返回拦截原因（点名需该条目的认领锁）。工作区目录名无法归属条目
+// 或 .git 指针损坏时同样拦截（无通道，保守处理）。
+function f_worktreeCommitLockIssue(hit) {
+  if (!hit.itemId) {
+    return `工作区目录无法归属到条目（${hit.wtRoot} 的目录名不是条目编号，或 .git 指针已损坏），` +
+      '工作区内产品文档提交没有可用通道，按受保护处理，请人工核对该目录归属。';
+  }
+  const lockFile = path.join(hit.boardRoot, 'agent-team-board', 'runtime', '.locks', `${hit.itemId}.lock`);
+  let fresh = false;
+  try { fresh = Date.now() - fs.statSync(lockFile).mtimeMs < CLAIM_LOCK_STALE_MS; } catch { fresh = false; }
+  if (!fresh) {
+    return `工作区内提交产品文档须持有该工作区所属条目（${hit.itemId}）的未过期认领锁（${lockFile}）；` +
+      '请先 atb claim 认领本条目再提交，其他条目的认领锁不算数。';
+  }
+  return null;
+}
+
 // 环境变量赋值前缀 token（VAR=…）
 const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
@@ -1236,9 +1328,11 @@ function f_hasStdinShellConsumer(segments) {
 const COMMIT_SCOPE_HINT =
   '看板项目内 Agent 提交通道：①AI 开发到待测试由系统自动提交（run receipt 核验通过后执行，不经 Agent）；' +
   '②文档讨论轮可提交条目目录用户数据（agent-team-board/data/{requirements,bugs}/<条目ID>/ 内，' +
-  '命令带 pathspec 且提交主题含条目编号 REQ-/BUG-）；③插件根第一层发布文档可提交（README/CHANGELOG/' +
-  'FEATURES/AGENTS 与 v.customDocs 清单内自定义文档，及发布文档正文引用的本地图片，' +
-  'pathspec 全为豁免文档或被引用图片，主题须符合「类型: 描述 单号」提交规范）；④其余场景请人工在终端执行 git commit。' +
+  '命令带 pathspec 且提交主题含条目编号 REQ-/BUG-）；③插件根第一层产品文档可提交（README/GUIDE/' +
+  'FEATURES/CHANGELOG/AGENTS/DESIGN/LICENSE 及其语言变体与 v.customDocs 清单内自定义文档，' +
+  '及文档正文引用的本地图片，pathspec 全为产品文档或被引用图片，主题须符合「类型: 描述 单号」提交规范）；' +
+  '④条目独立工作区内可提交本条目产品文档（pathspec 全为该工作区第一层产品文档或其引用图片、' +
+  '主题合规，且须持该条目未过期认领锁）；⑤其余场景请人工在终端执行 git commit。' +
   '源码、runtime 应用数据、status.json、无 pathspec 裸提交与 --amend 等不可静态核验形态不在此列。';
 
 // 从 cwd 向上找看板板根（agent-team-board/，REQ-20260916-007 新布局）；无看板 = 非看板项目，不管辖
@@ -1535,9 +1629,10 @@ if (mode === 'bash') {
             && args.messages.length > 0
             && ITEM_ID_RE.test(args.messages.join('\n'))
             && args.pathspecs.every((spec) => f_pathspecInItemScope(spec, base, boardDir));
-          // 通道 ②（REQ-20260918-002 → REQ-20260923-001 扩展 → BUG-20260927-001 图片随文档）：
-          // pathspec 全为插件根第一层豁免发布文档（README/CHANGELOG/FEATURES/AGENTS +
-          // v.customDocs 清单内自定义文档）或其正文引用的本地图片 + 主题行符合提交规范
+          // 通道 ②（REQ-20260918-002 → REQ-20260923-001 扩展 → BUG-20260927-001 图片随文档 →
+          // REQ-20261216-001 产品文档全集）：pathspec 全为插件根第一层豁免发布文档（README/
+          // CHANGELOG/FEATURES/AGENTS/GUIDE + v.customDocs 清单内自定义文档 + DESIGN/LICENSE/
+          // 各语言变体等产品文档全集）或其正文引用的本地图片 + 主题行符合提交规范
           // 「类型: 描述 单号」（复用 lib/commit-store.mjs validateCommitSubject：五类前缀 /
           // 描述非空 ≤120 字 / 含单号——单号取主题行首个条目编号）。图片落点限「被引用图片
           // 集合」（按文档正文静态解析），源码 / 看板数据不入该集合。
@@ -1551,9 +1646,26 @@ if (mode === 'bash') {
             && i_validateCommitSubject(subjectLine, subjectId[0]) === null
             && args.pathspecs.every((spec) => f_pathspecIsExemptRootDoc(spec, base)
               || f_pathspecIsReferencedRootDocImage(spec, base)); // BUG-20260927-001：文档引用的本地图片
-          const allowed = itemDataOk || docCommitOk;
+          // 通道 ③（REQ-20261216-001）：条目独立工作区内产品文档合规提交——命令工作目录落在
+          // 条目独立开发工作区时（主仓通道②按插件根判定不命中），pathspec 全为该工作区第一层
+          // 产品文档或其引用图片 + 主题合规 + 该条目认领锁在效 + 带 pathspec 四条件同时满足
+          // 放行，提交落工作分支、随收口 doc 组进 dev（提交即视同已登记）。锁不在效时拦截
+          // 原因点名需该条目认领锁（SPEC-06），形态不合规按通用提示拦截。
+          let worktreeDocOk = false;
+          let worktreeDocLockIssue = null;
+          if (!args.blocked && args.pathspecs.length > 0 && subjectId !== null
+            && i_validateCommitSubject(subjectLine, subjectId[0]) === null) {
+            const wtHit = f_worktreeHitOf(base);
+            if (wtHit) {
+              worktreeDocLockIssue = f_worktreeCommitLockIssue(wtHit);
+              if (!worktreeDocLockIssue) {
+                worktreeDocOk = args.pathspecs.every((spec) => f_pathspecIsWorktreeProductDoc(spec, base, wtHit));
+              }
+            }
+          }
+          const allowed = itemDataOk || docCommitOk || worktreeDocOk;
           if (!allowed) {
-            f_deny(`流程外 git commit 已拦截（命令片段：${seg.trim()}）。${COMMIT_SCOPE_HINT}`);
+            f_deny(`流程外 git commit 已拦截（命令片段：${seg.trim()}）。${worktreeDocLockIssue ? worktreeDocLockIssue : ''}${COMMIT_SCOPE_HINT}`);
           }
         }
       }
