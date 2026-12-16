@@ -1088,9 +1088,15 @@ const EN = {
   '工作分支混入了非常规文件（ATB 依赖软链接 node_modules），挡住合回': 'A non-regular file (the ATB node_modules symlink) ended up in the work branch and blocks merge-back',
   '直接重试无效：在条目工作区执行 git rm node_modules 移除误提交的软链接并提交，然后回看板点「重新核验」或「确认并继续」重试合回；依赖由工作区上级目录的链接解析': 'Retrying as-is will not help: run git rm node_modules in the item worktree to remove the mistakenly committed symlink and commit, then use "Re-verify" or "Confirm & continue" on the board to retry merge-back; dependencies resolve through the link one level above the worktree',
   'AI 分析：对已接受条目批量补全文档——需求补 README（描述 + 验收标准；涉及 UI 需含界面展示），Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须提供可交互 ui-demo.html 演示）。派子代理只补文档：条目保持已接受、不写业务源码、未知事实标「待确认」。': 'AI analysis: completes documents of accepted items in bulk — READMEs for requirements (description + acceptance criteria; UI items need an interface demo) and symptoms/repro/expected behavior/acceptance for bugs (UI bugs also need an interactive ui-demo.html). Subagents only touch documents: items stay accepted, business source is untouched, unknown facts are marked "to confirm".',
-  // REQ-20260922-004：AI 分析并行子代理（在途 ≤3）——概况区在途卡片文案
+  // REQ-20260922-004：AI 分析并行子代理——概况区在途卡片文案；
+  // REQ-20261216-003：上限改按任务设置生效值展示（静态「上限 3」词条退役，插值句见 EN_DYNAMIC）
   '在途子代理': 'Active subagents',
-  '并行槽位：同时在途上限 3，超出时 refine next 返回等待回执提示': 'Parallel slots: at most 3 concurrent subagents; when full, refine next returns a wait-for-receipt notice',
+  // REQ-20261216-003：设置页「并发度」配置块（批量任务设置区，AI 分析 / 开发两路 1～10 默认 3）
+  '并发度': 'Concurrency',
+  'AI 分析并发度': 'AI analysis concurrency',
+  'AI 开发并发度': 'AI development concurrency',
+  '同时在途的分析子代理上限（1～10，默认 3）。': 'Max analysis subagents running at once (1–10, default 3).',
+  '同时在途的开发子代理上限（1～10，默认 3）。': 'Max development subagents running at once (1–10, default 3).',
   '点击跳转条目详情': 'Click to open the item details',
   'AI 开发': 'AI development',
   '批量操作': 'Batch actions',
@@ -3115,6 +3121,8 @@ const EN_DYNAMIC = {
   '子代理会话 ◇': 'Subagent session $1',
   // REQ-20260922-004：AI 分析并行在途卡片（概况区）
   '在途子代理 <b>◇</b>/◇': 'Active subagents <b>$1</b>/$2',
+  // REQ-20261216-003：在途卡片悬停说明的上限随任务设置生效值插值（原静态「上限 3」词条退役）
+  '并行槽位：同时在途上限 ◇，超出时 refine next 返回等待回执提示': 'Parallel slots: at most $1 concurrent subagents; when full, refine next returns a wait-for-receipt notice',
   '开始时间 ◇': 'Started at $1',
   '将写入：◇': 'Will write to: $1',
   '将移出 ◇ 个不存在的目录（仅从列表移出，不删除目录与文档，不停止任务；目录恢复后可重新导入）：◇': 'Will remove $1 missing directorie(s) from the list (directories and documents are not deleted; tasks are not stopped; they can be re-imported once restored): $2',

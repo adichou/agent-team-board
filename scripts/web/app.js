@@ -5135,9 +5135,10 @@ function f_renderZcodeBatchPanel() {
 
 
 function f_renderRefinePanel() {
-  // AI 分析并行上限由 action 提供，与服务端规则保持一致。
-  const i_REFINE_PARALLEL_LIMIT = window.ATBActions.app.REFINE_PARALLEL_LIMIT;
+  // REQ-20261216-003：AI 分析并行上限按任务设置「AI 分析并发度」生效值展示——服务端随
+  // /api/refine/current 下发（refineConcurrency），旧缓存无该字段时回退 3，不再用前端写死常量。
   const data = state.refine.data;
+  const i_REFINE_PARALLEL_LIMIT = Number(data && data.refineConcurrency) || 3;
   // REQ-20261201-012（README 界面展示 · 加载中 / 读取失败）：首帧显示「读取中…」、失败显示
   // 「读取失败：原因」+「重试」（f_refineLoopPlaceholderHtml），不再停在「加载中…」。
   if (!data) return f_refineLoopPlaceholderHtml();
@@ -5186,7 +5187,7 @@ function f_renderRefinePanel() {
         <button type="button" class="btn primary" id="refineNext" ${nextDisabled ? `disabled title="${nextTitle}"` : `title="${nextTitle}"`}>启动新一轮</button>
       </div>` : ''}
       ${actives.length ? `
-      <div class="refine-active-head" title="并行槽位：同时在途上限 3，超出时 refine next 返回等待回执提示">在途子代理 <b>${actives.length}</b>/${i_REFINE_PARALLEL_LIMIT}</div>
+      <div class="refine-active-head" title="并行槽位：同时在途上限 ${i_REFINE_PARALLEL_LIMIT}，超出时 refine next 返回等待回执提示">在途子代理 <b>${actives.length}</b>/${i_REFINE_PARALLEL_LIMIT}</div>
       ${activeCardsHtml}
       <section class="meta-grid">
         <div><label>最近回执</label><span class="small" title="${f_esc(String(lastReceipt ? (lastReceipt.summary || lastReceipt.reason || '') : ''))}">${f_esc(f_shortOwner(String(lastReceipt ? (lastReceipt.summary || lastReceipt.reason || '—') : '—')))}</span></div>
@@ -7525,6 +7526,11 @@ document.addEventListener('pointerdown', (e) => {
 
 function f_taskSettingsHtml(ts) {
   const { autoPlan } = f_applicationActions().app.taskSettingsModel(ts);
+  // REQ-20261216-003：并发度配置块——两路 1～10 数字输入，读取取任务设置 concurrency 分区
+  //（服务端恒回归一形态；旧缓存无该分区时回退默认 3）。
+  const conc = (ts && ts.concurrency) || {};
+  const refineLimit = Number.isInteger(conc.refine) ? conc.refine : 3;
+  const developLimit = Number.isInteger(conc.develop) ? conc.develop : 3;
   return `
     <section class="cx-config task-settings">
       <div class="ts-block">
@@ -7532,6 +7538,13 @@ function f_taskSettingsHtml(ts) {
           <input type="checkbox" id="tsAutoPlan" aria-label="完善完成后自动转入计划"${autoPlan ? ' checked' : ''}> 完善完成后自动转入计划
         </label>
         <p class="muted small" style="margin:2px 0 0">开启后完善完成即自动移入计划；默认关闭＝人工移入计划。</p>
+      </div>
+      <div class="ts-block" aria-label="并发度">
+        <h3 style="margin:0 0 4px">并发度</h3>
+        <label class="field-inline">AI 分析并发度 <input type="number" id="tsRefineConcurrency" aria-label="AI 分析并发度" min="1" max="10" step="1" value="${refineLimit}"></label>
+        <p class="muted small" style="margin:2px 0 0">同时在途的分析子代理上限（1～10，默认 3）。</p>
+        <label class="field-inline">AI 开发并发度 <input type="number" id="tsDevelopConcurrency" aria-label="AI 开发并发度" min="1" max="10" step="1" value="${developLimit}"></label>
+        <p class="muted small" style="margin:2px 0 0">同时在途的开发子代理上限（1～10，默认 3）。</p>
       </div>
       <div class="dep-toolbar">
         <button type="button" class="btn primary" id="tsSave">保存</button>
@@ -7881,7 +7894,15 @@ function f_bindSettingsView(view) {
   view.querySelector('#tsRetry')?.addEventListener('click', () => f_renderSettingsView());
   const tsStatus = view.querySelector('#tsStatus'), tsSave = view.querySelector('#tsSave');
   view.querySelector('#tsAutoPlan')?.addEventListener('change', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });
+  // REQ-20261216-003：两路并发度输入共用分区的「保存」与就近状态文字，编辑即提示未保存
+  for (const id of ['#tsRefineConcurrency', '#tsDevelopConcurrency']) {
+    view.querySelector(id)?.addEventListener('input', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });
+  }
   tsSave?.addEventListener('click', () => f_applicationActions().app.saveTaskSettings(view.querySelector('#tsAutoPlan')?.checked,
+    {
+      refine: view.querySelector('#tsRefineConcurrency')?.value,
+      develop: view.querySelector('#tsDevelopConcurrency')?.value,
+    },
     (text) => { if (tsStatus) tsStatus.textContent = text; }, (busy) => { tsSave.disabled = busy; tsSave.textContent = busy ? '保存中…' : '保存'; }));
   // REQ-20261203-001 「测试运行器」分区：编辑未保存提示 + 保存（testing 分区局部提交，失败保留输入可重试）
   const trtStatus = view.querySelector('#trtStatus'), trtSave = view.querySelector('#trtSave');

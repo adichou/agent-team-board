@@ -64,9 +64,14 @@ import { i_ensureWorktreeForClaim, i_parkWorktree, i_readWorktree, i_worktreeIte
 
 const f_REASON_MAX_CHARS = 200;   // fail reason / done summary 上限（与批次回执口径一致）
 const f_RECEIPT_MAX_BYTES = 2048; // 回执/check 协议载荷上限
-// REQ-20260922-004：AI 分析并行子代理上限（同时在途运行数）。固定值口径（README「待确认」默认）：
-// 不在设置「批量任务」分区提供配置项，人工确认后再议；codex 后台执行器不并行化（维持并发 1）。
-export const i_REFINE_PARALLEL_LIMIT = 3;
+// REQ-20261216-003：AI 分析并行子代理上限（同时在途运行数）改为按任务设置「AI 分析并发度」生效
+//（i_refineParallelLimit，缺省 3）；REQ-20260922-004 时代的固定值 3 保留为缺省口径。codex 后台
+// 执行器不并行化（维持并发 1）的口径不变（UC-01 不做）。
+export function i_refineParallelLimit(dataDir) {
+  // 宽松读归一（task-settings 的 concurrency 分区）：未保存 / 损坏形态回默认 3；分析侧没有
+  // 旧通道，无需派发设置回退。
+  return i_loadTaskSettings(dataDir).concurrency.refine;
+}
 // REQ-20261125-005：重新分析期间为条目发放的认领锁过期时间（与开发认领锁同口径 24h）。
 const f_REFINE_ITEM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 
@@ -418,7 +423,7 @@ function f_unfinishedRefineBatches(dataDir) {
       String(a.createdAt || '').localeCompare(String(b.createdAt || '')) ||
       String(a.batchId).localeCompare(String(b.batchId)));
 }
-function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, agent = null, modelSource = null, model = null, level = null, autoPlan = false, atbPath = ATB_PATH }) {
+function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, agent = null, modelSource = null, model = null, level = null, autoPlan = false, atbPath = ATB_PATH, parallelLimit = 3 }) {
   void batchId; // REQ-20260913-003：调度不依赖批次标识，参数仅作兼容
   void agent; // REQ-20260909-011：执行端无关，参数仅作兼容
   void developer; // REQ-20260910-027：开发人员已移除，参数仅作兼容（不再生成会话命名指令）
@@ -431,15 +436,15 @@ function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, ag
   const common = [
     '你是当前项目的 AI 分析调度员，只负责派发与接收短回执。',
     '工作目录规则：子代理领取条目后，先进入领取回执给出的条目工作区（cd <工作区绝对路径>）；文件操作一律使用该工作区下的绝对路径，不要写进主仓；执行 Git、测试等命令时显式指定工作目录。',
-    '在当前项目的 Agent 会话中执行本提示词：可同时展开最多 3 个子代理并行完善，各自领取不同的已接受条目补全文档。',
-    '实时取单：任一子代理回执后立即核对（refine check），在途不足 3 且队列有余即补派下一项（需求优先、最旧优先）；运行中新接受的单立即可领取，无需任何并入操作；实时队列取空即本轮结束。',
+    `在当前项目的 Agent 会话中执行本提示词：可同时展开最多 ${parallelLimit} 个子代理并行完善，各自领取不同的已接受条目补全文档。`,
+    `实时取单：任一子代理回执后立即核对（refine check），在途不足 ${parallelLimit} 且队列有余即补派下一项（需求优先、最旧优先）；运行中新接受的单立即可领取，无需任何并入操作；实时队列取空即本轮结束。`,
     '子代理会话命名统一为：<条目编号>（与主调度会话区分）。',
-    '每个子代理只做一项、只领取一项；同时最多 3 个子代理并行、各自领取不同条目；不要让子代理再派发子代理。',
+    `每个子代理只做一项、只领取一项；同时最多 ${parallelLimit} 个子代理并行、各自领取不同条目；不要让子代理再派发子代理。`,
     'CLI 约定：atb 指 node 运行参数「CLI 入口」给出的命令（下同）。',
     '',
     '子代理流程（每项一个）：',
     '1. 领取：atb refine next --by refine-<序号> --dir <项目根>。若返回 worktree.path，在该目录读取代码、分析、修改用例和验证；条目文档用 itemDir，工作区失效时先恢复。',
-    '   （返回条目、目录、缺失原因；返回 busy（在途已达 3，等待回执）或 stop 时按提示结束本轮，把提示返回主会话）',
+    `   （返回条目、目录、缺失原因；返回 busy（在途已达 ${parallelLimit}，等待回执）或 stop 时按提示结束本轮，把提示返回主会话）`,
     '   领取/回执命令在子代理会话内执行（工作目录用 --dir 指定）。',
     '2. 阅读条目现有说明与项目代码/文档，直接编辑条目目录下的 markdown 补全：',
     '   需求只补 README：描述 + 验收标准；涉及 UI 时须含界面布局、交互行为、状态反馈与界面展示——',
@@ -464,7 +469,7 @@ function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, ag
     '   声明后只挂起当前条目（不占并行名额、不再领取它），队列继续领取后面的条目；人工在看板作答并确认后，该条目优先续跑、答案随续跑回传。',
     i_REFINE_DEMO_PERMIT_LINE,
     '4. 主会话核对：atb refine check --dir <项目根>',
-    '   nextAction=continue 时在途不足 3 且队列有余，补派下一个子代理；needs_attention 时等待在途子代理回执后再核对；stop 时结束。主会话只接收规定的短回执，不复制子代理的完整文档内容。',
+    `   nextAction=continue 时在途不足 ${parallelLimit} 且队列有余，补派下一个子代理；needs_attention 时等待在途子代理回执后再核对；stop 时结束。主会话只接收规定的短回执，不复制子代理的完整文档内容。`,
   ];
   const params = [
     '运行参数（随项目与任务变化，命令占位符以本区实际值为准）：',
@@ -1494,9 +1499,10 @@ export function i_checkRefineLoop(dataDir) {
   } else {
     const busy = new Set([...activeRuns.map((r) => r.itemId), ...heldByItem, ...failedItems]);
     const freeCandidate = i_refineCandidates(dataDir).some((c) => !busy.has(c.id));
-    if (activeRuns.length >= i_REFINE_PARALLEL_LIMIT) {
+    const parallelLimit = i_refineParallelLimit(dataDir); // REQ-20261216-003：按任务设置生效值
+    if (activeRuns.length >= parallelLimit) {
       nextAction = 'needs_attention';
-      notice = `在途已达 ${i_REFINE_PARALLEL_LIMIT}（${activeRuns.map((r) => r.itemId).join('、')}）：等待任一子代理回执并核对后补派`;
+      notice = `在途已达 ${parallelLimit}（${activeRuns.map((r) => r.itemId).join('、')}）：等待任一子代理回执并核对后补派`;
     } else if (freeCandidate) {
       nextAction = 'continue';
     } else if (heldConfirms.length) {
@@ -1553,11 +1559,12 @@ export function i_nextRefineItemLoop(dataDir, { owner = null } = {}) {
     const runs = f_refineLoopRuns(dataDir);
     const activeRuns = runs
       .filter((r) => !f_FINAL_REFINE_PHASES.has(r.phase) && r.phase !== 'interrupted' && !heldByItem.has(r.itemId));
-    if (activeRuns.length >= i_REFINE_PARALLEL_LIMIT) {
+    const parallelLimit = i_refineParallelLimit(dataDir); // REQ-20261216-003：按任务设置生效值
+    if (activeRuns.length >= parallelLimit) {
       return {
         stop: 'busy',
         counts: f_refineLoopCounts(dataDir),
-        notice: `在途已达 ${i_REFINE_PARALLEL_LIMIT}（${activeRuns.map((r) => r.itemId).join('、')}）：等待任一子代理回执并核对（atb refine check）后补派`,
+        notice: `在途已达 ${parallelLimit}（${activeRuns.map((r) => r.itemId).join('、')}）：等待任一子代理回执并核对（atb refine check）后补派`,
       };
     }
     // 本轮已回执失败且未被人工重新接受的条目不再领取（README 待确认第 2 条口径）
@@ -1682,12 +1689,14 @@ export function i_nextRefineItemLoop(dataDir, { owner = null } = {}) {
 }
 
 // 分析 loop 调度提示词（与批次版同一构建，领取即开新一轮，不含批次号）。
+// REQ-20261216-003：并行上限行按任务设置「AI 分析并发度」生效值生成（缺省 3 时输出与旧口径逐字一致）。
 export function i_refineLoopPrompt(dataDir, { projectRoot = null, modelSource = 'follow' } = {}) {
   const root = projectRoot || i_projectRootOfBoard(dataDir);
   return f_buildRefinePrompt({
     projectRoot: root,
     modelSource: modelSource === 'follow' ? 'follow' : (modelSource === 'manual' ? 'manual' : null),
     autoPlan: i_refineAutoPlanOn(dataDir),
+    parallelLimit: i_refineParallelLimit(dataDir),
   });
 }
 

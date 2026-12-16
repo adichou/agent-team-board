@@ -1208,7 +1208,9 @@ export function i_loopNext(dataDir, { owner = null } = {}) {
       return {
         stop: 'busy',
         counts: counts0,
-        notice: `当前执行未收尾：${active.runId}（${active.itemId}，owner ${active.owner}，${active.phase}）。先核对旧子 Agent 是否结束，不得创建第二个实施任务`,
+        // REQ-20261216-003：串行口径下第二个领取被拒的说明补「实施互斥占用」措辞——
+        // 拒绝原因显式指明占用（既有「当前执行未收尾」前缀与护栏用例断言保持不变）
+        notice: `当前执行未收尾：${active.runId}（${active.itemId}，owner ${active.owner}，${active.phase}），实施互斥占用中。先核对旧子 Agent 是否结束，不得创建第二个实施任务`,
       };
     }
     return { stop: 'finished', counts: counts0 };

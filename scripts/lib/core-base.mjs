@@ -183,20 +183,40 @@ export function i_implAttentionError(impl) {
 // runId / itemId），释放与 attention 判定按同一谓词处理两者。并发位登记与容量判断在
 // impl-sem.lock 这把短锁内完成，两个领取同时到达时不会一起挤进最后一个名额。
 const f_DEV_PARALLEL_LIMIT = 3;
+// REQ-20261216-003：开发并发度可配置后的合法上限（任务设置 concurrency.develop 与旧派发设置
+// 通道共用 1～10；f_DEV_PARALLEL_LIMIT 保留为缺省值口径）
+const f_DEV_PARALLEL_MAX = 10;
 const f_IMPL_SEM_STALE_MS = 30_000;
 // 未写运行编号的并发位：领取进程若在登记后崩溃，超过这个时长按失效清理
 const f_IMPL_SLOT_UNSTAMPED_TTL_MS = 60_000;
 const f_implSlotsDir = (dataDir) => path.join(dataDir, 'runtime', '.locks', 'impl-slots');
 const f_implSemLockPath = (dataDir) => path.join(dataDir, 'runtime', '.locks', 'impl-sem.lock');
-// 内部：读派发设置里的开发并发度；未设置、超出 1～3 或读取失败时取上限（缺省 3）。
-export function i_devConcurrency(dataDir) {
+// 私有：读 JSON 设置文件；文件缺失或 JSON 损坏按 null 处理（显式预期失败，不走吞错）。
+function f_readSettingJson(file) {
   try {
-    const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'runtime', 'dispatch', 'settings.json'), 'utf8'));
-    const value = saved && saved.codex ? saved.codex.devConcurrency : null;
-    return Number.isInteger(value) && value >= 1 && value <= f_DEV_PARALLEL_LIMIT ? value : f_DEV_PARALLEL_LIMIT;
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
-    return f_DEV_PARALLEL_LIMIT;
+    return null; // 缺失 / 损坏按「未设置」处理
   }
+}
+// 内部：读开发并发度生效值（REQ-20261216-003）。优先级：
+// ① 任务设置 runtime/tasks/settings.json 的 concurrency.develop（显式保存过的 1～10 整数）；
+// ② 分区在但 develop 损坏（非法形态或越界）→ 按默认 3 回退（不透出脏值）；
+// ③ 任务设置未保存（分区缺失或子键缺失）→ 沿用存量派发设置 codex.devConcurrency（维持现状，
+//    校验上限同步放宽到 10）；两处都未设置按默认 3。
+// 任务设置按原文读取（不读归一形态）：归一读会把缺省透出成已保存 3，无法区分「已保存」与
+// 「未保存」，会悄悄压过②③两段回退链。整数校验口径与 task-settings 的 concurrency 归一一致。
+export function i_devConcurrency(dataDir) {
+  const saved = f_readSettingJson(path.join(dataDir, 'runtime', 'tasks', 'settings.json'));
+  const c = saved && typeof saved.concurrency === 'object' && !Array.isArray(saved.concurrency) ? saved.concurrency : null;
+  if (c) {
+    if (Number.isInteger(c.develop) && c.develop >= 1 && c.develop <= f_DEV_PARALLEL_MAX) return c.develop;
+    if (c.develop !== undefined && c.develop !== null) return f_DEV_PARALLEL_LIMIT; // 分区在但 develop 损坏：回退默认 3
+  }
+  // 未保存：存量派发设置旧值（REQ-20261212-001 引入；上限随 REQ-20261216-003 放宽到 10）
+  const dispatch = f_readSettingJson(path.join(dataDir, 'runtime', 'dispatch', 'settings.json'));
+  const value = dispatch && dispatch.codex ? dispatch.codex.devConcurrency : null;
+  return Number.isInteger(value) && value >= 1 && value <= f_DEV_PARALLEL_MAX ? value : f_DEV_PARALLEL_LIMIT;
 }
 // 私有：全部并发位（含已失效待清理的）。
 function f_readImplSlots(dataDir) {

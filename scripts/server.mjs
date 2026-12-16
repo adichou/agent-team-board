@@ -37,7 +37,7 @@ import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, 
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
 import { i_assertBetaRebuildable, i_assertPlanVersion, i_betaView, i_completeBeta, i_createBetaAdapter, i_fixBetaCapabilities, i_planVersionOf, i_recoverBeta, i_runBetaPush, i_runStorefront, i_storefrontView, i_syncWhatsNewFromChangelog } from './lib/beta-flow.mjs';
 import { i_layoutState, i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
-import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_resetRefineLoop, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
+import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_refineParallelLimit, i_resetRefineLoop, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
 import { i_createSummaryRun, i_finishSummaryRun, i_getSummaryRun, i_latestSummaryRun, i_summaryBrief, i_summaryMarksForVer, i_summaryRunView, i_unfinishedSummaryRuns } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
 import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latestTranslateRun, i_translateBrief, i_translateMarksForVer, i_translateRunView, i_unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
@@ -3503,6 +3503,9 @@ async function f_handleApi(req, res, u, pathname) {
       scheduledRelease: body.scheduledRelease ?? undefined,
       // REQ-20261214-004：V1/V2 模式人工指定值——省略时保留既有值，非法值整体拒绝
       litenvi: body.litenvi ?? undefined,
+      // REQ-20261216-003：并发度分区（AI 分析 / 开发两路 1～10，子键可局部提交）——省略时保留
+      // 既有值，任一路非法由保存层整体拒绝（不产生半截配置，既有分区不受影响）
+      concurrency: body.concurrency ?? undefined,
     });
     // REQ-20261214-004：代办只在「保存了模式」时判定——本次请求携带 litenvi 分区才按保存后的
     // 生效模式对照清单实际做方向判定（需要引入 add / 移除 remove 时带出草稿，看板前端经既有
@@ -3648,7 +3651,10 @@ async function f_handleApi(req, res, u, pathname) {
     // running 同形，无运行时为 null）——AI 分析页签横幅据它显示 / 消失，不再请求定时任务接口；
     // 「没有当前轮」的精简响应同样携带（横幅取数走本接口，不区分有无当前轮）。
     const cronRun = i_cronRunningView(dataDir);
-    if (loopIdle) return f_sendJson(res, 200, { batch: null, stats, cronRun });
+    // REQ-20261216-003：AI 分析并发度生效值随响应下发生命（任务页「在途子代理 X/Y」分母与
+    // 悬停说明按生效值展示，不再用前端写死常量）
+    const refineConcurrency = i_refineParallelLimit(dataDir);
+    if (loopIdle) return f_sendJson(res, 200, { batch: null, stats, cronRun, refineConcurrency });
     const actives = (check.currents || []).map((a) => {
       let title = '';
       try { title = i_readStatus(i_resolveItemDir(dataDir, a.itemId).dir).title; } catch { title = ''; }
@@ -3675,6 +3681,7 @@ async function f_handleApi(req, res, u, pathname) {
       notice: check.notice ?? null,
       stats,
       cronRun,
+      refineConcurrency,
     });
   }
 

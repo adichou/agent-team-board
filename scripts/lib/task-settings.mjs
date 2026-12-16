@@ -9,6 +9,7 @@
 //                develop: { zcode: { source, model, level }, codex: { source, model, level } } },
 //     refine:  { autoPlanAfterDone: false } }                               // 完善流转开关
 //     litenvi: { enabled: true|false|null }                                 // V1/V2 模式人工指定值（REQ-20261214-004；null=跟随项目依赖）
+//     concurrency: { refine: 1~10, develop: 1~10 }                          // AI 分析 / 开发并发度（REQ-20261216-003；默认 3/3）
 // level 缺省值（仅为手动档缺省建议，可改）：完善工作流高智能档（补需求/单说明），开发工作流一般智能档。
 
 import fs from 'litenvi-node/lite-fs.mjs';
@@ -359,6 +360,57 @@ function f_applyLitenviPatch(cur, patchLitenvi) {
   cur.litenvi = { enabled: patchLitenvi.enabled };
 }
 
+// REQ-20261216-003 并发度分区（concurrency）：{ refine: 1~10, develop: 1~10 }，默认 3/3——
+// AI 分析（refine loop 在途子代理上限）与 AI 开发（开发 loop 并发位上限）两路并发度。
+// 读取侧缺省透出 3/3；开发侧「未保存时沿用旧派发设置 codex.devConcurrency」的回退链在
+// i_devConcurrency（core-base）按原文文件实现——本分区的归一读只服务展示与保存合并，
+// 因此保存时缺省形态不回写（见 i_saveTaskSettings 的按需落盘），避免「未保存」被无关
+// 分区保存升格为「已保存缺省」，悄悄丢掉回退链。
+function f_defaultConcurrency() {
+  return { refine: 3, develop: 3 };
+}
+
+// 宽松读归一：只认 1～10 的整数；缺失 / 损坏形态（字符串、小数、0、99 等）一律回默认 3，
+// 不透出脏值、不报错（与 agents / refine 等分区读取口径一致）。
+function f_normalizeConcurrency(saved) {
+  const out = f_defaultConcurrency();
+  const c = saved && typeof saved.concurrency === 'object' && !Array.isArray(saved.concurrency) ? saved.concurrency : null;
+  if (!c) return out;
+  for (const key of ['refine', 'develop']) {
+    const v = c[key];
+    if (Number.isInteger(v) && v >= 1 && v <= 10) out[key] = v;
+  }
+  return out;
+}
+
+// 原文文件里是否已有 concurrency 分区（对象形态，含损坏值也算「保存过」）。
+// 归一读无法区分「已保存缺省 3」与「从未保存」，这里按原文判定是否随保存保値。
+function f_rawHasConcurrency(dataDir) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(f_taskSettingsPath(dataDir), 'utf8'));
+    return Boolean(saved && typeof saved.concurrency === 'object' && !Array.isArray(saved.concurrency));
+  } catch {
+    return false; // 文件缺失或 JSON 损坏：按未保存处理
+  }
+}
+
+// concurrency 保存（REQ-20261216-003）：子键可局部提交（缺省保値——只提交一路时另一路保値，
+// 不回退默认）；任一路的值不是 1～10 的整数（含小数、字符串、0、11 等非法形态）时整体拒绝
+//（不产生半截配置，既有分区不受影响）。
+function f_applyConcurrencyPatch(cur, patchConcurrency) {
+  if (!patchConcurrency || typeof patchConcurrency !== 'object' || Array.isArray(patchConcurrency)) {
+    throw new i_AtbError('concurrency 必须是对象（{ refine?, develop? }）');
+  }
+  for (const key of ['refine', 'develop']) {
+    if (patchConcurrency[key] === undefined) continue;
+    const v = patchConcurrency[key];
+    if (!Number.isInteger(v) || v < 1 || v > 10) {
+      throw new i_AtbError(`concurrency.${key} 必须是 1～10 的整数（AI 并发度，默认 3），得到：${JSON.stringify(v)}`);
+    }
+    cur.concurrency[key] = v;
+  }
+}
+
 // scheduledRelease 保存（REQ-20261210-013）：子键可局部提交（缺省保値）；enabled 必须布尔、
 // intervalWeeks 必须是 1～4 的整数（周期以周为维度，最长 4 周）；非法值整体拒绝（不产生半截
 // 配置，既有分区不受影响——SC-11）。
@@ -511,6 +563,8 @@ function f_defaultSettings() {
     scheduledRelease: f_defaultScheduledRelease(),
     // REQ-20261214-004：V1 / V2 模式分区默认形态——从未人工指定（null=跟随项目依赖推导）
     litenvi: f_defaultLitenvi(),
+    // REQ-20261216-003：并发度分区默认形态——两路均 3（1～10；读取归一详见 f_normalizeConcurrency）
+    concurrency: f_defaultConcurrency(),
   };
 }
 
@@ -569,6 +623,9 @@ export function i_loadTaskSettings(dataDir) {
   // 注意：这里的 litenvi 是本单新语义——只存人工指定值 enabled，与 REQ-20261031-001 时代
   // 按清单推导的旧 litenvi 开关无关；mode / source 由清单推导在 API 层现算，不落盘）
   out.litenvi = f_normalizeLitenvi(saved);
+  // REQ-20261216-003：并发度分区归一读（未保存 / 损坏形态按默认 3/3 透出；开发侧「未保存时
+  // 沿用旧派发设置」的生效值回退链在 i_devConcurrency 按原文实现，这里只管展示与保存合并）
+  out.concurrency = f_normalizeConcurrency(saved);
   // 未知分区（如过渡期残留的 commit / eslint，随 REQ-20261031-001 去配置化下线）
   // 按既有口径忽略：读取不透出、保存不写回
   return out;
@@ -599,6 +656,12 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
     // REQ-20261214-004：V1 / V2 模式分区随既有分区一并保値（合并保存不丢字段）
     litenvi: { ...cur.litenvi },
   };
+  // REQ-20261216-003：并发度分区只在显式提交或存量已保存时随保存落盘（缺省形态不回写）——
+  // 无关分区保存时把缺省 3/3 写进文件，会把「未保存」升格为「已保存缺省」，在 i_devConcurrency
+  // 的回退链里悄悄压过旧派发设置 codex.devConcurrency（SPEC-07 / UC-02 存量兼容）。
+  if (patch.concurrency !== undefined || f_rawHasConcurrency(dataDir)) {
+    next.concurrency = { ...cur.concurrency };
+  }
   if (patch.agents !== undefined) {
     if (!patch.agents || typeof patch.agents !== 'object') throw new i_AtbError('agents 必须是对象');
     for (const kind of f_TASK_KINDS) {
@@ -668,6 +731,9 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
   // REQ-20261214-004：litenvi（V1 / V2 模式人工指定值）局部保存（分区缺省保値；
   // enabled 非布尔且非 null 时整体拒绝，见 f_applyLitenviPatch）
   if (patch.litenvi !== undefined) f_applyLitenviPatch(next, patch.litenvi);
+  // REQ-20261216-003：并发度（AI 分析 / 开发两路 1～10）局部保存（子键缺省保値；任一路非法
+  // 时整体拒绝，见 f_applyConcurrencyPatch）
+  if (patch.concurrency !== undefined) f_applyConcurrencyPatch(next, patch.concurrency);
   fs.mkdirSync(path.dirname(f_taskSettingsPath(dataDir)), { recursive: true });
   i_writeJsonAtomic(f_taskSettingsPath(dataDir), next);
   return next;

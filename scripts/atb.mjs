@@ -25,7 +25,7 @@ import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFro
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit, i_loopMergeback, i_loopFulltest } from './lib/batch.mjs';
-import { i_REFINE_PARALLEL_LIMIT, i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_releaseRefineRun } from './lib/refine-store.mjs';
+import { i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_refineParallelLimit, i_releaseRefineRun } from './lib/refine-store.mjs';
 import { i_effectiveLitenviEnabled } from './lib/litenvi-policy.mjs';
 // 技能统一从 runtime/skills 读取：init / serve / refine next / loop next / loop prompt 先刷新
 // 项目内 agent-team-board/runtime/skills/ 再执行主流程（提示词引用的运行时路径先就位）。
@@ -863,8 +863,9 @@ async function f_main() {
 // ---------- 需求完善（REQ-20260907-003）：refine 子命令 ----------
 
 const REFINE_USAGE = `用法：
-  atb refine next [--by 会话]                   子 Agent 领取一项（并行 ≤3：不同子代理可同时领取不同条目；
-                                               在途已达 3 时返回「等待回执」提示，退出码 0；领取即开新一轮，无需 create）
+  atb refine next [--by 会话]                   子 Agent 领取一项（并行上限按任务设置「AI 分析并发度」，默认 3：
+                                               不同子代理可同时领取不同条目；在途已达上限时返回「等待回执」提示，
+                                               退出码 0；领取即开新一轮，无需 create）
   atb refine done <RUN-ID> --summary <要点>     完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因；
                                                核验通过后系统提交本单文档与登记用例，提交完成才记完善成功）
   atb refine fail <RUN-ID> --reason <短句>      失败回执
@@ -906,7 +907,7 @@ async function f_refineCmd(rest) {
       // REQ-20260922-004：满槽 busy 是预期调度态（等待回执），exit 0 明确提示而非报错中断
       if (r.stop === 'busy') {
         if (jsonOut) { console.log(JSON.stringify(r)); return; }
-        console.log(`= 未派发：在途已达并行上限（${i_REFINE_PARALLEL_LIMIT}），等待任一子代理回执并核对后补派`);
+        console.log(`= 未派发：在途已达并行上限（${i_refineParallelLimit(dataDir)}），等待任一子代理回执并核对后补派`);
         if (r.notice) console.log(`  ${r.notice}`);
         console.log(`  计数：${JSON.stringify(r.counts)}`);
         return;
@@ -1038,10 +1039,10 @@ async function f_refineCmd(rest) {
   if (sub === 'check') {
     const r = i_checkRefineLoop(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    // REQ-20260922-004：在途运行列表（并行 ≤3）
+    // REQ-20260922-004：在途运行列表（并行上限随任务设置「AI 分析并发度」生效值，缺省 3）
     const actives = (r.currents && r.currents.length ? r.currents : []);
     console.log(`AI 分析 loop [${r.status}]  nextAction: ${r.nextAction}`);
-    console.log(`  在途执行：${actives.length}/${i_REFINE_PARALLEL_LIMIT}`);
+    console.log(`  在途执行：${actives.length}/${i_refineParallelLimit(dataDir)}`);
     for (const a of actives) {
       console.log(`  - ${a.itemId}（${a.runId}，owner ${a.owner}，${a.phase}）`);
     }

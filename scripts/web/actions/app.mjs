@@ -1,5 +1,4 @@
 const f_SEARCH_DEBOUNCE_MS = 250;
-const f_REFINE_PARALLEL_LIMIT = 3;
 const CONFIRM_TASK_STAGES = {
   continue: [['verify', '核验'], ['supplement', '补交'], ['test', '测试'], ['restore', '恢复队列']],
   verify: [['verify', '核验'], ['test', '测试']],
@@ -1038,11 +1037,19 @@ function f_createAppActions(components) {
     return window.ATBActions.tasks.cxModelInfo({ state }, modelId); // 模型目录查询归任务域（薄壳）
   }
   // REQ-20261031-001：litenvi 是否引入改由项目清单推导，保存面只剩完善流转开关。
-  async function i_saveTaskSettings(enabled, status, busy) {
+  // REQ-20261216-003：完善流转开关与两路并发度一起提交（concurrency 分区）——数字输入的
+  // 字符串值转数字后提交；空值 / 非法值由服务端整体拒绝，错误就近提示、输入保留可改后重试。
+  async function i_saveTaskSettings(enabled, concurrency, status, busy) {
     const project = state.project, tasks = state.tasks;
     busy(true);
     try {
-      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { refine: { autoPlanAfterDone: !!enabled } });
+      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, {
+        refine: { autoPlanAfterDone: !!enabled },
+        concurrency: {
+          refine: Number(concurrency && concurrency.refine),
+          develop: Number(concurrency && concurrency.develop),
+        },
+      });
       if (state.project !== project || state.tasks !== tasks)
         return;
       status('已保存，仅对后续启动的任务生效');
@@ -2448,4 +2455,4 @@ function f_createAppActions(components) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_appActions = { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REFINE_PARALLEL_LIMIT: f_REFINE_PARALLEL_LIMIT, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions };
+export const i_appActions = { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions };
