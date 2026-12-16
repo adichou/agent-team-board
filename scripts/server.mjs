@@ -3371,6 +3371,10 @@ async function f_handleApi(req, res, u, pathname) {
         interrupted: 0,
         remaining: check.counts.remaining,
         blockedRuns: check.counts.blocked,
+        // BUG-20261217-001：合回计数随核对状态如实下发（README EXPECT-02 / SC-03）——
+        // 只补 counts 内两个数值字段，不追加顶层字段、面板不新增控件。
+        pendingMerge: check.counts.pendingMerge,
+        mergeFailed: check.counts.mergeFailed,
       },
       records: records.records,
       recordsTotal: records.total,

@@ -1347,8 +1347,10 @@ export function i_loopNext(dataDir, { owner = null } = {}) {
   return { stop: 'finished', counts };
 }
 
-// loop 最小核对（主调度入口）：nextAction（continue/stop/needs_attention/mergeback/fulltest）
-// + 在途运行 + 计数 + 合回清单，≤2 KiB。
+// loop 最小核对（数据入口）：nextAction（continue/stop/needs_attention/mergeback/fulltest）
+// + 在途运行 + 计数 + 合回清单，永远返回完整状态（BUG-20261217-001：本函数不再做整体字节
+// 检查——命令行输出的 2048 字节协议上限由 i_checkLoopCli 的裁剪层承担，面板读取、开新一轮、
+// 全局简报三条看板通道拿完整状态，不再被字节错误拦下）。
 // REQ-20261212-001：并发度 = 1 保持现行口径（任何在途运行都需人工核对）；并发度 > 1 时正常在途
 //（running / 已上报待合回）不触发 needs_attention，由 currents 呈现，只有未认领的预留运行与
 // 异常相位才待核对；在途清零、无活跃分析且有待合回时给出 mergeback，合回完成后进入 fulltest。
@@ -1463,11 +1465,66 @@ export function i_checkLoop(dataDir) {
       : {}),
     notice: notice || undefined,
   };
-  const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
-  if (bytes > f_CHECK_MAX_BYTES) {
-    throw new i_AtbError(`核对响应超过 ${f_CHECK_MAX_BYTES} 字节（${bytes}）：请检查 notice 长度`);
-  }
   return payload;
+}
+
+// 私有（BUG-20261217-001）：按 UTF-8 字节数截断字符串（按码点截，不截半个多字节字符）。
+function f_truncateUtf8(text, maxBytes) {
+  const s = String(text);
+  if (Buffer.byteLength(s, 'utf8') <= maxBytes) return s;
+  let out = '';
+  for (const ch of s) {
+    if (Buffer.byteLength(out + ch, 'utf8') > maxBytes) break;
+    out += ch;
+  }
+  return out;
+}
+
+// 命令行核对输出的裁剪入口（BUG-20261217-001）：仅 atb loop check 使用——给调度子代理的核对
+// 输出有 2048 字节协议上限（f_CHECK_MAX_BYTES），数据函数 i_checkLoop 永远完整，超限时由本
+// 入口在输出副本上按固定优先级裁剪：① 去掉合回清单每条的失败原因 → ② notice 截断（保头、
+// 省略号衔接）→ ③ 从队尾减少合回清单条数 → ④ 整段去掉合回清单；极端情况兜底「保字段、去
+// 内容」。实际展示条数少于全部合回运行条数（counts.pendingMerge + counts.mergeFailed，含
+// f_mergeQueueView 固有 20 条上限截掉的部分）时，以 mergeQueueNote 字段注明「另有 N 条」；
+// 未超限时原样返回，不裁剪、不注明、不下发注明字段。裁剪只发生在本函数内，不写回任何账本。
+export function i_checkLoopCli(dataDir) {
+  const payload = i_checkLoop(dataDir);
+  if (Buffer.byteLength(JSON.stringify(payload), 'utf8') <= f_CHECK_MAX_BYTES) return payload;
+  const out = {
+    ...payload,
+    mergeQueue: Array.isArray(payload.mergeQueue)
+      ? payload.mergeQueue.map((e) => ({ ...e }))
+      : payload.mergeQueue,
+  };
+  const total = (payload.counts?.pendingMerge ?? 0) + (payload.counts?.mergeFailed ?? 0);
+  const fit = () => Buffer.byteLength(JSON.stringify(out), 'utf8') <= f_CHECK_MAX_BYTES;
+  const note = () => {
+    const shown = Array.isArray(out.mergeQueue) ? out.mergeQueue.length : 0;
+    if (shown < total) out.mergeQueueNote = `另有 ${total - shown} 条`;
+    else delete out.mergeQueueNote;
+  };
+  if (Array.isArray(out.mergeQueue)) {
+    out.mergeQueue = out.mergeQueue.map(({ reason, ...rest }) => rest);
+    note();
+  }
+  if (!fit() && typeof out.notice === 'string' && out.notice) {
+    const over = Buffer.byteLength(JSON.stringify(out), 'utf8') - f_CHECK_MAX_BYTES;
+    const head = f_truncateUtf8(out.notice, Math.max(0, Buffer.byteLength(out.notice, 'utf8') - over - 3));
+    if (head) out.notice = `${head}…`;
+    else delete out.notice;
+  }
+  if (!fit() && Array.isArray(out.mergeQueue)) {
+    while (out.mergeQueue.length && !fit()) out.mergeQueue.pop();
+    if (!out.mergeQueue.length) delete out.mergeQueue;
+    note();
+  }
+  if (!fit()) {
+    delete out.notice;
+    delete out.fulltest;
+    out.currents = [];
+    out.current = null;
+  }
+  return out;
 }
 
 // 私有（REQ-20261212-001）：串行合回逐条处理——与上报即合回同一条收口合回路径。先按回执口径

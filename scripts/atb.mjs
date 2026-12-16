@@ -26,7 +26,7 @@ import { i_migrateLegacyMergedItems } from './lib/merged-status.mjs';
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
-import { i_finishRun, i_loopAbort, i_loopResume, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit, i_loopMergeback, i_loopFulltest } from './lib/batch.mjs';
+import { i_finishRun, i_loopAbort, i_loopResume, i_loopNext, i_loopPrompt, i_checkLoopCli, i_releaseReservation, i_retryAutoCommit, i_loopMergeback, i_loopFulltest } from './lib/batch.mjs';
 import { i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_refineParallelLimit, i_releaseRefineRun } from './lib/refine-store.mjs';
 import { i_effectiveLitenviEnabled } from './lib/litenvi-policy.mjs';
 // 技能统一从 runtime/skills 读取：init / serve / refine next / loop next / loop prompt 先刷新
@@ -2031,7 +2031,9 @@ async function f_loopCmd(rest) {
   }
 
   if (sub === 'check') {
-    const r = i_checkLoop(dataDir);
+    // BUG-20261217-001：核对输出走裁剪入口（i_checkLoopCli）——数据永远完整，超限只在命令行
+    // 输出层裁剪并注明「另有 N 条」；--json 与文本两种输出取同一份裁剪结果。
+    const r = i_checkLoopCli(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`AI 开发 loop [${r.status}]  nextAction: ${r.nextAction}`);
     console.log(`  在途执行：${r.currents && r.currents.length ? r.currents.map((c) => `${c.itemId}（${c.runId}，owner ${c.owner}，${c.phase}）`).join('；') : '—'}`);
@@ -2040,6 +2042,7 @@ async function f_loopCmd(rest) {
       console.log('  合回清单：');
       for (const e of r.mergeQueue) console.log(`    · ${e.itemId}（${e.runId}，owner ${e.owner}）${e.state}${e.reason ? `：${e.reason}` : ''}`);
     }
+    if (r.mergeQueueNote) console.log(`  合回清单${r.mergeQueueNote}`);
     if (r.notice) console.log(`  ${r.notice}`);
     return;
   }
