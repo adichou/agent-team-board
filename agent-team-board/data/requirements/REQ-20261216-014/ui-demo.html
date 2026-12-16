@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261216-014 变更记录 markdown 渲染演示</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2328; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: #59636e; font-size: 13px; margin: 0 0 16px; max-width: 860px; line-height: 1.6; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .controls button, .mode button { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid #d1d9e0; border-radius: 6px; background: #fff; cursor: pointer; color: #1f2328; }
+  .controls button.active, .mode button.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .mode { margin-bottom: 14px; font-size: 13px; color: #59636e; }
+  .mode button { margin-left: 6px; }
+  .card { background: #fff; border: 1px solid #d1d9e0; border-radius: 8px; padding: 16px 18px; max-width: 860px; }
+  .card h4 { margin: 0 0 4px; font-size: 14px; }
+  .card .note { color: #59636e; font-size: 12px; margin: 0 0 10px; }
+  .bld-changelog-quote { border: 1px solid #e7ebef; border-radius: 6px; padding: 10px 14px; background: #fafbfc; }
+  pre.bld-changelog-quote { white-space: pre-wrap; word-break: break-word; font-size: 12px; color: #444; margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  div.bld-changelog-quote { font-size: 13px; line-height: 1.6; margin: 0; }
+  div.bld-changelog-quote h2 { font-size: 15px; margin: 2px 0 8px; } /* 引用块内标题适当缩小，不改语义 */
+  div.bld-changelog-quote p { margin: 6px 0; }
+  div.bld-changelog-quote ul { margin: 6px 0; padding-left: 20px; }
+  div.bld-changelog-quote code { background: #eff1f3; border-radius: 4px; padding: 1px 5px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  div.bld-changelog-quote a { color: #1f6feb; }
+  .muted { color: #59636e; }
+  .err { color: #cf222e; }
+  .legend { max-width: 860px; margin-top: 14px; font-size: 12px; color: #59636e; line-height: 1.7; }
+</style>
+</head>
+<body>
+  <h1>REQ-20261216-014 发布版本中的变更记录要支持 markdown 渲染</h1>
+  <p class="sub">界面演示：版本计划 → 「基本信息」页签 → 变更记录区块。上方按钮切换示例内容，下方按钮对照「现状（纯文本引用）」与「目标（markdown 渲染）」。演示中的 markdown 转换为示意实现；产品实现将沿用看板既有管线（marked 解析 + f_sanitizeHtml 净化，见 scripts/web/app.js），不在页面里新造解析器。</p>
+
+  <div class="controls" id="samples"></div>
+  <div class="mode">展示形态：
+    <button id="modeRaw" type="button">现状：纯文本引用</button>
+    <button id="modeMd" type="button">目标：markdown 渲染</button>
+  </div>
+
+  <div class="card">
+    <h4>变更记录（来自 CHANGELOG.md · 2.0.2）</h4>
+    <p class="note">本页签只做引用展示，不提供编辑；变更记录由发布检查需求在 CHANGELOG.md 中按版本号生成。</p>
+    <div id="body"></div>
+  </div>
+
+  <p class="legend">
+    覆盖状态说明：<br>
+    ① 正常变更记录——渲染后的标题 / 粗体 / 行内代码 / 链接 / 列表（SPEC-01）；切到「现状」可看到同样的内容显示为带 ** 与 ## 的源码（本单要解决的痛点）。<br>
+    ② 注入净化示例——script 元素整体剥离（不执行、源码不显示）、onmouseover 等事件属性被剥离、普通 HTML（&lt;b&gt;）保留展示（SPEC-02）。<br>
+    ③ 未生成空态 / ④ 读取失败 / ⑤ 读取中——三个既有状态文案与行为保持不变（SPEC-03）。
+  </p>
+
+<script>
+'use strict';
+// 示例数据：kind=md 为 CHANGELOG 段原文；empty / error / loading 为服务端空态、失败与加载形态。
+const SAMPLES = [
+  { key: 'normal', label: '① 正常变更记录', kind: 'md',
+    raw: '## 2.0.2 示例版本\n\n本版包含**重点修复**与 `atb report` 改进，详见[发布说明](https://example.com/release)。\n\n- 修复示例问题一\n- 修复示例问题二\n- 发布流程说明见 [GUIDE](https://example.com/guide)' },
+  { key: 'inject', label: '② 注入净化示例', kind: 'md',
+    raw: '## 2.0.2 注入净化示例\n\n<script>alert("不应执行")<\/script>\n\n<b onmouseover="alert(1)">提醒事项</b> 与**粗体**混排展示。\n\n- 正常条目' },
+  { key: 'empty', label: '③ 未生成空态', kind: 'empty' },
+  { key: 'error', label: '④ 读取失败', kind: 'error' },
+  { key: 'loading', label: '⑤ 读取中', kind: 'loading' },
+];
+
+// 与看板同口径的轻量净化：剥离 script 元素与 on* 事件属性（scripts/web/app.js f_sanitizeHtml）。
+function sanitizeHtml(html) {
+  return html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// 示意版 markdown → HTML：标题 / 行内代码 / 粗体 / 链接 / 无序列表 / 段落；原始 HTML 穿透后
+// 净化（与 marked 行为同向）。仅用于演示观感，产品实现走既有 marked 管线，不以此为准。
+function mdToHtml(md) {
+  const lines = String(md).split('\n');
+  const out = [];
+  let inList = false;
+  const inline = (s) => {
+    let t = s;
+    t = t.replace(/`([^`]+)`/g, (_, code) => '<code>' + escHtml(code) + '</code>');
+    t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, url) => '<a href="' + escHtml(url) + '">' + escHtml(text) + '</a>');
+    return t;
+  };
+  for (const line of lines) {
+    const li = line.match(/^\s*-\s+(.*)$/);
+    if (li) {
+      if (!inList) { out.push('<ul>'); inList = true; }
+      out.push('<li>' + inline(li[1]) + '</li>');
+      continue;
+    }
+    if (inList) { out.push('</ul>'); inList = false; }
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) out.push('<h' + h[1].length + '>' + inline(h[2]) + '</h' + h[1].length + '>');
+    else if (line.trim() !== '') out.push('<p>' + inline(line) + '</p>');
+  }
+  if (inList) out.push('</ul>');
+  return sanitizeHtml(out.join('\n'));
+}
+
+const bodyEl = document.getElementById('body');
+const sampleNav = document.getElementById('samples');
+const modeRawBtn = document.getElementById('modeRaw');
+const modeMdBtn = document.getElementById('modeMd');
+let current = SAMPLES[0];
+let mode = 'md';
+
+function render() {
+  for (const btn of sampleNav.querySelectorAll('button')) {
+    btn.classList.toggle('active', btn.dataset.key === current.key);
+  }
+  modeRawBtn.classList.toggle('active', mode === 'raw');
+  modeMdBtn.classList.toggle('active', mode === 'md');
+  if (current.kind === 'empty') { bodyEl.innerHTML = '<p class="muted" role="status">变更记录尚未生成</p>'; return; }
+  if (current.kind === 'error') { bodyEl.innerHTML = '<p class="err" role="alert">变更记录读取失败：示例注入的读取失败（重试按钮在真实页面）</p>'; return; }
+  if (current.kind === 'loading') { bodyEl.innerHTML = '<p class="muted" role="status">正在读取变更记录…</p>'; return; }
+  bodyEl.innerHTML = '';
+  if (mode === 'raw') {
+    const pre = document.createElement('pre');
+    pre.className = 'bld-changelog-quote';
+    pre.textContent = current.raw; // 现状：整块转义纯文本
+    bodyEl.appendChild(pre);
+    return;
+  }
+  const div = document.createElement('div');
+  div.className = 'bld-changelog-quote';
+  div.innerHTML = mdToHtml(current.raw); // 目标：先解析后净化
+  bodyEl.appendChild(div);
+}
+
+for (const sample of SAMPLES) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.dataset.key = sample.key;
+  btn.textContent = sample.label;
+  btn.addEventListener('click', () => { current = sample; render(); });
+  sampleNav.appendChild(btn);
+}
+modeRawBtn.addEventListener('click', () => { mode = 'raw'; render(); });
+modeMdBtn.addEventListener('click', () => { mode = 'md'; render(); });
+render();
+</script>
+</body>
+</html>
