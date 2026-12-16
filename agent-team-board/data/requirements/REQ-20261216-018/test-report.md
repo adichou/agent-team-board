@@ -79,8 +79,35 @@ ok 5 - SC-18 面板空态与手填路径的未入库标注
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T19:02:16.969Z · /Users/adichou/Documents/src/agent-team-board · 67ad07bdf18d6d74f15fda70cb660ef1bc4022b3 · `node --test --test-name-pattern ^(?:SC-01 三来源合并且用户分类优先|SC-08 多栈并存时两种默认规则都适用|SC-02 JS 默认规则读 bin main exports 与配置名单|SC-03 JS 文档优先取 files 里的 Markdown|SC-04 无 files 文档时回退 npm 默认与七类文档名|SC-05 SwiftPM 默认规则读目标目录与库产品|SC-06 声明 atb-lintest 时 lint 配置计入配置变更|SC-07 未声明 atb-lintest 时 lint 配置不进配置变更|SC-11 补充声明校验与未入库路径标注|SC-12 补充跨版本沿用、改判与移出|SC-09 未识别技术栈时如实提示并只列手动添加|SC-13 旧白名单路径不再默认归类|SC-10 清单解析失败时规则不生效并保留手动结果)$ scripts/tests/ui/build/release-diff-rules-req-20261216-018.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 三来源合并且用户分类优先
+ok 2 - SC-02 JS 默认规则读 bin main exports 与配置名单
+ok 3 - SC-03 JS 文档优先取 files 里的 Markdown
+ok 4 - SC-04 无 files 文档时回退 npm 默认与七类文档名
+ok 5 - SC-05 SwiftPM 默认规则读目标目录与库产品
+ok 6 - SC-06 声明 atb-lintest 时 lint 配置计入配置变更
+ok 7 - SC-07 未声明 atb-lintest 时 lint 配置不进配置变更
+ok 8 - SC-08 多栈并存时两种默认规则都适用
+ok 9 - SC-09 未识别技术栈时如实提示并只列手动添加
+ok 10 - SC-10 清单解析失败时规则不生效并保留手动结果
+ok 11 - SC-11 补充声明校验与未入库路径标注
+ok 12 - SC-12 补充跨版本沿用、改判与移出
+ok 13 - SC-13 旧白名单路径不再默认归类
+````
+
+- 2026-12-16T19:02:19.160Z · /Users/adichou/Documents/src/agent-team-board · 67ad07bdf18d6d74f15fda70cb660ef1bc4022b3 · `node --test --test-name-pattern ^(?:SC-14 添加文件面板勾选候选并添加到指定分组|SC-15 分组旁加号预选该组分类|SC-18 面板空态与手填路径的未入库标注|SC-16 补充标记悬停说明与行上移出|SC-17 未识别技术栈时页签顶部提示)$ scripts/tests/ui/build/release-diff-add-files-req-20261216-018.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-14 添加文件面板勾选候选并添加到指定分组
+ok 2 - SC-15 分组旁加号预选该组分类
+ok 3 - SC-16 补充标记悬停说明与行上移出
+ok 4 - SC-17 未识别技术栈时页签顶部提示
+ok 5 - SC-18 面板空态与手填路径的未入库标注
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-018/1797447646290-d490957b`。
