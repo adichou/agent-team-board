@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261216-017 清单对比「复制分析提示词」界面演示</title>
+<style>
+  :root { --bd:#d9dce3; --muted:#6b7280; --red:#c2372c; --green:#1a7f37; --bg:#f6f7f9; --blue:#2563eb; }
+  * { box-sizing:border-box; }
+  body { font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; margin:0; background:var(--bg); color:#1f2328; }
+  header { background:#fff; border-bottom:1px solid var(--bd); padding:12px 20px; }
+  header h1 { font-size:16px; margin:0 0 4px; }
+  header p { margin:0; color:var(--muted); font-size:12px; }
+  main { max-width:960px; margin:16px auto; padding:0 16px 40px; }
+  .note { background:#fff8e6; border:1px solid #eedc9a; border-radius:6px; padding:8px 12px; font-size:12px; color:#7a5b00; margin-bottom:14px; }
+  /* 演示控制区 */
+  .ctrl { background:#fff; border:1px solid var(--bd); border-radius:6px; padding:10px 14px; margin-bottom:14px; font-size:13px; display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; }
+  .ctrl label { display:inline-flex; gap:6px; align-items:center; cursor:pointer; }
+  /* 版本计划面板骨架（对齐生产 build 视图） */
+  .panel { background:#fff; border:1px solid var(--bd); border-radius:0 8px 8px 8px; padding:16px 20px 24px; }
+  .detail-head { display:flex; justify-content:space-between; border-bottom:1px solid var(--bd); padding-bottom:8px; margin-bottom:10px; }
+  .detail-head h3 { margin:0; font-size:14px; }
+  .chip { border-radius:10px; padding:1px 10px; font-size:12px; background:#eef2f7; color:var(--muted); }
+  .chip.ok { background:#e6f4ea; color:var(--green); }
+  .step-tabs { display:flex; gap:4px; border-bottom:1px solid var(--bd); margin:0 -20px 14px; padding:0 12px; background:#fbfbfc; }
+  .step-tab { border:none; background:none; padding:10px 14px; cursor:pointer; font-size:13px; color:var(--muted); border-bottom:2px solid transparent; }
+  .step-tab.active { color:#1f2328; font-weight:600; border-bottom-color:var(--blue); }
+  /* 清单对比页签 */
+  .diff-head { display:flex; align-items:flex-start; gap:12px; }
+  .diff-head .lead { flex:1; }
+  .muted { color:var(--muted); } .small { font-size:12px; }
+  button.btn { border:1px solid var(--bd); background:#fff; border-radius:6px; padding:5px 12px; cursor:pointer; font-size:13px; white-space:nowrap; }
+  button.btn:disabled { opacity:.5; cursor:not-allowed; }
+  .prompt-status { font-size:12px; margin-left:8px; }
+  .prompt-status.ok { color:var(--green); }
+  .prompt-status.err { color:var(--red); }
+  .diff-group { margin-top:14px; }
+  .diff-group h4 { margin:0 0 4px; font-size:13px; }
+  .diff-row { display:flex; gap:10px; padding:5px 8px; border-radius:4px; align-items:baseline; cursor:pointer; }
+  .diff-row:hover { background:#f0f4ff; }
+  .diff-row .badge { font-weight:700; width:16px; display:inline-block; }
+  .badge.M { color:var(--blue); } .badge.A { color:var(--green); } .badge.D { color:var(--red); }
+  .diff-row code { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
+  .diff-empty { color:var(--muted); font-size:12px; margin:2px 0 0; }
+  /* 提示词预览 */
+  .prompt-view { border:1px solid var(--bd); border-radius:6px; background:#fafafa; padding:10px 12px; margin-top:12px; font-family:ui-monospace,Menlo,monospace; font-size:12px; white-space:pre-wrap; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>REQ-20261216-017 清单对比「复制分析提示词」界面演示</h1>
+  <p>演示按钮的四种状态与提示词样例；剪贴板写入在演示里用页面预览代替（真实产品写入系统剪贴板）。</p>
+</header>
+<main>
+  <div class="note">演示骨架对齐生产「发布模块 → 版本计划 → ②清单对比」页签；真实实现位于 scripts/web/build.js，本页只表达规格口径。</div>
+
+  <div class="ctrl">
+    <strong>演示控制</strong>
+    <label><input type="radio" name="scene" value="ready" checked> 正常（三类有变更）</label>
+    <label><input type="radio" name="scene" value="empty"> 三类全空</label>
+    <label><input type="radio" name="scene" value="published"> 已发布版本</label>
+    <label><input type="radio" name="scene" value="clipfail"> 剪贴板失败（演示复制失败反馈）</label>
+  </div>
+
+  <div class="panel">
+    <div class="detail-head">
+      <h3>BLD-20261216-001 · 2.0.3 <span class="chip" id="verChip">草稿</span></h3>
+      <span class="muted small">更新 2026-12-16 19:20 · 3 个关联单</span>
+    </div>
+    <div class="step-tabs">
+      <button type="button" class="step-tab">基本信息</button>
+      <button type="button" class="step-tab active">清单对比</button>
+      <button type="button" class="step-tab">发布</button>
+      <button type="button" class="step-tab">需求和 Bug</button>
+    </div>
+
+    <div class="diff-head">
+      <p class="lead muted small">以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点开一行在面板内看具体内容差异。</p>
+      <div>
+        <button type="button" class="btn" id="copyBtn" title="生成并发送一段提示词给 AI Agent：分析本版变更详情、用户影响与来源需求">复制分析提示词</button><span class="prompt-status" id="promptStatus" role="status"></span>
+      </div>
+    </div>
+
+    <div class="diff-group" id="groupConfig">
+      <h4>配置变更（1）</h4>
+      <div class="diff-row"><span class="badge M">M</span><code>package.json</code><span class="muted small">修改</span></div>
+    </div>
+    <div class="diff-group" id="groupApi">
+      <h4>公开接口变更（1）</h4>
+      <div class="diff-row"><span class="badge A">A</span><code>commands/release.md</code><span class="muted small">新增</span></div>
+    </div>
+    <div class="diff-group" id="groupDocs">
+      <h4>产品文档变更（2）</h4>
+      <div class="diff-row"><span class="badge M">M</span><code>README.md</code><span class="muted small">修改</span></div>
+      <div class="diff-row"><span class="badge D">D</span><code>CHANGELOG.md</code><span class="muted small">删除</span></div>
+    </div>
+
+    <pre class="prompt-view" id="promptView"></pre>
+  </div>
+</main>
+<script>
+'use strict';
+// 提示词样例：与服务端将生成的 SPEC-02 六要素一致（演示文案，实际内容由服务端按真实数据生成）。
+var PROMPT_SAMPLE = [
+  '你是资深发布评审。请只做分析，不修改任何代码、不执行任何写操作、不提交。',
+  '',
+  '项目根：/Users/adichou/Documents/src/agent-team-board',
+  '版本计划：BLD-20261216-001（版本号 2.0.3）',
+  '对比基准：main（比较 dev 相对 main 的新增 / 修改 / 删除，只含要随本次构建发布的文件）',
+  '',
+  '## 本次发布文件清单',
+  '配置变更：',
+  '- M package.json（修改）',
+  '公开接口变更：',
+  '- A commands/release.md（新增）',
+  '产品文档变更：',
+  '- M README.md（修改）',
+  '- D CHANGELOG.md（删除）',
+  '',
+  '## 请完成三项分析',
+  '1. 变更详情：逐文件说明改了什么。可运行 git diff main..dev -- <路径> 查看具体差异。',
+  '2. 用户影响：评估每项变更对应用用户的影响（行为变化、兼容性、需要留意的点）。',
+  '3. 来源需求：追溯每项变更来自哪个需求或 Bug。提交主题含 REQ-/BUG- 单号：用 git log main..dev --oneline 比对提交主题，可用 atb commit which <hash> 反查。',
+  '版本计划关联条目（溯源起点）：REQ-20261216-012 统一接入 ATB 各测试场景的 Swift V1/V2 执行与覆盖率；REQ-20261216-008 测试源文件按技术栈编写。',
+  '',
+  '## 输出要求',
+  '按三节输出：一、变更详情；二、用户影响；三、来源需求。每节给出结论与依据。',
+].join('\n');
+
+var btn = document.getElementById('copyBtn');
+var status = document.getElementById('promptStatus');
+var view = document.getElementById('promptView');
+
+// 演示数据：三类清单（正常场景）；空场景三类全部替换为「无变更」。
+var GROUPS = [
+  { el: 'groupConfig', title: '配置变更（1）', rows: [['M', 'package.json', '修改']] },
+  { el: 'groupApi', title: '公开接口变更（1）', rows: [['A', 'commands/release.md', '新增']] },
+  { el: 'groupDocs', title: '产品文档变更（2）', rows: [['M', 'README.md', '修改'], ['D', 'CHANGELOG.md', '删除']] },
+];
+
+function scene() {
+  return document.querySelector('input[name="scene"]:checked').value;
+}
+
+function applyScene() {
+  var s = scene();
+  var empty = s === 'empty';
+  status.textContent = '';
+  status.className = 'prompt-status';
+  view.style.display = 'none';
+  var chip = document.getElementById('verChip');
+  chip.textContent = s === 'published' ? '已发布' : '草稿';
+  chip.className = 'chip' + (s === 'published' ? ' ok' : '');
+  for (var g of GROUPS) {
+    var box = document.getElementById(g.el);
+    var html = '<h4>' + (empty ? g.title.replace(/\(\d+\)$/, '（0）') : g.title) + '</h4>';
+    var rows = empty ? [] : g.rows;
+    for (var row of rows) {
+      html += '<div class="diff-row"><span class="badge ' + row[0] + '">' + row[0] + '</span><code>' + row[1] + '</code><span class="muted small">' + row[2] + '</span></div>';
+    }
+    if (!rows.length) html += '<p class="diff-empty">无变更</p>';
+    box.innerHTML = html;
+  }
+  if (s === 'empty') {
+    btn.disabled = true;
+    btn.title = '无变更，无需分析';
+  } else if (s === 'published') {
+    btn.disabled = true;
+    btn.title = '已发布，版本计划仅可查看；如需调整请新建版本';
+  } else {
+    btn.disabled = false;
+    btn.title = '生成并发送一段提示词给 AI Agent：分析本版变更详情、用户影响与来源需求';
+  }
+}
+
+btn.addEventListener('click', function () {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.textContent = '复制中…';
+  status.textContent = '';
+  setTimeout(function () {
+    btn.disabled = false;
+    btn.textContent = '复制分析提示词';
+    if (scene() === 'clipfail') {
+      status.className = 'prompt-status err';
+      status.textContent = '✕ 复制失败：浏览器未授予剪贴板权限';
+    } else {
+      status.className = 'prompt-status ok';
+      status.textContent = '✓ 已复制分析提示词：粘贴到 AI Agent 会话即可开始分析';
+      view.textContent = PROMPT_SAMPLE;
+      view.style.display = 'block';
+    }
+  }, 300);
+});
+
+for (var r of document.querySelectorAll('input[name="scene"]')) {
+  r.addEventListener('change', applyScene);
+}
+applyScene();
+</script>
+</body>
+</html>
