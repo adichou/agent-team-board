@@ -78,8 +78,60 @@ ok 2 - SC-WEB-01 网页验证script启动失败给出包装命令提示
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T06:28:59.035Z · /Users/adichou/Documents/src/agent-team-board · b1336ad304a978f493d190daaa2a3df198ed8160 · `node --test --test-name-pattern ^(?:SC-01 只填版本号创建且范围自动为已合入条目|SC-02 变更记录按版本号取 CHANGELOG 且缺失时标记未生成)$ scripts/tests/ui/build/release-plan-create-req-20261215-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 只填版本号创建且范围自动为已合入条目
+ok 2 - SC-02 变更记录按版本号取 CHANGELOG 且缺失时标记未生成
+````
+
+- 2026-12-16T06:28:59.993Z · /Users/adichou/Documents/src/agent-team-board · b1336ad304a978f493d190daaa2a3df198ed8160 · `node --test --test-name-pattern ^(?:SC-01 版本页签显示编号与版本号|SC-02 四个页签与基本信息字段|SC-05 变更记录引用展示与未生成提示|SC-03 未稳定显示不建议发布|SC-04 稳定显示可以准备发布|SC-06 发布启动在途防重复发起)$ scripts/tests/ui/build/release-info-tabs-req-20261215-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 版本页签显示编号与版本号
+ok 2 - SC-02 四个页签与基本信息字段
+ok 3 - SC-03 未稳定显示不建议发布
+ok 4 - SC-04 稳定显示可以准备发布
+ok 5 - SC-05 变更记录引用展示与未生成提示
+ok 6 - SC-06 发布启动在途防重复发起
+````
+
+- 2026-12-16T06:29:02.374Z · /Users/adichou/Documents/src/agent-team-board · b1336ad304a978f493d190daaa2a3df198ed8160 · `node --test --test-name-pattern ^(?:SC-01 一键发布按十三步顺序成功|SC-03 检查不通过停在第一步|SC-02 全量测试失败只重跑失败用例一次)$ scripts/tests/ui/build/release-run-steps-req-20261215-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 一键发布按十三步顺序成功
+ok 2 - SC-02 全量测试失败只重跑失败用例一次
+ok 3 - SC-03 检查不通过停在第一步
+````
+
+- 2026-12-16T06:29:03.405Z · /Users/adichou/Documents/src/agent-team-board · b1336ad304a978f493d190daaa2a3df198ed8160 · `node --test --test-name-pattern ^(?:SC-01 有进行中条目时版本未稳定|SC-02 待接受已合入已完成不影响稳定|SC-03 稳定性随状态变化重判定并落盘|SC-04 创建即稳定同样触发第 1 次|SC-05 不稳定变稳定触发第 1 次|SC-06 再次触发时序号递增|SC-07 第一次发布检查需求说明留痕|SC-08 第二次发布检查只针对新建 Bug)$ scripts/tests/ui/build/release-stability-req-20261215-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 有进行中条目时版本未稳定
+ok 2 - SC-02 待接受已合入已完成不影响稳定
+ok 3 - SC-03 稳定性随状态变化重判定并落盘
+ok 4 - SC-04 创建即稳定同样触发第 1 次
+ok 5 - SC-05 不稳定变稳定触发第 1 次
+ok 6 - SC-06 再次触发时序号递增
+ok 7 - SC-07 第一次发布检查需求说明留痕
+ok 8 - SC-08 第二次发布检查只针对新建 Bug
+````
+
+- 2026-12-16T06:29:04.984Z · /Users/adichou/Documents/src/agent-team-board · b1336ad304a978f493d190daaa2a3df198ed8160 · `node --test --test-name-pattern ^(?:SC-01 清单对比按三类分组列出发布文件|SC-02 仅内部实现改动时三类均为空)$ scripts/tests/ui/build/release-diff-req-20261215-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 清单对比按三类分组列出发布文件
+ok 2 - SC-02 仅内部实现改动时三类均为空
+````
+
+- 2026-12-16T06:29:05.896Z · /Users/adichou/Documents/src/agent-team-board · b1336ad304a978f493d190daaa2a3df198ed8160 · `node --test --test-name-pattern ^(?:SC-AUTH-01 发布步404配合whoami未登录被定性为凭证失效|SC-WEB-01 网页验证script启动失败给出包装命令提示)$ scripts/tests/ui/build/release-publish-auth-req-20261215-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-AUTH-01 发布步404配合whoami未登录被定性为凭证失效
+ok 2 - SC-WEB-01 网页验证script启动失败给出包装命令提示
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261215-004/1797402449481-a8c5882f`。
