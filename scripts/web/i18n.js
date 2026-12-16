@@ -2403,6 +2403,21 @@ const EN_CLI = {
   'V2（litenvi 测试驱动）的原理：AI 分析直接产出可执行红灯用例，AI 开发按已确认用例实现，验证以 lint 静态扫描加本单关联用例为准；要求项目已引入对应技术栈的 litenvi 家族依赖与 lint 规则库（Node 为 litenvi-node 与 atb-eslint-plugin，经 npm 安装；Swift 为 litenvi-swift 与 atb-swift-lint，经 SwiftPM 引入）。未识别到 Node / Swift 技术栈的项目不在看板内自行安装依赖，按技能文件指引处理并明确报告。': 'How V2 (litenvi test-driven) works: AI analysis directly produces executable failing tests and AI development implements against the confirmed cases, verified by lint static scanning plus the item-related tests; requires the project to declare the litenvi family dependency and lint rule library for its stack (Node: litenvi-node and atb-eslint-plugin via npm; Swift: litenvi-swift and atb-swift-lint via SwiftPM). Projects without a recognized Node / Swift stack do not install dependencies inside the board; follow the skill-file guidance and report explicitly.',
   '切换影响：保存所选模式后，若生效模式与项目清单不一致，ATB 会自动创建一条需求条目，跟进补齐或移除对应的依赖；一致时不创建。代办的自动创建若没有成功，不影响已保存的模式，可在分区内重试。': 'Switching impact: after saving the selected mode, if the effective mode differs from the project manifest, the board automatically creates a requirement item to add or remove the corresponding dependencies; no item is created when they already agree. If the automatic creation does not succeed, the saved mode is kept; retry within the section.',
   '重试创建': 'Retry creation',
+  // REQ-20261216-004 设置页「依赖库调试」分区（左栏入口 / 面板标题 / 机制说明 / 父目录配置行 /
+  // 依赖清单区 / 逐库行与开关 / 各状态提示）。保存与开关反馈「已保存」「保存中…」「保存」
+  // 「保存失败：◇」「有未保存的更改」「重试」沿用既有词条；开关动作与清单读取失败的
+  // 带库名 / 带原因拼接句见 EN_DYNAMIC。
+  '依赖库调试': 'Dependency debug',
+  'js/ts 项目用 npm install --no-save 本地联调依赖；SwiftPM 项目用 swift package edit 临时联调；xcode 项目暂不支持依赖库本地调试。': 'For js/ts projects, link dependencies locally with npm install --no-save; SwiftPM projects use swift package edit for temporary editing; xcode projects do not support dependency debug yet.',
+  '三方库父目录': 'Dependency parent folder',
+  '三方库所在父目录（绝对路径或项目根相对路径，如 ../）': 'Parent folder that contains the dependency checkouts (absolute path or project-root-relative, e.g. ../)',
+  '识别依赖库开发目录的父目录；保存后按它实时识别下方清单。': 'The parent folder used to identify dependency dev folders; the list below is re-identified from it after saving.',
+  '依赖清单': 'Dependency list',
+  '正在加载依赖清单…': 'Loading dependency list…',
+  '未识别到开发目录': 'No dev folder identified',
+  'xcode 项目暂不支持依赖库本地调试：项目仅检出 .xcodeproj / .xcworkspace 工程，没有可调试的三方库清单。': 'xcode projects do not support dependency debug: only an .xcodeproj / .xcworkspace project was found, with no debuggable dependency manifest.',
+  '未识别到 js/ts/swift 技术栈：项目根没有 package.json 或 Package.swift，没有可调试的三方库。': 'No js/ts/swift stack detected: the project root has no package.json or Package.swift, so there are no debuggable third-party dependencies.',
+  '清单里没有三方库依赖。': 'No third-party dependencies are declared in the manifest.',
   // REQ-20261215-004 发布模块整体流程改造：版本计划按版本号组织后的四页签与稳定性 /
   // 变更记录 / 清单对比 / 一键发布文案（中英同步；带编号等插值的拼接句不在静态词典）
   '清单对比': 'Manifest diff',
@@ -2453,6 +2468,14 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  // REQ-20261216-004 设置页「依赖库调试」分区：开关动作成功 / 失败与清单读取失败的带库名、
+  // 带原因拼接句，逐库开关的 aria-label（库名为清单数据，原样透传；静态分区文案见上方 EN 词典）
+  '调试模式：◇': 'Debug mode: $1',
+  '已开启 ◇ 的调试模式': 'Debug mode enabled for $1',
+  '已关闭 ◇ 的调试模式': 'Debug mode disabled for $1',
+  '打开 ◇ 调试模式失败：◇': 'Failed to enable debug mode for $1: $2',
+  '关闭 ◇ 调试模式失败：◇': 'Failed to disable debug mode for $1: $2',
+  '依赖清单读取失败：◇': 'Failed to load dependency list: $1',
   // BUG-20261212-012 确认面板挂起原因归类「非常规文件」类：带路径插值的归类结论整句
   //（路径是 Git 原因数据，原样透传不翻译；处理指引的静态整句见上方 EN 词典）
   '工作区存在无法按内容回带的非常规文件（软链接/目录）：◇': 'Workspace contains a non-regular file (symlink/directory) that cannot be carried back by content: $1',

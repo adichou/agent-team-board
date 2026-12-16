@@ -67,6 +67,8 @@ import { i_cleanupTaskOf, i_recoverAbandonedCleanupTask, i_recoverCleanupTasks, 
 import { i_loadTaskSettings, i_normalizePromptForDisplay, i_saveTaskSettings } from './lib/task-settings.mjs';
 // REQ-20261214-004 V1/V2 模式分区：展示分区（enabled/mode/source）与保存后的代办方向判定
 import { i_litenviPartitionView, i_litenviRequirementResult } from './lib/litenvi-policy.mjs';
+// REQ-20261216-004 依赖库本地调试：清单识别视图与开关动作（与 atb deps 命令共用同一核心模块）
+import { i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
 // REQ-20260920-004 命令模块：命令注册表（白名单唯一事实源，测试校验与 atb.mjs 命令面同步）
 import { i_EXCLUDED_PREFIXES, i_validateRunRequest, i_visibleGroups } from './lib/cli-registry.mjs';
 // REQ-20261007-001 开发测试规范 API：独立模块路由（createServer 回调在跨站防护后优先分派；
@@ -3274,6 +3276,10 @@ async function f_handleApi(req, res, u, pathname) {
       // REQ-20261216-003：并发度分区（AI 分析 / 开发两路 1～10，子键可局部提交）——省略时保留
       // 既有值，任一路非法由保存层整体拒绝（不产生半截配置，既有分区不受影响）
       concurrency: body.concurrency ?? undefined,
+      // REQ-20261216-004：依赖库调试分区（三方库父目录 + 各库开关，子键可局部提交）——省略时
+      // 保留既有值，父目录非字符串或开关值非布尔由保存层整体拒绝（400 说明指明 depDebug，
+      // 不落盘、既有分区不受影响）
+      depDebug: body.depDebug ?? undefined,
     });
     // REQ-20261214-004：代办只在「保存了模式」时判定——本次请求携带 litenvi 分区才按保存后的
     // 生效模式对照清单实际做方向判定（需要引入 add / 移除 remove 时带出草稿，看板前端经既有
@@ -3285,6 +3291,25 @@ async function f_handleApi(req, res, u, pathname) {
       settings: { ...settings, litenvi: i_litenviPartitionView(root, settings.litenvi.enabled) },
       ...(litenviSaved ? { litenviResult: i_litenviRequirementResult(root, settings.litenvi.enabled) } : {}),
     });
+  }
+
+  // REQ-20261216-004 依赖库本地调试：清单识别（只读，识别结果现算不落盘）——设置页「依赖库
+  // 调试」面板与 atb deps list --json 共用同一视图（stacks / xcodeOnly / deps 同构）。
+  if (req.method === 'GET' && pathname === '/api/dep-debug/list') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    return f_sendJson(res, 200, { ok: true, ...i_depDebugView(root, dataDir) });
+  }
+  // 开关动作（与设置页开关、atb deps debug 同一通道）：先执行机制命令（npm install --no-save /
+  // npm install / swift package edit / end-edit）再落盘 depDebug.deps；失败（含前置不满足）抛
+  // i_AtbError → 统一 400 人话说明，开关保持原状。
+  if (req.method === 'POST' && pathname === '/api/dep-debug/toggle') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name) throw new i_AtbError('缺少库名 name：请指明要切换调试模式的依赖库');
+    if (typeof body.on !== 'boolean') throw new i_AtbError('on 必须是布尔值（true=打开调试模式，false=关闭调试模式）');
+    const dep = i_setDepDebug(root, dataDir, name, body.on);
+    return f_sendJson(res, 200, { ok: true, dep });
   }
 
   // REQ-20261210-013 提醒状态查询（只读，SC-7）：未发布定时发布计划的 pending / plan 与当前

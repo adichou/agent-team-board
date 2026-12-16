@@ -10,6 +10,7 @@
 //     refine:  { autoPlanAfterDone: false } }                               // 完善流转开关
 //     litenvi: { enabled: true|false|null }                                 // V1/V2 模式人工指定值（REQ-20261214-004；null=跟随项目依赖）
 //     concurrency: { refine: 1~10, develop: 1~10 }                          // AI 分析 / 开发并发度（REQ-20261216-003；默认 3/3）
+//     depDebug: { parentDir: '', deps: { '<库名>': true|false } }            // 依赖库本地调试（REQ-20261216-004；父目录空串=未配置）
 // level 缺省值（仅为手动档缺省建议，可改）：完善工作流高智能档（补需求/单说明），开发工作流一般智能档。
 
 import fs from 'litenvi-node/lite-fs.mjs';
@@ -381,6 +382,61 @@ function f_defaultConcurrency() {
   return { refine: 3, develop: 3 };
 }
 
+// REQ-20261216-004 依赖库调试分区（depDebug）：{ parentDir: '<三方库父目录，空串=未配置>',
+// deps: { '<库名>': true|false } }——deps 只记各库调试开关，缺键＝从未操作过＝关闭；
+// 关闭保留 false 记录。开发目录识别结果现算不落盘（识别逻辑在 dep-debug.mjs）。
+function f_defaultDepDebug() {
+  return { parentDir: '', deps: {} };
+}
+
+// 宽松读归一：分区整体合法（parentDir 是字符串、deps 是「库名→布尔」对象）才采信；从未保存
+// 与损坏形态（任一子键非法，如 parentDir 非字符串、deps 值非布尔）都按缺省透出、不报错。
+function f_normalizeDepDebug(saved) {
+  const out = f_defaultDepDebug();
+  const d = saved && typeof saved.depDebug === 'object' && !Array.isArray(saved.depDebug) ? saved.depDebug : null;
+  if (!d) return out;
+  const depsOk = d.deps !== undefined
+    && d.deps !== null && typeof d.deps === 'object' && !Array.isArray(d.deps)
+    && Object.values(d.deps).every((v) => typeof v === 'boolean');
+  if (typeof d.parentDir !== 'string' || !depsOk) return out;
+  out.parentDir = d.parentDir;
+  out.deps = { ...d.deps };
+  return out;
+}
+
+// 原文文件里是否已有 depDebug 分区（对象形态，含损坏值也算「保存过」）——与 concurrency 同口径：
+// 归一读无法区分「已保存缺省」与「从未保存」，按原文判定是否随无关保存保値。
+function f_rawHasDepDebug(dataDir) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(f_taskSettingsPath(dataDir), 'utf8'));
+    return Boolean(saved && typeof saved.depDebug === 'object' && !Array.isArray(saved.depDebug));
+  } catch {
+    return false; // 文件缺失或 JSON 损坏：按未保存处理
+  }
+}
+
+// depDebug 保存（REQ-20261216-004）：子键可局部提交（缺省保値）；parentDir 必须是字符串
+//（显式空串视为清除）、deps 必须是「库名→布尔」对象（按库合并），任一非法时整体拒绝
+//（不产生半截配置，其他分区不受影响）。
+function f_applyDepDebugPatch(cur, patchDepDebug) {
+  if (!patchDepDebug || typeof patchDepDebug !== 'object' || Array.isArray(patchDepDebug)) {
+    throw new i_AtbError('depDebug 必须是对象（{ parentDir?, deps? }）');
+  }
+  if (patchDepDebug.parentDir !== undefined) {
+    if (typeof patchDepDebug.parentDir !== 'string') {
+      throw new i_AtbError(`depDebug.parentDir 必须是字符串（三方库父目录，空串=未配置），得到：${JSON.stringify(patchDepDebug.parentDir)}`);
+    }
+    cur.depDebug.parentDir = patchDepDebug.parentDir.trim();
+  }
+  if (patchDepDebug.deps !== undefined) {
+    if (!patchDepDebug.deps || typeof patchDepDebug.deps !== 'object' || Array.isArray(patchDepDebug.deps)
+      || !Object.values(patchDepDebug.deps).every((v) => typeof v === 'boolean')) {
+      throw new i_AtbError(`depDebug.deps 必须是「库名→布尔」对象（各库调试开关），得到：${JSON.stringify(patchDepDebug.deps)}`);
+    }
+    cur.depDebug.deps = { ...cur.depDebug.deps, ...patchDepDebug.deps };
+  }
+}
+
 // 宽松读归一：只认 1～10 的整数；缺失 / 损坏形态（字符串、小数、0、99 等）一律回默认 3，
 // 不透出脏值、不报错（与 agents / refine 等分区读取口径一致）。
 function f_normalizeConcurrency(saved) {
@@ -576,6 +632,8 @@ function f_defaultSettings() {
     litenvi: f_defaultLitenvi(),
     // REQ-20261216-003：并发度分区默认形态——两路均 3（1～10；读取归一详见 f_normalizeConcurrency）
     concurrency: f_defaultConcurrency(),
+    // REQ-20261216-004：依赖库调试分区默认形态——父目录未配置、各库开关全关
+    depDebug: f_defaultDepDebug(),
   };
 }
 
@@ -637,6 +695,8 @@ export function i_loadTaskSettings(dataDir) {
   // REQ-20261216-003：并发度分区归一读（未保存 / 损坏形态按默认 3/3 透出；开发侧「未保存时
   // 沿用旧派发设置」的生效值回退链在 i_devConcurrency 按原文实现，这里只管展示与保存合并）
   out.concurrency = f_normalizeConcurrency(saved);
+  // REQ-20261216-004：依赖库调试分区归一读（从未保存与损坏形态按缺省透出，见 f_normalizeDepDebug）
+  out.depDebug = f_normalizeDepDebug(saved);
   // 未知分区（如过渡期残留的 commit / eslint，随 REQ-20261031-001 去配置化下线）
   // 按既有口径忽略：读取不透出、保存不写回
   return out;
@@ -672,6 +732,11 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
   // 的回退链里悄悄压过旧派发设置 codex.devConcurrency（SPEC-07 / UC-02 存量兼容）。
   if (patch.concurrency !== undefined || f_rawHasConcurrency(dataDir)) {
     next.concurrency = { ...cur.concurrency };
+  }
+  // REQ-20261216-004：依赖库调试分区只在显式提交或存量已保存时随保存落盘（缺省形态不回写）——
+  // 与 concurrency 同口径：无关分区保存时把缺省写进文件，会把「从未保存」升格为「已保存缺省」。
+  if (patch.depDebug !== undefined || f_rawHasDepDebug(dataDir)) {
+    next.depDebug = { parentDir: cur.depDebug.parentDir, deps: { ...cur.depDebug.deps } };
   }
   if (patch.agents !== undefined) {
     if (!patch.agents || typeof patch.agents !== 'object') throw new i_AtbError('agents 必须是对象');
@@ -745,6 +810,9 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
   // REQ-20261216-003：并发度（AI 分析 / 开发两路 1～10）局部保存（子键缺省保値；任一路非法
   // 时整体拒绝，见 f_applyConcurrencyPatch）
   if (patch.concurrency !== undefined) f_applyConcurrencyPatch(next, patch.concurrency);
+  // REQ-20261216-004：依赖库调试（父目录 + 各库开关）局部保存（子键缺省保値；父目录非字符串
+  // 或开关值非布尔时整体拒绝，见 f_applyDepDebugPatch）
+  if (patch.depDebug !== undefined) f_applyDepDebugPatch(next, patch.depDebug);
   fs.mkdirSync(path.dirname(f_taskSettingsPath(dataDir)), { recursive: true });
   i_writeJsonAtomic(f_taskSettingsPath(dataDir), next);
   return next;

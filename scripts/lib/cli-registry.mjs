@@ -441,6 +441,19 @@ const f_CLI_GROUPS = [
     ],
   },
   {
+    id: 'deps',
+    label: '依赖库调试',
+    commands: [
+      { name: 'deps list', desc: '列出当前项目依赖清单与各库调试状态（--json 输出与依赖清单接口同构的 JSON）', options: '--json' },
+      {
+        name: 'deps debug',
+        desc: '打开 / 关闭依赖库本地调试模式（与设置页「依赖库调试」同一落盘与机制命令：npm 本地链接装回与恢复、SwiftPM 联调开关；命令原文见设置页机制说明）',
+        args: [{ label: '库名', required: true, placeholder: 'demo-lib' }],
+        options: '--on 打开 · --off 关闭（二选一）',
+      },
+    ],
+  },
+  {
     id: 'query',
     label: '查询',
     commands: [

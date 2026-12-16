@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // atb —— Agent Team Board 命令行工具。
-// 用法：node atb.mjs <init|new|claim|rename|delete|status|report|list|show|move|prune-locks> [参数]
+// 用法：node atb.mjs <init|new|claim|rename|delete|status|report|list|show|move|prune-locks|deps> [参数]
 // 说明：accepted / planned / done 三个人工专属状态在 Agent 的 Bash 工具里会被
 //       hooks/state-guard.mjs 拦截；本 CLI 面向用户终端与 Status Board。
 
@@ -35,6 +35,8 @@ import { i_refreshRuntimeSkills } from './lib/skills-runtime.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
+// REQ-20261216-004 依赖库本地调试：清单识别视图与开关动作（与设置页共用同一核心与落盘通道）
+import { i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
 // REQ-20261125-004 用例登记检查：report 拦截 / --dry-run 只读试运行（判定与批量回执共用）
 import { i_checkCaseRegistration } from './lib/case-registration.mjs';
 // REQ-20261201-003 规格映射核对：report（含 --dry-run）在登记检查之后核对 README 规格与用例文档的逐项对应
@@ -153,6 +155,8 @@ const USAGE = `atb —— 智能体团队看板 CLI
                                                worker 声明分析挂起（待人工确认分析；只挂起当前条目，队列继续）
   atb list [--type req|bug] [--status <状态>]  列出条目（--json 输出 JSON）
   atb show <ID>                                查看条目详情（--json 输出 JSON）
+  atb deps list [--json]                       列出项目依赖清单与各库调试状态（--json 输出 JSON）
+  atb deps debug <库名> --on|--off             打开/关闭依赖库本地调试模式（与设置页同一通道）
   atb move <BUG-ID> [--req <REQ-ID>|--standalone]
                                                移动 Bug 归属
   atb prune-locks [--dry-run]                  清理失效认领锁（条目不在办/不存在/已过期的锁）
@@ -779,6 +783,11 @@ async function f_main() {
 
   if (cmd === 'run') {
     await f_runCmd(rest);
+    return;
+  }
+
+  if (cmd === 'deps') {
+    f_depsCmd(rest);
     return;
   }
 
@@ -1660,6 +1669,58 @@ async function f_commitCmd(rest) {
   }
 
   f_die(`未知子命令：commit ${sub}\n\n${COMMIT_USAGE}`);
+}
+
+// ---------- 依赖库本地调试（REQ-20261216-004）：deps 子命令 ----------
+// Agent 与人工共用的查询与开关通道：list 输出当前项目依赖清单与各库调试状态；debug 打开 /
+// 关闭某库的本地调试模式，与设置页「依赖库调试」开关同一落盘、同一机制命令（npm install
+// --no-save / npm install / swift package edit / end-edit）。识别与机制细节在 lib/dep-debug.mjs。
+
+const DEPS_USAGE = `用法：
+  atb deps list [--json]            列出当前项目依赖清单与各库调试状态（--json 输出与
+                                    GET /api/dep-debug/list 同构的 JSON）
+  atb deps debug <库名> --on|--off  打开 / 关闭该库的本地调试模式（与设置页同一通道；
+                                    成功回显执行结果，失败输出人话原因并以非 0 退出码结束）`;
+
+const f_depStackLabel = (stack) => (stack === 'node' ? 'Node' : 'SwiftPM');
+
+function f_depsCmd(rest) {
+  const dataDir = i_requireDataDir(cwd);
+  const projectRoot = i_projectRootOfBoard(dataDir);
+  const { pos, opts } = f_parseOpts(rest, new Set());
+  const sub = pos.shift();
+
+  // 清单查询：文本形态逐库一行（库名、栈、开发目录、调试开/关）；--json 为机器合同
+  if (sub === 'list') {
+    const view = i_depDebugView(projectRoot, dataDir);
+    if (jsonOut) {
+      console.log(JSON.stringify(view, null, 2));
+      return;
+    }
+    if (view.xcodeOnly) console.log('xcode 项目暂不支持依赖库本地调试（仅检出 .xcodeproj / .xcworkspace 工程）');
+    else if (!view.stacks.length) console.log('未识别到 js/ts/swift 技术栈：项目根没有 package.json 或 Package.swift');
+    if (!view.deps.length) {
+      if (view.stacks.length) console.log('依赖清单为空');
+    } else {
+      for (const d of view.deps) {
+        console.log(`${d.name}  ${f_depStackLabel(d.stack)}  ${d.devDir ? `开发目录 ${d.devDir}` : '未识别到开发目录'}  调试${d.debug ? '开' : '关'}`);
+      }
+    }
+    return;
+  }
+
+  // 开关动作：与设置页同一通道（同一落盘、同一机制命令）；失败经 f_die 以非 0 退出码结束
+  if (sub === 'debug') {
+    const name = pos[0];
+    const on = opts.on && !opts.off ? true : opts.off && !opts.on ? false : null;
+    if (!name || on === null) f_die(DEPS_USAGE);
+    const dep = i_setDepDebug(projectRoot, dataDir, name, on);
+    const mechanism = dep.stack === 'node' ? (on ? 'npm install --no-save' : 'npm install') : (on ? 'swift package edit' : 'swift package end-edit');
+    console.log(`✓ 已${on ? '开启' : '关闭'} ${dep.name} 的调试模式（${f_depStackLabel(dep.stack)} · ${mechanism}）`);
+    return;
+  }
+
+  f_die(`未知子命令：deps ${sub || ''}\n\n${DEPS_USAGE}`);
 }
 
 // ---------- 待人工决策承接（REQ-20260911-007）：hold 子命令 ----------

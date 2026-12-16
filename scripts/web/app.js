@@ -7751,7 +7751,8 @@ function f_gitWorktreeNoteHtml() {
 
 // REQ-20261210-006：「官网配置」分区随页面下线移除（入口 / 面板 / 读取保存接线一并下线，
 // 历史配置数据与后端接口不动）；REQ-20261210-013 起设置页为五类分区（任务流程 / 定时发布 /
-// 上架目标 / Git 工作流 / 数据布局）。
+// 上架目标 / Git 工作流 / 数据布局）；REQ-20261216-004 起「依赖库调试」分区插在
+// 「定时发布」之后（六类分区）。
 
 function f_dispatchSettingsAreaHtml() {
   if (!state.codex.settingsError) return '';
@@ -7768,6 +7769,7 @@ function f_paintSettingsView(view) {
   // 重绘（保存、重试、单选变更）保持用户所在面板不弹回；代码规范不再提供界面配置
   // （规则以项目 eslint.config.mjs 接线为准）。REQ-20261210-006：左栏收敛为四类分区。
   // REQ-20261210-013：「定时发布」分区插在「任务流程」之后（第五类分区）。
+  // REQ-20261216-004：「依赖库调试」分区插在「定时发布」之后（第六类分区）。
   const currentPanel = view.querySelector('.settings-panel:not([hidden])')?.id;
   view.innerHTML = `
     <div class="drawer-body settings-body">
@@ -7775,6 +7777,7 @@ function f_paintSettingsView(view) {
         <nav class="settings-nav" aria-label="设置分区">
           <button type="button" class="settings-nav-item" data-panel="settings-flow">任务流程</button>
           <button type="button" class="settings-nav-item" data-panel="settings-schedule">定时发布</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-deps">依赖库调试</button>
           <button type="button" class="settings-nav-item" data-panel="settings-target">上架目标</button>
           <button type="button" class="settings-nav-item" data-panel="settings-git">Git 工作流</button>
           <button type="button" class="settings-nav-item" data-panel="settings-layout">数据布局</button>
@@ -7782,6 +7785,7 @@ function f_paintSettingsView(view) {
         <div class="settings-panels">
           <section class="settings-panel" id="settings-flow" hidden>${f_dispatchSettingsAreaHtml()}${f_taskSettingsAreaHtml()}</section>
           <section class="settings-panel" id="settings-schedule" hidden>${f_scheduledReleaseSettingsHtml()}</section>
+          <section class="settings-panel" id="settings-deps" hidden>${f_depDebugSettingsHtml()}</section>
           <section class="settings-panel" id="settings-target" hidden>${f_releaseTargetSettingsHtml()}</section>
           <section class="settings-panel" id="settings-git" hidden>${f_gitWorkflowAreaHtml()}</section>
           <section class="settings-panel" id="settings-layout" hidden>${f_layoutMigrationAreaHtml()}</section>
@@ -7797,9 +7801,30 @@ function f_paintSettingsView(view) {
   f_bindSettingsNav(view);
   f_bindSettingsView(view);
   f_bindReleaseTargetSettings(view);
+  f_bindDepDebugSettings();
+  // REQ-20261216-004：每次全新设置渲染（阶段一，state.tasks.loading 置位期间）都把「依赖库
+  // 调试」分区模型复位——上一设置会话 / 上一项目的清单、草稿与反馈不残留（切项目重开设置
+  // 同样复位）；在途取数经 seq 递增失效。首帧即预取清单（打开面板时行内容即刻可用，不在
+  // 面板内空等一次往返；打开面板与「刷新」仍会按当前父目录实时重新识别）；读取失败不自动
+  // 重试（由面板「刷新」承接）。
+  if (state.tasks.loading === true) {
+    depDebugSettings.parentDirDraft = null;
+    depDebugSettings.loading = false;
+    depDebugSettings.list = null;
+    depDebugSettings.listError = null;
+    depDebugSettings.status = '';
+    depDebugSettings.statusError = false;
+    depDebugSettings.seq += 1;
+    depDebugSettings.toggling.clear();
+    void f_loadDepDebugList();
+  }
+  // 重绘后仍停留在「依赖库调试」面板时按当前父目录重新识别清单（innerHTML 重建会清空清单区
+  // 内容），父目录草稿由分区模型保留不丢
+  if (activeId === 'settings-deps') f_activateDepDebugPanel();
 }
 
 // 私有：左栏分类切换——只翻 hidden 与激活态，不重绘面板（未保存草稿天然保留）。
+// 「依赖库调试」面板切入时按当前父目录实时识别清单（首次切入同时回显父目录草稿）。
 function f_bindSettingsNav(view) {
   for (const btn of view.querySelectorAll('.settings-nav-item')) btn.addEventListener('click', () => {
     for (const item of view.querySelectorAll('.settings-nav-item')) {
@@ -7807,6 +7832,7 @@ function f_bindSettingsNav(view) {
       else item.removeAttribute('aria-current');
     }
     for (const panel of view.querySelectorAll('.settings-panel')) panel.hidden = panel.id !== btn.dataset.panel;
+    if (btn.dataset.panel === 'settings-deps') f_activateDepDebugPanel();
   });
 }
 
@@ -7856,6 +7882,187 @@ function f_scheduledReleaseSettingsHtml() {
 
 // 发布周期可选周数（与 task-settings 的 1～4 周口径同源；页面控件只提供合法值，最长 4 周）。
 const f_SCHEDULE_RELEASE_WEEK_OPTIONS = [1, 2, 3, 4];
+
+// REQ-20261216-004 「依赖库调试」分区模型：父目录草稿、清单数据、加载/失败态由本模型持有；
+// 打开面板与点「刷新」时按当前父目录实时识别（识别结果服务端现算不落盘），开关动作经
+// POST /api/dep-debug/toggle 与 atb deps debug 同一通道（机制命令成功才落盘）。
+const depDebugSettings = {
+  parentDirDraft: null,        // 父目录输入草稿（null=尚未从任务设置回显；打开面板时初始化）
+  loading: false,              // 清单加载中（面板显示「正在加载依赖清单…」过渡态）
+  list: null,                  // GET /api/dep-debug/list 归一结果 { stacks, xcodeOnly, deps }
+  listError: null,             // 清单读取失败原因（就近红字，已展示内容保留可刷新重试）
+  status: '',                  // #depStatus 就近状态文字（保存 / 开关动作反馈）
+  statusError: false,          // 状态文字是否为失败反馈（红字显示）
+  seq: 0,                      // 清单加载请求代号（迟到结果按代号丢弃）
+  toggling: new Set(),         // 开关动作进行中的库名（动作中禁用防重复提交）
+};
+
+function f_depDebugRowsHtml(d) {
+  if (d.loading) return '<p class="muted small">正在加载依赖清单…</p>';
+  if (d.listError) return `<div class="notice err">依赖清单读取失败：${f_esc(d.listError)} <button type="button" class="btn small" id="depRetry">重试</button></div>`;
+  const list = d.list;
+  if (!list) return '';
+  if (list.xcodeOnly) return '<p class="muted small">xcode 项目暂不支持依赖库本地调试：项目仅检出 .xcodeproj / .xcworkspace 工程，没有可调试的三方库清单。</p>';
+  if (!list.stacks.length) return '<p class="muted small">未识别到 js/ts/swift 技术栈：项目根没有 package.json 或 Package.swift，没有可调试的三方库。</p>';
+  if (!list.deps.length) return '<p class="muted small">清单里没有三方库依赖。</p>';
+  return list.deps.map((row) => `
+    <div class="dep-debug-row">
+      <span class="dep-debug-name">${f_esc(row.name)}</span>
+      <span class="muted small">${row.stack === 'node' ? 'Node' : 'SwiftPM'}</span>
+      <span class="muted small dep-debug-dir"${row.devDir ? ` title="${f_esc(row.devDir)}"` : ''}>${row.devDir ? f_esc(row.devDir) : '未识别到开发目录'}</span>
+      <input type="checkbox" aria-label="调试模式：${f_esc(row.name)}"${row.debug ? ' checked' : ''}${row.devDir && !d.toggling.has(row.name) ? '' : ' disabled'}>
+    </div>`).join('');
+}
+
+// 私有：就地把清单区与状态文字画回面板（不整面板重绘——父目录输入草稿天然保留）。
+function f_paintDepDebugAreas() {
+  const d = depDebugSettings;
+  const list = f_$('#depList');
+  if (list) list.innerHTML = f_depDebugRowsHtml(d);
+  const status = f_$('#depStatus');
+  if (status) {
+    status.textContent = d.status;
+    status.classList.toggle('dep-status-err', d.statusError);
+  }
+}
+
+// 私有：按当前父目录实时识别依赖清单（打开面板与点「刷新」触发；迟到结果按请求代号丢弃）。
+// 已有清单数据时刷新不清空已展示内容（保留到新数据到达一并替换）；首次加载显示过渡态。
+async function f_loadDepDebugList() {
+  const d = depDebugSettings;
+  const seq = ++d.seq;
+  d.listError = null;
+  if (d.list == null) d.loading = true;
+  f_paintDepDebugAreas();
+  try {
+    // 薄壳 action 返回原始响应收敛（{ status, ok, body, ... }）：清单数据在 body 里
+    const body = (await window.ATBActions.settings.fetchDepDebugList({ state }))?.body ?? {};
+    if (seq !== d.seq) return;
+    d.list = {
+      stacks: Array.isArray(body.stacks) ? body.stacks : [],
+      xcodeOnly: body.xcodeOnly === true,
+      deps: Array.isArray(body.deps) ? body.deps : [],
+    };
+    d.loading = false;
+  } catch (e) {
+    if (seq !== d.seq) return;
+    d.loading = false;
+    d.listError = e.message;
+  }
+  f_paintDepDebugAreas();
+}
+
+// 私有：打开 / 关闭某库调试模式（行内开关 change 触发）——动作中禁用该开关防重复提交；
+// 成功更新行内状态与就近状态文字，失败（含服务端整体拒绝）就近红字显示原因、开关由清单
+// 重绘回原状。薄壳 action 返回原始响应收敛（{ status, ok, body }），非 2xx 按响应体 error
+// 抛错与 i_fetchApi 同口径。
+async function f_toggleDepDebugRow(name, on) {
+  const d = depDebugSettings;
+  if (d.toggling.has(name)) return;
+  d.toggling.add(name);
+  f_paintDepDebugAreas();
+  try {
+    const r = await window.ATBActions.settings.toggleDepDebug({ state }, { name, on });
+    if (!r || r.ok !== true) throw new Error((r && r.body && r.body.error) || `切换请求失败（${r && r.status}）`);
+    if (d.list) {
+      const row = d.list.deps.find((x) => x.name === name);
+      if (row) row.debug = on;
+    }
+    d.status = `已${on ? '开启' : '关闭'} ${name} 的调试模式`;
+    d.statusError = false;
+  } catch (e) {
+    d.status = `${on ? '打开' : '关闭'} ${name} 调试模式失败：${e.message}`;
+    d.statusError = true;
+  } finally {
+    d.toggling.delete(name);
+    f_paintDepDebugAreas();
+  }
+}
+
+// 私有：「依赖库调试」面板激活（首次切入或重绘后仍在该面板）——父目录草稿首次从任务设置
+// 回显，清单按当前父目录实时识别（保存成功后的自动刷新也走同一入口）。
+function f_activateDepDebugPanel() {
+  const d = depDebugSettings;
+  if (d.parentDirDraft == null) {
+    d.parentDirDraft = (state.tasks.settings && state.tasks.settings.depDebug && typeof state.tasks.settings.depDebug.parentDir === 'string')
+      ? state.tasks.settings.depDebug.parentDir
+      : '';
+    const input = f_$('#depParentDir');
+    if (input) input.value = d.parentDirDraft;
+  }
+  void f_loadDepDebugList();
+}
+
+// REQ-20261216-004 设置页「依赖库调试」面板（settings-deps）：机制说明 + 三方库父目录配置行
+//（输入 + 保存 + 就近状态文字）+ 依赖清单区（刷新按钮 + 逐库行：库名、栈标记、开发目录识别
+// 结果与调试开关）。保存走 /api/tasks/settings 的 depDebug 局部提交，失败保输入可改后重试。
+function f_depDebugSettingsHtml() {
+  const d = depDebugSettings;
+  return `
+    <section class="cx-config dep-debug-settings" aria-label="依赖库调试">
+      <h3 style="margin:0 0 4px">依赖库调试</h3>
+      <p class="muted small" style="margin:2px 0 8px">js/ts 项目用 npm install --no-save 本地联调依赖；SwiftPM 项目用 swift package edit 临时联调；xcode 项目暂不支持依赖库本地调试。</p>
+      <div class="ts-block">
+        <label class="field" style="margin-top:4px">三方库父目录
+          <input type="text" id="depParentDir" aria-label="三方库父目录" placeholder="三方库所在父目录（绝对路径或项目根相对路径，如 ../）" value="${f_esc(d.parentDirDraft ?? '')}">
+        </label>
+        <p class="muted small" style="margin:4px 0 0">识别依赖库开发目录的父目录；保存后按它实时识别下方清单。</p>
+      </div>
+      <div class="dep-toolbar">
+        <button type="button" class="btn primary" id="depSave">保存</button>
+        <span class="muted small dep-status${d.statusError ? ' dep-status-err' : ''}" id="depStatus" role="status">${f_esc(d.status)}</span>
+      </div>
+      <div class="ts-block" style="margin-top:12px">
+        <div class="dep-toolbar">
+          <strong class="small">依赖清单</strong>
+          <button type="button" class="btn small" id="depRefresh">刷新</button>
+        </div>
+        <div id="depList" class="dep-debug-list"></div>
+      </div>
+    </section>`;
+}
+
+// 私有：「依赖库调试」面板事件绑定（容器级委托——清单行随识别结果重画，事件不丢）。
+function f_bindDepDebugSettings() {
+  const view = f_$('#settingsView');
+  if (!view) return;
+  const save = view.querySelector('#depSave');
+  view.querySelector('#depParentDir')?.addEventListener('input', (e) => {
+    depDebugSettings.parentDirDraft = e.target.value;
+    if (!depDebugSettings.statusError) depDebugSettings.status = '有未保存的更改';
+    f_paintDepDebugAreas();
+  });
+  view.querySelector('#depRefresh')?.addEventListener('click', () => void f_loadDepDebugList());
+  view.querySelector('#depList')?.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'depRetry') void f_loadDepDebugList();
+  });
+  view.querySelector('#depList')?.addEventListener('change', (e) => {
+    const cb = e.target;
+    const label = cb && typeof cb.getAttribute === 'function' ? cb.getAttribute('aria-label') : null;
+    if (cb && cb.type === 'checkbox' && typeof label === 'string' && label.startsWith('调试模式：')) {
+      void f_toggleDepDebugRow(label.slice('调试模式：'.length), cb.checked === true);
+    }
+  });
+  save?.addEventListener('click', async () => {
+    const parentDir = view.querySelector('#depParentDir')?.value ?? '';
+    save.disabled = true;
+    save.textContent = '保存中…';
+    try {
+      // depDebug 分区局部提交（子键缺省保値）；服务端整体拒绝时就近红字显示原因，已填值保留可改后重试
+      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { depDebug: { parentDir } });
+      depDebugSettings.status = '已保存';
+      depDebugSettings.statusError = false;
+      void f_loadDepDebugList(); // 保存成功后按新父目录自动刷新清单
+    } catch (e) {
+      depDebugSettings.status = `保存失败：${e.message}`;
+      depDebugSettings.statusError = true;
+    } finally {
+      f_paintDepDebugAreas();
+      save.disabled = false;
+      save.textContent = '保存';
+    }
+  });
+}
 // REQ-20261210-009：上架目标增加 NPM。已配置 npm 发布（package.json 的 name + publishConfig.registry）
 // 时锁定为 NPM——顶部弱化信息条说明原因、其余两项禁用、保存仍可用；未配置项目选 NPM 出现代创建
 // 需求条目提示（在途「创建中…」/ 成功单号 / 失败原因三态反馈），不自动创建。

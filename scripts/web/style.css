@@ -2234,6 +2234,20 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   outline-offset: -1px;
 }
 
+/* 设置模块「依赖库调试」分区（REQ-20261216-004）：依赖清单逐库行与失败状态红字 */
+.dep-debug-settings .dep-debug-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.dep-debug-settings .dep-debug-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px;
+}
+.dep-debug-settings .dep-debug-name { font-weight: 500; min-width: 120px; }
+.dep-debug-settings .dep-debug-dir {
+  flex: 1 1 auto; min-width: 160px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dep-debug-settings .dep-debug-row input[type="checkbox"] { margin-left: auto; }
+.dep-debug-settings .dep-status-err { color: var(--danger-text, #b3261e); }
+
 /* REQ-20260908-026 任务面板：计数行 / 待处理队列（最近 2 条）/ 本轮处理记录四列表格 */
 .task-stats {
   display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline;
