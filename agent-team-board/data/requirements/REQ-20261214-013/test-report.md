@@ -34,8 +34,16 @@ ok 4 - SC-04 发布页签渲染远端地址链接
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T12:32:12.167Z · /Users/adichou/Documents/src/agent-team-board · c319a6d8cd597184dfb3b55e2c64b243995237cc · `node --test --test-name-pattern ^(?:SC-01 推送与发布步骤带远端地址链接|SC-02 SSH远端与自建仓库的地址推导|SC-04 发布页签渲染远端地址链接|SC-03 本地路径远端降级不阻断发布)$ scripts/tests/ui/build/release-remote-links-req-20261214-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 推送与发布步骤带远端地址链接
+ok 2 - SC-02 SSH远端与自建仓库的地址推导
+ok 3 - SC-03 本地路径远端降级不阻断发布
+ok 4 - SC-04 发布页签渲染远端地址链接
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261214-013/1797424219595-28d6dfb5`。
