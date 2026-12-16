@@ -2,7 +2,7 @@
 
 [中文](./AGENTS.md) | [English](./AGENTS_en.md)
 
-本文件面向「在本仓库开发 agent-team-board 本体」的 Agent 与人，只写硬约束和只对 ATB 成立的仓库专属约定；用本产品管理任务（含在本仓库登记条目、认领、上报的完整流程）时，规范入口是 [skills/atb-req/SKILL.md](./skills/atb-req/SKILL.md)——流程细节（用例登记、规格逐项对应、收口、批量路线）以它为唯一权威，本文件不复述。两个场景的详细边界见文末「双入口边界」。
+本文件面向「在本仓库开发 agent-team-board 本体」的 Agent 与人，只写硬约束和只对 ATB 成立的仓库专属约定；用本产品管理任务（含在本仓库登记条目、认领、上报的完整流程）时，规范入口是 [agent-team-board/runtime/skills/atb-req/SKILL.md](./agent-team-board/runtime/skills/atb-req/SKILL.md)（项目根相对路径的运行时技能目录，下同；文件不存在时先执行 `node scripts/atb.mjs init` 或任一看板命令刷新生成）——流程细节（用例登记、规格逐项对应、收口、批量路线）以它为唯一权威，本文件不复述。两个场景的详细边界见文末「双入口边界」。
 
 本文随发布计划 BLD-20261211-001（版本 2.0.1）复核更新；以下为仓库协作规则，发布文档不替代任务管理 skill。
 
@@ -14,7 +14,7 @@
 
 ## 本仓库的开发与收口约定
 
-- **TDD 与收口的流程规则**（先写用例跑红、用例不能迁就实现、覆盖率口径、过程证据不归档、测试时间可控、report 自动收口提交、受阻走 hold、用例有误走 `atb return-analysis` 交回分析）统一见 [skills/atb-req/SKILL.md](./skills/atb-req/SKILL.md) 与 [skills/atb-req/closeout.md](./skills/atb-req/closeout.md)，分析方法与开发方法的分态（是否引入 litenvi）见 [skills/atb-refine](./skills/atb-refine/SKILL.md) 与 [skills/atb-dev](./skills/atb-dev/SKILL.md)。本仓库现为 Node 项目、已引入 litenvi-node：AI 开发跑 `npm run lint` 加本单关联用例，不必跑全量；写 ATB 本体测试时另读 [skills/atb-req/atb-test-writing.md](./skills/atb-req/atb-test-writing.md)。
+- **TDD 与收口的流程规则**（先写用例跑红、用例不能迁就实现、覆盖率口径、过程证据不归档、测试时间可控、report 自动收口提交、受阻走 hold、用例有误走 `atb return-analysis` 交回分析）统一见 [agent-team-board/runtime/skills/atb-req/SKILL.md](./agent-team-board/runtime/skills/atb-req/SKILL.md) 与 [agent-team-board/runtime/skills/atb-req/closeout.md](./agent-team-board/runtime/skills/atb-req/closeout.md)，分析方法与开发方法的分态（是否引入 litenvi）见 [agent-team-board/runtime/skills/atb-refine](./agent-team-board/runtime/skills/atb-refine/SKILL.md) 与 [agent-team-board/runtime/skills/atb-dev](./agent-team-board/runtime/skills/atb-dev/SKILL.md)。本仓库现为 Node 项目、已引入 litenvi-node：AI 开发跑 `npm run lint` 加本单关联用例，不必跑全量；写 ATB 本体测试时另读 [agent-team-board/runtime/skills/atb-refine-ext/test-writing.md](./agent-team-board/runtime/skills/atb-refine-ext/test-writing.md)。
 - **在独立工作区里开发（REQ-20261125-005）**：认领后系统在 `<仓库上级目录>/<仓库名>-worktrees/<条目编号>/` 检出本单的独立工作区（工作分支 `atb/<条目编号>`），认领输出给出该路径——本单的源码、测试与条目文档都写在工作区里，不要写进看板目录；误写进看板目录的源码会被守卫拦截，遗留文件在上报时提示。
 - **开发收口不要手工 git commit**（收口提交由系统自动完成，不经 Agent Bash）、**不要自动 push**、**不要把条目置为 done**；report 后用 `atb show <ID> --json` 与 `atb commit log <ID>` 核验待测试状态与提交 hash。**根第一层文档**（根目录 `.md`，含 README/AGENTS/CHANGELOG/FEATURES/DESIGN 与语言变体、LICENSE.md 等）不随收口提交、不触发暂扣（REQ-20260923-002）——差异保留在工作区，由人工/发布文档流程处理。
 
@@ -32,7 +32,7 @@
 
 ## 质量基线
 
-- **所有文档说人话**：所有新建、修改和自动生成的文档都必须通俗易懂，按用途先讲清问题、结论、影响或操作，再给必要的技术细节；术语和缩写应解释，不能只堆编号、路径、命令、表格或日志。保留准确条件、固定格式和原始证据，不为了简化表达改变事实。具体写法见 [通俗文档指引](./skills/references/plain-language.md)。
+- **所有文档说人话**：所有新建、修改和自动生成的文档都必须通俗易懂，按用途先讲清问题、结论、影响或操作，再给必要的技术细节；术语和缩写应解释，不能只堆编号、路径、命令、表格或日志。保留准确条件、固定格式和原始证据，不为了简化表达改变事实。具体写法见 [通俗文档指引](./agent-team-board/runtime/skills/references/plain-language.md)。
 - **中英文同步**：界面文案集中在 scripts/web/i18n.js（中文原文为键：静态精确 EN / 动态 EN_DYNAMIC 插值），任何文案改动必须同步两语言并跑 i18n 相关测试（BUG-20260912-001）。
 - **开源选型**：按 REQ-20260909-015 执行——优先复用成熟开源库并以依赖方式引入（npm），禁止复制库源码进仓库；License 仅用 MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense 白名单；引入时在该条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址）。
 - **提交主题**：带条目编号，规范校验在 scripts/lib/commit-store.mjs（自动收口提交已按此生成）。
@@ -60,10 +60,10 @@
 
 - 产品与运行入口：[README.md](./README.md)；上手教程：[GUIDE.md](./GUIDE.md)；本版变化：[CHANGELOG.md](./CHANGELOG.md)；功能说明：[FEATURES.md](./FEATURES.md)；设计说明：[DESIGN.md](./DESIGN.md)
 - 开发本产品：本文件 + README.md；运行应用数据里的 `runtime/workspaces/` 登记各条目的独立工作区，条目工作区本身位于仓库同级 `<仓库名>-worktrees/` 下（本地留存）
-- 使用本产品管理任务（任意项目）：[skills/atb-req/SKILL.md](./skills/atb-req/SKILL.md)（唯一权威）；收尾：skills/atb-req/closeout.md；批量路线：skills/atb-req/batch.md
+- 使用本产品管理任务（任意项目）：[agent-team-board/runtime/skills/atb-req/SKILL.md](./agent-team-board/runtime/skills/atb-req/SKILL.md)（唯一权威）；收尾：agent-team-board/runtime/skills/atb-req/closeout.md；批量路线：agent-team-board/runtime/skills/atb-req/batch.md
 - 工程单据（用户数据，进 git）：agent-team-board/data/；运行应用数据（本地留存）：agent-team-board/runtime/
 
 ## 双入口边界
 
 - 本文件只写「**开发本产品**」的硬约束与仓库专属约定；skills/atb-req 只写「**使用本产品管理任务**」的数据规范与流程铁律。两边各管一域，不互相复制内容。
-- 两个场景同时适用（在本仓库用本产品开发本产品）时：先读本文件获知硬约束，具体命令、流程与收口规则查 [skills/atb-req/SKILL.md](./skills/atb-req/SKILL.md)。
+- 两个场景同时适用（在本仓库用本产品开发本产品）时：先读本文件获知硬约束，具体命令、流程与收口规则查 [agent-team-board/runtime/skills/atb-req/SKILL.md](./agent-team-board/runtime/skills/atb-req/SKILL.md)。
