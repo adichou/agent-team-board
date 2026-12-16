@@ -102,7 +102,7 @@ const f_CASES_MD = [
   JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'failCase' }, null, 2),
   '```',
   '',
-  '### 其他语言（仅展示源码）',
+  '### 其他语言（Java 仅展示源码，Swift 可运行）',
   '',
   '```code-ref-java',
   JSON.stringify({ path: 'src/ExampleTest.java', method: 'testSave' }, null, 2),
@@ -176,8 +176,9 @@ const f_awaitCasesRendered = async (f) => {
   await f.page.locator(`${i_SEL.docView} p.muted`, { hasText: '加载中…' }).waitFor({ state: 'detached' });
 };
 
-/** 场景：测试用例页签按 Markdown 渲染文档，code-ref-js/java/swift 渲染为引用卡片且仅 JS 有运行按钮。
- * 单号 REQ-20261107-001。 */
+/** 场景：测试用例页签按 Markdown 渲染文档，code-ref-js/java/swift 渲染为引用卡片，运行按钮出现在
+ * JS 与 Swift 卡片（BUG-20261215-018 起 Swift 卡补上单跑入口），Java 卡仍仅展示源码。
+ * 单号 REQ-20261107-001、BUG-20261215-018。 */
 test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async function testCasesTabRendersMarkdownAndRefCards(t) {
   // 输入：含标题/列表/表格/行内代码/普通围栏与三种 code-ref 围栏的 test-cases.md；项目根含对应源码文件
   const a = i_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
@@ -194,15 +195,15 @@ test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async 
   await expect(doc.locator('table td').first(), "文档自带一级标题被剥除（与页签名、条目标题重复，h1 不出现），其余 Markdown 结构：doc.locator('table td').first()").toContainText('1');
   await expect(doc.locator('code').filter({ hasText: 'npm test' }), "文档自带一级标题被剥除（与页签名、条目标题重复，h1 不出现），其余 Markdown 结构：doc.locator('code').filter({ hasText: 'npm test' })").toHaveCount(1);
   await expect(doc.locator('pre:not(.cr-code) code.language-bash'), "文档自带一级标题被剥除（与页签名、条目标题重复，h1 不出现），其余 Markdown 结构：doc.locator('pre:not(.cr-code) code.language-bash')").toHaveCount(1);
-  // 预期 2：三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片
-  await expect(doc.locator('.coderef'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef')").toHaveCount(4);
-  await expect(doc.locator('.coderef').first().locator('.cr-path'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef').first().locator('.cr-path')").toHaveText(f_DEMO_TEST_FILE);
-  await expect(doc.locator('.coderef').first().locator('.cr-method'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef').first().locator('.cr-method')").toHaveText('passCase');
-  await expect(doc.locator('.coderef .cr-run'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef .cr-run')").toHaveCount(2);
-  await expect(doc.locator('.coderef').nth(2).locator('.cr-lang'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef').nth(2).locator('.cr-lang')").toHaveText('Java');
-  await expect(doc.locator('.coderef').nth(2).locator('.cr-run'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef').nth(2).locator('.cr-run')").toHaveCount(0);
-  await expect(f.page.locator(f_cardOf(4)).locator('.cr-code code.language-swift'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：f.page.locator(f_cardOf(4)).locator('.cr-code code.language-swift')").toContainText('func testSave()');
-  await expect(f.page.locator(f_cardOf(4)).locator('.cr-run'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：f.page.locator(f_cardOf(4)).locator('.cr-run')").toHaveCount(0);
+  // 预期 2：四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）
+  await expect(doc.locator('.coderef'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef')").toHaveCount(4);
+  await expect(doc.locator('.coderef').first().locator('.cr-path'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef').first().locator('.cr-path')").toHaveText(f_DEMO_TEST_FILE);
+  await expect(doc.locator('.coderef').first().locator('.cr-method'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef').first().locator('.cr-method')").toHaveText('passCase');
+  await expect(doc.locator('.coderef .cr-run'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef .cr-run')").toHaveCount(3);
+  await expect(doc.locator('.coderef').nth(2).locator('.cr-lang'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef').nth(2).locator('.cr-lang')").toHaveText('Java');
+  await expect(doc.locator('.coderef').nth(2).locator('.cr-run'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef').nth(2).locator('.cr-run')").toHaveCount(0);
+  await expect(f.page.locator(f_cardOf(4)).locator('.cr-code code.language-swift'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：f.page.locator(f_cardOf(4)).locator('.cr-code code.language-swift')").toContainText('func testSave()');
+  await expect(f.page.locator(f_cardOf(4)).locator('.cr-run'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：f.page.locator(f_cardOf(4)).locator('.cr-run')").toHaveCount(1);
   // 预期 3：卡片源码来自服务端解析（含紧邻注释与完整方法），非文档内文本
   await expect(f.page.locator(f_cardOf(1)).locator('.cr-code'), "卡片源码来自服务端解析（含紧邻注释与完整方法），非文档内文本：f.page.locator(f_cardOf(1)).locator('.cr-code')").toContainText('目标：运行状态机');
   await expect(f.page.locator(f_cardOf(1)).locator('.cr-code'), "卡片源码来自服务端解析（含紧邻注释与完整方法），非文档内文本：f.page.locator(f_cardOf(1)).locator('.cr-code')").toContainText('test("通过用例α", function passCase()');
