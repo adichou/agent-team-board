@@ -42,8 +42,24 @@ ok 3 - SC-07 英文界面显示强制删除英文文案
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T12:34:58.157Z · /Users/adichou/Documents/src/agent-team-board · a47b0cbf49857cbf7caecaaeafb741e6e340c0fa · `node --test --test-name-pattern ^(?:SC-01 未提交改动的条目 --force 一次删净|SC-02 有未合入独有提交的条目 --force 一次删净|SC-03 目录无效的条目 --force 连残留一起删净|SC-04 Bug 条目 --force 一次删净)$ scripts/tests/bin/agent/delete-force-req-20261216-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 未提交改动的条目 --force 一次删净
+ok 2 - SC-02 有未合入独有提交的条目 --force 一次删净
+ok 3 - SC-03 目录无效的条目 --force 连残留一起删净
+ok 4 - SC-04 Bug 条目 --force 一次删净
+````
+
+- 2026-12-16T12:34:58.811Z · /Users/adichou/Documents/src/agent-team-board · a47b0cbf49857cbf7caecaaeafb741e6e340c0fa · `node --test --test-name-pattern ^(?:SC-05 强制删除二次确认后带 force 一次删净|SC-06 取消强制删除后现场原样|SC-07 英文界面显示强制删除英文文案)$ scripts/tests/ui/requirements/delete-force-req-20261216-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-05 强制删除二次确认后带 force 一次删净
+ok 2 - SC-06 取消强制删除后现场原样
+ok 3 - SC-07 英文界面显示强制删除英文文案
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-013/1797424335496-e5611135`。
