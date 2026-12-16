@@ -45,6 +45,9 @@ import { i_retryDeferredMergeBack } from './manual-closeout.mjs';
 import { i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
 // REQ-20261207-001：追加失败记录自动退回已接受后，开发中的工作区按既有「退回已接受」通道停放
 import { i_parkWorktreeForReturnToAccepted } from './worktree.mjs';
+// REQ-20261215-001：重跑转通过的用例自动提 Bug（与失败类 f_ensureAutoBug 并行的共通通路；
+// 叶子模块不回引本模块，与合回通路共用同一实现）
+import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 
 // 账本保留上限（SPEC-03，2026-11-25 人工确认）：runs 最近 50 条、deferrals 最近 100 条，
 // 按项目计（每个项目各一个账本文件，文件内所有任务共用）；超限裁最旧、运行中的记录不裁。
@@ -1468,6 +1471,39 @@ function f_ensureAutoBug({ dataDir, projectRoot, task, run, failures, lintError,
   }
 }
 
+// ---------- 重跑转通过自动提 Bug（REQ-20261215-001，与失败类并行，识别标记互不混用） ----------
+
+// 私有：读项目根 HEAD 作为被测提交（发起全量测试时的现场）。经 lite-child_process 门面
+//（lite-board 世界分派给 lite-cmd-git，未 mock 时透传原生 git），取不到返回 null，
+// Bug 正文如实写「未知」，不阻塞提单。
+function f_projectHeadCommit(projectRoot) {
+  try {
+    const r = liteChildProcess.spawnSync('git', ['rev-parse', 'HEAD'], { cwd: projectRoot, encoding: 'utf8', timeout: 60_000, maxBuffer: 1024 * 1024 });
+    return r.status === 0 ? String(r.stdout || '').trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+// 私有：为本轮重跑转通过的用例登记（或追加）转通过自动 Bug（REQ-20261215-001 SPEC-01 /
+// SPEC-03 / SPEC-06）。整轮按通过处理（ok=true）且转通过名单非空时收尾调用；登记动作不改判
+// 运行真实结论，建单 / 追加失败原因如实带出，由调用方写进运行记录（bugError / bugReturnError）。
+// 被测提交取测试段发起前捕获的项目根 HEAD（testedCommit），不用收尾时刻的 HEAD——
+// 提单留痕提交（i_commitItemCreation）会改变 HEAD，不能把本次提单提交当成被测现场。
+function f_ensureRerunPassBug({ dataDir, projectRoot, task, run, testedCommit }) {
+  const cases = (run.rerun && Array.isArray(run.rerun.passedOnRerun)) ? run.rerun.passedOnRerun : [];
+  if (!cases.length) return { bugIds: [], error: null, returnError: null };
+  return i_ensureRerunPassBug({
+    dataDir,
+    projectRoot,
+    intro: `看板定时任务「${task.name}」在 ${run.triggerAt} 触发的全量测试中，该用例首轮失败、失败用例重跑时转通过，整轮按通过处理，由看板自动登记。`,
+    runRef: `${run.id} · 触发 ${run.triggerAt}`,
+    outputLine: '- 输出位置：看板定时任务运行记录（当次运行保存的全量测试输出）',
+    commit: testedCommit,
+    cases,
+  });
+}
+
 // ---------- 发布前 main 全量测试自动提 Bug（REQ-20261201-009 SPEC-04 / 04-1 / 07） ----------
 
 // 去重识别标记：README 含此行即发布前 main 全量测试自动登记的 Bug（与定时任务的标记互不混用）
@@ -2001,6 +2037,9 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     // reporter 写不出来（SPEC-08 降级口径）：不带附加参数执行，耗时统计回退 TAP 解析；记录原因不阻断
     console.warn('sidecar reporter 写入失败，本轮耗时统计回退 TAP 解析：', e && e.message ? e.message : e);
   }
+  // REQ-20261215-001：被测提交在测试段发起前捕获（发起全量测试时项目根的 HEAD）；提单留痕
+  // 提交发生在收尾，会把 HEAD 推进，不能届时再读
+  const testedCommit = f_projectHeadCommit(projectRoot);
   const testResult = await f_spawnNpmSegment({ projectRoot, handle, args: ['run', 'test:coverage', ...(sidecarArgs ? ['--', ...sidecarArgs] : [])] });
   // REQ-20261211-004 SPEC-01：事件文件读完即删（终止路径由 i_abortCronRun 兜底清理，成功 / 失败
   // 各分支都能走到这里）；缺失 / 为空时 sidecarDurations 为 null，耗时统计回退 TAP 解析
@@ -2233,7 +2272,13 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // 无重跑轮次此值与全量段相等（EXPECT-02 口径不变），运行中记录不提前写值（EXPECT-03 不受影响）
   durationMs = Date.now() - startedMs;
   run.durationMs = durationMs;
-  const bug = ok ? { bugIds: [], error: null } : f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: kept, lintError: '' });
+  // REQ-20261215-001：整轮按通过处理（ok）且有用例重跑转通过时，收尾为每个转通过用例登记
+  //（或追加）转通过自动 Bug；首轮全过（无重跑）与仍有保留失败维持既有口径
+  const bug = ok
+    ? ((run.rerun.passedOnRerun || []).length
+      ? f_ensureRerunPassBug({ dataDir, projectRoot, task, run, testedCommit })
+      : { bugIds: [], error: null, returnError: null })
+    : f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: kept, lintError: '' });
   // 汇总阶段收尾：结论与本次运行结果一致（SPEC-05）
   const summaryEndIso = new Date().toISOString();
   // BUG-20261204-007：终态取值与 finishedAt 同一刻，账本内 durationMs ≡ finishedAt − startedAt

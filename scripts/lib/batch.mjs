@@ -46,6 +46,9 @@ import { i_waitingAnalyzeConfirms, i_waitingDevelopConfirms, i_waitingConfirmNot
 // 一致）。两者都是叶子模块（不回引 core / batch），batch 经它们接入不构成依赖循环。
 import { i_rerunTestFailures } from './test-rerun.mjs';
 import { i_parseTapFailures } from './tap-parse.mjs';
+// REQ-20261215-001 重跑转通过的用例自动提 Bug：与定时任务通路共用同一叶子实现（识别标记与
+// 去重键共用），本模块静态接入不构成依赖循环（rerun-pass-bug 不回引 core / batch）
+import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 // BUG-20261215-004 依赖一致性防御预检：项目根实装依赖与锁文件不一致时，发起全量测试与合回前拦下。
 // 叶子模块（不回引 core / batch），接入不构成依赖循环。
 import { i_DEPS_CONSISTENCY_PREFIX, i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
@@ -1572,12 +1575,33 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
   const rerunTrace = rerun
     ? { rounds: rerun.rounds, passedOnRerun: rerun.passedOnRerun, notes: rerun.notes, stillFailed: failures.length }
     : null;
+  // REQ-20261215-001 SPEC-02 / SPEC-04 / SPEC-06：整轮按通过处理且有用例重跑转通过时，收尾为
+  // 每个转通过用例登记（或追加）一条转通过自动 Bug（与定时任务通路共用同一实现）；结论不改判
+  //（SPEC-05），关联单号并入 fulltestRun 留痕（经 loop check 的 fulltest 字段可读），登记 /
+  // 退回失败原因一并留痕。当次运行编号取全量测试日志文件名（SPEC-04 完善口径：与日志位置
+  // 同源，不新增字段）；被测提交用首轮发起时捕获的 dev HEAD（commit），日志路径为相对项目根
+  // 的留痕路径原文。
+  let bugRegistration = null;
+  if (passed && rerun && Array.isArray(rerun.passedOnRerun) && rerun.passedOnRerun.length) {
+    bugRegistration = i_ensureRerunPassBug({
+      dataDir,
+      projectRoot,
+      intro: '看板在开发合回 dev 后自动发起的全量测试中，该用例首轮失败、失败用例重跑时转通过，整轮按通过处理，由看板自动登记。',
+      runRef: path.basename(logPath),
+      outputLine: `- 输出位置：全量测试日志 ${logPath}`,
+      commit,
+      cases: rerun.passedOnRerun,
+    });
+  }
   const record = {
     ...running,
     status: passed ? 'passed' : 'failed',
     endedAt: f_nowIso(),
     logPath,
     ...(rerunTrace ? { rerun: rerunTrace } : {}),
+    ...(bugRegistration && bugRegistration.bugIds.length ? { bugIds: bugRegistration.bugIds } : {}),
+    ...(bugRegistration && bugRegistration.error ? { bugError: bugRegistration.error } : {}),
+    ...(bugRegistration && bugRegistration.returnError ? { bugReturnError: bugRegistration.returnError } : {}),
     ...(passed ? {} : { reason: `${cmd.label} 退出码 ${r.status}` }),
   };
   f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
@@ -1627,6 +1651,11 @@ function f_fulltestView(record) {
     ...(record.logPath ? { logPath: record.logPath } : {}),
     ...(record.startedAt ? { startedAt: record.startedAt } : {}),
     ...(rerun ? { rerun } : {}),
+    // REQ-20261215-001 SPEC-04：本轮为重跑转通过用例登记 / 追加的 Bug 单号与失败原因，经
+    // loop check 的 fulltest 字段直接可读（无登记时不出字段，与既有留痕形态兼容）
+    ...(Array.isArray(record.bugIds) && record.bugIds.length ? { bugIds: record.bugIds } : {}),
+    ...(record.bugError ? { bugError: i_clipReasonKeepEnds(record.bugError, 120) } : {}),
+    ...(record.bugReturnError ? { bugReturnError: i_clipReasonKeepEnds(record.bugReturnError, 120) } : {}),
   };
 }
 

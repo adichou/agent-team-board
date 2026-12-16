@@ -10,7 +10,7 @@ import { i_refineStateOf, i_setRefineItemState } from './refine-states.mjs';
 // REQ-20260911-009 dev 分支工作流（initData 自动 git init + 切 dev）。模块间为调用期
 // 依赖（互不在此处取值），ESM 循环导入可安全加载。
 // BUG-20260915-007：手动 /dev 收口同样以认领时快照为归因基线（report 无 run 分支收口提交）。
-import { i_commitItemDocumentsForPlan, i_ensureDevWorkflow, i_captureManualTreeSnapshot } from './git-flow.mjs';
+import { i_commitItemDocumentsForPlan, i_ensureDevWorkflow, i_captureManualTreeSnapshot, i_commitItemCreation } from './git-flow.mjs';
 // REQ-20260911-007 待人工决策账本（执行层索引，不写 status.json）——claim / 确认完成防呆钩子
 import {
   i_activeHoldOf, i_unansweredCount, i_saveHoldRecord, i_renderDecisionsDoc,
@@ -31,7 +31,7 @@ import { i_committedItemIndex } from './commit-store.mjs';
 import { i_hasItemUiDemo } from './item-ui-demo.mjs';
 // REQ-20261125-005 独立工作区（git worktree）：认领创建/复用、上报同步 dev、详情视图
 // REQ-20261126-005：删除待接受条目前的工作区核对与清理
-import { i_checkWorktreeForDelete, i_cleanupWorktreeForDelete, i_ensureWorktreeForClaim, i_readWorktree, i_saveWorktreeScene, i_strayBoardChangesOf, i_syncWorktreeToDev, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
+import { i_checkWorktreeForDelete, i_cleanupWorktreeForDelete, i_ensureWorktreeForClaim, i_readWorktree, i_saveWorktreeScene, i_strayBoardChangesOf, i_syncWorktreeToDev, i_worktreeItemDirOf, i_worktreeView, i_parkWorktreeForReturnToAccepted } from './worktree.mjs';
 // BUG-20261124-002 删除条目时同步清理归属本条目的测试产物（盘点 / 预检 / 删除恢复）
 import { i_checkTestCleanupConflicts, i_planItemTestCleanup, i_removeOwnedTestFiles } from './item-delete-cleanup.mjs';
 import {
@@ -1829,3 +1829,12 @@ i_registerReturnedItemTransition(i_returnItemToAnalysis);
 i_registerForceCloseoutTransition(f_forceCloseoutItemToPlanned);
 // BUG-20261201-007：登记模板的文字在本模块生成，同款注册给 batch 做受阻回执核对。
 i_registerItemDocTemplateJudge(f_isItemDocTemplate);
+// REQ-20261215-001：转通过自动提 Bug（rerun-pass-bug 叶子模块）所需的建单 / 状态流转 /
+// 创建留痕提交 / 开发中退回后工作区停放动作，注册注入给定时测试与合回两条全量测试通路共用。
+import { i_registerRerunPassBugActions } from './rerun-pass-bug.mjs';
+i_registerRerunPassBugActions({
+  createItem: i_createItem,
+  setStatus: i_setStatus,
+  commitItemCreation: i_commitItemCreation,
+  parkWorktree: i_parkWorktreeForReturnToAccepted,
+});
