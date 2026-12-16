@@ -32,8 +32,14 @@ ok 2 - SC-02 Swift 测试用例级净增减与行级兜底
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T06:15:40.902Z · /Users/adichou/Documents/src/agent-team-board · 1de545aa04211f1c9eb9269f9cfcd54934be958b · `node --test --test-name-pattern ^(?:SC-01 Swift 清单、源码与测试变更进三类检视分类|SC-02 Swift 测试用例级净增减与行级兜底)$ scripts/tests/ui/requirements/swift-review-changes-bug-20261215-020.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 Swift 清单、源码与测试变更进三类检视分类
+ok 2 - SC-02 Swift 测试用例级净增减与行级兜底
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-020/1797401625827-397da0a2`。
