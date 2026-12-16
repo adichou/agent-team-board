@@ -42,8 +42,26 @@ ok 12 - SC-12 指南引用的源码路径与函数名真实存在
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T12:24:13.525Z · /Users/adichou/Documents/src/agent-team-board · 0750a6d7d145c4f6080d5efd1c461c8c162b426b · `node --test --test-name-pattern ^(?:SC-01 技术栈接入指南随分发包交付|SC-02 指南讲清三层接入模型|SC-03 指南给出第③层接入清单|SC-04 指南单独讲覆盖率运行|SC-05 指南给出 TS、Java、Swift 现状差距|SC-06 指南以 TS 说明测试目录与运行器的区别|SC-07 指南提供 Swift 测试场景清单|SC-08 指南沉淀 Swift 接入教训|SC-09 指南写明流程约束|SC-10 AGENTS\.md 对照表有指南入口链接|SC-11 指南讲发布流程按技术栈的差异|SC-12 指南引用的源码路径与函数名真实存在)$ scripts/tests/bin/commands/stack-support-doc-req-20261216-002.test.mjs` · 失败（退出码 1）
+
+````text
+ok 1 - SC-01 技术栈接入指南随分发包交付
+ok 2 - SC-02 指南讲清三层接入模型
+ok 3 - SC-03 指南给出第③层接入清单
+ok 4 - SC-04 指南单独讲覆盖率运行
+ok 5 - SC-05 指南给出 TS、Java、Swift 现状差距
+ok 6 - SC-06 指南以 TS 说明测试目录与运行器的区别
+ok 7 - SC-07 指南提供 Swift 测试场景清单
+ok 8 - SC-08 指南沉淀 Swift 接入教训
+ok 9 - SC-09 指南写明流程约束
+not ok 10 - SC-10 AGENTS.md 对照表有指南入口链接
+ok 11 - SC-11 指南讲发布流程按技术栈的差异
+ok 12 - SC-12 指南引用的源码路径与函数名真实存在
+````
+
+
+已合回，复验失败：关联用例未通过（1 条）：SC-10 AGENTS.md 对照表有指南入口链接；'技术栈对照表处应链接技术栈接入指南'
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-002/1797423757148-3974fbfd`。
