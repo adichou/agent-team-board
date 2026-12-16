@@ -6,11 +6,24 @@
 
 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
 
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+- 引入来源：REQ-20260916-007（用户数据和应用数据要分离，commit 只需提交用户数据。它引入了收口时的分组提交，以及 `git add` 整块失败后逐路径重试的做法，见 `scripts/lib/git-flow.mjs` 的 `i_commitPaths` 处注释「REQ-20260916-007 迁移期容错」）。解析 git 输出的辅助函数 `f_porcelainLinePaths` 由哪一单引入没有单独定位。
 
 ## 根因分析
+
+**位置**：`scripts/lib/worktree.mjs` 第 648 行附近，`f_porcelainLinePaths`。
+
+**成因**：git 在 `core.quotepath` 为默认值时，会把含非 ASCII 字符的路径输出成带双引号的 C 风格转义串，中文每个字节写成 `\数字`。`f_porcelainLinePaths` 里的 `f_unquote` 只去掉首尾的双引号，没有把转义还原成真实字符。于是路径带着字面反斜杠进了改动清单，后面再传给 `i_commitPaths`（`scripts/lib/git-flow.mjs` 第 623 行）去做 `git add` 和 `git commit`，pathspec 自然匹配不到文件。
+
+**没有确认的部分**：失败信息里的 pathspec 外面还多一层单引号包着的双引号（`'"docs/UI\351…"'`），说明至少有一条路径来源连首尾的双引号都没去掉。具体是哪个入口没有逐一追，修复时应把所有读取 `git status --porcelain` 的地方一起核对。
+
+**与现象吻合的证据**：目标仓库设置 `core.quotepath=false` 后，git 输出原始中文路径，不再经过转义，同一个运行重试就成功了。
+
+**修复方向（建议，未实施）**：
+
+- 读取改动路径改用 `git status --porcelain -z`，以 NUL 分隔、不做转义，从根上避开这个问题。`scripts/lib/worktree.mjs` 第 1524 行读取 worktree 列表时已经用了 `-z`。
+- 或者在调用 git 时统一带 `-c core.quotepath=false`。
+- 不建议只补充一个转义还原函数：引号、反斜杠、八进制和字面量混在一起容易漏情况。
+- 补一条回归用例：条目改动含中文名路径时收口提交成功。
 
 ## 方案
 
