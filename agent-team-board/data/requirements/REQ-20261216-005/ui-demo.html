@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>界面演示 — REQ-20261216-005 V2 模式对 Swift PM 项目要求 atb-swift-lint</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #d9dce3; --text: #1f2329;
+    --muted: #6b7280; --primary: #2563eb; --ok: #16a34a; --warn: #b45309;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .note { color: var(--muted); font-size: 12px; margin: 0 0 16px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    padding: 16px; max-width: 760px; margin: 0 0 16px; }
+  section.card h3 { margin: 0 0 4px; font-size: 15px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  label.field-inline { display: block; margin: 6px 0 0; }
+  label.field-inline input { margin-right: 6px; }
+  .opt-desc { margin: 0 0 4px 24px; }
+  #effective { margin: 8px 0 0; }
+  details.fold { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin: 10px 0; }
+  details.fold summary { cursor: pointer; font-weight: 600; }
+  details.fold p { margin: 6px 0; }
+  .toolbar { margin-top: 10px; display: flex; align-items: center; gap: 10px; }
+  button.btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 14px; cursor: pointer; }
+  button.btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  #simStatus { min-height: 20px; }
+  #draftBox { display: none; margin-top: 10px; border: 1px dashed var(--line); border-radius: 6px; padding: 10px; background: #fafbfc; }
+  #draftBox .draft-title { font-weight: 600; margin: 0 0 4px; }
+  #draftBox .created { color: var(--ok); margin: 8px 0 0; }
+  .tag { display: inline-block; border: 1px solid var(--line); border-radius: 4px;
+    padding: 0 6px; font-size: 12px; color: var(--muted); margin-left: 6px; }
+</style>
+</head>
+<body>
+<h1>V1 / V2 模式分区 — Swift PM 项目要求 atb-swift-lint（改后形态演示）</h1>
+<p class="note">本页是条目 REQ-20261216-005 的界面展示演示：模拟设置页「任务流程」面板中的「V1 / V2 模式」分区与本单改后的文案、代办内容。数据为演示态，不代表真实看板。</p>
+
+<section class="card">
+  <h3>V1 / V2 模式</h3>
+  <p class="muted small" style="margin:2px 0 8px">AI 分析与 AI 开发按所选模式工作。</p>
+
+  <label class="field-inline"><input type="radio" name="litenviMode" value="follow" checked> 跟随项目依赖（默认）</label>
+  <p class="muted small opt-desc">项目清单声明 litenvi 依赖时自动用 V2，未声明时自动用 V1。</p>
+  <label class="field-inline"><input type="radio" name="litenviMode" value="v1"> V1（仅文档完善）</label>
+  <p class="muted small opt-desc">AI 分析只补条目文档；开发先补用例跑红再实现；不要求 litenvi 依赖。</p>
+  <label class="field-inline"><input type="radio" name="litenviMode" value="v2"> V2（litenvi 测试驱动）</label>
+  <p class="muted small opt-desc">AI 分析产出可执行红灯用例，开发按已确认用例实现；要求项目已引入 litenvi 家族依赖。</p>
+  <p class="muted small" id="effective">当前生效：V1（按项目依赖推导）</p>
+
+  <details class="fold">
+    <summary>V1 / V2 模式说明</summary>
+    <p class="muted small">V1（仅文档完善）的原理：AI 分析只补条目文档，不写可执行用例；AI 开发先补用例跑红再实现。不要求项目引入任何 litenvi 依赖。</p>
+    <p class="muted small">V2（litenvi 测试驱动）的原理：AI 分析直接产出可执行红灯用例，AI 开发按已确认用例实现，验证以 lint 静态扫描加本单关联用例为准；要求项目已引入对应技术栈的 litenvi 家族依赖与 lint 规则库（Node 为 litenvi-node 与 atb-eslint-plugin，经 npm 安装；Swift 为 litenvi-swift 与 <strong>atb-swift-lint</strong>，经 SwiftPM 引入）。未识别到 Node / Swift 技术栈的项目不在看板内自行安装依赖，按技能文件指引处理并明确报告。</p>
+    <p class="muted small">切换影响：保存所选模式后，若生效模式与项目清单不一致，ATB 会自动创建一条需求条目，跟进补齐或移除对应的依赖；一致时不创建。代办的自动创建若没有成功，不影响已保存的模式，可在分区内重试。</p>
+  </details>
+
+  <div class="toolbar">
+    <button type="button" class="btn primary" id="saveBtn">保存</button>
+    <span class="muted small" id="saveStatus">已加载设置</span>
+  </div>
+</section>
+
+<section class="card">
+  <h3>代办内容演示<span class="tag">本单改后口径</span></h3>
+  <p class="muted small">选一个演示项目，再点「保存」模拟看板行为：生效模式与清单不一致时，按保存后的模式自动创建代办需求（内容即下框草稿）。</p>
+  <div class="toolbar">
+    <select id="projectKind" aria-label="演示项目类型">
+      <option value="swift-add">Swift PM 项目（Package.swift，未声明 litenvi-swift）</option>
+      <option value="swift-remove">Swift 项目（Package.swift，已声明 litenvi-swift）</option>
+      <option value="mixed">混合栈项目（package.json + Package.swift，均未声明）</option>
+      <option value="node">Node 项目（package.json，未声明 litenvi-node）</option>
+    </select>
+    <span class="muted small">然后点上方「保存」→</span>
+  </div>
+  <p class="muted small" id="simStatus"></p>
+  <div id="draftBox">
+    <p class="draft-title" id="draftTitle"></p>
+    <p class="small" id="draftDesc" style="white-space:pre-wrap"></p>
+    <p class="created small" id="draftCreated"></p>
+  </div>
+</section>
+
+<script>
+(function () {
+  var radios = document.querySelectorAll('input[name="litenviMode"]');
+  var effective = document.getElementById('effective');
+  var saveStatus = document.getElementById('saveStatus');
+  var saveBtn = document.getElementById('saveBtn');
+  var kind = document.getElementById('projectKind');
+  var simStatus = document.getElementById('simStatus');
+  var box = document.getElementById('draftBox');
+  var dTitle = document.getElementById('draftTitle');
+  var dDesc = document.getElementById('draftDesc');
+  var dCreated = document.getElementById('draftCreated');
+  var seq = 0;
+
+  // 演示数据：每种项目形态在 V2 / V1 保存后得到的代办草稿（与规格文字一致，Swift 栈含 atb-swift-lint）。
+  var drafts = {
+    'swift-add': {
+      title: '引入 litenvi 测试基建',
+      description: '项目已在看板把 ATB 工作模式人工指定为 V2（litenvi 测试驱动），但项目清单还没有声明对应的依赖，AI 分析与 AI 开发暂无法按 V2 运行。请按技术栈补齐依赖：Swift 栈：在 Package.swift 中以 SwiftPM 引入 litenvi-swift（litenvi Swift 测试门面）与 atb-swift-lint（ATB Swift lint 规则库）。装好后本项目即按 V2 模式工作。'
+    },
+    'swift-remove': {
+      title: '移除 litenvi 测试基建',
+      description: '项目已在看板把 ATB 工作模式人工指定为 V1（仅文档完善），项目清单里仍声明着 litenvi 相关依赖。请按技术栈移除依赖：Swift 栈：从 Package.swift 移除 litenvi-swift 与 atb-swift-lint 的 SwiftPM 声明。移除后本项目按 V1 模式工作。'
+    },
+    'mixed': {
+      title: '引入 litenvi 测试基建',
+      description: '项目已在看板把 ATB 工作模式人工指定为 V2（litenvi 测试驱动），但项目清单还没有声明对应的依赖，AI 分析与 AI 开发暂无法按 V2 运行。请按技术栈补齐依赖：Node.js 栈：在 package.json 中按 npm 最新正式版本引入 litenvi-node（litenvi Node 测试门面）与 atb-eslint-plugin（ATB lint 规则库）。Swift 栈：在 Package.swift 中以 SwiftPM 引入 litenvi-swift（litenvi Swift 测试门面）与 atb-swift-lint（ATB Swift lint 规则库）。装好后本项目即按 V2 模式工作。'
+    },
+    'node': {
+      title: '引入 litenvi 测试基建',
+      description: '项目已在看板把 ATB 工作模式人工指定为 V2（litenvi 测试驱动），但项目清单还没有声明对应的依赖，AI 分析与 AI 开发暂无法按 V2 运行。请按技术栈补齐依赖：Node.js 栈：在 package.json 中按 npm 最新正式版本引入 litenvi-node（litenvi Node 测试门面）与 atb-eslint-plugin（ATB lint 规则库）。装好后本项目即按 V2 模式工作。'
+    }
+  };
+
+  for (var i = 0; i < radios.length; i++) {
+    radios[i].addEventListener('change', function () { saveStatus.textContent = '有未保存的更改'; });
+  }
+
+  saveBtn.addEventListener('click', function () {
+    saveStatus.textContent = '已保存';
+    var mode = document.querySelector('input[name="litenviMode"]:checked').value;
+    if (mode === 'v2') effective.textContent = '当前生效：V2（人工指定）';
+    else if (mode === 'v1') effective.textContent = '当前生效：V1（人工指定）';
+    else effective.textContent = '当前生效：V1（按项目依赖推导）';
+    // 演示口径：所选项目形态 + V2 或 V1 保存 → 带出对应代办草稿并模拟创建成功。
+    var key = kind.value;
+    var removeCase = mode === 'v1' && key === 'swift-remove';
+    var addCase = mode === 'v2' && key !== 'swift-remove';
+    if (!addCase && !removeCase) {
+      box.style.display = 'none';
+      simStatus.textContent = '生效模式与该演示项目的清单一致（或方向不匹配）：不创建代办，零创建。';
+      return;
+    }
+    var draft = removeCase ? drafts['swift-remove'] : drafts[key];
+    seq += 1;
+    simStatus.textContent = '';
+    dTitle.textContent = draft.title;
+    dDesc.textContent = draft.description;
+    dCreated.textContent = '已创建需求条目 REQ-20261216-0' + seq + '（演示单号）';
+    box.style.display = 'block';
+  });
+})();
+</script>
+</body>
+</html>
