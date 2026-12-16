@@ -40,8 +40,22 @@ ok 3 - SC-05 超限时全局简报行不再降级为错误
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T18:40:52.811Z · /Users/adichou/Documents/src/agent-team-board · 16c2edd8d59a0468c2b0e4e4347bfc5d80060917 · `node --test --test-name-pattern ^(?:SC-01 合回清单超限时核对输出有界且注明另有条数|SC-02 超限时文本模式核对不报错并注明另有条数)$ scripts/tests/bin/tasks/loop-check-oversize-bug-20261217-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 合回清单超限时核对输出有界且注明另有条数
+ok 2 - SC-02 超限时文本模式核对不报错并注明另有条数
+````
+
+- 2026-12-16T18:40:53.149Z · /Users/adichou/Documents/src/agent-team-board · 16c2edd8d59a0468c2b0e4e4347bfc5d80060917 · `node --test --test-name-pattern ^(?:SC-03 超限时面板读取恢复完整状态|SC-04 超限时开新一轮按业务规则判定不再被字节错误挡住|SC-05 超限时全局简报行不再降级为错误)$ scripts/tests/ui/tasks/loop-panel-oversize-bug-20261217-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 超限时面板读取恢复完整状态
+ok 2 - SC-04 超限时开新一轮按业务规则判定不再被字节错误挡住
+ok 3 - SC-05 超限时全局简报行不再降级为错误
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-001/1797446365039-210e0632`。
