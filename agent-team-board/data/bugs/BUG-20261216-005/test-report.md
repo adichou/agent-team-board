@@ -33,8 +33,15 @@ ok 3 - SC-03 拦截清单只列本单真实改动不混入基线修订
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T07:08:41.798Z · /Users/adichou/Documents/src/agent-team-board · 0d043ffc61ad4304f490e5118a55a2ac4ca5a669 · `node --test --test-name-pattern ^(?:SC-01 基线与工作区逐字一致的用例修订不拦上报|SC-02 基线修订与 dev 改动并存的合并用例不拦上报|SC-03 拦截清单只列本单真实改动不混入基线修订)$ scripts/tests/bin/agent/case-baseline-attribution-bug-20261216-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 基线与工作区逐字一致的用例修订不拦上报
+ok 2 - SC-02 基线修订与 dev 改动并存的合并用例不拦上报
+ok 3 - SC-03 拦截清单只列本单真实改动不混入基线修订
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261216-005/1797404839028-5020fd8d`。
