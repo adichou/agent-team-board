@@ -1022,10 +1022,11 @@ const ATBBuild = (() => {
   }
 
   // 已发布只读锁（保留发布续跑豁免：查询 / 验证 / 重试发布入口不受锁限制）。
+  // REQ-20261216-015：「详情」（[data-goto-item]）是查看入口，不进本写锁清单——已发布版本仍可点开条目详情。
   const PUBLISHED_READ_ONLY = '已发布，版本计划仅可查看；如需调整请新建版本';
   const VERSION_WRITE_CONTROLS = [
     '#bldEditInfo', '[data-ver-delete]', '#bldDeleteGo', '#bldNewBtn', '#bldCreateBtn', '#bldNewVersion',
-    '[data-rel-start]', '[data-diff-file]', '[data-diff-retry]', '[data-goto-item]',
+    '[data-rel-start]', '[data-diff-file]', '[data-diff-retry]',
   ].join(',');
   function controlVersion(i_el) {
     const card = i_el.closest?.('[data-ver-id]');
@@ -1117,10 +1118,12 @@ const ATBBuild = (() => {
     for (const i_el of view.querySelectorAll('[data-dv-unfold]')) {
       i_el.addEventListener('click', () => buildActions().expandDiffSegment(i_el.dataset.dvUnfold));
     }
-    // 需求和 Bug：点开条目详情（需求模块抽屉）
+    // 需求和 Bug：点开条目详情（需求模块抽屉）。
+    // REQ-20261216-015：走 app.js 顶层全局 f_applicationActions（看板其他条目编号入口同一通路）——
+    // 此前误取 window.ATBActions.application.app（该命名空间只有工厂方法，无 .app），可选链静默短路。
     for (const i_el of view.querySelectorAll('[data-goto-item]')) {
       i_el.addEventListener('click', () => {
-        try { window.ATBActions?.application?.app?.openDrawer?.(i_el.dataset.gotoItem); } catch (error) { console.warn('build：打开条目详情失败（不阻断）', error); }
+        try { window.f_applicationActions?.().app.openDrawer(i_el.dataset.gotoItem); } catch (error) { console.warn('build：打开条目详情失败（不阻断）', error); }
       });
     }
     // 发布：一键启动 / 重试 / 取消 / 刷新 / npm 出口
