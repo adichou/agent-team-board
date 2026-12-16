@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261216-019 检视报告摘要变更行数汇总 — 现状 / 期望对照</title>
+<style>
+  /* 内联样式，无外网依赖。配色沿用看板既有口径：新增绿、修改橙、删除红、muted 灰。 */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #24292f; }
+  header { padding: 16px 24px 8px; }
+  header h1 { font-size: 18px; margin: 0 0 4px; }
+  header p { font-size: 13px; color: #57606a; margin: 0; }
+  .scenes { padding: 12px 24px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .scenes button { border: 1px solid #d0d7de; background: #fff; border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .scenes button.active { background: #0969da; border-color: #0969da; color: #fff; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 24px 24px; }
+  @media (max-width: 900px) { .compare { grid-template-columns: 1fr; } }
+  .panel { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; }
+  .panel > h2 { font-size: 14px; margin: 0; padding: 10px 16px; border-bottom: 1px solid #d0d7de; }
+  .panel.now > h2 { background: #fff8cd; }
+  .panel.next > h2 { background: #dafbe1; }
+  .panel .note { font-size: 12px; color: #57606a; padding: 8px 16px 0; }
+  .block { margin: 12px 16px 16px; border: 1px solid #d8dee4; border-radius: 6px; }
+  .block-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid #d8dee4; }
+  .block-head h3 { font-size: 13px; margin: 0; }
+  .block-body { padding: 8px 12px 12px; }
+  .meta { font-size: 12px; color: #57606a; margin: 0 0 6px; }
+  .line-stats { font-size: 13px; margin: 0 0 8px; padding: 6px 8px; border-radius: 4px; background: #ddf4ff; color: #0550ae; }
+  .line-stats.empty { background: #f6f8fa; color: #57606a; }
+  .line-stats .add { color: #1a7f37; font-weight: 600; }
+  .line-stats .mod { color: #9a6700; font-weight: 600; }
+  .line-stats .del { color: #cf222e; font-weight: 600; }
+  .report-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px; border-bottom: 1px dashed #eaeef2; font-size: 13px; }
+  .report-row:last-child { border-bottom: none; }
+  .report-row .muted { color: #57606a; }
+  .report-row .ok { color: #1a7f37; font-weight: 600; }
+  .btn { border: 1px solid #d0d7de; background: #f6f8fa; border-radius: 4px; font-size: 12px; padding: 2px 8px; cursor: pointer; }
+  .miss { font-size: 12px; color: #cf222e; margin: 0 0 8px; }
+  .legend { padding: 0 24px 20px; font-size: 12px; color: #57606a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>REQ-20261216-019 代码检视报告摘要：变更行数汇总段（现状 / 期望对照）</h1>
+  <p>左侧为现状：摘要只有按文件计数的分类行，行数藏在逐文件明细里，只改内部实现的源码完全不可见。右侧为期望：「关键代码变更」块分类清单上方多一行「变更行数」汇总段，一眼看到新增 / 修改 / 删除各多少行。点上方按钮切换场景，两栏联动。</p>
+</header>
+<div class="scenes" id="scenes"></div>
+<div class="compare">
+  <section class="panel now">
+    <h2>现状（无行数汇总）</h2>
+    <p class="note">分类行计数是文件个数（新增 / 修改 / 删除几个文件），没有任何行数数字；想看规模要进详情逐文件累加。</p>
+    <div id="nowBody"></div>
+  </section>
+  <section class="panel next">
+    <h2>期望（新增变更行数汇总段）</h2>
+    <p class="note">分类清单上方显示「变更行数：新增 X 行 · 修改 Y 行 · 删除 Z 行」（成对替换计「修改」）；三个数全为 0 显示「无变更」；旧报告没有行数数据时不出段、不用 0 冒充。分类行维持现状。</p>
+    <div id="nextBody"></div>
+  </section>
+</div>
+<p class="legend">说明：汇总段是独立段落，不占分类行、不带「详情」；修改行 = 差异块内「连续删除紧跟连续新增」按位置配对（删 2 增 1 计修改 1、删除 1）；统计范围与落盘报告概览「开发变更文件」一致（含配置、测试、文档与其它代码）；基本信息摘要区与检视报告块共用同一管线，两处一致。</p>
+<script>
+'use strict';
+// 场景数据：rows 为分类摘要行（两栏一致，现状口径）；stats 为本单变更行数聚合（三数）或 null（旧报告无数据）；
+// nowMiss 为现状栏的缺失说明。
+const SCENARIOS = [
+  {
+    id: 'impl', label: '场景一：只改内部实现（其它代码）',
+    rows: [
+      { label: '配置变更', count: 'OK' },
+      { label: '测试用例变更', count: 'OK' },
+      { label: '公开接口变更', count: 'OK' },
+      { label: '需求说明文档变更', count: '无变更' },
+      { label: '产品文档变更', count: '无变更' },
+    ],
+    stats: { added: 0, modified: 1, deleted: 0 },
+    nowMiss: '改动的是无导出面变化的源码（修改 1 行）——现状摘要五行全是 OK / 无变更，行数规模完全不可见。',
+  },
+  {
+    id: 'mix', label: '场景二：改写 2 行为 1 行，并新增用例文件',
+    rows: [
+      { label: '配置变更', count: 'OK' },
+      { label: '测试用例变更', count: 'OK · 已登记用例共 2 条' },
+      { label: '公开接口变更', count: 'OK' },
+      { label: '需求说明文档变更', count: '无变更' },
+      { label: '产品文档变更', count: '无变更' },
+    ],
+    stats: { added: 2, modified: 1, deleted: 1 },
+    nowMiss: '源码删 2 增 1（计修改 1、删除 1）、测试文件新增 2 行——行数只在详情弹层逐文件标「行 +2 −0 / 行 +1 −2」，摘要无处汇总。',
+  },
+  {
+    id: 'empty', label: '场景三：无任何可统计变更',
+    rows: [
+      { label: '配置变更', count: 'OK' },
+      { label: '测试用例变更', count: 'OK' },
+      { label: '公开接口变更', count: 'OK' },
+      { label: '需求说明文档变更', count: '无变更' },
+      { label: '产品文档变更', count: '无变更' },
+    ],
+    stats: { added: 0, modified: 0, deleted: 0 },
+    nowMiss: '关联提交全是纯报告留痕，本无变更——现状无从体现「没有变更规模」。期望显示「变更行数：无变更」，不显示三个 0。',
+  },
+  {
+    id: 'legacy', label: '场景四：旧报告（无行数数据）',
+    rows: [
+      { label: '配置变更', count: '新增 0 · 修改 1 · 删除 0' },
+      { label: '测试用例变更', count: '文件新增 1 · 修改 0 · 删除 0 · 已登记用例共 1 条' },
+      { label: '公开接口变更', count: 'OK' },
+      { label: '需求说明文档变更', count: '无变更' },
+      { label: '产品文档变更', count: '无变更' },
+    ],
+    stats: null,
+    nowMiss: '旧报告本来就没有行数数据。',
+  },
+];
+
+// 私有：分类行 HTML（两栏共用现状口径）。
+function f_rowsHtml(rows) {
+  return rows.map((r) =>
+    `<div class="report-row"><span>${r.label} <span class="muted">· ${r.count}</span></span><button type="button" class="btn">详情</button></div>`
+  ).join('');
+}
+
+// 私有：期望栏的汇总段（stats 为 null 时不渲染——旧报告兼容；三数全 0 显示「无变更」）。
+function f_statsHtml(stats) {
+  if (!stats) return '';
+  if (!stats.added && !stats.modified && !stats.deleted) return '<p class="line-stats empty">变更行数：无变更</p>';
+  return `<p class="line-stats">变更行数：<span class="add">新增 ${stats.added} 行</span> · <span class="mod">修改 ${stats.modified} 行</span> · <span class="del">删除 ${stats.deleted} 行</span></p>`;
+}
+
+// 私有：画两栏。期望栏只在有数据时出段；现状栏始终无段，缺失说明随场景更新。
+function f_render(s) {
+  document.getElementById('nowBody').innerHTML =
+    `<div class="block"><div class="block-head"><h3>关键代码变更</h3></div><div class="block-body">` +
+    `<p class="meta">检视报告生成时间：2026-12-16 11:04</p>` +
+    (s.nowMiss ? `<p class="miss">${s.nowMiss}</p>` : '') +
+    `<div class="report-list">${f_rowsHtml(s.rows)}</div></div></div>`;
+  document.getElementById('nextBody').innerHTML =
+    `<div class="block"><div class="block-head"><h3>关键代码变更</h3></div><div class="block-body">` +
+    `<p class="meta">检视报告生成时间：2026-12-16 11:04</p>` +
+    f_statsHtml(s.stats) +
+    `<div class="report-list">${f_rowsHtml(s.rows)}</div></div></div>`;
+}
+
+// 场景按钮渲染与切换。
+const host = document.getElementById('scenes');
+SCENARIOS.forEach((s, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = s.label;
+  b.addEventListener('click', () => {
+    [...host.querySelectorAll('button')].forEach((x) => x.classList.remove('active'));
+    b.classList.add('active');
+    f_render(s);
+  });
+  if (i === 0) b.classList.add('active');
+  host.appendChild(b);
+});
+f_render(SCENARIOS[0]);
+</script>
+</body>
+</html>
