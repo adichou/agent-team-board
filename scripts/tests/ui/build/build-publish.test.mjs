@@ -107,7 +107,7 @@ test('SC-BUILD-PUBLISH-02 检查失败重试不提前发布', async function tes
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/start')).length, 0, '重试仍需明确确认');
 });
 
-/** 场景：检查在途禁用关闭与确认按钮、防重复创建，放行后进入待确认。单号 REQ-20261025-001（来源 build-publish-migration.mjs#busyCheckCannotCloseOrCreateDuplicateFlow）。 单号 BUG-20260928-002（来源 bug-20260928-002.test.mjs）。 */
+/** 场景：检查在途禁用关闭与确认按钮、防重复创建，放行后进入待确认。单号 REQ-20261025-001（来源 build-publish-migration.mjs#busyCheckCannotCloseOrCreateDuplicateFlow）。 单号 BUG-20260928-002（来源 bug-20260928-002.test.mjs）。 单号 BUG-20261216-003（检查在途断言适配 BUG-20261215-009 后的 DOM 契约：过渡态不渲染 #bldRelGo，主按钮终态才出现）。 */
 test('SC-BUILD-PUBLISH-03 检查在途防重与关闭保护', async function test_SC_BUILD_PUBLISH_03_检查在途防重与关闭保护(t) {
   // 输入：from-build 的响应被闸门挂起
   let release;
@@ -116,11 +116,14 @@ test('SC-BUILD-PUBLISH-03 检查在途防重与关闭保护', async function tes
   t.after(release);
   // 输入：点击发布（检查在途）
   await f.page.locator('[data-rel-publish]').click();
-  // 预期 1：取消与确认按钮均禁用，请求只创建一次
-  await expect(f.page.locator('#bldRelCancel'), "取消与确认按钮均禁用，请求只创建一次：f.page.locator('#bldRelCancel')").toBeDisabled();
-  await expect(f.page.locator('#bldRelGo'), "取消与确认按钮均禁用，请求只创建一次：f.page.locator('#bldRelGo')").toBeDisabled();
-  await expect(f.page.locator('[data-rel-publish]'), "取消与确认按钮均禁用，请求只创建一次：f.page.locator('[data-rel-publish]')").toHaveText('发布中…');
-  await expect.poll(() => f.requests('POST', '/api/build-publish/from-build').length, { message: "取消与确认按钮均禁用，请求只创建一次：() => f.requests('POST', '/api/build-publish/from-build').length" }).toBe(1);
+  // 预期 1：检查在途取消禁用、占位按钮禁用、主按钮不渲染（BUG-20261216-003：检查终态才出现 #bldRelGo），请求只创建一次
+  await expect(f.page.locator('#bldRelCancel'), "检查在途取消按钮禁用：f.page.locator('#bldRelCancel')").toBeDisabled();
+  const placeholder = f.page.locator('#bldPublishWrap footer.modal-foot button.primary');
+  await expect(placeholder, "检查在途占位主按钮为检查中文案（过渡态已呈现）：f.page.locator('#bldPublishWrap footer.modal-foot button.primary')").toHaveText('发布检查中…');
+  await expect(placeholder, "检查在途占位主按钮禁用：f.page.locator('#bldPublishWrap footer.modal-foot button.primary')").toBeDisabled();
+  await expect(f.page.locator('#bldRelGo'), "检查在途不渲染主按钮 #bldRelGo（BUG-20261215-009：检查终态才出现）：f.page.locator('#bldRelGo')").toHaveCount(0);
+  await expect(f.page.locator('[data-rel-publish]'), "检查在途发布主按钮显示发布中：f.page.locator('[data-rel-publish]')").toHaveText('发布中…');
+  await expect.poll(() => f.requests('POST', '/api/build-publish/from-build').length, { message: "检查在途请求只创建一次：() => f.requests('POST', '/api/build-publish/from-build').length" }).toBe(1);
   // 输入：放行检查响应
   release();
   // 预期 2：进入待确认，检查不重复创建
