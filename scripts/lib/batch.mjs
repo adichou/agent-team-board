@@ -400,7 +400,8 @@ function f_stampImplLock(dataDir, extra, token = null) {
 
 // 失败待核对占用（BUG-20260906-003）：本运行的失败无法确认工作区可继续时，
 // 不释放实施互斥，改为在锁上标记 attention（项目暂停），其他入口一律被拒；
-// 人工在批次上恢复（暂停→恢复）后由 pauseBatch 解除。
+// 人工核对遗留改动后执行 atb loop resume 解除（BUG-20261216-004；批次时代的 pauseBatch
+// 解除口已随批次机制移除）。
 // REQ-20261212-001：并发模式下该运行占的是并发位——把并发位的归属写到单一实施锁并标 attention
 //（所有实施入口照旧按 impl.lock 的 attention 拒绝），再释放它的并发位。
 function f_holdImplAttention(dataDir, run, reason) {
@@ -842,7 +843,8 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
     batch.status = 'needs_attention'; // 环境级错误/失败：停止批次，保留未领条目待人工
     f_saveBatch(dataDir, batch);
     // BUG-20260906-003：无法确认工作区可继续时不释放项目实施占用（暂停项目），
-    // 手工 claim / 其他批次 / Codex 派发一律被拒，直到人工恢复（暂停→恢复）解除。
+    // 手工 claim / 其他批次 / Codex 派发一律被拒，直到人工核对遗留改动后
+    // 执行 atb loop resume 解除（BUG-20261216-004）。
     f_holdImplAttention(dataDir, run, reason);
   }
   return { ok: true, receipt };
@@ -1020,6 +1022,31 @@ export function i_loopAbort(dataDir) {
   return { ok: true, aborted: true, notice: '任务已终止：停止派发后续项；在途子代理请在对应子代理会话人工停止' };
 }
 
+// 内部（BUG-20261216-004）：人工核对失败遗留改动后解除项目暂停占用（atb loop resume，
+// 与 loop abort 对称的 loop 专用解除入口）。只解除 loop 运行留下的暂停——带 attention、
+// 非「待人工确认提交」挂起（attentionKind=confirm，由确认闭环自己解除）、无批次编号
+// （批次时代的遗留暂停属升级前存量，本入口不碰）的占用；单一实施锁与并发位按同一谓词处理。
+// 解除幂等：没有暂停时正常结束、无副作用。不改写任何运行账本（run.json / receipt.json），
+// 已收尾失败运行的留痕原样保留。
+export function i_loopResume(dataDir, { reason = '' } = {}) {
+  f_ensureDispatch(dataDir);
+  const trimmed = String(reason || '').trim();
+  if (!trimmed) {
+    throw new i_AtbError('缺少解除原因：请先人工核对失败遗留改动，再用 --reason "核对结论" 说明后解除');
+  }
+  const pred = (l) => l && l.attention === true && l.attentionKind !== 'confirm' && !l.batchId;
+  const lock = i_readImplLockIfExists(dataDir);
+  const paused = (lock && pred(lock)) || i_listImplSlots(dataDir).some(pred);
+  f_releaseImplLockIf(dataDir, pred);
+  return {
+    ok: true,
+    changed: paused,
+    notice: paused
+      ? `项目暂停已解除（核对结论：${trimmed}）：实施入口与队列领取恢复`
+      : '当前没有 loop 留下的项目暂停占用：无需解除',
+  };
+}
+
 // 私有：重置终止标记（开新一轮时调用；原 i_loopReset，自 i_loopStart 收敛启动判定后仅本文件使用，降级文件私有）。
 function f_loopReset(dataDir) {
   const st = f_readLoopState(dataDir);
@@ -1087,11 +1114,14 @@ function f_runViewPhase(dataDir, run) {
   return f_runClaimedItem(dataDir, run) ? 'running' : 'reserved';
 }
 
-// 私有（REQ-20261212-001 SPEC-08 ②）：需要人工核对的异常运行——账本停在收尾未完成的相位，
-// 或失败回执且无法确认工作区可继续（项目暂停）。
+// 私有（REQ-20261212-001 SPEC-08 ②；BUG-20261216-004 修订）：需要人工核对的异常运行——账本
+// 停在真未收尾的相位（cleanup_pending / needs_attention，没有回执，run receipt 是真实出口）。
+// 已收尾的失败运行（phase=failed，无论 safeToContinue）是账本已关闭的历史记录：有回执、
+// 有 finishedAt、工作区已停放，没有任何待执行的收尾动作，不再列为异常相位（此前把
+// failed+safeToContinue=false 一并列入，核对被已关账的历史运行永久挡住且提示出口必然被拒）；
+// 它遗留的项目暂停由 i_checkLoop 的暂停检查呈现、atb loop resume 解除。
 function f_loopAbnormalRuns(dataDir) {
-  return f_loopRuns(dataDir).filter((r) =>
-    ['cleanup_pending', 'needs_attention'].includes(r.phase) || (r.phase === 'failed' && r.safeToContinue === false));
+  return f_loopRuns(dataDir).filter((r) => ['cleanup_pending', 'needs_attention'].includes(r.phase));
 }
 
 // 私有（REQ-20261212-001）：本轮待合回 / 已合回 / 合回失败的运行（并发模式上报延迟合回的运行）。
@@ -1308,12 +1338,20 @@ export function i_checkLoop(dataDir) {
   let notice = '';
   let status = loop.aborted ? 'aborted' : (current ? 'running' : 'idle');
   if (!concurrent) {
+    const pausedLock = i_readImplLockIfExists(dataDir);
     if (current) {
       nextAction = 'needs_attention';
       // REQ-20261206-001：提示保留原文，后面带上这条运行的两条命令行收尾写法（另可在任务面板「强制收尾」）
       notice = `当前执行未收尾（${current.runId} ${current.itemId} owner ${current.owner}），执行状态待核对`
         + `；可在任务面板「强制收尾」，或命令行收尾：未认领时 atb run release ${current.runId}；`
         + `已认领时 atb run receipt ${current.runId} --result failed --reason "原因"`;
+    } else if (pausedLock?.attention && pausedLock.attentionKind !== 'confirm') {
+      // BUG-20261216-004：串行核对如实呈现项目暂停——暂停真实存在、全部实施入口被拒时
+      // 不再谎报 continue；提示与实施入口被拒说明同源（i_implAttentionError，含来源运行
+      // 与解除入口 atb loop resume）。升级前遗留的「提交挂起」（attentionKind=confirm）
+      // 仍交给挂起确认闭环自己呈现，不在此处理。
+      nextAction = 'needs_attention';
+      notice = i_implAttentionError(pausedLock).message;
     } else if (loop.aborted) {
       nextAction = 'stop';
       notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';

@@ -159,7 +159,8 @@ export function i_readImplLockIfExists(dataDir) {
 }
 // 失败待核对占用（BUG-20260906-003）：failed 且 safeToContinue=false 的回执不释放项目实施占用，
 // 而是把锁标记为 attention（项目暂停）。所有实施入口（含原锁属主）都不得再开工，
-// 直到人工在批次上恢复（暂停→恢复）后由批次层解除。
+// 直到人工核对遗留改动后执行 atb loop resume 解除（BUG-20261216-004：解除入口为 loop 专用，
+// 旧的批次「暂停→恢复」入口已随批次机制移除）。
 // REQ-20260914-001：attentionKind='confirm' 曾用于自动提交不完整挂起（待人工确认提交）。
 // REQ-20261129-001 起挂起不再写这种占用（只挂起该条目的收口，队列继续）；这里保留对升级前
 // 存量占用的识别——人工确认并继续后由 resumeAfterConfirm 解除。
@@ -171,10 +172,12 @@ export function i_implAttentionError(impl) {
       '请到 Status Board 任务页「待人工确认」核对差异并确认后继续，队列与认领在确认通过后恢复'
     );
   }
+  // BUG-20261216-004：提示定位到来源运行编号与条目（不再出现「批次 未知」这类无效定位），
+  // 出口指向真实存在的 atb loop resume（人工核对遗留改动后执行，幂等）。
   return new i_AtbError(
-    `项目已暂停：批次 ${impl.batchId || '未知'} 的 ${impl.itemId || '条目'} 实施失败` +
+    `项目已暂停：运行 ${impl.runId || '未知'} 的 ${impl.itemId || '条目'} 实施失败` +
     `${impl.attentionReason ? `（${impl.attentionReason}）` : ''}，无法确认工作区可继续；` +
-    '请先到 Status Board「AI 开发」核对遗留改动，再通过 暂停→恢复 解除项目占用'
+    '请先到 Status Board「AI 开发」核对遗留改动，再执行 atb loop resume --reason "核对结论" 解除项目占用'
   );
 }
 // ---------- 开发并发（REQ-20261212-001）：实施互斥的计数信号量 ----------
