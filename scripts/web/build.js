@@ -1121,15 +1121,17 @@ const ATBBuild = (() => {
     return buildActions().ensureOtpPoll(...arguments);
   }
 
-  // 已发布只读锁（保留发布续跑豁免：查询 / 验证 / 重试发布入口不受锁限制）。
-  // 只列已发布版本自身作用域内的写操作控件；「＋ 新建版本」全局通道（#bldNewBtn /
-  // #bldCreateBtn / #bldNewVersion）不在任何版本卡片内，是全局操作，选中已发布版本时
-  // 必须保持可用，不得列入本清单（BUG-20261216-016）。
-  // REQ-20261216-015：「详情」（[data-goto-item]）是查看入口，不进本写锁清单——已发布版本仍可点开条目详情。
+  // 已发布只读锁：只锁写操作（删除版本 / 发起发布），保留发布续跑豁免（查询 / 验证 / 重试发布入口）。
+  // 清单只列已发布版本自身作用域内的写控件——「＋ 新建版本」全局通道（#bldNewBtn /
+  // #bldCreateBtn / #bldNewVersion）不在任何版本卡片内，是全局操作（BUG-20261216-016）；
+  // 清单对比行与重试（[data-diff-file] / [data-diff-retry]）和条目跳转（[data-goto-item]）是
+  // 只读查看，不修改版本数据，都不随「选中版本是否已发布」被禁用或拦截点击
+  //（REQ-20261216-015 先移出条目详情；BUG-20261216-020 一并移出新建版本与清单对比行）。
+  // 复制分析提示词按钮（[data-diff-prompt]）按 REQ-20261216-017 确认口径随已发布只读锁禁用。
   const PUBLISHED_READ_ONLY = '已发布，版本计划仅可查看；如需调整请新建版本';
   const VERSION_WRITE_CONTROLS = [
     '#bldEditInfo', '[data-ver-delete]', '#bldDeleteGo',
-    '[data-rel-start]', '[data-diff-file]', '[data-diff-retry]', '[data-diff-prompt]',
+    '[data-rel-start]', '[data-diff-prompt]',
   ].join(',');
   function controlVersion(i_el) {
     const card = i_el.closest?.('[data-ver-id]');
@@ -1250,12 +1252,13 @@ const ATBBuild = (() => {
     }
     // 复制分析提示词（REQ-20261216-017 SPEC-02）。
     q('[data-diff-prompt]')?.addEventListener('click', () => buildActions().copyDiffPrompt());
-    // 需求和 Bug：点开条目详情（需求模块抽屉）。
-    // REQ-20261216-015：走 app.js 顶层全局 f_applicationActions（看板其他条目编号入口同一通路）——
-    // 此前误取 window.ATBActions.application.app（该命名空间只有工厂方法，无 .app），可选链静默短路。
+    // 需求和 Bug：点开条目详情——走 app 层官方事件通道（atb:open-item → 切状态视图并开抽屉，
+    // app.js 监听端）；window.ATBActions.application 是 action 工厂对象、没有 .app 实例属性，
+    // 旧的直接可选链调用恒为空操作（同类陷阱先例见 actions/application.mjs 轮询回调注释，
+    // REQ-20261216-015 / BUG-20261216-020 一并修复跳转通道，合并保留事件通道版本）。
     for (const i_el of view.querySelectorAll('[data-goto-item]')) {
       i_el.addEventListener('click', () => {
-        try { window.f_applicationActions?.().app.openDrawer(i_el.dataset.gotoItem); } catch (error) { console.warn('build：打开条目详情失败（不阻断）', error); }
+        window.dispatchEvent?.(new CustomEvent('atb:open-item', { detail: { id: i_el.dataset.gotoItem } }));
       });
     }
     // 发布：一键启动 / 重试 / 取消 / 刷新 / npm 出口
