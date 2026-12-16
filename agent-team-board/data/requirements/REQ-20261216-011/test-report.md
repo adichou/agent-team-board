@@ -38,8 +38,20 @@ ok 1 - SC-03 autoPlan 开启时分析提示词约束段说明只出现一次
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T12:58:08.076Z · /Users/adichou/Documents/src/agent-team-board · 10f1016e6a1f376226d7f9cf6f1942b773fa8da2 · `node --test --test-name-pattern ^(?:SC-01 并发模式提示词含四处并行表述且串行旧句移除|SC-02 并发上限数字按设置值生成不写死)$ scripts/tests/bin/loop/dev-loop-prompt-parallel-fill-req-20261216-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 并发模式提示词含四处并行表述且串行旧句移除
+ok 2 - SC-02 并发上限数字按设置值生成不写死
+````
+
+- 2026-12-16T12:58:08.668Z · /Users/adichou/Documents/src/agent-team-board · 10f1016e6a1f376226d7f9cf6f1942b773fa8da2 · `node --test --test-name-pattern ^(?:SC-03 autoPlan 开启时分析提示词约束段说明只出现一次)$ scripts/tests/ui/tasks/refine-prompt-autoplan-dedupe-req-20261216-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 autoPlan 开启时分析提示词约束段说明只出现一次
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-011/1797425601804-7f7c2609`。
