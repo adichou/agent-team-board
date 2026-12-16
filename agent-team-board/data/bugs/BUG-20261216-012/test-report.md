@@ -40,8 +40,22 @@ ok 1 - SC-02 子命令迁移提示报错与初始化输出全文没有条目编�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T12:48:57.821Z · /Users/adichou/Documents/src/agent-team-board · 44861c5cfdea608a548fd808961df47a9a83e8f6 · `node --test --test-name-pattern ^(?:SC-01 atb --help 正常输出且全文没有条目编号|SC-05 atb help 与 atb -h 输出同一份用法且没有条目编号|SC-07 独立 loop 帮助保留复跑说明且没有条目编号|SC-08 loop/run 参数错误保留用法且没有条目编号)$ scripts/tests/bin/commands/help-no-item-ids-req-20261207-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 atb --help 正常输出且全文没有条目编号
+ok 2 - SC-05 atb help 与 atb -h 输出同一份用法且没有条目编号
+ok 3 - SC-07 独立 loop 帮助保留复跑说明且没有条目编号
+ok 4 - SC-08 loop/run 参数错误保留用法且没有条目编号
+````
+
+- 2026-12-16T12:48:58.126Z · /Users/adichou/Documents/src/agent-team-board · 44861c5cfdea608a548fd808961df47a9a83e8f6 · `node --test --test-name-pattern ^(?:SC-02 子命令迁移提示报错与初始化输出全文没有条目编号)$ scripts/tests/bin/commands/cli-copy-no-item-ids-bug-20261212-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 子命令迁移提示报错与初始化输出全文没有条目编号
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261216-012/1797425186082-a77ec520`。
