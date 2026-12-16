@@ -33,8 +33,15 @@ ok 3 - SC-03 依赖清单与文档变更不计入行数
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T18:37:40.972Z · /Users/adichou/Documents/src/agent-team-board · b490d5dc21672dea37e6cf15239b5a958a6a6532 · `node --test --test-name-pattern ^(?:SC-01 混合变更只统计源代码行数|SC-02 纯配置与测试变更时显示无变更|SC-03 依赖清单与文档变更不计入行数)$ scripts/tests/ui/requirements/source-only-line-stats-bug-20261217-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 混合变更只统计源代码行数
+ok 2 - SC-02 纯配置与测试变更时显示无变更
+ok 3 - SC-03 依赖清单与文档变更不计入行数
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-002/1797446175960-11cf4a1d`。
