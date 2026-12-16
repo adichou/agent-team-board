@@ -47,8 +47,31 @@ ok 5 - SC-05 复制失败输出警告且命令继续
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-16T00:23:11.308Z · /Users/adichou/Documents/src/agent-team-board · a75665052a16b569f1d68e8f7a6a13453d09622d · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-16T00:23:12.063Z · /Users/adichou/Documents/src/agent-team-board · a75665052a16b569f1d68e8f7a6a13453d09622d · `node --test --test-name-pattern ^(?:SC-06 提示词与领取回执指向项目runtime技能路径|SC-08 根AGENTS技能指针指向runtime并修复悬空引用|SC-09 命令模板技能链接改指runtime路径|SC-07 宿主插件技能改壳且清单指向壳目录|SC-10 扩展指引改查runtime同名目录|SC-11 章节引用守护覆盖参考文档每个章节|SC-12 收尾规则含非lint要求的回执前自查清单)$ scripts/tests/bin/agent/skills-runtime-prompts-req-20261215-008.test.mjs` · 失败（退出码 1）
+
+````text
+ok 1 - SC-06 提示词与领取回执指向项目runtime技能路径
+ok 2 - SC-07 宿主插件技能改壳且清单指向壳目录
+not ok 3 - SC-08 根AGENTS技能指针指向runtime并修复悬空引用
+ok 4 - SC-09 命令模板技能链接改指runtime路径
+ok 5 - SC-10 扩展指引改查runtime同名目录
+ok 6 - SC-11 章节引用守护覆盖参考文档每个章节
+ok 7 - SC-12 收尾规则含非lint要求的回执前自查清单
+````
+
+- 2026-12-16T00:23:12.317Z · /Users/adichou/Documents/src/agent-team-board · a75665052a16b569f1d68e8f7a6a13453d09622d · `node --test --test-name-pattern ^(?:SC-01 非atb项目领取时从安装目录刷新runtime技能|SC-03 atb项目init全量复制根skills含扩展目录|SC-02 非atb项目同名文件不覆盖并列出跳过清单|SC-04 atb项目重复执行替换旧文件|SC-05 复制失败输出警告且命令继续)$ scripts/tests/bin/agent/skills-runtime-sync-req-20261215-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 非atb项目领取时从安装目录刷新runtime技能
+ok 2 - SC-02 非atb项目同名文件不覆盖并列出跳过清单
+ok 3 - SC-03 atb项目init全量复制根skills含扩展目录
+ok 4 - SC-04 atb项目重复执行替换旧文件
+ok 5 - SC-05 复制失败输出警告且命令继续
+````
+
+
+已合回，复验失败：关联用例未通过（1 条）：SC-08 根AGENTS技能指针指向runtime并修复悬空引用；期望 true，实际 false
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261215-008/1797380489863-488fb45d`。
