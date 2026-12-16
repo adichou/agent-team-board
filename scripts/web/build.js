@@ -629,10 +629,16 @@ const ATBBuild = (() => {
     const rerun = s.rerun ? `<span class="muted small" role="note">失败用例重跑一次：${i_esc((s.rerun.failures || []).join('、'))}${s.rerun.passedOnRerun ? '（重跑通过）' : '（重跑仍未通过）'}</span>` : '';
     const error = s.status === 'failed' && s.error ? `<span class="rel-form-err" role="alert">${i_esc(s.error)}</span>` : '';
     const detail = s.detail ? `<span class="muted small">${i_esc(s.detail)}</span>` : '';
+    // REQ-20261214-013：步骤带 links（推送 / 发布成功落盘的远端地址）时在说明文字后追加
+    // 可点击链接——链接文字用 label（分支名、标签名或包名@版本），新标签页打开；无 links
+    // 的步骤行（旧运行记录、检查步、跳过步）维持纯文本现状。
+    const links = Array.isArray(s.links) && s.links.length
+      ? s.links.map((l) => `<a href="${i_esc(l?.url || '')}" target="_blank" rel="noopener">${i_esc(l?.label || l?.url || '')}</a>`).join(' ')
+      : '';
     return `<div class="rel-step" data-rel-step="${i_esc(s.key)}">
       <span class="st ${cls}">${i_esc(label)}</span>
       <span class="rel-step-label">${i_esc(s.label || s.key)}</span>
-      <span class="rel-step-note">${detail}${rerun}${error}</span>
+      <span class="rel-step-note">${detail}${links}${rerun}${error}</span>
     </div>`;
   }
 

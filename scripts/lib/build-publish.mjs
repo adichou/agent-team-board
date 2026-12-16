@@ -250,7 +250,7 @@ async function f_publishNpmStep(dataDir, root, id, { precheck = false } = {}) {
       const fin = await f_npmReconcile(dataDir, root, id); // 落账失败兜底：查仓库定论
       if (fin.status !== 'succeeded') throw new i_AtbError(String(fin.error?.message || 'npm 发布收尾未确认'));
     }
-    f_stepDone(dataDir, id, 'publish', `${npm.name}@${npm.version}`);
+    f_stepNpmPublished(dataDir, id, npm);
     return;
   }
   console.warn('npm 发布响应不明（超时 / 中断），转入仓库对账');
@@ -307,7 +307,7 @@ export async function i_verifyNpmOtp(dataDir, root, id, otp) {
     if (pub.status === 0) {
       try { if (run.bldId) i_recordReleaseConfirm(dataDir, run.bldId, { runId: run.id }); }
       catch (e) { console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`); }
-      f_stepDone(dataDir, id, 'publish', `${npm.name}@${npm.version}`);
+      f_stepNpmPublished(dataDir, id, npm);
       return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.error = null; });
     }
     if (f_isEotp(pub.stderr)) throw f_markEotp(dataDir, id, pub.stderr);
@@ -363,7 +363,7 @@ export async function i_startNpmWebAuth(dataDir, root, id) {
     if (code === 0) {
       try { if (run.bldId) i_recordReleaseConfirm(dataDir, run.bldId, { runId: run.id }); }
       catch (e) { console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`); }
-      f_stepDone(dataDir, id, 'publish', `${npm.name}@${npm.version}`);
+      f_stepNpmPublished(dataDir, id, npm);
       return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.error = null; });
     }
     const output = f_sanitizedOutput(`${out}\n${err}`).trim();
@@ -603,6 +603,38 @@ async function f_pushBranch(root, branch) {
   }
   return { sha: local, detail: local.slice(0, 8) };
 }
+// REQ-20261214-013：由 origin 远端地址推导仓库网页基址（拼 /tree/<名称> 即为分支或标签页面）。
+// https / http 形态直接取；git@主机:路径 与 ssh:// 形态换算为 https://主机/路径（去掉尾部
+// .git 与斜杠）；其余形态（如本地路径远端）base 为 null——调用方按降级处理，不生成链接；
+// raw 始终带回 get-url 的原始地址（降级说明文字用）。读取失败不阻断发布流程。
+function f_originWebBaseOf(root) {
+  let raw = '';
+  try { raw = String(f_git(root, 'remote', 'get-url', 'origin') || '').trim(); } catch { return { base: null, raw: '' }; }
+  const stripped = raw.replace(/\.git$/i, '').replace(/\/+$/, '');
+  if (/^https?:\/\/\S+/i.test(stripped)) return { base: stripped, raw };
+  const scp = stripped.match(/^git@([^:/]+):(.+)$/);
+  if (scp) return { base: `https://${scp[1]}/${scp[2]}`, raw };
+  const ssh = stripped.match(/^ssh:\/\/(?:[^/@]+@)?([^/:]+)(?::\d+)?\/(.+)$/);
+  if (ssh) return { base: `https://${ssh[1]}/${ssh[2]}`, raw };
+  return { base: null, raw };
+}
+// REQ-20261214-013：由发布仓库地址推导包页面地址。npm 官方仓库（registry.npmjs.org /
+// registry.npmjs.com）映射 npmjs.com 包页（作用域包直接拼接不做转码）；其他仓库按仓库地址
+// 去尾斜杠拼包名。
+function f_npmPackageUrlOf(registry, name) {
+  const reg = String(registry || '').trim().replace(/\/+$/, '');
+  if (!reg || !name) return null;
+  if (/^https?:\/\/registry\.npmjs\.(?:org|com)(?:\/|$)/i.test(reg)) return `https://www.npmjs.com/package/${name}`;
+  return `${reg}/${name}`;
+}
+// REQ-20261214-013：npm 上传成功（步骤说明为 包名@版本号）的 publish 步收尾——说明文字不变，
+// 另以 links 恰一条（包名@版本 → 包页面地址）随运行记录落盘。
+function f_stepNpmPublished(dataDir, id, npm) {
+  const label = `${npm.name}@${npm.version}`;
+  const url = f_npmPackageUrlOf(npm.registry, npm.name);
+  f_stepDone(dataDir, id, 'publish', label);
+  if (url) f_stepPatch(dataDir, id, 'publish', { links: [{ label, url }] });
+}
 // 第⑪步：推送 dev、main 与版本标签（SPEC-21）：三者一起推到远端，之后可以在任何机器上基于
 // 标签重新打包。
 async function f_pushStep(dataDir, root, run) {
@@ -614,7 +646,21 @@ async function f_pushStep(dataDir, root, run) {
   const mainBranch = f_mainBranchOf(root);
   const main = await f_pushBranch(root, mainBranch);
   await f_git(root, 'push', 'origin', `v${run.version}`);
-  f_stepDone(dataDir, run.id, 'push', `dev（${dev.detail}）、${mainBranch}（${main.detail}）与 v${run.version} 已推送到 origin`);
+  // REQ-20261214-013：推送成功后按 origin 地址推导 dev / 主分支 / 版本标签的网页地址，以
+  // links 随运行记录落盘（原说明文字不变，链接是新增信息不是替换）；无法映射网页时降级——
+  // 说明文字附上 origin 原始地址、不带 links，发布不受影响。
+  const detail = `dev（${dev.detail}）、${mainBranch}（${main.detail}）与 v${run.version} 已推送到 origin`;
+  const origin = f_originWebBaseOf(root);
+  if (!origin.base) {
+    f_stepDone(dataDir, run.id, 'push', origin.raw ? `${detail}（origin：${origin.raw}）` : detail);
+    return;
+  }
+  f_stepDone(dataDir, run.id, 'push', detail);
+  f_stepPatch(dataDir, run.id, 'push', { links: [
+    { label: 'dev', url: `${origin.base}/tree/dev` },
+    { label: mainBranch, url: `${origin.base}/tree/${mainBranch}` },
+    { label: `v${run.version}`, url: `${origin.base}/tree/v${run.version}` },
+  ] });
 }
 // 私有：范围固化（SPEC-03 / SPEC-24）：发布成功时把当时的范围写到版本计划目录 items.json，
 // 此后已发布版本的条目清单一直读这个文件。
