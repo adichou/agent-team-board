@@ -179,6 +179,8 @@ test('SC-TR-02 未知类型文件跳过并说明且不判失败', async function
 
 /** 场景：任务设置新增「测试运行器」分区（项目声明的测试目录等）——经设置 API 保存后重新
  * 读取原样返回，作为自动推断不出的回退依据。生产未实现：未知分区被忽略、读不回 → 红灯。
+ * REQ-20261216-009 修订：分区新增 tsTestCommand 字段（TypeScript 测试命令，缺省空串=跟随清单
+ * 推断），保存读回的归一形态随之扩列，期望对象同步补该字段（修订前该字段被静默丢弃、读不回）。
  * 单号 REQ-20261203-001（SPEC-01）。 */
 test('SC-TR-03 项目声明的测试运行器设置保存后原样读回', async function test_SC_TR_03_项目声明的测试运行器设置保存后原样读回(t) {
   const f = await i_openBoard(t, {});
@@ -188,6 +190,7 @@ test('SC-TR-03 项目声明的测试运行器设置保存后原样读回', async
     scheme: 'CamMediaMan',
     destination: 'platform=iOS Simulator,name=iPhone 16',
     pythonCommand: 'python3',
+    tsTestCommand: '',
   };
   // 输入：POST 保存带 testing 分区的设置
   const saved = await f.environment.http.request('POST', `/api/tasks/settings${f_PROJECT_Q}`, { testing });
