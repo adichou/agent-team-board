@@ -66,6 +66,9 @@ function f_createBuildState() { return {
     // REQ-20261210-005 网页验证等待的快速轮询句柄（100ms 一轮读运行记录取 otp.url；离开发布步 /
     // 运行到终态即停止）
     otpPollTimer: null,
+    // BUG-20261215-009 看板内 npm 登录的快速轮询句柄（100ms 一轮读登录状态接口取登录网址与
+    // 结果；登录到终态 / 离开发布步即停止）
+    loginPollTimer: null,
     // 发布页签数据（以 verId 归属隔离；seq 丢弃切换版本 / 项目后迟到的旧响应）
     // phase: idle → loading → ready | error（BUG-20260928-012：运行记录不再上屏展示，
     // runs 仅驱动结果面板 / 按钮态与内部草稿复用）
@@ -195,6 +198,7 @@ function f_createBuildActions(components) {
     stopReleasePoll(); // BUG-20260928-012：旧版本发布执行轮询停止
     stopMainTestTick(); // REQ-20261201-009：旧版本全量测试进度刷新停止
     stopOtpPoll(); // REQ-20261210-005：旧版本网页验证等待轮询停止
+    stopLoginPoll(); // BUG-20261215-009：旧版本 npm 登录等待轮询停止
     resetItemsList();
   }
 
@@ -232,6 +236,7 @@ function f_createBuildActions(components) {
       stopReleasePoll(); // BUG-20260928-012：切换项目停止旧项目发布执行轮询
       stopMainTestTick(); // REQ-20261201-009：切换项目停止旧项目全量测试进度刷新
       stopOtpPoll(); // REQ-20261210-005：切换项目停止旧项目网页验证等待轮询
+      stopLoginPoll(); // BUG-20261215-009：切换项目停止旧项目 npm 登录等待轮询
       render(); // 拉取前先呈现加载态
     }
     i_refreshWorkspaceApps(); // BUG-20260913-005：宿主探测预热（fire-and-forget，loaded 后为 no-op）
@@ -361,6 +366,7 @@ function f_createBuildActions(components) {
     stopReleasePoll(); // BUG-20260928-012：离开发布步停止执行轮询（返回由 render 自愈重启）
     stopMainTestTick(); // REQ-20261201-009：离开发布步停止全量测试进度刷新（返回由 render 自愈重启）
     stopOtpPoll(); // REQ-20261210-005：离开发布步停止网页验证等待轮询
+    stopLoginPoll(); // BUG-20261215-009：离开发布步停止 npm 登录等待轮询
     stopBetaPoll(); // REQ-20260929-004：离开内测步停止内测轮询
     render();
     if (s === 'docs' || s === 'merge' || s === 'docmerge' || s === 'beta' || s === 'release') ensurePublishPlan();
@@ -1058,6 +1064,9 @@ function f_createBuildActions(components) {
       mainTestPending: null, // REQ-20261201-009：确认后启动请求在途、服务端尚未回运行记录时的占位（runId + 点击时间）
       otpCode: null, // REQ-20261210-005：验证码输入草稿（重渲染回填防丢字，错误码可改可再提交）
       otpHint: null, // REQ-20261210-005：面板内即时提示（空输入未发 npm 等），优先于 npm 错误原文展示
+      login: null, // BUG-20261215-009：看板内 npm 登录状态（{ phase, url?, account?, err? }，仅内存）
+      loginOpen: false, // BUG-20261215-009：登录面板展开（等待中）；登录完成 / 取消后收起
+      loginRunId: null, // BUG-20261215-009：登录挂靠的发布运行编号（失败区入口用）
     };
   }
 
@@ -1182,6 +1191,132 @@ function f_createBuildActions(components) {
       stopReleasePoll();
       await ensureReleaseData(true); // 运行到终态：按服务端记录刷新结果面板
     } catch (error) { console.debug('build：网页验证轮询单轮失败，下轮再试', error); }
+  }
+
+  // BUG-20261215-009 看板内 npm 登录（EXPECT-03）：凭证失效失败区 / 检查弹窗「去登录」发起——
+  // 服务端经伪终端执行 npm login 并等待完成，登录网址与结果由快速轮询（loginPoll，100ms 一轮
+  // 读登录状态接口）取回呈现。登录状态存放在发起侧载体：检查弹窗登录存 flow.login（不挂靠
+  // 运行记录），失败区登录存 rel.login（runId 记在 rel.loginRunId）。
+  function authTargetRun(rel) {
+    return (rel?.runs || []).find((r) => ['failed', 'canceled'].includes(r.status)
+      && (r.steps || []).some((s) => s.key === 'npm' && s.authRequired)) || null;
+  }
+
+  function stopLoginPoll() {
+    if (state.loginPollTimer) { clearInterval(state.loginPollTimer); state.loginPollTimer = null; }
+  }
+
+  // 当前登录目标：检查弹窗（flow）优先，其次失败区（rel）；返回载体与其登录运行编号
+  function loginScope() {
+    const flow = state.releaseFlow;
+    if (flow?.login && flow.runId) return { runId: flow.runId, scope: flow };
+    const rel = state.rel;
+    if (rel?.loginOpen && rel.loginRunId) return { runId: rel.loginRunId, scope: rel };
+    return null;
+  }
+
+  function ensureLoginPoll() {
+    if (state.loginPollTimer || typeof setInterval !== 'function') return;
+    if (state.step !== 'release' || !state.project) return;
+    if (!loginScope()) return;
+    state.loginPollTimer = setInterval(() => { loginPoll(); }, OTP_POLL_MS);
+  }
+
+  async function loginPoll() {
+    const cur = loginScope();
+    if (!cur || state.step !== 'release' || !state.project) {
+      stopLoginPoll();
+      return;
+    }
+    try {
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(cur.runId)}/login-state?project=${encodeURIComponent(state.project)}`);
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) return; // 单轮失败静默，下轮再试
+      const now = loginScope();
+      if (!now || now.scope !== cur.scope || now.runId !== cur.runId) return; // 迟到响应：载体已切换
+      const login = data.login || null;
+      if (JSON.stringify(cur.scope.login || null) !== JSON.stringify(login)) {
+        cur.scope.login = login;
+        // 服务端状态清除（已取消 / 超时终止）或登录完成：面板收起，失败区保留一行结果
+        if (!login || login.phase === 'done') cur.scope.loginOpen = false;
+        render();
+      }
+      if (!login || ['done', 'failed'].includes(login.phase)) stopLoginPoll();
+    } catch (error) { console.debug('build：npm 登录状态轮询单轮失败，下轮再试', error); }
+  }
+
+  // 发起看板内 npm 登录：scope='pane'（失败区「登录 npm」入口，取 authRequired 的失败运行）或
+  // scope='flow'（检查弹窗「去登录」入口，用弹窗的预检运行，不挂靠运行记录）。登录成功后
+  // npm 一步保持失败态：上传仍需用户点「重试」。
+  async function doNpmLogin(runIdArg, scope = 'pane') {
+    const flow = state.releaseFlow;
+    const rel = relOf(selVersion() || {});
+    let runId;
+    if (scope === 'flow') {
+      if (!flow || !flow.runId || flow.login) return;
+      runId = flow.runId;
+    } else {
+      if (!rel || rel.loginOpen) return;
+      runId = /^BPUB-/.test(String(runIdArg || '')) ? runIdArg : authTargetRun(rel)?.id;
+      if (!runId) return;
+      rel.loginRunId = runId;
+    }
+    const carrier = scope === 'flow' ? flow : rel;
+    carrier.login = { phase: 'waiting' };
+    carrier.loginOpen = true;
+    render();
+    ensureLoginPoll();
+    try {
+      const q = `?project=${encodeURIComponent(state.project)}`;
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/login${q}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `npm 登录启动失败（${r.status}）`);
+    } catch (e) {
+      // 启动失败（网络 / 服务端拒绝）：收起等待态并如实反馈
+      if (loginScope()?.scope === carrier) stopLoginPoll();
+      carrier.login = { phase: 'failed', err: e.message };
+      carrier.loginOpen = false;
+      toast(`✕ npm 登录未完成：${e.message}`, true);
+    }
+    render();
+  }
+
+  // 取消在途 npm 登录：服务端终止登录进程（不改写运行记录），面板收起回到失败 / 检查态，
+  // 可再次登录或重试。
+  async function doNpmLoginCancel() {
+    const cur = loginScope();
+    if (!cur) return;
+    stopLoginPoll();
+    cur.scope.login = null;
+    cur.scope.loginOpen = false;
+    render();
+    try {
+      const q = `?project=${encodeURIComponent(state.project)}`;
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(cur.runId)}/login-cancel${q}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `取消失败（${r.status}）`);
+    } catch (e) {
+      toast(`✕ 取消失败：${e.message}`, true);
+    }
+    await ensureReleaseData(true);
+    await refresh();
+    render();
+  }
+
+  // 收起登录结束（失败 / 完成）后的面板——结果行保留，可再次发起登录
+  function closeNpmLoginPane() {
+    const cur = loginScope();
+    if (!cur) return;
+    cur.scope.loginOpen = false;
+    render();
   }
 
   // REQ-20261201-009 main 全量测试进度刷新：测试进行中（或确认后启动请求在途、服务端记录尚未
@@ -3600,6 +3735,11 @@ function f_createBuildActions(components) {
     doNpmOtpSubmit,
     doNpmWebAuthCancel,
     otpTargetRun,
+    doNpmLogin,
+    doNpmLoginCancel,
+    closeNpmLoginPane,
+    stopLoginPoll,
+    authTargetRun,
     refreshReleasePane,
     defaultPf,
     ensurePublishPlan,

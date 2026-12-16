@@ -549,6 +549,22 @@ const EN = {
   // BUG-20261215-011 两步验证面板下方兜底操作区的灰字引语（「重试」「查询版本」按钮与两条
   // 说明文字沿用普通失败形态既有文案，不另立词条）
   '验证无法完成时的兜底：可在终端手动发布同一版本后点「查询版本」收口': 'Fallback when verification cannot be completed: publish the same version from a terminal, then click "Query version" to reconcile',
+  // BUG-20261215-009 npm 登录态检查与看板内登录（检查行名称与三态明细静态词 / 失败区「登录 npm」
+  // 入口与灰字说明 / 登录面板说明与状态词 / 复制与终端登录指引的静态段；带账号、仓库地址、
+  // npm 报错原文的拼接句见 EN_DYNAMIC 同编号区块。「复制」「取消」「关闭」沿用既有词条）
+  'npm 登录态': 'npm login state',
+  '未能确认，登录态未知': 'Could not confirm — login state unknown',
+  '去登录': 'Log in',
+  '登录 npm': 'Log in to npm',
+  '登录只在本机完成 npm 登录，不会上传；重试只补做 npm 一步。': 'The login only performs the npm login on this machine — nothing is uploaded; "Retry" runs the npm step only.',
+  '请在浏览器打开下面的网址完成 npm 登录': 'Open the URL below in your browser to finish the npm login',
+  '正在等待 npm 给出登录网址…': 'Waiting for npm to provide the login URL…',
+  '等待登录中…': 'Waiting for login…',
+  '登录成功': 'Logged in',
+  '没有给出登录网址？请改在终端执行': 'No login URL was provided? Run the following in a terminal instead:',
+  ' 后回来点「重试」。': ' then come back and click "Retry".',
+  '✓ 登录网址已复制': '✓ Login URL copied',
+  '剪贴板不可用：请手动选中网址复制': 'Clipboard unavailable: select the URL manually and copy it',
   // REQ-20261213-004 发布检查新检查项「依赖版本是否存在」：检查行名称与无插值明细；带计数 /
   // 依赖清单 / npm 报错摘要的拼接句见 EN_DYNAMIC 同编号区块
   '依赖版本是否存在': 'Dependency versions on npm',
@@ -2808,6 +2824,13 @@ const EN_DYNAMIC = {
   '推送 ◇ 到 origin 结果待核对：推送命令超时或被中断，且无法查询远端（◇）。请到远端确认后再重试': 'Push $1 to origin — result pending verification: the push timed out or was interrupted and the remote cannot be queried ($2). Confirm on the remote, then retry',
   '推送 ◇ 到 origin 结果待核对：重推后仍超时或被中断。请到远端确认后再重试': 'Push $1 to origin — result pending verification: the retried push timed out or was interrupted again. Confirm on the remote, then retry',
   'main 全量测试失败：◇': 'Full test suite on main failed: $1',
+  // BUG-20261215-009 npm 登录态检查与看板内登录（账号名 / 仓库地址 / npm 报错原文为数据插值，
+  // 原样透传不译；键长降序编译保证整句优先于 'npm 发布失败：◇' 等短模板命中）
+  '已登录（账号：◇）': 'Logged in (account: $1)',
+  'npm 未登录或登录凭证已失效（仓库：◇）': 'npm is not logged in or the login credentials have expired (registry: $1)',
+  'npm 发布失败：未登录或登录凭证已失效（仓库：◇），请登录后重试': 'npm release failed: not logged in or login credentials have expired (registry: $1) — log in and retry',
+  'npm 登录未完成：◇': 'npm login did not complete: $1',
+  '（账号：◇）': ' (account: $1)',
   'npm 发布失败：◇': 'npm release failed: $1',
   // REQ-20261210-005 npm 两步验证：EOTP 面板错误原文前缀与网页验证失败 / 超时 / 取消反馈（动态拼接，
   // 插值槽内是 npm 原文，保持不译）

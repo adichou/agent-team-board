@@ -1037,6 +1037,16 @@ const ATBBuild = (() => {
     return buildActions().doNpmWebAuthCancel(...arguments);
   }
 
+  // BUG-20261215-009 看板内 npm 登录（EXPECT-03）：失败区「登录 npm」与检查弹窗「去登录」发起
+  //（伪终端执行 npm login，登录网址只在内存），等待中可取消；成功后点「重试」只补 npm 一步。
+  async function doNpmLogin() {
+    return buildActions().doNpmLogin(...arguments);
+  }
+
+  async function doNpmLoginCancel() {
+    return buildActions().doNpmLoginCancel(...arguments);
+  }
+
   function refreshReleasePane() {
     return buildActions().refreshReleasePane(...arguments);
   }
@@ -1323,7 +1333,9 @@ const ATBBuild = (() => {
     if (!v) return '';
     // 标签包独立 strong（与 ✓/✕/△ 前缀分属不同文本节点，i18n 全文匹配可命中——
     // BUG-20260928-011 E2 口径沿用到检查弹窗）
-    const checkItem = (c) => `<li class="${c.ok ? (c.advisory ? 'bld-check-adv' : '') : 'bld-check-fail'}">${c.ok ? (c.advisory ? '△' : '✓') : '✕'} <strong>${i_esc(c.label)}</strong>${c.detail ? `<span class="muted small">${i_esc(c.detail)}</span>` : ''}</li>`;
+    // BUG-20261215-009：npm 登录态检查不通过时，检查行右侧给「去登录」入口（EXPECT-01 指向
+    // EXPECT-03 的看板内登录；弹窗内登录不挂靠运行记录，只展示网址与结果）
+    const checkItem = (c) => `<li class="${c.ok ? (c.advisory ? 'bld-check-adv' : '') : 'bld-check-fail'}">${c.ok ? (c.advisory ? '△' : '✓') : '✕'} <strong>${i_esc(c.label)}</strong>${c.detail ? `<span class="muted small">${i_esc(c.detail)}</span>` : ''}${c.authLogin ? ` <button type="button" class="btn small" data-rel-login-check>去登录</button>` : ''}</li>`;
     const checksHtml = (checks) => `<ul class="bld-rel-checks">${(checks || []).map(checkItem).join('')}</ul>`;
     const foot = (left, right) => `<footer class="modal-foot">${left}${right}</footer>`;
     const cancelBtn = (disabled) => `<button type="button" class="btn" id="bldRelCancel"${disabled ? ' disabled' : ''}>取消</button>`;
@@ -1338,7 +1350,9 @@ const ATBBuild = (() => {
     } else if (flow.phase === 'checking') {
       title = '发布前检查';
       body = `<div class="rel-modal-body"><p class="muted" role="status">正在按检查规则检查…</p></div>`;
-      footer = foot(cancelBtn(true), '<button type="button" class="btn primary" id="bldRelGo" disabled>发布检查中…</button>');
+      // BUG-20261215-009：检查中占位按钮不再复用主按钮 id（bldRelGo）——检查终态（确认 / 未通过）
+      // 才出现主按钮，按可见等待 #bldRelGo 的调用方不会命中「正在检查」过渡态
+      footer = foot(cancelBtn(true), '<button type="button" class="btn primary" disabled>发布检查中…</button>');
     } else if (flow.phase === 'confirm') {
       title = `发布二次确认（${v.id}）`;
       // REQ-20261127-003：npm 发布项目确认窗列出包名 / 版本 / 仓库 / 产物（SPEC-01——检查
@@ -1405,6 +1419,7 @@ const ATBBuild = (() => {
       title = '检查未通过';
       body = `<div class="rel-modal-body">
           ${flow.checks?.length ? checksHtml(flow.checks) : ''}
+          ${renderNpmLoginModal(flow)}
           ${flow.error ? `<p class="rel-form-err" role="alert">${i_esc(flow.error)}</p>` : ''}
           <p class="small">存在不通过项，本次不进入发布；请处理后重新点击「发布」。</p></div>`;
       footer = '<footer class="modal-foot"><button type="button" class="btn" id="bldRelBack">返回</button></footer>';
@@ -1467,6 +1482,52 @@ const ATBBuild = (() => {
       <p><input type="text" class="bld-otp-code" data-rel-otp-code placeholder="6 位验证码或恢复码"${disabled} value="${i_esc(rel?.otpCode || '')}" />
         <button type="button" class="btn small" data-rel-otp-submit${disabled}>验证并继续上传</button></p>
     </section>`;
+  }
+
+  // BUG-20261215-009 看板内 npm 登录的两个面板（EXPECT-03）。隐私口径：登录网址与凭证只留在
+  // 内存——面板是页面内存呈现，不写运行记录与日志；看板不解析、不保存、不代填 token。
+  // 共用状态行文案生成（等待中 / 成功含账号 / 失败含 npm 报错原文与终端登录指引）。
+  const npmLoginBody = (login, registry) => {
+    if (login.phase === 'done') {
+      return `<p class="small" data-rel-login-status><span class="st st-ok">登录成功</span>${login.account ? `（账号：${i_esc(login.account)}）` : ''}</p>`;
+    }
+    if (login.phase === 'failed') {
+      return `<p class="meta err small" role="alert" data-rel-login-status>npm 登录未完成：${i_esc(String(login.err || 'npm 未提供错误信息'))}</p>
+      <p class="muted small">没有给出登录网址？请改在终端执行 <code>npm login --registry=${i_esc(registry || '')}</code> 后回来点「重试」。</p>`;
+    }
+    return `<p class="small">请在浏览器打开下面的网址完成 npm 登录</p>
+      <p class="small" data-rel-login-url>${login.url ? `<code>${i_esc(login.url)}</code> <button type="button" class="btn small" data-rel-login-copy>复制</button>` : '正在等待 npm 给出登录网址…'}</p>
+      <p class="muted small" data-rel-login-status>等待登录中…</p>`;
+  };
+  const npmLoginFoot = (login) => login.phase === 'waiting'
+    ? '<p><button type="button" class="btn small" data-rel-login-cancel>取消</button></p>'
+    : '<p><button type="button" class="btn small" data-rel-login-close>关闭</button></p>';
+  const npmLoginPanelHtml = (login, registry) => login ? `<section class="bld-otp-panel" data-rel-login-pane>${npmLoginBody(login, registry)}${npmLoginFoot(login)}</section>` : '';
+
+  // 检查弹窗内的登录面板（「去登录」发起，不挂靠运行记录——只展示网址与结果）；
+  // 登录成功后提示重新点「发布」复查登录态。
+  function renderNpmLoginModal(flow) {
+    const login = flow?.login || null;
+    if (!login) return '';
+    const done = login.phase === 'done';
+    return `${done ? npmLoginBody(login) : ''}
+      ${done ? '' : npmLoginPanelHtml(login, flow.npm?.registry)}`;
+  }
+
+  // 失败区的登录面板（npm 步骤带 authRequired 标记时「登录 npm」主按钮发起）：等待态展示
+  // 网址与取消，完成态收起为一行结果（登录成功含账号 / 失败含报错原文，可关闭后再发起）。
+  function renderNpmLoginPane(v, rel) {
+    const login = rel?.login || null;
+    if (!login) return '';
+    if (login.phase === 'done') return npmLoginBody(login);
+    if (!rel.loginOpen) return '';
+    return npmLoginPanelHtml(login, npmOutcomeRegistry(v, rel));
+  }
+  // 登录指向的发布仓库（失败运行记录的 npm 配置优先；面板失败指引与检查弹窗共用）
+  function npmOutcomeRegistry(v, rel) {
+    const run = (rel?.runs || []).find((r) => ['failed', 'canceled'].includes(r.status)
+      && (r.steps || []).some((s) => s.key === 'npm' && s.authRequired));
+    return run?.npm?.registry || null;
   }
 
   /* ---------- BUG-20260928-012 发布页签渲染（运行记录展示模块已删除：直线流程 + 结果面板） ---------- */
@@ -1625,6 +1686,21 @@ const ATBBuild = (() => {
           return pane(`${stepsHtml}${renderOtpPanel(v, failedRun, rel)}
           <p class="muted small">验证无法完成时的兜底：可在终端手动发布同一版本后点「查询版本」收口</p>
           <p><button type="button" class="btn small" data-rel-retry-publish="${i_esc(v.id)}">重试</button>
+          <span class="muted small">重新检查、再次确认后从 npm 一步继续，上传前会先查询仓库、已有该版本就直接完成。</span>
+          ${flowOpenHere ? '' : `<button type="button" class="btn small" data-rel-query="${i_esc(v.id)}">查询版本</button>
+          <span class="muted small">只查询不提交：仓库已有该版本即标记发布完成。</span>`}</p>`);
+        }
+        // BUG-20261215-009（EXPECT-02 / 03）：npm 因「未登录或登录凭证已失效」被拒——失败说明
+        // 红字点名仓库（服务端消息），主按钮「登录 npm」在看板内完成登录（伪终端执行 npm login，
+        // 登录网址只在内存）；登录只在本机写入凭证、不上传——npm 一步保持失败态，点「重试」
+        // 才补做 npm 一步。「重试」「查询版本」兜底入口沿用既有文案。
+        if (npmOutcome.authRequired) {
+          const flowOpenHere = state.releaseFlow?.verId === v.id;
+          return pane(`${stepsHtml}<p class="meta err small" role="alert">✕ npm 上传未完成：${i_esc(String(errMsg || '未提供'))}</p>
+          ${renderNpmLoginPane(v, rel)}
+          <p class="muted small">登录只在本机完成 npm 登录，不会上传；重试只补做 npm 一步。</p>
+          ${rel?.loginOpen ? '' : `<p><button type="button" class="btn small primary" data-rel-login-npm="${i_esc(v.id)}">登录 npm</button></p>`}
+          <p><button type="button" class="btn small primary" data-rel-retry-publish="${i_esc(v.id)}">重试</button>
           <span class="muted small">重新检查、再次确认后从 npm 一步继续，上传前会先查询仓库、已有该版本就直接完成。</span>
           ${flowOpenHere ? '' : `<button type="button" class="btn small" data-rel-query="${i_esc(v.id)}">查询版本</button>
           <span class="muted small">只查询不提交：仓库已有该版本即标记发布完成。</span>`}</p>`);
@@ -4274,6 +4350,28 @@ ${langsField}
     }
     for (const i_el of view.querySelectorAll('[data-rel-otp-cancel]')) {
       i_el.addEventListener('click', () => doNpmWebAuthCancel());
+    }
+    // BUG-20261215-009 看板内 npm 登录：失败区「登录 npm」/ 检查弹窗「去登录」发起；等待中
+    // 「取消」终止登录进程；网址「复制」；结束面板「关闭」收起（结果行保留，可再次发起）。
+    for (const i_el of view.querySelectorAll('[data-rel-login-npm]')) {
+      i_el.addEventListener('click', () => doNpmLogin(null, 'pane'));
+    }
+    for (const i_el of view.querySelectorAll('[data-rel-login-check]')) {
+      i_el.addEventListener('click', () => doNpmLogin(null, 'flow'));
+    }
+    for (const i_el of view.querySelectorAll('[data-rel-login-cancel]')) {
+      i_el.addEventListener('click', () => doNpmLoginCancel());
+    }
+    for (const i_el of view.querySelectorAll('[data-rel-login-close]')) {
+      i_el.addEventListener('click', () => buildActions().closeNpmLoginPane());
+    }
+    for (const i_el of view.querySelectorAll('[data-rel-login-copy]')) {
+      i_el.addEventListener('click', async () => {
+        const url = i_el.closest('[data-rel-login-pane]')?.querySelector('code')?.textContent || '';
+        const ok = await copyText(url);
+        if (ok) i_toast('✓ 登录网址已复制');
+        else i_toast('剪贴板不可用：请手动选中网址复制', true);
+      });
     }
     q('#bldPublishWrap')?.addEventListener('click', (e) => {
       if (e.target?.id === 'bldPublishWrap') closePublishFlow();

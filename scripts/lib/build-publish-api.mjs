@@ -8,7 +8,7 @@
 // 设置页据此默认选中 NPM 并锁定其他选项。
 import path from 'node:path';
 import { i_ascConfigured, i_directoryInfo, i_fingerprint, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_resolveProductId, i_saveConfig, i_saveProductId, i_saveReleaseTarget, i_saveWebAuthTimeout } from './build-publish-store.mjs';
-import { i_cancel, i_create, i_inputs, i_npmPublishConfigOf, i_npmReconcile, i_openDirectory, i_otpStateOf, i_plan, i_precheck, i_recover, i_refreeze, i_start, i_startNpmWebAuth, i_verifyNpmOtp } from './build-publish.mjs';
+import { i_cancel, i_cancelNpmLogin, i_create, i_inputs, i_npmLoginStateOf, i_npmPublishConfigOf, i_npmReconcile, i_openDirectory, i_otpStateOf, i_plan, i_precheck, i_recover, i_refreeze, i_start, i_startNpmLogin, i_startNpmWebAuth, i_verifyNpmOtp } from './build-publish.mjs';
 // REQ-20260929-002：已发布写守卫迁至 build-store（确认动作直接写版本计划发布态）。
 import { i_readVersion, i_assertUnpublished } from './build-store.mjs';
 import { i_AtbError } from './core.mjs';
@@ -57,6 +57,9 @@ export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
   return {run,logs:run.logs,directories:{webapp:i_directoryInfo(run,'webapp'),site:i_directoryInfo(run,'site')}};
  }
  if(method==='GET'&&action==='plan')return {plan:await i_plan(dataDir,root,id)};
+ // BUG-20261215-009（EXPECT-03）：在途 npm 登录的状态查询（登录网址与账号只在内存，经本接口
+ // 返回；不在等待 / 已取消返回 null）——只读，不触发登录。
+ if(method==='GET'&&action==='login-state')return {login:i_npmLoginStateOf(dataDir,id)};
  if(method==='POST'){
   if(action!=='open')i_assertUnpublished(dataDir,i_readRun(dataDir,id).bldId);
   if(action==='precheck')return {run:await i_precheck(dataDir,root,id)};
@@ -68,6 +71,10 @@ export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
   //（SC-3 / SC-6 / SC-7 / SC-8）；等待期间的取消沿用既有 cancel 动作。
   if(action==='verify-otp')return {run:await i_verifyNpmOtp(dataDir,root,id,body.otp)};
   if(action==='web-auth')return {run:await i_startNpmWebAuth(dataDir,root,id)};
+  // BUG-20261215-009（EXPECT-03）：看板内 npm 登录——伪终端执行 npm login（登录成功后 npm
+  // 一步仍是失败态，点「重试」才补做 npm 一步）；取消只终止登录进程，不改写运行记录。
+  if(action==='login')return {run:await i_startNpmLogin(dataDir,root,id)};
+  if(action==='login-cancel')return {run:i_cancelNpmLogin(dataDir,id)};
   if(action==='cancel')return {run:i_cancel(dataDir,id)};
   if(action==='open')return i_openDirectory(dataDir,id,body.target);
  }

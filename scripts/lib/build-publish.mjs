@@ -240,6 +240,27 @@ function f_markEotp(dataDir,id,stderr){
  f_stepPatch(dataDir,id,'npm',{otpRequired:true});
  return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message,kind:'eotp'};});
 }
+// BUG-20261215-009 登录态查询（EXPECT-01）：在 npm 发布将要使用的仓库上执行 `npm whoami
+// --registry <仓库>`（与 f_npmExec 同一命令门面，命令账本可观测）。退出 0 → 已登录（stdout 即
+// 账号名）；错误码为 E401（含凭证失效）或 ENEEDAUTH（完全未登录）→ 未登录；其余（网络类等）
+// → 未能确认，登录态未知。只查询：不上传、不改写 ~/.npmrc。
+const f_NPM_AUTH_CODE_RE=/^npm error code (?:E401|ENEEDAUTH)\b/m;
+// whoami 与依赖版本查询同一短超时（30 秒）：预检不因网络悬挂拖住整个发布检查
+async function f_npmWhoamiState(root,registry){
+ const r=await f_npmExec(root,['whoami','--registry',registry],{timeoutMs:30000});
+ if(r.status===0){const account=String(r.stdout||'').trim();return account?{state:'logged-in',account}:{state:'unknown'};}
+ return f_NPM_AUTH_CODE_RE.test(String(r.stderr||''))?{state:'logged-out'}:{state:'unknown'};
+}
+// 私有：凭证失效收尾（BUG-20261215-009 EXPECT-02）——npm 步骤失败并带 authRequired 标记
+//（与 otpRequired 同构：持久化、失败终态、版本保持已发布、重试资格不变），运行错误
+// kind: 'npm-auth'；完整原始 stderr 留痕（BUG-20261210-004 口径不变），发布页签据此呈现
+//「登录 npm」入口。
+function f_markNpmAuth(dataDir,id,registry,stderr){
+ const message=`npm 发布失败：未登录或登录凭证已失效（仓库：${registry}），请登录后重试`;
+ f_stepFailed(dataDir,id,'npm',message);
+ f_stepPatch(dataDir,id,'npm',{authRequired:true});
+ return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message,stderr,kind:'npm-auth'};});
+}
 // f_npmReason 摘要函数已上移到文件头部 f_commandReason 处（BUG-20261210-004：npm 报错行优先）。
 // 私有：全量测试失败用例名列表（BUG-20261203-010 EXPECT-01：失败原因必须列出失败用例名，
 // 只报数量无法另单追踪）。最多列 5 个、超出以「等 N 个」收尾，整体截断到 300 字防刷屏。
@@ -254,8 +275,8 @@ const f_failureNames=(failures)=>{
 // 明确失败 / 结果不明分派。BUG-20261210-004：失败回包不再从开头截断 stderr——npm publish 的
 // 真实报错排在输出末尾（前面是几千字符的文件清单），完整 stderr 供「明确拒绝 / 结果不明」判定
 //（f_NPM_UNKNOWN_RE）、提示摘要（f_npmReason）与失败运行记录留痕使用。
-async function f_npmExec(root,args){
- try{const r=await exec('npm',args,{cwd:root,encoding:'utf8',timeout:600000,maxBuffer:8*1024*1024});return {status:0,stdout:String(r.stdout||''),stderr:''};}
+async function f_npmExec(root,args,{timeoutMs=600000}={}){
+ try{const r=await exec('npm',args,{cwd:root,encoding:'utf8',timeout:timeoutMs,maxBuffer:8*1024*1024});return {status:0,stdout:String(r.stdout||''),stderr:''};}
  catch(e){return {status:1,stdout:String(e.stdout||''),stderr:String(e.stderr||e.message||'').trim()};}
 }
 // REQ-20261201-010（SPEC-06）：发布动作清单的步骤。键与界面 data-rel-step 一一对应；
@@ -383,6 +404,16 @@ async function f_publishNpm(dataDir,root,id,{precheck=false}={}){
   // REQ-20261210-005（SC-1）：两步验证被拒——npm 步骤带 otpRequired 标记，发布页签呈现验证面板；
   // 版本保持已发布、运行失败终态、既有重试资格不变。
   if(f_isEotp(pub.stderr))return f_markEotp(dataDir,id,pub.stderr);
+  // BUG-20261215-009（EXPECT-02）：凭证失效与「仓库明确拒绝」区分开——错误码直接是 E401 /
+  // ENEEDAUTH 即定性；报 404 时单看输出与「包不存在」不可区分（npm 对带失效凭证的发布故意回
+  // 404），补一次登录态查询、答复「未登录」才定性为凭证失效，不臆断。定性后 npm 步骤带
+  // authRequired 标记，发布页签呈现「登录 npm」入口。
+  const s404=String(pub.stderr||'').replace(f_ANSI_RE,'');
+  if(f_NPM_AUTH_CODE_RE.test(s404))return f_markNpmAuth(dataDir,id,npm.registry,pub.stderr);
+  if(/^npm error code E404\b/m.test(s404)){
+   const auth=await f_npmWhoamiState(root,npm.registry);
+   if(auth.state==='logged-out')return f_markNpmAuth(dataDir,id,npm.registry,pub.stderr);
+  }
   // BUG-20261210-004（EXPECT-02）：失败运行记录保留原始 stderr（开头清单片段 + 末尾完整报错行），
   // 用户凭运行记录即可定位真实报错，不必另翻 ~/.npm/_logs/；页面提示仍取摘要（f_npmReason）。
   const message=`npm 发布失败：${f_npmReason(pub.stderr)}`;
@@ -511,6 +542,67 @@ export async function i_startNpmWebAuth(dataDir,root,id){
   f_stepFailed(dataDir,id,'npm',message);
   return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message,kind:'web-auth'};});
  }finally{active.delete(key);}
+}
+// BUG-20261215-009 看板内 npm 登录（EXPECT-03）：复用网页验证的终端化机制执行 `npm login
+// --registry <仓库> --browser=false`（REQ-20261210-005 同口径：macOS script 命令给 npm 套伪终端，
+// npm 只交出登录网址、不自行打开浏览器；不引入进程内 PTY 库）。npm 10.9 的 --browser=false
+// 行为：打印「Login at: <网址>」后仍提示「Press ENTER to open in the browser…」并等待回车，
+// 解析出网址后向子进程 stdin 写入换行（回车不会真的开浏览器，只是继续轮询登录完成）。
+// 登录网址只保存在内存（f_npmLogins），等待期间经登录状态接口返回；登录与登录网址不写任何
+// 运行记录、日志等落盘文件（与网页验证的隐私边界同口径）；看板不解析、不保存、不代填
+// token，凭证由 npm 自己写进 ~/.npmrc。退出 0 即登录完成，随后 whoami 取账号名展示。
+const f_npmLogins=new Map(); // `${dataDir}:${运行编号}` → { child, timer, url, phase, account, err }
+// 内部：在途 / 刚结束的 npm 登录状态（等待期间经登录状态接口附带——网址未解析出时无 url；
+// 不在等待返回 null，取消即清除）。
+export function i_npmLoginStateOf(dataDir,id){const st=f_npmLogins.get(`${dataDir}:${String(id)}`);if(!st)return null;return {phase:st.phase,...(st.url?{url:st.url}:{}),...(st.account?{account:st.account}:{}),...(st.err?{err:st.err}:{})};}
+// 私有：从 npm 输出解析「Login at:」之后的登录网址（容忍 ANSI 转义；与 f_authUrlOf 同构）。
+const f_loginUrlOf=(text)=>{const m=String(text||'').replace(f_ANSI_RE,'').match(/Login at:\s*\n?\s*(https?:\/\/\S+)/i);return m?m[1]:null;};
+// 内部：npm 登录入口——以终端方式在发布仓库上执行 npm 登录并等待完成。等待期间可取消
+//（login-cancel，经终止信号结束进程）；等待上限与网页验证同一配置项与缺省值。本函数只做
+// 登录：不触发上传（npm 一步保持失败态，登录成功后点「重试」才补做 npm 一步），不改写
+// 任何运行记录（失败区的运行保持原失败终态；自动检查入口的运行同样不动）。
+export async function i_startNpmLogin(dataDir,root,id){
+ f_assertIdle(dataDir,id);
+ const run=i_readRun(dataDir,id);
+ const key=`${dataDir}:${String(id)}`;
+ if(f_npmLogins.has(key))throw new i_AtbError('npm 登录已在进行中，请等待完成或先取消');
+ // 仓库口径与登录态检查一致：优先本运行记录的发布仓库，其次项目 package.json 的 publishConfig.registry
+ const registry=run.npm?.registry||f_npmConfigOf(root)?.registry;
+ if(!registry)throw new i_AtbError('未找到 npm 发布仓库：项目 package.json 未配置 publishConfig.registry');
+ const child=liteChildProcess.spawn('script',['-q','/dev/null','npm','login','--registry',registry,'--browser=false'],{cwd:root,encoding:'utf8'});
+ const st={child,timer:null,url:null,phase:'waiting',account:null,err:null};
+ f_npmLogins.set(key,st);
+ const finished=new Promise((resolve)=>{
+  let out='';
+  child.stdout?.on('data',(chunk)=>{out+=chunk;if(!st.url){const url=f_loginUrlOf(out);if(url){st.url=url;try{child.stdin.write('\n');}catch(e){console.warn(`向 npm 登录进程写入回车失败（不阻断等待）：${e.message}`);}}}});
+  child.stderr?.on('data',(chunk)=>{out+=chunk;});
+  child.once('error',(e)=>{out+=`\n${String(e?.message||e)}`;});
+  child.once('close',(code,signal)=>resolve({code,signal,out}));
+ });
+ st.timer=setTimeout(()=>{try{child.kill('SIGTERM');}catch(e){console.warn(`npm 登录等待超时终止进程失败：${e.message}`);}},f_webAuthTimeoutMs());
+ const {code,signal,out}=await finished;
+ clearTimeout(st.timer);
+ // 落盘口径清洗：去 ANSI 并丢弃登录网址相关行（网址不进任何反馈文本之外的位置——反馈本身
+ // 只在内存与页面，这里清洗只为「登录失败如实展示 npm 报错行」时不再夹带网址行）。
+ const output=f_sanitizedOutput(out).trim();
+ if(signal){f_npmLogins.delete(key);return i_readRun(dataDir,id);}
+ if(code===0){
+  const auth=await f_npmWhoamiState(root,registry);
+  st.phase='done';
+  st.account=auth.state==='logged-in'?auth.account:null;
+ }else{
+  st.phase='failed';
+  st.err=output||'npm 未提供错误信息';
+ }
+ return i_readRun(dataDir,id);
+}
+// 内部：取消在途 npm 登录——终止登录进程（进程收到 SIGTERM 结束，状态即清除）；不改写任何
+// 运行记录（失败区的运行保持失败终态、版本保持已发布，可再次登录或重试）。
+export function i_cancelNpmLogin(dataDir,id){
+ const st=f_npmLogins.get(`${dataDir}:${String(id)}`);
+ if(!st)throw new i_AtbError('当前没有进行中的 npm 登录');
+ try{st.child.kill('SIGTERM');}catch(e){console.warn(`终止 npm 登录进程失败（继续取消）：${e.message}`);}
+ return i_readRun(dataDir,id);
 }
 // REQ-20261201-009：动作清单第①步「main 全量测试」的真实执行（替代 REQ-20261201-010 落地时的
 // 简化口径）。有没有 test 脚本以 main 引用上的 package.json 为准：没有（含非 Node 项目）按已跳过
@@ -743,6 +835,20 @@ export async function i_precheck(dataDir,root,id,opts={}){
   if(label){
    try{npmInfo=f_checkVersionItem(root,run);checks.push({label,ok:true,detail:`${npmInfo.name} ${npmInfo.current} → ${npmInfo.version}${npmInfo.registry?` → ${npmInfo.registry}`:''}`});}
    catch(e){checks.push({label,ok:false,detail:e.message});}
+  }
+  // BUG-20261215-009（EXPECT-01）：发布前检查 npm 登录态（只配置了 npm 仓库的项目）——未登录
+  // 或凭证失效时不进入发布（动作清单一步都不跑，避免「六步成功只剩 npm 没传」的半成品状态）；
+  // 检查的是 npm 发布将要使用的那个仓库（publishConfig.registry），不是本机默认仓库。查询无
+  // 明确答复（网络类失败等）按「未能确认，登录态未知」的既有预检提醒口径放行，不当作已登录
+  // 也不阻断用户知情后继续（npm 一步失败时的分类仍会兜底，两处互补）。检查只查询，不改写
+  // ~/.npmrc。检查行带 authLogin 标记，界面据此提供「去登录」入口。
+  if(npmInfo?.registry){
+   try{
+    const auth=await f_npmWhoamiState(root,npmInfo.registry);
+    if(auth.state==='logged-in')checks.push({label:'npm 登录态',ok:true,detail:`已登录（账号：${auth.account}）`});
+    else if(auth.state==='unknown')checks.push({label:'npm 登录态',ok:true,advisory:true,detail:'未能确认，登录态未知'});
+    else throw new i_AtbError(`npm 未登录或登录凭证已失效（仓库：${npmInfo.registry}）`);
+   }catch(e){checks.push({label:'npm 登录态',ok:false,detail:e.message,authLogin:true});}
   }
   const remind=f_unpickedDoneItems(dataDir);
   if(remind.length)checks.push({label:'已完成未挑选条目',ok:true,advisory:true,detail:`存在 ${remind.length} 个已完成但未纳入任何版本计划的条目：${remind.join('、')}（不阻塞本次发布，可考虑纳入后续版本）`});
