@@ -15,6 +15,8 @@
 // 断言）。mock 世界 spawn 未传 env 时子进程环境走世界单轨（不继承发起进程的环境视图），「看板环境
 // ATB_PORT 被下发子进程沿用后复用实例」在生产成立、在 mock 世界不可观察，以「守护进程 env 账本 +
 // 子进程 spawn 未传 env 覆盖」两事实覆盖该语义（EXPECT-05，详见 test-cases.md 边界说明）。
+// BUG-20261216-015 G2 起世界环境在装配处显式声明（剔除 ATB_PORT / ATB_MODE / ATB_SERVICE_LOG），
+// 世界单轨不再隐式同源发起进程环境——由在跑看板服务派生的定时测试不再污染缺省档判定。
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import path from 'node:path';
@@ -70,7 +72,17 @@ liteFs.t_mock({ exclude: [f_REPO, f_LIB, f_CMDSTART, f_HOOK_TMP_ROOT] });
 liteHttp.t_mock();
 liteServer.t_mock();
 liteChildProcess.t_mock();
-liteProcess.t_mock({ cwd: '/mock' });
+// 世界环境显式剔除 ATB_PORT / ATB_MODE / ATB_SERVICE_LOG（BUG-20261216-015 G2）：定时测试常由
+// 在跑看板服务派生，发起进程环境带这三个 ATB 语义变量；liteProcess 世界环境缺省与真实 process.env
+// 同源（t_mock 未传 env 时），会经「spawn 未传 env 即完整继承」通道穿透进命令模块下发的 serve
+// 子进程，把「beta 缺省档 7777」判定污染成继承端口（本机 8888 beta 服务派生时实测 '8888' !== '7777'）。
+// 剔除后其余变量保持同源，被测 serve 的端口解析逻辑不变；未来看板服务若注入新的 ATB_ 变量并影响
+// 用例，按同一口径在此扩充剔除清单。
+const f_ISOLATED_ENV = { ...process.env };
+delete f_ISOLATED_ENV.ATB_PORT;
+delete f_ISOLATED_ENV.ATB_MODE;
+delete f_ISOLATED_ENV.ATB_SERVICE_LOG;
+liteProcess.t_mock({ cwd: '/mock', env: f_ISOLATED_ENV });
 liteFs.mkdirSync('/tmp', { recursive: true }); // serve 守护日志 openSync('/tmp/...','a') 需父目录存在
 
 // 进程级收尾：内存门面统一交还，再清理真实临时目录。
@@ -127,7 +139,7 @@ async function f_defaultServe(projectRoot, registryFile, port) {
     const installed = liteChildProcess.spawnSync('npm', ['install', '-g', f_CMDSTART_PKG, '--prefix', f_CMD_PREFIX], { cwd: f_CMDSTART_PKG, encoding: 'utf8' });
     if (installed.status !== 0) throw new Error(`安装形态源码根安装失败：${installed.stderr || installed.stdout}`);
   }
-  const baseEnv = { ...process.env, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + process.env.PATH };
+  const baseEnv = { ...f_ISOLATED_ENV, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + f_ISOLATED_ENV.PATH };
   const env = { ...baseEnv, ATB_PORT: String(port) };
   const child = liteChildProcess.spawn('atb', ['serve'], { cwd: projectRoot, env });
   let stdout = '';
