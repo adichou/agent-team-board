@@ -33,8 +33,15 @@ ok 3 - SC-03 混合栈项目技术栈标注并存且生成约定并存
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T12:39:28.439Z · /Users/adichou/Documents/src/agent-team-board · cd41ab26cfa5939fd44cd1932842a4affc2a1507 · `node --test --test-name-pattern ^(?:SC-01 TS项目分析领取提示标注TypeScript并写明生成约定|SC-02 TS项目开发调度提示词写明同一生成约定|SC-03 混合栈项目技术栈标注并存且生成约定并存)$ scripts/tests/bin/loop/stack-aware-prompts-req-20261216-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 TS项目分析领取提示标注TypeScript并写明生成约定
+ok 2 - SC-02 TS项目开发调度提示词写明同一生成约定
+ok 3 - SC-03 混合栈项目技术栈标注并存且生成约定并存
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-008/1797424508273-698926fb`。
