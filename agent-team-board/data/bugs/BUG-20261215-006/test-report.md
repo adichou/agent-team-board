@@ -57,8 +57,16 @@ ok 4 - SC-04 版本详情展示已落账的合并警告
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:06:27.862Z · /Users/adichou/Documents/src/agent-team-board · 350c18f66d6ceeb1638aa5fc8e47c3c2ed72d048 · `node --test --test-name-pattern ^(?:SC-01 合并警告落账到版本记录且重放证据保留|SC-02 重新合并后不残留旧警告|SC-03 失败分支警告同路径落账且重试后清空|SC-04 版本详情展示已落账的合并警告)$ scripts/tests/ui/build/build-merge-warnings-bug-20261215-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 合并警告落账到版本记录且重放证据保留
+ok 2 - SC-02 重新合并后不残留旧警告
+ok 3 - SC-03 失败分支警告同路径落账且重试后清空
+ok 4 - SC-04 版本详情展示已落账的合并警告
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-006/1797379483566-8db5430e`。
