@@ -26,6 +26,23 @@ const MAX_FILES = 50;
 
 const f_COVERAGE_REPORT_NAME = 'coverage-report.md';
 
+// SwiftPM 项目的覆盖率跳过说明报告正文（BUG-20261215-019）：覆盖率报告目前仅支持 Node.js
+// 项目（运行范围 = test-cases.md 的 code-ref-js 登记引用经 node --test 内置覆盖率机制生成），
+// Swift 项目暂无对应生成通道——说明报告如实告知「暂不支持」，不伪造覆盖率数字或 OK 标记
+//（真覆盖率属新能力建设，见条目 UC-02）。报告为报告工件（中文，与 dev-changes.md 同口径），
+// 内容确定（无时间戳），重复生成内容一致走留痕提交跳过路径；不设一级标题（块头已有
+// 「测试用例覆盖率」，与数据报告的无标题口径一致）。
+function f_swiftSkipNotice() {
+  return [
+    '覆盖率报告暂不支持 Swift 项目（覆盖率报告目前仅支持 Node.js 项目）。',
+    '',
+    '覆盖率报告的运行范围取自条目 test-cases.md 的 code-ref-js 登记引用，经 node --test 内置覆盖率机制整体运行生成；本项目为 SwiftPM 项目（项目根有 Package.swift），用例按登记规范以 code-ref-swift 引用卡登记，暂无对应的覆盖率生成通道。',
+    '',
+    '本项目的测试验证经全量验证命令与单用例运行入口执行，用例执行结果见全量验证与用例页签，不在本报告重复呈现。',
+    '',
+  ].join('\n');
+}
+
 // 从条目 test-cases.md 提取 code-ref-js 围栏引用（解析委托 i_codeRefJsBlocks），返回
 // { refs, files }：refs 保序全量引用（登记解析用），files 为按文件去重的运行范围。
 // 缺文档或无有效引用时报错（路由层 400）。
@@ -91,6 +108,20 @@ export async function i_runCoverage({ root, itemDir, itemId }, deps = {}) {
   const spawnFn = deps.spawn || ((...args) => liteChildProcess.spawn(...args));
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const timers = deps.timers || { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) };
+  // BUG-20261215-019：SwiftPM 项目（项目根有 Package.swift，与全量验证命令选择 REQ-20261215-002、
+  // 检视分类 BUG-20261215-020 同一判定口径）暂不支持覆盖率报告——不读引用、不解析、不发起任何
+  // 命令，落盘「暂不支持」说明报告（经既有 i_commitCoverageReport 留痕通道）并返回跳过状态
+  //（与 i_runDevChanges 非 git 场景的 skipped 同形态）；Node 项目路径零改动。
+  if (fs.existsSync(path.join(root, 'Package.swift'))) {
+    fs.writeFileSync(path.join(itemDir, f_COVERAGE_REPORT_NAME), f_swiftSkipNotice(), 'utf8');
+    const commit = i_commitCoverageReport({ projectRoot: root, itemId, itemDir, fileName: f_COVERAGE_REPORT_NAME });
+    return {
+      status: 'skipped',
+      reason: '覆盖率报告暂不支持 Swift 项目（覆盖率报告目前仅支持 Node.js 项目）',
+      reportFile: f_COVERAGE_REPORT_NAME,
+      commit,
+    };
+  }
   const { refs, files } = f_coverageRefsFromCasesDoc(itemDir);
   // 登记口径用例（BUG-20261126-001）：运行前按当前工作区源码解析登记引用——解析不到具名
   // 用例的引用进 invalid（报告注明、不计入用例统计），与检视报告用例总数同一解析。
