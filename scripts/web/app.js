@@ -55,6 +55,8 @@ function f_applicationActions() {
     uiConfirm: (...args) => f_uiConfirm(...args),
     // REQ-20261126-005：删除被工作区核对阻止的对话框 + 删除进行中的忙态重绘
     uiDeleteBlocked: (...args) => f_uiDeleteBlocked(...args),
+    // REQ-20261216-013：强制删除的危险二次确认框
+    uiDeleteForceConfirm: (...args) => f_uiDeleteForceConfirm(...args),
     paintDeleteBusy: (...args) => f_paintDeleteBusy(...args),
     showDispatchBadge: (...args) => f_showDispatchBadge(...args),
     paintRunLog: (...args) => f_paintRunLog(...args),
@@ -1196,14 +1198,17 @@ function f_deleteBlockedReasonText(reason) {
 
 // 页内自绘「无法删除」对话框（自绘原因同 uiConfirm）：说明原因、工作区路径与处理指引，
 // 提供复制工作区路径；关闭后原删除入口仍可用，人工处理完可从原入口重试。
+// REQ-20261216-013：新增危险按钮「强制删除」（data-delete-force，复制按钮之后、关闭之前）——
+// 人工确认放弃工作区内容时点它，对话框以 'force' 关闭，由调用方再弹危险二次确认；其余关闭
+// 路径（关闭按钮 / Esc / 点遮罩）以 undefined 关闭，行为不变。
 function f_uiDeleteBlocked({ id, blocked = {} } = {}) {
   return new Promise((resolve) => {
     if (confirmActive) confirmActive(false); // 同屏至多一个确认框
-    const close = () => {
+    const close = (choice) => {
       window.removeEventListener('keydown', onKey, true);
       overlay.remove();
       confirmActive = null;
-      resolve();
+      resolve(choice);
     };
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
     const overlay = document.createElement('div');
@@ -1253,7 +1258,16 @@ function f_uiDeleteBlocked({ id, blocked = {} } = {}) {
     closeBtn.className = 'btn';
     closeBtn.textContent = '关闭';
     closeBtn.addEventListener('click', () => close());
+    // REQ-20261216-013：强制删除入口（危险样式，与看板既有危险按钮同配色）——点击后以
+    // 'force' 关闭本对话框，由调用方弹危险二次确认框；不做任何请求。
+    const forceBtn = document.createElement('button');
+    forceBtn.type = 'button';
+    forceBtn.className = 'btn danger';
+    forceBtn.setAttribute('data-delete-force', '');
+    forceBtn.textContent = '强制删除';
+    forceBtn.addEventListener('click', () => close('force'));
     actions.appendChild(copy);
+    actions.appendChild(forceBtn);
     actions.appendChild(closeBtn);
     box.appendChild(actions);
     overlay.appendChild(box);
@@ -1263,6 +1277,60 @@ function f_uiDeleteBlocked({ id, blocked = {} } = {}) {
     window.addEventListener('keydown', onKey, true);
     confirmActive = close;
     closeBtn.focus();
+  });
+}
+
+// REQ-20261216-013：「强制删除」危险二次确认框（data-delete-force-confirm）——标题点名条目，
+// 说明完整列出让步的内容（未提交改动、未合入提交、整个工作区目录与条目）并以「不可恢复」
+// 收尾；按钮行与看板删除确认框同次序「取消在左、确认在右」，确认按钮为危险主按钮。
+// 返回 Promise<boolean>：确认 true；取消 / Esc / 点遮罩 false——取消后不发任何请求，现场原样。
+function f_uiDeleteForceConfirm({ id } = {}) {
+  return new Promise((resolve) => {
+    if (confirmActive) confirmActive(false); // 同屏至多一个确认框
+    const close = (ok) => {
+      window.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      confirmActive = null;
+      resolve(ok);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(false); } };
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-wrap confirm-wrap';
+    const box = document.createElement('div');
+    box.className = 'modal confirm-box';
+    box.setAttribute('data-delete-force-confirm', '');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    const head = document.createElement('div');
+    head.className = 'confirm-title';
+    head.textContent = `强制删除 ${id}？`;
+    box.appendChild(head);
+    const body = document.createElement('div');
+    body.className = 'confirm-message';
+    body.textContent = '将丢弃工作区里的全部未提交改动，以及工作分支、书签分支上尚未合入目标分支的提交；整个工作区目录连同条目一并删除，不可恢复。';
+    box.appendChild(body);
+    const actions = document.createElement('div');
+    actions.className = 'modal-foot';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn';
+    cancel.textContent = '取消';
+    cancel.addEventListener('click', () => close(false));
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'btn danger';
+    ok.textContent = '强制删除';
+    ok.addEventListener('click', () => close(true));
+    actions.appendChild(cancel);
+    actions.appendChild(ok);
+    box.appendChild(actions);
+    overlay.appendChild(box);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(false); });
+    document.body.appendChild(overlay);
+    window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: overlay })); // 弹层打开即派发打开事件（语言翻译层据此就地翻译弹层文案）
+    window.addEventListener('keydown', onKey, true);
+    confirmActive = close;
+    ok.focus();
   });
 }
 

@@ -371,6 +371,10 @@ const EN = {
   '工作区未能清理，暂时无法删除': 'The workspace could not be cleaned up; deletion is blocked for now',
   '条目与工作区均已保留，处理后可回到原入口重新删除。': 'The item and the separate workspace are all kept; after handling it, delete again from the original entry.',
   '复制工作区路径': 'Copy workspace path',
+  // REQ-20261216-013：强制删除——被拦对话框的危险按钮与危险二次确认框的后果说明（标题带
+  // 编号为插值，见 EN_DYNAMIC 的「强制删除 ◇？」；取消按钮与成功提示沿用既有词条）
+  '强制删除': 'Force delete',
+  '将丢弃工作区里的全部未提交改动，以及工作分支、书签分支上尚未合入目标分支的提交；整个工作区目录连同条目一并删除，不可恢复。': 'This discards all uncommitted changes in the workspace and the commits on the work and bookmark branches that are not merged into the target branch; the entire workspace folder is deleted together with the item. This cannot be undone.',
   'fetch --all --prune 拉取远端，再推送本地开发分支（main 除外）：确保本地与远端一致': 'fetch --all --prune to pull from the remote, then push local development branches (main excluded): keep local and remote consistent',
   '✓ 已同步远端：fetch 完成，没有可推送的开发分支；main 必须通过发布流程推送': '✓ Remote synced: fetch done; no development branch to push; main must be pushed through the release process',
   '✓ 已同步远端：fetch 完成，无可推送的开发分支': '✓ Remote synced: fetch done; no branch to push',
@@ -3117,6 +3121,8 @@ const EN_DYNAMIC = {
   '✓ 已删除 ◇，已清理关联工作区': '✓ Deleted $1, separate workspace removed',
   // REQ-20261126-005：「无法删除」对话框标题（编号为插值）
   '无法删除 ◇': 'Cannot delete $1',
+  // REQ-20261216-013：强制删除危险二次确认框标题（编号为插值）
+  '强制删除 ◇？': 'Force delete $1?',
   '✓ 已导入并切换到 ◇（条目与状态保持原样）': '✓ Imported and switched to $1 (items and statuses untouched)',
   '✓ 已按原配置恢复执行：◇': '✓ Resumed with the original config: $1',
   '✓ 已终止完善任务：◇': '✓ Refine task aborted: $1',

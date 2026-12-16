@@ -4060,11 +4060,15 @@ async function f_handleApi(req, res, u, pathname) {
   if (itemMatch && req.method === 'DELETE') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(itemMatch[1]);
+    // REQ-20261216-013：请求体 JSON {"force": true} 走强制删除（与终端 --force 同一实现、
+    // 同口径）；不带该参数（或非 true）维持现状。无请求体时按 {} 解析，既有无体请求不受影响。
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const force = body.force === true;
     // REQ-20261126-005：工作区核对或清理不通过时以 409 回应带回 blocked（原因代码 + 工作区
     // 路径），页面据此弹「无法删除」对话框；其余错误维持既有 400/500 口径。
     let r;
     try {
-      r = i_deleteItem(dataDir, id, { by: 'board', projectRoot: root });
+      r = i_deleteItem(dataDir, id, { by: 'board', force, projectRoot: root });
     } catch (e) {
       if (e && e.blocked) return f_sendJson(res, 409, { ok: false, blocked: e.blocked });
       throw e;

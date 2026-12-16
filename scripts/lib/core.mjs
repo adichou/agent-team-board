@@ -790,7 +790,10 @@ export function i_editItem(dataDir, id, { title, description, by } = {}) {
 // 故无 history 记录；追溯依赖 git 历史（data/ 随代码进版本控制）。
 // 单号计数器（runtime/config.json）不回退：单号全局唯一不复用，避免与外部引用错位。
 // 删除前依次检查关联工作区和专属测试文件。
-export function i_deleteItem(dataDir, id, { by, projectRoot = i_projectRootOfBoard(dataDir) } = {}) {
+// force（REQ-20261216-013）：强制删除——只豁免工作区的三类内容级核对（未提交改动 /
+// 未合入独有提交 / 目录无效），状态守卫、下属 Bug 守卫、测试文件未提交预检与 Git 硬故障
+// 全部照旧；终端 --force 与看板接口 force 参数同走本选项。
+export function i_deleteItem(dataDir, id, { by, force = false, projectRoot = i_projectRootOfBoard(dataDir) } = {}) {
   const { dir, type } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
   if (st.status !== 'submitted') {
@@ -808,7 +811,7 @@ export function i_deleteItem(dataDir, id, { by, projectRoot = i_projectRootOfBoa
       );
     }
   }
-  const worktreePlan = i_checkWorktreeForDelete({ dataDir, projectRoot, itemId: id });
+  const worktreePlan = i_checkWorktreeForDelete({ dataDir, projectRoot, itemId: id, force });
   const plan = i_planItemTestCleanup({ projectRoot, itemId: id, itemDir: dir });
   const conflicts = i_checkTestCleanupConflicts(projectRoot, plan.precheck);
   if (conflicts.length) {
@@ -816,7 +819,7 @@ export function i_deleteItem(dataDir, id, { by, projectRoot = i_projectRootOfBoa
       `未删除 ${id}：以下测试文件有未提交改动，请先处理后重试：${conflicts.join('、')}`
     );
   }
-  const worktree = i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId: id, plan: worktreePlan });
+  const worktree = i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId: id, plan: worktreePlan, force });
   const removal = i_removeOwnedTestFiles({ projectRoot, files: plan.owned });
   if (!removal.ok) {
     const unrestoredNote = removal.unrestored.length

@@ -289,9 +289,11 @@ async function f_loadDrawerItem(components, id) {
 // （REQ-20261126-005：有关联工作区时为 { path }）；被工作区核对阻止（409）时返回
 // { blocked }（原因代码 + 工作区路径，调用方弹「无法删除」对话框）；其余非 2xx 抛错
 // （非待接受守卫、条目不存在）。
-async function f_deleteItemFlow(components, id) {
+// force（REQ-20261216-013）：强制删除——请求体带 {"force": true}（服务端与终端 --force
+// 同口径）；不带 force 时与原来完全一致（请求无请求体）。
+async function f_deleteItemFlow(components, id, { force = false } = {}) {
   const { state } = components;
-  const r = await i_fetchApiResponse(`/api/item/${encodeURIComponent(id)}`, { method: 'DELETE' }, state.project);
+  const r = await i_fetchApiResponse(`/api/item/${encodeURIComponent(id)}`, force ? { method: 'DELETE', body: { force: true } } : { method: 'DELETE' }, state.project);
   if (r.ok) return { ...r.body, gitCommit: r.body?.gitCommit ?? null, worktree: r.body?.worktree ?? null };
   if (r.status === 409 && r.body?.blocked) return { blocked: r.body.blocked };
   throw i_apiError(r.status, r.statusText, r.body);
@@ -804,6 +806,8 @@ function f_createItemInteractionActions(components) {
     uiConfirm,
     // REQ-20261126-005：删除被工作区核对阻止的对话框 + 删除进行中的忙态重绘回调
     uiDeleteBlocked,
+    // REQ-20261216-013：强制删除的危险二次确认框
+    uiDeleteForceConfirm,
     paintDeleteBusy
   } = components;
 
@@ -862,26 +866,35 @@ function f_createItemInteractionActions(components) {
       worktree: it.worktree?.path ? { path: it.worktree.path } : null,
     });
     if (!ok) return;
-    f_deleteBusy.add(id);
-    paintDeleteBusy?.(id, true); // 忙态标注与入口禁用随渲染写入
     let r = null;
     let fetchError = null;
-    try {
-      // 删除委托 action（gitCommit 留痕反馈归一：committed/failed/skipped/null；blocked 为
-      // 工作区核对阻止，条目与工作区原样保留）
-      r = await window.ATBActions.items.deleteItemFlow({ state }, id);
-    } catch (e) {
-      fetchError = e;
-    }
-    f_deleteBusy.delete(id);
-    paintDeleteBusy?.(id, false); // 忙态解除（含被阻止路径：条目还在，入口恢复可用）
-    if (fetchError) {
-      toast(fetchError.message, true);
-      return;
-    }
-    if (r.blocked) {
-      uiDeleteBlocked?.({ id, blocked: r.blocked });
-      return;
+    let force = false; // REQ-20261216-013：被拦对话框确认强制后，重试请求带 force:true
+    while (true) {
+      f_deleteBusy.add(id);
+      paintDeleteBusy?.(id, true); // 忙态标注与入口禁用随渲染写入
+      r = null;
+      fetchError = null;
+      try {
+        // 删除委托 action（gitCommit 留痕反馈归一：committed/failed/skipped/null；blocked 为
+        // 工作区核对阻止，条目与工作区原样保留）
+        r = await window.ATBActions.items.deleteItemFlow({ state }, id, force ? { force: true } : {});
+      } catch (e) {
+        fetchError = e;
+      }
+      f_deleteBusy.delete(id);
+      paintDeleteBusy?.(id, false); // 忙态解除（含被阻止路径：条目还在，入口恢复可用）
+      if (fetchError) {
+        toast(fetchError.message, true);
+        return;
+      }
+      if (!r.blocked) break;
+      // REQ-20261216-013：被拦对话框——「强制删除」入口返回 'force'；人工在危险二次确认框
+      // 确认后带 force 重试，取消则不发任何请求、现场原样（原删除入口仍可用）。强制后再被拦
+      //（仅 Git 硬故障一种可能）回到同一对话框，原因更新为 Git 错误，仍走同一条确认通道。
+      const choice = await uiDeleteBlocked?.({ id, blocked: r.blocked });
+      if (choice !== 'force') return;
+      if (!await uiDeleteForceConfirm?.({ id })) return;
+      force = true;
     }
     const gc = r.gitCommit;
     const cleaned = r.worktree ? '，已清理关联工作区' : '';

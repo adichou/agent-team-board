@@ -477,12 +477,17 @@ async function f_main() {
     // 删除为人工清理操作，Agent 侧请遵循「不代替人工处置条目」的看板纪律。
     // BUG-20261124-002：同步清理归属本条目的专属测试文件与登记为独占的夹具；拟清理文件有
     // 未提交改动时阻止删除，清理失败保留条目并恢复已删文件；结果列出处理清单供人工核对。
+    // REQ-20261216-013：--force 强制删除——人工显式声明放弃工作区内容，跳过工作区的
+    // 三类内容级核对（未提交改动 / 未合入独有提交 / 目录无效）一次删净；其余守卫照旧。
     const dataDir = i_requireDataDir(cwd);
-    const { pos } = f_parseOpts(rest, new Set());
+    const { pos, opts } = f_parseOpts(rest, new Set());
     const id = pos[0];
-    if (!id) f_die('用法：atb delete <ID>');
-    const r = i_deleteItem(dataDir, id, { by: i_actor(), projectRoot: cwd });
-    console.log(`✓ 已删除 ${r.id}「${r.title}」（待接受，条目目录已整体移除，不可恢复）`);
+    if (!id) f_die('用法：atb delete <ID> [--force]');
+    const force = opts.force === true;
+    const r = i_deleteItem(dataDir, id, { by: i_actor(), force, projectRoot: cwd });
+    console.log(force
+      ? `✓ 已强制删除 ${r.id}「${r.title}」（待接受，条目目录已整体移除，不可恢复）`
+      : `✓ 已删除 ${r.id}「${r.title}」（待接受，条目目录已整体移除，不可恢复）`);
     if (r.worktree) console.log(`  ↳ 已清理关联工作区：${r.worktree.path}`);
     const c = r.cleanup || { removed: [], manual: [] };
     if (c.removed.length) {

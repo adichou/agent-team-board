@@ -13,6 +13,7 @@ function f_createApplicationActions(ports) {
     showConfirmPanel, hideConfirmPanel, paintView, showProjBatchConfirm, hideProjBatchConfirm,
     showProjRemoveConfirm, hideProjRemoveConfirm, projSetBusy, uiConfirm, showDispatchBadge,
     uiDeleteBlocked, paintDeleteBusy, // REQ-20261126-005：删除被工作区核对阻止的对话框 + 忙态重绘
+    uiDeleteForceConfirm, // REQ-20261216-013：强制删除的危险二次确认框
     paintRunLog, paintProbeBusy, bindSearchOnce, syncSearchClearBtn, renderGlobalView,
     showGlobalPanel, hideGlobalPanel, copyDispatchText, copyPlain, uiCopyBox,
     showProjPanel, rememberNavigation, clearProjectPreviewView, hideProjectManagementPanel, restoreProjectManagementFocus,
@@ -232,6 +233,8 @@ function f_createApplicationActions(ports) {
       uiConfirm,
       // REQ-20261126-005：删除被工作区核对阻止的对话框 + 删除进行中的忙态重绘回调
       uiDeleteBlocked,
+      // REQ-20261216-013：强制删除的危险二次确认框
+      uiDeleteForceConfirm,
       paintDeleteBusy
     });
     return itemInteractionActionsInstance;

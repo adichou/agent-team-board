@@ -398,12 +398,18 @@ function f_deleteBlockedError(message, reason, wtPath, detail = null) {
 
 // 内部：包内协作——只读核对待接受条目的关联工作区；没有记录时返回 null。
 // 核对失败抛出带 blocked 的错误，调用方可在检查测试文件前反馈工作区问题。
-export function i_checkWorktreeForDelete({ dataDir, projectRoot, itemId }) {
+// force（REQ-20261216-013）：人工显式声明放弃工作区内容——跳过三类内容级核对
+//（目录无效 / 未提交改动 / 未合入独有提交），仍返回清理计划（valid 供清理阶段
+// 区分 Git 通道与直接删目录）；Git 硬故障不在此豁免，仍由清理阶段拦截。
+export function i_checkWorktreeForDelete({ dataDir, projectRoot, itemId, force = false }) {
   const root = path.resolve(projectRoot);
   const rec = i_readWorktree(dataDir, itemId);
   if (!rec) return null;
   const wtPath = rec.path;
   const dirExists = fs.existsSync(wtPath);
+  if (force) {
+    return { rec, dirExists, valid: !dirExists || f_isValidWorktreeDir(root, rec) };
+  }
   const kept = '条目与工作区均已保留';
   if (dirExists && !f_isValidWorktreeDir(root, rec)) {
     throw f_deleteBlockedError(
@@ -442,15 +448,25 @@ export function i_checkWorktreeForDelete({ dataDir, projectRoot, itemId }) {
   return { rec, dirExists };
 }
 
-// 内部：包内协作——执行已通过核对的工作区清理。
-export function i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId, plan }) {
+// 内部：包内协作——执行已通过核对的工作区清理。force（REQ-20261216-013）与核对阶段的
+// 豁免配套：Git 命令带 --force 让 worktree remove 跳过脏工作区拒绝（Git 硬故障仍照旧
+// 阻止）；目录已无效时 Git 拒绝 remove（not a working tree），改为按既有清理口径直接
+// 删目录并清走同名的登记元数据（与 worktree remove 的清理范围一致）。
+export function i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId, plan, force = false }) {
   if (!plan) return null;
-  const { rec, dirExists } = plan;
+  const { rec, dirExists, valid } = plan;
   const root = path.resolve(projectRoot);
   const wtPath = rec.path;
   const kept = '条目与工作区均已保留';
   try {
-    if (dirExists) f_gitOk(root, ['worktree', 'remove', wtPath], '删除工作区目录');
+    if (dirExists && force && valid === false) {
+      fs.rmSync(wtPath, { recursive: true, force: true });
+      // worktree 登记元数据（<项目根>/.git/worktrees/<目录名>）一并清走，与 Git 自己
+      // remove 工作区时清理登记的范围一致；目录不存在属幂等常态
+      fs.rmSync(path.join(root, '.git', 'worktrees', path.basename(wtPath)), { recursive: true, force: true });
+    } else if (dirExists) {
+      f_gitOk(root, ['worktree', 'remove', ...(force ? ['--force'] : []), wtPath], '删除工作区目录');
+    }
     for (const branch of [rec.branch, rec.bookmark]) {
       if (!branch) continue;
       const ref = `refs/heads/${branch}`;
