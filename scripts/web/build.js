@@ -3364,6 +3364,19 @@ ${langsField}
       ? `<p class="small muted">当前分支 dev · 目标主分支 ${i_esc(p.mainBranch || 'main')}（合并经临时工作树隔离执行，完成后工作目录仍在 dev）</p>`
       : `<p class="bld-iso-note" role="alert">${p.currentBranch ? `当前分支是 ${i_esc(p.currentBranch)}，不在 dev：请自行切换回 dev 后重试（不自动切分支）` : '当前处于 detached HEAD，不在 dev：请自行切换回 dev 后重试（不自动切分支）'}</p>`;
     const merged = buildActions().versionControls(v).merged;
+    // BUG-20261215-006 合并警告只读区块：已落账的 mergeWarnings（顶层字段，随版本记录持久化）
+    // 逐条展示服务端原文，位置在失败提示行 / 合并完成行之后——「请手工核对」类提示在合并结束
+    // 后（含刷新、重开页面）仍可查。无警告（数组为空或字段缺失）不渲染空壳；合并执行中不渲染
+    //（结果未定，落账后随本次结果整组替换）。标题走 i18n 词条（中文原文为键）；警告正文为
+    // 服务端动态文本，与现有 toast 同源，原样展示不翻译（data-i18n-skip）。
+    const mergeWarningsRows = v.status === 'merging'
+      ? []
+      : (Array.isArray(v.mergeWarnings) ? v.mergeWarnings : []).map((w) => String(w || '').trim()).filter(Boolean);
+    const mergeWarningsBlock = mergeWarningsRows.length
+      ? `<div class="bld-iso-note" role="alert">⚠ <strong>合并警告</strong>
+          <ul class="small">${mergeWarningsRows.map((w) => `<li data-i18n-skip>${i_esc(w)}</li>`).join('')}</ul>
+        </div>`
+      : '';
     // BUG-20260920-006：主按钮禁用改 aria-disabled（HTML disabled 不派发 click，点击无反馈）；
     // title 归因统一走 mergeBlockReason——不在 dev / 合并执行中不再误回落「前置条件未满足」，
     // 与真实禁用原因一一对应；点击由 openMergeConfirm 守卫 toast 真实原因。
@@ -3379,6 +3392,7 @@ ${langsField}
           <span class="muted small">把所选提交按 hash 去重、按拓扑顺序 cherry-pick 进 main；冲突会展示具体提交、文件和原因，已合入提交不重复执行。</span></p>
         ${buildActions().versionControls(v).failed && v.merge?.error ? `<p class="bld-iso-note" role="alert">⚠ 合并失败：${i_esc(v.merge.error)}（可重试，只补未合并条目）</p>` : ''}
         ${merged && v.merge?.mainSha ? `<p class="small muted">合并完成：主分支头 <code>${i_esc(short(v.merge.mainSha))}</code>；重放证据 ${(v.merge?.replays || []).filter((r) => !r.via).length} 条。</p>` : ''}
+        ${mergeWarningsBlock}
       </div>`;
   }
 

@@ -449,7 +449,12 @@ export function i_beginMerge(dataDir, id, { baseBranch = null, by = 'board' } = 
 // BUG-20261209-007：条目内全部提交都按「文档合并托管」处理（结果行 via='docs-merge'）时，
 // 条目记 mergedVia='docs-merge' 与依据 mergeBasis（文档部分以文档合并为准的留痕，同构聚合）；
 // 判定依据的收集口径同时覆盖两种来源标记。
-export function i_finishMerge(dataDir, id, { results = [], mainSha = null, by = 'board' } = {}) {
+// BUG-20261215-006：可选 warnings 入参（字符串数组）——本次合并产生的警告（如「请手工核对」
+// 类提示、失败分支的错误文本）随本次落账一并写进版本记录顶层字段 mergeWarnings 并持久化，
+// 成功与失败分支共用同一落账入口（不再出现「先落盘、后改内存」被重放落账重读覆盖丢失）；
+// 按本次结果整组替换（无警告落空数组），重新合并不残留上一次的旧警告。缺省 [] 保持旧调用
+// 形态兼容；存量版本记录无该字段按「无警告」读取，不需要迁移。
+export function i_finishMerge(dataDir, id, { results = [], mainSha = null, warnings = [], by = 'board' } = {}) {
   const v = i_readVersion(dataDir, id);
   if (v.status !== 'merging') throw new i_BuildConflictError('版本不在合并中，无法写入合并结果');
   const byItem = new Map();
@@ -492,6 +497,11 @@ export function i_finishMerge(dataDir, id, { results = [], mainSha = null, by = 
   if (allOk && mainSha && /^[0-9a-f]{40}$/i.test(String(mainSha))) v.merge.mainSha = String(mainSha).toLowerCase();
   const failedItems = v.items.filter((x) => x.mergeError);
   v.merge.error = allOk ? null : failedItems.map((x) => `${x.itemId}：${x.mergeError}`).join('；').slice(0, 400);
+  // BUG-20261215-006：警告随本次结果整组替换落盘（顶层字符串数组）——与状态、结果同一次
+  // f_writeVersion 持久化，重放证据 / 依赖纳入的后续落账读改写时自然保留，不再覆盖丢失。
+  v.mergeWarnings = (Array.isArray(warnings) ? warnings : [])
+    .map((w) => String(w || '').trim())
+    .filter(Boolean);
   v.by = by;
   return f_writeVersion(dataDir, v);
 }

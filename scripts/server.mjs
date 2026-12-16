@@ -1634,19 +1634,23 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
           const sha = liteChildProcess.spawnSync('git', ['rev-parse', `refs/heads/${i_resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
           if (sha.status === 0) mainSha = sha.stdout.trim();
         }
-        version = i_finishMerge(board, v.id, { results: r.results, mainSha });
-        version.mergeWarnings = r.warnings || [];
+        // BUG-20261215-006：合并警告随结果落账（i_finishMerge 同一次写盘持久化 mergeWarnings）——
+        // 原先只在内存对象赋值，随后 i_saveMergeReplays 重读磁盘整份写回把警告丢弃，version.json
+        // 从未带该字段；现警告与状态、条目结果同一次落盘，重放 / 依赖纳入的后续落账自然保留。
+        version = i_finishMerge(board, v.id, { results: r.results, mainSha, warnings: r.warnings || [] });
         if ((r.replays || []).length) version = i_saveMergeReplays(board, v.id, r.replays);
         // REQ-20261208-003：依赖纳入留账（成功 / 冲突失败都落——已重放成功的纳入提交保留证据
         // 供重试续传；发布创建的「额外提交」排除清单经 merge.replays 的 dep 行自动覆盖）
         if ((r.depsIncluded || []).length) version = i_saveMergeDeps(board, v.id, r.depsIncluded);
       } catch (e) {
-        // 合并执行中异常（如工作树创建失败）：未覆盖的条目按失败落盘，版本置 failed 可重试
+        // 合并执行中异常（如工作树创建失败）：未覆盖的条目按失败落盘，版本置 failed 可重试；
+        // BUG-20261215-006：错误文本作为本次警告与失败结果同一次落账（与成功分支同一套路径），
+        // 不再只写内存对象——原先该警告从未进 version.json，人工查不到失败详情。
         const done = new Set(v.items.filter((x) => x.mergedAt).map((x) => x.itemId));
         version = i_finishMerge(board, v.id, {
           results: v.items.filter((x) => !done.has(x.itemId)).map((x) => ({ itemId: x.itemId, ok: false, error: String(e.message || e).slice(0, 300) })),
+          warnings: [String(e.message || e).slice(0, 300)],
         });
-        version.mergeWarnings = [String(e.message || e).slice(0, 300)];
       }
       // REQ-20260916-007：版本计划账本（version.json）属应用数据，本地留存——合并成功后的
       // 自动入库整体取消（「同内容双分支提交」机制废弃），仅返回版本状态。

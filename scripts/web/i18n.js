@@ -1518,6 +1518,8 @@ const EN = {
   '未编写': 'Not written',
   '读取失败': 'Read failed',
   '隔离分析': 'Isolation analysis',
+  // BUG-20261215-006 版本详情合并警告区块标题（警告正文为服务端动态文本，原样展示不翻译）
+  '合并警告': 'Merge warnings',
   '目标远端': 'Target remote',
   '（空文档）': '(empty document)',
   // BUG-20260923-002 预览富媒体增强层（md-rich.js 插入时经 t() 自译——容器整体 data-i18n-skip，
