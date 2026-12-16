@@ -15,6 +15,7 @@ import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import { setTimeout as liteSetTimeout, clearTimeout as liteClearTimeout } from 'litenvi-node/lite-timer.mjs';
 
 import { i_openBuild, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
 import { i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
@@ -54,7 +55,9 @@ async function f_runMerge(f) {
   await f.page.locator('[data-step="merge"]').click();
   await f.page.locator(`[data-ver-merge="${i_VERSION.id}"]`).click();
   await f.page.locator('#bldMergeGo').click();
-  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).not.toBe('merging');
+  // 等待条件取合并终态（merged / failed）为基线——「非 merging」会让初始 draft 天生满足条件，
+  // 抢在服务端开始处理前就放行（BUG-20261215-008）；写法与本仓合并等待用例主流一致。
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).toMatch(/^(merged|failed)$/);
   const saved = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
   return {
     saved,
@@ -594,6 +597,39 @@ test('main 清单损坏时发布检查不静默放行', async function testPrech
   assert.equal(observed.startRequests, 0, '预检未过不得发布');
   // 预期 4：独立事实——检查只读，main 上的损坏清单原样。
   assert.match(f_git(['show', 'refs/heads/main:package.json']), /dependencies: \{/, '发布检查不得改动 main 清单');
+});
+
+/** 场景：合并请求在途（闸门挂起、服务端尚未开始处理）时，等待不得提前放行，应等到合并
+ * 终态（merged / failed）后才读取版本记录（BUG-20261215-008 的确定性复现：等待条件以
+ * 「非 merging」为条件时，版本初始的 draft 天生满足，抢在服务端改状态之前就放行）。
+ * 输入：同 SC-01 夹具（dependencies 引入 file: 依赖）；【HTTP】合并请求经传输层闸门挂起
+ * （请求未达服务端 handler，版本状态保持 draft），点击确认合并 400 毫秒后放行——远超等待
+ * 轮询间隔（默认 100 毫秒），保证竞态窗口覆盖多次轮询；放行时机是测试编排，等待条件仍是终态。
+ * 预期：合并被拒（版本 failed）——等待跨越整个挂起窗口，读到的是终态结果，不是合并开始前
+ * 的 draft；放行后的拒绝路径不受注入影响，拒绝原因仍可诊断。
+ * 单号：BUG-20261215-008（EXPECT-01）。 */
+test('合并请求在途时等待到终态后才读取', async function testMergeWaitHoldsUntilTerminalWhileRequestInFlight(t) {
+  const mainManifest = { name: '联调示例', version: '0.1.0', private: true, dependencies: { 'left-pad': '1.3.0' } };
+  const { f } = await f_openMergeFixture(t, {
+    mainManifest,
+    mutateDev() {
+      const manifest = JSON.parse(liteFs.readFileSync(`${i_PROJECT_ROOT}/package.json`, 'utf8'));
+      manifest.dependencies[f_LOCAL_PACKAGE] = f_LOCAL_SPEC;
+      liteFs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+    },
+  });
+  // 输入：传输层挂起合并请求（请求未达服务端 handler，版本状态保持 draft），400 毫秒后放行。
+  const gate = Promise.withResolvers();
+  const remove = f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/merge', wait: gate.promise });
+  t.after(remove);
+  const release = liteSetTimeout(() => gate.resolve(), 400);
+  t.after(() => { liteClearTimeout(release); gate.resolve(); });
+  // 输入：页面确认合并——等待应跨越整个挂起窗口。
+  const observed = await f_runMerge(f);
+  // 预期 1：读到终态——合并被拒（版本 failed），不是合并开始前的 draft。
+  assert.equal(observed.saved.status, 'failed', '合并请求在途时等待不得提前放行（应等到 failed 终态，而非读到合并开始前的 draft）');
+  // 预期 2：放行后的拒绝路径不受注入影响——拒绝原因完整（分组可诊断）。
+  assert.ok(observed.error.includes('dependencies'), `拒绝原因应含分组：${observed.error}`);
 });
 
 /** 场景：main 清单已漏入本地依赖，用户照着发布检查弹窗的不通过明细自行恢复。
