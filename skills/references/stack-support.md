@@ -1,0 +1,193 @@
+# 技术栈接入指南：如何让 ATB 支持一门新语言（TS / Java / Swift）
+
+本文回答一个问题：想让 ATB 管理一门新语言的项目（TypeScript、Java、Go、Swift……），要动哪些地方。先说结论：
+
+- **多数语言一行 ATB 源码都不用改**——只要项目自己能跑测试，走 V1 模式即可（第①层）。
+- **想让看板能真实执行该语言的测试**（确认复验、合回验证），要小规模改源码（第②层）。
+- **想走完整的 V2 测试闭环**（红灯核验、用例登记、规格映射、合回验证、全量验证），需要完整接入清单，而且前提是这门语言有 litenvi 实现——目前只有 Node（litenvi-node）和 Swift（litenvi-swift）（第③层）。
+
+本文随技术栈接入条目复核更新：**每接入一门语言，须同步更新第二、四、五节与整改清单**。文中引用的文件名、函数名与行为描述以撰写时的 dev 源码为准（REQ-20261216-002 逐项核对）；发现文档与源码不一致时按源码现状写，差异属于源码问题的另登记 Bug，不在文档条目里顺手改源码。
+
+几个术语（后文反复用到）：
+
+- **V1 / V2**：ATB 的两种开发验证模式。V1 不引入 litenvi：分析只补文档、开发先写用例跑红再实现、验证按项目原有命令（原来要求全量就全量）。V2 引入 litenvi 测试驱动：分析登记红灯用例并核验、开发按确认用例跑绿、上报核对用例登记与规格映射。
+- **litenvi**：测试驱动依赖库，提供可替换的文件系统、进程等门面（lite-fs、lite-child_process 等），让测试不碰真实环境。Node 版是 litenvi-node，Swift 版是 litenvi-swift；其他语言暂无实现。
+- **code-ref-\<lang\> 围栏**：条目 `test-cases.md` 里登记用例的引用块，围栏内一行 JSON 写明测试文件 `path` 与方法名 `method`。ATB 靠它回答「这条规格由哪个用例验证」「这次合回要跑哪些用例」。
+
+## 一、先判断：三层接入，从哪层开始
+
+根 `AGENTS.md` 的技术栈对照表写着「换用或新增其他语言时，只改这张表，规则不动」——这句话**只对第①层（V1）成立**。想走到第②③层，就要动源码；误以为改表就够，漏掉的环节不会报错，而是静默按 JS 处理或静默跳过。
+
+| 层次 | 能做到什么 | 要改 ATB 源码吗 | 前提 |
+| --- | --- | --- | --- |
+| ① 只走 V1 | 分析补文档、开发写用例跑红、验证按项目原有命令 | **不改** | 无（项目自己能跑测试即可） |
+| ② 能在看板跑测试 | 待人工确认的重新核验、合回前验证与合回后复验按扩展名选运行器真实执行 | 要改（运行器与用例定位） | 该语言的测试命令可在本机执行 |
+| ③ 完整 V2 | 第②层 + 分析红灯核验、用例登记检查、规格映射、批次全量验证全闭环 | 要改（完整清单见第二节） | **该语言有 litenvi 实现**（现仅 Node、Swift） |
+
+第①层怎么做：项目根 `AGENTS.md` 写技术栈对照表（测试文件放哪、全量测试、静态检查、覆盖率命令等，格式见根 `AGENTS.md`「当前技术栈对照表」）；项目特有的流程补充可写 `skills/atb-req-ext/SKILL.md`、`skills/atb-dev-ext/SKILL.md` 等扩展技能（加载机制见 atb-req 技能开头的「扩展指引」）。
+
+V1 / V2 的判定在 `scripts/lib/litenvi-policy.mjs`：人工指定值（任务设置 litenvi 分区）优先，未指定回落项目清单推导——`package.json` 声明 litenvi-node（或项目本身就是 litenvi-node），或 `Package.swift` 声明 litenvi-swift。新语言要启用 V2，先得有对应的 litenvi 库，再让判定认识它的清单文件。
+
+第②层的两个入口：
+
+- **确认复验**（待人工确认时重新核验、确认并继续）：`scripts/lib/confirm-store.mjs` 按扩展名给本单涉及文件选运行器——`.js/.mjs/.cjs` 用 `node --test`，`.py` 用声明的 Python 命令，`.swift` 在 SwiftPM 工程用 `swift test --filter <目标>`；测试范围内没有对应运行器的文件跳过并说明，不冒充执行。
+- **合回前验证与合回后复验**：`scripts/lib/worktree-verification.mjs` 按围栏语言分流——JS 用例 `node --test --test-name-pattern`，Swift 用例 `swift test --filter` 且输出里没确认到方法执行就判零匹配失败；lint 只在有 `package.json` 且配置了 `lint` 脚本时跑（`npm run lint`）。
+
+第③层在第②层之上补齐分析侧与全量：红灯核验（`refine-verification.mjs`）、用例登记检查（`case-registration.mjs`）、规格映射（`refine-spec-mapping.mjs`）、批次全量验证（`batch.mjs`）。各环节做什么见第二节清单。
+
+## 二、第③层接入清单：按环节要改的文件
+
+接入一门新语言到第③层，按下面四个环节逐项改。**漏掉任何一项都不会报错**——多数表现为静默按 JS 处理或静默跳过，这是接入最容易翻车的地方。
+
+### 识别与路由
+
+| 要改的地方 | 现状与要做什么 |
+| --- | --- |
+| `scripts/lib/litenvi-policy.mjs` | 栈探测 `f_detectStacks` 只认 `package.json`（node）与 `Package.swift` / `*.xcodeproj` / `*.xcworkspace`（swift）；新语言的清单文件（如 `pom.xml`、`build.gradle`、`go.mod`）要加进探测，否则提示「未识别到支持的 Node.js 或 Swift 技术栈」后照走流程。技术栈指引表只有 `tech/node.md`、`tech/swift.md`，增栈要新增对应指引文件 |
+| `skills/atb-refine/tech/<lang>.md`、`skills/atb-dev/tech/<lang>.md` | 新建两份技术栈文件（样板 `tech/node.md`、`tech/swift.md`），并把路由行加进 `skills/atb-refine/SKILL.md` 与 `skills/atb-dev/SKILL.md` 的「已引入 → v2.md」一节（两处都列现有 tech 文件） |
+| `scripts/lib/case-registration.mjs` | 引入判定 `f_litenviEnabled` 目前是「package.json 声明 litenvi-node 或 Package.swift 声明 litenvi-swift」的双清单判定；新语言的 litenvi 声明要加进来，否则用例登记检查按未引入静默跳过 |
+
+### 用例引用与核验
+
+| 要改的地方 | 现状与要做什么 |
+| --- | --- |
+| 围栏白名单（六处） | `code-ref-(js\|swift)` 正则在六处各写了一遍：`scripts/lib/case-registration.mjs`（`f_REF_BLOCK_RE`）、`scripts/lib/refine-verification.mjs`、`scripts/lib/worktree-verification.mjs`、`scripts/lib/refine-spec-mapping.mjs`（`CODE_REF_FENCE_RE`）、`scripts/lib/refine-store.mjs`、`scripts/lib/cron-tasks.mjs`（失败归属索引）。新语言用 `code-ref-<lang>` 登记前六处都要扩——漏一处就是登记不算数、上报被拦或归属失败 |
+| `scripts/web/case-ref.js` | 前端围栏白名单是 `js\|java\|swift`——前端能渲染 Java 引用卡片、后端不认，这就是白名单各自为政的例子；增栈时与后端收口到一致 |
+| `scripts/lib/case-source.mjs` | 方法解析主入口 `i_resolveCaseRef`：语言扩展名表 `LANG_EXTS` 目前 `js: [.js,.mjs,.cjs]`、`java: [.java]`、`swift: [.swift]`，**没有 ts / tsx / jsx**。JS 走 espree AST 解析（识别具名 `test()/it()` 注册）；Java、Swift 走注释与字符串感知的结构掩码扫描。新语言要加扩展名与解析分支 |
+| 新建运行装配模块 | 样板 `scripts/lib/swift-cases.mjs`：`i_swiftTestTargetOf`（测试目标名推导：Package.swift 声明的测试 target → 任务设置 `testing.swiftTargets` → 声明目录首段 / `Tests/<名>` 缺省约定）、`i_swiftFilterArg`（`--filter` 实参按真实测试 ID「目标.方法」字面量构造）、`i_swiftCaseExecuted`（在输出里确认方法真实执行过，防零匹配假通过）。新语言照这个壳写自己的用例定位与运行模块 |
+
+### 登记与全量
+
+| 要改的地方 | 现状与要做什么 |
+| --- | --- |
+| `scripts/lib/commit-store.mjs` | 测试文件判定 `i_isTestPath`：`scripts/tests/` 前缀，或任务设置 `testing.testDirs` 声明目录。收口分组按它分 test / 业务组——测试放在其他目录会静默不算测试文件。新语言项目要靠 `testDirs` 声明或扩判定 |
+| `scripts/lib/batch.mjs` | 全量命令选择 `f_fulltestCommandOf`：有 `Package.swift` 的 SwiftPM 项目走 swift 命令（清单声明 atb-lintest 插件的用 `swift package --disable-sandbox atb-lintest`，普通包用 `swift test`），**其余项目一律 `npm test`**——Java / Go 项目会直接报错。失败重跑只对 npm 命令的 TAP 输出发起，swift 命令的输出不是 TAP、不重跑。增栈要扩命令选择表与输出解析 |
+| `scripts/lib/confirm-store.mjs` | 用例行识别有四种：node:test 的 TAP（`ok N - 名称`）、Python unittest（`用例名 ... ok`）、xcodebuild（`Test Case '…' passed`）、swift test（`✔ / ✘ 用例名`）。运行器分组见第②层。增栈要加本语言的结果行识别，否则进度恒为 0、失败没有用例名 |
+| `scripts/lib/task-settings.mjs` | `testing` 分区字段：`testDirs`（测试目录）、`swiftTargets`（Swift 测试 target）、`scheme` / `destination`（为 xcodebuild 预留，目前**没有任何读取方**）、`pythonCommand`。皮下 TDD / MEIT 的技术栈白名单 `MEIT_STACKS` 只有 `'node-js'`，其他栈开启时报错拒绝。增栈时补声明字段、扩白名单 |
+| `scripts/web/i18n.js` | 新语言带来的界面文案（运行器名、报错提示等）必须中英双语同步（根 `AGENTS.md` 质量基线；BUG-20260912-001） |
+| 关联：基线与用例保护 | 基线留存 `scripts/lib/test-baseline.mjs` 只留 `scripts/tests/`；已确认用例保护 `scripts/lib/case-protection.mjs` 只解析 JS 的 `test()/it()`。不扩的话，新语言已确认用例**不受保护**（改了也不拦），这是静默不保护，接入时要一并考虑 |
+
+## 三、覆盖率运行：目前只有 Node 一种实现
+
+条目覆盖率与一键测试报告的唯一实现是 `scripts/lib/case-coverage.mjs` 的 `i_runCoverage`，各环节都按 node:test 写死：
+
+- **运行范围**：只读条目 `test-cases.md` 的 `code-ref-js` 引用（`i_codeRefJsBlocks`）；一个 JS 引用都没有就报「test-cases.md 中没有 code-ref-js 引用，无法确定覆盖率运行范围」——Swift-only、Java-only 的条目点覆盖率会直接 400 报错。
+- **执行命令**：`node --test --experimental-test-coverage`（带覆盖率排除参数），只有这一条路。
+- **用例统计**：按登记引用解析当前源码（`i_resolveRegisteredCases`），解析不到具名用例的引用进 invalid、注明不计入统计。
+- **覆盖率表**：`f_coverageTableOf` 只保留输出里 node:test 的 `# start of coverage report` 到 `# end of coverage report` 区段，其余输出不进报告。
+- **新增行计算**：基线版本与当前版本做行级对比（公共前后缀裁剪 + 行级 LCS），这一步语言中立。
+- **证据一侧**：`scripts/lib/testing-evidence.mjs` 的覆盖率证据组织是语言中立的，可直接复用；但全量结果字段里有 `nodeVersion` 等 node:test 专属项，其他栈按「未统计」呈现（不误判通过）。
+- **每日定时覆盖率**：`scripts/lib/cron-tasks.mjs` 只读 `package.json` 的 `lint` 与 `test:coverage` 脚本，缺了判失败并自动提 Bug；补写脚本的默认命令是 `eslint .` 与 `node --test --experimental-test-coverage`，都只适用 Node。
+
+给新语言接覆盖率要做的几步：
+
+1. **选行覆盖数据来源**：确定「哪一行算执行过」的数据从哪来（如 SwiftPM 的 `--enable-code-coverage` 产物、Java 的 JaCoCo 报告），以及如何把它的行号口径对齐源文件。
+2. **拆壳与适配器**：把 `i_runCoverage` 的「读范围 → 运行 → 解析覆盖率表 → 算新增行」拆成壳与按栈适配器，Node 沿用现状，新语言接自己的工具。
+3. **运行范围读全部语言围栏**：`code-ref-js` / `code-ref-swift` / 未来的 `code-ref-<lang>` 都算数，不再只认 JS。
+4. **注释掩码按语言参数化**：方法定位的注释与字符串感知扫描（`case-source.mjs`）按语言传参，不共用一套写死的掩码。
+5. **如实标注边界**：暂时接不进的入口（如定时覆盖率）明确「不适用」并说明，不静默跳过、不伪造数字。
+
+## 四、TS、Java、Swift 的现状差距
+
+### TypeScript（TS）
+
+TS 项目有 `package.json`，技术栈探测、lint、全量、定时测试、发布主链路都按 Node 项目处理，可以直接用 Node 运行器和 ESLint。缺口在用例级链路——`case-source.mjs` 的 JS 扩展名表不含 `.ts` / `.tsx` / `.jsx`：
+
+- `code-ref-js` 指向 `.ts` 文件：分析红灯核验与合回验证报「扩展名与语言不符」。
+- `.ts` 改动不算测试文件（用例登记检查的 JS 扩展名集合没有 `.ts`）：登记检查静默不覆盖。
+- 看板单条运行：`.ts` 落 JS 分支，报「扩展名与语言不符」。
+- 覆盖率入口报错（范围里的 `.ts` 解析不了）。
+
+全量链路可用：项目把 `test` 脚本写成 `node --import tsx --test` 即可（tsx 是项目本地依赖，负责加载 TypeScript），TAP 输出能被失败重跑解析。TypeScript 执行链路的接入（发现、登记、单条运行、关联复验的 `.ts` 分支与 tsx 加载）由 [REQ-20261216-009](../../agent-team-board/data/requirements/REQ-20261216-009/README.md) 跟踪。
+
+**用 TypeScript 说明测试目录与运行器的区别**（以 idiom-defense 为例）：任务设置里的测试目录（如 `tests`）只声明**文件范围**——哪些文件算「本单涉及的测试」，不选择运行器。当前关联复验没有 `.ts` 运行分支（`code-ref-js` 指向 `.ts` 在收集阶段就报「无法运行关联用例……扩展名与语言不符」）；看板单用例执行也没有自动加载 `tsx`。调用 `npm test` 的全量流程可以使用项目脚本中的 `node --import tsx --test`。TS 各环节支持状态：
+
+| 环节 | 支持状态 |
+| --- | --- |
+| 发现（测试目录声明） | `testDirs` 只定文件范围；`.ts` 不在扩展名表，引用解析报「扩展名与语言不符」 |
+| 用例登记 | `.ts` 改动不算测试文件，登记检查静默放行 |
+| 单条运行（看板） | 报「扩展名与语言不符」，未自动加载 tsx |
+| 关联复验 / 合回验证 | 无 `.ts` 运行分支，收集阶段报「无法运行关联用例」 |
+| 合回后全量与失败重跑 | 可用（项目脚本 `node --import tsx --test`；TAP 输出可解析、可重跑） |
+| 覆盖率 | 入口报错 |
+
+### Java
+
+Java 没有 litenvi 实现，理论上限是第②层，当前连第②层也没打通：
+
+- 技术栈探测不到（`litenvi-policy.mjs` 只认 Node 与 Swift 清单），提示「未识别到支持的 Node.js 或 Swift 技术栈」后照走流程。
+- `case-source.mjs` 已有 Java 方法扫描（结构掩码），但后端围栏白名单没有 `code-ref-java`：Java 用例登记后不算已登记，上报被拦（前端 `case-ref.js` 能渲染 java 卡片——前后端白名单不一致）。
+- 分析红灯核验：没有 `package.json` 或未声明 litenvi-node 时静默跳过。
+- 合回验证：lint 跳过、登记用例收集不到，没有命令可跑，空转通过。
+- 批次全量兜底 `npm test`，Java 项目直接报错；定时测试缺 npm 脚本，每轮失败并自动提 Bug。
+
+### Swift（SwiftPM）
+
+SwiftPM 项目已接入第②层与大半第③层：红灯核验（`swift test --filter`，输出里有登记方法的 `✘` 行才算有效红灯）、看板单条运行、待人工确认的重新核验、合回前验证与合回后复验（零匹配判失败）、批次全量（声明 atb-lintest 的包用 `swift package --disable-sandbox atb-lintest`，普通包用 `swift test`）。仍有缺口：
+
+- **覆盖率**：入口只有 Node 实现（见第三节），Swift 条目点覆盖率直接报错。
+- **定时测试与发布前 main 全量**：仍是 Node 专用流程——定时任务缺 `lint` / `test:coverage` npm 脚本每轮失败并提 Bug；发布第⑤⑧步只看 `package.json` 的 `test` 脚本，SwiftPM 项目静默跳过（详见第五节场景表与第八节发布差异）。
+- **全量失败重跑**：只对 npm 命令的 TAP 输出发起，swift 命令失败不重跑、失败明细没有用例名。
+- **仅有 Xcode 工程且没有 SwiftPM 清单的项目**：确认复验中 Swift 用例按「跳过并说明」处理（需要 scheme / destination，暂无实现），可能整单跳过。
+
+Swift 全链路（模式判定、七类场景统一、覆盖率接入）由 [REQ-20261216-012](../../agent-team-board/data/requirements/REQ-20261216-012/README.md) 跟踪。
+
+## 五、ATB 测试场景清单（Swift 现状）
+
+以下为当前源码仓库对 Swift（SwiftPM）的执行逻辑；部署版行为取决于实际运行的版本。统一各场景的 Swift 执行与覆盖率由 REQ-20261216-012 跟踪。
+
+| 场景 | 触发与范围 | 当前 SwiftPM 执行方式 |
+| --- | --- | --- |
+| 需求完善时核验红灯 | 对新登记用例核验预期失败与实际执行 | `swift test --filter`，由 `refine-verification.mjs` 调用（Swift 引用不做 ESLint，红灯只认登记方法的 `✘` 执行记录） |
+| 看板手动运行 | 单条测试或整个测试文件 | `case-run.mjs` 使用 `swift test --filter`，整文件模式枚举方法逐条执行 |
+| 待人工确认时重新核验 | 重新核验或确认继续时运行本单涉及的测试 | `confirm-store.mjs` 按可推导的测试 target 使用 `swift test --filter` |
+| 合回前验证与合回后复验 | 运行本单登记的用例，合回后可重试工作区清理复验 | `worktree-verification.mjs` 使用 `swift test --filter`，零匹配判为失败；lint 在无 `package.json` 时跳过 |
+| 批次全量验证 | 一批合回后执行，支持显式重跑 | `batch.mjs` 在清单字面识别到 `atb-lintest` 时用 `swift package --disable-sandbox atb-lintest`，其他 SwiftPM 包用 `swift test`；失败不重跑（非 TAP 输出） |
+| 条目覆盖率和一键测试报告 | 以条目用例引用确定范围，生成覆盖率或完整测试报告 | `case-coverage.mjs` 当前只读 `code-ref-js` 并使用 Node 覆盖率，**Swift 入口报错** |
+| 定时测试与发布前验证 | 定时或手动触发定时任务，发布前在 main 隔离工作树验证 | 定时任务使用 `npm run lint` 和 `npm run test:coverage`（Swift 项目每轮失败提 Bug）；发布前使用 `npm test`（SwiftPM 静默跳过）；失败重跑解析也未核对 Swift 输出 |
+
+`atb report` 的用例登记、已确认用例保护和规格映射校验属于文档核验，各语言一致；涉及真正执行的环节见上表。
+
+## 六、Swift 接入踩过的坑（新语言照着避）
+
+1. **先用真实工具链核对命令语义**（BUG-20261215-015）：Swift 接入时按想象把 `--filter` 实参构造成带 `^…$` 锚点的正则、目标与方法用斜杠连接；真实工具链按**字面子串**匹配，真实测试 ID 形如 `目标.方法()`（点号连接、带括号），构造出的表达式零匹配（退出码还是 0），靠零匹配检测才拦住。教训：新语言的测试命令参数，先在真实项目上手工跑通再写推导逻辑。
+2. **清单解析别用宽正则**（BUG-20261215-017）：从 `Package.swift` 提取测试 target 名的正则 `^` 没有 `m` 标志、匹配失败后继续向后命中，把依赖声明 `.product(name: "Yams")` 里的名字当成了目标名；修复夹具只写一行声明，没暴露多行与嵌套。教训：解析清单文件用带边界的结构扫描（现行 `f_manifestTestTargets` 按括号深度配对、字符串感知），夹具要覆盖多行声明与嵌套同名文本。
+3. **技能里别引用没随插件分发的技能**（BUG-20261215-016）：`tech/swift.md` 曾引用作者机器上的个人技能 `ut-swift`，插件发布包里没有它，其他用户的 Agent 被引向不存在的文件。教训：技能与文档只引用随插件分发的内容（`package.json` `files` 清单内的路径），环境里「有则先读」的软引用要写清失效时的行为。
+
+## 七、流程约束
+
+- **改 ATB 源码前先登记**：`/req`（或 `/bug`）登记条目 → 人工在看板「接受」→ 人工「移入计划」→ `atb claim` 认领（认领后在 `agent-team-board-worktrees/<条目编号>/` 独立工作区开发）→ `atb report` 上报（系统自动收口提交并合回 dev）。铁律与收尾细则见仓库根 `AGENTS.md` 与 atb-req 技能，不在本文复述。
+- **接入工作本身用 TDD**：分析阶段用 `code-ref-<lang>` 登记红灯用例并核验，开发按已确认用例跑绿；不删改已确认用例、不调 lint 规则换取通过。技能与文档改动同样随条目登记可测的守护用例（本仓库对 `skills/references/` 文档的守护先例：`scripts/tests/bin/commands/test-writing-skill-req-20261214-006.test.mjs`——经模拟 npm 生成的真实分发包读交付原文断言）。
+- **找一个该语言的真实项目做端到端验收**：Swift 接入的先例是用真实 SwiftPM 包 atb-swift-lint 验收——真实包暴露了测试夹具盖不住的目标推导与清单解析问题（上面第六节的三个 Bug 有两个就是这样发现的）。
+- **新语言的技能文件必须随插件分发**：`tech/<lang>.md` 写好后确认在 `package.json` `files` 清单内（`skills` 整目录在清单中，`skills/*-ext` 被排除）。
+
+## 八、发布流程按技术栈的差异
+
+先说结论：发布动作清单的**十三个步骤顺序对所有项目一样**，但每一步「实际做什么」是按「JS（Node）项目 + dev/main 双分支 + 文档平铺在仓库根」这一种形态写死的；换成 TS、Swift、Java 等项目，多数步骤会静默跳过或直接报错。逐项依据（文件、写死内容、影响、整改方向）见条目整改清单 [stack-remediation.md](../../agent-team-board/data/requirements/REQ-20261216-002/stack-remediation.md)——接入时须逐项与源码复核，清单有遗漏就补进清单。
+
+下表按 JS / TS / Swift / Java 写明每一步的可用情况（「跳过」= 步骤标记跳过继续走，「报错」= 发布在此步失败停下）：
+
+| 步骤 | JS（Node） | TS | Swift（SwiftPM） | Java |
+| --- | --- | --- | --- | --- |
+| ① 版本号已写入 | 可用（package.json + 锁文件 + 插件清单） | 可用 | **报错**：package.json 缺失判失败 | **报错**：同左 |
+| ② 依赖已发布 | 可用（npm view 逐个确认） | 可用 | 跳过（无 package.json，不检测依赖） | 跳过（同左） |
+| ③ 版本号与远端无冲突 | 可用（npm 查重 + origin 标签查重） | 可用 | npm 子检查跳过；origin 标签查重照跑 | 同左 |
+| ④ dev 干净 | 可用（语言无关） | 可用 | 可用 | 可用 |
+| ⑤ dev 全量测试 | 可用（npm ci/install + npm test，失败重跑按 TAP） | 可用（走项目 test 脚本） | **跳过**（无 test 脚本，静默） | **跳过**（同左） |
+| ⑥ dev 本地打包 | 可用（npm pack） | 可用 | **跳过**（无 package.json） | **跳过** |
+| ⑦ 合并 dev 到 main | 可用（要求当前检出在 dev，不在报错） | 可用（同样要求 dev 工作流） | 可用（同左） | 可用（同左） |
+| ⑧ main 全量测试 | 可用（隔离工作树 + npm ci + npm test + 失败重跑一次） | 可用 | **跳过**（只看 package.json 的 test 脚本） | **跳过** |
+| ⑨ main 本地打包 | 可用（产物保留用于发布） | 可用 | **跳过** | **跳过** |
+| ⑩ 打版本标签 | 可用（`v<版本号>` 写死） | 可用 | 可用 | 可用 |
+| ⑪ 推送 | 可用（dev、main、标签推 origin；没有 origin 报错） | 可用 | 可用（同样要求 dev / main 分支与 origin 远端） | 可用（同左） |
+| ⑫ 版本计划置为已发布 | 可用（语言无关） | 可用 | 可用 | 可用 |
+| ⑬ 发布到上架目标 | 可用（npm 上传 main 打包产物） | 可用 | **跳过**（App Store 目标随对应 Apple 项目另行验证；npm 目标因无 package.json / registry 走跳过） | **跳过**（无 npm 发布通道） |
+
+也就是说：**TS 项目今天就能完整发布；SwiftPM 与纯 Java 项目在发布第一步就失败**，要支持它们发布，须按整改清单第七节把版本写入位置、依赖检查、打包命令、分支名改成项目配置声明。
+
+## 九、相关条目与文档
+
+- 整改清单（源码写死假设逐项列表）：[stack-remediation.md](../../agent-team-board/data/requirements/REQ-20261216-002/stack-remediation.md)
+- 后续跟踪条目：[REQ-20261216-009](../../agent-team-board/data/requirements/REQ-20261216-009/README.md)（TypeScript 执行链路）、[REQ-20261216-012](../../agent-team-board/data/requirements/REQ-20261216-012/README.md)（Swift 全链路统一）
+- 经验来源：BUG-20261215-015（--filter 命令语义）、BUG-20261215-017（清单解析宽正则）、BUG-20261215-016（技能引用未分发）
+- 现有技术栈文件：`skills/atb-refine/tech/node.md`、`skills/atb-refine/tech/swift.md`、`skills/atb-dev/tech/node.md`、`skills/atb-dev/tech/swift.md`
