@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261216-016 界面演示 — 新建版本全局通道解锁</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e3e6ea; --text: #24292f;
+    --muted: #6a737d; --primary: #1f6feb; --ok-bg: #dafbe1; --ok: #1a7f37; --err: #cf222e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: var(--text); background: var(--bg); }
+  button { font: inherit; cursor: pointer; }
+  input { font: inherit; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+
+  .demo-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 16px; background: #24292f; color: #fff; }
+  .demo-top .title { font-weight: 600; }
+  .demo-top .title .small { display: block; font-weight: 400; opacity: .75; }
+  .mode-switch { display: inline-flex; border: 1px solid #fff5; border-radius: 8px; overflow: hidden; }
+  .mode-switch button { border: 0; background: transparent; color: #fffa; padding: 6px 14px; }
+  .mode-switch button.active { background: #fff; color: #24292f; font-weight: 600; }
+
+  main { max-width: 900px; margin: 0 auto; padding: 14px 16px 40px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+  .banner { border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
+  .banner.before { background: #fff8c5; border: 1px solid #d4a72c66; }
+  .banner.after { background: var(--ok-bg); border: 1px solid #4d9d6a55; }
+
+  /* 版本页签行（模拟发布模块版本页签形态） */
+  .bld-ver-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .bld-ver-tab { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 12px; }
+  .bld-ver-tab.active { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .bld-tabs-tools { margin-left: auto; }
+  .btn { border: 1px solid var(--line); background: #f6f8fa; border-radius: 6px; padding: 4px 12px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.danger { background: #fff; border-color: var(--err); color: var(--err); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .st { font-size: 12px; border-radius: 4px; padding: 0 6px; font-weight: 400; }
+  .st-pub { background: var(--ok-bg); color: var(--ok); }
+  .st-draft { background: #ddf4ff; color: #0969da; }
+
+  /* 详情区（已发布版本：写操作保持锁定作对照） */
+  .detail-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .detail-head h3 { margin: 0; font-size: 15px; }
+
+  /* 新建版本侧面板 */
+  .rel-panel-mask { position: fixed; inset: 0; background: #0006; z-index: 10; }
+  .rel-panel { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; max-width: 92vw; background: var(--card); border-left: 1px solid var(--line); z-index: 11; display: flex; flex-direction: column; }
+  .rel-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .rel-panel-head h3 { margin: 0; font-size: 15px; }
+  .icon-btn { border: 0; background: transparent; font-size: 15px; color: var(--muted); }
+  .rel-panel-body { padding: 14px 16px; flex: 1; }
+  .field { display: block; font-weight: 600; }
+  .field input { width: 100%; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  .rel-panel-foot { padding: 12px 16px; border-top: 1px solid var(--line); }
+  .rel-panel-foot .btn { width: 100%; padding: 8px 0; }
+
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 28px; background: #24292f; color: #fff; border-radius: 8px; padding: 8px 16px; z-index: 20; }
+  .lock-hint { background: #fff8c5; border: 1px solid #d4a72c66; color: #7d5b00; border-radius: 8px; padding: 6px 12px; margin-top: 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+  <header class="demo-top">
+    <div class="title">BUG-20261216-016 新建版本功能不可用
+      <span class="small">演示「＋ 新建版本」全局通道：修复前被已发布只读锁禁用，修复后不受选中版本是否已发布影响（演示数据为本地模拟，与真实看板无关）</span>
+    </div>
+    <div class="mode-switch" role="tablist" aria-label="形态切换">
+      <button type="button" id="modeBefore">修复前（缺陷态）</button>
+      <button type="button" id="modeAfter" class="active">修复后（预期态）</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="bannerBefore" class="banner before hidden">
+      <strong>修复前：</strong>看板只有已发布版本且被默认选中，「＋ 新建版本」被只读锁禁用、点击被拦截，面板打不开——新建版本功能不可用。已发布版本自身的删除 / 发布按钮也禁用（这部分锁定是预期行为，两个形态一致）。
+    </div>
+    <div id="bannerAfter" class="banner after">
+      <strong>修复后：</strong>「＋ 新建版本」是全局操作，选中已发布版本时仍可点：开面板 → 改版本号回车、或直接点「创建版本计划」按建议号创建。已发布版本自身的删除 / 发布按钮保持禁用（只解锁全局通道，写锁不放宽）。
+    </div>
+
+    <div class="panel">
+      <div class="bld-ver-tabs" id="verTabs">
+        <button type="button" class="bld-ver-tab active" data-ver-id="BLD-20261211-001">BLD-20261211-001 · 2.0.1 <span class="st st-pub">已发布</span></button>
+        <span class="bld-tabs-tools"><button type="button" class="btn primary" id="bldNewBtn">＋ 新建版本</button></span>
+      </div>
+      <p class="small muted" id="lockHint" style="display:none"></p>
+      <div class="detail-head" style="margin-top:10px">
+        <h3>BLD-20261211-001 · 2.0.1 <span class="st st-pub">已发布</span></h3>
+        <button type="button" class="btn" id="bldEditInfo" disabled title="已发布，版本计划仅可查看；如需调整请新建版本">编辑基本信息</button>
+        <button type="button" class="btn danger" id="bldDelete" disabled title="已发布，版本计划仅可查看；如需调整请新建版本">删除</button>
+        <button type="button" class="btn primary" id="bldPublish" disabled title="已发布，版本计划仅可查看；如需调整请新建版本">发布</button>
+        <span class="small muted">（写操作保持锁定，对照不受本单影响）</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <strong>演示路径</strong>
+      <ol class="small" style="margin:6px 0 0; padding-left:18px">
+        <li>点右上「＋ 新建版本」打开新建面板（修复前点击无效果，并出现拦截提示）。</li>
+        <li>面板内版本号已自动建议（现有最高版本 patch 位加一）：可改后按回车，或直接点「创建版本计划」。</li>
+        <li>创建成功后版本页签出现新计划，再次打开面板时建议号随之递增。</li>
+      </ol>
+    </div>
+  </main>
+
+  <div class="rel-panel-mask hidden" id="panelMask"></div>
+  <aside class="rel-panel hidden" id="panel" role="dialog" aria-label="新建版本计划演示">
+    <header class="rel-panel-head">
+      <div><h3>新建版本计划</h3><p class="small muted" style="margin:2px 0 0">只填版本号；版本范围自动为当前所有已合入的条目，不需要手选</p></div>
+      <button type="button" class="icon-btn" id="panelClose" aria-label="关闭面板">✕</button>
+    </header>
+    <div class="rel-panel-body">
+      <label class="field">版本号（x.y.z 语义化格式，留空自动分配）
+        <input id="bldNewVersion" value="2.0.2" placeholder="0.1.0（自动递增，可修改）">
+      </label>
+      <p class="small muted">版本号就是之后写进项目、填充各处版本字段的文本。</p>
+    </div>
+    <footer class="rel-panel-foot">
+      <button type="button" class="btn primary" id="bldCreateBtn">创建版本计划</button>
+    </footer>
+  </aside>
+
+  <div class="toast hidden" id="toast"></div>
+
+<script>
+(function () {
+  var before = true; // 当前形态：true=修复前（缺陷态）
+  var versions = [{ id: 'BLD-20261211-001', version: '2.0.1', published: true }];
+  var $ = function (id) { return document.getElementById(id); };
+
+  function suggestNext() {
+    var best = null;
+    versions.forEach(function (v) {
+      var m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v.version || ''));
+      if (!m) return;
+      var cur = [Number(m[1]), Number(m[2]), Number(m[3])];
+      if (!best || cur[0] > best[0] || (cur[0] === best[0] && (cur[1] > best[1] || (cur[1] === best[1] && cur[2] > best[2])))) best = cur;
+    });
+    return best ? best[0] + '.' + best[1] + '.' + (best[2] + 1) : '0.1.0';
+  }
+
+  function renderTabs() {
+    var html = versions.map(function (v) {
+      return '<button type="button" class="bld-ver-tab' + (v.id === 'BLD-20261211-001' ? ' active' : '') + '" data-ver-id="' + v.id + '">'
+        + v.id + ' · ' + v.version + ' <span class="st ' + (v.published ? 'st-pub' : 'st-draft') + '">' + (v.published ? '已发布' : '计划中') + '</span></button>';
+    }).join('');
+    $('verTabs').innerHTML = html + '<span class="bld-tabs-tools"><button type="button" class="btn primary" id="bldNewBtn">＋ 新建版本</button></span>';
+    bindNewBtn();
+  }
+
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    setTimeout(function () { t.classList.add('hidden'); }, 2200);
+  }
+
+  function openPanel() {
+    $('bldNewVersion').value = suggestNext();
+    $('panel').classList.remove('hidden');
+    $('panelMask').classList.remove('hidden');
+  }
+  function closePanel() {
+    $('panel').classList.add('hidden');
+    $('panelMask').classList.add('hidden');
+  }
+
+  function bindNewBtn() {
+    var btn = $('bldNewBtn');
+    if (before) {
+      btn.disabled = true;
+      btn.setAttribute('aria-disabled', 'true');
+      btn.title = '已发布，版本计划仅可查看；如需调整请新建版本';
+      // 复现捕获拦截：disabled 按钮收不到 click，这里在外层监听按下动作给出拦截说明
+      btn.addEventListener('mousedown', function () {
+        var hint = $('lockHint');
+        hint.style.display = 'block';
+        hint.className = 'lock-hint';
+        hint.textContent = '点击被已发布只读锁在捕获阶段拦截（stopPublishedEvent → preventDefault + stopImmediatePropagation），面板打不开。';
+      });
+    } else {
+      btn.disabled = false;
+      btn.removeAttribute('aria-disabled');
+      btn.title = '';
+      btn.onclick = function () { openPanel(); };
+    }
+  }
+
+  function applyMode() {
+    $('modeBefore').classList.toggle('active', before);
+    $('modeAfter').classList.toggle('active', !before);
+    $('bannerBefore').classList.toggle('hidden', !before);
+    $('bannerAfter').classList.toggle('hidden', before);
+    $('lockHint').style.display = 'none';
+    closePanel();
+    renderTabs();
+  }
+
+  $('modeBefore').addEventListener('click', function () { before = true; applyMode(); });
+  $('modeAfter').addEventListener('click', function () { before = false; applyMode(); });
+  $('panelClose').addEventListener('click', closePanel);
+  $('panelMask').addEventListener('click', closePanel);
+  $('bldCreateBtn').addEventListener('click', function () {
+    var val = String($('bldNewVersion').value || '').trim();
+    if (!/^\d+\.\d+\.\d+$/.test(val)) { toast('✕ 版本号须为 x.y.z 语义化格式'); return; }
+    if (versions.some(function (v) { return v.version === val; })) { toast('✕ 版本号 ' + val + ' 已被使用，不可重复'); return; }
+    versions.unshift({ id: 'BLD-20261216-00' + (versions.length + 1), version: val, published: false });
+    renderTabs();
+    closePanel();
+    toast('✓ 版本计划已创建');
+  });
+  $('bldNewVersion').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('bldCreateBtn').click(); });
+
+  applyMode();
+})();
+</script>
+</body>
+</html>
