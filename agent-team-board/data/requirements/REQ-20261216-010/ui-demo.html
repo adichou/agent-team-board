@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ATB · 标签页标题演示（加载中）</title>
+<style>
+/* 设计令牌对齐宿主 style.css（浅色 / 深色随系统），无外部依赖 */
+:root{--bg:#f4f6f9;--panel:#ffffff;--text:#1b2434;--muted:#66748c;--border:#e2e7ef;--primary:#2563eb;--primary-soft:#eff6ff;--warn-c:#b45309;--warn-bg:#fffbeb;--ok-c:#047857;--ok-bg:#ecfdf5;--danger:#dc2626}
+@media (prefers-color-scheme: dark){:root{--bg:#0e131b;--panel:#161d29;--text:#e5eaf3;--muted:#8b98ad;--border:#2a3446;--primary:#3b82f6;--primary-soft:rgba(59,130,246,.14);--warn-c:#fbbf24;--warn-bg:rgba(251,191,36,.1);--ok-c:#34d399;--ok-bg:rgba(52,211,153,.1);--danger:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1080px;margin:24px auto;padding:0 16px 56px}
+h1{font-size:21px;margin:0 0 4px}
+.hint{color:var(--muted);font-size:13px;margin:6px 0 14px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin:14px 0}
+.card h2{font-size:15px;margin:0 0 10px}
+/* 模拟浏览器窗口与标签栏 */
+.browser{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--panel);box-shadow:0 1px 3px rgba(20,30,50,.08)}
+.chrome-bar{display:flex;align-items:flex-end;gap:6px;padding:8px 10px 0;background:var(--panel);border-bottom:1px solid var(--border)}
+.tab{display:inline-flex;align-items:center;gap:8px;max-width:340px;padding:7px 14px;border:1px solid var(--border);border-bottom:none;border-radius:10px 10px 0 0;background:var(--bg);font-size:13px;white-space:nowrap;overflow:hidden}
+.tab .favicon{width:14px;height:14px;border-radius:3px;background:var(--primary);flex:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:9px;font-weight:700}
+.tab .tab-title{overflow:hidden;text-overflow:ellipsis}
+.chrome-url{padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--border);color:var(--muted);font-size:12px}
+/* 模拟看板顶栏（形态对齐宿主，品牌文案本单不改动） */
+.topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--border)}
+.brand{font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:8px}
+.beta-badge{font-size:11px;padding:1px 7px;border-radius:6px;color:#fff;background:#d97706;font-weight:600}
+.proj-sel{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.proj-sel select{padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:inherit;max-width:300px}
+/* 控制条 */
+.controls{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:12px 0;padding:10px 14px;background:var(--panel);border:1px dashed var(--border);border-radius:10px;font-size:14px}
+.controls label{display:inline-flex;gap:6px;align-items:center}
+.controls select,.controls button{padding:5px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:inherit;cursor:pointer}
+.btn-lang{min-width:64px}
+/* 结果说明 */
+.kv{margin:6px 0;font-size:14px}
+.kv b{color:var(--muted);font-weight:500;margin-right:6px}
+code.title{font-family:ui-monospace,Menlo,monospace;background:var(--primary-soft);border-radius:6px;padding:1px 8px}
+.legend{font-size:13px;color:var(--muted);margin:8px 0 0}
+.legend table{border-collapse:collapse;margin-top:6px}
+.legend td,.legend th{border:1px solid var(--border);padding:4px 10px;font-size:13px;text-align:left}
+.legend th{color:var(--muted);font-weight:500}
+</style>
+</head>
+<body>
+<main>
+  <h1>浏览器标签页标题：ATB · 项目名（REQ-20261216-010 演示）</h1>
+  <p class="hint">本页模拟看板的标签页标题与顶栏。下方控件可切换项目、beta 模式、健康状态与界面语言，标题实时变化——模拟标签栏与本浏览器真实标签页（<code>document.title</code>）同步展示。页内顶栏品牌保持「智能体团队看板」不变（不在本单范围）。</p>
+
+  <div class="card">
+    <div class="controls">
+      <label>当前项目
+        <select id="proj">
+          <option value="">（未选择项目）</option>
+          <option value="agent-team-board" selected>agent-team-board</option>
+          <option value="my-ios-app">my-ios-app</option>
+          <option value="a-very-long-project-name-demo">a-very-long-project-name-demo</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="beta" checked> beta 模式</label>
+      <label>健康状态
+        <select id="health">
+          <option value="ok" selected>正常</option>
+          <option value="fail">读取失败</option>
+        </select>
+      </label>
+      <label>界面语言
+        <button type="button" id="btnLang" class="btn-lang">EN</button>
+      </label>
+    </div>
+
+    <div class="browser">
+      <div class="chrome-bar">
+        <span class="tab"><span class="favicon">A</span><span class="tab-title" id="fakeTitle">…</span></span>
+      </div>
+      <div class="chrome-url">127.0.0.1:8888/?project=…　← 本浏览器真实标签页标题同样实时更新，可切走标签页对照</div>
+      <div class="topbar">
+        <span class="brand">智能体团队看板<span class="beta-badge" id="badge">beta</span></span>
+        <span class="proj-sel">项目
+          <select id="projMirror"></select>
+        </span>
+      </div>
+    </div>
+
+    <div class="kv"><b>当前标题</b><code class="title" id="titleOut">…</code></div>
+    <div class="kv"><b>组成</b><span id="composeOut">…</span></div>
+  </div>
+
+  <div class="card legend">
+    <h2>标题格式（SPEC-01～SPEC-05）</h2>
+    <table>
+      <tr><th>状态</th><th>标题</th></tr>
+      <tr><td>已选项目 + beta 模式</td><td><code>ATB · 项目名 beta</code></td></tr>
+      <tr><td>已选项目 + 默认模式</td><td><code>ATB · 项目名</code></td></tr>
+      <tr><td>未选项目 + beta 模式</td><td><code>ATB beta</code></td></tr>
+      <tr><td>未选项目 + 默认模式</td><td><code>ATB</code></td></tr>
+    </table>
+    <p class="legend">· 切换项目（切换器 / 管理项目面板）后标题项目名段同步更新（SPEC-02）；中英文切换标题不变（SPEC-03）；健康读取失败时去掉 beta 字样、项目名保留，恢复后还原（SPEC-05，演示里用「健康状态 = 读取失败」模拟）。分隔符为「 · 」（间隔号，前后各一个半角空格）。</p>
+  </div>
+</main>
+<script>
+(function () {
+  var elProj = document.getElementById('proj');
+  var elBeta = document.getElementById('beta');
+  var elHealth = document.getElementById('health');
+  var elLang = document.getElementById('btnLang');
+  var elBadge = document.getElementById('badge');
+  var elFake = document.getElementById('fakeTitle');
+  var elOut = document.getElementById('titleOut');
+  var elCompose = document.getElementById('composeOut');
+  var elMirror = document.getElementById('projMirror');
+  var lang = 'zh'; // 演示用语言态：标题不随语言变化，仅顶栏按钮文案切换
+
+  // 把选择器的选项镜像到顶栏项目切换器，两处同源（对齐生产口径：标题与切换器同名）
+  Array.prototype.forEach.call(elProj.options, function (o) {
+    var opt = document.createElement('option');
+    opt.value = o.value; opt.textContent = o.value ? o.textContent : '加载项目中…';
+    elMirror.appendChild(opt);
+  });
+  elMirror.addEventListener('change', function () { elProj.value = elMirror.value; paint(); });
+  elProj.addEventListener('change', function () { elMirror.value = elProj.value; paint(); });
+  elBeta.addEventListener('change', paint);
+  elHealth.addEventListener('change', paint);
+  elLang.addEventListener('click', function () {
+    lang = lang === 'zh' ? 'en' : 'zh';
+    paint();
+  });
+
+  function paint() {
+    var project = elProj.value;
+    var betaActive = elBeta.checked && elHealth.value === 'ok'; // 健康读取失败：模式未知不误标（SPEC-05）
+    // 标题格式：ATB[ · 项目名][ beta]——无项目时不出现悬挂分隔符（SPEC-04）
+    var parts = ['ATB'];
+    if (project) parts.push(project);
+    var title = parts.join(' · ') + (betaActive ? ' beta' : '');
+    elFake.textContent = title;
+    elOut.textContent = title;
+    document.title = title; // 真实浏览器标签页同步预览
+    elBadge.style.display = betaActive ? '' : 'none';
+    elLang.textContent = lang === 'zh' ? 'EN' : '中';
+    var seg = [];
+    seg.push('ATB（固定品牌短名）');
+    seg.push(project ? '项目名「' + project + '」（路径末段）' : '（未选项目，无项目名段）');
+    seg.push(betaActive ? 'beta 字样（健康结论 beta）' : (elHealth.value === 'fail' ? '无 beta（健康读取失败回退）' : '无 beta（默认模式）'));
+    elCompose.textContent = seg.join(' ＋ ');
+  }
+  paint();
+})();
+</script>
+</body>
+</html>
