@@ -58,8 +58,15 @@ ok 3 - SC-03 解除入口真实可执行并恢复调度
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T05:52:24.121Z · /Users/adichou/Documents/src/agent-team-board · 6da921aeaa2c98a45742e44af1bc5e1848a517e4 · `node --test --test-name-pattern ^(?:SC-01 已收尾失败运行不再判为异常相位且调度可继续|SC-02 项目暂停如实呈现并指向真实解除入口|SC-03 解除入口真实可执行并恢复调度)$ scripts/tests/bin/tasks/dev-loop-failed-run-exit-bug-20261216-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 已收尾失败运行不再判为异常相位且调度可继续
+ok 2 - SC-02 项目暂停如实呈现并指向真实解除入口
+ok 3 - SC-03 解除入口真实可执行并恢复调度
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261216-004/1797400240117-291fbfe0`。
