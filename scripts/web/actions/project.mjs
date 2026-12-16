@@ -99,7 +99,9 @@ function f_applyProjectList(components, list) {
 // components 契约：renderProjectSel()（选择器重绘）、renderNewProjBanner(opts)（目标条同步）、
 // renderBetaBadge(health)（REQ-20261206-002 beta 徽标同步：health.mode=beta 渲染，default /
 // 读取失败移除——归 View 渲染，action 只透传健康载荷）、renderBetaTitle(health)（REQ-20261210-007
-// 标签页标题 beta 字样同步：同一健康结论、同一回调点，mode=beta 附加字样，其余回退）。
+// 标签页标题 beta 字样同步：同一健康结论、同一回调点，mode=beta 附加字样，其余回退；
+// REQ-20261216-010 起同一回调按当前项目同步标题项目名段，绘制时项目已就绪——切换链路先改
+// state.project 再重拉，boot 的项目落定补绘由 boot 链路自行调用）。
 // 返回 /api/health 载荷（boot 提取 defaultProject 用）；失败返回 null（error 态已就地收敛）。
 async function f_refreshProjectRegistry(components) {
   const { state } = components;
@@ -123,7 +125,8 @@ async function f_refreshProjectRegistry(components) {
 
 // 无项目空态收敛（移出最后一项）：清理当前项目选择与旧项目画面残留，回到需求模块引导卡。
 // components 契约：forgetProjectChoice()（清除记忆选择）、renderSearchHits()、closeDrawer()、
-// closeBatchDrawer()、renderProjectSel()、setView(view)、renderBoard()、poll()。
+// closeBatchDrawer()、renderProjectSel()、renderProjectTitle()（REQ-20261216-010：标题项目段
+// 随当前项目清空补绘，标题收敛为无项目形态）、setView(view)、renderBoard()、poll()。
 async function f_resetToNoProject(components) {
   const { state } = components;
   state.project = null;
@@ -143,6 +146,7 @@ async function f_resetToNoProject(components) {
   state.batchData = null;
   state.batchSig = '';
   components.renderProjectSel?.();
+  components.renderProjectTitle?.(); // REQ-20261216-010：当前项目已清空，标题项目名段同步收敛（beta 字样不动，仍随健康结论）
   components.setView?.('status');
   components.renderBoard?.();
   await components.poll?.(); // 服务器空态 /api/board → noProject 载荷，与本地合成态一致

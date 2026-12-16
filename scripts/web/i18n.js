@@ -3547,7 +3547,9 @@ const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'CODE', 'PRE']);
 
 let lang = 'zh';
 let langFrom = 'auto';
-let baseTitle = null; // 初始（中文）文档标题，zh 模式还原用
+// REQ-20261216-010：标签页标题项目名段（当前选中项目的短名，随当前项目同步，见 f_applyTitleProject）；
+// null = 尚未确定当前项目（启动首帧 / 暂无项目空态），标题只有「ATB」，不出现悬挂分隔符。
+let titleProject = null;
 let titleBetaActive = false; // REQ-20261210-007：标签页标题 beta 字样开关（随健康结论，见 f_applyTitleBeta）
 
 function f_storage() {
@@ -3730,13 +3732,13 @@ function f_translateTree(root, skip) {
 }
 
 // ---------- 浏览器侧接线（Node 测试环境自动跳过） ----------
-// REQ-20261210-007：标签页标题绘制唯一路径——基础标题按语言取词（zh 还原初值 / en 查词典），
-// 再按 beta 字样开关追加「 beta」。语言切换（paintLang）与健康结论同步（applyTitleBeta）
-// 都经它绘制，任何一侧覆写都不会洗掉另一侧刚写入的形态（SC-03：语言切换后标题仍保留 beta 字样）。
+// REQ-20261216-010：标签页标题绘制唯一路径——基础标题固定为「ATB」短名，已选中项目时接上
+// 「 · 项目名」段（项目名与 ATB 均不随界面语言翻译，语言无关），再按 beta 字样开关追加「 beta」。
+// 语言切换（paintLang）、健康结论同步（applyTitleBeta）与项目段同步（applyTitleProject）
+// 都经它绘制，任何一侧覆写都不会洗掉其他两侧刚写入的形态（语言切换不丢项目段与 beta 字样）。
 function f_paintTitle() {
   if (typeof document === 'undefined') return;
-  if (baseTitle == null) baseTitle = document.title;
-  const base = lang === 'en' ? (f_t(baseTitle) || baseTitle) : baseTitle;
+  const base = titleProject ? `ATB · ${titleProject}` : 'ATB';
   document.title = titleBetaActive ? `${base} beta` : base;
 }
 
@@ -3752,11 +3754,20 @@ function f_applyTitleBeta(active) {
   f_paintTitle();
 }
 
+// REQ-20261216-010：标签页标题项目名段同步（View 随当前项目派发 atb:beta-mode 事件的
+// detail.project 携带，短名已由 View 按顶栏切换器同源口径取路径末段）。幂等：同值不重绘；
+// null / 空值统一归 null（未选中项目标题只有「ATB」，无悬挂分隔符）。
+function f_applyTitleProject(project) {
+  const next = project ? String(project) : null;
+  if (titleProject === next) return;
+  titleProject = next;
+  f_paintTitle();
+}
+
 // paintLang：只做界面应用（DOM/标题/lang 属性/按钮态），不写存储、不改来源标记；
 // 初始自动检测（auto）与手动切换共用同一绘制路径
 function f_paintLang() {
   if (typeof document === 'undefined' || !document.body) return;
-  if (baseTitle == null) baseTitle = document.title;
   document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
   f_paintTitle();
   const btn = document.getElementById('btnLang');
@@ -3825,8 +3836,14 @@ function f_init() {
     });
     // REQ-20261210-007：View 随健康重拉结论派发 atb:beta-mode（detail.beta 布尔）——
     // mode=beta 时标签页标题附加 beta 字样，default / 读取失败回退无 beta 形态（与徽标同口径）。
+    // REQ-20261216-010：同一事件的 detail.project 携带当前项目短名（View 已按路径末段取好，
+    // 缺省 / 空值归 null），标签页标题项目名段随之重绘（boot 项目落定后的补绘走同一通道）。
     window.addEventListener('atb:beta-mode', (e) => {
-      f_applyTitleBeta(!!(e.detail && e.detail.beta));
+      // REQ-20261216-010 复测修订：仅当载荷显式携带 beta 键时才应用 beta 开关——
+      // 只带 project 的补绘载荷（f_renderProjectTitle）缺键不误判 beta=false，
+      // beta 字样仍只随最近一次健康回包开合（SPEC-04 / SPEC-05 口径）。
+      if (e.detail && 'beta' in e.detail) f_applyTitleBeta(!!e.detail.beta);
+      f_applyTitleProject(e.detail ? e.detail.project : undefined);
     });
   }
 }

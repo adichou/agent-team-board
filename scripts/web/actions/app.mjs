@@ -1174,6 +1174,10 @@ function f_createAppActions(components) {
     state.project = bootActions.resolveInitialProject(urlParams, h);
     renderProjectSel(); // 数据（或失败态）一到即渲染，不排队等首轮 poll 与快照恢复
     window.ATBActions.project.rememberProjectChoice(state.project);
+    // REQ-20261216-010：注册表重拉触发的标题绘制早于项目落定（当时 state.project 尚未就绪，
+    // 标题还是无项目形态）——项目落定后按同一健康载荷补一次标题重绘，标题收敛为「ATB · 项目名」
+    // （beta 结论仍取本次健康回包，失败 null 同口径回退无 beta）；项目切换链路绘制时项目已就绪，不受影响。
+    projectComponents().renderBetaTitle(h);
     // BUG-20261211-002：反馈入口显隐按「当前项目是否 ATB 项目」判定，而首帧注册表重拉发生在
     // 项目定位之前（state.project 尚未就绪，atbRoots 判定拿不到当前项目）——深链直开 ATB 项目
     // 自身时入口会先错误显示。项目落定后按同一健康载荷补一次显隐刷新；项目切换链路本就随
