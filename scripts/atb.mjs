@@ -2060,18 +2060,29 @@ async function f_loopCmd(rest) {
   }
 
   // REQ-20261212-001 SPEC-06：合回子代理入口——逐条串行合回待合回条目，一条失败不阻塞后续
+  // BUG-20261217-014：合回失败的条目在场而本轮未处理任何条目时，汇总行不再只给
+  // 「成功 0 条 · 失败 0 条」或「合回已完成 / 已处理完」——如实列出未合回条目与处理入口。
   if (sub === 'mergeback') {
     const { opts } = f_parseOpts(subRest, new Set(['by']));
     const r = await i_loopMergeback(dataDir, { owner: opts.by || undefined });
     if (r.stop) {
       if (jsonOut) { console.log(JSON.stringify(r)); return; }
-      console.log(`= 未开始合回：${r.stop === 'fulltest' ? '合回已完成，待全量测试' : '等待在途清零且无活跃分析'}`);
+      const unmergedHead = Array.isArray(r.unmerged) && r.unmerged.length
+        ? `${r.unmerged.length} 条合回失败未处理，待人工处理`
+        : null;
+      console.log(`= 未开始合回：${unmergedHead || (r.stop === 'fulltest' ? '合回已完成，待全量测试' : '等待在途清零且无活跃分析')}`);
       console.log(`  ${r.notice}`);
       return;
     }
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`✓ 串行合回已处理完：成功 ${r.merged} 条 · 失败 ${r.failed} 条`);
-    for (const e of r.results) console.log(`  · ${e.itemId}（${e.runId}）${e.state === 'merged' ? '已合回' : `合回失败：${e.reason}`}`);
+    if (Array.isArray(r.unmerged) && r.unmerged.length) {
+      console.log(`⚠ ${r.unmerged.length} 条合回失败未处理（本轮未合回任何条目，被测 dev 不含这些条目）：`);
+      for (const e of r.unmerged) console.log(`  · ${e.itemId}（${e.runId}）${e.reason ? `：${e.reason}` : ''}`);
+      console.log('  处理入口：atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续');
+    } else {
+      console.log(`✓ 串行合回已处理完：成功 ${r.merged} 条 · 失败 ${r.failed} 条`);
+      for (const e of r.results) console.log(`  · ${e.itemId}（${e.runId}）${e.state === 'merged' ? '已合回' : `合回失败：${e.reason}`}`);
+    }
     console.log(`  ${r.notice}`);
     return;
   }

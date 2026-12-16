@@ -1178,6 +1178,18 @@ function f_mergeQueueView(dataDir) {
   }));
 }
 
+// 私有（BUG-20261217-014）：合回失败未处理的运行视图（runId + 条目号 + 失败原因截尾）——
+// mergeback 返回与 check notice 点名未合回条目的共同数据源；条数口径仍以 f_loopCounts 的
+// mergeFailed 计数为准（两者同源于 f_mergeRuns，输出与计数天然一致）。
+function f_unmergedView(dataDir) {
+  return f_mergeRuns(dataDir)
+    .filter((r) => r.merge.state === 'failed')
+    .map((r) => ({
+      runId: r.runId, itemId: r.itemId, state: 'failed',
+      ...(r.merge.reason ? { reason: i_clipReasonKeepEnds(r.merge.reason, 80) } : {}),
+    }));
+}
+
 // 私有（REQ-20261212-001）：运行清单的一行文字（编号、条目、属主、观测相位）。
 function f_runsLine(dataDir, runs) {
   return runs
@@ -1418,8 +1430,10 @@ export function i_checkLoop(dataDir) {
     } else if (loop.phase === 'fulltest') {
       // SPEC-07 + BUG-20261212-010：待合回清单处理完毕后 ATB 已自动发起全量测试并留真实结果，
       // 剩下的是红灯处置与按真实结果留痕归档；启动失败 / 中断时重新 mergeback 可重试发起。
+      // BUG-20261217-014：还有合回失败的运行未处理时，「已逐条处理完」不成立——notice 与
+      // mergeback 返回共用同一文案函数，在此同样点名未合回条目并给处理入口。
       nextAction = 'fulltest';
-      notice = f_fulltestNotice(loop.fulltestRun || { status: null });
+      notice = f_fulltestNotice(loop.fulltestRun || { status: null }, f_unmergedView(dataDir));
     } else if (mergeRuns.length) {
       // SPEC-05：有待合回时，等在途清零且无活跃分析才触发串行合回
       const refine = f_activeRefineRuns(dataDir);
@@ -1428,8 +1442,16 @@ export function i_checkLoop(dataDir) {
       } else if (refine.length) {
         notice = `有待合回 ${mergeRuns.length} 条，AI 分析活跃（${f_runsLine(dataDir, refine)}）：等待分析运行结束后触发串行合回`;
       } else {
+        // BUG-20261217-014：合回清单里混有失败运行时分开说——待合回条数只数 pending
+        //（与 counts.pendingMerge 同一口径），失败运行逐条点名并给处理入口（mergeback
+        // 不自动重试失败条目，说「串行合回 N 条」不包含它们）。
         nextAction = 'mergeback';
-        notice = `在途已清、无活跃分析：启动合回子代理执行 atb loop mergeback，串行合回 ${mergeRuns.length} 条待合回条目`;
+        const unmerged = f_unmergedView(dataDir);
+        const pendingCount = counts.pendingMerge;
+        notice = `在途已清、无活跃分析：启动合回子代理执行 atb loop mergeback，串行合回 ${pendingCount} 条待合回条目`
+          + (unmerged.length
+            ? `；另有 ${unmerged.length} 条合回失败未处理（${unmerged.map((r) => `${r.itemId}（${r.runId}）`).join('、')}）：用 atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续，处理完后重新执行 atb loop mergeback`
+            : '');
       }
     } else if (counts.remaining === 0) {
       nextAction = 'stop';
@@ -1883,9 +1905,30 @@ function f_rerunNoticeTail(record) {
 }
 
 // 私有：全量测试留痕状态的人话说明（mergeback 返回与 check notice 共用口径）。
-function f_fulltestNotice(record) {
+// BUG-20261217-014：unmerged 传入非空的「合回失败未处理」运行视图时，「待合回条目已逐条处理完」
+// 不成立——优先点名未合回条目（条目号 / 运行号可对上）、说明被测 dev 不含这些条目，并给出处理入口
+// （atb run autocommit / 任务页确认）；共用本函数的两处出口（mergeback 返回与 loop check）同时如实。
+// 不传或传空数组时保持既有文案（此时无遗留失败条目，原话为真）。
+function f_fulltestNotice(record, unmerged = null) {
   const status = record ? record.status : null;
   const rerunTail = f_rerunNoticeTail(record);
+  if (Array.isArray(unmerged) && unmerged.length) {
+    const list = unmerged.map((r) => `${r.itemId}（${r.runId}）${r.reason ? `：${r.reason}` : ''}`).join('、');
+    const entry = '用 atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续，处理完后重新执行 atb loop mergeback';
+    if (status === 'start-failed') {
+      return `${unmerged.length} 条合回失败未处理（${list}）：全量测试启动失败（${record.reason}），合回清单未归档；${entry}`;
+    }
+    if (status === 'failed') {
+      return `${unmerged.length} 条合回失败未处理（${list}）：已留痕的全量测试真实失败且被测 dev 不含这些条目，合回尚未完成；${entry}`;
+    }
+    if (status === 'passed') {
+      return `${unmerged.length} 条合回失败未处理（${list}）：已留痕的全量测试真实通过但被测 dev 不含这些条目，合回尚未完成；${entry}`;
+    }
+    if (status === 'running') {
+      return `${unmerged.length} 条合回失败未处理（${list}）：运行中的全量测试不含这些条目，合回尚未完成；${entry}`;
+    }
+    return `${unmerged.length} 条合回失败未处理（${list}）：全量测试未发起，被测 dev 不含这些条目，合回尚未完成；${entry}`;
+  }
   if (status === 'start-failed') {
     return `全量测试启动失败（${record.reason}）：本轮保持待全量测试，合回清单未归档；重新执行 atb loop mergeback 可重试启动`;
   }
@@ -1919,6 +1962,17 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
       // BUG-20261212-010：同一轮已有完成的真实测试结果时不再发起（重复 / 恢复调度原样返回）；
       // 无已完成结果（未发起、启动失败或中断残留）时继续走合回路径重试发起。
       if (loop.fulltestRun && ['passed', 'failed'].includes(loop.fulltestRun.status)) {
+        // BUG-20261217-014：还有合回失败的条目挂着时不能说「合回已完成」——本轮一条未碰，
+        // 返回点名这些条目与处理入口，说明已留痕的测试结果不含它们；无遗留失败时保持既有文案。
+        const unmerged = f_unmergedView(dataDir);
+        if (unmerged.length) {
+          return {
+            stop: 'fulltest',
+            unmerged,
+            unmergedCount: unmerged.length,
+            notice: f_fulltestNotice(loop.fulltestRun, unmerged),
+          };
+        }
         return { stop: 'fulltest', notice: '合回已完成，本轮全量测试已由 ATB 发起并留有真实结果：用 atb loop check 查看 fulltest 字段，处置后用 atb loop fulltest --result pass|fail --summary "摘要" 留痕归档' };
       }
     }
@@ -1955,6 +2009,10 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
   }
   // BUG-20261212-010：合回结束即由 ATB 在项目根（合回后的 dev 版本）发起一次全量测试并等待结束，
   // 真实退出结果 / 被测提交 / 日志路径留痕在 loop.fulltestRun；启动失败保留待全量测试相位。
+  // BUG-20261217-014：本轮没有处理任何待合回条目（重跑场景）而仍有合回失败的运行在场时，
+  // 「已逐条处理完」不成立——返回点名这些条目（unmerged 字段）与处理入口，notice 说明被测
+  // dev 不含这些条目；本轮确实逐条处理过条目时不附加（REQ-20261212-001 SC-05 口径照旧）。
+  const unmerged = results.length ? [] : f_unmergedView(dataDir);
   const fulltest = await f_runRoundFullTest(dataDir);
   return {
     ok: true,
@@ -1962,8 +2020,9 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
     merged: results.filter((r) => r.state === 'merged').length,
     failed: results.filter((r) => r.state === 'failed').length,
     results: results.map((r) => ({ runId: r.runId, itemId: r.itemId, state: r.state, ...(r.reason ? { reason: r.reason } : {}) })),
+    ...(unmerged.length ? { unmerged, unmergedCount: unmerged.length } : {}),
     ...(fulltest ? { fulltest: f_fulltestView(fulltest) } : {}),
-    notice: f_fulltestNotice(fulltest),
+    notice: f_fulltestNotice(fulltest, unmerged),
   };
 }
 
@@ -1984,7 +2043,8 @@ export async function i_loopFulltest(dataDir, { result = null, summary = '', by 
     if (record.status === 'start-failed' && String(record.reason || '').startsWith(i_DEPS_CONSISTENCY_PREFIX)) {
       throw new i_AtbError(record.reason);
     }
-    return { ok: true, rerun: true, fulltest: f_fulltestView(record), notice: f_fulltestNotice(record) };
+    // BUG-20261217-014：显式复测时若仍有合回失败的运行在场，notice 同样如实点名（被测 dev 不含这些条目）。
+    return { ok: true, rerun: true, fulltest: f_fulltestView(record), notice: f_fulltestNotice(record, f_unmergedView(dataDir)) };
   }
   if (result !== 'pass' && result !== 'fail') {
     throw new i_AtbError('fulltest 的 --result 必须是 pass 或 fail');
