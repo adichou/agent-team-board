@@ -345,6 +345,21 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   // package.json 入口字段（bin/exports/main）单独登记。
   const groups = { config: [], deps: [], tests: [], api: [], docs: [], productDocs: [], other: [] };
   const apiList = [], depDetails = [], entryFields = [], testsList = [], configDetails = new Map();
+  // REQ-20261216-019（SPEC-02）：变更行数汇总——统计范围与概览「开发变更文件」同一清单（进任
+  // 一分类的文件），逐文件按净差异配对口径累加；随界面载荷下发并写入落盘概览（SPEC-03）。
+  // 配置 / 测试 / 其它代码三类聚合层已有净差异结果直接复用；依赖清单、公开接口、需求说明与
+  // 产品文档补算（与逐文件行级差异同一基线：条目首触的父版本 → 最后触达）。
+  const lineStats = { added: 0, modified: 0, deleted: 0 };
+  const f_accLineStats = (lines) => {
+    const s = f_lineStatsOf(lines);
+    lineStats.added += s.added;
+    lineStats.modified += s.modified;
+    lineStats.deleted += s.deleted;
+  };
+  const f_netLinesOf = (rel, baseHash, hadBefore, lastHash, hasAfter) => f_configLineChanges(
+    hadBefore ? f_fileAt(root, baseHash, rel) : null,
+    hasAfter ? f_fileAt(root, lastHash, rel) : null,
+  );
   for (const rec of byPath.values()) {
     const p = rec.path;
     const oldest = rec.hashes.at(-1); // commits 按新→旧迭代，hashes 随之：首触（最旧）与末触（最新）
@@ -357,6 +372,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
 
     if (p === 'package.json' || p === 'package-lock.json') {
       groups.deps.push(rec);
+      f_accLineStats(f_netLinesOf(p, baselineParent, existedBefore, newest, existsAfter)); // REQ-20261216-019：依赖清单文件计入行数
       if (p === 'package.json') {
         for (const d of f_dependencyDiff(root, existedBefore ? baselineParent : null, newest)) {
           if (depDetails.some((x) => x.name === d.name && x.section === d.section && x.action === d.action)) continue;
@@ -379,10 +395,12 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       || (isSwiftPM && (p === 'Package.swift' || p === 'Package.resolved'))) {
       groups.config.push(rec);
       // 配置变更内容（弹层用）：行级多重集对比「条目首触前」与「最后触达后」两个版本
-      configDetails.set(p, f_configLineChanges(
+      const cfgLines = f_configLineChanges(
         existedBefore ? f_fileAt(root, baselineParent, p) : null,
         existsAfter ? f_fileAt(root, newest, p) : null,
-      ));
+      );
+      configDetails.set(p, cfgLines);
+      f_accLineStats(cfgLines); // REQ-20261216-019：配置文件计入行数（复用同一净差异）
       continue;
     }
     if (f_isTestPath(p)) {
@@ -405,6 +423,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         if (added.length || removed.length || hasLines) {
           groups.tests.push(rec);
           testsList.push({ path: p, status: rec.status, added, removed, lines });
+          f_accLineStats(lines); // REQ-20261216-019：入统计的测试文件计入行数（复用同一净差异）
         }
         continue;
       }
@@ -419,32 +438,44 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         if (added.length || removed.length || hasLines) {
           groups.tests.push(rec);
           testsList.push({ path: p, status: rec.status, added, removed, lines });
+          f_accLineStats(lines); // REQ-20261216-019：入统计的测试文件计入行数（复用同一净差异）
         }
         continue;
       }
       if (hasLines) {
         groups.tests.push(rec);
         testsList.push({ path: p, status: rec.status, added: [], removed: [], lines });
+        f_accLineStats(lines); // REQ-20261216-019：入统计的测试文件计入行数（复用同一净差异）
       }
       continue;
     }
-    if (f_isItemDoc(p)) { groups.docs.push(rec); continue; } // 需求说明文档（README 等，SPEC-03）
+    if (f_isItemDoc(p)) { // 需求说明文档（README 等，SPEC-03）
+      groups.docs.push(rec);
+      f_accLineStats(f_netLinesOf(p, baselineParent, existedBefore, newest, existsAfter)); // REQ-20261216-019：需求说明文档计入行数
+      continue;
+    }
     if (itemRel && p.startsWith(`${itemRel}/`)) continue; // 条目目录其余文件（看板数据）不入代码变更
     // REQ-20261213-005：JSON / YAML / TOML 配置（任意目录，小写后缀）归入配置变更——根
     // package.json / package-lock.json 已在前按依赖明细处理不落此分支；测试路径与看板数据
     // 保持既有优先级（不在本分支重复归类）
     if (/\.(json|yaml|yml|toml)$/.test(p)) {
       groups.config.push(rec);
-      configDetails.set(p, f_configLineChanges(
+      const cfgLines = f_configLineChanges(
         existedBefore ? f_fileAt(root, baselineParent, p) : null,
         existsAfter ? f_fileAt(root, newest, p) : null,
-      ));
+      );
+      configDetails.set(p, cfgLines);
+      f_accLineStats(cfgLines); // REQ-20261216-019：配置文件计入行数（复用同一净差异）
       continue;
     }
     // REQ-20261215-005：产品文档变更（第五分类，SPEC-01）——根第一层 .md 与 skills/ 下 .md 的
     // 新增、修改、删除都归入本分类；排在既有配置分支之后（与配置扩展名无重叠，边界见
     // f_isProductDoc 注释）
-    if (f_isProductDoc(p)) { groups.productDocs.push(rec); continue; }
+    if (f_isProductDoc(p)) {
+      groups.productDocs.push(rec);
+      f_accLineStats(f_netLinesOf(p, baselineParent, existedBefore, newest, existsAfter)); // REQ-20261216-019：产品文档计入行数
+      continue;
+    }
     if (f_isProduction(p, isSwiftPM)) {
       // BUG-20261215-020：Swift 源码公开声明面按 public 声明扫描（掩码扫描，与 JS 导出面
       // 同为 名 → 片段 映射）；SwiftPM 项目没有 package.json 入口面，修改/删除接口不受
@@ -464,6 +495,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       const removed = inManifest ? removedAll : [];
       if (added.length || removed.length || changed.length) {
         groups.api.push(rec);
+        f_accLineStats(f_netLinesOf(p, baselineParent, existedBefore, newest, existsAfter)); // REQ-20261216-019：公开接口文件计入行数
         // external：导出所在文件在入口集合中（入口即接口面，条目末态 snapshot 判定；删除文件
         // 不豁免——末态入口配置已不引用即非外部接口）
         const external = entries ? entries.has(p) : true;
@@ -480,6 +512,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     if (otherLines.added.length || otherLines.removed.length || otherLines.addedOmitted || otherLines.removedOmitted) {
       rec.lines = otherLines;
       groups.other.push(rec);
+      f_accLineStats(otherLines); // REQ-20261216-019：其它代码文件计入行数（复用同一净差异）
     }
   }
 
@@ -587,7 +620,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     return entry;
   });
 
-  const payload = f_payloadOf({ itemId, commits: included.length, excluded, unreadable, timeline, groups, apiList, depDetails, entryFields, testsList, configDetails, testCases });
+  const payload = f_payloadOf({ itemId, commits: included.length, excluded, unreadable, timeline, groups, apiList, depDetails, entryFields, testsList, configDetails, testCases, lineStats });
   const text = f_reportText({ included, unreadable, excluded, groups, payload,
     mergedFiles: deps.commits ? [...byPath.keys()] : null });
   const reportPath = path.join(itemDir, f_REPORT_NAME);
@@ -783,6 +816,45 @@ function f_configLineChanges(oldText, newText) {
   return { added, removed, addedOmitted, removedOmitted, hunks };
 }
 
+// 私有：单文件净差异的行数统计（REQ-20261216-019 SPEC-02 口径）——对每个差异块，把「连续
+// 若干条删除行紧跟连续若干条新增行」的替换段按位置配对：配对数计「修改」，配对后剩余新增
+// 计「新增」、剩余删除计「删除」；块首新增段（先增后删形态）与被上下文行隔开的增删段不
+// 配对，各自如实计入；护栏截断省略行（addedOmitted / removedOmitted）不参与配对，分别按
+// 新增 / 删除计入。lines 为 f_configLineChanges 的净差异结果（与弹层逐行差异同一基线）。
+function f_lineStatsOf(lines) {
+  const out = { added: 0, modified: 0, deleted: 0 };
+  if (!lines || !Array.isArray(lines.hunks)) return out;
+  const f_runLen = (rows, start, kind) => {
+    let n = 0;
+    while (start + n < rows.length && rows[start + n].k === kind) n += 1;
+    return n;
+  };
+  for (const hunk of lines.hunks) {
+    const rows = hunk.rows;
+    let i = 0;
+    while (i < rows.length) {
+      if (rows[i].k === 'ctx') { i += 1; continue; }
+      const run = f_runLen(rows, i, rows[i].k);
+      if (rows[i].k === 'del' && i + run < rows.length && rows[i + run].k === 'add') {
+        // 删除段紧跟新增段：按位置配对，min(删, 增) 计修改，余量分别计删除 / 新增
+        const adds = f_runLen(rows, i + run, 'add');
+        const pairs = Math.min(run, adds);
+        out.modified += pairs;
+        out.deleted += run - pairs;
+        out.added += adds - pairs;
+        i += run + adds;
+        continue;
+      }
+      if (rows[i].k === 'del') out.deleted += run;
+      else out.added += run; // 先增后删 / 孤立新增段：不配对，整段计新增
+      i += run;
+    }
+  }
+  out.added += lines.addedOmitted || 0;
+  out.deleted += lines.removedOmitted || 0;
+  return out;
+}
+
 // 私有：界面弹层数据（dev-changes-json 围栏，随 md 落盘）——前端测试报告第二块据此渲染
 // 聚合摘要行与「详情」弹提示框；结构与 md 各节一一对应。
 // timeline（REQ-20261201-002）：逐笔检视清单（旧 → 新）——每笔提交 × 五类文件触达（config/
@@ -794,12 +866,15 @@ function f_configLineChanges(oldText, newText) {
 // testCases（BUG-20261126-001 / REQ-20261208-004）：登记口径的用例总数与失效登记引用清单
 // invalidRefs；不再保留开发基线状态（testBaseline）与按基线配对的用例计数 / 用例外代码标记——
 // 聚合 tests 行只带文件净状态与用例标题净增减，逐笔用例明细由 timeline 承担。
-function f_payloadOf({ itemId, commits, excluded, unreadable = [], timeline = [], groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map(), testCases = null }) {
+// lineStats（REQ-20261216-019）：变更行数汇总 { added, modified, deleted }（SPEC-02 配对口径，
+// 与概览「开发变更文件」同一清单）——前端据此渲染「变更行数」汇总段；旧报告无此字段时不显示。
+function f_payloadOf({ itemId, commits, excluded, unreadable = [], timeline = [], groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map(), testCases = null, lineStats = null }) {
   return {
     itemId,
     commits,
     excluded,
     unreadable,
+    lineStats,
     timeline,
     config: groups.config.map((r) => ({ path: r.path, status: r.status, ...(configDetails.get(r.path) || { added: [], removed: [], addedOmitted: 0, removedOmitted: 0 }) })),
     deps: {
@@ -855,6 +930,14 @@ function f_reportText({ included, unreadable, excluded, groups, payload, mergedF
   for (const u of unreadable) lines.push(`- 无法读取的提交：${u.short} ${u.subject}（这一笔的变更内容缺失，其余提交正常检视）`);
   // REQ-20261215-005：产品文档计入开发变更文件总数（迁移自「其它代码变更」仅计数口径，总数不变）
   lines.push(`- 开发变更文件：${groups.config.length + groups.deps.length + groups.tests.length + groups.api.length + groups.docs.length + groups.productDocs.length + groups.other.length} 个`);
+  // REQ-20261216-019（SPEC-03）：概览在「开发变更文件」行后新增变更行数行——数字取
+  // payload.lineStats（与摘要汇总段同源一致）；无可统计变更显示「无变更」，不冒充三个 0
+  const ls = payload.lineStats;
+  if (ls) {
+    lines.push(!ls.added && !ls.modified && !ls.deleted
+      ? '- 变更行数：无变更'
+      : `- 变更行数：新增 ${ls.added} 行 · 修改 ${ls.modified} 行 · 删除 ${ls.deleted} 行`);
+  }
   lines.push('');
   // 配置变更小节并入依赖明细（用户口径：依赖变更合并到配置变更，package.json 也是配置文件）
   lines.push('## 配置变更');

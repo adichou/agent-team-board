@@ -143,6 +143,9 @@ const EN = {
   // 空分类与无文件提交的唯一空态文字、根目录文件的目录名
   '代码变更（相对上一笔）': 'Code changes (relative to the previous commit)',
   '无变更': 'No changes',
+  // REQ-20261216-019 代码检视摘要「变更行数」汇总段：无可统计变更的空态整句
+  //（带数字的三段计数为动态拼接句，见 EN_DYNAMIC）
+  '变更行数：无变更': 'Lines changed: no changes',
   // REQ-20261211-008 代码检视摘要逐项 OK：分类免检 / 无记录时行内计数段换成「OK」（英文与中文
   // 同形，登记用例段等带数字的拼接句见 EN_DYNAMIC）
   '· OK': '· OK',
@@ -2483,6 +2486,8 @@ const EN_DYNAMIC = {
   // REQ-20261201-002 代码检视按提交逐笔：需求说明文档变更分类的空态计数、无法读取提交的
   // 标注行（提交号与主题为插值）
   '· 无变更': '· no changes',
+  // REQ-20261216-019 代码检视摘要「变更行数」汇总段：新增 / 修改 / 删除三段计数整句（数字插值）
+  '变更行数：新增 ◇ 行 · 修改 ◇ 行 · 删除 ◇ 行': 'Lines changed: $1 added · $2 modified · $3 removed',
   '无法读取 ◇ ◇：这一笔的变更内容缺失，其余提交仍可检视。': "Unable to read $1 $2: this commit's changes are missing; other commits remain reviewable.",
   // REQ-20261125-002 用例明细分框：新增 / 删除 / 未改用例的状态标签行（用例名为插值）
   '新增：◇': 'Added: $1',

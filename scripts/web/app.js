@@ -9064,7 +9064,15 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     // 新报告四行都保留「详情」（空分类点开显示「无变更」，BUG-20261201-005）；旧报告仅有条目时给按钮。
     // 标记经 marks 映射（REQ-20261124-004：摘要区复用同一渲染，data-report-* 可映射为 data-summary-*）。
     const hasEntries = (r) => r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length);
-    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(timeline || hasEntries(r)) ? `<button type="button" class="btn small" ${marks.tips}="${i}">详情</button>` : ''}</div>`).join('')}</div>${unreadableHtml}`;
+    // REQ-20261216-019（SPEC-01/04/05）：变更行数汇总段——「关键代码变更」块内分类清单上方的
+    // 独立段落节点（不进 .report-list、不带「详情」按钮，既有分类行计数与弹层不受影响）；
+    // 载荷带 lineStats（新报告）才渲染，旧报告不显示、不用 0 冒充（SPEC-04）；三个数全为 0
+    // 时显示「无变更」，不画三个 0 段（SPEC-05）。样式沿用块内 muted 行口径，无交互控件。
+    const vLineStats = payload.lineStats;
+    const lineStatsHtml = vLineStats
+      ? `<p class="muted" data-line-stats>变更行数：${vLineStats.added || vLineStats.modified || vLineStats.deleted ? `新增 ${vLineStats.added} 行 · 修改 ${vLineStats.modified} 行 · 删除 ${vLineStats.deleted} 行` : '无变更'}</p>`
+      : '';
+    host.innerHTML = `${lineStatsHtml}<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(timeline || hasEntries(r)) ? `<button type="button" class="btn small" ${marks.tips}="${i}">详情</button>` : ''}</div>`).join('')}</div>${unreadableHtml}`;
     for (const [i, row] of rows.entries()) {
       host.querySelector(`[${marks.tips}="${i}"]`)?.addEventListener('click', () => f_openDevChangesTips(row));
     }
