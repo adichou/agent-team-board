@@ -34,8 +34,16 @@ ok 4 - SC-04 已发布版本稳定性固定显示稳定
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T18:36:11.861Z · /Users/adichou/Documents/src/agent-team-board · 4597b0704c3a07ead294faae9d4499950a168c91 · `node --test --test-name-pattern ^(?:SC-01 基本信息页签不再重复区块标题|SC-02 字段改用条目详情页同款网格布局|SC-03 创建时间带本地时间标注|SC-04 已发布版本稳定性固定显示稳定)$ scripts/tests/ui/build/release-info-layout-bug-20261216-017.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 基本信息页签不再重复区块标题
+ok 2 - SC-02 字段改用条目详情页同款网格布局
+ok 3 - SC-03 创建时间带本地时间标注
+ok 4 - SC-04 已发布版本稳定性固定显示稳定
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261216-017/1797446085570-e77aa2c3`。
