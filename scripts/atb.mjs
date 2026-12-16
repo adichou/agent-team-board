@@ -27,6 +27,9 @@ import { i_parkWorktree, i_parkWorktreeForReturnToAccepted, i_readWorktree, i_re
 import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit, i_loopMergeback, i_loopFulltest } from './lib/batch.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_releaseRefineRun } from './lib/refine-store.mjs';
 import { i_effectiveLitenviEnabled } from './lib/litenvi-policy.mjs';
+// 技能统一从 runtime/skills 读取：init / serve / refine next / loop next / loop prompt 先刷新
+// 项目内 agent-team-board/runtime/skills/ 再执行主流程（提示词引用的运行时路径先就位）。
+import { i_refreshRuntimeSkills } from './lib/skills-runtime.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
@@ -272,6 +275,8 @@ async function f_main() {
 
   if (cmd === 'init') {
     const dir = i_initData(cwd);
+    // 复制时机：init 建好看板目录后立即刷新 runtime/skills（板根此前不存在，只能先建目录再复制）。
+    i_refreshRuntimeSkills(path.resolve(dir, '..'));
     console.log(`✓ 已初始化看板数据目录：${dir}`);
     console.log('  Git 工作流已就绪：当前分支 dev（开发在 dev 分支进行，到待测试自动提交；仅本地操作不 push）');
     console.log('  下一步：atb new req "需求标题"');
@@ -894,6 +899,8 @@ async function f_refineCmd(rest) {
 
   if (sub === 'next') {
     const { opts } = f_parseOpts(subRest, new Set(['by']));
+    // 复制时机：领取回执的技能路径说明引用 runtime/skills，先刷新再领取。
+    i_refreshRuntimeSkills(i_projectRootOfBoard(dataDir));
     const r = i_nextRefineItemLoop(dataDir, { owner: opts.by || undefined });
     if (r.stop) {
       // REQ-20260922-004：满槽 busy 是预期调度态（等待回执），exit 0 明确提示而非报错中断
@@ -1911,6 +1918,8 @@ async function f_loopCmd(rest) {
 
   if (sub === 'next') {
     const { opts } = f_parseOpts(subRest, new Set(['by']));
+    // 复制时机：先刷新 runtime/skills，再执行领取主流程（领取回执引用的技能路径先就位）。
+    i_refreshRuntimeSkills(projectRoot);
     // SPEC-03-4：本轮被人工终止后 loop next 一律返回 stop aborted、不再派发；
     // 终止标记只由面板「开始 / 启动新一轮」（POST /api/batch/create）清除后再开新一轮
     const r = i_loopNext(dataDir, { owner: opts.by || undefined });
@@ -1950,6 +1959,8 @@ async function f_loopCmd(rest) {
   }
 
   if (sub === 'prompt') {
+    // 复制时机：提示词引用 runtime/skills 路径，路径必须先就位——生成前先刷新。
+    i_refreshRuntimeSkills(projectRoot);
     const prompt = i_normalizePromptForDisplay(i_loopPrompt(dataDir, { projectRoot, modelSource: 'follow' }));
     if (jsonOut) { console.log(JSON.stringify({ prompt })); return; }
     console.log('  调度提示词（复制后在当前项目的 Agent 会话发送；领取即开新一轮，无需创建）：');
@@ -2164,6 +2175,8 @@ async function f_serveCmd(rest) {
   const port = Number(opts.port || process.env.ATB_PORT || i_modeDefaultPort(mode));
   const dataDir = i_dataDirFrom(cwd);
   const projectRoot = dataDir ? i_projectRootOfBoard(dataDir) : path.resolve(cwd);
+  // 复制时机：serve 先刷新 runtime/skills（看板生成的提示词引用项目内运行时技能路径），再探活启动。
+  if (dataDir) i_refreshRuntimeSkills(projectRoot);
   const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 
   // 探活：已运行 → 校验版本（过旧自动重启，否则复用）

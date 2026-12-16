@@ -4,14 +4,16 @@ argument-hint: <ID | next | loop>
 skills: atb-req
 ---
 
-按 [atb-req](../skills/atb-req/SKILL.md) skill 的开发流程处理，目标参数（`<ID>` / `next` / `loop`）
+按 atb-req 技能（`agent-team-board/runtime/skills/atb-req/SKILL.md`，项目根相对路径；文件不存在时先执行
+`node <插件根>/scripts/atb.mjs init` 刷新生成）的开发流程处理，目标参数（`<ID>` / `next` / `loop`）
 取自用户本条输入，缺省按 `next`。状态机、铁律、会话名约定等细则见 skill 正文，此处只列流程骨架。
 
-执行 `/dev` 时，**必须先读取 [atb-dev](../skills/atb-dev/SKILL.md) 并按其路由开发**：项目清单未声明
-litenvi-node / litenvi-swift 时读 [v1.md](../skills/atb-dev/v1.md)（开发阶段补用例：先写用例跑红再实现，
-验证按项目原有要求）；已声明时读 [v2.md](../skills/atb-dev/v2.md)（按 AI 分析确认的用例实现，验证只跑
+执行 `/dev` 时，**必须先读取 atb-dev 技能（`agent-team-board/runtime/skills/atb-dev/SKILL.md`，项目根
+相对路径）并按其路由开发**：项目清单未声明
+litenvi-node / litenvi-swift 时读 `agent-team-board/runtime/skills/atb-dev/v1.md`（开发阶段补用例：先写用例跑红再实现，
+验证按项目原有要求）；已声明时读 `agent-team-board/runtime/skills/atb-dev/v2.md`（按 AI 分析确认的用例实现，验证只跑
 lint 静态扫描和本单关联用例，无需全量）与对应技术栈文件。开发方法与约束（UI 样式一致性、不删改用例、
-不调整 lint 规则换取通过、文档通俗）见 [atb-dev/core.md](../skills/atb-dev/core.md)。看板生成的提示词
+不调整 lint 规则换取通过、文档通俗）见 `agent-team-board/runtime/skills/atb-dev/core.md`。看板生成的提示词
 会直接给出判定结果与文件路径；自己发起时按 atb-dev 路由的同一标准判断。
 
 1. **确定目标**：编号直接用；`next`/留空则 `node <插件根>/scripts/atb.mjs list --json` 选创建最早的
@@ -31,7 +33,7 @@ lint 静态扫描和本单关联用例，无需全量）与对应技术栈文件
    写入 Bug design.md「引入来源（源单）」节，并在 Bug README 开头头部元信息区补写 `- 引入来源：…` 行
    （「创建」行之前、有「归属需求」行则其后，打开第一屏即见，样式见 BUG-20260907-017；末尾「关联」节仅作可选补充关联）；
    定位不到写「未定位（排查过程：…）」，禁止编造。
-5. **提交与待测试**：执行 [收尾规则](../skills/atb-req/closeout.md)：测试通过 → report → 系统自动收口提交本单改动（BUG-20260915-007，Agent 不手工提交）→ 核验 hash 与本轮待测试状态。规则也覆盖例外授权与失败收尾，不得只留工作区修改或手写报告就宣称完成。
+5. **提交与待测试**：执行收尾规则（`agent-team-board/runtime/skills/atb-req/closeout.md`）：测试通过 → report → 系统自动收口提交本单改动（BUG-20260915-007，Agent 不手工提交）→ 核验 hash 与本轮待测试状态。规则也覆盖例外授权与失败收尾，不得只留工作区修改或手写报告就宣称完成。
 6. **交付**：汇报提交 hash、测试结果和待测试状态，请用户测试。待测试条目由版本发布流程在发布成功那一刻自动完成（REQ-20261210-003），没有供人工或 Agent 操作的完成入口；不自动置 done，不自动 push。
 
 ## 循环模式（`/dev loop`）

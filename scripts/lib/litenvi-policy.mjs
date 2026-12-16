@@ -5,7 +5,6 @@
 // 依赖解析、安装与测试由后续 AI 任务在目标项目中执行。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { i_BOARD_REL_DIR } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_jsRuleInstructions } from './eslint-policy.mjs';
@@ -105,9 +104,11 @@ export function i_litenviRequirementResult(projectRoot, manualEnabled) {
   return { needsRequirement: effective ? 'add' : 'remove', requirementDraft: { title, description } };
 }
 
-// 私有：技能文件在插件内的真实路径（skills/<skill>/<rel>，rel 缺省为入口 SKILL.md）。
+// 私有：技能文件的项目根相对运行时路径（agent-team-board/runtime/skills/<skill>/<rel>，rel 缺省为
+// 入口 SKILL.md）。技能运行时唯一位置在项目看板目录内，由各命令入口先刷新再执行；提示词同时给出
+// 「项目：<项目根>」，读者按项目根拼出完整路径。不再按插件安装目录拼绝对路径（随宿主安装方式漂移）。
 function f_skillFile(skill, rel = 'SKILL.md') {
-  return fileURLToPath(new URL(`../../skills/${skill}/${rel}`, import.meta.url));
+  return `${i_BOARD_REL_DIR}/runtime/skills/${skill}/${rel}`;
 }
 
 // 内部：包内协作——主调度、领取结果与单项执行者共用的阶段要求：判定结果 + 技术栈 + 应读技能

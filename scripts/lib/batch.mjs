@@ -337,7 +337,8 @@ function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, develop
     '不要重复读取全队列、完整报告，不逐项输出长总结，不高频轮询。',
     '收尾只给本轮计数和异常入口。不得代替人工接受需求或确认完成。',
     // REQ-20261211-010 SPEC-17：批量路线必须确定读到 atb-req 的流程与收尾规则。
-    '流程与收尾：需求管理流程、数据规范与状态机见 skills/atb-req/SKILL.md，上报后的收尾规则见 skills/atb-req/closeout.md（与执行规范同目录随插件分发）。',
+    // REQ-20261215-008 SPEC-01：技能路径统一为项目内 runtime 位置（路径为项目根相对路径，项目根见运行参数）。
+    '流程与收尾：需求管理流程、数据规范与状态机见 agent-team-board/runtime/skills/atb-req/SKILL.md，上报后的收尾规则见 agent-team-board/runtime/skills/atb-req/closeout.md（与执行规范同目录，均为项目根相对路径）。',
   ];
   const params = [
     '运行参数（随项目与任务变化，命令占位符以本区实际值为准）：',

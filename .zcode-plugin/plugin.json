@@ -13,7 +13,7 @@
     "tdd",
     "workflow"
   ],
-  "skills": "./skills",
+  "skills": "./plugin/skills",
   "commands": "./commands",
   "hooks": "./hooks/hooks.json",
   "interface": {

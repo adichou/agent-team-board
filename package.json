@@ -23,6 +23,7 @@
     "!skills/atb-dev-ext",
     "commands",
     "hooks",
+    "plugin",
     ".zcode-plugin",
     ".codex-plugin",
     ".claude-plugin",

@@ -4,7 +4,8 @@ argument-hint: [项目名或项目路径]（可选，不填打开当前会话项
 skills: atb-req
 ---
 
-按 [atb-req](../skills/atb-req/SKILL.md) skill 的 Status Board 流程打开网页看板。目标项目按两级优先级解析
+按 atb-req 技能（`agent-team-board/runtime/skills/atb-req/SKILL.md`，项目根相对路径；文件不存在时先执行
+`atb init` 刷新生成）的 Status Board 流程打开网页看板。目标项目按两级优先级解析
 （REQ-20260910-004）：
 
 1. **提示词中提及的项目优先**：命令参数或用户消息里明确提到某个项目（项目名或路径）时，

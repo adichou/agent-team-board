@@ -4,7 +4,7 @@ argument-hint: <需求描述>
 skills: atb-req
 ---
 
-按 [atb-req](../skills/atb-req/SKILL.md) skill 的数据规范，为下面的描述创建需求：
+按 atb-req 技能（`agent-team-board/runtime/skills/atb-req/SKILL.md`，项目根相对路径；文件不存在时先执行第 1 步的 init 刷新生成）的数据规范，为下面的描述创建需求：
 
 $ARGUMENTS
 

@@ -13,7 +13,7 @@
     "tdd",
     "workflow"
   ],
-  "skills": "./skills",
+  "skills": "./plugin/skills",
   "hooks": "./hooks/codex.json",
   "interface": {
     "displayName": "智能体团队看板",
