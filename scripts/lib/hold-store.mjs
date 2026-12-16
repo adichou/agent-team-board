@@ -31,6 +31,10 @@ function f_event(kind, by, note = '') {
 export function i_declareHold(dataDir, itemId, { questions = [], reason = '', runId = null, by } = {}) {
   const { dir } = i_resolveItemDir(dataDir, itemId); // 不存在在此抛错
   const st = i_readStatus(dir);
+  // REQ-20261215-003 SPEC-13：已合入条目不能声明待人工决策——认领式暂停只属实施中的条目。
+  if (st.status === 'merged') {
+    throw new i_AtbError(`${itemId} 已合入（条目已合入 dev），不能声明待人工决策：代码已合回 dev，等待随版本发布`);
+  }
   if (st.status !== 'in-progress') {
     throw new i_AtbError(`${itemId} 当前状态 ${st.status} 不能声明待人工决策（仅实施中受阻的 in-progress 条目）`);
   }

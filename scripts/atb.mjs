@@ -21,6 +21,8 @@ import { setTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_returnItemToAnalysis, i_setStatus } from './lib/core.mjs';
+// REQ-20261215-003：已合入独立状态——命令启动时的存量迁移（SPEC-06）
+import { i_migrateLegacyMergedItems } from './lib/merged-status.mjs';
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
@@ -303,6 +305,21 @@ async function f_main() {
     return;
   }
 
+  // REQ-20261215-003 SPEC-06 存量迁移：atb 命令启动即执行（幂等、零迁移时零写盘）——
+  // 「开发中 + 已上报 + 合回账本有已提交记录」的存量条目自动置为已合入（历史留痕
+  // 「存量迁移：已合入」），与看板服务启动扫描同一入口。失败不阻断本命令（warn 后照常执行）。
+  if (cmd !== 'init' && cmd !== 'migrate') {
+    try {
+      const bootDataDir = i_dataDirFrom(cwd);
+      if (bootDataDir) {
+        const mig = i_migrateLegacyMergedItems(bootDataDir);
+        if (mig.migrated.length) console.log(`✓ 存量迁移：已合入 ${mig.migrated.join('、')}（开发中 + 已上报 + 合回账本 → 已合入）`);
+      }
+    } catch (e) {
+      console.warn(`存量已合入迁移失败（不阻断本命令）：${e.message}`);
+    }
+  }
+
   // REQ-20260918-003 clone 后从 git 历史重建看板状态：新机器 runtime/status/ 为空时，
   // 扫描 data/ 条目目录并按「git 历史消息含单号」判定 done / submitted（对 git 只读）。
   if (cmd === 'rebuild') {
@@ -492,7 +509,7 @@ async function f_main() {
     const dataDir = i_requireDataDir(cwd);
     const { pos, opts } = f_parseOpts(rest, new Set(['force']));
     const [id, to] = pos;
-    if (!id || !to) f_die('用法：atb status <ID> <submitted|accepted|in-progress|done>');
+    if (!id || !to) f_die('用法：atb status <ID> <submitted|accepted|in-progress|done>（merged 由系统自动置入，不接受本命令设置）');
     if (i_HUMAN_ONLY_TO.has(to)) {
       console.log(`⚠ ${to} 是人工专属状态；请确认这是用户本人操作（Agent 侧会被钩子拦截）。`);
     }

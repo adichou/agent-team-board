@@ -8,7 +8,7 @@
 // 存储：触发留痕 <板根>/runtime/scheduled-release/state.json（缺失 / 损坏按空态处理，不覆盖既有
 // 文件；原子写同 cron 账本）；设置分区 runtime/tasks/settings.json 的 scheduledRelease
 // { enabled, intervalWeeks }（归一读与保存校验在 task-settings.mjs，缺省启用、每 1 周）。
-// 到点自动创建复用 /api/build/candidates 的候选口径（待测试中已合入、未被占用、自动关联提交）
+// 到点自动创建复用 /api/build/candidates 的候选口径（已合入 merged、未被占用、自动关联提交——REQ-20261215-003）
 // 与「新建版本」同一数据层（build-store.i_createVersion，版本号自动分配、by='scheduled-release'）；
 // 已有未发布定时发布计划不重复创建（SC-9），无候选条目不创建空计划（SC-8）。
 // 环境边界（litenvi）：文件走 lite-fs 门面、定时器与时钟一律使用裸 setTimeout / Date 标识
@@ -161,15 +161,15 @@ function f_activeAgentRun(dataDir) {
 
 // ---------- 候选装配（/api/build/candidates 同口径） ----------
 
-// 私有：装配到点创建的候选条目。与候选接口同口径：状态待测试（开发中且已上报）且关联提交
-// 已合回 dev、未被任何版本占用；提交取自动关联集（与候选接口的自动关联规则一致）。无关联
-// 提交（自动关联集为空）的条目不进候选——README SC-8 口径（不伪造空提交）。
+// 私有：装配到点创建的候选条目。与候选接口同口径（REQ-20261215-003）：状态为已合入（merged）
+// 且关联提交已合回 dev、未被任何版本占用；提交取自动关联集（与候选接口的自动关联规则一致）。
+// 无关联提交（自动关联集为空）的条目不进候选——README SC-8 口径（不伪造空提交）。
 function f_assembleCandidates(dataDir, projectRoot) {
   const merged = i_itemMergedIntoDev(dataDir, projectRoot);
   const occupied = i_occupiedItemMap(dataDir);
   const assoc = i_autoAssociationIndex(dataDir, projectRoot);
   return i_listItems(dataDir)
-    .filter((it) => it && it.status === 'in-progress' && it.agentCompletedAt && merged.get(it.id) === true)
+    .filter((it) => it && it.status === 'merged' && merged.get(it.id) === true)
     .filter((it) => !occupied.has(it.id))
     .map((it) => {
       const a = assoc.get(it.id);
@@ -249,7 +249,7 @@ function i_scheduledReleaseTick({ projectRoot, dataDir }) {
       lastTriggerAt: latestIso,
       lastHandledMinute: latestIso,
       lastCreatedBld: state.lastCreatedBld,
-      lastSkip: { at: new Date(nowMs).toISOString(), reason: '无候选条目（没有待测试中已合入条目，或候选已被其他版本占用）' },
+      lastSkip: { at: new Date(nowMs).toISOString(), reason: '无候选条目（没有已合入条目，或候选已被其他版本占用）' },
     });
     return { handled: true, skipped: '无候选条目' };
   }

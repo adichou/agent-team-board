@@ -210,12 +210,12 @@ const EN = {
   '版本名称（留空自动命名「版本 YYYYMMDD-HHMM」）': 'Version name (leave empty to auto-name "Version YYYYMMDD-HHMM")',
   'v1.0 / 2026-09 冲刺': 'v1.0 / 2026-09 sprint',
   '正在读取条目…': 'Loading items…',
-  // REQ-20261210-003 候选口径改「待测试中已合入」：两种空态与两个面板副标题同步更新
-  //（旧「暂无可纳入版本的条目 / 已完成的条目均已纳入版本计划」词条随口径移除）
-  '暂无待测试中已合入的条目：条目上报待测试且代码合回 dev 后进入候选': 'No tested-and-merged items yet: items enter the candidate list once reported for test and merged back to dev',
-  '待测试中已合入的条目均已纳入版本计划：可从「计划中 / 失败」版本移出条目，或删除版本后重新纳入': 'All tested-and-merged items are already in version plans: move items out of a "Planning / Failed" version, or delete a version plan and include them again',
-  '仅待测试中已合入且未纳入任何版本的需求单 / Bug 单可纳入版本；勾选条目即整组自动关联其全部提交': 'Only tested-and-merged requirements / bugs not yet in any version can be included; checking an item auto-links all its commits as a group',
-  '仅待测试中已合入且未纳入任何版本的需求单 / Bug 单可加入本版本（已纳入版本的条目不再出现）；勾选条目即整组自动关联其全部提交': 'Only tested-and-merged requirements / bugs not yet in any version can join this plan (items already in a version no longer appear); checking an item auto-links all its commits as a group',
+  // REQ-20261215-003 候选口径改「已合入」：两种空态与两个面板副标题同步更新
+  //（旧「待测试中已合入」四条词条随口径移除——「待测试」整体退出界面，SPEC-14）
+  '暂无已合入的条目：条目合回 dev（自动置为已合入）后进入候选': 'No merged items yet: items enter the candidate list once merged back to dev (status switches to Merged automatically)',
+  '已合入的条目均已纳入版本计划：可从「计划中 / 失败」版本移出条目，或删除版本后重新纳入': 'All merged items are already in version plans: move items out of a "Planning / Failed" version, or delete a version plan and include them again',
+  '仅已合入且未纳入任何版本的需求单 / Bug 单可纳入版本；勾选条目即整组自动关联其全部提交': 'Only merged requirements / bugs not yet in any version can be included; checking an item auto-links all its commits as a group',
+  '仅已合入且未纳入任何版本的需求单 / Bug 单可加入本版本（已纳入版本的条目不再出现）；勾选条目即整组自动关联其全部提交': 'Only merged requirements / bugs not yet in any version can join this plan (items already in a version no longer appear); checking an item auto-links all its commits as a group',
   '正在加载文档状态…': 'Loading document status…',
   '删除版本确认': 'Delete version confirmation',
   '版本「': 'Version "',
@@ -355,8 +355,8 @@ const EN = {
   '自动·归属': 'Auto · attribution',
   '回退·宽口径': 'Fallback · broad-match',
   '（无主题）': '(no subject)',
-  // REQ-20261210-003：两个面板副标题词条随候选口径改「待测试中已合入」整体更新，
-  // 新词条见上方「暂无待测试中已合入的条目…」区块（旧仅 done 口径词条移除）
+  // REQ-20261215-003：两个面板副标题词条随候选口径改「已合入」整体更新，
+  // 新词条见上方「暂无已合入的条目…」区块（旧待测试口径词条移除）
   // REQ-20260923-004：删除同步提交反馈的兜底短句（server reason 缺省时前端兜底文案）
   '同步提交失败：请在终端人工补提交该删除差异': 'Sync commit failed: please commit the deletion manually in the terminal',
   '已跳过同步提交': 'sync commit skipped',
@@ -627,14 +627,14 @@ const EN = {
   '已接受': 'Accepted',
   '已计划': 'Planned',
   '开发中': 'Developing',
-  '待测试': 'In test',
+  '已合入': 'Merged',
   '已完成': 'Done',
   '全选': 'Select all',
   '关闭': 'Close',
   '搜需求 / Bug / 文档…': 'Search reqs / bugs / docs…',
-  'Agent 已上报完成，等待人工测试': 'Agent reported; awaiting manual testing',
-  '⚑ Agent 已上报完成，请人工测试。': '⚑ Agent reported completion; please test manually.', // BUG-20261129-006：通知不再带自报覆盖率
-  'Agent 开发中（未上报）': 'Agent in progress (not reported)',
+  '⚑ Agent 已上报完成，请人工测试。': '⚑ Agent reported completion; please test manually.', // BUG-20261129-006：通知不再带自报覆盖率；REQ-20261215-003 起仅开发中条目显示
+  'Agent 开发中（含已上报未合回）': 'Agent in progress (reported items included)',
+  '代码已合回 dev，等待随版本发布；只能随发布自动完成或取消合入': 'Merged into dev, waiting for a release; completes automatically with a release or via Cancel merge',
   'CLI 入口': 'CLI entry',
   'CLI 路径': 'CLI path',
   'Codex 后台自动派发：每项直接启动独立 codex exec 会话，事件与错误日志落盘、进程受管回收，结果在看板查看。': 'Codex background auto-dispatch: each item starts an isolated codex exec session; events and error logs are persisted, processes are reaped, and results are viewed on the board.',
@@ -662,7 +662,7 @@ const EN = {
   // REQ-20260927-003 退回已计划（详情页开发中条目回退按钮 + data-label + 禁用 tooltip）
   '↩ 退回已计划': '↩ Back to planned',
   '退回已计划': 'Back to planned',
-  // REQ-20261204-005 待测试直退已接受（详情页待测试条目新按钮 + data-label；禁用 tooltip 沿用上行既有词条）
+  // REQ-20261204-005 已上报条目直退已接受（详情页已上报开发中条目按钮 + data-label；禁用 tooltip 沿用上行既有词条）
   '↩ 退回已接受（交回分析）': '↩ Back to accepted (return for analysis)',
   '退回已接受（交回分析）': 'Back to accepted (return for analysis)',
   '待人工决策中，请在『待人工确认』补齐决策后复工': 'Awaiting human decisions: answer them under "Pending human decisions" and resume',
@@ -2030,9 +2030,8 @@ const EN = {
   '断言失败（没问题）': 'failed (verified)',
   '不稳定（先通过后失败）': 'unstable (passed then failed)',
   '未真正执行（复跑轮次缺结果）': 'not actually run (missing from a rerun)',
-  // REQ-20261210-002 待测试条目已合入 / 未合入：徽标（文案与悬停说明）、取消合入按钮与弹窗
+  // REQ-20261210-002 取消合入：按钮与弹窗（REQ-20261215-003 起徽标取消，已合入由状态本身表达）
   //（标题 / 说明 / 原因选项 / 按钮；带条目编号与两个新单号的拼接句见 EN_DYNAMIC）
-  '已合入': 'Merged',
   '未合入': 'Not merged',
   '开发改动已合回 dev；如需放弃本次合入请用『取消合入』': 'Merged into dev; to abandon this merge use "Cancel merge"',
   '代码尚未合回 dev，可退回重新分析和开发': 'Not merged into dev yet; you can return it for re-analysis and re-development',
@@ -2108,7 +2107,7 @@ const EN_CLI = {
   '删除未在执行的批次（在途 / 待核对会被拒绝）': 'Delete a batch that is not running (in-flight / awaiting-check batches are rejected)',
   '上报回执（reported 必带 --report-ref；阻塞 / 失败必带 --reason）': 'Report a receipt (reported requires --report-ref; blocked / failed require --reason)',
   '释放未认领的预留（认领冲突换单等）': 'Release an unclaimed reservation (e.g. switching items on a claim conflict)',
-  '重试到待测试自动提交（幂等；仅 reported 运行可重试）': 'Retry the to-test auto commit (idempotent; only reported runs can retry)',
+  '重试收口自动提交（幂等；仅 reported 运行可重试）': 'Retry the close-out auto commit (idempotent; only reported runs can retry)',
   'worker 声明条目待人工决策（附问题清单，随后仍交 blocked 回执）': 'Worker declares an item as awaiting a manual decision (with questions; still followed by a blocked receipt)',
   '待人工确认清单（等待时长 / 未答计数 / 原因）': 'List of items awaiting manual confirmation (wait time / unanswered count / reason)',
   '单条详情（问题清单 / 作答进度 / 事件留痕）': 'Single item detail (questions / answer progress / event trail)',
@@ -3047,7 +3046,7 @@ const EN_DYNAMIC = {
   '✓ ◇ 已移出计划': '✓ $1 removed from plan',
   // REQ-20260927-003 退回已计划成功 toast（in-progress → planned，drawerAction 免确认流转）
   '✓ ◇ 已退回已计划': '✓ $1 reverted to planned',
-  // REQ-20261204-005 待测试直退已接受成功 toast（in-progress → accepted，drawerAction 免确认流转）
+  // REQ-20261204-005 已上报条目直退已接受成功 toast（in-progress → accepted，drawerAction 免确认流转）
   '✓ ◇ 已退回已接受（交回分析）': '✓ $1 returned to accepted (sent back for analysis)',
   '✓ ◇ 已驳回接受（退回待接受）': '✓ $1 rejected acceptance (back to pending)',
   '✓ ◇ 标题与描述已更新': '✓ $1 title & description updated',

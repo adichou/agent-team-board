@@ -1,6 +1,6 @@
 ---
 name: atb-req
-description: Agent Team Board（atb）需求管理技能：用 /req 登记需求、/bug 提 bug、/dev 认领需求或 Bug 并开发上报、/board 打开 Status Board 看板时使用；提及 atb、agent-team-board、REQ-/BUG- 单号、「已计划」「待测试」，或让 AI 分析、AI 开发领取看板任务时也用它。
+description: Agent Team Board（atb）需求管理技能：用 /req 登记需求、/bug 提 bug、/dev 认领需求或 Bug 并开发上报、/board 打开 Status Board 看板时使用；提及 atb、agent-team-board、REQ-/BUG- 单号、「已计划」「已合入」，或让 AI 分析、AI 开发领取看板任务时也用它。
 ---
 
 # Agent Team Board 需求管理（atb-req）
@@ -48,22 +48,24 @@ description: Agent Team Board（atb）需求管理技能：用 /req 登记需求
 ## 状态机与铁律
 
 ```
-submitted ──人工──▶ accepted ──人工──▶ planned ──Agent claim──▶ in-progress ──（随版本发布自动）──▶ done
+submitted ──人工──▶ accepted ──人工──▶ planned ──Agent claim──▶ in-progress ──合回落账（系统自动）──▶ merged ──发布成功（系统自动）──▶ done
    ▲                                    │                          │
    └──────────────── 不存在此路径 ───────┼──────────────────────────┘
-                                        │            done（待测试条目随版本发布成功，由系统自动置为已完成；
-                                        │            已完成不可驳回，回退用「取消发布」）
+                                        │            merged（已合入，REQ-20261215-003）：代码合回 dev 的那一刻由系统
+                                        │            自动置入，历史留痕「代码合回 dev，自动置为已合入」；没有任何退回边，
+                                        │            放弃合入用「取消合入」；done（已合入条目随版本发布成功，由系统
+                                        │            自动置为已完成；已完成不可驳回，回退用「取消发布」）
                                         └──人工移出计划──▶ accepted（回退边）
 ```
 
 **Agent 必须遵守（PreToolUse 钩子会确定性拦截，不要尝试绕过）：**
 
 1. **绝不**用 Write/Edit 直接写任何 `agent-team-board/runtime/status/**.json`（条目实时状态）——会被拦截。状态只能通过 `$ATB` 子命令变更。
-2. **绝不**把条目置为 `accepted`、`planned` 或 `done`（包括 `$ATB status <ID> …`、curl 调 Status Board 的 `/api/item/*/status`）。这三个状态**仅限人工**（planned = 已计划排期）；唯一的系统例外是版本发布成功那一刻，由发布流程自动把版本计划内仍处待测试的条目置为 done，它不是 Agent 或人工可执行的操作。
+2. **绝不**把条目置为 `accepted`、`planned` 或 `done`（包括 `$ATB status <ID> …`、curl 调 Status Board 的 `/api/item/*/status`）。这三个状态**仅限人工**（planned = 已计划排期）；`merged`（已合入）更严——**系统专属**，人工与 Agent 都不能直接置：只有系统在合回落账成功或存量迁移时自动置入（REQ-20261215-003）。仅有的系统出口：合回落账那一刻把开发中条目自动置为已合入，版本发布成功那一刻由发布流程自动把版本计划内已合入条目置为 done，它们不是 Agent 或人工可执行的操作。
 3. 常规开发的状态操作为 claim/report/return-analysis；用户明确授权单项例外开发时，另见 [收尾规则](./closeout.md) 的状态收尾边界：
    - `$ATB return-analysis <ID> --reason "怀疑哪个用例、为什么"`——开发中怀疑已确认的用例本身写错时交回分析：原因必填 ≤200 字，条目由系统退回「已接受」重新排进分析队列，工作区停放保留现场；不得用 `atb status <ID> accepted` 等人工操作代替。
    - `$ATB claim <ID>`——认领（accepted/planned → in-progress，O_EXCL 原子锁防并行冲突），认领即实施；
-   - `$ATB report <ID> --summary "…"`——写 test-report.md，条目进入「待测试」。待测试条目按代码是否真的合回 dev 分「已合入 / 未合入」：已合入的不能退回已计划或已接受，要放弃本次合入用看板「取消合入」；未合入的可退回重新分析和开发。
+   - `$ATB report <ID> --summary "…"`——写 test-report.md，上报后条目仍是开发中；代码合回 dev（上报收口成功）那一刻系统自动把它置为已合入（merged，REQ-20261215-003）。已合入条目不能退回已计划或已接受，要放弃本次合入用看板「取消合入」；未合入的开发中条目可退回重新分析和开发。
 4. 开发过程中可以并且应该**直接编辑条目下的 markdown**（README/design/test-cases），这是人的阅读界面，不经过状态机。实施要点写入 design.md 作为实施记录。
 5. **需求质量前置**：涉及 UI 的需求必须在 README 描述里讲清界面布局、交互行为与状态反馈，并提供「界面展示」。两阶段口径：**创建**阶段（/req）README 内嵌 ASCII 线框 / 结构示意即可，人工接受前直观看到界面形态；**完善**阶段（refine 批次）界面展示须升级为条目目录内可交互 `ui-demo.html` 演示（README 链接并保留文字说明，浏览器直接打开可交互）——接受即视为设计认可，Agent 直接按描述实施，不再有方案对齐环节。
 6. **插件源码受认领锁保护**：无有效认领锁时 Write/Edit/Bash 改动本插件源码（scripts/commands/skills/hooks/manifest 等）会被钩子拦截——改码前必须先在看板登记并 claim；锁有效期内方可修改，看板用户数据目录（`agent-team-board/data/`）markdown 不受限。**特性分支例外**：写目标所属的插件工作区在 dev/main 以外的明确本地分支（如 codex/tdd-mock）时，无认领锁也可修改与新建插件源码（Write/Edit 与 Bash 同一口径，分支按写目标实际工作区实时判定，非 Git / detached HEAD / 判定失败不豁免）；该例外仅放宽源码写入的锁要求——runtime/status 直写、人工专属状态、git 提交门禁与收口规则不变。
@@ -99,7 +101,7 @@ $ATB list [--type req|bug] [--status accepted]   # 总览（--json 供程序读�
 $ATB show <ID>                                   # 详情 + 历史
 $ATB claim <ID> [--by <会话标识>]                # 认领（accepted/planned → in-progress；批次开发中被拒）
 $ATB report <ID> --framework "…" --summary "…" [--by 会话] [--run RUN-ID]
-                                                 # 写测试报告并标记待测试；不带 --run（手动 /dev）时
+                                                 # 写测试报告并记录上报信息；不带 --run（手动 /dev）时
                                                  # report 成功后系统自动收口提交本单源码、测试与条目文档到 dev
                                                  # （根目录文档不随收口提交、不触发暂扣，
                                                  # 保留在工作区走人工/发布文档流程；收尾细则见 closeout.md）
@@ -114,7 +116,7 @@ $ATB run receipt <RUN-ID> --result reported --report-ref test-report.md
                                                  # blocked/failed 必带 --reason，详细错误落盘后引用；
                                                  # reported 核验通过后系统自动 commit 本单改动到 dev）
 $ATB run release <RUN-ID> [--reason "…"]         # 释放未认领的预留（认领冲突换单）
-$ATB run autocommit <RUN-ID>                     # 重试到待测试自动提交（幂等，仅 reported 运行）
+$ATB run autocommit <RUN-ID>                     # 重试收口自动提交（幂等，仅 reported 运行）
 $ATB commit log <ITEM-ID> | which <HASH>         # 条目↔提交双向索引（单→全部提交 / 提交→单号反查）
 $ATB hold declare <ID> (--question "决策问题")… [--reason "…"] [--run RUN-ID] [--by 会话]
                                                  # worker 声明「待人工决策」并附问题清单（
@@ -140,14 +142,14 @@ $ATB hold resume <ID> | cancel <ID> [--note "…"] # 人工复工（决策齐备
 2. **读文档**：条目 `README.md`、`design.md`、`test-cases.md`（Bug 读 README 与 design 的引入来源节）。信息不足先澄清或补文档（直接编辑 markdown，允许）；实施要点写入 design.md 作为实施记录。
 3. `$ATB claim <ID> --by <会话名>`（accepted/planned → in-progress）。失败说明被其他会话认领或状态不对，如实转告用户。
 4. **按 atb-dev 实施**：先读 [atb-dev](../atb-dev/SKILL.md)——未引入 litenvi 按 v1.md 先补用例跑红再实现；已引入按 v2.md 按已确认用例实现、跑 lint 与本单关联用例；方法与约束在 atb-dev/core.md，技术栈装配在 tech/。新问题按 `/bug` 登记（登记时不填引入来源）；修复 Bug 必须归因引入来源（见上文数据规范）。开源选型：优先复用成熟开源库并以依赖方式引入，禁止复制库源码进仓库，License 白名单与 licenses.md 要求见 atb-dev/core.md。
-5. **提交与待测试**：必须读取并执行 [收尾规则](./closeout.md)：真实测试通过 → report（系统随后自动收口提交本单代码、测试与条目文档；根目录文档保留在工作区）→ 核验提交 hash 和本轮待测试状态。用户明确授权例外开发也须按该规则收尾；收口/上报失败时明确报告未完成项，不宣称完整交付。不自动 push，不代替人工验收。
+5. **提交与已合入核验**：必须读取并执行 [收尾规则](./closeout.md)：真实测试通过 → report（系统随后自动收口提交本单代码、测试与条目文档；根目录文档保留在工作区）→ 核验提交 hash 和本轮已合入状态（合回落账成功即自动置为已合入）。用户明确授权例外开发也须按该规则收尾；收口/上报失败时明确报告未完成项，不宣称完整交付。不自动 push，不代替人工验收。
 6. **实施中需人工决策**（范围/口径确认、方案取舍、账号或真机操作等）：`$ATB hold declare <ID> (--question "决策问题")… [--reason "…"] --by <会话名>` 声明后告知用户到 Status Board「待人工确认」区作答并复工；不得代替人工作答或复工（`hold answer/resume` 为人工专属）。
 
 ## 会话调度规则
 
 - **会话名约定**：认领者显示会话名，格式 `<工具/语义名>` 全小写连字符（如 `zcode-login-view`、`codex-dev-loop`）。Agent 在 claim 时**应**主动起语义名：`$ATB claim <ID> --by zcode-<本次任务关键词>`，多会话并行便于看板区分；未传 --by 时工具生成可读缺省名（`前缀-MMDD-4位随机`，前缀可由环境变量 `ATB_AGENT_NAME` 注入，如 zcode/codex），不再出现裸 terminal。
 - 一次会话同一时刻只认领一个条目；阶段一完成（停在待对齐）或实施完成（report 后）再取下一个。
-- `/dev loop` 逐条处理：认领 → 按 atb-dev 实施 → report → 系统收口提交与待测试核验 → 取下一个 planned（已计划），直到没有已计划条目。**失败处理**：认领冲突、开发错误等记录后跳过；提交/上报失败或归属不明改动遗留时按收尾规则停止取单；结束时输出完成/跳过清单与剩余状态分布。
+- `/dev loop` 逐条处理：认领 → 按 atb-dev 实施 → report → 系统收口提交与已合入核验 → 取下一个 planned（已计划），直到没有已计划条目。**失败处理**：认领冲突、开发错误等记录后跳过；提交/上报失败或归属不明改动遗留时按收尾规则停止取单；结束时输出完成/跳过清单与剩余状态分布。
 - claim 冲突（已被他人认领）不是错误：`$ATB list` 换一个。
 - 用户在聊天里描述的新需求/新缺陷：分别走 `/req`、`/bug` 创建，不要自行 accept。
 - 看到条目是 submitted：提醒用户去 Status Board 接受；看到「待对齐」：提醒用户查阅 design.md 并对齐。
@@ -162,7 +164,7 @@ $ATB hold resume <ID> | cancel <ID> [--note "…"] # 人工复工（决策齐备
 2. 未运行则在项目根目录以**后台任务方式**拉起（Bash 后台运行模式执行 `node <插件根>/scripts/server.mjs`，输出重定向 /tmp/agent-team-board.log），等 1 秒后再次 curl 验证（端口被占用时按日志提示处理，默认重开 http://127.0.0.1:8888 即可）。
 3. **解析目标项目**：**绝对路径**（含 `~` 展开）目录存在即用，沿用服务端 `?project=` 校验与首次访问自动登记；**项目名**与已知项目列表各路径的**末段**（basename）做**忽略大小写**匹配，**唯一命中**才用；路径不存在 / 项目名无命中 / 多个同名项目 / 同时提及多个项目时**不打开猜测的项目**，向用户说明原因并列出已知项目（含完整路径）请澄清后再继续。提示词未提及项目时跳过解析，直接用当前会话项目根。
 4. 加载 browser-use 的 control-browser skill，用浏览器打开 `http://127.0.0.1:8888/?project=<encodeURIComponent(目标项目根绝对路径)>`（未提及项目时目标 = 会话所在项目根目录：git root 或含 `agent-team-board/` 的目录；拿不准就用 cwd 绝对路径，服务端向上探测）。桌面端展开内置浏览器面板；无法使用浏览器时把 URL 告诉用户手动打开。目标项目尚未初始化时打开不报错，显示既有「当前项目尚未初始化看板」空态与「初始化」按钮。
-5. 看板上的人工操作：接受（submitted→accepted）、**置计划（accepted→planned）/移出计划（planned→accepted）**、取消合入（已合入 dev 的待测试条目放弃本次合入）、取消发布（已完成条目回退，新建回退需求与复制需求，原条目保持已完成）、新建需求/Bug 表单、项目切换。待测试条目没有人工确认完成的入口：已合入的随版本发布成功自动完成。服务 2 秒轮询自动刷新。
+5. 看板上的人工操作：接受（submitted→accepted）、**置计划（accepted→planned）/移出计划（planned→accepted）**、取消合入（已合入条目放弃本次合入）、取消发布（已完成条目回退，新建回退需求与复制需求，原条目保持已完成）、新建需求/Bug 表单、项目切换。已合入条目没有人工确认完成的入口：随版本发布成功自动完成。服务 2 秒轮询自动刷新。
 
 ## 常见错误
 

@@ -40,6 +40,8 @@ import { i_commitPaths } from './git-flow.mjs';
 import { i_declaredSwiftTargets, i_declaredTestDirs, i_isTestPath, i_validateCommitSubject } from './commit-store.mjs';
 // REQ-20261211-007 需求特性开关：合回时自动登记 / 移除登记（识别条目 README 的机器标记行）
 import { i_appendFeatureFlag, i_featureFlagMarkOf, i_readFeatureFlagRegistry, i_removeFeatureFlags, i_writeFeatureFlagRegistry } from './feature-flags.mjs';
+// REQ-20261215-003：合回落账成功那一刻自动把条目置为已合入（SPEC-01，系统专用通路）
+import { i_markItemMerged } from './merged-status.mjs';
 // BUG-20261215-004 依赖一致性防御预检：进入合回流程前核对项目根实装依赖与锁文件声明。
 // 叶子模块（不回引本模块），接入不构成依赖循环。
 import { i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
@@ -826,6 +828,15 @@ function f_writeMergeLedger(dataDir, { itemId, title, commits, runId }) {
     commits,
     autoForRun: runId || null,
   });
+  // REQ-20261215-003 SPEC-01：合回落账成功（账本落 phase=committed）那一刻，把条目从开发中
+  // 自动置为已合入，历史留痕「代码合回 dev，自动置为已合入」——单条上报收口、批量合回、
+  // 重试合回与确认补交的合回都经本函数落账，置状态在同一入口接线（幂等：已合入 / 其他状态
+  // 原样跳过；置状态失败不阻断合回结果，启动存量迁移兜底补齐）。
+  try {
+    i_markItemMerged(dataDir, itemId);
+  } catch (error) {
+    console.warn(`合回落账后置为已合入失败（${itemId}，启动迁移兜底）：${error.message}`);
+  }
   return ledgerRunId;
 }
 

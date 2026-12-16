@@ -156,7 +156,7 @@ const f_CLI_GROUPS = [
       },
       {
         name: 'run autocommit',
-        desc: '重试到待测试自动提交（幂等；仅 reported 运行可重试）',
+        desc: '重试收口自动提交（幂等；仅 reported 运行可重试）',
         args: [{ label: 'RUN-ID', required: true, placeholder: 'run-20260921-001' }],
         long: true,
       },

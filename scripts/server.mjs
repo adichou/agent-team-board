@@ -22,7 +22,9 @@ const { spawn, spawnSync } = liteChildProcess;
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_parkWorktreeForReturnToAccepted, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
-import { i_AtbError, i_attachMergeStates, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_cancelMerge, i_cancelPublish, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
+import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_cancelMerge, i_cancelPublish, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
+// REQ-20261215-003：已合入独立状态——服务启动 / 看板轮询时的存量迁移（SPEC-06）
+import { i_migrateLegacyMergedItems } from './lib/merged-status.mjs';
 // REQ-20261126-002 反馈渠道：整单不落回滚时按条目目录反查状态文件（基础层公开接口，与 core 同源）
 import { i_statusFileOfItemDir } from './lib/core-base.mjs';
 // REQ-20261211-007 需求特性开关：登记清单只读接口（版本计划创建面板提示区数据源）
@@ -1300,14 +1302,15 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     return dataDir;
   };
   // REQ-20261210-003（SC-4）：版本纳入范围的服务端兜底（与候选口径一致，页面控件无法表达
-  // 非法输入，属服务契约）——已完成 / 开发中未上报条目、未合入或无关联提交的待测试条目均
-  // 拒绝并说明原因；占用（已被其他版本纳入）由数据层 f_assertNotOccupied 既有口径兜底。
+  // 非法输入，属服务契约）。REQ-20261215-003（SPEC-08）：候选口径改为「状态为已合入（merged）
+  // 且关联提交已合回 dev」——开发中已上报未合入、已完成、未上报条目均拒绝并说明原因；
+  // 占用（已被其他版本纳入）由数据层 f_assertNotOccupied 既有口径兜底。
   const assertCandidateScope = (boardItem, merged) => {
-    if (!(boardItem.status === 'in-progress' && !!boardItem.agentCompletedAt)) {
-      throw new i_AtbError(`条目 ${boardItem.id} 不在候选范围（当前状态：${boardItem.status || '未知'}）：仅待测试中已合入（已上报且关联提交已合回 dev）的需求单 / Bug 单可纳入版本计划`);
+    if (boardItem.status !== 'merged') {
+      throw new i_AtbError(`条目 ${boardItem.id} 不在候选范围（当前状态：${boardItem.status || '未知'}）：仅已合入（状态 merged 且关联提交已合回 dev）的需求单 / Bug 单可纳入版本计划`);
     }
     if (merged !== true) {
-      throw new i_AtbError(`条目 ${boardItem.id} 尚未合入 dev（无已合回 dev 的关联提交）：仅待测试中已合入的需求单 / Bug 单可纳入版本计划`);
+      throw new i_AtbError(`条目 ${boardItem.id} 尚未合入 dev（无已合回 dev 的关联提交）：仅已合入的需求单 / Bug 单可纳入版本计划`);
     }
   };
 
@@ -1351,15 +1354,15 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     //（commitMeta），其余宽口径命中单独下发（broadCommits），供前端勾选条目即整组自动
     // 关联与「另有 N 个宽口径命中未关联」折叠展示；均按 git 历史旧→新排序。
     const assoc = i_autoAssociationIndex(board, root);
-    // REQ-20261210-003：候选范围改为「待测试中已合入」——状态待测试（开发中且已上报）且
-    // 关联提交（账本核验 ∪ 主题归属，与 REQ-20261210-002 徽标同源）已全部合回 dev 的条目；
-    // 已完成、未合入、无关联提交与开发中未上报条目不再进入候选。BUG-20260914-004：已纳入
-    // 任一版本（draft/merging/merged/failed 任一状态）的条目一并收窄——「新建版本」与
-    // 「添加条目」两面板共用本接口，口径保持一致。totalCandidates 为占用过滤前的候选总数，
-    // 供前端区分「无待测试已合入条目」与「候选均已被版本占用」两种空态。
+    // REQ-20261215-003（SPEC-08）：候选范围改为「已合入」——状态为 merged 且关联提交
+    //（账本核验 ∪ 主题归属）已全部合回 dev 的条目；开发中已上报未合入、已完成、无关联提交
+    // 与开发中未上报条目不再进入候选。BUG-20260914-004：已纳入任一版本（draft/merging/merged/
+    // failed 任一状态）的条目一并收窄——「新建版本」与「添加条目」两面板共用本接口，口径保持
+    // 一致。totalCandidates 为占用过滤前的候选总数，供前端区分「无已合入条目」与「候选均已
+    // 被版本占用」两种空态。
     const merged = i_itemMergedIntoDev(board, root);
     const occupied = i_occupiedItemMap(board);
-    const inScope = i_listItems(board).filter((it) => it.status === 'in-progress' && it.agentCompletedAt && merged.get(it.id) === true);
+    const inScope = i_listItems(board).filter((it) => it.status === 'merged' && merged.get(it.id) === true);
     const items = inScope
       .filter((it) => !occupied.has(it.id))
       .map((it) => {
@@ -3715,6 +3718,12 @@ async function f_handleApi(req, res, u, pathname) {
     return f_sendJson(res, 200, { statuses });
   }
   if (req.method === 'GET' && pathname === '/api/board') {
+    // REQ-20261215-003 SPEC-06：看板每次聚合前跑一次存量迁移（幂等、零迁移时零写盘）——
+    // 服务启动后的首轮轮询即可把「开发中 + 已上报 + 合回账本」的存量条目归位到已合入档；
+    // 与启动时的全项目迁移同一入口（启动扫描之外的迟到落账由这里兜底）。
+    if (dataDir) {
+      try { i_migrateLegacyMergedItems(dataDir); } catch (error) { console.warn(`存量已合入迁移失败（不阻塞看板读取）：${error.message}`); }
+    }
     const data = i_boardData(root);
     // REQ-20261211-009 SPEC-03b：深链登记等未经 f_registerProject 的项目首次看板请求也把
     // 服务端补做定时器补齐（幂等 ensure，已在跑则原样返回）。
@@ -3768,9 +3777,8 @@ async function f_handleApi(req, res, u, pathname) {
           };
         }
       }
-      // REQ-20261210-002：待测试条目附加已合入 / 未合入判定（合回账本 phase=committed 留痕），
-      // 列表卡片徽标随轮询刷新；没有待测试条目时不读账本（core 内零额外开销）。
-      i_attachMergeStates(dataDir, data.items);
+      // REQ-20261215-003：已合入 / 未合入徽标随独立状态上线整体取消——列表卡片不再下发
+      // mergeState 推算字段（已合入由状态本身表达，未合入就是开发中）。
     }
     // REQ-20261211-009 SPEC-01：列表接口只下发卡片用到的字段——每个条目剥离 history 与
     // lastReport（列表页代码不读这两个字段，条目越多它们占载荷的比例越高；本仓库 795 条目
@@ -4156,6 +4164,15 @@ async function f_handleApi(req, res, u, pathname) {
       const id = decodeURIComponent(statusMatch[1]);
       const body = JSON.parse((await f_readBody(req)) || '{}');
       const current = i_getItemDetail(dataDir, id);
+      // REQ-20261215-003 SPEC-02：已合入是系统专属状态——网页状态接口一律拒绝（与 CLI / 守卫
+      // 同口径），说明只有系统能置；拦截在流转校验之前，条目状态零变化。
+      if (body.to === 'merged') {
+        return f_sendJson(res, 403, {
+          error:
+            `${id} 已合入是系统专属状态，不能置为已合入：只有系统在合回落账成功或存量迁移时自动置入` +
+            '（条目代码合回 dev 那一刻由收口流程写入，人工与 Agent 均无入口）',
+        });
+      }
       if (!f_boardTransitionAllowed(current.status, body.to)) {
         return f_sendJson(res, 403, {
           error:
@@ -4164,7 +4181,10 @@ async function f_handleApi(req, res, u, pathname) {
               // REQ-20261210-012：驳回完成边已移除，网页端给出与状态机同口径的专属指引
               : current.status === 'done' && body.to === 'in-progress'
                 ? `${id} 已完成，不允许驳回完成：已完成条目的代码已合入并随版本发布，如需回退请在详情使用「取消发布」`
-                : `网页端不允许 ${current.status} → ${body.to}`,
+                // REQ-20261215-003 SPEC-03：已合入没有退回边，网页端指引「取消合入」
+                : current.status === 'merged'
+                  ? `${id} 已合入 dev，不能退回：已合入条目没有退回边，置为已完成也只能由发布流程自动处理；如需放弃本次合入请在详情使用「取消合入」`
+                  : `网页端不允许 ${current.status} → ${body.to}`,
         });
       }
       // BUG-20260918-002：确认完成只做状态流转——不再采集管理文件基线、不执行任何 git 提交
@@ -4339,8 +4359,7 @@ async function f_handleApi(req, res, u, pathname) {
         };
       }
     }
-    // REQ-20261210-002：详情抽屉与列表卡片共用同一枚已合入 / 未合入徽标（同一判定数据源）
-    i_attachMergeStates(dataDir, [detail]);
+    // REQ-20261215-003：已合入 / 未合入徽标取消——详情不再下发 mergeState 推算字段。
     return f_sendJson(res, 200, detail);
   }
 
@@ -4498,6 +4517,15 @@ function f_onListening() {
   // 服务重启恢复：对注册表各项目核对 Codex 自动派发账本/锁/进程/上报（不自动重派，默认等待人工）
   for (const p of f_loadRegistry().projects) {
     try { f_schedulerFor(p); } catch (e) { console.error(`  派发恢复核对失败（${p}）：${e.message}`); }
+    // REQ-20261215-003 SPEC-06：存量已合入迁移——服务启动时把「开发中 + 已上报 + 合回账本
+    // 有已提交记录」的条目置为已合入（幂等，重复启动不重复留痕；合回账本读不到的条目不动）。
+    try {
+      const dd = i_dataDirFrom(p);
+      if (dd) {
+        const mig = i_migrateLegacyMergedItems(dd);
+        if (mig.migrated.length) console.log(`  存量迁移：已合入 ${mig.migrated.join('、')}（${p}）`);
+      }
+    } catch (e) { console.error(`  存量已合入迁移失败（${p}）：${e.message}`); }
     // REQ-20261030-001 定时任务恢复：已有定时任务的项目重启后即恢复到期检查（错过触发点按
     // 账本留痕跳过不补跑，语义在 cron-tasks 模块内）；未配置任务或未初始化的项目静默跳过
     try {

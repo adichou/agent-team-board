@@ -267,28 +267,11 @@ function f_endConfirmContinue(prev, disabled) { const btn = f_$('#confirmContinu
 
 const f_$ = (s, i_el = document) => i_el.querySelector(s);
 
-// 详情头部与下属 Bug 行的「待测试」标记（REQ-20261210-011：AI 测试徽标下线后统一默认样式，
-// 不再按运行账本换文案与配色）。
-function f_testFlagHtml(it) {
-  const im = f_applicationActions().app.itemPresentation(it);
-  if (!im.testFlag) return '';
-  return '<span class="flag">待测试</span>';
-}
-
-// REQ-20261210-002：已合入 / 未合入徽标（列表卡片与详情「状态」行共用同一数据源 it.mergeState，
-// 服务端按合回账本 phase=committed 留痕判定，随轮询刷新）。已合入用既有 ok 绿徽标配色，
-// 未合入用中性灰；类名用独立的 merge-flag（样式与既有 .flag 胶囊同款），不占用 .flag——
-// 既有用例按 .flag 定位 AI 测试状态徽标，混入新徽标会改变其断言对象。非待测试条目不带
-// mergeState 字段，不渲染。
-function f_mergeStateBadgeHtml(it) {
-  if (it?.mergeState === 'merged') {
-    return '<span class="merge-flag merge-flag-ok" data-merge-state="merged" title="开发改动已合回 dev；如需放弃本次合入请用『取消合入』">已合入</span>';
-  }
-  if (it?.mergeState === 'unmerged') {
-    return '<span class="merge-flag" data-merge-state="unmerged" title="代码尚未合回 dev，可退回重新分析和开发">未合入</span>';
-  }
-  return '';
-}
+// REQ-20261215-003 SPEC-14：详情头部与下属 Bug 行的「待测试」小旗（testFlag）随「待测试」
+// 口径退出整体移除——已上报未合入的条目就是开发中，上报只是条目信息（上报时间、摘要、
+// 测试报告照常展示），界面不再有任何「待测试」状态或栏名。
+// REQ-20261215-003 SPEC-11：「已合入 / 未合入」徽标（mergeState）同步取消——已合入由状态本身
+// 表达（status=merged，状态行与已合入档承载），未合入就是开发中，不再另渲染徽标。
 
 /* ---------- 刷新状态快照（REQ-20260910-001：Cmd+R 刷新回到刷新前界面） ---------- */
 
@@ -1878,7 +1861,6 @@ function f_reqRowEl(it) {
       ${it.hold ? `<span class="flag hold-flag" title="待人工决策：${it.hold.unanswered} 项未答；到列表下方「待人工确认」区补决策并复工">⚠ 等人工决策</span>` : ''}
       ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
       ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
-      ${f_mergeStateBadgeHtml(it)} <!-- REQ-20261210-002：待测试条目已合入 / 未合入徽标（随轮询刷新，与详情同一数据源） -->
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
       ${im.submitted && window.ATBActions.items.deleteBusyOf(it.id) ? `<span class="flag info-flag" data-delete-busy="${f_esc(it.id)}" title="删除请求进行中">删除中</span>` : ''}
       <!-- BUG-20260910-007：四操作仅图标（⧉/✓/✎/🗑），动作与单号由 aria-label/title 提示，顺序与显隐规则不变 -->
@@ -3304,23 +3286,28 @@ function f_drawerActionsButtonHtml(it) {
     }
     case 'planned':
       return `<button class="btn warn" data-act="accepted" data-label="移出计划（退回已接受）">↩ 移出计划</button>`;
+    case 'merged':
+      // REQ-20261215-003 SPEC-13：已合入条目的操作入口随状态归位——强制收尾、退回已计划 /
+      // 退回已接受、交回分析、重新认领等开发中专属操作一律不渲染，只留「取消合入」与查看类
+      // 入口（提交状态、代码检视、最近报告由上方既有渲染按 commitVisible / merged 提供，SPEC-12）。
+      // REQ-20261211-007：需求单在「取消合入」右侧保留「增加特性开关」——为原需求一键创建
+      // 特性开关需求单（开关默认关闭、用户自行启用内测、启用时实验室特性免责）；忙态（创建中）
+      // 随抽屉重建保持禁用，防重复创建；Bug 单不进本分支。
+      {
+        const flagBusy = f_flagAddPending === it.id;
+        return `<button class="btn danger" data-cancel-merge title="放弃本次合入：新提一个回退该条目全部提交的需求单，并新建一个复制原条目内容的需求单">取消合入</button>${im.isRequirement
+          ? `<button class="btn" data-flag-add${flagBusy ? ' disabled title="创建中…"' : ' title="为该需求创建一个「增加特性开关」需求单：开关默认关闭，用户在应用内自行启用进行内测，启用时提示实验室特性（不承诺长期演进）"'}>增加特性开关</button>`
+          : ''}`;
+      }
     case 'in-progress': {
       const holding = im.holding;
-      // REQ-20261204-005：待测试条目（开发中且已上报）追加「退回已接受（交回分析）」，与
-      // 「退回已计划」同样式（warn）并列在其右侧；待人工决策中两个「↩」按钮同禁用 + tooltip。
-      // 开发中未上报条目不渲染新按钮（SPEC-08 护栏：维持确认完成 / 退回已计划两按钮）。
-      // REQ-20261210-002：待测试条目整体移除「✓ 确认完成」（完成改由发布流程自动处理，终端与
-      // 状态接口同口径拦截）；已合入条目连退回按钮一并移除，只留「取消合入」（warn/danger 风格，
-      // 服务端接口同口径拦截退回）；未合入条目保留两个退回入口（REQ-20261204-005 现状不变）。
-      if (im.testFlag) {
-        if (it.mergeState === 'merged') {
-          // REQ-20261211-007：已合入需求单在「取消合入」右侧追加「增加特性开关」——为原需求
-          // 一键创建特性开关需求单（开关默认关闭、用户自行启用内测、启用时实验室特性免责）。
-          // 忙态（创建中）随抽屉重建保持禁用，防重复创建；Bug 单 / 未合入 / 非待测试不进本分支。
-          const flagBusy = f_flagAddPending === it.id;
-          return `<button class="btn danger" data-cancel-merge title="放弃本次合入：新提一个回退该条目全部提交的需求单，并新建一个复制原条目内容的需求单">取消合入</button>
-          <button class="btn" data-flag-add${flagBusy ? ' disabled title="创建中…"' : ' title="为该需求创建一个「增加特性开关」需求单：开关默认关闭，用户在应用内自行启用进行内测，启用时提示实验室特性（不承诺长期演进）"'}>增加特性开关</button>`;
-        }
+      // REQ-20261204-005：已上报条目（开发中且已上报，含未合入——REQ-20261215-003 起这就是
+      // 开发中栏的常态）追加「退回已接受（交回分析）」，与「退回已计划」同样式（warn）并列在
+      // 其右侧；待人工决策中两个「↩」按钮同禁用 + tooltip。开发中未上报条目不渲染新按钮。
+      // REQ-20261210-002：已上报条目整体移除「✓ 确认完成」（完成改由发布流程自动处理，终端
+      // 与状态接口同口径拦截）；已合入（merged）条目连退回按钮一并移除，只留「取消合入」
+      // （见 merged 分支）；未合入条目保留两个退回入口（REQ-20261204-005 现状不变）。
+      if (it.agentCompletedAt) {
         return `<button class="btn warn" data-act="planned" data-label="退回已计划"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已计划</button>
         <button class="btn warn" data-act="accepted" data-label="退回已接受（交回分析）" data-return-accepted="1"${holding ? ' disabled title="待人工决策中，请在『待人工确认』补齐决策后复工"' : ''}>↩ 退回已接受（交回分析）</button>`;
       }
@@ -3382,7 +3369,6 @@ function f_renderDrawer() {
           <button type="button" class="tab drawer-tab${tab === 'info' ? ' active' : ''}" role="tab" aria-selected="${tab === 'info' ? 'true' : 'false'}" data-tab="info">${f_esc(window.ATBActions.items.DOC_LABEL.info)}</button>
           ${window.ATBActions.items.drawerDocTabs(it, { worktree: wtViewing }).map((d) => `<button type="button" class="tab drawer-tab${tab === d ? ' active' : ''}" role="tab" aria-selected="${tab === d ? 'true' : 'false'}" data-tab="${f_esc(d)}">${f_esc(window.ATBActions.items.DOC_LABEL[d] || d)}</button>`).join('')}
         </nav>
-        ${f_testFlagHtml(it)}
         ${it.worktree && it.worktree.state !== 'cleanup-pending' ? `<button type="button" class="btn small" data-wt-switch title="查看该条目独立工作区里的在途内容，尚未合回 ${f_esc(it.worktree.targetBranch || 'dev')}">${wtViewing ? '切回看板目录' : '切换到工作区'}</button>` : ''}
         <button class="icon-btn" id="drawerClose" title="关闭" aria-label="关闭">✕</button>
       </div>
@@ -3396,7 +3382,7 @@ function f_renderDrawer() {
     <div class="drawer-body">
       <section class="drawer-pane${tab === 'info' ? '' : ' hidden'}" data-pane="info" role="tabpanel" aria-label="基本信息">
       <section class="meta-grid">
-        <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? f_refineBadgeHtml(it) : ''}${f_mergeStateBadgeHtml(it)}</div>
+        <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? f_refineBadgeHtml(it) : ''}</div>
         <div><label>类型</label><span>${im.isRequirement ? '需求' : 'Bug'}</span></div>
         ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${f_esc(it.parent)}">${f_esc(it.parent)}</span></div>` : ''}
         <div><label>认领者</label><span>${f_esc(it.owner || '—')}</span></div>
@@ -3404,19 +3390,19 @@ function f_renderDrawer() {
         <div><label>创建</label><span>${f_fmtTime(it.createdAt)}</span></div>
         <div><label>更新</label><span>${f_fmtTime(it.updatedAt)}</span></div>
         ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.framework ? ` · ${it.lastReport.framework}` : ''}</span></div>` : ''}
-        ${im.done || (im.developing && it.agentCompletedAt) // REQ-20260911-009：待测试条目同样展示提交状态
+        ${im.commitVisible // REQ-20260911-009：已上报条目同样展示提交状态；REQ-20261215-003：已合入条目照常保留（SPEC-12）
           ? `<div class="commit-status-cell-wide">${f_commitStatusToggleHtml(it)}</div>` : ''}
         ${(im.isRequirement || it.analysisTestResult) // REQ-20261124-007：网格底部只读整行——需求恒显（无记录为空态），Bug 仅在有记录时显示
           ? `<div class="analysis-test-row"><label>AI 开发前的用例执行情况</label><span class="analysis-test-value${it.analysisTestResult ? '' : ' muted'}">${f_analysisTestResultHtml(it.analysisTestResult)}</span></div>` : ''}
       </section>
-      ${it.agentCompletedAt && !im.done // REQ-20260907-005：已完成界面去掉上报待确认提示
+      ${im.developing && it.agentCompletedAt // REQ-20260907-005：已完成界面去掉上报待确认提示；REQ-20261215-003：提示只属开发中条目（已合入等待随版本发布，不再提示人工测试）
         ? '<div class="notice ok">⚑ Agent 已上报完成，请人工测试。</div>' // REQ-20261210-011：AI 测试三态提示随功能下线，统一上报文案
         : ''}
       ${f_drawerActionsNoticeHtml(it)}
       <div class="drawer-actions">
         ${f_drawerNavBtn('prev', f_applicationActions().drawerNeighbors().prev)}
         <div class="drawer-actions-center">
-          ${im.developing && it.agentCompletedAt // REQ-20261031-001：测试报告按钮仅待测试条目（开发中且 Agent 已上报）出现
+          ${(im.developing || im.merged) && it.agentCompletedAt // REQ-20261031-001：测试报告按钮随上报出现；REQ-20261215-003 SPEC-12：已合入条目照常保留（代码检视入口不随状态消失）
             ? `<button type="button" class="btn accent" data-report-gen${reportGenBusy.has(it.id) ? ' disabled' : ''} title="代码检视（生成评审报告：用例统计 + 覆盖率 + 代码变更）">${reportGenBusy.has(it.id) ? '检视中…' : '代码检视'}</button>`
             : ''}
           ${f_drawerActionsButtonHtml(it) || '<span class="muted" style="font-size:12px">—</span>'}
@@ -3433,7 +3419,6 @@ function f_renderDrawer() {
                   <span class="state-dot s-${b.status}"></span>
                   ${f_itemIdHtml(b.id)}
                   <span>${f_esc(b.title)}</span>
-                  ${f_testFlagHtml(b)}
                 </li>`).join('')}
             </ul>
           </section>`

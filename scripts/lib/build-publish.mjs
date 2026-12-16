@@ -999,14 +999,15 @@ export async function i_plan(dataDir,root,id,opts={}){
 // 仅当该运行的确认仍挂账（confirmedRunId 匹配）且按失败口径判定时清除确认锁（成功不可逆）；
 // 版本记录缺失 / 写入失败不阻断发布收尾（与 start 处确认落账同宽口径）。
 const f_rollbackConfirm=(dataDir,run)=>{if(run?.bldId){try{i_rollbackReleaseConfirm(dataDir,run.bldId,{runId:run.id});}catch(e){console.error(`确认锁回退失败（不阻断发布收尾）：${e.message}`);}}};
-// REQ-20261210-003（SC-3）：发布成功那一刻的条目自动完成（系统专用通路，尽力而为）。
-// 调用点：动作清单「版本计划置为已发布」一步完成之后（此时 main / dev 均已推送成功，满足
-// 发布成功判定；重试越过该步时同样补做，幂等）。按版本计划当前清单逐条处理：仍处待测试
-// （in-progress 且已上报）的经 i_completeItemOnRelease 置为已完成（history 留痕注明由发布
-// 自动完成）；已完成条目幂等跳过（决定②）；非待测试条目（发布前已退回等）与看板缺失条目
-// （存量版本计划兼容）跳过、不流转不阻塞；单条失败（含待人工决策未闭环——按保守口径跳过，
-// 见条目 README 待确认节）只留痕，不回退已发布。结果汇总进运行记录 autoDone 字段供排查，
-// 读取 / 写回失败同样只 console 留痕——发布成功事实与已成功的步骤不受影响。
+// REQ-20261210-003（SC-3）发布成功那一刻的条目自动完成（系统专用通路，尽力而为）；
+// REQ-20261215-003（SPEC-07）起自动完成只认「已合入（merged）」条目——merged → done 由
+// i_completeItemOnRelease 执行（history 留痕注明由发布自动完成）；已完成条目幂等跳过（决定②）；
+// 其他状态（开发中已上报未合入、发布前已退回等）与看板缺失条目（存量版本计划兼容）一律跳过、
+// 不流转不阻塞，结果里写明「当前状态 X（非已合入），不流转」。调用点：动作清单「版本计划置为
+// 已发布」一步完成之后（此时 main / dev 均已推送成功，满足发布成功判定；重试越过该步时同样
+// 补做，幂等）。单条失败（含待人工决策未闭环——按保守口径跳过）只留痕，不回退已发布。结果
+// 汇总进运行记录 autoDone 字段供排查，读取 / 写回失败同样只 console 留痕——发布成功事实与
+// 已成功的步骤不受影响。
 function f_autoCompleteVersionItems(dataDir,run){
  const results={at:new Date().toISOString(),completed:[],skipped:[]};
  try{
@@ -1017,7 +1018,7 @@ function f_autoCompleteVersionItems(dataDir,run){
    const st=board.get(id);
    if(!st){results.skipped.push({itemId:id,reason:'条目不在看板中（存量版本计划兼容），跳过'});continue;}
    if(st.status==='done'){results.skipped.push({itemId:id,reason:'已是已完成，幂等跳过'});continue;}
-   if(!(st.status==='in-progress'&&st.agentCompletedAt)){results.skipped.push({itemId:id,reason:`当前状态 ${st.status||'未知'}（非待测试），不流转`});continue;}
+   if(st.status!=='merged'){results.skipped.push({itemId:id,reason:`当前状态 ${st.status||'未知'}（非已合入），不流转`});continue;}
    try{
     i_completeItemOnRelease(dataDir,id,{by:'release',note:`发布成功自动完成（版本 ${run.bldId} v${run.version}）`});
     results.completed.push(id);

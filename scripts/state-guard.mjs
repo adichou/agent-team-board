@@ -1444,6 +1444,8 @@ if (mode === 'bash') {
 
     // (2) atb status <ID> accepted|planned|done —— 人工专属（REQ-20260903-001 回退：认领即实施，in-progress 由 Agent claim；
     //     planned 置计划/移出计划为人工排期操作，REQ-20260908-010）
+    //     atb status <ID> merged 更严——已合入是系统专属状态（REQ-20261215-003 SPEC-17），
+    //     人工也不能置，Agent 一并拦（口径与 accepted / planned / done 同类保护）。
     const isAtb = tokens.some((t) => t === 'atb' || /atb\.mjs$/i.test(t) || t.includes('atb.mjs'));
     if (isAtb) {
       const statusIdx = tokens.findIndex((t) => t === 'status');
@@ -1453,6 +1455,18 @@ if (mode === 'bash') {
           const v = t.startsWith('--to=') ? t.slice(5) : t;
           return v === 'accepted' || v === 'planned' || v === 'done';
         });
+        const hitMerged = later.find((t) => {
+          const v = t.startsWith('--to=') ? t.slice(5) : t;
+          return v === 'merged';
+        });
+        if (hitMerged) {
+          f_deny(
+            `Agent 不能把条目置为已合入（merged）（命令片段：${seg.trim()}）。` +
+            '已合入由系统在合回落账成功或存量迁移时自动置入，人工与 Agent 都没有入口；' +
+            'Agent 允许的状态操作：atb claim（认领 → in-progress）与 atb report（上报测试报告）。' +
+            HUMAN_STATE_HINT
+          );
+        }
         if (hit) {
           f_deny(
             `Agent 不能把条目置为 accepted / planned / done（命令片段：${seg.trim()}）。` +
@@ -1517,13 +1531,16 @@ if (mode === 'bash') {
         const v = t.startsWith('--to=') || t.startsWith('to=') ? t.split('=')[1] : t;
         return v === 'accepted' || v === 'planned' || v === 'done';
       });
+      // REQ-20261215-003 SPEC-17：请求体写 {"to":"merged"} 的状态接口调用同样拦——已合入是
+      // 系统专属状态（与 accepted / planned / done 同类保护），按归一文本匹配 JSON 形态。
+      const hitMerged = /\/api\/item\/[^/\s"']*\/status/i.test(norm) && /"?to"?\s*:\s*"?merged"?/i.test(norm);
       // REQ-20260910-015：/api/new 携带「创建并接受」标记（JSON "accept":true 或表单/查询 accept=true）
       // 同为人工专属——不拦即成越权后门；accept:false / 不带标记的旧调用不受影响
       const acceptMark = /\/api\/new/i.test(norm)
         && (/"?accept"?\s*:\s*true\b/i.test(norm) || /\baccept=true\b/i.test(norm));
-      if (hit || acceptMark) {
+      if (hit || acceptMark || hitMerged) {
         f_deny(
-          `Agent 不能通过 HTTP 调用 Status Board 的人工状态接口（命令片段：${seg.trim()}）。` + HUMAN_STATE_HINT
+          `Agent 不能通过 HTTP 调用 Status Board 的人工状态接口${hitMerged ? '（请求体把条目置为已合入/merged：已合入由系统自动置入）' : ''}（命令片段：${seg.trim()}）。` + HUMAN_STATE_HINT
         );
       }
     }

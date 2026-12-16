@@ -85,13 +85,18 @@ export {
 
 // pending-alignment 仅为存量兼容保留（历史条目仍可人工放行）；主流程不再进入。
 // planned（已计划，REQ-20260908-010）：accepted 与 in-progress 之间的人工排期档。
-export const i_STATES = ['submitted', 'accepted', 'planned', 'pending-alignment', 'in-progress', 'done'];
+// merged（已合入，REQ-20261215-003）：in-progress 与 done 之间的系统专属状态——代码合回 dev
+//（合回落账成功）时由系统自动置入，完成仍由发布流程在发布成功后自动处理。
+export const i_STATES = ['submitted', 'accepted', 'planned', 'pending-alignment', 'in-progress', 'merged', 'done'];
 // 状态机（REQ-20260903-001 回退单阶段）：单向主干；人工回退边：
 // accepted → submitted（驳回接受，REQ-20260907-011）、
 // planned → accepted（移出计划，REQ-20260908-010）、
 // in-progress → planned（退回已计划/撤单重排，REQ-20260927-003）、
 // in-progress → accepted（待测试直退已接受/交回分析，REQ-20261204-005——仅限已上报条目，
 // 未上报的开发中条目由 setStatus 内防呆拒绝）。
+// REQ-20261215-003：in-progress → merged（合回落账自动置入）与 merged → done（发布成功自动完成）
+// 两条边都只有系统出口（merged-status.mjs / i_completeItemOnRelease），不进人工与 Agent 可用的
+// 流转表——merged 因此没有任何人工回退边，放弃合入走「取消合入」。
 // REQ-20261210-012：done → in-progress（驳回完成）边移除——已完成条目的代码已合入并随版本
 // 发布，状态退回去会造成账实不符；回退改由「取消发布」承接（新建回退单 + 复制单，原条目保持已完成）。
 const f_TRANSITIONS = {
@@ -99,10 +104,12 @@ const f_TRANSITIONS = {
   accepted: ['planned', 'in-progress', 'submitted'], // planned = 人工置计划（REQ-20260908-010）；submitted = 人工驳回接受
   planned: ['in-progress', 'accepted'], // in-progress = claim 认领即实施；accepted = 人工移出计划
   'pending-alignment': ['in-progress'], // 存量兼容：旧待对齐条目人工放行
-  'in-progress': ['done', 'planned', 'accepted'], // done = 人工确认完成；planned = 人工退回已计划（REQ-20260927-003）；accepted = 待测试直退已接受（REQ-20261204-005，仅已上报条目）
+  'in-progress': ['done', 'planned', 'accepted'], // done = 人工确认完成；planned = 人工退回已计划（REQ-20260927-003）；accepted = 待测试直退已接受（REQ-20261204-005，仅已上报条目）；merged 不在表内——系统专属（REQ-20261215-003），由 merged-status.i_markItemMerged 直写
+  merged: [], // REQ-20261215-003：已合入无任何退回边；done 只由发布流程自动执行，放弃合入走「取消合入」
   done: [], // REQ-20261210-012：已完成无人工回退边，回退走「取消发布」
 };
-// accepted / planned / done 仅限人工执行；Agent 侧由 hooks/state-guard.mjs 在 PreToolUse 确定性拦截。
+// accepted / planned / done 仅限人工执行；merged 更严——人工与 Agent 都不能直接置（系统专属）；
+// Agent 侧由 hooks/state-guard.mjs 在 PreToolUse 确定性拦截。
 export const i_HUMAN_ONLY_TO = new Set(['accepted', 'planned', 'done']);
 
 const CONFIG_LOCK_STALE_MS = 30_000;
@@ -843,6 +850,14 @@ function f_strayResidueNote(strays) {
 }
 
 export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = {}) {
+  // REQ-20261215-003 SPEC-02：已合入是系统专属状态——人工终端与看板状态接口都不能直接置
+  // （只有系统在合回落账成功或存量迁移时自动置入）。拦截在最前，状态零变化。
+  if (to === 'merged') {
+    throw new i_AtbError(
+      `${id} 已合入是系统专属状态，不能人工置为已合入：只有系统在合回落账成功或存量迁移时自动置入` +
+      '（条目代码合回 dev 那一刻由收口流程写入，无需也不会经过本命令）'
+    );
+  }
   if (!i_STATES.includes(to)) throw new i_AtbError(`非法状态：${to}（合法值：${i_STATES.join(' | ')}）`);
   const { dir } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
@@ -857,10 +872,18 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
         '如需回退请在看板已完成条目详情使用「取消发布」（新建回退需求与复制需求承接，原条目保持已完成）'
       );
     }
+    // REQ-20261215-003 SPEC-03：已合入没有任何退回边（含置为已完成——那只能由发布流程执行）；
+    // 放弃本次合入的唯一通道是「取消合入」。给出专属指引而非通用非法流转文案，状态零变化。
+    if (st.status === 'merged') {
+      throw new i_AtbError(
+        `${id} 已合入 dev，不能退回：已合入条目没有退回边，置为已完成也只能由发布流程在发布成功后自动处理；` +
+        '如需放弃本次合入，请用「取消合入」（新提一个回退全部提交的需求单，并新建一个复制原条目内容的需求单）'
+      );
+    }
     throw new i_AtbError(
       `非法流转：${st.status} → ${to}。` +
-      `合法路径 submitted → accepted → planned → in-progress → done；人工可回退：accepted → submitted、planned → accepted（移出计划）、in-progress → planned（退回已计划）、in-progress → accepted（待测试直退已接受）。` +
-      `其中 accepted / planned / done 只能由人工在 Status Board 或终端执行。`
+      `合法路径 submitted → accepted → planned → in-progress → merged → done；人工可回退：accepted → submitted、planned → accepted（移出计划）、in-progress → planned（退回已计划）、in-progress → accepted（直退已接受/交回分析）。` +
+      `其中 accepted / planned / done 只能由人工在 Status Board 或终端执行；merged 由系统在合回落账时自动置入，done 由发布流程在发布成功后自动置入。`
     );
   }
   // REQ-20261210-002 待测试条目不再人工确认完成（决定⑤⑥）：完成改由发布流程在发布成功后自动
@@ -1110,15 +1133,8 @@ function f_isItemMerged(dataDir, id) {
   return i_committedItemIndex(dataDir).has(id);
 }
 
-// 待测试条目（开发中且已上报）就地附加 mergeState（'merged' | 'unmerged'）：看板列表与详情抽屉
-// 共用同一判定数据源，徽标随轮询刷新；没有待测试条目时不读账本（零额外开销）。
-export function i_attachMergeStates(dataDir, items) {
-  const testing = (items || []).filter((it) => it && it.status === 'in-progress' && it.agentCompletedAt);
-  if (!testing.length) return items;
-  const merged = i_committedItemIndex(dataDir);
-  for (const it of testing) it.mergeState = merged.has(it.id) ? 'merged' : 'unmerged';
-  return items;
-}
+// REQ-20261215-003：已合入 / 未合入徽标随独立状态上线整体取消——已合入由状态本身表达
+//（status=merged），未合入就是开发中；i_attachMergeStates 推算字段与看板徽标渲染一并移除。
 
 // ---------- 取消合入（REQ-20261210-002 决定③，人工专属） ----------
 
@@ -1141,7 +1157,7 @@ function f_createCancelPair(dataDir, id, dir, type, st, { reason, by, kind }) {
   const isPublish = kind === 'publish';
   const actionLabel = isPublish ? '取消发布' : '取消合入';
   const scopeText = isPublish ? '已发布' : '合回 dev';
-  const sourceState = isPublish ? '已完成' : '待测试，已合入';
+  const sourceState = isPublish ? '已完成' : '已合入';
   // 回退单标题：最低要求是含原条目编号（REQ-20261210-012 SC-4）。取消发布不带原标题后缀，
   // 使「标题含原条目标题」成为复制单的确定性识别特征（回退单与复制单不靠内容顺序区分）；
   // 取消合入沿用 REQ-20261210-002 已确认的标题形态不动。
@@ -1185,13 +1201,16 @@ function f_createCancelPair(dataDir, id, dir, type, st, { reason, by, kind }) {
   };
 }
 
-// 取消合入：已合入待测试条目放弃本次合入的唯一通道（决定③两件事，产物见 f_createCancelPair）。
-// 校验失败（非待测试 / 未合入 / 原因不合法）整单拒绝、不创建任何条目。
+// 取消合入：已合入条目放弃本次合入的唯一通道（决定③两件事，产物见 f_createCancelPair）。
+// REQ-20261215-003：已合入是独立状态（merged），入口按状态判定；迁移期兼容旧推算形态
+//（开发中 + 已上报 + 合回落账记录，启动迁移未及处理的瞬间）。
+// 校验失败（非已合入 / 原因不合法）整单拒绝、不创建任何条目。
 export function i_cancelMerge(dataDir, id, { reason, by } = {}) {
   const { dir, type } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
-  if (st.status !== 'in-progress' || !st.agentCompletedAt) {
-    throw new i_AtbError(`${id} 不是待测试条目（开发中且已上报），没有「取消合入」入口`);
+  const legacyMergedShape = st.status === 'in-progress' && st.agentCompletedAt && f_isItemMerged(dataDir, id);
+  if (st.status !== 'merged' && !legacyMergedShape) {
+    throw new i_AtbError(`${id} 不是已合入条目（当前 ${st.status || '未知'}），没有「取消合入」入口；未合入条目请直接退回重新分析和开发`);
   }
   if (!f_isItemMerged(dataDir, id)) {
     throw new i_AtbError(`${id} 尚未合回 dev（无合回成功留痕），无需取消合入；未合入条目请直接退回重新分析和开发`);
@@ -1255,6 +1274,12 @@ export function i_claim(dataDir, id, owner) {
     throw new i_AtbError(`${id} 尚未被人工接受，不能认领（请让用户在 Status Board 上点「接受」）`);
   }
   if (st.status === 'done') throw new i_AtbError(`${id} 已完成，无需认领`);
+  // REQ-20261215-003 SPEC-13：已合入条目不能认领——代码已合回 dev，只等随版本发布；
+  // 重新开发需先由人工「取消合入」（新建回退单与复制单承接）。
+  if (st.status === 'merged') {
+    throw new i_AtbError(`${id} 已合入（条目已合入 dev），不能认领：代码已合回 dev，等待随版本发布；` +
+      '如需放弃本次合入重新开发，请由人工在看板使用「取消合入」');
+  }
   // REQ-20260911-007 认领防呆：待人工决策（holding）期间任何 owner（含原 owner 续认）一律拒绝，
   // 指向待确认原因——不得静默产生第二实施者，也不得绕过人工决策继续开发。
   const hold = i_activeHoldOf(dataDir, id);
@@ -1435,18 +1460,18 @@ function f_returnReportedItemToPlanned(dataDir, id, { by = 'system', note = '' }
   return st;
 }
 
-// REQ-20261210-003 发布成功自动完成专用通路：待测试（in-progress 且已上报）→ done。
-// 发布动作把版本计划置为已发布（main / dev 均推送成功）之后由系统调用——REQ-20261210-002
-// 起通用 setStatus 对「待测试 → done」整体拦截（条目完成只随发布成功自动处理），本通路是
-// 该拦截的配套系统出口：不经 Agent 与人工入口，atb status <ID> done 的守卫拦截不变。
-// 清理与通用通路的 in-progress → done 同口径：释放认领锁、释放手工实施占用、关闭 blocked
-// 批次（留痕失败不阻断）；history 留痕注明由发布自动完成。前置：条目必须是待测试；存在
-// 活跃 hold（待人工决策未闭环）时拒绝——调用方按保守口径跳过该条目并留痕，不阻塞发布。
+// REQ-20261210-003 发布成功自动完成专用通路，REQ-20261215-003 起前置改为已合入：merged → done。
+// 发布动作把版本计划置为已发布（main / dev 均推送成功）之后由系统调用——通用 setStatus 对
+// 「置为 done」整体拦截（条目完成只随发布成功自动处理），本通路是该拦截的配套系统出口：
+// 不经 Agent 与人工入口，atb status <ID> done 的守卫拦截不变。清理同口径：释放认领锁、
+// 释放手工实施占用、关闭 blocked 批次（留痕失败不阻断）；history 留痕注明由发布自动完成。
+// 前置：条目必须是已合入（merged）；存在活跃 hold（待人工决策未闭环）时拒绝——调用方按
+// 保守口径跳过该条目并留痕，不阻塞发布。
 export function i_completeItemOnRelease(dataDir, id, { by = 'release', note = '' } = {}) {
   const { dir } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
-  if (st.status !== 'in-progress' || !st.agentCompletedAt) {
-    throw new i_AtbError(`${id} 不是待测试条目（当前 ${st.status || '未知'}），不随发布自动完成`);
+  if (st.status !== 'merged') {
+    throw new i_AtbError(`${id} 不是已合入条目（当前 ${st.status || '未知'}），不随发布自动完成`);
   }
   const hold = i_activeHoldOf(dataDir, id);
   if (hold) {
@@ -1500,6 +1525,11 @@ function f_forceCloseoutItemToPlanned(dataDir, id, { by, note = '' } = {}) {
 export function i_returnItemToAnalysis(dataDir, id, { by = null, reason = '' } = {}) {
   const { dir } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
+  if (st.status === 'merged') {
+    // REQ-20261215-003 SPEC-13：已合入条目不能交回分析——代码已合回 dev，放弃合入走「取消合入」。
+    throw new i_AtbError(`${id} 已合入（条目已合入 dev），不能交回分析：` +
+      '如需放弃本次合入重新登记，请由人工在看板使用「取消合入」');
+  }
   if (st.status !== 'in-progress') {
     throw new i_AtbError(`${id} 不是开发中的条目（当前 ${st.status || '未知'}），不能交回分析`);
   }
@@ -1528,6 +1558,11 @@ export function i_returnItemToAnalysis(dataDir, id, { by = null, reason = '' } =
 export function i_report(dataDir, id, { framework = '', summary = '', by, run = null } = {}) {
   const { dir } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
+  if (st.status === 'merged') {
+    // REQ-20261215-003 SPEC-13：已合入条目不能上报——代码已合回 dev，上报只发生在开发中条目。
+    throw new i_AtbError(`${id} 已合入（条目已合入 dev），不能上报：代码已合回 dev，等待随版本发布；` +
+      '如需放弃本次合入重新开发，请由人工在看板使用「取消合入」');
+  }
   if (st.status !== 'in-progress') {
     throw new i_AtbError(`只有 in-progress 的条目才能上报测试报告（${id} 当前是 ${st.status}）`);
   }

@@ -1515,7 +1515,7 @@ function f_createAppActions(components) {
             ? '点击即创建 AI 开发任务并复制主调度提示词（不跳转任务页）：范围为已计划队列（最旧优先），与勾选无关'
             : '暂无已计划候选：请先在看板接受条目并「移入计划」',
         }
-        // 待测试档无 AI 快捷入口（REQ-20261210-011 下线后整体隐藏，不留灰置占位）
+        // 已上报档（随 REQ-20261215-003 并入开发中档）无 AI 快捷入口（REQ-20261210-011 下线后整体隐藏，不留灰置占位）
         : null;
     return conf;
   }
@@ -1688,7 +1688,11 @@ function f_createAppActions(components) {
     }
   }
   function itemPresentation(it = {}) {
-    return { submitted: it.status === 'submitted', accepted: it.status === 'accepted', planned: it.status === 'planned', developing: it.status === 'in-progress', done: it.status === 'done', isRequirement: it.type === 'requirement', testFlag: !!it.agentCompletedAt && it.status !== 'done', refining: it.refineState === 'refining', holding: !!(it.hold && it.hold.state === 'holding'), confirmWaiting: !!it.confirm && it.confirm.state === 'waiting', confirmDevelop: it.confirm?.kind === 'develop', commitVisible: it.status === 'done' || (it.status === 'in-progress' && !!it.agentCompletedAt), actionLayout: ({ submitted: 'submitted', accepted: 'accepted', planned: 'planned', 'in-progress': 'in-progress', done: 'done' })[it.status] || null };
+    // REQ-20261215-003：已合入（merged）是独立状态——merged 布尔与专属 actionLayout 供抽屉
+    // 操作区归位（只留取消合入类入口）；testFlag（「待测试」小旗）随「待测试」口径退出整体
+    // 移除（已上报未合入就是开发中，上报只是条目信息，不另加专门标记）；提交状态可见面
+    // （commitVisible）把 merged 纳入（已合入卡片照常显示提交状态，SPEC-12）。
+    return { submitted: it.status === 'submitted', accepted: it.status === 'accepted', planned: it.status === 'planned', developing: it.status === 'in-progress', merged: it.status === 'merged', done: it.status === 'done', isRequirement: it.type === 'requirement', testFlag: false, refining: it.refineState === 'refining', holding: !!(it.hold && it.hold.state === 'holding'), confirmWaiting: !!it.confirm && it.confirm.state === 'waiting', confirmDevelop: it.confirm?.kind === 'develop', commitVisible: it.status === 'done' || it.status === 'merged' || (it.status === 'in-progress' && !!it.agentCompletedAt), actionLayout: ({ submitted: 'submitted', accepted: 'accepted', planned: 'planned', 'in-progress': 'in-progress', merged: 'merged', done: 'done' })[it.status] || null };
   }
   function confirmPresentation(c = {}) {
     const isDev = c.kind === 'develop', taskRunning = !!(c.task && c.task.status === 'running');
@@ -1804,11 +1808,11 @@ function f_createAppActions(components) {
     return { laneTotal, doneCapped: state.reqFilter === 'done' && laneTotal > f_REQ_DONE_LIST_LIMIT, limit: f_REQ_DONE_LIST_LIMIT };
   }
   function boardRenderSignature(items) {
-    // REQ-20261211-009 SPEC-02：提交状态只在「已完成 / 待测试」两档拉取——徽标可见口径
-    // （itemPresentation.commitVisible：done，或 in-progress 且已上报）两档一致，签名同样按
-    // 两档取提交数据。只取 done 时，待测试档切档后立即拉取到数不改变签名，卡片「未提交」
-    // 标记不会随立即拉取消失（旧实现靠开机每轮拉取的数据已在缓存 + 切档本身改变签名掩盖）。
-    const commitParts = [state.commitStatus.error || '', items.filter((it) => it.status === 'done' || (it.status === 'in-progress' && !!it.agentCompletedAt))
+    // REQ-20261211-009 SPEC-02：提交状态只在徽标可见的档位拉取——徽标可见口径
+    // （itemPresentation.commitVisible：done / merged，或 in-progress 且已上报——REQ-20261215-003
+    // 把已合入纳入）签名同样按这批条目取提交数据。只取 done 时，已合入档切档后立即拉取到数
+    // 不改变签名，卡片「未提交」标记不会随立即拉取消失。
+    const commitParts = [state.commitStatus.error || '', items.filter((it) => it.status === 'done' || it.status === 'merged' || (it.status === 'in-progress' && !!it.agentCompletedAt))
         .map((it) => [it.id, (state.commitStatus.map[it.id]?.commits || []).join(',')])];
     // 领取 / 合回后卡片徽标在下一拍重绘（徽标是纯展示派生，不改动其他签名口径）。
     // BUG-20261204-004：工作区标注（独立工作区 / 已停放 / 已合回清理待处理）同理进签名——解除清理记录
@@ -2180,7 +2184,7 @@ function f_createAppActions(components) {
     const lane = window.ATBActions.board.setReqFilter({ state }, value);
     if (!lane) return;
     renderBoard();
-    // REQ-20261211-009 SPEC-02：切到「已完成 / 待测试」档时立即拉取提交状态，不等下一个
+    // REQ-20261211-009 SPEC-02：切到「已完成 / 已合入」档时立即拉取提交状态，不等下一个
     // 2 秒节拍，卡片「未提交」标记及时出现；离开两档不清空已拿到的数据（切回即走本入口）。
     if (window.ATBActions.board.COMMIT_LANES.includes(lane)) void refreshCommitStatus();
     window.ATBActions.board.saveViewSnapshot({ state });

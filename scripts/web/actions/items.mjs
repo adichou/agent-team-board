@@ -113,10 +113,11 @@ function f_undoTargetFor(to) {
   return f_ACTION_UNDO[to]?.to ?? null;
 }
 
-// 原始状态机词表（状态机 submitted → accepted → planned → in-progress → done 的行内文案，
-// 详情页「状态」字段共用；档位派生展示词表见 board.mjs LANE_LABEL）
+// 原始状态机词表（状态机 submitted → accepted → planned → in-progress → merged → done 的行内文案，
+// 详情页「状态」字段共用；档位派生展示词表见 board.mjs LANE_LABEL；merged 为 REQ-20261215-003
+// 新增的已合入状态）
 const f_STATE_LABEL = {
-  submitted: '待接受', accepted: '已接受', planned: '已计划', 'in-progress': '开发中', done: '已完成',
+  submitted: '待接受', accepted: '已接受', planned: '已计划', 'in-progress': '开发中', merged: '已合入', done: '已完成',
 };
 // 流转动作词表（attemptTransition / drawerAction 的默认按钮标签；REQ-20261210-012 起不再有
 // 流转到 in-progress 的看板按钮，「驳回完成」标签随边移除）

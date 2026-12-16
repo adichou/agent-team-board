@@ -9,7 +9,8 @@
   --accepted: #2563eb;
   --planned: #0891b2; /* 已计划（REQ-20260908-010）：青，介于已接受蓝与开发中橙之间 */
   --inprogress: #d97706;
-  --confirming: #7c3aed; /* 待确认列（REQ-20260906-013）：紫，与四态色均可区分 */
+  --merged: #0d9488; /* 已合入（REQ-20261215-003）：青绿，介于开发中橙与完成绿之间 */
+  --confirming: #7c3aed; /* 提示旗通用紫（原待确认列遗留变量名，仍被 .flag 等提示旗使用） */
   --done: #16a34a;
   --chip-req: #4f46e5;
   --chip-bug: #e11d48;
@@ -50,6 +51,7 @@
     --accepted: #60a5fa;
     --planned: #22d3ee;
     --inprogress: #fbbf24;
+    --merged: #2dd4bf;
     --confirming: #a78bfa;
     --done: #4ade80;
     --chip-req: #818cf8;
@@ -652,14 +654,15 @@ code {
 .card-accept-btn:disabled, .card-rename-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .accept-check:focus-visible, .accept-all input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* .s-* 只声明状态色变量：圆点取背景，文字取前景。
-   开发中/待测试为看板派生列（REQ-20260906-013；REQ-20260907-005 更名）：developing 沿用 --inprogress，
-   confirming 用独立紫；卡片/圆点的状态色 class（s-in-progress 等）不受影响 */
+   开发中为看板派生列（REQ-20260906-013；REQ-20260907-005 更名）：developing 沿用 --inprogress；
+   REQ-20261215-003：已合入（merged）为独立状态，用独立青绿；原 confirming（待测试）档随
+   「待测试」口径退出删除，样式与现有状态同款（圆点 / 状态文字取 --sc） */
 .s-submitted { --sc: var(--submitted); }
 .s-accepted { --sc: var(--accepted); }
 .s-planned { --sc: var(--planned); }
 .s-in-progress { --sc: var(--inprogress); }
 .s-developing { --sc: var(--inprogress); }
-.s-confirming { --sc: var(--confirming); }
+.s-merged { --sc: var(--merged); }
 .s-done { --sc: var(--done); }
 .state-dot {
   width: 9px; height: 9px;
@@ -696,25 +699,8 @@ span.state { color: var(--sc); font-weight: 650; }
   padding: 0 7px;
   flex: none;
 }
-/* REQ-20261210-002 已合入 / 未合入徽标：与 .flag 同款描边胶囊（未合入中性灰取 --muted，
-   已合入沿用完成绿配色，变量与 .flag.ok 同族）；类名独立（merge-flag），不占用既有 .flag——
-   既有用例按 .flag 定位「待测试」状态标记，混入新徽标会改变其断言对象。 */
-.merge-flag {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-  border: 1px solid currentColor;
-  border-radius: 99px;
-  padding: 0 7px;
-  flex: none;
-}
-.merge-flag.merge-flag-ok { background: var(--ok-bg); color: var(--ok-text); }
-/* 卡片首行与工作区标注同排：徽标可收缩省略（收缩权重远低于 .wt-flag 的 1000，让位优先由
-   长原因标注承担；完整语义在 title 提示里），不遮单号、不挤操作按钮（BUG-20261126-008 同口径） */
-.req-row .merge-flag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 详情「状态」行内联时不吃 margin-left:auto（徽标紧跟状态词，不推到行尾） */
-.meta-grid .merge-flag { margin-left: 8px; }
+/* REQ-20261215-003 SPEC-11：已合入 / 未合入徽标（merge-flag）随独立状态上线删除——
+   已合入由状态本身表达（状态行 / 已合入档），未合入就是开发中，不再渲染徽标。 */
 /* 取消合入弹窗的原因单选组：纵排选项行（选项行复用确认面板 .confirm-option 形态） */
 .cancel-merge-reasons { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
 /* REQ-20260909-015 开源许可页签的许可警示标识：禁用红沿用 --warn，待确认黄沿用 --inprogress，

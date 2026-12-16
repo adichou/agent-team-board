@@ -7,32 +7,35 @@ import { i_fetchApi } from './http.mjs';
 
 // ---------- 看板域常量与档位派生（REQ-20260906-013 / REQ-20260908-010 / BUG-20260907-016） ----------
 
-// 六档派生分类：状态机为 submitted → accepted → planned → in-progress → done，列只是分组视图——
-// in-progress 且已上报（agentCompletedAt）归 confirming（待测试），其余 in-progress 归 developing
-// （开发中），其余状态原样；第四行筛选条由该派生分类派生五档（无「全部」）。
-const f_LANES = ['submitted', 'accepted', 'planned', 'developing', 'confirming', 'done'];
+// 六档派生分类（REQ-20261215-003）：状态机为 submitted → accepted → planned → in-progress →
+// merged → done，列只是分组视图——in-progress 一律归 developing（开发中；已上报未合入不再单列
+// 「待测试」档，上报只是条目信息），merged（已合入）与其他状态原样；第四行筛选条由该派生分类
+// 派生六档（无「全部」）。
+const f_LANES = ['submitted', 'accepted', 'planned', 'developing', 'merged', 'done'];
 const f_LANE_LABEL = {
-  submitted: '待接受', accepted: '已接受', planned: '已计划', developing: '开发中', confirming: '待测试', done: '已完成',
+  submitted: '待接受', accepted: '已接受', planned: '已计划', developing: '开发中', merged: '已合入', done: '已完成',
 };
 // 档位悬停提示文案（列表行 chip / picked 行 title 与详情抽屉状态字段共用）
 const f_LANE_HINT = {
   submitted: '新条目，等待人工接受',
   accepted: '已接受，可在详情页「移入计划」排入开发计划',
   planned: '已排入开发计划，开发启动后最旧优先处理',
-  developing: 'Agent 开发中（未上报）',
-  confirming: 'Agent 已上报完成，等待人工测试',
+  developing: 'Agent 开发中（含已上报未合回）',
+  merged: '代码已合回 dev，等待随版本发布；只能随发布自动完成或取消合入',
   done: '已人工确认完成',
 };
 const f_REQ_FILTERS = f_LANES.map((lane) => ({ key: lane, label: f_LANE_LABEL[lane] }));
 // 默认筛选档（BUG-20261102-001 起切换项目隔离重置共用真源）：与 REQ_FILTERS 首档同源
 // （「待接受」；app.mjs createState 初值同此口径）。
 export const i_REQ_FILTER_DEFAULT = f_LANES[0];
-// REQ-20261211-009 SPEC-02：提交状态只在用得到的档位拉取——「已完成」「待测试」两档的卡片
+// REQ-20261211-009 SPEC-02：提交状态只在用得到的档位拉取——「已完成」「已合入」两档的卡片
 // 要显示「未提交」标记；其余档位（待接受 / 已接受 / 已计划 / 开发中）不拉。档位点击的立即
 // 拉取（app.mjs changeRequirementFilter）与本表同源判断。
-const f_COMMIT_LANES = ['done', 'confirming'];
+const f_COMMIT_LANES = ['done', 'merged'];
 function f_laneOf(it) {
-  if (it.status === 'in-progress') return it.agentCompletedAt ? 'confirming' : 'developing';
+  // REQ-20261215-003 SPEC-10：已上报未合入的条目就是开发中（不再按 agentCompletedAt 分流到
+  // 待测试档）；merged（已合入）与 submitted / accepted / planned / done 原样成档。
+  if (it.status === 'in-progress') return 'developing';
   return it.status;
 }
 
