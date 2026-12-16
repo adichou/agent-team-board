@@ -501,6 +501,10 @@ const ATBBuild = (() => {
   /* ---------- ①基本信息页签（SPEC-04 ～ SPEC-07） ---------- */
 
   function stabilityChip(v) {
+    // BUG-20261216-017：已发布版本状态已固化（服务端按 release.confirmedAt 兜底注入 released），
+    // 「已发布」语义蕴含稳定——固定显示稳定徽标，存量已发布版本无 stability 落盘也不再显示
+    // 「—」无数据兜底；未发布版本维持服务端落盘判定展示（本单不改服务端判定与落盘）。
+    if (v?.released || v?.release?.published) return `<span class="st st-ok" role="status">${i_esc(STABILITY_TEXT.stable)}</span>`;
     const stable = v?.stability?.stable;
     if (typeof stable !== 'boolean') return '<span class="muted">—</span>';
     return stable
@@ -517,14 +521,17 @@ const ATBBuild = (() => {
     // REQ-20261216-014：正常态按 markdown 渲染展示（容器沿用 bld-changelog-quote 类名标识，
     // 加挂既有 .md 样式取得与条目文档一致的 markdown 展示风格）；只读展示，不提供编辑。
     else changelogBody = `<div class="bld-changelog-quote md">${f_renderMd(c.section?.text || '')}</div>`;
+    // BUG-20261216-017：页签导航已有「基本信息」页签名，正文不再重复同名 h4 区块标题；字段区
+    // 改用条目详情页同款 .meta-grid 三列网格（标签在上、值在下），颜色 / 圆角 / 留白沿用既有主题。
+    // 创建时间值后带「（本地时间）」标注——标注为独立文本节点（i18n 静态词条按文本节点整段
+    // 命中，英文界面显示「 (local time)」），与时间值连排不引入间隔。
     return `
       <div class="bld-info-pane">
         <section class="bld-info-block">
-          <h4>基本信息</h4>
-          <div class="bld-info-fields">
-            <div class="bld-info-field"><span class="bld-info-label">创建时间</span><span>${i_esc(i_fmtTime(v.createdAt))}</span></div>
-            <div class="bld-info-field"><span class="bld-info-label">版本计划状态</span><span>${statusChipFor(v)}</span></div>
-            <div class="bld-info-field"><span class="bld-info-label">版本稳定性</span><span>${stabilityChip(v)}</span></div>
+          <div class="meta-grid">
+            <div><label>创建时间</label><span>${i_esc(i_fmtTime(v.createdAt))}<span>（本地时间）</span></span></div>
+            <div><label>版本计划状态</label><span>${statusChipFor(v)}</span></div>
+            <div><label>版本稳定性</label><span>${stabilityChip(v)}</span></div>
           </div>
           <p class="muted small">稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定）；发布检查需求在版本从不稳定变为稳定时自动创建。</p>
         </section>
