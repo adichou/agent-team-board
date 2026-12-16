@@ -28,6 +28,15 @@
 //     条目在目标分支合入的用例改动，经同步进入本单工作区），不算本单修改；不一致时按「工作区对
 //     目标分支」拆用例，只把本单自己的改动算到本单头上。目标分支引用读不到（被改名或删除）时
 //     不猜测：按认领基线对照照旧拦截，并在反馈里写明无法对照目标分支的原因。
+//   · 认领基线已留存的修订不算本单修改（BUG-20261216-005）：本单上一轮修订过某用例并入库、
+//     重新认领时修订随新分析轮留进认领基线，此后并发条目合回推进目标分支并改了同一文件，工作区
+//     同步后变成「基线修订 + dev 改动」的合并结果——它相对 dev 的差异内容全部来自基线，两向对照
+//     分不清差异是谁的，会把基线里已核准的修订误判为本单修改。故「dev 对工作区」配对出的每个
+//     被修改用例再做三向归因：工作区正文与基线留存版本逐字一致、或该用例内的逐行差异全部能由
+//     「基线留存内容 + dev 自身改动在工作区原样保留」解释的，不算本单修改；差异里出现基线与 dev
+//     都没有的内容行、删除了基线也保留的内容行、或基线里没有同名用例时，照常算本单修改（不放松
+//     保护）。删除判定不放宽：被删除的用例照旧拦截。整文件再无本单改动的文件通过与目标分支逐字
+//     一致同样的口径注明数量与来源（不点名文件与用例名）。
 //   · 只读文件与账本，不写任何状态、不动认领锁、不提交。
 import fs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
@@ -110,6 +119,69 @@ function f_caseDiff(beforeText, afterText) {
     if (!afterBy.has(title)) for (let k = 0; k < beforeTexts.length; k++) removed.push(title);
   }
   return { modified, removed };
+}
+
+// 私有：按行计数（行原文 → 出现次数）——三向归因的逐行对照用（BUG-20261216-005）。
+function f_lineCounts(text) {
+  const counts = new Map();
+  for (const line of String(text).split('\n')) counts.set(line, (counts.get(line) || 0) + 1);
+  return counts;
+}
+
+// 私有：判定 2（BUG-20261216-005）——工作区用例相对 dev 用例的差异是否全部来自基线留存内容：
+// 工作区多出的每一行都能在基线留存版本里找到、dev 有而工作区没有的每一行都不在基线留存版本里。
+// baseTexts 为认领基线里同名用例的留存版本（可多份，逐行累计）；任一侧没有差异行即视为可解释。
+function f_explainedByBaseline(refText, afterText, baseTexts) {
+  const refLines = f_lineCounts(refText);
+  const afterLines = f_lineCounts(afterText);
+  const baseLines = new Map();
+  for (const text of baseTexts) {
+    for (const [line, n] of f_lineCounts(text)) baseLines.set(line, (baseLines.get(line) || 0) + n);
+  }
+  for (const [line, n] of afterLines) {
+    if ((refLines.get(line) || 0) < n && !baseLines.has(line)) return false; // 工作区多出的行基线里找不到
+  }
+  for (const [line, n] of refLines) {
+    if ((afterLines.get(line) || 0) < n && baseLines.has(line)) return false; // 删掉的行基线里还保留着
+  }
+  return true;
+}
+
+// 私有：三向归因（BUG-20261216-005）——「dev 对工作区」（f_caseDiff(reference=dev, after)）配对出的
+// 每个「被修改」用例，再取认领基线里同名用例的留存版本核对差异内容，逐用例判定：
+//   1. 工作区用例正文与基线留存版本逐字一致 → 不是本单修改；
+//   2. 「dev 与工作区」在该用例内的差异逐行与基线核对：工作区多出的每一行基线里都有、dev 有而
+//      工作区没有的每一行基线里都没有 → 不是本单修改；
+//   3. 其余（差异含基线与 dev 都没有的内容行、删除了基线也保留的内容行、基线里没有同名用例）
+//      → 照常算本单修改。
+// 删除判定不放宽：diff.removed 原样保留。同名重复用例逐个配对（与 f_caseDiff 同思路），基线或
+// 任一侧解析失败时原样返回两向结果（不猜测、不放宽）。atb report / 批量回执的已确认用例保护自用。
+function f_attributeByBaseline(beforeText, refText, afterText, diff) {
+  if (!diff.modified.length) return diff;
+  const baselineCases = f_casesOf(beforeText);
+  if (!baselineCases.ok) return diff;
+  const baselineBy = f_groupCases(baselineCases.cases);
+  const refBy = f_groupCases(f_casesOf(refText).cases);
+  const afterBy = f_groupCases(f_casesOf(afterText == null ? '' : afterText).cases);
+  const modified = [];
+  for (const [title, afterTexts] of afterBy) {
+    const refTexts = [...(refBy.get(title) || [])];
+    const baseTexts = [...(baselineBy.get(title) || [])];
+    const fresh = [];
+    for (const text of afterTexts) {
+      const atRef = refTexts.indexOf(text);
+      if (atRef >= 0) { refTexts.splice(atRef, 1); continue; } // 与 dev 一致：配对抵消
+      const atBase = baseTexts.indexOf(text);
+      if (atBase >= 0) { baseTexts.splice(atBase, 1); continue; } // 判定 1：与基线留存版本逐字一致
+      fresh.push(text);
+    }
+    // 判定 2 / 3：剩余工作区用例与剩余 dev 用例逐个配对，用例内差异逐行与基线留存版本核对
+    const pairs = Math.min(refTexts.length, fresh.length);
+    for (let k = 0; k < pairs; k++) {
+      if (!f_explainedByBaseline(refTexts[k], fresh[k], baseTexts)) modified.push(title);
+    }
+  }
+  return { modified, removed: diff.removed };
 }
 
 // 私有：工作区文件原文；文件不存在或不可读返回 null（按开发后已不存在处理）。
@@ -216,6 +288,7 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
   const targetDeleted = []; // 随目标分支同步被删除的文件（不是本单改动）
   const targetSynced = []; // 与目标分支最新版本逐字一致、差异全部来自同步的文件（不是本单改动）
   const targetUnreadable = []; // 目标分支引用读不到、只能按认领基线对照列出的文件
+  const baselineExplained = []; // 差异经三向归因全部来自认领基线已留存修订的文件（不是本单改动，BUG-20261216-005）
   for (const rel of paths) baseline.contentOf(rel);
   if (baseline.problem) {
     const damaged = baseline.missingNow();
@@ -245,6 +318,7 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
     // 读不到时不猜测：按认领基线对照（reference 保持基线版本），拦截反馈里写明无法对照的原因。
     let reference = before;
     let byBaselineForUnreadableTarget = false;
+    let usedTargetReference = false; // 对照参照已切到目标分支版本（读得到且与工作区不一致）
     if (wtTarget) {
       if (!targetRefOk) {
         byBaselineForUnreadableTarget = true;
@@ -256,13 +330,25 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
             continue;
           }
           reference = target; // 目标分支上无此文件时保持基线对照（工作区版本相对目标分支全为差异，不放宽）
+          usedTargetReference = true;
         }
       }
     }
-    const diff = f_caseDiff(reference, after);
+    let diff = f_caseDiff(reference, after);
     if (!diff) {
       uncheckable.push(rel); // 解析失败：无法按用例区分，不猜测、不拦截
       continue;
+    }
+    // BUG-20261216-005：参照为目标分支版本时做三向归因——「dev 对工作区」配对出的被修改用例，
+    // 逐个取认领基线留存版本核对差异内容（逐字一致 / 逐行可由基线解释的不算本单修改，其余照拦）。
+    // 过滤后整文件再无本单改动的文件与 targetSynced 同口径注明，不拦、不点名。
+    if (usedTargetReference) {
+      const hadOwnCandidates = diff.modified.length > 0 || diff.removed.length > 0;
+      diff = f_attributeByBaseline(before, reference, after, diff);
+      if (hadOwnCandidates && !diff.modified.length && !diff.removed.length) {
+        baselineExplained.push(rel);
+        continue;
+      }
     }
     for (const title of diff.modified) modified.push({ path: rel, title });
     for (const title of diff.removed) removed.push({ path: rel, title });
@@ -287,8 +373,9 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
     };
   }
   // 目标分支已删除的文件没有可对照的用例（工作区里已没有），随同步带入、与目标分支逐字一致的
-  // 文件与基线有出入但没有本单改动，都不计入「保持原样」的数量
-  const comparedNow = compared - targetDeleted.length - targetSynced.length;
+  // 文件、以及差异经三向归因全部来自认领基线已留存修订的文件（BUG-20261216-005），与基线有出入
+  // 但没有本单改动，都不计入「保持原样」的数量
+  const comparedNow = compared - targetDeleted.length - targetSynced.length - baselineExplained.length;
   let passLine = comparedNow > 0
     ? `已确认用例检查通过：对照认领时留存的版本，${comparedNow} 个测试文件的用例均保持原样`
     : '已确认用例检查通过：认领时留存的测试文件里没有需要对照的已确认用例';
@@ -296,6 +383,10 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
   // 不在通过反馈里点名。两段说明并入首行：atb report 只输出首行，批量回执的注明也读它。
   if (targetSynced.length) {
     passLine += `；另有 ${targetSynced.length} 个测试文件与认领基线不同，但与目标分支（${targetBranch}）最新版本逐字一致，差异来自同步目标分支，不算本单修改`;
+  }
+  // BUG-20261216-005：三向归因后整文件再无本单改动的文件同样只给数量与来源、不点名文件与用例名。
+  if (baselineExplained.length) {
+    passLine += `；另有 ${baselineExplained.length} 个测试文件与认领基线不同，但逐用例核对差异全部来自认领基线已留存的修订（与目标分支改动并存），不算本单修改`;
   }
   if (targetUnreadable.length) {
     passLine += `；另有 ${targetUnreadable.length} 个测试文件因目标分支（${targetBranch}）引用读不到、未做同步来源区分，按认领基线对照无用例出入，请人工核对`;
