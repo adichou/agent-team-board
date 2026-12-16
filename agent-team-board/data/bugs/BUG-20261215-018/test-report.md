@@ -36,8 +36,18 @@ ok 6 - SC-06 整文件枚举不到测试方法不执行命令
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:21:26.073Z · /Users/adichou/Documents/src/agent-team-board · c9d066e1a09f67e3387f1b3bb1fc639cc290a420 · `node --test --test-name-pattern ^(?:SC-01 Swift 卡单跑按字面量实参真实运行并通过|SC-03 整文件运行枚举文件内全部测试方法并通过|SC-06 整文件枚举不到测试方法不执行命令|SC-02 零匹配退出码 0 不假通过|SC-04 整文件部分失败判失败且错误详情可定位|SC-05 方法定位失败不执行命令)$ scripts/tests/ui/requirements/case-run-swift-bug-20261215-018.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 Swift 卡单跑按字面量实参真实运行并通过
+ok 2 - SC-02 零匹配退出码 0 不假通过
+ok 3 - SC-03 整文件运行枚举文件内全部测试方法并通过
+ok 4 - SC-04 整文件部分失败判失败且错误详情可定位
+ok 5 - SC-05 方法定位失败不执行命令
+ok 6 - SC-06 整文件枚举不到测试方法不执行命令
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-018/1797380379461-57d34ce6`。
