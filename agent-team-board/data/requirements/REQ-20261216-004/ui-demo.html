@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261216-004 设置页「依赖库调试」面板交互演示</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --panel: #ffffff; --text: #1f2328; --muted: #656d76;
+    --border: #d0d7de; --primary: #1f6feb; --err-bg: #fff8f0; --err-text: #cf222e;
+    --ok-bg: #f0fff4; --ok-text: #1a7f37; --chip-bg: #eaeef2; --row-border: #eaeef2;
+    --radius: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8b949e;
+      --border: #30363d; --primary: #4493f8; --err-bg: #3a1d1d; --err-text: #f85149;
+      --ok-bg: #12261e; --ok-text: #3fb950; --chip-bg: #21262d; --row-border: #21262d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .note { max-width: 760px; margin: 0 auto 12px; color: var(--muted); }
+  .state-switch { max-width: 760px; margin: 0 auto 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .state-switch button { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--text); cursor: pointer; font: inherit; font-size: 12px; }
+  .state-switch button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .settings-layout { max-width: 760px; margin: 0 auto; display: flex; gap: 16px; align-items: flex-start; }
+  .settings-nav { display: flex; flex-direction: column; gap: 4px; min-width: 116px; }
+  .settings-nav button { text-align: left; padding: 6px 12px; border: 0; background: transparent;
+    color: var(--muted); border-radius: 6px; cursor: pointer; font: inherit; }
+  .settings-nav button[aria-current] { background: var(--panel); color: var(--text); font-weight: 600; }
+  .settings-panel { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; min-height: 380px; }
+  h4 { margin: 0 0 8px; font-size: 15px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .row { display: flex; align-items: center; gap: 10px; margin: 8px 0; flex-wrap: wrap; }
+  .row input[type="text"] { flex: 1; min-width: 260px; padding: 5px 8px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  .btn { padding: 6px 16px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); cursor: pointer; font: inherit; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  #depStatus.ok { color: var(--ok-text); }
+  #depStatus.err { color: var(--err-text); }
+  .dep-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .dep-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--row-border);
+    border-radius: 6px; margin: 6px 0; }
+  .dep-name { font-weight: 600; }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--chip-bg); color: var(--muted); white-space: nowrap; }
+  .dep-path { flex: 1; font-size: 12px; color: var(--muted); word-break: break-all; }
+  .dep-path.none { color: var(--err-text); }
+  .dep-row input[type="checkbox"] { width: 30px; height: 17px; }
+  .notice { border-radius: 6px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+  .notice.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .notice.err { background: var(--err-bg); color: var(--err-text); }
+  .loading { color: var(--muted); padding: 10px 0; }
+</style>
+</head>
+<body>
+<p class="note">演示范围：设置页 → 左栏新增「依赖库调试」分区。上方状态按钮切换演示：正常（已配置父目录）、空（未配置父目录）、加载中、刷新失败、xcode 项目不支持。开关联动「打开/关闭调试模式」的动作反馈（成功与失败两种）。</p>
+<div class="state-switch" role="group" aria-label="演示状态切换">
+  <button type="button" id="stNormal" aria-pressed="true">正常</button>
+  <button type="button" id="stEmpty" aria-pressed="false">空（未配置父目录）</button>
+  <button type="button" id="stLoading" aria-pressed="false">加载中</button>
+  <button type="button" id="stFail" aria-pressed="false">刷新失败</button>
+  <button type="button" id="stXcode" aria-pressed="false">xcode 项目</button>
+</div>
+<div class="settings-layout">
+  <nav class="settings-nav" aria-label="设置分区">
+    <button type="button">任务流程</button>
+    <button type="button" aria-current="true">依赖库调试</button>
+    <button type="button">定时发布</button>
+    <button type="button">上架目标</button>
+    <button type="button">Git 工作流</button>
+    <button type="button">数据布局</button>
+  </nav>
+  <section class="settings-panel" id="settings-deps">
+    <h4>依赖库本地调试</h4>
+    <p class="muted small" style="margin:0 0 4px">识别项目依赖清单里的三方库并切到本地开发目录联调：js / ts 用 <code>npm install --no-save</code> 本地联调，SwiftPM 用 <code>swift package edit</code> 临时联调；xcode 项目暂不支持。清单与锁文件不会被改动，关闭调试即恢复 npm 安装版本。</p>
+    <div class="row">
+      <label for="depParentDir"><strong>三方库父目录</strong></label>
+      <input type="text" id="depParentDir" aria-label="三方库父目录" value="/Users/me/Documents/src" placeholder="如 /Users/me/Documents/src 或 ../">
+      <button type="button" class="btn primary" id="depSave">保存</button>
+      <span class="muted small" id="depStatus" role="status">已加载设置</span>
+    </div>
+    <p class="muted small" style="margin:2px 0 0">父目录下与库名同名的目录且含清单文件（package.json / Package.swift）会被识别为该库的开发目录。</p>
+    <div class="section">
+      <div class="dep-head">
+        <strong>依赖清单</strong>
+        <button type="button" class="btn small" id="depRefresh">刷新</button>
+      </div>
+      <div id="depList"></div>
+    </div>
+  </section>
+</div>
+<script>
+  var listEl = document.getElementById('depList');
+  var statusEl = document.getElementById('depStatus');
+  var parentEl = document.getElementById('depParentDir');
+  var refreshBtn = document.getElementById('depRefresh');
+  // 演示数据：模拟 GET /api/dep-debug/list 的返回（真实实现按项目清单与父目录现算）。
+  var demoDeps = [
+    { name: 'demo-lib', stack: 'Node', devDir: '/Users/me/Documents/src/demo-lib', debug: false },
+    { name: 'demo-kit', stack: 'SwiftPM', devDir: '/Users/me/Documents/src/demo-kit', debug: false },
+    { name: 'diff', stack: 'Node', devDir: null, debug: false }
+  ];
+  function setStatus(text, kind) {
+    statusEl.textContent = text;
+    statusEl.className = 'muted small ' + (kind || '');
+  }
+  function renderList(deps, opts) {
+    opts = opts || {};
+    listEl.innerHTML = '';
+    if (opts.loading) {
+      var tip = document.createElement('div');
+      tip.className = 'loading';
+      tip.textContent = '正在加载依赖清单…';
+      listEl.appendChild(tip);
+      return;
+    }
+    if (opts.error) {
+      var err = document.createElement('div');
+      err.className = 'notice err';
+      err.textContent = opts.error;
+      listEl.appendChild(err);
+      return;
+    }
+    if (opts.xcode) {
+      var x = document.createElement('div');
+      x.className = 'notice err';
+      x.textContent = 'xcode 项目暂不支持依赖库本地调试（未识别到 Package.swift）。';
+      listEl.appendChild(x);
+      return;
+    }
+    if (!deps.length) {
+      var empty = document.createElement('p');
+      empty.className = 'muted small';
+      empty.textContent = '未识别到 js / ts / swift 技术栈：项目根没有 package.json 或 Package.swift。';
+      listEl.appendChild(empty);
+      return;
+    }
+    deps.forEach(function (dep) {
+      var row = document.createElement('div');
+      row.className = 'dep-row';
+      var name = document.createElement('span');
+      name.className = 'dep-name';
+      name.textContent = dep.name;
+      var chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = dep.stack;
+      var path = document.createElement('span');
+      path.className = 'dep-path' + (dep.devDir ? '' : ' none');
+      path.textContent = dep.devDir ? dep.devDir : '未识别到开发目录（先配置父目录，或在父目录检出同名目录）';
+      var sw = document.createElement('input');
+      sw.type = 'checkbox';
+      sw.setAttribute('aria-label', '调试模式：' + dep.name);
+      sw.checked = dep.debug;
+      sw.disabled = !dep.devDir;
+      sw.addEventListener('change', function () { toggleDep(dep, sw); });
+      row.appendChild(name);
+      row.appendChild(chip);
+      row.appendChild(path);
+      row.appendChild(sw);
+      listEl.appendChild(row);
+    });
+  }
+  // 模拟 POST /api/dep-debug/toggle：动作中开关禁用，成功/失败两种反馈。
+  var failToggle = false;
+  function toggleDep(dep, sw) {
+    var turningOn = sw.checked;
+    sw.disabled = true;
+    setStatus((turningOn ? '正在打开' : '正在关闭') + ' ' + dep.name + ' 的调试模式…');
+    setTimeout(function () {
+      sw.disabled = false;
+      if (failToggle) {
+        sw.checked = !turningOn; // 失败回弹，开关保持原状态
+        setStatus('失败：npm install --no-save 退出码 1（' + dep.name + ' 保持原状态，可重试）', 'err');
+        return;
+      }
+      dep.debug = turningOn;
+      setStatus(turningOn
+        ? '已开启 ' + dep.name + ' 调试模式（npm install --no-save，清单与锁文件未变）'
+        : '已关闭 ' + dep.name + ' 调试模式（npm install，已恢复 npm 安装版本）', 'ok');
+    }, 600);
+  }
+  // 父目录保存演示。
+  document.getElementById('depSave').addEventListener('click', function () {
+    var v = parentEl.value.trim();
+    if (!v) {
+      setStatus('保存失败：三方库父目录不能为空（已填值保留，可修改后重试）', 'err');
+      return;
+    }
+    setStatus('已保存：父目录 ' + v + '，清单将按新父目录重新识别', 'ok');
+  });
+  refreshBtn.addEventListener('click', function () { applyState(currentState); });
+  // 演示状态切换。
+  var currentState = 'normal';
+  function markState(id) {
+    ['stNormal', 'stEmpty', 'stLoading', 'stFail', 'stXcode'].forEach(function (sid) {
+      document.getElementById(sid).setAttribute('aria-pressed', String(sid === id));
+    });
+  }
+  function applyState(state) {
+    currentState = state;
+    markState({ normal: 'stNormal', empty: 'stEmpty', loading: 'stLoading', fail: 'stFail', xcode: 'stXcode' }[state]);
+    failToggle = (state === 'normal' && applyState.failNext === true);
+    applyState.failNext = false;
+    if (state === 'normal') {
+      parentEl.value = '/Users/me/Documents/src';
+      parentEl.disabled = false; refreshBtn.disabled = false;
+      setStatus('已加载设置');
+      renderList(demoDeps);
+    } else if (state === 'empty') {
+      parentEl.value = '';
+      parentEl.disabled = false; refreshBtn.disabled = false;
+      setStatus('已加载设置（未配置，按默认生效）');
+      renderList(demoDeps.map(function (d) { return { name: d.name, stack: d.stack, devDir: null, debug: false }; }));
+    } else if (state === 'loading') {
+      parentEl.value = '/Users/me/Documents/src';
+      parentEl.disabled = false; refreshBtn.disabled = false;
+      setStatus('正在加载任务设置…');
+      renderList(null, { loading: true });
+    } else if (state === 'fail') {
+      parentEl.value = '/Users/me/Documents/src';
+      parentEl.disabled = false; refreshBtn.disabled = false;
+      setStatus('设置读取失败', 'err');
+      renderList(null, { error: '依赖清单读取失败：依赖清单接口超时（点击「刷新」重试）' });
+    } else if (state === 'xcode') {
+      parentEl.value = '/Users/me/Documents/src';
+      parentEl.disabled = true; refreshBtn.disabled = false;
+      setStatus('已加载设置');
+      renderList(null, { xcode: true });
+    }
+  }
+  ['stNormal', 'stEmpty', 'stLoading', 'stFail', 'stXcode'].forEach(function (sid) {
+    document.getElementById(sid).addEventListener('click', function () {
+      applyState(sid.replace('st', '').toLowerCase());
+    });
+  });
+  // 连续两次点 demo-lib 开关的第二次演示失败反馈（体验「失败不置位」）。
+  listEl.addEventListener('change', function (ev) {
+    if (ev.target && ev.target.getAttribute('aria-label') === '调试模式：demo-lib' && demoDeps[0].debug) {
+      applyState.failNext = true; // 下一次（关闭）动作演示失败回弹
+    }
+  });
+  applyState('normal');
+</script>
+</body>
+</html>
