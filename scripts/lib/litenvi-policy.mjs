@@ -9,10 +9,29 @@ import { i_BOARD_REL_DIR } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_jsRuleInstructions } from './eslint-policy.mjs';
 
-// 私有：从项目根的清单识别支持的技术栈，混合项目保留两个栈。
+// 私有：项目 package.json 的 dependencies 或 devDependencies 是否声明 typescript 依赖
+//（REQ-20261216-008）。清单声明是缺省事实源（与 litenvi 引入判定同一口径），不要求 tsconfig.json
+// 存在；清单缺失或损坏一律按未声明处理（不抛错，沿策略层的宽松读口径）。
+function f_manifestDeclaresTypeScript(projectRoot) {
+  try {
+    const packageFile = path.join(projectRoot, 'package.json');
+    if (!fs.existsSync(packageFile)) return false;
+    const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
+    const deps = { ...manifest.dependencies, ...manifest.devDependencies };
+    return Object.hasOwn(deps, 'typescript');
+  } catch {
+    return false; // 清单读取/解析失败：按未声明处理，不在提示词装配层放大故障
+  }
+}
+
+// 私有：从项目根的清单识别支持的技术栈，混合项目保留全部栈（Node → TypeScript → Swift，
+// REQ-20261216-008 起 TypeScript 参与识别：package.json 声明 typescript 依赖即并入标注）。
 function f_detectStacks(projectRoot) {
   const stacks = [];
-  if (fs.existsSync(path.join(projectRoot, 'package.json'))) stacks.push('node');
+  if (fs.existsSync(path.join(projectRoot, 'package.json'))) {
+    stacks.push('node');
+    if (f_manifestDeclaresTypeScript(projectRoot)) stacks.push('typescript');
+  }
   if (fs.existsSync(path.join(projectRoot, 'Package.swift'))
     || fs.readdirSync(projectRoot).some(name => /\.(xcodeproj|xcworkspace)$/.test(name))) stacks.push('swift');
   return stacks;
@@ -136,10 +155,17 @@ export function i_litenviInstructions(projectRoot, phase) {
   const techPaths = [];
   if (stacks.includes('node')) techPaths.push(f_skillFile(skill, 'tech/node.md'));
   if (stacks.includes('swift')) techPaths.push(f_skillFile(skill, 'tech/swift.md'));
+  // 技术栈标注（REQ-20261216-008）：TypeScript 参与标注、与 Node.js / Swift 并列互不覆盖；
+  const stackLabels = { node: 'Node.js', typescript: 'TypeScript', swift: 'Swift' };
   const lines = [
-    `litenvi 引入判定：${manualOn ? '人工指定启用 litenvi' : '项目清单符合启用条件'}（v2 模式${stacks.length ? `；技术栈：${stacks.map(s => (s === 'node' ? 'Node.js' : 'Swift')).join(' + ')}` : ''}）。`,
+    `litenvi 引入判定：${manualOn ? '人工指定启用 litenvi' : '项目清单符合启用条件'}（v2 模式${stacks.length ? `；技术栈：${stacks.map(s => stackLabels[s]).join(' + ')}` : ''}）。`,
     `执行前必须阅读并应用 ${skill} 技能：入口 ${entryPath}，已引入 litenvi 的做法见 ${v2Path}${techPaths.length ? `；技术栈文件 ${techPaths.join(' 与 ')}` : ''}。主调度须把这些路径传给每个执行者；宿主未索引技能时直接读取上述文件，不能因未出现在技能列表中而跳过。`,
   ];
+  // TypeScript 生成约定（REQ-20261216-008 SPEC-02）：识别为 TS 的项目（含混合栈）写明生成文件
+  // 扩展名口径；测试形态与目录布局沿用 tech/node.md 既有口径，不因扩展名改变。
+  if (stacks.includes('typescript')) {
+    lines.push('TypeScript 生成约定：AI 生成的源文件按 TypeScript 编写（.ts 扩展名），测试用例文件用 .test.ts 命名；测试形态与目录布局沿用 tech/node.md 既有口径，不因扩展名改变。');
+  }
   if (!stacks.length) lines.push('未识别到支持的 Node.js 或 Swift 技术栈：按技能文件完成分析与开发，不在本项目自行安装依赖；明确报告原因并请求确认，不编造库、安装结果或测试结果。');
   if (refine) lines.push(
     '分析上报核验合同（细则见技能文件）：分析只登记本单新行为的红灯用例，每例用 code-ref-js / code-ref-swift 引用块（path、method）登记，JS 用例回调具名，Swift 方法无需 Node 注册形态；护栏用例不登记；skills、commands、hooks 的内容属于可测行为，不能因纯文档而免测；领取时已有的引用块（与领取记录逐字一致）不再要求红灯，本轮新登记的照旧要求核验通过与有效断言红灯（JS 另要求 lint 通过）；确实无红灯用例用 --no-red-tests --reason 声明原因。',
