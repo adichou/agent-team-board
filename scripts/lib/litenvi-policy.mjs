@@ -77,7 +77,7 @@ export function i_litenviPartitionView(projectRoot, manualEnabled) {
 // 以「保存后的生效模式」对照「清单实际」：生效 V2 而清单未声明 = 需引入代办（add）；生效 V1
 // 而清单仍声明 = 需移除代办（remove）；一致 = 无代办（null，零创建）。草稿按检测到的技术栈
 // 写明涉及的依赖：Node 栈为 litenvi-node 与 atb-eslint-plugin（npm 最新正式版本）、Swift 栈为
-// litenvi-swift（SwiftPM 引入），混合栈两者都写明。
+// litenvi-swift 与 atb-swift-lint（SwiftPM 引入），混合栈两者都写明。
 export function i_litenviRequirementResult(projectRoot, manualEnabled) {
   const effective = i_effectiveLitenviEnabled(projectRoot, manualEnabled);
   const declared = f_litenviEnabledFromManifest(projectRoot);
@@ -90,8 +90,8 @@ export function i_litenviRequirementResult(projectRoot, manualEnabled) {
     : '';
   const swiftLine = stacks.includes('swift')
     ? (effective
-      ? 'Swift 栈：在 Package.swift 中以 SwiftPM 引入 litenvi-swift（litenvi Swift 测试门面）。'
-      : 'Swift 栈：从 Package.swift 移除 litenvi-swift 的 SwiftPM 声明。')
+      ? 'Swift 栈：在 Package.swift 中以 SwiftPM 引入 litenvi-swift（litenvi Swift 测试门面）与 atb-swift-lint（ATB Swift lint 规则库）。'
+      : 'Swift 栈：从 Package.swift 移除 litenvi-swift 与 atb-swift-lint 的 SwiftPM 声明。')
     : '';
   const stackLines = [nodeLine, swiftLine].filter(Boolean).join('')
     || (effective
