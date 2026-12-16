@@ -1697,9 +1697,11 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
     });
     f_appendRerunLog(projectRoot, logPath, rerun, failures);
   }
-  // 重跑转通过后清单为空：整轮按通过处理；swift 命令的输出不解析 TAP，按真实退出码留痕
-  //（REQ-20261215-002：失败不得凭「无失败用例清单」伪装成通过）
-  const passed = cmd.command === 'npm' ? !failures.length : r.status === 0;
+  // 整轮按通过处理的唯一形态：发起过失败用例重跑且重跑后清单清空（全部转通过）；npm 分支其余
+  // 非 0 退出一律按失败留痕——含解析不出任何 TAP 失败用例的轮次（如 pretest lint 失败，测试进程
+  // 未启动），不得凭「无失败用例清单」伪装成通过（REQ-20261215-002；BUG-20261217-013）；
+  // swift 命令的输出不解析 TAP，按真实退出码留痕。
+  const passed = cmd.command === 'npm' ? Boolean(rerun && !failures.length) : r.status === 0;
   const rerunTrace = rerun
     ? { rounds: rerun.rounds, passedOnRerun: rerun.passedOnRerun, notes: rerun.notes, stillFailed: failures.length }
     : null;
