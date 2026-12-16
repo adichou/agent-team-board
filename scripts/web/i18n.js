@@ -2309,6 +2309,8 @@ const EN_CLI = {
   '引用块': 'Code ref',
   '引用块错误：围栏内需为 JSON，path 与 method 必填且为非空字符串。': 'Code-ref error: the fence must contain JSON with non-empty "path" and "method" strings.',
   '当前用例已实际执行且通过': 'Current case was actually executed and passed',
+  // BUG-20261215-018 Swift 用例运行入口接线：整文件运行枚举不到测试方法时的服务端静态提示
+  '文件中未发现测试方法': 'No test methods found in this file',
   // REQ-20261107-001 运行全部工具栏与失败导航（按钮 / 悬停提示）
   '运行全部': 'Run all',
   '上一个失败用例': 'Previous failed case',

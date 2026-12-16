@@ -31,6 +31,22 @@ function f_projectPythonCommand(root) {
   }
 }
 
+// 私有：任务设置 testing 分区的 Swift 目标推导声明（testDirs / swiftTargets，BUG-20261215-018
+// 用例运行入口与合回验证同一读取口径）；设置不可读回空数组（目标推导沿缺省约定退化）。
+function f_projectSwiftTesting(root) {
+  try {
+    const dataDir = i_dataDirFrom(root);
+    if (!dataDir) return { testDirs: [], swiftTargets: [] };
+    const testing = i_loadTaskSettings(dataDir).testing;
+    return {
+      testDirs: Array.isArray(testing.testDirs) ? testing.testDirs : [],
+      swiftTargets: Array.isArray(testing.swiftTargets) ? testing.swiftTargets : [],
+    };
+  } catch {
+    return { testDirs: [], swiftTargets: [] };
+  }
+}
+
 function f_sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(obj));
@@ -102,9 +118,11 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
         root,
         path: body.path,
         method: body.method,
-        // REQ-20261203-001：显式「运行整个文件」操作按文件类型选运行器；Python 命令取项目声明
+        // REQ-20261203-001：显式「运行整个文件」操作按文件类型选运行器；Python 命令取项目声明；
+        // Swift 目标推导声明取任务设置 testing 分区（BUG-20261215-018）
         wholeFile: body.wholeFile === true,
         pythonCommand: f_projectPythonCommand(root),
+        ...f_projectSwiftTesting(root),
       });
       if (!result.ok) {
         f_sendJson(res, 400, { error: result.error, phase: result.phase });

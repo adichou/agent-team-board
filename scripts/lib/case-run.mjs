@@ -5,8 +5,10 @@
 // 后与实际用例名精确相等、且无 # SKIP / # TODO 指令——未匹配（仅文件级包装 ok 行）、跳过、
 // todo、模块加载失败均不构成有效通过。结果不改变条目状态，不替代全量测试。
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { i_resolveCaseRef } from './case-source.mjs';
+import { i_resolveCaseRef, i_swiftTestMethods } from './case-source.mjs';
+import { i_swiftCaseExecuted, i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
@@ -32,9 +34,12 @@ function f_unescapeTapName(text) {
 // 显式 wholeFile: true（「运行整个文件」操作）按文件类型选运行器整文件执行——`.py` 用声明的
 // Python 命令（deps.pythonCommand，缺省 python3）运行整个文件并据实判定（退出码 0 为通过，
 // 不带 JS 的 --test-name-pattern 过滤参数）；JS 用例维持原有精确单用例运行（wholeFile 不改变
-// JS 口径，精确运行严格优于整文件）。Swift 用例需要 Xcode 工程环境，此入口暂不支持。
+// JS 口径，精确运行严格优于整文件）。Swift 用例（BUG-20261215-018）复用合回验证既有装配：
+// 单跑先经引用解析定位方法（失败不执行命令），按目标推导与字面量实参执行 swift test --filter；
+// 整文件跑按文件枚举全部测试方法逐方法一条命令。
 // 运行当前用例。返回 ok:true 的结构化结果（passed 判定、退出结果、输出与命令），或 ok:false
-//（目标解析失败 / 方法无法对应 Node 用例——此时不执行任何命令）。deps 供测试注入替身。
+//（目标解析失败 / 方法无法对应 Node 用例——此时不执行任何命令）。deps 供测试注入替身
+//（testDirs / swiftTargets 为任务设置 testing 分区声明，供 Swift 目标推导）。
 export async function i_runCase({ root, path: rel, method, wholeFile = false }, deps = {}) {
   const spawnFn = deps.spawn || ((...args) => liteChildProcess.spawn(...args));
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -50,10 +55,10 @@ export async function i_runCase({ root, path: rel, method, wholeFile = false }, 
     return await f_runWholeFile({ root, abs, command: pythonCommand, args: [abs], timeoutMs, timers, spawnFn, started, method });
   }
   if (ext === '.swift') {
-    const error = wholeFile
-      ? 'Swift 用例运行需要 Xcode 工程 scheme / destination 或 SwiftPM 包，暂不支持从此入口执行'
-      : '此脚本不支持单用例运行：Swift 用例需通过 xcodebuild / swift test 运行';
-    return { ok: false, phase: 'resolve', error };
+    return await f_runSwiftCase({
+      root, rel, abs, method, wholeFile, timeoutMs, timers, spawnFn, started,
+      testDirs: deps.testDirs, swiftTargets: deps.swiftTargets,
+    });
   }
   const resolved = i_resolveCaseRef({ root, path: rel, method, lang: 'js' });
   if (!resolved.ok) return { ok: false, phase: 'resolve', error: resolved.error };
@@ -130,6 +135,93 @@ function f_runWholeFile({ root, abs, command, args, timeoutMs, timers, spawnFn, 
       timers.clear(timer);
       const passed = exitCode === 0 && spawnError == null && !timedOut;
       resolve(f_result({ passed, exitCode, signal, caseName: method, pattern: null, command: commandText, stdout, stderr, started, timedOut, spawnError }));
+    };
+    if (child.stdout && typeof child.stdout.on === 'function') child.stdout.on('data', (c) => { stdout += String(c); });
+    if (child.stderr && typeof child.stderr.on === 'function') child.stderr.on('data', (c) => { stderr += String(c); });
+    child.on('error', (e) => { spawnError = f_errText(e); finish(); });
+    child.on('close', (code, sig) => { exitCode = code; signal = sig; finish(); });
+  });
+}
+
+// 私有：Swift 用例运行（BUG-20261215-018，装配与合回验证 REQ-20261215-002 同源，不新造第二套
+// 命令形态）：单跑先经 i_resolveCaseRef(lang:'swift') 定位方法（定位失败按既有错误口径返回、
+// 不执行任何命令），再按 i_swiftTestTargetOf 推导测试目标（Package.swift 声明 → 任务设置
+// swiftTargets → testDirs → Tests/ 缺省约定）、i_swiftFilterArg 构造「目标.方法」字面量实参
+//（不加锚点、不转义正则），spawn('swift', ['test', '--filter', 实参], { cwd: 项目根 })；passed
+// 判定 = 退出码 0 且 i_swiftCaseExecuted 确认输出中有该方法 ✔/✘ 执行记录（零匹配不假通过）。
+// 整文件跑（wholeFile）沿用「运行整个文件」不依赖方法解析的既有口径，先 i_swiftTestMethods
+// 枚举文件内全部测试方法（登记检查同一识别口径），逐方法一条 swift test（与合回验证「每个
+// 登记方法一条命令」同形态），全部通过才判通过；枚举不到方法时返回明确提示、不执行命令。
+// 任一方法失败整体判失败（其余方法继续执行）；超时或 swift 启动失败（无工具链）按不通过
+// 如实返回并终止剩余方法，不伪装通过。
+async function f_runSwiftCase({ root, rel, abs, method, wholeFile, timeoutMs, timers, spawnFn, started, testDirs, swiftTargets }) {
+  let methods = [method];
+  if (wholeFile) {
+    let source = null;
+    try { source = fs.readFileSync(abs, 'utf8'); } catch {
+      return { ok: false, phase: 'resolve', error: `未找到文件：${rel}` };
+    }
+    methods = i_swiftTestMethods(source);
+    if (!methods.length) return { ok: false, phase: 'resolve', error: '文件中未发现测试方法' };
+  } else {
+    const resolved = i_resolveCaseRef({ root, path: rel, method, lang: 'swift' });
+    if (!resolved.ok) return { ok: false, phase: 'resolve', error: resolved.error };
+  }
+  const target = i_swiftTestTargetOf(rel, { root, testDirs, swiftTargets });
+  const runs = [];
+  for (const name of methods) {
+    const run = await f_spawnSwiftFilter({ root, method: name, filter: i_swiftFilterArg(target, name), timeoutMs, timers, spawnFn, started });
+    runs.push(run);
+    if (run.timedOut || run.spawnError != null) break; // 超时 / 启动失败：终止剩余方法，按不通过收口
+  }
+  const failed = runs.find((run) => !run.passed);
+  return f_result({
+    passed: runs.every((run) => run.passed),
+    exitCode: (failed ?? runs[runs.length - 1]).exitCode,
+    signal: failed ? failed.signal : null,
+    caseName: method,
+    pattern: null,
+    command: runs.map((run) => run.command).join('\n'),
+    stdout: runs.map((run) => run.stdout).join(''),
+    stderr: runs.map((run) => run.stderr).join(''),
+    started,
+    timedOut: runs.some((run) => run.timedOut),
+    spawnError: (runs.find((run) => run.spawnError != null) || {}).spawnError ?? null,
+  });
+}
+
+// 私有：单条 swift test --filter 的执行与据实判定（同步等待单条命令收口）。返回 passed、退出
+// 结果与输出；命令形态 swift test --filter <字面量>，cwd 为项目根，与合回验证同源。
+function f_spawnSwiftFilter({ root, method, filter, timeoutMs, timers, spawnFn, started }) {
+  const args = ['test', '--filter', filter];
+  const command = ['swift', ...args].join(' ');
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    let spawnError = null;
+    let exitCode = null;
+    let signal = null;
+    let done = false;
+    let child;
+    try {
+      child = spawnFn('swift', args, { cwd: root, env: f_childEnv() });
+    } catch (e) {
+      resolve({ passed: false, exitCode: null, signal: null, command, stdout: '', stderr: '', timedOut: false, spawnError: f_errText(e) });
+      return;
+    }
+    const timer = timers.set(() => {
+      timedOut = true;
+      try { child.kill('SIGKILL'); } catch (error) { console.warn(`超时终止发送失败（忽略）：${error.message}`); }
+      finish();
+    }, timeoutMs);
+    const finish = () => {
+      if (done) return;
+      done = true;
+      timers.clear(timer);
+      // 零匹配不假通过（REQ-20261215-002 SPEC-02-3 同口径）：退出码 0 但输出无该方法执行记录仍判失败
+      const executed = i_swiftCaseExecuted(`${stdout}\n${stderr}`, method);
+      resolve({ passed: exitCode === 0 && spawnError == null && !timedOut && executed, exitCode, signal, command, stdout, stderr, timedOut, spawnError });
     };
     if (child.stdout && typeof child.stdout.on === 'function') child.stdout.on('data', (c) => { stdout += String(c); });
     if (child.stderr && typeof child.stderr.on === 'function') child.stderr.on('data', (c) => { stderr += String(c); });

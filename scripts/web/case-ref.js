@@ -6,12 +6,15 @@
 // - 源码：GET /api/testing/case-source（服务端按看板当前所选项目根解析唯一方法，返回紧邻
 //   方法级注释 + 方法原文）；文件不存在/路径越界/方法缺失或不唯一/解析失败 → 块级错误卡。
 //   每次页签激活重新渲染重新读取，不使用文档缓存（代码移位后仍定位当前源码）。
-// - 运行（仅 runnable 的 JS 块）：POST /api/testing/case-run → 状态机 空闲→运行中（按钮禁用
-//   防重复）→ 通过（绿色 ✓，可再次运行）/ 失败（「错误详情」tips）。再次运行先清除上次结果；
-//   运行状态挂在各自卡片元素上，不同块/条目/项目互不串联；结果不改变条目状态。
+// - 运行（runnable 的 JS 块；解析成功的 Swift 块——BUG-20261215-018，服务端 Swift 解析只做
+//   展示切片、恒 runnable:false，单跑可运行性由本入口按语言判定；Java 块仍仅展示源码）：
+//   POST /api/testing/case-run → 状态机 空闲→运行中（按钮禁用防重复）→ 通过（绿色 ✓，可再次
+//   运行）/ 失败（「错误详情」tips）。再次运行先清除上次结果；运行状态挂在各自卡片元素上，
+//   不同块/条目/项目互不串联；结果不改变条目状态。
 // - 运行全部（页签内存在可运行 JS 卡时，工具栏挂在条目详情头部需求标题行右侧宿主，靠右
 //   对齐；页签切换由 app.js 清空宿主）：按文档顺序逐卡复用同一
-//   case-run 接口真实运行（Java/Swift 卡不参与），运行中工具栏与全部运行按钮禁用、进度
+//   case-run 接口真实运行（显式限定 JS 卡——Swift 卡有单跑按钮但不参与批量运行，BUG-20261215-018；
+//   Java 卡不参与），运行中工具栏与全部运行按钮禁用、进度
 //   逐卡推进；结果逐卡归属（与单跑同态）。完成后存在失败时显示 ↑/↓ 失败导航：按当前失败
 //   集循环跳转（wrap-around）、scrollIntoView 滚动定位并短暂高亮（cr-flash）；失败集按
 //   data-runall-result 标记实时求值（单跑复跑后导航随之自愈），全部通过时导航隐藏。页签
@@ -111,7 +114,7 @@ function f_buildCard(pre, lang, ref, opts, entries, onSettle) {
   head.appendChild(acts);
   card.appendChild(head);
   pre.replaceWith(card);
-  const entry = { card, runBtn: null, runFileBtn: null, state, ref };
+  const entry = { card, lang, runBtn: null, runFileBtn: null, state, ref };
   // REQ-20261203-001 显式「运行整个文件」操作：不依赖方法源码解析（源码解析失败也可用），
   // 请求带 wholeFile: true 由服务端按文件类型选运行器整文件运行。
   const runFileBtn = f_el('button', 'btn small cr-runfile');
@@ -126,7 +129,9 @@ function f_buildCard(pre, lang, ref, opts, entries, onSettle) {
     if (!r.ok) throw new Error(body.error || `${r.status}`);
     if (!card.isConnected) return;
     card.appendChild(f_codeBlock(body.code || '', lang));
-    if (body.runnable === true && lang === 'js') {
+    // BUG-20261215-018：Swift 卡源码解析成功后同样挂「运行」按钮（服务端 Swift 解析只负责展示
+    // 切片、恒 runnable:false，单跑可运行性按语言在此判定）；JS 卡仍要求具名用例（runnable）；Java 卡不挂。
+    if ((lang === 'js' && body.runnable === true) || lang === 'swift') {
       const runBtn = f_el('button', 'btn small cr-run');
       runBtn.type = 'button';
       runBtn.textContent = f_t99('运行');
@@ -297,7 +302,7 @@ function f_buildToolbar(container, runnableEntries, opts) {
 // 推进。页签重渲染（工具栏被摘除）即中止剩余循环，不再请求也不回写界面。
 async function f_startRunAll(ctx, entries, opts) {
   if (ctx.running) return;
-  const live = entries.filter((e) => e.card.isConnected && e.runBtn);
+  const live = entries.filter((e) => e.card.isConnected && e.runBtn && e.lang === 'js'); // 运行全部显式限定 JS 卡（EXPECT-06，Swift 卡不参与）
   if (!live.length) return;
   ctx.running = true;
   for (const e of live) {
@@ -471,7 +476,7 @@ function f_openTips(card) {
     pre.textContent = text || f_t99('（无）');
     bodyEl.appendChild(pre);
   };
-  sec(f_t99('断言失败说明'), run.error);
+  sec(f_t99('断言失败说明'), f_t99(run.error || '')); // 服务端静态提示（如「文件中未发现测试方法」）经词典现译（BUG-20261215-018）
   sec(f_t99('错误堆栈'), run.stderr);
   sec(f_t99('标准输出 / 错误输出'), run.stdout);
   box.appendChild(bodyEl);
@@ -491,7 +496,7 @@ function f_enhance(container, opts = {}) {
     pending -= 1;
     if (pending === 0 && !settled) {
       settled = true;
-      f_buildToolbar(container, entries.filter((e) => e.runBtn), opts); // 存在可运行 JS 卡才显示工具栏
+      f_buildToolbar(container, entries.filter((e) => e.runBtn && e.lang === 'js'), opts); // 存在可运行 JS 卡才显示工具栏（Swift 卡有单跑但不参与批量，BUG-20261215-018）
     }
   };
   for (const code of Array.from(container.querySelectorAll('pre > code'))) {
