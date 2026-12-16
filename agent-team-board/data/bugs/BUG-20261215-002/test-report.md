@@ -40,8 +40,22 @@ ok 1 - SC-14 分析技能写明 Bug 条目对应 EXPECT 预期行为的标记写
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:02:57.296Z · /Users/adichou/Documents/src/agent-team-board · 5b4509ce042d8d36bcfe3fc72b8c275fcfce3903 · `node --test --test-name-pattern ^(?:BUG 对应 EXPECT 与 SC 完成成功|BUG 对应引用预期编号落空完成被拒|BUG 对应引用用例编号落空完成被拒|BUG 缺预期编号按 EXPECT 写法提示)$ scripts/tests/bin/tasks/refine-scenario-gate-bug-20261215-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - BUG 对应 EXPECT 与 SC 完成成功
+ok 2 - BUG 对应引用预期编号落空完成被拒
+ok 3 - BUG 对应引用用例编号落空完成被拒
+ok 4 - BUG 缺预期编号按 EXPECT 写法提示
+````
+
+- 2026-12-16T00:02:57.699Z · /Users/adichou/Documents/src/agent-team-board · 5b4509ce042d8d36bcfe3fc72b8c275fcfce3903 · `node --test --test-name-pattern ^(?:SC-14 分析技能写明 Bug 条目对应 EXPECT 预期行为的标记写法)$ scripts/tests/config/atb-refine.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-14 分析技能写明 Bug 条目对应 EXPECT 预期行为的标记写法
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-002/1797379277376-1dbc777f`。
