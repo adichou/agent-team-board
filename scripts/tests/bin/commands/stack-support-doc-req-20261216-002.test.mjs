@@ -6,6 +6,10 @@
 // 原文断言；AGENTS.md 与条目目录文档不入包，从仓库工作区读取（根第一层文档差异由收口带回看板
 // 目录保持未提交，工作区始终可见）。环境边界走 litenvi-node 的 lite 门面；不修改任何业务文件。
 // 开发阶段新增用例（REQ-20261216-002 为文档单，分析未登记红灯）：写出即绿，已同步登记条目 test-cases.md。
+// BUG-20261217-006 修订（分析轮）：SC-06/SC-07/SC-08 原本断言指南正文出现完整单号（REQ-20261216-009 /
+// REQ-20261216-012 / BUG-20261215-015/016/017），与打包门禁冲突——指南随 npm 包分发，打包 skills 文档
+// 不得出现完整单号（SC-PACK-01，BUG-20261212-009）与 ut-swift 引用（swift-tech-refs SC-03）。修订后
+// 改为断言教训与跟踪指向的内容本身保留，不再要求单号出现；来源单号保留在仓库侧条目文档（不入包）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -166,7 +170,8 @@ test('SC-05 指南给出 TS、Java、Swift 现状差距', function testStackSupp
  * 场景：SC-06 指南以 TS 说明测试目录与运行器的区别（SPEC-01-4a）。
  * 输入：【文件】真实发布清单；【命令】模拟 npm pack。
  * 预期：写明测试目录仅声明文件范围、当前关联复验没有 .ts 运行分支、单用例执行未自动加载 tsx、
- * 全量可用项目脚本 node --import tsx --test；按环节列支持状态并引用 REQ-20261216-009（仓库文件存在）。
+ * 全量可用项目脚本 node --import tsx --test；按环节列支持状态，写明 TypeScript 执行链路由后续
+ * 条目跟踪（BUG-20261217-006：指南随包分发不得出现完整单号，跟踪指向改为不带单号的说法）。
  * 单号：REQ-20261216-002
  */
 test('SC-06 指南以 TS 说明测试目录与运行器的区别', function testStackSupportExplainsTsDirectoryVsRunner(t) {
@@ -186,16 +191,17 @@ test('SC-06 指南以 TS 说明测试目录与运行器的区别', function test
     assert.ok(doc.includes(phase), `TS 支持状态应覆盖环节「${phase}」`);
   }
 
-  // 预期 4：引用 REQ-20261216-009 跟踪，且该条目 README 在仓库存在（链接不悬空）。
-  assert.match(doc, /REQ-20261216-009/, '指南应引用 REQ-20261216-009 跟踪 TypeScript 执行链路');
-  assert.ok(liteFs.existsSync(`${f_ROOT}agent-team-board/data/requirements/REQ-20261216-009/README.md`), 'REQ-20261216-009 的 README 应在仓库存在');
+  // 预期 4：写明 TypeScript 执行链路由后续条目跟踪（BUG-20261217-006：指南随包分发、不得出现
+  // 完整单号，跟踪指向改为不带单号的说法），且该跟踪条目 README 在仓库存在（指向不悬空）。
+  assert.match(doc, /TypeScript 执行链路/, '指南应写明 TypeScript 执行链路由后续条目跟踪');
+  assert.ok(liteFs.existsSync(`${f_ROOT}agent-team-board/data/requirements/REQ-20261216-009/README.md`), 'TypeScript 执行链路的跟踪条目 README 应在仓库存在');
 });
 
 /**
  * 场景：SC-07 指南提供 Swift 测试场景清单（SPEC-01-5）。
  * 输入：【文件】真实发布清单；【命令】模拟 npm pack。
- * 预期：逐项记录 Swift 七类场景的当前执行命令与覆盖率支持情况，并引用 REQ-20261216-012
- * （仓库文件存在）。
+ * 预期：逐项记录 Swift 七类场景的当前执行命令与覆盖率支持情况，写明 Swift 全链路由后续条目
+ * 跟踪（BUG-20261217-006：指南随包分发不得出现完整单号，跟踪指向改为不带单号的说法）。
  * 单号：REQ-20261216-002
  */
 test('SC-07 指南提供 Swift 测试场景清单', function testStackSupportHasSwiftScenarioChecklist(t) {
@@ -207,26 +213,28 @@ test('SC-07 指南提供 Swift 测试场景清单', function testStackSupportHas
     assert.ok(doc.includes(scene), `Swift 场景清单应含「${scene}」`);
   }
 
-  // 预期 2：引用 REQ-20261216-012 跟踪全链路，且该条目 README 在仓库存在。
-  assert.match(doc, /REQ-20261216-012/, '场景清单应引用 REQ-20261216-012 跟踪全链路接入');
-  assert.ok(liteFs.existsSync(`${f_ROOT}agent-team-board/data/requirements/REQ-20261216-012/README.md`), 'REQ-20261216-012 的 README 应在仓库存在');
+  // 预期 2：写明 Swift 全链路由后续条目跟踪（BUG-20261217-006：指南随包分发、不得出现完整
+  // 单号，跟踪指向改为不带单号的说法），且该跟踪条目 README 在仓库存在（指向不悬空）。
+  assert.match(doc, /Swift 全链路/, '场景清单应写明 Swift 全链路由后续条目跟踪');
+  assert.ok(liteFs.existsSync(`${f_ROOT}agent-team-board/data/requirements/REQ-20261216-012/README.md`), 'Swift 全链路的跟踪条目 README 应在仓库存在');
 });
 
 /**
  * 场景：SC-08 指南沉淀 Swift 接入的三个教训（SPEC-01-6）。
  * 输入：【文件】真实发布清单；【命令】模拟 npm pack。
- * 预期：写明先用真实工具链核对命令语义（BUG-20261215-015）、清单解析别用宽正则（BUG-20261215-017）、
- * 技能里别引用没随插件分发的技能（BUG-20261215-016）。
+ * 预期：三条教训的教训内容保留——先用真实工具链核对命令语义、清单解析别用宽正则、技能里别引用
+ * 没随插件分发的技能；教训不再以完整单号标注（BUG-20261217-006：指南随包分发不得出现完整单号）。
  * 单号：REQ-20261216-002
  */
 test('SC-08 指南沉淀 Swift 接入教训', function testStackSupportRecordsSwiftLessons(t) {
   // 输入：包内技术栈接入指南正文。
   const { doc } = f_pack(t);
 
-  // 预期：三条教训与对应 Bug 编号齐全。
-  assert.match(doc, /真实工具链[\s\S]{0,200}BUG-20261215-015/, '教训一应写明先用真实工具链核对命令语义（BUG-20261215-015）');
-  assert.match(doc, /宽正则[\s\S]{0,200}BUG-20261215-017/, '教训二应写明清单解析别用宽正则（BUG-20261215-017）');
-  assert.match(doc, /没随插件分发[\s\S]{0,200}BUG-20261215-016/, '教训三应写明不引用未随插件分发的技能（BUG-20261215-016）');
+  // 预期：三条教训的教训内容齐全（BUG-20261217-006：教训不再以完整单号标注，改为不带单号的
+  // 说法，教训事实本身不得丢失；来源单号保留在仓库侧条目文档）。
+  assert.match(doc, /先用真实工具链核对命令语义/, '教训一应保留「先用真实工具链核对命令语义」的教训');
+  assert.match(doc, /清单解析别用宽正则/, '教训二应保留「清单解析别用宽正则」的教训');
+  assert.match(doc, /技能里别引用没随插件分发的技能/, '教训三应保留「技能里别引用没随插件分发的技能」的教训');
 });
 
 /**
