@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261215-004 发布模块界面演示</title>
+<style>
+  :root { --bd:#d9dce3; --muted:#6b7280; --red:#c2372c; --green:#1a7f37; --bg:#f6f7f9; --blue:#2563eb; }
+  * { box-sizing:border-box; }
+  body { font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; margin:0; background:var(--bg); color:#1f2328; }
+  header { background:#fff; border-bottom:1px solid var(--bd); padding:12px 20px; }
+  header h1 { font-size:16px; margin:0 0 4px; }
+  header p { margin:0; color:var(--muted); font-size:12px; }
+  main { max-width:960px; margin:16px auto; padding:0 16px 40px; }
+  .note { background:#fff8e6; border:1px solid #eedc9a; border-radius:6px; padding:8px 12px; font-size:12px; color:#7a5b00; margin-bottom:14px; }
+  /* 版本页签行 */
+  .ver-tabs { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+  .ver-tab { border:1px solid var(--bd); background:#fff; border-radius:6px 6px 0 0; padding:6px 14px; cursor:pointer; font-size:13px; }
+  .ver-tab.active { border-bottom-color:transparent; font-weight:600; background:#fff; box-shadow:0 -2px 0 var(--blue) inset; }
+  .ver-tab .released { color:var(--green); font-size:12px; margin-left:6px; }
+  .ver-new { margin-left:auto; }
+  button.btn { border:1px solid var(--bd); background:#fff; border-radius:6px; padding:6px 14px; cursor:pointer; font-size:13px; }
+  button.btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  button.btn:disabled { opacity:.5; cursor:not-allowed; }
+  input.vno { border:1px solid var(--bd); border-radius:6px; padding:6px 10px; width:120px; font-size:13px; }
+  /* 面板骨架 */
+  .panel { background:#fff; border:1px solid var(--bd); border-radius:0 8px 8px 8px; padding:16px 20px 24px; min-height:420px; }
+  .step-tabs { display:flex; gap:4px; border-bottom:1px solid var(--bd); margin:-16px -20px 16px; padding:0 12px; background:#fbfbfc; border-radius:0 8px 0 0; }
+  .step-tab { border:none; background:none; padding:10px 14px; cursor:pointer; font-size:13px; color:var(--muted); border-bottom:2px solid transparent; }
+  .step-tab.active { color:#1f2328; font-weight:600; border-bottom-color:var(--blue); }
+  h3 { font-size:14px; margin:18px 0 8px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  td, th { border-top:1px solid var(--bd); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:500; width:130px; }
+  .stability-unstable { color:var(--red); font-weight:600; }
+  .stability-stable { color:var(--green); font-weight:600; }
+  .changelog { border:1px solid var(--bd); border-radius:6px; padding:10px 14px; background:#fbfbfc; }
+  .changelog.empty { color:var(--muted); }
+  .muted { color:var(--muted); }
+  .small { font-size:12px; }
+  /* 清单对比 */
+  .diff-group { margin-bottom:14px; }
+  .diff-row { display:flex; gap:10px; padding:5px 8px; cursor:pointer; border-radius:4px; align-items:baseline; }
+  .diff-row:hover { background:#f0f4ff; }
+  .diff-row .badge { font-weight:700; width:16px; display:inline-block; }
+  .badge.M { color:var(--blue); } .badge.A { color:var(--green); } .badge.D { color:var(--red); }
+  .diff-detail { border:1px solid var(--bd); border-radius:6px; background:#fafafa; padding:8px 12px; margin:4px 0 10px 26px; font-family:ui-monospace,Menlo,monospace; font-size:12px; white-space:pre-wrap; }
+  .diff-detail .add { color:var(--green); display:block; }
+  .diff-detail .del { color:var(--red); display:block; }
+  /* 发布 */
+  .steps { list-style:none; margin:10px 0; padding:0; }
+  .steps li { display:flex; gap:10px; padding:6px 8px; border-top:1px solid var(--bd); align-items:baseline; font-size:13px; }
+  .steps .icon { width:18px; text-align:center; }
+  .steps .status { margin-left:auto; color:var(--muted); font-size:12px; }
+  .steps li.failed .status { color:var(--red); font-weight:600; }
+  .steps li.done .status { color:var(--green); }
+  .steps li.running .status { color:var(--blue); }
+  /* 需求和 Bug */
+  .item-row { display:flex; gap:10px; padding:7px 8px; border-top:1px solid var(--bd); font-size:13px; }
+  .item-row .tag { background:#eef2f7; border-radius:4px; padding:0 6px; font-size:12px; color:var(--muted); }
+  /* 演示控制 */
+  .demo-bar { border-top:1px dashed var(--bd); margin-top:20px; padding-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .demo-bar .tip { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>REQ-20261215-004 · 发布模块界面演示（ui-demo）</h1>
+  <p>演示目标形态：版本计划按版本号组织、稳定性驱动发布检查、清单对比后一键发布。纯静态演示，数据为示例，不代表已实现。</p>
+</header>
+<main>
+  <div class="note">演示说明：下方「演示控制」可以切换示例事实（条目状态、CHANGELOG 是否有该版本号、发布检查是否通过），按钮均可点击，用于对照规格的交互与状态反馈。</div>
+
+  <div class="ver-tabs" id="verTabs"></div>
+  <div class="panel">
+    <div class="step-tabs" id="stepTabs"></div>
+    <div id="paneInfo"></div>
+    <div id="paneDiff" style="display:none"></div>
+    <div id="paneRelease" style="display:none"></div>
+    <div id="paneItems" style="display:none"></div>
+  </div>
+
+  <div class="demo-bar" id="demoBar">
+    <span class="tip">演示控制：</span>
+    <button class="btn" id="toggleActive">条目状态：有进行中（未稳定）</button>
+    <button class="btn" id="toggleChangelog">CHANGELOG：有 2.0.2 段</button>
+    <button class="btn" id="toggleCheck">演示口径：版本号已写入 dev</button>
+  </div>
+</main>
+
+<script>
+"use strict";
+// ---------- 示例数据 ----------
+const versions = [
+  { id: "BLD-20261211-001", version: "2.0.1", released: true, createdAt: "2026-12-11 10:20", status: "已发布" },
+  { id: "BLD-20261215-002", version: "2.0.2", released: false, createdAt: "2026-12-15 09:05", status: "计划中" },
+];
+const state = { verIdx: 1, step: "info", activeItems: true, hasChangelog: true, versionWritten: true, run: null, timer: null };
+const STEP_TABS = [["info", "基本信息"], ["diff", "清单对比"], ["release", "发布"], ["items", "需求和 Bug"]];
+// 十三步动作清单（SPEC-21）
+const STEPS = [
+  ["version-check", "检查版本号已写入 dev"],
+  ["deps-check", "检查依赖库版本已发布到包仓库"],
+  ["remote-version", "检查项目版本号与远端无冲突"],
+  ["dev-clean", "检查 dev 是干净的"],
+  ["dev-test", "dev 分支全量测试（失败用例自动重跑一次）"],
+  ["dev-pack", "dev 本地打包（成功后删除产物）"],
+  ["merge", "合并 dev 到 main（合并前再核对 dev 干净）"],
+  ["main-test", "main 分支全量测试（失败用例自动重跑一次）"],
+  ["main-pack", "main 本地打包（保留产物）"],
+  ["tag", "给 main 打版本标签 v2.0.2"],
+  ["push", "推送 dev、main 与版本标签"],
+  ["released", "版本计划置为已发布"],
+  ["publish", "发布到上架目标（npm / App Store）"],
+];
+const CHANGELOG_202 = "## 2.0.2 发布模块整体流程优化\n\n- 版本计划只填版本号，范围自动为当前已合入条目。\n- 版本稳定性和发布检查需求由条目状态变化驱动。\n- 清单对比后一键发布，失败即停、从失败步骤重试。";
+const DIFF = {
+  config: [
+    { path: "package.json", type: "M", diff: "+  \"version\": \"2.0.2\"\n-  \"version\": \"2.0.1\"" },
+    { path: ".zcode-plugin/plugin.json", type: "M", diff: "+  \"version\": \"2.0.2\"\n-  \"version\": \"2.0.1\"" },
+  ],
+  api: [
+    { path: "scripts/atb-merge.mjs", type: "A", diff: "+ export async function i_mergeDevToMain(options) {" },
+    { path: "API-bin.md", type: "M", diff: "+ atb release --version 2.0.2   # 一键发布" },
+  ],
+  docs: [
+    { path: "README.md", type: "M", diff: "+ ## 一键发布\n+ 点「发布」后按十三个步骤执行。" },
+    { path: "CHANGELOG.md", type: "M", diff: "+ ## 2.0.2 发布模块整体流程优化" },
+    { path: "GUIDE.md", type: "A", diff: "+ ### 第一次发布" },
+    { path: "skills/atb-req/SKILL.md", type: "M", diff: "+ 待测试条目由发布流程自动完成。" },
+  ],
+};
+const ITEMS = [
+  { id: "REQ-20261210-003", title: "发布候选改为「待测试中已合入」", kind: "需求" },
+  { id: "REQ-20261212-005", title: "main 全量测试通过后再写回版本号", kind: "需求" },
+  { id: "BUG-20261215-012", title: "版本号写回要覆盖插件清单", kind: "Bug" },
+];
+
+// ---------- 渲染 ----------
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c])); }
+
+function renderVerTabs() {
+  const el = document.getElementById("verTabs");
+  el.innerHTML = versions.map((v, i) =>
+    `<button class="ver-tab${i === state.verIdx ? " active" : ""}" data-ver="${i}">${esc(v.id)} · ${esc(v.version)}${v.released ? '<span class="released">已发布</span>' : ""}</button>`).join("")
+    + `<span class="ver-new"><input class="vno" id="newVersionNo" placeholder="只填版本号，如 2.0.3"> <button class="btn primary" id="newVersionBtn">＋ 新建版本计划</button></span>`;
+  el.querySelectorAll("[data-ver]").forEach((b) => b.addEventListener("click", () => { state.verIdx = Number(b.dataset.ver); renderAll(); }));
+  document.getElementById("newVersionBtn").addEventListener("click", () => {
+    const no = document.getElementById("newVersionNo").value.trim() || "2.0.3";
+    versions.push({ id: `BLD-20261215-00${versions.length + 1}`, version: no, released: false, createdAt: "2026-12-16 10:00", status: "计划中" });
+    state.verIdx = versions.length - 1; renderAll();
+  });
+}
+
+function renderStepTabs() {
+  const el = document.getElementById("stepTabs");
+  el.innerHTML = STEP_TABS.map(([key, label]) =>
+    `<button class="step-tab${state.step === key ? " active" : ""}" data-step="${key}">${esc(label)}</button>`).join("");
+  el.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => { state.step = b.dataset.step; renderAll(); }));
+}
+
+function stabilityOf() { return state.activeItems ? "unstable" : "stable"; }
+
+function renderInfo() {
+  const v = versions[state.verIdx];
+  const stable = stabilityOf();
+  const changelog = v.released || state.hasChangelog
+    ? `<div class="changelog">${esc(CHANGELOG_202).replace(/\n/g, "<br>")}</div>`
+    : '<div class="changelog empty">变更记录尚未生成</div>';
+  document.getElementById("paneInfo").innerHTML = `
+    <h3>基本信息</h3>
+    <table>
+      <tr><th>创建时间</th><td>${esc(v.createdAt)}</td></tr>
+      <tr><th>版本计划状态</th><td>${esc(v.status)}${v.released ? "（随发布成功自动置为已发布）" : ""}</td></tr>
+      <tr><th>版本稳定性</th><td><span class="${stable === "unstable" ? "stability-unstable" : "stability-stable"}">● ${stable === "unstable" ? "版本未稳定，不建议发布" : "版本稳定，可以准备发布"}</span>
+        <div class="muted small">由条目状态变化驱动判定：有需求或 Bug 处于已接受 / 已计划 / 开发中即未稳定；待接受、已合入、已完成不计入。</div></td></tr>
+    </table>
+    <h3>变更记录（来自 CHANGELOG.md · ${esc(v.version)}）</h3>
+    ${changelog}
+    <p class="muted small">变更记录只做引用展示，不提供编辑；每经历一段「未稳定 → 稳定」，系统自动创建一条「${esc(v.version)} 发布检查第 X 次」需求（示例见「需求和 Bug」页签）。</p>`;
+}
+
+function renderDiff() {
+  const rows = (group) => {
+    if (!group.length) return '<div class="muted small" style="padding:4px 8px">无变更</div>';
+    return group.map((row, i) => `
+      <div class="diff-row" data-diff="${group === DIFF.config ? "c" : group === DIFF.api ? "a" : "d"}.${i}">
+        <span class="badge ${esc(row.type)}">${esc(row.type)}</span><span>${esc(row.path)}</span>
+      </div>${row.open ? `<div class="diff-detail">${row.diff.split("\n").map((l) => `<span class="${l.startsWith("+") ? "add" : "del"}">${esc(l)}</span>`).join("")}</div>` : ""}`).join("");
+  };
+  document.getElementById("paneDiff").innerHTML = `
+    <h3>清单对比 <span class="muted small">（以 main 为基准，只列随本次构建发布的文件；源码内部改动不在此列）</span></h3>
+    <div class="diff-group"><strong>配置变更（${DIFF.config.length}）</strong>${rows(DIFF.config)}</div>
+    <div class="diff-group"><strong>公开接口变更（${DIFF.api.length}）</strong>${rows(DIFF.api)}</div>
+    <div class="diff-group"><strong>产品文档变更（${DIFF.docs.length}）</strong>${rows(DIFF.docs)}</div>
+    <p class="muted small">点任意一行，在面板内直接展开内容差异（不弹层）。</p>`;
+  document.querySelectorAll("[data-diff]").forEach((elRow) => elRow.addEventListener("click", () => {
+    const [g, i] = elRow.dataset.diff.split(".");
+    const list = g === "c" ? DIFF.config : g === "a" ? DIFF.api : DIFF.docs;
+    list[i].open = !list[i].open; renderDiff();
+  }));
+}
+
+function renderRelease() {
+  const v = versions[state.verIdx];
+  const stable = stabilityOf();
+  const run = state.run;
+  const statuses = run ? run.statuses : {};
+  const rows = STEPS.map(([key, label], i) => {
+    const st = statuses[key] || "待执行";
+    const cls = st === "已完成" ? "done" : st === "失败" ? "failed" : st === "进行中" ? "running" : "";
+    return `<li class="${cls}"><span class="icon">${st === "已完成" ? "✓" : st === "失败" ? "✕" : st === "进行中" ? "…" : "○"}</span>
+      <span>第 ${i + 1} 步 ${esc(label)}</span><span class="status">${esc(st)}${st === "失败" && run?.error ? `：${esc(run.error)}` : ""}</span></li>`;
+  }).join("");
+  document.getElementById("paneRelease").innerHTML = `
+    <h3>发布 <span class="muted small">（四项检查是动作清单的前四步；任一步失败即停，重试从失败步骤继续）</span></h3>
+    <p><button class="btn primary" id="publishBtn">发布</button>
+      ${run && run.statuses.released !== "已完成" ? ' <button class="btn" id="retryBtn">从失败步骤重试</button>' : ""}
+      ${v.released ? '<span class="stability-stable">已发布</span>' : ""}</p>
+    <ul class="steps">${rows}</ul>
+    <p class="muted small">演示口径：${state.versionWritten ? "版本号已写入 dev（第 1 步通过）" : "版本号未写入 dev（第 1 步失败即停）"}。dev 打包成功后产物删除，main 打包产物保留并随标签推送。</p>`;
+  document.getElementById("publishBtn").addEventListener("click", startRun);
+  const retry = document.getElementById("retryBtn");
+  if (retry) retry.addEventListener("click", () => startRun(true));
+}
+
+function renderItems() {
+  const v = versions[state.verIdx];
+  const list = v.released
+    ? ITEMS
+    : ITEMS.concat(state.activeItems ? [] : [{ id: "REQ-20261215-010", title: "1.0.1 发布检查第 1 次", kind: "需求（系统生成）" }]);
+  document.getElementById("paneItems").innerHTML = `
+    <h3>需求和 Bug <span class="muted small">（${v.released ? "已发布：读版本计划目录 items.json" : "未发布：自动读取当前已合入条目"}；不需要手动选择）</span></h3>
+    ${list.map((it) => `<div class="item-row"><span class="tag">${esc(it.kind)}</span><strong>${esc(it.id)}</strong><span>${esc(it.title)}</span></div>`).join("")}
+    <p class="muted small">发布检查需求由系统在版本从不稳定变稳定时自动创建，说明里写明第几次、依据的条目或 Bug、文档清单与处理结论。</p>`;
+}
+
+function renderAll() {
+  renderVerTabs(); renderStepTabs();
+  for (const [key, id] of [["info", "paneInfo"], ["diff", "paneDiff"], ["release", "paneRelease"], ["items", "paneItems"]]) {
+    document.getElementById(id).style.display = state.step === key ? "" : "none";
+  }
+  renderInfo(); renderDiff(); renderRelease(); renderItems();
+}
+
+// ---------- 演示动作 ----------
+function startRun(isRetry) {
+  if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+  const statuses = isRetry && state.run ? { ...state.run.statuses } : {};
+  // 重试：已成功的步骤不重做
+  if (!isRetry) for (const [key] of STEPS) statuses[key] = "待执行";
+  state.run = { statuses, error: null };
+  const failAt = state.versionWritten ? null : "version-check";
+  let i = 0;
+  const tick = () => {
+    const keys = STEPS.map(([key]) => key);
+    // 找到下一个未完成步
+    while (i < keys.length && statuses[keys[i]] === "已完成") i += 1;
+    if (i >= keys.length) { state.timer = null; renderAll(); return; }
+    const key = keys[i];
+    if (key === failAt) {
+      statuses[key] = "失败"; state.run.error = "package.json 还是 1.2.2，版本号尚未写入 dev（由发布检查需求提前写入）";
+      state.timer = null; renderAll(); return;
+    }
+    statuses[key] = "进行中"; renderAll();
+    state.timer = setTimeout(() => {
+      statuses[key] = key === "publish" && !state.versionWritten ? "跳过" : "已完成";
+      tick();
+    }, 420);
+  };
+  tick();
+}
+
+// ---------- 演示控制 ----------
+document.getElementById("toggleActive").addEventListener("click", (e) => {
+  state.activeItems = !state.activeItems;
+  e.target.textContent = state.activeItems ? "条目状态：有进行中（未稳定）" : "条目状态：全部稳定";
+  renderAll();
+});
+document.getElementById("toggleChangelog").addEventListener("click", (e) => {
+  state.hasChangelog = !state.hasChangelog;
+  e.target.textContent = state.hasChangelog ? "CHANGELOG：有 2.0.2 段" : "CHANGELOG：无该版本号";
+  renderAll();
+});
+document.getElementById("toggleCheck").addEventListener("click", (e) => {
+  state.versionWritten = !state.versionWritten;
+  e.target.textContent = state.versionWritten ? "演示口径：版本号已写入 dev" : "演示口径：版本号未写入 dev";
+  renderAll();
+});
+
+renderAll();
+</script>
+</body>
+</html>
