@@ -196,11 +196,12 @@ test('SC-01 重跑轮耗时覆盖整轮', async function test_SC_01_rerun_round_
 });
 
 /**
- * 场景：重跑转通过的一轮（终态 ok、不提 Bug）——整轮耗时同样要覆盖重跑段。
+ * 场景：重跑转通过的一轮（终态 ok，REQ-20261215-001 起自动登记 1 条转通过 Bug）——整轮耗时同样要覆盖重跑段。
  * 输入：【命令】npm 替身挂起全量（失败 TAP）、重跑替身第一轮返回通过 TAP；【时钟】全量 10 分 +
  * 重跑 5 分（先于每轮 10 分钟虚拟超时放行，BUG-20261204-006 口径）。
- * 预期：status ok、rerun.rounds=1、无 Bug；终态 durationMs ≈ finishedAt − startedAt（±1 秒）＝900000ms。
- * 单号 BUG-20261204-007（EXPECT-01，ok 终态分支）。
+ * 预期：status ok、rerun.rounds=1、自动登记 1 条转通过 Bug 且正文带「- 转通过用例」登记行；
+ * 终态 durationMs ≈ finishedAt − startedAt（±1 秒）＝900000ms。
+ * 单号 BUG-20261204-007（EXPECT-01，ok 终态分支）；BUG-20261216-006（登记口径随 REQ-20261215-001 修订）。
  * 缺陷形态（修复前）：durationMs 只含全量段（600000ms ≠ 整轮 900000ms）；本单修复实现落地后应转绿。 */
 test('SC-02 重跑转通过轮耗时覆盖整轮', async function test_SC_02_rerun_passed_covers_whole_duration(t) {
   await f_mockClock(t);
@@ -225,7 +226,10 @@ test('SC-02 重跑转通过轮耗时覆盖整轮', async function test_SC_02_rer
 
   const run = f_runById(f, runId);
   assert.equal(run.rerun.rounds, 1, '场景前提：应有一轮重跑');
-  assert.equal(f_bugDirs(f).length, 0, '场景前提：重跑转通过不提 Bug');
+  // BUG-20261216-006 修订：重跑转通过也是真实偶发失败，自动登记 1 条待接受 Bug（原「转通过不提
+  // Bug」断言与 REQ-20261215-001 SPEC-01 冲突，随其实现转绿）
+  assert.equal(f_bugDirs(f).length, 1, `重跑转通过后应自动登记 1 条 Bug（REQ-20261215-001）：${f_bugDirs(f).join(',')}`);
+  assert.match(f.environment.fs.readTextFile(`${f_BUGS_DIR}/${f_bugDirs(f)[0]}/README.md`), /- 转通过用例：SC-B-01 无法归属的失败用例/, 'Bug 正文应有「- 转通过用例」登记行记录转通过用例名');
   const wholeMs = Date.parse(run.finishedAt) - Date.parse(run.startedAt);
   assert.equal(wholeMs, f_FULL_MS + f_RERUN_MS, `整轮时长应为全量 10 分 + 重跑 5 分：${wholeMs}`);
   assert.ok(Math.abs((run.durationMs ?? -1) - wholeMs) <= 1000,

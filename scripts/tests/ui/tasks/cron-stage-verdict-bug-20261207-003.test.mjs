@@ -326,10 +326,11 @@ test('SC-02 通过与失败的已结束运行在摘要卡与历史展开里呈�
  * 失败重跑行。
  * 输入：【文件】一条启用的定时任务；【命令】npm 替身退出码 1、含一条失败的 TAP；重跑闸门放行为
  * 通过的 TAP；【界面】任务行「立即运行」→ 刷新 → 顶栏「全局」。
- * 预期：账本 rerun 记 passed-after-rerun、summary 记 passed（口径不变），不自动提 Bug；界面
- * 失败重跑行「重跑后通过」、第四行「本轮结论 通过」（绿色），结论与重跑结果读起来一致，不得出现
+ * 预期：账本 rerun 记 passed-after-rerun、summary 记 passed（口径不变），REQ-20261215-001 起整轮
+ * 按通过收尾时自动登记 1 条转通过 Bug（BUG-20261216-006 修订，原「不提 Bug」断言随该单实现转绿）；
+ * 界面失败重跑行「重跑后通过」、第四行「本轮结论 通过」（绿色），结论与重跑结果读起来一致，不得出现
  * 「失败」等矛盾结论。
- * 单号：BUG-20261207-003（EXPECT-03）。
+ * 单号：BUG-20261207-003（EXPECT-03）；BUG-20261216-006（登记口径修订）。
  * 当前结果：统一口径已随 REQ-20261204-001 修订开发轮落在 dev（a34dee92），本用例对当前实现为
  * 绿灯（2026-12-07 实测）；停放工作区基点早于该提交时同断言为红灯。 */
 test('SC-03 重跑后通过时结论行与重跑结果读起来一致', async function testRerunPassedVerdictStaysConsistent(t) {
@@ -351,10 +352,13 @@ test('SC-03 重跑后通过时结论行与重跑结果读起来一致', async fu
   await expect.poll(() => rerun.calls.length, { message: '等待重跑调用（装配等待）' }).toBe(1);
   rerun.gates[0].resolve({ status: 0, stdout: ['TAP version 13', `ok 1 - ${name}`, '# tests 1', '# pass 1', '# fail 0', ''].join('\n'), stderr: '' });
   await expect.poll(() => f_runs(f)[0]?.status, { message: '等待运行结束（装配等待）' }).toBe('ok');
-  // 独立最终事实：账本口径不变——重跑后通过、整轮通过，不提 Bug
+  // 独立最终事实：账本口径不变——重跑后通过、整轮通过；REQ-20261215-001 起转通过自动登记 1 条
+  // 待接受 Bug（BUG-20261216-006 修订：原「重跑后通过不提 Bug」断言与该单 SPEC-01 冲突，随其实现转绿）
   assert.equal(f_stage(f, 'rerun')?.status, 'passed-after-rerun', '失败重跑应记重跑后通过（账本口径不变）');
   assert.equal(f_stage(f, 'summary')?.status, 'passed', '整轮通过应记 stages.summary 为 passed（账本口径不变）');
-  assert.equal(f_bugCount(f), 0, '既有行为不变：重跑后通过不自动提 Bug');
+  const rerunPassBugs = f.environment.fs.listDir(`${i_BOARD_ROOT}/data/bugs`).filter((n) => n.startsWith('BUG-'));
+  assert.equal(rerunPassBugs.length, 1, `重跑转通过后应自动登记 1 条 Bug（REQ-20261215-001）：${rerunPassBugs.join(',')}`);
+  assert.match(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/data/bugs/${rerunPassBugs[0]}/README.md`), /- 转通过用例：SC-03 偶发失败用例/, 'Bug 正文应有「- 转通过用例」登记行记录转通过用例名');
   await f_refresh(f);
   await f_openGlobal(f);
   // 预期：失败重跑行「重跑后通过」，第四行「本轮结论 · 通过」，两行读起来一致

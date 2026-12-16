@@ -496,8 +496,9 @@ test('SC-04 人工终止时当前阶段记为已终止', async function testAbor
  * 输入：【文件】一条启用的定时任务；【命令】npm 替身退出码 1、含一条失败的 TAP；重跑闸门放行为
  * 通过的 TAP；【界面】任务行「立即运行」→ 顶栏「全局」；【时钟】不推进。
  * 预期：进入重跑时账本记失败重跑进行中（第 1 轮 · 第 1 / 1 个文件）；放行后失败重跑记重跑后通过、
- * 汇总记通过；界面显示同样的结论（全量测试有失败、失败重跑重跑后通过），既有行为不变——不自动提 Bug。
- * 单号：REQ-20261204-001（SPEC-05）。
+ * 汇总记通过；界面显示同样的结论（全量测试有失败、失败重跑重跑后通过）；REQ-20261215-001 起整轮
+ * 按通过收尾时自动登记 1 条转通过 Bug（BUG-20261216-006 修订，原「不提 Bug」断言随该单实现转绿）。
+ * 单号：REQ-20261204-001（SPEC-05）；BUG-20261216-006（登记口径修订）。
  * 当前红灯原因：账本没有 stages 字段，失败重跑状态断言失败。 */
 test('SC-11 重跑后通过时失败重跑记重跑后通过', async function testRerunPassedStageConclusion(t) {
   await f_mockClock(t);
@@ -521,10 +522,13 @@ test('SC-11 重跑后通过时失败重跑记重跑后通过', async function te
   // 输入：放行重跑——转通过
   rerun.gates[0].resolve({ status: 0, stdout: ['TAP version 13', `ok 1 - ${name}`, '# tests 1', '# pass 1', '# fail 0', ''].join('\n'), stderr: '' });
   await expect.poll(() => f_runs(f)[0]?.status, { message: '等待运行结束（装配等待）' }).toBe('ok');
-  // 预期 1：失败重跑记重跑后通过、汇总记通过；既有行为不变——重跑后通过不提 Bug
+  // 预期 1：失败重跑记重跑后通过、汇总记通过；REQ-20261215-001 起转通过自动登记 1 条待接受 Bug
+  //（BUG-20261216-006 修订：原「重跑后通过不提 Bug」断言与该单 SPEC-01 冲突，随其实现转绿）
   assert.equal(f_stage(f, 'rerun')?.status, 'passed-after-rerun', `重跑转通过后失败重跑应记重跑后通过：${JSON.stringify(f_stage(f, 'rerun'))}`);
   assert.equal(f_stage(f, 'summary')?.status, 'passed', '汇总结果应与运行结果一致记通过');
-  assert.equal(f_bugCount(f), 0, '既有行为不变：重跑后通过不自动提 Bug');
+  const rerunPassBugs = f.environment.fs.listDir(`${i_BOARD_ROOT}/data/bugs`).filter((n) => n.startsWith('BUG-'));
+  assert.equal(rerunPassBugs.length, 1, `重跑转通过后应自动登记 1 条 Bug（REQ-20261215-001）：${rerunPassBugs.join(',')}`);
+  assert.match(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/data/bugs/${rerunPassBugs[0]}/README.md`), /- 转通过用例：SC-11 偶发失败用例/, 'Bug 正文应有「- 转通过用例」登记行记录转通过用例名');
   // 预期 2：全局弹窗显示同样的结论
   await f_openGlobal(f);
   const view = await f_stageTexts(f_globalStages(f));

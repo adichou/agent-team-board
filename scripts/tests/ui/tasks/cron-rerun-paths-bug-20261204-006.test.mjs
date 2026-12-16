@@ -2,7 +2,8 @@
 //（lite 链：真实页面 + 生产前后端，手动触发定时测试）。
 // 覆盖面（登记在条目 test-cases.md 的 SC-BUG6-QA01～QA04）：
 // - 重跑在时限内完成（EXPECT-04.2）：自然结束后撤销时限，之后时钟越过时限不再触发终止、不改写账本；
-// - 第一轮重跑超时、第二轮在时限内转通过（EXPECT-03 / EXPECT-04 交叉）：首轮失败现场留痕，整轮记通过，不提 Bug；
+// - 第一轮重跑超时、第二轮在时限内转通过（EXPECT-03 / EXPECT-04 交叉）：首轮失败现场留痕，整轮记通过，
+//   自动登记 1 条转通过 Bug（BUG-20261216-006 随 REQ-20261215-001 修订）；
 // - 重跑阶段人工终止（EXPECT-01）：挂住的重跑进程被结束、首轮计数不被改写，迟到的超时定时不改写账本、
 //   不再起下一轮、不提 Bug；重复终止被拒；
 // - 全量阶段已输出通过汇总但尚未退出时人工终止（EXPECT-01 竞态）：不按通过落账、不提 Bug。
@@ -172,9 +173,10 @@ async function f_abort(f, taskId) {
  * 场景：首轮有一条失败用例，重跑该文件时用例在时限内通过——超时机制不应影响正常偏慢的重跑。
  * 输入：【文件】重跑目标文件在重跑启动前已能看到转通过标记；【命令】npm 替身退出码 1、一条失败 TAP；
  * 【时钟】重跑自然结束后，再推进到该次重跑起点 + 时限 + 1 分钟。
- * 预期：重跑一轮即转通过，账本 ok、保留失败为空、不出现「重跑未取得结果」、不提 Bug；越过时限后
- * 账本不再变化、没有第二次重跑。
- * 单号：BUG-20261204-006（EXPECT-04 验收条件 2）
+ * 预期：重跑一轮即转通过，账本 ok、保留失败为空、不出现「重跑未取得结果」，自动登记 1 条转通过
+ * Bug 且运行记录关联该单（BUG-20261216-006 随 REQ-20261215-001 修订）；越过时限后账本不再变化、
+ * 没有第二次重跑。
+ * 单号：BUG-20261204-006（EXPECT-04 验收条件 2）；BUG-20261216-006（登记口径修订）
  */
 test('SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改写账本', async function testRerunWithinLimitNotKilledLater(t) {
   fs.writeFileSync(f_MARKER, 'pass'); // 重跑启动前标记已在：用例转通过
@@ -189,8 +191,11 @@ test('SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改�
   assert.deepEqual(run.rerun.passedOnRerun.map((p) => [p.name, p.round]), [[f_CASE_NAME, 1]], '该用例记为第 1 轮重跑转通过');
   assert.deepEqual(run.failures, [], '重跑转通过后没有保留失败');
   assert.doesNotMatch(run.summary, /未取得结果/, `时限内完成的重跑不得出现「未取得结果」：${run.summary}`);
-  assert.deepEqual(run.bugIds, [], '转通过的运行不提 Bug');
-  assert.deepEqual(f_bugDirs(f), [], '没有自动登记的 Bug');
+  // BUG-20261216-006 修订：重跑转通过也是真实偶发失败，自动登记 1 条待接受 Bug（原「转通过不提
+  // Bug」断言与 REQ-20261215-001 SPEC-01 冲突，随其实现转绿）
+  assert.equal(f_bugDirs(f).length, 1, `重跑转通过后应自动登记 1 条 Bug（REQ-20261215-001）：${f_bugDirs(f).join(',')}`);
+  assert.deepEqual(run.bugIds, f_bugDirs(f), '运行记录关联 Bug 字段应指向自动登记的转通过 Bug');
+  assert.match(f.environment.fs.readTextFile(`${f_BUGS_DIR}/${f_bugDirs(f)[0]}/README.md`), /- 转通过用例：SC-B-01 无主失败用例/, 'Bug 正文应有「- 转通过用例」登记行记录转通过用例名');
 
   // 越过时限：已自然结束的重跑不会再被终止，账本保持原样
   await liteTimer.t_advanceMs(rerunStarts[0] + f_RERUN_LIMIT_MS + 60_000 - liteTimer.now());
@@ -204,9 +209,10 @@ test('SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改�
  * 场景：第一轮重跑挂住超时（未取得结果），第二轮重跑在时限内转通过。
  * 输入：【文件】重跑目标文件第一轮看不到标记（挂住），第二轮启动前标记写入（转通过）；【命令】npm 替身
  * 退出码 1、一条失败 TAP；【时钟】以每次重跑实际启动时刻为基准，第一轮推进到时限，第二轮完成后越过时限。
- * 预期：第一轮挂住的进程到时限被结束、摘要记第一轮未取得结果；第二轮转通过；整轮 ok、无保留失败、
- * 不提 Bug；摘要不写第二轮未取得结果，也不写成已人工终止。
- * 单号：BUG-20261204-006（EXPECT-03 验收条件 1、2 / EXPECT-04 验收条件 2）
+ * 预期：第一轮挂住的进程到时限被结束、摘要记第一轮未取得结果；第二轮转通过；整轮 ok、无保留失败，
+ * 自动登记 1 条转通过 Bug 且运行记录关联该单（BUG-20261216-006 随 REQ-20261215-001 修订）；
+ * 摘要不写第二轮未取得结果，也不写成已人工终止。
+ * 单号：BUG-20261204-006（EXPECT-03 验收条件 1、2 / EXPECT-04 验收条件 2）；BUG-20261216-006（登记口径修订）
  */
 test('SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过', async function testSecondRerunPassesAfterFirstTimeout(t) {
   fs.rmSync(f_MARKER, { force: true }); // 标记随上一例残留：本例第一轮重跑必须挂住
@@ -233,8 +239,11 @@ test('SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过', async f
   assert.match(run.summary, /第\s*1\s*轮[\s\S]*未取得结果/, `摘要应写明第一轮重跑未取得结果：${run.summary}`);
   assert.doesNotMatch(run.summary, /第\s*2\s*轮[\s\S]*未取得结果/, `第二轮取得了结果，摘要不得写第二轮未取得结果：${run.summary}`);
   assert.doesNotMatch(run.summary, /已人工终止/, '超时收口不是人工终止');
-  assert.deepEqual(run.bugIds, [], '重跑后转通过的运行不提 Bug');
-  assert.deepEqual(f_bugDirs(f), [], '没有自动登记的 Bug');
+  // BUG-20261216-006 修订：重跑转通过也是真实偶发失败，自动登记 1 条待接受 Bug（原「转通过不提
+  // Bug」断言与 REQ-20261215-001 SPEC-01 冲突，随其实现转绿）
+  assert.equal(f_bugDirs(f).length, 1, `重跑转通过后应自动登记 1 条 Bug（REQ-20261215-001）：${f_bugDirs(f).join(',')}`);
+  assert.deepEqual(run.bugIds, f_bugDirs(f), '运行记录关联 Bug 字段应指向自动登记的转通过 Bug');
+  assert.match(f.environment.fs.readTextFile(`${f_BUGS_DIR}/${f_bugDirs(f)[0]}/README.md`), /- 转通过用例：SC-B-01 无主失败用例/, 'Bug 正文应有「- 转通过用例」登记行记录转通过用例名');
   assert.equal(run.stages.rerun.status, 'passed-after-rerun', '重跑阶段结论应为重跑后通过');
 
   await liteTimer.t_advanceMs(rerunStarts[1] + f_RERUN_LIMIT_MS + 60_000 - liteTimer.now());
