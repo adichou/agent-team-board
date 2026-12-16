@@ -1,0 +1,248 @@
+## 概览
+
+- 关联提交：2 条（其中纯报告留痕 0 条不计入本报告）
+- 开发变更文件：3 个
+
+## 配置变更
+
+- 本轮无
+
+## 测试用例变更
+
+- 用例总数：1（test-cases.md 登记引用解析到的现存用例）
+- 12a5fc2 test: 合并拒绝本地依赖的用例偶发失败：等待条件在合并开始前即成立 BUG-20261215-008
+  - `scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs`（修改文件）：行 +37 −1
+    - + import { setTimeout as liteSetTimeout, clearTimeout as liteClearTimeout } from 'litenvi-node/lite-timer.mjs';
+    - +   // 等待条件取合并终态（merged / failed）为基线——「非 merging」会让初始 draft 天生满足条件，
+    - +   // 抢在服务端开始处理前就放行（BUG-20261215-008）；写法与本仓合并等待用例主流一致。
+    - +   await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).toMatch(/^(merged|failed)$/);
+    - + /** 场景：合并请求在途（闸门挂起、服务端尚未开始处理）时，等待不得提前放行，应等到合并
+    - +  * 终态（merged / failed）后才读取版本记录（BUG-20261215-008 的确定性复现：等待条件以
+    - +  * 「非 merging」为条件时，版本初始的 draft 天生满足，抢在服务端改状态之前就放行）。
+    - +  * 输入：同 SC-01 夹具（dependencies 引入 file: 依赖）；【HTTP】合并请求经传输层闸门挂起
+    - +  * （请求未达服务端 handler，版本状态保持 draft），点击确认合并 400 毫秒后放行——远超等待
+    - +  * 轮询间隔（默认 100 毫秒），保证竞态窗口覆盖多次轮询；放行时机是测试编排，等待条件仍是终态。
+    - +  * 预期：合并被拒（版本 failed）——等待跨越整个挂起窗口，读到的是终态结果，不是合并开始前
+    - +  * 的 draft；放行后的拒绝路径不受注入影响，拒绝原因仍可诊断。
+    - +  * 单号：BUG-20261215-008（EXPECT-01）。 */
+    - + test('合并请求在途时等待到终态后才读取', async function testMergeWaitHoldsUntilTerminalWhileRequestInFlight(t) {
+    - +   const mainManifest = { name: '联调示例', version: '0.1.0', private: true, dependencies: { 'left-pad': '1.3.0' } };
+    - +   const { f } = await f_openMergeFixture(t, {
+    - +     mainManifest,
+    - +     mutateDev() {
+    - +       const manifest = JSON.parse(liteFs.readFileSync(`${i_PROJECT_ROOT}/package.json`, 'utf8'));
+    - +       manifest.dependencies[f_LOCAL_PACKAGE] = f_LOCAL_SPEC;
+    - +       liteFs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+    - +     },
+    - +   });
+    - +   // 输入：传输层挂起合并请求（请求未达服务端 handler，版本状态保持 draft），400 毫秒后放行。
+    - +   const gate = Promise.withResolvers();
+    - +   const remove = f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/merge', wait: gate.promise });
+    - +   t.after(remove);
+    - +   const release = liteSetTimeout(() => gate.resolve(), 400);
+    - +   t.after(() => { liteClearTimeout(release); gate.resolve(); });
+    - +   // 输入：页面确认合并——等待应跨越整个挂起窗口。
+    - +   const observed = await f_runMerge(f);
+    - +   // 预期 1：读到终态——合并被拒（版本 failed），不是合并开始前的 draft。
+    - +   assert.equal(observed.saved.status, 'failed', '合并请求在途时等待不得提前放行（应等到 failed 终态，而非读到合并开始前的 draft）');
+    - +   // 预期 2：放行后的拒绝路径不受注入影响——拒绝原因完整（分组可诊断）。
+    - +   assert.ok(observed.error.includes('dependencies'), `拒绝原因应含分组：${observed.error}`);
+    - + });
+    - + 
+    - −   await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).not.toBe('merging');
+
+## 公开接口变更
+
+- 本轮无
+
+## 需求说明文档变更
+
+- cf19b11 doc: 合并拒绝本地依赖的用例偶发失败：等待条件在合并开始前即成立 BUG-20261215-008
+  - `agent-team-board/data/bugs/BUG-20261215-008/README.md`（修改文件）：行 +52 −13
+    - + ## 问题现象
+    - + 全量测试里，`scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs` 的用例
+    - + 「dependencies 引入 file: 依赖时合并被拒」偶发失败，重跑即通过。最近一次：2026-12-15 合回
+    - + BUG-20261215-005 后的全量测试首轮失败 1 条就是它，重跑 1 轮后转通过（日志
+    - + agent-team-board/runtime/dispatch/fulltest-2026-12-14T23-06-04-817Z.log）。断言信息为
+    - + 「引入本地依赖的合并应被拒绝（版本 failed）：'draft' !== 'failed'」——期望读到合并被拒后的
+    - + failed，实际读到的是合并开始前的 draft。同文件紧随其后的四条同类用例（其他依赖分组引入本地
+    - + 依赖被拒）都通过，说明合并拒绝功能本身正常。
+    - + 原因（读用例代码得出，登记时未单独复现；本轮已用确定性手段复现，见复现步骤 2）：用例点击
+    - + 合并后，由辅助函数 `f_runMerge` 等待合并结束，等待条件写的是「版本状态不等于 merging」
+    - + （`expect.poll(...).not.toBe('merging')`）。版本记录一开始就是 draft，本来就不等于 merging；
+    - + 这个检查如果抢在服务端把状态改成 merging 之前执行，条件立即成立，用例直接往下读，读到的
+    - + 仍是 draft。属于竞态：负载高时容易撞上，单独重跑时服务端先改了状态，用例就能等到 failed。
+    - + 该写法不符合测试规范里「先基线、后变化」的要求（应等到终态 merged / failed）。
+    - + ## 复现步骤
+    - + 1. 准备环境与数据：在项目根执行
+    - +    `node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs`
+    - +    （依赖已随 `npm ci` 安装；用例自带内存 Git 与内存卷夹具，无需额外准备）。
+    - + 2. 执行操作（二选一）：
+    - +    - 偶发复现（原始形态）：多跑几次该文件，或与全量测试同时运行以抬高负载。偶发看到
+    - +      「dependencies 引入 file: 依赖时合并被拒」失败，actual 为 'draft'；此方式不保证每次
+    - +      撞上，不能作为稳定验收。
+    - +    - 确定性复现（本单红灯用例 SC-01 的方法）：只跑新用例
+    - +      `node --test --test-name-pattern="合并请求在途时等待到终态后才读取" scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs`。
+    - +      该用例在传输层用 litenvi 的 wait 闸门挂起合并请求（POST /api/build/version/merge，
+    - +      请求未达服务端 handler，版本状态保持 draft），点击确认合并 400 毫秒后才放行——远超
+    - +      等待轮询间隔，竞态窗口必被跨越。
+    - + 3. 记录出现问题的位置及结果：红灯用例稳定失败于用例本体第一条断言，错误为
+    - +    「合并请求在途时等待不得提前放行（应等到 failed 终态，而非读到合并开始前的 draft）：
+    - +    'draft' !== 'failed'」，与生产偶发失败的断言信息一致——证明 `f_runMerge` 在服务端尚未
+    - +    开始处理时就提前放行了。
+    - + ## 预期行为
+    - + ### EXPECT-01 等待跨越在途窗口，读到合并终态后才读取
+    - + `f_runMerge` 的等待以合并终态（merged 或 failed）为条件：服务端尚未开始处理（状态仍为
+    - + draft）时不提前放行，直到状态落到终态才返回并读取版本记录。对在途请求、慢负载等时序扰动，
+    - + 读取结果稳定是终态而不是中间态。
+    - + 
+    - + - 验收条件：SC-01（`testMergeWaitHoldsUntilTerminalWhileRequestInFlight`）通过——闸门挂起
+    - +   合并请求期间等待不放行，放行后等到 failed，断言
+    - +   `observed.saved.status === 'failed'` 成立且拒绝原因含分组（dependencies）。
+    - + - 不变式：该用例与使用同一辅助函数的其他 15 条用例断言内容全部保持原样，重复运行（含负载
+    - +   高时）结果稳定，重跑不影响结论。
+    - + 
+    - + ### EXPECT-02 修订不掩盖问题
+    - + 
+    - + 修复只改 `f_runMerge` 的等待条件写法（与本仓合并等待用例的主流写法
+    - + `toMatch(/^(merged|failed)$/)` 一致），不通过以下手段制造通过：放宽或删除既有断言、增加
+    - + 业务重试、延长超时、删减既有用例覆盖。
+    - + 
+    - + - 验收条件：diff 范围仅限等待条件（及其必要注释）；既有 15 条用例的输入与断言逐字不变；
+    - +   修复后全文件用例全绿且重复运行稳定。豁免专用用例（约束修复手段，核验靠代码评审），见
+    - +   test-cases.md 的 EXPECT-02。
+    - − ## 现象
+    - − 问题现象：全量测试里，scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs 的用例「dependencies 引入 file: 依赖时合并被拒」偶发失败，重跑即通过。最近一次：2026-12-15 合回 BUG-20261215-005 后的全量测试首轮失败 1 条就是它，重跑 1 轮后转通过（日志 agent-team-board/runtime/dispatch/fulltest-2026-12-14T23-06-04-817Z.log）。断言信息为「引入本地依赖的合并应被拒绝（版本 failed）：'draft' !== 'failed'」——期望读到合并被拒后的 failed，实际读到的是合并开始前的 draft。同文件紧随其后的四条同类用例（其他依赖分组引入本地依赖被拒）都通过，说明合并拒绝功能本身正常。
+    - − 原因（读用例代码得出，登记时未单独复现）：用例点击合并后，由辅助函数 f_runMerge 等待合并结束，等待条件写的是「版本状态不等于 merging」（expect.poll(...).not.toBe('merging')）。版本记录一开始就是 draft，本来就不等于 merging；这个检查如果抢在服务端把状态改成 merging 之前执行，条件立即成立，用例直接往下读，读到的仍是 draft。属于竞态：负载高时容易撞上，单独重跑时服务端先改了状态，用例就能等到 failed。该写法不符合测试规范里「先基线、后变化」的要求（应等到终态 merged / failed，或先确认已进入 merging 再等结束）。
+    - − 复现步骤：
+    - − 1. 执行 node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs，多跑几次，或与全量测试同时运行以抬高负载。
+    - − 2. 偶发看到该用例失败，actual 为 'draft'。
+    - − 预期行为：
+    - − - 用例等到合并到达终态（merged 或 failed）后才读取版本记录，在服务端尚未开始处理时不提前放行。
+    - − - 该用例与使用同一辅助函数的其他用例在负载高时结果稳定，重跑不影响结论。
+    - − - 断言内容与预期不变，不通过放宽断言、增加重试或延长超时来掩盖。
+    - − ## 复现步骤
+    - − 1.
+    - − ## 期望行为
+  - `agent-team-board/data/bugs/BUG-20261215-008/design.md`（修改文件）：行 +97 −12
+    - + - 引入来源：REQ-20261116-003（编号经 `atb list` 核验真实存在）。该需求的浏览器功能用例
+    - +   （`scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs`）写作时，`f_runMerge`
+    - +   的等待条件写成了「状态不等于 merging」，版本初始的 draft 天然满足该条件，竞态由此引入。
+    - + **等待条件的基线选错了。** `expect.poll` 的等待条件应当描述「变化之后的样子」（终态），而
+    - + `not.toBe('merging')` 描述的是「不是某个中间态」——版本记录从创建起就是 draft，条件在合并
+    - + 还没开始时就成立：
+    - + 
+    - + ```
+    - + 用例点击确认合并 ──► fetch POST /api/build/version/merge 在途 ──► 服务端 handler：
+    - +                                                                   draft → merging →（合并）→ failed
+    - +         │
+    - +         └─ expect.poll(状态).not.toBe('merging')：poll 首跳若落在「在途」窗口，
+    - +            读到 draft ≠ merging，立即通过 → 用例往下读 → 断言 failed 实得 draft
+    - + ```
+    - + 
+    - + 负载高时 poll 首跳更容易抢在服务端写状态之前，所以偶发；单独重跑时服务端先写状态，就能等
+    - + 到 failed，所以「重跑即通过」。这是用例缺陷，不是合并拒绝功能缺陷——同文件其他四条同类用例
+    - + 全数通过，且它们调用的是同一个 `f_runMerge`，修复 helper 一处即全部受益。
+    - + 
+    - + **调用链上的使用点核对（四道检查·步骤四）**：全仓检索 `not.toBe('merging')` 等待写法，命中
+    - + 两个文件：
+    - + 
+    - + 1. `scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs:57`（本单登记的现象文件）。
+    - + 2. `scripts/tests/ui/build/dep-baseline-req-20261213-004.test.mjs:28`——REQ-20261213-004 的
+    - +    用例文件，`f_runMerge` 是同一段代码的复制品（逐字相同，含 message），版本夹具同样从
+    - +    draft 起步，竞态完全相同；其用例断言 merged，撞上时同样会读到 draft 偶发失败。
+    - + 
+    - + 第 2 处属其他条目的关联用例，按技能规程不擅自扩大改动范围。处置已经人工确认（refine hold
+    - + 第 1 轮答复）：**单独登记 Bug 修复**——该用例文件属已完成条目 REQ-20261213-004（done），不
+    - + 属本单登记现象范围，不得顺带修改已完成条目的用例；按仓库规则新问题用 /bug 单独登记，修复
+    - + 方向与本单一致（等待条件改为等终态写法），登记时可引用本单根因分析。本单不改该文件。
+    - + 
+    - + 把 `f_runMerge` 的等待条件从「不等于中间态」改为「等于终态」：
+    - + ```js
+    - + // 修复前（缺陷）：draft 天生满足条件，合并开始前即放行
+    - + ...).not.toBe('merging');
+    - + // 修复后：等到 merged / failed 终态才放行（与本仓合并等待用例主流写法一致）
+    - + ...).toMatch(/^(merged|failed)$/);
+    - + ```
+    - + 
+    - + 参照写法来源（既有先例，非自造）：`build-merge-docpath-bug-20261209-005.test.mjs`、
+    - + `build-deps-req-20261208-003.test.mjs`、`build-merge-realdata-bug-20261209-009.test.mjs` 等
+    - + 多个合并等待用例均用 `toMatch(/^(merged|failed)$/)`。
+    - + 
+    - + 红灯用例（SC-01）用 litenvi-node 1.2.0 公开的 `lite-http.t_inject` 传输层 `wait` 闸门挂起
+    - + 合并请求（浏览器经真实 loopback socket 到达的请求在进 handler 前被挂起，放行后继续前往
+    - + handler），把偶发竞态变成确定性窗口：已验证当前实现下稳定红（`'draft' !== 'failed'`）、
+    - + 临时改用修复写法后转绿（验证后还原，修复留给开发）。故障注入走 litenvi 公开 `t_` 接口，
+    - + 属正常测试装配，未自制环境能力。
+    - + 
+    - + **开源选型（REQ-20260909-015）**：本单不引入新的开源库——只改既有测试的等待条件，复用项目
+    - + 已声明的 litenvi-node（1.2.0）与 @playwright/test 既有依赖，无 vendor、无 licenses.md。
+    - + 
+    - + 
+    - + - **只改测试文件**：修复对象是 `f_runMerge` 一处等待条件（含必要的注释说明），不触任何
+    - +   业务源码；既有用例的输入与断言逐字不动。
+    - + - **时序余量**：红灯用例的 400 毫秒放行延迟远超 `expect.poll` 默认轮询间隔（100 毫秒），
+    - +   修复前的失败不依赖运气；闸门经 `t.after` 兜底放行，用例提前失败也不把挂起请求泄漏给
+    - +   后续用例。
+    - + - **不掩盖问题**：不放宽断言、不加重试、不延长超时（验收口径见 README EXPECT-02）。
+    - + - **已确认（人工答复，refine hold 第 1 轮 q1）**：`dep-baseline-req-20261213-004.test.mjs`
+    - +   的同款反模式不在本单修，人工选择单独登记 Bug 修复——该文件属已完成条目
+    - +   REQ-20261213-004 的关联用例，本单不改它，开发侧只处理本单登记的现象文件；后续修复以
+    - +   单独 Bug 跟踪，修复方向与本单一致（等待条件改等终态写法），登记时引用本单根因分析。
+    - + 
+    - + ## 实施记录（dev-10，2026-12-15）
+    - + 
+    - + - **改动**：只改 `scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs` 的
+    - +   `f_runMerge`——等待条件从 `.not.toBe('merging')` 改为 `.toMatch(/^(merged|failed)$/)`，
+    - +   并补两行注释说明「终态为基线」的原因（引用本单编号）。与方案节完全一致，写法对照
+    - +   `build-deps-req-20261208-003.test.mjs:73` 等本仓主流合并等待用例。既有 15 条用例的输入
+    - +   与断言逐字未动（diff 已核对，仅 helper 一处条件 + 注释）；无新增用例（SC-01 为分析阶段
+    - +   登记，已在工作区 HEAD 提交中）；不触任何业务源码。
+    - + - **验证（v2 口径：lint + 本单关联用例）**：
+    - +   - 修复前基线：SC-01 单跑稳定红，断言 `'draft' !== 'failed'`，与登记现象中的生产偶发
+    - +     失败信息一致（确定性复现成立）。
+    - +   - 修复后：SC-01 转绿；全文件 16 条用例（既有 15 + SC-01）单跑全绿（`# pass 16 # fail 0`）。
+    - +   - `npm run lint`（eslint . --max-warnings 0）通过，0 错误 0 警告；未改动任何 lint
+    - +     规则、配置或忽略项。
+    - +   - 新增界面用例稳定性复核（v2 要求）：SC-01 单跑循环 5 次 全部通过；与相邻同族合并用例
+    - +     文件（build-merge-docsmanaged-bug-20261215-005、build-deps-req-20261208-003、
+    - +     build-merge-docpath-bug-20261209-005）并行跑一次，4 文件 30 条全过（`# pass 30`）。
+    - + - **引入来源**：REQ-20261116-003（见「引入来源（源单）」节）；`dep-baseline-req-20261213-004`
+    - +   的同款反模式按人工确认不在本单修，需单独登记 Bug。
+    - + 
+    - + ## 实施记录（dev-g1 复工复核，2026-12-16）
+    - + 
+    - + 上一轮（dev-10）上报后人工撤单重排；本轮复工复用原工作区（已同步 dev），代码与文档现场
+    - + 未变，重新按 v2 口径验证一遍，结果与上一轮一致：
+    - + 
+    - + - **改动核对**：diff 仅 `f_runMerge` 一处等待条件（`.not.toBe('merging')` →
+    - +   `.toMatch(/^(merged|failed)$/)`）+ 注释 + SC-01 用例与条目文档；既有 15 条用例输入与
+    - +   断言逐字未动，未触业务源码。
+    - + - **验证（v2 口径）**：`npm run lint` 通过（0 错误 0 警告）；SC-01 单跑通过；全文件
+    - +   `node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs`
+    - +   16 pass / 0 fail；SC-01 单跑循环 5 次全过；与同族 4 文件并行跑 30 pass / 0 fail。
+    - + - 未改任何 lint 规则、配置或忽略项；未删改用例。
+    - − 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+    - − - 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
+    - − - 引入来源：未定位（排查过程：…）
+    - − - （登记时暂空：尚未排查）
+    - − 
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
+
+## 本次合回的文件
+
+- `scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs`
+- `agent-team-board/data/bugs/BUG-20261215-008/README.md`
+- `agent-team-board/data/bugs/BUG-20261215-008/design.md`
+
+## 界面数据
+
+```dev-changes-json
+{"itemId":"BUG-20261215-008","commits":2,"excluded":0,"unreadable":[],"timeline":[{"short":"cf19b11","subject":"doc: 合并拒绝本地依赖的用例偶发失败：等待条件在合并开始前即成立 BUG-20261215-008","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261215-008/README.md","status":"M","lines":{"added":["## 问题现象","全量测试里，\u0060scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060 的用例","「dependencies 引入 file: 依赖时合并被拒」偶发失败，重跑即通过。最近一次：2026-12-15 合回","BUG-20261215-005 后的全量测试首轮失败 1 条就是它，重跑 1 轮后转通过（日志","agent-team-board/runtime/dispatch/fulltest-2026-12-14T23-06-04-817Z.log）。断言信息为","「引入本地依赖的合并应被拒绝（版本 failed）：'draft' !== 'failed'」——期望读到合并被拒后的","failed，实际读到的是合并开始前的 draft。同文件紧随其后的四条同类用例（其他依赖分组引入本地","依赖被拒）都通过，说明合并拒绝功能本身正常。","原因（读用例代码得出，登记时未单独复现；本轮已用确定性手段复现，见复现步骤 2）：用例点击","合并后，由辅助函数 \u0060f_runMerge\u0060 等待合并结束，等待条件写的是「版本状态不等于 merging」","（\u0060expect.poll(...).not.toBe('merging')\u0060）。版本记录一开始就是 draft，本来就不等于 merging；","这个检查如果抢在服务端把状态改成 merging 之前执行，条件立即成立，用例直接往下读，读到的","仍是 draft。属于竞态：负载高时容易撞上，单独重跑时服务端先改了状态，用例就能等到 failed。","该写法不符合测试规范里「先基线、后变化」的要求（应等到终态 merged / failed）。","## 复现步骤","1. 准备环境与数据：在项目根执行","   \u0060node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060","   （依赖已随 \u0060npm ci\u0060 安装；用例自带内存 Git 与内存卷夹具，无需额外准备）。","2. 执行操作（二选一）：","   - 偶发复现（原始形态）：多跑几次该文件，或与全量测试同时运行以抬高负载。偶发看到","     「dependencies 引入 file: 依赖时合并被拒」失败，actual 为 'draft'；此方式不保证每次","     撞上，不能作为稳定验收。","   - 确定性复现（本单红灯用例 SC-01 的方法）：只跑新用例","     \u0060node --test --test-name-pattern=\"合并请求在途时等待到终态后才读取\" scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060。","     该用例在传输层用 litenvi 的 wait 闸门挂起合并请求（POST /api/build/version/merge，","     请求未达服务端 handler，版本状态保持 draft），点击确认合并 400 毫秒后才放行——远超","     等待轮询间隔，竞态窗口必被跨越。","3. 记录出现问题的位置及结果：红灯用例稳定失败于用例本体第一条断言，错误为","   「合并请求在途时等待不得提前放行（应等到 failed 终态，而非读到合并开始前的 draft）：","   'draft' !== 'failed'」，与生产偶发失败的断言信息一致——证明 \u0060f_runMerge\u0060 在服务端尚未","   开始处理时就提前放行了。","## 预期行为","### EXPECT-01 等待跨越在途窗口，读到合并终态后才读取","\u0060f_runMerge\u0060 的等待以合并终态（merged 或 failed）为条件：服务端尚未开始处理（状态仍为","draft）时不提前放行，直到状态落到终态才返回并读取版本记录。对在途请求、慢负载等时序扰动，","读取结果稳定是终态而不是中间态。","","- 验收条件：SC-01（\u0060testMergeWaitHoldsUntilTerminalWhileRequestInFlight\u0060）通过——闸门挂起","  合并请求期间等待不放行，放行后等到 failed，断言","  \u0060observed.saved.status === 'failed'\u0060 成立且拒绝原因含分组（dependencies）。","- 不变式：该用例与使用同一辅助函数的其他 15 条用例断言内容全部保持原样，重复运行（含负载","  高时）结果稳定，重跑不影响结论。","","### EXPECT-02 修订不掩盖问题","","修复只改 \u0060f_runMerge\u0060 的等待条件写法（与本仓合并等待用例的主流写法","\u0060toMatch(/^(merged|failed)$/)\u0060 一致），不通过以下手段制造通过：放宽或删除既有断言、增加","业务重试、延长超时、删减既有用例覆盖。","","- 验收条件：diff 范围仅限等待条件（及其必要注释）；既有 15 条用例的输入与断言逐字不变；","  修复后全文件用例全绿且重复运行稳定。豁免专用用例（约束修复手段，核验靠代码评审），见","  test-cases.md 的 EXPECT-02。"],"removed":["## 现象","问题现象：全量测试里，scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs 的用例「dependencies 引入 file: 依赖时合并被拒」偶发失败，重跑即通过。最近一次：2026-12-15 合回 BUG-20261215-005 后的全量测试首轮失败 1 条就是它，重跑 1 轮后转通过（日志 agent-team-board/runtime/dispatch/fulltest-2026-12-14T23-06-04-817Z.log）。断言信息为「引入本地依赖的合并应被拒绝（版本 failed）：'draft' !== 'failed'」——期望读到合并被拒后的 failed，实际读到的是合并开始前的 draft。同文件紧随其后的四条同类用例（其他依赖分组引入本地依赖被拒）都通过，说明合并拒绝功能本身正常。","原因（读用例代码得出，登记时未单独复现）：用例点击合并后，由辅助函数 f_runMerge 等待合并结束，等待条件写的是「版本状态不等于 merging」（expect.poll(...).not.toBe('merging')）。版本记录一开始就是 draft，本来就不等于 merging；这个检查如果抢在服务端把状态改成 merging 之前执行，条件立即成立，用例直接往下读，读到的仍是 draft。属于竞态：负载高时容易撞上，单独重跑时服务端先改了状态，用例就能等到 failed。该写法不符合测试规范里「先基线、后变化」的要求（应等到终态 merged / failed，或先确认已进入 merging 再等结束）。","复现步骤：","1. 执行 node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs，多跑几次，或与全量测试同时运行以抬高负载。","2. 偶发看到该用例失败，actual 为 'draft'。","预期行为：","- 用例等到合并到达终态（merged 或 failed）后才读取版本记录，在服务端尚未开始处理时不提前放行。","- 该用例与使用同一辅助函数的其他用例在负载高时结果稳定，重跑不影响结论。","- 断言内容与预期不变，不通过放宽断言、增加重试或延长超时来掩盖。","## 复现步骤","1.","## 期望行为"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":"- 归属：独立 Bug（引入来源见 design.md）"},{"k":"ctx","t":"- 创建：2026-12-14T23:13:27.872Z"},{"k":"ctx","t":""},{"k":"del","t":"## 现象"},{"k":"add","t":"## 问题现象"},{"k":"ctx","t":""},{"k":"del","t":"问题现象：全量测试里，scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs 的用例「dependencies 引入 file: 依赖时合并被拒」偶发失败，重跑即通过。最近一次：2026-12-15 合回 BUG-20261215-005 后的全量测试首轮失败 1 条就是它，重跑 1 轮后转通过（日志 agent-team-board/runtime/dispatch/fulltest-2026-12-14T23-06-04-817Z.log）。断言信息为「引入本地依赖的合并应被拒绝（版本 failed）：'draft' !== 'failed'」——期望读到合并被拒后的 failed，实际读到的是合并开始前的 draft。同文件紧随其后的四条同类用例（其他依赖分组引入本地依赖被拒）都通过，说明合并拒绝功能本身正常。"},{"k":"add","t":"全量测试里，\u0060scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060 的用例"},{"k":"add","t":"「dependencies 引入 file: 依赖时合并被拒」偶发失败，重跑即通过。最近一次：2026-12-15 合回"},{"k":"add","t":"BUG-20261215-005 后的全量测试首轮失败 1 条就是它，重跑 1 轮后转通过（日志"},{"k":"add","t":"agent-team-board/runtime/dispatch/fulltest-2026-12-14T23-06-04-817Z.log）。断言信息为"},{"k":"add","t":"「引入本地依赖的合并应被拒绝（版本 failed）：'draft' !== 'failed'」——期望读到合并被拒后的"},{"k":"add","t":"failed，实际读到的是合并开始前的 draft。同文件紧随其后的四条同类用例（其他依赖分组引入本地"},{"k":"add","t":"依赖被拒）都通过，说明合并拒绝功能本身正常。"},{"k":"ctx","t":""},{"k":"del","t":"原因（读用例代码得出，登记时未单独复现）：用例点击合并后，由辅助函数 f_runMerge 等待合并结束，等待条件写的是「版本状态不等于 merging」（expect.poll(...).not.toBe('merging')）。版本记录一开始就是 draft，本来就不等于 merging；这个检查如果抢在服务端把状态改成 merging 之前执行，条件立即成立，用例直接往下读，读到的仍是 draft。属于竞态：负载高时容易撞上，单独重跑时服务端先改了状态，用例就能等到 failed。该写法不符合测试规范里「先基线、后变化」的要求（应等到终态 merged / failed，或先确认已进入 merging 再等结束）。"},{"k":"add","t":"原因（读用例代码得出，登记时未单独复现；本轮已用确定性手段复现，见复现步骤 2）：用例点击"},{"k":"add","t":"合并后，由辅助函数 \u0060f_runMerge\u0060 等待合并结束，等待条件写的是「版本状态不等于 merging」"},{"k":"add","t":"（\u0060expect.poll(...).not.toBe('merging')\u0060）。版本记录一开始就是 draft，本来就不等于 merging；"},{"k":"add","t":"这个检查如果抢在服务端把状态改成 merging 之前执行，条件立即成立，用例直接往下读，读到的"},{"k":"add","t":"仍是 draft。属于竞态：负载高时容易撞上，单独重跑时服务端先改了状态，用例就能等到 failed。"},{"k":"add","t":"该写法不符合测试规范里「先基线、后变化」的要求（应等到终态 merged / failed）。"},{"k":"ctx","t":""},{"k":"del","t":"复现步骤："},{"k":"del","t":"1. 执行 node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs，多跑几次，或与全量测试同时运行以抬高负载。"},{"k":"del","t":"2. 偶发看到该用例失败，actual 为 'draft'。"},{"k":"add","t":"## 复现步骤"},{"k":"ctx","t":""},{"k":"del","t":"预期行为："},{"k":"del","t":"- 用例等到合并到达终态（merged 或 failed）后才读取版本记录，在服务端尚未开始处理时不提前放行。"},{"k":"del","t":"- 该用例与使用同一辅助函数的其他用例在负载高时结果稳定，重跑不影响结论。"},{"k":"del","t":"- 断言内容与预期不变，不通过放宽断言、增加重试或延长超时来掩盖。"},{"k":"add","t":"1. 准备环境与数据：在项目根执行"},{"k":"add","t":"   \u0060node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060"},{"k":"add","t":"   （依赖已随 \u0060npm ci\u0060 安装；用例自带内存 Git 与内存卷夹具，无需额外准备）。"},{"k":"add","t":"2. 执行操作（二选一）："},{"k":"add","t":"   - 偶发复现（原始形态）：多跑几次该文件，或与全量测试同时运行以抬高负载。偶发看到"},{"k":"add","t":"     「dependencies 引入 file: 依赖时合并被拒」失败，actual 为 'draft'；此方式不保证每次"},{"k":"add","t":"     撞上，不能作为稳定验收。"},{"k":"add","t":"   - 确定性复现（本单红灯用例 SC-01 的方法）：只跑新用例"},{"k":"add","t":"     \u0060node --test --test-name-pattern=\"合并请求在途时等待到终态后才读取\" scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060。"},{"k":"add","t":"     该用例在传输层用 litenvi 的 wait 闸门挂起合并请求（POST /api/build/version/merge，"},{"k":"add","t":"     请求未达服务端 handler，版本状态保持 draft），点击确认合并 400 毫秒后才放行——远超"},{"k":"add","t":"     等待轮询间隔，竞态窗口必被跨越。"},{"k":"add","t":"3. 记录出现问题的位置及结果：红灯用例稳定失败于用例本体第一条断言，错误为"},{"k":"add","t":"   「合并请求在途时等待不得提前放行（应等到 failed 终态，而非读到合并开始前的 draft）："},{"k":"add","t":"   'draft' !== 'failed'」，与生产偶发失败的断言信息一致——证明 \u0060f_runMerge\u0060 在服务端尚未"},{"k":"add","t":"   开始处理时就提前放行了。"},{"k":"ctx","t":""},{"k":"del","t":"## 复现步骤"},{"k":"add","t":"## 预期行为"},{"k":"ctx","t":""},{"k":"del","t":"1."},{"k":"add","t":"### EXPECT-01 等待跨越在途窗口，读到合并终态后才读取"},{"k":"ctx","t":""},{"k":"del","t":"## 期望行为"},{"k":"add","t":"\u0060f_runMerge\u0060 的等待以合并终态（merged 或 failed）为条件：服务端尚未开始处理（状态仍为"},{"k":"add","t":"draft）时不提前放行，直到状态落到终态才返回并读取版本记录。对在途请求、慢负载等时序扰动，"},{"k":"add","t":"读取结果稳定是终态而不是中间态。"},{"k":"add","t":""},{"k":"add","t":"- 验收条件：SC-01（\u0060testMergeWaitHoldsUntilTerminalWhileRequestInFlight\u0060）通过——闸门挂起"},{"k":"add","t":"  合并请求期间等待不放行，放行后等到 failed，断言"},{"k":"add","t":"  \u0060observed.saved.status === 'failed'\u0060 成立且拒绝原因含分组（dependencies）。"},{"k":"add","t":"- 不变式：该用例与使用同一辅助函数的其他 15 条用例断言内容全部保持原样，重复运行（含负载"},{"k":"add","t":"  高时）结果稳定，重跑不影响结论。"},{"k":"add","t":""},{"k":"add","t":"### EXPECT-02 修订不掩盖问题"},{"k":"add","t":""},{"k":"add","t":"修复只改 \u0060f_runMerge\u0060 的等待条件写法（与本仓合并等待用例的主流写法"},{"k":"add","t":"\u0060toMatch(/^(merged|failed)$/)\u0060 一致），不通过以下手段制造通过：放宽或删除既有断言、增加"},{"k":"add","t":"业务重试、延长超时、删减既有用例覆盖。"},{"k":"add","t":""},{"k":"add","t":"- 验收条件：diff 范围仅限等待条件（及其必要注释）；既有 15 条用例的输入与断言逐字不变；"},{"k":"add","t":"  修复后全文件用例全绿且重复运行稳定。豁免专用用例（约束修复手段，核验靠代码评审），见"},{"k":"add","t":"  test-cases.md 的 EXPECT-02。"}]}]}},{"path":"agent-team-board/data/bugs/BUG-20261215-008/design.md","status":"M","lines":{"added":["- 引入来源：REQ-20261116-003（编号经 \u0060atb list\u0060 核验真实存在）。该需求的浏览器功能用例","  （\u0060scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060）写作时，\u0060f_runMerge\u0060","  的等待条件写成了「状态不等于 merging」，版本初始的 draft 天然满足该条件，竞态由此引入。","**等待条件的基线选错了。** \u0060expect.poll\u0060 的等待条件应当描述「变化之后的样子」（终态），而","\u0060not.toBe('merging')\u0060 描述的是「不是某个中间态」——版本记录从创建起就是 draft，条件在合并","还没开始时就成立：","","\u0060\u0060\u0060","用例点击确认合并 ──► fetch POST /api/build/version/merge 在途 ──► 服务端 handler：","                                                                  draft → merging →（合并）→ failed","        │","        └─ expect.poll(状态).not.toBe('merging')：poll 首跳若落在「在途」窗口，","           读到 draft ≠ merging，立即通过 → 用例往下读 → 断言 failed 实得 draft","\u0060\u0060\u0060","","负载高时 poll 首跳更容易抢在服务端写状态之前，所以偶发；单独重跑时服务端先写状态，就能等","到 failed，所以「重跑即通过」。这是用例缺陷，不是合并拒绝功能缺陷——同文件其他四条同类用例","全数通过，且它们调用的是同一个 \u0060f_runMerge\u0060，修复 helper 一处即全部受益。","","**调用链上的使用点核对（四道检查·步骤四）**：全仓检索 \u0060not.toBe('merging')\u0060 等待写法，命中","两个文件：","","1. \u0060scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs:57\u0060（本单登记的现象文件）。","2. \u0060scripts/tests/ui/build/dep-baseline-req-20261213-004.test.mjs:28\u0060——REQ-20261213-004 的","   用例文件，\u0060f_runMerge\u0060 是同一段代码的复制品（逐字相同，含 message），版本夹具同样从","   draft 起步，竞态完全相同；其用例断言 merged，撞上时同样会读到 draft 偶发失败。","","第 2 处属其他条目的关联用例，按技能规程不擅自扩大改动范围。处置已经人工确认（refine hold","第 1 轮答复）：**单独登记 Bug 修复**——该用例文件属已完成条目 REQ-20261213-004（done），不","属本单登记现象范围，不得顺带修改已完成条目的用例；按仓库规则新问题用 /bug 单独登记，修复","方向与本单一致（等待条件改为等终态写法），登记时可引用本单根因分析。本单不改该文件。","","把 \u0060f_runMerge\u0060 的等待条件从「不等于中间态」改为「等于终态」：","\u0060\u0060\u0060js","// 修复前（缺陷）：draft 天生满足条件，合并开始前即放行","...).not.toBe('merging');","// 修复后：等到 merged / failed 终态才放行（与本仓合并等待用例主流写法一致）","...).toMatch(/^(merged|failed)$/);","\u0060\u0060\u0060","","参照写法来源（既有先例，非自造）：\u0060build-merge-docpath-bug-20261209-005.test.mjs\u0060、","\u0060build-deps-req-20261208-003.test.mjs\u0060、\u0060build-merge-realdata-bug-20261209-009.test.mjs\u0060 等","多个合并等待用例均用 \u0060toMatch(/^(merged|failed)$/)\u0060。","","红灯用例（SC-01）用 litenvi-node 1.2.0 公开的 \u0060lite-http.t_inject\u0060 传输层 \u0060wait\u0060 闸门挂起","合并请求（浏览器经真实 loopback socket 到达的请求在进 handler 前被挂起，放行后继续前往","handler），把偶发竞态变成确定性窗口：已验证当前实现下稳定红（\u0060'draft' !== 'failed'\u0060）、","临时改用修复写法后转绿（验证后还原，修复留给开发）。故障注入走 litenvi 公开 \u0060t_\u0060 接口，","属正常测试装配，未自制环境能力。","","**开源选型（REQ-20260909-015）**：本单不引入新的开源库——只改既有测试的等待条件，复用项目","已声明的 litenvi-node（1.2.0）与 @playwright/test 既有依赖，无 vendor、无 licenses.md。","","","- **只改测试文件**：修复对象是 \u0060f_runMerge\u0060 一处等待条件（含必要的注释说明），不触任何","  业务源码；既有用例的输入与断言逐字不动。","- **时序余量**：红灯用例的 400 毫秒放行延迟远超 \u0060expect.poll\u0060 默认轮询间隔（100 毫秒），","  修复前的失败不依赖运气；闸门经 \u0060t.after\u0060 兜底放行，用例提前失败也不把挂起请求泄漏给","  后续用例。","- **不掩盖问题**：不放宽断言、不加重试、不延长超时（验收口径见 README EXPECT-02）。","- **已确认（人工答复，refine hold 第 1 轮 q1）**：\u0060dep-baseline-req-20261213-004.test.mjs\u0060","  的同款反模式不在本单修，人工选择单独登记 Bug 修复——该文件属已完成条目","  REQ-20261213-004 的关联用例，本单不改它，开发侧只处理本单登记的现象文件；后续修复以","  单独 Bug 跟踪，修复方向与本单一致（等待条件改等终态写法），登记时引用本单根因分析。","","## 实施记录（dev-10，2026-12-15）","","- **改动**：只改 \u0060scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060 的","  \u0060f_runMerge\u0060——等待条件从 \u0060.not.toBe('merging')\u0060 改为 \u0060.toMatch(/^(merged|failed)$/)\u0060，","  并补两行注释说明「终态为基线」的原因（引用本单编号）。与方案节完全一致，写法对照","  \u0060build-deps-req-20261208-003.test.mjs:73\u0060 等本仓主流合并等待用例。既有 15 条用例的输入","  与断言逐字未动（diff 已核对，仅 helper 一处条件 + 注释）；无新增用例（SC-01 为分析阶段","  登记，已在工作区 HEAD 提交中）；不触任何业务源码。","- **验证（v2 口径：lint + 本单关联用例）**：","  - 修复前基线：SC-01 单跑稳定红，断言 \u0060'draft' !== 'failed'\u0060，与登记现象中的生产偶发","    失败信息一致（确定性复现成立）。","  - 修复后：SC-01 转绿；全文件 16 条用例（既有 15 + SC-01）单跑全绿（\u0060# pass 16 # fail 0\u0060）。","  - \u0060npm run lint\u0060（eslint . --max-warnings 0）通过，0 错误 0 警告；未改动任何 lint","    规则、配置或忽略项。","  - 新增界面用例稳定性复核（v2 要求）：SC-01 单跑循环 5 次 全部通过；与相邻同族合并用例","    文件（build-merge-docsmanaged-bug-20261215-005、build-deps-req-20261208-003、","    build-merge-docpath-bug-20261209-005）并行跑一次，4 文件 30 条全过（\u0060# pass 30\u0060）。","- **引入来源**：REQ-20261116-003（见「引入来源（源单）」节）；\u0060dep-baseline-req-20261213-004\u0060","  的同款反模式按人工确认不在本单修，需单独登记 Bug。","","## 实施记录（dev-g1 复工复核，2026-12-16）","","上一轮（dev-10）上报后人工撤单重排；本轮复工复用原工作区（已同步 dev），代码与文档现场","未变，重新按 v2 口径验证一遍，结果与上一轮一致：","","- **改动核对**：diff 仅 \u0060f_runMerge\u0060 一处等待条件（\u0060.not.toBe('merging')\u0060 →","  \u0060.toMatch(/^(merged|failed)$/)\u0060）+ 注释 + SC-01 用例与条目文档；既有 15 条用例输入与","  断言逐字未动，未触业务源码。","- **验证（v2 口径）**：\u0060npm run lint\u0060 通过（0 错误 0 警告）；SC-01 单跑通过；全文件","  \u0060node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060","  16 pass / 0 fail；SC-01 单跑循环 5 次全过；与同族 4 文件并行跑 30 pass / 0 fail。","- 未改任何 lint 规则、配置或忽略项；未删改用例。"],"removed":["本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：","- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）","- 引入来源：未定位（排查过程：…）","- （登记时暂空：尚未排查）","","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":4,"rows":[{"k":"ctx","t":""},{"k":"ctx","t":"## 引入来源（源单）"},{"k":"ctx","t":""},{"k":"del","t":"本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）："},{"k":"add","t":"- 引入来源：REQ-20261116-003（编号经 \u0060atb list\u0060 核验真实存在）。该需求的浏览器功能用例"},{"k":"add","t":"  （\u0060scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060）写作时，\u0060f_runMerge\u0060"},{"k":"add","t":"  的等待条件写成了「状态不等于 merging」，版本初始的 draft 天然满足该条件，竞态由此引入。"},{"k":"ctx","t":""},{"k":"del","t":"- 引入来源：REQ-… / BUG-…（编号需经 \u0060atb list\u0060 核验真实存在）"},{"k":"del","t":"- 引入来源：未定位（排查过程：…）"},{"k":"del","t":"- （登记时暂空：尚未排查）"},{"k":"del","t":""},{"k":"ctx","t":"## 根因分析"},{"k":"ctx","t":""},{"k":"add","t":"**等待条件的基线选错了。** \u0060expect.poll\u0060 的等待条件应当描述「变化之后的样子」（终态），而"},{"k":"add","t":"\u0060not.toBe('merging')\u0060 描述的是「不是某个中间态」——版本记录从创建起就是 draft，条件在合并"},{"k":"add","t":"还没开始时就成立："},{"k":"add","t":""},{"k":"add","t":"\u0060\u0060\u0060"},{"k":"add","t":"用例点击确认合并 ──► fetch POST /api/build/version/merge 在途 ──► 服务端 handler："},{"k":"add","t":"                                                                  draft → merging →（合并）→ failed"},{"k":"add","t":"        │"},{"k":"add","t":"        └─ expect.poll(状态).not.toBe('merging')：poll 首跳若落在「在途」窗口，"},{"k":"add","t":"           读到 draft ≠ merging，立即通过 → 用例往下读 → 断言 failed 实得 draft"},{"k":"add","t":"\u0060\u0060\u0060"},{"k":"add","t":""},{"k":"add","t":"负载高时 poll 首跳更容易抢在服务端写状态之前，所以偶发；单独重跑时服务端先写状态，就能等"},{"k":"add","t":"到 failed，所以「重跑即通过」。这是用例缺陷，不是合并拒绝功能缺陷——同文件其他四条同类用例"},{"k":"add","t":"全数通过，且它们调用的是同一个 \u0060f_runMerge\u0060，修复 helper 一处即全部受益。"},{"k":"add","t":""},{"k":"add","t":"**调用链上的使用点核对（四道检查·步骤四）**：全仓检索 \u0060not.toBe('merging')\u0060 等待写法，命中"},{"k":"add","t":"两个文件："},{"k":"add","t":""},{"k":"add","t":"1. \u0060scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs:57\u0060（本单登记的现象文件）。"},{"k":"add","t":"2. \u0060scripts/tests/ui/build/dep-baseline-req-20261213-004.test.mjs:28\u0060——REQ-20261213-004 的"},{"k":"add","t":"   用例文件，\u0060f_runMerge\u0060 是同一段代码的复制品（逐字相同，含 message），版本夹具同样从"},{"k":"add","t":"   draft 起步，竞态完全相同；其用例断言 merged，撞上时同样会读到 draft 偶发失败。"},{"k":"add","t":""},{"k":"add","t":"第 2 处属其他条目的关联用例，按技能规程不擅自扩大改动范围。处置已经人工确认（refine hold"},{"k":"add","t":"第 1 轮答复）：**单独登记 Bug 修复**——该用例文件属已完成条目 REQ-20261213-004（done），不"},{"k":"add","t":"属本单登记现象范围，不得顺带修改已完成条目的用例；按仓库规则新问题用 /bug 单独登记，修复"},{"k":"add","t":"方向与本单一致（等待条件改为等终态写法），登记时可引用本单根因分析。本单不改该文件。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"把 \u0060f_runMerge\u0060 的等待条件从「不等于中间态」改为「等于终态」："},{"k":"ctx","t":""},{"k":"add","t":"\u0060\u0060\u0060js"},{"k":"add","t":"// 修复前（缺陷）：draft 天生满足条件，合并开始前即放行"},{"k":"add","t":"...).not.toBe('merging');"},{"k":"add","t":"// 修复后：等到 merged / failed 终态才放行（与本仓合并等待用例主流写法一致）"},{"k":"add","t":"...).toMatch(/^(merged|failed)$/);"},{"k":"add","t":"\u0060\u0060\u0060"},{"k":"add","t":""},{"k":"add","t":"参照写法来源（既有先例，非自造）：\u0060build-merge-docpath-bug-20261209-005.test.mjs\u0060、"},{"k":"add","t":"\u0060build-deps-req-20261208-003.test.mjs\u0060、\u0060build-merge-realdata-bug-20261209-009.test.mjs\u0060 等"},{"k":"add","t":"多个合并等待用例均用 \u0060toMatch(/^(merged|failed)$/)\u0060。"},{"k":"add","t":""},{"k":"add","t":"红灯用例（SC-01）用 litenvi-node 1.2.0 公开的 \u0060lite-http.t_inject\u0060 传输层 \u0060wait\u0060 闸门挂起"},{"k":"add","t":"合并请求（浏览器经真实 loopback socket 到达的请求在进 handler 前被挂起，放行后继续前往"},{"k":"add","t":"handler），把偶发竞态变成确定性窗口：已验证当前实现下稳定红（\u0060'draft' !== 'failed'\u0060）、"},{"k":"add","t":"临时改用修复写法后转绿（验证后还原，修复留给开发）。故障注入走 litenvi 公开 \u0060t_\u0060 接口，"},{"k":"add","t":"属正常测试装配，未自制环境能力。"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：本单不引入新的开源库——只改既有测试的等待条件，复用项目"},{"k":"add","t":"已声明的 litenvi-node（1.2.0）与 @playwright/test 既有依赖，无 vendor、无 licenses.md。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- **只改测试文件**：修复对象是 \u0060f_runMerge\u0060 一处等待条件（含必要的注释说明），不触任何"},{"k":"add","t":"  业务源码；既有用例的输入与断言逐字不动。"},{"k":"add","t":"- **时序余量**：红灯用例的 400 毫秒放行延迟远超 \u0060expect.poll\u0060 默认轮询间隔（100 毫秒），"},{"k":"add","t":"  修复前的失败不依赖运气；闸门经 \u0060t.after\u0060 兜底放行，用例提前失败也不把挂起请求泄漏给"},{"k":"add","t":"  后续用例。"},{"k":"add","t":"- **不掩盖问题**：不放宽断言、不加重试、不延长超时（验收口径见 README EXPECT-02）。"},{"k":"add","t":"- **已确认（人工答复，refine hold 第 1 轮 q1）**：\u0060dep-baseline-req-20261213-004.test.mjs\u0060"},{"k":"add","t":"  的同款反模式不在本单修，人工选择单独登记 Bug 修复——该文件属已完成条目"},{"k":"add","t":"  REQ-20261213-004 的关联用例，本单不改它，开发侧只处理本单登记的现象文件；后续修复以"},{"k":"add","t":"  单独 Bug 跟踪，修复方向与本单一致（等待条件改等终态写法），登记时引用本单根因分析。"},{"k":"add","t":""},{"k":"add","t":"## 实施记录（dev-10，2026-12-15）"},{"k":"add","t":""},{"k":"add","t":"- **改动**：只改 \u0060scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060 的"},{"k":"add","t":"  \u0060f_runMerge\u0060——等待条件从 \u0060.not.toBe('merging')\u0060 改为 \u0060.toMatch(/^(merged|failed)$/)\u0060，"},{"k":"add","t":"  并补两行注释说明「终态为基线」的原因（引用本单编号）。与方案节完全一致，写法对照"},{"k":"add","t":"  \u0060build-deps-req-20261208-003.test.mjs:73\u0060 等本仓主流合并等待用例。既有 15 条用例的输入"},{"k":"add","t":"  与断言逐字未动（diff 已核对，仅 helper 一处条件 + 注释）；无新增用例（SC-01 为分析阶段"},{"k":"add","t":"  登记，已在工作区 HEAD 提交中）；不触任何业务源码。"},{"k":"add","t":"- **验证（v2 口径：lint + 本单关联用例）**："},{"k":"add","t":"  - 修复前基线：SC-01 单跑稳定红，断言 \u0060'draft' !== 'failed'\u0060，与登记现象中的生产偶发"},{"k":"add","t":"    失败信息一致（确定性复现成立）。"},{"k":"add","t":"  - 修复后：SC-01 转绿；全文件 16 条用例（既有 15 + SC-01）单跑全绿（\u0060# pass 16 # fail 0\u0060）。"},{"k":"add","t":"  - \u0060npm run lint\u0060（eslint . --max-warnings 0）通过，0 错误 0 警告；未改动任何 lint"},{"k":"add","t":"    规则、配置或忽略项。"},{"k":"add","t":"  - 新增界面用例稳定性复核（v2 要求）：SC-01 单跑循环 5 次 全部通过；与相邻同族合并用例"},{"k":"add","t":"    文件（build-merge-docsmanaged-bug-20261215-005、build-deps-req-20261208-003、"},{"k":"add","t":"    build-merge-docpath-bug-20261209-005）并行跑一次，4 文件 30 条全过（\u0060# pass 30\u0060）。"},{"k":"add","t":"- **引入来源**：REQ-20261116-003（见「引入来源（源单）」节）；\u0060dep-baseline-req-20261213-004\u0060"},{"k":"add","t":"  的同款反模式按人工确认不在本单修，需单独登记 Bug。"},{"k":"add","t":""},{"k":"add","t":"## 实施记录（dev-g1 复工复核，2026-12-16）"},{"k":"add","t":""},{"k":"add","t":"上一轮（dev-10）上报后人工撤单重排；本轮复工复用原工作区（已同步 dev），代码与文档现场"},{"k":"add","t":"未变，重新按 v2 口径验证一遍，结果与上一轮一致："},{"k":"add","t":""},{"k":"add","t":"- **改动核对**：diff 仅 \u0060f_runMerge\u0060 一处等待条件（\u0060.not.toBe('merging')\u0060 →"},{"k":"add","t":"  \u0060.toMatch(/^(merged|failed)$/)\u0060）+ 注释 + SC-01 用例与条目文档；既有 15 条用例输入与"},{"k":"add","t":"  断言逐字未动，未触业务源码。"},{"k":"add","t":"- **验证（v2 口径）**：\u0060npm run lint\u0060 通过（0 错误 0 警告）；SC-01 单跑通过；全文件"},{"k":"add","t":"  \u0060node --test scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs\u0060"},{"k":"add","t":"  16 pass / 0 fail；SC-01 单跑循环 5 次全过；与同族 4 文件并行跑 30 pass / 0 fail。"},{"k":"add","t":"- 未改任何 lint 规则、配置或忽略项；未删改用例。"}]}]}}],"entryFields":[]},{"short":"12a5fc2","subject":"test: 合并拒绝本地依赖的用例偶发失败：等待条件在合并开始前即成立 BUG-20261215-008","config":[],"tests":[{"path":"scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs","status":"M","added":["合并请求在途时等待到终态后才读取"],"removed":[],"modified":[],"unchanged":["dependencies 引入 file: 依赖时合并被拒","devDependencies 引入 link: 依赖时合并被拒","optionalDependencies 引入 file: 依赖时合并被拒","peerDependencies 引入 link: 依赖时合并被拒","main 既有本地依赖时无关合并也被拒","替换正式版本后重试合并成功","合并拒绝信息给出重新关联后重试的完整指引","发布检查发现 main 本地依赖并不放行","发布检查对干净 main 放行且不受 dev 联调影响","发布检查对无 package.json 项目放行","多项本地依赖同时检出时合并拒绝信息全列","未重新关联条目就重试合并会按守护再次被拒","替换既有污染并重新关联后重试合并使 main 自愈","main 清单损坏时发布检查不静默放行","发布检查不通过明细给出完整替换指引"],"harness":true,"unknown":false,"lines":{"added":["import { setTimeout as liteSetTimeout, clearTimeout as liteClearTimeout } from 'litenvi-node/lite-timer.mjs';","  // 等待条件取合并终态（merged / failed）为基线——「非 merging」会让初始 draft 天生满足条件，","  // 抢在服务端开始处理前就放行（BUG-20261215-008）；写法与本仓合并等待用例主流一致。","  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).toMatch(/^(merged|failed)$/);","/** 场景：合并请求在途（闸门挂起、服务端尚未开始处理）时，等待不得提前放行，应等到合并"," * 终态（merged / failed）后才读取版本记录（BUG-20261215-008 的确定性复现：等待条件以"," * 「非 merging」为条件时，版本初始的 draft 天生满足，抢在服务端改状态之前就放行）。"," * 输入：同 SC-01 夹具（dependencies 引入 file: 依赖）；【HTTP】合并请求经传输层闸门挂起"," * （请求未达服务端 handler，版本状态保持 draft），点击确认合并 400 毫秒后放行——远超等待"," * 轮询间隔（默认 100 毫秒），保证竞态窗口覆盖多次轮询；放行时机是测试编排，等待条件仍是终态。"," * 预期：合并被拒（版本 failed）——等待跨越整个挂起窗口，读到的是终态结果，不是合并开始前"," * 的 draft；放行后的拒绝路径不受注入影响，拒绝原因仍可诊断。"," * 单号：BUG-20261215-008（EXPECT-01）。 */","test('合并请求在途时等待到终态后才读取', async function testMergeWaitHoldsUntilTerminalWhileRequestInFlight(t) {","  const mainManifest = { name: '联调示例', version: '0.1.0', private: true, dependencies: { 'left-pad': '1.3.0' } };","  const { f } = await f_openMergeFixture(t, {","    mainManifest,","    mutateDev() {","      const manifest = JSON.parse(liteFs.readFileSync(\u0060${i_PROJECT_ROOT}/package.json\u0060, 'utf8'));","      manifest.dependencies[f_LOCAL_PACKAGE] = f_LOCAL_SPEC;","      liteFs.writeFileSync(\u0060${i_PROJECT_ROOT}/package.json\u0060, \u0060${JSON.stringify(manifest, null, 2)}\\n\u0060);","    },","  });","  // 输入：传输层挂起合并请求（请求未达服务端 handler，版本状态保持 draft），400 毫秒后放行。","  const gate = Promise.withResolvers();","  const remove = f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/merge', wait: gate.promise });","  t.after(remove);","  const release = liteSetTimeout(() => gate.resolve(), 400);","  t.after(() => { liteClearTimeout(release); gate.resolve(); });","  // 输入：页面确认合并——等待应跨越整个挂起窗口。","  const observed = await f_runMerge(f);","  // 预期 1：读到终态——合并被拒（版本 failed），不是合并开始前的 draft。","  assert.equal(observed.saved.status, 'failed', '合并请求在途时等待不得提前放行（应等到 failed 终态，而非读到合并开始前的 draft）');","  // 预期 2：放行后的拒绝路径不受注入影响——拒绝原因完整（分组可诊断）。","  assert.ok(observed.error.includes('dependencies'), \u0060拒绝原因应含分组：${observed.error}\u0060);","});",""],"removed":["  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).not.toBe('merging');"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":15,"rows":[{"k":"ctx","t":"import liteChildProcess from 'litenvi-node/lite-child_process.mjs';"},{"k":"ctx","t":"import liteFs from 'litenvi-node/lite-fs.mjs';"},{"k":"ctx","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import { setTimeout as liteSetTimeout, clearTimeout as liteClearTimeout } from 'litenvi-node/lite-timer.mjs';"},{"k":"ctx","t":""},{"k":"ctx","t":"import { i_openBuild, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';"},{"k":"ctx","t":"import { i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';"}]},{"start":54,"rows":[{"k":"ctx","t":"  await f.page.locator('[data-step=\"merge\"]').click();"},{"k":"ctx","t":"  await f.page.locator(\u0060[data-ver-merge=\"${i_VERSION.id}\"]\u0060).click();"},{"k":"ctx","t":"  await f.page.locator('#bldMergeGo').click();"},{"k":"del","t":"  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).not.toBe('merging');"},{"k":"add","t":"  // 等待条件取合并终态（merged / failed）为基线——「非 merging」会让初始 draft 天生满足条件，"},{"k":"add","t":"  // 抢在服务端开始处理前就放行（BUG-20261215-008）；写法与本仓合并等待用例主流一致。"},{"k":"add","t":"  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).toMatch(/^(merged|failed)$/);"},{"k":"ctx","t":"  const saved = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));"},{"k":"ctx","t":"  return {"},{"k":"ctx","t":"    saved,"}]},{"start":596,"rows":[{"k":"ctx","t":"  assert.match(f_git(['show', 'refs/heads/main:package.json']), /dependencies: \\{/, '发布检查不得改动 main 清单');"},{"k":"ctx","t":"});"},{"k":"ctx","t":""},{"k":"add","t":"/** 场景：合并请求在途（闸门挂起、服务端尚未开始处理）时，等待不得提前放行，应等到合并"},{"k":"add","t":" * 终态（merged / failed）后才读取版本记录（BUG-20261215-008 的确定性复现：等待条件以"},{"k":"add","t":" * 「非 merging」为条件时，版本初始的 draft 天生满足，抢在服务端改状态之前就放行）。"},{"k":"add","t":" * 输入：同 SC-01 夹具（dependencies 引入 file: 依赖）；【HTTP】合并请求经传输层闸门挂起"},{"k":"add","t":" * （请求未达服务端 handler，版本状态保持 draft），点击确认合并 400 毫秒后放行——远超等待"},{"k":"add","t":" * 轮询间隔（默认 100 毫秒），保证竞态窗口覆盖多次轮询；放行时机是测试编排，等待条件仍是终态。"},{"k":"add","t":" * 预期：合并被拒（版本 failed）——等待跨越整个挂起窗口，读到的是终态结果，不是合并开始前"},{"k":"add","t":" * 的 draft；放行后的拒绝路径不受注入影响，拒绝原因仍可诊断。"},{"k":"add","t":" * 单号：BUG-20261215-008（EXPECT-01）。 */"},{"k":"add","t":"test('合并请求在途时等待到终态后才读取', async function testMergeWaitHoldsUntilTerminalWhileRequestInFlight(t) {"},{"k":"add","t":"  const mainManifest = { name: '联调示例', version: '0.1.0', private: true, dependencies: { 'left-pad': '1.3.0' } };"},{"k":"add","t":"  const { f } = await f_openMergeFixture(t, {"},{"k":"add","t":"    mainManifest,"},{"k":"add","t":"    mutateDev() {"},{"k":"add","t":"      const manifest = JSON.parse(liteFs.readFileSync(\u0060${i_PROJECT_ROOT}/package.json\u0060, 'utf8'));"},{"k":"add","t":"      manifest.dependencies[f_LOCAL_PACKAGE] = f_LOCAL_SPEC;"},{"k":"add","t":"      liteFs.writeFileSync(\u0060${i_PROJECT_ROOT}/package.json\u0060, \u0060${JSON.stringify(manifest, null, 2)}\\n\u0060);"},{"k":"add","t":"    },"},{"k":"add","t":"  });"},{"k":"add","t":"  // 输入：传输层挂起合并请求（请求未达服务端 handler，版本状态保持 draft），400 毫秒后放行。"},{"k":"add","t":"  const gate = Promise.withResolvers();"},{"k":"add","t":"  const remove = f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/merge', wait: gate.promise });"},{"k":"add","t":"  t.after(remove);"},{"k":"add","t":"  const release = liteSetTimeout(() => gate.resolve(), 400);"},{"k":"add","t":"  t.after(() => { liteClearTimeout(release); gate.resolve(); });"},{"k":"add","t":"  // 输入：页面确认合并——等待应跨越整个挂起窗口。"},{"k":"add","t":"  const observed = await f_runMerge(f);"},{"k":"add","t":"  // 预期 1：读到终态——合并被拒（版本 failed），不是合并开始前的 draft。"},{"k":"add","t":"  assert.equal(observed.saved.status, 'failed', '合并请求在途时等待不得提前放行（应等到 failed 终态，而非读到合并开始前的 draft）');"},{"k":"add","t":"  // 预期 2：放行后的拒绝路径不受注入影响——拒绝原因完整（分组可诊断）。"},{"k":"add","t":"  assert.ok(observed.error.includes('dependencies'), \u0060拒绝原因应含分组：${observed.error}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"ctx","t":"/** 场景：main 清单已漏入本地依赖，用户照着发布检查弹窗的不通过明细自行恢复。"},{"k":"ctx","t":" * 输入：同 SC-09（main 基线 devDependencies 带 file: 依赖）；【界面】点击发布执行检查。"},{"k":"ctx","t":" * 预期：「main 本地依赖」✕ 行给出可直接照做的完整指引——替换为精确正式版本并提交（主题末尾带"}]}]}}],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[{"path":"scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs","status":"M","added":["合并请求在途时等待到终态后才读取"],"removed":[],"lines":{"added":["import { setTimeout as liteSetTimeout, clearTimeout as liteClearTimeout } from 'litenvi-node/lite-timer.mjs';","  // 等待条件取合并终态（merged / failed）为基线——「非 merging」会让初始 draft 天生满足条件，","  // 抢在服务端开始处理前就放行（BUG-20261215-008）；写法与本仓合并等待用例主流一致。","  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).toMatch(/^(merged|failed)$/);","/** 场景：合并请求在途（闸门挂起、服务端尚未开始处理）时，等待不得提前放行，应等到合并"," * 终态（merged / failed）后才读取版本记录（BUG-20261215-008 的确定性复现：等待条件以"," * 「非 merging」为条件时，版本初始的 draft 天生满足，抢在服务端改状态之前就放行）。"," * 输入：同 SC-01 夹具（dependencies 引入 file: 依赖）；【HTTP】合并请求经传输层闸门挂起"," * （请求未达服务端 handler，版本状态保持 draft），点击确认合并 400 毫秒后放行——远超等待"," * 轮询间隔（默认 100 毫秒），保证竞态窗口覆盖多次轮询；放行时机是测试编排，等待条件仍是终态。"," * 预期：合并被拒（版本 failed）——等待跨越整个挂起窗口，读到的是终态结果，不是合并开始前"," * 的 draft；放行后的拒绝路径不受注入影响，拒绝原因仍可诊断。"," * 单号：BUG-20261215-008（EXPECT-01）。 */","test('合并请求在途时等待到终态后才读取', async function testMergeWaitHoldsUntilTerminalWhileRequestInFlight(t) {","  const mainManifest = { name: '联调示例', version: '0.1.0', private: true, dependencies: { 'left-pad': '1.3.0' } };","  const { f } = await f_openMergeFixture(t, {","    mainManifest,","    mutateDev() {","      const manifest = JSON.parse(liteFs.readFileSync(\u0060${i_PROJECT_ROOT}/package.json\u0060, 'utf8'));","      manifest.dependencies[f_LOCAL_PACKAGE] = f_LOCAL_SPEC;","      liteFs.writeFileSync(\u0060${i_PROJECT_ROOT}/package.json\u0060, \u0060${JSON.stringify(manifest, null, 2)}\\n\u0060);","    },","  });","  // 输入：传输层挂起合并请求（请求未达服务端 handler，版本状态保持 draft），400 毫秒后放行。","  const gate = Promise.withResolvers();","  const remove = f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/merge', wait: gate.promise });","  t.after(remove);","  const release = liteSetTimeout(() => gate.resolve(), 400);","  t.after(() => { liteClearTimeout(release); gate.resolve(); });","  // 输入：页面确认合并——等待应跨越整个挂起窗口。","  const observed = await f_runMerge(f);","  // 预期 1：读到终态——合并被拒（版本 failed），不是合并开始前的 draft。","  assert.equal(observed.saved.status, 'failed', '合并请求在途时等待不得提前放行（应等到 failed 终态，而非读到合并开始前的 draft）');","  // 预期 2：放行后的拒绝路径不受注入影响——拒绝原因完整（分组可诊断）。","  assert.ok(observed.error.includes('dependencies'), \u0060拒绝原因应含分组：${observed.error}\u0060);","});",""],"removed":["  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).not.toBe('merging');"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":15,"rows":[{"k":"ctx","t":"import liteChildProcess from 'litenvi-node/lite-child_process.mjs';"},{"k":"ctx","t":"import liteFs from 'litenvi-node/lite-fs.mjs';"},{"k":"ctx","t":"import mgr from 'litenvi-node/lite-cmd-mgr.mjs';"},{"k":"add","t":"import { setTimeout as liteSetTimeout, clearTimeout as liteClearTimeout } from 'litenvi-node/lite-timer.mjs';"},{"k":"ctx","t":""},{"k":"ctx","t":"import { i_openBuild, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';"},{"k":"ctx","t":"import { i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';"}]},{"start":54,"rows":[{"k":"ctx","t":"  await f.page.locator('[data-step=\"merge\"]').click();"},{"k":"ctx","t":"  await f.page.locator(\u0060[data-ver-merge=\"${i_VERSION.id}\"]\u0060).click();"},{"k":"ctx","t":"  await f.page.locator('#bldMergeGo').click();"},{"k":"del","t":"  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).not.toBe('merging');"},{"k":"add","t":"  // 等待条件取合并终态（merged / failed）为基线——「非 merging」会让初始 draft 天生满足条件，"},{"k":"add","t":"  // 抢在服务端开始处理前就放行（BUG-20261215-008）；写法与本仓合并等待用例主流一致。"},{"k":"add","t":"  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).status, { timeout: 15000, message: '合并应有 merged / failed 终态' }).toMatch(/^(merged|failed)$/);"},{"k":"ctx","t":"  const saved = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));"},{"k":"ctx","t":"  return {"},{"k":"ctx","t":"    saved,"}]},{"start":596,"rows":[{"k":"ctx","t":"  assert.match(f_git(['show', 'refs/heads/main:package.json']), /dependencies: \\{/, '发布检查不得改动 main 清单');"},{"k":"ctx","t":"});"},{"k":"ctx","t":""},{"k":"add","t":"/** 场景：合并请求在途（闸门挂起、服务端尚未开始处理）时，等待不得提前放行，应等到合并"},{"k":"add","t":" * 终态（merged / failed）后才读取版本记录（BUG-20261215-008 的确定性复现：等待条件以"},{"k":"add","t":" * 「非 merging」为条件时，版本初始的 draft 天生满足，抢在服务端改状态之前就放行）。"},{"k":"add","t":" * 输入：同 SC-01 夹具（dependencies 引入 file: 依赖）；【HTTP】合并请求经传输层闸门挂起"},{"k":"add","t":" * （请求未达服务端 handler，版本状态保持 draft），点击确认合并 400 毫秒后放行——远超等待"},{"k":"add","t":" * 轮询间隔（默认 100 毫秒），保证竞态窗口覆盖多次轮询；放行时机是测试编排，等待条件仍是终态。"},{"k":"add","t":" * 预期：合并被拒（版本 failed）——等待跨越整个挂起窗口，读到的是终态结果，不是合并开始前"},{"k":"add","t":" * 的 draft；放行后的拒绝路径不受注入影响，拒绝原因仍可诊断。"},{"k":"add","t":" * 单号：BUG-20261215-008（EXPECT-01）。 */"},{"k":"add","t":"test('合并请求在途时等待到终态后才读取', async function testMergeWaitHoldsUntilTerminalWhileRequestInFlight(t) {"},{"k":"add","t":"  const mainManifest = { name: '联调示例', version: '0.1.0', private: true, dependencies: { 'left-pad': '1.3.0' } };"},{"k":"add","t":"  const { f } = await f_openMergeFixture(t, {"},{"k":"add","t":"    mainManifest,"},{"k":"add","t":"    mutateDev() {"},{"k":"add","t":"      const manifest = JSON.parse(liteFs.readFileSync(\u0060${i_PROJECT_ROOT}/package.json\u0060, 'utf8'));"},{"k":"add","t":"      manifest.dependencies[f_LOCAL_PACKAGE] = f_LOCAL_SPEC;"},{"k":"add","t":"      liteFs.writeFileSync(\u0060${i_PROJECT_ROOT}/package.json\u0060, \u0060${JSON.stringify(manifest, null, 2)}\\n\u0060);"},{"k":"add","t":"    },"},{"k":"add","t":"  });"},{"k":"add","t":"  // 输入：传输层挂起合并请求（请求未达服务端 handler，版本状态保持 draft），400 毫秒后放行。"},{"k":"add","t":"  const gate = Promise.withResolvers();"},{"k":"add","t":"  const remove = f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/merge', wait: gate.promise });"},{"k":"add","t":"  t.after(remove);"},{"k":"add","t":"  const release = liteSetTimeout(() => gate.resolve(), 400);"},{"k":"add","t":"  t.after(() => { liteClearTimeout(release); gate.resolve(); });"},{"k":"add","t":"  // 输入：页面确认合并——等待应跨越整个挂起窗口。"},{"k":"add","t":"  const observed = await f_runMerge(f);"},{"k":"add","t":"  // 预期 1：读到终态——合并被拒（版本 failed），不是合并开始前的 draft。"},{"k":"add","t":"  assert.equal(observed.saved.status, 'failed', '合并请求在途时等待不得提前放行（应等到 failed 终态，而非读到合并开始前的 draft）');"},{"k":"add","t":"  // 预期 2：放行后的拒绝路径不受注入影响——拒绝原因完整（分组可诊断）。"},{"k":"add","t":"  assert.ok(observed.error.includes('dependencies'), \u0060拒绝原因应含分组：${observed.error}\u0060);"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"ctx","t":"/** 场景：main 清单已漏入本地依赖，用户照着发布检查弹窗的不通过明细自行恢复。"},{"k":"ctx","t":" * 输入：同 SC-09（main 基线 devDependencies 带 file: 依赖）；【界面】点击发布执行检查。"},{"k":"ctx","t":" * 预期：「main 本地依赖」✕ 行给出可直接照做的完整指引——替换为精确正式版本并提交（主题末尾带"}]}]}}],"api":[],"docs":[{"path":"agent-team-board/data/bugs/BUG-20261215-008/README.md","status":"M"},{"path":"agent-team-board/data/bugs/BUG-20261215-008/design.md","status":"M"}],"entryFields":[],"testCases":{"total":1,"invalidRefs":[]}}
+```
