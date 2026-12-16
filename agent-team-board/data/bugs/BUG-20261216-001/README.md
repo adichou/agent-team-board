@@ -1,15 +1,55 @@
 # BUG-20261216-001 插件清单版本与 package.json 不同步，plugin-publish 版本一致守护用例在 dev 报红
 
-- 状态：submitted（待人工接受）
+- 状态：accepted（已接受，AI 分析完成待人工核对）
 - 归属：独立 Bug（引入来源见 design.md）
+- 引入来源：REQ-20261212-005（发布「写回版本号并提交」只写 package.json 与 package-lock.json，不更新三份插件清单；编号已经 `atb show` 核验真实存在）
 - 创建：2026-12-15T17:33:50.854Z
 
-## 现象
+## 问题现象
 
-问题现象：在 dev 分支运行 node --test scripts/tests/bin/commands/plugin-publish-req-20261126-001.test.mjs，SC-NPM-02（包入口存在且各清单版本一致）失败：.codex-plugin/plugin.json 版本 2.0.0 与 npm 包（package.json）版本 2.0.1 不一致（.zcode-plugin 同为 2.0.0）。复现步骤：在 dev 分支仓库根执行上述单测命令。预期行为：三份清单（package.json、.zcode-plugin/plugin.json、.codex-plugin/plugin.json）版本一致，守护用例全绿。
+登记时（2026-12-16 01:33，北京时间）dev 分支上 `scripts/tests/bin/commands/plugin-publish-req-20261126-001.test.mjs` 的守护用例 SC-NPM-02（包入口存在且各清单版本一致）失败：`.codex-plugin/plugin.json` 版本 2.0.0 与 npm 包（package.json）版本 2.0.1 不一致，`.zcode-plugin/plugin.json` 同为 2.0.0。原因是 2026-12-15 发布 2.0.1（版本计划 BLD-20261211-001）时，「写回版本号并提交」步骤只把 `package.json` 与 `package-lock.json` 改成 2.0.1，三份插件清单没有跟着更新，版本守护用例按设计报红拦截。
+
+**重复与现状（分析结论）**：本单与 BUG-20261215-013（定时任务 2026-12-15 08:56 自动登记）是**同一缺陷的重复登记**——同一失败用例、同一错误信息（`'2.0.0' !== '2.0.1'`）；登记本单时 013 已在处理中，登记方未查到既有条目。013 的修复已合入 dev（提交 36357b973，三份插件清单 2.0.0 → 2.0.1，其余字段不动）。当前 dev 上 `package.json`、`.zcode-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.claude-plugin/plugin.json` 四处版本均为 2.0.1，守护用例已转绿：本单工作区（分支 `atb/BUG-20261216-001`，与 dev 同步至提交 e12f60aa8）实测该文件 12 条用例全部通过。本单不再有需要开发的修复内容，建议人工按重复单处置（驳回或作废）。
 
 ## 复现步骤
 
-1.
+登记时该现象在 dev 上稳定复现；修复合入后（2026-12-16 08:15，提交 36357b973）已不复现。两段步骤分别供历史核对与现状验收。
 
-## 期望行为
+**A. 登记时的复现路径（历史核对用，需检出 2.0.1 写回之后、修复提交 36357b973 之前的 dev 提交，如登记时点的 e12f60aa8 前身）**：
+
+1. 准备环境：检出上述区间的 dev 提交，`npm install` 安装依赖。此时 `package.json` 是 2.0.1，三份插件清单仍是 2.0.0。
+2. 从测试入口执行守护用例：
+
+   ```bash
+   node --test --test-name-pattern '^SC-NPM-02 包入口存在且各清单版本一致$' scripts/tests/bin/commands/plugin-publish-req-20261126-001.test.mjs
+   ```
+
+3. 记录出现问题的位置及结果：用例在断言 `.codex-plugin/plugin.json` 版本处失败，报 `'2.0.0' !== '2.0.1'`（ERR_ASSERTION，退出码 1），与登记现象一致。
+
+**B. 现状核验（当前 dev / 本单工作区，预期不再复现）**：
+
+1. 在 dev 或本单工作区确认 `package.json` 与三份插件清单的 `version` 均为 2.0.1。
+2. 执行上述同一条命令（工作区先 `npm install`）：12 条用例全部通过（SC-NPM-02 绿），问题不再复现。分析阶段已在本单工作区实测。
+
+## 预期行为
+
+### EXPECT-01 三份插件清单版本与 npm 包版本保持一致，守护用例全绿
+
+前置为 `package.json` 已写入发行版本（package-lock.json 同步）；预期为 `.zcode-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.claude-plugin/plugin.json` 三份插件清单的 `version` 与 `package.json` 一致，守护用例 SC-NPM-02 通过，dev 全量测试不因清单漂移挂红，下次 `npm pack` 打出的包内清单即为正确版本。该行为由既有守护用例覆盖（SC-NPM-02，登记于 REQ-20261126-001），**当前已满足**——数据对齐由 BUG-20261215-013 完成并合入，本单无需重复修复。
+
+验收条件：复现步骤 B 实测 SC-NPM-02 通过（分析阶段已实测，12/12 全绿）。
+
+### 不可改变的边界
+
+- 本单不重复修改三份清单版本号（已由 BUG-20261215-013 完成并合入），不改 `package.json`、package-lock.json 与发布文档，不重发 npm 包。
+- 「写回自动更新插件清单 / 发布前检查清单版本」的机制属 BUG-20261215-012（已合入）；发布模块后续重构（版本号提前写入、发布时不再写回）属 REQ-20261215-004（已合入）。本单不在这两处重复实现。
+- 本单分析中发现的 REQ-20261215-004 实现缺口（发布第①步版本检查漏查 `.codex-plugin/plugin.json`，详见 design.md「范围外发现」）不在本单修复，建议单独登记。
+
+### 界面展示
+
+不涉及界面改动：本单为版本数据漂移的重复登记，不改看板与任何界面；ZCode 插件管理中版本显示旧号的现象随 BUG-20261215-012 / BUG-20261215-013 的机制修复与数据对齐一并消除。
+
+### 验收说明
+
+- 现状验收：SC-NPM-02 在当前 dev 通过（工作区实测 12/12 全绿，命令与结果见 test-cases.md 统计节）。
+- 重复处置：由人工核对分析结论后决定驳回或作废本单；处置不影响 dev 上已合入的修复。
