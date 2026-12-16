@@ -5,6 +5,9 @@
 // 删除 Z 行」、落盘概览「- 变更行数：…」与空态「变更行数：无变更」是本单尚未实现的新行为，
 // 登记用例当前红灯是预期；SC-05 的旧报告兼容态（打开不显示汇总段）现状成立作绿灯基线，
 // 其「重新生成后显示」的新预期红灯在第二阶段。
+// BUG-20261217-002 口径修订（2026-12-17 分析轮）：「变更行数」收窄为源代码口径——SC-02 的
+// 测试文件行数不再计入汇总（断言「新增 2 行」改为「新增 0 行」），其余各例夹具只涉源码 /
+// 留痕文件、断言不变；修订依据与影响反查见 BUG-20261217-002 条目 test-cases.md 影响留档。
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -89,12 +92,13 @@ test('SC-01 摘要显示变更行数汇总段（单文件改实现）', async fu
 
 /**
  * 场景：三个数按配对口径跨文件聚合——源文件把连续 2 行改写成 1 行（计修改 1、删除 1），
- * 另一笔提交新增测试文件 2 行（计新增 2）。
+ * 另一笔提交新增测试文件 2 行（测试代码不属于源代码，行数不计入汇总）。
  * 输入：【文件】scripts/tool.mjs 随播种基线提交，第一笔关联提交把第 2～3 行替换为 1 行，
  * 第二笔关联提交新增 scripts/tests/reg.test.mjs（2 行）；【界面】点基本信息的「代码检视」，读变更块正文。
- * 预期：汇总段为「变更行数：新增 2 行 · 修改 1 行 · 删除 1 行」——删 2 增 1 按位置配对出修改 1、
- * 剩余删除 1，新增文件整文件计入新增 2；不同分类（其它代码与测试用例文件）的行数累加进同一组数字。
- * 单号：REQ-20261216-019（SPEC-02）。
+ * 预期：汇总段为「变更行数：新增 0 行 · 修改 1 行 · 删除 1 行」——删 2 增 1 按位置配对出修改 1、
+ * 剩余删除 1；新增测试文件的 2 行不计入汇总（原口径把测试文件也累加，随 BUG-20261217-002
+ * 收窄为源代码口径而修订）。
+ * 单号：REQ-20261216-019（SPEC-02）；口径修订：BUG-20261217-002。
  */
 test('SC-02 三数按配对口径跨文件聚合', async function testLineStatsAggregatesPairingAcrossFiles(t) {
   // 输入：播种基线 tool.mjs 四行；一笔替换两行为一行、一笔新增两行测试文件。
@@ -117,9 +121,10 @@ test('SC-02 三数按配对口径跨文件聚合', async function testLineStatsA
   const testsText = await f_row(f.page, '测试用例变更').innerText();
   assert.match(testsText, /^测试用例变更\s*·\s*OK/, `一笔合入的测试行应维持既有 OK 口径，实际：\n${testsText}`);
 
-  // 预期 2（SPEC-02）：跨文件配对聚合——删 2 增 1 计修改 1、删除 1；新增测试文件计新增 2。
+  // 预期 2（SPEC-02，BUG-20261217-002 收窄口径）：跨文件配对聚合只统计源代码——删 2 增 1 计
+  // 修改 1、删除 1；新增测试文件的 2 行不计入（原断言「新增 2 行」为收窄前口径）。
   const blockText = await f_changesBlock(f.page).innerText();
-  assert.match(blockText, /变更行数：新增 2 行 · 修改 1 行 · 删除 1 行/, `汇总段应按配对口径跨文件聚合（新增 2 · 修改 1 · 删除 1），实际：\n${blockText}`);
+  assert.match(blockText, /变更行数：新增 0 行 · 修改 1 行 · 删除 1 行/, `汇总段应只按源代码跨文件配对聚合（新增 0 · 修改 1 · 删除 1），实际：\n${blockText}`);
 });
 
 /**
@@ -220,6 +225,8 @@ test('SC-05 旧报告不显示汇总段，重新生成后显示', async function
   await i_openItem(f, a.id);
 
   // 预期 1（SPEC-04 兼容态）：旧报告打开时分类行照常显示，且不出现「变更行数：」汇总段。
+  // 兼容态面板异步装载，先等装载完成（加载占位消失）再读正文（BUG-20261217-002 分析轮补就绪等待）。
+  await expect(f_changesBlock(f.page), '旧报告装载完成（加载占位消失）').not.toContainText('正在加载', { timeout: 15_000 });
   const beforeText = await f_changesBlock(f.page).innerText();
   assert.match(beforeText, /配置变更/, `旧报告应照常显示分类摘要行，实际：\n${beforeText}`);
   assert.doesNotMatch(beforeText, /变更行数：/, `旧报告不得显示行数汇总段或 0 冒充，实际：\n${beforeText}`);
