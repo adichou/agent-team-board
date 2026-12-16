@@ -3231,6 +3231,11 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 .rel-hints { text-align: left; max-width: 560px; margin: 10px auto; color: var(--inprogress); }
 .rel-empty-mini, .rel-loading { padding: 18px; text-align: center; }
 .rel-form-err { color: var(--warn); font-size: 13px; }
+/* 清单对比页签（REQ-20261215-004 / REQ-20261216-017）：说明文字与「复制分析提示词」按钮
+   同行两端排布（说明占满剩余宽度，按钮与成功 / 失败反馈贴右，窄屏折行） */
+.bld-diff-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.bld-diff-head .muted.small { flex: 1 1 auto; min-width: 0; margin: 0; }
+.bld-diff-prompt { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
 /* 新建侧拉面板（右侧贴边通高，先例：全局任务面板） */
 .rel-panel-mask { position: fixed; inset: 0; z-index: 60; }
 .rel-panel {

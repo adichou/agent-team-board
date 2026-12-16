@@ -544,11 +544,36 @@ const ATBBuild = (() => {
   }
 
   /* ---------- ②清单对比页签（SPEC-17 / SPEC-18；REQ-20261216-016 左文件列表 + 右差异详情；
-     REQ-20261216-018 技术栈识别规则与手动补充） ---------- */
+     REQ-20261216-018 技术栈识别规则与手动补充；REQ-20261216-017 复制分析提示词） ---------- */
 
   // REQ-20261216-018：手动补充行的「补充」标记悬停文案（手动添加 · 所属分类）与补充清单索引。
   const diffCatTitle = (key) => (DIFF_GROUPS.find(([k]) => k === key) || [])[1] || String(key || '');
   const f_manualMapOf = (d) => new Map((d?.manual || []).map((x) => [x.path, x]));
+
+  // 「复制分析提示词」按钮与最近一次成功 / 失败反馈（REQ-20261216-017 SPEC-01 ～ SPEC-05）。
+  // 可用条件：清单对比数据加载成功（phase=idle）且三类不全为空；加载中 / 读取失败 / 三类全空
+  // 三种不可用态按钮禁用并在 title 写明原因（加载中与失败沿用同一「对比数据是否就绪」分支，
+  // 已发布版本的禁用与悬停说明由已发布只读锁统一接管，见 lockPublishedControls）。
+  // 请求进行中按钮短暂禁用防重复点击（复制中…）；成功 / 失败文字固定显示在按钮右侧，
+  // 再次点击后旧反馈被新结果覆盖。
+  function diffPromptControl(v) {
+    const d = state.diff && state.diff.verId === v.id ? state.diff : null;
+    const ready = !!d && d.phase === 'idle';
+    const hasChanges = ready && buildActions().diffHasChanges(d);
+    const busy = !!d?.promptBusy;
+    const reason = !ready
+      ? (d?.phase === 'error' ? '清单对比读取失败，重试后可用' : '清单对比加载中')
+      : (hasChanges ? '' : '无变更，无需分析');
+    const disabled = busy || !!reason;
+    const title = reason || '生成并发送一段提示词给 AI Agent：分析本版变更详情、用户影响与来源需求';
+    const fb = d?.promptFeedback;
+    const feedback = fb
+      ? (fb.ok
+        ? `<span class="st st-ok" role="status">${i_esc(fb.text)}</span>`
+        : `<span class="rel-form-err" role="alert">${i_esc(fb.text)}</span>`)
+      : '';
+    return `<button type="button" class="btn small" data-diff-prompt${disabled ? ' disabled' : ''} title="${i_esc(title)}">${i_esc(busy ? '复制中…' : '复制分析提示词')}</button>${feedback}`;
+  }
 
   // 变更类型只由徽标（A / M / D 字母）表达，不再跟行内「新增 / 修改 / 删除」文字重复；
   // 文字仅供徽标的 aria-label 与 title 使用。（REQ-20261216-016）
@@ -682,6 +707,12 @@ const ATBBuild = (() => {
 
   function renderDiffPane(v) {
     const d = state.diff && state.diff.verId === v.id ? state.diff : null;
+    const ready = !!d && d.phase === 'idle';
+    // 说明文字随就绪态渲染（就绪信号，页面契约用例以它等对比数据就绪）；「复制分析提示词」
+    // 按钮在加载中 / 读取失败态也渲染（禁用 + 悬停说明原因，SPEC-01 三种不可用态）。
+    // 「添加文件」（REQ-20261216-018）与说明文字同随就绪态渲染；文案沿用 018 的三类识别说明。
+    const lead = ready ? '<p class="muted small">以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。</p>' : '';
+    const addOpen = ready ? '<button type="button" class="btn small" data-diff-addopen title="把默认规则没认出来的文件手动归到某一类；补充跨版本沿用">添加文件</button>' : '';
     let body;
     if (!d || d.phase === 'loading') body = '<p class="muted" role="status">正在加载清单对比…</p>';
     else if (d.phase === 'error') body = `<p class="rel-form-err" role="alert">清单对比读取失败：${i_esc(d.error || '')} <button type="button" class="btn small" data-diff-retry>重试</button></p>`;
@@ -692,11 +723,9 @@ const ATBBuild = (() => {
       // 不静默显示「无变更」。
       const hint = stack.hint ? `<p class="bld-diff-hint" role="status">! ${i_esc(stack.hint)}</p>` : '';
       const notices = (stack.notices || []).map((n) => `<p class="bld-diff-notice" role="note">! ${i_esc(n)}</p>`).join('');
+      // 说明文字与「添加文件」已随就绪态渲染在 bld-diff-head（见上方 lead / addOpen）；
+      // 此处渲染 018 识别提示、016 分栏布局与手动补充面板。
       body = `
-        <div class="bld-diff-head">
-          <p class="muted small">以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。</p>
-          <button type="button" class="btn small" data-diff-addopen title="把默认规则没认出来的文件手动归到某一类；补充跨版本沿用">添加文件</button>
-        </div>
         ${hint}${notices}
         <div class="bld-diff-split">
           <nav class="bld-diff-list" aria-label="发布文件清单">${DIFF_GROUPS.map(([key, title]) => diffGroupBlock(d, key, title, g[key] || [])).join('')}</nav>
@@ -704,7 +733,9 @@ const ATBBuild = (() => {
         </div>
         ${renderDiffAddPanel(d)}`;
     }
-    return `<div class="bld-diff-pane">${body}</div>`;
+    return `<div class="bld-diff-pane">
+      <div class="bld-diff-head">${lead}${addOpen}<div class="bld-diff-prompt">${diffPromptControl(v)}</div></div>
+      ${body}</div>`;
   }
 
   /* ---------- ③发布页签（SPEC-19 ～ SPEC-23：一键发布十三步动作清单） ---------- */
@@ -1098,7 +1129,7 @@ const ATBBuild = (() => {
   const PUBLISHED_READ_ONLY = '已发布，版本计划仅可查看；如需调整请新建版本';
   const VERSION_WRITE_CONTROLS = [
     '#bldEditInfo', '[data-ver-delete]', '#bldDeleteGo',
-    '[data-rel-start]', '[data-diff-file]', '[data-diff-retry]',
+    '[data-rel-start]', '[data-diff-file]', '[data-diff-retry]', '[data-diff-prompt]',
   ].join(',');
   function controlVersion(i_el) {
     const card = i_el.closest?.('[data-ver-id]');
@@ -1179,6 +1210,7 @@ const ATBBuild = (() => {
     });
     // 清单对比（REQ-20261216-016）：点选左栏文件在右栏看差异（选中保持不收起）；分组头
     // 折叠 / 展开；右栏读取失败「重试」重读当前文件；语义差异的折叠段就地展开。
+    // 「复制分析提示词」生成并写入剪贴板（REQ-20261216-017）。
     for (const i_el of view.querySelectorAll('[data-diff-file]')) {
       i_el.addEventListener('click', () => buildActions().selectDiffFile(i_el.dataset.diffFile));
     }
@@ -1216,6 +1248,8 @@ const ATBBuild = (() => {
         buildActions().removeDiffDeclare(i_el.dataset.diffRemove);
       });
     }
+    // 复制分析提示词（REQ-20261216-017 SPEC-02）。
+    q('[data-diff-prompt]')?.addEventListener('click', () => buildActions().copyDiffPrompt());
     // 需求和 Bug：点开条目详情（需求模块抽屉）。
     // REQ-20261216-015：走 app.js 顶层全局 f_applicationActions（看板其他条目编号入口同一通路）——
     // 此前误取 window.ATBActions.application.app（该命名空间只有工厂方法，无 .app），可选链静默短路。

@@ -4,6 +4,10 @@
 // 动作清单（from-build 创建运行 + start 启动，不再有预检与二次确认）；稳定性 / 变更记录 /
 // 清单对比数据由服务端装配，前端只读展示。分支浏览与同步（分支列表 / 提交记录 / 拓扑图 /
 // 同步与推送）沿用既有口径不变。
+// REQ-20261216-017 清单对比新增「复制分析提示词」动作：请求服务端按版本计划生成提示词，
+// 经剪贴板域直写入口写入（与确认面板等既有复制同通道，无 execCommand 降级——降级会绕开
+// 可注入的失败语义），成功 / 失败反馈由视图层固定显示在按钮右侧。
+import { i_clipboardActions } from './clipboard.mjs';
 
 const f_BUILD_RULES = {
   RELEASE_POLL_MS: 3000, // 发布执行轮询间隔（运行记录逐笔落盘，3 秒一轮够看进度）
@@ -38,11 +42,13 @@ function f_createBuildState() { return {
   // 发布页签数据（以 verId 归属隔离）：{ verId, seq, phase, error, runs, config }
   rel: null,
   // 变更记录 / 清单对比缓存（以 verId 归属）：{ verId, phase, error, section | groups,
-  //   extra, manual, stack, panel, fileOpen, fileText, filePhase, fileError, collapsed, expanded }
+  //   extra, manual, stack, panel, fileOpen, fileText, filePhase, fileError, collapsed, expanded, promptBusy, promptFeedback }
   // REQ-20261216-016：collapsed 是左栏分组折叠表（分组键 → true 折叠）；expanded 是右栏
   // 语义差异里已就地展开的折叠段 id 集合（Set），换文件重置。
   // REQ-20261216-018：extra 是未归类候选（「添加文件」面板勾选清单）、manual 是补充清单、
   // stack 是技术栈识别结果；panel 是「添加文件」面板状态。
+  // REQ-20261216-017：promptBusy / promptFeedback 为「复制分析提示词」的请求进行中标记与
+  // 最近一次成功 / 失败反馈（切换版本即重置）。
   changelog: null,
   diff: null,
   rendered: false, pendingRestore: null,
@@ -357,7 +363,7 @@ function f_createBuildActions(components) {
     const v = selVersion();
     if (!v) return;
     if (!force && state.diff && state.diff.verId === v.id && state.diff.phase !== 'error') return;
-    const cache = { verId: v.id, phase: 'loading', error: null, groups: null, extra: [], manual: [], stack: null, panel: null, fileOpen: null, fileText: null, filePhase: 'idle', fileError: null, collapsed: {}, expanded: new Set() };
+    const cache = { verId: v.id, phase: 'loading', error: null, groups: null, extra: [], manual: [], stack: null, panel: null, fileOpen: null, fileText: null, filePhase: 'idle', fileError: null, collapsed: {}, expanded: new Set(), promptBusy: false, promptFeedback: null };
     state.diff = cache;
     render();
     try {
@@ -433,6 +439,42 @@ function f_createBuildActions(components) {
     if (!d) return;
     if (!(d.expanded instanceof Set)) d.expanded = new Set();
     d.expanded.add(String(segId));
+    render();
+  }
+
+  /* ---------- 复制分析提示词（REQ-20261216-017 SPEC-02 ～ SPEC-04） ---------- */
+
+  // 清单对比三类是否有任一变更（提示词按钮可用条件之一；与视图层就绪判定同源）。
+  function diffHasChanges(d) {
+    const g = d?.groups || {};
+    return ['config', 'api', 'docs'].some((key) => (g[key] || []).length > 0);
+  }
+
+  // 点「复制分析提示词」：请求服务端按版本计划生成提示词 → 剪贴板域直写入口写入 →
+  // 按钮旁成功 / 失败反馈（视图层渲染 state.diff.promptFeedback）。生成接口失败或剪贴板
+  // 写入失败都不出成功提示、原剪贴板内容保持原样，按钮恢复可点后再点即重试；重复点击
+  // 按新请求处理（请求进行中短暂禁用防重复触发）。三类全空时按钮应已禁用，这里防御直调。
+  async function copyDiffPrompt() {
+    const v = selVersion();
+    const d = state.diff;
+    if (!v || !d || d.verId !== v.id || d.phase !== 'idle' || d.promptBusy || !diffHasChanges(d)) return;
+    d.promptBusy = true;
+    d.promptFeedback = null;
+    render();
+    let feedback;
+    try {
+      const r = await post('/release-diff/prompt', { id: v.id });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || `生成失败（${r.status}）`);
+      if (state.diff !== d) return; // 迟到响应丢弃（版本切换 / 数据重载后不再动当前状态）
+      await i_clipboardActions.writeText(String(data.prompt || '')); // 门面直写，失败抛错 → 失败反馈
+      feedback = { ok: true, text: '✓ 已复制分析提示词：粘贴到 AI Agent 会话即可开始分析' };
+    } catch (e) {
+      if (state.diff !== d) return;
+      feedback = { ok: false, text: `✕ 复制失败：${e.message}` };
+    }
+    d.promptBusy = false;
+    d.promptFeedback = feedback;
     render();
   }
 
@@ -998,6 +1040,7 @@ function f_createBuildActions(components) {
     ensureChangelog, ensureReleaseDiff, selectDiffFile, retryDiffFile, toggleDiffGroup, expandDiffSegment,
     openDiffAddPanel, closeDiffAddPanel, toggleDiffAddFile, updateDiffAddCategory,
     updateDiffAddManual, submitDiffAdd, removeDiffDeclare,
+    copyDiffPrompt, diffHasChanges,
     // 发布
     defaultRel, relOf, ensureReleaseData, refreshReleasePane,
     stopReleasePoll, ensureReleasePoll, releasePoll, doPublishStart, doPublishRetry, doPublishCancel,

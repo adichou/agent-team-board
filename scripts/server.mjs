@@ -36,7 +36,7 @@ import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCus
 import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
 // REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
 import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedScope, i_sweepVersionStability } from './lib/release-stability.mjs';
-import { i_changelogSection, i_declareFiles, i_releaseDiffFileText, i_releaseDiffOfVersion, i_undeclareFiles } from './lib/release-inspect.mjs';
+import { i_changelogSection, i_declareFiles, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
@@ -1262,6 +1262,9 @@ const refineRunners = new Map(); // 项目根 → runner
 //                                    package.json / Package.swift）+ 手动补充，另返回
 //                                    extra（未归类变更文件）/ manual（补充清单）/ stack（识别
 //                                    结果与提示）；可选 &path= 取单文件行内差异
+//   POST /api/build/release-diff/prompt  REQ-20261216-017（SPEC-02）：body { id=版本计划编号 }；
+//                                    服务端按版本计划生成变更分析提示词，返回 { prompt }
+//                                    （前端不自行拼装业务事实；编号非法 / 不存在 → 400）
 //   POST /api/build/release-diff/declare    REQ-20261216-018：补充 / 改分类（{ paths, category }）
 //   POST /api/build/release-diff/undeclare  REQ-20261216-018：移出补充清单（{ paths }）
 //   GET  /api/build/feature-flags     REQ-20261211-007 特性开关登记清单（只读）：登记文件缺失按
@@ -1442,6 +1445,16 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       return f_sendJson(res, 200, { path: filePath, text: i_releaseDiffFileText(root, { mainRef, devRef: 'refs/heads/dev', path: filePath }) });
     }
     return f_sendJson(res, 200, i_releaseDiffOfVersion(board, root, id));
+  }
+
+  // REQ-20261216-017（SPEC-02）：清单对比「复制分析提示词」——服务端按版本计划生成变更分析
+  // 提示词，返回 { prompt }；版本计划编号非法 / 不存在由数据层报错（400，与 GET release-diff
+  // 同口径）。只读生成、无写副作用，不走 runPost 的已发布守卫（已发布版本在界面随只读锁
+  // 禁用入口；接口本身不修改任何数据）。
+  if (req.method === 'POST' && pathname === '/api/build/release-diff/prompt') {
+    const board = requireBoard();
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    return f_sendJson(res, 200, i_releaseDiffPrompt(board, root, String(body.id || '')));
   }
 
   // REQ-20261216-018（SPEC-05 ～ SPEC-07）：清单对比手动补充声明——按项目落盘、跨版本沿用。

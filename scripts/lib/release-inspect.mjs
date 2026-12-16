@@ -363,6 +363,62 @@ export function i_releaseDiffOfVersion(dataDir, root, id) {
   return out;
 }
 
+/* ---------- 变更分析提示词（REQ-20261216-017 SPEC-02） ---------- */
+
+// 内部：按版本计划生成「变更分析提示词」（POST /api/build/release-diff/prompt 的数据层）。
+// 提示词由服务端按版本记录生成、前端不自行拼装业务事实：与清单对比同源（同一 f_releaseDiff
+// 分类与基准分支解析，main → targetBranch 解析口径一致），内容六要素——①角色与任务（只分析、
+// 不修改代码、不提交）②项目根 / 版本计划编号与版本号 ③对比基准与比较对象 ④三类变更清单
+// （路径 + A/M/D，与页签展示一致，内部实现不列入）⑤三项分析任务与溯源方法（git diff /
+// git log 基准..dev --oneline / atb commit which）⑥版本计划关联条目线索（无关联条目如实注明）；
+// 末尾要求按「变更详情 / 用户影响 / 来源需求」三节输出。版本计划编号非法 / 不存在 →
+// i_readVersion 抛 AtbError（外层统一 400）。提示词以中文生成（界面与仓库约定均中文为主；
+// 英文界面只翻译界面文案，不翻译提示词内容）。
+export function i_releaseDiffPrompt(dataDir, root, id) {
+  const v = i_readVersion(dataDir, id);
+  const mainRef = v.targetBranch ? `refs/heads/${v.targetBranch}` : 'refs/heads/main';
+  const mainName = mainRef.replace(/^refs\/heads\//, '');
+  const { groups } = f_releaseDiff(root, { mainRef, devRef: 'refs/heads/dev' });
+  const lines = [
+    '你是资深发布评审。请只做分析，不修改任何代码、不执行任何写操作、不提交。',
+    '',
+    `项目根：${root}`,
+    `版本计划：${v.id}（版本号 ${v.version || '未填写'}）`,
+    `对比基准：${mainName}（比较 dev 相对 ${mainName} 的新增 / 修改 / 删除，只含要随本次构建发布的文件；内部实现与开发用测试不列入）`,
+    '',
+    '## 本次发布文件清单',
+  ];
+  const groupTitle = { config: '配置变更', api: '公开接口变更', docs: '产品文档变更' };
+  const statusTitle = { A: '新增', M: '修改', D: '删除' };
+  let total = 0;
+  for (const [key, title] of Object.entries(groupTitle)) {
+    const rows = groups[key] || [];
+    total += rows.length;
+    lines.push(`${title}（${rows.length}）：`);
+    for (const row of rows) lines.push(`- ${row.status} ${row.path}（${statusTitle[row.status] || row.status || ''}）`);
+  }
+  if (!total) lines.push('（三类均无变更）');
+  lines.push(
+    '',
+    '## 请完成三项分析',
+    `1. 变更详情：逐文件说明改了什么。可运行 git diff ${mainName}..dev -- <路径> 查看具体差异。`,
+    '2. 用户影响：评估每项变更对应用用户的影响（行为变化、兼容性、需要留意的点）。',
+    `3. 来源需求：追溯每项变更来自哪个需求或 Bug。提交主题含 REQ-/BUG- 单号：用 git log ${mainName}..dev --oneline 比对提交主题，可用 atb commit which <hash> 反查。`,
+  );
+  const items = v.items || [];
+  if (items.length) {
+    lines.push(`版本计划关联条目（溯源起点）：${items.map((it) => `${it.itemId} ${it.title || ''}`.trim()).join('；')}`);
+  } else {
+    lines.push('版本计划暂无关联条目：请按提交主题里的 REQ-/BUG- 单号自行溯源。');
+  }
+  lines.push(
+    '',
+    '## 输出要求',
+    '按三节输出：一、变更详情；二、用户影响；三、来源需求。每节给出结论与依据。',
+  );
+  return { prompt: lines.join('\n') };
+}
+
 // 内部：单文件行内差异（SPEC-17「点开可以看具体内容差异」）：git diff 以 main 为基准取该
 // 文件的统一差异文本（与前端的「代码变更明细」同形态，直接在面板内展示）。无差异 / 路径
 // 不在对比里返回空串。

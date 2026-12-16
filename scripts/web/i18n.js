@@ -2484,6 +2484,15 @@ const EN_CLI = {
   '至少勾选一个文件或手填一个路径': 'Pick a file or type at least one path',
   '✓ 已添加到清单对比，添加的文件在之后的版本里也会带上': '✓ Added to the manifest diff; these files will be carried into later versions too',
   '✓ 已移出补充清单，该文件回到默认规则归类': '✓ Removed from the manual list; the file falls back to the default rules',
+  // REQ-20261216-017 清单对比「复制分析提示词」：按钮 / 悬停说明 / 三种禁用态原因 /
+  // 复制中与成功反馈（失败反馈带服务端或浏览器原因，插值句见下方 EN_DYNAMIC）
+  '复制分析提示词': 'Copy analysis prompt',
+  '生成并发送一段提示词给 AI Agent：分析本版变更详情、用户影响与来源需求': 'Generate and send a prompt to an AI Agent: analyze this version\'s change details, user impact, and source requirements',
+  '复制中…': 'Copying…',
+  '✓ 已复制分析提示词：粘贴到 AI Agent 会话即可开始分析': '✓ Analysis prompt copied; paste it into an AI Agent session to start the analysis',
+  '无变更，无需分析': 'No changes; nothing to analyze',
+  '清单对比加载中': 'Manifest diff is loading',
+  '清单对比读取失败，重试后可用': 'Manifest diff failed to load; available again after retry',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -2494,6 +2503,9 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  // REQ-20261216-017 清单对比「复制分析提示词」失败反馈：原因 = 服务端生成错误或浏览器
+  // 剪贴板写入错误（原文透传不翻译，同「清理记录已解除：◇」口径）
+  '✕ 复制失败：◇': '✕ Copy failed: $1',
   // REQ-20261216-004 设置页「依赖库调试」分区：开关动作成功 / 失败与清单读取失败的带库名、
   // 带原因拼接句，逐库开关的 aria-label（库名为清单数据，原样透传；静态分区文案见上方 EN 词典）
   '调试模式：◇': 'Debug mode: $1',
