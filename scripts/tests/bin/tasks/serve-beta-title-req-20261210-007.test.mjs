@@ -1,6 +1,7 @@
-// REQ-20261210-007 beta 模式网页标题加 beta 字样：beta 看板标签页标题呈「智能体团队看板 beta」，
-// 默认模式看板保持「智能体团队看板」不带 beta；语言在中文/英文间切换后标题仍保留 beta 字样；
-// 健康结论读取失败时标题回退为无 beta 形态、故障恢复后还原。
+// REQ-20261210-007 beta 模式网页标题加 beta 字样（标题基础格式已按 REQ-20261216-010 修订为
+// 「ATB · 项目名」，不再出现「智能体团队看板 / Agent Team Board」字样）：beta 看板标签页标题呈
+// 「ATB · 项目名 beta」，默认模式看板保持「ATB · 项目名」不带 beta；语言在中文/英文间切换后标题
+// 不变且仍保留 beta 字样；健康结论读取失败时标题回退为无 beta 形态（项目名保留）、故障恢复后还原。
 // 入口口径与 REQ-20261206-002 同族：源码启动经宿主终端工具以 node 运行真实源码入口
 // scripts/atb.mjs serve（模拟开发者在检出工作区起服务）；命令启动经 package.json 声明的 atb 命令
 // （bin/atb 包装器 → npm 安装产物，测试在真实临时目录按 npm 产物布局备好安装形态源码根再安装）。
@@ -176,9 +177,11 @@ async function f_openBoard(page, port, projectRoot) {
  * 输入：【文件】内存卷中的 agent-team-board 项目 /mock/beta-board 与普通项目 /mock/plain-project
  *       及各自独立注册表；【命令】宿主终端 node 源码入口 serve（beta）与安装形态 atb serve（默认），
  *       均显式空闲端口；【页面】两个看板的首页。
- * 预期：beta 看板标题为「智能体团队看板 beta」（基础标题后附加 beta 字样）且徽标仍在；默认模式
- *       看板健康接口 mode=default，标题保持「智能体团队看板」不带 beta。
- * 单号：REQ-20261210-007（SC-01 / SC-02）。
+ * 预期：beta 看板标题为「ATB · beta-board beta」（「ATB · 项目名」基础格式后附加 beta 字样，标题
+ *       不含「智能体团队看板」字样）且徽标仍在；默认模式看板健康接口 mode=default，标题保持
+ *       「ATB · plain-project」不带 beta。
+ * 单号：REQ-20261210-007（SC-01 / SC-02）；标题基础格式按 REQ-20261216-010 修订（原「智能体团队
+ *       看板」改为「ATB · 项目名」）。
  */
 test('SC-01/SC-02 beta 看板标题带 beta 字样、默认看板标题不带 beta', async function testBoardTitleShowsBetaOnlyInBetaMode(t) {
   // 输入：beta——内存卷 agent-team-board 项目与独立注册表，宿主终端 node 源码入口 serve（显式端口）
@@ -193,9 +196,9 @@ test('SC-01/SC-02 beta 看板标题带 beta 字样、默认看板标题不带 be
   assert.equal(f_portFromStdout(serve.stdout), String(betaPort), `启动输出应包含所传端口的服务地址：stdout=${serve.stdout}`);
   const betaPage = await f_page();
   await f_openBoard(betaPage, betaPort, projectRoot);
-  // 预期 2：beta 模式标签页标题为基础标题 + beta 字样（本单新行为）
+  // 预期 2：beta 模式标签页标题为「ATB · 项目名」基础格式 + beta 字样（REQ-20261216-010 修订后的形态）
   const betaTitle = await betaPage.title();
-  assert.equal(betaTitle, '智能体团队看板 beta', `beta 看板标签页标题应为「智能体团队看板 beta」，实际「${betaTitle}」`);
+  assert.equal(betaTitle, 'ATB · beta-board beta', `beta 看板标签页标题应为「ATB · beta-board beta」，实际「${betaTitle}」`);
   // 预期 3：顶栏品牌区 beta 徽标仍渲染（REQ-20261206-002 既有行为不受标题改动影响）
   const badgeCount = await betaPage.locator('#betaBadge').count();
   assert.equal(badgeCount, 1, `beta 看板品牌区应仍渲染 1 个 #betaBadge 徽标，实际 ${badgeCount} 个`);
@@ -213,18 +216,19 @@ test('SC-01/SC-02 beta 看板标题带 beta 字样、默认看板标题不带 be
   assert.ok(health.ok, `默认模式健康接口应可访问（端口 ${defaultPort}）：${health.error || health.status || ''}`);
   assert.equal(health.json && health.json.mode, 'default', `健康接口应标明 default 模式：${JSON.stringify(health.json)}`);
   await f_openBoard(betaPage, defaultPort, plainRoot);
-  // 预期 5：默认模式标签页标题保持「智能体团队看板」，不带 beta 字样（对照断言）
+  // 预期 5：默认模式标签页标题保持「ATB · plain-project」，不带 beta 字样（对照断言，REQ-20261216-010 修订后形态）
   const defaultTitle = await betaPage.title();
-  assert.equal(defaultTitle, '智能体团队看板', `默认模式看板标题应保持「智能体团队看板」不带 beta，实际「${defaultTitle}」`);
+  assert.equal(defaultTitle, 'ATB · plain-project', `默认模式看板标题应保持「ATB · plain-project」不带 beta，实际「${defaultTitle}」`);
 });
 
 /**
- * 场景：beta 看板在中文/英文间切换语言后，标签页标题仍保留 beta 字样（浏览器页面入口观测）。
+ * 场景：beta 看板在中文/英文间切换语言后，标签页标题不变且仍保留 beta 字样（浏览器页面入口观测）。
  * 输入：【文件】内存卷中的 agent-team-board 项目 /mock/beta-board 与独立注册表；【命令】宿主终端
  *       node 源码入口 serve（显式空闲端口）；【界面】顶栏语言按钮 #btnLang 先切英文再切回中文。
- * 预期：中文标题为「智能体团队看板 beta」；切到英文为「Agent Team Board beta」（英文基础标题 +
- *       beta 字样）；切回中文恢复「智能体团队看板 beta」——语言切换不丢失 beta 字样。
- * 单号：REQ-20261210-007（SC-03）。
+ * 预期：中文标题为「ATB · beta-board beta」；切到英文标题不变（标题已按 REQ-20261216-010 改为
+ *       「ATB · 项目名」格式，不再随语言翻译，取代旧的「Agent Team Board beta」形态）；切回中文
+ *       标题仍不变——语言切换不丢失 beta 字样。
+ * 单号：REQ-20261210-007（SC-03）；标题不随语言变化的口径按 REQ-20261216-010 SPEC-03 修订。
  */
 test('SC-03 beta 看板语言切换后标题保留 beta 字样', async function testBetaTitleKeepsBetaAfterLanguageSwitch(t) {
   // 输入：内存卷 agent-team-board 项目与独立注册表，宿主终端 node 源码入口 serve（显式端口）
@@ -238,21 +242,21 @@ test('SC-03 beta 看板语言切换后标题保留 beta 字样', async function 
   assert.equal(serve.exitCode, 0, `beta 看板应成功启动：stdout=${serve.stdout} stderr=${serve.stderr}`);
   const page = await f_page();
   await f_openBoard(page, port, projectRoot);
-  // 预期 2：中文界面标签页标题带 beta 字样（本单新行为的基线）
+  // 预期 2：中文界面标签页标题为「ATB · 项目名」+ beta 字样（REQ-20261216-010 修订后基线）
   const zhTitle = await page.title();
-  assert.equal(zhTitle, '智能体团队看板 beta', `中文界面标题应为「智能体团队看板 beta」，实际「${zhTitle}」`);
+  assert.equal(zhTitle, 'ATB · beta-board beta', `中文界面标题应为「ATB · beta-board beta」，实际「${zhTitle}」`);
   // 输入：点击顶栏语言按钮切换到英文，等切换完成（按钮转为「中」）
   await page.locator('#btnLang').click();
   await expect(page.locator('#btnLang'), '语言切换到英文后按钮应显示「中」').toHaveText('中');
-  // 预期 3：英文界面标题为英文基础标题 + beta 字样，语言切换不丢 beta
+  // 预期 3：英文界面标题不变（ATB 与项目名无需翻译），语言切换不丢 beta
   const enTitle = await page.title();
-  assert.equal(enTitle, 'Agent Team Board beta', `英文界面标题应为「Agent Team Board beta」，实际「${enTitle}」`);
+  assert.equal(enTitle, 'ATB · beta-board beta', `英文界面标题应保持「ATB · beta-board beta」不变，实际「${enTitle}」`);
   // 输入：再点击语言按钮切回中文，等切换完成（按钮转回「EN」）
   await page.locator('#btnLang').click();
   await expect(page.locator('#btnLang'), '语言切回中文后按钮应显示「EN」').toHaveText('EN');
-  // 预期 4：切回中文后标题恢复带 beta 字样
+  // 预期 4：切回中文后标题仍为同一形态
   const backTitle = await page.title();
-  assert.equal(backTitle, '智能体团队看板 beta', `切回中文后标题应恢复「智能体团队看板 beta」，实际「${backTitle}」`);
+  assert.equal(backTitle, 'ATB · beta-board beta', `切回中文后标题应保持「ATB · beta-board beta」，实际「${backTitle}」`);
 });
 
 /**
@@ -263,10 +267,12 @@ test('SC-03 beta 看板语言切换后标题保留 beta 字样', async function 
  *       node 源码入口 serve（显式空闲端口）；【界面】打开「管理项目」面板点击另一项目「切换」，
  *       健康接口故障期间切换、移除故障后在保持打开的面板内直接切回原项目再触发健康重拉
  *       （既有行为：项目切换不收起面板）。
- * 预期：失败前标题已带 beta 字样；健康读取以 500 失败落账后标题回退为「智能体团队看板」（与徽标
- *       移除同口径，模式未知不误标；健康结论落账与标题绘制之间有异步间隙，轮询等待回退完成）；
- *       故障移除、健康读取恢复后标题还原为「智能体团队看板 beta」（同为轮询等待还原完成）。
- * 单号：REQ-20261210-007（SC-04）。
+ * 预期：失败前标题已带 beta 字样；健康读取以 500 失败落账后标题回退为「ATB · beta-board-2」（与
+ *       徽标移除同口径，模式未知不误标；标题保留切换后的当前项目名、仅去掉 beta 字样；健康结论
+ *       落账与标题绘制之间有异步间隙，轮询等待回退完成）；故障移除、健康读取恢复后切回原项目，
+ *       标题还原为「ATB · beta-board beta」（同为轮询等待还原完成）。
+ * 单号：REQ-20261210-007（SC-04）；标题格式与「失败保留项目名」口径按 REQ-20261216-010
+ *       （SPEC-01 / SPEC-05）修订。
  */
 test('SC-04 健康结论读取失败标题回退、恢复后还原', async function testBetaTitleDropsBetaWhenHealthUnavailable(t) {
   // 输入：内存卷两个 agent-team-board 项目与独立注册表，宿主终端 node 源码入口 serve（显式端口）
@@ -284,7 +290,7 @@ test('SC-04 健康结论读取失败标题回退、恢复后还原', async funct
   await f_openBoard(page, port, projectRoot);
   // 预期 2：失败前标签页标题已带 beta 字样（回退口径的前提基线）
   const beforeTitle = await page.title();
-  assert.equal(beforeTitle, '智能体团队看板 beta', `失败前标题应为「智能体团队看板 beta」，实际「${beforeTitle}」`);
+  assert.equal(beforeTitle, 'ATB · beta-board beta', `失败前标题应为「ATB · beta-board beta」，实际「${beforeTitle}」`);
   // 基线：当前健康接口成功回包数（恢复阶段按增量观测，不受启动期请求污染）
   const healthOkBefore = liteServer.t_requests().filter((r) => r.method === 'GET' && r.path === '/api/health' && r.status === 200).length;
   // 输入：打开管理项目面板，注入 /api/health 500 故障，点击另一项目的「切换」触发健康重拉
@@ -295,9 +301,9 @@ test('SC-04 健康结论读取失败标题回退、恢复后还原', async funct
   await page.locator(`#projList [data-pj-switch="${otherRoot}"]`).click();
   // 预期 3：切换触发的健康读取以 500 失败落账（lite-server 回包账本独立观测）
   await expect.poll(() => liteServer.t_requests().filter((r) => r.method === 'GET' && r.path === '/api/health' && r.status === 500).length, { timeout: 10000, message: '切换应触发 /api/health 健康读取且以 500 失败落账' }).toBeGreaterThan(0);
-  // 预期 4：健康读取失败后标签页标题回退为「智能体团队看板」，不含 beta 字样
-  // （失败结论落账与标题绘制之间有异步间隙，轮询等待回退完成，不做落账后立即读的时序假设）
-  await expect.poll(() => page.title(), { timeout: 10000, message: '健康读取失败后标题应回退为「智能体团队看板」（轮询等待回退完成）' }).toBe('智能体团队看板');
+  // 预期 4：健康读取失败后标签页标题回退为「ATB · beta-board-2」——去掉 beta 字样、保留切换后
+  // 的当前项目名（失败结论落账与标题绘制之间有异步间隙，轮询等待回退完成，不做落账后立即读的时序假设）
+  await expect.poll(() => page.title(), { timeout: 10000, message: '健康读取失败后标题应回退为「ATB · beta-board-2」（去掉 beta 字样、项目名保留，轮询等待回退完成）' }).toBe('ATB · beta-board-2');
   // 输入：移除故障。既有行为：项目切换不收起「管理项目」面板（面板只在初始化/导入成功或显式
   // 关闭时收起）——面板仍开着，直接点击原项目的「切换」按钮再次触发健康重拉；不再点
   // #btnProjManage（会被仍打开的 #projModalWrap 弹窗层拦截）
@@ -306,7 +312,7 @@ test('SC-04 健康结论读取失败标题回退、恢复后还原', async funct
   await page.locator(`#projList [data-pj-switch="${projectRoot}"]`).click();
   // 预期 5：故障移除后的健康读取成功落账（按增量观测）
   await expect.poll(() => liteServer.t_requests().filter((r) => r.method === 'GET' && r.path === '/api/health' && r.status === 200).length, { timeout: 10000, message: '故障移除后切换应触发健康读取且成功落账' }).toBeGreaterThan(healthOkBefore);
-  // 预期 6：健康恢复后标签页标题还原为「智能体团队看板 beta」
+  // 预期 6：健康恢复、切回原项目后标签页标题还原为「ATB · beta-board beta」
   // （恢复结论落账与标题绘制同为异步间隙，轮询等待还原完成）
-  await expect.poll(() => page.title(), { timeout: 10000, message: '健康恢复后标题应还原为「智能体团队看板 beta」（轮询等待还原完成）' }).toBe('智能体团队看板 beta');
+  await expect.poll(() => page.title(), { timeout: 10000, message: '健康恢复后标题应还原为「ATB · beta-board beta」（轮询等待还原完成）' }).toBe('ATB · beta-board beta');
 });
