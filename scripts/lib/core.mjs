@@ -1231,6 +1231,22 @@ function f_acquireLockOrOwned(lockPath, staleMs, owner) {
   }
 }
 
+// REQ-20261214-016：开发启动（首认与续认共用）先把看板条目目录的未提交文档提交到认领来源
+// 分支，再装配工作区——与人工移入计划闸、分析领取（refine next）共用同一落盘通道
+// i_commitItemDocumentsForPlan（pathspec 限定条目目录、主题「doc: 标题 单号」、无差异跳过、
+// 非 git 项目跳过）。提交失败抛错阻止本轮启动（SPEC-03）：调用方回滚本次占用并让整个认领
+// 失败——条目保持原状态、待提交文档原样保留、不建工作区，修正 Git 问题后重新认领即可。
+function f_commitItemDocsForClaim(dataDir, id, dir, title) {
+  try {
+    i_commitItemDocumentsForPlan({ projectRoot: i_projectRootOfBoard(dataDir), itemId: id, itemDir: dir, title });
+  } catch (e) {
+    throw new i_AtbError(
+      `${id} 开发启动被阻止：条目文档未能入库（${e.message}）。` +
+      '请修正 Git 问题后重新认领；条目保持原状态，待提交文档改动原样保留'
+    );
+  }
+}
+
 export function i_claim(dataDir, id, owner) {
   owner = owner || i_actor();
   const { dir } = i_resolveItemDir(dataDir, id);
@@ -1274,6 +1290,9 @@ export function i_claim(dataDir, id, owner) {
     let worktree = null;
     try {
       i_acquireLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`), CLAIM_LOCK_STALE_MS, { owner, at: now });
+      // REQ-20261214-016：先落盘看板条目文档（SPEC-01），再从含最新文档的 dev 创建工作区
+      //（SPEC-02）；失败由下方 catch 回滚刚拿到的锁并让整个认领失败（SPEC-03）。
+      f_commitItemDocsForClaim(dataDir, id, dir, st.title);
       // REQ-20261125-005：认领即确保独立工作区（git 项目创建/复用并同步 dev）。创建失败
       // 整个认领失败并回滚刚拿到的锁——认领成功而工作区没建成，会让改动又落回看板目录。
       // 非 git 项目返回 null，沿用现状。
@@ -1306,6 +1325,9 @@ export function i_claim(dataDir, id, owner) {
     f_acquireLockOrOwned(path.join(dataDir, 'runtime', '.locks', `${id}.lock`), CLAIM_LOCK_STALE_MS, owner);
     // REQ-20261125-005：续接同样复用（或补建）工作区；失败回滚本次占用并让认领失败
     try {
+      // REQ-20261214-016：续认同属开发启动，落盘口径与首认一致——先把看板条目文档提交
+      // 入库，再复用 / 同步工作区（SPEC-01/02）；失败回滚本次占用并让认领失败（SPEC-03）。
+      f_commitItemDocsForClaim(dataDir, id, dir, st.title);
       i_ensureWorktreeForClaim({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id });
     } catch (e) {
       f_releaseImplLockForManual(dataDir, id);
