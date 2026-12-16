@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261216-015 演示：版本计划「需求和 Bug」详情可点开</title>
+<style>
+  :root {
+    --border: #d0d7de; --panel: #f6f8fa; --text: #1f2328; --muted: #656d76;
+    --ok: #1a7f37; --warn-bg: #fff8c5; --warn-border: #d4a72c; --accent: #0969da;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--text); margin: 0; background: #fff; font-size: 14px; line-height: 1.6; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .note { background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 8px; padding: 10px 14px; margin: 12px 0 24px; }
+  .note b { color: #7d4e00; }
+  /* 版本页签 */
+  .ver-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }
+  .ver-tab { border: 1px solid var(--border); border-bottom: none; border-radius: 8px 8px 0 0; background: var(--panel); padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .ver-tab.sel { background: #fff; font-weight: 600; border-bottom: 1px solid #fff; margin-bottom: -1px; }
+  .ver-tab .chip { font-size: 11px; border-radius: 10px; padding: 1px 8px; margin-left: 6px; }
+  .chip.draft { background: #e7ebf0; color: var(--muted); }
+  .chip.published { background: #dafbe1; color: var(--ok); }
+  /* 步骤页签 */
+  .steps { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .step { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); padding: 4px 12px; cursor: pointer; font-size: 12.5px; color: var(--muted); }
+  .step.sel { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  /* 需求和 Bug 页签 */
+  .items { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .row + .row { border-top: 1px dashed var(--border); padding-top: 8px; }
+  .iid { font-weight: 600; white-space: nowrap; }
+  .ititle { color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 6px; padding: 3px 12px; font-size: 12.5px; cursor: pointer; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .btn:disabled { cursor: not-allowed; opacity: .45; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+  /* 详情抽屉 */
+  .mask { position: fixed; inset: 0; background: rgba(31,35,40,.35); display: none; }
+  .drawer { position: fixed; top: 0; right: -460px; width: 440px; max-width: 92vw; height: 100vh; background: #fff; border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgba(0,0,0,.08); transition: right .2s ease; display: flex; flex-direction: column; }
+  .drawer.open { right: 0; }
+  .drawer-head { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .drawer-head h3 { margin: 0; font-size: 16px; }
+  .cid { color: var(--accent); font-weight: 600; font-size: 13px; }
+  .drawer-body { padding: 14px 18px; overflow: auto; flex: 1; }
+  .drawer-body .meta { color: var(--muted); font-size: 13px; }
+  .close { border: none; background: none; font-size: 16px; cursor: pointer; color: var(--muted); }
+  /* toast */
+  #toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); background: #24292f; color: #fff; border-radius: 8px; padding: 8px 18px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  /* 修复前后对照 */
+  .compare { display: flex; gap: 16px; margin-top: 28px; flex-wrap: wrap; }
+  .compare > div { flex: 1 1 300px; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+  .compare h4 { margin: 0 0 8px; font-size: 14px; }
+  .bad h4 { color: #cf222e; } .good h4 { color: var(--ok); }
+  .compare ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>版本计划「需求和 Bug」页签：条目详情可点开</h1>
+  <p class="sub">REQ-20261216-015 界面演示（模拟发布模块，非真实数据）</p>
+  <div class="note"><b>本演示演示修复后的行为：</b>未发布与已发布版本的条目行「详情」都可点击，点开该条目的详情抽屉；已发布版本的修改类按钮（删除 / 发布）仍保持灰化锁定；条目已被删除时弹「找不到」提示、抽屉不打开。</div>
+
+  <div class="ver-tabs" id="verTabs">
+    <button class="ver-tab sel" data-ver="draft" onclick="showVer('draft')">BLD-20261210-001 · 2.1.0 <span class="chip draft">计划中</span></button>
+    <button class="ver-tab" data-ver="pub" onclick="showVer('pub')">BLD-20261008-001 · 2.0.2 <span class="chip published">已发布</span></button>
+  </div>
+
+  <div class="steps">
+    <span class="step">基本信息</span><span class="step">清单对比</span><span class="step">发布</span><span class="step sel">需求和 Bug</span>
+  </div>
+
+  <div id="paneDraft">
+    <div class="items">
+      <div class="row"><span class="iid">REQ-20261201-003</span><span class="ititle">批量完善支持按条目暂停续跑</span><button class="btn" onclick="openDrawer('REQ-20261201-003','批量完善支持按条目暂停续跑')">详情</button></div>
+      <div class="row"><span class="iid">BUG-20261205-011</span><span class="ititle">看板轮询在断网恢复后重复拉取</span><button class="btn" onclick="openDrawer('BUG-20261205-011','看板轮询在断网恢复后重复拉取')">详情</button></div>
+    </div>
+    <p class="hint">未发布版本自动列出当前已合入的条目。点「详情」查看条目。</p>
+  </div>
+
+  <div id="panePub" style="display:none">
+    <div class="items">
+      <div class="row"><span class="iid">REQ-20260915-003</span><span class="ititle">发布模块流程优化</span><button class="btn" onclick="openDrawer('REQ-20260915-003','发布模块流程优化')">详情</button></div>
+      <div class="row"><span class="iid">BUG-20260928-012</span><span class="ititle">发布轮询中断后不恢复</span><button class="btn" onclick="openDrawer('BUG-20260928-012','发布轮询中断后不恢复')">详情</button></div>
+      <div class="row"><span class="iid">REQ-20260801-009</span><span class="ititle">已被删除的需求（演示「找不到」提示）</span><button class="btn" onclick="openMissing('REQ-20260801-009')">详情</button></div>
+    </div>
+    <p class="hint">已发布版本读版本计划目录 items.json 的固化结果；修改类操作（删除 / 发布）已锁定，仅查看类入口可用。</p>
+    <p class="hint">
+      <button class="btn" disabled title="已发布，版本计划仅可查看；如需调整请新建版本">删除</button>
+      <button class="btn" disabled title="已发布，版本计划仅可查看；如需调整请新建版本">发布</button>
+      <span style="color:var(--muted)">← 修改类按钮保持灰化（对照：查看类「详情」可点）</span>
+    </p>
+  </div>
+
+  <div class="compare">
+    <div class="bad">
+      <h4>修复前（现状）</h4>
+      <ul>
+        <li>已发布版本：「详情」被只读锁禁用灰化，悬停只说「已发布，版本计划仅可查看」。</li>
+        <li>所有版本：点「详情」调用链断裂，点了没有任何反应（连报错都没有）。</li>
+        <li>想看明细只能记住编号、自己切到需求看板里翻找。</li>
+      </ul>
+    </div>
+    <div class="good">
+      <h4>修复后（本单目标）</h4>
+      <ul>
+        <li>「详情」恢复可点：点开即切到需求看板并弹出该条目详情抽屉。</li>
+        <li>已发布只读锁只拦修改类操作，查看入口不再被锁。</li>
+        <li>条目已删除时沿用既有「找不到 <编号>（可用 atb list 查看全部条目）」提示，抽屉不打开。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="mask" onclick="closeDrawer()"></div>
+<aside class="drawer" id="drawer" aria-label="条目详情演示">
+  <div class="drawer-head">
+    <div><span class="cid" id="dCid"></span><h3 id="dTitle"></h3></div>
+    <button class="close" onclick="closeDrawer()">✕</button>
+  </div>
+  <div class="drawer-body">
+    <p class="meta">状态：已合入 · 更新 2026-12-16</p>
+    <p>（演示抽屉：真实产品中这里展示条目的状态、描述、用例、报告等详情内容。）</p>
+  </div>
+</aside>
+<div id="toast"></div>
+
+<script>
+  function showVer(key) {
+    document.querySelectorAll('.ver-tab').forEach(function (t) { t.classList.toggle('sel', t.dataset.ver === key); });
+    document.getElementById('paneDraft').style.display = key === 'draft' ? '' : 'none';
+    document.getElementById('panePub').style.display = key === 'pub' ? '' : 'none';
+    closeDrawer();
+  }
+  function openDrawer(id, title) {
+    document.getElementById('dCid').textContent = id;
+    document.getElementById('dTitle').textContent = title;
+    document.getElementById('drawer').classList.add('open');
+    document.getElementById('mask').style.display = 'block';
+  }
+  function openMissing(id) {
+    closeDrawer();
+    const toast = document.getElementById('toast');
+    toast.textContent = '找不到 ' + id + '（可用 atb list 查看全部条目）';
+    toast.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { toast.classList.remove('show'); }, 2600);
+  }
+  function closeDrawer() {
+    document.getElementById('drawer').classList.remove('open');
+    document.getElementById('mask').style.display = 'none';
+  }
+</script>
+</body>
+</html>
