@@ -40,8 +40,22 @@ ok 1 - SC-03 合回重跑转通过自动登记待接受Bug
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T02:47:01.338Z · /Users/adichou/Documents/src/agent-team-board · 0af1e6cc86dab035d5b1d2446b8710aa8f60af0d · `node --test --test-name-pattern ^(?:SC-01 重跑转通过自动登记待接受Bug|SC-07 建单失败不改判并写明原因|SC-09 已有待接受转通过Bug追加不新建|SC-10 已计划转通过Bug追加后退回已接受)$ scripts/tests/ui/tasks/cron-rerun-pass-bug-req-20261215-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 重跑转通过自动登记待接受Bug
+ok 2 - SC-09 已有待接受转通过Bug追加不新建
+ok 3 - SC-10 已计划转通过Bug追加后退回已接受
+ok 4 - SC-07 建单失败不改判并写明原因
+````
+
+- 2026-12-16T02:47:02.853Z · /Users/adichou/Documents/src/agent-team-board · 0af1e6cc86dab035d5b1d2446b8710aa8f60af0d · `node --test --test-name-pattern ^(?:SC-03 合回重跑转通过自动登记待接受Bug)$ scripts/tests/bin/tasks/dev-loop-rerun-pass-bug-req-20261215-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 合回重跑转通过自动登记待接受Bug
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261215-001/1797389105702-73f8b671`。
