@@ -3313,6 +3313,13 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 .bld-name, .bld-desc { cursor: pointer; border-radius: 6px; padding: 1px 4px; }
 .bld-name:hover, .bld-desc:hover { background: var(--bg); }
 .bld-desc { display: inline-block; font-size: 13.5px; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* REQ-20261216-014：基本信息页签的变更记录引用块按 markdown 渲染——容器加挂既有 .md 样式
+   （标题 / 列表 / 链接 / 行内代码沿用条目文档等位置的 markdown 展示风格，深浅色随主题变量）；
+   引用块属区块内引用上下文，标题字号在此再按上下文收一档（只改字号、不改语义层级） */
+.bld-changelog-quote.md { margin: 8px 0 0; }
+.bld-changelog-quote.md h1 { font-size: 15px; }
+.bld-changelog-quote.md h2 { font-size: 14px; }
+.bld-changelog-quote.md h3, .bld-changelog-quote.md h4 { font-size: 13px; }
 .bld-edit-row { display: flex; gap: 8px; align-items: flex-start; }
 .bld-edit-row .bld-name-input, .bld-edit-row .bld-desc-input {
   flex: 1; min-width: 0; font: inherit; padding: 5px 9px;

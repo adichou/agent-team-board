@@ -73,6 +73,21 @@ const ATBBuild = (() => {
 
   const i_esc = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  // REQ-20261216-014：变更记录引用块按 markdown 渲染。净化与回退口径逐字同 app.js 的
+  // f_sanitizeHtml / f_renderMd（剥 <script> 元素与 on* 事件属性；解析异常回退转义纯文本，
+  // 不白屏），不引入新的净化规则。
+  function f_sanitizeHtml(html) {
+    return html
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  }
+  function f_renderMd(md) {
+    try {
+      return f_sanitizeHtml(window.marked.parse(md || ''));
+    } catch {
+      return `<pre>${i_esc(md)}</pre>`;
+    }
+  }
   // 按浏览器本地时区展示；发布时间保留秒，其余构建时间保留分钟。
   const i_fmtTime = (iso, withSeconds = false) => {
     const d = new Date(iso);
@@ -499,7 +514,9 @@ const ATBBuild = (() => {
     if (!c || c.phase === 'loading') changelogBody = '<p class="muted" role="status">正在读取变更记录…</p>';
     else if (c.phase === 'error') changelogBody = `<p class="rel-form-err" role="alert">变更记录读取失败：${i_esc(c.error || '')}</p>`;
     else if (c.section?.missing) changelogBody = '<p class="muted" role="status">变更记录尚未生成</p>';
-    else changelogBody = `<pre class="bld-changelog-quote">${i_esc(c.section?.text || '')}</pre>`;
+    // REQ-20261216-014：正常态按 markdown 渲染展示（容器沿用 bld-changelog-quote 类名标识，
+    // 加挂既有 .md 样式取得与条目文档一致的 markdown 展示风格）；只读展示，不提供编辑。
+    else changelogBody = `<div class="bld-changelog-quote md">${f_renderMd(c.section?.text || '')}</div>`;
     return `
       <div class="bld-info-pane">
         <section class="bld-info-block">
