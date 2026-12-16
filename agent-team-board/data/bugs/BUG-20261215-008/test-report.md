@@ -31,8 +31,13 @@ ok 1 - 合并请求在途时等待到终态后才读取
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:08:23.950Z · /Users/adichou/Documents/src/agent-team-board · 12a5fc251496446e138443e32b4fcfc20fee9b84 · `node --test --test-name-pattern ^(?:合并请求在途时等待到终态后才读取)$ scripts/tests/ui/build/build-local-deps-req-20261116-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 合并请求在途时等待到终态后才读取
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-008/1797379592438-d9085571`。
