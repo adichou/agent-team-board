@@ -34,8 +34,16 @@ ok 4 - SC-04 清单版本落后时自动检查提醒列明且不阻断
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T00:14:02.368Z · /Users/adichou/Documents/src/agent-team-board · ad6d779badb8826794cbda8f4326f5cd8e9a9638 · `node --test --test-name-pattern ^(?:SC-01 写回版本号时插件清单与包一起改为发行号|SC-02 异常清单被跳过且在写回步骤说明列明|SC-03 清单读取失败时写回整体失败且不写任何文件|SC-04 清单版本落后时自动检查提醒列明且不阻断)$ scripts/tests/ui/build/publish-writeback-plugin-manifests-bug-20261215-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 写回版本号时插件清单与包一起改为发行号
+ok 2 - SC-02 异常清单被跳过且在写回步骤说明列明
+ok 3 - SC-03 清单读取失败时写回整体失败且不写任何文件
+ok 4 - SC-04 清单版本落后时自动检查提醒列明且不阻断
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261215-012/1797379937515-8949f44f`。
