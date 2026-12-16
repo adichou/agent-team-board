@@ -35,8 +35,17 @@ ok 5 - SC-05 旧报告不显示汇总段，重新生成后显示
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-16T12:43:26.025Z · /Users/adichou/Documents/src/agent-team-board · 4b41913df1fa54dba4880e78492fe28a14340929 · `node --test --test-name-pattern ^(?:SC-01 摘要显示变更行数汇总段（单文件改实现）|SC-02 三数按配对口径跨文件聚合|SC-03 落盘报告概览写入变更行数|SC-05 旧报告不显示汇总段，重新生成后显示|SC-04 无可统计变更时汇总段显示无变更)$ scripts/tests/ui/requirements/summary-line-stats-req-20261216-019.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 摘要显示变更行数汇总段（单文件改实现）
+ok 2 - SC-02 三数按配对口径跨文件聚合
+ok 3 - SC-03 落盘报告概览写入变更行数
+ok 4 - SC-04 无可统计变更时汇总段显示无变更
+ok 5 - SC-05 旧报告不显示汇总段，重新生成后显示
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261216-019/1797424901495-5f1bca35`。
