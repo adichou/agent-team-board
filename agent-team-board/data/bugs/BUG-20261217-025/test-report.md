@@ -35,8 +35,17 @@ ok 5 - SC-05 拒绝提示只点名真实不一致的包不出现被跳过的包
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T15:55:28.211Z · /Users/adichou/Documents/src/agent-team-board · fd8f9d0807e048f24e0a28485246a2bb29d04c52 · `node --test --test-name-pattern ^(?:SC-01 链接库的传递依赖未装在项目根时合回放行|SC-02 链接库的多级传递依赖未装在项目根时合回放行|SC-03 只经链接库 peerDependencies 引入的包未装时合回放行|SC-04 链接库可选依赖及其依赖未装在项目根时合回放行|SC-05 拒绝提示只点名真实不一致的包不出现被跳过的包)$ scripts/tests/bin/tasks/deps-consistency-link-bug-20261217-025.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 链接库的传递依赖未装在项目根时合回放行
+ok 2 - SC-02 链接库的多级传递依赖未装在项目根时合回放行
+ok 3 - SC-03 只经链接库 peerDependencies 引入的包未装时合回放行
+ok 4 - SC-04 链接库可选依赖及其依赖未装在项目根时合回放行
+ok 5 - SC-05 拒绝提示只点名真实不一致的包不出现被跳过的包
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-025/1797522820509-306c1153`。
