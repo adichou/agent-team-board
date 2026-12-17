@@ -37,8 +37,19 @@ ok 1 - SC-02 确认并继续重试合回时异步验证子进程环境不含ATB_
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T17:35:46.629Z · /Users/adichou/Documents/src/agent-team-board · 45cb089e526bf192c24144662b1822a910fc8cce · `node --test --test-name-pattern ^(?:SC-01 带ATB_DIR上报时同步验证子进程环境不含ATB_DIR)$ scripts/tests/bin/tasks/mergeback-env-atbdir-bug-20261217-026.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 带ATB_DIR上报时同步验证子进程环境不含ATB_DIR
+````
+
+- 2026-12-17T17:35:47.156Z · /Users/adichou/Documents/src/agent-team-board · 45cb089e526bf192c24144662b1822a910fc8cce · `node --test --test-name-pattern ^(?:SC-02 确认并继续重试合回时异步验证子进程环境不含ATB_DIR)$ scripts/tests/bin/tasks/mergeback-env-atbdir-async-bug-20261217-026.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 确认并继续重试合回时异步验证子进程环境不含ATB_DIR
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-026/1797528843939-038a4fa0`。
