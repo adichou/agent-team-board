@@ -10,10 +10,11 @@
 // 部分，耗尽即终止在跑重跑、后续组不再发起）、进度落账通道（onProgress 回调先于每组执行
 // 调用，由调用方写进各自的留痕面）。
 // 子进程经 lite-child_process 门面以独立进程组启动（detached，与定时任务、确认测试执行器
-// 同构），超时 / 预算耗尽按组整组终止、不留孤儿进程；定时器使用裸 setTimeout 标识（与
-// cron-tasks.mjs 同一环境边界约定，未注入遮蔽绑定时与原生行为一致）。
+// 同构），超时 / 预算耗尽按组整组终止、不留孤儿进程；定时器显式从 lite-timer 导入
+//（REQ-20261212-004 起取代「裸名 + 测试注入」约定，未 t_mock 时原样转发原生）。
 // 定时任务侧的重跑保持现有实现不动（本模块不回接 cron-tasks.mjs 的执行路径）。
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import { i_parseTapFailures } from './tap-parse.mjs';
 
 // 最多两轮重跑（与定时任务 RERUN_MAX_ROUNDS 同值同义）。

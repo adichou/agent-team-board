@@ -16,6 +16,9 @@
 // 报告——覆盖率表在输出中；结果不改变条目状态，不替代全量测试与整体验收。
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
+// 定时器与时钟显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生（含 Date），
+// 测试冻结时钟后覆盖率命令的看门狗与耗时读取由测试推进。
+import { setTimeout, clearTimeout, Date } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i_commitCoverageReport } from './git-flow.mjs';

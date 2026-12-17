@@ -16,16 +16,16 @@
 // 2 秒告警）。原 REQ-20261127-001 变异测试的启动入口已移除：不再建基线工作区、不再生成
 // 新的 mutation 结果与逐用例记录、不再据跑绿提 Bug。
 // 环境边界（litenvi）：文件走 lite-fs 门面、子进程走 lite-child_process 门面，未 mock 时
-// 透传原生；定时器与时钟一律使用裸 setTimeout / clearInterval / Date 标识（REQ-20261208-006
-// 起到期检查按下一到点时刻自排 setTimeout，固定 setInterval 循环退役）——
-// UI 测试经 node:module register 钩子向本模块源码头部注入 lite-timer 遮蔽绑定（未注入或
-// 未 t_mock 时与原生行为一致）。因此本文件不得从 node:timers 导入定时器，不得引用
-// globalThis.Date / Date 构造以外的时钟源；模块加载零副作用（启动到期循环只经
-// i_ensureCronLoop 显式触发）。
+// 透传原生；定时器与时钟显式从 lite-timer 导入（REQ-20261212-004 起取代 REQ-20261208-006 的
+// 「裸名 + 测试注入」做法，全部源码只有一种写法）——未 t_mock 时 setTimeout / clearTimeout / Date
+// 原样转发原生，测试冻结时钟后到期检查（按下一到点时刻自排 setTimeout）与 Date 读取都由
+// t_advanceMs 推进。因此本文件不得从 node:timers 导入定时器，不得引用 globalThis.Date /
+// Date 构造以外的时钟源；模块加载零副作用（启动到期循环只经 i_ensureCronLoop 显式触发）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { CronExpressionParser } from 'cron-parser';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import { setTimeout, clearTimeout, Date } from 'litenvi-node/lite-timer.mjs';
 // TAP 失败解析下沉到叶子模块 tap-parse.mjs（发版侧 main 全量测试与开发合回后全量测试共用同一
 // 实现；batch.mjs 侧要引用解析器而 cron-tasks 静态依赖 core、core 又静态依赖 batch，直接引用
 // 会构成依赖循环，按 atb/no-import-cycles 的下沉指引拆出）。本模块再导出保持既有引用面不变，

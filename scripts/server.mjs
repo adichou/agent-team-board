@@ -17,6 +17,10 @@ import crypto from 'node:crypto';
 
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn, spawnSync } = liteChildProcess;
+// 定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生，测试冻结时钟后
+// 服务端定时器由测试推进。时间读取保持全局 Date（真实时钟）：健康接口的 startedAt 与磁盘代码
+// mtime 同用一条真实时钟线比较版本新旧，落到虚拟时钟会把正常服务误判为版本过旧。
+import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 // 进程环境面门面：cwd 默认透传真实 process.cwd()（生产行为不变）；lite 世界 liteProcess.mock 后
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';

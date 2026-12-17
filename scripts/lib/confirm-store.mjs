@@ -21,6 +21,8 @@ import crypto from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn, spawnSync } = liteChildProcess;
+// 定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生，测试冻结时钟后由测试推进。
+import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import {
   i_AtbError, i_resolveItemDir, i_readStatus, i_actor, i_writeJsonAtomic,
 } from './core-base.mjs';

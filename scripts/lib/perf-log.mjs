@@ -13,6 +13,9 @@ import path from 'node:path';
 import fs from 'litenvi-node/lite-fs.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+// 心跳定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生 setInterval，
+// 测试冻结时钟后心跳只在 t_advanceMs 推进时触发。
+import { setInterval } from 'litenvi-node/lite-timer.mjs';
 import { i_dataDirFrom } from './core-base.mjs';
 
 // 阈值每次记录时读取：现场可用环境变量随时调参，无需重启即对新记录生效。

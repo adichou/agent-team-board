@@ -6,6 +6,8 @@
 // todo、模块加载失败均不构成有效通过。结果不改变条目状态，不替代全量测试。
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
+// 定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生，测试冻结时钟后由测试推进。
+import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef, i_swiftTestMethods } from './case-source.mjs';
 import { i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';

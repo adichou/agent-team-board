@@ -9,6 +9,8 @@ import path from 'node:path';
 import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { execFileSync, spawnSync } = liteChildProcess;
+// 定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生，测试冻结时钟后由测试推进。
+import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import { i_claim, i_getItemDetail, i_listItems } from './core.mjs';
 import { i_worktreeView } from './worktree.mjs';
 import { i_acquireProjectLock, i_addModelPending, i_appendEvent, i_appendStderr, i_getRun, i_isTerminalPhase, i_lastRunForItem, i_listOpenRuns, i_loadSettings, i_newRun, i_readProjectLock, i_releaseProjectLock, i_resolveModelPending, i_runDir, i_saveSettings, i_stampProjectLock, i_updateRun } from './dispatch-store.mjs';
