@@ -31,8 +31,13 @@ ok 1 - SC-BUG-20261218-001-01 未启用项目启动不做派发恢复核对
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T20:55:02.514Z · /Users/adichou/Documents/src/agent-team-board · 10c4bb4de998e11761c80ddf764c51468307ab80 · `node --test --test-name-pattern ^(?:SC-BUG-20261218-001-01 未启用项目启动不做派发恢复核对)$ scripts/tests/bin/tasks/serve-dispatch-scheduler-startup-bug-20261218-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-20261218-001-01 未启用项目启动不做派发恢复核对
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261218-001/1797540814350-97b0db2f`。
