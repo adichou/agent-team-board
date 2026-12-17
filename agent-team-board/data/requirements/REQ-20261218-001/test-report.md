@@ -44,8 +44,26 @@ ok 1 - SC-TR-02 无运行器文件跳过并说明且不判失败
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T20:53:26.090Z · /Users/adichou/Documents/src/agent-team-board · c6621e59cfaa9a1dea499a0d1c399699076a9626 · `node --test --test-name-pattern ^(?:SC-01 旧pythonCommand随保存清除且隐藏字段保留|SC-03 看板运行入口对py拒绝且不执行命令|SC-04 设置读取返回TypeScript项目技术栈|SC-05 设置读取返回Swift项目技术栈|SC-07 TypeScript项目设置页只显示适用字段|SC-06 无清单项目技术栈识别为空|SC-08 无技术栈项目显示不适用提示|SC-09 界面文案中英同步)$ scripts/tests/ui/tasks/test-runner-settings-req-20261218-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 旧pythonCommand随保存清除且隐藏字段保留
+ok 2 - SC-03 看板运行入口对py拒绝且不执行命令
+ok 3 - SC-04 设置读取返回TypeScript项目技术栈
+ok 4 - SC-05 设置读取返回Swift项目技术栈
+ok 5 - SC-06 无清单项目技术栈识别为空
+ok 6 - SC-07 TypeScript项目设置页只显示适用字段
+ok 7 - SC-08 无技术栈项目显示不适用提示
+ok 8 - SC-09 界面文案中英同步
+````
+
+- 2026-12-17T20:53:28.019Z · /Users/adichou/Documents/src/agent-team-board · c6621e59cfaa9a1dea499a0d1c399699076a9626 · `node --test --test-name-pattern ^(?:SC-TR-02 无运行器文件跳过并说明且不判失败)$ scripts/tests/ui/tasks/test-runner-selection-req-20261203-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-TR-02 无运行器文件跳过并说明且不判失败
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-001/1797540714790-62c4d3df`。
