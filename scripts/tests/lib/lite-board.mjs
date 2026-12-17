@@ -10,7 +10,7 @@
 // 装配边界：与 Agent 用例同经 CLI 入口（atb.mjs）驱动业务——不进程内 import 生产入口，
 // serve 子命令探活后守护 spawn server.mjs（同为内存执行），健康检查通过即退出。
 import { i_installedAtbEnv } from './installed-atb.mjs';
-import { i_driveServeTicks } from './serve-clock.mjs';
+import { i_driveServeTicks, i_ASSEMBLY_REAL_BUDGET_MS, i_ASSEMBLY_TICK_CEIL } from './serve-clock.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -95,9 +95,13 @@ function f_reservePort() {
 // 再开板（cron 系页面用例的既有装配顺序）会把 serve 冷启动首轮「先睡 200ms 再探测」冻在模块级
 // 虚拟时钟上，纯 waitForClose 永不返回、首个开板用例挂死整文件。等待关闭与虚拟时钟驱动并行：
 // t_advanceMs 未冻结时抛错，据此分辨——未冻结维持纯等待（既有路径行为一字不变）；冻结态按
-// serve-clock 既有「排空待处理事件 → 推进 stepMs → 再排空」逐轮推进，step 200ms 与启动轮询同拍，
-// 轮数上限覆盖 serve 两处等待预算（启动轮询 25×200ms + 探活复探 10×250ms，合计至多 45 拍，取 60
-// 留裕量）；子进程先关即返，轮数用尽仍未关则装配失败，报错沿用下方既有前缀格式。推进会同时
+// serve-clock 既有「排空待处理事件 → 推进 stepMs → 再排空」逐轮推进，step 200ms 与启动轮询同拍。
+// BUG-20261217-005：放弃判据改按真实时间计——拍数上限只作防护性兜底（i_ASSEMBLY_TICK_CEIL），
+// 真实预算（i_ASSEMBLY_REAL_BUDGET_MS）内 serve 的真实装配工作再慢（每次 spawn 缓存穿透的 ESM
+// 模块图加载、高负载）都继续逐拍驱动到退出；子进程先关即返，真实预算用尽仍未关则装配失败，
+// 报错沿用下方既有前缀格式。放弃前先收场在途 serve（显式终止并等其退出，EXPECT-03）——否则
+// 门面还原后这个半路 serve 会落到真实世界继续执行：探测真实 8888、按磁盘 mtime 判「版本过旧」
+// 误重启开发者的看板（全量日志「版本过旧…自动重启」「复用现有实例：8888」的来源）。推进会同时
 // 推进同进程其他冻结定时器（如 cron 注入的 tick）：首例开板时任务卷尚未播种，tick 空转无业务外溢。
 async function f_waitForServeClose(child, stderrText) {
   // 冻结探测：未 t_mock 时 t_advanceMs 以拒绝收场——原生透传，无可推进时钟。经 Promise 链
@@ -112,9 +116,17 @@ async function f_waitForServeClose(child, stderrText) {
   liteTimer.t_mock();
   let closed = false;
   const closing = liteChildProcess.waitForClose(child).then((result) => { closed = true; return result; });
-  await i_driveServeTicks(200, 60, () => closed);
+  await i_driveServeTicks(200, i_ASSEMBLY_TICK_CEIL, () => closed);
   if (!closed) {
-    throw new Error(`看板 CLI 装配失败（atb serve 未在虚拟时钟驱动预算内退出）：${stderrText.slice(0, 2000)}`);
+    // SIGKILL 直接收场（真实与虚拟世界对已退出子进程的 kill 都安全返回 false，不抛错）。
+    child.kill('SIGKILL');
+    // 终止后关闭事件经微任务送达；竞速上限只防真实世界异常（如 kill 失败），不是时序判定——
+    // 收场失败也让装配失败如实抛出。
+    await Promise.race([
+      closing.then(() => {}, () => {}),
+      new Promise((resolve) => { setTimeout(resolve, 2000); }),
+    ]);
+    throw new Error(`看板 CLI 装配失败（atb serve 未在装配等待真实预算 ${i_ASSEMBLY_REAL_BUDGET_MS / 1000} 秒内退出）：${stderrText.slice(0, 2000)}`);
   }
   return closing;
 }
