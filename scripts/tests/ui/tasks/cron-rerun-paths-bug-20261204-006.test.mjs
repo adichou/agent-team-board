@@ -177,11 +177,16 @@ async function f_abort(f, taskId) {
  * Bug 且运行记录关联该单（BUG-20261216-006 随 REQ-20261215-001 修订）；越过时限后账本不再变化、
  * 没有第二次重跑。
  * 单号：BUG-20261204-006（EXPECT-04 验收条件 2）；BUG-20261216-006（登记口径修订）
+ * BUG-20261217-009 修订：标记改在重跑启动钩子里写入——钩子在本例开板装配完成后触发，lite-fs 对
+ * 临时目录的透传必已生效、标记落在真实磁盘；不再在用例开头写（装配尚未建立透传时写入会落在内存
+ * 卷，上一例装配失败留下的透传状态会让本例误判标记已清理）。
  */
 test('SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改写账本', async function testRerunWithinLimitNotKilledLater(t) {
-  fs.writeFileSync(f_MARKER, 'pass'); // 重跑启动前标记已在：用例转通过
   await f_mockClock(t);
-  const { f, reruns, rerunStarts, ended } = await f_openRerunBoard(t, { npm: { exitCode: 1, stdout: f_TAP_FIRST_ROUND } });
+  const { f, reruns, rerunStarts, ended } = await f_openRerunBoard(t, {
+    npm: { exitCode: 1, stdout: f_TAP_FIRST_ROUND },
+    onSpawn(count) { if (count === 1) fs.writeFileSync(f_MARKER, 'pass'); },
+  });
   await f_createAndTrigger(f);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '重跑转通过后整轮应落账' }).toBe('ok');
   assert.equal(reruns.length, 1, '只应重跑一轮');
@@ -213,13 +218,19 @@ test('SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改�
  * 自动登记 1 条转通过 Bug 且运行记录关联该单（BUG-20261216-006 随 REQ-20261215-001 修订）；
  * 摘要不写第二轮未取得结果，也不写成已人工终止。
  * 单号：BUG-20261204-006（EXPECT-03 验收条件 1、2 / EXPECT-04 验收条件 2）；BUG-20261216-006（登记口径修订）
+ * BUG-20261217-009 修订：标记状态改在重跑启动钩子里自持——第一轮启动前删标记（挂住）、第二轮启动前
+ * 写标记（转通过），钩子在本例开板装配完成后触发、透传必已生效，标记必落在真实磁盘。原写法在用例
+ * 开头删标记：上一例装配失败会让那次删除落在内存卷、真实标记残留，首轮重跑瞬间转通过，运行直接
+ * ok，「运行应已落账本」的 running 基线永远等不到（2026-12-16 全量三次复现同一形态）。
  */
 test('SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过', async function testSecondRerunPassesAfterFirstTimeout(t) {
-  fs.rmSync(f_MARKER, { force: true }); // 标记随上一例残留：本例第一轮重跑必须挂住
   await f_mockClock(t);
   const { f, reruns, rerunStarts, ended } = await f_openRerunBoard(t, {
     npm: { exitCode: 1, stdout: f_TAP_FIRST_ROUND },
-    onSpawn(count) { if (count === 2) fs.writeFileSync(f_MARKER, 'pass'); },
+    onSpawn(count) {
+      if (count === 1) fs.rmSync(f_MARKER, { force: true }); // 第一轮必须挂住：启动前清掉上一例可能残留的标记
+      if (count === 2) fs.writeFileSync(f_MARKER, 'pass'); // 第二轮启动前写入：转通过
+    },
   });
   await f_createAndTrigger(f);
   await expect.poll(() => reruns.length, { timeout: 15_000, message: '首轮失败后应启动第一轮重跑' }).toBe(1);
@@ -259,11 +270,15 @@ test('SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过', async f
  * 预期：没有运行时终止返回 409 且不产生账本；终止后挂住的重跑进程被结束，账本 aborted、摘要已人工终止、
  * 首轮计数保持原值、重跑阶段记已终止；越过时限后账本不变、不起第二轮、不提 Bug；重复终止返回 409。
  * 单号：BUG-20261204-006（EXPECT-01 验收条件 2 / EXPECT-03 迟到回调）
+ * BUG-20261217-009 修订：标记改在重跑启动钩子里删除（与 QA02 同口径，状态自持、不依赖上一例
+ * 的装配结果），用例开头的删除随之取消。
  */
 test('SC-BUG6-QA03 重跑阶段人工终止后迟到的超时不改写账本', async function testAbortDuringRerunIgnoresLateTimeout(t) {
-  fs.rmSync(f_MARKER, { force: true }); // 标记随上一例残留：本例第一轮重跑必须挂住
   await f_mockClock(t);
-  const { f, reruns, rerunStarts, ended } = await f_openRerunBoard(t, { npm: { exitCode: 1, stdout: f_TAP_FIRST_ROUND } });
+  const { f, reruns, rerunStarts, ended } = await f_openRerunBoard(t, {
+    npm: { exitCode: 1, stdout: f_TAP_FIRST_ROUND },
+    onSpawn(count) { if (count === 1) fs.rmSync(f_MARKER, { force: true }); },
+  });
   const taskId = await f_createTask(f);
   const idle = await f_abort(f, taskId);
   assert.equal(idle.status, 409, `没有运行中的定时测试时终止应拒绝：HTTP ${idle.status} ${idle.text}`);

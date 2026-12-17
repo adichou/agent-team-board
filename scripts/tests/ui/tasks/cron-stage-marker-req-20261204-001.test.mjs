@@ -192,7 +192,9 @@ test('SC-08 npm静默时全量测试在lint进程结束后开始（进程边界�
  * 5 秒，开始与结束时间齐全）；全局弹窗的两个阶段行显示通过与各自耗时、不出现「未记录」，失败
  * 重跑无需重跑、汇总通过。
  * 单号：REQ-20261204-001（SPEC-10）；修订依据 REQ-20261209-001（SPEC-01）。
- * 当前红灯原因：账本没有 stages 字段，阶段结论断言失败。 */
+ * BUG-20261217-009 修订：前一例开板装配失败时本例会重新驱动共享虚拟时钟（BUG-20261211-008
+ * 机制），冻结纪元不再是运行开始时刻；绝对时刻断言改为「受理锚点（本轮 startedAt）+ 受控推进量」
+ * 口径（沿用 BUG-20261211-010 已人工确认的锚点口径），进程窗口语义与推进量断言不变。 */
 test('SC-09 输出无阶段标志时两段耗时取自各自进程窗口', async function testMarkerlessDurationsFromProcessWindows(t) {
   await f_mockClock(t);
   const calls = [];
@@ -204,6 +206,10 @@ test('SC-09 输出无阶段标志时两段耗时取自各自进程窗口', async
   // 输入：任务行点「立即运行」，lint 段内推进 12 秒后释放
   await f_openCronTab(f);
   await f_startRun(f);
+  // 受理时刻锚点（BUG-20261217-009 修订）：开板装配推进共享虚拟时钟后运行开始时刻不早于冻结纪元，
+  // 阶段起止以此为基准按受控推进量推算
+  const runStart = f_runs(f)[0].startedAt;
+  assert.ok(Date.parse(runStart) >= Date.parse(f_T0), `受理时刻应不早于冻结纪元：${runStart}`);
   assert.deepEqual(calls, [['run', 'lint']], 'lint 进程应先行且测试进程未启动（REQ-20261209-001 两段编排）');
   await liteTimer.t_advanceMs(12_000);
   assert.equal(f_stage(f, 'lint')?.status, 'running', `lint 进程结束前应处于静态检查进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
@@ -217,12 +223,12 @@ test('SC-09 输出无阶段标志时两段耗时取自各自进程窗口', async
   await f_refresh(f);
   // 预期 1：两段都记通过，耗时取自各自进程窗口
   assert.equal(f_stage(f, 'lint')?.status, 'passed', `运行成功时静态检查应记通过：${JSON.stringify(f_runs(f)[0].stages)}`);
-  assert.equal(f_stage(f, 'lint')?.startedAt, f_T0, '静态检查开始于运行开始时刻');
-  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(12_000), '静态检查结束于 lint 进程结束时刻');
+  assert.equal(f_stage(f, 'lint')?.startedAt, runStart, '静态检查开始于运行开始时刻');
+  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(12_000, runStart), '静态检查结束于 lint 进程结束时刻');
   assert.equal(f_stage(f, 'lint')?.durationMs, 12_000, '静态检查耗时取自 lint 进程窗口（12 秒）');
   assert.equal(f_stage(f, 'test')?.status, 'passed', '全量测试记通过');
-  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(12_000), '全量测试开始于测试进程启动时刻');
-  assert.equal(f_stage(f, 'test')?.finishedAt, f_AT(17_000), '全量测试结束于测试进程结束时刻');
+  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(12_000, runStart), '全量测试开始于测试进程启动时刻');
+  assert.equal(f_stage(f, 'test')?.finishedAt, f_AT(17_000, runStart), '全量测试结束于测试进程结束时刻');
   assert.equal(f_stage(f, 'test')?.durationMs, 5_000, '全量测试耗时取自测试进程窗口（5 秒）');
   assert.equal(f_stage(f, 'rerun')?.status, 'not-needed', '失败重跑无需重跑');
   assert.equal(f_stage(f, 'summary')?.status, 'passed', '汇总结果记通过');
