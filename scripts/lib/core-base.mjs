@@ -111,6 +111,21 @@ export function i_ensureRuntimeIgnore(projectRoot) {
   fs.writeFileSync(gi, cur.replace(/\n*$/, cur ? '\n' : '') + f_RUNTIME_IGNORE_LINE + '\n');
   return true;
 }
+// 私有（BUG-20261217-011）：锁持有者进程是否已死——有限有效期的锁，载荷里有合法 pid 且信号 0
+// 探测不到该进程（ESRCH）时视为持有者已死：残留锁（如收口锁持有者被 kill -9）不必等 TTL、
+// 不必人工删锁。Infinity 有效期的锁（impl.lock 家族，约定「不因过期自动接管」）与无合法 pid
+// 的锁不参与接管；探测抛 EPERM（进程存在但不可探测）或其他异常按存活处理：宁可误占、不可误接管。
+function f_lockHolderIsDead(staleMs, holder) {
+  if (!Number.isFinite(staleMs)) return false;
+  const pid = holder?.pid;
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return false; // 探测成功：进程存活，不接管
+  } catch (error) {
+    return error.code === 'ESRCH'; // 已不存在才接管；EPERM 等按存活处理
+  }
+}
 export function i_acquireLock(lockPath, staleMs, payload) {
   fs.mkdirSync(path.dirname(lockPath), { recursive: true });
   const body = JSON.stringify(payload);
@@ -132,7 +147,8 @@ export function i_acquireLock(lockPath, staleMs, payload) {
         console.warn(`锁持有者信息读取失败（按空态继续）：${error.message}`);
       }
       const age = st ? Date.now() - st.mtimeMs : Infinity;
-      if (age > staleMs) {
+      const expired = age > staleMs || f_lockHolderIsDead(staleMs, holder);
+      if (expired) {
         // ENOENT：锁已被并发释放，视为已清理；其余失败记录不阻断重试
         try { fs.unlinkSync(lockPath); } catch (error) { if (error.code !== 'ENOENT') console.warn(`过期锁清理失败（忽略）：${error.message}`); }
         continue;
