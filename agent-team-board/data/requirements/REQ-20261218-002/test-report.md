@@ -54,8 +54,36 @@ ok 2 - REQ-20261218-002 SC-07-02 本地规则接线块范围与豁免清单在�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-17T23:20:47.650Z · /Users/adichou/Documents/src/agent-team-board · 0351de321a77ffa93f3c716abb40f36c66156de9 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-17T23:20:48.245Z · /Users/adichou/Documents/src/agent-team-board · 0351de321a77ffa93f3c716abb40f36c66156de9 · `node --test --test-name-pattern ^(?:SC-01-01 纯JS项目识别为js|SC-02-01 TS项目命中js与ts且主栈为ts|SC-02-02 Swift项目识别为swift|SC-02-03 混合项目全部命中且主栈为swift|SC-02-04 清单损坏按未声明处理且不抛错|SC-08-01 未识别项目返回空且不抛错)$ scripts/tests/bin/loop/lang-router-req-20261218-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01-01 纯JS项目识别为js
+ok 2 - SC-02-01 TS项目命中js与ts且主栈为ts
+ok 3 - SC-02-02 Swift项目识别为swift
+ok 4 - SC-02-03 混合项目全部命中且主栈为swift
+ok 5 - SC-02-04 清单损坏按未声明处理且不抛错
+ok 6 - SC-08-01 未识别项目返回空且不抛错
+````
+
+- 2026-12-17T23:20:48.777Z · /Users/adichou/Documents/src/agent-team-board · 0351de321a77ffa93f3c716abb40f36c66156de9 · `node --test --test-name-pattern ^(?:SC-04-01 版本写错时报错并指出文件与实际版本|SC-05-01 / SC-06-02 空登记表加载通过且合规栈目录返回登记语言|SC-05-02 必选方法缺失时报错并指出文件与方法|SC-05-03 目录名不一致与语言重复均报错|SC-05-04 登记表不是数组时报错|SC-06-01 内置登记表存在且为空数组)$ scripts/tests/bin/commands/stack-support-load-req-20261218-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06-01 内置登记表存在且为空数组
+ok 2 - SC-05-01 / SC-06-02 空登记表加载通过且合规栈目录返回登记语言
+ok 3 - SC-04-01 版本写错时报错并指出文件与实际版本
+ok 4 - SC-05-02 必选方法缺失时报错并指出文件与方法
+ok 5 - SC-05-03 目录名不一致与语言重复均报错
+ok 6 - SC-05-04 登记表不是数组时报错
+````
+
+- 2026-12-17T23:20:49.255Z · /Users/adichou/Documents/src/agent-team-board · 0351de321a77ffa93f3c716abb40f36c66156de9 · `node --test --test-name-pattern ^(?:REQ-20261218-002 SC-07-01 栈目录外按清单名与扩展名分流被拦截|REQ-20261218-002 SC-07-02 本地规则接线块范围与豁免清单在位)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - REQ-20261218-002 SC-07-01 栈目录外按清单名与扩展名分流被拦截
+ok 2 - REQ-20261218-002 SC-07-02 本地规则接线块范围与豁免清单在位
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-002/1797549544840-3f92b2fb`。
