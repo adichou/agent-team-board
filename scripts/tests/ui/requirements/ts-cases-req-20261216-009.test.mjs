@@ -173,7 +173,8 @@ test('SC-02 TS 单条运行按默认推断带 tsx 执行', async function testTs
  * 字段不受影响。输入：【接口】POST /api/tasks/settings 保存带 tsTestCommand 的 testing 分区后 GET 读回。
  * 预期 1：保存响应回带该字段（现状未知字段被静默丢弃 → 断言红灯）；预期 2：重新读取原样返回
  * （真实落盘）；预期 3：既有分区字段不被丢弃。
- * 单号：REQ-20261216-009（SPEC-05）。
+ * 单号：REQ-20261216-009（SPEC-05）。REQ-20261218-001 修订：pythonCommand 随「删除 Python
+ * 命令配置」从分区移除，保存载荷与期望读回形态都不再含该字段。
  */
 test('SC-05 TypeScript 测试命令声明保存后原样读回', async function testTsTestCommandSettingRoundTrip(t) {
   const f = await i_openBoard(t, {});
@@ -182,7 +183,6 @@ test('SC-05 TypeScript 测试命令声明保存后原样读回', async function 
     swiftTargets: [],
     scheme: '',
     destination: '',
-    pythonCommand: 'python3',
     tsTestCommand: 'node --import tsx --test',
   };
   // 输入：保存带 tsTestCommand 的测试运行器分区
