@@ -30,11 +30,12 @@ import { i_confirmScopeForRun, i_itemTouchedPaths, i_pathStates, i_saveManualRun
 import { i_clearStaleIndexLock, i_isIndexLockConflict, i_probeIndexLock } from './git-index-lock.mjs';
 import { i_mergeBackAsync, i_readWorktree } from './worktree.mjs';
 import { i_declaredTestDirs, i_isTestPath } from './commit-store.mjs';
-import { i_tsTestRunnerOf } from './ts-cases.mjs';
+// REQ-20261218-001 起 python 组移除，本模块不再读任务设置的 pythonCommand，故不引入 task-settings。
+import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 // REQ-20261216-012 SPEC-04：待人工确认的重新核验按受检目录的 Swift 执行模式路由运行器——
 // V1 `swift test --filter 目标`，V2 `swift package --disable-sandbox atb-lintest --filter 目标`。
-import { i_swiftModeOf, i_swiftRangeArgsOf } from './swift-mode.mjs';
+import { i_swiftModeOf, i_swiftRangeArgsOf } from './stack-support/swift/lintest-info.mjs';
 import {
   i_readConfirms, i_confirmOf, i_activeConfirmOf, i_saveConfirmRecord, i_archiveConfirmRecord,
   i_renderConfirmDoc, i_unansweredRequired, i_answeredCount, i_questionsVersionOf,
@@ -295,7 +296,7 @@ function f_createTestCaseTracker(onTestCase) {
 // testing.testDirs 声明目录）内的 `.mjs`/`.js`/`.cjs` 直连 `node --test <文件…>`（现状不变）；
 // `.swift` 在 SwiftPM 工程
 //（根目录有 Package.swift 且可从路径推断 Tests/<目标名>）用 `swift test --filter <目标>`，
-// 推断不出时按「跳过并说明」处理。REQ-20261216-009：`.ts` 文件按 ts-cases 唯一装配推导
+// 推断不出时按「跳过并说明」处理。REQ-20261216-009：`.ts` 文件按 TS 栈目录 lintest-info 唯一装配推导
 // TypeScript 运行器（tsTestCommand 显式声明优先、清单声明 tsx 按默认形态），整组一条
 // `<命令> <加载器实参> --test <文件…>` 在项目根执行，用例进度沿用 TAP 识别；缺加载器时
 // 按无法运行据实记录（原因点名 tsx 与受影响文件），不静默跳过、不伪装通过。
@@ -350,7 +351,7 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
 // 内部：包内协作——本单涉及文件按运行器分组（REQ-20261203-001；REQ-20261216-009 起 .ts 单列，
 // REQ-20261218-001 起 python 组移除——.py 与范围外文件一样按「没有对应运行器」跳过）。
 // 测试范围（i_isTestPath：scripts/tests/ 前缀或项目声明 testDirs）内按扩展名分 node /
-// typescript / swift 三组；.ts 组的运行器按 ts-cases 唯一装配推导（显式声明优先，
+// typescript / swift 三组；.ts 组的运行器按 TS 栈目录 lintest-info 唯一装配推导（显式声明优先，
 // 清单 tsx 推断次之），推导不可用时该组文件逐个以「无法运行」原因记入 skipped（点名 tsx 与
 // 文件），不产生命令组；范围外的文件（文档、.sh 脚本等）与 .py 文件不执行，逐个带原因记入 skipped。
 function f_groupRunnerFiles(projectRoot, files, tsTestCommand = '') {

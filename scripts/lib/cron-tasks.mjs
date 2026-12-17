@@ -52,9 +52,9 @@ import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 // lint / test:coverage 脚本——按受检项目根的清单判定 Swift 执行模式后发起 swift 命令（V1 先
 // swift build 静态检查、通过后 swift test --enable-code-coverage；V2 直接 swift package
 // --disable-sandbox atb-lintest --enable-code-coverage），失败解析支持 swift 的 ✘ 用例行。
-// 叶子模块（只引 lite-fs / node:path / swift-cases），接入不构成依赖循环。
-import { i_swiftModeOf, i_swiftCoverageArgsOf, i_swiftRangeArgsOf, i_swiftLabel, i_parseSwiftFailures } from './swift-mode.mjs';
-import { i_swiftCaseExecuted } from './swift-cases.mjs';
+// 叶子模块（只引 lite-fs / node:path / 栈目录 lintest-info），接入不构成依赖循环。
+import { i_swiftModeOf, i_swiftCoverageArgsOf, i_swiftRangeArgsOf, i_swiftLabel, i_parseSwiftFailures } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftCaseExecuted } from './stack-support/swift/lintest-info.mjs';
 
 // 账本保留上限（SPEC-03，2026-11-25 人工确认）：runs 最近 50 条、deferrals 最近 100 条，
 // 按项目计（每个项目各一个账本文件，文件内所有任务共用）；超限裁最旧、运行中的记录不裁。

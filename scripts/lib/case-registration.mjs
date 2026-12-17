@@ -26,8 +26,8 @@ import { i_projectRootOfBoard, i_resolveItemDir } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_isTestFilePath, i_loadTestBaseline } from './test-baseline.mjs';
 import { i_resolveCaseRef, i_swiftTestMethods, i_tsTestCases } from './case-source.mjs';
-import { i_isSwiftTestFilePath } from './swift-cases.mjs';
-import { i_isTsTestFilePath } from './ts-cases.mjs';
+import { i_isSwiftTestFilePath } from './stack-support/swift/lintest-info.mjs';
+import { i_isTsTestFilePath } from './stack-support/ts/lintest-info.mjs';
 import { i_workingTreeSnapshot } from './git-flow.mjs';
 import { i_readWorktree, i_worktreeItemDirOf } from './worktree.mjs';
 

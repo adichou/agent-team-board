@@ -9,10 +9,10 @@ import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { i_resolveCaseRef } from './case-source.mjs';
-import { i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-02：完善红灯核验按受检目录的 Swift 执行模式路由——V1 `swift test
 // --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest --filter 目标.方法`。
-import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel } from './swift-mode.mjs';
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel } from './stack-support/swift/lintest-info.mjs';
 
 const f_TIMEOUT_MS = 60_000;
 const f_REF_EXAMPLE = '```code-ref-js\n{"path":"scripts/tests/bin/example.test.mjs","method":"testExample"}\n```\nSwift 用例：```code-ref-swift\n{"path":"Tests/DemoTests/DemoTests.swift","method":"testExample"}\n```';

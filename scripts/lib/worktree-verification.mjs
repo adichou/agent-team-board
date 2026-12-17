@@ -4,12 +4,12 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_writeJsonAtomic } from './core-base.mjs';
-import { i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-05：合回前验证与合回后复验按实际受检工作区（root）的清单判定 Swift
 // 执行模式——逐方法范围入口 V1 `swift test --filter 目标.方法`、V2 `swift package
 // --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
-import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './swift-mode.mjs';
-import { i_tsTestRunnerOf } from './ts-cases.mjs';
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
+import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
 
 const GIT_TIMEOUT_MS = 60_000;
 // 合回验证命令的缺省时限（BUG-20261213-004）：固定 300 秒会误杀能完成但耗时较长的项目 lint
@@ -35,7 +35,7 @@ function f_caseRefs(itemDir) {
 
 // 内部：收集已登记的关联用例（REQ-20261215-002；REQ-20261216-009 起 .ts 用例单列一组）：
 // JS 引用解析为「文件 + 用例名」（files，同一文件内按实际用例名筛选）；.ts 引用同样解析为
-// 「文件 + 用例名」（tsFiles，运行器按 ts-cases 唯一装配推导——任务设置 tsTestCommand 显式
+// 「文件 + 用例名」（tsFiles，运行器按 TS 栈目录 lintest-info 唯一装配推导——任务设置 tsTestCommand 显式
 // 声明优先于清单 tsx 推断，推导不可用时直接失败并点名 tsx 与文件，不让登记用例静默跑不了）；
 // Swift 引用解析为「测试目标 + 方法」（swift，key → { file, target, methods }，推导不出目标的
 // 按文件分组）。size 为三组总数，供调用方判断有没有用例可跑。

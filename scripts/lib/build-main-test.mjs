@@ -18,7 +18,7 @@ import { i_MAIN_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
 import { i_parseTapFailures } from './tap-parse.mjs';
 import { i_rerunTestFailures } from './test-rerun.mjs';
 // Swift 执行模式判定与全量命令构造（受检目录 = main 隔离工作树实际检出的清单）
-import { i_swiftModeOf, i_swiftFullCommandOf } from './swift-mode.mjs';
+import { i_swiftModeOf, i_swiftFullCommandOf } from './stack-support/swift/lintest-info.mjs';
 const f_exec = promisify(liteChildProcess.execFile);
 // 私有：全量测试默认时限 30 分钟（发布配置 mainTestTimeoutMs 缺省时的取值）
 const f_MAIN_TEST_TIMEOUT_DEFAULT = 1800000;

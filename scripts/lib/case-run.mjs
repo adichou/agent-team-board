@@ -10,12 +10,12 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef, i_swiftTestMethods } from './case-source.mjs';
-import { i_swiftFilterArg, i_swiftTestTargetOf } from './swift-cases.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-03：条目测试卡的单方法运行与「运行整个文件」按受检目录的 Swift 执行
 // 模式路由——V1 `swift test --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest
 // --filter 目标.方法`（逐方法一条命令、通过判定与执行记录核对口径两种模式一致）。
-import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './swift-mode.mjs';
-import { i_tsTestRunnerOf } from './ts-cases.mjs';
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
+import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
@@ -44,7 +44,7 @@ function f_unescapeTapName(text) {
 // 单跑先经引用解析定位方法（失败不执行命令），按目标推导与字面量实参执行 swift test --filter；
 // 整文件跑按文件枚举全部测试方法逐方法一条命令。
 // REQ-20261216-009 TypeScript 用例（.ts）：经引用解析定位具名用例（解析装配与 JS 同源），
-// 运行器按 ts-cases 的唯一装配推导——任务设置显式声明（deps.tsTestCommand）优先，清单声明
+// 运行器按 TS 栈目录 lintest-info 的唯一装配推导——任务设置显式声明（deps.tsTestCommand）优先，清单声明
 // tsx 时按默认形态 `node --import tsx --test` 执行（保留 --test-name-pattern 过滤参数，项目根
 // 执行，TAP 判定口径不变）；缺加载器时按「无法运行」明确报错（点名 tsx 与受影响文件）、不执行
 // 任何命令；整文件跑同运行器不带过滤参数。deps 供测试注入替身（testDirs / swiftTargets /

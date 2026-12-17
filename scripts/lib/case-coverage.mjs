@@ -23,12 +23,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i_commitCoverageReport } from './git-flow.mjs';
 import { i_codeRefJsBlocks, i_resolveCaseRef, i_resolveRegisteredCases } from './case-source.mjs';
-import { i_swiftCaseExecuted } from './swift-cases.mjs';
+import { i_swiftCaseExecuted } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-09：条目覆盖率接入 Swift——code-ref-swift 引用与 code-ref-js 一样参与
 // 运行范围定位；SwiftPM 条目（根目录有 Package.swift）按受检模式发起覆盖率命令（V1 swift test
 // --enable-code-coverage 后经 xcrun xccov 读同轮 .xcresult 产物、V2 swift package --disable-sandbox
 // atb-lintest --enable-code-coverage 取插件覆盖率输出），产物缺失或不可解析以可定位错误结束。
-import { i_swiftModeOf, i_swiftCoverageArgsOf, i_swiftLabel } from './swift-mode.mjs';
+import { i_swiftModeOf, i_swiftCoverageArgsOf, i_swiftLabel } from './stack-support/swift/lintest-info.mjs';
 
 const DEFAULT_TIMEOUT_MS = 600_000; // 覆盖率运行整个测试文件，超时上限高于单用例（case-run 120s）
 const MAX_FILES = 50;
