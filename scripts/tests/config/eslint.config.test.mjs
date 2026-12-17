@@ -202,9 +202,13 @@ function f_isBinGuardOffBlock(block) {
 }
 
 // 私有：根配置里允许的自有追加以外的块（参加工厂比较的部分）。
+// REQ-20261218-002 修订：本地栈识别边界规则（atb-local/no-stack-detection-outside-stack-support）
+// 接线块同属根配置自有追加，比较前一并移除；块形态（恰好一个、error、files/ignores、allowedFiles）
+// 由本文件 REQ-20261218-002 SC-07-02 用例单独守护，不在此重复。
 function f_ownAdditionsRemoved() {
   return config.filter(block => !block.rules?.['atb/no-business-imports-in-lib']
-    && !f_isFileGlobalsBlock(block) && !f_isBinGuardOffBlock(block));
+    && !f_isFileGlobalsBlock(block) && !f_isBinGuardOffBlock(block)
+    && !block.rules?.['atb-local/no-stack-detection-outside-stack-support']);
 }
 
 /** 场景：SC-4.1 未定义名字检查由插件工厂统一提供，ATB 不自带 no-undef 分片——根配置产出的
@@ -212,15 +216,18 @@ function f_ownAdditionsRemoved() {
  * 与 bin 覆盖守护关规则块（REQ-20261214-014）后，与「同选项直接调工厂」的产出一致（no-undef
  * 分片与页面内部名字声明仍不得自带），工厂产出对四类受管目录全部给出 no-undef error。
  * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组；同选项的插件工厂产出。
- * 预期：移除内部库边界块与 bin 守护关规则块后两者深度相等（ATB 除这两块外零自有追加）；
- * scripts 根目录脚本、scripts/lib、scripts/web、scripts/tests 的生效配置均为 no-undef error。
+ * 预期：移除内部库边界块、bin 守护关规则块与本地栈识别边界接线块后两者深度相等（ATB 除这些
+ * 块外零自有追加）；scripts 根目录脚本、scripts/lib、scripts/web、scripts/tests 的生效配置均为
+ * no-undef error。
  * 单号：REQ-20261208-005（deepEqual 口径经 REQ-20261210-001 修订：唯一允许的自有追加是
  * 内部库边界块，no-undef 保障不放宽——修订依据见该条目 test-cases.md 用例影响表；
- * 再经 REQ-20261214-014 修订：另允许 bin 覆盖守护的关规则块，其形态单独守护） */
+ * 再经 REQ-20261214-014 修订：另允许 bin 覆盖守护的关规则块，其形态单独守护；
+ * 再经 REQ-20261218-002 修订：另允许本地栈识别边界规则接线块，其形态由本文件
+ * REQ-20261218-002 SC-07-02 用例单独守护） */
 test('SC-4.1 no-undef 接线来自插件工厂且 ATB 无自有分片', async function test_SC_4_1_no_undef接线来自插件工厂且ATB无自有分片() {
   const factoryOutput = createFactoryConfig({ ...f_FACTORY_OPTIONS });
   const rest = f_ownAdditionsRemoved();
-  assert.deepEqual(rest, factoryOutput, '移除内部库边界、bin 守护关规则块和文件级 globals 后应与工厂产出完全一致');
+  assert.deepEqual(rest, factoryOutput, '移除内部库边界、bin 守护关规则块、文件级 globals 与本地栈识别边界接线块后应与工厂产出完全一致');
   const eslint = new ESLint({ cwd: f_REPO });
   for (const file of ['scripts/atb.mjs', 'scripts/lib/core.mjs', 'scripts/web/app.js', 'scripts/tests/config/eslint.config.test.mjs']) {
     const effective = await eslint.calculateConfigForFile(file);
@@ -889,7 +896,9 @@ test('REQ-20261210-001 SC-04 接线不误报库内合法导入且环境保留', 
  * 预期 2：移除该块后其余配置与工厂产出深度相等；工厂产出不含该规则（公共配置不承担）。
  * 预期 3：库外文件探针零 atb/no-business-imports-in-lib 诊断（规则只管 scripts/lib）。
  * 单号：REQ-20261210-001（预期 2 的比较口径经 REQ-20261214-014 修订：bin 覆盖守护的关规则块
- * 同属自有追加，比较前一并移除，该块形态由本文件 REQ-20261214-014 一节守护） */
+ * 同属自有追加，比较前一并移除，该块形态由本文件 REQ-20261214-014 一节守护；
+ * 再经 REQ-20261218-002 修订：本地栈识别边界规则接线块同属自有追加，比较前一并移除，
+ * 该块形态由本文件 REQ-20261218-002 SC-07-02 用例单独守护） */
 test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担', async function test_SC_05_接线是唯一自有追加且公共配置不承担() {
   const eslint = new ESLint({ cwd: f_REPO });
   // 输入：根配置产出、同选项工厂产出、库外文件探针
@@ -900,7 +909,7 @@ test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担
   assert.equal(boundaryBlocks.length, 1, '根配置应恰好追加一个内部库边界块');
   assert.deepEqual(boundaryBlocks[0]?.rules, { 'atb/no-business-imports-in-lib': 'error' }, '边界块不得夹带其他规则改动');
   // 预期 2：其余配置与工厂产出完全一致；公共工厂单独产出不含该规则
-  assert.deepEqual(f_ownAdditionsRemoved(), factoryOutput, '移除内部库边界、bin 守护关规则块和文件级 globals 后应与工厂产出完全一致');
+  assert.deepEqual(f_ownAdditionsRemoved(), factoryOutput, '移除内部库边界、bin 守护关规则块、文件级 globals 与本地栈识别边界接线块后应与工厂产出完全一致');
   assert.ok(factoryOutput.every(block => !block.rules?.['atb/no-business-imports-in-lib']), '公共工厂单独产出不应启用内部库导入边界（边界由项目自行接线）');
   // 预期 3：库外文件不受该规则管辖
   const outsideHits = outsideRow.messages.filter(message => message.ruleId === 'atb/no-business-imports-in-lib');
@@ -994,4 +1003,98 @@ test('REQ-20261214-014 SC-02 生效配置中 bin 覆盖守护为 off', async fun
   const eslint = new ESLint({ cwd: f_REPO });
   const effective = await eslint.calculateConfigForFile('eslint.config.mjs');
   assert.equal(f_ruleSeverity(effective.rules['atb/no-missing-bin-tests']), 0, 'eslint.config.mjs 的生效配置应关闭 atb/no-missing-bin-tests');
+});
+
+// ---------- REQ-20261218-002：栈识别收敛边界（本轮新行为，当前红灯） ----------
+// scripts/lib/ 内、scripts/lib/stack-support/ 以外不允许出现按测试文件扩展名（.swift / .ts /
+// .tsx / .mts / .cts）或栈清单文件名（Package.swift / .xcodeproj / .xcworkspace）判断技术栈的
+// 代码。规则在本仓库本地实现（atb-local plugin 对象注入，不经 atb-eslint-plugin 提供），
+// 接线进根配置 eslint.config.mjs；现有违规经规则 options 的 allowedFiles 豁免。探针都是字符串
+// 夹具（lint 的输入数据），不落盘、不在本文件真实执行。
+
+// 私有：栈识别边界探针代码——第 2 行按栈清单文件名分流，第 4 行按测试文件扩展名分流；
+// 变量自给自足，不触发 no-undef。
+const f_STACK_PROBE = [
+  "const probeSource = 'demo.swift';",
+  "const probeStackManifest = probeSource.endsWith('Package.swift');",
+  "const probeTestName = 'demo.ts';",
+  "const probeTestFile = probeTestName.endsWith('.ts');",
+  '',
+].join('\n');
+
+/** 场景：SC-07-01 scripts/lib 内（stack-support 之外）按清单文件名 / 测试文件扩展名分流的
+ * 探针代码被本地规则以 error 拦截。
+ * 输入：栈识别探针代码，挂 scripts/lib/stack-boundary-probe.mjs 路径做真实引擎检查。
+ * 预期 1：第 2 行（Package.swift 清单名分流）得一条 error 级
+ *         atb-local/no-stack-detection-outside-stack-support 诊断。
+ * 预期 2：第 4 行（.ts 扩展名分流）同样得一条 error 级诊断；根配置真实接线该规则。
+ * 断言修订（裁决轮，run-20261218-1192 证据 + 人工裁决）：接线块形态按数组
+ *         ['error', { allowedFiles }] 为准（SC-07-02 口径、与 SPEC-07 豁免清单规格一致），
+ *         原第三断言的字符串 === 'error' 判级与数组形态互斥，修订为按数组首元素判级
+ *         （兼容等价 robust 写法），断言意图「规则存在且为 error 级」不放松。
+ * 现状红灯原因：规则未实现、未接线，探针零该规则诊断。
+ * 单号：REQ-20261218-002（SPEC-07） */
+test('REQ-20261218-002 SC-07-01 栈目录外按清单名与扩展名分流被拦截', async function test_SC_07_01_栈目录外按清单名与扩展名分流被拦截() {
+  // 输入：栈识别探针经真实引擎检查（挂 scripts/lib 路径）
+  const row = await f_lintProbe(f_STACK_PROBE, 'scripts/lib/stack-boundary-probe.mjs');
+  const hits = row.messages.filter(message => message.ruleId === 'atb-local/no-stack-detection-outside-stack-support');
+  const detail = JSON.stringify(row.messages.map(message => `${message.ruleId}:${message.line} ${message.message}`));
+  // 预期 1：清单文件名分流被报 error（当前规则未接线零诊断，红灯）
+  assert.ok(hits.some(message => message.severity === 2 && message.line === 2),
+    `第 2 行的 Package.swift 清单名分流应被报 error（实际诊断：${detail}）`);
+  // 预期 2：扩展名分流被报 error，且接线是根配置真实产出
+  assert.ok(hits.some(message => message.severity === 2 && message.line === 4),
+    `第 4 行的 .ts 扩展名分流应被报 error（实际诊断：${detail}）`);
+  // 接线块形态以数组 ['error', { allowedFiles }] 为准（SC-07-02 口径），按数组首元素判级，
+  // 兼容字符串形态的 robust 写法（修订依据：run-20261218-1192 裁决，见用例注释）。
+  assert.equal(config.some(block => {
+    const wiring = block.rules?.['atb-local/no-stack-detection-outside-stack-support'];
+    if (Array.isArray(wiring)) return wiring[0] === 'error';
+    return wiring === 'error';
+  }), true,
+    '根配置应以 error 级真实接线本地栈识别边界规则（配置读取证据，按接线值首元素判级）');
+});
+
+/** 场景：SC-07-02 规则接线块范围正确：恰好一个块、以 error 接线、files 限定 scripts/lib、
+ * ignores 排除 stack-support、allowedFiles 豁免清单登记现有违规（含 litenvi-policy.mjs）。
+ * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组。
+ * 预期：接线块恰好一个；规则值为 error；files 覆盖 scripts/lib；ignores 含 stack-support；
+ *       allowedFiles 是数组且含 scripts/lib/litenvi-policy.mjs。
+ * 现状红灯原因：规则未接线，零接线块。
+ * 单号：REQ-20261218-002（SPEC-07） */
+test('REQ-20261218-002 SC-07-02 本地规则接线块范围与豁免清单在位', function test_SC_07_02_本地规则接线块范围与豁免清单在位() {
+  // 输入：根配置产出的接线块
+  const blocks = config.filter(block => block.rules?.['atb-local/no-stack-detection-outside-stack-support']);
+  // 预期：恰好一个接线块，范围与豁免清单齐备（当前零块，红灯）
+  assert.equal(blocks.length, 1, '根配置应恰好有一个块接线本地栈识别边界规则');
+  const block = blocks[0];
+  assert.equal(block.rules['atb-local/no-stack-detection-outside-stack-support'][0], 'error', '本地栈识别边界规则应以 error 级接线');
+  const scope = JSON.stringify([block.files, block.ignores]);
+  assert.match(scope, /scripts\/lib/, '接线块 files 应覆盖 scripts/lib');
+  assert.match(scope, /stack-support/, '接线块 ignores 应排除 scripts/lib/stack-support');
+  const options = Array.isArray(block.rules['atb-local/no-stack-detection-outside-stack-support'])
+    ? block.rules['atb-local/no-stack-detection-outside-stack-support'][1] : {};
+  assert.equal(Array.isArray(options.allowedFiles), true, '规则 options 应带 allowedFiles 豁免清单');
+  assert.ok(options.allowedFiles.includes('scripts/lib/litenvi-policy.mjs'), '豁免清单应登记现有点 litenvi-policy.mjs');
+});
+
+/** 场景：护栏（SPEC-07 不误报面，不登记红灯）——stack-support 目录内同样的分流代码不报；
+ * 豁免清单内的现有文件（litenvi-policy.mjs 原文）不报。
+ * 输入：同型探针挂 stack-support 内路径；真实读取 litenvi-policy.mjs 原文按真实路径检查。
+ * 预期：两处零本地栈识别边界规则诊断。
+ * 单号：REQ-20261218-002（SPEC-07） */
+test('REQ-20261218-002 护栏 stack-support 目录内与豁免清单内不报', async function test_Guardrail_栈目录内与豁免清单内不报(t) {
+  // 输入：stack-support 内探针 + 豁免清单内真实文件原文；根配置读取基线
+  liteFs.t_mock({ exclude: [f_REPO] });
+  t.after(() => { liteFs.t_unmock(); });
+  const inside = await f_lintProbe(f_STACK_PROBE, 'scripts/lib/stack-support/stack-boundary-probe.mjs');
+  const policy = liteFs.readFileSync(path.join(f_REPO, 'scripts/lib/litenvi-policy.mjs'), 'utf8');
+  const exempted = await f_lintProbe(policy, 'scripts/lib/litenvi-policy.mjs');
+  // 配置读取基线：内部库边界接线保持不变（护栏基线，本单不动既有接线）
+  assert.equal(config.some(block => block.rules?.['atb/no-business-imports-in-lib'] === 'error'), true, '根配置应保持内部库导入边界接线不变');
+  // 预期：目录内与豁免清单内零诊断
+  assert.deepEqual(inside.messages.filter(message => message.ruleId === 'atb-local/no-stack-detection-outside-stack-support'), [],
+    'stack-support 目录内的探针不应被本地栈识别边界规则报错');
+  assert.deepEqual(exempted.messages.filter(message => message.ruleId === 'atb-local/no-stack-detection-outside-stack-support'), [],
+    '豁免清单内的 litenvi-policy.mjs 不应被本地栈识别边界规则报错');
 });
