@@ -36,8 +36,18 @@ ok 6 - SC-06 模板转义方法名并拒绝项目根外路径
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-17T23:53:23.925Z · /Users/adichou/Documents/src/agent-team-board · 70219f648ea2bf610ed74e7a20032c633cfbcc9b · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-17T23:53:24.455Z · /Users/adichou/Documents/src/agent-team-board · 70219f648ea2bf610ed74e7a20032c633cfbcc9b · `node --test --test-name-pattern ^(?:SC-01 JS 模板生成单条、整文件与 lint→全量命令|SC-02 parseResults 从真实 TAP 解析执行记录且零匹配为空|SC-05 Swift 模板按插件声明切换且过滤实参为字面量|SC-04 覆盖率模板用内置默认命令不依赖清单脚本|SC-03 TS 运行器按声明优先推导且缺 tsx 时点名原因|SC-06 模板转义方法名并拒绝项目根外路径)$ scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 JS 模板生成单条、整文件与 lint→全量命令
+ok 2 - SC-02 parseResults 从真实 TAP 解析执行记录且零匹配为空
+ok 3 - SC-03 TS 运行器按声明优先推导且缺 tsx 时点名原因
+ok 4 - SC-04 覆盖率模板用内置默认命令不依赖清单脚本
+ok 5 - SC-05 Swift 模板按插件声明切换且过滤实参为字面量
+ok 6 - SC-06 模板转义方法名并拒绝项目根外路径
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-005/1797551517672-465333cf`。
