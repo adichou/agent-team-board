@@ -5,6 +5,9 @@
 // 实现前红灯：atb 尚无 deps 命令（未知命令退出 1）——SC-06 红在 deps list 不存在，
 // SC-07～SC-09 红在 deps debug 不存在，SC-10 红在 SwiftPM / xcode 清单通道缺失，SC-11 红在
 // swift package edit 联调通道缺失。护栏（settings.json 无 depDebug 时不变化）不登记。
+// BUG-20261217-027 修订（2026-12-18 分析轮）：debug 显示口径改为只认磁盘（保存的设置不再参与
+// 显示），SC-06 预置 node_modules/demo-lib 本地链接使 debug=true 继续取自磁盘事实；其余用例的
+// 断言对象是保存落盘值或磁盘事实，不受影响。
 // 用例注释格式：用例上方「场景：」「输入：」「预期：」「单号：」四要素；用例体内
 // 「// 输入：」与「// 预期 N：」逐项标注。
 import assert from 'node:assert/strict';
@@ -161,18 +164,23 @@ function f_tail(value) {
 /** 场景：atb deps list 输出依赖清单、开发目录识别与调试开关状态（SC-06）——--json 与
  * GET /api/dep-debug/list 同构。实现前红灯：atb 尚无 deps 命令（未知命令退出 1）。
  * 输入：package.json 声明 demo-lib、diff 两依赖；父目录下 demo-lib 有同名开发目录（含 package.json）、
- * diff 只有同名空目录（缺 package.json 不算开发目录）；任务设置预置 demo-lib 开关 true。
+ * diff 只有同名空目录（缺 package.json 不算开发目录）；node_modules/demo-lib 是指向开发目录的
+ * 本地链接（调试态前置）；任务设置预置 demo-lib 开关 true（意图留痕）。
+ * 修订（BUG-20261217-027）：debug 显示改为只认磁盘（保存的设置不再参与显示），预置本地链接使
+ * demo-lib 的 debug=true 继续取自磁盘事实，断言与预期不变。
  * 操作：agent 终端执行 atb deps list --json。
  * 预期 1：命令成功（退出码 0）且输出可解析 JSON。
  * 预期 2：stacks 为 ['node']、xcodeOnly 为 false。
- * 预期 3：deps 按清单声明顺序输出两库：demo-lib 识别到开发目录且 debug true；diff devDir null、debug false。
+ * 预期 3：deps 按清单声明顺序输出两库：demo-lib 识别到开发目录且 debug true（目录是链接）；
+ * diff devDir null、debug false。
  * 单号：REQ-20261216-004（SPEC-03 / SPEC-08）
  */
 test('SC-06 atb deps list 输出清单与调试状态', async function testDepsListReportsDevDirsAndDebugState(t) {
-  // 输入：两依赖 + 一识别一未识别的世界 + 预置开关 true
+  // 输入：两依赖 + 一识别一未识别的世界 + 预置本地链接与开关 true（BUG-20261217-027 起补预置链接）
   const w = f_world(t, {
     dependencies: { 'demo-lib': '1.0.0', diff: '9.0.0' },
     libs: [{ name: 'demo-lib', file: 'package.json' }, { name: 'diff', file: null }],
+    linked: true,
   });
   fs.writeFileSync(`${w.f_BOARD}/runtime/tasks/settings.json`, JSON.stringify({ depDebug: { parentDir: w.f_LIBS, deps: { 'demo-lib': true } } }));
   const r = await w.agent.run(['deps', 'list', '--json']);
