@@ -32,8 +32,14 @@ ok 2 - SC-2 持有者已死的收口锁被解除清理记录接管并正常解�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T00:01:24.602Z · /Users/adichou/Documents/src/agent-team-board · ffdb675493b72d3cbeb0eb3dcd8130955c546bfc · `node --test --test-name-pattern ^(?:SC-1 持有者已死的收口锁被重试收口接管且用后释放|SC-2 持有者已死的收口锁被解除清理记录接管并正常解除)$ scripts/tests/bin/agent/closeout-lock-dead-holder-bug-20261217-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1 持有者已死的收口锁被重试收口接管且用后释放
+ok 2 - SC-2 持有者已死的收口锁被解除清理记录接管并正常解除
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-011/1797465594323-19f03048`。
