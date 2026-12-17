@@ -3,7 +3,8 @@
 // 机制口径（README 规格）：
 // - js/ts（Node 栈）：打开在项目根执行 npm install --no-save <开发目录>（清单与锁文件逐字节
 //   不变，node_modules/<库名> 换成本地链接——链接态被依赖一致性预检豁免，BUG-20261215-004）；
-//   关闭执行无参数 npm install（仓库根 package.json「//」登记的恢复口径）。
+//   关闭执行无参数 npm install（仓库根 package.json「//」登记的恢复口径）；关闭后回读校验，
+//   链接仍在时定向恢复并复核，仍在不落盘（BUG-20261217-020）。
 // - SwiftPM 栈：打开执行 swift package edit <库名> --path <开发目录>，关闭执行
 //   swift package end-edit <库名>；Package.swift 逐字节不变。
 // - xcode 工程（仅 .xcodeproj/.xcworkspace 而无任何清单）本单不支持：stacks 空、xcodeOnly true。
@@ -79,12 +80,25 @@ function f_nodeDeps(projectRoot, parentDir, debugOf) {
   return deps;
 }
 
+// 私有：node_modules/<库名> 当前是否为符号链接（本地调试链接的形态；不存在或不可读按非链接，
+// 不在识别层放大故障）。
+function f_isLinkedPackage(projectRoot, name) {
+  try {
+    return fs.lstatSync(path.join(projectRoot, 'node_modules', name)).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 // 内部：依赖清单识别视图（GET /api/dep-debug/list 与 atb deps list --json 的同构数据源）——
 // { stacks, xcodeOnly, deps }；deps 元素 { name, stack, devDir, debug }（devDir 为绝对路径或
-// null，debug 取任务设置 depDebug.deps 缺键即关闭）。
+// null）。debug 是「实际是否在调试中」：任务设置 depDebug.deps 记为打开，或（Node 栈）
+// node_modules/<库名> 是本地链接，二者任一成立即为 true。链接由看板之外的方式装入、或关闭动作
+// 没有真正解除链接时，设置会与真实状态脱节；按真实状态显示，界面才不会出现「显示已关闭、链接
+// 却还在、没有入口可再关」的死局（BUG-20261217-020）。
 export function i_depDebugView(projectRoot, dataDir) {
   const depDebug = i_loadTaskSettings(dataDir).depDebug;
-  const debugOf = (name) => depDebug.deps[name] === true;
+  const isDebugOf = (name) => depDebug.deps[name] === true || f_isLinkedPackage(projectRoot, name);
   const parentDir = f_resolveParentDir(projectRoot, depDebug.parentDir);
   const hasPkg = fs.existsSync(path.join(projectRoot, 'package.json'));
   const hasSwift = fs.existsSync(path.join(projectRoot, 'Package.swift'));
@@ -100,7 +114,7 @@ export function i_depDebugView(projectRoot, dataDir) {
   if (hasPkg) stacks.push('node');
   if (hasSwift) stacks.push('swiftpm');
   const deps = [
-    ...(hasPkg ? f_nodeDeps(projectRoot, parentDir, debugOf) : []),
+    ...(hasPkg ? f_nodeDeps(projectRoot, parentDir, isDebugOf) : []),
     ...(hasSwift
       ? (() => {
         let names = [];
@@ -109,19 +123,21 @@ export function i_depDebugView(projectRoot, dataDir) {
         } catch {
           names = []; // 清单不可读：按空清单处理
         }
-        return names.map((name) => ({ name, stack: 'swiftpm', devDir: f_findDevDir(parentDir, name, 'Package.swift'), debug: debugOf(name) }));
+        // SwiftPM 栈只认任务设置：swift package edit 不产生 node_modules 链接，链接判定不适用
+        return names.map((name) => ({ name, stack: 'swiftpm', devDir: f_findDevDir(parentDir, name, 'Package.swift'), debug: depDebug.deps[name] === true }));
       })()
       : []),
   ];
   return { stacks, xcodeOnly, deps };
 }
 
-// 私有：机制命令封装——Node 栈 npm install（--no-save + 开发目录 / 无参数恢复），SwiftPM 栈
+// 私有：机制命令封装——Node 栈 npm install（--no-save + 开发目录 / 无参数恢复）、SwiftPM 栈
 // swift package edit / end-edit；非 0 退出统一抛带库名与「失败」的说明（含工具 stderr 尾部）。
-function f_runMechanismCommand(projectRoot, dep, on) {
-  const argv = dep.stack === 'node'
+// extraArgv 给出时取代该栈缺省的参数（Node 栈关闭的定向恢复 npm update <库名> 走这里）。
+function f_runMechanismCommand(projectRoot, dep, on, extraArgv = null) {
+  const argv = extraArgv ?? (dep.stack === 'node'
     ? (on ? ['install', '--no-save', dep.devDir] : ['install'])
-    : (on ? ['package', 'edit', dep.name, '--path', dep.devDir] : ['package', 'end-edit', dep.name]);
+    : (on ? ['package', 'edit', dep.name, '--path', dep.devDir] : ['package', 'end-edit', dep.name]));
   const tool = dep.stack === 'node' ? 'npm' : 'swift';
   const r = liteChildProcess.spawnSync(tool, argv, { cwd: projectRoot, encoding: 'utf8' });
   if (r.status !== 0) {
@@ -135,6 +151,10 @@ function f_runMechanismCommand(projectRoot, dep, on) {
 // （库在清单中、已识别到开发目录）→ 执行机制命令 → 开关落盘。任一步失败抛 i_AtbError
 //（含库名与原因），开关保持原状；机制命令成功后才落盘，不产生半截状态。重复开关幂等
 //（重跑机制命令，最终落盘状态与请求一致）。
+// BUG-20261217-020：Node 栈关闭后回读校验 node_modules/<库名>——无参数 npm install 不保证
+// 解除链接（链接以 file: 写法装入、锁文件留有 link 条目且本地版本号与清单声明相同时，npm 认为
+// 现有包已满足要求，裸安装原样保留链接）。链接仍在时按清单声明定向恢复一次（npm update <库名>，
+// 不改 package.json）；仍在则判关闭失败，不落盘、不提示「已关闭」。
 export function i_setDepDebug(projectRoot, dataDir, name, on) {
   const dep = i_depDebugView(projectRoot, dataDir).deps.find((d) => d.name === name);
   if (!dep) {
@@ -144,6 +164,12 @@ export function i_setDepDebug(projectRoot, dataDir, name, on) {
     throw new i_AtbError(`${name} 未识别到开发目录，${on ? '打开' : '关闭'}调试模式失败：请确认三方库父目录下存在同名目录且其内有${dep.stack === 'node' ? 'package.json' : 'Package.swift'}`);
   }
   f_runMechanismCommand(projectRoot, dep, on);
+  if (!on && dep.stack === 'node' && f_isLinkedPackage(projectRoot, name)) {
+    f_runMechanismCommand(projectRoot, dep, on, ['update', name]);
+    if (f_isLinkedPackage(projectRoot, name)) {
+      throw new i_AtbError(`${name} 关闭调试模式失败：npm install 与 npm update ${name} 执行后 node_modules/${name} 仍是本地链接。请在项目根手动恢复：npm install ${name}@<package.json 里声明的版本>`);
+    }
+  }
   i_saveTaskSettings(dataDir, { depDebug: { deps: { [name]: on } } });
   return { ...dep, debug: on };
 }
