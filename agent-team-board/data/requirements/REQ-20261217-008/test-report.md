@@ -31,8 +31,13 @@ ok 1 - 冻结时钟开板后时钟仍在用例设定的起点
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T14:30:18.968Z · /Users/adichou/Documents/src/agent-team-board · 3c14078a5d4b071a44019568d2763cf5ef4ea464 · `node --test --test-name-pattern ^(?:冻结时钟开板后时钟仍在用例设定的起点)$ scripts/tests/ui/board/serve-realtime-boot-req-20261217-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 冻结时钟开板后时钟仍在用例设定的起点
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261217-008/1797517723943-5c371b44`。
