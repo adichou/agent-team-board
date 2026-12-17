@@ -13,13 +13,12 @@
 // scripts/server.mjs 注入 lite-timer 遮蔽绑定（两处都注入是因为独立补做定时器落在哪个模块由
 // 开发决定，两边的 setTimeout / Date 都要可控）；兜底节奏经原生环境旋钮 ATB_CRON_TICK_MS=100
 // 加速（仅压缩等待、语义不变）。
-// 启动握手驱动（REQ-20261211-009 修订）：REQ-20261211-001 起 serve 的启动轮询等待也落在
-// lite-timer 上，冻结时钟下纯 waitForClose 永不返回（BUG-20261211-008 / BUG-20261211-009
-// 同型装配缺陷的第三处）——等待关闭与虚拟时钟驱动并行（lite-board f_waitForServeClose 同范式，
-// serve-clock 的 i_driveServeTicks 逐轮「排空 → 推进 → 排空」），轮数预算防装配失效挂死。
+// 启动握手等待（REQ-20261217-008 修订）：serve 的启动等待改由 lite-board 共享装配 i_ensureServer
+// 承接——真实时钟下 spawn `atb serve`、纯等退出后把时钟冻结回用例起点（拨动驱动与自写 60 拍循环
+// 退役）；世界装配（门面 t_mock、命令集、看板骨架目录、端口预留）也由共享装配承接，本文件只播种
+// 特有夹具（条目、package.json、注册表、内存 Git）。
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -33,8 +32,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
-import { i_driveServeTicks } from '../../lib/serve-clock.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_ensureServer } from '../../lib/lite-board.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI/agent 的虚拟子进程、
@@ -71,21 +69,10 @@ process.env.ATB_CRON_TICK_MS = '100';
 const f_EPOCH = Date.parse('2026-12-01T10:00:00.000Z');
 const f_ITEM_ID = 'REQ-20261001-001';
 const f_OWNER = 'deferred-timer';
-// 真实仓库根：exclude 透传（仓库源码、i_installedAtbEnv 的 npm install -g 读取的安装源都走真实
-// 磁盘）；夹具项目本身落内存卷（工作区与合回都由内存 Git 承载，与 worktree-lifecycle 同口径）。
-const f_REPO = new URL('../../../../', import.meta.url).pathname;
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+// 仓库源码与 litenvi 安装源走真实磁盘（exclude 由共享装配的 f_excludeRoots 统一给出：仓库根 +
+// litenvi 包根）；夹具项目本身落内存卷（工作区与合回都由内存 Git 承载，与 worktree-lifecycle 同口径）。
 // lint 通过后的 TAP 输出（test:coverage 段替身回包；lint 段替身无需输出）
 const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', '1..2', '# tests 2', '# pass 2', '# fail 0', ''].join('\n');
-
-// 私有：取一个真实空闲端口（默认转发真实 http Server 绑定后关闭），供内存看板声明监听
-async function f_freePort() {
-  const socket = liteServer.createServer();
-  await new Promise((resolve, reject) => { socket.once('error', reject); socket.listen(0, '127.0.0.1', resolve); });
-  const port = socket.address().port;
-  await new Promise((resolve) => socket.close(resolve));
-  return port;
-}
 
 // 私有：经 http 门面向看板发 JSON 请求，返回状态码与解析后的 JSON（非 JSON 回包保留原文）
 function f_request(port, method, pathname, body) {
@@ -137,47 +124,40 @@ function f_stubNpm(t) {
 }
 
 // 私有：装配世界——内存卷夹具项目（两段脚本齐备 + planned 条目 + dev 基线仓库）+ 内存看板，
-// 返回请求入口与关键路径。服务由真实 atb serve 命令启动（守护进程接管）。夹具播种一律在
-// liteFs.t_mock 之后写入内存卷（夹具项目不在 exclude 清单里，mock 前的写盘对卷内不可见）。
+// 返回请求入口与关键路径。世界装配与启动等待由共享 i_ensureServer 承接（REQ-20261217-008）：
+// 真实时钟下 spawn `atb serve`、纯等退出（退出码非 0 即装配失败）后时钟冻结回 f_EPOCH；本文件
+// 只在 setup 里播种特有夹具（条目、package.json、注册表、内存 Git）。夹具播种在共享装配的门面
+// t_mock 之后、spawn 之前执行（夹具项目不在 exclude 清单里，写入落在内存卷）。
 async function f_startBoard(t) {
   const root = liteFs.realpathSync(liteFs.mkdtempSync(path.join(liteOs.tmpdir(), 'deferred-mergeback-timer-')));
-  const port = await f_freePort();
   t.after(() => {
     liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteFs.t_unmock();
     liteFs.rmSync(root, { recursive: true, force: true });
   });
   liteTimer.t_mock({ now: f_EPOCH });
   t.after(() => { liteTimer.t_unmock(); });
-  liteFs.t_mock({ exclude: [f_REPO, f_LITENVI_ROOT] }); // 仓库源码与 litenvi 安装源留真实磁盘，其余落内存卷
-  const boardDir = path.join(root, 'agent-team-board');
-  for (const dir of ['data', path.join('data', 'requirements', f_ITEM_ID), 'runtime/status', 'runtime/.locks', 'runtime/tasks']) {
-    liteFs.mkdirSync(path.join(boardDir, dir), { recursive: true });
-  }
-  // REQ-20261209-001 两段编排：启动前检查脚本配置——lint 与 test:coverage 都要登记（npm 替身回包）
-  liteFs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', scripts: { lint: 'node lint.js', 'test:coverage': 'node --test --experimental-test-coverage tests/sample.test.mjs' } }));
-  liteFs.writeFileSync(path.join(boardDir, 'data', 'requirements', f_ITEM_ID, 'README.md'), `# ${f_ITEM_ID} 延后合回示例\n\n## 描述\n\n验证延后合回由服务端定时器补做的示例需求，说明文字足够长。\n\n## 验收标准\n\n- 收口合回不丢改动。\n`);
-  liteFs.writeFileSync(path.join(boardDir, 'runtime', 'status', `${f_ITEM_ID}.json`), JSON.stringify({
-    id: f_ITEM_ID, type: 'requirement', title: '延后合回示例', status: 'planned', parent: null, owner: null,
-    createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
-    agentCompletedAt: null, lastReport: null, history: [],
-  }));
   const registryFile = path.join(root, 'projects.json');
-  liteFs.writeFileSync(registryFile, JSON.stringify({ version: 1, projects: [root] }));
-  liteFs.mkdirSync('/tmp', { recursive: true }); // atb serve 的日志落 /tmp（内存卷需先有该目录）
-  liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
-  i_seedGitRepository(root); // 内存 Git：main 基线 + dev 检出（认领建工作区与补做合回的真实底座）
-  const env = i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_REGISTRY: registryFile });
-  const cli = liteChildProcess.spawn('atb', ['serve'], { cwd: root, env });
-  let cliStderr = '';
-  cli.stderr.on('data', (chunk) => { cliStderr += String(chunk); });
-  // 启动握手虚拟时钟驱动：等待关闭与虚拟时钟推进并行（按 serve-clock「排空 → 推进 → 再排空」
-  // 逐轮驱动到退出；轮数上限 60 覆盖 serve 两处等待预算至多 45 拍）——超限按装配失败报错。
-  let cliClosed = false;
-  const closing = liteChildProcess.waitForClose(cli).then((result) => { cliClosed = true; return result; });
-  await i_driveServeTicks(250, 60, () => cliClosed);
-  if (!cliClosed) throw new Error(`atb serve 装配失败（虚拟时钟驱动预算内未退出，启动等待应落在 lite-timer 上）：${cliStderr.slice(0, 2000)}`);
-  const started = await closing;
-  assert.deepEqual(started, { code: 0, signal: null }, `atb serve 应启动成功并交由守护进程接管：${cliStderr}`);
+  const { port } = await i_ensureServer(t, {
+    projectRoot: root,
+    env: { ATB_REGISTRY: registryFile },
+    setup() {
+      const boardDir = path.join(root, 'agent-team-board');
+      // 共享装配建立 data 目录本体；这里补本用例要写文件的目录（条目文档、状态、认领锁、定时任务账本）
+      for (const dir of [path.join('data', 'requirements', f_ITEM_ID), 'runtime/status', 'runtime/.locks', 'runtime/tasks']) {
+        liteFs.mkdirSync(path.join(boardDir, dir), { recursive: true });
+      }
+      // REQ-20261209-001 两段编排：启动前检查脚本配置——lint 与 test:coverage 都要登记（npm 替身回包）
+      liteFs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', scripts: { lint: 'node lint.js', 'test:coverage': 'node --test --experimental-test-coverage tests/sample.test.mjs' } }));
+      liteFs.writeFileSync(path.join(boardDir, 'data', 'requirements', f_ITEM_ID, 'README.md'), `# ${f_ITEM_ID} 延后合回示例\n\n## 描述\n\n验证延后合回由服务端定时器补做的示例需求，说明文字足够长。\n\n## 验收标准\n\n- 收口合回不丢改动。\n`);
+      liteFs.writeFileSync(path.join(boardDir, 'runtime', 'status', `${f_ITEM_ID}.json`), JSON.stringify({
+        id: f_ITEM_ID, type: 'requirement', title: '延后合回示例', status: 'planned', parent: null, owner: null,
+        createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
+        agentCompletedAt: null, lastReport: null, history: [],
+      }));
+      liteFs.writeFileSync(registryFile, JSON.stringify({ version: 1, projects: [root] }));
+      i_seedGitRepository(root); // 内存 Git：main 基线 + dev 检出（认领建工作区与补做合回的真实底座）
+    },
+  });
   await expect.poll(async () => {
     try { return (await f_request(port, 'GET', '/api/health')).status; } catch (error) { return `health: ${String(error)}`; }
   }, { timeout: 20_000, message: '等待看板健康接口就绪' }).toBe(200);

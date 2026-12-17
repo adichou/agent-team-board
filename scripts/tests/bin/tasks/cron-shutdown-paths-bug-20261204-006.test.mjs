@@ -194,9 +194,10 @@ async function f_openBoard(t, { firstRoundTAP = f_TAP_FIRST_ROUND, firstRoundExi
   const cli = liteChildProcess.spawn('atb', ['serve'], { cwd: f_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json', ATB_SHUTDOWN_FORCE_MS: '300' }) });
   let stderr = '';
   cli.stderr.on('data', (chunk) => { stderr += chunk; });
-  // BUG-20261211-009：装配先 t_mock 冻结时钟再 spawn，serve 冷启动等待走 lite-timer 后裸等永不返回，
-  // 换共享驱动等待（冻结态逐拍推进，未冻结维持裸等，既有不冻结路径行为不变）。
-  const started = await i_waitForServeClose(cli, () => stderr);
+  // BUG-20261211-009：装配先 t_mock 冻结时钟再 spawn，serve 冷启动等待走 lite-timer 后裸等永不返回。
+  // REQ-20261217-008：共享等待改为「解冻 → 真实时钟纯等退出 → 重冻结」（拨动驱动退役）——等待
+  // 返回时时钟已回到冻结起点，后续关停路径的虚拟时钟语义不变。
+  const started = await i_waitForServeClose(cli);
   const health = await f_request(port, 'GET', '/api/health');
   assert.deepEqual(started, { code: 0, signal: null }, `atb serve 应启动成功并退出：${stderr}`);
   assert.equal(health.status, 200, '看板健康接口应可用');

@@ -1,10 +1,11 @@
-// BUG-20261217-005 红灯用例（SC-01）：守护进程模块加载慢于装配等待的两处预算。
+// BUG-20261217-005 用例（SC-01）：守护进程模块加载慢于装配等待预算时 serve 不得提前放弃。
 // 根因与证据见 serve-assembly-slow-load 同号文件头注释与条目 design.md：守护 server.mjs 的
-// 真实装载被确定性地拖慢（装载钩子注入 4000 次事件循环轮转，超过驱动预算 60 拍 ≈ 1500 次轮转，
-// 也超过 CLI 启动轮询 25×200ms 虚拟拍的烧完速度）后，serve 在守护就绪前就会放弃——现状以
-// 「装配失败（未在虚拟时钟驱动预算内退出）」红灯；驱动预算单独修复后仍会在虚拟轮询拍耗尽处按
-// 「服务启动失败」退出 1——本用例只在两处放弃判据都带真实时间预算后才转绿。放弃后在途 serve
-// 仍继续执行，门面还原后外溢真实世界；本用例带防外溢围栏（f_fenceOutstandingCli）。
+// 真实装载被确定性地拖慢（装载钩子注入 4000 次事件循环轮转，拨动时代超过驱动预算 60 拍 ≈
+// 1500 次轮转，也超过 CLI 启动轮询 25×200ms 虚拟拍的烧完速度）后，serve 在守护就绪前就会放弃。
+// 等待方式（REQ-20261217-008 修订）：装配等待改为真实时钟窗口（解冻 → 纯等退出 → 重冻结），不设
+// 预算、无放弃分支——守护慢加载只是真实时间多花一段，serve 等到守护真正就绪后探测成功退出；
+// 拨动等待与 20 秒守护竞赛退役（真实定时器竞赛被 lint 清零，挂死由运行器按文件预算兜底）。
+// 放弃路径消失后外溢风险随之消失；本用例保留防外溢围栏（f_fenceOutstandingCli）兜底。
 // 环境边界：lite 五门面 + lite-timer 全部 t_mock（与 serve-boot-frozen-clock-bug-20261211-009
 // 同构装配），CLI 经安装得到的 atb 命令启动（i_installedAtbEnv），守护与探活走内存世界，不
 // Mock 自研业务步骤；「慢加载」经 node:module register 装载钩子在模块边界注入确定次数的事件
@@ -64,7 +65,6 @@ const f_EPOCH = Date.parse('2026-11-25T10:00:30.000Z'); // 与 serve-boot-frozen
 const f_ROOT = '/mock/project';
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // 仓库真实盘：serve/server 源码走真实读取
 const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs'))); // lite 框架真实盘
-const f_GUARD_MS = 20_000; // 守护上限：修复后装配秒级完成；异常挂死时 20 秒足够判负
 // 轮转数取值依据（确定性红线推导）：驱动预算 60 拍 × 每拍约 25 次事件循环轮转 ≈ 1500 次；
 // 注入 4000 次轮转确定性超过预算——CLI 在驱动预算内不可能完成加载（红灯不依赖机器负载边际）。
 const f_SLOW_TURNS = 4000;
@@ -115,62 +115,35 @@ async function f_serveWorld(t) {
   const cli = liteChildProcess.spawn('atb', ['serve'], { cwd: f_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json' }) });
   let stderr = '';
   cli.stderr.on('data', (chunk) => { stderr += chunk; });
-  return { port, cli, stderrText: () => stderr, closing: i_waitForServeClose(cli, () => stderr) };
+  return { port, cli, stderrText: () => stderr, closing: i_waitForServeClose(cli) };
 }
 
-// 私有：带守护竞赛等待一段可能挂死的工作（serve-boot-frozen-clock-bug-20261211-009 同款形态）。
-// 工作挂死时守护先到，由调用方断言判负；工作先落定即撤销守护定时器，不留真实时间残留。
-async function f_guarded(workBody) {
-  let result = null;
-  let bootError = null;
-  let revokeGuard = () => {};
-  const work = Promise.resolve().then(workBody).then(
-    (value) => { result = value; },
-    (error) => { bootError = error; },
-  ).finally(() => revokeGuard());
-  await Promise.race([
-    work,
-    // 守护：race 数组成员内的执行器定时器（lint 放行的超时竞赛形态），只作挂死兜底，不用于时序判定
-    new Promise((resolve) => {
-      const id = setTimeout(() => resolve(), f_GUARD_MS);
-      revokeGuard = () => { clearTimeout(id); resolve(); };
-    }),
-  ]);
-  return { result, bootError };
-}
-
-// 私有：防外溢围栏——装配等待放弃后在途 CLI 仍继续执行，若直接还原门面，它会落到真实世界继续
-// 跑完（对照实验实测：重启真实 8888 看板、遗留真实守护进程）。围栏在门面仍被内存世界接管的
-// 窗口内解冻时钟（在途 CLI 的等待改走原生定时器）等它真正退出，再交由 t.after 还原门面。
-// 修复后装配等待已等到退出（exitCode 已置位），围栏即时通过、零等待。
+// 私有：防外溢围栏——若装配等待异常未等到退出，在途 CLI 会在门面还原后落到真实世界继续跑完
+//（对照实验实测：重启真实 8888 看板、遗留真实守护进程）。围栏在门面仍被内存世界接管的窗口内
+// 解冻时钟（在途 CLI 的等待走原生定时器）等它真正退出，再交由 t.after 还原门面。新等法下装配
+// 等待已等到退出（exitCode 已置位），围栏即时通过、零等待——兜底保留（REQ-20261217-008 SPEC-06）。
 async function f_fenceOutstandingCli(t, cli) {
   if (cli.exitCode !== null || cli.signalCode !== null) return; // 已退出：无需围栏
   liteTimer.t_unmock(); // 解冻时钟（幂等）：在途 CLI 的轮询等待在内存世界内自然走完
-  await f_guarded(async () => { await liteChildProcess.waitForClose(cli); });
+  await liteChildProcess.waitForClose(cli);
 }
 
 /**
- * 场景：守护进程模块加载慢于装配等待预算（确定性等价注入：server.mjs 装载先空转 4000 次事件
- * 循环轮转再真实加载，守护在 60 拍驱动预算内不可能完成加载并绑定端口）。现状以「驱动预算
- * 耗尽」红灯；驱动预算修复后，守护慢加载仍会让 25×200ms 虚拟轮询拍在守护就绪前烧完、serve
- * 按「服务启动失败」退出 1——本用例只在两处预算都带真实时间兜底后才转绿。
+ * 场景：守护进程模块加载慢于拨动时代的装配预算（确定性等价注入：server.mjs 装载先空转 4000 次
+ * 事件循环轮转再真实加载，拨动时代守护在预算内不可能完成加载并绑定端口）。
  * 输入：【文件】内存卷板根骨架与注册表；【命令】atb serve（i_installedAtbEnv 安装链，冻结时钟
- * 驱动装配）；【模块】server.mjs 慢加载注入。
- * 预期：serve 等到守护真正绑定端口后探测成功，以 code 0 退出，健康接口 200 且返回服务 PID；
- * 全程不抛装配失败、不按虚拟轮询拍耗尽放弃。
- * 单号：BUG-20261217-005（SC-01）
+ * 后 spawn）；【模块】server.mjs 慢加载注入。
+ * 预期：装配等待（共享解冻窗口，不设预算）等到守护真正绑定端口后探测成功，serve 以 code 0 退出，
+ * 时钟回到用例起点，健康接口 200 且返回服务 PID；全程不抛装配失败。
+ * 单号：BUG-20261217-005（SC-01）· REQ-20261217-008（等待方式修订）
  */
-test('SC-01 守护模块慢加载时 serve 等到就绪而非按虚拟预算放弃', async function testSlowGuardLoadStillBoots(t) {
+test('SC-01 守护模块慢加载时 serve 等到就绪而非按预算放弃', async function testSlowGuardLoadStillBoots(t) {
   f_armSlowLoad({ server: f_SLOW_TURNS }); // 注入：守护模块慢加载
   const world = await f_serveWorld(t);
-  const { result, bootError } = await f_guarded(async () => {
-    const closed = await world.closing; // 现状红灯点：装配等待在固定拍数预算内放弃（抛装配失败）
-    return { closed };
-  });
-  await f_fenceOutstandingCli(t, world.cli); // 防外溢：在途 serve 在门面还原前收场
-  assert.ok(result || bootError, `守护模块慢加载下 atb serve 应在 ${f_GUARD_MS / 1000} 秒守护内完成装配`);
-  assert.ok(result, `装配等待不得因固定拍数预算耗尽而放弃（现状红灯：${bootError ? bootError.message.slice(0, 400) : '无'}）`);
-  assert.deepEqual(result.closed, { code: 0, signal: null }, `守护真正就绪后 serve 应启动成功并退出（不得按虚拟轮询拍耗尽报服务启动失败）：${world.stderrText().slice(0, 2000)}`);
+  const closed = await world.closing; // 共享解冻等待：守护慢加载在真实时钟下走完，等到退出才返回
+  await f_fenceOutstandingCli(t, world.cli); // 防外溢兜底：已退出即零等待通过
+  assert.deepEqual(closed, { code: 0, signal: null }, `守护真正就绪后 serve 应启动成功并退出（不得按预算耗尽报服务启动失败）：${world.stderrText().slice(0, 2000)}`);
+  assert.equal(liteTimer.now(), f_EPOCH, '等待返回后虚拟时钟应冻结回用例起点');
   const health = await f_request(world.port, '/api/health');
   assert.equal(health.status, 200, '守护真正就绪后看板健康接口应可用');
   assert.ok(Number.isFinite(Number(health.json && health.json.pid)), `健康接口应返回服务 PID：${JSON.stringify(health.json)}`);

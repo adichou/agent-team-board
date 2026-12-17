@@ -1,11 +1,14 @@
-// BUG-20261217-005 红灯用例（SC-02）：CLI 入口模块加载慢于装配驱动的固定拍数预算。
+// BUG-20261217-005 用例（SC-02）：CLI 入口模块加载慢于装配等待预算时装配不得放弃。
 // 根因（证据：runtime/dispatch/fulltest-2026-12-16T20-13-03-977Z.log 与本单对照实验）：litenvi
 // 对每次 spawn 用 litenviRun 查询串穿透 ESM 缓存，atb CLI 与守护 server.mjs 各自全量重载模块图
-//（88 个 lib 模块 + 57/36 条顶层 import），自然冷加载即需上百毫秒真实时间；而 serve-clock 的
-// 驱动预算 60 拍约 30～90 毫秒真实时间就耗尽——CLI 加载远未完成时装配就放弃，全量测试批量红灯。
+//（88 个 lib 模块 + 57/36 条顶层 import），自然冷加载即需上百毫秒真实时间；而拨动驱动的固定拍数
+// 约 30～90 毫秒真实时间就耗尽——CLI 加载远未完成时装配就放弃，全量测试批量红灯。
 // 装配放弃后在途 serve 仍继续执行，门面还原后外溢真实世界（实测重启真实 8888 看板并遗留真实
 // 守护进程，即全量日志「版本过旧…自动重启」「复用现有实例：8888」的来源）；本用例带防外溢围栏
 //（f_fenceOutstandingCli：门面还原前等在途 serve 落定）。
+// 等待方式（REQ-20261217-008 修订）：装配等待改为真实时钟窗口（解冻 → 纯等退出 → 重冻结），不设
+// 预算、无放弃分支——慢加载只是真实时间多花一段，等待等到 CLI 真正退出；拨动等待与 20 秒守护
+// 竞赛退役（真实定时器竞赛被 lint 清零，挂死由运行器按文件预算兜底）。
 // 环境边界：lite 五门面 + lite-timer 全部 t_mock（与 serve-boot-frozen-clock-bug-20261211-009
 // 同构装配），CLI 经安装得到的 atb 命令启动（i_installedAtbEnv），守护与探活走内存世界，不
 // Mock 自研业务步骤；「慢加载」经 node:module register 装载钩子在模块边界注入确定次数的事件
@@ -66,9 +69,9 @@ const f_EPOCH = Date.parse('2026-11-25T10:00:30.000Z'); // 与 serve-boot-frozen
 const f_ROOT = '/mock/project';
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // 仓库真实盘：serve/server 源码走真实读取
 const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs'))); // lite 框架真实盘
-const f_GUARD_MS = 20_000; // 守护上限：修复后装配秒级完成；异常挂死时 20 秒足够判负
-// 轮转数取值依据（确定性红线推导）：驱动预算 60 拍 × 每拍约 25 次事件循环轮转 ≈ 1500 次；
-// 注入 4000 次轮转确定性超过预算——CLI 在驱动预算内不可能完成加载（红灯不依赖机器负载边际）。
+// 轮转数取值依据（确定性红线推导，REQ-20261217-008 修订后保留）：注入 4000 次轮转在拨动时代
+// 确定性超过 60 拍预算（红灯不依赖机器负载）；真实时钟窗口下它等价于一段确定的额外加载耗时，
+// 装配等待照常等到 CLI 加载完成——护栏从「预算内不放弃」变为「等待等到真实加载完成」。
 const f_SLOW_TURNS = 4000;
 
 // 私有：取一个真实空闲端口（真实 http Server 绑定后关闭，先于门面 mock），供内存看板声明监听
@@ -117,60 +120,35 @@ async function f_serveWorld(t) {
   const cli = liteChildProcess.spawn('atb', ['serve'], { cwd: f_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json' }) });
   let stderr = '';
   cli.stderr.on('data', (chunk) => { stderr += chunk; });
-  return { port, cli, stderrText: () => stderr, closing: i_waitForServeClose(cli, () => stderr) };
+  return { port, cli, stderrText: () => stderr, closing: i_waitForServeClose(cli) };
 }
 
-// 私有：带守护竞赛等待一段可能挂死的工作（serve-boot-frozen-clock-bug-20261211-009 同款形态）。
-// 工作挂死时守护先到，由调用方断言判负；工作先落定即撤销守护定时器，不留真实时间残留。
-async function f_guarded(workBody) {
-  let result = null;
-  let bootError = null;
-  let revokeGuard = () => {};
-  const work = Promise.resolve().then(workBody).then(
-    (value) => { result = value; },
-    (error) => { bootError = error; },
-  ).finally(() => revokeGuard());
-  await Promise.race([
-    work,
-    // 守护：race 数组成员内的执行器定时器（lint 放行的超时竞赛形态），只作挂死兜底，不用于时序判定
-    new Promise((resolve) => {
-      const id = setTimeout(() => resolve(), f_GUARD_MS);
-      revokeGuard = () => { clearTimeout(id); resolve(); };
-    }),
-  ]);
-  return { result, bootError };
-}
-
-// 私有：防外溢围栏——装配等待放弃后在途 CLI 仍继续执行，若直接还原门面，它会落到真实世界继续
-// 跑完（对照实验实测：重启真实 8888 看板、遗留真实守护进程）。围栏在门面仍被内存世界接管的
-// 窗口内解冻时钟（在途 CLI 的等待改走原生定时器）等它真正退出，再交由 t.after 还原门面。
-// 修复后装配等待已等到退出（exitCode 已置位），围栏即时通过、零等待。
+// 私有：防外溢围栏——若装配等待异常未等到退出，在途 CLI 会在门面还原后落到真实世界继续跑完
+//（对照实验实测：重启真实 8888 看板、遗留真实守护进程）。围栏在门面仍被内存世界接管的窗口内
+// 解冻时钟（在途 CLI 的等待走原生定时器）等它真正退出，再交由 t.after 还原门面。新等法下装配
+// 等待已等到退出（exitCode 已置位），围栏即时通过、零等待——兜底保留（REQ-20261217-008 SPEC-06）。
 async function f_fenceOutstandingCli(t, cli) {
   if (cli.exitCode !== null || cli.signalCode !== null) return; // 已退出：无需围栏
   liteTimer.t_unmock(); // 解冻时钟（幂等）：在途 CLI 的轮询等待在内存世界内自然走完
-  await f_guarded(async () => { await liteChildProcess.waitForClose(cli); });
+  await liteChildProcess.waitForClose(cli);
 }
 
 /**
- * 场景：CLI 入口模块加载慢于装配驱动的固定拍数预算（确定性等价注入：atb.mjs 装载先空转
- * 4000 次事件循环轮转再真实加载，超过 60 拍 × 约 25 轮转的驱动预算）。
+ * 场景：CLI 入口模块加载慢于拨动时代的固定拍数预算（确定性等价注入：atb.mjs 装载先空转
+ * 4000 次事件循环轮转再真实加载，拨动时代超过 60 拍 × 约 25 轮转的驱动预算，装配提前放弃）。
  * 输入：【文件】内存卷板根骨架与注册表；【命令】atb serve（i_installedAtbEnv 安装链，冻结时钟
- * 驱动装配）；【模块】atb.mjs 慢加载注入。
- * 预期：装配等待不因固定拍数用尽抛「atb serve 未在虚拟时钟驱动预算内退出」，应按真实时间继续
- * 驱动到 CLI 完成加载、冷启动成功并以 code 0 退出，健康接口 200。
- * 单号：BUG-20261217-005（SC-02）
+ * 后 spawn）；【模块】atb.mjs 慢加载注入。
+ * 预期：装配等待（共享解冻窗口，不设预算）等到 CLI 完成加载、冷启动成功并以 code 0 退出，时钟
+ * 回到用例起点，健康接口 200。
+ * 单号：BUG-20261217-005（SC-02）· REQ-20261217-008（等待方式修订）
  */
-test('SC-02 CLI 模块慢加载时装配等待按真实时间兜底而非固定拍数放弃', async function testSlowCliLoadStillAssembles(t) {
+test('SC-02 CLI 模块慢加载时装配等待等到真实加载完成而非固定拍数放弃', async function testSlowCliLoadStillAssembles(t) {
   f_armSlowLoad({ atb: f_SLOW_TURNS }); // 注入：CLI 入口模块慢加载
   const world = await f_serveWorld(t);
-  const { result, bootError } = await f_guarded(async () => {
-    const closed = await world.closing; // 现状红灯点：60 拍驱动预算在 CLI 加载完成前耗尽 → 装配失败
-    return { closed };
-  });
-  await f_fenceOutstandingCli(t, world.cli); // 防外溢：在途 serve 在门面还原前收场
-  assert.ok(result || bootError, `CLI 模块慢加载下装配应在 ${f_GUARD_MS / 1000} 秒守护内完成`);
-  assert.ok(result, `装配等待不得因固定拍数预算耗尽而放弃（现状红灯：${bootError ? bootError.message.slice(0, 400) : '无'}）`);
-  assert.deepEqual(result.closed, { code: 0, signal: null }, `CLI 加载完成后 serve 应冷启动成功并退出：${world.stderrText().slice(0, 2000)}`);
+  const closed = await world.closing; // 共享解冻等待：慢加载在真实时钟下走完，等到退出才返回
+  await f_fenceOutstandingCli(t, world.cli); // 防外溢兜底：已退出即零等待通过
+  assert.deepEqual(closed, { code: 0, signal: null }, `CLI 加载完成后 serve 应冷启动成功并退出：${world.stderrText().slice(0, 2000)}`);
+  assert.equal(liteTimer.now(), f_EPOCH, '等待返回后虚拟时钟应冻结回用例起点');
   const health = await f_request(world.port, '/api/health');
-  assert.equal(health.status, 200, '装配等待兜底完成后看板健康接口应可用');
+  assert.equal(health.status, 200, '装配等待完成后看板健康接口应可用');
 });
