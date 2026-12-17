@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261218-005 lintest-info 统一命令模板 — 失败提示现状 / 期望对照</title>
+<style>
+  /* 内联样式，无外网依赖。配色沿用看板既有口径：失败红、通过绿、muted 灰。 */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #24292f; }
+  header { padding: 16px 24px 8px; }
+  header h1 { font-size: 18px; margin: 0 0 4px; }
+  header p { font-size: 13px; color: #57606a; margin: 0; }
+  .scenes { padding: 12px 24px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .scenes button { border: 1px solid #d0d7de; background: #fff; border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .scenes button.active { background: #0969da; border-color: #0969da; color: #fff; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 24px 24px; }
+  @media (max-width: 900px) { .compare { grid-template-columns: 1fr; } }
+  .panel { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; }
+  .panel > h2 { font-size: 14px; margin: 0; padding: 10px 16px; border-bottom: 1px solid #d0d7de; }
+  .panel.now > h2 { background: #fff8cd; }
+  .panel.next > h2 { background: #dafbe1; }
+  .panel .note { font-size: 12px; color: #57606a; padding: 8px 16px 0; }
+  .case-card { margin: 12px 16px 16px; border: 1px solid #d8dee4; border-radius: 6px; }
+  .case-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid #d8dee4; }
+  .case-head h3 { font-size: 13px; margin: 0; }
+  .case-head code { font-size: 12px; color: #57606a; }
+  .case-body { padding: 8px 12px 12px; font-size: 13px; }
+  .result { border-radius: 4px; padding: 8px 10px; margin: 6px 0; }
+  .result.ok { background: #dafbe1; color: #1a7f37; }
+  .result.fail { background: #ffebe9; color: #cf222e; }
+  .result .cmd { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #57606a; margin-top: 4px; word-break: break-all; }
+  .muted { color: #57606a; font-size: 12px; }
+  .legend { padding: 0 24px 20px; font-size: 12px; color: #57606a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>REQ-20261218-005 lintest-info 统一命令模板：条目测试卡「运行」结果区失败提示（现状 / 期望对照）</h1>
+  <p>本单不新增控件，界面变化只在失败提示。左侧为现状：TS 项目缺 tsx 时提示含混甚至无原因，退出码 0 但用例没真正执行会被当成通过。右侧为期望：无法构成命令时点名原因且不执行命令，零匹配判失败；中英文文案同步。点上方按钮切换场景，两栏联动。</p>
+</header>
+<div class="scenes" id="scenes"></div>
+<div class="compare">
+  <section class="panel now">
+    <h2>现状</h2>
+    <p class="note">失败原因不成体系：不同场景各自拼文案，缺 tsx 的提示不一定点名声明途径；零匹配只看退出码，容易误判为通过。</p>
+    <div id="nowBody"></div>
+  </section>
+  <section class="panel next">
+    <h2>期望（lintest-info 统一模板后）</h2>
+    <p class="note">无法构成命令：结果区显示「无法运行」失败态，reason 点名 tsx 与两条声明途径（清单声明 / 任务设置 tsTestCommand），不执行任何命令。零匹配：退出码 0 但输出里没有该用例的执行记录，判失败并说明原因。成功态与现状一致。</p>
+    <div id="nextBody"></div>
+  </section>
+</div>
+<div class="legend">演示数据为示意：用例取 REQ-20261218-005 条目测试卡上的 TS / Swift 关联用例；文案以 scripts/web/i18n.js 中英文同步后的实际文案为准。</div>
+<script>
+  // 场景数据：三个场景 × 现状 / 期望两栏。文案为示意，实现时以 i18n.js 为准。
+  const SCENES = [
+    {
+      name: 'TS 缺 tsx（中文）',
+      now: [
+        { case: 'SC-03 TS 运行器覆盖', result: 'fail', text: '运行失败', cmd: '（提示未点名缺什么、在哪儿声明，各场景文案不一致）' },
+        { case: 'SC-05 覆盖率模板默认命令', result: 'fail', text: '运行失败', cmd: 'node --test --experimental-test-coverage …' },
+      ],
+      next: [
+        { case: 'SC-03 TS 运行器覆盖', result: 'fail', text: '无法运行：缺少 tsx 加载器，无法运行 TypeScript 用例——项目清单（package.json）未声明 tsx，任务设置也未声明 TypeScript 测试命令（tsTestCommand）。', cmd: '未执行任何命令（unavailable，reason 点名 tsx）' },
+        { case: 'SC-05 覆盖率模板默认命令', result: 'fail', text: '无法运行：覆盖率模板同样无法构成命令（TS 缺 tsx），原因与声明途径同上。', cmd: '未执行任何命令' },
+      ],
+    },
+    {
+      name: '零匹配判失败（中文）',
+      now: [
+        { case: 'SC-01 JS 模板命令形态', result: 'ok', text: '运行通过（退出码 0）', cmd: 'node --test --test-name-pattern ^不存在的用例$ scripts/tests/x.test.mjs' },
+      ],
+      next: [
+        { case: 'SC-01 JS 模板命令形态', result: 'fail', text: '零匹配失败：退出码为 0，但输出里没有用例「不存在的用例」的执行记录，不按通过处理。', cmd: 'node --test --test-name-pattern ^不存在的用例$ scripts/tests/x.test.mjs' },
+      ],
+    },
+    {
+      name: 'English sync',
+      now: [
+        { case: 'SC-03 TS runner override', result: 'fail', text: 'Run failed', cmd: '(message does not consistently name tsx or where to declare it)' },
+      ],
+      next: [
+        { case: 'SC-03 TS runner override', result: 'fail', text: 'Cannot run: missing tsx loader — not declared in package.json and no TypeScript test command (tsTestCommand) in task settings.', cmd: 'No command executed (unavailable, reason names tsx)' },
+        { case: 'SC-01 JS template shape', result: 'fail', text: 'Zero-match failure: exit code 0, but no execution record for the case in the output; not treated as passed.', cmd: 'node --test --test-name-pattern ^missingCase$ scripts/tests/x.test.mjs' },
+      ],
+    },
+  ];
+  function render(list) {
+    return list.map((item) => `
+      <div class="case-card">
+        <div class="case-head"><h3>${item.case}</h3></div>
+        <div class="case-body">
+          <div class="result ${item.result}">${item.text}<span class="cmd">${item.cmd}</span></div>
+        </div>
+      </div>`).join('');
+  }
+  const scenesEl = document.getElementById('scenes');
+  const nowEl = document.getElementById('nowBody');
+  const nextEl = document.getElementById('nextBody');
+  function pick(index) {
+    [...scenesEl.children].forEach((b, i) => b.classList.toggle('active', i === index));
+    nowEl.innerHTML = render(SCENES[index].now);
+    nextEl.innerHTML = render(SCENES[index].next);
+  }
+  SCENES.forEach((scene, index) => {
+    const b = document.createElement('button');
+    b.textContent = scene.name;
+    b.addEventListener('click', () => pick(index));
+    scenesEl.appendChild(b);
+  });
+  pick(0);
+</script>
+</body>
+</html>
