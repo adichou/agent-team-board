@@ -33,8 +33,15 @@ ok 3 - SC-03 从未留痕的项目允许首次补测
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T00:02:55.179Z · /Users/adichou/Documents/src/agent-team-board · 3ee58a717ed45eb399ef8ae32a521de5e00c8e8e · `node --test --test-name-pattern ^(?:SC-01 autocommit 合入后空闲补测放行并留痕真实结果|SC-03 从未留痕的项目允许首次补测|SC-02 补测失败后申报门槛生效复测转通过归档放行)$ scripts/tests/bin/tasks/dev-loop-fulltest-autocommit-bug-20261217-015.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 autocommit 合入后空闲补测放行并留痕真实结果
+ok 2 - SC-02 补测失败后申报门槛生效复测转通过归档放行
+ok 3 - SC-03 从未留痕的项目允许首次补测
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-015/1797465686458-0644835a`。
