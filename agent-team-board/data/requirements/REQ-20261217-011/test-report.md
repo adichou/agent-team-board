@@ -32,8 +32,14 @@ ok 2 - SC-02 拒绝超过 2000 字的决策答复
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T20:51:51.972Z · /Users/adichou/Documents/src/agent-team-board · bef926eae696fac05f7cffda0a6d3f8fcf5508bc · `node --test --test-name-pattern ^(?:SC-01 保存恰好 2000 字的决策答复|SC-02 拒绝超过 2000 字的决策答复)$ scripts/tests/ui/requirements/hold-answer-limit-req-20261217-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 保存恰好 2000 字的决策答复
+ok 2 - SC-02 拒绝超过 2000 字的决策答复
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261217-011/1797540624243-3c1df248`。
