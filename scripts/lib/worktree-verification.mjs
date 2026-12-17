@@ -181,6 +181,9 @@ export function i_closeoutCommand(logDir, step, root, revision, command, args, {
   const at = new Date().toISOString();
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
+  // BUG-20261217-026：ATB_DIR 会让被测 CLI 把板根无条件指到它指向的真实看板目录，验证子进程
+  //（内存夹具世界里的条目与账本）因此不可见而误报失败——与 NODE_TEST_CONTEXT 同处清理，不往下传。
+  delete env.ATB_DIR;
   const result = child.spawnSync(command, args, { cwd: root, encoding: 'utf8', env, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
   const entry = {
     step, at, root, revision, command, args,
@@ -256,6 +259,7 @@ function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { t
     const at = new Date().toISOString();
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
+    delete env.ATB_DIR; // BUG-20261217-026：同 i_closeoutCommand，不把板根覆盖传给验证子进程
     const proc = child.spawn(command, args, { cwd: root, env, timeout: timeoutMs });
     const out = [];
     const errOut = [];
