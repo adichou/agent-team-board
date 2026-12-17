@@ -2407,8 +2407,10 @@ const EN_CLI = {
   // 依赖清单区 / 逐库行与开关 / 各状态提示）。保存与开关反馈「已保存」「保存中…」「保存」
   // 「保存失败：◇」「有未保存的更改」「重试」沿用既有词条；开关动作与清单读取失败的
   // 带库名 / 带原因拼接句见 EN_DYNAMIC。
+  // BUG-20261217-027：机制说明补开关显示口径——Node 栈按 node_modules 实际链接状态检测、
+  // SwiftPM 库仍按保存的意图显示（整句同一键更新，中英同步）。
   '依赖库调试': 'Dependency debug',
-  'js/ts 项目用 npm install --no-save 本地联调依赖；SwiftPM 项目用 swift package edit 临时联调；xcode 项目暂不支持依赖库本地调试。': 'For js/ts projects, link dependencies locally with npm install --no-save; SwiftPM projects use swift package edit for temporary editing; xcode projects do not support dependency debug yet.',
+  'js/ts 项目用 npm install --no-save 本地联调依赖；SwiftPM 项目用 swift package edit 临时联调；xcode 项目暂不支持依赖库本地调试。开关勾选状态按 node_modules 里的实际链接状态检测（Node 栈），显示的是磁盘实际状态；SwiftPM 库不产生链接，开关仍按任务设置里保存的意图显示。': 'For js/ts projects, link dependencies locally with npm install --no-save; SwiftPM projects use swift package edit for temporary editing; xcode projects do not support dependency debug yet. The checkboxes show the actual state on disk: for the Node stack the checked state is detected from the real link state under node_modules; SwiftPM dependencies produce no links, so their switches still reflect the intent saved in task settings.',
   '三方库父目录': 'Dependency parent folder',
   '三方库所在父目录（绝对路径或项目根相对路径，如 ../）': 'Parent folder that contains the dependency checkouts (absolute path or project-root-relative, e.g. ../)',
   '识别依赖库开发目录的父目录；保存后按它实时识别下方清单。': 'The parent folder used to identify dependency dev folders; the list below is re-identified from it after saving.',

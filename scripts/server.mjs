@@ -3339,8 +3339,9 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     return f_sendJson(res, 200, { ok: true, ...i_depDebugView(root, dataDir) });
   }
-  // 开关动作（与设置页开关、atb deps debug 同一通道）：先执行机制命令（npm install --no-save /
-  // npm install / swift package edit / end-edit）再落盘 depDebug.deps；失败（含前置不满足）抛
+  // 开关动作（与设置页开关、atb deps debug 同一通道）：按需执行机制命令（npm install --no-save /
+  // npm install / swift package edit / end-edit；磁盘已是要的状态时零命令直接成功——
+  // BUG-20261217-027）再落盘 depDebug.deps；失败（含前置不满足）抛
   // i_AtbError → 统一 400 人话说明，开关保持原状。
   if (req.method === 'POST' && pathname === '/api/dep-debug/toggle') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);

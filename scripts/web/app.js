@@ -8002,12 +8002,14 @@ function f_initDepParentDirDraft() {
 //（输入）+ 依赖清单区（刷新按钮 + 逐库行：库名、栈标记、开发目录识别结果与调试勾选框）+ 清单
 // 下方的保存按钮与就近状态文字。BUG-20261217-022：保存按钮在清单下方——一个按钮同时保存父目录
 //（/api/tasks/settings 的 depDebug 局部提交）并把清单上勾选的库一次应用（/api/dep-debug/apply）。
+// BUG-20261217-027：机制说明补一句开关的显示口径——Node 栈按 node_modules 实际链接状态检测
+//（显示的是磁盘实际状态，不回显保存的开关），SwiftPM 库语义不同仍按保存的意图显示。
 function f_depDebugSettingsHtml() {
   const d = depDebugSettings;
   return `
     <section class="cx-config dep-debug-settings" aria-label="依赖库调试">
       <h3 style="margin:0 0 4px">依赖库调试</h3>
-      <p class="muted small" style="margin:2px 0 8px">js/ts 项目用 npm install --no-save 本地联调依赖；SwiftPM 项目用 swift package edit 临时联调；xcode 项目暂不支持依赖库本地调试。</p>
+      <p class="muted small" style="margin:2px 0 8px">js/ts 项目用 npm install --no-save 本地联调依赖；SwiftPM 项目用 swift package edit 临时联调；xcode 项目暂不支持依赖库本地调试。开关勾选状态按 node_modules 里的实际链接状态检测（Node 栈），显示的是磁盘实际状态；SwiftPM 库不产生链接，开关仍按任务设置里保存的意图显示。</p>
       <div class="ts-block">
         <label class="field" style="margin-top:4px">三方库父目录
           <input type="text" id="depParentDir" aria-label="三方库父目录" placeholder="三方库所在父目录（绝对路径或项目根相对路径，如 ../）" value="${f_esc(d.parentDirDraft ?? '')}">

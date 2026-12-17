@@ -1715,8 +1715,11 @@ function f_depsCmd(rest) {
     const on = opts.on && !opts.off ? true : opts.off && !opts.on ? false : null;
     if (!name || on === null) f_die(DEPS_USAGE);
     const dep = i_setDepDebug(projectRoot, dataDir, name, on);
+    // 机制名按实际执行如实标注（BUG-20261217-027）：磁盘已是要的状态（如关闭一个本来就没有
+    // 本地链接的库）时零命令直接成功，不虚报执行了 npm install / swift package end-edit
     const mechanism = dep.stack === 'node' ? (on ? 'npm install --no-save' : 'npm install') : (on ? 'swift package edit' : 'swift package end-edit');
-    console.log(`✓ 已${on ? '开启' : '关闭'} ${dep.name} 的调试模式（${f_depStackLabel(dep.stack)} · ${mechanism}）`);
+    const detail = dep.applied === false ? `${f_depStackLabel(dep.stack)} · 磁盘已是要的状态，无需执行命令` : `${f_depStackLabel(dep.stack)} · ${mechanism}`;
+    console.log(`✓ 已${on ? '开启' : '关闭'} ${dep.name} 的调试模式（${detail}）`);
     return;
   }
 
