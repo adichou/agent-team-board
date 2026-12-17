@@ -35,10 +35,12 @@ const f_SWIFT_MANIFEST = [
   ')',
 ].join('\n');
 
-// 私有：装配独立 v2 项目世界并返回模拟 Agent。typescript 控制项目 package.json 是否声明
-// typescript 依赖；swift 控制是否附带声明 litenvi-swift 的 Package.swift（混合栈场景）。
-// 项目与其条目工作区是同级目录：依赖链接放在共同物理父目录上，Node 的真实依赖解析同时服务
-// 内存项目与其条目工作区。链接必须在 t_mock 前经 lite-fs 的真实直通创建。
+// 私有：装配独立 v2 项目世界并返回模拟 Agent。typescript 唯一决定种子项目 package.json
+// 是否声明 typescript 依赖（BUG-20261217-007：基础清单照抄本仓 package.json，本仓自
+// REQ-20261216-009 起自带 typescript，未声明场景必须显式剥除，防止基础清单演变悄悄把
+// 「未声明」翻成「已声明」，护栏误报）；swift 控制是否附带声明 litenvi-swift 的
+// Package.swift（混合栈场景）。项目与其条目工作区是同级目录：依赖链接放在共同物理父目录上，
+// Node 的真实依赖解析同时服务内存项目与其条目工作区。链接必须在 t_mock 前经 lite-fs 的真实直通创建。
 function f_seedWorld(t, { typescript = false, swift = false } = {}) {
   const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-stack-prompts-')));
   const f_ROOT = path.join(f_TEMP, 'project');
@@ -75,7 +77,15 @@ function f_seedWorld(t, { typescript = false, swift = false } = {}) {
   fs.writeFileSync(`${f_ROOT}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.writeFileSync(`${f_ROOT}/scripts/state-guard.mjs`, fs.readFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, 'utf8'));
   const manifest = { ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } };
-  if (typescript) manifest.devDependencies = { ...manifest.devDependencies, typescript: '5.9.3' };
+  manifest.dependencies = { ...manifest.dependencies };
+  manifest.devDependencies = { ...manifest.devDependencies };
+  if (typescript) {
+    manifest.devDependencies.typescript = '5.9.3';
+  } else {
+    // 未声明场景按夹具契约显式剥除（含本仓清单自带的 dependencies 声明），不留继承残留
+    delete manifest.dependencies.typescript;
+    delete manifest.devDependencies.typescript;
+  }
   fs.writeFileSync(`${f_ROOT}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
   if (swift) fs.writeFileSync(`${f_ROOT}/Package.swift`, f_SWIFT_MANIFEST);
   fs.writeFileSync(`${f_ROOT}/.gitignore`, 'agent-team-board/runtime/\nnode_modules/\n');
