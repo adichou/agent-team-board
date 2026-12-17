@@ -37,10 +37,10 @@ scripts/lib/stack-support/
   - 混合项目（如同时有 `package.json` 与 `Package.swift`）全部命中；`getLanguage` 返回的主栈按 `swift` → `ts` → `js` 的顺序取第一个命中的
   - 清单文件读取或解析失败按“未声明”处理，不抛错
 - **SPEC-03 现有调用方改走路由**：`litenvi-policy.mjs` 的技术栈识别改为调用 `getLanguages`，输出给 Agent 的技术栈标注文字不变。
-- **SPEC-04 接口版本号**：栈目录内每个文件导出 `version`（本期为 `1`）。加载时不等于 ATB 支持的版本就报错，错误信息指出是哪个文件、实际版本是多少。
-- **SPEC-05 加载校验**：启动加载栈目录时检查：目录名与小写语言名一致且不重复；语言已登记的文件里必选方法齐全。不合规直接报错并指出文件，不进入运行。
-- **SPEC-06 契约测试**：新增一份通用的栈目录契约测试，对已登记的每个语言跑同一套检查（用假进程，不依赖真实工具链）。语言清单是一张表，新语言加进表里就算纳入验收。本单先让表为空时测试通过、机制可用。
-- **SPEC-07 边界 lint 规则**：新增 lint 规则，`scripts/lib/stack-support/` 以外不允许出现按测试文件扩展名或清单文件名判断技术栈的新代码。现有违规先登记豁免清单，由后续条目逐个消除。
+- **SPEC-04 接口版本号**：栈目录内每个登记的栈文件导出 `version`（本期为 `1`）。`loadStackSupport` 加载时校验，不等于 `1` 就报错，错误信息指出是哪个文件、实际版本是多少。
+- **SPEC-05 加载校验**：栈加载校验由 stack-support 公开的加载函数 `loadStackSupport(stackDir = 内置目录)` 承担；`atb serve` 启动与 `atb refine next` / `atb loop prompt` 等命令入口调用它，校验失败即非 0 退出并在输出中指出文件与原因。校验内容：栈目录根部 `registry.mjs` 导出语言登记表 `LANGUAGES`（数组，每项 `{ language, files }`——language 为语言名、files 为该语言登记的栈文件类型名），登记表必须是数组且语言不重复；每个登记语言在栈目录下有同名（小写语言名）目录，目录内每个登记文件 `version` 为 `1` 且必选方法齐全。必选方法表（本期已确认）：`package-info` → `version` + `getName` / `getVersion` / `setVersion` / `getLitenviDependency` / `getLintDependency` / `getLintConfigFile`；`code-parser` → `version` + `locate` / `listMethods` / `extensions`；其余栈文件类型的必选方法在后续接入条目登记时按同一机制补充。内置登记表本单为空数组，空表直接通过。
+- **SPEC-06 契约测试**：新增一份通用的栈目录契约测试，读取栈目录的登记表 `LANGUAGES`，对已登记的每个语言跑同一套检查（用假进程，不依赖真实工具链）——语言登记表就是那张表，新语言加进表里即纳入验收。本单内置登记表为空时契约测试通过、机制可用。
+- **SPEC-07 边界 lint 规则**：新增 lint 规则 `atb-local/no-stack-detection-outside-stack-support`，在本仓库本地实现（不经 atb-eslint-plugin 提供、不新增插件条目），以项目内 plugin 对象注入并接线进 `eslint.config.mjs`。守的边界：`scripts/lib/` 内、`scripts/lib/stack-support/` 以外不允许出现按测试文件扩展名（`.swift` / `.ts` / `.tsx` / `.mts` / `.cts`）或栈清单文件名（`Package.swift` / `.xcodeproj` / `.xcworkspace`）判断技术栈的代码；`package.json` 文件名与 `.mjs` / `.js` 扩展名不属拦截面（清单读取与 ATB 自身 JS 形态有大量与技术栈识别无关的合法用途，识别统一收敛到 lang-router）。现有违规在规则 options 的豁免清单（`allowedFiles`）登记，由后续条目逐个消除。
 
 ### 异常流程
 
@@ -57,10 +57,11 @@ scripts/lib/stack-support/
 
 - [ ] 纯 JS 项目、TS 项目、SwiftPM 项目、混合项目四种夹具下，`getLanguages` 结果符合 SPEC-02
 - [ ] `atb refine next` 与 `atb loop prompt` 输出的技术栈标注文字与实现前一致（回归）
-- [ ] 栈文件 `version` 写错时启动报错并指出文件名（SPEC-04）
-- [ ] 必选方法缺失时启动报错并指出文件名（SPEC-05）
+- [ ] 栈文件 `version` 写错时 `loadStackSupport` 报错并指出文件名与实际版本（SPEC-04）
+- [ ] 必选方法缺失、目录名不合规或语言重复时 `loadStackSupport` 报错并指出文件名（SPEC-05）
+- [ ] 内置登记表为空时 `loadStackSupport` 正常通过，`atb loop prompt` 等命令入口不受影响（SPEC-05 / SPEC-06）
 - [ ] 混合项目、未识别项目下相关现有用例全部通过（SPEC-02 / SPEC-08）
-- [ ] 新 lint 规则对栈目录外的按扩展名分流代码报错，豁免清单内的现有代码不报（SPEC-07）
+- [ ] 新 lint 规则对栈目录外的按扩展名 / 清单名分流代码报错，`stack-support` 目录内与豁免清单内的现有代码不报（SPEC-07）
 
 ## 边界与分工
 

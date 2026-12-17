@@ -58,5 +58,10 @@
     "espree": "10.4.0",
     "litenvi-node": "1.2.0",
     "typescript": "5.9.3"
+  },
+  "exports": {
+    "./stack-support/lang-router.mjs": "./scripts/lib/stack-support/lang-router.mjs",
+    "./stack-support/load-stack-support.mjs": "./scripts/lib/stack-support/load-stack-support.mjs",
+    "./stack-support/registry.mjs": "./scripts/lib/stack-support/registry.mjs"
   }
 }
