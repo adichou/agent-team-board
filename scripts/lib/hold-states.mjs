@@ -17,7 +17,8 @@ export const i_HOLD_STATE_LABEL = {
   'closed-done': '随完成闭环',
 };
 export const i_HOLD_MAX_QUESTIONS = 20;
-export const i_HOLD_TEXT_MAX_CHARS = 200; // 问题 / 原因 / 答复共用短文本上限（与 REASON_MAX_CHARS 同口径）
+export const i_HOLD_TEXT_MAX_CHARS = 200; // 问题 / 原因 / 补充说明等短文本上限（与 REASON_MAX_CHARS 同口径）
+export const i_HOLD_ANSWER_MAX_CHARS = 2000; // REQ-20261217-011：单题人工答复上限（同一题保留更长决策答复）
 
 function f_holdsFile(dataDir) {
   return path.join(dataDir, 'runtime', 'holds', 'holds.json');

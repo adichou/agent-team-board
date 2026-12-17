@@ -16,7 +16,7 @@ import path from 'node:path';
 import {
   i_readHolds, i_holdOf, i_activeHoldOf, i_unansweredCount, i_unansweredIds,
   i_saveHoldRecord, i_archiveHoldRecord, i_renderDecisionsDoc,
-  i_HOLD_MAX_QUESTIONS, i_HOLD_TEXT_MAX_CHARS, i_HOLD_STATE_LABEL,
+  i_HOLD_MAX_QUESTIONS, i_HOLD_TEXT_MAX_CHARS, i_HOLD_ANSWER_MAX_CHARS, i_HOLD_STATE_LABEL,
 } from './hold-states.mjs';
 
 const f_cleanText = (s) => String(s ?? '').trim();
@@ -128,7 +128,8 @@ export function i_answerHold(dataDir, itemId, { answers = [], by } = {}) {
     }
     const text = f_cleanText(a.text);
     if (!text) throw new i_AtbError(`${q.id} 答复不能为空`);
-    if (f_clipped(text) > i_HOLD_TEXT_MAX_CHARS) throw new i_AtbError(`${q.id} 答复过长（≤${i_HOLD_TEXT_MAX_CHARS} 字）`);
+    // REQ-20261217-011：答复正文上限 2000 字（问题 / 补充说明维持 200 字短文本口径）
+    if (f_clipped(text) > i_HOLD_ANSWER_MAX_CHARS) throw new i_AtbError(`${q.id} 答复过长（≤${i_HOLD_ANSWER_MAX_CHARS} 字）`);
     const note = f_cleanText(a.note || '');
     if (f_clipped(note) > i_HOLD_TEXT_MAX_CHARS) throw new i_AtbError(`${q.id} 补充说明过长（≤${i_HOLD_TEXT_MAX_CHARS} 字）`);
     q.answer = text;
