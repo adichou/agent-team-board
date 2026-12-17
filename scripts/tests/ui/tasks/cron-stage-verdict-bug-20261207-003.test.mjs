@@ -4,27 +4,13 @@
 // 提交 a34dee92）：第四行行名「本轮结论」/ EN 'Final result'，结论词与头部结果徽标同口径
 // （passed 通过 / failed 失败 / aborted 已终止 / not-run 未执行），上方 1px 分隔线与三个阶段行区分。
 // 环境边界经 litenvi-node：真实链路用例的 npm 用户命令替身可挂起并分段交付输出，失败重跑的 node
-// 测试进程经 t_onRun 闸门逐次放行（不替换调度、执行、落账逻辑）；时钟边界经 node:module register
-// hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定；已结束运行的展示用例直接种子账本
-// runs.json（真实后端读真实账本下发，页面渲染同一份 f_cronStagesHtml）。页面周期定时挂起，
-// 经 i_runPollCycle 推进并等刷新落定（REQ-20261208-006）。
+// 测试进程经 t_onRun 闸门逐次放行（不替换调度、执行、落账逻辑）；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）；已结束运行的展示用例直接种子账本 runs.json（真实后端读真实账本下发，页面渲染同一份 f_cronStagesHtml）。页面周期定时挂起， 经 i_runPollCycle 推进并等刷新落定（REQ-20261208-006）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;

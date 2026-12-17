@@ -2,7 +2,6 @@
 // 覆盖面：sidecar 事件落位、slowCases 带 file、sidecar 附加参数形态（SC-01）；事件文件缺失回退
 // TAP 解析（SC-02，兼 SPEC-08 降级口径）。
 import path from 'node:path';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 
 import assert from 'node:assert/strict';
@@ -98,15 +97,6 @@ async function f_runOnce(f, statuses) {
 // 打开全局面板「定时测试结果」区（登记入口与告警块在全局面板与任务页签共用同一渲染）
 // 登记弹窗操作：点告警行「登记为例外」→ 弹窗里改上限 / 填理由 → 保存（定位全部按文案，绑定规格界面设计）
 // git 观测（内存真实 git）：最近一次提交主题与涉及文件
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-coverage-duration 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

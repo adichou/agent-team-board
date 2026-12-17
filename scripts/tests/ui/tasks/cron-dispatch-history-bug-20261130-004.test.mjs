@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -8,18 +7,6 @@ import liteHttp from 'litenvi-node/lite-http.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（进程级幂等注册，须先于服务端
-// 动态导入链执行——模块体即执行）。实现侧若将到期循环放在该模块，其定时器与 Date 读取即可被
-// 下方 t_mock/t_advanceMs 确定性推进；模块尚未创建时钩子静默不生效（红灯不受影响）。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 // 到期节奏加速：server/cron 侧原生环境旋钮（创建期读取）——真实时钟的 30s tick 会拖垮用例预算；
 // 100ms 档只压缩等待、行为语义不变（与 dispatch-scheduling 的 ATB_TICK_MS 同型用法）。

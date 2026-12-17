@@ -12,8 +12,9 @@
 // 环境边界：lite 五门面 + lite-timer 全部 t_mock（与 serve-boot-frozen-clock-bug-20261211-009
 // 同构装配），CLI 经安装得到的 atb 命令启动（i_installedAtbEnv），守护与探活走内存世界，不
 // Mock 自研业务步骤；「慢加载」经 node:module register 装载钩子在模块边界注入确定次数的事件
-// 循环轮转（不睡真实时间、不替身业务函数——真实模块加载照常执行），与 cron-shutdown-paths
-// 的时钟遮蔽注入同机制。SC-01（守护慢加载）在 serve-guard-slow-load 同号文件，SC-03 在 ui/board。
+// 循环轮转（不睡真实时间、不替身业务函数——真实模块加载照常执行；与本文件其它 register 用法
+// 一样只在模块边界加观测，不注入任何业务绑定）。SC-01（守护慢加载）在 serve-guard-slow-load
+// 同号文件，SC-03 在 ui/board。
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { test } from 'node:test';

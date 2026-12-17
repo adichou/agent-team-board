@@ -9,17 +9,15 @@
 // 环境边界经 litenvi-node：文件、Git 与命令走 mock 世界（本仓库源码与 litenvi 安装源 exclude
 // 透传真实磁盘，夹具项目落内存卷）；cron 运行的 npm 命令经命令替身闸门控制「运行中」窗口
 //（命令边界替身，不替换调度与补做逻辑——补做的合回验证也走同一替身即时放行）；服务端到期
-// 检查与定时器的时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 与
-// scripts/server.mjs 注入 lite-timer 遮蔽绑定（两处都注入是因为独立补做定时器落在哪个模块由
-// 开发决定，两边的 setTimeout / Date 都要可控）；兜底节奏经原生环境旋钮 ATB_CRON_TICK_MS=100
-// 加速（仅压缩等待、语义不变）。
+// 检查与定时器的时钟边界：scripts/lib/cron-tasks.mjs 与 scripts/server.mjs 的时间绑定显式从
+// litenvi-node/lite-timer.mjs 导入（未 t_mock 时透传原生）；兜底节奏经原生环境旋钮
+// ATB_CRON_TICK_MS=100 加速（仅压缩等待、语义不变）。
 // 启动握手等待（REQ-20261217-008 修订）：serve 的启动等待改由 lite-board 共享装配 i_ensureServer
 // 承接——真实时钟下 spawn `atb serve`、纯等退出后把时钟冻结回用例起点（拨动驱动与自写 60 拍循环
 // 退役）；世界装配（门面 t_mock、命令集、看板骨架目录、端口预留）也由共享装配承接，本文件只播种
 // 特有夹具（条目、package.json、注册表、内存 Git）。
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
@@ -41,23 +39,6 @@ import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 t_installNodeCommands();
 t_installOsCommands();
 t_installGit();
-
-// 时钟遮蔽注入：cron-tasks.mjs 与 server.mjs 的时间绑定落 lite-timer 门面（进程级幂等注册，
-// 须先于服务端动态导入链执行）；未注入或未 t_mock 时透传原生，与既有 cron 用例同型装配。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_SERVER_MODULE = new URL('../../../server.mjs', import.meta.url).href;
-const f_TIMER_PREPEND = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  for (const target of [${JSON.stringify(f_CRON_MODULE)}, ${JSON.stringify(f_SERVER_MODULE)}]) {
-    if (url === target) {
-      const src = typeof result.source === 'string' ? result.source : new TextDecoder().decode(result.source);
-      return { ...result, source: ${JSON.stringify(f_TIMER_PREPEND)} + src };
-    }
-  }
-  return result;
-}`), { parentURL: import.meta.url });
 
 // 到期节奏加速：服务端原生环境旋钮（仅压缩等待、行为语义不变）。
 const f_ORIGINAL_TICK = process.env.ATB_CRON_TICK_MS;

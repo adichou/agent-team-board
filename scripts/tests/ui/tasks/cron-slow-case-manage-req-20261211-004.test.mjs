@@ -1,7 +1,6 @@
 // REQ-20261211-004 用例耗时告警例外登记 — SPEC-05 清单管理与 SPEC-08 容错（浏览器黑盒，装配见共享 helper）。
 // 覆盖面：清单查看与修改并留痕（SC-10）、撤销登记留痕且下一轮回到 2000 判定（SC-11）、
 // 非 git 仓库登记不阻断（SC-12，兼 SPEC-08）。
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 
 import assert from 'node:assert/strict';
@@ -130,16 +129,6 @@ async function f_registerException(f, region, caseName, { limit, reason }) {
 // 结果，不能作为文件列表观测通道）
 const f_gitLogSubjects = (f) => String(f.environment.git.i_run(['log', '--format=%s']).stdout || '');
 const f_gitLastFiles = (f) => String(f.environment.git.i_run(['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD']).stdout || '');
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-coverage-duration 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

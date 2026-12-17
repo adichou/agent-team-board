@@ -1,38 +1,17 @@
 // REQ-20261210-013 定时发布到点跳过路径（SC-8 / SC-9 / SC-10）：真实页面与生产前后端的黑盒
-// 用例，经 lite 链驱动；服务端定时触发逻辑（scripts/lib/scheduled-release.mjs）的时钟边界经
-// node:module register 钩子注入 lite-timer 遮蔽绑定（与 cron-run-trigger 用例同型装配；实现前
-// 模块不存在、钩子不命中，服务端按原生时钟运行，用例在断言处红灯）。
-// 覆盖三种「不创建」的边界：无候选条目留痕跳过（SC-8）、已有未发布定时发布计划去重跳过（SC-9）、
-// 错过触发点不补跑（SC-10）。种子口径：定时发布计划 = runtime/builds/versions/<BLD>/version.json
-// 且 by=scheduled-release、无 release 确认 = 未发布；设置分区 runtime/tasks/settings.json 的
+// 用例，经 lite 链驱动；服务端定时触发逻辑（scripts/lib/scheduled-release.mjs）的时间绑定显式
+// 导入自 litenvi-node/lite-timer.mjs、走 lite-timer 虚拟时钟（与 cron-run-trigger 用例同型装配；
+// 未 t_mock 时透传原生）。覆盖三种「不创建」的边界：无候选条目留痕跳过（SC-8）、已有未发布
+// 定时发布计划去重跳过（SC-9）、错过触发点不补跑（SC-10）。种子口径：定时发布计划 =
+// runtime/builds/versions/<BLD>/version.json 且 by=scheduled-release、无 release 确认 = 未发布；
+// 设置分区 runtime/tasks/settings.json 的
 // scheduledRelease { enabled, intervalWeeks }；留痕 runtime/scheduled-release/state.json。
 // 用例注释格式：用例上方「场景：」「输入：」「预期：」「单号：」四要素；用例体内
 // 「// 输入：」与「// 预期 N：」逐项标注。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_boardData, i_item, i_openBoard, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：定时发布模块的时间绑定改走注入的 lite-timer（未 t_mock 时与原生一致）。
-const f_SR_MODULE = new URL('../../../lib/scheduled-release.mjs', import.meta.url).href;
-const f_TIMER_SOURCE = import.meta.resolve('litenvi-node/lite-timer.mjs');
-const f_timerPrepend = `
-import liteTimer from ${JSON.stringify(f_TIMER_SOURCE)};
-export const setTimeout = liteTimer.setTimeout;
-export const clearTimeout = liteTimer.clearTimeout;
-export const setInterval = liteTimer.setInterval;
-export const clearInterval = liteTimer.clearInterval;
-export const Date = liteTimer.Date;
-`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  if (url === ${JSON.stringify(f_SR_MODULE)}) {
-    const result = await next(url, context);
-    return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  }
-  return next(url, context);
-}`), { parentURL: import.meta.url });
 
 const f_SETTINGS_FILE = `${i_BOARD_ROOT}/runtime/tasks/settings.json`;
 const f_STATE_FILE = `${i_BOARD_ROOT}/runtime/scheduled-release/state.json`;

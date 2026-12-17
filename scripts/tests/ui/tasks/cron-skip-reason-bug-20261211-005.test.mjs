@@ -7,36 +7,17 @@
 // JSON 按空配置处理，到期判定看不到任务），触发分钟过后恢复配置，下一次兜底检查即以
 // 「触发分钟已过」落跳过留痕——服务全程存活（接口持续应答），现行实现的固定文案即与实际
 // 情形相悖，预期 2 断言失败（红灯）。
-// 真实页面与生产前后端；环境边界只用 litenvi-node（lite-timer 虚拟时钟经 node:module register
-// hook 遮蔽注入 scripts/lib/cron-tasks.mjs，与 cron-tick-idle 用例同型装配；lite-fs 内存卷承载
-// 任务配置文件），不替换自研业务函数、不预置业务结果。
+// 真实页面与生产前后端；环境边界只用 litenvi-node（scripts/lib/cron-tasks.mjs 的时间绑定显式
+// 导入自 litenvi-node/lite-timer.mjs、走 lite-timer 虚拟时钟，与 cron-tick-idle 用例同型装配；
+// lite-fs 内存卷承载任务配置文件），不替换自研业务函数、不预置业务结果。
 // 到期节奏：ATB_CRON_TICK_MS=5000（缺省 30000）——只影响「无已知到点」的兜底检查节奏，把
 // 配置不可读窗口内的兜底检查次数压进 tickAsync 的 loopLimit 限额内；到点判定仍按 cron 下一
 // 到点时刻准点调度，不受该旋钮影响。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：cron-tasks.mjs 的时间绑定改走 lite-timer（本用例不统计触发次数，不包计数壳）。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_TIMER_SOURCE = import.meta.resolve('litenvi-node/lite-timer.mjs');
-const f_timerPrepend = `
-import liteTimer from ${JSON.stringify(f_TIMER_SOURCE)};
-export const setTimeout = liteTimer.setTimeout;
-export const clearTimeout = liteTimer.clearTimeout;
-export const setInterval = liteTimer.setInterval;
-export const clearInterval = liteTimer.clearInterval;
-export const Date = liteTimer.Date;
-`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 // 到期节奏加速（服务端每次重排读取的环境旋钮；收尾恢复原值）。
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
@@ -61,8 +42,8 @@ function f_nextMinute17Slot(ms) {
  * 场景：服务运行中错过触发分钟的跳过留痕要按实际情形写准（EXPECT-01）——从公开接口创建
  * 定时任务，经文件边界让任务配置在触发分钟内不可读从而错过该分钟，恢复配置后由兜底检查落
  * 跳过留痕；全程服务存活（接口在错过前后都应答 200）。
- * 输入：【时钟】lite-timer 从固定纪元 mock（cron-tasks.mjs 的时间绑定经遮蔽注入落到虚拟
- * 时钟）；【页面】打开看板并经公开接口创建 17 * * * * 定时任务（创建时刻 10:00:30，到点
+ * 输入：【时钟】lite-timer 从固定纪元 mock（cron-tasks.mjs 的时间绑定显式导入自 lite-timer、落到
+ * 虚拟时钟）；【页面】打开看板并经公开接口创建 17 * * * * 定时任务（创建时刻 10:00:30，到点
  * 分钟为其后的第 17 分）；【文件】把任务配置写成非法 JSON（到期判定按空配置处理，10:17 的
  * 准点检查落空），跨过触发分钟后恢复原配置内容。
  * 预期：1. 跳过留痕照常落盘（行为不变）：skipped 记录对应本任务、触发时刻为那一分钟，任务

@@ -1,30 +1,14 @@
 // REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试启动前避让——浏览器黑盒用例
 // （lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身控制 npm test
-// 输出/退出码（命令边界，不替换调度与空闲判定逻辑）；服务端到期检查的时钟边界经 node:module
-// register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定（与 cron-run-trigger
-// 同型装配）；到期节奏经原生环境旋钮 ATB_CRON_TICK_MS=100 加速。手工 /dev 认领经真实 atb CLI
-//（spawn scripts/atb.mjs claim …），与 Agent 用例同边界。
-// 覆盖面（README 规格 MD-1）：手工认领在途时到点不启动、按小时延后并留痕（原因写明手工开发
+// 输出/退出码（命令边界，不替换调度与空闲判定逻辑）；服务端到期检查的时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）（与 cron-run-trigger 同型装配）；到期节奏经原生环境旋钮 ATB_CRON_TICK_MS=100 加速。手工 /dev 认领经真实 atb CLI （spawn scripts/atb.mjs claim …），与 Agent 用例同边界。 覆盖面（README 规格 MD-1）：手工认领在途时到点不启动、按小时延后并留痕（原因写明手工开发
 // 在途条目）；定时测试的手动「立即运行」入口同口径拒绝且原因一致、不启动不留运行记录。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（进程级幂等注册，须先于服务端
-// 动态导入链执行）；未注入或未 t_mock 时透传原生，与既有 cron 用例同型装配。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 // 到期节奏加速：服务端原生环境旋钮（仅压缩等待、行为语义不变）。
 const f_originalTick = process.env.ATB_CRON_TICK_MS;

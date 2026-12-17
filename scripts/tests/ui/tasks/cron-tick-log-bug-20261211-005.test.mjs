@@ -3,37 +3,18 @@
 // 行文件、超过约 1MB 裁剪保留最近约一半、本单不做页面展示）。覆盖判定结果：没有任务到点、
 // 启动运行、延后、跳过各留一行，检查自身抛错也留一行（带错误信息）；记录只追加，超限只保留
 // 最近约一半完整记录。触发行为不变由既有定时任务用例回归守护（EXPECT-03 护栏，不登记）。
-// 真实页面与生产前后端；环境边界只用 litenvi-node（lite-timer 虚拟时钟经 node:module register
-// hook 遮蔽注入 scripts/lib/cron-tasks.mjs，与 cron-skip-reason / cron-tick-idle 用例同型装配；
-// lite-fs 内存卷承载任务配置、账本与留痕文件；npm 用户命令替身控制运行输出）。
+// 真实页面与生产前后端；环境边界只用 litenvi-node（scripts/lib/cron-tasks.mjs 的时间绑定显式
+// 导入自 litenvi-node/lite-timer.mjs、走 lite-timer 虚拟时钟，与 cron-skip-reason / cron-tick-idle
+// 用例同型装配；lite-fs 内存卷承载任务配置、账本与留痕文件；npm 用户命令替身控制运行输出）。
 // 到期节奏：ATB_CRON_TICK_MS=5000（缺省 30000）——只影响「无已知到点」的兜底检查节奏；到点
 // 判定仍按 cron 下一到点时刻准点调度，不受该旋钮影响。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：cron-tasks.mjs 的时间绑定改走 lite-timer（本文件不统计触发次数，不包计数壳）。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_TIMER_SOURCE = import.meta.resolve('litenvi-node/lite-timer.mjs');
-const f_timerPrepend = `
-import liteTimer from ${JSON.stringify(f_TIMER_SOURCE)};
-export const setTimeout = liteTimer.setTimeout;
-export const clearTimeout = liteTimer.clearTimeout;
-export const setInterval = liteTimer.setInterval;
-export const clearInterval = liteTimer.clearInterval;
-export const Date = liteTimer.Date;
-`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 // 到期节奏加速（服务端每次重排读取的环境旋钮；收尾恢复原值）。
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
@@ -95,7 +76,7 @@ const f_createTask = (f, minute) =>
 /**
  * 场景：启动运行的到期检查要留一行（EXPECT-02 正常流程「启动运行」），且记录只追加——后续
  * 检查只新增行、不改写既有行；每行都带检查时刻与判定结果，启动行带任务与被判定的触发时刻。
- * 输入：【时钟】lite-timer 从固定纪元 mock（cron-tasks.mjs 的时间绑定经遮蔽注入落到虚拟时钟）；
+//  * 输入：【时钟】lite-timer 从固定纪元 mock（cron-tasks.mjs 的时间绑定显式导入自 lite-timer、落到虚拟时钟）；
  *       【页面】打开看板并经公开接口创建 7 * * * * 定时任务（创建时刻 10:00:30，到点分钟为
  *       10:07）；【命令】npm 替身即时成功——推进到 10:07 启动第一次运行，再推进到 11:07 启动
  *       第二次运行。

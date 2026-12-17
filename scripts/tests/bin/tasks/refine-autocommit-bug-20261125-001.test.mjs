@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { expect } from '@playwright/test';
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
@@ -57,6 +58,12 @@ function f_lintCommand(call) {
   return { status: results.some(r => r.errorCount || r.warningCount) ? 1 : 0, stdout: JSON.stringify(results), stderr: '' };
 }
 const f_ref = (method = 'testNewBehavior', path = f_FILE) => '```code-ref-js\n' + JSON.stringify({ path, method }) + '\n```';
+// 私有：真实事件循环让路——跑一次只读 CLI 查询（atb show），经虚拟子进程完整执行让出事件循环
+//（REQ-20261212-004：不再用裸 setImmediate 让路排空）。被测的越权收尾若存在（如持锁期间另一方
+// 进入系统提交），会在执行期间落定，随后的观察条件与断言才能如实核对；不按真实时间等待。
+async function f_showRoundTrip(agent, itemId) {
+  return agent.json(['show', itemId]);
+}
 // 私有：样例项目的清单——依赖等字段取自仓库清单，命令入口声明样例自己的桩入口 scripts/atb.mjs（样例用例驱动的正是它）。
 function f_sampleManifest() {
   return JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n';
@@ -348,7 +355,13 @@ test('SC-09 并行完善回执各自入库且互不混入', async function testP
   assert.equal(didStart, true, '回执一必须实际进入系统提交（否则无从验证串行）');
   const pendingSecond = agent.run(['refine', 'done', runSecond.runId, '--summary', '并行回执二']);
   await secondVerified;
-  for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve));
+  // REQ-20261212-004：固定让路排空改等可观察条件——每轮尝试先经只读 CLI 往返让出事件循环给回执二
+  // 推进机会，再观察「未进入系统提交」这一不可发生的变化；串行守卫若回归，回执二的提交会在这里
+  // 落定并被观察到。
+  await expect.poll(async () => {
+    const shown = await f_showRoundTrip(agent, idSecond);
+    return commitEnteredSecond === false && shown.id === idSecond;
+  }, { timeout: 15_000, message: '回执一持有提交锁期间，回执二不得进入系统提交' }).toBe(true);
   assert.equal(commitEnteredSecond, false, '回执一持有提交锁期间，回执二不得进入系统提交');
   release();
   const [first, second] = await Promise.all([pendingFirst, pendingSecond]);

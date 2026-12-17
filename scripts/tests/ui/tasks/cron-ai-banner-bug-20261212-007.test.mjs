@@ -4,26 +4,13 @@
 //（BUG-20261212-006 SC-06 / SC-07 的「定时任务接口零新增」不改）。
 // 装配与 cron-run-trigger-req-20261030-001 同型：真实页面 + 生产前后端；npm 用户命令替身在命令边界
 // 控制 lint 段即时通过、test:coverage 段挂起（gate 不退出，模拟长跑的定时测试）；服务端到期检查的时钟
-// 经 node:module register hook 落在 lite-timer 门面；到期节奏经 ATB_CRON_TICK_MS 加速（只压缩等待）。
-// 页面用真实时钟：停在任务模块时每 2 秒一拍轻量刷新。等待一律取「是否等到」的布尔值，由用例内断言判定。
+// 由显式导入落 lite-timer 门面；到期节奏经 ATB_CRON_TICK_MS 加速（只压缩等待）。 页面用真实时钟：停在任务模块时每 2 秒一拍轻量刷新。等待一律取「是否等到」的布尔值，由用例内断言判定。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（进程级幂等注册，须先于服务端
-// 动态导入链执行）。模块尚未创建时钩子静默不生效。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 // 到期节奏加速：真实时钟的 30 秒 tick 会拖垮用例预算；100ms 档只压缩等待、行为语义不变。
 const f_originalTick = process.env.ATB_CRON_TICK_MS;

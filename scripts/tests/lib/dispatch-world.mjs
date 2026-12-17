@@ -17,10 +17,11 @@ t_installNodeCommands();
 let f_hookInstalled = false;
 const f_modules = ['scheduler', 'codex-adapter', 'codex-preflight'].map(name => new URL(`../../lib/${name}.mjs`, import.meta.url).href);
 const f_child = 'data:text/javascript,' + encodeURIComponent(`import cp from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-child_process.mjs'))}; export const spawn = cp.spawn, spawnSync = cp.spawnSync, execFileSync = cp.execFileSync;`);
-const f_timerPrepend = `import { liteProcess as process } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-process.mjs'))};\nimport { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
+const f_processPrepend = `import { liteProcess as process } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-process.mjs'))};\n`;
 
-// 进程级装配（幂等）：重绑调度/适配模块的子进程与进程面，并注入 lite-timer 遮蔽绑定——
-// 用例不需要虚拟时钟时 lite-timer 处于透传态，行为与原生一致。
+// 进程级装配（幂等）：重绑调度/适配模块的子进程与进程面，并把裸 process 遮蔽到 lite-process
+// 门面（scheduler / codex-adapter 的存活探测在测试世界落到虚拟进程面；REQ-20261212-004 起这两
+// 个模块的定时器已改为源码显式导入 lite-timer，本钩子不再注入时间绑定）。
 export function i_installDispatchHook() {
   if (f_hookInstalled) return;
   f_hookInstalled = true;
@@ -31,7 +32,7 @@ export async function resolve(specifier, context, next) {
 }
 export async function load(url, context, next) {
   const result = await next(url, context);
-  if (${JSON.stringify(f_modules.slice(0, 2))}.includes(url)) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
+  if (${JSON.stringify(f_modules.slice(0, 2))}.includes(url)) return { ...result, source: ${JSON.stringify(f_processPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
   return result;
 }`), { parentURL: import.meta.url });
 }

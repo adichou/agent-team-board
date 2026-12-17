@@ -3,25 +3,13 @@
 // 空摘要的旧记录（SPEC-01）；英文下 lint 失败 / 排除计数 / 覆盖率下降 / 耗时告警各行不残留中文（SPEC-08）；
 // 运行记录被裁剪时服务端真实拒绝（SPEC-10）；重试再次失败后仍可重试（SPEC-10）；两行同时读取互不干扰
 //（SPEC-11）；运行期间上一轮明细可读、结束后不重复读取与首次运行没有历史（SPEC-09）；改名与删除任务时
-// 展开状态与归属（SPEC-05 / SPEC-12）。装配口径同本单另三个文件：npm 用户命令替身、lite-timer 时钟注入、
-// HTTP 门面故障注入、账本文件在用例内改写（文件系统边界）。不 Mock 任何自研业务函数。
+// 展开状态与归属（SPEC-05 / SPEC-12）。装配口径同本单另三个文件：npm 用户命令替身、lite-timer 虚拟时钟、 HTTP 门面故障注入、账本文件在用例内改写（文件系统边界）。不 Mock 任何自研业务函数。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_BOARD_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与本单 cron-tasks-result-run 同型装配）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;

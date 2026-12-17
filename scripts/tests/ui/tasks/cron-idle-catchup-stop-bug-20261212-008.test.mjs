@@ -3,53 +3,38 @@
 // 同一进程里先跑过的用例解绑时钟后句柄仍留在表内，后跑的用例不会再拉起定时器，计数会失真；
 // node --test 每个文件独立进程，单放一个文件才能观测到定时器的真实节奏。
 // 真实页面与生产前后端，环境边界使用 litenvi-node（lite 链）：npm 用户命令替身控制 npm test 的
-// 输出/退出码（命令边界，不替换调度与执行逻辑）；服务端定时器的时钟边界经 node:module register
-// hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定，并在注入时给定时器回调包一层计数壳
-//——只统计调度模块自己创建的定时器被触发的次数，不改时钟语义（与 cron-tick-idle 用例同型装配）；
+// 输出/退出码（命令边界，不替换调度与执行逻辑）；cron-tasks.mjs 的时间绑定显式从
+// litenvi-node/lite-timer.mjs 导入（REQ-20261212-004 起取代注入遮蔽，与 cron-tick-idle 用例
+// 同一装配）；补做定时器的节奏观测改走两条公开通道——到期检查次数经 ticks.log 逐次留痕计数
+//（每次到期检查恰写一行），补做定时器停表经 liteTimer.t_pendingCount() 只读查询未触发定时器
+// 总数：停表后虚拟时钟上应只剩三个与补做无关的已知常驻句柄（2026-12-17 实测上界 3，
+// REQ-20261212-004 分析修订——见预期 3 内的逐个来源），不应多出补做循环的自排句柄；
 // 兜底节奏沿用原生环境旋钮 ATB_CRON_TICK_MS=100（缺省 30000）。
 // 红灯背景：REQ-20261211-009 新增的补做定时器按兜底节奏固定间隔自排，补做完成、已没有待补做
 // 事项时也不停，生产环境每 30 秒空转一次。人工已确认口径：没有待补做事项时不安排兜底定时器，
 // 有待补做事项时再按兜底节奏调度。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
 
-// 时钟遮蔽注入（含触发计数）：cron-tasks.mjs 的时间绑定改走注入模块——lite-timer 之上只加
-// 「每次定时回调执行把全局计数器 +1」的观测壳；计时、推进与 Date 语义全部仍是 lite-timer 原接口。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_TIMER_SOURCE = import.meta.resolve('litenvi-node/lite-timer.mjs');
-const f_timerPrepend = `
-import liteTimer from ${JSON.stringify(f_TIMER_SOURCE)};
-const f_counting = (timer) => (callback, delay, ...args) => timer((...cbArgs) => {
-  globalThis.__cronTimerFires = (globalThis.__cronTimerFires || 0) + 1;
-  return callback(...cbArgs);
-}, delay, ...args);
-export const setTimeout = f_counting(liteTimer.setTimeout);
-export const clearTimeout = liteTimer.clearTimeout;
-export const setInterval = f_counting(liteTimer.setInterval);
-export const clearInterval = liteTimer.clearInterval;
-export const Date = liteTimer.Date;
-`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
-
 // 兜底节奏加速：服务端原生环境旋钮（创建期读取）；收尾恢复原值。
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
-  delete globalThis.__cronTimerFires;
   if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;
 });
 process.env.ATB_CRON_TICK_MS = '100';
 
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
+const f_TICKS_FILE = `${i_BOARD_ROOT}/runtime/cron/ticks.log`;
+
+// 私有：读到期检查留痕行数（文件缺失按 0——首次检查前还没有留痕）；每次到期检查恰写一行，
+// 行数即检查次数（BUG-20261211-005 留痕口径）。
+const f_tickLines = (f) => {
+  try { return f.environment.fs.readTextFile(f_TICKS_FILE).split('\n').filter(Boolean).length; } catch { return 0; }
+};
 const f_EPOCH = Date.parse('2026-11-25T10:00:30.000Z'); // 打开看板时刻 10:00:30；7 * * * * 在拨快窗口内的到点分钟为 10:07
 const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', '1..2', '# tests 2', '# pass 2', '# fail 0', ''].join('\n');
 const f_DEFERRED_ITEM = 'REQ-20261001-009';
@@ -82,10 +67,12 @@ function f_setupNpm(fs, calls) {
 /**
  * 场景：延后合回被补做、没有待补做事项之后，服务端的补做兜底定时器不再按固定节奏空转。
  * 输入：【时钟】lite-timer 从固定纪元起 mock；【文件】一条带延后标记的手工开发运行记录；【页面】
- *       打开看板并经公开接口创建 7 * * * * 定时任务；推进 5 秒让补做发生，等标记清除后清零
- *       触发计数，再 t_advanceMs 拨快一小时。
- * 预期：标记被清除（补做已发生）；此后一小时里调度模块的定时器触发次数不超过 10 次——只有到期
- *       检查在 10:07 到点，补做定时器因为没有待补做事项不再每 100 毫秒空转一次；到点任务照常启动。
+ *       打开看板并经公开接口创建 7 * * * * 定时任务；推进 5 秒让补做发生，等标记清除后记录
+ *       到期检查留痕基线，再 t_advanceMs 拨快一小时。
+ * 预期：标记被清除（补做已发生）；此后一小时里到期检查留痕不超过 10 行——只有到期检查在 10:07
+ *       到点，补做定时器因为没有待补做事项不再每 100 毫秒空转一次；到点任务照常启动；窗口落定后
+ *       虚拟时钟上只剩三个已知常驻句柄、不残留补做循环的自排定时器（t_pendingCount 只读查询，
+ *       上界 3 的实测依据见预期 3 内说明）。
  * 单号：BUG-20261212-008（登记时红灯：补做完成后补做定时器仍按兜底节奏自排，一小时触发约 36000 次）。
  */
 test('延后合回补做完成后补做定时器不再按固定节奏空转', async function testIdleCatchUpLoopStopsWhenNothingDeferred(t) {
@@ -109,15 +96,29 @@ test('延后合回补做完成后补做定时器不再按固定节奏空转', as
   }, { timeout: 15_000, message: '延后合回标记应被补做清除' }).toBe(true);
   assert.equal(JSON.parse(f.environment.fs.readTextFile(f_DEFERRED_RUN_FILE)).mergeBackDeferred, null, '补做后延后合回标记应已清除');
 
-  // 输入：没有待补做事项后清零触发计数，虚拟时钟拨快一小时
-  globalThis.__cronTimerFires = 0;
+  // 输入：没有待补做事项后记录留痕基线，虚拟时钟拨快一小时
+  const ticksBefore = f_tickLines(f);
   await liteTimer.t_advanceMs(3_600_000);
 
   // 预期 2：到点检查照常启动到点任务
   await expect.poll(() => calls.length, { timeout: 10_000, message: '到点任务应启动 npm' }).toBeGreaterThanOrEqual(1);
   assert.ok(f.environment.fs.exists(f_RUNS_FILE), '启动应落执行账本');
 
-  // 预期 3（本单新行为）：补做定时器不再自排——一小时里只有到期检查触发，次数不超过 10 次
-  const fires = globalThis.__cronTimerFires || 0;
-  assert.ok(fires <= 10, `没有待补做事项后补做定时器不应再按兜底节奏空转（一小时触发应不超过 10 次，实际 ${fires} 次）`);
+  // 预期 3（本单新行为）：补做定时器不再自排——一小时里只有到期检查触发（ticks.log 留痕不超过
+  // 10 行；REQ-20261212-004 起检查计数经逐次留痕，替代撤掉的注入计数壳），且窗口落定后虚拟时钟
+  // 上只剩三个与补做无关的已知常驻句柄（t_pendingCount 只读查询）。上界 3 是 2026-12-17 的实测
+  // 值（REQ-20261212-004 分析修订，替代估算的 ≤2）：同一用例不播种延后标记的对照运行停表后同样
+  // 稳定剩 3，且再推进 24 小时计数不变——逐个来源为：
+  // ① perf-log 阻塞心跳：server.mjs 启动顶层 i_startPerfBlockWatch() 的 1 秒 setInterval，常驻
+  //   不清除，服务存活期间恒占 1 个；
+  // ② 派发执行器周期取单循环：server.mjs 启动恢复核对 f_schedulerFor(p) 对已初始化项目建即
+  //   s.start()，scheduler.mjs loop() 按 ATB_TICK_MS（缺省 4 秒）自排 setTimeout，本例 1 个项目
+  //   恒占 1 个；
+  // ③ cron 到期检查自排句柄：本例创建的 7 * * * * 任务经 i_ensureCronLoop 按「下一个可能到点
+  //   时刻」自排 setTimeout（10:07 触发后重排到 11:07），恒占 1 个。
+  // 三者都与补做无关；补做循环若仍按兜底节奏自排，停表后计数会涨到 4 及以上，本断言即红。
+  const fires = f_tickLines(f) - ticksBefore;
+  assert.ok(fires <= 10, `没有待补做事项后补做定时器不应再按兜底节奏空转（一小时到期检查应不超过 10 次，实际 ${fires} 次）`);
+  const pending = liteTimer.t_pendingCount();
+  assert.ok(pending <= 3, `补做定时器停表后虚拟时钟上应只剩三个已知常驻句柄（阻塞心跳、派发取单循环、到期检查自排），不应再有补做循环的自排定时器（实际待触发 ${pending} 个）`);
 });

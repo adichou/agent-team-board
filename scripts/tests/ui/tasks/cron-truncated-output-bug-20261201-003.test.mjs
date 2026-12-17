@@ -1,33 +1,18 @@
 // BUG-20261201-003 定时测试输出过长被误报为「lint 失败、测试未运行」：浏览器黑盒用例（lite 链：
 // 真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身返回超过保存上限（12 万字符）
 // 的受控输出与退出码（命令边界，不替换解析、归属、提 Bug 编排）；时钟边界经
-// node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定（与
-// cron-run-failure 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
-// 覆盖面：输出被截断且含失败用例（EXPECT-01 正常流程）、输出被截断且全部通过（EXPECT-01）、
-// lint 段失败且 lint 输出被截断（EXPECT-01 异常流程；REQ-20261209-001 两段编排修订：进程边界即
-// 结论，截断只影响保存与展示，不再有「无法判断」形态）。真正的 lint 失败仍由
+// scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）（与 cron-run-failure 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。 覆盖面：输出被截断且含失败用例（EXPECT-01 正常流程）、输出被截断且全部通过（EXPECT-01）、 lint 段失败且 lint 输出被截断（EXPECT-01 异常流程；REQ-20261209-001 两段编排修订：进程边界即 结论，截断只影响保存与展示，不再有「无法判断」形态）。真正的 lint 失败仍由
 // cron-run-failure-req-20261030-001 的 SC-CR-05 验证，本文件不重复。
 // BUG-20261211-001 分析轮修订：通过/失败计数改为按完整输出的 TAP 汇总解析（截断只影响保存与展示），
 // SC-TR-01 / SC-TR-02 的计数断言由「记 null」修订为「记真实值」——BUG-20261201-008 修复（e24a2550）
 // 曾把两处匹配改到 countSource，REQ-20261203-003 提交（f4de343d）重构时回退成 outputText 引入本 Bug；
 // 修订依据见 BUG-20261211-001 的 test-cases.md 影响表。SC-TR-03（lint 段失败路径）不受影响。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

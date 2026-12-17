@@ -1,28 +1,17 @@
 // REQ-20261213-006 行覆盖率统计（基准比较与下降告警）：
 // 浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。装配与 cron-coverage-duration-req-20261203-003.test.mjs
 // 同型：npm 用户命令替身返回受控 TAP 输出与退出码（命令边界替身，不替换解析、比较、落账与展示
-// 逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽
-// 绑定；ATB_CRON_TICK_MS=100 加速到期检查；历史运行经内存卷 runs.json 预置（coverage 字段按
-// REQ-20261213-006 规格的账本口径，含行覆盖率字段）。
-// 覆盖面：行覆盖率基准比较下降告警与持平未下降（SPEC-03）、基准按指标独立选取与两指标互不影响
-//（SPEC-03 / SCEN-01 / SCEN-02）、摘要卡行覆盖告警行与历史展开行覆盖告警行（SPEC-04 告警态）。
+// 逻辑）；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定
+//（未 t_mock 时透传原生）；ATB_CRON_TICK_MS=100 加速到期检查；历史运行经内存卷 runs.json 预置
+//（coverage 字段按 REQ-20261213-006 规格的账本口径，含行覆盖率字段）。覆盖面：行覆盖率基准比较
+// 下降告警与持平未下降（SPEC-03）、基准按指标独立选取与两指标互不影响（SPEC-03 / SCEN-01 /
+// SCEN-02）、摘要卡行覆盖告警行与历史展开行覆盖告警行（SPEC-04 告警态）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-coverage-duration 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

@@ -1,28 +1,13 @@
 // REQ-20261204-001 定时测试运行进度（展示口径）：浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。
 // 环境边界经 litenvi-node：npm 用户命令替身以闸门挂起并分段交付输出（REQ-20261209-001 两段编排：
 // lint 段与 test:coverage 段按进程边界推进；命令边界，不替换调度、执行、落账逻辑）；
-// 时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定
-//（与 cron-run-trigger 同型装配）。页面周期定时挂起，经 i_runPollCycle 推进并等刷新落定（REQ-20261208-006）。
-// 覆盖面：上线前的历史运行不显示阶段且不报错（SPEC-08）、切换英文后阶段进度完整显示英文（SPEC-09）、
-// 已用时间随刷新递增且不重建结果区（SPEC-02）、已结束运行在历史展开里可回看阶段耗时（SPEC-02）。
-// 运行链路与阶段起点判定见 cron-stage-run / cron-stage-marker 文件。
+// 时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生） （与 cron-run-trigger 同型装配）。页面周期定时挂起，经 i_runPollCycle 推进并等刷新落定（REQ-20261208-006）。 覆盖面：上线前的历史运行不显示阶段且不报错（SPEC-08）、切换英文后阶段进度完整显示英文（SPEC-09）、 已用时间随刷新递增且不重建结果区（SPEC-02）、已结束运行在历史展开里可回看阶段耗时（SPEC-02）。 运行链路与阶段起点判定见 cron-stage-run / cron-stage-marker 文件。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;

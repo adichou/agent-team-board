@@ -7,10 +7,8 @@
 // 环境边界经 litenvi-node：atb serve 经安装得到的 atb 命令启动，服务是内存世界里的虚拟进程（与健康接口
 // 返回的 PID 同号）；npm 用户命令替身交付受控 TAP 后挂起或自行退出（命令边界，不替换归属、重跑、落账逻辑）；重跑的
 // node --test 不打桩，交给内置虚拟测试运行器真实执行挂住的用例（挂住文件放真实临时目录并排除出内存卷）；
-// 时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定，无裸睡眠。
-// 孙进程级的整组结束属真实 OS 行为，内存世界进程门面不模拟进程组（见条目 design.md GAP 记录）。
+// 时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生），无裸睡眠。 孙进程级的整组结束属真实 OS 行为，内存世界进程门面不模拟进程组（见条目 design.md GAP 记录）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test, after } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,16 +28,6 @@ import { i_waitForServeClose } from '../../lib/serve-clock.mjs';
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）
 t_installNodeCommands();
 t_installOsCommands();
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_ROOT = '/mock/project';
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));

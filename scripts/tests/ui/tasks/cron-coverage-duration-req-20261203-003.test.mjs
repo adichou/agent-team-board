@@ -1,29 +1,14 @@
 // REQ-20261203-003 定时任务去掉变异测试、全量测试加分支覆盖率与用例耗时统计：
 // 浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身
 // 返回受控 TAP 输出与退出码（命令边界，不替换解析、基准比较、告警与落账逻辑）；时钟边界经
-// node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定（与
-// cron-truncated-output 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
-// 覆盖面：覆盖率采集与暂无基准（SPEC-03/SPEC-05 正常）、基准比较下降告警与未下降（SPEC-04）、
-// 基准选取跳过失败与无覆盖率运行（SPEC-04 异常）、本次未采集到覆盖率（SPEC-05 异常）、
-// 用例耗时超 2 秒告警与不超时（SPEC-06）、新运行不再执行变异测试与历史变异记录只读保留
+// scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）（与 cron-truncated-output 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。 覆盖面：覆盖率采集与暂无基准（SPEC-03/SPEC-05 正常）、基准比较下降告警与未下降（SPEC-04）、 基准选取跳过失败与无覆盖率运行（SPEC-04 异常）、本次未采集到覆盖率（SPEC-05 异常）、 用例耗时超 2 秒告警与不超时（SPEC-06）、新运行不再执行变异测试与历史变异记录只读保留
 //（SPEC-01/SPEC-02）。页脚文案修订见 cron-footer 两个用例文件（SPEC-07）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-truncated-output 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

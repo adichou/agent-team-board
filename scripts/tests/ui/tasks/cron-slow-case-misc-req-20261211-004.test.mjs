@@ -2,7 +2,6 @@
 //（浏览器黑盒，装配见共享 helper）。
 // 覆盖面：历史轮显示登记前的当时判定（SC-13）、上限不大于 2000ms 拒绝（SC-14）、理由为空拒绝
 //（SC-15）、英文界面词条（SC-16）。
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 
 import assert from 'node:assert/strict';
@@ -128,15 +127,6 @@ async function f_registerException(f, region, caseName, { limit, reason }) {
 
 // git 观测（内存真实 git）：最近一次提交主题与涉及文件
 const f_gitLogSubjects = (f) => String(f.environment.git.i_run(['log', '--format=%s']).stdout || '');
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-coverage-duration 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

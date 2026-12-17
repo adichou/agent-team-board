@@ -4,25 +4,13 @@
 //    文件名归属（SPEC-06 第一路）失效，预期红灯排除 0 条、误报 Bug；
 // 2) 全量输出超 120000 字符被截断后，失败解析用的是截断文本——截断点之后的失败用例漏登记漏提单。
 // 环境边界经 litenvi-node：npm 用户命令替身返回受控 TAP / 退出码（命令边界，不替换解析、归属、
-// 提 Bug 逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入
-// lite-timer 遮蔽绑定（与 cron-run-failure 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
+// 提 Bug 逻辑）；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）（与 cron-run-failure 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-run-failure-req-20261030-001 同型装配）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

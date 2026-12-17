@@ -3,31 +3,16 @@
 //（node --test）与自动提 Bug 发生在该计算之后，终态落账、界面卡片/历史行、复制文本与自动 Bug
 // 正文都显示只含全量段的偏小值；期望终态「耗时」＝整轮（finishedAt − startedAt，±1 秒）。
 // 环境边界经 litenvi-node：npm 用户命令替身挂起全量进程（命令边界，不替换解析/归属/提 Bug 逻辑），
-// 重跑进程替身经 mgr.command('node').t_onRun 闸门挂起；时钟边界经 node:module register hook 向
-// scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定，各阶段耗时用 t_advanceMs 手动推进（无真实睡眠）。
-// 注意（BUG-20261204-006 合并后口径）：f_runNodeTest 给每轮重跑加了 10 分钟虚拟超时
-//（RERUN_TIMEOUT_MS，超时整组终止并按「未取得结果」收口），所以每轮重跑的时钟推进必须小于
-// 10 分钟并在超时前经闸门放行——本文件取每轮 5 分钟；若推进超过 10 分钟，超时先触发，
+// 重跑进程替身经 mgr.command('node').t_onRun 闸门挂起；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生），各阶段耗时用 t_advanceMs 手动推进（无真实睡眠）。 注意（BUG-20261204-006 合并后口径）：f_runNodeTest 给每轮重跑加了 10 分钟虚拟超时 （RERUN_TIMEOUT_MS，超时整组终止并按「未取得结果」收口），所以每轮重跑的时钟推进必须小于 10 分钟并在超时前经闸门放行——本文件取每轮 5 分钟；若推进超过 10 分钟，超时先触发，
 // 之后的闸门放行是无效操作，轮次会被提前收口、场景前提不再成立。
 // 覆盖面：EXPECT-01（失败重跑轮 / 重跑转通过轮）与 EXPECT-04（历史记录不回写）；EXPECT-02 / 03
 // 为行为不变规格，豁免理由见条目 test-cases.md。入口装配：atb serve（bin）+ 首页 /?project=/mock/project。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
 const f_BUGS_DIR = `${i_BOARD_ROOT}/data/bugs`;

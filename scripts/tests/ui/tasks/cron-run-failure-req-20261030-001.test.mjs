@@ -1,28 +1,13 @@
 // REQ-20261030-001 定时任务失败处理：浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。
 // 环境边界经 litenvi-node：npm 用户命令替身返回受控 TAP / lint 输出与退出码（命令边界，不替换
-// 解析、归属、提 Bug 逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs
-// 注入 lite-timer 遮蔽绑定（与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
-// 覆盖面：失败用例归属判定与预期红灯排除（文件名单号 → 计划内条目排除；无法归属保留）+ 自动提
-// Bug 与创建留痕提交（SPEC-06 / SPEC-09）；lint 失败时测试未运行标注与提 Bug（SPEC-09）；同一条
-// 用例再次失败不重复提单、追加到未完成 Bug（SPEC-09 去重）。
+// 解析、归属、提 Bug 逻辑）；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）（与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。 覆盖面：失败用例归属判定与预期红灯排除（文件名单号 → 计划内条目排除；无法归属保留）+ 自动提 Bug 与创建留痕提交（SPEC-06 / SPEC-09）；lint 失败时测试未运行标注与提 Bug（SPEC-09）；同一条 用例再次失败不重复提单、追加到未完成 Bug（SPEC-09 去重）。
 // 界面 CRUD 与触发/延后/终止分别在 cron-tasks-ui / cron-run-trigger 文件。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

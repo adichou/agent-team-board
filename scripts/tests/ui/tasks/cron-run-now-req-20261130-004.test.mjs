@@ -1,28 +1,13 @@
 // REQ-20261130-004 定时任务立即运行：浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。
 // 环境边界经 litenvi-node：npm 用户命令替身返回受控 TAP / 退出码 / 闸门挂起（命令边界，不替换
-// 调度、执行、落账逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入
-// lite-timer 遮蔽绑定（与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
-// 覆盖面：任务行「立即运行」直接提交并落账标记手动触发（SPEC-01/04/05）；不改变下一次 cron 触发
-// 且到点记录不带标记（SPEC-03/05）；停用任务手动运行后保持停用（SPEC-03）；失败重跑复用自动流程、
-// 人工终止（SPEC-04）；已有运行 / AI 在途时拒绝并提示原因、并发只启动一次、任务不存在（SPEC-03 异常）；
+// 调度、执行、落账逻辑）；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）（与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。 覆盖面：任务行「立即运行」直接提交并落账标记手动触发（SPEC-01/04/05）；不改变下一次 cron 触发 且到点记录不带标记（SPEC-03/05）；停用任务手动运行后保持停用（SPEC-03）；失败重跑复用自动流程、 人工终止（SPEC-04）；已有运行 / AI 在途时拒绝并提示原因、并发只启动一次、任务不存在（SPEC-03 异常）；
 // 全局结果区标记与复制文本（SPEC-05）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_clipboard, i_item, i_openBoard, i_seedHold } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 // 到期节奏加速：服务端原生环境旋钮（仅压缩等待、行为语义不变）
 const f_originalTick = process.env.ATB_CRON_TICK_MS;

@@ -1,30 +1,15 @@
 // REQ-20261215-001 定时测试重跑转通过的用例自动提 Bug：浏览器黑盒用例（lite 链：真实页面 + 生产
 // 前后端，装配与 cron-run-failure / cron-auto-bug-dedup 同型）。环境边界经 litenvi-node：npm 用户
 // 命令替身返回受控 TAP（命令边界，不替换解析、归属、提 Bug 逻辑）；重跑只截获 Node 测试进程；
-// 时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定；
-// ATB_CRON_TICK_MS=100 加速到期检查。建单写盘失败经 lite-fs t_inject 注入 EACCES（环境边界故障，
-// 不替换提 Bug 逻辑）。提 Bug 行为断言以 data/bugs/ 目录、条目状态文件与运行账本为独立观测面。
-// 覆盖面（本单新行为）：SC-01 重跑转通过自动登记待接受 Bug（SPEC-01 / SPEC-03 / SPEC-05）；
-// SC-09 / SC-10 已有未关闭转通过 Bug 时追加不新建（SPEC-06）；SC-07 建单失败
+// 时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）； ATB_CRON_TICK_MS=100 加速到期检查。建单写盘失败经 lite-fs t_inject 注入 EACCES（环境边界故障， 不替换提 Bug 逻辑）。提 Bug 行为断言以 data/bugs/ 目录、条目状态文件与运行账本为独立观测面。 覆盖面（本单新行为）：SC-01 重跑转通过自动登记待接受 Bug（SPEC-01 / SPEC-03 / SPEC-05）； SC-09 / SC-10 已有未关闭转通过 Bug 时追加不新建（SPEC-06）；SC-07 建单失败
 // 不改判并写明原因（SPEC-04）；SC-02 首轮全过不建单（SPEC-01 反向护栏，不登记）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

@@ -4,25 +4,13 @@
 // 输出截断提 Bug、npm 启动失败、人工终止后迟到回调、跨天、多文件分组重跑。断言口径与已确认用例一致：
 // 终态 durationMs ≈ finishedAt − startedAt（±1 秒）。
 // 环境边界经 litenvi-node：npm 用户命令替身挂起全量进程（命令边界）、node --test 替身闸门挂起重跑、
-// node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定，各阶段耗时用 t_advanceMs 推进。
-// 每轮重跑推进 5 分钟，先于 BUG-20261204-006 的每轮 10 分钟虚拟超时放行（超时场景用例除外，它就是要触发超时）。
-// 入口装配：atb serve（bin）+ 首页 /?project=/mock/project。
+// scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生），各阶段耗时用 t_advanceMs 推进。 每轮重跑推进 5 分钟，先于 BUG-20261204-006 的每轮 10 分钟虚拟超时放行（超时场景用例除外，它就是要触发超时）。 入口装配：atb serve（bin）+ 首页 /?project=/mock/project。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_clipboard, i_openBoard } from '../../lib/lite-board.mjs';
-
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
 const f_BUGS_DIR = `${i_BOARD_ROOT}/data/bugs`;
@@ -170,7 +158,7 @@ function f_setupRerunGated(t, calls) {
   return gates;
 }
 
-// 时钟遮蔽：虚拟时钟固定纪元起步，用例结束卸载
+// 时钟：lite-timer 从固定纪元 mock（虚拟时钟），用例结束卸载
 async function f_mockClock(t, epoch = f_EPOCH) {
   liteTimer.t_mock({ now: epoch });
   t.after(() => { liteTimer.t_unmock(); });

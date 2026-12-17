@@ -1,29 +1,14 @@
 // REQ-20261203-003 AI 测试（QA）补充用例：对照规格补缺失用例 + 头脑风暴补路径分支（只增不改）。
 // 装配与 cron-coverage-duration-req-20261203-003.test.mjs 同型：浏览器黑盒用例（lite 链：真实页面 +
 // 生产前后端）；npm / node 用户命令经 lite-cmd-mgr 替身返回受控 TAP（命令边界，不替换解析、
-// 基准比较、告警与落账逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs
-// 注入 lite-timer 遮蔽绑定；ATB_CRON_TICK_MS=100 加速到期检查。
-// 覆盖面：覆盖率报告按「分支」列取值（SPEC-03）、0% 与 100% 边界（SPEC-03/SPEC-04）、
-// 连续多次真实运行的基准选取（跳过失败运行；失败态照常记录并展示覆盖率与耗时，SPEC-04/SPEC-06）、
-// 嵌套（缩进）用例的耗时统计（SPEC-06）、刚超过 2 秒与多条告警（SPEC-06）、历史展开里的覆盖率行
+// 基准比较、告警与落账逻辑）；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）；ATB_CRON_TICK_MS=100 加速到期检查。 覆盖面：覆盖率报告按「分支」列取值（SPEC-03）、0% 与 100% 边界（SPEC-03/SPEC-04）、 连续多次真实运行的基准选取（跳过失败运行；失败态照常记录并展示覆盖率与耗时，SPEC-04/SPEC-06）、 嵌套（缩进）用例的耗时统计（SPEC-06）、刚超过 2 秒与多条告警（SPEC-06）、历史展开里的覆盖率行
 // 与耗时告警块（界面设计）、基准按两位小数比较（SPEC-04）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-coverage-duration 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

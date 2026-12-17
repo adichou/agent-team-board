@@ -1,14 +1,9 @@
 // REQ-20261030-001 定时任务运行时行为：浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。
 // 环境边界经 litenvi-node：npm 用户命令替身控制 npm test 的输出/退出码/挂起（命令边界，不替换
-// 调度与执行逻辑）；服务端到期检查的时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs
-// 注入 litenvi-node/lite-timer.mjs 遮蔽绑定（未 mock 时透传原生，与 dispatch-world / 覆盖率日期用例
-// 同型装配）；到期节奏经原生环境旋钮 ATB_CRON_TICK_MS 加速（缺省 30000，仅压缩等待、语义不变）。
-// 覆盖面：空闲时到期触发执行 npm test 并落执行账本、全局摘要更新（SPEC-03/05）；存在在途时按小时
-// 延后并逐次留痕、解除后真正启动（SPEC-07）；定时运行期间领取不派发、跑完后恢复（SPEC-07 反向）；
+// 调度与执行逻辑）；服务端到期检查的时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）（未 mock 时透传原生，与 dispatch-world / 覆盖率日期用例 同型装配）；到期节奏经原生环境旋钮 ATB_CRON_TICK_MS 加速（缺省 30000，仅压缩等待、语义不变）。 覆盖面：空闲时到期触发执行 npm test 并落执行账本、全局摘要更新（SPEC-03/05）；存在在途时按小时 延后并逐次留痕、解除后真正启动（SPEC-07）；定时运行期间领取不派发、跑完后恢复（SPEC-07 反向）；
 // 运行中人工终止（二次确认）与终止后领取恢复（SPEC-08）。
 // 失败处理与自动提 Bug 在 cron-run-failure 文件；界面 CRUD 在 cron-tasks-ui 文件。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
@@ -16,18 +11,6 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard, i_seedHold } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（进程级幂等注册，须先于服务端
-// 动态导入链执行——模块体即执行）。实现侧若将到期循环放在该模块，其定时器与 Date 读取即可被
-// 下方 t_mock/t_advanceMs 确定性推进；模块尚未创建时钩子静默不生效（红灯不受影响）。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 // 到期节奏加速：server/cron 侧原生环境旋钮（创建期读取）——真实时钟的 30s tick 会拖垮用例预算；
 // 100ms 档只压缩等待、行为语义不变（与 dispatch-scheduling 的 ATB_TICK_MS 同型用法）。

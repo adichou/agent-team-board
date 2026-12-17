@@ -1,11 +1,7 @@
 // BUG-20261214-005 定时任务自动提 Bug：去重只认真正的失败记录 + 已合入的单不再被写入追加记录。
 // 浏览器黑盒用例（lite 链：真实页面 + 生产前后端，装配与 cron-auto-bug-return / cron-run-failure
 // 同型）。环境边界经 litenvi-node：npm 用户命令替身返回受控失败 TAP（命令边界，不替换解析、
-// 归属、提 Bug 逻辑）；重跑只截获 Node 测试进程；时钟边界经 node:module register hook 向
-// scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定；ATB_CRON_TICK_MS=100 加速到期检查。
-// 既有自动 Bug 按运行时状态文件形状播种（只写初始条件：状态 + 正文标记与登记行 + 现场文件），
-// 追加 / 新建之后的变化全部由真实定时任务运行产生，独立观测走 README 文件、状态文件与运行账本。
-// 覆盖面（本单两例，与承接状态集的人工确认结果无关，选项 A / B 下预期一致）：
+// 归属、提 Bug 逻辑）；重跑只截获 Node 测试进程；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）；ATB_CRON_TICK_MS=100 加速到期检查。 既有自动 Bug 按运行时状态文件形状播种（只写初始条件：状态 + 正文标记与登记行 + 现场文件）， 追加 / 新建之后的变化全部由真实定时任务运行产生，独立观测走 README 文件、状态文件与运行账本。 覆盖面（本单两例，与承接状态集的人工确认结果无关，选项 A / B 下预期一致）：
 // SC-01 用例名只出现在旧单「结果摘要」的耗时告警清单里 → 不得命中去重，新建待接受 Bug
 //（EXPECT-03）；SC-02 已合入 dev 的旧单（合并账本 phase=committed）即使真复发也不被写入、
 // 不尝试退回，新建待接受 Bug 且运行记录无「已合入 dev，不能退回」（EXPECT-02）。
@@ -13,22 +9,11 @@
 // 人工确认，确认后再补对应用例；EXPECT-04 为既有行为保持，由 REQ-20261207-001 SC-RET-03 / 04
 // 护栏守护（README 豁免说明），本文件不重复登记。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

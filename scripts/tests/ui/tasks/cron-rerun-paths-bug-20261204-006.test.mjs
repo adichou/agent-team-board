@@ -8,12 +8,8 @@
 //   不再起下一轮、不提 Bug；重复终止被拒；
 // - 全量阶段已输出通过汇总但尚未退出时人工终止（EXPECT-01 竞态）：不按通过落账、不提 Bug。
 // 环境边界经 litenvi-node：npm 用户命令替身返回受控 TAP（命令边界，不替换归属、重跑、落账逻辑）；重跑的
-// node --test 不打桩，交给内置虚拟测试运行器真实执行；时钟边界经 node:module register hook 向
-// scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定，以每次重跑实际启动时刻为基准推进，无裸睡眠。
-// 重跑目标文件放真实临时目录并经 sourceDirectories 排除出内存卷：用例先看标记文件在不在——在就通过，
-// 不在就挂住不退出（保活定时器 + 永不 resolve），同一文件可按需呈现「转通过」或「挂住」。
+// node --test 不打桩，交给内置虚拟测试运行器真实执行；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生），以每次重跑实际启动时刻为基准推进，无裸睡眠。 重跑目标文件放真实临时目录并经 sourceDirectories 排除出内存卷：用例先看标记文件在不在——在就通过， 不在就挂住不退出（保活定时器 + 永不 resolve），同一文件可按需呈现「转通过」或「挂住」。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -22,16 +18,6 @@ import os from 'litenvi-node/lite-os.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 // 单个文件一次重跑的时限（README EXPECT-03）：10 分钟
 const f_RERUN_LIMIT_MS = 10 * 60_000;
@@ -113,9 +99,11 @@ async function f_mockClock(t) {
   t.after(() => { liteTimer.t_unmock(); });
 }
 
-// 私有：让已在途的微任务与 immediate 收尾跑完——按事件循环轮次让步，不按真实时间等待
-async function f_settle() {
-  for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+// 私有：真实事件循环让路——向服务端发一次真实定时任务列表请求，经真实回环 socket 往返让出事件
+// 循环（REQ-20261212-004：不再用裸 setImmediate 让路排空）。被测的迟到收尾若存在（如未随自然
+// 结束清除的超时定时器），会在往返期间落定，随后的观察条件与断言才能如实核对；不按真实时间等待。
+async function f_serverRoundTrip(f) {
+  return f.environment.http.request('GET', `/api/cron-tasks${f_Q}`);
 }
 
 // 私有：装配看板并记下每次重跑的启动参数、启动时刻（时限的实际起点）与结束次数；onSpawn 可在该次
@@ -197,9 +185,13 @@ test('SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改�
   assert.deepEqual(run.bugIds, f_bugDirs(f), '运行记录关联 Bug 字段应指向自动登记的转通过 Bug');
   assert.match(f.environment.fs.readTextFile(`${f_BUGS_DIR}/${f_bugDirs(f)[0]}/README.md`), /- 转通过用例：SC-B-01 无主失败用例/, 'Bug 正文应有「- 转通过用例」登记行记录转通过用例名');
 
-  // 越过时限：已自然结束的重跑不会再被终止，账本保持原样
+  // 越过时限：已自然结束的重跑不会再被终止，账本保持原样（REQ-20261212-004：固定让路排空改等
+  // 可观察条件——每轮尝试先让路再核对不变式，迟到的超时收尾若回归会在这里被观察到）
   await liteTimer.t_advanceMs(rerunStarts[0] + f_RERUN_LIMIT_MS + 60_000 - liteTimer.now());
-  await f_settle();
+  await expect.poll(async () => {
+    const listed = await f_serverRoundTrip(f);
+    return listed.status === 200 && ended.count === 1 && reruns.length === 1 && JSON.stringify(f_runs(f)[0]) === JSON.stringify(run);
+  }, { timeout: 15_000, message: '越过时限后不得再终止或改写账本（重跑只结束一次、不出现第二轮、账本保持原样）' }).toBe(true);
   assert.equal(ended.count, 1, '重跑只启动过一次，也只结束过一次');
   assert.equal(reruns.length, 1, '越过时限后不再有重跑');
   assert.deepEqual(f_runs(f)[0], run, '越过时限后账本记录不得被改写');
@@ -227,8 +219,8 @@ test('SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过', async f
   assert.equal(ended.count, 0, '基线：第一轮重跑挂住未结束');
 
   await liteTimer.t_advanceMs(rerunStarts[0] + f_RERUN_LIMIT_MS - liteTimer.now());
-  await f_settle();
-  assert.equal(ended.count, 1, '第一轮挂住的重跑进程应在到时限后被结束');
+  // REQ-20261212-004：固定让路排空改等可观察条件——第一轮挂住的重跑进程在到时限后被结束
+  await expect.poll(() => ended.count, { timeout: 15_000, message: '第一轮挂住的重跑进程应在到时限后被结束' }).toBe(1);
   await expect.poll(() => reruns.length, { timeout: 15_000, message: '第一轮未取得结果后应进入第二轮' }).toBe(2);
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '第二轮转通过后整轮应落账' }).toBe('ok');
 
@@ -247,7 +239,11 @@ test('SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过', async f
   assert.equal(run.stages.rerun.status, 'passed-after-rerun', '重跑阶段结论应为重跑后通过');
 
   await liteTimer.t_advanceMs(rerunStarts[1] + f_RERUN_LIMIT_MS + 60_000 - liteTimer.now());
-  await f_settle();
+  // 越过时限：最多两轮，不出现第三轮，账本保持原样（REQ-20261212-004：固定让路排空改等可观察条件）
+  await expect.poll(async () => {
+    const listed = await f_serverRoundTrip(f);
+    return listed.status === 200 && reruns.length === 2 && JSON.stringify(f_runs(f)[0]) === JSON.stringify(run);
+  }, { timeout: 15_000, message: '越过时限后不出现第三轮重跑、账本记录不得被改写' }).toBe(true);
   assert.equal(reruns.length, 2, '最多两轮，不出现第三轮');
   assert.deepEqual(f_runs(f)[0], run, '越过时限后账本记录不得被改写');
 });
@@ -290,9 +286,13 @@ test('SC-BUG6-QA03 重跑阶段人工终止后迟到的超时不改写账本', a
   const again = await f_abort(f, taskId);
   assert.equal(again.status, 409, `终止清账后重复终止应拒绝：HTTP ${again.status} ${again.text}`);
 
-  // 迟到的超时：重跑时限在终止之后才到
+  // 迟到的超时：重跑时限在终止之后才到（REQ-20261212-004：固定让路排空改等可观察条件——迟到的
+  // 超时收尾若回归会在这里被观察到）
   await liteTimer.t_advanceMs(rerunStarts[0] + f_RERUN_LIMIT_MS + 60_000 - liteTimer.now());
-  await f_settle();
+  await expect.poll(async () => {
+    const listed = await f_serverRoundTrip(f);
+    return listed.status === 200 && reruns.length === 1 && f_bugDirs(f).length === 0 && JSON.stringify(f_runs(f)[0]) === JSON.stringify(run);
+  }, { timeout: 15_000, message: '终止后不得再起下一轮重跑、迟到的超时不得改写账本、人工终止不自动提 Bug' }).toBe(true);
   assert.equal(reruns.length, 1, '终止后不得再起下一轮重跑');
   assert.deepEqual(f_runs(f)[0], run, '迟到的超时不得改写已终止的账本记录');
   assert.deepEqual(f_bugDirs(f), [], '人工终止的运行不自动提 Bug');
@@ -316,9 +316,9 @@ test('SC-BUG6-QA04 全量已输出通过汇总但未退出时终止不按通过�
   const aborted = await f_abort(f, taskId);
   assert.equal(aborted.status, 200, `人工终止应成功：HTTP ${aborted.status} ${aborted.text}`);
   await expect.poll(() => exited, { timeout: 15_000, message: '终止后全量测试子进程应被结束' }).toBe(true);
-  await f_settle();
+  // REQ-20261212-004：固定让路排空改等可观察条件——等账本落为 aborted 再核对终止口径
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '终止后该轮应记 aborted' }).toBe('aborted');
   const run = f_runs(f)[0];
-  assert.equal(run.status, 'aborted', '终止后该轮应记 aborted');
   assert.match(run.summary, /已人工终止/, `摘要应写明已人工终止：${run.summary}`);
   assert.equal(run.test ? run.test.pass : null, null, '人工终止不得把用例计为通过');
   assert.equal(reruns.length, 0, '终止后不得进入重跑');

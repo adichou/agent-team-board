@@ -1,13 +1,8 @@
 // REQ-20261201-011 手工 /dev 认领中的条目也算在途：收尾与中断后的解除——浏览器黑盒用例
 // （lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身（命令边界）；
-// cron-tasks.mjs 的时钟经 node:module register hook 注入 lite-timer 遮蔽绑定（与 cron-run-trigger
-// 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；认领锁文件的过期经 lite-fs utimesSync 把
-// mtime 拨到虚拟时钟 24 小时之前（环境边界状态播种，不改业务逻辑）。
-// 上报（atb report）、交回分析（atb return-analysis）、手工认领（atb claim）经真实 CLI。
-// 覆盖面（README 规格 MD-2 / MD-3）：report 收尾后解除；return-analysis 交回后解除（manual
+// cron-tasks.mjs 的时钟由显式导入落 lite-timer 门面（未 t_mock 时透传原生）（与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；认领锁文件的过期经 lite-fs utimesSync 把 mtime 拨到虚拟时钟 24 小时之前（环境边界状态播种，不改业务逻辑）。 上报（atb report）、交回分析（atb return-analysis）、手工认领（atb claim）经真实 CLI。 覆盖面（README 规格 MD-2 / MD-3）：report 收尾后解除；return-analysis 交回后解除（manual
 // 记录仍 reserved 但认领锁已释放，不算在途）；认领会话中断残留（认领锁过期）自动解除，无死锁。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -16,16 +11,6 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（与 cron-run-trigger 同型装配）。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

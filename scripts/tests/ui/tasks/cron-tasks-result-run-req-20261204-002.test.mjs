@@ -1,27 +1,12 @@
 // REQ-20261204-002 定时测试运行结果在任务模块页面展示（运行态与明细读取）：浏览器黑盒用例（lite 链：真实页面 +
 // 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身以闸门挂起或立即返回受控 TAP（命令边界，不替换调度、
-// 执行、落账逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定
-//（与 cron-run-trigger 同型装配）；页面周期定时由预装暂停的页面时钟驱动（REQ-20261208-006），经 i_runPollCycle 推进并等刷新落定；读取明细的请求失败或
-// 迟到经 HTTP 门面故障注入控制。覆盖面：运行中与运行结束（SPEC-09）、明细读取失败与重试（SPEC-10）、读取中的
-// 收起 / 迟到响应 / 不重复读取（SPEC-11）、轮询重绘保持展开且查看不产生写请求（SPEC-12）。
-// 展示面见 cron-tasks-result；Bug 直达与英文见 cron-tasks-result-link-i18n。不 Mock 任何自研业务函数。
+// 执行、落账逻辑）；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生） （与 cron-run-trigger 同型装配）；页面周期定时由预装暂停的页面时钟驱动（REQ-20261208-006），经 i_runPollCycle 推进并等刷新落定；读取明细的请求失败或 迟到经 HTTP 门面故障注入控制。覆盖面：运行中与运行结束（SPEC-09）、明细读取失败与重试（SPEC-10）、读取中的 收起 / 迟到响应 / 不重复读取（SPEC-11）、轮询重绘保持展开且查看不产生写请求（SPEC-12）。 展示面见 cron-tasks-result；Bug 直达与英文见 cron-tasks-result-link-i18n。不 Mock 任何自研业务函数。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_BOARD_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-run-trigger 同型装配）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;

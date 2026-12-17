@@ -1,31 +1,16 @@
 // REQ-20261204-001 定时测试运行进度（AI 测试补充用例）：浏览器黑盒用例（lite 链：真实页面 +
 // 生产前后端），只补用例、不改业务实现。装配口径与 cron-stage-run / view / marker 三个文件相同：
 // 环境边界经 litenvi-node——npm 用户命令替身以闸门挂起并分段交付输出（命令边界），失败重跑的
-// node 测试进程经 t_onRun 闸门逐次放行，时钟边界经 node:module register hook 向
-// scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定；页面周期定时由预装暂停的页面时钟驱动
-// （REQ-20261208-006），经 i_runPollCycle 推进并等刷新落定
-// 手动推进轮询。
-// 覆盖面（SC-13 起）：时长文字分界（SPEC-02）、标题行跨数据块被切开（SPEC-10）、pretest / lint
+// node 测试进程经 t_onRun 闸门逐次放行，时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）；页面周期定时由预装暂停的页面时钟驱动 （REQ-20261208-006），经 i_runPollCycle 推进并等刷新落定 手动推进轮询。 覆盖面（SC-13 起）：时长文字分界（SPEC-02）、标题行跨数据块被切开（SPEC-10）、pretest / lint
 // 标题行不误判为全量测试起点（SPEC-06 / 10）、退出码非 0 但没有保留失败（SPEC-05）、全量测试
 // 与失败重跑阶段的人工终止（SPEC-07）、重跑阶段的已用与耗时（SPEC-02）、服务重启后遗留的
 // 运行中记录照常显示（SPEC-04）、英文下的阶段结论 / 小时级已用与刷新（SPEC-09）、npm 启动失败（SPEC-05）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
