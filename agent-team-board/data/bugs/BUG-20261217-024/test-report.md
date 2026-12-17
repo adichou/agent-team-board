@@ -40,8 +40,22 @@ ok 3 - SC-05 排除文件优先于手动声明不列入对比
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T20:58:05.791Z · /Users/adichou/Documents/src/agent-team-board · 47e7fa50ee716205394f500a266add966740a2c0 · `node --test --test-name-pattern ^(?:SC-01 共享清单新扩展名归配置变更且 Markdown 分组不变|SC-02 排除模式文件不归配置变更)$ scripts/tests/ui/requirements/code-changes-config-scope-bug-20261217-024.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 共享清单新扩展名归配置变更且 Markdown 分组不变
+ok 2 - SC-02 排除模式文件不归配置变更
+````
+
+- 2026-12-17T20:58:07.150Z · /Users/adichou/Documents/src/agent-team-board · 47e7fa50ee716205394f500a266add966740a2c0 · `node --test --test-name-pattern ^(?:SC-03 清单对比共享扩展名归配置分组且 Markdown 分组不变|SC-05 排除文件优先于手动声明不列入对比|SC-04 无清单文件项目自动识别共享扩展名配置)$ scripts/tests/ui/build/release-diff-config-scope-bug-20261217-024.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 清单对比共享扩展名归配置分组且 Markdown 分组不变
+ok 2 - SC-04 无清单文件项目自动识别共享扩展名配置
+ok 3 - SC-05 排除文件优先于手动声明不列入对比
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-024/1797540996341-3a4d774a`。
