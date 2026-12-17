@@ -288,16 +288,19 @@ function f_releaseConfirmAttentionFor(dataDir, id) {
 // 抛错，此时调用方还没有写任何状态——退回整体不生效，不会出现「条目已回已计划、挂起还在」的
 // 半截状态。名下没有等待中的提交挂起（没有记录 / 分析挂起 / 已作废或已闭环）时返回 null，
 // 退回已计划的行为与原先完全一致。返回作废原语的结果（含挂起来源的 batchId，供恢复队列用）。
-function f_cancelCommitConfirmOnReturn(dataDir, id, by) {
+// BUG-20261217-010 交回分析（in-progress → accepted 重新走分析）复用同一条作废通路：离开开发
+// 一律作废名下提交挂起，不让「交回分析」成为第五条漏网通路。动作名与留痕说明参数化（缺省仍是
+// 「退回已计划」，既有三个调用点行为与文案不变），报错与事件留痕按实际动作描述，不误述。
+function f_cancelCommitConfirmOnReturn(dataDir, id, by, { action = '退回已计划', note = '随退回已计划作废：条目撤单重排，提交挂起不再阻塞队列' } = {}) {
   const rec = i_confirmOf(dataDir, id);
   if (!rec || rec.kind !== 'develop' || rec.state !== 'waiting') return null;
   let cancelled;
   try {
-    cancelled = i_cancelCommitConfirm(dataDir, id, { by, note: '随退回已计划作废：条目撤单重排，提交挂起不再阻塞队列' });
+    cancelled = i_cancelCommitConfirm(dataDir, id, { by, note });
   } catch (error) {
     throw new i_AtbError(
-      `${id} 退回已计划被阻止：待人工确认提交记录作废失败（${error.message}）。` +
-      '条目保持开发中、挂起记录原样保留；排除故障后重试退回'
+      `${id} ${action}被阻止：待人工确认提交记录作废失败（${error.message}）。` +
+      `条目保持开发中、挂起记录原样保留；排除故障后重试${action}`
     );
   }
   f_releaseConfirmAttentionFor(dataDir, id);
@@ -1539,6 +1542,15 @@ export function i_returnItemToAnalysis(dataDir, id, { by = null, reason = '' } =
   const clean = String(reason || '').trim();
   if (!clean) throw new i_AtbError('交回分析必须说明原因：怀疑哪个用例、为什么（--reason 必填，≤200 字）');
   if ([...clean].length > 200) throw new i_AtbError('交回分析的原因超过 200 字，请精简为短摘要');
+  // BUG-20261217-010：交回分析也是「条目离开开发」的一条通路（REQ-20261125-005 专用边），与人工
+  // 退回已计划同口径——名下有等待中的「待人工确认提交」挂起时先随交回分析作废（落账失败则抛错，
+  // 此时尚未写任何状态，交回分析整体不生效），否则条目回了已接受、挂起还在，重新排队后被认领守卫
+  // 与派发守卫双重拦截，只能人工到看板「解除挂起」才能继续。作废幂等：已作废 / 已闭环的记录不会被
+  // 重新打开；名下无等待中的提交挂起时什么都不做（既有行为不变）。
+  const cancelledConfirm = f_cancelCommitConfirmOnReturn(dataDir, id, by || i_actor(), {
+    action: '交回分析',
+    note: '随交回分析作废：条目退回重新分析，提交挂起不再阻塞队列',
+  });
   const from = st.status;
   const now = new Date().toISOString();
   st.status = 'accepted';
@@ -1549,6 +1561,9 @@ export function i_returnItemToAnalysis(dataDir, id, { by = null, reason = '' } =
   i_writeStatus(dir, st);
   i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
   f_releaseImplLockForManual(dataDir, id);
+  // BUG-20261217-010：挂起随交回分析作废后，解除它给来源批次设下的暂停（项目内没有其他等待中的
+  // 提交挂起时）——队列恢复派发与认领不依赖人工再点一次恢复，与人工退回 / 复工通路同构。
+  i_resumeAfterConfirmCancel(dataDir, cancelledConfirm);
   // 与其他「进入已接受」流转同口径：完善状态置未完善并重新排进分析队列（不写 status.json）
   const hadRecord = i_refineStateOf(dataDir, id) != null;
   try { i_setRefineItemState(dataDir, id, 'unrefined', hadRecord ? { reaccepted: true } : {}); } catch (error) { console.error(`refine 索引写失败（不阻断交回分析）：${error.message}`); }
