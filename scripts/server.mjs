@@ -4403,9 +4403,15 @@ function f_onListening() {
   console.log(`  默认项目：${f_defaultProjectRoot()}`);
   console.log(`  数据：${i_dataDirFrom(f_defaultProjectRoot()) || '（未初始化，可在网页上点「初始化」）'}`);
   console.log(`  已知项目：${f_loadRegistry().projects.join(' ; ') || '（无）'}`);
-  // 服务重启恢复：对注册表各项目核对 Codex 自动派发账本/锁/进程/上报（不自动重派，默认等待人工）
+  // 服务重启恢复：对注册表各项目核对 Codex 自动派发账本/锁/进程/上报（不自动重派，默认等待人工）。
+  // BUG-20261218-001：只对已启用 Codex 自动派发的项目做启动恢复核对（读 runtime/dispatch/settings.json
+  // 的 codex.enabled，与调度器自身同一份数据、同一缺省口径）；未启用的项目不再在启动时创建并启动
+  // 调度器（入口已隐藏，避免每 4 秒空转的常驻定时器），改为 /api/dispatch/* 调用时按需懒建。
   for (const p of f_loadRegistry().projects) {
-    try { f_schedulerFor(p); } catch (e) { console.error(`  派发恢复核对失败（${p}）：${e.message}`); }
+    try {
+      const dd = i_dataDirFrom(p);
+      if (dd && i_loadSettings(dd).codex.enabled === true) f_schedulerFor(p);
+    } catch (e) { console.error(`  派发恢复核对失败（${p}）：${e.message}`); }
     // REQ-20261215-003 SPEC-06：存量已合入迁移——服务启动时把「开发中 + 已上报 + 合回账本
     // 有已提交记录」的条目置为已合入（幂等，重复启动不重复留痕；合回账本读不到的条目不动）。
     try {
