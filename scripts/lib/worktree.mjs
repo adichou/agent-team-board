@@ -611,12 +611,32 @@ export function i_saveWorktreeScene({ dataDir, projectRoot, itemId }) {
 // 仓库根第一层文档判定（与 git-flow 收口同口径）：相对仓库根无目录分隔且 .md 结尾。
 const f_isRootLevelDoc = (p) => String(p || '') !== '' && !p.includes('/') && p.toLowerCase().endsWith('.md');
 
-// REQ-20261216-001：产品文档名单——仓库根第一层七类标准键（README/GUIDE/FEATURES/CHANGELOG/
-// AGENTS/DESIGN/LICENSE）及其下划线语言变体 <KEY>_<lang>.md（下划线 + 2–3 字母语言码，KEY 恒
-// 为大写；点号命名如 README.en.md 不是语言变体）。与守卫 scripts/state-guard.mjs 的产品文档
-// 豁免同一份形态（SPEC-01）。
-const f_isProductRootDocName = (p) =>
-  /^(?:README|GUIDE|FEATURES|CHANGELOG|AGENTS|DESIGN|LICENSE)(?:_[A-Za-z]{2,3})?\.md$/.test(String(p || ''));
+// REQ-20261216-001：产品文档名单原为仓库根第一层七类标准键及其语言变体（与守卫
+// scripts/state-guard.mjs 的产品文档豁免同一份形态，SPEC-01）。
+// BUG-20261217-023：收口侧文档判定改按位置（f_isPositionDocConfigPath），该名单在收口分组
+// 中不再使用；守卫侧对 atb 本仓仍按名单口径（SPEC-02）。
+
+// BUG-20261217-023（SPEC-02 / SPEC-03）：文档与配置按位置判定——仓库内任意位置的 .md 与常见
+// 配置文件（扩展名 .json、.yaml/.yml、.toml、.ini/.cfg/.conf、.xml/.plist、.properties、
+// .editorconfig）都算；唯一排除 agent-team-board/ 目录全部内容（条目数据与应用数据，另有
+// 规则）；疑似密钥文件按文件名（basename）强制排除——命中 .env* 前缀、*.pem / *.key 后缀或
+// 含 credential 子串即排除，不做目录逐级匹配，排除优先于扩展名白名单（收口不进 doc 组）。
+const f_isSecretBaseName = (name) =>
+  /^\.env/i.test(String(name || '')) || /\.(?:pem|key)$/i.test(String(name || ''))
+  || /credential/i.test(String(name || ''));
+
+const f_CONFIG_EXT_RE = /\.(?:json|ya?ml|toml|ini|cfg|conf|xml|plist|properties)$/i;
+
+function f_isPositionDocConfigPath(p) {
+  const rel = String(p || '');
+  if (!rel || rel === 'agent-team-board' || rel.startsWith('agent-team-board/')
+    || rel === 'docs/agent-team-board' || rel.startsWith('docs/agent-team-board/')) return false;
+  const base = rel.split('/').at(-1);
+  if (f_isSecretBaseName(base)) return false;
+  if (rel.toLowerCase().endsWith('.md')) return true;
+  if (base === '.editorconfig') return true;
+  return f_CONFIG_EXT_RE.test(base);
+}
 
 // REQ-20261213-003：条目 README 的根目录文档登记标记——独占一行、行首允许空白的
 // <!-- atb:root-docs 路径… -->（路径为相对仓库根的根目录 Markdown 文件名，空格分隔）；
@@ -757,6 +777,10 @@ function f_keptItemDocCommits(wtPath, target, itemRel, subject) {
 // 保存提交（Agent 按 SPEC-03 合规提交的过程提交等）里的才算「已提交」，其中产品文档随 doc
 // 组进 dev（提交即视同已登记）；只出现在现场保存提交里的照旧按登记标记决定去留
 //（REQ-20261213-003 既有行为，SPEC-05）。
+// BUG-20261217-023（SPEC-07）：「已提交随收口进 doc 组」的范围从根第一层产品文档名单扩大为
+// 按位置判定的文档与配置（f_isPositionDocConfigPath：任意位置 .md 与常见配置文件，排除
+// agent-team-board/ 目录与疑似密钥文件）；根第一层已提交 .md 不再限于产品文档名单——非标准
+// 命名（如 FEATURE.md）已提交的同样进 doc 组。未提交（仅现场保存）的仍按登记标记决定。
 function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed }) {
   const sceneSubject = `chore: 上报前保存现场 ${itemId}`;
   const commits = []; // 解析期间 [0] 是当前（最新）提交；解析完按时间升序
@@ -781,7 +805,8 @@ function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed })
   const dirty = new Set(reportedDirty);
   const committed = new Set();
   for (const p of changed) {
-    if (!f_isRootLevelDoc(p) || dirty.has(p)) continue;
+    if (dirty.has(p)) continue;
+    if (!f_isRootLevelDoc(p) && !f_isPositionDocConfigPath(p)) continue; // 只看文档与配置（按位置判定）
     if (sceneOnly.has(p) && !workPaths.has(p)) continue; // 仅现场保存提交：上报时仍未提交，照旧按登记标记
     committed.add(p);
   }
@@ -796,16 +821,21 @@ function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed })
 // REQ-20261216-001：工作分支上已提交的产品文档（SPEC-01 名单）随收口 doc 组自动进 dev
 //（SPEC-04，提交即视同已登记、不需要预先手写登记标记）；上报时仍未提交的产品文档照旧按
 // 登记标记决定（SPEC-05），非产品文档的根第一层文档照旧不随收口提交。
+// BUG-20261217-023（SPEC-07）：已提交集合（committedRootDocs）已按位置判定预过滤——工作分支
+// 上已合规提交的文档与配置（任意位置 .md 与常见配置文件，排除 agent-team-board/ 目录与疑似
+// 密钥文件，含非标准命名的根第一层文档如 FEATURE.md）随收口 doc 组进 dev，主仓不再留下
+// 未提交遗留；集合外的根第一层文档照旧带回。
 function f_groupChangedPaths(projectRoot, itemId, paths, registeredRootDocs = new Set(), committedRootDocs = new Set()) {
   const testDirs = i_declaredTestDirs(projectRoot);
   const groups = { doc: [], test: [], biz: [], rootDocs: [], returned: [] };
   for (const p of paths) {
     if (f_isRootLevelDoc(p)) {
       if (registeredRootDocs.has(p)) { groups.doc.push(p); continue; } // REQ-20261213-003：登记文档随收口提交
-      if (f_isProductRootDocName(p) && committedRootDocs.has(p)) { groups.doc.push(p); continue; } // REQ-20261216-001：已提交产品文档随收口进 dev
+      if (committedRootDocs.has(p)) { groups.doc.push(p); continue; } // 已提交文档随收口进 dev（REQ-20261216-001 / BUG-20261217-023 按位置扩面）
       groups.rootDocs.push(p);
       continue;
     }
+    if (f_isPositionDocConfigPath(p) && committedRootDocs.has(p)) { groups.doc.push(p); continue; } // BUG-20261217-023：已提交子目录文档与配置进 doc 组（疑似密钥不在集合内，排除在源头生效）
     if (p.startsWith('agent-team-board/') || p.startsWith('docs/agent-team-board/')) {
       const owner = f_owningItemIdOf(p);
       if (owner && owner !== itemId) { groups.returned.push(p); continue; }
