@@ -63,6 +63,8 @@ export function createConfig() {
         'scripts/tests/bin/tasks/beta-board-ui-bug-20261211-002.test.mjs',
         'scripts/tests/lib/lite-board.mjs',
         'scripts/tests/lib/req-selectors.mjs',
+        // BUG-20261217-005：等待回调在页面内执行，实际使用 document（装配同构上方 20261211-008 文件）。
+        'scripts/tests/ui/board/serve-assembly-slow-load-bug-20261217-005.test.mjs',
         'scripts/tests/ui/board/serve-boot-frozen-clock-bug-20261211-008.test.mjs',
         'scripts/tests/ui/build/build-layout-req-20261207-004.test.mjs',
         'scripts/tests/ui/project/project-init.test.mjs',
