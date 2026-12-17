@@ -2346,27 +2346,12 @@ async function f_serveCmd(rest) {
       stdio: ['ignore', fs.openSync(logFile, 'a'), fs.openSync(logFile, 'a')],
     });
     child.unref();
-    // BUG-20261217-005（EXPECT-02）：启动轮询的放弃判据带真实时间预算。轮询节奏保留 25×200ms
-    // （冻结时钟下由测试逐拍驱动）；放弃条件在「拍数耗尽」上叠加真实预算下限——守护进程就绪晚于
-    // 虚拟拍预算但落在真实预算内时继续轮询并探测成功，真实时钟行为不变（真实时钟下 25 拍本来就要
-    // 走约 5 秒，两判据同到）。预算可用环境变量 ATB_SERVE_BOOT_REAL_BUDGET_MS 调整（毫秒），
-    // 缺省 5000 与既有 25×200ms 口径一致。本文件只从 lite-timer 导入 setTimeout（未导入 Date），
-    // 裸 Date.now() 恒为宿主真实时钟——冻结时钟不影响预算计量。
-    // 守护进程已死（spawn 失败或提前退出）时健康接口不会再就绪，继续干等只拖长失败反馈——观测到
-    // 退出即按既有口径报「服务启动失败」（报错文案与退出码不变，REQ-20261211-001 护栏）。
-    const budgetRaw = Number(process.env.ATB_SERVE_BOOT_REAL_BUDGET_MS);
-    const bootBudgetMs = Number.isFinite(budgetRaw) && budgetRaw > 0 ? budgetRaw : 5000;
-    const bootStartedAt = Date.now();
+    // 启动轮询：每 200 毫秒探测一次健康接口，最多 25 次，25 次耗尽即按下方口径报「服务启动失败」
+    // （REQ-20261217-008 回退 BUG-20261217-005 留下的真实时间预算——放弃判据恢复为只按 25 次
+    // 探测判定；测试侧冻结时钟的装配等待由共享解冻窗口在真实时钟下驱动，与本口径无关）。
     let up = false;
-    let daemonGone = false;
-    const markDaemonGone = () => { daemonGone = true; };
-    child.once('exit', markDaemonGone);
-    child.once('error', markDaemonGone);
-    let polls = 0;
-    while (polls < 25 || Date.now() - bootStartedAt < bootBudgetMs) {
-      if (daemonGone) break;
+    for (let i = 0; i < 25; i++) {
       await f_sleepMs(200);
-      polls += 1;
       if ((await f_probeHealth(port)).ok) { up = true; break; }
     }
     if (!up) {
