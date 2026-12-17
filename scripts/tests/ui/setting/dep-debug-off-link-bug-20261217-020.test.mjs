@@ -95,7 +95,8 @@ function f_installNpm(calls) {
  * 操作：进入面板读开关勾选状态；点开关执行关闭、等完成反馈；独立观测链接态、设置文件与 npm 账本；
  * 再读开关勾选状态。
  * 预期 1：进入面板时「调试模式：demo-lib」开关为勾选（按链接真实状态显示打开）。
- * 预期 2：点关闭后状态文字含「已关闭」。
+ * 预期 2：取消勾选后点「保存」，状态文字含「已保存」（勾选只改打算、保存才执行，交互随
+ * BUG-20261217-022 修订；修订前为点开关即执行并反馈「已关闭」）。
  * 预期 3：node_modules/demo-lib 不再是符号链接；npm 账本为先 install、后 update demo-lib。
  * 预期 4：任务设置 deps['demo-lib'] 为 false，开关回到未勾选。
  * 单号：BUG-20261217-020（EXPECT-02 / EXPECT-01）
@@ -115,9 +116,11 @@ test('SC-04 链接还在时页面开关显示打开并可再次关闭', async fu
   // 预期 1：链接还在 → 开关显示打开
   assert.equal(await sw.isChecked(), true, '链接还在、设置记为关闭时，开关应按真实状态显示为打开');
 
-  // 预期 2：点关闭后的完成反馈
-  await sw.click();
-  await f_waitStatus(f, '已关闭');
+  // 预期 2：取消勾选后点保存（BUG-20261217-022 起勾选只改打算）的完成反馈
+  await sw.uncheck();
+  assert.deepEqual(npmCalls, [], `取消勾选不应执行 npm，实得：${JSON.stringify(npmCalls)}`);
+  await f.page.locator('#depSave').click();
+  await f_waitStatus(f, '已保存');
 
   // 预期 3：链接真正换回普通目录；机制命令契约
   assert.equal(f_isLinked(), false, '关闭后 node_modules/demo-lib 不应再是符号链接');

@@ -55,6 +55,8 @@ export function createConfig() {
       files: [
         'scripts/tests/ui/requirements/retire-batch-settings-req-20261124-004.test.mjs',
         'scripts/tests/ui/tasks/confirms.test.mjs',
+        // BUG-20261217-022：「保存」按钮位置的断言在页面内比较文档顺序，实际使用 document 与 Node。
+        'scripts/tests/ui/setting/dep-debug-batch-apply-bug-20261217-022.test.mjs',
       ],
       languageOptions: { globals: { Node: 'readonly', document: 'readonly' } },
     },

@@ -68,7 +68,7 @@ import { i_loadTaskSettings, i_normalizePromptForDisplay, i_saveTaskSettings } f
 // REQ-20261214-004 V1/V2 模式分区：展示分区（enabled/mode/source）与保存后的代办方向判定
 import { i_litenviPartitionView, i_litenviRequirementResult } from './lib/litenvi-policy.mjs';
 // REQ-20261216-004 依赖库本地调试：清单识别视图与开关动作（与 atb deps 命令共用同一核心模块）
-import { i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
+import { i_applyDepDebug, i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
 // REQ-20260920-004 命令模块：命令注册表（白名单唯一事实源，测试校验与 atb.mjs 命令面同步）
 import { i_EXCLUDED_PREFIXES, i_validateRunRequest, i_visibleGroups } from './lib/cli-registry.mjs';
 // REQ-20261007-001 开发测试规范 API：独立模块路由（createServer 回调在跨站防护后优先分派；
@@ -3346,6 +3346,17 @@ async function f_handleApi(req, res, u, pathname) {
     if (typeof body.on !== 'boolean') throw new i_AtbError('on 必须是布尔值（true=打开调试模式，false=关闭调试模式）');
     const dep = i_setDepDebug(root, dataDir, name, body.on);
     return f_sendJson(res, 200, { ok: true, dep });
+  }
+  // 统一应用（设置页「保存」入口，BUG-20261217-022）：请求体 deps 是「打算调试哪些库」的完整表态
+  // { 库名: true/false }，没提到的库沿用已保存的开关。Node 栈所有要打开的库放进同一条
+  // npm install --no-save，避免逐库执行时后一条冲掉前一条的链接；执行后回读校验，有库不是链接
+  // 则整批不落盘（统一 400 人话说明，点名库名）。
+  if (req.method === 'POST' && pathname === '/api/dep-debug/apply') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const deps = body && body.deps;
+    if (!deps || typeof deps !== 'object' || Array.isArray(deps)) throw new i_AtbError('缺少调试开关 deps：请传入 { 库名: true/false }');
+    return f_sendJson(res, 200, { ok: true, ...i_applyDepDebug(root, dataDir, deps) });
   }
 
   // REQ-20261210-013 提醒状态查询（只读，SC-7）：未发布定时发布计划的 pending / plan 与当前

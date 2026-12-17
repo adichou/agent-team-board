@@ -7827,9 +7827,9 @@ function f_paintSettingsView(view) {
     depDebugSettings.listError = null;
     depDebugSettings.status = '';
     depDebugSettings.statusError = false;
-    depDebugSettings.seq += 1;
-    depDebugSettings.toggling.clear();
-    void f_loadDepDebugList();
+  depDebugSettings.seq += 1;
+  depDebugSettings.saving = false;
+  void f_loadDepDebugList();
   }
   // 重绘后仍停留在「依赖库调试」面板时按当前父目录重新识别清单（innerHTML 重建会清空清单区
   // 内容），父目录草稿由分区模型保留不丢
@@ -7897,17 +7897,19 @@ function f_scheduledReleaseSettingsHtml() {
 const f_SCHEDULE_RELEASE_WEEK_OPTIONS = [1, 2, 3, 4];
 
 // REQ-20261216-004 「依赖库调试」分区模型：父目录草稿、清单数据、加载/失败态由本模型持有；
-// 打开面板与点「刷新」时按当前父目录实时识别（识别结果服务端现算不落盘），开关动作经
-// POST /api/dep-debug/toggle 与 atb deps debug 同一通道（机制命令成功才落盘）。
+// 打开面板与点「刷新」时按当前父目录实时识别（识别结果服务端现算不落盘）。
+// BUG-20261217-022：逐库勾选框只改「打算调试哪些库」（row.debug 是页面上的打算，初始取自清单），
+// 不执行任何命令；清单下方的「保存」把全部打算一次提交到 POST /api/dep-debug/apply，服务端用
+// 一条 npm 命令带上所有要打开的库，回读通过才落盘。
 const depDebugSettings = {
   parentDirDraft: null,        // 父目录输入草稿（null=尚未从任务设置回显；打开面板时初始化）
   loading: false,              // 清单加载中（面板显示「正在加载依赖清单…」过渡态）
   list: null,                  // GET /api/dep-debug/list 归一结果 { stacks, xcodeOnly, deps }
   listError: null,             // 清单读取失败原因（就近红字，已展示内容保留可刷新重试）
-  status: '',                  // #depStatus 就近状态文字（保存 / 开关动作反馈）
+  status: '',                  // #depStatus 就近状态文字（保存反馈 / 未保存提示）
   statusError: false,          // 状态文字是否为失败反馈（红字显示）
   seq: 0,                      // 清单加载请求代号（迟到结果按代号丢弃）
-  toggling: new Set(),         // 开关动作进行中的库名（动作中禁用防重复提交）
+  saving: false,               // 保存进行中（勾选框与保存按钮禁用防重复提交）
 };
 
 function f_depDebugRowsHtml(d) {
@@ -7923,7 +7925,7 @@ function f_depDebugRowsHtml(d) {
       <span class="dep-debug-name">${f_esc(row.name)}</span>
       <span class="muted small">${row.stack === 'node' ? 'Node' : 'SwiftPM'}</span>
       <span class="muted small dep-debug-dir"${row.devDir ? ` title="${f_esc(row.devDir)}"` : ''}>${row.devDir ? f_esc(row.devDir) : '未识别到开发目录'}</span>
-      <input type="checkbox" aria-label="调试模式：${f_esc(row.name)}"${row.debug ? ' checked' : ''}${row.devDir && !d.toggling.has(row.name) ? '' : ' disabled'}>
+      <input type="checkbox" aria-label="调试模式：${f_esc(row.name)}"${row.debug ? ' checked' : ''}${row.devDir && !d.saving ? '' : ' disabled'}>
     </div>`).join('');
 }
 
@@ -7962,53 +7964,44 @@ async function f_loadDepDebugList() {
     d.loading = false;
     d.listError = e.message;
   }
+  f_initDepParentDirDraft(); // 任务设置若在面板打开之后才到，清单加载完在这里补回显
   f_paintDepDebugAreas();
 }
 
-// 私有：打开 / 关闭某库调试模式（行内开关 change 触发）——动作中禁用该开关防重复提交；
-// 成功更新行内状态与就近状态文字，失败（含服务端整体拒绝）就近红字显示原因、开关由清单
-// 重绘回原状。薄壳 action 返回原始响应收敛（{ status, ok, body }），非 2xx 按响应体 error
-// 抛错与 i_fetchApi 同口径。
-async function f_toggleDepDebugRow(name, on) {
+// 私有：改某个库的调试打算（行内勾选框 change 触发）——只更新页面上的打算与「未保存」提示，
+// 不发任何请求、不执行命令；真正的应用在「保存」。保存进行中勾选框禁用，不会走到这里。
+function f_setDepDebugDraft(name, on) {
   const d = depDebugSettings;
-  if (d.toggling.has(name)) return;
-  d.toggling.add(name);
+  const row = d.list && d.list.deps.find((x) => x.name === name);
+  if (!row) return;
+  row.debug = on === true;
+  if (!d.statusError) d.status = '有未保存的更改';
   f_paintDepDebugAreas();
-  try {
-    const r = await window.ATBActions.settings.toggleDepDebug({ state }, { name, on });
-    if (!r || r.ok !== true) throw new Error((r && r.body && r.body.error) || `切换请求失败（${r && r.status}）`);
-    if (d.list) {
-      const row = d.list.deps.find((x) => x.name === name);
-      if (row) row.debug = on;
-    }
-    d.status = `已${on ? '开启' : '关闭'} ${name} 的调试模式`;
-    d.statusError = false;
-  } catch (e) {
-    d.status = `${on ? '打开' : '关闭'} ${name} 调试模式失败：${e.message}`;
-    d.statusError = true;
-  } finally {
-    d.toggling.delete(name);
-    f_paintDepDebugAreas();
-  }
 }
 
 // 私有：「依赖库调试」面板激活（首次切入或重绘后仍在该面板）——父目录草稿首次从任务设置
 // 回显，清单按当前父目录实时识别（保存成功后的自动刷新也走同一入口）。
 function f_activateDepDebugPanel() {
-  const d = depDebugSettings;
-  if (d.parentDirDraft == null) {
-    d.parentDirDraft = (state.tasks.settings && state.tasks.settings.depDebug && typeof state.tasks.settings.depDebug.parentDir === 'string')
-      ? state.tasks.settings.depDebug.parentDir
-      : '';
-    const input = f_$('#depParentDir');
-    if (input) input.value = d.parentDirDraft;
-  }
+  f_initDepParentDirDraft();
   void f_loadDepDebugList();
 }
 
+// 私有：父目录草稿首次从任务设置回显。任务设置是异步加载的：面板打开那一刻可能还没到——这时
+// 草稿保持 null（表示「还没有初值」），清单加载完成后再试一次；草稿为 null 且用户没输入过时，
+// 「保存」不会提交父目录，避免把已配置的父目录覆盖成空串。
+function f_initDepParentDirDraft() {
+  const d = depDebugSettings;
+  const saved = state.tasks && state.tasks.settings && state.tasks.settings.depDebug;
+  if (d.parentDirDraft != null || !saved || typeof saved.parentDir !== 'string') return;
+  d.parentDirDraft = saved.parentDir;
+  const input = f_$('#depParentDir');
+  if (input) input.value = d.parentDirDraft;
+}
+
 // REQ-20261216-004 设置页「依赖库调试」面板（settings-deps）：机制说明 + 三方库父目录配置行
-//（输入 + 保存 + 就近状态文字）+ 依赖清单区（刷新按钮 + 逐库行：库名、栈标记、开发目录识别
-// 结果与调试开关）。保存走 /api/tasks/settings 的 depDebug 局部提交，失败保输入可改后重试。
+//（输入）+ 依赖清单区（刷新按钮 + 逐库行：库名、栈标记、开发目录识别结果与调试勾选框）+ 清单
+// 下方的保存按钮与就近状态文字。BUG-20261217-022：保存按钮在清单下方——一个按钮同时保存父目录
+//（/api/tasks/settings 的 depDebug 局部提交）并把清单上勾选的库一次应用（/api/dep-debug/apply）。
 function f_depDebugSettingsHtml() {
   const d = depDebugSettings;
   return `
@@ -8021,16 +8014,16 @@ function f_depDebugSettingsHtml() {
         </label>
         <p class="muted small" style="margin:4px 0 0">识别依赖库开发目录的父目录；保存后按它实时识别下方清单。</p>
       </div>
-      <div class="dep-toolbar">
-        <button type="button" class="btn primary" id="depSave">保存</button>
-        <span class="muted small dep-status${d.statusError ? ' dep-status-err' : ''}" id="depStatus" role="status">${f_esc(d.status)}</span>
-      </div>
       <div class="ts-block" style="margin-top:12px">
         <div class="dep-toolbar">
           <strong class="small">依赖清单</strong>
           <button type="button" class="btn small" id="depRefresh">刷新</button>
         </div>
         <div id="depList" class="dep-debug-list"></div>
+      </div>
+      <div class="dep-toolbar">
+        <button type="button" class="btn primary" id="depSave">保存</button>
+        <span class="muted small dep-status${d.statusError ? ' dep-status-err' : ''}" id="depStatus" role="status">${f_esc(d.status)}</span>
       </div>
     </section>`;
 }
@@ -8053,26 +8046,47 @@ function f_bindDepDebugSettings() {
     const cb = e.target;
     const label = cb && typeof cb.getAttribute === 'function' ? cb.getAttribute('aria-label') : null;
     if (cb && cb.type === 'checkbox' && typeof label === 'string' && label.startsWith('调试模式：')) {
-      void f_toggleDepDebugRow(label.slice('调试模式：'.length), cb.checked === true);
+      f_setDepDebugDraft(label.slice('调试模式：'.length), cb.checked === true);
     }
   });
+  // 「保存」：先保存父目录，再把清单上勾选的库一次应用（一条 npm 命令带上全部要打开的库）。
+  // 两步任一失败就近红字显示原因；失败后重新识别清单，勾选框回到已保存的状态。
   save?.addEventListener('click', async () => {
-    const parentDir = view.querySelector('#depParentDir')?.value ?? '';
+    const d = depDebugSettings;
     save.disabled = true;
     save.textContent = '保存中…';
+    d.saving = true;
+    f_paintDepDebugAreas();
     try {
-      // depDebug 分区局部提交（子键缺省保値）；服务端整体拒绝时就近红字显示原因，已填值保留可改后重试
-      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { depDebug: { parentDir } });
-      depDebugSettings.status = '已保存';
-      depDebugSettings.statusError = false;
-      void f_loadDepDebugList(); // 保存成功后按新父目录自动刷新清单
+      // depDebug 分区局部提交（子键缺省保値）；服务端整体拒绝时就近红字显示原因，已填值保留可改后
+      // 重试。草稿为 null 表示任务设置没到、用户也没输入过——此时不提交父目录，避免覆盖成空串。
+      if (d.parentDirDraft != null) {
+        await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { depDebug: { parentDir: d.parentDirDraft } });
+      }
+      // 父目录可能改过：按新父目录重新识别一次开发目录，再把用户在清单上勾选的打算按库名带回新清单
+      //（新清单里没有的库不参与）。
+      const draft = {};
+      for (const row of (d.list && d.list.deps) || []) draft[row.name] = row.debug === true;
+      await f_loadDepDebugList();
+      const deps = {};
+      for (const row of (d.list && d.list.deps) || []) {
+        if (!row.devDir) continue; // 未识别开发目录的库勾选框禁用，不参与
+        if (Object.hasOwn(draft, row.name)) row.debug = draft[row.name];
+        deps[row.name] = row.debug === true;
+      }
+      const r = await window.ATBActions.settings.applyDepDebug({ state }, { deps });
+      if (!r || r.ok !== true) throw new Error((r && r.body && r.body.error) || `应用调试模式请求失败（${r && r.status}）`);
+      const on = r && r.body && Array.isArray(r.body.on) ? r.body.on : [];
+      d.status = on.length ? `已保存：${on.join('、')} 调试模式已开启` : '已保存';
+      d.statusError = false;
     } catch (e) {
-      depDebugSettings.status = `保存失败：${e.message}`;
-      depDebugSettings.statusError = true;
+      d.status = `保存失败：${e.message}`;
+      d.statusError = true;
     } finally {
-      f_paintDepDebugAreas();
+      d.saving = false;
       save.disabled = false;
       save.textContent = '保存';
+      void f_loadDepDebugList(); // 按新父目录与保存结果重新识别清单（成功反映结果，失败撤回未保存的勾选）
     }
   });
 }

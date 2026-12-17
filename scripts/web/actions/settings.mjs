@@ -15,10 +15,11 @@ const f_fetchDispatchSettings = (components) => f_call(components, '/api/dispatc
 const f_saveDispatchSettings = (components, payload) => f_post(components, '/api/dispatch/settings', payload);
 const f_fetchCliCommands = (components) => f_call(components, '/api/cli/commands');
 const f_fetchLayoutState = (components, payload) => f_post(components, '/api/layout/state', payload);
-// REQ-20261216-004 依赖库本地调试：清单识别（GET，识别结果服务端现算）与开关动作（POST，
-// 与 atb deps debug 同一服务端通道：机制命令成功才落盘 depDebug.deps）。
+// REQ-20261216-004 依赖库本地调试：清单识别（GET，识别结果服务端现算）与统一应用（POST，
+// BUG-20261217-022：提交「打算调试哪些库」的完整表态，服务端用一条 npm 命令带上全部要打开的库，
+// 回读通过才落盘 depDebug.deps）。
 const f_fetchDepDebugList = (components) => f_call(components, '/api/dep-debug/list');
-const f_toggleDepDebug = (components, payload) => f_post(components, '/api/dep-debug/toggle', payload);
+const f_applyDepDebug = (components, payload) => f_post(components, '/api/dep-debug/apply', payload);
 // 上架目标配置读写（REQ-20260929-004 起，服务端 /api/build-publish/config）：REQ-20261201-005
 // 整文件删除 release 域时把设置页分区共用的两个薄壳一并带走，设置页读取/保存悬空
 //（BUG-20261204-005 恢复）——由设置域自持。REQ-20261210-006 起官网配置分区下线，
@@ -360,4 +361,4 @@ function f_createSettingsInteractionActions(components) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_settingsActions = { fetchTaskSettings: f_fetchTaskSettings, saveTaskSettings: f_saveTaskSettings, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCliCommands: f_fetchCliCommands, fetchLayoutState: f_fetchLayoutState, fetchDepDebugList: f_fetchDepDebugList, toggleDepDebug: f_toggleDepDebug, refreshTaskSettingsData: f_refreshTaskSettingsData, saveTaskSettingsFlow: f_saveTaskSettingsFlow, refreshLayoutStateData: f_refreshLayoutStateData, createSettingsInteractionActions: f_createSettingsInteractionActions };
+export const i_settingsActions = { fetchTaskSettings: f_fetchTaskSettings, saveTaskSettings: f_saveTaskSettings, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCliCommands: f_fetchCliCommands, fetchLayoutState: f_fetchLayoutState, fetchDepDebugList: f_fetchDepDebugList, applyDepDebug: f_applyDepDebug, refreshTaskSettingsData: f_refreshTaskSettingsData, saveTaskSettingsFlow: f_saveTaskSettingsFlow, refreshLayoutStateData: f_refreshLayoutStateData, createSettingsInteractionActions: f_createSettingsInteractionActions };

@@ -2506,14 +2506,14 @@ const EN_DYNAMIC = {
   // REQ-20261216-017 清单对比「复制分析提示词」失败反馈：原因 = 服务端生成错误或浏览器
   // 剪贴板写入错误（原文透传不翻译，同「清理记录已解除：◇」口径）
   '✕ 复制失败：◇': '✕ Copy failed: $1',
-  // REQ-20261216-004 设置页「依赖库调试」分区：开关动作成功 / 失败与清单读取失败的带库名、
-  // 带原因拼接句，逐库开关的 aria-label（库名为清单数据，原样透传；静态分区文案见上方 EN 词典）
+  // REQ-20261216-004 设置页「依赖库调试」分区：清单读取失败的带原因拼接句、逐库勾选框的
+  // aria-label（库名为清单数据，原样透传；静态分区文案见上方 EN 词典）
   '调试模式：◇': 'Debug mode: $1',
-  '已开启 ◇ 的调试模式': 'Debug mode enabled for $1',
-  '已关闭 ◇ 的调试模式': 'Debug mode disabled for $1',
-  '打开 ◇ 调试模式失败：◇': 'Failed to enable debug mode for $1: $2',
-  '关闭 ◇ 调试模式失败：◇': 'Failed to disable debug mode for $1: $2',
   '依赖清单读取失败：◇': 'Failed to load dependency list: $1',
+  // BUG-20261217-022「依赖库调试」改为勾选后点「保存」统一应用：保存成功句带本次开启调试的库名
+  // 清单，应用请求失败的兜底句带 HTTP 状态码（保存失败的原因句复用上方「保存失败：◇」）
+  '已保存：◇ 调试模式已开启': 'Saved: debug mode enabled for $1',
+  '应用调试模式请求失败（◇）': 'Failed to apply debug mode ($1)',
   // BUG-20261212-012 确认面板挂起原因归类「非常规文件」类：带路径插值的归类结论整句
   //（路径是 Git 原因数据，原样透传不翻译；处理指引的静态整句见上方 EN 词典）
   '工作区存在无法按内容回带的非常规文件（软链接/目录）：◇': 'Workspace contains a non-regular file (symlink/directory) that cannot be carried back by content: $1',

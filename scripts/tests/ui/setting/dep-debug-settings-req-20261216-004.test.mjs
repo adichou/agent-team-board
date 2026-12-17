@@ -2,7 +2,8 @@
 // 黑盒用例，经 lite 链（i_openSettings → lite-board → atb serve）驱动。覆盖：左栏出现「依赖库调试」
 // 分区与面板默认形态（SC-01）；保存父目录落盘 depDebug 分区并回显（SC-02）；依赖清单识别展示与
 // 开关可用性（SC-03）；服务契约拒绝非法 depDebug 分区（SC-04）；读取缺省与损坏形态回退（SC-05）；
-// 页面开关打开/关闭调试模式走 /api/dep-debug/toggle 且落盘（SC-12，npm 机制命令在命令边界装配替身）。
+// 页面勾选后点「保存」打开/关闭调试模式且落盘（SC-12；BUG-20261217-022 起勾选只改打算、保存经
+// /api/dep-debug/apply 统一应用，npm 机制命令在命令边界装配替身）。
 // 分析阶段登记：实现前（分区、清单接口与保存校验均未实现）以下用例均为有效断言红灯——
 // SC-01～SC-03 / SC-12 红在左栏按钮与面板不存在，SC-04 红在服务端仍忽略未知分区返回 200，
 // SC-05 红在读取不透出 depDebug 分区。等待与断言分离：等待只做可观察完成信号、分区缺失的红灯
@@ -12,6 +13,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import path from 'node:path';
+import fs from 'litenvi-node/lite-fs.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_openSettings } from '../../lib/setting_util.mjs';
@@ -86,15 +89,26 @@ async function f_fetchSettingsApi(f) {
 }
 
 // 私有：装配 npm 命令替身（SC-12 服务端机制命令走同一命令面）——install --no-save <目录> 与
-// 无参数 install 均成功，其余 argv 失败；调用记进账本供命令契约断言。替身不落文件效果：
-// 开关落盘与状态反馈是被测 ATB 的职责，链接态由 CLI 用例（bin/tasks）独立覆盖。
+// 无参数 install 均成功，其余 argv 失败；调用记进账本供命令契约断言。替身按真实 npm 行为落链接
+// 效果（BUG-20261217-022 起服务端保存后回读校验 node_modules 链接态，不落效果会被判为打开失败）：
+// install --no-save 把 node_modules/demo-lib 换成指向该目录的符号链接，无参数 install 换回普通目录。
 function f_installNpm(calls) {
+  const linkPath = `${i_PROJECT_ROOT}/node_modules/demo-lib`;
   mgr.t_defineUserCommand('npm', {
     i_runSync(argv) {
       calls.push({ argv: [...argv] });
       const joined = argv.join(' ');
-      if (/^install --no-save /.test(joined) || joined === 'install') {
+      if (/^install --no-save /.test(joined)) {
+        fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+        fs.rmSync(linkPath, { recursive: true, force: true });
+        fs.symlinkSync(argv[argv.length - 1], linkPath, 'dir');
         return { status: 0, stdout: 'added 1 package\n', stderr: '' };
+      }
+      if (joined === 'install') {
+        fs.rmSync(linkPath, { recursive: true, force: true });
+        fs.mkdirSync(linkPath, { recursive: true });
+        fs.writeFileSync(`${linkPath}/package.json`, JSON.stringify({ name: 'demo-lib', version: '1.0.0' }));
+        return { status: 0, stdout: 'changed 1 package\n', stderr: '' };
       }
       return { status: 1, stdout: '', stderr: '设置页用例世界只装配了 npm install --no-save <目录> 与 npm install\n' };
     },
@@ -255,18 +269,21 @@ test('SC-05 读取缺省与损坏形态回退默认', async function testDepDebu
   assert.deepEqual(corruptSettings.depDebug, { parentDir: '', deps: {} }, `损坏形态应回退缺省，实得：${JSON.stringify(corruptSettings.depDebug)}`);
 });
 
-/** 场景：页面开关打开与关闭调试模式（SC-12）——点击「调试模式：demo-lib」开关走开关动作接口：
- * 打开后完成反馈「已开启」且任务设置落盘 true、机制命令为 npm install --no-save <开发目录>；
- * 关闭后反馈「已关闭」、落盘 false、机制命令为无参数 npm install。实现前红灯：面板与开关不存在。
- * 输入：种子世界（demo-lib 有开发目录）；npm 替身在命令边界装配（服务端机制命令成功）。
- * 操作：进入面板点开开关、等完成反馈，独立观测设置文件与 npm 账本；再点关闭复测。
- * 预期 1：打开后状态文字含「已开启」，设置落盘 deps['demo-lib']=true，恰好一次 npm 且 argv
- * 为 install --no-save /mock/libs/demo-lib。
- * 预期 2：关闭后状态文字含「已关闭」，设置落盘 deps['demo-lib']=false，第二次 npm argv 为
- * 无参数 install。
- * 单号：REQ-20261216-004（SPEC-05 / SPEC-06）
+/** 场景：页面勾选后保存，打开与关闭调试模式（SC-12）——BUG-20261217-022 起勾选框只改打算，
+ * 点「保存」才经统一应用接口执行：勾选 demo-lib 后保存，状态文字含「已保存」、任务设置落盘
+ * true、机制命令为 npm install --no-save <开发目录>；取消勾选再保存，落盘 false、机制命令为无参数
+ * npm install。实现前红灯：面板与开关不存在。
+ * 输入：种子世界（demo-lib 有开发目录）；npm 替身在命令边界装配并按真实 npm 行为落链接效果
+ *（服务端保存后回读校验链接态）。
+ * 操作：进入面板勾选开关（不执行命令）、点保存、等完成反馈，独立观测设置文件与 npm 账本；
+ * 取消勾选再点保存复测。
+ * 预期 1：勾选后 npm 账本为空；保存后状态文字含「已保存」，设置落盘 deps['demo-lib']=true，
+ * 恰好一次 npm 且 argv 为 install --no-save /mock/libs/demo-lib。
+ * 预期 2：取消勾选再保存后状态文字含「已保存」，设置落盘 deps['demo-lib']=false，第二次 npm
+ * argv 为无参数 install。
+ * 单号：REQ-20261216-004（SPEC-05 / SPEC-06）；交互随 BUG-20261217-022 修订
  */
-test('SC-12 页面开关打开与关闭调试模式', async function testDepDebugPanelToggleOnAndOff(t) {
+test('SC-12 页面勾选后保存打开与关闭调试模式', async function testDepDebugPanelToggleOnAndOff(t) {
   // 输入：种子世界开板后装配 npm 替身（服务端机制命令走同一命令面）——用户级命令替身落内存卷
   // /mock/bin，开板的卷复位会清掉先注册的替身，故替身须在 i_openSettings 之后注册。
   const f = await i_openSettings(t, { seed: f_seedWorld() });
@@ -278,18 +295,21 @@ test('SC-12 页面开关打开与关闭调试模式', async function testDepDebu
   const sw = f.page.getByLabel('调试模式：demo-lib');
   assert.equal(await sw.count(), 1, 'demo-lib 行应有调试开关');
 
-  // 预期 1：打开——完成反馈、落盘 true、机制命令契约
-  await sw.click();
-  await f_waitStatus(f, '已开启');
+  // 预期 1：勾选只改打算、保存才执行——完成反馈、落盘 true、机制命令契约
+  await sw.check();
+  assert.deepEqual(npmCalls, [], `勾选不应执行 npm，实得：${JSON.stringify(npmCalls)}`);
+  await f.page.locator('#depSave').click();
+  await f_waitStatus(f, '已保存');
   let file = JSON.parse(f.environment.fs.readTextFile(f_SETTINGS_FILE));
-  assert.equal(file.depDebug.deps['demo-lib'], true, `打开后开关应落盘 true，实得：${JSON.stringify(file.depDebug)}`);
-  assert.equal(npmCalls.length, 1, `打开应恰好一次 npm 调用，实际：${JSON.stringify(npmCalls)}`);
+  assert.equal(file.depDebug.deps['demo-lib'], true, `保存后开关应落盘 true，实得：${JSON.stringify(file.depDebug)}`);
+  assert.equal(npmCalls.length, 1, `保存应恰好一次 npm 调用，实际：${JSON.stringify(npmCalls)}`);
   assert.match(npmCalls[0].argv.join(' '), /^install --no-save/, `应执行 npm install --no-save，实得：${JSON.stringify(npmCalls[0].argv)}`);
   assert.ok(npmCalls[0].argv.includes('/mock/libs/demo-lib'), `应把开发目录传给 npm，实得：${JSON.stringify(npmCalls[0].argv)}`);
 
-  // 预期 2：关闭——完成反馈、落盘 false、恢复命令契约
-  await sw.click();
-  await f_waitStatus(f, '已关闭');
+  // 预期 2：取消勾选再保存——完成反馈、落盘 false、恢复命令契约
+  await sw.uncheck();
+  await f.page.locator('#depSave').click();
+  await f_waitStatus(f, '已保存');
   file = JSON.parse(f.environment.fs.readTextFile(f_SETTINGS_FILE));
   assert.equal(file.depDebug.deps['demo-lib'], false, `关闭后开关应落盘 false，实得：${JSON.stringify(file.depDebug)}`);
   assert.equal(npmCalls.length, 2, `关闭应恰好第二次 npm 调用，实际：${JSON.stringify(npmCalls)}`);
