@@ -41,8 +41,23 @@ ok 1 - SC-06 已提交的子目录文档、SKILL 文档与配置随收口 doc �
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T20:56:33.758Z · /Users/adichou/Documents/src/agent-team-board · 9851227a34593670ccb2b42439a5737997a46897 · `node --test --test-name-pattern ^(?:SC-01 业务项目工作区内持锁合规提交根目录文档放行|SC-02 工作区内子目录文档与 SKILL 文档按位置放行|SC-03 工作区内配置文件放行、疑似密钥文件强制排除|SC-04 业务项目主仓文档合规提交放行|SC-05 拦截提示写明文档与配置的提交通道)$ scripts/tests/bin/agent/board-cred-doc-guard-bug-20261217-023.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 业务项目工作区内持锁合规提交根目录文档放行
+ok 2 - SC-02 工作区内子目录文档与 SKILL 文档按位置放行
+ok 3 - SC-03 工作区内配置文件放行、疑似密钥文件强制排除
+ok 4 - SC-04 业务项目主仓文档合规提交放行
+ok 5 - SC-05 拦截提示写明文档与配置的提交通道
+````
+
+- 2026-12-17T20:56:34.258Z · /Users/adichou/Documents/src/agent-team-board · 9851227a34593670ccb2b42439a5737997a46897 · `node --test --test-name-pattern ^(?:SC-06 已提交的子目录文档、SKILL 文档与配置随收口 doc 组进 dev)$ scripts/tests/bin/tasks/doc-config-closeout-bug-20261217-023.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06 已提交的子目录文档、SKILL 文档与配置随收口 doc 组进 dev
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-023/1797540904546-36e3ad99`。
