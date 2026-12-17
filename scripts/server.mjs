@@ -161,6 +161,35 @@ function f_sendJson(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+// REQ-20261218-001 SPEC-03：项目技术栈识别（每次现算、不落盘，沿用既有口径）——项目根有
+// package.json 认 node；其 dependencies / devDependencies 声明 typescript 认 typescript；有
+// Package.swift 或 *.xcodeproj / *.xcworkspace 认 swift。清单损坏 / 目录不可读按未识别处理，
+// 不在识别层放大故障；供设置读取接口随设置返回，界面按结果决定「测试运行器」显示哪些配置项。
+function f_detectTaskStacks(projectRoot) {
+  const stacks = [];
+  let pkg = null;
+  try {
+    pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
+  } catch {
+    pkg = null; // 无清单或损坏：不识别 node / typescript
+  }
+  if (pkg && typeof pkg === 'object' && !Array.isArray(pkg)) {
+    stacks.push('node');
+    const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+    if (Object.hasOwn(deps, 'typescript')) stacks.push('typescript');
+  }
+  let hasSwift = false;
+  try {
+    hasSwift = fs.existsSync(path.join(projectRoot, 'Package.swift'))
+      || fs.readdirSync(projectRoot).some((name) => /\.(xcodeproj|xcworkspace)$/.test(name));
+  } catch (e) {
+    // 目录不可读：不识别 swift，不在识别层放大故障（留痕后按未识别处理）
+    console.warn(`技术栈识别读取项目目录失败（按未识别 swift 处理）：${e.message}`);
+  }
+  if (hasSwift) stacks.push('swift');
+  return stacks;
+}
+
 // ---------- BUG-20260907-005：/api/* 跨站防护（CSRF / DNS rebinding） ----------
 // 本服务绑定回环地址、无鉴权，承担人工专属状态流转（accepted/done/驳回），必须确保
 // 请求只能来自同源看板页面或本机非浏览器客户端（curl / Electron 探活等，不带 Origin/Referer）。
@@ -2648,9 +2677,9 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
         // REQ-20261110-002：只跑本单涉及用例——确认闭环现算的测试文件列表经 testFiles 透传
         // （执行器按文件类型分组选运行器；无涉及用例时执行器自行 skipped）
         testFiles,
-        // REQ-20261203-001：Python 运行命令取项目任务设置声明（缺省 python3）；
-        // REQ-20261216-009：TypeScript 测试命令取项目任务设置声明（留空跟随清单 tsx 推断）
-        pythonCommand: i_loadTaskSettings(dataDir).testing.pythonCommand,
+        // REQ-20261216-009：TypeScript 测试命令取项目任务设置声明（留空跟随清单 tsx 推断）；
+        // REQ-20261218-001 起 Python 运行命令配置随 Python 运行器下线移除（.py 按「没有对应
+        // 运行器」跳过）
         tsTestCommand: i_loadTaskSettings(dataDir).testing.tsTestCommand,
       });
       const onStage = (stage) => touch({ stage });
@@ -3292,8 +3321,11 @@ async function f_handleApi(req, res, u, pathname) {
     const settings = i_loadTaskSettings(dataDir);
     // REQ-20261214-004：读取带出 V1/V2 模式分区——人工指定值 enabled 之外补当前生效模式 mode
     // 与来源 source（清单推导现算，不落盘）；读取不产生任何代办创建
+    // REQ-20261218-001 SPEC-03：响应顶层带技术栈识别结果 stacks（现算不落盘，取值 'node' /
+    // 'typescript' / 'swift'）——设置页「测试运行器」分区按识别结果决定显示哪些配置项
     return f_sendJson(res, 200, {
       settings: { ...settings, litenvi: i_litenviPartitionView(root, settings.litenvi.enabled) },
+      stacks: f_detectTaskStacks(root),
     });
   }
   if (req.method === 'POST' && pathname === '/api/tasks/settings') {
@@ -3305,8 +3337,8 @@ async function f_handleApi(req, res, u, pathname) {
     // 依赖）——省略时保留既有值，enabled 非布尔且非 null 时由保存层整体拒绝（不产生半截配置）。
     const settings = i_saveTaskSettings(dataDir, {
       refine: body.refine ?? undefined,
-      // REQ-20261203-001：测试运行器分区（声明测试目录 / Swift target / scheme / destination /
-      // Python 命令）——省略时保留既有值，非法值由保存层整体拒绝
+      // REQ-20261203-001：测试运行器分区（声明测试目录 / Swift target / TypeScript 测试命令；
+      // scheme / destination 等隐藏字段省略时保留既有值，非法值由保存层整体拒绝）
       testing: body.testing ?? undefined,
       // REQ-20261210-013：定时发布分区（enabled + intervalWeeks 1～4 周）——省略时保留既有值，
       // 非法值由保存层整体拒绝（不产生半截配置，既有分区不受影响——SC-11）

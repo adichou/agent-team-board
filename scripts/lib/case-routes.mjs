@@ -19,18 +19,6 @@ import { i_runCoverage } from './case-coverage.mjs';
 import { i_runDevChanges } from './case-dev-changes.mjs';
 import { i_worktreeView } from './worktree.mjs';
 
-// 私有：项目声明的 Python 运行命令（任务设置 testing.pythonCommand；设置不可读回缺省 python3）。
-function f_projectPythonCommand(root) {
-  try {
-    const dataDir = i_dataDirFrom(root);
-    if (!dataDir) return 'python3';
-    const cmd = i_loadTaskSettings(dataDir).testing.pythonCommand;
-    return typeof cmd === 'string' && cmd.trim() ? cmd.trim() : 'python3';
-  } catch {
-    return 'python3';
-  }
-}
-
 // 私有：任务设置 testing 分区的 Swift 目标推导声明（testDirs / swiftTargets，BUG-20261215-018
 // 用例运行入口与合回验证同一读取口径）；设置不可读回空数组（目标推导沿缺省约定退化）。
 function f_projectSwiftTesting(root) {
@@ -131,11 +119,11 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
         root,
         path: body.path,
         method: body.method,
-        // REQ-20261203-001：显式「运行整个文件」操作按文件类型选运行器；Python 命令取项目声明；
+        // REQ-20261203-001：显式「运行整个文件」操作按文件类型选运行器；REQ-20261218-001 起
+        // Python 命令配置随 Python 运行器下线移除（.py 由运行入口按「没有对应运行器」拒绝）；
         // Swift 目标推导声明取任务设置 testing 分区（BUG-20261215-018）；REQ-20261216-009：
         // TypeScript 运行器声明取任务设置 testing 分区（单跑与合回验证 / 确认复验同源）
         wholeFile: body.wholeFile === true,
-        pythonCommand: f_projectPythonCommand(root),
         tsTestCommand: f_projectTsTestCommand(root),
         ...f_projectSwiftTesting(root),
       });

@@ -859,9 +859,10 @@ const EN = {
   '自动推断不出测试位置时，按此处声明执行。': 'When test locations cannot be inferred automatically, the declarations below apply.',
   '测试目录（每行一个仓库根相对路径）': 'Test directories (one repo-relative path per line)',
   'Swift target（可选，逗号分隔）': 'Swift targets (optional, comma-separated)',
-  'scheme（可选）': 'Scheme (optional)',
-  'destination（可选）': 'Destination (optional)',
-  'Python 命令': 'Python command',
+  // REQ-20261218-001：Python 命令配置随 Python 运行器下线移除，scheme / destination（无读取
+  // 方）不再显示——三者文案词条一并清理；技术栈提示行按识别结果二选一（带栈名的列举为
+  // 技术栈标识，不翻译）
+  '未识别到技术栈，其他配置项不适用': 'No tech stack detected; other options do not apply',
   // REQ-20261216-009 测试运行器分区新增 TypeScript 测试命令字段与推断说明
   'TypeScript 测试命令（可选）': 'TypeScript test command (optional)',
   '留空按项目清单推断（声明 tsx 时为 node --import tsx --test）；缺 tsx 时用例按无法运行处理并提示排查': 'Leave empty to infer from the project manifest (node --import tsx --test when tsx is declared); without tsx, TypeScript cases are reported as not runnable with troubleshooting hints',

@@ -36,12 +36,11 @@ function f_unescapeTapName(text) {
   return out;
 }
 
-// REQ-20261203-001 单用例运行入口按文件类型选择运行器：普通 Python 脚本无法精确选中单个
-// 用例，点单用例（不带 wholeFile）时返回明确失败提示且不执行任何命令、不自动跑整文件；
-// 显式 wholeFile: true（「运行整个文件」操作）按文件类型选运行器整文件执行——`.py` 用声明的
-// Python 命令（deps.pythonCommand，缺省 python3）运行整个文件并据实判定（退出码 0 为通过，
-// 不带 JS 的 --test-name-pattern 过滤参数）；JS 用例维持原有精确单用例运行（wholeFile 不改变
-// JS 口径，精确运行严格优于整文件）。Swift 用例（BUG-20261215-018）复用合回验证既有装配：
+// REQ-20261203-001 单用例运行入口按文件类型选择运行器：JS 用例维持精确单用例运行（wholeFile
+// 不改变 JS 口径，精确运行严格优于整文件）。
+// REQ-20261218-001：Python 运行器随「删除 Python 命令配置」下线——`.py` 文件（单用例与整文件
+// 两种入口）一律返回「没有对应运行器」明确提示，不执行任何命令。
+// Swift 用例（BUG-20261215-018）复用合回验证既有装配：
 // 单跑先经引用解析定位方法（失败不执行命令），按目标推导与字面量实参执行 swift test --filter；
 // 整文件跑按文件枚举全部测试方法逐方法一条命令。
 // REQ-20261216-009 TypeScript 用例（.ts）：经引用解析定位具名用例（解析装配与 JS 同源），
@@ -58,11 +57,7 @@ export async function i_runCase({ root, path: rel, method, wholeFile = false }, 
   const ext = path.extname(abs).toLowerCase();
   const started = Date.now();
   if (ext === '.py') {
-    if (!wholeFile) {
-      return { ok: false, phase: 'resolve', error: '此脚本不支持单用例运行：Python 脚本无法精确选中单个用例，请使用「运行整个文件」' };
-    }
-    const pythonCommand = typeof deps.pythonCommand === 'string' && deps.pythonCommand.trim() ? deps.pythonCommand.trim() : 'python3';
-    return await f_runWholeFile({ root, abs, command: pythonCommand, args: [abs], timeoutMs, timers, spawnFn, started, method });
+    return { ok: false, phase: 'runner', error: `没有对应运行器：Python 运行器已下线，不执行 .py 文件（${rel}）` };
   }
   if (ext === '.swift') {
     return await f_runSwiftCase({
@@ -130,44 +125,6 @@ function f_spawnNodeTest({ root, command, baseArgs, target, caseName, pattern, t
 
 function f_result({ passed, exitCode = null, signal = null, caseName, pattern, command, stdout = '', stderr = '', started, timedOut = false, spawnError }) {
   return { ok: true, passed, exitCode, signal, caseName, pattern, command, stdout, stderr, durationMs: Date.now() - started, timedOut, spawnError };
-}
-
-// 私有：整文件运行（REQ-20261203-001 wholeFile 形态）：按文件类型选定的运行器整文件执行，
-// passed 只看退出码（整文件没有单用例 TAP 顶层匹配语义），超时按同口径终止并判不通过。
-function f_runWholeFile({ root, abs, command, args, timeoutMs, timers, spawnFn, started, method }) {
-  const commandText = [command, ...args].join(' ');
-  return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let timedOut = false;
-    let spawnError = null;
-    let exitCode = null;
-    let signal = null;
-    let done = false;
-    let child;
-    try {
-      child = spawnFn(command, args, { cwd: root, env: f_childEnv() });
-    } catch (e) {
-      resolve(f_result({ passed: false, caseName: method, pattern: null, command: commandText, started, spawnError: f_errText(e) }));
-      return;
-    }
-    const timer = timers.set(() => {
-      timedOut = true;
-      try { child.kill('SIGKILL'); } catch (error) { console.warn(`超时终止发送失败（忽略）：${error.message}`); }
-      finish();
-    }, timeoutMs);
-    const finish = () => {
-      if (done) return;
-      done = true;
-      timers.clear(timer);
-      const passed = exitCode === 0 && spawnError == null && !timedOut;
-      resolve(f_result({ passed, exitCode, signal, caseName: method, pattern: null, command: commandText, stdout, stderr, started, timedOut, spawnError }));
-    };
-    if (child.stdout && typeof child.stdout.on === 'function') child.stdout.on('data', (c) => { stdout += String(c); });
-    if (child.stderr && typeof child.stderr.on === 'function') child.stderr.on('data', (c) => { stderr += String(c); });
-    child.on('error', (e) => { spawnError = f_errText(e); finish(); });
-    child.on('close', (code, sig) => { exitCode = code; signal = sig; finish(); });
-  });
 }
 
 // 私有：Swift 用例运行（BUG-20261215-018，装配与合回验证 REQ-20261215-002 同源，不新造第二套

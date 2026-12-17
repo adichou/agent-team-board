@@ -7673,38 +7673,41 @@ function f_litenviModeSettingsHtml() {
     </section>`;
 }
 
-// REQ-20261203-001 「测试运行器」分区块（与批量任务分区并列）：项目声明的测试目录、可选的
-// Swift target / scheme / destination 与 Python 命令；REQ-20261216-009 起另有可选的 TypeScript
-// 测试命令（留空跟随项目清单 tsx 推断）。自动推断不出测试位置时复验按此声明执行；
-// 字段值取任务设置 testing 分区（服务端恒回归一形态，缺省 Python 命令为 python3）。
+// REQ-20261203-001 「测试运行器」分区块（与批量任务分区并列）：项目声明的测试目录等；
+// REQ-20261216-009 起另有可选的 TypeScript 测试命令（留空跟随项目清单 tsx 推断）。
+// REQ-20261218-001：分区按识别到的技术栈显示配置项——测试目录对所有项目显示；识别到 Swift
+// 显示 Swift target；识别到 TypeScript 显示 TypeScript 测试命令；scheme / destination（无读取
+// 方）与 Python 命令（已下线）在任何项目下都不渲染。识别结果取设置读取接口返回的 stacks
+//（现算不落盘）；一个栈都没有时只显示测试目录并提示「未识别到技术栈，其他配置项不适用」。
 function f_testRunnerSettingsHtml() {
   const t = (state.tasks.settings && state.tasks.settings.testing) || {};
+  const stacks = Array.isArray(state.tasks.stacks) ? state.tasks.stacks : [];
   const dirs = Array.isArray(t.testDirs) ? t.testDirs.join('\n') : '';
   const targets = Array.isArray(t.swiftTargets) ? t.swiftTargets.join(', ') : '';
   const val = (key, fallback = '') => (typeof t[key] === 'string' && t[key] ? f_esc(t[key]) : fallback);
+  const showSwift = stacks.includes('swift');
+  const showTs = stacks.includes('typescript');
+  const stackLabelOf = { node: 'Node', typescript: 'TypeScript', swift: 'Swift' };
+  const stackHint = stacks.length
+    ? `已识别技术栈：${stacks.map((s) => stackLabelOf[s] || s).join('、')}`
+    : '未识别到技术栈，其他配置项不适用';
   return `
     <section class="cx-config task-settings test-runner-settings" aria-label="测试运行器">
       <h3 style="margin:0 0 4px">测试运行器</h3>
       <p class="muted small" style="margin:2px 0 8px">自动推断不出测试位置时，按此处声明执行。</p>
+      <p class="muted small" id="trtStackHint" style="margin:2px 0 8px">${f_esc(stackHint)}</p>
       <label class="field">测试目录（每行一个仓库根相对路径）
         <textarea id="trtDirs" rows="3" placeholder="Tests/AppTests">${f_esc(dirs)}</textarea>
       </label>
+      ${showSwift ? `
       <label class="field">Swift target（可选，逗号分隔）
         <input id="trtSwiftTargets" value="${f_esc(targets)}" placeholder="AppTests" autocomplete="off" spellcheck="false">
-      </label>
-      <label class="field">scheme（可选）
-        <input id="trtScheme" value="${val('scheme')}" placeholder="CamMediaMan" autocomplete="off" spellcheck="false">
-      </label>
-      <label class="field">destination（可选）
-        <input id="trtDestination" value="${val('destination')}" placeholder="platform=iOS Simulator,name=iPhone 16" autocomplete="off" spellcheck="false">
-      </label>
-      <label class="field">Python 命令
-        <input id="trtPython" value="${val('pythonCommand', 'python3')}" placeholder="python3" autocomplete="off" spellcheck="false">
-      </label>
+      </label>` : ''}
+      ${showTs ? `
       <label class="field">TypeScript 测试命令（可选）
         <input id="trtTsTestCommand" value="${val('tsTestCommand')}" placeholder="node --import tsx --test" autocomplete="off" spellcheck="false">
         <span class="muted small">留空按项目清单推断（声明 tsx 时为 node --import tsx --test）；缺 tsx 时用例按无法运行处理并提示排查</span>
-      </label>
+      </label>` : ''}
       <div class="dep-toolbar">
         <button type="button" class="btn primary" id="trtSave">保存</button>
         <span class="muted small" id="trtStatus" role="status">已加载设置</span>
@@ -8199,19 +8202,23 @@ function f_bindSettingsView(view) {
     },
     (text) => { if (tsStatus) tsStatus.textContent = text; }, (busy) => { tsSave.disabled = busy; tsSave.textContent = busy ? '保存中…' : '保存'; }));
   // REQ-20261203-001 「测试运行器」分区：编辑未保存提示 + 保存（testing 分区局部提交，失败保留输入可重试）
+  // REQ-20261218-001：只提交当前显示的字段——scheme / destination 等隐藏字段不提交，其已保存
+  // 的值由服务端合并保存原样保留；Python 命令字段随运行器下线移除。
   const trtStatus = view.querySelector('#trtStatus'), trtSave = view.querySelector('#trtSave');
-  for (const id of ['#trtDirs', '#trtSwiftTargets', '#trtScheme', '#trtDestination', '#trtPython', '#trtTsTestCommand']) {
+  for (const id of ['#trtDirs', '#trtSwiftTargets', '#trtTsTestCommand']) {
     view.querySelector(id)?.addEventListener('input', () => { if (trtStatus) trtStatus.textContent = '有未保存的更改'; });
   }
   trtSave?.addEventListener('click', async () => {
     const testing = {
       testDirs: (view.querySelector('#trtDirs')?.value || '').split('\n').map((s) => s.trim()).filter(Boolean),
-      swiftTargets: (view.querySelector('#trtSwiftTargets')?.value || '').split(',').map((s) => s.trim()).filter(Boolean),
-      scheme: (view.querySelector('#trtScheme')?.value || '').trim(),
-      destination: (view.querySelector('#trtDestination')?.value || '').trim(),
-      pythonCommand: (view.querySelector('#trtPython')?.value || '').trim() || 'python3',
+      // Swift target / TypeScript 测试命令仅在识别到对应技术栈时显示并提交（缺省保値语义不受影响）
+      ...(view.querySelector('#trtSwiftTargets') ? {
+        swiftTargets: (view.querySelector('#trtSwiftTargets')?.value || '').split(',').map((s) => s.trim()).filter(Boolean),
+      } : {}),
       // REQ-20261216-009：TypeScript 测试命令（可选），留空保存即清除声明、跟随清单推断
-      tsTestCommand: (view.querySelector('#trtTsTestCommand')?.value || '').trim(),
+      ...(view.querySelector('#trtTsTestCommand') ? {
+        tsTestCommand: (view.querySelector('#trtTsTestCommand')?.value || '').trim(),
+      } : {}),
     };
     trtSave.disabled = true;
     trtSave.textContent = '保存中…';

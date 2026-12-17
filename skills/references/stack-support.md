@@ -30,7 +30,7 @@ V1 / V2 的判定在 `scripts/lib/litenvi-policy.mjs`：人工指定值（任务
 
 第②层的两个入口：
 
-- **确认复验**（待人工确认时重新核验、确认并继续）：`scripts/lib/confirm-store.mjs` 按扩展名给本单涉及文件选运行器——`.js/.mjs/.cjs` 用 `node --test`，`.py` 用声明的 Python 命令，`.swift` 在 SwiftPM 工程用 `swift test --filter <目标>`；测试范围内没有对应运行器的文件跳过并说明，不冒充执行。
+- **确认复验**（待人工确认时重新核验、确认并继续）：`scripts/lib/confirm-store.mjs` 按扩展名给本单涉及文件选运行器——`.js/.mjs/.cjs` 用 `node --test`，`.ts` 按 ts-cases 装配用 TypeScript 测试命令，`.swift` 在 SwiftPM 工程用 `swift test --filter <目标>`；Python 运行器已随 REQ-20261218-001 下线，`.py` 文件不执行，与测试范围内没有对应运行器的文件一样跳过并说明，不冒充执行。
 - **合回前验证与合回后复验**：`scripts/lib/worktree-verification.mjs` 按围栏语言分流——JS 用例 `node --test --test-name-pattern`，Swift 用例 `swift test --filter` 且输出里没确认到方法执行就判零匹配失败；lint 只在有 `package.json` 且配置了 `lint` 脚本时跑（`npm run lint`）。
 
 第③层在第②层之上补齐分析侧与全量：红灯核验（`refine-verification.mjs`）、用例登记检查（`case-registration.mjs`）、规格映射（`refine-spec-mapping.mjs`）、批次全量验证（`batch.mjs`）。各环节做什么见第二节清单。
@@ -63,7 +63,7 @@ V1 / V2 的判定在 `scripts/lib/litenvi-policy.mjs`：人工指定值（任务
 | `scripts/lib/commit-store.mjs` | 测试文件判定 `i_isTestPath`：`scripts/tests/` 前缀，或任务设置 `testing.testDirs` 声明目录。收口分组按它分 test / 业务组——测试放在其他目录会静默不算测试文件。新语言项目要靠 `testDirs` 声明或扩判定 |
 | `scripts/lib/batch.mjs` | 全量命令选择 `f_fulltestCommandOf`：有 `Package.swift` 的 SwiftPM 项目走 swift 命令（清单声明 atb-lintest 插件的用 `swift package --disable-sandbox atb-lintest`，普通包用 `swift test`），**其余项目一律 `npm test`**——Java / Go 项目会直接报错。失败重跑只对 npm 命令的 TAP 输出发起，swift 命令的输出不是 TAP、不重跑。增栈要扩命令选择表与输出解析 |
 | `scripts/lib/confirm-store.mjs` | 用例行识别有四种：node:test 的 TAP（`ok N - 名称`）、Python unittest（`用例名 ... ok`）、xcodebuild（`Test Case '…' passed`）、swift test（`✔ / ✘ 用例名`）。运行器分组见第②层。增栈要加本语言的结果行识别，否则进度恒为 0、失败没有用例名 |
-| `scripts/lib/task-settings.mjs` | `testing` 分区字段：`testDirs`（测试目录）、`swiftTargets`（Swift 测试 target）、`scheme` / `destination`（为 xcodebuild 预留，目前**没有任何读取方**）、`pythonCommand`。皮下 TDD / MEIT 的技术栈白名单 `MEIT_STACKS` 只有 `'node-js'`，其他栈开启时报错拒绝。增栈时补声明字段、扩白名单 |
+| `scripts/lib/task-settings.mjs` | `testing` 分区字段：`testDirs`（测试目录）、`swiftTargets`（Swift 测试 target）、`tsTestCommand`（TypeScript 测试命令）；`scheme` / `destination`（为 xcodebuild 预留，目前**没有任何读取方**，界面不显示、已保存的值保留）。Python 命令配置（`pythonCommand`）与 Python 运行器已随 REQ-20261218-001 下线。皮下 TDD / MEIT 的技术栈白名单 `MEIT_STACKS` 只有 `'node-js'`，其他栈开启时报错拒绝。增栈时补声明字段、扩白名单 |
 | `scripts/web/i18n.js` | 新语言带来的界面文案（运行器名、报错提示等）必须中英双语同步（根 `AGENTS.md` 质量基线的中英同步要求，由一次界面文案只改了一侧语言的缺陷确立，单号见仓库侧条目文档） |
 | 关联：基线与用例保护 | 基线留存 `scripts/lib/test-baseline.mjs` 只留 `scripts/tests/`；已确认用例保护 `scripts/lib/case-protection.mjs` 只解析 JS 的 `test()/it()`。不扩的话，新语言已确认用例**不受保护**（改了也不拦），这是静默不保护，接入时要一并考虑 |
 

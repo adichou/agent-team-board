@@ -30,7 +30,6 @@ import { i_confirmScopeForRun, i_itemTouchedPaths, i_pathStates, i_saveManualRun
 import { i_clearStaleIndexLock, i_isIndexLockConflict, i_probeIndexLock } from './git-index-lock.mjs';
 import { i_mergeBackAsync, i_readWorktree } from './worktree.mjs';
 import { i_declaredTestDirs, i_isTestPath } from './commit-store.mjs';
-import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_tsTestRunnerOf } from './ts-cases.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 // REQ-20261216-012 SPEC-04：待人工确认的重新核验按受检目录的 Swift 执行模式路由运行器——
@@ -294,24 +293,23 @@ function f_createTestCaseTracker(onTestCase) {
 // REQ-20261110-002：新增 testFiles——调用方算出的本单涉及文件（仓库根相对路径）。
 // REQ-20261203-001：按文件类型分组选运行器——测试范围（scripts/tests/ 前缀或任务设置
 // testing.testDirs 声明目录）内的 `.mjs`/`.js`/`.cjs` 直连 `node --test <文件…>`（现状不变）；
-// `.py` 用声明的 Python 命令逐文件执行（默认 python3）；`.swift` 在 SwiftPM 工程
+// `.swift` 在 SwiftPM 工程
 //（根目录有 Package.swift 且可从路径推断 Tests/<目标名>）用 `swift test --filter <目标>`，
 // 推断不出时按「跳过并说明」处理。REQ-20261216-009：`.ts` 文件按 ts-cases 唯一装配推导
 // TypeScript 运行器（tsTestCommand 显式声明优先、清单声明 tsx 按默认形态），整组一条
 // `<命令> <加载器实参> --test <文件…>` 在项目根执行，用例进度沿用 TAP 识别；缺加载器时
 // 按无法运行据实记录（原因点名 tsx 与受影响文件），不静默跳过、不伪装通过。
-// 测试范围外的本单涉及文件（如 .sh 脚本、文档）不执行、
-// 以 skippedFiles 列出文件与原因（不判失败、也不隐瞒）；没有任何可运行组时整单按 skipped
+// REQ-20261218-001：Python 运行器随「删除 Python 命令配置」下线——`.py` 文件不再执行，与
+// 测试范围外的本单涉及文件（如 .sh 脚本、文档）一样按「没有对应运行器」跳过并以 skippedFiles
+// 列出文件与原因（不判失败、也不隐瞒）；没有任何可运行组时整单按 skipped
 // 跳过（原因口径不变）。各组依序执行，每组记录实际命令；任一组失败即停，结果对象的
 // cmd / exitCode / ok / tail / skipped 结构对调用方保持兼容，组级明细在 groups / skippedFiles。
-export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn, onTestCase, testFiles, pythonCommand = 'python3', tsTestCommand = '' } = {}) {
+export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn, onTestCase, testFiles, tsTestCommand = '' } = {}) {
   const files = [...new Set((Array.isArray(testFiles) ? testFiles : []).filter((file) => typeof file === 'string' && file))];
-  const py = typeof pythonCommand === 'string' && pythonCommand.trim() ? pythonCommand.trim() : 'python3';
-  const { js, tsFiles, tsRunner, pyFiles, swiftFiles, skipped } = f_groupRunnerFiles(projectRoot, files, tsTestCommand);
+  const { js, tsFiles, tsRunner, swiftFiles, skipped } = f_groupRunnerFiles(projectRoot, files, tsTestCommand);
   const runs = [];
   if (js.length) runs.push({ runner: 'node', command: 'node', argv: ['--test', ...js], cmd: `node --test ${js.join(' ')}` });
   for (const item of f_tsRuns(tsFiles, tsRunner)) runs.push(item);
-  for (const file of pyFiles) runs.push({ runner: py, command: py, argv: [file], cmd: `${py} ${file}` });
   for (const item of f_swiftRuns(projectRoot, swiftFiles, skipped)) runs.push(item);
   if (!runs.length) {
     return Promise.resolve({
@@ -349,16 +347,16 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
   })();
 }
 
-// 内部：包内协作——本单涉及文件按运行器分组（REQ-20261203-001；REQ-20261216-009 起 .ts 单列）。
+// 内部：包内协作——本单涉及文件按运行器分组（REQ-20261203-001；REQ-20261216-009 起 .ts 单列，
+// REQ-20261218-001 起 python 组移除——.py 与范围外文件一样按「没有对应运行器」跳过）。
 // 测试范围（i_isTestPath：scripts/tests/ 前缀或项目声明 testDirs）内按扩展名分 node /
-// typescript / python / swift 四组；.ts 组的运行器按 ts-cases 唯一装配推导（显式声明优先，
+// typescript / swift 三组；.ts 组的运行器按 ts-cases 唯一装配推导（显式声明优先，
 // 清单 tsx 推断次之），推导不可用时该组文件逐个以「无法运行」原因记入 skipped（点名 tsx 与
-// 文件），不产生命令组；范围外的文件（文档、.sh 脚本等）不执行，逐个带原因记入 skipped。
+// 文件），不产生命令组；范围外的文件（文档、.sh 脚本等）与 .py 文件不执行，逐个带原因记入 skipped。
 function f_groupRunnerFiles(projectRoot, files, tsTestCommand = '') {
   const testDirs = i_declaredTestDirs(projectRoot);
   const js = [];
   const tsFiles = [];
-  const pyFiles = [];
   const swiftFiles = [];
   const skipped = [];
   for (const p of files) {
@@ -369,7 +367,6 @@ function f_groupRunnerFiles(projectRoot, files, tsTestCommand = '') {
     const ext = path.extname(p).toLowerCase();
     if (['.js', '.mjs', '.cjs'].includes(ext)) js.push(p);
     else if (ext === '.ts') tsFiles.push(p);
-    else if (ext === '.py') pyFiles.push(p);
     else if (ext === '.swift') swiftFiles.push(p);
     else skipped.push({ path: p, reason: `跳过：测试范围内的 ${ext || '无扩展名'} 文件没有对应运行器` });
   }
@@ -382,7 +379,7 @@ function f_groupRunnerFiles(projectRoot, files, tsTestCommand = '') {
       tsFiles.length = 0;
     }
   }
-  return { js, tsFiles, tsRunner, pyFiles, swiftFiles, skipped };
+  return { js, tsFiles, tsRunner, swiftFiles, skipped };
 }
 
 // 私有：TypeScript 用例组的运行命令（REQ-20261216-009）：整组一条
@@ -574,16 +571,6 @@ function f_testFailReason(test) {
   return `测试未通过（${test.cmd} 退出码 ${test.exitCode}）${detail}：提交后内容验证失败`;
 }
 
-// 私有：项目声明的 Python 命令（任务设置 testing.pythonCommand，缺省 python3）。
-function f_declaredPythonCommand(dataDir) {
-  try {
-    const cmd = i_loadTaskSettings(dataDir).testing.pythonCommand;
-    return typeof cmd === 'string' && cmd.trim() ? cmd.trim() : 'python3';
-  } catch {
-    return 'python3';
-  }
-}
-
 // 重新核验（人工入口，幂等可重试）：重算候选范围 + 可选跑测试；结果落账本与卡片。
 // 「人工已在终端补交」在此被识别：剩余路径为空且 git 历史含本单号提交即核验通过方向。
 // BUG-20260915-003：重新核验 = 人工重新核对——指纹基线刷新为当前候选内容，其后的确认
@@ -611,7 +598,7 @@ export async function i_verifyCommitConfirm(dataDir, itemId, { projectRoot, runT
   if (scope && !paths.length && runTests) {
     emit('test');
     const testFiles = f_involvedTestFiles(root, rec, scope, null);
-    test = await (testRunner ? testRunner(root, testFiles) : i_runProjectTestsAsync(root, { testFiles, pythonCommand: f_declaredPythonCommand(dataDir) }));
+    test = await (testRunner ? testRunner(root, testFiles) : i_runProjectTestsAsync(root, { testFiles }));
     if (!test.skipped && !test.ok) {
       reasons.push(f_testFailReason(test));
     }
@@ -820,7 +807,7 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
       emit('test');
       // REQ-20261110-002：授权补交之后才算涉及用例——补交提交的消息含单号，其测试文件经 git 历史路并入
       const testFiles = f_involvedTestFiles(root, rec, after, includeSet);
-      test = await (testRunner ? testRunner(root, testFiles) : i_runProjectTestsAsync(root, { testFiles, pythonCommand: f_declaredPythonCommand(dataDir) }));
+      test = await (testRunner ? testRunner(root, testFiles) : i_runProjectTestsAsync(root, { testFiles }));
       if (!test.skipped && !test.ok) {
         reasons.push(f_testFailReason(test));
       }

@@ -289,16 +289,19 @@ const f_cloneDevelopmentTesting = (dt) => JSON.parse(JSON.stringify(dt));
 
 // REQ-20261203-001 测试运行器分区（testing）：自动推断不出测试位置时，按项目声明执行复验。
 //   testing: { testDirs: ['Tests/AppTests', ...],          // 测试目录（仓库根相对路径，收口分组与复验范围共用）
-//              swiftTargets: ['AppTests', ...],            // Swift 测试 target（数组）
-//              scheme: '', destination: '', pythonCommand: 'python3' }
+//              swiftTargets: ['AppTests', ...],            // Swift 测试 target（数组） }
 // REQ-20261216-009：tsTestCommand（TypeScript 测试命令，字符串，如 `node --import tsx --test`）——
 // .ts 用例运行器的显式声明，优先于清单推断（package.json 声明 tsx → 默认形态）；留空 = 清除声明、
 // 跟随推断。
-const TESTING_FIELD_MAX = { scheme: 120, destination: 200, pythonCommand: 120, tsTestCommand: 200 };
+// REQ-20261218-001：pythonCommand 随「删除 Python 命令配置」整体移除——归一读不再收该字段，
+// 存量旧值在下一次保存时自然清除（不需要迁移）；scheme / destination 无读取方，界面不再显示，
+// 已保存的值原样保留并在归一读中按原键返回（保存过该键才收录，未保存过键不出现——隐藏字段
+// 保値；缺省分区不含这两键）。
+const TESTING_FIELD_MAX = { scheme: 120, destination: 200, tsTestCommand: 200 };
 const TESTING_LIST_MAX = 50;
 
 function f_defaultTesting() {
-  return { testDirs: [], swiftTargets: [], scheme: '', destination: '', pythonCommand: 'python3', tsTestCommand: '' };
+  return { testDirs: [], swiftTargets: [], tsTestCommand: '' };
 }
 
 // 列表字段归一：只保留非空字符串并去首尾空白，截断到上限。
@@ -309,7 +312,9 @@ function f_normalizeStringList(list) {
 }
 
 // 宽松读归一：非法 / 缺失形态回落默认（与 agents / refine 读取口径一致）；testDirs /
-// swiftTargets 是字符串数组，其余字符串字段截断到上限。
+// swiftTargets 是字符串数组，其余字符串字段截断到上限。scheme / destination 为隐藏保留字段
+//（REQ-20261218-001）：归一形态只按原文收录——保存过该键（含显式空串）时键与值原样返回，
+// 从未保存时键不出现在归一形态里（缺省分区不含这两键，保存分区外的隐藏值原样保留）。
 function f_normalizeTesting(saved) {
   const out = f_defaultTesting();
   const t = saved && typeof saved.testing === 'object' && !Array.isArray(saved.testing) ? saved.testing : null;
@@ -317,7 +322,9 @@ function f_normalizeTesting(saved) {
   out.testDirs = f_normalizeStringList(t.testDirs);
   out.swiftTargets = f_normalizeStringList(t.swiftTargets);
   for (const [field, max] of Object.entries(TESTING_FIELD_MAX)) {
-    if (typeof t[field] === 'string' && t[field].trim()) out[field] = t[field].trim().slice(0, max);
+    if (typeof t[field] !== 'string') continue;
+    const value = t[field].trim();
+    if (value || field === 'scheme' || field === 'destination') out[field] = value.slice(0, max);
   }
   return out;
 }
@@ -622,8 +629,8 @@ function f_defaultSettings() {
     // REQ-20261007-001：三组独立开关默认全关（口径见 defaultDevelopmentTesting / applyQualityPatch）
     quality: { enforceChangedBranch100: false },
     developmentTesting: f_defaultDevelopmentTesting(),
-    // REQ-20261203-001：测试运行器分区默认形态（未配置时 testDirs / swiftTargets 为空、
-    // Python 命令缺省 python3——复验与收口分组退回 scripts/tests/ 单前缀口径）
+    // REQ-20261203-001：测试运行器分区默认形态（未配置时 testDirs / swiftTargets 为空；
+    // REQ-20261218-001 起 pythonCommand 字段移除，复验按「没有对应运行器」跳过 .py）
     testing: f_defaultTesting(),
     // REQ-20261210-013：定时发布分区默认形态——启用、每 1 周（设置分区缺省按 enabled: true、
     // intervalWeeks: 1 处理；触发时刻固定周六 09:00 当地时间，不作为配置项）
