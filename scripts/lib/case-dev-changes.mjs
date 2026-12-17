@@ -31,6 +31,7 @@ import { structuredPatch as f_jsdiffPatch } from 'diff';
 import { i_commitCoverageReport } from './git-flow.mjs';
 import { i_isTestFilePath } from './test-baseline.mjs';
 import { i_codeRefJsBlocks, i_resolveRegisteredCases, i_swiftPublicDeclarations, i_swiftTestMethods } from './case-source.mjs';
+import { i_isSharedConfigPath } from './config-scope.mjs';
 
 const f_REPORT_NAME = 'dev-changes.md';
 const f_COMMIT_LIMIT = 200;
@@ -459,8 +460,10 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     if (itemRel && p.startsWith(`${itemRel}/`)) continue; // 条目目录其余文件（看板数据）不入代码变更
     // REQ-20261213-005：JSON / YAML / TOML 配置（任意目录，小写后缀）归入配置变更——根
     // package.json / package-lock.json 已在前按依赖明细处理不落此分支；测试路径与看板数据
-    // 保持既有优先级（不在本分支重复归类）
-    if (/\.(json|yaml|yml|toml)$/.test(p)) {
+    // 保持既有优先级（不在本分支重复归类）。BUG-20261217-024：改用共享配置清单（含 023 扩展
+    // 名 .ini/.cfg/.conf/.xml/.plist/.properties/.editorconfig，排除模式在函数内先判——
+    // .env* / *.pem / *.key / *credential* 不按配置识别，维持其它代码口径）
+    if (i_isSharedConfigPath(p)) {
       groups.config.push(rec);
       const cfgLines = f_configLineChanges(
         existedBefore ? f_fileAt(root, baselineParent, p) : null,
@@ -586,8 +589,9 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       if (itemRel && p.startsWith(`${itemRel}/`)) continue; // 条目目录其余文件（看板数据）
       // REQ-20261213-005：JSON / YAML / TOML 配置（任意目录，小写后缀）按普通配置入逐笔清单
       //（该笔相对父版本的行级差异）——看板数据目录已排除，根 package.json / package-lock.json
-      // 已在前按依赖特殊项处理不落此分支
-      if (/\.(json|yaml|yml|toml)$/.test(p)) {
+      // 已在前按依赖特殊项处理不落此分支。BUG-20261217-024：改用共享配置清单（排除模式在
+      // 函数内先判，与汇总分支同口径）
+      if (i_isSharedConfigPath(p)) {
         entry.config.push({ path: p, status: file.status, lines });
         continue;
       }

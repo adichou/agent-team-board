@@ -14,6 +14,7 @@ import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_AtbError, i_writeJsonAtomic } from './core.mjs';
 import { i_readVersion } from './build-store.mjs';
+import { i_isExcludedSecretPath, i_isSharedConfigPath } from './config-scope.mjs';
 
 // 私有：只读 git 命令（失败抛 AtbError 带报错摘要；调用方对失败给明确检查不通过）。
 function f_git(root, ...args) {
@@ -225,13 +226,17 @@ function f_stackRules(root) {
   if (js.exists) rules.push(...js.rules);
   const swiftManifests = f_findSwiftManifests(root);
   for (const manifest of swiftManifests) rules.push(...f_swiftRulesFor(manifest, root, notices));
+  // BUG-20261217-024：共享配置扩展名清单（BUG-20261217-023 确认）叠加在既有精确规则之后——
+  // 排在最后，技术栈精确规则与 docs 规则先匹配自然保留；按扩展名判定、不依赖清单文件存在，
+  // 无可识别技术栈的项目里配置文件仍自动归配置分组（排除模式在 i_isSharedConfigPath 内先判）
+  rules.push({ kind: 'config', match: (p) => i_isSharedConfigPath(p) });
   const recognized = js.exists || swiftManifests.length > 0;
   const stack = {
     js: js.exists,
     swift: swiftManifests.length > 0,
     recognized,
     notices,
-    hint: recognized ? null : '未识别到项目配置文件，三类只列出你手动添加的文件。',
+    hint: recognized ? null : '未识别到项目清单文件；配置文件按共享扩展名清单自动归类，其余文件只列出你手动添加的。',
   };
   return { rules, stack };
 }
@@ -262,6 +267,9 @@ function f_releaseDiff(root, { mainRef = 'refs/heads/main', devRef = 'refs/heads
   const groups = { config: [], api: [], docs: [] };
   const extra = [];
   for (const p of changed) {
+    // BUG-20261217-024：排除模式（.env* / *.pem / *.key / *credential*）强制生效且优先于
+    // 手动声明——被排除路径不进三类分组、也不进「添加文件」候选，完全不列入对比
+    if (i_isExcludedSecretPath(p)) continue;
     const kind = f_classifyPath(p, rules, declares);
     const status = !mainTree.has(p) && devTree.has(p) ? 'A' : mainTree.has(p) && !devTree.has(p) ? 'D' : 'M';
     if (!kind) { extra.push({ path: p, status }); continue; } // 内部实现 / 工具脚本：不列入，留在「添加文件」候选里

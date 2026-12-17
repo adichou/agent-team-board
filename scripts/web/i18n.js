@@ -2479,7 +2479,7 @@ const EN_CLI = {
   '补充': 'Manual',
   '移出': 'Remove',
   '从补充清单移出，回到默认规则归类（通常不再列出）': 'Remove from the manual list; falls back to default rules (usually disappears from the list)',
-  '未识别到项目配置文件，三类只列出你手动添加的文件。': 'No project config file recognized; the three categories only list files you added manually.',
+  '未识别到项目清单文件；配置文件按共享扩展名清单自动归类，其余文件只列出你手动添加的。': 'No project manifest file recognized; config files are classified automatically by the shared extension list, and only files you added manually are listed among the rest.',
   '读取 Package.swift 失败，默认规则未应用。': 'Failed to read Package.swift; default rules are not applied.',
   '读取 package.json 失败，默认规则未应用。': 'Failed to read package.json; default rules are not applied.',
   '请先勾选文件或手填至少一个路径': 'Pick a file or type at least one path first',
