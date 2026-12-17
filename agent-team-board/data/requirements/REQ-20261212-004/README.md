@@ -34,12 +34,14 @@ Node 一侧源码里直接写 `setTimeout(`、`clearTimeout(`、`setInterval(` �
 
 盘点是按文本搜索做的，没有逐处核对每一处是不是真的全局调用（可能混有同名的自定义函数）。
 
+**盘点复核（2026-12-17，开发前逐处重盘，细账在 design.md）**：与上表有三处出入——`build-publish.mjs` 已在此期间完成显式导入（不再属第三类）；`test-rerun.mjs`（REQ-20261215-001 / REQ-20261214-007 引入的新文件）有 2 处看门狗调用，属第三类，上表漏计；`server.mjs` 实际被 `deferred-mergeback-server-timer` 用例注入（即范围修正里预告的那处）。全部调用逐处核对均为全局调用，无同名自定义函数。
+
 ### 规格
 
-1. Node 一侧源码里需要定时器的地方，一律从 `litenvi-node/lite-timer.mjs` 导入同名函数后使用，不再直接调用全局的 `setTimeout`、`clearTimeout`、`setInterval`、`clearInterval`。
-2. 线上行为不变：没有 mock 时 `lite-timer` 原样转发原生定时器，所有定时逻辑的间隔、顺序、清除行为与改动前一致。
-3. 本单完成后，用带新规则的插件版本跑 `npm run lint`，Node 一侧没有“直接调用全局定时器”的报错。
-4. 本单不升级插件的依赖版本（升级在迁移验收通过之后单独做），所以验收第 3 条用临时方式验证：在不改 `package.json` 的前提下临时装入带新规则的插件跑一次 lint。
+1. SPEC-01：Node 一侧源码里需要定时器的地方，一律从 `litenvi-node/lite-timer.mjs` 导入同名函数后使用，不再直接调用全局的 `setTimeout`、`clearTimeout`、`setInterval`、`clearInterval`。
+2. SPEC-02：线上行为不变：没有 mock 时 `lite-timer` 原样转发原生定时器，所有定时逻辑的间隔、顺序、清除行为与改动前一致。
+3. SPEC-03：本单完成后，用带新规则的插件版本跑 `npm run lint`，Node 一侧没有“直接调用全局定时器”的报错。
+4. SPEC-04：本单不升级插件的依赖版本（升级在迁移验收通过之后单独做），所以验收第 3 条用临时方式验证：在不改 `package.json` 的前提下临时装入带新规则的插件跑一次 lint。
 
 ### 需要先定的问题：注入这一类怎么处理
 
@@ -58,7 +60,33 @@ Node 一侧源码里直接写 `setTimeout(`、`clearTimeout(`、`setInterval(` �
 
 这个问题会同步记到插件那条需求的 README 上，因为它直接影响规则要不要提供按文件豁免。
 
-### 不在本单范围
+### 范围补充：测试代码里的裸 `setImmediate`（人工决定，2026-12-17）
+
+lint 规则同样不许测试代码直接用系统定时器。做 REQ-20261217-008（看板装配等待）时查到，还有 5 个测试文件各有一处裸写的 `setImmediate`，用途是「让路排空」——连续让出事件循环，等异步回调落定。它们和等 `atb serve` 无关，REQ-008 不处理，人工决定并入本单：
+
+| 文件 | 归属条目 |
+| ---- | ---- |
+| `scripts/tests/bin/tasks/confirm-multi-instance.test.mjs` | 文件多单共用；本轮改到的用例属 BUG-20260922-004（「新实例完成确认后旧测试失败不能回退结果」），同文件其余用例分属 BUG-20261027-002、BUG-20261023-001、BUG-20261027-001，本轮未动 |
+| `scripts/tests/bin/tasks/dev-loop-fulltest-rerun-req-20261214-007.test.mjs` | REQ-20261214-007 |
+| `scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs` | BUG-20261125-001 |
+| `scripts/tests/ui/tasks/cron-rerun-paths-bug-20261204-006.test.mjs` | BUG-20261204-006 |
+| `scripts/tests/ui/tasks/cron-rerun-timeout-bug-20261204-006.test.mjs` | BUG-20261204-006 |
+
+处理口径：按 REQ-008 改 `serve-command-module-mode` 时的同一做法，把「固定让路若干轮」换成等一个可观察的条件（`expect.poll`），不改用例的断言语义。本轮分析已按此修订（2026-12-17）：能等到业务信号的让路点直接轮询该信号（重跑进程结束数、运行账本状态、确认记录状态）；守「不可发生的变化」的让路点（迟到的超时不得改写账本、持锁时另一方不得进入提交），每轮尝试先做一次真实往返再核对不变式——两个 cron 文件经真实回环 socket 请求一次任务列表，refine-autocommit 经虚拟子进程完整执行一次只读 `atb show`——迟到的收尾若回归会在往返期间落定并被断言观察到。后两个 cron 文件本单已因撤注入钩子改过，这次只动让路那几行。逐例修订清单与验证结果见 test-cases.md。
+
+验收追加：本单合入后，`npm run lint` 全仓 0 错误 0 警告（生产代码 43 条与这 5 条测试报错都已清零；2026-12-17 分析轮实测迁移现场全仓 lint 已是 0 错误 0 警告）。
+
+### 范围补充：停表断言上界的修订（人工答复 hold，2026-12-17）
+
+撤注入计数壳后，`cron-idle-catchup-stop-bug-20261212-008` 预期 3 的「补做定时器停表」断言改经 `liteTimer.t_pendingCount()` 只读查询（到期检查次数仍走 ticks.log 留痕计数）。该接口上游 litenvi-node 已实现（REQ-20261217-002）但未随 npm 发版（最新正式版 1.2.0 没有）。人工已答复：断言保留、不弱化，继续用 `t_pendingCount`；原上界 ≤2 是估算值，实测停表后稳定剩 3 个待触发定时器，属用例有误，交回分析修正。本轮分析实测并查明了这 3 个常驻定时器的来源（perf-log 阻塞心跳、派发执行器取单循环、cron 到期检查自排，逐个来源见该用例预期 3 内说明），上界改为 ≤3；不播种延后标记的对照运行停表后同样剩 3、再推进 24 小时计数不变，补做循环若仍自排计数会涨到 4 及以上，断言仍能红。
+
+依赖缺口（人工授权的已知缺口，先例：BUG-20261212-008 SC-06）：npm 正式版 1.2.0 没有 `t_pendingCount`，未做本地链接的环境（CI、其他机器）跑该用例会红。人工授权本单用本地链接（`npm install --no-save ../litenvi-node`，package.json 与锁文件不变）验证并收口；上游发版后另按登记的升级步骤升级依赖，缺口即消除。
+
+## 界面展示
+
+不涉及界面改动：本单只改 Node 一侧源码的定时器导入写法与测试侧的时钟装配、让路排空方式，`scripts/web` 页面代码明确不在范围（见「不在本单范围」），无界面布局、交互或文案变化，不需要 ui-demo.html 演示。
+
+## 不在本单范围
 
 - 升级 `atb-eslint-plugin` 的依赖版本（迁移验收通过后单独做）。
 - 浏览器一侧代码（`scripts/web`）。
