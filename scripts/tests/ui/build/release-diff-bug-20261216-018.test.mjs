@@ -1,7 +1,10 @@
-// BUG-20261216-018 清单对比白名单漏列（服务端契约）：黑盒用例经 lite 链驱动生产前后端，
-// 直接请求生产 HTTP 接口观察，不开页面。覆盖：.codex-plugin/plugin.json 列入配置变更、
-// plugin/skills/ 技能文档列入产品文档变更（根目录 skills/ 仍在）、根目录 API-bin*.md
-// 接口文档列入公开接口变更（公开接口白名单既有行为，随本单固定）。
+// BUG-20261216-018 清单对比漏项（服务端契约）：黑盒用例经 lite 链驱动生产前后端，直接请求生产
+// HTTP 接口观察，不开页面。原单三例断言「写死白名单把 .codex-plugin/plugin.json、plugin/skills
+// 与根 skills 技能文档、根目录 API-bin*.md 列入对应分组」；REQ-20261216-018 SPEC-09 删除写死
+// 路径表后这些路径不再默认归类，BUG-20261217-004 按新口径修订：三例改为「补充前不进任何分组、
+// 留在 extra 候选；经补充接口（POST /api/build/release-diff/declare）手动补充后列入对应分组」，
+// 对应 REQ-20261216-018 验收标准「ATB 自身需要的路径在页面上手动添加后与原来一致，包含
+// BUG-20261216-018 列出的漏项」。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { i_boardData, i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
@@ -44,19 +47,32 @@ async function f_releaseDiff(f, id) {
   return f.environment.http.request('GET', `/api/build/release-diff?id=${encodeURIComponent(id)}`);
 }
 
+// 手动补充声明（REQ-20261216-018 SPEC-05）：把路径归入 config / api / docs 指定分类。
+async function f_declare(f, paths, category) {
+  return f.environment.http.request('POST', '/api/build/release-diff/declare', { paths, category });
+}
+
 // 取三类分组的「状态 路径」行列表（组内已按路径排序，这里再排序一次保证断言稳定）。
 function f_pathsOf(groups, kind) {
   return (groups[kind] || []).map((row) => `${row.status || ''} ${row.path || ''}`).sort();
 }
 
-/** 场景：.codex-plugin/plugin.json 的改动列入配置变更分组（BUG-20261216-018）。
+// extra 候选路径（过滤看板自身数据目录）：创建版本计划会自动创建「发布检查需求」，其条目文档随
+// 系统提交进入 dev（REQ-20260927-001），这些路径默认未归类、如实出现在 extra 候选里；与本单
+// 断言无关，断言前过滤（生产界面上它们就是普通候选，不影响三类分组）。
+const f_extraPaths = (json) => (json?.extra || []).map((x) => x.path)
+  .filter((p) => !p.startsWith('agent-team-board/')).sort();
+
+/** 场景：.codex-plugin / .zcode-plugin 插件清单改动不再默认归类（REQ-20261216-018 SPEC-09 删除
+ * 写死路径表），手动补充为「配置变更」后列入配置变更分组（BUG-20261216-018 漏项按新口径）。
  * 输入：【数据】dev 相对 main 同时修改 .codex-plugin/plugin.json 与 .zcode-plugin/plugin.json；
- * 【操作】创建版本计划后请求清单对比接口。
- * 预期 1：配置变更 = .codex-plugin/plugin.json（M）与 .zcode-plugin/plugin.json（M）两行。
- * 预期 2：这两份插件清单不出现在产品文档或公开接口分组。
- * 单号：BUG-20261216-018
+ * 【操作】创建版本计划后先读一次清单对比，再经补充接口把两份清单归入 config，然后重读一次。
+ * 预期 1：补充前插件清单不进任何分组（配置 / 产品文档 / 公开接口都不列），两份都留在 extra 候选里。
+ * 预期 2：补充后配置变更 = .codex-plugin/plugin.json（M）与 .zcode-plugin/plugin.json（M）两行，
+ * 且这两份清单不出现在产品文档或公开接口分组。
+ * 单号：BUG-20261216-018（2026-12-17 经 BUG-20261217-004 按 REQ-20261216-018 SPEC-09 修订断言口径）
  */
-test('SC-01 配置变更列入 .codex-plugin 插件清单', async function testReleaseDiffListsCodexPluginConfig(t) {
+test('SC-01 插件清单改动经手动补充列入配置变更', async function testReleaseDiffListsCodexPluginConfig(t) {
   const f = await i_openBoard(t, i_boardData({
     seed: f_seedBaseFiles,
     async setup(env) {
@@ -71,27 +87,40 @@ test('SC-01 配置变更列入 .codex-plugin 插件清单', async function testR
   const created = await f_createVersion(f, f_VERSION);
   assert.equal(created.status, 200, `只填版本号应能创建版本计划，实得：${created.status} ${JSON.stringify(created.json)}`);
   const id = await f_versionId(f, f_VERSION);
+  // 预期 1：补充前不默认归类（写死路径表已删除），留在 extra 候选里
+  const before = await f_releaseDiff(f, id);
+  assert.equal(before.status, 200, `清单对比接口应可用，实得：${before.status} ${JSON.stringify(before.json)}`);
+  assert.ok(!JSON.stringify(before.json?.groups || {}).includes('plugin.json'),
+    `插件清单不得再默认归类（REQ-20261216-018 SPEC-09），实得：${JSON.stringify(before.json?.groups)}`);
+  assert.deepEqual(f_extraPaths(before.json), ['.codex-plugin/plugin.json', '.zcode-plugin/plugin.json'],
+    `补充前两份插件清单应留在 extra 候选，实得：${JSON.stringify(before.json?.extra)}`);
+  // 输入：手动补充两份插件清单为「配置变更」
+  const declared = await f_declare(f, ['.codex-plugin/plugin.json', '.zcode-plugin/plugin.json'], 'config');
+  assert.equal(declared.status, 200, `补充接口应可用，实得：${declared.status} ${JSON.stringify(declared.json)}`);
   const res = await f_releaseDiff(f, id);
   assert.equal(res.status, 200, `清单对比接口应可用，实得：${res.status} ${JSON.stringify(res.json)}`);
   const groups = res.json?.groups || {};
-  // 预期 1：配置变更同时列出 .codex-plugin 与 .zcode-plugin 的清单改动
+  // 预期 2：补充后配置变更同时列出 .codex-plugin 与 .zcode-plugin 的清单改动
   assert.deepEqual(f_pathsOf(groups, 'config'), ['M .codex-plugin/plugin.json', 'M .zcode-plugin/plugin.json'], `配置变更应含两份插件清单，实得：${JSON.stringify(groups.config)}`);
-  // 预期 2：插件清单不得串到产品文档 / 公开接口分组
+  // 插件清单不得串到产品文档 / 公开接口分组
   const docsText = JSON.stringify(groups.docs || []);
   const apiText = JSON.stringify(groups.api || []);
   assert.ok(!docsText.includes('plugin.json'), '插件清单不得列入产品文档变更，实得：' + docsText);
   assert.ok(!apiText.includes('plugin.json'), '插件清单不得列入公开接口变更，实得：' + apiText);
 });
 
-/** 场景：plugin/skills/ 与根目录 skills/ 的技能文档改动都列入产品文档变更分组（BUG-20261216-018）。
+/** 场景：plugin/skills/ 与根目录 skills/ 的技能文档改动不再默认归类（REQ-20261216-018 SPEC-09），
+ * 手动补充为「产品文档变更」后列入产品文档变更分组（BUG-20261216-018 漏项按新口径）。
  * 输入：【数据】dev 相对 main 修改 plugin/skills/atb-req/SKILL.md 与 skills/atb-req/SKILL.md，
- * 并新增 plugin/skills/atb-dev/SKILL.md；【操作】创建版本计划后请求清单对比接口。
- * 预期 1：产品文档变更 = 新增 plugin/skills/atb-dev/SKILL.md（A）、修改 plugin/skills/atb-req/SKILL.md（M）
- * 与修改 skills/atb-req/SKILL.md（M）三行。
- * 预期 2：这三份技能文档不出现在配置或公开接口分组。
- * 单号：BUG-20261216-018
+ * 并新增 plugin/skills/atb-dev/SKILL.md；【操作】创建版本计划后先读一次清单对比，再经补充接口
+ * 把三份技能文档归入 docs，然后重读一次。
+ * 预期 1：补充前技能文档不进任何分组，三份都留在 extra 候选里。
+ * 预期 2：补充后产品文档变更 = 新增 plugin/skills/atb-dev/SKILL.md（A）、修改
+ * plugin/skills/atb-req/SKILL.md（M）与修改 skills/atb-req/SKILL.md（M）三行，且这三份技能文档
+ * 不出现在配置或公开接口分组。
+ * 单号：BUG-20261216-018（2026-12-17 经 BUG-20261217-004 按 REQ-20261216-018 SPEC-09 修订断言口径）
  */
-test('SC-02 产品文档变更列入 plugin/skills 与根 skills 技能文档', async function testReleaseDiffListsPluginSkillsDocs(t) {
+test('SC-02 技能文档改动经手动补充列入产品文档变更', async function testReleaseDiffListsPluginSkillsDocs(t) {
   const f = await i_openBoard(t, i_boardData({
     seed: f_seedBaseFiles,
     async setup(env) {
@@ -107,29 +136,49 @@ test('SC-02 产品文档变更列入 plugin/skills 与根 skills 技能文档', 
   const created = await f_createVersion(f, f_VERSION);
   assert.equal(created.status, 200, `只填版本号应能创建版本计划，实得：${created.status} ${JSON.stringify(created.json)}`);
   const id = await f_versionId(f, f_VERSION);
+  // 预期 1：补充前不默认归类，三份技能文档都留在 extra 候选里
+  const before = await f_releaseDiff(f, id);
+  assert.equal(before.status, 200, `清单对比接口应可用，实得：${before.status} ${JSON.stringify(before.json)}`);
+  assert.ok(!JSON.stringify(before.json?.groups || {}).includes('SKILL.md'),
+    `技能文档不得再默认归类（REQ-20261216-018 SPEC-09），实得：${JSON.stringify(before.json?.groups)}`);
+  assert.deepEqual(f_extraPaths(before.json), [
+    'plugin/skills/atb-dev/SKILL.md',
+    'plugin/skills/atb-req/SKILL.md',
+    'skills/atb-req/SKILL.md',
+  ], `补充前三份技能文档应留在 extra 候选，实得：${JSON.stringify(before.json?.extra)}`);
+  // 输入：手动补充三份技能文档为「产品文档变更」
+  const declared = await f_declare(f, [
+    'plugin/skills/atb-dev/SKILL.md',
+    'plugin/skills/atb-req/SKILL.md',
+    'skills/atb-req/SKILL.md',
+  ], 'docs');
+  assert.equal(declared.status, 200, `补充接口应可用，实得：${declared.status} ${JSON.stringify(declared.json)}`);
   const res = await f_releaseDiff(f, id);
   assert.equal(res.status, 200, `清单对比接口应可用，实得：${res.status} ${JSON.stringify(res.json)}`);
   const groups = res.json?.groups || {};
-  // 预期 1：产品文档变更同时列出 plugin/skills 与根 skills 的改动（含新增）
+  // 预期 2：补充后产品文档变更同时列出 plugin/skills 与根 skills 的改动（含新增）
   assert.deepEqual(f_pathsOf(groups, 'docs'), [
     'A plugin/skills/atb-dev/SKILL.md',
     'M plugin/skills/atb-req/SKILL.md',
     'M skills/atb-req/SKILL.md',
   ], `产品文档变更应含 plugin/skills 与 skills 的技能文档，实得：${JSON.stringify(groups.docs)}`);
-  // 预期 2：技能文档不得串到配置 / 公开接口分组
+  // 技能文档不得串到配置 / 公开接口分组
   const configText = JSON.stringify(groups.config || []);
   const apiText = JSON.stringify(groups.api || []);
   assert.ok(!configText.includes('SKILL.md'), '技能文档不得列入配置变更，实得：' + configText);
   assert.ok(!apiText.includes('SKILL.md'), '技能文档不得列入公开接口变更，实得：' + apiText);
 });
 
-/** 场景：根目录 API-bin 接口文档改动列入公开接口变更分组（BUG-20261216-018 固定既有白名单行为）。
- * 输入：【数据】dev 相对 main 修改 API-bin.md 与 API-bin_en.md；【操作】创建版本计划后请求清单对比接口。
- * 预期 1：公开接口变更 = API-bin.md（M）与 API-bin_en.md（M）两行。
- * 预期 2：接口文档不出现在产品文档或配置分组（接口文档归公开接口组，不重复列）。
- * 单号：BUG-20261216-018
+/** 场景：根目录 API-bin 接口文档改动不再默认归类（REQ-20261216-018 SPEC-09），手动补充为
+ * 「公开接口变更」后列入公开接口变更分组（BUG-20261216-018 漏项按新口径）。
+ * 输入：【数据】dev 相对 main 修改 API-bin.md 与 API-bin_en.md；【操作】创建版本计划后先读一次
+ * 清单对比，再经补充接口把两份接口文档归入 api，然后重读一次。
+ * 预期 1：补充前接口文档不进任何分组，两份都留在 extra 候选里。
+ * 预期 2：补充后公开接口变更 = API-bin.md（M）与 API-bin_en.md（M）两行，且接口文档不出现在
+ * 产品文档或配置分组。
+ * 单号：BUG-20261216-018（2026-12-17 经 BUG-20261217-004 按 REQ-20261216-018 SPEC-09 修订断言口径）
  */
-test('SC-03 公开接口变更列入根目录 API-bin 文档', async function testReleaseDiffListsApiBinDocsInApiGroup(t) {
+test('SC-03 接口文档改动经手动补充列入公开接口变更', async function testReleaseDiffListsApiBinDocsInApiGroup(t) {
   const f = await i_openBoard(t, i_boardData({
     seed: f_seedBaseFiles,
     async setup(env) {
@@ -144,12 +193,22 @@ test('SC-03 公开接口变更列入根目录 API-bin 文档', async function te
   const created = await f_createVersion(f, f_VERSION);
   assert.equal(created.status, 200, `只填版本号应能创建版本计划，实得：${created.status} ${JSON.stringify(created.json)}`);
   const id = await f_versionId(f, f_VERSION);
+  // 预期 1：补充前不默认归类，两份接口文档都留在 extra 候选里
+  const before = await f_releaseDiff(f, id);
+  assert.equal(before.status, 200, `清单对比接口应可用，实得：${before.status} ${JSON.stringify(before.json)}`);
+  assert.ok(!JSON.stringify(before.json?.groups || {}).includes('API-bin'),
+    `接口文档不得再默认归类（REQ-20261216-018 SPEC-09），实得：${JSON.stringify(before.json?.groups)}`);
+  assert.deepEqual(f_extraPaths(before.json), ['API-bin.md', 'API-bin_en.md'],
+    `补充前两份接口文档应留在 extra 候选，实得：${JSON.stringify(before.json?.extra)}`);
+  // 输入：手动补充两份接口文档为「公开接口变更」
+  const declared = await f_declare(f, ['API-bin.md', 'API-bin_en.md'], 'api');
+  assert.equal(declared.status, 200, `补充接口应可用，实得：${declared.status} ${JSON.stringify(declared.json)}`);
   const res = await f_releaseDiff(f, id);
   assert.equal(res.status, 200, `清单对比接口应可用，实得：${res.status} ${JSON.stringify(res.json)}`);
   const groups = res.json?.groups || {};
-  // 预期 1：公开接口变更列出两份接口文档
+  // 预期 2：补充后公开接口变更列出两份接口文档
   assert.deepEqual(f_pathsOf(groups, 'api'), ['M API-bin.md', 'M API-bin_en.md'], `公开接口变更应含两份接口文档，实得：${JSON.stringify(groups.api)}`);
-  // 预期 2：接口文档归公开接口组，不得重复列入产品文档 / 配置分组
+  // 接口文档归公开接口组，不得重复列入产品文档 / 配置分组
   const docsText = JSON.stringify(groups.docs || []);
   const configText = JSON.stringify(groups.config || []);
   assert.ok(!docsText.includes('API-bin'), '接口文档不得重复列入产品文档变更，实得：' + docsText);

@@ -7,6 +7,9 @@
 // 「添加文件」按钮与面板属于 REQ-20261216-018，不在本单范围，不在此断言）。
 // 开发阶段新增用例（v2）：实现同步写出即绿，不要求红灯；实现前旧行为是「点一行在下方展开
 // git diff 原文、文件名灰色等宽、图标后跟「修改 / 新增 / 删除」文字」，与下述预期相反。
+// BUG-20261217-004：commands/ 随 REQ-20261216-018 SPEC-09 删除写死路径表不再默认归类（左栏
+// 不再列出），SC-01 改用子包可执行目标文件（SwiftPM 默认规则归公开接口）承担带目录路径断言，
+// commands/release.md 的断言改为「不列入左栏」。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -15,23 +18,30 @@ import { i_boardData, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 const f_DIFF_TAB = '[data-step="diff"]';
 
-// 双分支共有基线：配置、公开接口与产品文档各一枚（写入 seed，随基线提交进 main 与 dev）。
+// 双分支共有基线：配置、公开接口与产品文档各一枚（写入 seed，随基线提交进 main 与 dev）；
+// 另带子包清单（REQ-20261216-018 SPEC-02 多栈并存）：其可执行目标目录构成公开接口的默认规则，
+// 供带目录路径断言使用（commands/ 新口径不再默认归类，左栏不再有带目录的旧路径）。
 function f_seedBaseFiles(fs) {
   fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, `${JSON.stringify({ name: 'release-demo', version: '1.0.0' }, null, 2)}\n`);
   fs.writeFileSync(`${i_PROJECT_ROOT}/README.md`, '# demo\n\n基线说明\n');
   fs.writeFileSync(`${i_PROJECT_ROOT}/CHANGELOG.md`, '# 更新日志\n\n## 1.0.0\n\n- 基线\n');
   fs.mkdirSync(`${i_PROJECT_ROOT}/commands`, { recursive: true });
+  fs.mkdirSync(`${i_PROJECT_ROOT}/subpkg`, { recursive: true });
+  const f_SWIFT_MANIFEST = '// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: "subpkg",\n    targets: [\n        .executableTarget(name: "app")\n    ]\n)\n';
+  fs.writeFileSync(`${i_PROJECT_ROOT}/subpkg/Package.swift`, f_SWIFT_MANIFEST);
 }
 
-// dev 相对 main 的三类变更：改 package.json（版本号一位数字改动，供字符级高亮配对）、
-// 新增 commands/release.md、改 README.md、删 CHANGELOG.md。
+// dev 相对 main 的变更：改 package.json（版本号一位数字改动，供字符级高亮配对）、改 README.md、
+// 删 CHANGELOG.md、新增子包可执行目标文件 subpkg/Sources/app/main.swift（SwiftPM 默认规则归
+// 公开接口变更，带目录路径）、新增 commands/release.md（新口径不再默认归类，不入左栏）。
 async function f_seedDevChanges(env) {
   const w = (p, s) => env.fs.writeTextFile(`${i_PROJECT_ROOT}/${p}`, s);
   w('package.json', `${JSON.stringify({ name: 'release-demo', version: '2.0.2' }, null, 2)}\n`);
+  w('subpkg/Sources/app/main.swift', 'print("v2")\n');
   w('commands/release.md', '# release 命令\n');
   w('README.md', '# demo\n\n新版说明\n');
   assert.equal(env.git.i_run(['rm', '--', 'CHANGELOG.md']).status, 0, '夹具应实际删除产品文档');
-  assert.equal(env.git.i_run(['add', '--', 'package.json', 'README.md', 'commands']).status, 0, '夹具变更应实际暂存');
+  assert.equal(env.git.i_run(['add', '--', 'package.json', 'README.md', 'commands', 'subpkg']).status, 0, '夹具变更应实际暂存');
   assert.equal(env.git.i_run(['commit', '-m', 'feat: dev 发布变更 REQ-20261216-016']).status, 0, '夹具应实际提交到 dev');
 }
 
@@ -56,14 +66,18 @@ async function f_expectDetailHead(f, path) {
 /** 场景：清单对比为左文件列表 + 右差异详情分栏，未选文件时右侧显示提示；文件行只带
  * A / M / D 徽标（不跟「新增 / 修改 / 删除」行内文字），路径目录部分淡色、文件名正常色；
  * 左栏窄右栏宽（约 24%，限 200px～320px）（口径 2 / 3，未选提示）。
- * 输入：【数据】dev 相对 main：改 package.json、新增 commands/release.md、改 README.md、
- * 删 CHANGELOG.md；【操作】打开清单对比页签，读分栏结构、文件行与右栏空态。
+ * 输入：【数据】dev 相对 main：改 package.json、改 README.md、删 CHANGELOG.md、新增子包
+ * 可执行目标文件 subpkg/Sources/app/main.swift（SwiftPM 默认规则归公开接口变更）、新增
+ * commands/release.md（REQ-20261216-018 SPEC-09 新口径不再默认归类）；【操作】打开清单对比
+ * 页签，读分栏结构、文件行与右栏空态。
  * 预期 1：左右分栏两列，第一列宽在 200px～320px 之间且明显窄于第二列。
  * 预期 2：右栏显示「选择左侧文件查看差异」提示（没有选中任何文件时不显示差异）。
- * 预期 3：三类分组齐全，文件按钮带状态徽标（aria-label 新增 / 修改 / 删除）但按钮文本
- * 不含「新增 / 修改 / 删除」行内文字；含目录的路径有淡色目录段，根目录文件没有。
+ * 预期 3：三类分组齐全；左栏恰好列出默认归类的 4 个文件（配置 1、公开接口 1、产品文档 2），
+ * commands/release.md 不再默认归类、不出现在左栏；文件按钮带状态徽标（aria-label 新增 /
+ * 修改 / 删除）但按钮文本不含「新增 / 修改 / 删除」行内文字；含目录的路径有淡色目录段，
+ * 根目录文件没有。
  * 预期 4：英文界面下空态提示与分组标题翻译为英文（中英文同步）。
- * 单号：REQ-20261216-016
+ * 单号：REQ-20261216-016（2026-12-17 经 BUG-20261217-004 按 REQ-20261216-018 SPEC-09 修订断言口径）
  */
 test('SC-01 左列表右详情布局、徽标去行内文字与目录淡色', async function testDiffSplitLayoutAndBadges(t) {
   const f = await f_openDiffPane(t);
@@ -80,7 +94,13 @@ test('SC-01 左列表右详情布局、徽标去行内文字与目录淡色', as
   const groupTitles = await f.page.locator('.bld-diff-grp-h span').allInnerTexts();
   assert.deepEqual(groupTitles.filter((s) => !/^（\d+）$/.test(s)), ['配置变更', '公开接口变更', '产品文档变更'],
     `分组标题应为三类，实得：${JSON.stringify(groupTitles)}`);
-  assert.equal(await f.page.locator('.bld-diff-file').count(), 4, '四类变更应共列出 4 个文件');
+  // 新口径（REQ-20261216-018 SPEC-09）：左栏恰好列出默认归类的 4 个文件，commands/ 不再默认归类
+  assert.equal(await f.page.locator('.bld-diff-file').count(), 4, '默认归类的四类变更应共列出 4 个文件');
+  assert.equal(await f.page.locator('[data-diff-file="commands/release.md"]').count(), 0,
+    'commands/ 随写死路径表删除不再默认归类，左栏不得列出 commands/release.md');
+  const listed = await f.page.locator('.bld-diff-file').evaluateAll((list) => list.map((el) => el.dataset.diffFile).sort());
+  assert.deepEqual(listed, ['CHANGELOG.md', 'README.md', 'package.json', 'subpkg/Sources/app/main.swift'],
+    `左栏应恰好列出默认归类的 4 个文件，实得：${JSON.stringify(listed)}`);
   const labels = await f.page.locator('.bld-diff-file').evaluateAll((list) => list.map((el) => ({
     path: el.dataset.diffFile,
     label: el.querySelector('.bld-diff-badge')?.getAttribute('aria-label'),
@@ -89,17 +109,17 @@ test('SC-01 左列表右详情布局、徽标去行内文字与目录淡色', as
   })));
   const byPath = Object.fromEntries(labels.map((l) => [l.path, l]));
   assert.equal(byPath['package.json'].label, '修改', 'package.json 徽标 aria-label 应为「修改」');
-  assert.equal(byPath['commands/release.md'].label, '新增', 'commands/release.md 徽标 aria-label 应为「新增」');
+  assert.equal(byPath['subpkg/Sources/app/main.swift'].label, '新增', 'subpkg/Sources/app/main.swift 徽标 aria-label 应为「新增」');
   assert.equal(byPath['README.md'].label, '修改', 'README.md 徽标 aria-label 应为「修改」');
   assert.equal(byPath['CHANGELOG.md'].label, '删除', 'CHANGELOG.md 徽标 aria-label 应为「删除」');
   for (const l of labels) {
     assert.ok(!l.text.includes('新增') && !l.text.includes('修改') && !l.text.includes('删除'),
       `文件行 ${l.path} 只应带徽标字母，不得跟行内「新增 / 修改 / 删除」文字，实得：${l.text}`);
   }
-  assert.equal(byPath['commands/release.md'].hasDir, true, '含目录的路径应有淡色目录段');
+  assert.equal(byPath['subpkg/Sources/app/main.swift'].hasDir, true, '含目录的路径应有淡色目录段');
   assert.equal(byPath['package.json'].hasDir, false, '根目录文件不应有目录段');
   // 目录段颜色应与文件名颜色不同（目录淡色、文件名正常前景色）
-  const colors = await f.page.locator('[data-diff-file="commands/release.md"]').evaluate((el) => ({
+  const colors = await f.page.locator('[data-diff-file="subpkg/Sources/app/main.swift"]').evaluate((el) => ({
     dir: getComputedStyle(el.querySelector('.bld-diff-dir')).color,
     name: getComputedStyle(el.querySelector('.bld-diff-path')).color,
   }));
