@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人工决策答复演示</title>
+<style>
+body{margin:0;background:#edf2f8;color:#172635;font:16px system-ui,sans-serif}
+main{max-width:52rem;margin:2rem auto;padding:0 1rem}
+section{background:white;border:1px solid #cbd5df;border-radius:12px;box-shadow:0 6px 18px #24354d14}
+header,form,footer{padding:1.1rem 1.4rem}
+header{border-bottom:1px solid #dce3ea}h1{font-size:1.35rem;margin:0}p{margin:.65rem 0}
+label,textarea,input{display:block}textarea,input{box-sizing:border-box;width:100%;padding:.65rem;border:1px solid #8999ab;border-radius:6px;font:inherit;margin:.4rem 0 .8rem}textarea{min-height:8rem}
+footer{position:sticky;bottom:0;background:white;border-top:1px solid #dce3ea;border-radius:0 0 12px 12px}
+button,select{font:inherit;padding:.4rem .65rem;margin:.18rem;border:1px solid #8999ab;border-radius:6px;background:white;color:inherit}
+button[type=submit]{background:#1957b4;color:white;border-color:#1957b4}button:disabled{opacity:.55}
+#message{min-height:1.4em}#message[data-error]{color:#a12028}
+</style>
+</head>
+<body>
+<main>
+  <button id="open" hidden>作答</button>
+  <section id="panel">
+    <header><h1>人工决策</h1><p id="progress">未答 1/1</p></header>
+    <form id="decision">
+      <label for="answer">q1 · 请说明决定与适用条件</label>
+      <textarea id="answer" aria-describedby="count" placeholder="填写人工答复"></textarea>
+      <p id="count">0 / 2000 字</p>
+      <label for="note">补充说明（可选）</label>
+      <input id="note">
+    </form>
+    <footer>
+      <p id="message" role="status"></p>
+      <label for="scenario">加载演示内容</label>
+      <select id="scenario">
+        <option value="2000">2000 字</option>
+        <option value="2001">2001 字</option>
+        <option value="0">空答复</option>
+      </select>
+      <button id="load">加载答案</button>
+      <button id="close">关闭</button>
+      <button id="save" type="submit" form="decision">保存决策</button>
+      <label><input style="display:inline;width:auto" id="failure" type="checkbox">模拟服务保存失败</label>
+    </footer>
+  </section>
+</main>
+<script>
+const get = id => document.getElementById(id);
+let saved = {answer: '', note: ''};
+const count = () => Array.from(get('answer').value.trim()).length;
+function updateCount() {
+  get('count').textContent = count() + ' / 2000 字';
+}
+function message(text, error = false) {
+  get('message').textContent = text;
+  get('message').toggleAttribute('data-error', error);
+}
+get('answer').addEventListener('input', updateCount);
+get('load').onclick = () => {
+  get('answer').value = '建议先核对兼容范围，再根据实际使用情况调整。'.repeat(100).slice(0, Number(get('scenario').value));
+  updateCount();
+  message('已加载演示内容，保存决策后生效。');
+};
+get('close').onclick = () => {
+  get('panel').hidden = true;
+  get('open').hidden = false;
+  get('open').focus();
+};
+get('open').onclick = () => {
+  get('panel').hidden = false;
+  get('open').hidden = true;
+  get('answer').value = saved.answer;
+  get('note').value = saved.note;
+  updateCount();
+  message('');
+  get('answer').focus();
+};
+get('decision').onsubmit = event => {
+  event.preventDefault();
+  if (!count()) return message('请至少填写一项答复再保存。', true);
+  if (count() > 2000) return message('q1 答复过长（最多 2000 字）。输入已保留。', true);
+  if (get('note').value.trim().length > 200) return message('q1 补充说明过长（最多 200 字）。输入已保留。', true);
+  const draft = {answer: get('answer').value.trim(), note: get('note').value.trim()};
+  const fail = get('failure').checked;
+  for (const button of ['save', 'load', 'close']) get(button).disabled = true;
+  message('保存中…');
+  setTimeout(() => {
+    for (const button of ['save', 'load', 'close']) get(button).disabled = false;
+    if (fail) return message('保存失败。输入已保留，可重试。', true);
+    saved = draft;
+    get('progress').textContent = '未答 0/1';
+    message('决策已保存。');
+  }, 650);
+};
+</script>
+</body>
+</html>
