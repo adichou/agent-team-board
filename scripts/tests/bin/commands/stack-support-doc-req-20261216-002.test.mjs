@@ -84,7 +84,7 @@ test('SC-02 指南讲清三层接入模型', function testStackSupportExplainsTh
  * 场景：SC-03 指南给出第③层按环节的接入清单（SPEC-01-2）。
  * 输入：【文件】真实发布清单；【命令】模拟 npm pack。
  * 预期：按「识别与路由」「用例引用与核验」「登记与全量」列文件——围栏正则六处、前端 case-ref.js
- * 白名单不一致、case-source 扩展名表、swift-cases 样板模块、commit-store / batch / confirm-store /
+ * 白名单不一致、case-source 扩展名表、stack-support 栈目录 lintest-info 样板模块、commit-store / batch / confirm-store /
  * task-settings / i18n.js，并写明基线与用例保护不扩则新语言不受保护。
  * 单号：REQ-20261216-002
  */
@@ -103,7 +103,7 @@ test('SC-03 指南给出第③层接入清单', function testStackSupportListsLa
 
   // 预期 3：方法解析、样板模块与登记/全量环节。
   assert.match(doc, /case-source\.mjs[\s\S]{0,200}LANG_EXTS/, '清单应写明 case-source.mjs 的扩展名表');
-  assert.match(doc, /样板[^.\n]{0,60}swift-cases\.mjs/, '清单应以 swift-cases.mjs 为运行装配样板');
+  assert.match(doc, /样板[^.\n]{0,60}lintest-info\.mjs/, '清单应以栈目录 lintest-info.mjs 为运行装配样板（REQ-20261218-005 迁移后）');
   for (const name of ['commit-store.mjs', 'batch.mjs', 'confirm-store.mjs', 'task-settings.mjs', 'i18n.js']) {
     assert.ok(doc.includes(name), `登记与全量清单应提到 ${name}`);
   }
@@ -345,9 +345,9 @@ test('SC-12 指南引用的源码路径与函数名真实存在', function testS
     ['scripts/lib/case-registration.mjs', 'f_REF_BLOCK_RE'],
     ['scripts/lib/case-source.mjs', 'i_resolveCaseRef'],
     ['scripts/lib/case-source.mjs', 'LANG_EXTS'],
-    ['scripts/lib/swift-cases.mjs', 'i_swiftTestTargetOf'],
-    ['scripts/lib/swift-cases.mjs', 'i_swiftFilterArg'],
-    ['scripts/lib/swift-cases.mjs', 'f_manifestTestTargets'],
+    ['scripts/lib/stack-support/swift/lintest-info.mjs', 'i_swiftTestTargetOf'],
+    ['scripts/lib/stack-support/swift/lintest-info.mjs', 'i_swiftFilterArg'],
+    ['scripts/lib/stack-support/swift/lintest-info.mjs', 'f_manifestTestTargets'],
     ['scripts/lib/commit-store.mjs', 'i_isTestPath'],
     ['scripts/lib/batch.mjs', 'f_fulltestCommandOf'],
     ['scripts/lib/task-settings.mjs', 'MEIT_STACKS'],
