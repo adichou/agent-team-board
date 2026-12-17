@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261217-027 依赖库调试开关按磁盘实际状态显示 · 对照演示</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --panel: #ffffff; --text: #1f2328; --muted: #656d76;
+    --border: #d0d7de; --primary: #1f6feb; --err-bg: #fff8f0; --err-text: #cf222e;
+    --ok-bg: #f0fff4; --ok-text: #1a7f37; --chip-bg: #eaeef2; --row-border: #eaeef2;
+    --warn-bg: #fff8c5; --warn-text: #9a6700; --radius: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8b949e;
+      --border: #30363d; --primary: #4493f8; --err-bg: #3a1d1d; --err-text: #f85149;
+      --ok-bg: #12261e; --ok-text: #3fb950; --chip-bg: #21262d; --row-border: #21262d;
+      --warn-bg: #3a2e10; --warn-text: #d4a72c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .note { max-width: 1060px; margin: 0 auto 12px; color: var(--muted); }
+  .note code { background: var(--chip-bg); border-radius: 4px; padding: 0 5px; }
+  .compare { max-width: 1060px; margin: 0 auto; display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .side { flex: 1 1 460px; min-width: 420px; }
+  .side > h4 { margin: 0 0 8px; font-size: 15px; }
+  .side.bad > h4 { color: var(--err-text); }
+  .side.good > h4 { color: var(--ok-text); }
+  .settings-panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  h5 { margin: 0 0 6px; font-size: 14px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 8px 0; flex-wrap: wrap; }
+  .btn { padding: 5px 14px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); cursor: pointer; font: inherit; font-size: 13px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .dep-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .dep-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--row-border);
+    border-radius: 6px; margin: 6px 0; }
+  .dep-name { font-weight: 600; }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--chip-bg); color: var(--muted); white-space: nowrap; }
+  .dep-path { flex: 1; font-size: 12px; color: var(--muted); word-break: break-all; }
+  .dep-row input[type="checkbox"] { width: 30px; height: 17px; }
+  #depStatus.ok { color: var(--ok-text); }
+  #depStatus.err { color: var(--err-text); }
+  .disk-line { font-size: 12px; margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: var(--bg); }
+  .disk-line b.linked { color: var(--ok-text); }
+  .disk-line b.plain { color: var(--warn-text); }
+  .cmdlog { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--bg);
+    font: 12px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted);
+    max-height: 110px; overflow: auto; white-space: pre-wrap; }
+  .cmdlog .hit { color: var(--text); }
+  .legend { max-width: 1060px; margin: 14px auto 0; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<p class="note">演示背景：任务设置里 litenvi-node 记为「打开」后，在项目根执行了不带参数的 <code>npm install</code>，<code>node_modules/litenvi-node</code> 被换回 npm 安装的普通目录。左侧是缺陷现象（开关只看保存的设置），右侧是修复后的预期（开关每次拉清单都按磁盘检测）。为便于对照，演示只放 litenvi-node 一个库（atb-eslint-plugin 行为相同）；两栏各有独立的模拟磁盘与命令账本，可分别操作。</p>
+<div class="compare">
+  <div class="side bad">
+    <h4>左：缺陷现状 —— 开关只反映保存的设置</h4>
+    <div class="settings-panel">
+      <h5>依赖库调试</h5>
+      <p class="muted small" style="margin:2px 0 8px">js/ts 项目用 npm install --no-save 本地联调依赖；SwiftPM 项目用 swift package edit 临时联调；xcode 项目暂不支持依赖库本地调试。</p>
+      <div class="row">
+        <span class="small"><strong>三方库父目录</strong></span>
+        <span class="dep-path">/Users/me/Documents/src</span>
+        <button type="button" class="btn primary" data-save="bad">保存</button>
+        <span class="muted small" id="depStatusBad" role="status">已加载设置</span>
+      </div>
+      <div class="section">
+        <div class="dep-head">
+          <strong class="small">依赖清单</strong>
+          <button type="button" class="btn small" data-refresh="bad">刷新</button>
+        </div>
+        <div id="depListBad"></div>
+      </div>
+      <div class="disk-line">模拟磁盘：node_modules/litenvi-node = <b id="diskBad">符号链接</b></div>
+      <div class="row">
+        <button type="button" class="btn" data-npm="bad">模拟 npm install（把链接换回普通目录）</button>
+        <button type="button" class="btn" data-reset="bad">重置演示</button>
+      </div>
+      <div class="cmdlog" id="logBad">（看板执行的 npm 命令账本：空）</div>
+    </div>
+  </div>
+  <div class="side good">
+    <h4>右：修复后 —— 开关按磁盘实际状态检测</h4>
+    <div class="settings-panel">
+      <h5>依赖库调试</h5>
+      <p class="muted small" style="margin:2px 0 8px">js/ts 项目用 npm install --no-save 本地联调依赖；SwiftPM 项目用 swift package edit 临时联调；xcode 项目暂不支持依赖库本地调试。<strong>开关勾选状态按 node_modules 里的实际链接状态检测（Node 栈）。</strong></p>
+      <div class="row">
+        <span class="small"><strong>三方库父目录</strong></span>
+        <span class="dep-path">/Users/me/Documents/src</span>
+        <button type="button" class="btn primary" data-save="good">保存</button>
+        <span class="muted small" id="depStatusGood" role="status">已加载设置</span>
+      </div>
+      <div class="section">
+        <div class="dep-head">
+          <strong class="small">依赖清单</strong>
+          <button type="button" class="btn small" data-refresh="good">刷新</button>
+        </div>
+        <div id="depListGood"></div>
+      </div>
+      <div class="disk-line">模拟磁盘：node_modules/litenvi-node = <b id="diskGood">符号链接</b></div>
+      <div class="row">
+        <button type="button" class="btn" data-npm="good">模拟 npm install（把链接换回普通目录）</button>
+        <button type="button" class="btn" data-reset="good">重置演示</button>
+      </div>
+      <div class="cmdlog" id="logGood">（看板执行的 npm 命令账本：空）</div>
+    </div>
+  </div>
+</div>
+<p class="legend">对照要点：① 点「模拟 npm install」后点「刷新」——左栏开关仍打勾（显示与磁盘脱节），右栏立即显示未勾选；② 右栏不勾选直接点「保存」——命令账本保持为空（不因残留记录擅自执行 npm 命令），左栏同样的保存会按打勾状态重新链接；③ 右栏勾选后点「保存」——账本出现一条 <code>npm install --no-save /Users/me/Documents/src/litenvi-node</code>，开关显示打开；④ 勾选只改「打算」并提示有未保存的更改，保存才执行命令。</p>
+<script>
+  var DEV_DIR = '/Users/me/Documents/src/litenvi-node';
+  // 每栏一份独立模拟世界：saved = 任务设置残留记录；linked = node_modules 是否符号链接；
+  // draft = 页面勾选框的「打算」；log = 看板执行的 npm 命令账本。
+  var sides = {
+    bad:  { saved: true, linked: true, draft: null, listEl: document.getElementById('depListBad'),  statusEl: document.getElementById('depStatusBad'),  diskEl: document.getElementById('diskBad'),  logEl: document.getElementById('logBad'),  defect: true },
+    good: { saved: true, linked: true, draft: null, listEl: document.getElementById('depListGood'), statusEl: document.getElementById('depStatusGood'), diskEl: document.getElementById('diskGood'), logEl: document.getElementById('logGood'), defect: false },
+  };
+  function setStatus(s, text, kind) {
+    s.statusEl.textContent = text;
+    s.statusEl.className = 'muted small ' + (kind || '');
+  }
+  function renderLog(s) {
+    s.logEl.textContent = s.log.length ? s.log.map(function (c, i) { return (i + 1) + '. $ npm ' + c; }).join('\n') : '（看板执行的 npm 命令账本：空）';
+  }
+  function runNpm(s, argv, effect) {
+    s.log = s.log || [];
+    s.log.push(argv);
+    renderLog(s);
+    if (effect === 'link') s.linked = true;
+    if (effect === 'restore') s.linked = false;
+    paintDisk(s);
+  }
+  function paintDisk(s) {
+    s.diskEl.textContent = s.linked ? '符号链接 → ' + DEV_DIR : '普通目录（npm 安装版本）';
+    s.diskEl.className = s.linked ? 'linked' : 'plain';
+  }
+  // 显示口径：缺陷栏 = 保存记录或磁盘任一成立；修复栏 = 只看磁盘。
+  function displayedOn(s) {
+    return s.defect ? (s.saved === true || s.linked) : s.linked === true;
+  }
+  function renderList(s) {
+    s.listEl.innerHTML = '';
+    var row = document.createElement('div');
+    row.className = 'dep-row';
+    var name = document.createElement('span');
+    name.className = 'dep-name';
+    name.textContent = 'litenvi-node';
+    var chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.textContent = 'Node';
+    var path = document.createElement('span');
+    path.className = 'dep-path';
+    path.textContent = DEV_DIR;
+    var sw = document.createElement('input');
+    sw.type = 'checkbox';
+    sw.setAttribute('aria-label', '调试模式：litenvi-node');
+    // 打算草稿存在时用它（用户改过、未保存），否则按本栏显示口径回显。
+    sw.checked = s.draft != null ? s.draft : displayedOn(s);
+    sw.addEventListener('change', function () {
+      s.draft = sw.checked === true;
+      setStatus(s, '有未保存的更改');
+    });
+    row.appendChild(name);
+    row.appendChild(chip);
+    row.appendChild(path);
+    row.appendChild(sw);
+    s.listEl.appendChild(row);
+  }
+  // 模拟 POST /api/dep-debug/apply 的两端口径：desired 是页面全部勾选状态。
+  // 打开：有要打开的库 → 一条 install --no-save 带上全部；关闭：缺陷栏对「没勾但 saved 或磁盘为开」的库跑
+  // 无参数 install（含残留记录触发的多余命令）；修复栏只对「磁盘上是链接」的库恢复，没链接就零命令。
+  function apply(s, want) {
+    if (want === true) {
+      runNpm(s, 'install --no-save ' + DEV_DIR, 'link');
+      s.saved = true;
+      return { on: ['litenvi-node'] };
+    }
+    var needRestore = s.defect ? (s.saved === true || s.linked) : s.linked === true;
+    if (needRestore) {
+      runNpm(s, 'install', 'restore');
+      s.saved = false;
+      return { off: ['litenvi-node'] };
+    }
+    s.saved = false;
+    return {};
+  }
+  function save(s) {
+    var sw = s.listEl.querySelector('input[type="checkbox"]');
+    var want = s.draft != null ? s.draft : displayedOn(s);
+    var r = apply(s, want);
+    s.draft = null;
+    renderList(s);
+    if (r.on && r.on.length) setStatus(s, '已保存：' + r.on.join('、') + ' 调试模式已开启', 'ok');
+    else setStatus(s, '已保存', 'ok');
+  }
+  function reset(s) {
+    s.saved = true; s.linked = true; s.draft = null; s.log = [];
+    renderLog(s); paintDisk(s); renderList(s);
+    setStatus(s, '已加载设置');
+  }
+  ['bad', 'good'].forEach(function (k) {
+    var s = sides[k];
+    document.querySelector('[data-refresh="' + k + '"]').addEventListener('click', function () {
+      s.draft = null; // 重新拉清单：打算清空，按各栏显示口径回显
+      renderList(s);
+      setStatus(s, '已按磁盘重新识别');
+    });
+    document.querySelector('[data-save="' + k + '"]').addEventListener('click', function () { save(s); });
+    document.querySelector('[data-npm="' + k + '"]').addEventListener('click', function () {
+      // 看板之外的手动 npm install：链接换回普通目录，看板不感知，直到下一次拉清单。
+      s.linked = false;
+      paintDisk(s);
+      setStatus(s, '已加载设置');
+    });
+    document.querySelector('[data-reset="' + k + '"]').addEventListener('click', function () { reset(s); });
+    reset(s);
+  });
+</script>
+</body>
+</html>
