@@ -33,8 +33,15 @@ ok 3 - SC-03 作废落账失败交回分析不生效解除故障后重试成功
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-17T00:06:03.312Z · /Users/adichou/Documents/src/agent-team-board · 57a2f650577d7a999169fea53f7018c2b0ef2de1 · `node --test --test-name-pattern ^(?:SC-01 交回分析作废提交挂起并保留失败现场|SC-03 作废落账失败交回分析不生效解除故障后重试成功|SC-02 交回分析后重新排队派发与认领不再被旧挂起拦截)$ scripts/tests/bin/tasks/return-analysis-cancel-confirm-bug-20261217-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 交回分析作废提交挂起并保留失败现场
+ok 2 - SC-02 交回分析后重新排队派发与认领不再被旧挂起拦截
+ok 3 - SC-03 作废落账失败交回分析不生效解除故障后重试成功
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-010/1797465873122-1a2f9202`。
