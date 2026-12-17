@@ -2030,11 +2030,33 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
 // 由 ATB 在项目根重新发起一次 npm test 并留真实结果（新结果取代旧结果）；不带 --rerun 是处置
 // 完毕后的归档留痕——必须有已完成的真实测试结果支撑，且申报 result 与最近一次真实结果一致，
 // 否则拒绝（不合回清单归档、不回空闲）。归档后合回清单计数清零，loop 回 idle、可开新一轮。
+// BUG-20261217-015：不经串行合回的合入（run autocommit 重试、并发度 1 上报即合回、确认补交）也要
+// 有对「合入后 dev」的全量测试留痕入口——空闲下的 --rerun 放行为补测：账本无待合回 / 合回失败的
+// 未归档运行，且 dev 与最近一次全量测试留痕的被测提交不一致（留痕缺失本身视为有未覆盖合入，允许
+// 首次补测）时，相位先置待全量测试再走同一发起核心；dev 与留痕被测提交一致（无新合入）时维持拒绝，
+// 不发起无意义复测。归档留痕（--result）仍只在待全量测试相位；待全量测试相位内的现行行为一律不变。
 export async function i_loopFulltest(dataDir, { result = null, summary = '', by = null, rerun = false } = {}) {
   f_ensureDispatch(dataDir);
   const loop = f_readLoopState(dataDir);
   if (loop.phase !== 'fulltest') {
-    throw new i_AtbError('当前不在「待全量测试」相位：全量测试留痕只在串行合回（atb loop mergeback）处理完待合回条目之后记录');
+    if (!rerun) {
+      throw new i_AtbError('当前不在「待全量测试」相位：全量测试留痕只在串行合回（atb loop mergeback）处理完待合回条目之后记录');
+    }
+    // 合回相位或账本还有待合回 / 合回失败的未归档运行时不补测：合回流程收尾会自动发起全量测试
+    const openMergeRuns = f_mergeRuns(dataDir).filter((r) => r.merge.state === 'pending' || r.merge.state === 'failed');
+    if (loop.phase === 'mergeback' || openMergeRuns.length) {
+      const why = loop.phase === 'mergeback' ? '串行合回尚未结束' : `账本还有 ${openMergeRuns.length} 条待合回 / 合回失败的未归档运行`;
+      throw new i_AtbError(`当前不在「待全量测试」相位：${why}，请先执行 atb loop mergeback（合回完成后 ATB 会自动发起全量测试）`);
+    }
+    // 空闲且合回清单已清：dev 与最近一次留痕的被测提交一致（无新合入）时维持拒绝；被测提交读不到
+    // 时不阻塞（与留痕「读不到时留空」同口径），放行补测
+    const traced = (loop.fulltestRun && loop.fulltestRun.commit) ? loop.fulltestRun
+      : (loop.fulltest && loop.fulltest.commit) ? loop.fulltest : null;
+    const head = traced ? f_devHeadCommit(i_projectRootOfBoard(dataDir)) : null;
+    if (traced && head && head === traced.commit) {
+      throw new i_AtbError(`当前不在「待全量测试」相位：dev（${head.slice(0, 12)}）与最近一次全量测试留痕的被测提交一致，没有未覆盖的新合入，无需补测`);
+    }
+    f_saveLoopState(dataDir, { ...loop, phase: 'fulltest' });
   }
   if (rerun) {
     const record = await f_runRoundFullTest(dataDir, { force: true });
