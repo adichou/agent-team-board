@@ -386,7 +386,9 @@ test('SC-08 多栈并存时两种默认规则都适用', async function testMult
 /** 场景：识别不到项目配置文件时如实提示，三类只列手动添加（SPEC-08）。
  * 输入：【数据】项目里没有 package.json 与 Package.swift，只有 README.md；dev 相对 main：改
  * README.md；【操作】先请求清单对比，再把 README.md 补充为产品文档后重新请求。
- * 预期 1：补充前三类全空，README.md 留在 extra；stack.recognized=false 且 hint 为指定提示文案。
+ * 预期 1：补充前三类全空，README.md 留在 extra；stack.recognized=false 且 hint 为提示文案
+ * （BUG-20261217-024 修订：文案改为「未识别到项目清单文件；配置文件按共享扩展名清单自动归类，
+ * 其余文件只列出你手动添加的。」）。
  * 预期 2：补充后 README.md 出现在产品文档变更。
  * 单号：REQ-20261216-018
  */
@@ -408,7 +410,7 @@ test('SC-09 未识别技术栈时如实提示并只列手动添加', async funct
   assert.deepEqual(f_pathsOf(before.groups.docs), [], '未识别技术栈时 README 不得默认归入产品文档');
   assert.deepEqual(f_extraOf(before), ['README.md'], `README 应留在 extra 候选，实得：${JSON.stringify(before.extra)}`);
   assert.equal(before.stack?.recognized, false, '应如实标记未识别技术栈');
-  assert.equal(before.stack?.hint, '未识别到项目配置文件，三类只列出你手动添加的文件。', `应返回 SPEC-08 提示文案，实得：${JSON.stringify(before.stack)}`);
+  assert.equal(before.stack?.hint, '未识别到项目清单文件；配置文件按共享扩展名清单自动归类，其余文件只列出你手动添加的。', `应返回 SPEC-08 提示文案（BUG-20261217-024 修订后口径），实得：${JSON.stringify(before.stack)}`);
   // 预期 2：手动补充后 README 进产品文档
   const added = await f_declare(f, ['README.md'], 'docs');
   assert.equal(added.status, 200, `补充声明应成功，实得：${added.status} ${JSON.stringify(added.json)}`);

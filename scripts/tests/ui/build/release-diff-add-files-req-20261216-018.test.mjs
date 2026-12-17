@@ -149,7 +149,8 @@ test('SC-16 补充标记悬停说明与行上移出', async function testManualM
 /** 场景：识别不到项目配置文件时页签顶部如实提示（SPEC-08）。
  * 输入：【数据】项目里没有 package.json 与 Package.swift，dev 相对 main 改 README.md；
  * 【操作】打开清单对比读提示与面板候选。
- * 预期 1：页签顶部出现「未识别到项目配置文件，三类只列出你手动添加的文件。」。
+ * 预期 1：页签顶部出现「未识别到项目清单文件；配置文件按共享扩展名清单自动归类，其余文件
+ * 只列出你手动添加的。」（BUG-20261217-024 修订后文案）。
  * 预期 2：面板候选列出 README.md（默认规则未归类，等待手动补充）。
  * 单号：REQ-20261216-018
  */
@@ -169,7 +170,7 @@ test('SC-17 未识别技术栈时页签顶部提示', async function testUnknown
   });
   await f_openDiffTab(f);
   // 预期 1：顶部提示
-  await f_expectViewText(f, '未识别到项目配置文件，三类只列出你手动添加的文件。', '未识别技术栈时应显示 SPEC-08 提示');
+  await f_expectViewText(f, '未识别到项目清单文件；配置文件按共享扩展名清单自动归类，其余文件只列出你手动添加的。', '未识别技术栈时应显示提示（BUG-20261217-024 修订后口径）');
   // 预期 2：面板候选列出未归类的 README.md
   await f.page.locator('[data-diff-addopen]').click();
   const panel = f.page.locator('[aria-label="添加文件到清单"]');
