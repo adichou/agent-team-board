@@ -8,33 +8,17 @@ import path from 'node:path';
 import { i_BOARD_REL_DIR } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_jsRuleInstructions } from './eslint-policy.mjs';
+import { getLanguages } from './stack-support/lang-router.mjs';
 
-// 私有：项目 package.json 的 dependencies 或 devDependencies 是否声明 typescript 依赖
-//（REQ-20261216-008）。清单声明是缺省事实源（与 litenvi 引入判定同一口径），不要求 tsconfig.json
-// 存在；清单缺失或损坏一律按未声明处理（不抛错，沿策略层的宽松读口径）。
-function f_manifestDeclaresTypeScript(projectRoot) {
-  try {
-    const packageFile = path.join(projectRoot, 'package.json');
-    if (!fs.existsSync(packageFile)) return false;
-    const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
-    const deps = { ...manifest.dependencies, ...manifest.devDependencies };
-    return Object.hasOwn(deps, 'typescript');
-  } catch {
-    return false; // 清单读取/解析失败：按未声明处理，不在提示词装配层放大故障
-  }
-}
+// 私有：语言路由语言名到现行技术栈标注名的映射（REQ-20261218-002 SPEC-03）：识别统一收敛到
+// lang-router 后，本模块只做语言名（js / ts / swift）回标注名（node / typescript / swift）的
+// 一步映射，输出给 Agent 的技术栈标注文字不变（映射只在此一处，防止扩散）。
+const f_LANGUAGE_TO_STACK = { js: 'node', ts: 'typescript', swift: 'swift' };
 
-// 私有：从项目根的清单识别支持的技术栈，混合项目保留全部栈（Node → TypeScript → Swift，
-// REQ-20261216-008 起 TypeScript 参与识别：package.json 声明 typescript 依赖即并入标注）。
+// 私有：从项目根识别支持的技术栈（改走语言路由 getLanguages，REQ-20261218-002 SPEC-03），
+// 混合项目保留全部栈，输出顺序与识别顺序一致（node → typescript → swift 对应 js → ts → swift）。
 function f_detectStacks(projectRoot) {
-  const stacks = [];
-  if (fs.existsSync(path.join(projectRoot, 'package.json'))) {
-    stacks.push('node');
-    if (f_manifestDeclaresTypeScript(projectRoot)) stacks.push('typescript');
-  }
-  if (fs.existsSync(path.join(projectRoot, 'Package.swift'))
-    || fs.readdirSync(projectRoot).some(name => /\.(xcodeproj|xcworkspace)$/.test(name))) stacks.push('swift');
-  return stacks;
+  return getLanguages(projectRoot).map(language => f_LANGUAGE_TO_STACK[language]);
 }
 
 // 私有：SwiftPM 的 Package 初始化以 name 开头，依赖可用名称、仓库地址或本地路径声明。

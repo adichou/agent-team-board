@@ -35,6 +35,9 @@ import { i_refreshRuntimeSkills } from './lib/skills-runtime.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
+// REQ-20261218-002：栈目录加载校验（SPEC-05 / SPEC-09）——serve / refine next / loop prompt
+// 等命令入口装配前校验内置栈目录，不合规即非 0 退出并指出文件与原因。
+import { loadStackSupport } from './lib/stack-support/load-stack-support.mjs';
 // REQ-20261216-004 依赖库本地调试：清单识别视图与开关动作（与设置页共用同一核心与落盘通道）
 import { i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
 // REQ-20261125-004 用例登记检查：report 拦截 / --dry-run 只读试运行（判定与批量回执共用）
@@ -917,6 +920,20 @@ ASCII 线框仅作可选补充）；design/test-cases 留待开发阶段；Bug �
 accepted → planned（回显「已自动转入计划」，属预期系统行为，Agent 不得据此暂停；Agent 自身仍不得改条目状态）；
 仅子代理模式（提示词单一通用版，任意 Agent 会话可执行，不再按执行 Agent 分叉）`;
 
+// REQ-20261218-002 SPEC-05 / SPEC-09：命令入口的栈目录加载校验——atb serve 启动与
+// atb refine next / atb loop prompt 等命令入口在装配前调用 loadStackSupport()（内置目录），
+// 校验失败即非 0 退出并在输出中指出文件与原因；不合规的栈目录不允许带着运行。
+function f_ensureStackSupport() {
+  try {
+    loadStackSupport();
+    return true;
+  } catch (error) {
+    console.error(`内置栈目录不合规，命令中止：${error.message}`);
+    process.exitCode = 1;
+    return false;
+  }
+}
+
 async function f_refineCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub || sub === '--help' || sub === 'help') { console.log(REFINE_USAGE); return; }
@@ -931,6 +948,8 @@ async function f_refineCmd(rest) {
   }
 
   if (sub === 'next') {
+    // REQ-20261218-002 SPEC-05 / SPEC-09：领取装配前先校验内置栈目录，不合规即非 0 退出。
+    if (!f_ensureStackSupport()) return;
     const { opts } = f_parseOpts(subRest, new Set(['by']));
     // 复制时机：领取回执的技能路径说明引用 runtime/skills，先刷新再领取。
     i_refreshRuntimeSkills(i_projectRootOfBoard(dataDir));
@@ -2051,6 +2070,8 @@ async function f_loopCmd(rest) {
   }
 
   if (sub === 'prompt') {
+    // REQ-20261218-002 SPEC-05 / SPEC-09：提示词装配前先校验内置栈目录，不合规即非 0 退出。
+    if (!f_ensureStackSupport()) return;
     // 复制时机：提示词引用 runtime/skills 路径，路径必须先就位——生成前先刷新。
     i_refreshRuntimeSkills(projectRoot);
     const prompt = i_normalizePromptForDisplay(i_loopPrompt(dataDir, { projectRoot, modelSource: 'follow' }));
@@ -2287,6 +2308,8 @@ async function f_serveCmd(rest) {
   const port = Number(opts.port || process.env.ATB_PORT || i_modeDefaultPort(mode));
   const dataDir = i_dataDirFrom(cwd);
   const projectRoot = dataDir ? i_projectRootOfBoard(dataDir) : path.resolve(cwd);
+  // REQ-20261218-002 SPEC-05 / SPEC-09：serve 启动前先校验内置栈目录，不合规即非 0 退出。
+  if (!f_ensureStackSupport()) return;
   // 复制时机：serve 先刷新 runtime/skills（看板生成的提示词引用项目内运行时技能路径），再探活启动。
   if (dataDir) i_refreshRuntimeSkills(projectRoot);
   const scriptsDir = path.dirname(fileURLToPath(import.meta.url));

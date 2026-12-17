@@ -5,6 +5,9 @@
 // REQ-20261213-001：仅为执行浏览器回调的测试文件补充实际使用的全局名字。
 // 导出的 createConfig() 供内存夹具装配同一套配置。
 import { createConfig as createLayoutConfig } from 'atb-eslint-plugin/config.mjs';
+// REQ-20261218-002 SPEC-07：本地栈识别边界规则在本仓库实现（项目内 plugin 对象注入，
+// 不经 atb-eslint-plugin 提供、不新增插件条目）。
+import { i_atbLocalPlugin } from './scripts/lint/atb-local-plugin.mjs';
 
 export function createConfig() {
   return [
@@ -30,6 +33,33 @@ export function createConfig() {
     {
       files: ['scripts/lib/**/*.{js,mjs,cjs}'],
       rules: { 'atb/no-business-imports-in-lib': 'error' },
+    },
+    // REQ-20261218-002 SPEC-07：栈识别收敛边界——scripts/lib 内、stack-support 以外不允许按
+    // 测试文件扩展名或栈清单文件名判断技术栈（识别统一收敛到 stack-support/lang-router）；
+    // 现有违规登记在 allowedFiles 豁免清单，由后续条目逐个消除。
+    {
+      plugins: { 'atb-local': i_atbLocalPlugin },
+      files: ['scripts/lib/**/*.{js,mjs,cjs}'],
+      ignores: ['scripts/lib/stack-support/**'],
+      rules: {
+        'atb-local/no-stack-detection-outside-stack-support': ['error', {
+          allowedFiles: [
+            // 现有违规（实现时按真实 lint 扫描登记，REQ-20261218-002 SPEC-07）：
+            'scripts/lib/litenvi-policy.mjs',
+            'scripts/lib/beta-apple.mjs',
+            'scripts/lib/case-dev-changes.mjs',
+            'scripts/lib/case-registration.mjs',
+            'scripts/lib/case-run.mjs',
+            'scripts/lib/case-source.mjs',
+            'scripts/lib/confirm-store.mjs',
+            'scripts/lib/cron-tasks.mjs',
+            'scripts/lib/dep-debug.mjs',
+            'scripts/lib/release-inspect.mjs',
+            'scripts/lib/swift-cases.mjs',
+            'scripts/lib/swift-mode.mjs',
+          ],
+        }],
+      },
     },
     {
       files: [
