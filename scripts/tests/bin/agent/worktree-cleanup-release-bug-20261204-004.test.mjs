@@ -379,9 +379,14 @@ test('SC-03 收口处理进行中时拒绝解除，结束后可解除并输出�
   // 操作前基线：条目已合回、复验失败待处理
   assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
   const before = f_recordOrNull();
-  // 输入：同一条目的收口处理持有互斥锁
+  // 输入：同一条目的收口处理持有互斥锁。BUG-20261217-011 修订：锁持有者播种为真实存活的虚拟
+  // 进程（起一个存活的虚拟子进程代表正在收口的进程）——收口锁获得「持有者已死按过期锁接管」
+  // 语义后，原先播种的测试宿主 pid 在生产世界探测不到（已死），会被接管而误判「锁已释放」；
+  // 播活进程后本用例继续验证「活持有者不被接管」，与接管语义互为边界。用例预期不变。
+  const holder = child.spawn('node', ['-e', 'setInterval(() => {}, 1000)']);
+  t.after(() => holder.kill('SIGKILL'));
   const lockFile = `${f_BOARD}/runtime/workspaces/${f_ID}.closeout.lock`;
-  fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid }));
+  fs.writeFileSync(lockFile, JSON.stringify({ pid: holder.pid }));
   const busy = await f_releaseByHuman();
 
   // 预期 1：拒绝，原因说明收口处理进行中
