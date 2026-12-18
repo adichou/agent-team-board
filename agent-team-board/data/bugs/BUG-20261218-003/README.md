@@ -1,25 +1,21 @@
-# BUG-20261218-003 打包 skills 文档再次出现完整单号：SC-PACK-01 扫描命中 4 文件（BUG-20261217-023 与 REQ-20261218-001 文字） zcode-dev-d4
-
-- 状态：submitted（待人工接受）
-- 归属：独立 Bug（引入来源见 design.md）
-- 创建：2026-12-17T23:02:15.320Z
-
-## 现象
+# BUG-20261218-003 随包分发的技能文档出现完整条目编号
 
 ## 问题现象
 
-scripts/tests/config/package.test.mjs 的 SC-PACK-01（打包 skills 文档全文无单号且扫描覆盖发布清单）红：打包 skills 文档命中 4 个文件含完整单号——skills/atb-dev/core.md（BUG-20261217-023）、skills/atb-req/SKILL.md（BUG-20261217-023）、skills/atb-req/closeout.md（BUG-20261217-023）、skills/references/stack-support.md（REQ-20261218-001）。
+历史基线 `d4921f65c` 的发布守护 SC-PACK-01 报告四个技能文档含完整条目编号，包括 `skills/atb-dev/core.md`、`skills/atb-req/SKILL.md`、`skills/atb-req/closeout.md` 和 `skills/references/stack-support.md`。来源是 BUG-20261217-023 及 REQ-20261218-001 更新公共文档时引用了内部编号。
+
+当前基线已有 BUG-20261218-007 的清理提交 `439ae64af`，本次复测守护已通过。
 
 ## 复现步骤
 
-node --test scripts/tests/config/package.test.mjs → 8 过 1 挂。基线提交 d4921f65c（REQ-20261218-002 开工前）同样挂——与本单改动无关，系 REQ-20261218-002 开发阶段复核时发现。此前 BUG-20261214-007 修过同类问题（SC-PACK-01 全量回归红灯），本轮为后续条目的 skills 文档改动再次把完整单号带进随包分发的文档。
+1. 在独立目录检出历史基线 `d4921f65c`，执行 `npm ci` 安装锁定的依赖。
+2. 执行 `node --test scripts/tests/config/package.test.mjs`。历史报告显示八条通过，SC-PACK-01 失败，并列出含编号的四个文件。
+3. 用同一命令复核当前分析基线，十条全部通过。另在临时目录生成 npm 压缩包，从实际产物解包扫描，确认其中 23 个 skills 文件均未命中完整条目编号。
 
 ## 预期行为
 
-随包分发的 skills 文档不含完整单号（把提及单号的文字改为不带单号的表述，或按守护规格的口径处理），SC-PACK-01 恢复通过、打包文档全文无完整单号。
+npm 包内的 skills 文档能独立说明适用的操作规则，其中的条目引用采用通用描述或占位格式。SC-PACK-01 继续按发布清单核对扫描范围，实际包内所有 skills 文件均无完整需求或 Bug 编号。若再次引入完整编号，守护应逐文件指出命中，便于修订。
 
-## 复现步骤
+### 界面展示
 
-1.
-
-## 期望行为
+不涉及界面改动。验收对象是 npm 包及守护命令输出。
