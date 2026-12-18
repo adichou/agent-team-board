@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261218-007 发布拦阻提示演示</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2329; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
+  .switch { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .switch button { border: 1px solid #d0d5dd; background: #fff; border-radius: 6px; padding: 8px 14px; font-size: 13px; cursor: pointer; }
+  .switch button.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .card { background: #fff; border: 1px solid #e4e7ec; border-radius: 8px; padding: 16px; }
+  .verline { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .vername { font-weight: 600; }
+  .badge { font-size: 12px; border-radius: 10px; padding: 2px 10px; background: #eef2f6; color: #475467; }
+  .badge.released { background: #dcfce7; color: #15803d; }
+  .errorbar { display: none; border-radius: 6px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
+  .errorbar.show { display: block; }
+  .errorbar.blocked { background: #fef3f2; border: 1px solid #fecdca; color: #b42318; }
+  .steps { list-style: none; margin: 0; padding: 0; }
+  .steps li { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px dashed #eef0f3; font-size: 13px; }
+  .steps li:last-child { border-bottom: none; }
+  .st { width: 44px; text-align: center; font-size: 12px; border-radius: 8px; padding: 1px 0; background: #eef2f6; color: #667085; flex: none; }
+  .st.running { background: #e0eaff; color: #1d4ed8; }
+  .st.done { background: #dcfce7; color: #15803d; }
+  .st.skipped { background: #f4f4f5; color: #a1a1aa; }
+  .st.failed { background: #fef3f2; color: #b42318; }
+  .detail { color: #98a2b3; font-size: 12px; margin-left: auto; text-align: right; }
+  .note { margin-top: 14px; font-size: 12px; color: #6b7280; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>发布拦阻提示 — 交互演示</h1>
+  <div class="sub">REQ-20261218-007：栈未提供 release-info / 上架目标暂不支持上传时，发布在动作清单执行前被拦下。点下方按钮切换状态。</div>
+  <div class="switch" id="switch">
+    <button data-state="normal" class="active">正常发布（JS / TS）</button>
+    <button data-state="no-stack">未配置发布（纯 SwiftPM）</button>
+    <button data-state="no-channel">暂不支持上传</button>
+  </div>
+  <div class="card">
+    <div class="verline">
+      <span class="vername" id="verName">BLD-20261218-001 v2.1.0</span>
+      <span class="badge" id="verBadge">计划中（draft）</span>
+    </div>
+    <div class="errorbar" id="errorBar"></div>
+    <ul class="steps" id="steps"></ul>
+    <div class="note" id="note"></div>
+  </div>
+</div>
+<script>
+  const STEP_TEXTS = [
+    '检查版本号已写入 dev', '检查依赖库版本已发布到包仓库', '检查项目版本号与远端无冲突',
+    '检查 dev 是干净的', 'dev 分支全量测试（失败用例自动重跑一次）', 'dev 本地打包（成功后删除产物）',
+    '合并 dev 到 main（合并前再核对 dev 干净）', 'main 分支全量测试（失败用例自动重跑一次）',
+    'main 本地打包（保留产物）', '给 main 打版本标签', '推送 dev、main 与版本标签',
+    '版本计划置为已发布', '发布到上架目标（npm / App Store）',
+  ];
+  const STATES = {
+    normal: {
+      badge: ['计划中（draft）', ''],
+      error: null,
+      steps: (i) => {
+        if (i === 12) return ['skipped', '未配置 npm 仓库（package.json 缺 publishConfig.registry），按本地版本包完成，不上传'];
+        if (i === 11) return ['done', '版本计划 BLD-20261218-001 已置为已发布（v2.1.0）'];
+        return i < 11 ? ['done', ''] : ['pending', ''];
+      },
+      note: 'JS / TS 项目行为与现状一致：⑫ 正常落账、⑬ 未配置 publishConfig.registry 照旧跳过且文案不变。',
+    },
+    'no-stack': {
+      badge: ['计划中（draft）', ''],
+      error: '当前技术栈未配置发布，无法发布',
+      steps: () => ['pending', ''],
+      note: '纯 SwiftPM 项目：全部命中栈都没有 release-info，流程开始前即停——十三步一步都不执行，⑫ 不落账，版本计划不置为已发布，条目不自动完成（分析轮人工作答 q1）。',
+    },
+    'no-channel': {
+      badge: ['计划中（draft）', ''],
+      error: '该上架目标暂不支持上传',
+      steps: () => ['pending', ''],
+      note: 'release-info.target() 返回了 ATB 尚未实现上传通道的目标：与「未配置发布」同一时机（动作清单执行前）拦下，⑫ 不落账。内置 js / ts 栈 target 恒为 npm，本状态面向未来新增栈。',
+    },
+  };
+  const el = (id) => document.getElementById(id);
+  function render(state) {
+    const cfg = STATES[state];
+    el('verBadge').textContent = cfg.badge[0];
+    el('verBadge').className = 'badge' + (cfg.badge[0].indexOf('已发布') >= 0 ? ' released' : '');
+    const bar = el('errorBar');
+    if (cfg.error) { bar.textContent = '发布失败：' + cfg.error; bar.className = 'errorbar show blocked'; }
+    else { bar.className = 'errorbar'; bar.textContent = ''; }
+    el('steps').innerHTML = STEP_TEXTS.map((text, i) => {
+      const [st, detail] = cfg.steps(i);
+      const label = { pending: '未执行', running: '进行中', done: '完成', skipped: '跳过', failed: '失败' }[st];
+      return '<li><span class="st ' + st + '">' + label + '</span><span>' + (i + 1) + '. ' + text +
+        '</span><span class="detail">' + detail + '</span></li>';
+    }).join('');
+    el('note').textContent = cfg.note;
+  }
+  document.getElementById('switch').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    document.querySelectorAll('#switch button').forEach((b) => b.classList.toggle('active', b === btn));
+    render(btn.dataset.state);
+  });
+  render('normal');
+</script>
+</body>
+</html>
