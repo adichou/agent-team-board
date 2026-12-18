@@ -2440,6 +2440,7 @@ const EN_CLI = {
   '关联单数量': 'Linked items',
   '版本计划状态': 'Plan status',
   '版本稳定性': 'Release stability',
+  '版本稳定': 'Version is stable',
   '版本稳定，可以准备发布': 'Version is stable — ready to prepare the release',
   '版本未稳定，不建议发布': 'Version is unstable — publishing is not recommended',
   '变更记录尚未生成': 'Changelog entry not generated yet',

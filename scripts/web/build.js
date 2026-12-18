@@ -61,7 +61,9 @@ const ATBBuild = (() => {
   const MAIN_TEST_TICK_MS = 1000;
   const OTP_POLL_MS = 2000;
   // 稳定性展示（SPEC-08 / SPEC-09）：红绿文案，只读服务端落盘结果。
-  const STABILITY_TEXT = { stable: '版本稳定，可以准备发布', unstable: '版本未稳定，不建议发布' };
+  // BUG-20261218-014：已发布版本用独立短文案 stableReleased——「可以准备发布」隐含的下一步动作
+  // 对已发布版本早已走完，读起来像还没发布；未发布两种文案维持原状（对未发布版本仍是准确指引）。
+  const STABILITY_TEXT = { stable: '版本稳定，可以准备发布', stableReleased: '版本稳定', unstable: '版本未稳定，不建议发布' };
   // 清单对比三类分组标题（SPEC-18）与变更类型标记。
   const DIFF_GROUPS = [['config', '配置变更'], ['api', '公开接口变更'], ['docs', '产品文档变更']];
   const DIFF_STATUS_LABEL = { A: '新增', M: '修改', D: '删除' };
@@ -506,7 +508,8 @@ const ATBBuild = (() => {
     // BUG-20261216-017：已发布版本状态已固化（服务端按 release.confirmedAt 兜底注入 released），
     // 「已发布」语义蕴含稳定——固定显示稳定徽标，存量已发布版本无 stability 落盘也不再显示
     // 「—」无数据兜底；未发布版本维持服务端落盘判定展示（本单不改服务端判定与落盘）。
-    if (v?.released || v?.release?.published) return `<span class="st st-ok" role="status">${i_esc(STABILITY_TEXT.stable)}</span>`;
+    // BUG-20261218-014：已发布分支改用独立短文案「版本稳定」，不带发布前的下一步措辞。
+    if (v?.released || v?.release?.published) return `<span class="st st-ok" role="status">${i_esc(STABILITY_TEXT.stableReleased)}</span>`;
     const stable = v?.stability?.stable;
     if (typeof stable !== 'boolean') return '<span class="muted">—</span>';
     return stable
@@ -533,6 +536,12 @@ const ATBBuild = (() => {
     // 命中，英文界面显示「 (local time)」），与时间值连排不引入间隔。
     // REQ-20261218-016 SPEC-02：更新时间与关联单数量并入本网格（无关联单显示 0），
     // 随基本信息页签展示；其他页签不渲染本面板，标题栏不再重复这两项。
+    // BUG-20261218-014：发布前判定说明只对未发布版本渲染——已发布版本稳定性已固化，服务端
+    // 跳过重判与落盘、也不再创建发布检查需求，这段说明描述的事对已发布版本不会发生。
+    const released = v?.released || v?.release?.published;
+    const stabilityNote = released
+      ? ''
+      : '<p class="muted small">稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定）；发布检查需求在版本从不稳定变为稳定时自动创建。</p>';
     return `
       <div class="bld-info-pane">
         <section class="bld-info-block">
@@ -543,7 +552,7 @@ const ATBBuild = (() => {
             <div><label>更新时间</label><span>${i_esc(i_fmtTime(v.updatedAt))}<span>（本地时间）</span></span></div>
             <div><label>关联单数量</label><span>${(v.items || []).length}</span></div>
           </div>
-          <p class="muted small">稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定）；发布检查需求在版本从不稳定变为稳定时自动创建。</p>
+          ${stabilityNote}
         </section>
         <section class="bld-info-block">
           <h4>变更记录（来自 ${i_esc(changelogFile)} · ${i_esc(versionNo(v) || v.id)}）</h4>
