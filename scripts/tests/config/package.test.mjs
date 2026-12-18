@@ -42,6 +42,25 @@ test('bin 命令入口是可执行的 Shell 启动器', function test_bin命令�
   } finally { fs.t_unmock(); }
 });
 
+// REQ-20261218-011（栈目录改为静态路由，取消动态加载）：栈目录文件一律不对外公开成包入口面
+// （人工决策 2026-12-18，见 REQ-20261218-003 待人工决策记录）。此前为过渡临时声明的 exports 段
+// （6 个 stack-support 子路径）随本单移除，且不新增 main 或其他入口面声明——包内协作一律经
+// 静态路由分发，不用包名深导入；本仓当前也没有按包名深导入本包的使用方（钩子按路径执行）。
+// 恢复深导入需求时须另立条目评估，并同步修订本例期望。
+
+/** 场景：清单不声明 exports 入口面——栈目录等包内文件不对外公开（REQ-20261218-011 SPEC-06）。
+ * 输入：【文件】仓库真实 package.json。
+ * 预期：清单没有 exports 段，也没有 main 入口面声明；栈能力经包内静态路由分发，不经包名深导入暴露。
+ * 单号：REQ-20261218-011
+ */
+test('SC-06-01 清单不声明 exports 入口面', function testManifestDeclaresNoExportsFace() {
+  // 输入：读取仓库真实清单
+  const manifest = f_readManifest();
+  // 预期：无 exports 段、无 main 入口面声明（栈目录文件不对外公开成入口面）
+  assert.equal(manifest.exports, undefined, '清单不应声明 exports 段（栈目录文件不对外公开成入口面，REQ-20261218-011 SPEC-06 移除过渡声明；恢复深导入须另立条目并同步修订本例）');
+  assert.equal(manifest.main, undefined, '清单不应声明 main 入口面（同上，包内协作一律包内相对导入）');
+});
+
 // REQ-20261106-003 生态依赖唯一写法与登记守护：dev 与 main 的清单只有一种依赖写法——生态内
 // 依赖一律是 npm 精确正式版本；本地开发链接用不写入清单与锁文件的 npm install --no-save
 // <本地目录> 完成（命令的安装行为属 npm 自身行为，已在工作区实测并记入条目背景实测第 4 条）。
