@@ -17,6 +17,7 @@
 // 可观测）。REQ-20261201-010：命令被超时 / 信号打断（没有退出码）时错误带 unknown=true。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { execFile } = liteChildProcess;
 import { promisify } from 'node:util';
@@ -237,7 +238,8 @@ function f_failBeforeSteps(dataDir, id, message) {
 }
 // 私有：对账主体（不加锁检查——由调用方持锁；publish 步重试前的预查与查询接口共用）。向同一
 // 仓库查询同一精确版本：查到即视为已发布（补确认落账）；确认不存在才允许重新提交；查询失败
-// 保留「待核对」——不再次提交，可再次查询。
+// 保留「待核对」——不再次提交，可再次查询。BUG-20261218-019：确认缺失时同步给出补传标记
+//（uploadReady 持久化在 publish 步上），发布页据此显示「补传 npm 包」入口。
 async function f_npmReconcile(dataDir, root, id) {
   const run = i_readRun(dataDir, id), npm = run.npm;
   const view = await f_npmExec(root, ['view', `${npm.name}@${npm.version}`, 'version', '--registry', npm.registry]);
@@ -248,8 +250,9 @@ async function f_npmReconcile(dataDir, root, id) {
     return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.npmPending = false; r.error = null; });
   }
   if (/E404|NOT_FOUND/i.test(view.stderr)) {
-    const message = `npm 发布失败：仓库确认该版本尚未发布（${f_npmReason(view.stderr)}）：可修正后重试`;
+    const message = `npm 发布失败：仓库确认该版本尚未发布（${f_npmReason(view.stderr)}）：项目已配置 npm 目标时可用原运行产物补传`;
     f_stepFailed(dataDir, id, 'publish', message);
+    f_stepPatch(dataDir, id, 'publish', { uploadReady: true });
     return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = false; r.error = { message }; });
   }
   const pending = `npm 发布结果待核对：仓库查询失败（${f_npmReason(view.stderr)}）；请稍后再次查询，确认前不会重复提交`;
@@ -257,12 +260,70 @@ async function f_npmReconcile(dataDir, root, id) {
   return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = true; r.error = { message: pending }; });
 }
 // 内部：结果待核对出口（发布页签「查询版本」与结果面板共用）——只查询、不提交。
+// BUG-20261218-019：Git 发布已成功而 npm 被跳过的历史运行（publish 步 skipped）也允许查询——
+// 运行整体 succeeded 只代表 Git 侧收尾，npm 上传从未发生；publish 步已 done 的真实发布成功
+// 运行仍然拒绝（该版本已发布，无需查询）。
 export async function i_npmReconcile(dataDir, root, id) {
   f_assertIdle(dataDir, id);
   const run = i_readRun(dataDir, id);
   if (!run.npm?.registry) throw new i_AtbError('该发布未配置 npm 仓库，无需查询');
-  if (run.status === 'succeeded') throw new i_AtbError('该版本已发布，无需查询');
+  const publishStep = (Array.isArray(run.steps) ? run.steps : []).find((s) => s.key === 'publish');
+  if (run.status === 'succeeded' && publishStep?.status !== 'skipped') throw new i_AtbError('该版本已发布，无需查询');
   return f_npmReconcile(dataDir, root, id);
+}
+// 私有：读取 npm 产物（tgz）内 package/package.json 的包名与版本（BUG-20261218-019 EXPECT-03
+// 「按包名和版本校验」）。npm pack 产物是 gzip 压缩的 ustar 流，首条数据项固定为 package/package.json；
+// 经 lite-fs 读字节、zlib 解压后按 512 字节 tar 头逐项走（size 为八进制、数据按 512 对齐），命中
+// 即解析返回；读不出 / 解析失败返回 null，由调用方按身份不明拦下，不盲传。
+function f_readTarballManifest(tarball) {
+  let tar;
+  try { tar = zlib.gunzipSync(fs.readFileSync(tarball)); } catch (e) { return null; }
+  for (let off = 0; off + 512 <= tar.length; ) {
+    const head = tar.subarray(off, off + 512);
+    if (head.every((b) => b === 0)) return null;
+    const name = head.subarray(0, 100).toString('utf8').replace(/\0[\s\S]*$/, '');
+    const typeflag = String.fromCharCode(head[156]);
+    const size = parseInt(head.subarray(124, 136).toString('utf8').replace(/\0/g, '').trim(), 8) || 0;
+    off += 512;
+    if (name === 'package/package.json' && ['0', '\0'].includes(typeflag)) {
+      try { return JSON.parse(tar.subarray(off, off + size).toString('utf8')); } catch (e) { return null; }
+    }
+    off += Math.ceil(size / 512) * 512;
+  }
+  return null;
+}
+// 内部：补传出口（BUG-20261218-019 EXPECT-03 / EXPECT-04）——Git 发布已成功而 npm 被跳过
+//（publish 步 skipped），或查询已确认版本缺失（publish 步 failed 带 uploadReady 标记）的历史
+// 运行，用原运行已验证的产物按原包名 / 版本 / 仓库补一次上传：不重跑 Git 发布步骤、不新建运行，
+// 成功后写回原运行（publish 步完成、运行置成功）。产物缺失或身份与原运行不符时拦下并说明原因；
+// 结果待核对（npmPending）必须先查询，上传进行中不能重复提交（f_assertIdle + active 占用）。
+export async function i_npmReupload(dataDir, root, id) {
+  f_assertIdle(dataDir, id);
+  const run = i_readRun(dataDir, id), npm = run.npm;
+  if (!npm?.registry) throw new i_AtbError('该发布未配置 npm 仓库，无法补传');
+  if (run.npmPending) throw new i_AtbError('npm 发布结果待核对：请先查询仓库确认版本状态，确认前不会再次提交');
+  const publishStep = (Array.isArray(run.steps) ? run.steps : []).find((s) => s.key === 'publish');
+  if (!publishStep || !['skipped', 'failed'].includes(publishStep.status)) throw new i_AtbError('该运行没有可补传的 npm 步骤（已完成或仍在进行中）');
+  if (!npm.tarball || !fs.statSync(npm.tarball, { throwIfNoEntry: false })?.isFile()) throw new i_AtbError('发布产物缺失：原运行的打包产物不在运行目录，无法补传');
+  const manifest = f_readTarballManifest(npm.tarball);
+  if (!manifest || manifest.name !== npm.name || manifest.version !== npm.version) {
+    const actual = manifest?.name ? `${manifest.name}@${manifest.version || '?'}` : '无法读取产物内的 package.json';
+    throw new i_AtbError(`产物身份与原运行不符（实际 ${actual}，应为 ${npm.name}@${npm.version}）：为避免传错包，未执行补传`);
+  }
+  const key = `${dataDir}:${id}`; active.set(key, true);
+  try {
+    // 复位到进行中后复用第⑬步的 npm 上传执行（EOTP / 凭证失效 / 结果不明的分类与落账同口径）。
+    i_updateRun(dataDir, id, r => { r.status = 'running'; r.error = null; r.npmPending = false; });
+    f_stepPatch(dataDir, id, 'publish', { status: 'running', detail: null, error: null, at: null, uploadReady: false });
+    await f_publishNpmStep(dataDir, root, id);
+    return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.error = null; });
+  } catch (e) {
+    const selfMarked = ['eotp', 'npm-auth'].includes(String(e?.kind || ''));
+    if (!selfMarked) f_stepFailed(dataDir, id, 'publish', e.message);
+    const failed = f_failRun(dataDir, id, e, { ...(e?.kind ? { kind: e.kind } : {}), ...(e?.stderr ? { stderr: e.stderr } : {}) });
+    f_rollbackConfirm(dataDir, failed);
+    return failed;
+  } finally { active.delete(key); }
 }
 // 私有：npm 上传执行（第⑬步的 npm 目标形态）——提交 main 打包产物恰好一次；重试（此前已
 // 失败）先向同一仓库查询同一精确版本，查到即直接收口不再上传；响应丢失等结果不明交仓库对账。

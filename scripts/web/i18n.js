@@ -533,6 +533,12 @@ const EN = {
   '正在发布到 npm 仓库…': 'Publishing to the npm registry…',
   '正在查询仓库版本…': 'Querying the registry for this version…',
   '查询版本': 'Query version',
+  // BUG-20261218-019 npm 补传（Git 发布成功而 npm 被跳过的历史运行）：查询入口扩展到跳过运行、
+  // 查询确认缺失后的补传入口与两段说明；带 npm 报错摘要的拼接句见 EN_DYNAMIC。
+  '补传 npm 包': 'Re-upload npm package',
+  'npm 上传已跳过：可先查询仓库是否已有该版本（只查询不上传）；确认缺失时可用原运行产物补传。': 'npm upload was skipped: query the registry first to check whether the version already exists (query only, no upload); once it is confirmed missing, re-upload using the original run artifact.',
+  '仓库确认该版本尚未发布：可用原运行的打包产物补传 npm 包（按原包名与版本上传，成功后写回本运行）。': 'The registry confirmed the version is missing: re-upload the npm package from the original run artifact (uploaded under the original package name and version; on success the result is written back to this run).',
+  '✓ 补传完成：npm 结果已写回原发布运行': '✓ Re-upload finished — the npm result is written back to the original release run',
   'npm 发布结果待核对': 'npm release result pending verification',
   'npm 发布结果未确认': 'npm release result unconfirmed',
   'npm 发布失败': 'npm release failed',
@@ -2983,6 +2989,9 @@ const EN_DYNAMIC = {
   '验证等待超时：可重试网页验证或改用验证码方式': 'Verification wait timed out: retry web verification or use the code method instead',
   '网页验证已取消': 'Web verification canceled',
   'npm 发布结果待核对：仓库查询失败（◇）；请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: registry query failed ($1); query again later — nothing is re-submitted before confirmation',
+  // BUG-20261218-019 npm 补传的进行中反馈拼接句（◇ = 服务端消息或 HTTP 状态）
+  '补传未完成：◇': 'Re-upload not completed: $1',
+  '补传失败（◇）': 'Re-upload failed ($1)',
   '失败阶段：◇': 'Failed stage: $1',
   '失败阶段：◇：◇': 'Failed stage: $1: $2',
   // REQ-20261213-004 发布检查新检查项「依赖版本是否存在」的明细拼接句：确认计数 / 未校验清单 /

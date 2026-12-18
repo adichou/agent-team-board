@@ -8,7 +8,7 @@
 // REQ-20261210-009：上架目标增加 NPM；GET / POST 响应附带 npmPublishConfigured。
 import path from 'node:path';
 import { i_ascConfigured, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_resolveProductId, i_saveConfig, i_saveProductId, i_saveReleaseTarget, i_saveWebAuthTimeout } from './build-publish-store.mjs';
-import { i_cancel, i_create, i_npmPublishConfigOf, i_npmReconcile, i_openDirectory, i_otpStateOf, i_recover, i_start, i_startNpmWebAuth, i_verifyNpmOtp } from './build-publish.mjs';
+import { i_cancel, i_create, i_npmPublishConfigOf, i_npmReconcile, i_npmReupload, i_openDirectory, i_otpStateOf, i_recover, i_start, i_startNpmWebAuth, i_verifyNpmOtp } from './build-publish.mjs';
 // REQ-20260929-002：已发布写守卫迁至 build-store（确认动作直接写版本计划发布态）。
 import { i_assertUnpublished, i_readVersion } from './build-store.mjs';
 import { i_AtbError } from './core.mjs';
@@ -56,11 +56,16 @@ export async function i_buildPublishApi({ method, pathname, body = {}, root, dat
     return { run: f_attachOtp(i_readRun(dataDir, id)), logs: i_readRun(dataDir, id).logs };
   }
   if (method === 'POST') {
-    if (action !== 'open') i_assertUnpublished(dataDir, i_readRun(dataDir, id).bldId);
+    // 已发布写守卫只拦「开新发布 / 续跑清单」类动作（BUG-20261218-019）：查询与补传只读仓库、
+    // 写回原运行记录，不重跑 Git 发布、不改版本计划（发布确认落账幂等），放行给「Git 成功而
+    // npm 跳过」的历史运行收尾；open 是打开目录，本就无写。
+    if (!['open', 'query', 'upload'].includes(action)) i_assertUnpublished(dataDir, i_readRun(dataDir, id).bldId);
     // 点「发布」第二段：直接启动十三步动作清单（不再要求预检令牌，SPEC-20）；重试同口径。
     if (action === 'start' || action === 'retry') { const { run } = await i_start(dataDir, root, id); return { run: f_attachOtp(run) }; }
     // 结果待核对出口——只查询目标仓库是否已有该版本，不重新提交。
     if (action === 'query') return { run: await i_npmReconcile(dataDir, root, id) };
+    // 补传出口（BUG-20261218-019）——原运行产物按原包名 / 版本 / 仓库补一次上传，写回原运行。
+    if (action === 'upload') return { run: await i_npmReupload(dataDir, root, id) };
     // 两步验证出口——验证器验证码重跑 npm 上传与网页验证；等待期间的取消沿用既有 cancel 动作。
     if (action === 'verify-otp') return { run: await i_verifyNpmOtp(dataDir, root, id, body.otp) };
     if (action === 'web-auth') return { run: await i_startNpmWebAuth(dataDir, root, id) };

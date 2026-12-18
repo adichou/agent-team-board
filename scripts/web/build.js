@@ -785,19 +785,30 @@ const ATBBuild = (() => {
   }
 
   function npmOutcomePanel(v, run, rel) {
-    // npm 上传失败 / 待核对出口（REQ-20261127-003 / REQ-20261210-005 口径，作用于 publish 步）
+    // npm 上传失败 / 待核对出口（REQ-20261127-003 / REQ-20261210-005 口径，作用于 publish 步）。
+    // BUG-20261218-019：Git 发布已成功而 npm 被跳过的历史运行（publish 步 skipped）同样开查询
+    // 入口；查询确认版本缺失（uploadReady 标记）后再开「补传 npm 包」——待核对（npmPending）与
+    // 等待两步验证（otpRequired）时补传入口收起，先查询 / 先验证。
     const step = (run.steps || []).find((s) => s.key === 'publish');
-    if (run.status !== 'failed' || !run.npm?.registry) return '';
-    if (!(run.npmPending || step?.otpRequired)) return '';
+    const skippedNpm = run.status === 'succeeded' && step?.status === 'skipped' && !!run.npm?.registry;
+    if (!skippedNpm && (run.status !== 'failed' || !run.npm?.registry)) return '';
+    if (!skippedNpm && !(run.npmPending || step?.otpRequired || step?.uploadReady)) return '';
     if (run.status === 'running' && run.otp) {
       return `<div class="bld-otp-panel" role="note">
         <p>${run.otp.url ? `请在浏览器完成验证：<a href="${i_esc(run.otp.url)}" target="_blank" rel="noopener">${i_esc(run.otp.url)}</a>` : '正在等待 npm 返回验证网址…'}</p>
         <button type="button" class="btn small" data-rel-webauth-cancel>取消等待</button>
       </div>`;
     }
+    const canUpload = step?.status === 'failed' && step?.uploadReady && !run.npmPending && !step?.otpRequired;
+    const lead = skippedNpm
+      ? 'npm 上传已跳过：可先查询仓库是否已有该版本（只查询不上传）；确认缺失时可用原运行产物补传。'
+      : canUpload
+        ? '仓库确认该版本尚未发布：可用原运行的打包产物补传 npm 包（按原包名与版本上传，成功后写回本运行）。'
+        : 'npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交），或完成两步验证后重试。';
     return `<div class="bld-otp-panel" role="note">
-      <p class="muted small">npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交），或完成两步验证后重试。</p>
+      <p class="muted small">${lead}</p>
       <button type="button" class="btn small" data-rel-query="${i_esc(run.id)}">查询版本</button>
+      ${canUpload ? `<button type="button" class="btn small" data-rel-upload="${i_esc(run.id)}">补传 npm 包</button>` : ''}
       ${step?.otpRequired ? `
         <label class="field bld-otp-field">验证码
           <input type="text" id="bldRelOtp" value="${i_esc(rel?.otpCode || '')}" autocomplete="off"></label>
@@ -1308,6 +1319,9 @@ const ATBBuild = (() => {
     q('[data-rel-refresh]')?.addEventListener('click', () => buildActions().refreshReleasePane());
     for (const i_el of view.querySelectorAll('[data-rel-query]')) {
       i_el.addEventListener('click', () => buildActions().doNpmQuery(i_el.dataset.relQuery));
+    }
+    for (const i_el of view.querySelectorAll('[data-rel-upload]')) {
+      i_el.addEventListener('click', () => buildActions().doNpmUpload(i_el.dataset.relUpload));
     }
     const otpInput = q('#bldRelOtp');
     otpInput?.addEventListener('input', () => {

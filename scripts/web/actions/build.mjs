@@ -841,6 +841,25 @@ function f_createBuildActions(components) {
     }
     render();
   }
+  // 补传（BUG-20261218-019）：查询确认版本缺失后，用原运行产物按原包名 / 版本 / 仓库补一次上传，
+  // 成功后写回原发布运行；失败与结果待核对的反馈与查询同通道。
+  async function doNpmUpload(runId) {
+    const rel = state.rel;
+    if (!rel || !runId) return;
+    try {
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/upload?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || `补传失败（${r.status}）`);
+      if (state.rel !== rel) return;
+      const updated = data.run;
+      rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
+      if (['succeeded', 'failed'].includes(updated.status)) await ensureReleaseData(true);
+      toast(updated.status === 'succeeded' ? '✓ 补传完成：npm 结果已写回原发布运行' : `补传未完成：${updated.error?.message || '仍有待核对事项'}`);
+    } catch (e) {
+      toast(`✕ ${e.message}`, true);
+    }
+    render();
+  }
   async function doNpmOtpSubmit(codeArg) {
     const rel = state.rel;
     const run = otpTargetRun(rel);
@@ -1115,7 +1134,7 @@ function f_createBuildActions(components) {
     stopReleasePoll, ensureReleasePoll, releasePoll, doPublishStart, doPublishRetry, doPublishCancel,
     stopMainTestTick, ensureMainTestTick,
     stopOtpPoll, ensureOtpPoll, otpTargetRun,
-    doNpmQuery, doNpmOtpSubmit, doNpmWebAuth, doNpmWebAuthCancel,
+    doNpmQuery, doNpmUpload, doNpmOtpSubmit, doNpmWebAuth, doNpmWebAuthCancel,
     // 分支浏览
     loadBranches, loadLog, selectBranch, setLogSearchMode, submitLogSearch, clearLogSearch,
     gotoLogPage, retryLogPage, setLogPageSize, selectLogRow, branchHasUpstream,
