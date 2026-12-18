@@ -10,6 +10,9 @@ import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lin
 // --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
 import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
 import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
+// BUG-20261218-011：JS 关联用例运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器时前置
+// 同一加载器，否则裸 node --test），合回前验证 / 合回后复验与 npm test 口径一致。
+import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
 // REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
 import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
 
@@ -44,11 +47,16 @@ function f_caseRefs(itemDir) {
 // testDirs / swiftTargets（BUG-20261215-015）：任务设置 testing 分区声明，供 Swift 测试目标
 // 推导——root 的 Package.swift 声明优先，推导不出再取 swiftTargets 声明，仍不行沿既有缺省约定；
 // tsTestCommand（REQ-20261216-009）：任务设置 testing 分区声明的 TypeScript 测试命令（可空，
-// 空 = 跟随项目清单 tsx 推断）。
+// 空 = 跟随项目清单 tsx 推断）。jsRunner（BUG-20261218-011）：JS 组运行器在收集时按 JS 栈目录
+// 唯一事实源一次推导（任务设置显式声明优先、项目 test 脚本推导次之，推导不出回退裸 node --test），
+// 同步 / 异步两体的 files 组执行统一取用。
 export function i_closeoutCases(root, itemDir, { testDirs = [], swiftTargets = [], tsTestCommand = '' } = {}) {
   const files = new Map();
   const tsFiles = new Map();
   let tsRunner = null;
+  // BUG-20261218-011：JS 组运行器在收集时一次推导（与 TS 运行器同形态），files 组执行时直接取用，
+  // 不再各自拼裸 node --test。
+  const jsRunner = i_jsTestRunnerOf(root, { tsTestCommand });
   const swift = new Map();
   for (const ref of f_caseRefs(itemDir)) {
     const lang = ref.lang === 'swift' ? 'swift' : 'js';
@@ -78,7 +86,7 @@ export function i_closeoutCases(root, itemDir, { testDirs = [], swiftTargets = [
       swift.get(key).methods.add(ref.method);
     }
   }
-  return { files, tsFiles, tsRunner, swift, size: files.size + tsFiles.size + swift.size };
+  return { files, tsFiles, tsRunner, jsRunner, swift, size: files.size + tsFiles.size + swift.size };
 }
 
 // 私有：swift 范围执行空匹配的失败结论条目（REQ-20261215-002 SPEC-02-3）：退出码 0 但输出里没有
@@ -210,7 +218,8 @@ export function i_hasCloseoutLint(root) {
   return Boolean(JSON.parse(fs.readFileSync(filename, 'utf8')).scripts?.lint);
 }
 
-// 内部：运行合回前的项目 lint，以及各指定文件里已登记的关联用例（Node 用例 node --test、
+// 内部：运行合回前的项目 lint，以及各指定文件里已登记的关联用例（Node 用例按 JS 栈推导的
+// 运行器执行（BUG-20261218-011：项目口径声明加载器时前置同一加载器，否则裸 node --test）、
 // TypeScript 用例按收集时推导的运行器执行（REQ-20261216-009，与单条运行同一命令形态：
 // 加载器实参 + --test --test-name-pattern，项目根执行）、Swift 用例按受检工作区模式路由的
 // 逐方法范围入口（REQ-20261215-002 / REQ-20261216-012 SPEC-05）。
@@ -229,9 +238,12 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
   }
   const swift = i_swiftModeOf(root);
   const swiftMode = swift.swiftpm ? swift.mode : 'v1';
+  // BUG-20261218-011：files 组运行器取收集时推导的 jsRunner（收集链路外直调时按项目清单现场推导），
+  // 不再固定裸 node --test。
+  const jsRunner = cases.jsRunner ?? i_jsTestRunnerOf(root);
   for (const [file, names] of cases.files) {
     const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
-    results.push(i_closeoutCommand(logDir, step, root, revision, 'node', ['--test', '--test-name-pattern', pattern, file]));
+    results.push(i_closeoutCommand(logDir, step, root, revision, jsRunner.command, [...jsRunner.args, '--test-name-pattern', pattern, file]));
   }
   for (const [file, names] of cases.tsFiles ?? []) {
     const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
@@ -301,9 +313,11 @@ export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cas
   onStage?.('test');
   const swift = i_swiftModeOf(root);
   const swiftMode = swift.swiftpm ? swift.mode : 'v1';
+  // BUG-20261218-011：异步体的 files 组与同步体同一运行器口径（取收集时推导的 jsRunner）。
+  const jsRunner = cases.jsRunner ?? i_jsTestRunnerOf(root);
   for (const [file, names] of cases.files) {
     const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
-    results.push(await f_closeoutCommandAsync(logDir, step, root, revision, 'node', ['--test', '--test-name-pattern', pattern, file]));
+    results.push(await f_closeoutCommandAsync(logDir, step, root, revision, jsRunner.command, [...jsRunner.args, '--test-name-pattern', pattern, file]));
   }
   for (const [file, names] of cases.tsFiles ?? []) {
     const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;

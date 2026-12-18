@@ -14,7 +14,10 @@ import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lin
 // --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest --filter 目标.方法`。
 import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
-import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
+import { i_stackLanguagePattern, i_languageOfFilePath } from './stack-support/lang-router.mjs';
+// BUG-20261218-011：JS 用例的红灯核验运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器
+// 时前置同一加载器，否则裸 node --test），红灯核验与 npm test 口径一致。
+import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
 
 const f_TIMEOUT_MS = 60_000;
 const f_REF_EXAMPLE = '```code-ref-js\n{"path":"scripts/tests/bin/example.test.mjs","method":"testExample"}\n```\nSwift 用例：```code-ref-swift\n{"path":"Tests/DemoTests/DemoTests.swift","method":"testExample"}\n```';
@@ -207,7 +210,9 @@ function f_groupSwiftByTarget(swift, { root, testDirs, swiftTargets }) {
 // 目标推导；缺省按 SwiftPM 的 Tests/ 目录约定。
 // swiftTargets（BUG-20261215-015）：任务设置 testing.swiftTargets 声明的测试 target 名——
 // Package.swift 推导不出登记文件所属测试 target 时作为目标名来源。
-export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, reason = '', existingRefs = [], litenviEnabled = null, testDirs = [], swiftTargets = [] }) {
+// tsTestCommand（BUG-20261218-011）：任务设置 testing 分区声明的 TypeScript 测试命令（可空），
+// JS 用例红灯核验运行器的显式声明来源（优先于项目 test 脚本推导），与登记用例运行入口同源。
+export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, reason = '', existingRefs = [], litenviEnabled = null, testDirs = [], swiftTargets = [], tsTestCommand = '' }) {
   if (litenviEnabled === false) return {}; // 生效 V1：不作红灯核验（SPEC-05）
   if (litenviEnabled !== true) {
     const manifestFile = path.join(root, 'package.json');
@@ -235,9 +240,13 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
   }
   if (files.size) await f_lint(root, files);
   let total = 0;
+  // BUG-20261218-011：JS 引用（.js / .mjs / .cjs）的红灯核验按 JS 栈推导的运行器执行，项目口径
+  // 声明加载器时前置同一加载器；其余扩展名维持既有裸 node --test（不在本单范围）。
+  const jsRunner = i_jsTestRunnerOf(root, { tsTestCommand });
   for (const [file, names] of files) {
     const pattern = `^(?:${[...names].map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`;
-    const result = await f_execute(root, ['--test', '--test-name-pattern', pattern, file], file);
+    const runner = i_languageOfFilePath(file) === 'js' ? jsRunner : { command: 'node', args: ['--test'] };
+    const result = await f_execute(root, [...runner.args, '--test-name-pattern', pattern, file], file);
     f_checkRed(result, file, names);
     total += names.size;
   }

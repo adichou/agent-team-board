@@ -15,6 +15,10 @@
 // 运行引用文件、省略全量）。两方法均为可选方法，不进启动门禁必选方法表。
 // REQ-20261218-011：模块导出统一 i_ 前缀（包内协作）——由 lang-router 静态导入并装配成
 // 裸名方法的栈对象，取消运行时动态加载（人工决策 2026-12-18）。
+// BUG-20261218-011：JS 用例运行器推导收敛到本文件唯一事实源（i_jsTestRunnerOf）——test 脚本为
+// node --test 形态且声明 TS 加载器时 JS 用例前置同一加载器，否则维持裸 node --test；
+// 单用例 / 逐用例运行的各使用点（case-run、合回验证、确认复验、重跑、红灯核验与本文件模板）
+// 统一消费同一推导，不再各自拼命令。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,6 +72,36 @@ function f_lintStepOf(root) {
   return f_scriptStep(f_manifestScripts(root).lint);
 }
 
+// 私有（BUG-20261218-011）：node --test 形态命令行的加载器实参提取——step 为 f_scriptStep 的
+// 拆分结果 { command, args }；命令为 node、实参含 --test 且不含 shell 操作符（复合命令不可安全
+// 映射）时，返回 --test 之前的实参（加载器前缀，空数组表示无加载器）；其余形态（npm run 间接层、
+// vitest 等异构命令、非 node --test 形态、复合命令）返回 null，调用方据此回退既有裸形态。
+function f_nodeTestLoaderArgs(step) {
+  if (!step || step.command !== 'node') return null;
+  const parts = [step.command, ...step.args];
+  const testIndex = parts.indexOf('--test');
+  if (testIndex === -1) return null;
+  if (parts.some((arg) => ['&&', '||', ';', '|', '&'].includes(arg))) return null;
+  return parts.slice(1, testIndex);
+}
+
+// 内部导出（包内协作，BUG-20261218-011）：JS 用例运行器推导的唯一事实源——与 TS 栈运行器
+// 推导同构（任务设置显式声明优先、清单 test 脚本推导次之），都推导不出加载器时回退既有裸
+// `node --test`（兼容边界：清单没有 test 脚本、脚本不是可安全映射的 node --test 形态或未声明
+// 加载器时，JS 用例维持既有口径，不报「无法运行」）。清单 test 脚本为 node --test 形态且
+// --test 之前声明了加载器实参（如 `node --import tsx --test …`）时，JS 用例前置同一加载器，
+// 与 npm test 对全部测试文件的统一口径一致。settings 为任务设置 testing 分区声明（本推导只读
+// tsTestCommand 显式声明，node --test 形态时其 --test 前的实参同样作为 JS 用例加载器来源），
+// 可省略。返回 { command: 'node', args }，args 以 '--test' 结尾，调用方在其后追加过滤实参与
+// 测试文件；TAP 判定口径与执行目录不随本推导改变。
+export function i_jsTestRunnerOf(root, settings = {}) {
+  const declared = f_nodeTestLoaderArgs(f_scriptStep(settings?.tsTestCommand));
+  if (declared) return { command: 'node', args: [...declared, '--test'] };
+  const scripted = f_nodeTestLoaderArgs(f_scriptStep(f_manifestScripts(root).test));
+  if (scripted) return { command: 'node', args: [...scripted, '--test'] };
+  return { command: 'node', args: ['--test'] };
+}
+
 // 内部导出：只跑静态检查。清单没有 lint 脚本时返回 unavailable（本栈此项目无 lint 可跑）。
 export function i_lint({ root } = {}) {
   const step = f_lintStepOf(root);
@@ -76,19 +110,22 @@ export function i_lint({ root } = {}) {
 }
 
 // 内部导出：跑单条用例（README SPEC-07 JS 形态）。方法名转义正则元字符后以 ^…$ 锚定；
-// 项目根外文件路径拒绝执行（SPEC-12）。
-export function i_testOne({ root, file, method } = {}) {
+// 项目根外文件路径拒绝执行（SPEC-12）；运行器经 i_jsTestRunnerOf 推导（BUG-20261218-011），
+// 项目口径声明加载器时前置同一加载器，否则裸 node --test。
+export function i_testOne({ root, file, method, settings } = {}) {
   const rel = f_safeRelFile(root, file);
   if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
+  const runner = i_jsTestRunnerOf(root, settings);
   const pattern = `^${f_escapeRegExp(method)}$`;
-  return { command: 'node', args: ['--test', '--test-name-pattern', pattern, rel] };
+  return { command: runner.command, args: [...runner.args, '--test-name-pattern', pattern, rel] };
 }
 
-// 内部导出：跑整个测试文件（README SPEC-07 JS 形态）。
-export function i_testFile({ root, file } = {}) {
+// 内部导出：跑整个测试文件（README SPEC-07 JS 形态）。运行器推导与 testOne 同源（BUG-20261218-011）。
+export function i_testFile({ root, file, settings } = {}) {
   const rel = f_safeRelFile(root, file);
   if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
-  return { command: 'node', args: ['--test', rel] };
+  const runner = i_jsTestRunnerOf(root, settings);
+  return { command: runner.command, args: [...runner.args, rel] };
 }
 
 // 内部导出：全量测试（README SPEC-07：清单 test 脚本优先，缺脚本回退内置 node --test）。

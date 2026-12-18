@@ -62,7 +62,7 @@ import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 // REQ-20261218-006 SPEC-04：栈能力（模式判定、静态检查、覆盖率命令、失败解析与重跑协作）一律
 // 经语言路由栈对象取用，不再直接 import 栈目录契约文件；围栏语言清单同样取自路由
 //（REQ-20261218-004 SPEC-02），不再各写一份。
-import { i_stackOf, i_getLanguages, i_stackLanguagePattern } from './stack-support/lang-router.mjs';
+import { i_stackOf, i_getLanguages, i_stackLanguagePattern, i_languageOfFilePath } from './stack-support/lang-router.mjs';
 
 // 账本保留上限（SPEC-03，2026-11-25 人工确认）：runs 最近 50 条、deferrals 最近 100 条，
 // 按项目计（每个项目各一个账本文件，文件内所有任务共用）；超限裁最旧、运行中的记录不裁。
@@ -1134,6 +1134,16 @@ function f_escapeRegex(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// 私有（BUG-20261218-011）：重跑组按失败文件语言取运行器——JS 文件经 JS 栈目录唯一事实源推导
+//（项目 test 脚本为 node --test 形态且声明 TS 加载器时前置同一加载器，否则裸形态），其余扩展名
+// 维持既有裸 node --test（不在本单范围）。栈能力按文件头约定经 i_stackOf 路由栈对象取用。
+function f_rerunRunnerOf(projectRoot, file) {
+  const bare = { command: 'node', args: ['--test'] };
+  if (i_languageOfFilePath(file) !== 'js') return bare;
+  const stack = i_stackOf('js')?.['lintest-info'] ?? null;
+  return typeof stack?.testRunner === 'function' ? stack.testRunner(projectRoot) : bare;
+}
+
 // 私有：整组终止定时测试子进程（BUG-20261204-006）。子进程以独立进程组启动后，按负号 pid 向
 // 整组投递 SIGKILL——`node --test` 再拉起的下层测试执行进程一并结束，不留孤儿；与确认测试执行器
 //（scripts/lib/confirm-store.mjs f_spawnTestRun 的 killGroup）同构。整组投递失败（ESRCH 等竞态，
@@ -1151,18 +1161,20 @@ function f_killCronChild(child) {
   }
 }
 
-// 私有：执行一轮重跑（node --test --test-name-pattern <转义正则> <失败文件绝对路径>；
-// 参数以数组传递、不经 shell 拼接）。返回 { code, output, error }：启动失败 / 进程级错误时
+// 私有：执行一轮重跑（<运行器> --test-name-pattern <转义正则> <失败文件绝对路径>；参数以数组
+// 传递、不经 shell 拼接；runner 为 BUG-20261218-011 按文件语言推导的运行器——JS 文件取 JS 栈
+// 推导结果，项目口径声明加载器时前置同一加载器，其余文件维持裸 node --test）。
+// 返回 { code, output, error }：启动失败 / 进程级错误时
 // error 非空且 code 为 null，其余 error 为空（BUG-20261204-005：定时现场重跑两轮全空但
 // 手工同命令可取得结果，现场差异未知——错误信息留痕进注记，供下次定时运行定位）；
 // 超过 RERUN_TIMEOUT_MS 未结束返回 null，f_rerunFailures 对 null 走既有 missingResults 落账口径。
 // BUG-20261204-006：以独立进程组启动（detached，终止 / 超时才能按组整投递）；超过时限不再
 // 永远等 close——挂住的重跑被整组终止。定时器用裸 setTimeout / clearTimeout 标识（文件头
 // 环境边界约定），Promise 结算即撤销定时器，自然结束（含时限边界竞态）不触发超时终止。
-async function f_runNodeTest({ projectRoot, pattern, file, handle }) {
+async function f_runNodeTest({ projectRoot, pattern, file, handle, runner }) {
   let child;
   try {
-    child = liteChildProcess.spawn('node', ['--test', '--test-name-pattern', pattern, file], {
+    child = liteChildProcess.spawn(runner.command, [...runner.args, '--test-name-pattern', pattern, file], {
       cwd: projectRoot,
       detached: process.platform !== 'win32',
     });
@@ -1244,7 +1256,7 @@ async function f_rerunFailures({ projectRoot, failures, handle }) {
       fileIndex += 1;
       writeRerunProgress(rounds, fileIndex, byFile.size);
       const pattern = group.map((f) => `^${f_escapeRegex(f.name)}$`).join('|');
-      const res = await f_runNodeTest({ projectRoot, pattern, file, handle });
+      const res = await f_runNodeTest({ projectRoot, pattern, file, handle, runner: f_rerunRunnerOf(projectRoot, file) });
       if (handle.aborted) return null;
       roundSpawns.push({
         file,

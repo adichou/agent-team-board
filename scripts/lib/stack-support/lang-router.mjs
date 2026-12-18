@@ -17,7 +17,7 @@ import path from 'node:path';
 // 方法（extractCoverageTable / coverageRun，不进启动门禁必选方法表）；Swift 另带使用方协作
 // 方法（swiftModeOf / swiftRangeArgsOf / swiftLabel / parseSwiftFailures / swiftCaseExecuted），
 // 经栈对象供 case-coverage 与 cron-tasks 取用（SPEC-04 壳与栈分离）。
-import { i_version, i_lint, i_testOne, i_testFile, i_testAll, i_lintestAll, i_lintestAllWithCoverage, i_parseResults, i_extractCoverageTable, i_coverageRun } from './js/lintest-info.mjs';
+import { i_version, i_lint, i_testOne, i_testFile, i_testAll, i_lintestAll, i_lintestAllWithCoverage, i_parseResults, i_extractCoverageTable, i_coverageRun, i_jsTestRunnerOf } from './js/lintest-info.mjs';
 import { i_version as tsVersion, i_lint as tsLint, i_testOne as tsTestOne, i_testFile as tsTestFile, i_testAll as tsTestAll, i_lintestAll as tsLintestAll, i_lintestAllWithCoverage as tsLintestAllWithCoverage, i_parseResults as tsParseResults, i_extractCoverageTable as tsExtractCoverageTable, i_coverageRun as tsCoverageRun } from './ts/lintest-info.mjs';
 import { i_version as swiftVersion, i_testOne as swiftTestOne, i_testFile as swiftTestFile, i_testAll as swiftTestAll, i_lintestAll as swiftLintestAll, i_lintestAllWithCoverage as swiftLintestAllWithCoverage, i_parseResults as swiftParseResults, i_lint as swiftLint, i_coverageRun as swiftCoverageRun, i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_parseSwiftFailures, i_swiftCaseExecuted } from './swift/lintest-info.mjs';
 // code-parser 栈文件（REQ-20261218-004：用例源码定位合同 locate / listMethods / extensions，
@@ -126,6 +126,8 @@ export function i_stackOf(language) {
           parseResults: i_parseResults,
           extractCoverageTable: i_extractCoverageTable,
           coverageRun: i_coverageRun,
+          // BUG-20261218-011：JS 用例运行器推导（唯一事实源，随栈对象供定时重跑等按路由取用）
+          testRunner: i_jsTestRunnerOf,
         },
         'code-parser': {
           version: jsParserVersion,

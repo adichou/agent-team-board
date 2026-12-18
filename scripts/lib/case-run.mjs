@@ -16,6 +16,9 @@ import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lin
 // --filter 目标.方法`（逐方法一条命令、通过判定与执行记录核对口径两种模式一致）。
 import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
 import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
+// BUG-20261218-011：JS 用例运行器经 JS 栈目录唯一事实源推导（项目 test 脚本为 node --test 形态
+// 且声明 TS 加载器时前置同一加载器，否则裸 node --test），与 npm test 口径一致。
+import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
@@ -79,7 +82,12 @@ export async function i_runCase({ root, path: rel, method, wholeFile = false }, 
     const baseArgs = wholeFile ? [...runner.args] : [...runner.args, '--test-name-pattern', pattern];
     return f_spawnNodeTest({ root, command: runner.command, baseArgs, target: abs, caseName: wholeFile ? method : resolved.caseName, pattern: wholeFile ? null : pattern, timeoutMs, timers, spawnFn, started });
   }
-  return f_spawnNodeTest({ root, command: 'node', baseArgs: ['--test', '--test-name-pattern', pattern], target: abs, caseName: resolved.caseName, pattern, timeoutMs, timers, spawnFn, started });
+  // BUG-20261218-011：非 .ts 分支不再固定裸 node --test——运行器经 JS 栈目录唯一事实源推导，
+  // 项目 test 脚本统一声明 TS 加载器（如 node --import tsx --test）或任务设置显式声明时，
+  // .mjs / .js 用例前置同一加载器（与 npm test 口径一致，缺加载器会报 ERR_UNKNOWN_FILE_EXTENSION
+  // 误判用例失败）；推导不出时维持既有裸形态，TAP 判定与项目根执行不变。
+  const jsRunner = i_jsTestRunnerOf(root, { tsTestCommand: deps.tsTestCommand });
+  return f_spawnNodeTest({ root, command: jsRunner.command, baseArgs: [...jsRunner.args, '--test-name-pattern', pattern], target: abs, caseName: resolved.caseName, pattern, timeoutMs, timers, spawnFn, started });
 }
 
 // 私有：node --test 精确单用例执行（JS 与 TS 共用同一执行与 TAP 判定装配）：baseArgs 承载

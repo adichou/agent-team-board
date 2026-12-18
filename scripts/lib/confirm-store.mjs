@@ -32,6 +32,9 @@ import { i_mergeBackAsync, i_readWorktree } from './worktree.mjs';
 import { i_declaredTestDirs, i_isTestPath } from './commit-store.mjs';
 // REQ-20261218-001 起 python 组移除，本模块不再读任务设置的 pythonCommand，故不引入 task-settings。
 import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
+// BUG-20261218-011：JS 用例组运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器时前置
+// 同一加载器，否则裸 node --test），确认复验与 npm test 口径一致。
+import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 // REQ-20261216-012 SPEC-04：待人工确认的重新核验按受检目录的 Swift 执行模式路由运行器——
 // V1 `swift test --filter 目标`，V2 `swift package --disable-sandbox atb-lintest --filter 目标`。
@@ -307,9 +310,11 @@ function f_createTestCaseTracker(onTestCase) {
 // cmd / exitCode / ok / tail / skipped 结构对调用方保持兼容，组级明细在 groups / skippedFiles。
 export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn, onTestCase, testFiles, tsTestCommand = '' } = {}) {
   const files = [...new Set((Array.isArray(testFiles) ? testFiles : []).filter((file) => typeof file === 'string' && file))];
-  const { js, tsFiles, tsRunner, swiftFiles, skipped } = f_groupRunnerFiles(projectRoot, files, tsTestCommand);
+  const { js, tsFiles, tsRunner, jsRunner, swiftFiles, skipped } = f_groupRunnerFiles(projectRoot, files, tsTestCommand);
   const runs = [];
-  if (js.length) runs.push({ runner: 'node', command: 'node', argv: ['--test', ...js], cmd: `node --test ${js.join(' ')}` });
+  // BUG-20261218-011：JS 组运行器取 JS 栈推导结果（项目口径声明加载器时前置同一加载器），
+  // 不再固定裸 node --test；多文件单命令形态与执行目录不变。
+  if (js.length) runs.push({ runner: jsRunner.command, command: jsRunner.command, argv: [...jsRunner.args, ...js], cmd: `${jsRunner.command} ${[...jsRunner.args, ...js].join(' ')}` });
   for (const item of f_tsRuns(tsFiles, tsRunner)) runs.push(item);
   for (const item of f_swiftRuns(projectRoot, swiftFiles, skipped)) runs.push(item);
   if (!runs.length) {
@@ -353,9 +358,12 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
 // 测试范围（i_isTestPath：scripts/tests/ 前缀或项目声明 testDirs）内按扩展名分 node /
 // typescript / swift 三组；.ts 组的运行器按 TS 栈目录 lintest-info 唯一装配推导（显式声明优先，
 // 清单 tsx 推断次之），推导不可用时该组文件逐个以「无法运行」原因记入 skipped（点名 tsx 与
-// 文件），不产生命令组；范围外的文件（文档、.sh 脚本等）与 .py 文件不执行，逐个带原因记入 skipped。
+// 文件），不产生命令组；JS 组运行器按 JS 栈目录唯一事实源一次推导（BUG-20261218-011，项目口径
+// 声明加载器时前置同一加载器）；范围外的文件（文档、.sh 脚本等）与 .py 文件不执行，逐个带原因记入 skipped。
 function f_groupRunnerFiles(projectRoot, files, tsTestCommand = '') {
   const testDirs = i_declaredTestDirs(projectRoot);
+  // BUG-20261218-011：JS 组运行器按 JS 栈目录唯一事实源一次推导（与 TS 组运行器同形态）。
+  const jsRunner = i_jsTestRunnerOf(projectRoot, { tsTestCommand });
   const js = [];
   const tsFiles = [];
   const swiftFiles = [];
@@ -380,7 +388,7 @@ function f_groupRunnerFiles(projectRoot, files, tsTestCommand = '') {
       tsFiles.length = 0;
     }
   }
-  return { js, tsFiles, tsRunner, swiftFiles, skipped };
+  return { js, tsFiles, tsRunner, jsRunner, swiftFiles, skipped };
 }
 
 // 私有：TypeScript 用例组的运行命令（REQ-20261216-009）：整组一条
