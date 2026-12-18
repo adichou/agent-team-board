@@ -25,8 +25,10 @@
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T16:47:14.775Z · /Users/adichou/Documents/src/agent-team-board · 297e3a4b49597cb0072cf41f4499f91921c1fb5f · `npm run lint` · 通过（退出码 0）
+
+已合回，代码检视失败：复验期间 dev 已前进（本次选定 297e3a4b49597cb0072cf41f4499f91921c1fb5f，现为 9c0dd0ecf367ef58c798d7997b717fc125c4769f），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-007/1797540277808-af451191`。
