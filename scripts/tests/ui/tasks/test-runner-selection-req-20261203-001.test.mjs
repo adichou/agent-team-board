@@ -5,6 +5,9 @@
 // SC-TR-04 ～ SC-TR-09、SC-TR-11）随该单 SPEC-02 作废删除；SC-TR-02、SC-TR-03、SC-TR-10
 // 按下线后的行为修订（.py 进跳过清单、设置分区不再含 pythonCommand、混合涉及文件只运行
 // JS 组）。修订后的用例仍是 REQ-20261203-001 分组选择行为的回归口径。
+// BUG-20261217-019 修订：测试目录改为统一解析（项目配置声明与任务设置声明取并集，都解析不到
+// 才回落 scripts/tests 缺省）——显式声明存在时旧缺省目录不再自动计入，SC-TR-10 场景里的 JS
+// 文件目录改为在任务设置中一并显式声明，「混合涉及文件只运行 JS 组」的断言口径不变。
 // 覆盖面：声明测试目录被复验消费、范围外与无运行器文件跳过并说明且不判失败（SC-TR-02）；
 // 任务设置「测试运行器」分区保存读回（SC-TR-03）；混合涉及文件只运行 JS 组（SC-TR-10）。
 import assert from 'node:assert/strict';
@@ -157,11 +160,14 @@ test('SC-TR-03 项目声明的测试运行器设置保存后原样读回', async
   assert.equal(loaded.json.settings?.refine?.autoPlanAfterDone, false, '既有分区字段不得丢失');
 });
 
-/** 场景：混合分组（REQ-20261218-001 修订）——同单涉及 scripts/tests 下 .mjs 与声明目录 .py
- * 时只运行 node 组（node 组恰一次调用、只收 JS 文件）；.py 按「没有对应运行器」进跳过清单
- * 并写明文件，不执行任何命令。
+/** 场景：混合分组（REQ-20261218-001 修订）——同单涉及声明目录 scripts/tests/ui 下 .mjs 与另
+ * 一声明目录 Tests/AppTests 下 .py 时只运行 node 组（node 组恰一次调用、只收 JS 文件）；.py
+ * 按「没有对应运行器」进跳过清单并写明文件，不执行任何命令。
  * 单号 REQ-20261203-001（SPEC-02）登记、REQ-20261218-001（SPEC-02）修订：原预期「python3 组
- * 在后执行」随 Python 运行器下线作废。 */
+ * 在后执行」随 Python 运行器下线作废。
+ * BUG-20261217-019 修订：测试目录统一解析后，显式声明存在时旧缺省目录 scripts/tests 不再自动
+ * 计入（该单 README SPEC-01/03 确认口径）——.mjs 所在目录改为在任务设置中一并显式声明，
+ * 「混合涉及文件只运行 JS 组、.py 进跳过清单」的分组回归意图不变。 */
 test('SC-TR-10 混合涉及文件只运行 JS 组且 .py 进跳过清单', async function test_SC_TR_10_混合涉及文件只运行_JS_组且_py_进跳过清单(t) {
   const nodeCalls = [];
   const pyCalls = [];
@@ -177,7 +183,8 @@ test('SC-TR-10 混合涉及文件只运行 JS 组且 .py 进跳过清单', async
       fs.mkdirSync(`${i_BOARD_ROOT}/runtime/tasks`, { recursive: true });
       fs.writeFileSync(`${i_BOARD_ROOT}/runtime/tasks/settings.json`, JSON.stringify({
         version: 1,
-        testing: { testDirs: ['Tests/AppTests'] },
+        // BUG-20261217-019 起：显式声明存在时旧缺省目录不再自动计入，两个涉及目录都显式声明
+        testing: { testDirs: ['Tests/AppTests', 'scripts/tests/ui'] },
       }));
     },
     setup(env) {
