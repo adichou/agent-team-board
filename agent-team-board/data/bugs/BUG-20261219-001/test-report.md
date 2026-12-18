@@ -56,8 +56,18 @@ ok 6 - SC-06 读取版本清单补判定自愈陈旧的未稳定判定
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:53:42.768Z · /Users/adichou/Documents/src/agent-team-board · 8cf0a1088ca7cb437d7438f51ecf6cdcf3f0205f · `node --test --test-name-pattern ^(?:SC-01 普通上报收口合回后版本按当前条目状态重新判定落盘|SC-02 合回失败后 autocommit 重试成功同样重新判定落盘|SC-03 合回后仍有进行中条目时原因跟随剩余条目|SC-05 稳定性判定失败不影响合回结果，读取补判定自愈|SC-06 读取版本清单补判定自愈陈旧的未稳定判定|SC-04 变稳定创建发布检查需求一次，重试与重复读取不重复创建)$ scripts/tests/ui/build/release-stability-mergeback-bug-20261219-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 普通上报收口合回后版本按当前条目状态重新判定落盘
+ok 2 - SC-02 合回失败后 autocommit 重试成功同样重新判定落盘
+ok 3 - SC-03 合回后仍有进行中条目时原因跟随剩余条目
+ok 4 - SC-04 变稳定创建发布检查需求一次，重试与重复读取不重复创建
+ok 5 - SC-05 稳定性判定失败不影响合回结果，读取补判定自愈
+ok 6 - SC-06 读取版本清单补判定自愈陈旧的未稳定判定
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-001/1797627130811-206f00e4`。
