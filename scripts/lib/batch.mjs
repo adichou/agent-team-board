@@ -910,8 +910,12 @@ export async function i_retryAutoCommit(dataDir, runId) {
   // REQ-20261125-005：工作区运行的重试入口 = 重试合回（SPEC-05）。条目挂着「待人工确认」
   // 时不再拒绝——重试从没完成的步骤接着做，合回成功后这条待人工确认随之关闭
   //（README「待确认」第 9 项）；没有工作区的运行保留既有守卫（确认闭环内授权补交）。
+  // BUG-20261219-001：state='merged' 表示工作区已合回并删除（清理完成）——运行账本里的
+  // path 只是残留记录，不能据此再进合回（会对已删除目录误报「工作区不存在或已失效」失败），
+  // 改走快照归因的幂等跳过（git 历史已含本单提交 → skipped），与 README EXPECT-04
+  //「合回重试（幂等跳过，不重复落账）」口径一致。
   const wtRecord = i_readWorktree(dataDir, run.itemId);
-  if (wtRecord || (run.worktree && run.worktree.path)) {
+  if (wtRecord || (run.worktree && run.worktree.path && run.worktree.state !== 'merged')) {
     const merged = await i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
     const autoCommit = {
       status: merged.status,

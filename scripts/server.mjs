@@ -42,7 +42,7 @@ import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_c
 // 下发，与 CLI 侧同源同口径（调度执行入口的同源校验以 health.build.root 为服务侧对照面）。
 import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
 // REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
-import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedScope, i_sweepVersionStability } from './lib/release-stability.mjs';
+import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedScope, i_registerMergeStabilityRefreshOnMerged, i_sweepVersionStability } from './lib/release-stability.mjs';
 import { i_changelogSection, i_declareFiles, i_releaseAnchorsOf, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPreviewDir, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
@@ -1370,10 +1370,12 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     // BUG-20260917-001：按 bldId 附各版本发布汇总（→ release.published）；读取异常降级为无标识。
     let releaseMap = new Map();
     try { releaseMap = i_publishedByBld(dataDir); } catch { releaseMap = new Map(); }
-    // REQ-20261215-004（SPEC-10）：服务启动后首次读取兜底——尚无 stability 落盘的版本按「创建
-    // 即观察」口径补判定并落盘（稳定同样触发第 1 次发布检查需求）；单版本失败不阻塞读取。
-    // （SPEC-03 / SPEC-24）未发布版本的范围自动为当前已合入条目（动态装配）；已发布版本读
-    // 版本计划目录 items.json 固化结果（缺失回退版本记录自带清单）。
+    // REQ-20261215-004（SPEC-10）：读取兜底——stability 落盘缺失（按「创建即观察」口径补判定，
+    // 稳定同样触发第 1 次发布检查需求）或与当前条目状态不一致（陈旧，BUG-20261219-001：典型为
+    // CLI 合回落账遗留的旧未稳定判定）时重新判定并落盘；判定一致时零写入（stability.at 与版本
+    // 记录 updatedAt 保持原值），单版本失败不阻塞读取。（SPEC-03 / SPEC-24）未发布版本的范围
+    // 自动为当前已合入条目（动态装配）；已发布版本读版本计划目录 items.json 固化结果（缺失回退
+    // 版本记录自带清单）。
     const versions = [];
     for (const v0 of i_listVersions(dataDir)) {
       let v = v0;
@@ -4438,6 +4440,10 @@ function f_onListening() {
   console.log(`  默认项目：${f_defaultProjectRoot()}`);
   console.log(`  数据：${i_dataDirFrom(f_defaultProjectRoot()) || '（未初始化，可在网页上点「初始化」）'}`);
   console.log(`  已知项目：${f_loadRegistry().projects.join(' ; ') || '（无）'}`);
+  // BUG-20261219-001：登记「合回落账置为已合入后刷新版本稳定性」钩子（幂等）——服务进程内的
+  // 确认补交与 cron 空闲补做合回走异步落账通路，不登记则旧判定无人刷新；CLI 侧由 atb.mjs
+  // 入口各自登记，两条入口覆盖全部合回通路。
+  i_registerMergeStabilityRefreshOnMerged();
   // 服务重启恢复：对注册表各项目核对 Codex 自动派发账本/锁/进程/上报（不自动重派，默认等待人工）。
   // BUG-20261218-001：只对已启用 Codex 自动派发的项目做启动恢复核对（读 runtime/dispatch/settings.json
   // 的 codex.enabled，与调度器自身同一份数据、同一缺省口径）；未启用的项目不再在启动时创建并启动

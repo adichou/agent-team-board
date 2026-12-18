@@ -45,7 +45,7 @@ import {
 } from './commit-store.mjs';
 import { i_captureTestBaseline } from './test-baseline.mjs';
 // REQ-20261215-003：收口落账成功那一刻自动把条目置为已合入（SPEC-01，系统专用通路）
-import { i_markItemMerged } from './merged-status.mjs';
+import { i_markItemMerged, i_runPostMergeHooks } from './merged-status.mjs';
 
 // 复导出：发布隔离一键加入（BUG-20260926-003 归因证据 a）经 gitFlow 命名空间取提交账本索引
 //（commit-store 不被服务端直接引用，REQ-20260911-010 分层口径不变）。
@@ -1382,9 +1382,13 @@ function f_writeAutoCommitLedger(dataDir, { run, itemId, title, commits, exclude
     // 部分提交（pendingManual 非空）与提交失败（statusOverride=failed）属于「待人工确认提交」
     // 挂起形态，条目保持开发中，待人工补交完整落账时（同函数重入）再置；幂等，置状态失败
     // 不阻断收口结果（启动存量迁移兜底补齐）。
+    // BUG-20261219-001：真实置为已合入后（幂等跳过不触发）经登记钩子刷新版本稳定性——快照
+    // 归因收口同样不经网页状态流转接口，未发布版本的旧未稳定判定在落账这一刻补上首次重判；
+    // 刷新失败只留警告，不改变收口结果（失败遗留的旧判定由下一次读取补判定自愈）。
     if (!statusOverride && !pending.length) {
       try {
-        i_markItemMerged(dataDir, itemId);
+        const merged = i_markItemMerged(dataDir, itemId);
+        if (merged.changed) i_runPostMergeHooks(dataDir, itemId);
       } catch (error) {
         console.warn(`收口落账后置为已合入失败（${itemId}，启动迁移兜底）：${error.message}`);
       }

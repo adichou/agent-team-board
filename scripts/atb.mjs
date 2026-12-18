@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_returnItemToAnalysis, i_setStatus } from './lib/core.mjs';
 // REQ-20261215-003：已合入独立状态——命令启动时的存量迁移（SPEC-06）
 import { i_migrateLegacyMergedItems } from './lib/merged-status.mjs';
+import { i_registerMergeStabilityRefreshOnMerged } from './lib/release-stability.mjs';
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
@@ -316,6 +317,10 @@ async function f_main() {
   // REQ-20261215-003 SPEC-06 存量迁移：atb 命令启动即执行（幂等、零迁移时零写盘）——
   // 「开发中 + 已上报 + 合回账本有已提交记录」的存量条目自动置为已合入（历史留痕
   // 「存量迁移：已合入」），与看板服务启动扫描同一入口。失败不阻断本命令（warn 后照常执行）。
+  // BUG-20261219-001：登记「合回落账置为已合入后刷新版本稳定性」钩子（幂等）——CLI 合回
+  // （上报收口即合回、loop mergeback、run autocommit 重试与确认补交）不经网页状态流转接口，
+  // 旧判定在落账这一刻经此钩子补上首次重判；看板服务侧由 server.mjs 入口各自登记。
+  i_registerMergeStabilityRefreshOnMerged();
   if (cmd !== 'init' && cmd !== 'migrate') {
     try {
       const bootDataDir = i_dataDirFrom(cwd);

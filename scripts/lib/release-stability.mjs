@@ -2,7 +2,9 @@
 // 稳定性口径（README SPEC-08）：看板存在「已接受（含完善中）、已计划、开发中（含已上报未合入）」
 // 的需求或 Bug 即「版本未稳定」；待接受、已合入、已完成不计入。发布检查需求（标题形如
 //「<版本号> 发布检查第 X 次」）不计入稳定性判定，与状态无关（REQ-20261218-013）。判定由
-// 条目状态变化驱动（SPEC-10：网页状态流转、新建条目、新建版本计划、服务启动后首次读取），
+// 条目状态变化驱动（SPEC-10：网页状态流转、新建条目、新建版本计划、服务启动后首次读取；
+// BUG-20261219-001 起增加两路：CLI 合回落账置为已合入后即时重判——经 i_registerMergeStabilityRefreshOnMerged
+// 登记的合回后钩子；读取版本清单时对缺失 / 陈旧判定补判定自愈——i_backfillVersionStability），
 // 结果落盘 version.json 的 stability 字段；界面只读落盘结果，不做专门轮询。
 // 每次重新判定发现版本「从不稳定变为稳定」（含创建时就稳定），自动创建一条创建即已接受的
 // 留痕需求「<版本号> 发布检查第 X 次」（SPEC-11 / SPEC-12；REQ-20261218-013：创建即置
@@ -17,6 +19,8 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { i_AtbError, i_createItem, i_listItems } from './core.mjs';
+import { i_projectRootOfBoard } from './core-base.mjs';
+import { i_registerPostMergeHook } from './merged-status.mjs';
 import { i_isReleased, i_listVersions, i_mutateVersion, i_readVersion } from './build-store.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_itemMergedIntoDev } from './git-flow.mjs';
 
@@ -180,11 +184,21 @@ export function i_evaluateVersionStability(dataDir, root, versionOrId, { atCreat
   return next;
 }
 
-// 内部：首次读取兜底（服务启动后版本计划尚无 stability 落盘时按创建即观察口径补判定，
-// 稳定同样触发第 1 次发布检查需求——与「版本计划创建时就已稳定」同一口径）。
+// 内部：读取兜底（服务启动后首次读取与 /api/build/state 每次读取共用）。BUG-20261219-001 起从
+// 「仅缺 stability 才补」扩展为「缺失或与当前条目状态不一致（陈旧，典型为 CLI 合回落账遗留的
+// 旧未稳定判定）时按当前状态重新判定并落盘」；落盘判定与当前状态一致时零写入（stability.at 与
+// 版本记录 updatedAt 保持原值，/api/build/state 是高频读取，一致路径不产生额外业务写入）。
+// 缺失视为首次观察（稳定触发第 1 次发布检查需求，与「版本计划创建时就已稳定」同口径，atCreate）；
+// 陈旧纠正走普通重判（从不稳定变为稳定时触发下一条发布检查需求，SPEC-11 / SPEC-12）。
 export function i_backfillVersionStability(dataDir, root, v) {
-  if (!v || v.stability) return v;
-  return i_evaluateVersionStability(dataDir, root, v, { atCreate: true });
+  if (!v) return v;
+  const { stable, reasons } = f_unstableReasons(dataDir, root);
+  const cur = v.stability;
+  const fresh = cur && typeof cur.stable === 'boolean' && cur.stable === stable
+    && Array.isArray(cur.reasons) && cur.reasons.length === reasons.length
+    && reasons.every((reason, i) => reason === cur.reasons[i]);
+  if (fresh) return v;
+  return i_evaluateVersionStability(dataDir, root, v, { atCreate: !cur });
 }
 
 // 内部：对全部未发布版本计划重新判定（条目状态变化事件 / 新建版本计划 / 定时发布创建后调用）。
@@ -201,6 +215,27 @@ export function i_sweepVersionStability(dataDir, root) {
     }
   }
   return n;
+}
+
+// 内部：登记「条目合回落账置为已合入后刷新版本稳定性」钩子（BUG-20261219-001）。CLI 合回落账
+//（上报收口即合回、loop mergeback、run autocommit 重试与确认补交）直接置状态、不经网页状态流转
+// 接口，旧判定因此无人刷新——钩子由两个落账点（worktree.f_writeMergeLedger 与
+// git-flow.f_writeAutoCommitLedger 的完整落账分支）在落账成功、条目置为已合入之后，经
+// merged-status 的合回后通路调用，对项目内全部未发布版本按当前条目状态重判并落盘（已发布版本
+// 既有口径不参与；多个未发布计划逐份判定同一份项目级结论，单版本失败不阻断其余版本）。刷新失败
+// 只留警告、不回传合回结果（README EXPECT-02：代码已实际合回 dev，展示层判定失败若报
+// 「合回失败」会误导重复合回；失败遗留的旧判定由下一次读取的 i_backfillVersionStability 自愈）。
+// 启动存量迁移（i_migrateLegacyMergedItems）不触发钩子——它在服务启动路径上，紧随其后的启动
+// sweep 已兜底重判。本函数幂等（重复登记只生效一次），由 atb.mjs 与 server.mjs 两个真实入口在
+// 装载时调用，保证 CLI 与看板服务的全部合回通路都生效。
+export function i_registerMergeStabilityRefreshOnMerged() {
+  i_registerPostMergeHook((dataDir) => {
+    try {
+      i_sweepVersionStability(dataDir, i_projectRootOfBoard(dataDir));
+    } catch (error) {
+      console.warn(`合回落账后版本稳定性刷新失败（不阻断合回，待读取自愈）：${error && error.message ? error.message : error}`);
+    }
+  });
 }
 
 /* ---------- 在途任务与「dev 是干净的」检查（SPEC-19 第 4 步） ---------- */

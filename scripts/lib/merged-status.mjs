@@ -12,6 +12,9 @@
 //      可重复执行不重复留痕；合回账本读不到的条目不动。
 // 依赖边界：只依赖 core-base（基础读写）与 commit-store（只读合回索引），不反向依赖 core /
 // worktree / git-flow，供它们安全导入（core 经 merged-status 也不成环）。
+// BUG-20261219-001 增加合回后通路：落账方在置为已合入后经 i_runPostMergeHooks 触发登记的钩子
+//（当前唯一用途：release-stability 登记的版本稳定性刷新）；钩子经注册注入，本模块不反向依赖
+// release-stability。启动存量迁移（i_migrateLegacyMergedItems）不触发钩子。
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
@@ -39,6 +42,32 @@ function f_writeStatus(dir, st) {
 function f_pushHistory(st, from, to, by, note) {
   st.history = st.history || [];
   st.history.push({ at: new Date().toISOString(), from, to, by, note });
+}
+
+// 合回后钩子（BUG-20261219-001）：登记方经 i_registerPostMergeHook 注入（注册注入，避免
+// merged-status → release-stability 的反向依赖，与 core 对 batch 的注册注入同一做法）；落账方
+//（worktree.f_writeMergeLedger / git-flow.f_writeAutoCommitLedger）在置为已合入成功后调用
+// i_runPostMergeHooks。单个钩子失败只留警告，不影响后续钩子与合回结果（README EXPECT-02）。
+const f_postMergeHooks = [];
+const f_postMergeHookSeen = new Set();
+
+// 系统专用：登记合回后钩子（幂等，同一函数重复登记只生效一次）。
+export function i_registerPostMergeHook(fn) {
+  if (typeof fn !== 'function' || f_postMergeHookSeen.has(fn)) return false;
+  f_postMergeHookSeen.add(fn);
+  f_postMergeHooks.push(fn);
+  return true;
+}
+
+// 系统专用：条目置为已合入后逐个触发钩子；dataDir 为看板目录，itemId 供钩子定位来源条目。
+export function i_runPostMergeHooks(dataDir, itemId) {
+  for (const fn of f_postMergeHooks) {
+    try {
+      fn(dataDir, itemId);
+    } catch (error) {
+      console.warn(`合回后钩子执行失败（${itemId || '条目编号未知'}，不阻断合回）：${error && error.message ? error.message : error}`);
+    }
+  }
 }
 
 // SPEC-01 合回落账自动置为已合入（系统专用，幂等）：合回落账方在账本写成功后调用。
