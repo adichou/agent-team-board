@@ -32,8 +32,14 @@ ok 2 - SC-02 基本信息展示更新时间和零关联单
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T19:58:24.459Z · /Users/adichou/Documents/src/agent-team-board · 485bf5598a4ec2cf69b124b0e5d47a367a55e39a · `node --test --test-name-pattern ^(?:SC-01 在版本名右侧切换页签|SC-02 基本信息展示更新时间和零关联单)$ scripts/tests/ui/build/release-header-req-20261218-016.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 在版本名右侧切换页签
+ok 2 - SC-02 基本信息展示更新时间和零关联单
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-016/1797623815506-bc4e5690`。
