@@ -8,17 +8,18 @@ import path from 'node:path';
 import { i_BOARD_REL_DIR } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_jsRuleInstructions } from './eslint-policy.mjs';
-import { getLanguages } from './stack-support/lang-router.mjs';
+import { i_getLanguage, i_getLanguages } from './stack-support/lang-router.mjs';
 
 // 私有：语言路由语言名到现行技术栈标注名的映射（REQ-20261218-002 SPEC-03）：识别统一收敛到
 // lang-router 后，本模块只做语言名（js / ts / swift）回标注名（node / typescript / swift）的
 // 一步映射，输出给 Agent 的技术栈标注文字不变（映射只在此一处，防止扩散）。
 const f_LANGUAGE_TO_STACK = { js: 'node', ts: 'typescript', swift: 'swift' };
 
-// 私有：从项目根识别支持的技术栈（改走语言路由 getLanguages，REQ-20261218-002 SPEC-03），
-// 混合项目保留全部栈，输出顺序与识别顺序一致（node → typescript → swift 对应 js → ts → swift）。
+// 私有：从项目根识别支持的技术栈（改走语言路由 i_getLanguages，REQ-20261218-002 SPEC-03；
+// REQ-20261218-011 起识别导出为 i_ 前缀，引用同步调整），混合项目保留全部栈，输出顺序与
+// 识别顺序一致（node → typescript → swift 对应 js → ts → swift）。
 function f_detectStacks(projectRoot) {
-  return getLanguages(projectRoot).map(language => f_LANGUAGE_TO_STACK[language]);
+  return i_getLanguages(projectRoot).map(language => f_LANGUAGE_TO_STACK[language]);
 }
 
 // 私有：SwiftPM 的 Package 初始化以 name 开头，依赖可用名称、仓库地址或本地路径声明。
@@ -150,7 +151,9 @@ export function i_litenviInstructions(projectRoot, phase) {
   if (stacks.includes('typescript')) {
     lines.push('TypeScript 生成约定：AI 生成的源文件按 TypeScript 编写（.ts 扩展名），测试用例文件用 .test.ts 命名；测试形态与目录布局沿用 tech/node.md 既有口径，不因扩展名改变。');
   }
-  if (!stacks.length) lines.push('未识别到支持的 Node.js 或 Swift 技术栈：按技能文件完成分析与开发，不在本项目自行安装依赖；明确报告原因并请求确认，不编造库、安装结果或测试结果。');
+  // 未识别判定走主栈语言路由（002 SPEC-08）：i_getLanguage 返回空 = 未识别到支持的技术栈，
+  // 与 f_detectStacks 空数组同口径（识别规则与提示文字不变，REQ-20261218-011 引用同步调整）。
+  if (!i_getLanguage(projectRoot)) lines.push('未识别到支持的 Node.js 或 Swift 技术栈：按技能文件完成分析与开发，不在本项目自行安装依赖；明确报告原因并请求确认，不编造库、安装结果或测试结果。');
   if (refine) lines.push(
     '分析上报核验合同（细则见技能文件）：分析只登记本单新行为的红灯用例，每例用 code-ref-js / code-ref-swift 引用块（path、method）登记，JS 用例回调具名，Swift 方法无需 Node 注册形态；护栏用例不登记；skills、commands、hooks 的内容属于可测行为，不能因纯文档而免测；领取时已有的引用块（与领取记录逐字一致）不再要求红灯，本轮新登记的照旧要求核验通过与有效断言红灯（JS 另要求 lint 通过）；确实无红灯用例用 --no-red-tests --reason 声明原因。',
   );

@@ -3,18 +3,20 @@
 // settings.tsTestCommand（README SPEC-11 项目覆盖），其次按清单是否声明 tsx 推断，都没有时
 // 返回「无法运行」并点名 tsx；testAll、lintestAllWithCoverage 同口径——清单有 test 脚本用脚本，
 // 没有回退内置命令（TS 加 --import tsx），只有根本无法构成命令（TS 缺 tsx）时才报「无法运行」。
-// 输出解析与 JS 同为 TAP 格式（复用 JS 栈的 parseResults）。
+// 输出解析与 JS 同为 TAP 格式（复用 JS 栈的 i_parseResults）。
 // 原 scripts/lib/ts-cases.mjs 的运行器推导与路径判定（SPEC-08）搬进本栈目录：
 // i_tsTestRunnerOf / i_isTsTestFilePath 沿既有口径导出，供包内协作调用。
+// REQ-20261218-011：模块导出统一 i_ 前缀（包内协作）——由 lang-router 静态导入并装配成
+// 裸名方法的栈对象，取消运行时动态加载（人工决策 2026-12-18）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { parseResults } from '../js/lintest-info.mjs';
+import { i_parseResults } from '../js/lintest-info.mjs';
 
-// 导出：栈文件版本。
-export const version = 1;
+// 内部导出：栈文件版本。
+export const i_version = 1;
 
-// 导出：读输出（README SPEC-02）：TS 运行器输出同为 TAP，复用 JS 栈解析。
-export { parseResults };
+// 内部导出：读输出（README SPEC-02）：TS 运行器输出同为 TAP，复用 JS 栈解析。
+export { i_parseResults };
 
 // 私有：显式声明的 TypeScript 测试命令拆分（命令 + 实参数组）：按连续空白切分，不经 shell、
 // 不支持引号包裹含空格路径；声明为空 / 全空白返回 null（跟随清单推断）。
@@ -80,16 +82,16 @@ function f_manifestScripts(root) {
   }
 }
 
-// 导出：只跑静态检查（README SPEC-05 / SPEC-07）：清单有 lint 脚本才有，没有 unavailable。
-export function lint({ root } = {}) {
+// 内部导出：只跑静态检查（README SPEC-05 / SPEC-07）：清单有 lint 脚本才有，没有 unavailable。
+export function i_lint({ root } = {}) {
   const step = f_scriptStep(f_manifestScripts(root).lint);
   if (!step) return { unavailable: true, reason: '项目清单（package.json scripts）没有声明 lint 脚本，本栈此项目不执行静态检查；需要 lint 时请在清单声明 lint 脚本' };
   return step;
 }
 
-// 导出：跑单条用例（README SPEC-07 TS）：运行器按声明优先推导，保留精确 --test-name-pattern
+// 内部导出：跑单条用例（README SPEC-07 TS）：运行器按声明优先推导，保留精确 --test-name-pattern
 // 过滤；缺 tsx 时 unavailable 并点名 tsx（README SPEC-07 / SPEC-11）。
-export function testOne({ root, file, method, settings } = {}) {
+export function i_testOne({ root, file, method, settings } = {}) {
   const rel = f_safeRelFile(root, file);
   if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
   const runner = f_tsRunnerOf(root, settings);
@@ -98,8 +100,8 @@ export function testOne({ root, file, method, settings } = {}) {
   return { command: runner.command, args: [...runner.args, '--test-name-pattern', pattern, rel] };
 }
 
-// 导出：跑整个测试文件（README SPEC-07 TS）：同一运行器、不带过滤参数。
-export function testFile({ root, file, settings } = {}) {
+// 内部导出：跑整个测试文件（README SPEC-07 TS）：同一运行器、不带过滤参数。
+export function i_testFile({ root, file, settings } = {}) {
   const rel = f_safeRelFile(root, file);
   if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
   const runner = f_tsRunnerOf(root, settings);
@@ -107,9 +109,9 @@ export function testFile({ root, file, settings } = {}) {
   return { command: runner.command, args: [...runner.args, rel] };
 }
 
-// 导出：全量测试（README SPEC-07）：清单有 test 脚本用脚本，没有回退内置命令（TS 加
+// 内部导出：全量测试（README SPEC-07）：清单有 test 脚本用脚本，没有回退内置命令（TS 加
 // --import tsx）；缺 tsx 且无脚本时无法构成命令，unavailable 点名 tsx。
-export function testAll({ root, settings } = {}) {
+export function i_testAll({ root, settings } = {}) {
   const scriptStep = f_scriptStep(f_manifestScripts(root).test);
   if (scriptStep) return scriptStep;
   const runner = f_tsRunnerOf(root, settings);
@@ -117,19 +119,19 @@ export function testAll({ root, settings } = {}) {
   return runner;
 }
 
-// 导出：lint → 全量测试（README SPEC-03 / SPEC-05）：没有 lint 脚本时不含 lint 步骤。
-export function lintestAll({ root, settings } = {}) {
+// 内部导出：lint → 全量测试（README SPEC-03 / SPEC-05）：没有 lint 脚本时不含 lint 步骤。
+export function i_lintestAll({ root, settings } = {}) {
   const steps = [];
   const lintStep = f_scriptStep(f_manifestScripts(root).lint);
   if (lintStep) steps.push(lintStep);
-  steps.push(testAll({ root, settings }));
+  steps.push(i_testAll({ root, settings }));
   return steps;
 }
 
-// 导出：lint → 带覆盖率的全量测试（README SPEC-07，人工作答回填）：不要求清单配置覆盖率
+// 内部导出：lint → 带覆盖率的全量测试（README SPEC-07，人工作答回填）：不要求清单配置覆盖率
 // 脚本，以内置命令加 --experimental-test-coverage 执行（TS 加 --import tsx）；缺 tsx 且无
 // lint 之外无法构成测试命令时 unavailable 点名 tsx。
-export function lintestAllWithCoverage({ root, settings } = {}) {
+export function i_lintestAllWithCoverage({ root, settings } = {}) {
   const steps = [];
   const lintStep = f_scriptStep(f_manifestScripts(root).lint);
   if (lintStep) steps.push(lintStep);

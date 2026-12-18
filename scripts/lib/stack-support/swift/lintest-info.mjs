@@ -12,13 +12,15 @@
 //     atb-lintest`。
 //   · lintestAllWithCoverage：V1 `swift test --enable-code-coverage`（不需要 atb-lintest）；
 //     声明插件时才走 V2 `swift package --disable-sandbox atb-lintest --enable-code-coverage`。
-//   · 输出按 `✔` / `✘` 行解析（parseResults）；退出码 0 但输出没有该用例执行记录（零匹配）
+//   · 输出按 `✔` / `✘` 行解析（i_parseResults）；退出码 0 但输出没有该用例执行记录（零匹配）
 //     时解析不到记录，调用方判失败不按通过处理（README SPEC-04）。
+// REQ-20261218-011：模块导出统一 i_ 前缀（包内协作）——由 lang-router 静态导入并装配成
+// 裸名方法的栈对象，取消运行时动态加载（人工决策 2026-12-18）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 
-// 导出：栈文件版本。
-export const version = 1;
+// 内部导出：栈文件版本。
+export const i_version = 1;
 
 // ─── 私有：Package.swift 声明解析（原 swift-cases.mjs，BUG-20261215-015 / 017 口径不变）───
 
@@ -181,48 +183,48 @@ function f_safeRelFile(root, file) {
   return path.relative(rootAbs, abs).replace(/\\/g, '/');
 }
 
-// ─── 导出：lint 与测试命令模板（README SPEC-01 / SPEC-05 / SPEC-07）───
+// ─── 内部导出：lint 与测试命令模板（README SPEC-01 / SPEC-05 / SPEC-07）───
 
-// 导出：跑单条用例（README SPEC-07 Swift：`swift test --filter <目标>.<方法>`）。目标名按
+// 内部导出：跑单条用例（README SPEC-07 Swift：`swift test --filter <目标>.<方法>`）。目标名按
 // Package.swift 声明 → 任务设置 swiftTargets → 缺省约定推导；过滤实参为「目标.方法」字面量，
 // 不加锚点、不转义正则元字符。V2 插件的范围入口（swift package --disable-sandbox atb-lintest
 // --filter …）由调用方经 i_swiftModeOf + i_swiftRangeArgsOf 路由，模板保持规格规定的形态。
-export function testOne({ root, file, method, settings } = {}) {
+export function i_testOne({ root, file, method, settings } = {}) {
   const rel = f_safeRelFile(root, file);
   if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
   const target = i_swiftTestTargetOf(rel, { root, testDirs: settings?.testDirs, swiftTargets: settings?.swiftTargets });
   return { command: 'swift', args: ['test', '--filter', i_swiftFilterArg(target, method)] };
 }
 
-// 导出：跑整个测试文件：Swift 工具链没有整文件单命令形态，整文件运行按文件内方法逐方法
-// 经 testOne 执行（与「运行整个文件」既有口径一致）；模板层明示 unavailable，不猜命令。
-export function testFile({ file } = {}) {
+// 内部导出：跑整个测试文件：Swift 工具链没有整文件单命令形态，整文件运行按文件内方法逐方法
+// 经 i_testOne 执行（与「运行整个文件」既有口径一致）；模板层明示 unavailable，不猜命令。
+export function i_testFile({ file } = {}) {
   return { unavailable: true, reason: `Swift 用例没有整文件单命令形态（${file}）：整文件运行请按文件内测试方法逐方法经 testOne 执行` };
 }
 
-// 导出：全量测试（README SPEC-07）：V1 swift test；声明 atb-lintest 插件时 V2 插件命令。
-export function testAll({ root } = {}) {
+// 内部导出：全量测试（README SPEC-07）：V1 swift test；声明 atb-lintest 插件时 V2 插件命令。
+export function i_testAll({ root } = {}) {
   const mode = f_swiftMode(root);
   return mode === 'v2'
     ? { command: 'swift', args: ['package', '--disable-sandbox', 'atb-lintest'] }
     : { command: 'swift', args: ['test'] };
 }
 
-// 导出：lint → 全量测试（README SPEC-05）：Swift 栈不提供 lint，模板只含全量一步。
-export function lintestAll({ root } = {}) {
-  return [testAll({ root })];
+// 内部导出：lint → 全量测试（README SPEC-05）：Swift 栈不提供 lint，模板只含全量一步。
+export function i_lintestAll({ root } = {}) {
+  return [i_testAll({ root })];
 }
 
-// 导出：lint → 带覆盖率的全量测试（README SPEC-07，人工作答回填）：V1 swift test
+// 内部导出：lint → 带覆盖率的全量测试（README SPEC-07，人工作答回填）：V1 swift test
 // --enable-code-coverage（不需要 atb-lintest）；声明插件才走 V2 插件覆盖率命令；不含 lint。
-export function lintestAllWithCoverage({ root } = {}) {
+export function i_lintestAllWithCoverage({ root } = {}) {
   return [{ command: 'swift', args: i_swiftCoverageArgsOf(f_swiftMode(root)) }];
 }
 
-// 导出：读输出（README SPEC-02 / SPEC-07）：按 `✔` / `✘` 行解析为
+// 内部导出：读输出（README SPEC-02 / SPEC-07）：按 `✔` / `✘` 行解析为
 // [{ name, file, line, passed }]；位置字段输出带不出，返回 null 不猜值；没有用例执行记录的
 // 输出解析为空数组（零匹配判失败依据，README SPEC-04）。
-export function parseResults(output) {
+export function i_parseResults(output) {
   const rows = [];
   for (const line of String(output ?? '').split('\n')) {
     const m = /^\s*([✔✘])\s+(.+?)\s*(?:\((.*)\))?\s*$/.exec(line);

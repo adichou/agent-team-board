@@ -35,9 +35,9 @@ import { i_refreshRuntimeSkills } from './lib/skills-runtime.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
-// REQ-20261218-002：栈目录加载校验（SPEC-05 / SPEC-09）——serve / refine next / loop prompt
-// 等命令入口装配前校验内置栈目录，不合规即非 0 退出并指出文件与原因。
-import { loadStackSupport } from './lib/stack-support/load-stack-support.mjs';
+// REQ-20261218-011 SPEC-04 / SPEC-07：栈目录静态路由门禁——serve / refine next / loop prompt
+// 等命令入口装配前经语言路由的 i_stackOf 按静态路由表逐项核对内置栈目录，不合规即非 0 退出。
+import { i_stackOf } from './lib/stack-support/lang-router.mjs';
 // REQ-20261216-004 依赖库本地调试：清单识别视图与开关动作（与设置页共用同一核心与落盘通道）
 import { i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
 // REQ-20261125-004 用例登记检查：report 拦截 / --dry-run 只读试运行（判定与批量回执共用）
@@ -920,12 +920,36 @@ ASCII 线框仅作可选补充）；design/test-cases 留待开发阶段；Bug �
 accepted → planned（回显「已自动转入计划」，属预期系统行为，Agent 不得据此暂停；Agent 自身仍不得改条目状态）；
 仅子代理模式（提示词单一通用版，任意 Agent 会话可执行，不再按执行 Agent 分叉）`;
 
-// REQ-20261218-002 SPEC-05 / SPEC-09：命令入口的栈目录加载校验——atb serve 启动与
-// atb refine next / atb loop prompt 等命令入口在装配前调用 loadStackSupport()（内置目录），
-// 校验失败即非 0 退出并在输出中指出文件与原因；不合规的栈目录不允许带着运行。
+// REQ-20261218-011 SPEC-04 / SPEC-07：命令入口的栈目录静态核对——atb serve 启动与
+// atb refine next / atb loop prompt 等命令入口在装配前经 i_stackOf 按静态路由表逐语言逐栈文件组
+// 核对 version 为 1、必选方法齐全，任一不合规即非 0 退出并在输出中指出语言、栈文件类型与方法名；
+// 不合规的栈目录不允许带着运行（002 SPEC-09 的「启动即失败」语义）。路由表本身就是那张表：
+// 原按目录的动态校验（登记表形态、目录名大小写、可注入伪造目录）随动态加载取消一并作废。
+
+// 私有：静态路由表的语言清单（与 lang-router 的 i_stackOf case 一一对应，新增语言时随 case
+// 一起追加）；各栈文件类型的必选方法表（承接 002 SPEC-05 的必选方法机制）：version 为 1、
+// 必选方法齐全，lint 可选（swift 栈文件无 lint 不报错）。package-info、code-parser 等新栈文件
+// 类型接入时，按 002 已确认的必选方法表在同一机制下在此登记。
+const f_STACK_ROUTE_LANGUAGES = ['js', 'ts', 'swift'];
+const f_REQUIRED_STACK_METHODS = {
+  'lintest-info': ['testOne', 'testFile', 'testAll', 'lintestAll', 'lintestAllWithCoverage', 'parseResults'],
+};
+
 function f_ensureStackSupport() {
   try {
-    loadStackSupport();
+    for (const language of f_STACK_ROUTE_LANGUAGES) {
+      const stack = i_stackOf(language);
+      for (const [fileType, group] of Object.entries(stack)) {
+        if (group.version !== 1) {
+          throw new Error(`栈文件版本不合规：${language}/${fileType}.mjs 的 version 应为 1，实际为 ${JSON.stringify(group.version)}。`);
+        }
+        for (const method of f_REQUIRED_STACK_METHODS[fileType] ?? []) {
+          if (typeof group[method] !== 'function') {
+            throw new Error(`栈文件不合规：${language}/${fileType}.mjs 缺少必选方法 ${method}（${fileType} 必选方法须齐全）。`);
+          }
+        }
+      }
+    }
     return true;
   } catch (error) {
     console.error(`内置栈目录不合规，命令中止：${error.message}`);
@@ -948,7 +972,7 @@ async function f_refineCmd(rest) {
   }
 
   if (sub === 'next') {
-    // REQ-20261218-002 SPEC-05 / SPEC-09：领取装配前先校验内置栈目录，不合规即非 0 退出。
+    // REQ-20261218-011 SPEC-04 / SPEC-07：领取装配前先按静态路由表核对内置栈目录，不合规即非 0 退出。
     if (!f_ensureStackSupport()) return;
     const { opts } = f_parseOpts(subRest, new Set(['by']));
     // 复制时机：领取回执的技能路径说明引用 runtime/skills，先刷新再领取。
@@ -2070,7 +2094,7 @@ async function f_loopCmd(rest) {
   }
 
   if (sub === 'prompt') {
-    // REQ-20261218-002 SPEC-05 / SPEC-09：提示词装配前先校验内置栈目录，不合规即非 0 退出。
+    // REQ-20261218-011 SPEC-04 / SPEC-07：提示词装配前先按静态路由表核对内置栈目录，不合规即非 0 退出。
     if (!f_ensureStackSupport()) return;
     // 复制时机：提示词引用 runtime/skills 路径，路径必须先就位——生成前先刷新。
     i_refreshRuntimeSkills(projectRoot);
@@ -2308,7 +2332,7 @@ async function f_serveCmd(rest) {
   const port = Number(opts.port || process.env.ATB_PORT || i_modeDefaultPort(mode));
   const dataDir = i_dataDirFrom(cwd);
   const projectRoot = dataDir ? i_projectRootOfBoard(dataDir) : path.resolve(cwd);
-  // REQ-20261218-002 SPEC-05 / SPEC-09：serve 启动前先校验内置栈目录，不合规即非 0 退出。
+  // REQ-20261218-011 SPEC-04 / SPEC-07：serve 启动前先按静态路由表核对内置栈目录，不合规即非 0 退出。
   if (!f_ensureStackSupport()) return;
   // 复制时机：serve 先刷新 runtime/skills（看板生成的提示词引用项目内运行时技能路径），再探活启动。
   if (dataDir) i_refreshRuntimeSkills(projectRoot);

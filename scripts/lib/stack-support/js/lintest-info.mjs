@@ -7,13 +7,15 @@
 // testFile `node --test 文件`；testAll 与 lint 优先用清单 scripts，缺 test 脚本回退内置
 // `node --test`、缺 lint 脚本本栈无 lint；lintestAllWithCoverage 不要求清单覆盖率脚本，
 // 直接 `node --test --experimental-test-coverage`（与 case-coverage 的 node 直调口径一致）。
-// 结果按 TAP 格式解析（parseResults）；退出码 0 但输出没有该用例执行记录（零匹配）时
-// parseResults 解析不到记录，调用方判失败不按通过处理（README SPEC-04）。
+// 结果按 TAP 格式解析（i_parseResults）；退出码 0 但输出没有该用例执行记录（零匹配）时
+// i_parseResults 解析不到记录，调用方判失败不按通过处理（README SPEC-04）。
+// REQ-20261218-011：模块导出统一 i_ 前缀（包内协作）——由 lang-router 静态导入并装配成
+// 裸名方法的栈对象，取消运行时动态加载（人工决策 2026-12-18）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 
-// 导出：栈文件版本（结构升级时递增，调用方可据此兼容）。
-export const version = 1;
+// 内部导出：栈文件版本（结构升级时递增，调用方可据此兼容）。
+export const i_version = 1;
 
 // 私有：读项目清单 scripts 分区；清单缺失或损坏返回空对象——模板层不放大清单故障，
 // 缺脚本时按「没有该脚本」走回退口径。
@@ -61,36 +63,36 @@ function f_lintStepOf(root) {
   return f_scriptStep(f_manifestScripts(root).lint);
 }
 
-// 导出：只跑静态检查。清单没有 lint 脚本时返回 unavailable（本栈此项目无 lint 可跑）。
-export function lint({ root } = {}) {
+// 内部导出：只跑静态检查。清单没有 lint 脚本时返回 unavailable（本栈此项目无 lint 可跑）。
+export function i_lint({ root } = {}) {
   const step = f_lintStepOf(root);
   if (!step) return { unavailable: true, reason: '项目清单（package.json scripts）没有声明 lint 脚本，本栈此项目不执行静态检查；需要 lint 时请在清单声明 lint 脚本' };
   return step;
 }
 
-// 导出：跑单条用例（README SPEC-07 JS 形态）。方法名转义正则元字符后以 ^…$ 锚定；
+// 内部导出：跑单条用例（README SPEC-07 JS 形态）。方法名转义正则元字符后以 ^…$ 锚定；
 // 项目根外文件路径拒绝执行（SPEC-12）。
-export function testOne({ root, file, method } = {}) {
+export function i_testOne({ root, file, method } = {}) {
   const rel = f_safeRelFile(root, file);
   if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
   const pattern = `^${f_escapeRegExp(method)}$`;
   return { command: 'node', args: ['--test', '--test-name-pattern', pattern, rel] };
 }
 
-// 导出：跑整个测试文件（README SPEC-07 JS 形态）。
-export function testFile({ root, file } = {}) {
+// 内部导出：跑整个测试文件（README SPEC-07 JS 形态）。
+export function i_testFile({ root, file } = {}) {
   const rel = f_safeRelFile(root, file);
   if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
   return { command: 'node', args: ['--test', rel] };
 }
 
-// 导出：全量测试（README SPEC-07：清单 test 脚本优先，缺脚本回退内置 node --test）。
-export function testAll({ root } = {}) {
+// 内部导出：全量测试（README SPEC-07：清单 test 脚本优先，缺脚本回退内置 node --test）。
+export function i_testAll({ root } = {}) {
   return f_testAllStep(root);
 }
 
-// 导出：lint → 全量测试（README SPEC-03 / SPEC-05）：清单没有 lint 脚本时不含 lint 步骤。
-export function lintestAll({ root } = {}) {
+// 内部导出：lint → 全量测试（README SPEC-03 / SPEC-05）：清单没有 lint 脚本时不含 lint 步骤。
+export function i_lintestAll({ root } = {}) {
   const steps = [];
   const lintStep = f_lintStepOf(root);
   if (lintStep) steps.push(lintStep);
@@ -98,9 +100,9 @@ export function lintestAll({ root } = {}) {
   return steps;
 }
 
-// 导出：lint → 带覆盖率的全量测试（README SPEC-07，人工作答回填）：不要求清单配置覆盖率
+// 内部导出：lint → 带覆盖率的全量测试（README SPEC-07，人工作答回填）：不要求清单配置覆盖率
 // 脚本，直接以 node --test --experimental-test-coverage 执行；lint 可选同 lintestAll。
-export function lintestAllWithCoverage({ root } = {}) {
+export function i_lintestAllWithCoverage({ root } = {}) {
   const steps = [];
   const lintStep = f_lintStepOf(root);
   if (lintStep) steps.push(lintStep);
@@ -120,10 +122,10 @@ function f_unescapeTapName(text) {
   return out;
 }
 
-// 导出：读输出（README SPEC-02）：把 TAP 输出解析为 [{ name, file, line, passed }]。
+// 内部导出：读输出（README SPEC-02）：把 TAP 输出解析为 [{ name, file, line, passed }]。
 // 只认顶层 ok / not ok 行（缩进的子测试行不算）；输出带不出的位置字段（file / line）
 // 返回 null，不猜值；执行计划为 0（`1..0`，只有文件级包装 ok 行的零匹配输出）时解析为空数组。
-export function parseResults(output) {
+export function i_parseResults(output) {
   const text = String(output ?? '');
   const plan = /1\.\.(\d+)/m.exec(text);
   if (plan && Number.parseInt(plan[1], 10) === 0) return [];

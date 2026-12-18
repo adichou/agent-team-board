@@ -1,10 +1,21 @@
-// 语言路由（REQ-20261218-002 SPEC-01 / SPEC-02）：当前项目主技术栈语言名的唯一定点——
-// 其他模块按扩展名或清单文件名判断技术栈的口径统一收敛到这里，不再各自判断。
-// 语言名采用 js / ts / swift（node → js、typescript → ts），与栈目录登记表同名；
-// 输出给 Agent 的技术栈标注文字（Node.js / TypeScript / Swift）由调用方（litenvi-policy.mjs）
-// 做语言名到标注名的映射，路由本身不输出标注文字（SPEC-03，防止映射扩散）。
+// 语言路由（REQ-20261218-002 SPEC-01 / SPEC-02 / SPEC-03；REQ-20261218-011 SPEC-01 / SPEC-03）：
+// 两件事的唯一事实源——① 项目主技术栈语言识别：其他模块按扩展名或清单文件名判断技术栈的口径
+// 统一收敛到这里，不再各自判断；② 语言名到栈对象的静态路由：本文件静态导入 js / ts / swift
+// 三个栈目录现存的全部契约文件，按语言 switch 固化分发（REQ-20261218-011 人工决策 2026-12-18
+// 取消运行时动态加载，原加载器 load-stack-support.mjs 与登记表 registry.mjs 删除；启动门禁在
+// 命令入口经 i_stackOf 按静态路由表逐项核对，见 scripts/atb.mjs 的 f_ensureStackSupport）。
+// 语言名采用 js / ts / swift（node → js、typescript → ts），与栈目录语言目录同名；输出给 Agent
+// 的技术栈标注文字（Node.js / TypeScript / Swift）由调用方（litenvi-policy.mjs）做语言名到标注名
+// 的映射，路由本身不输出标注文字（002 SPEC-03，防止映射扩散）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+// 静态导入各语言栈目录现存的全部契约文件（REQ-20261218-011 SPEC-01 / SPEC-02）：契约导出统一
+// i_ 前缀（包内协作），在此摘掉前缀装配成裸名方法的栈对象。新增语言：栈目录加文件后，在这里
+// 为该语言各加一行静态导入，并在 i_stackOf 的 switch 加一个 case（启动门禁的语言清单见
+// scripts/atb.mjs 的 f_STACK_ROUTE_LANGUAGES，随 case 一起追加）。
+import { i_version, i_lint, i_testOne, i_testFile, i_testAll, i_lintestAll, i_lintestAllWithCoverage, i_parseResults } from './js/lintest-info.mjs';
+import { i_version as tsVersion, i_lint as tsLint, i_testOne as tsTestOne, i_testFile as tsTestFile, i_testAll as tsTestAll, i_lintestAll as tsLintestAll, i_lintestAllWithCoverage as tsLintestAllWithCoverage, i_parseResults as tsParseResults } from './ts/lintest-info.mjs';
+import { i_version as swiftVersion, i_testOne as swiftTestOne, i_testFile as swiftTestFile, i_testAll as swiftTestAll, i_lintestAll as swiftLintestAll, i_lintestAllWithCoverage as swiftLintestAllWithCoverage, i_parseResults as swiftParseResults } from './swift/lintest-info.mjs';
 
 // 私有：项目 package.json 的 dependencies 或 devDependencies 是否声明 typescript 依赖。
 // 清单读取或解析失败按「未声明」处理，不抛错（与 litenvi-policy.mjs 的宽松读口径一致，
@@ -21,15 +32,15 @@ function f_manifestDeclaresTypeScript(projectRoot) {
   }
 }
 
-// 私有：主栈优先序（SPEC-02）：getLanguage 按 swift → ts → js 取第一个命中的语言。
+// 私有：主栈优先序（002 SPEC-02）：i_getLanguage 按 swift → ts → js 取第一个命中的语言。
 const f_MAIN_LANGUAGE_ORDER = ['swift', 'ts', 'js'];
 
-// 公开：返回项目根命中的全部技术栈语言（SPEC-01 / SPEC-02，识别结果与现行
-// litenvi-policy.mjs 一致，仅语言名不同）：
+// 内部：包内路由——返回项目根命中的全部技术栈语言（002 SPEC-01 / SPEC-02，识别结果与现行
+// litenvi-policy.mjs 一致，仅语言名不同；调用方为生产代码，测试经 CLI 输出观察识别结果）：
 //   · 根目录有 package.json → 命中 js；清单声明 typescript 依赖 → 同时命中 ts；
 //   · 根目录有 Package.swift 或 .xcodeproj / .xcworkspace → 命中 swift；
 //   · 混合项目全部命中；未识别返回空数组。不抛错。
-export function getLanguages(projectRoot) {
+export function i_getLanguages(projectRoot) {
   const languages = [];
   if (fs.existsSync(path.join(projectRoot, 'package.json'))) {
     languages.push('js');
@@ -46,9 +57,60 @@ export function getLanguages(projectRoot) {
   return languages;
 }
 
-// 公开：返回当前项目的主技术栈语言名（SPEC-01）：按 swift → ts → js 取第一个命中的；
-// 未识别返回空字符串（调用方据此走「未识别到支持的技术栈」提示与 V1 模式，SPEC-08）。
-export function getLanguage(projectRoot) {
-  const languages = getLanguages(projectRoot);
+// 内部：包内路由——返回当前项目的主技术栈语言名（002 SPEC-01）：按 swift → ts → js 取第一个
+// 命中的；未识别返回空字符串（调用方据此走「未识别到支持的技术栈」提示与 V1 模式，002 SPEC-08）。
+export function i_getLanguage(projectRoot) {
+  const languages = i_getLanguages(projectRoot);
   return f_MAIN_LANGUAGE_ORDER.find(language => languages.includes(language)) ?? '';
+}
+
+// 内部：包内路由（REQ-20261218-011 SPEC-01）——按语言名 switch 固化分发，返回该语言的栈对象：
+// 按栈文件类型分组，每组含 version 与该文件全部契约方法，方法名保持裸名（如 testOne、后续的
+// getName），只有契约文件的模块导出名带 i_ 前缀；未登记语言返回 null，调用方按未识别处理，
+// 不抛错。生产调用方：命令入口启动门禁（atb.mjs 按本路由表逐语言核对 version 与必选方法）与
+// 后续使用方接入条目（REQ-20261218-006 / 007 / 008）。新增语言只需新增栈目录文件，并按文件头
+// 说明增加一行静态导入与一个 case；不得出现运行时目录扫描、动态 require / import() 或语言登记表。
+export function i_stackOf(language) {
+  switch (language) {
+    case 'js':
+      return {
+        'lintest-info': {
+          version: i_version,
+          lint: i_lint,
+          testOne: i_testOne,
+          testFile: i_testFile,
+          testAll: i_testAll,
+          lintestAll: i_lintestAll,
+          lintestAllWithCoverage: i_lintestAllWithCoverage,
+          parseResults: i_parseResults,
+        },
+      };
+    case 'ts':
+      return {
+        'lintest-info': {
+          version: tsVersion,
+          lint: tsLint,
+          testOne: tsTestOne,
+          testFile: tsTestFile,
+          testAll: tsTestAll,
+          lintestAll: tsLintestAll,
+          lintestAllWithCoverage: tsLintestAllWithCoverage,
+          parseResults: tsParseResults,
+        },
+      };
+    case 'swift':
+      return {
+        'lintest-info': {
+          version: swiftVersion,
+          testOne: swiftTestOne,
+          testFile: swiftTestFile,
+          testAll: swiftTestAll,
+          lintestAll: swiftLintestAll,
+          lintestAllWithCoverage: swiftLintestAllWithCoverage,
+          parseResults: swiftParseResults,
+        },
+      };
+    default:
+      return null;
+  }
 }
