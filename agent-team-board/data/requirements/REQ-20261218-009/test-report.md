@@ -35,8 +35,17 @@ ok 5 - SC-MEIT-05 增栈指南不再引用 MEIT 白名单
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T00:57:21.057Z · /Users/adichou/Documents/src/agent-team-board · 102e9ea73af8f247821dadacf956260a65aabd1d · `node --test --test-name-pattern ^(?:SC-MEIT-01 旧设置含 meit 字段保存后不再写回|SC-MEIT-02 保存请求带 meit 字段被忽略照常保存|SC-MEIT-03 托管规范文档不再生成 MEIT 行|SC-MEIT-04 库选择核验接口撤销后返回 404|SC-MEIT-05 增栈指南不再引用 MEIT 白名单)$ scripts/tests/ui/setting/meit-retire-req-20261218-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MEIT-01 旧设置含 meit 字段保存后不再写回
+ok 2 - SC-MEIT-02 保存请求带 meit 字段被忽略照常保存
+ok 3 - SC-MEIT-03 托管规范文档不再生成 MEIT 行
+ok 4 - SC-MEIT-04 库选择核验接口撤销后返回 404
+ok 5 - SC-MEIT-05 增栈指南不再引用 MEIT 白名单
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-009/1797555338253-337bc40b`。
