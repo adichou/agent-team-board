@@ -9,10 +9,15 @@
 // 直接 `node --test --experimental-test-coverage`（与 case-coverage 的 node 直调口径一致）。
 // 结果按 TAP 格式解析（i_parseResults）；退出码 0 但输出没有该用例执行记录（零匹配）时
 // i_parseResults 解析不到记录，调用方判失败不按通过处理（README SPEC-04）。
+// 覆盖率能力（REQ-20261218-006 SPEC-01 / SPEC-03 / SPEC-05）：i_extractCoverageTable 从
+// node:test 输出截取覆盖率表（起止标记之间，含标记；无标记保留完整输出），i_coverageRun 给出
+// 覆盖率运行命令（`node --test --experimental-test-coverage` 加统计范围排除旗标；files 定向
+// 运行引用文件、省略全量）。两方法均为可选方法，不进启动门禁必选方法表。
 // REQ-20261218-011：模块导出统一 i_ 前缀（包内协作）——由 lang-router 静态导入并装配成
 // 裸名方法的栈对象，取消运行时动态加载（人工决策 2026-12-18）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // 内部导出：栈文件版本（结构升级时递增，调用方可据此兼容）。
 export const i_version = 1;
@@ -108,6 +113,52 @@ export function i_lintestAllWithCoverage({ root } = {}) {
   if (lintStep) steps.push(lintStep);
   steps.push({ command: 'node', args: ['--test', '--experimental-test-coverage'] });
   return steps;
+}
+
+// ─── 覆盖率能力（REQ-20261218-006 SPEC-01 / SPEC-03 / SPEC-05，可选方法不进门禁必选表）───
+
+// 内部导出：覆盖率统计范围排除旗标（REQ-20261218-006，自 case-coverage.mjs 迁入同一事实源；
+// 包内协作者——ts 栈覆盖率命令复用同一口径，不装配进栈对象）：只统计被测项目及其显式引用的
+// 真实源码，排除两类非被测代码（实测 Node 22.12）——
+//   ① **/node_modules/**：第三方依赖（显式传旗标，不依赖默认行为）；
+//   ② litenvi-node 测试门面包自身：虚拟世界基础设施（file: 软链同级仓库，realpath 落在
+//      node_modules 外），经 import.meta.resolve 定位其真实根后整包排除；门面缺失
+//    （其他项目消费）时不追加。
+// 不设 include 锚定：项目以真实路径显式引用执行的源码按真实源码路径归属计入覆盖率表。
+export function i_coverageExcludeArgs() {
+  const excludes = ['--test-coverage-exclude=**/node_modules/**'];
+  let facadeRoot = null;
+  try {
+    facadeRoot = fs.realpathSync(fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))).replace(/\/+$/, '');
+  } catch { facadeRoot = null; } // 测试门面不可解析（非本产品消费场景）：不追加该排除项
+  if (facadeRoot) excludes.push(`--test-coverage-exclude=${facadeRoot}/**`);
+  return excludes;
+}
+
+// 内部导出：覆盖率表提取（REQ-20261218-006 SPEC-01）——node:test 输出里
+// `# start of coverage report` / `# end of coverage report` 起止标记之间的区段（含标记——表
+// 的真实性证据）；没有覆盖率表时（启动失败 / 超时中断）返回完整输出，不静默丢弃诊断信息。
+export function i_extractCoverageTable(output) {
+  const text = String(output ?? '');
+  const start = text.indexOf('# start of coverage report');
+  if (start === -1) return text;
+  const end = text.indexOf('# end of coverage report');
+  if (end === -1) return text.slice(start);
+  return text.slice(start, end + '# end of coverage report'.length);
+}
+
+// 内部导出：覆盖率运行命令（REQ-20261218-006 SPEC-03 / SPEC-05）：`node --test
+// --experimental-test-coverage` 加覆盖率统计范围排除旗标。files 为项目根相对测试文件路径数组
+//（定向运行引用文件，条目覆盖率用），省略时全量运行（定时覆盖率全项目范围用）；文件越出项目根
+// 按既有模板口径返回 unavailable 并点名文件（README SPEC-12）。
+export function i_coverageRun({ root, files } = {}) {
+  const rels = [];
+  for (const file of Array.isArray(files) ? files : []) {
+    const rel = f_safeRelFile(root, file);
+    if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
+    rels.push(rel);
+  }
+  return { command: 'node', args: ['--test', '--experimental-test-coverage', ...i_coverageExcludeArgs(), ...rels] };
 }
 
 // 私有：TAP 名称反转义（单趟扫描防 \\# 误判）：反斜杠后的字符按字面取（\\ → \、\# → #、

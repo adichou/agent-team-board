@@ -2336,6 +2336,9 @@ const EN_CLI = {
   '生成中…': 'Generating…',
   '尚未生成覆盖率报告': 'No coverage report yet',
   '点击基本信息「代码检视」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告': 'Click Code review in Basic info to run the test files referenced by the test-cases tab and generate the coverage report',
+  // REQ-20261218-006 栈不支持覆盖率：条目覆盖率报告区域的明确提示（原因句由服务端回包带出，
+  // 与定时任务运行摘要同为账本文字不翻译；本词条只译固定标题行）
+  '本栈不支持覆盖率': 'Coverage is not supported for this stack',
   // REQ-20261206-002 beta 徽标悬停提示（title 属性；徽标文本 beta 为产品标识不翻译，
   // 仅提示文案双语）。app.js 以中文原文写入 title，运行时翻译层按本词条精确替换。
   // BUG-20261211-002：beta 项目范围放开为「可查看和使用所有项目」，中英文同步更新。

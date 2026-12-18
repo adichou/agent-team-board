@@ -10,13 +10,17 @@
 // 裸名方法的栈对象，取消运行时动态加载（人工决策 2026-12-18）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { i_parseResults } from '../js/lintest-info.mjs';
+import { i_parseResults, i_extractCoverageTable, i_coverageExcludeArgs } from '../js/lintest-info.mjs';
 
 // 内部导出：栈文件版本。
 export const i_version = 1;
 
 // 内部导出：读输出（README SPEC-02）：TS 运行器输出同为 TAP，复用 JS 栈解析。
 export { i_parseResults };
+
+// 内部导出（REQ-20261218-006 SPEC-01）：覆盖率表提取——TS 用例经 node:test 运行，输出同为
+// node:test 覆盖率表，提取口径与 JS 栈一致（复用 JS 栈实现）。
+export { i_extractCoverageTable };
 
 // 私有：显式声明的 TypeScript 测试命令拆分（命令 + 实参数组）：按连续空白切分，不经 shell、
 // 不支持引号包裹含空格路径；声明为空 / 全空白返回 null（跟随清单推断）。
@@ -139,6 +143,25 @@ export function i_lintestAllWithCoverage({ root, settings } = {}) {
   if (!runner) return { unavailable: true, reason: f_tsUnavailableReason() };
   steps.push({ command: runner.command, args: [...runner.args, '--experimental-test-coverage'] });
   return steps;
+}
+
+// ─── 覆盖率能力（REQ-20261218-006 SPEC-01 / SPEC-03 / SPEC-05，可选方法不进门禁必选表）───
+
+// 内部导出：覆盖率运行命令（REQ-20261218-006 SPEC-03 / SPEC-05）：运行器推导与 testOne /
+// testFile 同口径（任务设置声明优先、清单 tsx 推断、都不可用 unavailable 点名 tsx），在内置
+// 命令上加 --experimental-test-coverage 与覆盖率统计范围排除旗标（复用 JS 栈同一事实源）。
+// files 为项目根相对测试文件路径数组（定向运行引用文件，条目覆盖率用），省略时全量运行
+//（定时覆盖率全项目范围用）；文件越出项目根按既有模板口径返回 unavailable（README SPEC-12）。
+export function i_coverageRun({ root, files, settings } = {}) {
+  const rels = [];
+  for (const file of Array.isArray(files) ? files : []) {
+    const rel = f_safeRelFile(root, file);
+    if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
+    rels.push(rel);
+  }
+  const runner = f_tsRunnerOf(root, settings);
+  if (!runner) return { unavailable: true, reason: f_tsUnavailableReason() };
+  return { command: runner.command, args: [...runner.args, '--experimental-test-coverage', ...i_coverageExcludeArgs(), ...rels] };
 }
 
 // 内部：包内协作——TypeScript 用例运行器装配（原 ts-cases.mjs i_tsTestRunnerOf，README 口径

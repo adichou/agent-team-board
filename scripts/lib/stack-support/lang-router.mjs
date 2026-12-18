@@ -13,9 +13,13 @@ import path from 'node:path';
 // i_ 前缀（包内协作），在此摘掉前缀装配成裸名方法的栈对象。新增语言：栈目录加文件后，在这里
 // 为该语言各加一行静态导入，并在 i_stackOf 的 switch 加一个 case（启动门禁的语言清单见
 // scripts/atb.mjs 的 f_STACK_ROUTE_LANGUAGES，随 case 一起追加）。
-import { i_version, i_lint, i_testOne, i_testFile, i_testAll, i_lintestAll, i_lintestAllWithCoverage, i_parseResults } from './js/lintest-info.mjs';
-import { i_version as tsVersion, i_lint as tsLint, i_testOne as tsTestOne, i_testFile as tsTestFile, i_testAll as tsTestAll, i_lintestAll as tsLintestAll, i_lintestAllWithCoverage as tsLintestAllWithCoverage, i_parseResults as tsParseResults } from './ts/lintest-info.mjs';
-import { i_version as swiftVersion, i_testOne as swiftTestOne, i_testFile as swiftTestFile, i_testAll as swiftTestAll, i_lintestAll as swiftLintestAll, i_lintestAllWithCoverage as swiftLintestAllWithCoverage, i_parseResults as swiftParseResults } from './swift/lintest-info.mjs';
+// lintest-info（REQ-20261218-005 命令模板 + REQ-20261218-006 覆盖率能力）：覆盖率方法为可选
+// 方法（extractCoverageTable / coverageRun，不进启动门禁必选方法表）；Swift 另带使用方协作
+// 方法（swiftModeOf / swiftRangeArgsOf / swiftLabel / parseSwiftFailures / swiftCaseExecuted），
+// 经栈对象供 case-coverage 与 cron-tasks 取用（SPEC-04 壳与栈分离）。
+import { i_version, i_lint, i_testOne, i_testFile, i_testAll, i_lintestAll, i_lintestAllWithCoverage, i_parseResults, i_extractCoverageTable, i_coverageRun } from './js/lintest-info.mjs';
+import { i_version as tsVersion, i_lint as tsLint, i_testOne as tsTestOne, i_testFile as tsTestFile, i_testAll as tsTestAll, i_lintestAll as tsLintestAll, i_lintestAllWithCoverage as tsLintestAllWithCoverage, i_parseResults as tsParseResults, i_extractCoverageTable as tsExtractCoverageTable, i_coverageRun as tsCoverageRun } from './ts/lintest-info.mjs';
+import { i_version as swiftVersion, i_testOne as swiftTestOne, i_testFile as swiftTestFile, i_testAll as swiftTestAll, i_lintestAll as swiftLintestAll, i_lintestAllWithCoverage as swiftLintestAllWithCoverage, i_parseResults as swiftParseResults, i_lint as swiftLint, i_coverageRun as swiftCoverageRun, i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_parseSwiftFailures, i_swiftCaseExecuted } from './swift/lintest-info.mjs';
 // code-parser 栈文件（REQ-20261218-004：用例源码定位合同 locate / listMethods / extensions，
 // ts 另有已确认用例清单 cases）按同一口径静态导入并在 i_stackOf 装配；启动门禁按
 // f_REQUIRED_STACK_METHODS 的 code-parser 一项核对必选方法，并跨语言比对 extensions 无冲突。
@@ -75,6 +79,19 @@ export function i_getLanguages(projectRoot) {
   return languages;
 }
 
+// 内部：包内路由（REQ-20261218-006 SPEC-02）——测试文件路径按扩展名归属技术栈语言（识别口径
+// 收敛到路由，调用方不得在 stack-support 目录外按扩展名分流，002 SPEC-07）：
+//   · .ts（含 .tsx / .mts / .cts）→ ts；
+//   · .swift → swift；
+//   · 其余（.js / .mjs / .cjs 等）→ js——与 case-source 的解析分派一致（code-ref-js 引用块
+//     指向 .ts 文件同样按 TS 栈运行）。
+export function i_languageOfFilePath(relPath) {
+  const ext = path.extname(String(relPath ?? '')).toLowerCase();
+  if (ext === '.ts' || ext === '.tsx' || ext === '.mts' || ext === '.cts') return 'ts';
+  if (ext === '.swift') return 'swift';
+  return 'js';
+}
+
 // 内部：包内路由——返回当前项目的主技术栈语言名（002 SPEC-01）：按 swift → ts → js 取第一个
 // 命中的；未识别返回空字符串（调用方据此走「未识别到支持的技术栈」提示与 V1 模式，002 SPEC-08）。
 export function i_getLanguage(projectRoot) {
@@ -83,12 +100,17 @@ export function i_getLanguage(projectRoot) {
 }
 
 // 内部：包内路由（REQ-20261218-011 SPEC-01）——按语言名 switch 固化分发，返回该语言的栈对象：
-// 按栈文件类型分组，每组含 version 与该文件全部契约方法，方法名保持裸名（testOne、getName 等），
-// 只有契约文件的模块导出名带 i_ 前缀；未登记语言返回 null，调用方按未识别处理，不抛错。
+// 按栈文件类型分组，每组含 version 与该文件的模板方法及使用方经栈对象取用的协作方法，方法名
+// 保持裸名（testOne、getName 等），只有契约文件的模块导出名带 i_ 前缀；未登记语言返回 null，
+// 调用方按未识别处理，不抛错。
 // 生产调用方：命令入口启动门禁（atb.mjs 按本路由表逐语言核对 version 与必选方法）、package-info
 // 的读取方迁移（REQ-20261218-003：litenvi-policy 与 deps-consistency 经本路由取栈对象）与后续
-// 使用方接入条目（REQ-20261218-006 / 007 / 008）。新增语言只需新增栈目录文件，并按文件头
-// 说明增加一行静态导入与一个 case；不得出现运行时目录扫描、动态 require / import() 或语言登记表。
+// 使用方接入条目（REQ-20261218-006 / 007 / 008）。REQ-20261218-006 起覆盖率能力（可选方法
+// extractCoverageTable / coverageRun / lint，不进启动门禁必选方法表）与 Swift 使用方协作方法
+//（swiftModeOf / swiftRangeArgsOf / swiftLabel / parseSwiftFailures / swiftCaseExecuted）随栈
+// 对象装配，case-coverage 与 cron-tasks 经此取用、不再直接 import 契约文件（SPEC-04 壳与栈分离）。
+// 新增语言只需新增栈目录文件，并按文件头说明增加一行静态导入与一个 case；不得出现运行时目录
+// 扫描、动态 require / import() 或语言登记表。
 export function i_stackOf(language) {
   switch (language) {
     case 'js':
@@ -102,6 +124,8 @@ export function i_stackOf(language) {
           lintestAll: i_lintestAll,
           lintestAllWithCoverage: i_lintestAllWithCoverage,
           parseResults: i_parseResults,
+          extractCoverageTable: i_extractCoverageTable,
+          coverageRun: i_coverageRun,
         },
         'code-parser': {
           version: jsParserVersion,
@@ -137,6 +161,8 @@ export function i_stackOf(language) {
           lintestAll: tsLintestAll,
           lintestAllWithCoverage: tsLintestAllWithCoverage,
           parseResults: tsParseResults,
+          extractCoverageTable: tsExtractCoverageTable,
+          coverageRun: tsCoverageRun,
         },
         'code-parser': {
           version: tsParserVersion,
@@ -172,6 +198,13 @@ export function i_stackOf(language) {
           lintestAll: swiftLintestAll,
           lintestAllWithCoverage: swiftLintestAllWithCoverage,
           parseResults: swiftParseResults,
+          lint: swiftLint,
+          coverageRun: swiftCoverageRun,
+          swiftModeOf: i_swiftModeOf,
+          swiftRangeArgsOf: i_swiftRangeArgsOf,
+          swiftLabel: i_swiftLabel,
+          parseSwiftFailures: i_parseSwiftFailures,
+          swiftCaseExecuted: i_swiftCaseExecuted,
         },
         'code-parser': {
           version: swiftParserVersion,

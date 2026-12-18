@@ -6,11 +6,17 @@
 // 按小时延后（SPEC-07）、受控执行与失败用例重跑（SPEC-10）、预期红灯归属排除
 //（SPEC-06）、失败自动提 Bug 与去重追加（SPEC-09）、人工终止（SPEC-08）、运行期间领取
 // 互斥（atb claim 经 i_cronRunBlock 查询账本，跨进程可用）。
-// REQ-20261209-001 定时测试改为分步编排：启动前检查项目 package.json 的 lint 与 test:coverage
-// 脚本配置（缺失记失败并提 Bug，不回退 npm test），先执行 npm run lint（退出码 0 才继续），
-// 再执行 npm run test:coverage（带 Node 覆盖率参数，分支覆盖率采集前提因此恢复）；两段不再
-// 拼在一条 npm test 里，阶段分界改按进程边界（「静态检查」取自 lint 进程、「全量测试」取自
-// 测试进程），不再依赖输出文字特征判定。
+// REQ-20261209-001 定时测试改为分步编排：先执行静态检查段（退出码 0 才继续），再执行覆盖率
+// 测试段；两段不拼在一条命令里，阶段分界按进程边界（「静态检查」取自检查进程、「全量测试」
+// 取自测试进程），不依赖输出文字特征判定。
+// REQ-20261218-006 SPEC-03 / SPEC-07：两段命令改取语言路由栈对象（不再读 package.json 的
+// lint / test:coverage 脚本名）——静态检查段执行栈对象 lint 方法返回的脚本步骤（清单未声明
+// lint 时该段不执行、不判失败）；覆盖率测试段逐栈执行覆盖率运行方法（全项目范围，node 系栈
+// 为 node --test --experimental-test-coverage，TS 加 --import tsx）；SwiftPM 项目沿用 Swift
+// 通路（静态检查 V1 swift build、V2 插件一次完成，覆盖率命令经栈对象取得）。能识别出栈的
+// 项目不再因缺 npm 脚本失败提 Bug；无法识别栈的项目按 SPEC-06 记「不适用」失败收尾（不伪造
+// 数字、不空转通过、不自动提 Bug）。栈能力一律经 i_stackOf 路由栈对象取用，不直接 import
+// 栈目录契约文件（SPEC-04）。
 // REQ-20261203-003 定时任务去掉变异测试阶段（历史 mutation 记录只读保留），全量测试采集
 // 分支覆盖率（与最近一次成功且采集到覆盖率的运行比较，下降告警）与用例执行耗时（单例超
 // 2 秒告警）。原 REQ-20261127-001 变异测试的启动入口已移除：不再建基线工作区、不再生成
@@ -52,11 +58,11 @@ import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 // lint / test:coverage 脚本——按受检项目根的清单判定 Swift 执行模式后发起 swift 命令（V1 先
 // swift build 静态检查、通过后 swift test --enable-code-coverage；V2 直接 swift package
 // --disable-sandbox atb-lintest --enable-code-coverage），失败解析支持 swift 的 ✘ 用例行。
-// 叶子模块（只引 lite-fs / node:path / 栈目录 lintest-info），接入不构成依赖循环。
-import { i_swiftModeOf, i_swiftCoverageArgsOf, i_swiftRangeArgsOf, i_swiftLabel, i_parseSwiftFailures } from './stack-support/swift/lintest-info.mjs';
-import { i_swiftCaseExecuted } from './stack-support/swift/lintest-info.mjs';
-// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
-import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
+// 叶子模块（只引 lite-fs / node:path / 语言路由），接入不构成依赖循环。
+// REQ-20261218-006 SPEC-04：栈能力（模式判定、静态检查、覆盖率命令、失败解析与重跑协作）一律
+// 经语言路由栈对象取用，不再直接 import 栈目录契约文件；围栏语言清单同样取自路由
+//（REQ-20261218-004 SPEC-02），不再各写一份。
+import { i_stackOf, i_getLanguages, i_stackLanguagePattern } from './stack-support/lang-router.mjs';
 
 // 账本保留上限（SPEC-03，2026-11-25 人工确认）：runs 最近 50 条、deferrals 最近 100 条，
 // 按项目计（每个项目各一个账本文件，文件内所有任务共用）；超限裁最旧、运行中的记录不裁。
@@ -1767,12 +1773,19 @@ function f_missingCronScripts(projectRoot) {
 // 内部（SPEC-02 / SPEC-08）：创建入口的脚本检测结果——server.mjs 的 POST /api/cron-tasks 在
 // 名称 / cron / 时区校验通过后调用；缺失时返回 409 与该结构（missingScripts 每项带
 // key / command / purpose），package.json 不可读时另带 pkgUnavailable 标记。
-// REQ-20261216-012 SPEC-07：项目根有 Package.swift 的 SwiftPM 项目不再要求 npm 的 lint /
-// test:coverage 脚本（运行时按受检清单判定模式后发起 swift 命令），缺脚本清单恒为空、直接可创建；
-// swiftPackage 标记供调用方知悉走的是 Swift 通路。
+// REQ-20261216-012 SPEC-07：SwiftPM 项目直接可创建；REQ-20261218-006 SPEC-07 扩大到全部能识别
+// 出栈的项目（package.json 或 Package.swift 任一）：运行时按栈目录命令执行，不再因缺 lint /
+// test:coverage 脚本被拦、不再进入脚本补写确认；REQ-20261214-003 的检测与确认流程只保留在
+// 无法识别栈的项目这一残面（残面行为不变）。swiftPackage 标记供调用方知悉走的是 Swift 通路。
 function i_cronTaskScriptGaps(projectRoot) {
-  if (fs.existsSync(path.join(projectRoot, 'Package.swift'))) {
-    return { pkgAvailable: f_readPackageScripts(projectRoot) !== null, missingScripts: [], swiftPackage: true };
+  const hasPackage = fs.existsSync(path.join(projectRoot, 'package.json'));
+  const hasSwift = fs.existsSync(path.join(projectRoot, 'Package.swift'));
+  if (hasPackage || hasSwift) {
+    return {
+      pkgAvailable: hasPackage ? f_readPackageScripts(projectRoot) !== null : false,
+      missingScripts: [],
+      ...(hasSwift ? { swiftPackage: true } : {}),
+    };
   }
   const { pkgAvailable, missing } = f_missingCronScripts(projectRoot);
   return {
@@ -1892,8 +1905,8 @@ async function f_runSwiftCommand({ projectRoot, handle, args }) {
 // --disable-sandbox atb-lintest --filter），最多两轮、只重跑仍失败的方法；判定不只看退出码，
 // 输出无该方法 ✔/✘ 执行记录仍判失败（零匹配不假通过）。轮次与逐方法进度经 handle 即时落账到
 // stages.rerun（SPEC-04 同口径）。就地修改 failures（转通过者移除），返回重跑记录。
-async function f_rerunSwiftFailures({ projectRoot, mode, failures, handle }) {
-  const prefix = i_swiftRangeArgsOf(mode, 'x').slice(0, -2); // 所用模式的全量形态（后接 --filter）
+async function f_rerunSwiftFailures({ projectRoot, mode, failures, handle, swiftStack }) {
+  const prefix = swiftStack.swiftRangeArgsOf(mode, 'x').slice(0, -2); // 所用模式的全量形态（后接 --filter）
   const passedOnRerun = [];
   const notes = [];
   let rounds = 0;
@@ -1916,13 +1929,13 @@ async function f_rerunSwiftFailures({ projectRoot, mode, failures, handle }) {
       const args = [...prefix, '--filter', f.name];
       const res = await f_runSwiftCommand({ projectRoot, handle, args });
       if (handle.aborted) return null;
-      const executed = res ? i_swiftCaseExecuted(res.output || '', f.name) : false;
+      const executed = res ? swiftStack.swiftCaseExecuted(res.output || '', f.name) : false;
       if (res && res.code === 0 && executed && !res.error) {
         passedOnRerun.push({ name: f.name, file: f.file || '', firstMessage: f.firstMessage || f.message, round: rounds });
         continue;
       }
       if (!res) notes.push(`第 ${rounds} 轮重跑未取得结果：${f.name} 按仍失败处理`);
-      else if (!executed) notes.push(`${i_swiftLabel(args)} 输出无该方法的执行记录（零匹配），按仍失败处理`);
+      else if (!executed) notes.push(`${swiftStack.swiftLabel(args)} 输出无该方法的执行记录（零匹配），按仍失败处理`);
       f.rerunRounds = rounds;
       stillFailed.push(f);
     }
@@ -1942,11 +1955,16 @@ async function f_rerunSwiftFailures({ projectRoot, mode, failures, handle }) {
 // 阶段结论、退出码与输出按既有定时任务口径落账留痕：启动失败按失败落账不提 Bug；swift build /
 // 插件命令失败按既有 lint 失败口径记失败并自动提 Bug；测试段失败解析 swift 的 ✘ 用例行、归属
 // 判定与预期红灯排除后走失败方法重跑，收尾按真实结果与既有口径提 Bug。终止后迟到回调不改写终态。
-async function f_executeSwiftRun({ projectRoot, dataDir, task, run, handle, stages, mode, modeNote, startedMs }) {
+// REQ-20261218-006 SPEC-04：swift build（V1 静态检查，经栈对象 lint 方法）与覆盖率命令（栈对象
+// coverageRun）都取自语言路由栈对象。
+async function f_executeSwiftRun({ projectRoot, dataDir, task, run, handle, stages, mode, modeNote, startedMs, swiftStack }) {
   const modeHead = modeNote ? `${modeNote}；` : '';
-  // ── 静态检查段（仅 V1 有独立进程：swift build；V2 由插件命令一次完成，不伪造独立结论）
-  if (mode === 'v1') {
-    const build = await f_spawnSegment({ projectRoot, handle, command: 'swift', args: ['build'] });
+  // ── 静态检查段（V1 独立进程：栈对象 lint 方法（swift build）；V2 插件命令一次完成，
+  // lint 方法按模板口径返回 unavailable——不伪造独立结论，该段记 not-run）
+  const lintStep = swiftStack.lint({ root: projectRoot });
+  if (!lintStep.unavailable) {
+    const lintLabel = `${lintStep.command} ${lintStep.args.join(' ')}`;
+    const build = await f_spawnSegment({ projectRoot, handle, command: lintStep.command, args: lintStep.args });
     if (handle.aborted) return;
     let durationMs = Date.now() - startedMs;
     if (build.spawnError) {
@@ -1958,9 +1976,9 @@ async function f_executeSwiftRun({ projectRoot, dataDir, task, run, handle, stag
       stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
       f_finishRun(dataDir, run.id, {
         status: 'failed', finishedAt: nowIso, exitCode: build.code, durationMs,
-        lint: { ok: false, error: `swift build 启动失败：${msg}` },
+        lint: { ok: false, error: `${lintLabel} 启动失败：${msg}` },
         test: { ran: false, pass: null, fail: null, output: '' },
-        summary: `swift build 启动失败，测试未运行：${msg}`,
+        summary: `${lintLabel} 启动失败，测试未运行：${msg}`,
         stages,
         bugError: null,
       });
@@ -1974,10 +1992,10 @@ async function f_executeSwiftRun({ projectRoot, dataDir, task, run, handle, stag
       run.durationMs = durationMs;
       run.lint = { ok: false, error: lintError };
       run.test = { ran: false, pass: null, fail: null, output: raw.slice(0, OUTPUT_MAX_CHARS) };
-      run.summary = `${modeHead}swift build 失败，测试未运行：${lintError}`;
+      run.summary = `${modeHead}${lintLabel} 失败，测试未运行：${lintError}`;
       durationMs = Date.now() - startedMs;
       run.durationMs = durationMs;
-      const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError, lintLabel: 'swift build' });
+      const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError, lintLabel });
       stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt, durationMs };
       stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
       stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
@@ -2000,9 +2018,10 @@ async function f_executeSwiftRun({ projectRoot, dataDir, task, run, handle, stag
     stages.lint = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
   }
 
-  // ── 全量测试段（覆盖率命令按模式路由；阶段分界按进程边界，与 REQ-20261209-001 同口径）
-  const testArgs = i_swiftCoverageArgsOf(mode);
-  const testLabel = i_swiftLabel(testArgs);
+  // ── 全量测试段（覆盖率命令经栈对象按模式路由；阶段分界按进程边界，与 REQ-20261209-001 同口径）
+  const cov = swiftStack.coverageRun({ root: projectRoot });
+  const testArgs = cov.args;
+  const testLabel = swiftStack.swiftLabel(testArgs);
   {
     const nowIso = new Date().toISOString();
     stages.test = { status: 'running', startedAt: nowIso, finishedAt: null, durationMs: null };
@@ -2076,11 +2095,11 @@ async function f_executeSwiftRun({ projectRoot, dataDir, task, run, handle, stag
   stages.test = concludeTestStage('had-failures');
   const items = f_listItemStates(dataDir);
   const methodIndex = f_buildTestMethodIndex(dataDir, items);
-  const failures = i_parseSwiftFailures(rawOutput).map((name) => ({ name, file: '', message: '', itemId: null, itemStatus: null, excluded: false, excludeReason: '', rerunRounds: 0 }));
+  const failures = swiftStack.parseSwiftFailures(rawOutput).map((name) => ({ name, file: '', message: '', itemId: null, itemStatus: null, excluded: false, excludeReason: '', rerunRounds: 0 }));
   for (const f of failures) f_attributeFailure(f, items, methodIndex);
   const kept = failures.filter((f) => !f.excluded);
   const rerunExecuted = kept.length > 0;
-  const rerun = rerunExecuted ? await f_rerunSwiftFailures({ projectRoot, mode, failures: kept, handle }) : { rounds: 0, passedOnRerun: [], output: '' };
+  const rerun = rerunExecuted ? await f_rerunSwiftFailures({ projectRoot, mode, failures: kept, handle, swiftStack }) : { rounds: 0, passedOnRerun: [], output: '' };
   if (handle.aborted) return;
   if (rerunExecuted) {
     const rerunEndIso = new Date().toISOString();
@@ -2159,33 +2178,30 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // REQ-20261216-012 SPEC-07：项目根有 Package.swift 的 SwiftPM 项目走 Swift 通路——不再要求
   // npm 的 lint / test:coverage 脚本，按受检项目根的清单判定 Swift 执行模式后发起 swift 命令，
   // 阶段结论、退出码与输出按既有定时任务口径落账留痕（见 f_executeSwiftRun）。
-  const swift = i_swiftModeOf(projectRoot);
+  // REQ-20261218-006 SPEC-04：Swift 模式判定与命令协作经语言路由栈对象取用。
+  const swiftStack = i_stackOf('swift')?.['lintest-info'] ?? null;
+  const swift = swiftStack ? swiftStack.swiftModeOf(projectRoot) : { swiftpm: false, mode: null, note: null };
   if (swift.swiftpm) {
-    return await f_executeSwiftRun({ projectRoot, dataDir, task, run, handle, stages, mode: swift.mode, modeNote: swift.note, startedMs });
+    return await f_executeSwiftRun({ projectRoot, dataDir, task, run, handle, stages, mode: swift.mode, modeNote: swift.note, startedMs, swiftStack });
   }
 
-  // REQ-20261209-001 SPEC-04/05：启动前检查项目自身的 lint 与 test:coverage 脚本配置。缺哪个脚本
-  // 就按对应规格记失败并自动提 Bug（与 lint 失败同一个 Bug 规则，不重复提单），不回退 npm test——
-  // 回退会跑出一轮没有覆盖率的结果，正是上一轮失效没有被及时发现的原因。lint 缺失时不执行任何
-  // 检查或测试（SPEC-04）；仅缺 test:coverage 时 lint 照常先执行（SPEC-05，见 lint 通过后的分支）
-  const scripts = f_readPackageScripts(projectRoot);
-  const missingLintNote = scripts && typeof scripts.lint === 'string' && scripts.lint.trim()
-    ? null
-    : '项目未配置 lint 脚本，无法执行静态检查';
-  const missingCoverageNote = scripts && typeof scripts['test:coverage'] === 'string' && scripts['test:coverage'].trim()
-    ? null
-    : '项目未配置 test:coverage 脚本，无法采集分支覆盖率';
-  if (missingLintNote) {
-    const notes = [missingLintNote, ...(missingCoverageNote ? [missingCoverageNote] : [])];
+  // REQ-20261218-006 SPEC-03 / SPEC-06 / SPEC-07：node 系栈（js / ts）按语言路由识别结果逐栈
+  // 运行；无法识别栈的项目按 SPEC-06 / SPEC-07 记「不适用」失败收尾（不伪造数字、不空转通过、
+  // 不自动提 Bug），不再读 package.json 的 lint / test:coverage 脚本名判定成败。
+  const nodeStacks = i_getLanguages(projectRoot)
+    .filter((language) => language === 'js' || language === 'ts')
+    .map((language) => ({ language, stack: i_stackOf(language)?.['lintest-info'] ?? null }))
+    .filter((entry) => entry.stack && typeof entry.stack.coverageRun === 'function');
+  if (!nodeStacks.length) {
+    const note = '本栈不支持覆盖率：无法识别项目的技术栈（项目根没有 package.json 或 Package.swift）';
     const nowIso = new Date().toISOString();
     const durationMs = Date.now() - startedMs; // 本分支无进程、无重跑：耗时即落账前实际墙钟
     run.exitCode = null; // 没有进程被执行，退出码无从记起
     run.durationMs = durationMs;
-    run.lint = { ok: false, error: notes.join('；') };
+    run.lint = null;
     run.test = { ran: false, pass: null, fail: null, output: '' };
-    run.summary = notes.join('；');
-    const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError: notes.join('；'), missingNotes: notes });
-    // 阶段结论（SPEC-04）：静态检查 / 全量测试 / 失败重跑都未执行，汇总失败
+    run.summary = `不适用：${note}；未运行静态检查与覆盖率测试，未创建 Bug。`;
+    // 阶段结论：静态检查 / 全量测试 / 失败重跑都未执行，汇总失败
     stages.lint = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
@@ -2194,7 +2210,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       status: 'failed', finishedAt: nowIso, exitCode: null, durationMs,
       lint: run.lint, test: run.test, summary: run.summary,
       failures: [], excludedCount: 0,
-      bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
+      bugIds: [], bugError: null,
       stages,
     });
     return;
@@ -2225,41 +2241,64 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     return;
   }
 
-  // ── 第一段：npm run lint（REQ-20261209-001 SPEC-01/02）。「静态检查」阶段的起止取自 lint 进程
-  const lintResult = await f_spawnSegment({ projectRoot, handle, command: 'npm', args: ['run', 'lint'] });
-  if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
-  // BUG-20261204-007 口径：这里只是当前段结束时刻的耗时；后面提 Bug 等路径会在终态落账前重算整轮
+  // ── 静态检查段（REQ-20261218-006 SPEC-03）：执行栈对象 lint 方法返回的脚本步骤（同一脚本、
+  // 不经 npm 包一层）；多栈命中同一脚本时去重只执行一次；全部栈都未声明 lint 脚本时该段不执行
+  //（记 not-run、不判失败，SPEC-07：缺 lint 脚本不再是失败），覆盖率测试照常进行。
+  const lintSteps = [];
+  {
+    const seen = new Set();
+    for (const { stack } of nodeStacks) {
+      const step = stack.lint({ root: projectRoot });
+      if (!step || step.unavailable) continue; // 清单未声明 lint 脚本：该段不执行（SPEC-03）
+      const key = JSON.stringify([step.command, step.args]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      lintSteps.push({ label: `${step.command} ${step.args.join(' ')}`, command: step.command, args: step.args });
+    }
+  }
   let durationMs = Date.now() - startedMs;
+  let lintFailure = null; // { label, spawnError?, code?, output }：首个失败步骤的现场
+  for (const step of lintSteps) {
+    const lintResult = await f_spawnSegment({ projectRoot, handle, command: step.command, args: step.args });
+    if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
+    if (lintResult.spawnError) {
+      lintFailure = { label: step.label, spawnError: lintResult.spawnError, code: lintResult.code };
+      break;
+    }
+    if (lintResult.code !== 0) {
+      lintFailure = { label: step.label, code: lintResult.code, output: String(lintResult.output) };
+      break;
+    }
+  }
 
-  // lint 段启动失败（环境级）：按失败落账，不伪造通过；沿用启动失败既有口径，不自动提 Bug
-  if (lintResult.spawnError) {
-    const msg = String(lintResult.spawnError && lintResult.spawnError.message ? lintResult.spawnError.message : lintResult.spawnError).slice(0, ERROR_MAX_CHARS);
+  if (lintFailure && lintFailure.spawnError) {
+    // 静态检查启动失败（环境级）：按失败落账，不伪造通过；沿用启动失败既有口径，不自动提 Bug
+    const msg = String(lintFailure.spawnError && lintFailure.spawnError.message ? lintFailure.spawnError.message : lintFailure.spawnError).slice(0, ERROR_MAX_CHARS);
     const nowIso = new Date().toISOString();
     stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt: nowIso, durationMs };
     stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
     f_finishRun(dataDir, run.id, {
-      status: 'failed', finishedAt: nowIso, exitCode: lintResult.code, durationMs,
-      lint: { ok: false, error: `npm run lint 启动失败：${msg}` },
+      status: 'failed', finishedAt: nowIso, exitCode: lintFailure.code, durationMs,
+      lint: { ok: false, error: `${lintFailure.label} 启动失败：${msg}` },
       test: { ran: false, pass: null, fail: null, output: '' },
-      summary: `npm run lint 启动失败，测试未运行：${msg}`,
+      summary: `${lintFailure.label} 启动失败，测试未运行：${msg}`,
       stages,
       bugError: null,
     });
     return;
   }
 
-  // lint 段退出码非 0（SPEC-02）：测试进程不启动、不重跑，按失败落账并自动提 Bug。进程边界即
-  // 结论——不再依赖「无 TAP 汇总」猜测，BUG-20261201-003 的「无法判断」分支在两段编排下不再有
-  // lint/测试混流形态；lint 输出被截断只影响保存与展示，归因仍然确定
-  if (lintResult.code !== 0) {
-    const lintRaw = String(lintResult.output);
+  if (lintFailure) {
+    // 静态检查退出码非 0：测试进程不启动、不重跑，按失败落账并自动提 Bug。进程边界即结论；
+    // 输出被截断只影响保存与展示，归因仍然确定
+    const lintRaw = lintFailure.output;
     const lintTruncated = lintRaw.length > OUTPUT_MAX_CHARS;
     const lintText = lintRaw.slice(0, OUTPUT_MAX_CHARS);
     const lintError = f_lintErrorSummary(lintText);
     const finishedAt = new Date().toISOString();
-    run.exitCode = lintResult.code;
+    run.exitCode = lintFailure.code;
     run.durationMs = durationMs;
     run.lint = { ok: false, error: lintError };
     run.test = { ran: false, pass: null, fail: null, output: lintText };
@@ -2275,6 +2314,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       run,
       failures: [],
       lintError,
+      lintLabel: lintFailure.label,
       ...(lintTruncated ? { lintTruncated: `lint 输出超过保存上限（保存前 ${OUTPUT_MAX_CHARS} 字符），错误摘要取自保存范围内的前段输出` } : {}),
     });
     // 阶段结论（REQ-20261204-001 SPEC-06）：静态检查失败（保留开始时间与耗时），全量测试与
@@ -2284,7 +2324,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.summary = { status: 'failed', startedAt: finishedAt, finishedAt, durationMs: 0 };
     f_finishRun(dataDir, run.id, {
-      status: 'failed', finishedAt, exitCode: lintResult.code, durationMs,
+      status: 'failed', finishedAt, exitCode: lintFailure.code, durationMs,
       lint: run.lint, test: run.test, summary: run.summary,
       failures: [], excludedCount: 0,
       bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
@@ -2293,21 +2333,81 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     return;
   }
 
-  // lint 通过但项目没有 test:coverage 脚本（SPEC-05）：lint 照常执行且按通过收尾，测试进程不
-  // 启动、不回退 npm test，按失败落账并自动提 Bug（与 lint 失败同一个 Bug 规则，不重复提单）
-  if (missingCoverageNote) {
+  // 静态检查结论点 = 检查进程 close，覆盖率测试开始点 = 测试进程启动（REQ-20261209-001
+  // SPEC-01/06：阶段分界按进程边界，不依赖输出文字特征），即时落账。全部栈都未声明 lint 脚本时
+  // 该段记 not-run、不判失败（SPEC-07），覆盖率测试照常进行。
+  {
     const nowIso = new Date().toISOString();
-    const lintStartMs = Date.parse(stages.lint.startedAt || nowIso);
-    run.exitCode = null; // 失败原因不是某个进程的退出码：没有测试进程被执行
-    run.durationMs = durationMs;
-    run.lint = { ok: true, error: '' };
-    run.test = { ran: false, pass: null, fail: null, output: '' };
-    run.summary = missingCoverageNote;
+    if (lintSteps.length) {
+      const lintStartMs = Date.parse(stages.lint.startedAt || nowIso);
+      stages.lint = {
+        ...stages.lint,
+        status: 'passed',
+        finishedAt: nowIso,
+        durationMs: Number.isFinite(lintStartMs) ? Math.max(0, Date.parse(nowIso) - lintStartMs) : null,
+      };
+      run.lint = { ok: true, error: '' };
+    } else {
+      stages.lint = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
+      run.lint = null; // 该段未执行（未声明 lint 脚本），不伪造结论
+    }
+    stages.test = { status: 'running', startedAt: nowIso, finishedAt: null, durationMs: null };
+    f_writeStages(dataDir, run.id, stages);
+  }
+
+  // ── 覆盖率测试段（REQ-20261218-006 SPEC-03）：逐栈执行栈对象覆盖率运行方法（全项目范围，
+  // node 系栈输出带 Node 覆盖率表）。「全量测试」阶段的起止取自测试进程；TAP 解析、失败归属、
+  // 失败重跑、覆盖率与耗时采集沿用既有逻辑，输入源变为各栈进程输出。
+  // REQ-20261211-004 SPEC-01：单栈时附加一路 node:test sidecar reporter（显式保留 tap → stdout，
+  // stdout 输出与现状完全一致），从事件流读取「文件 + 用例名 + 耗时」；reporter 模块写失败时
+  // 跳过附加参数，事件文件拿不到时回退现有 TAP 解析（SPEC-08 降级口径）——任何 sidecar 异常都
+  // 不影响运行成败与告警本身。多栈时事件文件只按单次运行写入、多进程会互相覆盖，直接不带
+  // sidecar（耗时统计回退 TAP 解析）。
+  let eventsFile = null;
+  let sidecarArgs = null;
+  if (nodeStacks.length === 1) {
+    eventsFile = f_caseEventsFile(dataDir, run.id);
+    try {
+      fs.mkdirSync(f_cronDir(dataDir), { recursive: true });
+      fs.writeFileSync(f_sidecarReporterFile(dataDir), f_sidecarReporterSource());
+      sidecarArgs = [
+        '--test-reporter=tap', '--test-reporter-destination=stdout',
+        `--test-reporter=${f_sidecarReporterFile(dataDir)}`, `--test-reporter-destination=${eventsFile}`,
+      ];
+    } catch (e) {
+      // reporter 写不出来（SPEC-08 降级口径）：不带附加参数执行，耗时统计回退 TAP 解析；记录原因不阻断
+      console.warn('sidecar reporter 写入失败，本轮耗时统计回退 TAP 解析：', e && e.message ? e.message : e);
+      sidecarArgs = null;
+    }
+  }
+  // REQ-20261215-001：被测提交在测试段发起前捕获（发起全量测试时项目根的 HEAD）；提单留痕
+  // 提交发生在收尾，会把 HEAD 推进，不能届时再读
+  const testedCommit = f_projectHeadCommit(projectRoot);
+  const segments = []; // 各栈覆盖率运行结果（f_spawnSegment 形态 + 栈标注与命令展示文本）
+  let coverageUnavailable = null; // 栈无法构成覆盖率命令（项目级配置问题）的现场
+  for (const { language, stack } of nodeStacks) {
+    const cov = stack.coverageRun({ root: projectRoot });
+    if (cov.unavailable) {
+      coverageUnavailable = { language, reason: cov.reason };
+      break;
+    }
+    const seg = await f_spawnSegment({ projectRoot, handle, command: cov.command, args: sidecarArgs && cov.command === 'node' ? [...cov.args, ...sidecarArgs] : [...cov.args] });
+    if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
+    segments.push({ language, label: `${cov.command} ${cov.args.join(' ')}`, ...seg });
+  }
+  // REQ-20261211-004 SPEC-01：事件文件读完即删（终止路径由 i_abortCronRun 兜底清理，成功 / 失败
+  // 各分支都能走到这里）；缺失 / 为空时 sidecarDurations 为 null，耗时统计回退 TAP 解析
+  const sidecarDurations = sidecarArgs ? f_readSidecarDurations(eventsFile, projectRoot) : null;
+  if (eventsFile) f_unlinkEventsFile(eventsFile);
+  if (coverageUnavailable) {
+    // 栈无法构成覆盖率命令（如 TS 项目未声明 tsx）：按项目配置问题失败收尾，如实记原因，
+    // 不自动提 Bug（SPEC-07 同口径——项目缺配置不再提 Bug）
+    const nowIso = new Date().toISOString();
     durationMs = Date.now() - startedMs;
+    run.exitCode = null; // 失败原因不是某个进程的退出码：测试进程未发起
     run.durationMs = durationMs;
-    const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError: missingCoverageNote, missingNotes: [missingCoverageNote] });
-    // 阶段结论（SPEC-05）：静态检查通过（取自 lint 进程窗口），全量测试与失败重跑未执行，汇总失败
-    stages.lint = { status: 'passed', startedAt: stages.lint.startedAt, finishedAt: nowIso, durationMs: Number.isFinite(lintStartMs) ? Math.max(0, Date.parse(nowIso) - lintStartMs) : null };
+    run.test = { ran: false, pass: null, fail: null, output: '' };
+    run.summary = `覆盖率测试未运行：${coverageUnavailable.reason}`;
     stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
@@ -2315,62 +2415,19 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       status: 'failed', finishedAt: nowIso, exitCode: null, durationMs,
       lint: run.lint, test: run.test, summary: run.summary,
       failures: [], excludedCount: 0,
-      bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
+      bugIds: [], bugError: null,
       stages,
     });
     return;
   }
-
-  // lint 通过：静态检查结论点 = lint 进程 close，全量测试开始点 = 测试进程启动（REQ-20261209-001
-  // SPEC-01/06：阶段分界改按进程边界，不再依赖 npm 标题行 / TAP 起始行等输出文字特征），即时落账
-  {
-    const nowIso = new Date().toISOString();
-    const lintStartMs = Date.parse(stages.lint.startedAt || nowIso);
-    stages.lint = {
-      ...stages.lint,
-      status: 'passed',
-      finishedAt: nowIso,
-      durationMs: Number.isFinite(lintStartMs) ? Math.max(0, Date.parse(nowIso) - lintStartMs) : null,
-    };
-    stages.test = { status: 'running', startedAt: nowIso, finishedAt: null, durationMs: null };
-    f_writeStages(dataDir, run.id, stages);
-  }
-
-  // ── 第二段：npm run test:coverage（REQ-20261209-001 SPEC-01/03）。「全量测试」阶段的起止取自
-  // 测试进程；覆盖率采集前提因此恢复——测试脚本带 Node 覆盖率参数，输出里才有覆盖率报告。
-  // TAP 解析、失败归属、失败重跑、覆盖率与耗时采集沿用既有逻辑，输入源变为本进程输出。
-  // REQ-20261211-004 SPEC-01：命令在原样执行 test:coverage 的基础上经 npm `--` 附加一路
-  // node:test sidecar reporter（显式保留 tap → stdout，stdout 输出与现状完全一致），从事件流
-  // 读取「文件 + 用例名 + 耗时」；reporter 模块写失败时跳过附加参数，事件文件拿不到时回退
-  // 现有 TAP 解析（SPEC-08 降级口径）——任何 sidecar 异常都不影响运行成败与告警本身。
-  const eventsFile = f_caseEventsFile(dataDir, run.id);
-  let sidecarArgs = null;
-  try {
-    fs.mkdirSync(f_cronDir(dataDir), { recursive: true });
-    fs.writeFileSync(f_sidecarReporterFile(dataDir), f_sidecarReporterSource());
-    sidecarArgs = [
-      '--test-reporter=tap', '--test-reporter-destination=stdout',
-      `--test-reporter=${f_sidecarReporterFile(dataDir)}`, `--test-reporter-destination=${eventsFile}`,
-    ];
-  } catch (e) {
-    // reporter 写不出来（SPEC-08 降级口径）：不带附加参数执行，耗时统计回退 TAP 解析；记录原因不阻断
-    console.warn('sidecar reporter 写入失败，本轮耗时统计回退 TAP 解析：', e && e.message ? e.message : e);
-  }
-  // REQ-20261215-001：被测提交在测试段发起前捕获（发起全量测试时项目根的 HEAD）；提单留痕
-  // 提交发生在收尾，会把 HEAD 推进，不能届时再读
-  const testedCommit = f_projectHeadCommit(projectRoot);
-  const testResult = await f_spawnSegment({ projectRoot, handle, command: 'npm', args: ['run', 'test:coverage', ...(sidecarArgs ? ['--', ...sidecarArgs] : [])] });
-  // REQ-20261211-004 SPEC-01：事件文件读完即删（终止路径由 i_abortCronRun 兜底清理，成功 / 失败
-  // 各分支都能走到这里）；缺失 / 为空时 sidecarDurations 为 null，耗时统计回退 TAP 解析
-  const sidecarDurations = f_readSidecarDurations(eventsFile, projectRoot);
-  f_unlinkEventsFile(eventsFile);
   if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
   // BUG-20261204-007：这里只是全量段结束时刻的耗时；后面还有失败重跑与自动提 Bug 的路径
   // 会在终态落账前按 startedAt 重算整轮（见各分支内的重算点），无重跑路径口径不变
   durationMs = Date.now() - startedMs;
-  const rawOutput = String(testResult.output);
+  // 多栈输出按栈序拼接（REQ-20261218-006 SPEC-03）；保存与计数口径与单栈一致。
+  const rawOutput = segments.map((s) => String(s.output)).join('\n');
   // BUG-20261201-003：完整输出超过保存上限才算截断——截断后结尾的 TAP 汇总行必然丢失，
-  // 「没有汇总」不再等于「lint 失败」，改按保存范围内有没有用例行来判断（见下方分支）。
+  // 「没有汇总」不再等于「检查失败」，改按保存范围内有没有用例行来判断（见下方分支）。
   const truncated = rawOutput.length > OUTPUT_MAX_CHARS;
   const outputText = rawOutput.slice(0, OUTPUT_MAX_CHARS);
   // BUG-20261201-008（根因 5）：失败用例解析与 TAP 汇总计数基于完整输出（内存内先解析再截断落盘），
@@ -2382,12 +2439,12 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   const truncNoteOf = (countsKnown) => countsKnown
     ? `输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符）`
     : `输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符），通过/失败总数未知`;
-  const code = testResult.code;
-  const spawnError = testResult.spawnError;
+  const spawnSeg = segments.find((s) => s.spawnError) || null;
+  const code = segments.reduce((acc, s) => (acc !== 0 ? acc : (s.code ?? 0)), 0);
 
-  // 启动失败（环境级）：按失败落账，不伪造通过
-  if (spawnError) {
-    const msg = String(spawnError && spawnError.message ? spawnError.message : spawnError).slice(0, ERROR_MAX_CHARS);
+  // 启动失败（环境级）：按失败落账，不伪造通过；多栈时任一段启动失败即整轮失败
+  if (spawnSeg) {
+    const msg = String(spawnSeg.spawnError && spawnSeg.spawnError.message ? spawnSeg.spawnError.message : spawnSeg.spawnError).slice(0, ERROR_MAX_CHARS);
     const nowIso = new Date().toISOString();
     // 阶段结论：按未进入全量测试处理（SPEC-05）——静态检查失败，后两段未执行，汇总失败
     stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt: nowIso, durationMs };
@@ -2395,29 +2452,37 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.summary = { status: 'failed', startedAt: nowIso, finishedAt: nowIso, durationMs: 0 };
     f_finishRun(dataDir, run.id, {
-      status: 'failed', finishedAt: nowIso, exitCode: code, durationMs,
-      lint: { ok: false, error: `npm run test:coverage 启动失败：${msg}` },
+      status: 'failed', finishedAt: nowIso, exitCode: spawnSeg.code, durationMs,
+      lint: { ok: false, error: `${spawnSeg.label} 启动失败：${msg}` },
       test: { ran: false, pass: null, fail: null, output: outputText },
-      summary: `npm run test:coverage 启动失败，测试未运行：${msg}`,
+      summary: `${spawnSeg.label} 启动失败，测试未运行：${msg}`,
       stages,
       bugError: null,
     });
     return;
   }
 
-  // TAP 汇总计数从完整输出解析（BUG-20261211-001）：汇总行在输出末尾，保存截断必然把它截掉，
-  // 从截断文本里找会让计数落空成 null（REQ-20261203-003 提交 f4de343d 曾把 BUG-20261201-008
-  // 改对的 countSource 回退成 outputText，回归由此引入）；完整输出也没有汇总行时仍匹配不到，
-  // 记 null、界面不显示臆造计数（BUG-20261201-003 护栏不变）。
+  // TAP 汇总计数按栈分别解析后求和（REQ-20261218-006 SPEC-03 多栈逐栈运行）：任一栈的输出
+  // 缺汇总行即计数未知（记 null、界面不显示臆造计数，BUG-20261201-003 护栏不变）。
   // 失败明细与覆盖率 / 耗时统计同样基于完整输出（BUG-20261201-008）。
-  const passMatch = countSource.match(/^\s*#\s*pass\s+(\d+)/m);
-  const failMatch = countSource.match(/^\s*#\s*fail\s+(\d+)/m);
-  // 保存范围内是否出现过 TAP 用例行：出现过说明测试已经执行（能到测试段说明 lint 段已通过），
+  let passTotal = 0;
+  let failTotal = 0;
+  let countsKnown = true;
+  for (const s of segments) {
+    const passMatch = String(s.output).match(/^\s*#\s*pass\s+(\d+)/m);
+    const failMatch = String(s.output).match(/^\s*#\s*fail\s+(\d+)/m);
+    if (!passMatch || !failMatch) countsKnown = false;
+    passTotal += passMatch ? Number(passMatch[1]) : 0;
+    failTotal += failMatch ? Number(failMatch[1]) : 0;
+  }
+  const rawPass = countsKnown ? passTotal : null;
+  const rawFail = countsKnown ? failTotal : null;
+  // 保存范围内是否出现过 TAP 用例行：出现过说明测试已经执行（能到测试段说明检查段已通过），
   // 汇总行丢了只是数字未知
   const hasCaseLines = /^\s*(?:not )?ok\s+\d+\s+-/m.test(outputText);
   const finishedAt = new Date().toISOString();
   // 阶段结论（REQ-20261204-001 SPEC-05/10）：跟随本次运行既有的 lint / 测试判定，不另行推断。
-  // 两段编排后静态检查在 lint 进程 close 时已结论（即时落账），这里只收尾全量测试阶段
+  // 两段编排后静态检查在检查进程 close 时已结论（即时落账），这里只收尾全量测试阶段
   const concludeTestStage = (status) => {
     const endMs = Date.parse(finishedAt);
     const startMs = Date.parse(stages.test.startedAt || finishedAt);
@@ -2429,22 +2494,22 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     };
   };
 
-  // 输出被截断、保存范围内连用例行都没有（如 pretest 阶段的 lint 报错极多把后面挤出保存范围）：
-  // lint 与测试各自的情况都无法判断——不得猜成「lint 失败、测试未运行」，如实说明并提 Bug（BUG-20261201-003）
-  if (code !== 0 && (!passMatch || !failMatch) && truncated && !hasCaseLines) {
+  // 输出被截断、保存范围内连用例行都没有（报错极多把用例结果挤出保存范围）：
+  // 静态检查段已按进程边界结论（通过 / 未执行），测试是否执行无法判断——不得猜成
+  // 「检查失败、测试未运行」，如实说明并提 Bug（BUG-20261201-003 口径延续）
+  if (code !== 0 && !countsKnown && truncated && !hasCaseLines) {
     const detail = `${truncNoteOf(false)}，保存范围内没有任何用例结果`;
     run.exitCode = code;
     run.durationMs = durationMs;
-    run.lint = { ok: null, error: `${detail}，无法判断 lint 与测试是否执行` }; // ok = null：未知，不是失败
     run.test = { ran: false, pass: null, fail: null, output: outputText };
-    run.summary = `npm test 退出码 ${code}；${detail}，无法判断 lint 与测试是否执行`;
+    run.summary = `覆盖率测试退出码 ${code}；${detail}，无法判断测试是否执行`;
     // BUG-20261204-007：本路径也会同步提 Bug——耗时改在提 Bug 前重算整轮，正文行与终态账本取同一值
     durationMs = Date.now() - startedMs;
     run.durationMs = durationMs;
     const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], truncated: detail });
-    // 阶段结论（REQ-20261204-001 SPEC-05）：跟随既有判定如实记「无法判断」，不冒充失败；
-    // 两段耗时都记未记录（界面不显示时间）
-    stages.lint = { status: 'unknown', startedAt: stages.lint.startedAt, finishedAt: null, durationMs: null };
+    // 阶段结论（REQ-20261204-001 SPEC-05）：测试侧如实记「无法判断」，不冒充失败；静态检查
+    // 保持已结论的状态（通过 / 未执行）；测试段耗时记未记录（界面不显示时间）
+    stages.lint = { ...stages.lint };
     stages.test = { status: 'unknown', startedAt: null, finishedAt: null, durationMs: null };
     stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.summary = { status: 'failed', startedAt: finishedAt, finishedAt, durationMs: 0 };
@@ -2458,22 +2523,17 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     return;
   }
 
-  // lint 失败（npm test 前置检查非零且无 TAP 汇总）：测试未运行，确定性报错，不重跑（SPEC-09/10）
-  // 输出被截断的情况不走这里：有用法例行说明测试实际跑过，走下方的正常失败路径（汇总行丢了只是数字未知）
-  if (code !== 0 && (!passMatch || !failMatch) && !truncated) {
-    const lintError = f_lintErrorSummary(outputText);
+  // 覆盖率命令退出码非 0 且无 TAP 汇总（未截断）：测试进程执行了但未产出任何用例结果
+  //（如命令参数不被该栈支持、测试进程早期崩溃）——静态检查段已结论（通过 / 未执行），本轮
+  // 按失败收尾；不再归因为「lint 失败」（静态检查已独立成段），不自动提 Bug（项目配置类问题，
+  // SPEC-07 口径）
+  if (code !== 0 && !countsKnown && !truncated) {
+    const testError = f_lintErrorSummary(outputText);
     run.exitCode = code;
     run.durationMs = durationMs;
-    run.lint = { ok: false, error: lintError };
     run.test = { ran: false, pass: null, fail: null, output: outputText };
-    run.summary = `lint 失败，测试未运行：${lintError}`;
-    // BUG-20261204-007：本路径也会同步提 Bug——耗时改在提 Bug 前重算整轮，正文行与终态账本取同一值
-    durationMs = Date.now() - startedMs;
-    run.durationMs = durationMs;
-    const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], lintError });
-    // 阶段结论（REQ-20261204-001 SPEC-06）：静态检查失败（保留开始时间与耗时），全量测试与
-    // 失败重跑未执行（没有开始时间与耗时），汇总失败
-    stages.lint = { status: 'failed', startedAt: stages.lint.startedAt, finishedAt, durationMs };
+    run.summary = `覆盖率测试退出码 ${code}，未取得用例结果：${testError}`;
+    // 阶段结论：静态检查保持已结论状态，全量测试与失败重跑未执行，汇总失败
     stages.test = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.rerun = { status: 'not-run', startedAt: null, finishedAt: null, durationMs: null };
     stages.summary = { status: 'failed', startedAt: finishedAt, finishedAt, durationMs: 0 };
@@ -2481,17 +2541,14 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       status: 'failed', finishedAt, exitCode: code, durationMs,
       lint: run.lint, test: run.test, summary: run.summary,
       failures: [], excludedCount: 0,
-      bugIds: bug.bugIds, bugError: bug.error, bugReturnError: bug.returnError || null,
+      bugIds: [], bugError: null,
       stages,
     });
     return;
   }
 
-  const rawPass = passMatch ? Number(passMatch[1]) : null;
-  const rawFail = failMatch ? Number(failMatch[1]) : null;
   run.exitCode = code;
   run.durationMs = durationMs;
-  run.lint = { ok: true, error: '' };
   run.test = { ran: true, pass: rawPass, fail: rawFail, output: outputText };
 
   // REQ-20261203-003 SPEC-03～06：首轮全量输出统一采集分支覆盖率与用例耗时
@@ -2499,8 +2556,14 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   // REQ-20261211-004 SPEC-01/03：耗时统计优先取 sidecar 事件文件（带用例所在文件的相对路径），
   // 拿不到回退现有 TAP 解析（SPEC-08）；例外判定按登记当时的清单一次算完（SPEC-03/06：随本轮
   // 账本落快照，登记 / 撤销只影响之后的新轮），告警集与合理例外集分开落账。
-  const branchCoverage = f_parseBranchCoverage(countSource);
-  const lineCoverage = f_parseLineCoverage(countSource); // REQ-20261213-006 SPEC-01：行覆盖列独立解析，与分支互不影响
+  // REQ-20261218-006：多栈逐栈运行时覆盖率指标取首个采集到的栈（主栈优先——js 在 ts 之前），
+  // 单栈行为与现状一致。
+  let branchCoverage = null;
+  let lineCoverage = null; // REQ-20261213-006 SPEC-01：行覆盖列独立解析，与分支互不影响
+  for (const s of segments) {
+    branchCoverage = branchCoverage ?? f_parseBranchCoverage(String(s.output));
+    lineCoverage = lineCoverage ?? f_parseLineCoverage(String(s.output));
+  }
   const durations = sidecarDurations || f_parseCaseDurations(countSource);
   const slowAll = durations.filter((c) => Number.isFinite(c.durationMs) && c.durationMs > 2000);
   const { alerts: slowCases, okList: slowExceptionsOk } = f_verdictSlowCases(slowAll, f_readSlowExceptions(dataDir));
@@ -2511,8 +2574,8 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     // 汇总行被截掉时不拿「通过 未知 · 失败 未知」当结果，改为说明输出已截断（BUG-20261201-003）；
     // 计数已知（完整输出带汇总行）时只说截断，计数由界面计数行展示（BUG-20261211-001）
     run.summary = truncated
-      ? `npm test 通过；${truncNoteOf(!!passMatch && !!failMatch)}`
-      : `npm test 通过（通过 ${rawPass ?? '未知'} · 失败 ${rawFail ?? '未知'}）`;
+      ? `覆盖率测试通过；${truncNoteOf(countsKnown)}`
+      : `覆盖率测试通过（通过 ${rawPass ?? '未知'} · 失败 ${rawFail ?? '未知'}）`;
     // REQ-20261203-003 SPEC-01：运行成败只由全量阶段决定，不再执行变异测试阶段
     if (extras) run.summary = `${run.summary}；${extras}`;
     f_finishRun(dataDir, run.id, {
@@ -2531,8 +2594,8 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       coverage,
       slowCases,
       slowExceptionsOk,
-      // 阶段结论（REQ-20261204-001 SPEC-05/10）：运行成功——静态检查与全量测试都记通过
-      //（两段编排后两段耗时都取自各自进程窗口）；失败重跑无需重跑；汇总通过
+      // 阶段结论（REQ-20261204-001 SPEC-05/10）：运行成功——静态检查（已执行时）与全量测试都记
+      // 通过（两段耗时取自各自进程窗口；未执行的静态检查保持 not-run）；失败重跑无需重跑；汇总通过
       stages: {
         lint: { ...stages.lint },
         test: concludeTestStage('passed'),
@@ -2580,10 +2643,10 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   run.excludedCount = excludedCount;
   const ok = kept.length === 0; // 失败用例重跑后全部通过 / 全是预期红灯 → 全量阶段算通过（退出码如实保留）
   run.summary = ok
-    ? `npm test 退出码 ${code}，经重跑与预期红灯排除后无保留失败（通过 ${rawPass ?? '未知'} · 排除 ${excludedCount}）`
-    : `npm test 失败（保留 ${kept.length} 条失败用例 · 排除 ${excludedCount} 条预期红灯）`;
+    ? `覆盖率测试退出码 ${code}，经重跑与预期红灯排除后无保留失败（通过 ${rawPass ?? '未知'} · 排除 ${excludedCount}）`
+    : `覆盖率测试失败（保留 ${kept.length} 条失败用例 · 排除 ${excludedCount} 条预期红灯）`;
   // 计数已知（完整输出带汇总行）时只说截断，计数与保留数分开呈现；计数未知时如实说总数未知（BUG-20261211-001）
-  if (truncated) run.summary += `；${truncNoteOf(!!passMatch && !!failMatch)}`;
+  if (truncated) run.summary += `；${truncNoteOf(countsKnown)}`;
   if (rerun.output) run.summary += `；${rerun.output}`;
   if (extras) run.summary = `${run.summary}；${extras}`; // 耗时统计照常判定（SPEC-06），不因有失败用例而跳过
   // BUG-20261204-007：终态「耗时」＝整轮（全量 + 失败用例重跑 + 自动提 Bug）——重跑结束后重算并

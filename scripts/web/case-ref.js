@@ -377,15 +377,38 @@ async function f_startRunAll(ctx, entries, opts) {
 
 // ---------- 测试报告第一块：覆盖率报告只读展示（生成统一由基本信息「代码检视」按钮触发） ----------
 
+// REQ-20261218-006：最近一次覆盖率生成的「本栈不支持覆盖率」结果（条目 id → 原因）——生成接口
+//（/api/testing/case-report 回包 coverage.unsupported）经 f_setCoverageUnsupported 记录，覆盖率
+// 报告区域渲染空态时据此明确提示（README 界面设计：报告区域提示本栈不支持覆盖率、不显示覆盖率
+// 数字）。展示层内存态，不落盘：刷新页面或生成成功后清除，回退既有空态。
+const f_coverageUnsupported = new Map();
+function f_setCoverageUnsupported(itemId, reason) {
+  const key = String(itemId ?? '');
+  if (!key) return;
+  if (reason) f_coverageUnsupported.set(key, String(reason));
+  else f_coverageUnsupported.delete(key);
+}
+
 // 渲染覆盖率报告（Markdown 预览——opts.renderMarkdown 由 View 注入站点渲染管线；未注入时
 // 降级为纯文本 pre）或空态指引到容器。restoreScroll：抽屉重建前的滚动位置（数字时在内容
 // 渲染后恢复——报告异步渲染，重建保位须待内容落定；未传时保持当前滚动位置不动）。
+// REQ-20261218-006：最近一次生成返回「本栈不支持覆盖率」且尚无报告文件时，空态改为该提示与
+// 原因（f_setCoverageUnsupported 记录，见上）。
 function f_renderCoverageReport(container, text, opts = {}, restoreScroll = null) {
   if (!container || !container.isConnected) return;
   const scroller = typeof container.closest === 'function' ? container.closest('.drawer-body') : null;
   const prevTop = scroller ? scroller.scrollTop : 0;
   container.replaceChildren();
-  if (text == null) {
+  const unsupportedReason = text == null ? f_coverageUnsupported.get(String(opts.item ?? '')) : null;
+  if (text == null && unsupportedReason) {
+    const empty = f_el('p', 'muted');
+    empty.setAttribute('data-coverage-unsupported', '1');
+    empty.textContent = f_t99('本栈不支持覆盖率');
+    container.appendChild(empty);
+    const hint = f_el('p', 'muted');
+    hint.textContent = unsupportedReason;
+    container.appendChild(hint);
+  } else if (text == null) {
     const empty = f_el('p', 'muted');
     empty.setAttribute('data-coverage-empty', '1');
     empty.textContent = f_t99('尚未生成覆盖率报告');
@@ -542,7 +565,7 @@ async function f_enhance(container, opts = {}) {
   }
 }
 
-const ATBCaseRef = { enhance: f_enhance, enhanceCoverage: f_enhanceCoverage, parseRef: f_parseRef, langOf: f_langOf };
+const ATBCaseRef = { enhance: f_enhance, enhanceCoverage: f_enhanceCoverage, parseRef: f_parseRef, langOf: f_langOf, setCoverageUnsupported: f_setCoverageUnsupported };
 
 if (typeof window !== 'undefined') window.ATBCaseRef = ATBCaseRef;
 globalThis.ATBCaseRef = ATBCaseRef;

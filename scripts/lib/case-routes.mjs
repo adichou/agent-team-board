@@ -151,8 +151,10 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
       const dataDir = i_dataDirFrom(root);
       if (!dataDir) throw new Error('项目尚未初始化看板数据目录');
       const { dir: itemDir } = i_resolveItemDir(dataDir, body.item); // 非法编号 / 不存在在此抛错（400）
+      // REQ-20261218-006：回包统一带 coverage 字段（与 /api/testing/case-report 同形）；栈不支持
+      // 覆盖率时 coverage.unsupported=true 且 error 说明原因（HTTP 仍 200，不是请求错误）
       const result = await i_runCoverage({ root, itemDir, itemId: body.item });
-      f_sendJson(res, 200, result);
+      f_sendJson(res, 200, { coverage: result });
       return true;
     }
     // REQ-20261031-001 测试报告一键生成：先出开发代码变更（快，纯 git 分析），再跑覆盖率

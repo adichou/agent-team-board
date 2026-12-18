@@ -2,7 +2,9 @@
 // 目标推导的唯一事实源（README SPEC-05 / SPEC-07）。原 scripts/lib/swift-cases.mjs 与
 // scripts/lib/swift-mode.mjs 的推导逻辑（SPEC-08）搬进本栈目录：i_ 协作函数沿既有口径导出，
 // 供单条运行、合回验证、确认复验、批次全量、定时测试与发布前验证共用。
-// Swift 栈不提供 lint 模板（README SPEC-05：lintestAll 与覆盖率模板不含 lint 步骤）。
+// Swift 栈的 lintestAll 与覆盖率模板不含 lint 步骤（README SPEC-05）；lintest-info 另有独立的
+// 静态检查方法 i_lint（REQ-20261218-006：V1 swift build / V2 插件一次完成，unavailable）与覆盖率
+// 运行方法 i_coverageRun（本栈覆盖率能力声明），均为可选方法、不进启动门禁必选方法表。
 // 命令形态（README SPEC-07）：
 //   · testOne：`swift test --filter <目标>.<方法>`（V2 插件入口 `swift package --disable-sandbox
 //     atb-lintest --filter …`）；目标名推导顺序——Package.swift 声明的测试 target → 任务设置
@@ -218,7 +220,27 @@ export function i_lintestAll({ root } = {}) {
 // 内部导出：lint → 带覆盖率的全量测试（README SPEC-07，人工作答回填）：V1 swift test
 // --enable-code-coverage（不需要 atb-lintest）；声明插件才走 V2 插件覆盖率命令；不含 lint。
 export function i_lintestAllWithCoverage({ root } = {}) {
-  return [{ command: 'swift', args: i_swiftCoverageArgsOf(f_swiftMode(root)) }];
+  return [{ command: 'swift', args: f_swiftCoverageArgsOf(f_swiftMode(root)) }];
+}
+
+// ─── 静态检查与覆盖率能力（REQ-20261218-006 SPEC-03 / SPEC-05，可选方法不进门禁必选表）───
+
+// 内部导出：只跑静态检查（REQ-20261218-006 SPEC-03，定时覆盖率「静态检查」段的命令来源）：
+// V1 先 `swift build`（既有口径：build 通过后才发起覆盖率命令）；V2 插件命令一次完成检查与
+// 覆盖率测试，无独立静态检查段——按既有模板口径返回 unavailable，调用方据此把该段记未执行，
+// 不伪造独立结论。
+export function i_lint({ root } = {}) {
+  return f_swiftMode(root) === 'v1'
+    ? { command: 'swift', args: ['build'] }
+    : { unavailable: true, reason: 'SwiftPM 项目已声明 atb-lintest 插件：插件覆盖率命令一次完成静态检查与覆盖率测试，无独立静态检查段' };
+}
+
+// 内部导出：覆盖率运行命令（REQ-20261218-006 SPEC-03 / SPEC-05，本栈覆盖率能力的声明）：
+// 沿用既有 Swift 覆盖率通路——V1 `swift test --enable-code-coverage`（之后由调用方经 xcrun
+// xccov 读同轮产物）、V2 插件覆盖率命令；覆盖率输出本身是可读表格，本栈不提供
+// extractCoverageTable 转表。覆盖率按 SwiftPM 包整体运行，不接受文件范围入参。
+export function i_coverageRun({ root } = {}) {
+  return { command: 'swift', args: f_swiftCoverageArgsOf(f_swiftMode(root)) };
 }
 
 // 内部导出：读输出（README SPEC-02 / SPEC-07）：按 `✔` / `✘` 行解析为
@@ -321,8 +343,10 @@ export function i_swiftRangeArgsOf(mode, filter) {
     : ['test', '--filter', String(filter)];
 }
 
-// 内部：覆盖率命令实参（V1 不需要 atb-lintest；声明插件才走 V2）。
-export function i_swiftCoverageArgsOf(mode) {
+// 私有：覆盖率命令实参（V1 不需要 atb-lintest；声明插件才走 V2）。原 i_swiftCoverageArgsOf
+//（REQ-20261216-012）自 REQ-20261218-006 起调用面收敛到本文件（覆盖率命令经 i_coverageRun
+// 对外提供），降为私有实现。
+function f_swiftCoverageArgsOf(mode) {
   return mode === 'v2'
     ? ['package', '--disable-sandbox', 'atb-lintest', '--enable-code-coverage']
     : ['test', '--enable-code-coverage'];

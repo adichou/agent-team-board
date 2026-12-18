@@ -5398,6 +5398,8 @@ let cronFormError = '';      // 表单校验错误（服务端 400 可读原因�
 // 不再发第二个请求）；cronScriptNotice 是创建成功后的一次性「请检查并提交 package.json」提醒
 let cronSetupState = null;   // null 或 { pkgAvailable: boolean, missingScripts: [{key,command,purpose}] }
 let cronSetupPending = false;
+let cronFormPending = false; // 保存按钮防双击（REQ-20261218-006 SPEC-07 后直接创建也走保存按钮：
+                             // 禁用窗口内不再发第二个请求，防重复创建；口径同 cronSetupPending）
 let cronScriptNotice = '';
 const f_cronRunRequests = new Map(); // 按项目及任务保留提交状态与拒绝提示
 const cronExpanded = new Set(); // 已展开「查看输出」的历史运行 id（全局面板）
@@ -6817,6 +6819,13 @@ async function f_submitCronRun(id) {
 // 装载「脚本设置」提示区状态并重绘定时任务分区（草稿保留），任务不创建，等用户确认（SPEC-03）
 // 或取消（SPEC-04）；其他非 2xx 沿用既有错误行
 async function f_cronFormSave() {
+  if (cronFormPending) return;
+  cronFormPending = true;
+  // 就地改按钮（禁用 + 提交中…），不重绘面板——双击窗口内第二次点击落在禁用按钮上不派发事件
+  //（口径同 f_cronSetupConfirm 的确认按钮；REQ-20261218-006 SPEC-07 后直接创建也经保存按钮，
+  // 防重复创建），成功 / 失败收尾都恢复
+  const saveBtn = document.querySelector('#cronFormSave');
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '提交中…'; }
   const nameInput = document.querySelector('#cronFormName');
   const cronInput = document.querySelector('#cronFormCron');
   const name = nameInput ? nameInput.value.trim() : '';
@@ -6826,6 +6835,8 @@ async function f_cronFormSave() {
     else {
       const res = await window.ATBActions.tasks.createCronTaskRaw({ state }, { name, cron, enabled: true });
       if (!res.ok && res.status === 409 && Array.isArray(res.body?.missingScripts)) {
+        cronFormPending = false;
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '保存'; }
         cronSetupState = { pkgAvailable: res.body.pkgAvailable !== false, missingScripts: res.body.missingScripts };
         cronFormError = '';
         f_renderCronPanelRegion();
@@ -6837,8 +6848,11 @@ async function f_cronFormSave() {
     cronFormOpen = false;
     cronFormEditId = null;
     cronFormError = '';
+    cronFormPending = false;
     await f_refreshCronTasks({ force: true });
   } catch (e) {
+    cronFormPending = false;
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '保存'; }
     cronFormError = e.message;
     const errEl = document.querySelector('#runsView .cron-form-error');
     if (errEl) { errEl.textContent = e.message; errEl.hidden = false; }
@@ -7243,6 +7257,14 @@ async function f_generateItemReport(it) {
   f_setBusy(true);
   try {
     const result = await window.ATBActions.items.generateItemReport({ state }, it.id);
+    // REQ-20261218-006：栈不支持覆盖率时报告区域明确提示（不写报告文件、不显示覆盖率数字），
+    // 原因随接口回包带出；生成成功或失败时清除该提示态
+    if (result?.coverage?.unsupported) {
+      globalThis.ATBCaseRef?.setCoverageUnsupported?.(it.id, result.coverage.error || '');
+      f_toast(result.coverage.error || '本栈不支持覆盖率', true);
+    } else {
+      globalThis.ATBCaseRef?.setCoverageUnsupported?.(it.id, null);
+    }
     if (result?.coverage?.status === 'failed') f_toast(`覆盖率生成失败：${result.coverage.error || '未知原因'}`, true);
     // 仅当仍停留本条目详情才更新（生成耗时长，中途可能已切换条目）。
     // BUG-20261202-005 EXPECT-12：「代码检视」页签已取消，无论从哪个按钮发起都留在基本
@@ -8637,7 +8659,9 @@ function f_renderReportBlocks(root, marks, restoreScroll, onEmpty) {
       .flatMap((pre) => pre.textContent.split('\n'))
       .filter((l) => l.includes('|'))
       .map((l) => l.split('|').map((c) => c.trim()))
-      .filter((cells) => cells.length >= 2 && /^#\s+\S/.test(cells[0]) && cells[0] !== '# file' && /\d/.test(cells[cells.length - 1]) && !/^-+$/.test(cells[cells.length - 1]));
+      // REQ-20261218-006：只认两列的未覆盖清单行——覆盖率表原文（五列）随报告保留后，
+      // 其行不属本单口径的未覆盖清单，不进复制
+      .filter((cells) => cells.length === 2 && /^#\s+\S/.test(cells[0]) && cells[0] !== '# file' && /\d/.test(cells[cells.length - 1]) && !/^-+$/.test(cells[cells.length - 1]));
     if (!rows.length) {
       f_toast('无未覆盖行可复制', true);
       return;
@@ -8672,13 +8696,15 @@ function f_renderCoveragePane(restoreScroll = 0) {
 
 // 私有：解析覆盖率报告「# 文件 | 未覆盖行」清单行——过滤口径与「复制」按钮一致
 //（表头 # file 行、# + 纯占位分隔行、无数字或纯横线的行号列不计）；行号区间按真实报告
-// 生成格式（空格连接）与测试/手写格式（逗号连接）都能解析。
+// 生成格式（空格连接）与测试/手写格式（逗号连接）都能解析。只认恰好两列的行——覆盖率表
+// 原文（REQ-20261218-006 SPEC-01 起随报告保留，含起止标记）是「文件 | 行% | 分支% | 函数% |
+// 未覆盖行」五列形态，不属未覆盖清单，不进解析（避免范围外文件混进查看代码 / 复制清单）。
 function f_parseUncoveredRows(reportText) {
   const rows = [];
   for (const line of String(reportText || '').split('\n')) {
     if (!line.includes('|')) continue;
     const cells = line.split('|').map((c) => c.trim());
-    if (cells.length < 2 || !/^#\s+\S/.test(cells[0]) || cells[0] === '# file') continue;
+    if (cells.length !== 2 || !/^#\s+\S/.test(cells[0]) || cells[0] === '# file') continue;
     const ranges = cells[cells.length - 1];
     if (!/\d/.test(ranges) || /^-+$/.test(ranges)) continue;
     rows.push({ file: cells[0].replace(/^#\s+/, ''), ranges });
