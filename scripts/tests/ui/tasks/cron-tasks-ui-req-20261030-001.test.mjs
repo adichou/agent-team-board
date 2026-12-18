@@ -198,7 +198,7 @@ test('SC-GT-02 摘要卡与历史列表展示', async function test_SC_GT_02_摘
       fs.writeFileSync(f_RUNS_FILE, JSON.stringify({
         version: 1,
         runs: [
-          { id: 'cr-003', taskId: 'ct-seed-1', taskName: '夜间全量测试', triggerAt: '2026-11-25T02:30:00.000Z', startedAt: '2026-11-25T02:30:01.000Z', finishedAt: '2026-11-25T02:42:04.000Z', status: 'ok', exitCode: 0, durationMs: 723_000, lint: { ok: true }, test: { ran: true, pass: 312, fail: 0, output: 'TAP version 13\n# tests 312\n# pass 312\n# fail 0' }, summary: 'npm test 通过', failures: [], excludedCount: 0, bugIds: [] },
+          { id: 'cr-003', taskId: 'ct-seed-1', taskName: '夜间全量测试', triggerAt: '2026-11-25T02:30:00.000Z', startedAt: '2026-11-25T02:30:01.000Z', finishedAt: '2026-11-25T02:42:04.000Z', status: 'ok', exitCode: 0, durationMs: 723_000, lint: { ok: true }, test: { ran: true, pass: 312, fail: 0, output: 'TAP version 13\n# tests 312\n# pass 312\n# fail 0' }, summary: '覆盖率测试通过', failures: [], excludedCount: 0, bugIds: [] },
           { id: 'cr-002', taskId: 'ct-seed-1', taskName: '夜间全量测试', triggerAt: '2026-11-24T02:30:00.000Z', startedAt: '2026-11-24T02:30:01.000Z', finishedAt: '2026-11-24T02:43:12.000Z', status: 'failed', exitCode: 1, durationMs: 791_000, lint: { ok: true }, test: { ran: true, pass: 305, fail: 3, output: 'not ok - 失败用例' }, summary: 'npm test 失败（3 条失败用例）', failures: [{ name: 'SC-X-01 排序错误', file: 'scripts/tests/orphan-case.test.mjs', message: 'AssertionError', itemId: null, itemStatus: null, excluded: false, excludeReason: '' }], excludedCount: 0, bugIds: ['BUG-20261124-001'] },
           { id: 'cr-001', taskId: 'ct-seed-1', taskName: '夜间全量测试', triggerAt: '2026-11-23T02:30:00.000Z', startedAt: '2026-11-23T02:30:01.000Z', finishedAt: null, status: 'aborted', exitCode: null, durationMs: 192_000, lint: { ok: true }, test: { ran: false, pass: 0, fail: 0, output: '' }, summary: '已人工终止', failures: [], excludedCount: 0, bugIds: [] },
         ],
@@ -237,7 +237,7 @@ test('SC-GT-03 失败归属过滤展示与排除计数', async function test_SC_
       fs.writeFileSync(f_RUNS_FILE, JSON.stringify({
         version: 1,
         runs: [
-          { id: 'cr-010', taskId: 'ct-seed-1', taskName: '夜间全量测试', triggerAt: '2026-11-25T02:30:00.000Z', startedAt: '2026-11-25T02:30:01.000Z', finishedAt: '2026-11-25T02:41:40.000Z', status: 'failed', exitCode: 1, durationMs: 699_000, lint: { ok: true }, test: { ran: true, pass: 310, fail: 2, output: 'not ok - 两条失败用例（一条已排除）' }, summary: 'npm test 失败（保留 1 条，排除 1 条预期红灯）', failures: [
+          { id: 'cr-010', taskId: 'ct-seed-1', taskName: '夜间全量测试', triggerAt: '2026-11-25T02:30:00.000Z', startedAt: '2026-11-25T02:30:01.000Z', finishedAt: '2026-11-25T02:41:40.000Z', status: 'failed', exitCode: 1, durationMs: 699_000, lint: { ok: true }, test: { ran: true, pass: 310, fail: 2, output: 'not ok - 两条失败用例（一条已排除）' }, summary: '覆盖率测试失败（保留 1 条，排除 1 条预期红灯）', failures: [
             { name: 'SC-A-01 预期红灯用例', file: 'scripts/tests/req-20261101-003.test.mjs', message: 'AssertionError: 红灯（分析阶段未实现）', itemId: 'REQ-20261101-003', itemStatus: 'planned', excluded: true, excludeReason: '归属条目已计划，预期红灯' },
             { name: 'SC-B-01 无主失败用例', file: 'scripts/tests/orphan-case.test.mjs', message: 'AssertionError: 期望排序倒序，实际正序', itemId: null, itemStatus: null, excluded: false, excludeReason: '' },
           ], excludedCount: 1, bugIds: ['BUG-20261125-001'] },

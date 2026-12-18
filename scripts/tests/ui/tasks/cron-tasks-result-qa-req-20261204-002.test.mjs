@@ -95,20 +95,22 @@ const f_seedEnglish = (fs) => f_seed(fs, [
 // npm 用户命令替身：记录每次 argv；gate 非空时挂起等测试释放（模拟长跑的定时测试）
 function f_setupNpm(options) {
   options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-  mgr.t_defineUserCommand('npm', {
+  mgr.t_defineUserCommand('eslint', {
     i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
+    i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
       options.calls.push([...argv]);
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段即时通过
-        proc.emit('exit', 0, null);
-        proc.emit('close', 0, null);
-        return;
-      }
       if (options.stdout) proc.stdout.write(options.stdout);
       if (options.gate) { options.gate.push(proc); return; }
       proc.emit('exit', 0, null);
       proc.emit('close', 0, null);
-    },
+      },
   });
 }
 

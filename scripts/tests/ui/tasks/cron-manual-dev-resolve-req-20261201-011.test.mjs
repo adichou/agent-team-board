@@ -32,16 +32,20 @@ const f_deferrals = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE
 
 function f_setupNpm(options) {
     options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-mgr.t_defineUserCommand('npm', {
+  // 内置 node 实现（REQ-20261218-006：node 替身只拦覆盖率测试段形态；CLI 经 node 直拉回落内置实现真实执行）
+  const f_builtinNode = mgr.command('node').t_impl?.() ?? null;
+// REQ-20261218-006 SPEC-03：静态检查段（eslint 替身）即时通过，覆盖率测试段（node 替身）返回受控 TAP
+mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null);
+      proc.emit('close', 0, null);
+    },
+  });
+mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
+      if (f_builtinNode && String(argv[0] ?? '').endsWith('atb.mjs')) return f_builtinNode.i_run(argv, ctx, proc); // CLI 直拉回落内置 node
       options.calls.push([...argv]);
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode ?? 0, null);

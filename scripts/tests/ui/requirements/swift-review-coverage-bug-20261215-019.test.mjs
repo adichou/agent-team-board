@@ -250,7 +250,8 @@ test('SC-14 覆盖率生成接口对 Swift 项目按 Swift 通路执行且不发
   // 预期 1（SPEC-09 修订）：不再以 JS 引用口径 400 报错（BUG-20261215-019 修复前红灯点），
   // 也不再返回跳过说明——覆盖率生成实际执行完成。
   assert.equal(r.status, 200, `覆盖率生成对 Swift 项目应成功：${r.status} ${JSON.stringify(r.json)}`);
-  assert.equal(r.json.ok, true, `应返回成功结果而非跳过说明：${JSON.stringify(r.json)}`);
+  // REQ-20261218-006：case-coverage 接口回包统一带 coverage 字段（与 case-report 同形）
+  assert.equal(r.json.coverage?.ok, true, `应返回成功结果而非跳过说明：${JSON.stringify(r.json)}`);
 
   // 预期 2（SPEC-09 修订）：按 V1 发起覆盖率命令并在项目根执行，经 xcrun xccov 读取同轮产物。
   const cov = swiftCalls.filter((c) => c.argv[0] === 'test' && c.argv.includes('--enable-code-coverage'));

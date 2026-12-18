@@ -46,16 +46,16 @@ const f_refineStateOf = (f) => {
 // 不替换解析/归属/提 Bug/退回逻辑）
 function f_setupNpm(options) {
     options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-mgr.t_defineUserCommand('npm', {
+mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode, null);
       proc.emit('close', options.exitCode, null);
@@ -67,7 +67,7 @@ mgr.t_defineUserCommand('npm', {
 function f_setupRerun(t, response) {
   const node = mgr.command('node');
   node.t_onRun(call => {
-    if (!call.argv.includes('--test')) return undefined;
+    if (!call.argv.includes('--test') || call.argv.includes('--experimental-test-coverage')) return undefined; // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）不进重跑闸门，交回命令替身
     return response();
   });
   t.after(() => node.t_onRun(null));
@@ -212,7 +212,7 @@ test('SC-RET-01 已计划的自动Bug追加失败记录后自动退回已接受'
   // 预期 4：完善索引置未完善（进入已接受钩子，回到分析队列）
   assert.equal(f_refineStateOf(f)?.state, 'unrefined', `退回后完善状态应为未完善：${JSON.stringify(f_refineStateOf(f))}`);
   // 预期 5：运行结论不受影响、成功退回不写受阻原因（SPEC-04 / SPEC-05 反向）
-  assert.match(String(run.summary || ''), /npm test 失败/, `运行摘要仍按测试结果：${run.summary}`);
+  assert.match(String(run.summary || ''), /覆盖率测试失败/, `运行摘要仍按测试结果（REQ-20261218-006 SPEC-03 段名）：${run.summary}`);
   assert.ok(!run.bugReturnError, `退回成功不得写受阻原因：${JSON.stringify(run.bugReturnError)}`);
 });
 
@@ -337,7 +337,7 @@ test('SC-RET-05 开发中未上报不退回且原因写进运行记录', async f
     `运行记录应写明受阻单号：${JSON.stringify(run.bugReturnError)}`);
   assert.match(String(run.bugReturnError || ''), /仍在开发中未上报/, `受阻原因应沿用既有拦截文案：${run.bugReturnError}`);
   assert.equal(run.status, 'failed', '受阻不影响运行结论');
-  assert.match(String(run.summary || ''), /npm test 失败/, `运行摘要仍按测试结果：${run.summary}`);
+  assert.match(String(run.summary || ''), /覆盖率测试失败/, `运行摘要仍按测试结果（REQ-20261218-006 SPEC-03 段名）：${run.summary}`);
 });
 
 /**

@@ -31,23 +31,19 @@ const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.st
 function f_setupNpm(options) {
   let seq = 0;
     options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-mgr.t_defineUserCommand('npm', {
+mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
-      seq += 1;
-      options.calls?.push([...argv]);
-      const code = typeof options.exitCode === 'function' ? options.exitCode(seq) : options.exitCode;
-      const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
-      if (text) proc.stdout.write(text);
-      proc.emit('exit', code, null);
-      proc.emit('close', code, null);
+      if (options.stdout) proc.stdout.write(options.stdout);
+      proc.emit('exit', options.exitCode, null);
+      proc.emit('close', options.exitCode, null);
     },
   });
 }
@@ -56,7 +52,7 @@ mgr.t_defineUserCommand('npm', {
 function f_setupRerun(t, calls, response) {
   const node = mgr.command('node');
   node.t_onRun(call => {
-    if (!call.argv.includes('--test')) return undefined;
+    if (!call.argv.includes('--test') || call.argv.includes('--experimental-test-coverage')) return undefined; // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）不进重跑闸门，交回命令替身
     calls.push([...call.argv]);
     return response(calls.length);
   });

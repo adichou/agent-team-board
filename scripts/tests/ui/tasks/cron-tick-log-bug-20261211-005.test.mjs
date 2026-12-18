@@ -51,17 +51,20 @@ function f_seedProjectPackage(fs) {
 
 // 私有：npm 用户命令替身——记录每次 argv 并按给定 TAP 立即退出（命令边界替身，不替换调度与
 // 执行逻辑）。REQ-20261209-001 两段编排：lint 段即时通过、测试段输出成功 TAP。
-function f_setupNpm(fs, calls) {
+function f_setupStackCommands(fs, calls) {
   f_seedProjectPackage(fs); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
-  mgr.t_defineUserCommand('npm', {
+  // REQ-20261218-006 SPEC-03：静态检查段（eslint 替身）即时通过，覆盖率测试段（node 替身）返回受控 TAP
+  mgr.t_defineUserCommand('eslint', {
     i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') {
-        proc.emit('exit', 0, null);
-        proc.emit('close', 0, null);
-        return;
-      }
-      calls.push([...argv]);
+      proc.emit('exit', 0, null);
+      proc.emit('close', 0, null);
+    },
+  });
+  mgr.t_defineUserCommand('node', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      calls.push(['node', ...argv]);
       proc.stdout.write(['TAP version 13', 'ok 1 - a', 'ok 2 - b', '1..2', '# tests 2', '# pass 2', '# fail 0', ''].join('\n'));
       proc.emit('exit', 0, null);
       proc.emit('close', 0, null);
@@ -91,7 +94,7 @@ test('启动运行的到期检查留一行且记录只追加', async function te
   liteTimer.t_mock({ now: f_EPOCH });
   t.after(() => { liteTimer.t_unmock(); });
   const calls = [];
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], setup({ fs }) { f_setupNpm(fs, calls); } }));
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], setup({ fs }) { f_setupStackCommands(fs, calls); } }));
   const created = await f_createTask(f, 7);
   assert.ok(created.status === 200 || created.status === 201, `创建任务接口应成功：${created.status}`);
   const taskId = JSON.parse(f.environment.fs.readTextFile(f_TASKS_FILE)).tasks[0].id;
@@ -289,7 +292,7 @@ test('留痕文件超限裁剪保留最近约一半', async function testTickLog
   t.after(() => { liteTimer.t_unmock(); });
   const calls = [];
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], setup({ fs }) {
-    f_setupNpm(fs, calls);
+    f_setupStackCommands(fs, calls);
     const pad = 'x'.repeat(30_000); // 每行约 30KB（ASCII 1 字符 = 1 字节）：40 行约 1.2MB，超限但裁半后不再触限
     const lines = [];
     for (let i = 0; i < 40; i += 1) lines.push(JSON.stringify({ at: new Date(f_EPOCH - 3_600_000 + i * 1_000).toISOString(), verdict: 'no-task', seq: i, pad }));

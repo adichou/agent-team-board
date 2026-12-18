@@ -46,17 +46,19 @@ function f_cronGets(f) {
 // 模拟长跑的定时测试。命令边界替身，不替换业务逻辑。
 function f_setupNpm(options) {
   options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } }));
-  mgr.t_defineUserCommand('npm', {
+  mgr.t_defineUserCommand('eslint', {
     i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') {
-        proc.emit('exit', 0, null);
-        proc.emit('close', 0, null);
-        return;
-      }
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
+    i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
       proc.stdout.write(f_TAP_OK);
       options.gate.push(proc);
-    },
+      },
   });
 }
 

@@ -47,7 +47,7 @@ function f_seed(fs, runs) {
 }
 
 // 私有：一条任务 + 上一轮已通过的运行（cr-old）
-const f_seedOldRun = (fs) => f_seed(fs, [f_run('cr-old', { summary: 'npm test 通过（通过 3 · 失败 0）' })]);
+const f_seedOldRun = (fs) => f_seed(fs, [f_run('cr-old', { summary: '覆盖率测试通过（通过 3 · 失败 0）' })]);
 
 // 私有：一条任务 + 两轮运行（最近一次 cr-new 通过，更早一轮 cr-old 失败）
 const f_seedTwoRuns = (fs) => f_seed(fs, [
@@ -55,7 +55,7 @@ const f_seedTwoRuns = (fs) => f_seed(fs, [
   f_run('cr-old', {
     triggerAt: '2026-12-02T02:30:00.000Z', status: 'failed', exitCode: 1,
     test: { ran: true, pass: 2, fail: 1, output: 'OUTPUT_OLD_MARKER' },
-    summary: 'npm test 失败（保留 1 条失败用例）；第二个分句 OLD_SECOND',
+    summary: '覆盖率测试失败（保留 1 条失败用例）；第二个分句 OLD_SECOND',
     failures: [{ name: 'SC-X-01 排序错误', file: 'scripts/tests/orphan-case.test.mjs', message: 'AssertionError', itemId: null, itemStatus: null, excluded: false, excludeReason: '' }],
     bugIds: [],
   }),
@@ -65,26 +65,28 @@ const f_seedTwoRuns = (fs) => f_seed(fs, [
 const f_seedThreeRuns = (fs) => f_seed(fs, [
   f_run('cr-new', { triggerAt: '2026-12-03T02:30:00.000Z' }),
   f_run('cr-mid', { triggerAt: '2026-12-02T02:30:00.000Z' }),
-  f_run('cr-old', { triggerAt: '2026-12-01T02:30:00.000Z', status: 'failed', exitCode: 1, summary: 'npm test 失败（保留 1 条失败用例）' }),
+  f_run('cr-old', { triggerAt: '2026-12-01T02:30:00.000Z', status: 'failed', exitCode: 1, summary: '覆盖率测试失败（保留 1 条失败用例）' }),
 ]);
 
 // npm 用户命令替身：记录每次 argv；gate 非空时挂起等测试释放（模拟长跑的定时测试）
 function f_setupNpm(options) {
   options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-  mgr.t_defineUserCommand('npm', {
+  mgr.t_defineUserCommand('eslint', {
     i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
+    i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
       options.calls.push([...argv]);
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段即时通过
-        proc.emit('exit', 0, null);
-        proc.emit('close', 0, null);
-        return;
-      }
       if (options.stdout) proc.stdout.write(options.stdout);
       if (options.gate) { options.gate.push(proc); return; }
       proc.emit('exit', 0, null);
       proc.emit('close', 0, null);
-    },
+      },
   });
 }
 

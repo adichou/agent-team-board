@@ -41,18 +41,20 @@ const f_re = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // 解析、归属、提 Bug 逻辑）
 function f_setupNpm(options) {
   options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } }));
-  mgr.t_defineUserCommand('npm', {
+  mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') {
-        proc.emit('exit', 0, null);
-        proc.emit('close', 0, null);
-        return;
-      }
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode, null);
       proc.emit('close', options.exitCode, null);
-    },
+      },
   });
 }
 
@@ -60,7 +62,7 @@ function f_setupNpm(options) {
 function f_setupRerun(t, calls, response) {
   const node = mgr.command('node');
   node.t_onRun(call => {
-    if (!call.argv.includes('--test')) return undefined;
+    if (!call.argv.includes('--test') || call.argv.includes('--experimental-test-coverage')) return undefined; // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）不进重跑闸门，交回命令替身
     calls.push([...call.argv]);
     return response(calls.length);
   });

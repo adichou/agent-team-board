@@ -102,6 +102,7 @@ const f_FENCE_TO_STDERR = /## 覆盖率\n+(?:- 本单新增行覆盖：[^\n]*\n+
 test('SC-01 覆盖率报告不再带执行日期', async function testCoverageReportCarriesLocalExecutionDate(t) {
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': f_casesMd() } });
   const f = await f_openBoard(t, f_boardData({ items: [a], seed(fs) {
+    fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'coverage-date-project', version: '1.0.0', private: true })); // REQ-20261218-006 SPEC-06：栈识别按清单存在性
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   } }));
   f.commandOutputs.coverage = { status: 0, stderr: '', stdout: f_coverageStdout() };
@@ -154,6 +155,7 @@ test('SC-02 命令失败的报告同样不带执行日期', async function testF
   ].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': dualCasesMd } });
   const f = await f_openBoard(t, f_boardData({ items: [a], seed(fs) {
+    fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'coverage-date-project', version: '1.0.0', private: true })); // REQ-20261218-006 SPEC-06：栈识别按清单存在性
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   } }));
   const failingStdout = f_coverageStdout()
@@ -195,6 +197,7 @@ test('SC-02 命令失败的报告同样不带执行日期', async function testF
 test('SC-03 跨日重复生成内容不变且不再重新留痕', async function testSameDaySkipAndCrossDayRecommit(t) {
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': f_casesMd() } });
   const f = await f_openBoard(t, f_boardData({ items: [a], seed(fs) {
+    fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'coverage-date-project', version: '1.0.0', private: true })); // REQ-20261218-006 SPEC-06：栈识别按清单存在性
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   } }));
   f.commandOutputs.coverage = { status: 0, stderr: '', stdout: f_coverageStdout() };
@@ -257,6 +260,7 @@ test('SC-03 跨日重复生成内容不变且不再重新留痕', async function
 test('SC-04 无覆盖率表的报告同样不带执行日期', async function testCoverageReportWithoutTableStillCarriesDate(t) {
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': f_casesMd() } });
   const f = await f_openBoard(t, f_boardData({ items: [a], seed(fs) {
+    fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'coverage-date-project', version: '1.0.0', private: true })); // REQ-20261218-006 SPEC-06：栈识别按清单存在性
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   } }));
   f.commandOutputs.coverage = { status: 1, stdout: 'TAP version 13\n# tests 0\n# fail 0\n', stderr: '覆盖率执行没有产出表格\n' };

@@ -2,8 +2,11 @@
 // 覆盖面：单个文件的重跑挂住不退出时，未到时限不提前判超时；超过时限后挂住的重跑进程被结束、该轮
 // 按「未取得结果」处理，两轮后整轮正常落账，摘要与自动提 Bug 沿用既有口径（EXPECT-03 / EXPECT-04）；
 // 重跑子进程同时以独立进程组启动（EXPECT-01 机制面在重跑阶段的落点，终止 / 超时才能整组结束）。
-// 环境边界经 litenvi-node：npm 用户命令替身返回受控 TAP（命令边界，不替换归属、重跑、提 Bug 逻辑）；
-// 重跑的 node --test 不打桩，交给内置虚拟测试运行器真实执行挂住的用例；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）；ATB_CRON_TICK_MS=170 加速到期检查。 挂住的用例文件放真实临时目录（经 sourceDirectories 排除出内存卷，用例结束即删除）：内置虚拟测试 运行器在 Worker 里执行测试文件，读不到内存卷里的文件。
+// 环境边界经 litenvi-node：栈命令替身按段分支回应（REQ-20261218-006 SPEC-03 修订接线——静态检查
+// 段 eslint 替身即时通过；覆盖率测试段栈命令经 node 命令钩子装配受控 TAP 与退出码，命令边界替身，
+// 不替换归属、重跑、提 Bug 逻辑）；重跑的 node --test 不打桩，交给内置虚拟测试运行器真实执行挂住的
+// 用例（不登记用户级 node 替身——它按 PATH 序遮蔽系统 node，会让重跑落到替身而不是真实运行器）；
+// 时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）；ATB_CRON_TICK_MS=170 加速到期检查。 挂住的用例文件放真实临时目录（经 sourceDirectories 排除出内存卷，用例结束即删除）：内置虚拟测试 运行器在 Worker 里执行测试文件，读不到内存卷里的文件。
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -69,26 +72,16 @@ const f_exists = (f, p) => f.environment.fs.exists(p);
 const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);
 const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.startsWith('BUG-')).sort();
 
-// npm 用户命令替身：按调用序号交付受控输出与退出码（命令边界替身，不替换解析 / 归属 / 提 Bug 逻辑）
-function f_setupNpm(options) {
-  let seq = 0;
-    options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-mgr.t_defineUserCommand('npm', {
-    i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
+// 栈命令替身装配（REQ-20261218-006 SPEC-03 两段命令形态）：eslint 用户替身回应静态检查段（清单
+// 声明的 lint 脚本步骤，即时通过）。覆盖率测试段的受控回包由用例内的 node 命令钩子交付
+//（见 SC-BUG6-06 的 setup）——这里刻意不登记用户级 node 替身：用户级条目会按 PATH 序遮蔽系统
+// node，重跑闸门的 runBuiltin 会落到替身而不是内置虚拟测试运行器，挂住用例无法真实执行。
+function f_setupStackStubs(options) {
+  options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // 清单声明脚本：生产侧不读脚本名，lint 步骤取自栈 lint 方法
+  mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
-      seq += 1;
-      const code = typeof options.exitCode === 'function' ? options.exitCode(seq) : options.exitCode;
-      const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
-      if (text) proc.stdout.write(text);
-      proc.emit('exit', code, null);
-      proc.emit('close', code, null);
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
     },
   });
 }
@@ -108,8 +101,8 @@ async function f_serverRoundTrip(f) {
 /**
  * 场景：首轮有一条失败用例，重跑该文件时用例挂住不退出——未到时限不提前超时；超过时限后挂住的重跑
  * 进程被结束、该轮按「未取得结果」处理，两轮后整轮落账为失败，摘要与自动提 Bug 沿用既有口径。
- * 输入：【文件】真实临时目录里的挂住用例文件 orphan-case.test.mjs；【命令】npm 替身退出码 1、一条
- * 失败 TAP；【时钟】推进到触发分钟，之后以每次重跑实际启动时刻（spawn 回调里读取的虚拟时钟）为
+ * 输入：【文件】真实临时目录里的挂住用例文件 orphan-case.test.mjs；【命令】栈命令替身——静态检查段
+ * 即时通过，覆盖率测试段退出码 1、一条失败 TAP（REQ-20261218-006 SPEC-03 修订接线）；【时钟】推进到触发分钟，之后以每次重跑实际启动时刻（spawn 回调里读取的虚拟时钟）为
  * 基准，依次推进到 基准+时限−1 秒、再过 2 秒、第二轮基准+时限+2 秒（时限属于单次重跑本身，
  * 从该次重跑实际启动起算——README EXPECT-03 口径；不能拿触发分钟后的当前时钟当基准）。
  * 预期：未到时限时重跑进程仍在、账本 running；到时限后两次挂住的重跑都被结束；账本 failed、摘要含两轮
@@ -125,10 +118,14 @@ test('SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进
   const f = await i_openBoard(t, {
     sourceDirectories: [f_HANG_DIR],
     setup({ fs }) {
-      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_FIRST_ROUND });
-      const node = mgr.command('node');
+      const stubs = { fs, exitCode: 1, stdout: f_TAP_FIRST_ROUND };
+      f_setupStackStubs(stubs);
+      const node = mgr.command('node'); // 系统命令条目（无用户级 node 替身遮蔽）
       node.t_onRun((call, runBuiltin) => {
-        if (!call.argv.includes('--test')) return undefined;
+        if (call.argv.includes('--experimental-test-coverage')) { // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）：装配受控回包，不进重跑闸门
+          return { status: stubs.exitCode, stdout: stubs.stdout || '', stderr: '' };
+        }
+        if (!call.argv.includes('--test')) return undefined; // 其余 node 调用：回落真实实现
         reruns.push([...call.argv]);
         rerunStarts.push(liteTimer.now()); // 实现的时限定时器与 spawn 同步注册，起点即此刻虚拟时钟
         const running = runBuiltin(); // 重跑不打桩：交给内置虚拟测试运行器真实执行挂住的用例
@@ -150,8 +147,9 @@ test('SC-BUG6-06 重跑挂住超过时限后按未取得结果收口并结束进
   await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '运行应已落账本' }).toBe('running');
   assert.ok(reruns[0].includes(f_HANG_FILE), `重跑应针对首轮失败的文件：${JSON.stringify(reruns[0])}`);
   // 预期 0（EXPECT-01 机制面）：重跑的 node --test 同样以独立进程组启动——终止与超时都要按进程组
-  // 整组结束，只杀一层会把测试文件执行进程留成孤儿（现场遗留即此形态）
-  const rerunSpawn = liteChildProcess.t_calls().find((call) => call.command === 'node' && call.args.includes('--test'));
+  // 整组结束，只杀一层会把测试文件执行进程留成孤儿（现场遗留即此形态）。按重跑形态实参定位
+  //（--test-name-pattern；覆盖率段栈命令同样带 --test，须排除错配）
+  const rerunSpawn = liteChildProcess.t_calls().find((call) => call.command === 'node' && call.args.includes('--test-name-pattern'));
   assert.ok(rerunSpawn, '重跑 node --test 的 spawn 调用应出现在进程门面调用账本中');
   assert.equal(rerunSpawn.options.detached, true, `重跑子进程应以独立进程组启动（spawn detached）：${JSON.stringify(rerunSpawn.options)}`);
   assert.equal(ended.count, 0, '基线：挂住的重跑进程此刻仍在运行');

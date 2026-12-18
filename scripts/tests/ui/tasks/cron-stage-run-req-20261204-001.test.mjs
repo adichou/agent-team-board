@@ -65,36 +65,49 @@ const f_clockText = (f, iso) => f.page.evaluate((value) => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }, iso);
 
-// npm 用户命令替身（REQ-20261209-001 两段编排）：argv 为 ['run','lint'] 时 lint 段缺省通过、无输出
-//（可用 options.lint 覆写为失败），其余 argv（['run','test:coverage'] 等）按调用方给的 exitCode /
-// stdout 回应；gate 非空时挂起（不退出），由用例分段写入 stdout 并释放（两段按到达序共用一份 gate）。
-// 同时把 lint 与 test:coverage 脚本种子进 /mock/project/package.json（新编排启动前检查脚本配置）。
-function f_setupNpm(options) {
+// 栈命令替身（REQ-20261218-006 SPEC-03 两段命令形态）：eslint 替身回应静态检查段（清单声明的
+// lint 脚本步骤），node 替身回应覆盖率测试段（栈目录覆盖率命令）；gate 非空时挂起进程不退出，
+// 由用例分段写入输出后释放（两段按到达序共用一份 gate）。calls 记录每次 [命令, ...argv] 供命令断言。
+function f_setupStackCommands(options) {
+  let f_nodeSeq = 0;
+  // 内置 node 实现（REQ-20261218-006：node 替身只拦覆盖率测试段形态；CLI 经 node 直拉
+  //（spawn node <…>/atb.mjs …）回落内置实现真实执行，不进替身）
+  const f_builtinNode = mgr.command('node').t_impl?.() ?? null;
   options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({
     name: 'demo-project', version: '1.0.0',
     scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' },
   }));
-  mgr.t_defineUserCommand('npm', {
-    i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
+    mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: options.lint?.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      options.calls.push([...argv]);
-      if (argv[0] === 'run' && argv[1] === 'lint') {
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        if (options.gate) { options.gate.push(proc); return; }
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
-      if (options.stdout) proc.stdout.write(options.stdout);
-      if (options.gate) { options.gate.push(proc); return; }
-      proc.emit('exit', options.exitCode ?? 0, null);
-      proc.emit('close', options.exitCode ?? 0, null);
+      options.calls?.push(['eslint', ...argv]);
+      if (options.spawnError) { queueMicrotask(() => proc.emit('error', options.spawnError)); return; } // 启动失败模拟（REQ-20261208-006：延后一个微任务派发 error 事件）
+      const lint = options.lint ?? {};
+      if (lint.stdout) proc.stdout.write(lint.stdout);
+      if (options.gateLint ?? options.gate) { (options.gateLint ?? options.gate).push(proc); return; }
+      proc.emit('exit', lint.exitCode ?? 0, null);
+      proc.emit('close', lint.exitCode ?? 0, null);
+    },
+  });
+  mgr.t_defineUserCommand('node', {
+    i_runSync: () => ({ status: options.test?.exitCode ?? options.exitCode ?? 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      if (f_builtinNode && String(argv[0] ?? '').endsWith('atb.mjs')) return f_builtinNode.i_run(argv, ctx, proc); // CLI 直拉回落内置 node
+      options.calls?.push(['node', ...argv]);
+      if (options.spawnError) { queueMicrotask(() => proc.emit('error', options.spawnError)); return; } // 启动失败模拟（REQ-20261208-006：延后一个微任务派发 error 事件）
+      f_nodeSeq += 1; // 覆盖率测试段到达序（函数型 stdout / exitCode 的入参）
+      const f_unwrap = (v) => (typeof v === 'function' ? v(f_nodeSeq) : v);
+      const conf = options.test ?? {};
+      const out = f_unwrap(conf.stdout ?? options.stdout);
+      if (out) proc.stdout.write(out);
+      if (options.gateTest ?? options.gate) { (options.gateTest ?? options.gate).push(proc); return; }
+      proc.emit('exit', f_unwrap(conf.exitCode ?? options.exitCode) ?? 0, null);
+      proc.emit('close', f_unwrap(conf.exitCode ?? options.exitCode) ?? 0, null);
     },
   });
 }
 // 释放挂起的 npm 进程：补写剩余输出并按退出码结束
-function f_finishNpm(proc, text, code = 0) {
+function f_finishStack(proc, text, code = 0) {
   if (text) proc.stdout.write(text);
   proc.emit('exit', code, null);
   proc.emit('close', code, null);
@@ -108,7 +121,7 @@ function f_setupRerunGates(t) {
   const gates = [];
   const node = mgr.command('node');
   node.t_onRun((call) => {
-    if (!call.argv.includes('--test')) return undefined;
+    if (!call.argv.includes('--test') || call.argv.includes('--experimental-test-coverage')) return undefined; // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）不进重跑闸门，交回命令替身
     calls.push([...call.argv]);
     const gate = Promise.withResolvers();
     gates.push(gate);
@@ -184,8 +197,8 @@ test('SC-01 运行中显示当前阶段与已用时间并随执行推进', async
   await f_mockClock(t);
   const calls = [];
   const gate = [];
-  t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
+  t.after(() => { for (const proc of gate.splice(0)) f_finishStack(proc, f_TAP_OK); });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupStackCommands({ fs, calls, gate }); } });
   // 基线：无运行记录、未调用 npm、任务模块没有阶段列表
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   assert.equal(calls.length, 0, '操作前不应调用 npm');
@@ -193,7 +206,7 @@ test('SC-01 运行中显示当前阶段与已用时间并随执行推进', async
   assert.equal(await f_text(f_runsStages(f)), null, '没有运行时任务模块不应出现阶段列表');
   // 输入：任务行点「立即运行」
   await f_startRun(f);
-  assert.deepEqual(calls, [['run', 'lint']], 'lint 进程应先行且测试进程未启动（REQ-20261209-001 两段编排）');
+  assert.deepEqual(calls, [['eslint', '.']], 'lint 进程应先行且测试进程未启动（REQ-20261209-001 两段编排）');
   // 受理时刻锚点（BUG-20261211-010 修订）：开板装配推进共享虚拟时钟后受理时刻不早于冻结纪元，
   // 阶段起止以此为基准按受控推进量推算
   const runStart = f_runs(f)[0].startedAt;
@@ -231,7 +244,7 @@ test('SC-01 运行中显示当前阶段与已用时间并随执行推进', async
   assert.deepEqual([global.lint, global.test, global.rerun, global.summary], [runs.lint, runs.test, runs.rerun, runs.summary], '两个入口同一时刻的四行阶段进度文字应一致');
   assert.ok(global.whole.includes(`开始 ${startText}`), `全局弹窗也应显示本轮开始时间：${global.whole}`);
   // 输入：全量测试开始——释放 lint 进程（退出码 0），lint 进程结束即静态检查结束点，测试进程随即启动
-  f_finishNpm(gate.shift(), '', 0);
+  f_finishStack(gate.shift(), '', 0);
   await expect.poll(() => calls.length, { timeout: 10_000, message: '等待 test:coverage 进程启动（装配等待）' }).toBe(2);
   await expect.poll(() => f_stage(f, 'test')?.status, { message: '等待全量测试阶段开始（装配等待）' }).toBe('running');
   // 预期 5：静态检查结束记通过、耗时 38 秒；全量测试记进行中，开始于第 38 秒
@@ -253,7 +266,7 @@ test('SC-01 运行中显示当前阶段与已用时间并随执行推进', async
     assert.ok(view.whole.includes(`开始 ${startText} · 已用 1 小时 03 分`), `${entry}：累计已用应为 1 小时 03 分：${view.whole}`);
   }
   // 输入：释放闸门——npm test 以通过的 TAP 结束
-  f_finishNpm(gate.shift(), f_TAP_OK);
+  f_finishStack(gate.shift(), f_TAP_OK);
   await expect.poll(() => f_runs(f)[0]?.status, { message: '等待运行结束（装配等待）' }).toBe('ok');
   // 预期 7：结束后账本保留四个阶段的结论与耗时，可回看
   assert.equal(f_stage(f, 'lint')?.status, 'passed', '结束后静态检查应记通过');
@@ -297,7 +310,7 @@ test('SC-02 失败重跑显示轮次与文件进度并落到阶段结论', async
   const nameB = 'SC-02 重跑失败用例乙';
   const stillFail = (name, message, file) => ({ status: 1, stdout: ['TAP version 13', ...f_failBlock(name, message, file), '# tests 1', '# pass 0', '# fail 1', ''].join('\n'), stderr: '' });
   const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) {
-    f_setupNpm({ fs, calls, exitCode: 1, stdout: [
+    f_setupStackCommands({ fs, calls, exitCode: 1, stdout: [
       'TAP version 13', 'ok 1 - SC-02 通过用例',
       ...f_failBlock(nameA, '甲文件失败', fileA), ...f_failBlock(nameB, '乙文件失败', fileB),
       '# tests 3', '# pass 1', '# fail 2', '',
@@ -389,7 +402,7 @@ test('SC-02 失败重跑显示轮次与文件进度并落到阶段结论', async
 test('SC-03 lint失败后后续阶段显示未执行', async function testLintFailureMarksLaterStagesNotRun(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, exitCode: 1, stdout: f_LINT_FAIL, lint: { exitCode: 1, stdout: f_LINT_FAIL } }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupStackCommands({ fs, calls, exitCode: 1, stdout: f_LINT_FAIL, lint: { exitCode: 1, stdout: f_LINT_FAIL } }); } });
   // 基线：无运行记录
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   // 输入：任务行点「立即运行」
@@ -405,7 +418,7 @@ test('SC-03 lint失败后后续阶段显示未执行', async function testLintFa
   assert.equal(f_stage(f, 'test')?.startedAt ?? null, null, '未执行的全量测试不应有开始时间');
   assert.equal(f_stage(f, 'rerun')?.status, 'not-run', 'lint 失败时不重跑');
   assert.equal(f_stage(f, 'summary')?.status, 'failed', '汇总结果应与运行结果一致记失败');
-  assert.deepEqual(calls, [['run', 'lint']], 'lint 失败时只执行 lint 一段，测试不启动（REQ-20261209-001 两段编排）');
+  assert.deepEqual(calls, [['eslint', '.']], 'lint 失败时只执行 lint 一段，测试不启动（REQ-20261209-001 两段编排）');
   // 预期 2：全局弹窗的阶段列表——失败 / 未执行 / 未执行 / 失败，没有等待中与进行中
   await f_openGlobal(f);
   const view = await f_stageTexts(f_globalStages(f));
@@ -431,8 +444,8 @@ test('SC-04 人工终止时当前阶段记为已终止', async function testAbor
   await f_mockClock(t);
   const calls = [];
   const gate = [];
-  t.after(() => { for (const proc of gate.splice(0)) f_finishNpm(proc, f_TAP_OK); });
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
+  t.after(() => { for (const proc of gate.splice(0)) f_finishStack(proc, f_TAP_OK); });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupStackCommands({ fs, calls, gate }); } });
   // 基线：无运行记录
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   // 输入：任务行点「立即运行」，推进 65 秒并刷新
@@ -465,7 +478,7 @@ test('SC-04 人工终止时当前阶段记为已终止', async function testAbor
   assert.ok(after.lint.includes('已终止') && after.lint.includes('1 分 05 秒') && !after.lint.includes('已用'), `终止后静态检查行应显示已终止与 1 分 05 秒：${after.lint}`);
   assert.ok(!after.whole.includes('进行中') && !after.whole.includes('已用'), `终止后不应再有进行中与已用：${after.whole}`);
   // 输入：释放挂起的 npm 进程——迟到的成功结果到达；一次接口往返确保迟到回调已处理完
-  f_finishNpm(gate.shift(), `${f_TEST_BANNER}${f_TAP_OK}`);
+  f_finishStack(gate.shift(), `${f_TEST_BANNER}${f_TAP_OK}`);
   await f.environment.http.request('GET', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
   // 预期 4：迟到的结果不改写终止后的阶段记录
   assert.equal(f_runs(f)[0]?.status, 'aborted', '迟到的结果不得改写已人工终止的运行状态');
@@ -492,7 +505,7 @@ test('SC-11 重跑后通过时失败重跑记重跑后通过', async function te
   const file = '/mock/project/scripts/tests/stage-c.test.mjs';
   const name = 'SC-11 偶发失败用例';
   const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) {
-    f_setupNpm({ fs, calls, exitCode: 1, stdout: ['TAP version 13', 'ok 1 - SC-11 通过用例', ...f_failBlock(name, '偶发失败', file), '# tests 2', '# pass 1', '# fail 1', ''].join('\n') });
+    f_setupStackCommands({ fs, calls, exitCode: 1, stdout: ['TAP version 13', 'ok 1 - SC-11 通过用例', ...f_failBlock(name, '偶发失败', file), '# tests 2', '# pass 1', '# fail 1', ''].join('\n') });
     rerun = f_setupRerunGates(t); // setup 晚于卷装配：node 命令此时才在命令登记表里
   } });
   // 基线：无运行记录、无自动登记的 Bug
@@ -538,7 +551,7 @@ test('SC-11 重跑后通过时失败重跑记重跑后通过', async function te
 test('SC-12 lint 输出超上限非零退出时按两段编排确定性归因', async function testTruncatedLintFailureAttributedToLint(t) {
   await f_mockClock(t);
   const calls = [];
-  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, exitCode: 1, stdout: f_longLintOutput(), lint: { exitCode: 1, stdout: f_longLintOutput() } }); } });
+  const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupStackCommands({ fs, calls, exitCode: 1, stdout: f_longLintOutput(), lint: { exitCode: 1, stdout: f_longLintOutput() } }); } });
   // 基线：无运行记录
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   // 输入：任务行点「立即运行」
@@ -574,14 +587,16 @@ test('SC-12 lint 输出超上限非零退出时按两段编排确定性归因', 
 //（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
 //（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
 function f_assertTwoSegmentCalls(calls, message) {
-  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
-  const expectedPairs = [];
-  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
-  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
-  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
-    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
-    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
-    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
-    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：静态检查与覆盖率测试成对）`);
+  const expectedCommands = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedCommands.push(['eslint'], ['node']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 1)), expectedCommands, message);
+  for (const testArgv of calls.filter((argv) => argv[0] === 'node')) {
+    assert.deepEqual(testArgv.slice(1, 3), ['--test', '--experimental-test-coverage'], '覆盖率段为栈目录命令（node --test --experimental-test-coverage，REQ-20261218-006 SPEC-03）');
+    assert.match(String(testArgv[3]), /^--test-coverage-exclude=/, '栈命令自带覆盖率统计范围排除旗标（REQ-20261218-006 SPEC-03）');
+    const sidecar = testArgv.slice(-4);
+    assert.deepEqual(sidecar.slice(0, 2), ['--test-reporter=tap', '--test-reporter-destination=stdout'], 'sidecar 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(sidecar[2]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(sidecar[3]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
   }
 }

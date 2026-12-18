@@ -24,28 +24,41 @@ const f_exists = (f, p) => f.environment.fs.exists(p);
 const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);
 const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.startsWith('BUG-')).sort();
 
-// npm 用户命令替身：按调用序号返回受控输出与退出码，stdout 经 proc.stdout.write 交付（命令边界
-// 替身，不替换解析/归属/提 Bug 逻辑）
-function f_setupNpm(options) {
+// 栈命令替身（REQ-20261218-006 SPEC-03 两段命令形态）：eslint 替身回应静态检查段（清单声明的
+// lint 脚本步骤），node 替身回应覆盖率测试段（栈目录覆盖率命令）；gate 非空时挂起进程不退出，
+// 由用例分段写入输出后释放（两段按到达序共用一份 gate）。calls 记录每次 [命令, ...argv] 供命令断言。
+function f_setupStackCommands(options) {
+  let f_nodeSeq = 0;
+  // 内置 node 实现（REQ-20261218-006：node 替身只拦覆盖率测试段形态；CLI 经 node 直拉
+  //（spawn node <…>/atb.mjs …）回落内置实现真实执行，不进替身）
+  const f_builtinNode = mgr.command('node').t_impl?.() ?? null;
   let seq = 0;
   options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
-  mgr.t_defineUserCommand('npm', {
-    i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
+    mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: options.lint?.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      seq += 1;
-      options.calls?.push([...argv]);
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省通过、无输出
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
-      const code = typeof options.exitCode === 'function' ? options.exitCode(seq) : options.exitCode;
-      const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
-      if (text) proc.stdout.write(text);
-      proc.emit('exit', code, null);
-      proc.emit('close', code, null);
+      options.calls?.push(['eslint', ...argv]);
+      if (options.spawnError) { queueMicrotask(() => proc.emit('error', options.spawnError)); return; } // 启动失败模拟（REQ-20261208-006：延后一个微任务派发 error 事件）
+      const lint = options.lint ?? {};
+      if (lint.stdout) proc.stdout.write(lint.stdout);
+      proc.emit('exit', lint.exitCode ?? 0, null); // 静态检查段即时通过（原语义：闸门只挂覆盖率测试段）
+      proc.emit('close', lint.exitCode ?? 0, null);
+    },
+  });
+  mgr.t_defineUserCommand('node', {
+    i_runSync: () => ({ status: options.test?.exitCode ?? options.exitCode ?? 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      if (f_builtinNode && String(argv[0] ?? '').endsWith('atb.mjs')) return f_builtinNode.i_run(argv, ctx, proc); // CLI 直拉回落内置 node
+      options.calls?.push(['node', ...argv]);
+      if (options.spawnError) { queueMicrotask(() => proc.emit('error', options.spawnError)); return; } // 启动失败模拟（REQ-20261208-006：延后一个微任务派发 error 事件）
+      f_nodeSeq += 1; // 覆盖率测试段到达序（函数型 stdout / exitCode 的入参）
+      const f_unwrap = (v) => (typeof v === 'function' ? v(f_nodeSeq) : v);
+      const conf = options.test ?? {};
+      const out = f_unwrap(conf.stdout ?? options.stdout);
+      if (out) proc.stdout.write(out);
+      if (options.gateTest ?? options.gate) { (options.gateTest ?? options.gate).push(proc); return; }
+      proc.emit('exit', f_unwrap(conf.exitCode ?? options.exitCode) ?? 0, null);
+      proc.emit('close', f_unwrap(conf.exitCode ?? options.exitCode) ?? 0, null);
     },
   });
 }
@@ -54,7 +67,7 @@ function f_setupNpm(options) {
 function f_setupRerun(t, calls, response) {
   const node = mgr.command('node');
   node.t_onRun(call => {
-    if (!call.argv.includes('--test')) return undefined;
+    if (!call.argv.includes('--test') || call.argv.includes('--experimental-test-coverage')) return undefined; // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）不进重跑闸门，交回命令替身
     calls.push([...call.argv]);
     return response(calls.length);
   });
@@ -131,7 +144,7 @@ test('SC-CR-04 失败归属排除并自动提Bug', async function test_SC_CR_04_
   const reruns = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(3, { id: 'REQ-20261101-003', title: '单号归属条目', status: 'planned' })],
-    setup({ fs }) { f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_MIX }); f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_tapRound(f_MSG_1), stderr: '' })); }, // setup 晚于卷装配：命令替身落内存卷
+    setup({ fs }) { f_setupStackCommands({ fs, exitCode: 1, stdout: f_TAP_MIX }); f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_tapRound(f_MSG_1), stderr: '' })); }, // setup 晚于卷装配：命令替身落内存卷
   }));
   assert.equal(f_bugDirs(f).length, 0, '触发前无任何 Bug');
   const created = await f_createTask(f);
@@ -192,7 +205,7 @@ test('SC-CR-05 lint失败测试未运行并提Bug', async function test_SC_CR_05
   const calls = [];
   const reruns = [];
   const f = await i_openBoard(t, {
-    setup({ fs }) { f_setupNpm({ fs, exitCode: 1, stdout: f_LINT_FAIL, lint: { exitCode: 1, stdout: f_LINT_FAIL }, calls }); f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_LINT_FAIL, stderr: '' })); },
+    setup({ fs }) { f_setupStackCommands({ fs, exitCode: 1, stdout: f_LINT_FAIL, lint: { exitCode: 1, stdout: f_LINT_FAIL }, calls }); f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_LINT_FAIL, stderr: '' })); },
   });
   assert.equal(f_bugDirs(f).length, 0, '触发前无任何 Bug');
   const created = await f_createTask(f);
@@ -205,7 +218,7 @@ test('SC-CR-05 lint失败测试未运行并提Bug', async function test_SC_CR_05
   assert.equal(run.status, 'failed', `lint 失败应按失败处理：${JSON.stringify(run).slice(0, 300)}`);
   assert.equal(run.rerun.rounds, 0, 'lint 失败不重跑');
   assert.equal(reruns.length, 0, 'lint 失败不得启动 node --test 重跑');
-  assert.deepEqual(calls, [['run', 'lint']], 'lint 失败只调用一次 npm run lint，测试段不启动（REQ-20261209-001 修订）');
+  assert.deepEqual(calls, [['eslint', '.']], 'lint 失败只调用一次 npm run lint，测试段不启动（REQ-20261209-001 修订）');
   assert.equal(run.lint.ok, false, 'lint 段应标记失败');
   assert.match(String(run.lint.error || ''), /no-unused-vars/, 'lint 错误原因应入账');
   assert.equal(run.test.ran, false, 'lint 失败时测试未运行');
@@ -230,12 +243,13 @@ test('SC-CR-06 同一用例再次失败追加不重复提单', async function te
   const reruns = [];
   const f = await i_openBoard(t, {
     setup({ fs }) {
-      f_setupRerun(t, reruns, seq => ({ status: 1, stdout: f_tapRound(seq <= 2 ? f_MSG_1 : f_MSG_2), stderr: '' }));
-      f_setupNpm({
+      f_setupStackCommands({
         fs,
         exitCode: 1,
         stdout: (seq) => f_tapRound(seq === 1 ? f_MSG_1 : f_MSG_2),
-      });
+      })
+      f_setupRerun(t, reruns, seq => ({ status: 1, stdout: f_tapRound(seq <= 2 ? f_MSG_1 : f_MSG_2), stderr: '' })); // 先注册栈命令替身，再注册重跑钩子（REQ-20261218-006 SPEC-03：node 命令由栈替身定义，重跑钩子须晚于其注册）
+;
     },
   });
   assert.equal(f_bugDirs(f).length, 0, '触发前无任何 Bug');
@@ -272,7 +286,7 @@ test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_
   const reruns = [];
   const calls = [];
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1), calls });
+    f_setupStackCommands({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1), calls });
     f_setupRerun(t, reruns, () => ({ status: 0, stdout: 'TAP version 13\nok 1 - SC-B-01 无主失败用例\n# tests 1\n# pass 1\n# fail 0\n', stderr: '' }));
   } });
   assert.equal(f_bugDirs(f).length, 0, '运行前没有 Bug');
@@ -304,7 +318,7 @@ test('SC-CR-09 重跑两次仍失败才算失败', async function test_SC_CR_09_
   await f_mockClock(t);
   const reruns = [];
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1) });
+    f_setupStackCommands({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1) });
     f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_tapRound(f_MSG_2), stderr: '' }));
   } });
   const created = await f_createTask(f);
@@ -328,7 +342,7 @@ test('SC-CR-10 预期红灯不重跑', async function test_SC_CR_10_预期红灯
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(3, { id: 'REQ-20261101-003', status: 'planned' })],
     setup({ fs }) {
-      f_setupNpm({ fs, exitCode: 1, stdout: f_TAP_MIX });
+      f_setupStackCommands({ fs, exitCode: 1, stdout: f_TAP_MIX });
       f_setupRerun(t, reruns, () => ({ status: 1, stdout: f_tapRound(f_MSG_1), stderr: '' }));
     },
   }));
@@ -355,7 +369,7 @@ test('SC-CR-12 失败用例全是预期红灯时算通过', async function test_
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(3, { id: 'REQ-20261101-003', status: 'planned' })],
     setup({ fs }) {
-      f_setupNpm({ fs, exitCode: 1, stdout: tap });
+      f_setupStackCommands({ fs, exitCode: 1, stdout: tap });
       f_setupRerun(t, reruns, () => ({ status: 1, stdout: tap, stderr: '' }));
     },
   }));
@@ -416,7 +430,7 @@ test('SC-CR-13 同文件已转通过的用例不进入第二轮', async function
     '# tests 1', '# pass 0', '# fail 1', '',
   ].join('\n');
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 1, stdout: initial, calls });
+    f_setupStackCommands({ fs, exitCode: 1, stdout: initial, calls });
     f_setupRerun(t, reruns, round => ({ status: 1, stdout: round === 1 ? firstRerun : finalRerun, stderr: '' }));
   } });
   assert.deepEqual(f_runs(f), [], '触发前没有运行记录');
@@ -456,7 +470,7 @@ test('SC-CR-14 重跑命令退出却未返回用例结果', async function testR
   await f_mockClock(t);
   const reruns = [];
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1) });
+    f_setupStackCommands({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1) });
     f_setupRerun(t, reruns, () => ({ status: 1, stdout: '', stderr: 'node: 测试环境初始化失败' }));
   } });
   assert.deepEqual(f_runs(f), [], '触发前没有运行记录');
@@ -493,7 +507,7 @@ test('SC-CR-15 重跑期间终止后丢弃迟到结果', async function testAbor
   const failed = { status: 1, stdout: f_tapRound(f_MSG_2), stderr: '' };
   t.after(() => gate.resolve(failed));
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1) });
+    f_setupStackCommands({ fs, exitCode: 1, stdout: f_tapRound(f_MSG_1) });
     f_setupRerun(t, reruns, round => round === 1 ? gate.promise : failed);
   } });
   const created = await f_createTask(f);
@@ -525,14 +539,16 @@ test('SC-CR-15 重跑期间终止后丢弃迟到结果', async function testAbor
 //（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
 //（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
 function f_assertTwoSegmentCalls(calls, message) {
-  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
-  const expectedPairs = [];
-  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
-  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
-  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
-    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
-    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
-    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
-    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：静态检查与覆盖率测试成对）`);
+  const expectedCommands = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedCommands.push(['eslint'], ['node']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 1)), expectedCommands, message);
+  for (const testArgv of calls.filter((argv) => argv[0] === 'node')) {
+    assert.deepEqual(testArgv.slice(1, 3), ['--test', '--experimental-test-coverage'], '覆盖率段为栈目录命令（node --test --experimental-test-coverage，REQ-20261218-006 SPEC-03）');
+    assert.match(String(testArgv[3]), /^--test-coverage-exclude=/, '栈命令自带覆盖率统计范围排除旗标（REQ-20261218-006 SPEC-03）');
+    const sidecar = testArgv.slice(-4);
+    assert.deepEqual(sidecar.slice(0, 2), ['--test-reporter=tap', '--test-reporter-destination=stdout'], 'sidecar 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(sidecar[2]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(sidecar[3]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
   }
 }

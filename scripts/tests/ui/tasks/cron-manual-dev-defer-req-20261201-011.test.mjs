@@ -27,23 +27,40 @@ const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
 const f_exists = (f, p) => f.environment.fs.exists(p);
 const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);
 
-// npm 用户命令替身：记录每次 argv；成功 TAP；本文件不需要挂起闸门（延后路径不执行 npm）。
-function f_setupNpm(options) {
+// 栈命令替身（REQ-20261218-006 SPEC-03 两段命令形态）：eslint 替身回应静态检查段（清单声明的
+// lint 脚本步骤），node 替身回应覆盖率测试段（栈目录覆盖率命令）；gate 非空时挂起进程不退出，
+// 由用例分段写入输出后释放（两段按到达序共用一份 gate）。calls 记录每次 [命令, ...argv] 供命令断言。
+function f_setupStackCommands(options) {
+  let f_nodeSeq = 0;
+  // 内置 node 实现（REQ-20261218-006：node 替身只拦覆盖率测试段形态；CLI 经 node 直拉
+  //（spawn node <…>/atb.mjs …）回落内置实现真实执行，不进替身）
+  const f_builtinNode = mgr.command('node').t_impl?.() ?? null;
     options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-mgr.t_defineUserCommand('npm', {
-    i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
+  mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: options.lint?.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
-      options.calls.push([...argv]);
-      if (options.stdout) proc.stdout.write(options.stdout);
-      proc.emit('exit', options.exitCode ?? 0, null);
-      proc.emit('close', options.exitCode ?? 0, null);
+      options.calls?.push(['eslint', ...argv]);
+      if (options.spawnError) { queueMicrotask(() => proc.emit('error', options.spawnError)); return; } // 启动失败模拟（REQ-20261208-006：延后一个微任务派发 error 事件）
+      const lint = options.lint ?? {};
+      if (lint.stdout) proc.stdout.write(lint.stdout);
+      proc.emit('exit', lint.exitCode ?? 0, null); // 静态检查段即时通过（原语义：闸门只挂覆盖率测试段）
+      proc.emit('close', lint.exitCode ?? 0, null);
+    },
+  });
+  mgr.t_defineUserCommand('node', {
+    i_runSync: () => ({ status: options.test?.exitCode ?? options.exitCode ?? 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      if (f_builtinNode && String(argv[0] ?? '').endsWith('atb.mjs')) return f_builtinNode.i_run(argv, ctx, proc); // CLI 直拉回落内置 node
+      options.calls?.push(['node', ...argv]);
+      if (options.spawnError) { queueMicrotask(() => proc.emit('error', options.spawnError)); return; } // 启动失败模拟（REQ-20261208-006：延后一个微任务派发 error 事件）
+      f_nodeSeq += 1; // 覆盖率测试段到达序（函数型 stdout / exitCode 的入参）
+      const f_unwrap = (v) => (typeof v === 'function' ? v(f_nodeSeq) : v);
+      const conf = options.test ?? {};
+      const out = f_unwrap(conf.stdout ?? options.stdout);
+      if (out) proc.stdout.write(out);
+      if (options.gateTest ?? options.gate) { (options.gateTest ?? options.gate).push(proc); return; }
+      proc.emit('exit', f_unwrap(conf.exitCode ?? options.exitCode) ?? 0, null);
+      proc.emit('close', f_unwrap(conf.exitCode ?? options.exitCode) ?? 0, null);
     },
   });
 }
@@ -83,10 +100,11 @@ test('SC-MD-01 手工认领在途时到点延后并留痕', async function test_
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'accepted' })],
-    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupStackCommands({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
   }));
   // 输入：手工 /dev 认领（真实 CLI），条目进入开发中并持有认领锁
   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
+  console.log('CLAIM-DEBUG:', claim.code, JSON.stringify(String(claim.stdout).slice(0, 400)), JSON.stringify(String(claim.stderr).slice(0, 400)));
   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
   const state = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
   assert.equal(state.status, 'in-progress', '认领后条目应进入开发中');
@@ -128,9 +146,10 @@ test('SC-MD-06 手工认领在途时立即运行被拒', async function test_SC_
   const calls = [];
   const f = await i_openBoard(t, i_boardData({
     items: [i_item(1, { status: 'accepted' })],
-    setup({ fs }) { f_setupNpm({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
+    setup({ fs }) { f_setupStackCommands({ fs, exitCode: 0, stdout: f_TAP_OK, calls }); },
   }));
   const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'md-dev']);
+  console.log('CLAIM-DEBUG:', claim.code, JSON.stringify(String(claim.stdout).slice(0, 400)), JSON.stringify(String(claim.stderr).slice(0, 400)));
   assert.equal(claim.code, 0, `手工认领应成功：${claim.stdout} ${claim.stderr}`);
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '30 2 * * *', enabled: true });
   assert.ok([200, 201].includes(created.status), `创建定时任务接口应成功：HTTP ${created.status}`);

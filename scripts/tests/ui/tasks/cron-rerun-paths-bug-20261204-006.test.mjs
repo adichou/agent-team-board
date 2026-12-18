@@ -7,8 +7,14 @@
 // - 重跑阶段人工终止（EXPECT-01）：挂住的重跑进程被结束、首轮计数不被改写，迟到的超时定时不改写账本、
 //   不再起下一轮、不提 Bug；重复终止被拒；
 // - 全量阶段已输出通过汇总但尚未退出时人工终止（EXPECT-01 竞态）：不按通过落账、不提 Bug。
-// 环境边界经 litenvi-node：npm 用户命令替身返回受控 TAP（命令边界，不替换归属、重跑、落账逻辑）；重跑的
-// node --test 不打桩，交给内置虚拟测试运行器真实执行；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生），以每次重跑实际启动时刻为基准推进，无裸睡眠。 重跑目标文件放真实临时目录并经 sourceDirectories 排除出内存卷：用例先看标记文件在不在——在就通过， 不在就挂住不退出（保活定时器 + 永不 resolve），同一文件可按需呈现「转通过」或「挂住」。
+// 环境边界经 litenvi-node：栈命令替身按段分支回应（REQ-20261218-006 SPEC-03 修订接线——静态检查
+// 段为清单 lint 脚本步骤 eslint 形态，替身即时通过；覆盖率测试段为栈目录 node --test 形态，命令
+// 边界装配受控 TAP 与退出码，不替换归属、重跑、落账逻辑）；重跑的 node --test 不打桩，交给内置
+// 虚拟测试运行器真实执行（node 替身只在挂起形态按需登记，不遮蔽系统 node——重跑必须落到真实运行器）；
+// 时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时
+// 透传原生），以每次重跑实际启动时刻为基准推进，无裸睡眠。 重跑目标文件放真实临时目录并经
+// sourceDirectories 排除出内存卷：用例先看标记文件在不在——在就通过， 不在就挂住不退出
+//（保活定时器 + 永不 resolve），同一文件可按需呈现「转通过」或「挂住」。
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -75,23 +81,30 @@ const f_exists = (f, p) => f.environment.fs.exists(p);
 const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);
 const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.startsWith('BUG-')).sort();
 
-// 私有：npm 用户命令替身——首个参数为 test 时把控制权交给挂起钩子，否则返回给定文本与退出码
-function f_setupNpm({ fs, exitCode, stdout, hang }) {
-    fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-mgr.t_defineUserCommand('npm', {
-    i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
+// 私有：栈命令替身（REQ-20261218-006 SPEC-03 两段命令形态）——eslint 替身回应静态检查段（清单
+// 声明的 lint 脚本步骤，缺省即时通过）；覆盖率测试段由 f_openRerunBoard 的 node 命令钩子装配受控
+// 回包。hang 形态（QA04 挂起全量段）例外：登记用户级 node 替身承接钩子回落——部分输出后挂住不
+// 退出，等人工终止按进程组结束；该形态不进重跑（终止在重跑之前），不遮蔽重跑真实执行。
+function f_setupStackCommands({ fs, exitCode, stdout, hang }) {
+  fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // 清单声明脚本：生产侧不读脚本名，lint 步骤取自栈 lint 方法
+  mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
-        proc.emit('exit', 0, null);
-        proc.emit('close', 0, null);
-        return;
-      }
-      if (hang) { hang(proc); return; }
-      if (stdout) proc.stdout.write(stdout);
-      proc.emit('exit', exitCode, null);
-      proc.emit('close', exitCode, null);
+      proc.emit('exit', 0, null); // 静态检查段缺省即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+      proc.emit('close', 0, null);
     },
   });
+  if (hang) {
+    mgr.t_defineUserCommand('node', {
+      i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
+      i_run(argv, ctx, proc) {
+        if (hang) { hang(proc); return; }
+        if (stdout) proc.stdout.write(stdout);
+        proc.emit('exit', exitCode, null);
+        proc.emit('close', exitCode, null);
+      },
+    });
+  }
 }
 
 async function f_mockClock(t) {
@@ -107,7 +120,9 @@ async function f_serverRoundTrip(f) {
 }
 
 // 私有：装配看板并记下每次重跑的启动参数、启动时刻（时限的实际起点）与结束次数；onSpawn 可在该次
-// 重跑启动前调整环境（例如写入标记文件让用例转通过）
+// 重跑启动前调整环境（例如写入标记文件让用例转通过）。覆盖率测试段（栈命令）在此装配受控回包；
+// 挂起形态（QA04）回落到 f_setupStackCommands 登记的用户级 node 替身（部分输出后挂住）。重跑的
+// node --test 不打桩：无用户级 node 遮蔽时 runBuiltin 即系统内置虚拟测试运行器的真实执行。
 async function f_openRerunBoard(t, { npm, onSpawn = null }) {
   const reruns = [];
   const rerunStarts = [];
@@ -115,10 +130,14 @@ async function f_openRerunBoard(t, { npm, onSpawn = null }) {
   const f = await i_openBoard(t, {
     sourceDirectories: [f_CASE_DIR],
     setup({ fs }) {
-      f_setupNpm({ ...npm, fs });
+      f_setupStackCommands({ ...npm, fs });
       const node = mgr.command('node');
       node.t_onRun((call, runBuiltin) => {
-        if (!call.argv.includes('--test')) return undefined;
+        if (call.argv.includes('--experimental-test-coverage')) { // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）：不进重跑闸门
+          if (npm.hang) return undefined; // 挂起形态：回落用户级 node 替身（部分输出后挂住，等终止）
+          return { status: npm.exitCode ?? 1, stdout: npm.stdout || '', stderr: '' }; // 受控回包（首轮 TAP）
+        }
+        if (!call.argv.includes('--test')) return undefined; // 其余 node 调用：回落真实实现
         reruns.push([...call.argv]);
         rerunStarts.push(liteTimer.now());
         if (onSpawn) onSpawn(reruns.length);
@@ -159,7 +178,8 @@ async function f_abort(f, taskId) {
 
 /**
  * 场景：首轮有一条失败用例，重跑该文件时用例在时限内通过——超时机制不应影响正常偏慢的重跑。
- * 输入：【文件】重跑目标文件在重跑启动前已能看到转通过标记；【命令】npm 替身退出码 1、一条失败 TAP；
+ * 输入：【文件】重跑目标文件在重跑启动前已能看到转通过标记；【命令】栈命令替身——静态检查段即时
+ * 通过，覆盖率测试段退出码 1、一条失败 TAP（REQ-20261218-006 SPEC-03 修订接线）；
  * 【时钟】重跑自然结束后，再推进到该次重跑起点 + 时限 + 1 分钟。
  * 预期：重跑一轮即转通过，账本 ok、保留失败为空、不出现「重跑未取得结果」，自动登记 1 条转通过
  * Bug 且运行记录关联该单（BUG-20261216-006 随 REQ-20261215-001 修订）；越过时限后账本不再变化、
@@ -204,8 +224,9 @@ test('SC-BUG6-QA01 重跑在时限内转通过后越过时限不再终止或改�
 
 /**
  * 场景：第一轮重跑挂住超时（未取得结果），第二轮重跑在时限内转通过。
- * 输入：【文件】重跑目标文件第一轮看不到标记（挂住），第二轮启动前标记写入（转通过）；【命令】npm 替身
- * 退出码 1、一条失败 TAP；【时钟】以每次重跑实际启动时刻为基准，第一轮推进到时限，第二轮完成后越过时限。
+ * 输入：【文件】重跑目标文件第一轮看不到标记（挂住），第二轮启动前标记写入（转通过）；【命令】栈命令
+ * 替身——静态检查段即时通过，覆盖率测试段退出码 1、一条失败 TAP；【时钟】以每次重跑实际启动时刻为基准，
+ * 第一轮推进到时限，第二轮完成后越过时限。
  * 预期：第一轮挂住的进程到时限被结束、摘要记第一轮未取得结果；第二轮转通过；整轮 ok、无保留失败，
  * 自动登记 1 条转通过 Bug 且运行记录关联该单（BUG-20261216-006 随 REQ-20261215-001 修订）；
  * 摘要不写第二轮未取得结果，也不写成已人工终止。
@@ -261,7 +282,8 @@ test('SC-BUG6-QA02 首轮重跑超时后第二轮在时限内转通过', async f
 
 /**
  * 场景：失败重跑阶段用例挂住，用户在任务页点「终止」，之后重跑的时限才到——迟到的超时不得改写账本。
- * 输入：【文件】重跑目标文件挂住；【命令】npm 替身退出码 1、一条失败 TAP；【界面/API】没有运行时先调
+ * 输入：【文件】重跑目标文件挂住；【命令】栈命令替身——静态检查段即时通过，覆盖率测试段退出码 1、
+ * 一条失败 TAP；【界面/API】没有运行时先调
  * 终止（应被拒），触发运行并进入挂住的重跑后调终止，再连续重复终止；【时钟】终止后推进到重跑时限之后。
  * 预期：没有运行时终止返回 409 且不产生账本；终止后挂住的重跑进程被结束，账本 aborted、摘要已人工终止、
  * 首轮计数保持原值、重跑阶段记已终止；越过时限后账本不变、不起第二轮、不提 Bug；重复终止返回 409。
@@ -314,8 +336,9 @@ test('SC-BUG6-QA03 重跑阶段人工终止后迟到的超时不改写账本', a
 });
 
 /**
- * 场景：全量测试已经输出通过汇总、进程还没退出，此刻用户点「终止」——不得按通过落账。
- * 输入：【命令】npm 替身写出全量通过的 TAP 后挂起不退出；【界面/API】触发运行、等输出落定后调终止。
+ * 场景：覆盖率测试段已经输出通过汇总、进程还没退出，此刻用户点「终止」——不得按通过落账。
+ * 输入：【命令】栈命令替身（用户级 node，挂起形态）写出全量通过的 TAP 后挂起不退出；【界面/API】
+ * 触发运行、等输出落定后调终止。
  * 预期：账本 aborted、摘要已人工终止、不写用例通过数、不提 Bug。
  * 单号：BUG-20261204-006（EXPECT-01 验收条件 2）
  */

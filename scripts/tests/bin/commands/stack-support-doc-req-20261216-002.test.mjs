@@ -130,18 +130,19 @@ test('SC-04 指南单独讲覆盖率运行', function testStackSupportExplainsCo
   // 输入：包内技术栈接入指南正文。
   const { doc } = f_pack(t);
 
-  // 预期 1：现状只有 Node 一种实现与各环节。
+  // 预期 1：壳与栈分离的现状与各环节（REQ-20261218-006 SPEC-04：i_runCoverage 为壳，
+  // 运行命令与覆盖率表提取经语言路由栈对象取用）。
   assert.match(doc, /case-coverage\.mjs[\s\S]{0,200}i_runCoverage/, '覆盖率一节应点名 case-coverage.mjs 的 i_runCoverage');
   for (const step of ['运行范围', '执行命令', '用例统计', '覆盖率表', '新增行计算']) {
     assert.ok(doc.includes(step), `覆盖率一节应覆盖环节「${step}」`);
   }
 
-  // 预期 2：只有非 JS 引用条目的报错与证据一侧语言中立。
-  assert.match(doc, /没有 code-ref-js 引用，无法确定覆盖率运行范围/, '覆盖率一节应写明无 JS 引用条目的报错原文');
+  // 预期 2：全部语言围栏的报错原文与证据一侧语言中立（REQ-20261218-006 SPEC-02）。
+  assert.match(doc, /没有 code-ref-js \/ code-ref-ts \/ code-ref-swift 引用，无法确定覆盖率运行范围/, '覆盖率一节应写明无引用条目的报错原文');
   assert.match(doc, /testing-evidence\.mjs[\s\S]{0,200}语言中立/, '覆盖率一节应写明 testing-evidence.mjs 证据一侧语言中立');
 
-  // 预期 3：定时覆盖率要求 npm 脚本与默认命令。
-  assert.match(doc, /lint[\s\S]{0,40}test:coverage[\s\S]{0,200}自动提 Bug/, '覆盖率一节应写明定时任务缺 npm 脚本判失败并自动提 Bug');
+  // 预期 3：定时覆盖率两段命令取栈对象，缺 npm 脚本不再判失败提 Bug（REQ-20261218-006 SPEC-03 / SPEC-07）。
+  assert.match(doc, /lint[\s\S]{0,40}coverageRun[\s\S]{0,200}不适用/, '覆盖率一节应写明定时任务两段命令取栈对象、无法识别栈记不适用');
 
   // 预期 4：接入新语言的五步。
   for (const key of ['选行覆盖数据来源', '拆壳与适配器', '运行范围读全部语言围栏', '注释掩码按语言参数化', '如实标注边界']) {
@@ -363,7 +364,7 @@ test('SC-12 指南引用的源码路径与函数名真实存在', function testS
     // REQ-20261218-009：MEIT_STACKS 白名单随 MEIT 废弃删除，指南改由技术栈自动识别承接，
     // 不再抽核该符号（MEIT 不出现的反向断言见 ui/setting/meit-retire-req-20261218-009.test.mjs）。
     ['scripts/lib/case-coverage.mjs', 'i_runCoverage'],
-    ['scripts/lib/case-coverage.mjs', 'f_coverageTableOf'],
+    ['scripts/lib/stack-support/js/lintest-info.mjs', 'i_extractCoverageTable'],
     ['scripts/lib/refine-spec-mapping.mjs', 'CODE_REF_FENCE_RE'],
   ];
   for (const [file, symbol] of symbolChecks) {
