@@ -576,7 +576,9 @@ async function f_main() {
       }
       return;
     }
-    const result = i_retryWorktreeCleanup({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, atCurrent });
+    // BUG-20261218-013 把收口锁改为异步后本调用返回 Promise：必须 await 拿到真实结果对象，
+    // 否则恒报成功、退出码恒 0、确认闭环不触发，action 抛错还会以未处理拒绝崩溃（BUG-20261218-018）。
+    const result = await i_retryWorktreeCleanup({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, atCurrent });
     if (result.verifiedCloseout && !result.reason) i_resolveConfirmAfterMerge(dataDir, id, { commits: result.commits });
     if (jsonOut) console.log(JSON.stringify(result));
     else {
