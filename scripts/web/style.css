@@ -820,6 +820,11 @@ span.state { color: var(--sc); font-weight: 650; }
 /* REQ-20261124-007 基本信息「AI 开发前的用例执行情况」：网格底部只读整行，窄栏自动换行 */
 .meta-grid .analysis-test-row { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 10px; }
 .meta-grid .analysis-test-row .analysis-test-extra { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+/* REQ-20261218-012 基本信息「工作区状态」整行：状态词徽标 + 原因全文 + 路径行；徽标复用卡片
+   标注的 .flag 变体不新增配色，原因原样换行不截断，路径沿用 .wt-path-row / .wt-path 既有样式 */
+.meta-grid .wt-status-row { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 10px; }
+.meta-grid .wt-status-row .wt-status-detail { font-size: 12.5px; display: grid; gap: 4px; }
+.meta-grid .wt-status-row .wt-status-reason { overflow-wrap: anywhere; white-space: pre-wrap; }
 .notice {
   border-radius: 9px;
   padding: 9px 12px;

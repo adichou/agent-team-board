@@ -1717,6 +1717,11 @@ export function i_getItemDetail(dataDir, id) {
   // BUG-20261130-003：详情首屏不得内联同步 Git（收口待复验的检出核对曾把详情与无关请求一并拖住）——
   // 跳过核对，targetTipPending 标记待前端异步补齐（GET /api/item/<编号>/worktree）。
   detail.worktree = i_worktreeView(dataDir, id, { reverify: false });
+  // REQ-20261218-012：详情载荷与列表摘要（f_attachWorktreeSummaries）同一口径带上「交回分析
+  // 是否已被重新进计划处理过」的结论——基本信息「工作区状态」行据此决定交回原因是否随行显示，
+  // 与卡片标注同词同口径；沿用「前端渲染不读状态历史」的既有原则（BUG-20261212-001），判定
+  // 逻辑单一来源在 f_returnReplanned。只附加结论字段，工作区记录不改写，既有展示不受影响。
+  if (detail.worktree) detail.worktree.returnReplanned = f_returnReplanned(detail, i_readWorktree(dataDir, id));
   if (detail.worktree?.valid) {
     const worktreeDir = i_worktreeItemDirOf(i_projectRootOfBoard(dataDir), detail.worktree.path, dir);
     detail.worktree.docs = fs.existsSync(worktreeDir) ? i_orderedDocs(worktreeDir) : [];

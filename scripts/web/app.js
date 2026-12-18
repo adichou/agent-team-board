@@ -378,6 +378,36 @@ function f_wtCopyButtonHtml(where) {
   return `<button type="button" class="icon-btn wt-copy" ${marker} aria-label="复制完整路径" title="复制完整路径"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M2 11V2h9"/></svg></button>`;
 }
 
+// 私有：警示工作区状态判定（REQ-20261218-012）——停放 / 合回失败 / 清理待处理三类状态在基本
+// 信息用「工作区状态」整行取代「工作区」字段；在途 active（独立工作区）不属于警示状态，呈现
+// 保持现状；无工作区返回 null。
+function f_wtWarningState(it) {
+  const st = it.worktree?.state;
+  return (st === 'parked' || st === 'merge-failed' || st === 'cleanup-pending') ? st : null;
+}
+
+// 私有：基本信息的「工作区状态」整行（REQ-20261218-012）——卡片标注上的警示详情此前各有缺口
+//（受阻与合回失败原因只在悬停提示、清理待处理的路径在详情里完全不显示），本行把状态词、完整
+// 原因、完整路径收进一处，面板与卡片信息一致：
+//   - 状态词徽标复用卡片标注观感（停放 hold-flag 橙黄描边、合回失败与清理待处理 confirm-flag
+//     红底），文案同卡片；不携带 data-wt-flag 属性——那是卡片标注点击打开详情的语义；
+//   - 原因显示工作区记录的完整全文，卡片上的缩写摘要与视觉截断不带入；重新进计划处理过的
+//     交回停放按卡片口径不带原因（returnReplanned，BUG-20261212-001 同一判定）；无原因时不
+//     渲染原因栏、不留空行；
+//   - 路径等宽可选中并带「复制完整路径」入口（沿用 data-copy-wt 既有绑定）；详情只来自工作区
+//     记录，目录失效仍显示；路径缺失时不渲染路径行、不留空行。
+// 顶部提示条（f_wtNoticeHtml）与卡片标注（f_wtFlagHtml）的既有展示不改。
+function f_wtStatusRowHtml(it) {
+  const st = f_wtWarningState(it);
+  if (!st) return '';
+  const w = it.worktree;
+  const word = st === 'parked' ? '已停放' : (st === 'merge-failed' ? '合回失败' : '已合回，清理待处理');
+  const flagCls = st === 'parked' ? 'hold-flag' : 'confirm-flag';
+  const reason = (st === 'parked' && w.returnReplanned === true) ? '' : String(w.reason || '');
+  const wtPath = String(w.path || '');
+  return `<div class="wt-status-row" data-wt-status><label>工作区状态</label><div class="wt-status-detail"><span class="flag ${flagCls}">${word}</span>${reason ? `<div class="wt-status-reason" data-wt-status-reason>${f_esc(reason)}</div>` : ''}${wtPath ? `<div class="wt-path-row"><span class="wt-path mono" data-wt-path title="${f_esc(wtPath)}">${f_esc(wtPath)}</span>${f_wtCopyButtonHtml('info')}</div>` : ''}</div></div>`;
+}
+
 // BUG-20261130-003：工作区复验信息的异步补齐（详情首屏不再内联核对）。每条目在途去重；
 // 成功后把完整视图并入当前抽屉条目并重渲染（按钮按真实 targetTip 启停），失败降级为
 // 复验信息区提示（targetTipFailed），不阻塞详情与其余请求。
@@ -3431,6 +3461,9 @@ function f_renderDrawer() {
   // BUG-20261212-001：交回分析停放的提示条同样带完整路径，这类条目的路径固定在提示条展示。
   const wtInfoPath = f_wtUsablePath(it);
   const wtPathAtTop = f_wtDrawerState.id === it.id && (f_wtDrawerState.notice === 'active' || f_wtParkedNoticeApplies(it));
+  // REQ-20261218-012：警示工作区状态（停放 / 合回失败 / 清理待处理）的路径只在「工作区状态」
+  // 整行一处展示，「工作区」字段让位不渲染；在途独立工作区保持现状。
+  const wtStatusWarning = f_wtWarningState(it);
   f_applicationActions().app.normalizeDrawerTab(state.drawer.tab);
   const tab = state.drawer.tab;
   drawer.innerHTML = `
@@ -3458,12 +3491,13 @@ function f_renderDrawer() {
         <div><label>类型</label><span>${im.isRequirement ? '需求' : 'Bug'}</span></div>
         ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${f_esc(it.parent)}">${f_esc(it.parent)}</span></div>` : ''}
         <div><label>认领者</label><span>${f_esc(it.owner || '—')}</span></div>
-        ${wtInfoPath && !wtPathAtTop ? `<div><label>工作区</label><div class="wt-path-row"><span class="wt-path mono" data-wt-path title="${f_esc(wtInfoPath)}">${f_esc(wtInfoPath)}</span>${f_wtCopyButtonHtml('info')}</div></div>` : ''}
+        ${wtInfoPath && !wtPathAtTop && !wtStatusWarning ? `<div><label>工作区</label><div class="wt-path-row"><span class="wt-path mono" data-wt-path title="${f_esc(wtInfoPath)}">${f_esc(wtInfoPath)}</span>${f_wtCopyButtonHtml('info')}</div></div>` : ''}
         <div><label>创建</label><span>${f_fmtTime(it.createdAt)}</span></div>
         <div><label>更新</label><span>${f_fmtTime(it.updatedAt)}</span></div>
         ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.framework ? ` · ${it.lastReport.framework}` : ''}</span></div>` : ''}
         ${im.commitVisible // REQ-20260911-009：已上报条目同样展示提交状态；REQ-20261215-003：已合入条目照常保留（SPEC-12）
           ? `<div class="commit-status-cell-wide">${f_commitStatusToggleHtml(it)}</div>` : ''}
+        ${f_wtStatusRowHtml(it)} <!-- REQ-20261218-012：警示工作区状态的「工作区状态」整行（取代「工作区」字段），在途 / 无工作区不渲染 -->
         ${(im.isRequirement || it.analysisTestResult) // REQ-20261124-007：网格底部只读整行——需求恒显（无记录为空态），Bug 仅在有记录时显示
           ? `<div class="analysis-test-row"><label>AI 开发前的用例执行情况</label><span class="analysis-test-value${it.analysisTestResult ? '' : ' muted'}">${f_analysisTestResultHtml(it.analysisTestResult)}</span></div>` : ''}
       </section>

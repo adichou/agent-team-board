@@ -51,6 +51,9 @@ const EN = {
   "读取失败": "Failed to load",
   "工作区目录无效": "Invalid workspace folder",
   "独立工作区": "Separate workspace",
+  // REQ-20261218-012：基本信息「工作区状态」整行的标签；状态词复用下方既有词条
+  //（已停放 / 合回失败 / 已合回，清理待处理），原因与路径是用户数据不走翻译
+  "工作区状态": "Workspace status",
   "已停放": "Parked",
   // BUG-20261212-001：详情抽屉停放提示条的纯标题句（原因读不到时只显示它）；带原因的整句
   // 是数据插值，见 EN_DYNAMIC
