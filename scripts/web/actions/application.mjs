@@ -28,8 +28,7 @@ function f_createApplicationActions(ports) {
     markConnection, readSearchQuery, refreshReqDiscussions, renderSearchHits, setSearchLoading,
     renderNewProjBanner, renderConfirmArea, paintSettingsView, hideBoard,
     renderBetaBadge, // REQ-20261206-002：beta 徽标随健康结论增删（View 渲染，action 透传 health）
-    renderBetaTitle, // REQ-20261210-007：标签页标题 beta 字样随健康结论开合（View 渲染，action 透传 health）
-    renderProjectTitle, // REQ-20261216-010：标签页标题项目名段随当前项目补绘（View 渲染，action 透传当前项目）
+    renderProjectTitle, // BUG-20261217-016：标签页标题随当前项目重绘（View 渲染，健康结论不再影响标题）
     renderFeedbackEntry, // REQ-20261126-002：反馈入口随健康载荷显隐（View 渲染，action 透传 health）
     showScheduledReleaseReminder, // REQ-20261210-013：定时发布提醒提示框（View 自绘弹层）
   } = ports;
@@ -306,8 +305,7 @@ function f_createApplicationActions(ports) {
       projPanel,
       renderNewProjBanner,
       renderBetaBadge,
-      renderBetaTitle, // REQ-20261210-007：注册表重拉 / 项目切换同步标签页标题 beta 字样
-      renderProjectTitle, // REQ-20261216-010：boot 项目落定 / 移出进空态后按当前项目补绘标题项目名段
+      renderProjectTitle, // BUG-20261217-016：注册表重拉 / 项目切换 / boot 落定 / 移出进空态后按当前项目重绘页签标题
       renderFeedbackEntry, // REQ-20261126-002：注册表重拉 / 项目切换同步反馈入口显隐与目标条
       renderProjectSel,
       renderBoard,

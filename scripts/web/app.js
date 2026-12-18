@@ -117,8 +117,7 @@ function f_applicationActions() {
     setSearchLoading: (...args) => f_setSearchLoading(...args),
     renderNewProjBanner: (...args) => f_renderNewProjBanner(...args),
     renderBetaBadge: (...args) => f_renderBetaBadge(...args), // REQ-20261206-002：beta 徽标随健康结论增删
-    renderBetaTitle: (...args) => f_renderBetaTitle(...args), // REQ-20261210-007：标签页标题 beta 字样随健康结论开合
-    renderProjectTitle: (...args) => f_renderProjectTitle(...args), // REQ-20261216-010：标签页标题项目名段随当前项目补绘
+    renderProjectTitle: (...args) => f_renderProjectTitle(...args), // BUG-20261217-016：标签页标题随当前项目重绘（健康结论不再影响标题）
     renderFeedbackEntry: (...args) => f_renderFeedbackEntry(...args), // REQ-20261126-002：反馈入口随健康载荷显隐
     showScheduledReleaseReminder: (...args) => f_showScheduledReleaseReminder(...args), // REQ-20261210-013：定时发布提醒提示框
     renderConfirmArea: (...args) => f_renderConfirmArea(...args),
@@ -169,28 +168,20 @@ function f_renderBetaBadge(health) {
   if (badge) badge.remove();
 }
 
-// REQ-20261210-007 beta 标题字样：与健康徽标同一结论、同一通道（注册表重拉回调点）——
-// health.mode=beta 时标签页标题在基础标题后附加 beta 字样，default / 健康读取失败（health=null）
-// 回退无 beta 形态（模式未知不误标，与徽标移除同口径）。REQ-20261216-010：标题基础格式改为
-// 「ATB · 项目名」后，同一事件（detail.project）携带当前项目短名（与顶栏切换器同源，f_shortProject
-// 路径末段；未选中项目为 null，标题只有「ATB」）——注册表重拉（boot / 切换 / 面板操作）都会走到，
-// 绘制时 state.project 已就绪（切换链路先改 state.project 再重拉）。本文件不引用翻译机制
-// （REQ-20260911-005 W1c 解耦口径）：派发 atb:beta-mode 事件（同 atb:overlay-open 先例，事件名与
-// 消费方解耦），标题绘制在外置翻译层内与语言切换共用一条路径，语言覆写不洗掉字样；CustomEvent
-// 缺失（Node 测试环境导入）是显式预期分支：跳过派发，页面路径不受影响。
-function f_renderBetaTitle(health) {
-  if (typeof CustomEvent === 'undefined' || typeof window === 'undefined') return;
-  const project = state.project ? f_shortProject(state.project) : null;
-  window.dispatchEvent(new CustomEvent('atb:beta-mode', { detail: { beta: !!(health && health.mode === 'beta'), project } }));
-}
-
-// REQ-20261216-010 标题项目段补绘：当前项目变化但无注册表重拉随行的两条链路（boot 注册表重拉
-// 早于项目落定；移出最后一项进无项目空态）结束后按当前项目补一次标题重绘。只带项目段（detail
-// 不含 beta），翻译层不动 beta 字样开关——beta 结论仍以最近一次健康回包为准，模式未知不误标。
+// BUG-20261217-016 标题随当前项目重绘：标签页标题只显示当前项目名（REQ-20261216-010 的「ATB · 」
+// 前缀与 REQ-20261210-007 的「 beta」字样整体退出标题，健康结论不再影响标题——健康载荷只管页内
+// 徽标 renderBetaBadge 与反馈入口 renderFeedbackEntry）。在两类当前项目变化链路后按当前项目派发
+// atb:title-project 事件（同 atb:overlay-open 先例，事件名与消费方解耦，View 不引用翻译层）：
+// ① 注册表重拉回调点（boot / 切换 / 面板操作，绘制时 state.project 已就绪——切换链路先改
+// state.project 再重拉）；② 无注册表重拉随行的补绘链路（boot 注册表重拉早于项目落定，由 boot
+// 在项目落定后显式调用；移出最后一项进无项目空态）。detail.project 携带当前项目短名（与顶栏
+// 切换器同源，f_shortProject 路径末段；未选中项目为 null，标题回退固定全名「Agent Team Board」）。
+// 标题绘制在外置翻译层内与语言切换共用一条路径（REQ-20260911-005 W1c 解耦口径），语言覆写不洗掉
+// 项目名；CustomEvent 缺失（Node 测试环境导入）是显式预期分支：跳过派发，页面路径不受影响。
 function f_renderProjectTitle() {
   if (typeof CustomEvent === 'undefined' || typeof window === 'undefined') return;
   const project = state.project ? f_shortProject(state.project) : null;
-  window.dispatchEvent(new CustomEvent('atb:beta-mode', { detail: { project } }));
+  window.dispatchEvent(new CustomEvent('atb:title-project', { detail: { project } }));
 }
 
 /* ---------- REQ-20261126-002 默认模式反馈渠道：入口显隐、目标项目条三态、面板开合与提交 ---------- */

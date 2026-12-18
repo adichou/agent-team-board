@@ -3628,10 +3628,11 @@ const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'CODE', 'PRE']);
 
 let lang = 'zh';
 let langFrom = 'auto';
-// REQ-20261216-010：标签页标题项目名段（当前选中项目的短名，随当前项目同步，见 f_applyTitleProject）；
-// null = 尚未确定当前项目（启动首帧 / 暂无项目空态），标题只有「ATB」，不出现悬挂分隔符。
+// REQ-20261216-010：标签页标题项目名段（当前选中项目的短名，随当前项目同步，见 f_applyTitleProject）。
+// BUG-20261217-016：标题只显示当前项目名——null = 尚未确定当前项目（启动首帧 / 暂无项目空态 /
+// 项目读取失败），标题回退固定全名「Agent Team Board」；beta 字样随 REQ-20261210-007 机制整体
+// 退出标题，不再有 beta 开关状态（健康结论只管页内徽标，不影响标题）。
 let titleProject = null;
-let titleBetaActive = false; // REQ-20261210-007：标签页标题 beta 字样开关（随健康结论，见 f_applyTitleBeta）
 
 function f_storage() {
   try { return globalThis.localStorage || null; } catch { return null; }
@@ -3813,31 +3814,19 @@ function f_translateTree(root, skip) {
 }
 
 // ---------- 浏览器侧接线（Node 测试环境自动跳过） ----------
-// REQ-20261216-010：标签页标题绘制唯一路径——基础标题固定为「ATB」短名，已选中项目时接上
-// 「 · 项目名」段（项目名与 ATB 均不随界面语言翻译，语言无关），再按 beta 字样开关追加「 beta」。
-// 语言切换（paintLang）、健康结论同步（applyTitleBeta）与项目段同步（applyTitleProject）
-// 都经它绘制，任何一侧覆写都不会洗掉其他两侧刚写入的形态（语言切换不丢项目段与 beta 字样）。
+// BUG-20261217-016：标签页标题绘制唯一路径——标题只显示当前项目名（REQ-20261216-010 的
+// 「ATB · 」前缀与 REQ-20261210-007 的「 beta」字样整体退出）；未选中项目（启动首帧 / 暂无项目
+// 空态 / 项目读取失败）回退固定全名「Agent Team Board」（产品正式全名，不留空——空标题会让
+// 浏览器页签显示页面地址，难以辨认页面归属）。项目名与固定全名都不随界面语言翻译、不进词典：
+// 语言切换（paintLang）与项目段同步（applyTitleProject）都经它绘制，语言覆写不会洗掉项目名。
 function f_paintTitle() {
   if (typeof document === 'undefined') return;
-  const base = titleProject ? `ATB · ${titleProject}` : 'ATB';
-  document.title = titleBetaActive ? `${base} beta` : base;
+  document.title = titleProject || 'Agent Team Board';
 }
 
-// REQ-20261210-007：beta 模式标签页标题字样开关（健康重拉回调驱动，与健康徽标同一结论、同一通道）：
-// health.mode=beta 时标题呈「基础标题 beta」，default / 读取失败传 false 回退无 beta 形态
-// （模式未知不误标）。由 View 随健康结论派发 atb:beta-mode 事件驱动（f_init 接线，同
-// atb:overlay-open 先例——事件名与消费机制解耦，View 不引用翻译层）。幂等：同值不重绘；
-// 只改标题，不写存储、不改来源标记。
-function f_applyTitleBeta(active) {
-  const next = !!active;
-  if (titleBetaActive === next) return;
-  titleBetaActive = next;
-  f_paintTitle();
-}
-
-// REQ-20261216-010：标签页标题项目名段同步（View 随当前项目派发 atb:beta-mode 事件的
+// BUG-20261217-016：标签页标题项目名段同步（View 随当前项目派发 atb:title-project 事件的
 // detail.project 携带，短名已由 View 按顶栏切换器同源口径取路径末段）。幂等：同值不重绘；
-// null / 空值统一归 null（未选中项目标题只有「ATB」，无悬挂分隔符）。
+// null / 空值统一归 null（未选中项目标题回退固定全名「Agent Team Board」）。
 function f_applyTitleProject(project) {
   const next = project ? String(project) : null;
   if (titleProject === next) return;
@@ -3921,15 +3910,12 @@ function f_init() {
       const target = e.detail;
       if (target && target.nodeType === 1) f_translateTree(target);
     });
-    // REQ-20261210-007：View 随健康重拉结论派发 atb:beta-mode（detail.beta 布尔）——
-    // mode=beta 时标签页标题附加 beta 字样，default / 读取失败回退无 beta 形态（与徽标同口径）。
-    // REQ-20261216-010：同一事件的 detail.project 携带当前项目短名（View 已按路径末段取好，
-    // 缺省 / 空值归 null），标签页标题项目名段随之重绘（boot 项目落定后的补绘走同一通道）。
-    window.addEventListener('atb:beta-mode', (e) => {
-      // REQ-20261216-010 复测修订：仅当载荷显式携带 beta 键时才应用 beta 开关——
-      // 只带 project 的补绘载荷（f_renderProjectTitle）缺键不误判 beta=false，
-      // beta 字样仍只随最近一次健康回包开合（SPEC-04 / SPEC-05 口径）。
-      if (e.detail && 'beta' in e.detail) f_applyTitleBeta(!!e.detail.beta);
+    // BUG-20261217-016：View 随当前项目变化派发 atb:title-project（detail.project 携带当前项目
+    // 短名，View 已按路径末段取好，缺省 / 空值归 null），标签页标题随之重绘——注册表重拉回调点
+    // （boot / 切换 / 面板操作）与 boot 项目落定、移出进空态两条补绘链路都走本事件；健康结论
+    // 不再进事件载荷（beta 字样退出标题，REQ-20261210-007 的失败回退 / 恢复还原机制取消，
+    // 健康只管页内徽标 renderBetaBadge，不经本事件）。
+    window.addEventListener('atb:title-project', (e) => {
       f_applyTitleProject(e.detail ? e.detail.project : undefined);
     });
   }
