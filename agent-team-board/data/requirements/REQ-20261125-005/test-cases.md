@@ -162,7 +162,7 @@
   1. 认领退出 0，输出里有「工作区：」和路径；`worktree.path` 是非空字符串，`worktree.state` 是 `active`。
   2. 路径在看板目录之外（相对项目根以 `..` 开头），目录名是条目编号，目录确实存在。
   3. 在这个目录里 `git rev-parse --show-toplevel` 返回它自己（是本仓库的工作区）；`git rev-parse HEAD` 等于认领前的 dev 提交。
-  4. `<工作区>/node_modules` 是个链接，它的真实路径与 `<项目根>/node_modules` 相同。
+  4. 依赖链接建在工作区上一级（工作区存放根）：`<工作区上一级>/node_modules` 是个链接，真实路径与 `<项目根>/node_modules` 相同；工作区目录内没有 `node_modules`（BUG-20261212-011 修订：链接在工作区内会被 Git 当未跟踪文件收进分支、卡住合回）。
   5. 看板目录的 `git status --porcelain` 与认领前逐字相同。
 - 文件 / 方法：`scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs` · `testClaimCreatesSeparateWorktree`
 
