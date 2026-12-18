@@ -69,6 +69,17 @@ async function f_npmView(root, name, spec) {
 const f_npmConfigOf = (root) => { try { const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')); const registry = String(pkg?.publishConfig?.registry || '').trim(); return pkg.name && registry ? { name: String(pkg.name), version: String(pkg.version || ''), registry } : null; } catch (e) { console.warn(`npm 发布配置读取失败（按未配置处理）：${e.message}`); return null; } };
 // 内部：面向 state 接口的项目 npm 发布配置（前端据此显示上传能力）。
 export function i_npmPublishConfigOf(root) { const npm = f_npmConfigOf(root); return npm ? { configured: true, ...npm } : { configured: false }; }
+// BUG-20261219-004 内部：项目「有效上架目标」统一解析——npm 发布配置有效（package.json 配置
+// name + publishConfig.registry，REQ-20261127-003 口径）时有效目标恒为 npm，否则回落存量
+// releaseTargets 映射与缺省 none。这是设置页前端 displayTargetOf 锁定显示的服务端同口径：
+// 设置页查询接口与发布第⑬步共用本判定，未保存映射的 npm 项目不再分叉（查询不再返回 none /
+// 存量值，发布不再按「未配置上架目标」跳过）。只读判定，不写任何持久化映射——releaseTargets
+// 的写入仍只来自设置页显式保存；全局配置读取失败按缺省 none 处理（与既有 f_resolveTargetOf
+// 容错口径一致）。
+export function i_effectiveReleaseTargetOf(root) {
+  if (root && i_npmPublishConfigOf(root).configured === true) return 'npm';
+  try { return i_releaseTargetOf(i_readConfig(), path.basename(root || '')); } catch { return 'none'; }
+}
 // 私有：项目根 package.json / package-lock.json 读取。无清单返回 null；清单损坏抛错。
 const f_manifestFile = (root) => path.join(root, 'package.json');
 const f_lockFile = (root) => path.join(root, 'package-lock.json');
@@ -938,15 +949,18 @@ function f_autoCompleteVersionItems(dataDir, run, scope) {
   catch (e) { console.warn(`发布自动完成结果写回失败（不影响条目状态）：${e.message}`); }
   return results;
 }
-// REQ-20260929-004 上架目标解析：可注入 releaseTarget（测试用）；生产按全局配置按项目读取。
+// REQ-20260929-004 上架目标解析：可注入 releaseTarget（测试用）；生产按「有效上架目标」读取
+//（BUG-20261219-004：npm 发布配置有效时为 npm，否则回落存量映射与缺省 none——与设置页查询
+// 同口径，见 i_effectiveReleaseTargetOf）。
 const f_resolveTargetOf = (root, releaseTarget) => {
   if (releaseTarget != null) return releaseTarget === 'app-store' ? 'app-store' : releaseTarget === 'npm' ? 'npm' : 'none';
-  try { return i_releaseTargetOf(i_readConfig(), path.basename(root || '')); } catch { return 'none'; }
+  return i_effectiveReleaseTargetOf(root);
 };
 // 第⑬步：发布到上架目标（SPEC-21）：上传通道由栈目录 release-info.target() 选择（REQ-20261218-007，
-// JS / TS 为 npm）；npm 通道沿用既有判定——任务设置上架目标的跳过分支与 publishConfig.registry
-// 判定不变（App Store「按本地版本包完成」分支本单不动，分析轮人工作答 q2），未配置目标 / 未配置
-// npm 仓库按跳过展示；App Store 适配随对应项目另行验证，本仓库口径按本地版本包完成。
+// JS / TS 为 npm）；目标判定按「有效上架目标」（BUG-20261219-004：npm 发布配置有效即进入上传，
+// 未保存 releaseTargets 映射不再跳过——与设置页查询同口径；App Store「按本地版本包完成」分支
+// 不动，分析轮人工作答 q2），未配置 npm 的项目按存量映射与缺省行为跳过（EXPECT-03 口径不变），
+// 未配置 npm 仓库按跳过展示；App Store 适配随对应项目另行验证，本仓库口径按本地版本包完成。
 async function f_publishStep(dataDir, root, run, { retryNpm = false } = {}) {
   // SPEC-05 防御分支：流程开始前拦阻已确保 target() 在已实现通道集合内，这里兜住目标不在
   // 集合内的形态——发布不算完成，不显示为发布成功（内置 js / ts 的 target() 恒为 npm，不可达）。

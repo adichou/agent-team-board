@@ -8,7 +8,7 @@
 // REQ-20261210-009：上架目标增加 NPM；GET / POST 响应附带 npmPublishConfigured。
 import path from 'node:path';
 import { i_ascConfigured, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_resolveProductId, i_saveConfig, i_saveProductId, i_saveReleaseTarget, i_saveWebAuthTimeout } from './build-publish-store.mjs';
-import { i_cancel, i_create, i_npmPublishConfigOf, i_npmReconcile, i_npmReupload, i_openDirectory, i_otpStateOf, i_recover, i_start, i_startNpmWebAuth, i_verifyNpmOtp } from './build-publish.mjs';
+import { i_cancel, i_create, i_effectiveReleaseTargetOf, i_npmPublishConfigOf, i_npmReconcile, i_npmReupload, i_openDirectory, i_otpStateOf, i_recover, i_start, i_startNpmWebAuth, i_verifyNpmOtp } from './build-publish.mjs';
 // REQ-20260929-002：已发布写守卫迁至 build-store（确认动作直接写版本计划发布态）。
 import { i_assertUnpublished, i_readVersion } from './build-store.mjs';
 import { i_AtbError } from './core.mjs';
@@ -20,7 +20,11 @@ export async function i_buildPublishApi({ method, pathname, body = {}, root, dat
     const current = i_readConfig();
     // 附带项目 npm 发布配置是否就绪（package.json 的 name + publishConfig.registry）；设置页据此锁定 NPM。
     const npmConfigured = () => !!root && i_npmPublishConfigOf(root).configured === true;
-    if (method === 'GET') return { config: current, projectProductId: i_resolveProductId(current, path.basename(root || '')), projectReleaseTarget: i_releaseTargetOf(current, path.basename(root || '')), ascConfigured: i_ascConfigured(), npmPublishConfigured: npmConfigured() };
+    // BUG-20261219-004：GET 响应的 projectReleaseTarget 改按「有效上架目标」取值——npm 发布
+    // 配置有效时直接返回 npm（与前端 displayTargetOf 锁定显示同口径），未保存映射不再分叉为
+    // none；未配置 npm 的项目仍按存量映射与缺省 none。POST 响应不在本单范围（前端锁定态本就
+    // 不允许改选，保存行为不变）。查询只读，不产生任何 releaseTargets 写入。
+    if (method === 'GET') return { config: current, projectProductId: i_resolveProductId(current, path.basename(root || '')), projectReleaseTarget: i_effectiveReleaseTargetOf(root), ascConfigured: i_ascConfigured(), npmPublishConfigured: npmConfigured() };
     if (method === 'POST') {
       let next = current;
       if (body.homepageRepoRoot !== undefined) next = i_saveConfig(body.homepageRepoRoot);
