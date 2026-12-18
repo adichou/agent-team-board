@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261219-003 发布进度自动刷新 缺陷现象与修复后对照演示</title>
+<style>
+  /* 沿看板发布模块观感：浅色底、卡片分区、主色按钮、弱化灰文案 */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2328; font-size: 14px; }
+  header { background: #fff; border-bottom: 1px solid #e1e4e8; padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .id { color: #57606a; font-size: 12px; }
+  .mode-switch { display: inline-flex; border: 1px solid #d0d7de; border-radius: 6px; overflow: hidden; }
+  .mode-switch button { border: 0; background: #fff; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .mode-switch button.on { background: #2563eb; color: #fff; }
+  .mode-switch button.broken.on { background: #b42318; }
+  .layout { display: flex; gap: 16px; padding: 16px 20px; align-items: flex-start; flex-wrap: wrap; }
+  .board { flex: 1 1 420px; min-width: 340px; max-width: 760px; }
+  .card { background: #fff; border: 1px solid #e1e4e8; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+  .card h4 { margin: 0 0 10px; font-size: 15px; }
+  .muted { color: #57606a; } .small { font-size: 12px; }
+  .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn { border: 1px solid #d0d7de; background: #fff; border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .btn.quiet { color: #57606a; }
+  .btn.danger { color: #b42318; border-color: #f1b8b4; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .notice { border-radius: 6px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+  .notice.ok { background: #eaf7ee; border: 1px solid #9ad9ae; color: #1a7f37; }
+  .notice.err { background: #fff1f0; border: 1px solid #ffa39e; color: #b42318; }
+  .steps { margin: 10px 0 0; padding: 0; list-style: none; }
+  .steps li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed #e1e4e8; font-size: 13px; }
+  .steps li .dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #d0d7de; background: #fff; flex: 0 0 auto; }
+  .steps li.running .dot { background: #2563eb; border-color: #2563eb; animation: pulse 1s infinite alternate; }
+  .steps li.done .dot { background: #1a7f37; border-color: #1a7f37; }
+  .steps li.failed .dot { background: #b42318; border-color: #b42318; }
+  .steps li.skipped .dot { background: #d0d7de; }
+  .steps li .st { margin-left: auto; font-size: 12px; color: #57606a; }
+  .steps li.running .st { color: #2563eb; }
+  .steps li.failed .st { color: #b42318; }
+  @keyframes pulse { from { opacity: .4; } to { opacity: 1; } }
+  .side { flex: 0 0 300px; display: flex; flex-direction: column; gap: 12px; }
+  .ledger { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; max-height: 260px; overflow: auto; background: #f6f8fa; border-radius: 6px; padding: 8px; }
+  .ledger div { padding: 1px 0; border-bottom: 1px dashed #e1e4e8; }
+  .hint { background: #fff8e6; border: 1px solid #e8c268; color: #7a5b00; border-radius: 6px; padding: 8px 12px; margin: 0 0 10px; font-size: 12px; }
+  .scen { display: flex; gap: 8px; flex-wrap: wrap; }
+  footer { padding: 8px 20px 20px; color: #57606a; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>发布进度自动刷新 — 缺陷现象 vs 修复后（BUG-20261219-003）</h1>
+  <div class="mode-switch" role="tablist" aria-label="演示模式">
+    <button id="modeFixed" class="on">修复后（预期行为）</button>
+    <button id="modeBroken" class="broken">修复前（缺陷现象）</button>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="board">
+    <div class="card">
+      <h4>BLD-20261008-001 · 2.0.3 <span class="muted small">计划中</span></h4>
+      <div class="tabs" style="border-bottom:1px solid #e1e4e8;margin-bottom:10px;">
+        <button class="btn quiet small">基本信息</button>
+        <button class="btn quiet small">清单对比</button>
+        <button class="btn quiet small" style="font-weight:700;border-bottom:2px solid #2563eb;">发布</button>
+        <button class="btn quiet small">需求和 Bug</button>
+      </div>
+      <div class="toolbar">
+        <button id="startBtn" class="btn primary">发布</button>
+        <button id="cancelBtn" class="btn danger" hidden>取消发布</button>
+        <button id="refreshBtn" class="btn quiet">刷新</button>
+        <button id="retryBtn" class="btn primary" hidden>从失败步骤重试</button>
+        <span class="muted small">目标版本 v2.0.3；演示用模拟数据，dev / main 全量测试被放慢以便观察。</span>
+      </div>
+      <div id="errBar" class="notice err" hidden></div>
+      <div id="okBar" class="notice ok" hidden></div>
+      <div id="paneBody">
+        <p id="emptyHint" class="muted small" style="margin:10px 0 0;">还没有发布记录。点「发布」开始执行十三步动作清单（前四步是检查：版本号已写入 dev、依赖库版本已发布、版本号与远端无冲突、dev 是干净的；检查不通过会停在对应步骤并给出原因）。</p>
+        <ul id="steps" class="steps" hidden></ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <h4>演示场景</h4>
+      <div class="scen">
+        <button class="btn" data-scen="success">正常执行到成功</button>
+        <button class="btn" data-scen="failure">publish 步失败（终态含重试）</button>
+        <button class="btn" data-scen="cancel">执行中取消</button>
+      </div>
+      <p class="muted small" style="margin-bottom:0;">每个场景都从「点发布」开始：修复后模式里清单自动出现并持续自动更新；修复前模式复现卡在「启动中…」、要点「刷新」才能看到进度的缺陷。「publish 步失败」场景结束后可点「从失败步骤重试」（已成功的步骤保留、从失败步继续）：修复后模式里重试执行同样自动显示进度直至终态；修复前模式里界面停在旧的失败态，与「发布」入口同一现象。运行结束后可换场景重放。</p>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h4>发布数据拉取观察</h4>
+      <p class="muted small" style="margin:0 0 6px;">模拟「页面拉取发布运行记录」的账本：修复后模式里，执行期间每 3 秒自动出现一条；修复前模式里，执行期间一条都不出现——这就是「界面不自动刷新」的直接原因。</p>
+      <div id="ledger" class="ledger"></div>
+    </div>
+    <div class="card">
+      <h4>对照要点</h4>
+      <ul class="muted small" style="margin:0;padding-left:18px;">
+        <li>EXPECT-01：点发布后清单自动出现、当前步骤可辨识、按钮变「发布中…」，「取消发布」可见（SC-01）。</li>
+        <li>EXPECT-02：步骤状态变化自动上屏，终态自动显示（SC-02）。</li>
+        <li>EXPECT-03：创建 / 启动失败时显示失败原因、按钮恢复（本演示未单列，行为与现状一致）。</li>
+        <li>EXPECT-04：失败后点「从失败步骤重试」——修复后模式里重试执行自动从失败态切换为进行中并推进到终态；修复前模式里界面停在旧的失败态（SC-03）。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<footer>agent-team-board · BUG-20261219-003 条目目录内演示稿 · 内联样式与脚本，无外网依赖</footer>
+
+<script>
+(function () {
+  'use strict';
+  var STEPS = [
+    ['version-check', '检查版本号已写入 dev'],
+    ['deps-check', '检查依赖库版本已发布到包仓库'],
+    ['remote-version', '检查项目版本号与远端无冲突'],
+    ['dev-clean', '检查 dev 是干净的'],
+    ['dev-test', 'dev 分支全量测试（失败用例自动重跑一次）'],
+    ['dev-pack', 'dev 本地打包（成功后删除产物）'],
+    ['merge', '合并 dev 到 main（合并前再核对 dev 干净）'],
+    ['main-test', 'main 分支全量测试（失败用例自动重跑一次）'],
+    ['main-pack', 'main 本地打包（保留产物）'],
+    ['tag', '给 main 打版本标签'],
+    ['push', '推送 dev、main 与版本标签'],
+    ['released', '版本计划置为已发布'],
+    ['publish', '发布到上架目标（npm / App Store）']
+  ];
+  var STText = { pending: '未执行', running: '进行中', done: '完成', failed: '失败', skipped: '跳过', canceled: '已取消' };
+  var mode = 'fixed';           // fixed = 修复后；broken = 修复前
+  var timer = null;             // 模拟执行推进
+  var pollTimer = null;         // 修复后模式的 3 秒自动拉取模拟
+  var state = null;
+
+  var el = function (id) { return document.getElementById(id); };
+
+  function log(msg) {
+    var t = new Date();
+    var row = document.createElement('div');
+    row.textContent = t.toTimeString().slice(0, 8) + ' ' + msg;
+    el('ledger').appendChild(row);
+    el('ledger').scrollTop = el('ledger').scrollHeight;
+  }
+
+  function reset() {
+    if (timer) clearInterval(timer);
+    if (pollTimer) clearInterval(pollTimer);
+    timer = pollTimer = null;
+    state = null;
+    el('ledger').textContent = '';
+    el('startBtn').hidden = false; el('startBtn').disabled = false; el('startBtn').textContent = '发布';
+    el('cancelBtn').hidden = true; el('retryBtn').hidden = true;
+    el('errBar').hidden = true; el('okBar').hidden = true;
+    el('steps').hidden = true; el('steps').textContent = '';
+    el('emptyHint').hidden = false;
+  }
+
+  function renderSteps() {
+    var ul = el('steps');
+    ul.hidden = false;
+    el('emptyHint').hidden = true;
+    ul.textContent = '';
+    STEPS.forEach(function (s, i) {
+      var li = document.createElement('li');
+      li.className = state.steps[i];
+      var dot = document.createElement('span'); dot.className = 'dot';
+      var label = document.createElement('span'); label.textContent = (i + 1) + '. ' + s[1];
+      var st = document.createElement('span'); st.className = 'st';
+      st.textContent = state.steps[i] === 'running' && state.paused ? STText.running : STText[state.steps[i]];
+      li.appendChild(dot); li.appendChild(label); li.appendChild(st);
+      ul.appendChild(li);
+    });
+    var btn = el('startBtn');
+    if (state.phase === 'running') { btn.textContent = '发布中…'; btn.disabled = true; btn.hidden = false; }
+    else if (state.phase === 'starting') { btn.textContent = '启动中…'; btn.disabled = true; btn.hidden = false; }
+    else { btn.textContent = '发布'; btn.disabled = false; }
+    el('cancelBtn').hidden = state.phase !== 'running';
+    el('retryBtn').hidden = !(state.phase === 'failed');
+  }
+
+  function finish(phase, message, isError) {
+    state.phase = phase;
+    if (isError) { el('errBar').textContent = message; el('errBar').hidden = false; }
+    else { el('okBar').textContent = message; el('okBar').hidden = false; }
+    renderSteps();
+    log('运行结束：' + phase);
+  }
+
+  function advance() {
+    // 找当前进行中的步；慢步骤（dev-test / main-test）第一次推进时先停留，模拟耗时
+    for (var i = 0; i < state.steps.length; i++) {
+      if (state.steps[i] === 'running') {
+        if (state.paused && (i === 4 || i === 7)) { state.paused = false; return; } // 慢步骤多停留一拍
+        state.steps[i] = state.failAt === i ? 'failed' : 'done';
+        if (state.failAt === i) { clearInterval(timer); timer = null; finish('failed', '发布失败：发布到上架目标（npm）失败：凭证失效（演示数据）。', true); return; }
+        if (i + 1 < state.steps.length) { state.steps[i + 1] = 'running'; state.paused = true; }
+        else { clearInterval(timer); timer = null; finish('succeeded', '发布成功：v2.0.3（main 已打标签并推送）。', false); }
+        renderSteps();
+        return;
+      }
+    }
+  }
+
+  function startRun(scen, fromRetry) {
+    var first = 0;
+    if (fromRetry && state && state.phase === 'failed') {
+      // 从失败步骤重试（SPEC-22）：已成功的步骤保留，只重做失败的那一步；启动边界与「发布」相同。
+      // 对照要点：点重试后界面先停在旧的失败态（失败原因条与失败步骤原样保留）——这正是缺陷现象。
+      clearInterval(timer); timer = null;
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      first = state.failAt;
+      state = {
+        phase: 'starting',
+        steps: state.steps.map(function (s, i) { return i === first ? 'pending' : s; }),
+        failAt: scen === 'failure' ? first : -1, paused: true, scen: scen
+      };
+      log('POST /api/build-publish/run/…/retry（从失败步骤重试，等待执行完成才返回）');
+    } else {
+      reset();
+      state = {
+        phase: 'starting', steps: STEPS.map(function () { return 'pending'; }),
+        failAt: scen === 'failure' ? 12 : -1, paused: true, scen: scen
+      };
+      log('POST /api/build-publish/from-build（创建运行）');
+      log('POST /api/build-publish/run/…/start（启动，等待执行完成才返回）');
+    }
+    el('startBtn').textContent = '启动中…'; el('startBtn').disabled = true;
+    if (mode === 'fixed') {
+      // 修复后：启动后立即拉一次数据，3 秒轮询自动跟进（模拟）
+      setTimeout(function () {
+        if (!state) return;
+        state.phase = 'running'; state.steps[first] = 'running';
+        el('errBar').hidden = true;
+        log('GET /api/build-publish/state（自动拉取：发现进行中的运行）');
+        renderSteps();
+        pollTimer = setInterval(function () { log('GET /api/build-publish/run/…（3 秒轮询）'); }, 3000);
+        timer = setInterval(advance, 1200);
+      }, 600);
+    } else {
+      // 修复前：等启动 / 重试请求返回（执行完）才拉数据；期间界面不动，点「刷新」手动补
+      var revealed = false;
+      el('refreshBtn').onclick = function () {
+        if (state && state.phase === 'starting' && !revealed) {
+          revealed = true;
+          state.phase = 'running'; state.steps[first] = 'running';
+          el('errBar').hidden = true;
+          log('GET /api/build-publish/state（手动「刷新」：这才看到进行中的运行）');
+          renderSteps();
+          timer = setInterval(advance, 1200);
+        }
+      };
+      setTimeout(function () {
+        if (!state) return;
+        // 执行在后台推进后放慢（模拟耗时步骤），界面仍停留在点击前的样子
+        if (fromRetry) { state.steps[first] = 'running'; }
+        else { state.steps[0] = 'done'; state.steps[1] = 'running'; }
+        state.phase = 'running';
+        if (revealed) renderSteps();
+        if (!revealed) {
+          log(fromRetry ? '（重试执行期间无任何自动拉取——界面停在旧的失败态）' : '（执行期间无任何自动拉取——界面停在「启动中…」）');
+          pollTimer = setInterval(function () {
+            if (state && state.phase === 'running' && !timer) {
+              // 兜底：运行即将结束时补一次真实行为里的「返回后刷新」
+              clearInterval(pollTimer); pollTimer = null;
+              log(fromRetry ? 'GET /api/build-publish/state（重试请求返回后才拉取）' : 'GET /api/build-publish/state（启动请求返回后才拉取）');
+            }
+          }, 1500);
+        }
+        timer = timer || setInterval(advance, 1200);
+      }, 1200);
+    }
+  }
+
+  el('startBtn').addEventListener('click', function () { startRun('success'); });
+  el('cancelBtn').addEventListener('click', function () {
+    if (!state || state.phase !== 'running') return;
+    clearInterval(timer); timer = null;
+    for (var i = 0; i < state.steps.length; i++) if (state.steps[i] === 'running') state.steps[i] = 'canceled';
+    finish('canceled', '发布已取消：已成功的步骤保留，可重新发起（演示数据）。', true);
+  });
+  el('retryBtn').addEventListener('click', function () {
+    if (!state || state.phase !== 'failed') return;
+    startRun(state.scen, true);
+  });
+  el('refreshBtn').addEventListener('click', function () {
+    if (mode === 'fixed') log('GET /api/build-publish/state（手动「刷新」）');
+  });
+  document.querySelectorAll('[data-scen]').forEach(function (b) {
+    b.addEventListener('click', function () { startRun(b.getAttribute('data-scen')); });
+  });
+  el('modeFixed').addEventListener('click', function () {
+    mode = 'fixed';
+    el('modeFixed').classList.add('on'); el('modeBroken').classList.remove('on');
+    reset();
+  });
+  el('modeBroken').addEventListener('click', function () {
+    mode = 'broken';
+    el('modeBroken').classList.add('on'); el('modeFixed').classList.remove('on');
+    reset();
+  });
+  reset();
+})();
+</script>
+</body>
+</html>
