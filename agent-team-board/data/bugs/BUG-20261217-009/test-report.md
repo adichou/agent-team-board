@@ -27,8 +27,6 @@
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-18T16:11:31.580Z · /Users/adichou/Documents/src/agent-team-board · 74f3c69ccdea93c6793bf651ce2c83e4fe75fc8d · `npm run lint` · 通过（退出码 0）
-
-已合回，复验未完成：复验期间 dev 已前进（本次选定 ac11f26bd425899a616672783d95cb8e53df7dc6，现为 e872de29304b4ed279a0f1df076e110129ff10e4），本次结果作废，请重新选定版本后再复验
+- 2026-12-18T16:43:16.692Z · /Users/adichou/Documents/src/agent-team-board · 41473fde5a40535ceb378271fc284d591aeda6b6 · `npm run lint` · 通过（退出码 0）
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-009/1797540364471-567256e8`。
