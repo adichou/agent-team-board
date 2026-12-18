@@ -705,7 +705,9 @@ function f_createBuildActions(components) {
     if (state.tab !== 'versions' || state.step !== 'release') { stopReleasePoll(); return; }
     const rel = state.rel;
     if (!rel || rel.phase !== 'ready') return; // 数据未就绪：ensureReleaseData 就绪后自愈重启
-    if (!(rel.runs || []).some((r) => ['running'].includes(r.status))) return;
+    // BUG-20261219-003：启动 / 重试请求在途（busyStart）时运行可能仍是 draft（页面不渲染、下方
+    // running 条件不成立），同样维持轮询兜底拉取，直到运行进入 running 或请求返回。
+    if (!(rel.runs || []).some((r) => ['running'].includes(r.status)) && !rel.busyStart) return;
     if (state.releasePollTimer) return;
     state.releasePollTimer = setInterval(() => { releasePoll(); }, RELEASE_POLL_MS);
   }
@@ -713,7 +715,12 @@ function f_createBuildActions(components) {
     const rel = state.rel;
     if (!rel || rel.phase !== 'ready') { stopReleasePoll(); return; }
     const active = (rel?.runs || []).find((r) => ['running'].includes(r.status));
-    if (!active) { stopReleasePoll(); return; }
+    if (!active) {
+      // BUG-20261219-003：启动 / 重试在途而运行尚未进入 running（首次拉取可能先于服务端置
+      // running，拉到被页面过滤的 draft），兜底刷新发布数据等运行出现；在途结束后无 running 则停表。
+      if (rel.busyStart) { await ensureReleaseData(true); return; }
+      stopReleasePoll(); return;
+    }
     try {
       const r = await fetch(`/api/build-publish/run/${encodeURIComponent(active.id)}?project=${encodeURIComponent(state.project || '')}`);
       const data = await r.json();
@@ -750,13 +757,18 @@ function f_createBuildActions(components) {
       if (!created.ok) throw new Error(cdata.error || `创建发布失败（${created.status}）`);
       const runId = cdata.run?.id;
       if (!runId) throw new Error('发布运行创建成功但未返回运行编号');
-      const started = await fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/start?${q}`, {
+      // BUG-20261219-003：运行创建即发出启动并刷新发布数据，进度不等启动请求返回（服务端十三步
+      // 执行完才响应，等它会让界面停在「启动中…」）；启动请求只用于错误回填，busyStart 在途期间
+      // 由执行轮询兜底拉取，运行进入 running 后既有 3 秒轮询接管进度展示。
+      const started = fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/start?${q}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const sdata = await started.json();
-      if (!started.ok) throw new Error(sdata.error || `启动发布失败（${started.status}）`);
       await ensureReleaseData(true);
+      const sres = await started;
+      const sdata = await sres.json();
+      if (!sres.ok) throw new Error(sdata.error || `启动发布失败（${sres.status}）`);
+      await ensureReleaseData(true); // 响应回来补一次终态对账（轮询间隙兜底）
     } catch (e) {
       mine.publishError = e.message;
     } finally {
@@ -770,16 +782,23 @@ function f_createBuildActions(components) {
     const mine = state.rel;
     if (!mine) return;
     mine.publishError = null;
+    mine.busyStart = true;
     render();
     try {
-      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/retry?project=${encodeURIComponent(state.project || '')}`, {
+      const pending = fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/retry?project=${encodeURIComponent(state.project || '')}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
       });
+      // BUG-20261219-003：与「发布」同口径——重试请求只用于错误回填，进度不等它返回；
+      // busyStart 在途期间由执行轮询兜底拉取，运行进入 running 后既有 3 秒轮询接管进度展示。
+      await ensureReleaseData(true);
+      const r = await pending;
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || `重试失败（${r.status}）`);
-      await ensureReleaseData(true);
+      await ensureReleaseData(true); // 响应回来补一次终态对账（轮询间隙兜底）
     } catch (e) {
       mine.publishError = e.message;
+    } finally {
+      mine.busyStart = false;
       render();
     }
   }
