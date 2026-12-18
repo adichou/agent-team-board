@@ -35,8 +35,17 @@ ok 5 - SC-05 英文界面且英文文件缺当前版本段时显示未生成不�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:09:39.089Z · /Users/adichou/Documents/src/agent-team-board · b2f129c5be24c56b224c390f56c985047c3e6785 · `node --test --test-name-pattern ^(?:SC-01 英文界面变更记录显示 CHANGELOG_en\.md 内容且请求带 lang=en|SC-02 英文请求且 CHANGELOG_en\.md 缺失时回退读 CHANGELOG\.md|SC-03 中文请求且 CHANGELOG\.md 缺失时回退读 CHANGELOG_en\.md|SC-05 英文界面且英文文件缺当前版本段时显示未生成不回退中文内容|SC-04 界面语言切换后变更记录内容即时跟随)$ scripts/tests/ui/build/changelog-lang-req-20261218-015.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 英文界面变更记录显示 CHANGELOG_en.md 内容且请求带 lang=en
+ok 2 - SC-02 英文请求且 CHANGELOG_en.md 缺失时回退读 CHANGELOG.md
+ok 3 - SC-03 中文请求且 CHANGELOG.md 缺失时回退读 CHANGELOG_en.md
+ok 4 - SC-04 界面语言切换后变更记录内容即时跟随
+ok 5 - SC-05 英文界面且英文文件缺当前版本段时显示未生成不回退中文内容
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-015/1797624487213-bbc1a970`。
