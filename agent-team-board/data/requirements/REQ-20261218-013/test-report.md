@@ -35,8 +35,17 @@ ok 5 - SC-05 稳定性说明写明发布检查需求不计入
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:48:38.016Z · /Users/adichou/Documents/src/agent-team-board · 2b7e31e12d6609c1313d5fff9bc970323c031d21 · `node --test --test-name-pattern ^(?:SC-01 发布检查需求创建即已接受|SC-02 已接受发布检查需求不使版本未稳定|SC-03 已接受发布检查需求不阻塞一键发布|SC-04 说明正文写自动接受留痕口径|SC-05 稳定性说明写明发布检查需求不计入)$ scripts/tests/ui/build/release-check-auto-accept-req-20261218-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 发布检查需求创建即已接受
+ok 2 - SC-02 已接受发布检查需求不使版本未稳定
+ok 3 - SC-03 已接受发布检查需求不阻塞一键发布
+ok 4 - SC-04 说明正文写自动接受留痕口径
+ok 5 - SC-05 稳定性说明写明发布检查需求不计入
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-013/1797626624335-638964db`。
