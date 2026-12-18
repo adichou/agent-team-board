@@ -190,7 +190,7 @@ test('SC-06 再次触发时序号递增', async function testPublishCheckRetrigg
 
 /** 场景：第一次发布检查需求的说明留痕（SPEC-13 / SPEC-15 / SPEC-16）。
  * 输入：【数据】一条已合入条目与一条待接受条目（创建即稳定）；【操作】创建版本计划，读第 1 次需求 README。
- * 预期：说明包含第几次、依据的已合入条目、把版本号写入项目版本字段的要求、文档清单与翻译要求、LICENSE.md 按 MIT 准备。
+ * 预期：说明包含第几次、依据的已合入条目、把版本号写入项目版本字段的要求、文档清单与翻译要求。
  * 单号：REQ-20261215-004
  */
 test('SC-07 第一次发布检查需求说明留痕', async function testFirstCheckRequirementContent(t) {
@@ -212,8 +212,6 @@ test('SC-07 第一次发布检查需求说明留痕', async function testFirstCh
   // 预期 3：文档清单与翻译要求（SPEC-13 / SPEC-15）
   assert.ok(readme.includes('CHANGELOG'), `说明应列出发布文档清单（含 CHANGELOG），实得：${readme.slice(0, 800)}`);
   assert.ok(readme.includes('翻译'), `说明应写明翻译沿用文档与翻译流程，实得：${readme.slice(0, 800)}`);
-  // 预期 4：LICENSE.md 不存在时按 MIT 准备（SPEC-13）
-  assert.ok(readme.includes('MIT'), `说明应写明 LICENSE.md 缺省按 MIT 准备，实得：${readme.slice(0, 800)}`);
 });
 
 /** 场景：第二次发布检查需求只针对之后新建的 Bug（SPEC-14 / SPEC-16）。
@@ -240,4 +238,35 @@ test('SC-08 第二次发布检查只针对新建 Bug', async function testSecond
   // 预期：留痕第几次与依据的新建 Bug，不再列已合入条目依据
   assert.match(readme, /第\s*2\s*次/, `第 2 次说明应写明本次是第几次，实得：${readme.slice(0, 400)}`);
   assert.ok(readme.includes(newBug.json.id), `第 2 次应写明依据的新建 Bug ${newBug.json.id}，实得：${readme.slice(0, 600)}`);
+});
+
+/**
+ * 场景：发布检查需求给出单一许可证正文的处理指引。
+ * 输入：已有 LICENSE 的项目创建新版本计划。
+ * 预期：说明分别覆盖沿用、去重、冲突确认及完全缺失。
+ * 单号：BUG-20261219-002。
+ */
+test('SC-01 发布检查需求区分许可文件场景', async function testPublishCheckLicenseInstructions(t) {
+  // 输入：项目已有许可，创建版本计划并读取生产生成的需求。
+  const merged = f_mergedItem();
+  const f = await i_openBoard(t, i_boardData({
+    items: [merged],
+    setup: async (env) => {
+      env.fs.writeTextFile(`${i_PROJECT_ROOT}/LICENSE`, 'MIT License\nCopyright (c) Demo\n');
+      await f_mergedItemSetup(merged)(env);
+    },
+  }));
+  const created = await f_createVersion(f, f_VERSION);
+  // 预期 1：生产入口成功生成一条发布检查需求。
+  assert.equal(created.status, 200, '应成功创建版本计划');
+  const reqs = await f_checkReqs(f);
+  assert.equal(reqs.length, 1, '应生成一条发布检查需求');
+  const readme = await f_itemDoc(f, reqs[0].id, 'README.md');
+
+  // 预期 2：覆盖已有、重复、冲突及缺失许可，避免按扩展名错误补建。
+  assert.match(readme, /只保留[^。\n]*一份[^。\n]*许可证/, '发布检查应要求只保留一份许可证');
+  assert.match(readme, /沿用[^。\n]*(现有|原)[^。\n]*(许可|版权)/, '已有许可应沿用原许可或版权');
+  assert.match(readme, /(重复|副本)[^。\n]*(删除|移除|清理)/, '说明应覆盖重复副本清理');
+  assert.match(readme, /(差异|不同|冲突)[^。\n]*人工确认/, '条款冲突应先人工确认');
+  assert.match(readme, /(完全没有|均不存在|完全缺失)[^。\n]*(声明|MIT)/, '完全缺失才按项目声明或默认许可准备');
 });
