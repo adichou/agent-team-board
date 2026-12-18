@@ -34,8 +34,16 @@ ok 4 - SC-04 无 npm 脚本项目定时覆盖率走栈命令不提 Bug
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T08:06:45.438Z · /Users/adichou/Documents/src/agent-team-board · bfb5fc0b8d6da02b12c6e1dd778919423dec8e7c · `node --test --test-name-pattern ^(?:SC-01 只有 TS 引用的条目按 TS 栈定向运行|SC-02 混合语言引用逐栈运行并合并报告|SC-04 无 npm 脚本项目定时覆盖率走栈命令不提 Bug|SC-03 无法识别栈时条目覆盖率明示不支持)$ scripts/tests/ui/requirements/stack-coverage-req-20261218-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 只有 TS 引用的条目按 TS 栈定向运行
+ok 2 - SC-02 混合语言引用逐栈运行并合并报告
+ok 3 - SC-03 无法识别栈时条目覆盖率明示不支持
+ok 4 - SC-04 无 npm 脚本项目定时覆盖率走栈命令不提 Bug
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-006/1797581105215-286190f8`。
