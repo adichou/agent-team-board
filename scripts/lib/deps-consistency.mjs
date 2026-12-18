@@ -1,5 +1,6 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+import { i_stackOf } from './stack-support/lang-router.mjs';
 
 // BUG-20261215-004 依赖一致性防御预检：核对项目根 node_modules 里实际安装的依赖版本与
 // package-lock.json 声明是否一致。ATB 在两个动手时点前调用本检查——发起项目根全量测试之前
@@ -80,7 +81,8 @@ function f_requiredTopKeys(packages, projectRoot) {
 // 内部：核对项目根依赖一致性。返回 { ok: true, problems: [] }（一致或按约定跳过）或
 // { ok: false, problems }；problems 元素为 { name, declared, installed }，installed 为 null
 // 表示该包目录未安装。跳过口径（与 design 风险边界一致）：
-// - 项目没有 package.json、没有 package-lock.json、或锁文件解析失败 / 无 packages 映射：跳过；
+// - 项目没有 package.json（根清单存在性判断经 stack-support 的 package-info，REQ-20261218-003）、
+//   没有 package-lock.json、或锁文件解析失败 / 无 packages 映射：跳过；
 // - 锁文件条目 optional: true（可选依赖未安装是合法状态）与 link: true（工作区/本地链接，
 //   锁内无版本可比）的条目：跳过；
 // - 实装目录是符号链接（npm install --no-save 本地链接等本地开发状态，版本随链接目标走）：
@@ -93,7 +95,9 @@ function f_requiredTopKeys(packages, projectRoot) {
 export function i_depsConsistencyOf(projectRoot) {
   const f_consistent = { ok: true, problems: [] };
   try {
-    if (!fs.existsSync(path.join(projectRoot, 'package.json'))) return f_consistent;
+    // 根清单存在性判断经 stack-support 的 package-info（REQ-20261218-003）：经 lang-router 静态
+    // 路由取得栈对象用裸名方法 hasManifest，不直接导入契约文件取用 i_ 导出。
+    if (!i_stackOf('js')['package-info'].hasManifest(projectRoot)) return f_consistent;
     const lock = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package-lock.json'), 'utf8'));
     const packages = lock && typeof lock === 'object' ? lock.packages : null;
     if (!packages || typeof packages !== 'object') return f_consistent;

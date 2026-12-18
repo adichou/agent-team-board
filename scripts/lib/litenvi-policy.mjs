@@ -3,12 +3,11 @@
 // 生效模式 = 人工指定值（任务设置 litenvi 分区，REQ-20261214-004）优先，未人工指定回落项目清单
 // 实际声明推导（REQ-20261031-001 起清单是缺省事实源）：Node 看 package.json、Swift 看 Package.swift；
 // 依赖解析、安装与测试由后续 AI 任务在目标项目中执行。
-import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { i_BOARD_REL_DIR } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_jsRuleInstructions } from './eslint-policy.mjs';
-import { i_getLanguage, i_getLanguages } from './stack-support/lang-router.mjs';
+import { i_getLanguage, i_getLanguages, i_stackOf } from './stack-support/lang-router.mjs';
 
 // 私有：语言路由语言名到现行技术栈标注名的映射（REQ-20261218-002 SPEC-03）：识别统一收敛到
 // lang-router 后，本模块只做语言名（js / ts / swift）回标注名（node / typescript / swift）的
@@ -22,32 +21,39 @@ function f_detectStacks(projectRoot) {
   return i_getLanguages(projectRoot).map(language => f_LANGUAGE_TO_STACK[language]);
 }
 
-// 私有：SwiftPM 的 Package 初始化以 name 开头，依赖可用名称、仓库地址或本地路径声明。
-function f_swiftManifestUsesLitenvi(source) {
-  const manifest = source.replace(/("(?:[^"\\]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (match, literal) => literal ?? ' ');
-  return /\bPackage\s*\(\s*name\s*:\s*"litenvi-swift"/.test(manifest)
-    || /\.package\s*\(\s*(?:name|url|path|id)\s*:\s*"(?:[^"]*[/:])?litenvi-swift(?:\.git)?\/?"/.test(manifest);
+// 私有：按语言名经 lang-router 静态路由取 package-info 栈对象（REQ-20261218-003「导出与调用
+// 方式」口径：调用方经路由取得的栈对象使用栈能力，方法名保持裸名，不直接导入契约文件取用
+// i_ 导出）；未登记语言返回 null，本模块只用 js / swift 两个已登记语言。
+function f_packageInfoOf(language) {
+  return i_stackOf(language)['package-info'];
 }
 
 // 私有：项目声明 litenvi 依赖，或清单名称表明项目就是对应的 litenvi 库时，启用 v2。
-// 清单缺失或损坏一律视为未引入（不抛错，沿策略层的宽松读口径）。
+// 根清单读取经 stack-support 的 package-info（REQ-20261218-003 起统一入口，经 lang-router
+// 静态路由取得栈对象）：Node 看根 package.json 的包名与 dependencies / devDependencies 两组
+// 声明，Swift 看 Package.swift 的包名与 .package 声明（依赖名取声明实参范围内的名字，注释里
+// 的同名文本不参与）。清单缺失或损坏一律按未引入处理（package-info 按未声明返回空，不抛错，
+// 沿策略层的宽松读口径）。
 // REQ-20261214-004 起本判定只服务「生效模式」解析（i_effectiveLitenviEnabled）与代办方向判定，
 // 不再单独导出（此前各调用点统一改走生效模式判定）。
 function f_litenviEnabledFromManifest(projectRoot) {
-  try {
-    const packageFile = path.join(projectRoot, 'package.json');
-    if (fs.existsSync(packageFile)) {
-      const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
-      if (manifest.name === 'litenvi-node') return true;
-      const deps = { ...manifest.dependencies, ...manifest.devDependencies };
-      if (Object.hasOwn(deps, 'litenvi-node') || Object.hasOwn(deps, 'litenvi-swift')) return true;
-    }
-    const swiftFile = path.join(projectRoot, 'Package.swift');
-    if (fs.existsSync(swiftFile) && f_swiftManifestUsesLitenvi(fs.readFileSync(swiftFile, 'utf8'))) return true;
-  } catch {
-    return false; // 清单读取/解析失败：按未引入处理，不在提示词装配层放大故障
-  }
-  return false;
+  const jsInfo = f_packageInfoOf('js');
+  const jsName = jsInfo.getName(projectRoot);
+  const jsDeps = jsInfo.getDependencies(projectRoot);
+  // 现状口径（迁移前后断言不变，REQ-20261218-002 SC-02-04 锁定）：package.json 存在而读不出
+  // 可用内容（损坏、不可读）时，整个清单推导按未引入处理，不再看 Swift 声明——损坏的 Node
+  // 清单短路判定。package-info 对损坏按未声明返回空，「存在但包名与依赖皆空」即该口径经栈
+  // 能力的可观察形态（合法清单至少有包名或依赖其一；npm 包要求 name，无名且无依赖的清单属
+  // 退化形态，与损坏同样按未引入处理）。
+  if (jsInfo.hasManifest(projectRoot) && jsName === '' && jsDeps.length === 0) return false;
+  const nodeDeps = jsDeps
+    .filter((dep) => dep.group === 'dependencies' || dep.group === 'devDependencies')
+    .map((dep) => dep.name);
+  if (jsName === 'litenvi-node') return true;
+  if (nodeDeps.includes('litenvi-node') || nodeDeps.includes('litenvi-swift')) return true;
+  const swiftInfo = f_packageInfoOf('swift');
+  if (swiftInfo.getName(projectRoot) === 'litenvi-swift') return true;
+  return swiftInfo.getDependencies(projectRoot).some((dep) => dep.name === 'litenvi-swift');
 }
 
 // ---------- 生效模式与代办判定（REQ-20261214-004 设置模块提供 ATB V1/V2 模式开关） ----------

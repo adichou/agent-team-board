@@ -16,6 +16,12 @@ import path from 'node:path';
 import { i_version, i_lint, i_testOne, i_testFile, i_testAll, i_lintestAll, i_lintestAllWithCoverage, i_parseResults } from './js/lintest-info.mjs';
 import { i_version as tsVersion, i_lint as tsLint, i_testOne as tsTestOne, i_testFile as tsTestFile, i_testAll as tsTestAll, i_lintestAll as tsLintestAll, i_lintestAllWithCoverage as tsLintestAllWithCoverage, i_parseResults as tsParseResults } from './ts/lintest-info.mjs';
 import { i_version as swiftVersion, i_testOne as swiftTestOne, i_testFile as swiftTestFile, i_testAll as swiftTestAll, i_lintestAll as swiftLintestAll, i_lintestAllWithCoverage as swiftLintestAllWithCoverage, i_parseResults as swiftParseResults } from './swift/lintest-info.mjs';
+// package-info（REQ-20261218-003）：包配置读取（名称、版本、依赖、lint 配置文件）——js / ts
+// 同契约（ts 再导出 js 实现），swift 独立实现；i_hasManifest 为包内协作者导出（根清单存在性，
+// deps-consistency 经路由栈对象的 hasManifest 取用），随同组装配。
+import { i_version as jsPackageVersion, i_getName as jsGetName, i_getVersion as jsGetVersion, i_getDependencies as jsGetDependencies, i_setVersion as jsSetVersion, i_getLitenviDependency as jsGetLitenviDependency, i_getLintDependency as jsGetLintDependency, i_getLintConfigFile as jsGetLintConfigFile, i_hasManifest as jsHasManifest } from './js/package-info.mjs';
+import { i_version as tsPackageVersion, i_getName as tsGetName, i_getVersion as tsGetVersion, i_getDependencies as tsGetDependencies, i_setVersion as tsSetVersion, i_getLitenviDependency as tsGetLitenviDependency, i_getLintDependency as tsGetLintDependency, i_getLintConfigFile as tsGetLintConfigFile, i_hasManifest as tsHasManifest } from './ts/package-info.mjs';
+import { i_version as swiftPackageVersion, i_getName as swiftGetName, i_getVersion as swiftGetVersion, i_getDependencies as swiftGetDependencies, i_setVersion as swiftSetVersion, i_getLitenviDependency as swiftGetLitenviDependency, i_getLintDependency as swiftGetLintDependency, i_getLintConfigFile as swiftGetLintConfigFile } from './swift/package-info.mjs';
 
 // 私有：项目 package.json 的 dependencies 或 devDependencies 是否声明 typescript 依赖。
 // 清单读取或解析失败按「未声明」处理，不抛错（与 litenvi-policy.mjs 的宽松读口径一致，
@@ -65,10 +71,11 @@ export function i_getLanguage(projectRoot) {
 }
 
 // 内部：包内路由（REQ-20261218-011 SPEC-01）——按语言名 switch 固化分发，返回该语言的栈对象：
-// 按栈文件类型分组，每组含 version 与该文件全部契约方法，方法名保持裸名（如 testOne、后续的
-// getName），只有契约文件的模块导出名带 i_ 前缀；未登记语言返回 null，调用方按未识别处理，
-// 不抛错。生产调用方：命令入口启动门禁（atb.mjs 按本路由表逐语言核对 version 与必选方法）与
-// 后续使用方接入条目（REQ-20261218-006 / 007 / 008）。新增语言只需新增栈目录文件，并按文件头
+// 按栈文件类型分组，每组含 version 与该文件全部契约方法，方法名保持裸名（testOne、getName 等），
+// 只有契约文件的模块导出名带 i_ 前缀；未登记语言返回 null，调用方按未识别处理，不抛错。
+// 生产调用方：命令入口启动门禁（atb.mjs 按本路由表逐语言核对 version 与必选方法）、package-info
+// 的读取方迁移（REQ-20261218-003：litenvi-policy 与 deps-consistency 经本路由取栈对象）与后续
+// 使用方接入条目（REQ-20261218-006 / 007 / 008）。新增语言只需新增栈目录文件，并按文件头
 // 说明增加一行静态导入与一个 case；不得出现运行时目录扫描、动态 require / import() 或语言登记表。
 export function i_stackOf(language) {
   switch (language) {
@@ -84,6 +91,17 @@ export function i_stackOf(language) {
           lintestAllWithCoverage: i_lintestAllWithCoverage,
           parseResults: i_parseResults,
         },
+        'package-info': {
+          version: jsPackageVersion,
+          getName: jsGetName,
+          getVersion: jsGetVersion,
+          getDependencies: jsGetDependencies,
+          setVersion: jsSetVersion,
+          getLitenviDependency: jsGetLitenviDependency,
+          getLintDependency: jsGetLintDependency,
+          getLintConfigFile: jsGetLintConfigFile,
+          hasManifest: jsHasManifest,
+        },
       };
     case 'ts':
       return {
@@ -97,6 +115,17 @@ export function i_stackOf(language) {
           lintestAllWithCoverage: tsLintestAllWithCoverage,
           parseResults: tsParseResults,
         },
+        'package-info': {
+          version: tsPackageVersion,
+          getName: tsGetName,
+          getVersion: tsGetVersion,
+          getDependencies: tsGetDependencies,
+          setVersion: tsSetVersion,
+          getLitenviDependency: tsGetLitenviDependency,
+          getLintDependency: tsGetLintDependency,
+          getLintConfigFile: tsGetLintConfigFile,
+          hasManifest: tsHasManifest,
+        },
       };
     case 'swift':
       return {
@@ -108,6 +137,16 @@ export function i_stackOf(language) {
           lintestAll: swiftLintestAll,
           lintestAllWithCoverage: swiftLintestAllWithCoverage,
           parseResults: swiftParseResults,
+        },
+        'package-info': {
+          version: swiftPackageVersion,
+          getName: swiftGetName,
+          getVersion: swiftGetVersion,
+          getDependencies: swiftGetDependencies,
+          setVersion: swiftSetVersion,
+          getLitenviDependency: swiftGetLitenviDependency,
+          getLintDependency: swiftGetLintDependency,
+          getLintConfigFile: swiftGetLintConfigFile,
         },
       };
     default:
