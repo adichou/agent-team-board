@@ -158,10 +158,13 @@ test('SC-MR-01 空闲时立即运行直接提交并落账', async function testM
  * 任务配置不变；推进到 10:01 仍按 cron 触发，到点记录不带手动标记。
  * 输入：【命令】npm 替身成功；【接口】POST …/run；【时钟】推进 61 秒到 10:01:00。
  * 预期：手动运行后任务配置与运行前逐字段一致；到点后共两条记录，按受理响应的 runId 找到手动一条
- * （triggerAt=10:00:30、trigger=manual），另一条 triggerAt=10:01:00 且没有 trigger 字段。
+ * （triggerAt=受理时刻、trigger=manual），另一条 triggerAt=10:01:00 且没有 trigger 字段。
  * 单号 REQ-20261130-004（SPEC-03 / SPEC-05）。
  * 开发交回后修订：原写法分两次读账本并用对象引用不等找「另一条」，每次读都是新的解析结果，
- * 手动记录自己也能满足 r !== manual，导致读错记录；改为同一份快照按 runId 区分。 */
+ * 手动记录自己也能满足 r !== manual，导致读错记录；改为同一份快照按 runId 区分。
+ * BUG-20261217-009 修订：前一例开板装配失败时本例会重新驱动共享虚拟时钟（BUG-20261211-008
+ * 机制），冻结纪元不再是受理时刻；triggerAt 改为触发前的受控时钟读数锚点（口径沿用
+ * BUG-20261211-010 已人工确认的「受理锚点 + 不早于冻结纪元护栏」），到点记录仍按 cron 分钟断言。 */
 test('SC-MR-02 手动运行不改变下一次cron触发', async function testManualRunKeepsCronSchedule(t) {
   await f_mockClock(t);
   const calls = [];
@@ -169,6 +172,9 @@ test('SC-MR-02 手动运行不改变下一次cron触发', async function testMan
   const created = await f_createTask(f, { name: '夜间全量测试', cron: '* * * * *', enabled: true });
   assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
   const before = f_readJson(f, f_TASKS_FILE).tasks[0];
+  // 受理时刻锚点（BUG-20261217-009 修订）：时钟冻结期间触发前后不走针，触发前的受控时钟读数即受理时刻
+  const triggeredAtMs = liteTimer.now();
+  assert.ok(triggeredAtMs >= f_EPOCH, `受理时刻应不早于冻结纪元（BUG-20261211-010 护栏口径）：${new Date(triggeredAtMs).toISOString()}`);
   const res = await f_triggerRun(f, created.json.task.id);
   assert.equal(res.status, 200, `触发接口应受理（SPEC-02 未实现）：HTTP ${res.status} ${JSON.stringify(res.json)}`);
   assert.equal(res.json.trigger, 'manual', '受理响应应标明手动触发');
@@ -187,7 +193,7 @@ test('SC-MR-02 手动运行不改变下一次cron触发', async function testMan
   const scheduled = snapshot.find((r) => r.id !== res.json.runId);
   assert.ok(manual && scheduled, '应有一条手动运行和一条到点运行');
   assert.equal(manual.trigger, 'manual', '按 runId 找到的应是手动记录');
-  assert.equal(manual.triggerAt, new Date(f_EPOCH).toISOString(), '手动运行的触发时间应为受理时刻');
+  assert.equal(manual.triggerAt, new Date(triggeredAtMs).toISOString(), `手动运行的触发时间应为受理时刻（触发前的受控时钟读数 ${new Date(triggeredAtMs).toISOString()}）：${manual.triggerAt}`);
   assert.equal(scheduled.triggerAt, new Date(f_FIRST_DUE).toISOString(), '到点运行的触发时间应为 cron 分钟');
   assert.equal('trigger' in scheduled, false, '到点触发的运行不应带 trigger 字段');
   assert.equal(new Set(snapshot.map((r) => r.id)).size, 2, '两条记录应是不同的运行');

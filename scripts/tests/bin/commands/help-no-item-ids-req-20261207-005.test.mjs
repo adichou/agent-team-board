@@ -101,18 +101,18 @@ test('SC-05 atb help 与 atb -h 输出同一份用法且没有条目编号', asy
 });
 
 /**
- * 场景：Agent 执行 atb --help，确认说明段落已删、命令与修订后的说明原文保留、结构为 111 行。
+ * 场景：Agent 执行 atb --help，确认说明段落已删、命令与修订后的说明原文保留、结构为 113 行。
  * 输入：内存世界装配后执行 atb --help。
  * 预期：各组命令的说明段落（含 apidocs 段题）、两处括号说明、npm 安装说明与状态机一行不再出现；
  *       已下线的 atb test 命令组不再出现在用法里（REQ-20261210-011，含组间一个空行整组移除）；
  *       既有命令一条不少（含 apidocs 组命令）；四处只去编号的命令说明以修订后文字出现；
- *       输出共 111 行（删 23 行说明、组间残留空行并为一个、末尾空行去掉；REQ-20261210-011
+ *       输出共 113 行（删 23 行说明、组间残留空行并为一个、末尾空行去掉；REQ-20261210-011
  *       再整组移除 atb test 的 9 行命令与 1 行组间空行，117 → 107；随后新增 loop mergeback、loop fulltest 留痕和 loop fulltest --rerun 三行，
- *       BUG-20261216-004 再新增 loop resume 用法一行），
+ *       BUG-20261216-004 再新增 loop resume 用法一行，REQ-20261216-004 再新增 deps list、deps debug 两条命令行），
  *       第一行是标题、第三行是「用法：」、无连续空行、以最后一条命令行结尾。
- * 单号：REQ-20261207-005（SPEC-02 主，关联 SPEC-01）。 单号：REQ-20261210-011（atb test 组随功能下线移除）、BUG-20261213-003（校准命令行数）、BUG-20261216-012（行数随 loop resume 用法行校准为 111）。
+ * 单号：REQ-20261207-005（SPEC-02 主，关联 SPEC-01）。 单号：REQ-20261210-011（atb test 组随功能下线移除）、BUG-20261213-003（校准命令行数）、BUG-20261216-012（行数随 loop resume 用法行校准为 111）、BUG-20261217-008（行数随 deps 命令两行校准为 113）。
  */
-test('SC-02 说明段落全部消失，命令一条不少，共 111 行', async function testProseRemovedAndCommandsIntact(t) {
+test('SC-02 说明段落全部消失，命令一条不少，共 113 行', async function testProseRemovedAndCommandsIntact(t) {
   // 输入：内存世界装配后执行 atb --help
   const agent = f_setupWorld(t);
   const result = await agent.run(['--help']);
@@ -151,9 +151,9 @@ test('SC-02 说明段落全部消失，命令一条不少，共 111 行', async 
     assert.ok(result.out.includes(text), `去编号后的命令说明应保留修订后的文字：${text}`);
   }
 
-  // 预期 4：结构——共 111 行（107 行基准加并发开发、复跑命令三行与 loop resume 用法一行），第一行标题、第三行「用法：」、命令组之间恰好一个空行、末尾不留空行
+  // 预期 4：结构——共 113 行（107 行基准加并发开发、复跑命令三行、loop resume 用法一行与 deps 命令两行），第一行标题、第三行「用法：」、命令组之间恰好一个空行、末尾不留空行
   const lines = f_outputLines(result.out);
-  assert.equal(lines.length, 111, `用法应共 111 行（原基准 107 行，新增合回、全量测试留痕、复跑三行与 loop resume 用法一行），实际 ${lines.length} 行`);
+  assert.equal(lines.length, 113, `用法应共 113 行（原基准 107 行，新增合回、全量测试留痕、复跑三行、loop resume 用法一行与 deps 命令两行），实际 ${lines.length} 行`);
   assert.equal(lines[0], 'atb —— 智能体团队看板 CLI', '第一行应是用法标题');
   assert.equal(lines[2], '用法：', '第三行应是「用法：」');
   const hasDoubleBlank = lines.some((line, index) => index > 0 && line.trim() === '' && lines[index - 1].trim() === '');

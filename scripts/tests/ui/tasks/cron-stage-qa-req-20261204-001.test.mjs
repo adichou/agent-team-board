@@ -16,7 +16,7 @@ const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
 const f_TASK_NAME = '每天自动化测试';
 const f_T0 = '2026-12-04T09:30:05.000Z'; // 本轮运行开始的虚拟时刻
-const f_AT = (ms) => new Date(Date.parse(f_T0) + ms).toISOString();
+const f_AT = (ms, from = f_T0) => new Date(Date.parse(from) + ms).toISOString(); // 缺省自冻结纪元起算；受理锚点可传入（BUG-20261217-009 修订）
 const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', '# tests 2', '# pass 2', '# fail 0', ''].join('\n');
 // pretest（lint）阶段 npm 打印的标题行：脚本名是 pretest / lint，不是 test
 const f_PRETEST_BANNERS = '\n> demo-project@1.0.0 pretest\n> demo-project@1.0.0 lint\n\n';
@@ -218,6 +218,9 @@ test('SC-13 时长文字在秒、分、时的分界上落在正确一侧', async
  * 预期：前半块到达后仍是静态检查进行中（半行不算起点标志）；后半块补齐完整标题行的那一刻才判定
  * 进入全量测试——静态检查通过、耗时 25 秒，全量测试开始于第 25 秒；界面显示静态检查通过 25 秒。
  * 单号：REQ-20261204-001（SPEC-10）。
+ * BUG-20261217-009 修订：前一例开板装配失败时本例会重新驱动共享虚拟时钟（BUG-20261211-008
+ * 机制），冻结纪元不再是运行开始时刻；绝对时刻断言改为「受理锚点（本轮 startedAt）+ 受控推进量」
+ * 口径（沿用 BUG-20261211-010 已人工确认的锚点口径），进程窗口语义与推进量断言不变。
  */
 test('SC-14 lint进程结束时判定全量测试开始（进程边界）', async function testLintProcessCloseStartsTestStage(t) {
   await f_mockClock(t);
@@ -228,6 +231,10 @@ test('SC-14 lint进程结束时判定全量测试开始（进程边界）', asyn
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
+  // 受理时刻锚点（BUG-20261217-009 修订）：开板装配推进共享虚拟时钟后运行开始时刻不早于冻结纪元，
+  // 阶段起止以此为基准按受控推进量推算
+  const runStart = f_runs(f)[0].startedAt;
+  assert.ok(Date.parse(runStart) >= Date.parse(f_T0), `受理时刻应不早于冻结纪元：${runStart}`);
   // 输入：推进 20 秒（REQ-20261209-001 修订：阶段分界改按进程边界，输出标志口径取消）
   await liteTimer.t_advanceMs(20_000);
   await f.environment.http.request('GET', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
@@ -241,8 +248,8 @@ test('SC-14 lint进程结束时判定全量测试开始（进程边界）', asyn
   // 预期 2：以 lint 进程结束的时刻为界
   assert.equal(f_stage(f, 'lint')?.status, 'passed', 'lint 退出码 0 后静态检查应记通过');
   assert.equal(f_stage(f, 'lint')?.durationMs, 20_000, '静态检查耗时应算到 lint 进程结束的第 20 秒');
-  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(20_000), '静态检查结束时间应为第 20 秒');
-  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(20_000), '全量测试开始时间应为测试进程启动时刻');
+  assert.equal(f_stage(f, 'lint')?.finishedAt, f_AT(20_000, runStart), '静态检查结束时间应为受理后第 20 秒（lint 进程结束时刻）');
+  assert.equal(f_stage(f, 'test')?.startedAt, f_AT(20_000, runStart), '全量测试开始时间应为测试进程启动时刻');
   await f_openGlobal(f);
   const running = await f_stageTexts(f_globalStages(f));
   assert.ok(running.lint && running.test, `运行中全局弹窗应显示阶段列表：${JSON.stringify(running)}`);
@@ -275,6 +282,10 @@ test('SC-15 lint段报错非零退出时测试不启动', async function testLin
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
+  // 受理时刻锚点（BUG-20261217-009 修订）：前一例装配失败时本例开板会重新驱动共享虚拟时钟，
+  // 静态检查开始时间按本轮受理锚点断言，不再对冻结纪元做精确相等
+  const runStart = f_runs(f)[0].startedAt;
+  assert.ok(Date.parse(runStart) >= Date.parse(f_T0), `受理时刻应不早于冻结纪元：${runStart}`);
   // 输入：npm 输出 pretest / lint 标题行
   gate[0].stdout.write(f_PRETEST_BANNERS);
   await liteTimer.t_advanceMs(12_000);
@@ -294,7 +305,7 @@ test('SC-15 lint段报错非零退出时测试不启动', async function testLin
   // 预期 2：静态检查失败且保留开始时间与耗时；后两个阶段未执行
   assert.equal(f_runs(f)[0].lint?.ok, false, `既有判定不变：这是 lint 失败：${JSON.stringify(f_runs(f)[0].lint)}`);
   assert.equal(f_stage(f, 'lint')?.status, 'failed', `lint 失败后静态检查应记失败：${JSON.stringify(f_runs(f)[0].stages)}`);
-  assert.equal(f_stage(f, 'lint')?.startedAt, f_T0, '静态检查应保留开始时间');
+  assert.equal(f_stage(f, 'lint')?.startedAt, runStart, '静态检查应保留开始时间（等于本轮受理锚点）');
   assert.equal(f_stage(f, 'lint')?.durationMs, 12_000, '静态检查耗时应为 12 秒');
   assert.equal(f_stage(f, 'test')?.status, 'not-run', '全量测试未执行');
   assert.equal(f_stage(f, 'test')?.startedAt ?? null, null, '未执行的全量测试不应有开始时间');
@@ -374,6 +385,10 @@ test('SC-17 全量测试阶段人工终止时该阶段记为已终止', async fu
   const f = await i_openBoard(t, { pageClock: true, seed: f_seedTask, setup({ fs }) { f_setupNpm({ fs, calls, gate }); } });
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   const row = await (async () => { await f_openCronTab(f); return f_startRun(f); })();
+  // 受理时刻锚点（BUG-20261217-009 修订）：前一例装配失败时本例开板会重新驱动共享虚拟时钟，
+  // 阶段结束时间按本轮受理锚点 + 受控推进量断言
+  const runStart = f_runs(f)[0].startedAt;
+  assert.ok(Date.parse(runStart) >= Date.parse(f_T0), `受理时刻应不早于冻结纪元：${runStart}`);
   // 输入：进入全量测试（REQ-20261209-001 修订：释放 lint 进程即进入全量测试）
   await liteTimer.t_advanceMs(30_000);
   f_finishNpm(gate.shift(), '', 0);
@@ -391,7 +406,7 @@ test('SC-17 全量测试阶段人工终止时该阶段记为已终止', async fu
   // 预期 1：账本
   assert.equal(f_stage(f, 'test')?.status, 'aborted', `人工终止后全量测试应记已终止：${JSON.stringify(f_runs(f)[0].stages)}`);
   assert.equal(f_stage(f, 'test')?.durationMs, 20_000, '全量测试耗时应停在终止时刻的 20 秒');
-  assert.equal(f_stage(f, 'test')?.finishedAt, f_AT(50_000), '全量测试结束时间应为终止时刻');
+  assert.equal(f_stage(f, 'test')?.finishedAt, f_AT(50_000, runStart), '全量测试结束时间应为终止时刻');
   assert.equal(f_stage(f, 'lint')?.status, 'passed', '已出结论的静态检查不应被终止改写');
   assert.equal(f_stage(f, 'lint')?.durationMs, 30_000, '静态检查耗时应保持 30 秒');
   assert.equal(f_stage(f, 'rerun')?.status, 'not-run', '终止后失败重跑未执行');
@@ -437,6 +452,10 @@ test('SC-18 失败重跑阶段显示已用并在结束后保留耗时', async fu
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   await f_openCronTab(f);
   await f_startRun(f);
+  // 受理时刻锚点（BUG-20261217-009 修订）：前一例装配失败时本例开板会重新驱动共享虚拟时钟，
+  // 重跑开始与结束时间按本轮受理锚点 + 受控推进量断言
+  const runStart = f_runs(f)[0].startedAt;
+  assert.ok(Date.parse(runStart) >= Date.parse(f_T0), `受理时刻应不早于冻结纪元：${runStart}`);
   await expect.poll(() => rerun.calls.length, { message: '等待重跑调用（装配等待）' }).toBe(1);
   // 输入：重跑挂起期间推进 70 秒
   await liteTimer.t_advanceMs(70_000);
@@ -444,7 +463,7 @@ test('SC-18 失败重跑阶段显示已用并在结束后保留耗时', async fu
   await f_openGlobal(f);
   // 预期 1：进行中的重跑显示轮次、文件进度与已用时间
   assert.equal(f_stage(f, 'rerun')?.status, 'running', `账本应记失败重跑进行中：${JSON.stringify(f_runs(f)[0].stages)}`);
-  assert.equal(f_stage(f, 'rerun')?.startedAt, f_T0, '时钟未推进时进入重跑，开始时间应为运行开始时刻');
+  assert.equal(f_stage(f, 'rerun')?.startedAt, runStart, '首轮失败即进入重跑、时钟未推进，重跑开始时间应为运行开始时刻');
   const running = await f_stageTexts(f_globalStages(f));
   assert.ok(running.rerun && running.whole, `运行中全局弹窗应显示阶段列表：${JSON.stringify(running)}`);
   assert.ok(running.rerun.includes('进行中') && running.rerun.includes('第 1 轮 · 第 1 / 1 个文件'), `失败重跑行应显示进行中与第 1 轮 · 第 1 / 1 个文件：${running.rerun}`);
@@ -457,7 +476,7 @@ test('SC-18 失败重跑阶段显示已用并在结束后保留耗时', async fu
   // 预期 2：重跑耗时固定
   assert.equal(f_stage(f, 'rerun')?.status, 'passed-after-rerun', `重跑转通过后失败重跑应记重跑后通过：${JSON.stringify(f_stage(f, 'rerun'))}`);
   assert.equal(f_stage(f, 'rerun')?.durationMs, 70_000, '失败重跑耗时应固定为 70 秒');
-  assert.equal(f_stage(f, 'rerun')?.finishedAt, f_AT(70_000), '失败重跑结束时间应为放行时刻');
+  assert.equal(f_stage(f, 'rerun')?.finishedAt, f_AT(70_000, runStart), '失败重跑结束时间应为放行时刻');
   const done = await f_stageTexts(f_globalStages(f));
   assert.ok(done.rerun && done.summary, `结束后全局弹窗应显示阶段列表：${JSON.stringify(done)}`);
   assert.ok(done.rerun.includes('重跑后通过') && done.rerun.includes('1 分 10 秒') && !done.rerun.includes('已用') && !done.rerun.includes('轮'), `结束后失败重跑行应显示重跑后通过与 1 分 10 秒：${done.rerun}`);
@@ -488,6 +507,10 @@ test('SC-19 失败重跑阶段人工终止时重跑记为已终止', async funct
   assert.deepEqual(f_runs(f), [], '操作前不应有运行记录');
   assert.equal(f_bugCount(f), 0, '操作前不应有自动登记的 Bug');
   const row = await (async () => { await f_openCronTab(f); return f_startRun(f); })();
+  // 受理时刻锚点（BUG-20261217-009 修订）：前一例装配失败时本例开板会重新驱动共享虚拟时钟，
+  // 重跑结束时间按本轮受理锚点 + 受控推进量断言
+  const runStart = f_runs(f)[0].startedAt;
+  assert.ok(Date.parse(runStart) >= Date.parse(f_T0), `受理时刻应不早于冻结纪元：${runStart}`);
   await expect.poll(() => rerun.calls.length, { message: '等待重跑调用（装配等待）' }).toBe(1);
   await liteTimer.t_advanceMs(70_000);
   await f_refresh(f);
@@ -501,7 +524,7 @@ test('SC-19 失败重跑阶段人工终止时重跑记为已终止', async funct
   // 预期 1：账本
   assert.equal(f_stage(f, 'rerun')?.status, 'aborted', `人工终止后失败重跑应记已终止：${JSON.stringify(f_runs(f)[0].stages)}`);
   assert.equal(f_stage(f, 'rerun')?.durationMs, 70_000, '失败重跑耗时应停在终止时刻的 70 秒');
-  assert.equal(f_stage(f, 'rerun')?.finishedAt, f_AT(70_000), '失败重跑结束时间应为终止时刻');
+  assert.equal(f_stage(f, 'rerun')?.finishedAt, f_AT(70_000, runStart), '失败重跑结束时间应为终止时刻');
   assert.equal(f_stage(f, 'rerun')?.round, 1, '终止后保留当时的轮次');
   assert.equal(f_stage(f, 'rerun')?.fileIndex, 1, '终止后保留当时的文件序号');
   assert.equal(f_stage(f, 'lint')?.status, 'passed', '已出结论的静态检查不应被终止改写');
@@ -668,6 +691,10 @@ test('SC-23 npm启动失败时按未进入全量测试记阶段结论', async fu
   await f_openCronTab(f);
   await f.page.locator('#runsView [data-task-id]').getByRole('button', { name: `立即运行：${f_TASK_NAME}`, exact: true }).click();
   await expect.poll(() => f_runs(f)[0]?.status, { message: '等待运行结束（装配等待）' }).not.toBe('running');
+  // 受理时刻锚点（BUG-20261217-009 修订）：前一例装配失败时本例开板会重新驱动共享虚拟时钟，
+  // 静态检查开始时间按本轮受理锚点断言，不再对冻结纪元做精确相等
+  const runStart = f_runs(f)[0].startedAt;
+  assert.ok(Date.parse(runStart) >= Date.parse(f_T0), `受理时刻应不早于冻结纪元：${runStart}`);
   await f_refresh(f);
   await f_openGlobal(f);
   // 独立事实：确实落在「启动失败」这一支
@@ -675,7 +702,7 @@ test('SC-23 npm启动失败时按未进入全量测试记阶段结论', async fu
   // 预期 1：账本
   assert.equal(f_runs(f)[0].status, 'failed', '启动失败的运行记失败');
   assert.equal(f_stage(f, 'lint')?.status, 'failed', `启动失败应按未进入全量测试处理、静态检查记失败：${JSON.stringify(f_runs(f)[0].stages)}`);
-  assert.equal(f_stage(f, 'lint')?.startedAt, f_T0, '静态检查应保留开始时间');
+  assert.equal(f_stage(f, 'lint')?.startedAt, runStart, '静态检查应保留开始时间（等于本轮受理锚点）');
   assert.equal(f_stage(f, 'lint')?.durationMs, 0, '时钟未推进时静态检查耗时为 0');
   assert.equal(f_stage(f, 'test')?.status, 'not-run', '全量测试未执行');
   assert.equal(f_stage(f, 'test')?.startedAt ?? null, null, '未执行的全量测试不应有开始时间');
