@@ -350,7 +350,8 @@ test('SC-12 指南引用的源码路径与函数名真实存在', function testS
     ['scripts/lib/stack-support/swift/lintest-info.mjs', 'f_manifestTestTargets'],
     ['scripts/lib/commit-store.mjs', 'i_isTestPath'],
     ['scripts/lib/batch.mjs', 'f_fulltestCommandOf'],
-    ['scripts/lib/task-settings.mjs', 'MEIT_STACKS'],
+    // REQ-20261218-009：MEIT_STACKS 白名单随 MEIT 废弃删除，指南改由技术栈自动识别承接，
+    // 不再抽核该符号（MEIT 不出现的反向断言见 ui/setting/meit-retire-req-20261218-009.test.mjs）。
     ['scripts/lib/case-coverage.mjs', 'i_runCoverage'],
     ['scripts/lib/case-coverage.mjs', 'f_coverageTableOf'],
     ['scripts/lib/refine-spec-mapping.mjs', 'CODE_REF_FENCE_RE'],

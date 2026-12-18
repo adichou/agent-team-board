@@ -1,7 +1,7 @@
 // REQ-20261208-006 lite-browser-timer 页面资源退役的黑盒用例（分析阶段红灯：资源尚未退役）。
 // 真实页面与生产前后端，环境边界使用 litenvi-node（lite 链）。现状：index.html 的 import map
 // 仍把 litenvi-node/lite-browser-timer.mjs 映射到 /vendor/... 资源，服务端开发态白名单
-// （browser-timer-resource.mjs / development-testing.mjs）仍放行该地址——页面加载会真实请求它，
+// （browser-timer-resource.mjs）仍放行该地址——页面加载会真实请求它，
 // 直接请求返回 200。退役后（SPEC-02）：页面不再导入它，加载零请求；资源地址应 404。
 // 用例注释格式：用例上方一段「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
