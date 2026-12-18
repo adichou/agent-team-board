@@ -42,8 +42,24 @@ ok 6 - SC-07 本体项目上异构构建执行 fulltest 复测被拒绝
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T09:56:40.958Z · /Users/adichou/Documents/src/agent-team-board · 39ee05b7cb7478387c8ded24d44e07bd44450da0 · `node --test --test-name-pattern ^(?:SC-05 health 下发构建身份与真实版本)$ scripts/tests/ui/tasks/build-consistency-health-bug-20261218-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-05 health 下发构建身份与真实版本
+````
+
+- 2026-12-18T09:56:42.904Z · /Users/adichou/Documents/src/agent-team-board · 39ee05b7cb7478387c8ded24d44e07bd44450da0 · `node --test --test-name-pattern ^(?:SC-01 本体项目上异构构建执行 mergeback 被拒绝|SC-02 本体项目上异构构建执行 autocommit 重试被拒绝|SC-03 本体项目上异构构建的串行合回回执被拒绝|SC-07 本体项目上异构构建执行 fulltest 复测被拒绝|SC-04 受管项目由异构服务承载时 mergeback 被拒绝|SC-06 调度提示词合回与全量测试指令用同源 node 入口)$ scripts/tests/bin/tasks/build-consistency-bug-20261218-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 本体项目上异构构建执行 mergeback 被拒绝
+ok 2 - SC-02 本体项目上异构构建执行 autocommit 重试被拒绝
+ok 3 - SC-03 本体项目上异构构建的串行合回回执被拒绝
+ok 4 - SC-04 受管项目由异构服务承载时 mergeback 被拒绝
+ok 5 - SC-06 调度提示词合回与全量测试指令用同源 node 入口
+ok 6 - SC-07 本体项目上异构构建执行 fulltest 复测被拒绝
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261218-013/1797587702366-2860e822`。
