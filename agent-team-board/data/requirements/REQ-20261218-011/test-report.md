@@ -31,8 +31,13 @@ ok 1 - SC-06-01 清单不声明 exports 入口面
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-18T03:28:55.184Z · /Users/adichou/Documents/src/agent-team-board · 09faf21506c30e809de0ab68deeb759d22c9280d · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-18T03:28:55.799Z · /Users/adichou/Documents/src/agent-team-board · 09faf21506c30e809de0ab68deeb759d22c9280d · `node --test --test-name-pattern ^(?:SC-06-01 清单不声明 exports 入口面)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06-01 清单不声明 exports 入口面
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-011/1797564361317-8607cb38`。
