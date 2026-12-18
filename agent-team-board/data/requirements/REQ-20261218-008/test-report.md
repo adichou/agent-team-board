@@ -34,8 +34,16 @@ ok 4 - SC-04 主栈Swift的混合项目不加指路行
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T06:43:24.035Z · /Users/adichou/Documents/src/agent-team-board · b2b22da16af75c47894dcbe003d86388f84308ca · `node --test --test-name-pattern ^(?:SC-02 TS项目提示语言显示名与配置按栈取值|SC-04 主栈Swift的混合项目不加指路行|SC-01 JS项目指向实际配置eslint\.config\.js|SC-03 无lint配置的JS项目不加指路行)$ scripts/tests/bin/loop/lint-hint-stack-req-20261218-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 JS项目指向实际配置eslint.config.js
+ok 2 - SC-02 TS项目提示语言显示名与配置按栈取值
+ok 3 - SC-03 无lint配置的JS项目不加指路行
+ok 4 - SC-04 主栈Swift的混合项目不加指路行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-008/1797576110465-a82700eb`。
