@@ -6,7 +6,7 @@
 import path from 'node:path';
 import { i_BOARD_REL_DIR } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
-import { i_jsRuleInstructions } from './eslint-policy.mjs';
+import { i_lintRuleInstructions } from './eslint-policy.mjs';
 import { i_getLanguage, i_getLanguages, i_stackOf } from './stack-support/lang-router.mjs';
 
 // 私有：语言路由语言名到现行技术栈标注名的映射（REQ-20261218-002 SPEC-03）：识别统一收敛到
@@ -122,7 +122,8 @@ function f_skillFile(skill, rel = 'SKILL.md') {
 }
 
 // 内部：包内协作——主调度、领取结果与单项执行者共用的阶段要求：判定结果 + 技术栈 + 应读技能
-// 文件路径，另附上报/登记的机器核验合同与 JS 规则指引（后者独立于 litenvi 引入状态）。
+// 文件路径，另附上报/登记的机器核验合同与 lint 规则指引（后者独立于 litenvi 引入状态，
+// 按栈通用化见 REQ-20261218-008：文字由 eslint-policy 按主栈与项目实际 lint 配置装配）。
 // phase：refine = AI 分析，develop = AI 开发（其余阶段按开发侧处理）。
 // 判定按「生效模式」（REQ-20261214-004）：人工指定值优先，未人工指定回落清单推导。
 export function i_litenviInstructions(projectRoot, phase) {
@@ -137,7 +138,7 @@ export function i_litenviInstructions(projectRoot, phase) {
     return [
       `litenvi 引入判定：${manualOn ? '人工指定关闭 litenvi' : '项目清单未声明 litenvi 依赖'}（v1 模式）。`,
       `执行前阅读 ${skill} 技能：入口 ${entryPath}；未引入 litenvi 的做法见 ${v1Path}（分析方法 / 开发方法在其 core.md，技术栈文件不适用于本模式）。本模式不引入任何 litenvi 依赖，也不读取 v2 文件。`,
-      ...i_jsRuleInstructions(projectRoot),
+      ...i_lintRuleInstructions(projectRoot),
     ];
   }
   // 已启用（v2）：给入口、v2 与对应技术栈文件路径。
@@ -166,7 +167,7 @@ export function i_litenviInstructions(projectRoot, phase) {
   else lines.push(
     '开发上报核验合同（细则见技能文件）：目标为 lint 静态扫描与本单关联用例通过；开发阶段每新增一个用例，必须同步登记到条目 test-cases.md（code-ref-js / code-ref-swift 引用块，JS 回调具名）并更新用例统计；上报（atb report 与 run receipt）会检查登记并核对规格映射，未登记或对不上会被拦下并列出清单，补齐后重新上报；开发阶段新增或修改 README 规格的，同样要有同编号用例对应。不允许删改用例或调整 lint 规则换取通过，用例问题交回分析。',
   );
-  return [...lines, ...i_jsRuleInstructions(projectRoot)];
+  return [...lines, ...i_lintRuleInstructions(projectRoot)];
 }
 
 // 内部：附加项目阶段规则；只有 litenvi 生效（V2）时改写测试流程，已冻结快照保持原样。
