@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>覆盖率结果演示</title>
+<style>
+body { margin: 0; background: #f6f8fa; color: #24292f; font: 16px/1.6 system-ui, sans-serif; }
+main { max-width: 750px; margin: 40px auto; padding: 24px; background: white; border: 1px solid #d0d7de; border-radius: 10px; }
+select, button { font: inherit; margin: 4px 8px 4px 0; }
+section { border-top: 1px solid #d0d7de; margin-top: 20px; }
+output { display: block; min-height: 3em; padding: 12px; background: #f6f8fa; border-radius: 5px; }
+</style>
+<main>
+<h1>覆盖率</h1>
+<label>入口 <select id="entry"><option value="item">条目详情</option><option value="task">定时任务</option></select></label>
+<label>演示结果 <select id="outcome"><option value="success">成功</option><option value="unsupported">栈不支持</option><option value="failure">失败</option></select></label>
+<button id="run">代码检视</button>
+<section>
+<h2 id="heading">覆盖率报告</h2>
+<output id="result" aria-live="polite"></output>
+</section>
+</main>
+<script>
+const entry = document.getElementById('entry');
+const outcome = document.getElementById('outcome');
+const run = document.getElementById('run');
+const result = document.getElementById('result');
+let timer;
+function isTask() {
+  return entry.value === 'task';
+}
+function reset() {
+  clearTimeout(timer);
+  document.getElementById('heading').textContent = isTask() ? '定时覆盖率运行记录' : '覆盖率报告';
+  run.textContent = isTask() ? '模拟触发任务' : '代码检视';
+  run.disabled = false;
+  result.textContent = isTask() ? '暂无运行记录' : '尚未生成覆盖率报告，请点击「代码检视」。';
+}
+entry.addEventListener('change', reset);
+outcome.addEventListener('change', reset);
+run.addEventListener('click', () => {
+  run.disabled = true;
+  result.textContent = '正在执行测试并生成覆盖率报告…';
+  timer = setTimeout(() => {
+    const messages = {
+      success: '覆盖率报告已生成。新增 12 行，覆盖 9 行（75%）。',
+      unsupported: isTask() ? '不适用：本栈不支持覆盖率。未创建 Bug。' : '本栈不支持覆盖率。',
+      failure: '无法生成覆盖率报告：测试命令执行失败。可重新运行。'
+    };
+    result.textContent = messages[outcome.value];
+    run.disabled = false;
+  }, 600);
+});
+reset();
+</script>
+</html>

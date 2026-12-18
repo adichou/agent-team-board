@@ -9,43 +9,60 @@
 
 这部分现在有两套各写一半的实现：Node 一套（`case-coverage.mjs` 读 `code-ref-js`、运行 `node --test --experimental-test-coverage`、按 node:test 的标记截取覆盖率表），Swift 另一套；定时覆盖率任务则只读 `package.json` 的 `lint` 与 `test:coverage` 脚本，其他项目每轮失败。
 
+栈目录能力的事实源已随 REQ-20261218-011 合回主分支 fix-timer：`scripts/lib/stack-support/lang-router.mjs` 静态导入 js / ts / swift 三份 `lintest-info.mjs` 并按语言 switch 分发（契约文件模块导出统一 i_ 前缀，路由返回的栈对象方法名为裸名；动态加载器与语言登记表已删除，package.json 无 exports 段）。本单按这一静态路由口径取用栈能力。
+
 ## 痛点
 
-1. 覆盖率运行命令和“覆盖率表在输出的哪一段”没有统一来源，每接一个栈都要在 `case-coverage.mjs` 里再加一个分支。
+1. 覆盖率运行命令和“覆盖率表在输出的哪一段”没有统一来源，每接一个栈都要在 `case-coverage.mjs` 里再加一个分支；调用方还各自直接 import 栈目录契约文件的 i_ 协作函数，没有经过语言路由的栈对象。
 2. 定时覆盖率对没有 npm 脚本的项目必然失败并自动提 Bug。
 3. “新增行”的计算是语言无关的，却和语言相关的部分混在同一个模块里。
 
 ## 规格
 
+规格按「正常流程在前、异常流程在后」组织；查不到的事实写「待确认」。
+
 ### 正常流程
 
-- **SPEC-01 覆盖率表提取方法**：`stack-support/<lang>/lintest-info.mjs` 增加可选的 `extractCoverageTable(output)`，返回输出里覆盖率表的文字；本栈不支持覆盖率时不提供。
-- **SPEC-02 运行范围取全部语言**：条目覆盖率按 `test-cases.md` 里全部语言的引用块确定运行文件，不再只读 `code-ref-js`。
-- **SPEC-03 运行命令取自栈目录**：条目覆盖率使用 `lintestAllWithCoverage`；定时覆盖率任务同样使用它，不再读 `package.json` 的脚本名。
-- **SPEC-04 壳与栈分离**：`case-coverage.mjs` 只保留语言无关的部分（确定范围、调用模板、计算新增行、组织报告）；运行命令与覆盖率表提取由栈目录提供。
-- **SPEC-05 三个内置栈**：JS、TS 提供 `extractCoverageTable`（按 node:test 的起止标记截取）；Swift 沿用现有 Swift 覆盖率实现。
+- **SPEC-01 覆盖率表提取方法**：栈目录三份 `lintest-info.mjs` 契约文件提供可选的覆盖率表提取方法——契约模块导出 `i_extractCoverageTable(output)`，由 lang-router 静态导入装配为栈对象上的裸名方法 `extractCoverageTable`（REQ-20261218-011 静态路由口径），返回输出里覆盖率表的文字；JS、TS 按 node:test 的 `# start of coverage report` / `# end of coverage report` 起止标记截取（含标记），没有覆盖率表时保留完整输出，不静默丢弃诊断信息；Swift 不提供该方法（其覆盖率输出本身是可读表格）。
+- **SPEC-02 运行范围取全部语言、逐栈定向运行**：条目覆盖率按 `test-cases.md` 里全部语言的引用块（`code-ref-js`、`code-ref-ts`、`code-ref-swift`）确定运行文件（现行实现忽略 `code-ref-ts` 引用），按引用文件所属栈逐栈**定向运行引用文件**（JS、TS 走 node 通路，Swift 走 swift 通路），不做全量运行后再按引用筛选报告。
+- **SPEC-03 覆盖率运行与静态检查命令取自栈目录**：栈目录经语言路由栈对象（`i_stackOf(language)` 返回的栈对象，方法名为裸名）提供**接受文件范围**的覆盖率运行方法（`lintestAllWithCoverage` 模板加可选范围入参，或另设覆盖率运行模板，实现取其一；无法构成命令时按既有模板口径返回不可用与中文原因）；条目覆盖率与定时覆盖率任务的覆盖率段与静态检查段都取自栈对象（静态检查用栈对象的 `lint` 方法：清单声明 lint 脚本时执行该脚本步骤，未声明时该段不执行），不再读 `package.json` 的 `lint` / `test:coverage` 脚本名。混合语言条目逐栈各自运行，把各栈的用例统计与覆盖率表合并进同一份 `coverage-report.md`（按栈分节）；单栈条目的报告结构与现状一致。
+- **SPEC-04 壳与栈分离**：`case-coverage.mjs` 与 `cron-tasks.mjs` 只保留语言无关的部分（确定范围、经栈对象调用栈运行方式、计算新增行、组织报告、两段编排与落账）；运行命令与覆盖率表提取由栈目录提供——两个调用方改经语言路由栈对象取用栈能力（REQ-20261218-011 SPEC-03 留给使用方接入条目的迁移由本单承担），不再直接 import 栈目录契约文件的 i_ 协作函数。
+- **SPEC-05 三个内置栈**：JS、TS 栈提供 `extractCoverageTable` 与覆盖率运行方法（TS 命令在 JS 基础上加 `--import tsx`，与已合入的 REQ-20261218-005 SPEC-07 TS 模板同源）；Swift 栈以覆盖率运行方法声明覆盖率能力（沿用现有 Swift 覆盖率实现——V1 `xcrun xccov` 表、V2 插件覆盖率输出，本身就是可读表格），不提供、也不需要 `extractCoverageTable` 转表。覆盖率方法为可选方法，不进启动门禁的必选方法表（门禁按 REQ-20261218-011 SPEC-04 只核对必选方法，`lint` 本就可选）。
 
 ### 异常流程
 
-- **SPEC-06 不支持要明示**：栈目录没有 `extractCoverageTable` 时，条目覆盖率与定时覆盖率明确返回“本栈不支持覆盖率”，不伪造数字、不空转通过。
-- **SPEC-07 定时覆盖率不再因缺 npm 脚本而失败**：没有 npm 脚本的项目按 SPEC-03 走栈目录命令；栈不支持时记为“不适用”并说明，不自动提 Bug。
+- **SPEC-06 不支持要明示（按能力声明判定）**：“本栈不支持覆盖率”的判定经语言路由做出——语言未登记（`i_stackOf` 返回空）或栈对象**没有可用的覆盖率运行方法**（SPEC-03）时按不支持处理，不以 `extractCoverageTable` 是否存在判定（否则会误伤 Swift）；无法识别出已接入栈的项目（如既无 `package.json` 也无 `Package.swift`）同样按不支持处理。栈不支持时，条目覆盖率接口返回不支持结果与原因、不写 `coverage-report.md`、不留痕提交、不显示覆盖率数字；定时覆盖率不伪造数字、不空转通过。
+- **SPEC-07 定时覆盖率不再因缺 npm 脚本而失败**：能识别出栈的项目（有 `package.json` 或 `Package.swift` 任一）按 SPEC-03 走栈目录命令，创建定时任务不再因缺 `lint` / `test:coverage` 脚本被拦，也不再进入脚本补写确认（REQ-20261214-003 的确认流程只保留在无法识别栈的项目这一残面，残面行为不变）；栈不支持覆盖率时记为“不适用”并说明原因，不自动提 Bug。
 
 ### 界面设计
 
 #### 界面展示
 
-本单不新增控件。条目覆盖率报告页签与定时任务结果里的“本栈不支持覆盖率”“不适用”提示文案中英文同步。不提供 ui-demo.html。
+条目详情沿用「基本信息」里的「代码检视」按钮。覆盖率报告区域依次展示空态指引、运行进度与生成结果。运行失败时显示失败原因，用户可重新运行。栈不支持覆盖率时，报告区域明确提示“本栈不支持覆盖率”，不显示覆盖率数字。
+
+定时覆盖率保留运行结果区。栈不支持时显示“不适用”及原因，不自动提 Bug。两处提示文案中英文同步。
+
+[打开可交互演示](./ui-demo.html)。选择条目报告或定时任务，再选择演示状态。演示数字为示例。
 
 ## 验收标准
 
 - [ ] JS 条目：覆盖率报告结果与实现前一致（回归）
-- [ ] 只登记 `code-ref-ts` 引用块的条目可以生成覆盖率报告（SPEC-02）
+- [ ] 只登记 `code-ref-ts` 引用块的条目可以生成覆盖率报告，且按引用文件定向运行（SPEC-02）
+- [ ] 混合语言引用（JS + TS）逐栈运行，报告合并为一份且按栈分节（SPEC-02 / SPEC-03）
 - [ ] Swift 条目可以生成覆盖率报告，结果与现有 Swift 覆盖率一致（SPEC-05）
-- [ ] 没有 `package.json` 脚本的项目，定时覆盖率任务不再每轮失败提 Bug（SPEC-07）
-- [ ] 栈不提供 `extractCoverageTable` 时，两个入口都返回“本栈不支持覆盖率”（SPEC-06）
+- [ ] 没有 `package.json` 脚本的项目，定时覆盖率任务可创建、可运行，不再失败提 Bug（SPEC-07）
+- [ ] 栈没有可用的覆盖率运行方法（或无法识别栈）时，条目覆盖率明示“本栈不支持覆盖率”，不生成报告文件（SPEC-06）
+- [ ] 栈能力经语言路由栈对象取用：`case-coverage.mjs` 与 `cron-tasks.mjs` 不再直接 import 栈目录契约文件；新增覆盖率方法在契约文件为 i_ 前缀导出、栈对象上为裸名方法（评审核对实现与 design）
+- [ ] `npm run lint` 0 错 0 警；栈目录无运行时目录扫描、动态 `require` / `import()` 或语言登记表
 
 ## 边界与分工
 
-- 依赖 [REQ-20261218-005](../REQ-20261218-005/README.md)（lintest-info 命令模板）。
+- 依赖 [REQ-20261218-005](../REQ-20261218-005/README.md)（lintest-info 命令模板）——**已合入**：其交付物随 REQ-20261218-011 合回主分支 fix-timer（静态路由、契约导出统一 i_ 前缀、栈对象方法裸名；`load-stack-support.mjs` 与 `registry.mjs` 已删除，package.json 无 exports 段、无人工特批豁免）。本单开发在 fix-timer 当前代码上进行，栈能力一律经 `i_stackOf` 路由栈对象取用。
+- 静态路由口径（契约导出 i_ 前缀、路由装配裸名方法、启动门禁按静态路由表核对必选方法）以 REQ-20261218-011 已合入实现为准，本单不改装配方式。
 - “新增行”的计算逻辑不变，本单不改口径。
-- Java、Go 等语言的覆盖率数据来源不在本单。
+- Java、Go 等语言的覆盖率数据来源不在本单；新增栈文件类型的方式是「加栈目录文件 + lang-router 加一行静态导入与一个 case」（有必选方法的按 REQ-20261218-011 SPEC-04 机制登记门禁方法表），不在本单展开。
+
+### 已确认决策（第 1 轮人工作答，2026-12-18）
+
+- **运行范围与多栈合并（原 SPEC-02 / SPEC-03 待确认项）**：定向运行所引用文件，不做全量运行后筛选；同时引用多种语言时逐栈各自运行（JS/TS 走 node 通路、Swift 走 swift 通路），把各栈的用例统计与覆盖率表合并进同一份 coverage-report.md（按栈分节），单栈条目行为与现状一致。依据：现行 case-coverage.mjs 即把引用文件作为 node --test 的显式实参定向运行，验收标准第一条要求 JS 条目结果与实现前一致——全量运行会改变覆盖率统计范围，必然破坏回归；`lintestAllWithCoverage` 是全量模板（005 SPEC-01），条目覆盖率不应直接套用，应让栈目录提供接受文件范围的覆盖率运行方式（模板加可选范围入参或另设覆盖率模板）。
+- **Swift 覆盖率能力声明（原 SPEC-05 / SPEC-06 待确认项）**：Swift 沿用原路径，不经 `extractCoverageTable` 转表；覆盖率能力用单独的可选方法声明，“不支持”判定看该声明而不是 `extractCoverageTable` 是否存在。依据：现行 Swift 通路的覆盖率文本来自 `xcrun xccov view --report`（V1）或插件覆盖率输出（V2），本身就是可读表格，不存在 node:test 那种“从混合输出里截起止标记”的需求，硬套 `extractCoverageTable` 只能写成恒等函数；而“栈目录没有 extractCoverageTable 判不支持”会误伤 Swift。因此 Swift 栈应在 lintest-info.mjs 以可选覆盖率运行方法声明能力；SPEC-06 与定时任务的“本栈不支持覆盖率”判定改为：栈既无可用的覆盖率运行方法才返回不支持，口径统一。

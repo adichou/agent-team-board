@@ -67,25 +67,26 @@ V1 / V2 的判定在 `scripts/lib/litenvi-policy.mjs`：人工指定值（任务
 | `scripts/web/i18n.js` | 新语言带来的界面文案（运行器名、报错提示等）必须中英双语同步（根 `AGENTS.md` 质量基线的中英同步要求，由一次界面文案只改了一侧语言的缺陷确立，单号见仓库侧条目文档） |
 | 关联：基线与用例保护 | 基线留存 `scripts/lib/test-baseline.mjs` 只留 `scripts/tests/`；已确认用例保护 `scripts/lib/case-protection.mjs` 按扩展名分派解析：JS 走 espree，`.ts` / `.mts` / `.cts` 走 TS 栈 code-parser 的用例清单（TS 用例已受保护，不再静默放行）。不扩的话，新语言已确认用例**不受保护**（改了也不拦），这是静默不保护，接入时要一并考虑 |
 
-## 三、覆盖率运行：目前只有 Node 一种实现
+## 三、覆盖率运行：壳与栈分离（REQ-20261218-006 已接入）
 
-条目覆盖率与一键测试报告的唯一实现是 `scripts/lib/case-coverage.mjs` 的 `i_runCoverage`，各环节都按 node:test 写死：
+条目覆盖率与一键测试报告的壳是 `scripts/lib/case-coverage.mjs` 的 `i_runCoverage`（语言无关部分：读范围、分组、算新增行、组织报告），运行命令与覆盖率表提取经语言路由栈对象取用：
 
-- **运行范围**：只读条目 `test-cases.md` 的 `code-ref-js` 引用（`i_codeRefJsBlocks`）；一个 JS 引用都没有就报「test-cases.md 中没有 code-ref-js 引用，无法确定覆盖率运行范围」——Swift-only、Java-only 的条目点覆盖率会直接 400 报错。
-- **执行命令**：`node --test --experimental-test-coverage`（带覆盖率排除参数），只有这一条路。
+- **运行范围**：读条目 `test-cases.md` 全部语言围栏（`code-ref-js` / `code-ref-ts` / `code-ref-swift`，`i_codeRefJsBlocks` 与 case-coverage 内的同构解析），引用文件所属栈经 `scripts/lib/stack-support/lang-router.mjs` 的 `i_languageOfFilePath` 按扩展名归属；一个引用都没有就报「test-cases.md 中没有 code-ref-js / code-ref-ts / code-ref-swift 引用，无法确定覆盖率运行范围」。逐栈定向运行引用文件，混合语言逐栈各自运行并合并进同一份报告（按栈分节）。
+- **执行命令**：栈对象的 `coverageRun` 方法（可选方法）——JS、TS 为 `node --test --experimental-test-coverage`（带覆盖率排除旗标，TS 加 `--import tsx`），接受文件范围入参（省略时全量）；Swift 为既有覆盖率通路（V1 `swift test --enable-code-coverage` / V2 插件命令）。
 - **用例统计**：按登记引用解析当前源码（`i_resolveRegisteredCases`），解析不到具名用例的引用进 invalid、注明不计入统计。
-- **覆盖率表**：`f_coverageTableOf` 只保留输出里 node:test 的 `# start of coverage report` 到 `# end of coverage report` 区段，其余输出不进报告。
+- **覆盖率表**：JS、TS 栈的 `extractCoverageTable`（`stack-support/js/lintest-info.mjs` 的 `i_extractCoverageTable`）只保留输出里 node:test 的 `# start of coverage report` 到 `# end of coverage report` 区段（含标记；无标记保留完整输出）；Swift 覆盖率输出本身是可读表格，不经转表。
 - **新增行计算**：基线版本与当前版本做行级对比（公共前后缀裁剪 + 行级 LCS），这一步语言中立。
+- **不支持判定**：项目无法识别出已接入栈（项目根没有清单标记）或引用所属栈没有可用的覆盖率运行方法时，接口返回不支持结果并说明原因，不运行命令、不写报告、不留痕提交。
 - **证据一侧**：`scripts/lib/testing-evidence.mjs` 的覆盖率证据组织是语言中立的，可直接复用；但全量结果字段里有 `nodeVersion` 等 node:test 专属项，其他栈按「未统计」呈现（不误判通过）。
-- **每日定时覆盖率**：`scripts/lib/cron-tasks.mjs` 只读 `package.json` 的 `lint` 与 `test:coverage` 脚本，缺了判失败并自动提 Bug；补写脚本的默认命令是 `eslint .` 与 `node --test --experimental-test-coverage`，都只适用 Node。
+- **每日定时覆盖率**：`scripts/lib/cron-tasks.mjs` 的两段命令都取栈对象（静态检查段用栈 `lint` 方法返回的脚本步骤、未声明不执行；覆盖率测试段逐栈执行 `coverageRun` 全项目范围），不再读 `package.json` 的 `lint` 与 `test:coverage` 脚本名；能识别出栈的项目缺 npm 脚本不再失败提 Bug，无法识别栈的项目记「不适用」并说明原因。
 
-给新语言接覆盖率要做的几步：
+给新语言接覆盖率要做的几步（REQ-20261218-006 完成第 2、3 步的框架与 JS / TS / Swift 三栈接入）：
 
-1. **选行覆盖数据来源**：确定「哪一行算执行过」的数据从哪来（如 SwiftPM 的 `--enable-code-coverage` 产物、Java 的 JaCoCo 报告），以及如何把它的行号口径对齐源文件。
-2. **拆壳与适配器**：把 `i_runCoverage` 的「读范围 → 运行 → 解析覆盖率表 → 算新增行」拆成壳与按栈适配器，Node 沿用现状，新语言接自己的工具。
-3. **运行范围读全部语言围栏**：`code-ref-js` / `code-ref-swift` / 未来的 `code-ref-<lang>` 都算数，不再只认 JS。
+1. **选行覆盖数据来源**：确定「哪一行算执行过」的数据从哪来（如 Java 的 JaCoCo 报告），以及如何把它的行号口径对齐源文件。
+2. **拆壳与适配器**（REQ-20261218-006 已完成三栈）：加栈目录契约文件（导出 i_ 前缀的 `i_coverageRun`、可选 `i_extractCoverageTable`）+ lang-router 加一行静态导入与一个 case；不得出现运行时目录扫描、动态 require / import() 或语言登记表。
+3. **运行范围读全部语言围栏**（已完成）：`code-ref-js` / `code-ref-swift` / `code-ref-<lang>` 都算数，按引用文件扩展名路由到所属栈。
 4. **注释掩码按语言参数化**：方法定位的注释与字符串感知扫描（`case-source.mjs`）按语言传参，不共用一套写死的掩码。
-5. **如实标注边界**：暂时接不进的入口（如定时覆盖率）明确「不适用」并说明，不静默跳过、不伪造数字。
+5. **如实标注边界**（已完成）：不支持的入口明确「不适用」并说明，不静默跳过、不伪造数字。
 
 ## 四、TS、Java、Swift 的现状差距
 
