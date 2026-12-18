@@ -4,7 +4,10 @@
 // 路径表后这些路径不再默认归类，BUG-20261217-004 按新口径修订：三例改为「补充前不进任何分组、
 // 留在 extra 候选；经补充接口（POST /api/build/release-diff/declare）手动补充后列入对应分组」，
 // 对应 REQ-20261216-018 验收标准「ATB 自身需要的路径在页面上手动添加后与原来一致，包含
-// BUG-20261216-018 列出的漏项」。
+// BUG-20261216-018 列出的漏项」。BUG-20261217-024 合回后配置文件改按共享扩展名清单判定
+//（任意目录的 .json 等自动归配置分组，2026-12-18 人工答复确认），BUG-20261218-006 据此把
+// SC-01 的补充前预期再修订为「插件清单已自动列在配置变更分组、不留在 extra」；SC-02（SKILL.md）
+// 与 SC-03（API-bin*.md）不在共享配置清单，断言不变。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { i_boardData, i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
@@ -63,14 +66,18 @@ function f_pathsOf(groups, kind) {
 const f_extraPaths = (json) => (json?.extra || []).map((x) => x.path)
   .filter((p) => !p.startsWith('agent-team-board/')).sort();
 
-/** 场景：.codex-plugin / .zcode-plugin 插件清单改动不再默认归类（REQ-20261216-018 SPEC-09 删除
- * 写死路径表），手动补充为「配置变更」后列入配置变更分组（BUG-20261216-018 漏项按新口径）。
+/** 场景：.codex-plugin / .zcode-plugin 插件清单改动按共享配置扩展名清单自动列入配置变更分组
+ *（BUG-20261217-024 已确认口径：配置文件按扩展名判定、任意目录都算），手动补充为「配置变更」后
+ * 仍列在配置变更分组且归类一致（BUG-20261216-018 漏项按现行口径）。
  * 输入：【数据】dev 相对 main 同时修改 .codex-plugin/plugin.json 与 .zcode-plugin/plugin.json；
  * 【操作】创建版本计划后先读一次清单对比，再经补充接口把两份清单归入 config，然后重读一次。
- * 预期 1：补充前插件清单不进任何分组（配置 / 产品文档 / 公开接口都不列），两份都留在 extra 候选里。
- * 预期 2：补充后配置变更 = .codex-plugin/plugin.json（M）与 .zcode-plugin/plugin.json（M）两行，
- * 且这两份清单不出现在产品文档或公开接口分组。
- * 单号：BUG-20261216-018（2026-12-17 经 BUG-20261217-004 按 REQ-20261216-018 SPEC-09 修订断言口径）
+ * 预期 1：补充前插件清单已自动进配置变更分组（配置 = .codex-plugin/plugin.json（M）与
+ * .zcode-plugin/plugin.json（M）两行），不进产品文档 / 公开接口分组，也不留在 extra 候选里。
+ * 预期 2：补充后配置变更仍为这两行（手动声明优先生效、归类一致），补充清单（manual）记录两份
+ * 清单（category=config、仓库中存在），且这两份清单不出现在产品文档或公开接口分组。
+ * 单号：BUG-20261216-018（2026-12-17 经 BUG-20261217-004 按 REQ-20261216-018 SPEC-09 修订断言
+ * 口径；2026-12-18 经 BUG-20261218-006 按 BUG-20261217-024 已确认口径再修订：.json 清单进配置
+ * 分组属预期）
  */
 test('SC-01 插件清单改动经手动补充列入配置变更', async function testReleaseDiffListsCodexPluginConfig(t) {
   const f = await i_openBoard(t, i_boardData({
@@ -87,21 +94,31 @@ test('SC-01 插件清单改动经手动补充列入配置变更', async function
   const created = await f_createVersion(f, f_VERSION);
   assert.equal(created.status, 200, `只填版本号应能创建版本计划，实得：${created.status} ${JSON.stringify(created.json)}`);
   const id = await f_versionId(f, f_VERSION);
-  // 预期 1：补充前不默认归类（写死路径表已删除），留在 extra 候选里
+  // 预期 1：补充前插件清单已按共享扩展名清单（.json、任意目录）自动列入配置变更分组
+  //（BUG-20261217-024 已确认口径），不再留在 extra 候选里
   const before = await f_releaseDiff(f, id);
   assert.equal(before.status, 200, `清单对比接口应可用，实得：${before.status} ${JSON.stringify(before.json)}`);
-  assert.ok(!JSON.stringify(before.json?.groups || {}).includes('plugin.json'),
-    `插件清单不得再默认归类（REQ-20261216-018 SPEC-09），实得：${JSON.stringify(before.json?.groups)}`);
-  assert.deepEqual(f_extraPaths(before.json), ['.codex-plugin/plugin.json', '.zcode-plugin/plugin.json'],
-    `补充前两份插件清单应留在 extra 候选，实得：${JSON.stringify(before.json?.extra)}`);
+  const beforeGroups = before.json?.groups || {};
+  assert.deepEqual(f_pathsOf(beforeGroups, 'config'), ['M .codex-plugin/plugin.json', 'M .zcode-plugin/plugin.json'],
+    `补充前两份插件清单应已自动列入配置变更分组（BUG-20261217-024 口径），实得：${JSON.stringify(beforeGroups.config)}`);
+  assert.deepEqual(f_extraPaths(before.json), [],
+    `补充前两份插件清单已自动归类，extra 候选不应再列出（过滤看板自身数据后），实得：${JSON.stringify(before.json?.extra)}`);
+  const beforeDocsText = JSON.stringify(beforeGroups.docs || []);
+  const beforeApiText = JSON.stringify(beforeGroups.api || []);
+  assert.ok(!beforeDocsText.includes('plugin.json'), '插件清单不得列入产品文档变更，实得：' + beforeDocsText);
+  assert.ok(!beforeApiText.includes('plugin.json'), '插件清单不得列入公开接口变更，实得：' + beforeApiText);
   // 输入：手动补充两份插件清单为「配置变更」
   const declared = await f_declare(f, ['.codex-plugin/plugin.json', '.zcode-plugin/plugin.json'], 'config');
   assert.equal(declared.status, 200, `补充接口应可用，实得：${declared.status} ${JSON.stringify(declared.json)}`);
   const res = await f_releaseDiff(f, id);
   assert.equal(res.status, 200, `清单对比接口应可用，实得：${res.status} ${JSON.stringify(res.json)}`);
   const groups = res.json?.groups || {};
-  // 预期 2：补充后配置变更同时列出 .codex-plugin 与 .zcode-plugin 的清单改动
+  // 预期 2：补充后配置变更仍同时列出 .codex-plugin 与 .zcode-plugin 的清单改动（手动声明优先生效、归类一致）
   assert.deepEqual(f_pathsOf(groups, 'config'), ['M .codex-plugin/plugin.json', 'M .zcode-plugin/plugin.json'], `配置变更应含两份插件清单，实得：${JSON.stringify(groups.config)}`);
+  assert.deepEqual(res.json?.manual || [], [
+    { path: '.codex-plugin/plugin.json', category: 'config', exists: true },
+    { path: '.zcode-plugin/plugin.json', category: 'config', exists: true },
+  ], `手动补充清单应记录两份插件清单（分类 config、仓库中存在），实得：${JSON.stringify(res.json?.manual)}`);
   // 插件清单不得串到产品文档 / 公开接口分组
   const docsText = JSON.stringify(groups.docs || []);
   const apiText = JSON.stringify(groups.api || []);
