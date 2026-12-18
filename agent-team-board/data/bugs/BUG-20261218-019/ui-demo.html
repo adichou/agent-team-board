@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>发布运行 · npm 上传</title>
+<style>
+body{font:16px system-ui;margin:0;background:#eff3f8;color:#1c2b43}main{max-width:760px;margin:40px auto;padding:0 16px}
+section{background:white;border:1px solid #cdd8e8;border-radius:12px;padding:18px 22px;margin:14px 0}h2{font-size:18px;margin:0 0 8px}
+button,select{font:inherit;border-radius:6px;padding:8px 12px;border:1px solid #a2b4cd;background:white}
+button{cursor:pointer;margin:4px 6px 0 0}button:disabled{opacity:.5;cursor:default}.primary{background:#2352a5;color:white}
+.status{margin-left:8px;font-weight:normal;color:#465a77}code{overflow-wrap:anywhere}p{line-height:1.55}
+</style>
+<main>
+<h1>发布运行 v2.0.2</h1>
+<section><h2>Git <span class="status">成功</span></h2><p>main、dev 和标签 v2.0.2 已推送。</p></section>
+<section>
+<h2>npm <span id="npm-state" class="status">已跳过</span></h2>
+<p>包 <code>sample-release@2.0.2</code> · 仓库 <code>https://registry.example.test/</code></p>
+<p id="detail" role="status">发布时项目未配置上架目标，npm 上传已跳过。</p>
+<button id="query">查询版本</button><button id="upload" class="primary" disabled>补传 npm 包</button>
+</section>
+<section>
+<label for="mode">演示响应</label>
+<select id="mode"><option value="missing">仓库缺少版本</option><option value="found">仓库已有版本</option><option value="query-error">查询失败</option><option value="missing-artifact">产物缺失</option><option value="upload-unknown">上传结果未知</option></select>
+</section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+let job = null;
+const fields = {
+  skipped:['已跳过','发布时项目未配置上架目标，npm 上传已跳过。'],
+  querying:['查询中','正在查询仓库中的精确版本…'],
+  found:['仓库已有版本','已记录现有版本。'],
+  missing:['仓库缺少版本','项目已配置 npm 目标，可使用原运行产物补传。'],
+  'query-error':['查询失败','仓库暂不可用。请再次查询。'],
+  blocked:['暂不能补传','缺少经校验的原运行产物，请核对运行记录。'],
+  uploading:['上传中','正在补传原运行的打包产物…'],
+  uploaded:['上传成功','npm 结果已写回原发布运行。'],
+  unknown:['待核对','上传结果未知，请先查询仓库再决定是否重试。']
+};
+function show(state) {
+  const [label, message] = fields[state];
+  el('npm-state').textContent = label;
+  el('detail').textContent = message;
+  el('query').disabled = state === 'uploading' || state === 'querying';
+  el('upload').disabled = state !== 'missing';
+}
+el('mode').onchange = () => { clearTimeout(job); show('skipped'); };
+el('query').onclick = () => {
+  const mode = el('mode').value;
+  show('querying');
+  job = setTimeout(() => show(mode === 'missing-artifact' ? 'blocked' : mode === 'upload-unknown' ? 'missing' : mode), 350);
+};
+el('upload').onclick = () => {
+  const mode = el('mode').value;
+  show('uploading');
+  job = setTimeout(() => show(mode === 'upload-unknown' ? 'unknown' : 'uploaded'), 350);
+};
+</script>
+</html>
