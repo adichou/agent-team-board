@@ -39,8 +39,21 @@ ok 1 - SC-04 已发布版本稳定性固定显示稳定
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:39:34.621Z · /Users/adichou/Documents/src/agent-team-board · 30e1b32803aebe457741f9eb2a491a8d7f111238 · `node --test --test-name-pattern ^(?:SC-01 已发布版本稳定性显示版本稳定|SC-02 已发布版本不再显示发布前判定说明|SC-03 英文界面已发布稳定性同步英文词条)$ scripts/tests/ui/build/release-stability-published-bug-20261218-014.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 已发布版本稳定性显示版本稳定
+ok 2 - SC-02 已发布版本不再显示发布前判定说明
+ok 3 - SC-03 英文界面已发布稳定性同步英文词条
+````
+
+- 2026-12-18T20:39:38.014Z · /Users/adichou/Documents/src/agent-team-board · 30e1b32803aebe457741f9eb2a491a8d7f111238 · `node --test --test-name-pattern ^(?:SC-04 已发布版本稳定性固定显示稳定)$ scripts/tests/ui/build/release-info-layout-bug-20261216-017.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 已发布版本稳定性固定显示稳定
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261218-014/1797626187944-daef861b`。
