@@ -3122,6 +3122,9 @@ const EN_DYNAMIC = {
   // REQ-20261216-016 清单对比整页读取失败与文件行悬停说明（◇ = 服务端错误原因 / 变更类型）
   '清单对比读取失败：◇': 'Manifest diff failed to load: $1',
   '点选在右侧查看该文件的差异（◇）': "Select to view this file's diff on the right ($1)",
+  // REQ-20261218-015 发布模块变更记录区块标题（◇ = 实际来源 CHANGELOG 文件名 / 版本号）：
+  // 来源文件名随实际展示的文件变化（对应语言命中或回退后的另一语言文件），插值句入动态词典
+  '变更记录（来自 ◇ · ◇）': 'Changelog (from $1 · $2)',
   '已保持挂起 ◇': 'Kept suspended $1',
   '已确认恢复：◇，核验通过，队列已恢复；条目验收仍走「确认完成」': 'Confirmed & resumed: $1, verification passed, queue resumed; item acceptance still goes through "Confirm done"',
   '补交 ◇ 组提交': 'supplemented $1 commit(s)',
@@ -3858,10 +3861,16 @@ function f_paintLang() {
   f_translateTree(document.body);
 }
 
-// applyLang：手动切换（写存储、标记 manual）并应用
+// applyLang：手动切换（写存储、标记 manual）并应用。
+// REQ-20261218-015：切换后派发 atb:lang-change——语言随界面传递是各视图自己的数据读取 concern
+//（如发布模块变更记录按界面语言重取，SPEC-04），翻译层不代劳，只负责把语言变化广播出去；
+// 与 atb:overlay-open / atb:beta-mode 同为事件解耦先例，事件无监听者时静默（与现状无差别）。
 function f_applyLang(next) {
   f_setLang(next);
   f_paintLang();
+  if (typeof CustomEvent !== 'undefined' && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('atb:lang-change', { detail: { lang } }));
+  }
 }
 
 let observer = null;

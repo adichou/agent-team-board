@@ -43,6 +43,8 @@ function f_createBuildState() { return {
   rel: null,
   // 变更记录 / 清单对比缓存（以 verId 归属）：{ verId, phase, error, section | groups,
   //   extra, manual, stack, panel, fileOpen, fileText, filePhase, fileError, collapsed, expanded, promptBusy, promptFeedback }
+  // REQ-20261218-015：变更记录缓存另存 lang（读取时的界面语言，语言切换后缓存不再命中），
+  // section 正常态带 file（服务端实际读到的 CHANGELOG 文件名，标题来源文件名据此展示）。
   // REQ-20261216-016：collapsed 是左栏分组折叠表（分组键 → true 折叠）；expanded 是右栏
   // 语义差异里已就地展开的折叠段 id 集合（Set），换文件重置。
   // REQ-20261216-018：extra 是未归类候选（「添加文件」面板勾选清单）、manual 是补充清单、
@@ -334,19 +336,34 @@ function f_createBuildActions(components) {
 
   /* ---------- 变更记录引用（SPEC-05 / SPEC-06） ---------- */
 
+  // REQ-20261218-015：当前界面语言（浏览器侧由 i18n 层维护，localStorage atb.lang；
+  // Node 装配环境无 ATBI18N 时按中文处理，同 md-rich.js 防御式读取口径）。
+  const f_uiLang = () => {
+    try {
+      const I = globalThis.ATBI18N;
+      return I && typeof I.getLang === 'function' && I.getLang() === 'en' ? 'en' : 'zh';
+    } catch { return 'zh'; }
+  };
+
   async function ensureChangelog() {
     const v = selVersion();
     if (!v) return;
-    if (state.changelog && state.changelog.verId === v.id && state.changelog.phase !== 'error') return;
-    const cache = { verId: v.id, phase: 'loading', error: null, section: null };
+    // REQ-20261218-015：缓存按「版本 + 界面语言」归属——语言切换后旧语言缓存不再命中，
+    // 自动重取（SPEC-04 即时跟随的重取守卫；同一版本同一语言仍走缓存）。
+    const lang = f_uiLang();
+    if (state.changelog && state.changelog.verId === v.id && state.changelog.lang === lang && state.changelog.phase !== 'error') return;
+    const cache = { verId: v.id, lang, phase: 'loading', error: null, section: null };
     state.changelog = cache;
     render();
     try {
-      const r = await api(`/changelog?id=${encodeURIComponent(v.id)}`);
+      const r = await api(`/changelog?id=${encodeURIComponent(v.id)}&lang=${lang}`);
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
       if (state.changelog !== cache) return; // 迟到响应丢弃
-      cache.section = data.missing ? { missing: true } : { missing: false, text: String(data.text || '') };
+      // file 为服务端实际读到的文件名（对应语言命中或回退后的另一语言文件，SPEC-05 标题据此展示）
+      cache.section = data.missing
+        ? { missing: true }
+        : { missing: false, text: String(data.text || ''), file: String(data.file || '') };
       cache.phase = 'idle';
     } catch (e) {
       if (state.changelog !== cache) return;
@@ -354,6 +371,16 @@ function f_createBuildActions(components) {
       cache.error = e.message;
     }
     render();
+  }
+
+  // REQ-20261218-015（SPEC-04）：界面语言切换后变更记录即时跟随——i18n 层切换语言后派发
+  // atb:lang-change（见 i18n.js f_applyLang），正在看基本信息页签时立即重取（重取期间沿用
+  // 既有「正在读取变更记录…」加载态）；其余页签不重取，之后进入基本信息时 ensureChangelog
+  // 的语言守卫会自动按新语言重取。只影响展示，不写任何数据。
+  function onLangChange() {
+    if (state.tab !== 'versions' || !state.data?.isRepo) return;
+    if (state.step !== 'info' || !selVersion()) return;
+    ensureChangelog();
   }
 
   /* ---------- 清单对比（SPEC-17 / SPEC-18；REQ-20261216-016 左列表右详情；
@@ -1125,6 +1152,7 @@ function f_createBuildActions(components) {
     openDeleteConfirm, doDelete, closeConfirmation,
     // 变更记录 / 清单对比
     ensureChangelog, ensureReleaseDiff, selectDiffFile, retryDiffFile, toggleDiffGroup, expandDiffSegment,
+    onLangChange, // REQ-20261218-015：语言切换即时跟随（视图随 atb:lang-change 调用）
     openDiffAddPanel, closeDiffAddPanel, toggleDiffAddFile, updateDiffAddCategory,
     updateDiffAddManual, updateDiffAddDir, previewDiffAddDir, confirmDiffAddDir,
     submitDiffAdd, removeDiffDeclare,

@@ -504,18 +504,29 @@ function f_headingHasVersion(heading, version) {
 }
 
 // 内部：按版本号取 CHANGELOG 对应段（该版本标题到下一个标题之间）。lang=en 读
-// CHANGELOG_en.md，其余读 CHANGELOG.md。返回 { text }；文件缺失或没有该版本号段落时
-// 返回 { missing: true }（不带 text——页面显示「变更记录尚未生成」，SPEC-06）。
+// CHANGELOG_en.md，其余读 CHANGELOG.md。REQ-20261218-015：语言回退只发生在「文件不存在」
+// 时——对应语言文件缺失（读取失败）才回退读另一语言文件；文件存在但缺当前版本号段落不回退
+//（缺段说明该语言还没写这一版发布说明，用另一语言内容顶替会让用户读到错误语言的发布记录）。
+// 成功返回 { text, file }（file 为实际读到的文件名，页面标题的来源文件名据此展示）；
+// 文件缺失（含两个语言文件都不存在）或对应语言文件没有该版本号段落时返回 { missing: true }
+//（不带 text——页面显示「变更记录尚未生成」，SPEC-06）。
 // 文件读取走 lite-fs 门面（测试内存卷与生产磁盘同一代码路径）。
 export function i_changelogSection(root, version, lang) {
-  const file = lang === 'en' ? 'CHANGELOG_en.md' : 'CHANGELOG.md';
-  let text = '';
-  try {
-    text = fs.readFileSync(path.join(root, file), 'utf8');
-  } catch {
-    text = '';
+  const files = lang === 'en'
+    ? ['CHANGELOG_en.md', 'CHANGELOG.md']
+    : ['CHANGELOG.md', 'CHANGELOG_en.md'];
+  for (const file of files) {
+    let text = '';
+    try {
+      text = fs.readFileSync(path.join(root, file), 'utf8');
+    } catch {
+      continue; // 对应语言文件不存在：回退读另一语言文件（SPEC-02）
+    }
+    const section = f_changelogSectionFrom(text, version);
+    if (section.missing) return { missing: true }; // 文件在但缺当前版本段：不回退（人工作答口径）
+    return { text: section.text, file };
   }
-  return f_changelogSectionFrom(text, version);
+  return { missing: true }; // 两个语言文件都不存在：同样按未生成处理
 }
 
 // 私有：纯函数——从 CHANGELOG 文本按版本号取段（生产读取与测试装配共用同一解析）。

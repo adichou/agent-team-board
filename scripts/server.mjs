@@ -1464,6 +1464,8 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
   // REQ-20261215-004（SPEC-05 / SPEC-06）：变更记录引用——按版本号取项目根 CHANGELOG.md
   //（英文界面读 CHANGELOG_en.md）对应段；只读引用、不提供编辑。没有该版本号段返回
   // missing:true（页面显示「变更记录尚未生成」），不带任何变更内容。
+  // REQ-20261218-015：对应语言文件不存在时按语言回退读另一语言文件（数据层口径见
+  // i_changelogSection）；成功响应带 file 字段（实际读到的文件名），页面标题的来源文件名据此展示。
   if (req.method === 'GET' && pathname === '/api/build/changelog') {
     const board = requireBoard();
     const id = u.searchParams.get('id') || '';
@@ -1471,7 +1473,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     const v = i_readVersion(board, id);
     const section = i_changelogSection(root, v.version, lang);
     if (section.missing) return f_sendJson(res, 200, { missing: true });
-    return f_sendJson(res, 200, { text: section.text });
+    return f_sendJson(res, 200, { text: section.text, file: section.file });
   }
   // REQ-20261215-004（SPEC-17 / SPEC-18）：清单对比——以 main 为基准列 dev 相对 main 的
   // 发布文件对比，按 配置变更 / 公开接口变更 / 产品文档变更 三类分组；内部实现与开发用

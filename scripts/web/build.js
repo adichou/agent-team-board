@@ -523,6 +523,10 @@ const ATBBuild = (() => {
     // REQ-20261216-014：正常态按 markdown 渲染展示（容器沿用 bld-changelog-quote 类名标识，
     // 加挂既有 .md 样式取得与条目文档一致的 markdown 展示风格）；只读展示，不提供编辑。
     else changelogBody = `<div class="bld-changelog-quote md">${f_renderMd(c.section?.text || '')}</div>`;
+    // REQ-20261218-015（SPEC-05）：标题来源文件名跟随实际展示的文件——正常态用服务端回传的
+    // 实际来源（对应语言命中或回退后的另一语言文件）；读取中 / 失败 / 未生成时按当前界面语言
+    // 的主文件展示（即本语言变更记录所在文件），不再固定写 CHANGELOG.md。
+    const changelogFile = (c && c.section && c.section.file) || (f_uiLang() === 'en' ? 'CHANGELOG_en.md' : 'CHANGELOG.md');
     // BUG-20261216-017：页签导航已有「基本信息」页签名，正文不再重复同名 h4 区块标题；字段区
     // 改用条目详情页同款 .meta-grid 三列网格（标签在上、值在下），颜色 / 圆角 / 留白沿用既有主题。
     // 创建时间值后带「（本地时间）」标注——标注为独立文本节点（i18n 静态词条按文本节点整段
@@ -542,11 +546,20 @@ const ATBBuild = (() => {
           <p class="muted small">稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定）；发布检查需求在版本从不稳定变为稳定时自动创建。</p>
         </section>
         <section class="bld-info-block">
-          <h4>变更记录（来自 CHANGELOG.md · ${i_esc(versionNo(v) || v.id)}）</h4>
+          <h4>变更记录（来自 ${i_esc(changelogFile)} · ${i_esc(versionNo(v) || v.id)}）</h4>
           <p class="muted small">本页签只做引用展示，不提供编辑；变更记录由发布检查需求在 CHANGELOG.md 中按版本号生成。</p>
           ${changelogBody}
         </section>
       </div>`;
+  }
+
+  // REQ-20261218-015：当前界面语言（浏览器侧由 i18n 层维护；未装配 ATBI18N 时按中文处理，
+  // 同 actions 层 f_uiLang 同口径——本文件只用于标题来源文件名的兜底展示）。
+  function f_uiLang() {
+    try {
+      const I = window.ATBI18N;
+      return I && typeof I.getLang === 'function' && I.getLang() === 'en' ? 'en' : 'zh';
+    } catch { return 'zh'; }
   }
 
   /* ---------- ②清单对比页签（SPEC-17 / SPEC-18；REQ-20261216-016 左文件列表 + 右差异详情；
@@ -1418,6 +1431,13 @@ const ATBBuild = (() => {
   function refreshReleasePane() {
     return buildActions().refreshReleasePane();
   }
+
+  // REQ-20261218-015（SPEC-04）：界面语言切换后变更记录即时跟随——i18n 层手动切换语言后派发
+  // atb:lang-change，发布模块在此接住并重取基本信息页签的变更记录（重取守卫与加载态见 actions
+  // 层 onLangChange / ensureChangelog；模块脚本只加载一次，监听不会随渲染叠加）。
+  window.addEventListener('atb:lang-change', () => {
+    try { buildActions().onLangChange(); } catch (error) { console.debug('build：语言切换重取变更记录失败，忽略', error); }
+  });
 
   const exports = {
     enter: (project) => buildActions().enter(project),
