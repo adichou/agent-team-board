@@ -26,23 +26,6 @@ async function f_openDiffTab(f) {
   await f.page.locator('[data-diff-addopen]').waitFor();
 }
 
-// 经生产接口把当前所有未归类候选补进指定分类：创建版本计划会自动创建「发布检查需求」，其
-// 条目文档随系统提交进入 dev（REQ-20260927-001），默认未归类、如实出现在候选里；与本单无关
-// 的场景先全部补充归类，避免候选清单被这些路径占满。
-async function f_declareAllExtra(f, category = 'config') {
-  const origin = new URL(f.page.url()).origin;
-  const project = encodeURIComponent(i_PROJECT_ROOT);
-  const state = await (await f.page.request.get(`${origin}/api/build/state?project=${project}`)).json();
-  const found = (state.versions || []).find((v) => v.version === '2.0.2');
-  const data = await (await f.page.request.get(`${origin}/api/build/release-diff?id=${encodeURIComponent(found.id)}&project=${project}`)).json();
-  const paths = (data.extra || []).map((x) => x.path);
-  if (paths.length) {
-    const res = await f.page.request.post(`${origin}/api/build/release-diff/declare?project=${project}`, { data: { paths, category } });
-    assert.equal(res.status(), 200, `候选归类应成功，实得：${res.status()}`);
-  }
-  return paths;
-}
-
 // JS 项目通用基线：根清单 + 产品文档（写入 seed，随基线提交进 main 与 dev）。
 function f_seedJsBase(fs) {
   fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, `${JSON.stringify({ name: 'add-demo', version: '1.0.0' }, null, 2)}\n`);
@@ -197,14 +180,11 @@ test('SC-18 面板空态与手填路径的未入库标注', async function testE
       },
     }),
   });
-  // 输入：先把自动创建的发布检查需求文档等无关候选归类（见 f_declareAllExtra），让面板进入空态；
-  // 归类须在打开页签前完成——页签首次加载才会带上最新候选
-  await f_declareAllExtra(f);
   await f_openDiffTab(f);
   await f.page.locator('[data-diff-addopen]').click();
   const panel = f.page.locator('[aria-label="添加文件到清单"]');
   await expect(panel, '点「添加文件」后应出现添加面板').toBeVisible();
-  await expect(panel.locator('[data-diff-add-file]'), '无未归类文件时候选列表应为空').toHaveCount(0);
+  assert.equal(await panel.locator('[data-diff-add-file]').count(), 0, '排除看板文档后无未归类文件，候选列表应为空');
   await f_expectViewText(f, '本次变更的文件都已归类', '无未归类文件时应显示空态文案');
   // 输入：手填路径并添加
   await panel.locator('#bldDiffAddManual').fill('docs/manual.md');
