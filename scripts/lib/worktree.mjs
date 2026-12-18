@@ -45,6 +45,9 @@ import { i_markItemMerged } from './merged-status.mjs';
 // BUG-20261215-004 依赖一致性防御预检：进入合回流程前核对项目根实装依赖与锁文件声明。
 // 叶子模块（不回引本模块），接入不构成依赖循环。
 import { i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
+// BUG-20261218-013 调度执行构建一致性校验：合回体在「合回前验证通过、即将写 dev」的点位
+// 校验执行构建与项目（或承载服务）同源。叶子模块（core-base + litenvi 门面），不构成依赖循环。
+import { i_assertDispatchBuildConsistency } from './build-consistency.mjs';
 
 // 已存在的旧版记录创建于 dev，缺少目标字段时保持原交付目标。
 const LEGACY_TARGET = 'dev';
@@ -1345,8 +1348,9 @@ function f_withCloseoutLock(dataDir, itemId, action) {
     return { status: 'failed', commits: [], reason: error.message, removed: false,
       conflictFiles: [], worktreeState: i_readWorktree(dataDir, itemId)?.state };
   }
-  try { return action(); }
-  finally { i_releaseLock(lock); }
+  // BUG-20261218-013：action 现为 async（合回体含异步构建校验）——await 到收口完成再释放，
+  // 否则锁会在 Promise 建立即被 finally 提前释放，收口互斥失效。
+  return Promise.resolve().then(action).finally(() => i_releaseLock(lock));
 }
 
 // 内部：重试已合回条目的验证或清理，不重复快进（同步版，命令行与收口合回路径用）。
@@ -1584,12 +1588,14 @@ function f_targetCheckout(root, target) {
 // 返回 { status:'committed'|'failed', commits, reason, errorFull, conflictFiles, worktreeState }。
 // 看板服务的后台路径（确认并继续、cron 空闲补做）走下方异步孪生 i_mergeBackAsync（BUG-20261210-001）：
 // 同步版留给 atb CLI 进程，阻塞自身进程不影响看板服务。
-export function i_mergeBack(options) {
+export async function i_mergeBack(options) {
   return f_withCloseoutLock(options.dataDir, options.itemId, () => f_mergeBack(options));
 }
 
-// 私有：按验证、快进、复验的顺序执行并记录收口。
-function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
+// 私有：按验证、快进、复验的顺序执行并记录收口。BUG-20261218-013 起为 async：合回前验证
+// 通过后、对 dev 产生真实写入前经 i_assertDispatchBuildConsistency 做执行构建同源校验
+//（校验是异步服务探测，见插入点注释）。
+async function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
   const root = path.resolve(projectRoot);
   const rec = i_readWorktree(dataDir, itemId);
   const f_fail = (reason, errorFull = null, conflictFiles = []) => {
@@ -1690,6 +1696,12 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       if (f_gitOk(root, ['rev-parse', ref], '核对验证期间目标分支').trim() === targetTip) break;
       if (attempt === 2) return f_fail(`目标分支 ${target} 持续前进，未使用旧验证结果合回；请重试`);
     }
+    // BUG-20261218-013：验证已通过、即将对 dev 产生真实写入（整理提交 / 快进）——此刻校验
+    // 执行构建与项目（或承载服务）同源。放在合回前验证之后是刻意的：验证失败时合回本就不会
+    // 发生、没有 dev 写入，异构构建执行一次注定失败的验证不产生留痕（串行回执装配口径依赖
+    // 这一点）；只有验证通过、即将真实写 dev 的合回才要求同源。不一致抛带 buildConsistency
+    // 标记的 i_AtbError，由外层兜底 catch 重抛（回执拒绝 / 命令非 0），不转合回失败留痕。
+    await i_assertDispatchBuildConsistency(dataDir, { action: '合回' });
     if (verification) i_writeCloseoutReport(itemDir, verification);
     // REQ-20261201-003：分支最前面从 dev 起连续的系统条目文档提交（上报前规格映射核对所留）原样
     // 保留——它们本身就是合规的 doc 组提交；只整理其后的草稿 / 现场保存提交与未提交改动。
@@ -1823,6 +1835,9 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     f_writeMergeLedger(dataDir, { itemId, title, commits: landedCommits, runId: run && run.runId });
     return f_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId });
   } catch (e) {
+    // BUG-20261218-013：构建不一致的拒绝不是「合回失败」——原样上抛给调用方（回执整体拒绝 /
+    // 命令非 0 退出），工作区与账本保持拒绝前状态；转成 f_fail 留痕会让回执照常通过。
+    if (e && e.buildConsistency === true) throw e;
     return f_fail(
       `合回失败：${f_clip(String(e && e.message ? e.message : e), 150)}`,
       String(e).slice(0, 4000),
@@ -1937,6 +1952,12 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       if (f_gitOk(root, ['rev-parse', ref], '核对验证期间目标分支').trim() === targetTip) break;
       if (attempt === 2) return f_fail(`目标分支 ${target} 持续前进，未使用旧验证结果合回；请重试`);
     }
+    // BUG-20261218-013：验证已通过、即将对 dev 产生真实写入（整理提交 / 快进）——此刻校验
+    // 执行构建与项目（或承载服务）同源。放在合回前验证之后是刻意的：验证失败时合回本就不会
+    // 发生、没有 dev 写入，异构构建执行一次注定失败的验证不产生留痕（串行回执装配口径依赖
+    // 这一点）；只有验证通过、即将真实写 dev 的合回才要求同源。不一致抛带 buildConsistency
+    // 标记的 i_AtbError，由外层兜底 catch 重抛（回执拒绝 / 命令非 0），不转合回失败留痕。
+    await i_assertDispatchBuildConsistency(dataDir, { action: '合回' });
     if (verification) i_writeCloseoutReport(itemDir, verification);
     // REQ-20261201-003：分支最前面从 dev 起连续的系统条目文档提交（上报前规格映射核对所留）原样
     // 保留——它们本身就是合规的 doc 组提交；只整理其后的草稿 / 现场保存提交与未提交改动。
@@ -2070,6 +2091,9 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     f_writeMergeLedger(dataDir, { itemId, title, commits: landedCommits, runId: run && run.runId });
     return await f_retryWorktreeCleanupAsync({ dataDir, projectRoot: root, itemId, onStage });
   } catch (e) {
+    // BUG-20261218-013：构建不一致的拒绝不是「合回失败」——原样上抛给调用方（回执整体拒绝 /
+    // 命令非 0 退出），工作区与账本保持拒绝前状态；转成 f_fail 留痕会让回执照常通过。
+    if (e && e.buildConsistency === true) throw e;
     return f_fail(
       `合回失败：${f_clip(String(e && e.message ? e.message : e), 150)}`,
       String(e).slice(0, 4000),

@@ -38,6 +38,9 @@ import { i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_file
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_assertUnpublished, i_createVersion, i_deleteVersion, i_isReleased, i_listVersions, i_mutateVersion, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_saveDocLangs } from './lib/build-store.mjs';
 import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
+// BUG-20261218-013：构建身份（构建根 + git 提交 / 脏标记 + package.json 真实版本）经 /api/health
+// 下发，与 CLI 侧同源同口径（调度执行入口的同源校验以 health.build.root 为服务侧对照面）。
+import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
 // REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
 import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedScope, i_sweepVersionStability } from './lib/release-stability.mjs';
 import { i_changelogSection, i_declareFiles, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
@@ -2901,10 +2904,18 @@ async function f_handleCronApi(req, res, u, pathname, root, dataDir) {
 async function f_handleApi(req, res, u, pathname) {
   // ---- 与项目无关 ----
   if (req.method === 'GET' && pathname === '/api/health') {
+    // BUG-20261218-013 构建身份：构建根（scripts/ 上级的真实路径）+ git 提交 / 脏标记 +
+    // package.json 真实版本，与本仓库 CLI 侧同源同口径（scripts/lib/build-consistency.mjs）——
+    // 同机多构建并存时（同版本号、行为不同），health 从此可区分「这个服务来自哪份代码」。
+    const buildIdentity = i_executingBuildIdentity();
     return f_sendJson(res, 200, {
       ok: true,
       port: PORT,
-      version: '0.1.1',
+      // BUG-20261218-013：version 改读构建自身 package.json 的真实版本（读不到为 null），
+      // 替代写死的 0.1.1——旧值与 package.json 版本和实际代码都无关，无法区分两份构建。
+      version: buildIdentity.version,
+      // BUG-20261218-013：构建身份随健康载荷下发，调度执行入口与人工排障以此为对照面。
+      build: { root: buildIdentity.root, commit: buildIdentity.commit, dirty: buildIdentity.dirty },
       // BUG-20260907-017：暴露进程 pid 与启动时间——服务为常驻进程、路由集启动时固化，
       // 静态前端却实时读盘；代码更新后旧进程缺新接口（如 /api/refine/*）而前端已更新，
       // 出现「未知接口」报错。atb serve 据此识别版本过旧并自动重启。

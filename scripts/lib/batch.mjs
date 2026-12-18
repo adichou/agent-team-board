@@ -55,6 +55,10 @@ import { i_DEPS_CONSISTENCY_PREFIX, i_depsConsistencyMessage, i_depsConsistencyO
 // REQ-20261216-012 Swift V1/V2 执行模式判定与命令构造、✘ 用例行解析：批次全量验证与失败显式
 // 重跑按受检目录模式路由。叶子模块（只引 lite-fs / node:path / 栈目录 lintest-info），不构成依赖循环。
 import { i_swiftModeOf, i_swiftFullCommandOf, i_swiftLabel, i_parseSwiftFailures, i_swiftRangeTargetOf, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
+// BUG-20261218-013 调度执行构建一致性校验：四个调度执行入口（loop mergeback / run autocommit /
+// 串行上报即合回的回执 / loop fulltest --rerun）在执行任何验证或 git 写操作前校验「执行构建与
+// 项目（或承载它的看板服务）同源」。叶子模块（core-base + litenvi 门面），接入不构成依赖循环。
+import { i_assertDispatchBuildConsistency } from './build-consistency.mjs';
 
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
 // core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
@@ -354,9 +358,12 @@ function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, develop
       ? ['nextAction=stop 时结束；']
       : ['nextAction=continue 时启动下一个新子代理；stop 时结束；']),
     ...(devConcurrency > 1 ? [
-      'nextAction=mergeback 时启动一个合回子代理（只做合回）：在项目根执行 atb loop mergeback，逐条串行合回待合回条目（单条失败不阻塞后续，失败原因看输出）。',
-      '合回完成后由 ATB 自身在项目根发起一次全量测试（npm test）并留痕真实结果，无需子代理运行 npm test；启动失败或进程中断时重新执行 atb loop mergeback 可重试发起。',
-      '合回完成后 nextAction=fulltest：核对 loop check 的 fulltest 字段（真实结果、被测提交、日志路径）；真实通过时用 atb loop fulltest --result pass --summary "摘要" 留痕归档；真实失败时红灯能直接修复的就地修复并经 atb loop fulltest --rerun 复测（ATB 重新发起并留新结果），需要人工确认或重新分析的登记 Bug，不把已合入 dev 的条目退回；',
+      // BUG-20261218-013：合回 / 全量测试指令统一为 node <生成方构建 scripts/atb.mjs 绝对路径>
+      // 形态（与「调度核对入口」行同源）——裸 atb 经 PATH 解析到哪份构建全凭机器安装状态，
+      // 同机多构建并存时会把子代理引导到错误构建执行合回与测试判定。
+      `nextAction=mergeback 时启动一个合回子代理（只做合回）：在项目根执行 node ${atbPath} loop mergeback，逐条串行合回待合回条目（单条失败不阻塞后续，失败原因看输出）。`,
+      `合回完成后由 ATB 自身在项目根发起一次全量测试（npm test）并留痕真实结果，无需子代理运行 npm test；启动失败或进程中断时重新执行 node ${atbPath} loop mergeback 可重试发起。`,
+      `合回完成后 nextAction=fulltest：核对 loop check 的 fulltest 字段（真实结果、被测提交、日志路径）；真实通过时用 node ${atbPath} loop fulltest --result pass --summary "摘要" 留痕归档；真实失败时红灯能直接修复的就地修复并经 node ${atbPath} loop fulltest --rerun 复测（ATB 重新发起并留新结果），需要人工确认或重新分析的登记 Bug，不把已合入 dev 的条目退回；`,
       '留痕申报必须与真实结果一致（不一致会被拒绝），归档后 loop 回到空闲再继续核对。',
       // REQ-20261216-011 SPEC-04：合回批次说明（与 mergeback / fulltest 动作行同区生成）
       '在途清零后待合回条目攒成一批，由一次 mergeback 串行合回、一次全量测试；减少全量测试次数靠开始时把在途派满，不要在合回期间派发。',
@@ -730,7 +737,9 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
       autoCommit = { status: 'deferred', commits: [], reason: '并发模式下延迟合回：在途清零后由 atb loop mergeback 串行合回' };
       if (wtRecord) run.worktree = { path: wtRecord.path, state: wtRecord.state };
     } else if (wtRecord) {
-      const merged = i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
+      // BUG-20261218-013：i_mergeBack 为 async（合回体在验证通过后做构建同源校验）——构建
+      // 不一致的拒绝从校验点重抛到这里（回执整体拒绝、非 0 退出），工作区保留、运行可重试。
+      const merged = await i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
       autoCommit = {
         status: merged.status,
         commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),
@@ -742,6 +751,10 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
     } else if (run.worktree && run.worktree.state === 'merged') {
       autoCommit = { status: 'skipped', commits: [], reason: '工作区已合回并删除：回执重放不重复提交' };
     } else {
+      // BUG-20261218-013：无工作区运行的串行上报同样在回执内自动提交（写 dev）——提交前
+      // 校验执行构建与项目（或承载服务）同源，不一致时回执拒绝（非 0 退出）。有工作区的
+      // 合回由 i_mergeBack 在「合回前验证通过、即将写 dev」的点位校验（worktree.mjs）。
+      await i_assertDispatchBuildConsistency(dataDir, { action: '上报即自动提交' });
       autoCommit = i_autoCommitForRun({ dataDir, projectRoot: flowProjectRoot, run });
     }
     receipt.autoCommit = {
@@ -879,7 +892,10 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
 // （幂等：git 历史已含单号或工作区无归属改动时按 skipped 返回，不产生重复提交）。
 // REQ-20260914-001：该条目已声明「待人工确认提交」挂起时，补交走确认闭环
 // （重新核验 / 确认并继续的授权补交），重试入口不越过人工确认直接提交。
-export function i_retryAutoCommit(dataDir, runId) {
+export async function i_retryAutoCommit(dataDir, runId) {
+  // BUG-20261218-013：重试合回前校验执行构建与项目（或承载服务）同源——校验先于合回前验证
+  //（不重复执行 npm run lint 等验证）与任何 git 写操作，不一致拒绝（非 0 退出），工作区保留。
+  await i_assertDispatchBuildConsistency(dataDir, { action: '重试合回' });
   const run = f_getRun(dataDir, runId);
   if (run.phase !== 'reported') {
     throw new i_AtbError(`运行 ${runId} 当前为 ${run.phase}：只有回执核验通过（reported）的运行才能重试自动提交`);
@@ -896,7 +912,7 @@ export function i_retryAutoCommit(dataDir, runId) {
   //（README「待确认」第 9 项）；没有工作区的运行保留既有守卫（确认闭环内授权补交）。
   const wtRecord = i_readWorktree(dataDir, run.itemId);
   if (wtRecord || (run.worktree && run.worktree.path)) {
-    const merged = i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
+    const merged = await i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
     const autoCommit = {
       status: merged.status,
       commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),
@@ -1555,7 +1571,7 @@ export function i_checkLoopCli(dataDir) {
 async function f_mergebackOne(dataDir, run) {
   try {
     await f_verifyReportedRun(dataDir, run, f_buildReceipt(run, { result: 'reported', reportRef: run.reportRef }));
-    const { autoCommit } = i_retryAutoCommit(dataDir, run.runId);
+    const { autoCommit } = await i_retryAutoCommit(dataDir, run.runId);
     const fresh = f_getRun(dataDir, run.runId);
     if (autoCommit.status === 'committed') {
       return { state: 'merged', commits: autoCommit.commits, worktree: fresh.worktree || null };
@@ -1994,6 +2010,9 @@ function f_fulltestNotice(record, unmerged = null) {
 //（不再要求合回子代理自己跑 npm test），真实结果留痕在 loop.fulltestRun。
 export async function i_loopMergeback(dataDir, { owner = null } = {}) {
   owner = owner || i_actor();
+  // BUG-20261218-013：合回执行前校验执行构建与项目（或承载服务）同源，不一致拒绝（非 0 退出）
+  // 且不动账本与 loop 相位；校验先于任何合回动作。
+  await i_assertDispatchBuildConsistency(dataDir, { action: '合回' });
   f_ensureDispatch(dataDir);
   i_assertNoImplAttention(dataDir);
   const lockPath = path.join(dataDir, 'runtime', '.locks', 'impl-sem.lock');
@@ -2078,6 +2097,12 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
 // 首次补测）时，相位先置待全量测试再走同一发起核心；dev 与留痕被测提交一致（无新合入）时维持拒绝，
 // 不发起无意义复测。归档留痕（--result）仍只在待全量测试相位；待全量测试相位内的现行行为一律不变。
 export async function i_loopFulltest(dataDir, { result = null, summary = '', by = null, rerun = false } = {}) {
+  // BUG-20261218-013：--rerun 会真实发起全量测试并写判定留痕——发起前校验执行构建与项目
+  //（或承载服务）同源，不一致拒绝且不推进 loop 相位、不发起测试进程。归档留痕（--result）
+  // 不发起测试进程，不在校验范围。
+  if (rerun) {
+    await i_assertDispatchBuildConsistency(dataDir, { action: '全量测试复测' });
+  }
   f_ensureDispatch(dataDir);
   const loop = f_readLoopState(dataDir);
   if (loop.phase !== 'fulltest') {

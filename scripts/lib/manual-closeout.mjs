@@ -25,10 +25,12 @@ import { i_commitReportDocOnly, i_mergeBack, i_mergeBackAsync, i_readWorktree } 
 const f_clip = (s, n) => String(s ?? '').slice(0, n);
 
 // 手动收口（永不抛错：失败原样记录在结果中，改动保留在工作区，重复上报可重试）。
+// BUG-20261218-013 起为 async：合回体在验证通过后做执行构建同源校验（异步服务探测），
+// 构建不一致的拒绝在本函数按「合回失败」同一形态挂起（永不抛错契约保持）。
 // cronRun：调用方传入的「定时测试运行中」事实（i_cronRunBlock 查询结果，非本模块依赖，
 // 避免与 cron 模块互相导入）——REQ-20261201-011 MD-4 运行中收口不合回、延后待空闲补做。
 // 返回 { skipped, suspended: { itemId, reason } | null, autoCommit, mergeBack?, deferred? }。
-export function i_closeoutManualReport({ dataDir, projectRoot, itemId, cronRun = null }) {
+export async function i_closeoutManualReport({ dataDir, projectRoot, itemId, cronRun = null }) {
   // 已挂起待人工确认提交：提交动作转入确认闭环（重新核验 / 确认并继续的授权补交或
   // 工作区合回重试），不越权重放提交——与批量通道 retryAutoCommit 对挂起运行的重试守卫同口径。
   const waiting = i_confirmOf(dataDir, itemId);
@@ -65,7 +67,16 @@ export function i_closeoutManualReport({ dataDir, projectRoot, itemId, cronRun =
     }
     // REQ-20261125-005 工作区在途：收口 = 合回 dev（SPEC-03）。永不抛错；失败即
     // 「合回失败」——工作区保留、声明待人工确认，人工处理后经确认闭环重试合回。
-    const merged = i_mergeBack({ dataDir, projectRoot, itemId, run });
+    // BUG-20261218-013：执行构建不一致的拒绝由合回体校验点抛出（i_mergeBack 重抛）——
+    // 手动通道按合回失败同一形态挂起（工作区保留、reason 点名两侧构建根与修正方式），
+    // 人工用正确构建重试即可闭环。
+    let merged;
+    try {
+      merged = await i_mergeBack({ dataDir, projectRoot, itemId, run });
+    } catch (e) {
+      if (!(e && e.buildConsistency === true)) throw e;
+      merged = { status: 'failed', commits: [], reason: String(e && e.message ? e.message : e), worktreeState: worktree.state || 'active' };
+    }
     const autoCommit = {
       status: merged.status,
       commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),
@@ -153,7 +164,15 @@ export async function i_retryDeferredMergeBack({ dataDir, projectRoot, itemId })
     i_updateManualRun(dataDir, itemId, { mergeBackDeferred: null });
     return { retried: false, cleared: true };
   }
-  const merged = await i_mergeBackAsync({ dataDir, projectRoot, itemId, run });
+  // BUG-20261218-013：构建不一致的拒绝（i_mergeBackAsync 校验点重抛）按合回失败同一形态
+  // 挂起——补做「永不抛错」契约保持；修正方式在 reason 里点名两侧构建根。
+  let merged;
+  try {
+    merged = await i_mergeBackAsync({ dataDir, projectRoot, itemId, run });
+  } catch (e) {
+    if (!(e && e.buildConsistency === true)) throw e;
+    merged = { status: 'failed', commits: [], reason: String(e && e.message ? e.message : e), worktreeState: worktree.state || 'active' };
+  }
   const autoCommit = {
     status: merged.status,
     commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),

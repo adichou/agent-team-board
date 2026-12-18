@@ -659,7 +659,7 @@ async function f_main() {
     if (!opts.run) {
       // REQ-20261201-011 MD-4：上报收口前查询定时测试是否运行中——运行中不合回、延后待空闲补做
       //（cronRun 为查询事实，判定与标记落在收口编排内）。
-      closeout = i_closeoutManualReport({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: st.id, cronRun: i_cronRunBlock(dataDir) });
+      closeout = await i_closeoutManualReport({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: st.id, cronRun: i_cronRunBlock(dataDir) });
       const ac = closeout.autoCommit;
       if (ac.status === 'committed') {
         console.log(`✓ 系统收口提交 ${ac.commits.length} 组（只 commit 不 push，atb commit log ${st.id} 可查）：`);
@@ -2221,7 +2221,7 @@ async function f_runCmd(rest) {
 
   // REQ-20260911-009 自动提交重试：到待测试自动提交失败的运行，人工/流程重试（幂等）
   if (sub === 'autocommit') {
-    const r = i_retryAutoCommit(dataDir, runId);
+    const r = await i_retryAutoCommit(dataDir, runId);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     const ac = r.autoCommit;
     if (ac.status === 'committed') {
