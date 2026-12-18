@@ -105,9 +105,12 @@ $ATB claim <ID> [--by <会话标识>]                # 认领（accepted/planned
 $ATB report <ID> --framework "…" --summary "…" [--by 会话] [--run RUN-ID]
                                                  # 写测试报告并记录上报信息；不带 --run（手动 /dev）时
                                                  # report 成功后系统自动收口提交本单源码、测试与条目文档到 dev
-                                                 # （未提交未登记的根目录文档不随收口提交、不触发暂扣，
-                                                 # 保留带回主仓走人工/发布文档流程；工作分支上已提交的
-                                                 # 文档与配置随收口 doc 组进 dev；收尾细则见 closeout.md）
+                                                 # （持本条目认领锁可经 Bash 按合规主题与显式 pathspec 提交
+                                                 # 根目录产品文档，提交即视同已登记；经条目 README
+                                                 # atb:root-docs 登记标记登记的与工作分支上已提交的文档、
+                                                 # 配置随收口 doc 组进 dev；未提交未登记的根目录文档
+                                                 # 不随收口提交、不触发暂扣，保留带回主仓走人工/发布文档
+                                                 # 流程；收尾细则见 closeout.md）
 $ATB status <ID> <状态>                          # 仅人工终端用；Agent 会被拦
 $ATB move <BUG-ID> --req <REQ-ID> | --standalone # 整理存量 Bug 归属（新建一律独立，不再归属）
 $ATB loop prompt [--json]                        # 输出 AI 开发主调度提示词（复制到 Agent 会话开一轮；无需创建批次）
