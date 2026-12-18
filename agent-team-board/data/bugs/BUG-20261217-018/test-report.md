@@ -38,8 +38,13 @@ ok 1 - SC-01 测试运行器设置通过按钮保存并读回
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T19:53:54.319Z · /Users/adichou/Documents/src/agent-team-board · c6027f38ff8afa4895a9ab08eb9eac7e4e83c7b2 · `node --test --test-name-pattern ^(?:SC-01 测试运行器设置通过按钮保存并读回)$ scripts/tests/ui/setting/test-runner-save-bug-20261217-018.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 测试运行器设置通过按钮保存并读回
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-018/1797623545827-c1f83d95`。
