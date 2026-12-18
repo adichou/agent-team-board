@@ -33,8 +33,15 @@ ok 3 - SC-03 从失败步骤重试后执行进度自动更新直至终态
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:20:50.256Z · /Users/adichou/Documents/src/agent-team-board · 423e39a99158bc16a5161d335118963c7590a08f · `node --test --test-name-pattern ^(?:SC-01 点发布后进行中的运行自动出现|SC-02 执行期间步骤进度自动更新直至终态|SC-03 从失败步骤重试后执行进度自动更新直至终态)$ scripts/tests/ui/build/release-auto-refresh-bug-20261219-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 点发布后进行中的运行自动出现
+ok 2 - SC-02 执行期间步骤进度自动更新直至终态
+ok 3 - SC-03 从失败步骤重试后执行进度自动更新直至终态
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-003/1797625153339-ccdb4fd7`。
