@@ -7,13 +7,19 @@
 // 对比页面补充的路径按项目落盘（runtime/builds/release-diff-declares.json），跨版本沿用，
 // 分类以用户指定的为准。识别不到清单文件时如实提示（SPEC-08），清单解析失败时该栈默认规则
 // 整体不生效并提示，不中断页面。
+// BUG-20261218-021：比较基准不再一律是「目标分支当前指向 vs dev 当前指向」——一键发布把 dev
+// 快进合回 main 后两边指向同一提交，已发布版本实时比较恒为空、看起来像数据丢了。现在经
+// i_releaseAnchorsOf 解析发布锚点：未发布版本 live 口径不变；已发布版本按「发布前 main 提交
+// （发布运行账本 run.frozen.mainSha）→ 版本标签 v<版本号>」精确还原，缺发布前 main 锚点时按
+// 相邻版本标签近似并标注，锚点都取不到时明确提示无法还原；清单对比三组、单文件差异、分析
+// 提示词三个消费口同一解析。
 // 变更记录引用（SPEC-05 / SPEC-06）：按版本号从项目根 CHANGELOG.md（英文读 CHANGELOG_en.md）
 // 取该版本标题到下一个版本标题之间的一段，只读引用、不做任何改写。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_AtbError, i_writeJsonAtomic } from './core.mjs';
-import { i_readVersion } from './build-store.mjs';
+import { i_isReleased, i_readVersion } from './build-store.mjs';
 import { i_isExcludedSecretPath, i_isSharedConfigPath } from './config-scope.mjs';
 
 // 私有：只读 git 命令（失败抛 AtbError 带报错摘要；调用方对失败给明确检查不通过）。
@@ -289,6 +295,119 @@ function f_releaseDiff(root, { mainRef = 'refs/heads/main', devRef = 'refs/heads
   return { groups, extra, stack };
 }
 
+/* ---------- 发布锚点解析（BUG-20261218-021：已发布版本按发布锚点还原发布时差异） ---------- */
+
+// 私有：读取发布运行账本（只读；runId 形态校验防路径逃逸，非法 / 缺失 / 损坏返回 null）。
+// 路径与 BPUB 编号校验沿用 build-store.f_publishRunOf 同一口径（只读不写，不引入反向依赖）。
+function f_readPublishRun(dataDir, runId) {
+  const id = String(runId || '');
+  if (!/^BPUB-[A-Za-z0-9-]+$/.test(id)) return null;
+  let text;
+  try { text = fs.readFileSync(path.join(dataDir, 'runtime', 'builds', 'publish-runs', id, 'run.json'), 'utf8'); } catch { return null; }
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+// 私有：引用 / 提交在本地是否可达，可达返回完整提交号，否则返回 null（rev-parse 校验失败
+// 按「锚点缺失」处理，不抛错——换机浅克隆、标签被删都走这里，由近似或无法还原承接）。
+function f_refSha(root, ref) {
+  const r = liteChildProcess.spawnSync('git', ['rev-parse', '--verify', '--quiet', ref], { cwd: root, encoding: 'utf8' });
+  const out = String(r.stdout || '').trim();
+  return r.status === 0 && out ? out : null;
+}
+
+// 私有：逐段数字比较版本号（a < b → -1；只用于 vX.Y.Z 形态，形态过滤在调用方完成）。
+function f_cmpVersionSegments(a, b) {
+  const as = String(a).split('.').map(Number);
+  const bs = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(as.length, bs.length); i++) {
+    const x = as[i] || 0;
+    const y = bs[i] || 0;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+// 私有：本地全部 vX.Y.Z 形态的版本标签，且每个都经 rev-parse 校验可达（git tag 列全量后
+// 按形态过滤；标签是发布第⑩步留在 git 里的独立事实，近似路径不依赖看板记录）。
+function f_listVersionTags(root) {
+  let out = '';
+  try {
+    out = String(liteChildProcess.spawnSync('git', ['tag'], { cwd: root, encoding: 'utf8', timeout: 60000 }).stdout || '');
+  } catch { return []; }
+  return String(out).split('\n').map((s) => s.trim()).filter((t) => /^v\d+\.\d+\.\d+$/.test(t) && f_refSha(root, `refs/tags/${t}`));
+}
+
+// 私有：版本号小于当前版本的最大的上一版本标签（没有 → null，首个版本无法近似）。
+// 逐段数字比较（1.0.10 > 1.0.9），不按字符串比较。
+function f_prevVersionTag(root, version) {
+  const cur = String(version || '');
+  if (!/^\d+\.\d+\.\d+$/.test(cur)) return null;
+  let best = null;
+  for (const tag of f_listVersionTags(root)) {
+    const seg = tag.slice(1); // 去掉 v 前缀
+    if (f_cmpVersionSegments(seg, cur) < 0 && (!best || f_cmpVersionSegments(seg, best.slice(1)) > 0)) best = tag;
+  }
+  return best;
+}
+
+// 内部：发布锚点解析（清单对比三组 / 单文件差异 / 分析提示词三个消费口同源）。
+// 未发布版本（i_isReleased 为假）→ live：沿用现状口径实时比较目标分支与 dev，一个字不改。
+// 已发布版本按发布锚点还原该版本发布时的差异（BUG-20261218-021），按序解析：
+//   ① 精确锚点：发布运行账本冻结的发布前 main 提交（run.frozen.mainSha）与版本标签
+//      v<版本号> 都在本地可达 → 基准 = 发布前 main 提交，目标 = 版本标签（快进合并与
+//      真合并两种发布形态下口径一致：基准提交已包含 main 当时的独有提交）。
+//   ② 近似锚点（人工 2026-12-18 确认）：缺发布前 main 锚点（账本缺失 / 未记录 / 提交不可达），
+//      但本版本标签可达且存在上一版本标签 → 基准 = 上一版本标签，目标 = 本版本标签，附近似标注。
+//   ③ 无法还原：以上锚点都取不到（版本标签不可达；或缺发布前 main 锚点且无上一版本标签——
+//      首个版本；或存量计划没填版本号）→ 不做对比，按缺什么给出明确提示，不静默显示「无变更」。
+// 返回 { mode, mainRef, devRef, notices, anchorNote, tag, prevTag, mainSha }；anchorNote 为
+// 页签说明行的锚点说明（live 为空串，前端按有无回退现行文案），notices 走 stack.notices
+// 现有通道渲染成页面可见提示。
+export function i_releaseAnchorsOf(dataDir, root, v) {
+  const target = v.targetBranch ? `refs/heads/${v.targetBranch}` : 'refs/heads/main';
+  if (!i_isReleased(v, dataDir)) {
+    return { mode: 'live', mainRef: target, devRef: 'refs/heads/dev', notices: [], anchorNote: '', tag: null, prevTag: null, mainSha: null };
+  }
+  const tag = v.version ? `v${v.version}` : null;
+  const tagSha = tag ? f_refSha(root, `refs/tags/${tag}`) : null;
+  // 发布前 main 锚点：经 confirmedRunId 读发布运行账本冻结输入，提交对象本地可达才算在账。
+  const run = f_readPublishRun(dataDir, v.release && v.release.confirmedRunId);
+  const mainSha = f_refSha(root, (run && run.frozen && run.frozen.mainSha) || '');
+  if (mainSha && tagSha) {
+    return {
+      mode: 'exact', mainRef: mainSha, devRef: `refs/tags/${tag}`, notices: [],
+      anchorNote: `已发布版本：以发布前 main 提交 ${mainSha.slice(0, 7)} 为基准、版本标签 ${tag} 为目标，列出该版本发布时的新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。`,
+      tag, prevTag: null, mainSha,
+    };
+  }
+  if (!tagSha) {
+    // 版本标签本地不可达（新克隆未拉标签、标签被删）或存量计划没填版本号 → 无法还原。
+    const why = v.version ? `无法还原发布对比：本地没有该版本的版本标签 ${tag}。` : '无法还原发布对比：版本计划未填写版本号，取不到版本标签。';
+    return {
+      mode: 'unavailable', mainRef: null, devRef: null, notices: [why],
+      anchorNote: '已发布版本：无法还原发布对比——本地缺少还原该版本发布差异所需的锚点，原因见下方提示；三组清单不再展示实时对比。',
+      tag, prevTag: null, mainSha: null,
+    };
+  }
+  // 缺发布前 main 锚点：按相邻版本标签近似（上一版本标签 → 本版本标签）。
+  const prevTag = f_prevVersionTag(root, v.version);
+  if (prevTag) {
+    return {
+      mode: 'approx', mainRef: `refs/tags/${prevTag}`, devRef: `refs/tags/${tag}`,
+      notices: ['缺发布前 main 锚点，以上一版本标签为基线的近似对比，可能含 main 独有提交'],
+      anchorNote: `已发布版本：以上一版本标签 ${prevTag} 为基准、版本标签 ${tag} 为目标，近似列出该版本发布时的新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。`,
+      tag, prevTag, mainSha: null,
+    };
+  }
+  // 首个版本没有上一版本可近似（人工已确认：直接如实提示，不回退实时比较）。
+  return {
+    mode: 'unavailable', mainRef: null, devRef: null,
+    notices: ['无法还原发布对比：缺发布前 main 锚点，本地也没有上一版本的版本标签（首个版本无法近似）。'],
+    anchorNote: '已发布版本：无法还原发布对比——本地缺少还原该版本发布差异所需的锚点，原因见下方提示；三组清单不再展示实时对比。',
+    tag, prevTag: null, mainSha: null,
+  };
+}
+
 /* ---------- 手动补充声明（REQ-20261216-018 SPEC-05 ～ SPEC-07） ---------- */
 
 // 补充声明按项目落盘（runtime 不进 git，本地留存）：<dataDir>/runtime/builds/release-diff-declares.json。
@@ -399,11 +518,20 @@ export function i_undeclareFiles(dataDir, root, paths) {
 
 // 内部：按版本计划编号取清单对比（GET /api/build/release-diff 的数据层）。返回
 // { groups, extra, stack, manual }：manual 为手动补充清单（前端据此显示「补充」标记与
-// 「仓库中暂无此路径」提示）。
+// 「仓库中暂无此路径」提示）。比较基准 / 目标经 i_releaseAnchorsOf 解析（BUG-20261218-021）：
+// 未发布版本 live 口径不变；已发布版本按发布锚点还原发布时差异，近似 / 无法还原的提示
+// 放进 stack.notices（前端已有可见渲染通道），锚点说明放 stack.anchorNote 供页签说明行使用。
 export function i_releaseDiffOfVersion(dataDir, root, id) {
   const v = i_readVersion(dataDir, id);
-  const target = v.targetBranch ? `refs/heads/${v.targetBranch}` : 'refs/heads/main';
-  const out = f_releaseDiff(root, { mainRef: target, devRef: 'refs/heads/dev', declares: f_readDeclares(dataDir) });
+  const anchors = i_releaseAnchorsOf(dataDir, root, v);
+  let out;
+  if (anchors.mode === 'unavailable') {
+    // 锚点缺失且无法近似：不做对比，三组为空但提示是响应的必要组成，不静默显示「无变更」。
+    out = { groups: { config: [], api: [], docs: [] }, extra: [], stack: { js: false, swift: false, recognized: false, notices: anchors.notices, hint: null, anchorNote: anchors.anchorNote } };
+  } else {
+    out = f_releaseDiff(root, { mainRef: anchors.mainRef, devRef: anchors.devRef, declares: f_readDeclares(dataDir) });
+    out.stack = { ...out.stack, notices: [...(out.stack.notices || []), ...anchors.notices], anchorNote: anchors.anchorNote };
+  }
   out.manual = f_declareList(dataDir, root);
   return out;
 }
@@ -432,24 +560,44 @@ export function i_releaseDiffPreviewDir(dataDir, root, id, directory) {
 
 // 内部：按版本计划生成「变更分析提示词」（POST /api/build/release-diff/prompt 的数据层）。
 // 提示词由服务端按版本记录生成、前端不自行拼装业务事实：与清单对比同源（同一 f_releaseDiff
-// 分类与基准分支解析，main → targetBranch 解析口径一致），内容六要素——①角色与任务（只分析、
-// 不修改代码、不提交）②项目根 / 版本计划编号与版本号 ③对比基准与比较对象 ④三类变更清单
-// （路径 + A/M/D，与页签展示一致，内部实现不列入）⑤三项分析任务与溯源方法（git diff /
-// git log 基准..dev --oneline / atb commit which）⑥版本计划关联条目线索（无关联条目如实注明）；
+// 分类与 i_releaseAnchorsOf 锚点解析，BUG-20261218-021 起已发布版本按发布锚点生成），
+// 内容六要素——①角色与任务（只分析、不修改代码、不提交）②项目根 / 版本计划编号与版本号
+// ③对比基准与比较对象（live 写基准分支；已发布版本写明实际锚点——精确：发布前 main 提交 ..
+// 版本标签；近似：上一版本标签 .. 本版本标签并注明近似对比）④三类变更清单（路径 + A/M/D，
+// 与页签展示一致，内部实现不列入）⑤三项分析任务与溯源方法（git diff / git log 按实际基准
+// 区间 --oneline / atb commit which）⑥版本计划关联条目线索（无关联条目如实注明）；
 // 末尾要求按「变更详情 / 用户影响 / 来源需求」三节输出。版本计划编号非法 / 不存在 →
-// i_readVersion 抛 AtbError（外层统一 400）。提示词以中文生成（界面与仓库约定均中文为主；
-// 英文界面只翻译界面文案，不翻译提示词内容）。
+// i_readVersion 抛 AtbError（外层统一 400）；已发布版本锚点无法还原时同样抛 AtbError（400，
+// 文案同无法还原提示），不生成「三类均无变更」的误导提示词。提示词以中文生成（界面与仓库
+// 约定均中文为主；英文界面只翻译界面文案，不翻译提示词内容）。
 export function i_releaseDiffPrompt(dataDir, root, id) {
   const v = i_readVersion(dataDir, id);
-  const mainRef = v.targetBranch ? `refs/heads/${v.targetBranch}` : 'refs/heads/main';
-  const mainName = mainRef.replace(/^refs\/heads\//, '');
-  const { groups } = f_releaseDiff(root, { mainRef, devRef: 'refs/heads/dev' });
+  const anchors = i_releaseAnchorsOf(dataDir, root, v);
+  if (anchors.mode === 'unavailable') {
+    throw new i_AtbError(anchors.notices.join(' '));
+  }
+  const mainName = anchors.mainRef.replace(/^refs\/heads\//, '');
+  const { groups } = f_releaseDiff(root, { mainRef: anchors.mainRef, devRef: anchors.devRef });
+  // 对比基准与溯源区间按锚点模式写明（live 保持现行文案，一个字不改）。
+  let baseline;
+  let range;
+  if (anchors.mode === 'exact') {
+    const short = anchors.mainSha.slice(0, 7);
+    baseline = `对比基准：发布前 main 提交 ${short} .. 版本标签 ${anchors.tag}（比较版本标签 ${anchors.tag} 相对发布前 main 提交的新增 / 修改 / 删除，只含该版本随包发布的文件；内部实现与开发用测试不列入）`;
+    range = `${short}..${anchors.tag}`;
+  } else if (anchors.mode === 'approx') {
+    baseline = `对比基准：上一版本标签 ${anchors.prevTag} .. 本版本标签 ${anchors.tag}（近似对比，可能含 main 独有提交；比较两个版本标签间的新增 / 修改 / 删除，只含该版本随包发布的文件；内部实现与开发用测试不列入）`;
+    range = `${anchors.prevTag}..${anchors.tag}`;
+  } else {
+    baseline = `对比基准：${mainName}（比较 dev 相对 ${mainName} 的新增 / 修改 / 删除，只含要随本次构建发布的文件；内部实现与开发用测试不列入）`;
+    range = `${mainName}..dev`;
+  }
   const lines = [
     '你是资深发布评审。请只做分析，不修改任何代码、不执行任何写操作、不提交。',
     '',
     `项目根：${root}`,
     `版本计划：${v.id}（版本号 ${v.version || '未填写'}）`,
-    `对比基准：${mainName}（比较 dev 相对 ${mainName} 的新增 / 修改 / 删除，只含要随本次构建发布的文件；内部实现与开发用测试不列入）`,
+    baseline,
     '',
     '## 本次发布文件清单',
   ];
@@ -466,9 +614,9 @@ export function i_releaseDiffPrompt(dataDir, root, id) {
   lines.push(
     '',
     '## 请完成三项分析',
-    `1. 变更详情：逐文件说明改了什么。可运行 git diff ${mainName}..dev -- <路径> 查看具体差异。`,
+    `1. 变更详情：逐文件说明改了什么。可运行 git diff ${range} -- <路径> 查看具体差异。`,
     '2. 用户影响：评估每项变更对应用用户的影响（行为变化、兼容性、需要留意的点）。',
-    `3. 来源需求：追溯每项变更来自哪个需求或 Bug。提交主题含 REQ-/BUG- 单号：用 git log ${mainName}..dev --oneline 比对提交主题，可用 atb commit which <hash> 反查。`,
+    `3. 来源需求：追溯每项变更来自哪个需求或 Bug。提交主题含 REQ-/BUG- 单号：用 git log ${range} --oneline 比对提交主题，可用 atb commit which <hash> 反查。`,
   );
   const items = v.items || [];
   if (items.length) {

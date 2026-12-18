@@ -758,7 +758,10 @@ const ATBBuild = (() => {
     // 说明文字随就绪态渲染（就绪信号，页面契约用例以它等对比数据就绪）；「复制分析提示词」
     // 按钮在加载中 / 读取失败态也渲染（禁用 + 悬停说明原因，SPEC-01 三种不可用态）。
     // 「添加文件」（REQ-20261216-018）与说明文字同随就绪态渲染；文案沿用 018 的三类识别说明。
-    const lead = ready ? '<p class="muted small">以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。</p>' : '';
+    // BUG-20261218-021：已发布版本的说明行按响应携带的锚点说明（stack.anchorNote）描述实际
+    // 锚点（精确：发布前 main 提交 + 版本标签；近似：上一版本标签 + 本版本标签；无法还原：
+    // 说明拿不到锚点）；未发布版本（anchorNote 为空）保持现行「以 main 为基准……」文案。
+    const lead = ready ? `<p class="muted small">${i_esc((d.stack && d.stack.anchorNote) || '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。')}</p>` : '';
     const addOpen = ready ? '<button type="button" class="btn small" data-diff-addopen title="把默认规则没认出来的文件手动归到某一类；补充跨版本沿用">添加文件</button>' : '';
     let body;
     if (!d || d.phase === 'loading') body = '<p class="muted" role="status">正在加载清单对比…</p>';

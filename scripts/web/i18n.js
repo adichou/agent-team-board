@@ -2505,6 +2505,12 @@ const EN_CLI = {
   '未识别到项目清单文件；配置文件按共享扩展名清单自动归类，其余文件只列出你手动添加的。': 'No project manifest file recognized; config files are classified automatically by the shared extension list, and only files you added manually are listed among the rest.',
   '读取 Package.swift 失败，默认规则未应用。': 'Failed to read Package.swift; default rules are not applied.',
   '读取 package.json 失败，默认规则未应用。': 'Failed to read package.json; default rules are not applied.',
+  // BUG-20261218-021 清单对比发布锚点：已发布版本的近似标注、无法还原提示与说明行静态句
+  //（带版本号 / 提交号插值的整句见 EN_DYNAMIC；近似与无法还原标注经 stack.notices 通道渲染）
+  '缺发布前 main 锚点，以上一版本标签为基线的近似对比，可能含 main 独有提交': 'Missing the pre-release main anchor: approximate diff against the previous version tag as baseline; it may include main-only commits.',
+  '无法还原发布对比：缺发布前 main 锚点，本地也没有上一版本的版本标签（首个版本无法近似）。': 'Cannot restore the release diff: the pre-release main anchor is missing and no previous version tag exists locally (a first version cannot be approximated).',
+  '无法还原发布对比：版本计划未填写版本号，取不到版本标签。': 'Cannot restore the release diff: the version plan has no version number, so its version tag cannot be determined.',
+  '已发布版本：无法还原发布对比——本地缺少还原该版本发布差异所需的锚点，原因见下方提示；三组清单不再展示实时对比。': 'Released version: the release diff cannot be restored — the anchors needed to reconstruct it are missing locally; see the note below. The three lists no longer show a live comparison.',
   '请先勾选文件或手填至少一个路径': 'Pick a file or type at least one path first',
   '路径不能为空': 'Path is empty',
   '至少勾选一个文件或手填一个路径': 'Pick a file or type at least one path',
@@ -3126,6 +3132,11 @@ const EN_DYNAMIC = {
   // REQ-20261218-015 发布模块变更记录区块标题（◇ = 实际来源 CHANGELOG 文件名 / 版本号）：
   // 来源文件名随实际展示的文件变化（对应语言命中或回退后的另一语言文件），插值句入动态词典
   '变更记录（来自 ◇ · ◇）': 'Changelog (from $1 · $2)',
+  // BUG-20261218-021 清单对比发布锚点：无法还原提示（◇ = 版本标签名）与已发布版本说明行的
+  // 锚点说明（◇ = 提交短号 / 版本标签名，均为 git 数据原样透传；静态句见上方 EN 词典）
+  '无法还原发布对比：本地没有该版本的版本标签 ◇。': 'Cannot restore the release diff: version tag $1 is not available locally.',
+  '已发布版本：以发布前 main 提交 ◇ 为基准、版本标签 ◇ 为目标，列出该版本发布时的新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。': 'Released version: baseline is the pre-release main commit $1 with target tag $2, listing what shipped with this release among added / modified / deleted files; internal implementation and dev-only tests are excluded. Click a file on the left to see its diff on the right.',
+  '已发布版本：以上一版本标签 ◇ 为基准、版本标签 ◇ 为目标，近似列出该版本发布时的新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。': 'Released version: approximate baseline from the previous version tag $1 to this version tag $2, listing what shipped with this release among added / modified / deleted files; internal implementation and dev-only tests are excluded. Click a file on the left to see its diff on the right.',
   '已保持挂起 ◇': 'Kept suspended $1',
   '已确认恢复：◇，核验通过，队列已恢复；条目验收仍走「确认完成」': 'Confirmed & resumed: $1, verification passed, queue resumed; item acceptance still goes through "Confirm done"',
   '补交 ◇ 组提交': 'supplemented $1 commit(s)',

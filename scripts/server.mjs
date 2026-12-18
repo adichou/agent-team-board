@@ -43,7 +43,7 @@ import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_c
 import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
 // REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
 import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedScope, i_sweepVersionStability } from './lib/release-stability.mjs';
-import { i_changelogSection, i_declareFiles, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPreviewDir, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
+import { i_changelogSection, i_declareFiles, i_releaseAnchorsOf, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPreviewDir, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
@@ -1478,6 +1478,9 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
   // REQ-20261215-004（SPEC-17 / SPEC-18）：清单对比——以 main 为基准列 dev 相对 main 的
   // 发布文件对比，按 配置变更 / 公开接口变更 / 产品文档变更 三类分组；内部实现与开发用
   // 测试不列入。可选 &path= 取单文件行内差异（面板内直接展示，不用弹层）。
+  // BUG-20261218-021：比较基准经 i_releaseAnchorsOf 解析——未发布版本保持「目标分支 vs dev」
+  // 实时口径；已发布版本按发布锚点（发布前 main 提交 / 相邻版本标签）还原发布时差异，
+  // 无法还原时单文件差异返回空串（无可比内容，页面由提示行说明）。
   // 版本计划编号非法 / 不存在由数据层报错（400）。
   if (req.method === 'GET' && pathname === '/api/build/release-diff') {
     const board = requireBoard();
@@ -1485,8 +1488,9 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     const filePath = u.searchParams.get('path');
     if (filePath != null) {
       const v = i_readVersion(board, id);
-      const mainRef = v.targetBranch ? `refs/heads/${v.targetBranch}` : 'refs/heads/main';
-      return f_sendJson(res, 200, { path: filePath, text: i_releaseDiffFileText(root, { mainRef, devRef: 'refs/heads/dev', path: filePath }) });
+      const anchors = i_releaseAnchorsOf(board, root, v);
+      const text = anchors.mode === 'unavailable' ? '' : i_releaseDiffFileText(root, { mainRef: anchors.mainRef, devRef: anchors.devRef, path: filePath });
+      return f_sendJson(res, 200, { path: filePath, text });
     }
     return f_sendJson(res, 200, i_releaseDiffOfVersion(board, root, id));
   }
