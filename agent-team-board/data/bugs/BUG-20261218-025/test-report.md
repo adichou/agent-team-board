@@ -37,8 +37,14 @@ ok 2 - SC-02 区分已登记收口与未登记保留
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:04:50.640Z · /Users/adichou/Documents/src/agent-team-board · 4bd45821e639c49b281ad7d2893d0e397e94d4ca · `node --test --test-name-pattern ^(?:SC-01 合规产品文档提交可按条件放行并随 doc 组收口|SC-02 区分已登记收口与未登记保留)$ scripts/tests/bin/commands/root-doc-closeout-guide-bug-20261218-025.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 合规产品文档提交可按条件放行并随 doc 组收口
+ok 2 - SC-02 区分已登记收口与未登记保留
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261218-025/1797624197909-7dc88390`。
