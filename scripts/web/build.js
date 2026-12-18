@@ -648,6 +648,24 @@ const ATBBuild = (() => {
       ? `<div class="bld-diff-add-history"><p class="muted small">已添加（跨版本沿用）：</p>${d.manual.map((x) => `
           <div class="bld-diff-add-histrow"><code>${i_esc(x.path)}</code><span class="muted small">${i_esc(diffCatTitle(x.category))}${x.exists ? '' : ' · 仓库中暂无此路径'}</span></div>`).join('')}</div>`
       : '';
+    // 按目录批量添加（REQ-20261218-017 SPEC-02 / SPEC-03）：目录输入 + 「预览目录」；预览
+    // 列出符合条件的路径与总数，「确认添加」才写入所选分类（预览 / 取消都不写入）。改动
+    // 目录输入即清除预览；加载中与无有效预览时禁用确认；反馈走 role=status 状态行（保留
+    // 输入，修正后可再预览重试）。
+    const dirRows = p.dirPreview?.paths || [];
+    const dirConfirmDisabled = p.busy || p.dirBusy || !dirRows.length;
+    const dirSection = `
+      <label class="field">目录路径（仓库根相对目录，含子目录里的变更文件）
+        <input id="bldDiffAddDir" value="${i_esc(p.dir || '')}" placeholder="如 docs/guide" autocomplete="off"></label>
+      <div class="bld-diff-add-acts">
+        <button type="button" class="btn small" data-diff-add-dirpreview${p.dirBusy ? ' disabled' : ''}>${i_esc(p.dirBusy ? '预览中…' : '预览目录')}</button>
+        <button type="button" class="btn small primary" data-diff-add-dirconfirm${dirConfirmDisabled ? ' disabled' : ''}>确认添加</button>
+      </div>
+      ${dirRows.length ? `<div class="bld-diff-add-dirpreview" role="region" aria-label="目录预览">
+        <p class="muted small">目录「${i_esc(p.dirPreview.directory)}」共 ${p.dirPreview.total} 个文件（确认后写入所选分类）：</p>
+        ${dirRows.map((row) => `<div class="bld-diff-add-dirrow"><code>${i_esc(row.path)}</code><span class="muted small">${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}</span></div>`).join('')}
+      </div>` : ''}
+      ${p.dirStatus ? `<p class="${p.dirStatus.ok ? 'muted small' : 'rel-form-err'}" role="status">${i_esc(p.dirStatus.text)}</p>` : ''}`;
     return `<section class="bld-diff-add-panel" role="group" aria-label="添加文件到清单">
       <h4>添加文件到清单</h4>
       <div class="bld-diff-add-cats" role="radiogroup" aria-label="归入分类">
@@ -657,6 +675,7 @@ const ATBBuild = (() => {
       <div class="bld-diff-add-list">${checkboxList}</div>
       <label class="field">没有列出的文件可以手填路径（仓库根相对路径，多个用逗号或换行分隔）
         <input id="bldDiffAddManual" value="${i_esc(p.manual)}" placeholder="如 docs/guide/index.md" autocomplete="off"></label>
+      ${dirSection}
       ${history}
       <p class="muted small">添加过的文件在之后的版本里都会带上；在清单里点「移出」才删除。同一文件默认规则和手动补充都命中时，按补充时指定的分类展示。</p>
       ${p.error ? `<p class="rel-form-err" role="alert">${i_esc(p.error)}</p>` : ''}
@@ -1250,6 +1269,13 @@ const ATBBuild = (() => {
     const diffAddManual = q('#bldDiffAddManual');
     diffAddManual?.addEventListener('input', function () { buildActions().updateDiffAddManual(this.value); });
     diffAddManual?.addEventListener('keydown', (e) => { if (e.key === 'Enter') buildActions().submitDiffAdd(); });
+    // 按目录批量添加（REQ-20261218-017 SPEC-02）：目录输入改动清预览；Enter /「预览目录」
+    // 预览，「确认添加」批量登记。
+    const diffAddDir = q('#bldDiffAddDir');
+    diffAddDir?.addEventListener('input', function () { buildActions().updateDiffAddDir(this.value); });
+    diffAddDir?.addEventListener('keydown', (e) => { if (e.key === 'Enter') buildActions().previewDiffAddDir(); });
+    q('[data-diff-add-dirpreview]')?.addEventListener('click', () => buildActions().previewDiffAddDir());
+    q('[data-diff-add-dirconfirm]')?.addEventListener('click', () => buildActions().confirmDiffAddDir());
     q('[data-diff-add-cancel]')?.addEventListener('click', () => buildActions().closeDiffAddPanel());
     q('[data-diff-add-go]')?.addEventListener('click', () => buildActions().submitDiffAdd());
     for (const i_el of view.querySelectorAll('[data-diff-remove]')) {

@@ -2477,6 +2477,16 @@ const EN_CLI = {
   '本次有变更但未归类的文件': 'Changed files not yet categorized',
   '本次变更的文件都已归类': 'All changed files are already categorized',
   '没有列出的文件可以手填路径（仓库根相对路径，多个用逗号或换行分隔）': 'Files not listed can be typed in (repo-root relative paths; separate multiple entries with commas or line breaks)',
+  // REQ-20261218-017 清单对比按目录批量添加：目录输入、预览与确认按钮、预览区标题、空输入
+  // 与空结果的提示（目录输入框的可见标签以「目录路径」开头，作可访问名；预览行内路径与
+  // 状态是对比数据不翻译；带插值的整句见 EN_DYNAMIC）
+  '目录路径（仓库根相对目录，含子目录里的变更文件）': 'Folder path (repo-root relative; includes changed files in subfolders)',
+  '预览目录': 'Preview folder',
+  '预览中…': 'Previewing…',
+  '确认添加': 'Confirm add',
+  '目录预览': 'Folder preview',
+  '请先填写要预览的目录路径（仓库根相对目录，如 docs/guide）': 'Type a folder path to preview first (repo-root relative, e.g. docs/guide)',
+  '没有符合条件的变更文件，请选择其他目录。': 'No matching changed files; try another folder.',
   '已添加（跨版本沿用）：': 'Added (kept across versions):',
   '仓库中暂无此路径': 'Not in the repository yet',
   '添加过的文件在之后的版本里都会带上；在清单里点「移出」才删除。同一文件默认规则和手动补充都命中时，按补充时指定的分类展示。': 'Files added here are carried into later versions too; only clicking Remove in the list deletes an entry. When a file matches both the default rules and a manual entry, the category chosen at add time wins.',
@@ -3576,6 +3586,12 @@ const EN_DYNAMIC = {
   '只能填仓库根相对路径：◇': 'Repo-root relative paths only: $1',
   '分类不合法：◇': 'Invalid category: $1',
   '✕ 移出失败：◇': '✕ Failed to remove: $1',
+  // REQ-20261218-017 清单对比按目录批量添加：预览计数整句（◇ = 目录与文件个数）与目录
+  // 校验 / 手填看板路径的报错（◇ = 用户填写的目录或路径原文；看板目录报错同时用于补充声明）
+  '目录「◇」共 ◇ 个文件（确认后写入所选分类）：': 'Folder "$1": $2 files (written to the chosen category on confirm):',
+  '看板条目目录（agent-team-board/data）不进入发布清单，请选择其他目录：◇': 'Board entry folders (agent-team-board/data) are excluded from the manifest; choose another folder: $1',
+  '只能填仓库相对路径（不含 .. 或绝对路径）：◇': 'Repo-relative paths only (no ".." or absolute paths): $1',
+  '目录不存在：◇（请核对仓库根下是否有该目录后重试）': 'Folder not found: $1 (check it exists under the repo root and retry)',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------

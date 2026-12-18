@@ -480,13 +480,17 @@ function f_createBuildActions(components) {
 
   /* ---------- 清单对比手动补充（REQ-20261216-018 SPEC-05 ～ SPEC-07） ---------- */
 
-  // 「添加文件」面板状态挂在 diff 缓存上（切版本随缓存整体失效）：{ category, checked, manual, error, busy }。
+  // 「添加文件」面板状态挂在 diff 缓存上（切版本随缓存整体失效）：{ category, checked, manual,
+  //   error, busy, dir, dirBusy, dirPreview, dirStatus }。
+  // REQ-20261218-017：dir / dirBusy / dirPreview / dirStatus 为「按目录批量添加」的目录输入值、
+  // 预览请求进行中标记、待确认预览（{ directory, paths, total }）与最近一次反馈（空结果 /
+  // 路径无效 / 读取失败；改动目录输入即清除预览与反馈）。
   const f_DIFF_CATEGORIES = ['config', 'api', 'docs'];
   // 打开面板：页签右上「添加文件」不预选（落 config），分组旁「＋」预选该组（SPEC-05）。
   function openDiffAddPanel(category = '') {
     const d = state.diff;
     if (!d) return;
-    d.panel = { category: f_DIFF_CATEGORIES.includes(category) ? category : 'config', checked: {}, manual: '', error: null, busy: false };
+    d.panel = { category: f_DIFF_CATEGORIES.includes(category) ? category : 'config', checked: {}, manual: '', error: null, busy: false, dir: '', dirBusy: false, dirPreview: null, dirStatus: null };
     render();
   }
   function closeDiffAddPanel() {
@@ -514,6 +518,70 @@ function f_createBuildActions(components) {
     const p = state.diff?.panel;
     if (!p) return;
     p.manual = String(text ?? '');
+  }
+  // 目录路径输入（REQ-20261218-017 SPEC-02）。只存值不重绘（保持输入焦点）；改动目录输入
+  // 即清除待确认预览与反馈——旧预览不再对应新输入，确认必须重新预览。
+  function updateDiffAddDir(text) {
+    const p = state.diff?.panel;
+    if (!p) return;
+    p.dir = String(text ?? '');
+    p.dirPreview = null;
+    p.dirStatus = null;
+  }
+  // 「预览目录」（REQ-20261218-017 SPEC-02 / SPEC-03）：请求服务端按当前版本对比过滤该目录
+  // （含子目录）的变更文件。加载中禁用确认；空输入直接提示不发请求；无匹配 / 路径无效 /
+  // 读取失败都以状态行反馈并保留输入（改完再点预览即重试），预览本身不写入清单。
+  async function previewDiffAddDir() {
+    const d = state.diff;
+    const p = d?.panel;
+    if (!p || p.dirBusy) return;
+    const directory = String(p.dir || '').trim();
+    p.dirPreview = null;
+    if (!directory) {
+      p.dirStatus = { ok: false, text: '请先填写要预览的目录路径（仓库根相对目录，如 docs/guide）' };
+      render();
+      return;
+    }
+    p.dirBusy = true;
+    p.dirStatus = null;
+    render();
+    try {
+      const r = await post('/release-diff/preview-dir', { id: d.verId, directory });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || `预览失败（${r.status}）`);
+      if (state.diff !== d || d.panel !== p) return; // 迟到响应丢弃（版本切换 / 面板重开后不再动当前状态）
+      const paths = Array.isArray(data.paths) ? data.paths : [];
+      p.dirPreview = paths.length ? { directory: String(data.directory || directory), paths, total: Number(data.total ?? paths.length) } : null;
+      p.dirStatus = paths.length ? null : { ok: true, text: '没有符合条件的变更文件，请选择其他目录。' };
+    } catch (e) {
+      if (state.diff !== d || d.panel !== p) return;
+      p.dirStatus = { ok: false, text: e.message };
+    }
+    p.dirBusy = false;
+    render();
+  }
+  // 「确认添加」（REQ-20261218-017 SPEC-02）：把预览清单按所选分类批量登记——与逐文件添加
+  // 共用 declare 接口、去重与跨版本保存规则；成功后关面板并强制刷新清单对比。
+  async function confirmDiffAddDir() {
+    const d = state.diff;
+    const p = d?.panel;
+    const paths = (p?.dirPreview?.paths || []).map((row) => row.path).filter(Boolean);
+    if (!p || p.busy || p.dirBusy || !paths.length) return;
+    p.busy = true;
+    p.error = null;
+    render();
+    try {
+      const r = await post('/release-diff/declare', { paths, category: p.category });
+      if (!r.ok) throw new Error(await errOf(r, '添加失败'));
+      d.panel = null;
+      toast('✓ 已添加到清单对比，添加的文件在之后的版本里也会带上');
+      await ensureReleaseDiff(true);
+    } catch (e) {
+      if (state.diff !== d) return;
+      p.busy = false;
+      p.error = e.message;
+    }
+    render();
   }
   // 提交添加：勾选 + 手填合并成路径清单；成功后关面板并强制刷新清单对比（补充按项目
   // 落盘、跨版本沿用，当前与之后的版本立即生效——SPEC-06）。
@@ -1039,7 +1107,8 @@ function f_createBuildActions(components) {
     // 变更记录 / 清单对比
     ensureChangelog, ensureReleaseDiff, selectDiffFile, retryDiffFile, toggleDiffGroup, expandDiffSegment,
     openDiffAddPanel, closeDiffAddPanel, toggleDiffAddFile, updateDiffAddCategory,
-    updateDiffAddManual, submitDiffAdd, removeDiffDeclare,
+    updateDiffAddManual, updateDiffAddDir, previewDiffAddDir, confirmDiffAddDir,
+    submitDiffAdd, removeDiffDeclare,
     copyDiffPrompt, diffHasChanges,
     // 发布
     defaultRel, relOf, ensureReleaseData, refreshReleasePane,

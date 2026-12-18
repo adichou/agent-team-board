@@ -4998,4 +4998,9 @@ dl.bld-beta-facts dd { margin: 0; }
 .bld-diff-add-history p { margin: 0; }
 .bld-diff-add-histrow { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
 .bld-diff-add-histrow code { overflow-wrap: anywhere; }
+/* REQ-20261218-017：目录预览列表（路径 + 变更状态行），排版沿用候选 / 历史行的小字样式。 */
+.bld-diff-add-dirpreview { display: flex; flex-direction: column; gap: 2px; }
+.bld-diff-add-dirpreview p { margin: 0; }
+.bld-diff-add-dirrow { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
+.bld-diff-add-dirrow code { overflow-wrap: anywhere; }
 .bld-diff-add-acts { display: flex; justify-content: flex-end; gap: 8px; }

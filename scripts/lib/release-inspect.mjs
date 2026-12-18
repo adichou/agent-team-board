@@ -276,6 +276,9 @@ function f_releaseDiff(root, { mainRef = 'refs/heads/main', devRef = 'refs/heads
     // BUG-20261217-024：排除模式（.env* / *.pem / *.key / *credential*）强制生效且优先于
     // 手动声明——被排除路径不进三类分组、也不进「添加文件」候选，完全不列入对比
     if (i_isExcludedSecretPath(p)) continue;
+    // REQ-20261218-017 SPEC-01：看板条目数据目录（agent-team-board/data）强制排除，与密钥
+    // 排除同口径——不进三类分组、不进「添加文件」候选，也天然不会经目录预览间接命中。
+    if (f_isBoardDataPath(p)) continue;
     const kind = f_classifyPath(p, rules, declares);
     const status = !mainTree.has(p) && devTree.has(p) ? 'A' : mainTree.has(p) && !devTree.has(p) ? 'D' : 'M';
     if (!kind) { extra.push({ path: p, status }); continue; } // 内部实现 / 工具脚本：不列入，留在「添加文件」候选里
@@ -328,6 +331,27 @@ function f_validateRelPath(raw) {
   return s;
 }
 
+// 私有：看板条目数据目录（仓库根 agent-team-board/data）路径判定（REQ-20261218-017 SPEC-01）。
+// 条目说明 / 用例 / 报告是任务管理数据，不属于随构建发布的文件：清单对比候选、手动补充声明
+// 与目录预览都不收该目录及其所有子路径。
+function f_isBoardDataPath(p) {
+  const s = f_normRel(p).replace(/\\/g, '/');
+  return s === 'agent-team-board/data' || s.startsWith('agent-team-board/data/');
+}
+
+// 私有：目录预览输入校验（REQ-20261218-017 SPEC-02 / SPEC-03）——归一后必须是仓库根相对
+// 目录：空值、绝对路径（/ 或盘符开头）与含 .. 段都拒绝；看板条目目录在此一并拒绝（被排除
+// 目录的可操作提示，先于存在性检查）。返回归一后的目录路径。
+function f_validateRelDir(raw) {
+  const s = f_normRel(String(raw || '')).replace(/\\/g, '/');
+  if (!s || s === '.') throw new i_AtbError('请填写要预览的仓库相对目录（如 docs/guide）');
+  if (s.startsWith('/') || /^[A-Za-z]:/.test(s) || s.split('/').includes('..')) {
+    throw new i_AtbError(`只能填仓库相对路径（不含 .. 或绝对路径）：${s}`);
+  }
+  if (f_isBoardDataPath(s)) throw new i_AtbError(`看板条目目录（agent-team-board/data）不进入发布清单，请选择其他目录：${s}`);
+  return s;
+}
+
 // 私有：路径当前是否存在于仓库工作树（面板历史行据此显示「仓库中暂无此路径」）。
 function f_pathExists(root, p) {
   try { return fs.existsSync(path.join(root, p)); } catch { return false; }
@@ -342,10 +366,17 @@ function f_declareList(dataDir, root) {
 }
 
 // 内部：添加补充声明（SPEC-05）。对已在某一类里的文件重新添加到另一类等于改分类；
-// paths 为空 / 分类不合法 / 路径不合法直接报错（400），不落盘。
+// paths 为空 / 分类不合法 / 路径不合法直接报错（400），不落盘；
+// 看板条目数据目录下的路径同样拒绝（REQ-20261218-017 SPEC-01：手填入口不收）。
 export function i_declareFiles(dataDir, root, paths, category) {
   if (!f_DECLARE_CATEGORIES.includes(category)) throw new i_AtbError(`分类不合法：${category || '（空）'}`);
-  const list = [...new Set((Array.isArray(paths) ? paths : []).map(f_validateRelPath).filter(Boolean))];
+  const list = [];
+  for (const raw of (Array.isArray(paths) ? paths : [])) {
+    const p = f_validateRelPath(raw);
+    if (!p) continue;
+    if (f_isBoardDataPath(p)) throw new i_AtbError(`看板条目目录（agent-team-board/data）不进入发布清单，请选择其他目录：${p}`);
+    if (!list.includes(p)) list.push(p);
+  }
   if (!list.length) throw new i_AtbError('至少勾选一个文件或手填一个路径');
   const files = f_readDeclares(dataDir);
   const now = new Date().toISOString();
@@ -375,6 +406,26 @@ export function i_releaseDiffOfVersion(dataDir, root, id) {
   const out = f_releaseDiff(root, { mainRef: target, devRef: 'refs/heads/dev', declares: f_readDeclares(dataDir) });
   out.manual = f_declareList(dataDir, root);
   return out;
+}
+
+// 内部：按目录预览变更文件（REQ-20261218-017 SPEC-02 / SPEC-03，「按目录批量添加」的数据层）。
+// 以清单对比同源数据（三类分组 + 未归类候选，看板数据目录与密钥路径已排除）按目录前缀过滤，
+// 含子目录；新增 / 修改 / 删除沿用对比里的路径与状态（删除文件取其在对比中的旧路径）。
+// 返回 { directory, paths, total }；输入校验（空值 / 越界 / 看板目录）由 f_validateRelDir 报错
+//（400）；目录在仓库工作树不存在报错（400，可操作提示）；目录存在但无匹配变更返回空清单
+//（界面显示空态、确认不可用，不报错）。版本计划编号非法 / 不存在由 i_readVersion 报错（400）。
+export function i_releaseDiffPreviewDir(dataDir, root, id, directory) {
+  const v = i_readVersion(dataDir, id);
+  const mainRef = v.targetBranch ? `refs/heads/${v.targetBranch}` : 'refs/heads/main';
+  const dir = f_validateRelDir(directory);
+  let stat = null;
+  try { stat = fs.statSync(path.join(root, dir)); } catch { stat = null; }
+  if (!stat || !stat.isDirectory()) throw new i_AtbError(`目录不存在：${dir}（请核对仓库根下是否有该目录后重试）`);
+  const diff = f_releaseDiff(root, { mainRef, devRef: 'refs/heads/dev', declares: f_readDeclares(dataDir) });
+  const rows = [...diff.groups.config, ...diff.groups.api, ...diff.groups.docs, ...diff.extra]
+    .filter((row) => row.path === dir || row.path.startsWith(`${dir}/`))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  return { directory: dir, paths: rows, total: rows.length };
 }
 
 /* ---------- 变更分析提示词（REQ-20261216-017 SPEC-02） ---------- */

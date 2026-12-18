@@ -43,7 +43,7 @@ import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_c
 import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
 // REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
 import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedScope, i_sweepVersionStability } from './lib/release-stability.mjs';
-import { i_changelogSection, i_declareFiles, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
+import { i_changelogSection, i_declareFiles, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPreviewDir, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
@@ -1301,8 +1301,14 @@ const refineRunners = new Map(); // 项目根 → runner
 //   POST /api/build/release-diff/prompt  REQ-20261216-017（SPEC-02）：body { id=版本计划编号 }；
 //                                    服务端按版本计划生成变更分析提示词，返回 { prompt }
 //                                    （前端不自行拼装业务事实；编号非法 / 不存在 → 400）
-//   POST /api/build/release-diff/declare    REQ-20261216-018：补充 / 改分类（{ paths, category }）
+//   POST /api/build/release-diff/declare    REQ-20261216-018：补充 / 改分类（{ paths, category }）；
+//                                    REQ-20261218-017：看板条目数据目录（agent-team-board/data）
+//                                    下的路径拒绝（400）
 //   POST /api/build/release-diff/undeclare  REQ-20261216-018：移出补充清单（{ paths }）
+//   POST /api/build/release-diff/preview-dir REQ-20261218-017（SPEC-02 / SPEC-03）：按目录
+//                                    预览变更文件（{ id, directory } → { directory, paths,
+//                                    total }，含子目录；清单对比同源、看板数据目录已排除；
+//                                    无匹配返回空清单，不写任何数据）
 //   GET  /api/build/feature-flags     REQ-20261211-007 特性开关登记清单（只读）：登记文件缺失按
 //                                    空清单（{ flags: [] }）；损坏返回 200 + { error }（面板
 //                                    失败态，不阻断版本计划创建）
@@ -1508,6 +1514,18 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       const board = requireBoard();
       return f_sendJson(res, 200, i_undeclareFiles(board, root, Array.isArray(body.paths) ? body.paths : []));
     });
+  }
+
+  // REQ-20261218-017（SPEC-02 ～ SPEC-03）：清单对比「按目录批量添加」的目录预览——
+  // body { id=版本计划编号, directory=仓库根相对目录 }，返回 { directory, paths, total }
+  //（新增 / 修改 / 删除沿用对比里的路径与状态，含子目录与删除文件旧路径；看板数据目录已在
+  // 对比层排除）。只读、无写副作用，不走 runPost 的已发布守卫（同 prompt 口径）；空值 /
+  // 越界 / 看板目录 / 目录不存在由数据层报错（400），目录存在但无匹配变更返回空清单
+  //（界面显示空态、确认不可用）。
+  if (req.method === 'POST' && pathname === '/api/build/release-diff/preview-dir') {
+    const board = requireBoard();
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    return f_sendJson(res, 200, i_releaseDiffPreviewDir(board, root, String(body.id || ''), String(body.directory || '')));
   }
 
   // REQ-20260913-004 删除版本：POST + JSON 范式（对齐 /api/batch/delete）。透传数据层结果与
