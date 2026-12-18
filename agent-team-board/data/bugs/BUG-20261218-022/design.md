@@ -6,9 +6,7 @@
 
 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
 
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+- 引入来源：未定位。登记时只读代码看到相关逻辑在 scripts/lib/worktree.mjs 的 f_reportedChangeSet（改动差集）与 f_groupChangedPaths 的 returned 组（注释标有 REQ-20261213-003、REQ-20261216-001、BUG-20261217-023 等后续扩展），但没有追到首次引入的提交，需分析轮用 git log / git blame 归因。
 
 ## 根因分析
 
