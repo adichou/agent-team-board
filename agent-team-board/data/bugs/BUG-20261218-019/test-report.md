@@ -34,8 +34,16 @@ ok 4 - SC-04 查询失败可以再次查询且不会上传
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:01:38.105Z · /Users/adichou/Documents/src/agent-team-board · 47b1f15a081412773dd2fc28ecb73b8a39c94262 · `node --test --test-name-pattern ^(?:SC-01 跳过上传的完成运行保留查询入口|SC-02 旧运行精确查到版本且没有上传|SC-03 缺失版本可发起原运行补传|SC-04 查询失败可以再次查询且不会上传)$ scripts/tests/ui/build/release-skipped-npm-bug-20261218-019.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 跳过上传的完成运行保留查询入口
+ok 2 - SC-02 旧运行精确查到版本且没有上传
+ok 3 - SC-03 缺失版本可发起原运行补传
+ok 4 - SC-04 查询失败可以再次查询且不会上传
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261218-019/1797624005519-beeff4fb`。
